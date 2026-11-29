@@ -2291,7 +2291,7 @@
       for (const k of ['jersey', 'shorts', 'shoe', 'trim', 'ringCol']) rc.col[k] = o.col[k];   // 跟传球人同队球衣
       const sg = C.side === 'R' ? 1 : -1, T0 = PASS_SPOT[C.to] || PASS_SPOT.wing;
       let F0 = PASS_SPOT[C.from] || PASS_SPOT.top, fs = C.to === 'wing' && C.from === 'wing' ? -sg : sg;
-      if (C.from === C.to) F0 = C.to === 'top' ? PASS_SPOT.wing : PASS_SPOT.top;
+      if (C.from === 'top' && C.to === 'top') F0 = PASS_SPOT.wing;
       Object.assign(rc, { x: T0[0] * sg, y: T0[1], z: 0, vx: 0, vy: 0, vz: 0, action: null, stun: 0, hasBall: false, off: false, dummy: true, ring: false, stance: false, post: false });
       o.x = F0[0] * fs; o.y = F0[1]; o.hasBall = true; o.hand = o.arch.lefty ? -1 : 1; o.handX = 0.33 * o.hand; o.stance = false; o.post = false;
       o.face = Math.atan2(rc.y - o.y, rc.x - o.x); rc.face = Math.atan2(o.y - rc.y, o.x - rc.x);
