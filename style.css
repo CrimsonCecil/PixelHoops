@@ -1278,6 +1278,6 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 .lk-i.cur { background: rgba(255, 211, 77, 0.14); box-shadow: inset 0 0 0 1px var(--gold); }
 .lk-st { font-style: normal; font-size: var(--fs-xs); color: var(--red); border: 1px solid var(--red); padding: 0 3px; transform: rotate(-8deg); }
 
-@media (min-width: 900px) { #tape-hud.withtune { right: 380px !important; } }
+@media (min-width: 900px) { #tape-hud.withtune { left: calc(var(--u) * 4) !important; right: auto !important; width: calc(38% - var(--u) * 12) !important; min-width: 0 !important; } #tape-hud.withtune .actions { flex-wrap: wrap; } #tape-hud.withtune .actions button { flex: 1 1 40%; white-space: nowrap; } }
 #tape-hud.hlmode { padding: 6px 10px; bottom: 8px; background: #151b34c0; }
 #tape-hud.hlmode > b, #tape-hud.hlmode > p, #tape-hud.hlmode > input, #tape-hud.hlmode > div.actions:first-of-type { display: none; }
