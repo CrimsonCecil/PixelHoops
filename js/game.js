@@ -274,6 +274,7 @@
     ['gaJabT', 'drib', '试探步 动作时长', 0.3, 0.12, 0.8, 0.01, '秒：中枢脚不动，迈出再收回；控球加速越高越快'],
     ['gaJabStep', 'drib', '试探步 迈步距离', 0.55, 0.1, 1.2, 0.01, '米：迈出去那只脚的距离'],
     ['gaJabReach', 'drib', '试探步 迈步放大', 1.5, 0.5, 3, 0.05, '越大迈出去那只脚踩得越远（乘在迈步距离上），中枢脚始终不动'],
+    ['gaJabMax', 'drib', '试探步 最大步幅', 0.9, 0.2, 1.2, 0.01, '米：迈出去那只脚最多离原位多远（按身高缩放），超过就按这个算，正常跨一步'],
     ['gaJabShift', 'drib', '试探步 重心前压', 0.4, 0, 0.8, 0.05, '越大上身跟着迈步方向压出去越多（只是动作表现，不改实际位置）'],
     ['gaJabOut', 'drib', '试探步 迈出段', 0.35, 0.1, 0.6, 0.01, '越大迈出去那一下越慢（占整个动作时长的比例）'],
     ['gaJabIn', 'drib', '试探步 收回段', 0.3, 0.1, 0.6, 0.01, '越大收脚越慢（占整个动作时长的比例）'],
@@ -6175,7 +6176,7 @@
     if (an === 'move' && a && a.kind === 'jab' && !pl.jabFoot && PH.rig) {
       const ss = (a.side || pl.hand || 1) > 0 ? 'L' : 'R', ps = ss === 'L' ? 'R' : 'L', r = PH.rig(pl, pl.pose, false), f = pl.face, c = Math.cos(f), s = Math.sin(f);
       const loc = (w) => { const dx = w[0] - pl.x, dy = w[1] - pl.y; return [dx * c + dy * s, -dx * s + dy * c]; };
-      const h = loc(r['foot' + ss]), L = a.step * K.gaJabReach, ex = (a.dx * c + a.dy * s) * L, ey = (-a.dx * s + a.dy * c) * L;
+      const h = loc(r['foot' + ss]), L = Math.min(a.step * K.gaJabReach, K.gaJabMax * (pl.h / 1.95)), ex = (a.dx * c + a.dy * s) * L, ey = (-a.dx * s + a.dy * c) * L;
       pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn, ln: K.gaJabLean, sk: K.gaJabSink, lf: K.gaJabLift };
     }
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) : Math.min(1, dt * 22);
@@ -9210,6 +9211,7 @@
     gaJabT: ['试探步 动作用时', '越大试探步迈出收回越慢；秒，控球与加速越高越快'],
     gaJabStep: ['试探步 迈步距离', '越大试探步那只脚迈得越远；米，中枢脚不动'],
     gaJabReach: ['试探步 迈步放大', '越大迈出去那只脚踩得越远，中枢脚始终不动'],
+    gaJabMax: ['试探步 最大步幅', '越大试探步那只脚最多能迈得越远；米，按身高缩放，迈步距离×放大超过它就按它算'],
     gaJabShift: ['试探步 重心前压', '越大上身跟着迈步方向压得越多；只是表现'],
     gaJabOut: ['试探步 迈出段', '越大迈出去那一下越慢；占动作时长比例'],
     gaJabIn: ['试探步 收回段', '越大收脚越慢；占动作时长比例'],
