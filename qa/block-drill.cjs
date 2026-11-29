@@ -45,3 +45,9 @@ for (const c of ['ok', 'rate', 'phys', 'time']) assert(cats[c] > 0, 'reached cat
 assert(all.filter((e) => e.cat === 'rate').every((e) => /盖帽概率 \d+%/.test(e.det)), 'rate failures show the probability');
 assert(all.filter((e) => e.why.startsWith('没碰到球')).every((e) => /\d+ 厘米/.test(e.det)), 'contact failures show the hand gap');
 console.log('block drill OK', all.length, 'reps');
+
+// 设置面板拿到的设置对象要一直有效（每回合重开不能换掉它）
+const C = gm.drillCfg('block'); gm.drillRep();
+assert.equal(gm.drillCfg('block'), C, 'drill settings object survives restarts');
+C.prep = 0.7; gm.drillRep(); assert.equal(G.train.dr.rep.C.prep, 0.7, 'slider edits reach the next rep');
+console.log('drill settings OK');

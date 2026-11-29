@@ -2144,7 +2144,7 @@
   const DRILLS = {};
   const DRILL_GAP = 1.1;   // 出结论后多久开始下一回合（秒）
   function drillOf() { return G.mode === 'train' && G.train ? DRILLS[G.train.role] || null : null; }
-  function drillCfg(id) { const D = DRILLS[id], T = G.train; return (T.drills[id] = Object.assign({}, D.cfg, T.drills[id])); }
+  function drillCfg(id) { const D = DRILLS[id], C = G.train.drills[id] || (G.train.drills[id] = {}); for (const k in D.cfg) if (!(k in C)) C[k] = D.cfg[k]; return C; }
   function newDrillStats(D) { const c = {}; for (const k of D.cats) c[k[0]] = 0; return { n: 0, cats: c, sumCh: 0, nCh: 0, last: [] }; }
   function drillReset() { const D = drillOf(); if (!D) return; G.train.dr = { id: G.train.role, st: newDrillStats(D), rep: null, n: 0 }; drillRep(); }
   function drillRep() {
