@@ -152,7 +152,7 @@
   }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-  let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx;
+  let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1);
 
   function bufs() {
@@ -160,6 +160,7 @@
     fcv = document.createElement('canvas'); fcv.width = W; fcv.height = H;
     fctx = fcv.getContext('2d');
     fimg = fctx.createImageData(W, H); fbuf = new Uint32Array(fimg.data.buffer);
+    rpcv = document.createElement('canvas'); rpcv.width = W; rpcv.height = H; rpctx = rpcv.getContext('2d'); rpOf = null;
     rowY = new Float32Array(H + 1); rowS = new Float32Array(H + 1);
   }
   function resize(w, h) {
@@ -2458,6 +2459,9 @@
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
+    // 回放结束：记下最后一帧回放画面，叠在实时镜头上淡出，不让镜头从回放机位扫过实时场景
+    const fade = replay && !RP && replay.returnT != null;
+    if (fade && rpOf !== replay) { rpOf = replay; rpctx.setTransform(1, 0, 0, 1, 0, 0); rpctx.clearRect(0, 0, W, H); rpctx.drawImage(cv, 0, 0); }
     // 相机
     const b = G.ball, foc = G.focus, F = G.fx;
     offsetX3 = offsetY3 = 0;
@@ -2505,12 +2509,6 @@
     }
     if (RP && RP.rc) { replayLow(G, replay, RP.rc, dt); lowAim = true; }
     else if (lowAim) { if (G.mode !== 't3' && !czAim && !intro1) setPitch(CAMV.dist + 2.4, 1 - CAMV.height); if (!replay) lowAim = false; }
-    if (replay && (RP || replay.returnT != null)) {
-      const { dx, dy, ...pose } = replayCamera(replay, { ...cam, dx: offsetX3, dy: offsetY3 }, G.mode);
-      Object.assign(cam, pose);
-      setPitch(cam.fy, cam.fz); setYaw(cam.yaw);
-      offsetX3 = dx; offsetY3 = dy;
-    }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
@@ -2610,6 +2608,7 @@
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
+    if (fade) { const t = replay.returnT; ctx.globalAlpha = 1 - t * t * (3 - 2 * t); ctx.drawImage(rpcv, 0, 0); ctx.globalAlpha = 1; }
   }
 
   PH.render = { init: init, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
