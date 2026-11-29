@@ -1513,6 +1513,28 @@
     ['stamRegen', '体力恢复倍率', 0, 3, 0.1, m1, ''],
   ];
   const ATTR = GM.ATTRS;
+  // 专项训练的设置面板：每个 drill 一个；改设置立刻重开当前回合
+  const dcSeg = (label, C, key, list) => segb(label, C[key], list, 'dc-' + key);
+  const dcSld = (label, C, key, min, max, step, fmt, note) => sld(label, () => C[key], (v) => { C[key] = v; GM.drillRep(); }, min, max, step, fmt, note);
+  const DRILL_UI = {
+    block(C, me, dm) {
+      let h = '<p class="tnote">电脑持球反复出手，你按 <b>投篮键</b> 起跳封盖。每回合结束告诉你没盖到的原因：<b style="color:#ffd24a">盖率没过</b>（碰到球但概率没过）、<b style="color:#ff8a5a">物理没判定</b>（手没碰到球 / 位置不算）、<b style="color:#5ee0ff">起跳时机</b>。按 R 立即重来。</p>';
+      h += dcSeg('电脑出手方式', C, 'kind', [['jump', '跳投'], ['lay', '上篮'], ['dunk', '冲筐扣篮'], ['mix', '随机']]);
+      h += dcSeg('出手位置', C, 'side', [['L', '左侧'], ['M', '正面'], ['R', '右侧']]);
+      h += dcSld('出手 / 起步距离（米）', C, 'dist', 2.6, 8.5, 0.1, m1, '上篮和扣篮至少从 4.5 米起步');
+      h += dcSeg('我的站位', C, 'pos', [['front', '正面封堵'], ['side', '侧面协防'], ['back', '身后追帽'], ['rim', '篮下护框']]);
+      h += dcSld('站位距离（米）', C, 'gap', 0.4, 2.5, 0.1, m1, '你和投篮人之间的距离（篮下护框时不用）');
+      h += dcSld('每回合准备时间（秒）', C, 'prep', 0.4, 3, 0.1, m1, '摆好位置后多久开始出手');
+      h += selArch('进攻球员', dm.arch.key, 'cpuarch');
+      h += sld('进攻球员身高（米）', () => dm.h, (v) => { dm.h = v; }, 1.7, 2.25, 0.01, m2, '影响臂展比');
+      h += sld('进攻球员力量', () => dm.r.str, (v) => { dm.r.str = v; }, 0, 1, 0.01, A99, '上篮 / 扣篮的终结对抗');
+      h += selArch('我（防守）', me.arch.key, 'myarch');
+      h += sld('我的盖帽', () => me.r.blk, (v) => { me.r.blk = v; }, 0, 1, 0.01, A99, '直接乘进盖帽概率');
+      h += sld('我的弹跳', () => me.r.vert, (v) => { me.r.vert = v; }, 0, 1, 0.01, A99, '起跳高度和速度');
+      h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '');
+      return h;
+    },
+  };
   function buildPanel() {
     if (G.mode !== 'train') return;
     // V4.0 判定参数已迁入调参台（规则组），训练面板不再重复
@@ -1521,7 +1543,10 @@
     const me = G.players[0], dm = G.players[1]; let h = '';
     if (trTab === 'dummy') {
       h += segb('练习内容', TR.role, [['off', '我进攻'], ['def', '我防守']], 'role');
-      if (TR.role === 'off') {
+      h += segb('专项训练', TR.role, Object.keys(GM.DRILLS).map((k) => [k, GM.DRILLS[k].name]), 'role');
+      const DR = GM.drillOf();
+      if (DR) h += (DRILL_UI[TR.role] || (() => ''))(GM.drillCfg(TR.role), me, dm);
+      else if (TR.role === 'off') {
         h += segb('假人防守方式', TR.dummy, [['none', '无人'], ['stand', '站桩'], ['hands', '举手干扰'], ['follow', '贴身跟防'], ['block', '跟防并封盖'], ['ai', '全力防守']], 'dummy');
         h += '<div class="tbtns"><button id="tr-place" data-testid="tr-place">假人移到我面前</button></div>';
         h += sld('防守距离（米）', () => TR.gap, (v) => { TR.gap = v; if (TR.dummy === 'stand' || TR.dummy === 'hands') GM.placeDummy(); }, 0.6, 3, 0.1, m1, '假人和你之间保持的距离');
@@ -1553,8 +1578,18 @@
     $('tr-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-t') === trTab));
     if (trTab === 'stats') statsDyn();
   }
+  function drillStats() {
+    const D = GM.drillOf(), S = TR.dr && TR.dr.st; if (!S) return '';
+    let h = '<div class="tl">' + D.name + ' · 共 ' + S.n + ' 次</div>';
+    for (const c of D.cats) { const n = S.cats[c[0]] || 0; h += '<div class="st-row dr"><span style="color:' + c[2] + '">' + c[1] + '</span><div class="st-bar"><i style="background:' + c[2] + ';width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次 · ' + (S.n ? Math.round((n / S.n) * 100) : 0) + '%</b></div>'; }
+    if (S.nCh) h += '<p class="tnote">碰到球的 ' + S.nCh + ' 次里，平均盖帽概率 <b>' + Math.round((S.sumCh / S.nCh) * 100) + '%</b></p>';
+    h += '<div class="tl">最近几次</div>';
+    for (const e of S.last) { const c = D.cats.find((x) => x[0] === e.cat) || D.cats[0]; h += '<div class="dr-log"><b style="color:' + c[2] + '">#' + e.n + ' ' + e.why + '</b><span>' + e.name + '</span><em>' + e.det + '</em></div>'; }
+    return h;
+  }
   function statsDyn() {
     const el = $('tr-dyn'); if (!el) return;
+    if (GM.drillOf()) { el.innerHTML = drillStats(); return; }
     const S = TR.stats, me = G.players[0], dm = G.players[1], p = (m, a) => (a ? Math.round((m / a) * 100) + '%' : '—');
     const bar = (lab, m, a, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + (cls || '') + '" style="width:' + (a ? (m / a) * 100 : 0) + '%"></i></div><b>' + m + ' / ' + a + ' · ' + p(m, a) + '</b></div>';
     const tb = (lab, n, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + cls + '" style="width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次</b></div>';
@@ -1595,11 +1630,12 @@
       else if (seg === 'cpuarch') { copyArch(G.players[1], v); }
       else if (seg === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
       else if (seg === 'stam') TR.infStam = v === '1';
+      else if (seg.startsWith('dc-')) { const C = GM.drillCfg(TR.role), k = seg.slice(3); C[k] = typeof C[k] === 'number' ? +v : v; GM.drillRep(); }
       PH.audio.play('ui'); buildPanel(); return;
     }
     if (t.id === 'tr-place') GM.placeDummy();
     else if (t.id === 'tr-default') { Object.assign(CFG, GM.CFG_DEF); buildPanel(); }
-    else if (t.id === 'tr-clear') { TR.stats = GM.newTrainStats(); statsDyn(); }
+    else if (t.id === 'tr-clear') { if (GM.drillOf()) GM.drillReset(); else TR.stats = GM.newTrainStats(); statsDyn(); }
     else if (t.id === 'tr-exp') {
       const me = G.players[0], dm = G.players[1], r3 = (v) => Math.round(v * 1000) / 1000, pk = (pl) => { const o = { 身高: r3(pl.h) }; for (const a of ATTR) o[a[1]] = Math.round(pl.r[a[0]] * 100); return o; };
       const diff = {}; for (const k in CFG) if (CFG[k] !== GM.CFG_DEF[k]) diff[k] = r3(CFG[k]);
@@ -1615,6 +1651,14 @@
   const cues = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'cue'; d.style.display = 'none'; floatsEl.appendChild(d); return d; });
   let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = '', cardId = -1, frameN = 0, lastTB = '';
   function who(id) { return G.mode === '2p' ? '玩家 ' + (id + 1) : G.players[id].ctrl === 'cpu' ? (G.players[id].dummy ? '假人' : '电脑') : '你'; }
+  function drillBar(D, S) {
+    let h = '<span>' + D.name + ' · 第 <b>' + S.n + '</b> 次';
+    for (const c of D.cats) h += ' · <i style="color:' + c[2] + ';font-style:normal">' + (c[3] || c[1]) + '</i> <b>' + (S.cats[c[0]] || 0) + '</b>';
+    h += '</span>';
+    const e = S.last[0];
+    if (e) { const c = D.cats.find((x) => x[0] === e.cat) || D.cats[0]; h += '<div class="dr-last"><b style="color:' + c[2] + '">#' + e.n + ' ' + e.why + '</b> · ' + e.name + '<br><em>' + e.det + '</em></div>'; }
+    return h;
+  }
   function shotCard() {
     const L = G.lastShot, el = $('shotcard');
     if (!L || G.mode === 'demo' || opts.fb !== 'detail' || (G.mode !== 'train' && G.time - L.time > 3.6) || G.phase === 'over' || G.phase === 'ft') { el.classList.add('hidden'); cardId = -1; return; }
@@ -1738,8 +1782,8 @@
     show('notice', G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
     $('notice').classList.toggle('ping', G.time - (G.clearPing || -9) < 0.45);
     if (train && frameN % 12 === 0) {
-      const S = TR.stats, t = TR.role === 'def' ? '自由训练 · 练防守 · 电脑得分 <b>' + G.score[1] + '</b>' : '自由训练 · 出手 <b>' + S.n + '</b> 命中 <b>' + S.made + '</b> 命中率 <b>' + (S.n ? Math.round((S.made / S.n) * 100) + '%' : '—') + '</b>';
-      if (t !== lastTB) { lastTB = t; $('trainbar').innerHTML = '<span>' + t + '</span>'; }
+      const S = TR.stats, DRs = GM.drillOf() && TR.dr && TR.dr.st, t = DRs ? drillBar(GM.drillOf(), DRs) : TR.role === 'def' ? '自由训练 · 练防守 · 电脑得分 <b>' + G.score[1] + '</b>' : '自由训练 · 出手 <b>' + S.n + '</b> 命中 <b>' + S.made + '</b> 命中率 <b>' + (S.n ? Math.round((S.made / S.n) * 100) + '%' : '—') + '</b>';
+      if (t !== lastTB) { lastTB = t; $('trainbar').innerHTML = DRs ? t : '<span>' + t + '</span>'; $('trainbar').classList.toggle('drill', !!DRs); }
       if (panelOpen && trTab === 'stats') statsDyn();
     }
     // 操作提示
