@@ -8,6 +8,7 @@
   const labels = { duel: '1V1 · 半场斗牛', t3: '3V3 · 半场组队', t5: '5V5 · 全场比赛', king: '斗牛之王', train: '自由训练' };
   const fmt = () => ctx.opts.format === 't3' ? 't3' : 'online';
   const members = () => [0, ...ctx.room.links.keys()];
+  let quitting = false;
   const quitOpen = () => !$('front-quit-box').classList.contains('hidden');
   // Home-only quit: confirm first; browsers only let script close tabs it opened, so otherwise show a quit screen.
   function quitBox(open, bye = false, refocus = true) {
@@ -16,9 +17,10 @@
     $('front-quit-title').textContent = bye ? '已退出游戏，可以直接关闭此页面' : '确定退出游戏？';
     $('front-quit-no').textContent = bye ? '回到游戏' : '取消';
     $('front-quit-yes').classList.toggle('hidden', bye);
-    for (const b of [...nav.querySelectorAll('button'), $('front-quit')]) { b.classList.remove('pf', 'pf2'); b.toggleAttribute('data-nonav', open); }
-    nav.inert = open; $('front-quit').inert = open;
-    PH.audio.setPaused(bye);
+    const behind = [nav, $('front-quit'), $('menutop')];
+    for (const el of behind) { el.inert = open; for (const b of el.matches('button') ? [el] : el.querySelectorAll('button, input')) { b.classList.remove('pf', 'pf2'); b.toggleAttribute('data-nonav', open); } }
+    if (open) { $('qvol').classList.add('hidden'); $('btn-qvol').setAttribute('aria-expanded', 'false'); }
+    quitting = bye;
     if (refocus) (open ? $('front-quit-no') : $('front-quit')).focus({ preventScroll: true });
   }
   function quitGame() {
@@ -186,6 +188,11 @@
       if (b.id === 'front-retry' || b.id === 'front-refresh') loadRooms();
       if (b.dataset.filter) { filter = b.dataset.filter; $('front-filters').querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); renderRooms(); }
     });
+    $('front-quit-box').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const bs = [...$('front-quit-box').querySelectorAll('button:not(.hidden)')], i = bs.indexOf(document.activeElement);
+      e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+    });
     // Hovering an action transfers selection; moving over empty court must not cancel it.
     $('menu').querySelector('.front-home').addEventListener('pointermove', (e) => {
       const button = e.target.closest('button');
@@ -213,5 +220,6 @@
   PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart,
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby({ arch: ctx.opts.arch1, ready: true }); refresh(); },
+    get quitting() { return quitting; },
     back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();
