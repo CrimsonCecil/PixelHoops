@@ -1393,7 +1393,7 @@
   // ---------- 镜头面板 ----------
   const CAMS = [['zoom', '拉近', 0.8, 2.6, 0.01], ['height', '机位高度', 3, 10, 0.1], ['dist', '镜头距离', 6, 14, 0.1], ['follow', '左右跟随', 0, 1, 0.05], ['pin', '推近力度', 0, 0.6, 0.02], ['plow', '压低程度', 0, 1, 0.05]];
   // 精彩回放镜头：和比赛镜头一样登记在调参台，这里分页显示（1V1 多两项侧机位参数）
-  const RPS = [['l1_rpCamLens', '焦距'], ['l1_rpCamNear', '最近距离'], ['l1_rpNear1', '1V1 距离'], ['l1_rpSide1', '1V1 侧角'], ['l1_rpCamZ', '机位高度'], ['l1_rpCamLift', '机位抬高'], ['l1_rpCamMid', '焦点位置'], ['l1_rpCamFollow', '横向跟随'], ['l1_rpCamPad', '取景留边'], ['l1_rpView', '底线反打'], ['l1_rpBaseAng', '底线斜角'], ['l1_rpBaseZ', '底线高度'], ['l1_rpBaseLens', '底线焦距'], ['l1_rpBaseNear', '底线距离']];
+  const RPS = [['l1_rpCamLens', '焦距'], ['l1_rpCamNear', '最近距离'], ['l1_rpNear1', '1V1 距离'], ['l1_rpSide1', '1V1 侧角'], ['l1_rpCamZ', '机位高度'], ['l1_rpCamLift', '机位抬高'], ['l1_rpCamMid', '焦点位置'], ['l1_rpCamFollow', '横向跟随'], ['l1_rpView', '底线反打'], ['l1_rpBaseAng', '底线斜角'], ['l1_rpBaseZ', '底线高度'], ['l1_rpBaseLens', '底线焦距'], ['l1_rpBaseNear', '底线距离']];
   const rpKeys = () => RPS.filter((r) => PH.TUNE && PH.TUNE.has(r[0]) && (G.mode !== 't3' || !/1$/.test(r[0])));
   let camOpen = false, camWasPaused = false, camTab = 'play', camPv = false;
   // 镜头面板里预览上一次精彩回放：循环播放，拖参数立刻按新参数重新取景

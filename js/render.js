@@ -2316,9 +2316,8 @@
       A[O.id] = a + ((hide ? 0.25 : 1) - a) * ka;
     }
   }
-  // 进球回放：转播式固定机位（参考 2K 的回放）。回放一开始就按整段录像算好机位：高度、距离、俯仰全程不变，
-  // 只有横向跟着主角匀速平移，所以不晃。主角全身、球路、篮筐和篮板全程都在画面里。
-  // 镜头不能左右转，所以整体横向挪一点机位来避开挡在主角前面的人
+  // 进球回放：转播式机位（参考 2K 的回放）。回放一开始就按整段录像算好机位：朝向、高度、焦距全程不变，
+  // 横向和前后跟着主角匀速平移，所以不晃。机位参数全部照调参台的值生效，不做自动取景修正
   function replayLow(G, replay, rc, dt) {
     const K = PH.game.K, P = G.players[rc.pid]; if (!P || !K) return;
     const b = G.ball, hoop = [HOOP.x, HOOP.y, HOOP.z], ball = [b.x, b.y, b.z], chest = [P.x, P.y, P.z + P.h * 0.6], head = [P.x, P.y, P.z + P.h];
@@ -2331,80 +2330,36 @@
     };
     // 贴着镜头、占了大半个画面高度的人
     const big = (O) => { if (dep(O.x, O.y) <= 0.6) return 0; const f = proj(O.x, O.y, 0), h = proj(O.x, O.y, O.z + O.h); return f.y - h.y > H * 0.42 && f.x > -0.3 * f.s && f.x < W + 0.3 * f.s ? 1 : 0; };
-    cam.z = K.rpCamZ + K.rpCamLift; cam.F = 400 * K.rpCamLens; offsetX3 = offsetY3 = 0;
+    offsetX3 = offsetY3 = 0;
     let C = replay.lowCam;
-    if (C) setYaw(C.a);
     if (!C) {
       const i0 = replay.planI != null ? replay.planI : (replay.planI = replay.fr && replay.fr.length ? Math.min(replay.i || 0, replay.fr.length - 1) : 0);
       const all = replay.fr && replay.fr.length ? replay.fr.slice(i0) : [{ t: 0, p: G.players, b: b }], n = all.length;
-      const mk = replay.q && replay.q.mk, fw = K.rpCamFollow, pad = K.rpCamPad, fm = K.rpCamMid;
-      // 画面焦点：主角胸口到篮筐连线上的一点（默认中点），镜头横向对准它；俯仰取主角脚底到篮板的正中
+      const fw = K.rpCamFollow, fm = K.rpCamMid;
+      // 画面焦点：主角胸口到篮筐连线上的一点（rpCamMid），镜头横向对准它、俯仰也对准它
       const focus = (s) => { if (!s) return hoop; const z = s.z + s.h * 0.55; return [s.x + (HOOP.x - s.x) * fm, s.y + (HOOP.y - s.y) * fm, z + (HOOP.z - z) * fm]; };
-      // 后面的画面是已知的，所以每一帧的理想机位可以前后各看约 0.6 秒做平均：镜头提前、匀速地移，不跟着人抖
+      // 后面的画面是已知的，前后各看约 0.6 秒做平均：镜头匀速地移，不跟着人抖
       const blur = (v, r) => v.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { s += v[j]; c++; } return s / c; });
-      const low = (v, r) => v.map((_, i) => { let m = Infinity; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) m = Math.min(m, v[j]); return m; });
-      // 1V1 侧机位：机位挪到主角所在那一侧的边线方向，斜着看主角和篮筐；3V3 保持正后方
-      // 底线反打（rpView = 1）：机位放到底线一侧的底角，朝球场里回看主角冲向篮筐；整段回放朝向固定不转
+      // 机位全部直接取调参台的值，不再自动后退、留边或横向避让：
+      // 1V1 侧机位（rpSide1）/ 3V3 正后方：离主角 rpCamNear × rpNear1 米，高 rpCamZ + rpCamLift，焦距 rpCamLens
+      // 底线反打（rpView = 1）：底线斜角 rpBaseAng，离篮筐 rpBaseNear 米，高 rpBaseZ，焦距 rpBaseLens；整段回放朝向固定不转
       const p0 = all[0].p[rc.pid], sd = p0 && p0.x < 0 ? 1 : -1, base = K.rpView >= 1;
       const ya = base ? Math.PI - (K.rpBaseAng || 0) * Math.PI / 180 * sd : G.mode === 't3' ? 0 : (K.rpSide1 || 0) * Math.PI / 180 * sd;
-      setYaw(ya); if (base) { cam.z = K.rpBaseZ; cam.F = 400 * K.rpBaseLens; }
+      setYaw(ya);
       const ca = cam.ca, sa = cam.sa, lat = (x, y) => x * ca - y * sa, lng = (x, y) => x * sa + y * ca;
-      const put = (l, g) => { cam.x = l * ca + g * sa; cam.y = -l * sa + g * ca; };
-      const xs = blur(blur(all.map((f) => { const v = focus(f.p[rc.pid]); return lat(v[0], v[1]) * fw + lat(HOOP.x, HOOP.y) * (1 - fw); }), 36), 36);
-      // 关键帧（每 3 帧取 1 帧）：主角全身、篮筐和篮板下半块（1V1 只要篮板下沿，镜头能更近）、篮筐高度以内的球，隔扣时加上防守人
-      const ks = []; for (let i = 0; i < n; i += 3) ks.push(i); if (ks[ks.length - 1] !== n - 1) ks.push(n - 1);
-      const key = ks.map((i) => {
-        const f = all[i], s = f.p[rc.pid], q = base ? [[HOOP.x, HOOP.y, HOOP.z - 0.25]] : [[HOOP.x - 0.5, HOOP.y, HOOP.z - 0.4], [HOOP.x + 0.5, HOOP.y, HOOP.z - 0.4], [HOOP.x, BOARD_Y, HOOP.z + (G.mode === 't3' ? 0.55 : 0.3)]];   // 底线反打只要篮筐，篮板可以出画
-        if (s) q.push([s.x, s.y, 0], [s.x, s.y, s.z + s.h + 0.25]);
-        if (f.b) q.push([f.b.x, f.b.y, Math.min(f.b.z, HOOP.z + (base ? 0.3 : 0.9)) + 0.2]);
-        const d = mk && Math.abs(f.t - mk.t) < 0.9 ? f.p[mk.did] : null; if (d) q.push([d.x, d.y, 0], [d.x, d.y, d.z + d.h]);
-        return { i, q, s, fp: focus(s), y0: Math.min(...q.map((v) => lng(v[0], v[1]))), others: f.p.filter((O) => O && O !== s && O !== d && !O.off) };
-      });
-      const spread = (v) => { const o = new Array(n); for (let k = 0; k < ks.length - 1; k++) for (let i = ks[k]; i <= ks[k + 1]; i++) o[i] = v[k] + (v[k + 1] - v[k]) * (i - ks[k]) / Math.max(1, ks[k + 1] - ks[k]); if (ks.length === 1) o[0] = v[0]; return o; };
-      const aim = (m) => { let a0 = Infinity, a1 = -Infinity; for (const v of m.q) { const a = Math.atan2(v[2] - cam.z, lng(v[0] - cam.x, v[1] - cam.y)); a0 = Math.min(a0, a); a1 = Math.max(a1, a); } return (a0 + a1) / 2; };
-      // 主角全身、篮筐、球都要在画面里；留边至少 3%（留边调成 0 时主角也不会贴边出画）
-      const pe = Math.max(pad, 0.03), fits = (m) => m.q.every((v) => { const s = proj(v[0], v[1], v[2]); return s.x >= W * pe && s.x <= W * (1 - pe) && s.y >= H * (pe + 0.06) && s.y <= H * (0.94 - pe); });
-      const d0 = base ? K.rpBaseNear * K.rpBaseLens : K.rpCamNear * K.rpCamLens * (G.mode === 't3' ? 1 : K.rpNear1);
-      const plan = (o) => {
-        const y = key.map((m) => {
-          for (let d = d0; ; d += 0.4) {
-            put(xs[m.i] + o, m.y0 - d); const p = aim(m); setPitch(Math.cos(p), Math.sin(p));
-            if (d > 26 || fits(m)) return m.y0 - d;
-          }
-        });
-        let ys = blur(blur(low(spread(y), 24), 24), 24), ps = null;
-        // 平滑以后再逐帧核对一遍：横向跟随和俯仰被平均过，个别帧主角会出画；出画的帧继续往后退，再重新平滑（最多 3 轮）
-        for (let pass = 0; pass < 4; pass++) {
-          ps = blur(blur(spread(key.map((m) => { put(xs[m.i] + o, ys[m.i]); return aim(m); })), 24), 24);
-          if (pass === 3) break;
-          let bad = 0; const y2 = key.map((m) => {
-            let g = ys[m.i]; put(xs[m.i] + o, g); setPitch(Math.cos(ps[m.i]), Math.sin(ps[m.i]));
-            if (fits(m)) return g;
-            bad++; for (let k = 0; k < 40 && !fits(m); k++) { g -= 0.4; put(xs[m.i] + o, g); }
-            return g;
-          });
-          if (!bad) break;
-          ys = blur(blur(low(spread(y2).map((v, i) => Math.min(v, ys[i])), 24), 24), 24);
-        }
-        return { o, xs, ys, ps, a: ya };
-      };
-      let cost = Infinity;
-      for (const o of [0, -0.8, 0.8, -1.6, 1.6]) {
-        const c = plan(o); let v = 3 * Math.abs(o), hit = 0, far = 0;
-        for (const m of key) {
-          if (!m.s) continue;
-          put(xs[m.i] + o, c.ys[m.i]); setPitch(Math.cos(c.ps[m.i]), Math.sin(c.ps[m.i])); far += dep(m.s.x, m.s.y);
-          const ch = [m.s.x, m.s.y, m.s.z + m.s.h * 0.6], hd = [m.s.x, m.s.y, m.s.z + m.s.h];
-          for (const O of m.others) hit += covers(O, ch, 0.3) + 0.6 * covers(O, hd, 0.3) + 0.5 * covers(O, hoop, 0.3) + 0.4 * big(O);
-        }
-        v += far / key.length + 14 * hit / key.length;
-        if (v < cost) { cost = v; C = c; }
-      }
-      C.ts = all.map((f) => f.t); C.i0 = i0; replay.lowCam = C;
+      const z = base ? K.rpBaseZ : K.rpCamZ + K.rpCamLift, F = 400 * (base ? K.rpBaseLens : K.rpCamLens);
+      const near = base ? K.rpBaseNear : K.rpCamNear * (G.mode === 't3' ? 1 : K.rpNear1);
+      const fp = all.map((f) => focus(f.p[rc.pid]));
+      const xs = blur(blur(fp.map((v) => lat(v[0], v[1]) * fw + lat(HOOP.x, HOOP.y) * (1 - fw)), 36), 36);
+      const ys = base ? fp.map(() => lng(HOOP.x, HOOP.y) - near)
+        : blur(blur(all.map((f) => { const s = f.p[rc.pid]; return (s ? lng(s.x, s.y) : lng(HOOP.x, HOOP.y)) - near; }), 36), 36);
+      const ps = blur(blur(fp.map((v, i) => Math.atan2(v[2] - z, Math.max(0.3, lng(v[0], v[1]) - ys[i]))), 24), 24);
+      C = replay.lowCam = { xs, ys, ps, a: ya, z, F, ts: all.map((f) => f.t), i0 };
     }
+    setYaw(C.a);
     const n = C.xs.length, i = Math.max(0, Math.min(n - 1, (replay.i || 0) - C.i0)), j = Math.min(n - 1, i + 1);
     const u = j > i && C.ts[j] > C.ts[i] && replay.rt != null ? Math.max(0, Math.min(1, (replay.rt - C.ts[i]) / (C.ts[j] - C.ts[i]))) : 0, at = (v) => v[i] + (v[j] - v[i]) * u, pp = at(C.ps);
-    const l = at(C.xs) + C.o, g = at(C.ys); cam.x = l * cam.ca + g * cam.sa; cam.y = -l * cam.sa + g * cam.ca; cam.z = K.rpView >= 1 ? K.rpBaseZ : K.rpCamZ + K.rpCamLift; if (K.rpView >= 1) cam.F = 400 * K.rpBaseLens; setPitch(Math.cos(pp), Math.sin(pp));
+    const l = at(C.xs), g = at(C.ys); cam.x = l * cam.ca + g * cam.sa; cam.y = -l * cam.sa + g * cam.ca; cam.z = C.z; cam.F = C.F; setPitch(Math.cos(pp), Math.sin(pp));
     // 还挡着主角 / 篮筐 / 球的人，或者贴着镜头的人：画成半透明
     const D = rc.did != null ? G.players[rc.did] : null, A = replay.lowA || (replay.lowA = {}), ka = 1 - Math.exp(-10 * dt);
     for (const O of G.players) {
