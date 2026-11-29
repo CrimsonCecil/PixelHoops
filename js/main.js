@@ -367,6 +367,25 @@
       slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
     });
   });
+  // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
+  const LOBBY3_POS = ['后卫', '锋线', '内线'];
+  function randomTeam3(side) {
+    const slots = [0, 1, 2].map((k) => side * 3 + k).filter((i) => PH.frontend.allowed(side, i));
+    if (!slots.length) return;
+    const used = new Set(lobby3.filter((s, i) => !slots.includes(i)).map((s) => s.arch));
+    const pick = (L) => L[(Math.random() * L.length) | 0];
+    for (const i of slots) {
+      const free = GM.ROSTER.filter((k) => !used.has(k)), fresh = free.filter((k) => k !== lobby3[i].arch);
+      const pool = fresh.length ? fresh : free, pos = pool.filter((k) => PH.T3.position(GM.ARCH[k]) === LOBBY3_POS[i % 3]);
+      lobby3[i].arch = pick(pos.length ? pos : pool); used.add(lobby3[i].arch);
+    }
+    PH.frontend.selectionChanged(); refreshMenu(); PH.audio.play('ui');
+  }
+  [0, 1].forEach((side) => {
+    const h = $(side ? 'lobby3-away' : 'lobby3-home').querySelector('h3');
+    h.insertAdjacentHTML(side ? 'afterbegin' : 'beforeend', '<button type="button" class="lobby3-rand" id="rand3-' + side + '" data-testid="lobby3-random-' + (side ? 'away' : 'home') + '" title="随机填满' + (side ? '客队' : '主队') + '三个位置" aria-label="' + (side ? '客队' : '主队') + '随机阵容">随机</button>');
+    $('rand3-' + side).addEventListener('click', () => randomTeam3(side));
+  });
   function menuStatus(text) {
     $('menu-status').textContent = text; show('menu-status', !!text);
   }

@@ -661,6 +661,11 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 #lobby3-away { padding:calc(var(--l3h)*.2) 1% 12px 3.5%; }
 #menu[data-format=t3] #lobby3 .lobby3-team h3 { position:absolute; top:10px; left:14px; margin:0; font:italic 30px var(--font); color:var(--team-accent); opacity:.9; text-shadow:3px 3px #070d1b; pointer-events:none; }
 #menu[data-format=t3] #lobby3 #lobby3-away h3 { left:auto; right:14px; }
+#menu[data-format=t3] #lobby3 .lobby3-team h3 { display:flex; align-items:center; gap:10px; z-index:3; }
+#lobby3 .lobby3-rand { pointer-events:auto; min-width:0; min-height:0; padding:4px 10px 5px; font:12px/12px var(--font); font-style:normal; color:#0b1326; background:var(--front-gold,#ffd447); border:0; box-shadow:3px 3px #070d1b; text-shadow:none; cursor:pointer; }
+#lobby3 .lobby3-rand:is(:hover,:focus-visible,.pf) { filter:brightness(1.12); transform:translate(-1px,-1px); box-shadow:4px 4px #070d1b; }
+#lobby3 .lobby3-rand:active { transform:translate(2px,2px); box-shadow:1px 1px #070d1b; }
+#lobby3 .lobby3-rand:disabled { display:none; }
 #menu[data-format=t3] #lobby3 .lobby3-slot { position:relative; flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; margin:0; --fh:var(--l3h); }
 #menu[data-format=t3] #lobby3 .lobby3-slot .pick { position:relative; width:100%; min-height:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; background:none; border:0; box-shadow:none; clip-path:none; overflow:visible; cursor:pointer; }
 #menu[data-format=t3] #lobby3 .lobby3-slot .pick::before { content:''; position:absolute; left:50%; bottom:46px; width:62%; height:20px; transform:translateX(-50%); border-radius:50%; background:radial-gradient(closest-side,#000a,#0000); }
