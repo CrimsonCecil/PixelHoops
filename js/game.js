@@ -2969,6 +2969,7 @@
     const st = G.stats && G.stats[pl.id], k = pl.sk;
     if (st) {
       const now = { fg: st.fg || 0 }; for (const [f] of JT_STATS) now[f] = st[f] || 0;
+      if (pl.rk && pl.rk.st) now.ast += pl.rk.st.ast || 0;   // 5V5 助攻记在名单统计上
       const was = k.jtS || now; k.jtS = now;
       if ((now.fg - was.fg) > (now.tp - was.tp) + (now.inm - was.inm)) jtHit(pl, 'mid');
       for (const [f, kind] of JT_STATS) if (now[f] > was[f]) jtHit(pl, kind);

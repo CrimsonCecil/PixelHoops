@@ -124,4 +124,11 @@ for (const ctrl of [null, 'cpu']) {
   near(p3.r.stl, 0.3);
 }
 
+// 7. 5V5 助攻记在名单统计（rk.st）上，也算一种方式
+{
+  const { p } = duel(); p.rk = { st: { ast: 0 } };
+  hit(p, 'tp'); p.rk.st.ast++; qa.skTick(p, 0.01);
+  assert.ok(p.sk.jtOn > 0);
+}
+
 console.log('tatum-skill: ok');
