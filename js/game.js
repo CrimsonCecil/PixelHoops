@@ -24,7 +24,12 @@
     ['foulCharge', 'rules', '进攻犯规基础概率', 0.5, 0, 1, 0.01, '撞倒防守人且进攻方没有明显能力优势时'],
     ['foulChargeEdge', 'rules', '进攻犯规优势阈值', 0.08, 0, 1, 0.01, '超过此优势，撞倒防守人的进攻犯规概率下降'],
     ['foulChargeSlope', 'rules', '进攻犯规概率下降系数', 0.9, 0, 3, 0.05, '每单位能力优势扣掉的犯规概率'],
-    ['foulChargeSkill', 'rules', '进攻犯规终结能力系数', 0.5, 0, 2, 0.05, '终结能力相对于内线防守在优势中所占的权重'],
+    ['foulChargeSkill', 'rules', '进攻犯规终结能力系数', 0.5, 0, 2, 0.05, '终结能力相对于防守意识在优势中所占的权重'],
+    ['foulChargeStr', 'rules', '进攻犯规力量差权重', 0.15, 0, 1, 0.01, '力量差在优势中所占的权重（原规则为 1）'],
+    ['foulChargeIQ', 'rules', '进攻犯规防守意识系数', 1.2, 0, 3, 0.05, '防守意识（防守稳定性、防守、横移）以 0.65 为基准，每高 0.1 犯规概率 ×(1 + 0.1 × 此)'],
+    ['foulChargeMove', 'rules', '进攻犯规没站好位倍率', 0.3, 0, 1, 0.01, '防守人身体没正对进攻人（侧身、转身）时犯规概率乘此'],
+    ['foulChargeRA', 'rules', '进攻犯规合理冲撞区半径', 1.25, 0, 3, 0.05, '米：防守人站在篮下这个半径内不吹进攻犯规；0 = 不设合理冲撞区'],
+    ['foulChargeBdg', 'rules', '进攻犯规锁死徽章倍率', 1.25, 1, 2, 0.01, '防守人有锁死徽章时犯规概率乘此（按档位缩放）'],
     ['ftSetup', 'rules', '罚球站位准备时间', 0.6, 0, 2, 0.05, '秒：每次罚球前的准备时间'],
     ['ftBetween', 'rules', '罚球落地后停顿', 0.7, 0, 2, 0.05, '秒：非最后一罚落地后，交还罚球球权前的停顿'],
     ['ftGreenBase', 'rules', '罚球绿区基础半宽', 0.008, 0, 0.08, 0.001, '秒：与能力加成相加，得到完美出手允许的提前或延后时长'],
@@ -210,6 +215,7 @@
     ['ctThruV', 'ct', '顶翻 击退速度', 3.2, 0, 8, 0.1, '米/秒：倒地档（踉跄档 ×0.6），再 + 差值加成'],
     ['ctThruDk', 'ct', '顶翻 扣篮命中下限', 0.92, 0, 1, 0.01, '概率：顶倒防守人后扣篮命中至少这么多'],
     ['ctThruLay', 'ct', '顶翻 上篮命中下限', 0.8, 0, 1, 0.01, '概率：顶倒防守人后上篮命中至少这么多'],
+    ['ctThruSet', 'ct', '顶翻 站定扛住权重', 0.2, 0, 1, 0.01, '对抗差值：正面站好位的防守人按 0.6×力量 + 0.4×防守意识 再扣这么多，越不容易被顶翻'],
     ['ctThruPen', 'ct', '顶翻 踉跄档命中惩罚', 0.06, 0, 0.5, 0.01, '比例：硬挤完成时命中 ×(1 − 这个)'],
     ['ctKeep', 'ct', '扣篮被挡 硬扣门槛', 0, -0.5, 0.5, 0.01, '收球途中扣篮被挡：对抗差值高于这个就扛着人继续扣（被拦下要再高 0.15），否则改上篮'],
     ['ctKeepW', 'ct', '扣篮被挡 硬扣过渡宽度', 0, 0, 1, 0.01, '对抗差值超过门槛多少才必定硬扣；之间按比例随机，其余改上篮；0 = 一过门槛就必定硬扣'],
@@ -1580,7 +1586,7 @@
     bully: { name: '推土机', desc: '身体对抗力量 +15%，上篮受干扰 -15%、被干扰时绿区 +25%，背身转身更容易撞开防守人；5V5 掩护更结实' },
     rim: { name: '护框者', desc: '篮下 3 米内盖帽率 +35%，内线对抗 +6' },
     pick: { name: '抢断大师', desc: '掏球（抢断持球人）成功率 +50%' },
-    clamps: { name: '锁死', desc: '干扰强度 +15%，被晃概率 -40%；5V5 更容易挤过掩护' },
+    clamps: { name: '锁死', desc: '干扰强度 +15%，被晃概率 -40%，正面站好位被撞倒时更容易造进攻犯规；5V5 更容易挤过掩护' },
     motor: { name: '永动机', desc: '体力消耗 -35%' },
     dream: { name: '梦幻舞步', desc: '背身转身位移更大、更容易转过人，转身贴身时能把防守人撞开' },
     fakes: { name: '假动作大师', desc: '普通 / 背身假投骗跳概率 +50%，上下步位移 +15%（金档数值）' },
@@ -2618,11 +2624,24 @@
     return G.fouls && (G.mode === 'cpu' || G.mode === '2p') && G.phase === 'live' &&
       G.off === pl.id && !G.ball.dead && !G.needClear && G.illId !== pl.id && !G.tips;
   }
+  // 防守意识：防守稳定性 + 防守 + 横移（提前到位）
+  const dfRead = (df) => 0.5 * (df.r.dcon ?? df.r.def) + 0.3 * df.r.def + 0.2 * (df.r.lat ?? df.r.def);
+  // 合法防守位置：挡在进攻路线正面（侧面一半、身后 0），身体正对进攻人；没正对乘 foulChargeMove
+  function chargeSet(df, pl) {
+    const front = clamp((relPos(df, pl) - 0.2) / 0.5, 0, 1), dx = pl.x - df.x, dy = pl.y - df.y, d = Math.hypot(dx, dy) || 1;
+    return front * ((Math.cos(df.face) * dx + Math.sin(df.face) * dy) / d >= 0.5 ? 1 : K.foulChargeMove);
+  }
+  // 撞倒防守人时吹进攻犯规的概率：站位 × 防守意识；进攻方终结能力高于防守意识、力量占优只少量减免
+  function chargeOdds(pl, df, driveRating = pl.r.lay) {
+    if (K.foulChargeRA > 0 && distHoop(df) < K.foulChargeRA) return 0;
+    const read = dfRead(df), edge = K.foulChargeStr * (pl.r.str - df.r.str) + K.foulChargeSkill * (driveRating - read);
+    const base = K.foulCharge - K.foulChargeSlope * Math.max(0, edge - K.foulChargeEdge);
+    return clamp(base * chargeSet(df, pl) * Math.max(0, 1 + K.foulChargeIQ * (read - 0.65)) * bk(df, 'clamps', K.foulChargeBdg), 0, 1);
+  }
   function charge(pl, df, a, driveRating = pl.r.lay) {
     if (!foulsOn(pl) || a?.chargeChecked) return false;
     if (a) a.chargeChecked = true;
-    const edge = pl.r.str - df.r.str + K.foulChargeSkill * (driveRating - df.r.intD);
-    const p = clamp(K.foulCharge - K.foulChargeSlope * Math.max(0, edge - K.foulChargeEdge), 0, 1);
+    const p = chargeOdds(pl, df, driveRating);
     if (p <= 0 || rnd() >= p) return false;
     G.stats[pl.id].pf = (G.stats[pl.id].pf || 0) + 1;
     pl.action = null;
@@ -3029,7 +3048,8 @@
     const sp = air ? 5 : ml, dk = a.type === 'dunk';
     // V4.5 反向对抗：对抗值大幅占优 → 被撞倒的是防守人（倒地 / 踉跄），终结照常完成；接近时走下面原来的逻辑
     if (K.ctThruP > 0 || K.ctThruPM > 0) {
-      const E = finEdge(f, o, a, dk, true) + (rnd() + rnd() + rnd() - 1.5) * K.ctThruRnd, tk = E >= K.ctThruHi ? 'fall' : E >= K.ctThruMid ? 'stagger' : '';
+      const E = finEdge(f, o, a, dk, true) - K.ctThruSet * chargeSet(o, f) * (0.6 * o.r.str + 0.4 * dfRead(o))
+        + (rnd() + rnd() + rnd() - 1.5) * K.ctThruRnd, tk = E >= K.ctThruHi ? 'fall' : E >= K.ctThruMid ? 'stagger' : '';
       if (G.qaCt) G.qaCt.push(E);
       if (tk && rnd() < (tk === 'fall' ? K.ctThruP : K.ctThruPM) * Math.max(K.ctThruQMin, thruQuality(f, dk))) { thruHit(f, o, a, tk, E, nx, ny, mx / ml, my / ml, air); return; }
     }
@@ -8752,7 +8772,12 @@
     foulCharge: ['进攻犯规 基础概率', '越大撞倒防守人越容易被吹进攻犯规；概率基数'],
     foulChargeEdge: ['进攻犯规 优势减免起点', '越小较小的进攻能力优势也能降低撞人犯规概率；能力差'],
     foulChargeSlope: ['进攻犯规 优势减免系数', '越大进攻能力优势越能减少撞人犯规概率；概率扣减系数'],
-    foulChargeSkill: ['进攻犯规 终结差权重', '越大终结高于内防者越不易撞人犯规、低于者越易；权重'],
+    foulChargeSkill: ['进攻犯规 终结差权重', '越大终结高于对方防守意识者越不易撞人犯规、低于者越易；权重'],
+    foulChargeStr: ['进攻犯规 力量差权重', '越大力量占优的进攻人越不易被吹撞人犯规；原规则为 1'],
+    foulChargeIQ: ['进攻犯规 防守意识系数', '越大防守意识高的人越容易造进攻犯规、意识差的越难；倍率'],
+    foulChargeMove: ['进攻犯规 没站好位倍率', '越大防守人侧身、没正对进攻人时也越容易造进攻犯规；1 = 不区分'],
+    foulChargeRA: ['进攻犯规 合理冲撞区半径', '越大篮下不吹进攻犯规的范围越大；米，0 = 关闭'],
+    foulChargeBdg: ['进攻犯规 锁死徽章倍率', '越大有锁死徽章的防守人越容易造进攻犯规；倍率'],
     ftSetup: ['罚球 站位准备用时', '越大每次罚球前站位准备越久；秒'],
     ftBetween: ['罚球 两罚间停顿', '越大非最后一罚落地后的停顿越久；秒'],
     ftGreenBase: ['罚球 绿区基础半宽', '越大罚球完美出手窗口越宽；提前或延后秒数'],
@@ -9124,6 +9149,7 @@
     ctThruV: ['顶翻 击退速度', '越大被顶翻的防守人退得越快；米/秒，踉跄档六成'],
     ctThruDk: ['顶翻 扣篮命中保底', '越大顶倒防守人后的扣篮越准；概率，再按质量缩放'],
     ctThruLay: ['顶翻 上篮命中保底', '越大顶倒防守人后的上篮越准；概率，再按质量缩放'],
+    ctThruSet: ['顶翻 站定扛住权重', '越大正面站好位、力量和防守意识好的防守人越不容易被顶翻；对抗分'],
     ctThruPen: ['顶翻 踉跄命中折损', '越大顶得对手踉跄后的终结命中越低；折损比例'],
     ctKeep: ['扣篮被挡 硬扣优势门槛', '越小越容易扛住封堵继续扣而不改上篮；对抗分差'],
     ctKeepW: ['扣篮被挡 硬扣过渡宽度', '越大对抗只占小优势时越常改上篮；0 = 一过门槛就必定硬扣；对抗分差'],

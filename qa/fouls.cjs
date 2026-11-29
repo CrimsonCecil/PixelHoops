@@ -281,29 +281,44 @@ G.vopt.replay = false;
 console.log('PASS and-ones: two- and three-point highlights include the recoil, then the whistle and one free throw after finish or skip');
 
 set('ctThruHi', -1); set('ctThruP', 1); set('ctThruQMin', 1);
-function chargeTrial(i, edge = 0, fouls) {
+function chargeTrial(i, edge = 0, fouls, dfr = {}, at = {}) {
   const [p, d] = duel({ fouls });
   Object.assign(p, { y: 10, vy: 5 });
-  Object.assign(d, { y: 10.58, stance: false });
+  Object.assign(d, { y: 10.58, stance: false, face: -Math.PI / 2 }, at);
+  p.y = (at.y ?? 10.58) - (at.x ? 0.2 : 0.58);
   Object.assign(p.r, { str: 0.55 + edge, lay: 0.55 + edge });
-  Object.assign(d.r, { str: 0.55, intD: 0.55 });
+  Object.assign(d.r, { str: 0.55, intD: 0.55, dcon: 0.65, def: 0.65, lat: 0.65, badges: [] }, dfr);
   assert(dbg.startFinish(p, t.zeroInp(), 'lay'));
   p.action.skill = null;
-  gm.seed(Math.imul(i + 1, 100003));
+  gm.seed(Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(i + 7, 0x85ebca6b) >>> 13);
   qa.finContact(p, d);
   if (G.phase !== 'foul') {
-    assert.equal(p.action.thru, 'fall', 'unwhistled contact still performs the existing knockdown');
-    return false;
+    if (!at.x) assert.equal(p.action.thru, 'fall', 'unwhistled contact still performs the existing knockdown');
+    return p.action.thru === 'fall' ? false : null;
   }
   assert.equal(G.stats[0].pf, 1);
   assert.equal(G.score[0], 0);
   return true;
 }
-const rate = (edge, on) => Array.from({ length: 400 }, (_, i) => chargeTrial(i, edge, on)).filter(Boolean).length / 400;
+const rate = (edge, on, dfr, at) => {
+  const r = Array.from({ length: 400 }, (_, i) => chargeTrial(i, edge, on, dfr, at)).filter(v => v !== null);
+  assert(r.length > 200, 'contact knocks the defender down');
+  return r.filter(Boolean).length / r.length;
+};
 const even = rate(0), edge = rate(0.42);
 assert(even >= 0.45 && even <= 0.55, `even rating charge rate ${even}`);
-assert(edge < 0.15 && edge < even, `dominant attacker charge rate ${edge}`);
+assert(edge < even - 0.08, `dominant attacker charge rate ${edge}`);
 assert.equal(rate(0, false), 0);
+// 起步后撞倒防守人：力量碾压也照样常被吹，看防守意识和站位
+const bully = rate(0, undefined, { str: 0.3 }), smart = rate(0, undefined, { str: 0.3, dcon: 0.95, def: 0.9, lat: 0.9 }), dumb = rate(0, undefined, { str: 0.3, dcon: 0.35, def: 0.4, lat: 0.4 });
+assert(bully > 0.4, `strength gap alone barely lowers the charge rate ${bully}`);
+assert(smart > bully + 0.12 && dumb < bully - 0.12, `defensive awareness drives the charge rate ${dumb} < ${bully} < ${smart}`);
+const turned = rate(0, undefined, {}, { face: 0 }), side = rate(0, undefined, {}, { x: 0.55, y: 10.2 }), ra = rate(0, undefined, {}, { y: 11.6 });
+assert(turned < even * 0.45 && turned > 0, `turned defender rarely draws the charge ${turned}`);
+assert(side < even * 0.5, `glancing contact off the driving line is rarely a charge ${side}`);
+assert.equal(ra, 0, 'no charge inside the restricted area');
+const clampsRate = rate(0, undefined, { badges: ['clamps'] });
+assert(clampsRate > even + 0.05, `clamps badge draws more charges ${clampsRate}`);
 
 set('foulCharge', 1); set('foulChargeSlope', 0);
 set('bdT3', 0); set('bdT2', 0); set('bdT1', 0); set('bdFallV', 0);
@@ -325,4 +340,4 @@ assert.equal(G.off, 1);
 assert.equal(G.stats[0].tov, 1);
 heardFoul('foulCharge');
 console.log('PASS foul audio: exactly one whistle and one priority reaction per foul, no repeat on free throws or with fouls off');
-console.log(`PASS offensive fouls: ${(even * 100).toFixed(1)}% at even ratings, ${(edge * 100).toFixed(1)}% for dominant attacker, live drive charge, no fouls when disabled`);
+console.log(`PASS offensive fouls: ${(even * 100).toFixed(1)}% at even ratings, ${(edge * 100).toFixed(1)}% for dominant attacker; weak defender ${(dumb * 100).toFixed(0)}% / ${(bully * 100).toFixed(0)}% / ${(smart * 100).toFixed(0)}% by awareness, turned ${(turned * 100).toFixed(0)}%, glancing ${(side * 100).toFixed(0)}%, restricted area 0, clamps ${(clampsRate * 100).toFixed(0)}%; live drive charge, no fouls when disabled`);
