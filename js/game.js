@@ -2921,7 +2921,7 @@
     return { c: clamp(c, 0, 1), u: Math.max(0, c), src: src, k: k, zone: zone };
   }
   // 跳投出手方式的干扰减免（后仰 0.55 等）先乘在未封顶的干扰上：贴身起跳封盖超出 100% 的部分（最多 ctOver）能抵消一部分减免
-  function vcOf(ci, V) { return clamp(Math.min(ci.u == null ? ci.c : ci.u, Math.max(1, K.ctOver)) * V.c, 0, 1); }
+  function vcOf(ci, V) { return V.c < 1 ? Math.min(Math.min(ci.u == null ? ci.c : ci.u, Math.max(1, K.ctOver)) * V.c, 1) : ci.c * V.c; }
   function contestOf(s, d, cls) { return contestInfo(s, d, cls).c; }
   // 绿区按出手类型区分：上篮最宽（空位几乎必中），抛投/勾手次之，中投、三分最窄；徽章再放大
   const GW_TYPE = { lay: 5, float: 3, hook: 3.1, post: 1.6, mid: 1.2, three: 1 }, GW0 = Object.assign({}, GW_TYPE);
