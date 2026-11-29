@@ -62,6 +62,7 @@
     [/^(brClutch|gwSkill|smSk)/, 'shot', '主宰'], [/^gwBadge$/, 'shot', '徽章'],
     [/^(gw|green)/, 'shot', '绿区'], [/^fk(?!Cpu)/, 'shot', '假投'], [/^hz/, 'shot', '热区与手感'],
     [/^smKy$/, 'shot', '主宰'], [/^smEsc$/, 'ct', '封堵对抗'], [/^sm/, 'shot', '命中'],
+    [/^hk(Rng|Fall)/, 'shot', '命中'], [/^pstBig/, 'fin', '扣篮'],
     [/^(dunk|dkTgt|d2lE)/, 'fin', '扣篮'], [/^sd/, 'fin', '站扣'], [/^(sP|sRev|lv)/, 'fin', '上篮变体'], [/^cv/, 'fin', '被封堵变体'],
     [/^(lay|flo|runV|step|hopD|euro|gathT)/, 'fin', '脚步与起跳'], [/^aiLay$/, 'ai', '进攻决策'],
     [/^ctThru/, 'ct', '顶翻'], [/^(ct|df)/, 'ct', '封堵对抗'], [/^bdLay|^smBump$/, 'ct', '身体碰撞'], [/^bd/, 'ct', '身体碰撞'], [/^po/, 'ct', '背打'],

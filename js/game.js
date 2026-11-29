@@ -439,6 +439,8 @@
     ['bgFakesBite', 'rules', '假动作大师 假投骗跳倍率', 1.5, 0, 4, 0.01, '倍率（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['bgFakesStep', 'rules', '假动作大师 上下步位移倍率', 1.15, 0, 3, 0.01, '倍率（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['aiPoSpinShot', 'ai', '背打 跨步转身投篮倾向', 0.4, 0, 1, 0.01, '概率：梦幻舞步加权'],
+    ['aiPoSpinPj', 'ai', '背打 跨步投篮 跳投能力门槛', 0.58, 0.1, 1, 0.01, '能力：背身跳投能力（后仰与中投平均）低于此值时按比例少用跨步转身投篮'],
+    ['aiPoSpinLo', 'ai', '背打 跨步投篮 低能力下限', 0.25, 0, 1, 0.01, '比例：不会后仰的人选跨步转身投篮的倾向最低保留比例'],
     ['aiPoFakeChain', 'ai', '背打 假投接跨步倾向', 0.55, 0, 1, 0.01, '概率：梦幻舞步加权'],
     ['aiPoDrop', 'ai', '背打 前转身权重', 1, 0, 4, 0.05, '倍率：力量型'],
     ['aiPoShim', 'ai', '背打 晃肩权重', 1, 0, 4, 0.05, '倍率：梦幻舞步'],
@@ -560,6 +562,9 @@
     ['stlCost', 'def', '抢断 体力消耗', 3, 0, 10, 0.1, '倍：× 每次动作基础体力消耗'],
     ['stlSqv', 'def', '抢断 挤位扣分', 4, 0, 10, 0.1, '点：每次伸手扣掉的卡位值（sqv）'],
     ['stlR', 'def', '抢断 够得着距离', 1.4, 0.5, 3, 0.05, '米：离持球人超过这个距离直接落空'],
+    ['stlTdGap', 'def', '掏球倾向 盖帽偏科门槛', 0.2, 0, 1, 0.01, '能力差：盖帽 − 抢断超过此值才降低主动掏球倾向（护框型中锋少伸手）'],
+    ['stlTdK', 'def', '掏球倾向 偏科系数', 1.5, 0, 4, 0.05, '比例：倾向 = 1 − 系数 × (盖帽 − 抢断 − 门槛)，乘到电脑读招掏球与主动伸手概率'],
+    ['stlTdLo', 'def', '掏球倾向 下限', 0.35, 0, 1, 0.01, '比例：偏科护框者主动掏球倾向最低值；球员 tend.stl 可单独指定'],
     ['stlB0', 'def', '抢断 基础概率', 0.05, 0, 0.3, 0.005, '概率：抢断率 = 基础 + 抢断能力系数 × 抢断 − 控球系数 × 控球'],
     ['stlBS', 'def', '抢断 能力系数', 0.2, 0, 1, 0.01, '比例：× 防守人抢断能力'],
     ['stlBH', 'def', '抢断 控球抵抗', 0.1, 0, 0.5, 0.01, '比例：× 持球人控球能力，从抢断率里扣'],
@@ -897,6 +902,10 @@
     ['smFloR', 'fin', '抛投 能力系数', 0.44, 0, 1, 0.01, '概率'],
     ['smHook0', 'shot', '勾手 基础命中', 0.4, 0, 1, 0.01, '概率'],
     ['smHookR', 'shot', '勾手 能力系数', 0.38, 0, 1, 0.01, '概率'],
+    ['hkRng0', 'shot', '勾手射程 基础', 1.6, 0, 5, 0.05, '米：勾手有效射程 = 基础 + 能力系数 × 勾手；超出后命中衰减，背打选招也不再用勾手'],
+    ['hkRngS', 'shot', '勾手射程 能力系数', 3.6, 0, 6, 0.05, '米：勾手能力每 1.0 增加的射程'],
+    ['hkFall', 'shot', '勾手超射程 每米衰减', 0.3, 0, 1, 0.01, '比例：超出射程每 1 米命中率乘以 (1 − 此值)'],
+    ['hkFallLo', 'shot', '勾手超射程 衰减下限', 0.35, 0, 1, 0.01, '比例：超射程勾手命中率最多降到原来的此比例'],
     ['smGreenClose', 'shot', '近筐空位完美 免持球惩罚距离', 3, 0, 5, 0.1, '米：此距离内完美出手且干扰低于20%，不扣持球跳投的5%命中；其他跳投不变'],
     ['sm30', 'shot', '三分 基础命中', 0.12, 0, 1, 0.01, '概率：三分命中 = 基础 + 三分 × 系数 − 超远惩罚'],
     ['sm3R', 'shot', '三分 能力系数', 0.34, 0, 1, 0.01, '概率'],
@@ -964,6 +973,7 @@
     ['bgQuickT', 'rules', '快速出手 出手时间倍率', 0.9, 0, 1, 0.01, '倍率：跳投投篮条到绿区用时 ×（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['bgLaunch', 'rules', '起飞跑道 扣篮起跳距离加成', 0.4, 0, 1, 0.01, '米（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['bgPoster', 'rules', '隔人暴扣 隔扣对抗加成', 0.08, 0, 1, 0.01, '分数：扣篮进攻分 +（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
+    ['pstBigDD', 'fin', '大个隔扣 跑扣门槛', 75, 0, 99, 1, '能力：内线靠站扣与弹跳拿到隔扣包时，跑扣也须达到此值；隔人暴扣命名与转换同样要求有隔扣包'],
     ['bgRimD', 'rules', '护框者 内线对抗加成', 0.06, 0, 1, 0.01, '分数：护框防守分 +（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['bgDreamSp', 'rules', '梦幻舞步 背身转身速度倍率', 1.2, 0, 4.8, 0.01, '倍率（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
     ['bgDreamBite', 'rules', '梦幻舞步 背身假动作骗人倍率', 1.4, 0, 5.6, 0.01, '倍率（金档数值；铜 / 银 / 名人堂按徽章档位系数缩放）'],
@@ -1392,11 +1402,12 @@
   // 再加一条体重限制：吨位太大的人做不了风车、360、拉弓这类花式
   const DPK_NAME = { power: '力量型', ath: '运动型', std: '常规型', low: '贴地型' };
   function dunkPkg(A) {
-    if (A._dpk) return A._dpk;
+    if (A._dpk && A._dpkG === K.pstBigDD) return A._dpk;
+    A._dpkG = K.pstBigDD;
     const DD = A.dunk * 100, SD = (A.sdunk || A.dunk) * 100, VE = A.vert * 100, big = A.h >= 2.08, heavy = (A.bw || 1) >= 1.3;
     const S = { one: DD >= 50, two: DD >= 45, reverse: big ? DD >= 65 && VE >= 45 : DD >= 70 && VE >= 50, tomahawk: big ? DD >= 55 && VE >= 35 && !heavy : DD >= 84 && VE >= 65,
       cock: DD >= 94 && VE >= 75 && !heavy, windmill: DD >= 90 && VE >= 70 && !heavy, '360': DD >= 90 && VE >= 70 && !heavy && A.h < 2.1,
-      poster: (DD >= 87 && VE >= 75) || (big && SD >= 80 && VE >= 60), rimpull: SD >= 65, shaq: A.key === 'shaq',
+      poster: (DD >= 87 && VE >= 75) || (big && SD >= 80 && VE >= 60 && DD >= K.pstBigDD), rimpull: SD >= 65, shaq: A.key === 'shaq',
       glide: DD >= 78 && VE >= 60 && !heavy, cradle: DD >= 88 && VE >= 70 && !heavy, pump: DD >= 84 && VE >= 62 && !heavy, scissor: DD >= 86 && VE >= 68 && !heavy && !big };
     const cls = A.key === 'shaq' || (heavy && big) || ((A.bw || 1) >= 1.2 && big && VE < 0.75 * 100) ? 'power' : DD >= 88 && VE >= 80 ? 'ath' : DD >= 65 ? 'std' : 'low';
     return (A._dpk = { S: S, cls: cls, name: DPK_NAME[cls] });
@@ -1487,7 +1498,7 @@
     ['ft', '罚球', '1V1：能力越高，罚球绿区越宽，非完美出手也更容易命中；玩家与电脑共用判定', '投篮'],
     ['drawFoul', '造犯规', '1V1：受干扰或对抗出手时，能力越高越容易获得罚球；空位出手不会凭空吹罚', '投篮'],
     ['close', '内线', '篮下 1.5 米内的强起、补篮、近距离上篮', '终结'], ['lay', '突破上篮', '跑动中的上篮、欧洲步、跳步、转身、反篮', '终结'], ['flo', '抛投', '抛投命中率', '终结'],
-    ['dunk', '行进扣篮', '低于 50 跑动中不能扣；决定起跳距离、隔扣能力', '终结'], ['sdunk', '原地扣篮', '低于 50 篮下原地/背打不能扣；双手强扣', '终结'],
+    ['dunk', '跑扣', '低于 50 跑动中不能扣；决定起跳距离、隔扣能力', '终结'], ['sdunk', '站扣', '低于 50 篮下原地/背打不能扣；双手强扣', '终结'],
     ['post', '背打控制', '背打顶人效率、背打中不易被挤开', '背打'], ['hook', '勾手', '勾手命中率', '背打'],
     ['hnd', '控球', '运球动作速度与晃人效果、抗抢断', '控球'], ['spdB', '持球速度', '带球最高速度、突破第一步', '控球'], ['acc', '敏捷', '起步 / 变向的加速度', '控球'],
     ['def', '外线防守', '外线干扰强度、不易被晃', '防守'], ['lat', '横移速度', '防守姿态滑步速度与加速度、被突破后横向追回', '防守'], ['dcon', '防守稳定性', '电脑防守走神少；体力低时防守掉得少', '防守'], ['intD', '内线防守', '内线干扰强度、对抗上篮与扣篮、背打防守', '防守'], ['stl', '抢断', '抢断成功率', '防守'], ['blk', '盖帽', '盖帽成功率', '防守'],
@@ -2661,7 +2672,7 @@
     o.knock = tk; o.knockT = 0; o.knockD = D; o.knockUp = fall ? Math.max(0, D - 0.45) : 0; o.knockDx = kx; o.knockDy = ky;
     a.thru = tk; a.thruT = a.t; a.thruG = G.time; a.thruAir = !!air; a.thruId = o.id; a.thruDx = kx; a.thruDy = ky; a.thruE = E; a.thruK = ex;
     if (a.type === 'dunk') {
-      if (fall && relPos(o, f) > -0.3 && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk' || a.v === 'power')) { a.v = 'poster'; a.name = DK.poster || a.name; }
+      if (fall && relPos(o, f) > -0.3 && dunkPkg(f.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk' || a.v === 'power')) { a.v = 'poster'; a.name = DK.poster || a.name; }
       if (!fall) a.bodyPen = Math.max(a.bodyPen || 0, 0.04);
     } else if (!a.cv && cvOk(f, false)) cvSet(f, a, 'bump');
     if (a.cv === 'bump') { a.cvDx = -kx; a.cvDy = -ky; a.cvK = Math.max(a.cvK || 0, 0.5 + 0.5 * ex); }
@@ -2760,6 +2771,11 @@
   }
   // 招牌动作单独能力：勾手 / 抛投 / 后仰（不常用这招的人命中率就低）
   function sigOf(pl, k) { return pl.r[k] != null ? pl.r[k] : 0.4; }
+  // 勾手射程：能力决定多远还能稳定勾手，超出后按米衰减（穆托姆博这类只在篮下勾）
+  function hookRng(pl) { return K.hkRng0 + K.hkRngS * sigOf(pl, 'hook'); }
+  function hookFall(pl, d) { return clamp(1 - K.hkFall * Math.max(0, d - hookRng(pl)), K.hkFallLo, 1); }
+  // 主动掏球倾向：盖帽远强于抢断的护框者少伸手；arch.tend.stl 可单独指定
+  function stlTend(pl) { const t = pl.arch && pl.arch.tend; if (t && t.stl != null) return t.stl; return clamp(1 - K.stlTdK * Math.max(0, pl.r.blk - pl.r.stl - K.stlTdGap), K.stlTdLo, 1); }
   // 手感：连中 3 球火热（投篮 +5），连铁 3 次冰冷（投篮 -6，直到投进）
   function hcMod(pl) { return !pl ? 0 : pl.icy ? -K.hcIcy / 99 : G.streak[pl.id] >= K.hcHotN ? K.hcHot / 99 : 0; }
   // 热区（参考 2K：14 区冷 / 普通 / 热 / 致命，热区等于把绿区边缘放宽）。这里 12 区：基础由属性 + 招牌位置决定，本场同一区连中 2 球升一级、连铁 2 次降一级
@@ -3238,7 +3254,7 @@
     // 参考 2K：空位上篮主要看能力和干扰，时机只是加成（时机差最多扣 18%，抛投 35%）
     // 能力只决定"基础命中"的一部分，上下限收窄：顶级射手空位非完美出手约 45%，弱射手约 25%
     if (kind === 'lay') base = V.floater ? K.smFlo0 + K.smFloR * r : K.smLay0 + K.smLayR * r;
-    else if (V.hook) base = K.smHook0 + K.smHookR * r;
+    else if (V.hook) base = (K.smHook0 + K.smHookR * r) * hookFall(pl, d);
     else if (three) base = K.sm30 + K.sm3R * r - deep * K.smDeepK;
     else base = K.sm20 + K.sm2R * r + K.sm2Cl * clamp((4.2 - d) / 2.6, 0, 1); // 禁区内近距离跳投更好进
     // 空位平衡：能力低的人空位多给一点，顶级射手空位稍微收一点，整体差距收窄
@@ -3863,7 +3879,7 @@
     else if (pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') v = 'stepback';
     else if (pl.post || follow || (backTurn(pl) && d < 6.5)) {
       const away = q.l > 0.35 && q.fwd < -0.35;
-      v = away ? Math.abs(q.lat) > K.poOneLat ? 'postfade1' : 'postfade' : (pl.post || follow) && q.l > 0.35 && Math.abs(q.lat) > Math.abs(q.fwd) ? 'poSpinShot' : postD < 4.8 && sigOf(pl, 'hook') >= 0.5 ? 'hook' : q.l > 0.35 && q.fwd > 0.35 ? 'postfront' : 'turn';
+      v = away ? Math.abs(q.lat) > K.poOneLat ? 'postfade1' : 'postfade' : (pl.post || follow) && q.l > 0.35 && Math.abs(q.lat) > Math.abs(q.fwd) ? 'poSpinShot' : postD < Math.min(4.8, hookRng(pl)) && sigOf(pl, 'hook') >= 0.5 ? 'hook' : q.l > 0.35 && q.fwd > 0.35 ? 'postfront' : 'turn';
       if (follow && !away) {
         if (follow.kind === 'postdrop' && d < 3.8) v = 'drophook';
         else if (follow.kind === 'postshim' && follow.bite) v = 'shimshot';
@@ -5346,12 +5362,12 @@
           const info = { who: pl.id, name: a.alley ? '空接暴扣' : a.name, pts: 2, dist: distHoop(pl), contest: c, src: c > 0.04 ? ci.src : '', e: null, zone: 'lay', stamLow: pl.stam < ST.layLow, green: false, made: false, blocked: false, prob: prob, tl: '—', cl: c < 0.2 ? '空位' : c < 0.5 ? '轻微干扰' : '严重干扰', reason: '' };
           const made = (!a.alley && a.esc && rnd() < 0.85) || rnd() < prob;
           if (made) {
-            if (a.esc && !df.off && relPos(df, pl) > 0.2 && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk')) { a.v = 'poster'; a.name = DK.poster || a.name; }
+            if (a.esc && !df.off && relPos(df, pl) > 0.2 && dunkPkg(pl.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk')) { a.v = 'poster'; a.name = DK.poster || a.name; }
             looseBall(grip, 0, -0.4, -5, pl.id); G.ball.slam = { x, y, z, rimY: HOOP.y, t: 0 };
             if (a.v === 'two' || a.v === 'cock' || a.v === 'poster' || a.v === 'rimpull' || a.v === 'shaq' || SK) { a.hang = SK ? 0.5 : a.v === 'shaq' ? 0.7 : a.v === 'rimpull' ? 0.55 : 0.36; a.hz = pl.z - (a.ikz || 0); a.hx = pl.x - (a.ikx || 0); a.hy = pl.y - (a.iky || 0); if (a.v === 'shaq' || a.v === 'rimpull') { G.fx.board = Math.max(G.fx.board, a.v === 'shaq' ? 1.1 : 0.6); shake(a.v === 'shaq' ? 9 : 5); } }
             // 奥尼尔彩蛋：双手类暴扣有小概率直接把篮板扣碎（对抗越强概率越高）
             if (!SK && pl.arch.key === 'shaq' && (a.v === 'two' || a.v === 'rimpull' || a.v === 'shaq' || a.v === 'poster') && (G.forceBrk || rnd() < (a.v === 'shaq' ? 0.1 : 0.05) + (c > 0.4 ? 0.1 : 0))) { a.brk = true; a.hang = Math.max(a.hang || 0, 0.7); }
-            const poster = !df.off && (a.v === 'poster' || (ci.c > 0.55 && relPos(df, pl) > 0.35)); info.made = true; info.reason = SK ? pl.arch.skill.name : poster ? '隔人扣进' : '命中率 ' + Math.round(prob * 100) + '%';
+            const poster = !df.off && (a.v === 'poster' || (ci.c > 0.55 && relPos(df, pl) > 0.35 && dunkPkg(pl.arch).S.poster)); info.made = true; info.reason = SK ? pl.arch.skill.name : poster ? '隔人扣进' : '命中率 ' + Math.round(prob * 100) + '%';
             if (SK) skDunkFx(pl, df, SK);
             else if (a.brk) shaqBreak(pl);
             else if (poster && !df.off && powOf(pl) > powOf(df) * 1.1 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.6) {
@@ -7262,7 +7278,7 @@
         else if (ready) {
           if (playCPU(pl)) ai.postFinish = G.time;
           if ((d < 2.9 && pl.r.dunk > 0.6 && rnd() < 0.4) || (opp.seal > G.time && d < 3.4 && pl.r.sdunk >= 0.6 && rnd() < 0.8) || (d < 3.1 && pj < 0.5 && rnd() < 0.6)) o.a2 = true;
-          else { o.a1 = true; ai.fakeNext = !late && postFakeAllowed(pl) && rnd() < K.aiPoFake * bk(pl, 'dream', 1.6); if (ai.fakeNext || rnd() < K.aiPoSpinShot * lerp(0.5, 1, postQuality(pl)) * bk(pl, 'dream', 1.4)) { ai.plan = 'post'; ai.t = 0.6; o.mx = -hy * ai.side; o.my = hx * ai.side; return o; } if (pj >= 0.58 && d >= 4.8 && rnd() < K.aiPoFront) { o.mx = hx; o.my = hy; } else if (pj >= 0.58 && (rnd() < 0.4 * pj || d >= 4.8)) { const side = rnd() < K.aiPoOne * sigOf(pl, 'fade') ? ai.side * 0.85 : 0; o.mx = -hx * 0.7 - hy * side; o.my = -hy * 0.7 + hx * side; } }
+          else { o.a1 = true; ai.fakeNext = !late && postFakeAllowed(pl) && rnd() < K.aiPoFake * bk(pl, 'dream', 1.6); if (ai.fakeNext || rnd() < K.aiPoSpinShot * lerp(0.5, 1, postQuality(pl)) * clamp(pj / K.aiPoSpinPj, K.aiPoSpinLo, 1) * bk(pl, 'dream', 1.4)) { ai.plan = 'post'; ai.t = 0.6; o.mx = -hy * ai.side; o.my = hx * ai.side; return o; } if (pj >= 0.58 && d >= 4.8 && rnd() < K.aiPoFront) { o.mx = hx; o.my = hy; } else if (pj >= 0.58 && (rnd() < 0.4 * pj || d >= 4.8)) { const side = rnd() < K.aiPoOne * sigOf(pl, 'fade') ? ai.side * 0.85 : 0; o.mx = -hx * 0.7 - hy * side; o.my = -hy * 0.7 + hx * side; } }
           ai.plan = 'drive'; ai.t = 0.5; return o;
         } else {
           o.mx = hx * 0.9 + px * 0.25; o.my = hy * 0.9 + py * 0.25;
@@ -7467,11 +7483,11 @@
     if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > sr.windowEnd)) ai.stealPlan = null;
     if (ready && awareness > 0 && sr.moving && !sr.safe && ai.stealSeen !== oa && oa.t + K.stlHitT <= sr.windowEnd) {
       ai.stealSeen = oa;
-      if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) };
+      if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * stlTend(pl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) };
     }
     if (ready && ai.stealPlan && oa.t >= ai.stealPlan.at) {
       o.a2 = true; ai.stealPlan = null; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1);
-    } else if (!ai.stealPlan && ready && (!oa || oa.type === 'move') && rnd() < D.steal * dt * 1.6 * K.stlAiRate * seek * angle * (pl.dummy ? 1 : DM.gamble) * (0.6 + 0.8 * pl.r.stl)) { o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); }
+    } else if (!ai.stealPlan && ready && (!oa || oa.type === 'move') && rnd() < D.steal * dt * 1.6 * K.stlAiRate * seek * angle * (pl.dummy ? 1 : DM.gamble) * (0.6 + 0.8 * pl.r.stl) * (pl.dummy ? 1 : stlTend(pl))) { o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); }
     return o;
   }
 
@@ -7996,6 +8012,8 @@
     ai_cb_lean: ['电脑连招 重心读取门槛', '越小较慢的防守横移也会引导反向变招；米/秒'],
     ai_cb_sb: ['电脑连招 后撤收尾权重', '越大会投的电脑贴身时越爱用后撤步收尾；相对权重加成'],
     fkCpu: ['电脑假投 松手窗口', '越大电脑越晚松手仍会被识别成假投；秒'],
+    aiPoSpinPj: ['电脑背打 跨步投篮能力门槛', '越大后仰能力一般的人越少用跨步转身投篮；能力'],
+    aiPoSpinLo: ['电脑背打 跨步投篮低能力下限', '越大不会后仰的人仍保留的跨步转身投篮越多；比例'],
     aiPoSpinShot: ['电脑背打 跨步投篮概率', '越大背打越常选择跨步转身投篮；概率，再按质量与徽章调整'],
     aiPoFakeChain: ['电脑背打 假投接跨步概率', '越大背打假投后越常接跨步转身；概率，梦幻舞步可提高'],
     aiPoDrop: ['电脑背打 落步权重', '越大背打挤压时越爱落步；相对权重，再按力量与背控调整'],
@@ -8306,6 +8324,9 @@
     stlCost: ['抢断 基础耗体', '越大每次伸手抢断耗体越多；点，另乘动作耗体倍数'],
     stlSqv: ['抢断 卡位值扣减', '越大每次伸手失去的卡位值越多；点'],
     stlR: ['抢断 有效距离', '越大越远处也能掏持球人的球；米'],
+    stlTdGap: ['掏球倾向 盖帽偏科门槛', '越小盖帽强于抢断的人越早减少主动掏球；能力差'],
+    stlTdK: ['掏球倾向 偏科系数', '越大护框型中锋主动掏球越少；比例'],
+    stlTdLo: ['掏球倾向 下限', '越大偏科护框者仍保留的掏球倾向越高；比例'],
     stlB0: ['抢断 基础概率', '越大普通持球抢断越容易成功；概率基数'],
     stlBS: ['抢断 抢断能力系数', '越大抢断能力带来的成功概率越高；概率系数'],
     stlBH: ['抢断 控球抵抗系数', '越大持球人的控球能力越能降低被断概率；概率扣减系数'],
@@ -8650,6 +8671,7 @@
     smGJLo: ['跳投完美 命中下限', '越大贴脸干扰下完美跳投的最低命中越高；概率'],
     bgLaunch: ['起飞跑道 起跳距离加成', '越大持有者扣篮能从越远处起跳；米，金档加成'],
     bgPoster: ['隔人暴扣 对抗加成', '越大持有者扣篮的进攻对抗优势越大；金档分数加成'],
+    pstBigDD: ['大个隔扣 跑扣门槛', '越大跑扣一般的内线越难拿到隔扣包和隔人暴扣；能力'],
     dkHvC: ['扣篮 吨位压制干扰门槛', '越小较轻干扰也会启用防守吨位压制；干扰比例'],
     dkHvR: ['扣篮 吨位压制起算比', '越小防守人较小的力量优势也能压低扣篮命中；力量比'],
     dkHvK: ['扣篮 吨位压制斜率', '越大防守人力量优势带来的扣篮命中折损越多；概率系数'],
@@ -8686,6 +8708,10 @@
     smKy: ['专属出手 干扰倍数', '越大专属技能出手越受干扰；1 = 无减免'],
     smBump: ['上篮 碰撞干扰系数', '越大收球被撞带来的额外干扰越强；比例系数'],
     smHook0: ['勾手 基础命中', '越大勾手越准；概率基数'],
+    hkRng0: ['勾手射程 基础', '越大所有人勾手的有效射程越远；米'],
+    hkRngS: ['勾手射程 能力系数', '越大勾手好的人比勾手差的人能勾得越远；米'],
+    hkFall: ['勾手超射程 每米衰减', '越大超出射程的勾手命中掉得越快；比例'],
+    hkFallLo: ['勾手超射程 衰减下限', '越大超射程勾手最多保留的命中越高；比例'],
     smHookR: ['勾手 能力命中系数', '越大勾手能力带来的命中加成越高；概率系数'],
     smGreenClose: ['近筐完美 免持球惩罚距离', '越大越远的低干扰完美跳投也能免除持球惩罚；米'],
     sm30: ['三分 基础命中', '越大非完美三分越准；概率基数'],

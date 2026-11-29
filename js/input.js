@@ -92,6 +92,7 @@
     }
     o.selfAlley = !teamPass && (held(slot === 0 ? ['KeyV'] : ['Numpad4']) || y.alley);
     if (teamPass && y.alley) { o.pass = true; o.passKind = 'alley'; }
+    o.yFin = y.finish;
     const l = Math.hypot(o.mx, o.my); if (l > 1) { o.mx /= l; o.my /= l; }
     return o;
   }
@@ -128,9 +129,18 @@
     const input = read(0, onOffense, true, true), gp = lock.on ? null : pads()[0];
     const B = (i) => padBtn(gp, i);
     const padAlley = input.passKind === 'alley';
+    // 手柄进攻键位与 5V5 一致：A 传球、B 击地传球、Y 高吊（连按两下空接）、X 投篮、RT+X 冲框终结、右摇杆运球招式
+    let padB = false, padY = false;
+    if (gp && onOffense) {
+      const kbA3 = held(MAPS[0].a3) || touch.on && touchBtn('a3');
+      input.a3 = !!(kbA3 || input.rs || input.hesi); input.dribble = kbA3;
+      input.a2 = held(MAPS[0].a2) || touch.on && touchBtn('a2');
+      input.padFin = B(2) && B(7);
+      padB = B(1); padY = !!input.yFin;
+    }
     input.pass = held(['KeyE']) || B(0) || touchBtn('pass') || padAlley;
-    const bounce = held(['KeyZ']) || touchBtn('bounce') || B(0) && B(4);
-    const lob = held(['KeyX']) || touchBtn('lob') || B(0) && B(6);
+    const bounce = held(['KeyZ']) || touchBtn('bounce') || B(0) && B(4) || padB;
+    const lob = held(['KeyX']) || touchBtn('lob') || B(0) && B(6) || padY;
     const alley = held(['KeyV']) || touchBtn('alley') || bounce && lob || padAlley;
     if (onOffense && (bounce || lob || alley)) input.pass = true;
     if (input.pass) input.passKind = alley ? 'alley' : lob ? 'lob' : bounce ? 'bounce' : input.sprint ? 'skip' : 'chest';
