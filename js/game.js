@@ -2494,6 +2494,8 @@
     F.prepHeight = b.z;
     banner(message, '罚球 ' + F.index + '/' + F.total, pl.team.css, 1.2);
   }
+  // NBA：最后一罚出手瞬间，抢篮板的人（这里是防守人）就能入线；罚球人要等球碰框（settleFreeThrow 恢复 live）
+  function ftLane(p) { return G.phase === 'ft' && !!G.ft?.lane && p.id !== G.ft.id; }
   function freeThrowInput(dt, inp) {
     const F = G.ft, pl = G.players[F.id], cpu = pl.ctrl === 'cpu';
     if (F.between) return;
@@ -2530,6 +2532,7 @@
     Object.assign(G.ball, { state: 'shot', holder: -1, x: hp.x, y: hp.y, z: hp.z, vx: (tx - hp.x) / T, vy: (ty - hp.y) / T, vz: (tz - hp.z + 0.5 * GB * T * T) / T, dead: true,
       shot: { t: 0, T, d: 4.225, made, pts: 1, shooter: pl.id, kind: 'ft' } });
     pl.hasBall = false; a.released = true;
+    if (F.index === F.total) F.lane = true;
     m.done = true; m.color = green ? '#7dff8a' : '#ffd24a';
     if (green) sfx('green');
   }
@@ -6008,7 +6011,7 @@
       else if (run && !pl.action) pl.sk.runway = (pl.sk.runway || 0) + Math.max(0, (pl.x - run.x) * h.x + (pl.y - run.y) * h.y);
       pl.sk.runwayPos = { x: pl.x, y: pl.y };
     }
-    const frozen = G.phase === 'check' || G.phase === 'over' || G.phase === 'ft' || G.phase === 'foul';
+    const frozen = G.phase === 'check' || G.phase === 'over' || (G.phase === 'ft' && !ftLane(pl)) || G.phase === 'foul';
     const rsRaw = inp;
     inp = rightStickInput(pl, inp);
     inp = postRightStickInput(pl, inp, rsRaw);
@@ -6153,7 +6156,7 @@
     const a = pl.action, air = pl.z > 0;
     if (pl.dcn && (!pl.hasBall || (pl.action && pl.action.type !== 'move'))) pl.dcn = 0;   // V4.2 停球 / 丢球：连续过人重置
     pl.stance = !pl.hasBall && inp.a3 && !a && G.ball.state === 'held';
-    pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && G.phase === 'live';
+    pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
     // 移动
     let ms = (4.2 + 1.7 * pl.r.spd) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
     const moving = Math.hypot(inp.mx, inp.my) > 0.1;
@@ -6210,7 +6213,7 @@
     if (pl.box) {
       const o = OP(pl), b2 = G.ball, dx = o.x - pl.x, dy = o.y - pl.y, dd = Math.hypot(dx, dy);
       const bx = b2.state === 'shot' ? HOOP.x : b2.x, by = b2.state === 'shot' ? HOOP.y : b2.y;
-      if (!o.off && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
+      if (!o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
         const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += dx / dd * k; o.y += dy / dd * k;
         pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
       }
@@ -7382,7 +7385,7 @@
     if (G.phase === 'check' || !pl.hasBall) ai.su = null;
     if (G.phase === 'check' && playCPU(pl)) ai.call = null;
     if (G.phase === 'check') { ai.om = null; ai.dm = null; }
-    if (G.phase !== 'live' && G.phase !== 'dead') return o;
+    if (G.phase !== 'live' && G.phase !== 'dead' && !ftLane(pl)) return o;
     if (G.phase === 'dead') { go(pl.x * 0.7, 6.5, 0.5); return o; }
     if (pl.hasBall) {
       const d = distHoop(pl), a = pl.action;
@@ -8001,6 +8004,7 @@
         else if (df2 < -K.poWin) { knock(hd, -nx * sg, -ny * sg, 1 - 2 * df2, 0, 'off'); impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df); }
       }
       if (c.dummy && (T.dummy === 'stand' || T.dummy === 'hands')) wa = 0.92;
+      if (G.phase === 'ft') wa = a.id === G.ft.id ? 0 : c.id === G.ft.id ? 1 : wa;
       const wc = 1 - wa;
       a.x -= nx * pen * wa; a.y -= ny * pen * wa; c.x += nx * pen * wc; c.y += ny * pen * wc;
       const va = a.vx * nx + a.vy * ny; if (va > 0) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
@@ -8033,7 +8037,7 @@
     const inps = ps.map((p) => {
       if (G.tips && G.tips.s[p.id]) return tipsInput(p);
       if (DR && p.id === DR.off && p.ctrl === 'cpu') return drillInput(p);
-      if (G.phase === 'ft' && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
+      if (G.phase === 'ft' && !ftLane(p) && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
       if (p.ctrl === 'cpu') return p.dummy ? dummyInput(p, dt) : aiInput(p, dt);
       // V4.1 手柄进攻键位（X 投篮 / Y 扣篮）只在持球（或自己的出手动作还没结束）时用；投完篮、散球、抢板时和防守方一致：Y = 起跳抢板 a1、X = 抢断 / 鱼跃扑球 a2
       const pa = p.action, offK = G.off === p.id && (p.hasBall || !!(pa && (pa.type === 'shot' || pa.type === 'layup' || pa.type === 'dunk' || pa.type === 'fake')));
@@ -8056,7 +8060,7 @@
     // 终结路线上的身体阻挡（先于普通碰撞）
     finContact(ps[0], ps[1]); finContact(ps[1], ps[0]);
     // 碰撞
-    if (G.phase !== 'ft' && G.phase !== 'foul') collide(ps[0], ps[1]);
+    if ((G.phase !== 'ft' || G.ft?.lane) && G.phase !== 'foul') collide(ps[0], ps[1]);
     updateBall(dt);
     if (G.phase === 'ft') stepFreeThrowReturn();
     for (const p of ps) comboTick(p);
