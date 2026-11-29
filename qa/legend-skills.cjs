@@ -9,10 +9,10 @@ function load() {
   math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const ctx = vm.createContext({ console, Math: math, performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx;
-  ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) } };
+  ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) }, blkMul: [] };
   for (const name of ['tune', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team3', 'team5']) {
     let source = fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
-    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake }; PH.game = {');
+    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake, tmacRise }; PH.game = {').replace('if (!tryBlock(sh, df, kind, mul,', 'PH.blkMul.push([df, mul]); if (!tryBlock(sh, df, kind, mul,').replace('const green = ae <= gw;', 'const green = ae <= gw; PH.relGw = gw;');
     if (name === 'team3') source = source.replace('PH.T3 = {', 'PH.pickQA = { startPick, pickTick, send, passStep }; PH.T3 = {');
     if (name === 'team5') source = source.replace('PH.T5 = {', 'PH.passQA = { catchBall, passUpdate, screenInp }; PH.T5 = {');
     vm.runInContext(source, ctx, { filename: name + '.js' });
@@ -22,8 +22,8 @@ function load() {
 }
 const PH = load(), gm = PH.game, qa = PH.legendQA, A = gm.t5, G = gm.G, K = gm.K;
 const inp = () => ({ ...A.zeroInp() });
-function duel(key) {
-  gm.newGame({ mode: '2p', arch0: key, arch1: 'gobert', target: 9999 });
+function duel(key, def = 'gobert') {
+  gm.newGame({ mode: '2p', arch0: key, arch1: def, target: 9999 });
   Object.assign(G, { time: 10, phase: 'live', needClear: false });
   const [p, d] = G.players;
   Object.assign(p, { x: 0, y: A.HOOP.y - 5, vx: 0, vy: 0, speed: 0, hasBall: true });
@@ -49,42 +49,57 @@ function finish(p, error = 0) {
   return G.lastShot;
 }
 
+function face(p, d, key) {
+  if (key) { d.arch = gm.ARCH[key]; d.r = { ...d.r, ...d.arch }; d.h = d.arch.h; }
+  Object.assign(d, { off: false, x: 0, y: p.y + 1, stance: true, stun: 0 });
+}
+function rise(key, tweak) {
+  const { p, d } = duel('tmac'); face(p, d, key); if (tweak) tweak(p);
+  const a = shot(p); assert.equal(a.skill, 'tmac', key + ' in front triggers');
+  finish(p, 0.3); return { a, s: G.lastShot };
+}
+function plain(key) {
+  const { p, d } = duel('tmac'); face(p, d, key); p.sk.cd = 1;
+  const a = shot(p); assert.equal(a.skill, null); qa.releaseShot(p, 0.3, 'shot'); return { a, s: G.lastShot };
+}
 {
   let { p, d } = duel('tmac');
-  const base = shot(p); assert.equal(base.skill, null);
+  const base = shot(p); assert.equal(base.skill, null, 'open shot does not spend the skill');
   const normalTime = base.ideal, normalHeight = base.F.setP, normalJump = base.F.jmp;
-  ({ p, d } = duel('tmac')); probe(p);
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey');
   qa.skTick(p, 0); assert.equal(p.sk.hint, 'ready');
   let a = shot(p);
-  assert.equal(a.skill, 'tmac'); assert.equal(a.v, 'pullup');
+  assert.equal(a.skill, 'tmac'); assert.equal(a.v, base.v, 'keeps the shot form it was');
   assert.equal(a.V.back, 0); assert.equal(a.V.lat, 0); assert.equal(a.F.lean, 0);
   assert(a.ideal < normalTime && a.F.setP > normalHeight && a.F.jmp > normalJump);
-  const before = [p.x, p.y]; const open = finish(p, 0.3);
+  const blk0 = a.F.blk, before = [p.x, p.y]; finish(p, 0.3);
   assert.deepEqual([p.x, p.y], before, 'skill never snaps the shooter');
-  ({ p, d } = duel('tmac')); probe(p);
-  Object.assign(d, { off: false, x: -1.5, y: p.y + 0.2, stance: true });
-  p.hand = 1; a = shot(p); assert.equal(a.skill, 'tmac');
-  const contested = finish(p, 0.3);
-  assert(contested.contest > 0 && contested.prob < open.prob);
-  ({ p, d } = duel('tmac')); probe(p);
-  Object.assign(d, { off: false, x: 0.5, y: p.y + 0.3 }); p.hand = 1;
-  assert.equal(shot(p).skill, null, 'ball-side tight defender cancels');
-  ({ p, d } = duel('tmac')); probe(p); a = shot(p);
-  Object.assign(d, { off: false, x: 0.5, y: p.y + 0.3 }); p.hand = 1;
-  qa.releaseShot(p, 0.3, 'shot');
-  assert.equal(a.skill, null); assert.equal(G.stats[p.id].sk, 0); assert(G.lastShot.contest > 0);
-  ({ p, d } = duel('tmac')); probe(p); p.hand = -1;
-  Object.assign(d, { off: false, x: -0.5, y: p.y + 0.3 });
-  assert.equal(shot(p).skill, null, 'left gather uses the actual dribble hand');
-  ({ p } = duel('tmac')); probe(p); G.time += K.lgProbe + 0.01;
+  assert(a.rise < 1 && a.F.blk === blk0, 'rise-over keeps the form; block cut is per defender');
+  const hp = { x: p.x, y: p.y, z: 2.6 }, blkAt = () => { PH.blkMul.length = 0; a.blocked = false; qa.contactBlock(p, a, hp, 'shot', {}); return PH.blkMul.find(([q]) => q === d)[1]; };
+  const cut = blkAt(), rise0 = a.rise; delete a.rise; const full = blkAt(); a.rise = rise0;
+  assert(Math.abs(cut - full * qa.tmacRise(p, d)) < 1e-9 && cut < full, 'rise-over also lowers block odds');
+  const guard = rise('maxey'), guard0 = plain('maxey'), wing = rise('kawhi'), wing0 = plain('kawhi'), big = rise('gobert'), big0 = plain('gobert');
+  assert(guard.s.contest < guard0.s.contest && guard.s.prob > guard0.s.prob, 'rises over a guard');
+  assert(wing.s.contest < wing0.s.contest);
+  assert(guard.a.rise < wing.a.rise && wing.a.rise < big.a.rise, 'taller/longer shot-blockers lose less contest');
+  assert(big.s.contest > 0.5 && big.a.rise > 0.9, 'long bigs still contest');
+  assert(guard.a.rise >= K.lgTmacLo);
+  const noBadge = rise('kawhi', p => { p.r = { ...p.r, badges: p.r.badges.filter(b => b !== 'pullup') }; p.arch = { ...p.arch, badges: p.r.badges, _bt: null }; });
+  assert(noBadge.a.rise > wing.a.rise, 'pull-up badge scales rise-over');
+  const low = rise('kawhi', p => { p.r = { ...p.r, vert: 0.5 }; });
+  assert(low.a.rise > wing.a.rise, 'vertical rating scales rise-over');
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); p.y = A.HOOP.y - K.lgMidMin + 0.3; d.y = p.y + 1;
+  assert.equal(shot(p).skill, null, 'too close to the rim');
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); p.sk.cd = 1;
   assert.equal(shot(p).skill, null);
-  ({ p } = duel('tmac')); qa.pumpFake(p, 0.2, false); p.action = null;
-  assert.equal(shot(p).skill, 'tmac', 'pump fake is an existing probe');
-  ({ p } = duel('tmac')); probe(p); p.sk.cd = 1;
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); G.mode = 'demo';
   assert.equal(shot(p).skill, null);
-  ({ p } = duel('tmac')); probe(p); G.mode = 'demo';
-  assert.equal(shot(p).skill, null);
-  console.log('PASS: McGrady probe/fake pull-up, high upright quick release, cooldown/expiry/demo negatives, live gather-side cancellation and ordinary contest');
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey');
+  a = shot(p); const held = { ...inp(), a1: true };
+  for (let n = 0; n < 12 && !a.released; n++) { G.time += 1 / 60; qa.updateAction(p, held, 1 / 60, false); }
+  assert(!a.released); const shown = a.meter.gw * a.meter.span / 0.2; qa.releaseShot(p, 0, 'shot');
+  assert(Math.abs(shown - PH.relGw) / PH.relGw < 0.1, 'meter green window matches the rise-over release window ' + shown + ' vs ' + PH.relGw);
+  console.log('PASS: McGrady rise-over pull-up: defender-in-front trigger, high quick release, contest/block cut by height+vertical vs reach+block, badge scaling, bigs still contest, open/close/cooldown/demo negatives');
 }
 function sprint(p) {
   const i = { ...inp(), mx: 1, sprint: true };
@@ -133,8 +148,8 @@ function sprint(p) {
 for (const key of ['tmac', 'rip']) {
   let made = 0, missed = 0;
   for (let seed = 1; seed <= 180; seed++) {
-    const { p } = duel(key);
-    if (key === 'tmac') probe(p);
+    const { p, d } = duel(key);
+    if (key === 'tmac') face(p, d, 'maxey');
     else { p.x = -3; sprint(p); }
     gm.seed(seed * 997); assert.equal(shot(p).skill, key);
     const L = finish(p); L.made ? made++ : missed++;
@@ -255,6 +270,24 @@ for (const mode of ['t3', 't5']) {
   const { p } = team(mode, 'rip'); p.passCatchT = G.time; p.catchDribbled = false;
   assert.equal(shot(p).skill, null, 'catch without off-ball screen does not trigger');
   console.log('PASS:', mode, 'Hamilton off-ball screen/cut/catch shot, close switched catch and no-screen negatives');
+}
+for (const mode of ['t3', 't5']) {
+  let { p } = team(mode, 'tmac'); const D = G.players.find(q => q.tm === 1);
+  Object.assign(D, { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  p.passCatchT = G.time; p.catchDribbled = false;
+  assert.equal(shot(p).skill, null, 'catch-and-shoot is not a pull-up');
+  ({ p } = team(mode, 'tmac')); Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  p.passCatchT = G.time; p.catchDribbled = true;
+  assert.equal(shot(p).skill, 'tmac', 'dribble after the catch makes it a pull-up');
+  ({ p } = team(mode, 'tmac')); p.passCatchT = G.time - 2; p.catchDribbled = false;
+  Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  assert.equal(shot(p).skill, null, 'held catch past the catch window is still not off the dribble');
+  let D2; ({ p, D: D2 } = team(mode, 'tmac')); p.catchDribbled = true;
+  const big = D2[0], small = D2[1]; Object.assign(big, { arch: gm.ARCH.gobert, h: gm.ARCH.gobert.h, r: { ...big.r, ...gm.ARCH.gobert }, x: p.x + 0.9, y: p.y + 0.6, stance: true, stun: 0 });
+  Object.assign(small, { arch: gm.ARCH.maxey, h: gm.ARCH.maxey.h, r: { ...small.r, ...gm.ARCH.maxey }, x: p.x, y: p.y + 0.8, stance: true, stun: 0 });
+  const a2 = shot(p); assert.equal(a2.skill, 'tmac'); qa.releaseShot(p, 0, 'shot');
+  assert(Math.abs(a2.rise - qa.tmacRise(p, big)) < 1e-9 && qa.tmacRise(p, big) > qa.tmacRise(p, small), 'contest cut uses the contesting defender, not a shorter helper');
+  console.log('PASS:', mode, 'McGrady rise-over skips catch-and-shoot, fires after a dribble');
 }
 for (const id of ['sk-tmac', 'sk-rip']) {
   assert(gm.tipsStart(id)); const p = G.players[0];
