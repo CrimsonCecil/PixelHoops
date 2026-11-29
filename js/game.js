@@ -277,6 +277,9 @@
     ['gaJabShift', 'drib', '试探步 重心前压', 0.4, 0, 0.8, 0.05, '越大上身跟着迈步方向压出去越多（只是动作表现，不改实际位置）'],
     ['gaJabOut', 'drib', '试探步 迈出段', 0.35, 0.1, 0.6, 0.01, '越大迈出去那一下越慢（占整个动作时长的比例）'],
     ['gaJabIn', 'drib', '试探步 收回段', 0.3, 0.1, 0.6, 0.01, '越大收脚越慢（占整个动作时长的比例）'],
+    ['gaJabSink', 'drib', '试探步 下沉', 0.06, 0, 0.3, 0.01, '越大迈步时胯压得越低、膝盖弯得越深（按身高比例）'],
+    ['gaJabLean', 'drib', '试探步 上身前压', 0.1, 0, 0.35, 0.01, '越大上身越往迈步方向压，重心越靠迈出去那只脚'],
+    ['gaJabLift', 'drib', '试探步 抬脚高度', 0, 0, 0.12, 0.01, '越大迈出去时脚抬得越高；0 为贴地滑出去'],
     ['gaAdvWin', 'drib', '试探步 突破加成窗口', 0.6, 0, 2, 0.05, '越大试探步（或试探步突破）结束后越久内接的突破动作还能享受加成；秒'],
     ['gaAdvSp', 'drib', '试探步 突破位移加成', 1.35, 1, 2.5, 0.05, '越大试探步后接的变向 / 转身 / 后撤等突破动作蹬得越远'],
     ['gaAdvBite', 'drib', '试探步 突破晃人加成', 1.2, 1, 2.5, 0.05, '越大试探步后接的突破动作越容易晃开防守'],
@@ -6152,7 +6155,7 @@
       const ss = (a.side || pl.hand || 1) > 0 ? 'L' : 'R', ps = ss === 'L' ? 'R' : 'L', r = PH.rig(pl, pl.pose, false), f = pl.face, c = Math.cos(f), s = Math.sin(f);
       const loc = (w) => { const dx = w[0] - pl.x, dy = w[1] - pl.y; return [dx * c + dy * s, -dx * s + dy * c]; };
       const h = loc(r['foot' + ss]), L = a.step * K.gaJabReach, ex = (a.dx * c + a.dy * s) * L, ey = (-a.dx * s + a.dy * c) * L;
-      pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn };
+      pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn, ln: K.gaJabLean, sk: K.gaJabSink, lf: K.gaJabLift };
     }
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) : Math.min(1, dt * 22);
     if (postBlend && T.yaw == null) T.yaw = 0;
@@ -6690,6 +6693,8 @@
         } else if (a) {
           const bp = movePath(a, clamp(a.t / a.T, 0, 1)), lx = bp[0] * Hh, ly = bp[1] * Hh;
           b.x = pl.x + fy * lx + fx * ly; b.y = pl.y - fx * lx + fy * ly; b.z = Math.max(0.13, bp[2] * Hh + (a.kind === 'stepback' && a.t / a.T > 0.45 ? pl.z : 0));
+          const J = a.kind === 'jab' && PH.render.jabPose ? PH.render.jabPose(pl) : null;
+          if (J) { b.x += J.mx + J.dx * J.ux; b.y += J.my + J.dy * J.ux; b.z = Math.max(0.13, b.z - J.sink * Hh); }
           const ph = Math.cos(Math.PI * (a.kind === 'inout' ? 1.5 : 1) * a.t / a.T); if (a.lastPh != null && a.lastPh * ph < 0 && b.z < 0.4) sfx('bounce'); a.lastPh = ph;
         } else if (pl.gather) {
           const g = gatherBall(pl), lx = g[0] * Hh, ly = g[1] * Hh; b.x = pl.x + fy * lx + fx * ly; b.y = pl.y - fx * lx + fy * ly; b.z = pl.z + g[2] * Hh;
@@ -9183,6 +9188,9 @@
     gaJabShift: ['试探步 重心前压', '越大上身跟着迈步方向压得越多；只是表现'],
     gaJabOut: ['试探步 迈出段', '越大迈出去那一下越慢；占动作时长比例'],
     gaJabIn: ['试探步 收回段', '越大收脚越慢；占动作时长比例'],
+    gaJabSink: ['试探步 下沉', '越大迈步时胯压得越低、膝盖弯得越深'],
+    gaJabLean: ['试探步 上身前压', '越大上身越往迈步方向压，重心越靠前脚'],
+    gaJabLift: ['试探步 抬脚高度', '越大脚抬得越高；0 为贴地滑出去'],
     gaAdvWin: ['试探步 突破加成窗口', '越大试探步后越久接突破动作仍有加成；秒'],
     gaAdvSp: ['试探步 突破位移加成', '越大试探步后接的突破动作蹬得越远'],
     gaAdvBite: ['试探步 突破晃人加成', '越大试探步后接的突破动作越容易晃开'],
