@@ -4240,10 +4240,15 @@
   // 背身（背打刚结束 / 转身刚做完且背对篮筐）：投篮键出转身跳投，不出抛投
   function backTurn(pl) { const t = G.time; return !pl.post && pl.hasBall && faceHoop(pl) < -0.2 && (t - (pl.postAt || -9) < 0.7 || ((pl.lastMove === 'spin' || pl.lastMove === 'postspin') && t - pl.lastMoveT < 0.9)); }
   // 背身后仰带一步后撤：落点在三分线外而三分不行、或落到超远，电脑就不后仰（巴克利不在线外后仰）
+  function postStrideDist(pl, kind) {
+    const mob = mobOf(pl), dK = lerp(0.55, 1.15, mob);
+    return K['poStride' + kind + 'Sp'] * K['poStride' + kind + 'T'] * dK * psK(pl).sp * (1 - K.mvFat * fat(pl)) * (1 + 0.25 * fat(pl)) * lerp(K.poStrideDistLow, K.poStrideDistHigh, postQuality(pl));
+  }
   function postFadeBad(pl) {
     if (distHoop(pl) < 4.3 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
-    const h = hoopDir(pl), b = K.poStrideBackT * (K.poStrideBackSp + SV.postfade.back), x = pl.x - h.x * b, y = pl.y - h.y * b;
-    return Math.hypot(x - HOOP.x, y - HOOP.y) > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
+    // 分值按起跳时的撤步落点算（strideShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
+    const h = hoopDir(pl), b = postStrideDist(pl, 'Back') + 0.2, x = pl.x - h.x * b, y = pl.y - h.y * b;
+    return distHoop(pl) + b + K.poStrideBackT * SV.postfade.back > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
   }
   function postFollow(pl, at = G.time) { return pl.hasBall && pl.postMove && pl.postMove.kind !== 'postface' && at >= pl.postMove.t && at - pl.postMove.t < K.poFollow; }
   function canPullupCancel(pl, a) { return pl.r.hnd >= K.pcHnd || hasB(pl, 'ankle') || hasB(pl, 'tight') || (a.kind === 'stepback' && hasB(pl, 'stepper')); }
@@ -4304,10 +4309,10 @@
     if (a.postOrigin) {
       const kind = v === 'poSpinShot' || v === 'spinfade' ? 'Spin' : v === 'postfade' || v === 'postfade1' ? 'Back' : v === 'postfront' ? 'Front' : null;
       if (kind) {
-        const mob = mobOf(pl), PS = psK(pl), tK = lerp(1.35, 0.84, mob), dK = lerp(0.55, 1.15, mob);
+        const mob = mobOf(pl), PS = psK(pl), tK = lerp(1.35, 0.84, mob);
         const quality = postQuality(pl);
         const T = Math.max(0.01, K['poStride' + kind + 'T'] * tK * (1 + 0.25 * fat(pl)) * lerp(K.poStrideTimeLow, K.poStrideTimeHigh, quality));
-        const distance = K['poStride' + kind + 'Sp'] * K['poStride' + kind + 'T'] * dK * PS.sp * (1 - K.mvFat * fat(pl)) * (1 + 0.25 * fat(pl)) * lerp(K.poStrideDistLow, K.poStrideDistHigh, quality);
+        const distance = postStrideDist(pl, kind);
         const side = a.postSide || a.latS, h = q.h;
         a.stride = { kind, T, distance, side, f0: pl.face, dx: kind === 'Spin' ? -h.y * side * 0.75 + h.x * 0.66 : h.x * (kind === 'Back' ? -1 : 1), dy: kind === 'Spin' ? h.x * side * 0.75 + h.y * 0.66 : h.y * (kind === 'Back' ? -1 : 1) };
         a.ideal += T; a.jT += T; pl.vx = pl.vy = 0;
