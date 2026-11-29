@@ -724,6 +724,7 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   .front-quit-box p, #menu .front-quit-acts button { font-size:12px; }
 }
 @container(max-height:500px) {
-  /* The tools are pinned to the bottom-right here too: start them at the nav column's left edge instead. */
-  #menu[data-view=home] .front-tools { right:auto; left:52%; }
+  /* The tools are pinned to the bottom-right here too: line them up left of the quit button. */
+  #menu[data-view=home] .front-quit { right:5%; bottom:5%; width:108px; justify-content:center; }
+  #menu[data-view=home] .front-tools { right:calc(5% + 120px); }
 }
