@@ -43,7 +43,7 @@
     t3_cvDist: ['3V3 镜头距离', '越大机位离跟随点越远；米，水平距离'],
     t3_cvPitch: ['3V3 镜头俯视角', '越大镜头越往下看；度，0 = 平视'],
     t3_cvSide: ['3V3 镜头左右跟随', '越大镜头越跟着球左右移；0 = 固定中线，1 = 完全跟随'],
-    t3_cvDepth: ['3V3 镜头前后跟随', '越大镜头越跟着球前后移；0 = 机位固定在弧顶后方，1 = 完全跟随'],
+    t3_cvDepth: ['3V3 镜头前后跟随', '球进到弧顶以内时镜头往篮下跟多少；弧顶以外始终完全跟随。0 = 停在弧顶后方，1 = 完全跟随'],
     t3_cvLag: ['3V3 镜头平滑时间', '越大镜头跟得越慢越柔；秒，0 = 立即跟上'],
     l1_ciDur: ['专属技能 插画停留时间', '越大半屏插画从滑入到淡出越久；秒，组队与短插屏乘 0.75'],
     l1_ciFx: ['专属技能 闪光持续时间', '越大技能金光与边缘光晕持续越久；秒，5V5 乘 0.75'],
@@ -65,11 +65,11 @@
   // 3V3 镜头参数：全部直接生效，没有任何自动取景修正
   const CAM3 = PH.CAM3 = [
     { k: 't3_cvLens', f: 'lens', label: '3V3 镜头 焦距', v: 1.1, min: 0.6, max: 2.6, step: 0.01, wide: false, note: '倍数：越大画面越放大' },
-    { k: 't3_cvHeight', f: 'height', label: '3V3 镜头 高度', v: 6.2, min: 2, max: 14, step: 0.1, wide: false, note: '米：机位离地高度' },
-    { k: 't3_cvDist', f: 'dist', label: '3V3 镜头 距离', v: 9, min: 3, max: 18, step: 0.1, wide: false, note: '米：机位在跟随点后方的水平距离' },
-    { k: 't3_cvPitch', f: 'pitch', label: '3V3 镜头 俯视角', v: 23, min: 0, max: 60, step: 0.5, wide: false, note: '度：越大越往下看' },
+    { k: 't3_cvHeight', f: 'height', label: '3V3 镜头 高度', v: 8, min: 2, max: 14, step: 0.1, wide: false, note: '米：机位离地高度' },
+    { k: 't3_cvDist', f: 'dist', label: '3V3 镜头 距离', v: 12, min: 3, max: 18, step: 0.1, wide: false, note: '米：机位在跟随点后方的水平距离' },
+    { k: 't3_cvPitch', f: 'pitch', label: '3V3 镜头 俯视角', v: 24, min: 0, max: 60, step: 0.5, wide: false, note: '度：越大越往下看' },
     { k: 't3_cvSide', f: 'side', label: '3V3 镜头 左右跟随', v: 0.6, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 固定中线，1 完全跟随' },
-    { k: 't3_cvDepth', f: 'depth', label: '3V3 镜头 前后跟随', v: 1, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 机位固定在弧顶后方，1 完全跟随' },
+    { k: 't3_cvDepth', f: 'depth', label: '3V3 镜头 前后跟随', v: 0.2, min: 0, max: 1, step: 0.05, wide: false, note: '比例：弧顶以内跟多少，0 停在弧顶后方，1 完全跟随' },
     { k: 't3_cvLag', f: 'lag', label: '3V3 镜头 平滑', v: 0.45, min: 0, max: 2, step: 0.05, wide: false, note: '秒：越大跟得越慢越柔' },
   ];
   const CAM3A = PH.CAM3ALL = CAM3;
@@ -2222,7 +2222,7 @@
       S.x = tx + (sx + gx) * d; S.y = ty + (sy + gy) * d;
     }
     cam.x = S.x * C.side;
-    cam.y = ARC_TOP + (S.y - ARC_TOP) * C.depth - C.dist;
+    cam.y = Math.min(S.y, ARC_TOP) + Math.max(0, S.y - ARC_TOP) * C.depth - C.dist;
     cam.z = C.height; cam.F = 400 * C.lens;
     const a = C.pitch * Math.PI / 180;
     setPitch(Math.cos(a), -Math.sin(a));

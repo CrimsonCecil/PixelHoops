@@ -8,13 +8,13 @@ for (const file of ['tune', 'render']) vm.runInContext(fs.readFileSync(path.join
 const { TUNE: T, render: R, CAM3 } = ctx.PH;
 assert.deepEqual(JSON.parse(JSON.stringify(T.over())), {});
 assert.equal(ctx.PH.CAM3ALL, CAM3);
-assert.equal(CAM3.map(c => c.k + '=' + T.get(c.k)).join(','), 't3_cvLens=1.1,t3_cvHeight=6.2,t3_cvDist=9,t3_cvPitch=23,t3_cvSide=0.6,t3_cvDepth=1,t3_cvLag=0.45');
+assert.equal(CAM3.map(c => c.k + '=' + T.get(c.k)).join(','), 't3_cvLens=1.1,t3_cvHeight=8,t3_cvDist=12,t3_cvPitch=24,t3_cvSide=0.6,t3_cvDepth=0.2,t3_cvLag=0.45');
 // 旧的 3V3 镜头参数（自动取景那一套）已经删除，旧配置里的值不再生效
 for (const k of ['t3_camZoom', 't3_camPitch', 't3_camHoop', 't3_camEase', 't3_camCourt', 't3_camTeam', 't3_camClose']) assert(!T.has(k), k + ' is gone');
 R.setCamTuned({ pitch: 30 }, 't3');
 assert.equal(T.get('t3_cvPitch'), 30);
 R.resetCamTuned('t3');
-assert.equal(T.get('t3_cvPitch'), 23);
+assert.equal(T.get('t3_cvPitch'), 24);
 R.setCamTuned({ height: 10, lens: 0.8 }, 't3');
 assert.equal(T.get('t3_cvHeight'), 10);
 assert.equal(T.get('t3_cvLens'), 0.8);
@@ -25,6 +25,6 @@ assert.equal(Object.keys(T.over()).length, 2);
 T.load({ t3_cvHeight: 9.5 });
 assert.equal(T.get('t3_cvHeight'), 9.5);
 R.resetCamTuned('t3');
-assert.equal(T.get('t3_cvHeight'), 6.2);
+assert.equal(T.get('t3_cvHeight'), 8);
 assert.deepEqual(JSON.parse(JSON.stringify(T.over())), {});
 console.log('PASS: 3V3 camera defaults, panel writes, empty/unknown writes, profile load and reset stay isolated from 1V1.');

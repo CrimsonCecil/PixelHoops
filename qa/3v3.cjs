@@ -78,7 +78,7 @@ function fixture(options = {}) {
   R.render(clearFrame);
   assert(!strokes.includes('#7dff8a'), '3V3 does not repaint the arc after clearing');
   console.log('PASS: 3V3 keeps the original court arc before and after clearing the ball.');
-  const T = ctx.PH.TUNE, deg = (d) => d * Math.PI / 180;
+  const T = ctx.PH.TUNE, deg = (d) => d * Math.PI / 180, ARC_TOP = 12.425 - 6.75;
   const pitchOf = () => Math.asin(-R.cam.fz) * 180 / Math.PI;
   assert(visible(feet()) && visible(rim()), '3V3 frames the handler and the rim at the arc');
   assert(Math.abs(pitchOf() - T.get('t3_cvPitch')) < 1e-9, '3V3 pitch is exactly the tuned angle');
@@ -102,7 +102,7 @@ function fixture(options = {}) {
   }
   for (const k of ['t3_cvPitch', 't3_cvHeight', 't3_cvLens']) T.reset(k);
   for (let i = 0; i < 5; i++) R.render(G, 3);
-  assert(Math.abs(R.cam.x - p.x * T.get('t3_cvSide')) < 1e-6 && Math.abs(R.cam.y - (p.y - T.get('t3_cvDist'))) < 1e-6, 'settled camera sits dist metres behind the handler');
+  assert(Math.abs(R.cam.x - p.x * T.get('t3_cvSide')) < 1e-6 && Math.abs(R.cam.y - (Math.min(p.y, ARC_TOP) + Math.max(0, p.y - ARC_TOP) * T.get('t3_cvDepth') - T.get('t3_cvDist'))) < 1e-6, 'settled camera sits dist metres behind the depth-followed handler');
   console.log('PASS: 3V3 pitch, height and lens take effect directly.');
   const origin = R.cam.x;
   move(7.4, 1);
@@ -114,7 +114,7 @@ function fixture(options = {}) {
   // 出手后镜头停在出手点：球飞向篮筐时机位不动、不跳
   for (let i = 0; i < 5; i++) R.render(G, 3);
   const held = { x: R.cam.x, y: R.cam.y, fz: R.cam.fz, F: R.cam.F };
-  G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 4.2 };
+  G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 5 };
   for (let i = 0; i < 60; i++) {
     R.render(G, 1 / 60);
     assert(Math.abs(R.cam.x - held.x) < 1e-3 && Math.abs(R.cam.y - held.y) < 1e-3 && R.cam.fz === held.fz && R.cam.F === held.F, 'camera holds still while the shot is in the air');
@@ -129,6 +129,10 @@ function fixture(options = {}) {
     maxStep = Math.max(maxStep, Math.abs(R.cam.x - last)); last = R.cam.x;
   }
   assert(R.cam.x < 7.4 * T.get('t3_cvSide') && maxStep < 0.25, 'camera follows the pass smoothly');
+  // 篮下抢板：镜头前后只跟一点，弧顶外的人还在画面里
+  G.ball = { ...G.ball, state: 'loose', holder: -1, x: 0.5, y: 11.4, z: 1.5 };
+  for (let i = 0; i < 5; i++) R.render(G, 3);
+  assert(visible(rim()) && visible(R.proj(0, ARC_TOP, 0)) && visible(R.proj(-6.6, ARC_TOP + 1, 0)), 'a rebound at the rim keeps the arc in frame');
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   console.log('PASS: 3V3 camera follows a pass along the ball path without jumps.');
   G.replay = { view: {} };
