@@ -968,6 +968,10 @@
     ['smGJ', 'shot', '跳投绿区 干扰起算', 0.2, 0, 1, 0.01, '干扰：超过这个，完美跳投也不再必进'],
     ['smGJK', 'shot', '跳投绿区 干扰斜率', 0.9, 0, 3, 0.01, '比例：干扰每多 10%，完美跳投命中掉多少个 10%'],
     ['smGJLo', 'shot', '跳投绿区 下限', 0.3, 0, 1, 0.01, '概率：贴脸干扰下完美跳投的最低命中（不会低于非完美出手）'],
+    ['smGHvy', 'shot', '严重干扰 完美跳投折扣', 0.3, 0, 0.8, 0.01, '越大严重干扰（≥0.5）下按到绿区的跳投越难进；干扰 0.5 吃一半，贴脸吃满'],
+    ['gwHvyK', 'shot', '严重干扰 绿区收窄', 0.4, 0, 0.8, 0.01, '越大严重干扰下跳投绿区越窄；干扰 0.5 吃一半，贴脸吃满'],
+    ['smHvyIQ', 'shot', '投篮头脑 抗严重干扰', 0.5, 0, 1, 0.01, '越大进攻稳定性高的人受严重干扰影响越小（稳定性 60 起算，95 封顶）'],
+    ['gwLive', 'shot', '绿区 跟随实时干扰', 12, 0, 30, 1, '越大投篮条绿区跟着防守人扑上来收窄得越快；0 为按下那一刻定死'],
     ['smSkMax', 'shot', '主宰 非绿区上限', 0.85, 0, 1, 0.01, '概率：主宰技能没按到绿区的保底上限'],
     ['smSkK', 'shot', '主宰 非绿区倍率', 1.5, 1, 3, 0.05, '倍率：× 基础命中 × 时机'],
     ['smEsc', 'ct', '化解封盖 命中倍率', 0.8, 0, 1, 0.01, '倍率：化解封盖后出手的命中'],
@@ -2791,6 +2795,7 @@
     g = clamp(g, 0.012, 0.3 * Math.max(1, (CFG.greenBase + CFG.greenRating) / (CFG_DEF.greenBase + CFG_DEF.greenRating))) * (GW_TYPE[kind] || 1);   // 上限跟着绿区基础 / 能力系数放大（默认 0.3）
     if (!inside) g *= K.gwJump; // V3.2：跳投绿区整体放宽 12%
     if (!inside) g *= K.gwOut; // V3.9q 外线跳投（中投 / 三分 / 背身后仰）绿区再按比例放宽 13.5%；上篮扣篮不变
+    if (!inside && contest >= 0.5) g *= 1 - K.gwHvyK * hvyAmt(contest) * hvyRes(pl);   // 严重干扰：跳投绿区再收窄（徽章先折减干扰值，投篮头脑再减轻收窄幅度）
     if (kind === 'three') g *= clamp(1 - deepExcess(pl) * K.smDeepGW, K.smDeepGWLo, 1);
     g *= 1 + clamp(pl.hc || 0, -3, 3) * (0.015 + 0.06 * (1 - (pl.r.ocon || 0.65)));   // V4.6 进攻稳定性：连中 / 连铁的手感波动
     if (kind === 'three') { if (ptIs(pl, 'sniper')) { const cs = G.time - (pl.gotT == null ? -9 : pl.gotT) < 0.6, on = a ? (a.csn == null ? (a.csn = cs) : a.csn) : cs; if (on) g *= 1.08; } if (ptIs(pl, 'stretch')) g *= 1.05; if (ptIs(pl, 'threeD') && Math.abs(pl.x) > 6) g *= 1.05; }
@@ -3260,15 +3265,23 @@
     if (B.mT > 0 && e < B.mT) { const v = 2 * B.d / B.mT * (1 - e / B.mT); pl.vx = B.dx * v; pl.vy = B.dy * v; B.mv = 1; }
     else if (B.mv) { B.mv = 0; pl.vx = 0; pl.vy = 0; }
   }
+  // 出手时徽章 / 力量对干扰的折减（出手结算和投篮条实时绿区共用）
+  function ctMul(pl, a, kind) {
+    const V = a.V; let cm = 1;
+    if (kind === 'lay') { cm *= K.smLayC0 - K.smLayCS * pl.r.str; cm *= bk(pl, 'acrobat', K.bgAcroC) * bk(pl, 'bully', K.bgBullyC); }
+    else { if (a.F && !V.hook) cm *= a.F.ct; cm *= bk(pl, 'deadeye', K.bgDeadC); if (hasB(pl, 'fade') && (V.fade || a.v === 'fade' || a.v === 'postfade' || a.v === 'turn')) cm *= bk(pl, 'fade', K.bgFadeC); if (hasB(pl, 'stepper') && a.v === 'stepback') cm *= bk(pl, 'stepper', K.bgStepC); }
+    return cm;
+  }
+  // 严重干扰的影响程度：进攻稳定性（投篮头脑）越高受影响越小
+  function hvyRes(pl) { return clamp(1 - K.smHvyIQ * clamp(((pl.r.ocon || 0.65) - 0.6) / 0.35, 0, 1), 0, 1); }
+  function hvyAmt(c) { return c >= 0.5 ? 0.5 + 0.5 * clamp((c - 0.5) / 0.5, 0, 1) : 0; }
   function releaseShot(pl, e, kind) {
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
     if (a.softSkill && legendClose(pl, a.skill === 'tmac')) { a.skill = null; a.softSkill = false; }
     if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : 1;
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
-    let cm = 1;
-    if (kind === 'lay') { cm *= K.smLayC0 - K.smLayCS * pl.r.str; cm *= bk(pl, 'acrobat', K.bgAcroC) * bk(pl, 'bully', K.bgBullyC); }
-    else { if (a.F && !V.hook) cm *= a.F.ct; cm *= bk(pl, 'deadeye', K.bgDeadC); if (hasB(pl, 'fade') && (V.fade || a.v === 'fade' || a.v === 'postfade' || a.v === 'turn')) cm *= bk(pl, 'fade', K.bgFadeC); if (hasB(pl, 'stepper') && a.v === 'stepback') cm *= bk(pl, 'stepper', K.bgStepC); }
+    const cm = ctMul(pl, a, kind);
     const shotContest = clamp(ci.c * V.c * cm * (a.ky ? K.smKy : 1) + (kind === 'lay' && a.bump ? a.bump * K.smBump : 0), 0, 1);
     const c = SK ? 0 : shotContest;
     const cd = kind === 'lay' ? ctDef(pl, df) : df;
@@ -3318,6 +3331,7 @@
     if (kind === 'lay' && !green && pl.ctrl !== 'cpu') { const raw = base * contestF * stamF * V.p; if (raw > 1) ng = timingF; }
     // 内线终结（上篮/抛投/勾手）绿区很宽，完美出手不能无视干扰：干扰超过 25% 就开始掉，78% 的正面封盖约剩四成
     let prob = green ? (SK ? 1 : kind === 'lay' || V.hook ? Math.max(ng, clamp(1 - K.smGInK * Math.max(0, cE - K.smGIn), K.smGInLo, 1)) : Math.max(ng, Math.min(1 - (1 - CFG.greenHeavy) * 2 * Math.max(0, c - 0.5), clamp(1 - K.smGJK * Math.max(0, c - K.smGJ), K.smGJLo, 1)))) : ng;
+    if (green && !SK && kind !== 'lay' && !V.hook && c >= 0.5) prob *= 1 - K.smGHvy * hvyAmt(c) * hvyRes(pl);   // 严重干扰下的完美跳投：再打折，不再大概率进
     if (green && deep > 0 && !SK) {
       const t = K.smDeepGRamp > 0 ? Math.min(1, deep / K.smDeepGRamp) : 1;
       const rate = lerp(Math.min(K.smDeepGNear, K.smDeepG), K.smDeepG, sm(t));
@@ -3631,7 +3645,7 @@
       if (I.confettiT <= 0) { I.confettiT = 0.14; spawnConfetti(7, [sh.team.css, '#ffd24a', '#ffffff', '#5ee0ff', '#ff6b5e'], 'shower'); }
       if (I.shot !== sh.id) {
         I.shot = sh.id; I.snap = true;
-        banner(sh.arch.full, '入场 · ' + (ISIG_CN[(I.walk.find((S) => S.id === sh.id && S.lv >= 0) || {}).ty] || '登场'), sh.team.css, 2.6);
+        banner(sh.arch.full, '', sh.team.css, 2.6);
         led('NOW ENTERING  ' + sh.arch.full + '  震撼登场', sh.team.css, IWA);
         G.fx.cheer = 3.2; flash(sh.team.css, 0.12);
         if (sh === B2) sfx('cheer2');
@@ -5409,6 +5423,13 @@
           if (!s.done) { pl.vx = pl.vy = 0; s.done = true; }
         }
         a.meter.v = Math.max(0, (a.t - a.meter.t0) / a.meter.span);
+        // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
+        if (K.gwLive > 0 && !a.skill && !a.released && !a.alley && a.meter.span > 0) {
+          const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
+          const cNow = clamp(contestInfo(pl, OP(pl), ic).c * a.V.c * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
+          const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
+          a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
+        }
         if (!a.jumped && a.t >= (a.jT || K.shotJump)) {
           if (a.stride) strideShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
@@ -8126,6 +8147,10 @@
     greenRating: ['绿区 能力加宽系数', '越大投篮能力带来的绿区加宽越多；秒/能力值'],
     greenContest: ['绿区 干扰压缩系数', '越大防守干扰越能缩小绿区；秒'],
     greenHeavy: ['完美出手 严重干扰命中', '越大被严重干扰的完美跳投越准；概率，0–1'],
+    smGHvy: ['严重干扰 完美跳投折扣', '越大严重干扰下按到绿区的跳投越难进'],
+    gwHvyK: ['严重干扰 绿区收窄', '越大严重干扰下跳投绿区越窄'],
+    smHvyIQ: ['投篮头脑 抗严重干扰', '越大进攻稳定性高的人受严重干扰影响越小'],
+    gwLive: ['绿区 跟随实时干扰', '越大投篮条绿区跟着防守扑上来收窄得越快；0 为按下即定死'],
     lateSlope: ['跳投 大偏差惩罚系数', '越大非完美跳投严重偏离最佳时机时越不准；命中倍数扣减系数'],
     contestShot: ['跳投 干扰折损倍数', '越大干扰越能降低非完美跳投命中；倍数'],
     contestLay: ['上篮 干扰折损倍数', '越大干扰越能降低普通上篮命中；倍数'],
