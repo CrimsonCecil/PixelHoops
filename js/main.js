@@ -340,9 +340,9 @@
   const lobbySlotName = (i) => (i < 3 ? '主队' : '客队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
     const b = $('role3-' + i), role = lobby3[i].role;
-    const joined = room.links.has(i), label = joined ? '已加入' : lobbyRoles[role];
+    const joined = room.links.has(i), shown = !room.role && role === 'waiting' ? 'cpu' : role, label = joined ? '已加入' : lobbyRoles[shown];
     b.disabled = joined;
-    b.dataset.role = role; b.textContent = label;
+    b.dataset.role = shown; b.textContent = label;
     b.setAttribute('aria-label', lobbySlotName(i) + '：' + label + (joined ? '' : '，切换身份'));
   }
   function refreshLobby() {
@@ -359,7 +359,7 @@
     team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button></div>');
     $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
     $('role3-' + i).addEventListener('click', () => {
-      const roles = Object.keys(lobbyRoles), next = roles[(roles.indexOf(slot.role) + 1) % roles.length];
+      const roles = Object.keys(lobbyRoles), next = !room.role ? (slot.role === 'human' ? 'cpu' : 'human') : roles[(roles.indexOf(slot.role) + 1) % roles.length];
       if (next === 'human') {
         const prev = lobby3.findIndex((s) => s.role === 'human');
         if (prev >= 0) { lobby3[prev].role = 'cpu'; lobbySlotRole(prev); }
