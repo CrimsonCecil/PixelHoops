@@ -1155,6 +1155,10 @@
     ['rpBaseZ', 'pace', '底线反打 机位高度', 2, 0.5, 8, 0.1, '越大底线机位越高、越俯视；米'],
     ['rpBaseLens', 'pace', '底线反打 镜头焦距', 1.5, 0.5, 3, 0.05, '越大底线机位越像长焦、主角越大，但为了装下全身和篮筐机位会退得更远；倍数'],
     ['rpBaseNear', 'pace', '底线反打 最近距离', 1.2, 0.5, 12, 0.1, '越大底线机位离篮筐越远；装不下主角、球和篮筐时自动后退；米'],
+    ['rpCtMin', 'pace', '强投回放 封堵门槛', 0.3, 0, 1, 0.05, '越大要被防得越紧的跳投命中才有机会进精彩回放；所有模式'],
+    ['rpCtP', 'pace', '强投回放 基础概率', 0.3, 0, 1, 0.05, '越大紧逼下命中的普通跳投越容易进精彩回放；0 = 只靠下面两项'],
+    ['rpCtMv', 'pace', '强投回放 转身后仰加成', 0.4, 0, 1, 0.05, '越大转身跳投、后仰跳投在紧逼下命中越容易进精彩回放'],
+    ['rpCtK', 'pace', '强投回放 封堵加成', 0.8, 0, 3, 0.05, '越大封堵每比门槛多一分，进回放的概率加得越多'],
     // V4.7 电脑持球 回合开局组织（观察 / 试探 / 运球找位置）
     ['aiSu0', 'ai', '电脑持球 组织时间 最短', 3.6, 0, 10, 0.1, '秒：1V1 每回合拿球先观察 / 试探 / 运球组织这么久，再按原逻辑找出手'],
     ['aiSu1', 'ai', '电脑持球 组织时间 最长', 8.6, 0, 15, 0.1, '秒'],
@@ -3255,6 +3259,7 @@
       }
     }
     const zone = kind === 'lay' ? 'lay' : three ? 'three' : 'mid';
+    a.ctC = ci.c; a.ctT = G.time; a.ctD = df.id;
     const info = { who: pl.id, name: a.alley ? '空接上篮' : V.name, pts: a.pts, dist: d, contest: c, src: c > 0.04 ? ci.src : '', e: a.alley ? null : e, zone: zone, stamLow: pl.stam < ST.low, green: false, made: false, blocked: false, prob: 0, tl: '', reason: '' };
     // V4.3 封堵对抗（上篮 / 抛投）：差值 edge 决定被盖率和命中惩罚；本来要被盖时，差值占优有机会化解（拉杆躲开 / 硬挤出手）
     const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, df, a, false) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
@@ -3671,6 +3676,17 @@
     if (PH.input && PH.input.flush) PH.input.flush();
     if (G.mode === 't3' && PH.T3 && PH.T3.rearm) PH.T3.rearm();
   }
+  // 紧逼下命中的转身 / 后仰 / 跳投：按封堵强度和动作类型掷概率进精彩回放（1V1 / 3V3 走 hlQ，5V5 走顶翻同款回放标记）
+  function contestHL(id, kind, name, a) {
+    if (G.mode === 'demo' || G.mode === 'train' || !G.vopt.replay || kind === 'dunk' || kind === 'lay' || !a) return;
+    const c = a.ctC || 0; if (c < K.rpCtMin) return;
+    const mv = /转身|后仰/.test(name || (a.V && a.V.name) || '');
+    const p = clamp(K.rpCtP + (mv ? K.rpCtMv : 0) + K.rpCtK * (c - K.rpCtMin), 0, 1);
+    if (!(rnd() < p)) return;
+    const pl = G.players[id];
+    if (G.mode === 't5') { if (a.ctD != null) G.thruMk = { t: a.ctT, x: pl.x, y: pl.y, z: 1.6, off: G.off, pid: id, did: a.ctD, k: 'ct' }; return; }
+    queueScoreReplay(id, mv ? 75 : 65);
+  }
   function queueScoreReplay(id, s) {
     if (!G.hlQ || s >= G.hlQ.s) G.hlQ = { s, t: G.time, pid: id, x: HOOP.x, y: HOOP.y, z: HOOP.z };
   }
@@ -3708,6 +3724,7 @@
     triggerScoreFx(pl, pts, kind, tier);
     if (tier === 0) sfx('cheerSoft');
     if (G.mode !== 'demo' && G.mode !== 'train' && kind === 'lay' && (attempt ?? pa)?.clutchT != null) queueScoreReplay(id, 60);
+    if (!andOne) contestHL(id, kind, name, attempt ?? pa);
     if (tier === 0) led(ledT, t.css, 1.6);
     if (hot) { led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a'); }
     if (lsk) { led(lsk === 'curry' ? 'NIGHT NIGHT  夜夜晚安' : pl.arch.skill.en + '  ' + pl.arch.skill.name, '#ffd24a', 3); flash('#ffd24a', 0.2); shake(6); G.fx.cheer = 3; }
@@ -3743,6 +3760,7 @@
     if (G.mode === 't3' && (tier >= 1 || (kind === 'lay' && (attempt ?? pa)?.clutchT != null) || winsWith(id, pts))) {
       queueScoreReplay(id, tier >= 2 || winsWith(id, pts) ? 85 : 60);
     }
+    if (G.mode === 't3' || G.mode === 't5') contestHL(id, kind, name, attempt ?? pa);
     if (G.h5) G.h5.score(pl, pts, kind, name);
   }
   function reboundPositive(pl) {
@@ -8275,6 +8293,10 @@
     rpBaseZ: ['底线反打 机位高度', '越大底线机位越高、越俯视；米'],
     rpBaseLens: ['底线反打 镜头焦距', '越大底线机位越像长焦、主角越大，机位也会退得更远；倍数'],
     rpBaseNear: ['底线反打 最近距离', '越大底线机位离篮筐越远；装不下时自动后退；米'],
+    rpCtMin: ['强投回放 封堵门槛', '越大要被防得越紧的跳投命中才有机会进回放'],
+    rpCtP: ['强投回放 基础概率', '越大紧逼下命中的普通跳投越容易进回放'],
+    rpCtMv: ['强投回放 转身后仰加成', '越大转身、后仰跳投紧逼命中越容易进回放'],
+    rpCtK: ['强投回放 封堵加成', '越大防得越紧，进回放的概率加得越多'],
     aiDrvSet: ['电脑持球 正面受阻距离', '越大越远的正面防守也让电脑放弃硬冲并重新组织；米'],
     aiRhH0: ['电脑快节奏 控球起点', '越小较低控球也开始缩短单打观察与运球间隔；能力值'],
     aiRhH1: ['电脑快节奏 满额控球门槛', '越小越容易获得完整快节奏；能力值，0–1'],
