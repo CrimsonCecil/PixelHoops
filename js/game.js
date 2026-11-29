@@ -2882,7 +2882,7 @@
   }
   function legendShot(pl) {
     if (!pl.hasBall || pl.post) return null;
-    if (skOf(pl, 'tmac') && !catchShot(pl) && distHoop(pl) >= K.lgMidMin && tmacFace(pl).c >= K.lgTmacFace) return 'tmac';
+    if (skOf(pl, 'tmac') && (pl.catchDribbled || !teamPlay()) && distHoop(pl) >= K.lgMidMin && tmacFace(pl).c >= K.lgTmacFace) return 'tmac';
     if (!skOf(pl, 'rip') || !legendMid(pl) || legendClose(pl)) return null;
     if (teamPlay()) return pl.sk.curl != null && G.time - pl.sk.curl <= K.lgCatch &&
       !pl.catchDribbled && G.time - pl.lastMoveT > K.lgCatch ? 'rip' : null;

@@ -271,6 +271,9 @@ for (const mode of ['t3', 't5']) {
   ({ p } = team(mode, 'tmac')); Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
   p.passCatchT = G.time; p.catchDribbled = true;
   assert.equal(shot(p).skill, 'tmac', 'dribble after the catch makes it a pull-up');
+  ({ p } = team(mode, 'tmac')); p.passCatchT = G.time - 2; p.catchDribbled = false;
+  Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  assert.equal(shot(p).skill, null, 'held catch past the catch window is still not off the dribble');
   console.log('PASS:', mode, 'McGrady rise-over skips catch-and-shoot, fires after a dribble');
 }
 for (const id of ['sk-tmac', 'sk-rip']) {
