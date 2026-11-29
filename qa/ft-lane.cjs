@@ -35,4 +35,24 @@ for (let i = 0; i < 60; i++) {
 }
 assert(misses >= 30, 'enough missed last free throws');
 assert(off / misses < 0.1, `shooter rebounds his own miss too often: ${off}/${misses}`);
+// A human defender who runs into or boxes out the shooter cannot move him before the rim.
+let pressed = 0;
+for (let i = 0; i < 12; i++) {
+  gm.newGame({ mode: '2p', arch0: 'curry', arch1: i % 2 ? 'shaq' : 'curry', glen: 600 }); gm.seed(i * 31 + 5);
+  const [s, d] = G.players; s.ctrl = 'cpu'; d.ctrl = 'p2'; G.phase = 'live';
+  ctx.PH.input = { endTick() {}, flush() {}, read: () => {
+    const dx = s.x - d.x, dy = s.y - d.y, n = Math.hypot(dx, dy) || 1;
+    return { mx: dx / n, my: dy / n, sprint: true, a1: false, a2: false, a3: true, post: false, dx: 0, dy: 0 };
+  } };
+  gm.awardFreeThrows(0, 1, false, { foulAt: 0 });
+  let rel = null, close = false;
+  for (let t = 0; t < 20 && G.ft; t += dt) {
+    gm.tick(dt);
+    if (rel == null && G.ball.state === 'shot') rel = { x: s.x, y: s.y };
+    if (rel && G.ft) { assert(Math.hypot(s.x - rel.x, s.y - rel.y) < 1e-9, 'contact cannot move the shooter before the rim'); close ||= Math.hypot(s.x - d.x, s.y - d.y) < 1.05; }
+  }
+  if (close) pressed++;
+}
+delete ctx.PH.input;
+assert(pressed >= 6, 'human defender reached the shooter: ' + pressed);
 console.log(`PASS FT lane: defender enters on release, shooter waits for the rim; missed last FT rebounds offense ${off} / defense ${def}`);

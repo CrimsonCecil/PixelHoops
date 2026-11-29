@@ -6213,7 +6213,7 @@
     if (pl.box) {
       const o = OP(pl), b2 = G.ball, dx = o.x - pl.x, dy = o.y - pl.y, dd = Math.hypot(dx, dy);
       const bx = b2.state === 'shot' ? HOOP.x : b2.x, by = b2.state === 'shot' ? HOOP.y : b2.y;
-      if (!o.off && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
+      if (!o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
         const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += dx / dd * k; o.y += dy / dd * k;
         pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
       }
@@ -8004,6 +8004,7 @@
         else if (df2 < -K.poWin) { knock(hd, -nx * sg, -ny * sg, 1 - 2 * df2, 0, 'off'); impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df); }
       }
       if (c.dummy && (T.dummy === 'stand' || T.dummy === 'hands')) wa = 0.92;
+      if (G.phase === 'ft') wa = a.id === G.ft.id ? 0 : c.id === G.ft.id ? 1 : wa;
       const wc = 1 - wa;
       a.x -= nx * pen * wa; a.y -= ny * pen * wa; c.x += nx * pen * wc; c.y += ny * pen * wc;
       const va = a.vx * nx + a.vy * ny; if (va > 0) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
