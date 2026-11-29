@@ -434,7 +434,7 @@
     if (PH.B5) PH.B5.tick(badges, dt);
     for (const p of G.players) {
       const inp = T.inputs[p.id], pass = !!(inp?.pass && p.ctrl !== 'cpu');
-      if (pass && !T.prev[p.id] && p === owner && (G.phase === 'check' || G.phase === 'live')) {
+      if (pass && !T.prev[p.id] && p === owner && G.phase === 'live') {   // 交换球过程中按的传球不缓存，活球后要重新按
         T.passQueue = { p, inp, until: G.time + 1 };
       }
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
@@ -469,7 +469,8 @@
     if (G.phase === 'live') pickTick(current);
     else clearPick();
     if (!A.step(G.players.map((p) => {
-      const o = pickInput(p) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
+      let o = pickInput(p) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
+      if (o.padFin && p.hasBall && GM.distHoop(p) < 6.5 && p.speed > 2.5) o = { ...o, a1: false, a2: true };   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     }), dt)) return;

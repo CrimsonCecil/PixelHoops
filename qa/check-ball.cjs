@@ -81,13 +81,17 @@ function verify(log, G, offId, label) {
   const PH = load(['team3']), GM = PH.game, G = GM.G, T3 = PH.T3;
   const slots = ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : 'cpu' }));
   T3.start({ slots, target: 21, clock: 14, replay: false });
+  // 交换球过程中按的传球不缓存：接球开打后不会自动传出
   let passed = false;
   for (let i = 0; i < 120 && !passed; i++) {
     T3.tick(1 / 60, { 0: Object.assign(GM.t5.zeroInp(), { pass: i === 10 }) });
-    passed = G.phase === 'live' && G.ball.state === 'pass' && G.ball.lastTouch === 0;
+    passed = G.ball.state === 'pass' && G.ball.lastTouch === 0;
   }
-  assert(passed, '3V3: a pass pressed during the check goes out after the catch');
-  console.log('PASS: 3V3 pass pressed during the check is sent after the catch.');
+  assert(!passed, '3V3: a pass pressed during the check must not fire after the catch');
+  let live = false;
+  for (let i = 0; i < 60 && !live; i++) { const go = G.phase === 'live'; T3.tick(1 / 60, { 0: Object.assign(GM.t5.zeroInp(), { pass: go }) }); live = go && G.ball.state === 'pass' && G.ball.lastTouch === 0; }
+  assert(live, '3V3: a fresh pass after the catch still goes out');
+  console.log('PASS: 3V3 pass pressed during the check is not buffered; a fresh press after the catch passes.');
 }
 
 for (const mode of ['cpu', 't3']) {
