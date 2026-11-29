@@ -133,6 +133,16 @@ function fixture(options = {}) {
   G.ball = { ...G.ball, state: 'loose', holder: -1, x: 0.5, y: 11.4, z: 1.5 };
   for (let i = 0; i < 5; i++) R.render(G, 3);
   assert(visible(rim()) && visible(R.proj(0, ARC_TOP, 0)) && visible(R.proj(-6.6, ARC_TOP + 1, 0)), 'a rebound at the rim keeps the arc in frame');
+  // 突破进弧顶：前后跟随的速度连续变慢，不会在弧顶急刹
+  G.ball = { ...G.ball, state: 'held', holder: p.id };
+  move(0, 2); for (let i = 0; i < 5; i++) R.render(G, 3);
+  let prevV = 0, maxJerk = 0, lastY = R.cam.y;
+  for (let i = 0; i < 90; i++) {
+    move(0, 2 + i * 0.1); R.render(G, 1 / 60);
+    const v = R.cam.y - lastY; lastY = R.cam.y;
+    if (i) maxJerk = Math.max(maxJerk, Math.abs(v - prevV)); prevV = v;
+  }
+  assert(maxJerk < 0.01, 'camera eases into the slower follow inside the arc');
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   console.log('PASS: 3V3 camera follows a pass along the ball path without jumps.');
   G.replay = { view: {} };

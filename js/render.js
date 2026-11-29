@@ -2211,8 +2211,9 @@
     else if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
     else { tx = b.x; ty = b.y; }
     tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
-    if (fresh) follow3 = { players: G.players, x: tx, y: ty, vx: 0, vy: 0 };
+    if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     follow3.tx = tx; follow3.ty = ty;
+    ty = Math.min(ty, ARC_TOP) + Math.max(0, ty - ARC_TOP) * C.depth;
     const S = follow3, w = C.lag > 0 ? 2 / C.lag : 0;
     if (!w || fresh) { S.x = tx; S.y = ty; S.vx = S.vy = 0; }
     else {
@@ -2222,7 +2223,7 @@
       S.x = tx + (sx + gx) * d; S.y = ty + (sy + gy) * d;
     }
     cam.x = S.x * C.side;
-    cam.y = Math.min(S.y, ARC_TOP) + Math.max(0, S.y - ARC_TOP) * C.depth - C.dist;
+    cam.y = S.y - C.dist;
     cam.z = C.height; cam.F = 400 * C.lens;
     const a = C.pitch * Math.PI / 180;
     setPitch(Math.cos(a), -Math.sin(a));
