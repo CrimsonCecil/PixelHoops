@@ -5571,7 +5571,7 @@
         // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
         if (K.gwLive > 0 && !a.skill && !a.released && !a.alley && a.meter.span > 0) {
           const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
-          const cNow = clamp(contestInfo(pl, OP(pl), ic).c * a.V.c * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
+          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
           const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
