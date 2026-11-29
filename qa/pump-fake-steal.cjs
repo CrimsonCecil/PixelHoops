@@ -81,6 +81,7 @@ assert(hiStl > loStl, 'steal rating scales the read');
 assert(r6 <= K.aiPumpMax + 1e-9, 'read is capped');
 { const { p, d } = readAfter(6); const a = Q.pumpRead(p, d); p.r.badges = ['fakes']; assert(Q.pumpRead(p, d) < a, 'fakes badge is harder to read'); }
 { const base = stealRate({ fake: true, run: 1 }, 600); const st = stealRate({ fake: true, run: 1, pick: true }, 600); assert(st.rate > base.rate, 'pick badge scales the fake bonus'); }
+{ const { p, d } = readAfter(1); p.r.badges = ['fakes']; const k0 = K.bgFakesBite; K.bgFakesBite = 0; const v = Q.pumpRead(p, d); K.bgFakesBite = k0; assert(Number.isFinite(v), 'zero fakes-badge tuning keeps the read finite'); }
 { const { p, d } = readAfter(6); d.ctrl = 'human'; assert.equal(Q.pumpRead(p, d), 0, 'human defenders read for themselves'); }
 { const { p, d } = readAfter(6); const a = Q.pumpRead(p, d); G.time += K.aiLnPumpHalf; assert(Q.pumpRead(p, d) < a, 'the CPU forgets fakes over time'); }
 { const { p, d } = readAfter(6, {}, { K: { aiLnOn: 0 } }); assert.equal(Q.pumpRead(p, d), 0, 'learning switch turns the read off'); }

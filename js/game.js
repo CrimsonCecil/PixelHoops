@@ -4022,7 +4022,7 @@
   function pumpRead(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
     const n = Math.max(0, lnPumpOf(G.learn[opp.id]) - K.aiPumpFree);
-    return K.aiPumpMax * (1 - Math.exp(-K.aiPumpRead * n * lnSpd(df) / bk(opp, 'fakes', K.bgFakesBite))) * (0.4 + 0.6 * clamp(df.r.stl, 0, 1));
+    return K.aiPumpMax * (1 - Math.exp(-K.aiPumpRead * n * lnSpd(df) / Math.max(0.05, bk(opp, 'fakes', K.bgFakesBite)))) * (0.4 + 0.6 * clamp(df.r.stl, 0, 1));
   }
   function lnBite(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 1;
