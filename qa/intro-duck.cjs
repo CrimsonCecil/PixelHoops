@@ -59,10 +59,16 @@ const tick = () => new Promise((ok) => setTimeout(ok, 5));
   A.voStop();
   assert.equal(ramps().at(-1), 1, 'skipping the intro restores sfx');
 
+  duck.gain.ev.length = 0; clock += 10; dur = 0; A.setMix('vo', 0);
+  A.vo(key, 'walk', 'pri', (d) => { dur = d; });
+  for (let i = 0; i < 20 && !dur; i++) await tick();
+  assert.ok(!ramps().includes(0.1), 'voice volume at zero leaves the crowd alone');
+  A.voStop(); A.setMix('vo', 0.5);
+
   duck.gain.ev.length = 0; clock += 10; dur = 0;
   A.vo(key, 'dunk', 'pri', (d) => { dur = d; });
   for (let i = 0; i < 20 && !dur; i++) await tick();
   assert.ok(dur > 0, 'in-game line started');
   assert.ok(!ramps().includes(0.1), 'in-game voice lines do not duck sfx');
-  console.log('PASS: intro walk-in and dialogue voice duck the entrance crowd sfx (-20dB) for the line, restore after; in-game lines untouched.');
+  console.log('PASS: intro walk-in and dialogue voice duck the entrance crowd sfx (-20dB) for the line, restore after; no duck with voice volume 0; in-game lines untouched.');
 })().catch((e) => { console.error(e); process.exit(1); });

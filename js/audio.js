@@ -490,7 +490,7 @@
   function voHas(key, ev) { return !!voM?.[key]?.lines?.[ev]?.length; }
   const VO_DUCK = 0.1;
   function sfxDuckTo(v, at, hold) {
-    const g = sfxDuck && sfxDuck.gain; if (!g || !g.cancelScheduledValues) return;
+    const g = sfxDuck && sfxDuck.gain; if (!g || !g.cancelScheduledValues || (v < 1 && !(MIX.vo > 0))) return;
     const t = ac.currentTime + (at || 0);
     g.cancelScheduledValues(ac.currentTime); g.setValueAtTime(g.value, ac.currentTime);
     g.linearRampToValueAtTime(v, t + 0.08);
