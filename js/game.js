@@ -7967,16 +7967,18 @@
     if (ready && dd < K.stlR && holdingFinish(opp) && rnd() < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp)) {
       o.a1 = false; o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); return o;
     }
-    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > sr.windowEnd)) ai.stealPlan = null;
+    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > (ai.stealPlan.end ?? sr.windowEnd))) ai.stealPlan = null;
     if (ready && awareness > 0 && sr.moving && !sr.safe && ai.stealSeen !== oa && oa.t + K.stlHitT <= sr.windowEnd) {
       ai.stealSeen = oa;
       if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * stlTend(pl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) };
     }
-    if (ready && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + K.stlHitT <= sr.windowEnd) {
+    // 读假投伸手：接触帧（判定时刻 + 一帧）能落进时机窗口就瞄窗口，落不进（短假投）就趁假投没做完掏
+    const fkWin = oa && oa.type === 'fake' && oa.t + K.stlHitT + dt <= sr.windowEnd, fkEnd = oa && oa.type === 'fake' ? (fkWin ? sr.windowEnd : oa.T) - dt : 0;
+    if (ready && !o.a1 && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + K.stlHitT <= fkEnd) {
       ai.stealSeen = oa;
-      if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) }; ai.jumpAt = -1; ai.willJump = false; }
+      if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: fkWin ? Math.max(oa.t, sr.windowStart - K.stlHitT) : oa.t, end: fkEnd }; ai.jumpAt = -1; ai.willJump = false; }
     }
-    if (ready && ai.stealPlan && oa.t >= ai.stealPlan.at) {
+    if (ready && !o.a1 && ai.stealPlan && oa.t >= ai.stealPlan.at) {
       o.a2 = true; ai.stealPlan = null; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1);
     } else if (!ai.stealPlan && ready && (!oa || oa.type === 'move') && rnd() < D.steal * dt * 1.6 * K.stlAiRate * seek * angle * (pl.dummy ? 1 : DM.gamble) * (0.6 + 0.8 * pl.r.stl) * (pl.dummy ? 1 : stlTend(pl))) { o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); }
     return o;
