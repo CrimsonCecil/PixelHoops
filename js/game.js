@@ -1150,6 +1150,11 @@
     ['rpCamPad', 'pace', '回放 取景留边', 0.07, 0.02, 0.25, 0.01, '比例：回放时主角、球路、篮筐离画面边缘至少留多少'],
     ['rpSide1', 'pace', '1V1 回放 侧向角度', 28, 0, 60, 1, '度：1V1 精彩回放机位从正后方往主角那一侧边线转多少；0 = 正后方'],
     ['rpNear1', 'pace', '1V1 回放 距离倍数', 0.8, 0.4, 1.5, 0.05, '倍数：1V1 回放镜头最近距离再乘多少，越小越近'],
+    ['rpView', 'pace', '回放 机位', 0, 0, 1, 1, '开：1 = 底线反打（机位在底线，回头看主角冲向篮筐）；0 = 主角身后转播机位'],
+    ['rpBaseAng', 'pace', '底线反打 斜角', 30, -80, 80, 1, '越大底线机位越往主角那一侧的底角挪、越斜着看；负数 = 挪到另一侧底角；度'],
+    ['rpBaseZ', 'pace', '底线反打 机位高度', 2, 0.5, 8, 0.1, '越大底线机位越高、越俯视；米'],
+    ['rpBaseLens', 'pace', '底线反打 镜头焦距', 1.5, 0.5, 3, 0.05, '越大底线机位越像长焦、主角越大，但为了装下全身和篮筐机位会退得更远；倍数'],
+    ['rpBaseNear', 'pace', '底线反打 最近距离', 1.2, 0.5, 12, 0.1, '越大底线机位离篮筐越远；装不下主角、球和篮筐时自动后退；米'],
     // V4.7 电脑持球 回合开局组织（观察 / 试探 / 运球找位置）
     ['aiSu0', 'ai', '电脑持球 组织时间 最短', 3.6, 0, 10, 0.1, '秒：1V1 每回合拿球先观察 / 试探 / 运球组织这么久，再按原逻辑找出手'],
     ['aiSu1', 'ai', '电脑持球 组织时间 最长', 8.6, 0, 15, 0.1, '秒'],
@@ -7562,6 +7567,7 @@
     const kp = fr[0].p[q.pid];
     G.replay = { fr: fr, i: 0, rt: fr[0].t, t1: fr[fr.length - 1].t, q: q, fc: { cx: G.focus.cx, cy: G.focus.cy }, skip: false, view: null, age: 0, wipeIn: 0, kx: kp.x, ky: kp.y, kz: kp.z + kp.h * 0.6,
       apex: fr.reduce((m, f) => (f.b.z > m.z ? { x: f.b.x, y: f.b.y, z: f.b.z } : m), { x: kp.x, y: kp.y, z: 0 }) };
+    if (!G.rpPv) G.lastHL = { fr: G.rec.slice(Math.max(0, G.rec.indexOf(fr[0]) - 60), G.rec.indexOf(fr[fr.length - 1]) + 1), q: q, mode: G.mode };
     sfx('swoosh');
     G.replayLog = (G.replayLog || []).concat([{ t: G.time, s: q.s, ph: G.phase }]);
   }
@@ -7845,7 +7851,7 @@
     if (!t5Saved) t5Saved = { shotClock: CFG.shotClock };
     CFG.shotClock = o.half ? o.clock : 24;
     G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.clkTick = 99;
-    G.fb = 'simple'; G.bpops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
+    G.fb = 'simple'; G.bpops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
     G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
     G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.hz = players.map(() => ({})); G.stats = players.map(newStats);
@@ -8264,6 +8270,11 @@
     rpCamPad: ['回放 取景留边', '越大回放时主角、球路和篮筐离画面边缘越远；画面比例'],
     rpSide1: ['1V1 回放 侧向角度', '越大 1V1 回放机位越偏向主角那一侧边线、越能看到侧身；度，0 = 正后方'],
     rpNear1: ['1V1 回放 距离倍数', '越小 1V1 回放镜头越贴近主角；乘在回放最近距离上'],
+    rpView: ['回放 机位', '开：1 = 底线反打，机位在底线回头看主角；0 = 主角身后的转播机位'],
+    rpBaseAng: ['底线反打 斜角', '越大底线机位越往主角那一侧底角挪、越斜着看；负数挪到另一侧；度'],
+    rpBaseZ: ['底线反打 机位高度', '越大底线机位越高、越俯视；米'],
+    rpBaseLens: ['底线反打 镜头焦距', '越大底线机位越像长焦、主角越大，机位也会退得更远；倍数'],
+    rpBaseNear: ['底线反打 最近距离', '越大底线机位离篮筐越远；装不下时自动后退；米'],
     aiDrvSet: ['电脑持球 正面受阻距离', '越大越远的正面防守也让电脑放弃硬冲并重新组织；米'],
     aiRhH0: ['电脑快节奏 控球起点', '越小较低控球也开始缩短单打观察与运球间隔；能力值'],
     aiRhH1: ['电脑快节奏 满额控球门槛', '越小越容易获得完整快节奏；能力值，0–1'],
@@ -9249,6 +9260,13 @@
   PH.game.pokeCue = pokeCue;
   PH.game.hzCells = hzCells;
   PH.game.replayFlow = replayFlow;
+  // 调参预览：用给定的画面帧（录像 / 最近一次回放）立刻播一段精彩回放，跳过转场；tick 推进一帧，结束返回 false
+  PH.game.rpPreview = {
+    start(fr, q) { const rec = G.rec, hq = G.hlQ, log = G.replayLog; G.rec = fr; G.hlQ = q; G.replay = null; G.rpPv = true; try { startReplay(); } finally { G.rpPv = false; G.rec = rec; G.hlQ = hq; G.replayLog = log; } if (G.replay) { G.replay.wipeIn = 1; G.replay.preview = true; } return !!G.replay; },
+    tick(dt) { if (!G.replay) return false; const R = G.replay; if (R.skip || R.rt >= R.t1) { G.replay = null; return false; } replayTick(dt); if (G.replay && !G.replay.view && G.replay.returnT == null) replayTick(0); return !!G.replay && G.replay.returnT == null; },
+    stop() { G.replay = null; },
+    last: () => G.lastHL || null
+  };
   PH.game.setAudioSink = (sink) => { audioSink = sink; };
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();

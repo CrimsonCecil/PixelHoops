@@ -1,7 +1,7 @@
 (function () {
   const PH = window.PH, T = PH.TAPE, $ = id => document.getElementById(id);
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
-  const V = { open: false, row: null, t: 0, playing: false, speed: 1, enter: null, leave: null };
+  const V = { open: false, row: null, t: 0, playing: false, speed: 1, enter: null, leave: null, hl: null, hls: [] };
   let request = 0;
   const mode = m => ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m] || m);
   const clock = t => { t = Math.max(0, Number(t) || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
@@ -16,8 +16,8 @@
     $('tape-scrub').max = duration(); $('tape-scrub').value = V.t;
     $('tape-play').textContent = V.playing ? '暂停' : '播放'; $('tape-speed').textContent = V.speed + '×';
   }
-  function seek(t) { if (!V.row) return; V.t = Math.max(0, Math.min(duration(), Number(t) || 0)); V.index = V.row.tape.frames.indexOf(T.at(V.row.tape, V.t)); hud(); return info(); }
-  function toggle() { if (V.t >= duration()) seek(0); V.playing = !V.playing; hud(); }
+  function seek(t) { if (!V.row) return; if (V.hl && !V.hl.seeking) hlStop(); V.t = Math.max(0, Math.min(duration(), Number(t) || 0)); V.index = V.row.tape.frames.indexOf(T.at(V.row.tape, V.t)); hud(); return info(); }
+  function toggle() { hlStop(); if (V.t >= duration()) seek(0); V.playing = !V.playing; hud(); }
   function speed() { const rates = [0.25, 0.5, 1, 2]; V.speed = rates[(rates.indexOf(V.speed) + 1) % rates.length]; hud(); }
   function step(dir) {
     if (V.playing || !V.row) return;
@@ -47,6 +47,50 @@
       }
     } catch (e) { if (token === request) $('tape-list-status').textContent = '云端离线，读取失败：' + e.message; }
   }
+  // 进球时刻：比分变化的那一帧；主角取进球前最后一个持球人
+  function goals(tape) {
+    const f = tape.frames, out = []; let last = null, sum = null;
+    for (let i = 0; i < f.length; i++) {
+      const b = f[i].b || {}, sc = (f[i].s && f[i].s.score) || [0, 0], v = (+sc[0] || 0) + (+sc[1] || 0);
+      if (b.state === 'held' && b.holder != null) last = b.holder;
+      if (sum != null && v > sum && last != null) out.push({ t: f[i].t, at: f[i].t - f[0].t, pid: last, i });
+      sum = v;
+    }
+    return out;
+  }
+  function holderAt(i) { const f = V.row.tape.frames; for (let j = i; j >= 0; j--) { const b = f[j].b || {}; if (b.state === 'held' && b.holder != null) return b.holder; } return 0; }
+  // 精彩回放预览：拿录像里这一刻前后的画面，走比赛里同一套回放流程（同一套机位、慢放、参数），循环播放
+  function hlStart() {
+    if (!V.row) return;
+    const tape = V.row.tape, fr = tape.frames, t = frame().t, g = V.hls.find((e) => Math.abs(e.t - t) < 0.6);
+    const q0 = g ? { s: 200, t: g.t, pid: g.pid } : { s: 120, t, pid: holderAt(V.index) };
+    const H = PH.render.HOOP, near = fr.filter((f) => f.t >= q0.t - 12 && f.t <= q0.t + 5).map((f) => ({ ...f, parts: [], rings: f.rings || [], cheer: 0 }));
+    V.playing = false; hlStop(true);
+    if (tape.meta.mode === 't5') {
+      const RPL = PH.render5.rpl, f = near.find((x) => x.t >= q0.t) || near[near.length - 1], a = f.p[q0.pid] || f.p[0];
+      let did = 0, best = Infinity; f.p.forEach((o, i) => { if (i !== q0.pid && (i < 5) !== (q0.pid < 5)) { const d = Math.hypot(o.x - a.x, o.y - a.y); if (d < best) { best = d; did = i; } } });
+      RPL.buf.length = 0; near.forEach((x) => RPL.buf.push(x));
+      RPL.S.mk = { t: q0.t, pid: q0.pid, did, x: f.dir * a.y, y: -f.dir * a.x, k: 'pv' }; RPL.start();
+      if (!RPL.on) { $('tape-hl-state').textContent = '这一刻前后画面不够'; return; }
+      RPL.wipeIn = 1; V.hl = { t5: true, q: q0 };
+    } else {
+      const q = { ...q0, x: H.x, y: H.y, z: H.z };
+      if (!PH.game.rpPreview.start(near, q)) { $('tape-hl-state').textContent = '这一刻前后画面不够'; return; }
+      V.hl = { q };
+    }
+    $('tape-hud').classList.add('hlmode'); $('tape-hl').textContent = '停止回放'; $('tape-hl-state').textContent = g ? '进球回放 · 循环播放，调参立即生效' : '此刻回放 · 循环播放，调参立即生效';
+  }
+  function hlStop(quiet) {
+    if (!V.hl && quiet) return;
+    if (V.hl && V.hl.t5) PH.render5.rpl.stop(); else PH.game.rpPreview.stop();
+    V.hl = null; $('tape-hud').classList.remove('hlmode'); $('tape-hl').textContent = '回放此刻'; if (!quiet) $('tape-hl-state').textContent = '';
+  }
+  function hlJump(dir) {
+    if (!V.row || !V.hls.length) return;
+    const t = V.t, e = dir > 0 ? V.hls.find((x) => x.at > t + 3.05) : V.hls.slice().reverse().find((x) => x.at < t + 2.95);
+    if (!e) return; hlStop(); seek(Math.max(0, e.at - 3)); const k = V.hls.indexOf(e) + 1;
+    $('tape-hl-state').textContent = '第 ' + k + ' / ' + V.hls.length + ' 个进球';
+  }
   function keyOf(value) { return PH.game.ARCH[value] ? value : Object.keys(PH.game.ARCH).find(k => PH.game.ARCH[k].name === value) || 'curry'; }
   function setup(tape) {
     const gm = PH.game, G = gm.G, m = tape.meta, keys = m.players.map(keyOf);
@@ -67,12 +111,23 @@
       const row = await T.get(key);
       if (token !== request) return;
       if (!row.tape.frames.length) throw new Error('录像没有画面');
-      setup(row.tape); V.row = row; V.speed = 1; V.playing = !!play; seek(t);
+      hlStop(true); setup(row.tape); V.row = row; V.hls = goals(row.tape); V.speed = 1; V.playing = !!play; seek(t);
       show('tape-list', false); show('tape-hud', true);
     } catch (e) { if (token === request) $('tape-list-status').textContent = '播放失败：' + e.message; }
   }
   function render(dt) {
     if (!V.row) return false;
+    if (V.hl) {
+      const G = PH.game.G;
+      if (V.hl.t5) {
+        const RPL = PH.render5.rpl; if (!RPL.on) { hlStart(); if (!V.hl) return true; }
+        RPL.tick(dt); RPL.rT = G.time; PH.render5.render(PH.T5.T, dt);
+      } else {
+        if (!PH.game.rpPreview.tick(dt)) { hlStart(); if (!V.hl) return true; }
+        PH.render.render(G, dt);
+      }
+      return true;
+    }
     if (V.playing) { seek(V.t + dt * V.speed); if (V.t >= duration()) V.playing = false; }
     const f = frame(), G = PH.game.G, s = f.s || {}, fx = { ...G.fx, parts: [], rings: f.rings || [], led: f.led || null, cheer: 0, shake: 0, flash: 0, hit: 0, slow: 0, confetti: [], scoreFx: null };
     G.time = f.t; G.score = s.score || [0, 0]; G.off = s.off || 0; G.phase = s.phase; G.gclock = s.gclock;
@@ -96,7 +151,7 @@
     }
     hud(); return true;
   }
-  function exit() { request++; V.open = false; V.row = null; V.playing = false; show('tape-list', false); show('tape-hud', false); V.leave(); }
+  function exit() { hlStop(true); request++; V.open = false; V.row = null; V.playing = false; show('tape-list', false); show('tape-hud', false); V.leave(); }
   function keys(I) {
     if (I.sysPressed('Escape') || I.sysPressed('PadB')) { if (V.row) list(); else exit(); }
     else if (V.row) {
@@ -119,7 +174,11 @@
   $('tape-back').onclick = () => seek(V.t - 5); $('tape-forward').onclick = () => seek(V.t + 5);
   $('tape-prev').onclick = () => step(-1); $('tape-next').onclick = () => step(1);
   $('tape-scrub').oninput = e => seek(e.target.value); $('tape-exit').onclick = list;
+  $('tape-hl').onclick = () => (V.hl ? hlStop() : hlStart()); $('tape-hl-prev').onclick = () => hlJump(-1); $('tape-hl-next').onclick = () => hlJump(1);
+  $('tape-tune').onclick = () => { const U = PH.TUNEUI; if (!U) return; if (U.isOpen()) U.open(false); else { $('tape-hud').classList.add('withtune'); U.open(true, { ctx: 'train', onClose: () => $('tape-hud').classList.remove('withtune') }); } };
+  // 回放参数一改：按改好的参数重新规划机位（从回放开头规划，和比赛里一样），播放位置不变
+  if (PH.TUNE) PH.TUNE.on(() => { if (!V.hl || V.hl.t5) return; const R = PH.game.G.replay; if (R) R.lowCam = null; });
   window.tapeSeek = seek; window.tapeInfo = info;
   document.addEventListener('keydown', e => { if (V.open && V.row && ['Space', 'ArrowLeft', 'ArrowRight', 'Comma', 'Period', 'KeyS'].includes(e.code)) e.preventDefault(); });
-  PH.tapeView = Object.assign(V, { list, load, render, keys });
+  PH.tapeView = Object.assign(V, { list, load, render, keys, hlStart, hlStop, hlJump, goals });
 })();
