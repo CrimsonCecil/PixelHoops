@@ -705,3 +705,26 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   #lobby3 .lobby3-clash b { top:50%; font-size:26px; }
   #lobby3 .l3-sig { font-size:10px; }
 }
+
+/* Home quit: bottom-right corner, apart from the main entries; confirm dialog over the dimmed home. */
+#menu .front-quit { display:none; }
+#menu[data-view=home] .front-quit { position:absolute; right:calc(var(--u) * 6); bottom:calc(var(--u) * 6); display:flex; align-items:center; gap:12px; padding:8px 12px; border:3px solid #4a5c78; border-bottom-color:#62738b; background:#18243ae6; color:#f6f1dc; box-shadow:0 6px #070d19; font:12px/1.25 var(--font); white-space:nowrap; transition:transform .42s,background-color .42s,border-color .42s; }
+#menu[data-view=home] .front-quit:is(:focus-visible,.pf),
+#menu[data-view=home]:not(:has(button:is(:focus-visible,.pf))) .front-quit:hover { transform:translateY(-3px) scale(1.025); background-color:#263750; border-color:var(--front-gold); }
+.front-quit-box { position:absolute; inset:0; z-index:5; display:grid; place-items:center; background:rgba(5,10,20,.66); }
+.front-quit-box.bye { background:#05080f; }
+.front-quit-box > div { padding:36px 48px; background:#1c2942; border:3px solid var(--front-gold); box-shadow:6px 6px #060b14; text-align:center; }
+.front-quit-box p { margin:0 0 24px; font:24px/1.25 var(--font); color:#f6f1dc; }
+.front-quit-acts { display:flex; justify-content:center; gap:24px; }
+#menu .front-quit-acts button { min-width:120px; padding:10px 24px; font:24px/1.25 var(--font); border-width:3px; }
+#menu .front-quit-acts button:is(:focus-visible,.pf),#menu .front-quit-acts button:hover { border-color:#fff3c2; outline:0; transform:translateY(-3px); }
+@media(max-width:700px) {
+  #menu[data-view=home] .front-home-nav { bottom:calc(6% + 48px); }
+  .front-quit-box > div { padding:24px; }
+  .front-quit-box p, #menu .front-quit-acts button { font-size:12px; }
+}
+@container(max-height:500px) {
+  /* The tools are pinned to the bottom-right here too: line them up left of the quit button. */
+  #menu[data-view=home] .front-quit { right:5%; bottom:5%; width:108px; justify-content:center; }
+  #menu[data-view=home] .front-tools { right:calc(5% + 120px); }
+}

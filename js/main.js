@@ -2663,7 +2663,7 @@
     if (pingCls !== lastPingCls) { $('netstat-ping').className = pingCls; lastPingCls = pingCls; }
   }
   function draw(dt) {
-    PH.audio.setPaused((screen === 'play' || screen === 'play5') && paused);
+    PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
     musicPick();
     updateNetstat(false);
     if (aiOn && !aiAllowed()) aiSet(false);
