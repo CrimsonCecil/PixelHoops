@@ -562,6 +562,7 @@
     ['stlCost', 'def', '抢断 体力消耗', 3, 0, 10, 0.1, '倍：× 每次动作基础体力消耗'],
     ['stlSqv', 'def', '抢断 挤位扣分', 4, 0, 10, 0.1, '点：每次伸手扣掉的卡位值（sqv）'],
     ['stlR', 'def', '抢断 够得着距离', 1.4, 0.5, 3, 0.05, '米：离持球人超过这个距离直接落空'],
+    ['spinStickLat', 'drib', '转身过人 摇杆定方向门槛', 0.25, 0, 1, 0.01, '比例：玩家推摇杆的横向分量超过此值时，转身往推的那一侧转；低于此值按防守人位置往空的一侧转'],
     ['stlTdGap', 'def', '掏球倾向 盖帽偏科门槛', 0.2, 0, 1, 0.01, '能力差：盖帽 − 抢断超过此值才降低主动掏球倾向（护框型中锋少伸手）'],
     ['stlTdK', 'def', '掏球倾向 偏科系数', 1.5, 0, 4, 0.05, '比例：倾向 = 1 − 系数 × (盖帽 − 抢断 − 门槛)，乘到电脑读招掏球与主动伸手概率'],
     ['stlTdLo', 'def', '掏球倾向 下限', 0.35, 0, 1, 0.01, '比例：偏科护框者主动掏球倾向最低值；球员 tend.stl 可单独指定'],
@@ -4865,7 +4866,9 @@
           const fx = Math.cos(pl.face), fy = Math.sin(pl.face);
           const right = df.off ? 0 : ((df.x - pl.x) * fy - (df.y - pl.y) * fx) / (dd || 1);
           const lateral = -fy * (inp.mx || 0) + fx * (inp.my || 0);
-          const side = Math.abs(right) > 0.15 ? Math.sign(right) : Math.abs(lateral) > 0.25 ? Math.sign(lateral) : h0;
+          // 玩家转身方向跟着推的方向走（推右前就往右转）；推正前方才按防守人位置往空的一侧转
+          const stickLat = q.l > 0.01 ? (-fy * q.x + fx * q.y) / q.l : 0;
+          const side = pl.ctrl !== 'cpu' && Math.abs(stickLat) > K.spinStickLat ? Math.sign(stickLat) : Math.abs(right) > 0.15 ? Math.sign(right) : Math.abs(lateral) > 0.25 ? Math.sign(lateral) : h0;
           dx = fx * 0.8 - fy * side * 0.6; dy = fy * 0.8 + fx * side * 0.6;
           pl.hand = -side;
         }
@@ -8324,6 +8327,7 @@
     stlCost: ['抢断 基础耗体', '越大每次伸手抢断耗体越多；点，另乘动作耗体倍数'],
     stlSqv: ['抢断 卡位值扣减', '越大每次伸手失去的卡位值越多；点'],
     stlR: ['抢断 有效距离', '越大越远处也能掏持球人的球；米'],
+    spinStickLat: ['转身过人 摇杆定方向门槛', '越小摇杆稍微偏一点就按推的方向转身；越大越常按防守人位置决定方向；比例'],
     stlTdGap: ['掏球倾向 盖帽偏科门槛', '越小盖帽强于抢断的人越早减少主动掏球；能力差'],
     stlTdK: ['掏球倾向 偏科系数', '越大护框型中锋主动掏球越少；比例'],
     stlTdLo: ['掏球倾向 下限', '越大偏科护框者仍保留的掏球倾向越高；比例'],
