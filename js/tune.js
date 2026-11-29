@@ -38,7 +38,7 @@
   ];
   const CAT_ID = {}; CATS.forEach((c) => { CAT_ID[c.id] = c; CAT_ID[c.name] = c; });
   const CLS = [
-    [/^(po(Drop|Face|Shim|Front|OneLat|Stride|Fake|BlendT|ReturnT|Follow|Q)|bgDream)/, 'moves', '背打'],
+    [/^(po(Drop|Face|Shim|Front|OneLat|Stride|Carry|MeterEarly|Fake|BlendT|ReturnT|Follow|Q)|bgDream)/, 'moves', '背打'],
     [/^uuCpu$/, 'ai', '进攻决策'], [/^(uu|bgFakes)/, 'moves', '上下步'],
     [/^(stDepth|stLean|stWidth|stSlideHz|stSlideStride|stStep|stReach|stLift|stHzMin|stHzMax)$/, 'move', '防守滑步'],
     [/^(drCrouch|drHeight|drTier[ST]|dr(Lean|Roll|Push|Step)[SMT]|gaHzMin|gaHzMax|gaHeight)$/, 'move', '跑步与运球'],

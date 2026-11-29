@@ -85,11 +85,12 @@ for (const mode of ['2p', 't3', 't5']) {
     step(p, mode === 't5' ? adapted(p, x, y, true) : { post: true, a1: true, mx: x, my: y });
     const a = p.action, s = a.stride;
     assert.equal(a.v, v); assert(s && a.jT > s.T && a.ideal > a.jT);
-    assert.equal(a.meter.t0, s.T);
+    assert.equal(a.meter.t0, 0, 'The meter starts at the press, the stride time is inside the bar');
+    let mv = -1;
     while (a.t < s.T) {
       step(p, { post: true, a1: true });
       assert.equal(p.z, 0); assert(!a.jumped && !a.released && p.hasBall);
-      assert.equal(a.meter.v, 0, 'The meter waits for the grounded stride');
+      assert(a.meter.v > mv, 'The meter fills during the grounded stride'); mv = a.meter.v;
     }
     const travel = Math.hypot(p.x - x0, p.y - y0);
     assert(travel >= minimum, `${mode} ${v} grounded travel=${travel}`);
