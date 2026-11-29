@@ -267,7 +267,7 @@
     ents.push({ y: wb.y - 0.01, k: 'b' });
     for (const s of [1, -1]) { ents.push({ y: 0.6, k: 'stan', s: s }); ents.push({ y: 0.25, k: 'rimB', s: s }); ents.push({ y: -0.25, k: 'rimF', s: s }); }
     ents.sort((a, c) => c.y - a.y);
-    for (const e of ents) if (e.k === 'p') R.shadow(e.o.x, e.o.y, e.o.z, 0.42 * (e.o.col.bw || 1));
+    for (const e of ents) if (e.k === 'p') { R.shadow(e.o.x, e.o.y, e.o.z, 0.42 * (e.o.col.bw || 1)); R.jabShadow(e.o, 0.42 * (e.o.col.bw || 1)); }
     R.shadow(wb.x, wb.y, wb.z, 0.17);
     // 控制圈（脚下）
     for (const p of P) if (p.ring) footRing(p);
@@ -497,7 +497,7 @@
       const rv = VW(s * HX, 0); ents.push({ y: rv + 0.25, k: 'rimB', s: s }); ents.push({ y: rv - 0.25, k: 'rimF', s: s });
     }
     ents.sort((a, c) => c.y - a.y);
-    for (const e of ents) if (e.k === 'p') R.shadow(e.o.x, e.o.y, e.o.z, 0.42 * (e.o.col.bw || 1));
+    for (const e of ents) if (e.k === 'p') { R.shadow(e.o.x, e.o.y, e.o.z, 0.42 * (e.o.col.bw || 1)); R.jabShadow(e.o, 0.42 * (e.o.col.bw || 1)); }
     if (near(wb.x, wb.y, 0)) R.shadow(wb.x, wb.y, wb.z, 0.17);
     for (const p of P) if (p.ring && near(p.x, p.y, 0)) footRing(p);
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring && near(q.x, q.y, 0)) footRing(q); }   // V3.9s 敌方当前球员光标

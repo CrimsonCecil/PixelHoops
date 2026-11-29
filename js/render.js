@@ -1240,6 +1240,17 @@
     }
     k.ball = center;
   }
+  // 试探步当前这一帧的脚位与重心偏移（世界坐标；位置按起步朝向的局部坐标存，5V5 换视角也对）
+  function jabPose(pl) {
+    const JF = pl.jabFoot;
+    if (!JF || !pl.action || pl.action !== JF.a) return null;
+    const u = Math.max(0, Math.min(1, JF.a.t / JF.a.T)), sm = (x) => x * x * (3 - 2 * x);
+    const e = u < JF.o ? sm(u / JF.o) : u > 1 - JF.i ? sm((1 - u) / JF.i) : 1;
+    const c = Math.cos(JF.f), s = Math.sin(JF.f), W = (v) => [pl.x + v[0] * c - v[1] * s, pl.y + v[0] * s + v[1] * c];
+    const pv = W(JF.pv), h0 = W(JF.h), h1 = W(JF.e), vx = h1[0] - h0[0], vy = h1[1] - h0[1], L = Math.hypot(vx, vy) || 1;
+    return { e, ps: JF.ps, ss: JF.ss, pv, st: [h0[0] + vx * e, h0[1] + vy * e], mx: vx * JF.sh * e, my: vy * JF.sh * e, dx: vx / L, dy: vy / L,
+      ux: (JF.ln || 0) * e, sink: (JF.sk || 0) * e, lift: (JF.lf || 0) * 4 * e * (1 - e) };
+  }
   function fitLimb(k, root, joint, tip, extra, upper, lower) {
     const start = k[root], end = k[tip], elbow = k[joint];
     let axis = end.map((v, i) => v - start[i]), d0 = Math.hypot(...axis);
@@ -1336,17 +1347,14 @@
       k['foot' + side] = planted.slice();
     }
     // 试探步：中枢脚钉在原地，另一只脚朝摇杆方向大步迈出再收回，上身跟着压过去（位置存成相对起步朝向的局部坐标，5V5 换视角也对）
-    const JF = pl.jabFoot;
-    if (JF && pl.action && pl.action === JF.a && !JF.off) {
-      const u = Math.max(0, Math.min(1, JF.a.t / JF.a.T)), sm = (x) => x * x * (3 - 2 * x);
-      const e = u < JF.o ? sm(u / JF.o) : u > 1 - JF.i ? sm((1 - u) / JF.i) : 1;
-      const c = Math.cos(JF.f), s = Math.sin(JF.f), W = (v) => [pl.x + v[0] * c - v[1] * s, pl.y + v[0] * s + v[1] * c];
-      const pv = W(JF.pv), h0 = W(JF.h), h1 = W(JF.e), mx = (h1[0] - h0[0]) * JF.sh * e, my = (h1[1] - h0[1]) * JF.sh * e;
-      for (const n in k) if (!/^(foot|toe)/.test(n)) { k[n][0] += mx; k[n][1] += my; }
-      const fz = pl.z + 0.06 * Hh, lift = 0.09 * Hh * 4 * e * (1 - e);
+    const J = jabPose(pl);
+    if (J) {
+      // 试探步：中枢脚钉住，迈出去那只脚贴着地面滑出去、踩实；胯往下沉、往迈步方向压，上身再多压一点，重心明显落到迈出去那只脚上
+      for (const n in k) if (!/^(foot|toe)/.test(n)) { const up = /^(chest|head|sh|el|hand|fg|ball)/.test(n) ? J.ux : 0; k[n][0] += J.mx + J.dx * up; k[n][1] += J.my + J.dy * up; k[n][2] -= J.sink * Hh; }
+      const fz = pl.z + 0.06 * Hh;
       const put = (sd, xy, z) => { const f = k['foot' + sd], t = [xy[0], xy[1], z]; k['toe' + sd] = k['toe' + sd].map((v, i) => v + t[i] - f[i]); k['foot' + sd] = t; fitLimb(k, 'hip' + sd, 'knee' + sd, 'foot' + sd, 'toe' + sd, th, sh); };
-      put(JF.ps, pv, fz);
-      put(JF.ss, [h0[0] + (h1[0] - h0[0]) * e, h0[1] + (h1[1] - h0[1]) * e], fz + lift);
+      put(J.ps, J.pv, fz);
+      put(J.ss, J.st, fz + J.lift * Hh);
     }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
@@ -1356,6 +1364,7 @@
     return k;
   }
   PH.rig = rig;
+  PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
   function visualRig(pl, ftHand = pl.pose.ftHand) {
@@ -1824,6 +1833,11 @@
     }
   }
 
+  // 试探步迈出去那只脚踩在地上，脚下补一块影子，不会看着像悬空
+  function jabShadow(p, rad) {
+    const J = jabPose(p);
+    if (J && J.e > 0.05) shadow(J.st[0], J.st[1], 0, rad * 0.45 * Math.min(1, J.e * 1.5));
+  }
   function shadow(x, y, z, rad) {
     const p = proj(x, y, 0);
     const k = Math.max(0.35, 1 - z * 0.22);
@@ -2516,7 +2530,7 @@
     // 阴影与脚下指示环
     for (const p of G.players) {
       if (p.off) continue;
-      shadow(p.x, p.y, p.z, 0.5);
+      shadow(p.x, p.y, p.z, 0.5); jabShadow(p, 0.5);
       const skR = p.sk && p.sk.hint === 'ready', skH = p.sk && p.sk.hint === 'half';
       if (p.icy && !(p.tkOn > 0)) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, 0.8 * q.s, 0.8 * q.s * 0.34, '#3a8cff'); ring(ctx, q.x, q.y, 0.8 * q.s + 1, 0.8 * q.s * 0.34 + 1, '#9fd6ff'); }
       if (p.tkOn > 0) { const q = proj(p.x, p.y, 0), pu = 1 + 0.12 * Math.sin(G.time * 9); ring(ctx, q.x, q.y, 0.85 * q.s * pu, 0.85 * q.s * 0.34 * pu, '#ff8a2a'); ring(ctx, q.x, q.y, 0.85 * q.s * pu + 2, 0.85 * q.s * 0.34 * pu + 1, '#ffd24a'); }
@@ -2600,7 +2614,7 @@
 
   PH.render = { init: init, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.playerPreview = function (target, arch, side) {
     const key = arch.key + ':' + side;
