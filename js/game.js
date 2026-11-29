@@ -1088,6 +1088,7 @@
     ['aiOpenD', 'ai', '电脑持球 空位距离基础', 1.7, 0, 5, 0.05, '米：+ 防守人速度 × 0.9'],
     ['aiWS', 'ai', '电脑持球 投篮权重', 2.6, 0, 8, 0.05, '倍率：投篮倾向 × 这个'],
     ['aiWSMin', 'ai', '电脑持球 不投篮距离', 4, 0, 8, 0.1, '米：离筐小于这个不选“投篮”计划（直接攻筐）'],
+    ['aiDeepTol', 'ai', '电脑持球 超远三分 容忍距离', 0.3, 0, 3, 0.05, '米：超出超远三分起算距离（含无限射程）不到这个才直接投；更远就往里攻，进攻时间快到才硬投'],
     ['aiWD', 'ai', '电脑持球 突破速度系数', 0.7, 0, 2, 0.01, '倍率：突破权重 × (0.55 + 速度 × 系数)'],
     ['aiWDBlk', 'ai', '电脑持球 常被盖收敛', 0.45, 0, 1, 0.01, '比例：突破常被盖时突破权重 ×(1 − 这个 × 被盖印象)'],
     ['aiWDSt', 'ai', '电脑持球 低体力突破倍率', 0.55, 0, 1, 0.01, '倍率：体力 < 25'],
@@ -4353,6 +4354,23 @@
   function faceHoop(pl) { const h = hoopDir(pl); return Math.cos(pl.face) * h.x + Math.sin(pl.face) * h.y; }
   // 背身（背打刚结束 / 转身刚做完且背对篮筐）：投篮键出转身跳投，不出抛投
   function backTurn(pl) { const t = G.time; return !pl.post && pl.hasBall && faceHoop(pl) < -0.2 && (t - (pl.postAt || -9) < 0.7 || ((pl.lastMove === 'spin' || pl.lastMove === 'postspin') && t - pl.lastMoveT < 0.9)); }
+  // 背身后仰带一步后撤：落点在三分线外而三分不行、或落到超远，电脑就不后仰（巴克利不在线外后仰）
+  function postStrideDist(pl, kind) {
+    const mob = mobOf(pl), dK = lerp(0.55, 1.15, mob);
+    return K['poStride' + kind + 'Sp'] * K['poStride' + kind + 'T'] * dK * psK(pl).sp * (1 - K.mvFat * fat(pl)) * (1 + 0.25 * fat(pl)) * lerp(K.poStrideDistLow, K.poStrideDistHigh, postQuality(pl));
+  }
+  function postFadeBad(pl) {
+    if (distHoop(pl) < 4.3 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
+    // 分值按起跳时的撤步落点算（strideShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
+    const h = hoopDir(pl), b = postStrideDist(pl, 'Back') + 0.2, x = pl.x - h.x * b, y = pl.y - h.y * b;
+    return distHoop(pl) + b + K.poStrideBackT * SV.postfade.back > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
+  }
+  // 背打动作后的跟投：转身那步往里跨（Spin 撤步约 0.66 往篮下），其余跟投原地出手；落点在三分线外而三分不行就不投
+  function postFollowBad(pl) {
+    if (pl.r.three >= 0.58 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
+    const h = hoopDir(pl), b = pl.postMove.kind === 'postspin' ? 0.66 * postStrideDist(pl, 'Spin') : 0;
+    return isThree(pl.x + h.x * b, pl.y + h.y * b);
+  }
   function postFollow(pl, at = G.time) { return pl.hasBall && pl.postMove && pl.postMove.kind !== 'postface' && at >= pl.postMove.t && at - pl.postMove.t < K.poFollow; }
   function canPullupCancel(pl, a) { return pl.r.hnd >= K.pcHnd || hasB(pl, 'ankle') || hasB(pl, 'tight') || (a.kind === 'stepback' && hasB(pl, 'stepper')); }
   function catchShot(pl) {
@@ -4412,10 +4430,10 @@
     if (a.postOrigin) {
       const kind = v === 'poSpinShot' || v === 'spinfade' ? 'Spin' : v === 'postfade' || v === 'postfade1' ? 'Back' : v === 'postfront' ? 'Front' : null;
       if (kind) {
-        const mob = mobOf(pl), PS = psK(pl), tK = lerp(1.35, 0.84, mob), dK = lerp(0.55, 1.15, mob);
+        const mob = mobOf(pl), PS = psK(pl), tK = lerp(1.35, 0.84, mob);
         const quality = postQuality(pl);
         const T = Math.max(0.01, K['poStride' + kind + 'T'] * tK * (1 + 0.25 * fat(pl)) * lerp(K.poStrideTimeLow, K.poStrideTimeHigh, quality));
-        const distance = K['poStride' + kind + 'Sp'] * K['poStride' + kind + 'T'] * dK * PS.sp * (1 - K.mvFat * fat(pl)) * (1 + 0.25 * fat(pl)) * lerp(K.poStrideDistLow, K.poStrideDistHigh, quality);
+        const distance = postStrideDist(pl, kind);
         const side = a.postSide || a.latS, h = q.h;
         a.stride = { kind, T, distance, side, f0: pl.face, dx: kind === 'Spin' ? -h.y * side * 0.75 + h.x * 0.66 : h.x * (kind === 'Back' ? -1 : 1), dy: kind === 'Spin' ? h.x * side * 0.75 + h.y * 0.66 : h.y * (kind === 'Back' ? -1 : 1) };
         a.ideal += T; a.jT += T; pl.vx = pl.vy = 0;
@@ -7649,8 +7667,9 @@
     if (G.phase === 'dead') { go(pl.x * 0.7, 6.5, 0.5); return o; }
     if (pl.hasBall) {
       const d = distHoop(pl), a = pl.action;
+      if (!a && pl.post && ai.postChain && postFadeBad(pl)) ai.postChain = 0;
       if (!a && pl.post && ai.postChain) { const h = hoopDir(pl), side = ai.postChain; ai.postChain = 0; o.a1 = o.post = true; o.mx = -h.y * side; o.my = h.x * side; ai.fakeNext = postFakeAllowed(pl) && rnd() < K.aiPoFake * bk(pl, 'dream', 1.6); return o; }
-      if (!a && postFollow(pl) && pl.cd <= 0) { o.a1 = true; o.post = true; return o; }
+      if (!a && postFollow(pl) && pl.cd <= 0 && !postFollowBad(pl)) { o.a1 = true; o.post = true; return o; }
       if (playCPU(pl) && a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk') && ai.postFinish != null && G.time - ai.postFinish < 2.5 && pl.lastMoveT <= ai.postFinish) a.playOrigin = 'post';
       const duel = duelAI() && (playCPU(pl) && ai.call ? !postCall(pl) : styOf(pl) !== 'post');
       const rhythm = duel ? duelRhythm(pl) : 0;
@@ -7727,6 +7746,10 @@
           if (G.time - ai.rangeAt < 0.45 && !setDef) { go(HOOP.x - hx * target, HOOP.y - hy * target, 0.85); return; }
         }
         const lay = (FP.inside || FP.back) && (FP.lay || d < K.aiLay * K.layK);
+        if (playCPU(pl) && !lay && isThree(pl.x, pl.y) && d > deepStart(pl) + K.aiDeepTol && G.shotClock > K.aiSuClk) {
+          // 超远三分命中折损很大（后撤步常把人拉到 8.5 米外）：不投，往里攻
+          ai.plan = 'drive'; ai.t = 0.6; o.mx = hx; o.my = hy; return;
+        }
         o.mx = 0; o.my = 0;
         if (FP.dunk && pl.r.dunk > 0.6 && pl.stam > 20 && rnd() < pl.r.dunk * 0.7) o.a2 = true;
         else if (lay) {
@@ -7855,7 +7878,7 @@
         const pat = styOf(pl) === 'post' ? 1 + (K.aiPoPat - 1) * (G.mode === 't5' ? K.aiSty5 : 1) : 1;   // V4.8 背打型更有耐心
         const ready = d < 3.3 || opp.seal > G.time + 0.3 || (ai.postT > 2.6 * pat && (d < 4.3 || pj >= 0.58)) || ai.postT > 4.5 * pat || late || pl.stam < 15;
         if (dd > 2.4 && ai.postT > 0.4) ai.plan = 'drive';
-        else if (ready && d >= 4.3 && pj < 0.58 && !late) { ai.plan = 'drive'; ai.t = 0.6; ai.postT = 0; o.mx = hx; o.my = hy; return o; }
+        else if (ready && d >= 4.3 && (pj < 0.58 || postFadeBad(pl)) && !late) { ai.plan = 'drive'; ai.t = 0.6; ai.postT = 0; o.mx = hx; o.my = hy; return o; }
         else if (ready) {
           if (playCPU(pl)) ai.postFinish = G.time;
           if ((d < 2.9 && pl.r.dunk > 0.6 && rnd() < 0.4) || (opp.seal > G.time && d < 3.4 && pl.r.sdunk >= 0.6 && rnd() < 0.8) || (d < 3.1 && pj < 0.5 && rnd() < 0.6)) o.a2 = true;
@@ -8661,6 +8684,7 @@
     aiOpenD: ['电脑持球 空位距离基数', '越小防守者较近也会被当作空位；米，另加速度修正'],
     aiWS: ['电脑持球 投篮倾向倍数', '越大电脑越偏好投篮计划；相对权重倍数'],
     aiWSMin: ['电脑持球 跳投距离下限', '越小电脑越近篮下也会选择跳投计划；米'],
+    aiDeepTol: ['电脑持球 超远三分容忍', '越大电脑越敢在超远处直接投三分（包括后撤步拉出去的）；米，超出超远三分惩罚起点的距离'],
     aiWD: ['电脑持球 突破速度权重', '越大速度能力带来的突破意愿越强；相对权重系数'],
     aiWDBlk: ['电脑持球 被盖突破抑制', '越大常被盖的印象越能压低突破意愿；比例系数'],
     aiWDSt: ['电脑持球 低体力突破倍数', '越大体力低于 25 时仍保留越多突破意愿；1 = 不减免'],
