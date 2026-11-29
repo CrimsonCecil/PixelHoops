@@ -2237,7 +2237,8 @@
     },
     watch(R) {
       const sh = G.players[this.off], me = G.players[1 - this.off], a = sh.action;
-      if (!R.att && a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk')) { R.att = a; R.attT = G.time; R.name = a.name || (a.V && a.V.name) || ''; }
+      if (!R.att && a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk')) { R.att = a; R.attT = G.time; R.name = a.name || (a.V && a.V.name) || ''; if (R.kind === 'dunk' && a.type === 'layup') R.name += '（扣不到，改上篮）'; }
+      else if (R.att && R.att.type === 'dunk' && a && a !== R.att && a.type === 'layup' && a.dk0 === R.att.name) { R.att = a; R.name += ' → 改上篮'; }
       if (me.action && me.action.type === 'block' && me.action !== R.jump) { R.jump = me.action; if (R.tj == null) R.tj = G.time; }
       if (R.att && R.att.released && R.relT == null) R.relT = G.time;
     },
