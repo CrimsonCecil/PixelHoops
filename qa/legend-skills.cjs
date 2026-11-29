@@ -22,8 +22,8 @@ function load() {
 }
 const PH = load(), gm = PH.game, qa = PH.legendQA, A = gm.t5, G = gm.G, K = gm.K;
 const inp = () => ({ ...A.zeroInp() });
-function duel(key) {
-  gm.newGame({ mode: '2p', arch0: key, arch1: 'gobert', target: 9999 });
+function duel(key, def = 'gobert') {
+  gm.newGame({ mode: '2p', arch0: key, arch1: def, target: 9999 });
   Object.assign(G, { time: 10, phase: 'live', needClear: false });
   const [p, d] = G.players;
   Object.assign(p, { x: 0, y: A.HOOP.y - 5, vx: 0, vy: 0, speed: 0, hasBall: true });
@@ -49,42 +49,49 @@ function finish(p, error = 0) {
   return G.lastShot;
 }
 
+function face(p, d, key) {
+  if (key) { d.arch = gm.ARCH[key]; d.r = { ...d.r, ...d.arch }; d.h = d.arch.h; }
+  Object.assign(d, { off: false, x: 0, y: p.y + 1, stance: true, stun: 0 });
+}
+function rise(key, tweak) {
+  const { p, d } = duel('tmac'); face(p, d, key); if (tweak) tweak(p);
+  const a = shot(p); assert.equal(a.skill, 'tmac', key + ' in front triggers');
+  finish(p, 0.3); return { a, s: G.lastShot };
+}
+function plain(key) {
+  const { p, d } = duel('tmac'); face(p, d, key); p.sk.cd = 1;
+  const a = shot(p); assert.equal(a.skill, null); qa.releaseShot(p, 0.3, 'shot'); return { a, s: G.lastShot };
+}
 {
   let { p, d } = duel('tmac');
-  const base = shot(p); assert.equal(base.skill, null);
+  const base = shot(p); assert.equal(base.skill, null, 'open shot does not spend the skill');
   const normalTime = base.ideal, normalHeight = base.F.setP, normalJump = base.F.jmp;
-  ({ p, d } = duel('tmac')); probe(p);
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey');
   qa.skTick(p, 0); assert.equal(p.sk.hint, 'ready');
   let a = shot(p);
-  assert.equal(a.skill, 'tmac'); assert.equal(a.v, 'pullup');
+  assert.equal(a.skill, 'tmac'); assert.equal(a.v, base.v, 'keeps the shot form it was');
   assert.equal(a.V.back, 0); assert.equal(a.V.lat, 0); assert.equal(a.F.lean, 0);
   assert(a.ideal < normalTime && a.F.setP > normalHeight && a.F.jmp > normalJump);
-  const before = [p.x, p.y]; const open = finish(p, 0.3);
+  const blk0 = a.F.blk, before = [p.x, p.y]; finish(p, 0.3);
   assert.deepEqual([p.x, p.y], before, 'skill never snaps the shooter');
-  ({ p, d } = duel('tmac')); probe(p);
-  Object.assign(d, { off: false, x: -1.5, y: p.y + 0.2, stance: true });
-  p.hand = 1; a = shot(p); assert.equal(a.skill, 'tmac');
-  const contested = finish(p, 0.3);
-  assert(contested.contest > 0 && contested.prob < open.prob);
-  ({ p, d } = duel('tmac')); probe(p);
-  Object.assign(d, { off: false, x: 0.5, y: p.y + 0.3 }); p.hand = 1;
-  assert.equal(shot(p).skill, null, 'ball-side tight defender cancels');
-  ({ p, d } = duel('tmac')); probe(p); a = shot(p);
-  Object.assign(d, { off: false, x: 0.5, y: p.y + 0.3 }); p.hand = 1;
-  qa.releaseShot(p, 0.3, 'shot');
-  assert.equal(a.skill, null); assert.equal(G.stats[p.id].sk, 0); assert(G.lastShot.contest > 0);
-  ({ p, d } = duel('tmac')); probe(p); p.hand = -1;
-  Object.assign(d, { off: false, x: -0.5, y: p.y + 0.3 });
-  assert.equal(shot(p).skill, null, 'left gather uses the actual dribble hand');
-  ({ p } = duel('tmac')); probe(p); G.time += K.lgProbe + 0.01;
+  assert(a.rise < 1 && Math.abs(a.F.blk - blk0 * a.rise) < 1e-9, 'rise-over also lowers block odds');
+  const guard = rise('maxey'), guard0 = plain('maxey'), wing = rise('kawhi'), wing0 = plain('kawhi'), big = rise('gobert'), big0 = plain('gobert');
+  assert(guard.s.contest < guard0.s.contest && guard.s.prob > guard0.s.prob, 'rises over a guard');
+  assert(wing.s.contest < wing0.s.contest);
+  assert(guard.a.rise < wing.a.rise && wing.a.rise < big.a.rise, 'taller/longer shot-blockers lose less contest');
+  assert(big.s.contest > 0.5 && big.a.rise > 0.9, 'long bigs still contest');
+  assert(guard.a.rise >= K.lgTmacLo);
+  const noBadge = rise('kawhi', p => { p.r = { ...p.r, badges: p.r.badges.filter(b => b !== 'pullup') }; p.arch = { ...p.arch, badges: p.r.badges, _bt: null }; });
+  assert(noBadge.a.rise > wing.a.rise, 'pull-up badge scales rise-over');
+  const low = rise('kawhi', p => { p.r = { ...p.r, vert: 0.5 }; });
+  assert(low.a.rise > wing.a.rise, 'vertical rating scales rise-over');
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); p.y = A.HOOP.y - K.lgMidMin + 0.3; d.y = p.y + 1;
+  assert.equal(shot(p).skill, null, 'too close to the rim');
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); p.sk.cd = 1;
   assert.equal(shot(p).skill, null);
-  ({ p } = duel('tmac')); qa.pumpFake(p, 0.2, false); p.action = null;
-  assert.equal(shot(p).skill, 'tmac', 'pump fake is an existing probe');
-  ({ p } = duel('tmac')); probe(p); p.sk.cd = 1;
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey'); G.mode = 'demo';
   assert.equal(shot(p).skill, null);
-  ({ p } = duel('tmac')); probe(p); G.mode = 'demo';
-  assert.equal(shot(p).skill, null);
-  console.log('PASS: McGrady probe/fake pull-up, high upright quick release, cooldown/expiry/demo negatives, live gather-side cancellation and ordinary contest');
+  console.log('PASS: McGrady rise-over pull-up: defender-in-front trigger, high quick release, contest/block cut by height+vertical vs reach+block, badge scaling, bigs still contest, open/close/cooldown/demo negatives');
 }
 function sprint(p) {
   const i = { ...inp(), mx: 1, sprint: true };
@@ -133,8 +140,8 @@ function sprint(p) {
 for (const key of ['tmac', 'rip']) {
   let made = 0, missed = 0;
   for (let seed = 1; seed <= 180; seed++) {
-    const { p } = duel(key);
-    if (key === 'tmac') probe(p);
+    const { p, d } = duel(key);
+    if (key === 'tmac') face(p, d, 'maxey');
     else { p.x = -3; sprint(p); }
     gm.seed(seed * 997); assert.equal(shot(p).skill, key);
     const L = finish(p); L.made ? made++ : missed++;
@@ -255,6 +262,16 @@ for (const mode of ['t3', 't5']) {
   const { p } = team(mode, 'rip'); p.passCatchT = G.time; p.catchDribbled = false;
   assert.equal(shot(p).skill, null, 'catch without off-ball screen does not trigger');
   console.log('PASS:', mode, 'Hamilton off-ball screen/cut/catch shot, close switched catch and no-screen negatives');
+}
+for (const mode of ['t3', 't5']) {
+  let { p } = team(mode, 'tmac'); const D = G.players.find(q => q.tm === 1);
+  Object.assign(D, { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  p.passCatchT = G.time; p.catchDribbled = false;
+  assert.equal(shot(p).skill, null, 'catch-and-shoot is not a pull-up');
+  ({ p } = team(mode, 'tmac')); Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
+  p.passCatchT = G.time; p.catchDribbled = true;
+  assert.equal(shot(p).skill, 'tmac', 'dribble after the catch makes it a pull-up');
+  console.log('PASS:', mode, 'McGrady rise-over skips catch-and-shoot, fires after a dribble');
 }
 for (const id of ['sk-tmac', 'sk-rip']) {
   assert(gm.tipsStart(id)); const p = G.players[0];

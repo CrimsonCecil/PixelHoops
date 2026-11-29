@@ -48,12 +48,17 @@
     ['vcSpeed', 'lay', '卡特 风车向筐速度', 3.5, 1, 7, 0.1, '米/秒：发起扣篮时的最低向筐速度'],
     ['vcSetRadius', 'lay', '卡特 落点站定半径', 1.5, 0.5, 3, 0.1, '米：起跳前落点附近站定防守人阻止招牌风车'],
     ['vcSetSpeed', 'lay', '卡特 防守站定速度', 0.65, 0.1, 2, 0.05, '米/秒：低于此速度视为站定'],
-    ['lgProbe', 'shot', '麦迪 试探后窗口', 1.1, 0.1, 3, 0.05, '秒'],
-    ['lgClose', 'shot', '传奇 贴防取消距离', 1.35, 0.3, 3, 0.05, '米：收球侧贴防取消麦迪；贴身取消汉密尔顿'],
+    ['lgProbe', 'shot', '麦迪 试探后窗口', 1.1, 0.1, 3, 0.05, '秒：当前版本未使用'],
+    ['lgClose', 'shot', '传奇 贴防取消距离', 1.35, 0.3, 3, 0.05, '米：贴身取消汉密尔顿'],
+    ['lgTmacFace', 'shot', '麦迪 越顶触发干扰', 0.15, 0, 0.6, 0.01, '干扰比例：面前有人防才触发'],
     ['lgTmacTime', 'shot', '麦迪 出手时间倍率', 0.88, 0.6, 1, 0.01, '倍率'],
     ['lgTmacHeight', 'shot', '麦迪 举球角增量', 0.12, 0, 0.3, 0.01, '弧度：沿用高点出手骨架'],
     ['lgTmacJump', 'shot', '麦迪 起跳倍率', 1.08, 1, 1.2, 0.01, '倍率'],
-    ['lgTmacBonus', 'shot', '麦迪 命中加成', 0.04, 0, 0.1, 0.005, '概率：仍算干扰'],
+    ['lgTmacBonus', 'shot', '麦迪 命中加成', 0.04, 0, 0.1, 0.005, '概率：当前版本未使用'],
+    ['lgTmacRise', 'shot', '麦迪 越顶基础减干扰', 0.25, 0, 0.6, 0.01, '比例：同等高度时'],
+    ['lgTmacReach', 'shot', '麦迪 越顶高度差系数', 0.6, 0, 1.5, 0.05, '比例/米：出手点高出防守人每米'],
+    ['lgTmacLo', 'shot', '麦迪 越顶干扰下限', 0.5, 0.2, 1, 0.01, '倍率：最多减到这么多'],
+    ['lgTmacBadge', 'shot', '麦迪 持球投徽章增幅', 1.2, 1, 2, 0.05, '倍率：按徽章等级放大减干扰'],
     ['lgCap', 'shot', '传奇 技巧命中上限', 0.96, 0.5, 0.99, 0.01, '概率：技巧不保证命中'],
     ['lgMidMin', 'shot', '汉密尔顿 中投最近', 3.5, 2, 5, 0.1, '米'],
     ['lgMidMax', 'shot', '汉密尔顿 中投最远', 6.2, 4, 6.7, 0.1, '米'],
@@ -1644,7 +1649,7 @@
       matchKit: { jersey: '#0874c9', shorts: '#0865b2', trim: '#f4f7fa', pinstripes: '#68acd9' },
       three: 0.86, mid: 0.96, lay: 0.88, dunk: 0.85, spd: 0.85, acc: 0.84, hnd: 0.92, str: 0.63, def: 0.73, blk: 0.57, stl: 0.68, vert: 0.88, sta: 0.85,
       badges: ['pullup', 'deadeye'], skin: '#925f40', hair: '#120c08', style: 'buzz', beard: 'goatee',
-      skill: { id: 'tmac', name: '一步拔起', en: 'ONE-STEP PULL-UP', cond: '试探或运球后短时间内直起干拔；收球侧贴防取消加成', eff: '高点直起、稍快出手，温和命中加成；仍受干扰和封盖' } }),
+      skill: { id: 'tmac', name: '拔起越顶', en: 'RISE-OVER PULL-UP', cond: '运球中远距离干拔、面前有人防时触发；接球投不算', eff: '高点直起、稍快出手；按身高弹跳对比防守人臂展封盖，减干扰和封盖，长人照样能防' } }),
     nash: A({ key: 'nash', tier: 'star', kitTeam: 'PHX', name: '纳什', full: '史蒂夫·纳什', pos: '控球后卫', num: 13, desc: '太阳组织核心，控运与急停串联进攻', h: 1.905, bw: 0.82, wing: 1,
       three: 0.93, mid: 0.93, lay: 0.85, dunk: 0.1, spd: 0.82, acc: 0.85, hnd: 0.97, str: 0.36, def: 0.5, blk: 0.15, stl: 0.6, vert: 0.4, sta: 0.92,
       badges: ['tight', 'dimer', 'needle'], skin: '#edc4a3', hair: '#68442e', style: 'long', beard: '',
@@ -2852,10 +2857,14 @@
   }
   function skOf(pl, id) { return pl.arch.skill && pl.arch.skill.id === id && pl.sk.cd <= 0 && G.mode !== 'demo' ? pl.arch.skill : null; }
   function legendDefenders(pl) { return G.players.filter(p => !p.off && TM(p) !== TM(pl)); }
-  function legendClose(pl, sideOnly) {
-    const h = hoopDir(pl), side = pl.hand || 1;
-    return legendDefenders(pl).some(d => Math.hypot(d.x - pl.x, d.y - pl.y) < K.lgClose &&
-      (!sideOnly || ((d.x - pl.x) * h.y - (d.y - pl.y) * h.x) * side >= 0));
+  function legendClose(pl) { return legendDefenders(pl).some(d => Math.hypot(d.x - pl.x, d.y - pl.y) < K.lgClose); }
+  function tmacFace(pl) { let best = null, c = 0; for (const d of legendDefenders(pl)) { const x = contestOf(pl, d); if (x > c) { c = x; best = d; } } return { d: best, c }; }
+  // 拔起越顶：出手点（身高·臂展·弹跳）比防守人可封高度（臂展·封盖）高得越多，干扰和封盖减得越多
+  function tmacRise(pl) {
+    const df = tmacFace(pl).d; if (!df) return 1;
+    const gap = reachOf(pl) * (1 + 0.5 * (pl.r.vert - 0.75)) - reachOf(df) * (1 + 0.5 * (df.r.blk - 0.75));
+    const cut = (K.lgTmacRise + K.lgTmacReach * gap) * bk(pl, 'pullup', K.lgTmacBadge);
+    return clamp(1 - cut, K.lgTmacLo, 1);
   }
   function legendMid(pl) {
     const d = distHoop(pl);
@@ -2869,13 +2878,12 @@
     if (!pl.sk || pl.arch.key !== 'rip') return;
     const S = pl.sk.screen;
     pl.sk.curl = S && !S.ball && G.time - S.at <= K.lgScreen &&
-      Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgCut && legendMid(pl) && !legendClose(pl, false) ? G.time : null;
+      Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgCut && legendMid(pl) && !legendClose(pl) ? G.time : null;
   }
   function legendShot(pl) {
     if (!pl.hasBall || pl.post) return null;
-    if (skOf(pl, 'tmac') && G.time - (pl.sk.probe ?? -99) <= K.lgProbe &&
-      distHoop(pl) >= K.lgMidMin && !legendClose(pl, true)) return 'tmac';
-    if (!skOf(pl, 'rip') || !legendMid(pl) || legendClose(pl, false)) return null;
+    if (skOf(pl, 'tmac') && !catchShot(pl) && distHoop(pl) >= K.lgMidMin && tmacFace(pl).c >= K.lgTmacFace) return 'tmac';
+    if (!skOf(pl, 'rip') || !legendMid(pl) || legendClose(pl)) return null;
     if (teamPlay()) return pl.sk.curl != null && G.time - pl.sk.curl <= K.lgCatch &&
       !pl.catchDribbled && G.time - pl.lastMoveT > K.lgCatch ? 'rip' : null;
     return G.time - (pl.sk.sprintAt ?? -99) <= K.lgStop &&
@@ -3727,11 +3735,12 @@
   function hvyAmt(c) { return c >= 0.5 ? 0.5 + 0.5 * clamp((c - 0.5) / 0.5, 0, 1) : 0; }
   function releaseShot(pl, e, kind) {
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
-    if (a.softSkill && legendClose(pl, a.skill === 'tmac')) { a.skill = null; a.softSkill = false; }
+    if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
+    if (a.softSkill && a.skill === 'tmac') { a.rise = tmacRise(pl); a.F = Object.assign({}, a.F, { blk: a.F.blk * a.rise }); }
     if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : 1;
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
-    const cm = ctMul(pl, a, kind);
+    const cm = ctMul(pl, a, kind) * (a.rise || 1);
     const shotContest = clamp((kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1) + (kind === 'lay' && a.bump ? a.bump * K.smBump : 0), 0, 1);
     const c = SK ? 0 : shotContest;
     const cd = kind === 'lay' ? ctDef(pl, df) : df;
@@ -3817,7 +3826,7 @@
       const cap = K.ctLayCap + K.ctLayCapR * (r - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6) - K.ctLayCapB * (cd.r.blk - 0.6);
       prob = Math.min(prob, clamp(cap + (green ? K.ctLayGreen : -K.ctLayLate * Math.min(1, ae) - K.ctLayVLate * clamp((ae - 0.5) / 0.5, 0, 1)), K.smMin, 1));
     }
-    if (a.softSkill) prob = Math.min(K.lgCap, prob + (a.skill === 'tmac' ? K.lgTmacBonus : K.lgRipBonus) * (1 - c));
+    if (a.softSkill) prob = Math.min(K.lgCap, prob + (a.skill === 'rip' ? K.lgRipBonus * (1 - c) : 0));
     if (kind === 'lay' && (a.farLsv || a.lsv === 'far') && !SK) prob *= clamp(K.lvFarP + K.lvFarLay * (pl.r.lay - 0.75), 0.25, 1);
     const made = G.tips && G.tips.mk && pl.id === 0 ? true : rnd() < prob;
     if (a.shootingFoul) {
@@ -4477,7 +4486,7 @@
     const postS = gsk(pl, 'post');
     const signature = v === 'drophook' && follow?.signature && postS?.trig === 'middleHook';
     const softSkill = (!cancelVariant || cancelVariant === 'pullup') && ['set', 'pullup', 'drift'].includes(v) ? legendShot(pl) : null;
-    if (softSkill) v = 'pullup';
+    if (softSkill === 'rip') v = 'pullup';
     const V = signature ? Object.assign({}, SV.drophook, { name: postS.name, g: SV.drophook.g * 1.10 })
       : softSkill ? Object.assign({}, SV[v], { back: 0, lat: 0 }) : SV[v];
     const relo = v === 'set' && q.l <= 0.35 && rayReady(pl), baseF = formOf(pl);
@@ -5329,7 +5338,6 @@
     a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, OP(pl), 'in') * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
   }
   function pumpFake(pl, T, jumped) {
-    pl.sk.probe = G.time;
     pl.fakeRun = G.time - (pl.fakeT == null ? -99 : pl.fakeT) <= K.stlFakeRepT ? (pl.fakeRun || 0) + 1 : 1; pl.fakeT = G.time; lnPump(pl);
     const shot = pl.action;
     if (shot && shot.postOrigin && !jumped) {
@@ -5547,7 +5555,6 @@
     const chainX = (1 + K.cbStep * (pl.combo - 1)) * (1 + K.cbCost * pl.dcn) - 1, chainBg = Math.max(0, Math.min(bk(pl, 'tight', K.bgChainSt), bk(pl, 'ankle', K.bgChainSt)));
     spendStamina(pl, CFG.moveCost * M.cost * (CBk ? 1.3 : 1) * (1 + chainX * chainBg + (isPostMove(kind) ? 0 : K.mvHndSt * lowHnd(hnd))) * bk(pl, 'tight', K.bgTightSt) * (tkIs(pl, 'hnd') ? 0.4 : 1) * stamK(pl)); pl.animT = 0; pl.cd = (MT + lerp(0.2, 0.02, clamp((hnd - 0.4) / 0.55, 0, 1))) * (ptIs(pl, 'playmaker') ? 0.9 : 1); pl.boost = kind === 'hesi' ? MT + 0.7 : 0.75;
     pl.lastMove = kind; pl.lastMv = mvx || kind; pl.lastMoveT = G.time; pl.post = false;
-    pl.sk.probe = G.time;
     pl.postMove = isPostMove(kind) ? { kind: kind, t: G.time + MT, bite: false, side: Math.sign(dx * -hy + dy * hx) || openS } : null;
     if (postSig) pl.postMove.signature = true;
     if (kind === 'postface' || kind === 'postdrop') pl.postFaceLock = true;
@@ -7450,7 +7457,7 @@
     'sk-curry': { a0: 'curry', y: 3.8, gap: 1.0, dm: 'hands', T: 4.2, mk: 1, init: (pl) => { pl.sk.ready = true; }, s0: SEQ([[0.4, 4.2, PF()]]) },
     'sk-kyrie': { a0: 'kyrie', y: 5.4, gap: 1.4, T: 4.4, mk: 1, s0: SEQ([TAP(0.4, { m: 'R' }), TAP(0.85, { m: 'L' }), TAP(0.95, { m: 'L' }), [1.05, 1.75, { m: 'FL', sp: 1 }], [1.75, 1.85, { a1: true }]]) },
     'sk-kobe': { a0: 'kobe', x: 1.5, y: 7.8, gap: 0.8, dm: 'hands', T: 4.2, mk: 1, s0: SEQ([[0.4, 4.2, { m: 'B' }], [0.4, 4.2, PF()]]) },
-    'sk-tmac': { a0: 'tmac', x: 1.5, y: 7.2, gap: 2.4, dm: 'stand', T: 4.2,
+    'sk-tmac': { a0: 'tmac', x: 1.5, y: 7.2, gap: 1.2, dm: 'stand', T: 4.2,
       s0: SEQ([TAP(0.3, { m: 'L' }), [0.95, 4.2, PF()]]) },
     'sk-rip': { a0: 'rip', x: -2.3, y: 7.4, dm: 'stand', p1: [5, 10], T: 4.2,
       s0: SEQ([[0.1, 0.85, { m: 'R', sp: 1 }], [0.85, 4.2, PF()]]) },
@@ -8836,12 +8843,17 @@
     ftRating: ['罚球 能力命中系数', '越大罚球能力带来的非完美命中越高；概率系数'],
     ftTiming: ['罚球 时机误差惩罚', '越大非完美罚球偏离最佳时机越损失命中；概率扣减系数'],
     ftCpuError: ['罚球 电脑时机随机幅度', '越大电脑松手时机波动越大；正负秒数'],
-    lgProbe: ['麦迪 试探后有效期', '越大试探后越久仍能触发专属干拔；秒'],
-    lgClose: ['传奇 技巧贴防取消距离', '越大较远的贴防也能取消麦迪或汉密尔顿技巧；米'],
+    lgProbe: ['麦迪 试探后有效期', '当前版本未使用，改了无效果'],
+    lgClose: ['传奇 技巧贴防取消距离', '越大较远的贴防也能取消汉密尔顿技巧；米'],
+    lgTmacFace: ['麦迪 越顶触发干扰门槛', '越大面前防守要贴得越紧才触发拔起越顶；干扰比例'],
     lgTmacTime: ['麦迪 出手用时倍数', '越大麦迪专属干拔出手越慢；1 = 原投篮包'],
     lgTmacHeight: ['麦迪 举球角度加成', '越大麦迪干拔举球点越高；弧度，上限 3.05'],
     lgTmacJump: ['麦迪 起跳倍数', '越大麦迪专属干拔跳得越高；1 = 原投篮包'],
-    lgTmacBonus: ['麦迪 命中加成', '越大麦迪专属干拔越准；概率加成，受干扰衰减'],
+    lgTmacBonus: ['麦迪 命中加成', '当前版本未使用，改了无效果'],
+    lgTmacRise: ['麦迪 越顶基础减干扰', '越大同等身高时拔起越顶减掉的干扰越多；比例'],
+    lgTmacReach: ['麦迪 越顶高度差系数', '越大身高弹跳压过防守人臂展封盖时减干扰越多、被长人压时越少；比例/米'],
+    lgTmacLo: ['麦迪 越顶干扰下限', '越大对矮个防守最多也只能减掉较少干扰和封盖；倍率'],
+    lgTmacBadge: ['麦迪 持球投徽章增幅', '越大持球投徽章让拔起越顶减干扰越多；按等级生效'],
     lgCap: ['传奇 技巧命中上限', '越大传奇投篮技巧最多能越准；概率，仍不保证命中'],
     lgMidMin: ['汉密尔顿 中投距离下限', '越小较近的出手也能触发中投技巧；米，麦迪也共用'],
     lgMidMax: ['汉密尔顿 中投距离上限', '越大较远的中投也能触发技巧；米'],
