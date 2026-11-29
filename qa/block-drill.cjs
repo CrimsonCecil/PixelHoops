@@ -50,4 +50,9 @@ console.log('block drill OK', all.length, 'reps');
 const C = gm.drillCfg('block'); gm.drillRep();
 assert.equal(gm.drillCfg('block'), C, 'drill settings object survives restarts');
 C.prep = 0.7; gm.drillRep(); assert.equal(G.train.dr.rep.C.prep, 0.7, 'slider edits reach the next rep');
-console.log('drill settings OK');
+// 最近距离的跳投也必须是跳投，不能变成篮下上篮
+G.train.drills.block = Object.assign({}, gm.DRILLS.block.cfg, { kind: 'jump', dist: 2 });
+gm.newGame({ mode: 'train', arch0: 'ad', arch1: 'flagg', target: 9999 }); gm.seed(3);
+for (let i = 0; i < 60 * 4 && !G.train.dr.rep.att; i++) gm.tick(dt, () => gm.t5.zeroInp());
+assert.equal(G.train.dr.rep.att && G.train.dr.rep.att.type, 'shot', 'closest jump-shot setting still shoots a jumper');
+console.log('drill settings + jump distance OK');

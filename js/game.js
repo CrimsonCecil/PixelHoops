@@ -2201,13 +2201,14 @@
     return false;
   }
   const DRILL_SIDE = { L: -0.62, M: 0, R: 0.62 };
+  const DRILL_JUMP_MIN = 2.6;   // 再近投篮键就变成篮下上篮
   DRILLS.block = {
     name: '盖帽训练', off: 1, blockDg: true,
     cfg: { kind: 'jump', side: 'M', dist: 5.5, pos: 'front', gap: 1.0, prep: 1.0 },
     cats: [['ok', '盖到了', '#7dff8a', '盖到'], ['rate', '盖率没过', '#ffd24a', '盖率'], ['phys', '物理没判定', '#ff8a5a', '物理'], ['time', '起跳时机', '#5ee0ff', '时机']],
     pick: (C) => C.kind === 'mix' ? ['jump', 'lay', 'dunk'][(rnd() * 3) | 0] : C.kind,
     place(C, o, d, R) {
-      const a = DRILL_SIDE[C.side] || 0, dist = R.kind === 'jump' ? C.dist : Math.max(C.dist, 4.5);
+      const a = DRILL_SIDE[C.side] || 0, dist = Math.max(C.dist, R.kind === 'jump' ? DRILL_JUMP_MIN : 4.5);
       o.x = clamp(HOOP.x + Math.sin(a) * dist, -7.2, 7.2); o.y = clamp(HOOP.y - Math.cos(a) * dist, 0.6, 13);
       o.face = Math.atan2(HOOP.y - o.y, HOOP.x - o.x); o.hasBall = true; o.hand = o.arch.lefty ? -1 : 1; o.handX = 0.33 * o.hand;
       const h = hoopDir(o), g = C.gap;
