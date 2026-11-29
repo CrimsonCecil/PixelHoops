@@ -1534,6 +1534,25 @@
       h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '');
       return h;
     },
+    pass(C, me, dm) {
+      let h = '<p class="tnote">电脑持球反复传给接球人，你移动到线路上截球（靠近球就自动判定，跟 3V3 规则一样）。每回合结束告诉你没截到的原因：<b style="color:#ffd24a">截下概率没过</b>（够到球但概率没过）、<b style="color:#ff8a5a">没够到</b>（离球太远 / 球从头顶过 / 硬直中）。按 R 立即重来。</p>';
+      h += dcSeg('传球方式', C, 'kind', [['chest', '胸前传球'], ['bounce', '击地传球'], ['lob', '高吊传球'], ['mix', '随机']]);
+      h += dcSeg('传球人位置', C, 'from', [['top', '弧顶'], ['wing', '侧翼']]);
+      h += dcSeg('接球人位置', C, 'to', [['wing', '侧翼'], ['corner', '底角'], ['post', '低位'], ['top', '弧顶']]);
+      h += dcSeg('哪一侧', C, 'side', [['L', '左侧'], ['R', '右侧']]);
+      h += dcSeg('我的站位', C, 'pos', [['deny', '贴近接球人'], ['lane', '线路中间'], ['help', '篮下协防']]);
+      h += dcSld('偏离线路（米）', C, 'gap', 0, 2.5, 0.1, m1, '你的起始位置离传球线路多远（往篮筐那侧）');
+      h += dcSld('每回合准备时间（秒）', C, 'prep', 0.4, 3, 0.1, m1, '摆好位置后多久传球');
+      h += dcSld('传球随机延迟（秒）', C, 'jit', 0, 2, 0.1, m1, '越大传球时机越难预判');
+      h += selArch('传球球员', dm.arch.key, 'cpuarch');
+      h += sld('传球人传球准确', () => dm.tendency ? dm.tendency.accuracy : 0.69, (v) => { if (dm.tendency) dm.tendency.accuracy = v; }, 0, 1, 0.01, A99, '越大球越快越准、你的够球范围越小');
+      h += selArch('接球球员', C.rcv, 'dc-rcv');
+      h += selArch('我（防守）', me.arch.key, 'myarch');
+      h += sld('我的抢断', () => me.r.stl, (v) => { me.r.stl = v; }, 0, 1, 0.01, A99, '越大够球范围越大、截下概率越高');
+      h += sld('我的传球预判', () => me.tendency ? me.tendency.read : 0.67, (v) => { if (me.tendency) me.tendency.read = v; }, 0, 1, 0.01, A99, '越大够球范围越大、截下概率越高');
+      h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '越高越够得到高吊球');
+      return h;
+    },
   };
   function buildPanel() {
     if (G.mode !== 'train') return;
@@ -1582,7 +1601,7 @@
     const D = GM.drillOf(), S = TR.dr && TR.dr.st; if (!S) return '';
     let h = '<div class="tl">' + D.name + ' · 共 ' + S.n + ' 次</div>';
     for (const c of D.cats) { const n = S.cats[c[0]] || 0; h += '<div class="st-row dr"><span style="color:' + c[2] + '">' + c[1] + '</span><div class="st-bar"><i style="background:' + c[2] + ';width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次 · ' + (S.n ? Math.round((n / S.n) * 100) : 0) + '%</b></div>'; }
-    if (S.nCh) h += '<p class="tnote">碰到球的 ' + S.nCh + ' 次里，平均盖帽概率 <b>' + Math.round((S.sumCh / S.nCh) * 100) + '%</b></p>';
+    if (S.nCh) h += '<p class="tnote">碰到球的 ' + S.nCh + ' 次里，平均' + (D.chName || '盖帽概率') + ' <b>' + Math.round((S.sumCh / S.nCh) * 100) + '%</b></p>';
     h += '<div class="tl">最近几次</div>';
     for (const e of S.last) { const c = D.cats.find((x) => x[0] === e.cat) || D.cats[0]; h += '<div class="dr-log"><b style="color:' + c[2] + '">#' + e.n + ' ' + e.why + '</b><span>' + e.name + '</span><em>' + e.det + '</em></div>'; }
     return h;
@@ -1618,6 +1637,7 @@
     const sk = e.target.getAttribute && e.target.getAttribute('data-sel'), v = e.target.value;
     if (sk === 'cpuarch') copyArch(G.players[1], v);
     else if (sk === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
+    else if (sk && sk.startsWith('dc-')) { GM.drillCfg(TR.role)[sk.slice(3)] = v; GM.drillRep(); }
     if (sk) { PH.audio.play('ui'); buildPanel(); }
     if (e.target.blur) e.target.blur(); });
   $('tr-body').addEventListener('click', (e) => {

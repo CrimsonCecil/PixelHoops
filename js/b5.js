@@ -154,6 +154,11 @@
     if (t) { k *= ef('intercept', 'ch', t); first.b5i = 1; rec('intercept').n++; bpop(first.d, 'intercept'); }
     first.ch = Math.max(first.ch * k, first.ch * tv('t5_b5_chMin', 0.35));
   }
+  // 自由训练截传训练（不在 3V3 / 5V5 比赛里）用同一张徽章表：防守人的截传、传球人的穿针引线
+  function passK(d, p) {
+    const ti = tier(d, 'intercept'), tn = tier(p, 'needle');
+    return { r: ef('intercept', 'r', ti) * ef('needle', 'r', tn), ch: ef('intercept', 'ch', ti) * ef('needle', 'ch', tn), min: tv('t5_b5_chMin', 0.35), ti, tn };
+  }
   // ---------- 掩护（render.js PH.scr.hit） ----------
   function scrK(s, d) {
     if (!on5()) return 1; const S0 = st(), T = T5();
@@ -260,6 +265,6 @@
     }
   }
   function stats() { const s = st(); return { st: s.st, sh: s.sh, n: s.n, log: s.log, scr: s.scr || [0, 0] }; }
-  Object.assign(B, { tick, pass, passChance, passState, passV, reachK, scrK, scrT, scrD, scrSway, rebK, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
+  Object.assign(B, { tick, pass, passChance, passK, passState, passV, reachK, scrK, scrT, scrD, scrSway, rebK, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
   PH.B5 = B;
 })();
