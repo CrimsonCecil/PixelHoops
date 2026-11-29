@@ -78,7 +78,7 @@
       if (!PH.game.rpPreview.start(near, q)) { $('tape-hl-state').textContent = '这一刻前后画面不够'; return; }
       V.hl = { q };
     }
-    $('tape-hud').classList.add('hlmode'); $('tape-hl').textContent = '停止回放'; $('tape-hl-state').textContent = g ? '进球回放 · 循环播放，调参立即生效' : '此刻回放 · 循环播放，调参立即生效';
+    $('tape-hud').classList.add('hlmode'); $('tape-hl').textContent = '停止回放'; $('tape-hl-state').textContent = g ? '进球回放 · 循环播放，调参立即生效' : '循环回放中';
   }
   function hlStop(quiet) {
     if (!V.hl && quiet) return;
