@@ -970,6 +970,7 @@
     ['smGJ', 'shot', '跳投绿区 干扰起算', 0.2, 0, 1, 0.01, '干扰：超过这个，完美跳投也不再必进'],
     ['smGJK', 'shot', '跳投绿区 干扰斜率', 0.9, 0, 3, 0.01, '比例：干扰每多 10%，完美跳投命中掉多少个 10%'],
     ['smGJLo', 'shot', '跳投绿区 下限', 0.3, 0, 1, 0.01, '概率：贴脸干扰下完美跳投的最低命中（不会低于非完美出手）'],
+    ['ctOver', 'shot', '贴身干扰 溢出上限', 1.6, 1, 3, 0.01, '倍数：防守干扰超过 100% 的部分最多算到多少，用来抵消后仰等出手方式的干扰减免；1 = 满干扰即封顶'],
     ['smGHvy', 'shot', '严重干扰 完美跳投折扣', 0.3, 0, 0.8, 0.01, '越大严重干扰（≥0.5）下按到绿区的跳投越难进；干扰 0.5 吃一半，贴脸吃满'],
     ['gwHvyK', 'shot', '严重干扰 绿区收窄', 0.4, 0, 0.8, 0.01, '越大严重干扰下跳投绿区越窄；干扰 0.5 吃一半，贴脸吃满'],
     ['smHvyIQ', 'shot', '投篮头脑 抗严重干扰', 0.5, 0, 1, 0.01, '越大进攻稳定性高的人受严重干扰影响越小（稳定性 60 起算，95 封顶）'],
@@ -1388,7 +1389,7 @@
     drophook: { name: '落步勾手', c: 0.45, g: 0.95, p: 1, blk: 0.3, back: 0, lat: 0, hook: true, post: true },
     poSpinShot: { name: '大跨步转身跳投', c: 0.65, g: 0.85, p: 0.92, blk: 0.65, back: 0.2, lat: 0, post: true },
   };
-  for (const v of ['postfade1', 'postfront', 'spinfade', 'shimshot', 'drophook', 'poSpinShot']) {
+  for (const v of ['fade', 'postfade1', 'postfront', 'spinfade', 'shimshot', 'drophook', 'poSpinShot']) {
     for (const [field, label] of [['c', '干扰'], ['g', '绿区'], ['p', '命中'], ['blk', '被盖']]) {
       const key = 'poV_' + v + '_' + field, value = SV[v][field];
       TDEF.push([key, 'shot', SV[v].name + ' ' + label + '倍率', value, 0, 2, 0.01, '倍率']);
@@ -3050,8 +3051,10 @@
       c *= PL === 'post' ? (s.post || ins ? 1.15 : 1) : PL === 'postspin' ? (s.post ? 0.85 : 1) : PL === 'drive' ? (ins ? 1.12 : 0.85) : PL === 'three' || PL === 'stepback' ? (th ? 1.15 : ins ? 0.9 : 1) : PL === 'mid' ? (!ins && !th ? 1.12 : 0.95) : 1; } }
     const euro = s.action, early = euro && euro.manuEarly && euro.manuEarly[d.id];
     if (cls === 'in' && euro && euro.sigMove === 'ginobili' && early && ((d.action && d.action.type === 'block' && early.block === d.action) || (!(d.action && d.action.type === 'block') && d.stance && early.stance))) c = clamp(c, 0, 1) * K.manuContest;
-    return { c: clamp(c, 0, 1), src: src, k: k, zone: zone };
+    return { c: clamp(c, 0, 1), u: Math.max(0, c), src: src, k: k, zone: zone };
   }
+  // 跳投出手方式的干扰减免（后仰 0.55 等）先乘在未封顶的干扰上：贴身起跳封盖超出 100% 的部分（最多 ctOver）能抵消一部分减免
+  function vcOf(ci, V) { return V.c < 1 ? Math.min(Math.min(ci.u == null ? ci.c : ci.u, Math.max(1, K.ctOver)) * V.c, 1) : ci.c * V.c; }
   function contestOf(s, d, cls) { return contestInfo(s, d, cls).c; }
   // 绿区按出手类型区分：上篮最宽（空位几乎必中），抛投/勾手次之，中投、三分最窄；徽章再放大
   const GW_TYPE = { lay: 5, float: 3, hook: 3.1, post: 1.6, mid: 1.2, three: 1 }, GW0 = Object.assign({}, GW_TYPE);
@@ -3557,7 +3560,7 @@
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
     const cm = ctMul(pl, a, kind);
-    const shotContest = clamp(ci.c * V.c * cm * (a.ky ? K.smKy : 1) + (kind === 'lay' && a.bump ? a.bump * K.smBump : 0), 0, 1);
+    const shotContest = clamp((kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1) + (kind === 'lay' && a.bump ? a.bump * K.smBump : 0), 0, 1);
     const c = SK ? 0 : shotContest;
     const cd = kind === 'lay' ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
@@ -4346,7 +4349,7 @@
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     // 背打跨步投篮：投篮条在按下 / 转投那一刻就出现，跨步时间算进条里（poMeterEarly = 0 还原成跨步完才出条）
     const early = !!a.stride && K.poMeterEarly > 0, mT0 = a.stride ? (early ? a.t : a.stride.T) : 0, mTI = early ? a.ideal - a.t : TI, mSp = mTI + 0.12;
-    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : contestOf(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
+    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = a.carry || 0;
     if (!a.postOrigin && !a.skill && v !== 'set' && v !== 'pullup') float(V.name, pl, '#f6efe0', 1);
@@ -5708,7 +5711,7 @@
         // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
         if (K.gwLive > 0 && !a.skill && !a.released && !a.alley && a.meter.span > 0) {
           const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
-          const cNow = clamp(contestInfo(pl, OP(pl), ic).c * a.V.c * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
+          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
           const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
@@ -9026,6 +9029,10 @@
     smEsc: ['封盖化解 命中倍数', '越大化解封盖后的出手越准；1 = 基准'],
     bgBullyP: ['推土机 身体力量倍数', '越大徽章持有者身体对抗力量越强；金档倍数'],
     bgRimD: ['护框者 扣篮防守加分', '越大徽章持有者面对扣篮的防守对抗越强；金档加分'],
+    poV_fade_c: ['', '越大后仰跳投越受防守干扰；倍数'],
+    poV_fade_g: ['', '越大后仰跳投绿区越宽；倍数'],
+    poV_fade_p: ['', '越大后仰跳投越准；倍数'],
+    poV_fade_blk: ['', '越大后仰跳投越容易被盖；倍数'],
     poV_postfade1_c: ['', '越大单腿后仰越受防守干扰；倍数'],
     poV_postfade1_g: ['', '越大单腿后仰绿区越宽；倍数'],
     poV_postfade1_p: ['', '越大单腿后仰越准；倍数'],
@@ -9167,6 +9174,7 @@
     smGJ: ['跳投完美 干扰起点', '越大越强的干扰才让完美跳投不再必进；干扰比例'],
     smGJK: ['跳投完美 干扰折损斜率', '越大被干扰的完美跳投命中降得越快；比例系数'],
     smGJLo: ['跳投完美 命中下限', '越大贴脸干扰下完美跳投的最低命中越高；概率'],
+    ctOver: ['贴身干扰 溢出上限', '越大贴身 / 起跳封盖越能抵消后仰、漂移等出手方式的干扰减免；倍数，1 = 满干扰即封顶（旧版）'],
     bgLaunch: ['起飞跑道 起跳距离加成', '越大持有者扣篮能从越远处起跳；米，金档加成'],
     bgPoster: ['隔人暴扣 对抗加成', '越大持有者扣篮的进攻对抗优势越大；金档分数加成'],
     pstBigDD: ['大个隔扣 跑扣门槛', '越大跑扣一般的内线越难拿到隔扣包和隔人暴扣；能力'],
