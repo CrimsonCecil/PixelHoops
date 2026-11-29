@@ -1335,6 +1335,19 @@
       k['toe' + side] = k['toe' + side].map((v, i) => v + planted[i] - foot[i]);
       k['foot' + side] = planted.slice();
     }
+    // 试探步：中枢脚钉在原地，另一只脚朝摇杆方向大步迈出再收回，上身跟着压过去（位置存成相对起步朝向的局部坐标，5V5 换视角也对）
+    const JF = pl.jabFoot;
+    if (JF && pl.action && pl.action === JF.a && !JF.off) {
+      const u = Math.max(0, Math.min(1, JF.a.t / JF.a.T)), sm = (x) => x * x * (3 - 2 * x);
+      const e = u < JF.o ? sm(u / JF.o) : u > 1 - JF.i ? sm((1 - u) / JF.i) : 1;
+      const c = Math.cos(JF.f), s = Math.sin(JF.f), W = (v) => [pl.x + v[0] * c - v[1] * s, pl.y + v[0] * s + v[1] * c];
+      const pv = W(JF.pv), h0 = W(JF.h), h1 = W(JF.e), mx = (h1[0] - h0[0]) * JF.sh * e, my = (h1[1] - h0[1]) * JF.sh * e;
+      for (const n in k) if (!/^(foot|toe)/.test(n)) { k[n][0] += mx; k[n][1] += my; }
+      const fz = pl.z + 0.06 * Hh, lift = 0.09 * Hh * 4 * e * (1 - e);
+      const put = (sd, xy, z) => { const f = k['foot' + sd], t = [xy[0], xy[1], z]; k['toe' + sd] = k['toe' + sd].map((v, i) => v + t[i] - f[i]); k['foot' + sd] = t; fitLimb(k, 'hip' + sd, 'knee' + sd, 'foot' + sd, 'toe' + sd, th, sh); };
+      put(JF.ps, pv, fz);
+      put(JF.ss, [h0[0] + (h1[0] - h0[0]) * e, h0[1] + (h1[1] - h0[1]) * e], fz + lift);
+    }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
       for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false);
