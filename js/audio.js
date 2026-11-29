@@ -1,7 +1,7 @@
 // PIXEL HOOPS - 音频：程序化音效与芯片音乐
 (function () {
   const PH = (window.PH = window.PH || {});
-  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, voGain = null, noiseBuf = null;
+  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, voGain = null, noiseBuf = null;
   // 混音总线：音乐 / 音效 / 语音分别一路，再进总线。默认值是离线渲染测响度后定的（见 qa/mix.js）
   const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.5 };
   const BASE = { music: 0.28, sfx: 0.85, vo: 0.27 };
@@ -19,7 +19,9 @@
     // 暂停压低 BGM 用独立的一级增益，不碰混音滑条
     pauseGain = ac.createGain(); pauseGain.connect(master); pauseGain.gain.value = ac === offAc ? 1 : (pauseOn ? PAUSE_LV : 1);
     musicGain = ac.createGain(); musicGain.connect(pauseGain);
-    sfxGain = ac.createGain(); sfxGain.connect(master);
+    // 开场台词期间把音效（进场欢呼）压低，免得第一句被看台声盖住
+    sfxDuck = ac.createGain(); sfxDuck.connect(master);
+    sfxGain = ac.createGain(); sfxGain.connect(sfxDuck);
     voGain = ac.createGain(); voGain.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -427,7 +429,7 @@
     }
     const foul = voIdx[VO_FOUL[ev]];
     const delay = foul ? FOUL_VO_DELAY : 0;
-    const walk = ev === 'walk' ? voIdx[VO_WALK[key]] : null;
+    const intro = ev === 'walk', walk = intro ? voIdx[VO_WALK[key]] : null;
     if (ev === 'walk' && !walk) ev = 'taunt';
     let L = foul ? [foul.it] : walk ? [walk.it] : voLines(key, ev);
     if (!L || !L.length) L = voLines(key, VO_FB[ev]);
@@ -445,6 +447,7 @@
       const ended = new Promise((ok) => { src.onended = ok; });
       src.start(delay ? start : 0, lead); voCur = src;
       const playDur = Math.max(0.3, (buf.duration || it.d || 1.5) - lead);
+      if (intro) sfxDuckTo(VO_DUCK, 0, playDur);
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + (delay + playDur) * 1000 + 250);
       if (onStart) onStart(playDur, ended);
     }).catch(() => { if (onStart) onStart(0); });
@@ -485,7 +488,15 @@
     return L && L.length ? L[(i || 0) % L.length] : null;
   }
   function voHas(key, ev) { return !!voM?.[key]?.lines?.[ev]?.length; }
-  function voStop() { voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; }
+  const VO_DUCK = 0.1;
+  function sfxDuckTo(v, at, hold) {
+    const g = sfxDuck && sfxDuck.gain; if (!g || !g.cancelScheduledValues || (v < 1 && !(MIX.vo > 0))) return;
+    const t = ac.currentTime + (at || 0);
+    g.cancelScheduledValues(ac.currentTime); g.setValueAtTime(g.value, ac.currentTime);
+    g.linearRampToValueAtTime(v, t + 0.08);
+    if (hold) { g.setValueAtTime(v, t + hold); g.linearRampToValueAtTime(1, t + hold + 0.45); }
+  }
+  function voStop() { voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; if (sfxDuck && sfxDuck.gain.value < 1) sfxDuckTo(1); }
   async function voRunning(seq) {
     if (ac.state && ac.state !== 'running') { try { await ac.resume(); } catch (e) { /* 等待解锁 */ } }
     while (seq === voSeq && ac.state && ac.state !== 'running' && ac.state !== 'closed') await new Promise((ok) => setTimeout(ok, 100));
@@ -500,6 +511,7 @@
       const ended = new Promise((ok) => { src.onended = ok; });
       src.start(0, lead); voCur = src;
       const playDur = Math.max(0.3, (buf.duration || it.d || 1.5) - lead);
+      sfxDuckTo(VO_DUCK, 0, playDur);
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + playDur * 1000 + 250);
       if (onStart) onStart(playDur, ended);
     }).catch(() => { if (onStart) onStart(0); });
@@ -512,7 +524,7 @@
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
   async function mixRender(kind, name, secs) {
     const sr = 48000, off = new OfflineAudioContext(1, Math.ceil(sr * (secs || 3)), sr);
-    const save = { ac, master, pauseGain, musicGain, sfxGain, voGain, noiseBuf };
+    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, voGain, noiseBuf };
     if (!ac) ensure();
     const buf = kind === 'vo' ? await voBuf(name) : null;
     ac = off; offAc = off; buildBus(off.destination);
@@ -520,7 +532,7 @@
       if (kind === 'music') { const hot = /!$/.test(name || ''), n = (name || 'p1').replace('!', ''), I = mkInst(TRK[n] ? n : 'p1'); I.out.gain.value = 1; I.nextT = 0.01; if (hot) { I.hot = I.hotTgt = 1; I.lay.gain.value = 1; } schedInst(I, secs); }
       else if (kind === 'sfx') SFX[name]();
       else if (kind === 'vo' && buf) { const src = off.createBufferSource(); src.buffer = buf; src.connect(voGain); src.start(0.01); }
-    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, voGain, noiseBuf } = save); }
+    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, voGain, noiseBuf } = save); }
     const out = await off.startRendering();
     return Array.from(out.getChannelData(0));
   }
