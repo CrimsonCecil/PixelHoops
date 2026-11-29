@@ -7617,7 +7617,7 @@
           if (G.time - ai.rangeAt < 0.45 && !setDef) { go(HOOP.x - hx * target, HOOP.y - hy * target, 0.85); return; }
         }
         const lay = (FP.inside || FP.back) && (FP.lay || d < K.aiLay * K.layK);
-        if (playCPU(pl) && !lay && isThree(pl.x, pl.y) && d > deepStart(pl) + K.aiDeepTol && G.shotClock > K.aiSuClk && !setDef) {
+        if (playCPU(pl) && !lay && isThree(pl.x, pl.y) && d > deepStart(pl) + K.aiDeepTol && G.shotClock > K.aiSuClk) {
           // 超远三分命中折损很大（后撤步常把人拉到 8.5 米外）：不投，往里攻
           ai.plan = 'drive'; ai.t = 0.6; o.mx = hx; o.my = hy; return;
         }
