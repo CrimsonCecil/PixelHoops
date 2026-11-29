@@ -78,68 +78,59 @@ function fixture(options = {}) {
   R.render(clearFrame);
   assert(!strokes.includes('#7dff8a'), '3V3 does not repaint the arc after clearing');
   console.log('PASS: 3V3 keeps the original court arc before and after clearing the ball.');
-  assert(feet().s > 30, '3V3 uses close framing at the arc');
-  assert(R.cam.fz < defaultPitch, 'elevated end-on camera looks downward more than 1V1');
+  const T = ctx.PH.TUNE, deg = (d) => d * Math.PI / 180;
+  const pitchOf = () => Math.asin(-R.cam.fz) * 180 / Math.PI;
+  assert(visible(feet()) && visible(rim()), '3V3 frames the handler and the rim at the arc');
+  assert(Math.abs(pitchOf() - T.get('t3_cvPitch')) < 1e-9, '3V3 pitch is exactly the tuned angle');
   assert.equal(R.proj(0, 2, 0).x, rim().x, 'court centerline points straight to the hoop');
   assert(R.proj(0, 2, 0).y > R.proj(0, 10, 0).y, 'offense attacks up the screen');
   const hintY = 253;
   move(3.3, 6.25);
-  R.render(G, 1);
+  R.render(G, 3);
   nameRows.length = staminaRows.length = 0;
   teamNames.clear();
   R.render(G, 0, hintY);
-  assert(feet().s > 30, 'keep close framing when clearing the hints at the wing');
   assert(nameRows.length && Math.max(...nameRows) < hintY);
   assert(staminaRows.length && Math.max(...staminaRows) < hintY);
   assert.deepEqual([...teamNames.keys()].sort(), [...rosterNames].sort());
   assert([...teamNames.values()].every(({ font, y }) => font.startsWith('12px') && y + 12 < hintY));
   console.log('PASS: 3V3 draws six native-12px under-foot names above the hint bar.');
-  assert(visible(feet()) && visible(rim()));
+  // 镜头参数直接生效：俯视角、高度、焦距改了立刻就是这个值，没有取景修正拉回去
+  for (const [k, v] of [['t3_cvPitch', 35], ['t3_cvHeight', 9], ['t3_cvLens', 1.6], ['t3_cvPitch', 12]]) {
+    T.set(k, v); R.render(G, 1 / 60);
+    assert(Math.abs(pitchOf() - T.get('t3_cvPitch')) < 1e-9 && R.cam.z === T.get('t3_cvHeight') && Math.abs(R.cam.F - 400 * T.get('t3_cvLens')) < 1e-9, k + ' takes effect directly');
+  }
+  for (const k of ['t3_cvPitch', 't3_cvHeight', 't3_cvLens']) T.reset(k);
+  for (let i = 0; i < 5; i++) R.render(G, 3);
+  assert(Math.abs(R.cam.x - p.x * T.get('t3_cvSide')) < 1e-6 && Math.abs(R.cam.y - (p.y - T.get('t3_cvDist'))) < 1e-6, 'settled camera sits dist metres behind the handler');
+  console.log('PASS: 3V3 pitch, height and lens take effect directly.');
   const origin = R.cam.x;
   move(7.4, 1);
   R.render(G, 1 / 60);
   const first = R.cam.x;
-  assert(visible(feet()) && visible(rim()), 'keep the rim and sideline handler in frame during the pan');
   R.render(G, 1);
   assert(origin < first && first < R.cam.x, 'the camera pans rather than jumping to the handler');
-  assert(Math.abs(rim().x - R.W / 2) <= R.W * 0.12 && rim().y < R.H / 3, 'keep the hoop near top-center while panning');
-  G.ball = { ...G.ball, state: 'shot', holder: -1, x: -4, y: 7, z: 6 };
-  R.render(G, 1 / 60, hintY);
-  assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'follow a shot from the snapshot ball');
-  assert(feet().y < hintY, 'keep the controlled player clear while the camera follows the shot');
-  console.log('PASS: end-on 3V3 camera attacks upward and pans with the ball while keeping the rim near top-center.');
-  console.log('PASS: 3V3 player, name tag and stamina bar clear the hints with close wing framing.');
-
-  const guest = G.players[2];
-  p.ring = false;
-  guest.ring = true;
-  Object.assign(p, { x: 7.4, y: 5 });
-  Object.assign(guest, { x: 6.8, y: 5, z: 0 });
-  G.ball = { ...G.ball, state: 'held', holder: p.id, x: p.x, y: p.y, z: 1.3 };
-  const ball = () => R.proj(G.ball.x, G.ball.y, G.ball.z);
-  const guestFeet = () => R.proj(guest.x, guest.y, 0);
-  const guestHead = () => R.proj(guest.x, guest.y, guest.z + guest.h);
-  R.render(G, 3);
-  const close = ball().s;
-  guest.ring = false;
-  R.render(G, 0);
-  assert.equal(ball().s, close, 'a nearby local player needs no extra zoom out');
-  guest.ring = true;
-  guest.x = -7.4;
-  R.render(G, 0);
-  assert(ball().s < close, 'widen when the local slot is across the court from the receiver');
-  assert([guestFeet(), guestHead(), ball(), rim()].every(visible), 'frame the off-ball guest, receiver and rim even without a control hint');
-  const minX = Math.min(guestFeet().x, guestHead().x, ball().x), maxX = Math.max(guestFeet().x, guestHead().x, ball().x);
-  assert(maxX - minX > R.W - 95, 'use the available width instead of zooming farther out');
-  const wideZoom = R.cam.F;
-  guest.x = 6.8;
-  R.render(G, 1 / 60);
-  assert(wideZoom < R.cam.F && ball().s < close, 'zoom back in gradually as the local player approaches the ball');
-  guest.x = -7.4;
-  G.ball = { ...G.ball, state: 'pass', holder: -1, z: 2 };
-  R.render(G, 1 / 60, hintY);
-  assert([guestFeet(), guestHead(), ball(), rim()].every(visible) && guestFeet().y < hintY, 'keep the off-ball guest framed when following the pass');
-  console.log('PASS: off-ball local slot 2, ball, and rim stay framed across the court; zoom remains close when the local player is near the ball.');
+  assert(visible(feet()) && visible(rim()), 'keep the rim and sideline handler in frame after the pan');
+  // 出手后镜头停在出手点：球飞向篮筐时机位不动、不跳
+  for (let i = 0; i < 5; i++) R.render(G, 3);
+  const held = { x: R.cam.x, y: R.cam.y, fz: R.cam.fz, F: R.cam.F };
+  G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 4.2 };
+  for (let i = 0; i < 60; i++) {
+    R.render(G, 1 / 60);
+    assert(Math.abs(R.cam.x - held.x) < 1e-3 && Math.abs(R.cam.y - held.y) < 1e-3 && R.cam.fz === held.fz && R.cam.F === held.F, 'camera holds still while the shot is in the air');
+  }
+  assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'the shot and rim stay in frame');
+  console.log('PASS: 3V3 camera holds at the release point while the shot flies.');
+  // 传球：跟随点沿球路连续移动，每帧移动量很小
+  G.ball = { ...G.ball, state: 'pass', holder: -1, x: 7.4, y: 1, z: 1.5 };
+  let last = R.cam.x, maxStep = 0;
+  for (let i = 0; i < 40; i++) {
+    G.ball.x = 7.4 - i * 0.37; R.render(G, 1 / 60);
+    maxStep = Math.max(maxStep, Math.abs(R.cam.x - last)); last = R.cam.x;
+  }
+  assert(R.cam.x < 7.4 * T.get('t3_cvSide') && maxStep < 0.25, 'camera follows the pass smoothly');
+  G.ball = { ...G.ball, state: 'held', holder: p.id };
+  console.log('PASS: 3V3 camera follows a pass along the ball path without jumps.');
   G.replay = { view: {} };
   R.render(G);
   assert.equal(R.cam.fz, defaultPitch, 'replay restores the existing camera pitch');
