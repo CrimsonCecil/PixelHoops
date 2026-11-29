@@ -8,7 +8,29 @@
   const labels = { duel: '1V1 · 半场斗牛', t3: '3V3 · 半场组队', t5: '5V5 · 全场比赛', king: '斗牛之王', train: '自由训练' };
   const fmt = () => ctx.opts.format === 't3' ? 't3' : 'online';
   const members = () => [0, ...ctx.room.links.keys()];
+  const quitOpen = () => !$('front-quit-box').classList.contains('hidden');
+  // Home-only quit: confirm first; browsers only let script close tabs it opened, so otherwise show a quit screen.
+  function quitBox(open, bye = false, refocus = true) {
+    const box = $('front-quit-box'), nav = $('menu').querySelector('.front-home-nav');
+    box.classList.toggle('hidden', !open); box.classList.toggle('bye', bye);
+    $('front-quit-title').textContent = bye ? '已退出游戏，可以直接关闭此页面' : '确定退出游戏？';
+    $('front-quit-no').textContent = bye ? '回到游戏' : '取消';
+    $('front-quit-yes').classList.toggle('hidden', bye);
+    for (const b of [...nav.querySelectorAll('button'), $('front-quit')]) { b.classList.remove('pf', 'pf2'); b.toggleAttribute('data-nonav', open); }
+    nav.inert = open; $('front-quit').inert = open;
+    PH.audio.setPaused(bye);
+    if (refocus) (open ? $('front-quit-no') : $('front-quit')).focus({ preventScroll: true });
+  }
+  function quitGame() {
+    try { window.close(); } catch (e) { /* not script-closable */ }
+    setTimeout(() => {
+      if (window.closed) return;
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      quitBox(true, true);
+    }, 150);
+  }
   function go(next) {
+    if (quitOpen()) quitBox(false, false, false);
     const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
     generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
     view = next; $('menu').dataset.view = view;
@@ -130,6 +152,8 @@
         <nav class="front-home-nav" aria-label="游玩模式"><div class="front-entries"><button id="front-solo" data-testid="home-solo"><b>本地开打</b><em aria-hidden="true">↗</em></button><button id="front-online" data-testid="home-online"><b>在线对战</b><em aria-hidden="true">↗</em></button></div>
         <div class="front-home-sub"><button class="front-home-train" data-home-format="train" data-testid="home-train"><b>自由训练</b><em aria-hidden="true">↗</em></button>
         <div class="front-tools"><button data-tool="help"><span aria-hidden="true">?</span>操作说明</button><button data-tool="set"><span aria-hidden="true">⚙</span>设置</button></div></div></nav>
+        <button id="front-quit" class="front-quit" data-testid="home-quit"><span aria-hidden="true">⏻</span>退出游戏</button>
+        <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
       <section class="front-page front-solo" data-view-panel="solo"><header><button data-home>← 主页</button></header>
         <button class="front-king" data-format="king" data-testid="solo-king"><strong>♛ 斗牛之王</strong></button>
@@ -155,6 +179,9 @@
       if (b.dataset.homeFormat) choose(b.dataset.homeFormat, false, 'home');
       if (b.dataset.format) choose(b.dataset.format);
       if (b.dataset.tool) $('btn-' + b.dataset.tool).click();
+      if (b.id === 'front-quit') quitBox(true);
+      if (b.id === 'front-quit-yes') quitGame();
+      if (b.id === 'front-quit-no') quitBox(false);
       if (b.dataset.join) { const r = roomsList.find((r) => r.code === b.dataset.join); if (r) joinRoom(r.code, r.mode); }
       if (b.id === 'front-retry' || b.id === 'front-refresh') loadRooms();
       if (b.dataset.filter) { filter = b.dataset.filter; $('front-filters').querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); renderRooms(); }
@@ -186,5 +213,5 @@
   PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart,
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby({ arch: ctx.opts.arch1, ready: true }); refresh(); },
-    back: () => { if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
+    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();
