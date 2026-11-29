@@ -1534,6 +1534,22 @@
       h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '');
       return h;
     },
+    steal(C, me, dm) {
+      let h = '<p class="tnote">电脑持球反复运球 / 做招式 / 突破，你按 <b>抢断键</b> 伸手。每回合结束告诉你没掏到的原因：<b style="color:#ffd24a">概率没过</b>（够得着但抢断概率没过）、<b style="color:#ff8a5a">够不着</b>（离持球人太远）、<b style="color:#5ee0ff">伸手时机</b>（没在露球窗口 / 安全招式护球 / 没伸手）。按 R 立即重来。</p>';
+      h += dcSeg('电脑持球方式', C, 'kind', [['stand', '原地运球'], ['move', '运球招式'], ['drive', '突破上篮'], ['mix', '随机']]);
+      h += dcSeg('持球位置', C, 'side', [['L', '左侧'], ['M', '正面'], ['R', '右侧']]);
+      h += dcSld('离篮筐距离（米）', C, 'dist', 4.5, 8.5, 0.1, m1, '');
+      h += dcSeg('我的站位', C, 'pos', [['front', '正面贴防'], ['ball', '持球侧'], ['help', '隔身侧'], ['back', '身后']]);
+      h += dcSld('站位距离（米）', C, 'gap', 0.4, 2.5, 0.1, m1, '你和持球人之间的距离；超过抢断够得着距离就掏不到');
+      h += dcSld('招式间隔（秒）', C, 'every', 0.5, 2, 0.1, m1, '运球招式模式下每隔多久做一个招式');
+      h += dcSld('每回合时长（秒）', C, 'dur', 2, 8, 0.5, m1, '这么久没伸手就记一次没伸手');
+      h += dcSld('每回合准备时间（秒）', C, 'prep', 0.4, 3, 0.1, m1, '摆好位置后多久开始运球');
+      h += selArch('持球球员', dm.arch.key, 'cpuarch');
+      h += sld('持球球员控球', () => dm.r.hnd, (v) => { dm.r.hnd = v; }, 0, 1, 0.01, A99, '从抢断概率里扣');
+      h += selArch('我（防守）', me.arch.key, 'myarch');
+      h += sld('我的抢断', () => me.r.stl, (v) => { me.r.stl = v; }, 0, 1, 0.01, A99, '直接加进抢断概率');
+      return h;
+    },
   };
   function buildPanel() {
     if (G.mode !== 'train') return;
@@ -1582,7 +1598,8 @@
     const D = GM.drillOf(), S = TR.dr && TR.dr.st; if (!S) return '';
     let h = '<div class="tl">' + D.name + ' · 共 ' + S.n + ' 次</div>';
     for (const c of D.cats) { const n = S.cats[c[0]] || 0; h += '<div class="st-row dr"><span style="color:' + c[2] + '">' + c[1] + '</span><div class="st-bar"><i style="background:' + c[2] + ';width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次 · ' + (S.n ? Math.round((n / S.n) * 100) : 0) + '%</b></div>'; }
-    if (S.nCh) h += '<p class="tnote">碰到球的 ' + S.nCh + ' 次里，平均盖帽概率 <b>' + Math.round((S.sumCh / S.nCh) * 100) + '%</b></p>';
+    const cn = D.chNote || ['碰到球的', '盖帽概率'];
+    if (S.nCh) h += '<p class="tnote">' + cn[0] + ' ' + S.nCh + ' 次里，平均' + cn[1] + ' <b>' + Math.round((S.sumCh / S.nCh) * 100) + '%</b></p>';
     h += '<div class="tl">最近几次</div>';
     for (const e of S.last) { const c = D.cats.find((x) => x[0] === e.cat) || D.cats[0]; h += '<div class="dr-log"><b style="color:' + c[2] + '">#' + e.n + ' ' + e.why + '</b><span>' + e.name + '</span><em>' + e.det + '</em></div>'; }
     return h;
