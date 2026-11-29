@@ -667,6 +667,11 @@
     ['stlSideX', 'def', '抢断动画 侧向横扫距离', 0.6, 0.3, 1.2, 0.05, '越大越少用侧向横扫：球偏向一侧超过这个距离（米，随身高缩放）时侧身横扫；只影响动画'],
     ['stlFarY', 'def', '抢断动画 前扑长捅距离', 1.05, 0.6, 1.6, 0.05, '越大越少用前扑长捅：球在身前超过这个距离（米，随身高缩放）时前扑直捅；只影响动画'],
     // V4.5 盖帽公式 / 起跳 / 被盖球飞行（原写死，默认值不变）
+    ['bkRiseQ', 'def', '盖帽 起跳到位', 0.35, 0, 1, 0.05, '越大防守人要跳得越高（占最高点比例）手碰到球才算盖帽，越像高高扇飞；0 = 一离地就能盖'],
+    ['bkLayU', 'def', '盖帽 上篮托球到位', 0.5, 0, 1.2, 0.05, '越大上篮手里的球要托得越接近出手点才能被盖；0 = 一起跳就能被盖'],
+    ['bkLayHandK', 'def', '盖帽率 上篮托球中', 0.5, 0, 2, 0.05, '越大上篮球还在手上（托到出手点附近）时被盖的概率越高；倍率'],
+    ['bkHighR', 'def', '盖帽 空中探身', 1.6, 0, 5, 0.1, '越大防守人跳到位后身子朝球靠得越快，手更容易真正够到球；米/秒，0 = 不探身'],
+    ['aiJmpLay', 'ai', 'AI 盖上篮 起跳瞄准', 0.85, 0, 1.2, 0.05, '越大电脑等对手上篮球托得越高才起跳去盖（占出手时机比例）；0 = 看到上篮就跳'],
     ['bkQ0', 'def', '盖帽 起跳时机基础', 0.62, 0, 1.5, 0.01, '倍率：时机系数 = 基础 + 增益 × 起跳到最高点的比例'],
     ['bkQ1', 'def', '盖帽 起跳时机增益', 0.5, 0, 1.5, 0.01, '倍率'],
     ['bkPosF', 'def', '盖帽 正面站位倍率', 1.25, 0, 3, 0.05, '倍率：上篮 / 扣篮时防守人挡在路线上'],
@@ -2879,6 +2884,9 @@
   }
   function tryBlock(sh, df, kind, mul, chM, ballPos, attempt, edge) {
     if (df.off || df.stun > 0 || !(df.action && df.action.type === 'block' && df.z > 0.18)) return false;
+    // 盖帽要先跳起来：防守人升到最高点的一定比例（或已开始下落）后碰到球才算；上篮手里的球要托到接近出手点才能被盖，不再一离地就像抢断一样把球拿走
+    if (!df.action.risen) { if (jumpQ(df) >= K.bkRiseQ || df.vz <= 0) df.action.risen = true; else return false; }
+    if (kind === 'lay' && attempt.type === 'layup' && !attempt.released && attempt.ideal > 0 && attempt.t / attempt.ideal < K.bkLayU) return false;
     if (!blockContact(df, ballPos)) return false;
     const rolls = attempt.blockRolls || (attempt.blockRolls = {});
     if (rolls[df.id]) return false;
@@ -2904,6 +2912,7 @@
     if (df.seal > G.time) pk *= K.bkSeal;
     if (tkIs(sh, 'finish') && kind !== 'shot') pk *= K.bkTkFin;
     if (tkIs(df, 'def')) pk *= K.bkTkDef;
+    if (kind === 'lay' && attempt.type === 'layup' && !attempt.released) pk *= K.bkLayHandK;   // 手真正够到托着的球之后接触更稳，单次成功率按比例收回，整体盖帽率与之前持平
     const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.65 ? 1.18 : 1), 0, 1), roll = rnd();
     const escape = kind !== 'shot' && edge > 0 ? Math.min(K.ctEscMax, edge * K.ctEsc) : 0;
     if (roll < chance && roll >= chance * (1 - escape)) {
@@ -4702,8 +4711,18 @@
     const w = clamp((pl.h * 0.85 - d3) / (pl.h * 0.35), 0, 1); if (w <= 0) return;
     const fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = b.x - pl.x, dy = b.y - pl.y;
     const lx = (dx * fy - dy * fx) / Hh, ly = (dx * fx + dy * fy) / Hh, lz = (b.z - pl.z) / Hh, T2 = Object.assign({}, T), K = ['aRp', 'aRq', 'aRe', 'aLp', 'aLq', 'aLe'];
-    if (n === 2) { armTo(T2, 1, lx + 0.09, ly, lz, Hh); armTo(T2, -1, lx - 0.09, ly, lz, Hh); }
-    else armTo(T2, lx >= -0.05 ? 1 : -1, lx, ly, lz, Hh);
+    // armTo 按标准身材算肩膀和臂长；高个子 / 长臂的真实骨骼肩更高、手更长，按真实肩膀到球的方向和臂长比例换算，手才会真正伸到球上（不再举过头顶）
+    const kr = PH.rig ? PH.rig(pl, T, false) : null;
+    const aim = (side, ox) => {
+      if (!kr) return armTo(T2, side, lx + ox, ly, lz, Hh);
+      const S = side > 0 ? 'R' : 'L', sh = kr['sh' + S], el = kr['el' + S], hd = kr['hand' + S];
+      const Lr = Math.hypot(el[0] - sh[0], el[1] - sh[1], el[2] - sh[2]) + Math.hypot(hd[0] - el[0], hd[1] - el[1], hd[2] - el[2]), r = 0.54 * Hh / Math.max(0.1, Lr);
+      const vx = b.x - sh[0], vy = b.y - sh[1], vz = b.z - sh[2], vl = [(vx * fy - vy * fx) + ox * Hh, vx * fx + vy * fy, vz];
+      const sm = [side * 0.21 * Hh, Math.sin(T.lean) * 0.48 * Hh, 0.76 * Hh + Math.cos(T.lean) * 0.48 * Hh - 0.03];
+      armTo(T2, side, (sm[0] + vl[0] * r) / Hh, (sm[1] + vl[1] * r) / Hh, (sm[2] + vl[2] * r) / Hh, Hh);
+    };
+    if (n === 2) { aim(1, 0.09); aim(-1, -0.09); }
+    else aim(lx >= -0.05 ? 1 : -1, 0);
     for (const k of K) T[k] = lerp(T[k], T2[k], w);
   }
   function heldLayTarget(pl) {
@@ -5554,6 +5573,11 @@
         }
       }
     } else if (a.type === 'block') {
+      // 跳到位后空中探身：身子朝上篮托着的球 / 刚出手往上走的球靠过去，手真正够到球再扇
+      if (pl.z > 0 && !a.bst && !a.reb && !a.verticalArm && K.bkHighR > 0 && (a.risen || jumpQ(pl) >= K.bkRiseQ)) {
+        const b = G.ball, tg = heldLayTarget(pl) || (b.state === 'shot' && b.vz > 0 && b.shot && b.shot.kind !== 'ft' && TM(G.players[b.shot.shooter]) !== TM(pl) ? b : null);
+        if (tg) { const dx = tg.x - pl.x, dy = tg.y - pl.y, d = Math.hypot(dx, dy), want = clamp(d - 0.3, 0, 1.2); if (d > 0.01 && d < 1.6) { const sp = Math.min(K.bkHighR, want / Math.max(dt, 0.05)); pl.vx = lerp(pl.vx, dx / d * sp, 1 - Math.exp(-14 * dt)); pl.vy = lerp(pl.vy, dy / d * sp, 1 - Math.exp(-14 * dt)); } }
+      }
       if (pl.z <= 0 && a.t > 0.1) {
         pl.action = null; const rk = rebK(pl); pl.cd = (a.rbS && pl.hasBall ? a.rcv : K.bkLandCd * Math.max(0.7, 1 + 2.4 * (0.85 - K.rebJ0))) * rk; if (a.zmax) landRecover(pl, rk - 1);
         if (a.reb && !a.rodSecond && !a.rodClaimed && !a.rbS && rodReach(pl)) { pl.sk.rodUntil = G.time + K.rodWindow; pl.sk.rodLandCd = pl.cd; }
@@ -7575,6 +7599,8 @@
         ai.seenAct = oa;
         const bite = oa.type !== 'shot' || rnd() < D.bite * (pl.dummy ? 1 : DM.bite) * lnBite(opp, pl), rc = D.react * (pl.dummy ? 1 : DM.react * (1.35 - 0.6 * pl.r.def));
         ai.jumpAt = G.time + (oa.type === 'shot' ? (bite ? rc * 0.7 : Math.max(K.aiJmpMin, rc) + rc * 0.6) : rc * 0.8);
+        // 上篮：按对手托球的节奏起跳，让自己升到够高时球正好托到出手点附近（反应慢的照样晚）
+        if (oa.type === 'layup' && K.aiJmpLay > 0 && oa.ideal > 0) { const vz = K.bkVz0 + K.bkVzJ * pl.r.vert, tr = vz / GP * (1 - Math.sqrt(1 - clamp(K.bkRiseQ, 0, 0.99))); ai.jumpAt = Math.max(ai.jumpAt, G.time + Math.max(0, oa.ideal * K.aiJmpLay - (oa.inSteps ? 0 : oa.t)) - tr); }
         ai.willJump = pl.dummy ? true : oa.type === 'shot' ? rnd() < K.aiJmpS + 0.15 * G.diff : relPos(pl, opp) > -0.3 || chaseSkill(pl) || rnd() < 0.15;
       }
       if (oa.type !== 'fake' && !(pl.dummy && gap > 1.6)) go(opp.x + hx * 0.6, opp.y + hy * 0.6, 1);
@@ -9283,6 +9309,11 @@
     bShot: ['跳投被盖 倍数', '越大跳投越容易被盖；1 = 基准'],
     bLay: ['上篮被盖 倍数', '越大上篮越容易被盖；1 = 基准'],
     bDunk: ['扣篮被盖 倍数', '越大扣篮越容易被盖；1 = 基准'],
+    bkRiseQ: ['盖帽 起跳到位', '越大防守人要跳得越高才能盖到球；0 = 一离地就能盖'],
+    bkLayU: ['盖帽 上篮托球到位', '越大上篮的球要托得越高才能被盖；0 = 一起跳就能被盖'],
+    bkLayHandK: ['盖帽率 上篮托球中', '越大上篮球还在手上时越容易被盖；倍率'],
+    bkHighR: ['盖帽 空中探身', '越大跳到位后身子朝球靠得越快；米/秒'],
+    aiJmpLay: ['AI 盖上篮 起跳瞄准', '越大电脑等上篮的球托得越高才起跳；0 = 看到上篮就跳'],
     bkQ0: ['盖帽 时机基础倍数', '越大各起跳阶段越容易盖到；基础倍数'],
     bkQ1: ['盖帽 时机加成', '越大越奖励接近跳跃最高点的盖帽；倍数加成'],
     bkPosF: ['盖帽 正面倍数', '越大正面封盖上篮扣篮越容易成功；1 = 基准'],
