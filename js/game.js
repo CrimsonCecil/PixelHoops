@@ -1155,6 +1155,19 @@
     ['rpBaseZ', 'pace', '底线反打 机位高度', 2, 0.5, 8, 0.1, '越大底线机位越高、越俯视；米'],
     ['rpBaseLens', 'pace', '底线反打 镜头焦距', 1.5, 0.5, 3, 0.05, '越大底线机位越像长焦、主角越大，但为了装下全身和篮筐机位会退得更远；倍数'],
     ['rpBaseNear', 'pace', '底线反打 最近距离', 1.2, 0.5, 12, 0.1, '越大底线机位离篮筐越远；装不下主角、球和篮筐时自动后退；米'],
+    ['aiLnOn', 'ai', '防守学习 开关', 1, 0, 1, 1, '开：1 = 电脑防守在一场比赛里记住你的得分方式和假投习惯并逐步调整；0 = 关闭'],
+    ['aiLnSpd0', 'ai', '防守学习 基础速度', 0.5, 0, 2, 0.05, '越大所有防守人学得越快（防守意识 0 时的学习速度）'],
+    ['aiLnSpdIq', 'ai', '防守学习 意识加成', 0.9, 0, 3, 0.05, '越大防守和防守稳定性越好的人学得越快（加在基础速度上）'],
+    ['aiLnSpdDiff', 'ai', '防守学习 难度加成', 0.35, 0, 1, 0.05, '越大难度越高学得越快、越低学得越慢（每档难度的增减比例）'],
+    ['aiLnFakeBit', 'ai', '防守学习 被假投骗起', 0.35, 0, 2, 0.05, '越大被假投骗起一次后记得越牢（这回合没被得分）'],
+    ['aiLnFakeHit', 'ai', '防守学习 骗起后被得分', 1.0, 0, 3, 0.05, '越大被假投骗起后又被得分，记得越牢'],
+    ['aiLnFakeWin', 'ai', '防守学习 骗起得分窗口', 4, 1, 10, 0.5, '越大骗起后隔越久得分也算「被假投骗分」；秒'],
+    ['aiLnFakeBack', 'ai', '防守学习 不跳被投进', 0.45, 0, 2, 0.05, '越大没跳封、被直接投进后越快恢复去跳'],
+    ['aiLnFakeK', 'ai', '防守学习 假投记忆强度', 0.9, 0, 3, 0.05, '越大记住假投后越不容易被骗起，起跳封盖也越晚'],
+    ['aiLnFakeMax', 'ai', '防守学习 假投记忆上限', 3, 0.5, 8, 0.5, '越大最多能把假投记得越深'],
+    ['aiLnGapK', 'ai', '防守学习 站位调整幅度', 0.35, 0, 1.2, 0.05, '越大因为你靠突破得分而后撤、靠投篮得分而贴身的距离越多；米'],
+    ['aiLnGapMax', 'ai', '防守学习 站位调整上限', 0.45, 0, 1.5, 0.05, '越大站位最多能前后挪得越远；米'],
+    ['aiLnDecay', 'ai', '防守学习 遗忘', 0.88, 0.5, 1, 0.01, '越大每次得分后旧记忆保留得越多、遗忘越慢'],
     ['rpCtMin', 'pace', '强投回放 封堵门槛', 0.3, 0, 1, 0.05, '越大要被防得越紧的跳投命中才有机会进精彩回放；所有模式'],
     ['rpCtP', 'pace', '强投回放 基础概率', 0.3, 0, 1, 0.05, '越大紧逼下命中的普通跳投越容易进精彩回放；0 = 只靠下面两项'],
     ['rpCtMv', 'pace', '强投回放 转身后仰加成', 0.4, 0, 1, 0.05, '越大转身跳投、后仰跳投在紧逼下命中越容易进精彩回放'],
@@ -2043,7 +2056,7 @@
     if (G.mode !== 'demo') applyMatchKits(G.players);
     if (o.cpuD && G.players[1].ctrl === 'cpu') G.players[1].D = o.cpuD; // 斗牛之王：逐关递增的电脑难度
     G.ball = { x: 0, y: 4, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: 0, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
-    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
+    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.learn = {}; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
     G.stats = [newStats(), newStats()];
     fxReset();
     G.state = 'play';
@@ -3259,7 +3272,7 @@
       }
     }
     const zone = kind === 'lay' ? 'lay' : three ? 'three' : 'mid';
-    a.ctC = ci.c; a.ctT = G.time; a.ctD = df.id;
+    a.ctC = ci.c; a.ctT = G.time; a.ctD = df.id; a.ctAir = !!(df.z > 0.1 || (df.action && df.action.type === 'block'));
     const info = { who: pl.id, name: a.alley ? '空接上篮' : V.name, pts: a.pts, dist: d, contest: c, src: c > 0.04 ? ci.src : '', e: a.alley ? null : e, zone: zone, stamLow: pl.stam < ST.low, green: false, made: false, blocked: false, prob: 0, tl: '', reason: '' };
     // V4.3 封堵对抗（上篮 / 抛投）：差值 edge 决定被盖率和命中惩罚；本来要被盖时，差值占优有机会化解（拉杆躲开 / 硬挤出手）
     const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, df, a, false) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
@@ -3676,6 +3689,36 @@
     if (PH.input && PH.input.flush) PH.input.flush();
     if (G.mode === 't3' && PH.T3 && PH.T3.rearm) PH.T3.rearm();
   }
+  // ---------- 防守学习：整场记住这个持球人靠什么得分、假投骗起过几次，按防守意识逐步调整 ----------
+  function lnOf(id) { const L = G.learn || (G.learn = {}); return L[id] || (L[id] = { fake: 0, drive: 0, shoot: 0, pend: null }); }
+  function lnSpd(df) {
+    const iq = clamp(((df.r.def || 0.6) + (df.r.dcon || 0.6)) / 2, 0, 1);
+    return Math.max(0, (K.aiLnSpd0 + K.aiLnSpdIq * iq) * (1 + K.aiLnSpdDiff * ((G.diff == null ? 1 : G.diff) - 1)));
+  }
+  function lnBit(opp, df) {
+    if (!K.aiLnOn || G.mode === 'demo' || G.mode === 'train' || df.ctrl !== 'cpu' || df.dummy) return;
+    const L = lnOf(opp.id); L.fake = Math.min(K.aiLnFakeMax, L.fake + K.aiLnFakeBit * lnSpd(df)); L.pend = { t: G.time, df: df.id };
+  }
+  function lnBite(opp, df) {
+    if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 1;
+    return 1 / (1 + K.aiLnFakeK * G.learn[opp.id].fake);
+  }
+  function lnGap(opp, df) {
+    if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
+    const L = G.learn[opp.id], tot = L.drive + L.shoot; if (tot < 0.5) return 0;
+    return clamp(K.aiLnGapK * Math.min(1.5, lnSpd(df)) * (L.drive - L.shoot) / (tot + 2), -K.aiLnGapMax, K.aiLnGapMax);
+  }
+  function lnScore(id, pts, kind, a) {
+    if (!K.aiLnOn || G.mode === 'demo' || G.mode === 'train') return;
+    const pl = G.players[id], L = lnOf(id), df = a && a.ctD != null ? G.players[a.ctD] : OP(pl), sp = df && df.ctrl === 'cpu' && !df.dummy ? lnSpd(df) : 0;
+    if (!sp) { L.pend = null; return; }
+    L.drive *= K.aiLnDecay; L.shoot *= K.aiLnDecay;
+    if (kind === 'dunk' || kind === 'lay') L.drive += pts * sp; else L.shoot += pts * sp;
+    if (L.pend && G.time - L.pend.t < K.aiLnFakeWin) L.fake = Math.min(K.aiLnFakeMax, L.fake + K.aiLnFakeHit * sp);
+    else if (kind !== 'dunk' && kind !== 'lay' && a && !a.ctAir && (a.ctC || 0) < 0.45) L.fake = Math.max(0, L.fake - K.aiLnFakeBack * sp);
+    else L.fake *= K.aiLnDecay;
+    L.pend = null;
+  }
   // 紧逼下命中的转身 / 后仰 / 跳投：按封堵强度和动作类型掷概率进精彩回放（1V1 / 3V3 走 hlQ，5V5 走顶翻同款回放标记）
   function contestHL(id, kind, name, a) {
     if (G.mode === 'demo' || G.mode === 'train' || !G.vopt.replay || kind === 'dunk' || kind === 'lay' || !a) return;
@@ -3725,6 +3768,7 @@
     if (tier === 0) sfx('cheerSoft');
     if (G.mode !== 'demo' && G.mode !== 'train' && kind === 'lay' && (attempt ?? pa)?.clutchT != null) queueScoreReplay(id, 60);
     if (!andOne) contestHL(id, kind, name, attempt ?? pa);
+    lnScore(id, pts, kind, attempt ?? pa);
     if (tier === 0) led(ledT, t.css, 1.6);
     if (hot) { led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a'); }
     if (lsk) { led(lsk === 'curry' ? 'NIGHT NIGHT  夜夜晚安' : pl.arch.skill.en + '  ' + pl.arch.skill.name, '#ffd24a', 3); flash('#ffd24a', 0.2); shake(6); G.fx.cheer = 3; }
@@ -3761,6 +3805,7 @@
       queueScoreReplay(id, tier >= 2 || winsWith(id, pts) ? 85 : 60);
     }
     if (G.mode === 't3' || G.mode === 't5') contestHL(id, kind, name, attempt ?? pa);
+    lnScore(id, pts, kind, attempt ?? pa);
     if (G.h5) G.h5.score(pl, pts, kind, name);
   }
   function reboundPositive(pl) {
@@ -7493,6 +7538,7 @@
     let gap = G.needClear ? 1.5 : far ? 2.0 : hl < 3 ? 0.8 : K.aiGap;
     if (!pl.dummy) gap *= DM.gap;
     if (!pl.dummy && DM.plan && !opp.post) { if (DM.plan === 'drive' && hl > 3) gap += 0.55; else if ((DM.plan === 'three' || DM.plan === 'stepback') && hl > 6) gap = Math.min(gap, 0.7); else if (DM.plan === 'mid' && hl > 3.5 && hl < 6.8) gap = Math.min(gap, 0.85); }
+    if (!pl.dummy && !opp.post && hl > 3) gap += lnGap(opp, pl);
     if (pl.dummy) gap = G.train.gap; else if (opp.post) gap = DM.plan === 'postspin' ? 1.05 : DM.plan === 'post' ? 0.55 : 0.75;
     else if (RX.m === 'press') gap = Math.min(gap, K.aiGapPress); else if (RX.m === 'sag') gap += K.aiGapSag;
     if (!pl.dummy) {
@@ -7507,7 +7553,7 @@
       const euroPlant = oa.type === 'layup' && oa.v === 'euro' && oa.inSteps && (oa.si > 0 || oa.wp?.[0] && oa.st >= oa.wp[0].T - (oa.wp[0].hold || 0));
       if (ai.seenAct !== oa && oa.type !== 'fake' && (!oa.inSteps || euroPlant)) {
         ai.seenAct = oa;
-        const bite = oa.type !== 'shot' || rnd() < D.bite * (pl.dummy ? 1 : DM.bite), rc = D.react * (pl.dummy ? 1 : DM.react * (1.35 - 0.6 * pl.r.def));
+        const bite = oa.type !== 'shot' || rnd() < D.bite * (pl.dummy ? 1 : DM.bite) * lnBite(opp, pl), rc = D.react * (pl.dummy ? 1 : DM.react * (1.35 - 0.6 * pl.r.def));
         ai.jumpAt = G.time + (oa.type === 'shot' ? (bite ? rc * 0.7 : Math.max(K.aiJmpMin, rc) + rc * 0.6) : rc * 0.8);
         ai.willJump = pl.dummy ? true : oa.type === 'shot' ? rnd() < K.aiJmpS + 0.15 * G.diff : relPos(pl, opp) > -0.3 || chaseSkill(pl) || rnd() < 0.15;
       }
@@ -7515,7 +7561,7 @@
       if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
       if (ai.jumpAt > 0 && G.time >= ai.jumpAt) {
         ai.jumpAt = -1;
-        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && (oa.type !== 'fake' || rnd() < D.bite * (oa.jf ? 0.85 : 1) * (oa.postFake ? 1 : lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp, 'fakes', K.bgFakesBite))) && !(oa.released)) { o.a1 = true; if (oa.type === 'fake') bpop(opp, 'fakes'); } // 起跳假投诱导略弱
+        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && (oa.type !== 'fake' || rnd() < D.bite * lnBite(opp, pl) * (oa.jf ? 0.85 : 1) * (oa.postFake ? 1 : lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp, 'fakes', K.bgFakesBite))) && !(oa.released)) { o.a1 = true; if (oa.type === 'fake') { bpop(opp, 'fakes'); lnBit(opp, pl); } } // 起跳假投诱导略弱
       }
     } else { ai.jumpAt = -1; if (!oa) ai.seenAct = null; }
     const sr = stealRead(pl, opp, K.stlHitT), awareness = clamp(G.diff / 2, 0, 1);
@@ -7850,7 +7896,7 @@
       state: G.state, mode: G.mode, phase: G.phase, score: G.score, target: G.target, offense: G.off, shotClock: r2(G.shotClock), needClear: G.needClear, winner: G.winner,
       freeThrow: G.ft ? { shooter: G.ft.id, attempt: G.ft.index, total: G.ft.total } : null,
       ball: { state: b.state, holder: b.holder, x: r2(b.x), y: r2(b.y), z: r2(b.z) },
-      defense: G.players.filter((p) => p.ctrl === 'cpu' && !p.dummy && !p.hasBall && p.ai && p.ai.dm).map((p) => ({ id: p.id, scheme: p.ai.dm.sch || null, stance: p.ai.dm.stance || null, plan: p.ai.dm.plan, gap: p.ai.dm.liveGap == null ? null : r2(p.ai.dm.liveGap) })),
+      defense: G.players.filter((p) => p.ctrl === 'cpu' && !p.dummy && !p.hasBall && p.ai && p.ai.dm).map((p) => ({ id: p.id, scheme: p.ai.dm.sch || null, stance: p.ai.dm.stance || null, plan: p.ai.dm.plan, learn: G.learn && p.opp != null && G.learn[p.opp] ? G.learn[p.opp] : undefined, gap: p.ai.dm.liveGap == null ? null : r2(p.ai.dm.liveGap) })),
       cutin: G.cutin ? G.cutin.skill : null, players: G.players.map((p) => ({ id: p.id, ctrl: p.ctrl, arch: p.arch.key, sk: p.sk.hint, skCd: Math.round(p.sk.cd), x: r2(p.x), y: r2(p.y), z: r2(p.z), vx: r2(p.vx), vy: r2(p.vy), hasBall: p.hasBall, action: p.action ? p.action.type : null, variant: p.action ? (p.action.v || p.action.kind || null) : null, anim: p.anim, stam: Math.round(p.stam), stun: r2(p.stun), stance: p.stance, post: p.post, combo: p.combo, hidden: p.off })),
       ...(G.mode === 'cpu' || G.mode === 'train' ? { aiCall: G.players.map((p) => p.ai.call || null) } : {}),
       banner: G.banner ? G.banner.text : null, floats: G.floats.map((f) => f.text), stats: G.stats,
@@ -7872,7 +7918,7 @@
     G.fb = 'simple'; G.bpops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
     G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
-    G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.hz = players.map(() => ({})); G.stats = players.map(newStats);
+    G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.learn = {}; G.hz = players.map(() => ({})); G.stats = players.map(newStats);
     G.illId = -1; G.needClear = false; G.off = 0; G.phase = 'live'; G.phaseT = 0; G.shotClock = CFG.shotClock; G.camK = 0; G.focus = G.focus || { cx: 0, cy: 0 };
     fxReset(); G.h5 = o.hooks || null; G.state = 'play';
   }
@@ -8293,6 +8339,19 @@
     rpBaseZ: ['底线反打 机位高度', '越大底线机位越高、越俯视；米'],
     rpBaseLens: ['底线反打 镜头焦距', '越大底线机位越像长焦、主角越大，机位也会退得更远；倍数'],
     rpBaseNear: ['底线反打 最近距离', '越大底线机位离篮筐越远；装不下时自动后退；米'],
+    aiLnOn: ['防守学习 开关', '开：电脑防守在一场里记住你的得分方式和假投习惯并逐步调整'],
+    aiLnSpd0: ['防守学习 基础速度', '越大所有防守人学得越快'],
+    aiLnSpdIq: ['防守学习 意识加成', '越大防守意识好的人学得越快'],
+    aiLnSpdDiff: ['防守学习 难度加成', '越大难度越高学得越快'],
+    aiLnFakeBit: ['防守学习 被假投骗起', '越大被骗起一次后记得越牢'],
+    aiLnFakeHit: ['防守学习 骗起后被得分', '越大被骗起又被得分后记得越牢'],
+    aiLnFakeWin: ['防守学习 骗起得分窗口', '越大骗起后隔越久得分也算被骗分；秒'],
+    aiLnFakeBack: ['防守学习 不跳被投进', '越大不跳被投进后越快恢复去跳'],
+    aiLnFakeK: ['防守学习 假投记忆强度', '越大记住后越不容易被骗起'],
+    aiLnFakeMax: ['防守学习 假投记忆上限', '越大最多记得越深'],
+    aiLnGapK: ['防守学习 站位调整幅度', '越大突破得分后退得越多、投篮得分后贴得越紧；米'],
+    aiLnGapMax: ['防守学习 站位调整上限', '越大站位最多挪得越远；米'],
+    aiLnDecay: ['防守学习 遗忘', '越大旧记忆保留越多、遗忘越慢'],
     rpCtMin: ['强投回放 封堵门槛', '越大要被防得越紧的跳投命中才有机会进回放'],
     rpCtP: ['强投回放 基础概率', '越大紧逼下命中的普通跳投越容易进回放'],
     rpCtMv: ['强投回放 转身后仰加成', '越大转身、后仰跳投紧逼命中越容易进回放'],
