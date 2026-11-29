@@ -1869,7 +1869,7 @@
       const B = '<b>' + kb.d1 + '</b> 抢篮板 <b>' + kb.st + '</b> 卡位 <b>' + kb.sp + '</b> 加速';
       const P = '背打中　<b>' + kb.a1 + '</b> 勾手 / 按住后方向后仰 <b>' + kb.a2 + '</b> 转身终结　松开时按左右 转身';
       const D = '<b>' + kb.d1 + '</b> 封盖 <b>' + kb.d2 + '</b> 抢断 <b>' + kb.st + '</b> 举手干扰 <b>' + kb.sp + '</b> 加速';
-      show('hint', !ft && (train || !!(t3 && local) || opts.fb === 'detail'));
+      show('hint', !ft && !t3 && (train || opts.fb === 'detail'));
       const passing = t3 && local && off ? offBall ? '　<b>' + (hasPad ? 'A' : 'E') + '</b> 要球' : hasPad
         ? '　<b>A</b> 胸传　<b>RT+A</b> 过顶　<b>B</b> 击地　<b>Y</b> 高吊　<b>双击 Y</b> 空接'
         : '　<b>E</b> 胸传　<b>Shift+E</b> 过顶　<b>Z</b> 击地　<b>X</b> 高吊　<b>V</b> 空接' : '';
@@ -1892,7 +1892,7 @@
       const simple = opts.fb !== 'detail' && !train;
       if (simple && c === 'flo') { d.style.display = 'none'; continue; }
       const t = c === 'dunk' ? (simple ? '扣' : '可扣篮') : c === 'lay' ? (simple ? '上篮' : '可上篮') : '抛投距离';
-      const k = !kb2 || simple ? '' : (c === 'dunk' ? kb2.a2 : c === 'lay' ? kb2.a1 + '/' + kb2.a2 : kb2.a1) + ' ';
+      const k = !kb2 || simple || t3 ? '' : (c === 'dunk' ? kb2.a2 : c === 'lay' ? kb2.a1 + '/' + kb2.a2 : kb2.a1) + ' ';
       const p = R.proj(pl.x, pl.y - 0.55, 0);
       d.style.display = 'block'; d.textContent = k + t; d.className = 'cue ' + c;
       d.style.left = Math.max(40, Math.min(R.W - 40, p.x)) * scale + 'px'; d.style.top = Math.min(R.H - 6, p.y + 0.45 * p.s + 10) * scale + 'px';
