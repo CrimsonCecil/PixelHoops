@@ -1637,7 +1637,8 @@
     const sk = e.target.getAttribute && e.target.getAttribute('data-sel'), v = e.target.value;
     if (sk === 'cpuarch') copyArch(G.players[1], v);
     else if (sk === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
-    else if (sk && sk.startsWith('dc-')) { GM.drillCfg(TR.role)[sk.slice(3)] = v; GM.drillRep(); }
+    else if (sk && sk.startsWith('dc-')) GM.drillCfg(TR.role)[sk.slice(3)] = v;
+    if (sk && GM.drillOf()) GM.drillRep();   // 换人后立刻重开回合，面板读到新球员的传球倾向
     if (sk) { PH.audio.play('ui'); buildPanel(); }
     if (e.target.blur) e.target.blur(); });
   $('tr-body').addEventListener('click', (e) => {
