@@ -2860,8 +2860,8 @@
   function legendClose(pl) { return legendDefenders(pl).some(d => Math.hypot(d.x - pl.x, d.y - pl.y) < K.lgClose); }
   function tmacFace(pl) { let best = null, c = 0; for (const d of legendDefenders(pl)) { const x = contestOf(pl, d); if (x > c) { c = x; best = d; } } return { d: best, c }; }
   // 拔起越顶：出手点（身高·臂展·弹跳）比防守人可封高度（臂展·封盖）高得越多，干扰和封盖减得越多
-  function tmacRise(pl) {
-    const df = tmacFace(pl).d; if (!df) return 1;
+  function tmacRise(pl, df) {
+    if (!df || df.off) return 1;
     const gap = reachOf(pl) * (1 + 0.5 * (pl.r.vert - 0.75)) - reachOf(df) * (1 + 0.5 * (df.r.blk - 0.75));
     const cut = (K.lgTmacRise + K.lgTmacReach * gap) * bk(pl, 'pullup', K.lgTmacBadge);
     return clamp(1 - cut, K.lgTmacLo, 1);
@@ -3395,7 +3395,7 @@
       const inside = kind !== 'shot', edge = inside ? finEdge(sh, df, a, kind === 'dunk', true) : 0;
       const c = contestInfo(sh, df, inside ? 'in' : 'shot').c;
       const bm = inside ? K.ctBlkS * clamp(1 - K.ctBlkE * edge, K.ctBlkLo, K.ctBlkHi) * (kind === 'lay' && c >= 0.5 ? K.ctBlkH : 1) * (kind === 'lay' && a.dbl ? K.ctBlkD : 1) : 1;
-      const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1);
+      const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1) * (a.rise ? tmacRise(sh, df) : 1);
       if (!tryBlock(sh, df, kind, mul, inside ? Math.min(1, bm * K.ctChase) : null, hp, a, edge)) continue;
       a.blocked = true;
       df.action.contactPose = Object.assign({}, df.pose);
@@ -3736,7 +3736,7 @@
   function releaseShot(pl, e, kind) {
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
-    if (a.softSkill && a.skill === 'tmac') { a.rise = tmacRise(pl); a.F = Object.assign({}, a.F, { blk: a.F.blk * a.rise }); }
+    if (a.softSkill && a.skill === 'tmac') a.rise = tmacRise(pl, df);
     if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : 1;
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
@@ -4503,7 +4503,7 @@
     if (signature) a.postSignature = true;
     a.fakeSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
     a.catchShot = catchShot(pl);
-    if (softSkill) { a.skill = softSkill; a.softSkill = true; }
+    if (softSkill) { a.skill = softSkill; a.softSkill = true; if (softSkill === 'tmac') a.rise = tmacRise(pl, df); }
     if (V.post) a.postSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : postSide || 1;
     if (pl.post || follow) pl.postMove = null;
     if (a.postOrigin) {
@@ -4558,7 +4558,7 @@
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     // 背打跨步投篮：投篮条在按下 / 转投那一刻就出现，跨步时间算进条里（poMeterEarly = 0 还原成跨步完才出条）
     const early = !!a.stride && K.poMeterEarly > 0, mT0 = a.stride ? (early ? a.t : a.stride.T) : 0, mTI = early ? a.ideal - a.t : TI, mSp = mTI + 0.12;
-    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
+    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.rise || 1) * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = a.carry || 0;
     if (!a.postOrigin && !a.skill && v !== 'set' && v !== 'pullup') float(V.name, pl, '#f6efe0', 1);
@@ -5917,9 +5917,9 @@
         }
         a.meter.v = Math.max(0, (a.t - a.meter.t0) / a.meter.span);
         // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
-        if (K.gwLive > 0 && !a.skill && !a.released && !a.alley && a.meter.span > 0) {
+        if (K.gwLive > 0 && (!a.skill || a.rise) && !a.released && !a.alley && a.meter.span > 0) {
           const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
-          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
+          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.rise ? tmacRise(pl, OP(pl)) : 1) * (a.ky ? K.smKy : 1), 0, 1);
           const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }

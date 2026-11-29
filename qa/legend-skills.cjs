@@ -9,10 +9,10 @@ function load() {
   math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   const ctx = vm.createContext({ console, Math: math, performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx;
-  ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) } };
+  ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) }, blkMul: [] };
   for (const name of ['tune', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team3', 'team5']) {
     let source = fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
-    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake }; PH.game = {');
+    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake, tmacRise }; PH.game = {').replace('if (!tryBlock(sh, df, kind, mul,', 'PH.blkMul.push([df, mul]); if (!tryBlock(sh, df, kind, mul,').replace('const green = ae <= gw;', 'const green = ae <= gw; PH.relGw = gw;');
     if (name === 'team3') source = source.replace('PH.T3 = {', 'PH.pickQA = { startPick, pickTick, send, passStep }; PH.T3 = {');
     if (name === 'team5') source = source.replace('PH.T5 = {', 'PH.passQA = { catchBall, passUpdate, screenInp }; PH.T5 = {');
     vm.runInContext(source, ctx, { filename: name + '.js' });
@@ -74,7 +74,10 @@ function plain(key) {
   assert(a.ideal < normalTime && a.F.setP > normalHeight && a.F.jmp > normalJump);
   const blk0 = a.F.blk, before = [p.x, p.y]; finish(p, 0.3);
   assert.deepEqual([p.x, p.y], before, 'skill never snaps the shooter');
-  assert(a.rise < 1 && Math.abs(a.F.blk - blk0 * a.rise) < 1e-9, 'rise-over also lowers block odds');
+  assert(a.rise < 1 && a.F.blk === blk0, 'rise-over keeps the form; block cut is per defender');
+  const hp = { x: p.x, y: p.y, z: 2.6 }, blkAt = () => { PH.blkMul.length = 0; a.blocked = false; qa.contactBlock(p, a, hp, 'shot', {}); return PH.blkMul.find(([q]) => q === d)[1]; };
+  const cut = blkAt(), rise0 = a.rise; delete a.rise; const full = blkAt(); a.rise = rise0;
+  assert(Math.abs(cut - full * qa.tmacRise(p, d)) < 1e-9 && cut < full, 'rise-over also lowers block odds');
   const guard = rise('maxey'), guard0 = plain('maxey'), wing = rise('kawhi'), wing0 = plain('kawhi'), big = rise('gobert'), big0 = plain('gobert');
   assert(guard.s.contest < guard0.s.contest && guard.s.prob > guard0.s.prob, 'rises over a guard');
   assert(wing.s.contest < wing0.s.contest);
@@ -91,6 +94,11 @@ function plain(key) {
   assert.equal(shot(p).skill, null);
   ({ p, d } = duel('tmac')); face(p, d, 'maxey'); G.mode = 'demo';
   assert.equal(shot(p).skill, null);
+  ({ p, d } = duel('tmac')); face(p, d, 'maxey');
+  a = shot(p); const held = { ...inp(), a1: true };
+  for (let n = 0; n < 12 && !a.released; n++) { G.time += 1 / 60; qa.updateAction(p, held, 1 / 60, false); }
+  assert(!a.released); const shown = a.meter.gw * a.meter.span / 0.2; qa.releaseShot(p, 0, 'shot');
+  assert(Math.abs(shown - PH.relGw) / PH.relGw < 0.1, 'meter green window matches the rise-over release window ' + shown + ' vs ' + PH.relGw);
   console.log('PASS: McGrady rise-over pull-up: defender-in-front trigger, high quick release, contest/block cut by height+vertical vs reach+block, badge scaling, bigs still contest, open/close/cooldown/demo negatives');
 }
 function sprint(p) {
@@ -274,6 +282,11 @@ for (const mode of ['t3', 't5']) {
   ({ p } = team(mode, 'tmac')); p.passCatchT = G.time - 2; p.catchDribbled = false;
   Object.assign(G.players.find(q => q.tm === 1), { x: p.x, y: p.y + 1, stance: true, stun: 0 });
   assert.equal(shot(p).skill, null, 'held catch past the catch window is still not off the dribble');
+  let D2; ({ p, D: D2 } = team(mode, 'tmac')); p.catchDribbled = true;
+  const big = D2[0], small = D2[1]; Object.assign(big, { arch: gm.ARCH.gobert, h: gm.ARCH.gobert.h, r: { ...big.r, ...gm.ARCH.gobert }, x: p.x + 0.9, y: p.y + 0.6, stance: true, stun: 0 });
+  Object.assign(small, { arch: gm.ARCH.maxey, h: gm.ARCH.maxey.h, r: { ...small.r, ...gm.ARCH.maxey }, x: p.x, y: p.y + 0.8, stance: true, stun: 0 });
+  const a2 = shot(p); assert.equal(a2.skill, 'tmac'); qa.releaseShot(p, 0, 'shot');
+  assert(Math.abs(a2.rise - qa.tmacRise(p, big)) < 1e-9 && qa.tmacRise(p, big) > qa.tmacRise(p, small), 'contest cut uses the contesting defender, not a shorter helper');
   console.log('PASS:', mode, 'McGrady rise-over skips catch-and-shoot, fires after a dribble');
 }
 for (const id of ['sk-tmac', 'sk-rip']) {
