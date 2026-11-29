@@ -210,6 +210,13 @@ button.pf { outline: calc(var(--u) * 1) solid var(--gold); outline-offset: 1px; 
 #trainbar > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #trainbar b { color: var(--gold); font-weight: normal; }
 #trainbar b { font-size: var(--fs-lg); }
+#trainbar.drill { height: auto; min-height: var(--scorebar-height); flex-direction: column; padding: calc(var(--u) * 2) calc(var(--u) * 6); }
+#trainbar .dr-last { white-space: normal; font-size: var(--fs-xs); color: #e8e8e8; line-height: 1.35; padding-bottom: calc(var(--u) * 2); }
+#trainbar .dr-last b { font-size: var(--fs-sm); }
+#trainbar .dr-last em { font-style: normal; color: var(--muted, #aaa); }
+.st-row.dr span { width: 6.4em; }
+.dr-log { display: flex; flex-direction: column; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.08); line-height: 1.35; }
+.dr-log span { color: var(--muted); font-size: 0.9em; } .dr-log em { font-style: normal; font-size: 0.88em; color: #ccc; }
 
 #shotcard { position: absolute; left: calc(var(--u) * 4); top: calc(var(--u) * 34); width: calc(var(--u) * 112); min-width: 190px; background: #0c0f22; border: calc(var(--u) * 1) solid var(--ink); border-left: calc(var(--u) * 3) solid var(--gold); padding: calc(var(--u) * 3) calc(var(--u) * 4); font-size: var(--fs-xs); pointer-events: none; z-index: 5; }
 #shotcard .sc-h { font-size: var(--fs-sm); display: flex; justify-content: space-between; gap: 6px; }
