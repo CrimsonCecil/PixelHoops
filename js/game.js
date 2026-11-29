@@ -2336,7 +2336,7 @@
         return out('phys', '够不着 ' + g.dd.toFixed(2) + ' 米', '判定时你离持球人 ' + g.dd.toFixed(2) + ' 米，超过抢断够得着距离 ' + K.stlR + ' 米直接落空');
       }
       if (g.sk) return out('ok', '技能掏球', me.arch.skill.name + '：必定掏下');
-      const win = mv && rd.windowEnd > 0 ? '招式进行到 ' + pc(mv.t / mv.T) + '，露球窗口 ' + pc(rd.windowStart / mv.T) + '–' + pc(rd.windowEnd / mv.T) : '';
+      const win = mv && rd.windowEnd > 0 ? '招式进行到 ' + pc(g.u) + '，露球窗口 ' + pc(rd.windowStart / mv.T) + '–' + pc(rd.windowEnd / mv.T) : '';
       const fac = '抢断 ' + Math.round(me.r.stl * 99) + ' · 控球 ' + Math.round(sh.r.hnd * 99) + (g.finishing ? ' · 上篮护球公式' : ' · 基础 ' + pc(g.base))
         + (Math.abs(g.pick - 1) > 0.005 ? ' · 扒窃 ×' + g.pick.toFixed(2) : '') + (Math.abs(g.tight - 1) > 0.005 ? ' · 紧密运球 ×' + g.tight.toFixed(2) : '')
         + (rd.safe ? ' · 安全招式 −' + pc(K.stlSafe) : rd.timed ? ' · 露球时机 +' + pc(da.type === 'fake' ? K.stlTimed : K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove)) : '')
@@ -5848,7 +5848,7 @@
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
           const chance = ch * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1), cap = ch === 99 ? chance : clamp(chance, 0, finishing ? K.stlFinMax : K.stlMax), roll = rnd();
-          if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def') });
+          if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), u: da && da.T ? da.t / da.T : 0 });
           if (roll < cap) {
             a.poked = true;
             const stTier = da && da.type === 'move' ? 2 : 1;
