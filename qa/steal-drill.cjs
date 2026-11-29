@@ -47,6 +47,13 @@ assert(all.filter((e) => e.cat === 'phys').every((e) => /[\d.]+ 米/.test(e.det)
 assert(all.some((e) => e.why === '没在露球窗口' || e.why === '安全招式护球'), 'move timing reported');
 console.log('steal drill OK', all.length, 'reps');
 
+// 连续假投：电脑持球人一直假投，伸手时诊断写出“假投中 · 连续 ×N”和假投加成
+const fk = run('fake', 'front', [0, 0.03, 0.06, 0.09, 1.8, 1.83, 1.86, 1.89], { cfg: { every: 0.9, dur: 3 } });
+assert(fk.some((e) => /假投中/.test(e.name)), 'fake drill reaches land during the pump fake');
+assert(fk.some((e) => /假投 \+\d+%/.test(e.det)), 'fake drill shows the pump-fake bonus');
+assert(fk.some((e) => /连续 ×3/.test(e.name)), 'fake drill shows the fake chain');
+console.log('fake drill OK', fk.map((e) => e.cat).join(' '));
+
 const C = gm.drillCfg('steal'); gm.drillRep();
 assert.equal(gm.drillCfg('steal'), C, 'drill settings object survives restarts');
 C.gap = 0.7; gm.drillRep(); assert.equal(G.train.dr.rep.C.gap, 0.7, 'slider edits reach the next rep');

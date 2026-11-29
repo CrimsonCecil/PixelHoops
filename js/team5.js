@@ -699,7 +699,7 @@
     const home = tl.indexOf(o.home) >= 0 ? o.home : 'LAL', away = tl.indexOf(o.away) >= 0 && o.away !== home ? o.away : home === 'BOS' ? 'LAL' : 'BOS';
     const hum = o.human == null ? 0 : o.human;
     for (const k in T) delete T[k];
-    Object.assign(T, { on: true, qlen: o.qlen || 300, diff: o.diff == null ? 1 : o.diff, hum: hum, time: 0, q: 1, phase: 'tip', phaseT: 0, dir: [1, -1], gclock: o.qlen || 300, sclock: 24, off: 0,
+    Object.assign(T, { on: true, qlen: o.qlen || 300, diff: o.diff == null ? 1 : o.diff, hum: hum, time: 0, gt: 0, q: 1, phase: 'tip', phaseT: 0, dir: [1, -1], gclock: o.qlen || 300, sclock: 24, off: 0,
       possT: 0, holdT: 0, trans: false, transT: -9, floats: [], banner: null, ctl: null, prev: {}, R: null, E: {}, aDown: null, yDown: null, bDown: null, icon: false, qPass: null, c2: null, ps: null, pick: null, dbl: null, help: null,
       adj: o.r5adj || null, lastPass: null, next: null, inb: null, tipW: -1, tipAt: -9, tipWin: -1, winner: -1, over: false, endPend: false, cam: CAMS, keyLog: [], passLog: [], lostPass: null, subEv: [], subQ: [], subPend: null, autoSub: true,
       cnt: { poss: 0, trans: 0, passes: 0, picks: 0, iconP: 0, passQ: 0, iconS: 0, switches: 0, autoSw: 0, subs: 0, viol: 0, oob: 0, tov: 0, steals: 0, intc: 0, dbl: 0, charge: 0, fumble: 0, veto: 0, cutSeen: 0, cutBlind: 0, cutBest: 0, alley: 0, lob: 0, bounce: 0, skip: 0, helps: 0, scrSw: 0 }, catchN: {} });
@@ -2582,7 +2582,7 @@
   function rules(dt) {
     const b = G.ball, h = holder();
     if (T.phase === 'live') {
-      T.gclock -= dt;
+      T.gclock -= dt; T.gt = (T.gt || 0) + dt;
       if (b.state !== 'shot') G.shotClock -= dt;
       if (h) T.holdT += dt;
       if (T.trans && (T.time - T.transT > 7 || (h && h.y > 7))) T.trans = false;
