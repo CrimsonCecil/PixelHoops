@@ -2313,6 +2313,7 @@
         if (g.s === 'stun') return out('phys', '他还没站稳', '防守人还在上一下的硬直里，这一下不算');
         if (g.s === 'air') return out('phys', '他在起跳', '防守人起跳封盖时不吃晃');
         if (g.s === 'face') return out('phys', '面框不晃人', '背身面框只是转身，不走晃人判定');
+        if (g.s === 'uu') return out('phys', '上下步不晃人', '上下步靠骗起防守人后的出手加成，不走晃人判定');
         if (g.s === 'none' || g.ch == null) return out('phys', '没人可晃', '');
         if (g.reach) return out('rate', '他伸手了也没晃到', '控球偏低，防守人伸手落空也没被晃（' + fac + '）', g.ch);
         if (g.read || g.pred >= 0.6) return out('read', (g.read ? '被读到了 ' : '套路被摸清 ') + pc(g.ch), (g.read ? '电脑读招系数 ×' + g.rdK.toFixed(2) : '同样的套路电脑已见过，摸清 ' + pc(g.pred)) + '，本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' > ' + pc(g.ch) + '（' + fac + '）', g.ch);
@@ -5271,7 +5272,7 @@
     const count = linked ? prev.count + 1 : 1;
     pl.dribbleCombo = { count: count, shown: count, last: G.time, name: pl.action.name, end: null };
     sfx('squeak');
-    if (kind === 'uu') { float(M.name, pl, '#f6efe0', 1); return; }
+    if (kind === 'uu') { const dg = mvDg(pl); if (dg) dg.s = 'uu'; float(M.name, pl, '#f6efe0', 1); return; }
     if (kind === 'stepback' && skOf(pl, 'luka') && !df.off && dd < 2.4) pl.sk.win = G.time + M.T + 1.0;
     if (kySk) { fireSkill(pl); pl.sk.ky = G.time + M.T + 1.6; }
     moveDefense(pl, kind, dx, dy, { cb, CBk, kySk, PS, M, rep, X, MT, hnd });
