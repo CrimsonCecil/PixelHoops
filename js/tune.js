@@ -49,7 +49,7 @@
     [/^ps(Ch|Si|Po|Sl|Pu)(Su|Open)$/, 'ai', '球员个性', '1v1'], [/^ps(Ch|Si|Po|Sl|Pu)/, 'ai', '球员个性'], [/^aiSty5$/, 'ai', '球员个性', '5v5'], [/^aiPo/, 'ai', '球员个性'],
     [/^aiSu/, 'ai', '进攻决策', '1v1'],
     [/^ai(Df|Rx|Gap|Jmp|Stl|Tip)/, 'ai', '防守反应'], [/^ai(Rel|Dec|Open|W|Post|Pb|Pull|Fake|Clk|Mv|Dv)/, 'ai', '进攻决策'],
-    [/^fxT\dSh$/, 'pace', '震屏'], [/^fxWin/, 'pace', '特效', '1v1'], [/^fx/, 'pace', '特效'], [/^rp/, 'pace', '回放', '1v1'], [/^cam/, 'pace', '镜头', '1v1'],
+    [/^fxT\dSh$/, 'pace', '震屏'], [/^fxWin/, 'pace', '特效', '1v1'], [/^fx/, 'pace', '特效'], [/^rpCt/, 'pace', '回放', 'both'], [/^rp/, 'pace', '回放', '1v1'], [/^cam/, 'pace', '镜头', '1v1'],
     [/^(prevRun)$/, 'fin', '脚步与起跳', '1v1'], [/^(ctDbl|ctBlkD)$/, 'ct', '封堵对抗', '5v5'],
     [/^shotClock$/, 'pace', '时长与规则', '1v1'],
     [/^(foul|ft)/, 'pace', '犯规与罚球', '1v1'],

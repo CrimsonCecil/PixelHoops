@@ -712,7 +712,7 @@
       if (PH.TAPE) PH.TAPE.record(Gm, R0[R0.length - 1], { score: T5.tm.map(t => t.score), phase: T5.phase, gclock: T5.gclock, off: T5.off, q: T5.q });
       while (R0.length && R0[0].t < Gm.time - 6) R0.shift();
       const mk = Gm.thruMk;
-      if (mk && mk !== S.seen && Gm.time - mk.t < 0.5) {
+      if (mk && mk !== S.seen && Gm.time - mk.t < (mk.k === 'ct' ? 3 : 0.5)) {
         S.seen = mk;
         const dir = T5.dir[mk.off]; S.mk = Object.assign({}, mk, { x: dir * mk.y, y: -dir * mk.x });
       }
