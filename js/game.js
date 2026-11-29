@@ -419,6 +419,9 @@
     ['poStrideBackSp', 'shot', '背身后仰 撤步速度', 3.8, 0, 12, 0.1, '米/秒'],
     ['poStrideFrontT', 'shot', '前转身跳投 跨步时长', 0.28, 0.15, 0.8, 0.01, '秒'],
     ['poStrideFrontSp', 'shot', '前转身跳投 跨步速度', 3.8, 0, 12, 0.1, '米/秒'],
+    ['poCarry', 'shot', '背打转投 接续招式进度', 1, 0, 1, 0.05, '越大背打转身途中长推转投篮时，跨步越多地接着招式已转过的进度走、越不顿；0 = 旧版从头再转一次'],
+    ['poCarryMax', 'shot', '背打转投 接续进度上限', 0.7, 0, 0.95, 0.05, '越大转投时最多能接续的跨步比例越高、出手越早；比例'],
+    ['poMeterEarly', 'shot', '背打跨步 投篮条立即出现', 1, 0, 1, 1, '开：按下 / 转投那一刻就出投篮条，跨步时间算进条里；0 = 旧版跨步完才出条'],
     ['poStrideCost', 'stam', '背打跨步 体力消耗', 2, 0, 10, 0.1, '体力：每次跨步收球'],
     ['poFakeT', 'shot', '背身假投 收势时长', 0.18, 0.05, 0.5, 0.01, '秒：梦幻舞步加快收势'],
     ['poBlendT', 'shot', '背打动作 衔接混合', 0.1, 0.05, 0.2, 0.01, '秒：转身 / 跨步 / 假投的朝向和姿态衔接'],
@@ -2773,6 +2776,7 @@
   // 招牌动作单独能力：勾手 / 抛投 / 后仰（不常用这招的人命中率就低）
   function sigOf(pl, k) { return pl.r[k] != null ? pl.r[k] : 0.4; }
   // 勾手射程：能力决定多远还能稳定勾手，超出后按米衰减（穆托姆博这类只在篮下勾）
+  function hA0(pl) { return Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x); }
   function hookRng(pl) { return K.hkRng0 + K.hkRngS * sigOf(pl, 'hook'); }
   function hookFall(pl, d) { return clamp(1 - K.hkFall * Math.max(0, d - hookRng(pl)), K.hkFallLo, 1); }
   // 主动掏球倾向：盖帽远强于抢断的护框者少伸手；arch.tend.stl 可单独指定
@@ -3924,6 +3928,17 @@
         const side = a.postSide || a.latS, h = q.h;
         a.stride = { kind, T, distance, side, f0: pl.face, dx: kind === 'Spin' ? -h.y * side * 0.75 + h.x * 0.66 : h.x * (kind === 'Back' ? -1 : 1), dy: kind === 'Spin' ? h.x * side * 0.75 + h.y * 0.66 : h.y * (kind === 'Back' ? -1 : 1) };
         a.ideal += T; a.jT += T; pl.vx = pl.vy = 0;
+        // 背打转身招式途中长推转投篮：跨步接着招式已转过的进度走，不从头再转一次（不顿、出手更早）
+        const C = pl.strideCarry, ck = C && (C.kind === 'postspin' ? 'Spin' : C.kind === 'postdrop' ? 'Front' : null);
+        if (K.poCarry > 0 && ck === kind) {
+          const u0 = clamp(C.t / Math.max(0.01, C.T), 0, K.poCarryMax) * K.poCarry, e = T * u0;
+          if (e > 0.001) {
+            const w = sm(u0), tgt = v === 'spinfade' ? hA0(pl) + a.postSide * 0.5 : kind === 'Front' ? hA0(pl) : null;
+            if (tgt == null) a.stride.f0 = pl.face + side * Math.PI * w;
+            else if (w < 0.95) { const dT = Math.atan2(Math.sin(tgt - pl.face), Math.cos(tgt - pl.face)); a.stride.f0 = pl.face - dT * w / (1 - w); }
+            a.t = a.carry = e;
+          }
+        }
         spendStamina(pl, K.poStrideCost * ST.cost * stamK(pl));
         moveDefense(pl, kind === 'Front' ? 'postdrop' : 'postspin', a.stride.dx, a.stride.dy, { PS, MT: T });
       }
@@ -3953,10 +3968,11 @@
     if (!a.skill) { const S = gsk(pl, 'shot') || postS; if (S && S.trig !== 'middleHook' && (!S.v || S.v.indexOf(v) >= 0) && (S.type === 'post' ? postOk(pl) : gTrig(pl, S, df) && gZone(pl, S, three, d))) a.skill = S.id; }
     if (a.skill && !a.softSkill) { if (relo) { fireSkill(pl); pl.sk.rayMoveT = -Infinity; } G.ball.lastSk = { id: pl.id, sk: a.skill }; }
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
-    const mT0 = a.stride ? a.stride.T : 0, mSp = TI + 0.12;
-    a.meter = { v: 0, t0: mT0, span: mSp, ideal: TI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : contestOf(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
+    // 背打跨步投篮：投篮条在按下 / 转投那一刻就出现，跨步时间算进条里（poMeterEarly = 0 还原成跨步完才出条）
+    const early = !!a.stride && K.poMeterEarly > 0, mT0 = a.stride ? (early ? a.t : a.stride.T) : 0, mTI = early ? a.ideal - a.t : TI, mSp = mTI + 0.12;
+    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : contestOf(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
-    pl.action = a; pl.post = false; pl.animT = 0;
+    pl.action = a; pl.post = false; pl.animT = a.carry || 0;
     if (!a.postOrigin && !a.skill && v !== 'set' && v !== 'pullup') float(V.name, pl, '#f6efe0', 1);
   }
   // ---------- 终结：收球(0 步) + 两步 + 起跳（FIBA/NBA 收球后可走两步） ----------
@@ -5284,6 +5300,7 @@
               pl.vx = (clamp(pl.x + pl.vx * dt, Math.min(pl.x, -XL), Math.max(pl.x, XL)) - pl.x) / dt;
               pl.vy = (clamp(pl.y + pl.vy * dt, Math.min(pl.y, Y0), Math.max(pl.y, Y1)) - pl.y) / dt;
             }
+            if (K.poMeterEarly > 0) a.meter.v = Math.max(0, (a.t - a.meter.t0) / a.meter.span);
             s.moving = true; return;
           }
           if (!s.done) { pl.vx = pl.vy = 0; s.done = true; }
@@ -5765,7 +5782,9 @@
         if (rs.post) { pl.post = true; pl.postMove = rs.follow; }
         const si = a.kind === 'uu' ? Object.assign({}, inp, { mx: a.dx, my: a.dy }) : inp;
         const variant = rs.post || a.kind === 'uu' && a.mv === 'uuForward' ? null : a.kind === 'stepback' || a.mv === 'uuBack' ? 'stepback' : 'pullup';
+        pl.strideCarry = rs.post && pl.action === a && (a.kind === 'postspin' || a.kind === 'postdrop') ? { kind: a.kind, t: a.t, T: a.T } : null;
         tryStart(pl, si, { a1: true }, variant);
+        pl.strideCarry = null;
         if (pl.action !== a) {
           pl.buf = pl.ib = null; pl.cd = 0; pl.mvEndT = pl.lastMoveT = G.time;
           pl.vx = pl.vy = pl.vz = pl.z = pl.speed = 0;
@@ -9057,6 +9076,9 @@
     poStrideBackSp: ['背身后仰 撤步速度', '越大后仰撤步退得越远；米/秒'],
     poStrideFrontT: ['前转身跳投 跨步用时', '越大出手前跨步越慢、迈得越远；秒'],
     poStrideFrontSp: ['前转身跳投 跨步速度', '越大出手前跨步迈得越远；米/秒'],
+    poCarry: ['背打转投 接续招式进度', '越大背打转身途中转投篮时越接着已转过的部分走，越不顿；比例，0 = 从头再转'],
+    poCarryMax: ['背打转投 接续进度上限', '越大转投时能接续的招式进度越多，出手越早；比例'],
+    poMeterEarly: ['背打跨步 投篮条立即出现', '开：按下就出投篮条（含跨步时间）；0 = 跨步完才出条'],
     poStrideCost: ['背打跨步 基础耗体', '越大背打跨步收球耗体越多；点，另乘动作耗体倍数'],
     poFakeT: ['背身假投 收势用时', '越大背身假投收势越慢；秒，梦幻舞步可缩短'],
     poBlendT: ['背打动作 衔接平滑时间', '越大动作间朝向与姿态衔接越缓；秒'],
