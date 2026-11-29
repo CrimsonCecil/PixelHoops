@@ -60,3 +60,15 @@ G.train.role = 'block'; gm.applyTrain(); gm.trainReset();
 assert.equal(G.players.length, 2, 'receiver leaves outside the pass drill');
 for (let i = 0; i < 120; i++) gm.tick(dt, () => gm.t5.zeroInp());
 console.log('drill settings + receiver OK');
+
+// 假人跟防 / 全力防守模式切到截传训练：接球人不跑假人 AI（以前找不到对位人报错）
+for (const dummy of ['follow', 'block', 'ai']) {
+  G.train.role = 'off'; G.train.dummy = dummy; gm.applyTrain();
+  G.train.role = 'pass'; G.train.drills.pass = Object.assign({}, gm.DRILLS.pass.cfg); gm.applyTrain(); gm.trainReset();
+  for (let i = 0; i < 60 * 4; i++) gm.tick(dt, () => gm.t5.zeroInp());
+}
+G.train.dummy = 'stand';
+// 侧翼传侧翼：传球人在对面侧翼
+G.train.drills.pass = Object.assign({}, gm.DRILLS.pass.cfg, { from: 'wing', to: 'wing' }); gm.drillRep();
+assert(G.players[1].x * G.players[2].x < 0 && Math.abs(G.players[1].x) > 4, 'wing-to-wing passer stands on the opposite wing');
+console.log('dummy modes + wing-to-wing OK');
