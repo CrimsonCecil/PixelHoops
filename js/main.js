@@ -1534,6 +1534,25 @@
       h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '');
       return h;
     },
+    pass(C, me, dm) {
+      let h = '<p class="tnote">电脑持球反复传给接球人，你移动到线路上截球（靠近球就自动判定，跟 3V3 规则一样）。每回合结束告诉你没截到的原因：<b style="color:#ffd24a">截下概率没过</b>（够到球但概率没过）、<b style="color:#ff8a5a">没够到</b>（离球太远 / 球从头顶过 / 硬直中）。按 R 立即重来。</p>';
+      h += dcSeg('传球方式', C, 'kind', [['chest', '胸前传球'], ['bounce', '击地传球'], ['lob', '高吊传球'], ['mix', '随机']]);
+      h += dcSeg('传球人位置', C, 'from', [['top', '弧顶'], ['wing', '侧翼']]);
+      h += dcSeg('接球人位置', C, 'to', [['wing', '侧翼'], ['corner', '底角'], ['post', '低位'], ['top', '弧顶']]);
+      h += dcSeg('哪一侧', C, 'side', [['L', '左侧'], ['R', '右侧']]);
+      h += dcSeg('我的站位', C, 'pos', [['deny', '贴近接球人'], ['lane', '线路中间'], ['help', '篮下协防']]);
+      h += dcSld('偏离线路（米）', C, 'gap', 0, 2.5, 0.1, m1, '你的起始位置离传球线路多远（往篮筐那侧）');
+      h += dcSld('每回合准备时间（秒）', C, 'prep', 0.4, 3, 0.1, m1, '摆好位置后多久传球');
+      h += dcSld('传球随机延迟（秒）', C, 'jit', 0, 2, 0.1, m1, '越大传球时机越难预判');
+      h += selArch('传球球员', dm.arch.key, 'cpuarch');
+      h += sld('传球人传球准确', () => dm.tendency ? dm.tendency.accuracy : 0.69, (v) => { if (dm.tendency) dm.tendency.accuracy = v; }, 0, 1, 0.01, A99, '越大球越快越准、你的够球范围越小');
+      h += selArch('接球球员', C.rcv, 'dc-rcv');
+      h += selArch('我（防守）', me.arch.key, 'myarch');
+      h += sld('我的抢断', () => me.r.stl, (v) => { me.r.stl = v; }, 0, 1, 0.01, A99, '越大够球范围越大、截下概率越高');
+      h += sld('我的传球预判', () => me.tendency ? me.tendency.read : 0.67, (v) => { if (me.tendency) me.tendency.read = v; }, 0, 1, 0.01, A99, '越大够球范围越大、截下概率越高');
+      h += sld('我的身高（米）', () => me.h, (v) => { me.h = v; }, 1.7, 2.25, 0.01, m2, '越高越够得到高吊球');
+      return h;
+    },
     dribble(C, me, dm) {
       let h = '<p class="tnote">你持球，电脑按正常防守贴着你。每做一个运球动作都告诉你结果：<b style="color:#7dff8a">过掉了</b>（晃开 / 晃晕 / 晃飞 / 晃倒，或直接突破过去）、<b style="color:#ffd24a">晃开率没过</b>（进了判定但概率没过）、<b style="color:#9aa3c0">被读到</b>（电脑读到了你的套路）、<b style="color:#ff8a5a">不在判定里</b>（离太远 / 他还在硬直 / 他在起跳）。过掉、丢球、出手或时间到自动重来，按 R 立即重来。晃人参数在调参台「晃人」组。</p>';
       h += dcSeg('起步位置', C, 'side', [['L', '左侧'], ['M', '正面'], ['R', '右侧']]);
@@ -1650,6 +1669,8 @@
     const sk = e.target.getAttribute && e.target.getAttribute('data-sel'), v = e.target.value;
     if (sk === 'cpuarch') copyArch(G.players[1], v);
     else if (sk === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
+    else if (sk && sk.startsWith('dc-')) GM.drillCfg(TR.role)[sk.slice(3)] = v;
+    if (sk && GM.drillOf()) GM.drillRep();   // 换人后立刻重开回合，面板读到新球员的传球倾向
     if (sk) { PH.audio.play('ui'); buildPanel(); }
     if (e.target.blur) e.target.blur(); });
   $('tr-body').addEventListener('click', (e) => {

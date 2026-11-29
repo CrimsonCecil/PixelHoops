@@ -16,10 +16,6 @@
   const shooter = (p) => p.r.three > 0.77 && p.r.three >= p.r.lay - 0.15;
   const canScreen = (p) => !p.off && !p.action && !p.stun && p.z < 0.05 && !p.hasBall;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-  const rating = (p, key, fallback) => {
-    const r = PH.R5, row = r && r.P[p.arch.key];
-    return (row && row[r.F.indexOf(key)] || fallback) / 100;
-  };
   const position = (a) => a.pos.endsWith('后卫') ? '后卫' : a.pos === '中锋' || a.pos === '大前锋' ? '内线' : '锋线';
   function matchups() {
     const off = teams(G.off), def = teams(1 - G.off);
@@ -152,9 +148,7 @@
     const players = o.slots.map((s, i) => {
       const tm = i < 3 ? 0 : 1, p = A.makePlayer(i, s.arch, s.role === 'cpu' || s.role === 'waiting' ? 'cpu' : 'p1', GM.TEAMS[tm]);
       p.tm = tm; p.ring = i === o.local;
-      const passIQ = rating(p, 'piq', 70), vision = rating(p, 'vis', 54);
-      p.tendency = { pass: (passIQ + vision) / 2, passIQ, accuracy: rating(p, 'pac', 69), vision,
-        move: rating(p, 'iq', 60), help: rating(p, 'hlp', 71), read: rating(p, 'ppc', 67), shot: rating(p, 'siq', 70) };
+      p.tendency = A.passTend(p);
       p.nextCut = 1 + i % 3; return p;
     });
     Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, cnt: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, inputs: {}, request: null });
@@ -295,10 +289,9 @@
     if (!to || from === to || !from.hasBall || from.action || from.stun > 0 || G.phase !== 'live') return false;
     const pocket = A.legendPocket(from, to), LK = GM.K;
     if (pocket) kind = 'bounce';
-    const b = G.ball, t = from.tendency, d = dist(from, to), profile = A.passProfiles[kind];
-    const duration = Math.max(0.22, d / (profile.v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass)));
-    const difficulty = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1;
-    const error = (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * difficulty * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * A.rnd()) * (pocket ? LK.lgNashError : 1);
+    const b = G.ball, t = from.tendency, d = dist(from, to);
+    const duration = A.passTime(from, d, kind);
+    const error = A.passErr(from, d, kind) * (pocket ? LK.lgNashError : 1);
     const angle = A.rnd() * Math.PI * 2;
     const lead = duration * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0);
     const badgeState = PH.B5 ? PH.B5.passState(from, to, kind) : null;
@@ -332,13 +325,10 @@
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
     if (u > 0.12) {
       const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && b.z <= p.z + p.h + 0.35), b);
-      const reach = d && (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (PH.B5 ? PH.B5.reachK(d, from) : 1);
+      const reach = d && A.passReach(d, from, kind);
       if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
         (P.tried || (P.tried = new Set())).add(d.id);
-        const V = PH.T5 && PH.T5.TV;
-        const lx = P.tx - P.x, ly = P.ty - P.y, along = clamp(((d.x - P.x) * lx + (d.y - P.y) * ly) / (lx * lx + ly * ly || 1), 0, 1);
-        const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
-        const first = { d, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
+        const first = A.passCatchCh(P, d, reach);
         if (PH.B5) PH.B5.passChance(P.badgeState, first);
         P.int = first;
         if (A.rnd() < first.ch) {

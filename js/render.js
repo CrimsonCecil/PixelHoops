@@ -2421,6 +2421,7 @@
     const b = G.ball, foc = G.focus, F = G.fx;
     offsetX3 = offsetY3 = 0;
     cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
+    if (G.drCamB && !RP) cam.F /= 1 + G.drCamB;   // 截传训练：传球人和接球人离得远时拉广（只缩焦距，机位和俯角不变）
     // 特写：镜头沿视线朝高光点推近（目标点在画面中位置基本不变、被放大），同时横向对准
     const cz = G.cz;
     if (czAim) { czAim = false; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }

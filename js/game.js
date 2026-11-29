@@ -2094,6 +2094,7 @@
     if (G.mode !== 'train') return;
     const T = G.train, d = G.players[1], me = G.players[0];
     d.ctrl = 'cpu'; d.ring = false;
+    if (G.players.length > 2 && !(DRILLS[T.role] && DRILLS[T.role].extra)) G.players.length = 2;
     if (T.role === 'def' || DRILLS[T.role]) { d.dummy = false; d.off = false; d.D = null; }
     else {
       d.dummy = true; d.off = T.dummy === 'none';
@@ -2351,6 +2352,98 @@
     },
   };
   function sh0(id) { const a = G.players[id].action; return !!(a && !a.done); }
+
+  // 截传训练：电脑持球反复传给接球人，我在线路上截；每次告诉你是截下概率没过，还是物理上没够到（离球太远 / 球从头顶过 / 硬直中）
+  //   传球飞行、够球范围和截下概率跟 3V3 半场同一套（passTime / passErr / passReach / passCatchCh + 截传、穿针引线徽章），只多记诊断
+  const PASS_SPOT = { top: [0, 5.2], wing: [5.5, 8.1], corner: [6.75, 12.1], post: [2.3, 11.4] };
+  const PASS_NAME = { chest: '胸前传球', bounce: '击地传球', lob: '高吊传球' };
+  function passTendOf(p) { if (!p.tendency || p.tendency.key !== p.arch.key) p.tendency = Object.assign(passTend(p), { key: p.arch.key }); return p.tendency; }
+  DRILLS.pass = {
+    name: '截传训练', off: 1, extra: true, chNote: ['够到球的', '截下概率'],
+    cfg: { kind: 'chest', from: 'top', to: 'wing', side: 'L', pos: 'deny', gap: 0.6, prep: 1.0, jit: 0.8, rcv: 'curry' },
+    cats: [['ok', '断到了', '#7dff8a', '断到'], ['rate', '截下概率没过', '#ffd24a', '概率'], ['phys', '没够到', '#ff8a5a', '物理']],
+    pick: (C) => C.kind === 'mix' ? ['chest', 'bounce', 'lob'][(rnd() * 3) | 0] : C.kind,
+    place(C, o, d, R) {
+      let rc = G.players[2];
+      const key = ARCH[C.rcv] ? C.rcv : o.arch.key;
+      if (!rc || rc.arch.key !== key) rc = G.players[2] = makePlayer(2, key, 'cpu', o.team);
+      for (const k of ['jersey', 'shorts', 'shoe', 'trim', 'ringCol']) rc.col[k] = o.col[k];   // 跟传球人同队球衣
+      const sg = C.side === 'R' ? 1 : -1, T0 = PASS_SPOT[C.to] || PASS_SPOT.wing;
+      let F0 = PASS_SPOT[C.from] || PASS_SPOT.top, fs = C.to === 'wing' && C.from === 'wing' ? -sg : sg;
+      if (C.from === 'top' && C.to === 'top') F0 = PASS_SPOT.wing;
+      Object.assign(rc, { x: T0[0] * sg, y: T0[1], z: 0, vx: 0, vy: 0, vz: 0, action: null, stun: 0, hasBall: false, off: false, dummy: true, ring: false, stance: false, post: false });
+      o.x = F0[0] * fs; o.y = F0[1]; o.hasBall = true; o.hand = o.arch.lefty ? -1 : 1; o.handX = 0.33 * o.hand; o.stance = false; o.post = false;
+      o.face = Math.atan2(rc.y - o.y, rc.x - o.x); rc.face = Math.atan2(o.y - rc.y, o.x - rc.x);
+      const lx = rc.x - o.x, ly = rc.y - o.y, l = Math.hypot(lx, ly) || 1, ux = lx / l, uy = ly / l;
+      let nx = -uy, ny = ux; if (nx * (HOOP.x - o.x) + ny * (HOOP.y - o.y) < 0) { nx = -nx; ny = -ny; }   // 侧移方向：线路靠篮筐那侧
+      const P = C.pos === 'lane' ? [o.x + lx * 0.5, o.y + ly * 0.5]
+        : C.pos === 'help' ? [rc.x + (HOOP.x - rc.x) / (Math.hypot(HOOP.x - rc.x, HOOP.y - rc.y) || 1) * 2.2, rc.y + (HOOP.y - rc.y) / (Math.hypot(HOOP.x - rc.x, HOOP.y - rc.y) || 1) * 2.2]
+        : [rc.x - ux * 1.1, rc.y - uy * 1.1];
+      d.x = clamp(P[0] + nx * C.gap, -7.3, 7.3); d.y = clamp(P[1] + ny * C.gap, 0.4, 13.4); d.face = Math.atan2(o.y - d.y, o.x - d.x);
+      d.stance = false; d.post = false;
+      passTendOf(o); passTendOf(d); passTendOf(rc);
+      R.jit = rnd() * C.jit;
+    },
+    spec() { return {}; },
+    watch(R, dt) {
+      const from = G.players[this.off], me = G.players[1 - this.off], rc = G.players[2], b = G.ball, t = G.time - R.t0;
+      if (!rc) return;
+      if (!R.P) {
+        if (t < R.C.prep + R.jit || !from.hasBall || from.action || from.stun > 0) return;
+        const kind = R.kind, d0 = Math.hypot(rc.x - from.x, rc.y - from.y), duration = passTime(from, d0, kind), error = passErr(from, d0, kind), angle = rnd() * Math.PI * 2;
+        from.hasBall = false; from.face = Math.atan2(rc.y - from.y, rc.x - from.x);
+        R.P = { from, to: rc, kind, x: b.x, y: b.y, z: Math.max(0.6, b.z), t: 0, duration, error, d0, tx: rc.x + Math.cos(angle) * error, ty: rc.y + Math.sin(angle) * error };
+        Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false, selfAlley: null });
+        R.dg = { gap: Infinity, high: Infinity, hz: 0, stun: false, x: null };
+        sfx('pass'); return;
+      }
+      const P = R.P; if (P.end) return;
+      P.t += dt;
+      const u = Math.min(1, P.t / P.duration), pr = PASS[P.kind], px = b.x, py = b.y;
+      const dx = rc.x - P.tx, dy = rc.y - P.ty, corr = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
+      if (u < 0.82) { P.tx += dx * corr; P.ty += dy * corr; }
+      b.x = P.x + (P.tx - P.x) * u; b.y = P.y + (P.ty - P.y) * u; b.z = passHeight(P.kind, P.z, pr.tz, pr.ap, u);
+      b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
+      if (P.kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; sfx('bounce'); }
+      const g = R.dg;
+      if (u > 0.12 && !me.off) {
+        const BK = PH.B5 && PH.B5.passK ? PH.B5.passK(me, from) : null, reach = passReach(me, from, P.kind, BK ? BK.r : 1), dd = Math.hypot(me.x - b.x, me.y - b.y) - reach;
+        if (b.z > me.z + me.h + 0.35) { if (dd < g.high) { g.high = dd; g.hz = b.z; g.top = me.z + me.h + 0.35; } }
+        else if (me.stun > 0) { if (dd < 0) g.stun = true; }
+        else {
+          if (dd < g.gap) { g.gap = dd; g.reach = reach; }
+          if (dd < 0 && !g.x) {
+            const f = passCatchCh(P, me, reach), c0 = f.ch;
+            if (BK) f.ch = Math.max(f.ch * BK.ch, f.ch * BK.min);
+            const roll = rnd();
+            g.x = { ch: f.ch, c0, roll, lane: f.lane, reach, bk: BK };
+            if (roll < f.ch) {
+              G.stats[me.id].stl++; G.stats[from.id].tov++;
+              passIntercept(me, null); pickup(me, 'intercept'); vo(me, 'steal', 'pri');
+              P.end = 'int'; return;
+            }
+          }
+        }
+      }
+      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; }
+    },
+    judge(R, t) {
+      const C = R.C, P = R.P, me = G.players[1 - this.off];
+      if (!P) return t > C.prep + C.jit + 3 ? { cat: 'skip', why: '' } : null;
+      if (!P.end) return t > C.prep + C.jit + 6 ? { cat: 'skip', why: '' } : null;
+      const g = R.dg, x = g.x, pc = (v) => Math.round(v * 100) + '%', cm = (v) => Math.max(0, Math.round(v * 100)) + ' 厘米';
+      const name = (PASS_NAME[P.kind] || P.kind) + ' · ' + P.d0.toFixed(1) + ' 米' + (P.end === 'catch' ? ' · 接到了' : '');
+      const bk = x && x.bk && (x.bk.ti || x.bk.tn) ? ' · 徽章 ×' + (x.bk.ch).toFixed(2) : '';
+      const fac = x ? '离线路 ' + x.lane.toFixed(2) + ' 米 / 够球范围 ' + x.reach.toFixed(2) + ' 米 · 抢断 ' + Math.round(me.r.stl * 99) + ' · 传球预判 ' + Math.round(me.tendency.read * 100) + ' · 传球准确 ' + Math.round(P.from.tendency.accuracy * 100) + bk : '';
+      const out = (cat, why, det, ch) => ({ cat, why, det, ch, name });
+      if (P.end === 'int') return out('ok', '断到了 ' + pc(x.ch), '本次截下概率 ' + pc(x.ch) + '（' + fac + '）', x.ch);
+      if (x) return out('rate', '截下概率没过 ' + pc(x.ch), '够到球了，本次截下概率 ' + pc(x.ch) + '，随机 ' + pc(x.roll) + ' > ' + pc(x.ch) + ' 没截下（' + fac + '）', x.ch);
+      if (g.stun) return out('phys', '硬直中够不到', '球飞过你够球范围时你还在硬直里，不判定截传');
+      if (g.high < 0 && g.high <= g.gap) return out('phys', '球从头顶过去', '球离地 ' + g.hz.toFixed(2) + ' 米，高过你能够到的 ' + g.top.toFixed(2) + ' 米（身高 + 0.35 米），不判定截传');
+      if (!isFinite(g.gap)) return out('phys', '没够到', '整个传球过程你都够不到球');
+      return out('phys', '没够到 ' + cm(g.gap), '离球最近还差 ' + cm(g.gap) + '（够球范围 ' + g.reach.toFixed(2) + ' 米 = 传球预判、抢断、传球人准确共同决定）');
+    },
+  };
 
   // 过人训练：我持球，电脑按正常防守 AI 贴防；每个运球动作都告诉你晃没晃开、为什么（晃开率没过 / 被读到 / 不在判定里）
   //   诊断只读 moveDefense 每次走到了哪一步，不改任何判定和随机数
@@ -8182,6 +8275,7 @@
     const inps = ps.map((p) => {
       if (G.tips && G.tips.s[p.id]) return tipsInput(p);
       if (DR && p.id === DR.off && p.ctrl === 'cpu') return drillInput(p);
+      if (p.id > 1) return zeroInp();   // 截传训练的接球人：脚本摆位，不跑 1V1 假人 / AI
       if (G.phase === 'ft' && !ftLane(p) && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
       if (p.ctrl === 'cpu') return p.dummy ? dummyInput(p, dt) : aiInput(p, dt);
       // V4.1 手柄进攻键位（X 投篮 / Y 扣篮）只在持球（或自己的出手动作还没结束）时用；投完篮、散球、抢板时和防守方一致：Y = 起跳抢板 a1、X = 抢断 / 鱼跃扑球 a2
@@ -8261,9 +8355,11 @@
     for (const f of G.floats) f.t += dt; while (G.floats.length && G.floats[0].t > 1.3) G.floats.shift();
     if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
     // 相机
-    const b = G.ball, cp = G.cel && G.phase === 'dead' && G.time >= G.cel.t0 - 0.4 ? ps[G.cel.id] : null, fx = cp ? cp.x : b.state === 'held' ? ps[b.holder].x : b.x, fy = cp ? cp.y : b.state === 'held' ? ps[b.holder].y : Math.min(b.y, 9, Math.min(ps[0].off ? 99 : ps[0].y, ps[1].off ? 99 : ps[1].y) + 4.2);
+    const b = G.ball, cp = G.cel && G.phase === 'dead' && G.time >= G.cel.t0 - 0.4 ? ps[G.cel.id] : null, dx3 = DR && DR.extra && ps[2] && !cp ? ps[2] : null,   // 截传训练：镜头对准传球人和接球人之间（偏传球人），两人离得远时镜头拉广（drCamB，按比例缩小焦距），出手和接球都在画面里
+      fx = cp ? cp.x : dx3 ? ps[DR.off].x * 0.6 + dx3.x * 0.4 : b.state === 'held' ? ps[b.holder].x : b.x, fy = cp ? cp.y : dx3 ? Math.min(ps[DR.off].y, dx3.y, ps[1 - DR.off].y) + 0.6 : b.state === 'held' ? ps[b.holder].y : Math.min(b.y, 9, Math.min(ps[0].off ? 99 : ps[0].y, ps[1].off ? 99 : ps[1].y) + 4.2);
     const CV = PH.render.CAMV, sx = 3.4 + Math.max(0, CV.zoom - 1) * 6, mx = G.mode === 'demo' ? G.camMinX : null, tx = mx != null ? clamp(fx, mx, sx) : clamp(fx * CV.follow, -sx, sx), ty = clamp(fy - CV.dist, 2 - CV.dist, 9 - CV.dist), kc = Math.min(1, dt * K.camFolK);
     G.focus.cx = lerp(G.focus.cx, tx, kc); G.focus.cy = lerp(G.focus.cy, ty, kc);
+    G.drCamB = lerp(G.drCamB || 0, dx3 ? clamp((Math.hypot(ps[DR.off].x - dx3.x, ps[DR.off].y - dx3.y) - 4.5) * 0.12, 0, 0.8) : 0, kc);
     if (!(b.state === 'held' && G.phase === 'live')) G.camK = (G.camK || 0) * Math.max(0, 1 - dt * K.camRimOut);
     if (G.foulStop) {
       recFrame();
@@ -8416,9 +8512,23 @@
     const v = (u - 0.55) / 0.45;
     return u < 0.55 ? lerp(z, 0.13, u / 0.55) : lerp(0.13, end, v) + 0.3 * Math.sin(Math.PI * v);
   }
+  // 半场传球（3V3 和自由训练的截传训练共用）：传球倾向、飞行时间、落点误差、防守人够球范围和截下概率
+  function passTend(p) {
+    const R = PH.R5, row = R && R.P[p.arch.key], f = (k, fb) => ((row && row[R.F.indexOf(k)]) || fb) / 100, passIQ = f('piq', 70), vision = f('vis', 54);
+    return { pass: (passIQ + vision) / 2, passIQ, accuracy: f('pac', 69), vision, move: f('iq', 60), help: f('hlp', 71), read: f('ppc', 67), shot: f('siq', 70) };
+  }
+  function passTime(from, d, kind) { const t = from.tendency; return Math.max(0.22, d / (PASS[kind].v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass))); }
+  function passErr(from, d, kind) { const t = from.tendency, k = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1; return (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * k * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * rnd()); }
+  function passReach(d, from, kind, bk) { return (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (bk != null ? bk : PH.B5 ? PH.B5.reachK(d, from) : 1); }
+  function passCatchCh(P, d, reach) {
+    const V = PH.T5 && PH.T5.TV;
+    const lx = P.tx - P.x, ly = P.ty - P.y, along = clamp(((d.x - P.x) * lx + (d.y - P.y) * ly) / (lx * lx + ly * ly || 1), 0, 1);
+    const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
+    return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
+  }
   const T5API = { begin: t5begin, end: t5end, step: t5step, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
-    passProfiles: PASS, passHeight, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
+    passProfiles: PASS, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
