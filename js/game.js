@@ -1167,15 +1167,15 @@
     ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 1, 0.05, '比例：回放机位横向跟主角多少；0 对着篮筐不动，1 始终正对主角'],
     ['rpCamMid', 'pace', '回放 焦点位置', 0.5, 0, 1, 0.05, '比例：画面中心放在主角到篮筐连线上的哪一点；0 主角，1 篮筐'],
     ['rpCamLens', 'pace', '回放 镜头焦距', 1.6, 0.6, 3, 0.05, '倍数：回放用多长的镜头；越长主角越大、主角和篮筐的远近差越小'],
-    ['rpCamNear', 'pace', '回放 最近距离', 4.4, 2, 12, 0.1, '米：回放镜头离主角最近多少；装不下全身、球路和篮筐时自动后退'],
-    ['rpCamPad', 'pace', '回放 取景留边', 0.07, 0.02, 0.25, 0.01, '比例：回放时主角、球路、篮筐离画面边缘至少留多少'],
+    ['rpCamNear', 'pace', '回放 最近距离', 14, 0, 40, 0.1, '米：回放镜头离主角多远（1V1 再乘 1V1 距离倍数）'],
+    ['rpCamPad', 'pace', '回放 取景留边', 0.07, 0.02, 0.25, 0.01, '已停用：回放机位不再自动取景'],
     ['rpSide1', 'pace', '1V1 回放 侧向角度', 28, 0, 60, 1, '度：1V1 精彩回放机位从正后方往主角那一侧边线转多少；0 = 正后方'],
     ['rpNear1', 'pace', '1V1 回放 距离倍数', 0.8, 0.4, 1.5, 0.05, '倍数：1V1 回放镜头最近距离再乘多少，越小越近'],
     ['rpView', 'pace', '回放 机位', 0, 0, 1, 1, '开：1 = 底线反打（机位在底线，回头看主角冲向篮筐）；0 = 主角身后转播机位'],
     ['rpBaseAng', 'pace', '底线反打 斜角', 30, -80, 80, 1, '越大底线机位越往主角那一侧的底角挪、越斜着看；负数 = 挪到另一侧底角；度'],
     ['rpBaseZ', 'pace', '底线反打 机位高度', 2, 0.5, 8, 0.1, '越大底线机位越高、越俯视；米'],
-    ['rpBaseLens', 'pace', '底线反打 镜头焦距', 1.5, 0.5, 3, 0.05, '越大底线机位越像长焦、主角越大，但为了装下全身和篮筐机位会退得更远；倍数'],
-    ['rpBaseNear', 'pace', '底线反打 最近距离', 1.2, 0.5, 12, 0.1, '越大底线机位离篮筐越远；装不下主角、球和篮筐时自动后退；米'],
+    ['rpBaseLens', 'pace', '底线反打 镜头焦距', 1.5, 0.5, 3, 0.05, '越大底线机位越像长焦、主角越大；倍数'],
+    ['rpBaseNear', 'pace', '底线反打 最近距离', 18, 0, 40, 0.1, '越大底线机位离篮筐越远；米'],
     ['aiLnOn', 'ai', '防守学习 开关', 1, 0, 1, 1, '开：1 = 电脑防守在一场比赛里记住你的得分方式和假投习惯并逐步调整；0 = 关闭'],
     ['aiLnSpd0', 'ai', '防守学习 基础速度', 0.5, 0, 2, 0.05, '越大所有防守人学得越快（防守意识 0 时的学习速度）'],
     ['aiLnSpdIq', 'ai', '防守学习 意识加成', 0.9, 0, 3, 0.05, '越大防守和防守稳定性越好的人学得越快（加在基础速度上）'],
@@ -2572,6 +2572,8 @@
     F.prepHeight = b.z;
     banner(message, '罚球 ' + F.index + '/' + F.total, pl.team.css, 1.2);
   }
+  // NBA：最后一罚出手瞬间，抢篮板的人（这里是防守人）就能入线；罚球人要等球碰框（settleFreeThrow 恢复 live）
+  function ftLane(p) { return G.phase === 'ft' && !!G.ft?.lane && p.id !== G.ft.id; }
   function freeThrowInput(dt, inp) {
     const F = G.ft, pl = G.players[F.id], cpu = pl.ctrl === 'cpu';
     if (F.between) return;
@@ -2608,6 +2610,7 @@
     Object.assign(G.ball, { state: 'shot', holder: -1, x: hp.x, y: hp.y, z: hp.z, vx: (tx - hp.x) / T, vy: (ty - hp.y) / T, vz: (tz - hp.z + 0.5 * GB * T * T) / T, dead: true,
       shot: { t: 0, T, d: 4.225, made, pts: 1, shooter: pl.id, kind: 'ft' } });
     pl.hasBall = false; a.released = true;
+    if (F.index === F.total) F.lane = true;
     m.done = true; m.color = green ? '#7dff8a' : '#ffd24a';
     if (green) sfx('green');
   }
@@ -6088,7 +6091,7 @@
       else if (run && !pl.action) pl.sk.runway = (pl.sk.runway || 0) + Math.max(0, (pl.x - run.x) * h.x + (pl.y - run.y) * h.y);
       pl.sk.runwayPos = { x: pl.x, y: pl.y };
     }
-    const frozen = G.phase === 'check' || G.phase === 'over' || G.phase === 'ft' || G.phase === 'foul';
+    const frozen = G.phase === 'check' || G.phase === 'over' || (G.phase === 'ft' && !ftLane(pl)) || G.phase === 'foul';
     const rsRaw = inp;
     inp = rightStickInput(pl, inp);
     inp = postRightStickInput(pl, inp, rsRaw);
@@ -6233,7 +6236,7 @@
     const a = pl.action, air = pl.z > 0;
     if (pl.dcn && (!pl.hasBall || (pl.action && pl.action.type !== 'move'))) pl.dcn = 0;   // V4.2 停球 / 丢球：连续过人重置
     pl.stance = !pl.hasBall && inp.a3 && !a && G.ball.state === 'held';
-    pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && G.phase === 'live';
+    pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
     // 移动
     let ms = (4.2 + 1.7 * pl.r.spd) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
     const moving = Math.hypot(inp.mx, inp.my) > 0.1;
@@ -6290,7 +6293,7 @@
     if (pl.box) {
       const o = OP(pl), b2 = G.ball, dx = o.x - pl.x, dy = o.y - pl.y, dd = Math.hypot(dx, dy);
       const bx = b2.state === 'shot' ? HOOP.x : b2.x, by = b2.state === 'shot' ? HOOP.y : b2.y;
-      if (!o.off && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
+      if (!o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
         const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += dx / dd * k; o.y += dy / dd * k;
         pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
       }
@@ -7462,7 +7465,7 @@
     if (G.phase === 'check' || !pl.hasBall) ai.su = null;
     if (G.phase === 'check' && playCPU(pl)) ai.call = null;
     if (G.phase === 'check') { ai.om = null; ai.dm = null; }
-    if (G.phase !== 'live' && G.phase !== 'dead') return o;
+    if (G.phase !== 'live' && G.phase !== 'dead' && !ftLane(pl)) return o;
     if (G.phase === 'dead') { go(pl.x * 0.7, 6.5, 0.5); return o; }
     if (pl.hasBall) {
       const d = distHoop(pl), a = pl.action;
@@ -8081,6 +8084,7 @@
         else if (df2 < -K.poWin) { knock(hd, -nx * sg, -ny * sg, 1 - 2 * df2, 0, 'off'); impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df); }
       }
       if (c.dummy && (T.dummy === 'stand' || T.dummy === 'hands')) wa = 0.92;
+      if (G.phase === 'ft') wa = a.id === G.ft.id ? 0 : c.id === G.ft.id ? 1 : wa;
       const wc = 1 - wa;
       a.x -= nx * pen * wa; a.y -= ny * pen * wa; c.x += nx * pen * wc; c.y += ny * pen * wc;
       const va = a.vx * nx + a.vy * ny; if (va > 0) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
@@ -8113,7 +8117,7 @@
     const inps = ps.map((p) => {
       if (G.tips && G.tips.s[p.id]) return tipsInput(p);
       if (DR && p.id === DR.off && p.ctrl === 'cpu') return drillInput(p);
-      if (G.phase === 'ft' && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
+      if (G.phase === 'ft' && !ftLane(p) && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
       if (p.ctrl === 'cpu') return p.dummy ? dummyInput(p, dt) : aiInput(p, dt);
       // V4.1 手柄进攻键位（X 投篮 / Y 扣篮）只在持球（或自己的出手动作还没结束）时用；投完篮、散球、抢板时和防守方一致：Y = 起跳抢板 a1、X = 抢断 / 鱼跃扑球 a2
       const pa = p.action, offK = G.off === p.id && (p.hasBall || !!(pa && (pa.type === 'shot' || pa.type === 'layup' || pa.type === 'dunk' || pa.type === 'fake')));
@@ -8136,7 +8140,7 @@
     // 终结路线上的身体阻挡（先于普通碰撞）
     finContact(ps[0], ps[1]); finContact(ps[1], ps[0]);
     // 碰撞
-    if (G.phase !== 'ft' && G.phase !== 'foul') collide(ps[0], ps[1]);
+    if ((G.phase !== 'ft' || G.ft?.lane) && G.phase !== 'foul') collide(ps[0], ps[1]);
     updateBall(dt);
     if (G.phase === 'ft') stepFreeThrowReturn();
     for (const p of ps) comboTick(p);
@@ -8648,14 +8652,14 @@
     rpCamLens: ['回放 镜头焦距', '越大回放里主角越大、越像长焦转播镜头；倍数'],
     rpCamFollow: ['回放 横向跟随', '越大回放机位横向越跟着主角走、主角越靠画面中间；比例，0–1'],
     rpCamNear: ['回放 镜头最近距离', '越大回放镜头离主角越远；米'],
-    rpCamPad: ['回放 取景留边', '越大回放时主角、球路和篮筐离画面边缘越远；画面比例'],
+    rpCamPad: ['回放 取景留边', '已停用：回放机位不再自动取景'],
     rpSide1: ['1V1 回放 侧向角度', '越大 1V1 回放机位越偏向主角那一侧边线、越能看到侧身；度，0 = 正后方'],
     rpNear1: ['1V1 回放 距离倍数', '越小 1V1 回放镜头越贴近主角；乘在回放最近距离上'],
     rpView: ['回放 机位', '开：1 = 底线反打，机位在底线回头看主角；0 = 主角身后的转播机位'],
     rpBaseAng: ['底线反打 斜角', '越大底线机位越往主角那一侧底角挪、越斜着看；负数挪到另一侧；度'],
     rpBaseZ: ['底线反打 机位高度', '越大底线机位越高、越俯视；米'],
-    rpBaseLens: ['底线反打 镜头焦距', '越大底线机位越像长焦、主角越大，机位也会退得更远；倍数'],
-    rpBaseNear: ['底线反打 最近距离', '越大底线机位离篮筐越远；装不下时自动后退；米'],
+    rpBaseLens: ['底线反打 镜头焦距', '越大底线机位越像长焦、主角越大；倍数'],
+    rpBaseNear: ['底线反打 最近距离', '越大底线机位离篮筐越远；米'],
     aiLnOn: ['防守学习 开关', '开：电脑防守在一场里记住你的得分方式和假投习惯并逐步调整'],
     aiLnSpd0: ['防守学习 基础速度', '越大所有防守人学得越快'],
     aiLnSpdIq: ['防守学习 意识加成', '越大防守意识好的人学得越快'],
