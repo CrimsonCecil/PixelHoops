@@ -91,6 +91,7 @@
     $('btn-start').disabled = !canStart();
     for (let i = 0; i < 2; i++) $('pick' + i).disabled = !allowed(i, null);
     ctx.lobby.forEach((s, i) => { $('pick3-' + i).disabled = !allowed(i < 3 ? 0 : 1, i); $('role3-' + i).disabled = !!r.role && (r.role !== 'host' || r.links.has(i) || i === 0); });
+    for (let t = 0; t < 2; t++) $('rand3-' + t).disabled = ![0, 1, 2].some((k) => allowed(t, t * 3 + k));
     if (!r.role && published) { PH.directory.stop(); published = ''; }
   }
   async function loadRooms(quiet = false) {
