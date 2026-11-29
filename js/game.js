@@ -2174,13 +2174,13 @@
     if (D.watch) D.watch(R, dt);
     const res = D.judge(R, G.time - R.t0);
     if (!res) return;
-    R.res = res; R.end = G.time;
+    if (!res.cont) { R.res = res; R.end = G.time; }   // cont：只记一条，本回合继续
     if (res.cat === 'skip') { R.end -= DRILL_GAP * 0.5; return; }
     const S = T.dr.st, cat = D.cats.find((c) => c[0] === res.cat) || D.cats[0];
     S.n++; S.cats[res.cat] = (S.cats[res.cat] || 0) + 1; if (res.ch != null) { S.sumCh += res.ch; S.nCh++; }
     S.last.unshift({ n: S.n, name: res.name || '', cat: res.cat, why: res.why, det: res.det || '', ok: res.cat === D.cats[0][0] }); if (S.last.length > 10) S.last.pop();
     if (res.float !== false) float(res.why, G.players[1 - D.off], cat[2], 2);
-    if (res.cat !== D.cats[0][0]) sfx('ui');
+    if (res.cat !== D.cats[0][0] && !res.cont) sfx('ui');
   }
 
   // 盖帽训练：电脑反复跳投 / 上篮 / 扣篮，我来盖；每次告诉你是盖率没过，还是物理判定（手没碰到球、位置不合规、起跳时机）没过
@@ -2204,6 +2204,17 @@
     return false;
   }
   const DRILL_SIDE = { L: -0.62, M: 0, R: 0.62 };
+  // 突破路线绕开站在正前方的防守人（从他身侧切向篮下），不然会被身体卡住
+  function drillLane(R, pl, o) {
+    if (!R.st.lane) {
+      const h = hoopDir(pl), lat = (o.x - pl.x) * -h.y + (o.y - pl.y) * h.x, fw = (o.x - pl.x) * h.x + (o.y - pl.y) * h.y, side = lat > 0 ? -1 : 1;
+      R.st.lane = [HOOP.x - h.x * 1.1 - h.y * side * 0.75, HOOP.y - h.y * 1.1 + h.x * side * 0.75];
+      if (fw > 0 && fw < h.l - 1 && Math.abs(lat) < 1.1) R.st.wp = [o.x - h.y * side * 1.25, o.y + h.x * side * 1.25];
+    }
+    if (R.st.wp && Math.hypot(R.st.wp[0] - pl.x, R.st.wp[1] - pl.y) < 0.7) R.st.wp = null;
+    return { to: R.st.wp || R.st.lane };
+  }
+  function drillLay(R, pl, lane, late, t) { return Object.assign(lane, { sp: distHoop(pl) > 3.6 && !R.st.go ? 1 : 0 }, R.st.go || late || distHoop(pl) < 3.4 ? ((R.st.go = 1), PF()(t, pl)) : {}); }
   const DRILL_JUMP_MIN = 2.6;   // 再近投篮键就变成篮下上篮
   DRILLS.block = {
     name: '盖帽训练', off: 1, blockDg: true,
@@ -2227,15 +2238,8 @@
       if (R.att && a !== R.att) return {};
       if (t < C.prep) return {};
       if (R.kind === 'jump') return PF()(t, pl);
-      // 突破路线绕开站在正前方的防守人（从他身侧切向篮下），不然会被身体卡住
-      if (!R.st.lane) {
-        const h = hoopDir(pl), lat = (o.x - pl.x) * -h.y + (o.y - pl.y) * h.x, fw = (o.x - pl.x) * h.x + (o.y - pl.y) * h.y, side = lat > 0 ? -1 : 1;
-        R.st.lane = [HOOP.x - h.x * 1.1 - h.y * side * 0.75, HOOP.y - h.y * 1.1 + h.x * side * 0.75];
-        if (fw > 0 && fw < h.l - 1 && Math.abs(lat) < 1.1) R.st.wp = [o.x - h.y * side * 1.25, o.y + h.x * side * 1.25];
-      }
-      if (R.st.wp && Math.hypot(R.st.wp[0] - pl.x, R.st.wp[1] - pl.y) < 0.7) R.st.wp = null;
-      const lane = { to: R.st.wp || R.st.lane }, late = t > C.prep + 3;
-      if (R.kind === 'lay') return Object.assign(lane, { sp: distHoop(pl) > 3.6 && !R.st.go ? 1 : 0 }, R.st.go || late || distHoop(pl) < 3.4 ? ((R.st.go = 1), PF()(t, pl)) : {});
+      const lane = drillLane(R, pl, o), late = t > C.prep + 3;
+      if (R.kind === 'lay') return drillLay(R, pl, lane, late, t);
       const P = finPlan(pl);
       return Object.assign(lane, { sp: 1 }, R.st.go || late || (P.dunk && P.run >= 0.6) || distHoop(pl) < 2.6 ? ((R.st.go = 1), { a2: !R.att }) : {});
     },
@@ -2272,7 +2276,136 @@
       return out('time', early ? '起跳早了' : '起跳晚了', early ? '球能被盖的时候你已经落地' : '球已经飞过最高点，起跳太晚', null);
     },
   };
+  // 抢断训练：电脑持球原地运球 / 反复做运球招式 / 突破上篮，我按抢断键伸手；每次告诉你是抢断概率没过、够不着，还是伸手时机不对
+  //   诊断只读 steal 判定那一帧算出来的数（stlDg），不改任何判定和随机数
+  function stlDg(pl) {
+    const D = drillOf(), R = D && D.stealDg && G.train.dr && G.train.dr.rep;
+    if (!R || R.res || R.dg || pl.id !== 1 - D.off) return null;
+    return (R.dg = { t: G.time });
+  }
+  const STL_MOVES = ['L', 'R', 'L', 'R', 'F', 'B', 'H'];   // 运球键 + 方向（H = 按住运球键犹豫）
+  const mvName = (a) => ((a.mv ? MVX[a.mv] : MV[a.kind]) || {}).name || '运球招式';
+  DRILLS.steal = {
+    name: '抢断训练', off: 1, stealDg: true,
+    cfg: { kind: 'move', side: 'M', dist: 7, pos: 'front', gap: 1.0, every: 0.9, prep: 0.8, dur: 4 },
+    cats: [['ok', '掏到了', '#7dff8a', '掏到'], ['rate', '概率没过', '#ffd24a', '概率'], ['phys', '够不着', '#ff8a5a', '距离'], ['time', '伸手时机', '#5ee0ff', '时机']],
+    chNote: ['够得着的', '抢断概率'],
+    pick: (C) => C.kind === 'mix' ? ['stand', 'move', 'drive'][(rnd() * 3) | 0] : C.kind,
+    place(C, o, d, R) {
+      const a = DRILL_SIDE[C.side] || 0, dist = R.kind === 'drive' ? Math.max(C.dist, 4.5) : C.dist;
+      o.x = clamp(HOOP.x + Math.sin(a) * dist, -7.2, 7.2); o.y = clamp(HOOP.y - Math.cos(a) * dist, 0.6, 13);
+      o.face = Math.atan2(HOOP.y - o.y, HOOP.x - o.x); o.hasBall = true; o.hand = o.arch.lefty ? -1 : 1; o.handX = 0.33 * o.hand;
+      const fx = Math.cos(o.face), fy = Math.sin(o.face), s = o.hand, g = C.gap, f = g * 0.55, l = g * 0.85;
+      const P = C.pos === 'ball' ? [fx * f + fy * s * l, fy * f - fx * s * l]
+        : C.pos === 'help' ? [fx * f - fy * s * l, fy * f + fx * s * l]
+        : C.pos === 'back' ? [-fx * g, -fy * g] : [fx * g, fy * g];
+      d.x = clamp(o.x + P[0], -7.4, 7.4); d.y = clamp(o.y + P[1], 0.4, 13.4); d.face = Math.atan2(o.y - d.y, o.x - d.x);
+      d.stance = false; d.post = false;
+    },
+    spec(t, pl, o, R) {
+      const C = R.C, u = t - C.prep;
+      if (u < 0 || R.kind === 'stand') return {};
+      if (R.kind === 'drive') return drillLay(R, pl, drillLane(R, pl, o), u > 3, t);
+      const i = Math.floor(u / C.every), lt = u - i * C.every, M = R.st.mv || (R.st.mv = []);
+      if (M[i] == null) M[i] = STL_MOVES[(rnd() * STL_MOVES.length) | 0];
+      return M[i] === 'H' ? (lt < 0.45 ? { a3: true } : {}) : lt < 0.06 ? { a3: true, m: M[i] } : {};
+    },
+    watch(R) {
+      const sh = G.players[this.off], me = G.players[1 - this.off], a = sh.action;
+      if (me.action && me.action.type === 'steal' && me.action !== R.stl) { R.stl = me.action; if (R.tj == null) R.tj = G.time; }
+      if (R.stl && !R.dg && !R.cut && me.action !== R.stl) R.cut = { stun: me.stun || 0, mv: a && a.type === 'move' ? mvName(a) : '' };
+      if (!R.att && a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk')) R.att = a;
+    },
+    judge(R, t) {
+      const C = R.C, g = R.dg, b = G.ball, me = G.players[1 - this.off], sh = G.players[this.off];
+      const KIND = { stand: '原地运球', move: '运球招式', drive: '突破上篮' }, pc = (v) => Math.round(clamp(v, 0, 1) * 100) + '%';
+      if (!g) {
+        if (R.stl && !R.stl.done && me.action === R.stl) return null;
+        const held = b.state === 'held' && b.holder === this.off;
+        if (R.cut) return R.cut.stun > 0 ? { cat: 'time', why: '被晃开了', det: '你伸手时他在做「' + (R.cut.mv || '运球招式') + '」，招式把你晃停 ' + R.cut.stun.toFixed(2) + ' 秒，伸手被打断没进入抢断判定', name: R.cut.mv || KIND[R.kind] }
+          : { cat: 'time', why: '伸手被打断', det: '伸手动作在抢断判定前被打断，没进入判定', name: KIND[R.kind] };
+        if (R.att && (R.att.released || !held)) return { cat: 'time', why: '没伸手', det: '他已经出手了，这一回合你没伸手抢断', name: KIND[R.kind] };
+        if (!held) return { cat: 'skip', why: '' };
+        return t > C.prep + C.dur ? { cat: 'time', why: '没伸手', det: '这一回合你没按抢断键', name: KIND[R.kind] } : null;
+      }
+      const rd = g.read || {}, da = g.da, mv = da && da.type === 'move' ? da : null;
+      const name = mv ? mvName(mv) : g.finishing ? '上篮途中' : da && da.type === 'shot' ? '投篮出手前' : KIND[R.kind] + (R.kind === 'move' ? '间隙' : '');
+      const out = (cat, why, det) => ({ cat, why, det, name, ch: g.cap });
+      if (g.out) {
+        if (g.dead) return { cat: 'skip', why: '' };
+        if (g.noBall) return out('time', '球已经离手', '判定时球已经不在他手里（出手或传出），要更早伸手');
+        return out('phys', '够不着 ' + g.dd.toFixed(2) + ' 米', '判定时你离持球人 ' + g.dd.toFixed(2) + ' 米，超过抢断够得着距离 ' + K.stlR + ' 米直接落空');
+      }
+      if (g.sk) return out('ok', '技能掏球', me.arch.skill.name + '：必定掏下');
+      const win = mv && rd.windowEnd > 0 ? '招式进行到 ' + pc(g.u) + '，露球窗口 ' + pc(rd.windowStart / mv.T) + '–' + pc(rd.windowEnd / mv.T) : '';
+      const fac = '抢断 ' + Math.round(me.r.stl * 99) + ' · 控球 ' + Math.round(sh.r.hnd * 99) + (g.finishing ? ' · 上篮护球公式' : ' · 基础 ' + pc(g.base))
+        + (Math.abs(g.pick - 1) > 0.005 ? ' · 扒窃 ×' + g.pick.toFixed(2) : '') + (Math.abs(g.tight - 1) > 0.005 ? ' · 紧密运球 ×' + g.tight.toFixed(2) : '')
+        + (rd.safe ? ' · 安全招式 −' + pc(K.stlSafe) : rd.timed ? ' · 露球时机 +' + pc(da.type === 'fake' ? K.stlTimed : K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove)) : '')
+        + (g.finishing ? '' : ' · 站位 ×' + (rd.pf || 0).toFixed(2)) + (g.chin !== 1 ? ' · 护球 ×' + g.chin.toFixed(2) : '') + (g.low ? ' · 他体力低 +' + pc(K.stlLowSt) : '')
+        + (g.tk ? ' · 主宰 ×' + K.stlTk : '') + (Math.abs(CFG.stealMul - 1) > 0.005 ? ' · 总倍数 ×' + CFG.stealMul : '') + (g.cap < g.chance - 0.005 ? ' · 封顶 ' + pc(g.cap) : '');
+      const odds = '本次抢断概率 ' + pc(g.cap) + '，随机 ' + pc(g.roll);
+      if (g.roll < g.cap) return out('ok', (g.clean ? '掏到了 ' : '捅掉了 ') + pc(g.cap), odds + (g.clean ? '' : '，没掏干净，球被捅成散球') + '（' + fac + '）');
+      if (rd.safe) return out('time', '安全招式护球', '他在做「' + name + '」，安全招式护着球基本掏不到；等招式做完再伸手。' + odds + '（' + fac + '）');
+      if (win && !rd.timed && !(rd.pf < 0.4)) return out('time', '没在露球窗口', win + '，窗口里伸手才有时机加成。' + odds + '（' + fac + '）');
+      return out('rate', '概率没过 ' + pc(g.cap), (win ? win + '。' : '') + odds + ' 没掏到' + (!g.finishing && rd.pf < 0.4 ? '，站位太差（隔着身体伸手）' : '') + '（' + fac + '）');
+    },
+  };
   function sh0(id) { const a = G.players[id].action; return !!(a && !a.done); }
+
+  // 过人训练：我持球，电脑按正常防守 AI 贴防；每个运球动作都告诉你晃没晃开、为什么（晃开率没过 / 被读到 / 不在判定里）
+  //   诊断只读 moveDefense 每次走到了哪一步，不改任何判定和随机数
+  function mvDg(pl) {
+    const D = drillOf(), R = D && D.mvDg && G.train.dr && G.train.dr.rep;
+    if (!R || R.res || R.wonT != null || pl.id !== D.off) return null;
+    const g = { name: pl.action && pl.action.type === 'move' ? pl.action.name : '', combo: pl.combo || 1 };
+    (R.q || (R.q = [])).push(g); return g;
+  }
+  const AK_TIER = { off: '晃开', daze: '晃晕', spin: '晃飞', fall: '晃倒' };
+  DRILLS.dribble = {
+    name: '过人训练', off: 0, mvDg: true, chNote: ['进入判定的', '晃开率'],
+    cfg: { side: 'M', dist: 7.4, gap: 1.2, diff: 1, len: 8 },
+    cats: [['ok', '过掉了', '#7dff8a', '过掉'], ['rate', '晃开率没过', '#ffd24a', '概率'], ['read', '被读到', '#9aa3c0', '读招'], ['phys', '不在判定里', '#ff8a5a', '条件'], ['lost', '被抢断', '#ff6b5e', '丢球']],
+    place(C, o, d) {
+      const a = DRILL_SIDE[C.side] || 0;
+      o.x = clamp(HOOP.x + Math.sin(a) * C.dist, -7.2, 7.2); o.y = clamp(HOOP.y - Math.cos(a) * C.dist, 0.6, 13);
+      o.face = Math.atan2(HOOP.y - o.y, HOOP.x - o.x);
+      const h = hoopDir(o), g = Math.min(C.gap, h.l - 0.8);
+      d.x = o.x + h.x * g; d.y = o.y + h.y * g; d.face = Math.atan2(o.y - d.y, o.x - d.x);
+      d.D = DIFF[clamp(C.diff | 0, 0, DIFF.length - 1)];
+    },
+    spec() { return {}; },
+    judge(R, t) {
+      const me = G.players[this.off], df = G.players[1 - this.off], b = G.ball;
+      const g = R.q && R.q.shift();
+      if (g) {
+        const pc = (v) => Math.round(Math.min(1, v) * 100) + '%', out = (cat, why, det, ch) => ({ cat, why, det, ch: ch == null ? ch : Math.min(1, ch), cont: true, float: cat !== 'ok' && !g.read, name: g.name + (g.combo > 1 ? ' · 连招 ×' + g.combo : '') });
+        const fac = g.ch != null ? '距离 ' + g.dd.toFixed(2) + ' 米（系数 ×' + g.distF.toFixed(2) + '）· 重心偏移 ' + g.mis.toFixed(2) + (g.guess ? '（电脑猜错方向）' : '') + ' · 招式 × 属性 × 徽章 ×' + g.k.toFixed(2) + ' · 控球 ' + Math.round(me.r.hnd * 99) + ' / 防守 ' + Math.round(df.r.def * 99) + (g.pred > 0.005 ? ' · 套路被摸清 ' + pc(g.pred) : '') : '';
+        if (g.tier || g.beat) {
+          R.wonT = G.time;
+          const nm = g.tier ? AK_TIER[g.tier] || '晃开' : g.stunK === 'off' ? '转过' : '撞开';
+          if (g.reach && g.roll >= g.ch) return out('ok', nm + '（他伸手抢断）', '防守人出招时正在伸手掏球，扑空直接被晃（不看晃开率；控球越高越容易）');
+          if (g.kySk) return out('ok', nm + '（技能）', '技能连招直接晃开');
+          if (!g.tier) return out('ok', nm, '背身转身按脚步 / 吨位判定过掉防守人');
+          return out('ok', nm + ' ' + pc(g.ch), '本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' 过了（' + fac + '）', g.ch);
+        }
+        if (g.s === 'far') return out('phys', '离得太远', '出招时相距 ' + g.dd.toFixed(2) + ' 米，超过 ' + g.rng.toFixed(1) + ' 米晃不到（调参台「晃人 有效距离」）');
+        if (g.s === 'stun') return out('phys', '他还没站稳', '防守人还在上一下的硬直里，这一下不算');
+        if (g.s === 'air') return out('phys', '他在起跳', '防守人起跳封盖时不吃晃');
+        if (g.s === 'face') return out('phys', '面框不晃人', '背身面框只是转身，不走晃人判定');
+        if (g.s === 'uu') return out('phys', '上下步不晃人', '上下步靠骗起防守人后的出手加成，不走晃人判定');
+        if (g.s === 'none' || g.ch == null) return out('phys', '没人可晃', '');
+        if (g.reach) return out('rate', '他伸手了也没晃到', '控球偏低，防守人伸手落空也没被晃（' + fac + '）', g.ch);
+        if (g.read || g.pred >= 0.6) return out('read', (g.read ? '被读到了 ' : '套路被摸清 ') + pc(g.ch), (g.read ? '电脑读招系数 ×' + g.rdK.toFixed(2) : '同样的套路电脑已见过，摸清 ' + pc(g.pred)) + '，本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' > ' + pc(g.ch) + '（' + fac + '）', g.ch);
+        return out('rate', '晃开率没过 ' + pc(g.ch), '本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' > ' + pc(g.ch) + '（' + fac + '）', g.ch);
+      }
+      if (R.wonT != null) return G.time - R.wonT > 1.4 || b.state !== 'held' ? { cat: 'skip', why: '' } : null;
+      if (b.state === 'held' && b.holder !== this.off || b.state === 'loose' && !b.wasShot) return { cat: 'lost', why: '被抢断', det: '球被防守人掏掉 / 断走', name: '' };
+      if (b.state !== 'held' || G.phase !== 'live') return { cat: 'skip', why: '' };
+      const h = hoopDir(me), fw = (df.x - me.x) * h.x + (df.y - me.y) * h.y;
+      if (fw < -0.5 && df.stun <= 0) return { cat: 'ok', why: '突破过去', det: '没晃到，但直接突破到他身后', name: '' };
+      return t > R.C.len ? { cat: 'skip', why: '' } : null;
+    },
+  };
 
   function isThree(x, y) { return y < 11.01 ? Math.hypot(x - HOOP.x, y - HOOP.y) > 6.75 : Math.abs(x) > 6.6; }
   function distHoop(p) { return Math.hypot(p.x - HOOP.x, p.y - HOOP.y); }
@@ -5223,7 +5356,7 @@
     const count = linked ? prev.count + 1 : 1;
     pl.dribbleCombo = { count: count, shown: count, last: G.time, name: pl.action.name, end: null };
     sfx('squeak');
-    if (kind === 'uu') { float(M.name, pl, '#f6efe0', 1); return; }
+    if (kind === 'uu') { const dg = mvDg(pl); if (dg) dg.s = 'uu'; float(M.name, pl, '#f6efe0', 1); return; }
     if (kind === 'stepback' && skOf(pl, 'luka') && !df.off && dd < 2.4) pl.sk.win = G.time + M.T + 1.0;
     if (kySk) { fireSkill(pl); pl.sk.ky = G.time + M.T + 1.6; }
     moveDefense(pl, kind, dx, dy, { cb, CBk, kySk, PS, M, rep, X, MT, hnd });
@@ -5232,7 +5365,7 @@
     if (pl.combo >= 2 && !CBk) sfx('combo');
   }
   function moveDefense(pl, kind, dx, dy, { cb = null, CBk = null, kySk = false, PS = null, M = MV[kind], rep = false, X = null, MT = 0, hnd = pl.r.hnd } = {}) {
-    const df = OP(pl), h = hoopDir(pl), hx = h.x, hy = h.y, dd = Math.hypot(df.x - pl.x, df.y - pl.y);
+    const df = OP(pl), h = hoopDir(pl), hx = h.x, hy = h.y, dd = Math.hypot(df.x - pl.x, df.y - pl.y), dg = mvDg(pl);
     // 晃动防守人
     // 晃人博弈：① 距离：贴得越近越容易被晃，2.4 米外晃不到 ② 重心：防守人正往反方向移动（或扑上来时吃犹豫步）最容易被晃
     // ③ 读招：电脑防守会记你的出招顺序，老套路容易被读到 ④ 伸手抢断落空必被晃
@@ -5240,6 +5373,7 @@
     if (G.time - RD.t > 1.5) RD.last = ''; RD.t = G.time;
     const mk = cb || kind, pk = RD.last + '>' + mk, pred = RD.n[RD.last] >= 2 ? (RD.tr[pk] || 0) / RD.n[RD.last] : 0;
     const rng = CBk ? K.akRngCb : K.akRng;
+    if (dg) Object.assign(dg, { dd, rng, st0: df.stun > 0, s: kind === 'postface' ? 'face' : df.off ? 'none' : dd >= rng ? 'far' : df.stun > 0 ? 'stun' : df.action && df.action.type === 'block' ? 'air' : 'roll' });
     if (kind !== 'postface' && !df.off && dd < rng && df.stun <= 0 && !(df.action && df.action.type === 'block')) {
       const dv = df.vx * dx + df.vy * dy, dsp = Math.hypot(df.vx, df.vy), toMe = -(df.vx * hx + df.vy * hy);
       const distF = Math.pow(clamp((rng - dd) / K.akDistW, 0, 1), K.akDistP);
@@ -5253,13 +5387,17 @@
         // 电脑防守会“猜”：猜错就是重心在反方向；套路被摸清就很难猜错
         const PL = df.ai && df.ai.dm && df.ai.dm.plan, rd = scoutRead(PL, kind);
         const wrong = diffOf(df).moveBite * K.akCpu * (PS ? 1.25 - K.akCpuDef * df.r.intD : 1.25 - K.akCpuDef * df.r.def) * (PS ? 0.6 + 0.6 * PS.pf : 0.6 + K.akCpuHnd * pl.r.hnd) * (1 - K.akCpuPred * pred) * (df.ai && df.ai.dm ? df.ai.dm.bite : 1) * rd;
-        if (rnd() < wrong) mis = Math.max(mis, rr(K.akCpuMis, 1));
+        const wr = rnd(); if (wr < wrong) mis = Math.max(mis, rr(K.akCpuMis, 1));
+        if (dg) { dg.wrong = wrong; dg.guess = wr < wrong; }
       }
       const rdK = df.ctrl === 'cpu' ? scoutRead(df.ai && df.ai.dm && df.ai.dm.plan, kind) : 1;
       let bite = !!kySk; const k = (ptIs(df, 'lockdown') ? 0.9 : 1) * rdK * Math.pow(M.bite, K.akPkW) * (CBk ? Math.pow(CBk.bite, K.akCbW) : 1) * (rep ? K.akRep : 1) * (1 + K.akCombo * (pl.combo - 1)) * CFG.ankle * (PS ? 1 : bk(pl, 'ankle', K.akBdg)) * (PS ? 1 : bk(df, 'clamps', K.akClamp)) * (PS ? clamp(1 + 0.9 * pAdv, 0.5, 1.6) * (hasB(df, 'brick') ? 0.6 : 1) : K.akDef0 - K.akDef * df.r.def) * (1 - K.akPred * pred) * (1 - K.akFat * fat(pl)) * (1 + K.akFatD * fat(df)) * (1 - K.akAgD * (agil(df) - 0.5)) * (PS ? 1 : K.akHnd0 + K.akHnd * (X && X.str ? pl.r.str : hnd)) * (tkIs(pl, 'hnd') ? K.akTk : 1) * (PS ? PS.bite * (1.15 - 0.45 * df.r.intD) : 1)
         * (X && !CBk ? X.sit({ dd: dd, toMe: toMe, reach: !!(df.action && df.action.type === 'steal'), pw: Math.log(bodyPow(pl) / bodyPow(df)) }) : 1);
-      if (rnd() < (PS ? Math.min(k * distF * Math.pow(mis, K.akMisW) * K.akMul, PS.cap * (1.2 - 0.5 * df.r.intD)) : k * distF * Math.pow(mis, K.akMisW) * K.akMul)) bite = true;
-      if (df.action && df.action.type === 'steal' && (PS || rnd() >= K.akReachH * lowHnd(hnd))) { bite = true; mis = 1; }
+      const ch = PS ? Math.min(k * distF * Math.pow(mis, K.akMisW) * K.akMul, PS.cap * (1.2 - 0.5 * df.r.intD)) : k * distF * Math.pow(mis, K.akMisW) * K.akMul, roll = rnd();
+      if (roll < ch) bite = true;
+      const reach = !!(df.action && df.action.type === 'steal');
+      if (reach && (PS || rnd() >= K.akReachH * lowHnd(hnd))) { bite = true; mis = 1; }
+      if (dg) Object.assign(dg, { ch, roll, k, distF, mis, rdK, pred, reach, kySk: !!kySk, read: !bite && rdK < K.akReadK && dd < K.akReadD });
       if (!bite && rdK < K.akReadK && dd < K.akReadD) { float('读到了', df, '#9aa3c0'); df.sqv = (df.sqv || 0) - 2.5; }
       df.biteMis = mis * (1 - K.akBmD + K.akBmD * distF);
       if (bite) {
@@ -5272,6 +5410,7 @@
         let tier = kind === 'hesi' && pw < K.akT1h + tH ? 'off' : pw < K.akT1 + tH ? 'off' : pw < K.akT2 + tH ? 'daze' : pw < Math.max(fallAt, K.akT2 + tH) ? 'spin' : 'fall';
         if (PS && !PS.dream && (tier === 'spin' || tier === 'fall')) tier = pAdv > 0.3 && tier === 'fall' ? 'spin' : 'daze';
         if (PS) scoutRec(pl, 'postspin', tier === 'off' ? 0.25 : 0.5);
+        if (dg) dg.tier = tier;
         df.stunK = tier; df.stun *= tier === 'off' ? K.akOffM : tier === 'daze' ? K.akDazeM : tier === 'spin' ? K.akSpinM : K.akFallM; if (tier === 'fall') df.stun = Math.max(df.stun, K.akFallMin); if (kySk) df.stun = K.akKyStun;
         // 小个子灵活的人：滑得短、晕得短；大体重慢的人：惯性大滑得远、站稳得慢
         const agD = agil(df), hvD = heavy(df);
@@ -5308,6 +5447,7 @@
       if (kind === 'postdrop' && df.stun > 0) df.seal = Math.max(df.seal || 0, G.time + MT + K.poFollow);
     }
     RD.tr[pk] = (RD.tr[pk] || 0) + 1; RD.n[RD.last] = (RD.n[RD.last] || 0) + 1; RD.last = mk;
+    if (dg) { dg.beat = !dg.st0 && df.stun > 0; dg.stunK = df.stunK; }
   }
   // AI 卡位：对手在身边、自己更靠近球，按难度决定这回合卡不卡
   function aiBox(pl, opp, tx, ty) {
@@ -5756,7 +5896,7 @@
       if (!a.done && a.t >= K.stlHitT) {
         a.done = true;
         const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
-        const read = df.hasBall ? stealRead(pl, df) : null;
+        const read = df.hasBall ? stealRead(pl, df) : null, sg = stlDg(pl);
         if (df.hasBall && dd < K.stlR && G.phase === 'live') {
           let ch = (K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd) * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
           const da = df.action;
@@ -5772,14 +5912,16 @@
           ch *= stealChinMul(df);
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
-          const chance = ch * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1);
-          if (rnd() < (ch === 99 ? chance : clamp(chance, 0, finishing ? K.stlFinMax : K.stlMax))) {
+          const chance = ch * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1), cap = ch === 99 ? chance : clamp(chance, 0, finishing ? K.stlFinMax : K.stlMax), roll = rnd();
+          if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), u: da && da.T ? da.t / da.T : 0 });
+          if (roll < cap) {
             a.poked = true;
             const stTier = da && da.type === 'move' ? 2 : 1;
             reachTo(pl, { x: G.ball.x, y: G.ball.y, z: Math.max(0.3, G.ball.z) }, K.stlReach, K.stlReachT);
             const bx = G.ball.x, by = G.ball.y, ux = (pl.x - df.x) / (dd || 1), uy = (pl.y - df.y) / (dd || 1);
             df.action = null; df.stunK = 'off'; df.post = false;
             const clean = !finishing && (ch === 99 || rnd() < clamp(clamp(K.stlCl0 + K.stlClS * Math.max(0, pl.r.stl - K.stlClR) + (read.timed ? K.stlClTm : 0), 0, 1) * bk(pl, 'pick', K.stlBdClean), 0, 1));
+            if (sg) sg.clean = clean;
             df.stun = df.stunT0 = clean ? K.stlStun : Math.max(0, K.stlPokeStun - K.stlPokeAg * agil(df));
             a.T = K.stlRecT;
             if (clean) {
@@ -5799,7 +5941,7 @@
               float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
             }
           } else { reachTo(pl, { x: G.ball.x, y: G.ball.y, z: Math.max(0.3, G.ball.z) }, K.stlMissReach, K.stlMissReachT); a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight'); }
-        } else { a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float('伸手失位', pl, '#9aa3c0', 1); }
+        } else { if (sg) Object.assign(sg, { dd, read, out: true, noBall: !df.hasBall, dead: G.phase !== 'live' }); a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float('伸手失位', pl, '#9aa3c0', 1); }
       }
       if (a.t >= a.T) pl.action = null;
     }
