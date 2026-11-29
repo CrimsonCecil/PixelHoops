@@ -8126,6 +8126,7 @@
     const inps = ps.map((p) => {
       if (G.tips && G.tips.s[p.id]) return tipsInput(p);
       if (DR && p.id === DR.off && p.ctrl === 'cpu') return drillInput(p);
+      if (p.id > 1) return zeroInp();   // 截传训练的接球人：脚本摆位，不跑 1V1 假人 / AI
       if (G.phase === 'ft' && (G.ft.id !== p.id || p.ctrl === 'cpu')) return zeroInp();
       if (p.ctrl === 'cpu') return p.dummy ? dummyInput(p, dt) : aiInput(p, dt);
       // V4.1 手柄进攻键位（X 投篮 / Y 扣篮）只在持球（或自己的出手动作还没结束）时用；投完篮、散球、抢板时和防守方一致：Y = 起跳抢板 a1、X = 抢断 / 鱼跃扑球 a2
