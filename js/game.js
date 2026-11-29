@@ -359,7 +359,7 @@
     ['skCurryCd', 'shot', '夜夜晚安 冷却', 20, 1, 40, 0.5, '秒：释放后开始冷却'],
     ['jtTime', 'shot', '全能绿衫 持续时间', 10, 3, 20, 0.5, '秒：连续两次不同方式成功后进入全能'],
     ['jtCd', 'shot', '全能绿衫 冷却', 22, 5, 40, 0.5, '秒：从进入全能开始算，含持续时间'],
-    ['jtAll', 'shot', '全能绿衫 全面加成', 5, 0, 15, 1, '能力点：所有能力'],
+    ['jtAll', 'shot', '全能绿衫 全面加成', 5, 0, 15, 1, '能力点：攻防各项（罚球、体力不变）'],
     ['jtWeak', 'shot', '全能绿衫 补短板加成', 5, 0, 15, 1, '能力点：最弱几项再加'],
     ['jtWeakN', 'shot', '全能绿衫 补短板项数', 3, 0, 6, 1, '项：按球员卡上的基础能力从低到高'],
     ['skRimD', 'def', '禁区必杀封盖 离筐距离', 3.4, 2, 5, 0.1, '米：手碰到球那一刻出手人离篮筐在这个距离内才算'],
@@ -2944,27 +2944,22 @@
   const JT_SKIP = { ft: 1, drawFoul: 1, ocon: 1, dcon: 1, rej: 1, sta: 1, dur: 1, hus: 1 };
   const JT_CORE = ['three', 'mid', 'lay', 'dunk', 'spd', 'acc', 'hnd', 'str', 'def', 'blk', 'stl', 'vert'];
   const JT_STATS = [['tp', 'three'], ['inm', 'rim'], ['stl', 'stl'], ['blk', 'blk'], ['reb', 'reb'], ['ast', 'ast']];
-  function jtShift(pl, D, s) {
-    const out = {};
-    for (const key of ['r', 'rBase']) {
-      const o = pl[key]; if (!o) continue;
-      const n = pl[key] = Object.assign({}, o), d = s > 0 ? (out[key] = {}) : D[key] || D.r;
-      for (const k in s > 0 ? D : d) {
-        if (s > 0) { const v = Math.min(0.99, Math.max(n[k], n[k] + D[k])); d[k] = v - n[k]; n[k] = v; }
-        else n[k] = Math.max(Math.min(n[k], pl.arch[k]), n[k] - d[k]);
-      }
-    }
-    return out;
+  // 加成只叠在基础层（主宰期间是 rBase），按实际加上的量原样扣回；主宰中途开始或结束都从基础层重算
+  function jtLayer(pl, D, s) {
+    const B = pl.rBase || pl.r, n = Object.assign({}, B), d = {};
+    for (const k in D) { if (s > 0) { d[k] = Math.max(0, Math.min(0.99, n[k] + D[k]) - n[k]); n[k] += d[k]; } else n[k] -= D[k]; }
+    if (pl.rBase) { pl.rBase = n; pl.r = tkBoost(pl, n); } else pl.r = n;
+    return d;
   }
   function jtStart(pl) {
     fireSkill(pl);
     const keys = ATTRS.map(a => a[0]).filter(k => !JT_SKIP[k] && typeof pl.arch[k] === 'number' && typeof pl.r[k] === 'number');
     const weak = JT_CORE.filter(k => keys.includes(k)).sort((a, b) => pl.arch[a] - pl.arch[b]).slice(0, Math.round(K.jtWeakN)), add = {};
     for (const k of keys) add[k] = (K.jtAll + (weak.includes(k) ? K.jtWeak : 0)) / 99;
-    pl.sk.jtD = jtShift(pl, add, 1); pl.sk.jtOn = K.jtTime;
-    float('全能 · ' + weak.map(k => ATTRS.find(a => a[0] === k)[1]).join(' / ') + ' 补强', pl, '#5ad17a', 1);
+    pl.sk.jtD = jtLayer(pl, add, 1); pl.sk.jtOn = K.jtTime;
+    float('全能 · ' + weak.map(k => ATTRS.find(a => a[0] === k)[1]).join(' / ') + ' 补强', pl, '#5ad17a', 2);
   }
-  function jtEnd(pl) { if (pl.sk.jtD) jtShift(pl, pl.sk.jtD, -1); pl.sk.jtD = null; pl.sk.jtOn = 0; }
+  function jtEnd(pl) { if (pl.sk.jtD) jtLayer(pl, pl.sk.jtD, -1); pl.sk.jtD = null; pl.sk.jtOn = 0; }
   function jtHit(pl, kind) {
     const k = pl.sk; if (k.jtOn > 0) return;
     if (k.cd <= 0 && k.jtLast && k.jtLast !== kind && G.mode !== 'demo' && !pl.dummy) { k.jtLast = ''; jtStart(pl); }
@@ -4366,16 +4361,19 @@
     pl.tk = clamp(pl.tk + v * k, 0, 100);
     if (pl.tk >= 100) tkStart(pl);
   }
-  function tkStart(pl) {
-    const T = tkType(pl.arch), D = TKD[T];
-    pl.tkOn = TK_T; pl.tk = 100; pl.rBase = pl.r; pl.tkT = T;
-    const r = Object.assign({}, pl.r);
+  function tkBoost(pl, base) {
+    const D = TKD[pl.tkT], r = Object.assign({}, base);
     for (const [k] of ATTRS) {
       if (typeof r[k] !== 'number' || k === 'bw') continue;
       const cap = k === 'ft' || k === 'drawFoul' ? 1 : 0.99;
       r[k] = Math.min(cap, r[k] + (D.keys.includes(k) ? 20 : 5) / 99);
     }
-    pl.r = r;
+    return r;
+  }
+  function tkStart(pl) {
+    const T = tkType(pl.arch), D = TKD[T];
+    pl.tkOn = TK_T; pl.tk = 100; pl.rBase = pl.r; pl.tkT = T;
+    pl.r = tkBoost(pl, pl.r);
     sfx('badge'); sfx('combo'); flash('#ff8a2a', 0.18); shake(3);
     G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.7, col: '#ff8a2a', R: 3.2 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.15, T: 0.7, col: '#ffd24a', R: 2.2 });
     burst(pl.x, pl.y, 1.2, 40, ['#ff8a2a', '#ffd24a', '#ffffff'], 4, 0.6, 6, 1.3);
@@ -8840,7 +8838,7 @@
     skCurryCd: ['夜夜晚安 冷却时间', '越大库里专属释放后越久才能再次蓄力释放；秒'],
     jtTime: ['全能绿衫 持续时间', '越大塔图姆进入全能后加成持续越久；秒'],
     jtCd: ['全能绿衫 冷却时间', '越大塔图姆两次全能之间隔得越久；秒，含持续时间'],
-    jtAll: ['全能绿衫 全面加成', '越大全能时所有能力加得越多；能力点'],
+    jtAll: ['全能绿衫 全面加成', '越大全能时攻防各项能力加得越多；能力点'],
     jtWeak: ['全能绿衫 补短板加成', '越大全能时最弱几项额外加得越多；能力点'],
     jtWeakN: ['全能绿衫 补短板项数', '越大全能时额外加成覆盖的弱项越多；项'],
     skRimD: ['禁区专属封盖 离筐距离', '越大文班亚马、戈贝尔能在离篮筐越远的位置触发专属封盖；米'],

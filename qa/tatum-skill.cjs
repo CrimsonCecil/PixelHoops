@@ -103,4 +103,25 @@ for (const ctrl of [null, 'cpu']) {
   Object.assign(K, keep);
 }
 
+// 6. 先主宰后全能、主宰先结束；训练里先调低的能力；全能结束都按原值还原（Devin Review）
+{
+  const { p: q } = duel(); qa.tkStart(q); const tkOnly = Object.assign({}, q.r);
+  const { p } = duel(), base = Object.assign({}, p.r);
+  qa.tkStart(p); hit(p, 'tp'); hit(p, 'stl');
+  assert.ok(p.sk.jtOn > 0 && p.tkOn > 0);
+  near(p.rBase.blk, Math.min(0.99, base.blk + (K.jtAll + K.jtWeak) / 99));
+  for (let i = 0; i < 60; i++) qa.tkTick(p, 0.5);
+  assert.ok(!(p.tkOn > 0) && !p.rBase && p.sk.jtOn > 0);
+  for (let i = 0; i < 25; i++) qa.skTick(p, 0.5);
+  for (const k of ['three', 'mid', 'blk', 'stl', 'def']) near(p.r[k], base[k]);
+  const { p: p2 } = duel(), b2 = Object.assign({}, p2.r);
+  hit(p2, 'tp'); hit(p2, 'stl'); qa.tkStart(p2);
+  for (let i = 0; i < 25; i++) qa.skTick(p2, 0.5);
+  for (const k of ['three', 'mid', 'blk', 'stl']) { near(p2.r[k], tkOnly[k]); near(p2.rBase[k], b2[k]); }
+  const { p: p3 } = duel(); p3.r.stl = 0.3;
+  hit(p3, 'tp'); hit(p3, 'blk'); assert.ok(p3.r.stl > 0.3);
+  for (let i = 0; i < 25; i++) qa.skTick(p3, 0.5);
+  near(p3.r.stl, 0.3);
+}
+
 console.log('tatum-skill: ok');
