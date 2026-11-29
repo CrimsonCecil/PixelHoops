@@ -59,6 +59,20 @@ function fixture(opts = {}) {
 }
 
 // 运过球后假投 → 回到合球（死球），可继续假投 / 试探步；再运球判二次运球、拖步判走步，走攻防转换
+// 试探步后往回拉 = 后撤步，并享受试探步位移加成；试探步突破后接的动作也有加成
+{
+  const { p, tap, key, step, settle, gm } = fixture();
+  tap('KeyL'); settle();
+  key('KeyS'); tap('KeyL'); key('KeyS', false);
+  assert.equal(p.action.kind, 'stepback', '试探步后往回拉接后撤步'); assert.equal(p.gather, false);
+  const boosted = p.action.sp;
+  const f2 = fixture(); f2.gm.K.gaAdvSp = 1; f2.gm.K.gaAdvBite = 1;
+  f2.tap('KeyL'); f2.settle(); f2.key('KeyS'); f2.tap('KeyL'); f2.key('KeyS', false);
+  assert.equal(f2.p.action.kind, 'stepback');
+  assert.ok(boosted > f2.p.action.sp * 1.25, `试探步后撤步位移有加成 ${f2.p.action.sp.toFixed(2)} → ${boosted.toFixed(2)}`);
+  assert.ok(p.jabAdv === null, '加成只用一次');
+}
+
 for (const [what, act, call] of [['再运球', 'jabgo', '二次运球'], ['拖动中枢脚', 'walk', '走步']]) {
   const { G, p, key, step, tap, settle } = fixture();
   key('KeyW'); step(40); key('KeyW', false); step(20); assert.equal(p.catchDribbled, true);

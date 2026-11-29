@@ -273,6 +273,13 @@
     ['uuBiteHigh', 'drib', '上下步 高能力假投骗跳', 1.15, 0, 2, 0.01, '倍率：普通假投'],
     ['gaJabT', 'drib', '试探步 动作时长', 0.3, 0.12, 0.8, 0.01, '秒：中枢脚不动，迈出再收回；控球加速越高越快'],
     ['gaJabStep', 'drib', '试探步 迈步距离', 0.55, 0.1, 1.2, 0.01, '米：迈出去那只脚的距离'],
+    ['gaJabReach', 'drib', '试探步 迈步放大', 1.5, 0.5, 3, 0.05, '越大迈出去那只脚踩得越远（乘在迈步距离上），中枢脚始终不动'],
+    ['gaJabShift', 'drib', '试探步 重心前压', 0.4, 0, 0.8, 0.05, '越大上身跟着迈步方向压出去越多（只是动作表现，不改实际位置）'],
+    ['gaJabOut', 'drib', '试探步 迈出段', 0.35, 0.1, 0.6, 0.01, '越大迈出去那一下越慢（占整个动作时长的比例）'],
+    ['gaJabIn', 'drib', '试探步 收回段', 0.3, 0.1, 0.6, 0.01, '越大收脚越慢（占整个动作时长的比例）'],
+    ['gaAdvWin', 'drib', '试探步 突破加成窗口', 0.6, 0, 2, 0.05, '越大试探步（或试探步突破）结束后越久内接的突破动作还能享受加成；秒'],
+    ['gaAdvSp', 'drib', '试探步 突破位移加成', 1.35, 1, 2.5, 0.05, '越大试探步后接的变向 / 转身 / 后撤等突破动作蹬得越远'],
+    ['gaAdvBite', 'drib', '试探步 突破晃人加成', 1.2, 1, 2.5, 0.05, '越大试探步后接的突破动作越容易晃开防守'],
     ['gaJabBite', 'drib', '试探步 晃人系数', 0.75, 0, 2, 0.01, '倍率：与犹豫步同一套晃人判定'],
     ['gaJabWin', 'drib', '试探步 衔接窗口', 0.5, 0, 1.5, 0.01, '秒：试探步收回后可接爆发突破 / 再试探'],
     ['gaGoSp', 'drib', '试探步 爆发速度', 8.4, 3, 14, 0.1, '米/秒：试探步后突破的第一步'],
@@ -4858,13 +4865,17 @@
     const after = a && a.type === 'move' && a.kind === 'jab' ? a : pl.lastMove === 'jab' && inputAt - pl.mvEndT <= K.gaJabWin ? {} : null;
     const df = OP(pl), qa = gaQ(pl, pl.r.hnd, pl.r.acc);
     let dx = q.l > 0.3 ? q.x / q.l : h.x, dy = q.l > 0.3 ? q.y / q.l : h.y;
+    if (after && q.l > 0.3 && q.fwd <= -0.3) {
+      if (pl.dribDead && violation(pl, '二次运球')) return;
+      gatherOff(pl); pl.gaUsed = true; pl.jabAdv = { until: inputAt + K.gaAdvWin }; startMove(pl, inp, 'stepback', inputAt); return;
+    }
     if (after && q.l > 0.3 && q.fwd > -0.3) {
       if (pl.dribDead && violation(pl, '二次运球')) return;
       const qg = gaQ(pl, pl.r.spd, pl.r.acc), T = K.gaGoT, sp = K.gaGoSp * lerp(K.gaGoLow, K.gaGoHigh, qg) * (1 - 0.3 * fat(pl));
       gatherOff(pl); pl.catchDribbled = true; pl.gaUsed = true;
       const M = Object.assign({}, MV.jabgo, { sp, bite: MV.jabgo.bite * K.gaGoBite / 1.15 * lerp(0.7, 1.2, qg) });
       pl.action = { type: 'move', kind: 'jabgo', mv: 'jabgo', t: 0, T, sp, dx, dy, hx: h.x, hy: h.y, h0: pl.hand || 1, h1: pl.hand || 1, f0: pl.face, v0x: pl.vx, v0y: pl.vy, os: 0, sd: 0, cw: 0.6 };
-      pl.face = Math.atan2(dy, dx); pl.lastMove = 'jabgo'; pl.lastMoveT = inputAt;
+      pl.face = Math.atan2(dy, dx); pl.lastMove = 'jabgo'; pl.lastMoveT = inputAt; pl.jabAdv = { until: inputAt + T + K.gaAdvWin };
       spendStamina(pl, M.cost * CFG.moveCost * (1 + K.mvHndSt * lowHnd(pl.r.hnd)) * stamK(pl)); pl.cd = T; pl.boost = 0.75;
       float(M.name, pl, '#ffd24a');
       if (df) moveDefense(pl, 'inout', dx, dy, { M, MT: T });
@@ -4873,7 +4884,7 @@
     const T = K.gaJabT * lerp(1.25, 0.85, qa), side = Math.sign(q.l > 0.3 ? q.lat : 0) || 0;
     const M = Object.assign({}, MV.jab, { T, bite: K.gaJabBite * lerp(0.6, 1.25, qa) });
     pl.action = { type: 'move', kind: 'jab', mv: 'jab', t: 0, T, sp: 0, dx, dy, hx: h.x, hy: h.y, side, step: K.gaJabStep * (pl.h / 1.95), h0: pl.hand || 1, h1: pl.hand || 1, f0: pl.face, v0x: 0, v0y: 0, os: 0, sd: 0, cw: 0.55 };
-    pl.vx = pl.vy = 0; pl.lastMove = 'jab'; pl.lastMoveT = inputAt;
+    pl.vx = pl.vy = 0; pl.lastMove = 'jab'; pl.lastMoveT = inputAt; pl.jabAdv = { until: inputAt + T + K.gaAdvWin };
     spendStamina(pl, K.gaCost * CFG.moveCost * (1 + K.mvHndSt * lowHnd(pl.r.hnd)) * stamK(pl)); pl.cd = T * 0.8;
     float(M.name, pl, '#f6efe0');
     if (df) moveDefense(pl, 'hesi', dx, dy, { M, MT: T });
@@ -4998,7 +5009,9 @@
     const mob = mobOf(pl), dK = lerp(0.55, 1.15, mob), tK = lerp(1.35, 0.84, mob);
     const PS = isPostMove(kind) && kind !== 'postface' ? psK(pl) : null;
     if (PS && kind === 'postdrop') { PS.beat *= K.poDropBeat; PS.cap *= K.poDropCap; }
-    const sp = (PS ? PS.sp : 1) * M.sp * dK / tK * (kind === 'stepback' ? bk(pl, 'stepper', K.bgStepD) : 1) * (kySk ? 1.2 : 1) * (1 - K.mvFat * fat(pl)) * dmOf(kind, mvx) * cbF;
+    const jA = pl.jabAdv && inputAt <= pl.jabAdv.until && !PS && kind !== 'uu' && kind !== 'jab' && kind !== 'jabgo'; pl.jabAdv = null;
+    if (jA) M.bite *= K.gaAdvBite;
+    const sp = (jA ? K.gaAdvSp : 1) * (PS ? PS.sp : 1) * M.sp * dK / tK * (kind === 'stepback' ? bk(pl, 'stepper', K.bgStepD) : 1) * (kySk ? 1.2 : 1) * (1 - K.mvFat * fat(pl)) * dmOf(kind, mvx) * cbF;
     // 控球决定动作的"前后摇"：控球好 → 动作更短、更早能接下一招或直接出手（取消窗口早）、收招硬直短；控球差 → 动作拖沓、要等快做完才能接、收招还有硬直
     const hnd = pl.r.hnd, tS = tK * (1 + 0.25 * fat(pl)), MT = M.T * tS * (CBk ? CBk.T : 1);
     // V4.2 胯下接背后：最后一下背后换到摇杆那一侧的手（先胯下换走、再背后换回）
@@ -6109,6 +6122,13 @@
       const stance = Object.assign(Object.create(pl), { anim: 'def', action: null, stealFoot: null, slide: null, sq: 1, speed: 0 });
       const home = PH.rig(stance, poseTarget(stance), false)['foot' + side], floor = pl.z + 0.06 * (1 + (pl.h / 1.95 - 1) * 1.7);
       pl.stealFoot = { action: a, side, start, end: [home[0] + Math.cos(ang) * length, home[1] + Math.sin(ang) * length, floor], pos: start.slice(), t: 0 };
+    }
+    if (pl.jabFoot && pl.jabFoot.a !== a) pl.jabFoot = null;
+    if (an === 'move' && a && a.kind === 'jab' && !pl.jabFoot && PH.rig) {
+      const ss = (a.side || pl.hand || 1) > 0 ? 'L' : 'R', ps = ss === 'L' ? 'R' : 'L', r = PH.rig(pl, pl.pose, false), f = pl.face, c = Math.cos(f), s = Math.sin(f);
+      const loc = (w) => { const dx = w[0] - pl.x, dy = w[1] - pl.y; return [dx * c + dy * s, -dx * s + dy * c]; };
+      const h = loc(r['foot' + ss]), L = a.step * K.gaJabReach, ex = (a.dx * c + a.dy * s) * L, ey = (-a.dx * s + a.dy * c) * L;
+      pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn };
     }
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) : Math.min(1, dt * 22);
     if (postBlend && T.yaw == null) T.yaw = 0;
@@ -9133,6 +9153,13 @@
     uuBiteHigh: ['假投 高熟练骗跳倍数', '越大高熟练者普通假投越容易骗电脑起跳；1 = 基准'],
     gaJabT: ['试探步 动作用时', '越大试探步迈出收回越慢；秒，控球与加速越高越快'],
     gaJabStep: ['试探步 迈步距离', '越大试探步那只脚迈得越远；米，中枢脚不动'],
+    gaJabReach: ['试探步 迈步放大', '越大迈出去那只脚踩得越远，中枢脚始终不动'],
+    gaJabShift: ['试探步 重心前压', '越大上身跟着迈步方向压得越多；只是表现'],
+    gaJabOut: ['试探步 迈出段', '越大迈出去那一下越慢；占动作时长比例'],
+    gaJabIn: ['试探步 收回段', '越大收脚越慢；占动作时长比例'],
+    gaAdvWin: ['试探步 突破加成窗口', '越大试探步后越久接突破动作仍有加成；秒'],
+    gaAdvSp: ['试探步 突破位移加成', '越大试探步后接的突破动作蹬得越远'],
+    gaAdvBite: ['试探步 突破晃人加成', '越大试探步后接的突破动作越容易晃开'],
     gaJabBite: ['试探步 晃人', '越大试探步越容易让防守人重心偏移；倍率'],
     gaJabWin: ['试探步 衔接窗口', '越大试探步收回后越久仍能接爆发突破；秒'],
     gaGoSp: ['试探步 爆发速度', '越大试探步后突破第一步越快；米/秒'],
