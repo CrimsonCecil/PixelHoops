@@ -2926,9 +2926,11 @@
       k.raySet >= K.raySetT && pl.z <= K.rayGround && Math.hypot(pl.vx, pl.vy) < K.raySetV &&
       (teamPlay() ? catchShot(pl) : (k.rayDribN || 0) === k.raySetDrib);
   }
+  // 专属冷却只走比赛时间：死球、罚球、发球、回放、暂停都不减（5V5 跟比赛时钟，发球未触球前也停）
+  function skClockOn() { if (G.mode === 't5') { const T = PH.T5 && PH.T5.T; return !!T && T.phase === 'live'; } return G.phase === 'live'; }
   function skTick(pl, dt) {
     const S = pl.arch.skill; if (!S) return;
-    const k = pl.sk, opp = pl.hasBall ? OP(pl) : skFoe(pl); k.cd = Math.max(0, k.cd - dt);
+    const k = pl.sk, opp = pl.hasBall ? OP(pl) : skFoe(pl); if (skClockOn()) k.cd = Math.max(0, k.cd - dt);
     if (S.id === 'curry' && !k.ready && k.cd <= 0 && k.streak >= K.skCurryN) k.ready = true;
     if (S.id === 'rallen') rayTick(pl, dt);
     if (S.id === 'rodman' && !rodReach(pl)) k.rodUntil = -Infinity;

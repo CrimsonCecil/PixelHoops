@@ -43,7 +43,7 @@
   };
   // V4.5 徽章强度：t5_b5k_<徽章> 倍率（1 = 原表；>1 放大与无徽章的差距，0 = 等于无徽章）
   const ef = (b, f, t) => { const v = E[b][f][t], k = tv('t5_b5k_' + b, 1); return k === 1 || !t ? v : f === 'sp' ? v * k : 1 + (v - 1) * k; };
-  // 团队专属：基础冷却（秒，比赛时间）；按节长再拉长，保证每人每场次数可控（传球大师约 4 次）
+  // 团队专属：基础冷却（秒，比赛时间 T.gt：只在活球计时时走）；按节长再拉长，保证每人每场次数可控（传球大师约 4 次）
   const SK = {
     dime: { cd: 18, per: 4.5, cap: 5, win: 1.6, name: '传球大师' },
     space: { cd: 15, per: 7, win: 1.5, name: '空位创造' },
@@ -72,11 +72,11 @@
   }
   const rec = (k) => { const s = st().st; return s[k] || (s[k] = { n: 0, sh: 0, mk: 0, sh3: 0, mk3: 0, x: 0 }); };
   const skCD = (p, S5) => { const T = T5(), K = SK[S5.type]; return Math.max(K.cd, (T.qlen || 300) * 4 / K.per) * tv('t5_sk_cd', 1); };
-  const skOk = (p, S5) => { const s = st(); return !(s.cd[p.id] > T5().time) && !((s.n[p.id] || 0) >= (SK[S5.type].cap || 99)); };
+  const skOk = (p, S5) => { const s = st(); return !(s.cd[p.id] > (T5().gt || 0)) && !((s.n[p.id] || 0) >= (SK[S5.type].cap || 99)); };
   let cutSeq = 900000;
   function fire(p, S5, txt) {
     const s = st(), T = T5(), G = GG(), K = SK[S5.type];
-    s.cd[p.id] = T.time + skCD(p, S5); s.n[p.id] = (s.n[p.id] || 0) + 1; rec('sk_' + S5.type).n++;
+    s.cd[p.id] = (T.gt || 0) + skCD(p, S5); s.n[p.id] = (s.n[p.id] || 0) + 1; rec('sk_' + S5.type).n++;
     s.log.push({ t: +T.time.toFixed(1), q: T.q, key: p.key, type: S5.type });
     if (G.mode === 'demo') return;
     // 不冻结：半屏插屏（G.cutin short，render.js PH.ci 面板 0.9 秒，计时由 game.js t5step 推进）+ 本人浮字 + 徽章弹窗（芯片）
