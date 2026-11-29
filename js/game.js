@@ -4250,6 +4250,12 @@
     const h = hoopDir(pl), b = postStrideDist(pl, 'Back') + 0.2, x = pl.x - h.x * b, y = pl.y - h.y * b;
     return distHoop(pl) + b + K.poStrideBackT * SV.postfade.back > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
   }
+  // 背打动作后的跟投：转身那步往里跨（Spin 撤步约 0.66 往篮下），其余跟投原地出手；落点在三分线外而三分不行就不投
+  function postFollowBad(pl) {
+    if (pl.r.three >= 0.58 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
+    const h = hoopDir(pl), b = pl.postMove.kind === 'postspin' ? 0.66 * postStrideDist(pl, 'Spin') : 0;
+    return isThree(pl.x + h.x * b, pl.y + h.y * b);
+  }
   function postFollow(pl, at = G.time) { return pl.hasBall && pl.postMove && pl.postMove.kind !== 'postface' && at >= pl.postMove.t && at - pl.postMove.t < K.poFollow; }
   function canPullupCancel(pl, a) { return pl.r.hnd >= K.pcHnd || hasB(pl, 'ankle') || hasB(pl, 'tight') || (a.kind === 'stepback' && hasB(pl, 'stepper')); }
   function catchShot(pl) {
@@ -7545,7 +7551,7 @@
       const d = distHoop(pl), a = pl.action;
       if (!a && pl.post && ai.postChain && postFadeBad(pl)) ai.postChain = 0;
       if (!a && pl.post && ai.postChain) { const h = hoopDir(pl), side = ai.postChain; ai.postChain = 0; o.a1 = o.post = true; o.mx = -h.y * side; o.my = h.x * side; ai.fakeNext = postFakeAllowed(pl) && rnd() < K.aiPoFake * bk(pl, 'dream', 1.6); return o; }
-      if (!a && postFollow(pl) && pl.cd <= 0 && !(isThree(pl.x, pl.y) && pl.r.three < 0.58 && !(CFG.shotClock > 0 && G.shotClock < 4))) { o.a1 = true; o.post = true; return o; }
+      if (!a && postFollow(pl) && pl.cd <= 0 && !postFollowBad(pl)) { o.a1 = true; o.post = true; return o; }
       if (playCPU(pl) && a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk') && ai.postFinish != null && G.time - ai.postFinish < 2.5 && pl.lastMoveT <= ai.postFinish) a.playOrigin = 'post';
       const duel = duelAI() && (playCPU(pl) && ai.call ? !postCall(pl) : styOf(pl) !== 'post');
       const rhythm = duel ? duelRhythm(pl) : 0;
