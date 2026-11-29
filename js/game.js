@@ -2173,13 +2173,13 @@
     if (D.watch) D.watch(R, dt);
     const res = D.judge(R, G.time - R.t0);
     if (!res) return;
-    R.res = res; R.end = G.time;
+    if (!res.cont) { R.res = res; R.end = G.time; }   // cont：只记一条，本回合继续
     if (res.cat === 'skip') { R.end -= DRILL_GAP * 0.5; return; }
     const S = T.dr.st, cat = D.cats.find((c) => c[0] === res.cat) || D.cats[0];
     S.n++; S.cats[res.cat] = (S.cats[res.cat] || 0) + 1; if (res.ch != null) { S.sumCh += res.ch; S.nCh++; }
     S.last.unshift({ n: S.n, name: res.name || '', cat: res.cat, why: res.why, det: res.det || '', ok: res.cat === D.cats[0][0] }); if (S.last.length > 10) S.last.pop();
     if (res.float !== false) float(res.why, G.players[1 - D.off], cat[2], 2);
-    if (res.cat !== D.cats[0][0]) sfx('ui');
+    if (res.cat !== D.cats[0][0] && !res.cont) sfx('ui');
   }
 
   // 盖帽训练：电脑反复跳投 / 上篮 / 扣篮，我来盖；每次告诉你是盖率没过，还是物理判定（手没碰到球、位置不合规、起跳时机）没过
@@ -2350,6 +2350,61 @@
     },
   };
   function sh0(id) { const a = G.players[id].action; return !!(a && !a.done); }
+
+  // 过人训练：我持球，电脑按正常防守 AI 贴防；每个运球动作都告诉你晃没晃开、为什么（晃开率没过 / 被读到 / 不在判定里）
+  //   诊断只读 moveDefense 每次走到了哪一步，不改任何判定和随机数
+  function mvDg(pl) {
+    const D = drillOf(), R = D && D.mvDg && G.train.dr && G.train.dr.rep;
+    if (!R || R.res || R.wonT != null || pl.id !== D.off) return null;
+    const g = { name: pl.action && pl.action.type === 'move' ? pl.action.name : '', combo: pl.combo || 1 };
+    (R.q || (R.q = [])).push(g); return g;
+  }
+  const AK_TIER = { off: '晃开', daze: '晃晕', spin: '晃飞', fall: '晃倒' };
+  DRILLS.dribble = {
+    name: '过人训练', off: 0, mvDg: true, chNote: ['进入判定的', '晃开率'],
+    cfg: { side: 'M', dist: 7.4, gap: 1.2, diff: 1, len: 8 },
+    cats: [['ok', '过掉了', '#7dff8a', '过掉'], ['rate', '晃开率没过', '#ffd24a', '概率'], ['read', '被读到', '#9aa3c0', '读招'], ['phys', '不在判定里', '#ff8a5a', '条件'], ['lost', '被抢断', '#ff6b5e', '丢球']],
+    place(C, o, d) {
+      const a = DRILL_SIDE[C.side] || 0;
+      o.x = clamp(HOOP.x + Math.sin(a) * C.dist, -7.2, 7.2); o.y = clamp(HOOP.y - Math.cos(a) * C.dist, 0.6, 13);
+      o.face = Math.atan2(HOOP.y - o.y, HOOP.x - o.x);
+      const h = hoopDir(o), g = Math.min(C.gap, h.l - 0.8);
+      d.x = o.x + h.x * g; d.y = o.y + h.y * g; d.face = Math.atan2(o.y - d.y, o.x - d.x);
+      d.D = DIFF[clamp(C.diff | 0, 0, DIFF.length - 1)];
+    },
+    spec() { return {}; },
+    judge(R, t) {
+      const me = G.players[this.off], df = G.players[1 - this.off], b = G.ball;
+      const g = R.q && R.q.shift();
+      if (g) {
+        const pc = (v) => Math.round(Math.min(1, v) * 100) + '%', out = (cat, why, det, ch) => ({ cat, why, det, ch: ch == null ? ch : Math.min(1, ch), cont: true, float: cat !== 'ok' && !g.read, name: g.name + (g.combo > 1 ? ' · 连招 ×' + g.combo : '') });
+        const fac = g.ch != null ? '距离 ' + g.dd.toFixed(2) + ' 米（系数 ×' + g.distF.toFixed(2) + '）· 重心偏移 ' + g.mis.toFixed(2) + (g.guess ? '（电脑猜错方向）' : '') + ' · 招式 × 属性 × 徽章 ×' + g.k.toFixed(2) + ' · 控球 ' + Math.round(me.r.hnd * 99) + ' / 防守 ' + Math.round(df.r.def * 99) + (g.pred > 0.005 ? ' · 套路被摸清 ' + pc(g.pred) : '') : '';
+        if (g.tier || g.beat) {
+          R.wonT = G.time;
+          const nm = g.tier ? AK_TIER[g.tier] || '晃开' : g.stunK === 'off' ? '转过' : '撞开';
+          if (g.reach && g.roll >= g.ch) return out('ok', nm + '（他伸手抢断）', '防守人出招时正在伸手掏球，扑空直接被晃（不看晃开率；控球越高越容易）');
+          if (g.kySk) return out('ok', nm + '（技能）', '技能连招直接晃开');
+          if (!g.tier) return out('ok', nm, '背身转身按脚步 / 吨位判定过掉防守人');
+          return out('ok', nm + ' ' + pc(g.ch), '本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' 过了（' + fac + '）', g.ch);
+        }
+        if (g.s === 'far') return out('phys', '离得太远', '出招时相距 ' + g.dd.toFixed(2) + ' 米，超过 ' + g.rng.toFixed(1) + ' 米晃不到（调参台「晃人 有效距离」）');
+        if (g.s === 'stun') return out('phys', '他还没站稳', '防守人还在上一下的硬直里，这一下不算');
+        if (g.s === 'air') return out('phys', '他在起跳', '防守人起跳封盖时不吃晃');
+        if (g.s === 'face') return out('phys', '面框不晃人', '背身面框只是转身，不走晃人判定');
+        if (g.s === 'uu') return out('phys', '上下步不晃人', '上下步靠骗起防守人后的出手加成，不走晃人判定');
+        if (g.s === 'none' || g.ch == null) return out('phys', '没人可晃', '');
+        if (g.reach) return out('rate', '他伸手了也没晃到', '控球偏低，防守人伸手落空也没被晃（' + fac + '）', g.ch);
+        if (g.read || g.pred >= 0.6) return out('read', (g.read ? '被读到了 ' : '套路被摸清 ') + pc(g.ch), (g.read ? '电脑读招系数 ×' + g.rdK.toFixed(2) : '同样的套路电脑已见过，摸清 ' + pc(g.pred)) + '，本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' > ' + pc(g.ch) + '（' + fac + '）', g.ch);
+        return out('rate', '晃开率没过 ' + pc(g.ch), '本次晃开率 ' + pc(g.ch) + '，随机 ' + pc(g.roll) + ' > ' + pc(g.ch) + '（' + fac + '）', g.ch);
+      }
+      if (R.wonT != null) return G.time - R.wonT > 1.4 || b.state !== 'held' ? { cat: 'skip', why: '' } : null;
+      if (b.state === 'held' && b.holder !== this.off || b.state === 'loose' && !b.wasShot) return { cat: 'lost', why: '被抢断', det: '球被防守人掏掉 / 断走', name: '' };
+      if (b.state !== 'held' || G.phase !== 'live') return { cat: 'skip', why: '' };
+      const h = hoopDir(me), fw = (df.x - me.x) * h.x + (df.y - me.y) * h.y;
+      if (fw < -0.5 && df.stun <= 0) return { cat: 'ok', why: '突破过去', det: '没晃到，但直接突破到他身后', name: '' };
+      return t > R.C.len ? { cat: 'skip', why: '' } : null;
+    },
+  };
 
   function isThree(x, y) { return y < 11.01 ? Math.hypot(x - HOOP.x, y - HOOP.y) > 6.75 : Math.abs(x) > 6.6; }
   function distHoop(p) { return Math.hypot(p.x - HOOP.x, p.y - HOOP.y); }
@@ -5298,7 +5353,7 @@
     const count = linked ? prev.count + 1 : 1;
     pl.dribbleCombo = { count: count, shown: count, last: G.time, name: pl.action.name, end: null };
     sfx('squeak');
-    if (kind === 'uu') { float(M.name, pl, '#f6efe0', 1); return; }
+    if (kind === 'uu') { const dg = mvDg(pl); if (dg) dg.s = 'uu'; float(M.name, pl, '#f6efe0', 1); return; }
     if (kind === 'stepback' && skOf(pl, 'luka') && !df.off && dd < 2.4) pl.sk.win = G.time + M.T + 1.0;
     if (kySk) { fireSkill(pl); pl.sk.ky = G.time + M.T + 1.6; }
     moveDefense(pl, kind, dx, dy, { cb, CBk, kySk, PS, M, rep, X, MT, hnd });
@@ -5307,7 +5362,7 @@
     if (pl.combo >= 2 && !CBk) sfx('combo');
   }
   function moveDefense(pl, kind, dx, dy, { cb = null, CBk = null, kySk = false, PS = null, M = MV[kind], rep = false, X = null, MT = 0, hnd = pl.r.hnd } = {}) {
-    const df = OP(pl), h = hoopDir(pl), hx = h.x, hy = h.y, dd = Math.hypot(df.x - pl.x, df.y - pl.y);
+    const df = OP(pl), h = hoopDir(pl), hx = h.x, hy = h.y, dd = Math.hypot(df.x - pl.x, df.y - pl.y), dg = mvDg(pl);
     // 晃动防守人
     // 晃人博弈：① 距离：贴得越近越容易被晃，2.4 米外晃不到 ② 重心：防守人正往反方向移动（或扑上来时吃犹豫步）最容易被晃
     // ③ 读招：电脑防守会记你的出招顺序，老套路容易被读到 ④ 伸手抢断落空必被晃
@@ -5315,6 +5370,7 @@
     if (G.time - RD.t > 1.5) RD.last = ''; RD.t = G.time;
     const mk = cb || kind, pk = RD.last + '>' + mk, pred = RD.n[RD.last] >= 2 ? (RD.tr[pk] || 0) / RD.n[RD.last] : 0;
     const rng = CBk ? K.akRngCb : K.akRng;
+    if (dg) Object.assign(dg, { dd, rng, st0: df.stun > 0, s: kind === 'postface' ? 'face' : df.off ? 'none' : dd >= rng ? 'far' : df.stun > 0 ? 'stun' : df.action && df.action.type === 'block' ? 'air' : 'roll' });
     if (kind !== 'postface' && !df.off && dd < rng && df.stun <= 0 && !(df.action && df.action.type === 'block')) {
       const dv = df.vx * dx + df.vy * dy, dsp = Math.hypot(df.vx, df.vy), toMe = -(df.vx * hx + df.vy * hy);
       const distF = Math.pow(clamp((rng - dd) / K.akDistW, 0, 1), K.akDistP);
@@ -5328,13 +5384,17 @@
         // 电脑防守会“猜”：猜错就是重心在反方向；套路被摸清就很难猜错
         const PL = df.ai && df.ai.dm && df.ai.dm.plan, rd = scoutRead(PL, kind);
         const wrong = diffOf(df).moveBite * K.akCpu * (PS ? 1.25 - K.akCpuDef * df.r.intD : 1.25 - K.akCpuDef * df.r.def) * (PS ? 0.6 + 0.6 * PS.pf : 0.6 + K.akCpuHnd * pl.r.hnd) * (1 - K.akCpuPred * pred) * (df.ai && df.ai.dm ? df.ai.dm.bite : 1) * rd;
-        if (rnd() < wrong) mis = Math.max(mis, rr(K.akCpuMis, 1));
+        const wr = rnd(); if (wr < wrong) mis = Math.max(mis, rr(K.akCpuMis, 1));
+        if (dg) { dg.wrong = wrong; dg.guess = wr < wrong; }
       }
       const rdK = df.ctrl === 'cpu' ? scoutRead(df.ai && df.ai.dm && df.ai.dm.plan, kind) : 1;
       let bite = !!kySk; const k = (ptIs(df, 'lockdown') ? 0.9 : 1) * rdK * Math.pow(M.bite, K.akPkW) * (CBk ? Math.pow(CBk.bite, K.akCbW) : 1) * (rep ? K.akRep : 1) * (1 + K.akCombo * (pl.combo - 1)) * CFG.ankle * (PS ? 1 : bk(pl, 'ankle', K.akBdg)) * (PS ? 1 : bk(df, 'clamps', K.akClamp)) * (PS ? clamp(1 + 0.9 * pAdv, 0.5, 1.6) * (hasB(df, 'brick') ? 0.6 : 1) : K.akDef0 - K.akDef * df.r.def) * (1 - K.akPred * pred) * (1 - K.akFat * fat(pl)) * (1 + K.akFatD * fat(df)) * (1 - K.akAgD * (agil(df) - 0.5)) * (PS ? 1 : K.akHnd0 + K.akHnd * (X && X.str ? pl.r.str : hnd)) * (tkIs(pl, 'hnd') ? K.akTk : 1) * (PS ? PS.bite * (1.15 - 0.45 * df.r.intD) : 1)
         * (X && !CBk ? X.sit({ dd: dd, toMe: toMe, reach: !!(df.action && df.action.type === 'steal'), pw: Math.log(bodyPow(pl) / bodyPow(df)) }) : 1);
-      if (rnd() < (PS ? Math.min(k * distF * Math.pow(mis, K.akMisW) * K.akMul, PS.cap * (1.2 - 0.5 * df.r.intD)) : k * distF * Math.pow(mis, K.akMisW) * K.akMul)) bite = true;
-      if (df.action && df.action.type === 'steal' && (PS || rnd() >= K.akReachH * lowHnd(hnd))) { bite = true; mis = 1; }
+      const ch = PS ? Math.min(k * distF * Math.pow(mis, K.akMisW) * K.akMul, PS.cap * (1.2 - 0.5 * df.r.intD)) : k * distF * Math.pow(mis, K.akMisW) * K.akMul, roll = rnd();
+      if (roll < ch) bite = true;
+      const reach = !!(df.action && df.action.type === 'steal');
+      if (reach && (PS || rnd() >= K.akReachH * lowHnd(hnd))) { bite = true; mis = 1; }
+      if (dg) Object.assign(dg, { ch, roll, k, distF, mis, rdK, pred, reach, kySk: !!kySk, read: !bite && rdK < K.akReadK && dd < K.akReadD });
       if (!bite && rdK < K.akReadK && dd < K.akReadD) { float('读到了', df, '#9aa3c0'); df.sqv = (df.sqv || 0) - 2.5; }
       df.biteMis = mis * (1 - K.akBmD + K.akBmD * distF);
       if (bite) {
@@ -5347,6 +5407,7 @@
         let tier = kind === 'hesi' && pw < K.akT1h + tH ? 'off' : pw < K.akT1 + tH ? 'off' : pw < K.akT2 + tH ? 'daze' : pw < Math.max(fallAt, K.akT2 + tH) ? 'spin' : 'fall';
         if (PS && !PS.dream && (tier === 'spin' || tier === 'fall')) tier = pAdv > 0.3 && tier === 'fall' ? 'spin' : 'daze';
         if (PS) scoutRec(pl, 'postspin', tier === 'off' ? 0.25 : 0.5);
+        if (dg) dg.tier = tier;
         df.stunK = tier; df.stun *= tier === 'off' ? K.akOffM : tier === 'daze' ? K.akDazeM : tier === 'spin' ? K.akSpinM : K.akFallM; if (tier === 'fall') df.stun = Math.max(df.stun, K.akFallMin); if (kySk) df.stun = K.akKyStun;
         // 小个子灵活的人：滑得短、晕得短；大体重慢的人：惯性大滑得远、站稳得慢
         const agD = agil(df), hvD = heavy(df);
@@ -5383,6 +5444,7 @@
       if (kind === 'postdrop' && df.stun > 0) df.seal = Math.max(df.seal || 0, G.time + MT + K.poFollow);
     }
     RD.tr[pk] = (RD.tr[pk] || 0) + 1; RD.n[RD.last] = (RD.n[RD.last] || 0) + 1; RD.last = mk;
+    if (dg) { dg.beat = !dg.st0 && df.stun > 0; dg.stunK = df.stunK; }
   }
   // AI 卡位：对手在身边、自己更靠近球，按难度决定这回合卡不卡
   function aiBox(pl, opp, tx, ty) {
