@@ -5288,7 +5288,7 @@
     if (G.time - RD.t > 1.5) RD.last = ''; RD.t = G.time;
     const mk = cb || kind, pk = RD.last + '>' + mk, pred = RD.n[RD.last] >= 2 ? (RD.tr[pk] || 0) / RD.n[RD.last] : 0;
     const rng = CBk ? K.akRngCb : K.akRng;
-    if (dg) Object.assign(dg, { dd, rng, s: kind === 'postface' ? 'face' : df.off ? 'none' : dd >= rng ? 'far' : df.stun > 0 ? 'stun' : df.action && df.action.type === 'block' ? 'air' : 'roll' });
+    if (dg) Object.assign(dg, { dd, rng, st0: df.stun > 0, s: kind === 'postface' ? 'face' : df.off ? 'none' : dd >= rng ? 'far' : df.stun > 0 ? 'stun' : df.action && df.action.type === 'block' ? 'air' : 'roll' });
     if (kind !== 'postface' && !df.off && dd < rng && df.stun <= 0 && !(df.action && df.action.type === 'block')) {
       const dv = df.vx * dx + df.vy * dy, dsp = Math.hypot(df.vx, df.vy), toMe = -(df.vx * hx + df.vy * hy);
       const distF = Math.pow(clamp((rng - dd) / K.akDistW, 0, 1), K.akDistP);
@@ -5362,7 +5362,7 @@
       if (kind === 'postdrop' && df.stun > 0) df.seal = Math.max(df.seal || 0, G.time + MT + K.poFollow);
     }
     RD.tr[pk] = (RD.tr[pk] || 0) + 1; RD.n[RD.last] = (RD.n[RD.last] || 0) + 1; RD.last = mk;
-    if (dg) { dg.beat = df.stun > 0; dg.stunK = df.stunK; }
+    if (dg) { dg.beat = !dg.st0 && df.stun > 0; dg.stunK = df.stunK; }
   }
   // AI 卡位：对手在身边、自己更靠近球，按难度决定这回合卡不卡
   function aiBox(pl, opp, tx, ty) {
