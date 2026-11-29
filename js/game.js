@@ -437,7 +437,7 @@
     ['poFakeT', 'shot', '背身假投 收势时长', 0.18, 0.05, 0.5, 0.01, '秒：梦幻舞步加快收势'],
     ['poBlendT', 'shot', '背打动作 衔接混合', 0.1, 0.05, 0.2, 0.01, '秒：转身 / 跨步 / 假投的朝向和姿态衔接'],
     ['poReturnT', 'shot', '背打动作 回身缓动', 0.3, 0.2, 0.6, 0.01, '秒：动作结束后朝向和姿态的回身平滑时间'],
-    ['poTurnIn', 'shot', '背打投篮 转身面框', 1, 0.3, 1.5, 0.05, '越大背打起手的后仰 / 转身跳投 / 勾手从背身转到面框越慢（乘在起跳前的准备时间上）；0.3 接近原来的秒转'],
+    ['poTurnIn', 'shot', '背打投篮 转身面框', 1, 0.3, 1, 0.05, '越大背打起手的后仰 / 转身跳投 / 勾手从背身转到面框越慢（乘在起跳前的准备时间上，最慢到起跳时刚好面框）；0.3 接近原来的秒转'],
     ['poQMin', 'shot', '背打招式 熟练度下限', 0.55, 0, 1, 0.01, '能力：背打控制'],
     ['poQMax', 'shot', '背打招式 熟练度上限', 0.92, 0, 1, 0.01, '能力：达到此值获得完整熟练度'],
     ['poStrideDistLow', 'shot', '背打跨步 低能力位移', 0.6, 0, 2, 0.01, '倍率'],
@@ -6128,7 +6128,7 @@
       }
       let d = Math.atan2(Math.sin(tf - a.pf0), Math.cos(tf - a.pf0));
       if (a.pfS > 0 && d < -0.5) d += Math.PI * 2; else if (a.pfS < 0 && d > 0.5) d -= Math.PI * 2;
-      tf = a.pf0 + d * sm(clamp((a.t - turnT0) / Math.max(0.12, (a.jT - turnT0) * K.poTurnIn), 0, 1)); snap = true;
+      tf = a.pf0 + d * sm(clamp((a.t - turnT0) / Math.max(0.01, Math.min(a.jT - turnT0, Math.max(0.12, (a.jT - turnT0) * K.poTurnIn))), 0, 1)); snap = true;
     }
     const postMotion = a && (a.postFake || a.stride || a.type === 'move' && (a.kind === 'postspin' || a.kind === 'postdrop'));
     if (pl.postBlendAction && (!postMotion || a.postFake && !pl.postBlendFake)) pl.postReturnUntil = G.time + K.poReturnT * 4;
@@ -9279,7 +9279,7 @@
     poFakeT: ['背身假投 收势用时', '越大背身假投收势越慢；秒，梦幻舞步可缩短'],
     poBlendT: ['背打动作 衔接平滑时间', '越大动作间朝向与姿态衔接越缓；秒'],
     poReturnT: ['背打动作 回身平滑时间', '越大背打动作结束后回身越缓；秒'],
-    poTurnIn: ['背打投篮 转身面框', '越大背打起手的后仰 / 转身跳投 / 勾手从背身转到面框越慢（乘在起跳前的准备时间上）；0.3 接近原来的秒转'],
+    poTurnIn: ['背打投篮 转身面框', '越大背打起手的后仰 / 转身跳投 / 勾手从背身转到面框越慢（乘在起跳前的准备时间上，最慢到起跳时刚好面框）；0.3 接近原来的秒转'],
     poQMin: ['背打招式 熟练起点', '越小背控较弱者越能发挥背打招式；背控能力，0–1'],
     poQMax: ['背打招式 熟练满档门槛', '越小越容易发挥完整背打招式效果；背控能力，0–1'],
     poStrideDistLow: ['背打跨步 低熟练位移倍数', '越大低熟练者背打跨步迈得越远；1 = 基准'],
