@@ -357,6 +357,11 @@
     ['skCurryN', 'shot', '夜夜晚安 蓄力三分数', 2, 1, 5, 1, '个：命中这么多记三分后蓄满'],
     ['skCurryD', 'shot', '夜夜晚安 出手距离', 7, 6.75, 9, 0.05, '米：蓄满后在这个距离外出手三分才释放'],
     ['skCurryCd', 'shot', '夜夜晚安 冷却', 20, 1, 40, 0.5, '秒：释放后开始冷却'],
+    ['jtTime', 'shot', '全能绿衫 持续时间', 10, 3, 20, 0.5, '秒：连续两次不同方式成功后进入全能'],
+    ['jtCd', 'shot', '全能绿衫 冷却', 22, 5, 40, 0.5, '秒：从进入全能开始算，含持续时间'],
+    ['jtAll', 'shot', '全能绿衫 全面加成', 5, 0, 15, 1, '能力点：攻防各项（罚球、体力不变）'],
+    ['jtWeak', 'shot', '全能绿衫 补短板加成', 5, 0, 15, 1, '能力点：最弱几项再加'],
+    ['jtWeakN', 'shot', '全能绿衫 补短板项数', 3, 0, 6, 1, '项：按球员卡上的基础能力从低到高'],
     ['skRimD', 'def', '禁区必杀封盖 离筐距离', 3.4, 2, 5, 0.1, '米：手碰到球那一刻出手人离篮筐在这个距离内才算'],
     ['skChaseD', 'def', '追身必杀封盖 身后距离', 1.4, 0.5, 3, 0.1, '米：对手起步上篮 / 扣篮那一刻防守人在他身后至少这么远才算追身'],
     ['skChaseSpd', 'def', '追身必杀封盖 追赶提速', 1.2, 1, 1.6, 0.01, '倍率：追身条件成立后防守人的移动速度倍率'],
@@ -2905,7 +2910,7 @@
   }
   function rimSkill(pl) { const S = gsk(pl, 'block'); return S && S.trig !== 'chase' && S.trig !== 'vertical' ? S : null; }
   function fireSkill(pl) {
-    const S = pl.arch.skill; pl.sk.cd = S.id === 'rodman' ? K.rodCd : S.id === 'bwallace' ? K.benCd : S.id === 'rallen' ? K.rayCd : S.id === 'curry' ? K.skCurryCd : S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12; pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
+    const S = pl.arch.skill; pl.sk.cd = S.id === 'rodman' ? K.rodCd : S.id === 'bwallace' ? K.benCd : S.id === 'rallen' ? K.rayCd : S.id === 'curry' ? K.skCurryCd : S.id === 'tatum' ? K.jtCd : S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12; pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
     G.stats[pl.id].sk++;
     G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
     sfx('combo'); sfx('cheer2'); sfx('badge'); G.fx.cheer = 3.5; flash('#ffd24a', 0.12); shake(4);   // V3.9o 半屏插屏：全屏闪光 / 震屏减弱，不挡投篮条
@@ -2936,6 +2941,46 @@
       k.raySet >= K.raySetT && pl.z <= K.rayGround && Math.hypot(pl.vx, pl.vy) < K.raySetV &&
       (teamPlay() ? catchShot(pl) : (k.rayDribN || 0) === k.raySetDrib);
   }
+  // 塔图姆「全能绿衫」：连续两次成功的方式不同（按比赛统计判断，电脑同规则）→ 全能：全部能力加成，基础最弱几项再加
+  const JT_SKIP = { ft: 1, drawFoul: 1, ocon: 1, dcon: 1, rej: 1, sta: 1, dur: 1, hus: 1 };
+  const JT_CORE = ['three', 'mid', 'lay', 'dunk', 'spd', 'acc', 'hnd', 'str', 'def', 'blk', 'stl', 'vert'];
+  const JT_STATS = [['tp', 'three'], ['inm', 'rim'], ['stl', 'stl'], ['blk', 'blk'], ['reb', 'reb'], ['ast', 'ast']];
+  // 加成只叠在基础层（主宰期间是 rBase），按实际加上的量原样扣回；主宰中途开始或结束都从基础层重算
+  function jtLayer(pl, D, s) {
+    const B = pl.rBase || pl.r, n = Object.assign({}, B), d = {};
+    for (const k in D) { if (s > 0) { d[k] = Math.max(0, Math.min(0.99, n[k] + D[k]) - n[k]); n[k] += d[k]; } else n[k] -= D[k]; }
+    if (pl.rBase) { pl.rBase = n; pl.r = tkBoost(pl, n); } else pl.r = n;
+    return d;
+  }
+  function jtStart(pl) {
+    fireSkill(pl);
+    const keys = ATTRS.map(a => a[0]).filter(k => !JT_SKIP[k] && typeof pl.arch[k] === 'number' && typeof pl.r[k] === 'number');
+    const weak = JT_CORE.filter(k => keys.includes(k)).sort((a, b) => pl.arch[a] - pl.arch[b]).slice(0, Math.round(K.jtWeakN)), add = {};
+    for (const k of keys) add[k] = (K.jtAll + (weak.includes(k) ? K.jtWeak : 0)) / 99;
+    pl.sk.jtD = jtLayer(pl, add, 1); pl.sk.jtOn = K.jtTime;
+    float('全能 · ' + weak.map(k => ATTRS.find(a => a[0] === k)[1]).join(' / ') + ' 补强', pl, '#5ad17a', 2);
+  }
+  function jtEnd(pl) { if (pl.sk.jtD) jtLayer(pl, pl.sk.jtD, -1); pl.sk.jtD = null; pl.sk.jtOn = 0; }
+  function jtHit(pl, kind) {
+    const k = pl.sk; if (k.jtOn > 0) return;
+    if (k.cd <= 0 && k.jtLast && k.jtLast !== kind && G.mode !== 'demo' && !pl.dummy) { k.jtLast = ''; jtStart(pl); }
+    else k.jtLast = kind;
+  }
+  function jtTick(pl, dt) {
+    const st = G.stats && G.stats[pl.id], k = pl.sk;
+    if (st) {
+      const now = { fg: st.fg || 0 }; for (const [f] of JT_STATS) now[f] = st[f] || 0;
+      if (pl.rk && pl.rk.st) now.ast += pl.rk.st.ast || 0;   // 5V5 助攻记在名单统计上
+      const was = k.jtS || now; k.jtS = now;
+      if ((now.fg - was.fg) > (now.tp - was.tp) + (now.inm - was.inm)) jtHit(pl, 'mid');
+      for (const [f, kind] of JT_STATS) if (now[f] > was[f]) jtHit(pl, kind);
+    }
+    if (k.jtOn > 0) {
+      if (skClockOn()) k.jtOn -= dt;
+      if (rnd() < dt * 14) part(pl.x + rr(-0.35, 0.35), pl.y + rr(-0.3, 0.3), rr(0.1, pl.h * 0.9), rr(-0.2, 0.2), rr(-0.2, 0.2), rr(1.2, 2.4), rnd() < 0.6 ? '#5ad17a' : '#ffffff', 0.5, -0.6, 1);
+      if (k.jtOn <= 0) jtEnd(pl);
+    }
+  }
   // 专属冷却只走比赛时间：死球、罚球、发球、回放、暂停都不减（5V5 跟比赛时钟，发球未触球前也停）
   function skClockOn() { if (G.mode === 't5') { const T = PH.T5 && PH.T5.T; return !!T && T.phase === 'live'; } return G.phase === 'live'; }
   function skTick(pl, dt) {
@@ -2943,6 +2988,7 @@
     const k = pl.sk, opp = pl.hasBall ? OP(pl) : skFoe(pl); if (skClockOn()) k.cd = Math.max(0, k.cd - dt);
     if (S.id === 'curry' && !k.ready && k.cd <= 0 && k.streak >= K.skCurryN) k.ready = true;
     if (S.id === 'rallen') rayTick(pl, dt);
+    if (S.id === 'tatum') jtTick(pl, dt);
     if (S.id === 'rodman' && !rodReach(pl)) k.rodUntil = -Infinity;
     if (S.id === 'bwallace') benTick(pl, dt);
     if (S.id === 'shaq' || S.type === 'post') { if (pl.post && pl.hasBall) { k.postT += dt; pl.postEnd = G.time; } else if (!pl.action && G.time - (pl.postEnd || -9) > 0.6) k.postT = Math.max(0, k.postT - dt * 3); }
@@ -2952,6 +2998,7 @@
     else if (S.id === 'luka') h = pl.hasBall && G.time < k.win ? 'ready' : '';
     else if (S.id === 'kobe') h = pl.hasBall && (isClutch() || contestOf(pl, opp) >= 0.3) ? 'ready' : '';
     else if (S.id === 'tmac' || S.id === 'rip') h = legendShot(pl) ? 'ready' : '';
+    else if (S.id === 'tatum') h = k.jtLast && !(k.jtOn > 0) ? 'half' : '';
     else if (S.id === 'nash') h = G.players.some(p => legendPocket(pl, p)) ? 'ready' : '';
     else if (S.id === 'kyrie') h = pl.hasBall && pl.combo >= 1 && G.time - pl.lastMoveT < 0.85 && pl.lastMove ? 'ready' : '';
     else if (S.id === 'giannis') h = pl.hasBall && pl.stam >= 25 && pl.speed > 5 && distHoop(pl) < 8.5 ? 'ready' : '';
@@ -4316,16 +4363,19 @@
     pl.tk = clamp(pl.tk + v * k, 0, 100);
     if (pl.tk >= 100) tkStart(pl);
   }
-  function tkStart(pl) {
-    const T = tkType(pl.arch), D = TKD[T];
-    pl.tkOn = TK_T; pl.tk = 100; pl.rBase = pl.r; pl.tkT = T;
-    const r = Object.assign({}, pl.r);
+  function tkBoost(pl, base) {
+    const D = TKD[pl.tkT], r = Object.assign({}, base);
     for (const [k] of ATTRS) {
       if (typeof r[k] !== 'number' || k === 'bw') continue;
       const cap = k === 'ft' || k === 'drawFoul' ? 1 : 0.99;
       r[k] = Math.min(cap, r[k] + (D.keys.includes(k) ? 20 : 5) / 99);
     }
-    pl.r = r;
+    return r;
+  }
+  function tkStart(pl) {
+    const T = tkType(pl.arch), D = TKD[T];
+    pl.tkOn = TK_T; pl.tk = 100; pl.rBase = pl.r; pl.tkT = T;
+    pl.r = tkBoost(pl, pl.r);
     sfx('badge'); sfx('combo'); flash('#ff8a2a', 0.18); shake(3);
     G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.7, col: '#ff8a2a', R: 3.2 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.15, T: 0.7, col: '#ffd24a', R: 2.2 });
     burst(pl.x, pl.y, 1.2, 40, ['#ff8a2a', '#ffd24a', '#ffffff'], 4, 0.6, 6, 1.3);
@@ -8811,6 +8861,11 @@
     skCurryN: ['夜夜晚安 蓄力三分数', '越大库里要多进越多记三分才蓄满专属；个'],
     skCurryD: ['夜夜晚安 出手距离', '越大库里蓄满后要离篮筐越远出手才释放专属；米'],
     skCurryCd: ['夜夜晚安 冷却时间', '越大库里专属释放后越久才能再次蓄力释放；秒'],
+    jtTime: ['全能绿衫 持续时间', '越大塔图姆进入全能后加成持续越久；秒'],
+    jtCd: ['全能绿衫 冷却时间', '越大塔图姆两次全能之间隔得越久；秒，含持续时间'],
+    jtAll: ['全能绿衫 全面加成', '越大全能时攻防各项能力加得越多；能力点'],
+    jtWeak: ['全能绿衫 补短板加成', '越大全能时最弱几项额外加得越多；能力点'],
+    jtWeakN: ['全能绿衫 补短板项数', '越大全能时额外加成覆盖的弱项越多；项'],
     skRimD: ['禁区专属封盖 离筐距离', '越大文班亚马、戈贝尔能在离篮筐越远的位置触发专属封盖；米'],
     skChaseD: ['追身专属封盖 身后距离', '越大詹姆斯、浓眉要落后对手越远才算追身大帽；米'],
     skChaseSpd: ['追身专属封盖 追赶提速', '越大詹姆斯、浓眉追身时跑得越快；倍率'],
