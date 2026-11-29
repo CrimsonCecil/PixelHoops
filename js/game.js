@@ -2627,9 +2627,9 @@
   // 防守意识：防守稳定性 + 防守 + 横移（提前到位）
   const dfRead = (df) => 0.5 * (df.r.dcon ?? df.r.def) + 0.3 * df.r.def + 0.2 * (df.r.lat ?? df.r.def);
   // 合法防守位置：挡在进攻路线正面（侧面一半、身后 0），身体正对进攻人；没正对乘 foulChargeMove
-  function chargeSet(df, pl) {
+  function chargeSet(df, pl, turned = K.foulChargeMove) {
     const front = clamp((relPos(df, pl) - 0.2) / 0.5, 0, 1), dx = pl.x - df.x, dy = pl.y - df.y, d = Math.hypot(dx, dy) || 1;
-    return front * ((Math.cos(df.face) * dx + Math.sin(df.face) * dy) / d >= 0.5 ? 1 : K.foulChargeMove);
+    return front * ((Math.cos(df.face) * dx + Math.sin(df.face) * dy) / d >= 0.5 ? 1 : turned);
   }
   // 撞倒防守人时吹进攻犯规的概率：站位 × 防守意识；进攻方终结能力高于防守意识、力量占优只少量减免
   function chargeOdds(pl, df, driveRating = pl.r.lay) {
@@ -3048,7 +3048,7 @@
     const sp = air ? 5 : ml, dk = a.type === 'dunk';
     // V4.5 反向对抗：对抗值大幅占优 → 被撞倒的是防守人（倒地 / 踉跄），终结照常完成；接近时走下面原来的逻辑
     if (K.ctThruP > 0 || K.ctThruPM > 0) {
-      const E = finEdge(f, o, a, dk, true) - K.ctThruSet * chargeSet(o, f) * (0.6 * o.r.str + 0.4 * dfRead(o))
+      const E = finEdge(f, o, a, dk, true) - K.ctThruSet * chargeSet(o, f, 0) * (0.6 * o.r.str + 0.4 * dfRead(o))
         + (rnd() + rnd() + rnd() - 1.5) * K.ctThruRnd, tk = E >= K.ctThruHi ? 'fall' : E >= K.ctThruMid ? 'stagger' : '';
       if (G.qaCt) G.qaCt.push(E);
       if (tk && rnd() < (tk === 'fall' ? K.ctThruP : K.ctThruPM) * Math.max(K.ctThruQMin, thruQuality(f, dk))) { thruHit(f, o, a, tk, E, nx, ny, mx / ml, my / ml, air); return; }
