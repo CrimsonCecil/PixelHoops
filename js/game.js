@@ -602,6 +602,10 @@
     ['stlMax', 'def', '抢断 概率上限', 0.95, 0, 1, 0.01, '概率：普通抢断上限，不含必杀'],
     ['stlFake0', 'def', '抢断 假投窗口起点', 0.28, 0, 1, 0.01, '比例：假投露球起始帧'],
     ['stlFake1', 'def', '抢断 假投窗口终点', 0.68, 0, 1, 0.01, '比例：假投露球结束帧'],
+    ['stlFakeB', 'def', '抢断 假投加成', 0.1, 0, 0.5, 0.01, '概率：持球人脚在地上做假投时伸手的额外加成，窗口内再叠时机加成'],
+    ['stlFakeRep', 'def', '抢断 连续假投加成', 0.04, 0, 0.3, 0.01, '概率：连续假投每多一次再加这么多'],
+    ['stlFakeRepN', 'def', '抢断 连续假投加成次数', 3, 0, 8, 1, '次数：连续假投加成最多叠这么多次', 'int'],
+    ['stlFakeRepT', 'def', '抢断 连续假投间隔', 1.5, 0.2, 4, 0.1, '秒：两次假投隔得比这短算连续'],
     ['stlRiskT', 'def', '抢断 冒险失位时长', 0.1, 0, 2, 0.01, '秒：隔身、坏角度等风险追加的收手时间，距离和能力为主要因素'],
     ['stlGoodT', 'def', '抢断 好时机落空减罚', 0.04, 0, 0.5, 0.01, '秒：好时机球侧伸手落空减少的收手时间'],
     ['stlAiWindow', 'def', '抢断 电脑时机偏好', 8, 0, 16, 0.1, '倍率增量：困难电脑预判露球窗口，中等减半，简单随机'],
@@ -1187,6 +1191,10 @@
     ['aiLnFakeBack', 'ai', '防守学习 不跳被投进', 0.45, 0, 2, 0.05, '越大没跳封、被直接投进后越快恢复去跳'],
     ['aiLnFakeK', 'ai', '防守学习 假投记忆强度', 0.9, 0, 3, 0.05, '越大记住假投后越不容易被骗起，起跳封盖也越晚'],
     ['aiLnFakeMax', 'ai', '防守学习 假投记忆上限', 3, 0.5, 8, 0.5, '越大最多能把假投记得越深'],
+    ['aiLnPumpHalf', 'ai', '防守学习 假投次数遗忘', 25, 2, 120, 1, '越大电脑记你假投次数记得越久；秒，记忆减半的时间'],
+    ['aiPumpFree', 'ai', '电脑读假投 起读次数', 1, 0, 6, 0.5, '越大你要假投越多次电脑才开始读'],
+    ['aiPumpRead', 'ai', '电脑读假投 速度', 0.18, 0, 1, 0.01, '越大你每多假投一次电脑读得越快（越不跳、越伸手掏球）；乘防守意识（学习速度）'],
+    ['aiPumpMax', 'ai', '电脑读假投 上限', 0.8, 0, 1, 0.05, '越大电脑读满后越不跳、越伸手；概率上限，再乘抢断能力'],
     ['aiLnGapK', 'ai', '防守学习 站位调整幅度', 0.35, 0, 1.2, 0.05, '越大因为你靠突破得分而后撤、靠投篮得分而贴身的距离越多；米'],
     ['aiLnGapMax', 'ai', '防守学习 站位调整上限', 0.45, 0, 1.5, 0.05, '越大站位最多能前后挪得越远；米'],
     ['aiLnDecay', 'ai', '防守学习 遗忘', 0.88, 0.5, 1, 0.01, '越大每次得分后旧记忆保留得越多、遗忘越慢'],
@@ -2291,7 +2299,7 @@
     cfg: { kind: 'move', side: 'M', dist: 7, pos: 'front', gap: 1.0, every: 0.9, prep: 0.8, dur: 4 },
     cats: [['ok', '掏到了', '#7dff8a', '掏到'], ['rate', '概率没过', '#ffd24a', '概率'], ['phys', '够不着', '#ff8a5a', '距离'], ['time', '伸手时机', '#5ee0ff', '时机']],
     chNote: ['够得着的', '抢断概率'],
-    pick: (C) => C.kind === 'mix' ? ['stand', 'move', 'drive'][(rnd() * 3) | 0] : C.kind,
+    pick: (C) => C.kind === 'mix' ? ['stand', 'move', 'drive', 'fake'][(rnd() * 4) | 0] : C.kind,
     place(C, o, d, R) {
       const a = DRILL_SIDE[C.side] || 0, dist = R.kind === 'drive' ? Math.max(C.dist, 4.5) : C.dist;
       o.x = clamp(HOOP.x + Math.sin(a) * dist, -7.2, 7.2); o.y = clamp(HOOP.y - Math.cos(a) * dist, 0.6, 13);
@@ -2307,6 +2315,7 @@
       const C = R.C, u = t - C.prep;
       if (u < 0 || R.kind === 'stand') return {};
       if (R.kind === 'drive') return drillLay(R, pl, drillLane(R, pl, o), u > 3, t);
+      if (R.kind === 'fake') { const lt = u % C.every; return lt < 0.06 ? { a1: true } : {}; }
       const i = Math.floor(u / C.every), lt = u - i * C.every, M = R.st.mv || (R.st.mv = []);
       if (M[i] == null) M[i] = STL_MOVES[(rnd() * STL_MOVES.length) | 0];
       return M[i] === 'H' ? (lt < 0.45 ? { a3: true } : {}) : lt < 0.06 ? { a3: true, m: M[i] } : {};
@@ -2319,7 +2328,7 @@
     },
     judge(R, t) {
       const C = R.C, g = R.dg, b = G.ball, me = G.players[1 - this.off], sh = G.players[this.off];
-      const KIND = { stand: '原地运球', move: '运球招式', drive: '突破上篮' }, pc = (v) => Math.round(clamp(v, 0, 1) * 100) + '%';
+      const KIND = { stand: '原地运球', move: '运球招式', drive: '突破上篮', fake: '连续假投' }, pc = (v) => Math.round(clamp(v, 0, 1) * 100) + '%';
       if (!g) {
         if (R.stl && !R.stl.done && me.action === R.stl) return null;
         const held = b.state === 'held' && b.holder === this.off;
@@ -2330,7 +2339,7 @@
         return t > C.prep + C.dur ? { cat: 'time', why: '没伸手', det: '这一回合你没按抢断键', name: KIND[R.kind] } : null;
       }
       const rd = g.read || {}, da = g.da, mv = da && da.type === 'move' ? da : null;
-      const name = mv ? mvName(mv) : g.finishing ? '上篮途中' : da && da.type === 'shot' ? '投篮出手前' : KIND[R.kind] + (R.kind === 'move' ? '间隙' : '');
+      const name = mv ? mvName(mv) : g.finishing ? '上篮途中' : da && da.type === 'fake' ? '假投中' + (sh.fakeRun > 1 ? ' · 连续 ×' + sh.fakeRun : '') : da && da.type === 'shot' ? '投篮出手前' : KIND[R.kind] + (R.kind === 'move' ? '间隙' : '');
       const out = (cat, why, det) => ({ cat, why, det, name, ch: g.cap });
       if (g.out) {
         if (g.dead) return { cat: 'skip', why: '' };
@@ -2342,7 +2351,7 @@
       const fac = '抢断 ' + Math.round(me.r.stl * 99) + ' · 控球 ' + Math.round(sh.r.hnd * 99) + (g.finishing ? ' · 上篮护球公式' : ' · 基础 ' + pc(g.base))
         + (Math.abs(g.pick - 1) > 0.005 ? ' · 扒窃 ×' + g.pick.toFixed(2) : '') + (Math.abs(g.tight - 1) > 0.005 ? ' · 紧密运球 ×' + g.tight.toFixed(2) : '')
         + (rd.safe ? ' · 安全招式 −' + pc(K.stlSafe) : rd.timed ? ' · 露球时机 +' + pc(da.type === 'fake' ? K.stlTimed : K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove)) : '')
-        + (g.finishing ? '' : ' · 站位 ×' + (rd.pf || 0).toFixed(2)) + (g.chin !== 1 ? ' · 护球 ×' + g.chin.toFixed(2) : '') + (g.low ? ' · 他体力低 +' + pc(K.stlLowSt) : '')
+        + (g.fakeB ? ' · 假投 +' + pc(g.fakeB) : '') + (g.finishing ? '' : ' · 站位 ×' + (rd.pf || 0).toFixed(2)) + (g.chin !== 1 ? ' · 护球 ×' + g.chin.toFixed(2) : '') + (g.low ? ' · 他体力低 +' + pc(K.stlLowSt) : '')
         + (g.tk ? ' · 主宰 ×' + K.stlTk : '') + (Math.abs(CFG.stealMul - 1) > 0.005 ? ' · 总倍数 ×' + CFG.stealMul : '') + (g.cap < g.chance - 0.005 ? ' · 封顶 ' + pc(g.cap) : '');
       const odds = '本次抢断概率 ' + pc(g.cap) + '，随机 ' + pc(g.roll);
       if (g.roll < g.cap) return out('ok', (g.clean ? '掏到了 ' : '捅掉了 ') + pc(g.cap), odds + (g.clean ? '' : '，没掏干净，球被捅成散球') + '（' + fac + '）');
@@ -4105,6 +4114,14 @@
     if (!K.aiLnOn || G.mode === 'demo' || G.mode === 'train' || df.ctrl !== 'cpu' || df.dummy) return;
     const L = lnOf(opp.id); L.fake = Math.min(K.aiLnFakeMax, L.fake + K.aiLnFakeBit * lnSpd(df)); L.pend = { t: G.time, df: df.id };
   }
+  // 假投次数：持球人每假投一次记一次，按半衰期遗忘；电脑读假投的准度看防守意识（学习速度）和抢断能力，假动作徽章更难读
+  function lnPumpOf(L) { if (L.pumpT != null) L.pump = (L.pump || 0) * Math.pow(0.5, (G.time - L.pumpT) / Math.max(0.1, K.aiLnPumpHalf)); L.pumpT = G.time; return L.pump || 0; }
+  function lnPump(pl) { if (!K.aiLnOn || G.mode === 'demo') return; const L = lnOf(pl.id); L.pump = lnPumpOf(L) + 1; }
+  function pumpRead(opp, df) {
+    if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
+    const n = Math.max(0, lnPumpOf(G.learn[opp.id]) - K.aiPumpFree);
+    return K.aiPumpMax * (1 - Math.exp(-K.aiPumpRead * n * lnSpd(df) / Math.max(0.05, bk(opp, 'fakes', K.bgFakesBite)))) * (0.4 + 0.6 * clamp(df.r.stl, 0, 1));
+  }
   function lnBite(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 1;
     return 1 / (1 + K.aiLnFakeK * G.learn[opp.id].fake);
@@ -5225,6 +5242,7 @@
   }
   function pumpFake(pl, T, jumped) {
     pl.sk.probe = G.time;
+    pl.fakeRun = G.time - (pl.fakeT == null ? -99 : pl.fakeT) <= K.stlFakeRepT ? (pl.fakeRun || 0) + 1 : 1; pl.fakeT = G.time; lnPump(pl);
     const shot = pl.action;
     if (shot && shot.postOrigin && !jumped) {
       const canBite = postFakeAllowed(pl);
@@ -5997,6 +6015,8 @@
           const da = df.action;
           if (read.moving) ch += read.safe ? -K.stlSafe : read.timed ? K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove) : 0;
           if (da && da.type === 'fake' && read.timed) ch += K.stlTimed;
+          const fakeB = da && da.type === 'fake' && df.z <= 0 ? (K.stlFakeB + K.stlFakeRep * Math.min(Math.max(0, (df.fakeRun || 1) - 1), K.stlFakeRepN)) * bk(pl, 'pick', K.stlBdPick) : 0;
+          ch += fakeB;
           if (da && da.type === 'shot' && df.z <= 0) ch += K.stlShot;
           if (df.stam < ST.low) ch += K.stlLowSt;
           const finishing = holdingFinish(df);
@@ -6008,7 +6028,7 @@
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
           const chance = ch * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1), cap = ch === 99 ? chance : clamp(chance, 0, finishing ? K.stlFinMax : K.stlMax), roll = rnd();
-          if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), u: da && da.T ? da.t / da.T : 0 });
+          if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), fakeB, u: da && da.T ? da.t / da.T : 0 });
           if (roll < cap) {
             a.poked = true;
             const stTier = da && da.type === 'move' ? 2 : 1;
@@ -6023,7 +6043,7 @@
               playLoss(df);
               looseBall({ x: bx, y: by, z: 0.6 }, ux * K.stlBallV + rr(-K.stlBallR, K.stlBallR), uy * K.stlBallV + rr(-K.stlBallR, K.stlBallR), K.stlBallZ, pl.id);
               G.ball.noPick = K.stlNoPick; G.stats[pl.id].stl++; G.stats[df.id].tov++; vo(pl, 'steal', 'pri'); vic(df, 'stolen');
-              float(read.timed ? '时机抢断' : '掏球', pl, '#7dff8a', 1); tkAdd(pl, 14); tkAdd(df, -10); bigPlay('steal', pl, bx, by, 0.7, stTier); bpop(pl, 'pick');
+              float(fakeB ? '断掉假投' : read.timed ? '时机抢断' : '掏球', pl, '#7dff8a', 1); tkAdd(pl, 14); tkAdd(df, -10); bigPlay('steal', pl, bx, by, 0.7, stTier); bpop(pl, 'pick');
             } else {
               df.stunK = 'daze'; df.vx = df.vy = 0;
               const an = Math.atan2(-uy, -ux) + rr(-K.stlPokeA, K.stlPokeA) * Math.PI / 180, v = Math.max(0, K.stlPokeV + rr(-K.stlPokeVR, K.stlPokeVR)), z = G.ball.z;
@@ -8020,11 +8040,12 @@
     o.sprint = (l > 1.6 || RX.m === 'press') && pl.stam > 15; o.a3 = ((l < 0.7 && !far) || (opp.post && l < 1.2) || RX.m === 'press') && RX.m !== 'sag';
     pl.rx = RX.m;
     const dd = Math.hypot(opp.x - pl.x, opp.y - pl.y), oa = opp.action;
+    const pRd = oa && (oa.type === 'fake' || oa.type === 'shot' && !oa.postOrigin) ? pumpRead(opp, pl) : 0;   // 读假投：你越常假投，越不跳、越伸手
     if (oa && (oa.type === 'shot' || oa.type === 'layup' || oa.type === 'dunk' || oa.type === 'fake')) {
       const euroPlant = oa.type === 'layup' && oa.v === 'euro' && oa.inSteps && (oa.si > 0 || oa.wp?.[0] && oa.st >= oa.wp[0].T - (oa.wp[0].hold || 0));
       if (ai.seenAct !== oa && oa.type !== 'fake' && (!oa.inSteps || euroPlant)) {
         ai.seenAct = oa;
-        const bite = oa.type !== 'shot' || rnd() < D.bite * (pl.dummy ? 1 : DM.bite) * lnBite(opp, pl), rc = D.react * (pl.dummy ? 1 : DM.react * (1.35 - 0.6 * pl.r.def));
+        const bite = oa.type !== 'shot' || rnd() < D.bite * (pl.dummy ? 1 : DM.bite) * lnBite(opp, pl) * (1 - pRd), rc = D.react * (pl.dummy ? 1 : DM.react * (1.35 - 0.6 * pl.r.def));
         ai.jumpAt = G.time + (oa.type === 'shot' ? (bite ? rc * 0.7 : Math.max(K.aiJmpMin, rc) + rc * 0.6) : rc * 0.8);
         // 上篮：按对手托球的节奏起跳，让自己升到够高时球正好托到出手点附近（反应慢的照样晚）
         if (oa.type === 'layup' && K.aiJmpLay > 0 && oa.ideal > 0) { const vz = K.bkVz0 + K.bkVzJ * pl.r.vert, tr = vz / GP * (1 - Math.sqrt(1 - clamp(K.bkRiseQ, 0, 0.99))); ai.jumpAt = Math.max(ai.jumpAt, G.time + Math.max(0, oa.ideal * K.aiJmpLay - (oa.inSteps ? 0 : oa.t)) - tr); }
@@ -8034,7 +8055,7 @@
       if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
       if (ai.jumpAt > 0 && G.time >= ai.jumpAt) {
         ai.jumpAt = -1;
-        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && (oa.type !== 'fake' || rnd() < D.bite * lnBite(opp, pl) * (oa.jf ? 0.85 : 1) * (oa.postFake ? 1 : lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp, 'fakes', K.bgFakesBite))) && !(oa.released)) { o.a1 = true; if (oa.type === 'fake') { bpop(opp, 'fakes'); lnBit(opp, pl); } } // 起跳假投诱导略弱
+        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && !(ai.stealPlan && ai.stealPlan.move === oa) && (oa.type !== 'fake' || rnd() < D.bite * lnBite(opp, pl) * (1 - pRd) * (oa.jf ? 0.85 : 1) * (oa.postFake ? 1 : lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp, 'fakes', K.bgFakesBite))) && !(oa.released)) { o.a1 = true; if (oa.type === 'fake') { bpop(opp, 'fakes'); lnBit(opp, pl); } } // 起跳假投诱导略弱
       }
     } else { ai.jumpAt = -1; if (!oa) ai.seenAct = null; }
     const sr = stealRead(pl, opp, K.stlHitT), awareness = clamp(G.diff / 2, 0, 1);
@@ -8044,12 +8065,18 @@
     if (ready && dd < K.stlR && holdingFinish(opp) && rnd() < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp)) {
       o.a1 = false; o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); return o;
     }
-    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > sr.windowEnd)) ai.stealPlan = null;
+    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > (ai.stealPlan.end ?? sr.windowEnd))) ai.stealPlan = null;
     if (ready && awareness > 0 && sr.moving && !sr.safe && ai.stealSeen !== oa && oa.t + K.stlHitT <= sr.windowEnd) {
       ai.stealSeen = oa;
       if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * stlTend(pl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) };
     }
-    if (ready && ai.stealPlan && oa.t >= ai.stealPlan.at) {
+    // 读假投伸手：接触帧（判定时刻 + 一帧）能落进时机窗口就瞄窗口，落不进（短假投）就趁假投没做完掏
+    const fkWin = oa && oa.type === 'fake' && oa.t + K.stlHitT + dt <= sr.windowEnd, fkEnd = oa && oa.type === 'fake' ? (fkWin ? sr.windowEnd : oa.T) - dt : 0;
+    if (ready && !o.a1 && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + K.stlHitT <= fkEnd) {
+      ai.stealSeen = oa;
+      if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: fkWin ? Math.max(oa.t, sr.windowStart - K.stlHitT) : oa.t, end: fkEnd }; ai.jumpAt = -1; ai.willJump = false; }
+    }
+    if (ready && !o.a1 && ai.stealPlan && oa.t >= ai.stealPlan.at) {
       o.a2 = true; ai.stealPlan = null; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1);
     } else if (!ai.stealPlan && ready && (!oa || oa.type === 'move') && rnd() < D.steal * dt * 1.6 * K.stlAiRate * seek * angle * (pl.dummy ? 1 : DM.gamble) * (0.6 + 0.8 * pl.r.stl) * (pl.dummy ? 1 : stlTend(pl))) { o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); }
     return o;
@@ -8847,6 +8874,10 @@
     aiLnFakeBack: ['防守学习 不跳被投进', '越大不跳被投进后越快恢复去跳'],
     aiLnFakeK: ['防守学习 假投记忆强度', '越大记住后越不容易被骗起'],
     aiLnFakeMax: ['防守学习 假投记忆上限', '越大最多记得越深'],
+    aiLnPumpHalf: ['防守学习 假投次数遗忘', '越大电脑记你假投次数记得越久；秒'],
+    aiPumpFree: ['电脑读假投 起读次数', '越大你要假投越多次电脑才开始读'],
+    aiPumpRead: ['电脑读假投 速度', '越大你越常假投电脑读得越快；看防守意识'],
+    aiPumpMax: ['电脑读假投 上限', '越大电脑读满后越不跳越伸手；再乘抢断能力'],
     aiLnGapK: ['防守学习 站位调整幅度', '越大突破得分后退得越多、投篮得分后贴得越紧；米'],
     aiLnGapMax: ['防守学习 站位调整上限', '越大站位最多挪得越远；米'],
     aiLnDecay: ['防守学习 遗忘', '越大旧记忆保留越多、遗忘越慢'],
@@ -8961,6 +8992,10 @@
     stlMax: ['抢断 普通概率上限', '越大普通运球被断的概率上限越高；概率，0–1'],
     stlFake0: ['假投露球 窗口起点', '越小假投越早进入可抢断窗口；动作进度比例'],
     stlFake1: ['假投露球 窗口终点', '越大假投越晚结束可抢断窗口；动作进度比例'],
+    stlFakeB: ['抢断 假投加成', '越大假投时被伸手越容易被断；概率加成'],
+    stlFakeRep: ['抢断 连续假投加成', '越大连续假投越多次越容易被断；每次的概率加成'],
+    stlFakeRepN: ['抢断 连续假投加成次数', '越大连续假投加成能叠得越多；次数'],
+    stlFakeRepT: ['抢断 连续假投间隔', '越大隔得越久的假投也算连续；秒'],
     stlRiskT: ['抢断 风险收手延迟', '越大坏角度与隔身伸手落空后恢复越慢；秒'],
     stlGoodT: ['抢断 好时机收手减免', '越大球侧好时机伸手即使落空也恢复越快；秒'],
     stlAiWindow: ['电脑抢断 时机偏好', '越大电脑越偏好在露球窗口伸手；频率加成，中等难度减半'],
