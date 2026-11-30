@@ -130,9 +130,15 @@ function fixture(options = {}) {
   }
   assert(R.cam.x < 7.4 * T.get('t3_cvSide') && maxStep < 0.25, 'camera follows the pass smoothly');
   // 篮下抢板：镜头前后只跟一点，弧顶外的人还在画面里
+  move(0, ARC_TOP);
   G.ball = { ...G.ball, state: 'loose', holder: -1, x: 0.5, y: 11.4, z: 1.5 };
   for (let i = 0; i < 5; i++) R.render(G, 3);
   assert(visible(rim()) && visible(R.proj(0, ARC_TOP, 0)) && visible(R.proj(-6.6, ARC_TOP + 1, 0)), 'a rebound at the rim keeps the arc in frame');
+  // 无球时镜头锚在自己和球之间：自己在一侧45度、球在另一侧篮下，自己仍在画面里
+  move(-6, 5);
+  G.ball = { ...G.ball, state: 'loose', holder: -1, x: 5, y: 10, z: 1 };
+  for (let i = 0; i < 5; i++) R.render(G, 3);
+  assert(visible(feet()) && visible(R.proj(p.x, p.y, p.h)) && visible(R.proj(5, 10, 0)), 'the local player and the ball both stay in frame off the ball');
   // 突破进弧顶：前后跟随的速度连续变慢，不会在弧顶急刹
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   move(0, 2); for (let i = 0; i < 5; i++) R.render(G, 3);
