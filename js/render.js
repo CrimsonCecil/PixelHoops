@@ -1964,6 +1964,15 @@
   }
 
   const clampR = (v, a, b) => Math.max(a, Math.min(b, v));
+  // 3V3 我操作的球员：头顶一个向下的小箭头（设置 → 显示 → 操作箭头 可关）
+  function ctlArrow(hp, t) {
+    const rows = [9, 7, 5, 3, 1], cx = Math.round(hp.x), y = Math.round(hp.y - hp.s * 0.75 - rows.length - (Math.sin(t * 5) > 0 ? 1 : 0));
+    ctx.fillStyle = '#15101f';
+    rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1) - 1, y + i - 1, w + 2, 3));
+    ctx.fillStyle = '#ffd24a';
+    rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1), y + i, w, 1));
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
+  }
   function drawMeter(pl, hp) {
     const a = pl.action; if (!a || !a.meter || a.alley) return;
     // 投篮条：涨到顶 = 最佳出手点；空中按下拉杆后才换成蓝区。
@@ -2510,6 +2519,7 @@
     }
     drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
+    if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
