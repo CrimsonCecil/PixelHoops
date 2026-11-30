@@ -288,7 +288,7 @@
   function sendQueued(h, inp) {
     const to = inp.to && inp.to.tm === h.tm ? inp.to : target(h, inp).p;
     if (!send(h, to, inp.passKind)) return false;
-    if (inp.giveGo) { T.giveGo = { p: h, to, until: G.time + 2.5 }; A.float('传切', h, '#9ef0ff', 0.9); }
+    if (inp.giveGo) { T.giveGo = { p: h, to, until: G.time + 2.5 }; A.float('传切', h, '#9ef0ff', 2); }
     return true;
   }
   function declineCall() {
@@ -449,7 +449,7 @@
       if (k.RB) {
         o.a1 = false; s.aT = s.bT = s.yT = null;
         const mates = teams(p.tm).filter((q) => q !== p && !q.off);
-        if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 0.9));
+        if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 2));
         ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i] }); });
         return o;
       }
@@ -472,17 +472,19 @@
     if (G.off === p.tm) {
       s.cT = null;
       const mate = h && h !== p && h.tm === p.tm;
-      if (s.go && !k.A) {
+      if (s.go && (!T.giveGo || t > T.giveGo.until)) s.go = false;
+      if (s.go && !k.A && mate) {
         s.go = false;
         const go = T.giveGo;
-        if (mate && go && go.p === p && go.to === h && t < go.until && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, go: true }; A.float('传回来', p, '#9ef0ff', 1); }
+        if (mate && go && go.p === p && go.to === h && t < go.until && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, go: true }; A.float('传回来', p, '#9ef0ff', 2); }
       }
+      if (T.pass) o.a1 = false;   // 球在传的路上不起跳（双击 Y 空接后传球人别跟着跳）
       if (!mate) return o;
       o.a1 = o.a2 = false;
       if (press('A')) o.pass = true;
       if (k.B) o.screen = true;
-      if (press('Y') && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, kind: 'alley' }; A.float('要空接', p, '#9ef0ff', 1); }
-      if (press('X') && h.ctrl === 'cpu') { T.shootCall = { h, until: t + 0.8 }; A.float('投！', h, '#ffd24a', 1); }
+      if (press('Y') && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, kind: 'alley' }; A.float('要空接', p, '#9ef0ff', 2); }
+      if (press('X') && h.ctrl === 'cpu') { T.shootCall = { h, until: t + 0.8 }; A.float('投！', h, '#ffd24a', 2); }
       if (press('LB')) callScreen(p, h);
       if (o.cut) { const dx = hoop.x - p.x, dy = hoop.y - p.y, l = Math.hypot(dx, dy) || 1; o.mx = dx / l; o.my = dy / l; o.sprint = true; }
       return o;
@@ -500,7 +502,7 @@
     const s = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
     if (!s) return;
     clearPick(); startPick(s, h, d); T.pick.called = true;
-    A.float('挡拆', s, '#9ef0ff', 1);
+    A.float('挡拆', s, '#9ef0ff', 2);
   }
   function callScreen(p, h) {
     const d = teams(1 - p.tm).find((q) => q.opp === p);
@@ -508,14 +510,14 @@
     const s = teams(p.tm).find((q) => q !== p && q !== h && q.ctrl === 'cpu' && !q.off && canScreen(q));
     if (!s) return;
     startPick(s, p, d);
-    A.float('来掩护', s, '#9ef0ff', 1);
+    A.float('来掩护', s, '#9ef0ff', 2);
   }
   function toggleDouble(p, h) {
-    if (T.dbl) { A.float('取消包夹', T.dbl.p, '#ffd24a', 0.8); T.dbl = null; return; }
+    if (T.dbl) { A.float('取消包夹', T.dbl.p, '#ffd24a', 2); T.dbl = null; return; }
     if (!h || h.tm === p.tm) return;
     const c = teams(p.tm).filter((q) => q !== p && q.ctrl === 'cpu');
     const d = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
-    if (d) { T.dbl = { p: d, h, until: G.time + 4 }; A.float('包夹', d, '#ff9a5a', 1); }
+    if (d) { T.dbl = { p: d, h, until: G.time + 4 }; A.float('包夹', d, '#ff9a5a', 2); }
   }
   function tick(dt, inputs) {
     if (!T.on) return;
@@ -530,7 +532,7 @@
         const o = T.inputs[p.id] = keys3(p, inp, h0);
         if (o.handoff && p === h0 && G.phase === 'live') {
           const to = target(p, o).p;
-          if (to) { clearPick(); T.handoff = { h: p, to, until: G.time + 2.5 }; A.float('手递手', to, '#9ef0ff', 1); }
+          if (to) { clearPick(); T.handoff = { h: p, to, until: G.time + 2.5 }; A.float('手递手', to, '#9ef0ff', 2); }
         }
       }
     }
