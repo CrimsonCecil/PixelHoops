@@ -515,7 +515,7 @@
   function toggleDouble(p, h) {
     if (T.dbl) { A.float('取消包夹', T.dbl.p, '#ffd24a', 2); T.dbl = null; return; }
     if (!h || h.tm === p.tm) return;
-    const c = teams(p.tm).filter((q) => q !== p && q.ctrl === 'cpu');
+    const c = teams(p.tm).filter((q) => q !== p && q.ctrl === 'cpu' && q.opp !== h);   // 包夹人不能是本来就盯持球人的那个
     const d = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
     if (d) { T.dbl = { p: d, h, until: G.time + 4 }; A.float('包夹', d, '#ff9a5a', 2); }
   }
