@@ -178,8 +178,10 @@
     const ox = x > 6.6 ? -1 : x < -6.6 ? 1 : 0, oy = y > 13 ? -1 : y < 0.9 ? 1 : 0;
     if (!ox && !oy) return o;
     o = { ...o };
-    if (ox && o.mx * ox <= 0) o.mx = ox * 0.5;
-    if (oy && o.my * oy <= 0) o.my = oy * 0.5;
+    // 站着不动（定点、假动作）不改；往外走、往外滑或已经贴线才往回带
+    const fix = (m, v, out, edge) => m * out > 0 || (!m && v * out > 0.3) || edge ? -out * (edge ? 1 : 0.5) : m;
+    if (ox) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
+    if (oy) o.my = fix(o.my, p.vy || 0, -oy, (p.y > 13.6 || p.y < 0.4) && !o.a1);
     if (o.a3) { if (ox && o.dx * ox < 0) o.dx = -o.dx; if (oy && o.dy * oy < 0) o.dy = -o.dy; }
     return o;
   }
@@ -458,7 +460,8 @@
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
         const driveKick = GM.distHoop(p) < 4 && gap(p) < 1.4 && best.p && arc(best.p.x, best.p.y) && gap(best.p) > 1.7;
-        if ((G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 && gap(p) < 1.6 && (driveKick || t.pass > 0.72 || GM.distHoop(best.p) < 2.7))) {
+        const trapped = best.p && gap(p) < 1.2 && (Math.abs(p.x) > 7.1 || p.y > 13.6 || p.y < 0.4);   // 被贴在线上出不来就传
+        if (trapped || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 && gap(p) < 1.6 && (driveKick || t.pass > 0.72 || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();
         }
