@@ -45,8 +45,8 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
       caughtAt = t;
       const h = r.hasBall && G.ball.holder === r.id ? api.catchPt(r) : null;
       gap = h && Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z);
-      const k = rig(r), m = [0, 1, 2].map((i) => (k.handL[i] + k.handR[i]) / 2);
-      hands = Math.hypot(m[0] - b.x, m[1] - b.y, m[2] - b.z);
+      const k = rig(r), d3 = (h) => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
+      hands = Math.max(d3(k.handL), d3(k.handR));
       continue;
     }
     if (caughtAt >= 0) maxHeld = Math.max(maxHeld, step);
@@ -61,7 +61,7 @@ for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
     assert(o.P.windup > 0 && o.P.windup <= 0.2, kind + ' gathers the ball before release');
     assert(o.maxFlight < Math.max(0.36, o.speed * 1.6 / 60), `${kind} flies without jumps (${o.maxFlight.toFixed(2)} m/frame)`);
     assert(o.gap != null && o.gap < 0.05, `${kind} lands in the receiver's hands (${o.gap?.toFixed(2)} m)`);
-    assert(o.hands < 0.2, `${kind} receiver's hands are already on the ball at the catch (${o.hands.toFixed(2)} m)`);
+    assert(o.hands < 0.15, `${kind} receiver has both hands on the ball at the catch (${o.hands.toFixed(2)} m)`);
     assert(o.maxHeld < 0.3, `${kind} catch → first dribble has no snap (${o.maxHeld.toFixed(2)} m/frame)`);
   }
 }

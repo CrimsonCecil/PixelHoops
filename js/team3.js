@@ -381,9 +381,26 @@
       catchPass(P, miss);
     }
   }
+  // 接球双手包球：来球将到时双手渐渐伸到接球点两侧，接住后合球期间双手一直扣在球上，起步运球时 0.1 秒内松开
+  function catchHands(dt) {
+    const b = G.ball;
+    for (const p of G.players) {
+      const Q = p.pose && p.pose.passHands;
+      if (!p.pose || Q && !Q.t3) continue;
+      if (p.catchHold && !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held')) p.catchHold = false;
+      const on = p.catchHold || !p.hasBall && p.catchIn > G.time && !p.action;
+      p.catchW = clamp((p.catchW || 0) + (on ? dt / 0.15 : -dt / 0.1), 0, 1);
+      if (!p.catchW || !PH.rig) { if (Q) delete p.pose.passHands; continue; }
+      const c = p.catchHold ? [b.x, b.y, b.z] : (({ x, y, z }) => [x, y, z])(A.catchPt(p));
+      const k = PH.rig(p, p.pose, false), rx = Math.sin(p.face) * 0.11, ry = -Math.cos(p.face) * 0.11, w = p.catchW * p.catchW * (3 - 2 * p.catchW);
+      const at = (h, s) => [lerp(h[0], c[0] + s * rx, w), lerp(h[1], c[1] + s * ry, w), lerp(h[2], c[2], w)];
+      p.pose.passHands = { L: at(k.handL, -1), R: at(k.handR, 1), follow: 0, t3: true };
+    }
+  }
   function catchPass(P, miss) {
     const { from, to, kind } = P, b = G.ball;
     A.pickup(to);
+    to.catchHold = true;
     if (b.z > to.z + to.h * 0.85) to.catchAt = G.time;
     to.passCatchT = G.time;
     to.catchT = G.time;
@@ -514,6 +531,7 @@
     if (G.phase === 'over') G.phaseT += dt;
     if (G.phase !== 'live') return;
     passStep(dt);
+    catchHands(dt);
     const ballCarrier = holder();
     if (ballCarrier && !shooting(ballCarrier)) {
       if (Math.abs(ballCarrier.x) > 7.5 || ballCarrier.y < 0 || ballCarrier.y > 14) { lost(ballCarrier, '踩线出界'); return; }
