@@ -138,7 +138,7 @@
       T5.tm.forEach((tm, i) => tm.score = G.score[i]);
       G.players.forEach((p, i) => {
         const key = keyOf(f.p[i].key || f.p[i].name || V.row.tape.meta.players[i]);
-        if (p.key !== key) { const fresh = PH.game.t5.makePlayer(i, key, 'cpu', T5.tm[p.tm].kit); Object.assign(p, { arch: fresh.arch, col: fresh.col, h: fresh.h, r: fresh.r, a: fresh.arch, key }); }
+        if (p.key !== key) { const fresh = PH.game.t5.makePlayer(i, key, 'cpu', T5.tm[p.tm].kit); PH.game.wearKit(fresh, T5.tm[p.tm].kit); Object.assign(p, { arch: fresh.arch, col: fresh.col, h: fresh.h, r: fresh.r, a: fresh.arch, key }); }
       });
       rpl.on = false; rpl.view = { ...f, parts: [] };
       const restore = rpl.swap();
