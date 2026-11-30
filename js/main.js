@@ -994,7 +994,7 @@
   const HELP = {
     k1: { move: K('W') + K('A') + K('S') + K('D'), sprint: K('左 Shift'), a1: K('J') + or + K('空格'), a2: K('K'), a3: K('L'), hesi: K('H'), post: K('U'), pause: K('Esc') + or + K('P'), music: K('M') },
     k2: { move: K('↑') + K('←') + K('↓') + K('→'), sprint: K('小键盘 0') + or + K('右 Shift'), a1: K('小键盘 1') + or + K(','), a2: K('小键盘 2') + or + K('.'), a3: K('小键盘 3') + or + K('/'), hesi: K('小键盘 5'), post: K('O'), pause: K('Esc'), music: K('M') },
-    pad: { move: K('左摇杆', 'g'), sprint: K('RT', 'g'), a1: K('X', 'x'), a2: K('Y', 'y'), a3: K('B', 'b'), hesi: K('右摇杆按下 (R3)', 'g'), a3r: K('B', 'b') + or + K('拨右摇杆', 'g'), post: K('LT', 'g'), blk: K('Y', 'y'), stl: K('X', 'x'), stance: K('LT', 'g'), pause: K('Menu ≡', 'g'), music: '<span>键盘 M</span>' },
+    pad: { move: K('左摇杆', 'g'), sprint: K('RT', 'g'), a1: K('X', 'x'), a2: K('RT', 'g') + '+' + K('X', 'x'), a3: K('B', 'b'), hesi: K('右摇杆按下 (R3)', 'g'), a3r: K('B', 'b') + or + K('拨右摇杆', 'g'), post: K('LT', 'g'), blk: K('Y', 'y'), stl: K('X', 'x'), stance: K('LT', 'g'), pause: K('Menu ≡', 'g'), music: '<span>键盘 M</span>' },
   };
   // 说明行：有演示的动作后面带“演示”按钮
   const TIPN = { 体前变向: 'cross', 胯下运球: 'legs', 背后运球: 'behind', 内外假晃: 'inout', 转身过人: 'spin', 后撤步: 'stepback', 犹豫步: 'hesi', 双重变向: 'dbl', 遛狗过人: 'sham', 拽回后撤: 'snatch', 犹豫爆发: 'hgo',
@@ -1063,6 +1063,7 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
+        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆），但 3V3 里：持球点 B 击地、按住 B 手递手（左摇杆选人）、按住 A 传切（不是长传）、双击 Y 空接、RB+图标传球、LB 叫挡拆；无球按住 B 掩护、A 要球、X 叫队友投、Y 要空接、LB 叫队友掩护、右摇杆空切；防守按住 B 站定、LB 包夹。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1077,8 +1078,8 @@
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
         row('传球', '左摇杆指向谁就传给谁；不指方向传给面前最合适的人；按住 = 长传', kb(A, K('K'))) +
-        row('击地传球', '', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
-        row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；再按一次 = 顺下', kb(G2('LB'), K('R'))) +
+        row('击地传球 / 手递手', '点一下击地传球；按住 = 手递手，左摇杆选人，队友跑过来接', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
+        row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
         row('接球即投 / 即传 / 即招式', '传球飞来时提前按：X 接球即投 / A 接球即传 / 右摇杆 接球即招式（键盘 J / K / 方向键）', kb(X + A + G2('右摇杆'), K('J') + K('K') + K('↑') + K('←') + K('↓') + K('→'))) +
         row('空中分球', '突破或起跳后、出手前按：取消上篮 / 扣篮 / 跳投，改成空中传球；越接近出手越容易失误', kb(A + B + Y, K('K') + K('L') + K('I'))) +
@@ -1161,8 +1162,8 @@
     const head = (t) => '<div class="khead"><b>' + t + '</b><span>动作 → 按键</span></div>';
     return '<div class="klist">' +
       head('通用') + row('移动', '', D.move) + row('加速', '消耗体力', D.sprint) + row('暂停', '', D.pause) + row('音乐开关', '', D.music) +
-      head('进攻（持球时）') + row('投篮 / 上篮', '按住蓄力，条往上涨，涨到顶（绿区）松手最准；过了顶条会往下掉，越掉越偏晚。朝篮筐突破中按出三步上篮', D.a1) + row('假动作', '轻点一下投篮键', D.a1) + row('扣篮 / 上篮（终结键）', '冲向篮筐时，提示“可扣篮”就扣，够不着自动改上篮', D.a2) +
-      row('自抛空接', '向筐跑动时自抛或打板，接球自动终结；单按 Y 仍为普通扣篮 / 终结', pad ? K('双击 Y', 'y') : tab === 'k1' ? K('V') : K('小键盘 4')) +
+      head('进攻（持球时）') + row('投篮 / 上篮', '按住蓄力，条往上涨，涨到顶（绿区）松手最准；过了顶条会往下掉，越掉越偏晚。朝篮筐突破中按出三步上篮', D.a1) + row('假动作', '轻点一下投篮键', D.a1) + row('扣篮 / 上篮（终结键）', pad ? '冲向篮筐时按住 RT 再按 X（和 2K 一样）；够不着自动改上篮' : '冲向篮筐时，提示“可扣篮”就扣，够不着自动改上篮', D.a2) +
+      row('自抛空接', pad ? '向筐跑动时自抛或打板，接球自动终结；单按 Y 不再终结，终结用 RT+X' : '向筐跑动时自抛或打板，接球自动终结', pad ? K('双击 Y', 'y') : tab === 'k1' ? K('V') : K('小键盘 4')) +
       row('运球过人/终结', 'B（玩家 1：L；玩家 2：小键盘 3 / /）+方向：左右变向，前转身，后后撤步；突破近筐时终结', pad ? D.a3r : D.a3) +
       (pad ? row('专业摇杆（Pro Stick）', '推杆立即运球，快拨只做动作；持续长推转投篮，回中松手出手。假投后推杆立即上下步，长推接后续投篮；突破终结按住计时', K('右摇杆', 'g')) : '') +
       row('上下步', '假投后推方向再按投篮：朝筐突篮、背筐后撤、左右侧跨；按住接投篮，松开定时出手；跨步中提前松开不自动投篮', D.move + '+' + D.a1) +
@@ -1171,7 +1172,7 @@
       (pad ? '<p class="tnote">菜单里用十字键或左摇杆选择，A 确认，B 返回；滑条 / 下拉左右拨动调整，LB / RB 或右摇杆左右切页签，右摇杆上下滚动；调参台里 X 恢复当前参数默认值。单人模式用第一个手柄；本地双人时第二个手柄控制玩家 2。训练场里 View 键开关参数面板。</p>' : tab === 'k1' ? '<p class="tnote">单人模式下方向键也能移动。训练场里 Tab 开关参数面板，R 重置站位。</p>' : '<p class="tnote">玩家 2 只在本地双人模式使用。</p>') + '</div>';
   }
   let helpTab = 'k1';
-  function openHelp() { if (hasPad && helpTab === 'k1') helpTab = 'pad'; renderHelp(); clearPf(); show('help', true); }
+  function openHelp() { if (G.mode === 't3' && screen === 'play' && ['k1', 'k2', 'pad'].includes(helpTab)) helpTab = 't5'; else if (hasPad && helpTab === 'k1') helpTab = 'pad'; renderHelp(); clearPf(); show('help', true); }
   function renderHelp() { $('help-body').innerHTML = helpBody(helpTab); $('help-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-h') === helpTab)); }
   $('help-tabs').addEventListener('click', (e) => { const h = e.target.getAttribute && e.target.getAttribute('data-h'); if (h) { helpTab = h; renderHelp(); $('help-body').scrollTop = 0; } });
 
@@ -1886,19 +1887,21 @@
     const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (ft ? 'ft' + ft.id : '');
     if (key !== hintKey) {
       hintKey = key;
-      const kb = hasPad ? { a1: 'X', a2: 'Y', a3: 'B', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X' } : { a1: 'J', a2: 'K', a3: 'L', po: 'U', sp: 'Shift', st: '按住 L', d1: 'J', d2: 'K' };
-      const O = t3 && hasPad ? '<b>X</b> 投篮/突破上篮 <b>RT+X</b> 冲框扣篮 <b>右摇杆</b> 运球动作 <b>R3</b> 按住犹豫步 <b>LT</b> 背打 <b>RT</b> 加速' : '<b>' + kb.a1 + '</b> 投篮/突破上篮 <b>' + kb.a2 + '</b> 扣篮/终结 <b>' + kb.a3 + '</b>+方向 运球动作（运球过人/终结） <b>' + (hasPad ? '右摇杆按下 (R3)' : 'H') + '</b> 按住犹豫步 <b>' + kb.po + '</b> 背打 <b>' + kb.sp + '</b> 加速' + (t3 ? '' : '　<b>' + (hasPad ? '双击 Y' : 'V') + '</b> 向筐跑动自抛空接，接球自动终结');
+      const kb = t3 ? hasPad ? { a1: 'X', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X', ch: '按住 B', lb: 'LB' } : { a1: 'J', po: 'U', sp: 'Shift', st: 'U', d1: 'I', d2: 'J', ch: '按住 L', lb: 'R' } : hasPad ? { a1: 'X', a2: 'RT+X', a3: 'B', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X' } : { a1: 'J', a2: 'K', a3: 'L', po: 'U', sp: 'Shift', st: '按住 L', d1: 'J', d2: 'K' };
+      const O = t3 ? hasPad ? '<b>X</b> 投篮/突破上篮 <b>RT+X</b> 冲框扣篮 <b>右摇杆</b> 运球动作 <b>R3</b> 按住犹豫步 <b>LT</b> 背打 <b>RT</b> 加速' : '<b>J</b> 投篮/突破上篮 <b>Shift+J</b> 冲框扣篮 <b>方向键</b> 运球动作 <b>H</b> 按住犹豫步 <b>U</b> 背打 <b>Shift</b> 加速' : '<b>' + kb.a1 + '</b> 投篮/突破上篮 <b>' + kb.a2 + '</b> 扣篮/终结 <b>' + kb.a3 + '</b>+方向 运球动作（运球过人/终结） <b>' + (hasPad ? '右摇杆按下 (R3)' : 'H') + '</b> 按住犹豫步 <b>' + kb.po + '</b> 背打 <b>' + kb.sp + '</b> 加速' + (t3 ? '' : '　<b>' + (hasPad ? '双击 Y' : 'V') + '</b> 向筐跑动自抛空接，接球自动终结');
       const B = '<b>' + kb.d1 + '</b> 抢篮板 <b>' + kb.st + '</b> 卡位 <b>' + kb.sp + '</b> 加速';
       const P = '背打中　<b>' + kb.a1 + '</b> 勾手 / 按住后方向后仰 <b>' + kb.a2 + '</b> 转身终结　松开时按左右 转身';
-      const D = '<b>' + kb.d1 + '</b> 封盖 <b>' + kb.d2 + '</b> 抢断 <b>' + kb.st + '</b> 举手干扰 <b>' + kb.sp + '</b> 加速';
+      const D = '<b>' + kb.d1 + '</b> 封盖 <b>' + kb.d2 + '</b> 抢断 <b>' + kb.st + '</b> 举手干扰 <b>' + kb.sp + '</b> 加速' + (t3 ? ' <b>' + kb.ch + '</b> 造进攻犯规 <b>' + kb.lb + '</b> 包夹' : '');
       show('hint', !ft && !t3 && (train || opts.fb === 'detail'));
-      const passing = t3 && local && off ? offBall ? '　<b>' + (hasPad ? 'A' : 'E') + '</b> 要球' : hasPad
-        ? '　<b>A</b> 胸传　<b>RT+A</b> 过顶　<b>B</b> 击地　<b>Y</b> 高吊　<b>双击 Y</b> 空接'
-        : '　<b>E</b> 胸传　<b>Shift+E</b> 过顶　<b>Z</b> 击地　<b>X</b> 高吊　<b>V</b> 空接' : '';
+      const passing = t3 && local && off ? offBall ? hasPad
+        ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
+        : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
+        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地　<b>按住 B</b> 手递手　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（按住 = 外弹）'
+        : '　<b>K</b> 传球　<b>按住 K</b> 传切　<b>L</b> 击地　<b>按住 L</b> 手递手　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
       const alleyHelp = t3 ? '　空接接球自动终结' : '';
-      const padKeys = '<b>X</b> 投篮 <b>Y</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
+      const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
       $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
-        : (padN === 1 ? '玩家 1：手柄 1（' + padKeys + '）' : '玩家 1：WASD + J K L，H 犹豫步，U 背打，V 自抛空接') + '　玩家 2：方向键 + 小键盘 1 2 3，小键盘 5 犹豫步，O 背打，Num4 自抛空接' + (padN === 1 ? '（第 2 个手柄按任意键即可接管）' : '；手柄双击 Y 自抛空接，接球自动终结')) : (post ? P : off ? '进攻　' + (offBall ? B : O) : '防守　' + D) + passing + (offBall ? '　<b>' + (hasPad ? 'R3' : 'F') + '</b> 掩护' : '') + (train ? '　<b>' + (hasPad ? 'View' : 'Tab') + '</b> 参数 <b>R</b> 重置' : '');
+        : (padN === 1 ? '玩家 1：手柄 1（' + padKeys + '）' : '玩家 1：WASD + J K L，H 犹豫步，U 背打，V 自抛空接') + '　玩家 2：方向键 + 小键盘 1 2 3，小键盘 5 犹豫步，O 背打，Num4 自抛空接' + (padN === 1 ? '（第 2 个手柄按任意键即可接管）' : '；手柄双击 Y 自抛空接，接球自动终结')) : (post ? P : off ? '进攻　' + (offBall ? B : O) : '防守　' + D) + passing + (train ? '　<b>' + (hasPad ? 'View' : 'Tab') + '</b> 参数 <b>R</b> 重置' : '');
       if (t3) $('hint').innerHTML += alleyHelp;
       if (isTouch) {
         $('tb1').textContent = ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
@@ -2561,7 +2564,7 @@
     if (!matchConfig) { GM.tick(DT); return; }
     const p = G.players[localSlot], a = p && p.action, t3 = G.mode === 't3', I = PH.input;
     const off = !!(p && (p.hasBall || a && ['shot', 'layup', 'dunk', 'fake'].includes(a.type)));
-    const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off) : I.read(0, off, true);
+    const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off, !!p && p.tm === G.off) : I.read(0, off, true);
     if (aiOn && aiPadPressed()) aiSet(false);
     if (room.role === 'guest') { rooms.input(aiOn && !paused ? { ...GM.t5.zeroInp(), ai: true } : local); I.endTick(); return; }
     const inputs = rooms.inputs();

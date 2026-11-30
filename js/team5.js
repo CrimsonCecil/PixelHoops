@@ -1558,6 +1558,13 @@
       o.post = R.LT;
       if (R.rsPad) o.rsPad = true;
       passKeys(p, L);
+      if (T.ho && T.ho.h === p) {
+        if (T.time > T.ho.until || o.a1 || o.a3 || o.post) T.ho = null;
+        else {
+          o.mx = o.my = 0; o.sprint = false;
+          if (hyp(p.x - T.ho.to.x, p.y - T.ho.to.y) < 1.6) { qPass(p, T.ho.to, 'chest', false, L); T.ho = null; }
+        }
+      }
       if (E.LB) callPick(p, true);
       return o;
     }
@@ -1602,7 +1609,12 @@
       if (!R.A) { qPass(p, null, 'chest', false, L); T.aDown = null; }
       else if (T.time - T.aDown > 0.25) { qPass(p, null, 'skip', false, L); T.aDown = null; }
     }
-    if (E.B) qPass(p, null, 'bounce', false, L);
+    // 2K：点 B 击地传球，按住 B 手递手（左摇杆选人，队友跑过来接）
+    if (E.B) T.bHo = T.time;
+    if (T.bHo != null) {
+      if (!R.B) { qPass(p, null, 'bounce', false, L); T.bHo = null; }
+      else if (T.time - T.bHo > 0.25) { const m = pickTarget(p, L); if (m) T.ho = { h: p, to: m, until: T.time + 4 }; T.bHo = null; }
+    }
     if (E.Y) { if (T.yDown != null && T.time - T.yDown < 0.25) { T.yDown = null; qPass(p, null, 'alley', false, L); } else T.yDown = T.time; }
     if (T.yDown != null && T.time - T.yDown >= 0.25) { T.yDown = null; qPass(p, null, 'lob', false, L); }
   }
@@ -1865,7 +1877,7 @@
         const swP = cv === 'switch' ? TV.t5_pnr_sw : cv === 'over' ? TV.t5_pnr_ovSw * (1 + 1.2 * hv) * 0.35 : 0;
         if (!P.sw && dd !== T.ctl && rnd() < swP) { if (sd && sd !== T.ctl) { sd.mark = h; dd.mark = s; P.sw = true; T.cnt.scrSw++; if (cv === 'switch') dd.f5.scrD *= 0.4; } }
       }
-      if (T.time - P.t0 > 1.2) { P.ph = 'roll'; P.t0 = T.time; }
+      if (T.time - P.t0 > 1.2) { P.ph = 'roll'; P.t0 = T.time; if (P.hum) P.pop = !!T.R.LB; }   // 叫的挡拆：按住 LB 到掩护结束 = 外弹，松开 = 顺下
       return o;
     }
     const tx = P.pop ? P.side * -5.4 : P.side * -0.9, ty = P.pop ? 7.6 : 11.2;
@@ -2031,6 +2043,7 @@
   }
   function offInp(p, dt) {
     if (p.hasBall) return handlerInp(p, dt);
+    if (T.ho && T.ho.to === p) { if (holder() === T.ho.h && T.time < T.ho.until) return goInp(p, T.ho.h.x, T.ho.h.y, true); T.ho = null; }
     const b = G.ball;
     if (b.state === 'pass' && T.ps && T.ps.to === p) {
       // V3.9j 迎球：长传 / 有人贴着时往传球人方向迎一两步接（空切的人继续往篮下切着接），不再原地站着等球

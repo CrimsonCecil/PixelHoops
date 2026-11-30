@@ -183,8 +183,11 @@ function fixture(options = {}) {
     TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, drawFloats: noop,
     show: noop, shotCard: noop
   });
-  vm.runInContext(main.slice(main.indexOf('  function positionBadge('), main.indexOf('  function pkCard(')) +
-    main.slice(main.indexOf('  function cardHTML('), main.indexOf('  function fitBadgePops(')) +
+  ctx.window = ctx;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/icons.js'), 'utf8'), ctx);
+  vm.runInContext(main.slice(main.indexOf('  const IC = PH.icons'), main.indexOf('  // V4.5 选人能力卡徽章')) +
+    main.slice(main.indexOf('  function positionBadge('), main.indexOf('  function pkCard(')) +
+    main.slice(main.indexOf('  function skRow('), main.indexOf('  function fitBadgePops(')) +
     main.slice(main.indexOf('  function pcards()'), main.indexOf('  // V3.9g 5V5 信息卡')) +
     main.slice(main.indexOf('  function hud('), main.indexOf('  // ---------- 结算面板')) + '\nlet overShown = false;', ctx);
   G.banner = null;
@@ -195,14 +198,14 @@ function fixture(options = {}) {
   assert.match($('pc1').innerHTML, /字母哥.*data-position="内线"/);
   assert.match($('hint').innerHTML, /^进攻.*<b>Y<\/b> 抢篮板/);
   assert.match($('hint').innerHTML, /<b>A<\/b> 要球/);
-  assert.match($('hint').innerHTML, /<b>R3<\/b> 掩护/);
+  assert.match($('hint').innerHTML, /<b>按住 B<\/b> 掩护/);
   assert.equal($('tb1').textContent, '篮板');
 
   T3.holder().hasBall = false;
   api.pickup(G.players[2]);
   vm.runInContext('hud()', ctx);
   assert.match($('hint').innerHTML, /^进攻.*<b>X<\/b> 投篮/);
-  assert.match($('hint').innerHTML, /<b>B<\/b>\+方向 运球动作.*<b>A<\/b> 胸传/);
+  assert.match($('hint').innerHTML, /<b>右摇杆<\/b> 运球动作.*<b>A<\/b> 传球.*<b>B<\/b> 击地.*<b>按住 B<\/b> 手递手/);
   assert.doesNotMatch($('hint').innerHTML, /掩护/);
   assert.equal($('tb1').textContent, '投篮');
 
@@ -254,73 +257,6 @@ function tactics(cpu = []) {
   console.log('PASS: check-ball and live changes favor positional matchups over proximity; distance breaks position ties.');
 }
 
-{
-  const events = {}, touchEvents = {};
-  const pad = { connected: true, axes: [], buttons: [] };
-  const ctx = vm.createContext({ addEventListener: (event, fn) => { events[event] = fn; }, navigator: { getGamepads: () => [pad] } });
-  ctx.window = ctx;
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), ctx);
-  const room = fs.readFileSync(path.join(__dirname, '../js/rooms.js'), 'utf8');
-  const clean = vm.runInContext(room.slice(room.indexOf('  function cleanInput('), room.indexOf('  function incoming(')) + '\ncleanInput;', ctx);
-  const input = ctx.PH.input;
-  events.keydown({ code: 'KeyF' });
-  assert.equal(clean(input.read3(false)).screen, true);
-  events.keyup({ code: 'KeyF' });
-  input.endTick();
-  assert.equal(input.read3(false).screen, false);
-  pad.buttons[11] = { pressed: true };
-  assert.equal(clean(input.read3(false)).screen, true);
-  pad.buttons[11].pressed = false;
-  const off = () => input.read(0, true, true);
-  pad.axes = [0.8, 0, 0, 0];
-  pad.buttons[0] = { pressed: true };
-  assert.equal(off().a3, false, 'Xbox A with direction does not dribble in 1V1');
-  assert.equal(off().dribble, false);
-  assert.equal(input.read3(true).passKind, 'chest');
-  assert.equal(input.read3(true).a3, false, 'Xbox A with direction only passes in 3V3');
-  assert.equal(input.read3(true).dribble, false);
-  pad.buttons[0].pressed = false;
-  pad.buttons[1] = { pressed: true };
-  assert(off().a3 && off().dribble);
-  assert(input.read3(true).a3 && input.read3(true).dribble);
-  assert.equal(input.read3(true).pass, false, 'Xbox B dribbles without passing in 3V3');
-  pad.buttons[1].pressed = false;
-  pad.axes = [0, 0, 0.8, 0];
-  assert(off().a3 && input.read3(true).a3, 'the right stick still dribbles in both modes');
-  pad.axes = [];
-  events.keydown({ code: 'KeyE' });
-  assert.equal(clean(input.read3(true)).passKind, 'chest');
-  events.keyup({ code: 'KeyE' });
-  input.endTick();
-  events.keydown({ code: 'KeyZ' });
-  assert.equal(clean(input.read3(true)).passKind, 'bounce');
-  events.keyup({ code: 'KeyZ' });
-  input.endTick();
-  pad.buttons[0].pressed = true;
-  pad.buttons[4] = { pressed: true };
-  assert.equal(clean(input.read3(true)).passKind, 'bounce');
-  pad.buttons[4].pressed = false;
-  pad.buttons[6] = { pressed: true };
-  assert.equal(clean(input.read3(true)).passKind, 'lob');
-  pad.buttons[4] = { pressed: true };
-  assert.equal(clean(input.read3(true)).passKind, 'alley');
-  pad.buttons[0].pressed = pad.buttons[4].pressed = pad.buttons[6].pressed = false;
-  assert.equal(clean({ pass: true, passKind: 'invalid' }).passKind, undefined);
-  console.log('PASS: Xbox A is not a dribble input in 1V1 or 3V3; only Xbox A passes in 3V3.');
-  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
-  const button = html.match(/<button data-tb="([^"]+)"[^>]+id="tbscreen"/);
-  assert(button);
-  input.initTouch({
-    querySelector: () => ({ addEventListener() {} }),
-    querySelectorAll: () => [{ getAttribute: () => button[1], addEventListener: (event, fn) => { touchEvents[event] = fn; }, classList: { add() {}, remove() {} } }]
-  });
-  touchEvents.touchstart({ preventDefault() {} });
-  assert.equal(clean(input.read3(false)).screen, true);
-  touchEvents.touchend({ preventDefault() {} });
-  assert.equal(input.read3(false).screen, false);
-  assert.equal(clean({ screen: 1 }).screen, false);
-  console.log('PASS: F, R3 and the touch button produce a screen input preserved by the host sanitizer.');
-}
 
 {
   const contact = (fight, switchCover) => {

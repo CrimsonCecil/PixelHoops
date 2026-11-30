@@ -77,7 +77,7 @@
       if (onOffense && B(11)) o.a3 = o.hesi = true;
       if (B(14)) o.mx = -1; if (B(15)) o.mx = 1; if (B(12)) o.my = 1; if (B(13)) o.my = -1;
       if (B(7) || B(5)) o.sprint = true;
-      if (onOffense) { if (B(2)) o.a1 = true; if (y.finish) o.a2 = true; if (B(1)) o.a3 = o.dribble = true; if (B(6) || B(4)) o.post = true; }
+      if (onOffense) { if (B(2)) o.a1 = true; if (B(2) && B(7)) o.padFin = true; if (B(1)) o.a3 = o.dribble = true; if (B(6) || B(4)) o.post = true; }
       else { if (B(3)) o.a1 = true; if (B(2)) o.a2 = true; if (B(6) || B(4) || (!teamPass && B(0))) o.a3 = true; }
       const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
       o.rsPad = true;
@@ -98,7 +98,7 @@
   }
   // V3.9 5V5：原始按键（Xbox 默认布局，完全对照 2K）。键盘镜像：WASD=左摇杆 方向键=右摇杆 J/空格=X K=A L=B I=Y U=LT E=RB R=LB 左Shift=RT
   const K5 = { X: ['KeyJ', 'Space'], A: ['KeyK'], B: ['KeyL'], Y: ['KeyI'], LT: ['KeyU'], RB: ['KeyE'], LB: ['KeyR'], RT: ['ShiftLeft'] };
-  function read5() {
+  function read5(noTouch) {
     const o = { lx: 0, ly: 0, rx: 0, ry: 0, A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, RT: false, hesi: held(['KeyH']), menu: false, view: false, dU: false, dD: false, dL: false, dR: false, pad: false };
     if (held(['KeyA'])) o.lx -= 1; if (held(['KeyD'])) o.lx += 1; if (held(['KeyW'])) o.ly += 1; if (held(['KeyS'])) o.ly -= 1;
     if (held(['ArrowLeft'])) o.rx -= 1; if (held(['ArrowRight'])) o.rx += 1; if (held(['ArrowUp'])) o.ry += 1; if (held(['ArrowDown'])) o.ry -= 1;
@@ -116,7 +116,7 @@
       o.hesi = o.hesi || B(11);
       o.dU = B(12); o.dD = B(13); o.dL = B(14); o.dR = B(15);
     }
-    if (touch.on) {
+    if (touch.on && !noTouch) {
       if (Math.hypot(touch.mx, touch.my) > 0.2) { o.lx = touch.mx; o.ly = touch.my; }
       if (touchBtn('a1')) o.X = true; if (touchBtn('a2')) o.A = true; if (touchBtn('a3')) o.LT = true; if (touchBtn('sprint')) o.RT = true;
       o.hesi = o.hesi || touchBtn('alt');
@@ -125,28 +125,40 @@
     return o;
   }
 
-  function read3(onOffense) {
-    const input = read(0, onOffense, true, true), gp = lock.on ? null : pads()[0];
-    const B = (i) => padBtn(gp, i);
-    const padAlley = input.passKind === 'alley';
-    // 手柄进攻键位与 5V5 一致：A 传球、B 击地传球、Y 高吊（连按两下空接）、X 投篮、RT+X 冲框终结、右摇杆运球招式
-    let padB = false, padY = false;
-    if (gp && onOffense) {
-      const kbA3 = held(MAPS[0].a3) || touch.on && touchBtn('a3');
-      input.a3 = !!(kbA3 || input.rs || input.hesi); input.dribble = kbA3;
-      input.a2 = held(MAPS[0].a2) || touch.on && touchBtn('a2');
-      input.padFin = B(2) && B(7);
-      padB = B(1); padY = !!input.yFin;
+  // 3V3 键位与 5V5 / NBA 2K 一致（键盘 K=A L=B I=Y J=X U=LT E=RB R=LB Shift=RT 方向键=右摇杆 H=R3）
+  // 这里只给出移动 / 投篮 / 运球 / 防守动作和原始按键 k3；A/B/Y 的点按、长按、双击、RB 图标、LB 掩护等按状态的语义由 team3 解释
+  function read3(onBall, teamOff = onBall) {
+    const R = read5(true);
+    const o = { mx: R.lx, my: R.ly, sprint: R.RT, a1: false, a2: false, a3: false, dribble: false, hesi: false, post: false, dx: 0, dy: 0, rsPad: !!R.rsPad };
+    o.k3 = { A: R.A, B: R.B, X: R.X, Y: R.Y, LB: R.LB, RB: R.RB, LT: R.LT };
+    const gp = lock.on ? null : pads()[0], ga = gp ? [gp.axes[2] || 0, -(gp.axes[3] || 0)] : [0, 0];
+    const [rx, ry] = Math.hypot(ga[0], ga[1]) >= 0.05 ? ga : [R.rx, R.ry], rm = Math.hypot(rx, ry), rk = rm < 0.5 ? 0.5 / rm : 1;
+    if (gp) o.rsPad = true;
+    rsOn[0] = rm >= 0.5 || !!rsOn[0] && rm >= 0.3;
+    const rs = rsOn[0] && rm > 0;
+    if (onBall) {
+      o.a1 = R.X; o.padFin = R.X && R.RT; o.post = R.LT;
+      if (rs) { o.a3 = o.rs = true; o.dx = rx * rk; o.dy = ry * rk; }
+      if (R.hesi) o.a3 = o.hesi = true;
+    } else if (teamOff) {
+      o.a1 = R.Y; o.a2 = R.X; o.a3 = R.LT;
+      if (rs) { o.cut = true; o.dx = rx / rm; o.dy = ry / rm; }
+    } else {
+      const up = rs && ry > Math.abs(rx);
+      o.a1 = R.Y; o.a2 = R.X || rs && !up; o.a3 = R.LT || up;
     }
-    input.pass = held(['KeyE']) || B(0) || touchBtn('pass') || padAlley;
-    const bounce = held(['KeyZ']) || touchBtn('bounce') || B(0) && B(4) || padB;
-    const lob = held(['KeyX']) || touchBtn('lob') || B(0) && B(6) || padY;
-    const alley = held(['KeyV']) || touchBtn('alley') || bounce && lob || padAlley;
-    if (onOffense && (bounce || lob || alley)) input.pass = true;
-    if (input.pass) input.passKind = alley ? 'alley' : lob ? 'lob' : bounce ? 'bounce' : input.sprint ? 'skip' : 'chest';
-    input.screen = held(['KeyF']) || B(11) || touchBtn('screen');
-    if (B(0) && (B(4) || B(6))) input.post = false;
-    return input;
+    if (touch.on) {
+      if (Math.hypot(touch.mx, touch.my) > 0.2) { o.mx = touch.mx; o.my = touch.my; }
+      if (touchBtn('sprint')) o.sprint = true;
+      if (touchBtn('a1')) o.a1 = true;
+      if (touchBtn('a2')) o.a2 = true;
+      if (touchBtn('a3')) { o.a3 = true; if (onBall) o.dribble = true; }
+      if (onBall && touchBtn('alt')) o.post = true;
+      const kind = touchBtn('alley') ? 'alley' : touchBtn('lob') ? 'lob' : touchBtn('bounce') ? 'bounce' : touchBtn('pass') ? 'chest' : null;
+      if (kind) { o.pass = true; o.passKind = kind; }
+      if (touchBtn('screen')) o.screen = true;
+    }
+    return o;
   }
   // 每帧轮询手柄的菜单按键（上下左右 / A / B / Menu）
   const navPrev = {}, navRep = {}, REPEAT = { PadUp: 1, PadDown: 1, PadLeft: 1, PadRight: 1 };

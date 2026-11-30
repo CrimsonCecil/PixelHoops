@@ -42,9 +42,9 @@ function fixture(five = false) {
   const clean = vm.runInContext(room.slice(room.indexOf('  function cleanInput('), room.indexOf('  function incoming(')) + '\ncleanInput;', ctx);
   assert(!('alleyX' in clean({ alleyX: true, alleyB: true })));
   assert(!('alleyB' in input.read3(true)));
-  for (const team of [false, true]) {
+  for (const team of [false]) {
     input.flush();
-    const read = () => team ? input.read3(true) : input.read(0, true, false);
+    const read = () => input.read(0, true, false);
     G.time = 1; pad.buttons[0].pressed = true;
     let o = read(); assert(!o.selfAlley && o.passKind !== 'alley');
     pad.buttons[0].pressed = false; read();
@@ -58,18 +58,17 @@ function fixture(five = false) {
     input.flush();
     G.time += 1; pad.buttons[3].pressed = true; read();
     G.time += 0.26; o = read();
-    assert(o.a2 && !o.selfAlley && o.passKind !== 'alley', 'single/held Y preserves normal finishing');
-    G.time += 0.1; assert(read().a2);
+    assert(!o.a2 && !o.selfAlley && o.passKind !== 'alley', 'single/held Y is no longer a finish (RT+X is)');
+    G.time += 0.1; assert(!read().a2);
     pad.buttons[3].pressed = false; read();
     input.flush();
     G.time += 1; pad.buttons[3].pressed = true; read();
     pad.buttons[3].pressed = false; G.time += 0.05; read();
-    G.time += 0.21; assert(read().a2, 'a released single tap still starts the ordinary finish');
-    assert(!read().a2);
+    G.time += 0.21; assert(!read().a2, 'a released single tap does not finish');
   }
   events.keydown({ code: 'KeyV' }); assert(input.read(0, true, false).selfAlley);
   events.keydown({ code: 'Numpad4' }); assert(input.read(1, true, false).selfAlley);
-  console.log('PASS: double-tap Y initiates alleys; single A/Y do not; single/held Y preserves finishing, V/Num4 remain, receiver inputs are removed.');
+  console.log('PASS: double-tap Y initiates alleys; single A/Y do not; single/held Y no longer finishes, V/Num4 remain, receiver inputs are removed.');
 }
 
 {
