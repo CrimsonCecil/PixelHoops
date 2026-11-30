@@ -191,6 +191,11 @@
   function pickTick(h) {
     const P = T.pick;
     if (P) {
+      if (P.phase === 'approach' || P.phase === 'set' && !P.hit) {   // 补防换人后跟着新的防守人，别去掩护已经不盯这个人的球员
+        const nd = teams(1 - P.h.tm).find((r) => r.opp === P.h);
+        if (!nd) { clearPick(); return; }
+        if (nd !== P.d) { P.d = nd; if (P.phase === 'approach') P.side = P.s.x < nd.x ? -1 : 1; }
+      }
       const { s, d } = P;
       if ((P.offball ? !h || P.h.hasBall || h.tm !== P.h.tm : h !== P.h) || !canScreen(s) && !(s.ctrl !== 'cpu' && P.phase === 'approach' && s.stun > 0 && !s.off && !s.action && !s.hasBall) || (P.phase !== 'roll' && dist(P.h, d) > 4)) { clearPick(); return; }
       if (P.phase === 'approach') {
