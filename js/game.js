@@ -2936,10 +2936,9 @@
     return c;
   }
   function rimSkill(pl) { const S = gsk(pl, 'block'); return S && S.trig !== 'chase' && S.trig !== 'vertical' ? S : null; }
-  function fireSkill(pl, quiet) {
+  function fireSkill(pl) {
     const S = pl.arch.skill; pl.sk.cd = S.id === 'rodman' ? K.rodCd : S.id === 'bwallace' ? K.benCd : S.id === 'rallen' ? K.rayCd : S.id === 'curry' ? K.skCurryCd : S.id === 'tatum' ? K.jtCd : S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12; pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
     G.stats[pl.id].sk++;
-    if (quiet) return;   // 追身大帽：只记技能冷却，不弹插屏、不慢放，反馈交给 blockPresentation
     G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
     sfx('combo'); sfx('cheer2'); sfx('badge'); G.fx.cheer = 3.5; flash('#ffd24a', 0.12); shake(4);   // V3.9o 半屏插屏：全屏闪光 / 震屏减弱，不挡投篮条
     led(S.en + '  ' + S.name, '#ffd24a', 3.6);
@@ -3402,7 +3401,7 @@
       df.action.contactPose = Object.assign({}, df.pose);
       G.ball.x = hp.x; G.ball.y = hp.y; G.ball.z = hp.z;
       const vertical = !!(df.action.verticalArm && df.action.q > 0.65 && gsk(df, 'block'));
-      if (df.action.chase || vertical) fireSkill(df, df.action.chase && !df.action.rimB && !vertical);
+      if (df.action.chase || vertical) fireSkill(df);
       if (!info) {
         G.stats[sh.id].fga++; G.stats[sh.id].ina++;
         info = { who: sh.id, name: a.alley ? a.type === 'dunk' ? '空接暴扣' : '空接上篮' : a.name || a.V.name, pts: 2, dist: distHoop(sh), contest: c, zone: 'lay', green: false, prob: 0 };
@@ -3635,10 +3634,15 @@
     if (st === 'chase') {
       const S = df.arch.skill, gen = S && S.type === 'block', nm = gen ? S.name : '追身大帽';
       float(nm, df, '#ffd24a', 2); sfx('block');
-      // 比普通盖帽最高档（中档）再突出一点：金色名字 + 金色 LED + 多一圈金环、多一些火花、略强震屏；不弹全屏大标题、不推镜头特写
-      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板', sfx: 'bigblock', hs: 22, noCz: true });
+      const led = gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板';
+      // 专属技能追帽（勒布朗等）保留全屏大标题；普通追身大帽只比普通盖帽最高档再突出一点：金环、火花、金色 LED，不弹大标题、不推特写
+      if (df.action && df.action.chase && !df.action.rimB) {
+        hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
+        return;
+      }
+      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hs: 22, noCz: true });
       G.fx.rings.push({ x: hp.x, y: hp.y, z: hp.z, t: -0.18, T: 0.6, col: '#ffd24a', R: 3.0 });
-      burst(hp.x, hp.y, hp.z, 12, ['#ffd24a', '#ffffff'], 4.2, 0.55, 6, 1.2); shake(8);
+      burst(hp.x, hp.y, hp.z, 12, ['#ffd24a', '#ffffff'], 4.2, 0.55, 6, 1.2);
       return;
     }
     if (df.action && df.action.q > 0.85 && df.action.type === 'block') float('完美时机', df, '#ffe14d', 0);

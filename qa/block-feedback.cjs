@@ -93,11 +93,15 @@ function feedback(result, fall = false) {
     assert.equal(G.fx.led.text, gen ? skill.en + '  ' + skill.name : 'CHASE DOWN BLOCK  追身大帽  钉板');
     assert.equal(G.fx.led.col, '#ffd24a');
     assert(G.fx.rings.some(r => r.col === '#ffd24a'), 'gold chase ring');
-    assert(!G.hero, 'chase block shows no full-screen hero title');
-    assert(!G.cutin, 'chase block shows no skill cut-in panel');
-    assert(!G.cz, 'chase block does not push the camera into a close-up');
-    assert(G.fx.slow <= 0.35 + 1e-9 && G.fx.flash <= 0.12 + 1e-9, 'chase block stays at the medium hit-stop / flash');
-    assert(G.fx.rings.filter(r => r.col === '#ffd24a').length >= 2, 'chase block adds an extra gold ring over a normal block');
+    if (df.action.chase && !df.action.rimB) {
+      if (!G.cutin) assert.equal(G.hero.text, name);
+    } else {
+      assert(!G.hero, 'plain chase block shows no full-screen hero title');
+      assert(!G.cutin, 'plain chase block shows no skill cut-in panel');
+      assert(!G.cz, 'plain chase block does not push the camera into a close-up');
+      assert(G.fx.slow <= 0.35 + 1e-9 && G.fx.flash <= 0.12 + 1e-9, 'plain chase block stays at the medium hit-stop / flash');
+      assert(G.fx.rings.filter(r => r.col === '#ffd24a').length >= 2, 'plain chase block adds an extra gold ring over a normal block');
+    }
     assert(!floats.some(f => ['大帽', '抓帽', '呼脸大帽', '追身封盖', '钉板大帽'].includes(f.text)), 'no doubled standard presentation');
   } else {
     assert(!sounds.includes('block'));
@@ -131,7 +135,7 @@ for (const generic of [false, true]) {
   assert.equal(chaser.action.bst, 'chase');
   assert.equal(G.stats[chaser.id].blk, 1);
   feedback({ p: shooter, d: chaser });
-  console.log(`PASS contact block chase: gold ${generic ? '追身大帽' : 'skill name'}, block+bigblock, tier-2 plus gold accent, no hero/cut-in/close-up; one block credit`);
+  console.log(`PASS contact block chase (signature skill): gold ${generic ? '追身大帽' : 'skill name'}, block+bigblock, hero/cut-in kept; one block credit`);
 }
 
 const found = new Set(['chase']);
@@ -164,7 +168,8 @@ for (const route of ['dunk', 'standing', 'sprint']) {
       assert.equal(G.ball.state, 'loose');
       assert(!G.ball.pin);
       found.add('close-chase');
-      console.log(`PASS close chase dunk stop (${r.stop.distance.toFixed(3)}m): gold name, block+bigblock, no hero, loose ball; no block credit`);
+      assert(!r.d.action.chase, 'close-chase fixture is a plain (non-skill) chase-down');
+      console.log(`PASS close chase dunk stop (${r.stop.distance.toFixed(3)}m): plain chase: gold name, block+bigblock, no hero/cut-in/close-up, loose ball; no block credit`);
     }
     if (r.stop && r.stop.airborne && r.stop.distance >= 0.74 && !found.has('far')) {
       assert(!floats.some(f => f.text === '被阻挡'));
