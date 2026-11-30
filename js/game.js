@@ -5379,6 +5379,13 @@
   const POST_BALL = [0, 0.3, 1.2], POST_Q = 1.05, POST_P = 0.75;
   function postHold(kind) { return kind === 'postshim' || kind === 'postface' || kind === 'postdrop'; }
   function travelRule() { return G.travel !== false && G.mode !== 'train' && G.mode !== 'demo'; }
+  // 接球点 = 接住后合球时球所在的位置（与 updateBall 的合球分支一致），传球瞄准这里，接球时不吸球
+  function catchPt(pl) {
+    const fx = Math.cos(pl.face), fy = Math.sin(pl.face), Hh = pl.h / 1.95;
+    if (pl.post && PH.rig) { const k = PH.rig(pl), fo = 0.05 * Hh; return { x: (k.handL[0] + k.handR[0]) / 2 + fx * fo, y: (k.handL[1] + k.handR[1]) / 2 + fy * fo, z: Math.max(pl.z + 0.4, (k.handL[2] + k.handR[2]) / 2) }; }
+    const g = gatherBall(pl), lx = g[0] * Hh, ly = g[1] * Hh;
+    return { x: pl.x + fy * lx + fx * ly, y: pl.y - fx * lx + fy * ly, z: pl.z + g[2] * Hh };
+  }
   function gatherOn(pl, dead) { if (!dead) pl.gaUsed = false; pl.gather = true; pl.dribDead = !!dead && travelRule(); pl.gaT = 0; }
   function gatherOff(pl) { pl.gather = false; pl.dribDead = false; pl.gaT = 0; }
   function gaQ(pl, a, b) { return clamp(((a + b) / 2 - K.gaQMin) / Math.max(0.001, K.gaQMax - K.gaQMin), 0, 1); }
@@ -6552,7 +6559,7 @@
     else if (pl.passCatchT != null && pl.gaCatch !== pl.passCatchT) { pl.gaCatch = pl.passCatchT; pl.gaUsed = false; pl.dribDead = false; if (!a) gatherOn(pl, false); }   // 传球接住（5V5 接球不走 pickup）
     else if (pl.gather && !a && G.phase === 'live') {
       if (!moving) pl.gaT = 0;
-      else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; }
+      else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
       else { ctl = 0; pl.face = Math.atan2(inp.my, inp.mx); if ((pl.gaT += dt) > K.gaTravelT && violation(pl, '走步')) return; }
     }
     if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps)) { /* 脚本位移 */ }
@@ -8665,7 +8672,7 @@
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
-    passProfiles: PASS, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
+    passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };

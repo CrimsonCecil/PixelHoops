@@ -16,6 +16,7 @@
   const shooter = (p) => p.r.three > 0.77 && p.r.three >= p.r.lay - 0.15;
   const canScreen = (p) => !p.off && !p.action && !p.stun && p.z < 0.05 && !p.hasBall;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
   const position = (a) => a.pos.endsWith('后卫') ? '后卫' : a.pos === '中锋' || a.pos === '大前锋' ? '内线' : '锋线';
   function matchups() {
     const off = teams(G.off), def = teams(1 - G.off);
@@ -293,12 +294,16 @@
     const duration = A.passTime(from, d, kind);
     const error = A.passErr(from, d, kind) * (pocket ? LK.lgNashError : 1);
     const angle = A.rnd() * Math.PI * 2;
-    const lead = duration * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0);
+    // 和 5V5 同一套出球手感：先把球收到胸前（能力越高准备越快、空中不等），球越准弧线越平
+    const V = PH.T5 && PH.T5.TV, ua = clamp((t.accuracy * 100 - 69) / 40, -0.5, 0.5);
+    const windup = from.z > 0.05 ? 0 : lerp(V?.t5_pass_wSlow ?? 0.2, V?.t5_pass_wFast ?? 0.06, clamp(ua + 0.5, 0, 1));
+    const ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
+    const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0), aim = A.catchPt(to);
     const badgeState = PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
     from.face = Math.atan2(to.y - from.y, to.x - from.x);
-    T.pass = { from, to, kind, x: b.x, y: b.y, z: Math.max(0.6, b.z), t: 0, duration, error,
-      tx: to.x + (to.vx || 0) * lead + Math.cos(angle) * error, ty: to.y + (to.vy || 0) * lead + Math.sin(angle) * error };
+    T.pass = { from, to, kind, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
+      tx: aim.x + (to.vx || 0) * lead + Math.cos(angle) * error, ty: aim.y + (to.vy || 0) * lead + Math.sin(angle) * error };
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
     if (PH.B5) {
       Object.assign(T.pass, { badgeState, T: duration, er: error });
@@ -312,15 +317,34 @@
   function passStep(dt) {
     const P = T.pass, b = G.ball;
     if (!P) return;
+    const { from, to, kind } = P, profile = A.passProfiles[kind], px = b.x, py = b.y;
     P.t += dt;
+    if (P.t < 0) {
+      // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
+      const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1);
+      b.x = lerp(P.x0, g.x, w); b.y = lerp(P.y0, g.y, w); b.z = lerp(P.z0, g.z, w);
+      P.x = b.x; P.y = b.y; P.z = b.z; from.face = Math.atan2(to.y - from.y, to.x - from.x);
+      return;
+    }
+    const aim = A.catchPt(to);
+    if (P.ext) {
+      // 偏球：接球人伸手把球够回来（球按原速飞到手上），不瞬间吸到身上
+      P.ext.t += dt;
+      const w = Math.min(1, P.ext.t / P.ext.T);
+      b.x = lerp(P.ext.x, aim.x, w); b.y = lerp(P.ext.y, aim.y, w); b.z = lerp(P.ext.z, aim.z, w);
+      b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt;
+      if (w === 1) catchPass(P, P.miss);
+      else if (to.off || to.stun > 0.3) { T.pass = null; T.missedPass = from; A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.2, b.vy * 0.2, 0, from.id); }
+      return;
+    }
     const u = Math.min(1, P.t / P.duration);
-    const { from, to, kind } = P, profile = A.passProfiles[kind];
-    const px = b.x, py = b.y;
-    const dx = to.x - P.tx, dy = to.y - P.ty, correction = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
-    if (u < 0.82) { P.tx += dx * correction; P.ty += dy * correction; }
+    // 落点按传球准确以有限速度追向接球人的接球点（手上），而不是身体中心
+    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
+    P.tx += dx * correction; P.ty += dy * correction;
+    if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
     b.x = P.x + (P.tx - P.x) * u; b.y = P.y + (P.ty - P.y) * u;
-    const end = kind === 'alley' ? Math.min(profile.tz, to.h + 0.5) : profile.tz;
-    b.z = A.passHeight(kind, P.z, end, profile.ap, u);
+    const end = kind === 'alley' ? Math.min(profile.tz, to.h + 0.5) : P.tz;
+    b.z = A.passHeight(kind, P.z, end, P.ap, u);
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
     if (u > 0.12) {
@@ -340,25 +364,36 @@
       }
     }
     if (u === 1) {
-      const miss = dist(to, b);
+      const miss = Math.hypot(aim.x - b.x, aim.y - b.y);
       if (to.off || to.stun > 0.3 || miss > 1.05 + 0.4 * to.r.hnd) {
         T.pass = null;
         T.missedPass = from;
         A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.2, b.vy * 0.2, 0, from.id);
         return;
       }
-      A.pickup(to);
-      if (b.z > to.z + to.h * 0.85) to.catchAt = G.time;
-      to.passCatchT = G.time;
-      to.catchT = G.time;
-      A.legendCatch(to);
-      to.passQuality = clamp(0.65 + (from.tendency.accuracy - 0.65) * 0.7 - 0.32 * miss - 0.42 * P.error, 0.1, 1);
-      T.lastPass = { from, to, at: G.time };
-      if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
-        A.alleyFinish(P, to.passQuality);
+      const gap = Math.hypot(aim.x - b.x, aim.y - b.y, aim.z - b.z);
+      if (kind !== 'alley' && gap > 0.12) {
+        P.miss = miss;
+        P.ext = { x: b.x, y: b.y, z: b.z, t: 0, T: clamp(gap / Math.max(6, Math.hypot(P.tx - P.x, P.ty - P.y) / P.duration), 1 / 60, 0.22) };
+        return;
       }
+      catchPass(P, miss);
     }
   }
+  function catchPass(P, miss) {
+    const { from, to, kind } = P, b = G.ball;
+    A.pickup(to);
+    if (b.z > to.z + to.h * 0.85) to.catchAt = G.time;
+    to.passCatchT = G.time;
+    to.catchT = G.time;
+    A.legendCatch(to);
+    to.passQuality = clamp(0.65 + (from.tendency.accuracy - 0.65) * 0.7 - 0.32 * miss - 0.42 * P.error, 0.1, 1);
+    T.lastPass = { from, to, at: G.time };
+    if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
+      A.alleyFinish(P, to.passQuality);
+    }
+  }
+
   function cpu(p, h, dt) {
     if (G.phase !== 'live') return A.zeroInp();
     if (T.pick?.offball && T.pick.h === p) {
