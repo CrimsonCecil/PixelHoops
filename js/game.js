@@ -1894,20 +1894,49 @@
     const [r, g, b] = kitRGB(hex);
     return 0.3 * r + 0.59 * g + 0.11 * b;
   };
+  // 传奇球员按巅峰时期的球衣；其余球员用现役球队主场（彩色 Icon）球衣，white=true 取同队白色客场版
+  const ERA_KITS = {
+    tmac: { jersey: '#0874c9', shorts: '#0865b2', trim: '#f4f7fa', num: '#ffffff', ol: '#000000', pinstripes: '#68acd9' },
+    carter: { jersey: '#753bbd', shorts: '#753bbd', trim: '#c4ced4', num: '#ffffff', ol: '#ba0c2f' },
+    nash: { jersey: '#5f259f', shorts: '#5f259f', trim: '#e56020', num: '#ffffff', ol: '#e56020' },
+    barkley: { jersey: '#5f259f', shorts: '#5f259f', trim: '#e56020', num: '#ffffff', ol: '#e56020' },
+    rip: { jersey: '#c8102e', shorts: '#c8102e', trim: '#1d42ba', num: '#ffffff', ol: '#1d42ba' },
+    bwallace: { jersey: '#c8102e', shorts: '#c8102e', trim: '#1d42ba', num: '#ffffff', ol: '#1d42ba' },
+  };
+  const KIT_WHITE = '#eeeae0';
+  function kitTeamOf(a) { return a.kitTeam || (a.team === 'LEG' ? 'LAL' : a.team); }
+  function homeKit(a) { return a.matchKit || ERA_KITS[a.key] || TEAMS_NBA[kitTeamOf(a)] || null; }
+  function whiteKit(k) {
+    const dark = kitLuma(k.jersey) > 150 ? k.num || k.trim : k.jersey, edge = dark === k.jersey ? k.trim : k.jersey;
+    return { jersey: KIT_WHITE, shorts: '#e2ded4', trim: dark, num: dark, ol: kitDistance(edge, KIT_WHITE) > 90 && kitDistance(edge, dark) > 60 ? edge : null, white: true };
+  }
+  function kitFor(a, white, fallback) { const k = homeKit(a) || fallback; return k && white ? whiteKit(k) : k; }
+  function wearKit(p, kit) {
+    const light = kitLuma(kit.jersey) > 150, num = kit.num || kit.trim;
+    const jerseyInk = kitDistance(num, kit.jersey) >= 90 ? num : Math.abs(kitLuma(kit.trim) - kitLuma(kit.jersey)) >= 105 ? kit.trim : light ? '#15101f' : '#f4f0e0';
+    const jerseyOl = kit.ol && Math.abs(kitLuma(kit.ol) - kitLuma(jerseyInk)) > 60 ? kit.ol : null;
+    Object.assign(p.col, { jersey: pair(kit.jersey), shorts: pair(kit.shorts), trim: kit.trim, jerseyInk, jerseyOl, kitPipe: kit.trim, jerseyNo: p.arch.num == null ? null : String(p.arch.num), pinstripes: kit.pinstripes });
+  }
   function applyMatchKits(players) {
-    const [home, away] = players.map(p => p.arch.matchKit || TEAMS_NBA[p.arch.kitTeam || (p.arch.team === 'LEG' ? 'LAL' : p.arch.team)] || TEAMS[p.id]);
+    const [home, away] = players.map(p => kitFor(p.arch, false, TEAMS[p.id]));
     let awayKit = away;
     if (kitDistance(home.jersey, away.jersey) < 120) {
-      const white = '#eeeae0';
-      awayKit = kitDistance(home.jersey, white) >= 120
-        ? { jersey: white, shorts: '#d6d2c8', trim: away.jersey }
-        : { jersey: away.shorts, shorts: away.shorts, trim: away.jersey };
+      awayKit = kitDistance(home.jersey, KIT_WHITE) >= 120 ? whiteKit(away)
+        : { jersey: away.shorts, shorts: away.shorts, trim: away.jersey, num: away.jersey, ol: null };
     }
-    players.forEach((p, i) => {
-      const kit = i === 0 ? home : awayKit, light = kitLuma(kit.jersey) > 150;
-      const jerseyInk = Math.abs(kitLuma(kit.trim) - kitLuma(kit.jersey)) >= 105 ? kit.trim : light ? '#15101f' : '#f4f0e0';
-      Object.assign(p.col, { jersey: pair(kit.jersey), shorts: pair(kit.shorts), trim: kit.trim, jerseyInk, jerseyNo: p.arch.num == null ? null : String(p.arch.num), pinstripes: kit.pinstripes });
-    });
+    players.forEach((p, i) => wearKit(p, i === 0 ? home : awayKit));
+  }
+  // 3V3：每人穿自己球队的球衣和号码；kit3 = 'homeAway' 主队彩色 / 客队白色客场，'own' 都穿彩色，'team' 每队统一用首位球员的球队
+  let KIT3 = 'homeAway';
+  function applyTeamKits(players, mode) {
+    mode = mode || KIT3;
+    if (mode === 'team') {
+      const k0 = kitFor(players[0].arch, false, TEAMS[0]), k1 = kitFor(players[players.length >> 1].arch, false, TEAMS[1]);
+      const k1b = kitDistance(k0.jersey, k1.jersey) < 120 ? whiteKit(k1) : k1;
+      for (const p of players) wearKit(p, p.tm === 0 ? k0 : k1b);
+      return;
+    }
+    for (const p of players) wearKit(p, kitFor(p.arch, mode === 'homeAway' && p.tm === 1, TEAMS[p.tm]));
   }
   const DIFF = [
     { name: '简单', lag: 5, react: 0.34, bite: 0.6, steal: 0.12, timing: 0.2, moveBite: 0.55, shootOpen: 0.7 },
@@ -10016,7 +10045,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo,
+  PH.game = { ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   PH.game.pokeCue = pokeCue;
   PH.game.hzCells = hzCells;

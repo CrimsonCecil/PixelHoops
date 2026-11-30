@@ -38,7 +38,7 @@ const distance = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
 for (const [key, team] of [['barkley', 'PHX'], ['yao', 'HOU'], ['mutombo', 'DEN'], ['nash', 'PHX'], ['rip', 'DET'], ['kobe', 'LAL'], ['shaq', 'LAL'], ['ginobili', 'SAS'], ['iverson', 'PHI'], ['carter', 'TOR'], ['rodman', 'CHI'], ['bwallace', 'DET'], ['rallen', 'BOS']]) {
   assert.equal(game.ARCH[key].kitTeam, team);
 }
-const kitOf = p => p.arch.matchKit || game.NBA[p.arch.kitTeam || (p.arch.team === 'LEG' ? 'LAL' : p.arch.team)];
+const kitOf = p => game.kitFor(p.arch, false);
 const jerseyOf = p => kitOf(p).jersey;
 const homeRoster = game.ROSTER.map(key => game.t5.makePlayer(0, key, 'p1'));
 const awayRoster = game.ROSTER.map(key => game.t5.makePlayer(1, key, 'cpu'));
@@ -84,6 +84,21 @@ for (const facing of [-Math.PI / 2, Math.PI / 2]) {
   assert(numberPixels.length > 10, 'two number glyphs render on front and back');
 }
 console.log('PASS all jersey numbers and team kits resolve; all ordered matchups are distinguishable');
+{
+  const keys = ['curry', 'kobe', 'jokic', 'lebron', 'durant', 'giannis'];
+  const three = keys.map((key, i) => Object.assign(game.t5.makePlayer(i, key, 'cpu', game.TEAMS[i < 3 ? 0 : 1]), { tm: i < 3 ? 0 : 1 }));
+  game.applyTeamKits(three);
+  for (const p of three) {
+    assert.equal(p.col.jerseyNo, String(p.arch.num), p.arch.key + ' 3V3 number');
+    assert.equal(p.col.jersey[1], p.tm === 0 ? kitOf(p).jersey : '#eeeae0', p.arch.key + ' 3V3 kit');
+    assert.equal(p.col.ringCol, game.TEAMS[p.tm].css);
+  }
+  assert.equal(three[1].col.jersey[1], game.NBA.LAL.jersey);
+  assert.equal(three[1].col.jerseyInk, game.NBA.LAL.num);
+  assert.equal(three[1].col.jerseyOl, game.NBA.LAL.ol);
+  assert.notEqual(three[0].col.jersey[1], three[1].col.jersey[1]);
+}
+console.log('PASS 3V3 players wear their own team kit (away in white) and number');
 game.newGame({ mode: 'cpu', arch0: 'tmac', arch1: 'tmac' });
 const [tmac, tmacAway] = game.G.players;
 assert.equal(tmac.col.buildTag, 'balanced');
