@@ -2936,9 +2936,10 @@
     return c;
   }
   function rimSkill(pl) { const S = gsk(pl, 'block'); return S && S.trig !== 'chase' && S.trig !== 'vertical' ? S : null; }
-  function fireSkill(pl) {
+  function fireSkill(pl, quiet) {
     const S = pl.arch.skill; pl.sk.cd = S.id === 'rodman' ? K.rodCd : S.id === 'bwallace' ? K.benCd : S.id === 'rallen' ? K.rayCd : S.id === 'curry' ? K.skCurryCd : S.id === 'tatum' ? K.jtCd : S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12; pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
     G.stats[pl.id].sk++;
+    if (quiet) return;   // 追身大帽：只记技能冷却，不弹插屏、不慢放，反馈交给 blockPresentation
     G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
     sfx('combo'); sfx('cheer2'); sfx('badge'); G.fx.cheer = 3.5; flash('#ffd24a', 0.12); shake(4);   // V3.9o 半屏插屏：全屏闪光 / 震屏减弱，不挡投篮条
     led(S.en + '  ' + S.name, '#ffd24a', 3.6);
@@ -3401,7 +3402,7 @@
       df.action.contactPose = Object.assign({}, df.pose);
       G.ball.x = hp.x; G.ball.y = hp.y; G.ball.z = hp.z;
       const vertical = !!(df.action.verticalArm && df.action.q > 0.65 && gsk(df, 'block'));
-      if (df.action.chase || vertical) fireSkill(df);
+      if (df.action.chase || vertical) fireSkill(df, df.action.chase && !vertical);
       if (!info) {
         G.stats[sh.id].fga++; G.stats[sh.id].ina++;
         info = { who: sh.id, name: a.alley ? a.type === 'dunk' ? '空接暴扣' : '空接上篮' : a.name || a.V.name, pts: 2, dist: distHoop(sh), contest: c, zone: 'lay', green: false, prob: 0 };
@@ -3542,8 +3543,8 @@
   // 正向反馈分四档（参考 2K 的庆祝分级）：
   //  0 小：飘字 + 少量火花 + 音效（普通两分、防守篮板、晃开）
   //  1 轻：+ 场边 LED 滚动字 + 小冲击环 + 轻震 + 观众欢呼（三分、普通扣篮、普通盖帽、抢断、进攻篮板、晃晕）
-  //  2 中：+ 顿帧 + 短慢动作 + 双冲击环 + 闪白 + 大欢呼（隔扣/花式扣/长距离起跳、完美时机或钉板大帽、晃倒、关键球、晃倒后得分、运球中被断）
-  //  3 重：全屏 —— 长顿帧 + 慢动作 + 全屏闪光 + 屏幕中央大标题 + 满场沸腾（绝杀、追身大帽、球星必杀技）
+  //  2 中：+ 顿帧 + 短慢动作 + 双冲击环 + 闪白 + 大欢呼（隔扣/花式扣/长距离起跳、完美时机或钉板大帽、追身大帽（金色加强、不推特写）、晃倒、关键球、晃倒后得分、运球中被断）
+  //  3 重：全屏 —— 长顿帧 + 慢动作 + 全屏闪光 + 屏幕中央大标题 + 满场沸腾（绝杀、球星必杀技）
   const TIER = [
     { hit: 0, slow: 0, sh: 0, fl: 0, ring: 0, n: 8, cheer: 0.8 },
     { hit: 0, slow: 0, sh: 2.5, fl: 0.05, ring: 1, n: 14, cheer: 1.4 },
@@ -3564,7 +3565,7 @@
     if (tier >= 3 && !G.cutin) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
-    if (G.mode !== 'demo' && G.vopt.close && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
+    if (G.mode !== 'demo' && G.vopt.close && !o.noCz && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
     if (G.mode !== 'demo' && G.mode !== 'train' && sc >= 60 && (!G.hlQ || sc > G.hlQ.s)) G.hlQ = { s: sc, t: G.time, pid: pl ? pl.id : 0, x: o.x, y: o.y, z: o.z, mk: G.thruMk && G.time - G.thruMk.t < 2.5 ? G.thruMk : null };
   }
   const HS = [0, 20, 48, 85];
@@ -3634,7 +3635,10 @@
     if (st === 'chase') {
       const S = df.arch.skill, gen = S && S.type === 'block', nm = gen ? S.name : '追身大帽';
       float(nm, df, '#ffd24a', 2); sfx('block');
-      hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板', sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
+      // 比普通盖帽最高档（中档）再突出一点：金色名字 + 金色 LED + 多一圈金环、多一些火花、略强震屏；不弹全屏大标题、不推镜头特写
+      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板', sfx: 'bigblock', hs: 22, noCz: true });
+      G.fx.rings.push({ x: hp.x, y: hp.y, z: hp.z, t: -0.18, T: 0.6, col: '#ffd24a', R: 3.0 });
+      burst(hp.x, hp.y, hp.z, 12, ['#ffd24a', '#ffffff'], 4.2, 0.55, 6, 1.2); shake(8);
       return;
     }
     if (df.action && df.action.q > 0.85 && df.action.type === 'block') float('完美时机', df, '#ffe14d', 0);
