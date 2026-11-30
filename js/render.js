@@ -2533,10 +2533,9 @@
     c.drawImage(image, (target.width - image.width * s) / 2, target.height - image.height * s, image.width * s, image.height * s);
   };
   // 选人界面的动态人物：同一套球员绘制，每帧按传入的姿势和朝向重画（不缓存）。
-  // room：画布高度对应多少倍身高（留出举手的空间）；传 0 时所有球员用同一把尺子，并把身高差放大 SHOW_GAP 倍（只影响选人台）
+  // room：画布高度对应多少倍身高（留出举手的空间）；传 0 时所有球员用同一把尺子，能看出身高差
   let showCv = null;
-  const showPl = new Map(), SHOW_GAP = 3, SHOW_REF = 2.16;
-  const showScale = (a) => { const m = PH.measurements && PH.measurements[a.key]; return Math.pow((m ? m[0] * 0.0254 : a.h) / SHOW_REF, SHOW_GAP - 1); };
+  const showPl = new Map();
   PH.render.playerShow = function (target, arch, side, pose, face, room) {
     const key = arch.key + ':' + side;
     if (!showCv) { showCv = document.createElement('canvas'); showCv.width = 360; showCv.height = 400; }
@@ -2550,7 +2549,7 @@
       Object.assign(p.pose, pose); p.face = -Math.PI / 2 + (face || 0);
       drawPlayer(p, {});
     } finally { ctx = saved.ctx; W = saved.W; H = saved.H; Object.assign(cam, saved.cam); Object.assign(CAMV, saved.view); }
-    const c = target.getContext('2d'), ch = room ? still.tall * room : 286 / showScale(arch), cw = ch * target.width / target.height;
+    const c = target.getContext('2d'), ch = room ? still.tall * room : 286, cw = ch * target.width / target.height;
     c.clearRect(0, 0, target.width, target.height); c.imageSmoothingEnabled = false;
     c.drawImage(showCv, 180 - cw / 2, still.feet + 4 - ch, cw, ch, 0, 0, target.width, target.height);
   };
