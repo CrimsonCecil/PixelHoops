@@ -342,7 +342,8 @@
   // 3V3 选中位置的球员属性卡：总评、位置身高、八项能力条和徽章
   function lobbyCard() {
     const el = $('lobby3-card'), slot = lobby3[inlineSlot], a = slot && GM.ARCH[slot.arch];
-    if (!el || opts.format !== 't3' || !a) return;
+    if (!el) return;
+    if (opts.format !== 't3' || !a) { el.innerHTML = ''; delete el.dataset.k; return; }
     const k = a.key + ':' + inlineSlot;
     if (el.dataset.k === k) return;
     el.dataset.k = k; el.dataset.side = inlineSlot < 3 ? 'home' : 'away';
