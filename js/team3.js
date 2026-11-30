@@ -174,6 +174,7 @@
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
   function clearPick() {
     if (T.pick) T.pick.s.screen3 = false;
+    if (T.pick?.phase === 'approach' && T.pick.s.ctrl !== 'cpu') T.screenPrev[T.pick.s.id] = false;   // 还没站定就被打断：继续按住 B 会重新找人掩护
     T.pick = null;
   }
   function startPick(s, h, d, run = s.ctrl === 'cpu') {
@@ -191,7 +192,7 @@
     const P = T.pick;
     if (P) {
       const { s, d } = P;
-      if ((P.offball ? !h || P.h.hasBall || h.tm !== P.h.tm : h !== P.h) || !canScreen(s) || (P.phase !== 'roll' && dist(P.h, d) > 4)) { clearPick(); return; }
+      if ((P.offball ? !h || P.h.hasBall || h.tm !== P.h.tm : h !== P.h) || !canScreen(s) && !(s.ctrl !== 'cpu' && P.phase === 'approach' && s.stun > 0 && !s.off && !s.action && !s.hasBall) || (P.phase !== 'roll' && dist(P.h, d) > 4)) { clearPick(); return; }
       if (P.phase === 'approach') {
         if (dist(s, pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); }
         else if (s.ctrl !== 'cpu' ? !T.inputs[s.id]?.screen || G.time - P.at > 2.5 : G.time - P.at > 1.7) clearPick();   // 玩家按住 B 时自己跑过去，松开 B 取消

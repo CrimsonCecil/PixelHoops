@@ -147,6 +147,10 @@ function fixture(options = {}) {
   assert(hb && hb.tm === me.tm && hb !== me && hd);
   T.pick = null; T.nextPick = G.time + 99;
   Object.assign(me, { x: Math.max(-6, Math.min(6, hd.x + (hd.x > 0 ? -4 : 4))), y: hd.y, vx: 0, vy: 0 });
+  for (let i = 0; i < 60 && !(T.pick && T.pick.s === me); i++) run(1, K({ B: true }, { mx: 1 }));
+  assert(T.pick && T.pick.s === me && T.pick.phase === 'approach', 'hold B starts running to the screen spot');
+  me.stun = 0.4; run(1, K({ B: true }, { mx: 1 }));
+  assert(T.pick && T.pick.s === me, 'a bump on the way does not cancel the screen while B is held');
   for (let i = 0; i < 150 && !(T.pick && T.pick.s === me && T.pick.phase === 'set'); i++) run(1, K({ B: true }, { mx: 1 }));
   assert(T.pick && T.pick.s === me && T.pick.phase === 'set' && me.screen3, 'hold B off the ball runs over and sets a screen from 4m away');
   run(30, K({ B: true }, { mx: 1, my: 1 }));
