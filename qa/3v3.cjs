@@ -116,7 +116,7 @@ function fixture(options = {}) {
   const held = { x: R.cam.x, y: R.cam.y, fz: R.cam.fz, F: R.cam.F };
   G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 5 };
   for (let i = 0; i < 60; i++) {
-    R.render(G, 1 / 60);
+    move(3 - i * 0.05, 9 + i * 0.03); R.render(G, 1 / 60);
     assert(Math.abs(R.cam.x - held.x) < 1e-3 && Math.abs(R.cam.y - held.y) < 1e-3 && R.cam.fz === held.fz && R.cam.F === held.F, 'camera holds still while the shot is in the air');
   }
   assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'the shot and rim stay in frame');

@@ -2209,14 +2209,16 @@
     const ARC_TOP = HOOP.y - 6.75;
     const fresh = follow3?.players !== G.players;
     let tx, ty;
-    if (p) { tx = p.x; ty = p.y; }
-    else if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
-    else { tx = b.x; ty = b.y; }
-    tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
+    // 投篮飞行中锚点整个停在出手那一刻，自己跑动也不带着镜头走
+    if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
+    else {
+      if (p) { tx = p.x; ty = p.y; } else { tx = b.x; ty = b.y; }
+      tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
+      // 锚点在球和自己控制的球员连线上
+      if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += (Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
+    }
     if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     follow3.tx = tx; follow3.ty = ty;
-    // 锚点在球和自己控制的球员连线上
-    if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += (Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
     ty = Math.min(ty, ARC_TOP) + Math.max(0, ty - ARC_TOP) * C.depth;
     const S = follow3, w = C.lag > 0 ? 2 / C.lag : 0;
     if (!w || fresh) { S.x = tx; S.y = ty; S.vx = S.vy = 0; }
