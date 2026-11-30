@@ -1721,7 +1721,7 @@
       const glyphWidth = C.jerseyNo.length === 2 ? 4 : 3;
       if (Math.round(numberTorso.w) < glyphWidth) numberTorso.w = glyphWidth;
       for (let i = segs.length - 1; i >= 0; i--) {
-        if (segs[i].c === C.jersey) { lastJersey = segs[i]; break; }
+        if (segs[i].c === C.jersey && !segs[i].hidden) { lastJersey = segs[i]; break; }
       }
     }
     for (const g of segs) {
