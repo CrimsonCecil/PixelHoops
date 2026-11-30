@@ -678,7 +678,7 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 .l3-plate .pk-n { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; white-space:nowrap; color:#fff; }
 #lobby3 .l3-plate .position-badge { font-size:11px; padding:1px 4px; }
 #lobby3 .lobby3-slot.on .l3-plate { background:#081022; border-bottom-color:var(--front-gold,#ffd447); box-shadow:0 0 0 2px var(--front-gold,#ffd447); }
-#lobby3 .l3-sig { position:absolute; left:50%; top:max(calc(var(--fh)*-.16), calc(50px - var(--l3h)*.2)); transform:translateX(-50%); max-width:150%; padding:3px 8px; background:var(--front-gold,#ffd447); color:#0b1326; font-size:12px; white-space:nowrap; box-shadow:3px 3px #070d1b; opacity:0; transition:opacity .2s; pointer-events:none; z-index:2; }
+#lobby3 .l3-sig { position:absolute; left:50%; top:max(calc(var(--fh)*-.16), calc(68px - var(--l3h)*.2)); transform:translateX(-50%); max-width:150%; padding:3px 8px; background:var(--front-gold,#ffd447); color:#0b1326; font-size:12px; white-space:nowrap; box-shadow:3px 3px #070d1b; opacity:0; transition:opacity .2s; pointer-events:none; z-index:2; }
 #lobby3 .lobby3-slot.on .l3-sig { opacity:1; }
 #lobby3 .lobby3-card { display:none; }
 #menu[data-format=t3] #lobby3 .lobby3-card { --team-accent:#6ec1ff; display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1.6fr) minmax(0,1fr); align-items:center; gap:10px 24px; margin-top:8px; padding:10px 16px; background:#081022; border:1px solid #2b3d5e; border-left:4px solid var(--team-accent); }
