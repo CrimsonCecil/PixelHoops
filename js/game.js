@@ -8448,7 +8448,7 @@
       const pa = p.action, offK = G.off === p.id && (p.hasBall || !!(pa && (pa.type === 'shot' || pa.type === 'layup' || pa.type === 'dunk' || pa.type === 'fake')));
       if (humanInput) return humanInput(p, offK);
       return PH.input.read(p.ctrl === 'p1' ? 0 : 1, offK, solo);
-    }).map((x, i) => celInput(ps[i], x)).map((x, i) => {
+    }).map((x, i) => celInput(ps[i], x)).map((x, i) => x.padFin && ps[i].hasBall && distHoop(ps[i]) < 6.5 && ps[i].speed > 2.5 ? { ...x, a1: false, a2: true } : x).map((x, i) => {
       const p = ps[i], press = x.selfAlley && !p.prev.selfAlley;
       p.prev.selfAlley = !!x.selfAlley;
       if (press) startSelfAlley(p);

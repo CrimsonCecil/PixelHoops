@@ -1,0 +1,143 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+function settleCheck(G, T3, inputs) {
+  for (let i = 0; i < 120 && G.phase === 'check'; i++) T3.tick(1 / 60, inputs);
+  assert.equal(G.phase, 'live', 'check ball reaches the offense');
+}
+
+function fixture(options = {}) {
+  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => {} });
+  ctx.window = ctx;
+  vm.runInContext('let seed = 7; Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)', ctx);
+  for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'team3']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), ctx, { filename: name + '.js' });
+  }
+  const { game, T3 } = ctx.PH;
+  game.seed(7);
+  const slots = ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, i) => ({ arch, role: options.human === i ? 'human' : 'cpu' }));
+  T3.start({ slots, target: 21, clock: 14, replay: false, ...options });
+  if (options.settle !== false) settleCheck(game.G, T3);
+  return { ctx, G: game.G, Gm: game, api: game.t5, T3, run: (count, inputs) => { for (let i = 0; i < count; i++) T3.tick(1 / 60, inputs); } };
+}
+
+{
+  const events = {}, touchEvents = {};
+  const pad = { connected: true, axes: [], buttons: [] };
+  const ctx = vm.createContext({ addEventListener: (event, fn) => { events[event] = fn; }, navigator: { getGamepads: () => [pad] } });
+  ctx.window = ctx;
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), ctx);
+  const room = fs.readFileSync(path.join(__dirname, '../js/rooms.js'), 'utf8');
+  const clean = vm.runInContext(room.slice(room.indexOf('  function cleanInput('), room.indexOf('  function incoming(')) + '\ncleanInput;', ctx);
+  const input = ctx.PH.input;
+  const k3 = (o) => Object.keys(o.k3).filter((k) => o.k3[k]).join();
+  for (const [code, key] of [['KeyK', 'A'], ['KeyL', 'B'], ['KeyI', 'Y'], ['KeyJ', 'X'], ['KeyU', 'LT'], ['KeyE', 'RB'], ['KeyR', 'LB']]) {
+    events.keydown({ code });
+    assert.equal(k3(clean(input.read3(true))), key, code + ' mirrors the 5V5 keyboard layout in 3V3');
+    events.keyup({ code });
+    input.endTick();
+  }
+  for (const code of ['KeyF', 'KeyZ', 'KeyX', 'KeyV']) {
+    events.keydown({ code });
+    const o = clean(input.read3(true));
+    assert(!o.pass && !o.screen && !k3(o), code + ' is no longer a 3V3 pass or screen key');
+    events.keyup({ code });
+    input.endTick();
+  }
+  const off = () => input.read(0, true, true);
+  pad.axes = [0.8, 0, 0, 0];
+  pad.buttons[0] = { pressed: true };
+  assert.equal(off().a3, false, 'Xbox A with direction does not dribble in 1V1');
+  assert.equal(input.read3(true).k3.A, true);
+  assert.equal(input.read3(true).a3, false, 'Xbox A with direction only passes in 3V3');
+  pad.buttons[0].pressed = false;
+  pad.buttons[1] = { pressed: true };
+  assert(off().a3 && off().dribble, 'Xbox B still dribbles in 1V1');
+  const b3 = input.read3(true);
+  assert(b3.k3.B && !b3.a3 && !b3.dribble && !b3.pass, 'Xbox B is the bounce / handoff key in 3V3, interpreted by team3');
+  pad.buttons[1].pressed = false;
+  pad.axes = [0, 0, 0.8, 0];
+  assert(off().a3 && input.read3(true).a3, 'the right stick still dribbles in both modes');
+  assert(input.read3(false, true).cut && !input.read3(false, true).a3, 'the right stick cuts off the ball');
+  pad.axes = [0, 0, 0, -0.8];
+  const up = input.read3(false, false);
+  assert(up.a3 && !up.a2, 'right stick up raises hands on defense');
+  pad.axes = [0, 0, 0, 0.8];
+  assert(input.read3(false, false).a2, 'right stick down steals on defense');
+  pad.axes = [];
+  pad.buttons[2] = { pressed: true }; pad.buttons[7] = { pressed: true };
+  assert(clean(input.read3(true)).padFin, 'RT+X finish survives the host sanitizer');
+  assert(off().padFin, 'RT+X is the 1V1 finish');
+  pad.buttons[2].pressed = pad.buttons[7].pressed = false;
+  assert.equal(clean({ pass: true, passKind: 'invalid' }).passKind, undefined);
+  assert.deepEqual(Object.keys(clean({ k3: { A: 1, B: true, Z: true } }).k3).filter((k) => clean({ k3: { A: 1, B: true, Z: true } }).k3[k]), ['B']);
+  console.log('PASS: 3V3 keyboard mirrors 5V5 (K/L/I/J/U/E/R); A/B are raw 2K keys in 3V3, B still dribbles in 1V1, RT+X finishes.');
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const button = html.match(/<button data-tb="([^"]+)"[^>]+id="tbscreen"/);
+  assert(button);
+  input.initTouch({
+    querySelector: () => ({ addEventListener() {} }),
+    querySelectorAll: () => [{ getAttribute: () => button[1], addEventListener: (event, fn) => { touchEvents[event] = fn; }, classList: { add() {}, remove() {} } }]
+  });
+  touchEvents.touchstart({ preventDefault() {} });
+  assert.equal(clean(input.read3(false)).screen, true);
+  touchEvents.touchend({ preventDefault() {} });
+  assert(!input.read3(false).screen);
+  assert.equal(clean({ screen: 1 }).screen, false);
+  console.log('PASS: the touch screen button produces a screen input preserved by the host sanitizer.');
+}
+
+{
+  const { G, T3, api, run } = fixture({ human: 0 });
+  const T = T3.T, me = G.players[0];
+  const K = (k = {}, extra = {}) => ({ [me.id]: { ...api.zeroInp(), k3: { A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, ...k }, ...extra } });
+  const ready = () => {
+    for (const p of G.players) { p.hasBall = false; p.action = null; p.stun = 0; }
+    me.hasBall = true; G.ball.state = 'held'; G.ball.holder = me.id; G.off = me.tm; G.needClear = false;
+    T.pass = null; T.handoff = null; T.giveGo = null; T.passQueue = null; T.k3 = {}; T.pick = null;
+    [[0, 10], [-5, 9], [5, 9]].forEach(([x, y], i) => Object.assign(G.players[i], { x, y, vx: 0, vy: 0 }));
+    for (const q of G.players.filter((q) => q.tm !== me.tm)) Object.assign(q, { x: q.opp.x, y: q.opp.y - 1.4, vx: 0, vy: 0 });
+    run(2, K());
+  };
+  assert.equal(T3.holder(), me, 'the human brings the ball up');
+  ready(); run(6, K({ B: true })); run(3, K());
+  assert.equal(T.pass && T.pass.kind, 'bounce', 'tap B is a bounce pass');
+  ready(); run(20, K({ B: true }));
+  assert(T.handoff && T.handoff.h === me && T.handoff.to.tm === me.tm, 'hold B starts a handoff');
+  const x0 = me.x; run(20, K({ B: true }));
+  assert(Math.abs(me.x - x0) < 0.2, 'the handler waits for the handoff');
+  run(120, K());
+  assert(!T.handoff, 'the handoff resolves');
+  ready(); run(6, K({ A: true })); run(3, K());
+  assert.equal(T.pass && T.pass.kind, 'chest', 'tap A is a chest pass');
+  ready(); run(20, K({ A: true }));
+  assert(T.giveGo && T.giveGo.p === me, 'hold A is a give-and-go');
+  ready(); run(4, K({ Y: true })); run(3, K()); run(4, K({ Y: true })); run(3, K());
+  assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
+  ready(); run(2, K({ RB: true })); run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
+  const mates = G.players.filter((p) => p.tm === me.tm && p !== me);
+  assert(T.pass && T.pass.to === mates[1], 'RB + B passes to the B icon teammate');
+  ready(); Object.assign(G.players.find((q) => q.opp === me), { x: 0, y: 8.6, vx: 0, vy: 0 }); run(2, K({ LB: true }));
+  assert(T.pick && T.pick.h === me && T.pick.s.tm === me.tm && T.pick.called, 'LB calls a pick for the handler');
+  console.log('PASS: 3V3 on-ball 2K keys: tap B bounce, hold B handoff, tap/hold A chest / give-and-go, YY alley, RB icon pass, LB pick.');
+
+  ready(); run(6, K({ A: true })); run(3, K());
+  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  const mate = T3.holder();
+  assert(mate && mate.tm === me.tm && mate !== me, 'the pass is caught');
+  run(30, K());
+  if (T3.holder() === mate && !mate.action) {
+    run(2, K({ X: true }));
+    for (let i = 0; i < 10 && !mate.action; i++) run(1, K());
+    assert(mate.action && ['shot', 'layup', 'dunk'].includes(mate.action.type), 'X tells the teammate to shoot');
+  }
+  ready(); run(6, K({ A: true })); run(3, K());
+  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  assert(T3.holder() && T3.holder().tm === me.tm && T3.holder() !== me);
+  T.pick = null;
+  run(2, K({ LB: true }));
+  assert(T.pick && T.pick.h === me && T.pick.s !== me, 'LB calls a teammate screen off the ball');
+  console.log('PASS: 3V3 off-ball 2K keys: X calls the shot, LB calls a screen.');
+}

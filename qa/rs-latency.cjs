@@ -88,7 +88,7 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     if (mode === '5V5') f.gm.t5.step(f.gm.G.players.map(p => ({ ...f.gm.t5.zeroInp(), ...(p === f.p ? { mx: -1, a3: true, dribble: true } : {}) })), 1 / 60);
     else { f.pad.buttons[1].pressed = true; f.pad.axes[0] = -1; f.step(); }
     assert.equal(f.p.action, first, 'B still waits for the original combo window');
-    assert(!f.p.buf.rs);
+    assert(!f.p.buf?.rs);
   }
   for (const state of ['rebound', 'stun', 'empty', 'noBall']) {
     const f = fixture(mode);
