@@ -301,7 +301,7 @@
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0), aim = A.catchPt(to);
     const badgeState = PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
-    from.face = Math.atan2(to.y - from.y, to.x - from.x);
+    if (!windup) from.face = Math.atan2(to.y - from.y, to.x - from.x);
     T.pass = { from, to, kind, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + (to.vx || 0) * lead + Math.cos(angle) * error, ty: aim.y + (to.vy || 0) * lead + Math.sin(angle) * error };
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
@@ -323,9 +323,12 @@
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
       const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1);
       b.x = lerp(P.x0, g.x, w); b.y = lerp(P.y0, g.y, w); b.z = lerp(P.z0, g.z, w);
-      P.x = b.x; P.y = b.y; P.z = b.z; from.face = Math.atan2(to.y - from.y, to.x - from.x);
+      P.x = b.x; P.y = b.y; P.z = b.z;
+      const turn = Math.atan2(to.y - from.y, to.x - from.x) - from.face;
+      from.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt / (dt - P.t));   // 收球时转身面向接球人，出手时正好转到（不在按键那一帧瞬间扭过去）
       return;
     }
+    if (!P.faced) { P.faced = true; from.face = Math.atan2(to.y - from.y, to.x - from.x); }
     const aim = A.catchPt(to);
     if (P.ext || P.duration - P.t < 0.25) to.catchIn = G.time + 0.05;
     if (P.ext) {
