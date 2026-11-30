@@ -6298,7 +6298,7 @@
   // V4.5 5V5 物理 X 键：team5 按距离 / 速度 / RT 把 X 在 a1↔a2 之间切换，动作中途切换会被当成“松手”。按住判定改看原始 X
   // RT + X 冲框终结：按下 X 那一刻决定是终结还是投篮，按住期间不再随速度 / 距离来回切换（否则动作中途被当成松手）
   function padHold(st, pl, x) {
-    if (!x.a1 && !(st[pl.id] && x.a2)) { st[pl.id] = null; return x; }
+    if ((!x.a1 && !(st[pl.id] && x.a2)) || (!pl.hasBall && !pl.action)) { st[pl.id] = null; return x; }
     if (st[pl.id] == null) st[pl.id] = !!(x.padFin && pl.hasBall && distHoop(pl) < 6.5 && pl.speed > 2.5);
     return st[pl.id] ? { ...x, a1: false, a2: true } : x;
   }
