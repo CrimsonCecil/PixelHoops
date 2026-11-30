@@ -176,8 +176,8 @@
     if (T.pick) T.pick.s.screen3 = false;
     T.pick = null;
   }
-  function startPick(s, h, d) {
-    const P = T.pick = { s, h, d, offball: !h.hasBall, phase: s.ctrl === 'cpu' ? 'approach' : 'set', at: G.time, side: s.x < d.x ? -1 : 1, pop: shooter(s) };
+  function startPick(s, h, d, run = s.ctrl === 'cpu') {
+    const P = T.pick = { s, h, d, offball: !h.hasBall, phase: run ? 'approach' : 'set', at: G.time, side: s.x < d.x ? -1 : 1, pop: shooter(s) };
     s.cutUntil = 0;
     if (P.phase === 'set') plant(s);
     T.nextPick = G.time + 4.5;
@@ -194,7 +194,7 @@
       if ((P.offball ? !h || P.h.hasBall || h.tm !== P.h.tm : h !== P.h) || !canScreen(s) || (P.phase !== 'roll' && dist(P.h, d) > 4)) { clearPick(); return; }
       if (P.phase === 'approach') {
         if (dist(s, pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); }
-        else if (G.time - P.at > 1.7) clearPick();
+        else if (s.ctrl !== 'cpu' ? !T.inputs[s.id]?.screen || G.time - P.at > 2.5 : G.time - P.at > 1.7) clearPick();   // 玩家按住 B 时自己跑过去，松开 B 取消
       } else if (P.phase === 'set') {
         if (!P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
           const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
@@ -215,17 +215,17 @@
             d.screenSpeed3 = speed;
             P.hit = true; P.release = G.time + 0.24;
             A.legendScreen(s, d, P.h);
-            A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 1 : 0);
+            A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
             const other = [...T.marks.keys()].find((m) => T.marks.get(m) === s);
             if (!T.cover && T.marks.get(d) === h && other && available(other) && G.time >= T.switchAt &&
               dist(other, h) + 0.5 - other.tendency.help * 0.45 < dist(d, h) && dist(other, h) < 2.6) swapMarks(d, other);
           }
         }
         const input = T.inputs[s.id];
-        const holdB = s.ctrl !== 'cpu' && !!input?.k3?.B && G.time - P.at < 2.5;
+        const holdB = s.ctrl !== 'cpu' && !!input?.screen && G.time - P.at < 2.5;
         if (P.called && P.h.ctrl !== 'cpu') P.pop = !!T.inputs[P.h.id]?.k3?.LB;
-        if (!holdB && G.time - P.at >= 0.95 || P.hit && G.time >= P.release ||
-          s.ctrl !== 'cpu' && G.time - P.at > 0.25 && input && Math.hypot(input.mx || 0, input.my || 0) > 0.4) {
+        if (!holdB && G.time - P.at >= (s.ctrl !== 'cpu' ? 0.35 : 0.95) || P.hit && G.time >= P.release ||
+          s.ctrl !== 'cpu' && !holdB && G.time - P.at > 0.25 && input && Math.hypot(input.mx || 0, input.my || 0) > 0.4) {
           s.screen3 = false;
           if (s.ctrl === 'cpu' || P.offball) { P.phase = P.offball ? 'curl' : 'roll'; P.at = G.time; }
           else clearPick();
@@ -250,8 +250,8 @@
     const P = T.pick;
     if (!P || P.s !== p) return null;
     if (P.phase === 'set') return A.zeroInp();
-    if (p.ctrl !== 'cpu') return null;
     if (P.phase === 'approach') { const spot = pickSpot(P); return go(p, spot.x, spot.y, true); }
+    if (p.ctrl !== 'cpu') return null;
     return P.pop ? go(p, P.side * 6.65, 8.8, false) : go(p, P.side * 0.95, 11.3, true);
   }
   function passRead(from, p, inp) {
@@ -608,15 +608,23 @@
       for (const p of G.players) {
         const inp = T.inputs[p.id], pass = !!(inp && inp.pass && p.ctrl !== 'cpu');
         const screen = !!(inp && inp.screen && p.ctrl !== 'cpu');
-        if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) && (!T.pick || (T.pick.phase === 'approach' && T.pick.s.ctrl === 'cpu'))) {
-          const rip = teams(h.tm).find(q => q !== p && !q.hasBall && q.arch.key === 'rip');
-          const rd = rip && teams(1 - h.tm).find(q => q.opp === rip);
-          const hd = teams(1 - h.tm).find(q => q.opp === h);
-          const target = rd && (!hd || dist(p, rd) < dist(p, hd)) ? rip : h;
-          const d = target === rip ? rd : hd;
-          if (d && dist(p, d) < 1.8 && dist(target, d) < 3.5) { clearPick(); startPick(p, target, d); }
+        // 2K：无球按住 B = 给最近的队友（优先持球人）的防守人做掩护；离得远就自己跑过去站定，按住期间站住不动
+        if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) && (!T.pick || T.pick.s.ctrl === 'cpu' && T.pick.phase === 'approach')) {
+          let best = null;
+          for (const q of teams(h.tm)) {
+            if (q === p) continue;
+            const d = teams(1 - h.tm).find(r => r.opp === q);
+            const c = d && dist(p, d) - (q === h ? 1.2 : 0);
+            if (d && dist(q, d) < 3.5 && dist(p, d) < 7 && (!best || c < best.c)) best = { q, d, c };
+          }
+          if (best) {
+            clearPick();
+            startPick(p, best.q, best.d, dist(p, best.d) > 1.1);
+            A.float('掩护', p, '#9ef0ff', 2);
+            T.screenPrev[p.id] = true;
+          }
         }
-        T.screenPrev[p.id] = screen;
+        if (!screen) T.screenPrev[p.id] = false;
         if (pass && !T.prev[p.id] && h && p.tm === h.tm) {
           if (h.ctrl === 'cpu') {
             T.request = { p, h, until: G.time + 0.7 };
