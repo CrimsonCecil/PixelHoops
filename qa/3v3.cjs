@@ -696,9 +696,28 @@ console.log('PASS: human and CPU 3V3 players use the shared timed double-clutch 
 
 {
   const { G, run } = fixture();
-  for (let i = 0; i < 60 * 360 && G.phase !== 'over'; i++) run(1);
+  let stepped = 0;
+  for (let i = 0; i < 60 * 360 && G.phase !== 'over'; i++) {
+    const live = G.phase === 'live';
+    run(1);
+    if (live && G.phase === 'check' && G.banner && G.banner.text === '踩线出界') stepped++;
+  }
+  assert.equal(stepped, 0, 'CPU ball handlers should not carry the ball out of bounds');
   assert.equal(G.phase, 'over', 'A full CPU-only game should finish from live gameplay');
   assert(G.score[G.winner] >= 21);
   assert(G.stats.some((s) => s.fga > 0));
   console.log('PASS: CPU-only game finished ' + G.score.join('–') + ' in ' + G.time.toFixed(1) + 's of simulation.');
+}
+
+{
+  const { G, T3, run } = fixture();
+  const h = T3.holder();
+  h.x = 7.8; h.vx = 3; run(1);
+  assert.equal(G.phase, 'live', 'A CPU ball handler pushed past the sideline stays in play');
+  assert(Math.abs(T3.holder().x) <= 7.5);
+  const p = T3.holder();
+  p.ctrl = 'p1'; p.stun = 0; p.action = null; p.x = 7.8; run(1);
+  assert.equal(G.phase, 'check');
+  assert.equal(G.banner.text, '踩线出界');
+  console.log('PASS: CPU ball handlers stay inside the lines; a human who walks out is still called.');
 }

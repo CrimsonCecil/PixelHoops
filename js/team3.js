@@ -172,6 +172,17 @@
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
+  // 电脑持球不自己踩线：按 0.25 秒后的落点看，快到边线 / 底线 / 中线就往回带，招式也不朝线外做（和 1V1 电脑同一套留白）
+  function keepIn(p, o) {
+    const x = p.x + (p.vx || 0) * 0.25, y = p.y + (p.vy || 0) * 0.25;
+    const ox = x > 6.6 ? -1 : x < -6.6 ? 1 : 0, oy = y > 13 ? -1 : y < 0.9 ? 1 : 0;
+    if (!ox && !oy) return o;
+    o = { ...o };
+    if (ox && o.mx * ox <= 0) o.mx = ox * 0.5;
+    if (oy && o.my * oy <= 0) o.my = oy * 0.5;
+    if (o.a3) { if (ox && o.dx * ox < 0) o.dx = -o.dx; if (oy && o.dy * oy < 0) o.dy = -o.dy; }
+    return o;
+  }
   function clearPick() {
     if (T.pick) T.pick.s.screen3 = false;
     T.pick = null;
@@ -640,6 +651,7 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
+      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = keepIn(p, o);
       if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
@@ -660,6 +672,12 @@
     passStep(dt);
     catchHands(dt);
     const ballCarrier = holder();
+    // 被撞开 / 硬直中的持球人和电脑持球人停在线内：不是自己走出去的不吹踩线
+    if (ballCarrier && !shooting(ballCarrier) && (ballCarrier.ctrl === 'cpu' || ballCarrier.stun)) {
+      const c = ballCarrier, x = clamp(c.x, -7.4, 7.4), y = clamp(c.y, 0.1, 13.9);
+      if (x !== c.x) { c.x = x; c.vx = 0; }
+      if (y !== c.y) { c.y = y; c.vy = 0; }
+    }
     if (ballCarrier && !shooting(ballCarrier)) {
       if (Math.abs(ballCarrier.x) > 7.5 || ballCarrier.y < 0 || ballCarrier.y > 14) { lost(ballCarrier, '踩线出界'); return; }
       if (G.needClear && arc(ballCarrier.x, ballCarrier.y)) { G.needClear = false; G.illId = -1; G.clearOk = G.time; A.float('可以进攻', ballCarrier, '#7dff8a', 1); }
