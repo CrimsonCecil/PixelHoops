@@ -62,6 +62,7 @@
   window.__pickArch = pickArch; window.__portrait = (cv, k, side) => portrait(cv, GM.ARCH[k], GM.TEAMS[side || 0]);
   // ---------- 球员选择 ----------
   const A99 = (v) => Math.round(v * 99);
+  const FIG_STATS = [['three','三分'],['mid','中投'],['lay','上篮'],['dunk','跑扣'],['hnd','控球'],['spd','速度'],['def','防守'],['str','力量']];
   function portrait(cv, a, team) {
     const c = cv.getContext('2d'), W = cv.width, k = W / 32;
     c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, cv.height);
@@ -271,6 +272,7 @@
     for (let i = 0; i < 2; i++) $('pick' + i).classList.toggle('on', inlineSlot === null && (dual || i === inlineSide));
     lobby3.forEach((s, i) => { const b = $('pick3-' + i), on = opts.format === 't3' && i === inlineSlot; if (b && b.parentNode.classList.contains('on') !== on) { b.parentNode.classList.toggle('on', on); figSel(b.querySelector('canvas'), on); } });
     curKeys.forEach((k, i) => { const e = k && $('front-roster').querySelector(k); if (e) e.classList.add(CUR[i]); });
+    lobbyCard();
   }
   function installInlinePicker() {
     $('menu').querySelector('.menu-actions').insertAdjacentHTML('beforebegin', '<section id="front-roster" class="front-roster"><div class="front-target"><h3 id="front-roster-title" aria-live="polite">P1</h3><button id="front-player-detail" aria-label="球员详情与技能" title="球员详情与技能">↗</button></div><div id="front-teams" class="pk-team-filters" role="group" aria-label="球队筛选"></div><div id="front-positions" role="group" aria-label="位置筛选（可多选）"></div><div id="front-grid" aria-label="可选球星"></div></section>');
@@ -331,11 +333,22 @@
       el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + a.num + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
         '<span class="fighter-info"><span class="fighter-label">P' + (side + 1) + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
         '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span>' +
-        '<span class="fighter-stats">' + [['three','三分'],['mid','中投'],['lay','上篮'],['dunk','跑扣'],['hnd','控球'],['spd','速度'],['def','防守'],['str','力量']].map(([k,n]) => '<span class="' + vcl(A99(a[k])) + '">' + n + '<b>' + A99(a[k]) + '</b><i style="--pct:' + A99(a[k]) + '%"></i></span>').join('') + '</span>' +
+        '<span class="fighter-stats">' + FIG_STATS.map(([k,n]) => '<span class="' + vcl(A99(a[k])) + '">' + n + '<b>' + A99(a[k]) + '</b><i style="--pct:' + A99(a[k]) + '%"></i></span>').join('') + '</span>' +
         '<span class="fighter-badges">' + bList(a, true).map(([k,t]) => '<span title="' + GM.BADGES[k].desc + '">' + bHex(k,t) + GM.BADGES[k].name + '</span>').join('') + '</span></span>';
       if (opts.format === 'king') R.playerPreview(el.querySelector('canvas'), a, side);
       else { const cv = el.querySelector('canvas'), was = figT0[id]; figSet(cv, a, side, true, 1.36); if (was && was.k === key) figs.get(cv).t0 = was.t0; else figT0[id] = { k: key, t0: figs.get(cv).t0 }; }
     }
+  }
+  // 3V3 选中位置的球员属性卡：总评、位置身高、八项能力条和徽章
+  function lobbyCard() {
+    const el = $('lobby3-card'), slot = lobby3[inlineSlot], a = slot && GM.ARCH[slot.arch];
+    if (!el || opts.format !== 't3' || !a) return;
+    const k = a.key + ':' + inlineSlot;
+    if (el.dataset.k === k) return;
+    el.dataset.k = k; el.dataset.side = inlineSlot < 3 ? 'home' : 'away';
+    el.innerHTML = '<div class="l3c-id"><small>' + lobbySlotName(inlineSlot) + '</small><span class="l3c-name"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><b>' + a.full + '</b></span><span class="l3c-sub">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span></div>' +
+      '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
+      '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
   }
   const lobbySlotName = (i) => (i < 3 ? '主队' : '客队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
@@ -353,6 +366,7 @@
       $(id).setAttribute('aria-label', lobbySlotName(i) + '：' + a.name + '，' + a.pos + '，更换球员');
       lobbySlotRole(i);
     });
+    lobbyCard();
   }
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');

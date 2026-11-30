@@ -666,12 +666,10 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #lobby3 .lobby3-rand:is(:hover,:focus-visible,.pf) { filter:brightness(1.12); transform:translate(-1px,-1px); box-shadow:4px 4px #070d1b; }
 #lobby3 .lobby3-rand:active { transform:translate(2px,2px); box-shadow:1px 1px #070d1b; }
 #lobby3 .lobby3-rand:disabled { display:none; }
-#menu[data-format=t3] #lobby3 .lobby3-slot { position:relative; flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; margin:0; --fh:var(--l3h); }
+#menu[data-format=t3] #lobby3 .lobby3-slot { position:relative; flex:1 1 0; display:flex; flex-direction:column; align-items:center; gap:5px; min-width:0; margin:0; --fh:calc(var(--l3h)*.9); }
 #menu[data-format=t3] #lobby3 .lobby3-slot .pick { position:relative; width:100%; min-height:0; display:flex; flex-direction:column; align-items:center; gap:4px; padding:0; background:none; border:0; box-shadow:none; clip-path:none; overflow:visible; cursor:pointer; }
 #menu[data-format=t3] #lobby3 .lobby3-slot .pick::before { content:''; position:absolute; left:50%; bottom:46px; width:62%; height:20px; transform:translateX(-50%); border-radius:50%; background:radial-gradient(closest-side,#000a,#0000); }
 #menu[data-format=t3] #lobby3 .team-body { width:auto; max-width:none; height:var(--fh); margin:calc(var(--fh)*-.2) -70px 0; object-fit:contain; image-rendering:pixelated; pointer-events:none; filter:brightness(.82) drop-shadow(0 0 0 #0000); transition:filter .2s,height .2s; }
-#menu[data-format=t3] #lobby3 .lobby3-slot:nth-of-type(2) { --fh:calc(var(--l3h)*.9); }
-#menu[data-format=t3] #lobby3 .lobby3-slot:nth-of-type(3) { --fh:calc(var(--l3h)*.8); }
 #menu[data-format=t3] #lobby3 .lobby3-slot .pick:is(:hover,:focus-visible) .team-body { filter:brightness(1); }
 #menu[data-format=t3] #lobby3 .lobby3-slot.on .team-body { filter:brightness(1.08) drop-shadow(0 0 14px var(--team-accent)); }
 #menu[data-format=t3] #lobby3 .lobby3-slot.on .pick::before { height:26px; width:74%; background:radial-gradient(closest-side,var(--team-accent),#0000); opacity:.75; }
@@ -680,8 +678,23 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 .l3-plate .pk-n { min-width:0; overflow:hidden; text-overflow:ellipsis; font-size:15px; white-space:nowrap; color:#fff; }
 #lobby3 .l3-plate .position-badge { font-size:11px; padding:1px 4px; }
 #lobby3 .lobby3-slot.on .l3-plate { background:#081022; border-bottom-color:var(--front-gold,#ffd447); box-shadow:0 0 0 2px var(--front-gold,#ffd447); }
-#lobby3 .l3-sig { position:absolute; left:50%; top:calc(var(--fh)*-.16); transform:translateX(-50%); max-width:150%; padding:3px 8px; background:var(--front-gold,#ffd447); color:#0b1326; font-size:12px; white-space:nowrap; box-shadow:3px 3px #070d1b; opacity:0; transition:opacity .2s; pointer-events:none; z-index:2; }
+#lobby3 .l3-sig { position:absolute; left:50%; top:max(calc(var(--fh)*-.16), calc(50px - var(--l3h)*.2)); transform:translateX(-50%); max-width:150%; padding:3px 8px; background:var(--front-gold,#ffd447); color:#0b1326; font-size:12px; white-space:nowrap; box-shadow:3px 3px #070d1b; opacity:0; transition:opacity .2s; pointer-events:none; z-index:2; }
 #lobby3 .lobby3-slot.on .l3-sig { opacity:1; }
+#lobby3 .lobby3-card { display:none; }
+#menu[data-format=t3] #lobby3 .lobby3-card { --team-accent:#6ec1ff; display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1.6fr) minmax(0,1fr); align-items:center; gap:10px 24px; margin-top:8px; padding:10px 16px; background:#081022; border:1px solid #2b3d5e; border-left:4px solid var(--team-accent); }
+#menu[data-format=t3] #lobby3 .lobby3-card[data-side=away] { --team-accent:#ff9d86; }
+#lobby3 .l3c-id { display:flex; flex-direction:column; gap:4px; min-width:0; }
+#lobby3 .l3c-id small { font-size:12px; color:var(--team-accent); }
+#lobby3 .l3c-name { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
+#lobby3 .l3c-name strong { font-size:24px; line-height:1; font-weight:normal; }
+#lobby3 .l3c-name b { font-size:15px; font-weight:normal; color:#fff; }
+#lobby3 .l3c-sub { font-size:12px; color:var(--front-muted,#a7bad5); white-space:nowrap; }
+#menu[data-format=t3] #lobby3 .l3c-stats { grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px 16px; margin:0; }
+#menu[data-format=t3] #lobby3 .l3c-stats > span { font-size:12px; }
+#menu[data-format=t3] #lobby3 .l3c-stats b { font-size:15px; }
+#menu[data-format=t3] #lobby3 .l3c-badges { max-height:76px; gap:6px; }
+#menu[data-format=t3] #lobby3 .l3c-badges > span { font-size:11px; padding:0; border:0; }
+#menu[data-format=t3] #lobby3 .l3c-badges .bhex { --bpk:1.5px; width:18px; height:20px; }
 #menu[data-format=t3] #lobby3 .lobby3-role { flex:none; width:auto; min-width:0; min-height:0; padding:2px 10px; font-size:11px; background:#0810228c; border:1px solid #ffffff2e; color:#c6d4ee; box-shadow:none; }
 #menu[data-format=t3] #lobby3 .lobby3-role[data-role=human] { color:#0b1326; background:var(--front-gold,#ffd447); border-color:var(--front-gold,#ffd447); }
 #menu[data-format=t3] #lobby3 .lobby3-role[data-role=waiting] { color:#8fa3c7; border-style:dashed; }
@@ -699,11 +712,11 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   #menu[data-format=t3] #lobby3 .lobby3-teams { grid-template-columns:minmax(0,1fr); }
   #menu[data-format=t3] #lobby3 .lobby3-team, #menu[data-format=t3] #lobby3 #lobby3-away { padding:calc(var(--l3h)*.2) 4px 10px; }
   #menu[data-format=t3] #lobby3 #lobby3-home { flex-direction:row; }
-  #menu[data-format=t3] #lobby3 .lobby3-slot:nth-of-type(n) { --fh:var(--l3h); }
   #menu[data-format=t3] #lobby3 .team-body { margin-inline:-46px; }
   #lobby3 .lobby3-clash i { background:linear-gradient(174deg,#1c4f9c 0,#0d1c38 49.4%,#ffd447 49.4%,#ffd447 50.6%,#3a1420 50.6%,#a2372c 100%); }
   #lobby3 .lobby3-clash b { top:50%; font-size:26px; }
   #lobby3 .l3-sig { font-size:10px; }
+  #menu[data-format=t3] #lobby3 .lobby3-card { grid-template-columns:minmax(0,1fr); gap:8px; padding:8px 10px; }
 }
 
 /* Home quit: bottom-right corner, apart from the main entries; confirm dialog over the dimmed home. */
