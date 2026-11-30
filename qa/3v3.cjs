@@ -139,6 +139,12 @@ function fixture(options = {}) {
   G.ball = { ...G.ball, state: 'loose', holder: -1, x: 5, y: 10, z: 1 };
   for (let i = 0; i < 5; i++) R.render(G, 3);
   assert(visible(feet()) && visible(R.proj(p.x, p.y, p.h)) && visible(R.proj(5, 10, 0)), 'the local player and the ball both stay in frame off the ball');
+  // 自己比球更靠篮下时镜头不往前推：持球人在一侧弧顶外、自己在另一侧底线，持球人仍完整在画面里
+  { const h = G.players.find(q => q.id !== p.id && q.tm === p.tm);
+    h.x = -6.5; h.y = 3; move(6.5, 12); G.ball = { ...G.ball, state: 'held', holder: h.id };
+    for (let i = 0; i < 5; i++) R.render(G, 3);
+    assert(visible(R.proj(h.x, h.y, 0)) && visible(R.proj(h.x, h.y, h.h)) && visible(R.proj(h.x, h.y, 1)), 'a ball handler near the camera stays in frame while you are deep');
+    G.ball = { ...G.ball, state: 'held', holder: p.id }; }
   // 突破进弧顶：前后跟随的速度连续变慢，不会在弧顶急刹
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   move(0, 2); for (let i = 0; i < 5; i++) R.render(G, 3);

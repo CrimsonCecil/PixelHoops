@@ -2215,7 +2215,8 @@
       if (p) { tx = p.x; ty = p.y; } else { tx = b.x; ty = b.y; }
       tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
       // 锚点在球和自己控制的球员连线上
-      if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += (Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
+      // 自己在球后面（更靠近镜头）时往后拉，自己比球更靠篮下时不往前推，免得把靠近镜头的球推出画面
+      if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += Math.min(0, Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
     }
     if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     follow3.tx = tx; follow3.ty = ty;
