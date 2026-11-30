@@ -8,7 +8,7 @@ for (const file of ['tune', 'render']) vm.runInContext(fs.readFileSync(path.join
 const { TUNE: T, render: R, CAM3 } = ctx.PH;
 assert.deepEqual(JSON.parse(JSON.stringify(T.over())), {});
 assert.equal(ctx.PH.CAM3ALL, CAM3);
-assert.equal(CAM3.map(c => c.k + '=' + T.get(c.k)).join(','), 't3_cvLens=1.1,t3_cvHeight=8,t3_cvDist=12,t3_cvPitch=24,t3_cvSide=0.6,t3_cvDepth=0.2,t3_cvLag=0.45');
+assert.equal(CAM3.map(c => c.k + '=' + T.get(c.k)).join(','), 't3_cvLens=1.1,t3_cvHeight=8,t3_cvDist=12,t3_cvPitch=24,t3_cvSide=0.6,t3_cvMe=0.5,t3_cvDepth=0.2,t3_cvLag=0.45');
 // 旧的 3V3 镜头参数（自动取景那一套）已经删除，旧配置里的值不再生效
 for (const k of ['t3_camZoom', 't3_camPitch', 't3_camHoop', 't3_camEase', 't3_camCourt', 't3_camTeam', 't3_camClose']) assert(!T.has(k), k + ' is gone');
 R.setCamTuned({ pitch: 30 }, 't3');

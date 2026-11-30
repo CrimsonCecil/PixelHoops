@@ -116,7 +116,7 @@ function fixture(options = {}) {
   const held = { x: R.cam.x, y: R.cam.y, fz: R.cam.fz, F: R.cam.F };
   G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 5 };
   for (let i = 0; i < 60; i++) {
-    R.render(G, 1 / 60);
+    move(3 - i * 0.05, 9 + i * 0.03); R.render(G, 1 / 60);
     assert(Math.abs(R.cam.x - held.x) < 1e-3 && Math.abs(R.cam.y - held.y) < 1e-3 && R.cam.fz === held.fz && R.cam.F === held.F, 'camera holds still while the shot is in the air');
   }
   assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'the shot and rim stay in frame');
@@ -130,9 +130,21 @@ function fixture(options = {}) {
   }
   assert(R.cam.x < 7.4 * T.get('t3_cvSide') && maxStep < 0.25, 'camera follows the pass smoothly');
   // 篮下抢板：镜头前后只跟一点，弧顶外的人还在画面里
+  move(0, ARC_TOP);
   G.ball = { ...G.ball, state: 'loose', holder: -1, x: 0.5, y: 11.4, z: 1.5 };
   for (let i = 0; i < 5; i++) R.render(G, 3);
   assert(visible(rim()) && visible(R.proj(0, ARC_TOP, 0)) && visible(R.proj(-6.6, ARC_TOP + 1, 0)), 'a rebound at the rim keeps the arc in frame');
+  // 无球时镜头锚在自己和球之间：自己在一侧45度、球在另一侧篮下，自己仍在画面里
+  move(-6, 5);
+  G.ball = { ...G.ball, state: 'loose', holder: -1, x: 5, y: 10, z: 1 };
+  for (let i = 0; i < 5; i++) R.render(G, 3);
+  assert(visible(feet()) && visible(R.proj(p.x, p.y, p.h)) && visible(R.proj(5, 10, 0)), 'the local player and the ball both stay in frame off the ball');
+  // 自己比球更靠篮下时镜头不往前推：持球人在一侧弧顶外、自己在另一侧底线，持球人仍完整在画面里
+  { const h = G.players.find(q => q.id !== p.id && q.tm === p.tm);
+    h.x = -6.5; h.y = 3; move(6.5, 12); G.ball = { ...G.ball, state: 'held', holder: h.id };
+    for (let i = 0; i < 5; i++) R.render(G, 3);
+    assert(visible(R.proj(h.x, h.y, 0)) && visible(R.proj(h.x, h.y, h.h)) && visible(R.proj(h.x, h.y, 1)), 'a ball handler near the camera stays in frame while you are deep');
+    G.ball = { ...G.ball, state: 'held', holder: p.id }; }
   // 突破进弧顶：前后跟随的速度连续变慢，不会在弧顶急刹
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   move(0, 2); for (let i = 0; i < 5; i++) R.render(G, 3);

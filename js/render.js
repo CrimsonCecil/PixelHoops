@@ -43,6 +43,7 @@
     t3_cvDist: ['3V3 镜头距离', '越大机位离跟随点越远；米，水平距离'],
     t3_cvPitch: ['3V3 镜头俯视角', '越大镜头越往下看；度，0 = 平视'],
     t3_cvSide: ['3V3 镜头左右跟随', '越大镜头越跟着球左右移；0 = 固定中线，1 = 完全跟随'],
+    t3_cvMe: ['3V3 镜头跟随自己', '镜头锚点往你控制的球员那边偏多少；0 = 只跟球，1 = 左右完全跟你。前后只在你比球更靠镜头时往后拉，不会越过球往篮下推'],
     t3_cvDepth: ['3V3 镜头前后跟随', '球进到弧顶以内时镜头往篮下跟多少；弧顶以外始终完全跟随。0 = 停在弧顶后方，1 = 完全跟随'],
     t3_cvLag: ['3V3 镜头平滑时间', '越大镜头跟得越慢越柔；秒，0 = 立即跟上'],
     l1_ciDur: ['专属技能 插画停留时间', '越大半屏插画从滑入到淡出越久；秒，组队与短插屏乘 0.75'],
@@ -69,6 +70,7 @@
     { k: 't3_cvDist', f: 'dist', label: '3V3 镜头 距离', v: 12, min: 3, max: 18, step: 0.1, wide: false, note: '米：机位在跟随点后方的水平距离' },
     { k: 't3_cvPitch', f: 'pitch', label: '3V3 镜头 俯视角', v: 24, min: 0, max: 60, step: 0.5, wide: false, note: '度：越大越往下看' },
     { k: 't3_cvSide', f: 'side', label: '3V3 镜头 左右跟随', v: 0.6, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 固定中线，1 完全跟随' },
+    { k: 't3_cvMe', f: 'me', label: '3V3 镜头 跟随自己', v: 0.5, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 只跟球，1 左右完全跟你；前后只往后拉、不越过球往篮下推' },
     { k: 't3_cvDepth', f: 'depth', label: '3V3 镜头 前后跟随', v: 0.2, min: 0, max: 1, step: 0.05, wide: false, note: '比例：弧顶以内跟多少，0 停在弧顶后方，1 完全跟随' },
     { k: 't3_cvLag', f: 'lag', label: '3V3 镜头 平滑', v: 0.45, min: 0, max: 2, step: 0.05, wide: false, note: '秒：越大跟得越慢越柔' },
   ];
@@ -2203,14 +2205,19 @@
   // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、抢板时是球；投篮出手后停在出手点。
   // 跟随点经过临界阻尼平滑，镜头位置和速度都连续，不会跳
   function camera3(G, dt) {
-    const C = cam3Tuned(), b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null;
+    const C = cam3Tuned(), b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null, me = G.players.find((q) => q && q.ring);
     const ARC_TOP = HOOP.y - 6.75;
     const fresh = follow3?.players !== G.players;
     let tx, ty;
-    if (p) { tx = p.x; ty = p.y; }
-    else if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
-    else { tx = b.x; ty = b.y; }
-    tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
+    // 投篮飞行中锚点整个停在出手那一刻，自己跑动也不带着镜头走
+    if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
+    else {
+      if (p) { tx = p.x; ty = p.y; } else { tx = b.x; ty = b.y; }
+      tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
+      // 锚点在球和自己控制的球员连线上
+      // 自己在球后面（更靠近镜头）时往后拉，自己比球更靠篮下时不往前推，免得把靠近镜头的球推出画面
+      if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += Math.min(0, Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
+    }
     if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     follow3.tx = tx; follow3.ty = ty;
     ty = Math.min(ty, ARC_TOP) + Math.max(0, ty - ARC_TOP) * C.depth;
