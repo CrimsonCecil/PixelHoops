@@ -21,10 +21,11 @@ function maxStep(b, n, step) {
 
 {
   const { PH, listeners } = load(['tune', 'render', 'input', 'roster', 'r5', 'game', 'b5', 'team5', 'team3']);
-  const gm = PH.game, G = gm.G, b = G.ball, p = G.players[0], d = G.players[1];
+  const gm = PH.game;
   gm.seed(7);
   gm.newGame({ mode: '2p', arch0: 'luka', arch1: 'joe', travel: true });
   gm.t5.checkStep(9);
+  const G = gm.G, b = G.ball, p = G.players[0], d = G.players[1];
   Object.assign(G, { phase: 'live', needClear: false, fb: 'simple', off: 0 });
   Object.assign(p, { x: 0, y: 6.8, z: 0, vz: 0, vx: 0, vy: 0, speed: 0, action: null, stun: 0, cd: 0, stam: 100 });
   Object.assign(d, { x: 3, y: 8, off: false, hasBall: false, stun: 30 });
@@ -39,9 +40,9 @@ function maxStep(b, n, step) {
 
 {
   const { PH } = load(['tune', 'render', 'roster', 'r5', 'game', 'b5', 'team5']);
-  const gm = PH.game, G = gm.G, b = G.ball;
+  const gm = PH.game;
   PH.T5.start({ home: 'LAL', away: 'BOS' });
-  const p = G.players[0];
+  const G = gm.G, b = G.ball, p = G.players[0];
   G.phase = 'live'; G.time = 10;
   for (const q of G.players) q.hasBall = false;
   Object.assign(p, { hasBall: true, x: 0, y: 4, action: null, gather: true, dribDead: false, gaT: 0, vx: 0, vy: 0 });
