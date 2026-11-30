@@ -3542,8 +3542,8 @@
   // 正向反馈分四档（参考 2K 的庆祝分级）：
   //  0 小：飘字 + 少量火花 + 音效（普通两分、防守篮板、晃开）
   //  1 轻：+ 场边 LED 滚动字 + 小冲击环 + 轻震 + 观众欢呼（三分、普通扣篮、普通盖帽、抢断、进攻篮板、晃晕）
-  //  2 中：+ 顿帧 + 短慢动作 + 双冲击环 + 闪白 + 大欢呼（隔扣/花式扣/长距离起跳、完美时机或钉板大帽、晃倒、关键球、晃倒后得分、运球中被断）
-  //  3 重：全屏 —— 长顿帧 + 慢动作 + 全屏闪光 + 屏幕中央大标题 + 满场沸腾（绝杀、追身大帽、球星必杀技）
+  //  2 中：+ 顿帧 + 短慢动作 + 双冲击环 + 闪白 + 大欢呼（隔扣/花式扣/长距离起跳、完美时机或钉板大帽、追身大帽（金色加强、不推特写）、晃倒、关键球、晃倒后得分、运球中被断）
+  //  3 重：全屏 —— 长顿帧 + 慢动作 + 全屏闪光 + 屏幕中央大标题 + 满场沸腾（绝杀、球星必杀技）
   const TIER = [
     { hit: 0, slow: 0, sh: 0, fl: 0, ring: 0, n: 8, cheer: 0.8 },
     { hit: 0, slow: 0, sh: 2.5, fl: 0.05, ring: 1, n: 14, cheer: 1.4 },
@@ -3564,7 +3564,7 @@
     if (tier >= 3 && !G.cutin) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
-    if (G.mode !== 'demo' && G.vopt.close && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
+    if (G.mode !== 'demo' && G.vopt.close && !o.noCz && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
     if (G.mode !== 'demo' && G.mode !== 'train' && sc >= 60 && (!G.hlQ || sc > G.hlQ.s)) G.hlQ = { s: sc, t: G.time, pid: pl ? pl.id : 0, x: o.x, y: o.y, z: o.z, mk: G.thruMk && G.time - G.thruMk.t < 2.5 ? G.thruMk : null };
   }
   const HS = [0, 20, 48, 85];
@@ -3634,7 +3634,15 @@
     if (st === 'chase') {
       const S = df.arch.skill, gen = S && S.type === 'block', nm = gen ? S.name : '追身大帽';
       float(nm, df, '#ffd24a', 2); sfx('block');
-      hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板', sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
+      const led = gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板';
+      // 专属技能追帽（勒布朗等）保留全屏大标题；普通追身大帽只比普通盖帽最高档再突出一点：金环、火花、金色 LED，不弹大标题、不推特写
+      if (df.action && df.action.chase && !df.action.rimB) {
+        hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
+        return;
+      }
+      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hs: 22, noCz: true });
+      G.fx.rings.push({ x: hp.x, y: hp.y, z: hp.z, t: -0.18, T: 0.6, col: '#ffd24a', R: 3.0 });
+      burst(hp.x, hp.y, hp.z, 12, ['#ffd24a', '#ffffff'], 4.2, 0.55, 6, 1.2);
       return;
     }
     if (df.action && df.action.q > 0.85 && df.action.type === 'block') float('完美时机', df, '#ffe14d', 0);
