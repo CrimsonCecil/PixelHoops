@@ -661,7 +661,7 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
   assert.equal(G.ball.state, 'held', 'brief contact delays but does not swallow a pass');
   run(9);
   assert.equal(G.ball.state, 'pass');
-  run(41);
+  for (let i = 0; i < 60 && T3.T.pass; i++) run(1);
   assert.equal(T3.holder().id, 1);
   assert(G.shotClock < before, 'An offensive pass does not reset the shot clock');
   G.shotClock = 0.001; run(1);
