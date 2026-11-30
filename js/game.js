@@ -3402,7 +3402,7 @@
       df.action.contactPose = Object.assign({}, df.pose);
       G.ball.x = hp.x; G.ball.y = hp.y; G.ball.z = hp.z;
       const vertical = !!(df.action.verticalArm && df.action.q > 0.65 && gsk(df, 'block'));
-      if (df.action.chase || vertical) fireSkill(df, df.action.chase && !vertical);
+      if (df.action.chase || vertical) fireSkill(df, df.action.chase && !df.action.rimB && !vertical);
       if (!info) {
         G.stats[sh.id].fga++; G.stats[sh.id].ina++;
         info = { who: sh.id, name: a.alley ? a.type === 'dunk' ? '空接暴扣' : '空接上篮' : a.name || a.V.name, pts: 2, dist: distHoop(sh), contest: c, zone: 'lay', green: false, prob: 0 };
