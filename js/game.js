@@ -7101,8 +7101,8 @@
       else if (postHold(a.kind)) { const w = a.kind === 'postface' ? sm(clamp(a.t / a.T, 0, 1)) : 0; gatherArms(T, Hh, bp, lerp(POST_Q, 0.8, w), lerp(POST_P, 0.45, w)); }
       else if (a.kind === 'uu' || a.kind === 'stepback' && a.t / a.T > 0.6) { armTo(T, 1, bp[0] + 0.1, bp[1], bp[2], Hh); armTo(T, -1, bp[0] - 0.1, bp[1], bp[2], Hh); }
       else armTo(T, bp[0] >= 0 ? 1 : -1, bp[0], bp[1], bp[2] + 0.12, Hh);
-    } else if (pl.hasBall && pl.gather && !a && (an === 'run' || an === 'idle' || an === 'post')) {
-      // 合球：双手胸前抱球（三威胁）；背身时护到下巴前、手肘外撑
+    } else if ((pl.hasBall && pl.gather || !pl.hasBall && pl.catchIn > G.time) && !a && (an === 'run' || an === 'idle' || an === 'post')) {
+      // 合球：双手胸前抱球（三威胁）；背身时护到下巴前、手肘外撑。来球将到时（catchIn）提前伸手到接球点，球到时手已在球上
       const Hh = pl.h / 1.95;
       if (an === 'post') gatherArms(T, Hh, POST_BALL, POST_Q, POST_P);
       else { set({ lean: T.lean + 0.14, lB: T.lB + 0.3, rB: T.rB + 0.3, lA: T.lA + 0.12, rA: T.rA + 0.12 }); gatherArms(T, Hh, gatherBall(pl)); }

@@ -327,6 +327,7 @@
       return;
     }
     const aim = A.catchPt(to);
+    if (P.ext || P.duration - P.t < 0.25) to.catchIn = G.time + 0.05;
     if (P.ext) {
       // 偏球：接球人伸手把球够回来（球按原速飞到手上），不瞬间吸到身上
       P.ext.t += dt;

@@ -17,11 +17,11 @@ function fixture() {
   const G = game.G;
   for (let i = 0; i < 120 && G.phase === 'check'; i++) T3.tick(1 / 60, {});
   G.phase = 'live'; G.time = 5; T3.T.acquired = G.time;
-  return { G, T3, api: game.t5 };
+  return { G, T3, api: game.t5, rig: ctx.PH.rig };
 }
 
 function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
-  const { G, T3, api } = fixture();
+  const { G, T3, api, rig } = fixture();
   const put = (id, x, y) => Object.assign(G.players[id], { x, y, vx: 0, vy: 0 });
   put(0, -1, 5); put(1, 5, 7); put(2, -5, 7); put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
   T3.holder().tendency.accuracy = accuracy;
@@ -32,7 +32,7 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
   const P = T3.T.pass;
   assert.equal(P?.kind, kind);
   const r = G.players[1], speed = Math.hypot(P.tx - P.x0, P.ty - P.y0) / P.duration;
-  let prev = [b.x, b.y, b.z], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, high = 0, t = 0, ext = false;
+  let prev = [b.x, b.y, b.z], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false;
   for (let i = 0; i < 180; i++) {
     const was = b.state;
     const move = caughtAt < 0 ? (run ? { my: run } : {}) : t - caughtAt > 0.2 && after ? { mx: 0, my: after } : {};
@@ -45,11 +45,13 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
       caughtAt = t;
       const h = r.hasBall && G.ball.holder === r.id ? api.catchPt(r) : null;
       gap = h && Math.hypot(h.x - b.x, h.y - b.y, h.z - b.z);
+      const k = rig(r), m = [0, 1, 2].map((i) => (k.handL[i] + k.handR[i]) / 2);
+      hands = Math.hypot(m[0] - b.x, m[1] - b.y, m[2] - b.z);
       continue;
     }
     if (caughtAt >= 0) maxHeld = Math.max(maxHeld, step);
   }
-  return { holder: T3.holder()?.id, P, speed, maxFlight, maxHeld, gap, high, ext };
+  return { holder: T3.holder()?.id, P, speed, maxFlight, maxHeld, gap, hands, high, ext };
 }
 
 for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
@@ -59,6 +61,7 @@ for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
     assert(o.P.windup > 0 && o.P.windup <= 0.2, kind + ' gathers the ball before release');
     assert(o.maxFlight < Math.max(0.36, o.speed * 1.6 / 60), `${kind} flies without jumps (${o.maxFlight.toFixed(2)} m/frame)`);
     assert(o.gap != null && o.gap < 0.05, `${kind} lands in the receiver's hands (${o.gap?.toFixed(2)} m)`);
+    assert(o.hands < 0.2, `${kind} receiver's hands are already on the ball at the catch (${o.hands.toFixed(2)} m)`);
     assert(o.maxHeld < 0.3, `${kind} catch → first dribble has no snap (${o.maxHeld.toFixed(2)} m/frame)`);
   }
 }
