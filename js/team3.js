@@ -583,7 +583,7 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
-      if (o.padFin && p.hasBall && GM.distHoop(p) < 6.5 && p.speed > 2.5) o = { ...o, a1: false, a2: true };   // 和 5V5 一样：RT + X 冲框 = 终结
+      if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     }), dt)) return;
