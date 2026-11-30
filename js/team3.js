@@ -390,8 +390,9 @@
     for (const p of G.players) {
       const Q = p.pose && p.pose.passHands;
       if (!p.pose || Q && !Q.t3) continue;
-      if (p.catchHold && !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held')) p.catchHold = false;
-      const on = p.catchHold || !p.hasBall && p.catchIn > G.time && !p.action;
+      // 背身单打时球本来就由骨骼双手夹住（updateBall 按手的位置摆球），这里不再扣手，否则手和球互相跟随会让球漂走
+      if (p.catchHold && (p.post || !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held'))) p.catchHold = false;
+      const on = !p.post && (p.catchHold || !p.hasBall && p.catchIn > G.time && !p.action);
       p.catchW = clamp((p.catchW || 0) + (on ? dt / 0.15 : -dt / 0.1), 0, 1);
       if (!p.catchW || !PH.rig) { if (Q) delete p.pose.passHands; continue; }
       const c = p.catchHold ? [b.x, b.y, b.z] : (({ x, y, z }) => [x, y, z])(A.catchPt(p));

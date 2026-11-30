@@ -20,7 +20,7 @@ function fixture() {
   return { G, T3, api: game.t5, rig: ctx.PH.rig };
 }
 
-function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
+function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = false } = {}) {
   const { G, T3, api, rig } = fixture();
   const put = (id, x, y) => Object.assign(G.players[id], { x, y, vx: 0, vy: 0 });
   put(0, -1, 5); put(1, 5, 7); put(2, -5, 7); put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
@@ -32,11 +32,11 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
   const P = T3.T.pass;
   assert.equal(P?.kind, kind);
   const r = G.players[1], speed = Math.hypot(P.tx - P.x0, P.ty - P.y0) / P.duration;
-  let prev = [b.x, b.y, b.z], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false;
+  let prev = [b.x, b.y, b.z], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false, drift = 0, posted = false;
   for (let i = 0; i < 180; i++) {
     const was = b.state;
     const move = caughtAt < 0 ? (run ? { my: run } : {}) : t - caughtAt > 0.2 && after ? { mx: 0, my: after } : {};
-    T3.tick(1 / 60, { 1: inp(move) }); t += 1 / 60;
+    T3.tick(1 / 60, { 1: inp(post && caughtAt >= 0 ? { post: true } : move) }); t += 1 / 60;
     if (T3.T.pass?.ext) ext = true;
     const step = Math.hypot(b.x - prev[0], b.y - prev[1], b.z - prev[2]);
     prev = [b.x, b.y, b.z];
@@ -50,8 +50,10 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0 } = {}) {
       continue;
     }
     if (caughtAt >= 0) maxHeld = Math.max(maxHeld, step);
+    if (post && caughtAt >= 0 && r.post) posted = true;
+    if (post && caughtAt >= 0) drift = Math.max(drift, Math.hypot(b.x - r.x, b.y - r.y));
   }
-  return { holder: T3.holder()?.id, P, speed, maxFlight, maxHeld, gap, hands, high, ext };
+  return { holder: T3.holder()?.id, P, speed, maxFlight, maxHeld, gap, hands, high, ext, drift, posted };
 }
 
 for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
@@ -64,6 +66,11 @@ for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
     assert(o.hands < 0.15, `${kind} receiver has both hands on the ball at the catch (${o.hands.toFixed(2)} m)`);
     assert(o.maxHeld < 0.3, `${kind} catch → first dribble has no snap (${o.maxHeld.toFixed(2)} m/frame)`);
   }
+}
+{
+  const o = pass('chest', { post: true });
+  assert(o.posted, 'the receiver posts up');
+  assert(o.drift < 0.8, `a receiver who posts up after the catch keeps the ball in his hands (${o.drift.toFixed(2)} m)`);
 }
 console.log('PASS: 3V3 chest / bounce / skip / lob passes gather, fly into the hands and go to the dribble without jumps.');
 
