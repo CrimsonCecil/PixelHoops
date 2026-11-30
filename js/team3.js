@@ -233,7 +233,8 @@
         if (!holdB && G.time - P.at >= (s.ctrl !== 'cpu' ? 0.35 : 0.95) || P.hit && G.time >= P.release ||
           s.ctrl !== 'cpu' && !holdB && G.time - P.at > 0.25 && input && Math.hypot(input.mx || 0, input.my || 0) > 0.4) {
           s.screen3 = false;
-          if (s.ctrl === 'cpu' || P.offball) { P.phase = P.offball ? 'curl' : 'roll'; P.at = G.time; }
+          if (P.offball && !P.hit) clearPick();   // 没撞到人就松开：队友不用再绕这个掩护
+          else if (s.ctrl === 'cpu' || P.offball) { P.phase = P.offball ? 'curl' : 'roll'; P.at = G.time; }
           else clearPick();
         }
       } else if (G.time - P.at > 2) clearPick();
