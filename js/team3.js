@@ -484,7 +484,7 @@
       if (press('A')) o.pass = true;
       if (k.B) o.screen = true;
       if (press('Y') && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, kind: 'alley' }; A.float('要空接', p, '#9ef0ff', 2); }
-      if (press('X') && h.ctrl === 'cpu') { T.shootCall = { h, until: t + 0.8 }; A.float('投！', h, '#ffd24a', 2); }
+      if (press('X') && h.ctrl === 'cpu') { T.shootCall = { h, until: t + 0.8 }; A.float('投！', p, '#ffd24a', 2); }
       if (press('LB')) callScreen(p, h);
       if (o.cut) { const dx = hoop.x - p.x, dy = hoop.y - p.y, l = Math.hypot(dx, dy) || 1; o.mx = dx / l; o.my = dy / l; o.sprint = true; }
       return o;
@@ -532,7 +532,7 @@
         const o = T.inputs[p.id] = keys3(p, inp, h0);
         if (o.handoff && p === h0 && G.phase === 'live') {
           const to = target(p, o).p;
-          if (to) { clearPick(); T.handoff = { h: p, to, until: G.time + 2.5 }; A.float('手递手', to, '#9ef0ff', 2); }
+          if (to) { clearPick(); T.handoff = { h: p, to, until: G.time + 4 }; A.float('手递手', to, '#9ef0ff', 2); }
         }
       }
     }
@@ -573,7 +573,7 @@
     if (queued && (queued.p !== owner || queued.until <= G.time || h && sendQueued(h, queued.inp))) T.passQueue = null;
     const HO = T.handoff;
     if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
-    else if (HO && dist(HO.h, HO.to) < 1.3 && send(HO.h, HO.to, 'chest')) T.handoff = null;
+    else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
     const current = holder();
     if (G.phase === 'live') pickTick(current);
     else clearPick();

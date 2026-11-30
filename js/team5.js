@@ -1562,7 +1562,7 @@
         if (T.time > T.ho.until || o.a1 || o.a3 || o.post) T.ho = null;
         else {
           o.mx = o.my = 0; o.sprint = false;
-          if (hyp(p.x - T.ho.to.x, p.y - T.ho.to.y) < 1.3) { qPass(p, T.ho.to, 'chest', false, L); T.ho = null; }
+          if (hyp(p.x - T.ho.to.x, p.y - T.ho.to.y) < 1.6) { qPass(p, T.ho.to, 'chest', false, L); T.ho = null; }
         }
       }
       if (E.LB) callPick(p, true);
@@ -1613,7 +1613,7 @@
     if (E.B) T.bHo = T.time;
     if (T.bHo != null) {
       if (!R.B) { qPass(p, null, 'bounce', false, L); T.bHo = null; }
-      else if (T.time - T.bHo > 0.25) { const m = pickTarget(p, L); if (m) T.ho = { h: p, to: m, until: T.time + 2.5 }; T.bHo = null; }
+      else if (T.time - T.bHo > 0.25) { const m = pickTarget(p, L); if (m) T.ho = { h: p, to: m, until: T.time + 4 }; T.bHo = null; }
     }
     if (E.Y) { if (T.yDown != null && T.time - T.yDown < 0.25) { T.yDown = null; qPass(p, null, 'alley', false, L); } else T.yDown = T.time; }
     if (T.yDown != null && T.time - T.yDown >= 0.25) { T.yDown = null; qPass(p, null, 'lob', false, L); }
