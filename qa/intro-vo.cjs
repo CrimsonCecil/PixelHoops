@@ -115,6 +115,7 @@ async function scenario(name, options = {}) {
         slots: Array.from({ length: 6 }, (_, i) => ({ arch: i < 3 ? 'lebron' : 'curry', role: 'human' })) } });
     const launchStart = main.indexOf("    if (config.mode === 't3')", main.indexOf('  function launchRoomMatch'));
     A.ensure();
+    vm.runInContext(main.slice(main.indexOf('  function voWarm()'), main.indexOf('  function pickBtn(')), ctx);
     vm.runInContext('(function(config,slot){' + main.slice(launchStart, main.indexOf('    stage.classList.toggle', launchStart)) + '})(launchConfig,localSlot)', ctx);
     ctx.PH.input.flush();
     const snapshotStart = main.indexOf('  function roomState(state)');
