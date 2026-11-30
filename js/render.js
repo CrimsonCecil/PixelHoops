@@ -1595,6 +1595,8 @@
     [3, 2, 2, 2, 3], [1, 3, 1, 1, 1], [3, 1, 3, 2, 3], [3, 1, 3, 1, 3], [2, 2, 3, 1, 1],
     [3, 2, 3, 1, 3], [2, 2, 3, 3, 3], [3, 1, 1, 2, 2], [3, 2, 3, 2, 3], [3, 3, 3, 1, 1],
   ];
+  // 球衣细节档位：1 = 号码描边 + 领口 / 袖口滚边，2 = 再加侧边条和短裤侧条
+  let KIT_FX = 2;
   function drawJerseyNumber(c, C, torso, s) {
     const num = C.jerseyNo, torsoWidth = Math.round(torso.w);
     const compact = num.length === 2 && torsoWidth < 8;
@@ -1603,6 +1605,15 @@
     const scale = compact ? 1 : Math.max(1, Math.min(Math.floor((torsoWidth - 1) / width), Math.floor(s / 24)));
     const x = Math.round(lerpN(torso.a.x, torso.b.x, compact ? 0.2 : 0.66) - width * scale / 2);
     const y = Math.max(torso.top, Math.round(lerpN(torso.a.y, torso.b.y, 0.2) - 2.5 * scale));
+    const glyph = (fn) => { for (let i = 0; i < num.length; i++) {
+      const rows = (compact ? COMPACT_JERSEY_DIGITS : JERSEY_DIGITS)[num[i]];
+      for (let r = 0; r < rows.length; r++) for (let col = 0; col < digitWidth; col++) {
+        if (rows[r] & (1 << (digitWidth - 1 - col))) fn(x + (stride * i + col) * scale, y + r * scale);
+      }
+    } };
+    if (C.jerseyOl && KIT_FX >= 1 && torsoWidth >= width * scale + 2) {
+      c.fillStyle = C.jerseyOl; glyph((px, py) => c.fillRect(px - 1, py - 1, scale + 2, scale + 2));
+    }
     c.fillStyle = C.jerseyInk;
     for (let i = 0; i < num.length; i++) {
       const rows = (compact ? COMPACT_JERSEY_DIGITS : JERSEY_DIGITS)[num[i]];
@@ -1670,6 +1681,7 @@
       if (B) J[hem] = { x: lerpN(hip.x, knee.x, 0.82), y: lerpN(hip.y, knee.y, 0.82), d: lerpN(hip.d, knee.d, 0.82) };
       const shortsEnd = B ? hem : 'knee' + side;
       seg('hip' + side, shortsEnd, (B ? 0.21 * (B.shortsScale || 1) : 0.17) * lw, C.shorts);
+      if (C.kitPipe) segs[segs.length - 1].stripe = side;
       if (B) seg(hem, 'knee' + side, 0.135 * lw, C.skin);
       seg('knee' + side, 'foot' + side, (B ? 0.12 : 0.11) * lw, C.skin);
     }
@@ -1681,7 +1693,7 @@
       J.neck = { x: lerpN(Q.x, J.head.x, 0.55), y: lerpN(Q.y, J.head.y, 0.55), d: Q.d };
       seg('pelvis', 'mid', 0.32 * B.waist, C.jersey, 0, shoulderTop);
       seg('mid', 'chest', 0.375 * tw, C.jersey, 0, shoulderTop);
-      if (B.taper || C.pinstripes) {
+      if (B.taper || C.pinstripes || C.kitPipe) {
         segs[segs.length - 2].hidden = true;
         segs[segs.length - 1].torso = true;
       }
@@ -1709,7 +1721,7 @@
       const glyphWidth = C.jerseyNo.length === 2 ? 4 : 3;
       if (Math.round(numberTorso.w) < glyphWidth) numberTorso.w = glyphWidth;
       for (let i = segs.length - 1; i >= 0; i--) {
-        if (segs[i].c === C.jersey) { lastJersey = segs[i]; break; }
+        if (segs[i].c === C.jersey && !segs[i].hidden) { lastJersey = segs[i]; break; }
       }
     }
     for (const g of segs) {
@@ -1727,12 +1739,23 @@
             sctx.fillStyle = C.pinstripes;
             for (const u of PINSTRIPES) sctx.fillRect(x + Math.round(u * (width - 2)), y, 1, 1);
           }
+          if (C.kitPipe && width >= 5) {
+            sctx.fillStyle = C.kitPipe;
+            const nw = Math.max(2, Math.round(0.07 * s)), cx = Math.round(lerpN(J.chest.x, J.pelvis.x, t));
+            if (y === top) sctx.fillRect(cx - (nw >> 1) - 1, y, nw + 2, 1);
+            else if (y === top + 1) { sctx.fillRect(cx - (nw >> 1) - 1, y, 1, 1); sctx.fillRect(cx + nw - (nw >> 1), y, 1, 1); }
+            if (KIT_FX >= 2 || t < 0.28) { sctx.fillRect(x, y, 1, 1); sctx.fillRect(x + width - 1, y, 1, 1); }
+          }
         }
         if (g === lastJersey) drawJerseyNumber(sctx, C, numberTorso, s);
       } else if (g.hidden) {
         continue;
       } else {
         brush(sctx, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
+        if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
+          const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
+          brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
+        }
         if (g.wristband) {
           const x = lerpN(g.a.x, g.b.x, 0.81), y = lerpN(g.a.y, g.b.y, 0.81);
           const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, len = Math.hypot(dx, dy) || 1;
@@ -2505,7 +2528,7 @@
     if (fade) { const t = replay.returnT; ctx.globalAlpha = 1 - t * t * (3 - 2 * t); ctx.drawImage(rpcv, 0, 0); ctx.globalAlpha = 1; }
   }
 
-  PH.render = { init: init, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();

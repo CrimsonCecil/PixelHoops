@@ -628,9 +628,10 @@
   function kitRaw(ab, away, other) {
     const N = PH.RX.teams[ab], O = PH.RX.teams[other];
     let j = N.jersey, s = N.shorts, tr = N.trim, white = false;
-    if (away && (cdist(j, O.jersey) < 120 || cdist(j, O.trim) < 60)) { tr = lum(j) > 180 ? N.trim : j; j = '#eeeae0'; s = '#d6d2c8'; white = true; }
+    let num = N.num, ol = N.ol;
+    if (away && (cdist(j, O.jersey) < 120 || cdist(j, O.trim) < 60)) { const W = PH.game.whiteKit(N); j = W.jersey; s = W.shorts; tr = W.trim; num = W.num; ol = W.ol; white = true; }
     const ui = white ? (lum(tr) > 60 ? tr : '#e8e4da') : lum(j) > 70 ? j : lum(N.trim) > 70 ? N.trim : '#c8c8d8';
-    return { jersey: j, shorts: s, shoe: away ? '#2a2740' : '#f4f0e0', trim: tr, css: ui, ui: ui, name: N.name };
+    return { jersey: j, shorts: s, shoe: away ? '#2a2740' : '#f4f0e0', trim: tr, num: num, ol: ol, css: ui, ui: ui, name: N.name };
   }
   // V3.9h 5V5 全场数据：pm 正负值、pass 传球、pAst 潜在助攻（传球后接球人 4 秒内出手）、sAst 二次助攻、catch 接球成功、drop 接球失误/被断
   function newSt() { return { pts: 0, reb: 0, oreb: 0, dreb: 0, ast: 0, stl: 0, blk: 0, fgm: 0, fga: 0, tpm: 0, tpa: 0, ftm: 0, fta: 0, tov: 0, pf: 0, pm: 0, pass: 0, pAst: 0, sAst: 0, catch: 0, drop: 0, sec: 0 }; }
@@ -683,6 +684,7 @@
   const A5ARCH = () => PH.game.ARCH;
   function mkP(tm, r, slot) {
     const id = tm.t * 5 + slot, p = A5.makePlayer(id, r.key, 'cpu', tm.kit);
+    PH.game.wearKit(p, tm.kit);
     p.tm = tm.t; p.slot = slot; p.rk = r; p.stam = r.stam; p.ring = false; p.mark = null; p.opp = null; p.key = r.key; p.a = r.a;
     p.f5 = { dec: 0, cutNext: rr(2, 6), cut: null, scr: -9, scrD: 0.6, alley: -9, hold: 0, isoT: 0, opS: -9, opn: false };
     p.r5 = r5Of(r.key, T.adj && T.adj[tm.t]);

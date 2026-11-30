@@ -151,6 +151,7 @@
       p.tendency = A.passTend(p);
       p.nextCut = 1 + i % 3; return p;
     });
+    GM.applyTeamKits(players);
     Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, cnt: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, score,
