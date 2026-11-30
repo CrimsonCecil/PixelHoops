@@ -311,6 +311,11 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; f.t0 = performance.now(); f.capTy = 0; } }
+  // 开场两位主角的语音包先下完再拉其余球员的，3V3 六个包一起下会把走场台词拖到开场之后
+  function voWarm() {
+    const keys = G.players.map((p) => p.arch.key), all = () => PH.audio.voPreload(keys), ready = G.intro?.voReady;
+    if (ready?.then) ready.then(all, all); else all();
+  }
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);
     if (t3) {
@@ -721,8 +726,8 @@
     if (config.mode === 't3') PH.T3.start({ ...config, local: slot, replay: !room.active });
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
     replaySaveReset();
-    PH.audio.voPreload(G.players.map((p) => p.arch.key));
     if ((config.intro || opts.intro) !== 'off') GM.introStart();
+    voWarm();
     PH.audio.play('crowdIn');
     if (!G.intro && room.role === 'guest') roomIntroEnd(false);
     stage.classList.toggle('intro', !!G.intro);
@@ -923,8 +928,8 @@
     if (kg) GM.newGame({ mode: 'cpu', diff: Math.min(2, KING_T[KR.stage]), target: KR.target, arch0: KR.arch, arch1: KR.ladder[KR.stage], fb: opts.fb, glen: 0, cpuD: kingD(KR.stage), fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     else GM.newGame({ mode: opts.mode, diff: opts.diff, target: opts.target, arch0: lastArch.a0, arch1: lastArch.a1, fb: opts.fb, glen: opts.glen, fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     replaySaveReset();
-    PH.audio.voPreload(G.players.map((p) => p.arch.key));
     if (opts.intro !== 'off') GM.introStart();
+    voWarm();
     if (!tr) PH.audio.play('crowdIn');
     stage.classList.toggle('intro', !!G.intro);
     screen = 'play'; paused = false; PH.input.clearSys(); PH.input.flush(); clearPf();
