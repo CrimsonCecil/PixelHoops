@@ -678,7 +678,7 @@
     }
     if (b.state === 'loose' || b.state === 'shot') {
       const spot = b.state === 'shot' ? hoop : b;
-      if (nearest(teams(p.tm), spot) === p || b.state === 'shot' && team && mOf(p) === 'seal') return A.aiInput(p, dt);   // 内线要位的人也冲前场板
+      if (nearest(teams(p.tm), spot) === p || team && mOf(p) === 'seal' && (b.state === 'shot' || dist(p, b) < 4)) return A.aiInput(p, dt);   // 内线要位的人也冲前场板，球弹出来近的话继续抢
     }
     if (team) {
       const anchor = h || (T.pass && T.pass.to) || nearest(teams(p.tm), b);
