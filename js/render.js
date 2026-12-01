@@ -2218,10 +2218,8 @@
   function playerStamina(p, y, x, G) {
     stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, 'g' + p.id, G.time);
   }
-  // 3V3 名字按敌我上色：我方（自己控制的球员所在队）蓝色，对手红色；没有本地球员时以 0 队为我方
   function teamNameTags(players, maxY, G) {
     const placed = [], stamina = STB.h1 + STB.gap, height = PH.PT.SIZE;
-    const me = players.find(p => p.ring && !p.dummy), myTm = me ? me.tm : 0, cols = ['#4aa3ff', '#ff6b5e'];
     for (const p of players.filter(p => !p.off && p.arch && !p.dummy).sort((a, b) => Number(b.ring) - Number(a.ring))) {
       const q = nameFoot(p, true);
       const bar = staminaOn(p, G, false);
@@ -2232,7 +2230,7 @@
       candidates.sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
       const row = candidates.find(row => row >= 3 && row <= maxY &&
         nearby.every(tag => row - 2 - (bar ? stamina : 0) >= tag.y1 + 1 || row - 2 + height <= tag.y0 - 1)) ?? y;
-      const tag = curName(ctx, p.arch, q.x, row, cols[p.tm === myTm ? 0 : 1], true);
+      const tag = curName(ctx, p.arch, q.x, row, p.col.ringCol, true);
       if (bar) {
         playerStamina(p, row, q.x, G);
         tag.x0 = Math.min(tag.x0, q.x - STB.w1 / 2);

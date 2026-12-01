@@ -92,8 +92,6 @@ button.primary:hover { background: #ffdf70; }
 .tname { font-size: var(--fs-sm); padding: 0 calc(var(--u) * 5); white-space: nowrap; min-width: calc(var(--u) * 58); text-align: center; }
 .t0 .tname { background: #2459b8; align-self: stretch; display: flex; align-items: center; justify-content: center; }
 .t1 .tname { background: #a82a2a; align-self: stretch; display: flex; align-items: center; justify-content: center; }
-/* 3V3 我方在客队时：记分牌名字底色跟着敌我换（我方蓝、对手红） */
-#scorebar.me1 .t0 .tname { background: #a82a2a; } #scorebar.me1 .t1 .tname { background: #2459b8; }
 .tscore { font-size: var(--fs-lg); min-width: calc(var(--u) * 24); text-align: center; padding: calc(var(--u) * 1) calc(var(--u) * 3); font-variant-numeric: tabular-nums; }
 .clock { background: #0b0e1e; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--u) * 1) calc(var(--u) * 5); min-width: calc(var(--u) * 40); }
 #clock { font-size: var(--fs-lg); color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.2; }
