@@ -670,8 +670,8 @@
     show('btn-start', !guest && (!online || room.role === 'host' && room.links.has(1)));
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
-    const startSlot = kg ? $('king-start') : $('menu').querySelector('.menu-actions');
-    if ($('btn-start').parentElement !== startSlot) startSlot.prepend($('btn-start'));
+    const startSlot = kg ? $('king-start') : t3 ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
+    if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-wait'); if (gw) $('btn-start').after(gw); }
     show('king-start', kg);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
     for (const id of ['row-teams', 'row-side']) $(id).classList.toggle('hidden', !t5);
