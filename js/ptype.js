@@ -51,20 +51,22 @@ window.PH = window.PH || {};
     a.ptype = { id: id, name: t.name, desc: t.desc, col: '#fff9e8' };
     return a.ptype;
   }
-  function draw(ctx, id, x, y) {
+  // size：13（默认）/ 11 / 9（9 只留深色外框）；7×7 图案居中
+  function draw(ctx, id, x, y, size = SIZE) {
     const t = types[id]; if (!t) return 0;
     x = Math.round(x); y = Math.round(y);
+    const h = (size - 1) / 2, o = (size - 7) / 2, lite = size >= 11;
     ctx.save();
-    for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
-      const hex = Math.max(Math.abs(c - 6), Math.abs(r - 6) + Math.abs(c - 6) * 0.5);
-      if (hex > 6) continue;
-      ctx.fillStyle = hex > 5 ? '#15101f' : hex > 4 ? '#b9c4d0' : '#202334';
+    for (let r = 0; r < size; r++) for (let c = 0; c < size; c++) {
+      const hex = Math.max(Math.abs(c - h), Math.abs(r - h) + Math.abs(c - h) * 0.5);
+      if (hex > h) continue;
+      ctx.fillStyle = hex > h - 1 ? '#15101f' : lite && hex > h - 2 ? '#b9c4d0' : '#202334';
       ctx.fillRect(x + c, y + r, 1, 1);
     }
     ctx.fillStyle = '#fff9e8';
-    t.pixels.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === '#') ctx.fillRect(x + c + 3, y + r + 3, 1, 1); });
+    t.pixels.forEach((row, r) => { for (let c = 0; c < row.length; c++) if (row[c] === '#') ctx.fillRect(x + c + o, y + r + o, 1, 1); });
     ctx.restore();
-    return SIZE;
+    return size;
   }
   PH.PT = { of: of, draw: draw, SIZE: SIZE, types: types, score: score };
 })();

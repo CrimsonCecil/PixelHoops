@@ -323,18 +323,21 @@
   const curOn = (p, G) => !p.dummy && !p.off && !!p.arch && !(G.replay && G.replay.view) && G.players.length <= 2;
   // 名字颜色跟光标一致；太暗的队色往白提亮，保证在地板上看得清
   function curCol(c) { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return '#ffffff'; const v = parseInt(m[1], 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255, L = 0.3 * r + 0.59 * g + 0.11 * b; if (L >= 110) return c; const k = (110 - L) / (255 - L); return 'rgb(' + [r, g, b].map((x) => Math.round(x + (255 - x) * k)).join(',') + ')'; }
+  // 脚下名字字号（像素字只在原生字号清晰：12 / 10 / 8），球员类型图标跟字一样高
+  const NAME = { px: 10 };
+  const nameIcon = () => NAME.px + 1;
   function nameBounds(c, a, cx, y, compact) {
-    c.font = "12px 'Fusion Pixel 12px Proportional SC', monospace";
-    const tw = Math.ceil(c.measureText(a.name).width), w = tw + 3 + PH.PT.SIZE;
+    c.font = NAME.px + "px 'Fusion Pixel " + NAME.px + "px Proportional SC', 'Fusion Pixel 12px Proportional SC', monospace";
+    const ic = nameIcon(), tw = Math.ceil(c.measureText(a.name).width), w = tw + 3 + ic;
     const x0 = Math.round(Math.max(2, Math.min(W - w - 2, cx - w / 2))), yy = Math.round(y), y0 = yy - (compact ? 2 : 1);
-    return { x0, x1: x0 + w, y0, y1: y0 + PH.PT.SIZE, yy };
+    return { x0, x1: x0 + w, y0, y1: y0 + ic, yy, ic };
   }
   function curName(c, a, cx, y, col, compact = false) {
     const t = a.name, pt = PH.PT.of(a), box = nameBounds(c, a, cx, y, compact), { x0, yy } = box;
     c.textBaseline = 'top';
     c.fillStyle = '#15101f'; for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]]) c.fillText(t, x0 + dx, yy + dy);
     c.fillStyle = curCol(col); c.fillText(t, x0, yy);
-    PH.PT.draw(c, pt.id, box.x1 - PH.PT.SIZE, box.y0);
+    PH.PT.draw(c, pt.id, box.x1 - box.ic, box.y0, box.ic);
     return box;
   }
   function ring(c, cx, cy, rx, ry, col) {
@@ -2217,12 +2220,13 @@
     stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, 'g' + p.id, G.time);
   }
   function teamNameTags(players, maxY, G) {
-    const placed = [], stamina = STB.h1 + STB.gap, height = PH.PT.SIZE;
+    const placed = [], stamina = STB.h1 + STB.gap;
     for (const p of players.filter(p => !p.off && p.arch && !p.dummy).sort((a, b) => Number(b.ring) - Number(a.ring))) {
       const q = nameFoot(p, true);
       const bar = staminaOn(p, G, false);
       const y = Math.max(3 + (bar ? stamina : 0), Math.min(maxY, Math.round(q.y) + 3 + (bar ? stamina : 0)));
       const box = nameBounds(ctx, p.arch, q.x, y, true);
+      const height = box.y1 - box.y0;
       const nearby = placed.filter(tag => tag.x0 < box.x1 + 2 && box.x0 < tag.x1 + 2);
       const candidates = [y, ...nearby.flatMap(tag => [tag.y0 - height, tag.y1 + 3])];
       candidates.sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
@@ -2501,8 +2505,8 @@
         const bar = staminaOn(p, G, RP);
         const q = nameFoot(p, false); let y = bar ? Math.min(H - 13 - (STB.h1 + STB.gap), Math.round(q.y) + 3) + STB.h1 + STB.gap : Math.round(q.y) + 3;
         // V4.0 名字一律在脚下（用户：名称都在脚下显示就好，不用担心遮挡），只夹在画面内，不再挪到头顶
-        if (y < 2) continue; y = Math.min(H - 13, y);
-        for (const o of tags) if (Math.abs(o.y0 - y) < 12 && Math.abs((o.x0 + o.x1) / 2 - q.x) < 40) y = o.y0 > y ? o.y0 - 13 : o.y1 + 1;
+        const nh = nameIcon(); if (y < 2) continue; y = Math.min(H - nh, y);
+        for (const o of tags) if (Math.abs(o.y0 - y) < nh - 1 && Math.abs((o.x0 + o.x1) / 2 - q.x) < 40) y = o.y0 > y ? o.y0 - nh : o.y1 + 1;
         if (bar) playerStamina(p, y, q.x, G);
         tags.push(curName(ctx, p.arch, q.x, y, p.col.ringCol));
       } }
@@ -2545,7 +2549,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.playerPreview = function (target, arch, side) {
     const key = arch.key + ':' + side;
