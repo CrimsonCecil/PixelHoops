@@ -11,7 +11,7 @@ const ctx = vm.createContext({
   curName: (c, a, x, y) => ({ x0: x - 20, x1: x + 20, y0: y - 2, y1: y + 11 })
 });
 vm.runInContext(source.slice(source.indexOf('  function staminaOn('), source.indexOf('  function camera3(')), ctx);
-const players = Array.from({ length: 6 }, (_, id) => ({ id, tm: id < 3 ? 0 : 1, arch: {}, col: {}, stam: id * 20 }));
+const players = Array.from({ length: 6 }, (_, id) => ({ id, tm: id < 3 ? 0 : 1, ring: id === 0, arch: {}, col: {}, stam: id * 20 }));
 const G = { players, mode: 'cpu', vopt: {}, time: 1, ball: { state: 'held', holder: 0 } };
 const visible = () => players.filter(p => ctx.staminaOn(p, G, false)).map(p => p.id);
 G.players = players.slice(0, 2);
@@ -20,28 +20,27 @@ for (const mode of ['cpu', '2p']) {
   assert.ok(G.players.every(p => ctx.staminaOn(p, G, false)), mode + ' shows both players');
 }
 G.players = players; G.mode = 't3'; players[3].opp = players[0];
-assert.deepEqual(visible(), [0, 3]);
+assert.deepEqual(visible(), [0], '3v3 shows only local player when holding ball');
 players[4].opp = players[1]; G.ball.holder = 1;
-assert.deepEqual(visible(), [1, 4], 'follows pass recipient');
-players[4].opp = players[2]; players[5].opp = players[1];
-assert.deepEqual(visible(), [1, 5], 'follows defensive switch');
+assert.deepEqual(visible(), [0], '3v3 keeps only local player after pass to teammate');
 G.ball.holder = 4; players[0].opp = players[4];
-assert.deepEqual(visible(), [0, 4], 'follows turnover');
+assert.deepEqual(visible(), [0], '3v3 keeps only local player on opponent possession');
 for (const state of ['pass', 'shot', 'loose']) {
-  G.ball.state = state; assert.deepEqual(visible(), [], state);
+  G.ball.state = state; assert.deepEqual(visible(), [0], '3v3 keeps local player during ' + state);
 }
 G.ball.state = 'held'; G.ball.holder = 99;
-assert.deepEqual(visible(), [], 'invalid holder');
-G.ball.holder = 4;
+assert.deepEqual(visible(), [0], '3v3 does not depend on ball holder');
+players[0].ring = false; players[2].ring = true;
+assert.deepEqual(visible(), [2], '3v3 follows local ring slot');
 for (const key of ['off', 'dummy']) {
-  players[4][key] = true; assert.ok(!ctx.staminaOn(players[4], G, false)); players[4][key] = false;
+  players[2][key] = true; assert.ok(!ctx.staminaOn(players[2], G, false)); players[2][key] = false;
 }
 G.intro = {}; assert.deepEqual(visible(), []); G.intro = null;
 G.vopt.stamina = false; assert.deepEqual(visible(), []); G.vopt.stamina = true;
-assert.equal(ctx.staminaOn(players[4], G, true), false, 'hidden in replay');
+assert.equal(ctx.staminaOn(players[2], G, true), false, 'hidden in replay');
 ctx.teamNameTags(players, 200, G);
-assert.equal(calls.length, 2);
-assert.deepEqual(calls.map(c => c[5]), [0, 80], 'uses existing per-player stamina');
+assert.equal(calls.length, 1);
+assert.deepEqual(calls.map(c => c[5]), [40], 'uses existing local player stamina');
 assert.ok(calls.every(c => c[3] === 30 && c[4] === 2), 'reuses compact bar dimensions');
-G.vopt.stamina = false; ctx.teamNameTags(players, 200, G); assert.equal(calls.length, 2);
-console.log('PASS: stamina HUD covers both duel players, possession/matchup changes, loose/in-flight/invalid balls, intro, replay, toggle, and existing bar rendering.');
+G.vopt.stamina = false; ctx.teamNameTags(players, 200, G); assert.equal(calls.length, 1);
+console.log('PASS: stamina HUD covers both duel players, local-only 3v3 player across ball states, intro, replay, toggle, and existing bar rendering.');

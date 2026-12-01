@@ -377,7 +377,7 @@
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
     team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button></div>');
-    $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
+    $('pick3-' + i).addEventListener('click', () => { inlineTarget(side, i); if (!room.role && inlineSlot === i) setHuman3(i); });
     $('role3-' + i).addEventListener('click', () => {
       const roles = Object.keys(lobbyRoles), next = !room.role ? (slot.role === 'human' ? 'cpu' : 'human') : roles[(roles.indexOf(slot.role) + 1) % roles.length];
       if (next === 'human') {
@@ -387,6 +387,13 @@
       slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
     });
   });
+  // 单机：点我方球员身体就直接换成由我控制（只在我所在的一队里换，不会把我换到对面）
+  function setHuman3(i) {
+    const prev = lobby3.findIndex((s) => s.role === 'human');
+    if (prev === i || (prev >= 0 && (prev < 3) !== (i < 3))) return;
+    if (prev >= 0) { lobby3[prev].role = lobby3[i].role === 'waiting' ? 'waiting' : 'cpu'; lobbySlotRole(prev); }
+    lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
+  }
   // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
   const LOBBY3_POS = ['后卫', '锋线', '内线'];
   function randomTeam3(side) {
@@ -421,7 +428,7 @@
     if (room.role === 'host' && room.code) menuStatus('公开房间 · ' + (1 + room.links.size) + ' 人在房间 · ' + (room.links.size ? '选好球星即可开始' : '等待球友加入'));
     else if (!room.role) menuStatus('');
   }
-  const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'off', 'winner',
+  const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
     'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
@@ -588,6 +595,7 @@
       if (type === 'play') PH.audio.play(name);
       else if (type === 'intercept') PH.audio.play(GM.t5.interceptionStyle(name, localTeam).sfx);
       else if (type === 'rebound') { if (name === localTeam) PH.audio.play('rebound'); }
+      else if (type === 'poss') { if (localTeam != null && name !== localTeam) PH.audio.play('possLost'); }
       else if (type === 'vo') PH.audio.vo(name, voice, mode);
     }
   }
@@ -670,8 +678,8 @@
     show('btn-start', !guest && (!online || room.role === 'host' && room.links.has(1)));
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
-    const startSlot = kg ? $('king-start') : $('menu').querySelector('.menu-actions');
-    if ($('btn-start').parentElement !== startSlot) startSlot.prepend($('btn-start'));
+    const startSlot = kg ? $('king-start') : t3 ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
+    if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-wait'); if (gw) $('btn-start').after(gw); }
     show('king-start', kg);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
     for (const id of ['row-teams', 'row-side']) $(id).classList.toggle('hidden', !t5);
@@ -681,7 +689,7 @@
     if (t3) {
       refreshLobby();
       $('btn-start').textContent = '开始';
-      $('menu-foot').textContent = '先到 ' + opts.target + ' 分获胜 · ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
+      $('menu-foot').textContent = '先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
       return;
     }
     $('lab-p1').textContent = online ? (guest ? '房主' : '你 · 房主') : opts.mode === '2p' ? '玩家 1' : '你的球员';
@@ -968,7 +976,7 @@
     $('pause').classList.toggle('inmenu', screen === 'menu');
     $('pause').querySelector('.panel').classList.toggle('wide-sub', v === 'rules');
     // 5V5 的显示设置只有球员信息（入场动画/投篮反馈/回放/特写/热区是 1V1/3V3 的）
-    for (const id of ['btn-intro', 'btn-fb', 'btn-replay', 'btn-close', 'btn-hz', 'btn-stamina', 'btn-arrow']) show(id, screen !== 'play5');
+    for (const id of ['btn-intro', 'btn-fb', 'btn-replay', 'btn-close', 'btn-hz', 'btn-stamina', 'btn-arrow', 'btn-poss']) show(id, screen !== 'play5');
     $('set-title').textContent = v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : v === 'cam5' ? '镜头' : '设置'; setLabels(); if (v === 'cam5') cam5Labels(); clearPf();
   }
   function setLabels() {
@@ -982,6 +990,7 @@
     $('btn-hz').textContent = '热区显示 ' + (G.vopt.hz !== false ? '开' : '关');
     $('btn-stamina').textContent = '体力条 ' + (G.vopt.stamina !== false ? '开' : '关');
     $('btn-arrow').textContent = '操作箭头 ' + (G.vopt.arrow !== false ? '开' : '关');
+    $('btn-poss').textContent = '球权提示 ' + (G.vopt.poss === 'off' ? '关' : '开');
     $('btn-netstat').textContent = '帧数与延迟 ' + (opts.netstat !== 'off' ? '开' : '关');
     $('btn-fs').textContent = '自动全屏 ' + (FS.on ? '开' : '关');
     $('btn-vo').textContent = '球员配音 ' + (PH.audio.voOn ? '开' : '关');
@@ -1063,7 +1072,7 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
-        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆），但 3V3 里：持球点 B 击地、按住 B 手递手（左摇杆选人）、按住 A 传切（不是长传）、双击 Y 空接、RB+图标传球、LB 叫挡拆；无球按住 B 原地站定掩护（双手护裆，按住期间不动，松开结束）、A 要球、X 叫队友投、Y 要空接、LB 叫队友掩护、右摇杆空切；防守按住 B 站定、LB 包夹。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆），但 3V3 里：持球按下 A / B 立即出手：B 击地、贴着队友按 B 直接手递手、A 传出后继续按住 = 传切（不是长传）、双击 Y 空接、RB+图标传球、LB 叫挡拆；无球按住 B 原地站定掩护（双手护裆，按住期间不动，松开结束）、A 举手要球（AI 按传球意识决定传不传）、X 叫队友投、Y 要空接、LB 叫队友掩护、右摇杆空切；防守按住 B 站定、LB 包夹。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1077,8 +1086,8 @@
         row('专业摇杆（Pro Stick）', '推杆立即运球，快拨只做动作；持续长推转投篮，回中松手出手。假投后推杆立即上下步，长推接后续投篮；突破终结按住计时', kb(G2('右摇杆'), K('↑') + K('←') + K('↓') + K('→'))) +
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
-        row('传球', '左摇杆指向谁就传给谁；不指方向传给面前最合适的人；按住 = 长传', kb(A, K('K'))) +
-        row('击地传球 / 手递手', '点一下击地传球；按住 = 手递手，左摇杆选人，队友跑过来接', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
+        row('传球', '左摇杆指向谁就传给谁；不指方向传给面前最合适的人；按下立即出手，9 米外自动长传', kb(A, K('K'))) +
+        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
         row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
         row('接球即投 / 即传 / 即招式', '传球飞来时提前按：X 接球即投 / A 接球即传 / 右摇杆 接球即招式（键盘 J / K / 方向键）', kb(X + A + G2('右摇杆'), K('J') + K('K') + K('↑') + K('←') + K('↓') + K('→'))) +
@@ -1152,7 +1161,7 @@
         g('主宰（信息卡下方的橙色条）', [['怎么攒', '进球、完美出手、晃倒/晃晕、盖帽、抢断、强干扰逼铁、抢篮板都会涨；被打进、失误、被盖、被晃会掉；不打球时缓慢回落'], ['以弱胜强', '总评越低攒得越快（最多 1.5 倍），球星攒得慢'], ['满了自动进入', '持续 24 秒（参考 2K 的主宰）：全部属性 +5，自己最强那一类再 +20（封顶 99），体力消耗 -30%。左上角信息卡会变橙并列出加成，属性数字旁边的 +N 就是加了多少'], ['五种主宰', '按球员最强的一项自动决定：投篮（绿区 +40%、被干扰影响 -40%）/ 终结（上篮扣篮被盖 -50%、内线被干扰 -30%）/ 内线（每次顶人都能顶开、背打出手被干扰 -50%）/ 运球（晃人成功率 ×1.6、运球动作体力 -60%）/ 防守（盖帽抢断成功率 ×1.4、干扰 +30%）'], ['提前结束', '主宰中被对手得分、失误会缩短时间'], ['攻防都算', '防守端的盖帽、抢断、逼铁同样能攒满']]) +
         g('庆祝与配音', [['进球庆祝', '扣篮、三分、晃倒后得分、关键球一定会庆祝，其它进球随机；镜头拉近，进攻方按自己性格做动作，防守方抱头 / 叉腰 / 摊手'], ['球员配音', '扣篮、三分、晃人、盖帽、抢断、打铁、主宰、获胜都有台词，每人每类多条随机，风格按球员性格；设置里可以关'], ['声音说明', '配音是 AI 合成的不同声线，不是球员本人原声']]) +
         g('属性颜色', [['亮绿 90+', '顶级，带发光'], ['黄绿 80+', '优秀'], ['金黄 70+', '合格'], ['暗橙 60+', '偏弱'], ['暗红 60 以下', '短板']]) +
-        g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '默认不限；可选 3 / 5 / 10 分钟，只在比赛进行中走表。最后 10 秒每秒读秒，时间到鸣笛：球在空中等它落地（压哨球算），领先方获胜；平分进加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒滴一声，最后 3 秒更急'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
+        g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '默认不限；可选 3 / 5 / 10 分钟，只在比赛进行中走表。最后 10 秒每秒读秒，时间到鸣笛：球在空中等它落地（压哨球算），领先方获胜；平分进加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒滴一声，最后 3 秒更急'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。3V3 被抢断、被抢到篮板时会响一声提示，新持球人脚下出现光环，并标出“球权转换”（显示 → 球权提示 可换样式或关闭）。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
         g('声音（设置 → 声音）', [['音量', '总音量、音乐、音效、语音四个滑条，50 是默认；默认值按离线测出来的响度配平，语音和普通音效差不多响，音乐垫在下面，球员说话时音乐自动压低'], ['动作演示', '选人界面右侧的运球、上篮动作和必杀技都能点，用这名球员本人演示']]) +
         g('精彩回放与特写（设置 → 显示 里可关）', [['特写', '精彩瞬间镜头推近；越精彩推得越近、停得越久'], ['回放', '每个回合里最精彩的一球，等进球画面播完再切入慢放；播满 ' + REPLAY_MIN + ' 秒后，按键盘任意键、手柄任意按钮或点画面跳过'], ['精彩度', '按档位打分，再加分：隔扣、花式扣、钉板、完美时机、晃倒、晃倒后得分、关键球、致胜球、超远三分']]) +
         g('进攻节奏博弈（对电脑）', [['电脑会记你的打法', '电脑会记住你最近几回合靠什么得分（背打转身、背打勾手、突破、三分、后撤步、中投），下回合可能提前针对：防背身转身就退一步等你转、防突破就退后放投、防三分就贴身。它猜中了很难打，猜错了反而更好打，换打法就能反制'], ['看防守反应', '你做完一个动作，电脑会选择：扑上来（压低身体、举手贴近）、后撤（退一步防突破）或者不动'], ['它扑上来', '重心在前、转身慢，这时变向或直接突破最容易过'], ['它后撤', '给出了投篮空间，接着投'], ['常用骗法', '犹豫步 / 内外晃引它后撤再投；后撤步引它扑出来再突破。投射好的人，电脑更愿意扑，防守好的电脑更常选不动']]);
@@ -1243,6 +1252,7 @@
   $('btn-hz').addEventListener('click', () => { G.vopt.hz = G.vopt.hz === false; saveV(); });
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
+  $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
@@ -1888,7 +1898,9 @@
       el.classList.toggle('low', gc <= 10);
     }
     const teamOff = t3 && !!local && local.tm === G.off;
-    show('notice', G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
+    const pc = t3 && local && G.poss && G.vopt.poss !== 'off' && G.phase === 'live' && !G.replay?.view ? possMark(G.poss, local.tm) : null;
+    show('poss', !!pc);
+    show('notice', !pc && G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
     $('notice').classList.toggle('ping', G.time - (G.clearPing || -9) < 0.45);
     if (train && frameN % 12 === 0) {
       const S = TR.stats, DRs = GM.drillOf() && TR.dr && TR.dr.st, t = DRs ? drillBar(GM.drillOf(), DRs) : TR.role === 'def' ? '自由训练 · 练防守 · 电脑得分 <b>' + G.score[1] + '</b>' : '自由训练 · 出手 <b>' + S.n + '</b> 命中 <b>' + S.made + '</b> 命中率 <b>' + (S.n ? Math.round((S.made / S.n) * 100) + '%' : '—') + '</b>';
@@ -1910,8 +1922,8 @@
       const passing = t3 && local && off ? offBall ? hasPad
         ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
         : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
-        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地　<b>按住 B</b> 手递手　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（按住 = 外弹）'
-        : '　<b>K</b> 传球　<b>按住 K</b> 传切　<b>L</b> 击地　<b>按住 L</b> 手递手　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
+        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（按住 = 外弹）'
+        : '　<b>K</b> 传球　<b>按住 K</b> 传切　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
       const alleyHelp = t3 ? '　空接接球自动终结' : '';
       const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
       $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
@@ -1948,6 +1960,21 @@
     shotCard();
     if (G.phase === 'over' && !overShown && G.phaseT > 1.6) { overShown = true; showOver(); }
     if (G.phase !== 'over') overShown = false;
+  }
+  // 3V3 球权转换标记：和"先把球带出三分线"同一位置，丢球红色、得球蓝色；显示 → 球权提示 可关
+  let possKey = '';
+  function possMark(P, myTm) {
+    const age = G.time - P.t;
+    if (!(age >= 0 && age < 1.6)) return null;
+    const el = $('poss'), key = P.t + '|' + P.tm;
+    if (key !== possKey) {
+      possKey = key;
+      el.className = P.tm === myTm ? 'gain' : 'lost';
+      el.textContent = '球权转换';
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    }
+    el.classList.toggle('out', age > 1.3);
+    return el;
   }
   // ---------- 结算面板（参考赛况台：Box / 9-Cat / 11-Cat，可叠加高阶数据与高亮） ----------
   const BX = { view: 'box', adv: false, heat: true };
@@ -2843,6 +2870,6 @@
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
   }
-  const fontReady = document.fonts && document.fonts.load ? Promise.race([document.fonts.load("12px 'Fusion Pixel 12px Proportional SC'", 'PIXEL 像素斗牛'), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
+  const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   fontReady.then(boot, boot);
 })();

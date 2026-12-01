@@ -148,6 +148,7 @@
     // —— 上篮扣篮 ——
     ['layTi', 'lay', '上篮出手时机', 0.34, 0.2, 0.6, 0.01, '秒：起跳后到完美出手点'],
     ['floTi', 'lay', '抛投出手时机', 0.26, 0.15, 0.5, 0.01, '秒'],
+    ['layVh', 'lay', '上篮 球飞行水平速度上限', 4.5, 2.5, 10, 0.1, '米/秒：离筐远的上篮放慢水平速度、加长飞行，弧线抬高'],
     ['sP0', 'lay', '侧面上篮 基础概率', 0.18, 0, 1, 0.01, '概率：任何上篮选侧面出手的底数'],
     ['sPWing', 'lay', '侧面上篮 侧翼加成', 0.3, 0, 1, 0.01, '概率：从侧翼（偏离中线 >31°）切入时加'],
     ['sPBase', 'lay', '侧面上篮 底线加成', 0.15, 0, 1, 0.01, '概率：沿底线切入时加'],
@@ -2132,7 +2133,7 @@
     if (G.mode !== 'demo') applyMatchKits(G.players);
     if (o.cpuD && G.players[1].ctrl === 'cpu') G.players[1].D = o.cpuD; // 斗牛之王：逐关递增的电脑难度
     G.ball = { x: 0, y: 4, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: 0, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
-    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.learn = {}; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
+    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.learn = {}; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
     G.stats = [newStats(), newStats()];
     fxReset();
     G.state = 'play';
@@ -2659,7 +2660,7 @@
   // sc：进攻时间门槛（秒），默认 5；V4.2 布伦森专属技能用 K.brClutch（5V5：第四节关键时刻 或 进攻时间 ≤ sc）
   function isClutch(sc) { const S = sc || 5; if (G.mode === 't5') return (G.h5 && G.h5.clutch ? G.h5.clutch() : false) || (sc ? G.shotClock <= S : !(G.h5 && G.h5.clutch) && G.shotClock <= 5); return (CFG.shotClock > 0 && CFG.shotClock < 90 && G.shotClock <= S) || G.score[0] >= G.target - 2 || G.score[1] >= G.target - 2 || G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24); }
   // 胜负：先到目标分且领先 2 分才算赢；限时赛时间到领先方赢，平分进加时（下一球定胜负）
-  function winsWith(id, add) { if (G.mode === 'train') return false; if (G.mode === 't3') return !G.needClear && G.score[TM(G.players[id])] + add >= G.target; const a = G.score[id] + add, b = G.score[1 - id]; if (G.sd) return add > 0 && a > b; return a >= G.target && a - b >= 2; }
+  function winsWith(id, add) { if (G.mode === 'train') return false; const t3 = G.mode === 't3', me = t3 ? TM(G.players[id]) : id; if (t3 && G.needClear) return false; const a = G.score[me] + add, b = G.score[1 - me]; if (t3) return a >= G.target && a - b >= 2; if (G.sd) return add > 0 && a > b; return a >= G.target && a - b >= 2; }
   function winnerNow() {
     for (const i of [0, 1]) if (G.score[i] >= G.target && G.score[i] - G.score[1 - i] >= 2) return i;
     if ((G.sd || (G.glen > 0 && G.gclock <= 0)) && G.score[0] !== G.score[1]) return G.score[0] > G.score[1] ? 0 : 1;
@@ -3899,7 +3900,7 @@
     if (a.alley) info.reason = '自动终结，命中率 ' + Math.round(prob * 100) + '%';
     const air = !made && ae > 0.85 && kind !== 'lay';
     const ARCF = { low: 0.86, mid: 1, high: 1.12 }[arcOf(pl)] || 1;
-    const T = kind === 'lay' ? (V.floater ? 0.72 : 0.34) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
+    const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / Math.max(1, K.layVh))) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
     let tx = HOOP.x, ty = HOOP.y, tz = HOOP.z + 0.02;
     const glass = kind === 'lay' && a.v === 'normal' && a.sty === 'glass' && !a.cv;
     const MK = made ? makeStyle(pl, kind, V, green, d, c, glass) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass) : null;
@@ -4363,6 +4364,15 @@
       : (pl.ctrl !== 'cpu' || (teamPlay() && G.players.some((p) => p.ctrl !== 'cpu' && TM(p) === team)));
     if (own && PH.audio) PH.audio.play('rebound');
   }
+  // 3V3 球权转换提示：记下转换（联机同步 G.poss），丢球的一方听到提示音；标记和地面光环由 main.js / render.js 按本机队伍画
+  function possCue(pl, why) {
+    const tm = TM(pl);
+    G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
+    if (why === 'int') return;   // 截传已有好 / 坏两种音效
+    audioSink?.('poss', tm);
+    const local = G.players.find((p) => p.ring);
+    if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
+  }
   function pickup(pl, reason) {
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
@@ -4397,6 +4407,7 @@
         pl.prev.a1 = held.a1; pl.prev.a2 = held.a2;
       }
     }
+    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : 'stl');
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
@@ -8580,7 +8591,7 @@
     G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.clkTick = 99;
     G.fb = 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
-    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
+    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
     G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.learn = {}; G.hz = players.map(() => ({})); G.stats = players.map(newStats);
     G.illId = -1; G.needClear = false; G.off = 0; G.phase = 'live'; G.phaseT = 0; G.shotClock = CFG.shotClock; G.camK = 0; G.focus = G.focus || { cx: 0, cy: 0 };
     fxReset(); G.h5 = o.hooks || null; G.state = 'play';
@@ -9439,6 +9450,7 @@
     dkTgtMin: ['扣篮 起跳目标下限', '越大扣篮目标起跳点至少越远离筐；米'],
     layTi: ['上篮 最佳出手延迟', '越大上篮起跳后越晚到最佳出手点；秒'],
     floTi: ['抛投 最佳出手延迟', '越大抛投起跳后越晚到最佳出手点；秒'],
+    layVh: ['上篮 球速上限', '越大离筐远的上篮飞得越快、弧线越平；越小弧线越高；米/秒'],
     sP0: ['侧面上篮 基础概率', '越大普通上篮越常选择侧面出手；概率基数'],
     sPWing: ['侧面上篮 侧翼概率加成', '越大侧翼切入越常选择侧面出手；概率加成'],
     sPBase: ['侧面上篮 底线概率加成', '越大底线切入越常选择侧面出手；概率加成'],

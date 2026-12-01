@@ -51,7 +51,7 @@
     ctx.opts.format = format; ctx.opts.opponent = online ? 'online' : format === 'duel' && PH.input.pads().length >= 2 ? '2p' : 'cpu';
     previous = online ? 'lobby' : returnView; synced.clear(); remoteMembers = []; ctx.redraw(); go('select');
   }
-  function capacity() { return ctx.opts.format === 't3' ? 1 + ctx.lobby.filter((s, i) => i !== 0 && s.role === 'waiting').length : 2; }
+  function capacity() { return ctx.opts.format === 't3' ? Math.min(6, 1 + ctx.lobby.filter((s) => s.role === 'waiting').length) : 2; }
   function publish() {
     if (ctx.room.role !== 'host' || !ctx.room.code || ctx.room.active) return;
     const code = ctx.room.code;
