@@ -2211,9 +2211,7 @@
   }
   function staminaOn(p, G, replay) {
     if (replay || G.intro || G.vopt?.stamina === false || p.off || p.dummy) return false;
-    if (G.mode !== 't3') return G.mode === 'cpu' || G.mode === '2p' ? true : !!p.ring;
-    const h = G.ball.state === 'held' && G.players[G.ball.holder];
-    return !!h && (p === h || p.tm !== h.tm && p.opp === h);
+    return G.mode === 'cpu' || G.mode === '2p' ? true : !!p.ring;
   }
   function playerStamina(p, y, x, G) {
     stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, 'g' + p.id, G.time);
