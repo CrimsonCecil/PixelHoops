@@ -429,7 +429,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -1409,7 +1409,7 @@
       el.classList.toggle('tk', pl.tkOn > 0);
       if (el._h !== html) { el._h = html; el.innerHTML = html; }
     }
-    if (screen === 'play') fitBadgePops('pc', 'bcol');
+    if (screen === 'play') { fitBadgePops('pc', 'bcol'); fitBadgePops('pc', 'scol'); }
     pcards5();
   }
   // V3.9g 5V5 信息卡：左上 = 我当前控制的球员，右上 = 他的直接对位（进攻时防我的人，防守时我防的人；没有就取最近的对手）
@@ -1824,6 +1824,20 @@
     }
     for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }
   }
+  // 数据大字反馈：信息卡下方弹「图标 +N」，约 1.8 秒
+  const SPK = { pts: '分', reb: '板', ast: '助', stl: '断', blk: '帽' }, sEls = new Map();
+  function spops() {
+    const L = (G.spops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
+    for (const x of L) {
+      const pl = G.players[x.pid], me = G.players[localSlot], col = pl && $('scol' + (G.mode === 't3' ? +(!!me && pl.tm !== me.tm) : x.pid));
+      if (!col || !SPK[x.k]) continue;
+      const id = x.pid + x.k + x.t0.toFixed(3); live.add(id);
+      let el = sEls.get(id);
+      if (!el) { el = document.createElement('div'); el.className = 'spop k-' + x.k; el.innerHTML = '<i>' + SPK[x.k] + '</i><b>+' + x.n + '</b>'; col.appendChild(el); sEls.set(id, el); }
+      el.classList.toggle('out', G.time - x.t0 > 1.5);
+    }
+    for (const [id, el] of sEls) if (!live.has(id)) { el.remove(); sEls.delete(id); }
+  }
   // V3.9h 5V5 徽章弹出：按球员所属队放左右两列，芯片前带名字
   const bEls5 = new Map();
   function bpops5() {
@@ -1870,7 +1884,7 @@
     if (screen !== 'play') { for (const d of fpool) d.style.display = 'none'; return; }
     const train = G.mode === 'train', t3 = G.mode === 't3', local = G.players[matchConfig ? localSlot : 0];
     if (frameN % 10 === 0) pcards();
-    bpops();
+    bpops(); spops();
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
