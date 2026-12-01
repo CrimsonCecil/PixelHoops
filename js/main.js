@@ -356,7 +356,7 @@
       '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
       '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
   }
-  const lobbySlotName = (i) => (i < 3 ? '主队' : '客队') + ' ' + (i % 3 + 1) + ' 号位';
+  const lobbySlotName = (i) => (i < 3 ? '蓝队' : '红队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
     const b = $('role3-' + i), role = lobby3[i].role;
     const joined = room.links.has(i), shown = !room.role && role === 'waiting' ? 'cpu' : role, label = joined ? '已加入' : lobbyRoles[shown];
@@ -410,7 +410,7 @@
   }
   [0, 1].forEach((side) => {
     const h = $(side ? 'lobby3-away' : 'lobby3-home').querySelector('h3');
-    h.insertAdjacentHTML(side ? 'afterbegin' : 'beforeend', '<button type="button" class="lobby3-rand" id="rand3-' + side + '" data-testid="lobby3-random-' + (side ? 'away' : 'home') + '" title="随机填满' + (side ? '客队' : '主队') + '三个位置" aria-label="' + (side ? '客队' : '主队') + '随机阵容">随机</button>');
+    h.insertAdjacentHTML(side ? 'afterbegin' : 'beforeend', '<button type="button" class="lobby3-rand" id="rand3-' + side + '" data-testid="lobby3-random-' + (side ? 'away' : 'home') + '" title="随机填满' + (side ? '红队' : '蓝队') + '三个位置" aria-label="' + (side ? '红队' : '蓝队') + '随机阵容">随机</button>');
     $('rand3-' + side).addEventListener('click', () => randomTeam3(side));
   });
   function menuStatus(text) {
@@ -759,7 +759,7 @@
     for (const id of ['menu', 'picker', 'pause', 'over', 'help', 'shotcard', 'trainbar', 'btn-panel', 'train']) show(id, false);
     show('hud', true); show('scorebar', true); show('touch', isTouch); show('tbpass', config.mode === 't3');
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
-    for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '客队' : '主队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
+    for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
   }
@@ -1360,7 +1360,7 @@
     }).join('');
     if (G.mode !== 't3' || !pl.tendency) return cells;
     const { accuracy, vision, passIQ } = pl.tendency;
-    return cells + [['传球', accuracy], ['视野', vision], ['传球智商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
+    return cells + [['传球', accuracy], ['视野', vision], ['传商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
   }
   // 信息卡专属技能：并在主宰条末尾的一块小图标（不单占一行），紫框就绪 / 金框可释放 / 灰底冷却 + 秒数 + 紫色回填；库里的蓄力格贴在图标底边
   function skRow(pl, is5) {
@@ -2042,7 +2042,7 @@
     let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
-      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + (t ? '客队' : '主队') + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
+      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + (t ? '红队' : '蓝队') + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
       for (const p of L) {
         h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em>MVP</em>' : '') + '</b><small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small></span></span></td>' +
           cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
@@ -2083,7 +2083,7 @@
   $('bx-bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.getAttribute('data-bv'), o = b.getAttribute('data-bo'); if (v) BX.view = v; if (o) BX[o] = !BX[o]; PH.audio.play('ui'); renderBox(); });
   function showOver() {
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
-    $('over-title').textContent = t3 ? (w ? '客队获胜' : '主队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
+    $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
