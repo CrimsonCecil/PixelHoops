@@ -563,8 +563,9 @@
     const k = inp.k3, s = T.k3[p.id] || (T.k3[p.id] = { prev: {} }), pv = s.prev, t = G.time, o = { ...inp };
     const press = (b) => k[b] && !pv[b];
     s.prev = { ...k };
-    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = s.aH = false; return o; }
+    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = s.aH = s.scrB = false; return o; }
     const fire = (kind, extra) => { o.pass = true; o.passKind = kind; Object.assign(o, extra); };
+    if (p.hasBall || G.off !== p.tm) s.scrB = false;   // 防守卡位 / 持球时就按住的 B 不算无球掩护：传球出手后得重新按
     if (p.hasBall) {
       s.cT = null;
       if (k.RB) {
@@ -604,7 +605,8 @@
         if (mate && go && go.p === p && go.to === h && t < go.until && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, go: true }; A.float('传回来', p, '#9ef0ff', 2); }
       }
       if (T.pass) o.a1 = false;   // 球在传的路上不起跳（双击 Y 空接后传球人别跟着跳）
-      if (k.B && (mate || !h)) o.screen = true;   // 球在空中也保持掩护
+      if (press('B')) s.scrB = true; else if (!k.B) s.scrB = false;
+      if (k.B && s.scrB && (mate || !h)) o.screen = true;   // 球在空中也保持掩护
       if (!mate) return o;
       o.a1 = o.a2 = false;
       if (press('A')) o.pass = true;
