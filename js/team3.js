@@ -113,7 +113,7 @@
     matchups();
     for (const [d, o] of T.marks) { d.x = o.x * 0.9; d.y = o.y + 1.15; }
     restoreMarks();
-    A.banner(message || '弧顶交换球', GM.TEAMS[team].name + '球权', GM.TEAMS[team].css, 0.9);
+    A.banner(message || '弧顶交换球', GM.TEAMS[team].name + '球权', GM.TEAMS[team].css, 0.9); if (G.banner) G.banner.tm = team;
     A.checkBall([...T.marks].find(([, o]) => o === h)?.[0] || def[0], h);
   }
   function lost(by, text, receiving) {
@@ -133,7 +133,7 @@
     const beat = T.replay && G.vopt.replay && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
     G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
     if (G.score[tm] >= G.target) G.winner = tm;
-    A.banner(name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分', p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
+    A.banner(name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分', p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat); if (G.banner) G.banner.tm = tm;
   }
   function gotBall(p, change, wasShot) {
     if (T.pass?.to !== p) { p.b5in = null; p.catchT = null; }

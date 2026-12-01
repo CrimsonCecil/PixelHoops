@@ -351,7 +351,7 @@
     if (opts.format !== 't3' || !a) { el.innerHTML = ''; delete el.dataset.k; return; }
     const me = lobbyMe(), k = a.key + ':' + inlineSlot + ':' + me;
     if (el.dataset.k === k) return;
-    el.dataset.k = k; el.dataset.side = (inlineSlot < 3 ? 0 : 1) === me ? 'home' : 'away';
+    el.dataset.k = k; el.dataset.side = inlineSlot < 3 ? 'home' : 'away';
     el.innerHTML = '<div class="l3c-id"><small>' + lobbySlotName(inlineSlot) + '</small><span class="l3c-name"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><b>' + a.full + '</b></span><span class="l3c-sub">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span></div>' +
       '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
       '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
@@ -766,6 +766,7 @@
     for (const id of ['menu', 'picker', 'pause', 'over', 'help', 'shotcard', 'trainbar', 'btn-panel', 'train']) show(id, false);
     show('hud', true); show('scorebar', true); show('touch', isTouch); show('tbpass', config.mode === 't3');
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
+    $('scorebar').classList.toggle('me1', config.mode === 't3' && t3Me() === 1);
     for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? sideLabel(i, t3Me()) : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
@@ -970,6 +971,7 @@
     panelOpen = tr && !narrow(); show('train', panelOpen); stage.classList.toggle('panel', panelOpen); camShift();
     if (tr) { trTab = 'dummy'; buildPanel(); }
     const p = G.players;
+    $('scorebar').classList.remove('me1');
     scoreboardName(0, (opts.mode === '2p' ? '玩家 1 · ' : '你 · ') + p[0].arch.name);
     scoreboardName(1, (kg ? '第 ' + (KR.stage + 1) + ' 关 · ' : opts.mode === '2p' ? '玩家 2 · ' : '电脑 · ') + p[1].arch.name);
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
@@ -1938,7 +1940,8 @@
       d.style.left = Math.max(40, Math.min(R.W - 40, p.x)) * scale + 'px'; d.style.top = Math.min(R.H - 6, p.y + 0.45 * p.s + 10) * scale + 'px';
     }
     drawFloats();
-    const b = !foulWipe && G.banner, be = $('banner');
+    let b = !foulWipe && G.banner; const be = $('banner');
+    if (b && G.mode === 't3' && b.tm != null) { const me = t3Me(); b = { ...b, sub: (b.sub || '').replace(GM.TEAMS[b.tm].name, sideLabel(b.tm, me)), color: GM.TEAMS[b.tm === me ? 0 : 1].css }; }
     if (b) { if (be.classList.contains('hidden') || be.firstElementChild.textContent !== b.text) { be.classList.remove('hidden'); be.style.animation = 'none'; void be.offsetWidth; be.style.animation = ''; } be.firstElementChild.textContent = b.text; be.firstElementChild.style.color = b.color; be.lastElementChild.textContent = /^入场/.test(b.sub || '') ? '' : b.sub; be.lastElementChild.style.display = !b.sub || /^入场/.test(b.sub) ? 'none' : ''; be.style.borderLeftColor = b.color; be.classList.toggle('top', !!b.top); }
     else be.classList.add('hidden');
     const hr = G.hero, he = $('hero');
@@ -2075,7 +2078,8 @@
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
     $('over-title').textContent = t3 ? sideLabel(w, t3Me()) + '获胜' : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === (t3 ? t3Me() : 0) ? 'var(--blue)' : 'var(--red)';
-    $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
+    const flip = t3 && t3Me() === 1;
+    $('over-score').innerHTML = '<span class="' + (flip ? 'r' : 'b') + '">' + G.score[0] + '</span> : <span class="' + (flip ? 'b' : 'r') + '">' + G.score[1] + '</span>';
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
     BX.view = 'box'; renderBox();
