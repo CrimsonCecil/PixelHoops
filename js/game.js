@@ -5293,7 +5293,9 @@
     const vx = bx * Hh - sx, vy = by * Hh - sy, vz = bz * Hh - sz, r = Math.hypot(vx, vy, vz) || 1;
     const ua = 0.28 * Hh, fa = 0.26 * Hh, rc = Math.min(r, (ua + fa) * 0.98);
     const e = Math.acos(clamp((rc * rc - ua * ua - fa * fa) / (2 * ua * fa), -1, 1));
-    const q = clamp(Math.atan2(side * vx, Math.hypot(vy, vz)), -0.55, 1.2), p = Math.atan2(vy, -vz) - e * 0.5;
+    const q = clamp(Math.atan2(side * vx, Math.hypot(vy, vz)), -0.55, 1.2);
+    // 肩关节活动范围：上举最多略过头顶，后摆最多约 50°；目标在身后且高过肩（背身补扣、抢板）时手停在头顶，不再绕到脑后；低于肩时最多后摆
+    const d = Math.atan2(vy, -vz); let p = d - e * 0.5; if (d < -Math.PI / 2) p += 2 * Math.PI; p = clamp(p, -0.9, 3.15);
     if (side > 0) { T.aRp = p; T.aRq = q; T.aRe = e; } else { T.aLp = p; T.aLq = q; T.aLe = e; }
   }
   // 胸前合球：大臂外撑（手肘朝外），小臂横向内收，双手夹住球的两侧
@@ -6766,8 +6768,8 @@
     for (const n of ['reachL', 'reachR']) if (T[n] == null && P[n] != null && P[n] !== 1) T[n] = 1;
     for (const n in T) {
       if (n.startsWith('foot') || pl.stance && pl.anim === 'def' && T.crab && /^(crab|lA|lB|lS|rA|rB|rS|bob)$/.test(n)) P[n] = T[n];
-      else if (postBlend) { let delta = T[n] - (P[n] || 0); if (n === 'aLp' || n === 'aRp') delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
-      else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], kq); }
+      else if (postBlend) { let delta = T[n] - (P[n] || 0); if ((n === 'aLp' || n === 'aRp') && !shHuman(T[n], P[n] || 0)) delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
+      else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], kq); }
     }
     dunkIK(pl);
     squash(pl, a, dt);
@@ -6900,6 +6902,8 @@
     for (const n in P) o[n] = lerp(o[n] ?? 0, P[n], k);
     return o;
   }
+  // 两个肩角都在人体活动范围内（后摆 ~-1.2 到略过头顶 ~3.4）时直接插值：最短路径会让手从头顶绕到脑后再垂下
+  const shHuman = (a, b) => a > -1.2 && a < 3.4 && b > -1.2 && b < 3.4;
   function poseTarget(pl) {
     const T = { tilt: 0, lean: 0.06, lA: 0.12, lB: 0.25, lS: 0.06, rA: 0.12, rB: 0.25, rS: 0.06, aLp: 0.15, aLq: 0.14, aLe: 0.35, aRp: 0.15, aRq: 0.14, aRe: 0.35 };
     const wag = G.phase === 'check' && G.chk?.wag;
