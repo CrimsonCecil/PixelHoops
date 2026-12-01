@@ -562,11 +562,12 @@
       if (press('A')) { fire('chest'); s.aT = t; s.aH = false; }
       if (s.aT != null && k.A && t - s.aT > HOLD3 - 0.01) s.aH = true;   // 运球动作把传球缓住时，按满时长就算传切
       if (press('B')) {
+        s.aT = null;   // 换成 B 传就不是传切
         const to = target(p, inp).p;
         if (to && dist(p, to) < 2.2) { fire('chest', { to }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
       }
-      if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = null; } else s.yT = t; }
-      if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = null; }
+      if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t; }
+      if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = s.aT = null; }
       if (press('LB')) callPick(p);
       return o;
     }
