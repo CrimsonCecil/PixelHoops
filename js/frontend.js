@@ -154,7 +154,7 @@
         <nav class="front-home-nav" aria-label="游玩模式"><div class="front-entries"><button id="front-solo" data-testid="home-solo"><b>本地开打</b><em aria-hidden="true">↗</em></button><button id="front-online" data-testid="home-online"><b>在线对战</b><em aria-hidden="true">↗</em></button></div>
         <div class="front-home-sub"><button class="front-home-train" data-home-format="train" data-testid="home-train"><b>自由训练</b><em aria-hidden="true">↗</em></button>
         <div class="front-tools"><button data-tool="help"><span aria-hidden="true">?</span>操作说明</button><button data-tool="set"><span aria-hidden="true">⚙</span>设置</button></div></div></nav>
-        <button id="front-quit" class="front-quit" data-testid="home-quit"><span aria-hidden="true">⏻</span>退出游戏</button>
+        <button id="front-quit" class="front-quit" data-testid="home-quit" aria-label="退出游戏" title="退出游戏"><span aria-hidden="true">✕</span></button>
         <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
       <section class="front-page front-solo" data-view-panel="solo"><header><button data-home>← 主页</button></header>
