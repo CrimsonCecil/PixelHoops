@@ -377,7 +377,7 @@
     b.z = A.passHeight(kind, P.z, end, kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration * P.duration / 8), u);
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
-    if (u > 0.12) {
+    if (s > 0.12) {   // 截传窗口按球走过的路程算（球先快后慢）
       const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && b.z <= p.z + p.h + 0.35), b);
       const reach = d && A.passReach(d, from, kind);
       if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
