@@ -1819,7 +1819,7 @@
   function spops() {
     const L = (G.spops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
     for (const x of L) {
-      const pl = G.players[x.pid], col = pl && $('scol' + (G.mode === 't3' ? pl.tm : x.pid));
+      const pl = G.players[x.pid], me = G.players[localSlot], col = pl && $('scol' + (G.mode === 't3' ? +(!!me && pl.tm !== me.tm) : x.pid));
       if (!col || !SPK[x.k]) continue;
       const id = x.pid + x.k + x.t0.toFixed(3); live.add(id);
       let el = sEls.get(id);
