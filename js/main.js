@@ -1819,7 +1819,7 @@
       if (!col) continue;
       const id = x.pid + x.key + x.t0.toFixed(3); live.add(id);
       let el = bEls.get(id);
-      if (!el) { el = document.createElement('div'); const b = bTier(x); el.className = 'bchip tr' + b.t; el.innerHTML = bHex(x.key, b.t) + '<span>' + (t3 ? '<small>' + pl.arch.name + '</small>' : '') + b.n + '</span>'; col.appendChild(el); bEls.set(id, el); }
+      if (!el) { el = document.createElement('div'); const b = bTier(x); el.className = 'bchip tr' + b.t; el.innerHTML = (t3 ? '<em class="btab">' + pl.arch.name + '</em>' : '') + bHex(x.key, b.t) + '<span>' + b.n + '</span>'; col.appendChild(el); bEls.set(id, el); }
       el.classList.toggle('out', G.time - x.t0 > 1.5);
     }
     for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }
