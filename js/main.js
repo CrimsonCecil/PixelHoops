@@ -377,7 +377,7 @@
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
     team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button></div>');
-    $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
+    $('pick3-' + i).addEventListener('click', () => { inlineTarget(side, i); if (!room.role && inlineSlot === i) setHuman3(i); });
     $('role3-' + i).addEventListener('click', () => {
       const roles = Object.keys(lobbyRoles), next = !room.role ? (slot.role === 'human' ? 'cpu' : 'human') : roles[(roles.indexOf(slot.role) + 1) % roles.length];
       if (next === 'human') {
@@ -387,6 +387,13 @@
       slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
     });
   });
+  // 单机：点我方球员身体就直接换成由我控制（只在我所在的一队里换，不会把我换到对面）
+  function setHuman3(i) {
+    const prev = lobby3.findIndex((s) => s.role === 'human');
+    if (prev === i || (prev >= 0 && (prev < 3) !== (i < 3))) return;
+    if (prev >= 0) { lobby3[prev].role = 'cpu'; lobbySlotRole(prev); }
+    lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
+  }
   // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
   const LOBBY3_POS = ['后卫', '锋线', '内线'];
   function randomTeam3(side) {
