@@ -30,8 +30,8 @@ assert.match(render(false), /力量<i class="rating up">66<sup>↑5/);
 assert.match(render(true), /三分<i class="rating dn">82<sup>↓5/);
 
 G.mode = 't3';
-assert.deepEqual(names(render(true)), ['三分', '中投', '扣篮', '上篮', '控球', '速度', '传球', '视野', '传球智商']);
-assert.deepEqual(names(render(false)), ['外防', '内防', '抢断', '盖帽', '后板', '速度', '传球', '视野', '传球智商']);
+assert.deepEqual(names(render(true)), ['三分', '中投', '扣篮', '上篮', '控球', '速度', '传球', '视野', '传商']);
+assert.deepEqual(names(render(false)), ['外防', '内防', '抢断', '盖帽', '后板', '速度', '传球', '视野', '传商']);
 G.mode = 't5';
 assert.match(render(true, true), /传球<i class="rating">95/);
 assert.match(render(false, true), /协防<i class="rating">91/);

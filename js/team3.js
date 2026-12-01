@@ -125,11 +125,11 @@
   function score(p, pts, kind, name) {
     const tm = p.tm;
     G.score[tm] += pts;
-    G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts;
+    G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
     const pass = T.lastPass, gain = GM.K.aiPlMake * pts / 2;
     learn(p, p.m3on, gain);
     if (pass?.to === p && G.time - pass.at < 4 && Math.floor((p.drib || 0) / Math.PI) <= 2 && p.lastMoveT <= pass.at) {
-      G.stats[pass.from.id].ast++;
+      G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
     T.lastPass = null;
@@ -570,7 +570,7 @@
         P.int = first;
         if (A.rnd() < first.ch) {
           const local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
-          G.stats[d.id].stl++; G.stats[from.id].tov++; learn(from, from.m3on, -GM.K.aiPlTurn);
+          G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); learn(from, from.m3on, -GM.K.aiPlTurn);
           A.passIntercept(d, local ? local.tm : null);
           A.pickup(d, 'intercept'); A.float('抢断传球', d, '#7dff8a', 1); A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen'); return;
         }

@@ -40,8 +40,10 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
     </div>
     <div id="trainbar" class="scoreboard hidden"></div>
     <div id="notice" class="hidden">先把球带出三分线</div>
+    <div id="poss" class="hidden" data-testid="poss-cue"></div>
     <div id="hint"></div>
     <div id="bpops" data-testid="badge-pops"><div class="bcol p0" id="bcol0"></div><div class="bcol p1" id="bcol1"></div></div>
+    <div id="spops" data-testid="stat-pops"><div class="scol p0" id="scol0"></div><div class="scol p1" id="scol1"></div></div>
     <div id="pc0" class="pcard p0" data-testid="pcard-0"></div>
     <div id="pc1" class="pcard p1" data-testid="pcard-1"></div>
     <div id="topbtns">
@@ -138,10 +140,10 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
         <div class="lobby3-head"><h2 id="lobby3-title">半场阵容</h2><span>每队 3 人</span></div>
         <div class="lobby3-clash" aria-hidden="true"><i></i><b>VS</b></div>
         <div class="lobby3-teams">
-          <div class="lobby3-team" id="lobby3-home"><h3>主队</h3></div>
-          <div class="lobby3-team" id="lobby3-away"><h3>客队</h3></div>
+          <div class="lobby3-team" id="lobby3-home"><h3>蓝队</h3></div>
+          <div class="lobby3-team" id="lobby3-away"><h3>红队</h3></div>
         </div>
-        <div class="lobby3-card" id="lobby3-card" data-testid="lobby3-card" aria-live="polite"></div>
+        <div class="lobby3-bar"><div class="lobby3-card" id="lobby3-card" data-testid="lobby3-card" aria-live="polite"></div><div class="lobby3-start" id="lobby3-start"></div></div>
       </section>
       <section id="lobbyK" class="hidden" data-testid="king-ladder">
         <div class="lk-head"><span id="lk-lives"></span><button id="lk-quit" class="hidden" data-testid="king-quit">放弃进度</button></div>
@@ -268,6 +270,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
         <button id="btn-hz" data-testid="btn-hz">热区显示 开</button>
         <button id="btn-stamina" data-testid="btn-stamina">体力条 开</button>
         <button id="btn-arrow" data-testid="btn-arrow">操作箭头 开</button>
+        <button id="btn-poss" data-testid="btn-poss">球权提示 开</button>
         <button id="btn-netstat" data-testid="btn-netstat">帧数与延迟 开</button>
         <button id="btn-fs" data-testid="btn-fs">自动全屏 开</button>
         <button class="primary" data-back="1" data-testid="set-back-disp">返回</button>

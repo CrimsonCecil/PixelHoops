@@ -63,16 +63,16 @@
   // ---------- 球员选择 ----------
   const A99 = (v) => Math.round(v * 99);
   const FIG_STATS = [['three','三分'],['mid','中投'],['lay','上篮'],['dunk','跑扣'],['hnd','控球'],['spd','速度'],['def','防守'],['str','力量']];
-  function portrait(cv, a, team) {
+  function portrait(cv, a, team, pl) {
     const c = cv.getContext('2d'), W = cv.width, k = W / 32;
     c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, cv.height);
-    const look = GM.lookOf(a), T = team || GM.TEAMS[0];
+    const look = GM.lookOf(a), T = pl ? { jersey: pl.col.jersey[1], trim: pl.col.trim, num: pl.col.jerseyInk } : GM.kitFor(a, false, team || GM.TEAMS[0]);
     const shoulder = look.body ? look.body.shoulder : 1;
     const sw = Math.min(31, 24 * shoulder) * k, neck = Math.min(12, 7.5 * shoulder) * k;
     c.fillStyle = T.jersey; c.fillRect(Math.round((W - sw) / 2), Math.round(26 * k), Math.round(sw), Math.round(6 * k));
     c.fillStyle = T.trim; c.fillRect(Math.round((W - neck) / 2 - k), Math.round(25 * k), Math.round(neck + 2 * k), Math.round(4 * k));
     c.fillStyle = look.skin[0]; c.fillRect(Math.round((W - neck) / 2), Math.round(20 * k), Math.round(neck), Math.round(7 * k));
-    c.fillStyle = T.trim; c.font = 'bold ' + Math.round(3.6 * k) + 'px monospace'; c.textAlign = 'center';
+    c.fillStyle = T.num || T.trim; c.font = 'bold ' + Math.round(3.6 * k) + 'px monospace'; c.textAlign = 'center';
     c.fillText(String(a.num == null ? '' : a.num), W / 2, 31.6 * k);
     const eyeY = R.drawHead(c, look, W / 2, 14 * k, 17 * k, -Math.PI / 2) / k;
     return { eyeY };
@@ -356,7 +356,7 @@
       '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
       '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
   }
-  const lobbySlotName = (i) => (i < 3 ? '主队' : '客队') + ' ' + (i % 3 + 1) + ' 号位';
+  const lobbySlotName = (i) => (i < 3 ? '蓝队' : '红队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
     const b = $('role3-' + i), role = lobby3[i].role;
     const joined = room.links.has(i), shown = !room.role && role === 'waiting' ? 'cpu' : role, label = joined ? '已加入' : lobbyRoles[shown];
@@ -377,7 +377,7 @@
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
     team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button></div>');
-    $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
+    $('pick3-' + i).addEventListener('click', () => { inlineTarget(side, i); if (!room.role && inlineSlot === i) setHuman3(i); });
     $('role3-' + i).addEventListener('click', () => {
       const roles = Object.keys(lobbyRoles), next = !room.role ? (slot.role === 'human' ? 'cpu' : 'human') : roles[(roles.indexOf(slot.role) + 1) % roles.length];
       if (next === 'human') {
@@ -387,6 +387,13 @@
       slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
     });
   });
+  // 单机：点我方球员身体就直接换成由我控制（只在我所在的一队里换，不会把我换到对面）
+  function setHuman3(i) {
+    const prev = lobby3.findIndex((s) => s.role === 'human');
+    if (prev === i || (prev >= 0 && (prev < 3) !== (i < 3))) return;
+    if (prev >= 0) { lobby3[prev].role = lobby3[i].role === 'waiting' ? 'waiting' : 'cpu'; lobbySlotRole(prev); }
+    lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
+  }
   // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
   const LOBBY3_POS = ['后卫', '锋线', '内线'];
   function randomTeam3(side) {
@@ -403,7 +410,7 @@
   }
   [0, 1].forEach((side) => {
     const h = $(side ? 'lobby3-away' : 'lobby3-home').querySelector('h3');
-    h.insertAdjacentHTML(side ? 'afterbegin' : 'beforeend', '<button type="button" class="lobby3-rand" id="rand3-' + side + '" data-testid="lobby3-random-' + (side ? 'away' : 'home') + '" title="随机填满' + (side ? '客队' : '主队') + '三个位置" aria-label="' + (side ? '客队' : '主队') + '随机阵容">随机</button>');
+    h.insertAdjacentHTML(side ? 'afterbegin' : 'beforeend', '<button type="button" class="lobby3-rand" id="rand3-' + side + '" data-testid="lobby3-random-' + (side ? 'away' : 'home') + '" title="随机填满' + (side ? '红队' : '蓝队') + '三个位置" aria-label="' + (side ? '红队' : '蓝队') + '随机阵容">随机</button>');
     $('rand3-' + side).addEventListener('click', () => randomTeam3(side));
   });
   function menuStatus(text) {
@@ -421,8 +428,8 @@
     if (room.role === 'host' && room.code) menuStatus('公开房间 · ' + (1 + room.links.size) + ' 人在房间 · ' + (room.links.size ? '选好球星即可开始' : '等待球友加入'));
     else if (!room.role) menuStatus('');
   }
-  const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
+  const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -588,6 +595,7 @@
       if (type === 'play') PH.audio.play(name);
       else if (type === 'intercept') PH.audio.play(GM.t5.interceptionStyle(name, localTeam).sfx);
       else if (type === 'rebound') { if (name === localTeam) PH.audio.play('rebound'); }
+      else if (type === 'poss') { if (localTeam != null && name !== localTeam) PH.audio.play('possLost'); }
       else if (type === 'vo') PH.audio.vo(name, voice, mode);
     }
   }
@@ -670,8 +678,8 @@
     show('btn-start', !guest && (!online || room.role === 'host' && room.links.has(1)));
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
-    const startSlot = kg ? $('king-start') : $('menu').querySelector('.menu-actions');
-    if ($('btn-start').parentElement !== startSlot) startSlot.prepend($('btn-start'));
+    const startSlot = kg ? $('king-start') : t3 ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
+    if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-wait'); if (gw) $('btn-start').after(gw); }
     show('king-start', kg);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
     for (const id of ['row-teams', 'row-side']) $(id).classList.toggle('hidden', !t5);
@@ -751,7 +759,7 @@
     for (const id of ['menu', 'picker', 'pause', 'over', 'help', 'shotcard', 'trainbar', 'btn-panel', 'train']) show(id, false);
     show('hud', true); show('scorebar', true); show('touch', isTouch); show('tbpass', config.mode === 't3');
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
-    for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '客队' : '主队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
+    for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
   }
@@ -968,7 +976,7 @@
     $('pause').classList.toggle('inmenu', screen === 'menu');
     $('pause').querySelector('.panel').classList.toggle('wide-sub', v === 'rules');
     // 5V5 的显示设置只有球员信息（入场动画/投篮反馈/回放/特写/热区是 1V1/3V3 的）
-    for (const id of ['btn-intro', 'btn-fb', 'btn-replay', 'btn-close', 'btn-hz', 'btn-stamina', 'btn-arrow']) show(id, screen !== 'play5');
+    for (const id of ['btn-intro', 'btn-fb', 'btn-replay', 'btn-close', 'btn-hz', 'btn-stamina', 'btn-arrow', 'btn-poss']) show(id, screen !== 'play5');
     $('set-title').textContent = v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : v === 'cam5' ? '镜头' : '设置'; setLabels(); if (v === 'cam5') cam5Labels(); clearPf();
   }
   function setLabels() {
@@ -982,6 +990,7 @@
     $('btn-hz').textContent = '热区显示 ' + (G.vopt.hz !== false ? '开' : '关');
     $('btn-stamina').textContent = '体力条 ' + (G.vopt.stamina !== false ? '开' : '关');
     $('btn-arrow').textContent = '操作箭头 ' + (G.vopt.arrow !== false ? '开' : '关');
+    $('btn-poss').textContent = '球权提示 ' + (G.vopt.poss === 'off' ? '关' : '开');
     $('btn-netstat').textContent = '帧数与延迟 ' + (opts.netstat !== 'off' ? '开' : '关');
     $('btn-fs').textContent = '自动全屏 ' + (FS.on ? '开' : '关');
     $('btn-vo').textContent = '球员配音 ' + (PH.audio.voOn ? '开' : '关');
@@ -1152,7 +1161,7 @@
         g('主宰（信息卡下方的橙色条）', [['怎么攒', '进球、完美出手、晃倒/晃晕、盖帽、抢断、强干扰逼铁、抢篮板都会涨；被打进、失误、被盖、被晃会掉；不打球时缓慢回落'], ['以弱胜强', '总评越低攒得越快（最多 1.5 倍），球星攒得慢'], ['满了自动进入', '持续 24 秒（参考 2K 的主宰）：全部属性 +5，自己最强那一类再 +20（封顶 99），体力消耗 -30%。左上角信息卡会变橙并列出加成，属性数字旁边的 +N 就是加了多少'], ['五种主宰', '按球员最强的一项自动决定：投篮（绿区 +40%、被干扰影响 -40%）/ 终结（上篮扣篮被盖 -50%、内线被干扰 -30%）/ 内线（每次顶人都能顶开、背打出手被干扰 -50%）/ 运球（晃人成功率 ×1.6、运球动作体力 -60%）/ 防守（盖帽抢断成功率 ×1.4、干扰 +30%）'], ['提前结束', '主宰中被对手得分、失误会缩短时间'], ['攻防都算', '防守端的盖帽、抢断、逼铁同样能攒满']]) +
         g('庆祝与配音', [['进球庆祝', '扣篮、三分、晃倒后得分、关键球一定会庆祝，其它进球随机；镜头拉近，进攻方按自己性格做动作，防守方抱头 / 叉腰 / 摊手'], ['球员配音', '扣篮、三分、晃人、盖帽、抢断、打铁、主宰、获胜都有台词，每人每类多条随机，风格按球员性格；设置里可以关'], ['声音说明', '配音是 AI 合成的不同声线，不是球员本人原声']]) +
         g('属性颜色', [['亮绿 90+', '顶级，带发光'], ['黄绿 80+', '优秀'], ['金黄 70+', '合格'], ['暗橙 60+', '偏弱'], ['暗红 60 以下', '短板']]) +
-        g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '默认不限；可选 3 / 5 / 10 分钟，只在比赛进行中走表。最后 10 秒每秒读秒，时间到鸣笛：球在空中等它落地（压哨球算），领先方获胜；平分进加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒滴一声，最后 3 秒更急'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
+        g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '默认不限；可选 3 / 5 / 10 分钟，只在比赛进行中走表。最后 10 秒每秒读秒，时间到鸣笛：球在空中等它落地（压哨球算），领先方获胜；平分进加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒滴一声，最后 3 秒更急'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。3V3 被抢断、被抢到篮板时会响一声提示，新持球人脚下出现光环，并标出“球权转换”（显示 → 球权提示 可换样式或关闭）。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
         g('声音（设置 → 声音）', [['音量', '总音量、音乐、音效、语音四个滑条，50 是默认；默认值按离线测出来的响度配平，语音和普通音效差不多响，音乐垫在下面，球员说话时音乐自动压低'], ['动作演示', '选人界面右侧的运球、上篮动作和必杀技都能点，用这名球员本人演示']]) +
         g('精彩回放与特写（设置 → 显示 里可关）', [['特写', '精彩瞬间镜头推近；越精彩推得越近、停得越久'], ['回放', '每个回合里最精彩的一球，等进球画面播完再切入慢放；播满 ' + REPLAY_MIN + ' 秒后，按键盘任意键、手柄任意按钮或点画面跳过'], ['精彩度', '按档位打分，再加分：隔扣、花式扣、钉板、完美时机、晃倒、晃倒后得分、关键球、致胜球、超远三分']]) +
         g('进攻节奏博弈（对电脑）', [['电脑会记你的打法', '电脑会记住你最近几回合靠什么得分（背打转身、背打勾手、突破、三分、后撤步、中投），下回合可能提前针对：防背身转身就退一步等你转、防突破就退后放投、防三分就贴身。它猜中了很难打，猜错了反而更好打，换打法就能反制'], ['看防守反应', '你做完一个动作，电脑会选择：扑上来（压低身体、举手贴近）、后撤（退一步防突破）或者不动'], ['它扑上来', '重心在前、转身慢，这时变向或直接突破最容易过'], ['它后撤', '给出了投篮空间，接着投'], ['常用骗法', '犹豫步 / 内外晃引它后撤再投；后撤步引它扑出来再突破。投射好的人，电脑更愿意扑，防守好的电脑更常选不动']]);
@@ -1243,6 +1252,7 @@
   $('btn-hz').addEventListener('click', () => { G.vopt.hz = G.vopt.hz === false; saveV(); });
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
+  $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
@@ -1350,7 +1360,7 @@
     }).join('');
     if (G.mode !== 't3' || !pl.tendency) return cells;
     const { accuracy, vision, passIQ } = pl.tendency;
-    return cells + [['传球', accuracy], ['视野', vision], ['传球智商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
+    return cells + [['传球', accuracy], ['视野', vision], ['传商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
   }
   // 信息卡专属技能：并在主宰条末尾的一块小图标（不单占一行），紫框就绪 / 金框可释放 / 灰底冷却 + 秒数 + 紫色回填；库里的蓄力格贴在图标底边
   function skRow(pl, is5) {
@@ -1399,7 +1409,7 @@
       el.classList.toggle('tk', pl.tkOn > 0);
       if (el._h !== html) { el._h = html; el.innerHTML = html; }
     }
-    if (screen === 'play') fitBadgePops('pc', 'bcol');
+    if (screen === 'play') { fitBadgePops('pc', 'bcol'); fitBadgePops('pc', 'scol'); }
     pcards5();
   }
   // V3.9g 5V5 信息卡：左上 = 我当前控制的球员，右上 = 他的直接对位（进攻时防我的人，防守时我防的人；没有就取最近的对手）
@@ -1814,6 +1824,20 @@
     }
     for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }
   }
+  // 数据大字反馈：信息卡下方弹「图标 +N」，约 1.8 秒
+  const SPK = { pts: '分', reb: '板', ast: '助', stl: '断', blk: '帽' }, sEls = new Map();
+  function spops() {
+    const L = (G.spops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
+    for (const x of L) {
+      const pl = G.players[x.pid], me = G.players[localSlot], col = pl && $('scol' + (G.mode === 't3' ? +(!!me && pl.tm !== me.tm) : x.pid));
+      if (!col || !SPK[x.k]) continue;
+      const id = x.pid + x.k + x.t0.toFixed(3); live.add(id);
+      let el = sEls.get(id);
+      if (!el) { el = document.createElement('div'); el.className = 'spop k-' + x.k; el.innerHTML = '<i>' + SPK[x.k] + '</i><b>+' + x.n + '</b>'; col.appendChild(el); sEls.set(id, el); }
+      el.classList.toggle('out', G.time - x.t0 > 1.5);
+    }
+    for (const [id, el] of sEls) if (!live.has(id)) { el.remove(); sEls.delete(id); }
+  }
   // V3.9h 5V5 徽章弹出：按球员所属队放左右两列，芯片前带名字
   const bEls5 = new Map();
   function bpops5() {
@@ -1860,7 +1884,7 @@
     if (screen !== 'play') { for (const d of fpool) d.style.display = 'none'; return; }
     const train = G.mode === 'train', t3 = G.mode === 't3', local = G.players[matchConfig ? localSlot : 0];
     if (frameN % 10 === 0) pcards();
-    bpops();
+    bpops(); spops();
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
@@ -1874,7 +1898,9 @@
       el.classList.toggle('low', gc <= 10);
     }
     const teamOff = t3 && !!local && local.tm === G.off;
-    show('notice', G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
+    const pc = t3 && local && G.poss && G.vopt.poss !== 'off' && G.phase === 'live' && !G.replay?.view ? possMark(G.poss, local.tm) : null;
+    show('poss', !!pc);
+    show('notice', !pc && G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
     $('notice').classList.toggle('ping', G.time - (G.clearPing || -9) < 0.45);
     if (train && frameN % 12 === 0) {
       const S = TR.stats, DRs = GM.drillOf() && TR.dr && TR.dr.st, t = DRs ? drillBar(GM.drillOf(), DRs) : TR.role === 'def' ? '自由训练 · 练防守 · 电脑得分 <b>' + G.score[1] + '</b>' : '自由训练 · 出手 <b>' + S.n + '</b> 命中 <b>' + S.made + '</b> 命中率 <b>' + (S.n ? Math.round((S.made / S.n) * 100) + '%' : '—') + '</b>';
@@ -1934,6 +1960,21 @@
     shotCard();
     if (G.phase === 'over' && !overShown && G.phaseT > 1.6) { overShown = true; showOver(); }
     if (G.phase !== 'over') overShown = false;
+  }
+  // 3V3 球权转换标记：和"先把球带出三分线"同一位置，丢球红色、得球蓝色；显示 → 球权提示 可关
+  let possKey = '';
+  function possMark(P, myTm) {
+    const age = G.time - P.t;
+    if (!(age >= 0 && age < 1.6)) return null;
+    const el = $('poss'), key = P.t + '|' + P.tm;
+    if (key !== possKey) {
+      possKey = key;
+      el.className = P.tm === myTm ? 'gain' : 'lost';
+      el.textContent = '球权转换';
+      el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+    }
+    el.classList.toggle('out', age > 1.3);
+    return el;
   }
   // ---------- 结算面板（参考赛况台：Box / 9-Cat / 11-Cat，可叠加高阶数据与高亮） ----------
   const BX = { view: 'box', adv: false, heat: true };
@@ -2015,7 +2056,7 @@
     let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
-      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + (t ? '客队' : '主队') + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
+      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + (t ? '红队' : '蓝队') + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
       for (const p of L) {
         h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em>MVP</em>' : '') + '</b><small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small></span></span></td>' +
           cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
@@ -2028,7 +2069,7 @@
     $('over-stats').innerHTML = h;
     const m = D.mvp, s = m && P[m.id];
     $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
-    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team); });
+    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
     $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === view));
     $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
   }
@@ -2056,7 +2097,7 @@
   $('bx-bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.getAttribute('data-bv'), o = b.getAttribute('data-bo'); if (v) BX.view = v; if (o) BX[o] = !BX[o]; PH.audio.play('ui'); renderBox(); });
   function showOver() {
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
-    $('over-title').textContent = t3 ? (w ? '客队获胜' : '主队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
+    $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
@@ -2726,7 +2767,7 @@
     if (!L) { talkKey = ''; return; }
     const p = G.players.find((q) => q.id === L.id), key = I.t0 + ':' + I.li, box = $('talk'), side = (pl) => (pl.tm == null ? pl.id : pl.tm);
     if (talkKey !== key) {
-      if (!talkKey.startsWith(I.t0 + ':')) for (const id of I.duo) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team); }
+      if (!talkKey.startsWith(I.t0 + ':')) for (const id of I.duo) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team, q); }
       talkKey = key; $('talk-name').textContent = p.arch.full;
       box.style.setProperty('--tc', p.team.css); box.classList.toggle('sp-r', side(p) === 1); box.classList.toggle('sp-l', side(p) !== 1);
       box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
@@ -2783,7 +2824,7 @@
     el.querySelector('.ci-name').textContent = c.full;
     el.querySelector('.ci-skill').textContent = c.skill;
     el.querySelector('.ci-en').textContent = c.en;
-    const PF = portrait($('ci-face'), pl.arch, pl.team);
+    const PF = portrait($('ci-face'), pl.arch, pl.team, pl);
     { const ec = $('ci-eyes'), x = ec.getContext('2d'), k = 4, y0 = (PF.eyeY - 3.2) * k; x.imageSmoothingEnabled = false; x.clearRect(0, 0, 160, 72); x.drawImage($('ci-face'), 4 * k, y0, 24 * k, 7.2 * k, 0, 0, 160, 48);
       x.fillStyle = 'rgba(0,0,0,0)'; }
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
@@ -2829,6 +2870,6 @@
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
   }
-  const fontReady = document.fonts && document.fonts.load ? Promise.race([document.fonts.load("12px 'Fusion Pixel 12px Proportional SC'", 'PIXEL 像素斗牛'), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
+  const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   fontReady.then(boot, boot);
 })();

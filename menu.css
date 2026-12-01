@@ -684,6 +684,13 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 .lobby3-card { --team-accent:#6ec1ff; display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1.6fr) minmax(0,1fr); align-items:center; gap:10px 24px; margin-top:8px; padding:10px 16px; background:#081022; border:1px solid #2b3d5e; border-left:4px solid var(--team-accent); }
 #menu[data-format=t3] #lobby3 .lobby3-card[data-side=away] { --team-accent:#ff9d86; }
 #menu[data-format=t3] #lobby3 .lobby3-card:empty { display:none; }
+#menu[data-format=t3] #lobby3 .lobby3-bar { display:flex; align-items:stretch; margin-top:8px; background:#081022; border:1px solid #2b3d5e; }
+#menu[data-format=t3] #lobby3 .lobby3-bar .lobby3-card { flex:1 1 auto; min-width:0; margin:0; border:0; border-left:4px solid var(--team-accent); }
+#menu[data-format=t3] #lobby3 .lobby3-start { flex:none; display:flex; flex-direction:column; justify-content:center; padding:10px 16px 10px 0; }
+#menu[data-format=t3] #lobby3 .lobby3-start:empty { display:none; }
+#menu[data-format=t3] #lobby3-start #btn-start { flex:1; width:auto; min-width:0; margin:0; font-size:24px; padding:0 40px; box-shadow:4px 4px #070d1b; }
+#menu[data-format=t3] #lobby3-start #front-guest-wait { flex:1; display:flex; align-items:center; padding:0 20px; font-size:12px; color:var(--front-gold); border:1px dashed var(--front-line); background:rgba(28,41,66,.7); }
+#menu[data-format=t3] #lobby3-start #front-guest-wait.hidden { display:none; }
 #lobby3 .l3c-id { display:flex; flex-direction:column; gap:4px; min-width:0; }
 #lobby3 .l3c-id small { font-size:12px; color:var(--team-accent); }
 #lobby3 .l3c-name { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
@@ -718,6 +725,9 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   #lobby3 .lobby3-clash b { top:50%; font-size:26px; }
   #lobby3 .l3-sig { font-size:10px; }
   #menu[data-format=t3] #lobby3 .lobby3-card { grid-template-columns:minmax(0,1fr); gap:8px; padding:8px 10px; }
+  #menu[data-format=t3] #lobby3 .lobby3-bar { flex-direction:column; }
+  #menu[data-format=t3] #lobby3 .lobby3-start { padding:0 10px 10px; }
+  #menu[data-format=t3] #lobby3-start #btn-start { padding:12px 0; }
 }
 
 /* Home quit: small X in the top-left corner, mirroring the volume button; confirm dialog over the dimmed home. */
