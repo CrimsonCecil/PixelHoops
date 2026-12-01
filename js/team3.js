@@ -337,6 +337,7 @@
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
   }
+  const PASS_DRAG = { chest: 0.5, skip: 0.5, bounce: 0.4, lob: 0.25, alley: 0.25 };
   function passStep(dt) {
     const P = T.pass, b = G.ball;
     if (!P) return;
@@ -345,13 +346,14 @@
     if (P.t < 0) {
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
       const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1);
-      b.x = lerp(P.x0, g.x, w); b.y = lerp(P.y0, g.y, w); b.z = lerp(P.z0, g.z, w);
+      const e = w * (2 - w);   // 收球到胸前时先快后慢、在胸前停稳再推出去
+      b.x = lerp(P.x0, g.x, e); b.y = lerp(P.y0, g.y, e); b.z = lerp(P.z0, g.z, e);
       P.x = b.x; P.y = b.y; P.z = b.z;
       const turn = Math.atan2(to.y - from.y, to.x - from.x) - from.face;
       from.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt / (dt - P.t));   // 收球时转身面向接球人，出手时正好转到（不在按键那一帧瞬间扭过去）
       return;
     }
-    if (!P.faced) { P.faced = true; from.face = Math.atan2(to.y - from.y, to.x - from.x); }
+    if (!P.faced) { P.faced = true; from.face = Math.atan2(to.y - from.y, to.x - from.x); P.t = Math.max(P.t, dt); }   // 出手第一帧走满一帧，不在出手瞬间顿一下
     const aim = A.catchPt(to);
     if (P.ext || P.duration - P.t < 0.25) to.catchIn = G.time + 0.05;
     if (P.ext) {
@@ -365,13 +367,15 @@
       return;
     }
     const u = Math.min(1, P.t / P.duration);
-    // 落点按传球准确以有限速度追向接球人的接球点（手上），而不是身体中心
+    // 落点按传球准确以有限速度追向接球人的接球点（手上）
     const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
     P.tx += dx * correction; P.ty += dy * correction;
     if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
-    b.x = P.x + (P.tx - P.x) * u; b.y = P.y + (P.ty - P.y) * u;
+    // 出手最快、空气阻力下逐渐减速（到手时约为出手速度的 6 成），平均速度 / 飞行时间不变；高度按时间走抛物线，至少有重力该有的弧度
+    const k = PASS_DRAG[kind] || 0, s = k ? (1 - Math.exp(-k * u)) / (1 - Math.exp(-k)) : u;
+    b.x = P.x + (P.tx - P.x) * s; b.y = P.y + (P.ty - P.y) * s;
     const end = kind === 'alley' ? Math.min(profile.tz, to.h + 0.5) : P.tz;
-    b.z = A.passHeight(kind, P.z, end, P.ap, u);
+    b.z = A.passHeight(kind, P.z, end, kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration * P.duration / 8), u);
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
     if (u > 0.12) {
