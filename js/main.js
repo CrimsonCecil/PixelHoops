@@ -2829,6 +2829,6 @@
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
   }
-  const fontReady = document.fonts && document.fonts.load ? Promise.race([document.fonts.load("12px 'Fusion Pixel 12px Proportional SC'", 'PIXEL 像素斗牛'), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
+  const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   fontReady.then(boot, boot);
 })();
