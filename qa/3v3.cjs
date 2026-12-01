@@ -93,8 +93,9 @@ function fixture(options = {}) {
   assert(nameRows.length && Math.max(...nameRows) < hintY);
   assert(staminaRows.length && Math.max(...staminaRows) < hintY);
   assert.deepEqual([...teamNames.keys()].sort(), [...rosterNames].sort());
-  assert([...teamNames.values()].every(({ font, y }) => font.startsWith('12px') && y + 12 < hintY));
-  console.log('PASS: 3V3 draws six native-12px under-foot names above the hint bar.');
+  // 像素字只在原生字号清晰（12 / 10 / 8）
+  assert([...teamNames.values()].every(({ font, y }) => /^(12|10|8)px /.test(font) && y + 12 < hintY));
+  console.log('PASS: 3V3 draws six native-size pixel under-foot names above the hint bar.');
   // 镜头参数直接生效：俯视角、高度、焦距改了立刻就是这个值，没有取景修正拉回去
   for (const [k, v] of [['t3_cvPitch', 35], ['t3_cvHeight', 9], ['t3_cvLens', 1.6], ['t3_cvPitch', 12]]) {
     T.set(k, v); R.render(G, 1 / 60);
@@ -180,7 +181,7 @@ function fixture(options = {}) {
     G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, $, stage: $('stage'), cues: [$('cue0'), $('cue1')], screen: 'play',
     matchConfig: { mode: 't3' }, localSlot: 2, opts: { info: 'show' }, TR: {}, hasPad: true, padN: 1, isTouch: true,
     frameN: 9, hintKey: '', lastClock: '', lastTB2: '', lastS0: -1, lastS1: -1,
-    TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, drawFloats: noop,
+    TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, spops: noop, drawFloats: noop,
     show: noop, shotCard: noop
   });
   ctx.window = ctx;
@@ -368,6 +369,38 @@ function driveCoverage(helpIQ) {
 {
   assert(driveCoverage(0.95) > driveCoverage(0.25), 'help IQ scales the movement input sent to the shared engine');
   console.log('PASS: beaten defenders switch on the perimeter; drives trigger paint-first help, a second rotation, and recovery.');
+}
+
+{
+  // 真实突破：侧翼约 7 米已经甩开防守人起速冲框，补防要在收球起步前到筐前并贴上持球人
+  const { G, T3, put, run } = tactics([3, 4, 5]);
+  put(0, 4.2, 6.6); put(3, 4.4, 7.3); put(4, 1.5, 10.5); put(5, -3, 9);
+  put(1, -6.5, 11); put(2, 6.8, 12);
+  G.players[3].stun = 0.5; G.players[3].stunK = 'daze';
+  const h = G.players[0], rim = { x: 0, y: 12.425 };
+  const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  Object.assign(G.ball, { x: h.x, y: h.y });
+  let helped = null, takeoff = null, pressed = false, minRim = Infinity, minBall = Infinity;
+  for (let i = 0; i < 300 && G.phase === 'live' && G.ball.state !== 'shot'; i++) {
+    const dx = rim.x - h.x, dy = rim.y - h.y, L = Math.hypot(dx, dy) || 1;
+    const inp = { mx: dx / L, my: dy / L, sprint: true };
+    if (!pressed && L < 6.5) { inp.a2 = true; pressed = true; }
+    run(1, { 0: inp });
+    const C = T3.T.cover;
+    if (C && !helped) helped = { helper: C.helper, lane: L };
+    if (!takeoff && h.action && ['dunk', 'layup'].includes(h.action.type) && h.z > 0.05) takeoff = h.action.type;
+    if (helped) {
+      const dR = len(helped.helper, rim);
+      if (!takeoff) minRim = Math.min(minRim, dR);
+      else minBall = Math.min(minBall, len(helped.helper, h));
+    }
+  }
+  assert(helped, 'help triggers on a beaten drive');
+  assert(helped.lane > 5, 'help reacts while the finisher is still far out, not at the rim');
+  assert(takeoff, 'the drive ends in a finish');
+  assert(minRim < 3, 'helper reaches the rim area before the takeoff');
+  assert(minBall < 2.5, 'helper closes on the ball handler during the finish');
+  console.log('PASS: a real wing drive draws help that reaches the rim area before the finish.');
 }
 
 {

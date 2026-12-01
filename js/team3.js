@@ -68,22 +68,26 @@
     if (!h || G.needClear) return;
     const d = [...T.marks.keys()].find((p) => p.opp === h);
     if (!d) return;
-    const dx = hoop.x - h.x, dy = hoop.y - h.y, lane = Math.hypot(dx, dy) || 1;
+    const K = GM.K, dx = hoop.x - h.x, dy = hoop.y - h.y, lane = Math.hypot(dx, dy) || 1;
     const ahead = ((d.x - h.x) * dx + (d.y - h.y) * dy) / lane;
-    const beaten = d.stun > 0.15 || ahead < -0.5 || dist(d, h) > 2.7 && ahead < 1;
+    const attack = (h.vx * dx + h.vy * dy) / lane;
+    // 平行也算被突破：防守人已不在持球人和篮筐之间、持球人又在加速冲框
+    const beaten = d.stun > 0.15 || ahead < -0.5 || dist(d, h) > 2.7 && ahead < 1 || ahead < K.t3hLevel && attack > K.t3hAtk;
     if (!beaten) return;
     const help = [...T.marks.keys()].filter((p) => p !== d && available(p));
     if (!help.length) return;
-    const attack = (h.vx * dx + h.vy * dy) / lane;
-    if (lane < 4.7 && (attack > 0.45 || lane < 3.25 || shooting(h))) {
+    // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位
+    const fin = A.finPlan(h), gather = Math.max(fin.reach, K.layMax * K.layK) + K.stepN * fin.L;
+    const soon = attack > 0.45 && lane < K.t3hMax && lane < gather + attack * K.t3hLead;
+    if (soon || lane < 3.25 || lane < K.t3hMax && shooting(h)) {
       // Cut off the rim before accounting for the helper's original assignment.
-      const depth = Math.min(1.3, lane * 0.45);
-      const spot = { x: h.x + dx / lane * depth, y: h.y + dy / lane * depth };
+      const depth = Math.min(K.t3hRim, lane * 0.5);
+      const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
       const closest = nearest(help, spot);
       const helper = previous?.h === h && help.includes(previous.helper) && dist(previous.helper, spot) < dist(closest, spot) + 0.6 ? previous.helper : closest;
       const free = teams(G.off).filter((p) => p !== h).sort((a, b) => threat(b) - threat(a));
       const next = help.find((p) => p !== helper);
-      T.cover = { h, helper, spot, next };
+      T.cover = { h, helper, spot, next, took: previous?.h === h && previous.helper === helper && previous.took };
       if (next) { next.opp = free[0]; d.opp = free[1]; }
       else d.opp = helper.opp;
       helper.opp = h;
@@ -103,7 +107,7 @@
     const order = [h, ...off.filter((p) => p !== h)];
     for (let i = 0; i < 3; i++) for (const p of [order[i], def[i]]) {
       const d = p.tm !== team;
-      Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? 1.15 : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
+      Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
         face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, comboAt: -1 });
@@ -111,7 +115,7 @@
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + 2.5;
     G.ball = { x: h.x, y: h.y, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: h.id, spin: 0, shot: null, lastTouch: h.id, noPick: 0, dead: false, under: false, trail: null };
     matchups();
-    for (const [d, o] of T.marks) { d.x = o.x * 0.9; d.y = o.y + 1.15; }
+    for (const [d, o] of T.marks) { d.x = o.x * 0.9; d.y = o.y + GM.K.t3hChk; }
     restoreMarks();
     planModes(h);
     A.banner(message || '弧顶交换球', GM.TEAMS[team].name + '球权', GM.TEAMS[team].css, 0.9);
@@ -704,15 +708,26 @@
       const crowded = anchor && anchor.x * side > 3.6;
       return go(p, side * (sniper ? 7 : crowded ? 6.9 : 5.8), sniper ? 12 : crowded ? 12.1 : 7.15, false);
     }
-    if (T.cover?.helper === p && dist(p, T.cover.spot) > 0.65) {
-      const o = go(p, T.cover.spot.x, T.cover.spot.y, t.help > 0.66);
+    const C = T.cover;
+    // 补防人先抢到筐前；到位、或已挡在持球人前面且贴近、或持球人起步终结时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
+    // 还在持球人侧后方时不接手，否则只会跟在后面追
+    if (C?.helper === p && !C.took) {
+      const lx = hoop.x - C.h.x, ly = hoop.y - C.h.y, ll = Math.hypot(lx, ly) || 1;
+      const front = ((p.x - C.h.x) * lx + (p.y - C.h.y) * ly) / ll > 0.3;
+      if (dist(p, C.spot) <= 0.65 || front && dist(p, C.h) < GM.K.t3hTake || shooting(C.h)) C.took = true;
+    }
+    if (C?.helper === p && !C.took) {
+      const o = go(p, C.spot.x, C.spot.y, t.help > 0.66);
       const effort = 0.68 + 0.32 * t.help;
       o.mx *= effort; o.my *= effort;
       return o;
     }
     if (p.opp === h || !h) return A.aiInput(p, dt);
     const m = p.opp;
-    return go(p, m.x + (hoop.x - m.x) * 0.12, m.y + (hoop.y - m.y) * 0.12 + 0.5, T.cover?.next === p && t.help > 0.66);
+    // 弱侧收缩：离球越远、协防意识越高，越往篮下靠；盯的是外线射手就少缩，保证能扑出去
+    const keep = arc(m.x, m.y) ? clamp((threat(m) - 0.6) / 0.3, 0, 1) : 0;
+    const sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
+    return go(p, m.x + (hoop.x - m.x) * sag, m.y + (hoop.y - m.y) * sag + 0.5, C?.next === p && t.help > 0.66);
   }
   // NBA 2K 键位（与 5V5 一致）：持球 A 按下即传 / 继续按住 = 传切，B 按下即击地 / 贴身 = 手递手，Y 高吊 / 双击 Y 空接，RB+队友图标 图标传球，LB 叫挡拆（按住到掩护结束 = 外弹）
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹
