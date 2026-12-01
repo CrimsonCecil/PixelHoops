@@ -715,6 +715,7 @@ for (const human of [0, -1]) {
   if (human < 0) {
     Object.assign(d, { x: 0.95, y: p.y + 1.4 });
     Gm.K.cvP = 1; Gm.K.cvC = 0; Gm.K.cvA = 0; Gm.K.cvA2 = 0;
+    Gm.K.t3JpP1 = 0;   // 这里只测拉杆出手，不让电脑空中分球
   }
   assert.equal(T3.holder(), p);
   assert(Gm._dbg.startFinish(p, api.zeroInp(), 'lay', 'a1'));

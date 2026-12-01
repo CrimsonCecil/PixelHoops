@@ -1285,6 +1285,12 @@
     ['t3SuK', 'ai', '3V3 组织时长倍率', 0.5, 0.1, 1, 0.05, '倍率：3V3 持球组织摇摆时长（× aiSu0~aiSu1）'],
     ['t3Stuck', 'ai', '3V3 被贴死 后撤重置', 0.8, 0.2, 2, 0.05, '秒：被贴身堵住超过这个时间就后撤步拉开重整'],
     ['t3LobDrift', 'ai', '3V3 电脑接高吊 落点跟人距离', 1.2, 0, 4, 0.1, '米：传给电脑的高吊出手后落点最多跟着接球人挪这么远，电脑接球人跑去落点接'],
+    ['t3JpP1', 'ai', '3V3 空中分球 一人补防概率', 0.4, 0, 1, 0.01, '越大电脑上篮 / 扣篮起跳后面前只有一人封堵时越常空中分球；概率基数，再乘传球能力'],
+    ['t3JpP2', 'ai', '3V3 空中分球 被包夹概率', 0.9, 0, 1, 0.01, '越大电脑起跳后被两人以上包夹时越常空中分给空位队友；概率基数，再乘传球能力'],
+    ['t3JpErr', 'ai', '3V3 空中分球 落点误差', 1, 0, 3, 0.05, '越大空中分球越不准、低传球能力球员失误越多；倍率（电脑和玩家相同）'],
+    ['t3HndLead', 'ai', '3V3 发球权 控球倾斜', 8, 0, 16, 0.5, '越大弧顶发球越集中交给控球和传球最好的电脑队友；0 = 三人机会均等'],
+    ['t3HndHold', 'ai', '3V3 低控球 持球上限', 2.5, 0.5, 10, 0.1, '越小控球差的电脑在外线拿球越快把球交还给主控；秒，控球差距越大再缩短'],
+    ['t3BlkK', 'def', '3V3 盖帽概率倍率', 0.85, 0.3, 1.5, 0.01, '越小 3V3 里每次封盖碰到球后的盖帽成功率越低；倍率，只影响 3V3'],
     ['aiPlPoSpin', 'ai', '电脑战术 背转身执行概率', 0.85, 0, 1, 0.05, '背转身战术提高转身尝试概率'],
     ['aiSuOpP', 'ai', '电脑持球 组织中空位出手 频率', 2.5, 0, 20, 0.1, '次/秒'],
     ['aiSuMv', 'ai', '电脑持球 组织中试探招式频率', 0.25, 0, 5, 0.05, '次/秒：× (0.5 + 控球)；试探步 / 犹豫 / 变向'],
@@ -3448,7 +3454,7 @@
     // 上篮/扣篮：看起跳那一刻的站位。挡在路线上才是正常封盖；侧面减半；从背后追着跳基本盖不到（追身大帽技能除外）
     const rel = df.action.rel == null ? 1 : df.action.rel;
     const posK = kind === 'shot' ? 1 : rel > K.bkRelF ? K.bkPosF : rel > K.bkRelS ? K.bkPosS : K.bkPosB0 + K.bkPosBK * df.r.blk;
-    const ch = tq * (kind === 'shot' ? K.bShot : kind === 'lay' ? K.bLay : K.bDunk) * (K.bkR0 + K.bkR1 * df.r.blk) * (distHoop(df) < K.bkRimD ? bk(df, 'rim', K.bkBdRim) : 1) * (kind === 'shot' ? bk(sh, 'quick', K.bkBdQuick) : 1) * (K.bkDist - dd) * Math.pow(reachOf(df) / reachOf(sh), K.bkReachE) * (mul == null ? 1 : mul) * CFG.blockMul * posK;
+    const ch = tq * (kind === 'shot' ? K.bShot : kind === 'lay' ? K.bLay : K.bDunk) * (K.bkR0 + K.bkR1 * df.r.blk) * (distHoop(df) < K.bkRimD ? bk(df, 'rim', K.bkBdRim) : 1) * (kind === 'shot' ? bk(sh, 'quick', K.bkBdQuick) : 1) * (K.bkDist - dd) * Math.pow(reachOf(df) / reachOf(sh), K.bkReachE) * (mul == null ? 1 : mul) * CFG.blockMul * posK * (G.mode === 't3' ? K.t3BlkK : 1);
     // 吨位压制：内线终结时进攻人比防守人壮得多，防守人很难把球扇下来；被背打顶开（失位）的防守人更难起跳封盖
     let pk = 1;
     if (kind !== 'shot' || (sh.action && sh.action.V && sh.action.V.hook)) pk = clamp(1 - K.bkPowK * (powOf(sh) / powOf(df) - K.bkPow0), K.bkPowLo, K.bkPowHi);
@@ -9173,6 +9179,12 @@
     t3SuK: ['3V3 组织时长倍率', '越大 3V3 持球组织摇摆越久、越慢进入进攻；倍率'],
     t3Stuck: ['3V3 被贴死后撤重置', '越大被贴死后越久才后撤步拉开重整；秒'],
     t3LobDrift: ['3V3 电脑接高吊 落点跟人', '越大传给电脑的高吊落点越跟着人走、球路越容易在空中拐弯；米'],
+    t3JpP1: ['3V3 空中分球 一人补防概率', '越大电脑起跳后面前只有一人封堵时越常空中分球；概率基数，再乘传球能力'],
+    t3JpP2: ['3V3 空中分球 被包夹概率', '越大电脑起跳后被两人以上包夹时越常空中分给空位队友；概率基数，再乘传球能力'],
+    t3JpErr: ['3V3 空中分球 落点误差', '越大空中分球越不准、低传球能力球员失误越多；倍率'],
+    t3HndLead: ['3V3 发球权 控球倾斜', '越大弧顶发球越集中交给控球和传球最好的电脑队友；0 = 机会均等'],
+    t3HndHold: ['3V3 低控球 持球上限', '越小控球差的电脑在外线拿球越快把球交还给主控；秒'],
+    t3BlkK: ['3V3 盖帽概率倍率', '越小 3V3 里封盖碰到球后的盖帽成功率越低；倍率，只影响 3V3'],
     aiPlLearn: ['电脑战术 学习强度', '越大过往成败对战术选择的影响越强；指数系数'],
     aiPlDecay: ['电脑战术 记忆保留比例', '越大每回合保留的成败记忆越多；0 = 清空，1 = 全保留'],
     aiPlMake: ['电脑战术 命中奖励', '越大命中后越偏好再次采用该战术；记忆加分，三分乘 1.5'],
