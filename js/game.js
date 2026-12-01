@@ -1266,16 +1266,25 @@
     ['t3mLearn', 'ai', '3V3模式 学习强度', 0.8, 0, 2, 0.05, '本场成败对模式选择的影响，倍率限于0.4至2.5'],
     ['t3mSelf', 'ai', '3V3模式 独狼 不传球程度', 1, 0, 2, 0.05, '独狼传球门槛和运球时长的加成'],
     ['t3mReact', 'ai', '3V3模式 组织 秒传反应', 0.35, 0.05, 1, 0.01, '秒：组织者看到空位到出球的基础时间，传球和视野越高越短'],
-    ['t3hLead', 'def', '3V3补防 提前量', 0.6, 0, 2, 0.05, '秒：持球人离自己的起跳点还剩这么多秒就开始补防'],
+    ['t3hLead', 'def', '3V3补防 提前量', 0.2, 0, 2, 0.05, '秒：持球人离自己的起跳点还剩这么多秒就开始补防'],
     ['t3hMax', 'def', '3V3补防 最远触发距离', 8.5, 3, 12, 0.1, '米：持球人离筐超过这个不触发补防'],
-    ['t3hLevel', 'def', '3V3补防 平行算被突破', 0.4, -1, 2, 0.05, '米：防守人领先持球人不到这个、持球人又在冲框，就算被突破'],
+    ['t3hLevel', 'def', '3V3补防 平行算被突破', 0.1, -1, 2, 0.05, '米：防守人领先持球人不到这个、持球人又在冲框，就算被突破'],
     ['t3hAtk', 'def', '3V3补防 冲框速度门槛', 2.5, 0, 8, 0.1, '米/秒：持球人朝筐速度超过这个才用平行判定'],
     ['t3hRim', 'def', '3V3补防 筐前补防点', 1.3, 0.3, 4, 0.05, '米：补防人先跑到篮筐前这么远、持球人冲框的路线上'],
     ['t3hTake', 'def', '3V3补防 接手持球防守距离', 1.8, 0, 5, 0.05, '米：持球人离补防人小于这个，补防人改用持球防守（站位、封盖）'],
-    ['t3hSag', 'def', '3V3补防 弱侧收缩', 0.25, 0, 0.8, 0.01, '比例：离球远的防守人额外往篮下收的比例，再乘协防意识'],
+    ['t3hSag', 'def', '3V3补防 弱侧收缩', 0, 0, 0.8, 0.01, '比例：离球远的防守人额外往篮下收的比例，再乘协防意识；默认 0（不额外收缩，保持分球判断不变）'],
     ['t3hShK', 'def', '3V3补防 盯射手收缩倍率', 0.35, 0, 1, 0.05, '倍率：盯外线射手时弱侧收缩乘这个'],
     ['t3hChk', 'def', '3V3 发球时防守距离', 1.95, 0.8, 3, 0.05, '米：交换球时防守人站在进攻人前面多远'],
     ['t3hJumpD', 'def', '3V3补防 起跳封盖距离', 3.2, 0, 5, 0.05, '米：持球人升空后，补防人看到他离篮筐小于这个（上篮看离自己）就直接起跳封盖'],
+    ['t3DblR', 'ai', '3V3 包夹判定半径', 1.8, 1, 3, 0.05, '米：两名防守人同时靠这么近算被包夹'],
+    ['t3DblV', 'ai', '3V3 被包夹 空位加成', 0.9, 0, 2, 0.05, '被包夹时被放空队友的传球价值加成（视野再放大）'],
+    ['t3DblBar', 'ai', '3V3 被包夹 分球放宽', 0.15, 0, 0.6, 0.01, '被包夹时放宽空位宽度和传球属性门槛'],
+    ['t3BarK', 'ai', '3V3 传球门槛 属性斜率', 0.7, 0, 2, 0.05, '传球属性越高传球价值门槛越低'],
+    ['t3DblT0', 'ai', '3V3 识破包夹 基础时间', 0.1, 0, 1, 0.01, '秒：低传球属性球员被包夹后反应过来要的时间'],
+    ['t3DblTK', 'ai', '3V3 识破包夹 属性系数', 0.5, 0, 2, 0.05, '秒：识破包夹的延迟随传球属性降低而加长'],
+    ['t3SuK', 'ai', '3V3 组织时长倍率', 0.5, 0.1, 1, 0.05, '倍率：3V3 持球组织摇摆时长（× aiSu0~aiSu1）'],
+    ['t3Stuck', 'ai', '3V3 被贴死 后撤重置', 0.8, 0.2, 2, 0.05, '秒：被贴身堵住超过这个时间就后撤步拉开重整'],
+    ['t3LobDrift', 'ai', '3V3 电脑接高吊 落点跟人距离', 1.2, 0, 4, 0.1, '米：传给电脑的高吊出手后落点最多跟着接球人挪这么远，电脑接球人跑去落点接'],
     ['aiPlPoSpin', 'ai', '电脑战术 背转身执行概率', 0.85, 0, 1, 0.05, '背转身战术提高转身尝试概率'],
     ['aiSuOpP', 'ai', '电脑持球 组织中空位出手 频率', 2.5, 0, 20, 0.1, '次/秒'],
     ['aiSuMv', 'ai', '电脑持球 组织中试探招式频率', 0.25, 0, 5, 0.05, '次/秒：× (0.5 + 控球)；试探步 / 犹豫 / 变向'],
@@ -7972,7 +7981,8 @@
         if (playCPU(pl) && !ai.call) playPick(pl);
         const st = playCPU(pl) && ai.call ? postCall(pl) ? 'post' : styOf(pl) === 'post' ? 'simple' : styOf(pl) : styOf(pl), tk = styK(pl, 'Su');   // V4.8 组织时长按个性
         const fresh = G.phase === 'live' && G.time - (pl.orebT || -9) < 1.4;   // 刚抢到进攻篮板：补篮 / 假投 / 运出走原逻辑
-        ai.su = { t0: G.time, end: fresh ? 0 : G.time + rr(K.aiSu0, K.aiSu1) * tk * (rnd() < K.aiSuQ ? 0.3 : 1), st: st };
+        const su3 = G.mode === 't3' ? K.t3SuK : 1;   // 3V3 节奏快、空间小，组织摇摆期按比例缩短
+        ai.su = { t0: G.time, end: fresh ? 0 : G.time + rr(K.aiSu0, K.aiSu1) * tk * su3 * (rnd() < K.aiSuQ ? 0.3 : 1), st: st, su3: su3 };
         if (duel || (playCPU(pl) && !postCall(pl))) { ai.su.min = fresh || playCPU(pl) && postCall(pl) ? 0 : Math.max(K.aiSuMin, Math.ceil(K.aiSuOpN * clamp(styK(pl, 'Len'), 1, 1.5) + Math.max(0, pl.r.hnd - 0.9))); }
       }
       const setDef = (duel || playCPU(pl) && postCall(pl) && ai.plan !== 'post' && !(ai.su && ai.su.st === 'post' && G.time < ai.su.end)) && !opp.off && front > 0.5 && dd < K.aiDrvSet && (CFG.shotClock <= 0 || G.shotClock > K.aiSuClk);
@@ -7998,7 +8008,7 @@
           if (duel) U.mx = Math.max(U.mx, U.min);
           if ((U.nm || 0) >= U.mx + 2 * (U.nk || 0) && !(pl.action && pl.action.type === 'move') && !(U.bt && U.bc === 'keep' && opp.stun > 0)) { U.end = 0; SU = false; ai.iso = null; const fn = 0.55 * pl.r.lay + 0.45 * Math.max(pl.r.dunk, 0.35), wd = offK(pl, 'Drv') * fn * fn, wp = offK(pl, 'Pull') * rS0 * rS0; ai.plan = rnd() < wd / (wd + wp) ? 'drive' : 'shoot'; ai.t = K.aiStyCommit; G.aiSty = G.aiSty || {}; G.aiSty['end_' + ai.plan] = (G.aiSty['end_' + ai.plan] || 0) + 1; }   // 招式出完就定：突或投（按个性的突 / 急停倾向）
           else {
-          if (U.rd == null) { const read = rr(K.aiStyRd0, K.aiStyRd1) * styK(pl, 'Su'); U.rd = U.t0 + lerp(read, Math.min(read, K.aiRhRead), rhythm); }
+          if (U.rd == null) { const read = rr(K.aiStyRd0, K.aiStyRd1) * styK(pl, 'Su') * (U.su3 || 1); U.rd = U.t0 + lerp(read, Math.min(read, K.aiRhRead), rhythm); }
           if (U.st !== 'post' && G.time < U.rd && ai.plan !== 'post') { const ph = Math.sin((G.time - U.t0) * K.aiStyRdW + (U.ph0 || (U.ph0 = rr(0, 6)))); o.mx = -hy * ph * K.aiStyRdA; o.my = hx * ph * K.aiStyRdA; return o; }
           if (U.st === 'post' && ai.plan !== 'post') {
             // 背打型：去低位要位（离筐 4.2~5.4 米的两侧低位），防守人跟上贴住就背身
@@ -8050,7 +8060,8 @@
           const lat = (opp.x - pl.x) * -hy + (opp.y - pl.y) * hx;
           if (Math.abs(lat) > 0.25 && rnd() < 0.75) ai.side = lat > 0 ? -1 : 1; else if (rnd() < 0.35) ai.side = -ai.side;
         }
-        if (Math.abs(pl.x) > 5.5) ai.side = pl.x > 0 ? -1 : 1;
+        if (G.mode === 't3' && (Math.abs(pl.x) > 5.5 || pl.y > HOOP.y - 0.3)) { const s = (HOOP.x - pl.x) * -hy + (HOOP.y - 5.5 - pl.y) * hx; ai.side = s >= 0 ? 1 : -1; }   // 3V3 到底线 / 边线深处一律往中路转，别往界外钻
+        else if (Math.abs(pl.x) > 5.5) ai.side = pl.x > 0 ? -1 : 1;
       }
       if (playCPU(pl) && postCall(pl) && setDef && d < 6.2) ai.plan = 'post';
       if (ai.plan === 'post') {
@@ -8089,7 +8100,8 @@
         if (ai.pb === 'fake' && d < 3.2) { ai.fakeNext = true; o.a1 = true; ai.fakeChk = { t: G.time + 0.55, jumped: false }; ai.plan = 'drive'; ai.t = 0.5; return o; }
         if (ai.pb === 'out') { ai.plan = 'iso'; ai.iso = null; ai.resetT = G.time + 1.0; }
       }
-      if (ai.resetT && G.time < ai.resetT) { go(HOOP.x - hx * 5, HOOP.y - hy * 5, 0.9); return o; }
+      if (ai.resetT && G.time < ai.resetT) { if (ai.resetTo) go(ai.resetTo.x, ai.resetTo.y, 0.9); else go(HOOP.x - hx * 5, HOOP.y - hy * 5, 0.9); return o; }
+      if (ai.resetTo && G.time >= (ai.resetT || 0)) ai.resetTo = null;
       if (setDef) {
         ai.plan = 'iso';
         if ((FP.inside || FP.back) && FP.fv > 2) { o.mx = -hx; o.my = -hy; return o; }
@@ -8162,7 +8174,11 @@
         const w = blocked ? 1.1 : 0.15;
         go(pl.x + (hx + px * w) * 2, pl.y + (hy + py * w) * 2); o.sprint = pl.stam > 30 && (dd > 1.2 || !blocked);
         if (blocked && pl.speed < 2.2) ai.stuck += dt; else ai.stuck = Math.max(0, ai.stuck - dt);
-        if (blocked && Math.abs(pl.x) < 5.6 && pl.y < 12.3 && pl.y > 1.5 && ai.moveCd <= 0 && pl.cd <= 0 && pl.stam > 20 && rnd() < dt * (K.aiMvP0 + 1.6 * pl.r.hnd)) {
+        if (G.mode === 't3' && ai.stuck > K.t3Stuck && pl.cd <= 0 && !pl.action) {   // 3V3 被贴死：后撤步拉到侧翼重整，不再硬挤
+          ai.stuck = 0; ai.plan = 'iso'; ai.iso = null; ai.resetT = G.time + 0.8; ai.resetTo = { x: (pl.x >= 0 ? 1 : -1) * 4.6, y: 7.2 };
+          o.a3 = true; o.dx = -hx; o.dy = -hy; return o;
+        }
+        if (blocked && (G.mode === 't3' ? pl.y > 1.5 : Math.abs(pl.x) < 5.6 && pl.y < 12.3 && pl.y > 1.5) && ai.moveCd <= 0 && pl.cd <= 0 && pl.stam > 20 && rnd() < dt * (K.aiMvP0 + 1.6 * pl.r.hnd)) {   // 3V3 底角 / 底线深处也允许摆脱动作
           ai.moveCd = rr(K.aiMvCd0, K.aiMvCd1); ai.mvChk = { t: G.time + 0.75 };
           const rk = rnd();
           const canJ = Math.max(pl.r.mid, isThree(pl.x, pl.y) ? pl.r.three : pl.r.mid) >= 0.66;
@@ -9147,6 +9163,15 @@
     t3hShK: ['3V3补防 盯射手收缩倍率', '越大盯外线射手的人也收得越多、越难扑出去；0 = 盯射手不收缩'],
     t3hChk: ['3V3 发球时防守距离', '越大交换球时防守人离进攻人越远；米'],
     t3hJumpD: ['3V3补防 起跳封盖距离', '越大补防人越早为扣篮起跳封盖；米'],
+    t3DblR: ['3V3 包夹判定半径', '越大越早识别包夹、被包夹分球越多；米'],
+    t3DblV: ['3V3 被包夹空位加成', '越大被包夹时越优先传给被放空的队友；价值加成'],
+    t3DblBar: ['3V3 被包夹分球放宽', '越大被包夹时对空位宽度和传球属性的要求越低；放宽量'],
+    t3BarK: ['3V3 传球门槛属性斜率', '越大高传球属性球员的传球门槛越低；斜率'],
+    t3DblT0: ['3V3 识破包夹基础时间', '越大低传球属性球员被包夹后反应越慢；秒'],
+    t3DblTK: ['3V3 识破包夹属性系数', '越大低传球与高传球球员识破包夹的速度差越大；秒'],
+    t3SuK: ['3V3 组织时长倍率', '越大 3V3 持球组织摇摆越久、越慢进入进攻；倍率'],
+    t3Stuck: ['3V3 被贴死后撤重置', '越大被贴死后越久才后撤步拉开重整；秒'],
+    t3LobDrift: ['3V3 电脑接高吊 落点跟人', '越大传给电脑的高吊落点越跟着人走、球路越容易在空中拐弯；米'],
     aiPlLearn: ['电脑战术 学习强度', '越大过往成败对战术选择的影响越强；指数系数'],
     aiPlDecay: ['电脑战术 记忆保留比例', '越大每回合保留的成败记忆越多；0 = 清空，1 = 全保留'],
     aiPlMake: ['电脑战术 命中奖励', '越大命中后越偏好再次采用该战术；记忆加分，三分乘 1.5'],

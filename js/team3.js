@@ -16,6 +16,11 @@
   const shooter = (p) => p.r.three > 0.77 && p.r.three >= p.r.lay - 0.15;
   const canScreen = (p) => !p.off && !p.action && !p.stun && p.z < 0.05 && !p.hasBall;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  if (PH.TUNE && PH.TUNE.reg) PH.TUNE.reg([
+    { k: 't3astT', g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: '助攻 接球后出手时限', v: 3, min: 0, max: 6, step: 0.1, note: '越大接球后隔更久开始出手仍记助攻；秒，从接球到起跳 / 收球' },
+    { k: 't3astDrib', g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: '助攻 允许运球次数', v: 3, min: 0, max: 8, step: 1, mode: 'int', note: '越大接球后允许拍更多次球仍记助攻；次' },
+  ]);
+  const tv = (k, d) => { const v = PH.TUNE && PH.TUNE.get(k); return typeof v === 'number' && isFinite(v) ? v : d; };
   const lerp = (a, b, t) => a + (b - a) * t;
   const position = (a) => a.pos.endsWith('后卫') ? '后卫' : a.pos === '中锋' || a.pos === '大前锋' ? '内线' : '锋线';
   function matchups() {
@@ -77,10 +82,11 @@
     // 正在起跳封盖的补防人仍算可用人选，否则他一跳就被换成远端的队友，轮转全乱
     const help = [...T.marks.keys()].filter((p) => p !== d && (available(p) || previous?.h === h && previous.helper === p));
     if (!help.length) return;
-    // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位
+    // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位；
+    // 只有全力冲框才提前轮转（慢跑位被晃也轮转等于送出一条跑道），慢的就近再补（跟原来一样）
     const fin = A.finPlan(h), gather = Math.max(fin.reach, K.layMax * K.layK) + K.stepN * fin.L;
-    const soon = attack > 0.45 && lane < K.t3hMax && lane < gather + attack * K.t3hLead;
-    if (soon || lane < 3.25 || lane < K.t3hMax && shooting(h)) {
+    const soon = attack > K.t3hAtk && lane < K.t3hMax && lane < gather + attack * K.t3hLead;
+    if (soon || attack > 0.45 && lane < 4.7 || lane < 3.25 || lane < K.t3hMax && shooting(h)) {
       // Cut off the rim before accounting for the helper's original assignment.
       const depth = Math.min(K.t3hRim, lane * 0.5);
       const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
@@ -133,7 +139,7 @@
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
     const pass = T.lastPass, gain = GM.K.aiPlMake * pts / 2;
     learn(p, p.m3on, gain);
-    if (pass?.to === p && G.time - pass.at < 4 && Math.floor((p.drib || 0) / Math.PI) <= 2 && p.lastMoveT <= pass.at) {
+    if (pass?.to === p && astOk(pass, p)) {
       G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
@@ -143,6 +149,13 @@
     if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
     A.banner(name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分', p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
+  // 助攻（NBA 记录习惯）：接球后几秒内开始出手（起跳 / 收球那一刻，不算球飞行时间）、出手前拍球次数有限、没有背身要位。
+  // 接球直接突破得分算助攻，运球动作本身不取消助攻；持球拖太久、拍球太多或转入背身单打的不算。
+  function astMark(L, p) {
+    if (p.post) L.post = true;
+    if (L.shotAt == null && (shooting(p) || !p.hasBall)) { L.shotAt = G.time; L.b = Math.floor((p.drib || 0) / Math.PI); }
+  }
+  function astOk(L, p) { astMark(L, p); return L.shotAt - L.at <= tv('t3astT', 3) && L.b <= tv('t3astDrib', 3) && !L.post; }
   function gotBall(p, change, wasShot) {
     const from = T.pass?.from;
     if (change && wasShot && T.shotBy && T.shotBy.tm !== p.tm) learn(T.shotBy, T.shotBy.m3on, -GM.K.aiPlMiss);
@@ -184,6 +197,7 @@
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
+  const doubled = (p) => teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && q.z < 0.3 && dist(q, p) < GM.K.t3DblR).length >= 2;   // 被包夹：两名防守人都贴到 t3DblR 米内
   // 3V3 电脑进攻模式：每回合按能力、球员类型、持球个性、徽章给持球人抽一个持球模式、给无球队友各抽一个无球模式；
   // 模式只决定这回合想怎么打（先传还是先单、去哪站、跑不跑、挡不挡），投传运突的成败仍走和玩家同一套公式
   const ON_M = ['lone', 'org', 'pnr', 'three', 'rim', 'post'], OFF_M = ['spot', 'move', 'cut', 'screen', 'seal'];
@@ -449,7 +463,8 @@
     const m = from.ctrl === 'cpu' && mOf(p), dH = m === 'seal' && defOf(p);
     const fit = m === 'seal' && GM.distHoop(p) < 3.2 ? 0.6 * (p.r.post || 0) + clamp(2 * (p.h - (dH ? dH.h : p.h)), 0, 0.6) :
       m === 'cut' && p.cutUntil > G.time ? 0.5 : m === 'move' && T.pick?.offball && T.pick.h === p && T.pick.phase === 'curl' && three ? 0.5 : 0;   // 按队友本回合想要的球：要位、空切、绕掩护出来
-    const value = fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
+    const dblOpen = from.hasBall && width > 2.5 && doubled(from) ? GM.K.t3DblV * (0.4 + 0.6 * from.tendency.vision) : 0;   // 被包夹时被放空的队友更值钱
+    const value = dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
     return { p, value, width, risk, rolling };
   }
   function target(from, inp) {
@@ -515,6 +530,15 @@
       T.pass.duration = T.pass.T; T.pass.error = T.pass.er;
     }
     if (kind !== 'alley') T.pass.ap = Math.min(T.pass.ap, PASS_G * T.pass.duration * T.pass.duration / 8);   // 徽章提速后弧线同样不超过飞行时间允许的高度
+    if (kind === 'lob') {
+      // 高吊的弧线和飞行时间按出手点到落点（含提前量）的距离定：接球人迎上来时近距离吊球不再按原距离飞得老高
+      const P = T.pass;
+      // 电脑接球人去落点接球（落点留在场内），落点只在附近跟人；真人接球人落点照旧一路跟人（见 passStep）
+      if (to.ctrl === 'cpu') { P.sx = P.tx = clamp(P.tx, -6.9, 6.9); P.sy = P.ty = clamp(P.ty, 0.65, 12.8); }
+      const dl = Math.hypot(P.tx - P.x, P.ty - P.y);
+      P.ap = Math.min(P.ap, A.passProfiles.lob.ap * clamp((dl - 1) / 5, 0.3, 1));
+      P.duration = Math.min(P.duration, Math.max(0.2, A.passTime(from, dl, kind) / R.v, Math.sqrt(8 * P.ap / PASS_G)));
+    }
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
@@ -557,6 +581,10 @@
     // 落点按传球准确追向接球人的接球点（手上）
     const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + 2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
     P.tx += dx * correction; P.ty += dy * correction;
+    if (P.sx != null && to.ctrl === 'cpu') {   // 高吊传给电脑：落点最多跟人挪 t3LobDrift 米，球路不在空中拐弯
+      const ox = P.tx - P.sx, oy = P.ty - P.sy, o = Math.hypot(ox, oy), r = GM.K.t3LobDrift;
+      if (o > r) { P.tx = P.sx + ox / o * r; P.ty = P.sy + oy / o * r; }
+    }
     if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
     // 出手最快、空气阻力下逐渐减速（到手时约为出手速度的 6 成），平均速度 / 飞行时间不变；高度按时间走抛物线，至少有重力该有的弧度
     const k = PASS_DRAG[kind] || 0, s = k ? (1 - Math.exp(-k * u)) / (1 - Math.exp(-k)) : u;
@@ -633,6 +661,7 @@
   function cpu(p, h, dt) {
     if (G.phase !== 'live') return A.zeroInp();
     if (T.handoff?.to === p) return go(p, T.handoff.h.x, T.handoff.h.y, true);
+    if (T.pass?.to === p && T.pass.sx != null) return go(p, T.pass.sx, T.pass.sy, true);   // 接高吊：跑到落点
     if (T.dbl?.p === p) {
       if (G.time > T.dbl.until || T.dbl.h !== h || !h) T.dbl = null;
       else return go(p, h.x + (hoop.x - h.x) * 0.15, h.y + (hoop.y - h.y) * 0.15 + 0.35, true);
@@ -650,8 +679,9 @@
     if (p === h) {
       const hm = mOf(p);
       if (hm && (!p.ai.om || p.ai.om.m3 !== p.m3)) p.ai.om = omOf(p);
-      const dbl = teams(1 - p.tm).filter((q) => !q.off && dist(q, p) < 1.6).length >= 2;
-      if (dbl && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
+      const dbl0 = doubled(p); if (!dbl0) p.ai.dblAt = null; else if (p.ai.dblAt == null) p.ai.dblAt = G.time;
+      const dbl = dbl0 && (hm === 'post' || hm === 'lone' || t.pass > 0.6 || G.time - p.ai.dblAt >= GM.K.t3DblT0 + GM.K.t3DblTK * (1 - t.pass));   // 低传球属性要再被包一会儿才反应过来
+      if (dbl0 && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
       if (!p.action && !p.stun && G.time > T.nextPass && G.time - T.acquired > 0.3 && (!T.clock || G.shotClock > 2.2)) {
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
@@ -663,8 +693,8 @@
           if (T.orgSee?.p !== best.p) T.orgSee = { p: best.p, at: G.time };
           quick = G.time - T.orgSee.at >= orgReact(p);
         } else T.orgSee = null;
-        const outlet = dbl && best.p && best.width > 1.4 && (hm === 'post' || hm === 'lone' || t.pass > 0.6);   // 被包夹分球
-        if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
+        const outlet = dbl && best.p && best.width > 1.4 - GM.K.t3DblBar && (hm === 'post' || hm === 'lone' || t.pass > 0.6 - GM.K.t3DblBar);   // 被包夹分球
+        if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();
         }
@@ -672,6 +702,7 @@
       }
       if (hm === 'org' && T.orgSee && !p.action && !p.stun && G.time - T.orgSee.at < orgReact(p) + 0.1) return A.zeroInp();   // 组织：看到空位先抬头读，不急着运球
       const o = A.aiInput(p, dt);
+      if (p.ai.dblAt != null && o.a3 && !p.action) { const b2 = target(p); if (b2.p && b2.value > 1.85 - GM.K.t3BarK * (t.pass - 0.7)) o.a3 = false; }   // 被包夹别往人堆里做动作，有可读传球就传
       if (hm && p.ai.su && p.ai.su.m3 !== p.m3) modeSu(p, p.ai.su);
       if (hm === 'three' && !p.action && !G.needClear && G.time - T.acquired > 0.4 && !o.a1) {   // 三分猎手：空一点就投，不在线外先往外带
         if (arc(p.x, p.y)) { if (p.r.three * t.shot > 0.5 && gap(p) > 1.55 - 0.25 * bt(p, 'limitless') - 0.2 * bt(p, 'pullup') && !p.prev.a1) o.a1 = true; }
@@ -917,6 +948,7 @@
     passStep(dt);
     catchHands(dt);
     const ballCarrier = holder();
+    if (T.lastPass && ballCarrier === T.lastPass.to) astMark(T.lastPass, ballCarrier);
     // 被撞开 / 硬直中的持球人和电脑持球人停在线内：不是自己走出去的不吹踩线
     if (ballCarrier && !shooting(ballCarrier) && (ballCarrier.ctrl === 'cpu' || ballCarrier.stun)) {
       const c = ballCarrier, x = clamp(c.x, -7.4, 7.4), y = clamp(c.y, 0.1, 13.9);
