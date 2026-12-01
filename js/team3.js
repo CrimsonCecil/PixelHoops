@@ -124,10 +124,10 @@
   function score(p, pts, kind, name) {
     const tm = p.tm;
     G.score[tm] += pts;
-    G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts;
+    G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
     const pass = T.lastPass;
     if (pass?.to === p && G.time - pass.at < 4 && Math.floor((p.drib || 0) / Math.PI) <= 2 && p.lastMoveT <= pass.at) {
-      G.stats[pass.from.id].ast++;
+      G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
     }
     T.lastPass = null;
     const beat = T.replay && G.vopt.replay && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
@@ -418,7 +418,7 @@
         P.int = first;
         if (A.rnd() < first.ch) {
           const local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
-          G.stats[d.id].stl++; G.stats[from.id].tov++;
+          G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl');
           A.passIntercept(d, local ? local.tm : null);
           A.pickup(d, 'intercept'); A.float('抢断传球', d, '#7dff8a', 1); A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen'); return;
         }
