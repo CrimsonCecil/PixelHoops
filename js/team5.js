@@ -1604,17 +1604,9 @@
   }
   function passKeys(p, L) {
     const R = T.R, E = T.E;
-    if (E.A) T.aDown = T.time;
-    if (T.aDown != null) {
-      if (!R.A) { qPass(p, null, 'chest', false, L); T.aDown = null; }
-      else if (T.time - T.aDown > 0.25) { qPass(p, null, 'skip', false, L); T.aDown = null; }
-    }
-    // 2K：点 B 击地传球，按住 B 手递手（左摇杆选人，队友跑过来接）
-    if (E.B) T.bHo = T.time;
-    if (T.bHo != null) {
-      if (!R.B) { qPass(p, null, 'bounce', false, L); T.bHo = null; }
-      else if (T.time - T.bHo > 0.25) { const m = pickTarget(p, L); if (m) T.ho = { h: p, to: m, until: T.time + 4 }; T.bHo = null; }
-    }
+    // 2K：按下即传（不等抬键）。A 胸前传，9 米外自动长传；B 击地，贴身（2.2 米内）的队友直接手递手
+    if (E.A) { const m = pickTarget(p, L); qPass(p, m, m && hyp(p.x - m.x, p.y - m.y) > 9 ? 'skip' : 'chest', false, L); }
+    if (E.B) { const m = pickTarget(p, L); qPass(p, m, m && hyp(p.x - m.x, p.y - m.y) < 2.2 ? 'chest' : 'bounce', false, L); }
     if (E.Y) { if (T.yDown != null && T.time - T.yDown < 0.25) { T.yDown = null; qPass(p, null, 'alley', false, L); } else T.yDown = T.time; }
     if (T.yDown != null && T.time - T.yDown >= 0.25) { T.yDown = null; qPass(p, null, 'lob', false, L); }
   }
