@@ -110,7 +110,7 @@ function fixture(options = {}) {
   assert.equal(T.pass && T.pass.kind, 'chest', 'A passes on the key going down (chest)');
   run(3, K());
   assert(!T.giveGo, 'a tapped A is a plain pass');
-  ready(); run(20, K({ A: true }));
+  ready(); run(30, K({ A: true }));   // 队友跑位撞人会顿帧，多按几帧让游戏时间够长
   assert((T.pass || T.lastPass)?.from === me && T.giveGo && T.giveGo.p === me, 'keep holding A after the pass for a give-and-go');
   ready(); run(4, K({ Y: true })); run(3, K()); run(4, K({ Y: true })); run(3, K());
   assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
