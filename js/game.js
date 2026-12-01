@@ -148,6 +148,7 @@
     // —— 上篮扣篮 ——
     ['layTi', 'lay', '上篮出手时机', 0.34, 0.2, 0.6, 0.01, '秒：起跳后到完美出手点'],
     ['floTi', 'lay', '抛投出手时机', 0.26, 0.15, 0.5, 0.01, '秒'],
+    ['layVh', 'lay', '上篮 球飞行水平速度上限', 4.5, 2.5, 10, 0.1, '米/秒：离筐远的上篮放慢水平速度、加长飞行，弧线抬高'],
     ['sP0', 'lay', '侧面上篮 基础概率', 0.18, 0, 1, 0.01, '概率：任何上篮选侧面出手的底数'],
     ['sPWing', 'lay', '侧面上篮 侧翼加成', 0.3, 0, 1, 0.01, '概率：从侧翼（偏离中线 >31°）切入时加'],
     ['sPBase', 'lay', '侧面上篮 底线加成', 0.15, 0, 1, 0.01, '概率：沿底线切入时加'],
@@ -3893,7 +3894,7 @@
     if (a.alley) info.reason = '自动终结，命中率 ' + Math.round(prob * 100) + '%';
     const air = !made && ae > 0.85 && kind !== 'lay';
     const ARCF = { low: 0.86, mid: 1, high: 1.12 }[arcOf(pl)] || 1;
-    const T = kind === 'lay' ? (V.floater ? 0.72 : 0.34) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
+    const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / K.layVh)) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
     let tx = HOOP.x, ty = HOOP.y, tz = HOOP.z + 0.02;
     const glass = kind === 'lay' && a.v === 'normal' && a.sty === 'glass' && !a.cv;
     const MK = made ? makeStyle(pl, kind, V, green, d, c, glass) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass) : null;
@@ -9433,6 +9434,7 @@
     dkTgtMin: ['扣篮 起跳目标下限', '越大扣篮目标起跳点至少越远离筐；米'],
     layTi: ['上篮 最佳出手延迟', '越大上篮起跳后越晚到最佳出手点；秒'],
     floTi: ['抛投 最佳出手延迟', '越大抛投起跳后越晚到最佳出手点；秒'],
+    layVh: ['上篮 球速上限', '越大离筐远的上篮飞得越快、弧线越平；越小弧线越高；米/秒'],
     sP0: ['侧面上篮 基础概率', '越大普通上篮越常选择侧面出手；概率基数'],
     sPWing: ['侧面上篮 侧翼概率加成', '越大侧翼切入越常选择侧面出手；概率加成'],
     sPBase: ['侧面上篮 底线概率加成', '越大底线切入越常选择侧面出手；概率加成'],
