@@ -391,7 +391,7 @@
   function setHuman3(i) {
     const prev = lobby3.findIndex((s) => s.role === 'human');
     if (prev === i || (prev >= 0 && (prev < 3) !== (i < 3))) return;
-    if (prev >= 0) { lobby3[prev].role = 'cpu'; lobbySlotRole(prev); }
+    if (prev >= 0) { lobby3[prev].role = lobby3[i].role === 'waiting' ? 'waiting' : 'cpu'; lobbySlotRole(prev); }
     lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
   }
   // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
