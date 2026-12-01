@@ -17,7 +17,7 @@ function fixture() {
   const G = game.G;
   for (let i = 0; i < 120 && G.phase === 'check'; i++) T3.tick(1 / 60, {});
   G.phase = 'live'; G.time = 5; T3.T.acquired = G.time;
-  return { G, T3, api: game.t5, rig: ctx.PH.rig };
+  return { G, T3, api: game.t5, rig: ctx.PH.rig, game };
 }
 
 function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = false } = {}) {
@@ -95,4 +95,36 @@ console.log('PASS: 3V3 chest / bounce / skip / lob passes gather, fly into the h
   const sharp = pass('chest', { accuracy: 0.98 }), poor = pass('chest', { accuracy: 0.35 });
   assert(sharp.P.ap < poor.P.ap && sharp.P.windup < poor.P.windup && sharp.P.duration < poor.P.duration, 'accurate passers throw flatter, quicker and faster');
   console.log('PASS: accurate passers release quicker with a flatter, faster chest pass.');
+}
+
+{
+  // 每种传球的定位：近距离吊球 / 空接弧线跟着距离缩小；击地最快、平传居中、高吊最慢；传球能力高时会抽到花式传球
+  const fly = (kind, rx, ry, { pass = 0.5, face = 0, seed = 7 } = {}) => {
+    const { G, T3, api, game } = fixture();
+    const put = (id, x, y) => Object.assign(G.players[id], { x, y, vx: 0, vy: 0 });
+    put(0, -1, 5); put(1, rx, ry); put(2, -5, 7); put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
+    const p = T3.holder(); p.tendency.pass = pass; p.face = face; game.seed(seed);
+    const b = G.ball; b.z = 0.2;
+    T3.tick(1 / 60, { 0: { ...api.zeroInp(), pass: true, passKind: kind, mx: Math.cos(face), my: Math.sin(face) } });
+    const P = T3.T.pass, z0 = P.z0; let top = 0, vz = 0, pz = b.z, turned = 0, n = 0;
+    while (T3.T.pass && n++ < 200) {
+      const f = p.face; T3.tick(1 / 60, {});
+      if (T3.T.pass && T3.T.pass.t < 0) turned = Math.max(turned, Math.abs(p.face - f));
+      top = Math.max(top, b.z); if (T3.T.pass && T3.T.pass.t > 0) vz = Math.max(vz, Math.abs(b.z - pz) * 60); pz = b.z;
+    }
+    return { P, top, vz, turned, z0 };
+  };
+  for (const kind of ['lob', 'alley', 'skip']) {
+    const near = fly(kind, 1.5, 5), far = fly(kind, 5, 7);
+    assert(near.top < far.top - 0.25 || kind === 'skip' && near.top < 1.2, `a short ${kind} flies on a lower arc than a long one (${near.top.toFixed(2)} vs ${far.top.toFixed(2)} m)`);
+    assert(near.vz < 20, `a short ${kind} does not shoot straight up (${near.vz.toFixed(1)} m/s)`);
+  }
+  const [bounce, chest, lob] = ['bounce', 'chest', 'lob'].map((k) => fly(k, 5, 7).P.duration);
+  assert(bounce < chest && chest < lob * 0.6, `bounce is the fastest pass and lob the slowest (${bounce.toFixed(2)} / ${chest.toFixed(2)} / ${lob.toFixed(2)} s)`);
+  const plain = fly('chest', -4, 3, { pass: 0.5, face: 0 }).P;
+  let flash = null;
+  for (let seed = 1; seed < 40 && !flash; seed++) { const o = fly('chest', -4, 3, { pass: 0.98, face: 0, seed }); if (o.P.flash) flash = o; }
+  assert(flash, 'a top passer throws a flashy pass to a teammate behind him');
+  assert(flash.P.windup < plain.windup * 0.6 && flash.P.duration < plain.duration && flash.turned < 0.01, 'a flashy pass has a short wind-up, flies faster, and the passer does not turn to look');
+  console.log('PASS: short lobs keep a low arc; bounce > chest > lob in speed; top passers throw quick no-look / behind-the-back passes.');
 }
