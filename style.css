@@ -524,6 +524,17 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 @keyframes bin { from { transform: translateX(-30%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes bin2 { from { transform: translateX(30%); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes bout { to { opacity: 0; transform: translateY(30%); } }
+/* 数据大字反馈（得分/篮板/助攻/抢断/盖帽 +N）：信息卡正下方，图标 + 数字；P1/主队左、P2/客队右 */
+#spops { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.scol { position: absolute; top: calc(var(--pcard-bottom, 22%) + var(--u) * 2); display: flex; flex-direction: column; gap: calc(var(--u) * 1.5); }
+.scol.p0 { left: calc(var(--u) * 4); align-items: flex-start; }
+.scol.p1 { right: calc(var(--u) * 4); align-items: flex-end; }
+.spop { --c: var(--gold); display: flex; align-items: center; gap: calc(var(--u) * 3); background: linear-gradient(90deg, rgba(10, 12, 28, 0.92), rgba(10, 12, 28, 0.7)); border: calc(var(--u) * 1) solid var(--ink); border-left: calc(var(--u) * 3) solid var(--c); padding: calc(var(--u) * 1) calc(var(--u) * 5) calc(var(--u) * 1) calc(var(--u) * 1); animation: bin 0.22s steps(4) both; }
+.scol.p1 .spop { flex-direction: row-reverse; border-left: calc(var(--u) * 1) solid var(--ink); border-right: calc(var(--u) * 3) solid var(--c); padding: calc(var(--u) * 1) calc(var(--u) * 1) calc(var(--u) * 1) calc(var(--u) * 5); animation-name: bin2; }
+.spop i { font-style: normal; width: calc(var(--u) * 18); height: calc(var(--u) * 18); line-height: calc(var(--u) * 18); text-align: center; font-size: calc(var(--u) * 12); background: var(--c); color: var(--ink); box-shadow: inset calc(var(--u) * -2) calc(var(--u) * -2) 0 rgba(0, 0, 0, 0.25), inset calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(255, 255, 255, 0.35); }
+.spop b { font-weight: normal; font-size: calc(var(--u) * 18); line-height: 1; color: var(--c); text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 var(--ink); }
+.spop.k-reb { --c: #ff9a3c; } .spop.k-ast { --c: #5ee0ff; } .spop.k-stl { --c: #7dff8a; } .spop.k-blk { --c: #c86bff; }
+.spop.out { animation: bout 0.3s steps(3) both; }
 #stage.touch .bcol { bottom: auto; top: 34%; }
 
 /* V1.7：重档全屏庆祝（绝杀 / 追身大帽） */
@@ -543,7 +554,7 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 .pk-detail::-webkit-scrollbar, .pk-grid::-webkit-scrollbar { width: 6px; }
 .pk-detail::-webkit-scrollbar-thumb, .pk-grid::-webkit-scrollbar-thumb { background: #4a5590; }
 .pk-detail::-webkit-scrollbar-track, .pk-grid::-webkit-scrollbar-track { background: transparent; }
-#stage.replay #hero, #stage.replay #banner, #stage.replay #floats, #stage.replay #bpops, #stage.replay #shotcard, #stage.replay #hint, #stage.replay #cutin { visibility: hidden; }
+#stage.replay #hero, #stage.replay #banner, #stage.replay #floats, #stage.replay #bpops, #stage.replay #spops, #stage.replay #shotcard, #stage.replay #hint, #stage.replay #cutin { visibility: hidden; }
 .pkmv { margin-bottom: calc(var(--u) * 3); line-height: 1.9; }
 .pkmv em { font-style: normal; color: var(--gold); margin-right: calc(var(--u) * 3); }
 .mvc { display: inline-block; padding: 0 5px; margin: 0 4px 2px 0; border: 1px solid var(--line); background: #0c0f22; color: #f6efe0; }
