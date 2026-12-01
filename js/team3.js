@@ -172,6 +172,19 @@
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
+  // 电脑持球不自己踩线：按 0.25 秒后的落点看，快到边线 / 底线 / 中线就往回带，招式也不朝线外做（和 1V1 电脑同一套留白）
+  function keepIn(p, o) {
+    const x = p.x + (p.vx || 0) * 0.25, y = p.y + (p.vy || 0) * 0.25;
+    const ox = x > 6.6 ? -1 : x < -6.6 ? 1 : 0, oy = y > 13 ? -1 : y < 0.9 ? 1 : 0;
+    if (!ox && !oy) return o;
+    o = { ...o };
+    // 站着不动（定点、假动作）不改；往外走、往外滑或已经贴线才往回带
+    const fix = (m, v, out, edge) => m * out > 0 || (!m && v * out > 0.3) || edge ? -out * (edge ? 1 : 0.5) : m;
+    if (ox) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
+    if (oy) o.my = fix(o.my, p.vy || 0, -oy, (p.y > 13.6 || p.y < 0.4) && !o.a1);
+    if (o.a3) { if (ox && o.dx * ox < 0) o.dx = -o.dx; if (oy && o.dy * oy < 0) o.dy = -o.dy; }
+    return o;
+  }
   function clearPick() {
     if (T.pick) T.pick.s.screen3 = false;
     T.pick = null;
@@ -447,7 +460,8 @@
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
         const driveKick = GM.distHoop(p) < 4 && gap(p) < 1.4 && best.p && arc(best.p.x, best.p.y) && gap(best.p) > 1.7;
-        if ((G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 && gap(p) < 1.6 && (driveKick || t.pass > 0.72 || GM.distHoop(best.p) < 2.7))) {
+        const trapped = best.p && gap(p) < 1.2 && (Math.abs(p.x) > 7.1 || p.y > 13.6 || p.y < 0.4);   // 被贴在线上出不来就传
+        if (trapped || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 && gap(p) < 1.6 && (driveKick || t.pass > 0.72 || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();
         }
@@ -640,6 +654,7 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
+      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = keepIn(p, o);
       if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
@@ -660,6 +675,12 @@
     passStep(dt);
     catchHands(dt);
     const ballCarrier = holder();
+    // 被撞开 / 硬直中的持球人和电脑持球人停在线内：不是自己走出去的不吹踩线
+    if (ballCarrier && !shooting(ballCarrier) && (ballCarrier.ctrl === 'cpu' || ballCarrier.stun)) {
+      const c = ballCarrier, x = clamp(c.x, -7.4, 7.4), y = clamp(c.y, 0.1, 13.9);
+      if (x !== c.x) { c.x = x; c.vx = 0; }
+      if (y !== c.y) { c.y = y; c.vy = 0; }
+    }
     if (ballCarrier && !shooting(ballCarrier)) {
       if (Math.abs(ballCarrier.x) > 7.5 || ballCarrier.y < 0 || ballCarrier.y > 14) { lost(ballCarrier, '踩线出界'); return; }
       if (G.needClear && arc(ballCarrier.x, ballCarrier.y)) { G.needClear = false; G.illId = -1; G.clearOk = G.time; A.float('可以进攻', ballCarrier, '#7dff8a', 1); }
