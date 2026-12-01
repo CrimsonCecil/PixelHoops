@@ -347,7 +347,7 @@
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
     // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
-    const drive = Math.hypot(from.vx || 0, from.vy || 0) > 2 && GM.distHoop(from) < 5;
+    const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
     const flash = kind === 'chest' && !pocket && from.z < 0.05 && A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) ? (off > 1.6 ? 'btb' : 'nolook') : null;
     const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
