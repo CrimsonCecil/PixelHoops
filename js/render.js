@@ -2588,7 +2588,7 @@
       try {
         ctx = image.getContext('2d'); W = 360; H = 400;
         setCam({ height: 1.2, dist: 6, zoom: 1.25, push: 0 }); cam.x = 0; cam.y = -5.5; cam.oy = 10;
-        const p = PH.game.t5.makePlayer(side, arch.key, 'human'); p.face = -Math.PI / 2; p.pose.lean = 0;
+        const p = PH.game.t5.makePlayer(side, arch.key, 'human'); PH.game.dress(p); p.face = -Math.PI / 2; p.pose.lean = 0;
         drawPlayer(p, {});
         const pixels = ctx.getImageData(0, 0, W, H).data;
         let x0 = W, y0 = H, x1 = -1, y1 = -1;
@@ -2613,7 +2613,7 @@
     if (!previewCache.has(key)) PH.render.playerPreview(showCv, arch, side);
     const still = previewCache.get(key), saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } };
     let p = showPl.get(key);
-    if (!p) { p = PH.game.t5.makePlayer(side, arch.key, 'human'); showPl.set(key, p); }
+    if (!p) { p = PH.game.t5.makePlayer(side, arch.key, 'human'); PH.game.dress(p); showPl.set(key, p); }
     try {
       ctx = showCv.getContext('2d'); W = 360; H = 400; ctx.clearRect(0, 0, W, H);
       setCam({ height: 1.2, dist: 6, zoom: 1.25, push: 0 }); cam.x = 0; cam.y = -5.5; cam.oy = 10;

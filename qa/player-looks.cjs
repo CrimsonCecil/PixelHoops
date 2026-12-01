@@ -47,9 +47,7 @@ for (const home of homeRoster) {
     game.applyMatchKits([home, away]);
     assert.equal(home.col.jersey[1], jerseyOf(home));
     const clash = distance(jerseyOf(home), jerseyOf(away)) < 120;
-    assert.equal(away.col.jersey[1], clash
-      ? distance(jerseyOf(home), '#eeeae0') >= 120 ? '#eeeae0' : kitOf(away).shorts
-      : jerseyOf(away));
+    assert.equal(away.col.jersey[1], clash ? game.clashKit(kitOf(away), kitOf(home)).jersey : jerseyOf(away));
     assert(distance(home.col.jersey[1], away.col.jersey[1]) >= 120, home.arch.key + ' vs ' + away.arch.key);
   }
 }
@@ -67,7 +65,7 @@ assert.equal(game.G.players[1].col.jerseyNo, '0');
 game.newGame({ mode: 'train', arch0: 'lebron', arch1: 'maxey' });
 const [trainee, dummy] = game.G.players;
 assert.equal(trainee.col.jersey[1], game.NBA.PHI.jersey);
-assert.equal(dummy.col.jersey[1], '#eeeae0');
+assert(distance(dummy.col.jersey[1], trainee.col.jersey[1]) >= 120);
 assert.equal(trainee.col.jerseyNo, '23');
 assert.equal(dummy.col.jerseyNo, '0');
 dummy.arch = game.ARCH.lillard;
@@ -90,7 +88,7 @@ console.log('PASS all jersey numbers and team kits resolve; all ordered matchups
   game.applyTeamKits(three);
   for (const p of three) {
     assert.equal(p.col.jerseyNo, String(p.arch.num), p.arch.key + ' 3V3 number');
-    assert.equal(p.col.jersey[1], p.tm === 0 ? kitOf(p).jersey : '#eeeae0', p.arch.key + ' 3V3 kit');
+    assert.equal(p.col.jersey[1], kitOf(p).jersey, p.arch.key + ' 3V3 kit');
     assert.equal(p.col.ringCol, game.TEAMS[p.tm].css);
   }
   assert.equal(three[1].col.jersey[1], game.NBA.LAL.jersey);
@@ -98,7 +96,7 @@ console.log('PASS all jersey numbers and team kits resolve; all ordered matchups
   assert.equal(three[1].col.jerseyOl, game.NBA.LAL.ol);
   assert.notEqual(three[0].col.jersey[1], three[1].col.jersey[1]);
 }
-console.log('PASS 3V3 players wear their own team kit (away in white) and number');
+console.log('PASS 3V3 players wear their own team colour kit and number');
 game.newGame({ mode: 'cpu', arch0: 'tmac', arch1: 'tmac' });
 const [tmac, tmacAway] = game.G.players;
 assert.equal(tmac.col.buildTag, 'balanced');
@@ -109,7 +107,7 @@ assert.equal(tmac.col.jersey[1], '#0874c9');
 assert.equal(tmac.col.jerseyNo, '1');
 assert.equal(tmac.col.pinstripes, '#68acd9');
 assert.equal(tmacAway.col.pinstripes, undefined);
-assert.equal(tmacAway.col.jersey[1], '#eeeae0');
+assert.equal(tmacAway.col.jersey[1], '#1d1d1d');
 const eyeAndMoustache = ctx.PH.shade(tmac.col.skin[1], 0.57);
 const goatee = ctx.PH.shade(tmac.col.skin[1], 0.46);
 {

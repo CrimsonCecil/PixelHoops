@@ -1911,6 +1911,17 @@
     const dark = kitLuma(k.jersey) > 150 ? k.num || k.trim : k.jersey, edge = dark === k.jersey ? k.trim : k.jersey;
     return { jersey: KIT_WHITE, shorts: '#e2ded4', trim: dark, num: dark, ol: kitDistance(edge, KIT_WHITE) > 90 && kitDistance(edge, dark) > 60 ? edge : null, white: true };
   }
+  // 撞色时换成同队彩色替补（Statement 版：辅色或黑色），实在还撞才退回白色
+  function altKit(k) {
+    const c = kitLuma(k.trim) > 170 || kitDistance(k.trim, k.jersey) < 90 ? '#1d1d1d' : k.trim;
+    const ok = Math.abs(kitLuma(k.jersey) - kitLuma(c)) >= 80;
+    return { jersey: c, shorts: c, trim: k.jersey, num: ok ? k.jersey : kitLuma(c) > 140 ? '#15101f' : '#f4f0e0', ol: ok ? null : k.jersey };
+  }
+  function clashKit(k, other) {
+    if (kitDistance(k.jersey, other.jersey) >= 120) return k;
+    const alt = altKit(k);
+    return kitDistance(alt.jersey, other.jersey) >= 120 ? alt : whiteKit(k);
+  }
   function kitFor(a, white, fallback) { const k = homeKit(a) || fallback; return k && white ? whiteKit(k) : k; }
   function wearKit(p, kit) {
     const light = kitLuma(kit.jersey) > 150, num = kit.num || kit.trim;
@@ -1920,20 +1931,16 @@
   }
   function applyMatchKits(players) {
     const [home, away] = players.map(p => kitFor(p.arch, false, TEAMS[p.id]));
-    let awayKit = away;
-    if (kitDistance(home.jersey, away.jersey) < 120) {
-      awayKit = kitDistance(home.jersey, KIT_WHITE) >= 120 ? whiteKit(away)
-        : { jersey: away.shorts, shorts: away.shorts, trim: away.jersey, num: away.jersey, ol: null };
-    }
+    const awayKit = clashKit(away, home);
     players.forEach((p, i) => wearKit(p, i === 0 ? home : awayKit));
   }
-  // 3V3：每人穿自己球队的球衣和号码；kit3 = 'homeAway' 主队彩色 / 客队白色客场，'own' 都穿彩色，'team' 每队统一用首位球员的球队
-  let KIT3 = 'homeAway';
+  // 3V3：每人穿自己球队的彩色主场球衣和号码；kit3 = 'homeAway' 客队改穿白色客场，'team' 每队统一用首位球员的球队
+  let KIT3 = 'own';
   function applyTeamKits(players, mode) {
     mode = mode || KIT3;
     if (mode === 'team') {
       const k0 = kitFor(players[0].arch, false, TEAMS[0]), k1 = kitFor(players[players.length >> 1].arch, false, TEAMS[1]);
-      const k1b = kitDistance(k0.jersey, k1.jersey) < 120 ? whiteKit(k1) : k1;
+      const k1b = clashKit(k1, k0);
       for (const p of players) wearKit(p, p.tm === 0 ? k0 : k1b);
       return;
     }
@@ -10070,7 +10077,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo,
+  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   PH.game.pokeCue = pokeCue;
   PH.game.hzCells = hzCells;
