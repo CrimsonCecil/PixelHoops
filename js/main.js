@@ -63,16 +63,16 @@
   // ---------- 球员选择 ----------
   const A99 = (v) => Math.round(v * 99);
   const FIG_STATS = [['three','三分'],['mid','中投'],['lay','上篮'],['dunk','跑扣'],['hnd','控球'],['spd','速度'],['def','防守'],['str','力量']];
-  function portrait(cv, a, team) {
+  function portrait(cv, a, team, pl) {
     const c = cv.getContext('2d'), W = cv.width, k = W / 32;
     c.imageSmoothingEnabled = false; c.clearRect(0, 0, W, cv.height);
-    const look = GM.lookOf(a), T = team || GM.TEAMS[0];
+    const look = GM.lookOf(a), T = pl ? { jersey: pl.col.jersey[1], trim: pl.col.trim, num: pl.col.jerseyInk } : GM.kitFor(a, false, team || GM.TEAMS[0]);
     const shoulder = look.body ? look.body.shoulder : 1;
     const sw = Math.min(31, 24 * shoulder) * k, neck = Math.min(12, 7.5 * shoulder) * k;
     c.fillStyle = T.jersey; c.fillRect(Math.round((W - sw) / 2), Math.round(26 * k), Math.round(sw), Math.round(6 * k));
     c.fillStyle = T.trim; c.fillRect(Math.round((W - neck) / 2 - k), Math.round(25 * k), Math.round(neck + 2 * k), Math.round(4 * k));
     c.fillStyle = look.skin[0]; c.fillRect(Math.round((W - neck) / 2), Math.round(20 * k), Math.round(neck), Math.round(7 * k));
-    c.fillStyle = T.trim; c.font = 'bold ' + Math.round(3.6 * k) + 'px monospace'; c.textAlign = 'center';
+    c.fillStyle = T.num || T.trim; c.font = 'bold ' + Math.round(3.6 * k) + 'px monospace'; c.textAlign = 'center';
     c.fillText(String(a.num == null ? '' : a.num), W / 2, 31.6 * k);
     const eyeY = R.drawHead(c, look, W / 2, 14 * k, 17 * k, -Math.PI / 2) / k;
     return { eyeY };
@@ -2028,7 +2028,7 @@
     $('over-stats').innerHTML = h;
     const m = D.mvp, s = m && P[m.id];
     $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
-    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team); });
+    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
     $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === view));
     $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
   }
@@ -2726,7 +2726,7 @@
     if (!L) { talkKey = ''; return; }
     const p = G.players.find((q) => q.id === L.id), key = I.t0 + ':' + I.li, box = $('talk'), side = (pl) => (pl.tm == null ? pl.id : pl.tm);
     if (talkKey !== key) {
-      if (!talkKey.startsWith(I.t0 + ':')) for (const id of I.duo) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team); }
+      if (!talkKey.startsWith(I.t0 + ':')) for (const id of I.duo) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team, q); }
       talkKey = key; $('talk-name').textContent = p.arch.full;
       box.style.setProperty('--tc', p.team.css); box.classList.toggle('sp-r', side(p) === 1); box.classList.toggle('sp-l', side(p) !== 1);
       box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
@@ -2783,7 +2783,7 @@
     el.querySelector('.ci-name').textContent = c.full;
     el.querySelector('.ci-skill').textContent = c.skill;
     el.querySelector('.ci-en').textContent = c.en;
-    const PF = portrait($('ci-face'), pl.arch, pl.team);
+    const PF = portrait($('ci-face'), pl.arch, pl.team, pl);
     { const ec = $('ci-eyes'), x = ec.getContext('2d'), k = 4, y0 = (PF.eyeY - 3.2) * k; x.imageSmoothingEnabled = false; x.clearRect(0, 0, 160, 72); x.drawImage($('ci-face'), 4 * k, y0, 24 * k, 7.2 * k, 0, 0, 160, 48);
       x.fillStyle = 'rgba(0,0,0,0)'; }
     el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';

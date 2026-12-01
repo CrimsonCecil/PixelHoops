@@ -629,7 +629,7 @@
     const N = PH.RX.teams[ab], O = PH.RX.teams[other];
     let j = N.jersey, s = N.shorts, tr = N.trim, white = false;
     let num = N.num, ol = N.ol;
-    if (away && (cdist(j, O.jersey) < 120 || cdist(j, O.trim) < 60)) { const W = PH.game.whiteKit(N); j = W.jersey; s = W.shorts; tr = W.trim; num = W.num; ol = W.ol; white = true; }
+    if (away && (cdist(j, O.jersey) < 120 || cdist(j, O.trim) < 60)) { let W = PH.game.altKit(N); if (cdist(W.jersey, O.jersey) < 120 || cdist(W.jersey, O.trim) < 60) W = PH.game.whiteKit(N); j = W.jersey; s = W.shorts; tr = W.trim; num = W.num; ol = W.ol; white = !!W.white; }
     const ui = white ? (lum(tr) > 60 ? tr : '#e8e4da') : lum(j) > 70 ? j : lum(N.trim) > 70 ? N.trim : '#c8c8d8';
     return { jersey: j, shorts: s, shoe: away ? '#2a2740' : '#f4f0e0', trim: tr, num: num, ol: ol, css: ui, ui: ui, name: N.name };
   }
