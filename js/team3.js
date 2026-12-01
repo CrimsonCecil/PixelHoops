@@ -232,7 +232,7 @@
     }
     if (!T.inputs[s.id]?.screen && G.time - P.at >= 0.35) {
       s.screen3 = false;
-      if (P.hit && P.offball) { P.phase = 'curl'; P.at = G.time; } else clearPick();
+      if (P.hit && P.offball && !P.h.hasBall) { P.phase = 'curl'; P.at = G.time; } else clearPick();
     }
   }
   function pickTick(h) {
@@ -468,7 +468,7 @@
       const c = T.shootCall; T.shootCall = null;
       if (p === h && G.time < c.until && !p.action && !p.stun && !p.prev.a1) { const o = A.aiInput(p, dt); o.a1 = true; return o; }
     }
-    if (T.pick?.offball && T.pick.h === p) {
+    if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
       return P.hit ? go(p, side * GM.K.lgCurlX, hoop.y - GM.K.lgCurlY, true) : go(p, P.s.x, P.s.y, true);
     }
