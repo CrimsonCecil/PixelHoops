@@ -547,7 +547,7 @@
     const k = inp.k3, s = T.k3[p.id] || (T.k3[p.id] = { prev: {} }), pv = s.prev, t = G.time, o = { ...inp };
     const press = (b) => k[b] && !pv[b];
     s.prev = { ...k };
-    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = false; return o; }
+    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = s.aH = false; return o; }
     const fire = (kind, extra) => { o.pass = true; o.passKind = kind; Object.assign(o, extra); };
     if (p.hasBall) {
       s.cT = null;
@@ -559,7 +559,8 @@
         return o;
       }
       // 按下即传（不等抬键）：A 胸前传，继续按住 = 传切；B 击地，身边 2.2 米内的队友直接手递手
-      if (press('A')) { fire('chest'); s.aT = t; }
+      if (press('A')) { fire('chest'); s.aT = t; s.aH = false; }
+      if (s.aT != null && k.A && t - s.aT > HOLD3 - 0.01) s.aH = true;   // 运球动作把传球缓住时，按满时长就算传切
       if (press('B')) {
         const to = target(p, inp).p;
         if (to && dist(p, to) < 2.2) { fire('chest', { to }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
@@ -572,8 +573,8 @@
     if (s.aT != null && (!k.A || t - s.aT > HOLD3 - 0.01)) {
       const lp = T.lastPass, pp = T.pass;
       const to = pp && pp.from === p ? pp.to : lp && lp.from === p && t - lp.at < 1 ? lp.to : null;
-      if (k.A && to && to.tm === p.tm) { T.giveGo = { p, to, until: t + 2.5 }; A.float('传切', p, '#9ef0ff', 2); s.go = true; }
-      s.aT = null;
+      if ((k.A || s.aH) && to && to.tm === p.tm) { T.giveGo = { p, to, until: t + 2.5 }; A.float('传切', p, '#9ef0ff', 2); s.go = true; }
+      s.aT = null; s.aH = false;
     }
     s.bT = s.yT = null;
     if (G.off === p.tm) {
