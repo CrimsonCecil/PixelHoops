@@ -220,12 +220,16 @@
     const s = P.s;
     if (h ? h.tm !== s.tm : G.off !== s.tm) { clearPick(); return; }
     if (!canScreen(s) || G.needClear) { clearPick(); return; }
-    if (!P.hit) {
-      const d = nearest(teams(1 - s.tm).filter((r) => r.opp && r.opp !== s && r.opp.tm === s.tm), s);
-      if (d) { P.d = d; P.h = d.opp; P.offball = !d.opp.hasBall; P.side = s.x < d.x ? -1 : 1; }
-    }
     plant(s);
-    if (P.d) screenHit(P, h);
+    if (!P.hit) {   // 由近到远试：先撞上来的那个防守人吃掩护（最近的可能正硬直/在空中）
+      const ds = teams(1 - s.tm).filter((r) => r.opp && r.opp !== s && r.opp.tm === s.tm).sort((a, b) => dist(a, s) - dist(b, s));
+      for (const d of ds) {
+        Object.assign(P, { d, h: d.opp, offball: !d.opp.hasBall, side: s.x < d.x ? -1 : 1 });
+        screenHit(P, h);
+        if (P.hit) break;
+      }
+      if (!P.hit && ds[0]) Object.assign(P, { d: ds[0], h: ds[0].opp, offball: !ds[0].opp.hasBall, side: s.x < ds[0].x ? -1 : 1 });
+    }
     if (!T.inputs[s.id]?.screen && G.time - P.at >= 0.35) {
       s.screen3 = false;
       if (P.hit && P.offball) { P.phase = 'curl'; P.at = G.time; } else clearPick();
