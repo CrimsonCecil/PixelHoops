@@ -683,6 +683,8 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #lobby3 .lobby3-card { display:none; }
 #menu[data-format=t3] #lobby3 .lobby3-card { --team-accent:#6ec1ff; display:grid; grid-template-columns:minmax(150px,auto) minmax(0,1.6fr) minmax(0,1fr); align-items:center; gap:10px 24px; margin-top:8px; padding:10px 16px; background:#081022; border:1px solid #2b3d5e; border-left:4px solid var(--team-accent); }
 #menu[data-format=t3] #lobby3 .lobby3-card[data-side=away] { --team-accent:#ff9d86; }
+#lobby3[data-me="1"] #lobby3-home { --team-accent:#ff9d86; }
+#lobby3[data-me="1"] #lobby3-away { --team-accent:#6ec1ff; }
 #menu[data-format=t3] #lobby3 .lobby3-card:empty { display:none; }
 #lobby3 .l3c-id { display:flex; flex-direction:column; gap:4px; min-width:0; }
 #lobby3 .l3c-id small { font-size:12px; color:var(--team-accent); }
