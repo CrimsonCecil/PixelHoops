@@ -2132,7 +2132,7 @@
     if (G.mode !== 'demo') applyMatchKits(G.players);
     if (o.cpuD && G.players[1].ctrl === 'cpu') G.players[1].D = o.cpuD; // 斗牛之王：逐关递增的电脑难度
     G.ball = { x: 0, y: 4, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: 0, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
-    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.learn = {}; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
+    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.streak = [0, 0]; G.scout = [{}, {}]; G.learn = {}; G.lastScorer = 0; G.lastMakeAt = -Infinity; G.hz = [{}, {}];
     G.stats = [newStats(), newStats()];
     fxReset();
     G.state = 'play';
@@ -4357,6 +4357,15 @@
       : (pl.ctrl !== 'cpu' || (teamPlay() && G.players.some((p) => p.ctrl !== 'cpu' && TM(p) === team)));
     if (own && PH.audio) PH.audio.play('rebound');
   }
+  // 3V3 球权转换提示：记下转换（联机同步 G.poss），丢球的一方听到提示音；标记和地面光环由 main.js / render.js 按本机队伍画
+  function possCue(pl, why) {
+    const tm = TM(pl);
+    G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
+    if (why === 'int') return;   // 截传已有好 / 坏两种音效
+    audioSink?.('poss', tm);
+    const local = G.players.find((p) => p.ring && p.ctrl !== 'cpu');
+    if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
+  }
   function pickup(pl, reason) {
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
@@ -4391,6 +4400,7 @@
         pl.prev.a1 = held.a1; pl.prev.a2 = held.a2;
       }
     }
+    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : 'stl');
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; tkAdd(pl, change ? 3 : 5);
@@ -8574,7 +8584,7 @@
     G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.clkTick = 99;
     G.fb = 'simple'; G.bpops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
-    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
+    G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
     G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.learn = {}; G.hz = players.map(() => ({})); G.stats = players.map(newStats);
     G.illId = -1; G.needClear = false; G.off = 0; G.phase = 'live'; G.phaseT = 0; G.shotClock = CFG.shotClock; G.camK = 0; G.focus = G.focus || { cx: 0, cy: 0 };
     fxReset(); G.h5 = o.hooks || null; G.state = 'play';

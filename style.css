@@ -1288,3 +1288,23 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 @media (min-width: 900px) { #tape-hud.withtune { left: calc(var(--u) * 4) !important; right: auto !important; width: calc(38% - var(--u) * 12) !important; min-width: 0 !important; } #tape-hud.withtune .actions { flex-wrap: wrap; } #tape-hud.withtune .actions button { flex: 1 1 40%; white-space: nowrap; } }
 #tape-hud.hlmode { padding: 6px 10px; bottom: 8px; background: #151b34c0; }
 #tape-hud.hlmode > b, #tape-hud.hlmode > p, #tape-hud.hlmode > input, #tape-hud.hlmode > div.actions:first-of-type { display: none; }
+
+/* 3V3 球权转换标记（和出三分线提示同一位置）：lost 红 / gain 蓝；look-a 同款框，b 两侧箭头，c 双行大字，d 横贯屏幕的窄条 */
+#poss { position: absolute; top: calc(var(--u) * 48); left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; animation: possIn .22s steps(4) both; }
+#poss.out { opacity: 0; transition: opacity .3s steps(3); }
+#poss.look-a, #poss.look-b, #poss.look-c { padding: calc(var(--u) * 1.5) calc(var(--u) * 5); border: calc(var(--u) * 1) solid var(--ink); }
+#poss.look-a.lost, #poss.look-c.lost { background: var(--red); color: #2a0606; }
+#poss.look-a.gain, #poss.look-c.gain { background: var(--blue); color: #061a2e; }
+#poss.look-b { display: flex; align-items: center; gap: calc(var(--u) * 3); background: rgba(10, 12, 28, 0.9); }
+#poss.look-b.lost { color: var(--red); border-color: var(--red); } #poss.look-b.gain { color: var(--blue); border-color: var(--blue); }
+#poss.look-b i { width: 0; height: 0; border-top: calc(var(--u) * 3) solid transparent; border-bottom: calc(var(--u) * 3) solid transparent; }
+#poss.look-b.lost i { border-right: calc(var(--u) * 4) solid currentColor; } #poss.look-b.gain i { border-left: calc(var(--u) * 4) solid currentColor; }
+#poss.look-c { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+#poss.look-c small { font-size: var(--fs-xs); } #poss.look-c b { font-weight: normal; font-size: var(--fs-lg); }
+#poss.look-d { left: 0; right: 0; transform: none; text-align: center; padding: calc(var(--u) * 1.5) 0; border-top: calc(var(--u) * 1) solid; border-bottom: calc(var(--u) * 1) solid; }
+#poss.look-d.lost { background: rgba(120, 16, 16, 0.78); color: #ffd9d4; border-color: var(--red); }
+#poss.look-d.gain { background: rgba(14, 50, 110, 0.78); color: #d8ecff; border-color: var(--blue); }
+#poss.look-d { animation-name: possBar; }
+@keyframes possIn { 0% { transform: translateX(-50%) scale(1.5); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+@keyframes possBar { 0% { clip-path: inset(0 50%); } 100% { clip-path: inset(0 0); } }
+#stage.replay #poss { opacity: 0; }

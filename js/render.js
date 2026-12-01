@@ -1965,6 +1965,33 @@
 
   const clampR = (v, a, b) => Math.max(a, Math.min(b, v));
   // 3V3 我操作的球员：头顶一个向下的小箭头（设置 → 显示 → 操作箭头 可关）
+  // 3V3 球权转换：新持球人脚下两圈扩散光环（丢球红、得球蓝），丢球时屏幕四边红色一闪
+  function possSide(G) {
+    const P = G.poss, me = G.players.find((p) => p.ring && p.ctrl !== 'cpu') || G.players.find((p) => p.ring);
+    if (!P || !me || G.phase !== 'live' || G.vopt?.poss === 'off') return null;
+    const age = G.time - P.t;
+    return age >= 0 && age < 0.9 ? { P, age, mine: P.tm === me.tm } : null;
+  }
+  function possRing(G) {
+    const s = possSide(G), pl = s && G.players[s.P.id]; if (!pl) return;
+    const c = proj(pl.x, pl.y, 0.05); if (c.d < 1) return;
+    ctx.fillStyle = s.mine ? '#4aa3ff' : '#ff3b30';
+    for (const lag of [0, 0.22]) {
+      const u = (s.age - lag) / 0.6; if (u < 0 || u > 1 || (u > 0.7 && (((G.time * 30) | 0) & 1))) continue;
+      const rad = (0.35 + 1.25 * (1 - (1 - u) * (1 - u))) * c.s * 0.5, n = Math.max(20, Math.round(rad * 1.1)), sz = u < 0.5 ? 2 : 1;
+      for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), sz, sz); }
+    }
+  }
+  function possEdge(G) {
+    const s = possSide(G); if (!s || s.mine || s.age > 0.5) return;
+    const a = 1 - s.age / 0.5, k = 4;
+    ctx.fillStyle = '#ff3b30';
+    for (let i = 0; i < k; i++) {
+      ctx.globalAlpha = a * 0.55 * (1 - i / k);
+      ctx.fillRect(0, i, W, 1); ctx.fillRect(0, H - 1 - i, W, 1); ctx.fillRect(i, 0, 1, H); ctx.fillRect(W - 1 - i, 0, 1, H);
+    }
+    ctx.globalAlpha = 1;
+  }
   function ctlArrow(hp, t) {
     const rows = [9, 7, 5, 3, 1], cx = Math.round(hp.x), y = Math.round(hp.y - hp.s * 0.75 - rows.length - (Math.sin(t * 5) > 0 ? 1 : 0));
     ctx.fillStyle = '#15101f';
@@ -2517,6 +2544,7 @@
       ctx.fillStyle = r.col;
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), sz, sz); }
     }
+    if (G.mode === 't3' && !RP) possRing(G);
     drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
@@ -2529,6 +2557,7 @@
       }
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
     if (F.slow > 0) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
