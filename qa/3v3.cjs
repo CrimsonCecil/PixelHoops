@@ -377,6 +377,8 @@ function driveCoverage(helpIQ) {
   const [h, shooter, slasher] = G.players;
   shooter.r.three = 0.97; shooter.r.lay = 0.6;
   slasher.r.three = 0.45; slasher.r.dunk = 0.9;
+  shooter.m3 = { m: 'spot', on: false, P: {}, at: G.time, corner: true };   // 本回合抽到的无球模式
+  slasher.m3 = { m: 'cut', on: false, P: {}, at: G.time - 1 };
   T3.T.nextPick = 99;
   run(1);
   assert(shooter.vx < 0 && shooter.vy > 0, 'shooter spots up in the corner');

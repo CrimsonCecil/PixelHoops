@@ -2713,7 +2713,7 @@
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
     R.render(G, dt, hintY); hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
-    if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state; } else dbg.classList.add('hidden');
+    if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state + (G.mode === 't3' && PH.T3?.T.on ? ' · 模式 ' + PH.T3.modes().map((x) => x.name + ' ' + x.label + ' ' + Math.round(x.P[x.m] * 100) + '%').join(' / ') : ''); } else dbg.classList.add('hidden');
   }
 
   let ciSeq = 0;
