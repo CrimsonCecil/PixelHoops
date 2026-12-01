@@ -16,6 +16,11 @@
   const shooter = (p) => p.r.three > 0.77 && p.r.three >= p.r.lay - 0.15;
   const canScreen = (p) => !p.off && !p.action && !p.stun && p.z < 0.05 && !p.hasBall;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  if (PH.TUNE && PH.TUNE.reg) PH.TUNE.reg([
+    { k: 't3astT', g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: '助攻 接球后出手时限', v: 3, min: 0, max: 6, step: 0.1, note: '越大接球后隔更久开始出手仍记助攻；秒，从接球到起跳 / 收球' },
+    { k: 't3astDrib', g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: '助攻 允许运球次数', v: 3, min: 0, max: 8, step: 1, mode: 'int', note: '越大接球后允许拍更多次球仍记助攻；次' },
+  ]);
+  const tv = (k, d) => { const v = PH.TUNE && PH.TUNE.get(k); return typeof v === 'number' && isFinite(v) ? v : d; };
   const lerp = (a, b, t) => a + (b - a) * t;
   const position = (a) => a.pos.endsWith('后卫') ? '后卫' : a.pos === '中锋' || a.pos === '大前锋' ? '内线' : '锋线';
   function matchups() {
@@ -128,7 +133,7 @@
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
     const pass = T.lastPass, gain = GM.K.aiPlMake * pts / 2;
     learn(p, p.m3on, gain);
-    if (pass?.to === p && G.time - pass.at < 4 && Math.floor((p.drib || 0) / Math.PI) <= 2 && p.lastMoveT <= pass.at) {
+    if (pass?.to === p && astOk(pass, p)) {
       G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
@@ -138,6 +143,13 @@
     if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
     A.banner(name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分', p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
+  // 助攻（NBA 记录习惯）：接球后几秒内开始出手（起跳 / 收球那一刻，不算球飞行时间）、出手前拍球次数有限、没有背身要位。
+  // 接球直接突破得分算助攻，运球动作本身不取消助攻；持球拖太久、拍球太多或转入背身单打的不算。
+  function astMark(L, p) {
+    if (p.post) L.post = true;
+    if (L.shotAt == null && (shooting(p) || !p.hasBall)) { L.shotAt = G.time; L.b = Math.floor((p.drib || 0) / Math.PI); }
+  }
+  function astOk(L, p) { astMark(L, p); return L.shotAt - L.at <= tv('t3astT', 3) && L.b <= tv('t3astDrib', 3) && !L.post; }
   function gotBall(p, change, wasShot) {
     const from = T.pass?.from;
     if (change && wasShot && T.shotBy && T.shotBy.tm !== p.tm) learn(T.shotBy, T.shotBy.m3on, -GM.K.aiPlMiss);
@@ -888,6 +900,7 @@
     passStep(dt);
     catchHands(dt);
     const ballCarrier = holder();
+    if (T.lastPass && ballCarrier === T.lastPass.to) astMark(T.lastPass, ballCarrier);
     // 被撞开 / 硬直中的持球人和电脑持球人停在线内：不是自己走出去的不吹踩线
     if (ballCarrier && !shooting(ballCarrier) && (ballCarrier.ctrl === 'cpu' || ballCarrier.stun)) {
       const c = ballCarrier, x = clamp(c.x, -7.4, 7.4), y = clamp(c.y, 0.1, 13.9);
