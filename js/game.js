@@ -3894,7 +3894,7 @@
     if (a.alley) info.reason = '自动终结，命中率 ' + Math.round(prob * 100) + '%';
     const air = !made && ae > 0.85 && kind !== 'lay';
     const ARCF = { low: 0.86, mid: 1, high: 1.12 }[arcOf(pl)] || 1;
-    const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / K.layVh)) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
+    const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / Math.max(1, K.layVh))) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
     let tx = HOOP.x, ty = HOOP.y, tz = HOOP.z + 0.02;
     const glass = kind === 'lay' && a.v === 'normal' && a.sty === 'glass' && !a.cv;
     const MK = made ? makeStyle(pl, kind, V, green, d, c, glass) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass) : null;
