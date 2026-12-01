@@ -540,14 +540,14 @@
     const m = p.opp;
     return go(p, m.x + (hoop.x - m.x) * 0.12, m.y + (hoop.y - m.y) * 0.12 + 0.5, T.cover?.next === p && t.help > 0.66);
   }
-  // NBA 2K 键位（与 5V5 一致）：持球 点 A 传球 / 按住 A 传切，点 B 击地 / 按住 B 手递手，Y 高吊 / 双击 Y 空接，RB+队友图标 图标传球，LB 叫挡拆（按住到掩护结束 = 外弹）
+  // NBA 2K 键位（与 5V5 一致）：持球 A 按下即传 / 继续按住 = 传切，B 按下即击地 / 贴身 = 手递手，Y 高吊 / 双击 Y 空接，RB+队友图标 图标传球，LB 叫挡拆（按住到掩护结束 = 外弹）
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹
   const HOLD3 = 0.25;
   function keys3(p, inp, h) {
     const k = inp.k3, s = T.k3[p.id] || (T.k3[p.id] = { prev: {} }), pv = s.prev, t = G.time, o = { ...inp };
     const press = (b) => k[b] && !pv[b];
     s.prev = { ...k };
-    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = false; return o; }
+    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = s.aH = false; return o; }
     const fire = (kind, extra) => { o.pass = true; o.passKind = kind; Object.assign(o, extra); };
     if (p.hasBall) {
       s.cT = null;
@@ -558,22 +558,26 @@
         ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i] }); });
         return o;
       }
-      if (press('A')) s.aT = t;
-      if (s.aT != null) {
-        if (!k.A) { fire('chest'); s.aT = null; }
-        else if (t - s.aT >= HOLD3) { fire('chest', { giveGo: true }); s.aT = null; s.go = true; }
+      // 按下即传（不等抬键）：A 胸前传，继续按住 = 传切；B 击地，身边 2.2 米内的队友直接手递手
+      if (press('A')) { fire('chest'); s.aT = t; s.aH = false; }
+      if (s.aT != null && k.A && t - s.aT > HOLD3 - 0.01) s.aH = true;   // 运球动作把传球缓住时，按满时长就算传切
+      if (press('B')) {
+        s.aT = null;   // 换成 B 传就不是传切
+        const to = target(p, inp).p;
+        if (to && dist(p, to) < 2.2) { fire('chest', { to }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
       }
-      if (press('B')) s.bT = t;
-      if (s.bT != null) {
-        if (!k.B) { fire('bounce'); s.bT = null; }
-        else if (t - s.bT >= HOLD3) { o.handoff = true; s.bT = null; }
-      }
-      if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = null; } else s.yT = t; }
-      if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = null; }
+      if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t; }
+      if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = s.aT = null; }
       if (press('LB')) callPick(p);
       return o;
     }
-    s.aT = s.bT = s.yT = null;
+    if (s.aT != null && (!k.A || t - s.aT > HOLD3 - 0.01)) {
+      const lp = T.lastPass, pp = T.pass;
+      const to = pp && pp.from === p ? pp.to : lp && lp.from === p && t - lp.at < 1 ? lp.to : null;
+      if ((k.A || s.aH) && to && to.tm === p.tm) { T.giveGo = { p, to, until: t + 2.5 }; A.float('传切', p, '#9ef0ff', 2); s.go = true; }
+      s.aT = null; s.aH = false;
+    }
+    s.bT = s.yT = null;
     if (G.off === p.tm) {
       s.cT = null;
       const mate = h && h !== p && h.tm === p.tm;
@@ -663,6 +667,7 @@
         }
         if (!screen) T.screenPrev[p.id] = false;   // 硬直中按住 B：硬直一结束就站定
         if (pass && !T.prev[p.id] && h && p.tm === h.tm) {
+          if (p !== h) p.callT = G.time;   // 2K：无球点 A = 举手要球（动作），AI 持球人按传球意识决定传不传
           if (h.ctrl === 'cpu') {
             T.request = { p, h, until: G.time + 0.7 };
             A.float('要球', p, '#9ef0ff', 1);

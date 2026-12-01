@@ -102,18 +102,16 @@ function fixture(options = {}) {
     run(2, K());
   };
   assert.equal(T3.holder(), me, 'the human brings the ball up');
-  ready(); run(6, K({ B: true })); run(3, K());
-  assert.equal(T.pass && T.pass.kind, 'bounce', 'tap B is a bounce pass');
-  ready(); run(20, K({ B: true }));
-  assert(T.handoff && T.handoff.h === me && T.handoff.to.tm === me.tm, 'hold B starts a handoff');
-  const x0 = me.x; run(20, K({ B: true }));
-  assert(Math.abs(me.x - x0) < 0.2, 'the handler waits for the handoff');
-  run(120, K());
-  assert(!T.handoff, 'the handoff resolves');
-  ready(); run(6, K({ A: true })); run(3, K());
-  assert.equal(T.pass && T.pass.kind, 'chest', 'tap A is a chest pass');
+  ready(); run(1, K({ B: true }));
+  assert.equal(T.pass && T.pass.kind, 'bounce', 'B passes on the key going down (bounce), without waiting for release');
+  ready(); Object.assign(G.players[1], { x: -1.2, y: 9.6 }); run(1, K({ B: true }, { mx: -1 }));
+  assert(T.pass && T.pass.to === G.players[1] && T.pass.kind === 'chest', 'B next to a teammate is an instant handoff');
+  ready(); run(1, K({ A: true }));
+  assert.equal(T.pass && T.pass.kind, 'chest', 'A passes on the key going down (chest)');
+  run(3, K());
+  assert(!T.giveGo, 'a tapped A is a plain pass');
   ready(); run(20, K({ A: true }));
-  assert(T.giveGo && T.giveGo.p === me, 'hold A is a give-and-go');
+  assert((T.pass || T.lastPass)?.from === me && T.giveGo && T.giveGo.p === me, 'keep holding A after the pass for a give-and-go');
   ready(); run(4, K({ Y: true })); run(3, K()); run(4, K({ Y: true })); run(3, K());
   assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
   ready(); run(2, K({ RB: true })); run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
@@ -121,7 +119,7 @@ function fixture(options = {}) {
   assert(T.pass && T.pass.to === mates[1], 'RB + B passes to the B icon teammate');
   ready(); Object.assign(G.players.find((q) => q.opp === me), { x: 0, y: 8.6, vx: 0, vy: 0 }); run(2, K({ LB: true }));
   assert(T.pick && T.pick.h === me && T.pick.s.tm === me.tm && T.pick.called, 'LB calls a pick for the handler');
-  console.log('PASS: 3V3 on-ball 2K keys: tap B bounce, hold B handoff, tap/hold A chest / give-and-go, YY alley, RB icon pass, LB pick.');
+  console.log('PASS: 3V3 on-ball 2K keys: B bounce / handoff and A chest on key down, hold A give-and-go, YY alley, RB icon pass, LB pick.');
 
   ready(); run(6, K({ A: true })); run(3, K());
   for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
