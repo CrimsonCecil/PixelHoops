@@ -360,7 +360,6 @@
     let ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
     if (kind === 'lob' || kind === 'alley') ap *= clamp((d - 1) / 5, 0.3, 1);
     if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
-    else if (kind !== 'alley') ap = Math.min(ap, PASS_G * duration * duration / 8);
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0), aim = A.catchPt(to);
     const badgeState = PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
@@ -374,6 +373,7 @@
       PH.B5.pass(from, to, kind, T.pass, duration, null);
       T.pass.duration = T.pass.T; T.pass.error = T.pass.er;
     }
+    if (kind !== 'alley') T.pass.ap = Math.min(T.pass.ap, PASS_G * T.pass.duration * T.pass.duration / 8);   // 徽章提速后弧线同样不超过飞行时间允许的高度
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
