@@ -534,7 +534,7 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 .spop i { font-style: normal; width: calc(var(--u) * 18); height: calc(var(--u) * 18); line-height: calc(var(--u) * 18); text-align: center; font-size: calc(var(--u) * 12); background: var(--c); color: var(--ink); box-shadow: inset calc(var(--u) * -2) calc(var(--u) * -2) 0 rgba(0, 0, 0, 0.25), inset calc(var(--u) * 2) calc(var(--u) * 2) 0 rgba(255, 255, 255, 0.35); }
 .spop b { font-weight: normal; font-size: calc(var(--u) * 18); line-height: 1; color: var(--c); text-shadow: calc(var(--u) * 1) calc(var(--u) * 1) 0 var(--ink); }
 .spop.k-reb { --c: #ff9a3c; } .spop.k-ast { --c: #5ee0ff; } .spop.k-stl { --c: #7dff8a; } .spop.k-blk { --c: #c86bff; }
-.spop.out { animation: bout 0.3s steps(3) both; }
+.spop.out, .scol.p1 .spop.out { animation: bout 0.3s steps(3) both; }
 #stage.touch .bcol { bottom: auto; top: 34%; }
 
 /* V1.7：重档全屏庆祝（绝杀 / 追身大帽） */
