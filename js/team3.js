@@ -74,7 +74,8 @@
     // 平行也算被突破：防守人已不在持球人和篮筐之间、持球人又在加速冲框
     const beaten = d.stun > 0.15 || ahead < -0.5 || dist(d, h) > 2.7 && ahead < 1 || ahead < K.t3hLevel && attack > K.t3hAtk;
     if (!beaten) return;
-    const help = [...T.marks.keys()].filter((p) => p !== d && available(p));
+    // 正在起跳封盖的补防人仍算可用人选，否则他一跳就被换成远端的队友，轮转全乱
+    const help = [...T.marks.keys()].filter((p) => p !== d && (available(p) || previous?.h === h && previous.helper === p));
     if (!help.length) return;
     // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位
     const fin = A.finPlan(h), gather = Math.max(fin.reach, K.layMax * K.layK) + K.stepN * fin.L;
@@ -709,17 +710,30 @@
       return go(p, side * (sniper ? 7 : crowded ? 6.9 : 5.8), sniper ? 12 : crowded ? 12.1 : 7.15, false);
     }
     const C = T.cover;
-    // 补防人先抢到筐前；到位、或已挡在持球人前面且贴近、或持球人起步终结时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
-    // 还在持球人侧后方时不接手，否则只会跟在后面追
+    // 补防人先抢到筐前；到位、或明显比持球人更靠近篮筐且贴近、或持球人已起步而补防人快到补防点时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
+    // 只是平行不接手，否则只会跟在扣篮人屁股后面追
     if (C?.helper === p && !C.took) {
       const lx = hoop.x - C.h.x, ly = hoop.y - C.h.y, ll = Math.hypot(lx, ly) || 1;
       const front = ((p.x - C.h.x) * lx + (p.y - C.h.y) * ly) / ll > 0.3;
-      if (dist(p, C.spot) <= 0.65 || front && dist(p, C.h) < GM.K.t3hTake || shooting(C.h)) C.took = true;
+      const nearer = dist(p, hoop) < ll - 0.5;
+      if (dist(p, C.spot) <= 0.65 || front && nearer && dist(p, C.h) < GM.K.t3hTake || shooting(C.h) && dist(p, C.spot) < 1.2) C.took = true;
     }
-    if (C?.helper === p && !C.took) {
-      const o = go(p, C.spot.x, C.spot.y, t.help > 0.66);
-      const effort = 0.68 + 0.32 * t.help;
-      o.mx *= effort; o.my *= effort;
+    if (C?.helper === p) {
+      const fin = h?.action;
+      // 补防封盖：持球防守 AI 要等收球脚步走完才"看见"终结动作，再起跳已经晚了；升空（上篮看到起步）且够近就直接跳。
+      // 扣篮飞行极快，等飞到自己身边再跳只能跟在后面；按持球人离篮筐的距离提前起跳，他飞到时手正好升起来
+      const air = fin && ['dunk', 'layup'].includes(fin.type) && !fin.released && (C.h.z > 0.25 || !fin.inSteps && fin.type === 'layup');
+      // 起跳时机：没到补防点就先不出手（从侧面老远起跳够不到球），等快到位、或持球人已经飞到面前不得不起跳时再跳
+      const dunkJ = fin?.type === 'dunk' && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
+      const jump = air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
+      if (!C.took && !jump) {
+        const o = go(p, C.spot.x, C.spot.y, true);
+        const effort = 0.68 + 0.32 * t.help;
+        o.mx *= effort; o.my *= effort;
+        return o;
+      }
+      const o = A.aiInput(p, dt);
+      if (jump && !o.a1 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }
     if (p.opp === h || !h) return A.aiInput(p, dt);
