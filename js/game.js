@@ -2653,7 +2653,7 @@
   // sc：进攻时间门槛（秒），默认 5；V4.2 布伦森专属技能用 K.brClutch（5V5：第四节关键时刻 或 进攻时间 ≤ sc）
   function isClutch(sc) { const S = sc || 5; if (G.mode === 't5') return (G.h5 && G.h5.clutch ? G.h5.clutch() : false) || (sc ? G.shotClock <= S : !(G.h5 && G.h5.clutch) && G.shotClock <= 5); return (CFG.shotClock > 0 && CFG.shotClock < 90 && G.shotClock <= S) || G.score[0] >= G.target - 2 || G.score[1] >= G.target - 2 || G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24); }
   // 胜负：先到目标分且领先 2 分才算赢；限时赛时间到领先方赢，平分进加时（下一球定胜负）
-  function winsWith(id, add) { if (G.mode === 'train') return false; if (G.mode === 't3') return !G.needClear && G.score[TM(G.players[id])] + add >= G.target; const a = G.score[id] + add, b = G.score[1 - id]; if (G.sd) return add > 0 && a > b; return a >= G.target && a - b >= 2; }
+  function winsWith(id, add) { if (G.mode === 'train') return false; const t3 = G.mode === 't3', me = t3 ? TM(G.players[id]) : id; if (t3 && G.needClear) return false; const a = G.score[me] + add, b = G.score[1 - me]; if (t3) return a >= G.target && a - b >= 2; if (G.sd) return add > 0 && a > b; return a >= G.target && a - b >= 2; }
   function winnerNow() {
     for (const i of [0, 1]) if (G.score[i] >= G.target && G.score[i] - G.score[1 - i] >= 2) return i;
     if ((G.sd || (G.glen > 0 && G.gclock <= 0)) && G.score[0] !== G.score[1]) return G.score[0] > G.score[1] ? 0 : 1;

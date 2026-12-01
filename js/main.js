@@ -681,7 +681,7 @@
     if (t3) {
       refreshLobby();
       $('btn-start').textContent = '开始';
-      $('menu-foot').textContent = '先到 ' + opts.target + ' 分获胜 · ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
+      $('menu-foot').textContent = '先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
       return;
     }
     $('lab-p1').textContent = online ? (guest ? '房主' : '你 · 房主') : opts.mode === '2p' ? '玩家 1' : '你的球员';
