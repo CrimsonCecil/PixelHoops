@@ -413,8 +413,8 @@
       return;
     }
     const u = Math.min(1, P.t / P.duration);
-    // 落点按传球准确以有限速度追向接球人的接球点（手上）
-    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
+    // 落点按传球准确追向接球人的接球点（手上）
+    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + 2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
     P.tx += dx * correction; P.ty += dy * correction;
     if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
     // 出手最快、空气阻力下逐渐减速（到手时约为出手速度的 6 成），平均速度 / 飞行时间不变；高度按时间走抛物线，至少有重力该有的弧度

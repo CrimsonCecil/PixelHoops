@@ -128,3 +128,21 @@ console.log('PASS: 3V3 chest / bounce / skip / lob passes gather, fly into the h
   assert(flash.P.windup < plain.windup * 0.6 && flash.P.duration < plain.duration && flash.turned < 0.01, 'a flashy pass has a short wind-up, flies faster, and the passer does not turn to look');
   console.log('PASS: short lobs keep a low arc; bounce > chest > lob in speed; top passers throw quick no-look / behind-the-back passes.');
 }
+
+{
+  // 跑动中的接球人：传球准确度低也要追得上（录像里 5 m/s 跑位的接球人经常接不到、球直接掉地）
+  let lost = 0, N = 0; const why = [];
+  for (let seed = 1; seed <= 8; seed++) for (const dir of [[0, 1], [1, 0], [0, -1]]) {   // 不跑进防守人怀里（那是被防住，不是传丢）
+    const { G, T3, api, game } = fixture();
+    const put = (id, x, y) => Object.assign(G.players[id], { x, y, vx: 0, vy: 0 });
+    put(0, -1, 5); put(1, 4, 7); put(2, -5, 7); put(3, 0, 12); put(4, 6, 12); put(5, -4, 12);
+    T3.holder().tendency.accuracy = 0.35; game.seed(seed);
+    const run = { ...api.zeroInp(), mx: dir[0], my: dir[1], sprint: true };
+    for (let k = 0; k < 20; k++) T3.tick(1 / 60, { 1: run });
+    T3.tick(1 / 60, { 0: { ...api.zeroInp(), pass: true, passKind: 'chest', mx: 1 }, 1: run });
+    for (let n = 0; T3.T.pass && n < 200; n++) T3.tick(1 / 60, { 1: run });
+    N++; if (G.ball.state === 'loose') { lost++; why.push(`dir ${dir} seed ${seed}: receiver (${G.players[1].x.toFixed(1)}, ${G.players[1].y.toFixed(1)}) v ${Math.hypot(G.players[1].vx, G.players[1].vy).toFixed(1)}, ball (${G.ball.x.toFixed(1)}, ${G.ball.y.toFixed(1)})`); }
+  }
+  assert(lost === 0, `a low-accuracy pass to a sprinting receiver still reaches his hands (${lost}/${N} went loose: ${why.join('; ')})`);
+  console.log('PASS: passes keep up with a sprinting receiver instead of dropping loose behind him.');
+}
