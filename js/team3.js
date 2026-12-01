@@ -638,6 +638,7 @@
     }
     if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
+      if (P.hit && mOf(p) === 'move') return go(p, side * 5.9, 7.2, true);   // 无球跑位借掩护是去找三分，绕到侧翼线外
       return P.hit ? go(p, side * GM.K.lgCurlX, hoop.y - GM.K.lgCurlY, true) : go(p, P.s.x, P.s.y, true);
     }
     const t = p.tendency, b = G.ball, team = p.tm === G.off;
