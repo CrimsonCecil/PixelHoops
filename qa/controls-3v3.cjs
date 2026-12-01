@@ -147,15 +147,17 @@ function fixture(options = {}) {
   assert(hb && hb.tm === me.tm && hb !== me && hd);
   T.pick = null; T.nextPick = G.time + 99;
   Object.assign(me, { x: Math.max(-6, Math.min(6, hd.x + (hd.x > 0 ? -4 : 4))), y: hd.y, vx: 0, vy: 0 });
-  for (let i = 0; i < 60 && !(T.pick && T.pick.s === me); i++) run(1, K({ B: true }, { mx: 1 }));
-  assert(T.pick && T.pick.s === me && T.pick.phase === 'approach', 'hold B starts running to the screen spot');
-  me.stun = 0.4; run(1, K({ B: true }, { mx: 1 }));
-  assert(T.pick && T.pick.s === me, 'a bump on the way does not cancel the screen while B is held');
-  for (let i = 0; i < 150 && !(T.pick && T.pick.s === me && T.pick.phase === 'set'); i++) run(1, K({ B: true }, { mx: 1 }));
-  assert(T.pick && T.pick.s === me && T.pick.phase === 'set' && me.screen3, 'hold B off the ball runs over and sets a screen from 4m away');
-  run(30, K({ B: true }, { mx: 1, my: 1 }));
-  assert(T.pick && T.pick.s === me && (me.screen3 || T.pick.hit), 'the screener stays planted while B is held, even with the stick pushed');
+  const sx = me.x, sy = me.y;
+  me.stun = 0.2; run(6, K({ B: true }, { mx: 1 }));
+  assert(!T.pick, 'no screen while stunned');
+  run(14, K({ B: true }, { mx: 1 }));
+  assert(T.pick && T.pick.s === me && T.pick.phase === 'set' && me.screen3, 'hold B off the ball plants a screen right where the player stands, once a stun wears off');
+  run(40, K({ B: true }, { mx: 1, my: 1 }));
+  assert(T.pick && T.pick.s === me && me.screen3, 'the screener stays planted while B is held, even with the stick pushed');
+  assert(Math.hypot(me.x - sx, me.y - sy) < 0.3, 'holding B does not run the player to a defender');
   run(25, K());
   assert(!me.screen3, 'releasing B ends the screen');
-  console.log('PASS: 3V3 off-ball hold B: runs to the defender, plants a screen and holds it until B is released.');
+  run(20, K({}, { mx: 1 }));
+  assert(Math.hypot(me.x - sx, me.y - sy) > 0.5, 'the player moves again after releasing B');
+  console.log('PASS: 3V3 off-ball hold B: plants a screen on the spot and holds it until B is released.');
 }
