@@ -140,4 +140,24 @@ function fixture(options = {}) {
   run(2, K({ LB: true }));
   assert(T.pick && T.pick.h === me && T.pick.s !== me, 'LB calls a teammate screen off the ball');
   console.log('PASS: 3V3 off-ball 2K keys: X calls the shot, LB calls a screen.');
+
+  ready(); run(6, K({ A: true })); run(3, K());
+  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  const hb = T3.holder(), hd = G.players.find((q) => q.opp === hb);
+  assert(hb && hb.tm === me.tm && hb !== me && hd);
+  T.pick = null; T.nextPick = G.time + 99;
+  Object.assign(me, { x: Math.max(-6, Math.min(6, hd.x + (hd.x > 0 ? -4 : 4))), y: hd.y, vx: 0, vy: 0 });
+  const sx = me.x, sy = me.y;
+  me.stun = 0.2; run(6, K({ B: true }, { mx: 1 }));
+  assert(!T.pick, 'no screen while stunned');
+  run(14, K({ B: true }, { mx: 1 }));
+  assert(T.pick && T.pick.s === me && T.pick.phase === 'set' && me.screen3, 'hold B off the ball plants a screen right where the player stands, once a stun wears off');
+  run(40, K({ B: true }, { mx: 1, my: 1 }));
+  assert(T.pick && T.pick.s === me && me.screen3, 'the screener stays planted while B is held, even with the stick pushed');
+  assert(Math.hypot(me.x - sx, me.y - sy) < 0.3, 'holding B does not run the player to a defender');
+  run(25, K());
+  assert(!me.screen3, 'releasing B ends the screen');
+  run(20, K({}, { mx: 1 }));
+  assert(Math.hypot(me.x - sx, me.y - sy) > 0.5, 'the player moves again after releasing B');
+  console.log('PASS: 3V3 off-ball hold B: plants a screen on the spot and holds it until B is released.');
 }

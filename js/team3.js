@@ -189,7 +189,7 @@
     if (T.pick) T.pick.s.screen3 = false;
     T.pick = null;
   }
-  function startPick(s, h, d) {
+  function startPick(s, h, d) {   // 电脑掩护人先跑位；玩家按住 B 是原地站定（2K）
     const P = T.pick = { s, h, d, offball: !h.hasBall, phase: s.ctrl === 'cpu' ? 'approach' : 'set', at: G.time, side: s.x < d.x ? -1 : 1, pop: shooter(s) };
     s.cutUntil = 0;
     if (P.phase === 'set') plant(s);
@@ -200,47 +200,78 @@
     const { h, d, side } = P, dx = hoop.x - h.x, dy = hoop.y - h.y, l = Math.hypot(dx, dy) || 1;
     return { x: clamp(d.x + side * dy / l * 0.78, -6.9, 6.9), y: clamp(d.y - side * dx / l * 0.78, 0.65, 12.8) };
   }
+  function screenHit(P, h) {   // 防守人撞上站定的掩护人：减速、记入 5V5 掩护数据
+    const { s, d } = P;
+    if (!P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
+      const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
+      if (approach > 0.2 || (dist(P.h, d) > 0.85 && (P.h.x - d.x) * dx + (P.h.y - d.y) * dy > 0.18)) {
+        const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def;
+        const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * (PH.B5 ? PH.B5.scrK(s, d) : 1);
+        const speed = clamp(0.24 + 0.62 * fight - 0.18 * strength, 0.28, 0.82);
+        d.vx *= speed; d.vy *= speed;
+        d.screenSlow3 = G.time + clamp(0.72 + 0.24 * strength - 0.64 * fight, 0.2, 0.8);
+        if (PH.B5) {
+          PH.B5.scrT(s, d, 1, P.offball ? 'off' : 'pnr');
+          const hit = { scrD: d.screenSlow3 - G.time };
+          PH.B5.scrD(s, d, 1, hit);
+          d.screenSlow3 = G.time + hit.scrD;
+          const sway = 0.25 * PH.B5.scrSway(s), l = Math.hypot(dx, dy) || 1;
+          s.vx -= dx / l * sway; s.vy -= dy / l * sway;
+        }
+        d.screenSpeed3 = speed;
+        P.hit = true; P.release = G.time + 0.24;
+        A.legendScreen(s, d, P.h);
+        A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
+        const other = [...T.marks.keys()].find((m) => T.marks.get(m) === s);
+        if (!T.cover && T.marks.get(d) === h && other && available(other) && G.time >= T.switchAt &&
+          dist(other, h) + 0.5 - other.tendency.help * 0.45 < dist(d, h) && dist(other, h) < 2.6) swapMarks(d, other);
+      }
+    }
+  }
+  // 2K：无球按住 B = 原地站定、双手护裆做掩护；按住期间不动，谁的防守人撞上来就挡谁，松开结束
+  function holdTick(P, h) {
+    const s = P.s;
+    if (h ? h.tm !== s.tm : G.off !== s.tm) { clearPick(); return; }
+    if (!canScreen(s) || G.needClear) { clearPick(); return; }
+    plant(s);
+    if (!P.hit) {   // 由近到远试：先撞上来的那个防守人吃掩护（最近的可能正硬直/在空中）
+      const ds = teams(1 - s.tm).filter((r) => r.opp && r.opp !== s && r.opp.tm === s.tm).sort((a, b) => dist(a, s) - dist(b, s));
+      for (const d of ds) {
+        Object.assign(P, { d, h: d.opp, offball: !d.opp.hasBall, side: s.x < d.x ? -1 : 1 });
+        screenHit(P, h);
+        if (P.hit) break;
+      }
+      if (!P.hit && ds[0]) Object.assign(P, { d: ds[0], h: ds[0].opp, offball: !ds[0].opp.hasBall, side: s.x < ds[0].x ? -1 : 1 });
+    }
+    if (!T.inputs[s.id]?.screen && G.time - P.at >= 0.35) {
+      s.screen3 = false;
+      if (P.hit && P.offball && !P.h.hasBall) { P.phase = 'curl'; P.at = G.time; } else clearPick();
+    }
+  }
   function pickTick(h) {
     const P = T.pick;
+    if (P && P.s.ctrl !== 'cpu' && P.phase === 'set') { holdTick(P, h); return; }
     if (P) {
+      if (P.phase === 'approach' || P.phase === 'set' && !P.hit) {   // 补防换人后跟着新的防守人，别去掩护已经不盯这个人的球员
+        const nd = teams(1 - P.h.tm).find((r) => r.opp === P.h);
+        if (!nd) { clearPick(); return; }
+        if (nd !== P.d) { P.d = nd; if (P.phase === 'approach') P.side = P.s.x < nd.x ? -1 : 1; }
+      }
       const { s, d } = P;
       if ((P.offball ? !h || P.h.hasBall || h.tm !== P.h.tm : h !== P.h) || !canScreen(s) || (P.phase !== 'roll' && dist(P.h, d) > 4)) { clearPick(); return; }
       if (P.phase === 'approach') {
         if (dist(s, pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); }
         else if (G.time - P.at > 1.7) clearPick();
       } else if (P.phase === 'set') {
-        if (!P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
-          const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
-          if (approach > 0.2 || (dist(P.h, d) > 0.85 && (P.h.x - d.x) * dx + (P.h.y - d.y) * dy > 0.18)) {
-            const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def;
-            const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * (PH.B5 ? PH.B5.scrK(s, d) : 1);
-            const speed = clamp(0.24 + 0.62 * fight - 0.18 * strength, 0.28, 0.82);
-            d.vx *= speed; d.vy *= speed;
-            d.screenSlow3 = G.time + clamp(0.72 + 0.24 * strength - 0.64 * fight, 0.2, 0.8);
-            if (PH.B5) {
-              PH.B5.scrT(s, d, 1, P.offball ? 'off' : 'pnr');
-              const hit = { scrD: d.screenSlow3 - G.time };
-              PH.B5.scrD(s, d, 1, hit);
-              d.screenSlow3 = G.time + hit.scrD;
-              const sway = 0.25 * PH.B5.scrSway(s), l = Math.hypot(dx, dy) || 1;
-              s.vx -= dx / l * sway; s.vy -= dy / l * sway;
-            }
-            d.screenSpeed3 = speed;
-            P.hit = true; P.release = G.time + 0.24;
-            A.legendScreen(s, d, P.h);
-            A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 1 : 0);
-            const other = [...T.marks.keys()].find((m) => T.marks.get(m) === s);
-            if (!T.cover && T.marks.get(d) === h && other && available(other) && G.time >= T.switchAt &&
-              dist(other, h) + 0.5 - other.tendency.help * 0.45 < dist(d, h) && dist(other, h) < 2.6) swapMarks(d, other);
-          }
-        }
+        screenHit(P, h);
         const input = T.inputs[s.id];
         const holdB = s.ctrl !== 'cpu' && !!input?.k3?.B && G.time - P.at < 2.5;
         if (P.called && P.h.ctrl !== 'cpu') P.pop = !!T.inputs[P.h.id]?.k3?.LB;
         if (!holdB && G.time - P.at >= 0.95 || P.hit && G.time >= P.release ||
           s.ctrl !== 'cpu' && G.time - P.at > 0.25 && input && Math.hypot(input.mx || 0, input.my || 0) > 0.4) {
           s.screen3 = false;
-          if (s.ctrl === 'cpu' || P.offball) { P.phase = P.offball ? 'curl' : 'roll'; P.at = G.time; }
+          if (P.offball && !P.hit) clearPick();   // 没撞到人就结束：队友不用再绕这个掩护
+          else if (s.ctrl === 'cpu' || P.offball) { P.phase = P.offball ? 'curl' : 'roll'; P.at = G.time; }
           else clearPick();
         }
       } else if (G.time - P.at > 2) clearPick();
@@ -450,7 +481,7 @@
       const c = T.shootCall; T.shootCall = null;
       if (p === h && G.time < c.until && !p.action && !p.stun && !p.prev.a1) { const o = A.aiInput(p, dt); o.a1 = true; return o; }
     }
-    if (T.pick?.offball && T.pick.h === p) {
+    if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
       return P.hit ? go(p, side * GM.K.lgCurlX, hoop.y - GM.K.lgCurlY, true) : go(p, P.s.x, P.s.y, true);
     }
@@ -550,10 +581,10 @@
         if (mate && go && go.p === p && go.to === h && t < go.until && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, go: true }; A.float('传回来', p, '#9ef0ff', 2); }
       }
       if (T.pass) o.a1 = false;   // 球在传的路上不起跳（双击 Y 空接后传球人别跟着跳）
+      if (k.B && (mate || !h)) o.screen = true;   // 球在空中也保持掩护
       if (!mate) return o;
       o.a1 = o.a2 = false;
       if (press('A')) o.pass = true;
-      if (k.B) o.screen = true;
       if (press('Y') && h.ctrl === 'cpu') { T.request = { p, h, until: t + 0.9, kind: 'alley' }; A.float('要空接', p, '#9ef0ff', 2); }
       if (press('X') && h.ctrl === 'cpu') { T.shootCall = { h, until: t + 0.8 }; A.float('投！', p, '#ffd24a', 2); }
       if (press('LB')) callScreen(p, h);
@@ -622,15 +653,12 @@
       for (const p of G.players) {
         const inp = T.inputs[p.id], pass = !!(inp && inp.pass && p.ctrl !== 'cpu');
         const screen = !!(inp && inp.screen && p.ctrl !== 'cpu');
+        // 2K：无球按住 B = 原地站定做掩护（双手护裆），按住期间不动，谁的防守人撞上来就挡谁
         if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) && (!T.pick || (T.pick.phase === 'approach' && T.pick.s.ctrl === 'cpu'))) {
-          const rip = teams(h.tm).find(q => q !== p && !q.hasBall && q.arch.key === 'rip');
-          const rd = rip && teams(1 - h.tm).find(q => q.opp === rip);
-          const hd = teams(1 - h.tm).find(q => q.opp === h);
-          const target = rd && (!hd || dist(p, rd) < dist(p, hd)) ? rip : h;
-          const d = target === rip ? rd : hd;
-          if (d && dist(p, d) < 1.8 && dist(target, d) < 3.5) { clearPick(); startPick(p, target, d); }
+          const d = nearest(teams(1 - h.tm).filter((r) => r.opp && r.opp !== p && r.opp.tm === h.tm), p);
+          if (d) { clearPick(); startPick(p, d.opp, d); A.float('掩护', p, '#9ef0ff', 2); T.screenPrev[p.id] = true; }
         }
-        T.screenPrev[p.id] = screen;
+        if (!screen) T.screenPrev[p.id] = false;   // 硬直中按住 B：硬直一结束就站定
         if (pass && !T.prev[p.id] && h && p.tm === h.tm) {
           if (h.ctrl === 'cpu') {
             T.request = { p, h, until: G.time + 0.7 };

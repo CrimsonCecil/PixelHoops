@@ -711,10 +711,10 @@
       const T5 = PH.T5 && PH.T5.T, P = T5 && T5.on && T5.pick, im = pl.scrImp, setNow = pl.screen3 || P && P.s === pl && P.ph === 'set';
       const imE = im ? now - im.t : 9;
       if ((setNow || imE < 0.6) && !a && pl.z <= 0.01 && !(pl.stun > 0) && !pl.hasBall) {
-        // 站定：脚分开、膝微屈、两臂张开护在胸前
-        T.lean = 0.14; T.lA = 0.22; T.rA = 0.22; T.lB = 0.55; T.rB = 0.55; T.lS = 0.34; T.rS = 0.34; T.tilt = 0;
-        T.aLp = 0.75; T.aRp = 0.75; T.aLq = 0.95; T.aRq = 0.95; T.aLe = 0.9; T.aRe = 0.9; T.bob = 0;
-        if (imE < 0.6) { const w = Math.exp(-imE * 6) * (0.6 + 0.25 * im.tier); T.lean -= 0.35 * w * Math.cos(imE * 26); T.aLq += 0.3 * w; T.aRq += 0.3 * w; }
+        // 站定（2K 掩护）：脚分开、膝微屈，手肘微张、两手交叉护在裆前
+        T.lean = 0.14; T.lA = 0.22; T.rA = 0.22; T.lB = 0.55; T.rB = 0.55; T.lS = 0.42; T.rS = 0.42; T.tilt = 0; T.yaw = 0;
+        T.aLp = 0.22; T.aRp = 0.22; T.aLq = 0.25; T.aRq = 0.25; T.aLe = 0.1; T.aRe = 0.1; T.aLf = -1.1; T.aRf = -1.15; T.bob = 0;
+        if (imE < 0.6) { const w = Math.exp(-imE * 6) * (0.6 + 0.25 * im.tier); T.lean -= 0.35 * w * Math.cos(imE * 26); T.bob -= 0.03 * w; }
       }
     }
     function stats() { cur(); return S.all; }
