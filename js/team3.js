@@ -344,31 +344,46 @@
     if (!to || from === to || !from.hasBall || from.action || from.stun > 0 || G.phase !== 'live') return false;
     const pocket = A.legendPocket(from, to), LK = GM.K;
     if (pocket) kind = 'bounce';
-    const b = G.ball, t = from.tendency, d = dist(from, to);
-    const duration = A.passTime(from, d, kind);
-    const error = A.passErr(from, d, kind) * (pocket ? LK.lgNashError : 1);
+    const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
+    // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
+    const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
+    const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
+    const flash = kind === 'chest' && !pocket && from.z < 0.05 && A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) ? (off > 1.6 ? 'btb' : 'nolook') : null;
+    const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
+    // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
+    let duration = Math.max(0.2, A.passTime(from, d, kind) / (R.v * fk));
+    const error = A.passErr(from, d, kind) * R.err * (FR ? FR.err : 1) * (pocket ? LK.lgNashError : 1);
     const angle = A.rnd() * Math.PI * 2;
     // 和 5V5 同一套出球手感：先把球收到胸前（能力越高准备越快、空中不等），球越准弧线越平
     const V = PH.T5 && PH.T5.TV, ua = clamp((t.accuracy * 100 - 69) / 40, -0.5, 0.5);
-    const windup = from.z > 0.05 ? 0 : lerp(V?.t5_pass_wSlow ?? 0.2, V?.t5_pass_wFast ?? 0.06, clamp(ua + 0.5, 0, 1));
-    const ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
+    const windup = from.z > 0.05 ? 0 : lerp(V?.t5_pass_wSlow ?? 0.2, V?.t5_pass_wFast ?? 0.06, clamp(ua + 0.5, 0, 1)) * (FR ? FR.windup : 1);
+    let ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
+    if (kind === 'lob' || kind === 'alley') ap *= clamp((d - 1) / 5, 0.3, 1);
+    if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0), aim = A.catchPt(to);
     const badgeState = PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
-    if (!windup) from.face = Math.atan2(to.y - from.y, to.x - from.x);
-    T.pass = { from, to, kind, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
+    if (!windup && !flash) from.face = Math.atan2(to.y - from.y, to.x - from.x);
+    T.pass = { from, to, kind, flash, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + (to.vx || 0) * lead + Math.cos(angle) * error, ty: aim.y + (to.vy || 0) * lead + Math.sin(angle) * error };
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
+    if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
     if (PH.B5) {
       Object.assign(T.pass, { badgeState, T: duration, er: error });
       PH.B5.pass(from, to, kind, T.pass, duration, null);
       T.pass.duration = T.pass.T; T.pass.error = T.pass.er;
     }
+    if (kind !== 'alley') T.pass.ap = Math.min(T.pass.ap, PASS_G * T.pass.duration * T.pass.duration / 8);   // 徽章提速后弧线同样不超过飞行时间允许的高度
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
   }
   const PASS_DRAG = { chest: 0.5, skip: 0.5, bounce: 0.4, lob: 0.25, alley: 0.25 };
+  // 3V3 各种传球的定位：平传球速适中、最常用但最容易被断；击地最快但更吃传球准确和徽章（失误更大）；高吊最慢但最难被断；花式见 send
+  // v 乘在共用的传球速度上，err 乘传球误差，reach 乘防守人的够球范围
+  const PASS_ROLE = { chest: { v: 1, err: 1, reach: 1 }, skip: { v: 1, err: 1, reach: 1 }, bounce: { v: 1.55, err: 1.5, reach: 1 }, lob: { v: 1, err: 1, reach: 0.6 }, alley: { v: 1, err: 1, reach: 1 },
+    flash: { windup: 0.45, err: 1.15, reach: 0.75, vPass: 0.25 } };
+  const PASS_G = 16;   // 传球弧线用的重力（街机感，比真实重力略大）
   function passStep(dt) {
     const P = T.pass, b = G.ball;
     if (!P) return;
@@ -376,14 +391,15 @@
     P.t += dt;
     if (P.t < 0) {
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
-      const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1);
-      b.x = lerp(P.x0, g.x, w); b.y = lerp(P.y0, g.y, w); b.z = lerp(P.z0, g.z, w);
+      const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1), bk = P.flash === 'btb' ? 0.35 * Math.sin(Math.PI * w) : 0;
+      b.x = lerp(P.x0, g.x, w) - Math.cos(from.face) * bk; b.y = lerp(P.y0, g.y, w) - Math.sin(from.face) * bk; b.z = lerp(P.z0, g.z, w);   // 背后传球：球从身后绕过去
       P.x = b.x; P.y = b.y; P.z = b.z;
+      if (P.flash) return;   // 花式传球不转身看接球人
       const turn = Math.atan2(to.y - from.y, to.x - from.x) - from.face;
       from.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt / (dt - P.t));   // 收球时转身面向接球人，出手时正好转到（不在按键那一帧瞬间扭过去）
       return;
     }
-    if (!P.faced) { P.faced = true; from.face = Math.atan2(to.y - from.y, to.x - from.x); P.t = Math.max(P.t, dt); }   // 出手第一帧走满一帧，不在出手瞬间顿一下
+    if (!P.faced) { P.faced = true; if (!P.flash) from.face = Math.atan2(to.y - from.y, to.x - from.x); P.t = Math.max(P.t, dt); }   // 出手第一帧走满一帧，不在出手瞬间顿一下
     const aim = A.catchPt(to);
     if (P.ext || P.duration - P.t < 0.25) to.catchIn = G.time + 0.05;
     if (P.ext) {
@@ -397,8 +413,8 @@
       return;
     }
     const u = Math.min(1, P.t / P.duration);
-    // 落点按传球准确以有限速度追向接球人的接球点（手上）
-    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));
+    // 落点按传球准确追向接球人的接球点（手上）
+    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + 2 + 5 * from.tendency.accuracy) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
     P.tx += dx * correction; P.ty += dy * correction;
     if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
     // 出手最快、空气阻力下逐渐减速（到手时约为出手速度的 6 成），平均速度 / 飞行时间不变；高度按时间走抛物线，至少有重力该有的弧度
@@ -410,7 +426,7 @@
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
     if (s > 0.12) {   // 截传窗口按球走过的路程算（球先快后慢）
       const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && b.z <= p.z + p.h + 0.35), b);
-      const reach = d && A.passReach(d, from, kind);
+      const reach = d && A.passReach(d, from, kind) * PASS_ROLE[kind].reach * (P.flash ? PASS_ROLE.flash.reach : 1);
       if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
         (P.tried || (P.tried = new Set())).add(d.id);
         const first = A.passCatchCh(P, d, reach);
