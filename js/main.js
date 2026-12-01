@@ -387,10 +387,10 @@
       slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
     });
   });
-  // 单机：点我方球员身体就直接换成由我控制（只在我所在的一队里换，不会把我换到对面）
+  // 单机：点哪个球员身体就直接换成由我控制，红蓝两队都可以
   function setHuman3(i) {
     const prev = lobby3.findIndex((s) => s.role === 'human');
-    if (prev === i || (prev >= 0 && (prev < 3) !== (i < 3))) return;
+    if (prev === i) return;
     if (prev >= 0) { lobby3[prev].role = lobby3[i].role === 'waiting' ? 'waiting' : 'cpu'; lobbySlotRole(prev); }
     lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
   }
