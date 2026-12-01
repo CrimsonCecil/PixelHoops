@@ -285,7 +285,7 @@
     };
     $('front-player-detail').onclick = () => openPicker(inlineSide, inlineSlot);
   }
-  // 选人界面会动的人物：选中的球员面向镜头循环做招牌动作 / 庆祝动作，其余人侧身对着对面站着
+  // 选人界面会动的人物：所有人随机轮播招牌动作 / 庆祝（按球衣号错开节奏，不一起做），选中的面向镜头，其余人微微侧身
   const FIG_MOVE = 2.3, FIG_REST = 0.7, figs = new Map(), figT0 = {};
   let figRaf = 0, figLast = 0;
   function figMoves(a) {
@@ -293,12 +293,11 @@
     return [...new Set(L.length ? L : GM.INTRO_TIERS[a.tier === 'star' ? 2 : a.tier === 'mid' ? 1 : 0])].slice(0, 3);
   }
   function figDraw(cv, f, now) {
-    const e = (now - f.t0) / 1000, n = Math.floor(e / (FIG_MOVE + FIG_REST)), u = e - n * (FIG_MOVE + FIG_REST);
-    const ty = f.sel && u < FIG_MOVE ? f.moves[n % f.moves.length] : null, pose = GM.showPose(ty, u, FIG_MOVE);
+    const cyc = FIG_MOVE + FIG_REST + (f.ph % 1.1), e = (now - f.t0) / 1000, n = Math.floor(e / cyc), u = e - n * cyc;
+    const ty = u < FIG_MOVE ? f.moves[n % f.moves.length] : null, pose = GM.showPose(ty, u, FIG_MOVE);
     pose.bob += 0.006 * Math.sin(now / 420 + f.ph);
-    f.turn += ((f.sel ? 0.1 * Math.sin(now / 900) : f.side ? -0.6 : 0.6) - f.turn) * 0.16;
+    f.turn += ((f.sel ? 0.1 * Math.sin(now / 900) : f.side ? -0.4 : 0.4) - f.turn) * 0.16;
     R.playerShow(cv, f.arch, f.side, pose, f.turn, f.room);
-    if (f.cap && f.capTy !== ty) { f.capTy = ty; f.cap.textContent = ty ? '招牌动作 · ' + (GM.ISIG_CN[ty] || '庆祝') : f.arch.skill ? '专属技能 · ' + f.arch.skill.name : f.arch.pos; }
   }
   function figTick(now) {
     figRaf = 0; let live = 0;
@@ -307,12 +306,12 @@
     if (!figs.size) return;
     if (live) figRaf = requestAnimationFrame(figTick); else figRaf = setTimeout(() => { figRaf = requestAnimationFrame(figTick); }, 400);
   }
-  function figSet(cv, a, side, sel, room, cap) {
-    const now = performance.now(), old = figs.get(cv), f = { arch: a, side, sel, room, cap, moves: figMoves(a), t0: now - (sel ? 0 : 99000), ph: (a.num || 0) * 1.7, turn: old ? old.turn : sel ? 0 : side ? -0.6 : 0.6, capTy: 0 };
+  function figSet(cv, a, side, sel, room) {
+    const now = performance.now(), old = figs.get(cv), ph = (a.num || 0) * 1.7 + (side ? 2.3 : 0), f = { arch: a, side, sel, room, moves: figMoves(a), t0: now - (old ? now - old.t0 : (ph * 977) % 2600), ph, turn: old ? old.turn : sel ? 0 : side ? -0.4 : 0.4 };
     figs.set(cv, f); figDraw(cv, f, now);
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
-  function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; f.t0 = performance.now(); f.capTy = 0; } }
+  function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
   // 开场两位主角的语音包先下完再拉其余球员的，3V3 六个包一起下会把走场台词拖到开场之后
   function voWarm() {
     const keys = G.players.map((p) => p.arch.key), all = () => PH.audio.voPreload(keys), ready = G.intro?.voReady;
@@ -325,8 +324,8 @@
       el.className = 'pick ' + vcl(a.ovr);
       if (el.dataset.k === k) return;
       el.dataset.k = k;
-      el.innerHTML = '<canvas class="team-body" width="300" height="330" aria-hidden="true"></canvas><span class="l3-plate"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><span class="pk-n">' + a.name + '</span>' + positionBadge(a) + '</span><span class="l3-sig" aria-hidden="true"></span>';
-      figSet(el.querySelector('canvas'), a, side, el.parentNode.classList.contains('on'), 0, el.querySelector('.l3-sig'));
+      el.innerHTML = '<canvas class="team-body" width="300" height="330" aria-hidden="true"></canvas><span class="l3-plate"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><span class="pk-n">' + a.name + '</span>' + positionBadge(a) + '</span>';
+      figSet(el.querySelector('canvas'), a, side, el.parentNode.classList.contains('on'), 0);
       return;
     }
     if (key === 'random') { el.className = 'pick fighter-pick fighter-random'; el.setAttribute('aria-label', 'P2 随机球星，更换球员'); el.innerHTML = '<span class="fighter-figure"><span class="fighter-question">?</span><span class="fighter-ring"></span></span><span class="fighter-info"><span class="fighter-label">P2</span><span class="pk-n">随机球星</span></span>'; return; }
