@@ -205,7 +205,7 @@ function fixture(options = {}) {
   api.pickup(G.players[2]);
   vm.runInContext('hud()', ctx);
   assert.match($('hint').innerHTML, /^进攻.*<b>X<\/b> 投篮/);
-  assert.match($('hint').innerHTML, /<b>右摇杆<\/b> 运球动作.*<b>A<\/b> 传球.*<b>B<\/b> 击地.*<b>按住 B<\/b> 手递手/);
+  assert.match($('hint').innerHTML, /<b>右摇杆<\/b> 运球动作.*<b>A<\/b> 传球.*<b>B<\/b> 击地（贴身 = 手递手）/);
   assert.doesNotMatch($('hint').innerHTML, /掩护/);
   assert.equal($('tb1').textContent, '投篮');
 
@@ -396,6 +396,7 @@ for (const [passIQ, separation, blockedLane, expectPass] of [[0.9, 1.6, false, t
   put(0, 0, 5); put(1, 4, 5); put(2, -6, 10);
   put(3, 0, 8); put(4, 4, 5 + separation); put(5, blockedLane ? 2 : -5, 5);
   run(1, { 1: { pass: true } });
+  assert(G.players.find((q) => q.id === 1).callT >= 0, 'an off-ball A tap raises a hand to call for the ball');
   assert.equal(T3.T.pass?.to.id === 1, expectPass);
   assert.equal(G.floats.some((f) => f.pid === 1 && f.text === '暂不传球'), !expectPass);
   if (expectPass) assert(G.floats.some((f) => f.pid === 1 && f.text === '要球'));

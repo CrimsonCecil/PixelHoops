@@ -716,6 +716,13 @@
         T.aLp = 0.22; T.aRp = 0.22; T.aLq = 0.25; T.aRq = 0.25; T.aLe = 0.1; T.aRe = 0.1; T.aLf = -1.1; T.aRf = -1.15; T.bob = 0;
         if (imE < 0.6) { const w = Math.exp(-imE * 6) * (0.6 + 0.25 * im.tier); T.lean -= 0.35 * w * Math.cos(imE * 26); T.bob -= 0.03 * w; }
       }
+      const cE = pl.callT != null ? now - pl.callT : 9;
+      if (cE >= 0 && cE < 0.9 && !a && !setNow && !(pl.stun > 0) && !pl.hasBall) {
+        // 要球：右手高举过头、手掌左右挥，左手微张
+        const k = Math.min(1, cE / 0.12) * Math.min(1, (0.9 - cE) / 0.15);
+        T.aRp = T.aRp * (1 - k) + 2.95 * k; T.aRq = T.aRq * (1 - k) + 0.3 * k; T.aRe = T.aRe * (1 - k) + 0.15 * k;
+        T.aRf = 0.45 * Math.sin(cE * 22) * k; T.aLq = (T.aLq || 0) * (1 - k) + 0.6 * k; T.lean -= 0.06 * k;
+      }
     }
     function stats() { cur(); return S.all; }
     return { hit, step, pose, stats, score, TH, S };

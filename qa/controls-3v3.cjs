@@ -102,18 +102,16 @@ function fixture(options = {}) {
     run(2, K());
   };
   assert.equal(T3.holder(), me, 'the human brings the ball up');
-  ready(); run(6, K({ B: true })); run(3, K());
-  assert.equal(T.pass && T.pass.kind, 'bounce', 'tap B is a bounce pass');
-  ready(); run(20, K({ B: true }));
-  assert(T.handoff && T.handoff.h === me && T.handoff.to.tm === me.tm, 'hold B starts a handoff');
-  const x0 = me.x; run(20, K({ B: true }));
-  assert(Math.abs(me.x - x0) < 0.2, 'the handler waits for the handoff');
-  run(120, K());
-  assert(!T.handoff, 'the handoff resolves');
-  ready(); run(6, K({ A: true })); run(3, K());
-  assert.equal(T.pass && T.pass.kind, 'chest', 'tap A is a chest pass');
+  ready(); run(1, K({ B: true }));
+  assert.equal(T.pass && T.pass.kind, 'bounce', 'B passes on the key going down (bounce), without waiting for release');
+  ready(); Object.assign(G.players[1], { x: -1.2, y: 9.6 }); run(1, K({ B: true }, { mx: -1 }));
+  assert(T.pass && T.pass.to === G.players[1] && T.pass.kind === 'chest', 'B next to a teammate is an instant handoff');
+  ready(); run(1, K({ A: true }));
+  assert.equal(T.pass && T.pass.kind, 'chest', 'A passes on the key going down (chest)');
+  run(3, K());
+  assert(!T.giveGo, 'a tapped A is a plain pass');
   ready(); run(20, K({ A: true }));
-  assert(T.giveGo && T.giveGo.p === me, 'hold A is a give-and-go');
+  assert((T.pass || T.lastPass)?.from === me && T.giveGo && T.giveGo.p === me, 'keep holding A after the pass for a give-and-go');
   ready(); run(4, K({ Y: true })); run(3, K()); run(4, K({ Y: true })); run(3, K());
   assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
   ready(); run(2, K({ RB: true })); run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
@@ -121,7 +119,7 @@ function fixture(options = {}) {
   assert(T.pass && T.pass.to === mates[1], 'RB + B passes to the B icon teammate');
   ready(); Object.assign(G.players.find((q) => q.opp === me), { x: 0, y: 8.6, vx: 0, vy: 0 }); run(2, K({ LB: true }));
   assert(T.pick && T.pick.h === me && T.pick.s.tm === me.tm && T.pick.called, 'LB calls a pick for the handler');
-  console.log('PASS: 3V3 on-ball 2K keys: tap B bounce, hold B handoff, tap/hold A chest / give-and-go, YY alley, RB icon pass, LB pick.');
+  console.log('PASS: 3V3 on-ball 2K keys: B bounce / handoff and A chest on key down, hold A give-and-go, YY alley, RB icon pass, LB pick.');
 
   ready(); run(6, K({ A: true })); run(3, K());
   for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
@@ -162,15 +160,11 @@ function fixture(options = {}) {
   console.log('PASS: 3V3 off-ball hold B: plants a screen on the spot and holds it until B is released.');
 
   // 防守按住 B 站定卡位、抢下篮板传出去：B 一直没松开，接球后也不能被钉成掩护人
-  ready(); T.nextPick = G.time + 99;
-  const shooter = G.players.find((q) => q.opp === me);
-  me.hasBall = false; shooter.hasBall = true; G.ball.holder = shooter.id; G.off = shooter.tm;
-  run(10, K({ B: true }));
-  shooter.hasBall = false; shooter.action = null; me.hasBall = true; G.ball.state = 'held'; G.ball.holder = me.id; G.off = me.tm;
+  G.phase = 'live'; G.shotClock = 24; ready(); T.nextPick = G.time + 99;
+  T.k3[me.id] = { prev: { B: true } };   // B 从防守卡位一直按到抢下篮板
   run(4, K({ B: true }));
   assert(!T.handoff, 'a B held over from defence does not start a handoff');
-  run(3, K({ A: true, B: true })); run(2, K({ B: true }));
-  assert(T.pass && T.pass.from === me, 'the rebounder passes with B still held');
+  run(3, K({ A: true, B: true }));
   for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K({ B: true }));
   assert(T3.holder() && T3.holder().tm === me.tm && T3.holder() !== me, 'the outlet pass is caught');
   Object.assign(me, { x: -3, y: 7, vx: 0, vy: 0, stun: 0 });
