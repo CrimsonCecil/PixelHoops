@@ -179,6 +179,7 @@
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
+  const doubled = (p) => teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && q.z < 0.3 && dist(q, p) < GM.K.t3DblR).length >= 2;   // 被包夹：两名防守人都贴到 t3DblR 米内
   // 3V3 电脑进攻模式：每回合按能力、球员类型、持球个性、徽章给持球人抽一个持球模式、给无球队友各抽一个无球模式；
   // 模式只决定这回合想怎么打（先传还是先单、去哪站、跑不跑、挡不挡），投传运突的成败仍走和玩家同一套公式
   const ON_M = ['lone', 'org', 'pnr', 'three', 'rim', 'post'], OFF_M = ['spot', 'move', 'cut', 'screen', 'seal'];
@@ -444,7 +445,8 @@
     const m = from.ctrl === 'cpu' && mOf(p), dH = m === 'seal' && defOf(p);
     const fit = m === 'seal' && GM.distHoop(p) < 3.2 ? 0.6 * (p.r.post || 0) + clamp(2 * (p.h - (dH ? dH.h : p.h)), 0, 0.6) :
       m === 'cut' && p.cutUntil > G.time ? 0.5 : m === 'move' && T.pick?.offball && T.pick.h === p && T.pick.phase === 'curl' && three ? 0.5 : 0;   // 按队友本回合想要的球：要位、空切、绕掩护出来
-    const value = fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
+    const dblOpen = from.hasBall && width > 2.5 && doubled(from) ? GM.K.t3DblV * (0.4 + 0.6 * from.tendency.vision) : 0;   // 被包夹时被放空的队友更值钱
+    const value = dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
     return { p, value, width, risk, rolling };
   }
   function target(from, inp) {
@@ -645,8 +647,9 @@
     if (p === h) {
       const hm = mOf(p);
       if (hm && (!p.ai.om || p.ai.om.m3 !== p.m3)) p.ai.om = omOf(p);
-      const dbl = teams(1 - p.tm).filter((q) => !q.off && dist(q, p) < 1.6).length >= 2;
-      if (dbl && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
+      const dbl0 = doubled(p); if (!dbl0) p.ai.dblAt = null; else if (p.ai.dblAt == null) p.ai.dblAt = G.time;
+      const dbl = dbl0 && (hm === 'post' || hm === 'lone' || t.pass > 0.6 || G.time - p.ai.dblAt >= GM.K.t3DblT0 + GM.K.t3DblTK * (1 - t.pass));   // 低传球属性要再被包一会儿才反应过来
+      if (dbl0 && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
       if (!p.action && !p.stun && G.time > T.nextPass && G.time - T.acquired > 0.3 && (!T.clock || G.shotClock > 2.2)) {
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
@@ -658,8 +661,8 @@
           if (T.orgSee?.p !== best.p) T.orgSee = { p: best.p, at: G.time };
           quick = G.time - T.orgSee.at >= orgReact(p);
         } else T.orgSee = null;
-        const outlet = dbl && best.p && best.width > 1.4 && (hm === 'post' || hm === 'lone' || t.pass > 0.6);   // 被包夹分球
-        if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
+        const outlet = dbl && best.p && best.width > 1.4 - GM.K.t3DblBar && (hm === 'post' || hm === 'lone' || t.pass > 0.6 - GM.K.t3DblBar);   // 被包夹分球
+        if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();
         }
@@ -667,6 +670,7 @@
       }
       if (hm === 'org' && T.orgSee && !p.action && !p.stun && G.time - T.orgSee.at < orgReact(p) + 0.1) return A.zeroInp();   // 组织：看到空位先抬头读，不急着运球
       const o = A.aiInput(p, dt);
+      if (p.ai.dblAt != null && o.a3 && !p.action) { const b2 = target(p); if (b2.p && b2.value > 1.85 - GM.K.t3BarK * (t.pass - 0.7)) o.a3 = false; }   // 被包夹别往人堆里做动作，有可读传球就传
       if (hm && p.ai.su && p.ai.su.m3 !== p.m3) modeSu(p, p.ai.su);
       if (hm === 'three' && !p.action && !G.needClear && G.time - T.acquired > 0.4 && !o.a1) {   // 三分猎手：空一点就投，不在线外先往外带
         if (arc(p.x, p.y)) { if (p.r.three * t.shot > 0.5 && gap(p) > 1.55 - 0.25 * bt(p, 'limitless') - 0.2 * bt(p, 'pullup') && !p.prev.a1) o.a1 = true; }
