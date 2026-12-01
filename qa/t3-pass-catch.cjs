@@ -32,12 +32,13 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = f
   const P = T3.T.pass;
   assert.equal(P?.kind, kind);
   const r = G.players[1], speed = Math.hypot(P.tx - P.x0, P.ty - P.y0) / P.duration;
-  let prev = [b.x, b.y, b.z], fly = [], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false, drift = 0, posted = false;
+  let prev = [b.x, b.y, b.z], fly = [], path = [], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false, drift = 0, posted = false;
   for (let i = 0; i < 180; i++) {
     const was = b.state;
     const move = caughtAt < 0 ? (run ? { my: run } : {}) : t - caughtAt > 0.2 && after ? { mx: 0, my: after } : {};
     T3.tick(1 / 60, { 1: inp(post && caughtAt >= 0 ? { post: true } : move) }); t += 1 / 60;
     if (T3.T.pass?.ext) ext = true;
+    if (T3.T.pass && !T3.T.pass.ext) path.push(Math.hypot(b.x - prev[0], b.y - prev[1], b.z - prev[2]) * 60);
     if (T3.T.pass && T3.T.pass.t > 0 && !T3.T.pass.ext) fly.push(Math.hypot(b.x - prev[0], b.y - prev[1]) * 60);
     const step = Math.hypot(b.x - prev[0], b.y - prev[1], b.z - prev[2]);
     prev = [b.x, b.y, b.z];
@@ -54,7 +55,7 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = f
     if (post && caughtAt >= 0 && r.post) posted = true;
     if (post && caughtAt >= 0) drift = Math.max(drift, Math.hypot(b.x - r.x, b.y - r.y));
   }
-  return { holder: T3.holder()?.id, P, speed, fly, maxFlight, maxHeld, gap, hands, high, ext, drift, posted };
+  return { holder: T3.holder()?.id, P, speed, fly, path, maxFlight, maxHeld, gap, hands, high, ext, drift, posted };
 }
 
 for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
@@ -74,7 +75,8 @@ for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
   assert(o.drift < 0.8, `a receiver who posts up after the catch keeps the ball in his hands (${o.drift.toFixed(2)} m)`);
 }
 for (const kind of ['chest', 'bounce', 'skip']) {
-  const { fly, speed } = pass(kind), first = fly[0], last = fly[fly.length - 2];
+  const { fly, path, speed } = pass(kind), first = fly[0], last = fly[fly.length - 2], slow = Math.min(...path);
+  assert(slow > speed * 0.6, `${kind} never slows down for a frame between the gather and the catch (${slow.toFixed(1)} vs avg ${speed.toFixed(1)} m/s)`);
   assert(first > speed, `${kind} leaves the hands at full speed, no hitch on release (${first.toFixed(1)} vs avg ${speed.toFixed(1)} m/s)`);
   assert(last < first * 0.75 && last > first * 0.5, `${kind} slows down through the air instead of flying at one constant speed (${first.toFixed(1)} → ${last.toFixed(1)} m/s)`);
 }

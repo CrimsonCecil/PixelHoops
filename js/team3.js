@@ -346,8 +346,7 @@
     if (P.t < 0) {
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
       const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1);
-      const e = w * (2 - w);   // 收球到胸前时先快后慢、在胸前停稳再推出去
-      b.x = lerp(P.x0, g.x, e); b.y = lerp(P.y0, g.y, e); b.z = lerp(P.z0, g.z, e);
+      b.x = lerp(P.x0, g.x, w); b.y = lerp(P.y0, g.y, w); b.z = lerp(P.z0, g.z, w);
       P.x = b.x; P.y = b.y; P.z = b.z;
       const turn = Math.atan2(to.y - from.y, to.x - from.x) - from.face;
       from.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt / (dt - P.t));   // 收球时转身面向接球人，出手时正好转到（不在按键那一帧瞬间扭过去）
