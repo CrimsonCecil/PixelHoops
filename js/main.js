@@ -1367,7 +1367,7 @@
     }).join('');
     if (G.mode !== 't3' || !pl.tendency) return cells;
     const { accuracy, vision, passIQ } = pl.tendency;
-    return cells + [['传球', accuracy], ['视野', vision], ['传球智商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
+    return cells + [['传球', accuracy], ['视野', vision], ['传商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
   }
   // 信息卡专属技能：并在主宰条末尾的一块小图标（不单占一行），紫框就绪 / 金框可释放 / 灰底冷却 + 秒数 + 紫色回填；库里的蓄力格贴在图标底边
   function skRow(pl, is5) {
