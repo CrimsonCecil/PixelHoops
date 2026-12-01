@@ -821,7 +821,7 @@
       }
     }
     const h = holder(), owner = h || (G.phase === 'check' && G.chk ? G.players[G.chk.o] : null);
-    if (G.ball.state === 'shot' && !T.shotBy) T.shotBy = G.players[G.ball.lastTouch];
+    if (G.ball.state === 'shot') T.shotBy = G.players[G.ball.lastTouch];   // 补篮也算最后出手的人
     if (PH.B5) PH.B5.tick(badges, dt);
     for (const p of G.players) {
       const inp = T.inputs[p.id], pass = !!(inp?.pass && p.ctrl !== 'cpu');
