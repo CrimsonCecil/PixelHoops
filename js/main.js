@@ -983,7 +983,7 @@
     $('btn-hz').textContent = '热区显示 ' + (G.vopt.hz !== false ? '开' : '关');
     $('btn-stamina').textContent = '体力条 ' + (G.vopt.stamina !== false ? '开' : '关');
     $('btn-arrow').textContent = '操作箭头 ' + (G.vopt.arrow !== false ? '开' : '关');
-    $('btn-poss').textContent = '球权提示 ' + ({ off: '关', b: 'B', c: 'C', d: 'D' }[G.vopt.poss] || 'A');
+    $('btn-poss').textContent = '球权提示 ' + (G.vopt.poss === 'off' ? '关' : '开');
     $('btn-netstat').textContent = '帧数与延迟 ' + (opts.netstat !== 'off' ? '开' : '关');
     $('btn-fs').textContent = '自动全屏 ' + (FS.on ? '开' : '关');
     $('btn-vo').textContent = '球员配音 ' + (PH.audio.voOn ? '开' : '关');
@@ -1245,7 +1245,7 @@
   $('btn-hz').addEventListener('click', () => { G.vopt.hz = G.vopt.hz === false; saveV(); });
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
-  $('btn-poss').addEventListener('click', () => { const L = ['a', 'b', 'c', 'd', 'off']; G.vopt.poss = L[(L.indexOf(G.vopt.poss || 'a') + 1) % L.length]; saveV(); });
+  $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
@@ -1940,18 +1940,16 @@
     if (G.phase === 'over' && !overShown && G.phaseT > 1.6) { overShown = true; showOver(); }
     if (G.phase !== 'over') overShown = false;
   }
-  // 3V3 球权转换标记：和"先把球带出三分线"同一位置，丢球红色、得球蓝色；样式 A–D 在 显示 → 球权提示 里切换
-  const POSS_WHY = { stl: ['被抢断', '抢断'], int: ['传球被断', '断下传球'], reb: ['对方篮板', '防守篮板'] };
+  // 3V3 球权转换标记：和"先把球带出三分线"同一位置，丢球红色、得球蓝色；显示 → 球权提示 可关
   let possKey = '';
   function possMark(P, myTm) {
     const age = G.time - P.t;
     if (!(age >= 0 && age < 1.6)) return null;
-    const mine = P.tm === myTm, look = G.vopt.poss || 'a', el = $('poss'), why = (POSS_WHY[P.why] || POSS_WHY.stl)[mine ? 1 : 0];
-    const key = P.t + '|' + P.tm + '|' + look;
+    const el = $('poss'), key = P.t + '|' + P.tm;
     if (key !== possKey) {
       possKey = key;
-      el.className = 'look-' + look + (mine ? ' gain' : ' lost');
-      el.innerHTML = look === 'c' ? '<small>' + why + '</small><b>球权转换</b>' : look === 'b' ? '<i></i><span>' + (mine ? '我方球权' : '对方球权') + '</span><i></i>' : look === 'd' ? '<span>' + why + ' · ' + (mine ? '我方进攻' : '对方进攻') + '</span>' : '球权转换 · ' + why;
+      el.className = P.tm === myTm ? 'gain' : 'lost';
+      el.textContent = '球权转换';
       el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
     }
     el.classList.toggle('out', age > 1.3);
