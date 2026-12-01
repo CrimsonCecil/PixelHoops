@@ -160,4 +160,23 @@ function fixture(options = {}) {
   run(20, K({}, { mx: 1 }));
   assert(Math.hypot(me.x - sx, me.y - sy) > 0.5, 'the player moves again after releasing B');
   console.log('PASS: 3V3 off-ball hold B: plants a screen on the spot and holds it until B is released.');
+
+  // 防守按住 B 站定卡位、抢下篮板传出去：B 一直没松开，接球后也不能被钉成掩护人
+  ready(); T.nextPick = G.time + 99;
+  const shooter = G.players.find((q) => q.opp === me);
+  me.hasBall = false; shooter.hasBall = true; G.ball.holder = shooter.id; G.off = shooter.tm;
+  run(10, K({ B: true }));
+  shooter.hasBall = false; shooter.action = null; me.hasBall = true; G.ball.state = 'held'; G.ball.holder = me.id; G.off = me.tm;
+  run(4, K({ B: true }));
+  assert(!T.handoff, 'a B held over from defence does not start a handoff');
+  run(3, K({ A: true, B: true })); run(2, K({ B: true }));
+  assert(T.pass && T.pass.from === me, 'the rebounder passes with B still held');
+  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K({ B: true }));
+  assert(T3.holder() && T3.holder().tm === me.tm && T3.holder() !== me, 'the outlet pass is caught');
+  Object.assign(me, { x: -3, y: 7, vx: 0, vy: 0, stun: 0 });
+  const rx = me.x, ry = me.y;
+  run(40, K({ B: true }, { mx: -1 }));
+  assert(!(T.pick && T.pick.s === me) && !me.screen3, 'a B held since the box-out does not plant a screen after the pass');
+  assert(Math.hypot(me.x - rx, me.y - ry) > 0.8, 'the passer moves right away instead of freezing');
+  console.log('PASS: 3V3 box-out rebound pass: a B held from defence does not freeze the passer as a screener.');
 }
