@@ -1967,7 +1967,7 @@
   // 3V3 我操作的球员：头顶一个向下的小箭头（设置 → 显示 → 操作箭头 可关）
   // 3V3 球权转换：新持球人脚下两圈扩散光环（丢球红、得球蓝），丢球时屏幕四边红色一闪
   function possSide(G) {
-    const P = G.poss, me = G.players.find((p) => p.ring && p.ctrl !== 'cpu') || G.players.find((p) => p.ring);
+    const P = G.poss, me = G.players.find((p) => p.ring);
     if (!P || !me || G.phase !== 'live' || G.vopt?.poss === 'off') return null;
     const age = G.time - P.t;
     return age >= 0 && age < 0.9 ? { P, age, mine: P.tm === me.tm } : null;

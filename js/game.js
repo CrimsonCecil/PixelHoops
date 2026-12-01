@@ -4363,7 +4363,7 @@
     G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
     if (why === 'int') return;   // 截传已有好 / 坏两种音效
     audioSink?.('poss', tm);
-    const local = G.players.find((p) => p.ring && p.ctrl !== 'cpu');
+    const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
   }
   function pickup(pl, reason) {
