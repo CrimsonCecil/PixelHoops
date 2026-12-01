@@ -1291,3 +1291,12 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 @media (min-width: 900px) { #tape-hud.withtune { left: calc(var(--u) * 4) !important; right: auto !important; width: calc(38% - var(--u) * 12) !important; min-width: 0 !important; } #tape-hud.withtune .actions { flex-wrap: wrap; } #tape-hud.withtune .actions button { flex: 1 1 40%; white-space: nowrap; } }
 #tape-hud.hlmode { padding: 6px 10px; bottom: 8px; background: #151b34c0; }
 #tape-hud.hlmode > b, #tape-hud.hlmode > p, #tape-hud.hlmode > input, #tape-hud.hlmode > div.actions:first-of-type { display: none; }
+
+/* 3V3 球权转换标记（和出三分线提示同一位置）：丢球红 / 得球蓝 */
+#poss { position: absolute; top: calc(var(--u) * 48); left: 50%; transform: translateX(-50%); font-size: var(--fs-sm); white-space: nowrap; pointer-events: none; animation: possIn .22s steps(4) both; }
+#poss.out { opacity: 0; transition: opacity .3s steps(3); }
+#poss { padding: calc(var(--u) * 1.5) calc(var(--u) * 5); border: calc(var(--u) * 1) solid var(--ink); }
+#poss.lost { background: var(--red); color: #2a0606; }
+#poss.gain { background: var(--blue); color: #061a2e; }
+@keyframes possIn { 0% { transform: translateX(-50%) scale(1.5); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
+#stage.replay #poss { opacity: 0; }
