@@ -1913,7 +1913,8 @@
   // 撞色时换成同队彩色替补（Statement 版：辅色或黑色），实在还撞才退回白色
   function altKit(k) {
     const c = kitLuma(k.trim) > 170 || kitDistance(k.trim, k.jersey) < 90 ? '#1d1d1d' : k.trim;
-    return { jersey: c, shorts: c, trim: k.jersey, num: kitDistance(k.jersey, c) >= 90 ? k.jersey : '#f4f0e0', ol: null };
+    const ok = Math.abs(kitLuma(k.jersey) - kitLuma(c)) >= 80;
+    return { jersey: c, shorts: c, trim: k.jersey, num: ok ? k.jersey : kitLuma(c) > 140 ? '#15101f' : '#f4f0e0', ol: ok ? null : k.jersey };
   }
   function clashKit(k, other) {
     if (kitDistance(k.jersey, other.jersey) >= 120) return k;
