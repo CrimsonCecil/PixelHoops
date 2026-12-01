@@ -5276,8 +5276,8 @@
     const ua = 0.28 * Hh, fa = 0.26 * Hh, rc = Math.min(r, (ua + fa) * 0.98);
     const e = Math.acos(clamp((rc * rc - ua * ua - fa * fa) / (2 * ua * fa), -1, 1));
     const q = clamp(Math.atan2(side * vx, Math.hypot(vy, vz)), -0.55, 1.2);
-    // 肩关节活动范围：上举最多略过头顶，后摆最多约 50°；目标在身后高处（背身补扣、抢板）时手停在头顶，不再绕到脑后
-    let p = Math.atan2(vy, -vz) - e * 0.5; if (p < -2.1) p += 2 * Math.PI; p = clamp(p, -0.9, 3.15);
+    // 肩关节活动范围：上举最多略过头顶，后摆最多约 50°；目标在身后且高过肩（背身补扣、抢板）时手停在头顶，不再绕到脑后；低于肩时最多后摆
+    const d = Math.atan2(vy, -vz); let p = d - e * 0.5; if (d < -Math.PI / 2) p += 2 * Math.PI; p = clamp(p, -0.9, 3.15);
     if (side > 0) { T.aRp = p; T.aRq = q; T.aRe = e; } else { T.aLp = p; T.aLq = q; T.aLe = e; }
   }
   // 胸前合球：大臂外撑（手肘朝外），小臂横向内收，双手夹住球的两侧
