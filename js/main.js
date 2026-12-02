@@ -470,7 +470,7 @@
   }
   GM.introEndGate = roomIntroEnd;
   const roomAudio = [];
-  let netInterp = null;
+  let netInterp = null, netArrivals = [];
   function resetRoomAudio() {
     roomAudio.length = 0;
     GM.setAudioSink(room.role === 'host' && room.active ? (...event) => {
@@ -550,8 +550,9 @@
   function captureNetPose() {
     return {
       phase: G.phase,
-      players: G.players.map((p) => ({ x: p.x, y: p.y, z: p.z, face: p.face, handX: p.handX, runPh: p.runPh, drib: p.drib, animT: p.animT })),
-      ball: G.ball ? { x: G.ball.x, y: G.ball.y, z: G.ball.z, spin: G.ball.spin } : null,
+      t: G.time * 1000,
+      players: G.players.map((p) => ({ x: p.x, y: p.y, z: p.z, face: p.face, handX: p.handX, runPh: p.runPh, drib: p.drib, animT: p.animT, pose: p.pose })),
+      ball: G.ball ? { x: G.ball.x, y: G.ball.y, z: G.ball.z, spin: G.ball.spin, state: G.ball.state, holder: G.ball.holder } : null,
       focus: G.focus ? { cx: G.focus.cx, cy: G.focus.cy } : null,
     };
   }
@@ -563,25 +564,66 @@
     else if (d < -Math.PI) d += Math.PI * 2;
     return a + d * t;
   }
+  function pushGuestPose(to, now) {
+    const S = netInterp, last = S?.frames.at(-1);
+    const sent = to.t - last?.t, elapsed = now - (S?.recv ?? now);
+    if (!last || last.phase !== to.phase || last.players.length !== to.players.length || !Number.isFinite(sent) ||
+      sent < 0 || sent > 240 || elapsed > 500) {
+      netInterp = { frames: [to], cursor: to.t, offset: now - to.t, at: now, recv: now,
+        interval: room.route === 'turn' || room.transport === 'relay' ? 50 : 1000 / 30, jitter: 0 };
+    } else if (sent === 0) S.frames[S.frames.length - 1] = to;
+    else {
+      // 用房主的比赛时间排队。用平滑后的到达延迟估计时钟，不因单个包早到或晚到重新开始补间。
+      if (sent >= 16 && sent <= 75) S.interval += (sent - S.interval) * 0.15;
+      S.jitter += (Math.min(50, Math.abs(elapsed - sent)) - S.jitter) * 0.15;
+      S.offset += Math.max(-24, Math.min(24, now - to.t - S.offset)) * 0.12;
+      S.frames.push(to);
+      if (S.frames.length > 10) S.frames.shift();
+      S.recv = now;
+    }
+  }
+  function blendNetRig(a, b, t) {
+    if (!a || !b || a === b || t >= 1) return b;
+    if (t <= 0) return a;
+    const pose = { ...(t < 0.5 ? a : b) };
+    for (const k in pose) if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] = lerpNum(a[k], b[k], t);
+    return pose;
+  }
   function applyGuestInterp(now) {
-    if (!netInterp || netInterp.to.players.length !== G.players.length) return;
-    const t = Math.max(0, Math.min(1, (now - netInterp.at) / Math.max(16, netInterp.span)));
-    const { from, to } = netInterp;
+    const S = netInterp;
+    if (!S || S.frames[0].players.length !== G.players.length) return;
+    const frames = S.frames, latest = frames.at(-1);
+    if (!Number.isFinite(latest.t)) return;
+    const lag = Math.min(100, Math.max(32, S.interval * 1.05 + S.jitter));
+    const target = now - S.offset - lag, dt = Math.max(0, now - S.at);
+    // 小幅校准播放速度。确实断流时等新快照，恢复后不补播几百毫秒前的画面。
+    if (dt > 200 || target - S.cursor > 200) S.cursor = Math.max(S.cursor, Math.min(latest.t, target));
+    else if (target >= frames[0].t) {
+      const rate = Math.max(0.84, Math.min(1.16, 1 + (target - S.cursor) / 140));
+      S.cursor = Math.min(latest.t, S.cursor + dt * rate);
+    }
+    S.at = now;
+    while (frames.length > 2 && frames[1].t <= S.cursor) frames.shift();
+    const from = frames[0], to = frames[1] || from;
+    const t = from === to ? 1 : Math.max(0, Math.min(1, (S.cursor - from.t) / (to.t - from.t)));
     for (let i = 0; i < G.players.length; i++) {
       const p = G.players[i], a = from.players[i], b = to.players[i];
       if (!a || !b) continue;
       if (Math.hypot(b.x - a.x, b.y - a.y) > 2.5) {
         p.x = b.x; p.y = b.y; p.z = b.z; p.face = b.face; p.handX = b.handX; p.runPh = b.runPh; p.drib = b.drib; p.animT = b.animT;
+        if (b.pose) p.pose = b.pose;
       } else {
         p.x = lerpNum(a.x, b.x, t); p.y = lerpNum(a.y, b.y, t); p.z = lerpNum(a.z, b.z, t);
         p.face = lerpAngle(a.face, b.face, t); p.handX = lerpNum(a.handX, b.handX, t);
         p.runPh = lerpNum(a.runPh, b.runPh, t); p.drib = lerpNum(a.drib, b.drib, t); p.animT = lerpNum(a.animT, b.animT, t);
+        if (b.pose) p.pose = blendNetRig(a.pose, b.pose, t);
       }
     }
     if (G.ball && from.ball && to.ball) {
       const a = from.ball, b = to.ball;
-      if (Math.hypot(b.x - a.x, b.y - a.y) > 4.5 || Math.abs(b.z - a.z) > 3) {
-        G.ball.x = b.x; G.ball.y = b.y; G.ball.z = b.z; G.ball.spin = b.spin;
+      if (a.state !== b.state || a.holder !== b.holder || Math.hypot(b.x - a.x, b.y - a.y) > 4.5 || Math.abs(b.z - a.z) > 3) {
+        const q = t < 1 ? a : b;
+        G.ball.x = q.x; G.ball.y = q.y; G.ball.z = q.z; G.ball.spin = q.spin;
       } else {
         G.ball.x = lerpNum(a.x, b.x, t); G.ball.y = lerpNum(a.y, b.y, t); G.ball.z = lerpNum(a.z, b.z, t); G.ball.spin = lerpNum(a.spin, b.spin, t);
       }
@@ -629,7 +671,8 @@
     if (state.players.length !== G.players.length) return;
     if (G.intro) GM.introEnd();
     const now = performance.now();
-    const from = netInterp ? captureNetPose() : null;
+    netArrivals.push(now);
+    if (netArrivals.length > 96) netArrivals.shift();
     for (const key of NET_STATE) G[key] = state[key];
     const view = state.hzV;
     G.hzV = view && GM.HZ.includes(view.z) && Number.isFinite(view.l)
@@ -639,10 +682,7 @@
       Object.assign(G.players[i], p, { opp: G.players[p.oppId] || null, ring: G.mode === 't3' && i === localSlot });
       syncGuestTakeover(G.players[i]);
     }
-    const to = captureNetPose();
-    const dtMs = netInterp ? Math.max(16, Math.min(120, now - netInterp.at)) : 34;
-    const span = netInterp ? netInterp.span * 0.75 + dtMs * 0.25 : 34;
-    netInterp = from && from.phase === to.phase ? { from, to, at: now, span } : { from: to, to, at: now, span };
+    pushGuestPose(captureNetPose(), now);
     applyGuestInterp(now);
     const localPl = G.players[localSlot];
     const localTeam = localPl ? (localPl.tm ?? localPl.id) : null;
@@ -757,7 +797,7 @@
   function startDemo() { R.setScene(pickCourt()); GM.newGame({ mode: 'demo', arch0: 'curry', arch1: 'lebron', target: 11 }); }
   function toMenu() {
     tuneClose(); kingPark();
-    rooms.close(); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; aiReset(); menuStatus(''); refreshMenu();
+    rooms.close(); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
     show('menu', true); show('king', false); $('king-fx').innerHTML = ''; show('qvol', false); show('picker', false); show('cutin', false); show('hud', false); show('pause', false); show('over', false); show('help', false); show('touch', false); show('banner', false); show('train', false); show('shotcard', false); stage.classList.remove('panel');
     if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('tpicker', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
@@ -773,7 +813,7 @@
     PH.frontend.started();
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
-    localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
+    localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netArrivals = []; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
     resetRoomAudio();
     R.setScene(config.court || null);
     if (config.mode === 't3') PH.T3.start({ ...config, local: slot, replay: !room.active });
@@ -2793,6 +2833,18 @@
     if (fpsText !== lastFpsText) { $('netstat-fps').textContent = fpsText; lastFpsText = fpsText; }
     if (pingText !== lastPingText) { $('netstat-ping').textContent = pingText; lastPingText = pingText; }
     if (pingCls !== lastPingCls) { $('netstat-ping').className = pingCls; lastPingCls = pingCls; }
+    const sync = $('netstat-sync'), withSync = room.active && room.role === 'guest' && netArrivals.length > 1;
+    show('netstat-sync', withSync);
+    if (withSync) {
+      while (netArrivals.length > 2 && now - netArrivals[1] > 2000) netArrivals.shift();
+      const times = netArrivals, age = now - times.at(-1);
+      let maxGap = age;
+      for (let i = 1; i < times.length; i++) maxGap = Math.max(maxGap, times[i] - times[i - 1]);
+      const hz = Math.round((times.length - 1) * 1000 / Math.max(1, now - times[0]));
+      const text = '同步 ' + hz + '/s · 最长 ' + Math.round(maxGap) + 'ms';
+      if (sync.textContent !== text) sync.textContent = text;
+      sync.className = maxGap >= 140 ? 'warn' : '';
+    }
   }
   function draw(dt) {
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
