@@ -2034,6 +2034,13 @@
     rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1), y + i, w, 1));
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
+  // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
+  const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
+  function callIcon(hp, ring) {
+    const cx = Math.round(hp.x) - 4, y = Math.round(hp.y - hp.s * 0.75) - CALL_ICON.length - (ring ? 8 : 1);
+    const px = (col, grow) => { ctx.fillStyle = col; CALL_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (grow ? row[i] !== '.' : row[i] === (col === '#ff8a3c' ? '+' : '#')) ctx.fillRect(cx + i - grow, y + j - grow, 1 + 2 * grow, 1 + 2 * grow); }); };
+    px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
+  }
   function drawMeter(pl, hp) {
     const a = pl.action; if (!a || !a.meter || a.alley) return;
     // 投篮条：涨到顶 = 最佳出手点；空中按下拉杆后才换成蓝区。
@@ -2579,6 +2586,7 @@
     drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
+    if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false);
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
