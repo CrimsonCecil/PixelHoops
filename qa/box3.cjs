@@ -39,11 +39,30 @@ for (const t of [0, 1]) {
 }
 assert.equal(D.mvp.tm, G.winner, 'MVP comes from the winning team');
 assert.doesNotMatch(h, /胜项/, 'Box view has no category column');
-console.log('PASS: 3V3 Box view: 6 avatar rows, team totals equal the score (' + G.score.join(':') + '), MVP from winner.');
+// 默认 Box：9 个关键数据列（含助攻与 GmSc），花式数据移出
+for (const c of ['得分', '投篮', '三分', '助攻', '篮板', '抢断', '盖帽', '失误', 'GmSc']) assert.ok(h.includes('>' + c + '<'), 'Box column ' + c);
+for (const c of ['晃倒', '完美', '必杀', '扣篮', '内线']) assert.ok(!h.includes('>' + c + '<'), 'Box view drops arcade column ' + c);
+assert.equal((h.slice(0, h.indexOf('</thead>')).match(/<th[\s>]/g) || []).length, 10, 'Box view is player column + 9 stat columns');
+// 助攻列值与 G.stats 一致；MVP 行带助攻
+const astCells = [...h.matchAll(/data-testid="b3-row-(\d)"[\s\S]*?<\/tr>/g)].map((m) => [+m[1], m[0]]);
+for (const [id, row] of astCells) assert.ok(row.includes('>' + (G.stats[id].ast || 0) + '<'), 'row ' + id + ' shows its assist total');
+assert.match(E['bx-note'].innerHTML, /助/, 'MVP line includes assists');
+// GmSc 含 0.7×助攻，MVP 按此选出
+for (const p of G.players) {
+  const x = G.stats[p.id], want = (x.pts || 0) + 0.4 * x.fg - 0.7 * x.fga - 0.4 * ((x.fta || 0) - (x.ftm || 0)) + 0.7 * x.oreb + 0.3 * x.dreb + x.stl + 0.7 * x.blk - 0.4 * (x.pf || 0) - x.tov + 0.7 * (x.ast || 0);
+  assert.ok(Math.abs(D.P[p.id].gms - want) < 1e-9, 'GmSc includes 0.7 per assist for ' + p.arch.name);
+}
+const best = D.tm[D.win].reduce((b, p) => (!b || D.P[p.id].gms > D.P[b.id].gms ? p : b), null);
+assert.equal(D.mvp, best, 'MVP is the winning-team GmSc leader');
+console.log('PASS: 3V3 Box view: 6 avatar rows, 9 key columns incl. 助攻/GmSc, team totals equal the score (' + G.score.join(':') + '), MVP from winner, MVP line has assists, GmSc counts 0.7*AST.');
 
 ctx.BX.view = '11cat'; ctx.BX.adv = true; ctx.renderBox();
 h = E['over-stats'].innerHTML;
-for (const c of ['FG%', '3PM', 'OREB', '晃倒', 'TS%', 'USG%', 'GmSc', '胜项']) assert.ok(h.includes('>' + c + '<'), '11-Cat + 高阶 column ' + c);
+for (const c of ['FG%', '3PM', '助攻', '晃倒', '扣篮', 'TS%', 'USG%', 'GmSc', '胜项']) assert.ok(h.includes('>' + c + '<'), '11-Cat + 高阶 column ' + c);
+ctx.BX.view = '9cat'; ctx.BX.adv = false; ctx.renderBox();
+h = E['over-stats'].innerHTML;
+for (const c of ['FG%', '3P%', '3PM', '得分', '篮板', '助攻', '抢断', '盖帽', '失误', '胜项']) assert.ok(h.includes('>' + c + '<'), '9-Cat column ' + c);
+assert.equal((h.slice(0, h.indexOf('</thead>')).match(/<th[\s>]/g) || []).length, 11, '9-Cat is player column + 9 categories + 胜项');
 const usg = D.tm[0].reduce((s, p) => s + (D.P[p.id].usg || 0), 0);
 assert.ok(Math.abs(usg - 1) < 1e-9 || D.tot[0].fga + D.tot[0].tov === 0, 'team USG% sums to 100%');
 console.log('PASS: 3V3 11-Cat + 高阶 shows category wins and advanced columns; team USG% sums to 100%.');

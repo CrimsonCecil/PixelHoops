@@ -1443,9 +1443,9 @@
   function toggleInfo() { opts.info = opts.info === 'show' ? 'hide' : 'show'; pcards(); refreshMenu(); camBody(); }
   // ---------- 镜头面板 ----------
   const CAMS = [['zoom', '拉近', 0.8, 2.6, 0.01], ['height', '机位高度', 3, 10, 0.1], ['dist', '镜头距离', 6, 14, 0.1], ['follow', '左右跟随', 0, 1, 0.05], ['pin', '推近力度', 0, 0.6, 0.02], ['plow', '压低程度', 0, 1, 0.05]];
-  // 精彩回放镜头：和比赛镜头一样登记在调参台，这里分页显示（1V1 多两项侧机位参数）
+  // 精彩回放镜头：和比赛镜头一样登记在调参台，这里分页显示（1V1 多两项侧机位参数）；3V3 改的是自己那一套 t3_ 键
   const RPS = [['l1_rpCamLens', '焦距'], ['l1_rpCamNear', '最近距离'], ['l1_rpNear1', '1V1 距离'], ['l1_rpSide1', '1V1 侧角'], ['l1_rpCamZ', '机位高度'], ['l1_rpCamLift', '机位抬高'], ['l1_rpCamMid', '焦点位置'], ['l1_rpCamFollow', '横向跟随'], ['l1_rpView', '底线反打'], ['l1_rpBaseAng', '底线斜角'], ['l1_rpBaseZ', '底线高度'], ['l1_rpBaseLens', '底线焦距'], ['l1_rpBaseNear', '底线距离']];
-  const rpKeys = () => RPS.filter((r) => PH.TUNE && PH.TUNE.has(r[0]) && (G.mode !== 't3' || !/1$/.test(r[0])));
+  const rpKeys = () => RPS.map((r) => (G.mode === 't3' ? ['t3_' + r[0].slice(3), r[1]] : r)).filter((r) => PH.TUNE && PH.TUNE.has(r[0]));
   let camOpen = false, camWasPaused = false, camTab = 'play', camPv = false;
   // 镜头面板里预览上一次精彩回放：循环播放，拖参数立刻按新参数重新取景
   function camPvSet(on) { camPv = !!on && !!GM.rpPreview.last(); if (camPv) { const L = GM.rpPreview.last(); GM.rpPreview.start(L.fr, L.q); } else if (G.replay && G.replay.preview) GM.rpPreview.stop(); }
@@ -1488,8 +1488,8 @@
   }
   function tuneOtherDirty() {
     const T = PH.TUNE, CS = PH.CS; if (!T || !CS) return false;
-    const o = T.over(), p = CS.cur().data || {};
-    for (const k of new Set(Object.keys(o).concat(Object.keys(p)))) if (!/^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)|t[35]_cam|l1_rp(Cam|Side1|Near1))/.test(k) && !(k in o && k in p && Math.abs(o[k] - p[k]) < 1e-9)) return true;
+    const o = T.over(), p = T.split(CS.cur().data || {});
+    for (const k of new Set(Object.keys(o).concat(Object.keys(p)))) if (!/^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)|t[35]_cam|l1_rp(Cam|Side1|Near1)|t3_rpCam)/.test(k) && !(k in o && k in p && Math.abs(o[k] - p[k]) < 1e-9)) return true;
     return false;
   }
   function camCloud() {
@@ -1983,7 +1983,7 @@
     const fta = x.fta || 0, ftm = x.ftm || 0, pf = x.pf || 0, poss = Math.max(1, x.fga + 0.44 * fta - x.oreb + x.tov);
     return Object.assign({}, x, { pts: pts, poss: poss, two: x.fg - x.tp, twoa: x.fga - x.tpa,
       fta, ftm, pf, ftp: pc(ftm, fta), fgp: pc(x.fg, x.fga), tpp: pc(x.tp, x.tpa), inp: pc(x.inm, x.ina), ts: pc(pts, 2 * (x.fga + 0.44 * fta)), efg: pc(x.fg + 0.5 * x.tp, x.fga), tpar: pc(x.tpa, x.fga), ppp: pts / poss,
-      gms: pts + 0.4 * x.fg - 0.7 * x.fga - 0.4 * (fta - ftm) + 0.7 * x.oreb + 0.3 * x.dreb + x.stl + 0.7 * x.blk - 0.4 * pf - x.tov });
+      gms: pts + 0.4 * x.fg - 0.7 * x.fga - 0.4 * (fta - ftm) + 0.7 * x.oreb + 0.3 * x.dreb + x.stl + 0.7 * x.blk - 0.4 * pf - x.tov + 0.7 * (x.ast || 0) });
   }
   // 列：[标题, 取值, 显示, 说明, 选项]  选项 low = 越少越好；el = 精英阈值；bad = 拖后腿阈值；q = 样本门槛
   const C = {
@@ -1994,6 +1994,7 @@
     PF: ['犯规', (p) => p.pf, null, '个人犯规', { low: true }],
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
+    AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后 3 秒内出手命中的传球）', { el: (p) => p.ast >= 3 }],
     STL: ['抢断', (p) => p.stl, null, '抢断', { el: (p) => p.stl >= 4 }],
     BLK: ['盖帽', (p) => p.blk, null, '盖帽', { el: (p) => p.blk >= 4 }],
     TO: ['失误', (p) => p.tov, null, '失误（被断、违例、进攻时间到）', { low: true, bad: (p) => p.tov >= 8 ? 2 : p.tov >= 5 ? 1 : 0 }],
@@ -2010,10 +2011,12 @@
     '3PAr': ['3PAr', (p) => p.tpar, (p) => fp(p.tpar), '三分出手占比 3PA / FGA', { neutral: true }],
     PPP: ['PPP', (p) => p.ppp, (p) => p.ppp.toFixed(2), '每回合得分 = 得分 / (FGA + 0.44×FTA − OREB + TO)', { el: (p) => p.poss >= 6 && p.ppp >= 1.4 }],
     'USG%': ['USG%', (p) => p.usg, (p) => fp(p.usg), '球权使用率 (FGA + TO) / 全队 (FGA + TO)', { neutral: true }],
-    GmSc: ['GmSc', (p) => p.gms, (p) => p.gms.toFixed(1), 'Hollinger 单场综合表现分（不计助攻）', { el: (p) => p.gms >= 20 }],
+    GmSc: ['GmSc', (p) => p.gms, (p) => p.gms.toFixed(1), 'Hollinger 单场综合表现分（含 0.7×助攻）', { el: (p) => p.gms >= 20 }],
   };
   PH.BXH = { C: C };
   const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  // 3V3 专用视图：默认 Box 只留 9 个关键数据（含助攻与 GmSc）；9-Cat 为经典九项（含助攻）；11-Cat 再加扣篮 / 晃倒
+  const VIEWS3 = { box: ['PTS', 'FG', '3P', 'AST', 'REB', 'STL', 'BLK', 'TO', 'GmSc'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   const ADVC = ['TS%', 'eFG%', '3PAr', 'PPP', 'GmSc'];
   function heatCls(k, P, i) {
     const c = C[k], o = c[4], v = c[1](P[i]), w = c[1](P[1 - i]);
@@ -2048,8 +2051,8 @@
     return { tm, tot, P, win, mvp };
   }
   function renderBox3() {
-    const view = VIEWS[BX.view] ? BX.view : 'box', cat = view !== 'box', cols = VIEWS[view].concat(BX.adv ? ADV3 : []);
-    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS[view].map((k) => catWin(k, D.tot)) : null;
+    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', cols = VIEWS3[view].concat(BX.adv ? ADV3 : []);
+    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS3[view].map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     const val = (k, x) => { const c = C[k]; return c[2] ? c[2](x) : c[1](x); };
     let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
@@ -2061,13 +2064,13 @@
           cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
-      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' ? '' : val(k, T)) + '</td>').join('');
+      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val(k, T)) + '</td>').join('');
       if (cat) { const w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
       h += '</tr></tbody>';
     }
     $('over-stats').innerHTML = h;
     const m = D.mvp, s = m && P[m.id];
-    $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
+    $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + (s.ast || 0) + ' 助 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
     document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
     $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === view));
     $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
@@ -2096,6 +2099,7 @@
   $('bx-bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.getAttribute('data-bv'), o = b.getAttribute('data-bo'); if (v) BX.view = v; if (o) BX[o] = !BX[o]; PH.audio.play('ui'); renderBox(); });
   function showOver() {
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
+    $('over').classList.toggle('t3', t3);
     $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';

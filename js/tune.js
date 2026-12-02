@@ -33,7 +33,7 @@
     { id: 'stam', name: '体力', subs: ['消耗', '恢复', '疲劳影响', '体力门槛'] },
     { id: 'ai', name: 'AI', subs: ['进攻决策', '球员个性', '3V3 进攻模式', '连招', '防守反应', '防守学习', '难度'] },
     { id: 't5', name: '5V5 团队', subs: ['战术', '换人', '时间管理', '命中校准', '团队专属'] },
-    { id: 'pace', name: '节奏与表现', subs: ['时长与规则', '犯规与罚球', '插屏', '特效', '镜头', '回放', '震屏', '输入缓冲'] },
+    { id: 'pace', name: '节奏与表现', subs: ['时长与规则', '犯规与罚球', '插屏', '特效', '镜头', '回放', '3V3 回放', '震屏', '输入缓冲'] },
     { id: 'net', name: '联机', subs: ['连接'] },
   ];
   const CAT_ID = {}; CATS.forEach((c) => { CAT_ID[c.id] = c; CAT_ID[c.name] = c; });
@@ -108,6 +108,15 @@
     }
     return o || obj;
   }
+  // 拆分出的新键（3V3 精彩回放从 1V1 的回放参数拆出）：旧配置里没有新键时沿用旧键的值，拆分前后画面不变
+  //   [旧键, 新键]：旧键继续保留、仍然生效（给 1V1 用）
+  const SPLIT = ['rpPre', 'rpPost', 'rpSpN', 'rpSpH', 'rpSpM', 'rpCamZ', 'rpCamLift', 'rpCamFollow', 'rpCamMid', 'rpCamLens', 'rpCamNear', 'rpView', 'rpBaseAng', 'rpBaseZ', 'rpBaseLens', 'rpBaseNear'].map((k) => ['l1_' + k, 't3_' + k]);
+  function split(obj) {
+    if (!obj || typeof obj !== 'object') return obj;
+    let o = null;
+    for (const [a, b] of SPLIT) if (a in obj && !(b in obj)) { o = o || Object.assign({}, obj); o[b] = obj[a]; }
+    return o || obj;
+  }
   function classify(d) {
     const k = String(d.k), bare = k.replace(/^l1_/, ''), t5 = /^t5_/.test(k);
     if (/^l1_(foul|ft)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 背打转身面框：超过 1 会转到起跳后，已封顶
@@ -172,6 +181,8 @@
     classify: classify,
     ALIAS: ALIAS,
     alias: alias,
+    SPLIT: SPLIT,
+    split: split,
     cur: { id: 'official', name: '官方默认' },
     // list: [{k, g, label, v, min, max, step, mode, note, fmt, tmp}]；tmp=true：临时控件，不进 over()、load 不覆盖
     //   k 全局唯一（l1_ 共用 / t5_ 5V5 专用）；g 分组 id；v 默认值；mode: 'num'(默认) | 'int' | 'bool'
@@ -209,11 +220,16 @@
       V[k] = v; emit([k]); return true;
     },
     // tmp 项（如“预览跑速”）只是调参台的临时控件：不进 over() / nOver()，load() 时保持当前值
-    over() { const o = {}; for (const d of defs) if (!d.tmp && Math.abs(V[d.k] - d.v) > EPS) o[d.k] = V[d.k]; return o; },
+    // 拆分出的新键停在默认值、旧键却改过时也要写出来，否则读回时会被 split() 改成旧键的值
+    over() {
+      const o = {}; for (const d of defs) if (!d.tmp && Math.abs(V[d.k] - d.v) > EPS) o[d.k] = V[d.k];
+      for (const [a, b] of SPLIT) if (a in o && !(b in o) && D[b]) o[b] = V[b];
+      return o;
+    },
     nOver() { let n = 0; for (const d of defs) if (!d.tmp && Math.abs(V[d.k] - d.v) > EPS) n++; return n; },
     load(obj, cur) {
       pend = {};
-      obj = alias(obj);
+      obj = split(alias(obj));
       for (const d of defs) if (!d.tmp) V[d.k] = d.v;
       if (obj && typeof obj === 'object') for (const k in obj) { if (D[k] && !D[k].tmp) V[k] = clLoose(D[k], obj[k]); else pend[k] = obj[k]; }
       if (cur) T.cur = { id: cur.id, name: cur.name };

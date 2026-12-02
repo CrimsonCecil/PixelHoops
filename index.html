@@ -83,7 +83,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
     <div id="tn-msg" class="tn-msg hidden" data-testid="tn-msg"></div>
     <div id="tn-name" class="tn-name hidden"><input id="tn-input" maxlength="30" autocomplete="off" data-testid="tn-input"><button id="tn-ok" data-testid="tn-ok">确定</button><button id="tn-cancel" data-testid="tn-cancel">取消</button></div>
     <div class="tn-diff"><button id="tn-difft" data-testid="tn-diff"></button><div id="tn-diffl" class="hidden" data-testid="tn-diff-list"></div></div>
-    <div class="tn-tool"><input id="tn-q" type="search" placeholder="搜索" autocomplete="off" spellcheck="false" aria-label="搜索参数" data-testid="tn-search"><div class="seg tn-gm" id="tn-gm" data-testid="tn-gm"><button data-gm="all" class="on" data-testid="tn-gm-all">全部</button><button data-gm="1v1" data-testid="tn-gm-1v1">1V1</button><button data-gm="5v5" data-testid="tn-gm-5v5">5V5</button></div></div>
+    <div class="tn-tool"><input id="tn-q" type="search" placeholder="搜索" autocomplete="off" spellcheck="false" aria-label="搜索参数" data-testid="tn-search"><div class="seg tn-gm" id="tn-gm" data-testid="tn-gm"><button data-gm="all" class="on" data-testid="tn-gm-all">全部</button><button data-gm="1v1" data-testid="tn-gm-1v1">1V1</button><button data-gm="3v3" data-testid="tn-gm-3v3">3V3</button><button data-gm="5v5" data-testid="tn-gm-5v5">5V5</button></div></div>
     <div id="tn-pin" class="tn-pin hidden" data-testid="tn-pin"></div>
     <div class="tn-main"><div id="tn-cats" data-testid="tn-cats"></div><div id="tn-body" data-testid="tn-body"></div></div>
     <div id="tn-info" class="tn-info blank" data-testid="tn-info"></div>
@@ -280,8 +280,8 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
 
   <div id="over" class="overlay hidden">
     <div class="panel wide">
-      <h2 id="over-title">比赛结束</h2>
-      <p class="final" id="over-score"></p>
+      <div class="over-head"><h2 id="over-title">比赛结束</h2>
+      <p class="final" id="over-score"></p></div>
       <div id="over-king" class="hidden" data-testid="over-king"></div>
       <div class="bx-bar" id="bx-bar">
         <div class="bx-seg"><button data-bv="box" class="on" data-testid="bx-box">Box</button><button data-bv="9cat" data-testid="bx-9cat">9-Cat</button><button data-bv="11cat" data-testid="bx-11cat">11-Cat</button></div>

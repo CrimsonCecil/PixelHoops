@@ -38,7 +38,7 @@
   const gname = (g) => { const x = TU().groups.find((y) => y.id === g); return x ? x.name : g || '未分组'; };
   function catOf(d, C) { const c = d.cat != null && d.cat !== '' ? C.by[d.cat] : null; return c ? c.id : C.oth; }
   const subOf = (d, cid, C) => d.sub ? String(d.sub) : cid === C.oth ? gname(d.g) : '通用';
-  function scope(d) { const g = d.gm || d.scope || (/^(1v1|5v5|both)$/.test(d.mode) ? d.mode : null); return g === '1v1' || g === '5v5' ? g : 'both'; }
+  function scope(d) { const g = d.gm || d.scope || (/^(1v1|5v5|both)$/.test(d.mode) ? d.mode : null); return g === '1v1' || g === '3v3' || g === '5v5' ? g : 'both'; }
   const gmOk = (d) => gmF === 'all' || scope(d) === 'both' || scope(d) === gmF;
   const qOk = (d, C) => { if (!q) return true; const c = C.by[catOf(d, C)], h = [d.label, d.k, d.note, d.sub, c && c.name].concat(Array.isArray(d.syn) ? d.syn : []).join(' ').toLowerCase(); return q.split(/\s+/).every((w) => h.includes(w)); };
   // 可见的参数（按模式 + 搜索过滤），附带 cat / sub
@@ -54,7 +54,7 @@
       ? '<button class="tn-bool' + (v ? ' on' : '') + '" data-k="' + d.k + '" data-testid="tn-b-' + d.k + '">' + fv(d, v) + '</button>'
       : '<input type="range" data-k="' + d.k + '" min="' + d.min + '" max="' + d.max + '" step="' + (d.mode === 'int' ? Math.max(1, d.step || 1) : d.step) + '" value="' + v + '" aria-label="' + esc(d.label) + '" data-testid="tn-r-' + d.k + '">';
     const tip = d.label + '\n' + d.k + ' · 默认 ' + fv(d, d.v) + (d.note ? '\n' + d.note : '');
-    return '<div class="tn-row' + (m ? ' mod' : '') + '" data-row="' + d.k + '" title="' + esc(tip) + '"><label>' + esc(d.label) + (sc !== 'both' ? '<em class="tn-gmt">' + (sc === '1v1' ? '1V1' : '5V5') + '</em>' : '') + '</label><output>' + esc(fv(d, v)) + '</output>' +
+    return '<div class="tn-row' + (m ? ' mod' : '') + '" data-row="' + d.k + '" title="' + esc(tip) + '"><label>' + esc(d.label) + (sc !== 'both' ? '<em class="tn-gmt">' + sc.toUpperCase() + '</em>' : '') + '</label><output>' + esc(fv(d, v)) + '</output>' +
       '<button class="tn-rs" data-rs="' + d.k + '" title="恢复默认 ' + esc(fv(d, d.v)) + '" aria-label="恢复默认" data-testid="tn-rs-' + d.k + '">↺</button>' + ctl + '</div>';
   }
   function updRow(k) {
@@ -138,7 +138,7 @@
     dis('tn-histbtn', off || cur.id === 'official');
     $('tn-def').textContent = S.def === cur.id ? '★ 默认' : '☆ 设为默认';
     $('tn-del').textContent = delArm > Date.now() ? '确认删除' : '删除'; $('tn-del').classList.toggle('arm', delArm > Date.now());
-    const ov = TU().over(), ks = Object.keys(ov);
+    const ov = TU().over(), ks = Object.keys(ov).filter((k) => Math.abs(ov[k] - TU().def(k)) > 1e-9);
     $('tn-difft').textContent = '和官方默认相比改了 ' + ks.length + ' 项' + (ks.length ? (diffOpen ? ' ▾' : ' ▸') : '');
     $('tn-difft').disabled = !ks.length;
     const dl = $('tn-diffl'); dl.classList.toggle('hidden', !(diffOpen && ks.length));
