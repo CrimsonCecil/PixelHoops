@@ -393,6 +393,27 @@
   const gapSoon = (q) => teams(1 - q.tm).reduce((m, d) => d.off ? m : Math.min(m, dist(d, q), Math.hypot(d.x + d.vx * 0.4 - q.x - q.vx * 0.4, d.y + d.vy * 0.4 - q.y - q.vy * 0.4)), 9);
   // 现在出手大概值多少分：位置和能力定基础，再乘空位程度（lo = 被贴住时的保底：持球人还能自己创造，保底高一些）。持球人拿它比「自己打」和「传给队友」
   const look = (q, lo) => (arc(q.x, q.y) ? 3 * (0.04 + 0.32 * q.r.three) : GM.distHoop(q) < 2.7 ? 2 * (0.4 + 0.3 * Math.max(q.r.lay, q.r.dunk)) : 2 * (0.2 + 0.28 * q.r.mid)) * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
+  // 接球就投：接到球那一下站在自己投得准的位置、身边够空，不运球直接出手（越准的人越敢在防守人扑到一半时投）
+  function catchLook(p) {
+    const K = GM.K, e = G.time - (p.passCatchT ?? -9);
+    if (!(K.t3oCS > 0) || G.needClear || G.time - (G.clearOk ?? -9) < 1.5 || p.action || p.stun || p.cd > 0 || p.z >= 0.05 || p.prev.a1 || e < 0 || e > 0.5 || p.catchDribbled) return false;
+    const three = arc(p.x, p.y), dh = GM.distHoop(p);
+    if (dh < 2.7 || dh > 8.2) return false;
+    const r = three ? p.r.three : p.r.mid;
+    return r >= (three ? 0.7 : 0.74) && gapSoon(p) >= K.t3oCSGap + (three ? 0 : 0.2) - 0.5 * clamp((r - 0.75) / 0.2, 0, 1);
+  }
+  // 喂空切：切的人已经甩开自己的防守人（防守人不在他和篮筐之间）、筐下没有别的防守人等着、传球路线干净；
+  // 持球人每次空切只读一次，传球意识和视野越高越读得到
+  function cutLead(h, q) {
+    const K = GM.K;
+    if (!(K.t3oCutV > 0) || q.off || q.stun || !(q.cutUntil > G.time) || GM.distHoop(q) > 5.2 || GM.distHoop(q) < 1.2) return false;
+    const d = defOf(q);
+    if (d && !d.off && !(d.stun > 0) && GM.distHoop(d) < GM.distHoop(q) - 0.2) return false;
+    if (teams(1 - q.tm).some((x) => x !== d && !x.off && GM.distHoop(x) < 2)) return false;
+    if (passRead(h, q).risk) return false;
+    if (q.cutSeen !== q.cutUntil) { q.cutSeen = q.cutUntil; q.cutFeed = A.rnd() < K.t3oCutV * clamp(0.6 + 2.8 * (0.5 * h.tendency.pass + 0.5 * h.tendency.vision - 0.5), 0.2, 1); }
+    return q.cutFeed;
+  }
   // 电脑要球：站在自己的好位置上、身边没人、传球路线干净，就举手喊一声；持球人看得到才会加分（见 passRead）
   function callBall(p, h) {
     const K = GM.K;
@@ -878,6 +899,7 @@
       const dbl = dbl0 && (hm === 'post' || hm === 'lone' || t.pass > 0.6 || G.time - p.ai.dblAt >= GM.K.t3DblT0 + GM.K.t3DblTK * (1 - t.pass));   // 低传球属性要再被包一会儿才反应过来
       if (dbl0 && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
       if (p.action && !p.stun && airDish(p)) return A.zeroInp();
+      if (catchLook(p)) { const o = A.zeroInp(); o.a1 = true; return o; }
       if (!p.action && !p.stun && G.time > T.nextPass && G.time - T.acquired > 0.3 && (!T.clock || G.shotClock > 2.2)) {
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
@@ -911,6 +933,8 @@
         if (!better || p.ai.evP !== best.p) { p.ai.evP = better ? best.p : null; p.ai.evAt = G.time; }
         const look2 = better && gap(p) < 1.2 && G.time - p.ai.evAt < 0.15;
         better = better && !look2;
+        const feed = teams(p.tm).find((q) => q !== p && cutLead(p, q));
+        if (feed && send(p, feed, 'chest')) return A.zeroInp();
         if (trapped || quick || outlet || better || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();

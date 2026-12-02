@@ -138,6 +138,7 @@ function fixture(options = {}) {
   assert(['shot', 'layup', 'dunk'].includes(mate.action?.type), 'X is buffered until the teammate recovers and can shoot');
   passToMate();
   assert(T3.holder() && T3.holder().tm === me.tm && T3.holder() !== me);
+  T3.holder().catchDribbled = true;   // 接球的电脑队友别接球就投，这里只验证叫掩护
   T.pick = null;
   const mark = G.players.find(q => q.opp === me);
   Object.assign(mark, { x: me.x, y: me.y - 1.2, vx: 0, vy: 0 });
