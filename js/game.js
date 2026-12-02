@@ -5784,6 +5784,20 @@
     if (ai.boxK !== k) { ai.boxK = k; ai.boxOn = !pl.dummy && rnd() < K.rbAi0 + K.rbAiD * G.diff + K.rbAiS * pl.r.str; }
     return ai.boxOn && !pl.off && Math.hypot(opp.x - pl.x, opp.y - pl.y) < K.rbAiR && Math.hypot(pl.x - tx, pl.y - ty) < Math.hypot(opp.x - tx, opp.y - ty) + 0.2;
   }
+  // 3V3 卡位：投篮飞行看筐，弹出后看球；只挡在自己背后的对手，不受换防对位限制。
+  function boxAt() { return G.ball.state === 'shot' ? HOOP : G.ball; }
+  function boxBehind(p, o, P, range) {
+    if (o.off || TM(o) === TM(p)) return false;
+    const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+    const rx = p.x - P.x, ry = p.y - P.y, rp = Math.hypot(rx, ry);
+    return d > 0.05 && d < range && rp > 0.05 && dx * rx + dy * ry > 0.25 * d * rp;
+  }
+  function rebSpot(b) {
+    if (b.state === 'shot') return { x: b.shot ? clamp(b.vx * 0.3, -1, 1) : 0, y: HOOP.y - 1.7 };
+    let t = 0.3;
+    if (b.z > 0.5 || b.vz > 0) t = clamp((b.vz + Math.sqrt(b.vz * b.vz + 2 * GB * Math.max(0, b.z - 1.9))) / GB, 0, 1.2);
+    return { x: clamp(b.x + b.vx * t, -7.3, 7.3), y: clamp(b.y + b.vy * t, G.mode === 't5' ? -13.8 : 0.2, 13.8) };
+  }
   // 篮板球：投篮出手后在空中 / 打框弹出后的无主球
   function rebBall() { const b = G.ball; return b.state === 'shot' || (b.state === 'loose' && b.wasShot); }
   function rodReach(p) {
@@ -6697,10 +6711,17 @@
     }
     // 卡位：按住防守键挡在对手和球之间，用身体把对手往外挤（吨位大挤得动）
     if (pl.box) {
-      const o = OP(pl), b2 = G.ball, dx = o.x - pl.x, dy = o.y - pl.y, dd = Math.hypot(dx, dy);
-      const bx = b2.state === 'shot' ? HOOP.x : b2.x, by = b2.state === 'shot' ? HOOP.y : b2.y;
-      if (!o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - bx, o.y - by) > Math.hypot(pl.x - bx, pl.y - by) && o.z <= 0.05) {
-        const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += dx / dd * k; o.y += dy / dd * k;
+      const P = boxAt(), half = G.mode === 't3';
+      let o = OP(pl);
+      if (half) {
+        let near = 1.05;
+        o = null;
+        for (const q of G.players) if (q.z <= 0.05 && boxBehind(pl, q, P, near)) { o = q; near = Math.hypot(q.x - pl.x, q.y - pl.y); }
+      }
+      const dx = o && o.x - pl.x, dy = o && o.y - pl.y, dd = Math.hypot(dx, dy);
+      if (o && (half || !o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - P.x, o.y - P.y) > Math.hypot(pl.x - P.x, pl.y - P.y) && o.z <= 0.05)) {
+        const px = half ? pl.x - P.x : dx, py = half ? pl.y - P.y : dy, d = Math.hypot(px, py);
+        const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += px / d * k; o.y += py / d * k;
         pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
       }
     } else { pl.boxT = 0; pl.boxFx = false; }
@@ -6738,6 +6759,10 @@
       const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldLayTarget(pl) : null;
       const target = lay || (opp.hasBall ? opp : b);
       if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || opp.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
+    }
+    else if (pl.box && G.mode === 't3') {
+      const P = boxAt();
+      if (Math.hypot(P.x - pl.x, P.y - pl.y) > 0.35) tf = Math.atan2(P.y - pl.y, P.x - pl.x);
     }
     else if (pl.post) tf = hA + Math.PI;
     else if (pl.hasBall) tf = pl.speed > 1.2 ? Math.atan2(pl.vy, pl.vx) : hA;
@@ -7465,7 +7490,9 @@
       if (b.wasShot) {
         const o = OP(p);
         if (p.z > 0.05) rg *= 1 + K.rbJmp * jumpQ(p);
-        if (o.box && !o.off && Math.hypot(o.x - p.x, o.y - p.y) < K.rbBoxR && Math.hypot(o.x - b.x, o.y - b.y) < d) rg *= K.rbBox;
+        const boxed = G.mode === 't3' ? G.players.some((q) => q.box && !q.off && q.z <= 0.05 && boxBehind(q, p, b, K.rbBoxR)) :
+          o.box && !o.off && Math.hypot(o.x - p.x, o.y - p.y) < K.rbBoxR && Math.hypot(o.x - b.x, o.y - b.y) < d;
+        if (boxed) rg *= K.rbBox;
         if (teamPlay() && G.h5 && G.h5.rebK) rg *= G.h5.rebK(p);
         for (const w of G.players) if (benSealed(w, p)) rg *= K.benRadius;
         // 防"吸球"：没起跳时手够不到头顶上方远处的球——球越高，能抓的水平范围越小（手臂是举直的，不是伸长的）
@@ -8220,17 +8247,16 @@
     // 无球
     if (b.state === 'loose') {
       if (opt && opt.noLoose) return o;
-      let tl = 0.3; if (b.z > 0.5 || b.vz > 0) { const disc = b.vz * b.vz + 2 * GB * Math.max(0, b.z - 1.9); tl = clamp((b.vz + Math.sqrt(Math.max(0, disc))) / GB, 0, 1.2); }
-      const l = go(clamp(b.x + b.vx * tl, -7.3, 7.3), clamp(b.y + b.vy * tl, G.mode === 't5' ? -13.8 : 0.2, 13.8)); o.sprint = l > 1.5 && pl.stam > 10;
+      const B = rebSpot(b), l = go(B.x, B.y); o.sprint = l > 1.5 && pl.stam > 10;
       const d = Math.hypot(b.x - pl.x, b.y - pl.y);
-      if (b.wasShot && aiBox(pl, opp, b.x, b.y) && b.z > 1.6) { go(pl.x + (b.x - opp.x) * 0.3, pl.y + (b.y - opp.y) * 0.3, 0.5); o.a3 = true; o.sprint = false; }
+      if (b.wasShot && !opt?.noBox && aiBox(pl, opp, b.x, b.y) && b.z > 1.6) { go(pl.x + (b.x - opp.x) * 0.3, pl.y + (b.y - opp.y) * 0.3, 0.5); o.a3 = true; o.sprint = false; }
       if (d < 1.0 && b.z > pl.h * 1.25 && b.z < pl.h * 1.25 + 1.0 && b.vz < 0 && rnd() < K.aiTipP + G.diff * 0.25) o.a1 = true;
       // 散球落地滚动、对手也在抢：有徽章的人会飞身去扑
       const tier = btier(pl, 'hustle'), od = Math.hypot(b.x - opp.x, b.y - opp.y);
       if (tier && !o.a1 && !pl.action && b.z < 0.8 && d > 1.2 && d < diveR(pl, tier) + 0.2 && od < d + 1.2 && pl.stam > 25 && rnd() < dt * (K.aiDvP + 2.5 * hustle(pl)) * (0.6 + 0.3 * G.diff)) o.a2 = true;
       return o;
     }
-    if (b.state === 'shot') { if (opt && opt.noLoose) return o; const sx = b.shot ? clamp(b.vx * 0.3, -1, 1) : 0; if (aiBox(pl, opp, HOOP.x, HOOP.y)) { o.a3 = true; go(pl.x + (HOOP.x - opp.x) * 0.25, pl.y + (HOOP.y - opp.y) * 0.25, 0.4); return o; } go(HOOP.x + sx, HOOP.y - 1.7, 0.8); return o; }
+    if (b.state === 'shot') { if (opt && opt.noLoose) return o; const B = rebSpot(b); if (!opt?.noBox && aiBox(pl, opp, HOOP.x, HOOP.y)) { o.a3 = true; go(pl.x + (HOOP.x - opp.x) * 0.25, pl.y + (HOOP.y - opp.y) * 0.25, 0.4); return o; } go(B.x, B.y, 0.8); return o; }
     // 防守
     // 本回合防守状态：有时贴得紧、有时放投、偶尔走神，防守好的人更稳定
     if (!ai.dm) { const sd = K.aiDfSd0 - 0.5 * pl.r.def; ai.dm = { gap: 1 + rr(-0.22, 0.28) * sd + (opp.r.three > 0.82 ? -0.12 : opp.r.three < 0.5 ? 0.3 : 0), react: 1 + rr(-0.2, 0.35) * sd, bite: clamp(1 + rr(-0.4, 0.5) * sd, 0.4, 1.6), lapse: rnd() < K.aiDfLapse * sd * (1.6 - (pl.r.dcon || 0.6)) ? rr(0.6, 1.2) : 0, gamble: rnd() < K.aiDfGamble ? 1.8 : 1, plan: scoutPlan(pl, opp) }; if (ai.dm.plan) ai.dm.lapse = 0; }
@@ -8796,7 +8822,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { begin: t5begin, end: t5end, step: t5step, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { begin: t5begin, end: t5end, step: t5step, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge,

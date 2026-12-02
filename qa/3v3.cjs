@@ -112,16 +112,25 @@ function fixture(options = {}) {
   R.render(G, 1);
   assert(origin < first && first < R.cam.x, 'the camera pans rather than jumping to the handler');
   assert(visible(feet()) && visible(rim()), 'keep the rim and sideline handler in frame after the pan');
-  // 出手后镜头停在出手点：球飞向篮筐时机位不动、不跳
+  // 侧翼出手到打铁落板：镜头跟着飞行的球移动，出手、打铁接到同一个平滑器。
+  move(6.5, 5);
   for (let i = 0; i < 5; i++) R.render(G, 3);
   const held = { x: R.cam.x, y: R.cam.y, fz: R.cam.fz, F: R.cam.F };
-  G.ball = { ...G.ball, state: 'shot', holder: -1, x: 3, y: 9, z: 5 };
-  for (let i = 0; i < 60; i++) {
-    move(3 - i * 0.05, 9 + i * 0.03); R.render(G, 1 / 60);
-    assert(Math.abs(R.cam.x - held.x) < 1e-3 && Math.abs(R.cam.y - held.y) < 1e-3 && R.cam.fz === held.fz && R.cam.F === held.F, 'camera holds still while the shot is in the air');
+  G.ball = { ...G.ball, state: 'shot', holder: -1 };
+  for (let i = 0; i <= 60; i++) {
+    const u = i / 60, prev = { x: R.cam.x, y: R.cam.y };
+    Object.assign(G.ball, { x: 6.5 * (1 - u), y: 5 + (R.HOOP.y - 5) * u, z: 2.5 + 2.3 * Math.sin(Math.PI * u) + 0.55 * u });
+    R.render(G, 1 / 60);
+    assert(Math.hypot(R.cam.x - prev.x, R.cam.y - prev.y) < 0.14, 'shot tracking moves smoothly');
+    assert(R.cam.fz === held.fz && R.cam.F === held.F, 'camera does not pitch or zoom with the arc');
+    assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'ball and rim stay visible across the whole flight');
   }
-  assert(visible(R.proj(G.ball.x, G.ball.y, G.ball.z)) && visible(rim()), 'the shot and rim stay in frame');
-  console.log('PASS: 3V3 camera holds at the release point while the shot flies.');
+  assert(R.cam.x < held.x - 1.5 && R.cam.y > held.y + 1, 'the camera follows the shot laterally and toward the rim: ' + [R.cam.x - held.x, R.cam.y - held.y]);
+  const hit = { x: R.cam.x, y: R.cam.y };
+  Object.assign(G.ball, { state: 'loose', wasShot: true, x: 0.12, y: R.HOOP.y - 0.08 });
+  R.render(G, 1 / 60);
+  assert(Math.hypot(R.cam.x - hit.x, R.cam.y - hit.y) < 0.14, 'a missed shot hands off to rebound tracking without a snap');
+  console.log('PASS: 3V3 follows the ball to the rim and into the rebound, with stable pitch and zoom.');
   // 传球：跟随点沿球路连续移动，每帧移动量很小
   G.ball = { ...G.ball, state: 'pass', holder: -1, x: 7.4, y: 1, z: 1.5 };
   let last = R.cam.x, maxStep = 0;
@@ -338,6 +347,62 @@ console.log('PASS: CPU teammates set screens, roll or pop by tendency, and recei
   assert.equal(T3.T.cover.next, undefined, 'the human defender does not participate in the rotation');
   assert.deepEqual(marks(), [0, 1, 2], 'the beaten defender takes the helper’s current mark, keeping each attacker covered');
   console.log('PASS: single-helper paint rotation after a switch preserves one defender per attacker.');
+}
+
+{
+  const { G, T3, put, run } = tactics([3, 4, 5]);
+  put(0, 0, 8, 0, 6); put(3, 1.65, 8.65); put(4, 1.4, 10.8); put(5, -4, 9);
+  run(1);
+  assert.equal(T3.T.cover?.helper.id, 4, 'a fast human drive through an open lane draws help even with the defender slightly ahead to the side');
+  console.log('PASS: 3V3 calls paint help when the human has a clear driving lane next to the on-ball defender.');
+}
+
+{
+  const { G, T3, Gm, api, put, run } = tactics([1, 2, 3, 4, 5]);
+  const P = G.players, b = G.ball, H = api.HOOP;
+  put(0, 6.6, 10); put(1, 1.3, 9.5); put(2, -6, 7);
+  put(3, 1.05, 10.05); put(4, -5.3, 8); put(5, 0, 11.2);
+  P.forEach(p => { p.hasBall = false; });
+  T3.T.nextPick = 99;
+  Gm.K.rbAi0 = 1;
+  const step = api.step;
+  let inputs;
+  api.step = (o, dt) => { inputs = o; return step(o, dt); };
+  Object.assign(b, { state: 'shot', holder: -1, x: 5, y: 10.5, z: 4, vx: -5, vy: 2, vz: 0,
+    shot: { t: 0.2, T: 1, d: 7, made: false, pts: 3, shooter: 0, kind: 'shot' } });
+  run(1);
+  assert.equal(T3.T.board.defend.id, 5, 'inside defender pursues the first rebound');
+  assert.equal(T3.T.board.seal?.p.id, 3, 'second defender seals the nearby crash threat');
+  assert.equal(T3.T.board.foe?.id, 1, 'seal is based on the nearby opponent');
+  assert(inputs[3].a3 && !inputs[5].a3, 'the boxer and chaser do different jobs');
+  assert(P[3].opp.id !== 1, 'the defender boxes out a different player than his matchup');
+  assert(!inputs[4].sprint && !inputs[2].sprint && inputs[2].mx < 0.5, 'other players do not all sprint toward the rim');
+  const before = H.y;
+  Object.assign(b, { state: 'loose', shot: null, x: -2, y: 10.8, z: 2.5, vx: -7.5, vy: -1, vz: 0.5, wasShot: true, noPick: 0.15 });
+  run(1);
+  assert.equal(T3.T.board.defend.id, 4, 'a long rebound is reassigned to the defender nearest the predicted bounce');
+  assert(T3.T.board.spot.x < b.x - 1 && T3.T.board.spot.y < before);
+  console.log('PASS: defense splits coverage into chase and box-out, then switches chase on a long rebound.');
+}
+
+{
+  const { G, api, put, run } = tactics();
+  const [p, q, , shoot, rival] = G.players, b = G.ball, H = api.HOOP;
+  put(p.id, 2, 10.4); put(q.id, -6, 8); put(shoot.id, 6.6, 11); put(rival.id, 2.55, 9.65);
+  G.off = 1;
+  G.players.forEach(o => { o.hasBall = false; });
+  p.face = 0;
+  Object.assign(b, { state: 'shot', holder: -1, x: 6, y: 11.2, z: 3.5, vx: -5, vy: 1, vz: 1,
+    shot: { t: 0, T: 1, d: 7, made: false, pts: 3, shooter: shoot.id, kind: 'shot' } });
+  const offRim = (p, T) => Math.abs(Math.atan2(Math.sin(p.face - Math.atan2(T.y - p.y, T.x - p.x)), Math.cos(p.face - Math.atan2(T.y - p.y, T.x - p.x))));
+  const early = Math.hypot(rival.x - H.x, rival.y - H.y);
+  run(10, { 0: { a3: true, mx: 0.35 } });
+  assert(p.box && offRim(p, H) < 0.4, 'box-out faces the rim even with sideways input');
+  assert(Math.hypot(rival.x - H.x, rival.y - H.y) > early + 0.14, 'contact pushes the opponent behind away from the rim');
+  Object.assign(b, { state: 'loose', x: 4.5, y: 9.6, z: 2.4, vx: 0, vy: 0, vz: 0.5, wasShot: true, noPick: 0.3 });
+  run(10, { 0: { a3: true, my: 0.3 } });
+  assert(p.box && offRim(p, b) < 0.4, 'as the ball comes off the rim, box-out turns to the live ball');
+  console.log('PASS: a manual 3V3 box-out faces the rim, seals the opponent behind, and turns to the loose ball.');
 }
 
 function driveCoverage(helpIQ) {
@@ -567,6 +632,8 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
 
 {
   const { G, Gm, T3, api, run } = fixture({ human: 1, target: 5, settle: false });
+  // 这里测规则和计分，其他球员站定，避免一次意外抢断打乱预置球权。
+  G.players.forEach(p => { p.ctrl = 'p1'; });
   assert.equal(G.players.length, 6);
   assert.equal(G.phase, 'check');
   assert.equal(T3.holder(), null, 'the defender holds the check ball');
