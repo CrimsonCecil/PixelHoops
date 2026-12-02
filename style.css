@@ -140,11 +140,13 @@ th { color: var(--muted); }
 #help li::before { content: ''; position: absolute; left: calc(var(--u) * 1); top: 0.45em; width: calc(var(--u) * 2.5); height: calc(var(--u) * 2.5); background: var(--gold); }
 .final { font-size: var(--fs-xl); text-align: center; margin-bottom: calc(var(--u) * 4); font-variant-numeric: tabular-nums; }
 .final .b { color: var(--blue); } .final .r { color: var(--red); }
-#netstat { position: absolute; left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); z-index: 25; pointer-events: none; display: flex; align-items: center; gap: 5px; font-size: 12px; line-height: 1; letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--muted); background: rgba(7, 10, 22, 0.58); border: 1px solid rgba(58, 70, 136, 0.45); padding: 3px 6px; text-shadow: 1px 1px 0 var(--ink); opacity: 0.88; white-space: nowrap; }
+#netstat { position: absolute; left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); z-index: 25; pointer-events: none; display: flex; align-items: center; gap: 3px 5px; flex-wrap: wrap; max-width: calc(100% - 16px); font-size: 12px; line-height: 1; letter-spacing: .04em; font-variant-numeric: tabular-nums; color: var(--muted); background: rgba(7, 10, 22, 0.58); border: 1px solid rgba(58, 70, 136, 0.45); padding: 3px 6px; text-shadow: 1px 1px 0 var(--ink); opacity: 0.88; white-space: nowrap; }
 #netstat .netstat-sep { opacity: 0.5; }
 #netstat-ping.good { color: var(--green); }
 #netstat-ping.warn { color: var(--gold); }
 #netstat-ping.bad { color: var(--red); }
+#netstat-sync { margin-left: 2px; padding-left: 6px; border-left: 1px solid rgba(160, 183, 224, 0.3); }
+#netstat-sync.warn { color: var(--gold); }
 #stage.touch #netstat { bottom: auto; top: calc(var(--scorebar-height) + 4px); left: 50%; transform: translateX(-50%); }
 #menu:not(.hidden) ~ #netstat { left: calc(var(--u) * 3); bottom: calc(var(--u) * 3); top: auto; right: auto; transform: none; }
 #stage.replay #netstat, #replay-badge:not(.hidden) ~ #netstat { opacity: 0; }
