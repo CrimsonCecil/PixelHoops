@@ -63,7 +63,8 @@ function rate(lvl, seeds) {
 {
   const low = rate(0.45, 150), mid = rate(0.65, 150), high = rate(0.88, 150);
   assert(low.air <= 20, '低传球很少空中分球：' + low.air.toFixed(1));
-  assert(high.air >= 45, '高传球被包夹又有空位队友时经常空中分球：' + high.air.toFixed(1));
+  assert(high.air >= 65, '高传球被包夹又有空位队友时经常空中分球：' + high.air.toFixed(1));
+  assert(mid.air >= 50, '中等传球被包夹时过半会分球：' + mid.air.toFixed(1));
   assert(high.air > mid.air && mid.air > low.air, '传球能力越高空中分球越多');
   assert(high.open >= 80, '高传球分给被放空的队友：' + high.open.toFixed(1));
   assert(high.caught >= 85 && high.caught >= low.caught, '高传球的空中分球更容易到位：' + high.caught.toFixed(1));
@@ -87,6 +88,7 @@ function rate(lvl, seeds) {
     }
   }
   assert(chkTop / chk >= 0.6, '弧顶发球大多交给控球最好的人：' + (chkTop / chk).toFixed(2));
-  assert(holdTop / hold >= 0.38, '控球最好的人持球时间占比高于平均：' + (holdTop / hold).toFixed(2));
+  // 突破分球多了，球会更多落到接球人手里；仍要求明显高于三人平均（1/3）
+  assert(holdTop / hold >= 0.345, '控球最好的人持球时间占比高于平均：' + (holdTop / hold).toFixed(2));
   console.log(`PASS: 控球最好的人拿到 ${(100 * chkTop / chk).toFixed(0)}% 的弧顶发球、${(100 * holdTop / hold).toFixed(0)}% 的持球时间。`);
 }

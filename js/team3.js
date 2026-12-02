@@ -220,18 +220,21 @@
     if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || jpOk(p) !== 1) return false;
     const dh = GM.distHoop(p);
     const help = teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && dist(q, p) < K.t3DblR && (GM.distHoop(q) < dh + 0.6 || q.action?.type === 'block')).length;
-    if (help <= (a.jpN || 0)) return false;
-    a.jpN = help;
+    // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
+    const jump = !a.jpB && teams(1 - p.tm).some((q) => q.action?.type === 'block' && dist(q, p) < K.t3DblR);
+    if (help <= (a.jpN || 0) && !jump) return false;
+    a.jpN = Math.max(help, a.jpN || 0); if (jump) a.jpB = true;
+    if (!help) return false;
     // 只在真有空位的队友里挑：线路干净、没被贴住，站在三分线外 / 篮下，或者被彻底放空
     const best = teams(p.tm).filter((q) => q !== p && !q.off && !(q.stun > 0)).map((q) => passRead(p, q))
-      .filter((r) => !r.risk && r.width >= 1.5 && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > 2.4))
+      .filter((r) => !r.risk && r.width >= K.t3JpOpen && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > K.t3JpOpen + 0.7))
       .reduce((m, r) => !m || r.value > m.value ? r : m, null);
     if (!best) return false;
     const to = best.p;
     const t = p.tendency, hm = mOf(p);
-    const skill = clamp((t.pass - 0.4) / 0.3, 0.05, 1.5) * (1 + 0.25 * bt(p, 'bailout') + 0.15 * bt(p, 'dimer'));
+    const skill = clamp((t.pass - 0.45) / 0.25, 0.05, 1.6) * (1 + 0.25 * bt(p, 'bailout') + 0.15 * bt(p, 'dimer'));
     const open = clamp((best.width - 1) / 1.5, 0.5, 1.2) * (arc(to.x, to.y) ? 0.55 + 0.6 * to.r.three : 1);
-    const chance = (help >= 2 ? K.t3JpP2 : K.t3JpP1) * skill * open * (hm === 'lone' ? 0.75 : hm === 'org' ? 1.25 : 1);
+    const chance = (help >= 2 ? K.t3JpP2 : K.t3JpP1) * skill * open * (jump ? 0.7 : 1) * (hm === 'lone' ? 0.75 : hm === 'org' ? 1.25 : 1);
     return A.rnd() < chance && send(p, to, dist(p, to) > 8 ? 'skip' : 'chest');
   }
   const doubled = (p) => teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && q.z < 0.3 && dist(q, p) < GM.K.t3DblR).length >= 2;   // 被包夹：两名防守人都贴到 t3DblR 米内
@@ -735,6 +738,13 @@
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
         const driveKick = GM.distHoop(p) < 4 && gap(p) < 1.4 && best.p && arc(best.p.x, best.p.y) && gap(best.p) > 1.7;
+        // 突破吸到协防：补防人已经冲到身前 2.5 米内，被他放掉的人空了，按传球能力在起步前分出去（每次协防只判一次）
+        const C = T.cover;
+        if (C && C.h === p && C.helper && p.ai.kickC !== C.helper && dist(C.helper, p) < 2.5 && GM.distHoop(p) < 6 && best.p && !best.risk && best.width >= GM.K.t3JpOpen + 0.2) {
+          p.ai.kickC = C.helper;
+          const kc = GM.K.t3KickP * clamp((t.pass - 0.45) / 0.25, 0.05, 1.6) * clamp((best.width - 1) / 1.5, 0.5, 1.2) * (hm === 'lone' ? 0.6 : hm === 'org' ? 1.25 : 1);
+          if (A.rnd() < kc && send(p, best.p, dist(p, best.p) > 8 ? 'skip' : 'chest')) return A.zeroInp();
+        }
         const trapped = best.p && gap(p) < 1.2 && (Math.abs(p.x) > 7.1 || p.y > 13.6 || p.y < 0.4);   // 被贴在线上出不来就传
         const self = hm === 'lone' ? 1 + GM.K.t3mSelf : hm === 'org' ? 0.8 : 1;   // 独狼传球门槛高，组织门槛低
         let quick = false;   // 组织：看到空位队友，按传球 / 视野反应时间出球（自己空着也传）
@@ -744,9 +754,9 @@
         } else T.orgSee = null;
         // 控球差的人在外线拿着球没机会：超过持球上限（控球差距越大越短）就交还给控球最好的队友
         const lead = teams(p.tm).filter((q) => !q.off).reduce((a, q) => handle(q) > handle(a) ? q : a, p), lag = handle(lead) - handle(p);
-        // 抢到后场篮板要出三分线重新发起时，直接交给主控带出去
-        const reset = lag > 0.05 && !lead.stun && gap(lead) > 1.2 && !passRead(p, lead).risk && (G.needClear ? G.time - T.acquired > 0.35 :
-          gap(lead) > 1.6 && hm !== 'post' && !T.pick && GM.distHoop(p) > 4.5 && GM.distHoop(lead) > 4 && G.time - T.acquired > GM.K.t3HndHold * (1 - 0.8 * clamp(lag / 0.3, 0, 1)));
+        // 抢到后场篮板要出三分线重新发起时，直接交给主控带出去；交还的球只传短、传给真空着的主控（远距离回传最容易被断）
+        const reset = lag > 0.05 && !lead.stun && gap(lead) > 1.2 && !passRead(p, lead).risk && (G.needClear ? G.time - T.acquired > 0.35 && lag > 0.1 && gap(lead) > 2 && dist(p, lead) < 8 :
+          gap(lead) > 1.6 && dist(p, lead) < 9 && hm !== 'post' && !T.pick && GM.distHoop(p) > 4.5 && GM.distHoop(lead) > 4 && G.time - T.acquired > GM.K.t3HndHold * (1 - 0.8 * clamp(lag / 0.3, 0, 1)));
         if (reset && send(p, lead, dist(p, lead) > 8 ? 'skip' : 'chest')) return A.zeroInp();
         const outlet = dbl && best.p && best.width > 1.4 - GM.K.t3DblBar && (hm === 'post' || hm === 'lone' || t.pass > 0.6 - GM.K.t3DblBar);   // 被包夹分球
         if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
