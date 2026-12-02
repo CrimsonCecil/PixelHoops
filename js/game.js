@@ -264,6 +264,7 @@
     ['uuBack', 'drib', '上下步 后撤距离', 1.15, 0.2, 3, 0.05, '米'],
     ['uuSide', 'drib', '上下步 横移距离', 1.25, 0.2, 3, 0.05, '米'],
     ['rsHold', 'drib', '右摇杆 长推投篮阈值', 0.2, 0.1, 0.4, 0.01, '秒：推杆立即运球，持续长推转投篮；上下步接出手，回中松手定时；突破终结仍按住计时'],
+    ['rsFin', 'drib', '右摇杆 终结长推时间', 0.15, 0, 0.4, 0.01, '秒：上篮 / 扣篮距离内朝筐跑动时，右摇杆要推住这么久才出上篮 / 扣篮 / 抛投，没推够就松开 = 运球动作；0 = 推杆立即终结'],
     ['rsCancel', 'drib', '右摇杆 接招取消点', 0, 0, 1, 0.01, '动作进度：新推杆或换方向接招；0立即取消，1沿用原连招窗口；不影响B键运球'],
     ['mvDead', 'drib', '换招 基础死区', 0.3, 0, 1, 0.01, '动作进度：别的运球招式最早到这一进度才能打断当前招（右摇杆和B键都算）；投篮按急停干拔规则（控球/徽章）'],
     ['mvSame', 'drib', '同招不互断', 0, 0, 1, 1, '开关：开 = 同一招（同招式、同方向）不能打断自己，要等这一招做完；关 = 同一招和别的招一样，做到换招基础死区就能打断', 'bool'],
@@ -4850,8 +4851,9 @@
     if (want === 'stick') {
       // 右摇杆 / L+方向（以篮筐为前）：前=上篮，左右=跳步，斜后=欧洲步（最后一步落在推的那一侧），正后=抛投
       const ls = q.lat >= 0 ? 1 : -1;
+      // 正后只出抛投：抛投距离外不再落到欧洲步 / 普通上篮，交给运球动作出后撤步（篮下太近仍按上篮）
       if (q.fwd < -0.75 && P.flo && P.d > 1.4) v = 'floater';
-      else if (!P.lay) return false;
+      else if (!P.lay || q.fwd < -0.75 && P.d > K.floMin) return false;
       else if (q.fwd > 0.55) v = baseline ? 'reverse' : 'normal';
       else if (q.fwd < -0.2 && P.d > 2.0) { v = 'euro'; eS = -ls; }
       else if (P.d > 1.9) { v = 'hop'; eS = ls; }
@@ -6465,20 +6467,24 @@
         if (!rs) {
           const P = !pl.action && !pl.post && !inp.post && !pl.uuFake && finPlan(pl);
           const q = inDir(pl, inp, true);
+          const pull = q.fwd < -0.75;
           const finish = P && P.fv > 2 && (inp.sprint && P.dunk || (P.inside || P.back) &&
-            (P.lay || P.flo && q.fwd < -0.75 && P.d > 1.4 && canLay(pl, 'floater')));
-          rs = pl.rsGesture = { t: G.time, x: inp.dx, y: inp.dy, dir, a: ang, d: distHoop(pl), shot: false, finish: !!finish, follow: pl.postMove };
-          inp.a3 = inp.rsFlick = true;
+            (P.lay && !(pull && P.d > K.floMin) || P.flo && pull && P.d > 1.4 && (P.lay || canLay(pl, 'floater'))));
+          // 终结距离内先不出招：推住 rsFin 才终结，提前松手按运球动作出（快拨过人不会误触上篮 / 扣篮）
+          rs = pl.rsGesture = { t: G.time, x: inp.dx, y: inp.dy, dir, a: ang, d: distHoop(pl), shot: false, finish: !!finish, wait: !!finish && K.rsFin > 0, follow: pl.postMove };
+          if (!rs.wait) inp.a3 = inp.rsFlick = true;
         }
+        if (rs.wait && G.time - rs.t >= K.rsFin - 1e-9) { rs.wait = false; inp.a3 = inp.rsFlick = true; }
         rs.x = inp.dx; rs.y = inp.dy; rs.la = ang;
         const press = !rs.finish && !rs.shot && G.time - rs.t >= K.rsHold;
         if (press) rs.shot = true;
-        if (rs.finish) inp.a3 = true;
+        if (rs.finish && !rs.wait) inp.a3 = true;
         inp.rsHold = rs.shot;
         if (rs.shot) { inp.a1 = true; inp.shootPress = inp.shootPress || press; inp.mx = rs.x; inp.my = rs.y; }
       } else if (rs) {
         pl.rsEnd = { t: G.time, a: rs.la == null ? rs.a : rs.la };
         pl.rsGesture = null;
+        if (rs.wait) inp = Object.assign(inp, { a3: true, rsFlick: true, rsNoFin: true, dx: rs.x, dy: rs.y });
       }
     }
     return inp;
@@ -6579,7 +6585,7 @@
       if (pr.a3) {
         if (pl.post || (inp.post && !pl.postFaceLock)) { if (can) startMove(pl, inp, postMoveOf(q), ibAt); }
         else if (ibHesi || inp.hesi || q.l <= 0.3) { if (can && pl.z <= 0.05) startHesitation(pl, inp, ibHesi || hesitationInput(pl, inp, q), ibAt); }
-        else { const P = finPlan(pl); if (inp.sprint && P.dunk && P.fv > 2) { const st = q.fwd > 0.55 ? 'two' : q.fwd < -0.2 ? 'flashy' : 'side'; startDunk(pl, P, 'a3', st, q.lat >= 0 ? 1 : -1); } else if ((P.inside || P.back) && P.fv > 2 && (P.lay || P.flo) && startFinish(pl, inp, 'stick', 'a3')) { } else if (can) startMove(pl, inp, null, ibAt); }
+        else { const P = finPlan(pl); if (inp.rsNoFin) { if (can) startMove(pl, inp, null, ibAt); } else if (inp.sprint && P.dunk && P.fv > 2) { const st = q.fwd > 0.55 ? 'two' : q.fwd < -0.2 ? 'flashy' : 'side'; startDunk(pl, P, 'a3', st, q.lat >= 0 ? 1 : -1); } else if ((P.inside || P.back) && P.fv > 2 && (P.lay || P.flo) && startFinish(pl, inp, 'stick', 'a3')) { } else if (can) startMove(pl, inp, null, ibAt); }
       }
       if (!pl.action) {
         const was = pl.post;
@@ -9013,6 +9019,7 @@
     layNoStop: ['冲筐 出手前禁用顿帧', '开：上篮或扣篮未出手时不触发撞人顿帧与慢动作'],
     pcHnd: ['急停干拔 控球门槛', '越小较低控球也能取消运球起跳；能力值，指定徽章可豁免'],
     rsHold: ['右摇杆 长推转投篮延迟', '越大推杆后越久才从运球转为投篮；秒'],
+    rsFin: ['右摇杆 终结长推时间', '越大突破中右摇杆要推住越久才出上篮 / 扣篮 / 抛投，快拨只出运球动作（防左右拨过人误触上篮）；秒，0 = 推杆立即终结'],
     rsCancel: ['右摇杆 接招取消进度', '越小新推杆越早能取消当前运球接招；进度比例，0 = 立即（仍受换招基础死区限制）'],
     mvDead: ['换招 基础死区', '越大别的运球招式要等当前招做得越久才能打断；进度比例，投篮不受此限'],
     mvSame: ['同招不互断', '开：同一招同方向要等这一招做完；关：同一招也按换招基础死区打断'],
