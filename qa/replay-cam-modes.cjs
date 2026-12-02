@@ -66,3 +66,9 @@ assert.equal(clip('cpu'), 1.2); assert.equal(clip('t3'), 1.2, 'old profile: 3V3 
 T.load({ l1_rpPre: 1.2, t3_rpPre: 3 });
 assert.equal(clip('cpu'), 1.2); assert.equal(clip('t3'), 3);
 console.log('PASS: highlight replay keys split into 1V1 (l1_) and 3V3 (t3_); old profiles carry over, saves round-trip, replay timing follows its mode.');
+
+// 这些键只在镜头设置的精彩回放页改（调参台不列）；共用的录像保留 / 强投回放门槛留在调参台
+for (const k of KEYS.concat(['rpSide1', 'rpNear1'])) assert.equal(T.meta('l1_' + k).home, 'cam', 'l1_' + k + ' lives in camera settings');
+for (const k of KEYS) assert.equal(T.meta('t3_' + k).home, 'cam', 't3_' + k + ' lives in camera settings');
+for (const k of ['rpKeep', 'rpCtMin', 'rpCtP', 'rpCtMv', 'rpCtK']) assert(!T.meta('l1_' + k).home, 'l1_' + k + ' stays in 调参台');
+console.log('PASS: per-mode replay keys are camera-settings only; shared rpKeep / rpCt* stay in 调参台.');

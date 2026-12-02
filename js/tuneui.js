@@ -44,7 +44,7 @@
   // 可见的参数（按模式 + 搜索过滤），附带 cat / sub
   function view() {
     const C = catList(), out = [];
-    for (const d of TU().list()) { if (!gmOk(d) || !qOk(d, C)) continue; const c = catOf(d, C); out.push({ d, c, s: subOf(d, c, C) }); }
+    for (const d of TU().list()) { if (d.home || !gmOk(d) || !qOk(d, C)) continue; const c = catOf(d, C); out.push({ d, c, s: subOf(d, c, C) }); }
     return { C, out };
   }
   const isMod = (d) => !d.tmp && changed(d);
@@ -118,7 +118,7 @@
   }
   function resetKeys(ks) { const T = TU(); for (const k of ks) { const d = T.meta(k); if (d && changed(d)) T.set(k, d.v); } }
   function jump(k) {
-    const d = TU().meta(k); if (!d) return; const C = catList(), c = catOf(d, C);
+    const d = TU().meta(k); if (!d || d.home) return; const C = catList(), c = catOf(d, C);
     q = ''; $('tn-q').value = ''; if (!gmOk(d)) setGm('all'); catTab = c; fold[c + '|' + subOf(d, c, C)] = false; body();
     const r = document.querySelector('#tn-body [data-row="' + k + '"]'); if (r) { r.scrollIntoView({ block: 'center' }); r.classList.add('flash'); setTimeout(() => r.classList.remove('flash'), 700); info(k); }
   }
@@ -142,7 +142,7 @@
     $('tn-difft').textContent = '和官方默认相比改了 ' + ks.length + ' 项' + (ks.length ? (diffOpen ? ' ▾' : ' ▸') : '');
     $('tn-difft').disabled = !ks.length;
     const dl = $('tn-diffl'); dl.classList.toggle('hidden', !(diffOpen && ks.length));
-    if (diffOpen && ks.length) dl.innerHTML = ks.map((k) => { const d = TU().meta(k); return '<div data-jump="' + k + '"><span>' + esc(d.label) + '</span><b>' + esc(fv(d, d.v)) + ' → ' + esc(fv(d, ov[k])) + '</b></div>'; }).join('');
+    if (diffOpen && ks.length) dl.innerHTML = ks.map((k) => { const d = TU().meta(k); return '<div data-jump="' + k + '"><span>' + esc(d.label) + (d.home ? '（镜头设置）' : '') + '</span><b>' + esc(fv(d, d.v)) + ' → ' + esc(fv(d, ov[k])) + '</b></div>'; }).join('');
   }
   function all() { if (!isOpen) return; body(); head(); }
 
