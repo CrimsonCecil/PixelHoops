@@ -120,7 +120,7 @@
   let WORDS = WORDS_DEF, themeKey = '';
   function setTheme(th) {
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
-    if (key === themeKey) return; themeKey = key;
+    if (key === themeKey) return; themeKey = key; floorView = null;
     for (let i = 0; i < LV.length; i++) { PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : packHex(SCN ? SCN.paint : '#2c62b0', LV[i]); PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : packHex(SCN ? SCN.paint2 : '#2857a0', LV[i]); }
     WORDS = th ? th.words : SCN ? SCN.words : WORDS_DEF;
     if (back) { back = buildBackdrop(false); backB = buildBackdrop(true); back3 = null; }
@@ -146,13 +146,13 @@
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
-  let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1);
+  let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
 
   function bufs() {
     cv.width = W; cv.height = H; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     fcv = document.createElement('canvas'); fcv.width = W; fcv.height = H;
     fctx = fcv.getContext('2d');
-    fimg = fctx.createImageData(W, H); fbuf = new Uint32Array(fimg.data.buffer);
+    fimg = fctx.createImageData(W, H); fbuf = new Uint32Array(fimg.data.buffer); floorView = null;
     rpcv = document.createElement('canvas'); rpcv.width = W; rpcv.height = H; rpctx = rpcv.getContext('2d'); rpOf = null;
     rowY = new Float32Array(H + 1); rowS = new Float32Array(H + 1);
   }
@@ -212,7 +212,17 @@
   // ---------- 地板 ----------
   function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; }
 
+  const floorLight = new Float64Array(12);
+  function onArc(ds, y, r, lw, ld) {
+    const d = Math.sqrt(ds);
+    return Math.abs(d - r) < lw + ld * (d > 0.01 ? y / d : 0);
+  }
   function drawFloor() {
+    // 地板只由机位和配色决定；机位完全一样时直接复用上一次的像素。
+    const mir = PH.game?.G?.mode === 't5';
+    const view = [cam.x, cam.y, cam.z, cam.F, cam.oy, cam.fy, cam.fz, cam.uy, cam.uz, cam.ca, cam.sa, offsetX3, offsetY3, mir];
+    if (floorView && view.every((v, i) => v === floorView[i])) return floorFirst;
+    floorView = view;
     fbuf.fill(0);
     const cy = H / 2 + cam.oy + offsetY3, dz = -cam.z, ca = cam.ca, sa = cam.sa, yawed = sa !== 0;
     for (let sy = 0; sy <= H; sy++) {
@@ -225,7 +235,6 @@
     }
     let firstRow = H;
     // 5V5 的 2K 镜头：全场 = 半场镜像（|y|），只在 t5 模式下生效
-    const mir = PH.game && PH.game.G && PH.game.G.mode === 't5';
     for (let sy = 0; sy < H; sy++) {
       const wf = rowY[sy], wc = mir && wf < 0 && wf > -1e8 ? -wf : wf;
       if (wf > 1e8 || (!yawed && wc > 17.4)) continue;
@@ -236,9 +245,22 @@
       const lwR = 0.6 * inv, lwyR = 0.6 * Math.abs(prev - wc);
       const lw = Math.max(0.05, yawed ? lwR * Math.abs(ca) + lwyR * Math.abs(sa) : lwR);
       const lwy = Math.max(0.05, yawed ? lwyR * Math.abs(ca) + lwR * Math.abs(sa) : lwyR);
+      // 先用距离平方排除远离圆弧的像素；只有靠近线条才算根号和实际线宽。
+      const ld = lwy - lw, band = lw + Math.abs(ld);
+      const low3 = Math.max(0, 6.75 - band) ** 2, high3 = (6.75 + band) ** 2;
+      const low1 = Math.max(0, 1.25 - band) ** 2, high1 = (1.25 + band) ** 2;
+      const low2 = Math.max(0, 1.8 - band) ** 2, high2 = (1.8 + band) ** 2;
       let wx = cam.x + l0 * ca + f * sa, wr = cam.y - l0 * sa + f * ca;
       const stx = inv * ca, sty = -inv * sa, wall = sy >= firstRow;
       const row = sy * W, by = (sy & 3) * 4;
+      // 正面机位整行在同一个深度；预先算出四个抖动位置的亮度分界。
+      if (!yawed) {
+        const dy = (mir && wr < 0 ? -wr : wr) - 9;
+        for (let i = 0; i < 4; i++) {
+          const d = BAYER[by + i] / 16 - 0.35, c = i * 3;
+          for (let j = 0; j < 3; j++) floorLight[c + j] = ((j + 1 - d) / LIGHT) ** 2 - dy * dy;
+        }
+      }
       for (let sx = 0; sx < W; sx++, wx += stx, wr += sty) {
         const wy = mir && wr < 0 ? -wr : wr;
         if (wy > 17.4) { if (wall) fbuf[row + sx] = WALL; continue; }
@@ -251,29 +273,30 @@
           col = wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
           fbuf[row + sx] = col; continue;
         }
-        // 光照层级（抖动）
-        const dl = Math.sqrt(wx * wx * 0.6 + (wy - 9) * (wy - 9));
-        let lv = (dl * LIGHT + BAYER[(sx & 3) + by] / 16 - 0.35) | 0;
-        if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
+        // 光照层级（抖动）；侧机位的深度随横坐标变化，仍逐像素计算。
+        const x2 = wx * wx, lx = x2 * 0.6;
+        let lv;
+        if (!yawed) {
+          const c = (sx & 3) * 3;
+          lv = lx < floorLight[c + 1] ? +(lx >= floorLight[c]) : 2 + (lx >= floorLight[c + 2]);
+        } else {
+          lv = (Math.sqrt(lx + (wy - 9) * (wy - 9)) * LIGHT + BAYER[(sx & 3) + by] / 16 - 0.35) | 0;
+          if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
+        }
         let line = false;
         if (yEdge || ax > 7.5 - lw) line = true;
         else {
-          const dr = Math.sqrt(wx * wx + dyr * dyr);
-          const fr = dr > 0.01 ? Math.abs(dyr) / dr : 0;
-          const lr = lw + (lwy - lw) * fr;
-          const in3 = wy < 11.01 ? dr < 6.75 : ax < 6.6;
-          if (wy < 11.01 ? Math.abs(dr - 6.75) < lr : Math.abs(ax - 6.6) < lw) line = true;
+          const dr = x2 + dyr * dyr, arc3 = wy < 11.01;
+          const in3 = arc3 ? dr < 6.75 * 6.75 : ax < 6.6;
+          if (arc3 ? dr >= low3 && dr <= high3 && onArc(dr, Math.abs(dyr), 6.75, lw, ld) : Math.abs(ax - 6.6) < lw) line = true;
           else if ((Math.abs(ax - 2.45) < lw && wy > 8.2) || (Math.abs(dyf) < lwy && ax < 2.45)) line = true;
-          else if (dr < 1.25 + lr && dr > 1.25 - lr && wy < HOOP.y) line = true;
+          else if (wy < HOOP.y && dr >= low1 && dr <= high1 && onArc(dr, Math.abs(dyr), 1.25, lw, ld)) line = true;
           else {
-            const d2 = Math.sqrt(wx * wx + dyf * dyf);
-            const lr2 = lw + (lwy - lw) * (d2 > 0.01 ? Math.abs(dyf) / d2 : 0);
-            const d3 = Math.sqrt(wx * wx + wy * wy);
-            const lr3 = lw + (lwy - lw) * (d3 > 0.01 ? wy / d3 : 0);
-            if (Math.abs(d2 - 1.8) < lr2 && wy < 8.2) line = true;
-            else if (Math.abs(d3 - 1.8) < lr3) line = true;
+            const d2 = x2 + dyf * dyf, d3 = x2 + wy * wy;
+            if (wy < 8.2 && d2 >= low2 && d2 <= high2 && onArc(d2, Math.abs(dyf), 1.8, lw, ld)) line = true;
+            else if (d3 >= low2 && d3 <= high2 && onArc(d3, wy, 1.8, lw, ld)) line = true;
             else if (ax < 2.45 && wy > 8.2) col = ((Math.floor(wx / 0.28) & 1) ? PAINT : PAINT2)[lv];
-            else if (d3 < 1.8) col = PAINT2[lv];
+            else if (d3 < 1.8 * 1.8) col = PAINT2[lv];
             else if (FLOOR === 2) col = (in3 ? WOODI : WOOD)[lv][PH.COURTS.artCell(wx, wy)];
             else if (FLOOR === 1) col = (in3 ? WOODI : WOOD)[lv][hash(Math.floor(wx / 0.4) * 31 + Math.floor(wy / 0.4) * 57) % 5];
             else {
@@ -287,6 +310,7 @@
       }
     }
     fctx.putImageData(fimg, 0, 0);
+    floorFirst = firstRow;
     return firstRow;
   }
 

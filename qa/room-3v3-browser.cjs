@@ -125,7 +125,13 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     }
     // 结束入场以隔离开球测试，用真实按键确认每个连接的输入抵达自己的球员位。
     for (const [, p] of clients) await p.evaluate(() => PH.game.introEnd());
-    await step(host, 1500);
+    const batch = await host.evaluate(() => {
+      const send = PH.rooms.broadcast, frames = [];
+      PH.rooms.broadcast = (msg) => { if (msg.type === 'state') frames.push(msg.state.time); send(msg); };
+      try { window.advanceTime(1500); } finally { PH.rooms.broadcast = send; }
+      return frames;
+    });
+    assert.equal(batch.length, 1, 'catching up several ticks broadcasts only the latest state');
     for (const [i, p] of guests) {
       await p.bringToFront();
       await p.keyboard.down('d'); await step(p);

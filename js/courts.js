@@ -206,8 +206,9 @@
   ];
   // 彩绘球场地板：按世界坐标切成几块大色块（返回调色板下标）
   function artCell(wx, wy) {
-    if (Math.hypot(wx + 4.6, wy - 2.4) < 3.3) return 3;
-    if (Math.hypot(wx - 5.4, wy - 11.6) < 3.8) return 0;
+    const x0 = wx + 4.6, y0 = wy - 2.4, x1 = wx - 5.4, y1 = wy - 11.6;
+    if (x0 * x0 + y0 * y0 < 3.3 * 3.3) return 3;
+    if (x1 * x1 + y1 * y1 < 3.8 * 3.8) return 0;
     const u = wx * 0.8 + wy * 0.6;
     if (u > 9.6) return 4;
     if (u > 5.2) return 2;

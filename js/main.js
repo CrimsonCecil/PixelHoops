@@ -19,7 +19,7 @@
     return -1;
   }
   const rooms = PH.rooms, room = rooms.room;
-  let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0;
+  let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0, netSent = 0;
   // 托管：在线对局里让电脑接手本机球员，按任意键 / 手柄键 / 触屏收回。主机把托管中的球员 ctrl 临时改成 cpu，aiTk 记原值
   let aiOn = false, aiPadBase = null;
   const aiTk = {};
@@ -773,7 +773,7 @@
     PH.frontend.started();
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
-    localSlot = slot; matchConfig = config; netFrame = 0; netInterp = null; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
+    localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
     resetRoomAudio();
     R.setScene(config.court || null);
     if (config.mode === 't3') PH.T3.start({ ...config, local: slot, replay: !room.active });
@@ -2666,8 +2666,15 @@
     aiSync();
     if (t3) { PH.T3.tick(DT, inputs); I.endTick(); }
     else GM.tick(DT, (pl) => inputs[pl.id] || GM.t5.zeroInp());
-    const stride = rooms.relaying() || room.route === 'turn' ? 3 : 2;
-    if (room.active && ++netFrame % stride === 0 && room.links.size && (roomAudio.length || !rooms.congested())) rooms.broadcast({ type: 'state', state: netDelta(roomSnapshot(), rooms.deltaOk()) });
+    if (room.active) netFrame++;
+  }
+  function flushRoomState() {
+    if (room.role !== 'host' || !room.active || !room.links.size) return;
+    const stride = rooms.relaying() || room.route === 'turn' ? 3 : 2, due = netFrame - netSent;
+    if (due < stride || !roomAudio.length && rooms.congested()) return;
+    // 卡顿时同一批会补跑多个逻辑帧；只发批次结束时的状态，音效一起发。
+    netSent = netFrame - due % stride;
+    rooms.broadcast({ type: 'state', state: netDelta(roomSnapshot(), rooms.deltaOk()) });
   }
   function aiAllowed() { return screen === 'play' && !!matchConfig && localSlot >= 0 && !G.intro && !G.replay && G.phase !== 'over' && !PH.tapeView.open; }
   function aiSet(on) {
@@ -2721,18 +2728,24 @@
       if (!paused && !manual) {
         carry += Math.min(0.25, (now - then) / 1000);
         while (carry >= DT) { tickMatch(); carry -= DT; }
+        flushRoomState();
       }
       then = now;
     }, 33);
   }
-  function step(n) { for (let i = 0; i < n; i++) tickMatch(); }
+  function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function frame(ts) {
     requestAnimationFrame(frame);
     const d = Math.min(0.1, (ts - last) / 1000 || 0); last = ts;
     if (d > 0) fps = fps * 0.95 + (1 / d) * 0.05;
     sysKeys();
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
-    if (!manual && (!paused || room.role === 'guest')) { acc += d; let n = 0; while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; } if (n === 5) acc = 0; }
+    if (!manual && (!paused || room.role === 'guest')) {
+      acc += d; let n = 0;
+      while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
+      if (n === 5) acc = 0;
+      flushRoomState();
+    }
     draw(d);
   }
   // 分场景音乐：每帧按当前界面 / 比赛状态选曲（audio.js 内部去重，切换时交叉淡入淡出）
