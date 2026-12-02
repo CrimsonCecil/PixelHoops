@@ -1052,6 +1052,7 @@
     else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
     const current = holder();
     T.board = reboundPlan();
+    if (T.board) { T.dbl = null; T.shootCall = null; }
     if (G.phase === 'live') pickTick(current);
     else clearPick();
     if (!A.step(G.players.map((p) => {
