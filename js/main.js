@@ -1443,21 +1443,32 @@
   function toggleInfo() { opts.info = opts.info === 'show' ? 'hide' : 'show'; pcards(); refreshMenu(); camBody(); }
   // ---------- 镜头面板 ----------
   const CAMS = [['zoom', '拉近', 0.8, 2.6, 0.01], ['height', '机位高度', 3, 10, 0.1], ['dist', '镜头距离', 6, 14, 0.1], ['follow', '左右跟随', 0, 1, 0.05], ['pin', '推近力度', 0, 0.6, 0.02], ['plow', '压低程度', 0, 1, 0.05]];
-  // 精彩回放镜头：和比赛镜头一样登记在调参台，这里分页显示（1V1 多两项侧机位参数）；3V3 改的是自己那一套 t3_ 键
-  const RPS = [['l1_rpCamLens', '焦距'], ['l1_rpCamNear', '最近距离'], ['l1_rpNear1', '1V1 距离'], ['l1_rpSide1', '1V1 侧角'], ['l1_rpCamZ', '机位高度'], ['l1_rpCamLift', '机位抬高'], ['l1_rpCamMid', '焦点位置'], ['l1_rpCamFollow', '横向跟随'], ['l1_rpView', '底线反打'], ['l1_rpBaseAng', '底线斜角'], ['l1_rpBaseZ', '底线高度'], ['l1_rpBaseLens', '底线焦距'], ['l1_rpBaseNear', '底线距离']];
-  const rpKeys = () => RPS.map((r) => (G.mode === 't3' ? ['t3_' + r[0].slice(3), r[1]] : r)).filter((r) => PH.TUNE && PH.TUNE.has(r[0]));
+  // 精彩回放镜头：1V1（l1_）/ 3V3（t3_）各一套，只在这里改（调参台不列）；面板里切换模式，比赛中默认当前模式
+  // 侧向角度 / 距离倍数只有 1V1 有（3V3 回放固定在主角正后方）
+  const RPS = [['机位', [['rpCamLens', '焦距'], ['rpCamNear', '最近距离'], ['rpNear1', '距离倍数'], ['rpSide1', '侧向角度'], ['rpCamZ', '机位高度'], ['rpCamLift', '机位抬高'], ['rpCamMid', '焦点位置'], ['rpCamFollow', '横向跟随']]],
+    ['底线反打', [['rpView', '底线反打'], ['rpBaseAng', '斜角'], ['rpBaseZ', '机位高度'], ['rpBaseLens', '焦距'], ['rpBaseNear', '最近距离']]],
+    ['时长与慢放', [['rpPre', '高光前长度'], ['rpPost', '高光后长度'], ['rpSpN', '平时速度'], ['rpSpH', '高光速度'], ['rpSpM', '顶翻速度']]]];
+  let rpM = '1v1';
+  const rpPre = (m) => (m === 't3' ? 't3_' : 'l1_');
+  const rpKeys = (m) => RPS.flatMap((g) => g[1]).map((r) => [rpPre(m || rpM) + r[0], r[1]]).filter((r) => PH.TUNE && PH.TUNE.has(r[0]));
   let camOpen = false, camWasPaused = false, camTab = 'play', camPv = false;
   // 镜头面板里预览上一次精彩回放：循环播放，拖参数立刻按新参数重新取景
   function camPvSet(on) { camPv = !!on && !!GM.rpPreview.last(); if (camPv) { const L = GM.rpPreview.last(); GM.rpPreview.start(L.fr, L.q); } else if (G.replay && G.replay.preview) GM.rpPreview.stop(); }
   if (PH.TUNE) PH.TUNE.on(() => { if (G.replay && G.replay.preview) G.replay.lowCam = null; });
   function camBody() {
     if (!camOpen) return;
+    // 不在 1V1 / 3V3 比赛里（主菜单、5V5）只能改精彩回放
+    const inPlay = screen === 'play'; if (!inPlay) camTab = 'rp';
     const t3 = G.mode === 't3', values = t3 ? Object.fromEntries(PH.CAM3ALL.map((c) => [c.f, PH.TUNE.get(c.k)])) : R.CAMV;
     const cams = t3 ? PH.CAM3ALL.map((c) => [c.f, c.label.replace('3V3 镜头 ', ''), c.min, c.max, c.step]) : CAMS;
-    $('campanel').querySelector('.thead b').textContent = t3 ? '镜头 · 3V3' : '镜头';
-    const tabs = '<div class="cam-tabs"><button class="cam-tab' + (camTab === 'play' ? ' on' : '') + '" data-tab="play" data-testid="cam-tab-play">比赛镜头</button><button class="cam-tab' + (camTab === 'rp' ? ' on' : '') + '" data-tab="rp" data-testid="cam-tab-rp">精彩回放</button></div>';
+    $('campanel').querySelector('.thead b').textContent = camTab === 'rp' ? '镜头 · 精彩回放' : t3 ? '镜头 · 3V3' : '镜头';
+    const tabs = !inPlay ? '' : '<div class="cam-tabs"><button class="cam-tab' + (camTab === 'play' ? ' on' : '') + '" data-tab="play" data-testid="cam-tab-play">比赛镜头</button><button class="cam-tab' + (camTab === 'rp' ? ' on' : '') + '" data-tab="rp" data-testid="cam-tab-rp">精彩回放</button></div>';
     if (camTab === 'rp') {
-      $('cam-body').innerHTML = tabs + rpKeys().map((r) => { const m = PH.TUNE.meta(r[0]), v = +PH.TUNE.get(r[0]); return '<label class="crow"><span>' + r[1] + '</span><input type="range" data-rp="' + r[0] + '" min="' + m.min + '" max="' + m.max + '" step="' + m.step + '" value="' + v + '" data-testid="cam-' + r[0] + '"><b>' + v.toFixed(2) + '</b></label>'; }).join('') + (GM.rpPreview.last() ? '<button class="cam-push cam-pv" data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>' : '<small class="cam-note">打出一次精彩回放后，这里可以直接预览</small>');
+      const mode = '<div class="cam-tabs" data-testid="cam-rp-mode">' + [['1v1', '1V1 回放'], ['t3', '3V3 回放']].map((x) => '<button class="cam-tab' + (rpM === x[0] ? ' on' : '') + '" data-rpm="' + x[0] + '" data-testid="cam-rpm-' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+      const row = (k, lb) => { const m = PH.TUNE.meta(k), v = +PH.TUNE.get(k); return m.min === 0 && m.max === 1 && m.step === 1 ? '<button class="cam-push" data-rpt="' + k + '" data-testid="cam-' + k + '">' + lb + ' ' + (v ? '开' : '关') + '</button>' : '<label class="crow"><span>' + lb + '</span><input type="range" data-rp="' + k + '" min="' + m.min + '" max="' + m.max + '" step="' + m.step + '" value="' + v + '" data-testid="cam-' + k + '"><b>' + v.toFixed(2) + '</b></label>'; };
+      const rows = RPS.map((g) => { const ks = g[1].filter((r) => PH.TUNE.has(rpPre(rpM) + r[0])); return ks.length ? '<small class="cam-note">' + g[0] + '</small>' + ks.map((r) => row(rpPre(rpM) + r[0], r[1])).join('') : ''; }).join('');
+      const L = GM.rpPreview.last(), pvOk = inPlay && L && (L.mode === 't3') === (rpM === 't3');
+      $('cam-body').innerHTML = tabs + mode + rows + (pvOk ? '<button class="cam-push cam-pv" data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>' : inPlay && (G.mode === 't3') === (rpM === 't3') ? '<small class="cam-note">打出一次精彩回放后，这里可以直接预览</small>' : '');
       $('cam-info').textContent = '球员信息 ' + (opts.info === 'show' ? '显示' : '隐藏');
       camCloud(); return;
     }
@@ -1466,13 +1477,17 @@
     camCloud();
   }
   function toggleCam(on) {
-    if (screen !== 'play') return;
-    camOpen = on == null ? !camOpen : on; show('campanel', camOpen); if (!camOpen) camPvSet(false); $('cam-close').textContent = camFromSet ? '返回' : '关闭';
+    if (screen !== 'play' && screen !== 'menu' && screen !== 'play5') return;
+    const was = camOpen;
+    camOpen = on == null ? !camOpen : on; show('campanel', camOpen); $('campanel').classList.toggle('front', screen !== 'play'); if (!camOpen) camPvSet(false); $('cam-close').textContent = camFromSet ? '返回' : '关闭';
+    if (camOpen && !was) rpM = screen === 'play' && G.mode === 't3' ? 't3' : '1v1';
+    if (screen !== 'play') { if (camOpen) camBody(); else if (camFromSet) { camFromSet = false; setView(screen === 'play5' ? 'cam5' : 'main'); show('pause', true); } return; }
     if (camOpen) { camWasPaused = paused; if (G.mode !== 'train') paused = true; camBody(); }
     else if (camFromSet) { camFromSet = false; paused = true; setView('main'); show('pause', true); }
     else if (G.mode !== 'train') paused = camWasPaused;
   }
   $('btn-cam').addEventListener('click', () => { if (screen === 'play5') { setView('cam5'); return; } show('pause', false); camFromSet = true; toggleCam(true); });
+  $('c5-rp').addEventListener('click', () => { show('pause', false); camFromSet = true; toggleCam(true); });
   // 5V5 镜头设置（参考 2K：2K 镜头 / 转播 + 远近 0~10 + 高度 0~10（2K 镜头 0~20）；两种镜头各记一套，登记在调参台 t5_cam*）
   function cam5Labels() { const C = PH.T5.CAMS; $('c5-preset').textContent = '镜头 ' + (C.preset === '2k' ? '2K 镜头' : '转播'); $('c5-z').textContent = '远近 ' + C.zoom; $('c5-h').textContent = '高度 ' + C.height; camCloud(); }
   // 镜头参数存云端：镜头值都是调参台参数，“保存到云端”就是保存当前调参配置（官方默认时新建一份并设为默认），打开游戏时默认配置自动套用
@@ -1489,7 +1504,7 @@
   function tuneOtherDirty() {
     const T = PH.TUNE, CS = PH.CS; if (!T || !CS) return false;
     const o = T.over(), p = T.split(CS.cur().data || {});
-    for (const k of new Set(Object.keys(o).concat(Object.keys(p)))) if (!/^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)|t[35]_cam|l1_rp(Cam|Side1|Near1)|t3_rpCam)/.test(k) && !(k in o && k in p && Math.abs(o[k] - p[k]) < 1e-9)) return true;
+    for (const k of new Set(Object.keys(o).concat(Object.keys(p)))) if (!/^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)|t[35]_cam|l1_rp(Cam|Side1|Near1|View|Base|Pre|Post|Sp[NHM])|t3_rp)/.test(k) && !(k in o && k in p && Math.abs(o[k] - p[k]) < 1e-9)) return true;
     return false;
   }
   function camCloud() {
@@ -1523,7 +1538,10 @@
   $('cam-info').addEventListener('click', () => toggleInfo());
   $('cam-body').addEventListener('input', (e) => { const rk = e.target.getAttribute('data-rp'); if (rk) { PH.TUNE.set(rk, +e.target.value); e.target.nextElementSibling.textContent = (+PH.TUNE.get(rk)).toFixed(2); return; } const k = e.target.getAttribute('data-cam'); if (!k) return; const v = +e.target.value; R.setCamTuned({ [k]: v }, G.mode); e.target.nextElementSibling.textContent = v.toFixed(2); });
   $('cam-body').addEventListener('change', (e) => { if (e.target.blur) e.target.blur(); });
-  $('cam-body').addEventListener('click', (e) => { const tb = e.target.closest && e.target.closest('.cam-tab'); if (tb) { camTab = tb.getAttribute('data-tab'); camBody(); return; } if (e.target.closest && e.target.closest('.cam-pv')) { camPvSet(!camPv); camBody(); return; } if (!e.target.closest || !e.target.closest('.cam-push')) return; R.setCamTuned({ push: R.CAMV.push ? 0 : 1 }); camBody(); });
+  $('cam-body').addEventListener('click', (e) => {
+    const rm = e.target.closest && e.target.closest('[data-rpm]'); if (rm) { rpM = rm.getAttribute('data-rpm'); camPvSet(false); camBody(); return; }
+    const rt = e.target.closest && e.target.closest('[data-rpt]'); if (rt) { const k = rt.getAttribute('data-rpt'); PH.TUNE.set(k, PH.TUNE.get(k) ? 0 : 1); camBody(); return; }
+    const tb = e.target.closest && e.target.closest('.cam-tab'); if (tb) { camTab = tb.getAttribute('data-tab'); camBody(); return; } if (e.target.closest && e.target.closest('.cam-pv')) { camPvSet(!camPv); camBody(); return; } if (!e.target.closest || !e.target.closest('.cam-push')) return; R.setCamTuned({ push: R.CAMV.push ? 0 : 1 }); camBody(); });
   function toggleMusic() { PH.audio.setMusic(!PH.audio.musicOn); setLabels(); }
   $('btn-music').addEventListener('click', () => toggleMusic());
   document.addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') e.target.blur(); });
@@ -2464,6 +2482,7 @@
     if (root) navAct(root, { up: up, dn: dn, lf: lf, rt: rt, lb: lb, rb: rb, rl: rl, rr: rr, px: px });
     if (!$('help').classList.contains('hidden')) { if (esc || ok || pb) { show('help', false); clearPf(); } else if (pa) navClick(); }
     else if (!$('tpicker').classList.contains('hidden')) { if (pb || esc) closeTP(false); else if (pa || ok) navClick(); }
+    else if (camOpen && screen !== 'play') { if (esc || pb) toggleCam(false); else if (pa) navClick(); }
     else if (!$('picker').classList.contains('hidden')) { if (pb || esc) closePicker(false); else if (pa || ok) { const b = $('picker').querySelector('.pf'); if (b && b.hasAttribute('data-pk') && b.getAttribute('data-pk') === pkSel) closePicker(true); else navClick(); } }
     else if (screen === 'menu' && !$('pause').classList.contains('hidden')) { if (setV !== 'main' && (esc || pb)) setView('main'); else if (esc || pb) menuSet(false); else if (pa || ok) navClick(); }
     else if (screen === 'menu' && !$('qvol').classList.contains('hidden') && (esc || pb)) qvOpen(false);

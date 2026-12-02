@@ -475,6 +475,7 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 #stage.panel .pcard.p1 { display: none; }
 .pk-tier { grid-column: 1 / -1; font-size: var(--fs-xs); color: var(--gold); border-bottom: calc(var(--u) * 0.5) solid var(--line); padding: calc(var(--u) * 1.5) 0 calc(var(--u) * 0.5); }
 #campanel { position: absolute; right: calc(var(--u) * 4); top: calc(var(--u) * 4); width: calc(var(--u) * 150); min-width: 240px; background: var(--panel); border: calc(var(--u) * 1) solid var(--ink); padding: calc(var(--u) * 3) calc(var(--u) * 4); z-index: 6; font-size: var(--fs-xs); }
+#campanel.front { z-index: 21; }   /* 主菜单 / 5V5 设置里打开：盖在菜单遮罩上面 */
 #campanel .crow { display: grid; grid-template-columns: 5em 1fr 3em; align-items: center; gap: 6px; margin: calc(var(--u) * 2) 0; }
 #campanel .crow b { font-weight: normal; color: var(--gold); text-align: right; font-variant-numeric: tabular-nums; }
 #campanel input[type=range] { width: 100%; }
