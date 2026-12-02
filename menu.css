@@ -688,9 +688,10 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 .lobby3-bar .lobby3-card { flex:1 1 auto; min-width:0; margin:0; border:0; border-left:4px solid var(--team-accent); }
 #menu[data-format=t3] #lobby3 .lobby3-start { flex:none; display:flex; flex-direction:column; justify-content:center; padding:10px 16px 10px 0; }
 #menu[data-format=t3] #lobby3 .lobby3-start:empty { display:none; }
-#menu[data-format=t3] #lobby3-start #btn-start { flex:1; width:auto; min-width:0; margin:0; font-size:24px; padding:0 40px; box-shadow:4px 4px #070d1b; }
-#menu[data-format=t3] #lobby3-start #front-guest-wait { flex:1; display:flex; align-items:center; padding:0 20px; font-size:12px; color:var(--front-gold); border:1px dashed var(--front-line); background:rgba(28,41,66,.7); }
-#menu[data-format=t3] #lobby3-start #front-guest-wait.hidden { display:none; }
+#menu[data-format=t3] #lobby3-start #btn-start { flex:1; width:auto; min-width:0; margin:0; font-size:clamp(14px,2vw,24px); padding:0 clamp(10px,2.5vw,40px); white-space:nowrap; box-shadow:4px 4px #070d1b; }
+#front-guest-controls { display:flex; flex:1; order:2; }
+#front-guest-ready { flex:1; padding:10px clamp(12px,2vw,34px); min-width:0; font-size:clamp(12px,1.4vw,20px); white-space:nowrap; }
+#front-guest-ready:disabled, #menu[data-format=t3] #lobby3-start #btn-start:disabled { opacity:.7; cursor:default; }
 #lobby3 .l3c-id { display:flex; flex-direction:column; gap:4px; min-width:0; }
 #lobby3 .l3c-id small { font-size:12px; color:var(--team-accent); }
 #lobby3 .l3c-name { display:flex; align-items:baseline; gap:8px; white-space:nowrap; }
@@ -705,7 +706,13 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-format=t3] #lobby3 .l3c-badges .bhex { --bpk:1.5px; width:18px; height:20px; }
 #menu[data-format=t3] #lobby3 .lobby3-role { flex:none; width:auto; min-width:0; min-height:0; padding:3px 14px; font-size:14px; background:#0810228c; border:1px solid #ffffff2e; color:#c6d4ee; box-shadow:none; }
 #menu[data-format=t3] #lobby3 .lobby3-role[data-role=human] { color:#0b1326; background:var(--front-gold,#ffd447); border-color:var(--front-gold,#ffd447); }
-#menu[data-format=t3] #lobby3 .lobby3-role[data-role=waiting] { color:#8fa3c7; border-style:dashed; }
+#menu[data-format=t3] #lobby3 .lobby3-role[data-role=waiting] { color:#a7b9d6; border-style:dashed; }
+#menu[data-format=t3] #lobby3 .lobby3-role[data-role=other] { color:var(--team-accent); background:#081022d9; border-color:color-mix(in srgb,var(--team-accent) 58%,transparent); }
+#menu[data-format=t3] #lobby3 .lobby3-role:disabled { opacity:1; cursor:default; }
+#menu[data-format=t3][data-room] #lobby3 .lobby3-role { max-width:100%; padding:3px clamp(3px,1vw,14px); font-size:clamp(10px,1.3vw,14px); }
+#lobby3 .lobby3-state { font-size:clamp(10px,1vw,12px); color:#d6dfef; line-height:1.15; }
+#lobby3 .lobby3-state[data-state=ready] { color:#86f3bb; }
+#lobby3 .lobby3-state[data-state=syncing] { color:#a9bbd9; }
 @media (max-width:1000px) {
   #lobby3 .lobby3-clash b { font-size:32px; }
   #menu[data-format=t3] #lobby3 .lobby3-team h3 { font-size:20px; }

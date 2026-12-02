@@ -2,7 +2,7 @@
 (function () {
   const PH = window.PH;
   const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  const PROTOCOL = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
+  const PROTOCOL = 1, T3_LOBBY_VERSION = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
   const MAX_FRAME = 1024 * 1024, RELAY_BUFFER_LIMIT = 8 * 1024, P2P_BUFFER_LIMIT = 12 * 1024, INPUT_HEARTBEAT_MS = 100;
   // Fallback only. google STUN is unreachable from mainland China, so it is no longer listed.
   // stun.hitv.com also answers over IPv6, which gives most mainland home connections a public, punchable address.
@@ -349,6 +349,7 @@
     return link;
   }
   function close() {
+    if (room.role === 'guest' && room.code && pending?.open) write(pending, { type: 'leave' });
     attempt++; clearDeadline(); pending = null;
     stateSeq = 0; inputSeq = 0; lastInputKey = ''; lastInputAt = -Infinity;
     if (stopRecovery) { stopRecovery(); stopRecovery = null; }
@@ -381,15 +382,17 @@
     conn.on('data', (msg) => {
       if (token !== attempt || !msg || typeof msg !== 'object') return;
       if (slot < 0 && msg.type === 'join') {
-        if (msg.protocol !== PROTOCOL) { write(conn, { type: 'reject', reason: 'version' }); return; }
+        if (msg.protocol !== PROTOCOL || msg.mode === 't3' && msg.lobby3 !== T3_LOBBY_VERSION) { write(conn, { type: 'reject', reason: 'version' }); return; }
         slot = room.active ? -1 : handlers.reserve(msg.mode, room.links);
         if (slot < 0) { write(conn, { type: 'reject' }); return; }
         clearTimeout(watch);
         conn.delta = msg.delta === 1;
         room.links.set(slot, { conn, input: null, last: 0, ping: null });
         syncTransport();
-        write(conn, { type: 'joined', slot, protocol: PROTOCOL });
+        write(conn, { type: 'joined', slot, protocol: PROTOCOL, ...(msg.mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
         handlers.change();
+      } else if (slot >= 0 && msg.type === 'leave' && room.links.get(slot)?.conn === conn) {
+        conn.close();
       } else if (slot >= 0 && msg.type === 'ping' && room.links.get(slot)?.conn === conn && Number.isFinite(msg.t)) {
         write(conn, { type: 'pong', t: msg.t });
       } else if (slot >= 0 && msg.type === 'pong' && room.links.get(slot)?.conn === conn && Number.isFinite(msg.t)) {
@@ -461,7 +464,7 @@
         if (!alive() || expired()) { conn.close(); return; }
         pending = conn;
         syncTransport();
-        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1 });
+        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1, ...(mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
       });
       conn.on('close', () => { if (alive() && pending === conn) fail(conn.reason || relayError || '已与房主断开连接。'); });
       conn.on('error', () => { if (alive() && pending === conn) fail(relayError || '无法建立连接。'); });
@@ -470,7 +473,7 @@
         if (msg.type === 'reject') fail(msg.reason === 'version' ? VERSION_ERROR : '房间已满、已开赛或比赛模式不同。');
         else if (msg.type === 'joined') {
           if (expired()) return;
-          if (msg.protocol !== PROTOCOL) { fail(VERSION_ERROR); return; }
+          if (msg.protocol !== PROTOCOL || mode === 't3' && (msg.lobby3 !== T3_LOBBY_VERSION || !Number.isInteger(msg.slot) || msg.slot < 1 || msg.slot > 5)) { fail(VERSION_ERROR); return; }
           room.code = code; clearDeadline(); handlers.joined(msg.slot);
         }
         else if (msg.type === 'ping' && Number.isFinite(msg.t)) write(conn, { type: 'pong', t: msg.t });
@@ -549,7 +552,11 @@
         } else if (msg?.type === 'peer-close') {
           const link = relayGuests.get(msg.id);
           relayGuests.delete(msg.id);
-          if (link) link.detachRelay();
+          if (link) {
+            link.detachRelay();
+            // 选人阶段及时释放席位；比赛中仍允许仅中继断开时继续走直连。
+            if (mode === 't3' && !room.active) link.close();
+          }
         } else if (msg && Object.hasOwn(msg, 'from')) {
           const link = relayGuests.get(msg.from);
           if (!link) return;

@@ -4,7 +4,12 @@
   const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let ctx, view = 'home', previous = 'solo', roomName = '来一场像素斗牛', filter = 'all';
   let listTimer, generation = 0, roomsList = [], published = '', listBusy = false;
-  const synced = new Set();
+  const synced = new Set(), confirmed = new Set(), received = new Map();
+  let remoteMembers = [], remoteReady = {}, remoteSynced = {}, pending = null, guestRev = 0, lobbySeq = 0;
+  function resetRoom() {
+    synced.clear(); confirmed.clear(); received.clear();
+    remoteMembers = []; remoteReady = {}; remoteSynced = {}; pending = null; guestRev = 0; lobbySeq = 0;
+  }
   const labels = { duel: '1V1 · 半场斗牛', t3: '3V3 · 半场组队', t5: '5V5 · 全场比赛', king: '斗牛之王', train: '自由训练' };
   const fmt = () => ctx.opts.format === 't3' ? 't3' : 'online';
   const members = () => [0, ...ctx.room.links.keys()];
@@ -44,60 +49,103 @@
     else if (next === 'home') { $('menu').tabIndex = -1; $('menu').focus({ preventScroll: true }); }
   }
   function leave(next) {
-    PH.directory.stop(); published = ''; ctx.rooms.close(); synced.clear(); remoteMembers = []; ctx.status('');
+    PH.directory.stop(); published = ''; ctx.rooms.close(); resetRoom(); ctx.status('');
     ctx.opts.opponent = 'cpu'; ctx.redraw(); go(next);
   }
   function choose(format, online = false, returnView = 'solo') {
     ctx.opts.format = format; ctx.opts.opponent = online ? 'online' : format === 'duel' && PH.input.pads().length >= 2 ? '2p' : 'cpu';
-    previous = online ? 'lobby' : returnView; synced.clear(); remoteMembers = []; ctx.redraw(); go('select');
+    previous = online ? 'lobby' : returnView; resetRoom(); ctx.redraw(); go('select');
   }
   function capacity() { return ctx.opts.format === 't3' ? Math.min(6, 1 + ctx.lobby.filter((s) => s.role === 'waiting').length) : 2; }
   function publish() {
     if (ctx.room.role !== 'host' || !ctx.room.code || ctx.room.active) return;
     const code = ctx.room.code;
-    if (published === code) return;
+    if (published === code) { PH.directory.update(); return; }
     published = code;
     PH.directory.publish(code, () => ({ name: roomName, mode: fmt(), players: 1 + ctx.room.links.size, capacity: Math.max(1 + ctx.room.links.size, capacity()) }),
       () => { if (ctx.room.code === code && !ctx.room.active) ctx.status('房间已建立；公开大厅暂不可用，可让朋友通过直连加入：' + code); });
   }
+  const ready = (i) => i === 0 || (ctx.room.role === 'host' ? synced.has(i) && (fmt() !== 't3' || confirmed.has(i)) : remoteReady[i] === true);
   function sync() {
     if (ctx.room.role !== 'host') return;
     const list = members();
-    ctx.rooms.broadcast({ type: 'lobby', name: roomName, arch0: ctx.opts.arch0, arch1: ctx.opts.arch1,
-      slots: ctx.lobby.map((s) => ({ ...s })), ready: Object.fromEntries(list.map((s) => [s, s === 0 || synced.has(s)])), members: list });
+    ctx.rooms.broadcast({ type: 'lobby', seq: ++lobbySeq, name: roomName, arch0: ctx.opts.arch0, arch1: ctx.opts.arch1, members: list,
+      slots: ctx.lobby.map((s) => ({ ...s })), ready: Object.fromEntries(list.map((i) => [i, ready(i)])),
+      synced: Object.fromEntries(list.map((i) => [i, i === 0 || synced.has(i)])), revs: Object.fromEntries(received) });
   }
   function changed() {
-    for (const s of synced) if (!ctx.room.links.has(s)) synced.delete(s);
+    for (const i of synced) if (!ctx.room.links.has(i)) { synced.delete(i); confirmed.delete(i); received.delete(i); }
     publish(); sync(); refresh();
   }
+  function sendPick(ready) {
+    const i = ctx.slot();
+    if (i <= 0 || i >= ctx.lobby.length) return;
+    pending = { rev: ++guestRev, arch: ctx.lobby[i].arch, ready };
+    ctx.rooms.sendLobby(pending);
+    ctx.redraw();
+  }
   function selectionChanged() {
-    if (ctx.room.role === 'guest') ctx.rooms.sendLobby({ arch: ctx.opts.format === 't3' ? ctx.lobby[ctx.slot()]?.arch : ctx.opts.arch1, ready: true });
-    else sync();
+    if (ctx.room.role === 'guest') {
+      if (fmt() === 't3') sendPick(false);
+      else ctx.rooms.sendLobby({ arch: ctx.opts.arch1, ready: true });
+    } else sync();
     refresh();
   }
-  let remoteMembers = [];
   function message(msg, slot) {
     if (ctx.room.role === 'host') {
-      if (GM.ARCH[msg.arch]) { if (ctx.opts.format === 't3') ctx.lobby[slot].arch = msg.arch; else ctx.opts.arch1 = msg.arch; }
-      synced.add(slot); sync(); ctx.redraw(); refresh();
+      if (!ctx.room.links.has(slot)) return;
+      if (fmt() === 't3') {
+        if (Number.isSafeInteger(msg.rev) && msg.rev > (received.get(slot) || 0) && Object.hasOwn(GM.ARCH, msg.arch)) {
+          received.set(slot, msg.rev);
+          ctx.lobby[slot].arch = msg.arch;
+          if (msg.ready === true) confirmed.add(slot); else confirmed.delete(slot);
+        }
+      } else if (Object.hasOwn(GM.ARCH, msg.arch)) ctx.opts.arch1 = msg.arch;
+      synced.add(slot); sync(); ctx.redraw();
     } else {
-      if (GM.ARCH[msg.arch0]) ctx.opts.arch0 = msg.arch0;
-      if (GM.ARCH[msg.arch1]) ctx.opts.arch1 = msg.arch1;
-      if (Array.isArray(msg.slots) && msg.slots.length === 6 && msg.slots.every((s) => GM.ARCH[s.arch] && ['human', 'cpu', 'waiting'].includes(s.role))) msg.slots.forEach((s, i) => Object.assign(ctx.lobby[i], s));
-      remoteMembers = Array.isArray(msg.members) ? msg.members : [];
+      // WebRTC 接管前后的两份阵容可能交错到达，保留房主最后一次同步。
+      if (fmt() === 't3') {
+        if (!Number.isSafeInteger(msg.seq) || msg.seq <= lobbySeq) return;
+        lobbySeq = msg.seq;
+      }
+      if (Object.hasOwn(GM.ARCH, msg.arch0)) ctx.opts.arch0 = msg.arch0;
+      if (Object.hasOwn(GM.ARCH, msg.arch1)) ctx.opts.arch1 = msg.arch1;
+      remoteMembers = Array.isArray(msg.members) ? msg.members.filter(i => Number.isInteger(i) && i >= 0 && i < 6) : [];
+      remoteReady = msg.ready || {}; remoteSynced = msg.synced || {};
+      if (fmt() === 't3' && Array.isArray(msg.slots) && msg.slots.length === 6 &&
+        msg.slots.every((s) => s && Object.hasOwn(GM.ARCH, s.arch) && ['human', 'cpu', 'waiting'].includes(s.role))) {
+        const i = ctx.slot();
+        if (pending && msg.revs?.[i] >= pending.rev) pending = null;
+        msg.slots.forEach((s, j) => Object.assign(ctx.lobby[j], { arch: j === i && pending ? pending.arch : s.arch, role: s.role }));
+      }
       if (typeof msg.name === 'string') roomName = msg.name.slice(0, 24);
       ctx.redraw();
     }
   }
+  function seat(i) {
+    const r = ctx.room, me = r.role === 'host' ? 0 : ctx.slot(), s = ctx.lobby[i];
+    if (!r.role) return { toggle: true, role: s.role, label: s.role === 'human' ? '你' : '电脑' };
+    const joined = r.role === 'host' ? r.links.has(i) : remoteMembers.includes(i);
+    if (i === 0 || joined || i === me) {
+      const own = i === me, same = me >= 0 && (i < 3) === (me < 3);
+      const label = own ? (i === 0 ? '你 · 房主' : '你') : i === 0 ? (same ? '房主 · 队友' : '房主 · 对手') : same ? '队友' : '对手';
+      if (i === 0) return { role: own ? 'human' : 'other', label };
+      const joining = r.role === 'host' ? !synced.has(i) : remoteSynced[i] === false || !remoteMembers.includes(i);
+      const state = own && pending?.ready ? 'syncing' : joining ? 'syncing' : ready(i) && !(own && pending) ? 'ready' : 'selecting';
+      return { role: own ? 'human' : 'other', label, state, status: state === 'ready' ? '已准备' : state === 'syncing' ? '同步中' : '选人中' };
+    }
+    return { toggle: r.role === 'host', role: s.role, label: s.role === 'waiting' ? '等待玩家' : '电脑' };
+  }
   function allowed(side, slot) {
     if (!ctx.room.role) return true;
-    if (ctx.room.role === 'guest') return ctx.slot() >= 0 && (slot === null ? side === 1 : slot === ctx.slot());
+    if (ctx.room.role === 'guest') return ctx.slot() >= 0 && (fmt() !== 't3' || remoteMembers.includes(ctx.slot())) &&
+      (slot === null ? side === 1 : slot === ctx.slot());
     return slot === null ? side === 0 : !ctx.room.links.has(slot);
   }
   function canStart() {
     if (view !== 'select') return false;
     if (!ctx.room.role) return ctx.opts.opponent !== 'online';
-    return ctx.room.role === 'host' && ctx.room.links.size > 0 && [...ctx.room.links.keys()].every((s) => synced.has(s));
+    return ctx.room.role === 'host' && ctx.room.links.size > 0 && [...ctx.room.links.keys()].every(ready);
   }
   function refresh() {
     if (!ctx) return;
@@ -107,14 +155,26 @@
     $('menu').dataset.view = view; $('menu').dataset.format = ctx.opts.format;
     $('menu').toggleAttribute('data-room', !!r.code);
     $('front-select-title').textContent = online ? roomName : labels[ctx.opts.format];
-    $('front-room-info').textContent = r.code ? (r.role === 'host' ? '房主' : '球友') + ' · ' + count + ' 人在房间 · ' + (r.role === 'host' ? '选好球员即可开始' : '选好球员，等待房主开始') : '选择阵容，然后上场';
-    $('front-ready-state').textContent = r.code ? (r.role === 'host' && !r.links.size ? '等待球友加入…' : list.map((s) => (s === 0 ? '房主' : '球友 ' + s) + (r.role !== 'host' || s === 0 || synced.has(s) ? ' ✓ 已准备' : ' · 加入中…')).join('　')) : '';
-    $('front-guest-wait').classList.toggle('hidden', !(r.role === 'guest' && !r.active && ctx.slot() >= 0));
+    const t3 = fmt() === 't3', guest = r.role === 'guest' && !r.active && ctx.slot() >= 0;
+    const blue = list.filter(i => i < 3).length, red = list.length - blue, guestsReady = list.filter(i => i > 0 && ready(i)).length;
+    $('front-room-info').textContent = r.code ? (t3 ? count + ' / 6 真人 · 蓝队 ' + blue + '/3 · 红队 ' + red + '/3' :
+      (r.role === 'host' ? '房主' : '球友') + ' · ' + count + ' 人在房间 · ' + (r.role === 'host' ? '选好球员即可开始' : '选好球员，等待房主开始')) : '选择阵容，然后上场';
+    $('front-ready-state').textContent = !r.code ? '' : r.role === 'host' && !r.links.size ? '等待球友加入…' : t3 ?
+      '球友已准备 ' + guestsReady + ' / ' + Math.max(0, count - 1) + ' · 未入座由电脑补齐' :
+      list.map((i) => (i === 0 ? '房主' : '球友') + (ready(i) ? ' ✓ 已准备' : ' · 加入中…')).join('　');
+    $('front-guest-controls').classList.toggle('hidden', !guest);
+    $('front-guest-wait').classList.toggle('hidden', !guest || t3);
+    const b = $('front-guest-ready'), ownReady = pending?.ready ?? ready(ctx.slot());
+    b.classList.toggle('hidden', !guest || !t3);
+    b.disabled = !guest || !remoteMembers.includes(ctx.slot()) || !!pending?.ready;
+    b.textContent = pending?.ready ? '正在准备…' : ownReady ? '取消准备' : '准备';
+    const start = $('btn-start');
+    if (t3 && r.role === 'host') start.textContent = !r.links.size ? '等待球友' : canStart() ? '开始比赛' : '等球友准备';
     $('front-invite').classList.toggle('hidden', !r.code);
     $('front-invite-code').textContent = r.code;
-    $('btn-start').disabled = !canStart();
+    start.disabled = !canStart();
     for (let i = 0; i < 2; i++) $('pick' + i).disabled = !allowed(i, null);
-    ctx.lobby.forEach((s, i) => { $('pick3-' + i).disabled = !allowed(i < 3 ? 0 : 1, i); $('role3-' + i).disabled = !!r.role && (r.role !== 'host' || r.links.has(i) || i === 0); });
+    ctx.lobby.forEach((s, i) => { $('pick3-' + i).disabled = !allowed(i < 3 ? 0 : 1, i); });
     for (let t = 0; t < 2; t++) $('rand3-' + t).disabled = ![0, 1, 2].some((k) => allowed(t, t * 3 + k));
     if (!r.role && published) { PH.directory.stop(); published = ''; }
   }
@@ -171,7 +231,10 @@
         </div></div></section>`);
     $('menu').querySelector('.menu-panel').insertAdjacentHTML('afterbegin', '<header class="front-select-head"><button id="front-back">← 返回</button><div><h2 id="front-select-title"></h2><small id="front-room-info"></small></div><b>选择球星</b></header>');
     $('btn-start').insertAdjacentHTML('beforebegin', '<details id="front-invite" class="front-direct hidden"><summary>邀请朋友（可选直连）</summary><p>直连码 <strong id="front-invite-code"></strong> · 朋友在大厅下方打开「朋友直连」，选择相同比赛形式即可加入。</p></details><p id="front-ready-state" role="status"></p>');
-    $('btn-start').insertAdjacentHTML('afterend', '<span id="front-guest-wait" class="hidden" role="status">等待房主开始...</span>');
+    $('btn-start').insertAdjacentHTML('afterend', '<div id="front-guest-controls" class="hidden"><button type="button" id="front-guest-ready" class="primary hidden">准备</button><span id="front-guest-wait" class="hidden" role="status">等待房主开始…</span></div>');
+    $('front-guest-ready').onclick = () => {
+      if (ctx.room.role === 'guest' && fmt() === 't3') sendPick(!(pending?.ready ?? ready(ctx.slot())));
+    };
     $('front-solo').onclick = () => go('solo'); $('front-online').onclick = () => { previous = 'lobby'; go('lobby'); };
     $('front-back').onclick = () => leave(previous);
     $('menu').addEventListener('click', (e) => {
@@ -217,9 +280,9 @@
     });
     go('home');
   }
-  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart,
+  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom,
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
-    joined: () => { ctx.rooms.sendLobby({ arch: ctx.opts.arch1, ready: true }); refresh(); },
+    joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },
     back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();

@@ -6,8 +6,18 @@
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'on', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
-  const lobbyRoles = { human: '你', cpu: '电脑', waiting: '等待玩家' };
-  const lobby3 = ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : i % 3 === 2 ? 'waiting' : 'cpu' }));
+  const soloLobby3 = ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : 'cpu' }));
+  let lobby3 = soloLobby3;
+  const T3_HOST = 0;
+  function reserveRoom3(links) {
+    const blue = [1, 2].filter(i => links.has(i)).length + 1, red = [3, 4, 5].filter(i => links.has(i)).length;
+    const first = red < blue ? 1 : 0;
+    for (const side of [first, 1 - first]) {
+      const i = lobby3.findIndex((s, i) => (i < 3 ? 0 : 1) === side && i !== T3_HOST && s.role === 'waiting' && !links.has(i));
+      if (i >= 0) return i;
+    }
+    return -1;
+  }
   const rooms = PH.rooms, room = rooms.room;
   let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0;
   // 托管：在线对局里让电脑接手本机球员，按任意键 / 手柄键 / 触屏收回。主机把托管中的球员 ctrl 临时改成 cpu，aiTk 记原值
@@ -229,6 +239,8 @@
     PH.audio.play('ui');
   }
   function closePicker(ok) {
+    const prev = pkSlot === null ? (pkSide ? opts.arch1 : opts.arch0) : lobby3[pkSlot].arch;
+    ok = ok && pkSel !== prev && PH.frontend.allowed(pkSide, pkSlot);
     if (ok) { if (pkSlot !== null) lobby3[pkSlot].arch = pkSel; else if (pkSide) opts.arch1 = pkSel; else opts.arch0 = pkSel; }
     const id = pkSlot === null ? (pkSide ? 'pick1' : 'pick0') : 'pick3-' + pkSlot;
     pkSlot = null;
@@ -251,13 +263,21 @@
   }
   function renderInlinePicker() {
     if (!$('front-roster')) return;
-    show('front-roster', opts.format !== 't5');
-    if (opts.format === 't5') return;
-    if (opts.format !== 't3') inlineSlot = null;
-    else if (inlineSlot === null) inlineSlot = 0;
-    if (!PH.frontend.allowed(inlineSide, inlineSlot)) { inlineSlot = opts.format === 't3' ? roomSlot : null; inlineSide = room.role === 'guest' ? 1 : 0; }
+    const t3 = opts.format === 't3';
+    if (t3) {
+      const own = room.role === 'guest' ? roomSlot : room.role === 'host' ? T3_HOST : lobby3.findIndex(s => s.role === 'human');
+      if (inlineSlot === null || !PH.frontend.allowed(inlineSide, inlineSlot)) inlineSlot = own >= 0 ? own : null;
+      inlineSide = inlineSlot >= 3 ? 1 : 0;
+    } else {
+      inlineSlot = null;
+      if (!PH.frontend.allowed(inlineSide, null)) inlineSide = room.role === 'guest' ? 1 : 0;
+    }
+    const shown = opts.format !== 't5' && (!t3 || inlineSlot !== null && PH.frontend.allowed(inlineSide, inlineSlot));
+    show('front-roster', shown);
+    if (!shown) { if (t3) lobbyCard(); return; }
     const current = inlineSlot === null ? (inlineSide ? opts.arch1 : opts.arch0) : lobby3[inlineSlot]?.arch, dual = inlineSlot === null && dualSelect();
-    $('front-roster-title').textContent = dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') : lobbySlotName(inlineSlot);
+    $('front-roster-title').textContent = dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
+      (room.role === 'host' && inlineSlot !== T3_HOST ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
     const curKeys = CUR.map((c) => { const e = $('front-roster').querySelector('.' + c); return e && ['pk', 'tm', 'pos'].map((a) => e.dataset[a] != null ? '[data-' + a + '="' + e.dataset[a] + '"]' : '').find(Boolean); });
     const conferenceScroll = Array.from($('front-teams').querySelectorAll('.pk-team-row'), (row) => row.scrollLeft);
     pkTeams(); pkPositionChips();
@@ -280,6 +300,8 @@
     $('front-positions').onclick = (e) => { const b = e.target.closest('[data-pos]'); if (b) { const p = b.dataset.pos; if (pkPositions.has(p)) pkPositions.delete(p); else pkPositions.add(p); renderInlinePicker(); } };
     $('front-grid').onclick = (e) => {
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
+      const prev = inlineSlot === null ? opts[side ? 'arch1' : 'arch0'] : lobby3[inlineSlot].arch;
+      if (b.dataset.pk === prev) return;
       if (inlineSlot !== null) lobby3[inlineSlot].arch = b.dataset.pk; else opts[side ? 'arch1' : 'arch0'] = b.dataset.pk;
       PH.frontend.selectionChanged(); refreshMenu(); PH.audio.play('ui');
     };
@@ -357,11 +379,13 @@
   }
   const lobbySlotName = (i) => (i < 3 ? '蓝队' : '红队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
-    const b = $('role3-' + i), role = lobby3[i].role;
-    const joined = room.links.has(i), shown = !room.role && role === 'waiting' ? 'cpu' : role, label = joined ? '已加入' : lobbyRoles[shown];
-    b.disabled = joined;
-    b.dataset.role = shown; b.textContent = label;
-    b.setAttribute('aria-label', lobbySlotName(i) + '：' + label + (joined ? '' : '，切换身份'));
+    const b = $('role3-' + i), status = $('state3-' + i), s = PH.frontend.seat(i);
+    b.disabled = !s.toggle;
+    b.dataset.role = s.role; b.textContent = s.label;
+    status.textContent = s.status; status.dataset.state = s.state || ''; show(status.id, !!s.status);
+    const action = s.toggle ? (room.role ? (s.role === 'waiting' ? '，切换为电脑' : '，开放给真人') : '，切换控制球员') : '';
+    b.title = lobbySlotName(i) + '：' + s.label + (s.status ? ' · ' + s.status : '') + action;
+    b.setAttribute('aria-label', b.title);
   }
   function refreshLobby() {
     lobby3.forEach((slot, i) => {
@@ -375,22 +399,23 @@
   }
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
-    team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button></div>');
+    team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button><small class="lobby3-state hidden" id="state3-' + i + '"></small></div>');
     $('pick3-' + i).addEventListener('click', () => { inlineTarget(side, i); if (!room.role && inlineSlot === i) setHuman3(i); });
     $('role3-' + i).addEventListener('click', () => {
-      const roles = Object.keys(lobbyRoles), next = !room.role ? (slot.role === 'human' ? 'cpu' : 'human') : roles[(roles.indexOf(slot.role) + 1) % roles.length];
-      if (next === 'human') {
-        const prev = lobby3.findIndex((s) => s.role === 'human');
-        if (prev >= 0) { lobby3[prev].role = 'cpu'; lobbySlotRole(prev); }
+      if (!PH.frontend.seat(i).toggle) return;
+      if (!room.role) { inlineTarget(side, i); setHuman3(i); }
+      else {
+        const s = lobby3[i]; s.role = s.role === 'waiting' ? 'cpu' : 'waiting';
+        lobbySlotRole(i); roomStatus(); PH.frontend.changed();
       }
-      slot.role = next; lobbySlotRole(i); roomStatus(); PH.frontend.changed(); PH.audio.play('ui');
+      PH.audio.play('ui');
     });
   });
   // 单机：点哪个球员身体就直接换成由我控制，红蓝两队都可以
   function setHuman3(i) {
     const prev = lobby3.findIndex((s) => s.role === 'human');
     if (prev === i) return;
-    if (prev >= 0) { lobby3[prev].role = lobby3[i].role === 'waiting' ? 'waiting' : 'cpu'; lobbySlotRole(prev); }
+    if (prev >= 0) { lobby3[prev].role = 'cpu'; lobbySlotRole(prev); }
     lobby3[i].role = 'human'; lobbySlotRole(i); roomStatus(); PH.frontend.changed();
   }
   // 随机阵容：给一队的三个位置各抽一人（后卫 / 锋线 / 内线各一），不和场上其他人重复
@@ -424,7 +449,7 @@
     clearTimeout(netToastT); netToastT = setTimeout(() => show('net-toast', false), 8000);
   }
   function roomStatus() {
-    if (room.role === 'host' && room.code) menuStatus('公开房间 · ' + (1 + room.links.size) + ' 人在房间 · ' + (room.links.size ? '选好球星即可开始' : '等待球友加入'));
+    if (room.role === 'host' && room.code) menuStatus('公开房间 · ' + (1 + room.links.size) + (opts.mode === 't3' ? ' / 6 真人 · 未入座由电脑补齐' : ' 人在房间 · ' + (room.links.size ? '选好球星即可开始' : '等待球友加入')));
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
@@ -629,17 +654,22 @@
     if (join && !rooms.valid(code)) { menuStatus('请输入 5 位房间号。'); field.focus(); return; }
     menuStatus(join ? '正在加入房间…' : '正在建立房间…');
     roomSlot = -1;
+    if (mode === 't3') {
+      lobby3 = soloLobby3.map(({ arch }, i) => ({ arch, role: i === T3_HOST ? 'human' : 'waiting' }));
+      inlineSlot = join ? null : T3_HOST;
+    }
+    PH.frontend.resetRoom();
     rooms.open(join ? code : '', mode, {
       ready: (id) => { field.value = id; roomStatus(); PH.frontend.changed(); refreshMenu(); },
       reserve: (requested, links) => requested !== mode ? -1 : mode === 't3'
-        ? lobby3.findIndex((s, i) => s.role === 'waiting' && !links.has(i)) : links.has(1) ? -1 : 1,
+        ? reserveRoom3(links) : links.has(1) ? -1 : 1,
       change: (left, reason) => {
         if (screen === 'play' && left != null && G.mode === 't3') { delete aiTk[left]; G.players[left].ctrl = 'cpu'; if (reason) netToast(reason); }
         if (screen === 'play' && left != null && G.mode !== 't3') { toMenu(); menuStatus(reason || '对手已断开连接。'); if (reason) netToast(reason); }
         if (screen === 'menu' && room.role) { roomStatus(); PH.frontend.changed(); refreshMenu(); if (reason) menuStatus(reason); }
         if (left == null && room.links.size) { pingAt = performance.now(); rooms.ping(); }
       },
-      joined: (slot) => { roomSlot = slot; menuStatus('已加入房间 · 选好球星，等待房主开始'); PH.frontend.joined(); refreshMenu(); pingAt = performance.now(); rooms.ping(); },
+      joined: (slot) => { roomSlot = slot; menuStatus(mode === 't3' ? '已加入 · ' + lobbySlotName(slot) : '已加入房间 · 选好球星，等待房主开始'); PH.frontend.joined(); refreshMenu(); pingAt = performance.now(); rooms.ping(); },
       message: (msg, slot) => PH.frontend.message(msg, slot),
       start: (config) => {
         if (!config || config.mode !== mode || (mode === 't3' && (!Array.isArray(config.slots) || config.slots.length !== 6 || !config.slots.every((s) => GM.ARCH[s.arch])))) return;
@@ -662,6 +692,7 @@
     if (e.key === 'Enter') { e.preventDefault(); roomAction(true); }
   });
   function refreshMenu() {
+    if (!room.role && lobby3 !== soloLobby3) { lobby3 = soloLobby3; inlineSlot = lobby3.findIndex(s => s.role === 'human'); }
     queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
       const k = seg.getAttribute('data-opt');
@@ -678,7 +709,7 @@
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
     const startSlot = kg ? $('king-start') : t3 ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
-    if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-wait'); if (gw) $('btn-start').after(gw); }
+    if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-controls'); if (gw) $('btn-start').after(gw); }
     show('king-start', kg);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
     for (const id of ['row-teams', 'row-side']) $(id).classList.toggle('hidden', !t5);
@@ -704,7 +735,7 @@
     const k = b.parentElement.getAttribute('data-opt'), v = b.getAttribute('data-v');
     opts[k] = k === 'diff' || k === 'target' || k === 'clock' || k === 'glen' || k === 'qlen' || k === 'side' || k === 'ktarget' ? +v : v; if (k === 'fb') { cardId = -1; }
     if (k === 'format' || k === 'opponent') { rooms.close(); menuStatus(''); }
-    if (room.role) PH.frontend.selectionChanged();
+    if (room.role === 'host') PH.frontend.selectionChanged();
     PH.audio.play('ui'); refreshMenu();
   }));
 
@@ -935,7 +966,7 @@
         room.active = true;
         rooms.broadcast({ type: 'start', config });
       }
-      launchRoomMatch(config, t3 ? config.slots.findIndex((s) => s.role === 'human') : 0);
+      launchRoomMatch(config, t3 && room.role !== 'host' ? config.slots.findIndex((s) => s.role === 'human') : 0);
       return;
     }
     tuneClose();
@@ -2883,7 +2914,7 @@
 
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
-    PH.frontend.mount({ opts, room, rooms, lobby: lobby3, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction });
+    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction });
     installInlinePicker();
     refreshMenu(); renderHelp(); toMenu();
     requestAnimationFrame(frame);
