@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const { EventEmitter } = require('node:events');
 
-function client({ relay = true, rtc = false, direct = false, ice = null } = {}) {
+function client({ relay = true, rtc = false, direct = false, ice = null, iceStalls = false } = {}) {
   let now = 0;
   const timers = new Map(), doc = new EventEmitter(), win = new EventEmitter(), events = [], sockets = [], messages = [], pcs = [];
   for (const target of [doc, win]) {
@@ -39,7 +39,8 @@ function client({ relay = true, rtc = false, direct = false, ice = null } = {}) 
   if (rtc) win.RTCPeerConnection = RTCPeerConnection;
   if (relay) win.__API_BASE__ = 'https://relay.example';
   win.PH = { TUNE: { reg() {}, get: (k) => (k === 'net_direct' ? +direct : undefined) } };
-  if (ice) win.fetch = async () => ({ ok: true, json: async () => ({ iceServers: ice }) });
+  if (iceStalls) win.fetch = () => new Promise(() => {});
+  else if (ice) win.fetch = async () => ({ ok: true, json: async () => ({ iceServers: ice }) });
   const ctx = vm.createContext({ window: win, document: doc, URL, TextEncoder, performance: { now: () => now }, crypto: { getRandomValues: (a) => a }, Date: { now: () => now },
     setTimeout: (fn, delay) => { const id = {}; timers.set(id, { fn, delay }); return id; },
     clearTimeout: (id) => timers.delete(id) });
@@ -296,7 +297,20 @@ function client({ relay = true, rtc = false, direct = false, ice = null } = {}) 
     h.rooms.close(); g.rooms.close();
     assert.equal(g.rooms.room.direct, false);
   }
-  console.log('PASS: net_direct strips TURN servers on host and guest; off keeps them');
+  {
+    const h = client({ rtc: true, direct: true, iceStalls: true }), g = client({ rtc: true, iceStalls: true });
+    await h.open(true); h.sockets[0].opened();
+    await g.open(); g.sockets[0].opened(); g.sockets[0].receive({ type: 'relay-ready' });
+    h.sockets[0].receive({ type: 'peer-open', id: 1 });
+    await new Promise(r => setImmediate(r));
+    const offer = h.sockets[0].sent.find(m => m.msg?.kind === 'offer');
+    assert(offer?.msg.direct, 'strict host makes its offer while TURN discovery is unresolved');
+    g.sockets[0].receive(offer.msg);
+    await new Promise(r => setImmediate(r));
+    assert(g.sockets[0].sent.some(m => m.kind === 'answer'), 'strict guest answers without waiting for TURN either');
+    h.rooms.close(); g.rooms.close();
+  }
+  console.log('PASS: net_direct strips TURN and starts without waiting for credential discovery.');
 
   // 7c. net_direct: the Worker only carries signaling; a failed direct connection fails both sides with 直连失败
   const DIRECT_FAIL = /^直连失败/;
@@ -334,9 +348,17 @@ function client({ relay = true, rtc = false, direct = false, ice = null } = {}) 
   assert.ok(DIRECT_FAIL.test(dp.g.events.at(-1)));
   assert.equal(dp.g.rooms.room.role, '');
   dp.h.rooms.close();
-  // Direct never connects: host gives up after the direct timeout and tells the guest
+  // Direct never connects: host gives up after the timeout and gives candidate types without raw addresses.
   dp = await directPair();
+  const local = 'candidate:1 1 udp 9 desktop-name.local 9999 typ host';
+  const peer = 'candidate:2 1 udp 9 192.168.5.17 9999 typ host';
+  dp.h.pcs[0].onicecandidate({ candidate: { candidate: local } });
+  dp.h.sockets[0].receive({ from: 1, msg: { type: 'rtc', kind: 'ice', candidate: { candidate: peer } } });
   dp.h.next();
+  const diagnosis = dp.h.events.at(-1);
+  assert.match(diagnosis, /本机设备候选有（mDNS）.*对方设备候选有/);
+  assert(!diagnosis.includes('192.168.5.17') && !diagnosis.includes('desktop-name.local'));
+  assert.equal(dp.h.sockets[0].sent.find(m => m.msg?.kind === 'fail').msg.cause, 'ice');
   assert.ok(DIRECT_FAIL.test(dp.h.events.at(-1)));
   dp.g.sockets[0].receive(dp.h.sockets[0].sent.find((m) => m.msg?.kind === 'fail').msg);
   assert.ok(DIRECT_FAIL.test(dp.g.events.at(-1)));
