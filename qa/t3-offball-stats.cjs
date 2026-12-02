@@ -31,11 +31,15 @@ const rngOf = (seed) => { let s = (seed * 2654435761) >>> 0; return () => ((s = 
 
 // 球员类型归成四类无球打法（其余算「其他」）
 const GROUP = { sniper: '射手', threeD: '射手', stretch: '射手', slasher: '切入', lob: '切入', post: '内线', rim: '内线', glass: '内线', pointC: '内线', playmaker: '持球', creator: '持球', allstar: '持球' };
+// 口径：「空位」= 出手时的干扰值（比赛自己算的 contest）低于 0.2；「接球就投」= 接到传球后 1.6 秒内出手
 const OPEN = 0.2, CS_T = 1.6, DT = 1 / 60;
 const zero = () => ({ games: 0, sec: 0, pts: 0, fga: 0, fgm: 0, ast: 0, tov: 0, stl: 0, blk: 0, pass: 0, air: 0,
   z: { three: [0, 0, 0], mid: [0, 0, 0], rim: [0, 0, 0] }, cs: 0, csOpen: 0, csMade: 0, open: 0, forced: 0, forcedMissOpen: 0,
   cuts: 0, passCut: 0, picks: 0, pickOff: 0, pickHit: 0, passRoll: 0, passCurl: 0, calls: 0, callAns: 0,
-  offT: 0, offStill: 0, offClose: 0, pairT: 0, offLane: 0, turns: 0, retarget: 0, grp: {} });
+  offT: 0, offStill: 0, offClose: 0, pairT: 0, offLane: 0, turns: 0, retarget: 0, grp: {},
+  // 归因：每次接球按「接球时空不空、是不是自己的好位置」分组，记接下来做了什么；另记「线外射手空着」的窗口有多少被喂到
+  at: {}, win: 0, winPass: 0, winT: 0, winEnd: { 被补上: 0, 自己走开: 0, 球去了别处: 0 } });
+const OPEN_GAP = 2, WIN_GAP = 2.5;
 function merge(a, b) { for (const k in b) { if (typeof b[k] === 'number') a[k] = (a[k] || 0) + b[k]; else if (b[k] && typeof b[k] === 'object') a[k] = merge(a[k] || (Array.isArray(b[k]) ? [] : {}), b[k]); } return a; }
 
 function play(seed, S) {
@@ -48,7 +52,10 @@ function play(seed, S) {
   const grp = (p) => GROUP[(PH.PT.of(p.arch) || {}).id] || '其他';
   const gs = (p) => S.grp[grp(p)] || (S.grp[grp(p)] = { n: 0, fga: 0, three: 0, mid: 0, rim: 0, cs: 0, open: 0, made: 0, hold: 0, catch: 0, scr: 0 });
   for (const p of G.players) gs(p).n++;
-  const shots = [], cut = {}, callAt = {}, callSeen = {}, dir = {}, tgt = {};
+  const shots = [], cut = {}, callAt = {}, callSeen = {}, dir = {}, tgt = {}, seenCatch = {}, win = {};
+  let cur = null;
+  const atOf = (k) => S.at[k] || (S.at[k] = { n: 0, cs: 0, csOpen: 0, csT: 0, late: 0, lateT: 0, pass: 0, passT: 0, lost: 0 });
+  const endWin = (q, why) => { const w = win[q.id]; if (!w) return; win[q.id] = null; const d = G.time - w.t; if (why === 'pass' || d >= 0.4) { S.win++; S.winT += d; if (why === 'pass') S.winPass++; else S.winEnd[why]++; } };
   let lastShot = G.lastShot, lastPass = null, lastPick = null;
   for (let i = 0; i < 60 * 900 && G.phase !== 'over'; i++) {
     T3.tick(DT, {});
@@ -72,6 +79,12 @@ function play(seed, S) {
         if (q.ctrl === 'cpu' && q.callT != null && q.callT !== callSeen[q.id]) { callSeen[q.id] = q.callT; callAt[q.id] = G.time; S.calls++; }
         if (q.cutUntil > G.time) { if (!cut[q.id]) { cut[q.id] = 1; S.cuts++; } } else cut[q.id] = 0;
       }
+      // 线外射手空着的窗口：三分能力 0.7 以上、站在线外、最近防守人 2.5 米以外，持续 0.4 秒以上才算；看窗口是被传球喂到还是白白过去
+      for (const q of off) {
+        const ok = !G.needClear && !T.pass && h.hasBall && !(h.action && h.action.type !== 'move') && A.isThree(q.x, q.y) && q.r.three > 0.7 && gap(q) >= WIN_GAP;
+        if (ok && !win[q.id]) win[q.id] = { t: G.time, h };
+        else if (win[q.id] && (!ok || win[q.id].h !== h) && !(T.pass && T.pass.to === q)) endWin(q, win[q.id].h !== h || T.pass || G.needClear ? '球去了别处' : !A.isThree(q.x, q.y) ? '自己走开' : '被补上');
+      }
       if (off.length === 2) { S.pairT += DT; if (dist(off[0], off[1]) < 3 && !(T.pick && off.includes(T.pick.s))) S.offClose += DT; }
     }
     const P = T.pass;
@@ -83,7 +96,16 @@ function play(seed, S) {
       if (K && K.offball && K.h === to) S.passCurl++;
       if (callAt[to.id] != null && G.time - callAt[to.id] < 1.2) { S.callAns++; callAt[to.id] = null; }
       gs(to).catch++;
+      if (win[to.id]) endWin(to, 'pass');
+      if (cur && cur.p === P.from) { const a = atOf(cur.k); a.pass++; a.passT += G.time - cur.t; cur = null; }
     }
+    for (const q of G.players) if (q.hasBall && q.catchT != null && q.catchT !== seenCatch[q.id]) {
+      seenCatch[q.id] = q.catchT;
+      const three = A.isThree(q.x, q.y), near = A.distHoop(q) < 3, good = (three ? q.r.three : near ? Math.max(q.r.lay, q.r.dunk) : q.r.mid) > 0.7, g0 = gap(q);
+      cur = { p: q, t: G.time, k: G.needClear ? '要先带出线' : (g0 >= OPEN_GAP ? '空位' : g0 >= 1.2 ? '半空' : '被贴') + (three ? '·线外' : near ? '·篮下' : '·中距离') + (good ? '·擅长' : '·不擅长') };
+      atOf(cur.k).n++;
+    }
+    if (cur && !cur.p.hasBall && !cur.p.action && !(T.pass && T.pass.from === cur.p) && G.ball.state !== 'shot') { if (cur.gone == null) cur.gone = G.time; else if (G.time - cur.gone > 0.5) { atOf(cur.k).lost++; cur = null; } }
     const K = T.pick;
     if (K && K !== lastPick) { lastPick = K; S.picks++; if (K.offball) S.pickOff++; gs(K.s).scr++; }
     if (K && K.hit && !K.__st) { K.__st = 1; S.pickHit++; }
@@ -93,6 +115,7 @@ function play(seed, S) {
       const p = G.players[L.who], zone = L.pts === 3 ? 'three' : L.dist < 3 ? 'rim' : 'mid';
       const open = L.contest < OPEN, cs = p.catchT != null && G.time - p.catchT < CS_T;
       shots.push({ L, p, zone, open, cs });
+      if (cur && cur.p === p) { const a = atOf(cur.k), d = G.time - cur.t; if (cs) { a.cs++; a.csT += d; if (open) a.csOpen++; } else { a.late++; a.lateT += d; } cur = null; }
       if (!open && !cs) { S.forced++; if (G.players.some((q) => q.tm === p.tm && q !== p && gap(q) > 2.5)) S.forcedMissOpen++; }
     }
   }
@@ -115,15 +138,20 @@ function report(S) {
     每场失误: r(S.tov / g, 2), 每场抢断: r(S.stl / g, 2), '盖帽占出手%': pct(S.blk, S.fga),
     '三分出手占比%': pct(S.z.three[0], S.fga), '中距离占比%': pct(S.z.mid[0], S.fga), '篮下占比%': pct(S.z.rim[0], S.fga),
     '三分命中率%': pct(S.z.three[1], S.z.three[0]), '中距离命中率%': pct(S.z.mid[1], S.z.mid[0]), '篮下命中率%': pct(S.z.rim[1], S.z.rim[0]),
-    '空位出手占比%': pct(S.open, S.fga), '接球就投占出手%': pct(S.cs, S.fga), '接球就投空位%': pct(S.csOpen, S.cs), '接球就投命中率%': pct(S.csMade, S.cs),
+    '空位出手占比%': pct(S.open, S.fga), '接球就投占出手%': pct(S.cs, S.fga), '空位接球就投占出手%': pct(S.csOpen, S.fga), '接球就投空位%': pct(S.csOpen, S.cs), '接球就投命中率%': pct(S.csMade, S.cs),
     '强投时队友空着%': pct(S.forcedMissOpen, S.forced),
     每场空切: r(S.cuts / g, 1), '空切拿到传球%': pct(S.passCut, S.cuts),
     每场掩护: r(S.picks / g, 2), '掩护卡到人%': pct(S.pickHit, S.picks), 每场无球掩护: r(S.pickOff / g, 2), 每场喂顺下外弹: r(S.passRoll / g, 2), 每场喂绕掩护: r(S.passCurl / g, 2),
     每场电脑要球: r(S.calls / g, 1), '要球后 1.2 秒内拿到球%': pct(S.callAns, S.calls),
     '无球人站着不动%': pct(S.offStill, S.offT), '两个无球人相距不足 3 米%': pct(S.offClose, S.pairT), '无球人挡在突破通道%': pct(S.offLane, S.offT),
     无球人每秒掉头次数: r(S.turns / S.offT, 3), 无球人每秒换目标次数: r(S.retarget / S.offT, 3),
-    球员类型: {}
+    每场线外射手空位窗口: r(S.win / g, 1), '窗口被喂到%': pct(S.winPass, S.win), 窗口平均秒数: r(S.winT / S.win, 2),
+    '窗口没喂到的原因%': { 被补上: pct(S.winEnd.被补上, S.win), 自己走开: pct(S.winEnd.自己走开, S.win), 球去了别处: pct(S.winEnd.球去了别处, S.win) },
+    接球归因: {}, 球员类型: {}
   };
+  // 接球归因：每场次数；之后 1.6 秒内出手 / 更晚才自己出手 / 传走 / 丢球各占多少；接球就投里出手时仍是空位的比例；接球到出手的平均秒数
+  for (const k of Object.keys(S.at).sort((a, b) => S.at[b].n - S.at[a].n)) { const a = S.at[k];
+    out.接球归因[k] = { 每场: r(a.n / g, 2), '接球就投%': pct(a.cs, a.n), '晚出手%': pct(a.late, a.n), '传走%': pct(a.pass, a.n), '丢球%': pct(a.lost, a.n), '就投仍空位%': pct(a.csOpen, a.cs), 就投用时: r(a.csT / a.cs, 2), 晚出手用时: r(a.lateT / a.late, 2), 传走用时: r(a.passT / a.pass, 2) }; }
   for (const k of ['射手', '切入', '内线', '持球', '其他']) {
     const q = S.grp[k]; if (!q || !q.n) continue;
     out.球员类型[k] = { 人次: q.n, 每人每场出手: r(q.fga / q.n, 1), '三分%': pct(q.three, q.fga), '中距离%': pct(q.mid, q.fga), '篮下%': pct(q.rim, q.fga), '接球就投%': pct(q.cs, q.fga), '空位%': pct(q.open, q.fga), '命中率%': pct(q.made, q.fga),
@@ -148,6 +176,8 @@ async function main() {
   const R = report(S);
   if (opt.json) { console.log(JSON.stringify(R)); return; }
   for (const k in R) {
+    if (k === '接球归因') { console.log('— 接球归因（接球时的情况 → 之后做了什么）—'); for (const t in R[k]) console.log(t + '  ' + Object.entries(R[k][t]).map(([a, b]) => a + ' ' + b).join('，')); continue; }
+    if (k === '窗口没喂到的原因%') { console.log(k + ' ' + Object.entries(R[k]).map(([a, b]) => a + ' ' + b).join('，')); continue; }
     if (k !== '球员类型') { console.log(k.padEnd(18, '　') + ' ' + R[k]); continue; }
     console.log('— 按球员类型 —');
     for (const t in R[k]) console.log(t + '  ' + Object.entries(R[k][t]).map(([a, b]) => a + ' ' + b).join('，'));
