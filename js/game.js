@@ -4838,8 +4838,9 @@
     if (want === 'stick') {
       // 右摇杆 / L+方向（以篮筐为前）：前=上篮，左右=跳步，斜后=欧洲步（最后一步落在推的那一侧），正后=抛投
       const ls = q.lat >= 0 ? 1 : -1;
+      // 正后只出抛投：抛投距离外不再落到欧洲步 / 普通上篮，交给运球动作出后撤步（篮下太近仍按上篮）
       if (q.fwd < -0.75 && P.flo && P.d > 1.4) v = 'floater';
-      else if (!P.lay) return false;
+      else if (!P.lay || q.fwd < -0.75 && P.d > K.floMin) return false;
       else if (q.fwd > 0.55) v = baseline ? 'reverse' : 'normal';
       else if (q.fwd < -0.2 && P.d > 2.0) { v = 'euro'; eS = -ls; }
       else if (P.d > 1.9) { v = 'hop'; eS = ls; }
@@ -6453,8 +6454,9 @@
         if (!rs) {
           const P = !pl.action && !pl.post && !inp.post && !pl.uuFake && finPlan(pl);
           const q = inDir(pl, inp, true);
+          const pull = q.fwd < -0.75;
           const finish = P && P.fv > 2 && (inp.sprint && P.dunk || (P.inside || P.back) &&
-            (P.lay || P.flo && q.fwd < -0.75 && P.d > 1.4 && canLay(pl, 'floater')));
+            (P.lay && !(pull && P.d > K.floMin) || P.flo && pull && P.d > 1.4 && (P.lay || canLay(pl, 'floater'))));
           rs = pl.rsGesture = { t: G.time, x: inp.dx, y: inp.dy, dir, a: ang, d: distHoop(pl), shot: false, finish: !!finish, follow: pl.postMove };
           inp.a3 = inp.rsFlick = true;
         }
