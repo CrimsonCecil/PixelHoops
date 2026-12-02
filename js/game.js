@@ -1424,8 +1424,12 @@
     ['ibufTap', '缓冲点按出手偏差', 0, 1, 0.05, '0 = 完美，1 = 很晚'],
   ];
   let DIFF_SYNC = null, TIER_SYNC = null;
+  // 3V3 精彩回放读自己的一套（t3_ 键，调参台「3V3 回放」），1V1 读 l1_ 键；没拆的项落回 K
+  const RP3 = (TU && TU.SPLIT || []).map(([a]) => a.slice(3)), K3 = Object.create(K);
+  const rpK = (mode) => (mode === 't3' ? K3 : K);
   function syncK() {
     for (const d of TDEF) K[d[0]] = TU.get('l1_' + d[0]);
+    for (const k of RP3) K3[k] = TU.has('t3_' + k) ? TU.get('t3_' + k) : K[k];
     Object.assign(ST, { cost: K.stCost, fat0: K.stFat0, low: K.stLow, layLow: K.stLay, dunk: K.stDunk, act: K.stAct, jump: K.stJump });
     Object.assign(GW_TYPE, { lay: K.gwLay, float: K.gwFloat, hook: K.gwHook, post: K.gwPost, mid: K.gwMid, three: K.gwThree });
     if (DIFF_SYNC) DIFF_SYNC();
@@ -8345,9 +8349,9 @@
   }
   function startReplay() {
     const q = G.hlQ; G.hlQ = null;
-    const pre = q.t - K.rpPre;
+    const RK = rpK(G.mode), pre = q.t - RK.rpPre;
     const t0r = q.andOne ? Math.min(pre, q.contactAt - 0.55) : q.mk ? Math.min(pre, q.mk.t - 1.4) : pre;
-    const t1r = q.andOne ? G.time : q.t + K.rpPost;
+    const t1r = q.andOne ? G.time : q.t + RK.rpPost;
     const fr = G.rec.filter((f) => f.t >= t0r && f.t <= t1r);
     if (fr.length < (q.andOne ? 2 : 30)) return;
     const kp = fr[0].p[q.pid];
@@ -8371,7 +8375,8 @@
     if (phase !== 'play') return;
     if (!R.view) { G.cz = null; G.hero = null; G.banner = null; G.floats = []; G.bpops = []; G.spops = []; }
     const dq = R.rt - R.q.t, near = dq > -1.0 && dq < 0.5, MK = R.q.mk, dm = R.rt - (MK?.t ?? R.q.contactAt ?? -Infinity), nearM = Math.abs(dm) < 0.35;
-    R.rt += dt * (nearM ? K.rpSpM : near ? K.rpSpH : K.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
+    const RK = rpK(G.mode);
+    R.rt += dt * (nearM ? RK.rpSpM : near ? RK.rpSpH : RK.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
     while (R.i < R.fr.length - 1 && R.fr[R.i + 1].t <= R.rt) R.i++;
     const f = R.fr[R.i], kp = f.p[R.q.pid], CV = PH.render.CAMV;
     // 镜头：跟着主角走，越接近高光那一刻越近；最后落到高光发生点
@@ -10160,7 +10165,11 @@
     for (const [field, [label, note]] of Object.entries(STYLE_DISPLAY)) BLOCK_DISPLAY['ps' + prefix + field] = ['个性·' + name + ' ' + label, note];
   }
   if (TU) {
-    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}) })));
+    // 回放参数拆成 1V1 / 3V3 两套：l1_ 这一套改名标上 1V1（旧名留作搜索词），再按同样的范围登记 3V3 的 t3_ 一套
+    const RP_LBL = {};
+    for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
+    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}) })));
+    TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'] }; }));
     TU.reg(RDEF.map((d) => ({ k: 'l1_' + d[0], g: 'rules', label: d[1], v: CFG_DEF[d[0]], min: d[2], max: d[3], step: d[4], note: d[5], display: RULE_DISPLAY[d[0]], mode: d[6] || 'num' })));
     for (const d of RDEF) if (d[0] !== 'shotClock') Object.defineProperty(CFG, d[0], { enumerable: true, configurable: true, get: () => TU.get('l1_' + d[0]), set: (v) => { TU.set('l1_' + d[0], v); } });
     // 进攻时间是“本场”设置（比赛开始界面 / 5V5 会临时改），所以 CFG.shotClock 仍是普通字段，调参改动时同步过去
@@ -10172,6 +10181,7 @@
   PH.game.pokeCue = pokeCue;
   PH.game.hzCells = hzCells;
   PH.game.replayFlow = replayFlow;
+  PH.game.rpK = rpK;
   // 调参预览：用给定的画面帧（录像 / 最近一次回放）立刻播一段精彩回放，跳过转场；tick 推进一帧，结束返回 false
   PH.game.rpPreview = {
     start(fr, q) { const rec = G.rec, hq = G.hlQ, log = G.replayLog; G.rec = fr; G.hlQ = q; G.replay = null; G.rpPv = true; try { startReplay(); } finally { G.rpPv = false; G.rec = rec; G.hlQ = hq; G.replayLog = log; } if (G.replay) { G.replay.wipeIn = 1; G.replay.preview = true; } return !!G.replay; },

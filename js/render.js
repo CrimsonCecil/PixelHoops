@@ -2325,7 +2325,7 @@
   // 进球回放：转播式机位（参考 2K 的回放）。回放一开始就按整段录像算好机位：朝向、高度、焦距全程不变，
   // 横向和前后跟着主角匀速平移，所以不晃。机位参数全部照调参台的值生效，不做自动取景修正
   function replayLow(G, replay, rc, dt) {
-    const K = PH.game.K, P = G.players[rc.pid]; if (!P || !K) return;
+    const K = PH.game.rpK ? PH.game.rpK(G.mode) : PH.game.K, P = G.players[rc.pid]; if (!P || !K) return;
     const b = G.ball, hoop = [HOOP.x, HOOP.y, HOOP.z], ball = [b.x, b.y, b.z], chest = [P.x, P.y, P.z + P.h * 0.6], head = [P.x, P.y, P.z + P.h];
     // 人 O 是否挡住了目标点 q（O 比 q 离镜头近，且 q 落在 O 的身体范围里）
     const dep = (x, y) => (x - cam.x) * cam.sa + (y - cam.y) * cam.ca;
@@ -2347,7 +2347,7 @@
       // 后面的画面是已知的，前后各看约 0.6 秒做平均：镜头匀速地移，不跟着人抖
       const blur = (v, r) => v.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { s += v[j]; c++; } return s / c; });
       // 机位全部直接取调参台的值，不再自动后退、留边或横向避让：
-      // 1V1 侧机位（rpSide1）/ 3V3 正后方：离主角 rpCamNear × rpNear1 米，高 rpCamZ + rpCamLift，焦距 rpCamLens
+      // 3V3 读 t3_ 那一套回放参数（PH.game.rpK）；1V1 侧机位（rpSide1）/ 3V3 正后方：离主角 rpCamNear × rpNear1 米，高 rpCamZ + rpCamLift，焦距 rpCamLens
       // 底线反打（rpView = 1）：底线斜角 rpBaseAng，离篮筐 rpBaseNear 米，高 rpBaseZ，焦距 rpBaseLens；整段回放朝向固定不转
       const p0 = all[0].p[rc.pid], sd = p0 && p0.x < 0 ? 1 : -1, base = K.rpView >= 1;
       const ya = base ? Math.PI - (K.rpBaseAng || 0) * Math.PI / 180 * sd : G.mode === 't3' ? 0 : (K.rpSide1 || 0) * Math.PI / 180 * sd;
