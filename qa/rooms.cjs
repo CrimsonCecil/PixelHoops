@@ -45,7 +45,7 @@ function client({ relay = true, rtc = false, direct = false, ice = null } = {}) 
     clearTimeout: (id) => timers.delete(id) });
   vm.runInContext(fs.readFileSync(__dirname + '/../js/rooms.js', 'utf8'), ctx);
   const rooms = win.PH.rooms;
-  const open = (host = false) => rooms.open(host ? '' : 'ABCDE', 'online', {
+  const open = (host = false, mode = 'online') => rooms.open(host ? '' : 'ABCDE', mode, {
     error: (message) => events.push(message), joined: () => events.push('joined'), start: () => events.push('start'), ready: () => events.push('ready'),
     reserve: (mode, links) => links.has(1) ? -1 : 1, change: (slot, reason) => { if (reason) events.push(reason); }, notice: (message) => events.push(message), state: () => events.push('state'), message: (msg, slot) => messages.push({ ...msg, senderSlot: slot }), introDone: (msg, slot) => messages.push({ ...msg, senderSlot: slot })
   });
@@ -122,6 +122,22 @@ function client({ relay = true, rtc = false, direct = false, ice = null } = {}) 
     host.rooms.close();
   }
   console.log('PASS: missing/mismatched protocols reject before slot reservation; new guests reject legacy hosts before start and show refresh errors.');
+
+  // 3V3 新旧选人页不能混用，1V1 的协议保持原样。
+  const t3Host = client(); await t3Host.open(true, 't3'); t3Host.sockets[0].opened();
+  t3Host.sockets[0].receive({ type: 'peer-open', id: 9 });
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 1 } });
+  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'reject', reason: 'version' });
+  assert.equal(t3Host.rooms.room.links.size, 0);
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 1, lobby3: 1 } });
+  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'joined', slot: 1, protocol: 1, lobby3: 1 });
+  const t3Guest = client(); await t3Guest.open(false, 't3'); t3Guest.sockets[0].opened();
+  t3Guest.sockets[0].receive({ type: 'relay-ready' });
+  assert.equal(t3Guest.sockets[0].sent.find(m => m.type === 'join').lobby3, 1);
+  t3Guest.sockets[0].receive({ type: 'joined', slot: 1, protocol: 1 });
+  assert.deepEqual(t3Guest.events, ['版本不一致，请刷新页面后重试。']);
+  t3Host.rooms.close();
+  console.log('PASS: only 3V3 negotiates the six-seat lobby version; stale tabs get a refresh message.');
 
   // 5. Host relay reconnect with same token and fatal/max-retry failure
   c = client(); await c.open(true); c.sockets[0].opened();

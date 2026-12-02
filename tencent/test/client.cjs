@@ -159,12 +159,12 @@ const okFetch = () => Promise.resolve({ ok: true, json: () => Promise.resolve(TU
 
   // F. relay-only path
   h = client({ rtc: false, fetchImpl: okFetch });
-  await h.open(); h.sockets[0].opened(); h.sockets[0].receive({ type: 'relay-ready' }); h.sockets[0].receive({ type: 'joined', slot: 1 });
+  await h.open(); h.sockets[0].opened(); h.sockets[0].receive({ type: 'relay-ready' }); h.sockets[0].receive({ type: 'joined', slot: 1, protocol: 1 });
   h.sockets[0].receive({ type: 'start', config: {} });
   h.time(100); h.rooms.input({ mx: 1 });
   assert.equal(h.sockets[0].sent.at(-1).seq, 1); assert.equal(h.sockets[0].sent.at(-1).type, 'input');
   // new match resets the sequence
-  h.rooms.close(); await h.open(); h.sockets[1].opened(); h.sockets[1].receive({ type: 'relay-ready' }); h.sockets[1].receive({ type: 'joined', slot: 1 });
+  h.rooms.close(); await h.open(); h.sockets[1].opened(); h.sockets[1].receive({ type: 'relay-ready' }); h.sockets[1].receive({ type: 'joined', slot: 1, protocol: 1 });
   h.sockets[1].receive({ type: 'start', config: {} }); h.time(300); h.rooms.input({ mx: 1 });
   assert.equal(h.sockets[1].sent.at(-1).seq, 1, 'seq restarts for a new room');
   console.log('PASS F: relay fallback carries seq-stamped input; seq resets per room');

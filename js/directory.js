@@ -15,19 +15,28 @@
   function stop() {
     clearInterval(timer); timer = null;
     const old = lease; lease = null;
-    if (old) request('DELETE', '/' + old.code, { token: old.token }, true).catch(() => {});
+    if (old) Promise.resolve(old.flight).then(() => request('DELETE', '/' + old.code, { token: old.token }, true)).catch(() => {});
   }
   async function publish(code, details, onError) {
     if (lease && lease.code !== code) stop();
     if (!lease) lease = { code, token: crypto.randomUUID() };
     const current = lease;
-    const beat = async () => {
-      try { await request('PUT', '/' + code, { ...details(), token: current.token }); }
-      catch (e) { if (lease === current) onError(e); }
+    // 占位变动立即更新大厅；串行提交，避免较早的人数在网络慢时覆盖较新的值。
+    current.beat = () => {
+      current.dirty = true;
+      if (current.flight) return current.flight;
+      current.flight = (async () => {
+        while (lease === current && current.dirty) {
+          current.dirty = false;
+          try { await request('PUT', '/' + code, { ...details(), token: current.token }); }
+          catch (e) { if (lease === current) onError(e); }
+        }
+      })().finally(() => { current.flight = null; });
+      return current.flight;
     };
-    clearInterval(timer); timer = setInterval(beat, 15000);
-    await beat();
+    clearInterval(timer); timer = setInterval(current.beat, 15000);
+    await current.beat();
   }
   window.addEventListener('pagehide', stop);
-  PH.directory = { list: () => request('GET', ''), publish, stop };
+  PH.directory = { list: () => request('GET', ''), publish, update: () => lease?.beat(), stop };
 })();
