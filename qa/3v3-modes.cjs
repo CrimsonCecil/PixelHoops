@@ -66,19 +66,23 @@ const top = (P) => Object.entries(P).sort((a, b) => b[1] - a[1])[0][0];
 {
   const { G, T3, run } = fixture(['curry', 'nash', 'shaq', 'iverson', 'giannis', 'jokic']);
   const seen = new Map(), all = new Set();
-  let checks = 0, prev = G.phase;
+  let checks = 0, prev = G.phase, lastLive = -1, stale = 0;
   for (let i = 0; i < 60 * 240 && G.phase !== 'over'; i++) {
     run(1);
     if (G.phase === 'live' && prev !== 'live') {
-      checks++;
-      for (const x of T3.modes()) { all.add(x.m); if (x.on) { const s = seen.get(x.name) || new Set(); s.add(x.m); seen.set(x.name, s); } }
+      checks++; lastLive = G.time - 1.5;
+      for (const x of T3.modes()) { all.add(x.m); if (x.on) { const s = seen.get(x.name) || { n: 0, m: new Set() }; s.n++; s.m.add(x.m); seen.set(x.name, s); if (x.p.m3.at < lastLive) stale++; } }
     }
     prev = G.phase;
   }
   for (const p of G.players) for (let i = 0; i < 200; i++) for (const on of [true, false]) { const prev = p.m3; T3._qa.setMode(p, on); all.add(p.m3.m); p.m3 = prev; }
   assert(checks > 8, 'several possessions were played');
   for (const m of [...T3.ON_M, ...T3.OFF_M]) assert(all.has(m), '模式 ' + T3.M_NAME[m] + ' 能被抽到');
-  assert([...seen.values()].every((s) => s.size >= 2), '同一个持球人在不同回合抽到不同模式');
+  // 每回合都重抽（持球模式是本回合开始时抽的）；发球权向主控倾斜后有的人只发一两次球，模式偏重的人（纳什几乎总是组织）也可能连抽同一个，
+  // 所以只要求多次发球的人里大多数抽到过不同模式
+  assert(stale === 0, '持球模式每回合重抽');
+  const many = [...seen.values()].filter((s) => s.n >= 3);
+  assert(many.length >= 2 && many.filter((s) => s.m.size >= 2).length * 2 >= many.length, '同一个持球人在不同回合抽到不同模式 ' + JSON.stringify([...seen].map(([k, s]) => [k, s.n, [...s.m]])));
   const off = T3.modes().filter((x) => !x.on);
   assert(G.players.every((p) => !p.m3 || p.tm === G.off), 'only the offense holds modes');
   if (off.length === 2) assert(off[0].m !== off[1].m || off[0].m === 'spot' || off[0].m === 'move', '两个无球队友不抢同一个掩护 / 空切 / 要位');
