@@ -46,7 +46,8 @@
     emit(); return p;
   }
   // 当前值和所选那份保存的是否不同（官方默认 = 有任何改动）
-  function dirty() { const p = byId(S.cur) || OFF; return TU() ? !sameData(TU().over(), p.data) : false; }
+  // 旧配置按拆分后的样子比（TUNE.split），否则刚读进来的旧配置就显示“未保存”
+  function dirty() { const p = byId(S.cur) || OFF, T = TU(); return T ? !sameData(T.over(), T.split ? T.split(p.data || {}) : p.data) : false; }
 
   // op：'save' / 'saveas' / 'rename' / 'del' / 'def' / 'load'，出错时显示是哪一步失败
   async function run(fn, okMsg, op) {
