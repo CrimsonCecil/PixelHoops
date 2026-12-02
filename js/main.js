@@ -2825,7 +2825,7 @@
     netstatAt = now;
     const fpsText = Math.round(fps) + ' FPS';
     const p = room.ping;
-    const via = room.direct ? (room.transport === 'p2p' ? ' P2P·强制直连' : room.transport ? ' 直连中…' : '')
+    const via = room.hostPath ? ' P2P·局域网' : room.direct ? (room.transport === 'p2p' ? ' P2P·强制直连' : room.transport ? ' 直连中…' : '')
       : room.transport === 'p2p' ? (room.route === 'turn' ? ' P2P/TURN' + netRelayProto(room.relayProto) : ' P2P') : room.transport === 'relay' ? ' 中继' : '';
     const ice = room.transport === 'p2p' && Number.isFinite(room.iceRtt) ? ' · ICE ' + room.iceRtt + 'ms' : '';
     const pingText = (p != null ? 'PING ' + p + 'ms' : 'PING --') + via + ice;

@@ -30,17 +30,23 @@
   // 调参台「联机 强制直连」（存进云端配置 C1 等）：开 = 只走直连 P2P，不用 TURN，也不用 Worker 中继传数据（Worker 只做信令）；
   // 直连不通时两边都提示「直连失败」。以房主的开关为准：随 offer 发给客人，整个房间一起生效。
   if (PH.TUNE) PH.TUNE.reg([{ k: 'net_direct', cat: 'net', sub: '连接', label: '强制直连', v: 0, mode: 'bool', note: '开 = 联机只尝试直连（P2P），不走 TURN、也不走 Worker 中继；直连不通时双方都提示「直连失败」。以房主的设置为准' }]);
-  const DIRECT_MS = 8000, DIRECT_FAIL = '直连失败：两台电脑之间无法直接连通（已开启「强制直连」，不走中继）。';
+  const DIRECT_MS = 11000;
+  const DIRECT_CAUSE = {
+    ice: '设备之间没有建立直连',
+    data: '网络路径已连通，但游戏数据通道未打开',
+    browser: '有一端浏览器没有提供 WebRTC',
+    signal: '浏览器未能完成直连协商',
+    lost: '已建立的直连断开了'
+  };
   const forceDirect = () => !!(PH.TUNE && PH.TUNE.get('net_direct'));
-  // Public addresses each side found via STUN (srflx), so 直连失败 says whether hole punching even had a chance.
-  function iceFamilies(set) { const f = [...set].sort(); return f.length ? f.join('+') : '无'; }
-  function candFamily(c) {
-    const line = typeof c === 'string' ? c : c && typeof c.candidate === 'string' ? c.candidate : '';
-    const m = / typ (\w+)/.exec(line);
-    if (!m || (m[1] !== 'srflx' && m[1] !== 'prflx')) return '';
-    const addr = (c && c.address) || line.split(' ')[4] || '';
-    return addr.includes(':') ? 'IPv6' : 'IPv4';
+  function noteCandidate(info, c) {
+    const line = typeof c === 'string' ? c : typeof c?.candidate === 'string' ? c.candidate : '';
+    const type = c?.type || / typ (\w+)/.exec(line)?.[1], addr = c?.address || line.split(' ')[4] || '';
+    if (type === 'host') { info.host = true; info.mdns ||= /\.local\.?$/i.test(addr); }
+    else if (type === 'srflx' || type === 'prflx') info.public.add(addr.includes(':') ? 'IPv6' : 'IPv4');
   }
+  const iceSummary = (i) => '设备候选' + (i.host ? (i.mdns ? '有（mDNS）' : '有') : '无') +
+    '，公网候选' + ([...i.public].sort().join('+') || '无');
   // Selected ICE pair from getStats(): route, our TURN leg's transport ('udp' | 'tcp' | 'tls', 'peer' when only the
   // other side relays) and the ICE-level RTT in ms, so the HUD can tell a slow route from queueing in the game.
   function routeInfo(stats) {
@@ -55,10 +61,12 @@
     const lc = cands.get(pair.localCandidateId), rc = cands.get(pair.remoteCandidateId);
     const localRelay = !!lc && lc.candidateType === 'relay', remoteRelay = !!rc && rc.candidateType === 'relay';
     const rtt = Number.isFinite(pair.currentRoundTripTime) ? Math.round(pair.currentRoundTripTime * 1000) : null;
+    const lan = (c) => c?.candidateType === 'host' &&
+      /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|127\.|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:|::1$)|\.local\.?$/i.test(c.address || c.ip || '');
     return {
       route: localRelay || remoteRelay ? 'turn' : 'direct',
       proto: localRelay ? String(lc.relayProtocol || lc.protocol || '').toLowerCase() : remoteRelay ? 'peer' : '',
-      rtt,
+      rtt, hostPath: lan(lc) && lan(rc),
     };
   }
   function directIce(list) {
@@ -71,7 +79,7 @@
   }
   // Run fn now if no credential fetch is in flight, otherwise right after it settles (<= 3 s, never rejects).
   function whenIce(fn) { if (icePending) icePending.then(fn); else fn(); }
-  const room = { peer: null, role: '', code: '', links: new Map(), active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false };
+  const room = { peer: null, role: '', code: '', links: new Map(), active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false, hostPath: false };
   let attempt = 0, pending = null, timeout, checkDeadline, stopRecovery;
   let stateSeq = 0, inputSeq = 0, lastInputKey = '', lastInputAt = -Infinity;
 
@@ -126,12 +134,14 @@
       room.relayProto = room.route === 'turn' ? (pending.relayProto || '') : '';
       room.iceRtt = room.transport === 'p2p' ? pending.iceRtt ?? null : null;
       room.direct = !!(pending?.open && pending.direct);
+      room.hostPath = room.route === 'direct' && !!pending.hostPath;
       return;
     }
-    let any = false, anyRelay = false, anyTurn = false, direct = false, proto = '', rtt = null;
+    let any = false, anyRelay = false, anyTurn = false, direct = false, allLan = true, proto = '', rtt = null;
     for (const link of room.links.values()) {
       if (!link.conn.open) continue;
       any = true;
+      allLan &&= !!link.conn.hostPath;
       if (link.conn.direct) direct = true;
       if (link.conn.transport !== 'p2p') anyRelay = true;
       else {
@@ -144,6 +154,7 @@
     room.relayProto = room.route === 'turn' ? proto : '';
     room.iceRtt = room.transport === 'p2p' ? rtt : null;
     room.direct = direct;
+    room.hostPath = any && room.route === 'direct' && allLan;
   }
   function relayURL(code, role, secret) {
     const base = window.__API_BASE__;
@@ -160,14 +171,22 @@
   function createLink(relaySend, relayEnd, relayBuffered, isHost, direct = false) {
     const listeners = new Map();
     let pc = null, ctrl = null, stateCh = null, inCh = null, pendingIce = [], closed = false, relayAlive = true, directTimer, routeTimer;
-    const pubLocal = new Set(), pubRemote = new Set();
-    const directFail = () => DIRECT_FAIL + '（本机公网地址：' + iceFamilies(pubLocal) + '；对方：' + iceFamilies(pubRemote) + '）';
+    const localIce = { host: false, mdns: false, public: new Set() }, peerIce = { host: false, mdns: false, public: new Set() };
+    let wasDirect = false;
+    const notePeerSdp = (desc) => {
+      if (typeof desc?.sdp !== 'string') return;
+      for (const c of desc.sdp.match(/^a=candidate:.*$/gm) || []) noteCandidate(peerIce, c);
+    };
+    const causeNow = () => wasDirect ? 'lost' : ['connected', 'completed'].includes(pc?.iceConnectionState) ? 'data' : 'ice';
+    const directFail = (cause) => '直连失败：' + (DIRECT_CAUSE[cause] || DIRECT_CAUSE.ice) + '。本机' + iceSummary(localIce) +
+      '；收到对方' + iceSummary(peerIce) + '。可关闭「强制直连」后重新建房。';
     const link = {
       open: false,
       transport: 'relay',
       route: '',            // 'direct' | 'turn' | '' : which ICE path the data channel really uses (diagnostics only)
       relayProto: '',       // our TURN leg: 'udp' | 'tcp' | 'tls' | 'peer' (only the other side relays)
       iceRtt: null,         // ICE-level RTT of the selected pair, ms
+      hostPath: false,
       direct: false,        // net_direct: P2P without TURN only; the Worker carries signaling, never game data
       delta: false,         // guest merges delta state snapshots (sent in its join)
       reason: '',           // why the link was failed (shown to the user)
@@ -200,12 +219,12 @@
         if (this.direct || closed) return;
         this.direct = true;
         syncTransport();
-        directTimer = setTimeout(() => { if (!(ctrl && ctrl.readyState === 'open')) this.fail(directFail()); }, DIRECT_MS);
+        directTimer = setTimeout(() => { if (!(ctrl && ctrl.readyState === 'open')) this.fail(causeNow()); }, DIRECT_MS);
       },
-      fail(reason) {
+      fail(cause) {
         if (closed) return;
-        this.reason = reason;
-        relaySend({ type: 'rtc', kind: 'fail' });
+        this.reason = directFail(cause);
+        relaySend({ type: 'rtc', kind: 'fail', direct: true, cause });
         this.close();
       },
       detachRelay() {
@@ -213,9 +232,11 @@
         if (!closed && this.transport !== 'p2p') this.close();
       },
       startRtc() {
-        if (closed || pc || typeof window.RTCPeerConnection !== 'function') return;
-        if (icePending) { whenIce(() => { if (!closed && !pc) this.startRtc(); }); return; }
-        setupPc(this.direct);
+        if (closed || pc) return;
+        if (typeof window.RTCPeerConnection !== 'function') { if (this.direct) this.fail('browser'); return; }
+        // 直连只用本机候选和 STUN，TURN 请求慢也马上开始。
+        if (!this.direct && icePending) { whenIce(() => { if (!closed && !pc) this.startRtc(); }); return; }
+        try { setupPc(this.direct); } catch { if (this.direct) this.fail('browser'); return; }
         try {
           attachChannel(pc.createDataChannel('ctrl', { ordered: true }), 'ctrl');
           attachChannel(pc.createDataChannel('state', { ordered: false, maxRetransmits: 0 }), 'state');
@@ -223,29 +244,37 @@
           pc.createOffer()
             .then((offer) => pc && pc.setLocalDescription(offer).then(() => offer))
             .then((offer) => { if (!closed && pc) relaySend(link.direct ? { type: 'rtc', kind: 'offer', sdp: offer, direct: true } : { type: 'rtc', kind: 'offer', sdp: offer }); })
-            .catch(() => dropPc());
-        } catch { dropPc(); }
+            .catch(() => dropPc('signal'));
+        } catch { dropPc('signal'); }
       },
       handleRtc(msg) {
         if (closed || !msg) return;
-        if (msg.kind === 'fail') { if (this.direct) { this.reason = directFail(); this.close(); } return; }
+        if (msg.kind === 'fail') {
+          if (this.direct || !isHost && msg.direct === true) {
+            const cause = typeof msg.cause === 'string' && Object.hasOwn(DIRECT_CAUSE, msg.cause) ? msg.cause : causeNow();
+            this.reason = directFail(cause); this.close();
+          }
+          return;
+        }
         if (msg.kind === 'offer' && !isHost && msg.direct === true) this.armDirect();
-        if (typeof window.RTCPeerConnection !== 'function') return;
-        if (msg.kind === 'offer' && !isHost && msg.sdp && !pc && icePending) {
+        if (typeof window.RTCPeerConnection !== 'function') { if (this.direct) this.fail('browser'); return; }
+        if (msg.kind === 'offer' && !isHost && msg.sdp && !pc && icePending && !this.direct) {
           whenIce(() => { if (!closed) this.handleRtc(msg); });
         } else if (msg.kind === 'offer' && !isHost && msg.sdp) {
-          if (!pc) setupPc(this.direct);
+          if (!pc) { try { setupPc(this.direct); } catch { if (this.direct) this.fail('browser'); return; } }
+          if (this.direct) notePeerSdp(msg.sdp);
           pc.setRemoteDescription(msg.sdp)
             .then(() => flushIce())
             .then(() => pc && pc.createAnswer())
             .then((ans) => pc && pc.setLocalDescription(ans).then(() => ans))
             .then((ans) => { if (!closed && pc) relaySend({ type: 'rtc', kind: 'answer', sdp: ans }); })
-            .catch(() => dropPc());
+            .catch(() => dropPc('signal'));
         } else if (msg.kind === 'answer' && isHost && pc && msg.sdp) {
-          pc.setRemoteDescription(msg.sdp).then(() => flushIce()).catch(() => dropPc());
+          if (this.direct) notePeerSdp(msg.sdp);
+          pc.setRemoteDescription(msg.sdp).then(() => flushIce()).catch(() => dropPc('signal'));
         } else if (msg.kind === 'ice' && msg.candidate) {
-          const fam = candFamily(msg.candidate);
-          if (fam) pubRemote.add(fam);
+          // 只记候选类别，提示中不打印 IP 或 mDNS 名字。
+          noteCandidate(peerIce, msg.candidate);
           if (pc && pc.remoteDescription) pc.addIceCandidate(msg.candidate).catch(() => {});
           else if (pendingIce.length < 64) pendingIce.push(msg.candidate);
         }
@@ -272,8 +301,8 @@
         if (closed || cur !== pc) return;
         const info = routeInfo(stats);
         if (!info) return;
-        if (link.route === info.route && link.relayProto === info.proto && link.iceRtt === info.rtt) return;
-        link.route = info.route; link.relayProto = info.proto; link.iceRtt = info.rtt; syncTransport();
+        if (link.route === info.route && link.relayProto === info.proto && link.iceRtt === info.rtt && link.hostPath === info.hostPath) return;
+        link.route = info.route; link.relayProto = info.proto; link.iceRtt = info.rtt; link.hostPath = info.hostPath; syncTransport();
       }).catch(() => {});
     }
     function routeLoop() {
@@ -286,14 +315,14 @@
       const list = pendingIce.splice(0);
       for (const cand of list) pc.addIceCandidate(cand).catch(() => {});
     }
-    function dropPc() {
+    function dropPc(cause = causeNow()) {
       const old = pc; pc = null; ctrl = null; stateCh = null; inCh = null; pendingIce = [];
       if (link.transport !== 'relay') { link.transport = 'relay'; syncTransport(); }
       if (old) {
         old.onicecandidate = old.onconnectionstatechange = old.ondatachannel = null;
         try { old.close(); } catch { /* Ignore close errors. */ }
       }
-      if (!closed && link.direct) link.fail(directFail());
+      if (!closed && link.direct) link.fail(cause);
       else if (!closed && !relayAlive) link.close();
     }
     function attachChannel(ch, kind) {
@@ -303,6 +332,7 @@
         if (closed) { try { ch.close(); } catch {} return; }
         if (isCtrl) {
           clearTimeout(directTimer);
+          wasDirect = link.direct;
           link.transport = 'p2p'; syncTransport(); clearTimeout(routeTimer); routeLoop();
           // Direct-only: the join sent over the Worker was ignored by the host, so say hello again over P2P.
           if (!isHost && link.direct && link.open) link.emit('open');
@@ -317,7 +347,7 @@
       ch.onclose = () => {
         if (isCtrl && ctrl === ch) {
           ctrl = null; link.transport = 'relay'; syncTransport();
-          if (!closed && link.direct) link.fail(directFail());
+          if (!closed && link.direct) link.fail(causeNow());
           else if (!closed && !relayAlive) link.close();
         }
         if (kind === 'state' && stateCh === ch) stateCh = null;
@@ -329,8 +359,7 @@
       pc = new window.RTCPeerConnection({ iceServers: direct ? directIce(iceServers) : iceServers });
       pc.onicecandidate = (ev) => {
         if (closed || !ev.candidate) return;
-        const fam = candFamily(ev.candidate);
-        if (fam) pubLocal.add(fam);
+        noteCandidate(localIce, ev.candidate);
         relaySend({ type: 'rtc', kind: 'ice', candidate: ev.candidate });
       };
       pc.onconnectionstatechange = () => {
@@ -354,7 +383,7 @@
     stateSeq = 0; inputSeq = 0; lastInputKey = ''; lastInputAt = -Infinity;
     if (stopRecovery) { stopRecovery(); stopRecovery = null; }
     room.links.clear();
-    Object.assign(room, { peer: null, role: '', code: '', active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false });
+    Object.assign(room, { peer: null, role: '', code: '', active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false, hostPath: false });
   }
   function broadcast(msg) {
     const out = msg?.type === 'state' && msg.seq == null ? { ...msg, seq: ++stateSeq } : msg;
@@ -378,7 +407,7 @@
   }
   function incoming(conn, handlers, token) {
     let slot = -1;
-    const watch = setTimeout(() => { if (slot < 0) conn.close(); }, 10000);
+    const watch = setTimeout(() => { if (slot < 0) conn.close(); }, conn.direct ? DIRECT_MS + 1500 : 10000);
     conn.on('data', (msg) => {
       if (token !== attempt || !msg || typeof msg !== 'object') return;
       if (slot < 0 && msg.type === 'join') {
