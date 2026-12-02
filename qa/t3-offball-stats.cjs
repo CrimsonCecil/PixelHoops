@@ -11,7 +11,8 @@ for (let i = 0; i < argv.length; i++) if (argv[i].startsWith('--')) { const k = 
 const ROOT = path.resolve(opt.root || path.join(__dirname, '..'));
 const GAMES = +(opt.games || 48), SEED = +(opt.seed || 1), SHARDS = Math.max(1, Math.min(+(opt.shards || 1), GAMES));
 const profile = opt.profile ? JSON.parse(fs.readFileSync(opt.profile, 'utf8')) : {};
-if (typeof opt.set === 'string') for (const kv of opt.set.split(',')) { const [k, v] = kv.split('='); profile[k] = +v; }
+const SET = {};
+if (typeof opt.set === 'string') for (const kv of opt.set.split(',')) { const [k, v] = kv.split('='); SET[k] = +v; }
 
 const SRC = ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'team3'].map((n) => ({ n, code: fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8') }));
 function load(seed) {
@@ -20,7 +21,10 @@ function load(seed) {
   const ctx = vm.createContext({ console: { log() {}, warn() {}, error() {} }, Math: math, Date: class extends Date { static now() { return 7; } }, performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx; ctx.PH = { input: { read: () => ({}), read5: () => ({}), endTick() {}, introPressed: () => false } };
   for (const f of SRC) vm.runInContext(f.code, ctx, { filename: f.n + '.js' });
-  ctx.PH.TUNE.load(profile); ctx.PH.game.seed(seed * 2 + 1);
+  // --set 写玩法代码里的短键名（如 t3KickP）即可：调参台里这些键带 l1_ 前缀
+  const TU = ctx.PH.TUNE, over = {};
+  for (const k in SET) over[!TU.meta(k) && TU.meta('l1_' + k) ? 'l1_' + k : k] = SET[k];
+  TU.load(Object.assign({}, profile, over)); ctx.PH.game.seed(seed * 2 + 1);
   return ctx;
 }
 const rngOf = (seed) => { let s = (seed * 2654435761) >>> 0; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); };
