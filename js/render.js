@@ -2270,24 +2270,22 @@
     }
   }
   // 3V3 比赛镜头（参考 2K 街球 / 公园的跟随机位）：机位在跟随点正后方，朝向篮筐，
-  // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、抢板时是球；投篮出手后停在出手点。
+  // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、投篮飞行、抢板时跟球。
   // 跟随点经过临界阻尼平滑，镜头位置和速度都连续，不会跳
   function camera3(G, dt) {
     const C = cam3Tuned(), b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null, me = G.players.find((q) => q && q.ring);
     const ARC_TOP = HOOP.y - 6.75;
     const fresh = follow3?.players !== G.players;
-    let tx, ty;
-    // 投篮飞行中锚点整个停在出手那一刻，自己跑动也不带着镜头走
-    if (b.state === 'shot' && !fresh) { tx = follow3.tx; ty = follow3.ty; }
-    else {
-      if (p) { tx = p.x; ty = p.y; } else { tx = b.x; ty = b.y; }
-      tx = Math.max(-7.5, Math.min(7.5, tx)); ty = Math.max(0, Math.min(14, ty));
-      // 锚点在球和自己控制的球员连线上
-      // 自己在球后面（更靠近镜头）时往后拉，自己比球更靠篮下时不往前推，免得把靠近镜头的球推出画面
-      if (me) { tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * C.me; ty += Math.min(0, Math.max(0, Math.min(14, me.y)) - ty) * C.me; }
+    let tx = Math.max(-7.5, Math.min(7.5, (p || b).x)), ty = Math.max(0, Math.min(14, (p || b).y));
+    // 锚点在球和自己控制的球员之间；投篮越接近篮筐，越让镜头跟上球，但仍留一部分给自己。
+    // 只跟地面位置，球飞高时不抬机位；出手和落板沿用同一个平滑器。
+    if (me) {
+      const toRim = b.state === 'shot' ? 1 - Math.min(1, Math.hypot(b.x - HOOP.x, b.y - HOOP.y) / 8) : 0;
+      const share = C.me * (1 - 0.7 * toRim);
+      tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * share;
+      ty += Math.min(0, Math.max(0, Math.min(14, me.y)) - ty) * share;
     }
     if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
-    follow3.tx = tx; follow3.ty = ty;
     ty = Math.min(ty, ARC_TOP) + Math.max(0, ty - ARC_TOP) * C.depth;
     const S = follow3, w = C.lag > 0 ? 2 / C.lag : 0;
     if (!w || fresh) { S.x = tx; S.y = ty; S.vx = S.vy = 0; }

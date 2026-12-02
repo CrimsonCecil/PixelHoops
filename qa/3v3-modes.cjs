@@ -34,6 +34,9 @@ const top = (P) => Object.entries(P).sort((a, b) => b[1] - a[1])[0][0];
   assert.equal(top(odds(klay, true)), 'three', '克莱持球最常找三分');
   const cOff = odds(curry, false), cOn = odds(curry, true);
   assert(cOff.spot + cOff.move > 0.8, '库里无球以定点 / 跑位三分为主');
+  const kOff = odds(klay, false);
+  assert(cOff.cut < 0.04 && kOff.cut < 0.04, '外线射手不频繁抽到空切');
+  console.log('Shooter cut odds: Curry ' + (100 * cOff.cut).toFixed(1) + '%, Thompson ' + (100 * kOff.cut).toFixed(1) + '%.');
   assert(cOn.three + cOn.lone > 0.7 && cOn.three > 0.25, '库里持球多单打和三分');
   assert.equal(top(odds(shaq, false)), 'seal', '奥尼尔无球去低位要位');
   for (const p of G.players) for (const on of [true, false]) assert(Math.abs(Object.values(odds(p, on)).reduce((a, b) => a + b, 0) - 1) < 1e-9);
@@ -117,11 +120,17 @@ function passTime(mode) {
   assert(curry.y > c0.y && Math.abs(curry.x) > Math.abs(c0.x), '定点射手去角落');
   assert(Math.hypot(shaq.x - 2.4, shaq.y - 11.4) < Math.hypot(s0.x - 2.4, s0.y - 11.4) - 0.5, '内线要位去低位');
   put(1, -5.9, 7.2); put(4, -5.2, 5.9); curry.stun = 0;   // 侧翼起跑，防守人在身后上方
+  G.players[5].ctrl = 'p1'; put(5, 0, 11.6);
   force(curry, 'cut'); curry.nextCut = 0;
   const d0 = game.distHoop(curry);
   run(30);
-  assert(curry.cutUntil > G.time && game.distHoop(curry) < d0 - 1.5, '空切往篮下切');
-  console.log('PASS: off-ball 定点射手 spots the corner, 内线要位 seals the block, 空切 cuts to the rim.');
+  assert(curry.cutUntil <= G.time && game.isThree(curry.x, curry.y), '路线没空出来，抽到空切的射手也留在三分线外');
+  put(1, -5.9, 7.2); put(4, -5.2, 5.9); curry.stun = 0;
+  curry.r.three = 0.55;
+  force(curry, 'cut'); curry.nextCut = 0;
+  run(30);
+  assert(curry.cutUntil > G.time && game.distHoop(curry) < d0 - 1.5, '非射手的空切仍然往篮下切');
+  console.log('PASS: shooters spot up even on a cut draw when the lane is closed, posts still seal, and non-shooters still cut.');
 }
 
 {

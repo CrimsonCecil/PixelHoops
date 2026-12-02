@@ -90,7 +90,7 @@ function fixture(options = {}) {
 }
 
 {
-  const { G, T3, api, run } = fixture({ human: 0 });
+  const { G, Gm, T3, api, run } = fixture({ human: 0 });
   const T = T3.T, me = G.players[0];
   const K = (k = {}, extra = {}) => ({ [me.id]: { ...api.zeroInp(), k3: { A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, ...k }, ...extra } });
   const ready = () => {
@@ -121,26 +121,31 @@ function fixture(options = {}) {
   assert(T.pick && T.pick.h === me && T.pick.s.tm === me.tm && T.pick.called, 'LB calls a pick for the handler');
   console.log('PASS: 3V3 on-ball 2K keys: B bounce / handoff and A chest on key down, hold A give-and-go, YY alley, RB icon pass, LB pick.');
 
-  ready(); run(6, K({ A: true })); run(3, K());
-  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  // 固定一条干净的传球线，再验证接球后的无球键位；不要依赖前面用例留下的防守动作和随机数。
+  const passToMate = () => {
+    ready();
+    Gm.seed(7);
+    for (const q of G.players.filter(p => p.tm !== me.tm)) { q.y = 5; q.vy = 0; }
+    run(1, K({ A: true }, { mx: -1, my: -0.2 })); run(3, K());
+    for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  };
+  passToMate();
   const mate = T3.holder();
   assert(mate && mate.tm === me.tm && mate !== me, 'the pass is caught');
-  run(30, K());
-  if (T3.holder() === mate && !mate.action) {
-    run(2, K({ X: true }));
-    for (let i = 0; i < 10 && !mate.action; i++) run(1, K());
-    assert(mate.action && ['shot', 'layup', 'dunk'].includes(mate.action.type), 'X tells the teammate to shoot');
-  }
-  ready(); run(6, K({ A: true })); run(3, K());
-  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  mate.stun = 0.18; T.nextPass = G.time + 1;
+  run(2, K({ X: true }));
+  for (let i = 0; i < 40 && !['shot', 'layup', 'dunk'].includes(mate.action?.type); i++) run(1, K());
+  assert(['shot', 'layup', 'dunk'].includes(mate.action?.type), 'X is buffered until the teammate recovers and can shoot');
+  passToMate();
   assert(T3.holder() && T3.holder().tm === me.tm && T3.holder() !== me);
   T.pick = null;
+  const mark = G.players.find(q => q.opp === me);
+  Object.assign(mark, { x: me.x, y: me.y - 1.2, vx: 0, vy: 0 });
   run(2, K({ LB: true }));
   assert(T.pick && T.pick.h === me && T.pick.s !== me, 'LB calls a teammate screen off the ball');
   console.log('PASS: 3V3 off-ball 2K keys: X calls the shot, LB calls a screen.');
 
-  ready(); run(6, K({ A: true })); run(3, K());
-  for (let i = 0; i < 120 && !(T3.holder() && T3.holder() !== me); i++) run(1, K());
+  passToMate();
   const hb = T3.holder(), hd = G.players.find((q) => q.opp === hb);
   assert(hb && hb.tm === me.tm && hb !== me && hd);
   T.pick = null; T.nextPick = G.time + 99;

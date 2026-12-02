@@ -71,9 +71,9 @@ function rate(lvl, seeds) {
   console.log(`PASS: 电脑被包夹上篮空中分球率 低/中/高传球 = ${low.air.toFixed(0)}%/${mid.air.toFixed(0)}%/${high.air.toFixed(0)}%，接到 ${low.caught.toFixed(0)}%/${mid.caught.toFixed(0)}%/${high.caught.toFixed(0)}%。`);
 }
 {
-  // 全电脑整场：控球最好的人拿到最多弧顶发球权和持球时间
+  // 多组种子打完整场：控球最好的人拿到最多弧顶发球权和持球时间
   let chk = 0, chkTop = 0, hold = 0, holdTop = 0;
-  for (let s = 1; s <= 6; s++) {
+  for (let s = 1; s <= 16; s++) {
     const ctx = load(s * 31 + 7), PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3;
     GM.seed(s);
     T3.start({ slots: ['jerome', 'cmartin', 'brazile', 'fox', 'lendeborg', 'rodman'].map((arch) => ({ arch, role: 'cpu' })), target: 21, clock: 24, replay: false, local: -1 });

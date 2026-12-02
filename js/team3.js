@@ -77,7 +77,9 @@
     const ahead = ((d.x - h.x) * dx + (d.y - h.y) * dy) / lane;
     const attack = (h.vx * dx + h.vy * dy) / lane;
     // 平行也算被突破：防守人已不在持球人和篮筐之间、持球人又在加速冲框
-    const beaten = d.stun > 0.15 || ahead < -0.5 || dist(d, h) > 2.7 && ahead < 1 || ahead < K.t3hLevel && attack > K.t3hAtk;
+    const sideGap = Math.abs((d.x - h.x) * dy - (d.y - h.y) * dx) / lane;
+    const clearLane = attack > K.t3hAtk && ahead < K.t3hLevel + 0.7 && sideGap > 1.1;
+    const beaten = d.stun > 0.15 || ahead < -0.5 || dist(d, h) > 2.7 && ahead < 1 || ahead < K.t3hLevel && attack > K.t3hAtk || clearLane;
     if (!beaten) return;
     // 正在起跳封盖的补防人仍算可用人选，否则他一跳就被换成远端的队友，轮转全乱
     const help = [...T.marks.keys()].filter((p) => p !== d && (available(p) || previous?.h === h && previous.helper === p));
@@ -178,7 +180,7 @@
       p.nextCut = 1 + i % 3; return p;
     });
     GM.applyTeamKits(players);
-    Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, inputs: {}, request: null });
+    Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, score,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
@@ -267,6 +269,7 @@
       screen: 1.2 * (0.6 * r.str + 0.4 * t.move) ** 2 * (big ? 1.3 : 0.5) * (1 + 0.4 * bt(p, 'brick')) * (1 + 0.5 * is('pointC', 'stretch', 'lob', 'rim')),
       seal: 1.6 * Math.max(r.post || 0, r.oreb || 0) ** 2 * r.str * (big ? 1.2 : 0.3) * (1 + 0.3 * bt(p, 'chaser') + 0.25 * bt(p, 'boxout') + 0.2 * bt(p, 'dream')) * (1 + 0.5 * is('post', 'glass', 'rim'))
     };
+    if (!on && shooter(p)) { W.spot *= 1.5; W.cut *= 0.15; W.seal *= 0.45; }
     for (const k in W) W[k] *= (sty[k] || 1) * GM.K[M_K[k]];
     return W;
   }
@@ -338,6 +341,11 @@
     const S = p.m3;
     if (m === 'cut') {
       const d = defOf(p), deny = d && dist(d, p) < 1.2 && GM.distHoop(p) > 4;
+      // 射手被贴到外侧、篮下又空时才反跑；其余时候宁可留在外线接分球。
+      if (shooter(p) && p.cutUntil <= G.time && (!deny || GM.distHoop(d) < GM.distHoop(p) + 0.4 ||
+        GM.distHoop(h) < 5.2 || teams(1 - p.tm).some((q) => !q.off && GM.distHoop(q) < 2.4))) {
+        return go(p, side * 7, 12, false);
+      }
       if (G.time > p.nextCut && h.y < 9 && gap(p) > 0.6 && (deny || G.time - S.at > 0.8) && mates.every((q) => q === p || q.cutUntil <= G.time)) {
         p.nextCut = G.time + 2.6 - t.move; p.cutUntil = G.time + 1.05 + t.move * 0.55;
       }
@@ -350,7 +358,11 @@
     }
     if (m === 'move') {
       const spots = [[7, 12.1], [5.8, 7.15], [2.8, 5.2]];
-      if (G.time > S.legAt) { S.leg = (S.leg + 1 + Math.floor(A.rnd() * 2)) % 3; S.legAt = G.time + 2.4 - t.move; }
+      if (G.time > S.legAt) {
+        // 不穿过突破路线；等到下次换位再在角落、侧翼、弧顶之间选点。
+        const legs = GM.distHoop(h) < 5.2 ? 2 : 3;
+        S.leg = (S.leg + 1 + Math.floor(A.rnd() * (legs - 1))) % legs; S.legAt = G.time + 2.4 - t.move;
+      }
       const [x, y] = spots[S.leg];
       return go(p, side * x, y, dist(p, { x: side * x, y }) > 2);
     }
@@ -721,8 +733,47 @@
     }
   }
 
+  // 投篮后每队有一个主抢点的人。防守队另派一人卡最可能冲板的对手；
+  // 进攻队另外两人留接应和回防空间，只有已在内线要位的球员才跟进短板。
+  function reboundPlan() {
+    const b = G.ball;
+    if (G.phase !== 'live' || b.dead || !(b.state === 'shot' || b.state === 'loose' && b.wasShot)) return null;
+    const spot = A.rebSpot(b), pivot = b.state === 'shot' ? hoop : b;
+    const old = T.board, off = G.off, offP = teams(off).filter((p) => !p.off), defP = teams(1 - off).filter((p) => !p.off);
+    const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
+    const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb);
+    const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
+      !best || rank(p, atk) - (p === last ? 0.12 : 0) < rank(best, atk) - (best === last ? 0.12 : 0) ? p : best, null);
+    const attack = chaser(offP, true, old?.attack), defend = chaser(defP, false, old?.defend);
+    let seal, foe, min = Infinity;
+    if (defend && (b.state === 'shot' || b.z > 1.1 || b.vz > 0.3)) for (const o of offP) {
+      const len = dist(o, pivot);
+      if (len < 0.6 || dist(o, spot) > 4.5) continue;
+      const x = o.x + (pivot.x - o.x) * 0.7 / len, y = o.y + (pivot.y - o.y) * 0.7 / len;
+      for (const p of defP) {
+        if (p === defend || !ready(p) || p.z > 0.05) continue;
+        const cost = dist(p, { x, y }) + 0.4 * len - 0.65 * o.r.oreb - 0.4 * p.r.str - (old?.seal?.p === p && old.foe === o ? 0.5 : 0);
+        if (dist(p, { x, y }) < 3.5 && cost < min) { min = cost; seal = { p, x, y }; foe = o; }
+      }
+    }
+    return { spot, pivot, attack, defend, seal, foe };
+  }
+  function reboundInput(p, dt) {
+    const { spot, pivot, attack, defend, seal, foe } = T.board, b = G.ball;
+    if (p === attack || p === defend || p.tm === G.off && mOf(p) === 'seal' && dist(p, spot) < 2.2) return A.aiInput(p, dt, { noBox: true });
+    if (seal?.p === p) {
+      const o = go(p, seal.x, seal.y, true);
+      if (dist(p, pivot) < dist(foe, pivot) && A.aiBox(p, foe, pivot.x, pivot.y)) { o.a3 = true; o.sprint = false; }
+      return o;
+    }
+    if (p.tm === G.off) return go(p, (p.x < 0 || !p.x && p.id % 2 ? -1 : 1) * (shooter(p) ? 6.2 : 4.5), shooter(p) ? 8.2 : 6.2, false);
+    const m = p.opp;
+    // 弱侧兜长篮板，同时保留和外线对位人的距离。
+    return m && !m.off ? go(p, m.x * 0.75 + b.x * 0.15, m.y * 0.75 + spot.y * 0.25, false) : A.zeroInp();
+  }
   function cpu(p, h, dt) {
     if (G.phase !== 'live') return A.zeroInp();
+    if (T.board) return reboundInput(p, dt);
     if (T.handoff?.to === p) return go(p, T.handoff.h.x, T.handoff.h.y, true);
     if (T.pass?.to === p && T.pass.sx != null) return go(p, T.pass.sx, T.pass.sy, true);   // 接高吊：跑到落点
     if (T.dbl?.p === p) {
@@ -730,8 +781,12 @@
       else return go(p, h.x + (hoop.x - h.x) * 0.15, h.y + (hoop.y - h.y) * 0.15 + 0.35, true);
     }
     if (T.shootCall?.h === p) {
-      const c = T.shootCall; T.shootCall = null;
-      if (p === h && G.time < c.until && !p.action && !p.stun && !p.prev.a1) { const o = A.aiInput(p, dt); o.a1 = true; return o; }
+      const c = T.shootCall;
+      if (p !== h || G.time >= c.until) T.shootCall = null;
+      else if (!G.needClear && !p.action && !p.stun && p.cd <= 0 && p.z < 0.05 && !p.prev.a1) {
+        T.shootCall = null;
+        const o = A.aiInput(p, dt); o.a1 = true; return o;
+      }
     }
     if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
@@ -996,10 +1051,12 @@
     if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
     else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
     const current = holder();
+    T.board = reboundPlan();
+    if (T.board) { T.dbl = null; T.shootCall = null; }
     if (G.phase === 'live') pickTick(current);
     else clearPick();
     if (!A.step(G.players.map((p) => {
-      let o = pickInput(p) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
+      let o = (!T.board || p.ctrl !== 'cpu' ? pickInput(p) : null) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
       if (T.handoff?.h === p && p.ctrl !== 'cpu') {
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
