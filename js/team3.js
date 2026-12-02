@@ -467,7 +467,19 @@
     const value = dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
     return { p, value, width, risk, rolling };
   }
+  // 玩家推着左摇杆传球：传给摇杆指向（夹角最小）的队友，夹角差不到 10° 才看谁近；不推摇杆才按空位 / 投射自动选人
+  function aimTarget(from, inp) {
+    const mx = inp.mx || 0, my = inp.my || 0, a0 = Math.atan2(my, mx);
+    const mates = teams(from.tm).filter((p) => p !== from && !p.off).map((p) => {
+      const a = Math.atan2(p.y - from.y, p.x - from.x);
+      return { p, off: Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0))), d: dist(from, p) };
+    }).sort((a, b) => a.off - b.off);
+    if (!mates.length) return null;
+    const [m, n] = mates, pick = n && n.off - m.off < Math.PI / 18 && n.d < m.d ? n : m;
+    return passRead(from, pick.p, inp);
+  }
   function target(from, inp) {
+    if (inp && from.ctrl !== 'cpu' && Math.hypot(inp.mx || 0, inp.my || 0) > 0.3) { const aimed = aimTarget(from, inp); if (aimed) return aimed; }
     let best = { p: null, value: -Infinity };
     for (const p of teams(from.tm)) {
       if (p === from || p.off) continue;
