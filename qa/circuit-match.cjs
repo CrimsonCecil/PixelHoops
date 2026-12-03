@@ -14,7 +14,7 @@ for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', '
 }
 const { game, T3, circuit } = ctx.PH, G = game.G;
 game.seed(17);
-for (const i of [2, 0, 1]) {
+for (const i of [0, 1, 2]) {
   assert.ok(circuit.openPack(i));
   assert.ok(circuit.pick(i, circuit.get().packs[i][0]));
 }

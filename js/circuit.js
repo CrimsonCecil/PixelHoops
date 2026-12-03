@@ -124,7 +124,8 @@
       Array.isArray(r.losses) && r.losses.length === stages.length && r.losses.every(count) && (r.last === null || validRecord(r.last)) &&
       (r.started || !r.stage && !r.last && !r.losses.some(Boolean)) && count(r.titles) && (r.best === null || r.best && count(r.best.losses));
   }
-  const complete = (r) => r.picks.every(Boolean);
+  const nextSeat = (r) => r.picks.findIndex((k) => !k);
+  const complete = (r) => nextSeat(r) === -1;
   const coins = (r) => r.packs.filter((p) => !p).length * Number(r.legacy == null);
   const unique = (a) => new Set(a).size === a.length;
   function restore(r) {
@@ -175,7 +176,7 @@
     setupLevel = clamp(Math.round(n), LEVEL.min, LEVEL.max); return true;
   }
   function openPack(i) {
-    if (sync() || !validSlot(i) || run.started || run.picks[i]) return false;
+    if (sync() || !validSlot(i) || run.started || i !== nextSeat(run)) return false;
     if (run.packs[i]) return true;
     if (run.level == null) { run.level = level(); run.rivals = rivals(run.level); }
     const excluded = new Set([...run.rivals.flat(), ...run.packs.flat().filter(Boolean)]);
@@ -183,7 +184,7 @@
     return save();
   }
   function pick(i, k) {
-    if (sync() || !validSlot(i) || run.started || run.picks[i] || !run.packs[i]?.includes(k)) return false;
+    if (sync() || !validSlot(i) || run.started || i !== nextSeat(run) || !run.packs[i]?.includes(k)) return false;
     run.picks[i] = k; return save();
   }
   function reset() {
@@ -216,5 +217,5 @@
     } else run.losses[i]++;
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, complete, openPack, pick, reset, begin, finish };
+  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish };
 })();

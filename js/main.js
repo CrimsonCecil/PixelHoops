@@ -2535,7 +2535,8 @@
   // ---------- 手柄菜单导航 ----------
   const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
-  const navPri = (root) => root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
+  const navPri = (root) => root.id === 'cc-draft-dialog' ? root.querySelector('[data-cc-main]') :
+    root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
     root.id === 'pause' && setV === 'main' ? navList(root)[0] :
     Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
   const trainPanelOn = () => screen === 'play' && G.mode === 'train' && panelOpen && !paused && !G.replay && !$('train').classList.contains('hidden');
@@ -2544,6 +2545,7 @@
     if (!$('replay-name').classList.contains('hidden')) return $('replay-name');
     if (TUI && TUI.isOpen()) return $('tune');
     if (camOpen && !$('campanel').classList.contains('hidden')) return $('campanel');
+    if ($('cc-draft-dialog')?.open) return $('cc-draft-dialog');
     for (const id of ['help', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
     return trainPanelOn() ? $('train') : null;
   }
@@ -2578,7 +2580,11 @@
     el.value = v; el.dispatchEvent(new Event('input', { bubbles: true }));
     clearTimeout(adj.timer); adj.timer = setTimeout(() => el.dispatchEvent(new Event('change', { bubbles: true })), 260);
   }
-  function navSet(root, el, s = 0) { clearPf(CUR[s]); el.classList.add(CUR[s]); el.scrollIntoView({ block: 'nearest' }); if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); }
+  function navSet(root, el, s = 0) {
+    clearPf(CUR[s]); el.classList.add(CUR[s]); el.scrollIntoView({ block: 'nearest' });
+    if (root.id === 'cc-draft-dialog') el.focus({ preventScroll: true });
+    if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  }
   // 面板被重建（切页签 / 选项）后，焦点落回原来的位置
   function navRefocus(root, list, idx, b, s = 0) {
     const r2 = navRoot(); if (r2 !== root) return;
@@ -2779,7 +2785,7 @@
         if (a) navClick(1); else if (st) startMatch(false);
       }
     }
-    if (root && (root.id === 'pause' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) {
+    if (root && (root.id === 'pause' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
       const focused = document.activeElement;
       if ((ok || pa || up || dn || lf || rt) && root.contains(focused) && focused.matches(NAV_SEL) && focused.id !== 'room-code' && focused.offsetParent !== null && !root.querySelector('.pf')) navSet(root, focused);

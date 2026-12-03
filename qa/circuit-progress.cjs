@@ -16,17 +16,20 @@ let engine = load(disk), C = engine.circuit;
 const courts = new Set(['arena', ...engine.COURTS.list.map(s => s.id)]);
 const arch = engine.game.ARCH, picks = Array(3);
 const draw = (c) => {
-  for (const i of [2, 0, 1]) {
+  for (const i of [0, 1, 2]) {
     assert.ok(c.openPack(i));
     assert.ok(c.pick(i, c.get().packs[i][0]));
   }
 };
 assert.equal(C.begin(), null, 'no starting with an empty lineup');
 assert.equal(C.openPack(3), false);
+assert.equal(C.openPack(1), false, 'cannot skip a seat');
 assert.equal(C.coins(C.get()), 3);
-for (const i of [2, 0, 1]) {
+for (const i of [0, 1, 2]) {
+  assert.equal(C.nextSeat(C.get()), i);
   assert.ok(C.openPack(i));
   const paid = C.get(), pack = paid.packs[i];
+  if (i < 2) assert.equal(C.openPack(i + 1), false, 'cannot open the next pack before signing this seat');
   assert.equal(pack.length, 5);
   assert.ok(pack.every(k => C.roles[i].pos.test(arch[k].pos)));
   assert.equal(C.pick(i, paid.rivals[0][0]), false, 'cannot sign a player outside the pack');
@@ -36,9 +39,11 @@ for (const i of [2, 0, 1]) {
   picks[i] = pack[2];
   assert.ok(C.pick(i, picks[i]));
   assert.equal(C.pick(i, pack[0]), false, 'a signed seat stays locked');
-  assert.equal(C.begin() === null, i !== 1, 'can only start after all three sign');
+  assert.equal(C.begin() === null, i !== 2, 'can only start after all three sign');
 }
 assert.equal(C.coins(C.get()), 0);
+assert.equal(C.nextSeat(C.get()), -1);
+const ordered = C.get();
 const roster = C.get().rivals.flat().concat(C.get().packs.flat());
 assert.equal(new Set(roster).size, 30, 'no duplicate offer and no mirror opponent in any matchup');
 for (const [i, s] of C.stages.entries()) {
@@ -99,6 +104,19 @@ assert.equal(cfg.target, 21, 'legacy saves resume with the new rules');
 assert.ok(old.finish(0, [cfg.target, 2]).win);
 assert.equal(load(disk).circuit.get().stage, 2);
 
+// 旧试玩版允许先开后面的席位，续选时保留牌面和已签的人。
+let oldDraftSave = JSON.stringify({ ...ordered, started: false, packs: [null, ordered.packs[1], ordered.packs[2]], picks: [null, null, ordered.picks[2]] });
+const resumed = load({ getItem: () => oldDraftSave, setItem: (_, raw) => { oldDraftSave = raw; } }).circuit;
+assert.equal(resumed.nextSeat(resumed.get()), 0);
+assert.equal(resumed.coins(resumed.get()), 1);
+assert.ok(resumed.openPack(0) && resumed.pick(0, resumed.get().packs[0][0]));
+assert.equal(resumed.nextSeat(resumed.get()), 1);
+assert.ok(resumed.openPack(1));
+assert.deepEqual([...resumed.get().packs[1]], [...ordered.packs[1]]);
+assert.equal(resumed.coins(resumed.get()), 0);
+assert.ok(resumed.pick(1, ordered.picks[1]) && resumed.complete(resumed.get()));
+assert.equal(resumed.get().picks[2], ordered.picks[2]);
+
 let tierSave = null;
 const strength = load({ getItem: () => tierSave, setItem: (_, raw) => { tierSave = raw; } }), D = strength.circuit;
 const ovr = ks => ks.reduce((n, k) => n + arch[k].ovr, 0) / ks.length;
@@ -107,10 +125,10 @@ function tier(n) {
   strength.TUNE.set(D.strength.key, n);
   assert.equal(D.level(), n);
   const scouting = D.stages.map((_, i) => D.scout(D.get(), i).rivals);
-  D.openPack(1);
+  assert.ok(D.openPack(0));
   assert.equal(D.setLevel(n + 1), false);
   strength.TUNE.set(D.strength.key, n === 72 ? 94 : 72);
-  D.openPack(0); D.openPack(2);
+  draw(D);
   const s = D.get();
   assert.equal(s.level, n);
   assert.equal(JSON.stringify(s.rivals), JSON.stringify(scouting));
