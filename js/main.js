@@ -568,7 +568,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -2239,7 +2239,7 @@
       const passing = t3 && local && off ? offBall ? hasPad
         ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
         : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
-        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（按住 = 外弹）'
+        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（射手优先外弹）'
         : '　<b>K</b> 传球　<b>按住 K</b> 传切　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
       const alleyHelp = t3 ? '　空接接球自动终结' : '';
       const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
@@ -3099,9 +3099,24 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
+  let heardPick = '';
+  function playPickAsk() {
+    if (paused) return;
+    const ask = screen === 'play' && !G.intro && PH.T3.pickAskFor(G);
+    if (!ask) { heardPick = ''; return; }
+    const id = ask.from + ':' + ask.to + ':' + ask.at;
+    if (id === heardPick) return;
+    heardPick = id;
+    const valid = () => {
+      const c = !paused && screen === 'play' && PH.T3.pickAskFor(G);
+      return c?.at === ask.at && c.from === ask.from && c.to === ask.to;
+    };
+    if (!PH.audio.pickVoice(G.players[ask.from].arch.key, ask.kind, valid)) PH.audio.play('call');
+  }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
+    playPickAsk();
     musicPick();
     updateNetstat(false);
     if (aiOn && !aiAllowed()) aiSet(false);

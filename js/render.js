@@ -2053,10 +2053,18 @@
   }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
-  function callIcon(hp, ring) {
+  function callIcon(hp, ring, pick) {
     const cx = Math.round(hp.x) - 4, y = Math.round(hp.y - hp.s * 0.75) - CALL_ICON.length - (ring ? 8 : 1);
     const px = (col, grow) => { ctx.fillStyle = col; CALL_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (grow ? row[i] !== '.' : row[i] === (col === '#ff8a3c' ? '+' : '#')) ctx.fillRect(cx + i - grow, y + j - grow, 1 + 2 * grow, 1 + 2 * grow); }); };
     px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
+    if (pick) {
+      const text = pick === 'pop' ? '外弹要球' : '顺下要球';
+      ctx.save(); ctx.font = "12px 'Fusion Pixel 12px Proportional SC', monospace";
+      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
+      const x = Math.max(25, Math.min(W - 25, Math.round(hp.x))), top = Math.max(15, y - 2);
+      ctx.strokeStyle = '#15101f'; ctx.strokeText(text, x, top);
+      ctx.fillStyle = pick === 'pop' ? '#91ddff' : '#ffe298'; ctx.fillText(text, x, top); ctx.restore();
+    }
   }
   function drawMeter(pl, hp) {
     const a = pl.action; if (!a || !a.meter || a.alley) return;
@@ -2611,7 +2619,10 @@
     if (!courtside) drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
-    if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false);
+    if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) {
+      const ask = PH.T3?.pickAskFor(G);
+      for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, ask?.from === p.id && ask.kind);
+    }
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
