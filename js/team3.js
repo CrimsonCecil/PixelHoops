@@ -1268,7 +1268,7 @@
       if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt)) return;
+    }), dt, T.pass?.to)) return;
     A.trackReplay();
     if (G.replay) return;
     if (G.phase === 'check' || G.phase === 'dead') {
@@ -1293,7 +1293,7 @@
       if (y !== c.y) { c.y = y; c.vy = 0; }
     }
     if (ballCarrier && !shooting(ballCarrier)) {
-      if (Math.abs(ballCarrier.x) > 7.5 || ballCarrier.y < 0 || ballCarrier.y > 14) { lost(ballCarrier, '踩线出界'); return; }
+      if (A.outsideCourt(ballCarrier)) { lost(ballCarrier, '踩线出界'); return; }
       if (G.needClear && arc(ballCarrier.x, ballCarrier.y)) { G.needClear = false; G.illId = -1; G.clearOk = G.time; A.float('可以进攻', ballCarrier, '#7dff8a', 1); }
     }
     if (T.clock) {
