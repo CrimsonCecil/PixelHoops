@@ -26,14 +26,14 @@ function stage(seed, set, human) {
 const OFF = { t3oCS: 0, t3oCutV: 0 };
 
 {
-  // 玩家把球传给底角的射手，防守人离他 1.5 米：新逻辑接球半秒内不运球直接出手；设 0 后先拿稳
-  const shoot = (set) => {
+  // 同一记传向底角的球：有一步半距离的正面防守不算空位，真正漏掉射手时仍要果断出手。
+  const shoot = (set, tight) => {
     const { G, T3, A, P, put, marker, run } = stage(5, set, 0);
     const h = P[0], sh = P[1], other = P[2];
     sh.r.three = 0.9; sh.tendency.shot = 0.6;
     put(0, 0, 5.2); put(1, 6.9, 12); put(2, -5.9, 7.2);
     put(marker(h).id, 0, 7); put(marker(other).id, -5.2, 8.2);
-    const d = marker(sh); d.ctrl = 'p1'; put(d.id, 5.5, 11.4);   // 盯射手的人站着不动
+    const d = marker(sh); d.ctrl = 'p1'; put(d.id, tight ? 5.5 : 3.5, 11.4);
     G.ball.x = h.x; G.ball.y = h.y;
     let pass = null;
     for (let i = 0; i < 40 && !pass; i++) { run(1 / 60, { 0: { ...A.zeroInp(), mx: i > 2 ? 0.71 : 0, my: i > 2 ? 0.7 : 0, pass: i > 2 && i < 6 } }); pass = T3.T.pass; }
@@ -50,7 +50,9 @@ const OFF = { t3oCS: 0, t3oCutV: 0 };
   };
   const on = shoot(), off = shoot(OFF);
   assert(on != null && on <= 0.5, '射手接球半秒内出手：' + on);
-  assert(off == null, 't3oCS = 0 时接球 0.6 秒内不出手：' + off);
+  assert.equal(shoot({}, true), null, '原来会抢投的正面防守下不再起手');
+  assert(off == null || off - on > 0.25, '关闭快投后回到常规持球节奏：' + off);
+  assert.equal(shoot(OFF, true), null, '原版开关关闭时同样不抢投半空位');
   console.log(`PASS: 空位射手接球 ${on.toFixed(2)} 秒就出手；t3oCS = 0 回到先拿稳再决定。`);
 }
 {

@@ -87,7 +87,13 @@ function fixture(five = false) {
       const cpu = reset(seed, true); api.alleyFinish(cpu, 0.95);
       assert.equal(cpu.finish.grade, grade); assert.equal(cpu.finish.error, error, 'human and CPU use identical seeded grading');
     }
-    for (let i = 0; i < 240 && !G.lastShot; i++) api.step(G.players.map(() => api.zeroInp()), 1 / 60);
+    // 低控球者还可能在自动收球阶段自己掉球。只接受游戏实际产生的掉球事件，仍然不能一直拿着球不结束。
+    let fumbled = false;
+    for (let i = 0; i < 240 && !G.lastShot && !fumbled; i++) {
+      api.step(G.players.map(() => api.zeroInp()), 1 / 60);
+      fumbled = G.ball.state === 'loose' && G.ball.poke?.self && G.ball.poke.from === p.id;
+    }
+    if (fumbled) { assert.equal(mode, 'low'); continue; }
     assert(G.lastShot, 'automatic layup/dunk must complete without input');
     assert.equal(G.lastShot.e, null, 'automatic grades must not be published as player release errors');
     assert(!/很早|稍早|很晚|稍晚|完美|松手|绿区/.test(G.lastShot.tl + G.lastShot.reason));

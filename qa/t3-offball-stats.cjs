@@ -14,7 +14,7 @@ const profile = opt.profile ? JSON.parse(fs.readFileSync(opt.profile, 'utf8')) :
 const SET = {};
 if (typeof opt.set === 'string') for (const kv of opt.set.split(',')) { const [k, v] = kv.split('='); SET[k] = +v; }
 
-const SRC = ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'team3'].map((n) => ({ n, code: fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8') }));
+const SRC = ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3'].map((n) => ({ n, code: fs.readFileSync(path.join(ROOT, 'js', n + '.js'), 'utf8') }));
 function load(seed) {
   let s = seed >>> 0;
   const math = Object.create(Math); math.random = () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296);
@@ -34,7 +34,7 @@ const GROUP = { sniper: '射手', threeD: '射手', stretch: '射手', slasher: 
 // 口径：「空位」= 出手时的干扰值（比赛自己算的 contest）低于 0.2；「接球就投」= 接到传球后 1.6 秒内出手
 const OPEN = 0.2, CS_T = 1.6, DT = 1 / 60;
 const zero = () => ({ games: 0, sec: 0, pts: 0, fga: 0, fgm: 0, ast: 0, tov: 0, stl: 0, blk: 0, pass: 0, air: 0,
-  z: { three: [0, 0, 0], mid: [0, 0, 0], rim: [0, 0, 0] }, cs: 0, csOpen: 0, csMade: 0, open: 0, forced: 0, forcedMissOpen: 0,
+  z: { three: [0, 0, 0], mid: [0, 0, 0], rim: [0, 0, 0] }, cs: 0, csOpen: 0, csMade: 0, csJump: 0, csJumpOpen: 0, csJumpTight: 0, open: 0, forced: 0, forcedMissOpen: 0,
   cuts: 0, passCut: 0, picks: 0, pickOff: 0, pickHit: 0, passRoll: 0, passCurl: 0, calls: 0, callAns: 0,
   offT: 0, offStill: 0, offClose: 0, pairT: 0, offLane: 0, turns: 0, retarget: 0, grp: {},
   // 归因：每次接球按「接球时空不空、是不是自己的好位置」分组，记接下来做了什么；另记「线外射手空着」的窗口有多少被喂到
@@ -123,6 +123,7 @@ function play(seed, S) {
     const g = gs(s.p), made = s.L.made ? 1 : 0;
     S.fga++; S.fgm += made; S.z[s.zone][0]++; S.z[s.zone][1] += made; if (s.open) { S.open++; S.z[s.zone][2]++; }
     if (s.cs) { S.cs++; S.csMade += made; if (s.open) S.csOpen++; }
+    if (s.cs && (s.L.zone === 'mid' || s.L.zone === 'three')) { S.csJump++; if (s.open) S.csJumpOpen++; if (s.L.contest >= 0.5) S.csJumpTight++; }
     g.fga++; g[s.zone]++; g.made += made; if (s.cs) g.cs++; if (s.open) g.open++;
   }
   S.games++; S.sec += G.time; S.pts += G.score[0] + G.score[1];
@@ -139,6 +140,7 @@ function report(S) {
     '三分出手占比%': pct(S.z.three[0], S.fga), '中距离占比%': pct(S.z.mid[0], S.fga), '篮下占比%': pct(S.z.rim[0], S.fga),
     '三分命中率%': pct(S.z.three[1], S.z.three[0]), '中距离命中率%': pct(S.z.mid[1], S.z.mid[0]), '篮下命中率%': pct(S.z.rim[1], S.z.rim[0]),
     '空位出手占比%': pct(S.open, S.fga), '接球就投占出手%': pct(S.cs, S.fga), '空位接球就投占出手%': pct(S.csOpen, S.fga), '接球就投空位%': pct(S.csOpen, S.cs), '接球就投命中率%': pct(S.csMade, S.cs),
+    接球后快速跳投总数: S.csJump, 其中空位: S.csJumpOpen, 其中重防: S.csJumpTight, '快速跳投空位%': pct(S.csJumpOpen, S.csJump),
     '强投时队友空着%': pct(S.forcedMissOpen, S.forced),
     每场空切: r(S.cuts / g, 1), '空切拿到传球%': pct(S.passCut, S.cuts),
     每场掩护: r(S.picks / g, 2), '掩护卡到人%': pct(S.pickHit, S.picks), 每场无球掩护: r(S.pickOff / g, 2), 每场喂顺下外弹: r(S.passRoll / g, 2), 每场喂绕掩护: r(S.passCurl / g, 2),
