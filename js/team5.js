@@ -753,6 +753,7 @@
   function setCtl(p, why) {
     if (!p || T.hum < 0 || p.tm !== T.hum) return;
     if (T.ctl === p) return;
+    T.padX = {};   // 新的人控球员不继承上一位的投篮 / 终结判定
     if (T.ctl) { T.ctl.ctrl = 'cpu'; T.ctl.ring = false; T.ctl.charge = false; }
     T.ctl = p; p.ctrl = 'p1'; p.ring = true; p.ai.om = null;
     if (why === 'manual') T.cnt.switches++; else if (why === 'icon') T.cnt.iconS++; else if (why === 'auto') T.cnt.autoSw++;
@@ -1550,8 +1551,7 @@
           else if (c.k === 'pass' && !E.A) { qPass(p, null, 'chest', false, L); return o; }
         }
       }
-      // 2K：RT + X 突破中 = 扣篮（1V1 的扣篮键 a2）
-      if (X && R.RT && dHoop(p) < 6.5 && p.speed > 2.5) { o.a2 = true; o.a1 = false; }
+      o.padFin = X && R.RT;
       p.f5.rsOn = rsM >= 0.5 || !!p.f5.rsOn && rsM >= 0.3;   // 回差：推过 0.5 才算推，回到 0.3 以下才算松
       if (p.f5.rsOn) { o.a3 = o.rs = true; o.dx = RS.x / rsM; o.dy = RS.y / rsM; o.rsM = rsM; }
       if (R.hesi) o.a3 = o.hesi = true;
@@ -2679,7 +2679,11 @@
     if (T.phase === 'live' || T.phase === 'inb') { defTick(); playTick(); assignOpps(); }
     T.passTgt = null;
     const ctl0 = T.ctl;   // V4.1 本帧开头快照控制人：传球当帧切到接球人时，接球人不会再用同一个按键边沿跑一遍 humanInp
-    const inps = ps().map((p) => (p === ctl0 && T.hum >= 0 && T.phase !== 'over' && T.phase !== 'qbreak' && !(T.phase === 'dead' && T.next && T.next.by === p) ? humanInp(p) : cpuInp(p, dt)));   // V3.9l 死球时发球人（哪怕是用户正控制的人）自动走去捡球 / 发球点
+    const inps = ps().map((p) => {
+      // 死球时发球人（哪怕是用户正控制的人）自动走去捡球 / 发球点
+      if (p !== ctl0 || T.hum < 0 || T.phase === 'over' || T.phase === 'qbreak' || (T.phase === 'dead' && T.next && T.next.by === p)) return cpuInp(p, dt);
+      return PH.game.padHold(T.padX, p, humanInp(p));
+    });
     if (T.phase !== 'live' && T.phase !== 'inb') T.icon = false;
     // V3.9h 死球 / 发球阶段不瞬移：身体碰撞的分离推挤也限制在跑速以内（每帧位移 ≤ 9.5 米/秒 × dt）
     const dz = T.phase === 'dead' || T.phase === 'inb', p0 = dz ? ps().map((p) => [p.x, p.y]) : null;
