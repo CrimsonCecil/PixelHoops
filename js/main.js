@@ -3018,13 +3018,14 @@
       if (courtSeen !== key) {
         courtSeen = key; courtLast = c; courtSpeaker = speaker; PH.audio.stopCourtVo();
         const line = $('court-line'), wave = $('court-call').querySelector('.court-wave');
-        line.textContent = COURT_LINES[kind]; wave.style.visibility = 'hidden';
+          line.textContent = PH.courtText?.(speaker, kind) || COURT_LINES[kind]; wave.style.visibility = 'hidden';
         const clock = screen === 'play5' ? T5.T : G;
         PH.audio.courtVoice(speaker, kind, () => {
           const live = localCourtCall();
           return courtSeen === key && live?.id === c.id && live.at === c.at && G.players[live.from]?.arch.key === speaker && clock.time - c.at < 0.55;
         }, (text, ended) => {
-          line.textContent = text; wave.style.visibility = 'visible';
+            if (line.textContent !== text) line.textContent = text;
+            wave.style.visibility = 'visible';
           ended.then(() => { if (courtSeen === key) wave.style.visibility = 'hidden'; });
         });
       }

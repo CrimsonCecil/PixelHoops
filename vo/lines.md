@@ -21,12 +21,12 @@ API 请求间隔至少 8 秒；每分钟限额按 retryDelay 重试，每日限�
 
 选角取 `vo/manifest.json → voices[球员键].voice`，导演提示和逐句台词在 `qa/court-cast.json`。314 名球员沿用 16 种预设音色；一名球员一个跑位包，使用自己的措辞、断句和节奏，不克隆运动员本人的声音。九种常规配合和“我来挡 / 我外弹”两种挡拆配合均有稿件。
 
-1. 先看生成计划，不调用模型：`py -3 qa/generate-court-voices.py --keys lebron curry reaves --dry-run`。全阵容用 `--all --dry-run`。
+1. 修改录音稿后，用 `node qa/build-court-captions.cjs` 更新游戏字幕。先看生成计划，不调用模型：`py -3 qa/generate-court-voices.py --keys lebron curry reaves --dry-run`。全阵容用 `--all --dry-run`。
 2. 在已经绑定 `GEMINI_API_KEY` 的执行环境中，去掉 `--dry-run` 即可录制这批球员。跑位只用 `gemini-2.5-flash-preview-tts`，不与 Pro、系统 TTS 或别人的录音混用。每句单独请求；相同选角、剧本和 take 复用仓库外的原始缓存。已有全部缓存的机器可以加 `--cache-only` 离线打包。
 3. 试听时对照录音和字幕，检查队友是在喊“我切”还是让玩家切、口令是否清楚、开头是否拖拍。单句需要重录时，例如 `py -3 qa/generate-court-voices.py --keys lebron --retake-kind roll --take 1`。试听合格后连同分包和索引一起提交。
 4. 查看实际库存用 `node qa/court-readiness.cjs --status`；验收这批用 `node qa/court-readiness.cjs --keys lebron curry reaves`。无参数要求全员有完整分包，未录全会返回失败。写好剧本和 dry-run 都不算已录制。
 
-游戏只认 `vo/court/manifest.json` 已登记的球员和口令，按实际说话人的分包取帧。语音真正开始时才使用该 take 的字幕并显示声纹；缺录或静音只保留战术文字与落点。更新某人的跑位包不改他的既有开场、进球配音。
+游戏根据发话球员显示该句配音稿；只有 `vo/court/manifest.json` 登记的本球员、本意图才播放。音频真正开始时显示声纹；缺录或静音仍可看到同一句字幕和落点。更新某人的跑位包不改他的既有开场、进球配音。
 
 ## 特雷西·麦克格雷迪（tmac，音色 charon）
 

@@ -76,14 +76,22 @@ function harness(index, gateDecode = false) {
   return { ctx, a: ctx.PH.audio, heard, reads, decodes, release: () => release(), advance: () => { now += 10000; } };
 }
 
-// 用实际 HUD 函数同时验证姓名/字幕/波形、两种比赛的说话者，以及没录到/静音时仍能看到的默认战术字样。
+// 用实际 HUD 和发货的字幕字典验证姓名、台词、波形；不依赖录音存在或开启。
 async function hud(index, screen) {
-  const { a, ctx, heard, reads } = harness(index), nodes = {}, wave = { style: {} };
+  const { a, ctx, heard, reads } = harness(index), nodes = {}, wave = { style: {} }, captions = [];
+  vm.runInContext(read('js/courttext.js').toString(), ctx);
+  const cast = json('qa/court-cast.json').players, own = index.voices.curry;
+  if (own) {
+    // 此样本实际说的是测试中的旧录音；只把它的真实字幕也放入测试字典，验证声音接上时不重复刷字。
+    const lookup = ctx.PH.courtText;
+    ctx.PH.courtText = (key, kind) => key === 'curry' && kind === 'screen' ? own.lines.screen.t : lookup(key, kind);
+  }
   const G = { phase: 'live', mode: 't3', time: 5, players: ['reaves', 'curry', 'lebron'].map((key, id) => ({
     id, arch: { key, name: key }, tm: 0, ctrl: id ? 'cpu' : 'p1'
   })), ball: { state: 'held', holder: 0 } };
   const T = { phase: 'live', time: 5, ctl: G.players[0] }, state = screen === 'play5' ? T : G;
   const $ = (id) => nodes[id] ||= { querySelector: () => wave };
+  nodes['court-line'] = { set textContent(s) { captions.push(s); }, get textContent() { return captions.at(-1); } };
   Object.assign(ctx, { $, show(id, on) { $(id).visible = on; }, portrait() {}, screen, paused: false, aiOn: false,
     document: { hidden: false }, room: { active: false }, G, localSlot: 0, T5: { T } });
   Object.assign(ctx.PH, { tapeView: { open: false }, render5: { rpl: { on: false } }, frontend: {} });
@@ -95,23 +103,33 @@ async function hud(index, screen) {
     state.courtCall = { id: ++id, from, to: 0, kind, voice, at: 5, until: 6.5, holder: 0 };
     return render();
   }
-  call(1, 'screen'); await tick();
-  const own = index.voices.curry;
+  const firstText = own ? own.lines.screen.t : cast.curry.lines.screen;
+  call(1, 'screen');
+  assert.deepEqual(captions, [firstText], 'first HUD frame uses the speaking player’s script');
+  await tick();
   assert.equal($('court-name').textContent, 'curry');
-  assert.equal($('court-line').textContent, own ? own.lines.screen.t : '掩护到了！');
+  assert.deepEqual(captions, [firstText], 'no transient generic text or repeated announcement when sound starts');
   assert.equal(wave.style.visibility, own ? 'visible' : 'hidden');
   assert.equal(render().audible, !!own); assert(!Object.hasOwn(state.courtCall, 'audible'), 'never replicate local audio state');
   if (own) {
-    const first = heard.at(-1); call(2, 'screen', 'pickComing'); first.onended(); await tick();
+    const first = heard.at(-1); call(2, 'screen', 'pickComing');
+    assert.equal($('court-line').textContent, cast.lebron.lines.pickComing);
+    first.onended(); await tick();
     assert(first.stopped); assert.equal($('court-name').textContent, 'lebron');
     assert.equal($('court-line').textContent, index.voices.lebron.lines.pickComing.t); assert.equal(wave.style.visibility, 'visible');
     heard.at(-1).onended(); await tick(); assert.equal(wave.style.visibility, 'hidden'); assert.equal(render().audible, false);
     a.setCall(false); call(2, 'pop'); await tick();
-    assert.equal($('court-line').textContent, '我拉到外线！'); assert.equal(wave.style.visibility, 'hidden'); assert.equal(heard.length, 2);
+    assert.equal($('court-line').textContent, cast.lebron.lines.pop); assert.equal(wave.style.visibility, 'hidden'); assert.equal(heard.length, 2);
     a.setCall(true); call(1, 'cut'); G.players[1].arch = { key: 'lebron', name: 'lebron' };
     assert.equal(render(), null); await tick(); assert.equal(heard.length, 2, '5V5 slot reuse must not play the departed or substitute player');
   } else {
     assert.deepEqual(heard, []); assert(!reads.some((f) => f.endsWith('.mp3')), 'no generic fallback fetch');
+    a.setCall(false); call(2, 'screen'); await tick();
+    assert.equal($('court-line').textContent, cast.lebron.lines.screen); assert.equal(render().audible, false);
+    assert.notEqual($('court-line').textContent, firstText, 'same tactical event, different speakers');
+    G.players[2].arch = { key: 'unregistered', name: '?' }; call(2, 'screen'); await tick();
+    assert.equal($('court-line').textContent, '掩护到了！', 'unknown actor still gets a plain tactical subtitle');
+    assert.deepEqual(heard, []);
   }
   state.time = 7; vm.runInContext('courtMessage()', ctx); assert.equal($('court-call').visible, false);
 }

@@ -5,13 +5,18 @@ const root = path.join(__dirname, '..'), json = (file) => JSON.parse(fs.readFile
 const actors = json('vo/manifest.json').voices, cast = json('qa/court-cast.json').players, disk = json('vo/court/manifest.json');
 const kinds = 'cut screen open seal roll corner goCut goCorner useScreen pickComing pop'.split(' ').sort();
 const roster = Object.keys(actors).sort(), recorded = new Set(), hashes = new Set();
+const ui = { window: {} };
+require('node:vm').runInNewContext(fs.readFileSync(path.join(root, 'js/courttext.js'), 'utf8'), ui);
 assert.deepEqual(Object.keys(cast).sort(), roster, '配音稿须覆盖球员清单');
 assert.equal(disk.model, 'gemini-2.5-flash-preview-tts');
 for (const key of roster) {
   const role = cast[key];
   assert(role.style.trim(), key + ' 缺口吻');
   assert.deepEqual(Object.keys(role.lines).sort(), kinds, key + ' 缺战术意图');
-  for (const text of Object.values(role.lines)) assert(typeof text === 'string' && text.trim(), key + ' 缺台词');
+  for (const [kind, text] of Object.entries(role.lines)) {
+    assert(typeof text === 'string' && text.trim(), key + ' 缺台词');
+    assert.equal(ui.window.PH.courtText(key, kind), text, key + '/' + kind + ' 需同步游戏字幕');
+  }
 }
 for (const [key, item] of Object.entries(disk.voices)) {
   assert(Object.hasOwn(actors, key) && /^[a-z0-9]+$/.test(key));
