@@ -9,9 +9,12 @@
   const LEVEL = Object.freeze({ key: 'circuitOvr', min: 72, max: 94, base: 86 });
   const RULES = Object.freeze({ target: 21, clock: 24, lead: 2 }); // 普通 3V3 的默认赛制。
   const ROLES = [
-    { name: '持球手', note: '发起进攻、组织传切', stats: [['hnd', '控球'], ['three', '三分'], ['spd', '速度']], pos: /后卫/ },
-    { name: '侧翼', note: '接球得分、追防补位', stats: [['three', '三分'], ['lay', '上篮'], ['def', '外防']], pos: /前锋|得分后卫|^后卫$/ },
-    { name: '内线', note: '挡拆顺下、护筐收板', stats: [['dunk', '跑扣'], ['dreb', '篮板'], ['blk', '盖帽']], pos: /中锋|大前锋/ },
+    { name: '持球手', note: '发起进攻、组织传切', pos: /后卫/,
+      stats: [['hnd', '控球'], ['pac', '传球'], ['three', '三分'], ['mid', '中投'], ['lay', '上篮'], ['spd', '速度'], ['def', '外防'], ['stl', '抢断']] },
+    { name: '侧翼', note: '接球得分、追防补位', pos: /前锋|得分后卫|^后卫$/,
+      stats: [['three', '三分'], ['mid', '中投'], ['lay', '上篮'], ['dunk', '跑扣'], ['def', '外防'], ['stl', '抢断'], ['spd', '速度'], ['hnd', '控球']] },
+    { name: '内线', note: '挡拆顺下、护筐收板', pos: /中锋|大前锋/,
+      stats: [['dunk', '跑扣'], ['sdunk', '站扣'], ['oreb', '前板'], ['dreb', '后板'], ['intD', '内防'], ['blk', '盖帽'], ['str', '力量'], ['three', '三分']] },
   ];
   const PACK = [-4, 0, 4]; // 三张卡有总评落差，也各有位置强项。
   const SLOTS = ROLES.length;

@@ -184,10 +184,16 @@
   }
   function draftCard(k, i, role) {
     const a = rid(k), selected = k === choice;
-    return '<button type="button" class="cc-draft-card" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
-      (i === 0 && !choice ? ' data-cc-main' : '') + '><span class="cc-card-top"><span><b>' + a.ovr + '</b> OVR</span><small>' + esc(a.pos) + '</small></span>' +
-      '<canvas data-draft-face="' + esc(k) + '" width="136" height="142" aria-hidden="true"></canvas><span class="cc-card-info"><b>' + esc(a.name) + '</b>' +
-      '<span class="cc-card-stats">' + role.stats.map(([f, label]) => '<span><small>' + label + '</small><strong>' + Math.round((a[f] ?? 0.5) * 99) + '</strong></span>').join('') + '</span></span></button>';
+    const stats = role.stats.map(([f, label]) => {
+      // 传球用局内 3V3 的准度，其余用选人页的基础能力。
+      const v = f === 'pac' ? Math.round(PH.game.t5.passTend({ arch: a }).accuracy * 100) : Number.isFinite(a[f]) ? Math.round(a[f] * 99) : null;
+      return '<span class="' + (v == null ? '' : PH.vcl(v)) + '"><small>' + label + '</small><strong>' + (v ?? '—') + '</strong></span>';
+    }).join('');
+    return '<div class="cc-draft-card"><button type="button" class="cc-card-select" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
+      (i === 0 && !choice ? ' data-cc-main' : '') + '><span class="cc-card-top"><span class="' + PH.vcl(a.ovr) + '"><b>' + a.ovr + '</b> OVR</span><small>' + esc(a.pos) + '</small></span>' +
+      '<span class="cc-card-art"><canvas data-draft-face="' + esc(k) + '" width="180" height="208" aria-hidden="true"></canvas></span>' +
+      '<span class="cc-card-info"><b title="' + esc(a.full) + '">' + esc(a.name) + '</b><span class="cc-card-stats">' + stats + '</span></span></button>' +
+      '<button type="button" class="cc-card-detail" data-draft-detail="' + esc(k) + '" aria-label="查看' + esc(a.name) + '详情" aria-haspopup="dialog">详情 <span aria-hidden="true">↗</span></button></div>';
   }
   function draftWallet(s) {
     return '<span class="cc-wallet" data-testid="circuit-wallet">' + icon('token') + '<span>街区代币</span><b>' + data().coins(s) + '</b></span>';
@@ -299,6 +305,10 @@
       else if (b.dataset.action === 'current') { archive = s.stage === 5; index = Math.min(s.stage, 4); focus = '[data-cc-main]'; }
       else if (b.hasAttribute('data-draft-open')) return advanceDraft(pad);
       else if (b.hasAttribute('data-draft-close')) { pack = -1; choice = null; focus = '[data-draft-open]'; }
+      else if (b.hasAttribute('data-draft-detail') && s.packs[pack]?.includes(b.dataset.draftDetail) && !s.picks[pack]) {
+        PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + C.roles[pack].name, b);
+        return;
+      }
       else if (b.hasAttribute('data-draft-card') && s.packs[pack]?.includes(b.dataset.draftCard) && !s.picks[pack]) {
         choice = b.dataset.draftCard;
         const dialog = b.closest('.cc-draft-dialog'), sign = dialog.querySelector('[data-draft-sign]');
