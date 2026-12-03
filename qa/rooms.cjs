@@ -95,6 +95,19 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   }
   console.log('PASS: stalled guest times out via timer or background-page resume');
 
+  {
+    const g = client({ rtc: true });
+    await g.open(false, 't3'); g.time(9500); g.sockets[0].opened(); g.sockets[0].receive({ type: 'relay-ready' });
+    g.time(10800); g.sockets[0].receive({ type: 'rtc', kind: 'offer', direct: true, sdp: { type: 'offer', sdp: 'o' } });
+    await new Promise(r => setImmediate(r));
+    g.time(16500); g.doc.emit('visibilitychange');
+    assert.equal(g.rooms.room.role, 'guest', 'a slow signaling connection does not consume the direct handshake budget');
+    const ch = g.pcs[0].emitDataChannel('ctrl', { ordered: true }); ch.open();
+    g.time(17700); ch.receive({ type: 'joined', slot: 3, protocol: 1, lobby3: 1 });
+    assert(g.events.includes('joined')); g.rooms.close();
+  }
+  console.log('PASS: signaling, strict ICE and the final join acknowledgement have separate deadlines.');
+
   // 4. Missing room (4404) & rejection
   c = client(); await c.open(); c.sockets[0].opened(); c.sockets[0].close(4404);
   assert.deepEqual(c.events, ['找不到该房间。']);
@@ -140,6 +153,14 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   t3Host.rooms.close();
   console.log('PASS: only 3V3 negotiates the six-seat lobby version; stale tabs get a refresh message.');
 
+  {
+    const h = client({ rtc: true, iceStalls: true });
+    await h.open(true); h.sockets[0].opened(); h.sockets[0].receive({ type: 'peer-open', id: 1 });
+    assert.equal(h.pcs.length, 0, 'normal mode initially awaits own TURN configuration');
+    h.next(); await new Promise(r => setImmediate(r));
+    assert.equal(h.pcs.length, 1, 'even without AbortSignal.timeout a stalled TURN lookup releases WebRTC after 3s');
+    h.rooms.close();
+  }
   // 5. Host relay reconnect with same token and fatal/max-retry failure
   c = client(); await c.open(true); c.sockets[0].opened();
   assert.deepEqual(c.events, ['ready']);
@@ -172,6 +193,11 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   c.sockets[0].receive({ type: 'state', seq: 5, state: { t: 5 } }); // duplicate -> dropped
   c.sockets[0].receive({ type: 'state', seq: 6, state: { t: 6 } }); // newer -> accepted
   assert.equal(c.events.filter((e) => e === 'state').length - statesBefore, 3);
+  c.sockets[0].receive({ type: 'start', config: {}, afterSeq: 9 });
+  c.sockets[0].receive({ type: 'state', seq: 8, state: { audio: [['play', 'swish']] } });
+  assert.equal(c.events.filter(e => e === 'state').length - statesBefore, 3, 'neither picture nor audio leaks across a rematch');
+  c.sockets[0].receive({ type: 'state', seq: 10, state: { t: 0.01 } });
+  assert.equal(c.events.filter(e => e === 'state').length - statesBefore, 4);
   c.rooms.close();
 
   c = client(); await c.open(true); c.sockets[0].opened();
@@ -312,6 +338,14 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   }
   console.log('PASS: net_direct strips TURN and starts without waiting for credential discovery.');
 
+  {
+    const h = client({ rtc: true, direct: true, ice: TURN_ICE });
+    h.rooms.prepareIce(); await new Promise(r => setImmediate(r));
+    await h.open(true); h.sockets[0].opened(); h.sockets[0].receive({ type: 'peer-open', id: 1 });
+    const urls = h.pcs[0].cfg.iceServers.flatMap(s => [].concat(s.urls));
+    assert(urls.includes('stun:t.example:3478') && !urls.some(u => /^turns?:/.test(u)), 'prewarmed own STUN available to a cold strict room without enabling TURN');
+    h.rooms.close();
+  }
   // 7c. net_direct: the Worker only carries signaling; a failed direct connection fails both sides with 直连失败
   const DIRECT_FAIL = /^直连失败/;
   const directPair = async () => {

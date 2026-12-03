@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -157,6 +157,8 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
         <button id="btn-room-join">加入</button>
       </div>
       <p class="menu-status hidden" id="menu-status" role="status"></p>
+      <button type="button" class="netdiag-export hidden" id="netdiag-lobby">导出联机诊断</button>
+      <small class="netdiag-result" role="status"></small>
       <div class="menu-actions">
         <button class="primary" id="btn-start" data-testid="btn-start">开始比赛</button>
         <div class="actions menu-actions-sub">
@@ -223,6 +225,8 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
         <button class="ingame hidden" id="btn-box5" data-testid="btn-box5">数据</button>
         <button id="btn-cam" data-testid="btn-cam">镜头</button>
         <button id="btn-disp" data-testid="btn-disp">显示</button>
+        <button type="button" id="btn-netdiag" class="netdiag-export" data-testid="btn-netdiag">导出本地联机诊断</button>
+        <small class="netdiag-result" role="status">本浏览器保存最近的对局和连接尝试，不会上传。</small>
         <button id="btn-sound" data-testid="btn-sound">声音</button>
         <button class="inmenu" id="btn-replays" data-testid="settings-replays">录像回放</button>
         <button id="btn-tune2" data-testid="btn-tune2">调参台</button>
@@ -294,6 +298,8 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
       <div class="actions">
         <button class="primary" id="btn-again" data-testid="btn-again">再来一局</button>
         <button class="replay-save" id="replay-save-over">保存录像</button>
+        <button type="button" id="netdiag-over" class="netdiag-export hidden">导出联机诊断</button>
+        <small class="netdiag-result" role="status"></small>
         <small class="replay-status" role="status"></small>
         <button id="btn-kreroll" class="hidden" data-testid="btn-kreroll">刷新对手</button>
         <button id="btn-menu" data-testid="btn-menu">返回主菜单</button>
@@ -350,7 +356,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
 </div>
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'render', 'input', 'audio', 'icons', 'roster',
- 'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'rooms',
+ 'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'frontend', 'main'].forEach(function (name) {
   document.write('<script src="js/' + name + '.js?v=' + window.__V__ + '"><\/script>');
 });

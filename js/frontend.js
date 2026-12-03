@@ -42,7 +42,7 @@
     generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
     view = next; $('menu').dataset.view = view;
     $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容' }[next];
-    if (next === 'lobby') { loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
+    if (next === 'lobby') { ctx.rooms.prepareIce?.(); loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
     refresh();
     const first = $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
     if (first && first.offsetParent && (next !== 'home' || restoreFocus)) first.focus({ preventScroll: true });
