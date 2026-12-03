@@ -1394,7 +1394,7 @@
     }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
-      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false);
+      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!P.passHands.intercept);
     }
     if (grip && P === pl.pose && P.ftHand) gripArm(k, P.ftHand.side, P.ftHand.target, false, true);
     return k;

@@ -1000,10 +1000,34 @@
     T.dish = null;
     for (const p of G.players) if (p.action?.type === 'airPass' || p.pose?.passHands?.dish) PH.AirPass.cancel(p);
   }
+  // 实际弹道和抢断预判用同一个取点；预判不越过这段传球的末端。
+  function passPoint(P, ahead = 0) {
+    if (P.ext) {
+      const E = P.ext, t = E.t + ahead;
+      if (ahead > 0 && t > E.T) return null;
+      const a = A.catchPt(P.to), w = clamp(t / E.T, 0, 1);
+      return { x: lerp(E.x, a.x, w), y: lerp(E.y, a.y, w), z: lerp(E.z, a.z, w) };
+    }
+    if (ahead > 0 && P.t + ahead > P.duration) return null;
+    const u = clamp((P.t + ahead) / P.duration, 0, 1), k = PASS_DRAG[P.kind] || 0;
+    const s = k ? (1 - Math.exp(-k * u)) / (1 - Math.exp(-k)) : u;
+    const end = P.kind === 'alley' ? Math.min(A.passProfiles.alley.tz, P.to.h + 0.5) : P.tz;
+    return { x: lerp(P.x, P.tx, s), y: lerp(P.y, P.ty, s), s,
+      z: A.passHeight(P.kind, P.z, end, P.kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration * P.duration / 8), u) };
+  }
+  function claimPass(P, d, touch) {
+    const { from } = P, local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
+    G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); learn(from, from.m3on, -GM.K.aiPlTurn);
+    if (touch) Object.assign(G.ball, touch.at);
+    A.passIntercept(d, local ? local.tm : null, touch?.hand);
+    A.pickup(d, 'intercept');
+    if (!touch) A.float('抢断传球', d, '#7dff8a', 1);
+    A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen');
+  }
   function passStep(dt) {
     const P = T.pass, b = G.ball;
     if (!P) return;
-    const { from, to, kind } = P, profile = A.passProfiles[kind], px = b.x, py = b.y;
+    const { from, to, kind } = P, px = b.x, py = b.y, old = { x: px, y: py, z: b.z };
     P.t += dt;
     if (P.t < 0) {
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
@@ -1022,8 +1046,11 @@
       // 偏球：接球人伸手把球够回来（球按原速飞到手上），不瞬间吸到身上
       P.ext.t += dt;
       const w = Math.min(1, P.ext.t / P.ext.T);
-      b.x = lerp(P.ext.x, aim.x, w); b.y = lerp(P.ext.y, aim.y, w); b.z = lerp(P.ext.z, aim.z, w);
+      const point = passPoint(P);
+      b.x = point.x; b.y = point.y; b.z = point.z;
       b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt;
+      const hit = A.passStealHit(P, old, dt);
+      if (hit) { claimPass(P, hit.p, hit); return; }
       if (w === 1) catchPass(P, P.miss);
       else if (to.off || to.stun > 0.3) { T.pass = null; T.missedPass = from; A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.2, b.vy * 0.2, 0, from.id); }
       return;
@@ -1038,26 +1065,21 @@
     }
     if (u > 0.4) P.tz += clamp(aim.z - P.tz, -4 * dt, 4 * dt);
     // 出手最快、空气阻力下逐渐减速（到手时约为出手速度的 6 成），平均速度 / 飞行时间不变；高度按时间走抛物线，至少有重力该有的弧度
-    const k = PASS_DRAG[kind] || 0, s = k ? (1 - Math.exp(-k * u)) / (1 - Math.exp(-k)) : u;
-    b.x = P.x + (P.tx - P.x) * s; b.y = P.y + (P.ty - P.y) * s;
-    const end = kind === 'alley' ? Math.min(profile.tz, to.h + 0.5) : P.tz;
-    b.z = A.passHeight(kind, P.z, end, kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration * P.duration / 8), u);
+    const point = passPoint(P), s = point.s;
+    b.x = point.x; b.y = point.y; b.z = point.z;
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
+    const hit = A.passStealHit(P, old, dt);
+    if (hit) { claimPass(P, hit.p, hit); return; }
     if (s > 0.12) {   // 截传窗口按球走过的路程算（球先快后慢）
-      const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && b.z <= p.z + p.h + 0.35), b);
+      const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && !A.passStealBlocked(p, P) && b.z <= p.z + p.h + 0.35), b);
       const reach = d && A.passReach(d, from, kind) * PASS_ROLE[kind].reach * (P.flash ? PASS_ROLE.flash.reach : 1);
       if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
         (P.tried || (P.tried = new Set())).add(d.id);
         const first = A.passCatchCh(P, d, reach);
         if (PH.B5) PH.B5.passChance(P.badgeState, first);
         P.int = first;
-        if (A.rnd() < first.ch) {
-          const local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
-          G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); learn(from, from.m3on, -GM.K.aiPlTurn);
-          A.passIntercept(d, local ? local.tm : null);
-          A.pickup(d, 'intercept'); A.float('抢断传球', d, '#7dff8a', 1); A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen'); return;
-        }
+        if (A.rnd() < first.ch) { claimPass(P, d); return; }
       }
     }
     if (u === 1) {
@@ -1576,5 +1598,5 @@
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
-  PH.T3 = { T, badges, start, stop, tick, holder, position, rearm, modes, pickAskFor, M_NAME, ON_M, OFF_M, _qa: { setMode } };
+  PH.T3 = { T, badges, start, stop, tick, holder, position, rearm, modes, pickAskFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
 })();
