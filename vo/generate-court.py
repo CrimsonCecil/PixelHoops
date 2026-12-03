@@ -102,7 +102,7 @@ def generate(args):
         with tempfile.TemporaryDirectory(dir=cache) as work:
             for kind, text in calls.items():
                 try:
-                    pcm = tts.synthesize(text, pack["voice"], cache, 0, model=tts.MODEL, prefix=prompt)
+                    pcm = tts.synthesize(text, pack["voice"], cache, f"court-{key}", model=tts.MODEL, prefix=prompt)
                 except KeyError as err:
                     if err.args == ("GEMINI_API_KEY",):
                         raise ValueError("Uncached line requires GEMINI_API_KEY in the generating process.") from None

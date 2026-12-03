@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as tmp:
     requests = []
 
     def fixture(text, voice, cache, take, *, model, prefix):
-        assert voice == v["voice"] and model == court.tts.MODEL and "rodman" in prefix
+        assert take == "court-rodman" and voice == v["voice"] and model == court.tts.MODEL and "rodman" in prefix
         requests.append(text)
         if len(requests) == 2:
             raise RuntimeError("Gemini HTTP 429: test fixture")
