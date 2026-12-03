@@ -4628,7 +4628,7 @@
     if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
-    pl.drib = 0; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; gatherOn(pl, false);
+    pl.drib = 0; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
     const change = !isO(pl), keepClk = (teamPlay() || poke) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
@@ -4722,12 +4722,20 @@
   function aimAtRim(q) { return q.l > 0.3 && q.fwd + 1e-9 >= Math.cos(clamp(K.layAimDeg, 0, 90) * Math.PI / 180); }
   function movingShot(pl, q) {
     if (q.l <= 0.35) return null;
-    if (q.fwd < -0.5) return 'fade';
-    return Math.abs(q.lat) > 0.6 && pl.speed > 3 ? 'drift' : null;
+    const side = Math.abs(q.lat), drift = side > 0.6 && pl.speed > 3;
+    if (q.fwd < -0.5 && (!drift || -q.fwd >= side)) return 'fade';
+    return drift ? 'drift' : null;
   }
   function faceHoop(pl) { const h = hoopDir(pl); return Math.cos(pl.face) * h.x + Math.sin(pl.face) * h.y; }
   // 背身（背打刚结束 / 转身刚做完且背对篮筐）：投篮键出转身跳投，不出抛投
-  function backTurn(pl) { const t = G.time; return !pl.post && pl.hasBall && faceHoop(pl) < -0.2 && (t - (pl.postAt || -9) < 0.7 || ((pl.lastMove === 'spin' || pl.lastMove === 'postspin') && t - pl.lastMoveT < 0.9)); }
+  function backTurn(pl) {
+    if (pl.post || !pl.hasBall || faceHoop(pl) >= -0.2) return false;
+    if (G.time - (pl.postAt ?? -9) < 0.7 || pl.lastMove === 'postspin' && G.time - pl.lastMoveT < 0.9) return true;
+    // 普通运球转身只能在收脚的位置直接接投；已经运走几步就不再借用背打脚步。
+    const e = pl.spinExit;
+    return pl.lastMove === 'spin' && !!e && e.t === pl.lastMoveT && G.time - e.t < 0.9 &&
+      Math.hypot(pl.x - e.x, pl.y - e.y) <= pl.h * 0.5;
+  }
   // 背身后仰带一步后撤：落点在三分线外而三分不行、或落到超远，电脑就不后仰（巴克利不在线外后仰）
   function postStrideDist(pl, kind) {
     const mob = mobOf(pl), dK = lerp(0.55, 1.15, mob);
@@ -4793,6 +4801,11 @@
     const TI = CFG.shotIdeal * F.sp * bk(pl, 'quick', K.bgQuickT) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
     const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : clamp(K.shotJump * F.dip, 0.18, TI - 0.12), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: q.lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
+    // 面框移动投篮沿按投瞬间的摇杆方向起跳，保留动作原有速度；松杆、转镜头不会改变落点。
+    if ((v === 'drift' || v === 'fade') && q.l > 0.35 && (V.lat || V.back)) {
+      const sp = Math.hypot(V.lat, V.back) / q.l;
+      a.jumpVX = q.x * sp; a.jumpVY = q.y * sp;
+    }
     a.postOrigin = !!(pl.post || follow);
     a.postButton = a.postOrigin && !inp.rsHold;
     a.postFollow = follow ? Object.assign({}, follow) : null;
@@ -6497,7 +6510,8 @@
           if (a.stride) strideShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
           pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp); pl.z = 0.01; sfx('jump');
-          if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
+          if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
+          else if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
         }
         // 缓存期间按下又松开（a.vh = 实际按住秒数）：执行后回放这段按住——执行后过了 vh 秒就当作松手，按正常规则判假投 / 出手；
         // 按住超过 1 秒的按 ideal 出手；执行后又按住了：交还给玩家
@@ -6655,6 +6669,7 @@
         if ((pl.x > XL && vx > 0) || (pl.x < -XL && vx < 0)) vx = 0; if ((pl.y > Y1 && vy > 0) || (pl.y < Y0 && vy < 0)) vy = 0; }
       pl.vx = vx; pl.vy = vy;
       if (a.t >= a.T) {
+        if (kd === 'spin') pl.spinExit = { t: G.time, x: pl.x, y: pl.y };
         if (isPostMove(kd)) { if (pl.postMove) pl.postMove.t = G.time; if (kd === 'postface' || kd === 'postdrop') { if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x); pl.vx = pl.vy = 0; } }
         if (kd === 'hesi') blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
         if (kd === 'uu' && a.uuHold && btnHeld(pl, a, inp, 'a1')) {
