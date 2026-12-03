@@ -10,7 +10,7 @@ module.exports = (async () => {
   ctx.window = ctx;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/audio.js'), 'utf8'), ctx);
   await new Promise(resolve => ctx.PH.audio.voWhenReady(resolve));
-  for (const [key, voice] of Object.entries({ tmac: 'charon', nash: 'puck', rip: 'iapetus', rodman: 'fenrir', bwallace: 'algenib', rallen: 'schedar', ginobili: 'zubenelgenubi', iverson: 'umbriel', carter: 'alnilam' })) {
+  for (const [key, voice] of Object.entries({ tmac: 'charon', nash: 'orus', rip: 'iapetus', rodman: 'fenrir', bwallace: 'algenib', rallen: 'schedar', ginobili: 'zubenelgenubi', iverson: 'umbriel', carter: 'alnilam' })) {
     const pack = manifest.voices[key];
     assert.equal(pack.voice, voice);
     const data = fs.readFileSync(path.join(__dirname, '../vo', pack.s));
@@ -29,7 +29,7 @@ module.exports = (async () => {
     ['rip', '你跟我跑就好。一会儿还有一圈。', '我在肘区等你，别迟到。']
   ]) {
     const pack = manifest.voices[key], data = fs.readFileSync(path.join(__dirname, '../vo', pack.s));
-    assert.equal(pack.voice, { tmac: 'charon', nash: 'puck', rip: 'iapetus' }[key]);
+    assert.equal(pack.voice, { tmac: 'charon', nash: 'orus', rip: 'iapetus' }[key]);
     assert.equal(pack.s, 'p/' + key + '.mp3');
     assert.equal(data.length, pack.frames * 120);
     const lines = Object.values(pack.lines).flat();
@@ -96,18 +96,26 @@ module.exports = (async () => {
     return { ok: true, arrayBuffer: async () => data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) };
   };
   const audio = ctx.PH.audio;
+  audio.ensure();
+  const numBuses = gainNodes.length;
+  function mixerBus(name) {
+    const value = audio.MIX[name], before = gainNodes.map(n => n.gain.value);
+    audio.setMix(name, 0);
+    const matches = gainNodes.filter((n, i) => before[i] > 0 && n.gain.value === 0);
+    audio.setMix(name, value); assert.equal(matches.length, 1); return matches[0];
+  }
+  const sfxBus = mixerBus('sfx'), voiceBus = mixerBus('vo');
   audio.play('foulWhistle');
   assert.deepEqual(tones.map(t => t.start), [1, 1], 'oscillators start together for one blast');
   assert.deepEqual(breathNoise, [1], 'breath starts with the tones, not a second blast');
   const end = tones[0].end;
   assert(tones.every(t => t.end === end) && end - 1 >= 0.4, 'all tones hold for one long blast');
-  const foulGain = gainNodes[5];
+  const [foulGain, ...foulLayers] = gainNodes.slice(numBuses);
   const envelope = foulGain.gain.events;
   assert.equal(envelope[0][0], 0, 'soft attack');
   assert(envelope.slice(1, -1).every(([level]) => level >= 0.25), 'audible throughout the body of the whistle');
   assert(envelope.at(-1)[0] < 0.01 && envelope.at(-1)[1] === end, 'fades before stopping');
-  assert.equal(foulGain.dest, gainNodes[3], 'the blast still uses the SFX bus');
-  const foulLayers = gainNodes.slice(6);
+  assert.equal(foulGain.dest, sfxBus, 'the blast still uses the SFX bus');
   assert.equal(foulLayers.length, 3, 'two tones and a noise layer');
   assert(foulLayers.every(layer => layer.dest === foulGain), 'all whistle layers share one envelope');
   for (const [event, key, index, line] of [
@@ -120,14 +128,14 @@ module.exports = (async () => {
     await new Promise(setImmediate);
     const { when, dest, buffer } = voices.shift();
     assert(when > end, 'reaction starts after the whistle');
-    assert.equal(dest, gainNodes[4], 'reaction uses the voice bus');
+    assert.equal(dest, voiceBus, 'reaction uses the voice bus');
     const data = fs.readFileSync(path.join(__dirname, '../vo', pack.s));
     assert.deepEqual(Buffer.from(buffer.decoded), data.subarray(clip.o * 120, (clip.o + clip.n) * 120));
   }
   audio.setMix('vo', 0);
-  assert.equal(gainNodes[4].gain.value, 0);
+  assert.equal(voiceBus.gain.value, 0);
   audio.setMix('sfx', 0);
-  assert.equal(gainNodes[3].gain.value, 0);
+  assert.equal(sfxBus.gain.value, 0);
   audio.setVo(false);
   assert.equal(audio.vo('curry', 'foulShot', 'pri'), null);
   audio.setVo(true);

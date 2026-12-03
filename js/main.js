@@ -831,7 +831,7 @@
     R.setScene(config.court || null);
     if (config.mode === 't3') {
       PH.T3.start({ ...config, local: slot, replay: !room.active });
-      if (slot >= 0) PH.audio.warmCourtVo();
+      if (slot >= 0) PH.audio.warmCourtVo(G.players.map(p => p.arch.key));
     }
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
     replaySaveReset();
@@ -2339,7 +2339,7 @@
   function start5() {
     R.setScene(null);
     T5.start({ home: opts.home, away: opts.away, qlen: opts.qlen, diff: opts.diff, human: opts.side, travel: opts.travel === 'on' });
-    if (T5.T.hum >= 0) PH.audio.warmCourtVo();
+    if (T5.T.hum >= 0) PH.audio.warmCourtVo(G.players.map(p => p.arch.key));
     replaySaveReset();
     screen = 'play5'; paused = false; over5Shown = false; h5 = {}; fdReset(); PH.input.clearSys(); clearPf();
     show('menu', false); show('picker', false); show('tpicker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
@@ -3000,16 +3000,17 @@
     const card = $('court-call');
     if (!courtShowing || courtSeen !== key || card.dataset.kind !== c.kind) {
       const p = G.players[c.from];
+      const speaker = p.arch.key;
       const mark = R.courtMarks[c.kind];
       const voice = c.kind === 'screen' && c.voice === 'pickComing' ? 'pickComing' : c.kind;
       card.dataset.kind = c.kind; card.style.setProperty('--court-ink', mark?.ink || '#78e7da');
       $('court-tag').textContent = c.kind === 'screen' ? '掩护就位' : mark?.tag || '';
-      $('court-name').textContent = p.arch.name; $('court-line').textContent = COURT_LINES[voice];
+      $('court-name').textContent = p.arch.name; $('court-line').textContent = PH.audio.courtLine(speaker, voice) || COURT_LINES[voice];
       portrait($('court-face'), p.arch, p.team, p); show('court-call', true); courtShowing = true;
       if (courtSeen !== key) {
         courtSeen = key; courtLast = c; PH.audio.stopCourtVo();
         const clock = screen === 'play5' ? T5.T : G;
-        PH.audio.courtVoice(voice, () => {
+        PH.audio.courtVoice(speaker, voice, () => {
           const live = localCourtCall();
           return live?.id === c.id && live.at === c.at && clock.time - c.at < 0.55;
         });
