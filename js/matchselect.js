@@ -10,11 +10,15 @@
   let playerQ = '', teamQ = '';
   const positions = new Set();
   const duel = () => kind === 'duel';
-  const sides = () => duel() ? [ctx.opts.arch0, ctx.opts.arch1] : [ctx.opts.home, ctx.opts.away];
+  const trio = () => kind === 't3';
+  const players = () => kind !== 'teams';
+  const sides = () => ctx.chosen(kind);
   function sideNames() {
+    if (trio()) return sides().map((_, i) => ctx.slotLabel(i));
+    if (kind === 'train') return ['自己', '陪练'];
     return duel() ? (ctx.opts.mode === '2p' ? ['玩家 1', '玩家 2'] : ['我方', '对手']) : ['主队', '客队'];
   }
-  const nameOf = k => duel() ? GM.ARCH[k]?.name || '随机球星' : GM.NBA[k].name;
+  const nameOf = k => players() ? GM.ARCH[k]?.name || '随机球星' : GM.NBA[k].name;
   function put(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
   function paint(cv) {
     const a = GM.ARCH[cv.dataset.portrait]; if (a) ctx.face(cv, a, GM.TEAMS[0]);
@@ -28,8 +32,8 @@
     return clubs.get(ab);
   }
   function results() {
-    const query = normal(duel() ? playerQ : teamQ);
-    if (duel()) return GM.ROSTER.filter(k => {
+    const query = normal(players() ? playerQ : teamQ);
+    if (players()) return GM.ROSTER.filter(k => {
       const a = GM.ARCH[k];
       return (pool === 'all' || (pool === 'rook' ? a.tier === 'rook' : a.team === pool)) &&
         (!positions.size || ctx.playerPositions(a).some(p => positions.has(p))) && (!query || playerIndex.get(k).some(f => f.includes(query)));
@@ -38,87 +42,104 @@
     return teams.filter(k => !query || teamInfo(k).fields.some(f => f.includes(query)));
   }
   function tile(k) {
-    const a = duel() ? GM.ARCH[k] : teamInfo(k);
-    const sub = duel() ? ((GM.NBA[a.team]?.name || '') + ' · ' + a.pos) : a.city + ' · ' + k;
-    return '<button type="button" class="ma-tile" data-ma-pick="' + k + '"' + (duel() ? '' : ' data-testid="tp-' + k + '"') + '>' +
-      (duel() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : '<img src="assets/teams/' + k + '.svg" alt="">') +
+    const a = players() ? GM.ARCH[k] : teamInfo(k);
+    const sub = players() ? ((GM.NBA[a.team]?.name || '') + ' · ' + a.pos) : a.city + ' · ' + k;
+    return '<button type="button" class="ma-tile" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
+      (players() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : '<img src="assets/teams/' + k + '.svg" alt="">') +
       '<span class="ma-tile-name"><b>' + a.name + '</b><small>' + sub + '</small></span>' +
-      '<span class="ma-value"><strong>' + (duel() ? metric(a, sort) : a.overall) + '</strong><small>' + (duel() ? sortNames[sort] : '总评') + '</small></span>' +
+      '<span class="ma-value"><strong>' + (players() ? metric(a, sort) : a.overall) + '</strong><small>' + (players() ? sortNames[sort] : '总评') + '</small></span>' +
       '<span class="ma-mark"></span></button>';
   }
   function mark() {
     const picked = sides(), labels = sideNames(), both = duel() && ctx.dual();
+    const left = trio() ? picked.slice(0, 3) : picked.slice(0, 1), right = picked.slice(left.length);
+    const badges = trio() ? ['蓝队', '红队'] : labels;
     for (const btn of $('ma-list').querySelectorAll('[data-ma-pick]')) {
-      const k = btn.dataset.maPick, h = picked[0] === k, a = picked[1] === k, i = picked[side] === k, locked = !duel() && picked[1 - side] === k;
+      const k = btn.dataset.maPick, h = left.includes(k), a = right.includes(k), i = picked[side] === k, locked = !players() && picked[1 - side] === k;
       btn.classList.toggle('is-home', h); btn.classList.toggle('is-away', a);
       btn.setAttribute('aria-pressed', String(i)); btn.disabled = locked;
-      btn.querySelector('.ma-mark').textContent = h && a ? '双方' : h ? labels[0] : a ? labels[1] : '';
-      btn.title = (duel() ? GM.ARCH[k].full : GM.NBA[k].city + GM.NBA[k].name) + (locked ? ' · 已被' + labels[1 - side] + '选用' : '');
+      const mark = btn.querySelector('.ma-mark'), tag = h && a ? '双方' : h ? badges[0] : a ? badges[1] : '';
+      if (mark.textContent !== tag) mark.textContent = tag;
+      btn.title = (players() ? GM.ARCH[k].full : GM.NBA[k].city + GM.NBA[k].name) + (locked ? ' · 已被' + labels[1 - side] + '选用' : '');
     }
-    for (let i = 0; i < 2; i++) {
-      const b = $('ma-targets').children[i], card = $((duel() ? 'pick' : 'team') + i);
-      const who = nameOf(picked[i]), s = (duel() ? flags[i] : i ? 'AWAY' : 'HOME');
-      const html = '<small>' + s + '</small><b>' + labels[i] + '</b><span>' + who + '</span>';
-      if (b.innerHTML !== html) b.innerHTML = html;
-      b.setAttribute('aria-label', '为' + labels[i] + '选择' + (duel() ? '球员' : '球队') + '，当前为' + who);
-      b.setAttribute('aria-pressed', String(i === side));
+    for (let i = 0; i < picked.length; i++) {
+      const card = $((trio() ? 'pick3-' : players() ? 'pick' : 'team') + i);
       card.classList.toggle('ma-editing', i === side); card.setAttribute('aria-pressed', String(i === side));
+      if (!trio()) {
+        const b = $('ma-targets').children[i], who = nameOf(picked[i]), s = duel() ? flags[i] : i ? 'AWAY' : 'HOME';
+        const html = (kind === 'train' ? '' : '<small>' + s + '</small>') + '<b>' + labels[i] + '</b><span>' + who + '</span>';
+        if (b.innerHTML !== html) b.innerHTML = html;
+        b.setAttribute('aria-label', '为' + labels[i] + '选择' + (players() ? '球员' : '球队') + '，当前为' + who);
+        b.setAttribute('aria-pressed', String(i === side));
+      }
     }
-    $('ma-desk').dataset.side = side ? 'away' : 'home';
+    const human = trio() ? ctx.humanSlot() : 0;
+    if (trio()) {
+      put('ma-seat-label', '正在更换 · ' + labels[side]);
+      put('ma-seat-player', nameOf(picked[side]));
+      $('ma-desk').dataset.control = human >= 3 ? 'away' : 'home';
+    }
+    $('ma-desk').dataset.side = side >= (trio() ? 3 : 1) ? 'away' : 'home';
     const press = (id, sel, on) => $(id).querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(on(b))));
     press('ma-pool', 'button', b => b.dataset.pool === pool);
     press('ma-pos', 'button', b => b.dataset.position ? positions.has(b.dataset.position) : !positions.size);
     press('ma-team-filters', 'button', b => b.dataset.conf === conf);
     $('ma-team-filter').value = pool in GM.NBA && pool !== 'LEG' ? pool : '';
     $('ma-sort').value = sort;
-    $('ma-clear').hidden = !(duel() ? playerQ : teamQ);
-    $('ma-detail').hidden = !duel() || picked[side] === 'random';
+    $('ma-clear').hidden = !(players() ? playerQ : teamQ);
+    $('ma-detail').hidden = !players() || picked[side] === 'random';
     $('ma-random').hidden = !duel() || !side;
     $('ma-random').setAttribute('aria-pressed', String(picked[1] === 'random'));
-    put('ma-current', both ? '双手柄 · 各自确认自己的球员' : duel() ? '正在为' + labels[side] + '选人' :
-      nameOf(picked[0]) + ' 对 ' + nameOf(picked[1]) + ' · 四节，每节 ' + Math.round(ctx.opts.qlen / 60) + ' 分钟');
+    const foot = trio() ? '主控 · ' + labels[human] + ' · ' + nameOf(picked[human]) : kind === 'train' ? (side ? '正在选择陪练' : '正在选择练习球员') :
+      both ? '双手柄 · 各自确认自己的球员' : duel() ? '正在为' + labels[side] + '选人' :
+        nameOf(picked[0]) + ' 对 ' + nameOf(picked[1]) + ' · 四节，每节 ' + Math.round(ctx.opts.qlen / 60) + ' 分钟';
+    put('ma-current', foot);
   }
   function draw() {
     if (!kind) return;
-    const q = duel() ? playerQ : teamQ;
+    const q = players() ? playerQ : teamQ;
     if ($('ma-search').value !== q) $('ma-search').value = q;
-    const key = JSON.stringify(duel() ? [kind, q, pool, [...positions], sort] : [kind, q, conf]);
+    const key = JSON.stringify(players() ? [kind, q, pool, [...positions], sort] : [kind, q, conf]);
     if (key !== lastList) {
       const list = $('ma-list'), items = results();
-      list.classList.toggle('ma-featured', duel() && pool === 'LEG' && !normal(q) && !positions.size);
+      list.classList.toggle('ma-featured', players() && pool === 'LEG' && !normal(q) && !positions.size);
       const focused = document.activeElement?.closest('#ma-list [data-ma-pick]')?.dataset.maPick;
       const cursors = ['pf','pf2'].map(c => list.querySelector('.' + c)?.dataset.maPick);
       if (portraits) portraits.disconnect();
-      list.innerHTML = items.length ? items.map(tile).join('') : '<div class="ma-empty"><b>没有找到' + (duel() ? '球员' : '球队') + '</b><button type="button" data-ma-reset>清除搜索和筛选</button></div>';
+      list.innerHTML = items.length ? items.map(tile).join('') : '<div class="ma-empty"><b>没有找到' + (players() ? '球员' : '球队') + '</b><button type="button" data-ma-reset>清除搜索和筛选</button></div>';
       list.scrollTop = 0;
       list.querySelectorAll('canvas').forEach(cv => portraits ? portraits.observe(cv) : paint(cv));
       lastList = key;
       for (let i = 0; i < 2; i++) if (cursors[i]) list.querySelector('[data-ma-pick="' + cursors[i] + '"]')?.classList.add(i ? 'pf2' : 'pf');
       if (focused) list.querySelector('[data-ma-pick="' + focused + '"]')?.focus({ preventScroll: true });
-      put('ma-count', String(items.length).padStart(2, '0') + (duel() ? ' 名球员' : ' 支球队'));
+      put('ma-count', String(items.length).padStart(2, '0') + (players() ? ' 名球员' : ' 支球队'));
     }
     mark();
   }
   function target(i, reveal) {
-    if (!kind) return;
-    side = i ? 1 : 0; if (duel()) ctx.setSide(side);
+    if (!kind || !Number.isInteger(i) || i < 0 || i >= sides().length) return;
+    side = i;
+    if (players()) ctx.setTarget(kind, side);
     draw();
     if (reveal) {
-      const b = $('ma-targets').children[side]; b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest' });
+      const b = trio() ? $('ma-seat') : $('ma-targets').children[side];
+      if (!trio()) b.focus({ preventScroll: true });
+      b.scrollIntoView({ block: 'nearest' });
     }
   }
   function sync(type) {
     if (!ctx) return;
     if (!type) { kind = ''; lastList = ''; return; }
     if (kind !== type) {
-      kind = type; side = 0; if (duel()) ctx.setSide(side);
+      kind = type; side = trio() ? ctx.humanSlot() : 0;
+      if (players()) ctx.setTarget(kind, side);
       playerQ = teamQ = ''; pool = 'LEG'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
-      put('ma-title', duel() ? '球员名单' : '球队名单'); put('ma-kicker', duel() ? 'PLAYER SELECT' : 'TEAM SELECT');
-      const label = duel() ? '搜球员、球队或简称' : '搜球队、城市、简称或首发球员';
+      put('ma-title', players() ? '球员名单' : '球队名单'); put('ma-kicker', players() ? 'PLAYER SELECT' : 'TEAM SELECT');
+      const label = players() ? '搜球员、球队或简称' : '搜球队、城市、简称或首发球员';
       $('ma-search').placeholder = label; $('ma-search').setAttribute('aria-label', label);
-      $('ma-list').setAttribute('aria-label', duel() ? '可选球员' : '可选球队');
+      $('ma-list').setAttribute('aria-label', players() ? '可选球员' : '可选球队');
     }
-    if (duel()) side = ctx.getSide();
+    if (players()) side = ctx.getTarget(kind);
     draw();
   }
   function init(context) {
@@ -134,7 +155,7 @@
     $('ma-search').addEventListener('input', e => {
       if (!kind) return;
       const value = e.target.value;
-      if (duel()) {
+      if (players()) {
         if (!playerQ.trim() && value.trim()) { beforeSearch = pool; pool = 'all'; }
         if (playerQ.trim() && !value.trim() && beforeSearch !== null) { pool = beforeSearch; beforeSearch = null; }
         playerQ = value;
@@ -147,12 +168,12 @@
       const b = e.target.closest('button'); if (!b || b.disabled || !kind) return;
       if (b.hasAttribute('data-ma-side')) { target(+b.dataset.maSide, false); return; }
       if (b.hasAttribute('data-ma-pick')) {
-        const i = duel() ? ctx.getSide() : side, k = b.dataset.maPick;
-        if (!duel() && k === sides()[1 - i]) return;
+        const i = players() ? ctx.getTarget(kind) : side, k = b.dataset.maPick;
+        if (!players() && k === sides()[1 - i]) return;
         side = i; ctx.choose(kind, i, k); return;
       }
       if (b.id === 'ma-random') { if (duel() && side === 1) ctx.choose(kind, 1, 'random'); return; }
-      if (b.id === 'ma-detail') { if (duel()) ctx.detail(side); return; }
+      if (b.id === 'ma-detail') { if (players()) ctx.detail(kind, side); return; }
       if (b.id === 'ma-clear') {
         $('ma-search').value = ''; $('ma-search').dispatchEvent(new Event('input')); $('ma-search').focus(); return;
       }
