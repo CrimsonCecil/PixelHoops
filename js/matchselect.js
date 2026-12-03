@@ -173,7 +173,7 @@
         side = i; ctx.choose(kind, i, k); return;
       }
       if (b.id === 'ma-random') { if (duel() && side === 1) ctx.choose(kind, 1, 'random'); return; }
-      if (b.id === 'ma-detail') { if (players()) ctx.detail(kind, side); return; }
+      if (b.id === 'ma-detail') { if (players()) ctx.detail(kind, side, b); return; }
       if (b.id === 'ma-clear') {
         $('ma-search').value = ''; $('ma-search').dispatchEvent(new Event('input')); $('ma-search').focus(); return;
       }

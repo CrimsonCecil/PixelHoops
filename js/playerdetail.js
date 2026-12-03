@@ -1,0 +1,310 @@
+// PIXEL HOOPS - 只读球员详情：查看选中的人，关闭回到原选人位置。
+(() => {
+  'use strict';
+  const TABS = [['overview', '概览'], ['attributes', '属性'], ['badges', '徽章'], ['moves', '动作 · 热区', '动作热区'], ['career', '生涯数据', '生涯']];
+  const TIER = ['', '铜', '银', '金', '名人堂'];
+  const HEAT = { '-1': '冷', 0: '普通', 1: '热', 2: '致命' };
+  const KEY_RATINGS = new Set('close mid three lay dunk sdunk hnd spd vert str def intD stl blk dreb oreb'.split(' '));
+  const DUNKS = { two: '双手', one: '单手', rimpull: '挂筐', reverse: '背扣', tomahawk: '战斧', poster: '隔扣', cock: '拉弓', windmill: '风车', 360: '360', glide: '滑翔', cradle: '摇篮', pump: '双抽', scissor: '剪刀腿', shaq: '大鲨鱼' };
+  const ICONS = {
+    ball: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2v12M3.8 3.8c5.2 3.4 5.2 5 0 8.4m8.4-8.4c-5.2 3.4-5.2 5 0 8.4"/>',
+    overview: '<rect x="2.5" y="3" width="11" height="10"/><path d="M5 6h6M5 10h4"/>',
+    attributes: '<path d="M3.5 13V9h2v4m1.5 0V6h2v7m1.5 0V3h2v10"/>',
+    badges: '<path d="m8 2 5 3v6l-5 3-5-3V5Z"/><path d="m5.7 8 1.5 1.5L10.5 6"/>',
+    moves: '<path d="M2 3h12v10H2zm0 3h12M6 3v4h4V3m-6 9a4 4 0 0 1 8 0"/>',
+    career: '<path d="M2 13h12M3 10l3-3 3 2 4-5m-3 0h3v3"/><path d="M3 13v-1m3 1v-3m3 3v-1m3 1V9"/>',
+    play: '<path fill="currentColor" stroke="none" d="M5 3v10l8-5z"/>',
+    close: '<path d="m4 4 8 8m0-8-8 8"/>',
+    back: '<path d="M13 8H3l4-4M3 8l4 4"/>',
+    arrow: '<path d="M3 8h10L9 4m4 4-4 4"/>',
+    star: '<path fill="currentColor" stroke="none" d="M8 1.5 10 6l4.8.4-3.6 3.2 1.1 4.7L8 11.8l-4.3 2.5 1.1-4.7L1.2 6.4 6 6Z"/>'
+  };
+  const svgIcon = id => `<svg class="pd-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">${ICONS[id]}</svg>`;
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const grade = v => v >= 95 ? 6 : v >= 88 ? 5 : v >= 80 ? 4 : v >= 72 ? 3 : v >= 64 ? 2 : v >= 55 ? 1 : 0;
+  const pad = n => String(n).padStart(2, '0');
+  const average = rows => rows.length ? Math.round(rows.reduce((s, row) => s + row[2], 0) / rows.length) : '—';
+  const PH = (window.PH = window.PH || {});
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let source, GM, dialog, body, portrait, model, tab, attr, filter, zone, trigger;
+  let tick = 0, last = 0, gesture = 0, started = 0, due = 0, until = 0;
+  let mapPaths;
+
+  function connect(readers) {
+    GM = PH.game; source = readers;
+    dialog = document.createElement('dialog');
+    dialog.id = 'pd-dialog';
+    dialog.className = 'pd-dialog';
+    dialog.setAttribute('aria-labelledby', 'pd-title pd-name');
+    dialog.innerHTML = `
+      <header class="pd-head">
+        <div class="pd-brand"><span class="pd-brand-icon">${svgIcon('ball')}</span><h1 id="pd-title">球员详情</h1><span class="pd-english" aria-hidden="true">PLAYER PROFILE</span></div>
+        <div class="pd-head-right"><span class="pd-context" id="pd-context"></span><button type="button" class="pd-close" data-close aria-label="关闭球员详情">${svgIcon('close')}</button></div>
+      </header>
+      <div class="pd-layout">
+        <section class="pd-identity" aria-label="球员资料">
+          <div class="pd-art" aria-hidden="true">
+            <div class="pd-watermark" id="pd-jersey"></div>
+            <svg class="pd-orbit" viewBox="0 0 480 330" preserveAspectRatio="none" fill="none"><ellipse cx="240" cy="262" rx="176" ry="43"/><ellipse cx="240" cy="262" rx="114" ry="28"/><path d="M12 262h456M240 218v87M54 329l72-99m300 99-72-99M10 314h460"/></svg>
+            <div class="pd-art-frame"><canvas width="256" height="288" id="pd-portrait"></canvas></div>
+          </div>
+          <div class="pd-id-stage">
+            <div class="pd-team" id="pd-team"></div>
+            <div class="pd-ovr" id="pd-ovr"></div>
+          </div>
+          <button type="button" class="pd-motion" data-motion>${svgIcon('play')}<span>播放动作</span></button>
+          <div class="pd-id-text"><h2 id="pd-name"></h2><dl class="pd-bio" id="pd-bio"></dl></div>
+        </section>
+        <section class="pd-info" aria-label="球员数据">
+          <nav class="pd-tabs" role="tablist" aria-label="详情页签">${TABS.map(([id, name, short]) => `<button type="button" id="pd-tab-${id}" role="tab" aria-label="${name}" aria-controls="pd-page" data-tab="${id}">${svgIcon(id)}<span${short ? ' class="pd-tab-long"' : ''}>${name}</span>${short ? `<span class="pd-tab-short" aria-hidden="true">${short}</span>` : ''}</button>`).join('')}</nav>
+          <div class="pd-content" id="pd-page" role="tabpanel" tabindex="0"></div>
+        </section>
+      </div>
+      <footer class="pd-foot"><button type="button" class="pd-back" data-close>${svgIcon('back')} 返回选人</button><span class="pd-keyhint" id="pd-keyhint"></span></footer>`;
+    document.body.append(dialog);
+    body = get('pd-page'); portrait = get('pd-portrait');
+    dialog.addEventListener('click', click);
+    dialog.addEventListener('change', e => {
+      if (e.target.id === 'pd-zone') { zone = e.target.value; updateZone(); }
+    });
+    dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
+    dialog.addEventListener('close', () => {
+      cancelAnimationFrame(tick); tick = 0;
+      if (trigger?.isConnected && !trigger.hidden) trigger.focus({ preventScroll: true });
+    });
+    window.addEventListener('keydown', keyboard, true);
+    reduce.addEventListener('change', () => { if (dialog.open) play(false); });
+  }
+
+  const get = id => document.getElementById(id);
+  function show(a, side, context, button) {
+    if (!a || dialog.open) return;
+    const tm = GM.NBA[a.team], heat = GM.hzBase(a);
+    const bestZones = GM.HZ.filter(z => heat[z] > 0).sort((x, y) => heat[y] - heat[x]);
+    const badgeCategory = new Map(source.BCAT.flatMap(([name, keys]) => keys.map(k => [k, name])));
+    const badges = source.bList(a, true).filter(([k]) => GM.BADGES[k]).map(([k, tier]) => ({ k, tier, cat: badgeCategory.get(k) || '其他', five: k === 'cs' || !!GM.BADGES[k].five, ...GM.BADGES[k] }));
+    model = { a, side, groups: source.attrGroups(a, a), badges, heat, bestZones, moves: source.bustMoves(a), career: PH.playerCareer.build(a.key) };
+    trigger = button; attr = 0; filter = '全部'; zone = bestZones[0] || GM.HZ[0]; gesture = 0;
+    const club = a.team === 'LEG' ? '传奇球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
+    const logo = tm && a.team !== 'LEG' ? `<img src="assets/teams/${esc(a.team)}.svg" alt="">` : svgIcon('star');
+    get('pd-team').innerHTML = `<span class="pd-logo">${logo}</span><span><small>${a.team === 'LEG' ? 'LEGENDS' : esc(a.team || 'PIXEL HOOPS')}</small><strong>${esc(club)}</strong></span>`;
+    get('pd-name').textContent = a.full;
+    get('pd-jersey').textContent = a.num == null ? '' : pad(a.num);
+    get('pd-ovr').innerHTML = `<span>总评</span><strong class="pd-grade-${grade(a.ovr)}">${a.ovr}</strong><small>${esc(GM.TIERS[a.tier])}</small>`;
+    get('pd-bio').innerHTML = [['位置', a.pos], ['身高', source.listedHeight(a) + ' 米'], ['球衣', a.num == null ? '—' : a.num + ' 号']].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    get('pd-context').textContent = context;
+    get('pd-keyhint').innerHTML = PH.input.pads().length ? '<kbd>LB / RB</kbd> 切页 <kbd>B</kbd> 返回' : '<kbd>Esc</kbd> 返回';
+    dialog.dataset.side = String(model.side);
+    dialog.showModal();
+    setTab('overview', true, false);
+    PH.audio.play('ui');
+    play(false);
+  }
+
+  const jump = (id, label) => `<button type="button" class="pd-link" data-tab="${id}">${label}${svgIcon('arrow')}</button>`;
+  function badge(b, compact) {
+    return `<div class="pd-badge" data-tier="${b.tier}" title="${esc(TIER[b.tier] + ' · ' + b.desc)}">
+      <span class="pd-badge-icon" aria-hidden="true">${source.bHex(b.k, b.tier)}</span>
+      <div class="pd-badge-text"><strong>${esc(b.name)}</strong><span class="pd-sr"> · ${esc(TIER[b.tier])}</span>${b.five ? '<i class="pd-mode">5V5</i>' : ''}${compact ? '' : `<p>${esc(b.desc)}</p>`}</div>
+    </div>`;
+  }
+  function overview() {
+    const { a, groups, badges, heat, bestZones } = model;
+    const top = groups.map(g => g[3].filter(r => KEY_RATINGS.has(r[0])).sort((x, y) => y[2] - x[2])[0]).filter(Boolean).sort((x, y) => y[2] - x[2]).slice(0, 3);
+    const primary = badges.filter(b => !b.five).sort((x, y) => y.tier - x.tier).slice(0, 3);
+    const pt = PH.PT.of(a);
+    return `<div class="pd-overview">
+      <article class="pd-playstyle">
+        <div class="pd-overline"><span></span> 球员打法</div><h3>${esc(a.desc || pt.name)}</h3>
+        <div class="pd-role"><canvas width="${PH.PT.SIZE}" height="${PH.PT.SIZE}" id="pd-role-icon" aria-hidden="true"></canvas><div><b>${esc(pt.name)}</b><p>${esc(pt.desc)}</p></div></div>
+      </article>
+      <section class="pd-block pd-standouts">
+        <div class="pd-section-head"><h3>招牌能力</h3>${jump('attributes', '查看属性')}</div>
+        <div class="pd-key-stats">${top.map(([, n, v]) => `<article class="pd-key-stat pd-grade-${grade(v)}"><span>${esc(n)}</span><b>${v}</b><i aria-hidden="true" style="--value:${v}%"></i></article>`).join('')}</div>
+      </section>
+      <section class="pd-block pd-scout">
+        <div class="pd-section-head"><h3>六项能力</h3><span>分组均值</span></div>
+        <div class="pd-scout-stats">${groups.map(([g, , , rows], i) => {
+          const v = average(rows.filter(x => !x[3]));
+          return `<button type="button" class="pd-grade-${grade(v)}" data-tab="attributes" data-start-attr="${i}" aria-label="查看${g}属性，均值 ${v}"><span>${g}</span><b>${v}</b><i aria-hidden="true" style="--value:${typeof v === 'number' ? v : 0}%"></i></button>`;
+        }).join('')}</div>
+      </section>
+      <div class="pd-overview-end">
+        <section class="pd-block pd-mini"><div class="pd-section-head"><h3>关键徽章</h3>${jump('badges', '查看全部')}</div>
+          <div class="pd-badge-mini">${primary.length ? primary.map(b => badge(b, true)).join('') : '<p class="pd-empty">暂无基础徽章</p>'}</div>
+        </section>
+        <section class="pd-block pd-mini"><div class="pd-section-head"><h3>出手热区</h3>${jump('moves', '看球场')}</div>
+          <div class="pd-heat-mini"><div class="pd-court-mini" aria-hidden="true">${court(true)}</div><div class="pd-heat-preview">${bestZones.length ? bestZones.slice(0, 3).map(z => `<span><i class="pd-heat-${heat[z]}"></i>${esc(GM.HZN[z])}</span>`).join('') : '<p class="pd-empty">暂无热区</p>'}</div></div>
+        </section>
+      </div>
+      ${a.skill ? `<details class="pd-skill"><summary>${svgIcon('star')}<span>必杀技</span><b>${esc(a.skill.name)}</b></summary><p><span>条件</span>${esc(a.skill.cond)}</p><p><span>效果</span>${esc(a.skill.eff)}</p></details>` : ''}</div>`;
+  }
+  function attributes() {
+    const { groups } = model;
+    const [name, , , rows] = groups[attr];
+    const hints = new Map(GM.ATTRS.map(([k, , desc]) => [k, desc]));
+    return `<div class="pd-section-head pd-page-head"><h3>能力分组</h3><span>分组均值</span></div>
+      <div class="pd-groups" role="group" aria-label="能力分组">${groups.map(([g, , , list], i) => {
+        const mean = average(list.filter(x => !x[3]));
+        return `<button type="button" data-attr="${i}" aria-pressed="${i === attr}"><span>${g}</span><b class="pd-grade-${grade(mean)}">${mean}</b></button>`;
+      }).join('')}</div>
+      <div class="pd-section-head pd-attr-head"><h3>${name}明细</h3><span>${rows.length} 项</span></div>
+      <div class="pd-stats">${rows.map(([key, n, v, five]) => `<div class="pd-stat pd-grade-${grade(v)}" ${hints.get(key) ? `title="${esc(hints.get(key))}"` : ''}><span>${esc(n)}${five ? '<i class="pd-mode">5V5</i>' : ''}</span><b>${v}</b><i style="--value:${v}%" aria-hidden="true"></i></div>`).join('')}</div>
+      <p class="pd-note">基础属性计入分组均值。标注 5V5 的数值仅在该模式使用。</p>`;
+  }
+  function badges() {
+    const all = model.badges;
+    const cats = source.BCAT.map(([label]) => label);
+    if (all.some(b => b.cat === '其他')) cats.push('其他');
+    return `<div class="pd-section-head pd-page-head"><h3>已拥有 <b>${pad(all.length)}</b></h3><span>徽章等级</span></div>
+      <div class="pd-tiers">${TIER.slice(1).map((name, i) => `<span data-tier="${i + 1}"><i></i>${name}<b>${all.filter(x => x.tier === i + 1).length}</b></span>`).join('')}</div>
+      <div class="pd-filter" role="group" aria-label="徽章分类">${['全部', ...cats].map(c => `<button type="button" aria-pressed="${c === filter}" data-badge-filter="${c}">${c}</button>`).join('')}</div>
+      ${all.some(b => filter === '全部' || b.cat === filter) ? (filter === '全部' ? cats : [filter]).map(cat => {
+        const list = all.filter(b => b.cat === cat).sort((a, b) => b.tier - a.tier);
+        return list.length ? `<section class="pd-block pd-badge-group"><div class="pd-section-head"><h3>${cat}</h3><span>${pad(list.length)}</span></div><div class="pd-badges">${list.map(b => badge(b, false)).join('')}</div></section>` : '';
+      }).join('') : '<p class="pd-empty pd-empty-box">该分类暂无徽章</p>'}
+      ${all.some(b => b.five) ? '<p class="pd-note">带 5V5 标签的徽章仅在该模式生效。</p>' : ''}`;
+  }
+
+  function court(mini = false) {
+    if (!mapPaths) {
+      mapPaths = Object.fromEntries(GM.HZ.map(z => [z, '']));
+      for (let y = 0; y < 56; y++) {
+        let first = 0, current = '';
+        for (let x = 0; x <= 60; x++) {
+          const mark = x === 60 ? '' : GM.zoneOf((x + 0.5) / 4 - 7.5, 14 - (y + 0.5) / 4);
+          if (mark === current) continue;
+          if (current) mapPaths[current] += `M${first * 5} ${y * 5}h${(x - first) * 5}v5h-${(x - first) * 5}Z`;
+          first = x; current = mark;
+        }
+      }
+    }
+    return `<svg class="pd-court" viewBox="-2 -2 304 284"${mini ? ' aria-hidden="true"' : ' role="img" aria-label="半场投篮热区示意图"'}>
+      ${GM.HZ.map(z => `<path${mini ? '' : ` data-zone="${z}"`} class="pd-heat-${model.heat[z] || 0}${!mini && z === zone ? ' pd-zone-current' : ''}" d="${mapPaths[z]}">${mini ? '' : `<title>${esc(GM.HZN[z])} · ${HEAT[model.heat[z] || 0]}</title>`}</path>`).join('')}
+      <g class="pd-court-lines" fill="none" stroke-width="1.45"><path d="M0 1h300v278H0ZM18 1v59a135 135 0 0 0 264 0V1M101 1v115h98V1M124 17h52"/><circle cx="150" cy="31.5" r="8"/><path d="M114 116a36 36 0 0 0 72 0M114 279a36 36 0 0 1 72 0"/></g>
+    </svg>`;
+  }
+  function moves() {
+    const { a, heat } = model, f = GM.SF[a.form] || GM.SF.std, d = GM.dunkPkg(a), m = GM.moveSet({ r: a, arch: a });
+    const speed = f.sp <= 0.85 ? '极快' : f.sp <= 0.92 ? '快' : f.sp <= 1.04 ? '中等' : f.sp <= 1.15 ? '偏慢' : '慢';
+    const height = f.blk <= 0.85 ? '高' : f.blk >= 1.1 ? '低' : '中';
+    const cards = [
+      ['投篮包', f.name, `出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'}${a.lefty ? ' · 左手' : ''}`],
+      ['扣篮包', d.name, Object.keys(DUNKS).filter(k => d.S[k]).map(k => DUNKS[k]).join(' / ') || '以上篮为主'],
+      ['运球包', m.pk.name, m.pk.desc]
+    ];
+    const group = (name, list) => `<details class="pd-move-list"><summary>${name}<small>${list.filter(x => x[1]).length} / ${list.length} 可用</small></summary><div>${list.map(([n, ok, gate, , rating]) => `<p><span>${esc(n)}</span><b class="${ok ? 'pd-grade-' + grade(Math.round(rating * 99)) : ''}">${ok ? '熟练度 ' + Math.round(rating * 99) : '需要 ' + esc(gate || '对应属性')}</b></p>`).join('')}</div></details>`;
+    return `<div class="pd-move-heat">
+      <section class="pd-heat-card"><div class="pd-section-head"><h3>基础热区</h3></div>${court()}
+        <div class="pd-legend">${[2, 1, 0, -1].map(n => `<span><i class="pd-heat-${n}"></i>${HEAT[n]}</span>`).join('')}</div>
+        <label class="pd-zone-label"><span>查看区域</span><select id="pd-zone">${GM.HZ.map(z => `<option value="${z}"${z === zone ? ' selected' : ''}>${esc(GM.HZN[z])}</option>`).join('')}</select><strong class="pd-heat-text-${heat[zone] || 0}" id="pd-zone-level" aria-live="polite">${HEAT[heat[zone] || 0]}</strong></label>
+      </section>
+      <section class="pd-packages"><div class="pd-section-head"><h3>球员动作包</h3></div>
+        ${cards.map(([name, pack, desc]) => `<article class="pd-pack"><span>${name}</span><b>${esc(pack)}</b><p>${esc(desc)}</p></article>`).join('')}
+        ${group('运球动作', m.mv)}${group('上篮动作', m.lay)}
+      </section>
+    </div><p class="pd-note">这里显示开赛时的基础热区，局内同一区域连中或连失会改变热度。</p>`;
+  }
+  function updateZone() {
+    const level = model.heat[zone] || 0, out = get('pd-zone-level');
+    get('pd-zone').value = zone;
+    out.textContent = HEAT[level]; out.className = 'pd-heat-text-' + level;
+    body.querySelectorAll('[data-zone]').forEach(p => p.classList.toggle('pd-zone-current', p.dataset.zone === zone));
+  }
+
+  function render(keepScroll = false) {
+    const scroll = body.scrollTop;
+    const slide = keepScroll && body.querySelector('.pd-season-scroll')?.scrollLeft;
+    body.innerHTML = tab === 'career' ? PH.playerCareer.render(model.career) : ({ overview, attributes, badges, moves }[tab])();
+    if (tab === 'overview') PH.PT.draw(get('pd-role-icon').getContext('2d'), PH.PT.of(model.a).id, 0, 0);
+    const table = body.querySelector('.pd-season-scroll');
+    if (table && slide) table.scrollLeft = slide;
+    body.scrollTop = keepScroll ? scroll : 0;
+  }
+  function setTab(key, focus = false, sound = true) {
+    const changed = tab !== key; tab = key;
+    for (const button of dialog.querySelectorAll('[role=tab]')) {
+      const on = tab === button.dataset.tab;
+      button.setAttribute('aria-selected', String(on)); button.tabIndex = on ? 0 : -1;
+    }
+    get('pd-ovr').firstElementChild.textContent = key === 'career' ? '游戏总评' : '总评';
+    body.setAttribute('aria-labelledby', 'pd-tab-' + key);
+    render();
+    if (focus) get('pd-tab-' + key).focus({ preventScroll: true });
+    if (sound && changed) PH.audio.play('ui');
+  }
+  function step(delta) {
+    const n = TABS.findIndex(([key]) => key === tab);
+    setTab(TABS[(n + delta + TABS.length) % TABS.length][0], true);
+  }
+  function close() { if (dialog.open) { dialog.close(); PH.audio.play('ui'); } }
+  function click(e) {
+    const dest = e.target.closest('[data-close], [data-tab], [data-attr], [data-badge-filter], [data-zone], [data-motion], [data-career-action]');
+    if (!dest) {
+      if (e.target !== dialog) return;
+      const rect = dialog.getBoundingClientRect();
+      if (e.clientY < rect.top || e.clientY > rect.bottom || e.clientX < rect.left || e.clientX > rect.right) close();
+      return;
+    }
+    if (dest.hasAttribute('data-close')) close();
+    else if (dest.dataset.tab) {
+      if (dest.hasAttribute('data-start-attr')) attr = Number(dest.dataset.startAttr);
+      setTab(dest.dataset.tab, true);
+    }
+    else if (dest.hasAttribute('data-motion')) play(true);
+    else if (dest.dataset.zone) { zone = dest.dataset.zone; updateZone(); }
+    else if (dest.dataset.careerAction) {
+      const { careerAction, value } = dest.dataset;
+      PH.playerCareer.update(model.career, careerAction, value);
+      render(true);
+      body.querySelector(`[data-career-action="${CSS.escape(careerAction)}"][data-value="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+    }
+    else {
+      const attribute = dest.hasAttribute('data-attr'), key = attribute ? 'data-attr' : 'data-badge-filter', value = dest.getAttribute(key);
+      if (attribute) attr = Number(value); else filter = value;
+      render(true);
+      body.querySelector(`[${key}="${CSS.escape(value)}"]`)?.focus({ preventScroll: true });
+    }
+  }
+  function keyboard(e) {
+    if (!dialog.open) return;
+    e.stopImmediatePropagation();
+    if (e.key === 'Escape') { e.preventDefault(); close(); return; }
+    if (!e.target.closest?.('[role=tab]')) return;
+    const n = TABS.findIndex(([key]) => key === tab);
+    const next = ({ ArrowLeft: (n + TABS.length - 1) % TABS.length, ArrowRight: (n + 1) % TABS.length, Home: 0, End: TABS.length - 1 })[e.key];
+    if (next != null) { e.preventDefault(); setTab(TABS[next][0], true); }
+  }
+
+  const MOVE_TIME = 1.55;
+  function play(manual) {
+    const now = performance.now();
+    if (manual) gesture++;
+    started = manual ? now : 0;
+    due = now + (manual ? 6200 : 900);
+    until = manual ? now + MOVE_TIME * 1000 : 0;
+    cancelAnimationFrame(tick); last = 0;
+    const button = dialog.querySelector('[data-motion]');
+    button.hidden = reduce.matches;
+    paint(now);
+    if (!button.hidden) tick = requestAnimationFrame(animate);
+  }
+  function paint(now) {
+    const doing = until > now;
+    const moves = model.moves;
+    const move = doing ? moves[(gesture - 1 + moves.length) % moves.length] : null;
+    const pose = GM.showPose(move, doing ? (now - started) / 1000 : 0, MOVE_TIME);
+    if (move === 'flex' || move === 'shrug' || move === 'shimmy') { pose.aLq *= 0.84; pose.aRq *= 0.84; }
+    const running = !reduce.matches;
+    if (running) { pose.bob += Math.sin(now / 560) * 0.009; pose.lean += Math.cos(now / 780) * 0.012; }
+    PH.render.playerShow(portrait, model.a, model.side, pose, -0.15 + (running ? 0.08 * Math.sin(now / 1200) : 0), 0, true);
+  }
+  function animate(now) {
+    if (!dialog.open) return;
+    if (now >= due) { gesture++; started = now; until = now + MOVE_TIME * 1000; due = now + 6200; }
+    if (!document.hidden && now - last >= 34) { last = now; paint(now); }
+    tick = requestAnimationFrame(animate);
+  }
+
+  PH.playerDetail = { connect, show, close, step, root: () => dialog?.open ? dialog : null };
+})();

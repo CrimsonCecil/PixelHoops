@@ -1,6 +1,6 @@
 // PIXEL HOOPS - 界面、HUD、训练场面板与主循环
 (function () {
-  const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render, CFG = GM.CFG, TR = G.train;
+  const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render, CFG = GM.CFG, TR = G.train, PD = PH.playerDetail;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
   const wipeTitle = replayWipe.querySelector('strong');
@@ -272,6 +272,13 @@
   $('pick0').addEventListener('click', () => inlineTarget(0));
   $('pick1').addEventListener('click', () => inlineTarget(1));
   let inlineSide = 0, inlineSlot = null;
+  function showPlayerDetail(kind, i, opener) {
+    const slot = kind === 't3' ? i : null, side = slot === null ? i : Number(i >= 3);
+    const context = slot !== null ? '3V3 / ' + lobbySlotName(slot) :
+      kind === 'train' ? '自由训练 / ' + (side ? '陪练' : '自己') :
+      '1V1 / ' + (opts.mode === '2p' ? '玩家 ' + (side + 1) : side ? '对手' : '我方');
+    PD.show(GM.ARCH[pickKey(side, slot)], side, context, opener);
+  }
   function inlineTarget(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
     if ($('menu').dataset.view === 'select' && $('menu').dataset.ma) { PH.matchSelect.target(slot ?? side, true); return; }
@@ -383,7 +390,7 @@
   }
   function figTick(now) {
     figRaf = 0; let live = false, drewFull = false;
-    const busts = screen === 'menu' && !document.hidden && ['picker', 'pause', 'help'].every(id => $(id).classList.contains('hidden'));
+    const busts = screen === 'menu' && !document.hidden && !PD.root() && ['picker', 'pause', 'help'].every(id => $(id).classList.contains('hidden'));
     for (const [cv, f] of figs) {
       if (!cv.isConnected) { if (f.bust) figVisibility?.unobserve(cv); figs.delete(cv); continue; }
       if (!cv.offsetParent || f.bust && (!busts || !f.visible || FIG_REDUCED.matches && f.still)) continue;
@@ -1541,8 +1548,12 @@
   // 进入失败（不算用户操作的手柄按键等）就等下一次输入再试；带前缀的 WebKit 接口不返回 Promise，只发 error 事件
   function fsFail() { if (FS.on && !fsEl()) FS.done = false; }
   for (const ev of ['fullscreenerror', 'webkitfullscreenerror']) document.addEventListener(ev, fsFail);
-  // 没有键盘锁的浏览器（Firefox / Safari）按 Esc 只会退出全屏、收不到按键：比赛中退出全屏就当作暂停
-  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => { if (!fsEl() && !paused && !room.active) setPause(true); });
+  // 没有键盘锁时，Esc 可能只退出全屏。详情返回选人，比赛则照常暂停。
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+    if (fsEl()) return;
+    if (PD.root()) PD.close();
+    else if (!paused && !room.active) setPause(true);
+  });
   for (const ev of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(ev, fsAuto, true);
   show('btn-fs', !!fsReq);
   $('btn-fs').addEventListener('click', () => {
@@ -2538,20 +2549,21 @@
   $('btn-pause5').addEventListener('click', () => setPause(true));
 
   // ---------- 手柄菜单导航 ----------
-  const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary';
+  const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary, [data-nav-scroll-x]';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
   const navPri = (root) => root.id === 'pause' && setV === 'main' ? navList(root)[0] :
     Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
   const trainPanelOn = () => screen === 'play' && G.mode === 'train' && panelOpen && !paused && !G.replay && !$('train').classList.contains('hidden');
   // 当前能用手柄操作的界面（从上到下优先）：调参台 / 镜头面板 / 说明 / 选队 / 选人 / 设置 / 结算 / 主菜单 / 训练面板
   function navRoot() {
+    const detail = PD.root(); if (detail) return detail;
     if (!$('replay-name').classList.contains('hidden')) return $('replay-name');
     if (TUI && TUI.isOpen()) return $('tune');
     if (camOpen && !$('campanel').classList.contains('hidden')) return $('campanel');
     for (const id of ['help', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
     return trainPanelOn() ? $('train') : null;
   }
-  const NAV_SCROLL = { picker: '#pk-detail', help: '#help-body', tune: '#tn-body', train: '#tr-body', over5: '#o5-box', over: '', king: '', pause: '', menu: '' };
+  const NAV_SCROLL = { 'pd-dialog': '#pd-page', picker: '#pk-detail', help: '#help-body', tune: '#tn-body', train: '#tr-body', over5: '#o5-box', over: '', king: '', pause: '', menu: '' };
   const NAV_TABS = { help: '#help-tabs', tune: '#tn-cats', train: '#tr-tabs', over5: '#o5-tabs' };
   function scrollBox(root, dy) {
     const isScrollBox = (e) => e && e.getClientRects().length && /auto|scroll/.test(getComputedStyle(e).overflowY);
@@ -2602,6 +2614,7 @@
       if (!list.includes(cur)) cur = list[0]; navSet(root, cur, s); return;
     }
     if (dx && cur.type === 'range') { navAdjust(cur, dx); return; }
+    if (dx && cur.hasAttribute('data-nav-scroll-x') && cur.scrollWidth > cur.clientWidth) { cur.scrollLeft += dx * 74; return; }
     const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
     const verticalPicker = dy !== 0 && (cur.hasAttribute('data-pk') || cur.hasAttribute('data-ma-pick'));
     let best = null, bs = 1e9, bestIsPlayer = false;
@@ -2636,7 +2649,7 @@
     if (dualSelect() && (b.closest('#front-grid') || b.hasAttribute('data-ma-pick'))) { if (!s && b.dataset.pk === 'random') return true; inlineSide = s; }
     if (dualSelect() && b.id === 'ma-random' && !s) return true;
     if (b.tagName === 'SELECT') { navAdjust(b, 1); return true; }
-    if (isTextInput(b)) { b.focus(); return true; }
+    if (isTextInput(b) || b.hasAttribute('data-nav-scroll-x')) { b.focus({ preventScroll: true }); return true; }
     if (b.type === 'range') return true;
     const o = dualSelect() && root.querySelector('.' + CUR[1 - s]);
     const idx = list.indexOf(b); b.click(); navRefocus(root, list, idx, b, s);
@@ -2649,6 +2662,7 @@
   }
   // LB / RB / 右摇杆左右：切页签；X：把当前参数恢复默认（调参台）；右摇杆上下：滚动
   function navTab(root, d) {
+    if (root.id === 'pd-dialog') { PD.step(d); return; }
     if (root.id === 'picker') { pkTabStep(d); return; }
     const g = NAV_TABS[root.id] && root.querySelector(NAV_TABS[root.id]); if (!g) return;
     const L = Array.prototype.filter.call(g.querySelectorAll('button'), (b) => b.offsetParent !== null), i = L.findIndex((b) => b.classList.contains('on'));
@@ -2738,10 +2752,20 @@
   function sysKeys() {
     const I = PH.input, replay = screen === 'play' && G.replay && !paused;
     const key = replay && I.sysAny(); // 先读键盘，避免把手柄导航连发当成新按键
-    const dual = dualSelect(); I.split.on = dual && navRoot() === $('menu');
-    if (dual !== $('menu').hasAttribute('data-dual')) { $('menu').toggleAttribute('data-dual', dual); if (!dual) clearPf('pf2'); renderInlinePicker(); }
+    const detail = PD.root(), dual = dualSelect(); I.split.on = !detail && dual && navRoot() === $('menu');
+    if (!detail && dual !== $('menu').hasAttribute('data-dual')) { $('menu').toggleAttribute('data-dual', dual); if (!dual) clearPf('pf2'); renderInlinePicker(); }
     const button = I.pollPads(), padSlot = I.pressSlot();
     if (button) fsAuto();
+    // 独立详情接管导航，返回、换页与确认不能传给下方阵容。
+    if (detail) {
+      const p = (k) => I.sysPressed('Pad' + k);
+      if (p('B') || I.sysPressed('Escape')) PD.close();
+      else {
+        navAct(detail, { up: p('Up'), dn: p('Down'), lf: p('Left'), rt: p('Right'), lb: p('LB'), rb: p('RB'), rl: p('RLeft'), rr: p('RRight') });
+        if (p('A')) navClick();
+      }
+      I.clearSys(); return;
+    }
     if (!dual && padSlot >= 0 && padSlot < 2 && padSlot !== inlineSide && screen === 'menu' && opts.mode === '2p' && $('menu').dataset.view === 'select' && $('picker').classList.contains('hidden')) {
       const f = document.activeElement, focused = f && f.closest && f.closest('#front-grid [data-pk]');
       const cur = $('front-grid').querySelector('[data-pk].pf') || focused, pk = cur ? cur.getAttribute('data-pk') : null;
@@ -3262,6 +3286,7 @@
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction, circuitStart: startCircuit });
     PH.courtside.attach($('menu'), camShift);
+    PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
       chosen: kind => kind === 't3' ? lobby3.map(s => s.arch) : kind === 'teams' ? [opts.home, opts.away] : [pickKey(0, null), pickKey(1, null)],
       humanSlot: localControlSlot, slotLabel: lobbySlotName,
@@ -3271,7 +3296,7 @@
         inlineSide = inlineSlot === null ? i : Number(i >= 3);
         if (kind === 't3') lobbyCard();
       }, dual: dualSelect,
-      detail: (kind, i) => kind === 't3' ? openPicker(Number(i >= 3), i) : openPicker(i),
+      detail: showPlayerDetail,
       choose: (kind, i, k) => {
         if (kind === 'teams') opts[i ? 'away' : 'home'] = k;
         else if (kind === 't3') setPick(Number(i >= 3), i, k);
