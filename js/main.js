@@ -966,7 +966,7 @@
     if (screen !== 'menu' || $('menu').dataset.view !== 'circuit' || room.role || room.active) return;
     const C = PH.circuit, run = C.get(), cfg = C.begin();
     if (!cfg) { PH.frontend.openCircuit(); return; }
-    const crew = C.crews[run.crew];
+    const crew = C.team(run);
     circuitMatch = { config: { ...cfg, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, stage: run.stage, team: crew.name, result: null };
     playCircuit();
   }
@@ -2540,7 +2540,8 @@
   // ---------- 手柄菜单导航 ----------
   const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
-  const navPri = (root) => root.id === 'pause' && setV === 'main' ? navList(root)[0] :
+  const navPri = (root) => root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
+    root.id === 'pause' && setV === 'main' ? navList(root)[0] :
     Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
   const trainPanelOn = () => screen === 'play' && G.mode === 'train' && panelOpen && !paused && !G.replay && !$('train').classList.contains('hidden');
   // 当前能用手柄操作的界面（从上到下优先）：调参台 / 镜头面板 / 说明 / 选队 / 选人 / 设置 / 结算 / 主菜单 / 训练面板
@@ -2944,7 +2945,11 @@
     if (screen === 'play5') { if (!paused) tick5(DT); return; }
     skipTick();
     if (G.intro) { GM.introTick(DT); PH.input.endTick(); roomAudio.length = 0; return; }
-    if (!matchConfig) { GM.tick(DT); return; }
+    if (!matchConfig) {
+      if (screen === 'menu' && PH.courtside.previewing) PH.input.endTick();
+      else GM.tick(DT);
+      return;
+    }
     const p = G.players[localSlot], a = p && p.action, t3 = G.mode === 't3', I = PH.input;
     const off = !!(p && (p.hasBall || a && ['shot', 'layup', 'dunk', 'fake'].includes(a.type)));
     const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off, !!p && p.tm === G.off) : I.read(0, off, true);
@@ -3139,7 +3144,7 @@
     const hintY = hint?.offsetHeight ? hint.offsetTop / scale : undefined;
     if (room.role === 'guest' && room.active) applyGuestInterp(performance.now());
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    R.render(G, dt, hintY, courtside ? PH.courtside.frameCamera : null);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');

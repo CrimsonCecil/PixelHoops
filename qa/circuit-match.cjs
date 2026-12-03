@@ -14,6 +14,10 @@ for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', '
 }
 const { game, T3, circuit } = ctx.PH, G = game.G;
 game.seed(17);
+for (const i of [2, 0, 1]) {
+  assert.ok(circuit.openPack(i));
+  assert.ok(circuit.pick(i, circuit.get().packs[i][0]));
+}
 for (let i = 0; i < 3; i++) { // 为残局准备一个已过前三站的存档。
   const cfg = circuit.begin();
   assert.ok(circuit.finish(0, [cfg.target, 0], Array.from({ length: 6 }, () => ({}))).win);
@@ -22,7 +26,7 @@ const cfg = circuit.begin();
 T3.start({ ...cfg, local: 0, replay: false });
 assert.deepEqual([...G.score], [8, 10]);
 assert.equal(G.players.filter(p => p.ctrl === 'p1').length, 1);
-assert.equal(G.players[0].arch.key, circuit.crews[0].players[0]);
+assert.deepEqual(Array.from(G.players.slice(0, 3), p => p.arch.key), Array.from(circuit.get().picks));
 assert.deepEqual(Array.from(G.players.slice(3), p => p.arch.key), [...circuit.stages[3].rivals]);
 assert.equal(G.off, 0, '落后方先攻');
 assert.equal(G.stats.reduce((n, p) => n + (p.pts || 0), 0), 0);

@@ -1,11 +1,19 @@
-// PIXEL HOOPS - 街区之王：五站赛程、三人阵容、真实技术统计与本机赛前存档
+// PIXEL HOOPS - 街区之王：三席选秀、五站赛程与本机续关
 (function () {
   const PH = window.PH, KEY = 'ph_street_circuit_v1';
-  const crews = [
-    { name: '传切工坊', style: '东契奇持球，等阿德巴约顺下再喂球。', players: ['luka', 'bridges', 'bam'] },
-    { name: '追风快线', style: '爱德华兹冲筐，哈特和莫布里跟进抢板。', players: ['edwards', 'hart', 'mobley'] },
-    { name: '外线引力', style: '布克借掩护跳投，霍姆格伦拉开禁区。', players: ['booker', 'og', 'chet'] },
+  const LEGACY = [
+    { name: '传切工坊', players: ['luka', 'bridges', 'bam'] },
+    { name: '追风快线', players: ['edwards', 'hart', 'mobley'] },
+    { name: '外线引力', players: ['booker', 'og', 'chet'] },
   ];
+  const LEVEL = Object.freeze({ key: 'circuitOvr', min: 72, max: 94, base: 86 });
+  const ROLES = [
+    { name: '持球手', note: '发起进攻、组织传切', stats: [['hnd', '控球'], ['three', '三分'], ['spd', '速度']], pos: /后卫/ },
+    { name: '侧翼', note: '接球得分、追防补位', stats: [['three', '三分'], ['lay', '上篮'], ['def', '外防']], pos: /前锋|得分后卫|^后卫$/ },
+    { name: '内线', note: '挡拆顺下、护筐收板', stats: [['dunk', '跑扣'], ['dreb', '篮板'], ['blk', '盖帽']], pos: /中锋|大前锋/ },
+  ];
+  const PACK = [-4, -2, 0, 2, 4]; // 五张卡有总评落差，位置能力仍由各球员自己的强项决定。
+  const SLOTS = ROLES.length;
   const stages = [
     { name: '铁网街口', team: '街坊联队', court: 'street', rivals: ['trejones', 'dosunmu', 'capela'],
       style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。',
@@ -23,6 +31,23 @@
       style: '贴库里会让出突破，收缩又会漏射手；奥尼尔守着篮筐。', tip: '用掩护找库里的对位；詹姆斯一补，立刻找他漏掉的人。',
       stamp: '三人成王', challenge: '我方三人全部得分', metric: 'scorers', goal: 3, unit: '人得分', target: 15, clock: 18, diff: 2 },
   ];
+  // 其他档位就近换同类型球员，保留每站的首发风格和对手强度梯度。
+  const RIVAL_STYLE = [
+    [[0, 'hnd', 'spd'], [0, 'lay', 'spd'], [2, 'dreb', 'blk']],
+    [[1, 'three', 'def'], [1, 'three', 'mid'], [2, 'three', 'dreb']],
+    [[0, 'def', 'three'], [2, 'dunk', 'oreb'], [2, 'blk', 'dreb']],
+    [[0, 'hnd', 'three'], [1, 'mid', 'spd'], [2, 'dunk', 'blk']],
+    [[0, 'three', 'hnd'], [1, 'lay', 'hnd'], [2, 'str', 'post']],
+  ];
+  const ALT_SCOUT = [
+    '对手持球人喜欢往里冲，内线会守在篮下。', '两名外线能接球投，内线也会往外弹。',
+    '对手会冲抢前场板，护筐人留在篮下等封盖。', '盯住对手的挡拆顺下，还要照看弱侧的中投。',
+    '对手兼具外线火力、持球突破和内线体型。',
+  ];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  PH.TUNE.reg([{ k: LEVEL.key, g: 'rules', cat: 'pace', sub: '街区之王', gm: '3v3', label: '街区之王 球员水平',
+    note: '越大抽到的球员总评越高，五站对手也会变强；首次开包后锁定本届档位', v: LEVEL.base,
+    min: LEVEL.min, max: LEVEL.max, wide: false, step: 1, mode: 'int' }]);
   // 赛程比分和回合长度用同一套调参台；球员强度来自阵容和引擎已有的难度，没有关卡命中加成。
   stages.forEach((s, i) => {
     if (!s.opening) s.opening = [0, 0];
@@ -35,17 +60,101 @@
     }
   });
 
+  const arch = (k) => PH.game?.ARCH[k];
+  const eligible = (k, i) => !!arch(k) && ROLES[i].pos.test(arch(k).pos);
+  const pool = (i) => PH.game.ROSTER.filter((k) => eligible(k, i));
+  let setupLevel = null; // 选秀页只调整本届；调参台的配置仍是下次默认。
+  const level = (r) => r?.level ?? setupLevel ?? clamp(Math.round(PH.TUNE.get(LEVEL.key)), LEVEL.min, LEVEL.max);
+  const star = (k, f) => arch(k)[f] ?? 0.5;
+  const rivalCache = new Map();
+  function rivals(n) {
+    if (n === LEVEL.base) return stages.map((s) => s.rivals.slice());
+    if (!rivalCache.has(n)) {
+      const used = new Set();
+      const table = stages.map((s, i) => s.rivals.map((a, j) => {
+        const [role, ...traits] = RIVAL_STYLE[i][j], target = arch(a).ovr + n - LEVEL.base;
+        const rating = (k) => Math.abs(arch(k).ovr - target) + traits.reduce((e, f) => {
+          // 同总评时偏向这站战术用得到的能力，同时优先保留原本的球员特点。
+          return e + 2 * Math.abs(star(a, f) - star(k, f)) - 2 * star(k, f);
+        }, k === a ? -0.5 : 0);
+        const k = pool(role).filter((k) => !used.has(k)).reduce((best, k) => !best || rating(k) < rating(best) ? k : best, null);
+        used.add(k); return k;
+      }));
+      rivalCache.set(n, table);
+    }
+    return rivalCache.get(n).map((row) => row.slice());
+  }
+  const matchRivals = (r, i) => (r.rivals || rivals(level(r)))[i].slice();
+  function scout(r, i) {
+    const s = stages[i], players = matchRivals(r, i), original = players.every((k, j) => k === s.rivals[j]);
+    return { ...s, rivals: players, style: original ? s.style : ALT_SCOUT[i],
+      tip: original ? s.tip : ['先把护筐人带出禁区，再给空位传球。', s.tip, s.tip, s.tip, '用掩护牵出第二个人，一出现夹击就转移球。'][i] };
+  }
+  function deal(i, n, excluded) {
+    const available = pool(i).filter((k) => !excluded.has(k));
+    return PACK.map((off) => {
+      const want = n + off, delta = (k) => Math.abs(arch(k).ovr - want);
+      const near = Math.min(...available.map(delta));
+      const shortlist = available.filter((k) => delta(k) <= near + 1);
+      const k = shortlist[Math.floor(Math.random() * shortlist.length)];
+      available.splice(available.indexOf(k), 1);
+      return k;
+    }).sort((a, b) => arch(b).ovr - arch(a).ovr);
+  }
+  const team = (r) => ({
+    name: r.legacy == null ? '街区选秀队' : LEGACY[r.legacy].name,
+    players: r.picks.slice(),
+  });
+  function warmup(r, i) {
+    const away = matchRivals(r, i), used = new Set([...(r.rivals || rivals(level(r))).flat(), ...r.picks.filter(Boolean)]);
+    const home = r.picks.map((k, j) => {
+      if (k) return k;
+      const choice = pool(j).filter((v) => !used.has(v)).reduce((a, b) =>
+        !a || Math.abs(arch(b).ovr - level(r)) < Math.abs(arch(a).ovr - level(r)) ? b : a, null);
+      used.add(choice); return choice;
+    });
+    return { home, away };
+  }
+
   const count = (x) => Number.isSafeInteger(x) && x >= 0;
-  const validCrew = (x) => count(x) && x < crews.length;
+  const validSlot = (i) => count(i) && i < SLOTS;
+  const validCrew = (x) => count(x) && x < LEGACY.length;
   const validRecord = (r) => r && count(r.stage) && r.stage < stages.length && typeof r.win === 'boolean' &&
     typeof r.earned === 'boolean' && (!r.earned || r.win) && count(r.value) && Array.isArray(r.score) && r.score.length === 2 && r.score.every(count);
-  const fresh = (crew = 0, best = null, titles = 0, revision = 0) => ({ version: 1, revision, crew, stage: 0, started: false, records: [], losses: stages.map(() => 0), last: null, best, titles });
-  function valid(r) {
-    return r && r.version === 1 && (r.revision == null || count(r.revision)) && validCrew(r.crew) && count(r.stage) && r.stage <= stages.length && typeof r.started === 'boolean' &&
+  const fresh = (best = null, titles = 0, revision = 0) => ({ version: 2, revision, stage: 0, started: false,
+    level: null, picks: ROLES.map(() => null), packs: ROLES.map(() => null), rivals: null, legacy: null,
+    records: [], losses: stages.map(() => 0), last: null, best, titles });
+  function validProgress(r) {
+    return r && (r.revision == null || count(r.revision)) && count(r.stage) && r.stage <= stages.length && typeof r.started === 'boolean' &&
       Array.isArray(r.records) && r.records.length === r.stage && r.records.every((v, i) => validRecord(v) && v.win && v.stage === i) &&
       Array.isArray(r.losses) && r.losses.length === stages.length && r.losses.every(count) && (r.last === null || validRecord(r.last)) &&
-      (r.started || !r.stage && !r.last && !r.losses.some(Boolean)) && count(r.titles) && (r.best === null ||
-      r.best && validCrew(r.best.crew) && count(r.best.seals) && r.best.seals <= stages.length && count(r.best.losses));
+      (r.started || !r.stage && !r.last && !r.losses.some(Boolean)) && count(r.titles) && (r.best === null || r.best &&
+        count(r.best.seals) && r.best.seals <= stages.length && count(r.best.losses));
+  }
+  const complete = (r) => r.picks.every(Boolean);
+  const coins = (r) => r.packs.filter((p) => !p).length * Number(r.legacy == null);
+  const unique = (a) => new Set(a).size === a.length;
+  function restore(r) {
+    if (!validProgress(r)) return null;
+    if (r.version === 1) {
+      if (!validCrew(r.crew) || r.best && !validCrew(r.best.crew)) return null;
+      const best = r.best && { ...LEGACY[r.best.crew], seals: r.best.seals, losses: r.best.losses };
+      const next = fresh(best, r.titles, r.revision || 0);
+      if (r.started) Object.assign(next, { started: true, level: LEVEL.base, legacy: r.crew, picks: LEGACY[r.crew].players.slice(),
+        rivals: rivals(LEVEL.base), stage: r.stage, records: r.records, losses: r.losses, last: r.last });
+      return next;
+    }
+    if (r.version !== 2 || !Array.isArray(r.picks) || r.picks.length !== SLOTS || !Array.isArray(r.packs) || r.packs.length !== SLOTS ||
+        !r.picks.every((k) => k === null || typeof k === 'string' && arch(k)) || r.started && !complete(r)) return null;
+    if (r.level === null) return !r.rivals && r.legacy === null && !r.started && !r.picks.some(Boolean) && r.packs.every((p) => p === null) ? r : null;
+    if (!count(r.level) || r.level < LEVEL.min || r.level > LEVEL.max || !Array.isArray(r.rivals) || r.rivals.length !== stages.length ||
+        !r.rivals.every((row) => Array.isArray(row) && row.length === SLOTS && row.every((k) => typeof k === 'string' && arch(k)))) return null;
+    const away = r.rivals.flat();
+    if (r.legacy !== null) return validCrew(r.legacy) && r.started && r.packs.every((p) => p === null) &&
+      r.picks.every((k, i) => k === LEGACY[r.legacy].players[i]) && unique(away.concat(r.picks)) ? r : null;
+    return r.packs.every((p, i) => p === null ? r.picks[i] === null :
+      Array.isArray(p) && p.length === PACK.length && p.every((k) => typeof k === 'string' && arch(k)) &&
+      (r.picks[i] === null || p.includes(r.picks[i]))) && unique(away.concat(r.packs.flat().filter(Boolean))) ? r : null;
   }
   let run = fresh(), pending = null, persistent = true, snapshot = null;
   // 同一站可以在两窗打开。只有改阵、开新届或记成绩才更新存档；普通查看/续打不抢占球权。
@@ -53,10 +162,10 @@
     let raw;
     try { raw = localStorage.getItem(KEY); } catch (err) { persistent = false; return false; }
     if (raw === snapshot) return false;
-    snapshot = raw;
+    snapshot = raw; setupLevel = null;
     let saved = null;
     try { saved = JSON.parse(raw); } catch (err) { /* 损坏的旧档不挡住开赛。 */ }
-    run = valid(saved) ? saved : fresh();
+    run = restore(saved) || fresh();
     return true;
   }
   sync();
@@ -68,23 +177,34 @@
     return true; // 禁用本地存储时，进度仍在当前页面有效。
   }
   function get() { return { ...JSON.parse(JSON.stringify(run)), persistent }; }
-  function selectCrew(i) {
-    if (sync() || !validCrew(i) || run.started) return false;
-    if (run.crew === i) return true;
-    run.crew = i; return save();
+  function setLevel(n) {
+    if (run.level != null || !Number.isFinite(n)) return false;
+    setupLevel = clamp(Math.round(n), LEVEL.min, LEVEL.max); return true;
   }
-  function reset(i = run.crew) {
-    if (sync() || !validCrew(i)) return false;
-    pending = null; run = fresh(i, run.best, run.titles, run.revision || 0); return save();
+  function openPack(i) {
+    if (sync() || !validSlot(i) || run.started || run.picks[i]) return false;
+    if (run.packs[i]) return true;
+    if (run.level == null) { run.level = level(); run.rivals = rivals(run.level); }
+    const excluded = new Set([...run.rivals.flat(), ...run.packs.flat().filter(Boolean)]);
+    run.packs[i] = deal(i, run.level, excluded);
+    return save();
+  }
+  function pick(i, k) {
+    if (sync() || !validSlot(i) || run.started || run.picks[i] || !run.packs[i]?.includes(k)) return false;
+    run.picks[i] = k; return save();
+  }
+  function reset() {
+    if (sync()) return false;
+    setupLevel = null; pending = null; run = fresh(run.best, run.titles, run.revision || 0); return save();
   }
   function begin() {
     if (sync()) return null;
     const s = stages[run.stage];
-    if (!s) return null;
+    if (!s || !complete(run)) return null;
     const target = s.target;
     if (!run.started) { run.started = true; if (!save()) return null; }
     pending = { stage: run.stage, target, snapshot, revision: run.revision || 0 };
-    return { mode: 't3', slots: crews[run.crew].players.concat(s.rivals).map((arch, i) => ({ arch, role: i ? 'cpu' : 'human' })),
+    return { mode: 't3', slots: run.picks.concat(matchRivals(run, run.stage)).map((arch, i) => ({ arch, role: i ? 'cpu' : 'human' })),
       clock: s.clock, target, diff: s.diff, court: s.court, opening: s.opening.slice() };
   }
   function valueFor(metric, rows) {
@@ -105,10 +225,10 @@
       if (run.stage === stages.length) {
         const seals = run.records.filter((r) => r.earned).length, losses = run.losses.reduce((a, b) => a + b, 0);
         run.titles++;
-        if (!run.best || seals > run.best.seals || seals === run.best.seals && losses < run.best.losses) run.best = { crew: run.crew, seals, losses };
+        if (!run.best || seals > run.best.seals || seals === run.best.seals && losses < run.best.losses) run.best = { ...team(run), seals, losses };
       }
     } else run.losses[i]++;
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { crews, stages, storageKey: KEY, sync, get, selectCrew, reset, begin, finish };
+  PH.circuit = { roles: ROLES, strength: LEVEL, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, complete, openPack, pick, reset, begin, finish };
 })();
