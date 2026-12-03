@@ -22,7 +22,7 @@ function fixture(mode) {
   Object.assign(b, { state: 'loose', holder: -1, dead: false, wasShot: true, x: p.x, y: p.y, z: 1, noPick: 10 });
   const key = (down, code = 'KeyJ') => listeners[down ? 'keydown' : 'keyup']({ code, preventDefault() {} });
   pads[0] = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
-  const read = () => input.read3(p.hasBall);
+  const read = () => input.read3(p.hasBall, p.tm === G.off);
   const step = () => {
     if (mode === '5V5') T5.tick(1 / 120);
     else if (mode === '3V3') { T3.tick(1 / 120, { [p.id]: read() }); input.endTick(); }
@@ -61,14 +61,14 @@ for (const mode of ['1V1', '3V3', '5V5']) {
   console.log(`PASS ${mode}: keyboard, Y/X and right-stick held through rebound for 1s; release + fresh press shoots`);
 }
 
-for (const mode of ['1V1', '3V3']) for (const binding of ['LT/Y', 'LB/Y', 'L/J', 'U/J']) {
+for (const mode of ['1V1', '3V3']) for (const binding of (mode === '3V3' ? ['LT/Y', 'LB/Y', 'L/I', 'U/I'] : ['LT/Y', 'LB/Y', 'L/J', 'U/J'])) {
   const { G, p, key, pads, step, grab } = fixture(mode);
   const pad = binding.endsWith('/Y');
   const contact = down => {
     if (pad) pads[0].buttons[binding === 'LT/Y' ? 6 : 4].pressed = down;
-    else key(down, binding === 'L/J' ? 'KeyL' : 'KeyU');
+    else key(down, binding.startsWith('L/') ? 'KeyL' : 'KeyU');
   };
-  const rebound = down => { if (pad) pads[0].buttons[3].pressed = down; else key(down); };
+  const rebound = down => { if (pad) pads[0].buttons[3].pressed = down; else key(down, mode === '3V3' ? 'KeyI' : 'KeyJ'); };
   contact(true);
   for (let i = 0; i < 12; i++) step();
   rebound(true);
@@ -86,7 +86,7 @@ for (const mode of ['1V1', '3V3']) for (const binding of ['LT/Y', 'LB/Y', 'L/J',
   rebound(false);
   for (let i = 0; i < 36; i++) step();
   assert.equal(p.action, null, `${binding}: release replayed a pending finish`);
-  rebound(true);
+  if (pad) pads[0].buttons[2].pressed = true; else key(true);   // 拿到球后，实际的投篮键是 X / J
   for (let i = 0; i < 60 && p.action?.type !== 'shot'; i++) step();
   assert.equal(p.action?.type, 'shot', `${binding}: fresh press did not shoot with contact/post still held`);
   console.log(`PASS ${mode} ${binding}: box-out/post held through airborne rebound and landing for 1.5s; no delayed finish, release + fresh press shoots`);
