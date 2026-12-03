@@ -29,28 +29,32 @@ function frame(p, input = {}) {
   if (G.mode === '2p') game.tick(DT, get);
   else A.step(G.players.map(get), DT);
 }
-function impact(mode, { speed, ratio, extra = {}, side = 1 }) {
+function impact(mode, { speed, ratio, extra = {}, side = 1, from = 0, crowd = false }) {
   const [los, win] = setup(mode, extra);
   win.r.bw += game._qa.bodyPow(los) * (ratio - 1) / 0.55;
-  Object.assign(win, { x: 0, y: 7, face: side > 0 ? Math.PI : 0 });
-  Object.assign(los, { x: -(K.bdR + 0.012) * side, y: 7, vx: speed * side, face: side > 0 ? 0 : Math.PI });
+  Object.assign(win, { x: from, y: 7, face: side > 0 ? Math.PI : 0 });
+  Object.assign(los, { x: from - (K.bdR + 0.012) * side, y: 7, vx: speed * side, face: side > 0 ? 0 : Math.PI });
+  const blocker = crowd ? G.players[win.id + 1] : null;
+  if (blocker) Object.assign(blocker, { x: from + (K.bdR + 0.2) * side, y: 7 });
   frame();
   assert.equal(G.bumpT, G.time, `${mode}: actual running body contact`);
   const initial = G.players.flatMap(p => [p.x, p.y, p.vx, p.vy, p.stun, p.stunK, p.stam, p.bodyGuardUntil]);
-  const start = win.x, b = win.bodyBrace, lbrace = !!los.bodyBrace;
+  const start = win.x, b = win.bodyBrace, lbrace = !!los.bodyBrace, hit = G.bumpT;
   assert.equal(win.bodyGuardUntil, 0, 'winner has no new protection');
   // 接触以后移开原对手，只量单次回让；两组仍由真实步态和比赛时钟推进。
   Object.assign(los, { x: -5 * side, vx: 0 });
-  let maxTilt = 0, minLean = Infinity, arms;
+  let maxTilt = 0, minLean = Infinity, arms, limit = Math.abs(win.x), gap = Infinity;
   for (let n = 0; G.time < 10.54; n++) {
     assert(n < 145, 'match clock is running');
     frame();
     maxTilt = Math.max(maxTilt, Math.abs(win.pose.tilt));
     minLean = Math.min(minLean, win.pose.lean);
+    limit = Math.max(limit, Math.abs(win.x));
+    if (blocker) gap = Math.min(gap, (blocker.x - win.x) * side);
     if (win.bodyBrace && G.time > win.bodyBrace.at + 0.08 && !arms) arms = PH.rig(win).handR;
   }
   assert(!win.bodyBrace, 'short response expires');
-  return { initial, dist: side * (win.x - start), maxTilt, minLean, arms, b, lbrace };
+  return { initial, dist: side * (win.x - start), maxTilt, minLean, arms, b, lbrace, limit, gap, repeats: G.bumpT !== hit || win.stun > 0, phase: G.phase };
 }
 
 for (const mode of ['2p', 't3', 't5']) {
@@ -58,13 +62,27 @@ for (const mode of ['2p', 't3', 't5']) {
   const on = impact(mode, options), off = impact(mode, { ...options, extra: OFF });
   assert.deepEqual(on.initial, off.initial, `${mode}: no extra hard stun, force decision, protection or stamina loss`);
   assert(on.b && on.b.force > 0.7 && !on.lbrace, 'high energy, small lead: only the bracing response was added to the winner');
-  assert(on.dist - off.dist > 0.065 && on.dist - off.dist <= 0.12, 'winner gives up a small real distance');
+  const small = impact(mode, { ...options, extra: { l1_bdBraceDist: 0.1 } });
+  assert(on.dist - off.dist > 0.85 && on.dist - off.dist < 0.95, 'strong sample now gives up about 0.9 m');
+  near(on.dist - off.dist, 10 * (small.dist - off.dist), 'release displacement is exactly ten times the draft');
+  near(on.b.dur, small.b.dur, 'recovery duration is unchanged');
   near(on.dist - off.dist, on.b.dist, 'one contact spends only its own give');
   assert(on.minLean < off.minLean - 0.06, 'winner visibly shifts away even when standing square');
   assert(on.arms?.every(Number.isFinite), 'added presentation produces a finite live rig');
   const mirror = impact(mode, { ...options, side: -1 });
   near(mirror.dist, on.dist, 'contact normal is symmetric');
   console.log(`${mode}: winner yields ${((on.dist - off.dist) * 100).toFixed(1)} cm, then recovers without stun`);
+}
+
+{
+  const options = { speed: 6.1, ratio: 1.16 };
+  const line = impact('t3', { ...options, from: 7.22 });
+  const crowd = impact('t3', { ...options, crowd: true });
+  assert(line.dist > 0.05 && line.phase === 'live', 'the winner can still yield at the sideline without a dead ball');
+  near(line.limit, 7.5 - K.lineInset, 'existing sideline assistance bounds the added displacement');
+  assert(crowd.gap >= K.bdR - 1e-7, 'a teammate behind the winner is still solid');
+  assert(!line.repeats && !crowd.repeats, 'passive movement does not start another hit or stun');
+  console.log('PASS: at release strength, extra motion does not leave the court or create a new collision chain.');
 }
 
 const strong = impact('2p', { speed: 6.1, ratio: 1.16 });
