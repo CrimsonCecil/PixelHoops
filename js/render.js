@@ -2058,9 +2058,29 @@
     const px = (col, grow) => { ctx.fillStyle = col; CALL_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (grow ? row[i] !== '.' : row[i] === (col === '#ff8a3c' ? '+' : '#')) ctx.fillRect(cx + i - grow, y + j - grow, 1 + 2 * grow, 1 + 2 * grow); }); };
     px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
   }
-  // 发话人用和消息条相同的青色声纹；地板只画这次行动的跑向，队友不替玩家选传球目标。
-  function courtSpeaker(hp) {
+  // 颜色、文字和形状都能区分：金色横杠是设掩护，绿色箭头往篮下，蓝色箭头向外。
+  const courtMarks = {
+    pickComing: { tag: '来挡', ink: '#ffd166', bar: true }, screen: { tag: '掩护', ink: '#ffd166', bar: true },
+    useScreen: { tag: '掩护', ink: '#ffd166', bar: true }, roll: { tag: '顺下', ink: '#79f5af' },
+    cut: { tag: '空切', ink: '#79f5af' }, pop: { tag: '外弹', ink: '#88caff' },
+  };
+  function courtSpeaker(hp, kind) {
     if (!hp) return;
+    const m = courtMarks[kind];
+    if (m) {
+      const cx = Math.round(hp.x), y = Math.max(2, Math.round(hp.y - hp.s * 0.32) - 18);
+      if (cx < 0 || cx > W || y >= H) return;
+      const x = clampR(cx - 17, 1, W - 36);
+      ctx.save(); ctx.fillStyle = '#10182b'; ctx.fillRect(x, y, 35, 14); ctx.fillRect(cx - 2, y + 14, 4, 2);
+      ctx.fillStyle = m.ink; ctx.fillRect(x + 1, y + 1, 33, 1); ctx.fillRect(x + 2, y + 3, 9, 9);
+      ctx.fillStyle = '#10182b';
+      if (m.bar) { ctx.fillRect(x + 8, y + 4, 2, 7); ctx.fillRect(x + 3, y + 7, 4, 2); }
+      else { const up = kind === 'pop' ? -1 : 1, a = x + 3, b = y + (up === 1 ? 5 : 9);
+        for (let i = 0; i < 5; i++) ctx.fillRect(a + i, b + i * up, 2, 2);
+        ctx.fillRect(a + 2, b + 4 * up, 5, 2); ctx.fillRect(a + 5, b + (up === 1 ? 1 : -4), 2, 5); }
+      ctx.font = "10px 'Fusion Pixel 10px Proportional SC', monospace"; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      ctx.fillStyle = '#fff8e8'; ctx.fillText(m.tag, x + 13, y + 8); ctx.restore(); return;
+    }
     const x = Math.round(hp.x) - 6, y = Math.round(hp.y - hp.s * 0.75) - 12;
     ctx.fillStyle = '#10182b'; ctx.fillRect(x, y, 13, 9); ctx.fillRect(x + 4, y + 9, 3, 2);
     ctx.fillStyle = '#78e7da';
@@ -2068,8 +2088,9 @@
   }
   function courtRoute(call, ps, project) {
     if (!call || !Number.isFinite(call.x) || !Number.isFinite(call.y)) return;
-    const run = call.kind === 'cut' || call.kind === 'roll' ? ps[call.from] :
-      ['goCorner', 'goCut', 'screen', 'useScreen'].includes(call.kind) ? ps[call.to] : null;
+    const m = courtMarks[call.kind];
+    const run = ['cut', 'roll', 'pop', 'pickComing'].includes(call.kind) ? ps[call.from] :
+      call.kind === 'screen' ? ps[call.holder] : ['goCorner', 'goCut', 'useScreen'].includes(call.kind) ? ps[call.to] : null;
     if (!run) return;
     const dst = project(call.x, call.y, 0.04), src = project(run.x, run.y, 0.04);
     if (dst.d < 1.2 || src.d < 1.2) return;
@@ -2081,11 +2102,14 @@
     const x = Math.round(sx + u * vx), y = Math.round(sy + u * vy), dx = src.x - x, dy = src.y - y;
     const rad = Math.round(clampR(dst.s * 0.45, 4, 10)), ry = Math.max(2, Math.round(rad * 0.45));
     ctx.save();
-    for (const [col, w] of [['#173840', 3], ['#78e7da', 1]]) {
+    for (const [col, w] of [['#182337', 3], [m?.ink || '#78e7da', 1]]) {
       ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath();
-      if (outside) {
+      if (outside || m && !m.bar && Math.hypot(vx, vy) > 7) {
         const len = Math.hypot(vx, vy) || 1, a = vx / len, b = vy / len;
         ctx.moveTo(x - 6 * a + 4 * b, y - 6 * b - 4 * a); ctx.lineTo(x, y); ctx.lineTo(x - 6 * a - 4 * b, y - 6 * b + 4 * a);
+      } else if (m?.bar) {
+        ctx.moveTo(x - rad, y); ctx.lineTo(x + rad, y);
+        ctx.moveTo(x - rad, y - ry); ctx.lineTo(x - rad, y + ry); ctx.moveTo(x + rad, y - ry); ctx.lineTo(x + rad, y + ry);
       } else {
         ctx.moveTo(x - rad, y); ctx.lineTo(x, y - ry); ctx.lineTo(x + rad, y); ctx.lineTo(x, y + ry); ctx.closePath();
       }
@@ -2650,7 +2674,7 @@
     for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) for (const p of G.players) if (p.id !== call?.from && heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false);
-    if (call) courtSpeaker(heads[call.from]);
+    if (call) courtSpeaker(heads[call.from], call.kind);
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
@@ -2671,7 +2695,7 @@
   }
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
-    courtSpeaker, courtRoute,
+    courtSpeaker, courtRoute, courtMarks,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();

@@ -537,7 +537,7 @@
   function voWhenReady(cb) { if (voM) cb(true); else voManifest().then((m) => cb(!!m)); }
   let voSayF = '', voSeq = 0, voQTimer = null;
   // 场上喊话是短口令：跟球员配音共用总线，但不打断解说、不排队补播已经错过的跑位。
-  const COURT_KINDS = ['cut', 'screen', 'open', 'seal', 'roll', 'corner', 'goCut', 'goCorner', 'useScreen'];
+  const COURT_KINDS = ['cut', 'pickComing', 'screen', 'open', 'seal', 'roll', 'pop', 'corner', 'goCut', 'goCorner', 'useScreen'];
   const courtBufs = new Map();
   let courtReq = 0, courtSeq = 0, courtSrc = null;
   function courtBuf(kind) {

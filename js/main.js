@@ -2921,7 +2921,7 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
-  const COURT_LINES = { cut: '我切篮下！', screen: '掩护到了！', open: '我空了，给我！', seal: '篮下给我！', roll: '我顺下！',
+  const COURT_LINES = { cut: '我切篮下！', pickComing: '我来挡！', screen: '掩护到了！', open: '我空了，给我！', seal: '篮下给我！', roll: '我顺下！', pop: '我拉到外线！',
     corner: '底角给我！', goCut: '往篮下切！', goCorner: '拉到底角！', useScreen: '走我掩护！' };
   let courtSeen = '', courtShowing = false, courtLast = null;
   function localCourtCall(previous) {
@@ -2940,19 +2940,24 @@
     if (!c) {
       if (courtShowing) { show('court-call', false); courtShowing = false; }
       // 地板提示随机会撤掉，但已开口的一秒短句可以说完；离开球权、暂停或切去回放立即停音。
-      if (courtLast && !localCourtCall(courtLast)) { PH.audio.stopCourtVo(); courtLast = null; }
+      if (courtLast && (GM.t5.isPickCall(courtLast.kind) || !localCourtCall(courtLast))) { PH.audio.stopCourtVo(); courtLast = null; }
       return null;
     }
     // 联机快照会替换对象；只按事件序号播一次。暂停恢复也不补播同一句。
     const key = screen + ':' + c.id + ':' + c.at;
-    if (!courtShowing || courtSeen !== key) {
+    const card = $('court-call');
+    if (!courtShowing || courtSeen !== key || card.dataset.kind !== c.kind) {
       const p = G.players[c.from];
-      $('court-name').textContent = p.arch.name; $('court-line').textContent = COURT_LINES[c.kind];
+      const mark = R.courtMarks[c.kind];
+      const voice = c.kind === 'screen' && c.voice === 'pickComing' ? 'pickComing' : c.kind;
+      card.dataset.kind = c.kind; card.style.setProperty('--court-ink', mark?.ink || '#78e7da');
+      $('court-tag').textContent = c.kind === 'screen' ? '掩护就位' : mark?.tag || '';
+      $('court-name').textContent = p.arch.name; $('court-line').textContent = COURT_LINES[voice];
       portrait($('court-face'), p.arch, p.team, p); show('court-call', true); courtShowing = true;
       if (courtSeen !== key) {
         courtSeen = key; courtLast = c; PH.audio.stopCourtVo();
         const clock = screen === 'play5' ? T5.T : G;
-        PH.audio.courtVoice(c.kind, () => {
+        PH.audio.courtVoice(voice, () => {
           const live = localCourtCall();
           return live?.id === c.id && live.at === c.at && clock.time - c.at < 0.55;
         });

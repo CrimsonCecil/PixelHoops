@@ -9073,7 +9073,23 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  // 同一次挡拆两次开口：来挡 → 站定只更新文字和卡位点；真正拆开才播第二句。按战术实例去重，不改 AI。
+  const pickCalls = new WeakMap();
+  const isPickCall = (k) => k === 'pickComing' || k === 'screen' || k === 'roll' || k === 'pop';
+  function pickCall(P, to, kind, x, y, now, life, nextId) {
+    let c = pickCalls.get(P);
+    if (!c || c.kind !== kind || c.to !== to.id) {
+      const planted = c?.kind === 'pickComing' && kind === 'screen' && c.to === to.id;
+      c = { id: planted ? c.id : nextId(), kind, from: P.s.id, to: to.id, holder: P.h.id,
+        at: planted ? c.at : now, until: now + life, x, y };
+      if (planted) c.voice = 'pickComing';   // 就位是视觉状态；字幕仍是这一声原话。
+      pickCalls.set(P, c);
+    }
+    if (now >= c.until) return null;
+    c.x = x; c.y = y;
+    return c;
+  }
+  const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, pickCall, isPickCall, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge,

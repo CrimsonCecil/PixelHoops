@@ -62,6 +62,36 @@ for (const [kind, x, y] of [['corner', 7, 12], ['open', 5.9, 7.2], ['seal', 0.9,
   tick({ 0: pass }); assert(!G.courtCall && G.ball.state === 'pass', '真的传球时立刻结束原持球人的口令');
 }
 const lb = { 0: { ...A.zeroInp(), k3: { LB: true } } };
+// 让 AI 真正自己发起挡拆，全程不按 LB；之前的喊话不该挡住这次配合。
+for (const pop of [false, true]) {
+  const { p, put } = fixture();
+  p[1].r.three = 0.95; waitFor('corner'); assert.equal(G.courtCall?.kind, 'corner');
+  put(0, 0, 5); put(3, 0, 6.2); put(2, -3.2, 6.6);
+  p[2].r.str = 0.95; p[2].tendency.move = 0.9; p[2].r.three = pop ? 0.95 : 0.35;
+  p[2].cutUntil = T.nextPick = 0; T.acquired = G.time - 1;
+  tick();
+  const coming = expect('pickComing', 2, 0, 0);
+  assert(!T.pick.called && T.pick.phase === 'approach');
+  waitFor('screen', 100);
+  assert.equal(G.courtCall?.kind, 'screen');
+  assert.equal(G.courtCall.id, coming.id, '站定只换标记，不重播语音');
+  assert.equal(G.courtCall.at, coming.at); assert.equal(G.courtCall.voice, 'pickComing');
+  const release = pop ? 'pop' : 'roll'; waitFor(release, 100);
+  const next = expect(release, 2, 0, 0);
+  assert(next.at >= T.pick.at && next.at - T.pick.at <= dt + 1e-9, '即使没过全队冷却，拆开的第一帧也要报');
+  assert.equal(next.x, T.pick.side * (pop ? 6.65 : 0.95));
+  assert.equal(next.y, pop ? 8.8 : 11.3);
+  for (let i = 0; i < 15; i++) { tick(); assert.equal(G.courtCall?.id, next.id); }
+  G.needClear = true; tick(); assert.equal(G.courtCall, null);
+}
+{
+  const { p, put } = fixture(1);   // 两名电脑配合，无球真人也能听见同队的战术。
+  put(1, 0, 5); put(4, 0, 6.2); put(0, 5.5, 9); put(2, -3.2, 6.6);
+  p[2].m3 = { m: 'screen', at: G.time }; p[2].r.three = 0.4; p[2].tendency.move = 0.92;
+  p[2].cutUntil = T.nextPick = 0; T.acquired = G.time - 1; tick();
+  expect('pickComing', 2, 0, 1);
+  p[0].ctrl = 'cpu'; tick(); assert(!G.courtCall, '全队无人操控，不向对手或观众播报');
+}
 {
   const { p, put } = fixture();
   put(0, 0, 5); put(3, 0, 6.2); put(1, -0.78, 6.2); p[1].r.three = 0.4;
@@ -102,4 +132,4 @@ function cutting(blocked) {
   A.pickup(p[3]); assert.equal(G.courtCall, null, '换球权清空原队消息');
   T3.stop(); assert.equal(G.courtCall, null);
 }
-console.log('PASS: 9 种战术喊话均来自实战时钟 / 按键 / AI；远端真人收话、掩护与顺下优先、同点去重、线路封堵、托管及球权生命周期正常。');
+console.log('PASS: 3V3 主动挡拆、顺下、外弹、远端真人收话、去重、托管及球权生命周期。');

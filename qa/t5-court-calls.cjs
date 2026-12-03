@@ -63,6 +63,21 @@ function match(human = 0, quiet = false) {
   f.put(m, f.T.play.sd * 6.8, 12.4); f.run(9);
   assert(!f.T.courtCall, 'voice message clears when the requested spot is reached');
 }
+for (const pop of [false, true]) {
+  const f = match();
+  f.put(f.home[3], 1.8, 7); f.put(f.away[0], 0, 6.4);
+  f.T5.callPick(f.h, false); const pk = f.T.pick; pk.pop = pop;
+  f.T.courtNext = f.T.time + 5;   // 普通报点冷却尚未结束
+  f.run(); const coming = f.T.courtCall;
+  assert(coming?.kind === 'pickComing' && pk.ph === 'go' && !pk.hum);
+  for (let i = 0; pk.ph === 'go' && i < 100; i++) f.run();
+  assert.equal(f.T.courtCall?.kind, 'screen'); assert.equal(f.T.courtCall.id, coming.id);
+  for (let i = 0; pk.ph === 'set' && i < 100; i++) f.run();
+  const next = f.T.courtCall;
+  assert.equal(next?.kind, pop ? 'pop' : 'roll'); assert.notEqual(next.id, coming.id);
+  assert.equal(next.at, pk.t0); assert.equal(next.x, pop ? 7.6 : 11.2);
+  assert.equal(next.y, pk.side * (pop ? 5.4 : 0.9));
+}
 for (const human of [-1, 1]) {
   const f = match(human); f.run(45);
   assert(!f.T.courtSeq, 'no opposition or spectator chatter');

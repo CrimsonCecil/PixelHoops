@@ -1843,13 +1843,17 @@
     }
     return o;
   }
+  function pickSpot(P, d) {
+    const hx = -P.h.x, hy = HY - P.h.y, l = hyp(hx, hy) || 1;
+    return { x: d.x + hy / l * P.side * 0.75, y: d.y + hx / l * 0.2 };
+  }
+  function pickExit(P) { return { x: -P.side * (P.pop ? 5.4 : 0.9), y: P.pop ? 7.6 : 11.2 }; }
   function screenInp(s, dt) {
     const P = T.pick, h = P.h, d = h.opp || nearestTo(defs(), h.x, h.y);
     if (!holder() || holder() !== h) { T.pick = null; return offBall(s, dt); }
     if (P.ph === 'go') {
-      const hx = 0 - h.x, hy = HY - h.y, l = hyp(hx, hy) || 1, sx = d.x + (-hy / l) * P.side * 0.75 * -1, sy = d.y + (hx / l) * 0.2;
-      const o = goInp(s, sx, sy, true);
-      if (hyp(s.x - sx, s.y - sy) < 0.55 || T.time - P.t0 > 2.6) { P.ph = 'set'; P.t0 = T.time; }
+      const spot = pickSpot(P, d), o = goInp(s, spot.x, spot.y, true);
+      if (dist(s, spot) < 0.55 || T.time - P.t0 > 2.6) { P.ph = 'set'; P.t0 = T.time; }
       return o;
     }
     if (P.ph === 'set') {
@@ -1874,9 +1878,9 @@
       if (T.time - P.t0 > 1.2) { P.ph = 'roll'; P.t0 = T.time; if (P.hum) P.pop = !!T.R.LB; }   // 叫的挡拆：按住 LB 到掩护结束 = 外弹，松开 = 顺下
       return o;
     }
-    const tx = P.pop ? P.side * -5.4 : P.side * -0.9, ty = P.pop ? 7.6 : 11.2;
+    const spot = pickExit(P);
     if (T.time - P.t0 > 2.2) T.pick = null;
-    return goInp(s, tx, ty, !P.pop);
+    return goInp(s, spot.x, spot.y, !P.pop);
   }
   // V3.9h 后场出球（2K / NBA）：球在后场时，控卫（或离球最近的后卫）回来在球一侧 4~7 米处要球；另一名后卫/侧翼在弱侧中线附近做第二出球点；
   // 大个慢跑上前场；剩下的人填快攻通道。被贴身时接应人做 V 字摆脱、往空处让。返回 { t: Map(球员 → 目标), o1, o2 } 或 null
@@ -2173,28 +2177,35 @@
     return P.noCut ? { stay: 1 } : null;
   }
   // 队友对场上真人说话；只读已执行的掩护、空切、落位和传球线路，不做新判定、不消耗比赛随机数。
+  const nextCourtId = () => ++T.courtSeq;
   function courtCallTick() {
     const h = holder(), u = T.ctl, now = T.time, cur = T.courtCall;
     if (T.hum < 0 || T.hum !== G.off || !u || u.ctrl !== 'p1' || u.tm !== T.hum || T.phase !== 'live' ||
         !h || h.tm !== u.tm || !h.hasBall || G.ball.dead || shooting(h) || h.action?.type === 'airPass' ||
-        T.holdT < 0.35 || h.y < 1.2 || left5() < 1) { T.courtCall = null; return; }
-    if (cur && (cur.until <= now || cur.holder !== h.id || cur.to !== u.id)) T.courtCall = null;
+        h.y < 1.2 || left5() < 1) { T.courtCall = null; return; }
+    const pk = T.pick;
+    if (pk?.h === h && pk.s.ctrl === 'cpu' && !pk.s.off && !pk.s.stun && !pk.s.action && !u.stun) {
+      const d = h.opp || nearestTo(defs(), h.x, h.y), approach = pk.ph === 'go', set = pk.ph === 'set' && d && dist(pk.s, h) < 3.7 && dist(pk.s, d) < 2;
+      const kind = approach && !pk.hum && d ? 'pickComing' : set ? 'screen' : pk.ph === 'roll' ? (pk.pop ? 'pop' : 'roll') : null;
+      if (kind) {
+        const spot = approach ? pickSpot(pk, d) : set ? pk.s : pickExit(pk), w = toW(spot.x, spot.y);
+        const cue = A5.pickCall(pk, u, kind, w.X, w.Y, now, 1.8, nextCourtId);
+        if (cue && cue.id !== cur?.id) T.courtNext = now + 3.4;
+        T.courtCall = cue; return;
+      }
+    }
+    if (T.holdT < 0.35) { T.courtCall = null; return; }
+    if (cur && (A5.isPickCall(cur.kind) || cur.until <= now || cur.holder !== h.id || cur.to !== u.id)) T.courtCall = null;
     if (now < T.courtScan || (!T.courtCall && now < T.courtNext)) return;
     T.courtScan = now + 0.10;
-    const options = [], pk = T.pick, corner = (x, y) => Math.abs(x) >= 5.8 && y >= 10.6;
+    const options = [], corner = (x, y) => Math.abs(x) >= 5.8 && y >= 10.6;
     const add = (kind, p, x, y, rank, tag) => options.push({ kind, p, x, y, rank, tag });
     for (const p of offs()) {
       if (p === u || p.ctrl !== 'cpu' || p.off || p.stun || p !== h && p.action) continue;
       const f = p.f5, ss = f.scrSet;
       if (ss?.for === u && now - f.scrF < 0.15 && dist(p, u) < 4.5) add('useScreen', p, p.x, p.y, 6, ss);
       if (h !== u) continue;
-      if (pk && pk.s === p && pk.h === h) {
-        if (pk.ph === 'set' && dist(p, h) < 3.7 && h.opp && dist(p, h.opp) < 2)
-          add('screen', p, p.x, p.y, 6, pk);
-        if (pk.ph === 'roll' && !pk.pop && dHoop(p) > 1.8)
-          add('roll', p, -pk.side * 0.9, 11.2, 5, pk);
-        continue;
-      }
+      if (pk?.s === p && pk.h === h) continue;
       if (f.cut && f.cut.until > now && dHoop(p) > 1.8) { add('cut', p, f.cut.tx, f.cut.ty, 5, f.cut); continue; }
       // 跑挡拆时不让弱侧的泛化要球盖住挡拆配合；空位要已站稳，路线也确实可以传。
       if (pk || !f.opn || now - f.opS < 0.20 || p.speed > 2.4 || p.y < 2.5 ||

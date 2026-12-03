@@ -4,7 +4,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const root = path.join(__dirname, '..'), read = (file) => fs.readFileSync(path.join(root, file));
-const kinds = ['cut', 'screen', 'open', 'seal', 'roll', 'corner', 'goCut', 'goCorner', 'useScreen'];
+const kinds = ['cut', 'pickComing', 'screen', 'open', 'seal', 'roll', 'pop', 'corner', 'goCut', 'goCorner', 'useScreen'];
 const clips = new Map(kinds.map((kind) => [kind, read('vo/court/' + kind + '.mp3')]));
 for (const [kind, data] of clips) {
   // 跳过可选的 ID3 标签，确认实际载荷是 MPEG Layer III，而非空文件或占位文本。
@@ -86,5 +86,5 @@ module.exports = (async () => {
   for (const bus of ['vo', 'master']) {
     a.setMix(bus, 0); assert.equal(a.courtVoice('roll', live), false); a.setMix(bus, 0.5);
   }
-  console.log('PASS: 9 Mandarin court clips, live opportunity checks, priority, local cancellation, mixer and pause.');
+  console.log('PASS: 11 Mandarin court clips, live opportunity checks, priority, local cancellation, mixer and pause.');
 })().catch((e) => { console.error(e); process.exitCode = 1; });

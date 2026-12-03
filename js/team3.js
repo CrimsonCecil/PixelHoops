@@ -543,6 +543,7 @@
   }
   // 喊话只读本回合的球权、掩护阶段与实际跑位。不要在这里抽随机数、操作真人或给传球加权。
   let courtSeq = 0;
+  const nextCourtId = () => ++courtSeq;
   function resetCourtTalk() {
     G.courtCall = null;
     T.talk = { readAt: 0, at: -99, rank: 0, said: new Map() };
@@ -552,7 +553,19 @@
     if (!h || h.tm !== G.off || G.phase !== 'live' || G.intro || G.replay || G.needClear || T.pass || shooting(h) || h.action?.type === 'airPass' || h.off || h.stun) {
       G.courtCall = null; return;
     }
-    if (c && (c.holder !== h.id || now >= c.until || G.players[c.from].ctrl !== 'cpu' || G.players[c.to].ctrl === 'cpu' || G.players[c.to].off)) G.courtCall = null;
+    const P = T.pick;
+    if (P && !P.offball && P.h === h && P.s.ctrl === 'cpu' && !P.s.off && !P.s.stun && !P.s.action) {
+      const to = h.ctrl !== 'cpu' ? h : teams(h.tm).find(p => !p.off && p.ctrl !== 'cpu');
+      const approach = P.phase === 'approach', set = P.phase === 'set' && P.s.screen3;
+      const kind = approach && !P.called ? 'pickComing' : set ? 'screen' : P.phase === 'roll' ? (P.pop ? 'pop' : 'roll') : null;
+      if (to && !to.stun && kind) {
+        const spot = approach ? pickSpot(P) : set ? P.s : pickExit(P);
+        const cue = A.pickCall(P, to, kind, spot.x, spot.y, now, tv('t3TalkLife', 2.6), nextCourtId);
+        if (cue && cue.id !== c?.id) { t.at = now; t.rank = 5; }
+        G.courtCall = cue; return;
+      }
+    }
+    if (c && (A.isPickCall(c.kind) || c.holder !== h.id || now >= c.until || G.players[c.from].ctrl !== 'cpu' || G.players[c.to].ctrl === 'cpu' || G.players[c.to].off)) G.courtCall = null;
     if (now < t.readAt) return;
     t.readAt = now + 0.1;
     const mates = teams(h.tm).filter((p) => p !== h && !p.off), cpuBall = h.ctrl === 'cpu';
@@ -568,17 +581,11 @@
       if (now - t.at < (rank >= 4 && rank > t.rank ? 1.05 : pause) || now - (t.said.get(key) ?? -99) < pause * 2.5) return;
       if (!best || rank > best.rank) best = { kind, from, to, rank, spot, key, until: Math.min(now + life, end ?? Infinity) };
     };
-    const P = T.pick;
-    if (P?.phase === 'set' && P.s.screen3 && P.s.ctrl === 'cpu' && P.h.ctrl !== 'cpu') {
-      if (!P.offball && h === P.h) offer('screen', P.s, h, 4, P.s);
-      if (P.offball && cpuBall && P.h.tm === h.tm) offer('useScreen', P.s, P.h, 4, P.s);
-    }
+    if (P?.offball && P.phase === 'set' && P.s.screen3 && P.s.ctrl === 'cpu' && P.h.ctrl !== 'cpu' && cpuBall && P.h.tm === h.tm) offer('useScreen', P.s, P.h, 4, P.s);
     if (!cpuBall) {
       for (const p of mates) {
         if (p.ctrl !== 'cpu' || p.stun || p.action) continue;
-        if (P?.s === p && !P.offball && P.h === h && P.phase === 'roll' && !P.pop) {
-          offer('roll', p, h, 5, { x: P.side * 0.95, y: 11.3 }, P.at + 2);
-        } else if (p.cutUntil > now && P?.s !== p && !(P?.offball && P.h === p)) {
+        if (p.cutUntil > now && P?.s !== p && !(P?.offball && P.h === p)) {
           offer('cut', p, h, 4, { x: spacingSide(p, mates) * 0.9, y: 11 }, p.cutUntil);
         } else if (GM.K.t3oCall > 0 && p.callT >= T.acquired && now - p.callT < life && !p.screen3 && gapSoon(p) >= 1.5 && !passRisk(h, p, foes, Math.max(0.25, dist(h, p)))) {
           const rim = GM.distHoop(p) < 3.2, corner = Math.abs(p.x) > 5.8 && p.y > 10.5 && arc(p.x, p.y);
@@ -683,6 +690,7 @@
     const { h, d, side } = P, dx = hoop.x - h.x, dy = hoop.y - h.y, l = Math.hypot(dx, dy) || 1;
     return { x: clamp(d.x + side * dy / l * 0.78, -6.9, 6.9), y: clamp(d.y - side * dx / l * 0.78, 0.65, 12.8) };
   }
+  function pickExit(P) { return P.pop ? { x: P.side * 6.65, y: 8.8 } : { x: P.side * 0.95, y: 11.3 }; }
   function screenHit(P, h) {   // 防守人撞上站定的掩护人：减速、记入 5V5 掩护数据
     const { s, d } = P;
     if (!P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
@@ -785,7 +793,7 @@
     if (P.phase === 'set') return A.zeroInp();
     if (p.ctrl !== 'cpu') return null;
     if (P.phase === 'approach') { const spot = pickSpot(P); return go(p, spot.x, spot.y, true); }
-    return P.pop ? go(p, P.side * 6.65, 8.8, false) : go(p, P.side * 0.95, 11.3, true);
+    const spot = pickExit(P); return go(p, spot.x, spot.y, !P.pop);
   }
   function passRisk(from, p, foes, d) {
     return foes.some((q) => {

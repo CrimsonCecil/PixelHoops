@@ -97,6 +97,8 @@ button.primary:hover { background: #ffdf70; }
 #court-face { width: clamp(24px, calc(var(--u) * 16), 48px); aspect-ratio: 1; image-rendering: pixelated; background: #263449; }
 .court-who { display: flex; align-items: center; gap: 6px; color: var(--court-ink); font-size: 12px; }
 .court-who b { font-weight: normal; }
+#court-tag { padding: 1px 4px; color: #10182b; background: var(--court-ink); line-height: 1.1; }
+#court-tag:empty { display: none; }
 .court-wave { display: inline-flex; align-items: center; height: 9px; gap: 1px; }
 .court-wave i { width: 2px; height: 3px; background: currentColor; }
 .court-wave i:nth-child(even) { height: 6px; } .court-wave i:nth-child(3) { height: 9px; }
