@@ -4554,6 +4554,12 @@
     const l = Math.hypot(x, y);
     return { h: h, x: x, y: y, l: l, fwd: l > 0.01 ? (x * h.x + y * h.y) / l : 0, lat: l > 0.01 ? (x * -h.y + y * h.x) / l : 0 };
   }
+  const aimAtRim = q => q.l > 0.3 && q.fwd > 0.45;
+  function movingShot(pl, q) {
+    if (q.l <= 0.35) return null;
+    if (q.fwd < -0.5) return 'fade';
+    return Math.abs(q.lat) > 0.6 && pl.speed > 3 ? 'drift' : null;
+  }
   function faceHoop(pl) { const h = hoopDir(pl); return Math.cos(pl.face) * h.x + Math.sin(pl.face) * h.y; }
   // 背身（背打刚结束 / 转身刚做完且背对篮筐）：投篮键出转身跳投，不出抛投
   function backTurn(pl) { const t = G.time; return !pl.post && pl.hasBall && faceHoop(pl) < -0.2 && (t - (pl.postAt || -9) < 0.7 || ((pl.lastMove === 'spin' || pl.lastMove === 'postspin') && t - pl.lastMoveT < 0.9)); }
@@ -4603,10 +4609,11 @@
         else if (follow.kind === 'postspin') v = 'spinfade';
       }
     }
-    else if (q.l > 0.35 && q.fwd < -0.5) v = 'fade';
-    else if (pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 0.8) v = 'stepback';
-    else if (q.l > 0.35 && Math.abs(q.lat) > 0.6 && pl.speed > 3) v = 'drift';
-    else if (pl.speed > 3) v = 'pullup'; else v = 'set';
+    else {
+      const dir = movingShot(pl, q);
+      if (dir !== 'fade' && pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 0.8) v = 'stepback';
+      else v = dir || (pl.speed > 3 ? 'pullup' : 'set');
+    }
     const postS = gsk(pl, 'post');
     const signature = v === 'drophook' && follow?.signature && postS?.trig === 'middleHook';
     const softSkill = (!cancelVariant || cancelVariant === 'pullup') && ['set', 'pullup', 'drift'].includes(v) ? legendShot(pl) : null;
@@ -6315,11 +6322,14 @@
       if (pr.a1 || pr.a2) {
         if (G.needClear) { G.clearPing = G.time; G.illId = pl.id; }
         if (cancelVariant) { startShot(pl, inp, 'a1', cancelVariant); return; }
-        const q = inDir(pl, inp), P = finPlan(pl);
+        const q = inDir(pl, inp), toward = aimAtRim(q);
+        // 人控加速横移 / 后退时保留跳投，别让近筐的自动抛投或上篮先抢走投篮键。
+        if (pr.a1 && !pr.a2 && pl.ctrl !== 'cpu' && inp.sprint && !toward && movingShot(pl, q)) { startShot(pl, inp); return; }
+        const P = finPlan(pl);
         const sprintDrive = inp.sprint && !inp.post && !pl.post &&
           !(pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2) &&
           !(pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') &&
-          q.l > 0.3 && q.fwd > 0.45 && P.fv > 2.6 && (P.lay || P.dunk);
+          toward && P.fv > 2.6 && (P.lay || P.dunk);
         if (pr.a1 && sprintDrive) {
           if (sdZone(pl, P) && !shaqReady(pl)) {
             if (sdOk(pl)) startDunk(pl, P, 'a1', 'stand'); else startFinish(pl, inp, 'lay', 'a1');
@@ -6342,10 +6352,10 @@
           else startShot(pl, inp, 'a2');
         } else if (pr.a1) {
           const sbk0 = pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2, sbk = sbk0 || d > 5.6; // 刚后撤步、或还在三分线附近：投篮键只出跳投/假投，不自动变抛投、上篮
-          const drive = !sbk && (P.inside || P.back) && P.fv > 2.6 && q.l > 0.3 && q.fwd > 0.45;
+          const drive = !sbk && (P.inside || P.back) && P.fv > 2.6 && toward;
           if (pl.post || postFollow(pl) || (backTurn(pl) && d < 6.5)) startShot(pl, inp);
-          else if (!sbk0 && (P.inside || P.back) && inp.sprint && q.l > 0.3 && q.fwd > 0.45 && (P.fv > 2.6 || P.d < 5) && P.reach > 0 && pl.stam > ST.dunk && (P.dunk || P.lay || P.tko < P.reach + 4)) startFinish(pl, inp, 'auto', 'a1', true);
-          else if (!sbk0 && P.inside && inp.sprint && q.l > 0.3 && q.fwd > 0.45 && P.fv > 2.6 && P.reach > 0 && pl.stam > ST.dunk && P.tko < P.reach + 7 && !pl.finQ) pl.finQ = { want: 'auto', btn: 'a1', t: 1.5, fast: true };
+          else if (!sbk0 && (P.inside || P.back) && inp.sprint && toward && (P.fv > 2.6 || P.d < 5) && P.reach > 0 && pl.stam > ST.dunk && (P.dunk || P.lay || P.tko < P.reach + 4)) startFinish(pl, inp, 'auto', 'a1', true);
+          else if (!sbk0 && P.inside && inp.sprint && toward && P.fv > 2.6 && P.reach > 0 && pl.stam > ST.dunk && P.tko < P.reach + 7 && !pl.finQ) pl.finQ = { want: 'auto', btn: 'a1', t: 1.5, fast: true };
           else if (drive && P.lay) startFinish(pl, inp, 'lay', 'a1');
           else if (!sbk && P.inside && q.l > 0.35 && q.fwd < -0.4 && d > 1.6 && d < 4.6 && faceHoop(pl) > 0.3 && !backTurn(pl)) startFinish(pl, inp, 'floater', 'a1');
           else if ((P.inside || P.back) && d < 2.2) startFinish(pl, inp, 'lay', 'a1');
@@ -6406,12 +6416,10 @@
     clear(p) { p.ib = null; },
     clearAll() { for (const p of G.players || []) p.ib = null; },
   };
-  // V4.1 5V5 的 RT + X 突破（team5 把它转成扣篮键 a2）：和 1V1 的加速 + 投篮一样按 fast 处理（不排队等扣篮起跳点）
-  // V4.5 5V5 物理 X 键：team5 按距离 / 速度 / RT 把 X 在 a1↔a2 之间切换，动作中途切换会被当成“松手”。按住判定改看原始 X
-  // RT + X 冲框终结：按下 X 那一刻决定是终结还是投篮，按住期间不再随速度 / 距离来回切换（否则动作中途被当成松手）
+  // RT + X：按下时往篮筐推才转成终结键；一路按住沿用这次判定，方向变化不会让投篮条提前松手。
   function padHold(st, pl, x) {
     if ((!x.a1 && !(st[pl.id] && x.a2)) || (!pl.hasBall && !pl.action)) { st[pl.id] = null; return x; }
-    if (st[pl.id] == null) st[pl.id] = !!(x.padFin && pl.hasBall && distHoop(pl) < 6.5 && pl.speed > 2.5);
+    if (st[pl.id] == null) st[pl.id] = !!(x.padFin && pl.hasBall && !pl.post && !x.post && distHoop(pl) < 6.5 && pl.speed > 2.5 && aimAtRim(inDir(pl, x)));
     return st[pl.id] ? { ...x, a1: false, a2: true } : x;
   }
   function btnHeld(pl, a, inp, k) {
