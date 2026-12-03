@@ -219,18 +219,16 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
       <h2 id="set-title">设置</h2>
       <div class="actions col" id="set-main">
         <button class="primary ingame" id="btn-resume" data-testid="btn-resume">继续比赛</button>
-        <button class="ingame replay-save" id="replay-save-pause">保存录像</button>
-        <small class="replay-status" role="status"></small>
         <button class="inmenu" id="btn-rules" data-testid="btn-rules">比赛规则</button>
-        <button class="ingame hidden" id="btn-box5" data-testid="btn-box5">数据</button>
+        <button class="ingame hidden" id="btn-box5" data-testid="btn-box5">比赛数据</button>
         <button id="btn-cam" data-testid="btn-cam">镜头</button>
         <button id="btn-disp" data-testid="btn-disp">显示</button>
-        <button type="button" id="btn-netdiag" class="netdiag-export" data-testid="btn-netdiag">导出本地联机诊断</button>
-        <small class="netdiag-result" role="status">本浏览器保存最近的对局和连接尝试，不会上传。</small>
         <button id="btn-sound" data-testid="btn-sound">声音</button>
-        <button class="inmenu" id="btn-replays" data-testid="settings-replays">录像回放</button>
-        <button id="btn-tune2" data-testid="btn-tune2">调参台</button>
         <button class="ingame" id="btn-help2" data-testid="btn-help2">操作说明</button>
+        <button class="inmenu" id="btn-replays" data-testid="settings-replays">录像库</button>
+        <button class="ingame replay-save" id="replay-save-pause" aria-live="polite" aria-atomic="true">保存录像</button>
+        <button id="btn-tune2" data-testid="btn-tune2">调参台</button>
+        <button type="button" id="btn-netdiag" class="netdiag-export" data-testid="btn-netdiag" aria-live="polite" aria-atomic="true">导出联机日志</button>
         <button class="ingame" id="btn-restart" data-testid="btn-restart">重新开始</button>
         <button class="ingame" id="btn-quit" data-testid="btn-quit">返回主菜单</button>
         <button class="primary inmenu" id="btn-set-close" data-testid="btn-set-close">返回</button>
@@ -297,10 +295,9 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
       <p class="bx-note" id="bx-note"></p>
       <div class="actions">
         <button class="primary" id="btn-again" data-testid="btn-again">再来一局</button>
-        <button class="replay-save" id="replay-save-over">保存录像</button>
+        <button class="replay-save" id="replay-save-over" aria-live="polite" aria-atomic="true">保存录像</button>
         <button type="button" id="netdiag-over" class="netdiag-export hidden">导出联机诊断</button>
         <small class="netdiag-result" role="status"></small>
-        <small class="replay-status" role="status"></small>
         <button id="btn-kreroll" class="hidden" data-testid="btn-kreroll">刷新对手</button>
         <button id="btn-menu" data-testid="btn-menu">返回主菜单</button>
       </div>
@@ -325,8 +322,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
       <div class="bx-wrap" id="o5-box"></div>
       <div class="actions">
         <button class="primary" id="o5-again" data-testid="o5-again">再来一局</button>
-        <button class="replay-save" id="replay-save-over5">保存录像</button>
-        <small class="replay-status" role="status"></small>
+        <button class="replay-save" id="replay-save-over5" aria-live="polite" aria-atomic="true">保存录像</button>
         <button id="o5-menu" data-testid="o5-menu">返回主菜单</button>
       </div>
     </div>

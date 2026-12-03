@@ -1044,10 +1044,11 @@
       if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; }
     } else if (screen !== 'play' || (on && G.phase === 'over')) return;
     if (room.active) PH.netDiag?.event(on ? 'menu-open' : 'menu-close');
+    if (on) replaySavedUntil = 0;
     paused = on; clearPf(); setView('main'); show('pause', on);
     if (!on) show('help', false);
   }
-  // 设置菜单：一级（主菜单：比赛规则/显示/声音/调参台；比赛中：继续/镜头/显示/声音/调参台/说明/重开/退出），二级（比赛规则/显示/声音/镜头）
+  // 首页和暂停共用一级设置；比赛中优先显示继续比赛，重开和退出留在末尾。
   let setV = 'main';
   function setView(v) {
     setV = v; for (const k of ['main', 'rules', 'sound', 'disp', 'cam5']) show('set-' + k, k === v);
@@ -1267,15 +1268,10 @@
   $('btn-start').addEventListener('click', () => startMatch(false));
   $('btn-help').addEventListener('click', openHelp);
   // ---------- V4.0 调参台（js/tuneui.js 面板 + js/cfgstore.js 云端配置） ----------
-  const TUI = PH.TUNEUI, CSt = PH.CS;
+  const TUI = PH.TUNEUI;
   function tuneClose() { if (TUI && TUI.isOpen()) TUI.open(false, { silent: true }); }
-  function cfgMenu() {
-    const btn = $('btn-tune2'); if (!btn || !CSt) return;
-    const S = CSt.S, cur = CSt.cur();
-    btn.textContent = '调参台' + (cur && cur.name ? ' · ' + (cur.id === S.def ? '★ ' : '') + cur.name : '');
-  }
-  if (TUI && CSt && PH.TUNE) {
-    TUI.wire(); CSt.on(cfgMenu); PH.TUNE.on((k) => { if (!k) cfgMenu(); }); cfgMenu();
+  if (TUI && PH.CS && PH.TUNE) {
+    TUI.wire();
     // 设置菜单里打开：先收起设置面板，关掉调参台后回到设置
     $('btn-tune2').addEventListener('click', () => {
       const fromMenu = screen === 'menu';
@@ -1332,17 +1328,24 @@
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
   $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
-  for (const b of document.querySelectorAll('.netdiag-export')) b.addEventListener('click', async () => {
-    const msg = b.nextElementSibling;
-    b.disabled = true;
-    try {
-      const storage = await PH.netDiag.download();
-      msg.textContent = !storage ? '本浏览器还没有联机记录。' : storage === 'memory-fallback' ?
-        '已导出。浏览器未允许持久保存，请保留下载文件。' : '诊断文件已导出到本机。';
-    }
-    catch { msg.textContent = '未能导出诊断，请重试。'; }
-    finally { b.disabled = false; }
-  });
+  for (const b of document.querySelectorAll('.netdiag-export')) {
+    const inline = b.id === 'btn-netdiag', label = b.textContent;
+    const msg = inline ? b : b.nextElementSibling;
+    let restore;
+    b.addEventListener('click', async () => {
+      clearTimeout(restore); b.disabled = true;
+      try {
+        const storage = await PH.netDiag.download();
+        if (!storage) msg.textContent = inline ? '暂无联机记录' : '本浏览器还没有联机记录。';
+        else if (storage === 'memory-fallback') msg.textContent = inline ? '已导出，请留存' : '已导出。浏览器未允许持久保存，请保留下载文件。';
+        else msg.textContent = inline ? '日志已导出' : '诊断文件已导出到本机。';
+      } catch { msg.textContent = inline ? '导出失败，重试' : '未能导出诊断，请重试。'; }
+      finally {
+        b.disabled = false;
+        if (inline) restore = setTimeout(() => { b.textContent = label; }, 2500);
+      }
+    });
+  }
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
@@ -2340,7 +2343,8 @@
   // ---------- 手柄菜单导航 ----------
   const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
-  const navPri = (root) => Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
+  const navPri = (root) => root.id === 'pause' && setV === 'main' ? navList(root)[0] :
+    Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
   const trainPanelOn = () => screen === 'play' && G.mode === 'train' && panelOpen && !paused && !G.replay && !$('train').classList.contains('hidden');
   // 当前能用手柄操作的界面（从上到下优先）：调参台 / 镜头面板 / 说明 / 选队 / 选人 / 设置 / 结算 / 主菜单 / 训练面板
   function navRoot() {
@@ -2425,6 +2429,8 @@
   }
   function navClick(s = 0) {
     const root = navRoot(); if (!root) return false;
+    // 保存后按钮会在光标下变为禁用；再次确认不应误触默认的「继续比赛」。
+    const cur = root.querySelector('.' + CUR[s]); if (cur?.disabled && cur.offsetParent !== null) return true;
     const list = navList(root), b = list.find((el) => el.classList.contains(CUR[s])) || (s ? null : navPri(root) || list[0]);
     if (!b) { if (s) navMove(0, 0, s); else if (list[0]) navSet(root, list[0]); return true; }
     // 双人选人：哪个手柄按 A，就给哪一边选人（随机只给 P2）
@@ -2471,24 +2477,34 @@
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Enter' || isTextInput(e.target)) return;
     const root = navRoot();
-    if (root && ((screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'pause')) || root.id === 'tune')) e.preventDefault();
+    if (root && (root.id === 'pause' || root.id === 'tune' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) e.preventDefault();
   });
 
   let replaySaving = false, replaySaveTape = null, replaySaveFrom = null, replaySaveGeneration = 0;
+  let replaySavedFrame = null, replaySavedUntil = 0, replayFailed = false, replayButtonState = '';
+  const replayButtons = document.querySelectorAll('.replay-save');
+  const replayLabels = { empty: '暂无录像', ready: '保存录像', saving: '保存中…', saved: '已保存', retry: '保存失败，重试' };
   function replaySaveReset() {
     replaySaveGeneration++; replaySaving = false; replaySaveTape = null; replaySaveFrom = null;
+    replaySavedFrame = null; replaySavedUntil = 0; replayFailed = false;
     show('replay-name', false); $('replay-input').value = '';
-    for (const status of document.querySelectorAll('.replay-status')) status.textContent = '';
     replaySaveState();
   }
   function replaySaveState() {
-    const tape = PH.TAPE.current(), empty = !tape || !tape.frames.length;
-    for (const b of document.querySelectorAll('.replay-save')) { b.disabled = replaySaving || empty; b.title = empty ? '暂无录像' : ''; }
+    const tape = PH.TAPE.current(), last = tape && tape.frames[tape.frames.length - 1];
+    const saved = replaySavedFrame && (last === replaySavedFrame || performance.now() < replaySavedUntil);
+    const state = replaySaving ? 'saving' : !last ? 'empty' : saved ? 'saved' : replayFailed ? 'retry' : 'ready';
+    if (state === replayButtonState) return;
+    replayButtonState = state;
+    for (const b of replayButtons) {
+      b.textContent = replayLabels[state]; b.disabled = state === 'empty' || state === 'saving' || state === 'saved';
+      b.classList.toggle('saved', state === 'saved');
+    }
   }
-  function replayNameClose() { show('replay-name', false); if (replaySaveFrom) replaySaveFrom.focus(); }
-  for (const b of document.querySelectorAll('.replay-save')) b.addEventListener('click', () => {
-    replaySaveTape = PH.TAPE.finish(); if (!replaySaveTape || !replaySaveTape.frames.length || replaySaving) return;
-    replaySaveFrom = b;
+  function replayNameClose() { replaySaveTape = null; show('replay-name', false); if (replaySaveFrom) replaySaveFrom.focus(); }
+  for (const b of replayButtons) b.addEventListener('click', () => {
+    const tape = PH.TAPE.current(); if (b.disabled || !tape?.frames.length) return;
+    replaySaveTape = tape; replaySaveFrom = b;
     const m = replaySaveTape.meta, d = new Date(m.date), pad = n => String(n).padStart(2, '0');
     const mode = { cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode;
     const players = m.players.length === 2 ? m.players.join('vs') : m.players[0] + '等';
@@ -2502,12 +2518,18 @@
     if (e.key === 'Escape') { e.preventDefault(); replayNameClose(); }
   });
   $('replay-ok').addEventListener('click', async () => {
-    if (replaySaving) return;
+    if (replaySaving || !replaySaveTape || replaySaveTape !== PH.TAPE.current()) return;
     const name = $('replay-input').value.trim(); if (!name) { $('replay-input').focus(); return; }
-    const tape = replaySaveTape, status = replaySaveFrom.parentElement.querySelector('.replay-status'), generation = replaySaveGeneration;
-    replaySaving = true; replayNameClose(); replaySaveState(); status.textContent = '保存中…';
-    try { const row = await PH.TAPE.save(name, tape); if (generation === replaySaveGeneration) status.textContent = '已保存：' + row.name; }
-    catch (e) { if (generation === replaySaveGeneration) status.textContent = '保存失败：' + e.message; }
+    // 联机时菜单里比赛还在继续。按确认时截取录像，只把实际上传的最后一帧标为已保存。
+    const tape = PH.TAPE.finish(), snapshot = { ...tape, meta: { ...tape.meta }, frames: tape.frames.slice() };
+    const generation = replaySaveGeneration;
+    replaySaving = true; replayFailed = false; replayNameClose(); replaySaveState();
+    try {
+      await PH.TAPE.save(name, snapshot);
+      if (generation === replaySaveGeneration) {
+        replaySavedFrame = snapshot.frames[snapshot.frames.length - 1]; replaySavedUntil = performance.now() + 2000;
+      }
+    } catch { if (generation === replaySaveGeneration) replayFailed = true; }
     finally { if (generation === replaySaveGeneration) { replaySaving = false; replaySaveState(); } }
   });
 
@@ -2560,7 +2582,7 @@
         if (a) navClick(1); else if (st) startMatch(false);
       }
     }
-    if (screen === 'menu' && root && (root.id === 'menu' || root.id === 'picker' || root.id === 'pause')) {
+    if (root && (root.id === 'pause' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
       const focused = document.activeElement;
       if ((ok || pa || up || dn || lf || rt) && root.contains(focused) && focused.matches(NAV_SEL) && focused.id !== 'room-code' && focused.offsetParent !== null && !root.querySelector('.pf')) navSet(root, focused);
@@ -2599,7 +2621,7 @@
       else if (PH.T5.T.phase === 'over') { if (over5Shown) { if (ok) startMatch(true); else if (esc || pb) toMenu(); else if (pa) navClick(); } }
       else if (!paused && (tab || kb || dD)) open5(kb || dD ? 'sub' : null, false);
       else if (paused && setV !== 'main' && (esc || pb)) setView('main');
-      else if (esc) setPause(!paused); else if (paused) { if (ok || pb) setPause(false); else if (pa) navClick(); }
+      else if (esc) setPause(!paused); else if (paused) { if (pb) setPause(false); else if (pa || ok) navClick(); }
     }
     else if (screen === 'play') {
       if (G.phase === 'over') { if (overShown) { if (ok) startMatch(true); else if (esc || pb) toMenu(); else if (pa) navClick(); } }
@@ -2607,7 +2629,7 @@
       else if (camOpen && (esc || pb)) toggleCam(false);
       else if (camOpen && pa) navClick();
       else if (paused && setV !== 'main' && (esc || pb)) setView('main');
-      else if (esc) setPause(!paused); else if (paused) { if (ok || pb) setPause(false); else if (pa) navClick(); }
+      else if (esc) setPause(!paused); else if (paused) { if (pb) setPause(false); else if (pa || ok) navClick(); }
     }
     I.clearSys();
   }
