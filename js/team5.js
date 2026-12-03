@@ -2678,6 +2678,7 @@
     if (T.phase === 'live' || T.phase === 'inb') { defTick(); playTick(); assignOpps(); }
     T.passTgt = null;
     const ctl0 = T.ctl;   // V4.1 本帧开头快照控制人：传球当帧切到接球人时，接球人不会再用同一个按键边沿跑一遍 humanInp
+    PH.TAPE?.input?.(G, 0, ctl0, T.hum >= 0 && ctl0 && T.phase !== 'over' ? R : null);
     const inps = ps().map((p) => {
       // 死球时发球人（哪怕是用户正控制的人）自动走去捡球 / 发球点
       if (p !== ctl0 || T.hum < 0 || T.phase === 'over' || T.phase === 'qbreak' || (T.phase === 'dead' && T.next && T.next.by === p)) return cpuInp(p, dt);

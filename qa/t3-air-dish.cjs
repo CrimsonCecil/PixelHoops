@@ -14,8 +14,9 @@ function load(seed) {
   return ctx;
 }
 // 0 号从左肘区起步上篮，3 / 4 号两名防守人堵在筐前，1 号队友在右侧底角被放空，2 号队友被 5 号贴住
-function stage(seed, human, lvl, source = 'layup') {
+function stage(seed, human, lvl, source = 'layup', withTape = false) {
   const ctx = load(seed), PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3, A = GM.t5;
+  if (withTape) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tape.js'), 'utf8'), ctx, { filename: 'tape.js' });
   GM.seed(seed);
   T3.start({ slots: ['jerome', 'cmartin', 'brazile', 'fox', 'lendeborg', 'rodman'].map((arch, i) => ({ arch, role: human && i === 0 ? 'human' : 'cpu' })), target: 21, clock: 24, replay: false, local: human ? 0 : -1 });
   for (let i = 0; i < 200 && G.phase === 'check'; i++) T3.tick(1 / 60, {});
@@ -32,8 +33,8 @@ function stage(seed, human, lvl, source = 'layup') {
   assert.equal(h.action.type, source);
   return { PH, G, T3, A, P, h };
 }
-function commit(source, lvl) {
-  const f = stage(5, true, lvl, source), { G, T3, A, h } = f;
+function commit(source, lvl, withTape = false) {
+  const f = stage(5, true, lvl, source, withTape), { G, T3, A, h } = f;
   const hold = { ...A.zeroInp(), [source === 'dunk' ? 'a2' : 'a1']: true };
   for (let i = 0; i < 90 && h.z < 0.12; i++) T3.tick(1 / 60, { 0: hold });
   assert(h.z >= 0.12 && h.action.type === source, source + ' 起跳');
@@ -42,20 +43,32 @@ function commit(source, lvl) {
   assert.equal(T3.holder(), h, '先认准右侧队友，动作可见后才真正离手');
   assert.equal(T3.T.pass, null);
   assert.equal(G.ball.state, 'held');
+  if (withTape) assert.equal(G.tape.passes.length, 0, '原始按键已记录，但球仍在手上，录像不应提前记传球');
   return f;
 }
 for (const source of ['shot', 'layup', 'dunk']) {
-  const { PH, G, T3, A, P, h } = commit(source), zero = A.zeroInp();
+  const { PH, G, T3, A, P, h } = commit(source, undefined, source === 'layup'), zero = A.zeroInp();
   let heldFrames = 1;
   for (let i = 0; i < 30 && !T3.T.pass; i++) {
     assert.equal(T3.holder(), h);
     // 改推相反方向并再次按传，不能换目标，更不能触发第二次传球。
     T3.tick(1 / 60, { 0: { ...zero, mx: -1, pass: !!(i % 2) } });
-    if (T3.holder() === h) heldFrames++;
+    if (T3.holder() === h) {
+      heldFrames++;
+      if (G.tape) assert.equal(G.tape.passes.length, 0, '出手前的每一帧都不记传球');
+    }
   }
   const sent = T3.T.pass;
   assert(heldFrames >= 2 && sent && sent.air && sent.from === h, '没有按键同帧瞬发');
   assert.equal(sent.to, P[1], '锁定的右侧接球人不变');
+  if (G.tape) {
+    const idx = G.tape.inputs.findIndex(e => e.seat === h.id && e.left?.[0] > 0 && e.actions.split('+').includes('pass'));
+    assert(idx >= 0 && G.tape.inputs.at(-1).left[0] < 0, '先向右传球，离手前已改推左边');
+    assert.equal(G.tape.passes.length, 1);
+    const e = G.tape.passes[0];
+    assert.deepEqual([e.from, e.to, e.kind, e.via, e.input, e.requested], [h.id, P[1].id, sent.kind, 'stick', idx, G.tape.inputs[idx].t]);
+    assert(e.t > e.requested && Math.abs(e.t - G.time) < 0.001, '传球时刻必须是实际离手当帧');
+  }
   assert.equal(h.action.type, 'airPass', '球离手后保留送臂');
   assert(!h.hasBall && !G.ball.wasShot);
   assert.equal(sent.windup, 0, '动作已前置，不再叠地面传球前摇');
@@ -71,6 +84,7 @@ for (const source of ['shot', 'layup', 'dunk']) {
   assert(Math.hypot(G.ball.x - sent.x0, G.ball.y - sent.y0, G.ball.z - sent.z0) > 0.03, '下一帧离手飞行');
   for (let i = 0; i < 120 && G.ball.state !== 'held'; i++) T3.tick(1 / 60, {});
   assert.equal(T3.holder(), sent.to, '队友接到空中分球');
+  if (G.tape) assert.equal(G.tape.passes.length, 1, '重复按键、送臂和接球不会重复记传球');
   for (let i = 0; i < 60; i++) T3.tick(1 / 60, {});
   assert(h.z < 0.01 && h.action?.type !== 'airPass' && G.phase === 'live', '传球人正常落地收势');
   console.log(`PASS: ${source} 锁定右侧队友，持球动作持续 ${heldFrames} 帧，真正离手、接到并落地。`);
@@ -88,7 +102,7 @@ for (const source of ['shot', 'layup', 'dunk']) {
   console.log(`PASS: 同一上篮同一接球人，低 / 高传球能力从按键到出球 ${slow} / ${fast} 帧。`);
 }
 {
-  const { G, T3, h } = commit('shot');
+  const { G, T3, h } = commit('shot', undefined, true);
   G.shotClock = 0.001;
   T3.tick(1 / 60, {});
   assert.equal(G.phase, 'check');
@@ -97,6 +111,7 @@ for (const source of ['shot', 'layup', 'dunk']) {
   assert.equal(T3.T.cnt.jp || 0, 0, '离手前违例，不应跨死球补发或记一次传球');
   assert.equal(T3.T.pass, null);
   assert.equal(T3.T.dish, null);
+  assert.equal(G.tape.passes.length, 0, '出手前 24 秒违例，录像只保留按键，不记传球');
 }
 {
   const { PH, G, T3, A, h } = commit('layup', 0.45);
