@@ -6221,7 +6221,7 @@
     const land = (d, width, fwd) => [q.axis[0] * d + q.side * width * len, q.axis[1] * d + fwd * len, 0];
     const drive = stridePhase(t, Math.max(q.plant * 0.03, q.supportIn), q.plant), follow = stridePhase(t, q.plant, q.collect);
     const nearMark = land(strideTravel(q, q.plant) + Math.min(q.step * 0.88, len * 0.60), 0.18, 0.05);
-    const farMark = land(q.step * 1.05, -0.17, -0.06);
+    const farMark = land(q.step * 1.05, -0.24, -0.08);
     let near = swing(q.feet[q.side > 0 ? 1 : 0], nearMark, 1 - (1 - drive) ** 1.28, 0.15);
     const pushFoot = q.feet[q.side > 0 ? 0 : 1];
     // 从跑动或滑步切入时，原本抬起的后脚先落地借力。
@@ -6229,8 +6229,8 @@
     if (q.result && t > q.collect) {
       // 出手脚先承重。扑空再往外落第二步，另一脚等它踩实才跟上；成功只小幅调整站姿。
       const secondLand = lerp(q.collect, a.T, q.extra ? 0.44 : 0.87), end = q.step + q.extra;
-      near = swing(nearMark, land(end, 0.22, 0.04), stridePhase(t, q.collect, secondLand), q.extra ? 0.19 : 0.075);
-      if (q.extra) far = swing(farMark, land(end, -0.22, -0.04), stridePhase(t, secondLand, a.T), 0.13);
+      near = swing(nearMark, land(end, 0.30, 0.08), stridePhase(t, q.collect, secondLand), q.extra ? 0.19 : 0.045);
+      if (q.extra) far = swing(farMark, land(end, -0.27, -0.08), stridePhase(t, secondLand, a.T), 0.13);
     }
     const absorb = Math.sin(Math.PI * follow), slip = q.extra ? Math.sin(Math.PI * r) : 0;
     const loaded = 0.96 - 0.15 * (1 - sm(follow)) - 0.09 * absorb - 0.17 * q.low * (1 - r) - 0.07 * slip;
@@ -7600,7 +7600,7 @@
       // 髋保留防守朝向，肩带向球侧打开。另一臂反向展开，落地冲击交给膝髋而不是折腰。
       set({ lean: 0.10 + (0.14 + 0.21 * q.low) * reach + 0.09 * slip,
         tilt: q.side * (0.27 * reach + 0.23 * slip), laneTwist: q.turn * (0.23 * reach + 0.07 * slip),
-        lA: 0.38, rA: 0.38, lB: 0.68, rB: 0.68, yaw: 0 });
+        lA: 0.38, rA: 0.38, lB: 0.68, rB: 0.68, lS: 0.24, rS: 0.24, yaw: 0 });
       T['a' + lead + 'p'] = 0.55 + 0.90 * reach + 0.20 * slip; T['a' + lead + 'q'] = 0.32 + 0.82 * reach; T['a' + lead + 'e'] = 0.78 - 0.57 * reach;
       T['a' + trail + 'p'] = 0.46 - 1.15 * reach + 0.54 * slip; T['a' + trail + 'q'] = 0.36 + 1.00 * reach + 0.54 * slip; T['a' + trail + 'e'] = 0.55 - 0.29 * reach;
       if (q.take && pl.hasBall) {
@@ -7740,7 +7740,11 @@
       // 合球：双手胸前抱球（三威胁）；背身时护到下巴前、手肘外撑。来球将到时（catchIn）提前伸手到接球点，球到时手已在球上
       const Hh = pl.h / 1.95;
       if (an === 'post') gatherArms(T, Hh, POST_BALL, POST_Q, POST_P);
-      else { set({ lean: T.lean + 0.14, lB: T.lB + 0.3, rB: T.rB + 0.3, lA: T.lA + 0.12, rA: T.rA + 0.12 }); gatherArms(T, Hh, gatherBall(pl)); }
+      else {
+        set({ lean: T.lean + 0.14, lB: T.lB + 0.3, rB: T.rB + 0.3, lA: T.lA + 0.12, rA: T.rA + 0.12 });
+        if (an === 'idle' && pl.pose.passHands?.secured) T.lS = T.rS = 0.24;   // 双脚保持肩宽，把球抱稳再起步。
+        gatherArms(T, Hh, gatherBall(pl));
+      }
     } else if (pl.hasBall && (an === 'run' || an === 'idle' || an === 'post')) {
       const u = Math.abs(Math.sin(pl.drib)), p = 0.34 + 0.3 * u, e = 0.25 + 0.6 * u, low = an === 'move' ? 0.2 : 0;
       if (pl.handX > 0) set({ aRp: p - low, aRe: e - low, aRq: 0.22 }); else set({ aLp: p - low, aLe: e - low, aLq: 0.22 });
