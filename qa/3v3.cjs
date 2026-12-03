@@ -170,6 +170,22 @@ function fixture(options = {}) {
   G.replay = { view: {} };
   R.render(G);
   assert.equal(R.cam.fz, defaultPitch, 'replay restores the existing camera pitch');
+
+  T3.start({ slots: G.players.map(p => ({ arch: p.arch.key, role: 'cpu' })) });
+  const gm = ctx.PH.game;
+  gm.introStart();
+  const I = G.intro;
+  for (const L of I.lines) {
+    gm.introPress(); L.done = true; R.render(G, 1 / 60);
+    const speaker = G.players[L.id], listener = G.players[L.pair.find(id => id !== L.id)];
+    const h = R.proj(speaker.x, speaker.y, speaker.h), other = R.proj(listener.x, listener.y, listener.h);
+    assert.ok(visible(h) && h.y < R.H / 2, 'the speaker is in shot above the dialogue box on the cut');
+    assert.ok(speaker.tm ? other.x < h.x && h.x > R.W / 2 : other.x > h.x && h.x < R.W / 2, 'reverse shots keep both teams on their screen side');
+    assert.ok((R.cam.x - speaker.x) * (listener.x - speaker.x) + (R.cam.y - speaker.y) * (listener.y - speaker.y) > 0, 'the shot sees the speaker from the listener’s shoulder');
+  }
+  gm.introEnd(); R.render(G);
+  assert.equal(R.cam.yaw, 0, 'the first check restores the end-on game camera');
+  console.log('PASS: six immediate speaker cuts keep faces visible and screen direction consistent, then restore the live camera.');
 }
 
 {
