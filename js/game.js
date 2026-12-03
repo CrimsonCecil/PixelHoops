@@ -8664,6 +8664,7 @@
     const ps = G.players, solo = G.mode !== '2p', train = G.mode === 'train', T = G.train;
     const DR = drillOf();
     const inps = ps.map((p) => {
+      if (p.ctrl === 'cpu' || G.tips?.s[p.id] || G.phase === 'ft' && !ftLane(p) && G.ft.id !== p.id) PH.TAPE?.input?.(G, p.id, p, null);
       if (G.tips && G.tips.s[p.id]) return tipsInput(p);
       if (DR && p.id === DR.off && p.ctrl === 'cpu') return drillInput(p);
       if (p.id > 1) return zeroInp();   // 截传训练的接球人：脚本摆位，不跑 1V1 假人 / AI
@@ -8671,8 +8672,9 @@
       if (p.ctrl === 'cpu') return p.dummy ? dummyInput(p, dt) : aiInput(p, dt);
       // V4.1 手柄进攻键位（X 投篮 / Y 扣篮）只在持球（或自己的出手动作还没结束）时用；投完篮、散球、抢板时和防守方一致：Y = 起跳抢板 a1、X = 抢断 / 鱼跃扑球 a2
       const pa = p.action, offK = G.off === p.id && (p.hasBall || !!(pa && (pa.type === 'shot' || pa.type === 'layup' || pa.type === 'dunk' || pa.type === 'fake')));
-      if (humanInput) return humanInput(p, offK);
-      return PH.input.read(p.ctrl === 'p1' ? 0 : 1, offK, solo);
+      const o = humanInput ? humanInput(p, offK) : PH.input.read(p.ctrl === 'p1' ? 0 : 1, offK, solo);
+      PH.TAPE?.input?.(G, p.id, p, o);
+      return o;
     }).map((x, i) => celInput(ps[i], x)).map((x, i) => padHold(G.padX || (G.padX = {}), ps[i], x)).map((x, i) => {
       const p = ps[i], press = x.selfAlley && !p.prev.selfAlley;
       p.prev.selfAlley = !!x.selfAlley;

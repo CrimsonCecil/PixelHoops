@@ -200,7 +200,7 @@
     G.fb = o.fb || 'simple'; G.travel = o.travel !== false;
     G.focus = { cx: 0, cy: -10.5 };
     check(0, '开球');
-    if (PH.TAPE) PH.TAPE.start(G);
+    if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
   function stop() { if (T.on) { clearPick(); T.on = false; T.pass = null; A.end(); } }
   function go(p, tx, ty, sprint) {
@@ -738,7 +738,7 @@
     return passRead(from, pick.p, inp);
   }
   function target(from, inp) {
-    if (inp && from.ctrl !== 'cpu' && Math.hypot(inp.mx || 0, inp.my || 0) > 0.3) { const aimed = aimTarget(from, inp); if (aimed) return aimed; }
+    if (inp && from.ctrl !== 'cpu' && Math.hypot(inp.mx || 0, inp.my || 0) > 0.3) { const aimed = aimTarget(from, inp); if (aimed) { aimed.via = 'stick'; return aimed; } }
     let best = { p: null, value: -Infinity };
     for (const p of teams(from.tm)) {
       if (p === from || p.off) continue;
@@ -757,9 +757,11 @@
     declineCall();
     return false;
   }
-  function sendQueued(h, inp) {
-    const to = inp.to && inp.to.tm === h.tm ? inp.to : target(h, inp).p;
+  function sendQueued(h, command) {
+    const inp = command.inp, fixed = inp.to && inp.to.tm === h.tm, read = fixed ? null : target(h, inp);
+    const to = fixed ? inp.to : read.p;
     if (!send(h, to, inp.passKind)) return false;
+    PH.TAPE?.pass?.(G, h, to, T.pass.kind, fixed ? inp.passVia || 'fixed' : read.via || 'auto', command);
     if (inp.giveGo) { T.giveGo = { p: h, to, until: G.time + 2.5 }; A.float('传切', h, '#9ef0ff', 2); }
     return true;
   }
@@ -1188,7 +1190,7 @@
         o.a1 = false; s.aT = s.bT = s.yT = null;
         const mates = teams(p.tm).filter((q) => q !== p && !q.off);
         if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 2));
-        ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i] }); });
+        ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i], passVia: 'icon' }); });
         return o;
       }
       // 按下即传（不等抬键）：A 胸前传，继续按住 = 传切；B 击地，身边 2.2 米内的队友直接手递手
@@ -1197,7 +1199,7 @@
       if (press('B')) {
         s.aT = null;   // 换成 B 传就不是传切
         const to = target(p, inp).p;
-        if (to && dist(p, to) < 2.2) { fire('chest', { to }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
+        if (to && dist(p, to) < 2.2) { fire('chest', { to, passVia: 'handoff' }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
       }
       if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t; }
       if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = s.aT = null; }
@@ -1271,6 +1273,7 @@
       const h0 = holder();
       for (const p of G.players) {
         const inp = T.inputs[p.id];
+        PH.TAPE?.input?.(G, p.id, p, p.ctrl === 'cpu' ? null : inp);
         if (!inp || !inp.k3 || p.ctrl === 'cpu') continue;
         const o = T.inputs[p.id] = keys3(p, inp, h0);
         if (o.handoff && p === h0 && G.phase === 'live') {
@@ -1285,7 +1288,7 @@
     for (const p of G.players) {
       const inp = T.inputs[p.id], pass = !!(inp?.pass && p.ctrl !== 'cpu');
       if (pass && !T.prev[p.id] && p === owner && G.phase === 'live') {   // 交换球过程中按的传球不缓存，活球后要重新按
-        T.passQueue = { p, inp, until: G.time + 1 };
+        T.passQueue = { p, inp, until: G.time + 1, at: G.time, input: G.tapeLastInput?.[p.id]?.index };
       }
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
     }
@@ -1312,7 +1315,7 @@
       }
     }
     const queued = T.passQueue;
-    if (queued && (queued.p !== owner || queued.until <= G.time || h && sendQueued(h, queued.inp))) T.passQueue = null;
+    if (queued && (queued.p !== owner || queued.until <= G.time || h && sendQueued(h, queued))) T.passQueue = null;
     const HO = T.handoff;
     if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
     else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;

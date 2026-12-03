@@ -1,6 +1,8 @@
 // PIXEL HOOPS - 输入：键盘 / 手柄 / 触屏
 (function () {
   const PH = (window.PH = window.PH || {});
+  // 保留这次读取用到的手柄供录像同步采样；不把设备对象写进联机输入。
+  const samplePads = new WeakMap();
   const keys = {}, latch = {};
   const MAPS = [
     { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], sprint: ['ShiftLeft'], a1: ['KeyJ', 'Space'], a2: ['KeyK'], a3: ['KeyL'], post: ['KeyU'] },
@@ -69,6 +71,7 @@
     const a3 = held(m.a3), hesi = onOffense && held([slot === 0 ? 'KeyH' : 'Numpad5']);
     const o = { mx: mx, my: my, sprint: held(m.sprint), a1: held(m.a1), a2: held(m.a2), a3: a3 || hesi, dribble: a3, hesi: hesi, post: onOffense && held(m.post), dx: 0, dy: 0 };
     const gp = lock.on ? null : pads()[slot];
+    if (gp) samplePads.set(o, gp);
     const y = finishTap(slot, padBtn(gp, 3), onOffense, teamPass);
     if (gp) {
       const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
@@ -104,6 +107,7 @@
     if (held(['ArrowLeft'])) o.rx -= 1; if (held(['ArrowRight'])) o.rx += 1; if (held(['ArrowUp'])) o.ry += 1; if (held(['ArrowDown'])) o.ry -= 1;
     for (const k in K5) if (held(K5[k])) o[k] = true;
     const gp = lock.on ? null : pads()[0];
+    if (gp) samplePads.set(o, gp);
     if (gp) {
       o.pad = true;
       const B = (i) => padBtn(gp, i);
@@ -131,7 +135,8 @@
     const R = read5(true);
     const o = { mx: R.lx, my: R.ly, sprint: R.RT, a1: false, a2: false, a3: false, dribble: false, hesi: false, post: false, dx: 0, dy: 0, rsPad: !!R.rsPad };
     o.k3 = { A: R.A, B: R.B, X: R.X, Y: R.Y, LB: R.LB, RB: R.RB, LT: R.LT };
-    const gp = lock.on ? null : pads()[0], ga = gp ? [gp.axes[2] || 0, -(gp.axes[3] || 0)] : [0, 0];
+    const gp = samplePads.get(R), ga = gp ? [gp.axes[2] || 0, -(gp.axes[3] || 0)] : [0, 0];
+    if (gp) samplePads.set(o, gp);
     const [rx, ry] = Math.hypot(ga[0], ga[1]) >= 0.05 ? ga : [R.rx, R.ry], rm = Math.hypot(rx, ry), rk = rm < 0.5 ? 0.5 / rm : 1;
     if (gp) o.rsPad = true;
     rsOn[0] = rm >= 0.5 || !!rsOn[0] && rm >= 0.3;
@@ -265,5 +270,5 @@
     });
   }
 
-  PH.input = { read: read, read3: read3, read5: read5, endTick: endTick, flush: flush, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
+  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
 })();

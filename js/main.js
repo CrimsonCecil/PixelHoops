@@ -2522,6 +2522,7 @@
     const name = $('replay-input').value.trim(); if (!name) { $('replay-input').focus(); return; }
     // 联机时菜单里比赛还在继续。按确认时截取录像，只把实际上传的最后一帧标为已保存。
     const tape = PH.TAPE.finish(), snapshot = { ...tape, meta: { ...tape.meta }, frames: tape.frames.slice() };
+    if (tape.inputs) { snapshot.inputs = tape.inputs.slice(); snapshot.passes = tape.passes.slice(); }
     const generation = replaySaveGeneration;
     replaySaving = true; replayFailed = false; replayNameClose(); replaySaveState();
     try {
