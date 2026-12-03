@@ -13,7 +13,7 @@
     { name: '侧翼', note: '接球得分、追防补位', stats: [['three', '三分'], ['lay', '上篮'], ['def', '外防']], pos: /前锋|得分后卫|^后卫$/ },
     { name: '内线', note: '挡拆顺下、护筐收板', stats: [['dunk', '跑扣'], ['dreb', '篮板'], ['blk', '盖帽']], pos: /中锋|大前锋/ },
   ];
-  const PACK = [-4, -2, 0, 2, 4]; // 五张卡有总评落差，位置能力仍由各球员自己的强项决定。
+  const PACK = [-4, 0, 4]; // 三张卡有总评落差，也各有位置强项。
   const SLOTS = ROLES.length;
   const stages = [
     { name: '铁网街口', team: '街坊联队', court: 'street', rivals: ['trejones', 'dosunmu', 'capela'],
@@ -146,9 +146,17 @@
     const away = r.rivals.flat();
     if (r.legacy !== null) return validCrew(r.legacy) && r.started && r.packs.every((p) => p === null) &&
       r.picks.every((k, i) => k === LEGACY[r.legacy].players[i]) && unique(away.concat(r.picks)) ? r : null;
-    return r.packs.every((p, i) => p === null ? r.picks[i] === null :
-      Array.isArray(p) && p.length === PACK.length && p.every((k) => typeof k === 'string' && arch(k)) &&
-      (r.picks[i] === null || p.includes(r.picks[i]))) && unique(away.concat(r.packs.flat().filter(Boolean))) ? r : null;
+    const validPacks = r.packs.every((p, i) => p === null ? r.picks[i] === null :
+      Array.isArray(p) && (p.length === PACK.length || p.length === 5) && p.every((k) => typeof k === 'string' && arch(k)) &&
+      (r.picks[i] === null || p.includes(r.picks[i])));
+    if (!validPacks || !unique(away.concat(r.packs.flat().filter(Boolean)))) return null;
+    // 早期试玩的五张卡收为三张，保留已签球员和原卡包，不重抽、不重复扣费。
+    r.packs = r.packs.map((p, i) => {
+      if (p?.length !== 5) return p;
+      const pick = r.picks[i];
+      return [p[0], pick && pick !== p[0] && pick !== p[4] ? pick : p[2], p[4]];
+    });
+    return r;
   }
   let run = fresh(), pending = null, persistent = true, snapshot = null;
   // 同一站可以在两窗打开。只有改阵、开新届或记成绩才更新存档；普通查看/续打不抢占球权。

@@ -162,7 +162,7 @@
 .cc-role-guide small,.cc-pack-meta p,.cc-pack-foot > span { color:var(--cc-muted); }
 #circuit-board .cc-draft-open { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:46px; padding:8px 14px;
   background:var(--cc-accent); color:#11282a; border:1px solid var(--cc-accent); font:24px/1.1 var(--font); }
-.cc-draft-dialog { width:min(1140px,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 24px); margin:auto; padding:clamp(12px,1.7vw,25px);
+.cc-draft-dialog { width:min(900px,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 24px); margin:auto; padding:clamp(12px,1.7vw,25px);
   overflow:auto; overscroll-behavior:contain; color:var(--cc-paper); border:1px solid #58727a; border-top:3px solid var(--cc-accent);
   background:linear-gradient(145deg,#203846,#112430 75%); box-shadow:6px 6px #080f18; }
 .cc-draft-dialog::backdrop { background:#07121bbd; }
@@ -171,7 +171,7 @@
 #circuit-board [data-draft-close] { align-self:flex-start; flex:none; min-height:34px; padding:5px 9px; color:var(--cc-paper); border:1px solid #5c7683; background:#182c3a; }
 .cc-pack-meta { margin:8px 0 12px; }
 .cc-pack-meta p { margin:0; }
-.cc-card-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:clamp(5px,.65vw,12px); }
+.cc-card-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(5px,.65vw,12px); }
 #circuit-board .cc-draft-card { display:flex; flex-direction:column; min-width:0; padding:0; overflow:hidden; text-align:left; border:1px solid #54727e; border-top:3px solid #6fa8ad; background:linear-gradient(145deg,#2b5360,#162f42 65%); color:var(--cc-paper); }
 #circuit-board .cc-draft-card:is(:hover,:focus-visible,.pf),#circuit-board .cc-draft-card[aria-pressed=true] { border-color:var(--cc-accent); }
 #circuit-board .cc-draft-card[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--cc-accent); background:linear-gradient(145deg,#3d6d6c,#1b3e52 65%); }
@@ -222,7 +222,6 @@
   .cc-draft-slots { gap:5px; }
   #circuit-board .cc-draft-slot { min-height:48px; padding:5px; }
   .cc-slot-index,.cc-draft-slot canvas { display:none; }
-  .cc-card-row { grid-template-columns:repeat(3,minmax(0,1fr)); }
   .cc-draft-card canvas { height:78px; }
 }
 @media(max-width:420px) {

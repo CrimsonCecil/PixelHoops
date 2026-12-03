@@ -157,7 +157,7 @@
     const pips = drafting ? s.picks.map((k, i) => '<i style="--stop:' + colors[0] + '" class="' + (k ? 'won' : i === data().nextSeat(s) ? 'at' : '') + '"></i>') :
       colors.map((c, i) => '<i style="--stop:' + c + '" class="' + (i < s.stage ? 'won' : i === s.stage ? 'at' : '') + '"></i>');
     return '<header class="cc-mast"><div class="cc-toolbar"><button type="button" data-cc-back aria-label="返回本地开打">← 本地开打</button><span>PIXEL HOOPS <i>/</i> STREET CIRCUIT</span></div><div class="cc-head"><div class="cc-identity"><small>3V3 <i>/</i> HALFCOURT TOUR</small><h1>街区之王</h1></div><p class="cc-promise">' +
-      (drafting ? '选出你的三人组，挑战五座球场。<span>每个位置一包，五张卡选一人。</span>' : '带上两名队友，拿下五座球场。<span>赢球晋级，失利可在原站再战。</span>') +
+      (drafting ? '选出你的三人组，挑战五座球场。<span>每个位置一包，三张卡选一人。</span>' : '带上两名队友，拿下五座球场。<span>赢球晋级，失利可在原站再战。</span>') +
       '</p><div class="cc-count"><span>' + (drafting ? '组阵进度 <b>' + s.picks.filter(Boolean).length + ' / 3' : '巡回进度 <b>' + s.stage + ' / 5') +
       '</b></span><span class="cc-pips" aria-hidden="true" style="--cc-steps:' + pips.length + '">' + pips.join('') + '</span></div></div></header>';
   }
@@ -199,7 +199,7 @@
     if (pack < 0 || !s.packs[pack] || s.picks[pack]) return '';
     const role = data().roles[pack], next = s.picks.findIndex((k, i) => i > pack && !k);
     return '<dialog id="cc-draft-dialog" class="cc-draft-dialog" aria-labelledby="cc-pick-title" aria-describedby="cc-pick-help">' +
-      '<div class="cc-pack-head"><div><small>第 ' + (pack + 1) + ' 席 / 共 ' + data().roles.length + ' 席</small><h2 id="cc-pick-title">' + role.name + ' · 五选一</h2></div>' +
+      '<div class="cc-pack-head"><div><small>第 ' + (pack + 1) + ' 席 / 共 ' + data().roles.length + ' 席</small><h2 id="cc-pick-title">' + role.name + ' · 三选一</h2></div>' +
       '<button type="button" data-draft-close>稍后继续</button></div><div class="cc-pack-meta"><p id="cc-pick-help">' + role.note + ' · 从本包签下一人</p>' + draftWallet(s) + '</div>' +
       '<div class="cc-card-row">' + s.packs[pack].map((k, i) => draftCard(k, i, role)).join('') + '</div>' +
       '<div class="cc-pack-foot"><span>' + (next < 0 ? '签下后进入赛程。' : '下一席：' + data().roles[next].name + (s.packs[next] ? '' : ' · 开包用 1 枚代币')) + '</span>' +
@@ -216,7 +216,7 @@
     }).join('');
     return '<div class="cc-draft-grid"><section class="cc-draft-desk" aria-label="初始阵容选秀"><div class="cc-draft-head"><div><small class="cc-kicker"><i></i> DRAFT ROOM <span>/</span> 赛前招募</small><h2>三席选秀</h2></div>' +
       draftWallet(s) + '</div><ol class="cc-draft-slots" aria-label="三个首发位置">' + roles + '</ol>' +
-      '<div class="cc-draft-intro"><p>每席五选一，每包用 1 枚街区代币。签下一人后自动进入下一席。</p><div class="cc-role-guide">' +
+      '<div class="cc-draft-intro"><p>每席三选一，每包用 1 枚街区代币。签下一人后自动进入下一席。</p><div class="cc-role-guide">' +
       C.roles.map((r) => '<span><b>' + r.name + '</b><small>' + r.note + '</small></span>').join('') + '</div></div>' +
       '<div class="cc-draft-level"><label' + (s.level == null ? ' for="cc-ovr"' : '') + '>本届球员水平 <output id="cc-ovr-out">' + current + ' OVR</output></label>' +
       (s.level == null ? '<input id="cc-ovr" type="range" min="' + level.min + '" max="' + level.max + '" step="1" value="' + current + '" aria-describedby="cc-ovr-help" data-draft-level>' : '') +

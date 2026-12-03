@@ -30,7 +30,7 @@ for (const i of [0, 1, 2]) {
   assert.ok(C.openPack(i));
   const paid = C.get(), pack = paid.packs[i];
   if (i < 2) assert.equal(C.openPack(i + 1), false, 'cannot open the next pack before signing this seat');
-  assert.equal(pack.length, 5);
+  assert.equal(pack.length, 3);
   assert.ok(pack.every(k => C.roles[i].pos.test(arch[k].pos)));
   assert.equal(C.pick(i, paid.rivals[0][0]), false, 'cannot sign a player outside the pack');
   C = load(disk).circuit;
@@ -45,7 +45,7 @@ assert.equal(C.coins(C.get()), 0);
 assert.equal(C.nextSeat(C.get()), -1);
 const ordered = C.get();
 const roster = C.get().rivals.flat().concat(C.get().packs.flat());
-assert.equal(new Set(roster).size, 30, 'no duplicate offer and no mirror opponent in any matchup');
+assert.equal(new Set(roster).size, 24, 'nine different offers and fifteen opponents');
 for (const [i, s] of C.stages.entries()) {
   const { home, away } = C.warmup(C.get(), i);
   assert.deepEqual([...home], picks);
@@ -104,8 +104,16 @@ assert.equal(cfg.target, 21, 'legacy saves resume with the new rules');
 assert.ok(old.finish(0, [cfg.target, 2]).win);
 assert.equal(load(disk).circuit.get().stage, 2);
 
-// 旧试玩版允许先开后面的席位，续选时保留牌面和已签的人。
-let oldDraftSave = JSON.stringify({ ...ordered, started: false, packs: [null, ordered.packs[1], ordered.packs[2]], picks: [null, null, ordered.picks[2]] });
+// 旧试玩版允许先开后面的五张卡，续选收为三张且保留已签的人。
+const seen = new Set(roster);
+const oldPack = (i) => {
+  const [a, b, c] = ordered.packs[i], extra = engine.game.ROSTER.filter(k => !seen.has(k) && C.roles[i].pos.test(arch[k].pos)).slice(0, 2);
+  extra.forEach(k => seen.add(k));
+  assert.equal(extra.length, 2);
+  return [a, extra[0], b, extra[1], c];
+};
+const oldWing = oldPack(1), oldBig = oldPack(2);
+let oldDraftSave = JSON.stringify({ ...ordered, started: false, packs: [null, oldWing, oldBig], picks: [null, null, oldBig[1]] });
 const resumed = load({ getItem: () => oldDraftSave, setItem: (_, raw) => { oldDraftSave = raw; } }).circuit;
 assert.equal(resumed.nextSeat(resumed.get()), 0);
 assert.equal(resumed.coins(resumed.get()), 1);
@@ -113,9 +121,10 @@ assert.ok(resumed.openPack(0) && resumed.pick(0, resumed.get().packs[0][0]));
 assert.equal(resumed.nextSeat(resumed.get()), 1);
 assert.ok(resumed.openPack(1));
 assert.deepEqual([...resumed.get().packs[1]], [...ordered.packs[1]]);
+assert.deepEqual([...resumed.get().packs[2]], [oldBig[0], oldBig[1], oldBig[4]]);
 assert.equal(resumed.coins(resumed.get()), 0);
 assert.ok(resumed.pick(1, ordered.picks[1]) && resumed.complete(resumed.get()));
-assert.equal(resumed.get().picks[2], ordered.picks[2]);
+assert.equal(resumed.get().picks[2], oldBig[1]);
 
 let tierSave = null;
 const strength = load({ getItem: () => tierSave, setItem: (_, raw) => { tierSave = raw; } }), D = strength.circuit;
