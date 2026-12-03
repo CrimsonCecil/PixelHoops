@@ -15,10 +15,11 @@ function guest(route) {
   vm.runInContext(source, ctx);
   return {
     G,
-    receive(now, time, phase = 'live', x = time * 2, state = 'shot') {
+    receive(now, time, phase = 'live', x = time * 2, state = 'shot', hands) {
       clock.now = now;
       ctx.packet = { phase, time, players: [{ x, y: 3, z: 0, face: 0.4, pose: { lean: time * 0.2 } }],
         ball: { x: x + 1, y: 3, z: 2, spin: time, state, holder: state === 'held' ? 0 : -1 }, focus: { cx: x, cy: -10 } };
+      if (hands) ctx.packet.players[0].pose.passHands = { dish: true, L: [x + 1, 3, 2], R: [x + 0.8, 3, 2] };
       vm.runInContext('roomState(packet)', ctx);
     },
     draw(now) { clock.now = now; ctx.now = now; vm.runInContext('applyGuestInterp(now)', ctx); }
@@ -83,5 +84,13 @@ if (!measure) {
   assert.equal(g.G.players[0].x, 3.1, 'during a long stall the picture holds the last received frame');
   g.receive(900, 0.885, 'live', 5.4);
   assert.equal(g.G.players[0].x, 5.4, 'a long loss resets playback instead of replaying old positions');
+  const dish = guest('turn');
+  dish.receive(15, 0, 'live', 0, 'held', true);
+  dish.receive(65, 0.05, 'live', 0.12, 'pass', true);
+  dish.draw(85);
+  const handX = dish.G.players[0].pose.passHands.L[0];
+  assert(handX > 1 && handX < 1.12, '传球动作的手掌在两个房主快照之间连续移动');
+  assert(Math.abs(dish.G.ball.x - handX) < 1e-9, '离手跨包时球和手掌共享同一个画面时刻');
+  assert.equal(dish.G.ball.state, 'pass', '平滑画面不回退权威球权');
   console.log('PASS: 20/30 Hz pacing, packet gaps, visual rig, breakout, and authoritative possession.');
 }
