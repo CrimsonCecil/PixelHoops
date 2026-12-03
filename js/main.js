@@ -821,6 +821,7 @@
     el.textContent = name.replace(/^(?:你|电脑|在线|玩家\s*[12]|第\s*\d+\s*关)\s*·\s*/, '');
   }
   function launchRoomMatch(config, slot) {
+    resetCourtMessages();
     PH.frontend.started();
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
@@ -829,7 +830,8 @@
     R.setScene(config.court || null);
     if (config.mode === 't3') {
       PH.T3.start({ ...config, local: slot, replay: !room.active });
-      if (slot >= 0) PH.audio.warmCourtVo();
+      const me = G.players[slot];
+      if (me && me.ctrl !== 'cpu') PH.audio.warmCourtVo(G.players.filter((p) => p.tm === me.tm && p.ctrl === 'cpu').map((p) => p.arch.key));
     }
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
     replaySaveReset();
@@ -2285,9 +2287,10 @@
   $('team1').addEventListener('click', () => openTP(1));
   let over5Shown = false, h5 = {};
   function start5() {
+    resetCourtMessages();
     R.setScene(null);
     T5.start({ home: opts.home, away: opts.away, qlen: opts.qlen, diff: opts.diff, human: opts.side, travel: opts.travel === 'on' });
-    if (T5.T.hum >= 0) PH.audio.warmCourtVo();
+    if (T5.T.hum >= 0) PH.audio.warmCourtVo(T5.T.tm[T5.T.hum].ros.map((r) => r.key));
     replaySaveReset();
     screen = 'play5'; paused = false; over5Shown = false; h5 = {}; fdReset(); PH.input.clearSys(); clearPf();
     show('menu', false); show('picker', false); show('tpicker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
@@ -2921,9 +2924,14 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
-  const COURT_LINES = { cut: '我切篮下！', screen: '掩护到了！', open: '我空了，给我！', seal: '篮下给我！', roll: '我顺下！',
+  const COURT_LINES = { cut: '我切篮下！', pickComing: '我来挡！', screen: '掩护到了！', open: '我空了，给我！', seal: '篮下给我！', roll: '我顺下！', pop: '我拉到外线！',
     corner: '底角给我！', goCut: '往篮下切！', goCorner: '拉到底角！', useScreen: '走我掩护！' };
-  let courtSeen = '', courtShowing = false, courtLast = null;
+  let courtMatch = 0, courtSeen = '', courtShowing = false, courtLast = null, courtSpeaker = '';
+  function resetCourtMessages() {
+    courtMatch++; courtSeen = ''; courtSpeaker = ''; courtLast = null;
+    if (courtShowing) { show('court-call', false); courtShowing = false; }
+    PH.audio.stopCourtVo();
+  }
   function localCourtCall(previous) {
     if (paused || document.hidden || PH.tapeView.open || PH.frontend.quitting) return null;
     const five = screen === 'play5';
@@ -2940,25 +2948,36 @@
     if (!c) {
       if (courtShowing) { show('court-call', false); courtShowing = false; }
       // 地板提示随机会撤掉，但已开口的一秒短句可以说完；离开球权、暂停或切去回放立即停音。
-      if (courtLast && !localCourtCall(courtLast)) { PH.audio.stopCourtVo(); courtLast = null; }
+      if (courtLast && (!localCourtCall(courtLast) || G.players[courtLast.from]?.arch.key !== courtSpeaker)) { PH.audio.stopCourtVo(); courtLast = null; }
       return null;
     }
     // 联机快照会替换对象；只按事件序号播一次。暂停恢复也不补播同一句。
-    const key = screen + ':' + c.id + ':' + c.at;
+    const p = G.players[c.from], speaker = p.arch.key;
+    const kind = c.kind === 'screen' && c.voice === 'pickComing' ? 'pickComing' : c.kind;
+    const key = courtMatch + ':' + screen + ':' + c.id + ':' + c.at;
+    if (courtSeen === key && speaker !== courtSpeaker) {
+      // 5V5 换人会复用场上槽位；新上场的球员不能认领旧消息。
+      if (courtShowing) { show('court-call', false); courtShowing = false; PH.audio.stopCourtVo(); }
+      return null;
+    }
     if (!courtShowing || courtSeen !== key) {
-      const p = G.players[c.from];
-      $('court-name').textContent = p.arch.name; $('court-line').textContent = COURT_LINES[c.kind];
+      $('court-name').textContent = p.arch.name;
       portrait($('court-face'), p.arch, p.team, p); show('court-call', true); courtShowing = true;
       if (courtSeen !== key) {
-        courtSeen = key; courtLast = c; PH.audio.stopCourtVo();
+        courtSeen = key; courtLast = c; courtSpeaker = speaker; PH.audio.stopCourtVo();
+        const line = $('court-line'), wave = $('court-call').querySelector('.court-wave');
+        line.textContent = COURT_LINES[kind]; wave.style.visibility = 'hidden';
         const clock = screen === 'play5' ? T5.T : G;
-        PH.audio.courtVoice(c.kind, () => {
+        PH.audio.courtVoice(speaker, kind, () => {
           const live = localCourtCall();
-          return live?.id === c.id && live.at === c.at && clock.time - c.at < 0.55;
+          return courtSeen === key && live?.id === c.id && live.at === c.at && G.players[live.from]?.arch.key === speaker && clock.time - c.at < 0.55;
+        }, (text, ended) => {
+          line.textContent = text; wave.style.visibility = 'visible';
+          ended.then(() => { if (courtSeen === key) wave.style.visibility = 'hidden'; });
         });
       }
     }
-    return c;
+    return { ...c, audible: PH.audio.courtPlaying };
   }
   function draw(dt) {
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));

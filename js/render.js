@@ -2059,12 +2059,13 @@
     px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
   }
   // 发话人用和消息条相同的青色声纹；地板只画这次行动的跑向，队友不替玩家选传球目标。
-  function courtSpeaker(hp) {
+  function courtSpeaker(hp, audible) {
     if (!hp) return;
     const x = Math.round(hp.x) - 6, y = Math.round(hp.y - hp.s * 0.75) - 12;
     ctx.fillStyle = '#10182b'; ctx.fillRect(x, y, 13, 9); ctx.fillRect(x + 4, y + 9, 3, 2);
     ctx.fillStyle = '#78e7da';
-    [3, 5, 7, 3].forEach((h, i) => ctx.fillRect(x + 2 + i * 3, y + ((9 - h) >> 1), 1, h));
+    if (audible) [3, 5, 7, 3].forEach((h, i) => ctx.fillRect(x + 2 + i * 3, y + ((9 - h) >> 1), 1, h));
+    else for (let i = 0; i < 3; i++) ctx.fillRect(x + 2 + i * 3, y + 4, 2, 2);
   }
   function courtRoute(call, ps, project) {
     if (!call || !Number.isFinite(call.x) || !Number.isFinite(call.y)) return;
@@ -2650,7 +2651,7 @@
     for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) for (const p of G.players) if (p.id !== call?.from && heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false);
-    if (call) courtSpeaker(heads[call.from]);
+    if (call) courtSpeaker(heads[call.from], call.audible);
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;

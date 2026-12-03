@@ -291,7 +291,7 @@
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), 1, 1); }
     }
     for (const p of P) if (p.__head) { R.drawMeter(p, p.__head); }
-    if (call) R.courtSpeaker(P[call.from]?.__head);
+    if (call) R.courtSpeaker(P[call.from]?.__head, call.audible);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (R.drawScreenFx) R.drawScreenFx(Gm);
     if (F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
@@ -525,7 +525,7 @@
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), 1, 1); }
     }
     for (const p of P) if (p.__head) R.drawMeter(p, p.__head);
-    if (call) R.courtSpeaker(P[call.from]?.__head);
+    if (call) R.courtSpeaker(P[call.from]?.__head, call.audible);
     PJ = null; HV = [0, 1]; K2 = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (R.drawScreenFx) R.drawScreenFx(Gm);
