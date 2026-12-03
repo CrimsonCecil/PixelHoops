@@ -2065,7 +2065,7 @@
     ctx.lineTo(x - ux * 5, y - uy * 5);
     ctx.lineTo(x - ux * 7 + uy * 3.5, y - uy * 7 - ux * 3.5);
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#15101f'; ctx.stroke();
-    ctx.fillStyle = '#ffd24a'; ctx.fill(); ctx.restore();
+    ctx.fillStyle = p.col.ringCol; ctx.fill(); ctx.restore();
   }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
