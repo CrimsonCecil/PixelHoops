@@ -241,6 +241,17 @@ function fixture(options = {}) {
   assert.match($('pc0').innerHTML, /<u class="rd">防守<\/u>/);
   assert.match($('hint').innerHTML, /^防守.*封盖/);
   assert.equal($('tb1').textContent, '盖帽');
+  assert.match($('pc1').innerHTML, /詹姆斯/, '右卡立即跟到敌方持球人');
+  G.players[2].opp = G.players[5]; // 客机从快照收到当前盯防人，可能与球所在的点不同
+  for (const state of ['pass', 'shot', 'loose']) {
+    G.ball.state = state; vm.runInContext('hud()', ctx);
+    assert.match($('pc1').innerHTML, /字母哥/, '球离手以后回到本人的对位，不读遗留的 holder');
+  }
+  G.players[2].opp = G.players[4]; vm.runInContext('hud()', ctx);
+  assert.match($('pc1').innerHTML, /杜兰特/, '无球换防的同一帧更新');
+  G.ball.state = 'held'; vm.runInContext('hud()', ctx);
+  assert.match($('pc1').innerHTML, /詹姆斯/);
+  assert.equal(T3.matchup(G.players[2]), G.players[4], '脚下指向仍跟杜兰特，而不是右卡中的持球人');
   console.log('PASS: an off-ball 3V3 guest gets offensive card and control hints until their team loses possession.');
 }
 

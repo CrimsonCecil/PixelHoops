@@ -2071,6 +2071,21 @@
     rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1), y + i, w, 1));
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
+  // 贴在控制圈边缘的小箭头：按地面投影定方向，朝下时也不占脚下名字和体力条的位置。
+  function guardArrow(p, mark) {
+    if (!mark || Math.hypot(mark.x - p.x, mark.y - p.y) < 0.6) return;
+    const q = proj(p.x, p.y, 0), m = proj(mark.x, mark.y, 0);
+    const dx = m.x - q.x, dy = m.y - q.y, d = Math.hypot(dx, dy);
+    if (q.d < 1 || d < 1) return;
+    const ux = dx / d, uy = dy / d, r = 0.62 * q.s / Math.hypot(ux, uy / 0.34);
+    const tip = r + 1 + 6 * (1 - Math.max(0, uy)), x = q.x + ux * tip, y = q.y + uy * tip;
+    ctx.save(); ctx.beginPath(); ctx.moveTo(x, y);
+    ctx.lineTo(x - ux * 7 - uy * 3.5, y - uy * 7 + ux * 3.5);
+    ctx.lineTo(x - ux * 5, y - uy * 5);
+    ctx.lineTo(x - ux * 7 + uy * 3.5, y - uy * 7 - ux * 3.5);
+    ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#15101f'; ctx.stroke();
+    ctx.fillStyle = '#ffd24a'; ctx.fill(); ctx.restore();
+  }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
   function callIcon(hp, ring, pick) {
@@ -2611,6 +2626,10 @@
       }
     }
     drawTuneLabs(G);
+    if (teamTags && !replay && !PH.tapeView?.open && !G.intro && G.phase === 'live' && G.vopt?.arrow !== false) {
+      const me = G.players.find(p => p.ring && !p.off);
+      if (me && me.tm !== G.off) guardArrow(me, PH.T3.matchup(me));
+    }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
     if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, maxNameY, G); }

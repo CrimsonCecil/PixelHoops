@@ -1311,6 +1311,7 @@
     ['t3JpOpen', 'ai', '3V3 突破分球 接球人空位要求', 1.15, 0.8, 3, 0.05, '米：接球人离最近防守人至少这么远电脑才会突破分球 / 空中分球；越小分球越多'],
     ['t3KickP', 'ai', '3V3 突破分球 吸协防落地分球概率', 0.8, 0, 1, 0.01, '越大电脑突破吸到协防时越常在起步前把球分给被放空的队友；概率基数，再乘传球能力'],
     ['t3oDriveGap', 'ai', '3V3突破 封路半宽', 1.25, 0.5, 2.5, 0.05, '越大越容易把冲筐路线两侧的防守人算作封路，电脑更愿意分球；米'],
+    ['t3oBeatHnd', 'ai', '3V3突破 主动变向控球门槛', 0.78, 0.5, 1, 0.01, '越大越少球员在贴防下主动用运球动作抢过空出来的一侧；控球能力，0–1'],
     ['t3oDriveLead', 'ai', '3V3突破 提前看补防', 0.35, 0, 0.7, 0.05, '越大越早判断下一步能否冲筐，也越早看见横移补防；秒，0 = 只看当前终结范围和站位'],
     ['t3JpErr', 'ai', '3V3 空中分球 落点误差', 1, 0, 3, 0.05, '越大空中分球越不准、低传球能力球员失误越多；倍率（电脑和玩家相同）'],
     ['dishQuick', 'shot', '投篮 / 冲筐改传 最快出球', 0.14, 0.1, 0.25, 0.01, '越大高手从改传到球离手的动作越长；秒，3V3 / 5V5 共用'],
@@ -6309,7 +6310,8 @@
     const b = G.ball, active = !!(b.poke && b.state === 'loose' && !b.dead && G.phase === 'live');
     return { active, gold: active, glow: active ? K.stlPokeFlash * (0.5 + 0.5 * Math.cos(G.time * Math.PI * 2 * K.stlPokeHz)) : 0 };
   }
-  function startDive(pl) {
+  const diveXDown = (inp) => !!(inp.k3?.X ?? inp.xDown);
+  function startDive(pl, inp) {
     const tier = btier(pl, 'hustle'); if (!tier) return false;
     const b = G.ball, d = Math.hypot(b.x - pl.x, b.y - pl.y);
     if (d < K.dvMinD || b.z > K.dvMaxZ) return false;
@@ -6318,6 +6320,7 @@
     const R = diveR(pl, tier), go = Math.min(l + 0.3, R), hu = hustle(pl), hv = heavy(pl);
     const air = K.dvAir + 0.07 * Math.max(0, go - 2.4), slide = K.dvSlide + 0.03 * Math.max(0, go - 4), sp = go / (air + slide * 0.375);
     pl.action = { type: 'dive', t: 0, ux: dx / l, uy: dy / l, sp: sp, air: air, slide: slide, pre: K.dvPre, rec: clamp(K.dvRec0 + K.dvRecHv * hv - K.dvRecHu * hu + K.dvRecFat * fat(pl), K.dvRecMin, K.dvRecMax), got: false };
+    pl.diveX = pl.ctrl !== 'cpu' && diveXDown(inp);
     pl.animT = 0; spendStamina(pl, K.dvCost * ST.cost * bk(pl, 'hustle', K.bgHuCost)); sfx('jump'); bpop(pl, 'hustle');
     return true;
   }
@@ -6785,7 +6788,7 @@
       else if (jw) { pl.jbuf = 0; startBlock(pl, inp); }
       else if (pr.a2 && G.phase === 'live' && G.ball.state === 'held') startSteal(pl);
       else if (pr.a2 && G.phase === 'live' && G.ball.state === 'pass' && teamPlay() && !isO(pl)) startSteal(pl, true);
-      else if (pr.a2 && G.phase === 'live' && G.ball.state === 'loose' && !G.ball.dead && pl.z <= 0.05) startDive(pl);
+      else if (pr.a2 && G.phase === 'live' && G.ball.state === 'loose' && !G.ball.dead && pl.z <= 0.05) startDive(pl, inp);
     }
   }
 
@@ -6834,6 +6837,14 @@
   };
   // RT + X：按下时往篮筐推才转成终结键；一路按住沿用这次判定，方向变化不会让投篮条提前松手。
   function padHold(st, pl, x) {
+    // 扑球时已经消费过 X。拿球后同一次长按不进投篮缓存，松开再按才算。
+    if (pl.diveX) {
+      if (!diveXDown(x)) pl.diveX = false;
+      else if (pl.hasBall) {
+        st[pl.id] = null;
+        return { ...x, a1: false, padFin: false, shootPress: false };
+      }
+    }
     if ((!x.a1 && !(st[pl.id] && x.a2)) || (!pl.hasBall && !pl.action)) { st[pl.id] = null; return x; }
     if (st[pl.id] == null) st[pl.id] = !!(x.padFin && pl.hasBall && !pl.post && !x.post && distHoop(pl) < 6.5 && pl.speed > 2.5 && aimAtRim(inDir(pl, x)));
     return st[pl.id] ? { ...x, a1: false, a2: true } : x;
