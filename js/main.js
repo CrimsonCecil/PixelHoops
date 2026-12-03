@@ -1692,9 +1692,10 @@
   }
   function pcards() {
     const t3 = G.mode === 't3', me = t3 && G.players[localSlot];
-    const matchup = me && (G.off === me.tm ? G.players.find((p) => p.tm !== me.tm && p.opp === me) || me.opp : me.opp);
+    const opponent = me ? PH.T3.cardOpponent(me) : null;
+    pcards.opponent = opponent;
     for (let i = 0; i < 2; i++) {
-      const pl = t3 ? (i ? matchup : me) : G.players[i], el = $('pc' + i);
+      const pl = t3 ? (i ? opponent : me) : G.players[i], el = $('pc' + i);
       const on = screen === 'play' && opts.info === 'show' && pl && !pl.dummy && (G.mode !== 'train' || !pl.off);
       el.classList.toggle('hidden', !on); if (!on) continue;
       const S = G.stats && G.stats[pl.id];
@@ -2222,7 +2223,7 @@
     if (screen === 'tips') { drawFloats(); return; }
     if (screen !== 'play') { for (const d of fpool) d.style.display = 'none'; return; }
     const train = G.mode === 'train', t3 = G.mode === 't3', local = G.players[matchConfig ? localSlot : 0];
-    if (frameN % 10 === 0) pcards();
+    if (frameN % 10 === 0 || G.mode === 't3' && opts.info === 'show' && pcards.opponent !== PH.T3.cardOpponent(G.players[localSlot])) pcards();
     bpops(); spops();
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
