@@ -48,6 +48,10 @@ python vo/generate-court.py --keys rodman durant pgeorge --check
 `vo/court/p/<球员>-<内容指纹>.mp3` 并更新该球员的 `court` 索引，不改原语音文件或事件。发布时提交实录文件和清单，并用 `--all --check` 核对整套覆盖情况。
 成包后可运行 `node qa/court-recorded.cjs rodman durant pgeorge`，从游戏实际播放路径核对每句字幕、请求切片和可解码的声音。
 
+原跑位喊话稿（`codex/court-callouts` 批次）的原始缓存可按球员、选角、台词和表演说明复用。需要同时维护该草稿时，可运行
+`python qa/share-court-takes.py --other <跑位喊话工作树> --audition <本机试听目录>` 查看首批三人的实录和缺句；此命令不发 Gemini 请求。
+共用录制队列只生成一次相同的口令；若台词有差异，两个草稿各用自己的录音和字幕。旧草稿也须等球员的 11 句齐全才写入索引。
+
 ## 特雷西·麦克格雷迪（tmac，音色 charon）
 
 - dom：半步就行。剩下的是出手。 ／ 节奏到了，这球我来。

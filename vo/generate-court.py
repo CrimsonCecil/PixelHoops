@@ -14,6 +14,7 @@ import warnings
 ROOT = Path(__file__).resolve().parent
 RETAKES = json.loads((ROOT / "court-retakes.json").read_bytes())
 COURT_RETRY_STEPS = (24, 28, 29, 30)
+REVIEW_RETRY_STEPS = (*COURT_RETRY_STEPS, 31, 32)
 SPEC = importlib.util.spec_from_file_location("legend_tts", ROOT / "generate-legends.py")
 tts = importlib.util.module_from_spec(SPEC)
 sys.dont_write_bytecode = True
@@ -98,7 +99,22 @@ def line_prompts(style, text):
         28: "A single Mandarin voice line. Acting direction: " + style + "\nSpeak only this line:\n" + text,
         29: "配音语气：" + style + "\n请只朗读下面这句普通话：\n" + text,
         30: "Director's note (do not read): " + style + "\nMandarin dialogue:\n“" + text + "”",
+        31: "Record one line of audio, shouted naturally in Mandarin. " + style + "\n<dialogue>" + text + "</dialogue>",
+        32: "## 表演说明\n" + style + "\n## 仅朗读这一行\n" + text,
     }
+
+
+def earlier_take(key, voice, text, style, cache):
+    # 兼容跑位喊话分支的本地 Gemini 缓存。只有同一选角、台词、表演提示和球员才能命中。
+    prompt = ("为篮球游戏配一名虚构演绎的队友，不模仿真人。场上与队友沟通，用自然普通话，"
+              "直接、短促、清楚，不要播音腔、配乐或环境音。说话方式：" + style +
+              "\n只说以下台词，一字不改，不读指令，不加称呼或语气词：\n" + text)
+    body = json.dumps({"contents": [{"parts": [{"text": prompt}]}], "generationConfig": {
+        "responseModalities": ["AUDIO"], "speechConfig": {"voiceConfig": {
+            "prebuiltVoiceConfig": {"voiceName": voice.capitalize()}}}}}, ensure_ascii=False, separators=(",", ":")).encode()
+    digest = hashlib.sha256(f"{tts.MODEL}\0{key}\0{0}\0".encode() + body).hexdigest()
+    raw = cache.parent / "gemini-court" / (digest + ".json")
+    return tts.cached_pcm(raw) if raw.is_file() else None
 
 
 def cached_line(key, voice, kind, text, style, cache, prefix, steps, names=None, blocked=()):
@@ -107,12 +123,13 @@ def cached_line(key, voice, kind, text, style, cache, prefix, steps, names=None,
     if verified is not None and (not blocked or hashlib.sha256(verified).hexdigest() not in blocked):
         return verified
     # 先找同角色同台词的已成功版本，包括先前的试音；换提示不应重复计费。
-    for n in dict.fromkeys([*range(28), *steps]):
+    for n in dict.fromkeys([*range(33), *steps]):
         _, file = tts.request_parts(text, voice, cache, take, n, tts.MODEL, prefix, prompts)
         if (file.name in names if names is not None else file.is_file()) and (pcm := tts.cached_pcm(file)) is not None:
             if not blocked or hashlib.sha256(pcm).hexdigest() not in blocked:
                 return pcm
-    return None
+    old = earlier_take(key, voice, text, style, cache)
+    return old if old is not None and (not blocked or hashlib.sha256(old).hexdigest() not in blocked) else None
 
 
 def record_line(key, voice, text, style, cache, prefix, steps, transport):
