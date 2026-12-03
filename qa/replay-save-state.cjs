@@ -6,33 +6,41 @@ function el(id) {
   if (!elements.has(id)) elements.set(id, { value: '', textContent: '', hidden: false, handlers: {}, addEventListener(k, fn) { this.handlers[k] = fn; }, focus() {}, select() {} });
   return elements.get(id);
 }
-const statuses = [el('pause-status'), el('over-status'), el('over5-status')], button = el('save');
-button.parentElement = { querySelector: () => statuses[0] };
-let tape = { meta: { mode: 't3', date: new Date().toISOString(), players: ['库里'] }, frames: [{}] }, saving;
-const c = vm.createContext({ console, Date, PH: { TAPE: { current: () => tape, finish: () => tape, save: () => saving } },
-  document: { querySelectorAll: s => s === '.replay-save' ? [button] : statuses }, $: el, show: (id, on) => el(id).hidden = !on });
+const buttons = ['pause', 'over', 'over5'].map(el), button = buttons[0];
+for (const b of buttons) b.classList = { toggle(k, on) { b[k] = on; } };
+const newTape = () => ({ meta: { mode: 't3', date: new Date().toISOString(), players: ['库里'] }, frames: [{}] });
+let tape = newTape(), now = 0, uploaded, resolve, reject, writes = 0;
+const c = vm.createContext({ console, Date, performance: { now: () => now }, PH: { TAPE: { current: () => tape, finish: () => tape,
+  save: (name, snapshot) => { writes++; uploaded = snapshot; return new Promise((a, b) => { resolve = a; reject = b; }); } } },
+  document: { querySelectorAll: () => buttons }, $: el, show: (id, on) => el(id).hidden = !on });
 vm.runInContext(source.slice(source.indexOf('  let replaySaving ='), source.indexOf('  // ---------- 循环 ----------')), c);
-async function save(result, fail = false, reset = false) {
+const refresh = () => vm.runInContext('replaySaveState()', c), reset = () => vm.runInContext('replaySaveReset()', c);
+function state(text, disabled) {
+  for (const b of buttons) { assert.equal(b.textContent, text); assert.equal(b.disabled, disabled); assert.equal(b.saved, text === '已保存'); }
+}
+function save() {
   button.handlers.click(); el('replay-input').value = '录像';
-  let resolve, reject; saving = new Promise((a, b) => { resolve = a; reject = b; });
   const pending = el('replay-ok').handlers.click();
-  assert.equal(statuses[0].textContent, '保存中…');
-  if (reset) vm.runInContext('replaySaveReset()', c);
-  if (fail) reject(new Error(result)); else resolve({ name: result });
-  await pending;
+  state('保存中…', true); return pending;
 }
 (async () => {
-  await save('旧3V3'); assert.equal(statuses[0].textContent, '已保存：旧3V3');
-  statuses[1].textContent = '保存失败：旧错误'; statuses[2].textContent = '已保存：旧5V5';
-  button.handlers.click(); vm.runInContext('replaySaveReset()', c);
+  reset(); state('保存录像', false);
+  let pending = save(); resolve({ name: '旧3V3' }); await pending; now += 3000; refresh(); state('已保存', true);
+  button.handlers.click(); await el('replay-ok').handlers.click(); assert.equal(writes, 1, '同一段录像不会重复写入');
+  tape.frames.push({}); refresh(); state('保存录像', false);
+  pending = save(); tape.frames.push({}); assert.equal(uploaded.frames.length, 2, '联机时只上传确认时的进度');
+  resolve({ name: '第二段' }); await pending; state('已保存', true); now += 3000; refresh(); state('保存录像', false);
+  pending = save(); reject(new Error('offline')); await pending; state('保存失败，重试', false);
+  pending = save(); resolve({ name: '重试成功' }); await pending; state('已保存', true);
+  for (const fail of [false, true]) {
+    tape = newTape(); reset(); pending = save(); tape = newTape(); reset();
+    if (fail) reject(new Error('旧错误')); else resolve({ name: '旧录像' });
+    await pending; state('保存录像', false);
+  }
+  button.handlers.click(); reset();
   assert(el('replay-name').hidden); assert.equal(el('replay-input').value, '');
-  assert(statuses.every(s => !s.textContent));
   assert(vm.runInContext('!replaySaveTape && !replaySaveFrom && !replaySaving', c));
-  await save('过期成功', false, true); assert.equal(statuses[0].textContent, '');
-  await save('过期失败', true, true); assert.equal(statuses[0].textContent, '');
-  await save('新错误', true); assert.equal(statuses[0].textContent, '保存失败：新错误');
-  tape = { frames: [] }; vm.runInContext('replaySaveReset()', c);
-  assert(button.disabled); assert.equal(button.title, '暂无录像');
+  tape = { frames: [] }; reset(); state('暂无录像', true);
   assert.equal((source.match(/    replaySaveReset\(\);/g) || []).length, 3);
-  console.log('PASS save reset clears all statuses, dialog and references; stale success/error ignored; empty tape disabled');
+  console.log('PASS: inline save status, no duplicate upload, fresh frames, retry, reset and stale responses.');
 })().catch(e => { console.error(e); process.exitCode = 1; });
