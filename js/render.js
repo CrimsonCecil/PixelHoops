@@ -1441,6 +1441,7 @@
   };
 
   const SZ = 300, OX = 150, OY = 270;
+  const FOE_LINE = '#b74760';
   const PINSTRIPES = [0.23, 0.5, 0.77];
   const FACES = { square: { w: 1, h: 1.05, r: 0.1, rb: 0.12, chin: 0 }, round: { w: 1.04, h: 1.02, r: 0.42, rb: 0.42, chin: 0 }, oval: { w: 0.9, h: 1.14, r: 0.34, rb: 0.38, chin: 0.12 },
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
@@ -1869,7 +1870,7 @@
       ctx.drawImage(sil, ox - 1, oy - 2); ctx.drawImage(sil, ox + 1, oy - 2); ctx.globalAlpha = 1;
     }
     silx.globalCompositeOperation = 'source-over'; silx.clearRect(0, 0, SZ, SZ); silx.drawImage(spr, 0, 0);
-    silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts && opts.flash ? '#ffffff' : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
+    silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? FOE_LINE : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
     if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
@@ -2568,6 +2569,10 @@
     }
     if (!G.intro) shadow(b.x, b.y, b.z, 0.16);
     const teamTags = G.mode === 't3' && !RP && !warmCam;
+    // 联机两边各认自己的控制位；球权变化不会改变敌我颜色。
+    const ownTeam = teamTags && !courtside && !replay && !G.intro && G.phase !== 'over' && !PH.tapeView?.open
+      ? G.players.find((p) => p.ring && !p.off)?.tm : null;
+    const foeTeam = ownTeam == null ? null : 1 - ownTeam;
     const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
     // 运球（没在做动作）时球总画在持球人身前，背对镜头时也不会被身体挡住
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
@@ -2586,7 +2591,7 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (dim) ctx.restore();
       }
     }
