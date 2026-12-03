@@ -118,7 +118,7 @@
   function check(team, message) {
     const off = teams(team), def = teams(1 - team);
     const h = off.find((p) => p.ctrl !== 'cpu') || (message === '开球' ? off[0] : leadPick(off));
-    clearPick(); clearDishes();
+    clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = T.orgSee = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.illId = -1;
     const spots = [[0, 4.65], [-6.8, 9.0], [6.8, 9.0]];
@@ -205,9 +205,12 @@
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
   function stop() { if (T.on) { clearPick(); clearDishes(); T.on = false; T.pass = null; A.end(); } }
-  function go(p, tx, ty, sprint) {
+  function go(p, tx, ty, sprint, contactRun) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), o = A.zeroInp();
-    if (d > 0.14) { o.mx = dx / Math.max(d, 0.7); o.my = dy / Math.max(d, 0.7); o.sprint = !!sprint && d > 1.3; }
+    if (d > 0.14) {
+      o.mx = dx / Math.max(d, 0.7); o.my = dy / Math.max(d, 0.7); o.sprint = !!sprint && d > 1.3;
+      if (contactRun) o.contactRun = contactRun;
+    }
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
@@ -610,7 +613,7 @@
       if (G.time > p.nextCut && h.y < 9 && gap(p) > 0.6 && (deny || G.time - S.at > 0.8) && mates.every((q) => q === p || q.cutUntil <= G.time)) {
         p.nextCut = G.time + 2.6 - t.move; p.cutUntil = G.time + 1.05 + t.move * 0.55;
       }
-      return p.cutUntil > G.time ? go(p, side * 0.9, 11, true) : null;
+      return p.cutUntil > G.time ? go(p, side * 0.9, 11, true, 'cut') : null;
     }
     if (m === 'spot') {
       const o = spotGo(p, h, mates, { like: S.corner ? 'corner' : 'wing' });
@@ -777,7 +780,12 @@
     }
     if (!T.inputs[s.id]?.screen && G.time - P.at >= 0.35) {
       s.screen3 = false;
-      if (P.hit && P.offball && !P.h.hasBall) { P.phase = 'curl'; P.at = G.time; } else clearPick();
+      if (P.hit && P.offball && !P.h.hasBall) { P.phase = 'curl'; P.at = G.time; }
+      else {
+        // 玩家仍自己操控方向；只有做成持球掩护后松开、接着转向篮下才算顺下。
+        if (P.hit && h === P.h) T.manualRoll = { s, h, until: G.time + 2 };
+        clearPick();
+      }
     }
   }
   function pickTick(h) {
@@ -841,7 +849,7 @@
     if (P.phase === 'roll') {
       const pass = T.pass;
       const spot = pass?.to === p && pass.sx != null ? { x: pass.sx, y: pass.sy } : P.spot;
-      return go(p, spot.x, spot.y, !P.pop || dist(p, spot) > 2.6);
+      return go(p, spot.x, spot.y, !P.pop || dist(p, spot) > 2.6, P.pop ? null : 'roll');
     }
     return P.pop ? go(p, P.side * 6.65, 8.8, false) : go(p, P.side * 0.95, 11.3, true);
   }
@@ -914,7 +922,7 @@
   }
   function send(from, to, kind = 'chest') {
     const air = PH.AirPass.timing(from);
-    if (!to || from === to || !from.hasBall || from.action && !air || from.stun > 0 || G.phase !== 'live') return false;
+    if (!to || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live') return false;
     const pocket = A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
     if (air) {
@@ -1170,7 +1178,11 @@
     }
     if (T.board) return reboundInput(p, dt);
     if (T.handoff?.to === p) return go(p, T.handoff.h.x, T.handoff.h.y, true);
-    if (T.pass?.to === p && T.pass.sx != null) return go(p, T.pass.sx, T.pass.sy, true);   // 接高吊：跑到落点
+    if (T.pass?.to === p && T.pass.sx != null) {
+      const o = go(p, T.pass.sx, T.pass.sy, true);   // 接高吊：跑到落点
+      if (p.cutUntil > G.time && A.rimRun(p, o)) o.contactRun = 'cut';
+      return o;
+    }
     if (T.dbl?.p === p) {
       if (G.time > T.dbl.until || T.dbl.h !== h || !h) T.dbl = null;
       else return go(p, h.x + (hoop.x - h.x) * 0.15, h.y + (hoop.y - h.y) * 0.15 + 0.35, true);
@@ -1186,7 +1198,7 @@
     if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
       if (P.hit && mOf(p) === 'move') return go(p, side * 5.9, 7.2, true);   // 无球跑位借掩护是去找三分，绕到侧翼线外
-      return P.hit ? go(p, side * GM.K.lgCurlX, hoop.y - GM.K.lgCurlY, true) : go(p, P.s.x, P.s.y, true);
+      return P.hit ? go(p, side * GM.K.lgCurlX, hoop.y - GM.K.lgCurlY, true, 'cut') : go(p, P.s.x, P.s.y, true);
     }
     const t = p.tendency, b = G.ball, team = p.tm === G.off;
     if (p === h) {
@@ -1198,7 +1210,7 @@
       if (p.action && !p.stun && airDish(p)) return A.zeroInp();
       const receive = GM.K.t3oCS > 0 && T.lastPass?.to === p && !G.needClear &&
         (!T.clock || G.shotClock > 2.2) ? T.lastPass : null;
-      const canPass = !p.action && !p.stun && G.time > T.nextPass && (!T.clock || G.shotClock > 2.2);
+      const canPass = !p.action && A.passRecoveryReady(p) && G.time > T.nextPass && (!T.clock || G.shotClock > 2.2);
       if (T.request && canPass && (receive || G.time - T.acquired > 0.3) && answerCall(p)) return A.zeroInp();
       const outside = perimeterInput(p); if (outside) return outside;
       const drive = openDrive(p);
@@ -1296,7 +1308,7 @@
       if (cutter && h && !G.needClear && G.time > p.nextCut && h.y < 8 && gap(p) > 1.05 && mates.every((m) => m === p || m.cutUntil <= G.time)) {
         p.nextCut = G.time + 4.2 - t.move * 1.4; p.cutUntil = G.time + 1.05 + t.move * 0.55;
       }
-      if (!G.needClear && p.cutUntil > G.time) return go(p, side * 0.9, 11, true);
+      if (!G.needClear && p.cutUntil > G.time) return go(p, side * 0.9, 11, true, 'cut');
       const crowded = anchor && anchor.x * side > 3.6;
       return !G.needClear && spotGo(p, anchor, mates, { like: sniper ? 'corner' : 'wing' }) || go(p, side * (sniper ? 7 : crowded ? 6.9 : 5.8), sniper ? 12 : crowded ? 12.1 : 7.15, false);
     }
@@ -1490,6 +1502,9 @@
     if (T.board) { T.dbl = null; T.shootCall = null; }
     if (G.phase === 'live') pickTick(current);
     else clearPick();
+    const roll = T.manualRoll;
+    if (roll && (G.phase !== 'live' || G.needClear || roll.s.hasBall || roll.s.tm !== G.off || G.time >= roll.until ||
+        current !== roll.h && !(T.pass?.from === roll.h && T.pass.to === roll.s))) T.manualRoll = null;
     if (!A.step(G.players.map((p) => {
       let o = (!T.board || p.ctrl !== 'cpu' ? pickInput(p) : null) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
       if (T.handoff?.h === p && p.ctrl !== 'cpu') {
@@ -1497,7 +1512,13 @@
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
       if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = readRetreat(p, keepIn(p, o));
-      if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
+      if (p.ctrl !== 'cpu') {
+        o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
+        if (!p.hasBall && !o.screen && T.pick?.s !== p && A.rimRun(p, o)) {
+          if (T.manualRoll?.s === p) o = { ...o, contactRun: 'roll' };
+          else if (current?.tm === p.tm && (o.cut || o.sprint)) o = { ...o, contactRun: 'cut' };
+        }
+      }
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     }), dt, T.pass?.to)) return;
@@ -1552,7 +1573,7 @@
       if (!G.shotClock && b.state !== 'shot' && !rebounding) lost(ballCarrier || G.players[b.lastTouch], T.clock + ' 秒违例');
     }
   }
-  function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = null; }
+  function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
   PH.T3 = { T, badges, start, stop, tick, holder, position, rearm, modes, pickAskFor, M_NAME, ON_M, OFF_M, _qa: { setMode } };

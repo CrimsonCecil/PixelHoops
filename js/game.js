@@ -932,6 +932,11 @@
     ['bdK1', 'ct', '冲撞 踉跄 弹开倍率', 0.5, 0, 2, 0.01, '倍'],
     ['bdK1T', 'ct', '冲撞 踉跄 硬直', 0.22, 0, 1, 0.01, '秒'],
     ['bdK1W', 'ct', '冲撞 踉跄 赢方减速', 0.18, 0, 1, 0.01, '倍'],
+    ['bdFlowCut', 'ct', '轻碰恢复 空切', 0.60, 0, 0.85, 0.01, '越大擅长空切的球员侧面擦碰后越快续跑；最多缩短的硬直比例，0 关闭'],
+    ['bdFlowRoll', 'ct', '轻碰恢复 挡拆顺下', 0.70, 0, 0.85, 0.01, '越大擅长顺下的球员侧面擦碰后越快续跑；最多缩短的硬直比例，0 关闭'],
+    ['bdFlowPass', 'ct', '轻碰恢复 传球', 0.65, 0, 0.85, 0.01, '越大擅长传球的球员轻碰后越早能传；最多缩短的传球等待比例，0 关闭'],
+    ['bdFlowSkill', 'ct', '轻碰恢复 能力门槛', 0.75, 0.5, 0.95, 0.01, '越大越需要擅长对应动作才有轻碰恢复优势；0.75 = 75 分'],
+    ['bdFlowSide', 'ct', '轻碰恢复 擦碰角度', 0.72, 0.3, 0.95, 0.01, '越大越斜向前后的擦碰也能缩短空切和顺下硬直；正面撞上仍按原判定'],
     ['bdK2', 'ct', '冲撞 撞开 弹开倍率', 0.85, 0, 2, 0.01, '倍'],
     ['bdK2T', 'ct', '冲撞 撞开 硬直', 0.4, 0, 1.5, 0.01, '秒'],
     ['bdK2W', 'ct', '冲撞 撞开 赢方减速', 0.08, 0, 1, 0.01, '倍'],
@@ -3197,6 +3202,53 @@
       if (p.hasBall && k === 'fall') k = 'off';
       if (p.stun < t) { p.action = p.hasBall ? null : p.action && p.action.type === 'block' ? p.action : null; p.stun = t; p.stunK = k; p.stunT0 = t; p.spinD = rnd() < 0.5 ? 1 : -1; p.spinF0 = p.face; p.spinA = Math.PI * 0.6; p.spinW = 0.45; }
     }
+  }
+  // 与普通踉跄共用姿态。地面持球轻撞单独记档，抢断、被晃等覆盖硬直后不会继承出球许可。
+  const offStun = (p) => p.stunK === 'off' || p.stunK === 'passBump';
+  function liveCarrier(p) {
+    const b = G.ball;
+    return G.phase === 'live' && !p.off && isO(p) && p.hasBall && !b.dead && b.state === 'held' && b.holder === p.id;
+  }
+  const flowSkill = (score, full) => clamp((score - K.bdFlowSkill) / Math.max(0.01, full - K.bdFlowSkill), 0, 1);
+  function passFlow(p) {
+    const r = p.r5?.raw;
+    if (r) return flowSkill((0.5 * r.pac + 0.3 * r.piq + 0.2 * r.vis) / 100, 0.95);
+    const t = p.tendency || passTend(p);
+    return flowSkill(0.5 * t.accuracy + 0.3 * t.passIQ + 0.2 * t.vision, 0.95);
+  }
+  function passRecoveryReady(p, base = 0) {
+    if (p.stun <= base) return true;
+    return p.stunK === 'passBump' && K.bdFlowPass > 0 && liveCarrier(p) && p.z <= 0.05 && !(p.lndT > G.time) && !landLocked(p) &&
+      p.stun <= base + (p.stunT0 - base) * K.bdFlowPass * passFlow(p);
+  }
+  // 真人没有预设跑位时，只认明确向篮筐启动的跑动；横移拉开、绕外线不算空切。
+  function rimRun(p, o) {
+    const h = hoopDir(p);
+    return p.y > 3 && h.x * o.mx + h.y * o.my > 0.7 * Math.hypot(o.mx, o.my);
+  }
+  function lightBodyKnock(p, nx, ny, v, t, inp) {
+    let k = 'off';
+    if (t > 0 && teamPlay() && isO(p) && p.z <= 0.05) {
+      if (p.hasBall) {
+        if (K.bdFlowPass > 0 && liveCarrier(p) && passFlow(p) > 0) k = 'passBump';
+      } else if (inp?.contactRun && !p.action && !p.stance && !p.box && !G.needClear && !G.ball.dead &&
+          (G.ball.state === 'held' || G.ball.state === 'pass')) {
+        const roll = inp.contactRun === 'roll', max = roll ? K.bdFlowRoll : K.bdFlowCut;
+        const m = Math.hypot(inp.mx, inp.my);
+        if (max > 0 && m > 0.1 && p.vx * inp.mx + p.vy * inp.my > 0) {
+          // 只改硬直。速度、对抗档位、碰撞分离、体力和传球拦截仍走原判定。
+          const into = Math.abs(nx * inp.mx + ny * inp.my) / (m * K.bdFlowSide);
+          if (into < 1) {
+            const r = p.r, raw = p.r5?.raw, move = Math.max(0.5, raw ? raw.iq / 100 : (p.tendency?.move ?? 0.6));
+            const skill = roll ?
+              0.50 * Math.max(r.dunk, r.sdunk ?? r.dunk) + 0.17 * r.vert + 0.20 * ((raw?.hands ?? r5Raw(p, 'hands', 85)) / 100) + 0.13 * move + (ptIs(p, 'lob') ? 0.06 : 0) :
+              0.50 * Math.max(r.lay, r.dunk) + 0.30 * r.acc + 0.20 * move + (ptIs(p, 'slasher') ? 0.04 : 0);
+            t *= 1 - max * flowSkill(skill, 0.90) * (1 - into * into);
+          }
+        }
+      }
+    }
+    knock(p, nx, ny, v, t, k);
   }
   // 无实体状态：倒地（含起身）、晃飞转圈的前半段、被撞飞——不再有身体碰撞和阻挡，可以直接跨过去
   function ghost(p) { return p.stun > 0 && (p.stunK === 'fall' || (p.stunK === 'spin' && p.stunT0 - p.stun < 0.55)); }
@@ -6616,6 +6668,7 @@
   }
   function updatePlayer(pl, inp, dt) {
     if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
+    if (pl.stunK === 'passBump' && (!liveCarrier(pl) || pl.stun <= 0)) pl.stunK = 'off';
     if (pl.off) { pl.anim = 'idle'; pl.stance = false; return; }
     if (pl.arch.key === 'carter') {
       const h = hoopDir(pl), run = pl.sk.runwayPos, speed = pl.vx * h.x + pl.vy * h.y;
@@ -7944,7 +7997,7 @@
   function cbBeat(pl, opp) {
     if (!opp || opp.off) return true;
     const h = hoopDir(pl), dd = Math.hypot(opp.x - pl.x, opp.y - pl.y), fr = ((opp.x - pl.x) * h.x + (opp.y - pl.y) * h.y) / (dd || 1);
-    const w = (opp.stun > K.ai_cb_beatS || (opp.stun > 0.05 && opp.stunK && opp.stunK !== 'off')) && (dd > 1.5 || pl.ai.cb.k >= pl.ai.cb.N) ? 'bS' : dd > K.ai_cb_beatD ? 'bD' : fr < K.ai_cb_beatF ? 'bF' : ''; if (w) { G.aiCb = G.aiCb || {}; G.aiCb[w] = (G.aiCb[w] || 0) + 1; }
+    const w = (opp.stun > K.ai_cb_beatS || (opp.stun > 0.05 && opp.stunK && !offStun(opp))) && (dd > 1.5 || pl.ai.cb.k >= pl.ai.cb.N) ? 'bS' : dd > K.ai_cb_beatD ? 'bD' : fr < K.ai_cb_beatF ? 'bF' : ''; if (w) { G.aiCb = G.aiCb || {}; G.aiCb[w] = (G.aiCb[w] || 0) + 1; }
     return !!w;
   }
   function cbNext(pl, opp, C) {
@@ -8564,8 +8617,8 @@
     if (G.hlQ && (!G.vopt.replay || G.time - G.hlQ.t > 10)) G.hlQ = null;
     if (G.hlQ && !G.tips && foulWipeProgress(G.banner) >= 1 && replayReady() && G.time - G.hlQ.t > 0.8 && ((G.phase === 'dead' && G.phaseT < 1.0) || G.phase === 'check' || G.phase === 'over')) startReplay();
   }
-  // 两人身体碰撞（1V1 / 5V5 共用）
-  function collide(a, c) {
+  // 两人身体碰撞（1V1 / 3V3 / 5V5 共用）
+  function collide(a, c, ai, ci) {
     const T = G.train;
     let dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
     const R = K.bdR;
@@ -8603,11 +8656,11 @@
         bodyCost(win, I * 0.6, false, win === df ? resistCost(df, hd) : 1); bodyCost(los, I, A >= K.bdT1, los === df ? resistCost(df, hd) : 1);
         if (A < K.bdT1) {
           // 势均力敌：双方都向后弹开、轻微晃一下
-          knock(a, -nx, -ny, vn * K.bdK0, K.bdK0T, 'off'); knock(c, nx, ny, vn * K.bdK0, K.bdK0T, 'off');
+          lightBodyKnock(a, -nx, -ny, vn * K.bdK0, K.bdK0T, ai); lightBodyKnock(c, nx, ny, vn * K.bdK0, K.bdK0T, ci);
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, Pm > 1.3 && Po > 1.3, I * 0.7, a, c);
         } else if (A < K.bdT2) {
           // 轻微占优：输的一方踉跄半步，赢的一方减速
-          knock(los, nx * sgn, ny * sgn, vn * K.bdK1, K.bdK1T, 'off'); win.vx -= nx * sgn * vn * K.bdK1W; win.vy -= ny * sgn * vn * K.bdK1W;
+          lightBodyKnock(los, nx * sgn, ny * sgn, vn * K.bdK1, K.bdK1T, los === a ? ai : ci); win.vx -= nx * sgn * vn * K.bdK1W; win.vy -= ny * sgn * vn * K.bdK1W;
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, false, I * 0.8, a, c);
         } else if (A < K.bdT3 || vn < K.bdFallV || (win.action && win.action.type === 'move' && win.action.kind === 'postspin' && !hasB(win, 'dream'))) {
           // 明显占优：撞开，输的一方明显后退
@@ -8644,7 +8697,8 @@
               const away = hoopDir(hd), bx = -hx - away.x * 0.5, by = -hy - away.y * 0.5, bl = Math.hypot(bx, by) || 1;
               const speed = K.bdPbBase + K.bdPbScale * adv, I = clamp(speed / 6, 0.2, 1);
               hd.vx -= hx * into; hd.vy -= hy * into;
-              knock(hd, bx / bl, by / bl, speed, adv >= K.bdT2 ? K.bdK2T : adv >= K.bdT1 ? K.bdK1T : 0, 'off');
+              if (adv >= K.bdT2) knock(hd, bx / bl, by / bl, speed, K.bdK2T, 'off');
+              else lightBodyKnock(hd, bx / bl, by / bl, speed, adv >= K.bdT1 ? K.bdK1T : 0);
               impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, false, I * 0.3, hd, df);
               if (adv >= K.bdT2) float('顶回', df, '#bfe9ff', 1);
             }
@@ -8882,7 +8936,7 @@
       const a = ps[i], c = ps[j], d = Math.hypot(a.x - c.x, a.y - c.y);
       if (d > 1.2) continue;
       if (TM(a) !== TM(c)) { finContact(a, c); finContact(c, a); }
-      collide(a, c);
+      collide(a, c, inps[i], inps[j]);
     }
     guardCourtLines(inps, dt, receiver, inbounder);
     updateBall(dt);
@@ -8980,9 +9034,13 @@
     const v = (u - 0.55) / 0.45;
     return u < 0.55 ? lerp(z, 0.13, u / 0.55) : lerp(0.13, end, v) + 0.3 * Math.sin(Math.PI * v);
   }
+  function r5Raw(p, k, fb) {
+    const R = PH.R5, row = R && R.P[p.arch.key];
+    return row?.[R.F.indexOf(k)] || fb;
+  }
   // 半场传球（3V3 和自由训练的截传训练共用）：传球倾向、飞行时间、落点误差、防守人够球范围和截下概率
   function passTend(p) {
-    const R = PH.R5, row = R && R.P[p.arch.key], f = (k, fb) => ((row && row[R.F.indexOf(k)]) || fb) / 100, passIQ = f('piq', 70), vision = f('vis', 54), iq = f('iq', 60);
+    const f = (k, fb) => r5Raw(p, k, fb) / 100, passIQ = f('piq', 70), vision = f('vis', 54), iq = f('iq', 60);
     return { pass: (passIQ + vision) / 2, passIQ, accuracy: f('pac', 69), vision, iq, move: iq, help: f('hlp', 71), read: f('ppc', 67), shot: f('siq', 70) };
   }
   const dishAngle = v => Math.atan2(Math.sin(v), Math.cos(v));
@@ -9118,6 +9176,7 @@
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
+    rimRun, passRecoveryReady,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,

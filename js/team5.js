@@ -657,6 +657,7 @@
   }
   const U = (p, f) => (p && p.r5 ? p.r5[f] : 0);
   const PASS = PH.game.t5.passProfiles;
+  const ROLL_T = 2.2;   // 挡拆顺下接应时长（秒）
   const ICON = ['A', 'B', 'X', 'Y', 'LT'];
   // V3.9e 默认 2K 镜头（远近 5、高度 10，2K 社区常用值）；转播镜头留作可选。两种镜头各记一套远近 / 高度（调参台 t5_cam*，t5Sync 同步进来）
   const CAM_DEF5 = { broadcast: { zoom: 5, height: 5 }, '2k': { zoom: 5, height: 10 } };
@@ -1016,7 +1017,7 @@
     return true;
   }
   function canPass(p) {
-    if (!p.hasBall || G.ball.state !== 'held' || p.stun > 0.05) return false;
+    if (!p.hasBall || G.ball.state !== 'held' || !A5.passRecoveryReady(p, 0.05)) return false;
     const a = p.action;
     if (!a || a.type === 'move' || a.type === 'post' || a.type === 'fake') return true;
     return PH.AirPass.timing(p) > 0;
@@ -1112,6 +1113,9 @@
     const leadEr = Math.min(TV.t5_pass_leadCap, hyp(m.vx || 0, m.vy || 0) * (Tt + windup) * Math.abs(1 - lead));
     T.ps = { from: p, to: m, kind: kind, x0: b.x, y0: b.y, z0: Math.max(0.6, b.z), tx: tx, ty: ty, t: -windup, windup: windup, lead: lead, T: Tt, int: null, bnc: false, inb: T.phase === 'inb', er: er, leadEr: leadEr, v: d0 / Tt, ua: ua, kf: kf,
       ap: kind === 'chest' || kind === 'skip' ? K.ap * Math.max(0.05, 1 - TV.t5_pass_arc * ua) : K.ap, feet: er > 0.3 && kind !== 'lob' && kind !== 'alley' && rnd() < TV.t5_pass_feet };   // V4.2 能力高的球更直、能力低的更飘
+    // 出球会结束原挡拆；接球人仍沿这次路线跑时，接续到原跑位窗口结束。
+    if (rollingTo(m, p)) { T.ps.contactRun = 'roll'; T.ps.runUntil = T.pick.t0 + ROLL_T; }
+    else if (T.pick?.s !== m && m.f5.cut?.until > T.time) { T.ps.contactRun = 'cut'; T.ps.runUntil = m.f5.cut.until; }
     if (windup > 0 && p.pose) {
       T.ps.pose0 = Object.assign({}, p.pose); T.ps.face0 = p.face;
       const H = PH.rig(p), axis = H.handR.map((v, i) => v - H.handL[i]), span = Math.hypot(...axis) || 1;
@@ -1591,7 +1595,7 @@
     }
     if (G.ball.state === 'pass' && T.ps && T.ps.to === p && hyp(R.lx, R.ly) < 0.3) { goInp(p, T.ps.tx, T.ps.ty, true, o); }
     if (p.tm === G.off && G.ball.state === 'pass' && T.ps && T.ps.to === p) {
-      if (T.ps.kind === 'alley') { o.a1 = o.a2 = o.a3 = false; return o; }
+      if (T.ps.kind === 'alley') { o.a1 = o.a2 = o.a3 = false; return passRun(p, o, T.ps); }
       // V3.9h 球正飞向我：X = 接球即投、A = 接球即传，记进接球缓冲，接到球再执行（以前 X 被当成无球起跳抢板，接球人会空跳）
       const IB = PH.game.ibuf, rsE = rsM > 0.5 && !(p.f5.rs0 > 0.5); p.f5.rs0 = rsM;
       if (IB.wc) {
@@ -1600,13 +1604,19 @@
         else if (rsE) IB.push(p, 'cm', G.time, { catch: true, wc: true, dx: RS.x / rsM, dy: RS.y / rsM });
         if (p.ib) IB.hold(p, G.time);
       } else if (E.X) p.cq = { k: 'shot', t: T.time }; else if (E.A) p.cq = { k: 'pass', t: T.time };
-      o.a3 = R.LT; return o;
+      o.a3 = R.LT; return passRun(p, o, T.ps);
     }
     if (p.tm === G.off) {
       // 无球进攻（抢篮板 / 接球途中）：Y 起跳抢板，LT 卡位
       // V4.1 和防守方一致（2K）：Y 起跳抢板，X 鱼跃扑散球（队友持球时 X 不做事，避免对队友"抢断"）
       o.a1 = R.Y; o.a2 = R.X && !holder(); o.a3 = R.LT;
-      if (E.LB && holder() && holder().tm === p.tm) callPick(holder(), true);
+      const h = holder();
+      if (E.LB && h?.tm === p.tm) callPick(h, true);
+      const P = T.pick;
+      if (h?.tm === p.tm && A5.rimRun(p, o)) {
+        if (P?.s === p) { if (rollingTo(p, h)) o.contactRun = 'roll'; }
+        else if (o.sprint) o.contactRun = 'cut';
+      }
       return o;
     }
     // 防守
@@ -1837,6 +1847,15 @@
     }
     return o;
   }
+  function rollingTo(p, from) {
+    const P = T.pick;
+    return P?.s === p && P.h === from && P.ph === 'roll' && !P.pop && T.time - P.t0 <= ROLL_T;
+  }
+  // 球已经在飞时，跑离原路线不享受轻碰恢复。
+  function passRun(p, o, pass) {
+    if (pass.contactRun && pass.runUntil > T.time && A5.rimRun(p, o)) o.contactRun = pass.contactRun;
+    return o;
+  }
   function screenInp(s, dt) {
     const P = T.pick, h = P.h, d = h.opp || nearestTo(defs(), h.x, h.y);
     if (!holder() || holder() !== h) { T.pick = null; return offBall(s, dt); }
@@ -1869,8 +1888,10 @@
       return o;
     }
     const tx = P.pop ? P.side * -5.4 : P.side * -0.9, ty = P.pop ? 7.6 : 11.2;
-    if (T.time - P.t0 > 2.2) T.pick = null;
-    return goInp(s, tx, ty, !P.pop);
+    if (T.time - P.t0 > ROLL_T) T.pick = null;
+    const o = goInp(s, tx, ty, !P.pop);
+    if (!P.pop && T.pick === P) o.contactRun = 'roll';
+    return o;
   }
   // V3.9h 后场出球（2K / NBA）：球在后场时，控卫（或离球最近的后卫）回来在球一侧 4~7 米处要球；另一名后卫/侧翼在弱侧中线附近做第二出球点；
   // 大个慢跑上前场；剩下的人填快攻通道。被贴身时接应人做 V 字摆脱、往空处让。返回 { t: Map(球员 → 目标), o1, o2 } 或 null
@@ -2027,7 +2048,9 @@
       if (inn.length > 1 && inn[0] !== p) { f.cut = null; const q = sq || SP[p.x >= 0 ? 'cR' : 'cL']; tx = q[0]; ty = q[1]; if (inPaint(tx, ty)) { tx = (p.x >= 0 ? 1 : -1) * 3.2; ty = 13.0; } }
     }
     if ((f.paintT > TV.t5_paint_t || (!f.cut && inPaint(tx, ty))) && !(f.cut && f.paintT < TV.t5_paint_t)) { tx = (p.x >= 0 ? 1 : -1) * 3.0; ty = Math.max(ty, 11.6); f.cut = null; }
-    return goInp(p, tx, ty, dist(p, { x: tx, y: ty }) > 3 || !!f.cut);
+    const o = goInp(p, tx, ty, dist(p, { x: tx, y: ty }) > 3 || !!f.cut);
+    if (f.cut) o.contactRun = 'cut';
+    return o;
   }
   function offInp(p, dt) {
     if (p.hasBall) return handlerInp(p, dt);
@@ -2045,8 +2068,8 @@
           if (P.meet && three(p.x, p.y) && !three(P.meet.x, P.meet.y)) P.meet = null;   // V3.9k 三分线外的人不迎进线内（不然接球就变成踩线长两分）
         }
       }
-      if (P.meet && P.T - P.t > 0.08) return goInp(p, P.meet.x, P.meet.y, false);
-      return goInp(p, P.tx, P.ty, true);
+      const o = P.meet && P.T - P.t > 0.08 ? goInp(p, P.meet.x, P.meet.y, false) : goInp(p, P.tx, P.ty, true);
+      return passRun(p, o, P);
     }
     if (b.state === 'shot' || b.state === 'loose') {
       { const bd = defSet(T.tm[p.tm]).board, nb = bd === 'back' ? 3 : bd === 'crash' ? 1 : 2; if (b.state === 'shot' && p.slot < nb && !ptIs5(p, 'glass') && dHoop(p) > (bd === 'back' ? 5 : 6)) return goInp(p, p.x * 0.4, 3, false); }

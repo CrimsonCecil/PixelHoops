@@ -1872,7 +1872,7 @@
     silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts && opts.flash ? '#ffffff' : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
-    if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off')) {
+    if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
