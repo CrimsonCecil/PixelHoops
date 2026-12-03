@@ -1310,6 +1310,8 @@
     ['dishQuick', 'shot', '投篮 / 冲筐改传 最快出球', 0.14, 0.1, 0.25, 0.01, '越大高手从改传到球离手的动作越长；秒，3V3 / 5V5 共用'],
     ['dishGather', 'shot', '投篮 / 冲筐改传 收球差距', 0.09, 0, 0.18, 0.01, '越大传球能力较弱的人为稳住球花的时间越长；秒'],
     ['dishFollow', 'shot', '投篮 / 冲筐改传 送腕收势', 0.18, 0.1, 0.32, 0.01, '越大球离手后传球手指向队友、再收回的动作越长；秒'],
+    ['dishSpillP', 'shot', '空中改传 失衡抛球机会', 0.9, 0, 1, 0.01, '越大空中改传被撞断且找不到安全出球时，越容易在落地前抛成活球；再按控球、传球能力和剩余腾空时间缩放'],
+    ['dishSpillV', 'shot', '空中改传 失衡抛球速度', 4.2, 1, 7, 0.1, '越大失衡抛出的活球离持球人越远；米/秒'],
     ['t3HndLead', 'ai', '3V3 发球权 控球倾斜', 8, 0, 16, 0.5, '越大弧顶发球越集中交给控球和传球最好的电脑队友；0 = 三人机会均等'],
     ['t3HndHold', 'ai', '3V3 低控球 持球上限', 2.5, 0.5, 10, 0.1, '越小控球差的电脑在外线拿球越快把球交还给主控；秒，控球差距越大再缩短'],
     ['t3DeadRisk', 'ai', '3V3 收球后误判概率上限', 0.16, 0, 1, 0.01, '越大低球商电脑停球后越可能误以为还能运球；每次持球只判断一次，按（1 − 球商）的平方降低概率'],
@@ -3226,7 +3228,13 @@
     p.vx += nx * v; p.vy += ny * v;
     if (t > 0 && !(p.action && (p.action.type === 'dunk' || p.action.type === 'layup' || p.action.type === 'shot'))) {
       if (p.hasBall && k === 'fall') k = 'off';
-      if (p.stun < t) { p.action = p.hasBall ? null : p.action && p.action.type === 'block' ? p.action : null; p.stun = t; p.stunK = k; p.stunT0 = t; p.spinD = rnd() < 0.5 ? 1 : -1; p.spinF0 = p.face; p.spinA = Math.PI * 0.6; p.spinW = 0.45; }
+      if (p.stun < t) {
+        const a = p.action;
+        if (a?.type === 'airPass' && a.fromAir && !a.released && liveCarrier(p)) {
+          if (!a.bump) a.bump = { nx, ny, t };   // 打断出手，但保留离地持球状态，直到球离手或落地判罚
+        } else p.action = p.hasBall ? null : a?.type === 'block' ? a : null;
+        p.stun = t; p.stunK = k; p.stunT0 = t; p.spinD = rnd() < 0.5 ? 1 : -1; p.spinF0 = p.face; p.spinA = Math.PI * 0.6; p.spinW = 0.45;
+      }
     }
   }
   // 与普通踉跄共用姿态。地面持球轻撞单独记档，抢断、被晃等覆盖硬直后不会继承出球许可。
@@ -3699,7 +3707,7 @@
 
   function looseBall(from, vx, vy, vz, last) {
     const b = G.ball;
-    b.poke = null;
+    b.poke = null; b.dishFrom = null;
     for (const p of G.players) p.hasBall = false;
     b.state = 'loose'; b.holder = -1; b.x = from.x; b.y = from.y; b.z = from.z; b.vx = vx; b.vy = vy; b.vz = vz; b.noPick = 0.22; b.dead = false; b.shot = null; b.lastTouch = last; b.under = false; b.trail = null; b.lk = null; b.pin = null; b.slam = null;
     b.blockWag = null;
@@ -4588,12 +4596,17 @@
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
   }
   function pickup(pl, reason) {
+    const b = G.ball, dishFrom = b.state === 'loose' ? G.players[b.dishFrom] : null;
+    if (dishFrom === pl && violation(pl, '走步 · 自抛自接', true)) return false;
+    b.dishFrom = null;
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
     pl.dh = [];
-    const b = G.ball;
     const poke = b.poke, pokeBy = poke && G.players[poke.by], pokeFrom = poke && G.players[poke.from];
     b.poke = null;
+    if (dishFrom && G.phase === 'live' && TM(pl) !== TM(dishFrom)) {
+      playLoss(dishFrom); G.stats[dishFrom.id].tov++;
+    }
     if (poke && poke.self && pokeFrom && G.phase === 'live' && TM(pl) !== TM(pokeFrom)) {
       playLoss(pokeFrom); G.stats[pokeFrom.id].tov++;
     }
@@ -4632,9 +4645,9 @@
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
     if (keepClk) G.shotClock = clk0;
     for (const p of G.players) { p.ai.t = 0.25; p.ai.hold = false; }
-    if (teamPlay() && G.h5) G.h5.pickup(pl, change, wasShot);
+    if (teamPlay() && G.h5) G.h5.pickup(pl, change, wasShot, !!dishFrom);
   }
-  function turnover(toId, msg, sound = 'whistle') { if (teamPlay()) { if (G.h5) G.h5.turnover(toId, msg); return; } const o = G.players[1 - toId]; playLoss(o); if (G.stats && G.stats[1 - toId] && G.mode !== 'train') G.stats[1 - toId].tov++; if (o) tkAdd(o, -8); sfx(sound); setupCheck(toId, msg); }
+  function turnover(toId, msg, sound = 'whistle', offender) { if (teamPlay()) { if (G.h5) G.h5.turnover(toId, msg, offender); return; } const o = G.players[1 - toId]; playLoss(o); if (G.stats && G.stats[1 - toId] && G.mode !== 'train') G.stats[1 - toId].tov++; if (o) tkAdd(o, -8); sfx(sound); setupCheck(toId, msg); }
   // ---------- 主宰（Takeover）----------
   // 参考 2K：好球攒能量、坏球掉能量；攒满自动进入主宰 24 秒。按球员最强的一项分五种：
   // 全部属性 +5，本类属性再 +15（封顶 99），外加本类专属能力；体力消耗 -30%。总评越低攒得越快
@@ -5661,12 +5674,14 @@
   function gatherOn(pl, dead) { if (!dead) pl.gaUsed = false; pl.gather = true; pl.dribDead = !!dead && travelRule(); pl.gaT = 0; }
   function gatherOff(pl) { pl.gather = false; pl.dribDead = false; pl.gaT = 0; }
   function gaQ(pl, a, b) { return clamp(((a + b) / 2 - K.gaQMin) / Math.max(0.001, K.gaQMax - K.gaQMin), 0, 1); }
-  function violation(pl, msg) {
-    if (!travelRule() || G.phase !== 'live' || !pl.hasBall) return false;
+  function violation(pl, msg, dish = false) {
+    const b = G.ball;
+    if (!travelRule() || G.phase !== 'live' || !(pl.hasBall || dish && b.state === 'loose' && b.dishFrom === pl.id)) return false;
     const to = teamPlay() ? nearestDefender(pl) || G.players.find(q => q.tm !== pl.tm) : G.players[1 - pl.id];
+    if (dish) { cancelDish(pl); b.dishFrom = null; b.lastTouch = pl.id; }
     gatherOff(pl); pl.action = null; pl.vx = pl.vy = 0;
     float(msg, pl, '#ff6b5e');
-    turnover(to.id, msg, 'foulWhistle');
+    turnover(to.id, msg, 'foulWhistle', dish ? pl : null);
     if (G.banner && G.banner.text === msg) G.banner.foul = true;
     return true;
   }
@@ -6120,7 +6135,7 @@
       if (dd < 0.7 + 0.2 * hustle(pl) + ba(pl, 'hustle', K.bgHuReach)) {
         const od = Math.hypot(b.x - o.x, b.y - o.y);
         if (!o.off && od < 0.7 && o.z < 0.3 && o.stun <= 0 && !(o.noGrabT > G.time) && !(o.action && o.action.type === 'dive') && rnd() > 0.35 + 0.5 * (hustle(pl) - hustle(o)) + ba(pl, 'hustle', K.bgHuWin) - ba(o, 'hustle', K.bgHuWin)) return;
-        a.got = true; b.lastTouch = pl.id; pickup(pl); b.wasShot = false;
+        a.got = true; b.lastTouch = pl.id; if (pickup(pl) === false) return; b.wasShot = false;
         float('扑到了', pl, '#7dff8a'); tkAdd(pl, 5); G.fx.cheer = Math.max(G.fx.cheer, 1.2); sfx('steal');
       }
     }
@@ -7577,6 +7592,7 @@
     if (G.ball.fl > 0) G.ball.fl -= dt;
     const b = G.ball;
     if (b.poke && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.poke = null;
+    if (b.dishFrom != null && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.dishFrom = null;
     b.noPick = Math.max(0, b.noPick - dt);
     if (b.state === 'pass' && b.selfAlley) { selfAlleyStep(dt); return; }
     if (b.state === 'pass' || b.state === 'ext') return;
@@ -9096,6 +9112,7 @@
   const dishAngle = v => Math.atan2(Math.sin(v), Math.cos(v));
   const dishEase = u => sm(clamp(u, 0, 1));
   const dishMix = (a, b, w) => a.map((v, i) => lerp(v, b[i], w));
+  const dishFlight = p => (p.vz + Math.sqrt(p.vz * p.vz + 2 * GP * Math.max(0, p.z))) / GP;
   function clearDishPose(p) {
     if (p.pose.passHands?.dish) delete p.pose.passHands;
     delete p.pose.dishLook; delete p.pose.dishTwist;
@@ -9139,8 +9156,7 @@
     let releaseAt = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
     const fromAir = !original.inSteps && (p.z > 0 || !!original.jumped);
     if (fromAir) {   // 按剩余腾空时间缩短收球，离手后的送腕仍然完整
-      const flight = (p.vz + Math.sqrt(p.vz * p.vz + 2 * GP * p.z)) / GP;
-      releaseAt = Math.min(releaseAt, Math.max(1 / 60, flight - 1 / 60));
+      releaseAt = Math.min(releaseAt, Math.max(1 / 60, dishFlight(p) - 1 / 60));
     }
     const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, fromAir, side, style, quality, tier,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
@@ -9150,18 +9166,50 @@
     p.pose.passHands = { L: k.handL.slice(), R: k.handR.slice(), dish: true, follow: 0 };
     return a;
   }
-  function stepDish(p, dt, releaseFn) {
+  function recoverDish(p, a, to, dt, canSave) {
+    const left = dishFlight(p), hit = a.bump, stun = hit?.t ?? p.stun;
+    const need = lerp(0.15, 0.065, a.quality);
+    // 轻撞后必须仍有线路和时间送向原目标；被撞开时只能抛出活球，或抱球落地。
+    if (!a.recovery && stun <= K.bdK1T && left > need + dt &&
+        a.quality > 0.54 && canSave?.(p, to, a)) {
+      a.recovery = 'pass';
+      a.releaseAt = Math.min(Math.max(a.releaseAt, a.t + need), a.t + left - dt);
+    } else {
+      const toss = !travelRule() || left > need + dt && rnd() < K.dishSpillP * lerp(0.28, 1, a.quality);
+      a.recovery = toss ? 'spill' : 'hold';
+      if (toss) {
+        a.spillDir = hit ? Math.atan2(hit.ny, hit.nx) : a.face0 + (a.side === 'R' ? 0.85 : -0.85);
+        a.releaseAt = a.t + Math.min(need, Math.max(dt, left - dt));
+      } else a.holdU = clamp(a.t / a.releaseAt, 0, 0.94);
+    }
+    a.T = a.releaseAt + K.dishFollow;
+  }
+  function stepDish(p, dt, releaseFn, canSave) {
     const a = p.action; if (a?.type !== 'airPass' || !(dt > 0)) return;
     const b = G.ball, to = G.players[a.targetId], P = p.pose;
-    if (!a.released && (!p.hasBall || b.state !== 'held' || b.holder !== p.id || b.dead || G.phase !== 'live' || p.stun > 0 || !to || to.off)) {
-      cancelDish(p); return;
+    const valid = to && !to.off && TM(to) === TM(p), landed = p.z <= 0 && p.vz <= 0;
+    if (!a.released) {
+      if (!liveCarrier(p)) { cancelDish(p); return; }
+      const lostLine = a.recovery === 'pass' && !(valid && canSave?.(p, to, a));
+      if ((!a.recovery && (a.bump || p.stun > 0 || !valid)) || lostLine) {
+        if (!a.fromAir) { cancelDish(p); return; }   // 脚还在地上，正常硬直，不追加走步
+        recoverDish(p, a, to, dt, valid ? canSave : null);
+      }
+      if (a.recovery && landed) {
+        if (violation(p, '走步', true)) return;
+        if (a.recovery === 'hold') recoverDish(p, a, to, dt, null);
+      }
     }
     a.t += dt;
-    if (a.fromAir && !a.released && p.z <= 0 && p.vz <= 0) a.t = Math.max(a.t, a.releaseAt);   // 落地这一步就出球，不能再站在地上蓄传
-    const u = clamp(a.t / a.releaseAt, 0, 1), follow = clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
+    if (a.fromAir && !a.released && landed) a.t = Math.max(a.t, a.releaseAt);   // 无碰撞的最后一帧改传保留原窗口
+    const hold = a.recovery === 'hold', spill = a.recovery === 'spill';
+    if (hold) a.holdU = lerp(a.holdU, 0.46, Math.min(1, 16 * dt));
+    const u = hold ? a.holdU : clamp(a.t / a.releaseAt, 0, 1);
+    const follow = hold ? 0 : clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
     const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / 0.57), push = Math.pow(clamp((u - 0.47) / 0.53, 0, 1), 1.35);
     const shot = a.source === 'shot', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
-    if (!a.released && to) a.turn += dishAngle(Math.atan2(to.y - p.y, to.x - p.x) - a.face0 - a.turn);
+    if (!a.released && spill) a.turn += dishAngle(a.spillDir - a.face0 - a.turn) * Math.min(1, 18 * dt);
+    else if (!a.released && !hold && to) a.turn += dishAngle(Math.atan2(to.y - p.y, to.x - p.x) - a.face0 - a.turn);
     const turn = a.turn, aim = a.face0 + turn, fx = Math.cos(aim), fy = Math.sin(aim);
     // 头先找到队友，髋后转，肩再把球送出去；完全背向时需要更多髋部转动，脖子始终在正常范围内。
     const hip = turn * (shot ? 0.46 : 0.37) * dishEase((u - 0.18) / 0.82);
@@ -9205,13 +9253,24 @@
       const contact = PH.dishRig(p)['hand' + a.side];
       const origin = dishMix(center, contact.map((v, i) => v - palm[i]), load);
       b.x = origin[0]; b.y = origin[1]; b.z = origin[2];
-      if (u >= 1) { a.released = true; releaseFn(a, { x: b.x, y: b.y, z: b.z }); }
+      if (u >= 1 && !hold) {
+        a.released = true;
+        if (spill) {
+          const v = K.dishSpillV * lerp(0.8, 1, a.quality);
+          looseBall(b, fx * v + 0.22 * p.vx, fy * v + 0.22 * p.vy, 0.25 * K.stlFumZ, p.id);
+          b.wasShot = false; b.dishFrom = p.id;
+          p.ib = p.buf = p.finQ = null;
+          float('失衡抛球', p, '#ffcf88', 1); sfx('dish');
+        } else releaseFn(a, { x: b.x, y: b.y, z: b.z });
+      }
     }
     if (p.action === a && a.released && ((follow === 1 && p.z <= 0.05) || p.hasBall && b.holder === p.id)) cancelDish(p);
   }
   function flipDish(p) {
     const a = p.action; if (a?.type !== 'airPass') return;
     a.face0 += Math.PI;
+    if (a.spillDir != null) a.spillDir += Math.PI;
+    if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
   PH.AirPass = { timing: dishTiming, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };

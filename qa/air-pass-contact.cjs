@@ -1,0 +1,115 @@
+// 「3V3 布克等 12-03 20:45」38.167s 的库里-大本站位：实际推进撞击、散球、落地和球权。
+const assert = require('node:assert/strict'), fs = require('node:fs');
+const { load } = require('./replay-record.cjs');
+const dt = 1 / 60;
+let seed = 1;
+const P = load(null, () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296));
+const { game, T3, T5 } = P, G = game.G, A = game.t5;
+const profile = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, '')) : {};
+const observe = process.env.PH_DISH_OBSERVE === '1';
+const check = (v, msg) => { if (!observe) assert(v, msg); };
+function scene({ mode = 't3', n = 7, rating, spill, light = false, space = true, policy = true, ground = false } = {}) {
+  seed = n; game.seed(n);
+  P.TUNE.load(profile);
+  if (spill != null) P.TUNE.set('l1_dishSpillP', spill);
+  if (light) P.TUNE.set('l1_bdT1', 1);
+  const full = mode === 't5', pos = full ? T5.T : T3.T;
+  if (full) T5.start({ home: 'LAL', away: 'BOS', human: 0, travel: policy });
+  else T3.start({ slots: ['booker', 'jjj', 'bwallace', 'curry', 'lebron', 'shaq'].map(arch => ({ arch, role: 'human' })),
+    local: 3, replay: false, clock: 24, travel: policy });
+  const p = G.players[full ? 0 : 3], d = G.players[full ? 9 : 2], r = G.players[full ? 1 : 4];
+  if (full) { T5.setCtl(p, 'manual'); Object.assign(pos, { phase: 'live', sclock: 20, gclock: 220 }); }
+  else Object.assign(pos, { nextPick: 99, nextPass: 0 });
+  Object.assign(G, { phase: 'live', time: 10, bumpT: -9, pushT: -9, off: p.tm, needClear: false, chk: null, intro: null, shotClock: 20 });
+  const z = ground ? 0 : 0.777;
+  for (const q of G.players) Object.assign(q, { x: (q.id % 2 ? -1 : 1) * (5.35 + q.id % 3 * 0.55), y: 2 + q.id * 0.75,
+    hasBall: q === p, vx: 0, vy: 0, z: 0, vz: 0, stun: 0, action: null, bodyGuardUntil: 0 });
+  Object.assign(p, { x: 0.315, y: 9.053, z, vx: -0.482, vy: 4.246, vz: ground ? 0 : 2.7, face: 1.62, action: { type: 'layup', t: 0.23, ideal: 0.42 } });
+  Object.assign(d, { x: 0.31, y: 9.95, z: ground ? 0 : 0.886, vx: -0.43, vy: -3.565, vz: ground ? 0 : 3.5 });
+  Object.assign(r, { x: -3.43, y: 6.022 });
+  if (full) { p.r.bw = 0.82; p.r.str = 0.4; d.r.bw = 1.23; d.r.str = 0.93; }
+  if (light) { d.r.bw = p.r.bw; d.r.str = p.r.str; d.h = p.h; }
+  if (!space) Object.assign(G.players.find(q => q.tm !== p.tm && q !== d), { x: r.x + 0.2, y: r.y + 0.35 });
+  if (rating != null) {
+    p.r.hnd = rating;
+    if (full) p.r5.raw.pac = p.r5.raw.vis = 100 * rating;
+    else Object.assign(p.tendency, { accuracy: rating, vision: rating, pass: rating });
+  }
+  Object.assign(G.ball, { state: 'held', holder: p.id, lastTouch: p.id, dead: false, wasShot: false, x: 0.1, y: 9.16, z: z + 1.10 });
+  const tick = o => full ? T5.tick(dt) : T3.tick(dt, { [p.id]: { ...A.zeroInp(), ...o } });
+  if (full) { assert(T5.doPass(p, r, 'chest')); tick(); }
+  else tick({ pass: true, to: r });
+  return { p, d, r, pos, tick, off: p.tm, mode };
+}
+function run(f) {
+  const { p, off, mode, tick, pos } = f;
+  let hit, release, frames = 0;
+  for (let i = 0; i < 100; i++) {
+    if (p.stun && !hit) hit = p.stunT0;
+    if (G.off !== off || G.phase !== 'live') { release = 'travel'; break; }
+    if (G.ball.state === 'loose') { release = 'loose'; break; }
+    if (G.ball.state === 'pass') { release = 'pass'; break; }
+    if (!p.action && p.hasBall && p.z <= 0) { release = 'held'; break; }
+    tick(); frames++;
+  }
+  return { mode, hit, release, z: p.z, frames, tov: G.stats[p.id].tov, passes: pos.cnt.jp || 0 };
+}
+function catchLive(f, who) {
+  const { p, tick } = f;
+  const b = G.ball;
+  for (const q of G.players) Object.assign(q, { x: q.id % 2 ? -6.3 : 6.3, y: -2 + q.id * 0.6, vx: 0, vy: 0, vz: 0, z: 0, stun: 0, action: null });
+  Object.assign(who, { x: 0, y: 7 });
+  Object.assign(b, { x: who.x, y: who.y, z: 0.8, vx: 0, vy: 0, vz: 0, noPick: 0 });
+  tick();
+  return G.stats[p.id].tov;
+}
+for (const mode of ['t3', 't5']) {
+  const travel = scene({ mode, rating: 0.45, spill: 0 }), w = run(travel);
+  console.log('Hold:', w);
+  check(w.hit && w.release === 'travel' && w.tov === 1 && w.passes === 0, mode + ': 持球落地只吹一次走步');
+  check(mode === 't3' ? G.banner?.text === '走步' : travel.pos.cnt.viol === 1 && travel.pos.cnt.tov === 1, mode + ': 判罚和失误正确入账');
+
+  let f, kick;
+  for (const n of [7, 8, 9, 10, 11]) {
+    f = scene({ mode, n, rating: 0.98, spill: 1 }); kick = run(f);
+    if (kick.release === 'loose') break;
+  }
+  console.log('Spill:', kick);
+  check(kick.hit && kick.release === 'loose' && kick.z > 0 && kick.tov === 0 && kick.passes === 0, mode + ': 球在着地前离手，未预先记失误');
+  check(!G.ball.wasShot && G.ball.holder === -1 && G.ball.lastTouch === f.p.id && G.ball.dishFrom === f.p.id, mode + ': 确实是活球');
+  if (kick.release === 'loose') {
+    check(catchLive(f, f.d) === 1 && f.d.hasBall && G.stats[f.d.id].stl === 0, mode + ': 对手捡到记一次失误，不加抢断');
+    check(mode !== 't5' || f.pos.cnt.tov === 1, '5V5 也只按球权丢失记一次全队失误');
+  }
+  f = scene({ mode, rating: 0.45, spill: 0, policy: false }); kick = run(f);
+  check(kick.release === 'loose' && G.off === f.off, mode + ': 关闭走步规则时不响哨，改为让球离手');
+}
+{
+  const f = scene({ rating: 0.98, light: true, spill: 0 }), o = run(f);
+  console.log('Light contact:', o);
+  check(o.hit && o.release === 'pass' && o.passes === 1 && T3.T.pass.to === f.r && o.tov === 0, '轻撞时有安全线路，高手还能传给原定队友');
+}
+{
+  const f = scene({ rating: 0.95, spill: 1, ground: true }), o = run(f);
+  check(o.release === 'held' && !o.tov, '起跳前被打断正常持球，不判起跳落地');
+}
+for (const who of ['receiving team', 'self']) {
+  let f, o;
+  for (const n of [7, 8, 9, 10]) {
+    f = scene({ n, rating: 0.98, spill: 1 }); o = run(f); if (o.release === 'loose') break;
+  }
+  if (o.release !== 'loose') { check(false, '场景需先抛成活球'); continue; }
+  if (who === 'self') {
+    check(catchLive(f, f.p) === 1 && G.off !== f.off && G.phase === 'check', '抛球者先捡触发走步');
+  } else {
+    check(catchLive(f, f.r) === 0 && G.off === f.off && f.r.hasBall && !G.ball.dishFrom, '同队捡回不记失误，结束这次散球');
+  }
+}
+const rates = [0.45, 0.94].map(rating => {
+  let toss = 0;
+  for (let n = 1; n <= 60; n++) if (run(scene({ n, rating, space: false })).release === 'loose') toss++;
+  return toss;
+});
+console.log('Same contact, 60 seeds: loose releases at lower / higher handling and passing =', rates);
+check(rates[0] + 12 < rates[1], '同样撞击下，传控能力更高应更常在落地前抛掉');
+if (!observe) console.log('PASS: air pass interrupted by real body contact, recovery, loose-ball pickup, and travelling in 3V3 / 5V5.');
