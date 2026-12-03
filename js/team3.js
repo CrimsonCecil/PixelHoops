@@ -219,14 +219,6 @@
     for (let i = 0; i < list.length; i++) { x -= w[i]; if (x < 0) return list[i]; }
     return list[0];
   }
-  // 空中分球窗口（和 5V5 jpOk 同一套）：0 = 不能，1 = 正常，2 = 偏晚（更不准）
-  function jpOk(p) {
-    const a = p.action; if (!a || !p.hasBall) return 0;
-    if (a.type === 'layup' && !a.released) return a.inSteps ? 1 : a.t < (a.ideal || 0.34) - 0.1 ? 1 : a.t < (a.ideal || 0.34) - 0.03 ? 2 : 0;
-    if (a.type === 'dunk' && !a.done) return a.inSteps ? 1 : a.t < (a.T || 0.52) * 0.45 ? 1 : a.t < (a.T || 0.52) * 0.6 ? 2 : 0;
-    if (a.type === 'shot' && !a.released) return a.t < 0.3 ? 1 : a.t < 0.4 ? 2 : 0;
-    return 0;
-  }
   // 看防守人能否横进持球人前方的冲筐路线；两人都向前移动，跟在身后的普通追防不算堵路。
   function cutsOffRim(p, q, f) {
     const K = GM.K, dx = q.x - p.x, dy = q.y - p.y, h = f.h;
@@ -261,7 +253,7 @@
   // 每多来一个封堵人重新判断一次；传球能力低的很少这么做，传出去也更容易偏、更容易被断（见 send 的 air）
   function airDish(p) {
     const a = p.action, K = GM.K;
-    if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || jpOk(p) !== 1) return false;
+    if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p), threats = teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && dist(q, p) < K.t3DblR && cutsOffRim(p, q, f));
     const help = threats.length;
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
@@ -842,7 +834,7 @@
     T.request = null;
   }
   function send(from, to, kind = 'chest') {
-    const air = jpOk(from);
+    const air = PH.AirPass.timing(from);
     if (!to || from === to || !from.hasBall || from.action && !air || from.stun > 0 || G.phase !== 'live') return false;
     const pocket = A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
@@ -1278,7 +1270,8 @@
       // 卡位和背打共用 LT。摘板时一直按着的 LT 不算新按背打；左摇杆照常起步。
       if (p.rebBoxHeld) { if (k.LT) o.post = false; else p.rebBoxHeld = false; }
       if (k.RB) {
-        o.a1 = false; s.aT = s.bT = s.yT = null;
+        if (!PH.AirPass.timing(p)) o.a1 = false;   // 开图标不新起投，也不替已起手的球员松开投篮键
+        s.aT = s.bT = s.yT = null;
         const mates = teams(p.tm).filter((q) => q !== p && !q.off);
         if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 2));
         ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i], passVia: 'icon' }); });
@@ -1290,9 +1283,12 @@
       if (press('B')) {
         s.aT = null;   // 换成 B 传就不是传切
         const to = target(p, inp).p;
-        if (to && dist(p, to) < 2.2) { fire('chest', { to, passVia: 'handoff' }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
+        if (to && dist(p, to) < 2.2 && !PH.AirPass.timing(p)) { fire('chest', { to, passVia: 'handoff' }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
       }
-      if (press('Y')) { if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t; }
+      if (press('Y')) {
+        if (PH.AirPass.timing(p)) { fire('lob'); s.yT = s.aT = null; }   // 空中按下就高吊；地面仍可双击空接
+        else if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t;
+      }
       if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = s.aT = null; }
       if (press('LB')) callPick(p);
       return o;

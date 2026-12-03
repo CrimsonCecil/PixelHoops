@@ -1019,16 +1019,7 @@
     if (!p.hasBall || G.ball.state !== 'held' || p.stun > 0.05) return false;
     const a = p.action;
     if (!a || a.type === 'move' || a.type === 'post' || a.type === 'fake') return true;
-    return jpOk(p) > 0;
-  }
-  // V3.9i 突破传球（2K 跳传 / 上篮收球后传出）：上篮、扣篮起步到离手前都能取消出手改为传球；离出手点太近就来不及（继续原来的出手）
-  // 返回 0 = 不能，1 = 正常窗口，2 = 偏晚（准度下降）
-  function jpOk(p) {
-    const a = p.action; if (!a || !p.hasBall) return 0;
-    if (a.type === 'layup' && !a.released) return a.inSteps ? 1 : a.t < (a.ideal || 0.34) - 0.1 ? 1 : a.t < (a.ideal || 0.34) - 0.03 ? 2 : 0;
-    if (a.type === 'dunk' && !a.done) return a.inSteps ? 1 : a.t < (a.T || 0.52) * 0.45 ? 1 : a.t < (a.T || 0.52) * 0.6 ? 2 : 0;
-    if (a.type === 'shot' && !a.released) return a.t < 0.3 ? 1 : a.t < 0.4 ? 2 : 0;
-    return 0;
+    return PH.AirPass.timing(p) > 0;
   }
   // V3.9h：传球目标只看摇杆方向和空位，与传球类型无关——场上高亮（T.passTgt）和 A/B/Y 传出的人用同一个函数，保证一致
   function pickTarget(p, L) {
@@ -1076,7 +1067,7 @@
   }
   function doPass(p, m, kind, icon = false) {
     if (!m || m === p || m.off || m.tm !== p.tm || !canPass(p)) return false;
-    const w = jpOk(p);
+    const w = PH.AirPass.timing(p);
     if (w) {
       // 摇杆、图标、战术与电脑都在按下时锁接球人和盲侧风险；到手臂送出才判线路、切人和记账。
       const pocket = A5.legendPocket(p, m), dx = m.x - p.x, dy = m.y - p.y;
@@ -1524,6 +1515,11 @@
   }
 
   // ---------- 人类输入（Xbox 默认，完全对照 2K） ----------
+  function onBallStick(p, o, R, RS, rsM) {
+    p.f5.rsOn = rsM >= 0.5 || !!p.f5.rsOn && rsM >= 0.3;   // 推过 0.5 才算推，回到 0.3 以下才算松
+    if (p.f5.rsOn) { o.a3 = o.rs = true; o.dx = RS.x / rsM; o.dy = RS.y / rsM; o.rsM = rsM; }
+    if (R.rsPad) o.rsPad = true;
+  }
   function humanInp(p) {
     const R = T.R, E = T.E, o = A5.zeroInp();
     if (p.action?.type === 'airPass') { T.icon = false; return o; }
@@ -1546,6 +1542,10 @@
         if (p.hasBall) qPass(p, m, 'chest', true, L);
         else if (p.tm !== G.off) setCtl(m, 'icon');
       }
+      // 开图标只接管选人键。原本用右杆发起的出手照常读杆；松杆出手，与选人同帧则改传优先。
+      if ((p.rsGesture?.shot || p.rsGesture?.finish) && PH.AirPass.timing(p)) {
+        onBallStick(p, o, R, RS, rsM); o.post = R.LT;
+      }
       return o;
     }
     const inbBy = T.phase === 'inb' && T.inb && T.inb.by === p;
@@ -1553,7 +1553,7 @@
     if (p.hasBall && p.uuFake && (G.time <= p.uuFake.until || p.action && p.action.type === 'fake') && R.B && hyp(L.x, L.y) > 0.3) {
       o.a3 = o.dribble = true; o.dx = L.x; o.dy = L.y; return o;
     }
-    if (p.hasBall && p.action && p.action.type !== 'move' && jpOk(p) && (E.A || E.B || E.Y)) {
+    if ((E.A || E.B || E.Y) && PH.AirPass.timing(p)) {
       if (doPass(p, pickTarget(p, L), E.B ? 'bounce' : E.Y ? 'lob' : 'chest')) { T.aDown = null; T.yDown = null; return o; }
     }
     if (p.hasBall) {
@@ -1575,11 +1575,9 @@
         }
       }
       o.padFin = X && R.RT;
-      p.f5.rsOn = rsM >= 0.5 || !!p.f5.rsOn && rsM >= 0.3;   // 回差：推过 0.5 才算推，回到 0.3 以下才算松
-      if (p.f5.rsOn) { o.a3 = o.rs = true; o.dx = RS.x / rsM; o.dy = RS.y / rsM; o.rsM = rsM; }
+      onBallStick(p, o, R, RS, rsM);
       if (R.hesi) o.a3 = o.hesi = true;
       o.post = R.LT;
-      if (R.rsPad) o.rsPad = true;
       passKeys(p, L);
       if (T.ho && T.ho.h === p) {
         if (T.time > T.ho.until || o.a1 || o.a3 || o.post) T.ho = null;
@@ -1720,7 +1718,7 @@
     if (h.action && h.action.type !== 'move') {
       // V3.9i 电脑突破分球：上篮 / 扣篮起步时协防人已经补到面前、外线有空位队友 → 按视野 / 传球意识概率空中传出
       const a = h.action;
-      if (!a.jpChk && jpOk(h) === 1 && (a.type === 'layup' || a.type === 'dunk')) {
+      if (!a.jpChk && PH.AirPass.timing(h) === 1 && (a.type === 'layup' || a.type === 'dunk')) {
         a.jpChk = true;
         const hd = defs().filter((d) => dist(d, h) < 1.6 && dHoop(d) < dHoop(h) + 0.6).length;
         if (hd >= 1) {

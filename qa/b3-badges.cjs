@@ -132,14 +132,14 @@ for (const key of ['cs', 'dimer', 'needle', 'bailout', 'breaker', 'postpm', 'bri
 {
   const { T3, B, p, m, G, gm } = fixture('bailout', true);
   assert.equal(T3.send(p, null), false);
-  p.action = { type: 'shot' }; assert.equal(T3.send(p, m), false, 'no airborne bailout'); p.action = null;
+  p.action = { type: 'shot', t: 0.5, released: true }; assert.equal(T3.send(p, m), false, 'no bailout after release'); p.action = null;
   p.y = 1; assert.equal(B.passState(p, m, 'chest').bailout, 0, 'outside kick window');
   p.y = 10; assert(B.passState(p, m, 'chest').bailout > 0);
   T3.stop(); assert.equal(B.reachK(p, m), 1, 'inactive session is neutral');
   G.mode = 'cpu'; assert.equal(B.rebK(p), 1, 'solo mode is neutral');
   assert.equal(B.tier(null, 'needle'), 0);
   assert.equal(gm.BADGE_TIER.cs({ three: 0 }), 0);
-  console.log('PASS: empty target, action-locked bailout, out-of-context and inactive/solo badge gates.');
+  console.log('PASS: empty target, released shot, out-of-context and inactive/solo badge gates.');
 }
 
 {

@@ -8983,8 +8983,18 @@
     if (p.action?.type === 'airPass') { clearDishPose(p); p.action = null; }
     else if (p.pose?.passHands?.dish || p.pose?.dishLook != null) clearDishPose(p);   // 同一帧被掏走；只清旧手势，保留新动作
   }
+  // 3V3 / 5V5 共用：球离手才关窗。1 = 正常，2 = 偏晚，只影响传球质量。
+  function dishTiming(p) {
+    const a = p.action, b = G.ball;
+    if (!a || !p.hasBall || a.released || a.done || G.phase !== 'live' ||
+        b.dead || b.state !== 'held' || b.holder !== p.id) return 0;
+    if (a.type === 'shot') return a.t < 0.3 ? 1 : 2;
+    if (a.type === 'layup') return a.inSteps || a.t < (a.ideal || 0.34) - 0.1 ? 1 : 2;
+    if (a.type === 'dunk') return a.inSteps || a.t < (a.T || 0.52) * 0.45 ? 1 : 2;
+    return 0;
+  }
   function beginDish(p, to, original) {
-    if (!original || !['shot', 'layup', 'dunk'].includes(original.type) || !to || !p.hasBall) return null;
+    if (!to || p.action !== original || !dishTiming(p)) return null;
     const r = p.r5?.raw, tend = p.tendency || passTend(p), acc = r ? r.pac / 100 : tend.accuracy, vis = r ? r.vis / 100 : tend.vision;
     const tier = PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'bailout') : 0;
     const quality = clamp((0.5 * acc + 0.28 * vis + 0.22 * p.r.hnd - 0.45) / 0.53
@@ -9006,11 +9016,12 @@
       p.vz = Math.min(peak * Math.PI / (2 * span) * Math.cos(u * Math.PI / 2), Math.sqrt(2 * GP * Math.max(0, peak - p.z)));
     }
     let releaseAt = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
-    if (!original.inSteps && p.z > 0.02) {   // 很晚才改传：不能落地抱球后再补传
+    const fromAir = !original.inSteps && (p.z > 0 || !!original.jumped);
+    if (fromAir) {   // 按剩余腾空时间缩短收球，离手后的送腕仍然完整
       const flight = (p.vz + Math.sqrt(p.vz * p.vz + 2 * GP * p.z)) / GP;
       releaseAt = Math.min(releaseAt, Math.max(1 / 60, flight - 1 / 60));
     }
-    const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, side, style, quality, tier,
+    const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, fromAir, side, style, quality, tier,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
       start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR) };
     p.action = a; p.face = face0; p.pose.yaw = 0; p.grip = null; p.finQ = null; p.post = false;
@@ -9025,6 +9036,7 @@
       cancelDish(p); return;
     }
     a.t += dt;
+    if (a.fromAir && !a.released && p.z <= 0 && p.vz <= 0) a.t = Math.max(a.t, a.releaseAt);   // 落地这一步就出球，不能再站在地上蓄传
     const u = clamp(a.t / a.releaseAt, 0, 1), follow = clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
     const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / 0.57), push = Math.pow(clamp((u - 0.47) / 0.53, 0, 1), 1.35);
     const shot = a.source === 'shot', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
@@ -9081,7 +9093,7 @@
     a.face0 += Math.PI;
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  PH.AirPass = { begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
+  PH.AirPass = { timing: dishTiming, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   function passTime(from, d, kind) { const t = from.tendency; return Math.max(0.22, d / (PASS[kind].v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass))); }
   function passErr(from, d, kind) { const t = from.tendency, k = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1; return (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * k * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * rnd()); }
   function passReach(d, from, kind, bk) { return (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (bk != null ? bk : PH.B5 ? PH.B5.reachK(d, from) : 1); }
