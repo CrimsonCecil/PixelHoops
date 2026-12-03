@@ -1317,6 +1317,7 @@
     ['t3dClose', 'def', '3V3防守 分球后扑防', 1, 0, 3, 0.05, '越大球传出去时离接球人更近的防守人越容易换去扑他；0 = 不换人扑防'],
     ['t3oCS', 'ai', '3V3接球 空位接球就投', 1, 0, 1, 1, '越大电脑在自己投得准的位置接到球、身边够空时越会不运球直接出手；0 = 回到先拿稳再决定'],
     ['t3oCSGap', 'ai', '3V3接球 就投要求的空位距离', 2.35, 0.8, 3.5, 0.05, '越大接球起跳需要的空间越大；米，同时看出手方向和实际干扰'],
+    ['t3oRangeFlex', 'ai', '3V3外线 手热与读秒的射程余量', 0.8, 0, 2, 0.05, '越大优秀射手手热或临近读秒时越敢在平常射程外出手；米，只影响电脑选择，不改变命中率'],
     ['t3oCSLead', 'ai', '3V3接球 预判扑防时间', 0.55, 0, 1, 0.05, '越大越早看出防守人能扑到出手点；秒，0 = 只看现在'],
     ['t3oCSRisk', 'ai', '3V3接球 勉强出手倾向', 0.28, 0, 1, 0.01, '越大投篮意识低的球员越可能误判半空位；每次接球只抽一次，贴脸重防仍不强投'],
     ['t3oCutV', 'ai', '3V3传球 喂空切', 1, 0, 2, 0.05, '越大持球人越常把球传给已经甩开防守人的空切队友；读到的概率，再乘传球意识和视野；0 = 不专门喂空切'],
@@ -5615,6 +5616,23 @@
     const mvx = MVX[id] ? id : null;
     return { mvx, kind: mvx ? MVX[id].kind : id };
   }
+  // 电脑起手前估算后撤落点：按本人的运球包、位移调参和步幅，取腾空段和收步段的合计位移。
+  // 不启动招式、不抽连招随机数；实际落地仍可能受碰撞和边线约束。
+  function retreatSpot(pl, inp) {
+    const q = inDir(pl, inp, true);
+    if (q.l <= 0.3 || q.fwd >= -0.25 || pl.post || inp.post) return null;
+    const jab = pl.gather && (pl.action?.kind === 'jab' || pl.lastMove === 'jab' && G.time - pl.mvEndT <= K.gaJabWin);
+    if (pl.gather && !(jab && q.fwd <= -0.3)) return null;
+    const { kind, mvx } = jab ? { kind: 'stepback', mvx: null } : mvPick(pl, q, Infinity, 0);
+    if (kind !== 'stepback' || !mvx && !canMv(pl, kind)) return null;
+    const M = mvEff(kind, mvx, dpkOf(pl.arch)), mob = mobOf(pl), f = fat(pl);
+    const span = M.T * M.sp * (0.56 + 0.22 * 0.125) * lerp(0.55, 1.15, mob) * dmOf(kind, mvx) *
+      bk(pl, 'stepper', K.bgStepD) * (1 - K.mvFat * f) * (1 + 0.25 * f) * (jab || pl.jabAdv?.until >= G.time ? K.gaAdvSp : 1);
+    let dx = q.x / q.l, dy = q.y / q.l;
+    if (mvx && MVX[mvx].dir === 'bd') { const s = q.lat >= 0 ? 1 : -1; dx = -q.h.y * s * 0.72 - q.h.x * 0.7; dy = q.h.x * s * 0.72 - q.h.y * 0.7; }
+    const l = Math.hypot(dx, dy);
+    return { x: pl.x + dx / l * span, y: pl.y + dy / l * span };
+  }
   // 缓存的这一下运球键接出来会不会还是当前这一招（同类招式、同方向；运球包变体算同一招）：同招不能打断同招
   function sameMvNext(pl, a, B, inp) {
     if (a.kind === 'uu' || a.kind === 'jab' || a.kind === 'jabgo' || a.cb || pl.gather) return false;
@@ -9092,7 +9110,7 @@
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, pickCall, isPickCall, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
-    CSB: CSB, csBadge: csBadge,
+    CSB: CSB, csBadge: csBadge, deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
