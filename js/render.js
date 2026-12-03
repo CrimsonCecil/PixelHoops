@@ -2475,6 +2475,10 @@
     }
     return pose;
   }
+  function warmupCamera(x) {
+    cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
+    setYaw(0); setPitch(10, -4.3);
+  }
   function render(G, dt = 1 / 60, hintY, frameDemo) {
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
@@ -2518,7 +2522,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
     setYaw(0);
-    if (G.mode === 't3' && !RP) {
+    if (G.mode === 't3' && !RP && !frameDemo) {
       intro1 = null; camera3(G, dt);
       const f3 = G.intro && G.intro.foc;
       if (f3 && !f3.far) camera3Intro(G, dt, f3); else intro3 = null;
@@ -2531,8 +2535,9 @@
     }
     if (RP && RP.rc) { replayLow(G, replay, RP.rc, dt); lowAim = true; }
     else if (lowAim) { if (G.mode !== 't3' && !czAim && !intro1) setPitch(CAMV.dist + 2.4, 1 - CAMV.height); if (!replay) lowAim = false; }
-    const courtside = frameDemo && G.mode === 'demo';
-    if (courtside) frameDemo(dt);
+    const courtside = !!frameDemo;
+    const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
+    if (courtside) frameDemo(dt, G);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
@@ -2554,6 +2559,7 @@
       if (p.off) continue;
       shadow(p.x, p.y, p.z, 0.5); jabShadow(p, 0.5);
       const skR = p.sk && p.sk.hint === 'ready', skH = p.sk && p.sk.hint === 'half';
+      if (warmCam) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, .48 * q.s, .16 * q.s, p.col.ringCol); }
       if (p.icy && !(p.tkOn > 0)) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, 0.8 * q.s, 0.8 * q.s * 0.34, '#3a8cff'); ring(ctx, q.x, q.y, 0.8 * q.s + 1, 0.8 * q.s * 0.34 + 1, '#9fd6ff'); }
       if (p.tkOn > 0) { const q = proj(p.x, p.y, 0), pu = 1 + 0.12 * Math.sin(G.time * 9); ring(ctx, q.x, q.y, 0.85 * q.s * pu, 0.85 * q.s * 0.34 * pu, '#ff8a2a'); ring(ctx, q.x, q.y, 0.85 * q.s * pu + 2, 0.85 * q.s * 0.34 * pu + 1, '#ffd24a'); }
       if (p.ring || skR) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, 0.62 * q.s, 0.62 * q.s * 0.34, p.ring ? p.col.ringCol : '#ffd24a'); ring(ctx, q.x, q.y, 0.62 * q.s + 1, 0.62 * q.s * 0.34 + 1, p.ring ? p.col.ringCol : '#ffd24a'); }
@@ -2561,7 +2567,7 @@
       if (skR || skH) { const q = proj(p.x, p.y, 0), pu = 0.5 + 0.5 * Math.sin(G.time * 14), rr2 = 0.62 * q.s + 3 + (skR ? pu * 2 : 0); ctx.globalAlpha = skR ? 0.6 + 0.4 * pu : 0.45; ring(ctx, q.x, q.y, rr2, rr2 * 0.34, '#ffd24a'); if (skR) ring(ctx, q.x, q.y, rr2 + 1, rr2 * 0.34 + 1, '#fff2b0'); ctx.globalAlpha = 1; }
     }
     if (!G.intro) shadow(b.x, b.y, b.z, 0.16);
-    const teamTags = G.mode === 't3' && !RP;
+    const teamTags = G.mode === 't3' && !RP && !warmCam;
     const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
     // 运球（没在做动作）时球总画在持球人身前，背对镜头时也不会被身体挡住
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
@@ -2640,12 +2646,14 @@
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
     if (fade) { const t = replay.returnT; ctx.globalAlpha = 1 - t * t * (3 - 2 * t); ctx.drawImage(rpcv, 0, 0); ctx.globalAlpha = 1; }
+    if (warmCam) Object.assign(cam, warmCam);
   }
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
+  PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {
     const key = arch.key + ':' + side;
     if (!previewCache.has(key)) {

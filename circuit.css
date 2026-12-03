@@ -27,7 +27,7 @@
 .cc-count { margin:0 0 2px auto; min-width:120px; color:var(--cc-muted); }
 .cc-count > span:first-child { display:flex; justify-content:space-between; align-items:baseline; gap:16px; }
 .cc-count b { color:var(--cc-paper); font:24px/1 var(--font); }
-.cc-pips { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin-top:5px; }
+.cc-pips { display:grid; grid-template-columns:repeat(var(--cc-steps,5),1fr); gap:4px; margin-top:5px; }
 .cc-pips i { height:5px; border:1px solid #536777; }
 .cc-pips .won { background:var(--stop); border-color:var(--stop); }
 .cc-pips .at { border-color:var(--stop); }
@@ -51,8 +51,6 @@
 .cc-rules span { white-space:nowrap; }
 .cc-rules span + span { border-left:1px solid #49616d; margin-left:clamp(6px,.8vw,16px); padding-left:clamp(6px,.8vw,16px); }
 .cc-rules b { color:var(--cc-paper); }
-.cc-comeback { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:4px 12px; background:#3d3044; color:#ebd7e5; }
-.cc-comeback b { color:#ffdb8e; }
 .cc-icon { display:inline-block; width:16px; height:16px; flex:none; vertical-align:middle; }
 .cc-route { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:clamp(6px,1.15vh,18px) 5px; border-top:1px solid var(--cc-rule); background:#132330; }
 #circuit-board .cc-stop { position:relative; display:flex; flex-direction:column; align-items:center; min-width:0; gap:3px; padding:3px 1px; border:1px solid transparent; background:transparent; color:#c3cfd5; }
@@ -78,7 +76,7 @@
 .cc-player { min-width:0; display:flex; align-items:center; gap:8px; }
 .cc-player canvas { flex:none; background:#284252; border-bottom:2px solid #688493; image-rendering:pixelated; }
 .cc-player > span { min-width:0; display:flex; flex-direction:column; }
-.cc-player b { color:var(--cc-paper); white-space:nowrap; font:12px/1.35 var(--font); }
+.cc-player b { color:var(--cc-paper); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font:12px/1.35 var(--font); }
 #circuit-board .cc-player small { color:var(--cc-muted); }
 .cc-rivals .cc-player { flex-direction:column; align-items:flex-start; gap:5px; padding:clamp(4px,.65vw,12px); border:1px solid #374e5e; background:linear-gradient(150deg,#233a4a,#1b2d3b); }
 .cc-rivals canvas { width:clamp(32px,3.7vw,90px); height:clamp(32px,3.7vw,90px); }
@@ -87,12 +85,7 @@
 .cc-notes dt { color:#ffbca3; white-space:nowrap; }
 .cc-notes > div + div dt { color:var(--cc-accent); }
 .cc-notes dd { margin:0; color:#f0ecdf; }
-.cc-challenge { display:flex; align-items:center; gap:10px; margin-top:auto; padding:clamp(7px,1.15vh,18px) clamp(8px,1vw,24px); background:var(--cc-tint); border-left:3px solid var(--cc-accent); }
-.cc-challenge > .cc-icon { width:21px; height:21px; color:var(--cc-accent); }
-.cc-challenge > div { display:flex; flex-direction:column; gap:2px; }
-.cc-challenge small { color:var(--cc-accent); }
-.cc-challenge span { color:var(--cc-paper); }
-#circuit-board .cc-go { display:flex; justify-content:space-between; align-items:center; min-height:46px; margin-top:clamp(8px,1.2vh,18px); padding:7px 14px; border:1px solid #647d88; background:#253c49; color:var(--cc-paper); font:24px/1.12 var(--font); }
+#circuit-board .cc-go { display:flex; justify-content:space-between; align-items:center; min-height:46px; margin-top:auto; padding:7px 14px; border:1px solid #647d88; background:#253c49; color:var(--cc-paper); font:24px/1.12 var(--font); }
 #circuit-board .cc-go.primary { border-color:var(--cc-accent); background:var(--cc-accent); color:#11242a; }
 #circuit-board .cc-go:is(:hover,:focus-visible,.pf) { filter:brightness(1.09); }
 .cc-availability { margin-top:4px; color:#c4cfd0; }
@@ -124,14 +117,9 @@
 .cc-crew-title h3 { margin:3px 0 0; font:24px/1 var(--font); }
 .cc-own-players { flex:1 1 40%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px 12px; }
 .cc-own-players canvas { width:clamp(30px,2.75vw,67px); height:clamp(30px,2.75vw,67px); }
-#circuit-board :is([data-change-crew],[data-reset],[data-reset-cancel],[data-reset-yes]) { min-height:36px; padding:6px 12px; background:#1c3040; border:1px solid #57707e; color:var(--cc-paper); }
+#circuit-board :is([data-reset],[data-reset-cancel],[data-reset-yes]) { min-height:36px; padding:6px 12px; background:#1c3040; border:1px solid #57707e; color:var(--cc-paper); }
 .cc-lock-label { color:var(--cc-muted); }
-.cc-crews-list { display:grid; flex:0 0 100%; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:8px 0 2px; }
-#circuit-board .cc-crews-list button { display:flex; flex-direction:column; align-items:flex-start; min-width:0; gap:5px; padding:10px 12px; text-align:left; background:#192b39; color:var(--cc-paper); }
-#circuit-board .cc-crews-list button[aria-pressed=true] { border-color:var(--cc-accent); background:var(--cc-tint); }
-.cc-crews-list b { font:24px/1.1 var(--font); }
-.cc-crews-list small { color:var(--cc-accent); }
-.cc-crews-list em { color:var(--cc-muted); font-style:normal; }
+.cc-lock-label b { color:var(--cc-accent); }
 .cc-last,.cc-reset,.cc-reset-confirm { display:flex; align-items:center; flex-wrap:wrap; gap:5px 12px; color:var(--cc-muted); }
 .cc-last b { color:var(--cc-accent); }
 .cc-last strong { color:var(--cc-paper); }
@@ -141,24 +129,111 @@
 #circuit-board [data-reset-yes] { color:#ffcebd; border-color:#985f51; }
 .cc-trophy-team { display:flex; align-items:center; gap:8px; color:var(--cc-accent); font:24px/1.2 var(--font); }
 .cc-trophy-team .cc-icon { width:24px; height:24px; }
-.cc-trophy-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding-block:12px; border-block:1px solid var(--cc-rule); color:var(--cc-muted); }
+.cc-trophy-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding-block:12px; border-block:1px solid var(--cc-rule); color:var(--cc-muted); }
 .cc-trophy-stats b { display:block; color:var(--cc-accent); }
 .cc-records { flex:1; display:grid; grid-template-rows:repeat(5,1fr); list-style:none; }
 .cc-records li { display:grid; grid-template-columns:25px minmax(0,1fr) auto; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--cc-rule); }
 .cc-records li small { color:var(--cc-muted); }
-.cc-records li b,.cc-records li span { display:block; }
-.cc-records li span { font:12px/1.4 var(--font); color:var(--cc-muted); }
-.cc-records li span[data-earned=true] { color:#ffe19a; }
 .cc-records li strong { color:var(--cc-accent); font:24px/1 var(--font); }
 
-/* 延用比赛的结算面板与按键；赛事层只呈现本场、队章和下一站。 */
+/* 选秀台：位置和代币置顶，下面只翻当前一包。球员和参赛球场沿用实机像素资产。 */
+.cc-draft-grid { display:grid; grid-template-columns:minmax(0,1.95fr) minmax(330px,1fr); align-items:stretch; gap:var(--cc-gap); }
+.cc-draft-desk { display:flex; flex-direction:column; min-width:0; padding:clamp(12px,1.55vw,32px); gap:clamp(10px,1.5vh,22px); border:1px solid var(--cc-rule); border-top:3px solid var(--cc-accent); background:linear-gradient(150deg,#1e3543,#132330 60%); }
+.cc-draft-head,.cc-pack-head,.cc-pack-meta,.cc-pack-foot,.cc-draft-level label { display:flex; align-items:center; justify-content:space-between; gap:8px 14px; }
+.cc-draft-head h2 { margin:4px 0 0; font:36px/1.02 var(--font); }
+.cc-wallet { display:flex; align-items:center; gap:7px; flex:none; padding:5px 10px; border:1px solid #7f6e4f; background:#332f28; color:#ffe39b; }
+.cc-wallet b { font:24px/1 var(--font); }
+.cc-draft-slots,.cc-role-guide { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.cc-draft-slots { list-style:none; margin:0; padding:0; }
+.cc-draft-slot { display:flex; align-items:center; gap:clamp(4px,.65vw,12px); min-width:0; min-height:60px; padding:7px 9px; background:#182d38; border:1px solid #3b565f; color:var(--cc-paper); }
+.cc-draft-slot[data-state=next] { background:#25494d; border-color:var(--cc-accent); }
+.cc-slot-index { display:grid; place-items:center; width:24px; height:24px; flex:none; background:#12232f; color:var(--cc-accent); }
+.cc-slot-info { display:flex; flex-direction:column; min-width:0; gap:2px; }
+.cc-slot-info small { color:#a4cdd2; }
+.cc-slot-info b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cc-draft-slot canvas { display:block; width:28px; height:28px; image-rendering:pixelated; }
+.cc-slot-status { display:flex; align-items:center; gap:4px; flex:none; white-space:nowrap; margin-left:auto; color:#ffe39b; }
+.cc-slot-status .cc-icon { width:13px; height:13px; }
+.cc-draft-slot[data-state=signed] .cc-slot-status { color:var(--cc-accent); }
+.cc-draft-intro { display:grid; align-content:center; flex:1; padding:12px 0; gap:14px; }
+.cc-draft-intro p { margin:0; color:#ece8d9; }
+.cc-role-guide > span { display:grid; gap:3px; padding:7px 0 7px 9px; border-left:2px solid #496775; }
+.cc-role-guide b { color:var(--cc-accent); }
+.cc-role-guide small,.cc-pack-meta p,.cc-pack-foot > span { color:var(--cc-muted); }
+#circuit-board .cc-draft-open { display:flex; align-items:center; justify-content:space-between; width:100%; min-height:46px; padding:8px 14px;
+  background:var(--cc-accent); color:#11282a; border:1px solid var(--cc-accent); font:24px/1.1 var(--font); }
+.cc-draft-dialog { width:min(900px,calc(100% - 32px)); max-width:none; max-height:calc(100dvh - 24px); margin:auto; padding:clamp(12px,1.7vw,25px);
+  overflow:auto; overscroll-behavior:contain; color:var(--cc-paper); border:1px solid #58727a; border-top:3px solid var(--cc-accent);
+  background:linear-gradient(145deg,#203846,#112430 75%); box-shadow:6px 6px #080f18; }
+.cc-draft-dialog::backdrop { background:#07121bbd; }
+.cc-pack-head small { color:var(--cc-accent); }
+.cc-pack-head h2 { margin:4px 0 0; font:36px/1.1 var(--font); }
+#circuit-board [data-draft-close] { align-self:flex-start; flex:none; min-height:34px; padding:5px 9px; color:var(--cc-paper); border:1px solid #5c7683; background:#182c3a; }
+.cc-pack-meta { margin:8px 0 12px; }
+.cc-pack-meta p { margin:0; }
+.cc-card-row { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(5px,.65vw,12px); }
+#circuit-board .cc-draft-card { display:flex; flex-direction:column; min-width:0; padding:0; overflow:hidden; text-align:left; border:1px solid #54727e; border-top:3px solid #6fa8ad; background:linear-gradient(145deg,#2b5360,#162f42 65%); color:var(--cc-paper); }
+#circuit-board .cc-draft-card:is(:hover,:focus-visible,.pf),#circuit-board .cc-draft-card[aria-pressed=true] { border-color:var(--cc-accent); }
+#circuit-board .cc-draft-card[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--cc-accent); background:linear-gradient(145deg,#3d6d6c,#1b3e52 65%); }
+.cc-card-top { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; padding:6px clamp(4px,.65vw,12px) 2px; color:#b7d0d4; }
+.cc-card-top b { font:24px/1 var(--font); color:#fff2cc; }
+.cc-card-top small { white-space:nowrap; }
+.cc-draft-card canvas { display:block; align-self:center; width:100%; height:clamp(66px,13vh,148px); object-fit:contain; image-rendering:pixelated; }
+.cc-card-info { display:grid; gap:4px; padding:7px clamp(4px,.65vw,12px); border-top:1px solid #6392a077; background:#112532de; width:100%; }
+.cc-card-info > b { color:#fdf2d8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cc-card-stats { display:grid; gap:2px; }
+.cc-card-stats > span { display:flex; justify-content:space-between; align-items:baseline; gap:2px; color:#d5e5e1; }
+.cc-card-stats small { color:#a8c3cc; }
+.cc-pack-foot { flex-wrap:wrap; margin-top:12px; padding-top:10px; border-top:1px solid var(--cc-rule); }
+#circuit-board [data-draft-sign] { min-height:38px; margin-left:auto; padding:6px 15px; background:var(--cc-accent); border:1px solid var(--cc-accent); color:#11282a; }
+#circuit-board [data-draft-sign]:disabled { opacity:1; background:#223641; border-color:#4d636a; color:#9fb2be; }
+.cc-draft-level { border-top:1px solid var(--cc-rule); padding-top:8px; margin-top:auto; }
+.cc-draft-level label { margin-bottom:3px; }
+.cc-draft-level output { color:var(--cc-accent); font:24px/1 var(--font); }
+.cc-draft-level input { display:block; width:100%; margin:4px 0; accent-color:var(--cc-accent); }
+.cc-draft-level input:is(.pf,:focus-visible) { outline:2px solid var(--cc-accent); outline-offset:3px; }
+.cc-draft-level > small { color:var(--cc-muted); }
+.cc-draft-preview .cc-postcard { min-height:196px; }
+.cc-draft-preview .cc-field-caption { padding:9px 10px; }
+.cc-draft-preview .cc-court-text h2 { font-size:24px; }
+.cc-draft-preview .cc-rivals { padding:8px; }
+.cc-draft-preview .cc-rivals canvas { width:32px; height:32px; }
+.cc-draft-preview .cc-rivals .cc-player { flex-direction:row; align-items:center; padding:4px; }
+.cc-draft-preview .cc-rivals .cc-player b { font-size:12px; }
+.cc-draft-preview .cc-camera { display:none; }
+
+@media(min-width:1400px) and (min-height:760px) {
+  .cc-card-info > b,.cc-slot-info b { font-size:24px; }
+  .cc-draft-grid { min-height:min(670px,60vh); }
+  .cc-draft-intro p { max-width:40em; }
+}
+@media(max-width:1000px) {
+  .cc-draft-grid { grid-template-columns:minmax(0,1fr); }
+  .cc-draft-preview { display:grid; grid-template-columns:1.6fr 1fr; }
+  .cc-draft-preview .cc-postcard { grid-row:span 2; }
+  .cc-draft-preview .cc-field-caption { border-top:0; border-bottom:1px solid var(--cc-rule); }
+}
+@media(max-width:720px) {
+  .cc-draft-preview { display:flex; }
+  .cc-draft-preview .cc-postcard { min-height:0; }
+  .cc-draft-head h2 { font-size:24px; }
+  .cc-pack-head h2 { font-size:24px; }
+  .cc-draft-dialog { width:calc(100% - 14px); padding:10px; }
+  .cc-draft-slots { gap:5px; }
+  #circuit-board .cc-draft-slot { min-height:48px; padding:5px; }
+  .cc-slot-index,.cc-draft-slot canvas { display:none; }
+  .cc-draft-card canvas { height:78px; }
+}
+@media(max-width:420px) {
+  .cc-slot-status .cc-icon { display:none; }
+  .cc-draft-preview .cc-rivals .cc-player { flex-direction:column; align-items:flex-start; }
+}
+
+/* 延用比赛的结算面板与按键；赛事层只呈现本场与下一站。 */
 #over.circuit-result .panel { border-color:#3a696a; box-shadow:0 0 0 2px #172c38,5px 5px #070d17; }
 #over.circuit-result #over-king { width:100%; margin:6px auto; }
 #over.circuit-result .circuit-recap { display:grid; gap:5px; color:#e4ebdc; background:#172d36; border-left:3px solid #74e7d0; padding:8px 12px; font:12px/1.5 var(--font); text-align:left; }
-#over.circuit-result .cr-stamp b { color:inherit; }
 .circuit-recap .cr-match { color:#e3edec; }
-.circuit-recap .cr-stamp.earned { color:#ffe39b; }
-.circuit-recap .cr-stamp.missed { color:#bfccd3; }
 .circuit-recap .cr-next { color:#93e3d6; }
 #over.circuit-champ .circuit-recap { background:#322f29; border-color:#ffdb76; }
 #over.circuit-champ .cr-next { color:#ffe39b; }
@@ -177,7 +252,7 @@
   .cc-head h1 { font-size:72px; }
   .cc-court-text h2 { font-size:48px; }
   .cc-crew-title h3,.cc-count b { font-size:36px; }
-  .cc-stop-name,.cc-own-players .cc-player b,.cc-rivals .cc-player b,.cc-notes dd,.cc-challenge span,.cc-trophy-stats b,.cc-records li b { font-size:24px; }
+  .cc-stop-name,.cc-own-players .cc-player b,.cc-rivals .cc-player b,.cc-notes dd,.cc-trophy-stats b,.cc-records li b { font-size:24px; }
   .cc-notes dd { line-height:1.42; }
   .cc-notes > div { grid-template-columns:minmax(0,1fr); gap:2px; }
   #circuit-board .cc-go { min-height:64px; font-size:36px; }
@@ -222,7 +297,6 @@
   .cc-crew-title { margin-right:auto; }
   .cc-own-players { order:2; flex:0 0 100%; }
   .cc-own-players .cc-player { gap:4px; }
-  .cc-crews-list { order:3; grid-template-columns:1fr; }
   .cc-trophy-stats b { font-size:24px; }
 }
 @media(max-width:420px) {
