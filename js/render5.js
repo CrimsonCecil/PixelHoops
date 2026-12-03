@@ -246,10 +246,11 @@
     init();
     if (!saved) saved = { cv: Object.assign({}, R.CAMV), oy: cam.oy };
     RPL.rT = G5().time; const sw = RPL.on && RPL.view ? RPL.swap() : null;
-    try { if (T.cam.preset === '2k') render2k(T, dt); else renderBroadcast(T, dt); } finally { if (sw) sw(); }
+    const foeTeam = T.hum >= 0 && T.phase !== 'over' && !RPL.on && !PH.tapeView?.open ? 1 - T.hum : null;
+    try { if (T.cam.preset === '2k') render2k(T, dt, foeTeam); else renderBroadcast(T, dt, foeTeam); } finally { if (sw) sw(); }
     if (sw) RPL.hud(); else overlays(T);
   }
-  function renderBroadcast(T, dt) {
+  function renderBroadcast(T, dt, foeTeam) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     camBroadcast(T, dt, d);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -273,7 +274,7 @@
     for (const p of P) if (p.ring) footRing(p);
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring) footRing(q); }   // V3.9s 敌方当前球员光标
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, trail: RPL.on ? null : { time: G5().time, scene: G5().players, view: 'broadcast' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') { if (b.state !== 'held' || true) R.drawBall(wb); }
       else if (e.k === 'stan') { drawStanchion(e.s); drawBoard(e.s); }
       else if (e.k === 'rimB') drawRim(e.s, 'back');
@@ -391,7 +392,7 @@
     return first;
   }
   let lastProj = null;
-  function render2k(T, dt) {
+  function render2k(T, dt, foeTeam) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     const ph0 = T.c2 ? T.c2.phi : (d === 1 ? 0 : Math.PI);
     // 跳球镜头：tip 阶段 + 拨球后 TIP_HOLD 秒保持，再用 TIP_BLEND 秒升起、转到 2K 机位
@@ -503,7 +504,7 @@
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring && near(q.x, q.y, 0)) footRing(q); }   // V3.9s 敌方当前球员光标
     for (const p of P) p.__head = null;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, trail: RPL.on ? null : { time: G5().time, scene: G5().players, view: '2k' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawClock(e.s, T); }
       else if (e.k === 'board') drawBoard(e.s);
