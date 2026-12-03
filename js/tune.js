@@ -48,7 +48,7 @@
     [/^bg(TightSt|MotorSt|HuCost)/, 'stam', '消耗'], [/^bgHu/, 'reb', '鱼跃扑球'], [/^(hc|hz)/, 'shot', '热区与手感'],
     [/^dkLowSt$/, 'stam', '疲劳影响'], [/^dk(?!Tgt)/, 'fin', '扣篮'], [/^dif\d/, 'ai', '难度', '1v1'],
     [/^ps(Ch|Si|Po|Sl|Pu)(Su|Open)$/, 'ai', '球员个性', '1v1'], [/^ps(Ch|Si|Po|Sl|Pu)/, 'ai', '球员个性'], [/^aiSty5$/, 'ai', '球员个性', '5v5'], [/^aiPo/, 'ai', '球员个性'],
-    [/^aiSu/, 'ai', '进攻决策', '1v1'], [/^t3DeadRisk$/, 'ai', '3V3 进攻模式', '3v3'], [/^t3m/, 'ai', '3V3 进攻模式'], [/^t3h/, 'def', '3V3 补防'], [/^t3o/, 'ai', '3V3 进攻模式'], [/^t3d/, 'def', '3V3 补防'],
+    [/^aiSu/, 'ai', '进攻决策', '1v1'], [/^t3(DeadRisk|oRangeFlex)$/, 'ai', '3V3 进攻模式', '3v3'], [/^t3m/, 'ai', '3V3 进攻模式'], [/^t3h/, 'def', '3V3 补防'], [/^t3o/, 'ai', '3V3 进攻模式'], [/^t3d/, 'def', '3V3 补防'],
     [/^aiLn/, 'ai', '防守学习'], [/^ai(Df|Rx|Gap|Jmp|Stl|Tip)/, 'ai', '防守反应'], [/^ai(Rel|Dec|Open|W|Post|Pb|Pull|Fake|Clk|Mv|Dv)/, 'ai', '进攻决策'],
     [/^fxT\dSh$/, 'pace', '震屏'], [/^fxWin/, 'pace', '特效', '1v1'], [/^fx/, 'pace', '特效'], [/^rpCt/, 'pace', '回放', 'both'], [/^rp/, 'pace', '回放', '1v1'], [/^cam/, 'pace', '镜头', '1v1'],
     [/^(prevRun)$/, 'fin', '脚步与起跳', '1v1'], [/^(ctDbl|ctBlkD)$/, 'ct', '封堵对抗', '5v5'],
