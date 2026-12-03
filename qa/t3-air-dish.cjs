@@ -31,7 +31,57 @@ function stage(seed, human, lvl, source = 'layup', withTape = false) {
   else if (source === 'shot') GM._dbg.startShot(h, A.zeroInp(), 'a1', 'set');
   else assert(GM._dbg.startFinish(h, { ...A.zeroInp(), mx: 0.3, my: 1 }, 'lay', 'a1'), '上篮起步');
   assert.equal(h.action.type, source);
-  return { PH, G, T3, A, P, h };
+  return { ctx, PH, G, T3, A, P, h };
+}
+// 用真实手柄采样和队伍输入走完整动作；离手边界从无传球的对照回合测，不绑死某个动作时间。
+function windowStage(source) {
+  const f = stage(5, true, undefined, source), { ctx, PH, G, T3, h } = f;
+  const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: [] };
+  ctx.addEventListener = () => {};
+  ctx.navigator = { getGamepads: () => [pad] };
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/input.js'), 'utf8'), ctx, { filename: 'input.js' });
+  f.tick = ({ shoot = true, rb = false, pass = '' } = {}) => {
+    // 普通 A 向右传；RB+B 指定左侧队友，即使左摇杆仍推向右侧。
+    pad.axes[0] = pass ? 1 : 0;
+    pad.buttons = [pass === 'A', pass === 'B', shoot, pass === 'Y', false, rb, false, source === 'dunk'].map(pressed => ({ pressed }));
+    T3.tick(1 / 60, { [h.id]: PH.input.read3(h.hasBall, G.off === h.tm) });
+    PH.input.endTick();
+  };
+  return f;
+}
+for (const [source, tap] of [['shot'], ['layup'], ['dunk'], ['layup', true]]) {
+  const ref = windowStage(source), original = ref.h.action;
+  const hold = n => !tap || n === 1;   // 点按上篮：早在收球脚步中就松开了投篮键，球仍在手。
+  let frame = 0;
+  while (ref.h.hasBall && frame < 120) ref.tick({ shoot: hold(++frame) });
+  assert(frame > 3 && frame < 120 && !original.blocked && (original.released || original.done), source + ' 对照回合自然完成出手');
+  assert.equal(ref.G.stats[ref.h.id].fga, 1);
+  if (tap) assert(original.tap, '对照场景确实已经点按松手');
+  for (const [pass, kind, icon = false] of [['A', 'chest'], ['B', 'bounce'], ['Y', 'lob'], ['B', 'chest', true]]) {
+    const { tick, T3, G, P, h } = windowStage(source);
+    for (let n = 1; n < frame; n++) tick({ shoot: hold(n), rb: icon && n >= frame - 2 });
+    assert.equal(T3.holder(), h, source + ' 只打开队友图标不应提前松投');
+    if (pass === 'B' && !icon) Object.assign(P[1], { x: h.x + 1.5, y: h.y, vx: 0, vy: 0 });   // 地面会变成手递手的距离
+    const command = { shoot: false, rb: icon, pass };
+    tick(command);
+    assert.equal(h.action?.type, 'airPass', source + ' 在最后一帧按传球应优先改传');
+    assert.equal(T3.holder(), h, '先做改传动作，球仍在手上');
+    for (let n = 0; n < 40 && !T3.T.pass; n++) tick({ shoot: false });
+    assert.equal(T3.T.pass?.to, P[icon ? 2 : 1], '改传给输入选定的队友');
+    assert.equal(T3.T.pass.kind, kind, '空中按下直接传对应的球，不等长按或转成手递手');
+    assert(h.z > 0, '晚按缩短送球，自然落地前完成传球');
+    assert.equal(T3.T.cnt.jp, 1);
+    assert.equal(G.stats[h.id].fga, 0, '改传成功不结算原出手');
+    // 把同一个按钮延后一个物理帧，应保留原出手。
+    const late = pass === 'A' ? ref : windowStage(source);
+    if (late !== ref) for (let n = 1; n <= frame; n++) late.tick({ shoot: hold(n), rb: icon && n >= frame - 2 });
+    assert(!late.h.hasBall);
+    late.tick(command);
+    assert(late.h.action?.type !== 'airPass' && !late.T3.T.dish && !late.T3.T.pass && !late.T3.T.passQueue);
+    assert.equal(late.T3.T.cnt.jp || 0, 0);
+    assert.equal(late.G.stats[late.h.id].fga, 1);
+  }
+  console.log(`PASS: 3V3 ${tap ? '点按 ' : ''}${source} 第 ${frame} 帧自然离手；该帧按 A/B/Y/RB+B 改传成功，离手后无法撤回。`);
 }
 function commit(source, lvl, withTape = false) {
   const f = stage(5, true, lvl, source, withTape), { G, T3, A, h } = f;
