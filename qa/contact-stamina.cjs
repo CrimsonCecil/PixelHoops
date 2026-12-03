@@ -30,10 +30,11 @@ function fixture(baseline = false) {
   return { ctx, gm, hd, df };
 }
 
-function battle(post, ratio, baseline = false, protection = false) {
+function battle(post, ratio, baseline = false, protection = false, braceDist) {
   const { ctx, gm, hd, df } = fixture(baseline);
   // 原测试通过「有没有被顶回」反推胜负。保护中的顶回被抑制，另测两边体力曲线。
   if (!protection) ctx.PH.TUNE.set('l1_bdGuardT', 0);
+  if (braceDist != null) ctx.PH.TUNE.set('l1_bdBraceDist', braceDist);
   const power = gm._qa.bodyPow(hd);
   df.r.bw += power * (ratio - 1) / 0.55;
   const curve = [], wins = [0, 0, 0], holds = [0, 0, 0];
@@ -54,7 +55,8 @@ function battle(post, ratio, baseline = false, protection = false) {
 }
 
 for (const post of [false, true]) for (const ratio of [1, 1.05]) {
-  const before = battle(post, ratio, true), after = battle(post, ratio);
+  // 保留原贴身场景的绝对体力区间。扩大让位会改变两人实际贴身的帧数，单独验收默认值下的走势。
+  const before = battle(post, ratio, true), after = battle(post, ratio, false, false, 0.10), live = battle(post, ratio);
   console.log(JSON.stringify({ mode: post ? 'post' : 'walk', ratio, before, after }));
   assert(after.holds[0] > 0, 'defender must resist early');
   assert(after.firstWin >= 5 && after.firstWin <= (ratio === 1 ? 10 : 15), 'equal defender yields in 5–10s; stronger stance defender may hold up to 15s');
@@ -64,10 +66,14 @@ for (const post of [false, true]) for (const ratio of [1, 1.05]) {
   assert(after.curve[2][2] < after.curve[2][1] - 10, 'defender must tire faster by nine seconds');
   assert(after.curve[2][2] < before.curve[2][2] - 10, 'baseline defender should retain more stamina');
   assert(after.wins[1] + after.wins[2] > 0 || after.passed, 'grinding must eventually win contact or pass');
-  const guard = battle(post, ratio, false, true);
+  const guard = battle(post, ratio, false, true, 0.10);
   const [, ga, gd] = guard.curve.at(-1);
   assert(gd < ga - 20 && gd < 55, 'guard must not remove the long-hold stamina disadvantage');
   assert(Math.abs(ga - attackStam) < 8 && Math.abs(gd - defenseStam) < 15, 'same effort should drain similar stamina with guard on');
+  const [, la, ld] = live.curve.at(-1), [, gLa, gLd] = battle(post, ratio, false, true).curve.at(-1);
+  assert(live.holds[0] > 0 && live.firstWin > 0 && live.firstWin < 15, 'at the release distance, the defender holds early and can be worn down');
+  assert(ld < la - 10 && gLd < gLa - 10, 'the defender still tires faster at the release distance, with or without guard');
+  console.log(`Release stamina at 15s: attack ${la}, defense ${ld}; with guard ${gLa} / ${gLd}.`);
 }
 const weak = battle(false, 0.55);
 assert(weak.firstWin !== null && weak.firstWin < 1, 'huge-gap weak defender loses immediately');
