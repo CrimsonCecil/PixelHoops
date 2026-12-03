@@ -2152,10 +2152,20 @@
   // ---------- 特效 ----------
   function fxReset() { G.fx = { shake: 0, flash: 0, flashCol: '#ffffff', cheer: 0, led: null, hit: 0, board: 0, slow: 0, slowC: 0, shatter: 0, parts: [], rings: [], confetti: [], scoreFx: null }; }
   fxReset();
-  function part(x, y, z, vx, vy, vz, col, life, g, size) { const P = G.fx.parts; if (P.length > 260) P.shift(); P.push({ x: x, y: y, z: z, vx: vx, vy: vy, vz: vz, col: col, t: 0, life: life, g: g == null ? 9 : g, s: size || 1 }); }
-  function burst(x, y, z, n, cols, sp, life, g, size) { for (let i = 0; i < n; i++) { const a = rr(0, 6.283), u = rr(-0.3, 1), v = rr(0.4, 1) * sp; part(x, y, z, Math.cos(a) * v, Math.sin(a) * v * 0.6, u * sp, cols[(rnd() * cols.length) | 0], life * rr(0.6, 1.1), g, size); } }
+  let particleSink = null;
+  function addPart(p) { const P = G.fx.parts; if (P.length > 260) P.shift(); P.push(p); }
+  function makePart(x, y, z, vx, vy, vz, col, life, g, size) { return { x, y, z, vx, vy, vz, col, t: 0, life, g: g == null ? 9 : g, s: size || 1 }; }
+  function part(x, y, z, vx, vy, vz, col, life, g, size) {
+    const p = makePart(x, y, z, vx, vy, vz, col, life, g, size);
+    addPart(p); particleSink?.(['part', p]);
+  }
+  function burst(x, y, z, n, cols, sp, life, g, size = 1) {
+    particleSink?.(['burst', x, y, z, n, cols, sp, life, g, size]);
+    for (let i = 0; i < n; i++) { const a = rr(0, 6.283), u = rr(-0.3, 1), v = rr(0.4, 1) * sp; addPart(makePart(x, y, z, Math.cos(a) * v, Math.sin(a) * v * 0.6, u * sp, cols[(rnd() * cols.length) | 0], life * rr(0.6, 1.1), g, size)); }
+  }
   function spawnConfetti(n, cols, mode) {
     const C = G.fx.confetti; if (!C) return;
+    particleSink?.(['confetti', n, cols, mode]);
     for (let i = 0; i < n; i++) {
       if (C.length >= 180) C.shift();
       const col = cols[(rnd() * cols.length) | 0];
@@ -2199,7 +2209,10 @@
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
     for (let i = F.rings.length - 1; i >= 0; i--) { const r = F.rings[i]; r.t += dt; if (r.t > r.T) F.rings.splice(i, 1); }
-    const P = F.parts;
+    stepParticles(dt);
+  }
+  function stepParticles(dt) {
+    const F = G.fx, P = F.parts;
     for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; q.t += dt; if (q.t > q.life) { P.splice(i, 1); continue; } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt; if (q.z < 0.02) { q.z = 0.02; q.vz = -q.vz * 0.35; q.vx *= 0.6; q.vy *= 0.6; } }
     const C = F.confetti;
     if (C) for (let i = C.length - 1; i >= 0; i--) { const c = C[i]; c.t += dt; if (c.t > c.life || c.y > 1.12) { C.splice(i, 1); continue; } c.vy += c.g * dt; c.vx *= Math.max(0, 1 - dt * c.drag); c.x += (c.vx + Math.sin(c.t * c.wf + c.ph) * c.wa) * dt; c.y += c.vy * dt; c.ang += c.spin * dt; }
@@ -10534,5 +10547,18 @@
     last: () => G.lastHL || null
   };
   PH.game.setAudioSink = (sink) => { audioSink = sink; };
+  // 只播放画面，不在客机调用进球判定、播放声音或改变比分。
+  PH.game.roomParticles = {
+    setSink(sink) { particleSink = sink; }, step: stepParticles,
+    play(event) {
+      if (!Array.isArray(event)) return;
+      const [type, ...a] = event;
+      const count = n => Number.isInteger(n) && n > 0 && n <= 180;
+      const palette = c => Array.isArray(c) && c.length > 0 && c.length <= 12 && c.every(x => typeof x === 'string' && x.length <= 32);
+      if (type === 'confetti' && count(a[0]) && palette(a[1]) && ['burst', 'cannon', 'shower'].includes(a[2])) spawnConfetti(...a);
+      else if (type === 'burst' && a.length === 9 && count(a[3]) && palette(a[4]) && a.every((v,i) => i === 4 || Number.isFinite(v))) burst(...a);
+      else if (type === 'part' && a[0] && typeof a[0].col === 'string' && ['x','y','z','vx','vy','vz','g','s','t','life'].every(k => Number.isFinite(a[0][k]))) addPart(a[0]);
+    }
+  };
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();

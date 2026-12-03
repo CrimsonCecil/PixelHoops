@@ -48,6 +48,7 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   const rooms = win.PH.rooms;
   const open = (host = false, mode = 'online') => rooms.open(host ? '' : 'ABCDE', mode, {
     error: (message) => events.push(message), joined: () => events.push('joined'), start: () => events.push('start'), ready: () => events.push('ready'),
+    effects: msg => messages.push(msg),
     reserve: (mode, links) => links.has(1) ? -1 : 1, change: (slot, reason) => { if (reason) events.push(reason); }, notice: (message) => events.push(message), state: () => events.push('state'), message: (msg, slot) => messages.push({ ...msg, senderSlot: slot }), introDone: (msg, slot) => messages.push({ ...msg, senderSlot: slot })
   });
   const next = () => {
@@ -227,6 +228,7 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   assert.equal(c.sockets[0].sent.length, sentBeforeBackpressure + 1);
   c.rooms.broadcast({ type: 'start', config: {} }); // control messages preserved
   assert.equal(c.sockets[0].sent.length, sentBeforeBackpressure + 2);
+  assert.equal(c.rooms.room.fxRound, 0, '旧访客沿用完整快照，不会丢声音或粒子');
   c.sockets[0].bufferedAmount = 0;
   assert.equal(c.rooms.congested(), false);
   const beforeLarge = c.sockets[0].sent.length;
@@ -279,6 +281,20 @@ function client({ relay = true, rtc = false, direct = false, ice = null, iceStal
   assert.equal(hCtrl.sent.length, 0);
   host.rooms.broadcast({ type: 'state', state: { x: 2, audio: [['play', 'swish']] } });
   assert.equal(hCtrl.sent.length, 1);
+  host.rooms.broadcast({ type: 'start', config: {} });
+  const startFx = hCtrl.sent.at(-1);
+  assert(startFx.fxRound > 0); gCtrl.receive(startFx);
+  const firstFx = guest.messages.length;
+  hState.bufferedAmount = 16000;
+  host.rooms.broadcast({ type: 'effects', audio: [['play', 'swish']], particles: [] });
+  const fx = hCtrl.sent.at(-1);
+  assert.equal(fx.type, 'effects'); assert(!fx.state);
+  gCtrl.receive(fx); gCtrl.receive(fx);
+  assert.equal(guest.messages.length, firstFx + 1, '状态积压时小事件仍只播放一次');
+  host.rooms.broadcast({ type: 'start', config: {} }); gCtrl.receive(hCtrl.sent.at(-1));
+  gCtrl.receive(fx);
+  assert.equal(guest.messages.length, firstFx + 1, '重开后忽略上一局迟到的特效');
+  hState.bufferedAmount = 0;
   // Fallback back to relay if P2P ctrl closes while relay is still alive (guest 2)
   host.sockets[0].receive({ type: 'peer-open', id: 2 });
   await new Promise((r) => setImmediate(r));

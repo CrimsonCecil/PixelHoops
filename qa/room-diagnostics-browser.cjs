@@ -55,15 +55,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await page.getByTestId('home-online').click();
       return page;
     }
-    async function create(h) {
+    async function create(h, mode = 't3') {
       await h.evaluate(() => PH.TUNE.set('net_direct', 1));
-      await h.locator('#front-create-open').click(); await h.locator('#front-room-mode').selectOption('t3');
+      await h.locator('#front-create-open').click(); await h.locator('#front-room-mode').selectOption(mode);
       await h.locator('#front-create button[type=submit]').click();
       await h.waitForFunction(() => !!PH.rooms.room.code);
       return h.locator('#front-invite-code').textContent();
     }
-    async function join(g, code) {
-      await g.locator('.front-lobby .front-direct summary').click(); await g.locator('#front-direct-mode').selectOption('t3');
+    async function join(g, code, mode = 't3') {
+      await g.locator('.front-lobby .front-direct summary').click(); await g.locator('#front-direct-mode').selectOption(mode);
       await g.locator('#front-direct-code').fill(code); await g.locator('#front-direct-join').click();
     }
     const [h, g] = await Promise.all([client(), client()]);
@@ -127,6 +127,39 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(restored.length, 2); assert.equal(restored[0].matchRef, lastRef);
     assert(!restored.some(r => r.matchRef === gr.matchRef));
     await Promise.all([h.context().close(), g.context().close()]);
+
+    const [sh, sg] = await Promise.all([client(), client()]);
+    await join(sg, await create(sh, 'duel'), 'online');
+    await sg.waitForFunction(() => !!PH.rooms.room.code);
+    await sh.getByTestId('btn-start').click();
+    for (const p of [sg, sh]) {
+      await p.waitForFunction(() => PH.rooms.room.fxRound > 0 && PH.game.G.intro);
+      await p.evaluate(() => PH.game.introEnd());
+    }
+    await sg.waitForFunction(() => PH.game.G.phase === 'live');
+    await sg.evaluate(() => {
+      window.goalAudio = 0; window.goalConfetti = 0;
+      const audio = PH.audio.play, play = PH.game.roomParticles.play;
+      PH.audio.play = function(n, ...args) { if (n === 'swish') goalAudio++; return audio.call(this, n, ...args); };
+      PH.game.roomParticles.play = function(e) { if (e[0] === 'confetti') goalConfetti++; return play.call(this, e); };
+    });
+    await sh.evaluate(() => {
+      const send = RTCDataChannel.prototype.send;
+      window.skippedStates = 0; window.effectChannels = [];
+      RTCDataChannel.prototype.send = function(raw) {
+        const m = JSON.parse(raw);
+        if (m.type === 'state' && skippedStates < 3) { skippedStates++; return; }
+        if (m.type === 'effects') effectChannels.push(this.label);
+        return send.call(this, raw);
+      };
+      PH.game.G.score[1] = 2;
+      PH.game.t5.scoreBy(1, 3, 'shot', '三分');
+    });
+    await sg.waitForFunction(() => PH.game.G.score[1] === 5 && goalConfetti && goalAudio);
+    assert.deepEqual(await sg.evaluate(() => [goalConfetti, goalAudio]), [1, 1]);
+    assert(await sh.evaluate(() => skippedStates === 3 && effectChannels.length && effectChannels.every(c => c === 'ctrl')));
+    await Promise.all([sh.context().close(), sg.context().close()]);
+    console.log('PASS: real 1V1 three-pointer survives three missing snapshots; effects use ctrl and play once.');
 
     const [badHost, badGuest] = await Promise.all([client(true, true), client(true)]);
     await join(badGuest, await create(badHost));

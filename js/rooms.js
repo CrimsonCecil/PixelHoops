@@ -90,6 +90,7 @@
   const room = { peer: null, role: '', code: '', links: new Map(), active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false, hostPath: false };
   let attempt = 0, pending = null, timeout, checkDeadline, stopRecovery, traceRef = null, peerSeq = 0;
   let stateSeq = 0, inputSeq = 0, lastInputKey = '', lastInputAt = -Infinity;
+  let nextFxRound = 0, fxSeq = 0;
 
   function clearDeadline() {
     clearTimeout(timeout);
@@ -433,7 +434,7 @@
     diag?.end(); attempt++; clearDeadline(); pending = null; traceRef = null; peerSeq = 0;
     stateSeq = 0; inputSeq = 0; lastInputKey = ''; lastInputAt = -Infinity;
     if (stopRecovery) { stopRecovery(); stopRecovery = null; }
-    room.links.clear();
+    room.links.clear(); room.fxRound = 0;
     Object.assign(room, { peer: null, role: '', code: '', active: false, ping: null, transport: '', route: '', relayProto: '', iceRtt: null, direct: false, hostPath: false });
   }
   function broadcast(msg) {
@@ -443,8 +444,14 @@
       diag?.count('txStates');
     } else if (msg?.type === 'start') {
       const matchRef = diag?.tag();
-      out = { ...msg, afterSeq: stateSeq, ...(matchRef ? { matchRef } : {}) };
+      // 每局固定格式。只要有旧版访客，整局仍发送原有的完整特效和声音。
+      room.fxRound = room.links.size && [...room.links.values()].every(l => l.conn.fxEvents) ? ++nextFxRound : 0;
+      fxSeq = 0;
+      out = { ...msg, afterSeq: stateSeq, fxRound: room.fxRound, ...(matchRef ? { matchRef } : {}) };
       diag?.match(matchRef);
+    } else if (msg?.type === 'effects') {
+      if (!room.fxRound) return;
+      out = { ...msg, round: room.fxRound, seq: ++fxSeq };
     }
     for (const link of room.links.values()) write(link.conn, out);
   }
@@ -477,6 +484,7 @@
         if (slot < 0) { write(conn, { type: 'reject' }); return; }
         clearTimeout(watch);
         conn.delta = msg.delta === 1;
+        conn.fxEvents = msg.fxEvents === 1;
         diag?.event('joined', conn.peer, slot); diag?.lobby();
         room.links.set(slot, { conn, input: null, last: 0, ping: null });
         syncTransport();
@@ -558,14 +566,15 @@
       if (ready || !alive()) return;
       ready = true; room.code = code; clearDeadline(); handlers.ready(code);
     };
-    let lastStateSeq = 0, roundFloor = 0;
+    let lastStateSeq = 0, roundFloor = 0, newestFx = 0;
+    const seenFx = new Array(64);
     const guestLink = (conn) => {
       conn.on('open', () => {
         if (!alive() || expired()) { conn.close(); return; }
         if (!room.code) armDeadline(conn.direct ? 'control-wait' : 'join-wait', conn.direct ? JOIN_MS : 15000);
         pending = conn; diag?.event('join-sent', conn.peer, conn.transport);
         syncTransport();
-        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1, ...(mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
+        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1, fxEvents: 1, ...(mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
       });
       conn.on('close', () => { if (alive() && pending === conn) fail(conn.reason || relayError || '已与房主断开连接。', conn.reason ? 'direct' : 'socket'); });
       conn.on('error', () => { if (alive() && pending === conn) fail(relayError || '无法建立连接。'); });
@@ -586,7 +595,15 @@
           // 上一局仍在无序通道中的快照和音效不能进入新一局。
           roundFloor = Number.isSafeInteger(msg.afterSeq) && msg.afterSeq >= 0 ? msg.afterSeq : 0;
           lastStateSeq = roundFloor; lastInputKey = ''; lastInputAt = -Infinity; room.active = true;
+          room.fxRound = Number.isSafeInteger(msg.fxRound) && msg.fxRound > 0 ? msg.fxRound : 0;
+          newestFx = 0; seenFx.fill(0);
           diag?.match(msg.matchRef); handlers.start(msg.config);
+        }
+        else if (msg.type === 'effects' && room.active && room.fxRound && msg.round === room.fxRound) {
+          const id = msg.seq;
+          if (!Number.isSafeInteger(id) || id <= 0 || id <= newestFx - seenFx.length || seenFx[id % seenFx.length] === id) return;
+          newestFx = Math.max(newestFx, id); seenFx[id % seenFx.length] = id;
+          handlers.effects?.(msg);
         }
         else if (msg.type === 'state' && room.active) {
           if (Number.isInteger(msg.seq) && msg.seq <= lastStateSeq) {

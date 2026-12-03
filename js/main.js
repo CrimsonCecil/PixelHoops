@@ -591,10 +591,13 @@
     return performance.now() >= roomIntro.until;
   }
   GM.introEndGate = roomIntroEnd;
-  const roomAudio = [];
+  const roomAudio = [], roomParticles = [];
   let netInterp = null, netArrivals = [];
   function resetRoomAudio() {
-    roomAudio.length = 0;
+    roomAudio.length = roomParticles.length = 0;
+    GM.roomParticles.setSink(room.role === 'host' && room.active && room.fxRound ? event => {
+      if (room.links.size && !G.intro) roomParticles.push(event);
+    } : null);
     GM.setAudioSink(room.role === 'host' && room.active ? (...event) => {
       if (room.links.size) roomAudio.push(event);
     } : null);
@@ -611,14 +614,17 @@
     const state = {};
     for (const key of NET_STATE) {
       const value = G[key];
-      state[key] = roundNet(key === 'hzV' && value ? { z: value.z, l: value.l } : value);
+      if (key === 'fx' && room.fxRound && value) {
+        const { parts, confetti, ...rest } = value;
+        state.fx = roundNet(rest);
+      } else state[key] = roundNet(key === 'hzV' && value ? { z: value.z, l: value.l } : value);
     }
     state.players = G.players.map(({ opp, arch, team, b5in, r, col, ai, prev, headScreen, rBase, id, tm, tendency, ring, sty, ...p }) => {
       const out = roundNet(p);
       out.oppId = opp ? opp.id : -1;
       return out;
     });
-    if (roomAudio.length) state.audio = roomAudio.splice(0);
+    if (!room.fxRound && roomAudio.length) state.audio = roomAudio.splice(0);
     return state;
   }
   // Delta snapshots: the first NET_REPEAT packets and every NET_KEYFRAME-th are full keyframes (a lost first one
@@ -795,6 +801,12 @@
       else if (type === 'vo') PH.audio.vo(name, voice, mode);
     }
   }
+  function playRoomEffects(msg) {
+    if (G.intro) GM.introEnd();
+    if (Array.isArray(msg.particles)) for (const event of msg.particles) GM.roomParticles.play(event);
+    if (G.mode === 't3') GM.t5.localizeInterception(G.players[localSlot]?.tm);
+    playRoomAudio(msg.audio);
+  }
   function roomState(state) {
     if (!state) return;
     if (!Array.isArray(state.players)) { playRoomAudio(state.audio); return; }
@@ -803,7 +815,10 @@
     const now = performance.now();
     netArrivals.push(now);
     if (netArrivals.length > 96) netArrivals.shift();
-    for (const key of NET_STATE) G[key] = state[key];
+    for (const key of NET_STATE) {
+      if (key === 'fx' && room.fxRound) G.fx = { ...state.fx, parts: G.fx.parts, confetti: G.fx.confetti };
+      else G[key] = state[key];
+    }
     const view = state.hzV;
     G.hzV = view && GM.HZ.includes(view.z) && Number.isFinite(view.l)
       ? { z: view.z, l: view.l, cells: GM.hzCells(view.z) } : null;
@@ -846,6 +861,7 @@
         launchRoomMatch(config, roomSlot);
       },
       state: (state) => roomState(netMerge(state)),
+      effects: playRoomEffects,
       introDone: roomIntroDone,
       skip: (msg, slot) => skipVote(msg, slot),
       error: (message) => { const wasPlay = screen === 'play'; if (wasPlay) toMenu(); $('netdiag-lobby')?.classList.remove('hidden'); menuStatus(message); refreshMenu(); if (wasPlay && /^直连失败/.test(message)) netToast(message); },
@@ -2979,7 +2995,10 @@
     const off = !!(p && (p.hasBall || a && ['shot', 'layup', 'dunk', 'fake'].includes(a.type)));
     const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off, !!p && p.tm === G.off) : I.read(0, off, true);
     if (aiOn && aiPadPressed()) aiSet(false);
-    if (room.role === 'guest') { rooms.input(aiOn && !paused ? { ...GM.t5.zeroInp(), ai: true } : local); I.endTick(); return; }
+    if (room.role === 'guest') {
+      if (room.fxRound) GM.roomParticles.step(DT);
+      rooms.input(aiOn && !paused ? { ...GM.t5.zeroInp(), ai: true } : local); I.endTick(); return;
+    }
     const inputs = rooms.inputs();
     if (p) inputs[localSlot] = local;
     aiSync();
@@ -2990,7 +3009,11 @@
   function flushRoomState() {
     if (room.role !== 'host' || !room.active || !room.links.size) return;
     const stride = rooms.relaying() || room.route === 'turn' ? 3 : 2, due = netFrame - netSent;
-    if (due < stride || !roomAudio.length && rooms.congested()) return;
+    if (due < stride) return;
+    if (room.fxRound && (roomAudio.length || roomParticles.length)) {
+      rooms.broadcast({ type: 'effects', audio: roomAudio.splice(0), particles: roundNet(roomParticles.splice(0)) });
+    }
+    if (!roomAudio.length && rooms.congested()) return;
     // 卡顿时同一批会补跑多个逻辑帧；只发批次结束时的状态，音效一起发。
     netSent = netFrame - due % stride;
     rooms.broadcast({ type: 'state', state: netDelta(roomSnapshot(), rooms.deltaOk()) });
