@@ -367,9 +367,9 @@
     return voReady;
   }
   voManifest();
-  function voFile(s) {
+  function voFile(s, priority = 'auto') {
     if (!voSpr[s]) voSpr[s] = voRetry(async () => {
-      const r = await fetch('vo/' + s); if (!r.ok) throw new Error('VO sprite');
+      const r = await fetch('vo/' + s, { priority }); if (!r.ok) throw new Error('VO sprite');
       return r.arrayBuffer();
     }).catch(() => { delete voSpr[s]; return null; });
     return voSpr[s];
@@ -397,19 +397,19 @@
     }
     return (buf._voLead = lead);
   }
-  function voPreload(keys, decode) {
+  function voPreload(keys, decode, priority) {
     const run = () => {
       if (!voM || !ensure()) return false;
       const files = new Set();
       for (const k of keys) {
         const V = voM[k], alias = voM[VO_ALIAS[k]?.key];
-        if (V?.s) voFile(V.s);
-        if (alias?.s) voFile(alias.s);
+        if (V?.s) voFile(V.s, priority);
+        if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
         if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
         if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
       }
-      for (const f of files) if (voIdx[f]) voFile(voIdx[f].s);
+      for (const f of files) if (voIdx[f]) voFile(voIdx[f].s, priority);
       return decode ? Promise.all(Array.from(files, voBuf)).then((bufs) => bufs.every(Boolean)) : true;
     };
     if (decode) return voM ? Promise.resolve(run()) : voManifest().then(run);

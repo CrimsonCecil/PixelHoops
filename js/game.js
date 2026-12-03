@@ -1191,6 +1191,7 @@
     ['camIn3Z', 'pace', '3V3 入场 机位高度', 1.5, 0.6, 6, 0.1, '米：3V3 入场特写球星时的机位高度，越低越仰视'],
     ['camIn3Dist', 'pace', '3V3 入场 机位距离', 6.2, 3, 15, 0.2, '米：3V3 入场特写时镜头与球星的距离，越近特写越大'],
     ['camIn3Pitch', 'pace', '3V3 入场 仰俯角', -3, -35, 15, 1, '度：3V3 入场特写镜头仰俯角，越大越仰视'],
+    ['camIn3TalkAng', 'pace', '3V3 对话 镜头侧角', 52, 0, 75, 1, '度：越大越从侧面拍说话人；0 为从对位人身后正拍'],
     ['rpCamZ', 'pace', '回放 机位高度', 0.9, 0.3, 8, 0.1, '米：进球回放的机位高度，越低越仰视'],
     ['rpCamLift', 'pace', '回放 机位抬高', 2.5, 0, 6, 0.1, '米：在机位高度上再抬高多少，越大越俯视'],
     ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 1, 0.05, '比例：回放机位横向跟主角多少；0 对着篮筐不动，1 始终正对主角'],
@@ -4122,21 +4123,43 @@
     ];
   }
   const plById = (id) => G.players.find((p) => p.id === id);
+  const pairOpponent = (pair, id) => plById(pair[0] === id ? pair[1] : pair[0]);
+  const rivalry = (a, b) => TALK[[a.arch.key, b.arch.key].sort().join('|')];
+  function introPairs(ps) {
+    if (G.mode === 't3') {
+      // 直接用开球时确定的盯防关系。按每组最高总评排，同分看对手，再按席位稳定排序。
+      const pairs = Array.from(PH.T3?.T.marks || []).filter(([d, o]) => ps.includes(d) && ps.includes(o));
+      if (!pairs.length) return [];
+      for (const pair of pairs) pair.sort((a, b) => b.arch.ovr - a.arch.ovr || a.id - b.id);
+      pairs.sort(([a, b], [c, d]) => c.arch.ovr - a.arch.ovr || d.arch.ovr - b.arch.ovr || a.id - c.id);
+      const side = TM(pairs[0][0]);
+      return pairs.map(([a, b]) => TM(a) === side ? [a, b] : [b, a]);
+    }
+    const a = ps.find((p) => TM(p) === 0), b = ps.find((p) => TM(p) === 1);
+    if (!a || !b) return [];
+    return [rivalry(a, b)?.[0][0] === b.arch.key ? [b, a] : [a, b]];
+  }
+  function introLines(pair, short) {
+    const [a, b] = pair, sc = rivalry(a, b);
+    let lines;
+    if (sc) {
+      // 3V3 只取剧本中连着的一问一答，保留原声，又让这一组按两队的出场顺序说。
+      const i = sc[0][0] === a.arch.key ? 0 : 1;
+      lines = (short ? sc.slice(i, i + 2) : sc).map(([key, v, i]) => ({ id: (key === a.arch.key ? a : b).id, t: '', v, i }));
+    } else {
+      let h = 0; for (const c of a.arch.key + b.arch.key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      lines = genTalk(a, b, h);
+      if (short) lines = lines.slice(0, 2);
+    }
+    const ids = [a.id, b.id];
+    for (const l of lines) l.pair = ids;
+    return lines;
+  }
   function introStart() {
     if (G.mode === 'demo' || G.mode === 'train' || G.mode === 't5') return;
-    const ps = G.players.filter((p) => !p.off && !p.dummy), A = ps.filter((p) => TM(p) === 0), B = ps.filter((p) => TM(p) === 1);
-    if (!A.length || !B.length) return;
-    let fa = null, fb = null, sc = null;
-    for (const a of A) for (const b of B) { const k = [a.arch.key, b.arch.key].sort().join('|'); if (!sc && TALK[k] && a.arch.key !== b.arch.key) { fa = a; fb = b; sc = TALK[k]; } }
-    if (ps.some((p) => INTRO_TALK[p.arch.key])) {
-      const feature = (L) => L.find((p) => INTRO_TALK[p.arch.key]) || L.slice().sort((x, y) => y.arch.ovr - x.arch.ovr)[0];
-      fa = feature(A); fb = feature(B); sc = null;
-    }
-    if (!fa) { const best = (L) => L.slice().sort((x, y) => (OVR[y.arch.key] || 0) - (OVR[x.arch.key] || 0))[0]; fa = best(A); fb = best(B); }
-    if (sc && sc[0][0] === fb.arch.key) { const t = fa; fa = fb; fb = t; }
-    let h = 0; for (const c of fa.arch.key + fb.arch.key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-    const lines = sc ? sc.map((L) => ({ id: (L[0] === fa.arch.key ? fa : fb).id, t: L.length === 2 ? L[1] : '', v: L.length > 2 ? L[1] : null, i: L[2] || 0 }))
-      : genTalk(fa, fb, h);
+    const ps = G.players.filter((p) => !p.off && !p.dummy), pairs = introPairs(ps);
+    if (!pairs.length) return;
+    const [fa, fb] = pairs[0], lines = pairs.flatMap((pair) => introLines(pair, G.mode === 't3'));
     const spots = ps.map((p) => ({ p: p, x: p.x, y: p.y, face: p.face }));
     spots.forEach((s, i) => { const sd = TM(s.p) === 0 ? -1 : 1; if (s.p.pose) delete s.p.pose.passHands; Object.assign(s.p, { x: sd * 7.1, y: clamp(s.y + 1.4 + (i % 3) * 0.35, 0.5, 12.5), face: sd < 0 ? 0 : Math.PI, vx: 0, vy: 0, speed: 0 }); });
     const t0 = G.time;
@@ -4148,7 +4171,7 @@
     walk.sort((a, b) => a.voAt - b.voAt);
     const foc0 = { x: fa.x, y: fa.y, u: G.mode === 't3' ? 0.08 : 0.3, mode: 'walk', snap: true, far: G.mode === 't3' };
     const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true) : null;
-    G.intro = { t0: t0, voReady: ready, duo: [fa.id, fb.id], walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
+    G.intro = { t0: t0, voReady: ready, duo: lines[0].pair, walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
       sig: [], confettiT: 0, usedVo: new Set(), loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
     if (ready?.then) {
       const I = G.intro; I.loading = true;
@@ -4161,11 +4184,19 @@
   const introWalk = (pl) => { const I = G.intro; if (!I || !I.walk) return null; for (const S of I.walk) if (S.id === pl.id && G.time >= S.t0 && G.time < S.t0 + S.T) return S; return null; };
   function introFace(pl) {
     const I = G.intro; if (introSig(pl)) return -Math.PI / 2;
+    const L = I.lines[I.li];
+    if (G.mode === 't3' && L?.pair.includes(pl.id)) {
+      const o = pairOpponent(L.pair, pl.id);
+      return Math.atan2(o.y - pl.y, o.x - pl.x);
+    }
     if (introWalk(pl) && pl.speed > 0.5) { const m = Math.atan2(pl.vy, pl.vx); return Math.atan2(Math.sin(m) - 1.1, Math.cos(m)); }
     if (pl.speed > 1) return null;
     const o = OP(pl); if (!o) return null; const a1 = Math.atan2(o.y - pl.y, o.x - pl.x); return Math.atan2(Math.sin(a1) - 0.9, Math.cos(a1));
   }
-  function introCam(p, u) { const I = G.intro; I.cam = p ? { x: p.x, y: p.y, u: u } : null; }
+  function talkFocus3(L) {
+    const p = plById(L.id), o = pairOpponent(L.pair, L.id);
+    return { id: p.id, side: TM(p), x: p.x, y: p.y, toward: Math.atan2(o.y - p.y, o.x - p.x), mode: 'talk' };
+  }
   function introTick(dt) {
     const I = G.intro; if (!I || G.state !== 'play') return;
     if (I.waitPeers) { introEnd(false); return; }
@@ -4221,7 +4252,12 @@
     const curL = I.li >= 0 ? I.lines[I.li] : null;
     if (I.li < 0 ? !I.loading && !I.walkWait && now >= (I.walkUntil || 0) && I.walk.every((S) => !S.vo || S.voDone) && now >= I.tT : (!curL || !curL.waitVo) && now >= I.lt + I.ld) introNext();
     if (!G.intro) return;
-    const A = plById(I.duo[0]), B2 = plById(I.duo[1]), mid = { x: (A.x + B2.x) / 2, y: (A.y + B2.y) / 2 };
+    if (G.mode === 't3' && I.li >= 0) {
+      const p = plById(I.foc.id);
+      I.foc.x = p.x; I.foc.y = p.y; // 对视方向在换人时定下，一句之内镜头只跟位置。
+      return;
+    }
+    const A = plById(I.duo[0]), B2 = plById(I.duo[1]);
     const sh = I.li < 0 ? (now < I.t0 + IWA ? A : B2) : null;
     if (sh) {
       G.fx.cheer = Math.max(G.fx.cheer, 2.2);
@@ -4237,13 +4273,10 @@
       }
       I.cam = { x: sh.x, y: sh.y, u: G.mode === 't3' ? 0.08 : 0.3, mode: 'walk' };
     }
-    else if (I.li >= 0) I.cam = { x: mid.x, y: mid.y, minY: Math.min(A.y, B2.y), maxY: Math.max(A.y, B2.y), maxH: Math.max(A.h || 2, B2.h || 2), u: 0.1, mode: 'talk' };
+    else if (I.li >= 0) I.cam = { x: (A.x + B2.x) / 2, y: (A.y + B2.y) / 2, minY: Math.min(A.y, B2.y), maxY: Math.max(A.y, B2.y), maxH: Math.max(A.h || 2, B2.h || 2), u: 0.1, mode: 'talk' };
     const cut = I.snap; I.snap = false;
     const C = I.cam;
-    if (G.mode === 't3') {
-      const sp = I.li >= 0 && I.lines[I.li] ? plById(I.lines[I.li].id) : sh;
-      I.foc = sp ? { x: sp.x, y: sp.y, u: 0.08, mode: I.li >= 0 ? 'talk' : 'walk', far: now < I.t0 + K.camIn3Far } : C;
-    }
+    if (G.mode === 't3') I.foc = { ...C, far: now < I.t0 + K.camIn3Far };
     else I.foc = C ? Object.assign({}, C, { snap: cut }) : null;
   }
   function introNext() {
@@ -4253,6 +4286,7 @@
     I.li++;
     if (I.li >= I.lines.length) { introEnd(false); return; }
     const L = I.lines[I.li], p = plById(L.id);
+    if (G.mode === 't3') I.foc = talkFocus3(L);
     if (L.v) {
       const W = { line: L, until: introVoUntil(I) };
       if (introVoEnabled()) I.voWait = W;
@@ -9233,6 +9267,7 @@
     camIn3Z: ['3V3 入场 镜头高度', '越大 3V3 入场特写镜头越高；米'],
     camIn3Dist: ['3V3 入场 镜头距离', '越大 3V3 入场特写镜头离球星越远；米'],
     camIn3Pitch: ['3V3 入场 镜头仰角', '越大 3V3 入场特写镜头越向上仰拍；度，0 = 平视'],
+    camIn3TalkAng: ['3V3 对话 镜头侧角', '越大越从侧面拍说话人；度，0 = 从对位人身后正拍'],
     rpCamZ: ['回放 镜头高度', '越大回放机位越高、仰视感越弱；米'],
     rpCamLift: ['回放 机位抬高', '越大回放机位越高、越偏俯视；米，和回放镜头高度相加'],
     rpCamMid: ['回放 焦点位置', '越大画面中心越靠篮筐，越小越靠主角；0.5 是主角和篮筐连线的中点'],

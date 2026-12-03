@@ -20,7 +20,11 @@ function runIntro(Gm, G) {
     const I = G.intro;
     if (G.time < I.t0 + 1) saw.walk = saw.walk || G.players.some((p) => p.speed > 1);
     for (const p of G.players) if (p.anim === 'cel') saw.sig.add(p.id);
-    if (I.li >= 0 && saw.lines[saw.lines.length - 1] !== I.lines[I.li]) saw.lines.push(I.lines[I.li]);
+    if (I.li >= 0 && saw.lines[saw.lines.length - 1] !== I.lines[I.li]) {
+      const L = I.lines[I.li];
+      if (G.mode === 't3') assert.equal(I.foc.id, L.id, 'camera cuts to the speaker on the first frame of the line');
+      saw.lines.push(L);
+    }
     Gm.introTick(1 / 60);
   }
   assert.equal(G.intro, null, 'intro finishes on its own');
@@ -100,14 +104,45 @@ function runIntro(Gm, G) {
   const want = G.players.map((p) => [p.x, p.y]);
   Gm.introStart();
   assert.equal(G.phase, 'intro');
-  assert.equal(G.intro.duo.map((id) => G.players[id].arch.key).sort().join(), 'curry,kyrie', '3V3 features the rivalry pair');
+  assert.equal(G.intro.duo.map((id) => G.players[id].arch.key).join(), 'curry,kyrie', 'Curry has the highest OVR and Kyrie guards him');
   const saw = runIntro(Gm, G);
   assert.ok(saw.walk);
-  assert.equal(saw.lines[0].t, 'kyrie:win:2', '3V3 rivalry opening line resolves from voice pack');
+  assert.equal(saw.lines.length, 6);
+  assert.deepEqual(saw.lines.slice(0, 2).map(l => l.t), ['curry:taunt:2', 'kyrie:dom:2'], 'an intact two-line exchange from the rivalry voice packs');
   G.players.forEach((p, i) => { assert.equal(p.x, want[i][0]); assert.equal(p.y, want[i][1]); });
   for (let i = 0; i < 120; i++) ctx.PH.T3.tick(1 / 60, []);
   assert.equal(G.phase, 'live', '3V3 goes live after the intro');
-  console.log('PASS: 3V3 intro features Curry vs Kyrie, restores the six check spots and the match goes live.');
+  console.log('PASS: six 3V3 voices, Curry vs Kyrie original exchange, six check spots restored and match goes live.');
+}
+{
+  const { ctx, Gm, G } = load();
+  for (const keys of [
+    ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'], // 总评并列，看对手；跨组的宿敌不能抢走镜头
+    ['sengun', 'iverson', 'herb', 'lebron', 'white', 'yao'], // 红方先说，三组对位和席位不一致
+    ['curry', 'curry', 'curry', 'curry', 'curry', 'curry'] // 同名同分仍按球员席位区分
+  ]) {
+    let previous;
+    for (const local of [0, 5]) {
+      ctx.PH.T3.start({ slots: keys.map(arch => ({ arch, role: 'human' })), local });
+      Gm.introStart();
+      const I = G.intro, ids = Array.from(I.lines, l => l.id), lead = G.players[ids[0]];
+      assert.equal(lead.arch.ovr, Math.max(...G.players.map(p => p.arch.ovr)));
+      assert.equal(new Set(ids).size, 6); assert.equal(ids.length, 6);
+      if (previous) assert.deepEqual(ids, previous, 'both clients see the same order including ties');
+      previous = ids;
+      let peak = Infinity;
+      for (let i = 0; i < ids.length; i += 2) {
+        const a = G.players[ids[i]], b = G.players[ids[i + 1]], marks = ctx.PH.T3.T.marks;
+        assert.equal(a.tm, lead.tm); assert.notEqual(a.tm, b.tm);
+        assert.ok(marks.get(a) === b || marks.get(b) === a, 'reply comes from the actual opening assignment');
+        for (const l of I.lines.slice(i, i + 2)) assert.deepEqual(Array.from(l.pair), [a.id, b.id], 'portraits show this pair');
+        assert.ok(Math.max(a.arch.ovr, b.arch.ovr) <= peak); peak = Math.max(a.arch.ovr, b.arch.ovr);
+      }
+      Gm.introPress(); assert.equal(I.foc.id, lead.id, 'skipping the walk cuts straight to the opening speaker');
+      Gm.introEnd(); assert.equal(G.phase, 'check');
+    }
+  }
+  console.log('PASS: real assignments, both teams can open, six alternating speakers, stable ties and mirror rosters.');
 }
 {
   const { Gm, G } = load();
