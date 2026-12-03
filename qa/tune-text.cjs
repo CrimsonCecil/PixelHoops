@@ -24,7 +24,11 @@ const maxChanges = [];
 for (const d of current.list()) {
   const before = old.meta(d.k);
   if (!before) continue;
-  for (const f of ['v', 'min', 'step', 'g', 'cat', 'sub', 'gm', 'mode']) assert.equal(d[f], before[f], `${d.k}.${f}`);
+  for (const f of ['v', 'min', 'step', 'g', 'cat', 'sub', 'gm', 'mode']) {
+    // 接球选择的玩法调整把默认空位距离从 1.7 米改为 2.35 米；继续逐项保护其他既有设置。
+    const expected = d.k === 'l1_t3oCSGap' && f === 'v' && before.v === 1.7 ? 2.35 : before[f];
+    assert.equal(d[f], expected, `${d.k}.${f}`);
+  }
   if (d.max !== before.max) maxChanges.push(`${d.k}: ${before.max} → ${d.max}`);
   if (d.label !== before.label || d.note !== before.note) {
     edited++;
