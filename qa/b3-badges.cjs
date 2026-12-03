@@ -98,7 +98,7 @@ function effect(key, enabled) {
 {
   const { c, gm, G, T3, B, p, m } = fixture('dimer', true);
   const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
-  Object.assign(c, { G });
+  Object.assign(c, { G, GM: gm });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomState')), c);
   const snapshot = () => vm.runInContext('roomSnapshot()', c);
   assert(snapshot().players.every(q => !Object.hasOwn(q, 'b5in')), 'empty provenance stays off the wire');

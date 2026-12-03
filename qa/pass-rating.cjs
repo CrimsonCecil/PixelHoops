@@ -241,19 +241,38 @@ for (const enters of [true, false]) {
 console.log('Release interception: defender entering lane can intercept; defender leaving lane is excluded passed.');
 console.log('Pass possession flip: gather and follow-through targets rotate with the passer; actual interception preserves nearby hands passed.');
 for (const type of ['shot', 'layup', 'dunk']) {
-  const { t5, G } = fixture(false, 0), T = t5.T, p = T.ctl, r = T.tm[0].on.find(q => q !== p);
+  const { t5, G, game } = fixture(false, 0), T = t5.T, p = T.ctl, r = T.tm[0].on.find(q => q !== p);
   const button = ['A', 'B', 'X', 'Y', 'LT'][r.slot];
   Object.assign(T, { phase: 'live', R: { RB: true, lx: 0, ly: 0, rx: 0, ry: 0 }, E: { [button]: true } });
   Object.assign(G, { phase: 'live', off: 0 });
-  Object.assign(p, { hasBall: true, jpNow: 0, action: { type, t: 0.1, released: false, done: false } });
+  Object.assign(p, { face: Math.PI, x: -3, y: 4, z: 0.25, vz: 2.6, hasBall: true, action: { type, t: 0.1, released: false, done: false } });
+  Object.assign(r, { x: 3, y: 4 });
   Object.assign(G.ball, { state: 'held', holder: p.id, x: p.x, y: p.y, z: 1.8, dead: false });
   t5.qaHumanInp(p);
-  assert.equal(p.action, null);
+  const a = p.action, b = G.ball, n = T.cnt.passes;
+  assert.equal(a.type, 'airPass'); assert.equal(a.source, type);
+  assert.equal(b.state, 'held'); assert.equal(T.ctl, p); assert.equal(T.ps, null);
+  assert.equal(t5.doPass(p, T.tm[0].on.find(q => q !== r && q !== p), 'lob'), false);
+  const zero = G.players.map(() => game.t5.zeroInp());
+  for (let i = 0; i < 45 && !T.ps; i++) {
+    game.t5.step(zero, 1 / 120);
+    t5.qaPassUpdate(1 / 120);
+  }
+  assert.equal(a.released, true);
+  assert.equal(T.ctl, r);
   assert.equal(T.ps.to, r);
-  assert.equal(T.ps.windup, 0);
-  assert(T.ps.t === 0);
+  assert.equal(T.ps.rec.jp, true); assert.equal(T.ps.rec.icon, true);
+  assert.equal(T.ps.rec.blind, true, '背身起手不能靠转头动作消除原有盲侧风险');
+  assert(T.ps.t === 0); assert.deepEqual([b.x, b.y, b.z], [T.ps.x0, T.ps.y0, T.ps.z0]);
+  assert.equal(T.cnt.passes, n + 1); assert.equal(T.cnt.jp, 1); assert.equal(T.ps.qaReleases, 1);
+  assert.equal(p.action, a, '离手后还应送腕');
+  t5.qaFlipAll(); t5.qaPassUpdate(1 / 120);
+  for (const side of ['L', 'R']) {
+    const h = p.pose.passHands[side];
+    assert(h.every(Number.isFinite) && Math.hypot(h[0] - p.x, h[1] - p.y) < 1.3, '攻守换向时手仍在身边');
+  }
 }
-console.log('Icon bailout: unreleased shot/layup/dunk cancels skip windup passed.');
+console.log('Icon bailout: shot / layup / dunk lock the selected receiver, preserve blind risk, release once from the hand, and follow through on possession flip.');
 assert(high.windup < low.windup * 0.5);
 assert(high.speed > low.speed * 1.2);
 assert(high.miss < low.miss * 0.5);

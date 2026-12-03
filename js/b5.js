@@ -101,9 +101,9 @@
     if (s.dcmd[d.tm] > T.time) k *= tv('t5_sk_dcR', 1.15);
     return B.dry ? 1 : k;
   }
-  function passState(p, m, kind) {
+  function passState(p, m, kind, jp = !!p.jpNow) {
     const s = st(), T = T5();
-    const d0 = dist(p, m), jp = !!p.jpNow, kick = dHoop(p) < 5, cut = !!(m.f5 && m.f5.cut) || ((m.speed || 0) > 3 && ((m.vx || 0) * -m.x + (m.vy || 0) * (HY - m.y)) > 0.6 * m.speed * dHoop(m));
+    const d0 = dist(p, m), kick = dHoop(p) < 5, cut = !!(m.f5 && m.f5.cut) || ((m.speed || 0) > 3 && ((m.vx || 0) * -m.x + (m.vy || 0) * (HY - m.y)) > 0.6 * m.speed * dHoop(m));
     const postIn = p.post || (p.f5 && p.f5.ck && p.f5.ck.k === 'post' && T.time - (p.catchT || -9) < 1.5);
     const S5 = sk5(p); let skT = null;
     if (S5 && skOk(p, S5)) {

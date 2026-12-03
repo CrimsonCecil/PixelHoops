@@ -587,6 +587,11 @@
     if (t <= 0) return a;
     const pose = { ...(t < 0.5 ? a : b) };
     for (const k in pose) if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] = lerpNum(a[k], b[k], t);
+    const h0 = a.passHands, h1 = b.passHands;
+    if (h0?.dish && h1?.dish) {
+      pose.passHands = { ...h1 };
+      for (const side of ['L', 'R']) pose.passHands[side] = h0[side].map((v, i) => lerpNum(v, h1[side][i], t));
+    }
     return pose;
   }
   function applyGuestInterp(now) {
@@ -621,7 +626,10 @@
     }
     if (G.ball && from.ball && to.ball) {
       const a = from.ball, b = to.ball;
-      if (a.state !== b.state || a.holder !== b.holder || Math.hypot(b.x - a.x, b.y - a.y) > 4.5 || Math.abs(b.z - a.z) > 3) {
+      // 一包还握球、下一包已经离手：两张都是同一位传球人的送臂时，让球和手一起走过这段。
+      const release = a.state === 'held' && b.state === 'pass' &&
+        from.players[a.holder]?.pose?.passHands?.dish && to.players[a.holder]?.pose?.passHands?.dish;
+      if ((!release && (a.state !== b.state || a.holder !== b.holder)) || Math.hypot(b.x - a.x, b.y - a.y) > 4.5 || Math.abs(b.z - a.z) > 3) {
         const q = t < 1 ? a : b;
         G.ball.x = q.x; G.ball.y = q.y; G.ball.z = q.z; G.ball.spin = q.spin;
       } else {
@@ -1095,7 +1103,7 @@
     cs: '接球 0.6 秒内出手，命中 +2 / 3.5 / 5.5 / 7.5%，绿区 +8 / 14 / 20 / 27%，出手提前 0.02 / 0.035 / 0.05 / 0.065 秒。战术跑出、掩护后或空位接球时再加成',
     dimer: '队友接到你的传球后 1.5 秒内跳投或上篮，命中 ×1.02 / 1.035 / 1.05 / 1.07，绿区 ×1.06 / 1.10 / 1.15 / 1.21',
     needle: '你的传球被截概率 ×0.88 / 0.80 / 0.70 / 0.60，防守人够球范围 ×0.95 / 0.92 / 0.88 / 0.84',
-    bailout: '突破分球（5V5 也含跳传）的落点误差 ×0.75 / 0.6 / 0.45 / 0.3，被截概率 ×0.85 / 0.75 / 0.65 / 0.55',
+    bailout: '3V3 / 5V5 投篮、上篮或扣篮中改传时更快稳住球。跳传和篮下分球的落点误差 ×0.75 / 0.6 / 0.45 / 0.3，被截概率 ×0.85 / 0.75 / 0.65 / 0.55',
     breaker: '球权转换后 4 秒内传出 9 米以上的长传，球速 +8 / 12 / 16 / 22%，误差 ×0.7 / 0.55 / 0.4 / 0.25，被截 ×0.8 / 0.7 / 0.6 / 0.5',
     postpm: '背打中（或背身接球后）传出，被截 ×0.8 / 0.7 / 0.6 / 0.5；接球人 1.5 秒内出手，命中 ×1.02 / 1.03 / 1.045 / 1.06，绿区 ×1.05 / 1.08 / 1.12 / 1.16',
     brick: '掩护撞击分数 ×1.12 / 1.2 / 1.3 / 1.42（更容易挡出“好掩护”或“挡倒”），你被撞的晃动减半',

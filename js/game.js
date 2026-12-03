@@ -1297,6 +1297,9 @@
     ['t3oDriveGap', 'ai', '3V3突破 封路半宽', 1.25, 0.5, 2.5, 0.05, '越大越容易把冲筐路线两侧的防守人算作封路，电脑更愿意分球；米'],
     ['t3oDriveLead', 'ai', '3V3突破 提前看补防', 0.35, 0, 0.7, 0.05, '越大越早判断下一步能否冲筐，也越早看见横移补防；秒，0 = 只看当前终结范围和站位'],
     ['t3JpErr', 'ai', '3V3 空中分球 落点误差', 1, 0, 3, 0.05, '越大空中分球越不准、低传球能力球员失误越多；倍率（电脑和玩家相同）'],
+    ['dishQuick', 'shot', '投篮 / 冲筐改传 最快出球', 0.14, 0.1, 0.25, 0.01, '越大高手从改传到球离手的动作越长；秒，3V3 / 5V5 共用'],
+    ['dishGather', 'shot', '投篮 / 冲筐改传 收球差距', 0.09, 0, 0.18, 0.01, '越大传球能力较弱的人为稳住球花的时间越长；秒'],
+    ['dishFollow', 'shot', '投篮 / 冲筐改传 送腕收势', 0.18, 0.1, 0.32, 0.01, '越大球离手后传球手指向队友、再收回的动作越长；秒'],
     ['t3HndLead', 'ai', '3V3 发球权 控球倾斜', 8, 0, 16, 0.5, '越大弧顶发球越集中交给控球和传球最好的电脑队友；0 = 三人机会均等'],
     ['t3HndHold', 'ai', '3V3 低控球 持球上限', 2.5, 0.5, 10, 0.1, '越小控球差的电脑在外线拿球越快把球交还给主控；秒，控球差距越大再缩短'],
     ['t3DeadRisk', 'ai', '3V3 收球后误判概率上限', 0.16, 0, 1, 0.01, '越大低球商电脑停球后越可能误以为还能运球；每次持球只判断一次，按（1 − 球商）的平方降低概率'],
@@ -1675,7 +1678,7 @@
     cs: { name: '接球投篮', five: true, desc: '接球 0.6 秒内出手命中更高、绿区更宽、出手更快（铜 / 银 / 金 / 名人堂）；掩护后或空位接球再加成' },
     dimer: { name: '妙传', five: true, desc: '接到你传球 1.5 秒内的跳投 / 上篮命中更高、绿区更宽' },
     needle: { name: '穿针引线', five: true, desc: '传球更难被截（截下概率和防守人够球范围都下降）' },
-    bailout: { name: '空中分球', five: true, desc: '突破分球更准、更难被截；5V5 跳传也生效' },
+    bailout: { name: '空中分球', five: true, desc: '3V3 / 5V5 跳投、上篮或扣篮中改传时，收球更快、传球更准、更难被截' },
     breaker: { name: '长传快攻', five: true, desc: '球权转换后 4 秒内 9 米以上长传：球更快、更准、更难被截；电脑控制时更愿意直接长传找前方空位' },
     postpm: { name: '低位策应', five: true, desc: '背打中传出的球更难被截，接球人 1.5 秒内出手命中更高、绿区更宽' },
     brick: { name: '人墙', five: true, desc: '掩护更强，自己被撞得晃动更小；5V5 更容易挡出重档 / 挡倒' },
@@ -6045,6 +6048,7 @@
   const stealChinMul = (p) => p.chinT > G.time ? K.stlChin : 1;
   function updateAction(pl, inp, dt, shootPress) {
     const a = pl.action, df = OP(pl), t0 = a.t;
+    if (a.type === 'airPass') return;   // 队伍在碰撞结算后推进动作，离手点与这一帧画出的手一致
     if (a.sigMove === 'ginobili' && !a.inSteps) for (const d of G.players) {
       const early = a.manuEarly[d.id];
       if (early) { if (d.action !== early.block) early.block = null; if (!d.stance) early.stance = false; }
@@ -6539,6 +6543,7 @@
     return inp;
   }
   function updatePlayer(pl, inp, dt) {
+    if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
     if (pl.off) { pl.anim = 'idle'; pl.stance = false; return; }
     if (pl.arch.key === 'carter') {
       const h = hoopDir(pl), run = pl.sk.runwayPos, speed = pl.vx * h.x + pl.vy * h.y;
@@ -6768,6 +6773,7 @@
     if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) { tf = a.f0 + spinRot(a) * sm(Math.min(1, a.t / a.T)); snap = true; }
     else if (a && a.type === 'move' && isPostMove(a.kind)) { const u = sm(clamp(a.t / a.T, 0, 1)), turn = Math.atan2(Math.sin(hA - a.f0), Math.cos(hA - a.f0)); tf = a.kind === 'postshim' ? a.f0 + 0.35 * Math.sin(u * Math.PI * 2) : a.f0 + turn * u; snap = true; }
     else if (a && a.type === 'move' && a.kind !== 'postspin') { let dv = (pl.speed > 1 ? Math.atan2(pl.vy, pl.vx) : hA) - hA; while (dv > Math.PI) dv -= Math.PI * 2; while (dv < -Math.PI) dv += Math.PI * 2; tf = hA + clamp(dv, -1.2, 1.2) * (a.kind === 'stepback' ? 0 : 0.3); }
+    else if (a && a.type === 'airPass') { tf = pl.face; snap = true; }
     else if (a && a.type === 'dive') tf = Math.atan2(a.uy, a.ux);
     else if (a && a.type === 'shot' && a.stride && a.t < a.stride.T) {
       const s = a.stride, u = sm(clamp(a.t / s.T, 0, 1));
@@ -6832,7 +6838,7 @@
     // 动画
     let an;
     if (G.phase === 'over') an = G.winner === (G.mode === 't3' ? TM(pl) : pl.id) ? 'win' : 'lose';
-    else if (a) an = { shot: 'shoot', fake: 'fake', layup: 'layup', dunk: 'dunk', move: 'move', block: 'block', steal: 'steal', dive: 'dive' }[a.type];
+    else if (a) an = { shot: 'shoot', fake: 'fake', layup: 'layup', dunk: 'dunk', airPass: 'airPass', move: 'move', block: 'block', steal: 'steal', dive: 'dive' }[a.type];
     else if (G.phase === 'ft' && pl.hasBall) an = 'ftPrep';
     else if (pl.stun > 0) an = 'stun';
     else if (air) an = 'block';
@@ -7026,6 +7032,7 @@
   // 两个肩角都在人体活动范围内（后摆 ~-1.2 到略过头顶 ~3.4）时直接插值：最短路径会让手从头顶绕到脑后再垂下
   const shHuman = (a, b) => a > -1.2 && a < 3.4 && b > -1.2 && b < 3.4;
   function poseTarget(pl) {
+    if (pl.action?.type === 'airPass') return {};   // 保留原投 / 扣的下肢姿态，由改传时间线连续接管
     const T = { tilt: 0, lean: 0.06, lA: 0.12, lB: 0.25, lS: 0.06, rA: 0.12, rB: 0.25, rS: 0.06, aLp: 0.15, aLq: 0.14, aLe: 0.35, aRp: 0.15, aRq: 0.14, aRe: 0.35 };
     const wag = G.phase === 'check' && G.chk?.wag;
     if (wag && wag.id === pl.id && G.time < wag.until) return Object.assign(T, celPose('wag', G.time - wag.start));
@@ -7399,6 +7406,7 @@
     if (b.state === 'pass' || b.state === 'ext') return;
     if (b.state === 'held') {
       const pl = G.players[b.holder], a = pl.action;
+      if (a?.type === 'airPass') return;   // 手部 IK 与球心同时在 airPassStep 中更新
       if (G.phase === 'ft' && !a) {
         const h = shotHandBall(PH.rig(pl), !!pl.arch.lefty);
         G.ft.prepHeight = h.z;
@@ -8899,6 +8907,116 @@
     const R = PH.R5, row = R && R.P[p.arch.key], f = (k, fb) => ((row && row[R.F.indexOf(k)]) || fb) / 100, passIQ = f('piq', 70), vision = f('vis', 54), iq = f('iq', 60);
     return { pass: (passIQ + vision) / 2, passIQ, accuracy: f('pac', 69), vision, iq, move: iq, help: f('hlp', 71), read: f('ppc', 67), shot: f('siq', 70) };
   }
+  const dishAngle = v => Math.atan2(Math.sin(v), Math.cos(v));
+  const dishEase = u => sm(clamp(u, 0, 1));
+  const dishMix = (a, b, w) => a.map((v, i) => lerp(v, b[i], w));
+  function clearDishPose(p) {
+    if (p.pose.passHands?.dish) delete p.pose.passHands;
+    delete p.pose.dishLook; delete p.pose.dishTwist;
+  }
+  function cancelDish(p) {
+    if (p.action?.type === 'airPass') { clearDishPose(p); p.action = null; }
+    else if (p.pose?.passHands?.dish || p.pose?.dishLook != null) clearDishPose(p);   // 同一帧被掏走；只清旧手势，保留新动作
+  }
+  function beginDish(p, to, original) {
+    if (!original || !['shot', 'layup', 'dunk'].includes(original.type) || !to || !p.hasBall) return null;
+    const r = p.r5?.raw, tend = p.tendency || passTend(p), acc = r ? r.pac / 100 : tend.accuracy, vis = r ? r.vis / 100 : tend.vision;
+    const tier = PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'bailout') : 0;
+    const quality = clamp((0.5 * acc + 0.28 * vis + 0.22 * p.r.hnd - 0.45) / 0.53
+      + 0.035 * tier * (PH.T5?.TV?.t5_b5k_bailout ?? 1), 0, 1);
+    const face0 = p.face + (p.pose.yaw || 0), angle = Math.atan2(to.y - p.y, to.x - p.x), turn = dishAngle(angle - face0);
+    const shot = original.type === 'shot', left = shot ? (original.lefty ?? p.arch.lefty) : (original.hand || p.hand) < 0;
+    const side = left ? 'L' : 'R';
+    const style = shot ? 'high' : quality >= 0.65 && Math.abs(turn) > 0.45 ? 'wrap' : 'push';
+    const b = G.ball, k = PH.dishRig(p), relative = q => [q[0] - p.x, q[1] - p.y, q[2] - p.z];
+    const pose0 = {}; for (const key in p.pose) if (typeof p.pose[key] === 'number') pose0[key] = p.pose[key];
+    // 扣篮之前按关键帧移动（速度字段为零）。把当前曲线的切线交给原有重力，撤扣不会突然垂直掉下。
+    if (original.type === 'dunk' && !original.inSteps && original.T > 0 && p.z > 0) {
+      const span = original.T * 0.8, u = clamp(original.t / span, 0, 1), vel = 6 * u * (1 - u) / span;
+      const peak = 1.68 + (2.08 - p.h) * 0.6 + (original.long ? 0.08 : 0);
+      if (!original.stall && Number.isFinite(original.sx) && Number.isFinite(original.sy)) {
+        p.vx = (HOOP.x + clamp(original.sx - HOOP.x, -0.4, 0.4) * 0.5 - original.sx) * vel;
+        p.vy = (HOOP.y - 0.5 - original.sy) * vel;
+      }
+      p.vz = Math.min(peak * Math.PI / (2 * span) * Math.cos(u * Math.PI / 2), Math.sqrt(2 * GP * Math.max(0, peak - p.z)));
+    }
+    let releaseAt = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
+    if (!original.inSteps && p.z > 0.02) {   // 很晚才改传：不能落地抱球后再补传
+      const flight = (p.vz + Math.sqrt(p.vz * p.vz + 2 * GP * p.z)) / GP;
+      releaseAt = Math.min(releaseAt, Math.max(1 / 60, flight - 1 / 60));
+    }
+    const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, side, style, quality, tier,
+      face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
+      start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR) };
+    p.action = a; p.face = face0; p.pose.yaw = 0; p.grip = null; p.finQ = null; p.post = false;
+    p.vx *= 0.72; p.vy *= 0.72; b.cT = 0;
+    p.pose.passHands = { L: k.handL.slice(), R: k.handR.slice(), dish: true, follow: 0 };
+    return a;
+  }
+  function stepDish(p, dt, releaseFn) {
+    const a = p.action; if (a?.type !== 'airPass' || !(dt > 0)) return;
+    const b = G.ball, to = G.players[a.targetId], P = p.pose;
+    if (!a.released && (!p.hasBall || b.state !== 'held' || b.holder !== p.id || b.dead || G.phase !== 'live' || p.stun > 0 || !to || to.off)) {
+      cancelDish(p); return;
+    }
+    a.t += dt;
+    const u = clamp(a.t / a.releaseAt, 0, 1), follow = clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
+    const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / 0.57), push = Math.pow(clamp((u - 0.47) / 0.53, 0, 1), 1.35);
+    const shot = a.source === 'shot', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
+    if (!a.released && to) a.turn += dishAngle(Math.atan2(to.y - p.y, to.x - p.x) - a.face0 - a.turn);
+    const turn = a.turn, aim = a.face0 + turn, fx = Math.cos(aim), fy = Math.sin(aim);
+    // 头先找到队友，髋后转，肩再把球送出去；完全背向时需要更多髋部转动，脖子始终在正常范围内。
+    const hip = turn * (shot ? 0.46 : 0.37) * dishEase((u - 0.18) / 0.82);
+    p.face = a.face0 + hip;
+    P.dishTwist = clamp(turn - hip, -0.95, 0.95) * dishEase((u - 0.07) / 0.73) * (1 - settle);
+    P.dishLook = clamp(turn * dishEase(u / 0.60) - hip - P.dishTwist, -1.36, 1.36) * (1 - settle);
+    const pose = a.pose0, air = p.z > 0.07;
+    P.lean = lerp(lerp(pose.lean || 0, shot ? -0.07 : 0.15, load) + (shot ? 0.15 : 0.1) * push, 0.10, settle);
+    P.tilt = lerp(pose.tilt || 0, sd * (wrap ? 0.20 : 0.07), load) * (1 - settle);
+    P.bob = (pose.bob || 0) * (1 - settle);
+    for (const s of ['L', 'R']) {
+      const lead = s === a.side, leg = s.toLowerCase(), arm = 'a' + s;
+      P[leg + 'A'] = lerp(pose[leg + 'A'] || 0, air && !shot && lead ? 0.64 : 0.20, settle);
+      P[leg + 'B'] = lerp(pose[leg + 'B'] || 0, air ? 0.42 : 0.52, settle);
+      const armPhase = (k, gathered, sent, rest) => lerp(lerp(lerp(pose[arm + k] || 0, gathered, load), sent, push), rest, settle);
+      P[arm + 'p'] = armPhase('p', shot ? 1.60 : 1.06, lead ? 1.43 : 0.60, 0.32);
+      P[arm + 'e'] = armPhase('e', shot ? 1.63 : 1.26, lead ? 0.18 : wrap ? 1.1 : 0.60, 0.55);
+      P[arm + 'q'] = lerp(lerp(pose[arm + 'q'] || 0, lead ? 0.44 : 0.69, load), 0.24, settle);
+      P['fl' + s] = lead ? push * (1 - settle) : 0;
+      P['reach' + s] = lerp(pose['reach' + s] ?? 1, 1, load);
+    }
+    delete P.passHands;
+    const k = PH.dishRig(p), world = v => [p.x + v[0], p.y + v[1], p.z + v[2]], h = p.h / 1.95;
+    const sh = k['sh' + a.side], facing = p.face + P.dishTwist, cx = Math.cos(facing), cy = Math.sin(facing);
+    const high = shot ? 0.20 : wrap ? -0.23 : -0.12, elbow = shot ? 0.07 : wrap ? 0.14 : -0.04;
+    const pocket = [sh[0] + h * (0.14 * cx + sd * elbow * cy), sh[1] + h * (0.14 * cy - sd * elbow * cx), sh[2] + high * h];
+    const reach = (0.45 + 0.055 * dishEase(follow / 0.25)) * h;
+    const out = [sh[0] + fx * reach, sh[1] + fy * reach, sh[2] + h * (shot ? 0.15 : wrap ? -0.13 : 0.02)];
+    const center = dishMix(dishMix(world(a.start), pocket, load), out, push);
+    const palm = [-0.085 * fx, -0.085 * fy, -0.038], Q = { dish: true, follow: 0 };
+    for (const s of ['L', 'R']) {
+      const lead = s === a.side, old = a[s].map((v, i) => v - a.start[i]);
+      const offset = lead ? palm : [-0.02 * fx - sd * 0.104 * fy, -0.02 * fy + sd * 0.104 * fx, 0.015];
+      const d = dishMix(old, offset, load), hand = center.map((v, i) => v + d[i]);
+      const open = lead ? settle : Math.max(settle, (wrap ? 1 : 0.63) * push);
+      const rest = k['hand' + s];
+      Q[s] = dishMix(hand, rest, open);
+    }
+    P.passHands = Q;   // 每帧重建，让精彩回放各帧保留自己的手位
+    if (!a.released) {
+      const contact = PH.dishRig(p)['hand' + a.side];
+      const origin = dishMix(center, contact.map((v, i) => v - palm[i]), load);
+      b.x = origin[0]; b.y = origin[1]; b.z = origin[2];
+      if (u >= 1) { a.released = true; releaseFn(a, { x: b.x, y: b.y, z: b.z }); }
+    }
+    if (p.action === a && a.released && ((follow === 1 && p.z <= 0.05) || p.hasBall && b.holder === p.id)) cancelDish(p);
+  }
+  function flipDish(p) {
+    const a = p.action; if (a?.type !== 'airPass') return;
+    a.face0 += Math.PI;
+    for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
+  }
+  PH.AirPass = { begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   function passTime(from, d, kind) { const t = from.tendency; return Math.max(0.22, d / (PASS[kind].v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass))); }
   function passErr(from, d, kind) { const t = from.tendency, k = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1; return (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * k * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * rnd()); }
   function passReach(d, from, kind, bk) { return (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (bk != null ? bk : PH.B5 ? PH.B5.reachK(d, from) : 1); }
@@ -10316,7 +10434,7 @@
     // home: 'cam' = 只在镜头设置的精彩回放页改，调参台不列（值仍在同一份调参配置里保存 / 同步）
     const RP_LBL = {};
     for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
-    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
+    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     TU.reg(RDEF.map((d) => ({ k: 'l1_' + d[0], g: 'rules', label: d[1], v: CFG_DEF[d[0]], min: d[2], max: d[3], step: d[4], note: d[5], display: RULE_DISPLAY[d[0]], mode: d[6] || 'num' })));
     for (const d of RDEF) if (d[0] !== 'shotClock') Object.defineProperty(CFG, d[0], { enumerable: true, configurable: true, get: () => TU.get('l1_' + d[0]), set: (v) => { TU.set('l1_' + d[0], v); } });

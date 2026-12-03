@@ -1369,6 +1369,14 @@
       // V4.0 手指段：沿前臂延长；投篮压腕（pose.flR/flL）时朝前下方弯（鹅颈）
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
+    // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
+    if (P.dishTwist) {
+      const c = Math.cos(P.dishTwist), s = Math.sin(P.dishTwist);
+      for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
+        const q = k[n], x = q[0] - pl.x, y = q[1] - pl.y;
+        q[0] = pl.x + c * x - s * y; q[1] = pl.y + s * x + c * y;
+      }
+    }
     if (pl.stealFoot && !pl.stealFoot.sampling) {
       const side = pl.stealFoot.side, foot = k['foot' + side], planted = pl.stealFoot.pos;
       k['toe' + side] = k['toe' + side].map((v, i) => v + planted[i] - foot[i]);
@@ -1409,10 +1417,19 @@
     for (const side of ['L', 'R']) {
       fitLimb(k, 'hip' + side, 'knee' + side, 'foot' + side, 'toe' + side, leg, leg);
       fitLimb(k, 'sh' + side, 'el' + side, 'hand' + side, 'fg' + side, 0.28 * Hh * arm, 0.26 * Hh * arm);
+      const w = pl.pose.passHands?.dish && pl.pose['fl' + side];
+      if (w > 0) {   // 屈腕后指尖仍向出球方向，反侧分球时不能随胸口指回篮筐
+        const hand = k['hand' + side], finger = k['fg' + side], len = distance3(hand, finger);
+        const f = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || 0) + (pl.pose.dishLook || 0);
+        const aim = [0.94 * Math.cos(f), 0.94 * Math.sin(f), -0.34];
+        k['fg' + side] = finger.map((v, i) => lerpN(v, hand[i] + aim[i] * len, w));
+      }
     }
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     return k;
   }
+  // 比赛骨架和球员体型骨架的手臂长度可能不同。改传贴球、出手都采样实际画出的手。
+  PH.dishRig = visualRig;
 
   PH.ftCatchHand = (pl, side, ball, gripOffset, w) => {
     const k = visualRig(pl, null), shoulder = k['sh' + side];
@@ -1747,7 +1764,7 @@
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -1760,7 +1777,7 @@
     }
     for (const g of segs) {
       if (g.head) {
-        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing);
+        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || 0));
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));

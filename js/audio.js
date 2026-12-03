@@ -62,6 +62,7 @@
   }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
+    dish: () => { const t = ac.currentTime; noise(0.045, 0.23, 1450, 0.85, t, 720); tone(175, 0.055, 'sine', 0.16, t, 102); },   // 掌指将球送出去的一声轻拍
     badge: () => { tone(880, 0.09, 'square', 0.12, 0, 1320); tone(1320, 0.16, 'triangle', 0.16, 0.08, 1760); },
     bump: () => { tone(80, 0.14, 'sine', 0.45, 0, 45); noise(0.07, 0.22, 420, 1); },
     bump2: () => { tone(58, 0.26, 'sine', 0.6, 0, 32); tone(110, 0.12, 'square', 0.12, 0, 50); noise(0.16, 0.38, 300, 0.8); },
