@@ -30,8 +30,10 @@ function fixture(baseline = false) {
   return { ctx, gm, hd, df };
 }
 
-function battle(post, ratio, baseline = false) {
+function battle(post, ratio, baseline = false, protection = false) {
   const { ctx, gm, hd, df } = fixture(baseline);
+  // 原测试通过「有没有被顶回」反推胜负。保护中的顶回被抑制，另测两边体力曲线。
+  if (!protection) ctx.PH.TUNE.set('l1_bdGuardT', 0);
   const power = gm._qa.bodyPow(hd);
   df.r.bw += power * (ratio - 1) / 0.55;
   const curve = [], wins = [0, 0, 0], holds = [0, 0, 0];
@@ -62,10 +64,15 @@ for (const post of [false, true]) for (const ratio of [1, 1.05]) {
   assert(after.curve[2][2] < after.curve[2][1] - 10, 'defender must tire faster by nine seconds');
   assert(after.curve[2][2] < before.curve[2][2] - 10, 'baseline defender should retain more stamina');
   assert(after.wins[1] + after.wins[2] > 0 || after.passed, 'grinding must eventually win contact or pass');
+  const guard = battle(post, ratio, false, true);
+  const [, ga, gd] = guard.curve.at(-1);
+  assert(gd < ga - 20 && gd < 55, 'guard must not remove the long-hold stamina disadvantage');
+  assert(Math.abs(ga - attackStam) < 8 && Math.abs(gd - defenseStam) < 15, 'same effort should drain similar stamina with guard on');
 }
 const weak = battle(false, 0.55);
 assert(weak.firstWin !== null && weak.firstWin < 1, 'huge-gap weak defender loses immediately');
 console.log('PASS contact stamina: early resistance, defender tires faster, grind wins within 15s; huge-gap defender loses immediately');
+console.log('PASS guard: sustained pressure still drains the defender at a comparable rate.');
 
 function absorb({ stance = false, heavy = false, mode = '2p', phase = 'live', inward = true, ball = true } = {}) {
   const { ctx, gm, hd, df } = fixture();

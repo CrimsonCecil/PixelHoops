@@ -909,6 +909,8 @@
     ['bdWBox', 'ct', '身体碰撞 卡位加成', 0.15, 0, 0.5, 0.01, '比例'],
     ['bdVn', 'ct', '冲撞 触发相对速度', 2.2, 0.5, 6, 0.05, '米/秒：两人对冲速度超过这个才算一次冲撞'],
     ['bdCd', 'ct', '冲撞 冷却', 0.45, 0, 2, 0.05, '秒'],
+    ['bdGuardT', 'ct', '冲撞 失利保护基础时长', 1, 0, 2, 0.05, '越大碰撞失利后免于再次撞退的时间越久；秒，0 关闭'],
+    ['bdGuardVar', 'ct', '冲撞 失利保护能力差异', 0.25, 0, 0.4, 0.01, '越大力量和脚步对保护时长的影响越大；相对基础时长的最大浮动比例'],
     ['bdBoxP', 'ct', '冲撞 卡位力量倍率', 1.4, 1, 3, 0.05, '倍率'],
     ['bdLog', 'ct', '冲撞 吨位比权重', 1.6, 0, 4, 0.05, '比例：优势 = 权重 × ln(力量比) + 体型差 + 站姿 + 速度 + 随机'],
     ['bdFat', 'ct', '冲撞 体型差权重', 0.7, 0, 3, 0.05, '比例'],
@@ -2160,7 +2162,7 @@
       id: id, arch: a, r: Object.assign({}, a, { badges: a.badges.slice(), sig: Object.assign({}, a.sig) }), h: a.h, sk: { cd: 0, ready: false, streak: 0, postT: 0, win: -9, n: 0, hint: '' }, off: false, dummy: false, D: null, post: false, combo: 0, lastMove: '', lastMoveT: -9, ctrl: ctrl, team: t,
       col: Object.assign({ jersey: pair(t.jersey), shorts: pair(t.shorts), shoe: pair(t.shoe), trim: t.trim, ringCol: t.css }, lookOf(a)),
       x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI / 2, speed: 0, stam: 100, hasBall: false, hand: a.lefty ? -1 : 1, handX: a.lefty ? -0.33 : 0.33,
-      action: null, stun: 0, cd: 0, boost: 0, stance: false, anim: 'idle', animT: 0, runPh: 0, drib: 0, flash: 0, ring: ctrl !== 'cpu', tk: 0, tkOn: 0, rBase: null, icy: false, mk: 0,
+      action: null, stun: 0, bodyGuardUntil: 0, cd: 0, boost: 0, stance: false, anim: 'idle', animT: 0, runPh: 0, drib: 0, flash: 0, ring: ctrl !== 'cpu', tk: 0, tkOn: 0, rBase: null, icy: false, mk: 0,
       pose: { tilt: 0, lean: 0.05, lA: 0.1, lB: 0.2, lS: 0.05, rA: 0.1, rB: 0.2, rS: 0.05, aLp: 0.15, aLq: 0.12, aLe: 0.3, aRp: 0.15, aRq: 0.12, aRe: 0.3 },
       prev: { a1: false, a2: false, a3: false }, ai: { t: 0, plan: 'drive', side: 1, hx: 0, hy: 0, jumpAt: -1, stealCd: 1, moveCd: 0.5, stuck: 0, seenAct: null, releaseAt: 0, hold: false, comboAt: -1, cdx: 0, cdy: 0, postT: 0, relFor: null, fakeNext: false }, headScreen: null,
     };
@@ -3207,6 +3209,17 @@
   // 体型：臂展+身高决定可触及高度；内线（上篮/扣篮/勾手/背打）影响更大，参考 2K 干扰计算（距离、身高差、臂展、防守能力）
   // 吨位：体重（体宽）+ 身高 + 力量，推土机徽章加成。库里≈0.7，詹姆斯≈1.4，奥尼尔≈1.75
   function powOf(p) { return (0.55 * (p.r.bw || 1) + 0.25 * (p.h - 1.7) / 0.4 + 0.45 * p.r.str) * bk(p, 'bully', K.bgBullyP); }
+  const bodyProtected = (p) => K.bdGuardT > 0 && p.bodyGuardUntil > G.time;
+  function guardBodyLoss(p) {
+    if (bodyProtected(p)) return false;
+    if (K.bdGuardT > 0 && G.phase === 'live' && !p.dummy) {
+      // 按脚步和平衡取值，避免只凭吨位再给大个子一重优势；0.69 是名单的平均能力。
+      const balance = 0.55 * agil(p) + 0.45 * p.r.str;
+      const skill = clamp((balance - 0.69) / 0.25, -1, 1);
+      p.bodyGuardUntil = G.time + K.bdGuardT * (1 + clamp(K.bdGuardVar, 0, 0.4) * skill);
+    }
+    return true;
+  }
   function knock(p, nx, ny, v, t, k) {
     if (p.off) return;
     p.vx += nx * v; p.vy += ny * v;
@@ -3316,12 +3329,15 @@
     if (adv >= 0.35) {
       const big = adv > 0.95 && powOf(f) > powOf(o) * 1.2;
       if (big && charge(f, o, a, dk ? f.r.dunk : f.r.lay)) return;
+      if (!guardBodyLoss(o)) return;
       knock(o, px / pl2, py / pl2, 2.4 + 2.2 * Math.min(adv, 1.2), big ? 0.8 : 0.4, big ? 'fall' : 'off');
-      if (!dk) a.bump = Math.max(a.bump || 0, 0.12);
+      if (!dk && !bodyProtected(f)) a.bump = Math.max(a.bump || 0, 0.12);
       impactFx(mxp, myp, powOf(f) > 1.3, I, f, o); float('顶开', f, '#ffd24a', 1);
       bodyCost(f, I * 0.6, false); bodyCost(o, I, true);
       return;
     }
+    // 略去重复的撞退或挤偏，起跳后仍有出手干扰、盖帽和犯规判定。
+    if (adv > -0.25 ? bodyProtected(f) || bodyProtected(o) : !guardBodyLoss(f)) return;
     bodyCost(f, I, adv < -0.25); bodyCost(o, I * 0.7, false);
     impactFx(mxp, myp, Math.min(powOf(f), powOf(o)) > 1.3, I * 0.8, f, o);
     if (adv > -0.25) {
@@ -3361,6 +3377,7 @@
   function thruHit(f, o, a, tk, E, nx, ny, ux, uy, air) {
     const fall = tk === 'fall', D = fall ? K.ctThruFallT : K.ctThruStgT, ex = clamp((E - K.ctThruMid) / 0.5, 0, 1);
     if (fall && charge(f, o, a, a.type === 'dunk' ? f.r.dunk : f.r.lay)) return;
+    if (!guardBodyLoss(o)) return;
     let kx = nx * 0.55 + ux * 0.6, ky = ny * 0.55 + uy * 0.6; const kl = Math.hypot(kx, ky) || 1; kx /= kl; ky /= kl;
     if (o.action && o.action.type !== 'block') o.action = null; if (o.action && o.action.type === 'block') { o.action = null; o.z = 0; o.vz = 0; }
     o.hasBall = false; const v = K.ctThruV * (fall ? 1 : 0.6) * (1 + 0.5 * ex);
@@ -3880,9 +3897,9 @@
   }
 
   function skDunkFx(pl, df, id) {
-    if (!df.off) {
+    if (!df.off && Math.hypot(df.x - pl.x, df.y - pl.y) < 2.6 && guardBodyLoss(df)) {
       const dx = df.x - HOOP.x, dy = df.y - (HOOP.y - 0.5), l = Math.hypot(dx, dy) || 1;
-      if (Math.hypot(df.x - pl.x, df.y - pl.y) < 2.6) { df.action = null; df.z = 0; df.stun = id === 'shaq' ? 1.4 : 1.2; df.stunK = 'fall'; df.stunT0 = df.stun; df.vx = (dx / l) * 5; df.vy = -Math.abs(dy / l) * 5 - 1; float('被撞飞', df, '#ff6b5e'); }
+      df.action = null; df.z = 0; df.stun = id === 'shaq' ? 1.4 : 1.2; df.stunK = 'fall'; df.stunT0 = df.stun; df.vx = (dx / l) * 5; df.vy = -Math.abs(dy / l) * 5 - 1; float('被撞飞', df, '#ff6b5e');
     }
     shake(14); flash('#ffffff', 0.25); G.fx.hit = 0.16; G.fx.board = 1.4;
     if (id === 'shaq') {
@@ -5920,9 +5937,10 @@
       }
     }
     // 背身转身贴身：吨位占优 / 有梦幻舞步、推土机的人转身时会把防守人撞开
-    if (PS && kind !== 'postshim' && !df.off && dd < 1.15 && df.stun <= 0 && !(df.action && df.action.type === 'block')) {
+    if (PS && kind !== 'postshim' && !df.off && !bodyProtected(df) && dd < 1.15 && df.stun <= 0 && !(df.action && df.action.type === 'block')) {
       const adv = Math.log(bodyPow(pl) / bodyPow(df)), ch = (PS.dream ? ba(pl, 'dream', K.bgDreamSpin) : 0) + ba(pl, 'bully', K.bgBullySpin) + clamp(adv * 0.9, 0, 0.35) - 0.25 * df.r.intD;
       if (rnd() < ch) {
+        guardBodyLoss(df);
         if (PS.dream) bpop(pl, 'dream');
         const ux = (df.x - pl.x) / (dd || 1), uy = (df.y - pl.y) / (dd || 1), f = 2.6 + 1.6 * clamp(adv + (PS.dream ? 0.3 : 0), 0, 1);
         knock(df, ux, uy, f, 0.38 + 0.2 * clamp(adv, 0, 1), PS.dream && adv > 0.35 && rnd() < 0.3 ? 'fall' : 'off'); float('撞开', df, '#ffb02a', 1); bodyCost(df, 0.9, true); bodyCost(pl, 0.4); sfx('bump'); shake(1.2 * shK(pl, df)); tkAdd(pl, 4);
@@ -6082,6 +6100,8 @@
       const rx = q.x - pl.x, ry = q.y - pl.y, ah = rx * a.ux + ry * a.uy, cr = rx * a.uy - ry * a.ux;
       if (ah < -0.15 || ah > 0.8 || Math.abs(cr) > 0.62 || Math.abs(q.z - pl.z) > 1.1 || ghost(q)) continue;
       (a.bh || (a.bh = {}))[q.id] = 1;
+      if (bodyProtected(q)) continue;
+      if (TM(q) !== TM(pl)) guardBodyLoss(q);
       const adv = contactAdv(pl, q, K.dvHitA + K.dvHitH * hustle(pl) + K.dvHitV * clamp(Math.hypot(pl.vx, pl.vy) - 5, 0, 4) - (q.stance ? K.dvHitSt : 0));
       const sd = cr >= 0 ? 1 : -1, nx0 = a.ux * 0.5 + a.uy * sd * 0.87, ny0 = a.uy * 0.5 - a.ux * sd * 0.87;
       const [t, k, v] = adv > 0.9 ? [K.dvFallT, 'fall', K.dvFallV] : adv > 0.2 ? [K.dvOffT, 'off', K.dvOffV] : [K.dvBrT, 'off', K.dvBrV];
@@ -6311,9 +6331,11 @@
             else if (poster && !df.off && powOf(pl) > powOf(df) * 1.1 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.6) {
               // 隔扣吨位更大：把防守人撞倒在地
               if (charge(pl, df, a, pl.r.dunk)) return;
-              a.shootingFoul = false;
-              const l = Math.hypot(df.x - pl.x, df.y - pl.y) || 1; df.action = null; df.z = 0;
-              bpop(pl, 'poster'); knock(df, (df.x - pl.x) / l, (df.y - pl.y) / l, 2.5 + 2 * (powOf(pl) - powOf(df)), 1.0, 'fall'); impactFx(df.x, df.y, true, 2.4);
+              if (guardBodyLoss(df)) {
+                a.shootingFoul = false;
+                const l = Math.hypot(df.x - pl.x, df.y - pl.y) || 1; df.action = null; df.z = 0;
+                bpop(pl, 'poster'); knock(df, (df.x - pl.x) / l, (df.y - pl.y) / l, 2.5 + 2 * (powOf(pl) - powOf(df)), 1.0, 'fall'); impactFx(df.x, df.y, true, 2.4);
+              }
             }
             st.fga++; st.ina++;
             const nm = a.alley ? '空接暴扣' : SK ? pl.arch.skill.name : poster ? '隔人暴扣' : a.long ? '长 · ' + a.name : a.name; scoreBy(pl.id, 2, 'dunk', nm); float(nm, pl, '#ffd24a', 1);
@@ -6327,7 +6349,9 @@
             G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id);
             if (!stopped) { float('干扰扣篮不进', pl, '#ff6b5e'); sfx('rim'); }
             info.reason = '内线防守干扰，扣篮不进'; cold(pl.id);
-            pl.vx += (pl.x - df.x) / l * 2.2; pl.vy += (pl.y - df.y) / l * 2.2; impactFx(df.x, df.y, powOf(df) > 1.3, 1.6);
+            if (guardBodyLoss(pl)) {
+              pl.vx += (pl.x - df.x) / l * 2.2; pl.vy += (pl.y - df.y) / l * 2.2; impactFx(df.x, df.y, powOf(df) > 1.3, 1.6);
+            }
             if (stopped) {
               blkReact(df, pl, 'dunk');
               const st = behind ? 'chase' : blockStyle(df, pl, 'dunk');
@@ -8655,7 +8679,8 @@
       if (a.stun > 0 || c.stun > 0) wa = a.stun > 0 && c.stun <= 0 ? 0.88 : c.stun > 0 && a.stun <= 0 ? 0.12 : wa;
       // 鱼跃中的人不被卡身位：位移全给对方，也不触发冲撞弹回（撞开在 diveTick 里处理）
       const dvr = diving(a) ? a : diving(c) ? c : null; if (dvr) wa = dvr === a ? 0.04 : 0.96;
-      if (!dvr && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
+      // 保护期只保留实体分离和贴身阻挡。两人都不会从这次接触获得撞击收益，也不占用全场冲撞间隔。
+      if (!dvr && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
         G.bumpT = G.time;
         bumped = true;
         const va0 = a.vx * nx + a.vy * ny, vc0 = -(c.vx * nx + c.vy * ny), mv = va0 >= vc0 ? a : c, ot = mv === a ? c : a, s = mv === a ? 1 : -1;
@@ -8685,6 +8710,7 @@
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, true, I * 1.2, a, c);
           if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
         }
+        if (A >= K.bdT1) guardBodyLoss(los);
         // 上篮收球途中被撞：轻的终结者被撞偏、干扰加大；重的终结者扛着人起跳
         for (const [f, o] of [[a, c], [c, a]]) if (f.action && f.action.type === 'layup' && f.action.inSteps) {
           const rr0 = powOf(o) / powOf(f), sg = f === a ? -1 : 1;
@@ -8705,7 +8731,7 @@
           if (into > K.bdPbVn && G.time - G.pushT > K.bdPbCd) {
             G.pushT = G.time;
             const adv = contactAdv(df, hd, K.bdPbBias + 0.35 * (df.r.def - hd.r.hnd), ctPow(df) / ctPow(hd));
-            if (adv > 0) {
+            if (adv > 0 && guardBodyLoss(hd)) {
               const away = hoopDir(hd), bx = -hx - away.x * 0.5, by = -hy - away.y * 0.5, bl = Math.hypot(bx, by) || 1;
               const speed = K.bdPbBase + K.bdPbScale * adv, I = clamp(speed / 6, 0.2, 1);
               hd.vx -= hx * into; hd.vy -= hy * into;
@@ -8721,9 +8747,10 @@
       // 背打：每顶一下有一次撞击感
       if (hd && hd.post && pressing && G.phase === 'live' && TM(a) !== TM(c) && !dvr && hd.stun <= 0 && df.stun <= 0 && G.time - G.postBumpT > K.poInt) {
         G.postBumpT = G.time; const df = hd === a ? c : a, df2 = (ctPow(hd) - ctPow(df) + 0.35 * (fatOf(hd) - fatOf(df))) * lerp(0.4, 1, (fatOf(hd) + fatOf(df)) / 2) + K.poAttr * (hd.r.post - df.r.intD) + (rnd() + rnd() - 1) * K.poRnd + (tkIs(hd, 'post') ? K.poSkill : 0) + (ptIs(hd, 'post') ? 0.08 : 0), sg = hd === a ? 1 : -1;
+        // 贴身发力仍耗体力，保护只阻止把人再次撞退。
         bodyCost(hd, 0.45, false, K.bdPressCost); bodyCost(df, 0.45, false, K.bdPressCost * resistCost(df, hd));
-        if (df2 > K.poWin) { bpop(hd, 'bully'); knock(df, nx * sg, ny * sg, K.poKnock + 2 * df2, df2 > 0.7 ? 0.2 : 0, 'off'); df.seal = G.time + K.poSeal + 0.6 * Math.min(1, df2); hd.sealT = G.time; impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(hd) > 1.4, 0.6 + df2 * 1.5, hd, df); }
-        else if (df2 < -K.poWin) { knock(hd, -nx * sg, -ny * sg, 1 - 2 * df2, 0, 'off'); impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df); }
+        if (df2 > K.poWin && guardBodyLoss(df)) { bpop(hd, 'bully'); knock(df, nx * sg, ny * sg, K.poKnock + 2 * df2, df2 > 0.7 ? 0.2 : 0, 'off'); df.seal = G.time + K.poSeal + 0.6 * Math.min(1, df2); hd.sealT = G.time; impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(hd) > 1.4, 0.6 + df2 * 1.5, hd, df); }
+        else if (df2 < -K.poWin && guardBodyLoss(hd)) { knock(hd, -nx * sg, -ny * sg, 1 - 2 * df2, 0, 'off'); impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df); }
       }
       if (c.dummy && (T.dummy === 'stand' || T.dummy === 'hands')) wa = 0.92;
       if (G.phase === 'ft') wa = a.id === G.ft.id ? 0 : c.id === G.ft.id ? 1 : wa;
