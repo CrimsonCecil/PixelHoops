@@ -45,7 +45,8 @@ window.PH = window.PH || {};
     const r = (k) => Number.isFinite(a[k]) ? Math.max(0, Math.min(1, a[k])) : 0;
     const shoot = (r('three') + r('mid')) / 2, inside = Math.max(r('lay'), r('dunk'));
     let id;
-    if (a.ovr >= 94 && shoot >= 0.76 && inside >= 0.87 && r('hnd') >= 0.84 && r('def') >= 0.62 && (shoot + inside + r('hnd') + r('def')) / 4 >= 0.83) id = 'allstar';
+    if (Object.hasOwn(types, a.roleType)) id = a.roleType;
+    else if (a.ovr >= 94 && shoot >= 0.76 && inside >= 0.87 && r('hnd') >= 0.84 && r('def') >= 0.62 && (shoot + inside + r('hnd') + r('def')) / 4 >= 0.83) id = 'allstar';
     else { const s = score(a); id = Object.keys(s).reduce((best, k) => s[k] > s[best] ? k : best, 'sniper'); }
     const t = types[id];
     a.ptype = { id: id, name: t.name, desc: t.desc, col: '#fff9e8' };

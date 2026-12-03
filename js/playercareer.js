@@ -134,10 +134,11 @@
     const reg = p.regular.seasons;
     const start = reg.at(-1)?.season, end = reg[0]?.season;
     const span = start === end ? end : `${start} 至 ${end}`;
+    const stats = p.statsSource || { label: 'ESPN', url: p.espn };
     return `<div class="pd-career" data-stat-mode="${s.mode}">
       <header class="pd-career-top"><div><h3>${icon('court')} NBA 生涯数据</h3><p>${span}${p.active ? ' · 现役' : ''}</p></div>${segmented('split', SPLITS, s.split, '赛事类型')}</header>
       ${metrics(s, split)}${honorWall(s)}${yearly(s, split)}
-      <p class="pd-career-source">资料快照 ${DB.captured} <span>·</span> 数据：<a href="${esc(p.espn)}" target="_blank" rel="noopener noreferrer">ESPN</a> <span>·</span> 荣誉：<a href="${esc(p.nba)}" target="_blank" rel="noopener noreferrer">NBA 官方</a></p>
+      <p class="pd-career-source">资料快照 ${esc(p.captured || DB.captured)} <span>·</span> 数据：<a href="${esc(stats.url)}" target="_blank" rel="noopener noreferrer">${esc(stats.label)}</a> <span>·</span> 荣誉：<a href="${esc(p.nba)}" target="_blank" rel="noopener noreferrer">NBA 官方</a></p>
     </div>`;
   }
   function update(s, action, value) {

@@ -345,7 +345,7 @@
     return [...new Set(L.length ? L : GM.INTRO_TIERS[a.tier === 'star' ? 2 : a.tier === 'mid' ? 1 : 0])].slice(0, 3);
   }
   function bustMoves(a) {
-    const i = ((a.num || 0) + a.key.charCodeAt(0)) % FIG_BUST_ALTS.length;
+    const i = ((Number(a.num) || 0) + a.key.charCodeAt(0)) % FIG_BUST_ALTS.length;
     const moves = [GM.SIG_CEL[a.key], GM.ISIG[a.key], ...(GM.CELS[a.key] || [])].filter(k => FIG_BUST_MOVES.has(k));
     return [...new Set(moves.concat([FIG_BUST_ALTS[i], FIG_BUST_ALTS[(i + 3) % FIG_BUST_ALTS.length]]))].slice(0, 3);
   }
