@@ -7,6 +7,7 @@
     { name: '外线引力', players: ['booker', 'og', 'chet'] },
   ];
   const LEVEL = Object.freeze({ key: 'circuitOvr', min: 72, max: 94, base: 86 });
+  const RULES = Object.freeze({ target: 21, clock: 24, lead: 2 }); // 普通 3V3 的默认赛制。
   const ROLES = [
     { name: '持球手', note: '发起进攻、组织传切', stats: [['hnd', '控球'], ['three', '三分'], ['spd', '速度']], pos: /后卫/ },
     { name: '侧翼', note: '接球得分、追防补位', stats: [['three', '三分'], ['lay', '上篮'], ['def', '外防']], pos: /前锋|得分后卫|^后卫$/ },
@@ -16,20 +17,15 @@
   const SLOTS = ROLES.length;
   const stages = [
     { name: '铁网街口', team: '街坊联队', court: 'street', rivals: ['trejones', 'dosunmu', 'capela'],
-      style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。',
-      stamp: '穿针引线', challenge: '全队送出 1 次助攻', metric: 'assist', goal: 1, unit: '次助攻', target: 7, clock: 24, diff: 0 },
+      style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。', diff: 0 },
     { name: '彩绘广场', team: '底角电台', court: 'art', rivals: ['klay', 'drobinson', 'horford'],
-      style: '克莱和邓·罗宾逊都能接球投，霍福德也能拉到外线。', tip: '别从底角去夹击。先封接球后的出手，再收篮板。',
-      stamp: '静音电台', challenge: '让对手整场最多投进 1 记三分', metric: 'awayThree', ceiling: true, goal: 1, unit: '记对手三分', target: 9, clock: 24, diff: 0 },
+      style: '克莱和邓·罗宾逊都能接球投，霍福德也能拉到外线。', tip: '别从底角去夹击。先封接球后的出手，再收篮板。', diff: 0 },
     { name: '红砖仓库', team: '禁区重工', court: 'loft', rivals: ['white', 'zion', 'kessler'],
-      style: '锡安冲前场板，凯斯勒等在篮下封盖。', tip: '用挡拆把大个子带出禁区；他不跟，就在外面投。',
-      stamp: '拆墙高手', challenge: '全队投进 2 记三分', metric: 'three', goal: 2, unit: '记三分', target: 11, clock: 20, diff: 1 },
-    { name: '日落天台', team: '日落掩护队', court: 'rooftop', rivals: ['nash', 'rip', 'ad'], opening: [8, 10],
-      style: '纳什找顺下的浓眉，汉密尔顿在弱侧找中投。', tip: '落后两分仍有球权。先拿稳妥的两分，别把每球都当绝杀。',
-      stamp: '逆风接力', challenge: '开球后我方至少 2 人得分', metric: 'scorers', goal: 2, unit: '人得分', target: 13, clock: 18, diff: 1 },
+      style: '锡安冲前场板，凯斯勒等在篮下封盖。', tip: '用挡拆把大个子带出禁区；他不跟，就在外面投。', diff: 1 },
+    { name: '日落天台', team: '日落掩护队', court: 'rooftop', rivals: ['nash', 'rip', 'ad'],
+      style: '纳什找顺下的浓眉，汉密尔顿在弱侧找中投。', tip: '挡拆时留人守顺下，别从弱侧放掉中投手。', diff: 1 },
     { name: '冠军球馆', team: '王座三人组', court: 'arena', rivals: ['curry', 'lebron', 'shaq'],
-      style: '贴库里会让出突破，收缩又会漏射手；奥尼尔守着篮筐。', tip: '用掩护找库里的对位；詹姆斯一补，立刻找他漏掉的人。',
-      stamp: '三人成王', challenge: '我方三人全部得分', metric: 'scorers', goal: 3, unit: '人得分', target: 15, clock: 18, diff: 2 },
+      style: '贴库里会让出突破，收缩又会漏射手；奥尼尔守着篮筐。', tip: '用掩护找库里的对位；詹姆斯一补，立刻找他漏掉的人。', diff: 2 },
   ];
   // 其他档位就近换同类型球员，保留每站的首发风格和对手强度梯度。
   const RIVAL_STYLE = [
@@ -48,17 +44,15 @@
   PH.TUNE.reg([{ k: LEVEL.key, g: 'rules', cat: 'pace', sub: '街区之王', gm: '3v3', label: '街区之王 球员水平',
     note: '越大抽到的球员总评越高，五站对手也会变强；首次开包后锁定本届档位', v: LEVEL.base,
     min: LEVEL.min, max: LEVEL.max, wide: false, step: 1, mode: 'int' }]);
-  // 赛程比分和回合长度用同一套调参台；球员强度来自阵容和引擎已有的难度，没有关卡命中加成。
-  stages.forEach((s, i) => {
-    if (!s.opening) s.opening = [0, 0];
-    const rules = [['target', '目标分', '越大比赛通常越长，仍需领先两分', Math.max(...s.opening) + 2, 31],
-      ['clock', '回合秒数', '越大每次进攻可用的时间越长', 12, 30]];
-    for (const [field, label, note, min, max] of rules) {
-      const v = s[field], k = 'circuit' + (i + 1) + (field === 'target' ? 'Pts' : 'Sec');
-      PH.TUNE.reg([{ k, g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: s.name + ' ' + label, note, v, min, max, step: 1, mode: 'int', wide: false }]);
-      Object.defineProperty(s, field, { get: () => Math.min(max, Math.max(min, PH.TUNE.get(k))), enumerable: true });
-    }
-  });
+  // 保留旧配置的键和显示名；各站开球统一使用普通 3V3 的规则。
+  const oldRules = [[7, 24], [9, 24], [11, 20], [13, 18], [15, 18]];
+  PH.TUNE.reg(stages.flatMap((s, i) => [
+    ['Pts', '目标分', oldRules[i][0], i === 3 ? 12 : 2, 31],
+    ['Sec', '回合秒数', oldRules[i][1], 12, 30],
+  ].map(([key, label, v, min, max]) => ({
+    k: 'circuit' + (i + 1) + key, g: 'rules', cat: 'pace', sub: '时长与规则', gm: '3v3', label: s.name + ' ' + label,
+    note: '当前版本未使用，改了无效果', v, min, max, step: 1, mode: 'int', wide: false,
+  }))));
 
   const arch = (k) => PH.game?.ARCH[k];
   const eligible = (k, i) => !!arch(k) && ROLES[i].pos.test(arch(k).pos);
@@ -120,7 +114,7 @@
   const validSlot = (i) => count(i) && i < SLOTS;
   const validCrew = (x) => count(x) && x < LEGACY.length;
   const validRecord = (r) => r && count(r.stage) && r.stage < stages.length && typeof r.win === 'boolean' &&
-    typeof r.earned === 'boolean' && (!r.earned || r.win) && count(r.value) && Array.isArray(r.score) && r.score.length === 2 && r.score.every(count);
+    Array.isArray(r.score) && r.score.length === 2 && r.score.every(count);
   const fresh = (best = null, titles = 0, revision = 0) => ({ version: 2, revision, stage: 0, started: false,
     level: null, picks: ROLES.map(() => null), packs: ROLES.map(() => null), rivals: null, legacy: null,
     records: [], losses: stages.map(() => 0), last: null, best, titles });
@@ -128,8 +122,7 @@
     return r && (r.revision == null || count(r.revision)) && count(r.stage) && r.stage <= stages.length && typeof r.started === 'boolean' &&
       Array.isArray(r.records) && r.records.length === r.stage && r.records.every((v, i) => validRecord(v) && v.win && v.stage === i) &&
       Array.isArray(r.losses) && r.losses.length === stages.length && r.losses.every(count) && (r.last === null || validRecord(r.last)) &&
-      (r.started || !r.stage && !r.last && !r.losses.some(Boolean)) && count(r.titles) && (r.best === null || r.best &&
-        count(r.best.seals) && r.best.seals <= stages.length && count(r.best.losses));
+      (r.started || !r.stage && !r.last && !r.losses.some(Boolean)) && count(r.titles) && (r.best === null || r.best && count(r.best.losses));
   }
   const complete = (r) => r.picks.every(Boolean);
   const coins = (r) => r.packs.filter((p) => !p).length * Number(r.legacy == null);
@@ -201,34 +194,27 @@
     if (sync()) return null;
     const s = stages[run.stage];
     if (!s || !complete(run)) return null;
-    const target = s.target;
     if (!run.started) { run.started = true; if (!save()) return null; }
-    pending = { stage: run.stage, target, snapshot, revision: run.revision || 0 };
+    pending = { stage: run.stage, snapshot, revision: run.revision || 0 };
     return { mode: 't3', slots: run.picks.concat(matchRivals(run, run.stage)).map((arch, i) => ({ arch, role: i ? 'cpu' : 'human' })),
-      clock: s.clock, target, diff: s.diff, court: s.court, opening: s.opening.slice() };
+      clock: RULES.clock, target: RULES.target, diff: s.diff, court: s.court };
   }
-  function valueFor(metric, rows) {
-    const side = (metric === 'awayThree' ? rows.slice(3, 6) : rows.slice(0, 3));
-    const stat = (p, k) => count(p && p[k]) ? p[k] : 0;
-    return side.reduce((n, p) => n + (metric === 'assist' ? stat(p, 'ast') : metric === 'scorers' ? Number(stat(p, 'pts') > 0) : stat(p, 'tp')), 0);
-  }
-  function finish(winner, score, stats) {
+  function finish(winner, score) {
     if (!pending || ![0, 1].includes(winner) || !Array.isArray(score) || score.length !== 2 ||
-        !score.every(count) || score[winner] < pending.target || score[winner] - score[1 - winner] < 2 || !Array.isArray(stats) || stats.length !== 6) return null;
+        !score.every(count) || score[winner] < RULES.target || score[winner] - score[1 - winner] < RULES.lead) return null;
     sync();
     if (pending.snapshot !== snapshot || pending.revision !== (run.revision || 0) || pending.stage !== run.stage) { pending = null; return { conflict: true }; }
-    const i = pending.stage, s = stages[i], win = winner === 0, value = valueFor(s.metric, stats);
-    const result = { stage: i, win, score: score.slice(), earned: win && (s.ceiling ? value <= s.goal : value >= s.goal), value };
+    const i = pending.stage, win = winner === 0, result = { stage: i, win, score: score.slice() };
     pending = null; run.last = result;
     if (win) {
       run.records.push(result); run.stage++;
       if (run.stage === stages.length) {
-        const seals = run.records.filter((r) => r.earned).length, losses = run.losses.reduce((a, b) => a + b, 0);
+        const losses = run.losses.reduce((a, b) => a + b, 0);
         run.titles++;
-        if (!run.best || seals > run.best.seals || seals === run.best.seals && losses < run.best.losses) run.best = { ...team(run), seals, losses };
+        if (!run.best || losses < run.best.losses) run.best = { ...team(run), losses };
       }
     } else run.losses[i]++;
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { roles: ROLES, strength: LEVEL, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, complete, openPack, pick, reset, begin, finish };
+  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, complete, openPack, pick, reset, begin, finish };
 })();

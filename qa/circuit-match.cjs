@@ -1,4 +1,4 @@
-// 巡回赛第四站：真实 3V3 从 8:10 打到终场，录像、球员数据和战术队章各按自己的起点记账。
+// 巡回赛第四站：用与普通 3V3 相同的默认赛制，从 0:0 打到终场。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -18,37 +18,41 @@ for (const i of [2, 0, 1]) {
   assert.ok(circuit.openPack(i));
   assert.ok(circuit.pick(i, circuit.get().packs[i][0]));
 }
-for (let i = 0; i < 3; i++) { // 为残局准备一个已过前三站的存档。
+for (let i = 0; i < 3; i++) {
   const cfg = circuit.begin();
-  assert.ok(circuit.finish(0, [cfg.target, 0], Array.from({ length: 6 }, () => ({}))).win);
+  assert.ok(circuit.finish(0, [cfg.target, 0]).win);
 }
 const cfg = circuit.begin();
+T3.start({ slots: cfg.slots, local: 0, replay: false });
+const standard = { score: [...G.score], target: G.target, clock: T3.T.clock };
+T3.stop();
 T3.start({ ...cfg, local: 0, replay: false });
-assert.deepEqual([...G.score], [8, 10]);
+assert.deepEqual({ score: [...G.score], target: G.target, clock: T3.T.clock }, standard);
+assert.deepEqual(standard, { score: [0, 0], target: 21, clock: 24 });
 assert.equal(G.players.filter(p => p.ctrl === 'p1').length, 1);
 assert.deepEqual(Array.from(G.players.slice(0, 3), p => p.arch.key), Array.from(circuit.get().picks));
 assert.deepEqual(Array.from(G.players.slice(3), p => p.arch.key), [...circuit.stages[3].rivals]);
-assert.equal(G.off, 0, '落后方先攻');
+assert.equal(G.off, 0, '普通开球流程');
 assert.equal(G.stats.reduce((n, p) => n + (p.pts || 0), 0), 0);
 
 G.players[0].ctrl = 'cpu'; // 只在 VM 中交给引擎跑完整场；不制作假的投篮、比分或球员数据。
 for (let frame = 0; frame < 60 * 900 && G.phase !== 'over'; frame++) T3.tick(1 / 60, {});
 assert.equal(G.phase, 'over');
 assert.ok(G.tape.frames.length > 0);
-assert.deepEqual([...G.tape.frames[0].s.score], [8, 10], '录像首帧含开局比分');
+assert.deepEqual([...G.tape.frames[0].s.score], [0, 0], '录像首帧从零开始');
 for (const t of [0, 1]) {
   const pts = G.players.filter(p => p.tm === t).reduce((n, p) => n + (G.stats[p.id].pts || 0), 0);
-  assert.equal(pts, G.score[t] - cfg.opening[t], '球队技术统计只算本局');
+  assert.equal(pts, G.score[t], '球队技术统计只算本局');
 }
-const record = circuit.finish(G.winner, G.score, G.stats);
-assert.equal(record.value, G.stats.slice(0, 3).filter(s => s.pts > 0).length);
-assert.equal(record.earned, G.winner === 0 && record.value >= circuit.stages[3].goal);
+assert.ok(G.score[G.winner] >= 21 && G.score[G.winner] - G.score[1 - G.winner] >= 2);
+const record = circuit.finish(G.winner, G.score);
+assert.equal(record.win, G.winner === 0);
+assert.equal(circuit.get().stage, record.win ? 4 : 3);
 const before = JSON.stringify(circuit.get());
-assert.equal(circuit.finish(G.winner, G.score, G.stats), null);
+assert.equal(circuit.finish(G.winner, G.score), null);
 assert.equal(JSON.stringify(circuit.get()), before, '回放或重复渲染结算不再记一场');
 
 T3.stop();
-const { opening, ...free } = cfg;
-T3.start({ ...free, local: 0, replay: false });
+T3.start({ slots: cfg.slots, local: 0, replay: false });
 assert.deepEqual([...G.score], [0, 0], '随后打普通 3V3 从零开始');
-console.log('PASS: 8:10 开球 → ' + record.score.join(':') + ' 终场；录像、六人统计、战术队章和普通 3V3 均独立。');
+console.log('PASS: 第四站 0:0 开球 → ' + record.score.join(':') + ' 终场；比分、录像和技术统计一致。');

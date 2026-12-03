@@ -1,4 +1,4 @@
-// 街区之王：胜负与队章分开结算，重载从本站开球，重开保留冠军纪录。
+// 街区之王：每站用普通 3V3 的胜负规则，重开保留冠军纪录。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,7 +12,6 @@ function load(disk) {
   return ctx.PH;
 }
 const map = new Map(), disk = { getItem: k => map.get(k) || null, setItem: (k, v) => map.set(k, v) };
-const box = () => Array.from({ length: 6 }, () => ({ tp: 0, tpa: 0, pts: 0, ast: 0 }));
 let engine = load(disk), C = engine.circuit;
 const courts = new Set(['arena', ...engine.COURTS.list.map(s => s.id)]);
 const arch = engine.game.ARCH, picks = Array(3);
@@ -50,55 +49,54 @@ for (const [i, s] of C.stages.entries()) {
 let cfg = C.begin();
 assert.equal(cfg.slots.filter(p => p.role === 'human').length, 1);
 assert.equal(cfg.slots[0].arch, picks[0]);
-assert.equal(C.finish(0, [cfg.target, cfg.target - 1], box()), null, 'one point is not a win');
-let rows = box(); rows[0].ast = 3;
-assert.equal(C.finish(1, [2, cfg.target], rows).earned, false, 'no medal for a loss, even over the goal');
+assert.equal(C.finish(0, [20, 0]), null, 'a big lead below 21 is not a win');
+assert.equal(C.finish(0, [21, 20]), null, 'a one-point lead at 21 is not a win');
+assert.equal(C.finish(1, [20, 21]), null, 'same rule for the opponent');
+assert.equal(C.finish(1, [2, 21]).win, false);
 assert.equal(C.get().stage, 0); assert.equal(C.get().losses[0], 1);
-assert.equal(C.finish(1, [2, cfg.target], rows), null);
-C = load(disk).circuit;
+assert.equal(C.finish(1, [2, 21]), null);
+engine = load(disk); C = engine.circuit;
 assert.equal(C.get().last.win, false); assert.deepEqual([...C.get().picks], picks);
-cfg = C.begin();
-assert.equal(C.finish(0, [cfg.target, 0], box()).earned, false);
-assert.equal(C.get().stage, 1, 'no seal is needed to advance');
-C = load(disk).circuit; cfg = C.begin(); rows = box();
-rows[0].tp = 3; rows[0].tpa = 4;
-assert.equal(C.finish(0, [cfg.target, 0], rows).earned, true, 'denying all opponent attempts earns the perimeter seal');
-cfg = C.begin(); rows = box(); rows[0].tp = rows[2].tp = 1;
-assert.equal(C.finish(0, [cfg.target, 4], rows).earned, true, 'teammate makes count');
-cfg = C.begin(); assert.deepEqual(Array.from(cfg.opening), [8, 10]);
-rows = box(); rows[3].pts = 4; rows[1].pts = cfg.target - 8;
-assert.equal(C.finish(0, [cfg.target, 10], rows).earned, false, 'inherited points and the opposing team do not add scorers');
-cfg = C.begin(); rows = box(); rows[0].pts = 5; rows[1].pts = 6; rows[2].pts = 4;
-assert.equal(C.finish(0, [cfg.target, 9], rows).earned, true);
-assert.equal(C.finish(0, [cfg.target, 9], rows), null);
+engine.TUNE.load({ circuit1Pts: 7, circuit2Pts: 31, circuit3Sec: 12, circuit4Pts: 13, circuit4Sec: 18, circuit5Pts: 29 });
+for (const [i, s] of C.stages.entries()) {
+  cfg = C.begin();
+  assert.equal(cfg.target, 21, s.name);
+  assert.equal(cfg.clock, 24, 'legacy tuning does not change the rules');
+  assert.equal(cfg.opening, undefined, 'no preset points');
+  const score = i % 2 ? [23, 21] : [21, 19];
+  const r = C.finish(0, score);
+  assert.ok(r.win && r.stage === i, 'score alone can advance a station');
+  assert.deepEqual(Object.keys(r).sort(), ['score', 'stage', 'win']);
+  assert.deepEqual([...r.score], score);
+  assert.equal(C.finish(0, score), null, 'repeated settlement does not add a victory');
+}
 assert.equal(C.begin(), null); assert.equal(C.get().titles, 1);
-C = load(disk).circuit; assert.equal(C.get().best.seals, 3); assert.equal(C.get().records.length, 5);
+C = load(disk).circuit; assert.equal(C.get().best.losses, 1); assert.equal(C.get().records.length, 5);
 C.reset(); assert.equal(C.get().stage, 0); assert.equal(C.get().titles, 1); assert.deepEqual([...C.get().best.players], picks);
 assert.equal(C.coins(C.get()), 3);
 draw(C);
-cfg = C.begin(); C.finish(0, [cfg.target, 0], box()); cfg = C.begin();
-rows = box(); rows[3].tp = rows[4].tp = 1; rows[5].tpa = 9;
-assert.equal(C.finish(0, [cfg.target, 6], rows).earned, false, 'two makes break the perimeter cap regardless of misses');
+for (const _ of C.stages) { cfg = C.begin(); assert.ok(C.finish(0, [cfg.target, 15]).win); }
+assert.equal(C.get().best.losses, 0, 'best championship is based on fewest losses');
+assert.equal(C.get().titles, 2);
 const broken = load({ getItem: () => '{bad json', setItem() {} }).circuit;
 assert.equal(broken.get().stage, 0);
 const noDisk = load({ getItem() { throw Error('disabled'); }, setItem() { throw Error('disabled'); } }).circuit;
 draw(noDisk);
-cfg = noDisk.begin(); noDisk.finish(0, [cfg.target, 0], box());
+cfg = noDisk.begin(); noDisk.finish(0, [cfg.target, 0]);
 assert.equal(noDisk.get().stage, 1); assert.equal(noDisk.get().persistent, false);
-engine.TUNE.load({ circuit4Pts: 1, circuit4Sec: -5 });
-assert.ok(engine.circuit.stages[3].target > 10 && engine.circuit.stages[3].clock > 0, 'imported config cannot invalidate a chase');
 const legacyResult = { stage: 0, win: true, score: [7, 4], earned: true, value: 1 };
 map.set(C.storageKey, JSON.stringify({ version: 1, revision: 13, crew: 1, stage: 1, started: true,
   records: [legacyResult], losses: [0, 1, 0, 0, 0], last: legacyResult, best: { crew: 2, seals: 4, losses: 1 }, titles: 2 }));
 const old = load(disk).circuit, oldRun = old.get();
 assert.equal(oldRun.stage, 1);
 assert.deepEqual([...oldRun.picks], ['edwards', 'hart', 'mobley']);
-assert.equal(oldRun.records[0].earned, true);
+assert.deepEqual([...oldRun.records[0].score], [7, 4], 'legacy short games stay in the archive');
 assert.equal(oldRun.titles, 2);
 assert.equal(oldRun.best.name, '外线引力');
 cfg = old.begin();
 assert.deepEqual(Array.from(cfg.slots.slice(3), s => s.arch), ['klay', 'drobinson', 'horford']);
-assert.ok(old.finish(0, [cfg.target, 2], box()).win);
+assert.equal(cfg.target, 21, 'legacy saves resume with the new rules');
+assert.ok(old.finish(0, [cfg.target, 2]).win);
 assert.equal(load(disk).circuit.get().stage, 2);
 
 let tierSave = null;
@@ -125,4 +123,4 @@ assert.ok(D.reset() && D.setLevel(83));
 assert.equal(strength.TUNE.get(D.strength.key), 72, 'pre-run slider does not alter the active profile');
 assert.ok(D.openPack(0));
 assert.equal(D.get().level, 83);
-console.log('PASS: 15 unique offers, coins and reload, three picks and five opponents, strength tiers, legacy migration, championships and storage fallback');
+console.log('PASS: all stations use 21 / win by 2, score-only progression, draft persistence, legacy migration and championship records');

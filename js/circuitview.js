@@ -5,7 +5,6 @@
   const num = (n) => String(n + 1).padStart(2, '0');
   const mark = (i) => ['I', 'II', 'III', 'IV', 'V'][i];
   const colors = ['#74e7d0', '#88caff', '#ffac82', '#c6a7ff', '#ffdb76'];
-  const trim = ['#193a3d', '#223e56', '#513947', '#3e3455', '#514632'];
   const palettes = [
     ['#305364', '#df9981', '#ffc78b', '#466371', '#2d4857', '#253b49', '#456967', '#406567', '#759e90'],
     ['#385785', '#eb9b79', '#ffd486', '#557897', '#364b75', '#253c58', '#4c6e8a', '#41627c', '#8fadc3'],
@@ -17,7 +16,6 @@
   const data = () => PH.circuit;
   const rid = (k) => PH.game.ARCH[k];
   const result = (s, i) => s.records.find((r) => r.stage === i && r.win);
-  const stamps = (s) => s.records.filter((r) => r.win && r.earned).length;
   const score = (r) => r && Array.isArray(r.score) ? r.score.map((n) => esc(n)).join(' : ') : '—';
   const average = (keys) => Math.round(keys.reduce((n, k) => n + rid(k).ovr, 0) / keys.length);
   const icon = (name) => {
@@ -26,7 +24,6 @@
       crown: 'M1 4h2v2h2V5h1V3h1V1h2v2h1v2h1v1h2V4h2v7h-1v2H2v-2H1zm2 7v1h10v-1z',
       flag: 'M2 1h2v1h8v1h2v6h-2V8H4v6H2z',
       token: 'M5 0h6v2h3v3h2v6h-2v3h-3v2H5v-2H2v-3H0V5h2V2h3zm1 3v2H4v6h2v2h4v-2h2V5h-2V3zm1 3h2v4H7z',
-      stamp: 'M6 0h3v2h3v2h2v3h1v3h-3v3H9v2H6v-2H3v-3H1V6h2V3h3zm0 4v2H4v3h2v2h3V9h2V6H9V4z',
       check: 'M1 7h2v2h2v2h2V9h2V7h2V5h2V3h2v4h-2v2h-2v2H9v2H7v2H5v-2H3v-2H1z'
     };
     return '<svg aria-hidden="true" viewBox="0 0 16 16" class="cc-icon" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="' + paths[name] + '"/></svg>';
@@ -123,8 +120,8 @@
   }
   function route(s) {
     return '<nav class="cc-route" aria-label="五站赛程">' + data().stages.map((stage, i) => {
-      const r = result(s, i), state = i < s.stage ? 'clear' : i === s.stage ? 'now' : 'wait', label = state === 'clear' ? '已拿下' : state === 'now' ? '当前站' : '待挑战';
-      return '<button type="button" class="cc-stop" data-stop="' + i + '" data-state="' + state + '" data-picked="' + (!archive && index === i) + '" data-testid="circuit-stop-' + (i + 1) + '" aria-label="第' + (i + 1) + '站 ' + esc(stage.name) + '，' + label + '" aria-pressed="' + (!archive && index === i) + '"' + (state === 'now' ? ' aria-current="step"' : '') + ' style="--stop:' + colors[i] + '"><span class="cc-node">' + (state === 'clear' ? icon(r && r.earned ? 'stamp' : 'check') : i === 4 ? icon('crown') : num(i)) + '</span><span class="cc-stop-name">' + esc(stage.name) + '</span><small>' + label + '</small></button>';
+      const state = i < s.stage ? 'clear' : i === s.stage ? 'now' : 'wait', label = state === 'clear' ? '已拿下' : state === 'now' ? '当前站' : '待挑战';
+      return '<button type="button" class="cc-stop" data-stop="' + i + '" data-state="' + state + '" data-picked="' + (!archive && index === i) + '" data-testid="circuit-stop-' + (i + 1) + '" aria-label="第' + (i + 1) + '站 ' + esc(stage.name) + '，' + label + '" aria-pressed="' + (!archive && index === i) + '"' + (state === 'now' ? ' aria-current="step"' : '') + ' style="--stop:' + colors[i] + '"><span class="cc-node">' + (state === 'clear' ? icon('check') : i === 4 ? icon('crown') : num(i)) + '</span><span class="cc-stop-name">' + esc(stage.name) + '</span><small>' + label + '</small></button>';
     }).join('') + '</nav>';
   }
   // 未签满时空位由试阵球员补齐；签下的队员与实际对手都会进入六人热身。
@@ -153,7 +150,7 @@
   function lastLine(s) {
     if (!s.last) return '';
     const r = s.last, st = data().stages[r.stage];
-    return '<div class="cc-last" role="status"><b>' + (r.win ? '上站告捷' : '上场惜败') + '</b><span>' + esc(st.team) + '</span><strong>' + score(r) + '</strong><span>' + (r.win ? r.earned ? '队章点亮' : '胜场已记入' : '进度保留，可再挑战') + '</span></div>';
+    return '<div class="cc-last" role="status"><b>' + (r.win ? '上站告捷' : '上场失利') + '</b><span>' + esc(st.team) + '</span><strong>' + score(r) + '</strong><span>' + (r.win ? '胜场已记入' : '进度保留，可再挑战') + '</span></div>';
   }
   function header(s) {
     const drafting = !data().complete(s);
@@ -164,16 +161,19 @@
       '</p><div class="cc-count"><span>' + (drafting ? '组阵进度 <b>' + s.picks.filter(Boolean).length + ' / 3' : '巡回进度 <b>' + s.stage + ' / 5') +
       '</b></span><span class="cc-pips" aria-hidden="true" style="--cc-steps:' + pips.length + '">' + pips.join('') + '</span></div></div></header>';
   }
+  function matchRules() {
+    const r = data().rules;
+    return '<div class="cc-rules"><span><b>' + r.target + '</b> 分制</span><span>领先 ' + r.lead + ' 分胜</span></div>';
+  }
   function station(s) {
     const st = data().scout(s, index), now = s.stage === index, done = index < s.stage, r = result(s, index);
     const state = now ? '当前挑战' : done ? '已征服' : '赛前探路';
     const go = now ? (s.losses[index] ? '再战第 ' : '挑战第 ') + (index + 1) + ' 站' : s.stage === 5 ? '回到冠军档案' : '回到当前站';
     return '<div class="cc-grid"><section class="cc-map-col" aria-label="球场与赛程">' + warmup(s, index) +
-      '<div class="cc-field-caption"><div class="cc-court-text"><small>' + state + ' <i>/</i> 第 ' + (index + 1) + ' 站</small><h2>' + esc(st.name) + '</h2></div><div class="cc-rules"><span>先到 <b>' + st.target + '</b> 分</span><span>领先 <b>2</b> 分胜</span><span>进攻 <b>' + st.clock + '</b> 秒</span></div></div>' +
-      (st.opening && st.opening[0] < st.opening[1] ? '<div class="cc-comeback"><b>' + st.opening[0] + ' : ' + st.opening[1] + ' 落后开球</b><span>蓝队先攻 · 起始比分不计队章</span></div>' : '') + route(s) + '</section>' +
+      '<div class="cc-field-caption"><div class="cc-court-text"><small>' + state + ' <i>/</i> 第 ' + (index + 1) + ' 站</small><h2>' + esc(st.name) + '</h2></div>' +
+      matchRules() + '</div>' + route(s) + '</section>' +
       '<section class="cc-report" aria-label="对手情报"><small class="cc-kicker"><i></i> SCOUT REPORT <span>/</span> 对手情报</small><div class="cc-opp-head"><h2>' + esc(st.team) + '</h2><span class="cc-seal" aria-hidden="true">' + mark(index) + '</span></div><div class="cc-rivals">' + players(st.rivals, true) + '</div>' +
       '<dl class="cc-notes"><div><dt>威胁</dt><dd>' + esc(st.style) + '</dd></div><div><dt>破解</dt><dd>' + esc(st.tip) + '</dd></div></dl>' + chalkboard(index) +
-      '<div class="cc-challenge">' + icon('stamp') + '<div><small>' + esc(st.stamp) + (r ? r.earned ? ' · 已点亮' : ' · 未点亮' : ' · 可选队章') + '</small><span>' + esc(st.challenge) + (r ? st.ceiling ? '（对手进 ' + r.value + ' 记 · 上限 ' + st.goal + '）' : '（' + r.value + ' / ' + st.goal + '）' : '') + '</span></div></div>' +
       '<button class="' + (now ? 'primary ' : '') + 'cc-go" data-cc-main data-testid="circuit-go" data-action="' + (now ? 'play' : 'current') + '"><span>' + go + '</span><span aria-hidden="true">→</span></button>' +
       (!now ? '<small class="cc-availability">' + (done ? '本站战绩 ' + score(r) : '拿下前一站后开放') + '</small>' : '') + '</section></div>';
   }
@@ -211,24 +211,24 @@
       (s.level == null ? '<input id="cc-ovr" type="range" min="' + level.min + '" max="' + level.max + '" step="1" value="' + current + '" aria-describedby="cc-ovr-help" data-draft-level>' : '') +
       '<small id="cc-ovr-help">' + (s.level == null ? '影响卡池和五站对手。翻开第一包后锁定。' : '已锁定 · ' + (s.persistent ? '卡包与进度保存在本机。' : '卡包与进度仅在此页面保留。')) + '</small></div></section>' +
       '<section class="cc-map-col cc-draft-preview" aria-label="首站热身预览">' + warmup(s, 0) + '<div class="cc-field-caption"><div class="cc-court-text"><small>首站 / ' + esc(st.team) +
-      ' · ' + average(st.rivals) + ' OVR</small><h2>' + esc(st.name) + '</h2></div></div><div class="cc-rivals">' + players(st.rivals, true) + '</div></section></div>';
+      ' · ' + average(st.rivals) + ' OVR</small><h2>' + esc(st.name) + '</h2></div>' + matchRules() + '</div><div class="cc-rivals">' + players(st.rivals, true) + '</div></section></div>';
   }
   function trophy(s) {
     const team = data().team(s), misses = s.losses.reduce((a, b) => a + b, 0);
     return '<section class="cc-grid cc-trophy"><div class="cc-map-col">' + warmup(s, 4) + '<div class="cc-field-caption"><div class="cc-court-text"><small>CHAMPIONS / 冠军档案</small><h2>五站称王</h2></div><p class="cc-trophy-team">' + icon('crown') + '<span>' + esc(team.name) + '</span></p></div>' + route(s) + '</div>' +
-      '<section class="cc-report cc-archive" aria-label="本届战绩"><small class="cc-kicker"><i></i> TOUR RECORD <span>/</span> 本届战绩</small><div class="cc-opp-head"><h2>冠军成绩册</h2><span class="cc-seal" aria-hidden="true">V</span></div><div class="cc-trophy-stats"><span>征服球场 <b>5 / 5</b></span><span>战术队章 <b>' + stamps(s) + ' / 5</b></span><span>本届战绩 <b>5 胜 ' + misses + ' 负</b></span></div>' +
-      '<ol class="cc-records">' + data().stages.map((st, i) => { const r = result(s, i); return '<li><small>' + num(i) + '</small><div><b>' + esc(st.team) + '</b><span data-earned="' + !!(r && r.earned) + '" aria-label="' + (r && r.earned ? '已点亮' : '未点亮') + esc(st.stamp) + '">' + (r && r.earned ? '◆ ' : '◇ ') + esc(st.stamp) + '</span></div><strong>' + score(r) + '</strong></li>'; }).join('') + '</ol></section></section>';
+      '<section class="cc-report cc-archive" aria-label="本届战绩"><small class="cc-kicker"><i></i> TOUR RECORD <span>/</span> 本届战绩</small><div class="cc-opp-head"><h2>冠军成绩册</h2><span class="cc-seal" aria-hidden="true">V</span></div><div class="cc-trophy-stats"><span>征服球场 <b>5 / 5</b></span><span>本届战绩 <b>5 胜 ' + misses + ' 负</b></span></div>' +
+      '<ol class="cc-records">' + data().stages.map((st, i) => '<li><small>' + num(i) + '</small><b>' + esc(st.team) + '</b><strong>' + score(result(s, i)) + '</strong></li>').join('') + '</ol></section></section>';
   }
   function resetLine(s) {
-    const best = s.best ? '<span class="cc-best">历届 <b>' + s.titles + ' 冠</b> · 单届最佳 <b>' + s.best.seals + ' / 5 章</b></span>' : '';
+    const best = s.best ? '<span class="cc-best">历届 <b>' + s.titles + ' 冠</b> · 最佳夺冠 <b>5 胜 ' + s.best.losses + ' 负</b></span>' : '';
     const saved = s.persistent === false ? '仅在本次打开保留' : '已在本机保存';
     if (!data().complete(s)) return best || s.persistent === false ? '<div class="cc-reset">' + best + (s.persistent === false ? '<span>选秀进度' + saved + '</span>' : '') + '</div>' : '';
-    return confirmReset ? '<div class="cc-reset-confirm" role="group" aria-label="确认重开巡回赛"><span>重新出发会清除本届阵容、比分和队章，并发放 3 枚新代币。</span><button data-reset-cancel>保留本届</button><button data-reset-yes data-testid="circuit-reset-yes">确认重开</button></div>' :
+    return confirmReset ? '<div class="cc-reset-confirm" role="group" aria-label="确认重开巡回赛"><span>重新出发会清除本届阵容和战绩，并发放 3 枚新代币。</span><button data-reset-cancel>保留本届</button><button data-reset-yes data-testid="circuit-reset-yes">确认重开</button></div>' :
       '<div class="cc-reset">' + best + '<span>' + (s.stage === 5 ? '本届冠军档案' : '赛程进度') + saved + '</span><button data-reset' + (archive ? ' data-cc-main' : '') + ' data-testid="circuit-reset">' + (s.stage === 5 ? '开启新一届' : '重新组队开赛') + ' ↗</button></div>';
   }
   function render(focus, fromPad) {
     const s = data().get(), drafting = !data().complete(s), n = drafting ? 0 : archive ? 4 : index;
-    root.style.setProperty('--cc-accent', colors[n]); root.style.setProperty('--cc-tint', trim[n]);
+    root.style.setProperty('--cc-accent', colors[n]);
     root.dataset.phase = drafting ? 'draft' : 'tour';
     root.innerHTML = header(s) + (drafting ? draft(s) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s);
     postcard(root.querySelector('.cc-art'), n, data().stages[n].court);

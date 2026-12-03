@@ -978,7 +978,7 @@
   }
   function settleCircuit() {
     const m = circuitMatch;
-    if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score, G.stats);
+    if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score);
     return m && m.result;
   }
   function circuitRoute() { toMenu(); PH.frontend.openCircuit(); }
@@ -995,14 +995,9 @@
     $('over').classList.add('circuit-result'); $('over').classList.toggle('circuit-champ', champ);
     $('over-title').textContent = champ ? '街区之王' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
     if (champ) $('over-title').style.color = 'var(--gold)';
-    const reached = s.ceiling ? r.value <= s.goal : r.value >= s.goal;
-    const stamp = '「' + s.stamp + '」' + (r.earned ? '点亮' : !r.win && reached ? '达标，赢球可领' : '未点亮');
-    const count = s.ceiling ? '对手三分命中 ' + r.value + ' 记 · 上限 ' + s.goal + ' 记' : r.value + ' / ' + s.goal + ' ' + s.unit;
-    const next = champ ? '五站全部攻克' : r.win ? '下一站：' + C.stages[i + 1].name : s.tip;
-    const opener = m.config.opening.some(Boolean) ? ' <small>' + m.config.opening.join(':') + ' 开球 · 数据从开球起算</small>' : '';
+    const next = champ ? '五站全部攻克' : r.win ? '下一站：' + C.stages[i + 1].name : '阵容和进度保留，可在本站再战。';
     const recap = $('over-king');
-    recap.innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">' + escH(m.team) + ' 对 ' + escH(s.team) + opener + '</span>' +
-      '<span class="cr-stamp ' + (r.earned ? 'earned' : 'missed') + '"><b>' + escH(stamp) + '</b> · ' + escH(count) + '</span>' +
+    recap.innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">' + escH(m.team) + ' 对 ' + escH(s.team) + '</span>' +
       '<span class="cr-next">' + escH(next) + '</span></div>';
     show('over-king', true);
     $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往下一站' : '返回路线再战';

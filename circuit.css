@@ -51,8 +51,6 @@
 .cc-rules span { white-space:nowrap; }
 .cc-rules span + span { border-left:1px solid #49616d; margin-left:clamp(6px,.8vw,16px); padding-left:clamp(6px,.8vw,16px); }
 .cc-rules b { color:var(--cc-paper); }
-.cc-comeback { display:flex; align-items:center; gap:8px; flex-wrap:wrap; padding:4px 12px; background:#3d3044; color:#ebd7e5; }
-.cc-comeback b { color:#ffdb8e; }
 .cc-icon { display:inline-block; width:16px; height:16px; flex:none; vertical-align:middle; }
 .cc-route { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); padding:clamp(6px,1.15vh,18px) 5px; border-top:1px solid var(--cc-rule); background:#132330; }
 #circuit-board .cc-stop { position:relative; display:flex; flex-direction:column; align-items:center; min-width:0; gap:3px; padding:3px 1px; border:1px solid transparent; background:transparent; color:#c3cfd5; }
@@ -87,12 +85,7 @@
 .cc-notes dt { color:#ffbca3; white-space:nowrap; }
 .cc-notes > div + div dt { color:var(--cc-accent); }
 .cc-notes dd { margin:0; color:#f0ecdf; }
-.cc-challenge { display:flex; align-items:center; gap:10px; margin-top:auto; padding:clamp(7px,1.15vh,18px) clamp(8px,1vw,24px); background:var(--cc-tint); border-left:3px solid var(--cc-accent); }
-.cc-challenge > .cc-icon { width:21px; height:21px; color:var(--cc-accent); }
-.cc-challenge > div { display:flex; flex-direction:column; gap:2px; }
-.cc-challenge small { color:var(--cc-accent); }
-.cc-challenge span { color:var(--cc-paper); }
-#circuit-board .cc-go { display:flex; justify-content:space-between; align-items:center; min-height:46px; margin-top:clamp(8px,1.2vh,18px); padding:7px 14px; border:1px solid #647d88; background:#253c49; color:var(--cc-paper); font:24px/1.12 var(--font); }
+#circuit-board .cc-go { display:flex; justify-content:space-between; align-items:center; min-height:46px; margin-top:auto; padding:7px 14px; border:1px solid #647d88; background:#253c49; color:var(--cc-paper); font:24px/1.12 var(--font); }
 #circuit-board .cc-go.primary { border-color:var(--cc-accent); background:var(--cc-accent); color:#11242a; }
 #circuit-board .cc-go:is(:hover,:focus-visible,.pf) { filter:brightness(1.09); }
 .cc-availability { margin-top:4px; color:#c4cfd0; }
@@ -136,14 +129,11 @@
 #circuit-board [data-reset-yes] { color:#ffcebd; border-color:#985f51; }
 .cc-trophy-team { display:flex; align-items:center; gap:8px; color:var(--cc-accent); font:24px/1.2 var(--font); }
 .cc-trophy-team .cc-icon { width:24px; height:24px; }
-.cc-trophy-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; padding-block:12px; border-block:1px solid var(--cc-rule); color:var(--cc-muted); }
+.cc-trophy-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; padding-block:12px; border-block:1px solid var(--cc-rule); color:var(--cc-muted); }
 .cc-trophy-stats b { display:block; color:var(--cc-accent); }
 .cc-records { flex:1; display:grid; grid-template-rows:repeat(5,1fr); list-style:none; }
 .cc-records li { display:grid; grid-template-columns:25px minmax(0,1fr) auto; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid var(--cc-rule); }
 .cc-records li small { color:var(--cc-muted); }
-.cc-records li b,.cc-records li span { display:block; }
-.cc-records li span { font:12px/1.4 var(--font); color:var(--cc-muted); }
-.cc-records li span[data-earned=true] { color:#ffe19a; }
 .cc-records li strong { color:var(--cc-accent); font:24px/1 var(--font); }
 
 /* 选秀台：位置和代币置顶，下面只翻当前一包。球员和参赛球场沿用实机像素资产。 */
@@ -230,14 +220,11 @@
   .cc-draft-preview .cc-rivals .cc-player { flex-direction:column; align-items:flex-start; }
 }
 
-/* 延用比赛的结算面板与按键；赛事层只呈现本场、队章和下一站。 */
+/* 延用比赛的结算面板与按键；赛事层只呈现本场与下一站。 */
 #over.circuit-result .panel { border-color:#3a696a; box-shadow:0 0 0 2px #172c38,5px 5px #070d17; }
 #over.circuit-result #over-king { width:100%; margin:6px auto; }
 #over.circuit-result .circuit-recap { display:grid; gap:5px; color:#e4ebdc; background:#172d36; border-left:3px solid #74e7d0; padding:8px 12px; font:12px/1.5 var(--font); text-align:left; }
-#over.circuit-result .cr-stamp b { color:inherit; }
 .circuit-recap .cr-match { color:#e3edec; }
-.circuit-recap .cr-stamp.earned { color:#ffe39b; }
-.circuit-recap .cr-stamp.missed { color:#bfccd3; }
 .circuit-recap .cr-next { color:#93e3d6; }
 #over.circuit-champ .circuit-recap { background:#322f29; border-color:#ffdb76; }
 #over.circuit-champ .cr-next { color:#ffe39b; }
@@ -256,7 +243,7 @@
   .cc-head h1 { font-size:72px; }
   .cc-court-text h2 { font-size:48px; }
   .cc-crew-title h3,.cc-count b { font-size:36px; }
-  .cc-stop-name,.cc-own-players .cc-player b,.cc-rivals .cc-player b,.cc-notes dd,.cc-challenge span,.cc-trophy-stats b,.cc-records li b { font-size:24px; }
+  .cc-stop-name,.cc-own-players .cc-player b,.cc-rivals .cc-player b,.cc-notes dd,.cc-trophy-stats b,.cc-records li b { font-size:24px; }
   .cc-notes dd { line-height:1.42; }
   .cc-notes > div { grid-template-columns:minmax(0,1fr); gap:2px; }
   #circuit-board .cc-go { min-height:64px; font-size:36px; }
