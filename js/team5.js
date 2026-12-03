@@ -753,6 +753,7 @@
   function setCtl(p, why) {
     if (!p || T.hum < 0 || p.tm !== T.hum) return;
     if (T.ctl === p) return;
+    T.padX = {};   // 新的人控球员不继承上一位的投篮 / 终结判定
     if (T.ctl) { T.ctl.ctrl = 'cpu'; T.ctl.ring = false; T.ctl.charge = false; }
     T.ctl = p; p.ctrl = 'p1'; p.ring = true; p.ai.om = null;
     if (why === 'manual') T.cnt.switches++; else if (why === 'icon') T.cnt.iconS++; else if (why === 'auto') T.cnt.autoSw++;
@@ -817,7 +818,7 @@
   // ---------- 死球 / 发球 ----------
   function deadBall(next, kind, bx, by) {
     const w = toW(bx || 0, by || 0);
-    T.phase = 'dead'; T.phaseT = 0; G.phase = 'dead'; T.lgUsed = false; T.lgB = null; T.pick = null; T.dbl = null; T.help = null; T.aDown = T.yDown = null;
+    T.phase = 'dead'; T.phaseT = 0; G.phase = 'dead'; T.pick = null; T.dbl = null; T.help = null; T.aDown = T.yDown = null;
     if (kind !== 'made') dropBall(); else { const h = holder(); if (h) h.hasBall = false; T.ps = null; G.ball.dead = true; }
     setOff(next); assignMarks(); T.trans = false; defNew(true);
     subs();
@@ -1550,8 +1551,7 @@
           else if (c.k === 'pass' && !E.A) { qPass(p, null, 'chest', false, L); return o; }
         }
       }
-      // 2K：RT + X 突破中 = 扣篮（1V1 的扣篮键 a2）
-      if (X && R.RT && dHoop(p) < 6.5 && p.speed > 2.5) { o.a2 = true; o.a1 = false; }
+      o.padFin = X && R.RT;
       p.f5.rsOn = rsM >= 0.5 || !!p.f5.rsOn && rsM >= 0.3;   // 回差：推过 0.5 才算推，回到 0.3 以下才算松
       if (p.f5.rsOn) { o.a3 = o.rs = true; o.dx = RS.x / rsM; o.dy = RS.y / rsM; o.rsM = rsM; }
       if (R.hesi) o.a3 = o.hesi = true;
@@ -1638,13 +1638,13 @@
 
   // ---------- 电脑：进攻 ----------
   // V3.9l 不踩线：电脑控制的进攻球员（持球 / 无球）活球时不会自己走出界——招式、退运、迎球都被边线 / 底线挡住，贴着线滑。
-  // 例外（真出界）：传偏了、接球人伸手够（reach）后 0.6 秒内；或者被两人包夹逼在线边。用户控制的人不管。
+  // 传偏后伸手够球、被两人包夹仍可能出界；人控球员用共用的贴线缓冲。
   const LX = 7.45, LY = 13.85;
   function lineGuard() {
     if (T.phase !== 'live') return;
     for (const p of offs()) {
       if (p.z > 0.1) continue;
-      if (p === T.ctl && T.hum >= 0) { userGuard(p); continue; }
+      if (p === T.ctl && T.hum >= 0) continue;
       if (p.hasBall) {
         const c = p.f5.ck, P = T.lastPass;
         if (c && c.k === 'reach' && T.time - c.t < 0.6 && P && P.to === p && (P.er || 0) > 0.3) continue;
@@ -1653,31 +1653,6 @@
       if (Math.abs(p.x) > LX) { p.x = Math.sign(p.x) * LX; if (p.vx * p.x > 0) p.vx = 0; T.cnt.lg = (T.cnt.lg || 0) + 1; }
       if (Math.abs(p.y) > LY) { p.y = Math.sign(p.y) * LY; if (p.vy * p.y > 0) p.vy = 0; T.cnt.lg = (T.cnt.lg || 0) + 1; }
     }
-  }
-  function clampIn(p) {
-    let hit = false;
-    if (Math.abs(p.x) > LX) { p.x = Math.sign(p.x) * LX; if (p.vx * p.x > 0) p.vx = 0; hit = true; }
-    if (Math.abs(p.y) > LY) { p.y = Math.sign(p.y) * LY; if (p.vy * p.y > 0) p.vy = 0; hit = true; }
-    return hit;
-  }
-  // V3.9m 用户控制的人的出界保护（2K 空气墙）：
-  // ① 传球飞向他 / 接球后 0.5 秒内 / 接球动作没做完 → 位置钳在界内（底线、边线都算）
-  // ② 之后持球主动往线外走：每回合一次，到线前（0.35 米内）停顿约 0.3 秒；再推就真出界
-  function userGuard(p) {
-    const c = p.f5.ck, catching = (T.ps && T.ps.to === p) || (p.hasBall && (T.time - (p.catchT || -9) < 0.5 || (c && CATCH[c.k] && T.time - c.t < CATCH[c.k].dur)));
-    if (catching) { if (clampIn(p)) T.cnt.lgU = (T.cnt.lgU || 0) + 1; return; }
-    if (!p.hasBall) return;
-    if (T.lgPoss !== T.cnt.poss) { T.lgPoss = T.cnt.poss; T.lgB = null; T.lgUsed = false; }
-    const B = T.lgB;
-    if (B && B.p === p && T.time < B.until) {
-      const ex = 7.62 - 0.3, ey = 14 - 0.3;
-      if (Math.abs(p.x) > ex) { p.x = Math.sign(p.x) * ex; if (p.vx * p.x > 0) p.vx = 0; }
-      if (Math.abs(p.y) > ey) { p.y = Math.sign(p.y) * ey; if (p.vy * p.y > 0) p.vy = 0; }
-      return;
-    }
-    if (T.lgUsed) return;
-    const nx = Math.abs(p.x) > 7.62 - 0.35 && p.vx * p.x > 0.02, ny = Math.abs(p.y) > 14 - 0.35 && p.vy * p.y > 0.02;
-    if (nx || ny) { T.lgUsed = true; T.lgB = { p: p, until: T.time + 0.3 }; T.cnt.lgB = (T.cnt.lgB || 0) + 1; if (nx) p.vx *= 0.1; if (ny) p.vy *= 0.1; }
   }
   // 摇杆方向贴线时去掉朝外的分量（1.4 米内开始收）
   function lineStick(p, o) {
@@ -2606,7 +2581,7 @@
       }
       if (T.help && (T.time > T.help.until || !h)) T.help = null;
       // 持球出界
-      if (h && h.z < 0.1 && (Math.abs(h.x) > 7.6 || Math.abs(h.y) > 14.1)) { G.stats[h.id].tov++; T.cnt.tov++; T.cnt.oob++; flt('出界', h, '#ff6b6b'); A5.sfx('whistle'); deadBall(1 - G.off, 'side', h.x, h.y); return; }
+      if (h && h.z < 0.1 && A5.outsideCourt(h)) { G.stats[h.id].tov++; T.cnt.tov++; T.cnt.oob++; flt('出界', h, '#ff6b6b'); A5.sfx('whistle'); deadBall(1 - G.off, 'side', h.x, h.y); return; }
       if (G.shotClock <= 0 && b.state !== 'shot' && T.gclock > 0) {
         T.cnt.viol++; T.cnt.tov++; const who = h || G.players[b.lastTouch]; if (who && who.tm === G.off) G.stats[who.id].tov++;
         A5.sfx('buzzer'); flt('24秒违例', who || offs()[0], '#ff6b6b'); deadBall(1 - G.off, 'side', b.x, b.y); return;
@@ -2679,12 +2654,16 @@
     if (T.phase === 'live' || T.phase === 'inb') { defTick(); playTick(); assignOpps(); }
     T.passTgt = null;
     const ctl0 = T.ctl;   // V4.1 本帧开头快照控制人：传球当帧切到接球人时，接球人不会再用同一个按键边沿跑一遍 humanInp
-    const inps = ps().map((p) => (p === ctl0 && T.hum >= 0 && T.phase !== 'over' && T.phase !== 'qbreak' && !(T.phase === 'dead' && T.next && T.next.by === p) ? humanInp(p) : cpuInp(p, dt)));   // V3.9l 死球时发球人（哪怕是用户正控制的人）自动走去捡球 / 发球点
+    const inps = ps().map((p) => {
+      // 死球时发球人（哪怕是用户正控制的人）自动走去捡球 / 发球点
+      if (p !== ctl0 || T.hum < 0 || T.phase === 'over' || T.phase === 'qbreak' || (T.phase === 'dead' && T.next && T.next.by === p)) return cpuInp(p, dt);
+      return PH.game.padHold(T.padX, p, humanInp(p));
+    });
     if (T.phase !== 'live' && T.phase !== 'inb') T.icon = false;
     // V3.9h 死球 / 发球阶段不瞬移：身体碰撞的分离推挤也限制在跑速以内（每帧位移 ≤ 9.5 米/秒 × dt）
     const dz = T.phase === 'dead' || T.phase === 'inb', p0 = dz ? ps().map((p) => [p.x, p.y]) : null;
     if (T.phase === 'live') dblC();
-    const ok = A5.step(inps, dt);
+    const ok = A5.step(inps, dt, T.ps?.to, T.phase === 'inb' ? T.inb?.by : null);
     if (T.phase !== 'over') dblPost();
     lineGuard();
     if (p0) { const cap = 9.5 * dt; ps().forEach((p, i) => { const dx = p.x - p0[i][0], dy = p.y - p0[i][1], l = hyp(dx, dy); if (l > cap) { p.x = p0[i][0] + dx / l * cap; p.y = p0[i][1] + dy / l * cap; } }); }

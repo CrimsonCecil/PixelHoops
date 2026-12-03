@@ -176,7 +176,8 @@
     T.missedPass = null;
     T.acquired = G.time; T.pass = null; T.lastPass = null;
     if (change) { clearPick(); matchups(); T.handoff = T.giveGo = T.shootCall = T.dbl = null; }
-    p.ai.hold = false; p.ai.su = null;
+    p.ai.hold = false; p.ai.su = null; p.ai.deadReadAt = null;
+    p.rebBoxHeld = !!(wasShot && p.ctrl !== 'cpu' && T.inputs[p.id]?.k3?.LT);
     if (change || from?.tm === p.tm || !p.m3?.on) planModes(p, change ? null : from && from.tm === p.tm ? from : null);
     if (p.ctrl !== 'cpu') { const input = T.inputs && T.inputs[p.id]; if (input) Object.assign(p.prev, { a1: input.a1, a2: input.a2, a3: input.a3 }); }
     if (wasShot && p.ctrl !== 'cpu') p.prev.a1 = p.prev.a2 = true;
@@ -543,6 +544,7 @@
   }
   // 电脑持球不自己踩线：按 0.25 秒后的落点看，快到边线 / 底线 / 中线就往回带，招式也不朝线外做（和 1V1 电脑同一套留白）
   function keepIn(p, o) {
+    if (p.gather && p.dribDead) return o;   // 已经收球，避边不能替持球人拖动中枢脚
     const x = p.x + (p.vx || 0) * 0.25, y = p.y + (p.vy || 0) * 0.25;
     const ox = x > 6.6 ? -1 : x < -6.6 ? 1 : 0, oy = y > 13 ? -1 : y < 0.9 ? 1 : 0;
     if (!ox && !oy) return o;
@@ -949,8 +951,35 @@
     // 弱侧兜长篮板，同时保留和外线对位人的距离。
     return m && !m.off ? go(p, m.x * 0.75 + b.x * 0.15, m.y * 0.75 + spot.y * 0.25, false) : A.zeroInp();
   }
+  // 运过球再收球：每次持球只判断一次是否记得已经停球。误判时短暂沿用原战术，
+  // 真执行了违例动作才会失误；认清后只能原地投或传，未出线时必须传。
+  function stoppedInput(p) {
+    const K = GM.K, ai = p.ai, o = A.zeroInp();
+    if (ai.deadReadAt == null) {
+      const miss = K.t3DeadRisk * (1 - p.tendency.iq) ** 2;
+      ai.deadReadAt = G.time + (A.rnd() < miss ? K.aiGaHold + orgReact(p) : 0);
+    }
+    if (G.time < ai.deadReadAt) return null;
+    if (p.action) return o;   // 等试探步收脚，不能把下一招提前排进运球缓冲
+    const urgent = T.clock && G.shotClock <= 1.4;
+    if (!urgent && answerCall(p)) return o;
+    const shoot = !G.needClear && (urgent || T.shootCall?.h === p && T.shootCall.until > G.time ||
+      (GM.distHoop(p) < 2.7 ? gapSoon(p) > K.t3JpOpen : jumpWindow(p, false)));
+    if (!shoot) {
+      const best = target(p);
+      if (best.p && send(p, best.p, best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest')) return o;
+    }
+    if (!G.needClear && !p.prev.a1) {
+      ai.fakeNext = false; o.a1 = true;
+      if (T.shootCall?.h === p) T.shootCall = null;
+    }
+    return o;
+  }
   function cpu(p, h, dt) {
     if (G.phase !== 'live') return A.zeroInp();
+    if (p === h && p.gather && p.dribDead && (!p.action || p.action.kind === 'jab') && !p.stun && p.z <= 0.05) {
+      const o = stoppedInput(p); if (o) return o;
+    }
     if (T.board) return reboundInput(p, dt);
     if (T.handoff?.to === p) return go(p, T.handoff.h.x, T.handoff.h.y, true);
     if (T.pass?.to === p && T.pass.sx != null) return go(p, T.pass.sx, T.pass.sy, true);   // 接高吊：跑到落点
@@ -1121,6 +1150,8 @@
     if (p.hasBall || G.off !== p.tm) s.scrB = false;   // 防守卡位 / 持球时就按住的 B 不算无球掩护：传球出手后得重新按
     if (p.hasBall) {
       s.cT = null;
+      // 卡位和背打共用 LT。摘板时一直按着的 LT 不算新按背打；左摇杆照常起步。
+      if (p.rebBoxHeld) { if (k.LT) o.post = false; else p.rebBoxHeld = false; }
       if (k.RB) {
         o.a1 = false; s.aT = s.bT = s.yT = null;
         const mates = teams(p.tm).filter((q) => q !== p && !q.off);
@@ -1268,7 +1299,7 @@
       if (p.ctrl !== 'cpu') o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt)) return;
+    }), dt, T.pass?.to)) return;
     A.trackReplay();
     if (G.replay) return;
     if (G.phase === 'check' || G.phase === 'dead') {
@@ -1293,7 +1324,7 @@
       if (y !== c.y) { c.y = y; c.vy = 0; }
     }
     if (ballCarrier && !shooting(ballCarrier)) {
-      if (Math.abs(ballCarrier.x) > 7.5 || ballCarrier.y < 0 || ballCarrier.y > 14) { lost(ballCarrier, '踩线出界'); return; }
+      if (A.outsideCourt(ballCarrier)) { lost(ballCarrier, '踩线出界'); return; }
       if (G.needClear && arc(ballCarrier.x, ballCarrier.y)) { G.needClear = false; G.illId = -1; G.clearOk = G.time; A.float('可以进攻', ballCarrier, '#7dff8a', 1); }
     }
     if (T.clock) {

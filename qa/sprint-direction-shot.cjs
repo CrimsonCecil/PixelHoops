@@ -1,0 +1,98 @@
+// 加速 + 投篮：从键盘 / 手柄经过各模式真实输入，检查动作、蓄力和松手。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const dt = 1 / 60;
+const modules = ['tune', 'render', 'input', 'roster', 'measurements', 'r2k', 'r5', 'game', 'b5', 'team5', 'team3'];
+const scripts = modules.map(n => new vm.Script(fs.readFileSync(path.join(__dirname, '../js', n + '.js'), 'utf8'), { filename: n + '.js' }));
+const profile = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {};
+
+function court(mode, device) {
+  const events = {};
+  const pad = { index: 0, connected: true, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
+  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {}, addEventListener(k, f) { events[k] = f; },
+    navigator: { getGamepads: () => device === 'pad' ? [pad] : [] } });
+  ctx.window = ctx;
+  for (const s of scripts) s.runInContext(ctx);
+  const { game, input, render, T3, T5, TUNE } = ctx.PH;
+  TUNE.load(profile);
+  game.seed(13);
+  let p;
+  if (mode === '3V3') {
+    const slots = ['shead', 'pgeorge', 'mobley', 'merrill', 'graves', 'landale'].map((arch, i) => ({ arch, role: i === 1 ? 'human' : 'cpu' }));
+    T3.start({ slots, local: 1, replay: false });
+    p = game.G.players[1];
+  } else if (mode === '5V5') {
+    T5.start({ home: 'BOS', away: 'GSW', human: 0 });
+    p = game.G.players.find(p => p.arch.key === 'pgeorge');
+    assert(p, 'Paul George starts for Boston');
+    T5.setCtl(p);
+    Object.assign(T5.T, { phase: 'live', off: 0 });
+  } else {
+    game.newGame({ mode: 'cpu', arch0: 'pgeorge', arch1: 'joe' });
+    p = game.G.players[0];
+  }
+  const G = game.G;
+  Object.assign(G, { phase: 'live', intro: null, tips: null, needClear: false, off: p.tm ?? p.id });
+  for (const d of G.players) if (d !== p) Object.assign(d, { x: -7, y: 2, hasBall: false, stun: 30 });
+  Object.assign(G.ball, { state: 'held', holder: p.id, dead: false, wasShot: false });
+  Object.assign(p, { hasBall: true, cd: 0, stun: 0, z: 0, vz: 0, action: null, stam: 100 });
+  const keys = new Set();
+  function controls(x, y, shoot, sprint) {
+    if (mode === '5V5') { // 世界方向 → 当前镜头的移动方向，涵盖转播和 2K 镜头
+      const r = T5.stick(1, 0), u = T5.stick(0, 1);
+      [x, y] = [r.x * x + r.y * y, u.x * x + u.y * y];
+    }
+    if (device === 'pad') {
+      pad.axes[0] = x; pad.axes[1] = -y; pad.buttons[2].pressed = shoot; pad.buttons[7].pressed = sprint;
+    } else {
+      const next = new Set([x > 0.5 && 'KeyD', x < -0.5 && 'KeyA', y > 0.5 && 'KeyW', y < -0.5 && 'KeyS', shoot && 'KeyJ', sprint && 'ShiftLeft'].filter(Boolean));
+      for (const code of keys) if (!next.has(code)) { events.keyup({ code }); keys.delete(code); }
+      for (const code of next) if (!keys.has(code)) { events.keydown({ code, preventDefault() {} }); keys.add(code); }
+    }
+  }
+  function step() {
+    if (mode === '3V3') {
+      T3.tick(dt, { [p.id]: input.read3(p.hasBall || !!p.action, G.off === p.tm) }); input.endTick();
+    } else if (mode === '5V5') T5.tick(dt);
+    else game.tick(dt);
+  }
+  return { p, step, controls, hoop: render.HOOP };
+}
+
+const failures = [];
+for (const mode of ['3V3', '1V1', '5V5']) for (const device of ['pad', 'keys']) {
+  // 距离以米计；前、侧、后指相对篮筐的方向。近筐面框撤步是既有抛投入口，也要区分是否在加速。
+  const cases = [
+    ['右移', 5.5, 1, 0, 4.8, true, 'drift'], ['左移', 5.5, -1, 0, 4.8, true, 'drift'],
+    ['后退', 5.5, 0, -1, 4.8, true, 'fade'], ['近筐拉后', 3.3, 0, -1, 4.8, true, 'fade'],
+    ['外线横移', 8, 1, 0, 4.8, true, 'drift'], ['外线后退', 8, 0, -1, 4.8, true, 'fade'],
+    ['向筐冲刺', 2.8, 0, 1, 5, true, 'finish'], ['篮下原地', 0.8, 0, 0, 0, true, 'finish'],
+    ['普通定点', 5.5, 0, 0, 0, false, 'set'],
+  ];
+  for (const [label, d, x, y, speed, sprint, want] of cases) {
+    const { p, controls, step, hoop } = court(mode, device);
+    Object.assign(p, { x: hoop.x, y: hoop.y - d, vx: x * speed, vy: y * speed, speed, face: Math.PI / 2 });
+    controls(x, y, false, sprint); step();
+    controls(x, y, true, sprint); step();
+    const a = p.action, result = a ? a.type === 'shot' ? a.v : a.type : 'none';
+    const tag = mode + '/' + device + ' ' + label;
+    if (want === 'finish' ? !['layup', 'dunk'].includes(result) : result !== want) {
+      failures.push(tag + ': ' + result + ' (wanted ' + want + ')'); continue;
+    }
+    if (want !== 'drift' && want !== 'fade') continue;
+    // 第一帧起手；按住投篮期间换方向、松加速，不能改招或提前变假投；松投篮才出手。
+    controls(0, 1, true, true);
+    for (let i = 0; i < 5; i++) step();
+    controls(0, 1, true, false);
+    for (let i = 0; i < 25; i++) step();
+    assert.equal(p.action, a, tag + ' keeps the same action'); assert(!a.released, tag + ' holds the shot');
+    assert(p.z > 0 && p.vx * x + p.vy * y > 0, tag + ' jumps in the requested direction');
+    controls(0, 1, false, false);
+    for (let i = 0; i < 20 && !a.released; i++) step();
+    assert(a.released, tag + ' releases the jumper');
+  }
+}
+assert.equal(failures.length, 0, failures.join('\n'));
+console.log('PASS: Paul George sprint shots, rim finishes and ordinary jumpers via 1V1, 3V3 and 5V5 controls (keyboard and gamepad).');
