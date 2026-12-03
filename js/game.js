@@ -105,6 +105,7 @@
     ['poFakeBite', 'def', '背打 假投骗跳', 0.35, 0, 1, 0.01, '概率：梦幻舞步提升骗跳效果'],
     ['poFakeCost', 'stam', '背打 假投消耗', 0, 0, 10, 0.1, '体力：沿用动作固定消耗倍率，默认假投免费'],
     ['aiPoFake', 'ai', '电脑 背打假投频率', 0.12, 0, 1, 0.01, '概率：背打出手前假投，梦幻舞步提升使用率'],
+    ['layAimDeg', 'lay', '投篮键上篮：左摇杆朝筐角度', 50, 0, 90, 1, '越小越要推准篮筐，投篮键才会自动上篮或冲扣。上篮角度以球员到篮筐的连线为 0°，左右各算；篮下站定、摇杆回中时仍可加速站扣，扣不了就投篮。', 'int'],
     // —— 触发区域（米，离篮筐地面投影）——
     ['layK', 'zone', '上篮/抛投距离总系数', 0.9, 0.5, 1.5, 0.01, '倍率：上篮、抛投、AI 上篮判定的最远起跳距离整体乘这个数'],
     ['layMax', 'zone', '上篮最远起跳（基数）', 3.0, 1.5, 5, 0.05, '米：两步后起跳点离筐 ≤ 基数 × 总系数才能上篮（euro / 跳步 / 反篮同用）'],
@@ -4564,7 +4565,8 @@
     const l = Math.hypot(x, y);
     return { h: h, x: x, y: y, l: l, fwd: l > 0.01 ? (x * h.x + y * h.y) / l : 0, lat: l > 0.01 ? (x * -h.y + y * h.x) / l : 0 };
   }
-  const aimAtRim = q => q.l > 0.3 && q.fwd > 0.45;
+  // 左右各算一个半角；只读左摇杆，方向不随球员惯性或面向改变。
+  function aimAtRim(q) { return q.l > 0.3 && q.fwd + 1e-9 >= Math.cos(clamp(K.layAimDeg, 0, 90) * Math.PI / 180); }
   function movingShot(pl, q) {
     if (q.l <= 0.35) return null;
     if (q.fwd < -0.5) return 'fade';
@@ -6326,7 +6328,7 @@
     }
   }
 
-  function tryStart(pl, inp, pr, cancelVariant) {
+  function tryStart(pl, inp, pr, cancelVariant, shotDir) {
     if (G.phase !== 'live' && G.phase !== 'dead') return;
     const d = distHoop(pl);
     if (pl.hasBall) {
@@ -6335,9 +6337,11 @@
       if (pr.a1 || pr.a2) {
         if (G.needClear) { G.clearPing = G.time; G.illId = pl.id; }
         if (cancelVariant) { startShot(pl, inp, 'a1', cancelVariant); return; }
-        const q = inDir(pl, inp), toward = aimAtRim(q);
-        // 人控加速横移 / 后退时保留跳投，别让近筐的自动抛投或上篮先抢走投篮键。
-        if (pr.a1 && !pr.a2 && pl.ctrl !== 'cpu' && inp.sprint && !toward && movingShot(pl, q)) { startShot(pl, inp); return; }
+        const q = shotDir || inDir(pl, inp), cpu = pl.ctrl === 'cpu';
+        if (shotDir) inp = { ...inp, mx: q.x, my: q.y };
+        const toward = cpu ? q.l > 0.3 && q.fwd > 0.45 : aimAtRim(q);
+        // 人控跑动中推离朝筐范围，投篮键直接起跳；篮下回中站扣单独判定。
+        if (pr.a1 && !pr.a2 && !cpu && inp.sprint && !toward && (q.l > 0.3 || pl.speed > K.sdV)) { startShot(pl, inp); return; }
         const P = finPlan(pl);
         const sprintDrive = inp.sprint && !inp.post && !pl.post &&
           !(pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2) &&
@@ -6349,13 +6353,16 @@
           } else startFinish(pl, inp, P.dunk ? 'auto' : 'lay', 'a1', true);
           return;
         }
-        const sdz = sdZone(pl, P), sdBtn = pr.a2 || (pr.a1 && inp.sprint && !(pl.post || (backTurn(pl) && !pr.a2)));
+        const sdz = sdZone(pl, P), sdBtn = pr.a2 || (pr.a1 && inp.sprint && !pl.post && !backTurn(pl));
         const standing = sdz && sdBtn && !shaqReady(pl) && !(pr.a2 && pl.post && OP(pl).seal > G.time);
         if (pr.a1 && !standing && postFollow(pl, inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time)) { startShot(pl, inp); return; }
         if (pr.a1 && pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') { startShot(pl, inp); return; }
         if (standing) {
-          // V4.1 原地站扣：篮下原地 / 很慢 + 扣篮键（或冲刺 + 投篮），不用摇杆指向篮筐；能力 / 身高 / 体型不够改上篮
-          if (sdOk(pl)) startDunk(pl, P, pr.a2 ? 'a2' : 'a1', 'stand'); else startFinish(pl, inp, 'lay', pr.a2 ? 'a2' : 'a1');
+          // 回中也可站扣；人控投篮键扣不起来时，只有按键当时确实推向篮筐才退成上篮。
+          const btn = pr.a2 ? 'a2' : 'a1';
+          if (sdOk(pl)) startDunk(pl, P, btn, 'stand');
+          else if (pr.a2 || cpu || toward) startFinish(pl, inp, 'lay', btn);
+          else startShot(pl, inp);
         } else if (pr.a2) {
           const odf = OP(pl);
           if (shaqReady(pl)) startDunk(pl, P, 'a2', 'two');
@@ -6370,8 +6377,8 @@
           else if (!sbk0 && (P.inside || P.back) && inp.sprint && toward && (P.fv > 2.6 || P.d < 5) && P.reach > 0 && pl.stam > ST.dunk && (P.dunk || P.lay || P.tko < P.reach + 4)) startFinish(pl, inp, 'auto', 'a1', true);
           else if (!sbk0 && P.inside && inp.sprint && toward && P.fv > 2.6 && P.reach > 0 && pl.stam > ST.dunk && P.tko < P.reach + 7 && !pl.finQ) pl.finQ = { want: 'auto', btn: 'a1', t: 1.5, fast: true };
           else if (drive && P.lay) startFinish(pl, inp, 'lay', 'a1');
-          else if (!sbk && P.inside && q.l > 0.35 && q.fwd < -0.4 && d > 1.6 && d < 4.6 && faceHoop(pl) > 0.3 && !backTurn(pl)) startFinish(pl, inp, 'floater', 'a1');
-          else if ((P.inside || P.back) && d < 2.2) startFinish(pl, inp, 'lay', 'a1');
+          else if (!sbk && P.inside && q.l > 0.35 && q.fwd < -0.4 && d > 1.6 && d < 4.6 && faceHoop(pl) > 0.3 && !backTurn(pl) && (cpu || canLay(pl, 'floater'))) startFinish(pl, inp, 'floater', 'a1');
+          else if ((P.inside || P.back) && d < 2.2 && (cpu || toward)) startFinish(pl, inp, 'lay', 'a1');
           else if (drive && P.flo && P.fv > 3.5) startFinish(pl, inp, 'floater', 'a1');
           else startShot(pl, inp);
         }
@@ -6600,7 +6607,7 @@
     }
     const shootPress = G.phase === 'live' && !G.ball.dead && pl.stun <= 0 && (G.mode === 't5' ? inp.shootPress : pr.a1);
     pl.prev.a1 = src.a1; pl.prev.a2 = src.a2; pl.prev.a3 = src.a3; pl.prev.any = raw.a1 || raw.a2;
-    let ibTap = null, ibHd = null, ibHesi = null, ibAt = G.time;
+    let ibTap = null, ibHd = null, ibHesi = null, ibAt = G.time, shotDir = null;
     if (IB) {
       const live = G.phase === 'live' && !G.ball.dead && !frozen;
       if (!live) { pl.ib = null; if (pr.a1 && !pl.hasBall) pl.jbuf = G.time; }
@@ -6613,14 +6620,14 @@
         if (k && !ibReady(pl, k) && !ibSkip(pl)) {
           const bs = G.ball.state, h = (G.ball.state === 'held' || bs === 'ext') && G.ball.holder >= 0 ? G.players[G.ball.holder] : null;
           const hs = k === 'a3' && pl.hasBall && !pl.post && !raw.post ? hesitationInput(pl, raw, inDir(pl, raw, true)) : null;
-          ibuf.push(pl, k, G.time, { mx: raw.mx || 0, my: raw.my || 0, dx: raw.dx || 0, dy: raw.dy || 0, catch: !pl.hasBall && !h, hesi: hs });
+          ibuf.push(pl, k, G.time, { mx: raw.mx || 0, my: raw.my || 0, dx: raw.dx || 0, dy: raw.dy || 0, catch: !pl.hasBall && !h, hesi: hs, shotDir: k === 'a1' && pl.hasBall ? inDir(pl, raw) : null });
           pl.jbuf = 0; pr.a1 = pr.a2 = pr.a3 = false;
         } else if (k) ibuf.clear(pl); // 能动了又新按了键：以最新这一下为准
         else if (pl.ib && (pl.ib.k === 'a1' || pl.ib.k === 'a2' || pl.ib.k === 'a3') && (!pl.ib.wc || pl.hasBall) && ibReady(pl, pl.ib.k)) { // 自定义键名的条目留给调用方自己 take；wc 条目球到手前不放
           const e = ibuf.take(pl, G.time);
           if (e) {
             pl.jbuf = 0; pr[e.k] = true; ibTap = e.k; ibHd = e.k === 'a1' ? (e.hd != null ? e.hd : !ibDown(pl, raw) ? G.time - e.t : null) : null;
-            ibHesi = e.hesi; ibAt = e.t;
+            ibHesi = e.hesi; ibAt = e.t; shotDir = e.shotDir;
             if (e.k === 'a3' && Math.hypot(e.dx || e.mx, e.dy || e.my) > 0.3) inp = Object.assign({}, inp, { mx: e.mx, my: e.my, dx: e.dx, dy: e.dy });
           }
         }
@@ -6653,6 +6660,10 @@
       if (pr.a1 || a2 || a3) {
         const q0 = inDir(pl, inp, true);
         pl.buf = { a1: pr.a1, a2: a2, a3: a3, rs: a3 && inp.rsFlick, t: G.time, until: G.time + Math.max(0.45, pr.a1 ? a.T - a.t + 0.15 : 0), x: q0.x, y: q0.y, l: q0.l, hesi: a3 && !inp.post ? hesitationInput(pl, inp, q0) : null };
+        if (pr.a1 && !a2 && !a3 && pl.ctrl !== 'cpu') {
+          const aim = inDir(pl, inp);
+          pl.buf.shotDir = a.mv === 'uuForward' && aim.l <= 0.3 ? inDir(pl, { mx: a.dx, my: a.dy }) : aim;
+        }
       }
     }
     if (pl.post) pl.postAt = G.time;
@@ -6672,12 +6683,12 @@
       const B = pl.buf; pl.buf = null;
       if (pl.hasBall && !frozen && pl.stun <= 0 && G.phase === 'live') {
         if (B.a3 && pl.stam <= ST.act) noGas(pl, '没体力'); else if (B.a3) { pl.cd = 0; const bi = Object.assign({}, inp, { dx: B.l > 0.3 ? B.x : 0, dy: B.l > 0.3 ? B.y : 0, mx: B.l > 0.3 ? B.x : inp.mx, my: B.l > 0.3 ? B.y : inp.my }); if (B.hesi) startHesitation(pl, bi, B.hesi, B.t); else startMove(pl, bi, B.l > 0.3 ? null : 'hesi', B.t); }
-        else { pr.a1 = pr.a1 || B.a1; pr.a2 = pr.a2 || B.a2; }
+        else { pr.a1 = pr.a1 || B.a1; pr.a2 = pr.a2 || B.a2; shotDir = B.shotDir; }
       }
     }
     if (pl.action && !pl.action.ft) updateAction(pl, inp, dt, shootPress);
     else if (!frozen && pl.stun <= 0) {
-      tryStart(pl, inp, pr);
+      tryStart(pl, inp, pr, null, shotDir);
       // 缓冲的投篮键执行时已经松开了：记下的实际按住时长交给 a.vh 回放（点按 = 假投，按得久 = 按对应条位出手）；上篮/扣篮本来就有点按逻辑
       const a = pl.action;
       if (ibTap && a && a.type === 'shot' && (a.btn || 'a1') === ibTap && ibHd != null) a.vh = ibHd;

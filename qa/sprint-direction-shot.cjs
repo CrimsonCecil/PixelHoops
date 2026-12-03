@@ -58,7 +58,7 @@ function court(mode, device) {
     } else if (mode === '5V5') T5.tick(dt);
     else game.tick(dt);
   }
-  return { p, step, controls, hoop: render.HOOP };
+  return { p, step, controls, hoop: render.HOOP, tune: TUNE };
 }
 
 const failures = [];
@@ -68,7 +68,7 @@ for (const mode of ['3V3', '1V1', '5V5']) for (const device of ['pad', 'keys']) 
     ['右移', 5.5, 1, 0, 4.8, true, 'drift'], ['左移', 5.5, -1, 0, 4.8, true, 'drift'],
     ['后退', 5.5, 0, -1, 4.8, true, 'fade'], ['近筐拉后', 3.3, 0, -1, 4.8, true, 'fade'],
     ['外线横移', 8, 1, 0, 4.8, true, 'drift'], ['外线后退', 8, 0, -1, 4.8, true, 'fade'],
-    ['向筐冲刺', 2.8, 0, 1, 5, true, 'finish'], ['篮下原地', 0.8, 0, 0, 0, true, 'finish'],
+    ['向筐冲刺', 2.8, 0, 1, 5, true, 'finish'], ['乔治篮下回中且站扣不足', 0.8, 0, 0, 0, true, 'set'],
     ['普通定点', 5.5, 0, 0, 0, false, 'set'],
   ];
   for (const [label, d, x, y, speed, sprint, want] of cases) {
@@ -96,3 +96,47 @@ for (const mode of ['3V3', '1V1', '5V5']) for (const device of ['pad', 'keys']) 
 }
 assert.equal(failures.length, 0, failures.join('\n'));
 console.log('PASS: Paul George sprint shots, rim finishes and ordinary jumpers via 1V1, 3V3 and 5V5 controls (keyboard and gamepad).');
+
+// 惯性始终朝筐，只改变按 X 当帧的左摇杆；包含左右边界和调参后同一输入改招。
+const aimKey = 'l1_layAimDeg';
+function place(f, distance) {
+  Object.assign(f.p, { x: f.hoop.x, y: f.hoop.y - distance, vx: 0, vy: 4.8, speed: 4.8, face: Math.PI / 2 });
+}
+for (const mode of ['3V3', '1V1', '5V5']) for (const sprint of [false, true]) {
+  for (const [limit, angle, magnitude, finish] of [
+    [null, -50, 1, true], [null, 50, 1, true], [null, -51, 1, false], [null, 51, 1, false],
+    [30, 45, 1, false], [null, 45, 1, true], [0, 0, 1, true], [0, -1, 1, false],
+    [90, 90, 1, true], [90, 91, 1, false], [null, 0, 0.29, false], [null, 0, 0, false],
+  ]) {
+    const f = court(mode, 'pad'); place(f, 2);
+    if (limit == null) assert.equal(f.tune.get(aimKey), 50, 'default human layup half-angle');
+    else f.tune.set(aimKey, limit);
+    const rad = angle * Math.PI / 180;
+    f.controls(magnitude * Math.sin(rad), magnitude * Math.cos(rad), true, sprint); f.step();
+    assert(finish ? ['layup', 'dunk'].includes(f.p.action?.type) : f.p.action?.type === 'shot',
+      mode + ' RT=' + sprint + ' limit=' + f.tune.get(aimKey) + ' stick=' + angle + ' strength=' + magnitude + ': ' + f.p.action?.type);
+    assert(!f.p.finQ, 'no delayed finish hiding behind the shot');
+  }
+}
+
+// 3V3 谢德等 12-03 12:59 (3)，3:58.733 最后一帧跑动。录像没有原始摇杆；
+// 在同一站位分别模拟沿跑动方向推杆（约 80°）与直接推向篮筐。
+for (const atRim of [false, true]) {
+  const f = court('3V3', 'pad'), p = f.p;
+  Object.assign(p, { x: 4.687, y: 10.109, vx: 1.791, vy: 6.127, speed: Math.hypot(1.791, 6.127), face: 1.279 });
+  const x = atRim ? f.hoop.x - p.x : p.vx, y = atRim ? f.hoop.y - p.y : p.vy, l = Math.hypot(x, y);
+  f.controls(x / l, y / l, true, true); f.step();
+  if (atRim) assert(['layup', 'dunk'].includes(p.action?.type) || p.finQ, 'aiming at the rim still requests a finish');
+  else assert.equal(p.action?.v, 'drift', 'moving across the basket gives George a drifting jumper');
+}
+
+// 硬直结束前换向，执行的是按投篮时的方向。
+for (const toward of [false, true]) {
+  const f = court('3V3', 'pad'); place(f, 1.8); f.p.stun = 2.5 * dt;
+  f.controls(toward ? 0 : 1, toward ? 1 : 0, true, false); f.step();
+  assert.equal(f.p.ib?.k, 'a1');
+  f.controls(toward ? 1 : 0, toward ? 0 : 1, true, false);
+  for (let i = 0; i < 5 && !f.p.action; i++) f.step();
+  assert.equal(f.p.action?.type, toward ? 'layup' : 'shot');
+}
+console.log('PASS: stick-angle boundaries, live tuning, recorded George geometry and buffered shot direction.');
