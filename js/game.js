@@ -13,6 +13,10 @@
   // 每项：[字段, 组, 中文名, 默认, 最小, 最大, 步长, 说明（单位 / 效果，只在调参台显示）, mode]
   const TU = PH.TUNE || null;
   const TDEF = [
+    ['lineHold', 'rules', '边线保护 顶住多久可出界', 0.35, 0, 1, 0.05, '越大贴线后要持续向外推得越久才会放行；秒，0 = 关闭边线保护'],
+    ['lineInset', 'rules', '边线保护 线内留白', 0.15, 0, 0.5, 0.01, '越大越早在线内停住；米，沿线方向仍能移动'],
+    ['linePush', 'rules', '边线保护 向外推的力度', 0.35, 0, 1, 0.05, '越大越要明确往线外推才开始计时；摇杆向外分量的比例，轻擦或沿线跑不会耗掉保护'],
+    ['lineCatch', 'rules', '边线保护 接球站稳时间', 0.5, 0, 1, 0.05, '越大接球后留给转向的时间越长；秒，站稳后才开始计算持续向外推的时间'],
     ['foulJump', 'rules', '跳投犯规基础倍率', 0.15, 0, 1, 0.01, '乘以超过阈值的干扰与能力倍率'],
     ['foulInside', 'rules', '冲筐犯规基础倍率', 0.22, 0, 1, 0.01, '上篮、扣篮：乘以干扰、身体接触与能力倍率'],
     ['foulDunk', 'rules', '扣篮犯规倍率', 1, 0, 3, 0.05, '扣篮：在冲筐犯规基础倍率上再乘；1 = 与上篮相同'],
@@ -8567,6 +8571,52 @@
       const vc = c.vx * nx + c.vy * ny; if (vc < 0) { c.vx -= nx * vc * 0.8; c.vy -= ny * vc * 0.8; }
     }
   }
+  // 空气墙从画出来的线往内量；5V5 原有的 0.1 米判罚余量只用于吹哨。
+  const HALF_LINES = { x: 7.5, low: 0, high: 14, tol: 0 }, FULL_LINES = { ...HALF_LINES, low: -14, tol: 0.1 };
+  const courtLines = () => G.mode === 't5' ? FULL_LINES : HALF_LINES;
+  function outsideCourt(p) {
+    const b = courtLines();
+    return Math.abs(p.x) > b.x + b.tol || p.y < b.low - b.tol || p.y > b.high + b.tol;
+  }
+  function stepPlayers(ps, inps, dt, count) {
+    // 在任何人移动或被推挤前记下起点：只拦从场内往外的一步，已在界外的人要自己跑回来。
+    for (let i = 0; i < count; i++) {
+      const p = ps[i];
+      if (G.phase !== 'live' || p.ctrl === 'cpu' || p.off || K.lineHold <= 0) { p.lineContact = null; continue; }
+      const l = p.lineContact || (p.lineContact = { holdX: 0, holdY: 0 });
+      l.x = p.x; l.y = p.y;
+    }
+    for (let i = 0; i < count; i++) { updatePlayer(ps[i], inps[i] || zeroInp(), dt); skTick(ps[i], dt); tkTick(ps[i], dt); }
+  }
+  function guardAxis(p, axis, vel, timer, lo, hi, push, dt) {
+    const l = p.lineContact, from = l[axis], at = p[axis];
+    const side = at >= hi - K.lineInset ? 1 : at <= lo + K.lineInset ? -1 : 0;
+    if (!side || from < lo || from > hi) { l[timer] = 0; return; }
+    const stop = side > 0 ? Math.max(from, hi - K.lineInset) : Math.min(from, lo + K.lineInset);
+    if ((at - stop) * side < 0) { l[timer] = 0; return; }
+    // 带方向的秒数：底角两条线各自计时；松手、沿线或回场即重置这一侧。
+    const outward = push * side;
+    const held = outward > 0 && outward >= K.linePush ? Math.min(K.lineHold, Math.max(0, side * l[timer]) + dt) : 0;
+    l[timer] = side * held;
+    if (held >= K.lineHold) return;
+    p[axis] = stop;
+    if (p[vel] * side > 0) { p[vel] = 0; p.speed = Math.hypot(p.vx, p.vy); }
+  }
+  function guardCourtLines(inps, dt, receiver, inbounder) {
+    const b = courtLines();
+    for (let i = 0; i < G.players.length; i++) {
+      const p = G.players[i], l = p.lineContact;
+      if (!l) continue;
+      const a = p.action && p.action.type;
+      if (G.phase !== 'live' || p === inbounder || p.z > 0.1 || a && a !== 'move' && a !== 'steal' && a !== 'fake') {
+        l.holdX = l.holdY = 0; continue;
+      }
+      const catching = p === receiver || p.hasBall && p.passCatchT != null && G.time - p.passCatchT < K.lineCatch;
+      const move = !catching && !a && !p.stun && inps[i];
+      guardAxis(p, 'x', 'vx', 'holdX', -b.x, b.x, move ? move.mx : 0, dt);
+      guardAxis(p, 'y', 'vy', 'holdY', b.low, b.high, move ? move.my : 0, dt);
+    }
+  }
   function slowSkip(dt) {
     const F = G.fx;
     if (!(F.slow > 0)) { F.slowScale = null; F.slowC = 0; return false; }
@@ -8612,12 +8662,13 @@
     celTick(); tipsTick();
     if (PH.input) PH.input.endTick();
     if (G.phase === 'ft') freeThrowInput(dt, inps[G.ft.id]);
-    for (let i = 0; i < 2; i++) { updatePlayer(ps[i], inps[i], dt); skTick(ps[i], dt); tkTick(ps[i], dt); }
+    stepPlayers(ps, inps, dt, 2);
     if (train && T.infStam) ps[0].stam = 100;
     // 终结路线上的身体阻挡（先于普通碰撞）
     finContact(ps[0], ps[1]); finContact(ps[1], ps[0]);
     // 碰撞
     if ((G.phase !== 'ft' || G.ft?.lane) && G.phase !== 'foul') collide(ps[0], ps[1]);
+    guardCourtLines(inps, dt, G.ball.selfAlley?.to);
     updateBall(dt);
     if (G.phase === 'ft') stepFreeThrowReturn();
     for (const p of ps) comboTick(p);
@@ -8652,7 +8703,7 @@
         if (G.needClear && isThree(h.x, h.y)) { G.needClear = false; G.illId = -1; if (h.ctrl !== 'cpu') { G.clearOk = G.time; float('可以进攻', h, '#7dff8a'); } }
         if (CFG.shotClock > 0) G.shotClock -= dt;
         const busy = h.action && (h.action.type === 'layup' || h.action.type === 'dunk' || h.action.type === 'shot');
-        if (!busy && (Math.abs(h.x) > 7.5 || h.y < 0 || h.y > 14)) turnover(1 - h.id, h.y < 0 ? '回场违例' : '踩线出界');
+        if (!busy && outsideCourt(h)) turnover(1 - h.id, h.y < 0 ? '回场违例' : '踩线出界');
         else if (CFG.shotClock > 0 && G.shotClock <= 0) { playLoss(h); sfx('buzzer'); if (!train) G.stats[h.id].tov++; setupCheck(1 - h.id, CFG.shotClock + ' 秒违例'); }
         else if (train && !DR && T.role === 'def' && h.id === 0) { T.ret += dt; if (T.ret > 0.7) { T.ret = 0; setupCheck(1, '防守成功'); } }
       }
@@ -8720,7 +8771,7 @@
   }
   function t5end() { if (t5Saved) { CFG.shotClock = t5Saved.shotClock; t5Saved = null; } G.h5 = null; if (teamPlay()) { G.mode = 'cpu'; G.state = 'menu'; } }
   // 推进一帧；返回 false 表示处于命中停顿 / 慢动作的跳帧（team5 这一帧也不推进时钟）
-  function t5step(inps, dt) {
+  function t5step(inps, dt, receiver, inbounder) {
     const F = G.fx, ps = G.players;
     if (G.cutin) { G.cutin.t += dt; G.skSlow = 0; if (G.cutin.t >= Math.max(G.cutin.T, PH.ci ? PH.ci.dur(G.cutin) : 0)) G.cutin = null; }   // V3.9o 同 1V1：不冻结
     fxUpdate(dt); hzView();
@@ -8728,13 +8779,14 @@
     if (F.hit > 0) { F.hit -= dt; return false; }
     if (slowSkip(dt)) return false;
     G.time += dt;
-    for (let i = 0; i < ps.length; i++) { updatePlayer(ps[i], inps[i] || zeroInp(), dt); skTick(ps[i], dt); tkTick(ps[i], dt); }
+    stepPlayers(ps, inps, dt, ps.length);
     for (let i = 0; i < ps.length; i++) for (let j = i + 1; j < ps.length; j++) {
       const a = ps[i], c = ps[j], d = Math.hypot(a.x - c.x, a.y - c.y);
       if (d > 1.2) continue;
       if (TM(a) !== TM(c)) { finContact(a, c); finContact(c, a); }
       collide(a, c);
     }
+    guardCourtLines(inps, dt, receiver, inbounder);
     updateBall(dt);
     for (const p of ps) comboTick(p);
     G.net = Math.max(0, G.net - dt * 2.4); if (F.rim > 0) F.rim = Math.max(0, F.rim - dt * 3.2);
@@ -8844,7 +8896,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { begin: t5begin, end: t5end, step: t5step, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge,
