@@ -242,14 +242,18 @@
     if (RPL.on) R.replayCamera(RPL, cam, 'broadcast');
     T.camX = cam.x;
   }
-  function render(T, dt) {
+  function render(T, dt, call) {
     init();
     if (!saved) saved = { cv: Object.assign({}, R.CAMV), oy: cam.oy };
     RPL.rT = G5().time; const sw = RPL.on && RPL.view ? RPL.swap() : null;
-    try { if (T.cam.preset === '2k') render2k(T, dt); else renderBroadcast(T, dt); } finally { if (sw) sw(); }
+    // 喊话落点为固定球场坐标；球员用本次进攻的逻辑坐标，再由当前镜头统一投影。
+    if (call && Number.isFinite(call.x) && Number.isFinite(call.y)) {
+      const d = dOf(T); call = { ...call, x: -d * call.y, y: d * call.x };
+    }
+    try { if (T.cam.preset === '2k') render2k(T, dt, call); else renderBroadcast(T, dt, call); } finally { if (sw) sw(); }
     if (sw) RPL.hud(); else overlays(T);
   }
-  function renderBroadcast(T, dt) {
+  function renderBroadcast(T, dt, call) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     camBroadcast(T, dt, d);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -262,6 +266,7 @@
     ctx.drawImage(fcv, 0, 0);
     const P = Gm.players.map((p) => wp(p, d)), wb = Object.assign({}, b, { x: d * b.y, y: -d * b.x });
     T.view = { P: P, d: d };
+    if (call) R.courtRoute(call, Gm.players, (x, y, z) => R.proj(d * y, -d * x, z));
     const ents = [];
     for (const p of P) ents.push({ y: p.y, k: 'p', o: p });
     ents.push({ y: wb.y - 0.01, k: 'b' });
@@ -286,6 +291,7 @@
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), 1, 1); }
     }
     for (const p of P) if (p.__head) { R.drawMeter(p, p.__head); }
+    if (call) R.courtSpeaker(P[call.from]?.__head);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (R.drawScreenFx) R.drawScreenFx(Gm);
     if (F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
@@ -391,7 +397,7 @@
     return first;
   }
   let lastProj = null;
-  function render2k(T, dt) {
+  function render2k(T, dt, call) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     const ph0 = T.c2 ? T.c2.phi : (d === 1 ? 0 : Math.PI);
     // 跳球镜头：tip 阶段 + 拨球后 TIP_HOLD 秒保持，再用 TIP_BLEND 秒升起、转到 2K 机位
@@ -484,6 +490,7 @@
     const P = Gm.players.map(wpk), wb = Object.assign({}, b, { x: U(b.x, b.y), y: V(b.x, b.y) });
     const near = (x, y, z) => R.proj(x, y, z).d > 1.2;   // 镜头背后 / 贴脸的东西不画
     T.view = { P: P, d: d, pr: (x, y, z) => R.proj(U(x, y), V(x, y), z) };
+    if (call) R.courtRoute(call, Gm.players, T.view.pr);
     const ents = [];
     for (const p of P) if (near(p.x, p.y, 1)) ents.push({ y: p.y, k: 'p', o: p });
     if (near(wb.x, wb.y, wb.z)) ents.push({ y: wb.y - 0.01, k: 'b' });
@@ -518,6 +525,7 @@
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), 1, 1); }
     }
     for (const p of P) if (p.__head) R.drawMeter(p, p.__head);
+    if (call) R.courtSpeaker(P[call.from]?.__head);
     PJ = null; HV = [0, 1]; K2 = false;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (R.drawScreenFx) R.drawScreenFx(Gm);

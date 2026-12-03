@@ -34,7 +34,7 @@
   // 暂停时 BGM 平滑降到约 30%，恢复时平滑回来；暂停时停掉正在播的配音
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
-    if (on) { voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } }
+    if (on) { stopCourtVo(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } }
     if (!pauseGain || !ac) return;
     const g = pauseGain.gain, t = ac.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? PAUSE_LV : 1, t + PAUSE_FADE);
@@ -333,7 +333,7 @@
   function startMusic() { if (!musicOn || !ensure()) return; if (want == null && curName == null) want = 'menu'; apply(); }
   function stopMusic() { if (!ac) return; for (const I of insts) fadeOut(I, 0.3); curName = null; }
   function setMusic(on) { musicOn = on; if (on) startMusic(); else stopMusic(); }
-  function setSfx(on) { sfxOn = on; }
+  function setSfx(on) { sfxOn = on; if (!on) stopCourtVo(); }
 
   // 球员配音：vo/manifest.json 列出每名球员每类事件的若干条语音，随机选、不连播同一条
   let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0;
@@ -536,6 +536,48 @@
   }
   function voWhenReady(cb) { if (voM) cb(true); else voManifest().then((m) => cb(!!m)); }
   let voSayF = '', voSeq = 0, voQTimer = null;
+  // 场上喊话是短口令：跟球员配音共用总线，但不打断解说、不排队补播已经错过的跑位。
+  const COURT_KINDS = ['cut', 'screen', 'open', 'seal', 'roll', 'corner', 'goCut', 'goCorner', 'useScreen'];
+  const courtBufs = new Map();
+  let courtReq = 0, courtSeq = 0, courtSrc = null;
+  function courtBuf(kind) {
+    if (!courtBufs.has(kind)) {
+      const file = 'court/' + kind + '.mp3' + (window.__V__ !== undefined ? '?v=' + window.__V__ : '');
+      courtBufs.set(kind, voFile(file).then((ab) => {
+        if (!ab) throw new Error('Court voice');
+        return new Promise((ok, no) => ac.decodeAudioData(ab.slice(0), ok, no));
+      }).catch(() => { courtBufs.delete(kind); delete voSpr[file]; return null; }));
+    }
+    return courtBufs.get(kind);
+  }
+  function courtEnabled() { return voOn && callOn && sfxOn && MIX.vo > 0 && MIX.master > 0; }
+  function warmCourtVo() {
+    if (!courtEnabled() || !ensure()) return Promise.resolve(false);
+    return Promise.all(COURT_KINDS.map(courtBuf)).then((bufs) => bufs.every(Boolean));
+  }
+  function stopCourtVo() {
+    courtReq++;
+    const src = courtSrc; if (!src) return;
+    courtSrc = null;
+    if (voCur === src) { voCur = null; if (courtSeq === voSeq) voBusy = 0; }
+    try { src.stop(); } catch (e) { /* 已停 */ }
+  }
+  function courtVoice(kind, stillValid) {
+    const available = () => courtEnabled() && !pauseOn && !voQTimer && performance.now() >= voBusy && stillValid();
+    if (!COURT_KINDS.includes(kind) || typeof stillValid !== 'function' || !available() || !ensure()) return false;
+    const req = ++courtReq, seq = voSeq;
+    courtBuf(kind).then((buf) => {
+      if (!buf || req !== courtReq || seq !== voSeq || (ac.state && ac.state !== 'running') || !available()) return;
+      const src = ac.createBufferSource(); src.buffer = buf; src.connect(voGain);
+      src.onended = () => {
+        if (courtSrc === src) courtSrc = null;
+        if (voCur === src) { voCur = null; if (courtSeq === voSeq) voBusy = 0; }
+      };
+      src.start(); courtSrc = voCur = src; courtSeq = ++voSeq;
+      voBusy = performance.now() + buf.duration * 1000;
+    }).catch(() => {});
+    return true;
+  }
   // 离线混音测量：用 OfflineAudioContext 按当前总线增益渲染一段（音乐 / 某个音效 / 某条语音），返回采样
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
   async function mixRender(kind, name, secs) {
@@ -552,6 +594,6 @@
     const out = await off.startRendering();
     return Array.from(out.getChannelData(0));
   }
-  function setMix(k, v) { MIX[k] = v; applyMix(); }
-  PH.audio = { voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; }, setCall: (v) => { callOn = v; }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  function setMix(k, v) { MIX[k] = v; applyMix(); if (!courtEnabled()) stopCourtVo(); }
+  PH.audio = { courtVoice, warmCourtVo, stopCourtVo, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) stopCourtVo(); }, setCall: (v) => { callOn = v; if (!v) stopCourtVo(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
 })();

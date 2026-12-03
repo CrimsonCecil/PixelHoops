@@ -17,6 +17,15 @@ function client(mode, role) {
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomAction')), ctx);
   return {
     game, G: game.G,
+    localCall() {
+      // 接收快照后走实际 HUD 的收件人判断，客机不参与跑位决策。
+      if (!ctx.document) {
+        Object.assign(ctx, { screen: 'play', aiOn: false, paused: false, document: { hidden: false } });
+        ctx.PH.tapeView = { open: false }; ctx.PH.frontend = {};
+        vm.runInContext(main.slice(main.indexOf('  const COURT_LINES'), main.indexOf('  function courtMessage')), ctx);
+      }
+      return vm.runInContext('localCourtCall()', ctx);
+    },
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
     settle: () => vm.runInContext('applyGuestInterp(1000)', ctx),
     receive: state => { ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
@@ -58,6 +67,18 @@ for (const mode of ['duel', 't3']) {
     assert.equal(guest.G.hzV, null, 'empty or invalid hot-zone descriptors are safe');
   }
   guest.receive(null); guest.receive({ players: [] });
+  if (mode === 't3') {
+    host.G.phase = 'live'; host.G.time = 4; host.G.players[0].ctrl = 'cpu';
+    Object.assign(host.G.ball, { state: 'held', holder: 0 });
+    host.G.courtCall = { id: 3, from: 0, to: 2, holder: 0, kind: 'goCut', at: 4, until: 6, x: 0.9, y: 11 };
+    guest.receive(host.snapshot()); assert.equal(guest.localCall()?.kind, 'goCut', '给客机的跑位落点随快照到达');
+    host.G.courtCall.to = 1;
+    guest.receive(host.snapshot()); assert.equal(guest.localCall(), null, '不会把其他真人收到的消息放到本机');
+    host.G.courtCall.to = 2; host.G.players[2].ctrl = 'cpu';
+    guest.receive(host.snapshot()); assert.equal(guest.localCall(), null, '托管不提示');
+    host.G.players[2].ctrl = 'p1'; host.G.ball.holder = 3;
+    guest.receive(host.snapshot()); assert.equal(guest.localCall(), null, '换权不能补播上一帧的喊话');
+  }
   host.G.hzV = { z: host.game.HZ[0], l: 1, get cells() { throw Error('geometry traversed'); } };
   assert.doesNotThrow(host.snapshot, 'snapshot never traverses cached geometry');
   console.log('PASS: ' + mode + ' compact snapshots rebuild every hot zone, retain cached identities and dynamic visuals, and handle empty/invalid state.');

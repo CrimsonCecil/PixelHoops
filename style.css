@@ -84,6 +84,24 @@ button.primary:hover { background: #ffdf70; }
 
 /* HUD */
 #hud { position: absolute; inset: 0; pointer-events: none; }
+/* 队友喊话占边线一处，球场上的标记留给说话人和战术落点。 */
+#court-call {
+  --court-ink: #78e7da; position: absolute; z-index: 3; pointer-events: none;
+  left: calc(var(--u) * 5); bottom: max(36px, calc(var(--u) * 31));
+  display: flex; align-items: center; gap: calc(var(--u) * 3); max-width: 46%;
+  padding: calc(var(--u) * 2) calc(var(--u) * 5) calc(var(--u) * 2) calc(var(--u) * 2);
+  color: var(--text); background: #10182bf2; border: 1px solid #536676; border-left: 3px solid var(--court-ink);
+  box-shadow: 2px 2px #111324; line-height: 1.15;
+}
+#court-call.hidden { display: none; }
+#court-face { width: clamp(24px, calc(var(--u) * 16), 48px); aspect-ratio: 1; image-rendering: pixelated; background: #263449; }
+.court-who { display: flex; align-items: center; gap: 6px; color: var(--court-ink); font-size: 12px; }
+.court-who b { font-weight: normal; }
+.court-wave { display: inline-flex; align-items: center; height: 9px; gap: 1px; }
+.court-wave i { width: 2px; height: 3px; background: currentColor; }
+.court-wave i:nth-child(even) { height: 6px; } .court-wave i:nth-child(3) { height: 9px; }
+#court-line { display: block; margin-top: 2px; font-size: clamp(12px, calc(var(--u) * 8), 24px); }
+#stage.touch #court-call { left: 50%; bottom: max(12px, calc(var(--u) * 9)); transform: translateX(-50%); }
 #stage { --scorebar-body: var(--fs-xs); --scorebar-height: calc((var(--scorebar-body) + 10px) * 1.5 + 8px); }
 #scorebar { position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; border: calc(var(--u) * 1) solid var(--ink); background: var(--ink); gap: calc(var(--u) * 1); }
 :is(#scorebar, #sb5, #trainbar, #b5-head) { --u: min(2px, calc(100vw / 480)); --fs-xs: calc(var(--scorebar-body) + 2px); --fs-sm: calc(var(--scorebar-body) + 3px); --fs-md: calc(var(--scorebar-body) + 6px); --fs-lg: calc(var(--scorebar-body) + 10px); position: absolute; top: 0; left: 50%; transform: translateX(-50%); display: flex; align-items: stretch; width: calc(var(--scorebar-body) * 22 + 140px); max-width: calc(100% - 8px); height: var(--scorebar-height); line-height: 1.2; border: calc(var(--u) * 1) solid var(--ink); background: var(--ink); gap: calc(var(--u) * 1); }

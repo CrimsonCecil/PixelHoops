@@ -228,6 +228,8 @@
     { k: 't5_pnr_trT', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '挡拆对策 夹击时长', v: 1.4, min: 0, max: 4, step: 0.05, note: '秒。夹击（trap）持续时间' },
     { k: 't5_scr_swS', g: 't5', cat: 'def', sub: '换防与轮转', gm: '5v5', label: '无球换防 换防型球队基础', v: 0.8, min: 0, max: 1, step: 0.05, note: '概率。挡拆对策为「换防」的球队，无球掩护时换防的基础概率（+ 0.8 × 协防意识）' },
     { k: 't5_scr_sw0', g: 't5', cat: 'def', sub: '换防与轮转', gm: '5v5', label: '无球换防 其他球队基础', v: 0.45, min: 0, max: 1, step: 0.05, note: '概率。其他球队的基础概率' },
+    { k: 't5_talkGap', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '队友喊话 间隔', v: 3.4, min: 1.5, max: 8, step: 0.1, note: '越大两次队友喊话之间隔得越久；秒' },
+    { k: 't5_talkLife', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '队友喊话 显示时长', v: 1.8, min: 1, max: 5, step: 0.1, note: '越大同一句喊话停留越久；秒。机会结束立即收起' },
     { k: 't5_cut_int', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '空切 间隔', v: 1, min: 0.1, max: 4, step: 0.05, note: '倍率。无球队员两次空切判断的间隔（3~7 秒，按球商 / 风格缩放）× 这个；越小切得越频繁' },
     { k: 't5_cut_pW', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '空切 防守人看球时概率', v: 0.55, min: 0, max: 1, step: 0.05, note: '概率。防守人背对 / 看球时空切的概率（再按球商 × 风格缩放）' },
     { k: 't5_cut_p', g: 't5', cat: 't5', sub: '战术', gm: '5v5', label: '空切 防守人放松时概率', v: 0.4, min: 0, max: 1, step: 0.05, note: '概率。防守人离得远（> 1.6 米）时空切的概率' },
@@ -704,6 +706,7 @@
     Object.assign(T, { on: true, qlen: o.qlen || 300, diff: o.diff == null ? 1 : o.diff, hum: hum, time: 0, gt: 0, q: 1, phase: 'tip', phaseT: 0, dir: [1, -1], gclock: o.qlen || 300, sclock: 24, off: 0,
       possT: 0, holdT: 0, trans: false, transT: -9, floats: [], banner: null, ctl: null, prev: {}, R: null, E: {}, aDown: null, yDown: null, bDown: null, icon: false, qPass: null, c2: null, ps: null, pick: null, dbl: null, help: null,
       adj: o.r5adj || null, lastPass: null, next: null, inb: null, tipW: -1, tipAt: -9, tipWin: -1, winner: -1, over: false, endPend: false, cam: CAMS, keyLog: [], passLog: [], lostPass: null, subEv: [], subQ: [], subPend: null, autoSub: true,
+      courtCall: null, courtSeq: 0, courtNext: 0, courtScan: 0, courtLast: {},
       cnt: { poss: 0, trans: 0, passes: 0, picks: 0, iconP: 0, passQ: 0, iconS: 0, switches: 0, autoSw: 0, subs: 0, viol: 0, oob: 0, tov: 0, steals: 0, intc: 0, dbl: 0, charge: 0, fumble: 0, veto: 0, cutSeen: 0, cutBlind: 0, cutBest: 0, alley: 0, lob: 0, bounce: 0, skip: 0, helps: 0, scrSw: 0 }, catchN: {} });
     T.tm = [mkTeam(0, home, away, hum === 0), mkTeam(1, away, home, hum === 1)];
     const P = [];
@@ -715,7 +718,7 @@
     if (PH.TAPE) PH.TAPE.start(G);
     if (PH.render5) PH.render5.reset();
   }
-  function stop() { if (T.on) { T.on = false; if (A5) A5.end(); } }
+  function stop() { if (T.on) { T.on = false; T.courtCall = null; if (A5) A5.end(); } }
 
   // ---------- 场上状态工具 ----------
   function place(p, x, y, face) { PH.AirPass.cancel(p); p.x = x; p.y = y; p.z = 0; p.vx = p.vy = p.vz = 0; p.action = null; p.stun = 0; p.hasBall = false; p.post = false; if (p.pose) delete p.pose.passHands; if (face != null) p.face = face; p.ai.om = null; p.ai.dm = null; p.ai.t = 0; }
@@ -757,6 +760,7 @@
   function setCtl(p, why) {
     if (!p || T.hum < 0 || p.tm !== T.hum) return;
     if (T.ctl === p) return;
+    T.courtCall = null;
     T.padX = {};   // 新的人控球员不继承上一位的投篮 / 终结判定
     if (T.ctl) { T.ctl.ctrl = 'cpu'; T.ctl.ring = false; T.ctl.charge = false; }
     T.ctl = p; p.ctrl = 'p1'; p.ring = true; p.ai.om = null;
@@ -2168,6 +2172,65 @@
     for (const r in P.M) if (P.R[r] === p) return P.M[r];
     return P.noCut ? { stay: 1 } : null;
   }
+  // 队友对场上真人说话；只读已执行的掩护、空切、落位和传球线路，不做新判定、不消耗比赛随机数。
+  function courtCallTick() {
+    const h = holder(), u = T.ctl, now = T.time, cur = T.courtCall;
+    if (T.hum < 0 || T.hum !== G.off || !u || u.ctrl !== 'p1' || u.tm !== T.hum || T.phase !== 'live' ||
+        !h || h.tm !== u.tm || !h.hasBall || G.ball.dead || shooting(h) || h.action?.type === 'airPass' ||
+        T.holdT < 0.35 || h.y < 1.2 || left5() < 1) { T.courtCall = null; return; }
+    if (cur && (cur.until <= now || cur.holder !== h.id || cur.to !== u.id)) T.courtCall = null;
+    if (now < T.courtScan || (!T.courtCall && now < T.courtNext)) return;
+    T.courtScan = now + 0.10;
+    const options = [], pk = T.pick, corner = (x, y) => Math.abs(x) >= 5.8 && y >= 10.6;
+    const add = (kind, p, x, y, rank, tag) => options.push({ kind, p, x, y, rank, tag });
+    for (const p of offs()) {
+      if (p === u || p.ctrl !== 'cpu' || p.off || p.stun || p !== h && p.action) continue;
+      const f = p.f5, ss = f.scrSet;
+      if (ss?.for === u && now - f.scrF < 0.15 && dist(p, u) < 4.5) add('useScreen', p, p.x, p.y, 6, ss);
+      if (h !== u) continue;
+      if (pk && pk.s === p && pk.h === h) {
+        if (pk.ph === 'set' && dist(p, h) < 3.7 && h.opp && dist(p, h.opp) < 2)
+          add('screen', p, p.x, p.y, 6, pk);
+        if (pk.ph === 'roll' && !pk.pop && dHoop(p) > 1.8)
+          add('roll', p, -pk.side * 0.9, 11.2, 5, pk);
+        continue;
+      }
+      if (f.cut && f.cut.until > now && dHoop(p) > 1.8) { add('cut', p, f.cut.tx, f.cut.ty, 5, f.cut); continue; }
+      // 跑挡拆时不让弱侧的泛化要球盖住挡拆配合；空位要已站稳，路线也确实可以传。
+      if (pk || !f.opn || now - f.opS < 0.20 || p.speed > 2.4 || p.y < 2.5 ||
+          dist(h, p) < 2.2 || openOf(p) < 0.57 || laneRisk(h, p, 'chest') > 0.32) continue;
+      const inside = dHoop(p) < 3.1, wide = three(p.x, p.y) && dHoop(p) < 8.3 && p.r.three >= 0.68;
+      if (inside || wide) add(inside ? 'seal' : corner(p.x, p.y) ? 'corner' : 'open', p, p.x, p.y, 2 + openOf(p), f.opS);
+    }
+    if (h !== u && h.ctrl === 'cpu' && !u.stun && !u.action) {
+      // 仅战术或既有 spacing 已经分给真人的位置；不把玩家当前朝向当作战术、不让教练带跑。
+      const P = T.play, pd = plDir(u), sp = T.spc?.[u.tm];
+      const pos = pd || (!P && sp?.h === h && sp.map.get(u));
+      if (pos && !pos.scr && !pos.hold) {
+        const x = pos.x ?? pos[0], y = pos.y ?? pos[1];
+        if (Number.isFinite(x) && Number.isFinite(y) && !near(u, x, y, 2)) {
+          if (corner(x, y)) add('goCorner', h, x, y, 4, P ? P.stT : G.off + ':' + h.id + ':' + Math.sign(x));
+          else if (pd && hyp(x, y - HY) < 2.6 && dHoop(u) > 3.8) add('goCut', h, x, y, 4, P.stT);
+        }
+      }
+    }
+    if (T.courtCall) {
+      if (options.some((c) => c.p.id === cur.from && c.kind === cur.kind)) return;
+      T.courtCall = null;
+    }
+    if (now < T.courtNext) return;
+    let best = null;
+    for (const c of options) {
+      const last = T.courtLast[c.p.id + ':' + c.kind];
+      if (last && (now - last.at < 9 || (last.tag === c.tag && last.h === h && now - last.at < 24))) continue;
+      if (!best || c.rank > best.rank) best = c;
+    }
+    if (!best) return;
+    const w = toW(best.x, best.y);
+    T.courtCall = { id: ++T.courtSeq, kind: best.kind, from: best.p.id, to: u.id, holder: h.id, at: now, until: now + TV.t5_talkLife, x: w.X, y: w.Y };
+    T.courtLast[best.p.id + ':' + best.kind] = { at: now, tag: best.tag, h };
+    T.courtNext = now + TV.t5_talkGap;
+  }
   function plGo(p, d) {
     const f = p.f5;
     if (d.stay) { f.cut = null; return null; }
@@ -2692,12 +2755,13 @@
     if (T.phase !== 'over') dblPost();
     lineGuard();
     if (p0) { const cap = 9.5 * dt; ps().forEach((p, i) => { const dx = p.x - p0[i][0], dy = p.y - p0[i][1], l = hyp(dx, dy); if (l > cap) { p.x = p0[i][0] + dx / l * cap; p.y = p0[i][1] + dy / l * cap; } }); }
-    if (!ok) return;
+    if (!ok) { courtCallTick(); return; }
     passUpdate(dt);
     if (PH.scr && PH.scr.step) PH.scr.step(T, dt);   // 无球掩护检测 / 掩护统计（render.js）
     csTick(); if (PH.B5) PH.B5.tick(T, dt); shotAdj(); preCatch(); catchPose();
     { const L = T.lastPass; if (L && !L.pa && T.time - L.t < 4 && shooting(L.to) && L.from.rk && aOk(L)) { L.pa = true; L.from.rk.st.pAst++; if (L.rec) { L.rec.sh = 1; L.rec.sh3 = three(L.to.x, L.to.y) ? 1 : 0; let od = 9; for (const d of defs()) od = Math.min(od, dist(d, L.to)); L.rec.shOpen = +od.toFixed(2); } } }
     rules(dt);
+    courtCallTick();
   }
 
   // ---------- 导出 ----------
