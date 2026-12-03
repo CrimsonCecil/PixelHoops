@@ -80,7 +80,7 @@ def retake(tts, cache, key, voice, style, kind, text, transcribe, transport, wri
         raise ValueError("Flagged recording needs a verified retake")
     for step, prompt in ((41, "Read the following line in clear, measured Mandarin. Pronounce every syllable.\n"),
                          (42, "这是一句篮球配音。请用自然清楚的普通话，把每个字念完整：\n")):
-        prompts, take = {step: prompt + text}, "court-retake-" + key
+        prompts, take = {step: "Acting direction (do not read): " + style + "\n" + prompt + text}, "court-retake-" + key
         _, raw = tts.request_parts(text, voice, cache, take, step, tts.MODEL, "", prompts)
         try:
             pcm = tts.synthesize(text, voice, cache, take, attempt=step, model=tts.MODEL, prefix="",
@@ -147,11 +147,12 @@ def verifier(directory):
 
     def transcribe(pcm):
         raw = subprocess.run(["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                              "-i", "pipe:0", "-ar", "16000", "-f", "f32le", "pipe:1"],
+                              "-i", "pipe:0", "-ar", "16000", "-f", "s16le", "pipe:1"],
                              input=pcm, capture_output=True, check=True).stdout
-        parts, _ = model.transcribe(np.frombuffer(raw, dtype="<f4"), language="zh", beam_size=3, temperature=0,
+        speech = np.frombuffer(raw, dtype="<i2").astype(np.float32) / 32768
+        parts, _ = model.transcribe(speech, language="zh", beam_size=5, temperature=0,
                                     condition_on_previous_text=False, vad_filter=False,
-                                    initial_prompt="简体中文。篮球比赛里的队友喊话。")
+                                    initial_prompt="简体中文。篮球、篮下、挡拆、掩护、顺下、外弹、队友、传球。")
         heard = "".join(p.text for p in parts).strip()
         if sys.platform == "win32" and heard:
             import ctypes

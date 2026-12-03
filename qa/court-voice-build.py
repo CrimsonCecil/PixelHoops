@@ -97,6 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     def fixture(text, voice, cache, take, *, attempt, model, prefix, retry_steps, transport, attempt_prompts):
         assert retry_steps == court.COURT_RETRY_STEPS
         assert attempt_prompts[attempt].endswith(text) and attempt_prompts[attempt].count("TRANSCRIPT") == 1
+        assert all(authored["players"]["rodman"]["style"] in attempt_prompts[n] for n in retry_steps)
         assert take == "court-rodman" and voice == v["voice"] and model == court.tts.MODEL and "rodman" in prefix
         requests.append(text)
         if len(requests) == 2:

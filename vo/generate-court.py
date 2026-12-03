@@ -13,7 +13,7 @@ import warnings
 
 ROOT = Path(__file__).resolve().parent
 RETAKES = json.loads((ROOT / "court-retakes.json").read_bytes())
-COURT_RETRY_STEPS = (24, 25, 26, 27)
+COURT_RETRY_STEPS = (24, 28, 29, 30)
 SPEC = importlib.util.spec_from_file_location("legend_tts", ROOT / "generate-legends.py")
 tts = importlib.util.module_from_spec(SPEC)
 sys.dont_write_bytecode = True
@@ -95,6 +95,9 @@ def line_prompts(style, text):
         25: "Read this Mandarin basketball call aloud, exactly as printed:\n\n" + text,
         26: "请用普通话朗读下面引号内的台词：\n“" + text + "”",
         27: "Say with focused energy in Mandarin: " + text,
+        28: "A single Mandarin voice line. Acting direction: " + style + "\nSpeak only this line:\n" + text,
+        29: "配音语气：" + style + "\n请只朗读下面这句普通话：\n" + text,
+        30: "Director's note (do not read): " + style + "\nMandarin dialogue:\n“" + text + "”",
     }
 
 
@@ -104,7 +107,7 @@ def cached_line(key, voice, kind, text, style, cache, prefix, steps, names=None,
     if verified is not None and (not blocked or hashlib.sha256(verified).hexdigest() not in blocked):
         return verified
     # 先找同角色同台词的已成功版本，包括先前的试音；换提示不应重复计费。
-    for n in dict.fromkeys([*range(24), *steps]):
+    for n in dict.fromkeys([*range(28), *steps]):
         _, file = tts.request_parts(text, voice, cache, take, n, tts.MODEL, prefix, prompts)
         if (file.name in names if names is not None else file.is_file()) and (pcm := tts.cached_pcm(file)) is not None:
             if not blocked or hashlib.sha256(pcm).hexdigest() not in blocked:
