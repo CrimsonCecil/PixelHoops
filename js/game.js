@@ -6078,7 +6078,8 @@
     const b = G.ball, active = !!(b.poke && b.state === 'loose' && !b.dead && G.phase === 'live');
     return { active, gold: active, glow: active ? K.stlPokeFlash * (0.5 + 0.5 * Math.cos(G.time * Math.PI * 2 * K.stlPokeHz)) : 0 };
   }
-  function startDive(pl) {
+  const diveXDown = (inp) => !!(inp.k3?.X ?? inp.xDown);
+  function startDive(pl, inp) {
     const tier = btier(pl, 'hustle'); if (!tier) return false;
     const b = G.ball, d = Math.hypot(b.x - pl.x, b.y - pl.y);
     if (d < K.dvMinD || b.z > K.dvMaxZ) return false;
@@ -6087,6 +6088,7 @@
     const R = diveR(pl, tier), go = Math.min(l + 0.3, R), hu = hustle(pl), hv = heavy(pl);
     const air = K.dvAir + 0.07 * Math.max(0, go - 2.4), slide = K.dvSlide + 0.03 * Math.max(0, go - 4), sp = go / (air + slide * 0.375);
     pl.action = { type: 'dive', t: 0, ux: dx / l, uy: dy / l, sp: sp, air: air, slide: slide, pre: K.dvPre, rec: clamp(K.dvRec0 + K.dvRecHv * hv - K.dvRecHu * hu + K.dvRecFat * fat(pl), K.dvRecMin, K.dvRecMax), got: false };
+    pl.diveX = pl.ctrl !== 'cpu' && diveXDown(inp);
     pl.animT = 0; spendStamina(pl, K.dvCost * ST.cost * bk(pl, 'hustle', K.bgHuCost)); sfx('jump'); bpop(pl, 'hustle');
     return true;
   }
@@ -6546,7 +6548,7 @@
       if (jw && pl.stam <= ST.jump) { pl.jbuf = 0; noGas(pl, '跳不动'); }
       else if (jw) { pl.jbuf = 0; startBlock(pl, inp); }
       else if (pr.a2 && G.phase === 'live' && G.ball.state === 'held') startSteal(pl);
-      else if (pr.a2 && G.phase === 'live' && G.ball.state === 'loose' && !G.ball.dead && pl.z <= 0.05) startDive(pl);
+      else if (pr.a2 && G.phase === 'live' && G.ball.state === 'loose' && !G.ball.dead && pl.z <= 0.05) startDive(pl, inp);
     }
   }
 
@@ -6595,6 +6597,14 @@
   };
   // RT + X：按下时往篮筐推才转成终结键；一路按住沿用这次判定，方向变化不会让投篮条提前松手。
   function padHold(st, pl, x) {
+    // 扑球时已经消费过 X。拿球后同一次长按不进投篮缓存，松开再按才算。
+    if (pl.diveX) {
+      if (!diveXDown(x)) pl.diveX = false;
+      else if (pl.hasBall) {
+        st[pl.id] = null;
+        return { ...x, a1: false, padFin: false, shootPress: false };
+      }
+    }
     if ((!x.a1 && !(st[pl.id] && x.a2)) || (!pl.hasBall && !pl.action)) { st[pl.id] = null; return x; }
     if (st[pl.id] == null) st[pl.id] = !!(x.padFin && pl.hasBall && !pl.post && !x.post && distHoop(pl) < 6.5 && pl.speed > 2.5 && aimAtRim(inDir(pl, x)));
     return st[pl.id] ? { ...x, a1: false, a2: true } : x;

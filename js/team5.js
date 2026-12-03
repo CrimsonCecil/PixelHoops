@@ -1526,6 +1526,7 @@
   }
   function humanInp(p) {
     const R = T.R, E = T.E, o = A5.zeroInp();
+    o.xDown = R.X;
     if (p.action?.type === 'airPass') { T.icon = false; return o; }
     const L = stick(R.lx, R.ly); o.mx = L.x; o.my = L.y; o.sprint = R.RT;
     const RS = stick(R.rx, R.ry), rsM = hyp(R.rx, R.ry);
