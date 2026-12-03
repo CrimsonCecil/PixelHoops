@@ -2662,7 +2662,7 @@
   // room：画布高度对应多少倍身高（留出举手的空间）；传 0 时所有球员用同一把尺子，能看出身高差
   let showCv = null;
   const showPl = new Map();
-  PH.render.playerShow = function (target, arch, side, pose, face, room) {
+  PH.render.playerShow = function (target, arch, side, pose, face, room, bust = false) {
     const key = arch.key + ':' + side;
     if (!showCv) { showCv = document.createElement('canvas'); showCv.width = 360; showCv.height = 400; }
     if (!previewCache.has(key)) PH.render.playerPreview(showCv, arch, side);
@@ -2675,8 +2675,11 @@
       Object.assign(p.pose, pose); p.face = -Math.PI / 2 + (face || 0);
       drawPlayer(p, {});
     } finally { ctx = saved.ctx; W = saved.W; H = saved.H; Object.assign(cam, saved.cam); Object.assign(CAMV, saved.view); }
-    const c = target.getContext('2d'), ch = room ? still.tall * room : 286, cw = ch * target.width / target.height;
+    const c = target.getContext('2d'), aspect = target.width / target.height;
+    // 半身展示沿用同一相机，从头顶取到腰部；肩宽大的球员也保留横向余量。
+    const ch = bust ? Math.max(still.tall * 0.68, still.width * 1.13 / aspect) : room ? still.tall * room : 286;
+    const cw = ch * aspect, top = bust ? still.feet - still.tall * 1.055 : still.feet + 4 - ch;
     c.clearRect(0, 0, target.width, target.height); c.imageSmoothingEnabled = false;
-    c.drawImage(showCv, 180 - cw / 2, still.feet + 4 - ch, cw, ch, 0, 0, target.width, target.height);
+    c.drawImage(showCv, 180 - cw / 2, top, cw, ch, 0, 0, target.width, target.height);
   };
 })();

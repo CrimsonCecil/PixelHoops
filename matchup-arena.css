@@ -249,9 +249,17 @@
 #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-rand:is(:hover,:focus-visible,.pf) { transform:none; border-color:var(--rail); }
 #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot { display:grid; grid-column:1; grid-template-rows:minmax(30px,1fr) auto; align-items:stretch; gap:0; min-height:0; border:1px solid #435b69; background:#162834; }
 #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot:has(.ma-editing) { border-color:var(--rail); background:color-mix(in srgb,var(--rail) 12%,#162834); }
-#menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick { height:100%; display:grid; grid-template-columns:minmax(27px,1fr) minmax(0,1.42fr) auto; grid-template-rows:minmax(0,1fr); justify-items:stretch; align-items:center; gap:clamp(4px,.65vw,16px); padding:7px clamp(5px,.6vw,15px); text-align:left; }
+#menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick { height:100%; display:grid; grid-template-columns:minmax(42px,1.05fr) minmax(0,1fr) auto; grid-template-rows:minmax(0,1fr); justify-items:stretch; align-items:center; gap:clamp(4px,.6vw,15px); padding:0 clamp(6px,.62vw,15px) 0 0; overflow:hidden; text-align:left; }
 #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick::before { display:none; }
-.l3-avatar { width:100%; max-width:clamp(54px,8.25dvh,116px); min-width:0; aspect-ratio:1; margin:auto; image-rendering:pixelated; border:1px solid var(--ml); background:#131f2a; }
+.l3-view {
+  position:relative; align-self:stretch; min-width:0; min-height:0; overflow:hidden; border-right:1px solid #445c68;
+  background:repeating-linear-gradient(0deg,#afc7d309 0 1px,transparent 1px 15px),
+    radial-gradient(ellipse at 50% 47%,color-mix(in srgb,var(--rail) 29%,#152a37),#101c27 80%);
+}
+.l3-view::after { content:''; position:absolute; inset:5px auto auto 5px; width:8px; height:8px; border:solid var(--rail); border-width:1px 0 0 1px; opacity:.48; pointer-events:none; }
+.l3-avatar { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:center bottom; image-rendering:pixelated; pointer-events:none; }
+#menu[data-view=select][data-ma=t3] #lobby3 .ma-editing .l3-view { border-color:var(--rail); }
+#menu[data-view=select][data-ma=t3] #lobby3 .ma-editing .l3-view::after { opacity:1; }
 #menu[data-view=select][data-ma=t3] #lobby3 .l3-plate { position:static; display:flex; flex-direction:column; align-items:start; gap:2px; min-width:0; width:100%; border:0; padding:0; background:none; box-shadow:none; }
 #menu[data-view=select][data-ma=t3] #lobby3 .l3-plate .pk-n { max-width:100%; font:clamp(12px,1.28vw,32px)/1.16 var(--font); }
 .l3-seat-no { color:var(--rail); font:clamp(11px,.71vw,17px)/1.15 var(--font); }
@@ -288,8 +296,6 @@
 @media (min-width:731px) and (max-height:620px) {
   #menu[data-view=select][data-ma=t3] > .menu-panel { min-height:565px; }
   #menu[data-view=select][data-ma=train] > .menu-panel { min-height:560px; }
-  #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick { padding-block:2px; }
-  .l3-avatar { max-width:36px; }
   #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-role { padding:4px 0; }
   #menu .ma-practice .ma-chips button { padding:4px 6px; }
 }
@@ -299,7 +305,8 @@
   #menu[data-view=select][data-ma=t3] #lobby3 #lobby3-away { grid-area:3/2/4/3; }
   #menu[data-view=select][data-ma=t3] #lobby3 :is(#lobby3-home,#lobby3-away) { gap:5px; padding:6px; grid-template-rows:auto repeat(3,auto); }
   #menu[data-view=select][data-ma=t3] #lobby3 :is(#lobby3-home,#lobby3-away) h3 { font-size:16px; }
-  #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick { padding:3px; gap:3px; grid-template-columns:32px minmax(0,1fr) auto; }
+  #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-slot .pick { padding:0 4px 0 0; gap:4px; grid-template-columns:minmax(48px,1fr) minmax(0,1.2fr) auto; }
+  .l3-view { min-height:clamp(50px,15vw,83px); }
   #menu[data-view=select][data-ma=t3] #lobby3 .lobby3-role { padding:6px 0; }
   .l3-seat-no { font-size:10px; }
   #menu[data-view=select][data-ma=t3] .ma-desk { grid-area:4/1/5/-1; }

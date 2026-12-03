@@ -329,12 +329,26 @@
   }
   // 选人界面会动的人物：所有人随机轮播招牌动作 / 庆祝（按球衣号错开节奏，不一起做），选中的面向镜头，其余人微微侧身
   const FIG_MOVE = 2.3, FIG_REST = 0.7, figs = new Map(), figT0 = {};
+  const FIG_REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
   let figRaf = 0, figLast = 0;
   function figMoves(a) {
     const L = [GM.ISIG[a.key], GM.SIG_CEL[a.key]].concat(GM.CELS[a.key] || [], (GM.IWALK[a.key] || []).slice(1)).filter(Boolean);
     return [...new Set(L.length ? L : GM.INTRO_TIERS[a.tier === 'star' ? 2 : a.tier === 'mid' ? 1 : 0])].slice(0, 3);
   }
   function figDraw(cv, f, now) {
+    if (f.bust) {
+      const still = FIG_REDUCED.matches, t = now / 1000, ph = t * 1.8 + f.ph, pose = GM.showPose();
+      const selected = f.card.classList.contains('ma-editing') || f.card.matches(':hover');
+      const angle = (selected ? 0 : f.side ? -0.34 : 0.34) + (selected ? 0.09 : 0.17) * Math.sin(t * 1.1 + f.ph);
+      if (!still) {
+        pose.bob = 0.019 * Math.sin(ph); pose.tilt = 0.035 * Math.sin(ph * 0.7);
+        pose.lean += 0.026 * Math.cos(ph); pose.aLe += 0.12 * Math.sin(ph * 0.85); pose.aRe -= 0.1 * Math.sin(ph * 0.85);
+      }
+      f.turn = still ? (f.side ? -0.28 : 0.28) : f.turn + (angle - f.turn) * 0.22;
+      f.still = still;
+      R.playerShow(cv, f.arch, f.side, pose, f.turn, 0, true);
+      return;
+    }
     const cyc = FIG_MOVE + FIG_REST + (f.ph % 1.1), e = (now - f.t0) / 1000, n = Math.floor(e / cyc), u = e - n * cyc;
     const ty = u < FIG_MOVE ? f.moves[n % f.moves.length] : null, pose = GM.showPose(ty, u, FIG_MOVE);
     pose.bob += 0.006 * Math.sin(now / 420 + f.ph);
@@ -342,14 +356,35 @@
     R.playerShow(cv, f.arch, f.side, pose, f.turn, f.room);
   }
   function figTick(now) {
-    figRaf = 0; let live = 0;
-    for (const [cv, f] of figs) { if (!cv.isConnected) { figs.delete(cv); continue; } if (cv.offsetParent) { live++; if (now - figLast >= 30) figDraw(cv, f, now); } }
-    if (live && now - figLast >= 30) figLast = now;
+    figRaf = 0; let live = false, drewFull = false;
+    const busts = screen === 'menu' && !document.hidden && ['picker', 'pause', 'help'].every(id => $(id).classList.contains('hidden'));
+    for (const [cv, f] of figs) {
+      if (!cv.isConnected) { if (f.bust) figVisibility?.unobserve(cv); figs.delete(cv); continue; }
+      if (!cv.offsetParent || f.bust && (!busts || !f.visible || FIG_REDUCED.matches && f.still)) continue;
+      live = true;
+      if (f.bust) {
+        if (now < f.next && !(FIG_REDUCED.matches && !f.still)) continue;
+        figDraw(cv, f, now);
+        const step = f.card.classList.contains('ma-editing') ? 40 : 54;
+        f.next = Math.max(now, f.next + step);
+      } else if (now - figLast >= 30) { figDraw(cv, f, now); drewFull = true; }
+    }
+    if (drewFull) figLast = now;
     if (!figs.size) return;
     if (live) figRaf = requestAnimationFrame(figTick); else figRaf = setTimeout(() => { figRaf = requestAnimationFrame(figTick); }, 400);
   }
-  function figSet(cv, a, side, sel, room) {
+  const figVisibility = window.IntersectionObserver ? new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const f = figs.get(e.target); if (f) f.visible = e.isIntersecting;
+      if (!e.target.isConnected) figVisibility.unobserve(e.target);
+    }
+  }, { root: $('menu'), rootMargin: '24px' }) : null;
+  function figSet(cv, a, side, sel, room, bustIndex = -1) {
     const now = performance.now(), old = figs.get(cv), ph = (a.num || 0) * 1.7 + (side ? 2.3 : 0), f = { arch: a, side, sel, room, moves: figMoves(a), t0: now - (old ? now - old.t0 : (ph * 977) % 2600), ph, turn: old ? old.turn : sel ? 0 : side ? -0.4 : 0.4 };
+    if (bustIndex >= 0) {
+      Object.assign(f, { bust: true, card: cv.closest('button'), next: now + 20 + bustIndex * 8, visible: !figVisibility });
+      figVisibility?.observe(cv);
+    }
     figs.set(cv, f); figDraw(cv, f, now);
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
@@ -372,9 +407,10 @@
       const focused = el.classList.contains('pf');
       el.className = 'pick ' + vcl(a.ovr) + (focused ? ' pf' : '');
       if (local) {
-        el.innerHTML = '<canvas class="l3-avatar" width="32" height="32" aria-hidden="true"></canvas><span class="l3-plate"><small class="l3-seat-no">' +
-          (Number(id.slice(6)) % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>';
-        portrait(el.querySelector('canvas'), a, GM.TEAMS[side]);
+        const i = Number(id.slice(6));
+        el.innerHTML = '<span class="l3-view" aria-hidden="true"><canvas class="l3-avatar" width="128" height="116"></canvas></span><span class="l3-plate"><small class="l3-seat-no">' +
+          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>';
+        figSet(el.querySelector('canvas'), a, side, false, 0, i);
         return;
       }
       el.removeAttribute('aria-pressed');
