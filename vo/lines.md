@@ -17,6 +17,26 @@ API 请求间隔至少 8 秒；每分钟限额按 retryDelay 重试，每日限�
 原有音频在初始提交 e626e2c 中导入，未附生成脚本；orus、fenrir 等音色名
 对应 Gemini 音色，但仓库没有记录原始模型、提示词和生成参数。
 
+## 3V3 / 5V5 队友战术口令
+
+以发话球员的 `arch.key` 查询 `manifest.json → voices[球员].voice`。同一预设不等于同一角色：
+例如杜兰特和乔治都用 Umbriel，但独立录制，外弹时分别说「我拉到外线」和「往外拆，看我」。
+罗德曼沿用 Fenrir，纳什沿用 Orus。`court-lines.json` 存放 11 类口令、角色台词和语气提示，
+生成时只参考本角色已有台词。字幕取实际录音的文字；未录制或音色与当前选角不符，保留战术提示，不播替代音。
+
+在已绑定项目 Gemini 凭据的生成环境中运行（运行游戏不需要凭据）：
+
+```sh
+python vo/generate-court.py --keys rodman durant pgeorge --plan
+python vo/generate-court.py --keys rodman durant pgeorge
+python vo/generate-court.py --keys rodman durant pgeorge --check
+```
+
+`--plan` 只列缺口，`--check` 离线校验已落盘的声线、台词、帧区间和文件指纹，有缺录返回非零。
+可用 `--all --plan` 估算全阵容；实际全量录制需显式指定 `--all`。使用与传奇相同的 Gemini Flash TTS、
+请求间隔、仓库外缓存和两步响度处理。每名球员的 11 句全部拿到后才写入
+`vo/court/p/<球员>-<内容指纹>.mp3` 并更新该球员的 `court` 索引，不改原语音文件或事件。发布时提交实录文件和清单，并用 `--all --check` 核对整套覆盖情况。
+
 ## 特雷西·麦克格雷迪（tmac，音色 charon）
 
 - dom：半步就行。剩下的是出手。 ／ 节奏到了，这球我来。

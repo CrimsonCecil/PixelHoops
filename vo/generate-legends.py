@@ -4,6 +4,7 @@ import argparse
 import base64
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -84,6 +85,27 @@ def synthesize(text, voice, cache, take, attempt=0, model=MODEL, prefix=PROMPT):
     return b"".join(base64.b64decode(a["data"], validate=True) for a in audio)
 
 
+def encode_clip(pcm, clip):
+    """Measure, then apply fixed gain; 24 kHz mono, 40 kbps, 120-byte MP3 frames."""
+    trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
+    source = ["ffmpeg", "-hide_banner", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0"]
+    analysis = subprocess.run(source + ["-af", trim + ",loudnorm=print_format=json", "-f", "null", "-"],
+                              input=pcm, capture_output=True, check=True).stderr.decode()
+    # 有的 FFmpeg 版本会在 loudnorm 的 JSON 后继续打印进度行。
+    measured, _ = json.JSONDecoder().raw_decode(analysis[analysis.rindex("{"):])
+    gain = min(-20.7 - float(measured["input_i"]), -4 - float(measured["input_tp"]))
+    if not math.isfinite(gain):
+        raise ValueError("Silent Gemini recording")
+    subprocess.run(source + ["-loglevel", "error", "-y", "-af", trim + f",volume={gain}dB",
+                             "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "40k",
+                             "-write_xing", "0", "-id3v2_version", "0", "-map_metadata", "-1", str(clip)],
+                   input=pcm, check=True)
+    data = clip.read_bytes()
+    if not data or len(data) % 120:
+        raise ValueError(f"{clip.name}: not fixed 120-byte MP3 frames")
+    return data
+
+
 def generate(args):
     root = Path(__file__).resolve().parent
     if args.cache.resolve().is_relative_to(root.parent):
@@ -102,25 +124,7 @@ def generate(args):
                 pcm = synthesize(entry["t"], VOICES[key], args.cache, take, model=args.model,
                                  prefix=PROMPTS.get(key, PROMPT))
                 clip = args.cache / entry["f"]
-                trim = "silenceremove=start_periods=1:start_threshold=-45dB:start_silence=0.05"
-                analysis = subprocess.run([
-                    "ffmpeg", "-hide_banner", "-f", "s16le", "-ar", "24000", "-ac", "1",
-                    "-i", "pipe:0", "-af", trim + ",loudnorm=print_format=json",
-                    "-f", "null", "-",
-                ], input=pcm, capture_output=True, check=True).stderr.decode()
-                measured = json.loads(analysis[analysis.rfind("{"):])
-                gain = min(-20.7 - float(measured["input_i"]),
-                           -4 - float(measured["input_tp"]))
-                subprocess.run([
-                    "ffmpeg", "-v", "error", "-y", "-f", "s16le", "-ar", "24000",
-                    "-ac", "1", "-i", "pipe:0", "-af",
-                    trim + f",volume={gain}dB",
-                    "-ac", "1", "-ar", "24000", "-c:a", "libmp3lame", "-b:a", "40k",
-                    "-write_xing", "0", "-id3v2_version", "0", "-map_metadata", "-1", str(clip),
-                ], input=pcm, check=True)
-                data = clip.read_bytes()
-                if not data or len(data) % 120:
-                    raise ValueError(f"{entry['f']}: not fixed 120-byte MP3 frames")
+                data = encode_clip(pcm, clip)
                 entry.update(d=round(len(data) // 120 * 0.024, 3),
                              o=len(sprite) // 120, n=len(data) // 120)
                 sprite.extend(data)
