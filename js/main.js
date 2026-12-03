@@ -457,7 +457,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'courtCall'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -823,13 +823,18 @@
     el.textContent = name.replace(/^(?:你|电脑|在线|玩家\s*[12]|第\s*\d+\s*关)\s*·\s*/, '');
   }
   function launchRoomMatch(config, slot) {
+    resetCourtMessages();
     PH.frontend.started();
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
     localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netArrivals = []; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
     resetRoomAudio();
     R.setScene(config.court || null);
-    if (config.mode === 't3') PH.T3.start({ ...config, local: slot, replay: !room.active });
+    if (config.mode === 't3') {
+      PH.T3.start({ ...config, local: slot, replay: !room.active });
+      const me = G.players[slot];
+      if (me && me.ctrl !== 'cpu') PH.audio.warmCourtVo(G.players.filter((p) => p.tm === me.tm && p.ctrl === 'cpu').map((p) => p.arch.key));
+    }
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
     replaySaveReset();
     if ((config.intro || opts.intro) !== 'off') GM.introStart();
@@ -1134,7 +1139,8 @@
     $('btn-netstat').textContent = '帧数与延迟 ' + (opts.netstat !== 'off' ? '开' : '关');
     $('btn-fs').textContent = '自动全屏 ' + (FS.on ? '开' : '关');
     $('btn-vo').textContent = '球员配音 ' + (PH.audio.voOn ? '开' : '关');
-    $('btn-callvo').textContent = '要球喊声 ' + (PH.audio.callOn ? '开' : '关');
+    $('btn-callvo').textContent = '队友喊话 ' + (PH.audio.callOn ? '开' : '关');
+    $('btn-callvo').setAttribute('aria-pressed', String(PH.audio.callOn));
   }
   function togglePanel(on) { if (screen !== 'play' || G.mode !== 'train') return; panelOpen = on == null ? !panelOpen : on; show('train', panelOpen); stage.classList.toggle('panel', panelOpen); camShift(); if (panelOpen) buildPanel(); }
 
@@ -1409,7 +1415,12 @@
   }
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
-  $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
+  try { PH.audio.setCall(localStorage.getItem('ph_court_voice') !== 'off'); } catch (e) { /* 隐私模式 */ }
+  $('btn-callvo').addEventListener('click', () => {
+    PH.audio.setCall(!PH.audio.callOn);
+    try { localStorage.setItem('ph_court_voice', PH.audio.callOn ? 'on' : 'off'); } catch (e) { /* 仅本次有效 */ }
+    saveV();
+  });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
   const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -2328,8 +2339,10 @@
   $('team1').addEventListener('click', () => openTP(1));
   let over5Shown = false, h5 = {};
   function start5() {
+    resetCourtMessages();
     R.setScene(null);
     T5.start({ home: opts.home, away: opts.away, qlen: opts.qlen, diff: opts.diff, human: opts.side, travel: opts.travel === 'on' });
+    if (T5.T.hum >= 0) PH.audio.warmCourtVo(T5.T.tm[T5.T.hum].ros.map((r) => r.key));
     replaySaveReset();
     screen = 'play5'; paused = false; over5Shown = false; h5 = {}; fdReset(); PH.input.clearSys(); clearPf();
     show('menu', false); show('picker', false); show('tpicker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
@@ -2963,6 +2976,62 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
+  const COURT_LINES = { cut: '我切篮下！', pickComing: '我来挡！', screen: '掩护到了！', open: '我空了，给我！', seal: '篮下给我！', roll: '我顺下！', pop: '我拉到外线！',
+    corner: '底角给我！', goCut: '往篮下切！', goCorner: '拉到底角！', useScreen: '走我掩护！' };
+  let courtMatch = 0, courtSeen = '', courtShowing = false, courtLast = null, courtSpeaker = '';
+  function resetCourtMessages() {
+    courtMatch++; courtSeen = ''; courtSpeaker = ''; courtLast = null;
+    if (courtShowing) { show('court-call', false); courtShowing = false; }
+    PH.audio.stopCourtVo();
+  }
+  function localCourtCall(previous) {
+    if (paused || document.hidden || PH.tapeView.open || PH.frontend.quitting) return null;
+    const five = screen === 'play5';
+    if (five ? PH.render5.rpl.on : screen !== 'play' || G.mode !== 't3' || aiOn || G.intro || G.replay) return null;
+    if (!five && room.active && room.role === 'guest' && performance.now() - (netArrivals.at(-1) ?? -Infinity) > 500) return null;
+    const state = five ? T5.T : G, c = previous || state.courtCall, me = five ? state.ctl : G.players[localSlot];
+    if (!c || !me || me.ctrl === 'cpu' || me.id !== c.to || state.phase !== 'live' || state.time < c.at || !previous && state.time >= c.until ||
+        G.ball.state !== 'held' || G.ball.holder !== c.holder || !Object.hasOwn(COURT_LINES, c.kind)) return null;
+    const speaker = G.players[c.from];
+    return speaker && !speaker.off && speaker.ctrl === 'cpu' && speaker.tm === me.tm ? c : null;
+  }
+  function courtMessage() {
+    const c = localCourtCall();
+    if (!c) {
+      if (courtShowing) { show('court-call', false); courtShowing = false; }
+      // 地板提示随机会撤掉，但已开口的一秒短句可以说完；离开球权、暂停或切去回放立即停音。
+      if (courtLast && (!localCourtCall(courtLast) || G.players[courtLast.from]?.arch.key !== courtSpeaker)) { PH.audio.stopCourtVo(); courtLast = null; }
+      return null;
+    }
+    // 联机快照会替换对象；只按事件序号播一次。暂停恢复也不补播同一句。
+    const p = G.players[c.from], speaker = p.arch.key;
+    const kind = c.kind === 'screen' && c.voice === 'pickComing' ? 'pickComing' : c.kind;
+    const key = courtMatch + ':' + screen + ':' + c.id + ':' + c.at;
+    if (courtSeen === key && speaker !== courtSpeaker) {
+      // 5V5 换人会复用场上槽位；新上场的球员不能认领旧消息。
+      if (courtShowing) { show('court-call', false); courtShowing = false; PH.audio.stopCourtVo(); }
+      return null;
+    }
+    if (!courtShowing || courtSeen !== key) {
+      $('court-name').textContent = p.arch.name;
+      portrait($('court-face'), p.arch, p.team, p); show('court-call', true); courtShowing = true;
+      if (courtSeen !== key) {
+        courtSeen = key; courtLast = c; courtSpeaker = speaker; PH.audio.stopCourtVo();
+        const line = $('court-line'), wave = $('court-call').querySelector('.court-wave');
+          line.textContent = PH.courtText?.(speaker, kind) || COURT_LINES[kind]; wave.style.visibility = 'hidden';
+        const clock = screen === 'play5' ? T5.T : G;
+        PH.audio.courtVoice(speaker, kind, () => {
+          const live = localCourtCall();
+          return courtSeen === key && live?.id === c.id && live.at === c.at && G.players[live.from]?.arch.key === speaker && clock.time - c.at < 0.55;
+        }, (text, ended) => {
+            if (line.textContent !== text) line.textContent = text;
+            wave.style.visibility = 'visible';
+          ended.then(() => { if (courtSeen === key) wave.style.visibility = 'hidden'; });
+        });
+      }
+    }
+    return { ...c, audible: PH.audio.courtPlaying };
+  }
   function draw(dt) {
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
     musicPick();
@@ -2979,15 +3048,16 @@
     if (cover !== lastWipeCover) { replayWipe.style.setProperty('--cover', cover); lastWipeCover = cover; }
     if (title !== lastWipeTitle) { wipeTitle.textContent = title; lastWipeTitle = title; }
     show('replay-badge', !!replay?.view && !paused && !PH.tapeView.open);
+    const call = courtMessage();
     if (PH.tapeView.open) { PH.tapeView.render(dt); return; }
     // Keep the last frame on screen until the wipe covers the change in position.
     if (!paused && (foulLabel && progress < 0.5 || andOne && replay.wipeIn < 0.5)) return;
-    if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps)); hud5(); cutin(); return; }
+    if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps), call); hud5(); cutin(); return; }
     const hint = screen === 'play' && G.mode === 't3' && !G.replay?.view ? $('hint') : null;
     const hintY = hint?.offsetHeight ? hint.offsetTop / scale : undefined;
     if (room.role === 'guest' && room.active) applyGuestInterp(performance.now());
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    R.render(G, dt, hintY); hud(!!foulLabel); cutin(); talkBox();
+    R.render(G, dt, hintY, call); hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
     if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state + (G.mode === 't3' && PH.T3?.T.on ? ' · 模式 ' + PH.T3.modes().map((x) => x.name + ' ' + x.label + ' ' + Math.round(x.P[x.m] * 100) + '%').join(' / ') : ''); } else dbg.classList.add('hidden');
   }
