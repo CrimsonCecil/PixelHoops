@@ -1,0 +1,257 @@
+/* 本地备战厅：两侧是参赛名单，中间的热身场与正式比赛配置独立。 */
+.ma-floor, .ma-comparison { display:none; }
+#menu[data-view=select][data-ma] {
+  --ma-gold:#ffd54b; --ma-blue:#73c7ff; --ma-ink:#0b1520; --ma-muted:#abc0d2;
+  --ma-line:#344959; --ma-gap:clamp(8px,1.1vw,27px);
+  position:fixed; inset:0; width:100%; height:100%; height:100dvh;
+  padding:0 clamp(16px,2.7vw,80px); overflow:hidden auto; touch-action:pan-y;
+  background:radial-gradient(ellipse at 49% 33%,#263641 0%,#101e2a 55%,#0a141e 100%);
+}
+#menu[data-view=select][data-ma] > .front-top {
+  min-height:clamp(38px,5.3dvh,76px); border-bottom:1px solid var(--ma-line);
+}
+#menu[data-view=select][data-ma] .front-brand { font-size:clamp(16px,1.2vw,24px); }
+#menu[data-view=select][data-ma] #menutop { top:clamp(4px,1dvh,15px); right:clamp(16px,2.7vw,80px); }
+#menu[data-view=select][data-ma] #btn-qvol { min-height:28px; padding:3px 12px; font-size:clamp(12px,1vw,18px); }
+#menu[data-view=select][data-ma] > .menu-panel {
+  --ma-stage-min:clamp(258px,33dvh,540px);
+  display:grid; flex:1 0 auto; width:100%; min-width:0; min-height:0; max-width:none;
+  grid-template-columns:minmax(0,1fr) minmax(0,2.35fr) minmax(0,1fr);
+  grid-template-rows:auto minmax(var(--ma-stage-min),1fr) auto auto;
+  gap:clamp(8px,1.1dvh,19px) var(--ma-gap);
+  padding:clamp(8px,1.3dvh,22px) 0 clamp(18px,2.65dvh,44px); margin:0;
+}
+#menu[data-view=select][data-ma] .front-select-head {
+  grid-column:1 / 3; grid-row:1; align-self:center; justify-self:start; justify-content:start;
+  display:flex; text-align:left; gap:clamp(12px,1.2vw,32px); margin:0; padding:0;
+}
+#menu[data-view=select][data-ma] .front-select-head h2 { margin:2px 0 0; font:clamp(20px,1.9vw,46px)/1.08 var(--font); }
+#menu[data-view=select][data-ma] .front-select-head > div::before {
+  display:block; content:'TIP-OFF  /  球员入场'; color:var(--ma-blue); font:12px/1.1 var(--font); letter-spacing:.08em;
+}
+#menu[data-view=select][data-ma=teams] .front-select-head > div::before { content:'TIP-OFF  /  球队入场'; }
+#menu[data-view=select][data-ma] #front-back { box-shadow:none; }
+#menu[data-view=select][data-ma] .menu-panel > :is(#row-opponent,#row-diff,#row-side) {
+  grid-row:1; align-self:center; justify-self:end; margin:0; gap:8px; align-items:center; flex-wrap:nowrap;
+}
+#menu[data-view=select][data-ma] .menu-panel > :is(#row-opponent,#row-side) { grid-column:2; }
+#menu[data-view=select][data-ma] .menu-panel > #row-diff { grid-column:3; justify-self:start; }
+#menu[data-view=select][data-ma] .menu-panel > .row .seg {
+  display:flex; flex-wrap:nowrap; border:1px solid var(--ma-line); padding:2px; gap:2px; background:#0b1622;
+}
+#menu[data-view=select][data-ma] .menu-panel > .row .seg button {
+  flex:none; box-shadow:none; background:none; padding:4px clamp(6px,.55vw,14px);
+  font:clamp(12px,.86vw,18px)/1.15 var(--font); min-height:26px; border:0; white-space:nowrap;
+}
+#menu[data-view=select][data-ma] .menu-panel > .row label { color:var(--ma-muted); font:12px var(--font); white-space:nowrap; }
+#menu[data-view=select][data-ma] .menu-panel > .row .seg button.on { color:#1b1b13; background:var(--ma-gold); }
+#menu[data-view=select][data-ma] .duel-lineup,
+#menu[data-view=select][data-ma=teams] #row-teams,
+#menu[data-view=select][data-ma=teams] #row-teams .t5pair { display:contents; }
+#menu[data-view=select][data-ma] .duel-lineup::before,
+#menu[data-view=select][data-ma] .duel-lineup::after,
+#menu[data-view=select][data-ma=teams] #row-teams > label { display:none; }
+#menu[data-view=select][data-ma] :is(#row-p1,#row-p2,#team0,#team1) { grid-row:2; min-width:0; margin:0; }
+#menu[data-view=select][data-ma] :is(#row-p1,#team0) { grid-column:1; }
+#menu[data-view=select][data-ma] :is(#row-p2,#team1) { grid-column:3; }
+
+/* 机位保留上、下边签；人物及篮架始终在独立画面中。 */
+#menu[data-view=select][data-ma] .ma-floor {
+  grid-column:2; grid-row:2; min-width:0; min-height:0; margin:0; overflow:hidden;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; border:1px solid #627574;
+  background:#101d26; color:#f6f2dc; text-align:left;
+}
+.ma-sign,.ma-floor figcaption { padding:clamp(7px,.72vw,17px) clamp(9px,1vw,24px); display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ma-sign { background:#172a36; border-bottom:1px solid #647471; }
+.ma-sign > span { display:inline-flex; align-items:center; gap:8px; font:clamp(12px,.92vw,21px)/1 var(--font); }
+.ma-sign i { width:7px; height:7px; background:#9aeac4; box-shadow:0 0 0 2px #89e1c126; }
+.ma-sign small,.ma-floor figcaption small { color:#a6bbc4; font:clamp(11px,.75vw,18px)/1.25 var(--font); }
+.ma-sign small { letter-spacing:.08em; }
+.ma-camera { min-width:0; min-height:0; position:relative; overflow:hidden; background:#253f47; }
+#ma-live { position:absolute; inset:0; display:block; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; }
+.ma-floor figcaption { background:#13232c; border-top:1px solid #344953; font:clamp(12px,.83vw,21px)/1.2 var(--font); }
+.ma-floor figcaption small { text-align:right; }
+
+/* 选人边栏：像素全身像、总评、八项能力和全部徽章。 */
+#menu[data-view=select][data-ma=duel] .duel-lineup :is(#pick0,#pick1).fighter-pick {
+  --ma-edge:var(--fighter-color); top:0; width:100%; height:100%; min-height:0; clip-path:none;
+  display:grid; grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto auto auto minmax(90px,1fr) auto auto;
+  grid-template-areas:'label' 'name' 'bio' 'figure' 'stats' 'badges';
+  gap:clamp(3px,.65dvh,10px); align-items:stretch; padding:clamp(9px,.88vw,24px);
+  border:1px solid var(--ma-line); border-top:3px solid var(--ma-edge);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--ma-edge) 11%,#192736),#111e2b 72%); box-shadow:none;
+}
+#menu[data-view=select][data-ma=duel] .duel-lineup :is(#pick0,#pick1).on { border-color:var(--ma-edge); }
+#menu[data-view=select][data-ma=duel] .fighter-info { display:contents; }
+#menu[data-view=select][data-ma=duel] .fighter-label,
+#menu[data-view=select][data-ma=teams] .ma-team-side { font:clamp(12px,.8vw,18px)/1 var(--font); letter-spacing:.12em; }
+#menu[data-view=select][data-ma=duel] .fighter-label { grid-area:label; display:flex; align-items:center; gap:8px; }
+#menu[data-view=select][data-ma=duel] #pick0 .fighter-label::after { content:' / 主场'; }
+#menu[data-view=select][data-ma=duel] #pick1 .fighter-label::after { content:' / 客场'; }
+#menu[data-view=select][data-ma=duel] .fighter-name { grid-area:name; min-width:0; align-items:center; gap:6px; }
+#menu[data-view=select][data-ma=duel] .fighter-name .pk-n { font:clamp(20px,1.78vw,45px)/1.1 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-name strong { display:flex; gap:5px; align-items:baseline; font:clamp(24px,2vw,52px)/1 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-name strong::before { content:'OVR'; color:var(--ma-muted); font:10px var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-pick .pk-s { grid-area:bio; font:clamp(12px,.8vw,18px)/1.2 var(--font); color:var(--ma-muted); }
+#menu[data-view=select][data-ma=duel] .fighter-figure {
+  grid-area:figure; align-self:stretch; width:100%; min-width:0; min-height:0; padding:0;
+  overflow:hidden; background:radial-gradient(ellipse at 50% 87%,color-mix(in srgb,var(--ma-edge) 15%,transparent),transparent 57%);
+}
+#menu[data-view=select][data-ma=duel] .fighter-body {
+  position:absolute; inset:0; width:100%; height:100%; max-height:none; object-fit:contain; object-position:center bottom;
+}
+#menu[data-view=select][data-ma=duel] .fighter-ring { bottom:2%; width:54%; max-width:190px; height:clamp(5px,1dvh,15px); opacity:.7; }
+#menu[data-view=select][data-ma=duel] .fighter-number { top:4%; left:8%; font:clamp(48px,7.2vw,165px)/1 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-stats {
+  grid-area:stats; align-self:end; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:clamp(5px,1dvh,17px) clamp(5px,.6vw,16px); margin:0;
+}
+#menu[data-view=select][data-ma=duel] .fighter-stats > span { gap:2px 4px; font:clamp(11px,.72vw,18px)/1.1 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-stats b { font:clamp(14px,.96vw,24px)/1 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-stats i { height:3px; }
+#menu[data-view=select][data-ma=duel] .fighter-badges { grid-area:badges; max-height:clamp(42px,7dvh,100px); gap:5px; padding-top:5px; border-top:1px solid var(--ma-line); }
+#menu[data-view=select][data-ma=duel] .fighter-badges:empty { display:none; }
+#menu[data-view=select][data-ma=duel] .fighter-badges > span { font:clamp(10px,.68vw,16px)/1.18 var(--font); }
+#menu[data-view=select][data-ma=duel] .fighter-badges .bhex { --bpk:1.3px; width:16px; height:17px; }
+#menu[data-view=select][data-ma=duel] .duel-lineup #pick1.fighter-pick.fighter-random {
+  grid-template-rows:auto auto auto minmax(90px,1fr) auto;
+  grid-template-areas:'label' 'name' 'bio' 'figure' 'note';
+}
+#menu[data-view=select][data-ma=duel] .fighter-random .fighter-figure {
+  align-items:center; background:radial-gradient(ellipse at center,#a98d4e22,transparent 57%),repeating-linear-gradient(-48deg,transparent 0 16px,#e7c1770a 16px 17px);
+}
+#menu[data-view=select][data-ma=duel] .ma-seal { width:clamp(44px,min(6.1vw,9.5dvh),136px); max-height:78%; filter:drop-shadow(5px 8px 0 #08121980); }
+.ma-random-text { grid-area:note; display:grid; text-align:center; gap:6px; color:var(--ma-muted); padding:clamp(8px,1.6dvh,24px) 3px; border-top:1px solid var(--ma-line); font:clamp(11px,.76vw,18px)/1.25 var(--font); }
+.ma-random-text b { font:clamp(15px,1.18vw,28px)/1.14 var(--font); color:#f0d497; }
+
+/* 球队边栏按实际首发位置列五人。下方两组并列数字直接比较主、客队。 */
+#menu[data-view=select][data-ma=teams] > .menu-panel { grid-template-columns:minmax(0,1fr) minmax(0,2.76fr) minmax(0,1fr); }
+#menu[data-view=select][data-ma=teams] #row-teams :is(#team0,#team1) {
+  display:flex; flex-direction:column; align-items:stretch; min-height:0; height:100%; gap:0;
+  padding:clamp(10px,1.2vw,35px); background:linear-gradient(153deg,color-mix(in srgb,var(--ma-kit) 15%,#192936),#12212d 65%);
+  border:1px solid var(--ma-line); border-top:4px solid color-mix(in srgb,var(--ma-kit) 66%,#c8d7e1); box-shadow:none;
+}
+#menu[data-view=select][data-ma=teams] #row-teams button:is(:hover,:focus-visible,.pf) { border-color:var(--ma-gold); }
+.ma-team-side { display:block; color:var(--ma-blue); }
+#team1 .ma-team-side { color:var(--ma-gold); }
+.ma-identity { display:flex; flex:1 0 auto; align-items:center; justify-content:center; flex-direction:column; gap:clamp(5px,.85dvh,15px); padding:clamp(6px,1.6dvh,24px) 0; }
+.ma-identity img { width:clamp(54px,min(8.5vw,12dvh),185px); height:clamp(54px,min(8.5vw,12dvh),185px); object-fit:contain; filter:drop-shadow(3px 5px 0 #07121b60); }
+.ma-identity > span { text-align:center; }
+.ma-identity small { display:block; color:var(--ma-muted); font:clamp(12px,.9vw,22px)/1.2 var(--font); }
+.ma-identity strong { display:block; font:clamp(24px,2.55vw,65px)/1.13 var(--font); }
+.ma-roster-head,.ma-swap { display:flex; align-items:center; justify-content:space-between; gap:5px; }
+.ma-roster-head { border-bottom:1px solid #526171; padding:clamp(4px,.6dvh,12px) 0; font:clamp(12px,.86vw,21px)/1.3 var(--font); }
+.ma-roster-head small { font:inherit; color:var(--ma-muted); }
+.ma-five { flex:1 0 auto; display:grid; align-items:center; }
+.ma-five > span { display:grid; grid-template-columns:2.1em minmax(0,1fr) 1.65em; align-items:baseline; gap:.4em; border-bottom:1px solid #334450; padding:clamp(3px,.8dvh,15px) 0; }
+.ma-five i,.ma-five em,.ma-five b { font-style:normal; font-weight:normal; }
+.ma-five i { color:#90a7b8; font-size:clamp(11px,.82vw,19px); }
+.ma-five b { color:#f3f3dd; white-space:nowrap; font-size:clamp(13px,1.1vw,27px); }
+.ma-five em { color:var(--rating,#d7dcda); text-align:right; font-size:clamp(14px,1.13vw,29px); }
+.ma-swap { padding-top:clamp(8px,1.6dvh,24px); color:var(--ma-gold); font:clamp(12px,.88vw,23px)/1.2 var(--font); }
+.ma-swap i { font-style:normal; }
+#menu[data-view=select][data-ma=teams] .ma-comparison {
+  grid-column:1/-1; grid-row:3; display:flex; align-items:center; gap:clamp(12px,2vw,50px);
+  padding:clamp(10px,1.35vw,28px); background:#14232e; border:1px solid var(--ma-line); text-align:left;
+}
+.ma-comparison h3 { flex:none; margin:0; font:clamp(16px,1.1vw,28px)/1.2 var(--font); }
+.ma-comparison h3 small { display:block; color:var(--ma-blue); font:clamp(10px,.66vw,15px)/1.5 var(--font); letter-spacing:.12em; }
+.ma-legend { display:block; margin-top:3px; font:clamp(10px,.75vw,17px)/1.15 var(--font); color:var(--ma-muted); }
+.ma-legend i { font-style:normal; color:var(--ma-blue); }
+.ma-legend i:last-child { color:var(--ma-gold); }
+.ma-meters { flex:1; min-width:0; display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:clamp(9px,1.5vw,40px); }
+.ma-meter > span { display:block; color:var(--ma-muted); font:clamp(12px,.8vw,19px)/1.4 var(--font); }
+.ma-meter > div { display:flex; align-items:center; gap:5px; }
+.ma-meter b { color:var(--ma-blue); font:clamp(15px,1.05vw,27px)/1.2 var(--font); }
+.ma-meter b:last-child { color:var(--ma-gold); }
+.ma-meter i { display:block; flex:1; height:4px; background:var(--ma-gold); }
+.ma-meter s { display:block; height:100%; border-right:2px solid #14232e; background:var(--ma-blue); }
+
+/* 名单是独立的下层；一切可选项沿用现有筛选、双人光标和开赛行为。 */
+#menu[data-view=select][data-ma=duel] .front-roster {
+  grid-column:1/-1; grid-row:3; display:grid; grid-template-columns:minmax(0,1fr); align-content:start; margin:0;
+}
+#menu[data-view=select][data-ma=duel] .front-target { position:static; display:flex; gap:8px; align-items:center; margin:0 0 5px; }
+#menu[data-view=select][data-ma=duel] .front-target::before { content:'球员名单'; font:clamp(14px,1vw,24px)/1 var(--font); }
+#menu[data-view=select][data-ma=duel] #front-roster-title { color:var(--ma-blue); font:12px var(--font); }
+#menu[data-view=select][data-ma=duel] #front-player-detail { padding:3px 7px; font:14px/1.2 var(--font); }
+#menu[data-view=select][data-ma=duel] #front-player-detail::before { content:'球员详情 '; font-size:12px; }
+#menu[data-view=select][data-ma=duel] #front-teams { background:#11212d; }
+#menu[data-view=select][data-ma=duel] #front-teams .pk-conference { padding:3px 0; }
+#menu[data-view=select][data-ma=duel] #front-teams .pk-team-row .pkt { display:flex; flex-direction:row; gap:3px; padding:2px 0; min-height:29px; }
+#menu[data-view=select][data-ma=duel] #front-teams .pk-team-row .pkt img { width:clamp(18px,1.55vw,35px); height:clamp(18px,1.55vw,35px); }
+#menu[data-view=select][data-ma=duel] #front-positions { margin:0 0 5px; padding:3px 8px; background:#12212c; }
+#menu[data-view=select][data-ma=duel] #front-grid { grid-template-columns:repeat(auto-fit,minmax(clamp(155px,11vw,265px),1fr)); max-height:clamp(85px,12.4dvh,174px); grid-auto-rows:clamp(38px,4.85dvh,62px); gap:4px; }
+#menu[data-view=select][data-ma=duel] #front-grid .pkc { height:100%; align-content:center; }
+#menu[data-view=select][data-ma] .menu-actions {
+  grid-column:1/-1; grid-row:4; align-items:center; justify-content:space-between; margin:0;
+  padding:clamp(6px,1dvh,16px) 0 0; border-top:1px solid var(--ma-line); gap:8px;
+}
+#menu[data-view=select][data-ma] .menu-actions-sub { align-self:center; }
+#menu[data-view=select][data-ma] .menu-actions #btn-start { flex:none; min-width:clamp(150px,17vw,390px); padding:clamp(7px,.82vw,19px) clamp(12px,1.4vw,30px); font:clamp(16px,1.25vw,30px)/1.2 var(--font); display:flex; align-items:center; justify-content:space-between; gap:18px; }
+#menu[data-view=select][data-ma] .menu-actions #btn-start::after { content:'→'; }
+#menu[data-view=select][data-ma] .menu-panel > :is(.netdiag-result,#netdiag-lobby,#menu-status,#padtag):not(:empty):not(.hidden) { grid-column:1/-1; }
+
+@media (max-width:1050px) {
+  #menu[data-view=select][data-ma] { --ma-gap:8px; padding-inline:12px; }
+  #menu[data-view=select][data-ma] > .menu-panel { grid-template-columns:minmax(0,1fr) minmax(0,1.75fr) minmax(0,1fr); }
+  #menu[data-view=select][data-ma] .front-select-head { gap:8px; }
+  #menu[data-view=select][data-ma] .menu-panel > :is(#row-opponent,#row-diff,#row-side) { gap:4px; }
+  #menu[data-view=select][data-ma=duel] .fighter-stats { column-gap:4px; }
+  #menu[data-view=select][data-ma=duel] #front-teams .pk-team-row { grid-template-columns:repeat(15,minmax(51px,1fr)); }
+  #menu[data-view=select][data-ma=duel] #front-teams .pk-team-row .pkt { flex-direction:column; gap:1px; }
+}
+@media (max-width:730px) {
+  #menu[data-view=select][data-ma] { padding-inline:10px; }
+  #menu[data-view=select][data-ma] > .menu-panel { grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto auto auto auto auto auto; padding-bottom:24px; gap:8px; }
+  #menu[data-view=select][data-ma] .front-select-head { grid-row:1; grid-column:1/-1; }
+  #menu[data-view=select][data-ma] .front-select-head h2 { font-size:24px; }
+  #menu[data-view=select][data-ma] .menu-panel > :is(#row-opponent,#row-side) { grid-row:2; grid-column:1; justify-self:start; }
+  #menu[data-view=select][data-ma] .menu-panel > #row-diff { grid-row:2; grid-column:2; justify-self:end; }
+  #menu[data-view=select][data-ma] .ma-floor { grid-row:3; grid-column:1/-1; grid-template-rows:auto minmax(0,1fr) auto; }
+  #menu[data-view=select][data-ma] .ma-camera { height:clamp(140px,46vw,292px); }
+  #menu[data-view=select][data-ma] :is(#row-p1,#team0) { grid-row:4; grid-column:1; }
+  #menu[data-view=select][data-ma] :is(#row-p2,#team1) { grid-row:4; grid-column:2; }
+  #menu[data-view=select][data-ma=duel] .duel-lineup :is(#pick0,#pick1).fighter-pick {
+    grid-template-columns:minmax(0,1fr); grid-template-rows:auto auto auto minmax(104px,1fr) auto auto;
+    padding:8px 6px; gap:4px;
+  }
+  #menu[data-view=select][data-ma=duel] .fighter-name .pk-n { font-size:19px; }
+  #menu[data-view=select][data-ma=duel] .fighter-name strong { font-size:21px; }
+  #menu[data-view=select][data-ma=duel] .fighter-name strong::before { display:none; }
+  #menu[data-view=select][data-ma=duel] .fighter-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #menu[data-view=select][data-ma=duel] .fighter-stats > span { font-size:10px; }
+  #menu[data-view=select][data-ma=duel] .fighter-stats b { font-size:12px; }
+  #menu[data-view=select][data-ma=duel] .fighter-badges { max-height:36px; gap:3px; }
+  #menu[data-view=select][data-ma=duel] .fighter-random .fighter-figure { min-height:90px; }
+  #menu[data-view=select][data-ma=duel] .front-roster, #menu[data-view=select][data-ma=teams] .ma-comparison { grid-row:6; }
+  #menu[data-view=select][data-ma] .menu-actions { grid-row:5; padding:4px 0; background:#101c28; }
+  #menu[data-view=select][data-ma=teams] #row-teams :is(#team0,#team1) { padding:9px; }
+  .ma-five > span { padding:4px 0; }
+  #menu[data-view=select][data-ma=teams] .ma-comparison { display:block; }
+  .ma-comparison h3 { margin:0 0 8px; }
+  .ma-comparison h3 small { display:inline; margin-right:8px; }
+  .ma-meters { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #menu[data-view=select][data-ma=duel] #front-grid { grid-template-columns:repeat(2,minmax(0,1fr)); max-height:175px; }
+}
+@media (max-width:420px) {
+  #menu[data-view=select][data-ma] .menu-panel > .row .seg button { padding:4px; font-size:11px; }
+  #menu[data-view=select][data-ma] .menu-panel > .row label { font-size:10px; }
+  #menu[data-view=select][data-ma] .menu-actions #btn-start { min-width:120px; }
+}
+@media (min-width:731px) and (max-height:620px) {
+  #menu[data-view=select][data-ma] > .front-top { min-height:32px; }
+  #menu[data-view=select][data-ma] > .menu-panel { --ma-stage-min:218px; gap:6px var(--ma-gap); padding:6px 0 18px; }
+  #menu[data-view=select][data-ma] .front-select-head h2 { font-size:19px; }
+  #menu[data-view=select][data-ma] .menu-actions { grid-row:3; padding:5px 0; }
+  #menu[data-view=select][data-ma=duel] .front-roster,#menu[data-view=select][data-ma=teams] .ma-comparison { grid-row:4; }
+  #menu[data-view=select][data-ma] .ma-sign,#menu[data-view=select][data-ma] .ma-floor figcaption { padding:5px 8px; }
+  #menu[data-view=select][data-ma=duel] .fighter-badges { max-height:29px; }
+  .ma-identity { flex-direction:row; gap:8px; padding:4px 0; }
+  .ma-identity img { width:40px; height:40px; }
+  .ma-five > span { padding:2px 0; }
+}
+@media (min-width:731px) and (min-height:621px) and (max-height:740px) {
+  #menu[data-view=select][data-ma=duel] > .menu-panel { row-gap:5px; padding-top:5px; }
+}
