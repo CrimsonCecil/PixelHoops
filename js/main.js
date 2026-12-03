@@ -20,6 +20,7 @@
   }
   const rooms = PH.rooms, room = rooms.room;
   let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0, netSent = 0;
+  let circuitMatch = null; // 只在本机巡回赛上场时持有；不从联机配置恢复这个标记。
   // 托管：在线对局里让电脑接手本机球员，按任意键 / 手柄键 / 触屏收回。主机把托管中的球员 ctrl 临时改成 cpu，aiTk 记原值
   let aiOn = false, aiPadBase = null;
   const aiTk = {};
@@ -807,6 +808,7 @@
   }
   function startDemo() { R.setScene(pickCourt()); GM.newGame({ mode: 'demo', arch0: 'curry', arch1: 'lebron', target: 11 }); }
   function toMenu() {
+    if (circuitMatch) { settleCircuit(); circuitMatch = null; }
     tuneClose(); kingPark();
     rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
@@ -846,6 +848,52 @@
     for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
+  }
+  // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
+  function startCircuit() {
+    if (screen !== 'menu' || $('menu').dataset.view !== 'circuit' || room.role || room.active) return;
+    const C = PH.circuit, run = C.get(), cfg = C.begin();
+    if (!cfg) { PH.frontend.openCircuit(); return; }
+    const crew = C.crews[run.crew];
+    circuitMatch = { config: { ...cfg, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, stage: run.stage, team: crew.name, result: null };
+    playCircuit();
+  }
+  function playCircuit() {
+    const m = circuitMatch;
+    launchRoomMatch(m.config, 0);
+    scoreboardName(0, m.team); scoreboardName(1, PH.circuit.stages[m.stage].team);
+    $('btn-restart').textContent = '本关重新开球';
+  }
+  function settleCircuit() {
+    const m = circuitMatch;
+    if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score, G.stats);
+    return m && m.result;
+  }
+  function circuitRoute() { toMenu(); PH.frontend.openCircuit(); }
+  function circuitOver() {
+    const C = PH.circuit, m = circuitMatch, r = settleCircuit();
+    if (!r) return;
+    if (r.conflict) {
+      $('over').classList.add('circuit-result');
+      $('over-title').textContent = G.winner === 0 ? '本场获胜' : '本场失利';
+      $('over-king').innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">另一窗口已更新赛程</span><span class="cr-next">本场成绩未计入，返回路线可看最新进度。</span></div>';
+      show('over-king', true); $('btn-again').textContent = '查看当前赛程'; return;
+    }
+    const i = m.stage, s = C.stages[i], champ = r.win && i === C.stages.length - 1;
+    $('over').classList.add('circuit-result'); $('over').classList.toggle('circuit-champ', champ);
+    $('over-title').textContent = champ ? '街区之王' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
+    if (champ) $('over-title').style.color = 'var(--gold)';
+    const reached = s.ceiling ? r.value <= s.goal : r.value >= s.goal;
+    const stamp = '「' + s.stamp + '」' + (r.earned ? '点亮' : !r.win && reached ? '达标，赢球可领' : '未点亮');
+    const count = s.ceiling ? '对手三分命中 ' + r.value + ' 记 · 上限 ' + s.goal + ' 记' : r.value + ' / ' + s.goal + ' ' + s.unit;
+    const next = champ ? '五站全部攻克' : r.win ? '下一站：' + C.stages[i + 1].name : s.tip;
+    const opener = m.config.opening.some(Boolean) ? ' <small>' + m.config.opening.join(':') + ' 开球 · 数据从开球起算</small>' : '';
+    const recap = $('over-king');
+    recap.innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">' + escH(m.team) + ' 对 ' + escH(s.team) + opener + '</span>' +
+      '<span class="cr-stamp ' + (r.earned ? 'earned' : 'missed') + '"><b>' + escH(stamp) + '</b> · ' + escH(count) + '</span>' +
+      '<span class="cr-next">' + escH(next) + '</span></div>';
+    show('over-king', true);
+    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往下一站' : '返回路线再战';
   }
   // ---------- 斗牛之王：按能力梯度连挑五人，电脑难度逐关递增（界面只显示对手特色称号，不显示 AI 等级） ----------
   const KING_BANDS = [[70, 77], [78, 83], [84, 88], [89, 93], [94, 99]];
@@ -1006,6 +1054,8 @@
   }
   function kingOk() { const b = $('king-panel').querySelector('.actions .primary'); if (b) b.click(); }
   function startMatch(same, go) {
+    if (screen === 'menu' && $('menu').dataset.view === 'circuit') { PH.circuitView.primary(); return; }
+    if (same && circuitMatch && screen === 'play') { if (G.winner >= 0) circuitRoute(); else playCircuit(); return; }
     if (screen === 'menu' && !PH.frontend.canStart()) return;
     if (room.role === 'guest') return;
     if (opts.mode === 'king' && !go) { tuneClose(); kingGo(same); return; }
@@ -2192,7 +2242,8 @@
     let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
-      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + (t ? '红队' : '蓝队') + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
+      const team = $('n' + t).textContent || (t ? '红队' : '蓝队');
+      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
       for (const p of L) {
         h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em>MVP</em>' : '') + '</b><small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small></span></span></td>' +
           cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
@@ -2238,12 +2289,13 @@
       if (paused) { if (camOpen) toggleCam(false); setPause(false); }
     }
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
-    $('over').classList.toggle('t3', t3);
+    $('over').classList.toggle('t3', t3); $('over').classList.remove('circuit-result', 'circuit-champ');
     $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
+    if (circuitMatch) circuitOver();
     BX.view = 'box'; renderBox();
     clearPf(); show('over', true); show('touch', false);
   }
@@ -2775,7 +2827,7 @@
     const inputs = rooms.inputs();
     if (p) inputs[localSlot] = local;
     aiSync();
-    if (t3) { PH.T3.tick(DT, inputs); I.endTick(); }
+    if (t3) { PH.T3.tick(DT, inputs); I.endTick(); if (G.winner >= 0 && circuitMatch && !circuitMatch.result) settleCircuit(); }
     else GM.tick(DT, (pl) => inputs[pl.id] || GM.t5.zeroInp());
     if (room.active) netFrame++;
   }
@@ -2787,7 +2839,7 @@
     netSent = netFrame - due % stride;
     rooms.broadcast({ type: 'state', state: netDelta(roomSnapshot(), rooms.deltaOk()) });
   }
-  function aiAllowed() { return screen === 'play' && !!matchConfig && localSlot >= 0 && !G.intro && !G.replay && G.phase !== 'over' && !PH.tapeView.open; }
+  function aiAllowed() { return screen === 'play' && !circuitMatch && !!matchConfig && localSlot >= 0 && !G.intro && !G.replay && G.phase !== 'over' && !PH.tapeView.open; }
   function aiSet(on) {
     on = !!on && aiAllowed();
     if (on === aiOn) return;
@@ -3076,7 +3128,13 @@
   window.advanceTime = function (ms) { manual = true; const n = Math.max(1, Math.round(ms / (1000 / 60))); step(n); draw(n * DT); };
   window.resumeRealtime = function () { manual = false; };
   window.render_game_to_text = function () { const o = JSON.parse(GM.toText()); o.screen = screen; if (screen === 'play5') o.t5 = PH.T5.state(); o.paused = paused; o.panelOpen = panelOpen; o.cfg = CFG; return JSON.stringify(o); };
+  function syncCircuitView(force) {
+    const changed = PH.circuit.sync();
+    if ((force || changed) && screen === 'menu' && $('menu').dataset.view === 'circuit') PH.frontend.openCircuit();
+  }
+  window.addEventListener('storage', (e) => { if (e.key === null || e.key === PH.circuit.storageKey) syncCircuitView(true); });
   document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncCircuitView(false);
     syncBackgroundMatch();
     if (document.hidden && !room.active && (screen === 'play' || screen === 'play5')) setPause(true);
   });
@@ -3103,7 +3161,7 @@
 
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
-    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction });
+    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction, circuitStart: startCircuit });
     installInlinePicker();
     refreshMenu(); renderHelp(); toMenu();
     requestAnimationFrame(frame);
@@ -3111,6 +3169,7 @@
     PH.tapeView.leave = toMenu;
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
+    else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   fontReady.then(boot, boot);

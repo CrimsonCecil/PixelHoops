@@ -1,0 +1,49 @@
+// 两个独立页面共享本机赛程：查看/续打不抢占，过期的开赛、重开和赛果不能覆盖更新的战绩。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const src = ['tune', 'circuit'].map(n => fs.readFileSync(path.join(__dirname, '../js', n + '.js'), 'utf8'));
+const stats = Array.from({ length: 6 }, () => ({}));
+function tab(storage) {
+  const c = vm.createContext({ localStorage: storage }); c.window = c;
+  for (const s of src) vm.runInContext(s, c);
+  return c.PH.circuit;
+}
+function disk() {
+  let value = null, writes = 0;
+  return { getItem: () => value, setItem: (k, v) => { value = v; writes++; }, writes: () => writes };
+}
+const d = disk(), a = tab(d), b = tab(d), c = tab(d);
+assert.equal(d.writes(), 0);
+const cfg = a.begin();
+assert.equal(b.begin(), null, '旧路线不能不经预览就上场');
+assert.equal(c.selectCrew(2), false, '旧的阵容选择不能改掉已开赛的队伍');
+assert.ok(b.begin());
+assert.equal(d.writes(), 1, '再次打开相同赛前点不抢占也不写盘');
+assert.ok(a.finish(0, [cfg.target, 0], stats).win);
+const won = d.getItem();
+assert.equal(c.reset(1), false, '另一个页面赢球后，过期的重开被拒绝');
+assert.equal(b.finish(1, [0, cfg.target], stats).conflict, true);
+assert.equal(b.finish(1, [0, cfg.target], stats), null);
+assert.equal(d.getItem(), won);
+assert.equal(b.get().stage, 1);
+
+// 同队同站重开后状态外观相同，也必须识别为另一届。
+assert.equal(a.reset(0), true);
+const fresh = a.begin(), old = tab(d);
+assert.ok(old.begin());
+assert.equal(a.reset(0), true); assert.ok(a.begin());
+old.sync();
+assert.equal(old.finish(0, [fresh.target, 0], stats).conflict, true);
+assert.equal(JSON.parse(d.getItem()).stage, 0);
+
+for (const store of [
+  { getItem: () => { throw Error('read'); }, setItem: () => { throw Error('write'); } },
+  { getItem: () => null, setItem: () => { throw Error('quota'); } },
+]) {
+  const offline = tab(store);
+  for (let i = 0; i < 5; i++) { const g = offline.begin(); assert.ok(offline.finish(0, [g.target, g.opening[1]], stats).win); }
+  assert.equal(offline.get().titles, 1); assert.equal(offline.get().persistent, false);
+}
+console.log('PASS: 双窗口不抢占、过期写入与同队重开保护；禁止存储时仍可打完五站。');
