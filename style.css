@@ -1321,6 +1321,10 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 
 @media (min-width: 900px) { #tape-hud.withtune { left: calc(var(--u) * 4) !important; right: auto !important; width: calc(38% - var(--u) * 12) !important; min-width: 0 !important; } #tape-hud.withtune .actions { flex-wrap: wrap; } #tape-hud.withtune .actions button { flex: 1 1 40%; white-space: nowrap; } }
 #tape-hud.hlmode { padding: 6px 10px; bottom: 8px; background: #151b34c0; }
+#tape-controls { margin: 4px 0; font-size: .88em; }
+#tape-controls > summary { cursor: pointer; color: #b9d9ff; width: fit-content; }
+#tape-controls-body { white-space: pre-wrap; font-variant-numeric: tabular-nums; max-height: 18vh; overflow-y: auto; line-height: 1.45; }
+#tape-hud.hlmode #tape-controls { display: none; }
 #tape-hud.hlmode > b, #tape-hud.hlmode > p, #tape-hud.hlmode > input, #tape-hud.hlmode > div.actions:first-of-type { display: none; }
 
 /* 3V3 球权转换标记（和出三分线提示同一位置）：丢球红 / 得球蓝 */

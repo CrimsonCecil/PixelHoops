@@ -343,6 +343,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
   </div></div>
   <div id="tape-hud" class="hidden" style="position:absolute;left:4%;right:4%;bottom:16px;z-index:30;background:#151b34ed;border:2px solid #596ab0;padding:12px">
     <b id="tape-title"></b><p id="tape-state"></p>
+    <details id="tape-controls"><summary>操作记录</summary><div id="tape-controls-body"></div></details>
     <input id="tape-scrub" aria-label="录像进度" type="range" min="0" max="1" step="0.001" style="width:100%">
     <div class="actions"><button id="tape-play">播放</button><button id="tape-back">−5秒</button><button id="tape-forward">+5秒</button><button id="tape-prev">上一帧</button><button id="tape-next">下一帧</button><button id="tape-speed">1×</button><button id="tape-exit">返回录像</button></div>
     <div class="actions"><button id="tape-hl-prev">上一个进球</button><button id="tape-hl-next">下一个进球</button><button id="tape-hl" data-testid="tape-hl">回放此刻</button><button id="tape-tune" data-testid="tape-tune">调参台</button><span id="tape-hl-state" style="align-self:center;opacity:.8"></span></div>

@@ -7,7 +7,71 @@
   const clock = t => { t = Math.max(0, Number(t) || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
   const duration = () => { const f = V.row.tape.frames; return f.length ? f[f.length - 1].t - f[0].t : 0; };
   const frame = () => V.row && V.row.tape.frames[V.index];
-  function info() { return { ...T.summary(frame()), name: V.row && V.row.name, t: V.t, playing: V.playing, speed: V.speed }; }
+  const traceCache = new WeakMap(), split = s => s ? s.split('+') : [];
+  const actionName = { a1: '主动作', a2: '副动作', a3: '第三动作', sprint: '冲刺', post: '背身', dribble: '运球', hesi: '犹豫步', rs: '右摇杆动作', cut: '空切', screen: '掩护', padFin: '终结', selfAlley: '自抛', yFin: '终结', chest: '胸传', bounce: '击地', lob: '高吊', alley: '空接', pass: '传球' };
+  const gameButtons = s => s?.buttons || (!s?.pad ? split(s?.actions).map(k => actionName[k] || k).join('+') : '');
+  const diffKeys = (a, b) => { const was = split(a), now = split(b); return { down: now.filter(k => !was.includes(k)), up: was.filter(k => !now.includes(k)) }; };
+  function traceIndex(tape) {
+    let x = traceCache.get(tape); if (x) return x;
+    x = { seats: new Map(), edges: [] };
+    for (const e of tape.inputs) {
+      const track = x.seats.get(e.seat) || []; x.seats.set(e.seat, track);
+      const prev = track[track.length - 1], oldGame = gameButtons(prev), newGame = gameButtons(e);
+      track.push(e);
+      if (prev?.pad?.buttons === e.pad?.buttons && oldGame === newGame) continue;
+      const device = diffKeys(prev?.pad?.buttons, e.pad?.buttons), game = diffKeys(oldGame, newGame);
+      const deviceEdge = device.down.length || device.up.length;
+      if (deviceEdge || game.down.length || game.up.length) x.edges.push({ f: e.f, t: e.t, player: e.player ?? prev?.player, left: e.left, device, game, hasPad: !!(e.pad || prev?.pad) });
+    }
+    traceCache.set(tape, x); return x;
+  }
+  function through(a, n) {
+    let lo = 0, hi = a.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (a[m].f <= n) lo = m + 1; else hi = m; }
+    return lo;
+  }
+  function controls() {
+    const tape = V.row?.tape; if (!Array.isArray(tape?.inputs)) return null;
+    const n = V.index, x = traceIndex(tape), players = [];
+    for (const track of x.seats.values()) { const e = track[through(track, n) - 1]; if (e?.player != null) players.push(e); }
+    // 确认保存时可能刚过最后一张画面：末帧也可查看此后已采到的短按，显示时单独标明。
+    const limit = n === tape.frames.length - 1 ? n + 1 : n;
+    const end = through(x.edges, limit), passes = tape.passes || [], pass = passes[through(passes, limit) - 1] || null;
+    return { players, recent: x.edges.slice(Math.max(0, end - 3), end), pass, command: pass?.input != null ? tape.inputs[pass.input] : null };
+  }
+  const stick = v => {
+    const [x, y] = v || [0, 0], m = Math.hypot(x, y);
+    return m < 0.001 ? '回中' : ['→', '↗', '↑', '↖', '←', '↙', '↓', '↘'][(Math.round(Math.atan2(y, x) * 4 / Math.PI) + 8) % 8] + Math.min(100, Math.round(m * 100)) + '%';
+  };
+  let drawnRequest, drawnIndex;
+  function drawControls() {
+    if (!V.row || !$('tape-controls').open) return;
+    if (drawnRequest === request && drawnIndex === V.index) return;
+    drawnRequest = request; drawnIndex = V.index;
+    const c = controls(), el = $('tape-controls-body'), tape = V.row.tape;
+    if (!c) { el.textContent = '这份旧录像没有记录操作。'; return; }
+    const name = (id, f) => tape.frames[f]?.p?.[id]?.name || tape.meta?.players?.[id] || '球员';
+    const time = t => { const cs = Math.max(0, Math.round((t - tape.frames[0].t) * 100)); return Math.floor(cs / 6000) + ':' + String(Math.floor(cs / 100) % 60).padStart(2, '0') + '.' + String(cs % 100).padStart(2, '0'); };
+    const lines = c.players.map(s => {
+      const effective = s.buttons || split(s.actions).map(k => actionName[k] || k).join('+') || '无';
+      return name(s.player, V.index) + '　左 ' + stick(s.left) + '　右 ' + stick(s.right) + '　游戏输入 ' + effective +
+        (s.pad ? '　｜手柄按键 ' + (s.pad.buttons || '无') + '　左 ' + stick(s.pad.left) + '　右 ' + stick(s.pad.right) : '');
+    });
+    const at = e => (e.f > V.index ? '末帧后 ' : '') + time(e.t);
+    const change = k => [k.down.length && '按下 ' + k.down.join('+'), k.up.length && '松开 ' + k.up.join('+')].filter(Boolean).join('　');
+    for (const e of c.recent) {
+      const hardware = change(e.device), game = change(e.game);
+      const what = e.hasPad && hardware !== game ? [hardware && '手柄' + hardware, game && '游戏' + game].filter(Boolean).join(' / ') : game;
+      lines.push(at(e) + '　' + name(e.player, e.f) + '　' + what + (e.left ? '　左 ' + stick(e.left) : ''));
+    }
+    if (c.pass) {
+      const p = c.pass, cmd = c.command, via = { stick: '摇杆选人', auto: '自动选人', icon: '图标指定', handoff: '近身手递手', fixed: '指定队友' };
+      lines.push('上次出球 ' + at(p) + '　' + name(p.from, p.f) + ' ' + (actionName[p.kind] || p.kind) + ' → ' + name(p.to, p.f) + '（' + (via[p.via] || p.via) + '）' +
+        (cmd ? '　指令' + (p.requested < p.t ? ' ' + time(p.requested) : '') + '：' + (cmd.buttons || cmd.actions || '无') + '，左 ' + stick(cmd.left) : ''));
+    }
+    const message = lines.join('\n') || '这一帧没有玩家操作记录。'; if (el.textContent !== message) el.textContent = message;
+  }
+  function info() { return { ...T.summary(frame()), name: V.row && V.row.name, t: V.t, playing: V.playing, speed: V.speed, controls: controls() }; }
   function hud() {
     if (!V.row) return;
     const f = frame(), s = f && f.s || {};
@@ -15,8 +79,9 @@
     $('tape-state').textContent = clock(V.t) + ' / ' + clock(duration()) + '　比分 ' + (s.score || []).join(' : ') + '　比赛时间 ' + clock(s.gclock) + '　' + (s.phase || '');
     $('tape-scrub').max = duration(); $('tape-scrub').value = V.t;
     $('tape-play').textContent = V.playing ? '暂停' : '播放'; $('tape-speed').textContent = V.speed + '×';
+    drawControls();
   }
-  function seek(t) { if (!V.row) return; if (V.hl && !V.hl.seeking) hlStop(); V.t = Math.max(0, Math.min(duration(), Number(t) || 0)); V.index = V.row.tape.frames.indexOf(T.at(V.row.tape, V.t)); hud(); return info(); }
+  function seek(t, report = true) { if (!V.row) return; if (V.hl && !V.hl.seeking) hlStop(); V.t = Math.max(0, Math.min(duration(), Number(t) || 0)); V.index = V.row.tape.frames.indexOf(T.at(V.row.tape, V.t)); hud(); if (report) return info(); }
   function toggle() { hlStop(); if (V.t >= duration()) seek(0); V.playing = !V.playing; hud(); }
   function speed() { const rates = [0.25, 0.5, 1, 2]; V.speed = rates[(rates.indexOf(V.speed) + 1) % rates.length]; hud(); }
   function step(dir) {
@@ -111,7 +176,7 @@
       const row = await T.get(key);
       if (token !== request) return;
       if (!row.tape.frames.length) throw new Error('录像没有画面');
-      hlStop(true); setup(row.tape); V.row = row; V.hls = goals(row.tape); V.speed = 1; V.playing = !!play; seek(t);
+      hlStop(true); setup(row.tape); V.row = row; V.hls = goals(row.tape); V.speed = 1; V.playing = !!play; seek(t, false);
       show('tape-list', false); show('tape-hud', true);
     } catch (e) { if (token === request) $('tape-list-status').textContent = '播放失败：' + e.message; }
   }
@@ -128,7 +193,7 @@
       }
       return true;
     }
-    if (V.playing) { seek(V.t + dt * V.speed); if (V.t >= duration()) V.playing = false; }
+    if (V.playing) { seek(V.t + dt * V.speed, false); if (V.t >= duration()) V.playing = false; }
     const f = frame(), G = PH.game.G, s = f.s || {}, fx = { ...G.fx, parts: [], rings: f.rings || [], led: f.led || null, cheer: 0, shake: 0, flash: 0, hit: 0, slow: 0, confetti: [], scoreFx: null };
     G.time = f.t; G.score = s.score || [0, 0]; G.off = s.off || 0; G.phase = s.phase; G.gclock = s.gclock;
     if (V.row.tape.meta.mode === 't5') {
@@ -160,6 +225,7 @@
       if (I.sysPressed('ArrowRight') || I.sysPressed('PadRB')) seek(V.t + 5);
       if (I.sysPressed('Comma')) step(-1); if (I.sysPressed('Period')) step(1);
       if (I.sysPressed('KeyS') || I.sysPressed('PadY')) speed();
+      if (I.sysPressed('KeyI') || I.sysPressed('PadX')) $('tape-controls').open = !$('tape-controls').open;
     } else {
       const buttons = Array.from($('tape-list').querySelectorAll('button:not(:disabled)'));
       let index = buttons.indexOf(document.activeElement);
@@ -171,6 +237,7 @@
   }
   $('btn-replays').onclick = list; $('tape-refresh').onclick = list; $('tape-list-close').onclick = exit;
   $('tape-play').onclick = toggle; $('tape-speed').onclick = speed;
+  $('tape-controls').ontoggle = drawControls;
   $('tape-back').onclick = () => seek(V.t - 5); $('tape-forward').onclick = () => seek(V.t + 5);
   $('tape-prev').onclick = () => step(-1); $('tape-next').onclick = () => step(1);
   $('tape-scrub').oninput = e => seek(e.target.value); $('tape-exit').onclick = list;

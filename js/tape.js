@@ -1,3 +1,4 @@
+// PIXEL HOOPS - 整场录像、比赛输入和云端存取
 (function (root) {
   const PH = root.PH = root.PH || {};
   const node = typeof module !== 'undefined' && module.exports;
@@ -42,10 +43,43 @@
     if (!r.ok) { const e = new Error(j.error || 'HTTP ' + r.status); e.status = r.status; throw e; }
     return j;
   }
-  function start(G) {
+  function start(G, local) {
     G.tapeTick = 0;
-    G.tape = G.mode === 'demo' ? null : { v: 1, meta: { mode: G.mode, title: '', players: G.players.map(p => (p.arch || p.a || {}).name || p.key || String(p.id)), date: new Date().toISOString(), dur: 0, dt: G.mode === 't5' ? 1 / 15 : 1 / 30 }, frames: [] };
+    G.tapeLastInput = [];
+    G.tape = G.mode === 'demo' ? null : { v: 2, meta: { mode: G.mode, title: '', players: G.players.map(p => (p.arch || p.a || {}).name || p.key || String(p.id)), date: new Date().toISOString(), dur: 0, dt: G.mode === 't5' ? 1 / 15 : 1 / 30 }, frames: [], inputs: [], passes: [] };
+    if (G.tape && local != null && local >= 0) G.tape.meta.localSeat = local;
     if (G.tape && G.mode === 't5') G.tape.meta.teams = PH.T5.T.tm.map(t => t.ab || t.key);
+  }
+  const padKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'];
+  const gameKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'dU', 'dD', 'dL', 'dR'];
+  const actionKeys = ['a1', 'a2', 'a3', 'sprint', 'post', 'dribble', 'hesi', 'rs', 'cut', 'screen', 'padFin', 'selfAlley', 'yFin'];
+  const r3 = v => Math.round((Number(v) || 0) * 1000) / 1000;
+  const axes = (x, y) => [r3(x), r3(y)];
+  const recording = G => G.tape && !G.replay && !(G.mode === 'train' && G.time >= 1200);
+  // 每个逻辑步取游戏实际消费的输入，只追加变化；f 是下一张录像画面序号。
+  // 即使同一张画面之间按下又松开，或停顿时比赛时钟不走，仍保留先后顺序。
+  function input(G, seat, p, o) {
+    if (!recording(G)) return;
+    const prev = G.tapeLastInput[seat];
+    if (!o && (!prev || prev.inactive)) return;
+    const s = { player: o ? p.id : null };
+    if (o) {
+      const k = o.k3 || o, gp = PH.input?.samplePad?.(o);
+      s.left = axes(o.mx ?? o.lx, o.my ?? o.ly); s.right = axes(o.dx ?? o.rx, o.dy ?? o.ry);
+      s.buttons = gameKeys.filter(b => k[b] || b === 'RT' && o.k3 && o.sprint).join('+');
+      s.actions = actionKeys.filter(b => o[b]).concat(o.pass ? [o.passKind || 'pass'] : []).join('+');
+      if (gp) s.pad = { buttons: padKeys.filter((b, i) => gp.buttons[i]?.pressed).join('+'),
+        left: axes(gp.axes[0], -gp.axes[1]), right: axes(gp.axes[2], -gp.axes[3]), triggers: axes(gp.buttons[6]?.value, gp.buttons[7]?.value) };
+    }
+    const sig = JSON.stringify(s);
+    if (prev?.sig === sig) return;
+    const index = G.tape.inputs.length;
+    G.tape.inputs.push({ t: r3(G.time), f: G.tape.frames.length, seat, ...s });
+    G.tapeLastInput[seat] = { sig, index, inactive: !o };
+  }
+  function pass(G, from, to, kind, via, command) {
+    if (recording(G)) G.tape.passes.push({ t: r3(G.time), f: G.tape.frames.length, from: from.id, to: to.id,
+      kind, via, requested: r3(command.at), input: command.input ?? null });
   }
   function record(G, frame, state) {
     const tape = G.tape;
@@ -68,7 +102,7 @@
     tape.meta.dur = frames.length ? frames[frames.length - 1].t - frames[0].t : 0;
     return tape;
   }
-  const TAPE = { quantize, encode, decode, at, summary, start, record, current, finish,
+  const TAPE = { quantize, encode, decode, at, summary, start, record, input, pass, current, finish,
     async list() { return (await req('GET')).replays; },
     async get(key) { const row = await req('GET', key); return { ...row, tape: await decode(row.data) }; },
     async save(name, tape) {

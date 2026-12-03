@@ -8,7 +8,7 @@ function el(id) {
 }
 const buttons = ['pause', 'over', 'over5'].map(el), button = buttons[0];
 for (const b of buttons) b.classList = { toggle(k, on) { b[k] = on; } };
-const newTape = () => ({ meta: { mode: 't3', date: new Date().toISOString(), players: ['库里'] }, frames: [{}] });
+const newTape = () => ({ meta: { mode: 't3', date: new Date().toISOString(), players: ['库里'] }, frames: [{}], inputs: [], passes: [] });
 let tape = newTape(), now = 0, uploaded, resolve, reject, writes = 0;
 const c = vm.createContext({ console, Date, performance: { now: () => now }, PH: { TAPE: { current: () => tape, finish: () => tape,
   save: (name, snapshot) => { writes++; uploaded = snapshot; return new Promise((a, b) => { resolve = a; reject = b; }); } } },
@@ -29,6 +29,7 @@ function save() {
   button.handlers.click(); await el('replay-ok').handlers.click(); assert.equal(writes, 1, '同一段录像不会重复写入');
   tape.frames.push({}); refresh(); state('保存录像', false);
   pending = save(); tape.frames.push({}); assert.equal(uploaded.frames.length, 2, '联机时只上传确认时的进度');
+  tape.inputs.push({}); tape.passes.push({}); assert.equal(uploaded.inputs.length + uploaded.passes.length, 0, '保存期间的新操作不能混进上一份录像');
   resolve({ name: '第二段' }); await pending; state('已保存', true); now += 3000; refresh(); state('保存录像', false);
   pending = save(); reject(new Error('offline')); await pending; state('保存失败，重试', false);
   pending = save(); resolve({ name: '重试成功' }); await pending; state('已保存', true);
