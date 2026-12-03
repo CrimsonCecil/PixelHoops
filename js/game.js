@@ -105,7 +105,7 @@
     ['poFakeBite', 'def', '背打 假投骗跳', 0.35, 0, 1, 0.01, '概率：梦幻舞步提升骗跳效果'],
     ['poFakeCost', 'stam', '背打 假投消耗', 0, 0, 10, 0.1, '体力：沿用动作固定消耗倍率，默认假投免费'],
     ['aiPoFake', 'ai', '电脑 背打假投频率', 0.12, 0, 1, 0.01, '概率：背打出手前假投，梦幻舞步提升使用率'],
-    ['layAimDeg', 'lay', '投篮键上篮：左摇杆朝筐角度', 30, 0, 90, 1, '越小越要推准篮筐，投篮键才会自动上篮或冲扣。上篮角度以球员到篮筐的连线为 0°，左右各算；篮下站定、摇杆回中时仍可加速站扣。', 'int'],
+    ['layAimDeg', 'lay', '投篮键上篮：左摇杆朝筐角度', 50, 0, 90, 1, '越小越要推准篮筐，投篮键才会自动上篮或冲扣。上篮角度以球员到篮筐的连线为 0°，左右各算；篮下站定、摇杆回中时仍可加速站扣，扣不了就投篮。', 'int'],
     // —— 触发区域（米，离篮筐地面投影）——
     ['layK', 'zone', '上篮/抛投距离总系数', 0.9, 0.5, 1.5, 0.01, '倍率：上篮、抛投、AI 上篮判定的最远起跳距离整体乘这个数'],
     ['layMax', 'zone', '上篮最远起跳（基数）', 3.0, 1.5, 5, 0.05, '米：两步后起跳点离筐 ≤ 基数 × 总系数才能上篮（euro / 跳步 / 反篮同用）'],
@@ -6349,8 +6349,11 @@
         if (pr.a1 && !standing && postFollow(pl, inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time)) { startShot(pl, inp); return; }
         if (pr.a1 && pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') { startShot(pl, inp); return; }
         if (standing) {
-          // V4.1 原地站扣：篮下原地 / 很慢 + 扣篮键（或冲刺 + 投篮），不用摇杆指向篮筐；能力 / 身高 / 体型不够改上篮
-          if (sdOk(pl)) startDunk(pl, P, pr.a2 ? 'a2' : 'a1', 'stand'); else startFinish(pl, inp, 'lay', pr.a2 ? 'a2' : 'a1');
+          // 回中也可站扣；人控投篮键扣不起来时，只有按键当时确实推向篮筐才退成上篮。
+          const btn = pr.a2 ? 'a2' : 'a1';
+          if (sdOk(pl)) startDunk(pl, P, btn, 'stand');
+          else if (pr.a2 || cpu || toward) startFinish(pl, inp, 'lay', btn);
+          else startShot(pl, inp);
         } else if (pr.a2) {
           const odf = OP(pl);
           if (shaqReady(pl)) startDunk(pl, P, 'a2', 'two');

@@ -68,7 +68,7 @@ for (const mode of ['3V3', '1V1', '5V5']) for (const device of ['pad', 'keys']) 
     ['右移', 5.5, 1, 0, 4.8, true, 'drift'], ['左移', 5.5, -1, 0, 4.8, true, 'drift'],
     ['后退', 5.5, 0, -1, 4.8, true, 'fade'], ['近筐拉后', 3.3, 0, -1, 4.8, true, 'fade'],
     ['外线横移', 8, 1, 0, 4.8, true, 'drift'], ['外线后退', 8, 0, -1, 4.8, true, 'fade'],
-    ['向筐冲刺', 2.8, 0, 1, 5, true, 'finish'], ['篮下原地', 0.8, 0, 0, 0, true, 'finish'],
+    ['向筐冲刺', 2.8, 0, 1, 5, true, 'finish'], ['乔治篮下回中且站扣不足', 0.8, 0, 0, 0, true, 'set'],
     ['普通定点', 5.5, 0, 0, 0, false, 'set'],
   ];
   for (const [label, d, x, y, speed, sprint, want] of cases) {
@@ -104,16 +104,17 @@ function place(f, distance) {
 }
 for (const mode of ['3V3', '1V1', '5V5']) for (const sprint of [false, true]) {
   for (const [limit, angle, magnitude, finish] of [
-    [30, -30, 1, true], [30, 30, 1, true], [30, -31, 1, false], [30, 31, 1, false],
-    [30, 45, 1, false], [50, 45, 1, true], [0, 0, 1, true], [0, -1, 1, false],
-    [90, 90, 1, true], [90, 91, 1, false], [30, 0, 0.29, false], [30, 0, 0, false],
+    [null, -50, 1, true], [null, 50, 1, true], [null, -51, 1, false], [null, 51, 1, false],
+    [30, 45, 1, false], [null, 45, 1, true], [0, 0, 1, true], [0, -1, 1, false],
+    [90, 90, 1, true], [90, 91, 1, false], [null, 0, 0.29, false], [null, 0, 0, false],
   ]) {
     const f = court(mode, 'pad'); place(f, 2);
-    f.tune.set(aimKey, limit);
+    if (limit == null) assert.equal(f.tune.get(aimKey), 50, 'default human layup half-angle');
+    else f.tune.set(aimKey, limit);
     const rad = angle * Math.PI / 180;
     f.controls(magnitude * Math.sin(rad), magnitude * Math.cos(rad), true, sprint); f.step();
     assert(finish ? ['layup', 'dunk'].includes(f.p.action?.type) : f.p.action?.type === 'shot',
-      mode + ' RT=' + sprint + ' limit=' + limit + ' stick=' + angle + ' strength=' + magnitude + ': ' + f.p.action?.type);
+      mode + ' RT=' + sprint + ' limit=' + f.tune.get(aimKey) + ' stick=' + angle + ' strength=' + magnitude + ': ' + f.p.action?.type);
     assert(!f.p.finQ, 'no delayed finish hiding behind the shot');
   }
 }
