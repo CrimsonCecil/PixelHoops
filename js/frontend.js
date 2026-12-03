@@ -41,16 +41,32 @@
     const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
     generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
     view = next; $('menu').dataset.view = view;
-    $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容' }[next];
+    $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容', circuit: '街区之王' }[next];
     if (next === 'lobby') { ctx.rooms.prepareIce?.(); loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
     refresh();
-    const first = $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
+    const first = next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
     if (first && first.offsetParent && (next !== 'home' || restoreFocus)) first.focus({ preventScroll: true });
     else if (next === 'home') { $('menu').tabIndex = -1; $('menu').focus({ preventScroll: true }); }
   }
   function leave(next) {
     PH.directory.stop(); published = ''; ctx.rooms.close(); resetRoom(); ctx.status('');
     ctx.opts.opponent = 'cpu'; ctx.redraw(); go(next);
+  }
+  function openCircuit() {
+    if (!ctx) return;
+    const pad = $('front-circuit').classList.contains('pf');
+    $('menu').querySelectorAll('.pf,.pf2').forEach((el) => el.classList.remove('pf', 'pf2'));
+    PH.circuitView.open();
+    go('circuit');
+    if (pad) $('circuit-board').querySelector('[data-cc-main]')?.classList.add('pf');
+    $('menu').scrollTop = 0;
+  }
+  function leaveCircuit() {
+    const pad = !!$('circuit-board').querySelector('.pf');
+    $('circuit-board').querySelectorAll('.pf').forEach((el) => el.classList.remove('pf'));
+    go('solo');
+    const b = $('front-circuit'); b.focus({ preventScroll: true }); if (pad) b.classList.add('pf');
+    b.scrollIntoView({ block: 'nearest' });
   }
   function choose(format, online = false, returnView = 'solo') {
     ctx.opts.format = format; ctx.opts.opponent = online ? 'online' : format === 'duel' && PH.input.pads().length >= 2 ? '2p' : 'cpu';
@@ -218,10 +234,13 @@
         <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
       <section class="front-page front-solo" data-view-panel="solo"><header><button data-home>← 主页</button></header>
-        <button class="front-king" data-format="king" data-testid="solo-king"><strong>♛ 斗牛之王</strong></button>
+        <h2 class="front-cup-title">街区挑战</h2>
+        <div class="front-cups"><button class="front-king" data-format="king" data-testid="solo-king"><small>01 / 1V1</small><strong>斗牛之王</strong><span>单挑五关</span><i aria-hidden="true">♛</i></button>
+        <button class="front-king front-circuit-ticket" id="front-circuit" data-testid="solo-circuit"><small>02 / 3V3</small><strong>街区之王</strong><span>三人组队 · 五站夺冠</span><i aria-hidden="true">Ⅲ</i></button></div>
         <h2>自由比赛</h2><div class="front-formats"><button data-format="duel" data-testid="solo-1v1"><b>1V1</b></button><button data-format="t3" data-testid="solo-t3"><b>3V3</b></button><button data-format="t5" data-testid="solo-t5"><b>5V5</b></button></div>
         <button class="front-train" data-format="train">训练场 · 自由练习动作 →</button>
       </section>
+      <section id="circuit-board" data-view-panel="circuit" aria-label="街区之王" data-testid="circuit-board"></section>
       <section class="front-page front-lobby" data-view-panel="lobby"><header><button data-home>← 返回主页</button></header><div class="front-lobby-head"><h2>在线大厅</h2></div>
         <div class="front-lobby-layout"><aside class="front-lobby-aside"><div class="front-plus" aria-hidden="true">＋</div><button class="primary" id="front-create-open">创建房间 →</button></aside><div class="front-lobby-main">
         <div class="front-lobby-tools"><div class="seg" id="front-filters"><button data-filter="all" class="on">全部</button><button data-filter="online">1V1</button><button data-filter="t3">3V3</button></div><input id="front-room-search" type="search" placeholder="搜索房间名称" aria-label="搜索房间名称"><button id="front-refresh">刷新</button></div>
@@ -237,6 +256,8 @@
     };
     $('front-solo').onclick = () => go('solo'); $('front-online').onclick = () => { previous = 'lobby'; go('lobby'); };
     $('front-back').onclick = () => leave(previous);
+    PH.circuitView.mount($('circuit-board'), { start: () => ctx.circuitStart(), back: leaveCircuit });
+    $('front-circuit').onclick = openCircuit;
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button, a[data-home]'); if (!b) return;
       if (b.matches('a')) e.preventDefault();
@@ -280,9 +301,9 @@
     });
     go('home');
   }
-  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom,
+  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },
-    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
+    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'circuit') { if (!PH.circuitView.back()) leaveCircuit(); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();
