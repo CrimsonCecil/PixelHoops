@@ -229,14 +229,67 @@
   .cc-draft-preview .cc-rivals .cc-player { flex-direction:column; align-items:flex-start; }
 }
 
-/* 延用比赛的结算面板与按键；赛事层只呈现本场与下一站。 */
-#over.circuit-result .panel { border-color:#3a696a; box-shadow:0 0 0 2px #172c38,5px 5px #070d17; }
-#over.circuit-result #over-king { width:100%; margin:6px auto; }
-#over.circuit-result .circuit-recap { display:grid; gap:5px; color:#e4ebdc; background:#172d36; border-left:3px solid #74e7d0; padding:8px 12px; font:12px/1.5 var(--font); text-align:left; }
+/* 街区结算：比分在两侧等宽的中线，球员与表现数据使用最大的正文。 */
+#over.circuit-result {
+  --cr-data:18px;
+  --cr-label:14px;
+}
+#over.circuit-result .panel.wide {
+  display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); grid-auto-rows:max-content; gap:8px 12px;
+  width:min(100%,max(900px,calc(var(--u) * 350))); min-width:0; max-width:100%;
+  padding:clamp(10px,1.6vw,28px) clamp(10px,2vw,38px);
+  border-color:#3a696a; box-shadow:0 0 0 2px #172c38,5px 5px #070d17;
+  scrollbar-width:thin; scrollbar-gutter:stable both-edges; touch-action:pan-y;
+}
+#over.circuit-result .over-head { display:contents; }
+#over.circuit-result #over-title {
+  grid-area:1 / 1; align-self:center; margin:0; font-size:clamp(14px,1.8vw,24px); line-height:1.15;
+}
+#over.circuit-result #over-score {
+  grid-area:1 / 2; display:grid; grid-template-columns:minmax(2ch,1fr) auto minmax(2ch,1fr); gap:.15em;
+  align-items:baseline; align-self:center; margin:0; line-height:1; white-space:nowrap;
+  font-size:48px; font-size:clamp(36px,round(nearest,3.4vw,12px),72px);
+}
+#over.circuit-result #over-score .b { text-align:right; }
+#over.circuit-result #over-score .r { text-align:left; }
+#over.circuit-result #over-king {
+  grid-area:1 / 3; align-self:center; justify-self:end; width:auto; min-width:0; margin:0;
+}
+#over.circuit-result .circuit-recap { display:grid; gap:3px; color:#e4ebdc; background:#172d36; border-left:2px solid #74e7d0; padding:5px 8px; font:12px/1.35 var(--font); text-align:left; }
 .circuit-recap .cr-match { color:#e3edec; }
 .circuit-recap .cr-next { color:#93e3d6; }
 #over.circuit-champ .circuit-recap { background:#322f29; border-color:#ffdb76; }
 #over.circuit-champ .cr-next { color:#ffe39b; }
+#over.circuit-result .panel > :is(.bx-bar,.bx-wrap,.bx-note,.actions) { grid-column:1 / -1; min-width:0; margin:0; }
+#over.circuit-result .bx-bar button { font-size:14px; min-height:30px; padding:3px 8px; }
+#over.circuit-result .bx-wrap { touch-action:pan-x pan-y; }
+#over.circuit-result .bx :is(th,td) { padding:6px 7px; line-height:1.15; }
+#over.circuit-result .bx :is(thead,.b3h) th { font-size:var(--cr-label); }
+#over.circuit-result .bx thead th { background:#202645; color:#c2cbe7; }
+#over.circuit-result .bx .b3r td { font-size:var(--cr-data); }
+#over.circuit-result table.bx tr.b3s td { font-size:max(16px,calc(var(--cr-data) - 4px)); color:#c2cbe7; }
+#over.circuit-result .bx .b3s .cw b { font-size:inherit; }
+#over.circuit-result .bx td small { font-size:12px; margin-left:.35em; }
+#over.circuit-result .bx :is(thead,.b3r,.b3s) .pcol { position:sticky; left:0; z-index:1; }
+#over.circuit-result .bx :is(.b3r,.b3s) .pcol { background:var(--panel); }
+#over.circuit-result .b3p { gap:8px; }
+#over.circuit-result .b3p .b3f { width:32px; height:32px; }
+#over.circuit-result .b3p em { font-size:12px; }
+#over.circuit-result .bx-note { text-align:left; }
+#over.circuit-result .b3mvp { font-size:14px; text-align:left; }
+#over.circuit-result .b3mvp .b3fm { width:26px; height:26px; }
+#over.circuit-result .b3mvp small { display:inline; margin-right:6px; }
+#over.circuit-result .actions button { min-width:0; min-height:42px; padding:5px 6px; font-size:16px; }
+@media(min-width:1080px) and (min-height:640px) {
+  #over.circuit-result { --cr-data:24px; --cr-label:18px; }
+}
+@media(max-width:700px) {
+  #over.circuit-result .panel.wide { gap:6px 5px; }
+  #over.circuit-result #over-king { grid-area:2 / 1 / auto / -1; justify-self:center; }
+  #over.circuit-result .circuit-recap { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 10px; text-align:center; }
+  #over.circuit-result .actions { gap:5px; }
+  #over.circuit-result .actions button { font-size:14px; }
+}
 
 /* 宽屏把空间交给场地；高分辨率用像素字体的整数倍。 */
 @media(min-width:1400px) and (min-height:760px) {
