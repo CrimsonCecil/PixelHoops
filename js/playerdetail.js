@@ -91,7 +91,9 @@
     get('pd-name').textContent = a.full;
     get('pd-jersey').textContent = a.num == null ? '' : pad(a.num);
     get('pd-ovr').innerHTML = `<span>总评</span><strong class="pd-grade-${grade(a.ovr)}">${a.ovr}</strong><small>${esc(GM.TIERS[a.tier])}</small>`;
-    get('pd-bio').innerHTML = [['位置', a.pos], ['身高', source.listedHeight(a) + ' 米'], ['球衣', a.num == null ? '—' : a.num + ' 号']].map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+    const bio = [['位置', a.pos], ['身高', source.listedHeight(a) + ' 米'], ['球衣', a.num == null ? '—' : a.num + ' 号']];
+    if (a.peakSeason) bio.push(['选用赛季', a.peakSeason]);
+    get('pd-bio').innerHTML = bio.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     get('pd-context').textContent = context;
     get('pd-keyhint').innerHTML = PH.input.pads().length ? '<kbd>LB / RB</kbd> 切页 <kbd>B</kbd> 返回' : '<kbd>Esc</kbd> 返回';
     dialog.dataset.side = String(model.side);

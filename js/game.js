@@ -1830,6 +1830,7 @@
   const TIERS = { star: '球星', mid: '主力', avg: '轮换', rook: '新秀' };
   // V3.2：现役 30 队扩充（js/roster.js → PH.RX）
   const RX = (typeof window !== 'undefined' && window.PH && window.PH.RX) || null;
+  const ROSTER_REVIEW = RX?.review;
   const RXP = RX ? RX.players.filter((p) => p && p.key && !ARCH[p.key]) : [];
   const TEAMS_NBA = RX ? RX.teams : {};
   if (RX) for (const k in ARCH) ARCH[k].team = (RX.team && RX.team[k]) || (ARCH[k].tier === 'rook' ? '' : 'LEG');
@@ -1841,6 +1842,8 @@
     delete a.sig; delete a.ext; delete a.hz; delete a.cel; delete a.form; delete a.dpk; delete a.face; delete a.ovr;
     ARCH[p.key] = A(a);
   }
+  // 名单信息用当日公开队表。没有确认的新号码不覆盖之前的号码，旧球员 key 保持可回看。
+  for (const [k, row] of Object.entries(ROSTER_REVIEW?.identity || {})) if (ARCH[k]) Object.assign(ARCH[k], row);
   const OVR = { curry: 96, kyrie: 93, kobe: 96, luka: 95, lebron: 97, giannis: 95, shaq: 95, ginobili: 90, iverson: 93, carter: 92, maxey: 86, sengun: 85, white: 84, bridges: 82, herb: 80, kessler: 79,
     dybantsa: 77, peterson: 76, gafford: 75, joe: 74, boozer: 74, dosunmu: 73, flemings: 70, mara: 68, peat: 66, karaban: 64, delarrea: 62 };
   // 投篮包（参考 2K 的 Base + Release）：sp 出手用时倍率、dip 下蹲时长、jmp 起跳、two 两段式（在出手点停顿）
@@ -1904,13 +1907,22 @@
   for (const k in ARCH) { const a = ARCH[k], e = EXT[k] || [60, 50, 50, 50, 50, 50]; ['close', 'sdunk', 'post', 'intD', 'oreb', 'dreb'].forEach((t, i) => { a[t] = e[i] / 100; }); a.hook = a.sig.hook; a.flo = a.sig.flo; a.fade = a.sig.fade; }
   // V2.6：86 以下球员细分属性同样托底，总评按 0.75 压缩差距（62 → 68，77 → 79）
   for (const k in ARCH) { const a = ARCH[k]; if (a.star || a.ovr >= 86) continue; for (const t of ['close', 'sdunk', 'post', 'intD', 'oreb', 'dreb', 'hook', 'flo', 'fade']) a[t] = liftV(a[t]); a.ovr = Math.round(86 - (86 - a.ovr) * 0.75); }
+  // 审核后的数值是最终比赛尺度。旧卡先走旧档位规则，新一轮实绩校准只应用一次。
+  if (ROSTER_REVIEW) {
+    for (const [k, rated] of Object.entries(ROSTER_REVIEW.ratings)) {
+      const a = ARCH[k]; if (!a) continue;
+      ROSTER_REVIEW.fields.forEach((field, i) => { if (rated[i] != null) a[field] = field === 'ovr' ? rated[i] : rated[i] / 100; });
+      a.sig = { hook: a.hook, flo: a.flo, fade: a.fade };
+    }
+    ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);
+  }
   // V4.6 2K 细分能力（js/r2k.js）：持球速度 / 进攻稳定性 / 防守稳定性 / 拼抢 / 耐久取 2K 原值；横移速度 / 二次起跳 / 起跳距离 / 滞空按 2K 原值 + 现有能力推算（2K 不单列）。
   // 没有 2K 数据的球员（传奇、名单外）全部按现有能力推算。体重大的人二次起跳 / 起跳距离 / 滞空偏低
   const R2K = (typeof window !== 'undefined' && window.PH && window.PH.R2K) || null;
   for (const k in ARCH) {
     const a = ARCH[k], row = R2K && R2K.P[k], q = {}; if (row) R2K.F.forEach((f, i) => { q[f] = row[i] / 100; });
     const ft = R2K?.FT?.[k] || [78, 65];
-    a.ft = ft[0] / 99; a.drawFoul = ft[1] / 99;
+    a.ft ??= ft[0] / 99; a.drawFoul ??= ft[1] / 99;
     const hv = clamp(((a.bw || 1) - 0.85) / 0.95, 0, 1), d = (v) => Math.round(clamp(v, 0.25, 0.99) * 100) / 100;
     const agi = row ? 0.5 * q.agi + 0.5 * a.acc : a.acc, pd = row ? 0.5 * q.perD + 0.5 * a.def : a.def, vt = row ? 0.5 * q.vert + 0.5 * a.vert : a.vert;
     a.spdB = d(row ? q.spdB : 0.55 * a.spd + 0.45 * a.hnd - 0.04);

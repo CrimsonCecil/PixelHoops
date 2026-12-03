@@ -2,7 +2,8 @@
 (function () {
   const PH = window.PH, diag = PH.netDiag;
   const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  const PROTOCOL = 1, T3_LOBBY_VERSION = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
+  // 本轮新增名单和属性会由房主模拟；两边用同一份名单，才能识别新球员。
+  const PROTOCOL = 2, T3_LOBBY_VERSION = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
   const MAX_FRAME = 1024 * 1024, RELAY_BUFFER_LIMIT = 8 * 1024, P2P_BUFFER_LIMIT = 12 * 1024, INPUT_HEARTBEAT_MS = 100;
   // Fallback only. google STUN is unreachable from mainland China, so it is no longer listed.
   // stun.hitv.com also answers over IPv6, which gives most mainland home connections a public, punchable address.
