@@ -2,8 +2,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const T = require('../js/tape.js');
-function load(pad) {
+function load(pad, random) {
   const c = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {}, addEventListener() {}, navigator: { getGamepads: () => pad ? [pad] : [] } }); c.window = c;
+  if (random) c.Math = Object.assign(Object.create(Math), { random });
   const drawing = new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 8 }) }, { get: (o, k) => o[k] ?? (() => {}) });
   c.document = { createElement: () => ({ getContext: () => drawing }) };
   c.PH = { input: { endTick() {}, read: () => c.PH.game.t5.zeroInp(), read5: () => ({}) } };
