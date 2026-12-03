@@ -332,7 +332,7 @@
     go('home');
   }
   PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
-    openLocal: (page) => { if (page === 'solo') go('solo'); else if (page === 'duel' || page === 't5') choose(page); },
+    openLocal: (page) => { if (page === 'solo') go('solo'); else if (['duel', 't3', 't5', 'train'].includes(page)) choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },

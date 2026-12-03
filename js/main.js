@@ -6,8 +6,20 @@
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'on', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
+  const practiceRoster = [];
+  function practicePicks() {
+    if (!practiceRoster.length) practiceRoster.push(opts.arch0, GM.ARCH[opts.arch1] ? opts.arch1 : opts.arch0 === 'bridges' ? 'herb' : 'bridges');
+    return practiceRoster;
+  }
+  const pickKey = (side, slot) => slot !== null ? lobby3[slot].arch : opts.mode === 'train' ? practicePicks()[side] : opts[side ? 'arch1' : 'arch0'];
+  function setPick(side, slot, key) {
+    if (slot !== null) lobby3[slot].arch = key;
+    else if (opts.mode === 'train') practicePicks()[side] = key;
+    else opts[side ? 'arch1' : 'arch0'] = key;
+  }
   const soloLobby3 = ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : 'cpu' }));
   let lobby3 = soloLobby3;
+  const localControlSlot = () => Math.max(0, lobby3.findIndex(s => s.role === 'human'));
   const T3_HOST = 0;
   function reserveRoom3(links) {
     const blue = [1, 2].filter(i => links.has(i)).length + 1, red = [3, 4, 5].filter(i => links.has(i)).length;
@@ -215,7 +227,7 @@
   }
   function pkFill() {
     const roster = GM.ROSTER.filter((k) => !pkPositions.size || playerPositions(GM.ARCH[k]).some((p) => pkPositions.has(p)));
-    let gh = pkSide && pkSlot === null && !pkPositions.size ? pkCard('random') : '';
+    let gh = pkSide && pkSlot === null && !pkPositions.size && opts.mode !== 'train' ? pkCard('random') : '';
     if (pkTeam === 'all') { for (const t of Object.keys(GM.TIERS)) { const ks = roster.filter((k) => GM.ARCH[k].tier === t); if (ks.length) gh += '<div class="pk-tier t' + TT[t] + '"><i>' + TT[t] + '</i>' + GM.TIERS[t] + '</div>' + ks.map(pkCard).join(''); } }
     else gh += roster.filter((k) => pkTeam === 'rook' ? GM.ARCH[k].tier === 'rook' : GM.ARCH[k].team === pkTeam).map(pkCard).join('');
     if (!gh) gh = '<p class="tnote">没有符合条件的球员</p>';
@@ -233,8 +245,8 @@
   });
   function openPicker(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
-    pkSide = side; pkSlot = slot; pkSel = slot === null ? (side ? opts.arch1 : opts.arch0) : lobby3[slot].arch;
-    if (slot === null && $('menu').dataset.ma === 'duel' && GM.ARCH[pkSel]) {
+    pkSide = side; pkSlot = slot; pkSel = pickKey(side, slot);
+    if ($('menu').dataset.ma && GM.ARCH[pkSel]) {
       pkTeam = GM.ARCH[pkSel].team; pkPositions.clear();
     }
     $('pk-title').textContent = slot === null ? (side ? (opts.mode === '2p' ? '选择玩家 2 的球员' : opts.mode === 'train' ? '选择训练对手' : '选择对手') : opts.mode === '2p' ? '选择玩家 1 的球员' : '选择你的球员') : '选择' + lobbySlotName(slot) + '的球员';
@@ -243,9 +255,9 @@
     PH.audio.play('ui');
   }
   function closePicker(ok) {
-    const prev = pkSlot === null ? (pkSide ? opts.arch1 : opts.arch0) : lobby3[pkSlot].arch;
+    const prev = pickKey(pkSide, pkSlot);
     ok = ok && pkSel !== prev && PH.frontend.allowed(pkSide, pkSlot);
-    if (ok) { if (pkSlot !== null) lobby3[pkSlot].arch = pkSel; else if (pkSide) opts.arch1 = pkSel; else opts.arch0 = pkSel; }
+    if (ok) setPick(pkSide, pkSlot, pkSel);
     const id = pkSlot === null ? (pkSide ? 'pick1' : 'pick0') : 'pick3-' + pkSlot;
     pkSlot = null;
     show('picker', false); clearPf(); refreshMenu(); PH.audio.play('ui');
@@ -262,7 +274,7 @@
   let inlineSide = 0, inlineSlot = null;
   function inlineTarget(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
-    if (slot === null && $('menu').dataset.view === 'select' && $('menu').dataset.ma === 'duel') { PH.matchSelect.target(side, true); return; }
+    if ($('menu').dataset.view === 'select' && $('menu').dataset.ma) { PH.matchSelect.target(slot ?? side, true); return; }
     inlineSide = side; inlineSlot = slot; renderInlinePicker();
     $('front-roster').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
@@ -283,7 +295,7 @@
     const shown = opts.format !== 't5' && (!t3 || inlineSlot !== null && PH.frontend.allowed(inlineSide, inlineSlot));
     show('front-roster', shown);
     if (!shown) { if (t3) lobbyCard(); return; }
-    const current = inlineSlot === null ? (inlineSide ? opts.arch1 : opts.arch0) : lobby3[inlineSlot]?.arch, dual = inlineSlot === null && dualSelect();
+    const current = pickKey(inlineSide, inlineSlot), dual = inlineSlot === null && dualSelect();
     $('front-roster-title').textContent = dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
       (room.role === 'host' && inlineSlot !== T3_HOST ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
     const curKeys = CUR.map((c) => { const e = $('front-roster').querySelector('.' + c); return e && ['pk', 'tm', 'pos'].map((a) => e.dataset[a] != null ? '[data-' + a + '="' + e.dataset[a] + '"]' : '').find(Boolean); });
@@ -308,21 +320,61 @@
     $('front-positions').onclick = (e) => { const b = e.target.closest('[data-pos]'); if (b) { const p = b.dataset.pos; if (pkPositions.has(p)) pkPositions.delete(p); else pkPositions.add(p); renderInlinePicker(); } };
     $('front-grid').onclick = (e) => {
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
-      const prev = inlineSlot === null ? opts[side ? 'arch1' : 'arch0'] : lobby3[inlineSlot].arch;
+      const prev = pickKey(side, inlineSlot);
       if (b.dataset.pk === prev) return;
-      if (inlineSlot !== null) lobby3[inlineSlot].arch = b.dataset.pk; else opts[side ? 'arch1' : 'arch0'] = b.dataset.pk;
+      setPick(side, inlineSlot, b.dataset.pk);
       PH.frontend.selectionChanged(); refreshMenu(); PH.audio.play('ui');
     };
     $('front-player-detail').onclick = () => openPicker(inlineSide, inlineSlot);
   }
   // 选人界面会动的人物：所有人随机轮播招牌动作 / 庆祝（按球衣号错开节奏，不一起做），选中的面向镜头，其余人微微侧身
   const FIG_MOVE = 2.3, FIG_REST = 0.7, figs = new Map(), figT0 = {};
+  const FIG_REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const FIG_BUST_TIME = 1.48, FIG_BUST_ALTS = ['clap', 'point', 'chest', 'shimmy', 'cool', 'shrug'];
+  const FIG_BUST_MOVES = new Set(FIG_BUST_ALTS.concat(['night', 'crown', 'watch', 'shush', 'flex', 'wag']));
   let figRaf = 0, figLast = 0;
   function figMoves(a) {
     const L = [GM.ISIG[a.key], GM.SIG_CEL[a.key]].concat(GM.CELS[a.key] || [], (GM.IWALK[a.key] || []).slice(1)).filter(Boolean);
     return [...new Set(L.length ? L : GM.INTRO_TIERS[a.tier === 'star' ? 2 : a.tier === 'mid' ? 1 : 0])].slice(0, 3);
   }
+  function bustMoves(a) {
+    const i = ((a.num || 0) + a.key.charCodeAt(0)) % FIG_BUST_ALTS.length;
+    const moves = [GM.SIG_CEL[a.key], GM.ISIG[a.key], ...(GM.CELS[a.key] || [])].filter(k => FIG_BUST_MOVES.has(k));
+    return [...new Set(moves.concat([FIG_BUST_ALTS[i], FIG_BUST_ALTS[(i + 3) % FIG_BUST_ALTS.length]]))].slice(0, 3);
+  }
+  function bustPose(f, now, chosen, still) {
+    if (still) return GM.showPose();
+    // 离开视口一段时间后重新错峰，避免回到页面时六个人一起补播。
+    if (now - f.lastBust > 1600) {
+      f.bustAt = -Infinity; f.bustDue = now + 540 + 520 * f.index;
+    }
+    f.lastBust = now;
+    const playing = now - f.bustAt < FIG_BUST_TIME * 1000;
+    if ((!playing && chosen && !f.chosen) || now >= f.bustDue) {
+      f.bustMove = f.moves[f.bustCount++ % f.moves.length];
+      f.bustAt = now; f.bustDue = now + (chosen ? 5200 : 6800) + 185 * f.index + 220 * (f.bustCount % 3);
+    }
+    f.chosen = chosen;
+    const elapsed = (now - f.bustAt) / 1000, move = elapsed < FIG_BUST_TIME ? f.bustMove : null;
+    const pose = GM.showPose(move, elapsed, FIG_BUST_TIME);
+    // 半身窗里的动作手肘稍收，保留原本的手势、节奏和球员体型。
+    if (move === 'flex' || move === 'shimmy' || move === 'shrug') { pose.aLq *= 0.82; pose.aRq *= 0.82; }
+    const ph = now / 1000 * 1.8 + f.ph;
+    pose.bob += 0.013 * Math.sin(ph); pose.tilt += 0.024 * Math.sin(ph * 0.7);
+    pose.lean += 0.014 * Math.cos(ph);
+    return pose;
+  }
   function figDraw(cv, f, now) {
+    if (f.bust) {
+      const still = FIG_REDUCED.matches, t = now / 1000, chosen = f.card.classList.contains('ma-editing');
+      const facing = chosen || f.card.matches(':hover');
+      const pose = bustPose(f, now, chosen, still);
+      const angle = (facing ? 0 : f.side ? -0.34 : 0.34) + (facing ? 0.09 : 0.17) * Math.sin(t * 1.1 + f.ph);
+      f.turn = still ? (f.side ? -0.28 : 0.28) : f.turn + (angle - f.turn) * 0.22;
+      f.still = still;
+      R.playerShow(cv, f.arch, f.side, pose, f.turn, 0, true);
+      return;
+    }
     const cyc = FIG_MOVE + FIG_REST + (f.ph % 1.1), e = (now - f.t0) / 1000, n = Math.floor(e / cyc), u = e - n * cyc;
     const ty = u < FIG_MOVE ? f.moves[n % f.moves.length] : null, pose = GM.showPose(ty, u, FIG_MOVE);
     pose.bob += 0.006 * Math.sin(now / 420 + f.ph);
@@ -330,14 +382,36 @@
     R.playerShow(cv, f.arch, f.side, pose, f.turn, f.room);
   }
   function figTick(now) {
-    figRaf = 0; let live = 0;
-    for (const [cv, f] of figs) { if (!cv.isConnected) { figs.delete(cv); continue; } if (cv.offsetParent) { live++; if (now - figLast >= 30) figDraw(cv, f, now); } }
-    if (live && now - figLast >= 30) figLast = now;
+    figRaf = 0; let live = false, drewFull = false;
+    const busts = screen === 'menu' && !document.hidden && ['picker', 'pause', 'help'].every(id => $(id).classList.contains('hidden'));
+    for (const [cv, f] of figs) {
+      if (!cv.isConnected) { if (f.bust) figVisibility?.unobserve(cv); figs.delete(cv); continue; }
+      if (!cv.offsetParent || f.bust && (!busts || !f.visible || FIG_REDUCED.matches && f.still)) continue;
+      live = true;
+      if (f.bust) {
+        if (now < f.next && !(FIG_REDUCED.matches && !f.still)) continue;
+        figDraw(cv, f, now);
+        const step = f.card.classList.contains('ma-editing') ? 40 : 54;
+        f.next = Math.max(now, f.next + step);
+      } else if (now - figLast >= 30) { figDraw(cv, f, now); drewFull = true; }
+    }
+    if (drewFull) figLast = now;
     if (!figs.size) return;
     if (live) figRaf = requestAnimationFrame(figTick); else figRaf = setTimeout(() => { figRaf = requestAnimationFrame(figTick); }, 400);
   }
-  function figSet(cv, a, side, sel, room) {
+  const figVisibility = window.IntersectionObserver ? new IntersectionObserver(entries => {
+    for (const e of entries) {
+      const f = figs.get(e.target); if (f) f.visible = e.isIntersecting;
+      if (!e.target.isConnected) figVisibility.unobserve(e.target);
+    }
+  }, { root: $('menu'), rootMargin: '24px' }) : null;
+  function figSet(cv, a, side, sel, room, bustIndex = -1) {
     const now = performance.now(), old = figs.get(cv), ph = (a.num || 0) * 1.7 + (side ? 2.3 : 0), f = { arch: a, side, sel, room, moves: figMoves(a), t0: now - (old ? now - old.t0 : (ph * 977) % 2600), ph, turn: old ? old.turn : sel ? 0 : side ? -0.4 : 0.4 };
+    if (bustIndex >= 0) {
+      Object.assign(f, { bust: true, card: cv.closest('button'), index: bustIndex, next: now + 20 + bustIndex * 8, visible: !figVisibility,
+        moves: bustMoves(a), lastBust: now, bustAt: -Infinity, bustDue: now + 980 + 670 * bustIndex, bustCount: 0, chosen: false });
+      figVisibility?.observe(cv);
+    }
     figs.set(cv, f); figDraw(cv, f, now);
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
@@ -353,10 +427,21 @@
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);
     if (t3) {
-      const a = GM.ARCH[key], k = key + ':' + side;
-      el.className = 'pick ' + vcl(a.ovr);
-      if (el.dataset.k === k) return;
-      el.dataset.k = k;
+      const a = GM.ARCH[key], k = key + ':' + side, local = $('menu').dataset.ma === 't3';
+      const variant = local ? 'desk' : 'stage';
+      if (el.dataset.k === k && el.dataset.variant === variant) return;
+      el.dataset.k = k; el.dataset.variant = variant;
+      const focused = el.classList.contains('pf');
+      el.className = 'pick ' + vcl(a.ovr) + (focused ? ' pf' : '');
+      if (local) {
+        const i = Number(id.slice(6));
+        el.innerHTML = '<span class="l3-view" aria-hidden="true"><canvas class="l3-avatar" width="128" height="116"></canvas></span><span class="l3-plate"><small class="l3-seat-no">' +
+          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>' +
+          '<span class="l3-selected" aria-hidden="true">选中</span>';
+        figSet(el.querySelector('canvas'), a, side, false, 0, i);
+        return;
+      }
+      el.removeAttribute('aria-pressed');
       el.innerHTML = '<canvas class="team-body" width="300" height="330" aria-hidden="true"></canvas><span class="l3-plate"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><span class="pk-n">' + a.name + '</span>' + positionBadge(a) + '</span>';
       figSet(el.querySelector('canvas'), a, side, el.parentNode.classList.contains('on'), 0);
       return;
@@ -382,13 +467,15 @@
     if (!t3) {
       el.classList.add('fighter-pick');
       el.setAttribute('aria-label', 'P' + (side + 1) + ' ' + a.full + '，更换球员');
+      const training = opts.mode === 'train', label = training ? (side ? '陪练球员' : '练习球员') : 'P' + (side + 1);
       el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + a.num + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
-        '<span class="fighter-info"><span class="fighter-label">P' + (side + 1) + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
+        '<span class="fighter-info"><span class="fighter-label">' + label + (training && side && TR.role === 'off' && TR.dummy === 'none' ? '<small>本次不出场</small>' : '') + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
         '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span>' +
         '<span class="fighter-stats">' + FIG_STATS.map(([k,n]) => '<span class="' + vcl(A99(a[k])) + '">' + n + '<b>' + A99(a[k]) + '</b><i style="--pct:' + A99(a[k]) + '%"></i></span>').join('') + '</span>' +
         '<span class="fighter-badges">' + bList(a, true).map(([k,t]) => '<span title="' + GM.BADGES[k].desc + '">' + bHex(k,t) + GM.BADGES[k].name + '</span>').join('') + '</span></span>';
-      if (opts.format === 'king' || ($('menu').dataset.ma === 'duel' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) R.playerPreview(el.querySelector('canvas'), a, side);
-      else { const cv = el.querySelector('canvas'), was = figT0[id]; figSet(cv, a, side, true, $('menu').dataset.ma === 'duel' ? 1.23 : 1.36); if (was && was.k === key) figs.get(cv).t0 = was.t0; else figT0[id] = { k: key, t0: figs.get(cv).t0 }; }
+      const desk = $('menu').dataset.ma;
+      if (opts.format === 'king' || (desk && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) R.playerPreview(el.querySelector('canvas'), a, side);
+      else { const cv = el.querySelector('canvas'), was = figT0[id]; figSet(cv, a, side, true, desk ? 1.23 : 1.36); if (was && was.k === key) figs.get(cv).t0 = was.t0; else figT0[id] = { k: key, t0: figs.get(cv).t0 }; }
     }
   }
   // 3V3 选中位置的球员属性卡：总评、位置身高、八项能力条和徽章
@@ -406,12 +493,14 @@
   const lobbySlotName = (i) => (i < 3 ? '蓝队' : '红队') + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
     const b = $('role3-' + i), status = $('state3-' + i), s = PH.frontend.seat(i);
+    const local = $('menu').dataset.ma === 't3';
     b.disabled = !s.toggle;
-    b.dataset.role = s.role; b.textContent = s.label;
+    b.dataset.role = s.role; b.textContent = local ? (s.role === 'human' ? '主控' : '设为主控') : s.label;
+    if (local) b.setAttribute('aria-pressed', String(s.role === 'human')); else b.removeAttribute('aria-pressed');
     status.textContent = s.status; status.dataset.state = s.state || ''; show(status.id, !!s.status);
     const action = s.toggle ? (room.role ? (s.role === 'waiting' ? '，切换为电脑' : '，开放给真人') : '，切换控制球员') : '';
     b.title = lobbySlotName(i) + '：' + s.label + (s.status ? ' · ' + s.status : '') + action;
-    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-label', local ? lobbySlotName(i) + ' · ' + GM.ARCH[lobby3[i].arch].name + ' · ' + b.textContent : b.title);
   }
   function refreshLobby() {
     lobby3.forEach((slot, i) => {
@@ -426,10 +515,10 @@
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
     team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button><small class="lobby3-state hidden" id="state3-' + i + '"></small></div>');
-    $('pick3-' + i).addEventListener('click', () => { inlineTarget(side, i); if (!room.role && inlineSlot === i) setHuman3(i); });
+    $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
     $('role3-' + i).addEventListener('click', () => {
       if (!PH.frontend.seat(i).toggle) return;
-      if (!room.role) { inlineTarget(side, i); setHuman3(i); }
+      if (!room.role) { setHuman3(i); if ($('menu').dataset.ma === 't3') PH.matchSelect.sync('t3'); }
       else {
         const s = lobby3[i]; s.role = s.role === 'waiting' ? 'cpu' : 'waiting';
         lobbySlotRole(i); roomStatus(); PH.frontend.changed();
@@ -437,7 +526,7 @@
       PH.audio.play('ui');
     });
   });
-  // 单机：点哪个球员身体就直接换成由我控制，红蓝两队都可以
+  // 主控和正在换人的位置分别选择，红蓝两队都能控制。
   function setHuman3(i) {
     const prev = lobby3.findIndex((s) => s.role === 'human');
     if (prev === i) return;
@@ -767,7 +856,7 @@
   });
   function refreshMenu() {
     if (!room.role && lobby3 !== soloLobby3) { lobby3 = soloLobby3; inlineSlot = lobby3.findIndex(s => s.role === 'human'); }
-    const matchup = !room.role && (opts.mode === 't5' ? 'teams' : opts.mode === 'cpu' || opts.mode === '2p' ? 'duel' : '');
+    const matchup = !room.role && opts.opponent !== 'online' && ({ t5: 'teams', cpu: 'duel', '2p': 'duel', t3: 't3', train: 'train' })[opts.mode];
     if (matchup) $('menu').dataset.ma = matchup; else delete $('menu').dataset.ma;
     queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
@@ -784,7 +873,7 @@
     show('btn-start', !guest && (!online || room.role === 'host' && room.links.has(1)));
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
-    const startSlot = kg ? $('king-start') : t3 ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
+    const startSlot = kg ? $('king-start') : t3 && matchup !== 't3' ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
     if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-controls'); if (gw) $('btn-start').after(gw); }
     show('king-start', kg);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
@@ -794,8 +883,9 @@
     if (t5) { refresh5(); return; }
     if (t3) {
       refreshLobby();
-      $('btn-start').textContent = '开始';
+      $('btn-start').textContent = matchup === 't3' ? '开始比赛' : '开始';
       $('menu-foot').textContent = '先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
+      if (matchup === 't3') $('ma-t3-rules').textContent = '先到 ' + opts.target + ' 分 · 领先 2 分胜 · ' + clkS;
       return;
     }
     $('lab-p1').textContent = online ? (guest ? '房主' : '你 · 房主') : opts.mode === '2p' ? '玩家 1' : '你的球员';
@@ -803,8 +893,9 @@
     $('btn-start').textContent = tr ? '进入训练场' : '开始比赛';
     $('menu-foot').textContent = tr ? '训练场：无比分无时限，可设置假人防守方式，比赛中按 Tab 开关训练参数面板。' : online ? '建房间并分享房间号，对手加入后由房主开始 · ' + opts.target + ' 分制 · ' + clkS + '。' : '规则：先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ' · ' + lenS + ' · 失分方球权，抢断需出三分线。';
     if (kg) { const sv = kingSaved(); $('btn-start').textContent = sv ? '继续闯关' : '开始闯关'; $('menu-foot').textContent = ''; kingLadderView(); }
-    const a = GM.ARCH[opts.arch0];
-    pickBtn('pick0', opts.arch0); pickBtn('pick1', online && room.role === 'host' && !room.links.has(1) ? 'random' : opts.arch1);
+    const own = pickKey(0, null), other = pickKey(1, null), a = GM.ARCH[own];
+    if (tr) refreshPractice();
+    pickBtn('pick0', own); pickBtn('pick1', online && room.role === 'host' && !room.links.has(1) ? 'random' : other);
     $('arch-desc').textContent = a.full + '：' + a.desc + (a.skill ? '。必杀技「' + a.skill.name + '」，条件和效果见“更换”。' : '。');
   }
   document.querySelectorAll('#menu .seg[data-opt] button, #set-rules .seg[data-opt] button').forEach((b) => b.addEventListener('click', () => {
@@ -1098,13 +1189,13 @@
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
     if (opts.mode === 't5') { start5(); return; }
     if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
-    const kg = opts.mode === 'king' && KR;
-    if (!kg && (!same || !lastArch || opts.arch1 === 'random')) lastArch = { a0: opts.arch0, a1: pickArch(opts.arch1, opts.arch0) };
-    const tr = opts.mode === 'train';
+    const kg = opts.mode === 'king' && KR, tr = opts.mode === 'train';
+    if (!kg && !tr && (!same || !lastArch || opts.arch1 === 'random')) lastArch = { a0: opts.arch0, a1: pickArch(opts.arch1, opts.arch0) };
+    const pair = tr ? practicePicks() : kg ? null : [lastArch.a0, lastArch.a1];
     R.setScene(tr ? 'gym' : pickCourt());
     if (!tr) CFG.shotClock = opts.clock;
     if (kg) GM.newGame({ mode: 'cpu', diff: Math.min(2, KING_T[KR.stage]), target: KR.target, arch0: KR.arch, arch1: KR.ladder[KR.stage], fb: opts.fb, glen: 0, cpuD: kingD(KR.stage), fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
-    else GM.newGame({ mode: opts.mode, diff: opts.diff, target: opts.target, arch0: lastArch.a0, arch1: lastArch.a1, fb: opts.fb, glen: opts.glen, fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
+    else GM.newGame({ mode: opts.mode, diff: opts.diff, target: opts.target, arch0: pair[0], arch1: pair[1], fb: opts.fb, glen: opts.glen, fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     replaySaveReset();
     if (opts.intro !== 'off') GM.introStart();
     voWarm();
@@ -1582,7 +1673,7 @@
     const matchup = me && (G.off === me.tm ? G.players.find((p) => p.tm !== me.tm && p.opp === me) || me.opp : me.opp);
     for (let i = 0; i < 2; i++) {
       const pl = t3 ? (i ? matchup : me) : G.players[i], el = $('pc' + i);
-      const on = screen === 'play' && opts.info === 'show' && pl && !pl.dummy && !(G.mode === 'train' && i === 1 && TR.dummy === 'none');
+      const on = screen === 'play' && opts.info === 'show' && pl && !pl.dummy && (G.mode !== 'train' || !pl.off);
       el.classList.toggle('hidden', !on); if (!on) continue;
       const S = G.stats && G.stats[pl.id];
       const html = cardHTML(pl, G.off === (t3 ? pl.tm : i), S && G.mode !== 'train' ? { pts: t3 ? S.pts || 0 : G.score[i], fg: S.fg, fga: S.fga, reb: S.reb, blk: S.blk, stl: S.stl, ast: S.ast, tov: S.tov } : null);
@@ -1835,6 +1926,34 @@
       return h;
     },
   };
+  const PRACTICE_BASIC = [['off', '我进攻'], ['def', '我防守']];
+  const PRACTICE_DRILLS = Object.entries(GM.DRILLS).map(([k, d]) => [k, d.name]);
+  const PRACTICE_DUMMIES = [['none', '无人'], ['stand', '站桩'], ['hands', '举手干扰'], ['follow', '贴身跟防'], ['block', '跟防并封盖'], ['ai', '全力防守']];
+  const PRACTICE_NOTES = {
+    off: '从弧顶持球开始。选「无人」练出手，或加一名陪练练对抗。',
+    def: '陪练持球进攻。进球、抢断或拿下篮板后，会开下一回合。',
+    block: '陪练反复出手，练习判断起跳和封盖时机。',
+    steal: '陪练反复运球，练习看准球离手的时机伸手。',
+    pass: '陪练传球给另一人，练习站进传球线路完成拦截。',
+    dribble: '面对陪练反复运球，观察过人动作能否制造空位。',
+  };
+  function refreshPractice() {
+    $('ma-practice-modes').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.practiceRole === TR.role)));
+    $('ma-practice-dummies').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.practiceDummy === TR.dummy)));
+    show('ma-practice-partner', TR.role === 'off');
+    $('ma-practice-note').textContent = PRACTICE_NOTES[TR.role];
+  }
+  function initPractice() {
+    const buttons = (list, key) => list.map(([id, n]) => '<button type="button" data-practice-' + key + '="' + id + '">' + n + '</button>').join('');
+    $('ma-practice-modes').innerHTML = buttons(PRACTICE_BASIC.concat(PRACTICE_DRILLS), 'role');
+    $('ma-practice-dummies').innerHTML = buttons(PRACTICE_DUMMIES, 'dummy');
+    $('ma-practice').addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || opts.mode !== 'train') return;
+      if (b.dataset.practiceRole) TR.role = b.dataset.practiceRole;
+      if (b.dataset.practiceDummy) TR.dummy = b.dataset.practiceDummy;
+      refreshMenu(); PH.audio.play('ui');
+    });
+  }
   function buildPanel() {
     if (G.mode !== 'train') return;
     // V4.0 判定参数已迁入调参台（规则组），训练面板不再重复
@@ -1842,12 +1961,12 @@
     ctl = [];
     const me = G.players[0], dm = G.players[1]; let h = '';
     if (trTab === 'dummy') {
-      h += segb('练习内容', TR.role, [['off', '我进攻'], ['def', '我防守']], 'role');
-      h += segb('专项训练', TR.role, Object.keys(GM.DRILLS).map((k) => [k, GM.DRILLS[k].name]), 'role');
+      h += segb('练习内容', TR.role, PRACTICE_BASIC, 'role');
+      h += segb('专项训练', TR.role, PRACTICE_DRILLS, 'role');
       const DR = GM.drillOf();
       if (DR) h += (DRILL_UI[TR.role] || (() => ''))(GM.drillCfg(TR.role), me, dm);
       else if (TR.role === 'off') {
-        h += segb('假人防守方式', TR.dummy, [['none', '无人'], ['stand', '站桩'], ['hands', '举手干扰'], ['follow', '贴身跟防'], ['block', '跟防并封盖'], ['ai', '全力防守']], 'dummy');
+        h += segb('假人防守方式', TR.dummy, PRACTICE_DUMMIES, 'dummy');
         h += '<div class="tbtns"><button id="tr-place" data-testid="tr-place">假人移到我面前</button></div>';
         h += sld('防守距离（米）', () => TR.gap, (v) => { TR.gap = v; if (TR.dummy === 'stand' || TR.dummy === 'hands') GM.placeDummy(); }, 0.6, 3, 0.1, m1, '假人和你之间保持的距离');
         h += sld('反应时间（秒）', () => TR.react, (v) => { TR.react = v; GM.applyTrain(); }, 0.05, 0.6, 0.01, m2, '跟防的迟滞和起跳封盖的延迟');
@@ -1917,8 +2036,8 @@
   });
   $('tr-body').addEventListener('change', (e) => {
     const sk = e.target.getAttribute && e.target.getAttribute('data-sel'), v = e.target.value;
-    if (sk === 'cpuarch') copyArch(G.players[1], v);
-    else if (sk === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
+    if (sk === 'cpuarch') { copyArch(G.players[1], v); practicePicks()[1] = v; }
+    else if (sk === 'myarch') { copyArch(G.players[0], v); practicePicks()[0] = v; scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
     else if (sk && sk.startsWith('dc-')) GM.drillCfg(TR.role)[sk.slice(3)] = v;
     if (sk && GM.drillOf()) GM.drillRep();   // 换人后立刻重开回合，面板读到新球员的传球倾向
     if (sk) { PH.audio.play('ui'); buildPanel(); }
@@ -1930,8 +2049,8 @@
       if (seg === 'role') { TR.role = v; GM.applyTrain(); GM.trainReset(); G.lastShot = null; hintKey = ''; }
       else if (seg === 'dummy') { const was = TR.dummy; TR.dummy = v; GM.applyTrain(); if (was === 'none' || v === 'stand' || v === 'hands') GM.placeDummy(); }
       else if (seg === 'diff') G.diff = +v;
-      else if (seg === 'cpuarch') { copyArch(G.players[1], v); }
-      else if (seg === 'myarch') { copyArch(G.players[0], v); scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
+      else if (seg === 'cpuarch') { copyArch(G.players[1], v); practicePicks()[1] = v; }
+      else if (seg === 'myarch') { copyArch(G.players[0], v); practicePicks()[0] = v; scoreboardName(0, '你 · ' + GM.ARCH[v].name); }
       else if (seg === 'stam') TR.infStam = v === '1';
       else if (seg.startsWith('dc-')) { const C = GM.drillCfg(TR.role), k = seg.slice(3); C[k] = typeof C[k] === 'number' ? +v : v; GM.drillRep(); }
       PH.audio.play('ui'); buildPanel(); return;
@@ -3129,11 +3248,22 @@
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction, circuitStart: startCircuit });
     PH.courtside.attach($('menu'), camShift);
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
-      getSide: () => inlineSide, setSide: i => { inlineSide = i; inlineSlot = null; }, dual: dualSelect,
-      detail: i => openPicker(i), choose: (kind, i, k) => {
-        if (kind === 'duel') opts[i ? 'arch1' : 'arch0'] = k; else opts[i ? 'away' : 'home'] = k;
+      chosen: kind => kind === 't3' ? lobby3.map(s => s.arch) : kind === 'teams' ? [opts.home, opts.away] : [pickKey(0, null), pickKey(1, null)],
+      humanSlot: localControlSlot, slotLabel: lobbySlotName,
+      getTarget: kind => kind === 't3' ? inlineSlot ?? localControlSlot() : inlineSide,
+      setTarget: (kind, i) => {
+        inlineSlot = kind === 't3' ? i : null;
+        inlineSide = inlineSlot === null ? i : Number(i >= 3);
+        if (kind === 't3') lobbyCard();
+      }, dual: dualSelect,
+      detail: (kind, i) => kind === 't3' ? openPicker(Number(i >= 3), i) : openPicker(i),
+      choose: (kind, i, k) => {
+        if (kind === 'teams') opts[i ? 'away' : 'home'] = k;
+        else if (kind === 't3') setPick(Number(i >= 3), i, k);
+        else setPick(i, null, k);
         refreshMenu(); PH.audio.play('ui');
       } });
+    initPractice();
     installInlinePicker();
     refreshMenu(); renderHelp(); toMenu();
     requestAnimationFrame(frame);
