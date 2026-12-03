@@ -453,6 +453,28 @@
       // 上下起伏：每步一次腾空（冲刺明显，走路几乎没有）
       T.bob = (0.006 + 0.022 * k + 0.085 * sp) * (0.5 - 0.5 * Math.cos(2 * ph + 0.4));
     }
+    // 扛住碰撞的姿态叠在原步态上；接触方向决定缩肩方向，撞得越实越多屈膝、伸空闲手稳住。
+    function brace(pl, T, a) {
+      const b = pl.bodyBrace;
+      if (!b || a && !['layup', 'dunk', 'move', 'block'].includes(a.type)) return;
+      const u = (G0().time - b.at) / b.dur, w = ss(0, 0.24, u) * (1 - ss(0.28, 1, u));
+      const angle = tune('bdBracePose', 0) * w, hit = angle * b.force;
+      if (hit <= 0) return;
+      const c = Math.cos(pl.face), s = Math.sin(pl.face), fwd = c * b.nx + s * b.ny, side = s * b.nx - c * b.ny;
+      const ground = !a && pl.z <= 0.05, scale = ground ? 1 : a?.type === 'block' ? 0.3 : 0.48;
+      T.lean += fwd * hit * 0.84 * scale;
+      T.tilt += side * hit * scale;
+      if (!ground) return;
+      const sink = hit * (0.52 + 0.8 * ss(0.28, 0.75, b.force));
+      // 轻微压膝时同时调整大腿角度，不突然把脚抬起来。防守滑步保留脚的落点。
+      T.lA += sink * 0.46; T.rA += sink * 0.46;
+      T.lB += sink; T.rB += sink;
+      if (T.crab) T.bob -= 0.08 * sink;
+      if (pl.gather || T.passHands) return;
+      const arm = pl.hasBall ? (pl.handX > 0 ? 'aL' : 'aR') : side < 0 ? 'aL' : 'aR';
+      const reach = angle * ss(0.36, 0.85, b.force);
+      T[arm + 'p'] += reach * 0.5; T[arm + 'q'] += reach * 0.65; T[arm + 'e'] += reach * 0.5;
+    }
     // poseTarget 末尾：运球手形、冲刺重心与呼吸叠加
     function post(pl, T, an, a) {
       T.crab = an === 'steal' ? T.crab || 0 : pl.slide && an === 'def' ? 1 : 0;
@@ -518,6 +540,7 @@
       if (PH.cvP) PH.cvP.pose(pl, T, an, a);   // V4.3 被封堵的上篮变体（a.cv）
       if (an === 'layup' && a && !a.inSteps) layReachRim(pl, T, a);
       if (PH.thruP) PH.thruP.pose(pl, T, an, a);   // V4.4 终结顶翻（防守人倒地 / 踉跄、进攻方肩撞）
+      brace(pl, T, a);
       if (PH.blkR) PH.blkR.pose(pl, T, an, a);
     }
     const G0 = () => (PH.game && PH.game.G) || { time: 0 };
