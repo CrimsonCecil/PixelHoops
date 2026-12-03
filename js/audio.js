@@ -362,7 +362,11 @@
       if (!r.ok) throw new Error('VO manifest');
       const j = await r.json(); if (!j?.voices) throw new Error('VO manifest');
       voM = j.voices;
-      for (const k in voM) { const V = voM[k]; for (const ev in V.lines) for (const it of V.lines[ev]) if (V.s && it.n > 0) voIdx[it.f] = { s: V.s, it }; }
+      for (const k in voM) {
+        const V = voM[k];
+        for (const ev in V.lines) for (const it of V.lines[ev]) if (V.s && it.n > 0) voIdx[it.f] = { s: V.s, it };
+        for (const C of [V.pick, V.court]) if (C?.s && C.voice === V.voice) for (const it of Object.values(C.lines || {})) if (it.n > 0) voIdx[it.f] = { s: C.s, it };
+      }
       return voM;
     }).catch(() => { voReady = null; return null; });
     return voReady;
@@ -405,6 +409,7 @@
       for (const k of keys) {
         const V = voM[k], alias = voM[VO_ALIAS[k]?.key];
         if (V?.s) voFile(V.s, priority);
+        for (const s of [V?.pick?.s, V?.court?.s]) if (s) voFile(s, priority);
         if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
         if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
@@ -430,6 +435,22 @@
     const alias = VO_ALIAS[key], i = alias?.events[ev];
     const it = i != null && voM && voM[alias.key]?.lines?.[ev]?.[i];
     return it ? [it] : null;
+  }
+  // 短要球只取说话球员自己的录音；等解码期间机会消失，就不在下个回合补喊。
+  function pickVoice(key, kind, stillValid) {
+    const V = voM?.[key], it = [V?.court?.lines?.[kind], V?.pick?.lines?.[kind]].find(i => i && voIdx[i.f]?.it === i);
+    const available = () => voOn && callOn && sfxOn && MIX.vo > 0 && MIX.master > 0 && !pauseOn && !voQTimer && performance.now() >= voBusy && stillValid();
+    if (!it || typeof stillValid !== 'function' || !available() || !ensure()) return false;
+    const seq = voSeq;
+    voBuf(it.f).then((buf) => {
+      if (seq !== voSeq || !available()) return;
+      if (!buf) { play('call'); return; }
+      if (ac.state && ac.state !== 'running') return;
+      const src = ac.createBufferSource(); src.buffer = buf; src.connect(voGain);
+      src.onended = () => { if (voCur === src) voCur = null; };
+      src.start(); voCur = src; voSeq++; voBusy = performance.now() + buf.duration * 1000;
+    }).catch(() => {});
+    return true;
   }
   function vo(key, ev, mode, onStart) {
     if (!voOn || !sfxOn || !voM || pauseOn) return null;
@@ -553,5 +574,5 @@
     return Array.from(out.getChannelData(0));
   }
   function setMix(k, v) { MIX[k] = v; applyMix(); }
-  PH.audio = { voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; }, setCall: (v) => { callOn = v; }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio = { pickVoice, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; }, setCall: (v) => { callOn = v; }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
 })();
