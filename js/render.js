@@ -1352,15 +1352,29 @@
       return hip.map((v, i) => v + u[i] * along + w[i] / wn * up);
     }
     // 卡通弹簧：sq < 1 压扁变宽，> 1 拉长变窄；脚底保持贴地
-    const sy = pl.sq || 1, sxk = 1 + (1 - sy) * 0.9;
-    const pelZ = (-Math.min(L[2][2], R[2][2]) + 0.06 * Hh) * sy + pl.z + (P.bob || 0) * Hh, bz = GT.bz(pl) / sy;
-    if (P.crab > 0.001) {
+    const stride = P.laneW || 0, sy = lerpN(pl.sq || 1, 1, stride), sxk = 1 + (1 - sy) * 0.9;
+    let pelZ = (-Math.min(L[2][2], R[2][2]) + 0.06 * Hh) * sy + pl.z + (P.bob || 0) * Hh;
+    const bz = GT.bz(pl) / sy;
+    if (stride > 0) {
+      // 已经落地的鞋钉在地上。按这名球员的实际腿长下沉髋，让膝微弯；不把够不着的鞋往胯下拖。
+      const floor = pl.z + 0.06 * Hh, span = th + sh;
+      let height = span * P.laneHip;
+      for (const [sd, sign] of [['L', -1], ['R', 1]]) {
+        const dx = P['foot' + sd + 'X'] / sxk - sign * hw, dy = P['foot' + sd + 'Y'];
+        height = Math.min(height, P['foot' + sd + 'Z'] + Math.sqrt(Math.max(0, (span * 0.988) ** 2 - dx * dx - dy * dy)) * sy);
+      }
+      pelZ = lerpN(pelZ, floor + height, stride);
+    }
+    if (stride > 0 || P.crab > 0.001) {
       for (const [side, leg] of [['L', L], ['R', R]]) {
         const target = [(P['foot' + side + 'X'] || 0) / sxk, P['foot' + side + 'Y'] || 0, ((P['foot' + side + 'Z'] || 0) + pl.z + 0.06 * Hh - pelZ) / sy];
-        const foot = leg[2].map((v, i) => lerpN(v, target[i], P.crab));
-        leg[1] = bendKnee(leg[0], leg[1], foot, th, sh);
+        const foot = leg[2].map((v, i) => lerpN(v, target[i], stride || P.crab));
+        const toe = stride * (P['laneToe' + side] || 0), dx = Math.sin(toe), dy = Math.cos(toe);
+        // 膝盖朝鞋尖屈伸。不能直接沿侧向扳开膝关节。
+        const knee = stride ? [leg[0][0] + dx * th, dy * th, -0.5 * th] : leg[1];
+        leg[1] = bendKnee(leg[0], knee, foot, th, sh);
         leg[2] = foot;
-        leg[3] = [leg[2][0], leg[2][1] + 0.2 * Hh, leg[2][2]];
+        leg[3] = [foot[0] + dx * 0.2 * Hh, foot[1] + dy * 0.2 * Hh, foot[2]];
       }
     }
     const sl = Math.sin(P.lean), cl = Math.cos(P.lean);
@@ -1393,8 +1407,9 @@
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    if (P.dishTwist) {
-      const c = Math.cos(P.dishTwist), s = Math.sin(P.dishTwist);
+    const torsoTurn = P.dishTwist || P.laneTwist;
+    if (torsoTurn) {
+      const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
         const q = k[n], x = q[0] - pl.x, y = q[1] - pl.y;
         q[0] = pl.x + c * x - s * y; q[1] = pl.y + s * x + c * y;
@@ -1417,7 +1432,7 @@
     }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
-      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false);
+      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!P.passHands.intercept);
     }
     if (grip && P === pl.pose && P.ftHand) gripArm(k, P.ftHand.side, P.ftHand.target, false, true);
     return k;
@@ -1464,6 +1479,7 @@
   };
 
   const SZ = 300, OX = 150, OY = 270;
+  const FOE_LINE = '#b74760';
   const PINSTRIPES = [0.23, 0.5, 0.77];
   const FACES = { square: { w: 1, h: 1.05, r: 0.1, rb: 0.12, chin: 0 }, round: { w: 1.04, h: 1.02, r: 0.42, rb: 0.42, chin: 0 }, oval: { w: 0.9, h: 1.14, r: 0.34, rb: 0.38, chin: 0.12 },
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
@@ -1787,7 +1803,7 @@
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -1892,7 +1908,7 @@
       ctx.drawImage(sil, ox - 1, oy - 2); ctx.drawImage(sil, ox + 1, oy - 2); ctx.globalAlpha = 1;
     }
     silx.globalCompositeOperation = 'source-over'; silx.clearRect(0, 0, SZ, SZ); silx.drawImage(spr, 0, 0);
-    silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts && opts.flash ? '#ffffff' : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
+    silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? FOE_LINE : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
     if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
@@ -1924,8 +1940,13 @@
     }
   }
 
-  // 试探步迈出去那只脚踩在地上，脚下补一块影子，不会看着像悬空
+  // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
   function jabShadow(p, rad) {
+    if (p.pose?.laneW > 0.5) {
+      const k = visualRig(p);
+      for (const foot of [k.footL, k.footR]) if (foot[2] < 0.17 && Math.hypot(foot[0] - p.x, foot[1] - p.y) > rad * 0.6)
+        shadow(foot[0], foot[1], 0, rad * 0.32 * Math.min(1, (0.17 - foot[2]) / 0.10));
+    }
     const J = jabPose(p);
     if (J && J.e > 0.05) shadow(J.st[0], J.st[1], 0, rad * 0.45 * Math.min(1, J.e * 1.5));
   }
@@ -2606,6 +2627,10 @@
     }
     if (!G.intro) shadow(b.x, b.y, b.z, 0.16);
     const teamTags = G.mode === 't3' && !RP && !warmCam;
+    // 联机两边各认自己的控制位；球权变化不会改变敌我颜色。
+    const ownTeam = teamTags && !courtside && !replay && !G.intro && G.phase !== 'over' && !PH.tapeView?.open
+      ? G.players.find((p) => p.ring && !p.off)?.tm : null;
+    const foeTeam = ownTeam == null ? null : 1 - ownTeam;
     const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
     // 运球（没在做动作）时球总画在持球人身前，背对镜头时也不会被身体挡住
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
@@ -2624,7 +2649,7 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (dim) ctx.restore();
       }
     }

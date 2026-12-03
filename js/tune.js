@@ -121,7 +121,7 @@
   function classify(d) {
     const k = String(d.k), bare = k.replace(/^l1_/, ''), t5 = /^t5_/.test(k);
     if (k === 'l1_layAimDeg') Object.assign(d, { cat: 'fin', sub: '上篮', wide: false, fmt: '°' });
-    if (/^l1_(foul|ft|bdFlow|bdGuard)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的玩法上下限
+    if (/^l1_(foul|ft|bdFlow|bdGuard|stlPass)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的玩法上下限
     if (t5) { const m = T5SUB[d.cat + '|' + d.sub]; if (m) { d.cat = m.split('|')[0]; d.sub = m.split('|')[1]; } for (const [re, c, s] of T5RE) if (re.test(k)) { d.cat = c; d.sub = s; } }
     if (!d.cat) for (const r of CLS) if (r[0].test(bare)) { d.cat = r[1]; d.sub = r[2]; if (r[3] && !d.gm) d.gm = r[3]; break; }
     if (!d.cat) { d.cat = t5 ? 't5' : 'pace'; d.sub = d.sub || (t5 ? '战术' : '时长与规则'); }

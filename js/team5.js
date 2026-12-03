@@ -729,6 +729,7 @@
         p.pose.passHands = { ...q, L: flip(q.L), R: flip(q.R) };   // 精彩回放上一帧还保留着原坐标
       }
       if (p.action?.type === 'airPass') PH.AirPass.flip(p);
+      if (p.action?.passSteal || p.action?.passSwipe) A5.flipPassSteal(p);
       if (p.stealFoot) for (const key of ['start', 'end', 'pos']) { const f = p.stealFoot[key]; f[0] = -f[0]; f[1] = -f[1]; }
       if (p.ai) { neg(p.ai, ['hx', 'hy', 'cdx', 'cdy']); p.ai.om = null; p.ai.dm = null; p.ai.t = 0; }
       if (p.action && /shot|layup|dunk|post|fake|dive/.test(p.action.type)) p.action = null;
@@ -1149,6 +1150,24 @@
     A5.sfx(jp ? 'dish' : 'squeak');
     return true;
   }
+  function passPoint(P, ahead = 0) {
+    if (ahead > 0 && P.t + ahead > P.T) return null;
+    const u = clamp((P.t + ahead) / P.T, 0, 1), k = PASS[P.kind] || PASS.chest;
+    return { u, x: lerp(P.x0, P.ex ?? P.tx, u), y: lerp(P.y0, P.ey ?? P.ty, u),
+      z: P.lin ? lerp(P.z0, P.ez, u) : A5.passHeight(P.kind, P.z0, P.ez ?? k.tz, P.ap ?? k.ap, u) };
+  }
+  function claimPass(P, d, touch) {
+    const b = G.ball, r = P.to;
+    G.stats[P.from.id].tov++; if (r?.rk) r.rk.st.drop++;
+    T.cnt.intc++; T.cnt.tov++; T.cnt.steals++;
+    if (touch) Object.assign(b, touch.at);
+    A5.passIntercept(d, T.hum >= 0 ? T.hum : null, touch?.hand);
+    T.ps = null; b.state = 'loose'; b.vz = b.vx = b.vy = 0;
+    if (!touch) { b.x = d.x; b.y = d.y; b.z = 1; fltS('抢断', d); }
+    G.stats[d.id].stl++; A5.vo(d, 'steal', 'pri'); if (A5.vic) A5.vic(P.from, 'stolen');
+    if (P.rec) P.rec.res = 'int';
+    A5.pickup(d, 'intercept');
+  }
   function passUpdate(dt) {
     if (dt <= 0) return;
     const b = G.ball, P = T.ps;
@@ -1163,7 +1182,7 @@
         continue;
       }
       const Q = p.pose && p.pose.passHands;
-      if (!Q || (b.state === 'pass' && P && P.from === p && P.t < 0)) continue;
+      if (!Q || Q.intercept || (b.state === 'pass' && P && P.from === p && P.t < 0)) continue;
       const k = PH.rig(p, p.pose, false); let done = Q.follow <= dt;
       for (const side of ['L', 'R']) {
         const delta = k['hand' + side].map((v, i) => v - Q[side][i]), d = Math.hypot(...delta);
@@ -1217,26 +1236,19 @@
       if (P.kind === 'alley') P.ez = Math.min(K.tz, r.h + 0.5);
       else if (u0 > 0.4) P.ez += clamp((P.feet ? Math.max(0.35, H[2] - 0.75) : H[2]) - P.ez, -4 * dt, 4 * dt);
     }
-    const u = clamp(P.t / P.T, 0, 1), px = b.x, py = b.y;
-    b.x = lerp(P.x0, P.ex, u); b.y = lerp(P.y0, P.ey, u);
-    if (P.lin) { b.z = lerp(P.z0, P.ez, u); if (r && u < 1) { const H = handPt(r, b); P.ex = H[0]; P.ey = H[1]; P.ez = H[2]; } }
-    else {
-      if (P.kind === 'bounce' && u >= 0.55 && !P.bnc) { P.bnc = true; A5.sfx('bounce'); }
-      b.z = A5.passHeight(P.kind, P.z0, P.ez, P.ap != null ? P.ap : K.ap, u);
-    }
+    const px = b.x, py = b.y, old = { x: px, y: py, z: b.z }, point = passPoint(P), u = point.u;
+    b.x = point.x; b.y = point.y; b.z = point.z;
+    if (P.lin && r && u < 1) { const H = handPt(r, b); P.ex = H[0]; P.ey = H[1]; P.ez = H[2]; }
+    if (!P.lin && P.kind === 'bounce' && u >= 0.55 && !P.bnc) { P.bnc = true; A5.sfx('bounce'); }
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
+    const hit = A5.passStealHit(P, old, dt);
+    if (hit) { claimPass(P, hit.p, hit); return; }
     const I = P.int;
     if (I && !I.done && u >= I.u) {
       I.done = true; const d = I.d;
-      if (d.stun <= 0 && dist(d, b) < TV.t5_int_grab && rnd() < I.ch) {
-        G.stats[P.from.id].tov++; if (r && r.rk) r.rk.st.drop++; T.cnt.intc++; T.cnt.tov++; T.cnt.steals++;
-        A5.passIntercept(d, T.hum >= 0 ? T.hum : null);
-        T.ps = null; b.state = 'loose'; b.vz = 0; b.vx = b.vy = 0; b.x = d.x; b.y = d.y; b.z = 1;
-        G.stats[d.id].stl++; fltS('抢断', d); A5.vo(d, 'steal', 'pri'); if (A5.vic) A5.vic(P.from, 'stolen');
-        if (P.rec) P.rec.res = 'int';
-        A5.pickup(d, 'intercept'); return;
-      }
-      if (d.stun <= 0 && dist(d, b) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
+      const free = !d.off && d.stun <= 0 && !A5.passStealBlocked(d, P);
+      if (free && dist(d, b) < TV.t5_int_grab && rnd() < I.ch) { claimPass(P, d); return; }
+      if (free && dist(d, b) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
         T.ps = null; b.state = 'loose'; b.vx = -b.vx * 0.3 + rr(-2, 2); b.vy = -b.vy * 0.3 + rr(-2, 2); b.vz = 1.5; b.lastTouch = d.id; b.noPick = 0.15;
         A5.sfx('steal'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
         T.lostPass = { t: T.time, from: P.from, to: P.to, by: d, rec: P.rec, shown: true }; return;
@@ -2790,7 +2802,7 @@
     }
   }
   PH.T5 = { DBG: DBG, K5: K5, CATCH: CATCH, defSet: defSet, PNR_CN: PNR_CN, PLAYS: PLAYS, PLAY_CN: PLAY_CN, PLAY_W: PLAY_W, plStart: plStart, plHud: plHud, barItems: barItems, teamStyle: teamStyle, T: T, start: start, stop: stop, tick: tick, state: state, box: box, teamList: teamList, lineup: function (ab) { return lineup(ab); }, CL: CL, CW: CW, HX: HX, HZ: HZ,
-    setCtl: setCtl, sub: sub, unsub: unsub, CAMS: CAMS, setCam: setCam, resetCam: resetCam, stick: function (x, y) { return stick(x, y); }, toW: toW, fromW: fromW, ICON: ICON, holder: holder, doPass: doPass, callPick: callPick, PASS: PASS, SPOT: SPOT };
+    setCtl: setCtl, sub: sub, unsub: unsub, CAMS: CAMS, setCam: setCam, resetCam: resetCam, stick: function (x, y) { return stick(x, y); }, toW: toW, fromW: fromW, ICON: ICON, holder: holder, doPass: doPass, callPick: callPick, passPoint, PASS: PASS, SPOT: SPOT };
   // V3.9r 挡拆加强（render.js PH.scr.hit 读这里）：分档门槛下调 → 中档 / 重档更多；停滞 dK、stun sK ×1.4；重档弹开 ×1.15，中档也往后顶一点
   PH.T5.scrCfg = { TH: [0.5, 1.0, 1.9], dK: 1.4, sK: 1.4, pK: 1.15, p2: 0.5 };
   PH.T5.CSB = CSB; PH.T5.TV = TV; PH.T5.T5REG = T5REG;   // V4.0 b5.js 读 CSB.g 算总上限
