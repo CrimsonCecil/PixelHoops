@@ -693,7 +693,7 @@
     const field = $('room-code'), code = field.value.trim().toUpperCase(), mode = opts.mode;
     if (join && !rooms.valid(code)) { menuStatus('请输入 5 位房间号。'); field.focus(); return; }
     menuStatus(join ? '正在加入房间…' : '正在建立房间…');
-    roomSlot = -1;
+    roomSlot = -1; $('netdiag-lobby')?.classList.add('hidden');
     if (mode === 't3') {
       lobby3 = soloLobby3.map(({ arch }, i) => ({ arch, role: i === T3_HOST ? 'human' : 'waiting' }));
       inlineSlot = join ? null : T3_HOST;
@@ -718,8 +718,8 @@
       state: (state) => roomState(netMerge(state)),
       introDone: roomIntroDone,
       skip: (msg, slot) => skipVote(msg, slot),
-      error: (message) => { const wasPlay = screen === 'play'; if (wasPlay) toMenu(); menuStatus(message); refreshMenu(); if (wasPlay && /^直连失败/.test(message)) netToast(message); },
-      notice: (message) => { if (screen === 'menu') menuStatus(message); else netToast(message); }
+      error: (message) => { const wasPlay = screen === 'play'; if (wasPlay) toMenu(); $('netdiag-lobby')?.classList.remove('hidden'); menuStatus(message); refreshMenu(); if (wasPlay && /^直连失败/.test(message)) netToast(message); },
+      notice: (message) => { $('netdiag-lobby')?.classList.remove('hidden'); if (screen === 'menu') menuStatus(message); else netToast(message); }
     });
     refreshMenu();
     PH.audio.play('ui');
@@ -797,7 +797,7 @@
   function startDemo() { R.setScene(pickCourt()); GM.newGame({ mode: 'demo', arch0: 'curry', arch1: 'lebron', target: 11 }); }
   function toMenu() {
     tuneClose(); kingPark();
-    rooms.close(); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
+    rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
     show('menu', true); show('king', false); $('king-fx').innerHTML = ''; show('qvol', false); show('picker', false); show('cutin', false); show('hud', false); show('pause', false); show('over', false); show('help', false); show('touch', false); show('banner', false); show('train', false); show('shotcard', false); stage.classList.remove('panel');
     if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('tpicker', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
@@ -1038,7 +1038,15 @@
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; pcards();
   }
-  function setPause(on) { if (screen === 'play5') { if (PH.T5.T.phase === 'over') return; if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; } } else if (screen !== 'play' || G.phase === 'over') return; paused = on; clearPf(); setView('main'); show('pause', on); if (!on) show('help', false); }
+  function setPause(on) {
+    if (screen === 'play5') {
+      if (PH.T5.T.phase === 'over') return;
+      if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; }
+    } else if (screen !== 'play' || (on && G.phase === 'over')) return;
+    if (room.active) PH.netDiag?.event(on ? 'menu-open' : 'menu-close');
+    paused = on; clearPf(); setView('main'); show('pause', on);
+    if (!on) show('help', false);
+  }
   // 设置菜单：一级（主菜单：比赛规则/显示/声音/调参台；比赛中：继续/镜头/显示/声音/调参台/说明/重开/退出），二级（比赛规则/显示/声音/镜头）
   let setV = 'main';
   function setView(v) {
@@ -1324,6 +1332,17 @@
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
   $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
+  for (const b of document.querySelectorAll('.netdiag-export')) b.addEventListener('click', async () => {
+    const msg = b.nextElementSibling;
+    b.disabled = true;
+    try {
+      const storage = await PH.netDiag.download();
+      msg.textContent = !storage ? '本浏览器还没有联机记录。' : storage === 'memory-fallback' ?
+        '已导出。浏览器未允许持久保存，请保留下载文件。' : '诊断文件已导出到本机。';
+    }
+    catch { msg.textContent = '未能导出诊断，请重试。'; }
+    finally { b.disabled = false; }
+  });
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
@@ -1362,6 +1381,7 @@
   const TIPS_VIS = ['menu', 'hud', 'touch', 'train', 'shotcard', 'pause', 'help', 'campanel', 'picker'];
   function tipsEnter(id, nm, ds, who) {
     if (!GM.TIPS[id]) return;
+    if (room.active) { netToast('联机比赛进行中，请在赛后查看动作演示。'); return; }
     if (!tipsSave) tipsSave = { G: Object.assign({}, G), train: JSON.parse(JSON.stringify(G.train)), screen: screen, paused: paused, cam: Object.assign({}, R.CAMV), vis: TIPS_VIS.map((k) => !$(k).classList.contains('hidden')), panel: stage.classList.contains('panel'), sc: $('help-body').scrollTop };
     if (tipsSave) { tipsSave.from = $('picker').classList.contains('hidden') ? 'help' : 'picker'; tipsSave.pkShown = pkShown; }
     GM.tipsStart(id, who); screen = 'tips'; paused = false; clearPf();
@@ -1526,7 +1546,7 @@
   const rpKeys = (m) => RPS.flatMap((g) => g[1]).map((r) => [rpPre(m || rpM) + r[0], r[1]]).filter((r) => PH.TUNE && PH.TUNE.has(r[0]));
   let camOpen = false, camWasPaused = false, camTab = 'play', camPv = false;
   // 镜头面板里预览上一次精彩回放：循环播放，拖参数立刻按新参数重新取景
-  function camPvSet(on) { camPv = !!on && !!GM.rpPreview.last(); if (camPv) { const L = GM.rpPreview.last(); GM.rpPreview.start(L.fr, L.q); } else if (G.replay && G.replay.preview) GM.rpPreview.stop(); }
+  function camPvSet(on) { camPv = !!on && !room.active && !!GM.rpPreview.last(); if (camPv) { const L = GM.rpPreview.last(); GM.rpPreview.start(L.fr, L.q); } else if (G.replay && G.replay.preview) GM.rpPreview.stop(); }
   if (PH.TUNE) PH.TUNE.on(() => { if (G.replay && G.replay.preview) G.replay.lowCam = null; });
   function camBody() {
     if (!camOpen) return;
@@ -1540,8 +1560,8 @@
       const mode = '<div class="cam-tabs" data-testid="cam-rp-mode">' + [['1v1', '1V1 回放'], ['t3', '3V3 回放']].map((x) => '<button class="cam-tab' + (rpM === x[0] ? ' on' : '') + '" data-rpm="' + x[0] + '" data-testid="cam-rpm-' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
       const row = (k, lb) => { const m = PH.TUNE.meta(k), v = +PH.TUNE.get(k); return m.min === 0 && m.max === 1 && m.step === 1 ? '<button class="cam-push" data-rpt="' + k + '" data-testid="cam-' + k + '">' + lb + ' ' + (v ? '开' : '关') + '</button>' : '<label class="crow"><span>' + lb + '</span><input type="range" data-rp="' + k + '" min="' + m.min + '" max="' + m.max + '" step="' + m.step + '" value="' + v + '" data-testid="cam-' + k + '"><b>' + v.toFixed(2) + '</b></label>'; };
       const rows = RPS.map((g) => { const ks = g[1].filter((r) => PH.TUNE.has(rpPre(rpM) + r[0])); return ks.length ? '<small class="cam-note">' + g[0] + '</small>' + ks.map((r) => row(rpPre(rpM) + r[0], r[1])).join('') : ''; }).join('');
-      const L = GM.rpPreview.last(), pvOk = inPlay && L && (L.mode === 't3') === (rpM === 't3');
-      $('cam-body').innerHTML = tabs + mode + rows + (pvOk ? '<button class="cam-push cam-pv" data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>' : inPlay && (G.mode === 't3') === (rpM === 't3') ? '<small class="cam-note">打出一次精彩回放后，这里可以直接预览</small>' : '');
+      const L = GM.rpPreview.last(), pvOk = inPlay && !room.active && L && (L.mode === 't3') === (rpM === 't3');
+      $('cam-body').innerHTML = tabs + mode + rows + (pvOk ? '<button class="cam-push cam-pv" data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>' : inPlay && !room.active && (G.mode === 't3') === (rpM === 't3') ? '<small class="cam-note">打出一次精彩回放后，这里可以直接预览</small>' : '');
       $('cam-info').textContent = '球员信息 ' + (opts.info === 'show' ? '显示' : '隐藏');
       camCloud(); return;
     }
@@ -2189,6 +2209,11 @@
   }
   $('bx-bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.getAttribute('data-bv'), o = b.getAttribute('data-bo'); if (v) BX.view = v; if (o) BX[o] = !BX[o]; PH.audio.play('ui'); renderBox(); });
   function showOver() {
+    $('netdiag-over')?.classList.toggle('hidden', !room.active);
+    if (room.active) {
+      PH.netDiag?.over();
+      if (paused) { if (camOpen) toggleCam(false); setPause(false); }
+    }
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
     $('over').classList.toggle('t3', t3);
     $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
@@ -2763,11 +2788,13 @@
   let bgTimer = null;
   function syncBackgroundMatch() {
     clearInterval(bgTimer); bgTimer = null;
-    if (!document.hidden || room.role !== 'host' || !room.active) return;
+    if (room.role !== 'host' || !room.active) return;
+    last = performance.now(); acc = 0;
+    if (!document.hidden) return;
     let then = performance.now(), carry = 0;
     bgTimer = setInterval(() => {
       const now = performance.now();
-      if (!paused && !manual) {
+      if (!manual) {
         carry += Math.min(0.25, (now - then) / 1000);
         while (carry >= DT) { tickMatch(); carry -= DT; }
         flushRoomState();
@@ -2778,11 +2805,13 @@
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function frame(ts) {
     requestAnimationFrame(frame);
-    const d = Math.min(0.1, (ts - last) / 1000 || 0); last = ts;
+    if (room.role) PH.netDiag?.frame(ts);
+    const d = Math.max(0, Math.min(0.1, (ts - last) / 1000 || 0)); last = ts;
     if (d > 0) fps = fps * 0.95 + (1 / d) * 0.05;
     sysKeys();
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
-    if (!manual && (!paused || room.role === 'guest')) {
+    // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
+    if (!manual && (!paused || room.active) && bgTimer == null) {
       acc += d; let n = 0;
       while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
       if (n === 5) acc = 0;

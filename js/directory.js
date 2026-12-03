@@ -1,4 +1,4 @@
-// Public-room leases are independent of PeerJS. Older API deployments can still use direct join.
+// PIXEL HOOPS - 公开房间目录，心跳续租与比赛数据连接独立。
 (function () {
   const PH = window.PH;
   let lease = null, timer = null;

@@ -33,7 +33,7 @@ function client({ rtc = true, fetchImpl } = {}) {
     createDataChannel(l, o) { const c = new Ch(l, o); this.channels.set(l, c); return c; }
     async createOffer() { return { type: 'offer', sdp: 'o' }; }
     async createAnswer() { return { type: 'answer', sdp: 'a' }; }
-    async setLocalDescription() {}
+    async setLocalDescription(d) { this.localDescription = d; }
     async setRemoteDescription(d) { this.remoteDescription = d; }
     async addIceCandidate() {}
     emit(l, o) { const c = new Ch(l, o); this.channels.set(l, c); this.ondatachannel?.({ channel: c }); return c; }
