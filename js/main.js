@@ -234,6 +234,9 @@
   function openPicker(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
     pkSide = side; pkSlot = slot; pkSel = slot === null ? (side ? opts.arch1 : opts.arch0) : lobby3[slot].arch;
+    if (slot === null && $('menu').dataset.ma === 'duel' && GM.ARCH[pkSel]) {
+      pkTeam = GM.ARCH[pkSel].team; pkPositions.clear();
+    }
     $('pk-title').textContent = slot === null ? (side ? (opts.mode === '2p' ? '选择玩家 2 的球员' : opts.mode === 'train' ? '选择训练对手' : '选择对手') : opts.mode === '2p' ? '选择玩家 1 的球员' : '选择你的球员') : '选择' + lobbySlotName(slot) + '的球员';
     pkTab = 'ov'; pkTeams(); pkPositionChips(); pkFill(); pkDetail(pkSel); clearPf(); show('picker', true);
     const cur = $('pk-grid').querySelector('.pkc.on'); if (cur) { cur.classList.add('pf'); cur.scrollIntoView({ block: 'nearest' }); }
@@ -259,11 +262,15 @@
   let inlineSide = 0, inlineSlot = null;
   function inlineTarget(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
+    if (slot === null && $('menu').dataset.view === 'select' && $('menu').dataset.ma === 'duel') { PH.matchSelect.target(side, true); return; }
     inlineSide = side; inlineSlot = slot; renderInlinePicker();
     $('front-roster').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
   function renderInlinePicker() {
     if (!$('front-roster')) return;
+    const desk = $('menu').dataset.view === 'select' && $('menu').dataset.ma;
+    PH.matchSelect.sync(desk);
+    if (desk) { show('front-roster', false); return; }
     const t3 = opts.format === 't3';
     if (t3) {
       const own = room.role === 'guest' ? roomSlot : room.role === 'host' ? T3_HOST : lobby3.findIndex(s => s.role === 'human');
@@ -762,13 +769,6 @@
     if (!room.role && lobby3 !== soloLobby3) { lobby3 = soloLobby3; inlineSlot = lobby3.findIndex(s => s.role === 'human'); }
     const matchup = !room.role && (opts.mode === 't5' ? 'teams' : opts.mode === 'cpu' || opts.mode === '2p' ? 'duel' : '');
     if (matchup) $('menu').dataset.ma = matchup; else delete $('menu').dataset.ma;
-    if (matchup === 'duel') {
-      const random = opts.arch1 === 'random';
-      // 随机对手只在正式开球时抽；热身里用固定陪练，不动抽签袋。
-      warmupCourt(opts.arch0, random ? (opts.arch0 === 'curry' ? 'lebron' : 'curry') : opts.arch1,
-        '半场 / 01', '先到 ' + opts.target + ' 分 · ' + (opts.clock ? opts.clock + ' 秒进攻' : '不限进攻'),
-        random ? '陪练上场 · 对手开球揭晓' : GM.ARCH[opts.arch0].name + ' / ' + GM.ARCH[opts.arch1].name);
-    }
     queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
       const k = seg.getAttribute('data-opt');
@@ -837,7 +837,7 @@
     rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
     show('menu', true); show('king', false); $('king-fx').innerHTML = ''; show('qvol', false); show('picker', false); show('cutin', false); show('hud', false); show('pause', false); show('over', false); show('help', false); show('touch', false); show('banner', false); show('train', false); show('shotcard', false); stage.classList.remove('panel');
-    if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('tpicker', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
+    if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
     PH.frontend.reset(); startDemo(); camShift();
   }
   let lastArch = null;
@@ -2318,18 +2318,11 @@
   // ---------- 5V5 球队模式 ----------
   const T5 = PH.T5;
   const tnm = (ab) => PH.RX.teams[ab].name;
-  function warmupCourt(home, away, venue, rule, session) {
-    const cv = $('ma-live');
-    if (cv.dataset.csHome !== home) cv.dataset.csHome = home;
-    if (cv.dataset.csAway !== away) cv.dataset.csAway = away;
-    $('ma-venue').textContent = venue; $('ma-rule').textContent = rule; $('ma-session').textContent = session;
-  }
   function teamBtn(id, ab, side) {
     const el = $(id), N = PH.RX.teams[ab], five = T5.lineup(ab).start.map((k) => GM.ARCH[k]);
     const ovr = Math.round(five.reduce((s, a) => s + a.ovr, 0) / five.length);
     const rows = five.map((a) => attrGroups(a, a));
     const ratings = AGRP.map((_, gi) => Math.round(rows.reduce((s, g) => s + g[gi][2], 0) / rows.length));
-    const captain = five.reduce((best, a) => a.ovr > best.ovr ? a : best);
     const slots = ['PG', 'SG', 'SF', 'PF', 'C'];
     el.style.setProperty('--ma-kit', N.jersey);
     el.setAttribute('aria-label', (side ? '客队' : '主队') + ' ' + N.city + N.name + '，首发：' + five.map((a) => a.name).join('、') + '。更换球队');
@@ -2338,41 +2331,23 @@
       '<span class="ma-roster-head"><span>首发五人</span><small>总评 ' + ovr + '</small></span>' +
       '<span class="ma-five">' + five.map((a, i) => '<span title="' + a.full + '"><i>' + slots[i] + '</i><b>' + a.name + '</b><em class="' + vcl(a.ovr) + '">' + a.ovr + '</em></span>').join('') + '</span>' +
       '<span class="ma-swap">更换球队 <i aria-hidden="true">→</i></span>';
-    return { captain, ratings };
+    return ratings;
   }
   function refresh5() {
     const h = teamBtn('team0', opts.home, 0), a = teamBtn('team1', opts.away, 1);
-    warmupCourt(h.captain.key, a.captain.key, '全场 / 05', '四节 · 每节 ' + Math.round(opts.qlen / 60) + ' 分钟 · 24 秒进攻', h.captain.name + ' / ' + a.captain.name);
-    $('ma-comparison').innerHTML = '<h3><small>SCOUTING</small>首发对比<span class="ma-legend"><i>' + opts.home + '</i> / <i>' + opts.away + '</i></span></h3><div class="ma-meters">' + AGRP.map((g, i) => '<div class="ma-meter"><span>' + g[1] + '</span><div><b>' + h.ratings[i] + '</b><i aria-hidden="true"><s style="width:' + (100 * h.ratings[i] / (h.ratings[i] + a.ratings[i])).toFixed(1) + '%"></s></i><b>' + a.ratings[i] + '</b></div></div>').join('') + '</div>';
+    $('ma-comparison').innerHTML = '<h3><small>SCOUTING</small>首发对比<span class="ma-legend"><i>' + tnm(opts.home) + '</i> / <i>' + tnm(opts.away) + '</i></span></h3><div class="ma-meters">' + AGRP.map((g, i) => '<div class="ma-meter"><span>' + g[1] + '</span><div><b>' + h[i] + '</b><i aria-hidden="true"><s style="width:' + (100 * h[i] / (h[i] + a[i])).toFixed(1) + '%"></s></i><b>' + a[i] + '</b></div></div>').join('') + '</div>';
     $('btn-start').textContent = '开始比赛';
     $('menu-foot').textContent = '规则：全场 5 对 5，四节，每节 ' + Math.round(opts.qlen / 60) + ' 分钟，24 秒进攻，不吹犯规；平局打加时。';
     $('arch-desc').textContent = PH.RX.teams[opts.home].city + PH.RX.teams[opts.home].name + ' 对阵 ' + PH.RX.teams[opts.away].city + PH.RX.teams[opts.away].name + '。首发按位置和总评自动排好，体力不足会自动换人。';
   }
-  let tpSide = 0, tpSel = null;
-  function openTP(side) {
-    tpSide = side; tpSel = side ? opts.away : opts.home;
-    $('tp-title').textContent = side ? '选择客队' : '选择主队';
-    const other = side ? opts.home : opts.away;
-    $('tp-grid').innerHTML = T5.teamList().map((ab) => { const N = PH.RX.teams[ab]; return '<button class="tpc' + (ab === tpSel ? ' on' : '') + '" data-tp="' + ab + '" data-testid="tp-' + ab + '"' + (ab === other ? ' disabled' : '') + '><span class="tb5-sw" style="background:' + N.jersey + ';border-color:' + N.trim + '"></span><b>' + N.name + '</b><small>' + N.city + '</small></button>'; }).join('');
-    clearPf(); show('tpicker', true); PH.audio.play('ui');
-    const cur = $('tp-grid').querySelector('.tpc.on'); if (cur) cur.classList.add('pf');
-  }
-  function closeTP(ok, ab) {
-    if (ok && ab) { if (tpSide) opts.away = ab; else opts.home = ab; }
-    show('tpicker', false); clearPf(); refreshMenu(); PH.audio.play('ui');
-    $(tpSide ? 'team1' : 'team0').classList.add('pf');
-  }
-  $('tp-grid').addEventListener('click', (e) => { const b = e.target.closest('.tpc'); if (b && !b.disabled) closeTP(true, b.getAttribute('data-tp')); });
-  $('tp-cancel').addEventListener('click', () => closeTP(false));
-  $('team0').addEventListener('click', () => openTP(0));
-  $('team1').addEventListener('click', () => openTP(1));
+  for (const i of [0, 1]) $('team' + i).addEventListener('click', () => PH.matchSelect.target(i, true));
   let over5Shown = false, h5 = {};
   function start5() {
     R.setScene(null);
     T5.start({ home: opts.home, away: opts.away, qlen: opts.qlen, diff: opts.diff, human: opts.side, travel: opts.travel === 'on' });
     replaySaveReset();
     screen = 'play5'; paused = false; over5Shown = false; h5 = {}; fdReset(); PH.input.clearSys(); clearPf();
-    show('menu', false); show('picker', false); show('tpicker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
+    show('menu', false); show('picker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
     show('hud', false); show('hud5', true); show('touch', isTouch && opts.side >= 0); show('shotcard', false); show('train', false); show('banner', false); show('campanel', false); stage.classList.remove('panel');
     show('tbscreen', false); show('tbbounce', false); show('tblob', false); show('tballey', false);
     show('btn-cam', true); show('btn-disp', true); show('btn-box5', true); show('box5', false); PH.box5.reset(); b5Pause = false;
@@ -2454,7 +2429,7 @@
     if (!$('replay-name').classList.contains('hidden')) return $('replay-name');
     if (TUI && TUI.isOpen()) return $('tune');
     if (camOpen && !$('campanel').classList.contains('hidden')) return $('campanel');
-    for (const id of ['help', 'tpicker', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
+    for (const id of ['help', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
     return trainPanelOn() ? $('train') : null;
   }
   const NAV_SCROLL = { picker: '#pk-detail', help: '#help-body', tune: '#tn-body', train: '#tr-body', over5: '#o5-box', over: '', king: '', pause: '', menu: '' };
@@ -2502,12 +2477,14 @@
     let cur = root.querySelector('.' + CUR[s]);
     if (!cur || cur.offsetParent === null || !cur.matches(NAV_SEL)) {
       // P2 的光标第一次出现时落在自己当前选的球员上
-      cur = s ? $('front-grid').querySelector('[data-pk="' + opts.arch1 + '"]') || $('front-grid').querySelector('[data-pk]') : root.id === 'menu' ? root.querySelector('.menu-modes .on') : navPri(root);
+      const desk = root.id === 'menu' && root.dataset.view === 'select' && root.dataset.ma;
+      cur = desk && s ? $('ma-list').querySelector('[data-ma-pick="' + opts.arch1 + '"]:not(:disabled)') || $('ma-list').querySelector('[data-ma-pick]:not(:disabled)') :
+        s ? $('front-grid').querySelector('[data-pk="' + opts.arch1 + '"]') || $('front-grid').querySelector('[data-pk]') : root.id === 'menu' ? root.querySelector('.menu-modes .on') : navPri(root);
       if (!list.includes(cur)) cur = list[0]; navSet(root, cur, s); return;
     }
     if (dx && cur.type === 'range') { navAdjust(cur, dx); return; }
     const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
-    const verticalPicker = dy !== 0 && cur.hasAttribute('data-pk');
+    const verticalPicker = dy !== 0 && (cur.hasAttribute('data-pk') || cur.hasAttribute('data-ma-pick'));
     let best = null, bs = 1e9, bestIsPlayer = false;
     for (const b of list) {
       if (b === cur) continue;
@@ -2522,7 +2499,7 @@
         const along = ex * dx; if (along < 4 || Math.abs(ey) > Math.max(r.height, r0.height) * 0.8) continue;
         sc = along + Math.abs(ey) * 3;
       }
-      const isPlayer = verticalPicker && b.hasAttribute('data-pk');
+      const isPlayer = verticalPicker && (b.hasAttribute('data-pk') || b.hasAttribute('data-ma-pick'));
       if ((isPlayer && !bestIsPlayer) || (isPlayer === bestIsPlayer && sc < bs)) {
         bs = sc; best = b; bestIsPlayer = isPlayer;
       }
@@ -2537,7 +2514,8 @@
     const list = navList(root), b = list.find((el) => el.classList.contains(CUR[s])) || (s ? null : navPri(root) || list[0]);
     if (!b) { if (s) navMove(0, 0, s); else if (list[0]) navSet(root, list[0]); return true; }
     // 双人选人：哪个手柄按 A，就给哪一边选人（随机只给 P2）
-    if (dualSelect() && b.closest('#front-grid')) { if (!s && b.dataset.pk === 'random') return true; inlineSide = s; }
+    if (dualSelect() && (b.closest('#front-grid') || b.hasAttribute('data-ma-pick'))) { if (!s && b.dataset.pk === 'random') return true; inlineSide = s; }
+    if (dualSelect() && b.id === 'ma-random' && !s) return true;
     if (b.tagName === 'SELECT') { navAdjust(b, 1); return true; }
     if (isTextInput(b)) { b.focus(); return true; }
     if (b.type === 'range') return true;
@@ -2705,7 +2683,6 @@
     }
     if (root) navAct(root, { up: up, dn: dn, lf: lf, rt: rt, lb: lb, rb: rb, rl: rl, rr: rr, px: px });
     if (!$('help').classList.contains('hidden')) { if (esc || ok || pb) { show('help', false); clearPf(); } else if (pa) navClick(); }
-    else if (!$('tpicker').classList.contains('hidden')) { if (pb || esc) closeTP(false); else if (pa || ok) navClick(); }
     else if (camOpen && screen !== 'play') { if (esc || pb) toggleCam(false); else if (pa) navClick(); }
     else if (!$('picker').classList.contains('hidden')) { if (pb || esc) closePicker(false); else if (pa || ok) { const b = $('picker').querySelector('.pf'); if (b && b.hasAttribute('data-pk') && b.getAttribute('data-pk') === pkSel) closePicker(true); else navClick(); } }
     else if (screen === 'menu' && !$('pause').classList.contains('hidden')) { if (setV !== 'main' && (esc || pb)) setView('main'); else if (esc || pb) menuSet(false); else if (pa || ok) navClick(); }
@@ -3151,6 +3128,12 @@
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction, circuitStart: startCircuit });
     PH.courtside.attach($('menu'), camShift);
+    PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
+      getSide: () => inlineSide, setSide: i => { inlineSide = i; inlineSlot = null; }, dual: dualSelect,
+      detail: i => openPicker(i), choose: (kind, i, k) => {
+        if (kind === 'duel') opts[i ? 'arch1' : 'arch0'] = k; else opts[i ? 'away' : 'home'] = k;
+        refreshMenu(); PH.audio.play('ui');
+      } });
     installInlinePicker();
     refreshMenu(); renderHelp(); toMenu();
     requestAnimationFrame(frame);

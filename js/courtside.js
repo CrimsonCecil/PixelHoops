@@ -43,7 +43,7 @@
     if (dirty) {
       dirty = false;
       const view = menu.dataset.view;
-      const cv = ['solo', 'select', 'circuit'].includes(view) ?
+      const cv = ['solo', 'circuit'].includes(view) ?
         [...menu.querySelectorAll('[data-cs-live]')].find(el => el.getClientRects().length && el.clientWidth && el.clientHeight) : null;
       if (cv) {
         if (!original) original = { court: R.scene, home: G.players[0].arch.key, away: G.players[1].arch.key };
