@@ -233,12 +233,42 @@
         <button id="front-quit" class="front-quit" data-testid="home-quit" aria-label="退出游戏" title="退出游戏"><span aria-hidden="true">✕</span></button>
         <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
-      <section class="front-page front-solo" data-view-panel="solo"><header><button data-home>← 主页</button></header>
-        <h2 class="front-cup-title">街区挑战</h2>
-        <div class="front-cups"><button class="front-king" data-format="king" data-testid="solo-king"><small>01 / 1V1</small><strong>斗牛之王</strong><span>单挑五关</span><i aria-hidden="true">♛</i></button>
-        <button class="front-king front-circuit-ticket" id="front-circuit" data-testid="solo-circuit"><small>02 / 3V3</small><strong>街区之王</strong><span>三人组队 · 五站夺冠</span><i aria-hidden="true">Ⅲ</i></button></div>
-        <h2>自由比赛</h2><div class="front-formats"><button data-format="duel" data-testid="solo-1v1"><b>1V1</b></button><button data-format="t3" data-testid="solo-t3"><b>3V3</b></button><button data-format="t5" data-testid="solo-t5"><b>5V5</b></button></div>
-        <button class="front-train" data-format="train">训练场 · 自由练习动作 →</button>
+      <section class="front-page front-solo" data-view-panel="solo" aria-labelledby="sa-title">
+        <header class="sa-head"><button data-home>← 主页</button><span>PIXEL HOOPS <i>/</i> LOCAL PLAY</span></header>
+        <div class="sa-body">
+          <div class="sa-court">
+            <canvas class="cs-live" data-cs-live data-cs-court="street" aria-hidden="true"></canvas>
+            <div class="sa-marquee"><p><i aria-hidden="true"></i>球场热身中</p><h1 id="sa-title">本地开打</h1></div>
+            <div class="sa-court-name"><i aria-hidden="true"></i>街头铁网球场</div>
+          </div>
+          <section class="sa-tours" aria-labelledby="sa-tour-title">
+            <h2 id="sa-tour-title" class="sa-label">街区挑战</h2>
+            <button class="sa-ticket" data-format="king" data-testid="solo-king">
+              <small>1V1 <i>/</i> 单挑</small><strong>斗牛之王</strong>
+              <svg class="sa-crest" viewBox="0 0 36 40" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <path class="sa-shield" d="M3 3h30v22h-3v5h-4v3h-4v3h-4v2h-2v-2h-4v-3H8v-3H5v-5H3z"/>
+                <path fill="currentColor" d="M6 9h3v2h3v3h3v-4h2V7h2v3h2v4h3v-3h3V9h3v10h-2v4H8v-4H6zm3 16h18v2H9z"/>
+              </svg>
+              <span class="sa-ticket-foot">连挑五关 <i aria-hidden="true">→</i></span>
+            </button>
+            <button class="sa-ticket sa-three" id="front-circuit" data-testid="solo-circuit">
+              <small>3V3 <i>/</i> 组队</small><strong>街区之王</strong>
+              <svg class="sa-crest" viewBox="0 0 36 40" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <path class="sa-shield" d="M3 3h30v22h-3v5h-4v3h-4v3h-4v2h-2v-2h-4v-3H8v-3H5v-5H3z"/>
+                <path fill="currentColor" d="M8 10h4v11h2v4h-2v-2h-2v-2H8zm8-3h4v22h-1v2h-2v-2h-1zm8 3h4v11h-2v2h-2v2h-2v-4h2z"/>
+              </svg>
+              <span class="sa-ticket-foot">五站夺冠 <i aria-hidden="true">→</i></span>
+            </button>
+          </section>
+        </div>
+        <section class="sa-pickup" aria-labelledby="sa-free-title"><h2 id="sa-free-title" class="sa-label">自由比赛</h2>
+          <div class="sa-formats">
+            <button data-format="duel" data-testid="solo-1v1"><i class="sa-map" aria-hidden="true"></i><span><b>1V1</b><small>半场斗牛</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="t3" data-testid="solo-t3"><i class="sa-map" aria-hidden="true"></i><span><b>3V3</b><small>半场组队</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="t5" data-testid="solo-t5"><i class="sa-map" aria-hidden="true"></i><span><b>5V5</b><small>全场对抗</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="train"><i class="sa-map" aria-hidden="true"></i><span><b>训练场</b><small>自由练习动作</small></span><em aria-hidden="true">→</em></button>
+          </div>
+        </section>
       </section>
       <section id="circuit-board" data-view-panel="circuit" aria-label="街区之王" data-testid="circuit-board"></section>
       <section class="front-page front-lobby" data-view-panel="lobby"><header><button data-home>← 返回主页</button></header><div class="front-lobby-head"><h2>在线大厅</h2></div>
@@ -302,6 +332,7 @@
     go('home');
   }
   PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
+    openLocal: (page) => { if (page === 'solo') go('solo'); else if (page === 'duel' || page === 't5') choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },

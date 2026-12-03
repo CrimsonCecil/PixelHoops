@@ -2467,7 +2467,7 @@
     }
     return pose;
   }
-  function render(G, dt = 1 / 60, hintY) {
+  function render(G, dt = 1 / 60, hintY, frameDemo) {
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
@@ -2523,6 +2523,8 @@
     }
     if (RP && RP.rc) { replayLow(G, replay, RP.rc, dt); lowAim = true; }
     else if (lowAim) { if (G.mode !== 't3' && !czAim && !intro1) setPitch(CAMV.dist + 2.4, 1 - CAMV.height); if (!replay) lowAim = false; }
+    const courtside = frameDemo && G.mode === 'demo';
+    if (courtside) frameDemo(dt);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
@@ -2606,8 +2608,8 @@
       for (let i = 0; i < n; i++) { const an = i / n * Math.PI * 2; ctx.fillRect(Math.round(c.x + Math.cos(an) * rad), Math.round(c.y + Math.sin(an) * rad * 0.62), sz, sz); }
     }
     if (G.mode === 't3' && !RP) possRing(G);
-    drawCombos(G);
-    for (const p of G.players) if (heads[p.id]) { drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
+    if (!courtside) drawCombos(G);
+    for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false);
     // 晃晕冒星 / 晃倒小鸟
@@ -2620,9 +2622,9 @@
     }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (G.mode === 't3' && !RP) possEdge(G);
-    if (!RP) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
-    if (F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    if (F.slow > 0) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
+    if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
+    if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
+    if (!courtside && F.slow > 0) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }

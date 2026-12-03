@@ -8,10 +8,12 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-pass-until-release';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-pass-until-release-selection-desk-v3';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '">');
 </script>
 <script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
 </head>
@@ -129,6 +131,18 @@ document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '"
       </div>
       <div class="row" id="row-opponent"><label>对手</label><div class="seg" data-opt="opponent"><button data-v="cpu" class="on" data-testid="mode-cpu">电脑</button><button data-v="2p" data-testid="mode-2p">本地双人</button></div></div>
       <div class="row" id="row-diff"><label>难度</label><div class="seg" data-opt="diff"><button data-v="0">简单</button><button data-v="1" class="on">普通</button><button data-v="2">困难</button></div></div>
+      <section class="ma-desk" id="ma-desk" aria-labelledby="ma-title">
+        <header class="ma-dhead"><div><small id="ma-kicker" aria-hidden="true">PLAYER SELECT</small><h2 id="ma-title">球员名单</h2></div><span id="ma-count" role="status"></span></header>
+        <div id="ma-targets" class="ma-targets" role="group" aria-label="选择要更换的一方">
+          <button type="button" data-ma-side="0" aria-pressed="true"></button><button type="button" data-ma-side="1" aria-pressed="false"></button>
+        </div>
+        <div class="ma-find"><label><span aria-hidden="true" class="ma-lens"></span><input id="ma-search" type="search" maxlength="48" autocomplete="off" spellcheck="false" aria-label="搜索"></label><button type="button" id="ma-clear" aria-label="清空搜索" hidden>清空</button>
+          <label class="ma-sort-wrap"><span>排序</span><select id="ma-sort" aria-label="球员排序"><option value="ovr">总评</option><option value="three">三分</option><option value="def">外防</option><option value="spd">速度</option></select></label></div>
+        <div id="ma-duel-filters"><div class="ma-filter-line"><div id="ma-pool" class="ma-chips" role="group" aria-label="球员范围"><button type="button" data-pool="LEG">传奇</button><button type="button" data-pool="all">全部</button><button type="button" data-pool="rook">新秀</button></div><select id="ma-team-filter" aria-label="按球队筛选"></select></div><div id="ma-pos" class="ma-chips" role="group" aria-label="位置筛选，可多选"></div></div>
+        <div id="ma-team-filters" class="ma-chips" role="group" aria-label="球队分区"><button type="button" data-conf="all">全部球队</button><button type="button" data-conf="east">东部</button><button type="button" data-conf="west">西部</button></div>
+        <div id="ma-list" class="ma-list" aria-label="候选名单"></div>
+        <footer class="ma-dfoot"><span id="ma-current" aria-live="polite"></span><button type="button" id="ma-detail">球员档案 ↗</button><button type="button" id="ma-random">随机对手</button></footer>
+      </section>
       <div class="row hidden" id="row-teams"><label>对阵</label><div class="t5pair"><button class="pick t5b" id="team0" data-testid="pick-home"></button><button class="pick t5b" id="team1" data-testid="pick-away"></button></div></div>
       <div class="row hidden" id="row-side"><label>我控制</label><div class="seg" data-opt="side"><button data-v="0" class="on" data-testid="side-home">主队</button><button data-v="1" data-testid="side-away">客队</button><button data-v="-1" data-testid="side-watch">观战</button></div></div>
       <div class="selection-lineup">
@@ -152,6 +166,7 @@ document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '"
       </section>
       </div>
       <div id="king-start" class="king-start hidden"></div>
+      <section class="ma-comparison" id="ma-comparison" aria-label="双方首发能力对照"></section>
       <div class="menu-rooms hidden" id="menu-rooms">
         <button id="btn-room-create">建房间</button>
         <input id="room-code" type="text" aria-label="房间号" placeholder="输入房间号" autocomplete="off">
@@ -187,14 +202,6 @@ document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '"
       <div class="pk-teams" id="pk-positions" role="group" aria-label="位置筛选（可多选，不选则显示全部）"></div>
       <div class="pk-body"><div class="pk-grid" id="pk-grid"></div><div class="pk-detail" id="pk-detail"></div></div>
       <div class="actions"><button class="primary" id="pk-ok" data-testid="pk-ok">确定</button><button id="pk-cancel" data-testid="pk-cancel">返回</button></div>
-    </div>
-  </div>
-
-  <div id="tpicker" class="overlay hidden" data-testid="tpicker">
-    <div class="panel wide">
-      <h2 id="tp-title">选择球队</h2>
-      <div class="tp-grid" id="tp-grid"></div>
-      <div class="actions"><button id="tp-cancel" data-testid="tp-cancel">返回</button></div>
     </div>
   </div>
 
@@ -355,7 +362,7 @@ document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '"
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
- 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'main'].forEach(function (name) {
+ 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect', 'main'].forEach(function (name) {
   document.write('<script src="js/' + name + '.js?v=' + window.__V__ + '"><\/script>');
 });
 </script>

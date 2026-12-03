@@ -31,7 +31,7 @@
     return '<svg aria-hidden="true" viewBox="0 0 16 16" class="cc-icon" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="' + paths[name] + '"/></svg>';
   };
 
-  // 低分辨率原创球场海报：街景、院线和泛光灯逐站变化；不用加载外部图片。
+  // 热身镜头出现前的原画封面：街景、院线和泛光灯逐站变化。
   function postcard(cv, n, court) {
     if (!cv) return;
     const c = cv.getContext('2d'), p = palettes[n], W = cv.width = 320, H = cv.height = 108;
@@ -126,23 +126,46 @@
       return '<button type="button" class="cc-stop" data-stop="' + i + '" data-state="' + state + '" data-picked="' + (!archive && index === i) + '" data-testid="circuit-stop-' + (i + 1) + '" aria-label="第' + (i + 1) + '站 ' + esc(stage.name) + '，' + label + '" aria-pressed="' + (!archive && index === i) + '"' + (state === 'now' ? ' aria-current="step"' : '') + ' style="--stop:' + colors[i] + '"><span class="cc-node">' + (state === 'clear' ? icon(r && r.earned ? 'stamp' : 'check') : i === 4 ? icon('crown') : num(i)) + '</span><span class="cc-stop-name">' + esc(stage.name) + '</span><small>' + label + '</small></button>';
     }).join('') + '</nav>';
   }
+  // 场内热身只展示阵容代表；正式开球仍由巡回赛引擎接管六人、计时和赛果。
+  function warmup(s, n) {
+    const st = data().stages[n], team = data().crews[s.crew];
+    return '<div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><canvas class="cs-live" data-cs-live aria-hidden="true" data-cs-court="' + esc(st.court) + '" data-cs-home="' + esc(team.players.join(',')) + '" data-cs-away="' + esc(st.rivals.join(',')) + '"></canvas><div class="cc-print"><i aria-hidden="true"></i>场内热身</div><span class="cc-camera" aria-hidden="true">COURT ' + num(n) + ' / 05</span></div>';
+  }
+  // 半场战术简图：圈是队友、叉是对手，实线为跑位、虚线为传球。
+  function chalkboard(n) {
+    const plays = [
+      { title:'拉开禁区', own:[[198,63],[40,32],[119,47]], opp:[[182,54],[126,30],[76,55]], pass:'M190 60Q119 74 49 35', run:['M127 48Q146 48 160 51'] },
+      { title:'封住两角', own:[[59,31],[191,31],[125,65]], opp:[[32,25],[218,25],[125,81]], run:['M52 31L39 27','M198 31L211 27'] },
+      { title:'挡拆外弹', own:[[64,72],[77,57],[194,33]], opp:[[76,72],[120,32],[159,49]], pass:'M60 65L41 40', run:['M70 53Q49 53 38 37'] },
+      { title:'切入篮下', own:[[183,71],[75,62],[36,31]], opp:[[172,63],[128,43],[51,41]], pass:'M175 65L125 31', run:['M81 58Q100 48 116 27'] },
+      { title:'弱侧接应', own:[[179,75],[160,59],[40,30]], opp:[[171,60],[138,46],[125,27]], pass:'M164 61Q104 71 47 34', run:['M174 70Q166 68 163 64'] }
+    ];
+    const p = plays[n];
+    const own = p.own.map(([x,y]) => '<circle cx="' + x + '" cy="' + y + '" r="4"/>').join('');
+    const opp = p.opp.map(([x,y]) => '<path d="M' + (x-3) + ' ' + (y-3) + 'l6 6m0 -6l-6 6"/>').join('');
+    const arrow = (d, pass) => '<path class="cc-course' + (pass ? ' cc-pass' : '') + '" d="' + d + '" marker-end="url(#cc-arrow)"/>';
+    return '<div class="cc-play-space"><figure class="cc-play"><figcaption><small>战术板</small><b>' + p.title + '</b><span>○ 我方　× 对手</span></figcaption>' +
+      '<svg aria-hidden="true" viewBox="0 0 250 112" fill="none"><defs><marker id="cc-arrow" viewBox="0 0 7 7" refX="5.6" refY="3.5" markerWidth="4" markerHeight="4" orient="auto"><path fill="#ffdb92" d="m0 0 7 3.5L0 7l1-3.5z"/></marker></defs>' +
+      '<g class="cc-floor"><rect x="6" y="4" width="238" height="104"/><path d="M30 4v24c6 76 184 76 190 0V4 M104 4v46h42V4 M104 50a21 18 0 0 0 42 0 M112 108a13 11 0 0 1 26 0 M117 12h16"/><circle cx="125" cy="17" r="4"/></g>' +
+      p.run.map((r) => arrow(r, false)).join('') + (p.pass ? arrow(p.pass, true) : '') + '<g class="cc-cutters">' + own + '</g><g class="cc-stoppers">' + opp + '</g></svg></figure></div>';
+  }
   function lastLine(s) {
     if (!s.last) return '';
     const r = s.last, st = data().stages[r.stage];
     return '<div class="cc-last" role="status"><b>' + (r.win ? '上站告捷' : '上场惜败') + '</b><span>' + esc(st.team) + '</span><strong>' + score(r) + '</strong><span>' + (r.win ? r.earned ? '队章点亮' : '胜场已记入' : '进度保留，可再挑战') + '</span></div>';
   }
   function header(s) {
-    return '<div class="cc-toolbar"><button type="button" data-cc-back aria-label="返回本地开打">← 本地开打</button><span>PIXEL HOOPS <i>/</i> STREET CIRCUIT</span></div><div class="cc-head"><div><small>3V3 <i>/</i> HALFCOURT TOUR</small><h1>街区之王<span aria-hidden="true">.</span></h1></div><p class="cc-promise">带上两名队友，拿下五座球场。<span>赢球晋级，失利可在原站再战。</span></p><div class="cc-count"><span>巡回进度 <b>' + s.stage + ' / 5</b></span><span class="cc-pips" aria-hidden="true">' + colors.map((c, i) => '<i style="--stop:' + c + '" class="' + (i < s.stage ? 'won' : i === s.stage ? 'at' : '') + '"></i>').join('') + '</span></div></div>';
+    return '<header class="cc-mast"><div class="cc-toolbar"><button type="button" data-cc-back aria-label="返回本地开打">← 本地开打</button><span>PIXEL HOOPS <i>/</i> STREET CIRCUIT</span></div><div class="cc-head"><div class="cc-identity"><small>3V3 <i>/</i> HALFCOURT TOUR</small><h1>街区之王</h1></div><p class="cc-promise">带上两名队友，拿下五座球场。<span>赢球晋级，失利可在原站再战。</span></p><div class="cc-count"><span>巡回进度 <b>' + s.stage + ' / 5</b></span><span class="cc-pips" aria-hidden="true">' + colors.map((c, i) => '<i style="--stop:' + c + '" class="' + (i < s.stage ? 'won' : i === s.stage ? 'at' : '') + '"></i>').join('') + '</span></div></div></header>';
   }
   function station(s) {
     const st = data().stages[index], now = s.stage === index, done = index < s.stage, r = result(s, index);
     const state = now ? '当前挑战' : done ? '已征服' : '赛前探路';
     const go = now ? (s.losses[index] ? '再战第 ' : '挑战第 ') + (index + 1) + ' 站' : s.stage === 5 ? '回到冠军档案' : '回到当前站';
-    return '<div class="cc-grid"><div class="cc-map-col"><div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><div class="cc-print"><span>COURT FILE <b>' + num(index) + '</b></span><div class="cc-print-lines"></div></div><div class="cc-court-text"><small>' + state + ' <i>/</i> 第 ' + (index + 1) + ' 站</small><h2>' + esc(st.name) + '</h2></div><span class="cc-postmark" aria-hidden="true">' + icon(index === 4 ? 'crown' : 'ball') + '</span></div>' +
-      route(s) + '<div class="cc-rules"><span>先到 <b>' + st.target + '</b> 分</span><span>领先 <b>2</b> 分胜</span><span>进攻 <b>' + st.clock + '</b> 秒</span></div>' +
-      (st.opening && st.opening[0] < st.opening[1] ? '<div class="cc-comeback"><b>' + st.opening[0] + ' : ' + st.opening[1] + ' 落后开球</b><span>蓝队先攻 · 起始比分不计队章</span></div>' : '') + '</div>' +
+    return '<div class="cc-grid"><section class="cc-map-col" aria-label="球场与赛程">' + warmup(s, index) +
+      '<div class="cc-field-caption"><div class="cc-court-text"><small>' + state + ' <i>/</i> 第 ' + (index + 1) + ' 站</small><h2>' + esc(st.name) + '</h2></div><div class="cc-rules"><span>先到 <b>' + st.target + '</b> 分</span><span>领先 <b>2</b> 分胜</span><span>进攻 <b>' + st.clock + '</b> 秒</span></div></div>' +
+      (st.opening && st.opening[0] < st.opening[1] ? '<div class="cc-comeback"><b>' + st.opening[0] + ' : ' + st.opening[1] + ' 落后开球</b><span>蓝队先攻 · 起始比分不计队章</span></div>' : '') + route(s) + '</section>' +
       '<section class="cc-report" aria-label="对手情报"><small class="cc-kicker"><i></i> SCOUT REPORT <span>/</span> 对手情报</small><div class="cc-opp-head"><h2>' + esc(st.team) + '</h2><span class="cc-seal" aria-hidden="true">' + mark(index) + '</span></div><div class="cc-rivals">' + players(st.rivals, true) + '</div>' +
-      '<dl class="cc-notes"><div><dt>威胁</dt><dd>' + esc(st.style) + '</dd></div><div><dt>破解</dt><dd>' + esc(st.tip) + '</dd></div></dl>' +
+      '<dl class="cc-notes"><div><dt>威胁</dt><dd>' + esc(st.style) + '</dd></div><div><dt>破解</dt><dd>' + esc(st.tip) + '</dd></div></dl>' + chalkboard(index) +
       '<div class="cc-challenge">' + icon('stamp') + '<div><small>' + esc(st.stamp) + (r ? r.earned ? ' · 已点亮' : ' · 未点亮' : ' · 可选队章') + '</small><span>' + esc(st.challenge) + (r ? st.ceiling ? '（对手进 ' + r.value + ' 记 · 上限 ' + st.goal + '）' : '（' + r.value + ' / ' + st.goal + '）' : '') + '</span></div></div>' +
       '<button class="' + (now ? 'primary ' : '') + 'cc-go" data-cc-main data-testid="circuit-go" data-action="' + (now ? 'play' : 'current') + '"><span>' + go + '</span><span aria-hidden="true">→</span></button>' +
       (!now ? '<small class="cc-availability">' + (done ? '本站战绩 ' + score(r) : '拿下前一站后开放') + '</small>' : '') + '</section></div>';
@@ -155,9 +178,9 @@
   }
   function trophy(s) {
     const team = data().crews[s.crew], misses = s.losses.reduce((a, b) => a + b, 0);
-    return '<section class="cc-trophy"><div class="cc-trophy-hero"><canvas class="cc-art" aria-hidden="true"></canvas><div class="cc-trophy-paper">' + icon('crown') + '<small>CHAMPIONS / 冠军档案</small><h2>五站称王</h2><p>' + esc(team.name) + ' 拿下全部街区。</p></div><div class="cc-trophy-seal" aria-hidden="true">V</div></div>' +
-      '<div class="cc-trophy-stats"><span>征服球场 <b>5 / 5</b></span><span>战术队章 <b>' + stamps(s) + ' / 5</b></span><span>本届战绩 <b>5 胜 ' + misses + ' 负</b></span></div>' + route(s) +
-      '<ol class="cc-records">' + data().stages.map((st, i) => { const r = result(s, i); return '<li><small>' + num(i) + '</small><b>' + esc(st.team) + '</b><strong>' + score(r) + '</strong><span data-earned="' + !!(r && r.earned) + '" aria-label="' + (r && r.earned ? '已点亮' : '未点亮') + esc(st.stamp) + '">' + (r && r.earned ? '◆ ' : '◇ ') + esc(st.stamp) + '</span></li>'; }).join('') + '</ol></section>';
+    return '<section class="cc-grid cc-trophy"><div class="cc-map-col">' + warmup(s, 4) + '<div class="cc-field-caption"><div class="cc-court-text"><small>CHAMPIONS / 冠军档案</small><h2>五站称王</h2></div><p class="cc-trophy-team">' + icon('crown') + '<span>' + esc(team.name) + '</span></p></div>' + route(s) + '</div>' +
+      '<section class="cc-report cc-archive" aria-label="本届战绩"><small class="cc-kicker"><i></i> TOUR RECORD <span>/</span> 本届战绩</small><div class="cc-opp-head"><h2>冠军成绩册</h2><span class="cc-seal" aria-hidden="true">V</span></div><div class="cc-trophy-stats"><span>征服球场 <b>5 / 5</b></span><span>战术队章 <b>' + stamps(s) + ' / 5</b></span><span>本届战绩 <b>5 胜 ' + misses + ' 负</b></span></div>' +
+      '<ol class="cc-records">' + data().stages.map((st, i) => { const r = result(s, i); return '<li><small>' + num(i) + '</small><div><b>' + esc(st.team) + '</b><span data-earned="' + !!(r && r.earned) + '" aria-label="' + (r && r.earned ? '已点亮' : '未点亮') + esc(st.stamp) + '">' + (r && r.earned ? '◆ ' : '◇ ') + esc(st.stamp) + '</span></div><strong>' + score(r) + '</strong></li>'; }).join('') + '</ol></section></section>';
   }
   function resetLine(s) {
     const best = s.best ? '<span class="cc-best">历届 <b>' + s.titles + ' 冠</b> · 单届最佳 <b>' + s.best.seals + ' / 5 章</b></span>' : '';
