@@ -196,6 +196,8 @@
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
       oob: (id) => lost(G.players[id], '球出界', G.players[id] ? 1 - G.players[id].tm : 1 - G.off)
     } });
+    // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
+    if (Array.isArray(o.opening) && o.opening.length === 2 && o.opening.every(n => Number.isInteger(n) && n >= 0 && n < G.target)) G.score = o.opening.slice();
     for (const st of G.stats) st.ast = 0;
     G.fb = o.fb || 'simple'; G.travel = o.travel !== false;
     G.focus = { cx: 0, cy: -10.5 };
