@@ -2667,19 +2667,27 @@
     if (!showCv) { showCv = document.createElement('canvas'); showCv.width = 360; showCv.height = 400; }
     if (!previewCache.has(key)) PH.render.playerPreview(showCv, arch, side);
     const still = previewCache.get(key), saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } };
+    const aspect = target.width / target.height;
+    let ch = bust ? Math.max(still.tall * 0.68, still.width * 1.13 / aspect) : room ? still.tall * room : 286;
+    const bottom = bust ? still.feet - still.tall * 1.055 + ch : still.feet + 4;
     let p = showPl.get(key);
     if (!p) { p = PH.game.t5.makePlayer(side, arch.key, 'human'); PH.game.dress(p); showPl.set(key, p); }
     try {
       ctx = showCv.getContext('2d'); W = 360; H = 400; ctx.clearRect(0, 0, W, H);
       setCam({ height: 1.2, dist: 6, zoom: 1.25, push: 0 }); cam.x = 0; cam.y = -5.5; cam.oy = 10;
       Object.assign(p.pose, pose); p.face = -Math.PI / 2 + (face || 0);
-      drawPlayer(p, {});
+      const frame = drawPlayer(p, {});
+      if (bust) {
+        // 手臂伸出时临时拉远，画框下沿仍固定在腰部。用骨架投影留余量，不读回画布逐像素求轮廓。
+        const s = proj(0, 0, 0).s, body = p.col.body;
+        const fit = (q, r) => { ch = Math.max(ch, 2 * (Math.abs(q.x - W / 2) + r) / aspect, bottom - q.y + r); };
+        fit(frame.head, (body?.headScale || 1) * 0.24 * s + 4);
+        const r = 0.078 * (body?.armThickness || 1.3) * s + 4;
+        for (const j of ['shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) fit(proj(...frame.k[j]), r);
+      }
     } finally { ctx = saved.ctx; W = saved.W; H = saved.H; Object.assign(cam, saved.cam); Object.assign(CAMV, saved.view); }
-    const c = target.getContext('2d'), aspect = target.width / target.height;
-    // 半身展示沿用同一相机，从头顶取到腰部；肩宽大的球员也保留横向余量。
-    const ch = bust ? Math.max(still.tall * 0.68, still.width * 1.13 / aspect) : room ? still.tall * room : 286;
-    const cw = ch * aspect, top = bust ? still.feet - still.tall * 1.055 : still.feet + 4 - ch;
+    const c = target.getContext('2d'), cw = ch * aspect;
     c.clearRect(0, 0, target.width, target.height); c.imageSmoothingEnabled = false;
-    c.drawImage(showCv, 180 - cw / 2, top, cw, ch, 0, 0, target.width, target.height);
+    c.drawImage(showCv, 180 - cw / 2, bottom - ch, cw, ch, 0, 0, target.width, target.height);
   };
 })();

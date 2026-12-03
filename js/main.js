@@ -330,20 +330,46 @@
   // 选人界面会动的人物：所有人随机轮播招牌动作 / 庆祝（按球衣号错开节奏，不一起做），选中的面向镜头，其余人微微侧身
   const FIG_MOVE = 2.3, FIG_REST = 0.7, figs = new Map(), figT0 = {};
   const FIG_REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const FIG_BUST_TIME = 1.48, FIG_BUST_ALTS = ['clap', 'point', 'chest', 'shimmy', 'cool', 'shrug'];
+  const FIG_BUST_MOVES = new Set(FIG_BUST_ALTS.concat(['night', 'crown', 'watch', 'shush', 'flex', 'wag']));
   let figRaf = 0, figLast = 0;
   function figMoves(a) {
     const L = [GM.ISIG[a.key], GM.SIG_CEL[a.key]].concat(GM.CELS[a.key] || [], (GM.IWALK[a.key] || []).slice(1)).filter(Boolean);
     return [...new Set(L.length ? L : GM.INTRO_TIERS[a.tier === 'star' ? 2 : a.tier === 'mid' ? 1 : 0])].slice(0, 3);
   }
+  function bustMoves(a) {
+    const i = ((a.num || 0) + a.key.charCodeAt(0)) % FIG_BUST_ALTS.length;
+    const moves = [GM.SIG_CEL[a.key], GM.ISIG[a.key], ...(GM.CELS[a.key] || [])].filter(k => FIG_BUST_MOVES.has(k));
+    return [...new Set(moves.concat([FIG_BUST_ALTS[i], FIG_BUST_ALTS[(i + 3) % FIG_BUST_ALTS.length]]))].slice(0, 3);
+  }
+  function bustPose(f, now, chosen, still) {
+    if (still) return GM.showPose();
+    // 离开视口一段时间后重新错峰，避免回到页面时六个人一起补播。
+    if (now - f.lastBust > 1600) {
+      f.bustAt = -Infinity; f.bustDue = now + 540 + 520 * f.index;
+    }
+    f.lastBust = now;
+    const playing = now - f.bustAt < FIG_BUST_TIME * 1000;
+    if ((!playing && chosen && !f.chosen) || now >= f.bustDue) {
+      f.bustMove = f.moves[f.bustCount++ % f.moves.length];
+      f.bustAt = now; f.bustDue = now + (chosen ? 5200 : 6800) + 185 * f.index + 220 * (f.bustCount % 3);
+    }
+    f.chosen = chosen;
+    const elapsed = (now - f.bustAt) / 1000, move = elapsed < FIG_BUST_TIME ? f.bustMove : null;
+    const pose = GM.showPose(move, elapsed, FIG_BUST_TIME);
+    // 半身窗里的动作手肘稍收，保留原本的手势、节奏和球员体型。
+    if (move === 'flex' || move === 'shimmy' || move === 'shrug') { pose.aLq *= 0.82; pose.aRq *= 0.82; }
+    const ph = now / 1000 * 1.8 + f.ph;
+    pose.bob += 0.013 * Math.sin(ph); pose.tilt += 0.024 * Math.sin(ph * 0.7);
+    pose.lean += 0.014 * Math.cos(ph);
+    return pose;
+  }
   function figDraw(cv, f, now) {
     if (f.bust) {
-      const still = FIG_REDUCED.matches, t = now / 1000, ph = t * 1.8 + f.ph, pose = GM.showPose();
-      const selected = f.card.classList.contains('ma-editing') || f.card.matches(':hover');
-      const angle = (selected ? 0 : f.side ? -0.34 : 0.34) + (selected ? 0.09 : 0.17) * Math.sin(t * 1.1 + f.ph);
-      if (!still) {
-        pose.bob = 0.019 * Math.sin(ph); pose.tilt = 0.035 * Math.sin(ph * 0.7);
-        pose.lean += 0.026 * Math.cos(ph); pose.aLe += 0.12 * Math.sin(ph * 0.85); pose.aRe -= 0.1 * Math.sin(ph * 0.85);
-      }
+      const still = FIG_REDUCED.matches, t = now / 1000, chosen = f.card.classList.contains('ma-editing');
+      const facing = chosen || f.card.matches(':hover');
+      const pose = bustPose(f, now, chosen, still);
+      const angle = (facing ? 0 : f.side ? -0.34 : 0.34) + (facing ? 0.09 : 0.17) * Math.sin(t * 1.1 + f.ph);
       f.turn = still ? (f.side ? -0.28 : 0.28) : f.turn + (angle - f.turn) * 0.22;
       f.still = still;
       R.playerShow(cv, f.arch, f.side, pose, f.turn, 0, true);
@@ -382,7 +408,8 @@
   function figSet(cv, a, side, sel, room, bustIndex = -1) {
     const now = performance.now(), old = figs.get(cv), ph = (a.num || 0) * 1.7 + (side ? 2.3 : 0), f = { arch: a, side, sel, room, moves: figMoves(a), t0: now - (old ? now - old.t0 : (ph * 977) % 2600), ph, turn: old ? old.turn : sel ? 0 : side ? -0.4 : 0.4 };
     if (bustIndex >= 0) {
-      Object.assign(f, { bust: true, card: cv.closest('button'), next: now + 20 + bustIndex * 8, visible: !figVisibility });
+      Object.assign(f, { bust: true, card: cv.closest('button'), index: bustIndex, next: now + 20 + bustIndex * 8, visible: !figVisibility,
+        moves: bustMoves(a), lastBust: now, bustAt: -Infinity, bustDue: now + 980 + 670 * bustIndex, bustCount: 0, chosen: false });
       figVisibility?.observe(cv);
     }
     figs.set(cv, f); figDraw(cv, f, now);
@@ -409,7 +436,8 @@
       if (local) {
         const i = Number(id.slice(6));
         el.innerHTML = '<span class="l3-view" aria-hidden="true"><canvas class="l3-avatar" width="128" height="116"></canvas></span><span class="l3-plate"><small class="l3-seat-no">' +
-          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>';
+          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>' +
+          '<span class="l3-selected" aria-hidden="true">选中</span>';
         figSet(el.querySelector('canvas'), a, side, false, 0, i);
         return;
       }
