@@ -94,7 +94,7 @@ async function scenario(name, options = {}) {
       assert.equal(G.intro.usedVo.size, 0, 'pending lines are not counted as voiced');
     }
     input.runInContext(ctx);
-    if (options.peer) ctx.tickMatch(); else if (G.intro) GM.introTick(1 / 60);
+    if (options.peer) ctx.step(1); else if (G.intro) GM.introTick(1 / 60);
     if ((options.voicesOff || options.sfxOff) && G.intro) {
       assert.ok(!G.intro.loading && !G.intro.walkWait && !G.intro.lines[G.intro.li]?.waitVo, 'disabled voices never wait for assets');
       assert.equal(G.intro.usedVo.size, 0, 'disabled voices are not counted as spoken');
@@ -105,14 +105,14 @@ async function scenario(name, options = {}) {
     const main = read('main'), gate = main.slice(main.indexOf('  const ROOM_INTRO_WAIT'), main.indexOf('  const roomAudio'));
     const room = { role: options.peer, active: true, links: new Map(options.peer === 'host' ? [[1, {}]] : []) };
     const rooms = { introDone: () => options.onDone?.(), input() {}, inputs: () => ({}), relaying: () => true, deltaOk: () => false, congested: () => false, broadcast() {} };
-    Object.assign(ctx, { room, rooms, matchConfig: { mode: options.mode || 'online' }, localSlot: options.peer === 'host' ? 0 : 1, netFrame: 0,
+    Object.assign(ctx, { room, rooms, matchConfig: { mode: options.mode || 'online' }, localSlot: options.peer === 'host' ? 0 : 1, netFrame: 0, netSent: 0,
       DT: 1 / 60, roomAudio: [], skipTick() {}, aiOn: false, aiSync() {}, document: { hidden: false }, roomSnapshot: () => ({ players: G.players }), netDelta: (state) => state });
     ctx.PH.tapeView = { open: false };
-    vm.runInContext(gate + main.slice(main.indexOf('  function tickMatch()'), main.indexOf('  function aiAllowed()')), ctx);
-    GM.tick = dt => { G.time += dt; emit('gameplay'); };
+    vm.runInContext(gate + main.slice(main.indexOf('  function tickMatch()'), main.indexOf('  function aiAllowed()')) + main.split('\n').find(s => s.includes('function step(n)')), ctx);
+    GM.tick = ctx.PH.T3.tick = dt => { G.time += dt; emit('gameplay'); };
     Object.assign(ctx, { CFG: GM.CFG, opts: { intro: options.introOff ? 'off' : 'on' }, replaySaveReset() {},
       launchConfig: { mode: options.mode || 'online', arch0: 'lebron', arch1: 'curry', clock: 24,
-        slots: Array.from({ length: 6 }, (_, i) => ({ arch: i < 3 ? 'lebron' : 'curry', role: 'human' })) } });
+        slots: ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map(arch => ({ arch, role: 'human' })) } });
     const launchStart = main.indexOf("    if (config.mode === 't3')", main.indexOf('  function launchRoomMatch'));
     A.ensure();
     vm.runInContext(main.slice(main.indexOf('  function voWarm()'), main.indexOf('  function pickBtn(')), ctx);
@@ -320,11 +320,11 @@ async function onlineScenario(name, options = {}) {
     console.log('PASS online disconnect: removing the waiting guest releases host immediately');
   } else {
     assert.equal(guest.G.intro, null); assert.equal(messages, 1);
-    assert.equal(starts, 6, 'all guest entrance/dialogue voices start'); assert.equal(cuts, 0, 'guest finishes without cuts');
+    assert.equal(starts, options.mode === 't3' ? 8 : 6, 'all guest entrance/dialogue voices start'); assert.equal(cuts, 0, 'guest finishes without cuts');
     assert.ok(firstSnapshot > waitingAt && firstSnapshot - waitingAt < 20000, 'guest completion releases host before timeout');
     if (options.extraGuest) assert.ok(firstSnapshot - guestDoneAt >= 1000, 'host waits for every connected guest');
     else assert.ok(firstSnapshot - guestDoneAt < 100, 'completion releases host immediately');
-    console.log(`PASS online ${name}: 18s guest load, 6 starts, 0 cuts; host waits for guest and releases before 20s`);
+    console.log(`PASS online ${name}: 18s guest load, ${starts} starts, 0 cuts; host waits for guest and releases before 20s`);
   }
 }
 
@@ -369,6 +369,7 @@ async function guestCompletion() {
   await scenario('hidden-tab-resume', { hiddenAt: 1000, fallback: true });
   await onlineScenario('negative', { old: true });
   await onlineScenario('completion');
+  await onlineScenario('3V3 six speakers', { mode: 't3' });
   await onlineScenario('intro-off', { introOff: true });
   await onlineScenario('intro-off-3V3', { introOff: true, mode: 't3' });
   await onlineScenario('legacy', { noAck: true });

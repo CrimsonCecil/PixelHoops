@@ -41,11 +41,12 @@ for (const [key, texts] of Object.entries(lines)) {
       T3.start({ slots, target: 21, clock: 14, replay: false });
     } else game.newGame({ mode, arch0: side ? 'kobe' : key, arch1: side ? key : 'kobe' });
     game.introStart();
-    const featured = game.G.intro.duo.map((id) => game.G.players.find((p) => p.id === id).arch.key);
-    assert(featured.includes(key), key + ' featured even alongside an existing rivalry');
-    game.introPress();
-    if (side) { game.introPress(); game.introPress(); }
-    assert.equal(game.G.intro.lines[game.G.intro.li].t, texts[side], `${mode}/${side}/${audio}`);
+    const I = game.G.intro, index = I.lines.findIndex((l) => game.G.players[l.id].arch.key === key);
+    assert.ok(index >= 0, key + ' gets a line even alongside an existing rivalry');
+    if (mode === 'cpu') assert.equal(index, side);
+    else assert.equal(I.lines.length, 6);
+    while (I.li < index) game.introPress();
+    assert.equal(I.lines[index].t, texts[side], `${mode}/${side}/${audio}`);
     game.introEnd();
   }
 }

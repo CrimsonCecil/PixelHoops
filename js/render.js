@@ -18,7 +18,7 @@
     const L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
   }
-  // 水平转角（弧度）：0 = 正对篮筐方向；只有回放侧机位会用到，平时比赛恒为 0
+  // 水平转角（弧度）：0 = 正对篮筐方向；回放和开场对话可用侧机位，平时比赛恒为 0
   function setYaw(a) { cam.yaw = a || 0; cam.ca = Math.cos(cam.yaw); cam.sa = Math.sin(cam.yaw); }
   function setCam(o) {
     setYaw(0);
@@ -2333,21 +2333,26 @@
     setPitch(Math.cos(a), -Math.sin(a));
     offsetX3 = offsetY3 = 0;
   }
-  // 3V3 入场：从全场远景推到做招牌动作的头号球星身上（低机位仰拍），再摇到对面的头号球星；对话时对着说话的人
+  // 入场保留远景推镜；交锋从同一侧拍，换人说话就切，蓝方在画面左侧、红方在右侧。
   let intro3 = null;
   function camera3Intro(G, dt, fp) {
     const K = PH.game.K, talk = fp.mode === 'talk';
-    const tz = K.camIn3Z + (talk ? 0.4 : 0), ty = fp.y - K.camIn3Dist * (talk ? 1.2 : 1), tp = K.camIn3Pitch * Math.PI / 180 * (talk ? 0.5 : 1), toy = talk ? -H * 0.13 : 0;
     if (!intro3 || intro3.intro !== G.intro) intro3 = { intro: G.intro, x: cam.x, y: cam.y, z: cam.z, p: Math.atan2(cam.fz, cam.fy), F: cam.F, ox: offsetX3, oy: offsetY3 };
-    const k = 1 - Math.exp(-K.camIn3Pull * dt), S = intro3;
-    S.x += (fp.x - S.x) * k; S.y += (ty - S.y) * k; S.z += (tz - S.z) * k; S.p += (tp - S.p) * k; S.F += (530 - S.F) * k; S.ox -= S.ox * k; S.oy += (toy - S.oy) * k;
+    const S = intro3, cut = talk && S.speaker !== fp.id, k = cut ? 1 : 1 - Math.exp(-K.camIn3Pull * dt);
+    S.speaker = talk ? fp.id : null;
+    const yaw = talk ? -Math.PI / 2 - fp.toward + (fp.side ? -1 : 1) * K.camIn3TalkAng * Math.PI / 180 : 0, dist = K.camIn3Dist * (talk ? 1.2 : 1);
+    const tx = fp.x - Math.sin(yaw) * dist, ty = fp.y - Math.cos(yaw) * dist, tz = K.camIn3Z + (talk ? 0.4 : 0), tp = K.camIn3Pitch * Math.PI / 180 * (talk ? 0.5 : 1);
+    const tox = talk ? (fp.side ? 1 : -1) * W * 0.10 : 0, toy = talk ? -H * 0.13 : 0;
+    S.x += (tx - S.x) * k; S.y += (ty - S.y) * k; S.z += (tz - S.z) * k; S.p += (tp - S.p) * k; S.F += (530 - S.F) * k; S.ox += (tox - S.ox) * k; S.oy += (toy - S.oy) * k;
     cam.x = S.x; cam.y = S.y; cam.z = S.z; cam.F = S.F; offsetX3 = S.ox; offsetY3 = S.oy;
+    setYaw(yaw);
     setPitch(Math.cos(S.p), Math.sin(S.p));
     // 站在镜头和主角之间、挡住主角的人画成半透明
-    const A = S.A || (S.A = {}), ka = 1 - Math.exp(-10 * dt), t = proj(fp.x, fp.y, 1.2);
+    const A = S.A || (S.A = {}), ka = cut ? 1 : 1 - Math.exp(-10 * dt), t = proj(fp.x, fp.y, 1.2);
+    const depth = (p) => (p.x - cam.x) * cam.sa + (p.y - cam.y) * cam.ca, targetD = depth(fp);
     for (const O of G.players) {
       if (!O) continue;
-      const f = proj(O.x, O.y, 0), hide = O.y < fp.y - 0.25 && O.y > cam.y + 0.6 && Math.abs(t.x - f.x) < 0.5 * f.s + 0.35 * t.s, a = A[O.id] == null ? 1 : A[O.id];
+      const d = depth(O), f = proj(O.x, O.y, 0), hide = d < targetD - 0.25 && d > 0.6 && Math.abs(t.x - f.x) < 0.5 * f.s + 0.35 * t.s, a = A[O.id] == null ? 1 : A[O.id];
       A[O.id] = a + ((hide ? 0.25 : 1) - a) * ka;
     }
   }
@@ -2494,6 +2499,7 @@
       if (f3 && !f3.far) camera3Intro(G, dt, f3); else intro3 = null;
     }
     else {
+      intro3 = null;
       if (follow3) { follow3 = null; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }
       if (G.intro && G.intro.foc && !RP) camera1Intro(G, dt);
       else if (intro1) { intro1 = null; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }

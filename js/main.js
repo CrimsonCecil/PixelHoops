@@ -334,10 +334,13 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
-  // 开场两位主角的语音包先下完再拉其余球员的，3V3 六个包一起下会把走场台词拖到开场之后
+  // 首组语音先请求并解码；后两组同时在后台下载，不挡入场，也不等首组下载完才起步。
   function voWarm() {
-    const keys = G.players.map((p) => p.arch.key), all = () => PH.audio.voPreload(keys), ready = G.intro?.voReady;
-    if (ready?.then) ready.then(all, all); else all();
+    const keys = G.players.map((p) => p.arch.key), I = G.intro;
+    if (G.mode === 't3' && I?.voReady) {
+      const first = I.duo.map((id) => G.players[id].arch.key);
+      PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
+    } else PH.audio.voPreload(keys);
   }
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);
@@ -2930,16 +2933,20 @@
 
   let ciSeq = 0;
   // 开场对话框：G.intro 当前这句台词逐字打出，左右按队伍站边
-  let talkKey = '';
+  let talkLine = null, talkPair = null;
   function talkBox() {
     const I = G.intro, on = screen === 'play' && !!I, L = on && I.li >= 0 ? I.lines[I.li] : null;
     stage.classList.toggle('intro', on); show('talk', !!L);
     if (on) { const tip = hasPad ? 'A / 空格 下一句 · Start / Esc 跳过 ▶▶' : '空格 / 点击 下一句 · Esc 跳过 ▶▶', el = $('intro-skip'); if (el.textContent !== tip) el.textContent = tip; }
-    if (!L) { talkKey = ''; return; }
-    const p = G.players.find((q) => q.id === L.id), key = I.t0 + ':' + I.li, box = $('talk'), side = (pl) => (pl.tm == null ? pl.id : pl.tm);
-    if (talkKey !== key) {
-      if (!talkKey.startsWith(I.t0 + ':')) for (const id of I.duo) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team, q); }
-      talkKey = key; $('talk-name').textContent = p.arch.full;
+    if (!L) { talkLine = talkPair = null; return; }
+    const box = $('talk'), side = (pl) => (pl.tm == null ? pl.id : pl.tm);
+    if (talkLine !== L) {
+      if (talkPair !== L.pair) {
+        talkPair = L.pair;
+        for (const id of talkPair) { const q = G.players.find((z) => z.id === id); portrait($(side(q) === 1 ? 'talk-fr' : 'talk-fl'), q.arch, q.team, q); }
+      }
+      const p = G.players.find((q) => q.id === L.id);
+      talkLine = L; $('talk-name').textContent = p.arch.full;
       box.style.setProperty('--tc', p.team.css); box.classList.toggle('sp-r', side(p) === 1); box.classList.toggle('sp-l', side(p) !== 1);
       box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
     }
