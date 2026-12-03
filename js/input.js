@@ -77,11 +77,12 @@
       const ax = gp.axes[0] || 0, ay = gp.axes[1] || 0;
       if (Math.hypot(ax, ay) > 0.22) { o.mx = ax; o.my = -ay; }
       const B = (i) => padBtn(gp, i);
+      o.xDown = B(2);   // X 在散球和持球时用途不同，保留实体键状态。
       if (onOffense && B(11)) o.a3 = o.hesi = true;
       if (B(14)) o.mx = -1; if (B(15)) o.mx = 1; if (B(12)) o.my = 1; if (B(13)) o.my = -1;
       if (B(7) || B(5)) o.sprint = true;
-      if (onOffense) { if (B(2)) o.a1 = true; if (B(2) && B(7)) o.padFin = true; if (B(1)) o.a3 = o.dribble = true; if (B(6) || B(4)) o.post = true; }
-      else { if (B(3)) o.a1 = true; if (B(2)) o.a2 = true; if (B(6) || B(4) || (!teamPass && B(0))) o.a3 = true; }
+      if (onOffense) { if (o.xDown) o.a1 = true; if (o.xDown && B(7)) o.padFin = true; if (B(1)) o.a3 = o.dribble = true; if (B(6) || B(4)) o.post = true; }
+      else { if (B(3)) o.a1 = true; if (o.xDown) o.a2 = true; if (B(6) || B(4) || (!teamPass && B(0))) o.a3 = true; }
       const rx = gp.axes[2] || 0, ry = gp.axes[3] || 0;
       o.rsPad = true;
       const rm = Math.hypot(rx, ry), rk = rm < 0.5 ? 0.5 / rm : 1;
