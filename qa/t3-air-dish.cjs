@@ -67,7 +67,8 @@ function rate(lvl, seeds) {
   assert(mid.air >= 50, '中等传球被包夹时过半会分球：' + mid.air.toFixed(1));
   assert(high.air > mid.air && mid.air > low.air, '传球能力越高空中分球越多');
   assert(high.open >= 80, '高传球分给被放空的队友：' + high.open.toFixed(1));
-  assert(high.caught >= 85 && high.caught >= low.caught, '高传球的空中分球更容易到位：' + high.caught.toFixed(1));
+  // 低传球一共只分出十来次球，接到率一两个球就差一大截，到位率和中等传球比
+  assert(high.caught >= 85 && high.caught >= mid.caught, '高传球的空中分球更容易到位：' + high.caught.toFixed(1));
   console.log(`PASS: 电脑被包夹上篮空中分球率 低/中/高传球 = ${low.air.toFixed(0)}%/${mid.air.toFixed(0)}%/${high.air.toFixed(0)}%，接到 ${low.caught.toFixed(0)}%/${mid.caught.toFixed(0)}%/${high.caught.toFixed(0)}%。`);
 }
 {

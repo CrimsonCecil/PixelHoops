@@ -1064,6 +1064,7 @@
     $('btn-netstat').textContent = '帧数与延迟 ' + (opts.netstat !== 'off' ? '开' : '关');
     $('btn-fs').textContent = '自动全屏 ' + (FS.on ? '开' : '关');
     $('btn-vo').textContent = '球员配音 ' + (PH.audio.voOn ? '开' : '关');
+    $('btn-callvo').textContent = '要球喊声 ' + (PH.audio.callOn ? '开' : '关');
   }
   function togglePanel(on) { if (screen !== 'play' || G.mode !== 'train') return; panelOpen = on == null ? !panelOpen : on; show('train', panelOpen); stage.classList.toggle('panel', panelOpen); camShift(); if (panelOpen) buildPanel(); }
 
@@ -1325,6 +1326,7 @@
   $('btn-poss').addEventListener('click', () => { G.vopt.poss = G.vopt.poss === 'off' ? 'on' : 'off'; saveV(); });
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
+  $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
   const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;

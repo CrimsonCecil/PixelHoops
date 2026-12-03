@@ -67,6 +67,15 @@
   function defense(h) {
     if (T.defTeam !== 1 - G.off) matchups();
     if (T.swap && (h !== T.swap.h || G.needClear || G.time >= T.switchAt)) T.swap = null;
+    // 分球后扑防：球传出去那一下，离接球人明显更近的防守人去扑他，原来盯他的人换去盯那个人放掉的对手
+    const P = T.pass;
+    if (!h && P && !P.closed && P.t > 0 && GM.K.t3dClose > 0 && P.to.tm === G.off) {
+      P.closed = true;
+      const def = [...T.marks.keys()], d0 = def.find((q) => T.marks.get(q) === P.to), n = nearest(def.filter(available), P.to);
+      if (d0 && n && n !== d0 && d0.ctrl === 'cpu' && dist(n, P.to) < 4 && dist(d0, P.to) - dist(n, P.to) > 1.2 / GM.K.t3dClose) {
+        T.marks.set(d0, T.marks.get(n)); T.marks.set(n, P.to); T.swap = null;
+      }
+    }
     restoreMarks();
     const previous = T.cover;
     T.cover = null;
@@ -337,6 +346,84 @@
     const t = p.tendency;
     return clamp(GM.K.t3mReact * (1.5 - 0.5 * t.pass - 0.5 * t.vision) * (1 - 0.15 * bt(p, 'dimer') - 0.1 * bt(p, 'needle')), 0.05, 1);
   }
+  // 无球点位：两个底角、两个侧翼、弧顶两侧、弧顶、两个肘区。无球人按「在这个点投得怎么样 × 到了有多空 × 球传不传得到」打分选点，
+  // 再扣掉离队友太近、挡住持球人突破路线、跑过去太远；已经选中的点有加分，免得来回换
+  const SPOTS = [[-7, 12], [7, 12], [-5.9, 7.2], [5.9, 7.2], [-3.4, 5.9], [3.4, 5.9], [0, 5.3], [-2.6, 8.6], [2.6, 8.6]].map(([x, y], i) => ({ x, y, i }));
+  const segDist = (q, a, b) => {
+    const dx = b.x - a.x, dy = b.y - a.y, u = clamp(((q.x - a.x) * dx + (q.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1);
+    return Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
+  };
+  function spotScore(p, s, a, mate) {
+    const K = GM.K, own = defOf(p), foes = teams(1 - p.tm).filter((q) => !q.off && q !== own);   // 自己的防守人会跟过来，空不空看其他防守人
+    const open = clamp((foes.reduce((m, q) => Math.min(m, dist(q, s)), 9) - 1) / 1.5, 0, 1);
+    const cut = foes.some((q) => dist(q, a) > 0.8 && segDist(q, a, s) < 0.7);
+    let v = (arc(s.x, s.y) ? 1.4 * p.r.three : 1.05 * p.r.mid) * (0.55 + 0.45 * open) * (cut ? 0.7 : 1) - 0.04 * dist(p, s);
+    const ms = mate && (mate.o3 && G.time - mate.o3.seen < 0.3 ? mate.o3.spot : mate);
+    if (ms && K.t3oSpace > 0) v -= 2 * clamp(1 - dist(ms, s) / K.t3oSpace, 0, 1);
+    if (K.t3oSpace > 0) v -= 1.2 * clamp(1 - dist(a, s) / (0.8 * K.t3oSpace), 0, 1);
+    if (K.t3oLane > 0 && a.hasBall && GM.distHoop(a) > 1.5) v -= clamp(1 - segDist(s, a, hoop) / K.t3oLane, 0, 1);
+    return v;
+  }
+  function spotGo(p, a, mates, opt) {
+    const K = GM.K;
+    if (!(K.t3oSpot > 0) || !a) return null;
+    const S = p.o3 || (p.o3 = { spot: null, at: 0, seen: -9 });
+    // 到了点上还被贴着：等一会儿（跑位意识越高越短）就离开这个点，换一个去甩开防守人
+    if (S.spot && dist(p, S.spot) < 0.8 && gap(p) < 1.5) {
+      if (S.tightAt == null) S.tightAt = G.time;
+      else if (G.time - S.tightAt > (1.8 - p.tendency.move) * (opt && opt.busy ? 0.6 : 1)) { S.leave = S.spot; S.at = 0; S.tightAt = null; }
+    } else S.tightAt = null;
+    if (!S.spot || G.time >= S.at) {
+      const mate = mates.find((q) => q !== p && q !== a);
+      let best = null, top = -Infinity;
+      for (const s of SPOTS) {
+        const side = s.i < 2 ? 'corner' : s.i < 4 ? 'wing' : '';
+        const v = spotScore(p, s, a, mate) + (S.spot === s ? K.t3oStay : 0) + (opt && opt.like === side ? 0.15 : 0) - (S.leave === s ? 1 : 0) -
+          (opt && opt.weak && (s.x * opt.weak < 0 || s.i > 6) ? 1 : 0);   // 单打清空：只去弱侧的线外点
+        if (v > top) { top = v; best = s; }
+      }
+      // 换点后至少待 1 秒；没换就按跑位意识隔 0.3 ~ 0.8 秒再看一次
+      S.at = G.time + (S.spot !== best ? 1 : lerp(0.8, 0.3, clamp(p.tendency.move, 0, 1)));
+      S.spot = best;
+    }
+    S.seen = G.time;
+    return go(p, S.spot.x, S.spot.y, dist(p, S.spot) > 2.5);
+  }
+  // 0.4 秒后身边还有多空：防守人正往回扑的不算空
+  const gapSoon = (q) => teams(1 - q.tm).reduce((m, d) => d.off ? m : Math.min(m, dist(d, q), Math.hypot(d.x + d.vx * 0.4 - q.x - q.vx * 0.4, d.y + d.vy * 0.4 - q.y - q.vy * 0.4)), 9);
+  // 现在出手大概值多少分：位置和能力定基础，再乘空位程度（lo = 被贴住时的保底：持球人还能自己创造，保底高一些）。持球人拿它比「自己打」和「传给队友」
+  const look = (q, lo) => (arc(q.x, q.y) ? 3 * (0.04 + 0.32 * q.r.three) : GM.distHoop(q) < 2.7 ? 2 * (0.4 + 0.3 * Math.max(q.r.lay, q.r.dunk)) : 2 * (0.2 + 0.28 * q.r.mid)) * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
+  // 接球就投：接到球那一下站在自己投得准的位置、身边够空，不运球直接出手（越准的人越敢在防守人扑到一半时投）
+  function catchLook(p) {
+    const K = GM.K, e = G.time - (p.passCatchT ?? -9);
+    if (!(K.t3oCS > 0) || G.needClear || G.time - (G.clearOk ?? -9) < 1.5 || p.action || p.stun || p.cd > 0 || p.z >= 0.05 || p.prev.a1 || e < 0 || e > 0.5 || p.catchDribbled) return false;
+    const three = arc(p.x, p.y), dh = GM.distHoop(p);
+    if (dh < 2.7 || dh > 8.2) return false;
+    const r = three ? p.r.three : p.r.mid;
+    return r >= (three ? 0.7 : 0.74) && gapSoon(p) >= K.t3oCSGap + (three ? 0 : 0.2) - 0.5 * clamp((r - 0.75) / 0.2, 0, 1);
+  }
+  // 喂空切：切的人已经甩开自己的防守人（防守人不在他和篮筐之间）、筐下没有别的防守人等着、传球路线干净；
+  // 持球人每次空切只读一次，传球意识和视野越高越读得到
+  function cutLead(h, q) {
+    const K = GM.K;
+    if (!(K.t3oCutV > 0) || q.off || q.stun || !(q.cutUntil > G.time) || GM.distHoop(q) > 5.2 || GM.distHoop(q) < 1.2) return false;
+    const d = defOf(q);
+    if (d && !d.off && !(d.stun > 0) && GM.distHoop(d) < GM.distHoop(q) - 0.2) return false;
+    if (teams(1 - q.tm).some((x) => x !== d && !x.off && GM.distHoop(x) < 2)) return false;
+    if (passRead(h, q).risk) return false;
+    if (q.cutSeen !== q.cutUntil) { q.cutSeen = q.cutUntil; q.cutFeed = A.rnd() < K.t3oCutV * clamp(0.6 + 2.8 * (0.5 * h.tendency.pass + 0.5 * h.tendency.vision - 0.5), 0.2, 1); }
+    return q.cutFeed;
+  }
+  // 电脑要球：站在自己的好位置上、身边没人、传球路线干净，就举手喊一声；持球人看得到才会加分（见 passRead）
+  function callBall(p, h) {
+    const K = GM.K;
+    if (!(K.t3oCall > 0) || !h || h === p || h.tm !== p.tm || G.needClear || T.pass || p.action || p.stun || h.action) return;
+    if (G.time - T.acquired < 0.4 || G.time - (p.callT ?? -9) < K.t3oCallCd || G.time - (T.callAt ?? -9) < 0.8) return;
+    const good = arc(p.x, p.y) ? p.r.three > 0.7 && Math.hypot(p.vx, p.vy) < 2 : GM.distHoop(p) < 3.2 && Math.max(p.r.lay, p.r.dunk) > 0.7;
+    if (!good || gapSoon(p) < 1.8 || passRead(h, p).risk) return;
+    p.callT = T.callAt = G.time;
+    A.sfx('call');
+  }
   function modeMove(p, h, m, side, t, mates) {   // 无球模式跑位；返回 null 走默认站位
     const S = p.m3;
     if (m === 'cut') {
@@ -344,7 +431,7 @@
       // 射手被贴到外侧、篮下又空时才反跑；其余时候宁可留在外线接分球。
       if (shooter(p) && p.cutUntil <= G.time && (!deny || GM.distHoop(d) < GM.distHoop(p) + 0.4 ||
         GM.distHoop(h) < 5.2 || teams(1 - p.tm).some((q) => !q.off && GM.distHoop(q) < 2.4))) {
-        return go(p, side * 7, 12, false);
+        return spotGo(p, h, mates, { like: 'corner' }) || go(p, side * 7, 12, false);
       }
       if (G.time > p.nextCut && h.y < 9 && gap(p) > 0.6 && (deny || G.time - S.at > 0.8) && mates.every((q) => q === p || q.cutUntil <= G.time)) {
         p.nextCut = G.time + 2.6 - t.move; p.cutUntil = G.time + 1.05 + t.move * 0.55;
@@ -352,11 +439,15 @@
       return p.cutUntil > G.time ? go(p, side * 0.9, 11, true) : null;
     }
     if (m === 'spot') {
+      const o = spotGo(p, h, mates, { like: S.corner ? 'corner' : 'wing' });
+      if (o) return o;
       const drive = GM.distHoop(h) < 5.2 && h.x * side >= -0.5;   // 队友往自己这边突：沿线滑到他视线里
       const corner = S.corner !== drive;
       return corner ? go(p, side * 7, 12, false) : go(p, side * 5.9, 7.2, false);
     }
     if (m === 'move') {
+      const o = spotGo(p, h, mates, { busy: true });   // 无球跑位：被贴住更快换点
+      if (o) return o;
       const spots = [[7, 12.1], [5.8, 7.15], [2.8, 5.2]];
       if (G.time > S.legAt) {
         // 不穿过突破路线；等到下次换位再在角落、侧翼、弧顶之间选点。
@@ -516,8 +607,12 @@
     const fit = m === 'seal' && GM.distHoop(p) < 3.2 ? 0.6 * (p.r.post || 0) + clamp(2 * (p.h - (dH ? dH.h : p.h)), 0, 0.6) :
       m === 'cut' && p.cutUntil > G.time ? 0.5 : m === 'move' && T.pick?.offball && T.pick.h === p && T.pick.phase === 'curl' && three ? 0.5 : 0;   // 按队友本回合想要的球：要位、空切、绕掩护出来
     const dblOpen = from.hasBall && width > 2.5 && doubled(from) ? GM.K.t3DblV * (0.4 + 0.6 * from.tendency.vision) : 0;   // 被包夹时被放空的队友更值钱
-    const value = dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
-    return { p, value, width, risk, rolling };
+    // 队友举手要球：1 秒内加分，越久越淡；视野越好看得越广，独狼少看
+    const cE = p.callT != null ? G.time - p.callT : 9, turn = Math.atan2(p.y - from.y, p.x - from.x) - from.face;
+    const call = GM.K.t3oCallV > 0 && cE >= 0 && cE < 1 && Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.7 + 2.5 * from.tendency.vision ?
+      GM.K.t3oCallV * (1 - cE) * (0.4 + 0.6 * from.tendency.vision) * (mOf(from) === 'lone' ? 0.5 : 1) : 0;
+    const value = call + dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
+    return { p, value, width, risk, rolling, call };
   }
   // 玩家推着左摇杆传球：传给摇杆指向（夹角最小）的队友，夹角差不到 10° 才看谁近；不推摇杆才按空位 / 投射自动选人
   function aimTarget(from, inp) {
@@ -594,8 +689,11 @@
     from.jpNow = 0;
     from.hasBall = false; from.post = false;
     if (!windup && !flash) from.face = Math.atan2(to.y - from.y, to.x - from.x);
+    // 接球人正跑向自己的无球点位：提前量不超过他离那个点的距离，球不会传到他要停下的位置后面
+    const sp = to.ctrl === 'cpu' && to.o3 && G.time - to.o3.seen < 0.1 ? to.o3.spot : null;
+    const lv = Math.hypot(to.vx || 0, to.vy || 0) * lead, lk = sp && lv > dist(to, sp) ? dist(to, sp) / lv : 1;
     T.pass = { from, to, kind, flash, air, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
-      tx: aim.x + (to.vx || 0) * lead + Math.cos(angle) * error, ty: aim.y + (to.vy || 0) * lead + Math.sin(angle) * error };
+      tx: aim.x + (to.vx || 0) * lead * lk + Math.cos(angle) * error, ty: aim.y + (to.vy || 0) * lead * lk + Math.sin(angle) * error };
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
     if (air) A.float('空中分球', from, '#9ef0ff', 1.2);
@@ -801,6 +899,7 @@
       const dbl = dbl0 && (hm === 'post' || hm === 'lone' || t.pass > 0.6 || G.time - p.ai.dblAt >= GM.K.t3DblT0 + GM.K.t3DblTK * (1 - t.pass));   // 低传球属性要再被包一会儿才反应过来
       if (dbl0 && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
       if (p.action && !p.stun && airDish(p)) return A.zeroInp();
+      if (catchLook(p)) { const o = A.zeroInp(); o.a1 = true; return o; }
       if (!p.action && !p.stun && G.time > T.nextPass && G.time - T.acquired > 0.3 && (!T.clock || G.shotClock > 2.2)) {
         if (answerCall(p)) return A.zeroInp();
         const best = target(p);
@@ -826,11 +925,21 @@
           gap(lead) > 1.6 && dist(p, lead) < 9 && hm !== 'post' && !T.pick && GM.distHoop(p) > 4.5 && GM.distHoop(lead) > 4 && G.time - T.acquired > GM.K.t3HndHold * (1 - 0.8 * clamp(lag / 0.3, 0, 1)));
         if (reset && send(p, lead, dist(p, lead) > 8 ? 'skip' : 'chest')) return A.zeroInp();
         const outlet = dbl && best.p && best.width > 1.4 - GM.K.t3DblBar && (hm === 'post' || hm === 'lone' || t.pass > 0.6 - GM.K.t3DblBar);   // 被包夹分球
-        if (trapped || quick || outlet || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
+        // 同一把尺比「自己打」和「传」：队友现在出手明显比自己值钱就传，不用等防守人贴上来；刚传给自己的人不马上回传
+        const back = T.lastPass && T.lastPass.to === p && T.lastPass.from === best.p && G.time - T.lastPass.at < 2;
+        let better = GM.K.t3oPassEV > 0 && best.p && !best.risk && best.width > 1.7 && !back && G.time - T.acquired > 0.5 &&
+          look(best.p, 0.2) > look(p, 0.4) * self + 0.05 && GM.K.t3oPassEV * look(best.p, 0.2) > (0.62 + 0.5 * (0.8 - t.pass) - 0.3 * best.call) * self;
+        // 自己被贴住时要连看到两眼才传（不是一被贴就甩出去）；没被贴住时看到就传
+        if (!better || p.ai.evP !== best.p) { p.ai.evP = better ? best.p : null; p.ai.evAt = G.time; }
+        const look2 = better && gap(p) < 1.2 && G.time - p.ai.evAt < 0.15;
+        better = better && !look2;
+        const feed = teams(p.tm).find((q) => q !== p && cutLead(p, q));
+        if (feed && send(p, feed, 'chest')) return A.zeroInp();
+        if (trapped || quick || outlet || better || (G.needClear && best.value > 3.7) || best.rolling || (best.value > 1.85 * self - GM.K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (driveKick || t.pass > 0.72 * self || GM.distHoop(best.p) < 2.7))) {
           const kind = best.rolling && GM.distHoop(best.p) < 2.7 ? (best.p.r.dunk > 0.75 && t.accuracy > 0.78 ? 'alley' : 'bounce') : best.risk ? 'lob' : dist(p, best.p) > 8 ? 'skip' : 'chest';
           if (send(p, best.p, kind)) return A.zeroInp();
         }
-        T.nextPass = G.time + (hm === 'org' ? 0.05 : 0.3);
+        T.nextPass = G.time + (hm === 'org' ? 0.05 : look2 ? 0.15 : 0.3);
       }
       if (hm === 'org' && T.orgSee && !p.action && !p.stun && G.time - T.orgSee.at < orgReact(p) + 0.1) return A.zeroInp();   // 组织：看到空位先抬头读，不急着运球
       const o = A.aiInput(p, dt);
@@ -853,6 +962,7 @@
       const mates = teams(p.tm).filter((m) => m !== anchor);
       const side = mates.length === 2 ? (mates[0] === p ? (mates[0].x <= mates[1].x ? -1 : 1) : (mates[0].x <= mates[1].x ? 1 : -1)) : (p.id % 2 ? -1 : 1);
       const sniper = shooter(p), hm = mOf(h), om = mOf(p);
+      callBall(p, h);
       const cutter = !om && Math.max(p.r.lay, p.r.dunk) > 0.75 && !sniper;
       // 拉开：独狼 / 冲框一开始就让出空间；其余按持球人是否在单打 / 背打，空切、跑位、要位的人继续做自己的事
       const clear = hm === 'lone' ? G.time - T.acquired > 0.4 : hm === 'rim' ? G.time - T.acquired > 0.6 :
@@ -862,7 +972,7 @@
         p.cutUntil = 0;
         const weak = h.x >= 0 ? -1 : 1;
         const corner = mates.reduce((best, m) => m.r.three > best.r.three ? m : best, mates[0]);
-        return p === corner ? go(p, weak * 7, 12, false) : go(p, weak * 5.6, 5.9, false);
+        return spotGo(p, h, mates, { like: p === corner ? 'corner' : 'wing', weak }) || (p === corner ? go(p, weak * 7, 12, false) : go(p, weak * 5.6, 5.9, false));
       }
       if (om && h && !G.needClear) { const o = modeMove(p, h, om, side, t, mates); if (o) return o; }
       if (cutter && h && !G.needClear && G.time > p.nextCut && h.y < 8 && gap(p) > 1.05 && mates.every((m) => m === p || m.cutUntil <= G.time)) {
@@ -870,7 +980,7 @@
       }
       if (!G.needClear && p.cutUntil > G.time) return go(p, side * 0.9, 11, true);
       const crowded = anchor && anchor.x * side > 3.6;
-      return go(p, side * (sniper ? 7 : crowded ? 6.9 : 5.8), sniper ? 12 : crowded ? 12.1 : 7.15, false);
+      return !G.needClear && spotGo(p, anchor, mates, { like: sniper ? 'corner' : 'wing' }) || go(p, side * (sniper ? 7 : crowded ? 6.9 : 5.8), sniper ? 12 : crowded ? 12.1 : 7.15, false);
     }
     const C = T.cover;
     // 补防人先抢到筐前；到位、或明显比持球人更靠近篮筐且贴近、或持球人已起步而补防人快到补防点时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
@@ -1036,7 +1146,7 @@
         }
         if (!screen) T.screenPrev[p.id] = false;   // 硬直中按住 B：硬直一结束就站定
         if (pass && !T.prev[p.id] && h && p.tm === h.tm) {
-          if (p !== h) p.callT = G.time;   // 2K：无球点 A = 举手要球（动作），AI 持球人按传球意识决定传不传
+          if (p !== h) { p.callT = G.time; if (GM.K.t3oCall > 0) A.sfx('call'); }   // 2K：无球点 A = 举手要球（动作），AI 持球人按传球意识决定传不传
           if (h.ctrl === 'cpu') {
             T.request = { p, h, until: G.time + 0.7 };
             A.float('要球', p, '#9ef0ff', 1);
