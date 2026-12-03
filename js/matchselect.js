@@ -85,6 +85,7 @@
     const key = JSON.stringify(duel() ? [kind, q, pool, [...positions], sort] : [kind, q, conf]);
     if (key !== lastList) {
       const list = $('ma-list'), items = results();
+      list.classList.toggle('ma-featured', duel() && pool === 'LEG' && !normal(q) && !positions.size);
       const focused = document.activeElement?.closest('#ma-list [data-ma-pick]')?.dataset.maPick;
       const cursors = ['pf','pf2'].map(c => list.querySelector('.' + c)?.dataset.maPick);
       if (portraits) portraits.disconnect();
