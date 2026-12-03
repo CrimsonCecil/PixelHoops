@@ -1329,15 +1329,29 @@
       return hip.map((v, i) => v + u[i] * along + w[i] / wn * up);
     }
     // 卡通弹簧：sq < 1 压扁变宽，> 1 拉长变窄；脚底保持贴地
-    const sy = pl.sq || 1, sxk = 1 + (1 - sy) * 0.9;
-    const pelZ = (-Math.min(L[2][2], R[2][2]) + 0.06 * Hh) * sy + pl.z + (P.bob || 0) * Hh, bz = GT.bz(pl) / sy;
-    if (P.crab > 0.001) {
+    const stride = P.laneW || 0, sy = lerpN(pl.sq || 1, 1, stride), sxk = 1 + (1 - sy) * 0.9;
+    let pelZ = (-Math.min(L[2][2], R[2][2]) + 0.06 * Hh) * sy + pl.z + (P.bob || 0) * Hh;
+    const bz = GT.bz(pl) / sy;
+    if (stride > 0) {
+      // 已经落地的鞋钉在地上。按这名球员的实际腿长下沉髋，让膝微弯；不把够不着的鞋往胯下拖。
+      const floor = pl.z + 0.06 * Hh, span = th + sh;
+      let height = span * P.laneHip;
+      for (const [sd, sign] of [['L', -1], ['R', 1]]) {
+        const dx = P['foot' + sd + 'X'] / sxk - sign * hw, dy = P['foot' + sd + 'Y'];
+        height = Math.min(height, P['foot' + sd + 'Z'] + Math.sqrt(Math.max(0, (span * 0.988) ** 2 - dx * dx - dy * dy)) * sy);
+      }
+      pelZ = lerpN(pelZ, floor + height, stride);
+    }
+    if (stride > 0 || P.crab > 0.001) {
       for (const [side, leg] of [['L', L], ['R', R]]) {
         const target = [(P['foot' + side + 'X'] || 0) / sxk, P['foot' + side + 'Y'] || 0, ((P['foot' + side + 'Z'] || 0) + pl.z + 0.06 * Hh - pelZ) / sy];
-        const foot = leg[2].map((v, i) => lerpN(v, target[i], P.crab));
-        leg[1] = bendKnee(leg[0], leg[1], foot, th, sh);
+        const foot = leg[2].map((v, i) => lerpN(v, target[i], stride || P.crab));
+        const toe = stride * (P['laneToe' + side] || 0), dx = Math.sin(toe), dy = Math.cos(toe);
+        // 膝盖朝鞋尖屈伸。不能直接沿侧向扳开膝关节。
+        const knee = stride ? [leg[0][0] + dx * th, dy * th, -0.5 * th] : leg[1];
+        leg[1] = bendKnee(leg[0], knee, foot, th, sh);
         leg[2] = foot;
-        leg[3] = [leg[2][0], leg[2][1] + 0.2 * Hh, leg[2][2]];
+        leg[3] = [foot[0] + dx * 0.2 * Hh, foot[1] + dy * 0.2 * Hh, foot[2]];
       }
     }
     const sl = Math.sin(P.lean), cl = Math.cos(P.lean);
@@ -1370,8 +1384,9 @@
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    if (P.dishTwist) {
-      const c = Math.cos(P.dishTwist), s = Math.sin(P.dishTwist);
+    const torsoTurn = P.dishTwist || P.laneTwist;
+    if (torsoTurn) {
+      const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
         const q = k[n], x = q[0] - pl.x, y = q[1] - pl.y;
         q[0] = pl.x + c * x - s * y; q[1] = pl.y + s * x + c * y;
@@ -1764,7 +1779,7 @@
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -1901,8 +1916,13 @@
     }
   }
 
-  // 试探步迈出去那只脚踩在地上，脚下补一块影子，不会看着像悬空
+  // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
   function jabShadow(p, rad) {
+    if (p.pose?.laneW > 0.5) {
+      const k = visualRig(p);
+      for (const foot of [k.footL, k.footR]) if (foot[2] < 0.17 && Math.hypot(foot[0] - p.x, foot[1] - p.y) > rad * 0.6)
+        shadow(foot[0], foot[1], 0, rad * 0.32 * Math.min(1, (0.17 - foot[2]) / 0.10));
+    }
     const J = jabPose(p);
     if (J && J.e > 0.05) shadow(J.st[0], J.st[1], 0, rad * 0.45 * Math.min(1, J.e * 1.5));
   }

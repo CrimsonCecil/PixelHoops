@@ -2,18 +2,19 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { load } = require('./replay-record.cjs');
-const dt = 1 / 60, profile = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {};
+const profile = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : {};
 const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false })) };
 let seed = 1;
 const PH = load(pad, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
 const { game, T3, T5, TUNE } = PH, { G, t5: A, K } = game;
-function stage(mode, { side = 1, wide = false, high = false, early = false, late = false, own = false, miss = false, kind = 'chest', rng = 11 } = {}) {
+function stage(mode, { side = 1, wide = false, high = false, early = false, late = false, own = false, miss = false, kind = 'chest', rng = 11, hz = 60, defender = 'daniels' } = {}) {
+  const dt = 1 / hz;
   pad.buttons.forEach(b => b.pressed = false); PH.input.endTick();
   TUNE.load(profile);
   if (miss) TUNE.set('l1_stlPassGrip', 0);
   game.seed(rng); seed = rng;
   const M = mode === 't3' ? T3 : T5, T = M.T;
-  if (mode === 't3') T3.start({ slots: ['luka','rip','shaq','daniels','gordon','carter'].map(arch => ({ arch, role: 'human' })), local: 3, replay: false, clock: 0 });
+  if (mode === 't3') T3.start({ slots: ['luka','rip','shaq',defender,'gordon','carter'].map(arch => ({ arch, role: 'human' })), local: 3, replay: false, clock: 0 });
   else T5.start({ home: 'LAL', away: 'BOS', human: 1 });
   const d = G.players.find(p => p.tm === 1), [from, to] = G.players.filter(p => p.tm === (own ? 1 : 0) && p !== d);
   if (mode === 't5') T5.setCtl(d);
@@ -85,3 +86,72 @@ for (const mode of ['t3','t5']) {
   assert(late.first?.side === 1 && late.result === 'miss' && !late.contact && !late.stl && late.travel > 0.6, mode + ': 来球已经掠过，晚按扑空，不吸回传球');
 }
 console.log('PASS: 两种团队模式的左右方向、真实手球接触、统计、落空失衡、普通挥手与按键防重复');
+
+// 从实际画出的骨架验收：远端脚支撑到近端脚落地，落地时腿长且膝盖仍有余量；
+// 身体随后移过固定的脚印。失衡要看得到补步，得手则要连续收到两手之间。
+const delta = (a, b) => a.map((v, i) => v - b[i]);
+const length = v => Math.hypot(...v);
+const kneeAngle = (hip, knee, foot) => {
+  const a = delta(hip, knee), b = delta(foot, knee);
+  return Math.acos(Math.max(-1, Math.min(1, a.reduce((s, x, i) => s + x * b[i], 0) / (length(a) * length(b))))) * 180 / Math.PI;
+};
+function strideAudit(mode, side, hz, miss, defender) {
+  const { d, from, tick } = stage(mode, { side, hz, late: miss, defender });
+  const sd = side > 0 ? 'R' : 'L', far = side > 0 ? 'L' : 'R', log = [];
+  const sample = () => {
+    const k = PH.dishRig(d), flip = mode === 't5' && G.off !== from.tm ? -1 : 1;
+    const court = v => [flip * v[0], flip * v[1], v[2]];
+    const a = d.action?.passSteal, b = [G.ball.x, G.ball.y, G.ball.z];
+    const neck = delta(k.head, k.pelvis);
+    return { x: flip * d.x, lead: court(k['foot' + sd]), trail: court(k['foot' + far]), angle: kneeAngle(k['hip' + sd], k['knee' + sd], k['foot' + sd]),
+      result: a?.result, held: d.hasBall, gap: length(delta(k['hand' + sd], b)), other: length(delta(k['hand' + far], b)),
+      lean: Math.atan2(Math.hypot(neck[0], neck[1]), neck[2]), span: length(delta(k.handL, k.handR)) };
+  };
+  log.push(sample());
+  for (let i = 0; i < hz * 0.9; i++) { tick(i === 0); log.push(sample()); }
+  const name = [mode, sd, hz, miss ? 'miss' : 'grab', d.arch.key].join('/');
+  const start = log[0], lift = log.findIndex(f => f.lead[2] > start.lead[2] + 0.055);
+  const land = log.findIndex((f, i) => i > lift && f.lead[2] < start.lead[2] + 0.012);
+  assert(lift > 0 && land > lift, name + ': 同侧脚先抬再踩实');
+  const mark = log[land], plant = log.slice(land, land + 1 + Math.round(hz * 0.065));
+  const peak = Math.max(...log.slice(lift, land + 1).map(f => f.angle));
+  assert(peak >= 150 && peak < 178 && (mark.lead[0] - start.lead[0]) * side > 0.49, name + ': 迎球脚向外伸展且没有锁膝');
+  assert(log.slice(0, land).every(f => length(delta(f.trail, start.trail)) < 0.035), name + ': 对侧蹬地脚不滑行');
+  assert(plant.every(f => length(delta(f.lead, mark.lead)) < 0.045) && side * (plant.at(-1).x - mark.x) > 0.10, name + ': 身体跟进，鞋留在第一个脚印');
+  assert(plant.some(f => f.angle < peak - 12), name + ': 着地后屈膝承重');
+  assert(log.every(f => f.lean < 0.70 && f.lead[2] > -0.005 && f.trail[2] > -0.005), name + ': 躯干未折叠，脚不穿过地面');
+  if (miss) {
+    const follow = log.slice(land + 2), braced = follow.find(f => (f.lead[0] - mark.lead[0]) * side > 0.33 && f.lead[2] < start.lead[2] + 0.025);
+    assert(braced && side * log.at(-1).x > 0.90 && follow.some(f => f.result === 'miss' && f.span > 1.0), name + ': 扑空后张臂、第二步向外踩住');
+  } else {
+    const hold = log.findIndex(f => f.held), end = log.findLastIndex(f => f.result === 'grab'); assert(hold > 0 && end > hold);
+    assert(log.slice(hold + 1, end + 3).every(f => f.gap < PH.render.BALL_R + 0.04), name + ': 伸手、落地及交回持球姿势时球都在手边');
+    assert(log.some(f => f.result === 'grab' && f.gap < 0.16 && f.other < 0.16), name + ': 回收期间两只手合抱球');
+  }
+  assert(d.pose.laneW == null, name + ': 脚步结束交回普通姿态');
+  return peak;
+}
+const angles = [];
+for (const mode of ['t3','t5']) for (const side of [-1, 1]) for (const hz of [60, 120]) {
+  angles.push(strideAudit(mode, side, hz, true));
+  if (hz === 60) angles.push(strideAudit(mode, side, hz, false));
+}
+for (const key of ['iverson','yao']) angles.push(strideAudit('t3', 1, 60, true, key));
+console.log('PASS 60/120Hz 左右镜像和不同身材：支撑脚落点、膝髋承重、补步和双手收球；同侧膝峰值 ' + Math.min(...angles).toFixed(0) + '–' + Math.max(...angles).toFixed(0) + '°');
+for (const side of [-1, 1]) {
+  const { d, tick } = stage('t3', { side, late: true, hz: 120 });
+  const lead = side > 0 ? 'footR' : 'footL', trail = side > 0 ? 'footL' : 'footR';
+  d.speed = 5; d.vx = side * 4;
+  let lift = 0, entry;
+  for (let i = 0; i < 16; i++) {
+    d.runPh = i * Math.PI / 8; PH.gait.run(d, d.pose);
+    const height = PH.dishRig(d)[trail][2];
+    if (height > lift) { lift = height; entry = { ...d.pose }; }
+  }
+  d.pose = entry;
+  const floor = PH.dishRig(d)[lead][2], poses = [];
+  for (let i = 0; i < 32; i++) { tick(i === 0); poses.push(PH.dishRig(d)); }
+  assert(lift > floor + 0.15 && poses.some(k => k[trail][2] < floor + 0.015 && k[lead][2] > floor + 0.06));
+  assert(poses.every(k => Math.min(k[lead][2], k[trail][2]) < floor + 0.03 && k.pelvis[2] > 0.48), '跑步切入时须先有一脚接地，髋不塌到膝下');
+}
+console.log('PASS 跑步切入左右截传：摆动脚先收回并落地，再由同侧脚迈出');
