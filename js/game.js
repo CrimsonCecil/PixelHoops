@@ -598,6 +598,13 @@
     ['stlT', 'def', '抢断 动作时长', 0.42, 0.1, 1.5, 0.01, '秒：按抢断键后的整个动作时长'],
     ['stlHitT', 'def', '抢断 判定时刻', 0.12, 0.02, 0.4, 0.01, '秒：动作开始后这么久判定是否掏到'],
     ['stlCost', 'def', '抢断 体力消耗', 3, 0, 10, 0.1, '倍：× 每次动作基础体力消耗'],
+    ['stlPassRange', 'def', '主动截传 起步范围', 1.18, 0.4, 1.8, 0.02, '越大越远的来球也会触发跨步截传；米，随身材缩放'],
+    ['stlPassStep', 'def', '主动截传 跨步距离', 0.92, 0, 1.25, 0.01, '越大截传时第一步可移动得越远；米，近身来球自动缩短'],
+    ['stlPassGather', 'def', '主动截传 抱球收势', 0.24, 0.12, 0.45, 0.01, '越大截到球后落脚、收球到胸前越从容；秒'],
+    ['stlPassWindow', 'def', '主动截传 触球窗口', 0.065, 0.02, 0.14, 0.005, '越大伸手前后越多时间能截到球；秒'],
+    ['stlPassHand', 'def', '主动截传 手部判定半径', 0.25, 0.12, 0.35, 0.01, '越大球越容易擦到截传的手；从手到球心的距离，米'],
+    ['stlPassGrip', 'def', '主动截传 抓稳概率', 0.88, 0, 1, 0.01, '越大对准球路伸手后越容易抓住；仍受能力、球种与触球位置影响'],
+    ['stlPassMiss', 'def', '主动截传 扑空恢复', 0.50, 0.15, 0.95, 0.01, '越大扑空后补步、刹住重心的时间越长；秒'],
     ['stlSqv', 'def', '抢断 挤位扣分', 4, 0, 10, 0.1, '点：每次伸手扣掉的卡位值（sqv）'],
     ['stlR', 'def', '抢断 够得着距离', 1.4, 0.5, 3, 0.05, '米：离持球人超过这个距离直接落空'],
     ['spinStickLat', 'drib', '转身过人 摇杆定方向门槛', 0.25, 0, 1, 0.01, '比例：玩家推摇杆的横向分量超过此值时，转身往推的那一侧转；低于此值按防守人位置往空的一侧转'],
@@ -3806,10 +3813,10 @@
     const F = G.fx;
     for (const q of F.parts) if (q.interceptTeam != null && !q.interceptWhite) q.col = interceptionStyle(q.interceptTeam, localTeam).col;
   }
-  function passIntercept(pl, localTeam) {
+  function passIntercept(pl, localTeam, touchHand) {
     const F = G.fx, b = G.ball, style = interceptionStyle(pl.tm, localTeam), col = style.col;
     const rig = PH.rig(pl), distance = h => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
-    const hand = distance(rig.handL) < distance(rig.handR) ? rig.handL : rig.handR;
+    const hand = touchHand || (distance(rig.handL) < distance(rig.handR) ? rig.handL : rig.handR);
     for (let i = 0; i < 16; i++) {
       const a = i * Math.PI / 8, speed = 0.65 + i % 2 * 0.3;
       part(hand[0], hand[1], hand[2], Math.cos(a) * speed, Math.sin(a) * speed, (i % 3 - 1) * 0.4, i % 3 ? col : '#ffffff', 0.33, 0, 4);
@@ -6083,7 +6090,231 @@
     return bz > K.stlHighZ ? 'chop' : bz < K.stlLowZ ? 'scoop' : lat > K.stlSideX ? 'swipe' : fwd > K.stlFarY ? 'stab' : 'poke';
   }
   const STEAL_STEP = { poke: [1, 0], scoop: [1, 0], swipe: [0.85, 0.45], chop: [0.6, 0], stab: [1, 0] };   // 跨步占 stlLungeStep 的比例、朝伸手侧偏转角
-  function startSteal(pl) { pl.sqv = (pl.sqv || 0) - K.stlSqv; pl.action = { type: 'steal', t: 0, T: K.stlT, done: false }; pl.animT = 0; pl.action.swipe = (G.ball.x - pl.x) * Math.sin(pl.face) - (G.ball.y - pl.y) * Math.cos(pl.face) < 0 ? -1 : 1; pl.action.sv = stealVariant(pl); spendStamina(pl, K.stlCost * ST.cost); }
+  // 用同一个抢断动作和体力消耗。飞行中的传球引用不放进球员动作，避免联机快照循环。
+  const stealPassSource = new WeakMap();
+  function startSteal(pl, passing = false) {
+    pl.sqv = (pl.sqv || 0) - K.stlSqv;
+    const b = G.ball, swipe = (b.x - pl.x) * Math.sin(pl.face) - (b.y - pl.y) * Math.cos(pl.face) < 0 ? -1 : 1;
+    const a = pl.action = { type: 'steal', t: 0, T: K.stlT, done: false, swipe, sv: stealVariant(pl) };
+    pl.animT = 0; spendStamina(pl, K.stlCost * ST.cost);
+    if (!passing) return;
+    const M = G.mode === 't3' ? PH.T3 : PH.T5, P = G.mode === 't3' ? M?.T?.pass : M?.T?.ps;
+    const reach = !b.dead && P?.t >= 0 && M.passPoint && P.from.tm !== TM(pl) && !P.activeSteals?.has(pl.id) && pl.z <= 0.05 && planPassSteal(pl, P, M.passPoint);
+    if (!reach) {
+      const turn = Math.atan2(b.y - pl.y, b.x - pl.x) - pl.face;
+      a.passSwipe = { f: pl.face, turn: clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -0.4, 0.4) };
+      a.sv = 'swipe'; return;
+    }
+    (P.activeSteals || (P.activeSteals = new Set())).add(pl.id);
+    stealPassSource.set(a, P);
+    a.passSteal = reach; a.swipe = reach.side;
+    startPassStride(pl, reach);
+    a.T = Math.max(a.T, reach.close + K.stlRecoilT);
+  }
+  function planPassSteal(p, P, sample) {
+    const b = G.ball, h = p.h / 1.95, range = K.stlPassRange * h * (0.9 + 0.1 * (p.r.wing || 1));
+    if (Math.hypot(b.x - p.x, b.y - p.y) > 2 * range) return null;
+    const hit = Math.max(1 / 30, Math.min(K.stlHitT, 0.65 * K.stlT));
+    const open = Math.max(0.45 * hit, hit - K.stlPassWindow), close = hit + K.stlPassWindow;
+    let q, best = Infinity;
+    const tryPoint = (target, ahead) => {
+      const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy), z = (target.z - p.z) / p.h;
+      const f = d > 0.08 ? Math.atan2(dy, dx) : p.face;
+      const angle = Math.atan2(Math.sin(f - p.face), Math.cos(f - p.face));
+      if (d > range || z < 0.19 || z > 1.03 || Math.abs(angle) > 2.4) return;
+      const cost = d + 0.65 * Math.abs(z - 0.64) + 1.6 * Math.abs(ahead - hit);
+      if (cost >= best) return;
+      best = cost;
+      q = { aim: { x: target.x, y: target.y, z: target.z }, ux: Math.cos(f), uy: Math.sin(f), f0: p.face, turn: angle,
+        side: Math.abs(angle) > 0.07 ? (angle < 0 ? 1 : -1) : p.hand < 0 ? -1 : 1,
+        step: Math.min(d * 0.86, K.stlPassStep * h * (0.87 + 0.22 * agil(p)) * (1 - 0.28 * fat(p))),
+        hit, open, close, low: clamp((0.58 - z) / 0.34, 0, 1) };
+    };
+    // 优先对准抬手窗口里的交点；球已经在身边却马上飞走，也会扑向按下时看到的位置。
+    for (let i = 0; i <= 6; i++) { const t = lerp(open, close, i / 6); const v = sample(P, t); if (v) tryPoint(v, t); }
+    if (!q) tryPoint(b, 0);
+    return q;
+  }
+  function passStealEnd(p, a, caught) {
+    const q = a.passSteal;
+    q.result = caught ? 'grab' : 'miss';
+    q.end = a.t; q.brake = Math.max(q.end, q.plant);
+    q.extra = caught ? 0 : q.step * (1.08 - 0.28 * agil(p) + 0.20 * fat(p));
+    q.recover = caught ? K.stlPassGather : K.stlPassMiss * (1.18 - 0.36 * agil(p) + 0.28 * fat(p));
+    if (!caught) q.releasePalm = strideLocal(p, q, PH.dishRig(p)[q.side > 0 ? 'handR' : 'handL']);
+    a.T = Math.max(q.brake + q.recover, q.collect + (caught ? 0.09 : 0.18)); a.done = true; a.poked = caught;
+  }
+  function passStealBlocked(p, P) {
+    return P.activeSteals?.has(p.id) || p.action?.passSwipe || p.action?.passSteal;
+  }
+  function passStealHit(P, old, dt) {
+    if (!(dt > 0 && K.stlPassHand > 0) || !P.activeSteals?.size) return null;
+    let first = null;
+    const b = G.ball;
+    for (const p of G.players) {
+      const a = p.action, q = a?.passSteal;
+      if (!q || q.result || p.off || p.stun || p.hasBall || stealPassSource.get(a) !== P) continue;
+      const hand = PH.dishRig(p)['hand' + (q.side < 0 ? 'L' : 'R')], prev = q.hand || hand;
+      q.hand = hand;
+      if (a.t < q.open || a.t - dt >= q.close) continue;
+      const A = [old.x - prev[0], old.y - prev[1], old.z - prev[2]], D = [b.x - hand[0] - A[0], b.y - hand[1] - A[1], b.z - hand[2] - A[2]];
+      const lo = clamp(1 + (q.open - a.t) / dt, 0, 1), hi = clamp(1 + (q.close - a.t) / dt, 0, 1);
+      const u = clamp(-A.reduce((s, v, i) => s + v * D[i], 0) / (D.reduce((s, v) => s + v * v, 0) || 1), lo, hi);
+      const d = Math.hypot(...A.map((v, i) => v + u * D[i]));
+      if (d > K.stlPassHand || first && u >= first.u) continue;
+      first = { p, a, u, d, hand: hand.map((v, i) => lerp(prev[i], v, u)), at: { x: lerp(old.x, b.x, u), y: lerp(old.y, b.y, u), z: lerp(old.z, b.z, u) } };
+    }
+    if (!first) return null;
+    const { p, a, d } = first, V = PH.T5?.TV, read = p.r5?.raw ? p.r5.raw.ppc / 100 : p.tendency?.read ?? 0.67;
+    const accuracy = P.from.r5?.raw ? P.from.r5.raw.pac / 100 : P.from.tendency?.accuracy ?? 0.69;
+    const kind = P.kind === 'bounce' ? V?.t5_int_bnc ?? 0.55 : /^(lob|alley)$/.test(P.kind) ? V?.t5_int_lob ?? 0.6 : 1;
+    const lane = G.mode === 't5' ? (V?.t5_int_chK ?? 0.25) / 0.25 : 1;
+    const check = { d: p, ch: K.stlPassGrip * CFG.stealMul * lane * kind * (0.55 + 0.3 * p.r.stl + 0.15 * read)
+      * (1.15 - 0.34 * accuracy) * (1 - 0.44 * d / K.stlPassHand) };
+    PH.B5?.passChance(P.badgeState, check);
+    const caught = rnd() < clamp(check.ch, 0, 0.98);
+    passStealEnd(p, a, caught);
+    if (caught) {
+      const q = a.passSteal, at = first.at;
+      q.take = strideLocal(p, q, [at.x, at.y, at.z]); q.palm = strideLocal(p, q, q.hand);
+    }
+    return caught ? first : null;
+  }
+  function flipPassSteal(p) {
+    if (p.action?.passSwipe) p.action.passSwipe.f += Math.PI;
+    const q = p.action?.passSteal; if (!q) return;
+    q.f0 += Math.PI; q.ux *= -1; q.uy *= -1; q.aim.x *= -1; q.aim.y *= -1;
+    q.ox *= -1; q.oy *= -1;
+    if (q.hand) q.hand = [-q.hand[0], -q.hand[1], q.hand[2]];
+  }
+  const stridePhase = (t, start, end) => clamp((t - start) / Math.max(0.001, end - start), 0, 1);
+  const strideMix = (a, b, w) => a.map((v, i) => lerp(v, b[i], w));
+  function strideLocal(p, q, v) {
+    const x = v[0] - p.x, y = v[1] - p.y, c = Math.cos(q.f0), s = Math.sin(q.f0);
+    return [x * s - y * c, x * c + y * s, v[2] - p.z];
+  }
+  function strideWorld(p, q, v) {
+    const c = Math.cos(q.f0), s = Math.sin(q.f0);
+    return [p.x + s * v[0] + c * v[1], p.y - c * v[0] + s * v[1], p.z + v[2]];
+  }
+  function startPassStride(p, q) {
+    // 记录画出来的两只脚；落点在起步朝向中存，换攻、转播镜头和录像不改变左右。
+    const k = PH.dishRig(p), h = p.h / 1.95;
+    q.leg = Math.hypot(...k.kneeL.map((v, i) => v - k.hipL[i])) + Math.hypot(...k.footL.map((v, i) => v - k.kneeL[i]));
+    const floor = 0.06 * (1 + (h - 1) * 1.55);
+    q.ox = p.x; q.oy = p.y; q.hip0 = (k.pelvis[2] - p.z - floor) / q.leg;
+    q.feet = [k.footL, k.footR].map(v => { const f = strideLocal(p, q, v); f[2] = Math.max(0, f[2] - floor); return f; });
+    p.stealFoot = null;   // 从上一动作实际结束的脚位起步，交由这一套落点控制。
+    q.step = Math.min(q.step, q.leg * 1.10);
+    const swing = Math.max(0.105, q.hit * 0.96), pushFoot = q.feet[q.side > 0 ? 0 : 1];
+    q.supportIn = Math.min(swing * 0.64, pushFoot[2] / 3.5);
+    q.plant = swing + q.supportIn * 0.8; q.collect = q.plant + swing * 0.6 + 0.055;
+    // 跑动中悬起的脚会向髋下摆回再踩实；已经着地的鞋不挪位。
+    const dx = -q.side * 0.18 * q.leg - pushFoot[0], dy = -0.06 * q.leg - pushFoot[1];
+    const settle = Math.min(1, 4.5 * q.supportIn / (Math.hypot(dx, dy) || 1));
+    q.push = [pushFoot[0] + dx * settle, pushFoot[1] + dy * settle, 0];
+    q.axis = [q.ux * Math.sin(q.f0) - q.uy * Math.cos(q.f0), q.ux * Math.cos(q.f0) + q.uy * Math.sin(q.f0)];
+  }
+  function strideTravel(q, t) {
+    // 手先去球路，髋随后越过蹬地脚。提前触球也要把已经迈出的第一步走完。
+    const first = q.step * sm(stridePhase(t, Math.max(q.plant * 0.16, q.supportIn), q.collect));
+    if (!q.extra) return first;
+    const start = Math.max(q.brake, q.plant * 1.2);
+    return first + q.extra * sm(stridePhase(t, start, q.brake + q.recover * 0.84));
+  }
+  function passStealMove(p, a, dt) {
+    if (!(dt > 0)) return;
+    const q = a.passSteal, v = (strideTravel(q, a.t) - strideTravel(q, a.t - dt)) / dt;
+    p.vx = v * q.ux; p.vy = v * q.uy;
+  }
+  const passStealSettle = a => a.passSteal.result ? stridePhase(a.t, a.passSteal.brake, a.T) : 0;
+  function passStrideFeet(p, a) {
+    const q = a.passSteal, P = p.pose, t = a.t, r = passStealSettle(a), dist = strideTravel(q, t), len = q.leg;
+    const swing = (v, end, u, lift) => {
+      const at = strideMix(v, end, sm(u)); at[2] += lift * len * Math.sin(Math.PI * u) ** 2; return at;
+    };
+    const land = (d, width, fwd) => [q.axis[0] * d + q.side * width * len, q.axis[1] * d + fwd * len, 0];
+    const drive = stridePhase(t, Math.max(q.plant * 0.03, q.supportIn), q.plant), follow = stridePhase(t, q.plant, q.collect);
+    const nearMark = land(strideTravel(q, q.plant) + Math.min(q.step * 0.88, len * 0.60), 0.18, 0.05);
+    const farMark = land(q.step * 1.05, -0.24, -0.08);
+    let near = swing(q.feet[q.side > 0 ? 1 : 0], nearMark, 1 - (1 - drive) ** 1.28, 0.15);
+    const pushFoot = q.feet[q.side > 0 ? 0 : 1];
+    // 从跑动或滑步切入时，原本抬起的后脚先落地借力。
+    let far = t < q.supportIn ? strideMix(pushFoot, q.push, sm(stridePhase(t, 0, q.supportIn))) : swing(q.push, farMark, follow, 0.17);
+    if (q.result && t > q.collect) {
+      // 出手脚先承重。扑空再往外落第二步，另一脚等它踩实才跟上；成功只小幅调整站姿。
+      const secondLand = lerp(q.collect, a.T, q.extra ? 0.44 : 0.87), end = q.step + q.extra;
+      near = swing(nearMark, land(end, 0.30, 0.08), stridePhase(t, q.collect, secondLand), q.extra ? 0.19 : 0.045);
+      if (q.extra) far = swing(farMark, land(end, -0.27, -0.08), stridePhase(t, secondLand, a.T), 0.13);
+    }
+    const absorb = Math.sin(Math.PI * follow), slip = q.extra ? Math.sin(Math.PI * r) : 0;
+    const loaded = 0.96 - 0.15 * (1 - sm(follow)) - 0.09 * absorb - 0.17 * q.low * (1 - r) - 0.07 * slip;
+    P.laneHip = lerp(q.hip0, loaded, sm(stridePhase(t, 0, q.plant * 0.62)));
+    P.laneW = 1 - sm(stridePhase(r, 0.85, 1));
+    // 把球场落点换为当帧的骨盆坐标；支撑期脚印不随身体平移或转向。
+    const ex = p.x - q.ox - q.ux * dist, ey = p.y - q.oy - q.uy * dist, error = Math.hypot(ex, ey);
+    if (error > len * 0.10) { // 被实体顶开时重新找支点，不能把旧脚印留在人体可达范围外。
+      const adjust = 1 - len * 0.10 / error; q.ox += ex * adjust; q.oy += ey * adjust;
+    }
+    const cx = p.x - q.ox, cy = p.y - q.oy, c0 = Math.cos(q.f0), s0 = Math.sin(q.f0);
+    const angle = p.face + (P.yaw || 0) - q.f0, c = Math.cos(angle), s = Math.sin(angle);
+    for (const [sd, f, lead] of [[q.side > 0 ? 'R' : 'L', near, true], [q.side > 0 ? 'L' : 'R', far, false]]) {
+      const x = f[0] - (s0 * cx - c0 * cy), y = f[1] - (c0 * cx + s0 * cy);
+      P['foot' + sd + 'X'] = c * x + s * y; P['foot' + sd + 'Y'] = -s * x + c * y; P['foot' + sd + 'Z'] = f[2];
+      P['laneToe' + sd] = lead ? -q.turn * 0.56 * sm(drive) + angle : -q.side * 0.16 + angle * (1 - sm(follow));
+    }
+  }
+  function gatherWorld(p) {
+    const h = p.h / 1.95, g = gatherBall(p);
+    const fx = Math.cos(p.face), fy = Math.sin(p.face);
+    return [p.x + (fy * g[0] + fx * g[1]) * h, p.y + (fy * g[1] - fx * g[0]) * h, p.z + g[2] * h];
+  }
+  function passStealBall(p, a) {
+    const q = a.passSteal, w = sm(stridePhase(a.t, q.brake, lerp(q.brake, a.T, 0.83)));
+    return strideMix(strideWorld(p, q, q.take), gatherWorld(p), w);
+  }
+  function cradleHands(p, center) {
+    const x = 0.105 * Math.sin(p.face), y = -0.105 * Math.cos(p.face), [cx, cy, cz] = center;
+    return { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true, secured: true };
+  }
+  function passStealHands(p, a) {
+    const last = p.pose.passHands;
+    if (last?.intercept) delete p.pose.passHands;
+    const q = a?.passSteal;
+    if (!q) {
+      if (last?.secured && !a && !p.stun && p.gather && !p.post && liveCarrier(p)) p.pose.passHands = cradleHands(p, gatherWorld(p));
+      return;
+    }
+    const rig = PH.rig(p, p.pose, false), r = passStealSettle(a);
+    const hands = { L: rig.handL, R: rig.handR, follow: 0, intercept: true }, side = q.side < 0 ? 'L' : 'R', other = side === 'L' ? 'R' : 'L';
+    const c0 = Math.cos(q.f0), s0 = Math.sin(q.f0);
+    const extend = (arm, dx, dy, dz, span) => {
+      const sh = rig['sh' + arm], el = rig['el' + arm], hd = hands[arm];
+      const length = Math.hypot(...el.map((v, i) => v - sh[i])) + Math.hypot(...hd.map((v, i) => v - el[i]));
+      const k = span * length / Math.hypot(dx, dy, dz);
+      return [sh[0] + dx * k, sh[1] + dy * k, sh[2] + dz * k];
+    };
+    const w = sm(stridePhase(a.t, q.plant * 0.12, q.hit * 0.90));
+    // 反侧臂留在身后帮助平衡，直到另一只手真正能过来护球。
+    const counter = extend(other, -q.side * s0 - 0.46 * c0, q.side * c0 - 0.46 * s0, -0.24, 0.87);
+    hands[other] = strideMix(hands[other], counter, w * (1 - sm(stridePhase(r, 0.55, 1))));
+    if (q.take && p.hasBall) {
+      const center = passStealBall(p, a), palm = strideWorld(p, q, q.palm), take = strideWorld(p, q, q.take);
+      const hold = cradleHands(p, center), close = sm(stridePhase(r, 0.05, 0.75));
+      hands.secured = true;
+      hands[side] = strideMix(center.map((v, i) => v + palm[i] - take[i]), hold[side], close);
+      hands[other] = strideMix(hands[other], hold[other], close);
+    } else if (q.releasePalm) {
+      // 扑空后手随胸口继续往外送，再张臂刹车；若一直追旧交点，手肘会反折到脸前。
+      const open = extend(side, q.ux + 0.25 * q.side * s0, q.uy - 0.25 * q.side * c0, -0.11, 0.94);
+      const sweep = strideMix(strideWorld(p, q, q.releasePalm), open, sm(stridePhase(r, 0, 0.34)));
+      hands[side] = strideMix(sweep, hands[side], sm(stridePhase(r, 0.50, 1)));
+    } else {
+      const carry = Math.max(0, strideTravel(q, a.t) - strideTravel(q, q.hit));
+      hands[side] = strideMix(hands[side], [q.aim.x + q.ux * carry, q.aim.y + q.uy * carry, q.aim.z], w);
+    }
+    p.pose.passHands = hands;
+  }
   // 飞身扑球（参考 2K 的 Hustle / Dive for loose ball）：散球时按抢断键，朝球扑出去。
   // 拼劲（速度/爆发/篮板/抢断）决定扑多远、多快；体重大的人扑得短、起来慢；扑空要趴在地上一会儿
   function hustle(p) { return clamp(0.55 * (K.huSpd * p.r.spd + K.huAcc * p.r.acc + K.huReb * (p.r.oreb + p.r.dreb) / 2 + K.huStl * p.r.stl + K.huVrt * p.r.vert) + 0.45 * ((p.r.hus || 0.85) - 0.1), 0, 1); }
@@ -6447,6 +6678,13 @@
         }
       }
     } else if (a.type === 'steal') {
+      if (a.passSteal) {
+        if (G.phase !== 'live') { pl.action = null; return; }
+        if (!a.passSteal.result && t0 >= a.passSteal.close) passStealEnd(pl, a, false);
+        if (a.t >= a.T) pl.action = null;
+        return;
+      }
+      if (a.passSwipe) { if (a.t >= a.T) pl.action = null; return; }
       if (!a.done && a.t >= K.stlHitT) {
         a.done = true;
         const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
@@ -6564,6 +6802,7 @@
       if (jw && pl.stam <= ST.jump) { pl.jbuf = 0; noGas(pl, '跳不动'); }
       else if (jw) { pl.jbuf = 0; startBlock(pl, inp); }
       else if (pr.a2 && G.phase === 'live' && G.ball.state === 'held') startSteal(pl);
+      else if (pr.a2 && G.phase === 'live' && G.ball.state === 'pass' && teamPlay() && !isO(pl)) startSteal(pl, true);
       else if (pr.a2 && G.phase === 'live' && G.ball.state === 'loose' && !G.ball.dead && pl.z <= 0.05) startDive(pl, inp);
     }
   }
@@ -6923,7 +7162,8 @@
       else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
       else { ctl = 0; pl.face = Math.atan2(inp.my, inp.mx); if ((pl.gaT += dt) > K.gaTravelT && violation(pl, '走步')) return; }
     }
-    if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps)) { /* 脚本位移 */ }
+    if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
+    else if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps)) { /* 脚本位移 */ }
     else if (air) { pl.vx *= 1 - 0.8 * dt; pl.vy *= 1 - 0.8 * dt; }
     else {
       const tx = inp.mx * ms * ctl, ty = inp.my * ms * ctl;
@@ -6987,6 +7227,11 @@
       if (a.pf0 != null) tf = a.pf0 + Math.atan2(Math.sin(tf - a.pf0), Math.cos(tf - a.pf0)) * sm(clamp(a.t / a.T, 0, 1));
     }
     else if (a && (a.type === 'shot' || a.type === 'fake' || a.type === 'layup' || a.type === 'dunk')) tf = hA;
+    else if (a?.passSteal) {
+      const q = a.passSteal;
+      tf = q.f0 + q.turn * (0.20 * sm(stridePhase(a.t, 0, q.plant)) + 0.20 * sm(passStealSettle(a))); snap = true;
+    }
+    else if (a?.passSwipe) { tf = a.passSwipe.f + a.passSwipe.turn * sm(clamp(a.t / K.stlHitT, 0, 1)); snap = true; }
     else if (a && (a.type === 'block' || a.type === 'steal')) {
       const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldLayTarget(pl) : null;
       const target = lay || (opp.hasBall ? opp : b);
@@ -6997,6 +7242,7 @@
       if (Math.hypot(P.x - pl.x, P.y - pl.y) > 0.35) tf = Math.atan2(P.y - pl.y, P.x - pl.x);
     }
     else if (pl.post) tf = hA + Math.PI;
+    else if (!a && pl.hasBall && pl.gather && !moving && pl.pose.passHands?.secured) tf = pl.face;   // 接稳站住时不在钉住的双脚上自动拧向另一端。
     else if (pl.hasBall) tf = pl.speed > 1.2 ? Math.atan2(pl.vy, pl.vx) : hA;
     else if ((opp.hasBall && !opp.off) || b.state === 'shot' || pl.dummy) { const tx = opp.hasBall ? opp.x : b.x, ty = opp.hasBall ? opp.y : b.y; if (opp.hasBall || Math.hypot(tx - pl.x, ty - pl.y) > 1.0) tf = Math.atan2(ty - pl.y, tx - pl.x); }
     else if (pl.speed > 1) tf = Math.atan2(pl.vy, pl.vx);
@@ -7065,7 +7311,7 @@
       Object.assign(f, { action: null, cancelled: true, end: foot, pos: foot.slice(), returnT: 0, returnDuration: 0.09 });
     }
     if (an === 'steal' && pl.stun > 0) a.footDone = true;
-    if (an === 'steal' && !a.footDone && (!pl.stealFoot || pl.stealFoot.action !== a)) {
+    if (an === 'steal' && !a.passSteal && !a.passSwipe && !a.footDone && (!pl.stealFoot || pl.stealFoot.action !== a)) {
       const side = a.swipe < 0 ? 'L' : 'R', start = PH.rig(pl)['foot' + side].slice(), sv = STEAL_STEP[a.sv] || STEAL_STEP.poke, length = K.stlLungeStep * sv[0] * pl.h / 1.95, ang = pl.face - a.swipe * sv[1];
       const stance = Object.assign(Object.create(pl), { anim: 'def', action: null, stealFoot: null, slide: null, sq: 1, speed: 0 });
       const home = PH.rig(stance, poseTarget(stance), false)['foot' + side], floor = pl.z + 0.06 * (1 + (pl.h / 1.95 - 1) * 1.7);
@@ -7091,6 +7337,10 @@
     }
     dunkIK(pl);
     squash(pl, a, dt);
+    if (a?.passSteal) passStrideFeet(pl, a);
+    else if (P.laneW != null) {
+      delete P.laneW; delete P.laneHip; delete P.laneToeL; delete P.laneToeR; delete P.laneTwist;
+    }
     if (pl.stealFoot) {
       const f = pl.stealFoot; f.t += dt;
       if (f.action && !f.released) f.back = Math.max(K.stlHitT + 0.05, f.action.T - 0.02);
@@ -7115,6 +7365,7 @@
       if (returning && phase >= 1) { f.pos = home.slice(); if (f.action) f.action.footDone = true; pl.stealFoot = null; }
     }
     updateGrip(pl, a, dt);
+    if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a);
     // 残影
     const gs = pl.ghosts || (pl.ghosts = []);
     for (const g of gs) g.t += dt; while (gs.length && gs[0].t > 0.22) gs.shift();
@@ -7357,6 +7608,29 @@
       else if (e < A + S) { const u = clamp(e / A, 0, 1); set({ lean: 0.8 + 0.62 * u, lA: -0.9 * u, lB: 0.25, rA: -0.6 * u, rB: 0.45, lS: 0.12, rS: 0.12, aLp: 1.55 + 0.1 * u, aLq: 0.18, aLe: 0, aRp: 1.55 + 0.1 * u, aRq: 0.18, aRe: 0 }); }
       else { const u = clamp((e - A - S) / Rc, 0, 1), g = u < 0.55 ? 0 : (u - 0.55) / 0.45; set({ lean: 1.42 - 1.3 * g, lA: -0.9 + 1.9 * g * (1 - g) * 2 + 0.9 * g, lB: 0.25 + 1.2 * g * (1 - g) * 2, rA: -0.6 + 0.6 * g, rB: 0.45, aLp: 1.6 - 0.9 * g, aLq: 0.4, aLe: 0.9 * g, aRp: 1.6 - 0.9 * g, aRq: 0.4, aRe: 0.9 * g }); }
     }
+    else if (an === 'steal' && a?.passSteal) {
+      const q = a.passSteal, back = passStealSettle(a), reach = sm(stridePhase(a.t, 0, q.hit * 0.80)) * (1 - sm(back));
+      const slip = q.extra ? Math.sin(Math.PI * back) : 0;
+      const lead = q.side > 0 ? 'R' : 'L', trail = lead === 'R' ? 'L' : 'R';
+      // 髋保留防守朝向，肩带向球侧打开。另一臂反向展开，落地冲击交给膝髋而不是折腰。
+      set({ lean: 0.10 + (0.14 + 0.21 * q.low) * reach + 0.09 * slip,
+        tilt: q.side * (0.27 * reach + 0.23 * slip), laneTwist: q.turn * (0.23 * reach + 0.07 * slip),
+        lA: 0.38, rA: 0.38, lB: 0.68, rB: 0.68, lS: 0.24, rS: 0.24, yaw: 0 });
+      T['a' + lead + 'p'] = 0.55 + 0.90 * reach + 0.20 * slip; T['a' + lead + 'q'] = 0.32 + 0.82 * reach; T['a' + lead + 'e'] = 0.78 - 0.57 * reach;
+      T['a' + trail + 'p'] = 0.46 - 1.15 * reach + 0.54 * slip; T['a' + trail + 'q'] = 0.36 + 1.00 * reach + 0.54 * slip; T['a' + trail + 'e'] = 0.55 - 0.29 * reach;
+      if (q.take && pl.hasBall) {
+        const hold = { ...T }, close = sm(stridePhase(back, 0.08, 0.76));
+        gatherArms(hold, pl.h / 1.95, gatherBall(pl));
+        for (const joint of ['aLp','aLq','aLe','aLf','aRp','aRq','aRe','aRf']) T[joint] = lerp(T[joint] || 0, hold[joint] || 0, close);
+      }
+    }
+    else if (an === 'steal' && a?.passSwipe) {
+      const u = sm(stridePhase(a.t, 0, K.stlHitT)) * (1 - sm(stridePhase(a.t, K.stlHitT, a.T)));
+      const arm = a.swipe < 0 ? 'aL' : 'aR';
+      set({ lean: 0.15 + 0.12 * u, tilt: a.swipe * 0.09 * u, lA: 0.35, rA: 0.35, lB: 0.70, rB: 0.70,
+        lS: 0.28, rS: 0.28, aLp: 0.53, aRp: 0.53, aLq: 0.52, aRq: 0.52, aLe: 0.75, aRe: 0.75 });
+      T[arm + 'p'] += 0.77 * u; T[arm + 'q'] += 0.74 * u; T[arm + 'e'] -= 0.46 * u;
+    }
     else if (an === 'steal') {
       const hit = Math.max(0.02, K.stlHitT), u = 1 - Math.pow(1 - clamp(t / hit, 0, 1), 3), after = Math.max(0, t - hit);
       const r = clamp(after / Math.max(0.02, (a ? a.T : K.stlT) - hit), 0, 1), settle = sm(r), weight = u * Math.pow(1 - r, 2);
@@ -7481,7 +7755,11 @@
       // 合球：双手胸前抱球（三威胁）；背身时护到下巴前、手肘外撑。来球将到时（catchIn）提前伸手到接球点，球到时手已在球上
       const Hh = pl.h / 1.95;
       if (an === 'post') gatherArms(T, Hh, POST_BALL, POST_Q, POST_P);
-      else { set({ lean: T.lean + 0.14, lB: T.lB + 0.3, rB: T.rB + 0.3, lA: T.lA + 0.12, rA: T.rA + 0.12 }); gatherArms(T, Hh, gatherBall(pl)); }
+      else {
+        set({ lean: T.lean + 0.14, lB: T.lB + 0.3, rB: T.rB + 0.3, lA: T.lA + 0.12, rA: T.rA + 0.12 });
+        if (an === 'idle' && pl.pose.passHands?.secured) T.lS = T.rS = 0.24;   // 双脚保持肩宽，把球抱稳再起步。
+        gatherArms(T, Hh, gatherBall(pl));
+      }
     } else if (pl.hasBall && (an === 'run' || an === 'idle' || an === 'post')) {
       const u = Math.abs(Math.sin(pl.drib)), p = 0.34 + 0.3 * u, e = 0.25 + 0.6 * u, low = an === 'move' ? 0.2 : 0;
       if (pl.handX > 0) set({ aRp: p - low, aRe: e - low, aRq: 0.22 }); else set({ aLp: p - low, aLe: e - low, aLq: 0.22 });
@@ -7599,7 +7877,11 @@
     if (b.state === 'held') {
       const pl = G.players[b.holder], a = pl.action;
       if (a?.type === 'airPass') return;   // 手部 IK 与球心同时在 airPassStep 中更新
-      if (G.phase === 'ft' && !a) {
+      if (a?.passSteal?.take) {
+        const target = passStealBall(pl, a), hand = PH.dishRig(pl)[a.passSteal.side > 0 ? 'handR' : 'handL'];
+        const d = Math.hypot(...target.map((v, i) => v - hand[i]));
+        [b.x, b.y, b.z] = strideMix(hand, target, Math.min(1, PH.render.BALL_R / (d || 1))); b.cT = 0;
+      } else if (G.phase === 'ft' && !a) {
         const h = shotHandBall(PH.rig(pl), !!pl.arch.lefty);
         G.ft.prepHeight = h.z;
         Object.assign(b, h, { z: lerp(h.z, BALL_FLOOR, freeThrowDip(G.ft)) });
@@ -7623,7 +7905,7 @@
           if (J) { b.x += J.mx + J.dx * J.ux; b.y += J.my + J.dy * J.ux; b.z = Math.max(0.13, b.z - J.sink * Hh); }
           const ph = Math.cos(Math.PI * (a.kind === 'inout' ? 1.5 : 1) * a.t / a.T); if (a.lastPh != null && a.lastPh * ph < 0 && b.z < 0.4) sfx('bounce'); a.lastPh = ph;
         } else if (pl.gather) {
-          const g = gatherBall(pl), lx = g[0] * Hh, ly = g[1] * Hh; b.x = pl.x + fy * lx + fx * ly; b.y = pl.y - fx * lx + fy * ly; b.z = pl.z + g[2] * Hh;
+          [b.x, b.y, b.z] = gatherWorld(pl);
         } else {
           // 原地 / 跑动运球：球的水平位置跟着运球那只手（骨骼手的位置），换手时在两手之间过渡；被身体挡住就挡住
           const k = PH.rig(pl), w = clamp((pl.handX / 0.33 + 1) / 2, 0, 1), fw = pl.post ? 0.02 : 0.06;
@@ -9286,6 +9568,7 @@
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
     rimRun, passRecoveryReady,
+    passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,

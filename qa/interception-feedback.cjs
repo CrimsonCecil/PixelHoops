@@ -37,7 +37,7 @@ function fixture(mode, local = 0) {
 
 function roomHarness(f, slot, role) {
   const main = source('main');
-  const ctx = vm.createContext({ G: f.G, GM: f.game, PH: f.PH, localSlot: slot, room: { role, active: true, links: new Map([[3, true]]) } });
+  const ctx = vm.createContext({ G: f.G, GM: f.game, PH: f.PH, localSlot: slot, performance: { now: () => 0 }, room: { role, active: true, links: new Map([[3, true]]) } });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE ='), main.indexOf('  function roomAction(')), ctx);
   vm.runInContext('resetRoomAudio()', ctx);
   return {
@@ -67,7 +67,7 @@ function networkPerspectives(host, room, hostTeam, stealing) {
     assert(guest.G.fx.parts.filter(q => q.interceptTeam === stealing && !q.interceptWhite).every(q => q.col === expected.col));
     assert.equal(guest.sounds.length, 0, 'State refresh must not replay the cue');
   }
-  assert.equal(room.snapshot().audio.length, 0, 'Neutral event drains once');
+  assert.equal(room.snapshot().audio?.length ?? 0, 0, 'Neutral event drains once');
   assert(host.G.fx.parts.filter(q => q.interceptTeam === stealing && !q.interceptWhite).every(q => q.col === (stealing === hostTeam ? '#7dff8a' : '#ff6b5e')), 'Guest recoloring must not mutate host state');
   console.log(`PASS online 3V3: host=${hostTeam} interceptor=${stealing}; same-team guest, opposing guest and spectator resolve their own sound and spark tint`);
 }
@@ -101,8 +101,8 @@ function interception(mode, local, stealing, result = 'int', network = false) {
     assert(!G.fx.parts.some(q => q.interceptTeam != null), 'No spark before contact');
     if (result === 'miss') d.stun = 1;
     game.t5.rnd = () => 0;
-    api.qaPass(T.pass.windup);
-    api.qaPass(T.pass.duration / 2);
+    // 走实际帧，避免把最后半段的手部引导和一次截传窗口跳过去。
+    for (let i = 0; i < 90 && G.ball.state === 'pass'; i++) api.qaPass(1 / 60);
   } else {
     assert(api.doPass(from, to, 'chest'));
     const P = T.ps;
