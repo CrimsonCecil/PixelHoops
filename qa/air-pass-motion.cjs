@@ -14,6 +14,7 @@ const front = (k, joint) => Math.atan2(k[joint + 'R'][0] - k[joint + 'L'][0], k[
 function sample({ key = 'nash', left = false, source = 'shot', rating = 0.72, badge = false, reverse = false, across = false }) {
   B5.dis.bailout = !badge;
   const p = game.t5.makePlayer(0, key, 'p1'), to = game.t5.makePlayer(1, 'kobe', 'cpu'), side = left ? 'L' : 'R';
+  p.tm = to.tm = 0;
   const original = { type: source, lefty: left, hand: left ? -1 : 1, t: 0.16 };
   Object.assign(p, { x: 0.5, y: 8, z: 0.45, vz: 2.3, face: Math.PI / 2, action: original, hasBall: true, tendency: { accuracy: rating, vision: rating } });
   p.r.hnd = rating;
@@ -21,7 +22,7 @@ function sample({ key = 'nash', left = false, source = 'shot', rating = 0.72, ba
   Object.assign(to, { x: reverse ? 0.62 : left !== across ? -5.5 : 6.5, y: reverse ? 1.0 : 7.5 });
   const angle = Math.atan2(to.y - p.y, to.x - p.x), first = dishRig(p)['hand' + side];
   const b = { x: first[0], y: first[1], z: first[2] + 0.09, state: 'held', holder: p.id, dead: false };
-  Object.assign(G, { mode: 't3', phase: 'live', players: [p, to], ball: b });
+  Object.assign(G, { mode: 't3', phase: 'live', off: 0, players: [p, to], ball: b });
   const a = AirPass.begin(p, to, original), dt = 1 / 120;
   assert.equal(a.side, side);
   let calls = 0, heldGap = 0, releaseGap = 0, glance, draw, extension, earlyPose, earlyHands;

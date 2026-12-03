@@ -1777,8 +1777,9 @@
           Object.assign(G.ball, origin);
           airReleased = launchPass(p, dish.to, dish.kind, dish.pocket, dish);
           if (airReleased && dish.record) PH.TAPE?.pass?.(G, p, dish.to, dish.kind, dish.record.via, dish.record);
-        });
+        }, (from, to) => !to.stun && gapSoon(to) >= GM.K.t3JpOpen && !passRisk(from, to));
         if (T.dish?.from === p && p.action !== T.dish.action) T.dish = null;   // 硬直、接球人离场等中断
+        if (T.dish?.from === p && G.ball.state !== 'held') T.dish = null;     // 抛成活球没有接球人，不登记成传球
       }
     } else clearDishes();
     A.trackReplay();

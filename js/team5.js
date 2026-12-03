@@ -1159,7 +1159,7 @@
           if (!cmd || T.phase !== 'live' || G.phase !== 'live' || !p.hasBall || b.state !== 'held' || b.holder !== p.id || !m || m.off || m.tm !== p.tm) return;
           Object.assign(b, origin);
           launchPass(p, m, cmd.kind, cmd.icon, cmd);
-        });
+        }, (from, to, a) => !!a.pass5 && to.stun <= 0 && openOf(to) > 0.4 && laneRisk(from, to, a.pass5.kind) < 0.35);
         continue;
       }
       const Q = p.pose && p.pose.passHands;
@@ -1454,7 +1454,7 @@
   }
 
   // ---------- 1V1 钩子 ----------
-  function hPickup(pl, change, wasShot) {
+  function hPickup(pl, change, wasShot, dishLoose) {
     if (T.phase === 'inb') T.phase = 'live';
     T.ps = null; T.holdT = 0; pl.f5.hold = 0; pl.f5.dec = T.time + rr(0.3, 0.7);
     if (wasShot) {
@@ -1473,6 +1473,7 @@
       }
     }
     if (change) {
+      if (dishLoose) T.cnt.tov++;
       flipAll(); T.off = G.off; assignMarks(); defNew(false); T.trans = true; T.transT = T.time; T.cnt.poss++; T.cnt.trans++; T.pick = null; T.dbl = null; T.help = null; T.lastPass = null;
       if (!wasShot) T.cnt.steals += 0;
       if (T.hum === pl.tm) setCtl(pl, 'auto'); else autoDef();
@@ -1493,7 +1494,13 @@
     deadBall(1 - pl.tm, 'made');
     if (T.gclock <= 0 || T.endPend) endQuarter();
   }
-  function hTurnover(toId) { const p = G.players[toId]; deadBall(p ? p.tm : 1 - G.off, 'side', G.ball.x, G.ball.y); }
+  function hTurnover(toId, msg, offender) {
+    if (offender) {
+      G.stats[offender.id].tov++; T.cnt.tov++; T.cnt.viol++;
+      A5.sfx('foulWhistle');
+    }
+    const p = G.players[toId]; deadBall(p ? p.tm : 1 - G.off, 'side', G.ball.x, G.ball.y);
+  }
   function hOob(lt) {
     const p = G.players[lt]; const next = p ? 1 - p.tm : 1 - G.off;
     if (p && p.tm === G.off) { G.stats[p.id].tov++; T.cnt.tov++; }
