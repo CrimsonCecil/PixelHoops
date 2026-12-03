@@ -25,9 +25,27 @@ PROMPTS = {
 LAST_REQUEST = 0.0
 
 
-def synthesize(text, voice, cache, take, attempt=0, model=MODEL, prefix=PROMPT):
-    global LAST_REQUEST
-    if attempt < 6:
+class GeminiNoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def gemini_transport(key):
+    opener = urllib.request.build_opener(GeminiNoRedirect())
+
+    def send(model, body):
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+        request = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+        request.add_unredirected_header("x-goog-api-key", key)
+        return opener.open(request, timeout=180)
+
+    return send
+
+
+def request_parts(text, voice, cache, take, attempt, model, prefix, attempt_prompts=None):
+    if attempt_prompts and attempt in attempt_prompts:
+        prompt = attempt_prompts[attempt]
+    elif attempt < 6:
         prompt = prefix + text
     elif attempt < 12:
         prompt = "Say in Mandarin, only the following line: " + text + " "
@@ -47,26 +65,58 @@ def synthesize(text, voice, cache, take, attempt=0, model=MODEL, prefix=PROMPT):
     body = json.dumps(payload, ensure_ascii=False).encode()
     variant = str(take) if attempt == 0 else f"{take}-retry" if attempt == 1 else f"{take}-retry-{attempt}"
     digest = hashlib.sha256(model.encode() + body + variant.encode()).hexdigest()
-    raw = cache / f"{digest}.json"
+    return body, cache / f"{digest}.json"
+
+
+def cached_pcm(raw):
+    response = json.loads(raw.read_bytes())
+    candidates = response.get("candidates") or []
+    if response.get("promptFeedback", {}).get("blockReason") or any(
+            c.get("finishReason") in ("SAFETY", "PROHIBITED_CONTENT", "BLOCKLIST", "RECITATION") for c in candidates):
+        raise ValueError("Gemini declined the line")
+    if not candidates or candidates[0].get("finishReason", "STOP") != "STOP":
+        return None
+    audio = [p["inlineData"] for p in candidates[0].get("content", {}).get("parts", []) if "inlineData" in p]
+    def fixed_pcm(a):
+        fields = [v.strip().lower() for v in a.get("mimeType", "").split(";")]
+        return fields[0] == "audio/l16" and "rate=24000" in fields and not any(
+            v.startswith("channels=") and v != "channels=1" for v in fields)
+    if not audio or not all(fixed_pcm(a) for a in audio):
+        return None
+    pcm = b"".join(base64.b64decode(a["data"], validate=True) for a in audio)
+    return pcm if pcm and len(pcm) % 2 == 0 else None
+
+
+def cache_response(raw, data):
+    tmp = raw.with_suffix(".tmp-" + str(os.getpid()))
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(raw)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def synthesize(text, voice, cache, take, attempt=0, model=MODEL, prefix=PROMPT, transport=None, retry_steps=None, attempt_prompts=None):
+    global LAST_REQUEST
+    body, raw = request_parts(text, voice, cache, take, attempt, model, prefix, attempt_prompts)
     if not raw.exists():
-        request = urllib.request.Request(
-            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-            data=body, headers={"Content-Type": "application/json",
-                                "x-goog-api-key": os.environ["GEMINI_API_KEY"]},
-        )
+        send = transport or gemini_transport(os.environ["GEMINI_API_KEY"])
         for http_attempt in range(3):
             try:
                 time.sleep(max(0, 8 - (time.monotonic() - LAST_REQUEST)))
                 LAST_REQUEST = time.monotonic()
-                with urllib.request.urlopen(request, timeout=180) as response:
+                with send(model, body) as response:
                     result = response.read()
-                raw.write_bytes(result)
+                cache_response(raw, result)
                 break
             except urllib.error.HTTPError as error:
                 detail = error.read().decode()
+                if error.code == 400 and retry_steps and "model tried to generate text" in detail.lower():
+                    cache_response(raw, b'{"transportStatus":400,"reason":"non_audio","candidates":[]}')
+                    break
                 if error.code == 429 and http_attempt < 2:
                     if "per_day" in detail or "PerDay" in detail:
-                        raise RuntimeError(f"Gemini HTTP {error.code}: {detail}") from None
+                        raise RuntimeError(f"Gemini HTTP {error.code}: daily quota") from None
                     details = json.loads(detail).get("error", {}).get("details", [])
                     retry = next((d.get("retryDelay") for d in details
                                   if d.get("@type", "").endswith("RetryInfo")), None)
@@ -74,15 +124,14 @@ def synthesize(text, voice, cache, take, attempt=0, model=MODEL, prefix=PROMPT):
                         print(f"Gemini HTTP 429; retrying in {retry}", flush=True)
                         time.sleep(float(retry.rstrip("s")) + 2)
                         continue
-                raise RuntimeError(f"Gemini HTTP {error.code}: {detail}") from None
-    response = json.loads(raw.read_bytes())
-    parts = response.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-    audio = [p["inlineData"] for p in parts if "inlineData" in p]
-    if not audio or not all(a["mimeType"].startswith("audio/") for a in audio):
-        if attempt < 23:
-            return synthesize(text, voice, cache, take, attempt=attempt + 1, model=model, prefix=prefix)
-        raise ValueError(f"Gemini returned no audio: {response}")
-    return b"".join(base64.b64decode(a["data"], validate=True) for a in audio)
+                raise RuntimeError(f"Gemini HTTP {error.code}") from None
+    pcm = cached_pcm(raw)
+    if pcm is None:
+        following = next((i for i in retry_steps if i > attempt), None) if retry_steps is not None else (attempt + 1 if attempt < 23 else None)
+        if following is not None:
+            return synthesize(text, voice, cache, take, attempt=following, model=model, prefix=prefix, transport=transport, retry_steps=retry_steps, attempt_prompts=attempt_prompts)
+        raise ValueError("Gemini returned no audio after the allowed attempts")
+    return pcm
 
 
 def encode_clip(pcm, clip):

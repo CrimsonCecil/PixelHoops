@@ -25,6 +25,7 @@ for (const key of keys) {
 // 音色错配和只有系统音的条目不能进入播放索引。
 cast.voices.nash.court = { ...cast.voices.rodman.court };
 cast.voices.shead.court = { ...cast.voices.rodman.court, voice: cast.voices.shead.voice, model: 'system' };
+delete cast.voices.curry.court;   // 固定缺录场景，不依赖真实录制队列是否已轮到库里
 const heard = [], reads = [], timers = new Map(), tick = () => new Promise(setImmediate), live = () => true;
 let firstRead, now = 0;
 class AudioContext {
