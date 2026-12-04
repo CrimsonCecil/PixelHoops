@@ -1479,7 +1479,6 @@
   };
 
   const SZ = 300, OX = 150, OY = 270;
-  const FOE_LINE = '#b74760';
   const PINSTRIPES = [0.23, 0.5, 0.77];
   const FACES = { square: { w: 1, h: 1.05, r: 0.1, rb: 0.12, chin: 0 }, round: { w: 1.04, h: 1.02, r: 0.42, rb: 0.42, chin: 0 }, oval: { w: 0.9, h: 1.14, r: 0.34, rb: 0.38, chin: 0.12 },
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
@@ -1908,7 +1907,10 @@
       ctx.drawImage(sil, ox - 1, oy - 2); ctx.drawImage(sil, ox + 1, oy - 2); ctx.globalAlpha = 1;
     }
     silx.globalCompositeOperation = 'source-over'; silx.clearRect(0, 0, SZ, SZ); silx.drawImage(spr, 0, 0);
-    silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? FOE_LINE : '#15101f'; silx.fillRect(0, 0, SZ, SZ);
+    silx.globalCompositeOperation = 'source-in';
+    // 两边视角都用红队姓名的字色标记对手。
+    silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? curCol(PH.game.TEAMS[1].css) : '#15101f';
+    silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
     if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
