@@ -5,6 +5,7 @@
   const num = (n) => String(n + 1).padStart(2, '0');
   const mark = (i) => ['I', 'II', 'III', 'IV', 'V'][i];
   const colors = ['#74e7d0', '#88caff', '#ffac82', '#c6a7ff', '#ffdb76'];
+  const PACK_INK = ['#7ce8d2', '#c5a6ff', '#ffbc79'];
   const palettes = [
     ['#305364', '#df9981', '#ffc78b', '#466371', '#2d4857', '#253b49', '#456967', '#406567', '#759e90'],
     ['#385785', '#eb9b79', '#ffd486', '#557897', '#364b75', '#253c58', '#4c6e8a', '#41627c', '#8fadc3'],
@@ -13,6 +14,7 @@
     ['#293b60', '#b78567', '#ffe397', '#6b626e', '#434357', '#2d3345', '#72675e', '#555562', '#b5a078']
   ];
   let root, actions, index = 0, pack = -1, choice = null, confirmReset = false, archive = false, starting = false;
+  let revealTimer = 0;
   const data = () => PH.circuit;
   const rid = (k) => PH.game.ARCH[k];
   const result = (s, i) => s.records.find((r) => r.stage === i && r.win);
@@ -190,18 +192,20 @@
       '</h3></div><div class="cc-own-players"' + (control === null ? '' : ' role="group" aria-label="选择主控球员"') + '>' + players(t.players, false, control) +
       '</div><div class="cc-crew-controls">' + toggle + '<span class="cc-lock-label">平均总评 <b>' + average(t.players) + '</b></span></div></section>';
   }
-  function draftCard(k, i, role) {
+  function draftCard(k, i, role, reveal) {
     const a = rid(k), selected = k === choice;
     const stats = role.stats.map(([f, label]) => {
       // 传球用局内 3V3 的准度，其余用选人页的基础能力。
       const v = f === 'pac' ? Math.round(PH.game.t5.passTend({ arch: a }).accuracy * 100) : Number.isFinite(a[f]) ? Math.round(a[f] * 99) : null;
       return '<span class="' + (v == null ? '' : PH.vcl(v)) + '"><small>' + label + '</small><strong>' + (v ?? '—') + '</strong></span>';
     }).join('');
-    return '<div class="cc-draft-card"><button type="button" class="cc-card-select" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
-      (i === 0 && !choice ? ' data-cc-main' : '') + '><span class="cc-card-top"><span class="' + PH.vcl(a.ovr) + '"><b>' + a.ovr + '</b> OVR</span><small>' + esc(a.pos) + '</small></span>' +
+    const lock = reveal ? ' disabled' : '';
+    return '<div class="cc-draft-cell"><div class="cc-draft-card"><button type="button" class="cc-card-select" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
+      lock + (i === 0 && !choice && !reveal ? ' data-cc-main' : '') + '><span class="cc-card-top"><span class="' + PH.vcl(a.ovr) + '"><b>' + a.ovr + '</b> OVR</span><small>' + esc(a.pos) + '</small></span>' +
       '<span class="cc-card-art"><canvas data-draft-face="' + esc(k) + '" width="180" height="208" aria-hidden="true"></canvas></span>' +
       '<span class="cc-card-info"><b title="' + esc(a.full) + '">' + esc(a.name) + '</b><span class="cc-card-stats">' + stats + '</span></span></button>' +
-      '<button type="button" class="cc-card-detail" data-draft-detail="' + esc(k) + '" aria-label="查看' + esc(a.name) + '详情" aria-haspopup="dialog">详情 <span aria-hidden="true">↗</span></button></div>';
+      '<button type="button" class="cc-card-detail" data-draft-detail="' + esc(k) + '" aria-label="查看' + esc(a.name) + '详情" aria-haspopup="dialog"' + lock + '>详情 <span aria-hidden="true">↗</span></button></div>' +
+      (reveal ? '<div class="cc-card-back" aria-hidden="true"><span>STREET DRAFT</span>' + icon('ball') + '<b>' + num(i) + '</b></div>' : '') + '</div>';
   }
   function draftWallet(s) {
     return '<span class="cc-wallet" data-testid="circuit-wallet">' + icon('token') + '<span>街区代币</span><b>' + data().coins(s) + '</b></span>';
@@ -209,17 +213,28 @@
   function signLabel(s) {
     return '签下 ' + rid(choice).name + (s.picks.filter(Boolean).length + 1 === data().roles.length ? ' · 完成组队' : ' · 下一席') + ' →';
   }
-  function pickDialog(s) {
+  function packReveal(role) {
+    const print = '<span>STREET CIRCUIT</span><b>' + role.name + '</b>' + icon('ball') + '<small>街区选秀 / ' + num(pack) + '</small>';
+    return '<div class="cc-pack-scene" aria-hidden="true"><div class="cc-pack-floor"></div><div class="cc-packet">' +
+      '<div class="cc-packet-half cc-packet-top">' + print + '</div><div class="cc-packet-half cc-packet-bottom">' + print + '</div>' +
+      '<div class="cc-packet-coin">' + icon('token') + '</div><div class="cc-packet-rip"></div>' +
+      '<i style="--px:-115px;--py:-65px"></i><i style="--px:-63px;--py:78px"></i><i style="--px:-24px;--py:-94px"></i>' +
+      '<i style="--px:45px;--py:-81px"></i><i style="--px:90px;--py:62px"></i><i style="--px:129px;--py:-38px"></i>' +
+      '</div></div>';
+  }
+  function pickDialog(s, reveal) {
     if (pack < 0 || !s.packs[pack] || s.picks[pack]) return '';
     const role = data().roles[pack], next = s.picks.findIndex((k, i) => i > pack && !k);
-    return '<dialog id="cc-draft-dialog" class="cc-draft-dialog" aria-labelledby="cc-pick-title" aria-describedby="cc-pick-help">' +
+    return '<dialog id="cc-draft-dialog" class="cc-draft-dialog"' + (reveal ? ' data-draft-reveal' : '') + ' aria-labelledby="cc-pick-title" aria-describedby="cc-pick-help">' +
       '<div class="cc-pack-head"><div><small>第 ' + (pack + 1) + ' 席 / 共 ' + data().roles.length + ' 席</small><h2 id="cc-pick-title">' + role.name + ' · 三选一</h2></div>' +
-      '<button type="button" data-draft-close>稍后继续</button></div><div class="cc-pack-meta"><p id="cc-pick-help">' + role.note + ' · 从本包签下一人</p>' + draftWallet(s) + '</div>' +
-      '<div class="cc-card-row">' + s.packs[pack].map((k, i) => draftCard(k, i, role)).join('') + '</div>' +
+      '<button type="button" data-draft-close' + (reveal ? ' data-draft-skip data-cc-main>跳过动画' : '>稍后继续') +
+      '</button></div><div class="cc-pack-meta"><p id="cc-pick-help">' + role.note + ' · 从本包签下一人</p>' + draftWallet(s) + '</div>' +
+      '<div class="cc-pack-stage"' + (reveal ? ' style="--cc-pack-ink:' + PACK_INK[pack] + '"' : '') + '><div class="cc-card-row"' + (reveal ? ' inert' : '') + '>' +
+      s.packs[pack].map((k, i) => draftCard(k, i, role, reveal)).join('') + '</div>' + (reveal ? packReveal(role) : '') + '</div>' +
       '<div class="cc-pack-foot"><span>' + (next < 0 ? '签下后进入赛程。' : '下一席：' + data().roles[next].name + (s.packs[next] ? '' : ' · 开包用 1 枚代币')) + '</span>' +
       '<button type="button" class="primary" data-draft-sign data-testid="circuit-sign" disabled>先选一张卡</button></div></dialog>';
   }
-  function draft(s) {
+  function draft(s, reveal) {
     const C = data(), current = C.level(s), level = C.strength, first = C.nextSeat(s), st = C.scout(s, 0);
     const roles = C.roles.map((r, i) => {
       const k = s.picks[i], a = k && rid(k);
@@ -238,7 +253,7 @@
       '<button type="button" class="cc-draft-open primary" data-draft-open data-cc-main data-testid="circuit-draft-open">' +
       (s.level == null ? '开始选秀' : '继续选秀 · ' + C.roles[first].name) + '<span aria-hidden="true">→</span></button></section>' +
       '<section class="cc-map-col cc-draft-preview" aria-label="首站热身预览">' + warmup(s, 0) + '<div class="cc-field-caption"><div class="cc-court-text"><small>首站 / ' + esc(st.team) +
-      ' · ' + average(st.rivals) + ' OVR</small><h2>' + esc(st.name) + '</h2></div>' + matchRules() + '</div><div class="cc-rivals">' + players(st.rivals, true) + '</div></section></div>' + pickDialog(s);
+      ' · ' + average(st.rivals) + ' OVR</small><h2>' + esc(st.name) + '</h2></div>' + matchRules() + '</div><div class="cc-rivals">' + players(st.rivals, true) + '</div></section></div>' + pickDialog(s, reveal);
   }
   function trophy(s) {
     const team = data().team(s), misses = s.losses.reduce((a, b) => a + b, 0);
@@ -253,19 +268,36 @@
     return confirmReset ? '<div class="cc-reset-confirm" role="group" aria-label="确认重开巡回赛"><span>重新出发会清除本届阵容和战绩，并发放 3 枚新代币。</span><button data-reset-cancel>保留本届</button><button data-reset-yes data-testid="circuit-reset-yes">确认重开</button></div>' :
       '<div class="cc-reset">' + best + '<span>' + (s.stage === 5 ? '本届冠军档案' : '赛程进度') + saved + '</span><button data-reset' + (archive ? ' data-cc-main' : '') + ' data-testid="circuit-reset">' + (s.stage === 5 ? '开启新一届' : '重新组队开赛') + ' ↗</button></div>';
   }
-  function render(focus, fromPad) {
+  function finishReveal(dialog) {
+    if (!dialog?.open || !dialog.hasAttribute('data-draft-reveal')) return false;
+    clearTimeout(revealTimer);
+    const skip = dialog.querySelector('[data-draft-skip]'), pad = skip.classList.contains('pf'), row = dialog.querySelector('.cc-card-row');
+    skip.classList.remove('pf'); skip.removeAttribute('data-draft-skip'); skip.removeAttribute('data-cc-main'); skip.textContent = '稍后继续';
+    dialog.removeAttribute('data-draft-reveal'); row.inert = false;
+    dialog.querySelectorAll('.cc-pack-scene,.cc-card-back').forEach(el => el.remove());
+    row.querySelectorAll('button').forEach(b => { b.disabled = false; });
+    const first = row.querySelector('[data-draft-card]');
+    first.setAttribute('data-cc-main', '');
+    first.focus({ preventScroll: true });
+    if (pad) first.classList.add('pf');
+    return true;
+  }
+  function render(focus, fromPad, reveal = false) {
     const s = data().get(), drafting = !data().complete(s), n = drafting ? 0 : archive ? 4 : index;
+    clearTimeout(revealTimer);
     root.querySelector('dialog[open]')?.close();
     root.style.setProperty('--cc-accent', colors[n]);
     root.dataset.phase = drafting ? 'draft' : 'tour';
-    root.innerHTML = header(s) + (drafting ? draft(s) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s);
+    root.innerHTML = header(s) + (drafting ? draft(s, reveal) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s);
     postcard(root.querySelector('.cc-art'), n, data().stages[n].court);
     root.querySelectorAll('[data-face]').forEach((cv) => window.__portrait(cv, cv.dataset.face, Number(cv.dataset.side)));
     root.querySelectorAll('[data-draft-face]').forEach((cv) => PH.render.playerPreview(cv, rid(cv.dataset.draftFace), 0));
     const dialog = root.querySelector('.cc-draft-dialog');
     if (dialog) {
       dialog.showModal();
-      focus = '[data-draft-card]';
+      focus = reveal ? '[data-draft-skip]' : '[data-draft-card]';
+      // 最后一张翻正后解锁；系统关闭 CSS 动画或后台漏事件时也能退出。
+      if (reveal) revealTimer = setTimeout(() => finishReveal(dialog), 1850);
       PH.input.clearSys();
     }
     const b = focus && (dialog || root).querySelector(focus);
@@ -275,13 +307,22 @@
     }
   }
   function advanceDraft(fromPad) {
-    const C = data(), i = C.nextSeat(C.get());
+    const C = data(), s = C.get(), i = C.nextSeat(s);
     pack = i >= 0 && C.openPack(i) ? i : -1;
     choice = null;
-    render('[data-cc-main]', fromPad);
+    const reveal = pack >= 0 && !s.packs[pack] && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    render('[data-cc-main]', fromPad, reveal);
   }
   function mount(el, handlers) {
     root = el; actions = handlers;
+    const cues = { 'cc-coin-impact': 'draftCoin', 'cc-tear-top': 'draftTear', 'cc-card-face-in': 'draftTurn' };
+    root.addEventListener('animationstart', (e) => {
+      const cue = cues[e.animationName];
+      if (cue && e.target.closest('dialog[open][data-draft-reveal]')) PH.audio.play(cue);
+    });
+    root.addEventListener('animationend', (e) => {
+      if (e.animationName === 'cc-card-face-in' && e.target.matches('.cc-draft-cell:last-child .cc-draft-card')) finishReveal(e.target.closest('dialog'));
+    });
     // Esc 和手柄 B 共用菜单返回；按住回车时不跨席重复触发按钮。
     root.addEventListener('cancel', (e) => { if (e.target.id === 'cc-draft-dialog') e.preventDefault(); }, true);
     root.addEventListener('keydown', (e) => {
@@ -318,6 +359,7 @@
       else if (b.dataset.action === 'play') { if (s.stage !== index || archive || starting) return; starting = true; try { actions.start(); } finally { starting = false; } return; }
       else if (b.dataset.action === 'current') { archive = s.stage === 5; index = Math.min(s.stage, 4); focus = '[data-cc-main]'; }
       else if (b.hasAttribute('data-draft-open')) return advanceDraft(pad);
+      else if (b.hasAttribute('data-draft-skip')) return finishReveal(b.closest('dialog'));
       else if (b.hasAttribute('data-draft-close')) { pack = -1; choice = null; focus = '[data-draft-open]'; }
       else if (b.hasAttribute('data-draft-detail') && s.packs[pack]?.includes(b.dataset.draftDetail) && !s.picks[pack]) {
         PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + C.roles[pack].name, b);
@@ -349,6 +391,7 @@
     pack = -1; choice = null; confirmReset = false; render();
   }
   function back() {
+    if (finishReveal(root.querySelector('dialog[open]'))) return true;
     if (confirmReset || pack >= 0) {
       const focus = confirmReset ? '[data-reset]' : '[data-draft-open]';
       const pad = !!root.querySelector('.pf'); confirmReset = false; pack = -1; choice = null; render(focus, pad); return true;
