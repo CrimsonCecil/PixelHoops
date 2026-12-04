@@ -1417,7 +1417,7 @@
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    const torsoTurn = P.dishTwist || P.laneTwist;
+    const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist;
     if (torsoTurn) {
       const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
@@ -1812,7 +1812,7 @@
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -1825,7 +1825,7 @@
     }
     for (const g of segs) {
       if (g.head) {
-        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || 0));
+        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
@@ -1923,7 +1923,7 @@
     silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
-    if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
+    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
@@ -2711,7 +2711,7 @@
       for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, ask?.from === p.id && ask.kind);
     }
     // 晃晕冒星 / 晃倒小鸟
-    for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
+    for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && !p.pose.strip && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻和被切球不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
       for (let i = 0; i < n; i++) {
         const an = G.time * 7 + i * Math.PI * 2 / n, sx = Math.round(hp.x + Math.cos(an) * r), sy = Math.round(hp.y - hp.s * 0.32 + Math.sin(an) * r * 0.35);
@@ -2722,7 +2722,7 @@
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    if (!courtside && F.slow > 0) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
+    if (!courtside && F.slow > 0 && F.slowScale == null) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }

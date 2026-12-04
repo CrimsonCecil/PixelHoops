@@ -686,8 +686,10 @@
     ['stlPokeStun', 'def', '抢断 捅球踉跄基础时长', 1.31, 0, 2, 0.01, '秒：实际时长 = 基础 − 灵活 × 系数，不影响干净断球'],
     ['stlPokeAg', 'def', '抢断 捅球踉跄灵活系数', 0.76, 0, 1, 0.01, '秒：灵活越高，踉跄越短'],
     ['stlPokeVol', 'def', '抢断 捅球音效音量', 1, 0, 2, 0.05, '倍率：捅球拍击与亮音，0 关闭；仍受设置中的音效和总音量控制'],
-    ['stlPokeSlowT', 'def', '抢断 捅球慢动作时长', 0.5, 0, 2, 0.01, '秒：现实时间；联机和回放不触发'],
-    ['stlPokeSlowK', 'def', '抢断 捅球慢动作速度', 0.35, 0.05, 1, 0.05, '倍率：仅捅球触发的慢动作'],
+    ['stlPokeHitT', 'def', '抢断 捅球命中顿帧', 0.06, 0, 0.2, 0.01, '秒：散球脱手瞬间的停顿；联机和回放不触发'],
+    ['stlPokeShake', 'def', '抢断 捅球命中震屏', 4, 0, 12, 0.5, '像素：只在切成散球的瞬间轻震'],
+    ['stlPokeSlowT', 'def', '抢断 捅球慢动作时长', 0.22, 0, 2, 0.01, '秒：顿帧后的短慢放；联机和回放不触发'],
+    ['stlPokeSlowK', 'def', '抢断 捅球慢动作速度', 0.6, 0.05, 1, 0.05, '倍率：仅捅球触发的慢动作'],
     ['stlPokeHz', 'def', '抢断 捅球闪光频率', 3, 0, 8, 0.1, '次/秒：只影响散球提示'],
     ['stlPokeFlash', 'def', '抢断 捅球闪光强度', 0.8, 0, 1, 0.05, '透明度：0 关闭闪光，不影响比赛'],
     ['stlPokeCredT', 'def', '抢断 捅球记账窗口', 3, 0, 10, 0.1, '秒：防守方在窗口内捡球才记抢断和失误'],
@@ -6405,16 +6407,64 @@
     }
     p.pose.passHands = hands;
   }
+  // 持球切球的表现与硬直判定分开；切成散球才加强镜头节奏。
+  function pokeCue() {
+    const b = G.ball, active = !!(b.poke && b.state === 'loose' && !b.dead && G.phase === 'live');
+    return { active, gold: active, glow: active ? K.stlPokeFlash * (0.5 + 0.5 * Math.cos(G.time * Math.PI * 2 * K.stlPokeHz)) : 0 };
+  }
+  function stripReaction(p, x, y, loose) {
+    if (p.stun <= 0) return;
+    const lat = (x - p.x) * Math.sin(p.face) - (y - p.y) * Math.cos(p.face);
+    const side = Math.abs(lat) > 0.09 ? Math.sign(lat) : p.hand || 1;
+    const air = p.z > 0.06, w = loose ? 1 : 0.65, P = p.pose, arm = side > 0 ? 'aR' : 'aL';
+    p.stripReact = { t: G.time, side, air, w, kind: p.stunK };
+    p.grip = null;
+    // 命中帧先折一下拿球的手；下一帧要停住，因此直接保留当前的腿和起跳姿势。
+    P.strip = true; P.stripTwist = 0.14 * side * w;
+    P.tilt = clamp((P.tilt || 0) - 0.18 * side * w, -0.45, 0.45);
+    P.lean = clamp((P.lean || 0) - 0.12 * w, -0.42, 0.48);
+    const bend = P[arm + 'e'] || 0;
+    P[arm + 'e'] = Math.max(bend, Math.min(1.85, Math.max(bend, 0.50) + 0.40 * w));
+    P[arm + 'q'] = lerp(P[arm + 'q'] || 0, 0.33, 0.35 * w);
+  }
+  function stripPose(p, q) {
+    const e = Math.max(0, G.time - q.t), air = sm(clamp(p.z / 0.24, 0, 1)), s = q.side;
+    const end = sm(clamp(p.stun / 0.18, 0, 1)), weight = q.w * end;
+    const recoil = weight * (0.6 + 0.4 * sm(clamp(e / 0.06, 0, 1))) * (1 - sm(clamp((e - 0.065) / 0.14, 0, 1)));
+    const brace = weight * sm(clamp((e - 0.07) / 0.13, 0, 1)) * (1 - sm(clamp((e - 0.25) / 0.30, 0, 1)));
+    const land = q.air ? brace * (1 - air) : 0, near = s > 0 ? 'r' : 'l', far = s > 0 ? 'l' : 'r';
+    const hand = s > 0 ? 'aR' : 'aL', other = s > 0 ? 'aL' : 'aR', turn = s * (0.32 * recoil - 0.13 * brace);
+    const dx = G.ball.x - p.x, dy = G.ball.y - p.y, f = Math.atan2(dy, dx) - p.face - turn;
+    const look = Math.hypot(dx, dy) > 0.16 ? Math.atan2(Math.sin(f), Math.cos(f)) : -s * 0.4;
+    return { lean: 0.10 - 0.30 * recoil + 0.27 * brace, tilt: s * (0.10 * brace - 0.29 * recoil), stripTwist: turn,
+      stripLook: clamp(look, -0.7, 0.7) * weight * sm(clamp(e / 0.14, 0, 1)),
+      [near + 'A']: 0.18 + 0.25 * recoil * air + 0.32 * brace,
+      [near + 'B']: 0.32 + 0.60 * brace + 0.25 * land, [near + 'S']: 0.12 + 0.20 * brace,
+      [far + 'A']: 0.20 + 0.16 * recoil + 0.15 * brace,
+      [far + 'B']: 0.34 + 0.35 * brace + 0.32 * land, [far + 'S']: 0.13 + 0.16 * brace,
+      [hand + 'p']: 0.33 + 0.48 * recoil + 0.25 * brace, [hand + 'q']: 0.24 + 0.14 * brace, [hand + 'e']: 0.60 + 0.87 * recoil,
+      [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
+  }
+  function pokeImpact(x, y, z, a) {
+    // 球边一点短火花，沿出球方向散开；不碰比赛用的随机数。
+    for (let i = 0; i < 8; i++) {
+      const f = a + (i - 3.5) * 0.42, c = Math.cos(f), s = Math.sin(f), r = 0.14 + (i % 3) * 0.045, v = 1 + (i % 3) * 0.26;
+      part(x + c * r, y + s * r, z + (i % 2 ? 0.12 : -0.04), c * v, s * v, 0.35 + (i % 3) * 0.34, i % 2 ? '#fff9de' : '#ffd34e', 0.15, 5, i % 2 ? 2 : 1);
+    }
+    shake(K.stlPokeShake);
+    if (PH.game.isOnline?.() || G.replay) return;
+    const F = G.fx;
+    F.hit = Math.max(F.hit, K.stlPokeHitT);
+    if (K.stlPokeSlowT > 0 && (F.slow <= 0 || F.slowScale != null)) {
+      F.slow = Math.max(F.slow, K.stlPokeSlowT); F.slowScale = K.stlPokeSlowK; F.slowC = 0;
+    }
+  }
   // 飞身扑球（参考 2K 的 Hustle / Dive for loose ball）：散球时按抢断键，朝球扑出去。
   // 拼劲（速度/爆发/篮板/抢断）决定扑多远、多快；体重大的人扑得短、起来慢；扑空要趴在地上一会儿
   function hustle(p) { return clamp(0.55 * (K.huSpd * p.r.spd + K.huAcc * p.r.acc + K.huReb * (p.r.oreb + p.r.dreb) / 2 + K.huStl * p.r.stl + K.huVrt * p.r.vert) + 0.45 * ((p.r.hus || 0.85) - 0.1), 0, 1); }
   const DIVE_RANGE = ['', 'dvRBronze', 'dvRSilver', 'dvRGold', 'dvRHof'];
   function diveR(p, tier) { return clamp(K[DIVE_RANGE[tier]] + 1.5 * (K.dvRH * hustle(p) - K.dvRHv * heavy(p) - K.dvRFat * fat(p)) + K.dvRSp * (p.r.spd - 0.7), K.dvRMin, K.dvRMax); }
   const diving = (p) => !!(p.action && p.action.type === 'dive' && p.action.t - p.action.pre < p.action.air + p.action.slide);
-  function pokeCue() {
-    const b = G.ball, active = !!(b.poke && b.state === 'loose' && !b.dead && G.phase === 'live');
-    return { active, gold: active, glow: active ? K.stlPokeFlash * (0.5 + 0.5 * Math.cos(G.time * Math.PI * 2 * K.stlPokeHz)) : 0 };
-  }
   const diveXDown = (inp) => !!(inp.k3?.X ?? inp.xDown);
   function startDive(pl, inp) {
     const tier = btier(pl, 'hustle'); if (!tier) return false;
@@ -6811,6 +6861,7 @@
             df.stun = df.stunT0 = clean ? K.stlStun : Math.max(0, K.stlPokeStun - K.stlPokeAg * agil(df));
             a.T = K.stlRecT;
             if (clean) {
+              stripReaction(df, bx, by, false);
               playLoss(df);
               looseBall({ x: bx, y: by, z: 0.6 }, ux * K.stlBallV + rr(-K.stlBallR, K.stlBallR), uy * K.stlBallV + rr(-K.stlBallR, K.stlBallR), K.stlBallZ, pl.id);
               G.ball.noPick = K.stlNoPick; G.stats[pl.id].stl++; G.stats[df.id].tov++; spop(pl, 'stl'); vo(pl, 'steal', 'pri'); vic(df, 'stolen');
@@ -6820,9 +6871,8 @@
               const an = Math.atan2(-uy, -ux) + rr(-K.stlPokeA, K.stlPokeA) * Math.PI / 180, v = Math.max(0, K.stlPokeV + rr(-K.stlPokeVR, K.stlPokeVR)), z = G.ball.z;
               looseBall({ x: bx, y: by, z }, Math.cos(an) * v, Math.sin(an) * v, K.stlPokeZ, pl.id);
               G.ball.noPick = K.stlPokeNP; G.ball.poke = { by: pl.id, from: df.id, t: G.time };
-              if (!(PH.game.isOnline && PH.game.isOnline()) && !G.replay && K.stlPokeSlowT > 0) {
-                G.fx.slow = Math.max(G.fx.slow, K.stlPokeSlowT); G.fx.slowScale = K.stlPokeSlowK; G.fx.slowC = 0;
-              }
+              stripReaction(df, bx, by, true);
+              pokeImpact(bx, by, z, an);
               sfx('poke');
               float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
             }
@@ -7076,6 +7126,9 @@
     inp = rightStickInput(pl, inp);
     inp = postRightStickInput(pl, inp, rsRaw);
     { if (pl.knock) { pl.knockT += dt; if (pl.knockT >= pl.knockD) { pl.knock = null; pl.knockT = 0; pl.knockD = 0; pl.knockUp = 0; } } const s0 = pl.stun; pl.stun = Math.max(0, pl.stun - dt); if (s0 > 0 && pl.stun <= 0) pl.recT = G.time + lerp(K.akRecLo, K.akRecHi, agil(pl)) + K.akRecHv * heavy(pl); }
+    if (pl.stripReact && (pl.stun <= 0 || pl.hasBall || pl.stunK !== pl.stripReact.kind || G.phase !== 'live')) {
+      pl.stripReact = null; delete pl.pose.strip; delete pl.pose.stripTwist; delete pl.pose.stripLook;
+    }
     pl.cd = Math.max(0, pl.cd - dt); pl.boost = Math.max(0, pl.boost - dt); pl.flash = Math.max(0, pl.flash - dt);
     const IB = ibOn(pl), raw = inp, moveAtStart = pl.action;
     if (pl.action && (pl.action.hesiHold || pl.action.kind === 'uu') && (!pl.hasBall || G.phase !== 'live' || G.ball.dead || pl.stun > 0)) pl.action = null;
@@ -7785,6 +7838,7 @@
         }
       }
     }
+    else if (an === 'stun' && pl.stripReact) set(stripPose(pl, pl.stripReact));
     else if (an === 'stun' && pl.stunK === 'fall') {
       // 晃倒：先往后仰失去平衡，再一屁股坐地，最后撑地起身
       const e = pl.stunT0 - pl.stun, left = pl.stun;
@@ -10291,6 +10345,8 @@
     stlPokeStun: ['捅球 踉跄基础时间', '越大被捅球的持球人恢复越慢；秒'],
     stlPokeAg: ['捅球 灵活恢复减免', '越大灵活者被捅球后恢复越快；秒'],
     stlPokeVol: ['捅球 音效音量倍数', '越大捅球拍击与亮音越响；0 = 静音，仍受全局音量控制'],
+    stlPokeHitT: ['捅球 命中顿帧时间', '越大散球刚脱手时停得越久；联机不顿帧，0 = 关闭'],
+    stlPokeShake: ['捅球 命中震屏幅度', '越大切成散球时画面轻震越明显；像素，0 = 关闭'],
     stlPokeSlowT: ['捅球 慢动作时间', '越大捅球慢动作持续越久；现实秒数，联机与回放不触发'],
     stlPokeSlowK: ['捅球 慢动作速度倍数', '越大捅球慢动作播放越快；1 = 正常速度'],
     stlPokeHz: ['捅球 提示闪光频率', '越大散球提示闪得越快；次/秒'],
