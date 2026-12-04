@@ -127,6 +127,15 @@ h2 { font-size: var(--fs-lg); font-weight: normal; color: var(--gold); margin-bo
 .seg button { flex: 1; padding: calc(var(--u) * 2) calc(var(--u) * 1); margin-left: calc(var(--u) * -1); white-space: nowrap; }
 .seg button:first-child { margin-left: 0; }
 .seg button.on { background: var(--blue); color: #06162e; box-shadow: inset 0 calc(var(--u) * -1) 0 #2459b8, inset 0 calc(var(--u) * 1) 0 #a8d4ff; position: relative; }
+.t3-control-bar { display:flex; align-items:center; gap:6px; }
+.t3-control-switch { display:inline-flex; flex:none; gap:2px; padding:2px; border:1px solid #4d6878; background:#101e28; }
+#menu .t3-control-switch > button, #menu button.t3-control-side {
+  min-height:34px; padding:5px 12px; border:1px solid transparent; box-shadow:none;
+  background:#233947; color:#c5d5dd; white-space:nowrap; font:clamp(12px,.87vw,18px)/1.2 var(--font);
+}
+#menu .t3-control-switch > button[aria-pressed=true] { background:#f9d17a; color:#17232b; }
+#menu button.t3-control-side { border-color:#4d6878; }
+#menu .t3-control-switch > button:is(:hover,:focus-visible,.pf), #menu button.t3-control-side:is(:hover,:focus-visible,.pf) { border-color:#f9d17a; }
 .desc { font-size: var(--fs-xs); color: var(--text); min-height: 2.6em; line-height: 1.3; margin: calc(var(--u) * 3) 0; }
 .foot { font-size: var(--fs-xs); color: var(--muted); line-height: 1.35; margin-top: calc(var(--u) * 5); }
 .actions { display: flex; gap: calc(var(--u) * 4); margin-top: calc(var(--u) * 4); }

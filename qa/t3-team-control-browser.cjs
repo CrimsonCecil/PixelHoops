@@ -1,0 +1,176 @@
+// 单机 3V3 的选人、传接球换控、防守切人和按键交接；在本地浏览器跑真实界面及比赛。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
+
+(async () => {
+  const { startServer } = await import('../tencent/server.mjs');
+  const server = await startServer({ port: 0, host: '127.0.0.1', dbFile: ':memory:', staticDir: path.resolve(__dirname, '..'),
+    selfApi: true, turnSecret: '', turnHost: '' });
+  const origin = 'http://127.0.0.1:' + server.port, errors = [];
+  let browser;
+  try {
+    browser = await chromium.launch({ headless: true,
+      ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await context.addInitScript(() => {
+      localStorage.setItem('ph_autofs', 'off');
+      const pad = window.qaPad = { id: 'QA Xbox', mapping: 'standard', index: 0, connected: false,
+        axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })) };
+      Object.defineProperty(navigator, 'getGamepads', { value: () => pad.connected ? [pad] : [] });
+    });
+    const page = await context.newPage();
+    page.on('pageerror', e => errors.push(e.message));
+    const visit = async (query) => {
+      await page.goto(origin + '/' + query);
+      await page.locator('#front-circuit').waitFor({ state: 'attached' });
+      await step(page);
+    };
+    const mode = (name) => page.locator('[data-control3="' + name + '"]:visible');
+    const finishIntro = async () => {
+      await page.evaluate(() => { if (PH.game.G.intro) PH.game.introEnd(); });
+      await step(page, 1040);
+      assert.equal((await state(page)).phase, 'live');
+    };
+    const start = async (id = 'btn-start') => { await page.getByTestId(id).click(); await finishIntro(); };
+    const save = () => page.evaluate(() => localStorage.getItem(PH.circuit.storageKey));
+
+    await visit('?mode=street-circuit');
+    await page.getByTestId('circuit-draft-open').click();
+    for (let i = 0; i < 3; i++) {
+      await page.locator('dialog[open] [data-draft-card]').first().click();
+      await page.getByTestId('circuit-sign').click();
+    }
+    const circuitSave = await save();
+    await page.locator('[data-cc-player="2"]').click();
+    assert.equal(await page.locator('[data-cc-player="2"]').getAttribute('aria-pressed'), 'true');
+    assert.equal(await save(), circuitSave, '选主控不写赛程存档');
+    await shot(page, 'circuit-role');
+    await start('circuit-go');
+    let s = await state(page);
+    assert.deepEqual([s.human, s.ring, s.holder], [[2], [2], 2]);
+    assert.match(await page.locator('#pc0').textContent(), new RegExp(s.name));
+    await shot(page, 'circuit-role-game');
+    await page.keyboard.down('d'); await step(page, 200); await page.keyboard.up('d');
+    assert.equal(await page.evaluate(() => {
+      const e = PH.game.G.tape.inputs.at(-1);
+      return e.player === 2 && e.left[0] === 1;
+    }), true, '输入实际派给选中的内线');
+    await page.keyboard.press('Escape');
+    await start('btn-restart');
+    assert.deepEqual((await state(page)).human, [2], '本关重开保留主控');
+
+    await visit('?mode=street-circuit');
+    assert.equal(await page.locator('[data-cc-player="2"]').getAttribute('aria-pressed'), 'true');
+    const beforeMode = await save();
+    await mode('team').click();
+    assert.equal(await page.locator('[data-cc-player]').count(), 0, '全队不要求配置主控');
+    assert.equal(await save(), beforeMode, '模式偏好不写赛程存档');
+    await shot(page, 'circuit-team');
+    await start('circuit-go');
+    s = await state(page);
+    assert.deepEqual(s.ring, s.human);
+    assert.deepEqual(s.ring, [s.holder]);
+
+    await visit('?menu=t3');
+    assert.equal(await mode('team').getAttribute('aria-pressed'), 'true');
+    assert.equal(await page.locator('.lobby3-role:visible').count(), 0);
+    await shot(page, 'local-team');
+    await start();
+    const from = (await state(page)).holder;
+    await shot(page, 'pass-before');
+    await page.evaluate(() => PH.game.seed(17));
+    await page.keyboard.down('k');
+    await step(page, 1080);
+    s = await state(page);
+    assert.notEqual(s.holder, from);
+    assert.deepEqual([s.human, s.ring, s.off, s.passes], [[s.holder], [s.holder], 0, [[from, s.holder]]], '接球切人；按住传球不会再传');
+    assert.match(await page.locator('#pc0').textContent(), new RegExp(s.name));
+    const tape = await page.evaluate(() => PH.game.G.tape);
+    assert.deepEqual([...new Set(tape.inputs.map(e => e.seat))], [tape.meta.localSeat]);
+    assert.equal(tape.inputs[tape.passes[0].input].player, from);
+    assert.equal(tape.inputs.at(-1).player, s.holder);
+    await page.keyboard.up('k');
+    await shot(page, 'pass-after');
+
+    await visit('?menu=t3');
+    await page.locator('#ma-t3-side').click();
+    await mode('role').click();
+    assert.equal(await page.locator('#role3-0').getAttribute('aria-pressed'), 'true', '换边后单人主控还在原位');
+    await mode('team').click();
+    assert.match(await page.locator('#ma-t3-side').textContent(), /红队/);
+    await start();
+    const defenders = [(await state(page)).ring[0]];
+    await page.keyboard.down('d');
+    await page.keyboard.down('k');
+    await step(page, 100);
+    defenders.push((await state(page)).ring[0]);
+    assert.equal(await page.evaluate(() => PH.game.G.tape.inputs.at(-1).left[0]), 1, '切人时保留移动');
+    await step(page, 120);
+    assert.deepEqual((await state(page)).ring, [defenders[1]], '按住不连续切人');
+    await page.keyboard.up('d');
+    await page.keyboard.up('k'); await step(page);
+    await page.evaluate(() => { qaPad.connected = true; qaPad.buttons[0].pressed = true; });
+    await step(page);
+    defenders.push((await state(page)).ring[0]);
+    assert.deepEqual(defenders.slice().sort(), [3, 4, 5], '键盘 K、手柄 A 都能切到同队的另一人');
+    assert.deepEqual((await state(page)).human, [defenders[2]]);
+    await page.evaluate(() => { qaPad.connected = false; });
+
+    // 让当前防守人捡到活球，验证同一名球员从防守切到进攻也要松开共用键。
+    await page.keyboard.down('j');
+    await step(page);
+    await page.evaluate(() => {
+      const G = PH.game.G, p = G.players.find(q => q.ring);
+      Object.assign(p, { x: 6.9, y: 8.8, z: 0, vx: 0, vy: 0, action: null, stun: 0 });
+      PH.game.t5.looseBall({ x: p.x, y: p.y, z: 0.6 }, 0, 0, 0, G.ball.lastTouch);
+      G.ball.noPick = 0;
+    });
+    await step(page, 300);
+    s = await state(page);
+    assert.deepEqual([s.human, s.ring, s.off, s.holder], [[defenders[2]], [defenders[2]], 1, defenders[2]]);
+    assert.ok(!s.action, '按着抢断键拿球不会误投');
+    await page.keyboard.up('j'); await step(page);
+    await page.keyboard.down('j'); await step(page);
+    s = await state(page);
+    assert.ok(['shot', 'layup'].includes(s.action), '松开再按可以立即出手');
+    await page.keyboard.up('j');
+
+    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    mobile.on('pageerror', e => errors.push(e.message));
+    await mobile.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await mobile.addInitScript(() => { localStorage.setItem('ph_autofs', 'off'); localStorage.setItem('ph_control3', 'team'); });
+    await mobile.goto(origin + '/?menu=t3');
+    await mobile.locator('#ma-t3-side').tap();
+    await mobile.getByTestId('btn-start').tap();
+    await mobile.evaluate(() => PH.game.introEnd());
+    await step(mobile, 1040);
+    const touch = mobile.locator('#tbpass'), before = await state(mobile);
+    assert.equal(await touch.textContent(), '切人');
+    await touch.dispatchEvent('touchstart');
+    await step(mobile);
+    await touch.dispatchEvent('touchend');
+    assert.notDeepEqual((await state(mobile)).ring, before.ring, '触屏切人按钮跟手柄行为一致');
+    await shot(mobile, 'touch-defense');
+    assert.deepEqual(errors, []);
+    console.log('PASS: 街区之王第三位主控、重开与存档；全队直接开赛、接球换控、录像跟人、键盘/手柄/触屏防守切人、持键隔离。');
+  } finally { await browser?.close(); await server.close(); }
+})().catch(e => { console.error(e); process.exitCode = 1; });
+
+function step(page, ms = 17) { return page.evaluate(ms => window.advanceTime(ms), ms); }
+function state(page) {
+  return page.evaluate(() => {
+    const G = PH.game.G, local = G.players.find(p => p.ring);
+    return { holder: G.ball.holder, off: G.off, phase: G.phase, name: local?.arch.name, action: local?.action?.type,
+      ring: G.players.filter(p => p.ring).map(p => p.id), human: G.players.filter(p => p.ctrl !== 'cpu').map(p => p.id),
+      passes: G.tape?.passes.map(p => [p.from, p.to]) };
+  });
+}
+async function shot(page, name) {
+  const dir = process.env.PH_CONTROL_SHOTS;
+  if (!dir) return;
+  fs.mkdirSync(dir, { recursive: true });
+  await page.screenshot({ path: path.join(dir, name + '.png') });
+}
