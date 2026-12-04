@@ -62,10 +62,10 @@ for (const mode of ['2p', 't3', 't5']) {
   const on = impact(mode, options), off = impact(mode, { ...options, extra: OFF });
   assert.deepEqual(on.initial, off.initial, `${mode}: no extra hard stun, force decision, protection or stamina loss`);
   assert(on.b && on.b.force > 0.7 && !on.lbrace, 'high energy, small lead: only the bracing response was added to the winner');
-  const small = impact(mode, { ...options, extra: { l1_bdBraceDist: 0.1 } });
-  assert(on.dist - off.dist > 0.85 && on.dist - off.dist < 0.95, 'strong sample now gives up about 0.9 m');
-  near(on.dist - off.dist, 10 * (small.dist - off.dist), 'release displacement is exactly ten times the draft');
-  near(on.b.dur, small.b.dur, 'recovery duration is unchanged');
+  const live = impact(mode, { ...options, extra: { l1_bdBraceDist: 1 } });
+  assert(on.dist - off.dist > 1.7 && on.dist - off.dist < 1.9, 'strong sample now gives up about 1.8 m');
+  near(on.dist - off.dist, 2 * (live.dist - off.dist), 'trial displacement is double the live value');
+  near(on.b.dur, live.b.dur, 'recovery duration is unchanged');
   near(on.dist - off.dist, on.b.dist, 'one contact spends only its own give');
   assert(on.minLean < off.minLean - 0.06, 'winner visibly shifts away even when standing square');
   assert(on.arms?.every(Number.isFinite), 'added presentation produces a finite live rig');
@@ -73,6 +73,33 @@ for (const mode of ['2p', 't3', 't5']) {
   near(mirror.dist, on.dist, 'contact normal is symmetric');
   console.log(`${mode}: winner yields ${((on.dist - off.dist) * 100).toFixed(1)} cm, then recovers without stun`);
 }
+
+function secondImpact(delay, extra) {
+  setup('t3', extra);
+  const [holder, a, b, d, e] = G.players;
+  // 两组都无球，单独检查全场冲撞间隔；不会被低速顶回或第一组球员的个人保护遮住。
+  function rush(p, q) {
+    Object.assign(p, { x: 0, y: 7 });
+    Object.assign(q, { x: K.bdR + 0.012, y: 7, vx: -5 });
+    frame();
+  }
+  assert(holder.hasBall);
+  rush(a, d);
+  const first = G.bumpT;
+  assert(first === G.time && a.stun > 0 && d.stun > 0);
+  a.off = d.off = true;
+  G.time = first + delay - DT;
+  Object.assign(G.fx, { hit: 0, slow: 0 });
+  rush(b, e);
+  near(Math.hypot(b.x - e.x, b.y - e.y), K.bdR, 'bodies are still solid during the cooldown');
+  return { triggered: G.bumpT > first, stun: b.stun, cooldown: K.bdCd };
+}
+assert(secondImpact(0.60, { l1_bdCd: 0.45 }).triggered, 'previous value would admit the second impact at 0.60 s');
+const cooldown = secondImpact(0.88);
+near(cooldown.cooldown, 0.90, 'new cooldown value');
+assert(!cooldown.triggered && cooldown.stun === 0, 'no new bump before the longer cooldown expires');
+assert(secondImpact(0.92).triggered, 'real impact triggers again after cooldown');
+console.log('PASS: a second off-ball pair is still solid at 0.88 s and can collide at 0.92 s.');
 
 {
   const options = { speed: 6.1, ratio: 1.16 };

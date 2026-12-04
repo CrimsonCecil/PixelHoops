@@ -59,9 +59,10 @@ for (const [label, cfg] of [['default', {}], ...(c1 ? [['C1', c1]] : [])]) {
     assert.equal(d.bodyGuardUntil, 0, 'winner has no new protection');
     const expires = p.bodyGuardUntil, stamp = G.bumpT;
     assert(expires - stamp >= 0.85 && expires - stamp <= 1.2, 'guard is roughly one second long');
-    waitTo(expires - 0.12);
+    waitTo(expires - 2 * dt);
     assert.equal(p.stun, 0, 'the first hit has already worn off');
-    assert(G.time - G.bumpT > K.bdCd, 'the old match-wide cooldown is over');
+    assert(G.time - G.bumpT > K.bdCd, 'the match-wide cooldown is over');
+    assert(G.time + dt < expires, 'probe still occurs inside personal protection');
     rush(p, other, -1); // 3V3、5V5 换另一个防守人来撞。
     tick();
     assert.equal(G.bumpT, stamp, 'protected contact does not consume the match-wide collision cooldown');
@@ -82,7 +83,7 @@ for (const [label, cfg] of [['default', {}], ...(c1 ? [['C1', c1]] : [])]) {
   const [p, d, other, third] = setup('t3');
   rush(p, d);
   tick();
-  waitTo(p.bodyGuardUntil - 0.12);
+  waitTo(p.bodyGuardUntil - 2 * dt);
   const stamp = G.bumpT, teammate = G.players[1];
   rush(p, other);
   rush(teammate, third, 1, 9);
