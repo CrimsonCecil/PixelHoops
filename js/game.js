@@ -988,6 +988,7 @@
     ['smGreenClose', 'shot', '近筐空位完美 免持球惩罚距离', 3, 0, 5, 0.1, '米：此距离内完美出手且干扰低于20%，不扣持球跳投的5%命中；其他跳投不变'],
     ['sm30', 'shot', '三分 基础命中', 0.12, 0, 1, 0.01, '概率：三分命中 = 基础 + 三分 × 系数 − 超远惩罚'],
     ['sm3R', 'shot', '三分 能力系数', 0.34, 0, 1, 0.01, '概率'],
+    ['t3Clean3Bonus', 'shot', '3V3 三分 空位定点近绿补偿', 0.08, 0, 0.15, 0.01, '概率：正常射程内、站稳且松手接近绿区时，按三分能力与空位程度提高普通出手命中；不扩大绿区'],
     ['smDeep', 'shot', '超远三分 起算距离', 7.6, 6.7, 10, 0.05, '米：超出这个（+ 无限射程徽章）每米扣命中'],
     ['smDeepK', 'shot', '超远三分 每米惩罚', 0.2, 0, 0.5, 0.01, '概率/米'],
     ['smDeepGW', 'shot', '超远三分 绿区每米缩减', 0.28, 0, 1, 0.01, '比例/米：超过起算距离后缩小绿区'],
@@ -4089,6 +4090,15 @@
   // 严重干扰的影响程度：进攻稳定性（投篮头脑）越高受影响越小
   function hvyRes(pl) { return clamp(1 - K.smHvyIQ * clamp(((pl.r.ocon || 0.65) - 0.6) / 0.35, 0, 1), 0, 1); }
   function hvyAmt(c) { return c >= 0.5 ? 0.5 + 0.5 * clamp((c - 0.5) / 0.5, 0, 1) : 0; }
+  function cleanThreeBonus(pl, a, ae, gw, c, d, stamF) {
+    if (!a.setThree3 || a.ky || a.softSkill || a.uu || a.shootingFoul || !(K.t3Clean3Bonus > 0) || ae >= gw + 0.20 || c >= 0.20) return 0;
+    const range = clamp((deepStart(pl) - d) / 0.20, 0, 1), skill = clamp((pl.r.three - 0.68) / 0.24, 0, 1);
+    if (!range || !skill) return 0;
+    // 一样要看补防；对位人放空时，旁边扑过来的人也会吃掉这点容错。
+    for (const q of G.players) if (!q.off && q.tm !== pl.tm) c = Math.max(c, contestOf(pl, q, 'shot'));
+    const space = clamp(1 - c / 0.20, 0, 1), timing = 1 - (ae - gw) / 0.20;
+    return K.t3Clean3Bonus * skill * range * space * timing * stamF;
+  }
   function releaseShot(pl, e, kind) {
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
@@ -4173,6 +4183,8 @@
       const delta = !cs && !hasB(pl, 'pullup') && !(green && c < 0.2 && d <= K.smGreenClose) ? -0.05 : 0;
       prob += delta * Math.min(1, prob / 0.5);
       info.shotStyle = cs ? 'catch' : 'pullup'; info.styleDelta = delta;
+      const bonus = green ? 0 : cleanThreeBonus(pl, a, ae, gw, c, d, stamF);
+      if (bonus > 0) { prob += bonus; info.cleanThreeBonus = bonus; }
     }
     const uu = a.uu, ud = nearestDefender(pl);
     info.uuBonus = uu && ud && ud.id === uu.def && (ud.z > 0.05 || G.time <= uu.bitUntil) ? K.uuBonus * uuQuality(pl) : 0;
@@ -4942,7 +4954,9 @@
     if (softSkill === 'rip') v = 'pullup';
     const V = signature ? Object.assign({}, SV.drophook, { name: postS.name, g: SV.drophook.g * 1.10 })
       : softSkill ? Object.assign({}, SV[v], { back: 0, lat: 0 }) : SV[v];
-    const relo = v === 'set' && q.l <= 0.35 && rayReady(pl), baseF = formOf(pl);
+    const cs = !manualDrift && catchShot(pl);
+    const catchFeint = G.mode === 't3' && cs && pl.ctrl === 'cpu' && pl.ai.fakeNext && !pl.post && !follow;
+    const relo = !catchFeint && v === 'set' && q.l <= 0.35 && rayReady(pl), baseF = formOf(pl);
     const three = !V.hook && !signature && isThree(pl.x, pl.y);
     const F = softSkill ? Object.assign({}, formOf(pl), { lean: 0, kick: 0,
       setP: Math.min(3.05, formOf(pl).setP + (softSkill === 'tmac' ? K.lgTmacHeight : 0)),
@@ -4957,11 +4971,12 @@
       a.jumpVX = aim.x * sp; a.jumpVY = aim.y * sp;
     }
     a.postOrigin = !!(pl.post || follow);
+    a.setThree3 = G.mode === 't3' && three && v === 'set' && !a.postOrigin && pl.speed <= 2;
     a.postButton = a.postOrigin && !inp.rsHold;
     a.postFollow = follow ? Object.assign({}, follow) : null;
     if (signature) a.postSignature = true;
     a.fakeSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
-    a.catchShot = !manualDrift && catchShot(pl);
+    a.catchShot = cs;
     if (softSkill) { a.skill = softSkill; a.softSkill = true; if (softSkill === 'tmac') a.rise = tmacRise(pl, df); }
     if (V.post) a.postSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : postSide || 1;
     if (pl.post || follow) pl.postMove = null;
@@ -4990,7 +5005,8 @@
         moveDefense(pl, kind === 'Front' ? 'postdrop' : 'postspin', a.stride.dx, a.stride.dy, { PS, MT: T });
       }
     }
-    if (G.mode === 't3' && a.catchShot && !V.hook) {
+    // 假投按真实的按键时长收球；别用接球快投的提前量把这下松手算成出手。
+    if (G.mode === 't3' && a.catchShot && !V.hook && !catchFeint) {
       if (G.time - pl.passCatchT <= 0.5) {
         const { q, ready, t } = catchPrep3(pl, df);
         a.t += t;
