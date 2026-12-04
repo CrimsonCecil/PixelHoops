@@ -18,6 +18,7 @@ function client(mode, role) {
   return {
     game, G: game.G,
     ask: () => plain(T3.pickAskFor(game.G)),
+    call: () => plain(T3.teamAskFor(game.G, ctx.localSlot)),
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
     settle: () => vm.runInContext('applyGuestInterp(1000)', ctx),
     receive: state => { ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
@@ -59,15 +60,18 @@ for (const mode of ['duel', 't3']) {
     assert.equal(guest.G.hzV, null, 'empty or invalid hot-zone descriptors are safe');
   }
   if (mode === 't3') {
-    Object.assign(host.G, { time: 10.2, phase: 'live', off: 0, needClear: false, pickAsk: { from: 1, to: 2, at: 10, kind: 'pop' } });
+    Object.assign(host.G, { time: 10.2, phase: 'live', off: 0, needClear: false, pickAsk: { from: 1, to: 2, at: 10, kind: 'pop' },
+      teamAsk: { from: 1, to: 2, at: 10, kind: 'pop' } });
     Object.assign(host.G.ball, { state: 'held', holder: 2 });
     Object.assign(host.G.players[1], { callT: 10, hasBall: false, stun: 0 });
     guest.receive(host.snapshot()); guest.settle();
     assert.equal(host.ask(), null, '场上的其他真人不收到这句战术提示');
     assert.deepEqual(guest.ask(), host.G.pickAsk, '持球访客能消费房主的接应提示');
+    assert.deepEqual(guest.call(), host.G.teamAsk, '访客快照保留独立的语音事件');
     host.G.time += .13; host.G.ball.state = 'pass'; host.G.ball.holder = -1;
     guest.receive(host.snapshot()); guest.settle();
     assert.equal(guest.ask(), null, '球传走后访客提示也会消失');
+    assert.equal(guest.call(), null, '晚到的语音事件不在下次拿球时补播');
   }
   guest.receive(null); guest.receive({ players: [] });
   host.G.hzV = { z: host.game.HZ[0], l: 1, get cells() { throw Error('geometry traversed'); } };
