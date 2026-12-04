@@ -1,13 +1,15 @@
 // 真传球到手后复位到指定攻防站位；只观察实际输入产生的起手、出球、掩护和向篮筐推进。--root 可对比旧代码。
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
-const scenes = ['open', 'front', 'help', 'zion', 'rim', 'swing', 'screen', 'lowIQ', 'highIQ', 'late', 'noClock', 'cleared', 'human', 'manual'];
+const scenes = ['open', 'front', 'help', 'race-fast', 'race-slow', 'race-cover', 'race-call', 'zion', 'rim', 'swing', 'screen', 'lowIQ', 'highIQ', 'late', 'noClock', 'cleared', 'human', 'manual'];
 
 function stage(PH, scene, seed) {
   const gm = PH.game, A = gm.t5, G = gm.G, T3 = PH.T3, T = T3.T, dt = 1 / 60;
-  const star = ['zion', 'rim'].includes(scene) ? 'zion' : ['swing', 'screen'].includes(scene) ? 'nash' : 'curry';
+  const race = scene.startsWith('race-');
+  const star = race ? scene === 'race-slow' ? 'turner' : 'rallen' : ['zion', 'rim'].includes(scene) ? 'zion' : ['swing', 'screen'].includes(scene) ? 'nash' : 'curry';
   const manual = scene === 'human' || scene === 'manual';
   T3.stop(); gm.seed(seed * 7919 + 13);
-  T3.start({ slots: ['jerome', star, scene === 'screen' ? 'shaq' : 'klay', 'kawhi', 'wemby', 'dort'].map((arch, i) => ({ arch, role: i === 1 && !manual || i === 2 && scene === 'screen' ? 'cpu' : 'human' })), target: 21, clock: scene === 'noClock' ? 0 : 24, replay: false, local: 0 });
+  const roster = race ? ['ginobili', star, 'embiid', 'fox', 'turner', 'rip'] : ['jerome', star, scene === 'screen' ? 'shaq' : 'klay', 'kawhi', 'wemby', 'dort'];
+  T3.start({ slots: roster.map((arch, i) => ({ arch, role: i === 1 && !manual || i === 2 && scene === 'screen' ? 'cpu' : 'human' })), target: 21, clock: scene === 'noClock' ? 0 : 24, replay: false, local: 0 });
   const [from, p, wing, d, help, weak] = G.players;
   const put = (q, x, y, vx = 0, vy = 0) => Object.assign(q, { x, y, vx, vy, speed: Math.hypot(vx, vy), z: 0, vz: 0, action: null, stun: 0 });
   for (let n = 0; G.phase === 'check' && n < 150; n++) T3.tick(dt, {});
@@ -29,8 +31,22 @@ function stage(PH, scene, seed) {
   if (scene.endsWith('IQ')) p.tendency.shot = scene === 'lowIQ' ? 0.4 : 0.95;
   if (scene === 'late') G.shotClock = 1.25;
   if (scene === 'cleared') G.clearOk = G.time;
+  if (race) {
+    // 雷·阿伦录像中的右侧接球：同一个扑防距离，对快速起手与缓慢起手的球员意义不同。
+    put(p, 6.652, 10.38, -1.869, -5.707); p.face = -1.811; p.passQuality = 0.72;
+    put(d, scene === 'race-cover' ? 4.452 : 3.863, (scene === 'race-cover' ? 7.33 : 6.011) + j, 4.83, 5.567);
+    put(help, 1.19, 10.184, -2.597, 2.805); put(weak, 0.002, 12.498, -0.692, 1.522);
+    put(wing, 1.558, 8.916); put(from, -0.529, 13.121);
+    if (scene === 'race-call') {
+      put(from, 5.2, 4.4);
+      T.nextPass = G.time - dt;
+      T.request = { p: from, h: p, go: true, until: G.time + 1 };
+    }
+  }
+  // 这些用例把刚接到球的阵型复位到指定站位，接球空间也取复位后的同一帧。
+  T.lastPass.catchGap = Math.min(...[d, help, weak].map(q => Math.hypot(q.x - p.x, q.y - p.y)));
   T.marks = new Map([[d, p], [help, wing], [weak, from]]);
-  Object.assign(G.ball, { x: p.x, y: p.y }); d.stance = true;
+  Object.assign(G.ball, { x: p.x, y: p.y }); d.stance = !race;
   return { dt, gm, G, T3, T, p, wing, d, help, start: gm.distHoop(p), time: G.time, scene };
 }
 
@@ -41,6 +57,7 @@ function advance(S, n) {
     const x = p.x - help.x, y = p.y - help.y, l = Math.hypot(x, y) || 1;
     inputs[help.id] = { ...z(), mx: x / l, my: y / l, sprint: true };
   }
+  if (scene.startsWith('race-')) inputs[d.id] = { ...z(), mx: 0.655, my: 0.755, sprint: true };
   if (scene === 'manual') inputs[p.id] = { ...z(), a1: n < 22 };
   T3.tick(dt, inputs);
   if (!G.players.every(q => Number.isFinite(q.x + q.y))) throw Error('fixture: invalid position in ' + scene);
@@ -80,6 +97,10 @@ if (require.main === module) {
   if (process.argv.includes('--json')) console.log(JSON.stringify(results)); else console.table(results);
   if (!process.argv.includes('--report')) {
     assert(results.open.quick >= num * 0.9 && results.front.quick <= num * 0.1 && results.help.quick <= num * 0.1, '能分清大空位、正面防守与协防扑到出手点');
+    assert.equal(results['race-fast'].quick, num, '快起手射手能在补防到位前出手');
+    assert.equal(results['race-call'].quick, num, '大的接球空位先投，不被要球覆盖');
+    assert.equal(results['race-slow'].quick, 0, '同一个扑防站位，较慢的投篮包不硬投');
+    assert.equal(results['race-cover'].quick, 0, '扑防真正能到时，快射手也不抢投');
     assert(results.zion.quick === 0 && results.zion.drive > num * 0.65 && results.rim.finish > num * 0.6, '锡安在线外启动、篮下仍然终结');
     assert(results.swing.swing > num * 0.7 && results.screen.pick > num * 0.6, '有优质传球则分给弱侧，封住出球点则能启动挡拆');
     assert(results.lowIQ.quick > results.highIQ.quick && results.lowIQ.quick < num * 0.6, '意识只让一部分边缘机会变成出手');

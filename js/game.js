@@ -1352,7 +1352,8 @@
     ['t3oCS', 'ai', '3V3接球 空位接球就投', 1, 0, 1, 1, '越大电脑在自己投得准的位置接到球、身边够空时越会不运球直接出手；0 = 回到先拿稳再决定'],
     ['t3oCSGap', 'ai', '3V3接球 就投要求的空位距离', 2.35, 0.8, 3.5, 0.05, '越大接球起跳需要的空间越大；米，同时看出手方向和实际干扰'],
     ['t3oRangeFlex', 'ai', '3V3外线 手热与读秒的射程余量', 0.8, 0, 2, 0.05, '越大优秀射手手热或临近读秒时越敢在平常射程外出手；米，只影响电脑选择，不改变命中率'],
-    ['t3oCSLead', 'ai', '3V3接球 预判扑防时间', 0.55, 0, 1, 0.05, '越大越早看出防守人能扑到出手点；秒，0 = 只看现在'],
+    ['t3oCSLead', 'ai', '3V3接球 预判扑防时间', 0.55, 0, 1, 0.05, '越大越早看出防守人能扑到出手点；秒，大空位可按更快的起手时间缩短，0 = 只看现在'],
+    ['t3oCSQuickGap', 'ai', '3V3接球 按起手速度判断的空位距离', 3.6, 2.8, 6, 0.1, '越大越需要在更大的初始空位才按实际起手速度判断；米，仍检查射程与扑防'],
     ['t3oCSRisk', 'ai', '3V3接球 勉强出手倾向', 0.28, 0, 1, 0.01, '越大投篮意识低的球员越可能误判半空位；每次接球只抽一次，贴脸重防仍不强投'],
     ['t3oCutV', 'ai', '3V3传球 喂空切', 1, 0, 2, 0.05, '越大持球人越常把球传给已经甩开防守人的空切队友；读到的概率，再乘传球意识和视野；0 = 不专门喂空切'],
     ['aiPlPoSpin', 'ai', '电脑战术 背转身执行概率', 0.85, 0, 1, 0.05, '背转身战术提高转身尝试概率'],
@@ -4884,6 +4885,18 @@
     a.V = Object.assign({}, a.V, { p: (a.V.p || 1) * (1 + CSB.p[k] + xp), g: (a.V.g || 1) * (1 + CSB.g[k] + (open ? xg : 0)) });
     a.csB = k;
   }
+  const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
+  const catchTier3 = pl => PH.B5 && (PH.B5.off || PH.B5.dis.cs) ? 0 : BADGE_TIER.cs(pl.r);
+  function catchPrep3(pl, defender) {
+    const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, defender) < 0.35;
+    return { q, ready, t: Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q) };
+  }
+  function catchLead3(pl, dt) {
+    // 用普通跳投的准备时间。专属动作若能更快，不把那段额外提速算进判定。
+    if (postFollow(pl) || backTurn(pl) && distHoop(pl) < 6.5) return K.t3oCSLead;
+    const prepared = catchPrep3(pl, OP(pl)).t + CSB.t[catchTier3(pl)];
+    return Math.max(0, jumpIdealTime(pl, formOf(pl)) - prepared) + 2 * dt + Math.max(0, pl.cd || 0);
+  }
   function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time, shotDir) {
     const follow = postFollow(pl, postAt) ? pl.postMove : null;
     const d = distHoop(pl), q = inDir(pl, inp), df = OP(pl), postSide = follow ? follow.side : null;
@@ -4919,7 +4932,7 @@
     const F = softSkill ? Object.assign({}, formOf(pl), { lean: 0, kick: 0,
       setP: Math.min(3.05, formOf(pl).setP + (softSkill === 'tmac' ? K.lgTmacHeight : 0)),
       jmp: formOf(pl).jmp * (softSkill === 'tmac' ? K.lgTmacJump : 1) }) : relo ? Object.assign({}, baseF, { sp: baseF.sp * K.raySp, dip: baseF.dip * K.rayDip, blk: baseF.blk * K.rayBlock }) : baseF;
-    const TI = CFG.shotIdeal * F.sp * bk(pl, 'quick', K.bgQuickT) * (v === 'postfront' ? K.poFrontT : 1) *
+    const TI = jumpIdealTime(pl, F) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
     const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : clamp(K.shotJump * F.dip, 0.18, TI - 0.12), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
     // 摇杆选方向，已有的同向横移才会增加幅度；站着能蹬一步，瞬间反推不会借到反方向的速度。
@@ -4964,12 +4977,12 @@
     }
     if (G.mode === 't3' && a.catchShot && !V.hook) {
       if (G.time - pl.passCatchT <= 0.5) {
-        const q = pl.passQuality - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, df) < 0.35;
-        a.t += Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q);
+        const { q, ready, t } = catchPrep3(pl, df);
+        a.t += t;
         const p = ready ? 1.03 + 0.04 * clamp((pl.r.three - 0.7) / 0.25, 0, 1) : 0.96;
         a.V = Object.assign({}, V, { p: V.p * p * (1 + 0.15 * q), g: V.g * (ready ? 1.08 : 1) * (1 + q) });
       }
-      const B = PH.B5, k = B && (B.off || B.dis.cs) ? 0 : BADGE_TIER.cs(pl.r);
+      const k = catchTier3(pl);
       const defenders = G.players.filter((p) => p.tm !== pl.tm);
       const open = defenders.every((p) => Math.hypot(p.x - pl.x, p.y - pl.y) > 1.8) || PH.T3?.T.pick?.s === pl || defenders.some((p) => p.opp === pl && p.screenSlow3 > G.time);
       csBadge(pl, a, k, open, false, PH.T5 && PH.T5.TV ? PH.T5.TV.t5_csb_xg : 0.04);
@@ -9844,7 +9857,7 @@
     rimRun, passRecoveryReady,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
-    CSB: CSB, csBadge: csBadge, deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, catchLead3, deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
