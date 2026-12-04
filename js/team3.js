@@ -247,7 +247,7 @@
       p.nextCut = 1 + i % 3; return p;
     });
     GM.applyTeamKits(players);
-    Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, inputs: {}, request: null });
+    Object.assign(T, { on: true, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, score,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
@@ -1048,9 +1048,8 @@
     return u > 0.15 && u < 0.92 && Math.hypot(q.x - from.x - dx * u, q.y - from.y - dy * u) < 0.7;
   }
   const passRisk = (from, p) => teams(1 - from.tm).some(q => !q.off && !(q.stun > 0) && blocksPass(q, from, p));
-  function passRead(from, p, inp) {
+  function passRead(from, p) {
     const d = Math.max(0.25, dist(from, p));
-    const aim = inp ? ((inp.mx || 0) * (p.x - from.x) + (inp.my || 0) * (p.y - from.y)) / d : 0;
     const width = gap(p), three = arc(p.x, p.y), close = GM.distHoop(p) < 2.5;
     const risk = passRisk(from, p), rolling = rollReady(T.pick, from, p, width, risk);
     const m = from.ctrl === 'cpu' && mOf(p), dH = m === 'seal' && defOf(p);
@@ -1061,26 +1060,20 @@
     const cE = p.callT != null ? G.time - p.callT : 9, turn = Math.atan2(p.y - from.y, p.x - from.x) - from.face;
     const call = GM.K.t3oCallV > 0 && cE >= 0 && cE < 1 && Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.7 + 2.5 * from.tendency.vision ?
       GM.K.t3oCallV * (1 - cE) * (0.4 + 0.6 * from.tendency.vision) * (mOf(from) === 'lone' ? 0.5 : 1) : 0;
-    const value = call + dblOpen + fit + 3 * aim + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
+    const value = call + dblOpen + fit + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
     return { p, value, width, risk, rolling, call };
   }
-  // 玩家推着左摇杆传球：传给摇杆指向（夹角最小）的队友，夹角差不到 10° 才看谁近；不推摇杆才按空位 / 投射自动选人
-  function aimTarget(from, inp) {
-    const mx = inp.mx || 0, my = inp.my || 0, a0 = Math.atan2(my, mx);
-    const mates = teams(from.tm).filter((p) => p !== from && !p.off).map((p) => {
-      const a = Math.atan2(p.y - from.y, p.x - from.x);
-      return { p, off: Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0))), d: dist(from, p) };
-    }).sort((a, b) => a.off - b.off);
-    if (!mates.length) return null;
-    const [m, n] = mates, pick = n && n.off - m.off < Math.PI / 18 && n.d < m.d ? n : m;
-    return passRead(from, pick.p, inp);
-  }
   function target(from, inp) {
-    if (inp && from.ctrl !== 'cpu' && Math.hypot(inp.mx || 0, inp.my || 0) > 0.3) { const aimed = aimTarget(from, inp); if (aimed) { aimed.via = 'stick'; return aimed; } }
+    if (inp && from.ctrl !== 'cpu') {
+      const v = inp.passView;
+      const aim = PH.PassAim.choose(from, teams(from.tm), inp.mx || 0, inp.my || 0,
+        v && ((q, dx, dy) => ({ x: dx - v[0] * dy, y: v[1] * dy })));
+      if (aim) return { ...aim, via: 'stick' };
+    }
     let best = { p: null, value: -Infinity };
     for (const p of teams(from.tm)) {
       if (p === from || p.off || cornerReturn(from, p)) continue;
-      const read = passRead(from, p, inp);
+      const read = passRead(from, p);
       if (read.value > best.value) best = read;
     }
     return best;
@@ -1096,10 +1089,8 @@
     return false;
   }
   function sendQueued(h, command) {
-    const inp = command.inp, fixed = inp.to && inp.to.tm === h.tm, read = fixed ? null : target(h, inp);
-    const to = fixed ? inp.to : read.p;
+    const { inp, to, via } = command;
     if (!send(h, to, inp.passKind)) return false;
-    const via = fixed ? inp.passVia || 'fixed' : read.via || 'auto';
     if (T.dish?.from === h) T.dish.record = { via, at: command.at, input: command.input };
     else PH.TAPE?.pass?.(G, h, to, T.pass.kind, via, command);
     if (inp.giveGo) { T.giveGo = { p: h, to, until: G.time + 2.5 }; A.float('传切', h, '#9ef0ff', 2); }
@@ -1111,7 +1102,7 @@
   }
   function send(from, to, kind = 'chest') {
     const air = PH.AirPass.timing(from);
-    if (!to || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
+    if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
     const pocket = A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
     if (air) {
@@ -1609,15 +1600,16 @@
     const sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
     return go(p, m.x + (hoop.x - m.x) * sag, m.y + (hoop.y - m.y) * sag + 0.5, C?.next === p && t.help > 0.66);
   }
-  // NBA 2K 键位：持球 A 传球 / 长按传切，B 击地 / 贴身手递手，Y 高吊 / 双击空接，RB+队友图标，LB 叫挡拆（有射程才外弹）
+  // 持球 A 传球（同方向有远近人才辨别按键时长），普通传出后继续按 A 是传切；B 击地，Y 高吊，RB 图标传球。
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹
   const HOLD3 = 0.25;
   function keys3(p, inp, h) {
     const k = inp.k3, s = T.k3[p.id] || (T.k3[p.id] = { prev: {} }), pv = s.prev, t = G.time, o = { ...inp };
     const press = (b) => k[b] && !pv[b];
     s.prev = { ...k };
-    if (G.phase !== 'live') { s.aT = s.bT = s.yT = s.cT = null; s.go = s.aH = s.scrB = false; return o; }
+    if (G.phase !== 'live') { s.aT = s.yPass = s.range = s.cT = null; s.go = s.aH = s.scrB = false; return o; }
     const fire = (kind, extra) => { o.pass = true; o.passKind = kind; Object.assign(o, extra); };
+    const locked = (read) => ({ to: read.p, passVia: read.via || 'auto', passAt: t, passInput: G.tapeLastInput?.[p.id]?.index });
     if (p.hasBall || G.off !== p.tm) s.scrB = false;   // 防守卡位 / 持球时就按住的 B 不算无球掩护：传球出手后得重新按
     if (p.hasBall) {
       s.cT = null;
@@ -1625,25 +1617,43 @@
       if (p.rebBoxHeld) { if (k.LT) o.post = false; else p.rebBoxHeld = false; }
       if (k.RB) {
         if (!PH.AirPass.timing(p)) o.a1 = false;   // 开图标不新起投，也不替已起手的球员松开投篮键
-        s.aT = s.bT = s.yT = null;
+        s.aT = s.yPass = s.range = null;
         const mates = teams(p.tm).filter((q) => q !== p && !q.off);
         if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 2));
         ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i], passVia: 'icon' }); });
         return o;
       }
-      // 按下即传（不等抬键）：A 胸前传，继续按住 = 传切；B 击地，身边 2.2 米内的队友直接手递手
-      if (press('A')) { fire('chest'); s.aT = t; s.aH = false; }
+      // 同向选远近时锁住两人，松手选近，按够时间自动选远。其他普通传球和最后一帧的空中改传照常立即响应。
+      if (k.X || press('B') || press('Y')) s.range = null;
+      if (s.range) {
+        const q = s.range, to = PH.PassAim.release(q, t, k.A);
+        if (to) { s.range = null; fire('chest', { ...q.command, to }); }
+      }
+      if (press('A')) {
+        const read = target(p, inp), command = locked(read);
+        s.yPass = null;
+        s.aT = null; s.aH = false;
+        const range = !k.X && !p.action && p.z < 0.05 && PH.PassAim.hold(read, t);
+        if (range && (!T.clock || G.shotClock > range.wait)) s.range = { ...range, command };
+        else if (read.p) { fire('chest', command); s.aT = t; }
+      }
       if (s.aT != null && k.A && t - s.aT > HOLD3 - 0.01) s.aH = true;   // 运球动作把传球缓住时，按满时长就算传切
       if (press('B')) {
-        s.aT = null;   // 换成 B 传就不是传切
-        const to = target(p, inp).p;
-        if (to && dist(p, to) < 2.2 && !PH.AirPass.timing(p)) { fire('chest', { to, passVia: 'handoff' }); A.float('手递手', to, '#9ef0ff', 2); } else fire('bounce');
+        s.aT = s.yPass = null;
+        const cmd = locked(target(p, inp)), to = cmd.to;
+        if (to && dist(p, to) < 2.2 && !PH.AirPass.timing(p)) { fire('chest', { ...cmd, passVia: 'handoff' }); A.float('手递手', to, '#9ef0ff', 2); }
+        else if (to) fire('bounce', cmd);
       }
       if (press('Y')) {
-        if (PH.AirPass.timing(p)) { fire('lob'); s.yT = s.aT = null; }   // 空中按下就高吊；地面仍可双击空接
-        else if (s.yT != null && t - s.yT < HOLD3) { fire('alley'); s.yT = s.aT = null; } else s.yT = t;
+        const cmd = locked(target(p, inp));
+        if (PH.AirPass.timing(p)) { if (cmd.to) fire('lob', cmd); s.yPass = s.aT = null; }
+        else if (s.yPass && t - s.yPass.passAt < HOLD3) { if (cmd.to) fire('alley', cmd); s.yPass = s.aT = null; }
+        else s.yPass = cmd;
       }
-      if (s.yT != null && t - s.yT >= HOLD3) { fire('lob'); s.yT = s.aT = null; }
+      if (s.yPass && t - s.yPass.passAt >= HOLD3) {
+        if (s.yPass.to) fire('lob', s.yPass);
+        s.yPass = s.aT = null;
+      }
       if (press('LB')) callPick(p);
       return o;
     }
@@ -1653,7 +1663,7 @@
       if ((k.A || s.aH) && to && to.tm === p.tm) { T.giveGo = { p, to, until: t + 2.5 }; A.float('传切', p, '#9ef0ff', 2); s.go = true; }
       s.aT = null; s.aH = false;
     }
-    s.bT = s.yT = null;
+    s.yPass = s.range = null;
     if (G.off === p.tm) {
       s.cT = null;
       const mate = h && h !== p && h.tm === p.tm;
@@ -1715,7 +1725,10 @@
       for (const p of G.players) {
         const inp = T.inputs[p.id];
         PH.TAPE?.input?.(G, p.id, p, p.ctrl === 'cpu' ? null : inp);
-        if (!inp || !inp.k3 || p.ctrl === 'cpu') continue;
+        if (!inp?.k3 || p.ctrl === 'cpu') {
+          if (T.k3[p.id]) T.k3[p.id].range = T.k3[p.id].yPass = null;
+          continue;
+        }
         const o = T.inputs[p.id] = keys3(p, inp, h0);
         if (o.handoff && p === h0 && G.phase === 'live') {
           const to = target(p, o).p;
@@ -1729,7 +1742,9 @@
     for (const p of G.players) {
       const inp = T.inputs[p.id], pass = !!(inp?.pass && p.ctrl !== 'cpu');
       if (pass && !T.prev[p.id] && p === owner && p.action?.type !== 'airPass' && G.phase === 'live') {   // 已承诺的传球不能被二次输入改选队友
-        T.passQueue = { p, inp, until: G.time + 1, at: G.time, input: G.tapeLastInput?.[p.id]?.index };
+        const pick = inp.to ? { p: inp.to, via: inp.passVia || 'fixed' } : target(p, inp);
+        T.passQueue = pick.p ? { p, inp, to: pick.p, via: pick.via || 'auto', until: G.time + 1,
+          at: inp.passAt ?? G.time, input: inp.passInput ?? G.tapeLastInput?.[p.id]?.index } : null;
       }
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
     }
@@ -1756,7 +1771,7 @@
       }
     }
     const queued = T.passQueue;
-    if (queued && (queued.p !== owner || queued.until <= G.time || h && sendQueued(h, queued))) T.passQueue = null;
+    if (queued && (queued.p !== owner || queued.to.off || queued.until <= G.time || h && sendQueued(h, queued))) T.passQueue = null;
     const HO = T.handoff;
     if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
     else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;

@@ -9679,6 +9679,47 @@
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
   PH.AirPass = { timing: dishTiming, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
+  // 真人选接球人：方向取画面 / 场地的轴，和球员身体朝向、空位评分无关。
+  const PASS_AIM = [
+    { k: 'passAimDead', v: 0.21, min: 0.2, max: 0.55, step: 0.01, label: '选人 摇杆死区', note: '越大越需要推实摇杆才算指定方向；0 到 1 的比例' },
+    { k: 'passAimLane', v: 10, min: 3, max: 20, step: 1, label: '选人 同向角度', note: '越大越容易把两个方向接近的队友归到一起选远近；度' },
+    { k: 'passAimGap', v: 1.8, min: 0.5, max: 5, step: 0.1, label: '选人 远近距离差', note: '越大越需要两名队友远近分得开才用按键时长；米' },
+    { k: 'passAimHold', v: 0.18, min: 0, max: 0.35, step: 0.01, label: '选人 选远人长按时间', note: '越大越需要按久一点才传远人；秒，0 关闭长按选人' },
+  ];
+  PH.TUNE?.reg(PASS_AIM.map(d => ({ ...d, g: 'rules', cat: 'pass', sub: '传球', gm: 'both', wide: false })));
+  const aimValue = i => PH.TUNE?.get(PASS_AIM[i].k) ?? PASS_AIM[i].v;
+  function choosePass(p, mates, x = 0, y = 0, vector) {
+    if (Math.hypot(x, y) <= aimValue(0)) return null;   // null 表示回中；有方向但没人的结果另算
+    const angle = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
+    const candidates = [];
+    for (const q of mates) {
+      if (q === p || q.off) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+      const v = vector ? vector(q, dx, dy) : { x: dx, y: dy };
+      if (!v || !Number.isFinite(v.x) || !Number.isFinite(v.y) || x * v.x + y * v.y <= 0 || !d) continue;
+      candidates.push({ p: q, v, d, off: angle({ x, y }, v) });
+    }
+    candidates.sort((a, b) => a.off - b.off || a.d - b.d || a.p.id - b.p.id);
+    const best = candidates[0];
+    if (!best) return { p: null };
+    // 夹角小、且离摇杆所指不偏太多，才是可以用短按 / 长按区分的同一方向。
+    if (best.off <= Math.PI / 4) {
+      const lane = aimValue(1) * Math.PI / 180;
+      let near = best, far = best;
+      for (const q of candidates) if (q.off <= best.off + lane && angle(best.v, q.v) <= lane) {
+        if (q.d < near.d) near = q;
+        if (q.d > far.d) far = q;
+      }
+      if (far.d - near.d >= aimValue(2)) return { p: near.p, far: far.p };
+    }
+    return { p: best.p };
+  }
+  function holdPass(aim, at) {
+    const wait = aimValue(3);
+    return wait > 0 && aim?.far ? { near: aim.p, far: aim.far, at, wait } : null;
+  }
+  const heldPass = (q, now, down) => now + 1e-8 >= q.at + q.wait ? q.far : down ? null : q.near;
+  PH.PassAim = { choose: choosePass, hold: holdPass, release: heldPass };
   function passTime(from, d, kind) { const t = from.tendency; return Math.max(0.22, d / (PASS[kind].v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass))); }
   function passErr(from, d, kind) { const t = from.tendency, k = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1; return (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * k * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * rnd()); }
   function passReach(d, from, kind, bk) { return (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (bk != null ? bk : PH.B5 ? PH.B5.reachK(d, from) : 1); }
