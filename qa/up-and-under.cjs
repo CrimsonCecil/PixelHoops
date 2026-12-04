@@ -215,6 +215,7 @@ for (const [mode, flipped, camera] of [['1v1', false, '2k'], ['3v3', false, '2k'
   for (const [x, y, variant] of [[-1, 0, 'hop'], [Math.SQRT1_2, -Math.SQRT1_2, 'euro'], [0, -1, 'floater'], [0, 1, 'normal']]) {
     for (const timing of ['early', 'ideal', 'late']) {
       const f = fixture(mode, flipped, camera, 'curry');
+      f.tune.set('l1_rsFin', 0);   // Immediate-finish option; the default hold is covered by rs-finish-hold.cjs.
       Object.assign(f.p.r, { lay: 0.9, spd: 0.85, acc: 0.85 });
       Object.assign(f.p, { y: f.ctx.PH.render.HOOP.y - 3.2, speed: 4, vy: 4, face: Math.PI / 2 });
       f.direction(x, y, 'pad', false); f.step();
@@ -241,6 +242,7 @@ for (const [mode, flipped, camera] of [['1v1', false, '2k'], ['3v3', false, '2k'
 
 {
   const f = fixture();
+  f.tune.set('l1_rsFin', 0);
   Object.assign(f.p, { y: f.ctx.PH.render.HOOP.y - 3.2, speed: 4, vy: 4 });
   f.direction(-1, 0, 'pad'); f.step();
   const a = f.p.action;
