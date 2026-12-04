@@ -6925,7 +6925,12 @@
               float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
             }
           } else { reachTo(pl, { x: G.ball.x, y: G.ball.y, z: Math.max(0.3, G.ball.z) }, K.stlMissReach, K.stlMissReachT); a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight'); }
-        } else { if (sg) Object.assign(sg, { dd, read, out: true, noBall: !df.hasBall, dead: G.phase !== 'live' }); a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float('伸手失位', pl, '#9aa3c0', 1); }
+        } else {
+          if (sg) Object.assign(sg, { dd, read, out: true, noBall: !df.hasBall, dead: G.phase !== 'live' });
+          // 球已传走或够不到持球人时，团队比赛只完成这次挥手，不能按对位距离追加落空硬直。
+          if (!teamPlay()) a.T = Math.max(a.t, stealMissTime(pl, dd, read));
+          float('伸手失位', pl, '#9aa3c0', 1);
+        }
       }
       if (a.t >= a.T) pl.action = null;
     }
@@ -10410,8 +10415,8 @@
     stlMissT: ['抢断落空 基础恢复时间', '越大伸手落空后恢复越慢；秒'],
     stlMissDistT: ['抢断落空 距离延迟系数', '越大远处伸手落空后的恢复越慢；秒，按距离比平方增加'],
     stlMissWeakT: ['抢断落空 低能力延迟', '越大低抢断能力者落空后恢复越慢；秒'],
-    stlMissDistMax: ['抢断落空 距离比上限', '越大远处落空最多追加的恢复延迟越多；有效距离倍数'],
-    stlFarT: ['抢断落空 超距额外延迟', '越大够不着时伸手落空的恢复越慢；秒/超出距离倍数'],
+    stlMissDistMax: ['抢断落空 距离比上限', '越大单挑远处伸手落空最多追加的恢复延迟越多；有效距离倍数'],
+    stlFarT: ['抢断落空 超距额外延迟', '越大单挑够不着时伸手落空的恢复越慢；秒/超出距离倍数'],
     stlRecoilT: ['抢断动画 收臂用时', '越大判定后的收臂动画越慢；秒，不改成功率与恢复时间'],
     stlStumble: ['抢断动画 失衡幅度', '越大伸手时身体侧倾与错步越明显；弧度，不改判定'],
     stlLungeDrop: ['抢断动画 弓步下沉', '越大伸手时髋部下沉越深；米，不改位置与判定'],
