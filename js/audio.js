@@ -149,19 +149,19 @@
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
     mpoint: () => { const t = ac.currentTime; noise(1.8, 0.24, 900, 0.5, t, 2400); tone(98, 0.22, 'sine', 0.55, t, 60); tone(98, 0.22, 'sine', 0.55, t + 0.32, 60); tone(131, 0.3, 'sine', 0.5, t + 0.64, 70); },
-    // 通用要球声：保留短「嘿」的轮廓，起音后留一拍，过篮板和脚步声时也听得见。
+    // 通用要球声：保持原来的短「嘿」和共振峰，只在输出端统一提一点音量。
     call: () => {
-      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(195, t); o.frequency.linearRampToValueAtTime(254, t + 0.075); o.frequency.exponentialRampToValueAtTime(182, t + 0.29);
-      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.62, t + 0.026);
-      g.gain.linearRampToValueAtTime(0.33, t + 0.135); g.gain.exponentialRampToValueAtTime(0.001, t + 0.31);
-      for (const [f1, f2, q, v] of [[620, 395, 3.8, 1], [1700, 2100, 5.5, 0.68]]) {
+      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain(), out = ac.createGain();
+      o.type = 'sawtooth'; o.frequency.setValueAtTime(210, t); o.frequency.linearRampToValueAtTime(265, t + 0.07); o.frequency.exponentialRampToValueAtTime(190, t + 0.26);
+      g.gain.setValueAtTime(0.001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.03); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+      for (const [f1, f2, q, v] of [[620, 380, 6, 1], [1750, 2250, 9, 0.6]]) {
         const f = ac.createBiquadFilter(), l = ac.createGain();
         f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(f1, t); f.frequency.linearRampToValueAtTime(f2, t + 0.2); l.gain.value = v;
         o.connect(f).connect(l).connect(g);
       }
-      g.connect(sfxGain); o.start(t); o.stop(t + 0.33);
-      noise(0.065, 0.065, 2350, 1, t);
+      out.gain.value = 1.75; out.connect(sfxGain);
+      g.connect(out); o.start(t); o.stop(t + 0.3);
+      noise(0.05, 0.05, 2600, 1, t, 0, 'bandpass', out);
     },
     lose: () => { const t = ac.currentTime; [392, 349, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, t + i * 0.2)); },
   };
