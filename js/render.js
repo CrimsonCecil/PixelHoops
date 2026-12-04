@@ -2562,12 +2562,14 @@
     const tip = project(q.x + q.vx * step, q.y + q.vy * step, q.z + q.vz * step);
     const dx = tip.x - p.x, dy = tip.y - p.y, len = Math.hypot(dx, dy);
     const fx = len > 0.4 ? dx / len : 0, fy = len > 0.4 ? dy / len : -1;
-    const r = Math.max(3.5, Math.min(7.2, BALL_R * p.s)), reach = 1 + 0.18 * u, run = 0.43 * u;
+    const spread = Number.isFinite(q.s) ? Math.max(0.6, Math.min(2, q.s)) : 1;
+    const r = Math.max(3.5, Math.min(7.2, BALL_R * p.s)), reach = spread * (1 + 0.18 * u), run = 0.43 * u;
     const fade = Math.min(1, (1 - u) / 0.62);
     // 像素笔划沿球路展开；从球边开始画，保留球心。
     const ray = (start, lift, end, flare, width, ink, white = false) => {
       const x = p.x + r * (fx * (start + run) - fy * lift), y = p.y + r * (fy * (start + run) + fx * lift);
-      const tx = p.x + r * (fx * (end * reach + run) - fy * flare), ty = p.y + r * (fy * (end * reach + run) + fx * flare);
+      const tl = end * reach + run, ts = flare * spread;
+      const tx = p.x + r * (fx * tl - fy * ts), ty = p.y + r * (fy * tl + fx * ts);
       const n = Math.max(1, Math.ceil(Math.max(Math.abs(tx - x), Math.abs(ty - y))));
       const stroke = (col, extra, stop) => {
         ctx.fillStyle = col;
