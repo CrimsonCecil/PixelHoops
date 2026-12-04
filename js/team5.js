@@ -802,7 +802,7 @@
     T.banner = { t: ['', '第一节', '第二节', '第三节', '第四节'][T.q], d: 1.5, age: 0 };
   }
   function endQuarter() {
-    if (!T.bzOn) A5.sfx('buzzer'); T.endPend = false; T.bzOn = false;   // V3.9q 球在空中归零时蜂鸣器已经在 0.0 秒响过，这里不再响第二次
+    if (!T.bzOn) A5.sfx('clockHorn'); T.endPend = false; T.bzOn = false;   // 压哨球飞行时已经发过节末信号，不再响第二次
     const s0 = T.tm[0].score, s1 = T.tm[1].score;
     dropBall();
     G.phase = 'dead';
@@ -2661,6 +2661,7 @@
   function rules(dt) {
     const b = G.ball, h = holder();
     if (T.phase === 'live') {
+      const s0 = G.shotClock, g0 = T.gclock;
       T.gclock -= dt; T.gt = (T.gt || 0) + dt;
       if (b.state !== 'shot') G.shotClock -= dt;
       if (h) T.holdT += dt;
@@ -2683,8 +2684,10 @@
         T.cnt.viol++; T.cnt.tov++; const who = h || G.players[b.lastTouch]; if (who && who.tm === G.off) G.stats[who.id].tov++;
         A5.sfx('buzzer'); flt('24秒违例', who || offs()[0], '#ff6b6b'); deadBall(1 - G.off, 'side', b.x, b.y); return;
       }
-      if (T.gclock <= 0) { T.gclock = 0; if (b.state === 'shot') { T.endPend = true; if (!T.bzOn) { T.bzOn = true; A5.sfx('buzzer'); } } else endQuarter(); return; }   // NBA：0.0 秒就响，出手在归零之前的球照样算（压哨）
+      if (T.gclock <= 0) { T.gclock = 0; if (b.state === 'shot') { T.endPend = true; if (!T.bzOn) { T.bzOn = true; A5.sfx('clockHorn'); } } else endQuarter(); return; }   // 0.0 秒就响，出手在归零之前的球照样算
       if (T.endPend && b.state !== 'shot') { endQuarter(); return; }
+      const rebbing = b.state === 'loose' && b.wasShot;
+      A5.clockCue(s0, rebbing ? 0 : G.shotClock, g0, T.gclock);
     }
     if (T.phase === 'inb' && T.inb) {
       const by = T.inb.by, wt = T.time - T.inb.t0;

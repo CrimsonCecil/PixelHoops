@@ -1,7 +1,7 @@
 // PIXEL HOOPS - 音频：程序化音效与芯片音乐
 (function () {
   const PH = (window.PH = window.PH || {});
-  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, voGain = null, noiseBuf = null;
+  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, clockGain = null, voGain = null, noiseBuf = null;
   // 混音总线：音乐 / 音效 / 语音分别一路，再进总线。默认值是离线渲染测响度后定的（见 qa/mix.js）
   const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.5 };
   const BASE = { music: 0.28, sfx: 0.85, vo: 0.27 };
@@ -22,6 +22,7 @@
     // 开场台词期间把音效（进场欢呼）压低，免得第一句被看台声盖住
     sfxDuck = ac.createGain(); sfxDuck.connect(master);
     sfxGain = ac.createGain(); sfxGain.connect(sfxDuck);
+    clockGain = ac.createGain(); clockGain.connect(master);   // 跟着音效滑条，但读秒不被解说或场上喊话盖住
     voGain = ac.createGain(); voGain.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -43,7 +44,7 @@
     if (!master) return;
     master.gain.value = MIX.master * 0.625;
     musicGain.gain.value = BASE.music * curve(MIX.music);
-    sfxGain.gain.value = BASE.sfx * curve(MIX.sfx);
+    sfxGain.gain.value = clockGain.gain.value = BASE.sfx * curve(MIX.sfx);
     voGain.gain.value = BASE.vo * curve(MIX.vo);
   }
   function tone(f, dur, type, vol, t0, f2, dest) {
@@ -78,7 +79,7 @@
     rim: () => { tone(310, 0.18, 'square', 0.14); tone(467, 0.22, 'triangle', 0.18); noise(0.05, 0.12, 2500, 3); },
     board: () => { tone(120, 0.1, 'square', 0.16, 0, 70); },
     dunk: () => { tone(55, 0.34, 'sine', 0.52, 0, 28); tone(90, 0.35, 'sawtooth', 0.3, 0, 40); noise(0.3, 0.3, 700, 0.7); tone(300, 0.2, 'square', 0.12); },
-    buzzer: () => { tone(196, 0.7, 'sawtooth', 0.22); tone(198, 0.7, 'square', 0.12); },
+    buzzer: () => { const t = ac.currentTime; tone(196, 0.7, 'sawtooth', 0.22, t, 0, clockGain); tone(198, 0.7, 'square', 0.12, t, 0, clockGain); },
     whistle: () => { tone(2300, 0.22, 'square', 0.1); tone(2350, 0.22, 'sine', 0.1); },
     foulWhistle: () => {
       const t = ac.currentTime, end = t + FOUL_WHISTLE_DUR, breath = ac.createGain();
@@ -140,9 +141,12 @@
     },
     cheer: () => { noise(1.1, 0.22, 1300, 0.5); noise(0.9, 0.12, 2600, 0.7, ac.currentTime + 0.1); },
     win: () => { const t = ac.currentTime; [523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.13, t + i * 0.13)); noise(1.8, 0.2, 1400, 0.5, t); },
-    tick: () => { tone(1250, 0.05, 'square', 0.09); },
-    tick2: () => { tone(1560, 0.06, 'square', 0.12); tone(780, 0.06, 'triangle', 0.1); },
-    gtick: () => { tone(740, 0.09, 'triangle', 0.22); tone(1480, 0.04, 'square', 0.05); },
+    // 进攻表是高而短的电子音，最后 3 秒两下；比赛表是低一些、尾音更长的场馆提示音。
+    tick: () => { const t = ac.currentTime; tone(1220, 0.13, 'triangle', 0.30, t, 0, clockGain); tone(2440, 0.067, 'sine', 0.09, t, 0, clockGain); },
+    tick2: () => { const t = ac.currentTime; tone(1420, 0.108, 'triangle', 0.32, t, 0, clockGain); tone(1560, 0.12, 'triangle', 0.28, t + 0.092, 0, clockGain); tone(1420, 0.058, 'square', 0.08, t, 0, clockGain); },
+    gtick: () => { const t = ac.currentTime; tone(480, 0.24, 'triangle', 0.28, t, 0, clockGain); tone(720, 0.16, 'sine', 0.14, t, 0, clockGain); },
+    gtick2: () => { const t = ac.currentTime; tone(480, 0.22, 'triangle', 0.32, t, 0, clockGain); tone(690, 0.21, 'triangle', 0.28, t + 0.15, 0, clockGain); tone(960, 0.11, 'sine', 0.10, t, 0, clockGain); },
+    clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
     mpoint: () => { const t = ac.currentTime; noise(1.8, 0.24, 900, 0.5, t, 2400); tone(98, 0.22, 'sine', 0.55, t, 60); tone(98, 0.22, 'sine', 0.55, t + 0.32, 60); tone(131, 0.3, 'sine', 0.5, t + 0.64, 70); },
     // 要球喊声：锯齿波过两个共振峰，从开口音滑到闭口音（近似一声「嘿」），全部程序合成
@@ -564,7 +568,7 @@
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
   async function mixRender(kind, name, secs) {
     const sr = 48000, off = new OfflineAudioContext(1, Math.ceil(sr * (secs || 3)), sr);
-    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, voGain, noiseBuf };
+    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, clockGain, voGain, noiseBuf };
     if (!ac) ensure();
     const buf = kind === 'vo' ? await voBuf(name) : null;
     ac = off; offAc = off; buildBus(off.destination);
@@ -572,7 +576,7 @@
       if (kind === 'music') { const hot = /!$/.test(name || ''), n = (name || 'p1').replace('!', ''), I = mkInst(TRK[n] ? n : 'p1'); I.out.gain.value = 1; I.nextT = 0.01; if (hot) { I.hot = I.hotTgt = 1; I.lay.gain.value = 1; } schedInst(I, secs); }
       else if (kind === 'sfx') SFX[name]();
       else if (kind === 'vo' && buf) { const src = off.createBufferSource(); src.buffer = buf; src.connect(voGain); src.start(0.01); }
-    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, voGain, noiseBuf } = save); }
+    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, clockGain, voGain, noiseBuf } = save); }
     const out = await off.startRendering();
     return Array.from(out.getChannelData(0));
   }
