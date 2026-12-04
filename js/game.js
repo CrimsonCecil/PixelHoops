@@ -7196,7 +7196,40 @@
     }
     return inp;
   }
+  const yawDelta = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  function idleOpenYaw(pl, base, ball, bias, cap) {
+    if (ball == null) return base;
+    const split = yawDelta(base, ball), amount = Math.abs(split);
+    // 两个方向几乎相反时，留在原来打开的那侧，不因球绕背一小步就翻身。
+    const sign = amount > Math.PI * 11 / 12 ? Math.sign(yawDelta(base, pl.face)) || Math.sign(split) : Math.sign(split);
+    return base + sign * Math.min(amount * bias, cap * Math.PI / 180);
+  }
+  function teamIdleFacing(pl, inp, mark, hoopYaw) {
+    const b = G.ball;
+    if (pl.hasBall || pl.dummy || G.phase !== 'live' || b.dead || b.state === 'ext' ||
+        G.intro || G.replay || pl.z > 0 || pl.stun > 0 || pl.recT > G.time || pl.knock || pl.post || pl.box ||
+        pl.screen3 || pl.f5?.scrSet || pl.charge || pl.speed > 0.65 ||
+        inp.lookInput || inp.a1 || inp.a2 || inp.a3 || inp.sprint || inp.post || inp.pass || inp.screen || inp.cut ||
+        inp.hesi || inp.rs || Math.hypot(inp.dx || 0, inp.dy || 0) > 0.1 || inp.k3 && Object.values(inp.k3).some(Boolean)) return null;
+    // 持球时参考持球人的胸口，避免跟着左右手抖动。
+    const h = b.state === 'held' && G.players[b.holder];
+    const target = h && !h.off ? h : b;
+    const gap = Math.hypot(target.x - pl.x, target.y - pl.y);
+    const ballYaw = gap > 0.5 ? Math.atan2(target.y - pl.y, target.x - pl.x) : null;
+    if (isO(pl)) {
+      // 球临到手时不再追着球转，避免朝向和随手移动的传球落点互相拉扯。
+      if (b.state === 'pass' && gap < 0.9) return pl.face;
+      if (distHoop(pl) < 0.5) return ballYaw ?? pl.face;   // 篮筐就在头顶，没有稳定的水平方向。
+      const bias = clamp(PH.TUNE.get('teamIdleAttackBallBias'), 0, 1), cap = clamp(PH.TUNE.get('teamIdleAttackBallCap'), 0, 85);
+      return idleOpenYaw(pl, hoopYaw, ballYaw, bias, cap);
+    }
+    if (!mark || mark.off || mark.dummy || mark.tm === pl.tm || Math.hypot(mark.x - pl.x, mark.y - pl.y) < 0.35)
+      return ballYaw;
+    const markYaw = Math.atan2(mark.y - pl.y, mark.x - pl.x);
+    return idleOpenYaw(pl, markYaw, ballYaw, PH.TUNE.get('teamIdleBallBias'), PH.TUNE.get('teamIdleBallCap'));
+  }
   function updatePlayer(pl, inp, dt) {
+    pl.idleFacing = false;
     if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
     if (pl.stunK === 'passBump' && (!liveCarrier(pl) || pl.stun <= 0)) pl.stunK = 'off';
     if (pl.off) { pl.bodyBrace = null; pl.anim = 'idle'; pl.stance = false; return; }
@@ -7437,6 +7470,8 @@
     pl.speed = Math.hypot(pl.vx, pl.vy);
     // 朝向
     const b = G.ball, opp = OP(pl), hA = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
+    const idleRate = teamPlay() && pl.ctrl !== 'cpu' && !a && !moveAtStart && !moving && PH.TUNE?.get('teamIdleTurn');
+    const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
     if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) { tf = a.f0 + spinRot(a) * sm(Math.min(1, a.t / a.T)); snap = true; }
     else if (a && a.type === 'move' && isPostMove(a.kind)) { const u = sm(clamp(a.t / a.T, 0, 1)), turn = Math.atan2(Math.sin(hA - a.f0), Math.cos(hA - a.f0)); tf = a.kind === 'postshim' ? a.f0 + 0.35 * Math.sin(u * Math.PI * 2) : a.f0 + turn * u; snap = true; }
@@ -7487,6 +7522,7 @@
     else if (pl.post) tf = hA + Math.PI;
     else if (!a && pl.hasBall && pl.gather && !moving && pl.pose.passHands?.secured) tf = pl.face;   // 接稳站住时不在钉住的双脚上自动拧向另一端。
     else if (pl.hasBall) tf = pl.speed > 1.2 ? Math.atan2(pl.vy, pl.vx) : hA;
+    else if (idleYaw != null) tf = idleYaw;
     else if ((opp.hasBall && !opp.off) || b.state === 'shot' || pl.dummy) { const tx = opp.hasBall ? opp.x : b.x, ty = opp.hasBall ? opp.y : b.y; if (opp.hasBall || Math.hypot(tx - pl.x, ty - pl.y) > 1.0) tf = Math.atan2(ty - pl.y, tx - pl.x); }
     else if (pl.speed > 1) tf = Math.atan2(pl.vy, pl.vx);
     if (G.intro && !a) { const f = introFace(pl); if (f != null) tf = f; }
@@ -7514,6 +7550,13 @@
     else if (snap) pl.face = tf;
     else if (pl.stun > 0 && pl.stunK === 'spin' && pl.stunT0 - pl.stun < (pl.spinW || 0.5)) { if (pl.spinF0 == null) pl.spinF0 = pl.face; pl.face = pl.spinF0 + pl.spinD * (pl.spinA || Math.PI * 0.6) * sm(clamp((pl.stunT0 - pl.stun) / (pl.spinW || 0.5), 0, 1)); }
     else if (pl.stun > 0 && pl.stunK === 'fall') { /* 坐在地上不转身 */ }
+    else if (idleYaw != null) {
+      pl.idleFacing = true;   // 5V5 普通接球可以保留本帧的开身朝向，手臂仍迎球。
+      const d = yawDelta(pl.face, tf);
+      const step = idleRate * Math.PI / 180 * dt * lerp(0.58, 1.18, agil(pl)) * lerp(1.01, 0.88, heavy(pl));
+      const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
+      pl.face += clamp(d, -step * ease, step * ease);
+    }
     else { let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl)); pl.face += df * Math.min(1, dt * tr); }
     // 动画
     let an;
