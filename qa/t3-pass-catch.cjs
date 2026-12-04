@@ -105,7 +105,8 @@ console.log('PASS: 3V3 chest / bounce / skip / lob passes gather, fly into the h
     put(0, -1, 5); put(1, rx, ry); put(2, -5, 7); put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
     const p = T3.holder(); p.tendency.pass = pass; p.face = face; game.seed(seed);
     const b = G.ball; b.z = 0.2;
-    T3.tick(1 / 60, { 0: { ...api.zeroInp(), pass: true, passKind: kind, mx: Math.cos(face), my: Math.sin(face) } });
+    // Keep the flight test on this receiver, even when his position is behind the passer's facing.
+    T3.tick(1 / 60, { 0: { ...api.zeroInp(), pass: true, to: G.players[1], passKind: kind } });
     const P = T3.T.pass, z0 = P.z0; let top = 0, vz = 0, pz = b.z, turned = 0, n = 0;
     while (T3.T.pass && n++ < 200) {
       const f = p.face; T3.tick(1 / 60, {});
