@@ -255,6 +255,8 @@
   };
   T.reg([
     { k: 'teamIdleTurn', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '无球停步 转身基准速度', v: 520, min: 0, max: 850, step: 10, note: '越大站稳后转身越快。仅 3V3 / 5V5 真人无球、落地且没输入时生效；度/秒，按敏捷、横移、速度和体重微调；0 关闭。' },
+    { k: 'teamIdleAttackBallBias', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '进攻停步 向球打开比例', v: 0.45, min: 0, max: 1, step: 0.05, note: '越大接球时身体越朝球。以面向进攻篮筐为起点，朝球打开夹角的这个比例；45% 时夹角 90°，身体转约 41°；0 只看篮筐。' },
+    { k: 'teamIdleAttackBallCap', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '进攻停步 离开篮筐最大角度', v: 65, min: 0, max: 85, step: 5, wide: false, note: '越小接球后越容易顺势面筐。单位是度；球绕到侧后方时，身体仍最多只偏离篮筐这个角度。' },
     { k: 'teamIdleBallBias', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '防守停步 向球打开比例', v: 0.35, min: 0, max: 0.65, step: 0.05, note: '越大身体越偏向球。占对位人与球的夹角的比例；35% 时夹角 90°，朝球打开约 32°；0 只看对位。' },
     { k: 'teamIdleBallCap', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '防守停步 离开对位最大角度', v: 55, min: 0, max: 85, step: 5, note: '越小越不会背向盯防人。度；球在弱侧或身后也最多只转这个角度。' },
   ]);

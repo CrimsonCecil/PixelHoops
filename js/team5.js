@@ -1290,6 +1290,7 @@
   }
   // 接球动作：dur 秒；pose 为像素小人的关节目标（和 game.js 的 pose 字段同名），w 曲线前 70% 保持、后 30% 淡出；
   // rdy = 接球后马上能出手（投篮准备度），不 ready 的接球接球即投不加成、电脑多读 0.2 秒
+  const CATCH_REACH_ERROR = 0.38;
   const CATCH = {
     stand: { dur: 0.28, rdy: true, pose: { lean: 0.1, lA: 0.22, lB: 0.45, rA: 0.22, rB: 0.45, aLp: 1.25, aLq: 0.3, aLe: 0.35, aRp: 1.25, aRq: 0.3, aRe: 0.35 } },
     move: { dur: 0.24, rdy: true, legs: false, pose: { lean: 0.2, aLp: 1.15, aLq: 0.28, aLe: 0.3, aRp: 1.15, aRq: 0.28, aRe: 0.3 } },
@@ -1322,16 +1323,21 @@
     if (r.pose && PH.rig) { const k = PH.rig(r, r.pose, grip); return [(k.handL[0] + k.handR[0]) / 2, (k.handL[1] + k.handR[1]) / 2, (k.handL[2] + k.handR[2]) / 2]; }
     const dx = b.x - r.x, dy = b.y - r.y, l = hyp(dx, dy) || 1; return [r.x + dx / l * 0.35, r.y + dy / l * 0.35, r.z + r.h * 0.6];
   }
-  // V3.9m 接球前 0.25 秒：接球人转向来球、双手伸出去迎（高球举手 / 低球放低 / 偏到一侧单手够）
+  // 接球前 0.25 秒双手迎球。真人站稳接准球时保留侧身；其他接球仍由迎球动作转身。
   function preCatch() {
     const P = T.ps, b = G.ball; if (!P || !P.to || b.state !== 'pass') return;
     const r = P.to, rem = P.T - P.t; if (P.lin ? false : rem > 0.25) return;
     if (r.action || r.hasBall || !r.pose) return;
-    const w = P.lin ? 1 : clamp(1 - rem / 0.25, 0, 1), fa = Math.atan2(b.y - r.y, b.x - r.x);
-    let da = fa - r.face; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-    r.face += da * Math.min(1, 0.3 + 0.4 * w);
+    const w = P.lin ? 1 : clamp(1 - rem / 0.25, 0, 1);
+    const high = (P.ez || 0) > 1.75 || P.kind === 'lob' || P.kind === 'alley';
+    const keepOpen = r.idleFacing && !high && (P.kind === 'chest' || P.kind === 'skip') &&
+      !P.feet && (P.er || 0) + (P.leadEr || 0) <= CATCH_REACH_ERROR && !(r.reachC > T.time - 0.3);
+    if (!keepOpen) {
+      const da = Math.atan2(b.y - r.y, b.x - r.x) - r.face;
+      r.face += Math.atan2(Math.sin(da), Math.cos(da)) * Math.min(1, 0.3 + 0.4 * w);
+    }
     const lat = Math.cos(r.face) * (P.ty - r.y) - Math.sin(r.face) * (P.tx - r.x);
-    const k = (P.ez || 0) > 1.75 || P.kind === 'lob' || P.kind === 'alley' ? 'high' : P.kind === 'bounce' && (P.t / P.T) > 0.55 ? 'low' : Math.abs(lat) > 0.55 ? 'reach' : 'stand';
+    const k = high ? 'high' : P.kind === 'bounce' && (P.t / P.T) > 0.55 ? 'low' : Math.abs(lat) > 0.55 ? 'reach' : 'stand';
     const C = CATCH[k], side = lat > 0 ? -1 : 1, Q = r.pose;
     for (const key in C.pose) {
       if (key[0] === 'l' || key[0] === 'r') continue;   // 腿交给跑步动画
@@ -1464,7 +1470,7 @@
     // V3.9j 接球动作按情境区分（数据驱动，见 CATCH）：接球即投 / 高球 / 击地 / 背身 / 够偏球 / 贴身护球 / 移动中 / 原地
     { const hx = -r.x, hy = HY - r.y, hl = hyp(hx, hy) || 1, fh = (Math.cos(r.face) * hx + Math.sin(r.face) * hy) / hl;
       const csW = r.ctrl === 'cpu' ? (catchEr <= TV.t5_pass_csEr || left5() <= TV.t5_clk_force) && cpuCS(r, od) : !!((r.cq && r.cq.k === 'shot') || (r.ib && r.ib.k === 'a1' && r.ib.wc));
-      const k = csW && od > 1.0 ? 'cs' : P.kind === 'lob' || P.kind === 'alley' || b.z > r.h * 0.95 ? 'high' : P.kind === 'bounce' ? 'low' : P.feet && P.er > 0.3 ? 'low' : r.reachC > T.time - 0.3 || catchEr > 0.38 ? 'reach' : (P.rsp || 0) > 1.3 && od >= 0.8 ? 'move' : od < 1.0 ? 'protect' : fh < -0.3 && dHoop(r) < 5.5 ? 'post' : 'stand';
+      const k = csW && od > 1.0 ? 'cs' : P.kind === 'lob' || P.kind === 'alley' || b.z > r.h * 0.95 ? 'high' : P.kind === 'bounce' ? 'low' : P.feet && P.er > 0.3 ? 'low' : r.reachC > T.time - 0.3 || catchEr > CATCH_REACH_ERROR ? 'reach' : (P.rsp || 0) > 1.3 && od >= 0.8 ? 'move' : od < 1.0 ? 'protect' : fh < -0.3 && dHoop(r) < 5.5 ? 'post' : 'stand';
       r.f5.ck = { k: k, t: T.time, side: (Math.cos(r.face) * (b.y - r.y) - Math.sin(r.face) * (b.x - r.x)) > 0 ? -1 : 1, rdy: CATCH[k].rdy && fh > 0.2, pre: !!(r.f5.pre && T.time - r.f5.pre.t < 0.1) };
       r.f5.csW = csW && k === 'cs'; T.catchN[k] = (T.catchN[k] || 0) + 1; if (P.rec) P.rec.ck = k;
       if (!CATCH[k].rdy) r.f5.dec = Math.max(r.f5.dec, T.time + 0.2);
