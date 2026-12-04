@@ -450,6 +450,7 @@
       if (p.ctrl !== 'cpu') { p.m3 = null; continue; }
       if (from && p !== from && p.m3 && !p.m3.on) continue;
       const team = { ...TEAM_M[hm] };
+      team.cut = (team.cut || 1) * (0.62 + 0.56 * (0.55 * h.tendency.pass + 0.45 * h.tendency.vision));
       if (p === from && from.m3on === 'org') { team.cut = (team.cut || 1) * 1.8; team.move = (team.move || 1) * 1.4; }   // 组织者传完多半接着切或换位
       p.m3 = null; setMode(p, false, team);
       if (p === from && mOf(p) === 'cut') { p.nextCut = 0; }
@@ -771,14 +772,61 @@
     }
     return null;
   }
+  // 点飞之后找两侧的短位移：终点要在射程内，路上和出手点都要有空间。
+  function popSideLook(p, length, inward = 0) {
+    const dh = GM.distHoop(p) || 1, hx = (hoop.x - p.x) / dh, hy = (hoop.y - p.y) / dh;
+    let best;
+    for (const side of [-1, 1]) {
+      const dx = -hy * side, dy = hx * side;
+      const x = clamp(p.x + dx * length + hx * inward, -6.96, 6.96), y = clamp(p.y + dy * length + hy * inward, 0.7, 13.25);
+      const q = { ...p, x, y, vx: 0, vy: 0 };
+      if (dist(p, q) < length * 0.62 || laneRoom(p, p, q, 0.16) < 0.68 || !jumpWindow(q, false, true, true)) continue;
+      const value = look(q, 0.1) + 0.06 * Math.min(3, gapSoon(q));
+      if (!best || value > best.value) best = { x, y, dx, dy, value };
+    }
+    return best;
+  }
   // 接球后的第一拍属于这次挡拆。只认实际传到掩护人手里的球，避免把普通接球也变成快投。
   function popCatchInput(p, L) {
-    const e = G.time - L.at, K = GM.K, o = A.zeroInp();
-    if (e < 0 || e > 1.15 || p.passCatchT !== L.at || p.stun || p.z > 0.05 || p.post || p.dribDead || G.clearOk != null && G.clearOk >= L.at) return null;
-    if (p.action) return p.action.type === 'fake' ? o : null;
-    const R = L.popRead || (L.popRead = {});
-    if (R.done) return null;
+    const e = G.time - L.at, K = GM.K, o = A.zeroInp(), R = L.popRead || (L.popRead = {}), a = p.action;
+    if (R.done || e < 0 || e > (R.fake ? 1.55 : 0.9) || p.passCatchT !== L.at || p.stun || p.z > 0.05 || p.post || G.clearOk != null && G.clearOk >= L.at) return null;
+    if (a && a.type !== 'fake' && !(R.counter?.step && a.kind === 'uu')) return null;
     const shot = popShot(p), urgent = lastLook();
+    const press = fake => {
+      if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = fake; o.a1 = true; }
+      return o;
+    };
+    if (R.fake && !R.close?.off && R.close?.action?.type === 'block' && R.close.z > 0.08) R.bite = true;
+    if (R.counter) {
+      const C = R.counter, age = e - C.at;
+      if (a) return o;   // 原版上下步完整落脚后再看能不能投，不在动作中按出预定投篮
+      if (!urgent && !C.step && !p.dribDead && age < 0.48 && dist(p, C.spot) > 0.20 && laneRoom(p, p, C.spot, 0.14) >= 0.65) return go(p, C.spot.x, C.spot.y, false);
+      if (shot && (urgent || p.speed < 1.65 && jumpWindow(p, false, true, true))) return press(false);
+      if (!urgent && age < (C.step ? 0.92 : 0.66)) return o;
+      R.done = true;
+      const q = !urgent && catchOutlet(p, L);
+      return q && send(p, q, dist(p, q) > 8 ? 'skip' : 'chest') ? o : null;
+    }
+    if (R.bite && !urgent) {
+      const r = p.r, dh = GM.distHoop(p), q = clamp(((r.close + r.lay) / 2 - K.uuQMin) / Math.max(0.001, K.uuQMax - K.uuQMin), 0, 1);
+      if (!R.stepTried && p.uuFake && !arc(p.x, p.y) && dh <= 5.6 && K.uuCpu > 0 && p.stam > K.stAct && !p.prev.a3 &&
+          Math.max(r.close, r.post, r.hnd) >= K.uuReq) {
+        const side = popSideLook(p, K.uuSide * lerp(K.uuDistLow, K.uuDistHigh, q));
+        if (side) {
+          R.stepTried = true;
+          if (A.rnd() < clamp(K.uuCpu * lerp(0.4, 1, q), 0, 1)) {
+            R.counter = { at: e, step: true };
+            o.a3 = true; o.dx = side.dx; o.dy = side.dy; return o;
+          }
+        }
+      }
+      if (a) return o;
+      if (!p.dribDead && !p.catchDribbled && r.hnd >= 0.48 && p.stam >= 12) {
+        const side = popSideLook(p, lerp(0.95, 1.5, r.hnd), 0.16);
+        if (side) { R.counter = { at: e, spot: side }; return go(p, side.x, side.y, false); }
+      }
+    }
+    if (a) return o;
     if (R.drive != null) {
       if (e - R.drive < 0.34 && !urgent) {
         const lane = catchLane(p, K.t3oDriveLead * 0.7, R.close, !!R.close);
@@ -786,13 +834,9 @@
       }
       R.done = true; return null;
     }
-    if (p.catchDribbled) return null;
+    if (p.catchDribbled || p.dribDead) return null;
     if (!urgent && e < 0.18 && (p.speed > 2.2 || p.passQuality < 0.54 && e < 0.10)) return o;
-    const press = fake => {
-      if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = fake; o.a1 = true; }
-      return o;
-    };
-    if (shot && (urgent || jumpWindow(p, false, false, true))) return press(false);
+    if (shot && (urgent || !R.bite && jumpWindow(p, false, false, true))) return press(false);
     if (urgent) return null;
 
     // 识别正朝接球点冲的防守人，放掉站住举手或从其它方向跑过的人。
@@ -984,12 +1028,24 @@
     const held = P.called && !!T.inputs[h.id]?.k3?.LB;
     P.popThree = s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
     P.popMid = s.r.mid >= 0.79 && s.tendency.shot >= 0.56;
-    const exit = popExit(P);
-    P.pop = !!exit;
-    P.phase = 'roll'; P.at = G.time; P.spot = exit ? exit.spot : rollExit(P);
+    const exit = popExit(P), roll = rollExit(P);
+    P.pop = !!exit && A.rnd() < popChance(P, exit, roll);
+    P.phase = 'roll'; P.at = G.time; P.spot = P.pop ? exit.spot : roll;
     P.until = G.time + (P.pop ? clamp(1.05 + dist(s, P.spot) / (4.3 + s.r.spd), 2.10, 2.85) : 2);
     P.nextLook = G.time + 0.32;
     if (s.o3) s.o3.seen = -Infinity;   // 提前量跟接应跑位，别被上一站的无球位置截短
+  }
+  // 每个掩护只抽一次。射手和持球人能看到的空位优先；能接好球的顺下手和清开的篮下会把权重拉回去。
+  function popChance(P, exit, roll) {
+    const { s, h } = P, r = s.r, t = h.tendency;
+    const shot = arc(exit.spot.x, exit.spot.y) ? r.three + 0.03 : r.mid - 0.015;
+    const finish = 0.68 * Math.max(r.lay, r.dunk) + 0.20 * r.spd + 0.12 * s.tendency.move;
+    const feed = 0.55 * t.pass + 0.45 * t.vision;
+    const popRoom = Math.min(3.1, exit.room) - (exit.blocked ? 1.05 : 0);
+    const rollRoom = Math.min(3.1, 1 + laneRoom(s, s, roll, GM.K.t3oDriveLead)) - (passRisk(h, roll) ? 0.85 : 0);
+    const drives = 0.55 * Math.max(h.r.lay, h.r.dunk) + 0.45 * h.r.hnd;
+    return clamp(0.56 + 1.30 * (shot - 0.76) + 0.75 * (0.83 - finish) + (0.10 + 0.09 * feed) * (popRoom - rollRoom) +
+      0.26 * (feed - 0.72) * (exit.blocked ? -1 : 1) + 0.20 * (drives - 0.75), 0.06, 0.94);
   }
   function clearPickAsk() {
     const c = G.pickAsk;

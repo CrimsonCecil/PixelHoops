@@ -80,8 +80,10 @@ function fixture(mode = '1v1', flipped = false, camera = '2k', arch = 'luka') {
 const directions = [['uuForward', 0, 1], ['uuBack', 0, -1], ['uuLeft', -1, 0], ['uuRight', 1, 0]];
 const variantNames = { uuForward: '上下步·突篮', uuBack: '上下步·后撤', uuLeft: '上下步·左', uuRight: '上下步·右' };
 for (const mode of ['1v1', '3v3', '5v5']) {
+  // In 3V3, B / L is a pass. The right stick can flick into the move; J/X + direction is covered below.
+  const bindings = mode === '3v3' ? ['pad'] : ['stick', 'pad', 'B'];
   for (const arch of ['curry', 'luka']) for (const ms of [120, 150, 180]) {
-    for (const binding of ['stick', 'pad', 'B']) for (const simultaneous of [false, true]) {
+    for (const binding of bindings) for (const simultaneous of [false, true]) {
       if (mode === '5v5' && binding === 'B' && simultaneous) continue;
       const f = fixture(mode, false, '2k', arch);
       if (binding === 'stick') f.key('KeyJ');
@@ -94,7 +96,7 @@ for (const mode of ['1v1', '3v3', '5v5']) {
       assert(f.p.hasBall);
     }
   }
-  console.log(`PASS ${mode}: real keyboard/Xbox X taps 120/150/180ms then keyboard/B/right-stick moves, including same-frame release/flick`);
+  console.log(`PASS ${mode}: 120/150/180ms fake taps then ${bindings.join('/')} moves, including same-frame release/flick`);
 }
 
 for (const [id] of directions) {

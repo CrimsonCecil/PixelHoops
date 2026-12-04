@@ -2,7 +2,7 @@
 // The local review page uses these same scenarios with the browser renderer.
 (() => {
   const DT = 1 / 60;
-  const keys = { open: 'klay', fake: 'klay', drive: 'edwards', mid: 'derozan', covered: 'klay', space: 'durant', recover: 'durant' };
+  const keys = { open: 'klay', fake: 'klay', step: 'derozan', drive: 'edwards', mid: 'derozan', covered: 'klay', space: 'durant', recover: 'durant' };
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const place = (p, x, y, vx = 0, vy = 0) => Object.assign(p, { x, y, vx, vy, speed: Math.hypot(vx, vy), z: 0, vz: 0, stun: 0, action: null });
 
@@ -28,7 +28,7 @@
     const lateral = (seed % 7 - 3) * 0.018;
     place(h, -5.4, 6.75); place(mate, -5.85, 11.25);
     place(weak, -6.1, 7.95); place(help, -5.8, 12.65);
-    if (scene === 'fake' || scene === 'drive') {
+    if (scene === 'fake' || scene === 'step' || scene === 'drive') {
       // Arrive on a line that crosses the front shoulder and carries past it if the defender jumps.
       const along = scene === 'drive' ? 2.30 : 2.60, side = 0.92 + lateral;
       const dx = hx * along - hy * side, dy = hy * along + hx * side;
@@ -68,9 +68,9 @@
     return { ...route, marked: T.lastPass.pop === true };
   }
 
-  function play(S, observe = () => {}, frames = 72) {
+  function play(S, observe = () => {}, frames = 90) {
     const { game, G, T, T3, A, p, d, dt } = S;
-    let fake = 0, last, shot, release, drive, finish, passed = false, fakePress = false, airborne = false, heldAtShot;
+    let fake = 0, steps = 0, last, shot, release, drive, finish, passed = false, fakePress = false, airborne = false, heldAtShot;
     for (let i = 0; i < frames; i++) {
       const key = A.zeroInp(), chasing = S.chase && i < 29;
       if (chasing) { const n = Math.hypot(...S.chase); key.mx = S.chase[0] / n; key.my = S.chase[1] / n; key.sprint = true; }
@@ -78,16 +78,20 @@
       T3.tick(dt, { [d.id]: key });
       const a = p.action, e = G.time - S.catchAt;
       if (a?.type === 'fake' && a !== last) { fake++; shot = null; }
-      if (a?.type === 'shot' && a !== last) { shot = { at: e, pts: a.pts }; heldAtShot = !p.catchDribbled; }
+      if (a?.kind === 'uu' && a !== last) steps++;
+      if (a?.type === 'shot' && a !== last) {
+        shot = { at: e, pts: a.pts, moved: dist(p, S.start), usedDribble: p.gaUsed && !p.gather };
+        heldAtShot = !p.catchDribbled && !shot.usedDribble;
+      }
       if (a?.type === 'shot' && a.released) release = true;
       if (!drive && e < 0.95 && p.hasBall && !p.gather && S.startDistance - game.distHoop(p) > 0.8) drive = e;
       if (!finish && (a?.type === 'dunk' || a?.type === 'layup')) finish = a.type;
       airborne ||= fakePress && d.z > 0.08;
       passed ||= T.pass?.from === p;
       last = a;
-      observe(S, { e, fake, shot, release, drive, finish, passed, heldAtShot, airborne });
+      observe(S, { e, fake, steps, shot, release, drive, finish, passed, heldAtShot, airborne });
     }
-    return { fake, shot, release, drive, finish, passed: !!passed, heldAtShot, airborne };
+    return { fake, steps, shot, release, drive, finish, passed: !!passed, heldAtShot, airborne };
   }
 
   const api = { stage, feed, play };
@@ -102,21 +106,32 @@ if (typeof require === 'function' && require.main === module) {
   const profile = process.argv.find(a => a.endsWith('.json'));
   if (profile) PH.TUNE.load(JSON.parse(fs.readFileSync(profile, 'utf8')));
   const report = {};
-  for (const name of ['space', 'recover', 'open', 'mid', 'fake', 'drive', 'covered']) {
-    const S = stage(PH, name), route = feed(S);
+  for (const name of ['space', 'recover', 'open', 'mid', 'fake', 'step', 'drive', 'covered']) {
+    const S = stage(PH, name, name === 'step' ? 4 : 7), route = feed(S);
     const result = name === 'space' || name === 'recover' ? null : play(S);
     report[name] = { route, result };
   }
+  const weights = [0, 0], attempts = 64;
+  for (let i = 1; i <= attempts; i++) for (const [j, ability] of [[0, 0.45], [1, 0.97]]) {
+    const S = stage(PH, 'drive', i * 1117 + 7);
+    S.h.tendency.pass = S.h.tendency.vision = ability;
+    S.T3.tick(S.dt, {}); weights[j] += Number(S.T.pick.pop);
+  }
   console.log(JSON.stringify(report, (key, val) => typeof val === 'number' ? +val.toFixed(3) : val));
+  console.log(`Eligible action in the same spacing, ${attempts} matched seeds: ${weights.join(' / ')} pops by low / high passer vision.`);
   if (!process.argv.includes('--report')) {
-    const { space, recover, open, mid, fake, drive, covered } = report;
+    const { space, recover, open, mid, fake, step, drive, covered } = report;
     assert(space.route.three && space.route.end.x < 0 && space.route.arrived, 'occupied strong side opens a playable three on the other side');
     assert(recover.route.initial !== recover.route.end && recover.route.arrived, 'the shooter gives up a newly occupied point and reaches a new one');
     assert(open.route.arrived && open.route.marked && open.result.release && open.result.shot.pts === 3 && open.result.shot.at < 0.35 && open.result.heldAtShot, 'a real pop pass produces a shot before dribbling');
     assert(mid.route.pop && !mid.route.three && mid.result.release && mid.result.shot.pts === 2, 'a midrange specialist pops to a real two-point shot');
-    assert(fake.result.fake === 1 && fake.result.airborne && fake.result.heldAtShot && fake.result.release, 'one pump fake can lead to a real shot after the defender bites');
+    assert(fake.result.fake === 1 && fake.result.airborne && fake.result.shot.moved > 0.65 && fake.result.shot.usedDribble && fake.result.release,
+      'after a real bite, the outside shooter takes a legal dribble to establish a new shot');
+    assert(step.result.fake === 1 && step.result.airborne && step.result.steps === 1 && step.result.release &&
+      step.result.shot.pts === 2 && !step.result.shot.usedDribble, 'an eligible midrange catch can use the native up-and-under step and take a real midrange shot');
     assert.equal(drive.result.fake, 0, 'better driver can use the lane immediately');
     assert(drive.result.drive && drive.result.finish === 'dunk' && !drive.result.shot, 'the lane available behind the closeout becomes a real drive and finish');
     assert(covered.result.passed && (!covered.result.shot || covered.result.shot.at > 0.5), 'stationary front defense and help deny the pop jumper and lead to a pass');
+    assert(weights[0] > 0 && weights[1] < attempts && weights[1] > weights[0], 'both routes occur and a good passer spots the available outside window more often');
   }
 }
