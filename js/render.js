@@ -2124,12 +2124,12 @@
   }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
-  function callIcon(hp, ring, pick) {
+  function callIcon(hp, ring, pick, ready) {
     const cx = Math.round(hp.x) - 4, y = Math.round(hp.y - hp.s * 0.75) - CALL_ICON.length - (ring ? 8 : 1);
     const px = (col, grow) => { ctx.fillStyle = col; CALL_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (grow ? row[i] !== '.' : row[i] === (col === '#ff8a3c' ? '+' : '#')) ctx.fillRect(cx + i - grow, y + j - grow, 1 + 2 * grow, 1 + 2 * grow); }); };
     px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
     if (pick) {
-      const text = pick === 'pop' ? '外弹要球' : '顺下要球';
+      const text = pick === 'pickComing' ? '来挡' : (pick === 'pop' ? '外弹' : '顺下') + (ready ? '要球' : '');
       ctx.save(); ctx.font = "12px 'Fusion Pixel 12px Proportional SC', monospace";
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
       const x = Math.max(25, Math.min(W - 25, Math.round(hp.x))), top = Math.max(15, y - 2);
@@ -2313,11 +2313,17 @@
 
   // 三分线提示：球权转换未出线时沿三分线闪光；出线瞬间绿色闪一下
   function draw3pt(G) {
-    if (G.mode === 't3') return;
-    const now = G.time, ping = now - (G.clearPing || -9), ok = now - (G.clearOk || -9);
-    let col, a;
+    const t3 = G.mode === 't3', cue = t3 && PH.T3?.clearCueFor?.(G);
+    if (t3 && !cue) return;
+    const now = G.time, ping = now - (G.clearPing ?? -9), ok = now - (G.clearOk ?? -9);
+    let col, a, blink = 0;
     const h = G.players[G.off];
-    if (G.needClear && G.phase === 'live' && G.ball.state === 'held' && h && h.ctrl !== 'cpu') { col = '#ff3b30'; a = 0.7 + 0.3 * Math.sin(now * 7) + (ping < 0.5 ? 0.5 * (1 - ping / 0.5) : 0); }
+    if (cue === 'pending') {
+      col = '#ff354c'; blink = 0.5 + 0.5 * Math.cos(now * Math.PI * 3);
+      a = Math.min(1, 0.65 + 0.35 * blink + (ping < 0.45 ? 0.22 * (1 - ping / 0.45) : 0));
+    }
+    else if (t3) { col = '#7dff8a'; a = cue; }
+    else if (G.needClear && G.phase === 'live' && G.ball.state === 'held' && h && h.ctrl !== 'cpu') { col = '#ff3b30'; a = 0.7 + 0.3 * Math.sin(now * 7) + (ping < 0.5 ? 0.5 * (1 - ping / 0.5) : 0); }
     else if (ok < 0.6) { col = '#7dff8a'; a = 1 - ok / 0.6; }
     else return;
     const pts = [];
@@ -2326,9 +2332,11 @@
     pts.push([-6.6, y0]);
     for (let i = 0; i <= 40; i++) { const t = -a0 + (2 * a0) * i / 40; pts.push([HOOP.x + Math.sin(t) * 6.75, HOOP.y - Math.cos(t) * 6.75]); }
     pts.push([6.6, 14]);
-    ctx.save(); ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.strokeStyle = col; ctx.lineJoin = 'round';
-    for (const [lw, al] of [[10, 0.22], [5, 0.5], [2.5, 1]]) {
-      ctx.lineWidth = lw; ctx.globalAlpha = Math.max(0, Math.min(1, a)) * al; ctx.beginPath();
+    ctx.save(); ctx.lineJoin = 'round';
+    const layers = cue === 'pending' ? [[17, 0.30, col], [9, 0.85, '#47101a'], [5.5, 1, col], [2, 0.20 + 0.66 * blink, '#ffd9cf']] :
+      [[10, 0.22, col], [5, 0.5, col], [2.5, 1, col]];
+    for (const [lw, al, color] of layers) {
+      ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.globalAlpha = Math.max(0, Math.min(1, a)) * al; ctx.beginPath();
       pts.forEach((p, i) => { const q = proj(p[0], p[1], 0); if (i) ctx.lineTo(q.x, q.y); else ctx.moveTo(q.x, q.y); });
       ctx.stroke();
     }
@@ -2707,8 +2715,16 @@
     for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players) if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) {
-      const ask = PH.T3?.pickAskFor(G);
-      for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, ask?.from === p.id && ask.kind);
+      const ready = PH.T3?.pickAskFor(G);
+      const local = G.players.find(p => p.ring && !p.off);
+      const call = local && PH.T3?.teamAskFor?.(G, local.id);
+      const move = call && (call.kind === 'pickComing' || call.kind === 'roll' || call.kind === 'pop') ? call : null;
+      for (const p of G.players) {
+        if (!heads[p.id] || p.off || p.hasBall) continue;
+        const open = ready?.from === p.id, action = open ? ready.kind : move?.from === p.id && move.kind;
+        if (action || p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9)
+          callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, action, open);
+      }
     }
     // 晃晕冒星 / 晃倒小鸟
     for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星

@@ -46,6 +46,7 @@ function setup(key, spots, called = false) {
   Object.assign(s, { x: h.x + .75, y: h.y + 1.8, screen3: false });
   T3.T.pick = null; tick({ k3: { LB: true } });
   assert.equal(T3.T.pick?.s, s, '单点 LB 确实叫到最近的掩护人');
+  assert.equal(T3.teamAskFor(G, h.id)?.kind, 'pickComing', '掩护人一开始移动就报，不用等空位');
   assert(until(() => T3.T.pick?.phase === 'roll', 85));
   assert.equal(T3.T.pick.pop, true, '不必按住 LB，射手也会自己外弹');
 }
@@ -54,6 +55,10 @@ for (const [key, called, held, kind] of [['gobert', true, true, 'roll'], ['gober
   tick({ k3: { LB: held } });
   const pick = T3.T.pick;
   assert.equal(pick.phase, 'roll'); assert.equal(pick.pop, kind === 'pop');
+  assert.equal(T3.teamAskFor(G, h.id)?.kind, kind, '刚拆开就喊；传球窗口照常再单独判断');
+  assert.equal(T3.teamAskFor(G, G.players[4].id), G.teamAsk, '同队无球玩家也听到跑位');
+  assert.equal(T3.teamAskFor(G, 0), null, '对手不听到战术喊话');
+  assert.equal(T3.pickAskFor(G), null, '音频触发时还未举手要球');
   assert(until(() => !!T3.pickAskFor(G)), key + ': 跑出空位后举手要球');
   const cue = T3.pickAskFor(G);
   assert.equal(cue.kind, kind); assert.equal(s.callT, cue.at);
@@ -67,6 +72,7 @@ for (const [key, called, held, kind] of [['gobert', true, true, 'roll'], ['gober
   assert.equal(T3.T.pass?.to, s); assert.equal(T3.T.pass.kind, 'bounce');
   assert.equal(T3.T.pick, pick, '顺下或外弹的队友继续接应已经传出的球');
   assert.equal(T3.pickAskFor(G), null, '出球即收起提示');
+  assert.equal(T3.teamAskFor(G, h.id), null, '出球后不补播过时录音');
   assert(until(() => T3.holder() === s, 54), '球传到接应队友手上');
 }
 {

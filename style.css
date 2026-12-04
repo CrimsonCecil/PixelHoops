@@ -692,6 +692,7 @@ button.pick .pk-n small { color: var(--tc, var(--gold)); }
 
 /* V2.1 出三分提示：按键时抖一下 */
 #notice.ping { animation: nping .45s ease-out; }
+#notice.clear3 { background: #ff4856; color: #250710; font-size: var(--fs-md); padding: calc(var(--u) * 2) calc(var(--u) * 7); box-shadow: 0 0 0 calc(var(--u) * 1.5) #4a1422; }
 @keyframes nping { 0%,100% { transform: translateX(-50%) scale(1); } 20% { transform: translateX(calc(-50% - 6px)) scale(1.12); } 40% { transform: translateX(calc(-50% + 6px)) scale(1.12); } 60% { transform: translateX(calc(-50% - 3px)) scale(1.06); } }
 
 /* V2.2：属性数值按高低配色（越高越醒目），主宰加成 */

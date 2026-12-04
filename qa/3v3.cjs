@@ -41,13 +41,13 @@ function fixture(options = {}) {
 
 {
   const { ctx, G, T3 } = fixture({ human: 0, local: 0 });
-  const nameRows = [], staminaRows = [], strokes = [], teamNames = new Map();
+  const nameRows = [], staminaRows = [], strokes = [], pulse = [], teamNames = new Map();
   const rosterNames = G.players.map(p => p.arch.name);
   const canvas = () => {
     const c = new Proxy({
       createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
       measureText: () => ({ width: 8 }),
-      stroke() { strokes.push(this.strokeStyle); },
+      stroke() { strokes.push(this.strokeStyle); if (this.strokeStyle === '#ff354c' && this.lineWidth === 5.5) pulse.push(this.globalAlpha); },
       fillText(text, x, y) {
         if (text === T3.holder()?.arch.name) nameRows.push(y + 12);
         if (rosterNames.includes(text) && this.fillStyle !== '#15101f') teamNames.set(text, { font: this.font, x, y });
@@ -69,15 +69,26 @@ function fixture(options = {}) {
   };
   move(0, 6);
   R.render(G);
-  const clearFrame = { ...G, phase: 'live', time: 1, needClear: true };
+  const clearFrame = { ...G, phase: 'live', time: 2, needClear: true };
   strokes.length = 0;
   R.render(clearFrame);
-  assert(!strokes.includes('#ff3b30'), '3V3 does not repaint the arc while the ball needs clearing');
+  assert(strokes.includes('#ff354c'), 'the local team has a red arc until clearing');
+  clearFrame.time += 1 / 3;
+  clearFrame.ball = { ...G.ball, state: 'pass', holder: -1 };
+  R.render(clearFrame);
+  assert(pulse.length === 2 && pulse[0] - pulse[1] > 0.3 && pulse[1] > 0.6, 'red pulses and remains visible during the outlet pass');
+  clearFrame.off = 1; strokes.length = 0;
+  R.render(clearFrame);
+  assert(!strokes.includes('#ff354c'), 'an opponent does not see your clear warning');
+  clearFrame.off = 0;
   Object.assign(clearFrame, { needClear: false, clearOk: clearFrame.time });
   strokes.length = 0;
   R.render(clearFrame);
-  assert(!strokes.includes('#7dff8a'), '3V3 does not repaint the arc after clearing');
-  console.log('PASS: 3V3 keeps the original court arc before and after clearing the ball.');
+  assert(!strokes.includes('#ff354c') && strokes.includes('#7dff8a'), 'clearing ends red immediately and confirms briefly');
+  clearFrame.time += 0.4; strokes.length = 0;
+  R.render(clearFrame);
+  assert(!strokes.includes('#7dff8a') && !strokes.includes('#ff354c'), 'the normal arc returns once confirmed');
+  console.log('PASS: 3V3 pulses the actual court arc during clearance, holds through a pass, and clears the cue upon exit.');
   const T = ctx.PH.TUNE, deg = (d) => d * Math.PI / 180, ARC_TOP = 12.425 - 6.75;
   const pitchOf = () => Math.asin(-R.cam.fz) * 180 / Math.PI;
   assert(visible(feet()) && visible(rim()), '3V3 frames the handler and the rim at the arc');
