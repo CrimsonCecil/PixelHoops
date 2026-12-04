@@ -354,6 +354,9 @@
     ['mvEdge', 'drib', '招式 边线留白', 0.3, 0, 1, 0.01, '米：持球做招式时离边线 / 底线 / 中线不到这么多就不再往外位移（不会被招式带出界）'],
     // —— 投篮 ——
     ['shotJump', 'shot', '跳投起跳时间', 0.22, 0.1, 0.4, 0.01, '秒：按下到离地'],
+    ['shotDriftStick', 'shot', '漂移跳投 侧蹬推杆幅度', 0.62, 0.4, 1, 0.01, '越小越容易从静止或慢速启动侧蹬；0~1 的左摇杆幅度'],
+    ['shotDriftRun', 'shot', '漂移跳投 全幅横移速度', 3, 1, 7, 0.1, '越小越早把同向横跑的速度带进完整漂移；米/秒'],
+    ['shotDriftSlow', 'shot', '漂移跳投 原地侧蹬幅度', 0.62, 0.25, 1, 0.01, '越大站着侧蹬时漂得越远；相对跑动漂移的速度比例'],
     ['clutchMoveT', 'shot', '拉杆上篮出手时机', 0.18, 0.12, 0.28, 0.01, '秒：空中再次按下投篮键到完美出手点'],
     ['gwLay', 'shot', '绿区倍数 上篮', 5, 1, 8, 0.1, '倍率：相对三分'], ['gwFloat', 'shot', '绿区倍数 抛投', 3, 1, 6, 0.1, '倍率'], ['gwHook', 'shot', '绿区倍数 勾手', 3.1, 1, 6, 0.1, '倍率'],
     ['gwPost', 'shot', '绿区倍数 背身后仰', 1.6, 0.5, 3, 0.05, '倍率'], ['gwMid', 'shot', '绿区倍数 中投', 1.2, 0.5, 3, 0.05, '倍率'], ['gwThree', 'shot', '绿区倍数 三分', 1, 0.5, 3, 0.05, '倍率'],
@@ -4664,7 +4667,7 @@
     if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
-    pl.drib = 0; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; gatherOn(pl, false);
+    pl.drib = 0; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
     const change = !isO(pl), keepClk = (teamPlay() || poke) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
@@ -4756,14 +4759,26 @@
   }
   // 左右各算一个半角；只读左摇杆，方向不随球员惯性或面向改变。
   function aimAtRim(q) { return q.l > 0.3 && q.fwd + 1e-9 >= Math.cos(clamp(K.layAimDeg, 0, 90) * Math.PI / 180); }
-  function movingShot(pl, q) {
+  const leftStickShot = (pl, inp, aim) => pl.ctrl !== 'cpu' && !(aim ? aim.rsHold : inp.rsHold);
+  const driftRun = (pl, q) => Math.max(0, (pl.vy * q.h.x - pl.vx * q.h.y) * Math.sign(q.lat));
+  function movingShot(pl, q, leftStick) {
     if (q.l <= 0.35) return null;
-    if (q.fwd < -0.5) return 'fade';
-    return Math.abs(q.lat) > 0.6 && pl.speed > 3 ? 'drift' : null;
+    // 明确侧推就能侧蹬；只有轻推时才需要已经有同向横移，避免摇杆擦边带出漂移。
+    const side = Math.abs(q.lat);
+    const drift = side > 0.6 && (leftStick ? q.l + 1e-6 >= K.shotDriftStick || driftRun(pl, q) >= K.shotDriftRun : pl.speed > 3);
+    if (q.fwd < -0.5 && (!drift || -q.fwd >= side)) return 'fade';
+    return drift ? 'drift' : null;
   }
   function faceHoop(pl) { const h = hoopDir(pl); return Math.cos(pl.face) * h.x + Math.sin(pl.face) * h.y; }
   // 背身（背打刚结束 / 转身刚做完且背对篮筐）：投篮键出转身跳投，不出抛投
-  function backTurn(pl) { const t = G.time; return !pl.post && pl.hasBall && faceHoop(pl) < -0.2 && (t - (pl.postAt || -9) < 0.7 || ((pl.lastMove === 'spin' || pl.lastMove === 'postspin') && t - pl.lastMoveT < 0.9)); }
+  function backTurn(pl) {
+    if (pl.post || !pl.hasBall || faceHoop(pl) >= -0.2) return false;
+    if (G.time - (pl.postAt ?? -9) < 0.7 || pl.lastMove === 'postspin' && G.time - pl.lastMoveT < 0.9) return true;
+    // 普通运球转身只能在收脚的位置直接接投；已经运走几步就不再借用背打脚步。
+    const e = pl.spinExit;
+    return pl.lastMove === 'spin' && !!e && e.t === pl.lastMoveT && G.time - e.t < 0.9 &&
+      Math.hypot(pl.x - e.x, pl.y - e.y) <= pl.h * 0.5;
+  }
   // 背身后仰带一步后撤：落点在三分线外而三分不行、或落到超远，电脑就不后仰（巴克利不在线外后仰）
   function postStrideDist(pl, kind) {
     const mob = mobOf(pl), dK = lerp(0.55, 1.15, mob);
@@ -4794,9 +4809,10 @@
     a.V = Object.assign({}, a.V, { p: (a.V.p || 1) * (1 + CSB.p[k] + xp), g: (a.V.g || 1) * (1 + CSB.g[k] + (open ? xg : 0)) });
     a.csB = k;
   }
-  function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time) {
+  function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time, shotDir) {
     const follow = postFollow(pl, postAt) ? pl.postMove : null;
     const d = distHoop(pl), q = inDir(pl, inp), df = OP(pl), postSide = follow ? follow.side : null;
+    const aim = shotDir || q, leftStick = btn !== 'a2' && leftStickShot(pl, inp, shotDir);
     const postD = inp.rsHold && pl.rsGesture && pl.rsGesture.post ? pl.rsGesture.d : d;
     let v;
     if (cancelVariant) v = cancelVariant;
@@ -4811,13 +4827,15 @@
       }
     }
     else {
-      const dir = movingShot(pl, q);
+      const dir = movingShot(pl, aim, leftStick);
       if (dir !== 'fade' && pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 0.8) v = 'stepback';
       else v = dir || (pl.speed > 3 ? 'pullup' : 'set');
     }
     const postS = gsk(pl, 'post');
     const signature = v === 'drophook' && follow?.signature && postS?.trig === 'middleHook';
-    const softSkill = (!cancelVariant || cancelVariant === 'pullup') && ['set', 'pullup', 'drift'].includes(v) ? legendShot(pl) : null;
+    // 玩家明确侧蹬时，额外的自动干拔不能把漂移改回垂直起跳。
+    const manualDrift = leftStick && v === 'drift';
+    const softSkill = !manualDrift && (!cancelVariant || cancelVariant === 'pullup') && ['set', 'pullup', 'drift'].includes(v) ? legendShot(pl) : null;
     if (softSkill === 'rip') v = 'pullup';
     const V = signature ? Object.assign({}, SV.drophook, { name: postS.name, g: SV.drophook.g * 1.10 })
       : softSkill ? Object.assign({}, SV[v], { back: 0, lat: 0 }) : SV[v];
@@ -4828,13 +4846,19 @@
       jmp: formOf(pl).jmp * (softSkill === 'tmac' ? K.lgTmacJump : 1) }) : relo ? Object.assign({}, baseF, { sp: baseF.sp * K.raySp, dip: baseF.dip * K.rayDip, blk: baseF.blk * K.rayBlock }) : baseF;
     const TI = CFG.shotIdeal * F.sp * bk(pl, 'quick', K.bgQuickT) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
-    const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : clamp(K.shotJump * F.dip, 0.18, TI - 0.12), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: q.lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
+    const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : clamp(K.shotJump * F.dip, 0.18, TI - 0.12), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
+    // 摇杆选方向，已有的同向横移才会增加幅度；站着能蹬一步，瞬间反推不会借到反方向的速度。
+    if ((v === 'drift' || v === 'fade') && aim.l > 0.35 && (V.lat || V.back)) {
+      const carry = manualDrift ? lerp(K.shotDriftSlow, 1, clamp(driftRun(pl, aim) / K.shotDriftRun, 0, 1)) : 1;
+      const sp = Math.hypot(V.lat, V.back) * carry / aim.l;
+      a.jumpVX = aim.x * sp; a.jumpVY = aim.y * sp;
+    }
     a.postOrigin = !!(pl.post || follow);
     a.postButton = a.postOrigin && !inp.rsHold;
     a.postFollow = follow ? Object.assign({}, follow) : null;
     if (signature) a.postSignature = true;
     a.fakeSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
-    a.catchShot = catchShot(pl);
+    a.catchShot = !manualDrift && catchShot(pl);
     if (softSkill) { a.skill = softSkill; a.softSkill = true; if (softSkill === 'tmac') a.rise = tmacRise(pl, df); }
     if (V.post) a.postSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : postSide || 1;
     if (pl.post || follow) pl.postMove = null;
@@ -6536,7 +6560,8 @@
           if (a.stride) strideShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
           pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp); pl.z = 0.01; sfx('jump');
-          if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
+          if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
+          else if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
         }
         // 缓存期间按下又松开（a.vh = 实际按住秒数）：执行后回放这段按住——执行后过了 vh 秒就当作松手，按正常规则判假投 / 出手；
         // 按住超过 1 秒的按 ideal 出手；执行后又按住了：交还给玩家
@@ -6694,6 +6719,7 @@
         if ((pl.x > XL && vx > 0) || (pl.x < -XL && vx < 0)) vx = 0; if ((pl.y > Y1 && vy > 0) || (pl.y < Y0 && vy < 0)) vy = 0; }
       pl.vx = vx; pl.vy = vy;
       if (a.t >= a.T) {
+        if (kd === 'spin') pl.spinExit = { t: G.time, x: pl.x, y: pl.y };
         if (isPostMove(kd)) { if (pl.postMove) pl.postMove.t = G.time; if (kd === 'postface' || kd === 'postdrop') { if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x); pl.vx = pl.vy = 0; } }
         if (kd === 'hesi') blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
         if (kd === 'uu' && a.uuHold && btnHeld(pl, a, inp, 'a1')) {
@@ -6788,12 +6814,13 @@
       if (landLocked(pl)) return;
       if (pr.a1 || pr.a2) {
         if (G.needClear) { G.clearPing = G.time; G.illId = pl.id; }
-        if (cancelVariant) { startShot(pl, inp, 'a1', cancelVariant); return; }
         const q = shotDir || inDir(pl, inp), cpu = pl.ctrl === 'cpu';
         if (shotDir) inp = { ...inp, mx: q.x, my: q.y };
+        const jump = (btn = 'a1', v) => startShot(pl, inp, btn, v, undefined, shotDir);
+        if (cancelVariant) { jump('a1', cancelVariant); return; }
         const toward = cpu ? q.l > 0.3 && q.fwd > 0.45 : aimAtRim(q);
         // 人控跑动中推离朝筐范围，投篮键直接起跳；篮下回中站扣单独判定。
-        if (pr.a1 && !pr.a2 && !cpu && inp.sprint && !toward && (q.l > 0.3 || pl.speed > K.sdV)) { startShot(pl, inp); return; }
+        if (pr.a1 && !pr.a2 && !cpu && inp.sprint && !toward && (q.l > 0.3 || pl.speed > K.sdV)) { jump(); return; }
         const P = finPlan(pl);
         const sprintDrive = inp.sprint && !inp.post && !pl.post &&
           !(pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2) &&
@@ -6807,32 +6834,33 @@
         }
         const sdz = sdZone(pl, P), sdBtn = pr.a2 || (pr.a1 && inp.sprint && !pl.post && !backTurn(pl));
         const standing = sdz && sdBtn && !shaqReady(pl) && !(pr.a2 && pl.post && OP(pl).seal > G.time);
-        if (pr.a1 && !standing && postFollow(pl, inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time)) { startShot(pl, inp); return; }
-        if (pr.a1 && pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') { startShot(pl, inp); return; }
+        if (pr.a1 && !standing && postFollow(pl, inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time)) { jump(); return; }
+        if (pr.a1 && pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') { jump(); return; }
         if (standing) {
           // 回中也可站扣；人控投篮键扣不起来时，只有按键当时确实推向篮筐才退成上篮。
           const btn = pr.a2 ? 'a2' : 'a1';
           if (sdOk(pl)) startDunk(pl, P, btn, 'stand');
           else if (pr.a2 || cpu || toward) startFinish(pl, inp, 'lay', btn);
-          else startShot(pl, inp);
+          else jump();
         } else if (pr.a2) {
           const odf = OP(pl);
           if (shaqReady(pl)) startDunk(pl, P, 'a2', 'two');
           else if (pl.post && odf.seal > G.time && d < 3.4 && pl.stam > ST.dunk && pl.r.sdunk >= 0.6) { startDunk(pl, P, 'a2', 'two'); pl.action.seal = true; pl.action.name = '沉底暴扣'; float('沉底', pl, '#f6efe0'); }
           else if (pl.post && d < 3.2) startFinish(pl, inp, 'auto', 'a2');
           else if (!pl.post) startFinish(pl, inp, 'auto', 'a2', t5Fast(pl, inp));
-          else startShot(pl, inp, 'a2');
+          else jump('a2');
         } else if (pr.a1) {
           const sbk0 = pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2, sbk = sbk0 || d > 5.6; // 刚后撤步、或还在三分线附近：投篮键只出跳投/假投，不自动变抛投、上篮
           const drive = !sbk && (P.inside || P.back) && P.fv > 2.6 && toward;
-          if (pl.post || postFollow(pl) || (backTurn(pl) && d < 6.5)) startShot(pl, inp);
+          if (pl.post || postFollow(pl) || (backTurn(pl) && d < 6.5)) jump();
           else if (!sbk0 && (P.inside || P.back) && inp.sprint && toward && (P.fv > 2.6 || P.d < 5) && P.reach > 0 && pl.stam > ST.dunk && (P.dunk || P.lay || P.tko < P.reach + 4)) startFinish(pl, inp, 'auto', 'a1', true);
           else if (!sbk0 && P.inside && inp.sprint && toward && P.fv > 2.6 && P.reach > 0 && pl.stam > ST.dunk && P.tko < P.reach + 7 && !pl.finQ) pl.finQ = { want: 'auto', btn: 'a1', t: 1.5, fast: true };
           else if (drive && P.lay) startFinish(pl, inp, 'lay', 'a1');
-          else if (!sbk && P.inside && q.l > 0.35 && q.fwd < -0.4 && d > 1.6 && d < 4.6 && faceHoop(pl) > 0.3 && !backTurn(pl) && (cpu || canLay(pl, 'floater'))) startFinish(pl, inp, 'floater', 'a1');
+          else if (!sbk && P.inside && q.l > 0.35 && q.fwd < -0.4 && d > 1.6 && d < 4.6 && faceHoop(pl) > 0.3 && !backTurn(pl) && (cpu || canLay(pl, 'floater')) &&
+              !(leftStickShot(pl, inp, shotDir) && movingShot(pl, q, true) === 'drift')) startFinish(pl, inp, 'floater', 'a1');
           else if ((P.inside || P.back) && d < 2.2 && (cpu || toward)) startFinish(pl, inp, 'lay', 'a1');
           else if (drive && P.flo && P.fv > 3.5) startFinish(pl, inp, 'floater', 'a1');
-          else startShot(pl, inp);
+          else jump();
         }
       }
     } else {
@@ -7083,7 +7111,7 @@
         if (k && !ibReady(pl, k) && !ibSkip(pl)) {
           const bs = G.ball.state, h = (G.ball.state === 'held' || bs === 'ext') && G.ball.holder >= 0 ? G.players[G.ball.holder] : null;
           const hs = k === 'a3' && pl.hasBall && !pl.post && !raw.post ? hesitationInput(pl, raw, inDir(pl, raw, true)) : null;
-          ibuf.push(pl, k, G.time, { mx: raw.mx || 0, my: raw.my || 0, dx: raw.dx || 0, dy: raw.dy || 0, catch: !pl.hasBall && !h, hesi: hs, shotDir: k === 'a1' && pl.hasBall ? inDir(pl, raw) : null });
+          ibuf.push(pl, k, G.time, { mx: raw.mx || 0, my: raw.my || 0, dx: raw.dx || 0, dy: raw.dy || 0, catch: !pl.hasBall && !h, hesi: hs, shotDir: k === 'a1' && pl.hasBall ? { ...inDir(pl, raw), rsHold: raw.rsHold } : null });
           pl.jbuf = 0; pr.a1 = pr.a2 = pr.a3 = false;
         } else if (k) ibuf.clear(pl); // 能动了又新按了键：以最新这一下为准
         else if (pl.ib && (pl.ib.k === 'a1' || pl.ib.k === 'a2' || pl.ib.k === 'a3') && (!pl.ib.wc || pl.hasBall) && ibReady(pl, pl.ib.k)) { // 自定义键名的条目留给调用方自己 take；wc 条目球到手前不放
@@ -7125,7 +7153,7 @@
         pl.buf = { a1: pr.a1, a2: a2, a3: a3, rs: a3 && inp.rsFlick, t: G.time, until: G.time + Math.max(0.45, pr.a1 ? a.T - a.t + 0.15 : 0), x: q0.x, y: q0.y, l: q0.l, hesi: a3 && !inp.post ? hesitationInput(pl, inp, q0) : null };
         if (pr.a1 && !a2 && !a3 && pl.ctrl !== 'cpu') {
           const aim = inDir(pl, inp);
-          pl.buf.shotDir = a.mv === 'uuForward' && aim.l <= 0.3 ? inDir(pl, { mx: a.dx, my: a.dy }) : aim;
+          pl.buf.shotDir = { ...(a.mv === 'uuForward' && aim.l <= 0.3 ? inDir(pl, { mx: a.dx, my: a.dy }) : aim), rsHold: inp.rsHold };
         }
       }
     }
@@ -7134,11 +7162,15 @@
     if (pl.buf && pl.action && pl.action.type === 'move') {
       const a = pl.action, B = pl.buf, shot = B.a1 && !B.a2 && !B.a3;
       if (shot && a.kind !== 'uu' && canPullupCancel(pl, a) && pl.hasBall && !frozen && pl.stun <= 0 && G.phase === 'live') {
-        tryStart(pl, inp, { a1: true }, a.kind === 'stepback' ? 'stepback' : 'pullup');
+        const aim = B.shotDir;
+        const drift = aim && !inp.post && !pl.post && !isPostMove(a.kind) && leftStickShot(pl, inp, aim) &&
+          !aimAtRim(aim) && movingShot(pl, aim, true) === 'drift';
+        const v = a.kind === 'stepback' ? 'stepback' : drift ? 'drift' : 'pullup';
+        tryStart(pl, inp, { a1: true }, v, v === 'drift' ? aim : null);
         if (pl.action !== a && pl.action && pl.action.type === 'shot') {
           pl.buf = null; pl.cd = 0; pl.mvEndT = G.time; pl.lastMoveT = G.time;
           pl.vx = pl.vy = pl.vz = pl.z = pl.speed = 0;
-          if (a.kind !== 'stepback') float('急停干拔', pl, '#f6efe0', 1);
+          if (v === 'pullup') float('急停干拔', pl, '#f6efe0', 1);
         }
       } else if (a.t >= a.T * (shot || B.a3 && K.mvSame && sameMvNext(pl, a, B, inp) ? 1 : Math.max(K.mvDead, B.rs ? Math.min(K.rsCancel, a.cw || 0.55) : (a.cw || 0.55)))) { pl.action = null; pl.cd = 0; pl.mvEndT = G.time; }
     }
@@ -7547,6 +7579,7 @@
       set({ lean: 0.24, lA: 0.5, lB: 0.95, rA: 0.5, rB: 0.95, lS: 0.4 + 0.12 * s, rS: 0.4 - 0.12 * s, aLp: 0.9, aLq: 1.0, aLe: 0.9, aRp: 0.9, aRq: 1.0, aRe: 0.9 });
     } else if (an === 'shoot') {
       const V = a && a.V ? a.V : SV.set, fd = V.back > 1;
+      const driftSide = a?.v === 'drift' && a.jumpVX != null ? -a.latS : 0;
       const strideT = a && a.stride ? a.stride.T : 0, t = Math.max(0, pl.animT - strideT);
       if (a && a.stride && pl.animT < strideT) {
         const s = a.stride, u = clamp(pl.animT / s.T, 0, 1), pose = kf(MKF[s.kind === 'Spin' ? 'postspin' : s.kind === 'Front' ? 'postdrop' : 'stepback'], u);
@@ -7562,7 +7595,16 @@
           if (a && a.softSkill && a.skill === 'rip') o.yaw = (Math.sign(pl.x - HOOP.x) || 1) * K.lgRipShoulder * (1 - sm(clamp(t / jT, 0, 1)));
           if (a && a.v === 'postfade1') { const lift = sm(clamp((t - jT * 0.5) / Math.max(0.05, jT), 0, 1)); o.lA = lerp(o.lA, 1.1, lift); o.lB = lerp(o.lB, 1.6, lift); o.rA = lerp(o.rA, 0.05, lift); o.rB = lerp(o.rB, 0.12, lift); o.tilt = 0.12 * a.postSide * lift; }
           if (a && a.v === 'shimshot') { const fake = Math.sin(Math.PI * clamp(t / jT, 0, 1)); o.tilt = 0.2 * a.postSide * fake; o.lean += 0.15 * fake; o.aLq += 0.5 * fake; o.aRq += 0.5 * fake; }
-          if (F.push) { o.aLp = o.aRp - 0.05; o.aLe = o.aRe; o.aLq = o.aRq; } if (a && a.lefty) set(mir(o)); else set(o);
+          if (F.push) { o.aLp = o.aRp - 0.05; o.aLe = o.aRe; o.aLq = o.aRq; }
+          if (a && a.lefty) o = mir(o);
+          if (driftSide) {
+            // 先压蹬地腿，离地后肩和领腿一起朝漂移侧；投篮手镜像不能反转脚步。
+            const w = a.jumped ? 0.65 + 0.35 * sm(clamp(pl.z / 0.25, 0, 1)) : 0.55 * sm(clamp(t / jT, 0, 1));
+            const lead = driftSide > 0 ? 'r' : 'l', push = driftSide > 0 ? 'l' : 'r';
+            o.tilt = driftSide * 0.23 * w; o[lead + 'S'] = 0.31 * w;
+            o[lead + 'A'] += 0.18 * w; o[push + 'B'] += 0.26 * w;
+          }
+          set(o);
         };
         if (t < jT) { const u = t / jT, dp = F.dip; P({ lean: (fd ? -0.05 : 0.1) + F.lean * 0.5, lA: 0.5 * u * dp, lB: 1.0 * u * dp, rA: 0.5 * u * dp, rB: 1.0 * u * dp, aLp: 0.9 + 0.6 * u, aLe: 1.7, aRp: 0.9 + 0.7 * u, aRe: 1.75, aLq: 0.1 + F.q * 0.5, aRq: 0.1 + F.q * 0.5 }); }
         else if (a && !rel) {

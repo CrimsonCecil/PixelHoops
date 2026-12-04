@@ -140,3 +140,40 @@ for (const toward of [false, true]) {
   assert.equal(f.p.action?.type, toward ? 'layup' : 'shot');
 }
 console.log('PASS: stick-angle boundaries, live tuning, recorded George geometry and buffered shot direction.');
+
+// 等待起跳时把杆换到另一边，验证静止侧蹬、横跑漂移锁住同一个按投方向；读实际的离地点和落地点。
+function sideShot(mode, device, x, speed, held = 0, expected = 'drift') {
+  const f = court(mode, device), p = f.p;
+  Object.assign(p, { x: 0, y: f.hoop.y - 5.5, vx: speed, vy: 0, speed: Math.abs(speed), face: Math.PI / 2 });
+  f.controls(x, 0, false, false);
+  for (let i = 0; i < held; i++) f.step();
+  f.controls(x, 0, true, false); f.step(); const a = p.action;
+  assert.equal(a?.v, expected, mode + '/' + device + ' left stick at shot press');
+  if (a.v !== 'drift') return;
+  f.controls(-x, 0, true, false);
+  for (let i = 0; i < 60 && !a.jumped; i++) f.step();
+  assert(a.jumped && p.z > 0 && p.vx * x > 0, 'side plant launches in the requested direction');
+  const start = p.x, dir = Math.sign(x), vx = p.vx;
+  for (let i = 0; i < 60 && !a.released && a.t < a.ideal; i++) f.step();
+  f.controls(0, 0, false, false);
+  for (let i = 0; i < 70 && (!a.released || p.z > 0); i++) f.step();
+  assert(a.released && p.z === 0 && (p.x - start) * dir > 0.45);
+  return { d: (p.x - start) * dir, v: vx * dir };
+}
+for (const mode of ['3V3', '1V1', '5V5']) {
+  const right = sideShot(mode, 'pad', 1, 0), left = sideShot(mode, 'pad', -1, 0);
+  const running = sideShot(mode, 'pad', 1, 5);
+  assert(Math.abs(right.d - left.d) < 0.05, mode + ' mirrored lateral shot');
+  assert(running.d > right.d + 0.25, mode + ' a running drift covers more ground');
+  sideShot(mode, 'keys', 1, 0, 2);
+  sideShot(mode, 'pad', 0, 0, 0, 'set'); sideShot(mode, 'pad', 0.42, 0, 0, 'set');
+  const reverse = sideShot(mode, 'pad', 1, -4.8);
+  assert(Math.abs(right.v - reverse.v) < 0.05, mode + ' opposite momentum cannot increase drift');
+  console.log('PASS: ' + mode + ' no-RT drifting shot — stand ' + right.d.toFixed(2) + ' m / run ' + running.d.toFixed(2) + ' m, left/right, reversal, neutral and weak input.');
+}
+{
+  const f = court('3V3', 'pad');
+  Object.assign(f.p, { x: 0, y: f.hoop.y - 3.3, vx: 0, vy: 0, speed: 0, face: Math.PI / 2 });
+  f.controls(0.86, -0.50, true, false); f.step();
+  assert.equal(f.p.action?.v, 'drift', 'a side-led diagonal must not turn into a near-rim floater');
+}

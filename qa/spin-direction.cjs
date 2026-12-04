@@ -13,8 +13,10 @@ const { game: gm, T3, T5, render: R } = ctx.PH;
 const { G, t5 } = gm;
 const dt = 1 / 120;
 R.setCam();
-for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) {
-  for (const face of [Math.PI / 2, -Math.PI / 2, 0]) for (const hand of [-1, 1]) {
+for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) for (const preferStick of (ctrl === 'p1' ? [true, false] : [false])) {
+  ctx.PH.TUNE.set('l1_spinStickLat', preferStick ? 0.25 : 1);
+  // 本例做招摇杆固定向球场左前方；面向篮筐 / 背对篮筐 / 朝球场右侧时，相应在身体的左 / 右 / 左。
+  for (const [face, stickSide] of [[Math.PI / 2, 1], [-Math.PI / 2, -1], [0, 1]]) for (const hand of [-1, 1]) {
     for (const [right, stick] of [[0.55, -0.2], [-0.55, 0.2], [0, -0.4], [0, 0.4], [0, 0]]) {
       gm.seed(7);
       if (mode === 't3') T3.start({ slots: ['kyrie', 'curry', 'jokic', 'lebron', 'durant', 'giannis'].map(arch => ({ arch, role: 'human' })), clock: 0 });
@@ -36,10 +38,10 @@ for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) {
       ctx.__p = p; ctx.__input = input;
       vm.runInContext('__spinStart(__p, __input)', ctx);
       assert.equal(p.action.kind, 'spin');
-      const expected = right ? Math.sign(right) : stick ? Math.sign(stick) : hand;
+      const expected = preferStick ? stickSide : right ? Math.sign(right) : stick ? Math.sign(stick) : hand;
       const a = p.action;
-      assert.equal(p.hand, -expected, 'ball ends away from defender');
-      assert((-fy * a.dx + fx * a.dy) * expected > 0, 'exit away from defender');
+      assert.equal(p.hand, -expected, 'ball and spin exit agree');
+      assert((-fy * a.dx + fx * a.dy) * expected > 0, 'spin exits on requested or open side');
       const step = () => t5.step(G.players.map(() => t5.zeroInp()), dt);
       let prev = face, screenPrev;
       for (let i = 0; i < 20; i++) {
@@ -56,5 +58,5 @@ for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) {
       }
     }
   }
-  console.log('PASS ' + mode + ' ' + ctrl + ': defender-relative spins, both hands, facing angles, stick/hand fallbacks, projected clockwise/counterclockwise sequence');
+  console.log('PASS ' + mode + ' ' + ctrl + ': ' + (preferStick ? 'stick-led' : 'defender-led') + ' spin, both hands, facing angles and projected rotation');
 }
