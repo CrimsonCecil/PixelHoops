@@ -180,6 +180,100 @@
           "audioSource": "legacy-only"
         }
       }
+    },
+    "reaves": {
+      "voice": "schedar",
+      "s": "court/reaves.c71d6d497b987fb2.mp3",
+      "lines": {
+        "cut": {
+          "o": 0,
+          "n": 43,
+          "t": "我切篮下了！",
+          "source": "fbf01f1a0b6f3e87e9042c6d0f74b1b7a30c616e9a470eb23149be50e25425be",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "screen": {
+          "o": 43,
+          "n": 39,
+          "t": "帮你挡好了！",
+          "source": "2c122e4bbd68a14b71106a40c06cc2ba0d08b200dfa5bfa60d097d90d1eadd6b",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "open": {
+          "o": 82,
+          "n": 52,
+          "t": "嘿，我这儿空！",
+          "source": "05f8d818d0864a54e543b780adc09977df1e6c0d63d8549f68cc08db5444fa8c",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "seal": {
+          "o": 134,
+          "n": 55,
+          "t": "我在篮下，给球！",
+          "source": "cfd00c36f5a2ce891698b678c4be6aa8dc1b38845e837064e65427a781a2910b",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "roll": {
+          "o": 189,
+          "n": 71,
+          "t": "我顺下啦！",
+          "source": "d979dc832c90d760201e41b94b8abe4281bb21890fc2fa3d7ea50a6ca445f509",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "corner": {
+          "o": 260,
+          "n": 60,
+          "t": "底角给我呗！",
+          "source": "2ed502af0b9acffc6662867c2077ce1833216a8582df5d471f514b686f7bdcfb",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "goCut": {
+          "o": 320,
+          "n": 40,
+          "t": "往篮下切吧！",
+          "source": "6fa37770416acf4fbd80aa9ab8fe498f1d5a888d32dec0214029879fa50664a2",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "goCorner": {
+          "o": 360,
+          "n": 35,
+          "t": "去底角吧！",
+          "source": "79793903e054804016af366e32ca024d03ac4df8880d6d52970ecbfe6c6e505c",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "useScreen": {
+          "o": 395,
+          "n": 39,
+          "t": "从我这边绕！",
+          "source": "c8a95d97f88b1b84dd66eb23a354206e5bb1fe00df31ef202e9abd8ee3c5947e",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "pickComing": {
+          "o": 434,
+          "n": 45,
+          "t": "我来给你挡啊！",
+          "source": "90bf571ae4d178256778e025d6a561d7f8953b0c862b3fb0482edfd109e5df0d",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "pop": {
+          "o": 479,
+          "n": 59,
+          "t": "我弹到外面啦！",
+          "source": "272728c9f589b32236052ac6cefd59ba72424645fca51944e4f6a0d8c31482b7",
+          "take": 0,
+          "audioSource": "shared-pack"
+        }
+      }
     }
   }
 }
