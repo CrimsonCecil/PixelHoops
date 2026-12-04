@@ -69,7 +69,8 @@ function winRate(ratio, stance, sprint = false, bonus = 0.25) {
   for (let i = 1; i <= 2000; i++) {
     f.seed(i * 7919);
     Object.assign(gm.G, { time: 1, pushT: -9, bumpT: -9 });
-    for (const p of [hd, df]) Object.assign(p, { x: 0, y: p === hd ? 6.1 : 6.7, vx: 0, vy: p === hd ? (sprint ? 5 : 1) : 0, stam: 100, stun: 0, action: null, stance: p === df && stance });
+    // 独立概率样本使用同一时刻，不能继承上一组碰撞的失利保护或受力动作。
+    for (const p of [hd, df]) Object.assign(p, { x: 0, y: p === hd ? 6.1 : 6.7, vx: 0, vy: p === hd ? (sprint ? 5 : 1) : 0, stam: 100, stun: 0, bodyGuardUntil: 0, bodyBrace: null, action: null, stance: p === df && stance });
     ctx.bumpAdv = null;
     collide(hd, df);
     if (sprint) {
