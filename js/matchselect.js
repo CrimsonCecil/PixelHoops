@@ -73,11 +73,11 @@
         b.setAttribute('aria-pressed', String(i === side));
       }
     }
-    const human = trio() ? ctx.humanSlot() : 0;
+    const human = trio() ? ctx.humanSlot() : 0, team = trio() ? ctx.teamSide() : null;
     if (trio()) {
       put('ma-seat-label', '正在更换 · ' + labels[side]);
       put('ma-seat-player', nameOf(picked[side]));
-      $('ma-desk').dataset.control = human >= 3 ? 'away' : 'home';
+      $('ma-desk').dataset.control = (team ?? Number(human >= 3)) ? 'away' : 'home';
     }
     $('ma-desk').dataset.side = side >= (trio() ? 3 : 1) ? 'away' : 'home';
     const press = (id, sel, on) => $(id).querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(on(b))));
@@ -90,7 +90,8 @@
     $('ma-detail').hidden = !players() || picked[side] === 'random';
     $('ma-random').hidden = !duel() || !side;
     $('ma-random').setAttribute('aria-pressed', String(picked[1] === 'random'));
-    const foot = trio() ? '主控 · ' + labels[human] + ' · ' + nameOf(picked[human]) : kind === 'train' ? (side ? '正在选择陪练' : '正在选择练习球员') :
+    const foot = trio() ? (team === null ? '主控 · ' + labels[human] + ' · ' + nameOf(picked[human]) : '全队 · ' + badges[team]) :
+      kind === 'train' ? (side ? '正在选择陪练' : '正在选择练习球员') :
       both ? '双手柄 · 各自确认自己的球员' : duel() ? '正在为' + labels[side] + '选人' :
         nameOf(picked[0]) + ' 对 ' + nameOf(picked[1]) + ' · 四节，每节 ' + Math.round(ctx.opts.qlen / 60) + ' 分钟';
     put('ma-current', foot);
@@ -131,7 +132,7 @@
     if (!ctx) return;
     if (!type) { kind = ''; lastList = ''; return; }
     if (kind !== type) {
-      kind = type; side = trio() ? ctx.humanSlot() : 0;
+      kind = type; side = trio() ? (ctx.teamSide() === null ? ctx.humanSlot() : ctx.teamSide() * 3) : 0;
       if (players()) ctx.setTarget(kind, side);
       playerQ = teamQ = ''; pool = 'LEG'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
       put('ma-title', players() ? '球员名单' : '球队名单'); put('ma-kicker', players() ? 'PLAYER SELECT' : 'TEAM SELECT');

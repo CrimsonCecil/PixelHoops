@@ -20,6 +20,26 @@
   const soloLobby3 = ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : 'cpu' }));
   let lobby3 = soloLobby3;
   const localControlSlot = () => Math.max(0, lobby3.findIndex(s => s.role === 'human'));
+  let control3 = 'role', circuitSlot = 0, team3Side = null;
+  const localTeamSide = () => team3Side ?? Number(localControlSlot() >= 3);
+  const team3Name = (side) => side ? '红队' : '蓝队';
+  try {
+    if (localStorage.getItem('ph_control3') === 'team') control3 = 'team';
+    const savedSlot = Number(localStorage.getItem('ph_circuit_control_slot'));
+    if (Number.isInteger(savedSlot) && savedSlot >= 0 && savedSlot < 3) circuitSlot = savedSlot;
+  } catch (e) { /* 隐私模式 */ }
+  function setControl3(mode) {
+    if (mode === control3 || mode !== 'role' && mode !== 'team') return false;
+    control3 = mode;
+    try { localStorage.setItem('ph_control3', mode); } catch (e) { /* 保留当前会话的选择 */ }
+    return true;
+  }
+  function setCircuitSlot(i) {
+    if (i === circuitSlot || !Number.isInteger(i) || i < 0 || i >= 3) return false;
+    circuitSlot = i;
+    try { localStorage.setItem('ph_circuit_control_slot', String(i)); } catch (e) { /* 与赛程存档独立 */ }
+    return true;
+  }
   const T3_HOST = 0;
   function reserveRoom3(links) {
     const blue = [1, 2].filter(i => links.has(i)).length + 1, red = [3, 4, 5].filter(i => links.has(i)).length;
@@ -497,11 +517,12 @@
       '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
       '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
   }
-  const lobbySlotName = (i) => (i < 3 ? '蓝队' : '红队') + ' ' + (i % 3 + 1) + ' 号位';
+  const lobbySlotName = (i) => team3Name(i >= 3) + ' ' + (i % 3 + 1) + ' 号位';
   function lobbySlotRole(i) {
     const b = $('role3-' + i), status = $('state3-' + i), s = PH.frontend.seat(i);
     const local = $('menu').dataset.ma === 't3';
-    b.disabled = !s.toggle;
+    const showRole = !local || control3 === 'role';
+    show(b.id, showRole); b.disabled = !s.toggle || !showRole;
     b.dataset.role = s.role; b.textContent = local ? (s.role === 'human' ? '主控' : '设为主控') : s.label;
     if (local) b.setAttribute('aria-pressed', String(s.role === 'human')); else b.removeAttribute('aria-pressed');
     status.textContent = s.status; status.dataset.state = s.state || ''; show(status.id, !!s.status);
@@ -532,6 +553,13 @@
       }
       PH.audio.play('ui');
     });
+  });
+  $('ma-t3-control').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || $('menu').dataset.ma !== 't3') return;
+    if (b.id === 'ma-t3-side' && control3 === 'team') team3Side = 1 - localTeamSide();
+    else if (!setControl3(b.dataset.control3)) return;
+    refreshMenu(); PH.audio.play('ui');
   });
   // 主控和正在换人的位置分别选择，红蓝两队都能控制。
   function setHuman3(i) {
@@ -881,6 +909,14 @@
     if (!room.role && lobby3 !== soloLobby3) { lobby3 = soloLobby3; inlineSlot = lobby3.findIndex(s => s.role === 'human'); }
     const matchup = !room.role && opts.opponent !== 'online' && ({ t5: 'teams', cpu: 'duel', '2p': 'duel', t3: 't3', train: 'train' })[opts.mode];
     if (matchup) $('menu').dataset.ma = matchup; else delete $('menu').dataset.ma;
+    show('ma-t3-control', matchup === 't3');
+    if (matchup === 't3') {
+      $('ma-t3-control').querySelectorAll('[data-control3]').forEach(b => b.setAttribute('aria-pressed', String(control3 === b.dataset.control3)));
+      const side = $('ma-t3-side'), tm = localTeamSide();
+      show(side.id, control3 === 'team');
+      side.textContent = team3Name(tm) + ' ⇄';
+      side.setAttribute('aria-label', '我方' + team3Name(tm) + '，切换至' + team3Name(1 - tm));
+    }
     queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
       const k = seg.getAttribute('data-opt');
@@ -960,14 +996,17 @@
     el.dataset.fullName = name;
     el.textContent = name.replace(/^(?:你|电脑|在线|玩家\s*[12]|第\s*\d+\s*关)\s*·\s*/, '');
   }
-  function launchRoomMatch(config, slot) {
+  function launchRoomMatch(config, slot, teamControl = false) {
     PH.frontend.started();
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
     localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netArrivals = []; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
     resetRoomAudio();
     R.setScene(config.court || null);
-    if (config.mode === 't3') PH.T3.start({ ...config, local: slot, replay: !room.active });
+    if (config.mode === 't3') {
+      PH.T3.start({ ...config, local: slot, replay: !room.active, teamControl: teamControl && !room.role && !room.active });
+      localSlot = PH.T3.T.control?.p.id ?? slot;
+    }
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
     replaySaveReset();
     if ((config.intro || opts.intro) !== 'off') GM.introStart();
@@ -987,15 +1026,16 @@
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
     if (screen !== 'menu' || $('menu').dataset.view !== 'circuit' || room.role || room.active) return;
-    const C = PH.circuit, run = C.get(), cfg = C.begin();
+    const C = PH.circuit, run = C.get(), teamControl = control3 === 'team', slot = teamControl ? 0 : circuitSlot;
+    const cfg = C.begin(slot);
     if (!cfg) { PH.frontend.openCircuit(); return; }
     const crew = C.team(run);
-    circuitMatch = { config: { ...cfg, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, stage: run.stage, team: crew.name, result: null };
+    circuitMatch = { config: { ...cfg, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, slot, teamControl, stage: run.stage, team: crew.name, result: null };
     playCircuit();
   }
   function playCircuit() {
     const m = circuitMatch;
-    launchRoomMatch(m.config, 0);
+    launchRoomMatch(m.config, m.slot, m.teamControl);
     scoreboardName(0, m.team); scoreboardName(1, PH.circuit.stages[m.stage].team);
     $('btn-restart').textContent = '本关重新开球';
   }
@@ -1200,7 +1240,9 @@
         room.active = true;
         rooms.broadcast({ type: 'start', config });
       }
-      launchRoomMatch(config, t3 && room.role !== 'host' ? config.slots.findIndex((s) => s.role === 'human') : 0);
+      const teamControl = t3 && !room.role && opts.opponent !== 'online' && control3 === 'team';
+      const slot = teamControl ? localTeamSide() * 3 : t3 && room.role !== 'host' ? localControlSlot() : 0;
+      launchRoomMatch(config, slot, teamControl);
       return;
     }
     tuneClose();
@@ -1353,7 +1395,7 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
-        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，双击 Y 空接，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、Y 要空接、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，双击 Y 空接，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、Y 要空接、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。全队模式接球自动切人，防守 A / K 切人。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1700,7 +1742,7 @@
   function pcards() {
     const t3 = G.mode === 't3', me = t3 && G.players[localSlot];
     const opponent = me ? PH.T3.cardOpponent(me) : null;
-    pcards.opponent = opponent;
+    pcards.local = me; pcards.opponent = opponent;
     for (let i = 0; i < 2; i++) {
       const pl = t3 ? (i ? opponent : me) : G.players[i], el = $('pc' + i);
       const on = screen === 'play' && opts.info === 'show' && pl && !pl.dummy && (G.mode !== 'train' || !pl.off);
@@ -2230,7 +2272,7 @@
     if (screen === 'tips') { drawFloats(); return; }
     if (screen !== 'play') { for (const d of fpool) d.style.display = 'none'; return; }
     const train = G.mode === 'train', t3 = G.mode === 't3', local = G.players[matchConfig ? localSlot : 0];
-    if (frameN % 10 === 0 || G.mode === 't3' && opts.info === 'show' && pcards.opponent !== PH.T3.cardOpponent(G.players[localSlot])) pcards();
+    if (frameN % 10 === 0 || t3 && opts.info === 'show' && (pcards.local !== local || pcards.opponent !== PH.T3.cardOpponent(local))) pcards();
     bpops(); spops();
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
@@ -2278,6 +2320,7 @@
       if (t3) $('hint').innerHTML += alleyHelp;
       if (isTouch) {
         $('tb1').textContent = ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
+        $('tbpass').textContent = t3 && PH.T3.T.control && !off ? '切人' : '传球';
         show('tbalt', off && !offBall); show('tbscreen', offBall);
         for (const id of ['tbbounce', 'tblob', 'tballey']) show(id, t3 && off && !offBall);
       }
@@ -2989,6 +3032,10 @@
     }
     for (const [id, e] of fdEls) if (!live.has(id)) { e.remove(); fdEls.delete(id); }
   }
+  function matchInput(p, t3) {
+    const onBall = p.hasBall || ['shot', 'layup', 'dunk', 'fake'].includes(p.action?.type);
+    return t3 ? PH.input.read3(onBall, p.tm === G.off) : PH.input.read(0, onBall, true);
+  }
   function tickMatch() {
     if (PH.tapeView.open) return;
     if (screen === 'play5') { if (!paused) tick5(DT); return; }
@@ -2999,9 +3046,14 @@
       else GM.tick(DT);
       return;
     }
-    const p = G.players[localSlot], a = p && p.action, t3 = G.mode === 't3', I = PH.input;
-    const off = !!(p && (p.hasBall || a && ['shot', 'layup', 'dunk', 'fake'].includes(a.type)));
-    const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off, !!p && p.tm === G.off) : I.read(0, off, true);
+    const t3 = G.mode === 't3', I = PH.input, ctl = t3 && PH.T3.T.control, off = G.off;
+    let p = G.players[localSlot], local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : matchInput(p, t3);
+    if (ctl && PH.T3.switchDefense(!!(local.k3?.A || local.pass))) {
+      I.rearm3();
+      p = ctl.p; localSlot = p.id;
+      local = matchInput(p, true);
+    }
+    const hadBall = p?.hasBall;
     if (t3 && p?.hasBall && (local.k3?.A || local.k3?.B || local.k3?.Y || local.pass)) {
       const view = R.passView3(p);
       if (view) local.passView = view;
@@ -3014,7 +3066,12 @@
     const inputs = rooms.inputs();
     if (p) inputs[localSlot] = local;
     aiSync();
-    if (t3) { PH.T3.tick(DT, inputs); I.endTick(); if (G.winner >= 0 && circuitMatch && !circuitMatch.result) settleCircuit(); }
+    if (t3) {
+      PH.T3.tick(DT, inputs);
+      if (ctl && (ctl.p !== p || off !== G.off || !hadBall && ctl.p.hasBall)) { localSlot = ctl.p.id; I.rearm3(); }
+      I.endTick();
+      if (G.winner >= 0 && circuitMatch && !circuitMatch.result) settleCircuit();
+    }
     else GM.tick(DT, (pl) => inputs[pl.id] || GM.t5.zeroInp());
     if (room.active) netFrame++;
   }
@@ -3066,7 +3123,13 @@
       const p = G.players[s]; if (!p) continue;
       const want = s === localSlot ? aiOn && !paused : remote.has(s) && room.links.has(s);
       if (want && !(s in aiTk) && p.ctrl !== 'cpu') { aiTk[s] = p.ctrl; p.ctrl = 'cpu'; }
-      else if (!want && s in aiTk) { p.ctrl = aiTk[s]; delete aiTk[s]; p.prev.a1 = p.prev.a2 = p.prev.a3 = true; }
+      else if (!want && s in aiTk) {
+        // 全队模式托管中也会换控，旧位置不能恢复为真人。
+        if (!(G.mode === 't3' && PH.T3.T.control) || s === localSlot) {
+          p.ctrl = aiTk[s]; p.prev.a1 = p.prev.a2 = p.prev.a3 = true;
+        }
+        delete aiTk[s];
+      }
     }
   }
   $('btn-ai').addEventListener('click', (e) => { e.stopPropagation(); aiSet(!aiOn); e.currentTarget.blur(); });
@@ -3325,12 +3388,13 @@
 
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
-    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction, circuitStart: startCircuit });
+    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
+      circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.courtside.attach($('menu'), camShift);
     PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
       chosen: kind => kind === 't3' ? lobby3.map(s => s.arch) : kind === 'teams' ? [opts.home, opts.away] : [pickKey(0, null), pickKey(1, null)],
-      humanSlot: localControlSlot, slotLabel: lobbySlotName,
+      humanSlot: localControlSlot, slotLabel: lobbySlotName, teamSide: () => control3 === 'team' ? localTeamSide() : null,
       getTarget: kind => kind === 't3' ? inlineSlot ?? localControlSlot() : inlineSide,
       setTarget: (kind, i) => {
         inlineSlot = kind === 't3' ? i : null;
