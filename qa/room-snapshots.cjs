@@ -16,7 +16,7 @@ function client(mode, role) {
   Object.assign(ctx, { GM: game, G: game.G, localSlot: role === 'host' ? 0 : mode === 't3' ? 2 : 1, room: { role, active: true, links: new Map([[2, {}]]) } });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomAction')), ctx);
   return {
-    game, G: game.G,
+    game, T3, G: game.G,
     ask: () => plain(T3.pickAskFor(game.G)),
     call: () => plain(T3.teamAskFor(game.G, ctx.localSlot)),
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
@@ -77,4 +77,22 @@ for (const mode of ['duel', 't3']) {
   host.G.hzV = { z: host.game.HZ[0], l: 1, get cells() { throw Error('geometry traversed'); } };
   assert.doesNotThrow(host.snapshot, 'snapshot never traverses cached geometry');
   console.log('PASS: ' + mode + ' compact snapshots rebuild every hot zone, retain cached identities and dynamic visuals, and handle empty/invalid state.');
+}
+
+{
+  const host = client('t3', 'host'), guest = client('t3', 'guest'), { G, game, T3 } = host;
+  Object.assign(G, { phase: 'live', intro: null, chk: null, shotClock: 3.6 });
+  game.awardFreeThrows(2, 2, false, { foulDef: 5, foulAt: G.time });
+  for (let i = 0; i < 60 && G.phase !== 'ft'; i++) T3.tick(1 / 60, {});
+  assert.equal(G.phase, 'ft');
+  T3.tick(1 / 60, {});
+  T3.tick(1 / 60, { 2: { ...game.t5.zeroInp(), a1: true } });
+  const state = host.snapshot();
+  guest.receive(state); guest.settle();
+  assert.deepEqual(plain(guest.G.ft), state.ft);
+  assert.deepEqual(plain(guest.G.players[2].action.meter), state.players[2].action.meter);
+  assert(guest.G.players[2].ring && guest.G.players[2].hasBall);
+  assert.equal(guest.G.stats[5].pf, 1);
+  assert.equal(guest.G.shotClock, 3.6);
+  console.log('PASS: the 3V3 guest receives its free-throw count, timing meter, foul credit and frozen shot clock.');
 }
