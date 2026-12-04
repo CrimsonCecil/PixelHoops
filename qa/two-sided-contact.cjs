@@ -62,7 +62,7 @@ for (const mode of ['2p', 't3', 't5']) {
   const on = impact(mode, options), off = impact(mode, { ...options, extra: OFF });
   assert.deepEqual(on.initial, off.initial, `${mode}: no extra hard stun, force decision, protection or stamina loss`);
   assert(on.b && on.b.force > 0.7 && !on.lbrace, 'high energy, small lead: only the bracing response was added to the winner');
-  near(on.dist - off.dist, 1.20, 'strong sample meets the 1.20 m target');
+  near(on.dist - off.dist, 0.70, 'strong sample meets the 70 cm target');
   near(on.dist - off.dist, on.b.dist, 'one contact spends only its own give');
   assert(on.minLean < off.minLean - 0.06, 'winner visibly shifts away even when standing square');
   assert(on.arms?.every(Number.isFinite), 'added presentation produces a finite live rig');
@@ -114,7 +114,7 @@ const medium = impact('2p', { speed: 3.15, ratio: 1.16 });
 const light = impact('2p', { speed: 3.15, ratio: 1.47 });
 assert(strong.b.force > medium.b.force && medium.b.force > light.b.force && light.b.force > 0);
 assert(strong.b.dist > medium.b.dist && medium.b.dist > light.b.dist);
-for (const [r, ratio, goal] of [[light, 1.47, 0.50], [medium, 1.16, 0.80]]) {
+for (const [r, ratio, goal] of [[light, 1.47, 0.50], [medium, 1.16, 0.60]]) {
   const prior = impact('2p', { speed: 3.15, ratio, extra: OFF });
   assert(Math.abs(r.dist - prior.dist - goal) < 0.015, 'actual ground displacement is within 1.5 cm of the target');
 }
@@ -136,17 +136,17 @@ for (const mode of ['2p', 't3', 't5']) {
   assert(tie.pose && oldWithPose.pose);
   assert.deepEqual(tie.stun, old.stun, 'equal collision keeps the existing stun');
   assert.deepEqual(tie.guard, [0, 0], 'a tie does not grant protection');
-  tie.retreat.forEach(dist => near(dist, 0.30, `${mode}: both actually give up 30 cm`));
+  tie.retreat.forEach(dist => near(dist, 0.40, `${mode}: both actually give up 40 cm`));
   assert.deepEqual(oldWithPose.v, old.v, 'tie distance 0 restores the original impulse');
 }
 
 const crush = impact('2p', { speed: 6.1, ratio: 1.85 });
 const crushOff = impact('2p', { speed: 6.1, ratio: 1.85, extra: OFF });
-near(crush.dist - crushOff.dist, 0.10, 'decisive winner only yields 10 cm');
+near(crush.dist - crushOff.dist, 0.20, 'decisive winner only yields 20 cm');
 assert.deepEqual(crush.initial, crushOff.initial, 'crush leaves the loser result and winner control alone');
 const gapWin = impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } });
-near(gapWin.b.dist, 0.10, 'a very big strength gap also reduces the response to 10 cm');
-console.log('PASS: ties yield 30 cm each; decisive wins yield 10 cm without new stun.');
+near(gapWin.b.dist, 0.20, 'a very big strength gap also reduces the response to 20 cm');
+console.log('PASS: ties yield 40 cm each; decisive wins yield 20 cm without new stun.');
 
 const poseOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBraceDist: 0 } });
 const footOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBracePose: 0 } });
@@ -171,16 +171,20 @@ near(footOnly.dist, strong.dist, 'same displacement without the pose');
   assert.equal(p.bodyBrace?.dist, 0);
 }
 
-{
-  const [p, d] = setup('2p');
+function slowHold(extra) {
+  const [p, d] = setup('2p', extra);
   d.r.bw += game._qa.bodyPow(p) * 0.22 / 0.55;
   Object.assign(p, { x: -K.bdR - 0.005, y: 7, vx: 1.6, face: 0 });
   Object.assign(d, { x: 0, y: 7, face: Math.PI });
   frame(p, { mx: 0.25 });
   assert.equal(G.pushT, G.time, 'low speed defensive hold');
   assert(d.bodyBrace && p.vx < 0 && d.stun === 0);
-  assert(d.bodyBrace.dist < medium.b.dist, 'slower contact has a smaller response');
+  return d.bodyBrace.dist;
 }
+const slow = slowHold();
+assert(slow < medium.b.dist, 'slower contact has a smaller response');
+near(slow, slowHold({ l1_bdBraceDist: 1.2 }), 'lowering the strong grade does not change the low-speed hold');
+near(slow / 2, slowHold({ l1_bdBraceSlowD: 0.5 }), 'low-speed hold still responds to its own tuning');
 
 {
   // 背身靠打已触发该拍的原判定，不靠新动作判胜负。
