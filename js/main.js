@@ -603,7 +603,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk', 'teamAsk'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -2287,10 +2287,12 @@
       el.classList.toggle('low', gc <= 10);
     }
     const teamOff = t3 && !!local && local.tm === G.off;
-    const pc = t3 && local && G.poss && G.vopt.poss !== 'off' && G.phase === 'live' && !G.replay?.view ? possMark(G.poss, local.tm) : null;
+    const clear3 = t3 && PH.T3.clearCueFor(G) === 'pending';
+    const pc = t3 && !clear3 && local && G.poss && G.vopt.poss !== 'off' && G.phase === 'live' && !G.replay?.view ? possMark(G.poss, local.tm) : null;
     show('poss', !!pc);
-    show('notice', !pc && G.needClear && G.phase === 'live' && G.ball.state === 'held' && (t3 ? teamOff : G.players[G.off].ctrl !== 'cpu'));
-    $('notice').classList.toggle('ping', G.time - (G.clearPing || -9) < 0.45);
+    show('notice', t3 ? clear3 : G.needClear && G.phase === 'live' && G.ball.state === 'held' && G.players[G.off].ctrl !== 'cpu');
+    $('notice').classList.toggle('clear3', clear3);
+    $('notice').classList.toggle('ping', G.time - (G.clearPing ?? -9) < 0.45);
     if (train && frameN % 12 === 0) {
       const S = TR.stats, DRs = GM.drillOf() && TR.dr && TR.dr.st, t = DRs ? drillBar(GM.drillOf(), DRs) : TR.role === 'def' ? '自由训练 · 练防守 · 电脑得分 <b>' + G.score[1] + '</b>' : '自由训练 · 出手 <b>' + S.n + '</b> 命中 <b>' + S.made + '</b> 命中率 <b>' + (S.n ? Math.round((S.made / S.n) * 100) + '%' : '—') + '</b>';
       if (t !== lastTB) { lastTB = t; $('trainbar').innerHTML = DRs ? t : '<span>' + t + '</span>'; $('trainbar').classList.toggle('drill', !!DRs); }
@@ -3218,24 +3220,25 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
-  let heardPick = '';
-  function playPickAsk() {
+  let heardTeam = '';
+  function playTeamAsk() {
+    if (screen !== 'play' || G.mode !== 't3' || G.phase === 'check' || G.intro) { heardTeam = ''; return; }
     if (paused) return;
-    const ask = screen === 'play' && !G.intro && PH.T3.pickAskFor(G);
-    if (!ask) { heardPick = ''; return; }
-    const id = ask.from + ':' + ask.to + ':' + ask.at;
-    if (id === heardPick) return;
-    heardPick = id;
+    const ask = PH.T3.teamAskFor(G, localSlot);
+    if (!ask) return;
+    const id = ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
+    if (id === heardTeam) return;
+    heardTeam = id;
     const valid = () => {
-      const c = !paused && screen === 'play' && PH.T3.pickAskFor(G);
-      return c?.at === ask.at && c.from === ask.from && c.to === ask.to;
+      const c = !paused && screen === 'play' && PH.T3.teamAskFor(G, localSlot);
+      return c?.at === ask.at && c.from === ask.from && c.to === ask.to && c.kind === ask.kind;
     };
     if (!PH.audio.pickVoice(G.players[ask.from].arch.key, ask.kind, valid)) PH.audio.play('call');
   }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
-    playPickAsk();
+    playTeamAsk();
     musicPick();
     updateNetstat(false);
     if (aiOn && !aiAllowed()) aiSet(false);
