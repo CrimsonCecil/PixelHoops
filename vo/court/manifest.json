@@ -1,1 +1,91 @@
-{"model":"gemini-2.5-flash-preview-tts","voices":{}}
+{
+  "model": "gemini-2.5-flash-preview-tts",
+  "voices": {
+    "lebron": {
+      "voice": "alnilam",
+      "s": "court/lebron.b4a4e0c0d76d5862.mp3",
+      "lines": {
+        "cut": {
+          "o": 0,
+          "n": 48,
+          "t": "我切进去！",
+          "source": "06f3f022eb1982f0a5c9cc25f5a01f93bbc0156a6dfa00135218f302bd2f5985",
+          "take": 0
+        },
+        "screen": {
+          "o": 48,
+          "n": 70,
+          "t": "掩护站好了！",
+          "source": "47660491d6c5af8c34490759bceb85e295ec5598b87a540d8fd8b22644c9cbc3",
+          "take": 0
+        },
+        "open": {
+          "o": 118,
+          "n": 69,
+          "t": "我空了，给球！",
+          "source": "b8a2db4f1289ad6fd3cdcbdfa9accda0e08ed4b3d825e88dccec59cf7fc09975",
+          "take": 0
+        },
+        "seal": {
+          "o": 187,
+          "n": 54,
+          "t": "给我，篮下！",
+          "source": "c820bc3043988e91ba08520ececd63c42628b81ef395e598b9eeb1c854f2a26a",
+          "take": 0
+        },
+        "roll": {
+          "o": 241,
+          "n": 60,
+          "t": "我顺下，找我！",
+          "source": "58212bbc9b93f025661e701c472f2e377d0a31c568d1ccf6a72bc23c918f691b",
+          "take": 0
+        },
+        "corner": {
+          "o": 301,
+          "n": 59,
+          "t": "我在底角，传！",
+          "source": "f1e8a0685dd79a6f8a0ce4ab4b06a1607c8a1d7a26817f4caea05a2d5fe587d0",
+          "take": 0
+        },
+        "goCut": {
+          "o": 360,
+          "n": 50,
+          "t": "现在切篮下！",
+          "source": "84d6c800535508bb75ca195b2b29ad393416049074a28a46e4bd3e24ba27490f",
+          "take": 0
+        },
+        "goCorner": {
+          "o": 410,
+          "n": 62,
+          "t": "拉到底角！",
+          "source": "32d288838b51c24a516ab58661757f76d7f72e7456bb0726ae333033f485de9b",
+          "take": 0
+        },
+        "useScreen": {
+          "o": 472,
+          "n": 40,
+          "t": "借我的掩护！",
+          "source": "fa8d56317e675cada1231725da279dbf1e6df76744f3d8aa6a02fd5422143cd3",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "pickComing": {
+          "o": 512,
+          "n": 48,
+          "t": "我过去给你挡！",
+          "source": "8a5ea2d283fe6ec10f085aaeee9bf257ffd733c7e4509a42dcbc8ead1e3c12f2",
+          "take": 0,
+          "audioSource": "shared-pack"
+        },
+        "pop": {
+          "o": 560,
+          "n": 62,
+          "t": "我往外弹！",
+          "source": "92a6b508bc317ce13cd05e44e27d79afb5ba5d946b56dfa9c7bec01e484503ae",
+          "take": 0,
+          "audioSource": "shared-pack"
+        }
+      }
+    }
+  }
+}
