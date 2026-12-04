@@ -450,6 +450,8 @@
       const first = I.duo.map((id) => G.players[id].arch.key);
       PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
     } else PH.audio.voPreload(keys);
+    const me = G.mode === 't3' && G.players[localSlot];
+    if (me) PH.audio.warmPickVoices?.(G.players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
   }
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);
@@ -943,8 +945,9 @@
     if (t3) {
       refreshLobby();
       $('btn-start').textContent = matchup === 't3' ? '开始比赛' : '开始';
-      $('menu-foot').textContent = '先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ' · 点击切换身份，无人位置电脑补齐。';
-      if (matchup === 't3') $('ma-t3-rules').textContent = '先到 ' + opts.target + ' 分 · 领先 2 分胜 · ' + clkS;
+      const ftS = opts.fouls === 'on' ? ' · 罚球开' : ' · 罚球关';
+      $('menu-foot').textContent = '先到 ' + opts.target + ' 分（领先 2 分胜）· ' + clkS + ftS + ' · 点击切换身份，无人位置电脑补齐。';
+      if (matchup === 't3') $('ma-t3-rules').textContent = '先到 ' + opts.target + ' 分 · 领先 2 分胜 · ' + clkS + ftS;
       return;
     }
     $('lab-p1').textContent = online ? (guest ? '房主' : '你 · 房主') : opts.mode === '2p' ? '玩家 1' : '你的球员';
@@ -1232,9 +1235,9 @@
     if (opts.mode === 't3' || opts.mode === 'online') {
       const t3 = opts.mode === 't3';
       if (!t3 && !room.links.has(1)) return;
-      const config = same && !t3 && matchConfig ? { ...matchConfig, intro: opts.intro, court: pickCourt() } : { mode: opts.mode, court: pickCourt(), clock: opts.clock, target: opts.target, diff: opts.diff, fb: opts.fb, glen: opts.glen, travel: opts.travel === 'on',
+      const config = same && !t3 && matchConfig ? { ...matchConfig, intro: opts.intro, court: pickCourt() } : { mode: opts.mode, court: pickCourt(), clock: opts.clock, target: opts.target, diff: opts.diff, fb: opts.fb, glen: opts.glen, travel: opts.travel === 'on', fouls: opts.fouls === 'on',
         ...(t3 ? { slots: lobby3.map((s, i) => ({ arch: s.arch, role: room.links.has(i) ? 'remote' : s.role === 'waiting' ? 'cpu' : s.role })) }
-          : { arch0: opts.arch0, arch1: pickArch(opts.arch1, opts.arch0), fouls: opts.fouls === 'on', travel: opts.travel === 'on', intro: opts.intro }) };
+          : { arch0: opts.arch0, arch1: pickArch(opts.arch1, opts.arch0), intro: opts.intro }) };
       if (room.role === 'host') {
         if (!room.code) return;
         room.active = true;
@@ -1485,6 +1488,7 @@
         g('庆祝与配音', [['进球庆祝', '扣篮、三分、晃倒后得分、关键球一定会庆祝，其它进球随机；镜头拉近，进攻方按自己性格做动作，防守方抱头 / 叉腰 / 摊手'], ['球员配音', '扣篮、三分、晃人、盖帽、抢断、打铁、主宰、获胜都有台词，每人每类多条随机，风格按球员性格；设置里可以关'], ['声音说明', '配音是 AI 合成的不同声线，不是球员本人原声']]) +
         g('属性颜色', [['亮绿 90+', '顶级，带发光'], ['黄绿 80+', '优秀'], ['金黄 70+', '合格'], ['暗橙 60+', '偏弱'], ['暗红 60 以下', '短板']]) +
         g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '限时 1V1 和 5V5 每节最后 10 秒每秒响一声，最后 3 秒加急，归零鸣笛。球已经出手就等它落地（压哨球算）。限时 1V1 平分时进入加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒提示，最后 3 秒响两下，违例时响蜂鸣。两只表都在读秒时，先到期的那只优先'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。3V3 被抢断、被抢到篮板时会响一声提示，新持球人脚下出现光环，并标出“球权转换”（显示 → 球权提示 可换样式或关闭）。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
+        g('3V3 罚球', [['投篮犯规', '出手没进，按原本的两分或三分罚两球或三球；打进则加罚一球。每罚进一球得 1 分，罚球期间进攻表停走'], ['罚球操作', '和投篮一样，按住投篮键，在绿区松手。最后一罚打铁才有活球篮板，罚进则由对方弧顶洗球']]) +
         g('声音（设置 → 声音）', [['音量', '总音量、音乐、音效、语音四个滑条，50 是默认；默认值按离线测出来的响度配平，语音和普通音效差不多响，音乐垫在下面，球员说话时音乐自动压低'], ['动作演示', '选人界面右侧的运球、上篮动作和必杀技都能点，用这名球员本人演示']]) +
         g('精彩回放与特写（设置 → 显示 里可关）', [['特写', '精彩瞬间镜头推近；越精彩推得越近、停得越久'], ['回放', '每个回合里最精彩的一球，等进球画面播完再切入慢放；播满 ' + REPLAY_MIN + ' 秒后，按键盘任意键、手柄任意按钮或点画面跳过'], ['精彩度', '按档位打分，再加分：隔扣、花式扣、钉板、完美时机、晃倒、晃倒后得分、关键球、致胜球、超远三分']]) +
         g('进攻节奏博弈（对电脑）', [['电脑会记你的打法', '电脑会记住你最近几回合靠什么得分（背打转身、背打勾手、突破、三分、后撤步、中投），下回合可能提前针对：防背身转身就退一步等你转、防突破就退后放投、防三分就贴身。它猜中了很难打，猜错了反而更好打，换打法就能反制'], ['看防守反应', '你做完一个动作，电脑会选择：扑上来（压低身体、举手贴近）、后撤（退一步防突破）或者不动'], ['它扑上来', '重心在前、转身慢，这时变向或直接突破最容易过'], ['它后撤', '给出了投篮空间，接着投'], ['常用骗法', '犹豫步 / 内外晃引它后撤再投；后撤步引它扑出来再突破。投射好的人，电脑更愿意扑，防守好的电脑更常选不动']]);
@@ -2277,8 +2281,8 @@
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
-    const c = !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
-    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('low', CFG.shotClock > 0 && G.shotClock <= 5); }
+    const c = t3 && ft ? '罚球 ' + ft.index + '/' + ft.total : !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
+    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('ft-count', !!(t3 && ft)); $('clock').classList.toggle('low', !ft && CFG.shotClock > 0 && G.shotClock <= 5); }
     const timed = G.glen > 0 && !train;
     show('game-clock', timed);
     if (timed) {
@@ -2301,7 +2305,7 @@
     // 操作提示
     const two = G.mode === '2p' && !matchConfig, off = t3 ? teamOff : matchConfig ? !!(local && local.hasBall) : G.off === 0;
     const offBall = teamOff && !local.hasBall, post = off && !offBall && local.post;
-    const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (ft ? 'ft' + ft.id : '');
+    const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (ft ? 'ft' + ft.id + ':' + ft.index + ':' + (ft.lane ? 'lane' : ft.between ? 'wait' : 'set') : '');
     if (key !== hintKey) {
       hintKey = key;
       const kb = t3 ? hasPad ? { a1: 'X', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X', ch: '按住 B', lb: 'LB' } : { a1: 'J', po: 'U', sp: 'Shift', st: 'U', d1: 'I', d2: 'J', ch: '按住 L', lb: 'R' } : hasPad ? { a1: 'X', a2: 'RT+X', a3: 'B', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X' } : { a1: 'J', a2: 'K', a3: 'L', po: 'U', sp: 'Shift', st: '按住 L', d1: 'J', d2: 'K' };
@@ -2309,7 +2313,7 @@
       const B = '<b>' + kb.d1 + '</b> 抢篮板 <b>' + kb.st + '</b> 卡位 <b>' + kb.sp + '</b> 加速';
       const P = '背打中　<b>' + kb.a1 + '</b> 勾手 / 按住后方向后仰 <b>' + kb.a2 + '</b> 转身终结　松开时按左右 转身';
       const D = '<b>' + kb.d1 + '</b> 封盖 <b>' + kb.d2 + '</b> 抢断 <b>' + kb.st + '</b> 举手干扰 <b>' + kb.sp + '</b> 加速' + (t3 ? ' <b>' + kb.ch + '</b> 造进攻犯规 <b>' + kb.lb + '</b> 包夹' : '');
-      show('hint', !ft && !t3 && (train || opts.fb === 'detail'));
+      show('hint', t3 ? !!ft : !ft && (train || opts.fb === 'detail'));
       const passing = t3 && local && off ? offBall ? hasPad
         ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
         : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
@@ -2320,6 +2324,11 @@
       $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
         : (padN === 1 ? '玩家 1：手柄 1（' + padKeys + '）' : '玩家 1：WASD + J K L，H 犹豫步，U 背打，V 自抛空接') + '　玩家 2：方向键 + 小键盘 1 2 3，小键盘 5 犹豫步，O 背打，Num4 自抛空接' + (padN === 1 ? '（第 2 个手柄按任意键即可接管）' : '；手柄双击 Y 自抛空接，接球自动终结')) : (post ? P : off ? '进攻　' + (offBall ? B : O) : '防守　' + D) + passing + (train ? '　<b>' + (hasPad ? 'View' : 'Tab') + '</b> 参数 <b>R</b> 重置' : '');
       if (t3) $('hint').innerHTML += alleyHelp;
+      if (t3 && ft) {
+        const shooter = G.players[ft.id], mine = local?.id === ft.id && shooter.ctrl !== 'cpu';
+        const help = ft.between ? '等待下一罚' : ft.lane ? '最后一罚 · 篮下球员可卡位，球碰框后可抢板' : mine ? '按住 <b>' + kb.a1 + '</b>，到绿区松手' : '等待罚球';
+        $('hint').innerHTML = '<b>' + escH(shooter.arch.name) + ' · 罚球 ' + ft.index + '/' + ft.total + '</b>　' + help;
+      }
       if (isTouch) {
         $('tb1').textContent = ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
         $('tbpass').textContent = t3 && PH.T3.T.control && !off ? '切人' : '传球';
@@ -2383,7 +2392,7 @@
     PTS: ['得分', (p) => p.pts, null, '得分', { el: (p) => p.pts >= 21 && p.fgp >= 0.55 }],
     FG: ['投篮', (p) => p.fgp, (p) => p.fg + '/' + p.fga, '投篮命中 / 出手', { el: (p) => p.fga >= 8 && p.fgp >= 0.65, bad: (p) => p.fga >= 6 && p.fgp < 0.35 ? (p.fgp < 0.25 ? 2 : 1) : 0 }],
     '3P': ['三分', (p) => p.tpp, (p) => p.tp + '/' + p.tpa, '三分命中 / 出手', { el: (p) => p.tpa >= 4 && p.tpp >= 0.5, bad: (p) => p.tpa >= 4 && p.tpp < 0.2 ? 1 : 0 }],
-    FT: ['罚球', (p) => p.ftp, (p) => p.ftm + '/' + p.fta + '<br><small>能力 ' + p.ftAbility + '</small>', '罚球命中 / 出手；下方为罚球能力，不是命中率', {}],
+    FT: ['罚球', (p) => p.ftp, (p) => p.ftm + '/' + p.fta + (p.ftAbility == null ? '' : '<br><small>能力 ' + p.ftAbility + '</small>'), '罚球命中 / 出手；下方为罚球能力，不是命中率', {}],
     PF: ['犯规', (p) => p.pf, null, '个人犯规', { low: true }],
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
@@ -2437,7 +2446,7 @@
     const use = (x) => x.fga + x.tov, sum = (L) => { const s = {}; for (const p of L) for (const k in G.stats[p.id]) if (typeof G.stats[p.id][k] === 'number') s[k] = (s[k] || 0) + G.stats[p.id][k]; return s; };
     const tm = [0, 1].map((t) => G.players.filter((p) => p.tm === t));
     const tot = tm.map((L) => { const r = sum(L); return statOf(r, r.pts || 0); });
-    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; return s; });
+    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; s.ftAbility = A99(p.r.ft); return s; });
     tot.forEach((t) => { t.usg = null; });
     const win = G.winner >= 0 ? G.winner : G.score[0] >= G.score[1] ? 0 : 1;
     const mvp = tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
@@ -2445,6 +2454,7 @@
   }
   function renderBox3() {
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', cols = VIEWS3[view].concat(BX.adv ? ADV3 : []);
+    if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
     const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS3[view].map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     const val = (k, x) => { const c = C[k]; return c[2] ? c[2](x) : c[1](x); };

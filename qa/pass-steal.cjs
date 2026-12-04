@@ -64,6 +64,29 @@ function attempt(mode, options = {}) {
     return { first, result: q?.result, swipe: !!a?.passSwipe, type: a?.type, frames, travel, tilt, contact, stl: G.stats[d.id].stl, tov: G.stats[from.id].tov, newSteal, attempted: P.activeSteals?.size ?? 0 };
   } finally { A.passIntercept = original; }
 }
+
+// 按下时是普通伸手，判定时已经传走或原本就够不着。不能把远处对位的距离加成 1 秒多的锁人。
+function emptyReach(mode, ballLeaves) {
+  const { d, from, P, tick } = stage(mode, { wide: true });
+  const T = mode === 't3' ? T3.T : T5.T, slot = mode === 't3' ? 'pass' : 'ps';
+  T[slot] = null; from.hasBall = true; d.opp = d.mark = from;
+  Object.assign(G.ball, { state: 'held', holder: from.id, x: from.x, y: from.y, z: 1.1 });
+  tick(true);
+  const swipe = d.action;
+  const label = mode + (ballLeaves ? ' 起手后球离手' : ' 远距离够不到球');
+  assert(swipe?.type === 'steal' && !swipe.passSteal && !swipe.passSwipe, label);
+  if (ballLeaves) {
+    from.hasBall = false; T[slot] = P;
+    Object.assign(G.ball, (mode === 't3' ? T3 : T5).passPoint(P), { state: 'pass', holder: -1, lastTouch: from.id });
+  }
+  let ticks = 1;
+  while (ticks < 100 && d.action === swipe) { tick(true); ticks++; }
+  assert(swipe.done && d.action !== swipe, label + '：空挥应当收招');
+  assert(ticks <= Math.ceil(K.stlT * 60) + 1, label + '：无目标不能延长挥手，实际 ' + ticks + ' 帧');
+  for (let i = 0; i < 6; i++) { tick(true); assert(d.action?.type !== 'steal', label + '：按住 X 不会重开'); }
+  assert.equal(G.stats[d.id].stl, 0, label);
+  assert.equal(G.fx.slow, 0, label);
+}
 for (const mode of ['t3','t5']) {
   for (const side of [-1, 1]) {
     const f = attempt(mode, { side });
@@ -84,8 +107,9 @@ for (const mode of ['t3','t5']) {
   assert(!own.first && !own.swipe && !own.attempted, mode + ': 己方传球不能截');
   const late = attempt(mode, { late: true });
   assert(late.first?.side === 1 && late.result === 'miss' && !late.contact && !late.stl && late.travel > 0.6, mode + ': 来球已经掠过，晚按扑空，不吸回传球');
+  for (const ballLeaves of [true, false]) emptyReach(mode, ballLeaves);
 }
-console.log('PASS: 两种团队模式的左右方向、真实手球接触、统计、落空失衡、普通挥手与按键防重复');
+console.log('PASS: 两种团队模式的左右方向、真实手球接触、统计、落空失衡、传出后和超距空挥收招、按住防重复');
 
 // 从实际画出的骨架验收：远端脚支撑到近端脚落地，落地时腿长且膝盖仍有余量；
 // 身体随后移过固定的脚印。失衡要看得到补步，得手则要连续收到两手之间。

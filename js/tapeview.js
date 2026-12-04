@@ -194,7 +194,7 @@
       return true;
     }
     if (V.playing) { seek(V.t + dt * V.speed, false); if (V.t >= duration()) V.playing = false; }
-    const f = frame(), G = PH.game.G, s = f.s || {}, fx = { ...G.fx, parts: [], rings: f.rings || [], led: f.led || null, cheer: 0, shake: 0, flash: 0, hit: 0, slow: 0, confetti: [], scoreFx: null };
+    const f = frame(), G = PH.game.G, s = f.s || {}, fx = { ...G.fx, parts: [], rings: f.rings || [], led: f.led || null, cheer: 0, shake: 0, flash: 0, hit: 0, slow: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, confetti: [], scoreFx: null };
     G.time = f.t; G.score = s.score || [0, 0]; G.off = s.off || 0; G.phase = s.phase; G.gclock = s.gclock;
     if (V.row.tape.meta.mode === 't5') {
       const T5 = PH.T5.T, rpl = PH.render5.rpl;
