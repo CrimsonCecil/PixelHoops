@@ -13,7 +13,7 @@
   let follow3 = null;
   let intro1 = null;
   let czAim = false, lowAim = false;
-  let offsetX3 = 0, offsetY3 = 0;
+  let offsetX3 = 0, offsetY3 = 0, passCam3 = null;
   function setPitch(dy, dz) {
     const L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
@@ -93,6 +93,16 @@
     const s = cam.F / zc;
     const endOn = (offsetX3 || offsetY3) && PH.game.G.mode === 't3';
     return { x: W / 2 + dx * s + (endOn ? offsetX3 : 0), y: H / 2 + cam.oy - yc * s + (endOn ? offsetY3 : 0), s: s, d: zc };
+  }
+  // 3V3 活球时镜头不横转。把脚下的透视方向用两个系数带给联机主机，不需要主机知道客机镜头。
+  function passView3(p) {
+    const c = passCam3;
+    if (!c || !c.players.includes(p)) return null;
+    const d = (p.y - c.y) * c.fy - c.z * c.fz;
+    if (d <= 0.5) return null;
+    const skew = (p.x - c.x) * c.fy / d, rise = c.z / d;
+    if (Math.abs(skew) > 4 || rise < 0.02 || rise > 4) return null;
+    return [Math.round(skew * 1024) / 1024, Math.round(rise * 1024) / 1024];
   }
 
   // ---------- 颜色 ----------
@@ -2597,6 +2607,8 @@
     if (RP && RP.rc) { replayLow(G, replay, RP.rc, dt); lowAim = true; }
     else if (lowAim) { if (G.mode !== 't3' && !czAim && !intro1) setPitch(CAMV.dist + 2.4, 1 - CAMV.height); if (!replay) lowAim = false; }
     const courtside = !!frameDemo;
+    passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
+      ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -2718,7 +2730,7 @@
     if (warmCam) Object.assign(cam, warmCam);
   }
 
-  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();

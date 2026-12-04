@@ -1232,13 +1232,20 @@
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
     hintKey = ''; cardId = -1; lastClock = ''; pcards();
   }
+  function resetPassHold() {
+    if (screen === 'play5') PH.T5.T.passRange = PH.T5.T.yPass = null;
+    else if (G.mode === 't3') {
+      const s = PH.T3.T.k3?.[localSlot];
+      if (s) s.range = s.yPass = null;
+    }
+  }
   function setPause(on) {
     if (screen === 'play5') {
       if (PH.T5.T.phase === 'over') return;
       if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; }
     } else if (screen !== 'play' || (on && G.phase === 'over')) return;
     if (room.active) PH.netDiag?.event(on ? 'menu-open' : 'menu-close');
-    if (on) replaySavedUntil = 0;
+    if (on) { replaySavedUntil = 0; resetPassHold(); }
     paused = on; clearPf(); setView('main'); show('pause', on);
     if (!on) show('help', false);
   }
@@ -1346,7 +1353,7 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
-        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆），但 3V3 里：持球按下 A / B 立即出手：B 击地、贴着队友按 B 直接手递手、A 传出后继续按住 = 传切（不是长传）、双击 Y 空接、RB+图标传球、LB 叫挡拆；无球按住 B 原地站定掩护（双手护裆，按住期间不动，松开结束）、A 举手要球（AI 按传球意识决定传不传）、X 叫队友投、Y 要空接、LB 叫队友掩护、右摇杆空切；防守按住 B 站定、LB 包夹。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，双击 Y 空接，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、Y 要空接、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1360,7 +1367,7 @@
         row('专业摇杆（Pro Stick）', '推杆立即运球，快拨只做动作；持续长推转投篮，回中松手出手。假投后推杆立即上下步，长推接后续投篮；突破终结按住计时', kb(G2('右摇杆'), K('↑') + K('←') + K('↓') + K('→'))) +
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
-        row('传球', '左摇杆指向谁就传给谁；不指方向传给面前最合适的人；按下立即出手，9 米外自动长传', kb(A, K('K'))) +
+        row('传球', '左摇杆从持球人脚下指向画面中的队友，回中时自动选人。方向明确按下即传；两名队友几乎同向时，点按松开选近，按住选远。', kb(A, K('K'))) +
         row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
         row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
@@ -1777,7 +1784,7 @@
     camOpen = on == null ? !camOpen : on; show('campanel', camOpen); $('campanel').classList.toggle('front', screen !== 'play'); if (!camOpen) camPvSet(false); $('cam-close').textContent = camFromSet ? '返回' : '关闭';
     if (camOpen && !was) rpM = screen === 'play' && G.mode === 't3' ? 't3' : '1v1';
     if (screen !== 'play') { if (camOpen) camBody(); else if (camFromSet) { camFromSet = false; setView(screen === 'play5' ? 'cam5' : 'main'); show('pause', true); } return; }
-    if (camOpen) { camWasPaused = paused; if (G.mode !== 'train') paused = true; camBody(); }
+    if (camOpen) { camWasPaused = paused; if (G.mode !== 'train') { paused = true; resetPassHold(); } camBody(); }
     else if (camFromSet) { camFromSet = false; paused = true; setView('main'); show('pause', true); }
     else if (G.mode !== 'train') paused = camWasPaused;
   }
@@ -2262,8 +2269,8 @@
       const passing = t3 && local && off ? offBall ? hasPad
         ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
         : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
-        ? '　<b>A</b> 传球　<b>按住 A</b> 传切　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（射手优先外弹）'
-        : '　<b>K</b> 传球　<b>按住 K</b> 传切　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
+        ? '　<b>A</b> 传球（同方向：点近、按远）　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（射手优先外弹）'
+        : '　<b>K</b> 传球（同方向：点近、按远）　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
       const alleyHelp = t3 ? '　空接接球自动终结' : '';
       const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
       $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
@@ -2552,7 +2559,7 @@
   $('o5-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-o5]'); if (!b) return; const id = b.getAttribute('data-o5'), f = b.classList.contains('pf'); PH.box5.overTab(id, $('o5-box'), $('o5-tabs')); PH.audio.play('ui'); const nb = $('o5-tabs').querySelector('[data-o5="' + id + '"]'); if (nb && f) nb.classList.add('pf'); });
   // V3.9h 5V5 数据面板：比赛中打开即暂停；从暂停菜单打开的，关闭后回到暂停菜单
   let b5Pause = false, d13 = false;
-  function open5(tab, fromPause) { if (screen !== 'play5' || PH.T5.T.phase === 'over') return; if (!PH.box5.open(tab)) return; b5Pause = !!fromPause; paused = true; show('pause', false); show('help', false); clearPf(); }
+  function open5(tab, fromPause) { if (screen !== 'play5' || PH.T5.T.phase === 'over') return; if (!PH.box5.open(tab)) return; b5Pause = !!fromPause; paused = true; resetPassHold(); show('pause', false); show('help', false); clearPf(); }
   function close5() { PH.box5.close(); if (b5Pause) { b5Pause = false; setView('main'); show('pause', true); } else paused = false; }
   PH.box5.onClose = close5;
   $('btn-box5').addEventListener('click', () => open5(null, true));
@@ -2995,6 +3002,10 @@
     const p = G.players[localSlot], a = p && p.action, t3 = G.mode === 't3', I = PH.input;
     const off = !!(p && (p.hasBall || a && ['shot', 'layup', 'dunk', 'fake'].includes(a.type)));
     const local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : t3 ? I.read3(off, !!p && p.tm === G.off) : I.read(0, off, true);
+    if (t3 && p?.hasBall && (local.k3?.A || local.k3?.B || local.k3?.Y || local.pass)) {
+      const view = R.passView3(p);
+      if (view) local.passView = view;
+    }
     if (aiOn && aiPadPressed()) aiSet(false);
     if (room.role === 'guest') {
       if (room.fxRound) GM.roomParticles.step(DT);

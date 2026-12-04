@@ -37,7 +37,7 @@ function possession(type, binding) {
   assert.equal(p.action?.type, type, type + ' must start through ' + binding);
   const original = p.action;
   const held = () => p.hasBall && G.ball.state === 'held' && G.ball.holder === p.id;
-  return { step, held, original, p, r, pad, G, T };
+  return { step, held, original, p, r, pad, G, T, T5 };
 }
 
 function boundary(type, binding) {
@@ -53,8 +53,8 @@ const failures = [];
 for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS']) {
   const release = boundary(type, binding);
   console.log(type + '/' + binding + ': actual release on tick ' + release + ' after starting the action (60 Hz)');
-  for (const timing of ['before', 'after']) for (const input of ['A', 'icon']) {
-    const { step, held, original, p, r, pad, G, T } = possession(type, binding), tag = [type, binding, timing, input].join('/');
+  for (const timing of ['before', 'after']) for (const input of ['A', 'stick', 'icon']) {
+    const { step, held, original, p, r, pad, G, T, T5 } = possession(type, binding), tag = [type, binding, timing, input].join('/');
     try {
       for (let frame = 1; frame < release + (timing === 'after' ? 1 : 0); frame++) {
         // RB 先按下，下一帧才选人：打开图标本身不能等效于松开仍按住的投篮键或右摇杆。
@@ -65,7 +65,14 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
       const b = G.ball;
       pad.buttons[2].pressed = false; pad.axes[2] = pad.axes[3] = 0;
       if (input === 'icon') { pad.buttons[5].pressed = true; pad.buttons[1].pressed = true; }  // RB+B：第二位队友
-      else pad.buttons[0].pressed = true; // 松投篮、按 A 的同一帧
+      else {
+        // 突破时左杆原先朝筐，接应者可能全在身后。最后一帧回中自动选，或明确指向接应者。
+        const d = Math.hypot(r.x - p.x, r.y - p.y) || 1, x = (r.x - p.x) / d, y = (r.y - p.y) / d;
+        const east = T5.stick(1, 0), north = T5.stick(0, 1);
+        pad.axes[0] = input === 'stick' ? x * east.x + y * east.y : 0;
+        pad.axes[1] = input === 'stick' ? -(x * north.x + y * north.y) : 0;
+        pad.buttons[0].pressed = true; // 松投篮、按 A 的同一帧
+      }
       step();
       if (timing === 'after') {
         assert.notEqual(p.action?.type, 'airPass', tag);
@@ -78,7 +85,7 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
       const a = p.action;
       assert.equal(a?.type, 'airPass', tag + ': last held frame should start the passing animation');
       assert.equal(a.source, type, tag); assert(held(), tag); assert(!T.ps && !T.cnt.passes, tag);
-      if (input === 'icon') assert.equal(a.targetId, r.id, tag + ': icon selects the intended player');
+      if (input !== 'A') assert.equal(a.targetId, r.id, tag + ': explicit aim selects the intended player');
       pad.buttons[0].pressed = pad.buttons[1].pressed = pad.buttons[5].pressed = false;
       for (let i = 0; !a.released && i < 45; i++) step();
       assert(a.released && !held() && b.state === 'pass', tag);

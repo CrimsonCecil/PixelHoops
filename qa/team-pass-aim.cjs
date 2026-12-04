@@ -1,0 +1,125 @@
+// 真人传球：用实际手柄和球队步骤，覆盖按键、镜头坐标、远近消歧与输入缓冲。
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const dt = 1 / 60;
+const scripts = ['tune', 'tape', 'render', 'input', 'roster', 'measurements', 'r2k', 'r5', 'game', 'b5', 'team5', 'team3'].map(name =>
+  new vm.Script(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), { filename: name + '.js' }));
+const rooms = fs.readFileSync(path.join(__dirname, '../js/rooms.js'), 'utf8');
+const cleanSource = rooms.slice(rooms.indexOf('  function cleanInput('), rooms.indexOf('  function syncHostPing(')) + '\ncleanInput;';
+
+function setup(five, mates, { own = [0, 5], view = null, cam = '2k', side = 0, face = Math.PI } = {}) {
+  const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })) };
+  const ctx = vm.createContext({ navigator: { getGamepads: () => [pad] }, performance: { now: () => 0 }, addEventListener() {}, setTimeout() {} });
+  ctx.window = ctx;
+  for (const s of scripts) s.runInContext(ctx);
+  const { game, input, T3, T5 } = ctx.PH, G = game.G, T = five ? T5.T : T3.T;
+  const clean = vm.runInContext(cleanSource, ctx);
+  game.seed(13);
+  if (five) T5.start({ home: 'BOS', away: 'GSW', human: side });
+  else T3.start({ slots: ['curry','lebron','klay','joe','kobe','shaq'].map((arch, i) => ({ arch, role: i === side * 3 ? 'human' : 'cpu' })), local: side * 3, replay: false });
+  const [p, m, n, ...extras] = G.players.filter(q => q.tm === side);
+  if (five) {
+    T.cam.preset = cam;
+    T5.setCtl(p, 'auto'); T.phase = 'live'; T.off = side;
+    if (view) T.view = view;
+  }
+  Object.assign(G, { phase: 'live', intro: null, off: side, needClear: false, shotClock: 20 });
+  for (const q of G.players) Object.assign(q, { hasBall: false, x: q.tm === side ? -3 : -6, y: q.tm === side ? 2 - q.slot : 3 + q.id * 0.65,
+    z: 0, vx: 0, vy: 0, vz: 0, action: null, stun: 10, cd: 0 });
+  extras.forEach((q, i) => Object.assign(q, { x: own[0], y: Math.max(0.2, own[1] - 4.7 + i * 0.8) }));
+  for (const [q, spot] of [[p, own], [m, mates[0]], [n, mates[1]]]) Object.assign(q, { x: spot[0], y: spot[1] });
+  Object.assign(p, { hasBall: true, stun: 0, face });
+  const secure = () => Object.assign(G.ball, { state: 'held', holder: p.id, x: p.x, y: p.y, z: 1.2, dead: false, wasShot: false });
+  secure();
+  const tick = () => {
+    if (five) T5.tick(dt);
+    else {
+      const o = input.read3(p.hasBall, G.off === p.tm);
+      if (view && (o.k3.A || o.k3.B || o.k3.Y)) o.passView = view;
+      T3.tick(dt, { [p.id]: clean(o) }); input.endTick();
+    }
+  };
+  const point = (x, y) => { pad.axes[0] = x; pad.axes[1] = -y; };
+  const fire = (down, id = 0) => { pad.buttons[id].pressed = down; };
+  const dest = () => (five ? T.ps : T.pass)?.to;
+  const untilPass = (frames = 24) => { for (let i = 0; i < frames && !dest(); i++) tick(); return dest(); };
+  return { G, T, m, n, p, point, fire, tick, dest, untilPass, secure, clean, tune: ctx.PH.TUNE };
+}
+
+for (const five of [false, true]) {
+  const label = five ? '5V5' : '3V3';
+  const sides = [[-3,5],[3,5]], stacked = [[0,7.5],[0.12,11]];
+  for (const [btn, expected] of [[0,'按下即传'], [1,'击地'], [3,'高吊']]) {
+    const f = setup(five, sides, { face: 0 });
+    f.point(-0.23,0); f.fire(true,btn); f.tick();
+    if (btn === 3) { f.fire(false,btn); f.point(1,0); }
+    assert.equal((btn === 3 ? f.untilPass() : f.dest())?.id, f.m.id, label + ' ' + expected + '：轻推左，忽略面朝右；高吊不读之后摇杆改推右的方向');
+  }
+  {
+    const f = setup(five, [[3,6],[4,9]]);
+    f.point(-1,0); f.fire(true); f.tick(); f.fire(false);
+    assert.equal(f.untilPass()?.id, undefined, label + '：指向没有队友的一侧，不偷偷反向传');
+    f.point(0,0); f.fire(true); f.tick();
+    assert(f.dest(), label + '：回中仍自动选人');
+  }
+  {
+    const f = setup(five, stacked);
+    f.point(0,1); f.fire(true); f.tick();
+    assert.equal(f.dest()?.id, undefined, label + '：两人同向才需要识别短长');
+    f.tick(); f.point(1,0); f.fire(false); f.tick();
+    assert.equal(f.dest()?.id, f.m.id, label + '：短按松开立刻传近人，期间转杆不改目标');
+  }
+  {
+    const f = setup(five, stacked);
+    f.point(0,1); f.fire(true); f.tick(); f.point(-1,0);
+    for (let i = 0; i < 9; i++) { f.tick(); assert(!f.dest(), label + '：长按还没到门槛'); }
+    assert.equal(f.untilPass(3)?.id, f.n.id, label + '：不松手也会传给按下时锁定的远人');
+    if (!five) assert.equal(f.T.giveGo, null, '同向长按已用于选远人，不再触发传切');
+  }
+  {
+    const f = setup(five, stacked);
+    f.tune.set('passAimHold', 0);
+    f.point(0,1); f.fire(true); f.tick();
+    assert.equal(f.dest()?.id, f.m.id, label + '：关掉时长识别，同向按下直接传近');
+  }
+  {
+    const f = setup(five, stacked);
+    f.point(0,1); f.fire(true); f.tick();
+    f.p.hasBall = false; Object.assign(f.G.ball, { state: 'loose', holder: -1, x: 6, y: -2, noPick: 1 });
+    f.tick();
+    f.p.hasBall = true; f.secure(); f.fire(false);
+    assert.equal(f.untilPass()?.id, undefined, label + '：丢球时撤销长短按，不在下一次持球补传');
+  }
+  {
+    const f = setup(five, sides);
+    f.p.stun = 0.14;
+    f.point(-1,0); f.fire(true); f.tick();
+    assert.equal(f.dest()?.id, undefined, label + '：硬直时传不出球');
+    f.point(1,0); f.fire(false);
+    assert.equal(f.untilPass()?.id, f.m.id, label + '：缓冲在按下时锁人，恢复后不再读方向');
+  }
+  console.log('PASS: ' + label + ' 轻推、反向空区、短近长远、取消、硬直缓冲、锁定高吊。');
+}
+
+{
+  const f = setup(false, [[3.4,9],[5.3,9.5]], { own: [3.4,5], view: [0.4, 0.48] });
+  f.point(0,1); f.fire(true); f.tick();
+  assert.equal(f.dest()?.id, f.n.id, '透视后的正上方与球场绝对 y 不是同一个人；客机发来的镜头轴参与选人');
+  assert.deepEqual(Array.from(f.clean({ passView: [0.4, 0.48] }).passView), [0.4, 0.48]);
+  for (const passView of [[4.1,1], [0,-1], [NaN,1], [0,1,2], ['0',1]]) assert(!f.clean({ passView }).passView);
+}
+{
+  const f = setup(true, [[0,9],[2.6,9]], { own: [0,5] });
+  for (const d of f.G.players.filter(p=>p.tm!==f.p.tm)) Object.assign(d,{x:0.5,y:9});
+  f.point(0,1); f.fire(true); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '5V5 刻意指向被贴防的队友时，空位加分不能抢去目标');
+}
+for (const side of [0,1]) {
+  // 转播镜头在上一帧画的是另一攻向。仍按画面所见选人。
+  const d = side ? -1 : 1;
+  const view = { d:-d, pr:(x,y) => ({ x:-d * y, y:-d * x, d:10 }) };
+  const f = setup(true, [[-3 * d,5],[3 * d,5]], { cam:'broadcast', side, view });
+  f.point(0,1); f.fire(true); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '机位翻转后一帧，选人和实际显示的球场方向仍一致');
+}
+console.log('PASS: 客机透视、5V5 方向优先于空位、转播镜头两侧逻辑翻转。');

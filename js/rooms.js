@@ -462,6 +462,8 @@
     for (const key of ['mx', 'my', 'dx', 'dy']) o[key] = Number.isFinite(input[key]) ? Math.max(-1, Math.min(1, input[key])) : 0;
     for (const key of ['sprint', 'a1', 'a2', 'a3', 'post', 'dribble', 'hesi', 'rs', 'rsPad', 'pass', 'screen', 'selfAlley', 'ai', 'padFin', 'cut', 'xDown']) o[key] = input[key] === true;
     if (input.k3 && typeof input.k3 === 'object') { o.k3 = {}; for (const key of ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT']) o.k3[key] = input.k3[key] === true; }
+    const v = input.passView;
+    if (Array.isArray(v) && v.length === 2 && Number.isFinite(v[0]) && Math.abs(v[0]) <= 4 && Number.isFinite(v[1]) && v[1] >= 0.019 && v[1] <= 4) o.passView = [v[0], v[1]];
     if (o.pass && ['chest', 'skip', 'bounce', 'lob', 'alley'].includes(input.passKind)) o.passKind = input.passKind;
     return o;
   }

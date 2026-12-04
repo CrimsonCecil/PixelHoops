@@ -262,7 +262,7 @@
     ctx.drawImage(bk, bxo < 0 ? bxo : -bxo, first - bk.height + 2);
     ctx.drawImage(fcv, 0, 0);
     const P = Gm.players.map((p) => wp(p, d)), wb = Object.assign({}, b, { x: d * b.y, y: -d * b.x });
-    T.view = { P: P, d: d };
+    T.view = { P: P, d: d, pr: (x, y, z) => R.proj(d * y, -d * x, z) };
     const ents = [];
     for (const p of P) ents.push({ y: p.y, k: 'p', o: p });
     ents.push({ y: wb.y - 0.01, k: 'b' });

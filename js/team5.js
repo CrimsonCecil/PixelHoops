@@ -703,7 +703,7 @@
     const hum = o.human == null ? 0 : o.human;
     for (const k in T) delete T[k];
     Object.assign(T, { on: true, qlen: o.qlen || 300, diff: o.diff == null ? 1 : o.diff, hum: hum, time: 0, gt: 0, q: 1, phase: 'tip', phaseT: 0, dir: [1, -1], gclock: o.qlen || 300, sclock: 24, off: 0,
-      possT: 0, holdT: 0, trans: false, transT: -9, floats: [], banner: null, ctl: null, prev: {}, R: null, E: {}, aDown: null, yDown: null, bDown: null, icon: false, qPass: null, c2: null, ps: null, pick: null, dbl: null, help: null,
+      possT: 0, holdT: 0, trans: false, transT: -9, floats: [], banner: null, ctl: null, prev: {}, R: null, E: {}, aDown: null, yPass: null, passRange: null, bDown: null, icon: false, qPass: null, c2: null, ps: null, pick: null, dbl: null, help: null,
       adj: o.r5adj || null, lastPass: null, next: null, inb: null, tipW: -1, tipAt: -9, tipWin: -1, winner: -1, over: false, endPend: false, cam: CAMS, keyLog: [], passLog: [], lostPass: null, subEv: [], subQ: [], subPend: null, autoSub: true,
       cnt: { poss: 0, trans: 0, passes: 0, picks: 0, iconP: 0, passQ: 0, iconS: 0, switches: 0, autoSw: 0, subs: 0, viol: 0, oob: 0, tov: 0, steals: 0, intc: 0, dbl: 0, charge: 0, fumble: 0, veto: 0, cutSeen: 0, cutBlind: 0, cutBest: 0, alley: 0, lob: 0, bounce: 0, skip: 0, helps: 0, scrSw: 0 }, catchN: {} });
     T.tm = [mkTeam(0, home, away, hum === 0), mkTeam(1, away, home, hum === 1)];
@@ -760,6 +760,7 @@
     if (!p || T.hum < 0 || p.tm !== T.hum) return;
     if (T.ctl === p) return;
     T.padX = {};   // 新的人控球员不继承上一位的投篮 / 终结判定
+    T.passRange = T.yPass = null;
     if (T.ctl) { T.ctl.ctrl = 'cpu'; T.ctl.ring = false; T.ctl.charge = false; }
     T.ctl = p; p.ctrl = 'p1'; p.ring = true; p.ai.om = null;
     if (why === 'manual') T.cnt.switches++; else if (why === 'icon') T.cnt.iconS++; else if (why === 'auto') T.cnt.autoSw++;
@@ -825,7 +826,7 @@
   // ---------- 死球 / 发球 ----------
   function deadBall(next, kind, bx, by) {
     const w = toW(bx || 0, by || 0);
-    T.phase = 'dead'; T.phaseT = 0; G.phase = 'dead'; T.pick = null; T.dbl = null; T.help = null; T.aDown = T.yDown = null;
+    T.phase = 'dead'; T.phaseT = 0; G.phase = 'dead'; T.pick = null; T.dbl = null; T.help = null; T.aDown = T.yPass = T.passRange = null;
     if (kind !== 'made') dropBall(); else { const h = holder(); if (h) h.hasBall = false; T.ps = null; G.ball.dead = true; }
     setOff(next); assignMarks(); T.trans = false; defNew(true);
     subs();
@@ -1023,15 +1024,28 @@
     if (!a || a.type === 'move' || a.type === 'post' || a.type === 'fake') return true;
     return PH.AirPass.timing(p) > 0;
   }
-  // V3.9h：传球目标只看摇杆方向和空位，与传球类型无关——场上高亮（T.passTgt）和 A/B/Y 传出的人用同一个函数，保证一致
-  function pickTarget(p, L) {
+  function passAim5(p, L) {
+    const view = T.view, raw = T.R, mates = T.tm[p.tm].on;
+    if (view?.pr && raw) {
+      // 取玩家正在看的机位；如果仿真刚换球权，先将坐标翻回上一张画面的球场。
+      const sign = T.dir[G.off] * view.d, point = q => view.pr(sign * q.x, sign * q.y, 0);
+      const from = point(p);
+      if (from.d > 0.5) return PH.PassAim.choose(p, mates, raw.lx, raw.ly, q => {
+        const to = point(q);
+        return to.d > 0.5 ? { x: to.x - from.x, y: from.y - to.y } : null;
+      });
+    }
+    return PH.PassAim.choose(p, mates, L.x, L.y);
+  }
+  // 只有左摇杆回中时自动挑空位；有明确指向时，选人和场上高亮共用同一个目标。
+  function pickTarget(p, L, aim = passAim5(p, L)) {
+    if (aim) return aim.p;
     const mates = T.tm[p.tm].on.filter((m) => m !== p);
-    const lm = hyp(L.x, L.y);
-    const fx = lm > 0.3 ? L.x / lm : Math.cos(p.face), fy = lm > 0.3 ? L.y / lm : Math.sin(p.face);
+    const fx = Math.cos(p.face), fy = Math.sin(p.face);
     let best = null, bs = -1e9;
     for (const m of mates) {
       const dx = m.x - p.x, dy = m.y - p.y, dd = hyp(dx, dy) || 1, cs = (dx * fx + dy * fy) / dd;
-      let s = cs * (lm > 0.3 ? 2.2 : 0.8) + openOf(m) * 0.5 * (1 + 1.2 * U(p, 'vis')) - dd * 0.02;   // 视野高的人自动选人更会找空位
+      const s = cs * 0.8 + openOf(m) * 0.5 * (1 + 1.2 * U(p, 'vis')) - dd * 0.02;
       if (s > bs) { bs = s; best = m; }
     }
     return best;
@@ -1546,24 +1560,28 @@
   function humanInp(p) {
     const R = T.R, E = T.E, o = A5.zeroInp();
     o.xDown = R.X;
-    if (p.action?.type === 'airPass') { T.icon = false; return o; }
+    if (p.action?.type === 'airPass') { T.icon = false; T.passRange = T.yPass = null; return o; }
     const L = stick(R.lx, R.ly); o.mx = L.x; o.my = L.y; o.sprint = R.RT;
     const RS = stick(R.rx, R.ry), rsM = hyp(R.rx, R.ry);
     T.icon = R.RB && (T.phase === 'live' || T.phase === 'inb');
-    T.passTgt = p.hasBall && !T.icon && (T.phase === 'live' || T.phase === 'inb') ? pickTarget(p, L) : null;
+    const passReady = p.hasBall && !T.icon && (T.phase === 'live' || T.phase === 'inb');
+    if (!passReady || R.X || E.B || E.Y) T.passRange = null;
+    if (!passReady || R.X || E.A || E.B) T.yPass = null;
+    const aim = passReady ? passAim5(p, L) : null, to = passReady ? pickTarget(p, L, aim) : null;
+    T.passTgt = T.passRange?.near || to;
     if (T.phase === 'tip' || T.phase === 'dead') { if (T.phase === 'tip' && p.slot === 4 && R.Y) o.a1 = true; return o; }
     // V3.9d：传球输入缓冲（Q 见 qPass）。按了投篮键 X 就取消，避免先按传球、后按投篮时变成跳传
     const Q = T.qPass;
     if (Q) {
       if (p.z > 0.05 || p.stun > 0 || p.action) Q.ta = T.time;
       if (E.X || !p.hasBall || Q.p !== p || T.time - (Q.ta || Q.t) > 0.45 || T.time - Q.t > 1.5 || !(T.phase === 'live' || T.phase === 'inb') || (Q.m && T.tm[p.tm].on.indexOf(Q.m) < 0)) T.qPass = null;
-      else if (canPass(p)) { T.qPass = null; T.cnt.passQ++; doPass(p, Q.m || pickTarget(p, L), Q.kind, Q.icon); }
+      else if (canPass(p)) { T.qPass = null; T.cnt.passQ++; doPass(p, Q.m, Q.kind, Q.icon); }
     }
     if (T.icon) {
       const ks = ['A', 'B', 'X', 'Y', 'LT'];
       for (let i = 0; i < 5; i++) if (E[ks[i]]) {
         const m = T.tm[p.tm].on[i]; if (m === p) continue;
-        if (p.hasBall) qPass(p, m, 'chest', true, L);
+        if (p.hasBall) qPass(p, m, 'chest', true);
         else if (p.tm !== G.off) setCtl(m, 'icon');
       }
       // 开图标只接管选人键。原本用右杆发起的出手照常读杆；松杆出手，与选人同帧则改传优先。
@@ -1573,12 +1591,12 @@
       return o;
     }
     const inbBy = T.phase === 'inb' && T.inb && T.inb.by === p;
-    if (inbBy) { o.mx = o.my = 0; passKeys(p, L); return o; }
+    if (inbBy) { o.mx = o.my = 0; passKeys(p, aim, to); return o; }
     if (p.hasBall && p.uuFake && (G.time <= p.uuFake.until || p.action && p.action.type === 'fake') && R.B && hyp(L.x, L.y) > 0.3) {
       o.a3 = o.dribble = true; o.dx = L.x; o.dy = L.y; return o;
     }
     if ((E.A || E.B || E.Y) && PH.AirPass.timing(p)) {
-      if (doPass(p, pickTarget(p, L), E.B ? 'bounce' : E.Y ? 'lob' : 'chest')) { T.aDown = null; T.yDown = null; return o; }
+      if (doPass(p, to, E.B ? 'bounce' : E.Y ? 'lob' : 'chest')) { T.aDown = T.yPass = T.passRange = null; return o; }
     }
     if (p.hasBall) {
       const X = R.X && !T.reboundX;
@@ -1588,26 +1606,26 @@
       const IB = PH.game.ibuf;
       if (IB.wc && p.ib && (p.ib.k === 'cp' || p.ib.k === 'cm') && T.time - (p.catchT || -9) < 0.45) {
         const e = IB.take(p, G.time);
-        if (e && e.k === 'cp' && !E.A) { qPass(p, null, 'chest', false, L); return o; }
+        if (e && e.k === 'cp' && !E.A) { qPass(p, e.to == null ? to : G.players[e.to], 'chest', false); return o; }
         if (e && e.k === 'cm') { IB.push(p, 'a3', G.time, { dx: e.dx, dy: e.dy, mx: e.dx, my: e.dy }); T.cnt.cm = (T.cnt.cm || 0) + 1; } // 转成标准 a3 条目，由 game.js 在招式冷却好时放出
       }
       if (p.cq) {
         const c = p.cq; p.cq = null;
         if (T.time - c.t < 1.6 && T.time - (p.catchT || -9) < 0.45) {
           if (c.k === 'shot') o.a1 = true;   // 点按 / 按住出手由 game.js 的 ibuf.wc 处理（V3.9q 删掉老的 cqVh → a.vh 路径）
-          else if (c.k === 'pass' && !E.A) { qPass(p, null, 'chest', false, L); return o; }
+          else if (c.k === 'pass' && !E.A) { qPass(p, c.to == null ? to : G.players[c.to], 'chest', false); return o; }
         }
       }
       o.padFin = X && R.RT;
       onBallStick(p, o, R, RS, rsM);
       if (R.hesi) o.a3 = o.hesi = true;
       o.post = R.LT;
-      passKeys(p, L);
+      passKeys(p, aim, to);
       if (T.ho && T.ho.h === p) {
         if (T.time > T.ho.until || o.a1 || o.a3 || o.post) T.ho = null;
         else {
           o.mx = o.my = 0; o.sprint = false;
-          if (hyp(p.x - T.ho.to.x, p.y - T.ho.to.y) < 1.6) { qPass(p, T.ho.to, 'chest', false, L); T.ho = null; }
+          if (hyp(p.x - T.ho.to.x, p.y - T.ho.to.y) < 1.6) { qPass(p, T.ho.to, 'chest', false); T.ho = null; }
         }
       }
       if (E.LB) callPick(p, true);
@@ -1620,10 +1638,10 @@
       const IB = PH.game.ibuf, rsE = rsM > 0.5 && !(p.f5.rs0 > 0.5); p.f5.rs0 = rsM;
       if (IB.wc) {
         if (E.X) IB.push(p, 'a1', G.time, { catch: true, wc: true });
-        else if (E.A) IB.push(p, 'cp', G.time, { catch: true, wc: true });
+        else if (E.A) IB.push(p, 'cp', G.time, { catch: true, wc: true, to: pickTarget(p, L)?.id ?? -1 });
         else if (rsE) IB.push(p, 'cm', G.time, { catch: true, wc: true, dx: RS.x / rsM, dy: RS.y / rsM });
         if (p.ib) IB.hold(p, G.time);
-      } else if (E.X) p.cq = { k: 'shot', t: T.time }; else if (E.A) p.cq = { k: 'pass', t: T.time };
+      } else if (E.X) p.cq = { k: 'shot', t: T.time }; else if (E.A) p.cq = { k: 'pass', t: T.time, to: pickTarget(p, L)?.id ?? -1 };
       o.a3 = R.LT; return passRun(p, o, T.ps);
     }
     if (p.tm === G.off) {
@@ -1653,18 +1671,32 @@
     if (E.LB) toggleDouble(p);
     return o;
   }
-  function passKeys(p, L) {
+  function passKeys(p, aim, to) {
     const R = T.R, E = T.E;
-    // 2K：按下即传（不等抬键）。A 胸前传，9 米外自动长传；B 击地，贴身（2.2 米内）的队友直接手递手
-    if (E.A) { const m = pickTarget(p, L); qPass(p, m, m && hyp(p.x - m.x, p.y - m.y) > 9 ? 'skip' : 'chest', false, L); }
-    if (E.B) { const m = pickTarget(p, L); qPass(p, m, m && hyp(p.x - m.x, p.y - m.y) < 2.2 ? 'chest' : 'bounce', false, L); }
-    if (E.Y) { if (T.yDown != null && T.time - T.yDown < 0.25) { T.yDown = null; qPass(p, null, 'alley', false, L); } else T.yDown = T.time; }
-    if (T.yDown != null && T.time - T.yDown >= 0.25) { T.yDown = null; qPass(p, null, 'lob', false, L); }
+    const chest = m => qPass(p, m, m && dist(p, m) > 9 ? 'skip' : 'chest', false);
+    if (E.A) {
+      const range = T.phase === 'live' && !R.X && !p.action && p.z < 0.05 && PH.PassAim.hold(aim, T.time);
+      if (range && left5() > range.wait + T.dt) T.passRange = range;
+      else chest(to);
+    }
+    if (T.passRange) {
+      const m = PH.PassAim.release(T.passRange, T.time, R.A);
+      if (m) { T.passRange = null; T.passTgt = m; chest(m); }
+    }
+    if (E.B) qPass(p, to, to && dist(p, to) < 2.2 ? 'chest' : 'bounce', false);
+    if (E.Y) {
+      if (T.yPass && T.time - T.yPass.at < 0.25) { T.yPass = null; qPass(p, to, 'alley', false); }
+      else T.yPass = { to, at: T.time };
+    }
+    if (T.yPass && T.time - T.yPass.at >= 0.25) {
+      const m = T.yPass.to; T.yPass = null; qPass(p, m, 'lob', false);
+    }
   }
   // V3.9d 传球输入缓冲：持球人还在空中抢板 / 落地硬直（block 动作、stun）时 canPass 为假，以前这一下按键边沿被直接吞掉
-  // （手柄 / 键盘“偶发传球失败”的根因）。现在记下来，最多等 1 秒，一能传就传出；m 为空时到传出那一刻再按摇杆方向选人
-  function qPass(p, m, kind, icon, L) {
-    if (canPass(p)) { T.qPass = null; return doPass(p, m || pickTarget(p, L), kind, icon); }
+  // 缓冲按键时已经选好接球人，恢复后不重新看方向。
+  function qPass(p, m, kind, icon) {
+    if (!m || m.off || m === p || m.tm !== p.tm) return false;
+    if (canPass(p)) { T.qPass = null; return doPass(p, m, kind, icon); }
     T.qPass = { p: p, m: m, kind: kind, icon: icon, t: T.time }; return false;
   }
   function swapMatch(p) {
