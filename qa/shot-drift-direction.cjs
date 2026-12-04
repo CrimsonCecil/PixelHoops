@@ -17,9 +17,12 @@ function court(dy = 0) {
   return p;
 }
 const step = (o = {}) => T3.tick(dt, { 0: { ...A.zeroInp(), ...o } });
-function spin(p) {
+function startSpin(p) {
   step({ mx: 0.932, my: -0.364, dx: 0.608, dy: -0.109, rs: true, rsPad: true, a3: true, sprint: true });
   assert.equal(p.action?.kind, 'spin', '起手是实际的运球转身');
+}
+function spin(p) {
+  startSpin(p);
   for (let i = 0; p.action && i < 80; i++) step({ mx: 1 });
   assert(!p.action && p.lastMove === 'spin');
 }
@@ -59,4 +62,12 @@ for (const delay of [0, 0.6]) {
   const p = court(); Object.assign(p, { x: 0, y: 7, face: -Math.PI / 2, post: true });
   jumper(p, 0.8, -0.8, 'postfade1', true);  // 玩家明确背打
 }
-console.log('PASS: recorded Booker shot and mirror, diagonal takeoff stays locked, real spin pivot and deliberate post fade retained.');
+for (const x of [0, 1]) {
+  const p = court(); p.r.hnd = 0.99; startSpin(p);
+  step({ mx: x, a1: true }); // 高控球取消普通运球时，回中仍是干拔，明确侧推仍是横漂
+  const a = p.action;
+  assert.equal(a?.v, x ? 'drift' : 'pullup');
+  while (a.t < a.jT && p.action === a) step({ mx: -1, a1: true });
+  if (x) aligned([p.vx, p.vy], 1, 0);
+}
+console.log('PASS: recorded Booker shot and mirror, buffered drift vs. neutral pull-up, real spin pivot and deliberate post fade retained.');

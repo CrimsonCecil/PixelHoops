@@ -22,7 +22,7 @@
   // 参数自己带了 cat / sub 就用自己的（t5_ 由 team5.js 标注，T5RE 里统一个别小类名）；没带的按下面 CLS 规则（键名去掉 l1_ 前缀后匹配，先命中先用）。
   const CATS = [
     { id: 'move', name: '移动与姿态', subs: ['防守滑步', '跑步与运球'] },
-    { id: 'shot', name: '投篮', subs: ['出手时机', '绿区', '命中', '干扰', '假投', '徽章', '热区与手感', '主宰'] },
+    { id: 'shot', name: '投篮', subs: ['出手时机', '漂移跳投', '绿区', '命中', '干扰', '假投', '徽章', '热区与手感', '主宰'] },
     { id: 'fin', name: '终结', subs: ['上篮', '上篮变体', '扣篮', '站扣', '脚步与起跳', '被封堵变体'] },
     { id: 'ct', name: '对抗', subs: ['封堵对抗', '顶翻', '身体碰撞', '背打', '掩护'] },
     { id: 'drib', name: '运球与晃人', subs: ['移动', '招式位移', '连招', '晃人判定', '晃人四档', '被晃恢复', '背身转身', '魔术手'] },
@@ -53,6 +53,7 @@
     [/^fxT\dSh$/, 'pace', '震屏'], [/^fxWin/, 'pace', '特效', '1v1'], [/^fx/, 'pace', '特效'], [/^rpCt/, 'pace', '回放', 'both'], [/^rp/, 'pace', '回放', '1v1'], [/^cam/, 'pace', '镜头', '1v1'],
     [/^(prevRun)$/, 'fin', '脚步与起跳', '1v1'], [/^(ctDbl|ctBlkD)$/, 'ct', '封堵对抗', '5v5'],
     [/^shotClock$/, 'pace', '时长与规则', '1v1'],
+    [/^shotDrift/, 'shot', '漂移跳投'],
     [/^(foul|ft)/, 'pace', '犯规与罚球', '1v1'],
     [/^(ciDur|ciFx)$/, 'pace', '插屏'], [/^layNoStop$/, 'pace', '特效'], [/^ibuf/, 'pace', '输入缓冲'],
     [/^(smTLay|smTFlo|layTi|floTi|smLay0|smLayR|smFlo0|smFloR|smIn|smGIn)/, 'fin', '上篮'],
