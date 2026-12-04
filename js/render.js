@@ -2554,6 +2554,42 @@
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
   }
+  function drawPokeSlash(q, p, project = proj) {
+    if (q.pokeSlash !== true) return false;
+    const u = q.t / q.life;
+    if (!(u >= 0 && u < 1)) return true;
+    const step = 0.38 / (Math.hypot(q.vx, q.vy, q.vz) || 1);
+    const tip = project(q.x + q.vx * step, q.y + q.vy * step, q.z + q.vz * step);
+    const dx = tip.x - p.x, dy = tip.y - p.y, len = Math.hypot(dx, dy);
+    const fx = len > 0.4 ? dx / len : 0, fy = len > 0.4 ? dy / len : -1;
+    const r = Math.max(3.5, Math.min(7.2, BALL_R * p.s)), reach = 1 + 0.18 * u, run = 0.43 * u;
+    const fade = Math.min(1, (1 - u) / 0.62);
+    // 像素笔划沿球路展开；从球边开始画，保留球心。
+    const ray = (start, lift, end, flare, width, ink, white = false) => {
+      const x = p.x + r * (fx * (start + run) - fy * lift), y = p.y + r * (fy * (start + run) + fx * lift);
+      const tx = p.x + r * (fx * (end * reach + run) - fy * flare), ty = p.y + r * (fy * (end * reach + run) + fx * flare);
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(tx - x), Math.abs(ty - y))));
+      const stroke = (col, extra, stop) => {
+        ctx.fillStyle = col;
+        for (let i = 0; i <= n * stop; i++) {
+          const t = i / n, d = Math.max(1, Math.round(width * (1 - 0.68 * t))) + extra;
+          ctx.fillRect(Math.round(lerpN(x, tx, t) - (d - 1) / 2), Math.round(lerpN(y, ty, t) - (d - 1) / 2), d, d);
+        }
+      };
+      stroke('#372431', 2, 1); stroke(ink, 0, 1);
+      if (white) {
+        ctx.fillStyle = '#fffbea';
+        const stop = Math.ceil(n * 0.68);
+        for (let i = 0; i <= stop; i++) ctx.fillRect(Math.round(lerpN(x, tx, i / n)), Math.round(lerpN(y, ty, i / n)), 1, 1);
+      }
+    };
+    ctx.save(); ctx.globalAlpha *= fade * fade;
+    ray(0.65, -0.68, 2.34, -1.48, r * 0.37, '#ffe2a2');
+    ray(0.72, 0.60, 2.06, 1.36, r * 0.36, '#ffd48a');
+    ray(1.04, -0.04, 3.10, -0.13, r * 0.72, q.col, true);
+    ctx.restore();
+    return true;
+  }
   function replayCamera(replay, pose, preset) {
     if (replay.view) replay.cameraFrom = { preset, pose: { ...pose } };
     else if (replay.returnT != null && replay.cameraFrom?.preset === preset) {
@@ -2705,6 +2741,7 @@
     // 粒子
     for (const q of F.parts) {
       const p = proj(q.x, q.y, q.z); if (p.d < 1) continue;
+      if (drawPokeSlash(q, p)) continue;
       const k = q.t / q.life; if (k > 0.75 && (((G.time * 30) | 0) & 1)) continue;
       ctx.fillStyle = q.col; const contact = q.interceptTeam != null, sz = contact ? particleSize(q, p.s) : q.s + (p.s > 26 ? 1 : 0), offset = contact ? sz / 2 : 0;
       ctx.fillRect(Math.round(p.x - offset), Math.round(p.y - offset), sz, sz);
@@ -2748,7 +2785,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {

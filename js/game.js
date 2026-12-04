@@ -2199,9 +2199,9 @@
   let particleSink = null;
   function addPart(p) { const P = G.fx.parts; if (P.length > 260) P.shift(); P.push(p); }
   function makePart(x, y, z, vx, vy, vz, col, life, g, size) { return { x, y, z, vx, vy, vz, col, t: 0, life, g: g == null ? 9 : g, s: size || 1 }; }
+  function emitPart(p) { addPart(p); particleSink?.(['part', p]); }
   function part(x, y, z, vx, vy, vz, col, life, g, size) {
-    const p = makePart(x, y, z, vx, vy, vz, col, life, g, size);
-    addPart(p); particleSink?.(['part', p]);
+    emitPart(makePart(x, y, z, vx, vy, vz, col, life, g, size));
   }
   function burst(x, y, z, n, cols, sp, life, g, size = 1) {
     particleSink?.(['burst', x, y, z, n, cols, sp, life, g, size]);
@@ -2257,7 +2257,13 @@
   }
   function stepParticles(dt) {
     const F = G.fx, P = F.parts;
-    for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; q.t += dt; if (q.t > q.life) { P.splice(i, 1); continue; } q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt; if (q.z < 0.02) { q.z = 0.02; q.vz = -q.vz * 0.35; q.vx *= 0.6; q.vy *= 0.6; } }
+    for (let i = P.length - 1; i >= 0; i--) {
+      const q = P[i]; q.t += dt;
+      if (q.t > q.life) { P.splice(i, 1); continue; }
+      if (q.pokeSlash === true) continue;   // 切痕留在脱手点，速度向量只用于画方向和翻场。
+      q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt;
+      if (q.z < 0.02) { q.z = 0.02; q.vz = -q.vz * 0.35; q.vx *= 0.6; q.vy *= 0.6; }
+    }
     const C = F.confetti;
     if (C) for (let i = C.length - 1; i >= 0; i--) { const c = C[i]; c.t += dt; if (c.t > c.life || c.y > 1.12) { C.splice(i, 1); continue; } c.vy += c.g * dt; c.vx *= Math.max(0, 1 - dt * c.drag); c.x += (c.vx + Math.sin(c.t * c.wf + c.ph) * c.wa) * dt; c.y += c.vy * dt; c.ang += c.spin * dt; }
   }
@@ -6446,10 +6452,12 @@
       [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
   }
   function pokeImpact(x, y, z, a) {
-    // 球边一点短火花，沿出球方向散开；不碰比赛用的随机数。
-    for (let i = 0; i < 8; i++) {
-      const f = a + (i - 3.5) * 0.42, c = Math.cos(f), s = Math.sin(f), r = 0.14 + (i % 3) * 0.045, v = 1 + (i % 3) * 0.26;
-      part(x + c * r, y + s * r, z + (i % 2 ? 0.12 : -0.04), c * v, s * v, 0.35 + (i % 3) * 0.34, i % 2 ? '#fff9de' : '#ffd34e', 0.15, 5, i % 2 ? 2 : 1);
+    const b = G.ball;
+    // 一笔切痕加几处余火。用同一个粒子通道发给联机对手，且不消耗比赛随机数。
+    emitPart({ ...makePart(x, y, z, b.vx, b.vy, b.vz, '#ffc65c', 0.18, 0, 1), pokeSlash: true });
+    for (let i = 0; i < 3; i++) {
+      const f = a + (i - 1) * 0.72, c = Math.cos(f), s = Math.sin(f), v = 1 + i * 0.22;
+      part(x + c * 0.17, y + s * 0.17, z + (i - 1) * 0.095, c * v, s * v, 0.36 + i * 0.21, i === 1 ? '#fff9de' : '#ffd34e', 0.14, 5, 1);
     }
     shake(K.stlPokeShake);
     if (PH.game.isOnline?.() || G.replay) return;
