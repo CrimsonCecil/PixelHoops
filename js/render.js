@@ -2584,6 +2584,23 @@
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
   }
+  function drawContactShift(G, project = proj) {
+    const { contactCam: q, shake } = G.fx;
+    if (!q || shake >= 9 || !(q.t >= 0 && q.t < q.T)) return false;
+    const a = project(q.x, q.y, q.z), b = project(q.x + q.dx * 0.6, q.y + q.dy * 0.6, q.z);
+    const x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y);
+    if (!(l > 0.01)) return false;
+    // 硬终结的冲击在接触帧打足，紧跟一记反向回震；低位转身沿用轻推和回弹。
+    const u = q.t / q.T, ease = (v) => v * v * (3 - 2 * v);
+    const w = q.kind === 'turn'
+      ? (u < 0.13 ? 0.7 + 0.3 * ease(u / 0.13) :
+        u < 0.64 ? 1 - 1.24 * ease((u - 0.13) / 0.51) : -0.24 * (1 - ease((u - 0.64) / 0.36)))
+      : (u < 0.16 ? 1 - 0.18 * ease(u / 0.16) :
+        u < 0.39 ? 0.82 - 1.38 * ease((u - 0.16) / 0.23) : -0.56 * (1 - ease((u - 0.39) / 0.61)));
+    const k = w * Math.min(12, q.px) / l;
+    ctx.setTransform(1, 0, 0, 1, Math.round(x * k), Math.round(y * k));
+    return true;
+  }
   function drawPokeSlash(q, p, project = proj) {
     if (q.pokeSlash !== true) return false;
     const u = q.t / q.life;
@@ -2697,7 +2714,8 @@
     if (courtside) frameDemo(dt, G);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
-    if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    const shifted = !replay && !courtside && !PH.tapeView?.open && drawContactShift(G);
+    if (!shifted && F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
     const first = drawFloor();
     const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - (cam.sa ? cam.F * Math.tan(cam.yaw) * 0.6 : 0))));
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
@@ -2826,7 +2844,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawContactShift, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {
