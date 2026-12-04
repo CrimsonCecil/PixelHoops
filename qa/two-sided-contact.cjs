@@ -62,10 +62,7 @@ for (const mode of ['2p', 't3', 't5']) {
   const on = impact(mode, options), off = impact(mode, { ...options, extra: OFF });
   assert.deepEqual(on.initial, off.initial, `${mode}: no extra hard stun, force decision, protection or stamina loss`);
   assert(on.b && on.b.force > 0.7 && !on.lbrace, 'high energy, small lead: only the bracing response was added to the winner');
-  const small = impact(mode, { ...options, extra: { l1_bdBraceDist: 0.1 } });
-  assert(on.dist - off.dist > 0.85 && on.dist - off.dist < 0.95, 'strong sample now gives up about 0.9 m');
-  near(on.dist - off.dist, 10 * (small.dist - off.dist), 'release displacement is exactly ten times the draft');
-  near(on.b.dur, small.b.dur, 'recovery duration is unchanged');
+  near(on.dist - off.dist, 0.70, 'strong sample meets the 70 cm target');
   near(on.dist - off.dist, on.b.dist, 'one contact spends only its own give');
   assert(on.minLean < off.minLean - 0.06, 'winner visibly shifts away even when standing square');
   assert(on.arms?.every(Number.isFinite), 'added presentation produces a finite live rig');
@@ -73,6 +70,33 @@ for (const mode of ['2p', 't3', 't5']) {
   near(mirror.dist, on.dist, 'contact normal is symmetric');
   console.log(`${mode}: winner yields ${((on.dist - off.dist) * 100).toFixed(1)} cm, then recovers without stun`);
 }
+
+function secondImpact(delay, extra) {
+  setup('t3', extra);
+  const [holder, a, b, d, e] = G.players;
+  // 两组都无球，单独检查全场冲撞间隔；不会被低速顶回或第一组球员的个人保护遮住。
+  function rush(p, q) {
+    Object.assign(p, { x: 0, y: 7 });
+    Object.assign(q, { x: K.bdR + 0.012, y: 7, vx: -5 });
+    frame();
+  }
+  assert(holder.hasBall);
+  rush(a, d);
+  const first = G.bumpT;
+  assert(first === G.time && a.stun > 0 && d.stun > 0);
+  a.off = d.off = true;
+  G.time = first + delay - DT;
+  Object.assign(G.fx, { hit: 0, slow: 0 });
+  rush(b, e);
+  near(Math.hypot(b.x - e.x, b.y - e.y), K.bdR, 'bodies are still solid during the cooldown');
+  return { triggered: G.bumpT > first, stun: b.stun, cooldown: K.bdCd };
+}
+assert(secondImpact(0.60, { l1_bdCd: 0.45 }).triggered, 'previous value would admit the second impact at 0.60 s');
+const cooldown = secondImpact(0.88);
+near(cooldown.cooldown, 0.90, 'new cooldown value');
+assert(!cooldown.triggered && cooldown.stun === 0, 'no new bump before the longer cooldown expires');
+assert(secondImpact(0.92).triggered, 'real impact triggers again after cooldown');
+console.log('PASS: a second off-ball pair is still solid at 0.88 s and can collide at 0.92 s.');
 
 {
   const options = { speed: 6.1, ratio: 1.16 };
@@ -90,15 +114,39 @@ const medium = impact('2p', { speed: 3.15, ratio: 1.16 });
 const light = impact('2p', { speed: 3.15, ratio: 1.47 });
 assert(strong.b.force > medium.b.force && medium.b.force > light.b.force && light.b.force > 0);
 assert(strong.b.dist > medium.b.dist && medium.b.dist > light.b.dist);
+for (const [r, ratio, goal] of [[light, 1.47, 0.50], [medium, 1.16, 0.60]]) {
+  const prior = impact('2p', { speed: 3.15, ratio, extra: OFF });
+  assert(Math.abs(r.dist - prior.dist - goal) < 0.015, 'actual ground displacement is within 1.5 cm of the target');
+}
 console.log('Example winner displacement, light / medium / strong (cm):', [light, medium, strong].map(x => (x.b.dist * 100).toFixed(1)).join(' / '));
 
-const tie = impact('2p', { speed: 4.5, ratio: 1 });
-const tieOff = impact('2p', { speed: 4.5, ratio: 1, extra: OFF });
-assert(tie.b?.tie && tie.lbrace, 'both sides visibly react to a draw');
-assert.deepEqual(tie.initial, tieOff.initial, 'draw keeps the same existing bounce and stun');
-near(tie.dist, tieOff.dist, 'draw does not get a second displacement');
-assert(!impact('2p', { speed: 6.1, ratio: 1.85 }).b, 'decisive result stays planted');
-assert(!impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } }).b, 'big rating gap stays planted even without a knockdown');
+function parity(mode, extra) {
+  const [p, d] = setup(mode, extra);
+  Object.assign(p, { x: -K.bdR - 0.012, y: 7, vx: 4.5 });
+  Object.assign(d, { x: 0, y: 7 });
+  frame();
+  assert.equal(G.bumpT, G.time, 'real tie contact');
+  const pos = [p.x, d.x], stun = [p.stun, d.stun], guard = [p.bodyGuardUntil, d.bodyGuardUntil];
+  const v = [p.vx, d.vx], pose = Boolean(p.bodyBrace?.tie && d.bodyBrace?.tie);
+  for (let n = 0; G.time < 10.54; n++) { assert(n < 145); frame(); }
+  return { retreat: [pos[0] - p.x, d.x - pos[1]], guard, stun, v, pose };
+}
+for (const mode of ['2p', 't3', 't5']) {
+  const tie = parity(mode), old = parity(mode, OFF), oldWithPose = parity(mode, { l1_bdBraceTieD: 0 });
+  assert(tie.pose && oldWithPose.pose);
+  assert.deepEqual(tie.stun, old.stun, 'equal collision keeps the existing stun');
+  assert.deepEqual(tie.guard, [0, 0], 'a tie does not grant protection');
+  tie.retreat.forEach(dist => near(dist, 0.40, `${mode}: both actually give up 40 cm`));
+  assert.deepEqual(oldWithPose.v, old.v, 'tie distance 0 restores the original impulse');
+}
+
+const crush = impact('2p', { speed: 6.1, ratio: 1.85 });
+const crushOff = impact('2p', { speed: 6.1, ratio: 1.85, extra: OFF });
+near(crush.dist - crushOff.dist, 0.30, 'decisive winner only yields 30 cm');
+assert.deepEqual(crush.initial, crushOff.initial, 'crush leaves the loser result and winner control alone');
+const gapWin = impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } });
+near(gapWin.b.dist, 0.30, 'a very big strength gap also reduces the response to 30 cm');
+console.log('PASS: ties yield 40 cm each; decisive wins yield 30 cm without new stun.');
 
 const poseOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBraceDist: 0 } });
 const footOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBracePose: 0 } });
@@ -123,16 +171,20 @@ near(footOnly.dist, strong.dist, 'same displacement without the pose');
   assert.equal(p.bodyBrace?.dist, 0);
 }
 
-{
-  const [p, d] = setup('2p');
+function slowHold(extra) {
+  const [p, d] = setup('2p', extra);
   d.r.bw += game._qa.bodyPow(p) * 0.22 / 0.55;
   Object.assign(p, { x: -K.bdR - 0.005, y: 7, vx: 1.6, face: 0 });
   Object.assign(d, { x: 0, y: 7, face: Math.PI });
   frame(p, { mx: 0.25 });
   assert.equal(G.pushT, G.time, 'low speed defensive hold');
   assert(d.bodyBrace && p.vx < 0 && d.stun === 0);
-  assert(d.bodyBrace.dist < medium.b.dist, 'slower contact has a smaller response');
+  return d.bodyBrace.dist;
 }
+const slow = slowHold();
+assert(slow < medium.b.dist, 'slower contact has a smaller response');
+near(slow, slowHold({ l1_bdBraceDist: 1.2 }), 'lowering the strong grade does not change the low-speed hold');
+near(slow / 2, slowHold({ l1_bdBraceSlowD: 0.5 }), 'low-speed hold still responds to its own tuning');
 
 {
   // 背身靠打已触发该拍的原判定，不靠新动作判胜负。

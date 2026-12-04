@@ -34,7 +34,10 @@ function battle(post, ratio, baseline = false, protection = false, braceDist) {
   const { ctx, gm, hd, df } = fixture(baseline);
   // 原测试通过「有没有被顶回」反推胜负。保护中的顶回被抑制，另测两边体力曲线。
   if (!protection) ctx.PH.TUNE.set('l1_bdGuardT', 0);
-  if (braceDist != null) ctx.PH.TUNE.set('l1_bdBraceDist', braceDist);
+  if (braceDist != null) {
+    ctx.PH.TUNE.set('l1_bdBraceDist', braceDist);
+    ctx.PH.TUNE.set('l1_bdBraceSlowD', braceDist);
+  }
   const power = gm._qa.bodyPow(hd);
   df.r.bw += power * (ratio - 1) / 0.55;
   const curve = [], wins = [0, 0, 0], holds = [0, 0, 0];

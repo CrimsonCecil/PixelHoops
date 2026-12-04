@@ -16,6 +16,8 @@ function load(base) {
 }
 const old = load(true), current = load(false);
 const validNote = d => /^(越大|越小|开：)/.test(d.note) || d.note === '当前版本未使用，改了无效果';
+// 显式记录玩法改过的默认值；继续逐项保护其他参数。
+const changes = { l1_t3oCSGap: 2.35, l1_bdCd: 0.9, l1_bdBraceDist: 0.70 };
 const added = current.list().filter(d => !old.meta(d.k));
 for (const d of old.list()) assert(current.meta(d.k), `${d.k}: kept`);
 for (const d of added) assert(validNote(d), `${d.k}: new tip style`);
@@ -25,8 +27,7 @@ for (const d of current.list()) {
   const before = old.meta(d.k);
   if (!before) continue;
   for (const f of ['v', 'min', 'step', 'g', 'cat', 'sub', 'gm', 'mode']) {
-    // 接球选择的玩法调整把默认空位距离从 1.7 米改为 2.35 米；继续逐项保护其他既有设置。
-    const expected = d.k === 'l1_t3oCSGap' && f === 'v' && before.v === 1.7 ? 2.35 : before[f];
+    const expected = f === 'v' && Object.hasOwn(changes, d.k) ? changes[d.k] : before[f];
     assert.equal(d[f], expected, `${d.k}.${f}`);
   }
   if (d.max !== before.max) maxChanges.push(`${d.k}: ${before.max} → ${d.max}`);
