@@ -2277,10 +2277,26 @@
     }
     ctx.restore();
   }
+  // 捅球的短慢放只压暗上下画边，球和场中央保留原来的亮度。
+  function drawPokeSlow(G) {
+    const F = G.fx;
+    if (!(F?.slow > 0) || F.slowScale == null || F.slowScale >= 1 || F.hit > 0 ||
+        G.phase !== 'live' || G.replay || PH.tapeView?.open || G.mode === 't5' && PH.render5?.rpl?.on) return;
+    const elapsed = PH.game.K.stlPokeSlowT - F.slow;
+    const u = Math.max(0, Math.min(1, elapsed / 0.06, F.slow / 0.10));
+    if (!u) return;
+    const edge = Math.min(14, Math.round(H * 0.05)), v = edge / H;
+    const shade = ctx.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, 'rgba(5,8,16,0.88)'); shade.addColorStop(v, 'rgba(5,8,16,0)');
+    shade.addColorStop(1 - v, 'rgba(5,8,16,0)'); shade.addColorStop(1, 'rgba(5,8,16,0.88)');
+    ctx.save(); ctx.globalAlpha = u * u * (3 - 2 * u); ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, W, edge); ctx.fillRect(0, H - edge, W, edge); ctx.restore();
+  }
   function drawScreenFx(G) {
     drawIntroFx(G);
     drawScoreFx(G);
     drawConfetti(G.fx);
+    drawPokeSlow(G);
   }
   function drawCrowdFx(G, bx, by) {
     const F = G.fx, t = G.time, MP = (G.mp >= 0 || G.sd) && G.phase !== 'over', mpc = G.sd ? '#ffd24a' : G.mpCol || '#ffd24a';
