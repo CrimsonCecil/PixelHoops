@@ -570,7 +570,7 @@
     const open = clamp((foes.reduce((m, q) => Math.min(m, dist(q, s)), 9) - 1) / 1.5, 0, 1);
     const cut = foes.some((q) => dist(q, a) > 0.8 && segDist(q, a, s) < 0.7);
     let v = (arc(s.x, s.y) ? 1.4 * p.r.three : 1.05 * p.r.mid) * (0.55 + 0.45 * open) * (cut ? 0.7 : 1) - 0.04 * dist(p, s);
-    const exit = T.pick?.phase === 'roll' && T.pick.pop && T.pick.s === mate && T.pick.spot;
+    const exit = T.pick?.phase === 'roll' && T.pick.s === mate && T.pick.spot;
     const ms = exit || (mate && (mate.o3 && G.time - mate.o3.seen < 0.3 ? mate.o3.spot : mate));
     if (ms && K.t3oSpace > 0) v -= 2 * clamp(1 - dist(ms, s) / K.t3oSpace, 0, 1);
     if (K.t3oSpace > 0) v -= 1.2 * clamp(1 - dist(a, s) / (0.8 * K.t3oSpace), 0, 1);
@@ -996,8 +996,10 @@
   }
   function clearPick() {
     if (T.pick) {
-      T.pick.s.screen3 = false;
-      if (G.teamAsk?.from === T.pick.s.id && pickCall(G.teamAsk.kind)) G.teamAsk = null;
+      const { s, phase } = T.pick;
+      s.screen3 = false;
+      if (phase === 'roll' && s.o3) s.o3.at = 0;
+      if (G.teamAsk?.from === s.id && pickCall(G.teamAsk.kind)) G.teamAsk = null;
     }
     clearPickAsk();
     T.pick = null;
@@ -1019,61 +1021,84 @@
     .concat([{ x: -6.88, y: 11.72 }, { x: 6.88, y: 11.72 }, { x: -5.7, y: 7.75 }, { x: 5.7, y: 7.75 }]);
   const POP_MID = [[-2.6, 8.55], [2.6, 8.55], [0, 7.55], [-4.3, 9.5], [4.3, 9.5], [-4.85, 11.85], [4.85, 11.85]]
     .map(([x, y]) => ({ x, y }));
-  function popSpotScore(P, q) {
+  // 方向刚改时速度还没跟上；真人的摇杆和速度一起看，电脑用已走出来的方向。
+  function pickBallPath(h) {
+    const input = h.ctrl !== 'cpu' && !h.action && !h.stun ? T.inputs?.[h.id] : null;
+    const mx = input?.mx || 0, my = input?.my || 0, steer = Math.hypot(mx, my) > 0.17;
+    const drift = steer ? 0.17 : input ? 0.24 : 0.52, pace = input?.sprint ? 2.55 : 1.9;
+    return {
+      x: clamp(h.x + drift * h.vx + (steer ? pace * mx : 0), -7.25, 7.25),
+      y: clamp(h.y + drift * h.vy + (steer ? pace * my : 0), 0.45, 13.55)
+    };
+  }
+  function pickSpotScore(P, q, ahead, pop) {
     const { s, h } = P, steps = dist(s, q), three = arc(q.x, q.y);
     const lead = clamp(steps / (5.2 + s.r.spd) * 0.6, 0.2, 0.65);
-    let room = 4, blocked = false, crowd = 0, traffic = 0;
+    let room = 4, blocked = false, crowd = 0, traffic = 0, pressure = 0;
     for (const d of G.players) {
       if (d.off || d === h || d === s) continue;
       if (d.tm === s.tm) {
         const reserved = d.o3?.spot && G.time - d.o3.seen < 0.25 ? d.o3.spot : d;
-        crowd += Math.max(0, 2.65 - Math.min(dist(d, q), dist(reserved, q)));
+        crowd += Math.max(0, (pop ? 2.65 : 2) - Math.min(dist(d, q), dist(reserved, q)));
         continue;
       }
-      if (d.stun > lead) continue;
+      const gap = dist(d, q);
+      if (!pop) pressure += Math.max(0, 2 - gap);
+      if (d.stun > (pop ? lead : 0)) continue;
       const next = { x: d.x + d.vx * lead, y: d.y + d.vy * lead };
-      room = Math.min(room, dist(d, q), dist(next, q));
-      blocked ||= blocksPass(d, h, q) || blocksPass(next, h, q);
-      if (dist(d, s) > 0.85) traffic += Math.max(0, 0.95 - Math.min(segDist(d, s, q), segDist(next, s, q)));
+      room = Math.min(room, gap, dist(next, q));
+      blocked ||= blocksPass(d, h, q) || pop && blocksPass(next, h, q);
+      if (dist(d, s) > (pop ? 0.85 : 0.8)) {
+        const line = segDist(d, s, q);
+        traffic += pop ? Math.max(0, 0.95 - Math.min(line, segDist(next, s, q))) : Math.max(0, 0.98 - line);
+      }
     }
+    // 不只看两人落点：拆开后的前几步也不能切进持球人同时经过的位置。
+    const landing = segDist(q, h, ahead);
+    let run = Infinity;
+    for (const u of [0.38, 0.68, 1]) {
+      const f = Math.min(1, u * (2.45 + 0.7 * s.r.spd) / Math.max(steps, 0.01));
+      run = Math.min(run, Math.hypot(lerp(s.x, q.x, f) - lerp(h.x, ahead.x, u), lerp(s.y, q.y, f) - lerp(h.y, ahead.y, u)));
+    }
+    const jam = landing < 1.75 || run < 1.18;
+    const ballCost = 1.85 * Math.max(0, 2.6 - landing) + 2.9 * Math.max(0, 1.55 - run);
     const fit = three ? 1.48 + 1.65 * (s.r.three - 0.7) - 0.8 * Math.max(0, GM.distHoop(q) - A.deepStart(s)) : 1.06 + 1.8 * (s.r.mid - 0.77);
-    const value = fit + 0.38 * Math.min(3.25, room) - 1.05 * Math.max(0, 1.9 - room) - 0.22 * steps - 1.7 * crowd - 0.7 * traffic -
-      (blocked ? 1.25 : 0) - Math.max(0, 2.6 - dist(h, q)) - 0.68 * Math.max(0, 1.35 - segDist(q, h, hoop)) + (q.x * P.side > 0 ? 0.12 : 0);
-    return { spot: q, value, room, blocked };
+    const rimLane = pop || GM.distHoop(ahead) < GM.distHoop(h) - 0.35 ? Math.max(0, 1.35 - segDist(q, h, hoop)) : 0;
+    const look = pop ? fit + 0.38 * Math.min(3.25, room) - 1.05 * Math.max(0, 1.9 - room) - 0.22 * steps - 1.7 * crowd -
+      0.7 * traffic - (blocked ? 1.25 : 0) + (q.x * P.side > 0 ? 0.12 : 0) :
+      0.32 * (q.y - 9.55) - 0.21 * steps - 1.6 * crowd - 1.1 * pressure - 1.25 * traffic - (blocked ? 1.1 : 0);
+    const value = look - ballCost - 0.68 * rimLane;
+    return { spot: q, value, room, blocked, jam, crowd };
   }
-  function popExit(P) {
+  const betterPickSpot = (read, best) => !best || (read.jam === best.jam ? read.value > best.value : !read.jam);
+  function popExit(P, ahead) {
     const spots = [...(P.popThree ? POP_ARC : []), ...(P.popMid ? POP_MID : [])];
     let best;
     for (const q of spots) {
       if (!popShot(P.s, q) || dist(P.s, q) > 8.5) continue;
-      const read = popSpotScore(P, q);
-      if (!best || read.value > best.value) best = read;
+      const read = pickSpotScore(P, q, ahead, true);
+      if (betterPickSpot(read, best)) best = read;
     }
     return best;
   }
   // 篮下被占时可以短顺下，别沿持球人的突破线往同一个点挤。
-  function rollExit(P, avoid) {
-    const { s, h, side } = P, others = G.players.filter(p => p !== s && p !== h && !p.off);
-    const spots = [[side * 0.95, 11.3], [-side * 1.45, 11.2], [side * 2.35, 9.55], [-side * 2.35, 9.55]];
-    let best, top = -Infinity;
-    for (const [x, y] of spots) {
-      const q = { x, y };
-      if (y < s.y - 0.7) continue;
-      let v = 0.32 * (y - 9.55) - 0.21 * dist(s, q) - 0.45 * Math.max(0, 2 - dist(h, q));
-      // 接应点、跑动线路和传球线路都让开人；不因一帧站位变化反复改向。
-      for (const d of others) {
-        v -= Math.max(0, 2 - dist(d, q)) * (d.tm === s.tm ? 1.6 : 1.1);
-        if (d.tm !== s.tm && !d.stun) {
-          if (dist(d, s) > 0.8) v -= Math.max(0, 0.98 - segDist(d, s, q)) * 1.25;
-          if (blocksPass(d, h, q)) v -= 1.1;
-        }
-      }
-      if (GM.distHoop(h) > 1.5 && h.vx * (hoop.x - h.x) + h.vy * (hoop.y - h.y) > 2) v -= Math.max(0, 1.1 - segDist(q, h, hoop));
-      if (avoid && dist(avoid, q) < 0.2) v -= 0.45;
-      if (v > top) { top = v; best = q; }
-    }
-    return best || { x: side * 0.95, y: Math.max(s.y - 0.2, 11.3) };
+  function rollExit(P, ahead, retryFrom) {
+    const { s, side } = P, wideY = clamp(s.y - 0.2, 11.65, 13.1);
+    const spots = [[side * 0.95, 11.3], [-side * 1.45, 11.2], [side * 2.35, 9.55], [-side * 2.35, 9.55]]
+      .filter(([, y]) => y >= s.y - 0.7);
+    let best;
+    const trySpot = ([x, y]) => {
+      const spot = { x, y };
+      if (retryFrom && dist(spot, retryFrom) <= 0.7) return;
+      const read = pickSpotScore(P, spot, ahead, false);
+      if (betterPickSpot(read, best)) best = read;
+    };
+    spots.forEach(trySpot);
+    if (!best || best.jam || best.room < 1.05) [[side * 2.9, wideY], [-side * 2.9, wideY]].forEach(trySpot);
+    return best;
   }
+  const pickOpen = R => !R.jam && R.room >= 1.65 && !R.blocked && R.crowd < 0.75;
+  const pickClosed = R => R.room < 1.15 || R.crowd > 1.2 || R.blocked && R.room < 1.65;
   function releasePick(P) {
     const { s, h } = P;
     s.screen3 = false;
@@ -1081,11 +1106,16 @@
     const held = P.called && !!T.inputs[h.id]?.k3?.LB;
     P.popThree = s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
     P.popMid = s.r.mid >= 0.79 && s.tendency.shot >= 0.56;
-    const exit = popExit(P), roll = rollExit(P);
-    P.pop = !!exit && A.rnd() < popChance(P, exit, roll);
-    P.phase = 'roll'; P.at = G.time; P.spot = P.pop ? exit.spot : roll;
+    const ahead = pickBallPath(h), exit = popExit(P, ahead), roll = rollExit(P, ahead);
+    // 一边明显被占就走畅通的一边；两边都能走时仍按球员特点选。
+    if (!exit) P.pop = false;
+    else if (exit.jam !== roll.jam) P.pop = !exit.jam;
+    else if (pickOpen(exit) && pickClosed(roll)) P.pop = true;
+    else if (pickOpen(roll) && pickClosed(exit)) P.pop = false;
+    else P.pop = A.rnd() < popChance(P, exit, roll.spot);
+    P.phase = 'roll'; P.at = G.time; P.spot = (P.pop ? exit : roll).spot;
     P.until = G.time + (P.pop ? clamp(1.05 + dist(s, P.spot) / (4.3 + s.r.spd), 2.10, 2.85) : 2);
-    P.nextLook = G.time + 0.32;
+    P.nextLook = G.time + 0.18;
     teamAsk(P.pop ? 'pop' : 'roll', s, h);
     if (s.o3) s.o3.seen = -Infinity;   // 提前量跟接应跑位，别被上一站的无球位置截短
   }
@@ -1124,7 +1154,7 @@
   }
   function rollReady(P, from, p, width, risk) {
     return P?.phase === 'roll' && P.h === from && P.s === p && !p.stun && !p.action &&
-      width > 1.35 && !risk && (P.pop ? dist(from, p) > 1.5 && popReady(P, p) :
+      width > 1.35 && !risk && dist(from, p) > 1.5 && (P.pop ? popReady(P, p) :
         GM.distHoop(p) < 2.5 || dist(p, P.spot) < 1.2 && GM.distHoop(p) < 4.2);
   }
   function rollTick(P, h) {
@@ -1137,22 +1167,22 @@
       P.until = Math.max(P.until, Math.min(P.at + 2.85, G.time + 1.0));
       return;
     }
-    if (!incoming && !P.replanned) {
-      if (!P.pop && P.bumped && dist(s, P.spot) > 0.9) { P.spot = rollExit(P, P.spot); P.replanned = true; }
-      if (P.pop && !P.asked && G.time >= P.nextLook && G.time < P.until - 0.45) {
-        P.nextLook = G.time + 0.23;
-        const old = popSpotScore(P, P.spot);
-        if (P.bumped || old.blocked || old.room < 1.65) {
-          const exit = popExit(P);
-          if (exit && exit.value > old.value + 0.48) {
-            P.spot = exit.spot; P.replanned = true;
-            P.until = Math.max(P.until, Math.min(P.at + 2.85, G.time + 0.75 + dist(s, P.spot) / (4.3 + s.r.spd)));
-          }
+    if (!incoming && !P.replanned && G.time >= P.nextLook && G.time < P.until - 0.40) {
+      P.nextLook = G.time + 0.18;
+      const ahead = pickBallPath(h), old = pickSpotScore(P, P.spot, ahead, P.pop);
+      const bumped = P.bumped && dist(s, P.spot) > 0.9, retry = bumped && !P.pop;
+      if (old.jam || bumped || !P.asked && (old.blocked || old.crowd > 0.9 || old.room < (P.pop ? 1.65 : 1.25))) {
+        // 顺下被撞停后换一条路，免得恢复时继续对着同一个人跑。
+        const exit = P.pop ? popExit(P, ahead) : rollExit(P, ahead, retry ? old.spot : null);
+        if (exit && dist(exit.spot, old.spot) > 0.7 && (!exit.jam && old.jam || exit.jam === old.jam && (retry || exit.value > old.value + 0.48))) {
+          P.spot = exit.spot; P.replanned = true;
+          P.until = Math.max(P.until, Math.min(P.at + 2.85, G.time + 0.75 + dist(s, P.spot) / (4.3 + s.r.spd)));
+          clearPickAsk();
         }
       }
     }
     if (incoming || P.asked || h.ctrl === 'cpu' || h.action?.type === 'airPass' || G.time - P.at < 0.13 || !(GM.K.t3oCall > 0)) return;
-    if (dist(h, s) < 1.5 || !rollReady(P, h, s, gapSoon(s), passRisk(h, s))) return;
+    if (!rollReady(P, h, s, gapSoon(s), passRisk(h, s))) return;
     P.asked = true; s.callT = T.callAt = G.time;
     G.pickAsk = { from: s.id, to: h.id, at: G.time, kind: P.pop ? 'pop' : 'roll' };
   }
@@ -1269,7 +1299,21 @@
       const pass = T.pass;
       const incoming = pass?.to === p;
       const spot = incoming && pass.sx != null ? { x: pass.sx, y: pass.sy } : incoming && pass.route?.pop ? pass.route.spot : P.spot;
-      return go(p, spot.x, spot.y, !P.pop || dist(p, spot) > 2.6, P.pop ? null : 'roll');
+      const o = go(p, spot.x, spot.y, !P.pop || dist(p, spot) > 2.6, P.pop ? null : 'roll');
+      if (!incoming) {
+        // 持球人临时改线时先让一步；球已经传来则保持接球路线。
+        const h = P.h, ahead = pickBallPath(h);
+        const dx = p.x - lerp(h.x, ahead.x, 0.4), dy = p.y - lerp(h.y, ahead.y, 0.4), n = Math.hypot(dx, dy);
+        if (n > 0.01 && n < 1.75) {
+          const x = dx / n, y = dy / n;
+          const give = 0.45 * clamp((1.75 - n) / 0.65, 0, 1) - (o.mx * x + o.my * y);
+          if (give > 0) {
+            const vx = o.mx + give * x, vy = o.my + give * y, len = Math.max(1, Math.hypot(vx, vy));
+            o.mx = vx / len; o.my = vy / len;
+          }
+        }
+      }
+      return o;
     }
     return P.pop ? go(p, P.side * 6.65, 8.8, false) : go(p, P.side * 0.95, 11.3, true);
   }
