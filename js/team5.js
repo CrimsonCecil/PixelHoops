@@ -1560,6 +1560,8 @@
   function humanInp(p) {
     const R = T.R, E = T.E, o = A5.zeroInp();
     o.xDown = R.X;
+    o.lookInput = R.A || R.B || R.X || R.Y || R.LB || R.RB || R.LT || R.RT || R.hesi ||
+      R.dU || R.dD || R.dL || R.dR || hyp(R.rx, R.ry) > 0.1;
     if (p.action?.type === 'airPass') { T.icon = false; T.passRange = T.yPass = null; return o; }
     const L = stick(R.lx, R.ly); o.mx = L.x; o.my = L.y; o.sprint = R.RT;
     const RS = stick(R.rx, R.ry), rsM = hyp(R.rx, R.ry);
