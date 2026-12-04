@@ -1417,7 +1417,7 @@
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    const torsoTurn = P.dishTwist || P.laneTwist;
+    const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist;
     if (torsoTurn) {
       const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
@@ -1812,7 +1812,7 @@
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -1825,7 +1825,7 @@
     }
     for (const g of segs) {
       if (g.head) {
-        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || 0));
+        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
@@ -1923,7 +1923,7 @@
     silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
-    if (pl.stun > 0.05 && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
+    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
@@ -2277,10 +2277,26 @@
     }
     ctx.restore();
   }
+  // 捅球的短慢放只压暗上下画边，球和场中央保留原来的亮度。
+  function drawPokeSlow(G) {
+    const F = G.fx;
+    if (!(F?.slow > 0) || F.slowScale == null || F.slowScale >= 1 || F.hit > 0 ||
+        G.phase !== 'live' || G.replay || PH.tapeView?.open || G.mode === 't5' && PH.render5?.rpl?.on) return;
+    const elapsed = PH.game.K.stlPokeSlowT - F.slow;
+    const u = Math.max(0, Math.min(1, elapsed / 0.06, F.slow / 0.10));
+    if (!u) return;
+    const edge = Math.min(14, Math.round(H * 0.05)), v = edge / H;
+    const shade = ctx.createLinearGradient(0, 0, 0, H);
+    shade.addColorStop(0, 'rgba(5,8,16,0.88)'); shade.addColorStop(v, 'rgba(5,8,16,0)');
+    shade.addColorStop(1 - v, 'rgba(5,8,16,0)'); shade.addColorStop(1, 'rgba(5,8,16,0.88)');
+    ctx.save(); ctx.globalAlpha = u * u * (3 - 2 * u); ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, W, edge); ctx.fillRect(0, H - edge, W, edge); ctx.restore();
+  }
   function drawScreenFx(G) {
     drawIntroFx(G);
     drawScoreFx(G);
     drawConfetti(G.fx);
+    drawPokeSlow(G);
   }
   function drawCrowdFx(G, bx, by) {
     const F = G.fx, t = G.time, MP = (G.mp >= 0 || G.sd) && G.phase !== 'over', mpc = G.sd ? '#ffd24a' : G.mpCol || '#ffd24a';
@@ -2538,6 +2554,44 @@
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
   }
+  function drawPokeSlash(q, p, project = proj) {
+    if (q.pokeSlash !== true) return false;
+    const u = q.t / q.life;
+    if (!(u >= 0 && u < 1)) return true;
+    const step = 0.38 / (Math.hypot(q.vx, q.vy, q.vz) || 1);
+    const tip = project(q.x + q.vx * step, q.y + q.vy * step, q.z + q.vz * step);
+    const dx = tip.x - p.x, dy = tip.y - p.y, len = Math.hypot(dx, dy);
+    const fx = len > 0.4 ? dx / len : 0, fy = len > 0.4 ? dy / len : -1;
+    const spread = Number.isFinite(q.s) ? Math.max(0.6, Math.min(2, q.s)) : 1;
+    const r = Math.max(3.5, Math.min(7.2, BALL_R * p.s)), reach = spread * (1 + 0.18 * u), run = 0.43 * u;
+    const fade = Math.min(1, (1 - u) / 0.62);
+    // 像素笔划沿球路展开；从球边开始画，保留球心。
+    const ray = (start, lift, end, flare, width, ink, white = false) => {
+      const x = p.x + r * (fx * (start + run) - fy * lift), y = p.y + r * (fy * (start + run) + fx * lift);
+      const tl = end * reach + run, ts = flare * spread;
+      const tx = p.x + r * (fx * tl - fy * ts), ty = p.y + r * (fy * tl + fx * ts);
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(tx - x), Math.abs(ty - y))));
+      const stroke = (col, extra, stop) => {
+        ctx.fillStyle = col;
+        for (let i = 0; i <= n * stop; i++) {
+          const t = i / n, d = Math.max(1, Math.round(width * (1 - 0.68 * t))) + extra;
+          ctx.fillRect(Math.round(lerpN(x, tx, t) - (d - 1) / 2), Math.round(lerpN(y, ty, t) - (d - 1) / 2), d, d);
+        }
+      };
+      stroke('#372431', 2, 1); stroke(ink, 0, 1);
+      if (white) {
+        ctx.fillStyle = '#fffbea';
+        const stop = Math.ceil(n * 0.68);
+        for (let i = 0; i <= stop; i++) ctx.fillRect(Math.round(lerpN(x, tx, i / n)), Math.round(lerpN(y, ty, i / n)), 1, 1);
+      }
+    };
+    ctx.save(); ctx.globalAlpha *= fade * fade;
+    ray(0.65, -0.68, 2.34, -1.48, r * 0.37, '#ffe2a2');
+    ray(0.72, 0.60, 2.06, 1.36, r * 0.36, '#ffd48a');
+    ray(1.04, -0.04, 3.10, -0.13, r * 0.72, q.col, true);
+    ctx.restore();
+    return true;
+  }
   function replayCamera(replay, pose, preset) {
     if (replay.view) replay.cameraFrom = { preset, pose: { ...pose } };
     else if (replay.returnT != null && replay.cameraFrom?.preset === preset) {
@@ -2689,6 +2743,7 @@
     // 粒子
     for (const q of F.parts) {
       const p = proj(q.x, q.y, q.z); if (p.d < 1) continue;
+      if (drawPokeSlash(q, p)) continue;
       const k = q.t / q.life; if (k > 0.75 && (((G.time * 30) | 0) & 1)) continue;
       ctx.fillStyle = q.col; const contact = q.interceptTeam != null, sz = contact ? particleSize(q, p.s) : q.s + (p.s > 26 ? 1 : 0), offset = contact ? sz / 2 : 0;
       ctx.fillRect(Math.round(p.x - offset), Math.round(p.y - offset), sz, sz);
@@ -2711,7 +2766,7 @@
       for (const p of G.players) if (heads[p.id] && !p.off && !p.hasBall && p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9) callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, ask?.from === p.id && ask.kind);
     }
     // 晃晕冒星 / 晃倒小鸟
-    for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻（knock）不冒星
+    for (const p of G.players) if (heads[p.id] && p.stun > 0 && !p.knock && !p.pose.strip && (p.stunK === 'daze' || p.stunK === 'fall' || p.stunK === 'spin')) {   // 顶翻和被切球不冒星
       const hp = heads[p.id], r = Math.max(4, hp.s * 0.28), n = p.stunK === 'spin' ? 2 : 3;
       for (let i = 0; i < n; i++) {
         const an = G.time * 7 + i * Math.PI * 2 / n, sx = Math.round(hp.x + Math.cos(an) * r), sy = Math.round(hp.y - hp.s * 0.32 + Math.sin(an) * r * 0.35);
@@ -2722,7 +2777,7 @@
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    if (!courtside && F.slow > 0) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
+    if (!courtside && F.slow > 0 && F.slowScale == null) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
@@ -2732,7 +2787,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {
