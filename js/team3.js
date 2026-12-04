@@ -198,9 +198,9 @@
     A.banner(message || '弧顶交换球', GM.TEAMS[team].name + '球权', GM.TEAMS[team].css, 0.9);
     A.checkBall([...T.marks].find(([, o]) => o === h)?.[0] || def[0], h);
   }
-  function lost(by, text, receiving) {
+  function lost(by, text, receiving, sound = 'whistle') {
     if (by) { G.stats[by.id].tov++; learn(by, by.m3on, -GM.K.aiPlTurn); }
-    A.sfx('whistle');
+    A.sfx(sound);
     check(receiving == null ? 1 - G.off : receiving, text);
   }
   function score(p, pts, kind, name) {
@@ -2104,9 +2104,12 @@
       if (G.needClear && arc(ballCarrier.x, ballCarrier.y)) { G.needClear = false; G.illId = -1; G.clearOk = G.time; A.float('可以进攻', ballCarrier, '#7dff8a', 1); }
     }
     if (T.clock) {
-      G.shotClock = Math.max(0, G.shotClock - dt);
+      const s0 = G.shotClock; G.shotClock = Math.max(0, s0 - dt);
       const b = G.ball, rebounding = b.state === 'loose' && b.wasShot;
-      if (!G.shotClock && b.state !== 'shot' && !rebounding) lost(ballCarrier || G.players[b.lastTouch], T.clock + ' 秒违例');
+      if (b.state !== 'shot' && !rebounding) {
+        if (!G.shotClock) lost(ballCarrier || G.players[b.lastTouch], T.clock + ' 秒违例', null, 'buzzer');
+        else A.clockCue(s0, G.shotClock);
+      }
     }
   }
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }

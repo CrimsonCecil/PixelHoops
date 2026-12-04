@@ -2277,7 +2277,7 @@
     o = o || {};
     G.fouls = o.fouls !== false; G.travel = o.travel !== false; G.ft = null; G.foulStop = null; G.ftTrips = 0; G.foulDrought = 0;
     G.bumpT = -9; G.postBumpT = -9; G.pushT = -9;
-    G.tips = null; G.mode = o.mode || 'cpu'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.target || 21; G.glen = G.mode === 'cpu' || G.mode === '2p' ? (o.glen || 0) : 0; G.gclock = G.glen; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.clkTick = 99; G.fb = o.fb || 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null;
+    G.tips = null; G.mode = o.mode || 'cpu'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.target || 21; G.glen = G.mode === 'cpu' || G.mode === '2p' ? (o.glen || 0) : 0; G.gclock = G.glen; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.fb = o.fb || 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null;
     const c0 = G.mode === 'demo' ? 'cpu' : 'p1', c1 = G.mode === '2p' ? 'p2' : 'cpu';
     if (G.mode === 'cpu' || G.mode === 'train' || G.mode === '2p') G.aiPlay = {};
     G.players = [makePlayer(0, ARCH[o.arch0] ? o.arch0 : 'dosunmu', c0), makePlayer(1, ARCH[o.arch1] ? o.arch1 : 'joe', c1)]; G.cutin = null; G.intro = null;
@@ -2741,6 +2741,17 @@
     if (G.mode === 'demo') return;
     audioSink?.('play', n);
     if (PH.audio) PH.audio.play(n);
+  }
+  // 只看这一帧真正走过的比赛时间。两只表同时进入读秒时，先到期的那只优先，同秒归零优先比赛表。
+  function clockCue(shotBefore, shot, gameBefore = 0, game = 0) {
+    const s = shot > 0 && shot <= 5 && shot < shotBefore, g = game > 0 && game <= 10 && game < gameBefore;
+    if (!s && !g) return;
+    const period = g && (!s || game <= shot + 1e-6), now = period ? game : shot, before = period ? gameBefore : shotBefore;
+    const whole = Math.floor(now);
+    if (whole >= Math.floor(before)) return;
+    const urgent = whole < 3;
+    if (period) sfx(urgent ? 'gtick2' : 'gtick');
+    else sfx(urgent ? 'tick2' : 'tick');
   }
   // V4.6 难度表各项可调（K.dif<档><字段>）
   const DIFF_F = ['lag', 'react', 'bite', 'steal', 'timing', 'moveBite', 'shootOpen'];
@@ -9364,11 +9375,12 @@
     const trainOff = train && T.role === 'off';
     if (G.phase === 'check') { G.phaseT -= dt; if (checkStep(dt)) G.phase = 'live'; }
     else if (G.phase === 'live') {
+      const timed = G.glen > 0 && !G.sd && !train;
+      const g0 = timed ? G.gclock : 0, s0 = G.shotClock;
       // 比赛时间（限时赛）：最后 10 秒读秒；时间到等球落地，领先方赢，平分进加时
-      if (G.glen > 0 && !G.sd && !train) {
-        const g0 = G.gclock; G.gclock = Math.max(0, G.gclock - dt);
-        if (G.gclock <= 10 && Math.ceil(G.gclock) !== Math.ceil(g0) && G.gclock > 0) sfx('gtick');
-        if (G.gclock <= 0 && !G.gEnd) { G.gEnd = true; sfx('horn'); }
+      if (timed) {
+        G.gclock = Math.max(0, G.gclock - dt);
+        if (G.gclock <= 0 && !G.gEnd) { G.gEnd = true; sfx('clockHorn'); }
         if (G.gEnd) {
           const bz = G.ball.state === 'shot' || ps.some((p) => p.action && (p.action.type === 'shot' || p.action.type === 'layup' || p.action.type === 'dunk'));
           if (!bz) {
@@ -9377,23 +9389,22 @@
           }
         }
       }
-      // 进攻时间最后 5 秒读秒
-      if (CFG.shotClock > 0 && !train && G.ball.state === 'held') { const sc = Math.ceil(G.shotClock); if (sc <= 5 && sc >= 1 && sc !== G.clkTick) sfx(sc <= 3 ? 'tick2' : 'tick'); G.clkTick = sc; }
-      else G.clkTick = 99;
+      const expired = timed && G.gclock <= 0;
       const b = G.ball;
       if (trainOff) {
         if (b.state === 'held' && b.holder === 0) T.ret = 0;
         else if (b.state !== 'shot') { T.ret += dt; if (T.ret > (b.dead ? 0.9 : b.state === 'held' ? 0.6 : 2.4)) giveBall(); }
-      } else if (b.state === 'held') {
+      } else if (b.state === 'held' && G.phase === 'live') {
         const h = ps[b.holder];
         { const want = !G.needClear && !h.post ? clamp((K.camRimD - distHoop(h)) / K.camRimW, 0, 1) : 0; G.camK = (G.camK || 0) + (want - (G.camK || 0)) * Math.min(1, dt * K.camRimK); G.camH = h; }
         if (G.needClear && isThree(h.x, h.y)) { G.needClear = false; G.illId = -1; if (h.ctrl !== 'cpu') { G.clearOk = G.time; float('可以进攻', h, '#7dff8a'); } }
         if (CFG.shotClock > 0) G.shotClock -= dt;
         const busy = h.action && (h.action.type === 'layup' || h.action.type === 'dunk' || h.action.type === 'shot');
         if (!busy && outsideCourt(h)) turnover(1 - h.id, h.y < 0 ? '回场违例' : '踩线出界');
-        else if (CFG.shotClock > 0 && G.shotClock <= 0) { playLoss(h); sfx('buzzer'); if (!train) G.stats[h.id].tov++; setupCheck(1 - h.id, CFG.shotClock + ' 秒违例'); }
+        else if (CFG.shotClock > 0 && G.shotClock <= 0) { playLoss(h); if (!expired) sfx('buzzer'); if (!train) G.stats[h.id].tov++; setupCheck(1 - h.id, CFG.shotClock + ' 秒违例'); }
         else if (train && !DR && T.role === 'def' && h.id === 0) { T.ret += dt; if (T.ret > 0.7) { T.ret = 0; setupCheck(1, '防守成功'); } }
       }
+      if (G.phase === 'live' && !train && !expired) clockCue(s0, G.shotClock, g0, timed ? G.gclock : 0);
     } else if (G.phase === 'dead') {
       G.phaseT -= dt;
       if (G.phaseT <= 0) {
@@ -9448,7 +9459,7 @@
     o = o || {}; G.intro = null; G.ft = null;
     if (!t5Saved) t5Saved = { shotClock: CFG.shotClock };
     CFG.shotClock = o.half ? o.clock : 24;
-    G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.clkTick = 99;
+    G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0;
     G.fb = 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
     G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
@@ -9799,7 +9810,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, deepStart, retreatSpot,
-    distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
