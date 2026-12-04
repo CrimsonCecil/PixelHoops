@@ -1197,10 +1197,11 @@
     ['fxT3Slow', 'pace', '高光重档 慢动作', 0.95, 0, 3, 0.05, '秒'],
     ['fxT3Sh', 'pace', '高光重档 震屏', 11, 0, 30, 0.5, '像素'],
     ['fxT3Fl', 'pace', '高光重档 闪白', 0.3, 0, 1, 0.01, '强度'],
-    ['fxBodyLay', 'pace', '对抗镜头 硬上幅度', 4, 0, 10, 0.5, '像素：扛过贴身防守继续上篮时的镜头位移'],
-    ['fxBodyDunk', 'pace', '对抗镜头 硬扣幅度', 6, 0, 10, 0.5, '像素：硬扣撞到身体时的镜头位移；入筐反馈单独处理'],
+    ['fxBodyLay', 'pace', '对抗镜头 硬上幅度', 6.5, 0, 10, 0.5, '像素：扛过贴身防守继续上篮时的镜头位移'],
+    ['fxBodyDunk', 'pace', '对抗镜头 硬扣幅度', 9.5, 0, 10, 0.5, '像素：硬扣撞到身体时的镜头位移；入筐反馈单独处理'],
     ['fxBodyTurn', 'pace', '对抗镜头 低位转身幅度', 3, 0, 10, 0.5, '像素：低位转身实际顶开防守人时的镜头位移'],
-    ['fxBodyTime', 'pace', '对抗镜头 回稳时间', 0.17, 0, 0.35, 0.01, '秒：撞上时偏移再回稳的现实时间；0 = 沿用普通震屏'],
+    ['fxBodyFinTime', 'pace', '对抗镜头 硬终结回稳时间', 0.24, 0, 0.35, 0.01, '秒：硬上篮和硬扣的镜头冲击与回震；0 = 沿用普通震屏'],
+    ['fxBodyTime', 'pace', '对抗镜头 低位回稳时间', 0.17, 0, 0.35, 0.01, '秒：低位转身的镜头回稳时间；0 = 沿用普通震屏'],
     ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.32, 0, 1.5, 0.01, '秒：绝杀球入筐前多久开始慢放'],
     ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1, 0, 3, 0.05, '秒'],
     ['celSig3', 'pace', '招牌庆祝 三分触发概率', 0.6, 0, 1, 0.05, '概率：有招牌庆祝的球星投进三分时做招牌动作；2+1、3+1、绝杀必出'],
@@ -2252,14 +2253,14 @@
   function shake(v) { G.fx.shake = Math.max(G.fx.shake, v); }
   const bodyTurn = (a) => a?.type === 'move' && (a.kind === 'postspin' || a.kind === 'postdrop');
   function contactCam(p, q, a, dx, dy, scale = 1) {
-    if (!a || a.contactCam || !p.hasBall || G.phase !== 'live' || G.mode === 'demo' || G.tips || G.replay || K.fxBodyTime <= 0) return false;
+    if (!a || a.contactCam || !p.hasBall || G.phase !== 'live' || G.mode === 'demo' || G.tips || G.replay) return false;
     const kind = bodyTurn(a) ? 'turn' : a.type;
     const px = (kind === 'turn' ? K.fxBodyTurn : kind === 'dunk' ? K.fxBodyDunk : kind === 'layup' ? K.fxBodyLay : 0) * scale;
-    const l = Math.hypot(dx, dy);
-    if (!(px > 0 && l > 0.001)) return false;
+    const T = kind === 'turn' ? K.fxBodyTime : K.fxBodyFinTime, l = Math.hypot(dx, dy);
+    if (!(px > 0 && T > 0 && l > 0.001)) return false;
     a.contactCam = true;
     G.fx.contactCam = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 + 0.85,
-      dx: dx / l, dy: dy / l, px, t: 0, T: K.fxBodyTime, kind };
+      dx: dx / l, dy: dy / l, px, t: 0, T, kind };
     return true;
   }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
@@ -10223,7 +10224,8 @@
     fxBodyLay: ['对抗镜头 硬上幅度', '越大扛着贴防上篮时镜头偏移越明显；像素，0 = 沿用普通震屏'],
     fxBodyDunk: ['对抗镜头 硬扣幅度', '越大硬扣身体接触时镜头偏移越明显；像素，0 = 沿用普通震屏'],
     fxBodyTurn: ['对抗镜头 低位转身幅度', '越大低位转身撞开防守人时镜头偏移越明显；像素，0 = 沿用普通震屏'],
-    fxBodyTime: ['对抗镜头 回稳时间', '越大碰撞后镜头回稳越慢；现实秒数，0 = 沿用普通震屏'],
+    fxBodyFinTime: ['对抗镜头 硬终结回稳时间', '越大硬上篮和硬扣碰撞后的回震越久；现实秒数，0 = 沿用普通震屏'],
+    fxBodyTime: ['对抗镜头 低位回稳时间', '越大低位转身顶开人后镜头回稳越慢；现实秒数，0 = 沿用普通震屏'],
     fxT3Fl: ['高光重档 闪白强度', '越大重档高光闪白越亮；透明度'],
     fxWinSlowT: ['绝杀 慢放提前量', '越大绝杀球越早在入筐前开始慢放；秒'],
     fxWinSlow: ['绝杀 慢动作时长', '越大绝杀球慢放持续越久；秒'],

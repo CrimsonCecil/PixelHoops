@@ -2590,10 +2590,13 @@
     const a = project(q.x, q.y, q.z), b = project(q.x + q.dx * 0.6, q.y + q.dy * 0.6, q.z);
     const x = b.x - a.x, y = b.y - a.y, l = Math.hypot(x, y);
     if (!(l > 0.01)) return false;
-    // 领先一拍推出，随即回弹一点，再回到原机位。只移球场这一层。
+    // 硬终结的冲击在接触帧打足，紧跟一记反向回震；低位转身沿用轻推和回弹。
     const u = q.t / q.T, ease = (v) => v * v * (3 - 2 * v);
-    const w = u < 0.13 ? 0.7 + 0.3 * ease(u / 0.13) :
-      u < 0.64 ? 1 - 1.24 * ease((u - 0.13) / 0.51) : -0.24 * (1 - ease((u - 0.64) / 0.36));
+    const w = q.kind === 'turn'
+      ? (u < 0.13 ? 0.7 + 0.3 * ease(u / 0.13) :
+        u < 0.64 ? 1 - 1.24 * ease((u - 0.13) / 0.51) : -0.24 * (1 - ease((u - 0.64) / 0.36)))
+      : (u < 0.16 ? 1 - 0.18 * ease(u / 0.16) :
+        u < 0.39 ? 0.82 - 1.38 * ease((u - 0.16) / 0.23) : -0.56 * (1 - ease((u - 0.39) / 0.61)));
     const k = w * Math.min(12, q.px) / l;
     ctx.setTransform(1, 0, 0, 1, Math.round(x * k), Math.round(y * k));
     return true;
