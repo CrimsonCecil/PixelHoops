@@ -81,8 +81,7 @@ const top = (P) => Object.entries(P).sort((a, b) => b[1] - a[1])[0][0];
   for (const p of G.players) for (let i = 0; i < 200; i++) for (const on of [true, false]) { const prev = p.m3; T3._qa.setMode(p, on); all.add(p.m3.m); p.m3 = prev; }
   assert(checks > 8, 'several possessions were played');
   for (const m of [...T3.ON_M, ...T3.OFF_M]) assert(all.has(m), '模式 ' + T3.M_NAME[m] + ' 能被抽到');
-  // 每回合都重抽（持球模式是本回合开始时抽的）；发球权向主控倾斜后有的人只发一两次球，模式偏重的人（纳什几乎总是组织）也可能连抽同一个，
-  // 所以只要求多次发球的人里大多数抽到过不同模式
+  // 每回合重抽；偏重一种模式的人也可能连抽同一个，所以只要求多次发球的人里大多数抽到过不同模式。
   assert(stale === 0, '持球模式每回合重抽');
   const many = [...seen.values()].filter((s) => s.n >= 3);
   assert(many.length >= 2 && many.filter((s) => s.m.size >= 2).length * 2 >= many.length, '同一个持球人在不同回合抽到不同模式 ' + JSON.stringify([...seen].map(([k, s]) => [k, s.n, [...s.m]])));

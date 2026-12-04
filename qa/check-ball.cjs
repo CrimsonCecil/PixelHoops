@@ -77,6 +77,65 @@ function verify(log, G, offId, label) {
   console.log('PASS: 3V3 check ball goes defender -> bounce pass -> offense catch -> live.');
 }
 
+for (const teamControl of [false, true]) {
+  const { game, T3 } = load(['team3']), { G, t5: A } = game;
+  // 同位置对位也要随接球人轮换，不能总由默认站弧顶的防守人递球。
+  const roles = ['cpu', 'human', 'cpu', 'cpu', 'human', 'waiting'];
+  const opts = { slots: roles.map(role => ({ arch: 'curry', role })), local: 1, teamControl, target: 99, clock: 14, replay: false };
+  T3.start(opts);
+  const dt = 1 / 60, tick = () => T3.tick(dt, {});
+  const receives = [[], []], feeds = [[], []];
+  function receive() {
+    assert.equal(G.phase, 'check');
+    const { o, d } = G.chk, team = G.off;
+    assert.equal(G.players[o].tm, team);
+    assert.equal(G.players[d].tm, 1 - team);
+    assert.strictEqual(T3.matchup(G.players[d]), G.players[o]);
+    if (teamControl) assert.equal(T3.T.control.p.id, team === 0 ? o : d, '全队控制切到这次交换球的己方球员');
+    else assert.strictEqual(G.players.find(p => p.ring), G.players[1], '单人控制始终留在选择的球员');
+    assert.equal(G.shotClock, 14);
+    assert.equal(G.needClear, false);
+    receives[team].push(o);
+    feeds[team].push(d);
+    verify(watch(G, tick, o, d), G, o, '3V3 rotated check');
+  }
+  receive();
+  const first = receives[0][0];
+  assert.equal(first, teamControl ? 0 : 1, '保留本局第一球');
+  for (let i = 0; i < 7; i++) {
+    if (i === 3 || i === 5) {
+      // 另一队活球捡到又出界，原队会连续两次接开球；活球接管不消耗轮次。
+      const d = G.players[i === 3 ? 0 : 3];
+      assert.notEqual(d.tm, G.off);
+      for (const p of G.players) p.hasBall = false;
+      Object.assign(G.ball, { state: 'loose', holder: -1, dead: false, wasShot: false, poke: null });
+      A.pickup(d);
+      assert.equal(G.off, d.tm);
+      assert.equal(G.phase, 'live');
+      assert.equal(G.chk, null);
+    }
+    const team = G.off, id = G.ball.holder;
+    if (i % 2 === 0) {
+      A.scoreBy(id, 2, 'lay');
+      for (let f = 0; f < 90 && G.phase === 'dead'; f++) tick();
+    } else {
+      G.players[id].hasBall = false;
+      Object.assign(G.ball, { state: 'loose', holder: -1, lastTouch: id, x: 7.9, y: 6, z: 0.18,
+        vx: 0, vy: 0, vz: 0, dead: false, wasShot: false, noPick: 0 });
+      tick();
+      assert.equal(G.banner.text, '球出界');
+    }
+    assert.equal(G.off, 1 - team, '得分和出界都按原规则给对方球权');
+    receive();
+  }
+  assert.deepEqual(receives[0], [first, (first + 1) % 3, (first + 2) % 3, first]);
+  assert.deepEqual(receives[1], [3, 4, 5, 3]);
+  for (const f of feeds) assert(new Set(f.slice(0, 3)).size === 3 && f[3] === f[0]);
+  T3.start(opts);
+  assert.equal(G.chk.o, first, '重开从本局首发重新算轮次');
+  console.log('PASS: ' + (teamControl ? '全队' : '单人') + ' 3V3 独立轮流开球、同时换洗球人、活球不跳号；蓝 ' + receives[0].join('→') + '，红 ' + receives[1].join('→') + '。');
+}
+
 {
   const PH = load(['team3']), GM = PH.game, G = GM.G, T3 = PH.T3;
   const slots = ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 ? 'human' : 'cpu' }));
