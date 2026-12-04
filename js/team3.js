@@ -624,11 +624,11 @@
     return value * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
   }
   // 起跳点会停下。逐个看对位和补防：现在、以及出手前沿扑防路线离这个点最近的一刻，都用投篮本身的干扰公式。
-  function jumpWindow(p, risk, offDribble = false, pop = false) {
+  function jumpWindow(p, risk, offDribble = false, pop = false, horizon = GM.K.t3oCSLead) {
     const K = GM.K, three = arc(p.x, p.y), r = three ? p.r.three : p.r.mid, dh = GM.distHoop(p);
     if (pop ? !popShot(p) : r < (three ? 0.72 : 0.74) - (risk ? 0.04 : 0) || three && dh > shotRange(p)) return false;
     // 已为接球刹住的外弹人能更快起手；所有防守人仍用实机的封盖和干扰判断。
-    const lead = K.t3oCSLead * (pop ? 0.72 : 1);
+    const lead = horizon * (pop ? 0.72 : 1);
     const need = K.t3oCSGap + (0.85 - r) * 0.6 - (pop ? 0.42 : risk ? 0.48 : 0), maxC = K.aiOpenC + (risk ? 0.16 : 0);
     for (const d of G.players) {
       if (d.tm === p.tm || d.off || d.stun > lead) continue;
@@ -746,6 +746,22 @@
     }
     return o;
   }
+  const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk < L.at);
+  function pressCatchShot(p) {
+    const o = A.zeroInp();
+    if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.a1 = true; }
+    return o;
+  }
+  // 干净的接球空间先读快投。只有初始空位足够大，才允许用该球员更短的起手时间缩短预判。
+  function openCatchInput(p, L, dt) {
+    if (!L || L.pop || p.action || p.stun || p.z > 0.05 || p.post || p.passCatchT !== L.at || !catchCanJump(p, L, G.time - L.at)) return null;
+    const dh = GM.distHoop(p), K = GM.K;
+    if (dh < 2.7 || dh <= 5.6 && driveGather(A.finPlan(p))) return null;
+    const space = Math.max(K.t3oCSQuickGap, GM.CFG.contestRange, K.t3oCSGap);
+    if (Math.min(L.catchGap ?? Infinity, gap(p)) < space) return null;
+    const horizon = Math.min(K.t3oCSLead, A.catchLead3(p, dt));
+    return jumpWindow(p, false, false, false, horizon) ? pressCatchShot(p) : null;
+  }
   function catchInput(p, L) {
     const e = G.time - L.at, dh = GM.distHoop(p), K = GM.K;
     if (p.action || p.stun || p.z > 0.05 || dh < 2.7 || p.post || e > 1.7) return null;
@@ -754,11 +770,7 @@
       if (driveGather(f)) return null;   // 已切入终结范围，交回原来的上篮 / 扣篮判断
     }
     const R = L.read || (L.read = { risk: A.rnd() < K.t3oCSRisk * clamp((0.82 - p.tendency.shot) / 0.42, 0, 1), see: L.at + orgReact(p) });
-    if (!R.plan && e <= 0.5 && (G.clearOk == null || G.clearOk < L.at) && !p.catchDribbled && jumpWindow(p, R.risk)) {
-      if (p.prev.a1 || p.cd > 0) return A.zeroInp();   // 接稳再按，等候中被补上则放弃这次出手
-      p.ai.fakeNext = false;
-      const o = A.zeroInp(); o.a1 = true; return o;
-    }
+    if (!R.plan && catchCanJump(p, L, e) && jumpWindow(p, R.risk)) return pressCatchShot(p);
     if (!R.lane) R.lane = catchLane(p);
     if (G.time >= R.see) {
       R.see = G.time + orgReact(p);
@@ -1603,7 +1615,7 @@
     to.catchT = G.time;
     A.legendCatch(to);
     to.passQuality = clamp(0.65 + (from.tendency.accuracy - 0.65) * 0.7 - 0.32 * miss - 0.42 * P.error, 0.1, 1);
-    T.lastPass = { from, to, at: G.time, pop: !!P.route?.pop };
+    T.lastPass = { from, to, at: G.time, pop: !!P.route?.pop, catchGap: gap(to) };
     if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
       A.alleyFinish(P, to.passQuality);
     }
@@ -1714,9 +1726,11 @@
       if (dbl0 && p.m3 && !p.m3.dbl) { p.m3.dbl = true; p.m3dbl = (p.m3dbl || 0) + 1; }
       if (p.action && !p.stun && airDish(p)) return A.zeroInp();
       if (G.needClear && !p.action && !p.stun && p.z < 0.05) return clearInput(p);
-      const pick = pickHandler(p); if (pick) return pick;
       const receive = GM.K.t3oCS > 0 && T.lastPass?.to === p && !G.needClear &&
         (!T.clock || G.shotClock > 2.2) ? T.lastPass : null;
+      const quickCatch = openCatchInput(p, receive, dt);
+      if (quickCatch) return quickCatch;
+      const pick = pickHandler(p); if (pick) return pick;
       const canPass = !p.action && A.passRecoveryReady(p) && G.time > T.nextPass && (!T.clock || G.shotClock > 2.2);
       if (T.request && canPass && (receive || G.time - T.acquired > 0.3) && answerCall(p)) return A.zeroInp();
       const pop = T.lastPass?.to === p && T.lastPass.pop && GM.K.t3oCS > 0 && !G.needClear && popCatchInput(p, T.lastPass);
