@@ -117,6 +117,12 @@
 .cc-crew-title h3 { margin:3px 0 0; font:24px/1 var(--font); }
 .cc-own-players { flex:1 1 40%; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px 12px; }
 .cc-own-players canvas { width:clamp(30px,2.75vw,67px); height:clamp(30px,2.75vw,67px); }
+.cc-own-players .cc-player { padding:4px 6px; text-align:left; border:1px solid transparent; }
+#circuit-board .cc-own-players button.cc-player { background:#1a2b38; border-color:#4d6878; }
+#circuit-board .cc-own-players button.cc-player[aria-pressed=true] { background:#294754; border-color:#94d8f0; }
+#circuit-board .cc-own-players button.cc-player:is(:hover,:focus-visible,.pf) { border-color:#94d8f0; }
+.cc-own-players .cc-player em { color:#a5e4ff; font-style:normal; }
+.cc-crew-controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px clamp(8px,1.4vw,26px); }
 #circuit-board :is([data-reset],[data-reset-cancel],[data-reset-yes]) { min-height:36px; padding:6px 12px; background:#1c3040; border:1px solid #57707e; color:var(--cc-paper); }
 .cc-lock-label { color:var(--cc-muted); }
 .cc-lock-label b { color:var(--cc-accent); }

@@ -20,7 +20,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       page.setDefaultTimeout(12000);
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-      await page.addInitScript(() => localStorage.setItem('ph_autofs', 'off'));
+      await page.addInitScript(() => {
+        localStorage.setItem('ph_autofs', 'off');
+        localStorage.setItem('ph_control3', 'team');
+      });
       await page.goto(origin);
       await page.waitForFunction(() => !!window.advanceTime);
       await step(page);
@@ -49,6 +52,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       if (dir) { fs.mkdirSync(dir, { recursive: true }); await p.screenshot({ path: path.join(dir, name + '.png') }); }
     };
     await waitDirectory(1, 6);
+    assert.equal(await host.locator('#ma-t3-control').isVisible(), false, '本地全队偏好不显示在联机房间');
     assert.equal(await host.locator('.lobby3-role[data-role=waiting]').count(), 5);
     assert.equal(await role(host, 0).textContent(), '你 · 房主');
     await role(host, 5).click(); await waitDirectory(1, 5);

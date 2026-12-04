@@ -113,9 +113,12 @@
     for (let j = 0; j < 60; j++) { const x = (j * 77 + n * 31) % W, y = 74 + (j * 23) % 34; if (x < 128) rect(x, y, j % 3 + 1, 1, mix(p[6], p[5], .23)); }
   }
 
-  function players(keys, away) {
+  function players(keys, away, control = null) {
     return keys.map((k, i) => { const a = rid(k);
-      return '<span class="cc-player"><canvas data-face="' + esc(k) + '" data-side="' + (away ? 1 : 0) + '" width="32" height="32" aria-hidden="true"></canvas><span><b>' + esc(a.name) + '</b><small>' + (!away && i === 0 ? '主控 · ' : '') + esc(a.pos) + '</small></span></span>';
+      const selected = i === control, tag = control === null ? 'span' : 'button';
+      const attrs = control === null ? '' : ' type="button" data-cc-player="' + i + '" aria-pressed="' + selected + '" aria-label="' + esc(a.name) + ' · 设为主控"';
+      return '<' + tag + attrs + ' class="cc-player"><canvas data-face="' + esc(k) + '" data-side="' + (away ? 1 : 0) + '" width="32" height="32" aria-hidden="true"></canvas><span><b>' +
+        esc(a.name) + '</b><small>' + (selected ? '<em>主控</em> · ' : '') + esc(a.pos) + '</small></span></' + tag + '>';
     }).join('');
   }
   function route(s) {
@@ -178,9 +181,14 @@
       (!now ? '<small class="cc-availability">' + (done ? '本站战绩 ' + score(r) : '拿下前一站后开放') + '</small>' : '') + '</section></div>';
   }
   function crewPanel(s) {
-    const t = data().team(s);
+    const t = data().team(s), mode = s.stage < data().stages.length ? actions.control3() : null;
+    const control = mode === 'role' ? actions.circuitSlot() : null;
+    const toggle = mode ? '<div class="t3-control-switch" role="group" aria-label="操作模式">' +
+      '<button type="button" data-control3="role" aria-pressed="' + (mode === 'role') + '" title="固定控制一名球员">单人</button>' +
+      '<button type="button" data-control3="team" aria-pressed="' + (mode === 'team') + '" title="控制己方全队">全队</button></div>' : '';
     return '<section class="cc-crew" aria-label="我的阵容"><div class="cc-crew-title"><small class="cc-kicker"><i></i> YOUR THREE <span>/</span> 我的阵容</small><h3>' + esc(t.name) +
-      '</h3></div><div class="cc-own-players">' + players(t.players, false) + '</div><span class="cc-lock-label">阵容已锁定 · 平均总评 <b>' + average(t.players) + '</b></span></section>';
+      '</h3></div><div class="cc-own-players"' + (control === null ? '' : ' role="group" aria-label="选择主控球员"') + '>' + players(t.players, false, control) +
+      '</div><div class="cc-crew-controls">' + toggle + '<span class="cc-lock-label">平均总评 <b>' + average(t.players) + '</b></span></div></section>';
   }
   function draftCard(k, i, role) {
     const a = rid(k), selected = k === choice;
@@ -301,6 +309,12 @@
       const C = data(), pad = b.classList.contains('pf'), s = C.get(); let focus;
       if (b.hasAttribute('data-cc-back')) return actions.back();
       if (b.hasAttribute('data-stop')) { index = Number(b.dataset.stop); archive = false; confirmReset = false; focus = '[data-stop="' + index + '"]'; }
+      else if (b.hasAttribute('data-control3') && actions.setControl3(b.dataset.control3)) {
+        PH.audio.play('ui'); focus = '[data-control3="' + b.dataset.control3 + '"]';
+      }
+      else if (b.hasAttribute('data-cc-player') && s.picks[Number(b.dataset.ccPlayer)] && actions.setCircuitSlot(Number(b.dataset.ccPlayer))) {
+        PH.audio.play('ui'); focus = '[data-cc-player="' + b.dataset.ccPlayer + '"]';
+      }
       else if (b.dataset.action === 'play') { if (s.stage !== index || archive || starting) return; starting = true; try { actions.start(); } finally { starting = false; } return; }
       else if (b.dataset.action === 'current') { archive = s.stage === 5; index = Math.min(s.stage, 4); focus = '[data-cc-main]'; }
       else if (b.hasAttribute('data-draft-open')) return advanceDraft(pad);

@@ -202,13 +202,14 @@
     if (sync()) return false;
     setupLevel = null; pending = null; run = fresh(run.best, run.titles, run.revision || 0); return save();
   }
-  function begin() {
+  function begin(slot = 0) {
     if (sync()) return null;
     const s = stages[run.stage];
     if (!s || !complete(run)) return null;
     if (!run.started) { run.started = true; if (!save()) return null; }
     pending = { stage: run.stage, snapshot, revision: run.revision || 0 };
-    return { mode: 't3', slots: run.picks.concat(matchRivals(run, run.stage)).map((arch, i) => ({ arch, role: i ? 'cpu' : 'human' })),
+    const local = validSlot(slot) ? slot : 0;
+    return { mode: 't3', slots: run.picks.concat(matchRivals(run, run.stage)).map((arch, i) => ({ arch, role: i === local ? 'human' : 'cpu' })),
       clock: RULES.clock, target: RULES.target, diff: s.diff, court: s.court };
   }
   function finish(winner, score) {

@@ -34,6 +34,7 @@
   }
   let padPrev = {};
   const rsOn = [];   // 右摇杆回差：推过 0.5 才算推，回到 0.3 以下才算松，读数在线上抖不会算成两下
+  let rsBlocked3 = false;
   const lock = { on: false };
   const yTaps = [];
   function finishTap(slot, down, onOffense, teamPass) {
@@ -102,6 +103,22 @@
   }
   // V3.9 5V5：原始按键（Xbox 默认布局，完全对照 2K）。键盘镜像：WASD=左摇杆 方向键=右摇杆 J/空格=X K=A L=B I=Y U=LT E=RB R=LB 左Shift=RT
   const K5 = { X: ['KeyJ', 'Space'], A: ['KeyK'], B: ['KeyL'], Y: ['KeyI'], LT: ['KeyU'], RB: ['KeyE'], LB: ['KeyR'], RT: ['ShiftLeft'] };
+  const ACTION3 = ['X', 'A', 'B', 'Y', 'LT', 'RB', 'LB'].flatMap(k => K5[k]).concat('KeyH', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown');
+  // 接管新球员时，移动和加速保持连续；共用的动作键与右摇杆必须先松开，才会触发新动作。
+  function rearm3() {
+    for (const k of ACTION3) {
+      if (keys[k]) blockedKeys[k] = true;
+      delete latch[k];
+    }
+    const gp = lock.on ? null : pads()[0];
+    if (gp) {
+      const b = blockedPad[gp.index] || (blockedPad[gp.index] = {});
+      for (const i of [0, 1, 2, 3, 4, 5, 6, 11]) if (gpBtn(gp, i)) b[i] = true;
+      if (Math.hypot(gp.axes[2] || 0, gp.axes[3] || 0) >= 0.3) rsBlocked3 = true;
+    }
+    rsOn[0] = false;
+    for (const k of ['a1', 'a2', 'a3', 'alt', 'pass', 'screen', 'bounce', 'lob', 'alley']) if (touch[k]) blockedTouch[k] = true;
+  }
   function read5(noTouch) {
     const o = { lx: 0, ly: 0, rx: 0, ry: 0, A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, RT: false, hesi: held(['KeyH']), menu: false, view: false, dU: false, dD: false, dL: false, dR: false, pad: false };
     if (held(['KeyA'])) o.lx -= 1; if (held(['KeyD'])) o.lx += 1; if (held(['KeyW'])) o.ly += 1; if (held(['KeyS'])) o.ly -= 1;
@@ -140,7 +157,8 @@
     if (gp) samplePads.set(o, gp);
     const [rx, ry] = Math.hypot(ga[0], ga[1]) >= 0.05 ? ga : [R.rx, R.ry], rm = Math.hypot(rx, ry), rk = rm < 0.5 ? 0.5 / rm : 1;
     if (gp) o.rsPad = true;
-    rsOn[0] = rm >= 0.5 || !!rsOn[0] && rm >= 0.3;
+    if (rsBlocked3 && rm < 0.3) rsBlocked3 = false;
+    rsOn[0] = !rsBlocked3 && (rm >= 0.5 || !!rsOn[0] && rm >= 0.3);
     const rs = rsOn[0] && rm > 0;
     if (onBall) {
       o.a1 = R.X; o.padFin = R.X && R.RT; o.post = R.LT;
@@ -228,6 +246,7 @@
     for (const k in sysEdge) delete sysEdge[k];
     endTick();
     yTaps.length = 0;
+    rsBlocked3 = false;
     for (const k in blockedKeys) delete blockedKeys[k];
     for (const k in keys) if (keys[k]) blockedKeys[k] = true;
     for (const k in blockedPad) delete blockedPad[k];
@@ -271,5 +290,5 @@
     });
   }
 
-  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
+  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
 })();
