@@ -172,16 +172,17 @@
     if (G.time >= T.switchAt && dist(closer, h) + 1.1 - closer.tendency.help * 0.55 < dist(d, h) &&
       dist(closer, h) < 3 && (!T.pick || T.pick.phase === 'roll')) swapMarks(d, closer);
   }
-  function check(team, message) {
+  function check(team, message, opening = false) {
     const off = teams(team), def = teams(1 - team);
-    const h = T.control?.tm === team ? off.reduce((a, b) => handle(b) > handle(a) ? b : a) :
-      off.find((p) => p.ctrl !== 'cpu') || (message === '开球' ? off[0] : leadPick(off));
+    let h = off[T.checkNext[team]];
+    if (opening) h = T.control?.tm === team ?
+      off.reduce((a, b) => handle(b) > handle(a) ? b : a) : off.find((p) => p.ctrl !== 'cpu') || off[0];
+    T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = T.orgSee = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
     const spots = [[0, 4.65], [-6.8, 9.0], [6.8, 9.0]];
-    const order = [h, ...off.filter((p) => p !== h)];
-    for (let i = 0; i < 3; i++) for (const p of [order[i], def[i]]) {
+    for (let i = 0; i < 3; i++) for (const p of [off[i], def[i]]) {
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
@@ -189,14 +190,17 @@
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, comboAt: -1 });
     }
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + 2.5;
-    G.ball = { x: h.x, y: h.y, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: h.id, spin: 0, shot: null, lastTouch: h.id, noPick: 0, dead: false, under: false, trail: null };
+    // 先按阵容做对位，再把轮到的两人一起移到弧顶；同位置时也不会总让同一个防守人洗球。
     matchups();
+    [h, ...off.filter((p) => p !== h)].forEach((p, i) => { [p.x, p.y] = spots[i]; });
     for (const [d, o] of T.marks) { d.x = o.x * 0.9; d.y = o.y + GM.K.t3hChk; }
     restoreMarks();
-    if (T.control) takeControl(team === T.control.tm ? h : nearest(def, h));
+    const d = [...T.marks].find(([, o]) => o === h)?.[0] || def[0];
+    G.ball = { x: h.x, y: h.y, z: 1, vx: 0, vy: 0, vz: 0, state: 'held', holder: h.id, spin: 0, shot: null, lastTouch: h.id, noPick: 0, dead: false, under: false, trail: null };
+    if (T.control) takeControl(team === T.control.tm ? h : d);
     planModes(h);
     A.banner(message || '弧顶交换球', GM.TEAMS[team].name + '球权', GM.TEAMS[team].css, 0.9);
-    A.checkBall([...T.marks].find(([, o]) => o === h)?.[0] || def[0], h);
+    A.checkBall(d, h);
   }
   function lost(by, text, receiving, sound = 'whistle') {
     if (by) { G.stats[by.id].tov++; learn(by, by.m3on, -GM.K.aiPlTurn); }
@@ -283,7 +287,7 @@
     });
     GM.applyTeamKits(players);
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
-    Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
+    Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, score,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
@@ -294,7 +298,7 @@
     for (const st of G.stats) st.ast = 0;
     G.fb = o.fb || 'simple'; G.travel = o.travel !== false;
     G.focus = { cx: 0, cy: -10.5 };
-    check(0, '开球');
+    check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
   function stop() { if (T.on) { clearPick(); clearDishes(); G.teamAsk = null; T.on = false; T.pass = T.control = null; A.end(); } }
@@ -307,14 +311,8 @@
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
-  // 控球分：控球为主、传球为辅。弧顶发球按它加权抽人，低控球的电脑在外线拿久了把球交还给分数最高的队友
+  // 控球分：用于全队模式的第一球，以及电脑在外线转交给擅长组织的队友。
   const handle = (p) => 0.7 * p.r.hnd + 0.3 * p.tendency.pass;
-  function leadPick(list) {
-    const w = list.map((p) => Math.pow(handle(p), GM.K.t3HndLead)), sum = w.reduce((a, b) => a + b, 0);
-    let x = A.rnd() * sum;
-    for (let i = 0; i < list.length; i++) { x -= w[i]; if (x < 0) return list[i]; }
-    return list[0];
-  }
   // 看防守人能否横进持球人前方的冲筐路线；两人都向前移动，跟在身后的普通追防不算堵路。
   function cutsOffRim(p, q, f) {
     const K = GM.K, dx = q.x - p.x, dy = q.y - p.y, h = f.h;
