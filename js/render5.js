@@ -172,24 +172,30 @@
   }
   function drawBoard(s) {
     const P = PJ || R.proj;
+    const I = G5().fx.rimImpact, M = PH.rimMotion(I?.side === s ? I : null), x0 = Math.round(M.x), y0 = Math.round(M.y);
+    ctx.translate(x0, y0);
     const x = s * BX, pts = [P(x, -0.915, 2.9), P(x, 0.915, 2.9), P(x, 0.915, 3.97), P(x, -0.915, 3.97)];
     ctx.globalAlpha = 0.7; quad(pts, '#cfe3f2'); ctx.globalAlpha = 1; quad(pts, null, '#f6f6f6');
     const ip = [P(x, -0.3, 3.0), P(x, 0.3, 3.0), P(x, 0.3, 3.45), P(x, -0.3, 3.45)]; quad(ip, null, '#e24a3a');
     // 侧面边框（镜头偏离时能看到厚度）
     const e0 = P(x, -0.915, 2.9), e1 = P(x, -0.915, 3.97); R.brush(ctx, e0.x, e0.y, e1.x, e1.y, 2, '#e8e8e8', '#ffffff');
+    ctx.translate(-x0, -y0);
   }
   function drawRim(s, half) {
     const P = PJ || R.proj, cx = s * HX, n = 16, pts = [];
-    for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pts.push({ a: a, f: Math.cos(a) * HV[0] + Math.sin(a) * HV[1], p: P(cx + Math.cos(a) * 0.23, Math.sin(a) * 0.23, HZ), q: P(cx + Math.cos(a) * 0.13, Math.sin(a) * 0.13, HZ - 0.42) }); }
+    const I = G5().fx.rimImpact, M = PH.rimMotion(I?.side === s ? I : null), x = Math.round(M.x), y = Math.round(M.y), z = HZ - M.spring;
+    ctx.translate(x, y);
+    for (let i = 0; i <= n; i++) { const a = (i / n) * Math.PI * 2; pts.push({ a: a, f: Math.cos(a) * HV[0] + Math.sin(a) * HV[1], p: P(cx + Math.cos(a) * 0.23, Math.sin(a) * 0.23, z), q: P(cx + Math.cos(a) * 0.13, Math.sin(a) * 0.13, z - 0.42 * (1 + M.net)) }); }
     if (half === 'back') {
       ctx.fillStyle = '#f4f0e6';
       for (let i = 0; i < n; i += 2) { const A = pts[i]; if (A.f < 0) continue; R.brush(ctx, A.p.x, A.p.y, A.q.x, A.q.y, 1, 'rgba(244,240,230,0.85)'); }
       for (let i = 0; i < n; i++) { const A = pts[i], B = pts[i + 1]; if (A.f >= 0) R.brush(ctx, A.p.x, A.p.y, B.p.x, B.p.y, 2, '#a83a12', '#e8622a'); }
-      const k = P(s * BX, 0, HZ), r0 = P(cx + s * 0.23, 0, HZ); R.brush(ctx, k.x, k.y, r0.x, r0.y, 2, '#a83a12', '#e8622a');
+      const k = P(s * BX, 0, HZ), r0 = P(cx + s * 0.23, 0, z); R.brush(ctx, k.x, k.y, r0.x, r0.y, 2, '#a83a12', '#e8622a');
     } else {
       for (let i = 0; i < n; i += 2) { const A = pts[i]; if (A.f >= 0) continue; R.brush(ctx, A.p.x, A.p.y, A.q.x, A.q.y, 1, 'rgba(244,240,230,0.9)'); }
       for (let i = 0; i < n; i++) { const A = pts[i], B = pts[i + 1]; if (A.f < 0) R.brush(ctx, A.p.x, A.p.y, B.p.x, B.p.y, 2, '#a83a12', '#ff7a36'); }
     }
+    ctx.translate(-x, -y);
   }
 
   // ---------- 文字 ----------
@@ -721,7 +727,8 @@
       const R0 = S.buf, last = R0[R0.length - 1]; if (last && Gm.time < last.t) R0.length = 0;
       const F = Gm.fx, dense = !last || (R0.length & 1);
       R0.push({ t: Gm.time, dir: T5.dir[Gm.off], p: Gm.players.map((p) => { const o = { pose: Object.assign({}, p.pose) }; for (const k of KP) o[k] = p[k]; if (p.armS) o.armS = p.armS.slice(); return o; }), b: (() => { const o = {}; for (const k of KB) o[k] = Gm.ball[k]; return o; })(),
-        parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [] });
+        parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [],
+        rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined });
       if (PH.TAPE) PH.TAPE.record(Gm, R0[R0.length - 1], { score: T5.tm.map(t => t.score), phase: T5.phase, gclock: T5.gclock, off: T5.off, q: T5.q });
       while (R0.length && R0[0].t < Gm.time - 6) R0.shift();
       const mk = Gm.thruMk;
@@ -759,11 +766,11 @@
     }
     // 把当前回放帧换到真实对象上画，画完换回
     function swap() {
-      const Gm = G5(), f = S.view, sv = Gm.players.map((p) => { const o = { pose: p.pose, ghosts: p.ghosts, action: p.action }; for (const k of KP) o[k] = p[k]; return o; }), sb = {}, F = Gm.fx, sp = F.parts, sr = F.rings, sk = F.shake, sfl = F.flash, scf = F.confetti, ssf = F.scoreFx;
+      const Gm = G5(), f = S.view, sv = Gm.players.map((p) => { const o = { pose: p.pose, ghosts: p.ghosts, action: p.action }; for (const k of KP) o[k] = p[k]; return o; }), sb = {}, F = Gm.fx, sp = F.parts, sr = F.rings, sk = F.shake, sfl = F.flash, scf = F.confetti, ssf = F.scoreFx, ri = F.rimImpact;
       for (const k of KB) sb[k] = Gm.ball[k];
       Gm.players.forEach((p, i) => { const o = f.p[i]; if (!o) return; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = null; p.action = null; });
-      for (const k of KB) Gm.ball[k] = f.b[k]; F.parts = f.parts; F.rings = f.rings; F.shake = 0; F.flash = 0; F.confetti = []; F.scoreFx = null;
-      return () => { Gm.players.forEach((p, i) => { const o = sv[i]; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = o.ghosts; p.action = o.action; }); for (const k of KB) Gm.ball[k] = sb[k]; F.parts = sp; F.rings = sr; F.shake = sk; F.flash = sfl; F.confetti = scf; F.scoreFx = ssf; };
+      for (const k of KB) Gm.ball[k] = f.b[k]; F.parts = f.parts; F.rings = f.rings; F.shake = 0; F.flash = 0; F.confetti = []; F.scoreFx = null; F.rimImpact = f.rimImpact;
+      return () => { Gm.players.forEach((p, i) => { const o = sv[i]; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = o.ghosts; p.action = o.action; }); for (const k of KB) Gm.ball[k] = sb[k]; F.parts = sp; F.rings = sr; F.shake = sk; F.flash = sfl; F.confetti = scf; F.scoreFx = ssf; F.rimImpact = ri; };
     }
     function hud() {
       const bh = 14;

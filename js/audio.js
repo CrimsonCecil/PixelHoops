@@ -35,7 +35,7 @@
   // 暂停时 BGM 平滑降到约 30%，恢复时平滑回来；暂停时停掉正在播的配音
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
-    if (on) { stopPickVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } }
+    if (on) { stopPickVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
     if (!pauseGain || !ac) return;
     const g = pauseGain.gain, t = ac.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? PAUSE_LV : 1, t + PAUSE_FADE);
@@ -344,7 +344,7 @@
   function setSfx(on) { sfxOn = on; if (!on) stopPickVoice(); }
 
   // 球员配音：vo/manifest.json 列出每名球员每类事件的若干条语音，随机选、不连播同一条
-  let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0;
+  let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0, voLocked = false;
   const VO_WALK = { barkley: 'shaq_dunk_2.mp3' };
   const VO_FOUL = { foulCharge: 'daniels_hurt_1.mp3', foulShot: 'edwards_hurt_1.mp3', foulAndOne: 'chet_hurt_1.mp3' };
   const FOUL_VO_DELAY = FOUL_WHISTLE_DUR + 0.03;
@@ -445,6 +445,23 @@
     return it ? [it] : null;
   }
   let pickSrc = null, pickReq = 0;
+  const pickPlaying = () => !!pickSrc && voCur === pickSrc && performance.now() < voBusy;
+  const PICK_LINES = ['pickComing', 'roll', 'pop', 'open', 'corner', 'seal'];
+  function pickLine(key, kind) {
+    const V = voM?.[key];
+    return [V?.court?.lines?.[kind], V?.pick?.lines?.[kind]].find(it => it && voIdx[it.f]?.it === it);
+  }
+  function warmPickVoices(keys) {
+    const run = () => {
+      if (!voM || !callOn || !sfxOn || !voOn || !ensure()) return;
+      const files = new Set();
+      for (const k of keys) for (const kind of PICK_LINES) {
+        const it = pickLine(k, kind); if (it) files.add(it.f);
+      }
+      return Promise.all(Array.from(files, voBuf));
+    };
+    return voManifest().then(run);
+  }
   function stopPickVoice() {
     pickReq++;
     const src = pickSrc; pickSrc = null;
@@ -452,33 +469,38 @@
     if (voCur === src) { voCur = null; voBusy = 0; voSeq++; }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
-  // 优先本人实录。冷加载来不及、解码失败或普通比赛配音占用时，同一要球只补一次通用声。
+  // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid) {
     if (typeof stillValid !== 'function') return false;
     const req = ++pickReq;
-    const V = voM?.[key], it = [V?.court?.lines?.[kind], V?.pick?.lines?.[kind]].find(i => i && voIdx[i.f]?.it === i);
+    const it = pickLine(key, kind);
     const here = () => req === pickReq && callOn && sfxOn && MIX.master > 0 && !pauseOn && stillValid();
-    const available = () => here() && voOn && MIX.vo > 0 && !voQTimer && (performance.now() >= voBusy || pickSrc && voCur === pickSrc);
-    if (!it || !available() || !ensure()) { if (pickSrc) stopPickVoice(); return false; }
-    const seq = voSeq;
+    const available = () => here() && voOn && MIX.vo > 0 && !(voLocked && performance.now() < voBusy);
+    if (!it) return pickPlaying();   // 别用下一声通用提示打断正在说的短句。
+    if (!available() || !ensure()) return false;
     let done = false, timer;
     const finish = () => { done = true; clearTimeout(timer); };
-    const fallback = () => { if (!done) { finish(); if (here()) play('call'); } };
+    const fallback = () => { if (!done) { finish(); if (here() && !pickPlaying()) play('call'); } };
     timer = setTimeout(fallback, 180);
     voBuf(it.f).then((buf) => {
       if (done) return;
       if (!here()) { finish(); return; }
-      if (!buf || seq !== voSeq || !available() || ac.state && ac.state !== 'running') { fallback(); return; }
-      if (pickSrc && voCur === pickSrc) { try { pickSrc.stop(); } catch (e) { /* 已停 */ } }
+      if (!buf || !available() || ac.state && ac.state !== 'running') { fallback(); return; }
+      const previous = voCur;
       const src = ac.createBufferSource(); src.buffer = buf; src.connect(voGain);
       src.onended = () => { if (pickSrc === src) pickSrc = null; if (voCur === src) { voCur = null; voBusy = 0; } };
-      src.start(); finish(); pickSrc = voCur = src; voSeq++; voBusy = performance.now() + buf.duration * 1000;
+      src.start(); finish();
+      pickSrc = voCur = src; voSeq++; voLocked = false; voBusy = performance.now() + buf.duration * 1000;
+      if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; }
+      if (previous) { try { previous.stop(); } catch (e) { /* 已停 */ } }
     }).catch(fallback);
     return true;
   }
   function vo(key, ev, mode, onStart) {
     if (!voOn || !sfxOn || !voM || pauseOn) return null;
     const pri = mode === 'pri';
+    const locked = ev === 'walk' || ev === 'win' || !!VO_FOUL[ev];
+    if (!locked && pickPlaying()) return null;
     if (mode === 'q' && performance.now() < voBusy) {
       const w = voBusy - performance.now();
       if (w < 6000) {
@@ -512,7 +534,7 @@
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + (delay + playDur) * 1000 + 250);
       if (onStart) onStart(playDur, ended);
     }).catch(() => { if (onStart) onStart(0); });
-    voBusy = now + (delay + (it.d || 1.5)) * 1000 + 250;
+    voLocked = locked; voBusy = now + (delay + (it.d || 1.5)) * 1000 + 250;
     return onStart ? Object.assign({}, it, { pending: true }) : it;
   }
   // 指定一条语音（开场对话用）：voLine 按序号取条目，voSay 打断当前语音直接播
@@ -557,7 +579,7 @@
     g.linearRampToValueAtTime(v, t + 0.08);
     if (hold) { g.setValueAtTime(v, t + hold); g.linearRampToValueAtTime(1, t + hold + 0.45); }
   }
-  function voStop() { stopPickVoice(); voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; if (sfxDuck && sfxDuck.gain.value < 1) sfxDuckTo(1); }
+  function voStop() { stopPickVoice(); voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; voLocked = false; if (sfxDuck && sfxDuck.gain.value < 1) sfxDuckTo(1); }
   async function voRunning(seq) {
     if (ac.state && ac.state !== 'running') { try { await ac.resume(); } catch (e) { /* 等待解锁 */ } }
     while (seq === voSeq && ac.state && ac.state !== 'running' && ac.state !== 'closed') await new Promise((ok) => setTimeout(ok, 100));
@@ -576,7 +598,7 @@
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + playDur * 1000 + 250);
       if (onStart) onStart(playDur, ended);
     }).catch(() => { if (onStart) onStart(0); });
-    voBusy = performance.now() + ((it.d || 1.5) * 1000) + 250;
+    voLocked = true; voBusy = performance.now() + ((it.d || 1.5) * 1000) + 250;
     return true;
   }
   function voWhenReady(cb) { if (voM) cb(true); else voManifest().then((m) => cb(!!m)); }
@@ -598,5 +620,5 @@
     return Array.from(out.getChannelData(0));
   }
   function setMix(k, v) { MIX[k] = v; applyMix(); if ((k === 'vo' || k === 'master') && v <= 0) stopPickVoice(); }
-  PH.audio = { pickVoice, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) stopPickVoice(); }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio = { pickVoice, warmPickVoices, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) stopPickVoice(); }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
 })();

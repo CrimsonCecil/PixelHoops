@@ -450,6 +450,8 @@
       const first = I.duo.map((id) => G.players[id].arch.key);
       PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
     } else PH.audio.voPreload(keys);
+    const me = G.mode === 't3' && G.players[localSlot];
+    if (me) PH.audio.warmPickVoices?.(G.players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
   }
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);

@@ -1292,12 +1292,24 @@
       const start = [pl.x + fx * a.fwd + fy * a.lat, pl.y + fy * a.fwd - fx * a.lat, a.z];
       center = center.map((x, i) => lerpN(start[i], x, a.mix));
     }
-    for (const [s, hd, sign, weight] of [['L', L, -1, 1 - w], ['R', R, 1, w]]) {
+    const hands = [['L', L, -1, 1 - w], ['R', R, 1, w]];
+    const offset = sign => palm.map((x, i) => 0.108 * (sign * both * axis[i] - (1 - both) * x / n));
+    // 扣篮的球位也受持球手臂长约束，防止先吸球进筐、再把手臂硬拉到球上。
+    if (g.dunk && g.rim > 0 && !a) {
+      for (let pass = 0; pass < 2; pass++) for (const [s, hd, sign, weight] of hands) {
+        if (weight < 0.4) continue;
+        const sh = k['sh' + s], elbow = k['el' + s], off = offset(sign);
+        const reach = 0.99 * (Math.hypot(...elbow.map((x, i) => x - sh[i])) + Math.hypot(...hd.map((x, i) => x - elbow[i])));
+        const dir = center.map((x, i) => x + off[i] - sh[i]), dist = Math.hypot(...dir);
+        if (dist > reach) center = dir.map((x, i) => sh[i] - off[i] + x * reach / dist);
+      }
+    }
+    for (const [s, hd, sign, weight] of hands) {
       const f = Math.min(1, weight * 2) * g.fade;
       if (f === 0 || (!g.rim && !both && !a)) continue;
       const wArm = a ? f * (0.4 + 0.6 * a.mix) : f;
-      const end = center.map((x, i) => lerpN(hd[i], x + 0.108 * (sign * both * axis[i] - (1 - both) * palm[i] / n), wArm));
-      gripArm(k, s, end, !!a);
+      const off = offset(sign), end = center.map((x, i) => lerpN(hd[i], x + off[i], wArm));
+      gripArm(k, s, end, !!a, g.dunk && g.rim > 0 && !a);
     }
     k.ball = center;
   }
@@ -1968,7 +1980,15 @@
     ellipse(ctx, p.x, p.y, rad * p.s * k, rad * p.s * 0.34 * k, 'rgba(10,8,30,0.34)');
   }
 
-  function drawBackboard() {
+  const RIM_AT_REST = { x: 0, y: 0, spring: 0, net: 0 };
+  function rimMotion(I) {
+    if (!I || !(I.T > 0) || I.t >= I.T) return RIM_AT_REST;
+    const t = I.t, w = (1 - t / I.T) ** 2, a = [1.3, 3.4, 5.5][I.tier - 1] || 0;
+    return { x: Math.sin(t * 53) * a * w, y: Math.cos(t * 38) * a * w * 0.72,
+      spring: Math.cos(t * 54) * a * w * 0.018, net: Math.max(0, 1 - t * 3.5) * a * 0.11 };
+  }
+  PH.rimMotion = rimMotion;
+  function drawBackboard(dx, dy, broken) {
     const pb = proj(0, 15.3, 0), pt = proj(0, 15.3, 3.3);
     const pw = Math.max(3, Math.round(0.3 * pb.s));
     ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(pb.x - pw / 2) - 1, Math.round(pt.y) - 1, pw + 2, Math.round(pb.y - pt.y) + 2);
@@ -1978,24 +1998,26 @@
     const a = proj(-0.9, BOARD_Y, 3.95), c = proj(0.9, BOARD_Y, 2.9);
     const x0 = Math.round(a.x), y0 = Math.round(a.y), w = Math.round(c.x - a.x), h = Math.round(c.y - a.y);
     ctx.fillStyle = POLE[0]; ctx.fillRect(Math.round(pb.x - pw / 2), y0 + (h >> 1), pw, Math.round(pt.y) - y0);
+    ctx.translate(dx, dy);
     ctx.fillStyle = '#15101f'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
     ctx.fillStyle = '#dfe9f5'; ctx.fillRect(x0, y0, w, h);
     ctx.fillStyle = '#b8c8e0'; ctx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
     ctx.fillStyle = '#cfdcee'; for (let i = 0; i < h - 2; i += 2) ctx.fillRect(x0 + 1 + ((i * 3) % (w - 4)), y0 + 1 + i, 3, 1);
-    const Gs = PH.game && PH.game.G; if (Gs && Gs.fx && Gs.fx.shatter > 0) { ctx.fillStyle = '#15101f'; const cx = x0 + (w >> 1), cy = y0 + (h >> 1); for (let k = 0; k < 9; k++) { const an = k * 0.7 + 0.3, L = (k % 3 + 2) * Math.max(w, h) / 7; for (let t = 0; t < L; t += 1) ctx.fillRect(Math.round(cx + Math.cos(an) * t + Math.sin(t * 0.9 + k) * 1.2), Math.round(cy + Math.sin(an) * t * 0.6), 1, 1); } ctx.fillStyle = '#5a6a90'; ctx.fillRect(cx - 2, cy - 1, 5, 3); }
+    if (broken) { ctx.fillStyle = '#15101f'; const cx = x0 + (w >> 1), cy = y0 + (h >> 1); for (let k = 0; k < 9; k++) { const an = k * 0.7 + 0.3, L = (k % 3 + 2) * Math.max(w, h) / 7; for (let t = 0; t < L; t += 1) ctx.fillRect(Math.round(cx + Math.cos(an) * t + Math.sin(t * 0.9 + k) * 1.2), Math.round(cy + Math.sin(an) * t * 0.6), 1, 1); } ctx.fillStyle = '#5a6a90'; ctx.fillRect(cx - 2, cy - 1, 5, 3); }
     const i1 = proj(-0.3, BOARD_Y, 3.5), i2 = proj(0.3, BOARD_Y, 3.05);
     const ix = Math.round(i1.x), iy = Math.round(i1.y), iw = Math.round(i2.x - i1.x), ih = Math.round(i2.y - i1.y);
     ctx.fillStyle = '#f6efe0'; ctx.fillRect(ix, iy, iw, 1); ctx.fillRect(ix, iy + ih, iw + 1, 1); ctx.fillRect(ix, iy, 1, ih); ctx.fillRect(ix + iw, iy, 1, ih);
+    ctx.translate(-dx, -dy);
   }
-  function drawRim(net, rw) {
+  function drawRim(net, rw, motion) {
     // 篮筐被磕到时上下抖一下
-    const wz = rw ? Math.sin(rw * 38) * rw * 0.035 : 0;
-    const c = proj(HOOP.x, HOOP.y, HOOP.z + wz), f = proj(HOOP.x, HOOP.y - 0.23, HOOP.z), bk = proj(HOOP.x, HOOP.y + 0.23, HOOP.z);
+    const wz = (rw ? Math.sin(rw * 38) * rw * 0.035 : 0) - motion.spring;
+    const z = HOOP.z + wz, c = proj(HOOP.x, HOOP.y, z), f = proj(HOOP.x, HOOP.y - 0.23, z), bk = proj(HOOP.x, HOOP.y + 0.23, z);
     const rx = 0.23 * c.s, ry = Math.max(1.5, (f.y - bk.y) / 2);
     const bb = proj(0, BOARD_Y, HOOP.z);
     ctx.fillStyle = '#c23a1e'; ctx.fillRect(Math.round(c.x) - 1, Math.round(bb.y), 2, Math.max(1, Math.round(bk.y - bb.y)));
     // 篮网
-    const stretch = 1 + net * 0.45, nh = 0.42 * c.s * stretch, n = 6;
+    const stretch = 1 + net * 0.45 + motion.net, nh = 0.42 * c.s * stretch, n = 6;
     ctx.fillStyle = '#f6efe0';
     for (let i = 0; i <= n; i++) {
       const u = i / n - 0.5, xt = c.x + u * 2 * rx, xb = c.x + u * 2 * rx * (0.55 - net * 0.15) + Math.sin(net * 9) * net * 2;
@@ -2702,8 +2724,9 @@
     if (G.hzV && !RP) { const V = G.hzV; ctx.save(); ctx.globalAlpha = V.l === 2 ? 0.2 : V.l === 1 ? 0.13 : 0.12; ctx.fillStyle = V.l === 2 ? '#ff3b2f' : V.l === 1 ? '#ff8a2a' : '#3a8bff'; ctx.beginPath();
       for (const c of V.cells) { const a = proj(c[0], c[1], 0), b2 = proj(c[0] + 0.16, c[1], 0), c2 = proj(c[0] + 0.16, c[1] + 0.16, 0), d2 = proj(c[0], c[1] + 0.16, 0); ctx.moveTo(a.x, a.y); ctx.lineTo(b2.x, b2.y); ctx.lineTo(c2.x, c2.y); ctx.lineTo(d2.x, d2.y); ctx.closePath(); }
       ctx.fill(); ctx.restore(); }
-    const bsx = F.board > 0 ? Math.round(Math.sin(F.board * 60) * Math.min(2, F.board * 5)) : 0;
-    ctx.translate(bsx, 0); drawBackboard(); ctx.translate(-bsx, 0);
+    const hoopFx = rimMotion(F.rimImpact);
+    const bsx = Math.round(hoopFx.x + (F.board > 0 ? Math.sin(F.board * 60) * Math.min(2, F.board * 5) : 0)), bsy = Math.round(hoopFx.y);
+    drawBackboard(bsx, bsy, F.shatter > 0 || F.rimImpact?.broken);
     // 阴影与脚下指示环
     for (const p of G.players) {
       if (p.off) continue;
@@ -2733,7 +2756,7 @@
     items.sort((a, c) => c.y - a.y);
     const heads = [];
     for (const it of items) {
-      if (it.t === 'rim') { ctx.translate(bsx, 0); drawRim(G.net, G.fx && G.fx.rim); ctx.translate(-bsx, 0); }
+      if (it.t === 'rim') { ctx.translate(bsx, bsy); drawRim(G.net, F.rim, hoopFx); ctx.translate(-bsx, -bsy); }
       else if (it.t === 'ball') drawBall(b);
       else {
         const p = it.p;
