@@ -142,11 +142,11 @@ for (const mode of ['2p', 't3', 't5']) {
 
 const crush = impact('2p', { speed: 6.1, ratio: 1.85 });
 const crushOff = impact('2p', { speed: 6.1, ratio: 1.85, extra: OFF });
-near(crush.dist - crushOff.dist, 0.20, 'decisive winner only yields 20 cm');
+near(crush.dist - crushOff.dist, 0.30, 'decisive winner only yields 30 cm');
 assert.deepEqual(crush.initial, crushOff.initial, 'crush leaves the loser result and winner control alone');
 const gapWin = impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } });
-near(gapWin.b.dist, 0.20, 'a very big strength gap also reduces the response to 20 cm');
-console.log('PASS: ties yield 40 cm each; decisive wins yield 20 cm without new stun.');
+near(gapWin.b.dist, 0.30, 'a very big strength gap also reduces the response to 30 cm');
+console.log('PASS: ties yield 40 cm each; decisive wins yield 30 cm without new stun.');
 
 const poseOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBraceDist: 0 } });
 const footOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBracePose: 0 } });
