@@ -62,10 +62,7 @@ for (const mode of ['2p', 't3', 't5']) {
   const on = impact(mode, options), off = impact(mode, { ...options, extra: OFF });
   assert.deepEqual(on.initial, off.initial, `${mode}: no extra hard stun, force decision, protection or stamina loss`);
   assert(on.b && on.b.force > 0.7 && !on.lbrace, 'high energy, small lead: only the bracing response was added to the winner');
-  const live = impact(mode, { ...options, extra: { l1_bdBraceDist: 1 } });
-  assert(on.dist - off.dist > 1.7 && on.dist - off.dist < 1.9, 'strong sample now gives up about 1.8 m');
-  near(on.dist - off.dist, 2 * (live.dist - off.dist), 'trial displacement is double the live value');
-  near(on.b.dur, live.b.dur, 'recovery duration is unchanged');
+  near(on.dist - off.dist, 1.20, 'strong sample meets the 1.20 m target');
   near(on.dist - off.dist, on.b.dist, 'one contact spends only its own give');
   assert(on.minLean < off.minLean - 0.06, 'winner visibly shifts away even when standing square');
   assert(on.arms?.every(Number.isFinite), 'added presentation produces a finite live rig');
@@ -117,15 +114,39 @@ const medium = impact('2p', { speed: 3.15, ratio: 1.16 });
 const light = impact('2p', { speed: 3.15, ratio: 1.47 });
 assert(strong.b.force > medium.b.force && medium.b.force > light.b.force && light.b.force > 0);
 assert(strong.b.dist > medium.b.dist && medium.b.dist > light.b.dist);
+for (const [r, ratio, goal] of [[light, 1.47, 0.50], [medium, 1.16, 0.80]]) {
+  const prior = impact('2p', { speed: 3.15, ratio, extra: OFF });
+  assert(Math.abs(r.dist - prior.dist - goal) < 0.015, 'actual ground displacement is within 1.5 cm of the target');
+}
 console.log('Example winner displacement, light / medium / strong (cm):', [light, medium, strong].map(x => (x.b.dist * 100).toFixed(1)).join(' / '));
 
-const tie = impact('2p', { speed: 4.5, ratio: 1 });
-const tieOff = impact('2p', { speed: 4.5, ratio: 1, extra: OFF });
-assert(tie.b?.tie && tie.lbrace, 'both sides visibly react to a draw');
-assert.deepEqual(tie.initial, tieOff.initial, 'draw keeps the same existing bounce and stun');
-near(tie.dist, tieOff.dist, 'draw does not get a second displacement');
-assert(!impact('2p', { speed: 6.1, ratio: 1.85 }).b, 'decisive result stays planted');
-assert(!impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } }).b, 'big rating gap stays planted even without a knockdown');
+function parity(mode, extra) {
+  const [p, d] = setup(mode, extra);
+  Object.assign(p, { x: -K.bdR - 0.012, y: 7, vx: 4.5 });
+  Object.assign(d, { x: 0, y: 7 });
+  frame();
+  assert.equal(G.bumpT, G.time, 'real tie contact');
+  const pos = [p.x, d.x], stun = [p.stun, d.stun], guard = [p.bodyGuardUntil, d.bodyGuardUntil];
+  const v = [p.vx, d.vx], pose = Boolean(p.bodyBrace?.tie && d.bodyBrace?.tie);
+  for (let n = 0; G.time < 10.54; n++) { assert(n < 145); frame(); }
+  return { retreat: [pos[0] - p.x, d.x - pos[1]], guard, stun, v, pose };
+}
+for (const mode of ['2p', 't3', 't5']) {
+  const tie = parity(mode), old = parity(mode, OFF), oldWithPose = parity(mode, { l1_bdBraceTieD: 0 });
+  assert(tie.pose && oldWithPose.pose);
+  assert.deepEqual(tie.stun, old.stun, 'equal collision keeps the existing stun');
+  assert.deepEqual(tie.guard, [0, 0], 'a tie does not grant protection');
+  tie.retreat.forEach(dist => near(dist, 0.30, `${mode}: both actually give up 30 cm`));
+  assert.deepEqual(oldWithPose.v, old.v, 'tie distance 0 restores the original impulse');
+}
+
+const crush = impact('2p', { speed: 6.1, ratio: 1.85 });
+const crushOff = impact('2p', { speed: 6.1, ratio: 1.85, extra: OFF });
+near(crush.dist - crushOff.dist, 0.10, 'decisive winner only yields 10 cm');
+assert.deepEqual(crush.initial, crushOff.initial, 'crush leaves the loser result and winner control alone');
+const gapWin = impact('2p', { speed: 3.15, ratio: 1.48, extra: { l1_bdBracePow: 1.45 } });
+near(gapWin.b.dist, 0.10, 'a very big strength gap also reduces the response to 10 cm');
+console.log('PASS: ties yield 30 cm each; decisive wins yield 10 cm without new stun.');
 
 const poseOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBraceDist: 0 } });
 const footOnly = impact('2p', { speed: 6.1, ratio: 1.16, extra: { l1_bdBracePose: 0 } });

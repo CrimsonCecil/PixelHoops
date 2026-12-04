@@ -918,11 +918,16 @@
     ['bdCd', 'ct', '冲撞 冷却', 0.9, 0, 2, 0.05, '秒'],
     ['bdGuardT', 'ct', '冲撞 失利保护基础时长', 1, 0, 2, 0.05, '越大碰撞失利后免于再次撞退的时间越久；秒，0 关闭'],
     ['bdGuardVar', 'ct', '冲撞 失利保护能力差异', 0.25, 0, 0.4, 0.01, '越大力量和脚步对保护时长的影响越大；相对基础时长的最大浮动比例'],
-    ['bdBraceDist', 'ct', '扛住后 让位距离', 2, 0, 2.5, 0.01, '越大扛住碰撞后脚下让位越多；米，0 只保留动作。'],
+    ['bdBraceDist', 'ct', '扛住后 让位距离', 1.2, 0, 2.5, 0.01, '越大较强冲撞的胜方脚下让位越多；米，0 关闭新增位移。'],
+    ['bdBraceLightD', 'ct', '扛住后 轻微让位距离', 0.50, 0, 2, 0.01, '越大轻微冲撞的胜方让位越多；米，不超过较强档。'],
+    ['bdBraceMidD', 'ct', '扛住后 中等让位距离', 0.80, 0, 2.5, 0.01, '越大中等冲撞的胜方让位越多；米，不超过较强档。'],
+    ['bdBraceTieD', 'ct', '扛住后 平手各退距离', 0.30, 0, 1, 0.01, '越大势均力敌的双方各自退得越远；米，0 用原弹开。'],
+    ['bdBraceCrushD', 'ct', '扛住后 压制让位距离', 0.10, 0, 1, 0.01, '越大完全压制的胜方让位越多；米，不超过较强档。'],
+    ['bdBraceSlowD', 'ct', '扛住后 低速让位上限', 1, 0, 2.5, 0.01, '越大低速顶回或背打发力后胜方让位越多；米，再按受力缩放。'],
     ['bdBracePose', 'ct', '扛住后 重心偏摆', 0.23, 0, 0.45, 0.01, '越大收肩屈膝越明显；弧度，0 关闭姿态。'],
     ['bdBraceTime', 'ct', '扛住后 回稳时间', 0.23, 0.1, 0.45, 0.01, '越大收肩、让位到站稳的过程越久；秒，不加硬直。'],
-    ['bdBraceLead', 'ct', '扛住后 稳住优势门槛', 0.85, 0.25, 1.8, 0.01, '越大越需要压倒性的对抗优势才能纹丝不动；对抗优势值。'],
-    ['bdBracePow', 'ct', '扛住后 稳住力量比', 1.65, 1.15, 2.5, 0.05, '越大双方力量要差得更多，强的一方才能纹丝不动；综合身体力量的倍数。'],
+    ['bdBraceLead', 'ct', '扛住后 稳住优势门槛', 0.85, 0.25, 1.8, 0.01, '越大越需要明显的对抗优势才能压低胜方的受力；对抗优势值。'],
+    ['bdBracePow', 'ct', '扛住后 稳住力量比', 1.65, 1.15, 2.5, 0.05, '越大双方力量要差得更多，才能把强者的受力降到最低；综合身体力量的倍数。'],
     ['bdBoxP', 'ct', '冲撞 卡位力量倍率', 1.4, 1, 3, 0.05, '倍率'],
     ['bdLog', 'ct', '冲撞 吨位比权重', 1.6, 0, 4, 0.05, '比例：优势 = 权重 × ln(力量比) + 体型差 + 站姿 + 速度 + 随机'],
     ['bdFat', 'ct', '冲撞 体型差权重', 0.7, 0, 3, 0.05, '比例'],
@@ -3235,16 +3240,38 @@
     }
     return true;
   }
-  // 扛住后的余力：共用原对抗优势和身体力量，不重掷胜负；不会锁操作，也不会开启失利保护。
-  function braceBody(p, o, nx, ny, speed, lead, drift = true, tie = false) {
+  function runBraceDist(force, crush) {
+    const high = K.bdBraceDist, lo = Math.min(high, K.bdBraceCrushD);
+    if (crush) return lo;
+    const light = clamp(K.bdBraceLightD, lo, high), mid = clamp(K.bdBraceMidD, light, high);
+    // 对抗越接近、撞得越实，剩余受力越大。三个力度参考点之间连续过渡，不跳档。
+    if (force < 0.15) return lerp(lo, light, sm(force / 0.15));
+    if (force < 0.55) return lerp(light, mid, sm((force - 0.15) / 0.40));
+    return lerp(mid, high, sm(clamp((force - 0.55) / 0.35, 0, 1)));
+  }
+  // 扛住后的余力共用原对抗优势和身体力量，不重掷胜负，不锁操作或触发失利保护。
+  function braceBody(p, o, nx, ny, speed, lead, kind = 'slow') {
+    const tie = kind === 'tie', crush = kind === 'crush';
     if (!(K.bdBraceDist || K.bdBracePose) || G.mode === 'demo' || G.phase !== 'live' || p.off || p.dummy || p.knock ||
         bodyProtected(p) || (!tie && p.stun > 0) || (p.bodyBrace && p.bodyBrace.at + p.bodyBrace.dur > G.time)) return;
-    const low = Math.min(K.bdT1, K.bdBraceLead * 0.5), win = sm(clamp((lead - low) / (K.bdBraceLead - low), 0, 1));
-    const ratio = powOf(p) / Math.max(0.01, powOf(o)), mass = sm(clamp((ratio - 1.1) / (K.bdBracePow - 1.1), 0, 1));
-    const force = (0.2 + 0.8 * clamp(speed / 6, 0, 1)) * (1 - Math.max(win, mass));
-    if (force < 0.04) return;
-    p.bodyBrace = { at: G.time, dur: K.bdBraceTime * lerp(0.72, 1.1, force), nx, ny, force, tie,
-      dist: drift && !p.action && p.z <= 0.05 ? K.bdBraceDist * force : 0 };
+    const low = Math.min(K.bdT1, K.bdBraceLead * 0.5), win = sm(clamp((lead - low) / Math.max(0.01, K.bdBraceLead - low), 0, 1));
+    const ratio = powOf(p) / Math.max(0.01, powOf(o)), mass = sm(clamp((ratio - 1.1) / Math.max(0.01, K.bdBracePow - 1.1), 0, 1));
+    const force = crush ? 0 : (0.2 + 0.8 * clamp(speed / 6, 0, 1)) * (1 - Math.max(win, mass));
+    let dist = 0;
+    if (K.bdBraceDist > 0 && !p.action && p.z <= 0.05) {
+      if (kind === 'run' || crush) dist = runBraceDist(force, crush);
+      else if (kind === 'slow') dist = Math.min(K.bdBraceDist, K.bdBraceSlowD) * force;
+    }
+    if (force < 0.04 && dist <= 0) return;
+    return (p.bodyBrace = { at: G.time, dur: Math.max(1 / 60, K.bdBraceTime * lerp(0.72, 1.1, force)), nx, ny, force, tie, dist });
+  }
+  function evenBodyBump(a, c, nx, ny, vn, ai, ci) {
+    lightBodyKnock(a, -nx, -ny, vn * K.bdK0, K.bdK0T, ai); lightBodyKnock(c, nx, ny, vn * K.bdK0, K.bdK0T, ci);
+    const left = braceBody(a, c, -nx, -ny, vn, 0, 'tie'), right = braceBody(c, a, nx, ny, vn, 0, 'tie');
+    if (!(K.bdBraceDist > 0 && K.bdBraceTieD > 0 && left && right && !a.action && !c.action && a.z <= 0.05 && c.z <= 0.05)) return;
+    // 地面平手用同一段退步替代法线弹飞；横向惯性和已有恢复时间仍保留。
+    left.dist = right.dist = K.bdBraceTieD;
+    for (const p of [a, c]) { const v = p.vx * nx + p.vy * ny; p.vx -= nx * v; p.vy -= ny * v; }
   }
   function braceStep(p, a, dt) {
     const b = p.bodyBrace; if (!b) return;
@@ -3377,7 +3404,7 @@
       if (big && charge(f, o, a, dk ? f.r.dunk : f.r.lay)) return;
       if (!guardBodyLoss(o)) return;
       knock(o, px / pl2, py / pl2, 2.4 + 2.2 * Math.min(adv, 1.2), big ? 0.8 : 0.4, big ? 'fall' : 'off');
-      braceBody(f, o, -nx, -ny, sp, adv, false);
+      braceBody(f, o, -nx, -ny, sp, adv, 'pose');
       if (!dk && !bodyProtected(f)) a.bump = Math.max(a.bump || 0, 0.12);
       impactFx(mxp, myp, powOf(f) > 1.3, I, f, o); float('顶开', f, '#ffd24a', 1);
       bodyCost(f, I * 0.6, false); bodyCost(o, I, true);
@@ -3390,8 +3417,8 @@
     if (adv > -0.25) {
       // 被挡：互相顶一下；扣篮改上篮，上篮路线被挤偏、干扰加大
       knock(o, px / pl2, py / pl2, 1.2, 0, 'off');
-      braceBody(o, f, nx, ny, sp, Math.max(0, -adv), false);
-      braceBody(f, o, -nx, -ny, sp, Math.max(0, adv), false);
+      braceBody(o, f, nx, ny, sp, Math.max(0, -adv), 'pose');
+      braceBody(f, o, -nx, -ny, sp, Math.max(0, adv), 'pose');
       if (dk && !air) {
         // V4.3 扣篮被挡改上篮：保留按键（不再强制点按 / 固定很晚出手），投篮条照常走；改不成上篮就继续扣、吃对抗惩罚，不再直接取消
         f.vx *= 0.5; f.vy *= 0.5;
@@ -3429,7 +3456,7 @@
     if (fall && charge(f, o, a, a.type === 'dunk' ? f.r.dunk : f.r.lay)) return;
     if (!guardBodyLoss(o)) return;
     const margin = clamp((E - K.ctThruMid) / Math.max(0.01, K.ctThruHi - K.ctThruMid), 0, 1);
-    braceBody(f, o, -nx, -ny, air ? 5 : Math.hypot(f.vx, f.vy), margin * K.bdBraceLead, false);
+    braceBody(f, o, -nx, -ny, air ? 5 : Math.hypot(f.vx, f.vy), margin * K.bdBraceLead, 'pose');
     let kx = nx * 0.55 + ux * 0.6, ky = ny * 0.55 + uy * 0.6; const kl = Math.hypot(kx, ky) || 1; kx /= kl; ky /= kl;
     if (o.action && o.action.type !== 'block') o.action = null; if (o.action && o.action.type === 'block') { o.action = null; o.z = 0; o.vz = 0; }
     o.hasBall = false; const v = K.ctThruV * (fall ? 1 : 0.6) * (1 + 0.5 * ex);
@@ -6004,7 +6031,7 @@
         const ux = (df.x - pl.x) / (dd || 1), uy = (df.y - pl.y) / (dd || 1), f = 2.6 + 1.6 * clamp(adv + (PS.dream ? 0.3 : 0), 0, 1);
         const fall = PS.dream && adv > 0.35 && rnd() < 0.3;
         knock(df, ux, uy, f, 0.38 + 0.2 * clamp(adv, 0, 1), fall ? 'fall' : 'off');
-        if (!fall) braceBody(pl, df, -ux, -uy, f * 0.55, Math.max(0, adv * K.bdLog), false);
+        if (!fall) braceBody(pl, df, -ux, -uy, f * 0.55, Math.max(0, adv * K.bdLog), 'pose');
         float('撞开', df, '#ffb02a', 1); bodyCost(df, 0.9, true); bodyCost(pl, 0.4); sfx('bump'); shake(1.2 * shK(pl, df)); tkAdd(pl, 4);
       }
     }
@@ -9041,24 +9068,24 @@
         const A = Math.abs(adv), win = adv >= 0 ? mv : ot, los = win === mv ? ot : mv, sgn = los === ot ? s : -s;
         bodyCost(win, I * 0.6, false, win === df ? resistCost(df, hd) : 1); bodyCost(los, I, A >= K.bdT1, los === df ? resistCost(df, hd) : 1);
         if (A < K.bdT1) {
-          // 势均力敌：双方都向后弹开、轻微晃一下
-          lightBodyKnock(a, -nx, -ny, vn * K.bdK0, K.bdK0T, ai); lightBodyKnock(c, nx, ny, vn * K.bdK0, K.bdK0T, ci);
-          braceBody(a, c, -nx, -ny, vn, 0, false, true); braceBody(c, a, nx, ny, vn, 0, false, true);
+          // 势均力敌：双方各退一小步，保留原恢复时间。
+          evenBodyBump(a, c, nx, ny, vn, ai, ci);
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, Pm > 1.3 && Po > 1.3, I * 0.7, a, c);
         } else if (A < K.bdT2) {
           // 轻微占优：输的一方踉跄半步，赢的一方减速
           lightBodyKnock(los, nx * sgn, ny * sgn, vn * K.bdK1, K.bdK1T, los === a ? ai : ci); win.vx -= nx * sgn * vn * K.bdK1W; win.vy -= ny * sgn * vn * K.bdK1W;
-          braceBody(win, los, -nx * sgn, -ny * sgn, vn, A);
+          braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'run');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, false, I * 0.8, a, c);
         } else if (A < K.bdT3 || vn < K.bdFallV || (win.action && win.action.type === 'move' && win.action.kind === 'postspin' && !hasB(win, 'dream'))) {
           // 明显占优：撞开，输的一方明显后退
           knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, 'off'); win.vx -= nx * sgn * vn * K.bdK2W; win.vy -= ny * sgn * vn * K.bdK2W;
-          braceBody(win, los, -nx * sgn, -ny * sgn, vn, A);
+          braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'run');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(win) > 1.3, I, a, c);
         } else {
           // 完全压制：撞倒在地
           if (win === hd && los === df && mv === hd && charge(hd, df, hd.action)) return;
           knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
+          braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'crush');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, true, I * 1.2, a, c);
           if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
         }
@@ -9111,8 +9138,8 @@
           braceBody(df, hd, nx * sg, ny * sg, vn, -df2);
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(df) > 1.4, 0.5 - df2, hd, df);
         } else if (Math.abs(df2) <= K.poWin && !bodyProtected(hd) && !bodyProtected(df)) {
-          braceBody(hd, df, -nx * sg, -ny * sg, vn, 0, false);
-          braceBody(df, hd, nx * sg, ny * sg, vn, 0, false);
+          braceBody(hd, df, -nx * sg, -ny * sg, vn, 0, 'pose');
+          braceBody(df, hd, nx * sg, ny * sg, vn, 0, 'pose');
         }
       }
       if (c.dummy && (T.dummy === 'stand' || T.dummy === 'hands')) wa = 0.92;
@@ -10284,6 +10311,7 @@
     bdWBox: ['身体碰撞 卡位让位修正', '越大卡位者被挤开的份额越少；比例'],
     bdVn: ['冲撞 相对速度门槛', '越小较慢的相撞也会触发冲撞结算；米/秒'],
     bdCd: ['冲撞 判定冷却', '越小高速身体冲撞可判定得越频繁；秒'],
+    bdBraceDist: ['扛住后 较强让位距离', '越大较强冲撞的胜方脚下让位越多；米，0 关闭新增位移。'],
     bdBoxP: ['冲撞 卡位力量倍数', '越大卡位者在冲撞中越占力量优势；1 = 基准'],
     bdLog: ['身体对抗 力量比权重', '越大力量比优势对冲撞与顶回结果的影响越强；系数'],
     bdFat: ['冲撞 体型差权重', '越大偏重体型相对轻体型的冲撞优势越强；系数'],
@@ -10302,7 +10330,7 @@
     bdT2: ['冲撞 撞开优势门槛', '越小越轻的优势也能撞开对手；优势值'],
     bdT3: ['冲撞 撞倒优势门槛', '越小越轻的优势也能撞倒对手；仍需足够相对速度'],
     bdFallV: ['冲撞 撞倒速度门槛', '越小较慢的优势冲撞也能撞倒对手；米/秒'],
-    bdK0: ['冲撞 平手弹开倍数', '越大势均力敌时双方弹开越快；相对速度的倍数'],
+    bdK0: ['冲撞 平手弹开倍数', '越大采用原弹开时退得越快；脚下定距离各退不受影响'],
     bdK0T: ['冲撞 平手恢复时间', '越大势均力敌时双方恢复越慢；秒'],
     bdK1: ['冲撞 踉跄弹开倍数', '越大轻微占优时输方弹开越快；相对速度的倍数'],
     bdK1T: ['冲撞 踉跄恢复时间', '越大被撞踉跄后恢复越慢；秒'],
