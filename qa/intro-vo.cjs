@@ -108,7 +108,7 @@ async function scenario(name, options = {}) {
     Object.assign(ctx, { room, rooms, matchConfig: { mode: options.mode || 'online' }, localSlot: options.peer === 'host' ? 0 : 1, netFrame: 0, netSent: 0,
       DT: 1 / 60, roomAudio: [], skipTick() {}, aiOn: false, aiSync() {}, document: { hidden: false }, roomSnapshot: () => ({ players: G.players }), netDelta: (state) => state });
     ctx.PH.tapeView = { open: false };
-    vm.runInContext(gate + main.slice(main.indexOf('  function tickMatch()'), main.indexOf('  function aiAllowed()')) + main.split('\n').find(s => s.includes('function step(n)')), ctx);
+    vm.runInContext(gate + main.slice(main.indexOf('  function matchInput('), main.indexOf('  function aiAllowed()')) + main.split('\n').find(s => s.includes('function step(n)')), ctx);
     GM.tick = ctx.PH.T3.tick = dt => { G.time += dt; emit('gameplay'); };
     Object.assign(ctx, { CFG: GM.CFG, opts: { intro: options.introOff ? 'off' : 'on' }, replaySaveReset() {},
       launchConfig: { mode: options.mode || 'online', arch0: 'lebron', arch1: 'curry', clock: 24,
@@ -116,7 +116,7 @@ async function scenario(name, options = {}) {
     const launchStart = main.indexOf("    if (config.mode === 't3')", main.indexOf('  function launchRoomMatch'));
     A.ensure();
     vm.runInContext(main.slice(main.indexOf('  function voWarm()'), main.indexOf('  function pickBtn(')), ctx);
-    vm.runInContext('(function(config,slot){' + main.slice(launchStart, main.indexOf('    stage.classList.toggle', launchStart)) + '})(launchConfig,localSlot)', ctx);
+    vm.runInContext('(function(config,slot,teamControl=false){' + main.slice(launchStart, main.indexOf('    stage.classList.toggle', launchStart)) + '})(launchConfig,localSlot)', ctx);
     ctx.PH.input.flush();
     const snapshotStart = main.indexOf('  function roomState(state)');
     const snapshot = main.slice(snapshotStart, main.indexOf('    const now = performance.now();', snapshotStart)) + '\n}';

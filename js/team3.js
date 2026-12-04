@@ -207,7 +207,18 @@
     A.sfx(sound);
     check(receiving == null ? 1 - G.off : receiving, text);
   }
-  function score(p, pts, kind, name) {
+  function freeThrowStart(p) {
+    clearPick(); clearDishes();
+    T.pass = T.passQueue = T.request = T.lastPass = T.missedPass = T.handoff = T.giveGo = T.shootCall = T.dbl = T.manualRoll = T.board = T.cover = T.show = T.orgSee = T.shotBy = null;
+    G.teamAsk = G.poss = G.clearOk = G.clearPing = null;
+    if (T.control?.tm === p.tm) takeControl(p);
+  }
+  function freeThrowEnd(p, winner) {
+    T.next = 1 - p.tm;
+    T.board = null;
+    if (winner >= 0) G.winner = winner;
+  }
+  function score(p, pts, kind, name, andOne) {
     const tm = p.tm;
     G.score[tm] += pts;
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
@@ -219,9 +230,12 @@
     }
     T.lastPass = null;
     const beat = T.replay && G.vopt.replay && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
-    G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
-    if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
-    A.banner(name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分', p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
+    if (!andOne) {
+      G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
+      if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
+    }
+    const title = andOne ? (pts === 3 ? '三加一' : '二加一') : name === '空接暴扣' || name === '空接上篮' ? name : pts === 3 ? '三分' : '两分';
+    A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
   // 助攻（NBA 记录习惯）：接球后几秒内开始出手（起跳 / 收球那一刻，不算球飞行时间）、出手前拍球次数有限、没有背身要位。
   // 接球直接突破得分算助攻，运球动作本身不取消助攻；持球拖太久、拍球太多或转入背身单打的不算。
@@ -289,14 +303,14 @@
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
     Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
-      pickup: gotBall, score,
+      pickup: gotBall, score, freeThrowStart, freeThrowEnd,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
       oob: (id) => lost(G.players[id], '球出界', G.players[id] ? 1 - G.players[id].tm : 1 - G.off)
     } });
     // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
     if (Array.isArray(o.opening) && o.opening.length === 2 && o.opening.every(n => Number.isInteger(n) && n >= 0 && n < G.target)) G.score = o.opening.slice();
     for (const st of G.stats) st.ast = 0;
-    G.fb = o.fb || 'simple'; G.travel = o.travel !== false;
+    G.fb = o.fb || 'simple'; G.travel = o.travel !== false; G.fouls = o.fouls !== false;
     G.focus = { cx: 0, cy: -10.5 };
     check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
@@ -1598,10 +1612,11 @@
   // 投篮后每队有一个主抢点的人。防守队另派一人卡最可能冲板的对手；
   // 进攻队另外两人留接应和回防空间，只有已在内线要位的球员才跟进短板。
   function reboundPlan() {
-    const b = G.ball;
-    if (G.phase !== 'live' || b.dead || !(b.state === 'shot' || b.state === 'loose' && b.wasShot)) return null;
+    const b = G.ball, lane = G.phase === 'ft' && G.ft?.lane;
+    if (!lane && (G.phase !== 'live' || b.dead) || !(b.state === 'shot' || b.state === 'loose' && b.wasShot)) return null;
     const spot = A.rebSpot(b), pivot = b.state === 'shot' ? hoop : b;
-    const old = T.board, off = G.off, offP = teams(off).filter((p) => !p.off), defP = teams(1 - off).filter((p) => !p.off);
+    const available = p => !p.off && (!lane || A.ftLane(p));
+    const old = T.board, off = G.off, offP = teams(off).filter(available), defP = teams(1 - off).filter(available);
     const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
     const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb);
     const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
@@ -1990,6 +2005,12 @@
           if (to) { clearPick(); T.handoff = { h: p, to, until: G.time + 4 }; A.float('手递手', to, '#9ef0ff', 2); }
         }
       }
+    }
+    if (G.phase === 'foul' || G.phase === 'ft') {
+      T.board = reboundPlan();
+      const o = G.players.map(p => p.ctrl === 'cpu' ? T.board && A.ftLane(p) ? reboundInput(p, dt) : A.zeroInp() : T.inputs[p.id] || A.zeroInp());
+      if (A.step(o, dt) && !G.replay) A.trackReplay();
+      return;
     }
     const h = holder(), owner = h || (G.phase === 'check' && G.chk ? G.players[G.chk.o] : null);
     if (G.ball.state === 'shot') T.shotBy = G.players[G.ball.lastTouch];   // 补篮也算最后出手的人

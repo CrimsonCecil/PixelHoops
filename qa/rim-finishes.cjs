@@ -1,0 +1,112 @@
+// 真实终结结算：空中被挡停、空位触筐、左右底线正手姿势、扣篮分档和录像。
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const root = path.join(__dirname, '..');
+const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => {} });
+ctx.window = ctx;
+for (const n of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'tape', 'team3']) {
+  let src = fs.readFileSync(path.join(root, 'js', n + '.js'), 'utf8');
+  if (n === 'game') src = src.replace('PH.game = {', 'PH.finQA = { updatePlayer, dunkTakeoff, laySide }; PH.game = {');
+  vm.runInContext(src, ctx, { filename: n + '.js' });
+}
+const { game: GM, T3, render: R, finQA: Q } = ctx.PH, G = GM.G, H = R.HOOP, dt = 1 / 60;
+const slots = (key) => ['fox', 'rip', 'turner', 'lamelo', key, 'jjj'].map((arch, i) => ({ arch, role: i === 4 ? 'human' : 'cpu' }));
+const v0 = () => GM.t5.zeroInp();
+function setup(key) {
+  T3.start({ slots: slots(key), local: 4, replay: false, target: 99 });
+  Object.assign(G, { off: 1, phase: 'live', chk: null, needClear: false, shotClock: 24 });
+  G.vopt.replay = false;
+  for (const p of G.players) Object.assign(p, { hasBall: p.id === 4, off: p.id !== 4, action: null, stun: 0, z: 0, vx: 0, vy: 0 });
+  const p = G.players[4];
+  Object.assign(G.ball, { state: 'held', holder: p.id, dead: false, noPick: 0 });
+  return p;
+}
+function dunk(kind, { stalled = false, side = 1, key = 'jgreen' } = {}) {
+  const p = setup(key);
+  const fwd = Math.atan2(1.1, -side * 2.42);
+  Object.assign(p, { x: side * 2.42, y: H.y - 1.126, face: fwd, vx: -side * 5.5, vy: 2.5, speed: 6 });
+  Object.assign(G.ball, { x: p.x, y: p.y, z: 1.1 });
+  G.forceDunk = kind;
+  GM._dbg.startDunk(p, GM._dbg.finPlan(p), 'a2', 'side', -side);
+  const a = p.action;
+  Q.dunkTakeoff(p, a);
+  if (stalled) Object.assign(a, { stall: { x: p.x, y: p.y }, bodyPen: 0.3, esc: true });
+  GM.seed(17);
+  for (let i = 0; i < 100 && !G.lastShot; i++) {
+    G.time += dt; Q.updatePlayer(p, v0(), dt);
+  }
+  assert(G.lastShot, '扣篮完成结算');
+  return { shot: { ...G.lastShot }, ball: { ...G.ball }, score: G.score[1], a, F: G.fx };
+}
+for (const side of [-1, 1]) {
+  const r = dunk('one', { stalled: true, side });
+  assert.equal(r.shot.made, false);
+  assert.equal(r.shot.prob, 0);
+  assert.match(r.shot.reason, /没够到篮筐/);
+  assert.equal(r.ball.slam, null);
+  assert.equal(r.score, 0);
+  assert.equal(r.F.rimImpact, undefined);
+  assert(Math.hypot(r.ball.x - H.x, r.ball.y - H.y) > 0.8, '球从真实手位落下');
+}
+for (const [variant, tier, key] of [['one', 1, 'jgreen'], ['tomahawk', 2, 'jgreen'], ['windmill', 2, 'carter']]) {
+  const v = dunk(variant, { key });
+  assert(v.shot.prob > 0.7, variant + ' 空位能触筐');
+  assert(v.shot.made && v.score === 2, variant + ' 正常得分');
+  assert(Math.hypot(v.ball.slam.x - H.x, v.ball.slam.y - H.y) <= 0.23);
+  if (!v.a.sigMove && !v.a.long) assert.equal(v.F.rimImpact.tier, tier);
+}
+console.log('PASS: 杰伦·格林左右空中挡停时不吸进；空位单手、战斧、卡特风车正常触筐得分。');
+
+for (const side of [-1, 1]) {
+  const p = setup('rip'), d = G.players[0];
+  Object.assign(p, { x: side * 2.75, y: H.y - 1.18, vx: -side * 4, vy: 2.1, speed: 4.5, face: Math.atan2(2.1, -side * 4) });
+  Object.assign(d, { x: side * 2.7, y: H.y - 1.62, off: false, action: null });
+  G.forceSty = 'glass';
+  GM.seed(99);
+  assert(GM._dbg.startFinish(p, v0(), 'lay'));
+  const a = p.action;
+  for (let i = 1; i < 48; i++) {
+    GM.seed(i * 7919);
+    a.hand = side;
+    Q.laySide(p, a, GM._dbg.finPlan(p), d, true);
+    assert.notEqual(a.lsv, 'rev', '底线正常换手不再用反手姿势');
+  }
+  d.off = true;
+  let seen = false;
+  for (let i = 0; i < 105 && !G.lastShot; i++) {
+    G.time += dt; Q.updatePlayer(p, v0(), dt);
+    if (!a.inSteps && a.t > a.ideal * 0.88) {
+      seen = true;
+      assert(Math.abs(p.pose.tilt) < 0.2 && Math.abs(p.pose.yaw) < 0.22, '出手时肩线收正');
+      const toward = Math.atan2(H.y - p.y, H.x - p.x);
+      assert(Math.cos(toward - p.face - p.pose.yaw) > Math.cos(0.65), '出手时身体面向篮筐');
+    }
+  }
+  assert(seen && G.lastShot?.who === p.id);
+}
+{
+  const p = setup('rip');
+  Object.assign(p, { x: 2.2, y: H.y - 0.37, vx: -4, vy: 0.5 });
+  assert(GM._dbg.startFinish(p, v0(), 'lay'));
+  assert.equal(p.action.v, 'reverse', '真正走反篮路线仍保留');
+}
+console.log('PASS: 左右底线正常上篮朝筐、换手不借用反手姿势；真反篮仍可触发。');
+
+let lastSpring = 0, lastNet = 0;
+for (const [name, tier] of [['单手扣篮', 1], ['空接暴扣', 2], ['隔人暴扣', 3]]) {
+  const p = setup('jgreen');
+  GM.t5.scoreBy(p.id, 2, 'dunk', name);
+  const F = G.fx, I = F.rimImpact;
+  assert.equal(I.tier, tier);
+  const deflect = ctx.PH.rimMotion(I);
+  assert(deflect.spring > lastSpring && deflect.net > lastNet);
+  lastSpring = deflect.spring; lastNet = deflect.net;
+  T3.tick(dt, {});
+  assert(G.tape.frames.some(f => f.rimImpact?.tier === tier), '录像收录篮筐回弹');
+  assert.equal(G.tape.frames[0].rimImpact.t, Math.round(I.t * 1000) / 1000);
+  T3.tick(dt, {});
+  assert(G.tape.frames[0].rimImpact.t < I.t, '保存的回弹时间不随现场继续推进');
+}
+console.log('PASS: 普通、强力、隔扣的回弹分档，并写入动态录像帧。');

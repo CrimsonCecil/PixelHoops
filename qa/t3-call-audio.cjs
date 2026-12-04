@@ -29,7 +29,7 @@ const manifest = JSON.parse(file('vo/manifest.json'));
 }
 
 let time = 0, freeRodman;
-const played = [], oscillators = [], ticks = new Map(), flush = () => new Promise(setImmediate);
+const played = [], decoded = [], oscillators = [], ticks = new Map(), flush = () => new Promise(setImmediate);
 const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
 const node = props => ({ ...props, connect(next) { return next; } });
 class AudioContext {
@@ -39,7 +39,7 @@ class AudioContext {
   createBiquadFilter() { return node({ Q: {}, frequency: param() }); }
   createOscillator() { return node({ frequency: param(), start() { oscillators.push(this); }, stop() {} }); }
   createBufferSource() { return node({ start() { if (this.buffer.data) played.push(this); }, stop() { this.stopped = true; this.onended?.(); } }); }
-  decodeAudioData(bytes, done) { done({ data: Buffer.from(bytes), duration: bytes.byteLength / 5000 }); }
+  decodeAudioData(bytes, done) { const data = Buffer.from(bytes); decoded.push(data); done({ data, duration: bytes.byteLength / 5000 }); }
 }
 const ctx = vm.createContext({ AudioContext, performance: { now: () => time },
   setTimeout(fn, ms) { ticks.set(fn, time + ms); return fn; }, clearTimeout(fn) { ticks.delete(fn); },
@@ -77,6 +77,10 @@ function wait(ms) {
     assert.deepEqual(played.at(-1).buffer.data, file('vo/' + pack.s).subarray(row.o * 120, (row.o + row.n) * 120), kind + ' 播的是实际球员的 MP3 切片');
   }
   assert.equal(played.length, 2); assert(played[0].stopped, '出掩护时可接替还没说完的来挡声');
+  next('call', 2); frame(); await flush();
+  assert.equal(oscillators.length, 1, '缺录要球不会盖过正在播放的句子');
+  assert(!played[1].stopped);
+  played[1].onended();
   G.players[1].arch = { key: 'rodman' };
   next('roll', 1); frame(); await flush();
   assert.equal(typeof freeRodman, 'function');
@@ -87,5 +91,28 @@ function wait(ms) {
   assert.equal(oscillators.length, 2, '对手听不到战术声');
   ctx.localSlot = 0; audio.setCall(false); next('call', 2); frame();
   assert.equal(oscillators.length, 2, '要球喊声设置仍可关闭');
-  console.log('PASS: real 3V3 hands-up requests, one generic cue, character MP3 slices, replacement, bounded decode fallback and team / mute guards.');
+  audio.setCall(true); G.players[1].arch = { key: 'lebron' };
+  const pack = manifest.voices.lebron.court, row = pack.lines.roll;
+  const roll = file('vo/' + pack.s).subarray(row.o * 120, (row.o + row.n) * 120);
+  await audio.warmPickVoices(['lebron']);
+  assert(decoded.some(b => b.equals(roll)), '开球前解码真实的顺下录音');
+  assert.equal(played.length, 2, '预解码不发声');
+  assert(audio.vo('curry', 'taunt', 'pri')); await flush();
+  const chatter = played.at(-1), earlierDecoded = decoded.length;
+  assert.notEqual(chatter, played[1]);
+  audio.vo('curry', 'dom', 'q');
+  next('roll', 1); frame(); frame(); await flush();
+  assert.equal(played.length, 4);
+  assert.deepEqual(played.at(-1).buffer.data, roll, '赛中闲话占用时，詹姆斯仍实际说出顺下台词');
+  assert.equal(decoded.length, earlierDecoded, '临场直接使用已经预解码的录音');
+  assert(chatter.stopped && !ticks.size && oscillators.length === 2, '接替闲话并取消已排队的回应，声音不叠播');
+  assert.equal(audio.vo('curry', 'taunt', 'pri'), null, '稍后的赛中闲话不能截断战术短句');
+  const talking = played.at(-1);
+  assert(audio.vo('curry', 'foulShot', 'pri')); await flush();
+  const foul = played.at(-1);
+  assert.notEqual(foul, talking);
+  assert(talking.stopped, '犯规语音还能接替场上喊话');
+  next('pop', 1); frame(); await flush();
+  assert.equal(played.at(-1), foul); assert(!foul.stopped, '未播完的犯规语音不会被战术短句截断');
+  console.log('PASS: real 3V3 requests, warm recorded clips, priority over chatter, foul priority, one cold fallback, and team / mute guards.');
 })().catch(err => { console.error(err); process.exitCode = 1; });
