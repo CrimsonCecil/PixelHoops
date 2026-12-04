@@ -1197,6 +1197,10 @@
     ['fxT3Slow', 'pace', '高光重档 慢动作', 0.95, 0, 3, 0.05, '秒'],
     ['fxT3Sh', 'pace', '高光重档 震屏', 11, 0, 30, 0.5, '像素'],
     ['fxT3Fl', 'pace', '高光重档 闪白', 0.3, 0, 1, 0.01, '强度'],
+    ['fxBodyLay', 'pace', '对抗镜头 硬上幅度', 4, 0, 10, 0.5, '像素：扛过贴身防守继续上篮时的镜头位移'],
+    ['fxBodyDunk', 'pace', '对抗镜头 硬扣幅度', 6, 0, 10, 0.5, '像素：硬扣撞到身体时的镜头位移；入筐反馈单独处理'],
+    ['fxBodyTurn', 'pace', '对抗镜头 低位转身幅度', 3, 0, 10, 0.5, '像素：低位转身实际顶开防守人时的镜头位移'],
+    ['fxBodyTime', 'pace', '对抗镜头 回稳时间', 0.17, 0, 0.35, 0.01, '秒：撞上时偏移再回稳的现实时间；0 = 沿用普通震屏'],
     ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.32, 0, 1.5, 0.01, '秒：绝杀球入筐前多久开始慢放'],
     ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1, 0, 3, 0.05, '秒'],
     ['celSig3', 'pace', '招牌庆祝 三分触发概率', 0.6, 0, 1, 0.05, '概率：有招牌庆祝的球星投进三分时做招牌动作；2+1、3+1、绝杀必出'],
@@ -2196,7 +2200,7 @@
   }
 
   // ---------- 特效 ----------
-  function fxReset() { G.fx = { shake: 0, flash: 0, flashCol: '#ffffff', cheer: 0, led: null, hit: 0, board: 0, slow: 0, slowC: 0, shatter: 0, parts: [], rings: [], confetti: [], scoreFx: null }; }
+  function fxReset() { G.fx = { shake: 0, contactCam: null, flash: 0, flashCol: '#ffffff', cheer: 0, led: null, hit: 0, board: 0, slow: 0, slowC: 0, shatter: 0, parts: [], rings: [], confetti: [], scoreFx: null }; }
   fxReset();
   let particleSink = null;
   function addPart(p) { const P = G.fx.parts; if (P.length > 260) P.shift(); P.push(p); }
@@ -2246,12 +2250,25 @@
   }
   function led(text, col, dur) { G.fx.led = { text: text, col: col, t: 0, dur: dur || 2.2 }; }
   function shake(v) { G.fx.shake = Math.max(G.fx.shake, v); }
+  const bodyTurn = (a) => a?.type === 'move' && (a.kind === 'postspin' || a.kind === 'postdrop');
+  function contactCam(p, q, a, dx, dy, scale = 1) {
+    if (!a || a.contactCam || !p.hasBall || G.phase !== 'live' || G.mode === 'demo' || G.tips || G.replay || K.fxBodyTime <= 0) return false;
+    const kind = bodyTurn(a) ? 'turn' : a.type;
+    const px = (kind === 'turn' ? K.fxBodyTurn : kind === 'dunk' ? K.fxBodyDunk : kind === 'layup' ? K.fxBodyLay : 0) * scale;
+    const l = Math.hypot(dx, dy);
+    if (!(px > 0 && l > 0.001)) return false;
+    a.contactCam = true;
+    G.fx.contactCam = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2, z: (p.z + q.z) / 2 + 0.85,
+      dx: dx / l, dy: dy / l, px, t: 0, T: K.fxBodyTime, kind };
+    return true;
+  }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   function fxUpdate(dt) {
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
+    if (F.contactCam && (F.contactCam.t += dt) >= F.contactCam.T) F.contactCam = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
     for (let i = F.rings.length - 1; i >= 0; i--) { const r = F.rings[i]; r.t += dt; if (r.t > r.T) F.rings.splice(i, 1); }
@@ -3456,7 +3473,8 @@
       knock(o, px / pl2, py / pl2, 2.4 + 2.2 * Math.min(adv, 1.2), big ? 0.8 : 0.4, big ? 'fall' : 'off');
       braceBody(f, o, -nx, -ny, sp, adv, 'pose');
       if (!dk && !bodyProtected(f)) a.bump = Math.max(a.bump || 0, 0.12);
-      impactFx(mxp, myp, powOf(f) > 1.3, I, f, o); float('顶开', f, '#ffd24a', 1);
+      const cam = contactCam(f, o, a, px, py, big ? 1 : 0.88);
+      impactFx(mxp, myp, powOf(f) > 1.3, I, f, o, cam); float('顶开', f, '#ffd24a', 1);
       bodyCost(f, I * 0.6, false); bodyCost(o, I, true);
       return;
     }
@@ -3464,6 +3482,7 @@
     // 略去重复的撞退或挤偏，起跳后仍有出手干扰、盖帽和犯规判定。
     if (adv > -0.25 ? bodyProtected(f) || bodyProtected(o) : !guardBodyLoss(f)) return;
     bodyCost(f, I, adv < -0.25); bodyCost(o, I * 0.7, false);
+    const prevShake = G.fx.shake;
     impactFx(mxp, myp, Math.min(powOf(f), powOf(o)) > 1.3, I * 0.8, f, o);
     if (adv > -0.25) {
       // 被挡：互相顶一下；扣篮改上篮，上篮路线被挤偏、干扰加大
@@ -3473,7 +3492,11 @@
       if (dk && !air) {
         // V4.3 扣篮被挡改上篮：保留按键（不再强制点按 / 固定很晚出手），投篮条照常走；改不成上篮就继续扣、吃对抗惩罚，不再直接取消
         f.vx *= 0.5; f.vy *= 0.5;
-        if (hardDunk(f, o, a, 0)) { a.bodyPen = Math.max(a.bodyPen || 0, 0.12); float('硬扣', f, '#ffd24a', 1); }   // 对抗占优：扛着人继续扣
+        if (hardDunk(f, o, a, 0)) {
+          a.bodyPen = Math.max(a.bodyPen || 0, 0.12);
+          if (contactCam(f, o, a, px, py, 0.85)) G.fx.shake = prevShake;
+          float('硬扣', f, '#ffd24a', 1);
+        }   // 对抗占优：扛着人继续扣
         else if (d2l(f, a, 0.3)) float('改上篮', f, '#f6efe0', 1);
         else { a.bodyPen = Math.max(a.bodyPen || 0, 0.3); float('被挡', f, '#ff6b5e', 1); }
       } else if (dk) {
@@ -3482,7 +3505,13 @@
       }
       else {
         a.bump = Math.max(a.bump || 0, 0.3);
-        if (air) { f.vx *= 0.35; f.vy *= 0.35; if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully')) && rnd() < 0.7) cvSet(f, a, 'bump'); }   // V4.3 空中被撞：力量好的人硬挤出手
+        if (air) {
+          f.vx *= 0.35; f.vy *= 0.35;
+          if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully')) && rnd() < 0.7) {
+            cvSet(f, a, 'bump');
+            if (contactCam(f, o, a, -nx, -ny, 0.8)) G.fx.shake = prevShake;
+          }
+        }   // 空中被挤偏，仍能继续硬上。
         else for (let i = a.si; i < a.wp.length; i++) { const w = a.wp[i]; w.x -= (-my / ml) * side * 0.35; w.y -= (mx / ml) * side * 0.35; }
       }
       return;
@@ -3493,10 +3522,21 @@
     if (!air && !dk) {
       a.bump = Math.max(a.bump || 0, 0.55);
       for (let i = a.si; i < a.wp.length; i++) { const w = a.wp[i]; w.x -= nx * 0.3; w.y -= ny * 0.3; }
-      if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully'))) cvSet(f, a, 'bump');
+      if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully'))) {
+        cvSet(f, a, 'bump');
+        if (contactCam(f, o, a, -nx, -ny, 0.8)) G.fx.shake = prevShake;
+      }
       float('被挡下', f, '#ff6b5e', 1);
     }
-    else if (!air) { f.vx *= 0.3; f.vy *= 0.3; if (hardDunk(f, o, a, 0.15)) { a.bodyPen = Math.max(a.bodyPen || 0, 0.25); float('硬扣', f, '#ffd24a', 1); } else if (d2l(f, a, 0.55)) float('被挡下 改上篮', f, '#ff6b5e', 1); else { a.bodyPen = Math.max(a.bodyPen || 0, 0.5); float('被挡下', f, '#ff6b5e', 1); } }
+    else if (!air) {
+      f.vx *= 0.3; f.vy *= 0.3;
+      if (hardDunk(f, o, a, 0.15)) {
+        a.bodyPen = Math.max(a.bodyPen || 0, 0.25);
+        if (contactCam(f, o, a, -nx, -ny, 0.85)) G.fx.shake = prevShake;
+        float('硬扣', f, '#ffd24a', 1);
+      } else if (d2l(f, a, 0.55)) float('被挡下 改上篮', f, '#ff6b5e', 1);
+      else { a.bodyPen = Math.max(a.bodyPen || 0, 0.5); float('被挡下', f, '#ff6b5e', 1); }
+    }
     else if (dk && d2lAir(f, a, 0.55)) float('被挡下 空中改上篮', f, '#ff6b5e', 1);
     else if (dk) { a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0) }; a.bodyPen = 0.5; float('被挡下', f, '#ff6b5e', 1); }
     else { a.bump = Math.max(a.bump || 0, 0.55); f.vx = -nx * 0.8; f.vy = -ny * 0.8; float('被挡下', f, '#ff6b5e', 1); }
@@ -3522,10 +3562,11 @@
     if (a.cv === 'bump') { a.cvDx = -kx; a.cvDy = -ky; a.cvK = Math.max(a.cvK || 0, 0.5 + 0.5 * ex); }
     f.vx *= fall ? 0.92 : 0.8; f.vy *= fall ? 0.92 : 0.8;
     const mxp = (f.x + o.x) / 2, myp = (f.y + o.y) / 2, mz = Math.max(0.4, f.z + 0.9), I = clamp(1 + ex, 1, 2) * Math.max(powOf(f), powOf(o));
-    impactFx(mxp, myp, true, I, f, o); bodyCost(f, I * 0.4, false); bodyCost(o, I, true); tkAdd(f, fall ? 8 : 4); tkAdd(o, fall ? -6 : -2);
+    const cam = contactCam(f, o, a, kx, ky, fall ? 1.05 : 0.9);
+    impactFx(mxp, myp, true, I, f, o, cam); bodyCost(f, I * 0.4, false); bodyCost(o, I, true); tkAdd(f, fall ? 8 : 4); tkAdd(o, fall ? -6 : -2);
     G.thruMk = { t: G.time, x: mxp, y: myp, z: mz, off: G.off, pid: f.id, did: o.id, k: tk };
     float(fall ? '顶翻' : '顶退', f, '#ffb02a', 1);
-    hype(fall ? 2 : 1, f, { x: o.x, y: o.y, z: 0.6, col: '#ff8a2a', cols: ['#ff8a2a', '#ffffff', '#ffe14a'], led: fall ? 'RUN THROUGH  顶翻' : 'BULLY  顶退', hs: fall ? 22 : 40 });
+    hype(fall ? 2 : 1, f, { x: o.x, y: o.y, z: 0.6, col: '#ff8a2a', cols: ['#ff8a2a', '#ffffff', '#ffe14a'], led: fall ? 'RUN THROUGH  顶翻' : 'BULLY  顶退', hs: fall ? 22 : 40, noShake: cam });
     if (fall) vic(o, 'dropped', 1.2);
   }
   // V4.2 5V5：身体对抗的双方都是电脑控制的无球队员（掩护、卡位、跑位碰撞、篮板卡位等）时，震屏 / 顿帧乘 t5_shakeOff（默认 0 = 不震）；有人类控制的球员或持球人参与时保持原值。1V1 不变
@@ -3535,9 +3576,9 @@
     for (const x of [p, q]) if (x && !x.off && (x.ctrl !== 'cpu' || x.hasBall)) { C.keep++; return 1; }
     C.off++; const TV = PH.T5 && PH.T5.TV; return TV && TV.t5_shakeOff != null ? TV.t5_shakeOff : 0;
   }
-  function impactFx(x, y, big, I, p, q) {
+  function impactFx(x, y, big, I, p, q, noShake = false) {
     const k = p || q ? shK(p, q) : 1;
-    if (k > 0) { shake(clamp(I * I * 5, 1, 11) * k); if (I > 1.3) G.fx.hit = Math.max(G.fx.hit, clamp(0.05 * I, 0.05, 0.11) * k); }
+    if (k > 0) { if (!noShake) shake(clamp(I * I * 5, 1, 11) * k); if (I > 1.3) G.fx.hit = Math.max(G.fx.hit, clamp(0.05 * I, 0.05, 0.11) * k); }
     burst(x, y, 0.15, 4 + Math.round(I * 8), ['#d8cbb0', '#ffffff', '#b8a888'], 1.5 + I * 1.8, 0.35, 8, big ? 1.4 : 1);
     burst(x, y, 1.2, 2 + Math.round(I * 4), ['#ffffff', '#ffe14a'], 2.5, 0.22, 2);
     sfx(big ? 'bump2' : 'bump');
@@ -3901,7 +3942,7 @@
   function hype(tier, pl, o) {
     const T = TIER[tier], F = G.fx, col = o.col || '#ffd24a', cols = o.cols || [col, '#ffffff'];
     if (T.hit) F.hit = Math.max(F.hit, T.hit); if (T.slow) F.slow = Math.max(F.slow, T.slow);
-    if (T.sh) shake(T.sh); if (T.fl) flash(tier >= 3 ? '#ffffff' : col, T.fl); if (pl && tier >= 1) pl.flash = 0.15 + 0.08 * tier;
+    if (T.sh && !o.noShake) shake(T.sh); if (T.fl) flash(tier >= 3 ? '#ffffff' : col, T.fl); if (pl && tier >= 1) pl.flash = 0.15 + 0.08 * tier;
     if (T.ring) { F.rings.push({ x: o.x, y: o.y, z: o.z, t: 0, T: 0.4 + 0.05 * tier, col: col, R: 1.4 + 0.5 * tier }); if (T.ring > 1) F.rings.push({ x: o.x, y: o.y, z: o.z, t: -0.1, T: 0.5, col: '#ffffff', R: 1.0 + 0.4 * tier }); }
     burst(o.x, o.y, o.z, T.n, cols, 2.5 + 1.2 * tier, 0.4 + 0.1 * tier, 6, tier >= 2 ? 1.2 : 1);
     if (o.led && tier >= 1) led(o.led, col, 1.6 + 0.5 * tier);
@@ -4649,7 +4690,7 @@
     if (afterAnkle) { hs += 25; tier = Math.max(tier, 2); ledT = 'ANKLE BREAKER  晃倒  +' + pts; pl.ankleT = 0; }
     if (clutch) { hs += 15; tier = Math.max(tier, 2); ledT = 'CLUTCH  关键球  +' + pts; }
     if (win) { hs += 20; tier = buzzer ? 3 : 2; ledT = buzzer ? 'GAME WINNER  绝杀' : 'GAME POINT  致胜一击'; }
-    if (kind === 'dunk') { F.board = Math.max(F.board, tier >= 2 ? 0.9 : 0.6); shake(tier >= 2 ? 14 : 9); flash(tier >= 2 ? '#ffffff' : '#ff8a2a', tier >= 2 ? 0.16 : 0.1); }
+    if (kind === 'dunk') { F.contactCam = null; F.board = Math.max(F.board, tier >= 2 ? 0.9 : 0.6); shake(tier >= 2 ? 14 : 9); flash(tier >= 2 ? '#ffffff' : '#ff8a2a', tier >= 2 ? 0.16 : 0.1); }
     hype(tier, pl, { x: hx, y: hy, z: hz - (kind === 'dunk' ? 0 : 0.3), col: kind === 'dunk' ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: kind === 'dunk' ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
     triggerScoreFx(pl, pts, kind, tier);
     if (tier === 0) sfx('cheerSoft');
@@ -4681,7 +4722,7 @@
     const hot = G.streak[id] >= K.hcHotN, pa = pl.action, andOne = G.mode === 't3' && !!(attempt ?? pa)?.shootingFoul;
     const special = kind === 'dunk' && (/隔人|长距离|^长 · /.test(name || '') || (pa && pa.type === 'dunk' && (pa.v === 'windmill' || pa.v === '360' || pa.v === 'cock' || pa.v === 'cradle' || pa.v === 'scissor' || pa.v === 'pump' || pa.long)));
     const tier = kind === 'dunk' ? (special ? 2 : 1) : pts === 3 ? 1 : 0, col = kind === 'dunk' ? '#ff8a2a' : pts === 3 ? '#ffd24a' : pl.team.css;
-    if (kind === 'dunk') { G.fx.board = Math.max(G.fx.board, special ? 0.9 : 0.6); shake(special ? 14 : 9); flash(special ? '#ffffff' : '#ff8a2a', special ? 0.15 : 0.09); }
+    if (kind === 'dunk') { G.fx.contactCam = null; G.fx.board = Math.max(G.fx.board, special ? 0.9 : 0.6); shake(special ? 14 : 9); flash(special ? '#ffffff' : '#ff8a2a', special ? 0.15 : 0.09); }
     burst(HOOP.x, HOOP.y, HOOP.z - 0.2, 8 + 8 * tier, [col, '#ffffff'], 2.5 + tier, 0.5, 6);
     triggerScoreFx(pl, pts, kind, tier);
     if (tier >= 1) { G.fx.cheer = Math.max(G.fx.cheer, 1.5 + tier); sfx(tier >= 2 ? 'cheer2' : 'cheer'); led(kind === 'dunk' ? 'SLAM DUNK  ' + (name || '暴扣') + '  +2' : '3 POINTS  三分  +3', col, 2); }
@@ -6104,7 +6145,10 @@
         const fall = PS.dream && adv > 0.35 && rnd() < 0.3;
         knock(df, ux, uy, f, 0.38 + 0.2 * clamp(adv, 0, 1), fall ? 'fall' : 'off');
         if (!fall) braceBody(pl, df, -ux, -uy, f * 0.55, Math.max(0, adv * K.bdLog), 'pose');
-        float('撞开', df, '#ffb02a', 1); bodyCost(df, 0.9, true); bodyCost(pl, 0.4); sfx('bump'); shake(1.2 * shK(pl, df)); tkAdd(pl, 4);
+        float('撞开', df, '#ffb02a', 1); bodyCost(df, 0.9, true); bodyCost(pl, 0.4); sfx('bump');
+        const k = shK(pl, df);
+        if (!contactCam(pl, df, pl.action, ux, uy, k * (fall ? 1.1 : 1))) shake(1.2 * k);
+        tkAdd(pl, 4);
       }
     }
     // 背身转身过人判定：没晃住也没撞开时，按脚步/速度差/吨位再判一次能不能转过防守人的髋部；力量差一些的人也有机会
@@ -9224,14 +9268,16 @@
           // 明显占优：撞开，输的一方明显后退
           knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, 'off'); win.vx -= nx * sgn * vn * K.bdK2W; win.vy -= ny * sgn * vn * K.bdK2W;
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'run');
-          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(win) > 1.3, I, a, c);
+          const cam = bodyTurn(win.action) && contactCam(win, los, win.action, nx * sgn, ny * sgn, 0.9);
+          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(win) > 1.3, I, a, c, cam);
         } else {
           // 完全压制：撞倒在地
           if (win === hd && los === df && mv === hd && charge(hd, df, hd.action)) return;
           knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'crush');
-          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, true, I * 1.2, a, c);
-          if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
+          const cam = bodyTurn(win.action) && contactCam(win, los, win.action, nx * sgn, ny * sgn, 1.1);
+          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, true, I * 1.2, a, c, cam);
+          if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒', noShake: cam });
         }
         if (A >= K.bdT1) guardBodyLoss(los);
         // 上篮收球途中被撞：轻的终结者被撞偏、干扰加大；重的终结者扛着人起跳
@@ -10122,6 +10168,10 @@
     fxT3Hit: ['高光重档 顿帧时长', '越大重档高光画面冻结越久；秒'],
     fxT3Slow: ['高光重档 慢动作时长', '越大重档高光慢放越久；秒'],
     fxT3Sh: ['高光重档 震屏幅度', '越大重档高光画面抖动越强；像素'],
+    fxBodyLay: ['对抗镜头 硬上幅度', '越大扛着贴防上篮时镜头偏移越明显；像素，0 = 沿用普通震屏'],
+    fxBodyDunk: ['对抗镜头 硬扣幅度', '越大硬扣身体接触时镜头偏移越明显；像素，0 = 沿用普通震屏'],
+    fxBodyTurn: ['对抗镜头 低位转身幅度', '越大低位转身撞开防守人时镜头偏移越明显；像素，0 = 沿用普通震屏'],
+    fxBodyTime: ['对抗镜头 回稳时间', '越大碰撞后镜头回稳越慢；现实秒数，0 = 沿用普通震屏'],
     fxT3Fl: ['高光重档 闪白强度', '越大重档高光闪白越亮；透明度'],
     fxWinSlowT: ['绝杀 慢放提前量', '越大绝杀球越早在入筐前开始慢放；秒'],
     fxWinSlow: ['绝杀 慢动作时长', '越大绝杀球慢放持续越久；秒'],

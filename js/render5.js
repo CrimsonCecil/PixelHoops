@@ -264,7 +264,9 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx;
-    if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    const project = (x, y, z) => R.proj(d * y, -d * x, z);
+    const shifted = !RPL.on && !PH.tapeView?.open && R.drawContactShift(Gm, project);
+    if (!shifted && F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
     const first = drawFloor(T);
     const bk = buildBack(T), bxo = Math.round(-((cam.x + 20) * 18) % (bk.width - W));
     ctx.drawImage(bk, bxo < 0 ? bxo : -bxo, first - bk.height + 2);
@@ -288,7 +290,7 @@
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
-    drawParticles(F.parts, (x, y, z) => R.proj(d * y, -d * x, z), 1);
+    drawParticles(F.parts, project, 1);
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue; const u = r.t / r.T, c = R.proj(d * r.y, -d * r.x, r.z); if (c.d < 1) continue;
       const rad = (0.25 + r.R * (1 - (1 - u) * (1 - u))) * c.s * 0.5, n = Math.max(16, Math.round(rad * 0.9)); ctx.fillStyle = r.col;
@@ -481,7 +483,9 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx;
-    if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    const project = (x, y, z) => R.proj(U(x, y), V(x, y), z);
+    const shifted = !RPL.on && !PH.tapeView?.open && R.drawContactShift(Gm, project);
+    if (!shifted && F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
     const first = drawFloor2k(T, ph);
     // 看台：铺满地板最远一行以上的区域（俯角更平以后看台占画面上方近一半），底边一条深色挡墙
     const bk = buildBack(T), span = bk.width - W, bxo = Math.round(((((ph / (Math.PI * 2)) * span * 2 + pose.cu * 14) % span) + span) % span), CH = 116;
@@ -520,7 +524,7 @@
       else drawRim(e.s, 'front');
     }
     if (ghost) drawGhost(ghost, T, cs, sn);
-    drawParticles(F.parts, (x, y, z) => R.proj(U(x, y), V(x, y), z), 1.2);
+    drawParticles(F.parts, project, 1.2);
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue; const u = r.t / r.T, c = R.proj(U(r.x, r.y), V(r.x, r.y), r.z); if (c.d < 1.2) continue;
       const rad = (0.25 + r.R * (1 - (1 - u) * (1 - u))) * c.s * 0.5, n = Math.max(16, Math.round(rad * 0.9)); ctx.fillStyle = r.col;
