@@ -7056,7 +7056,10 @@
         else if (a.tap && a.t >= a.ideal) rel(hum && a.tapAt != null ? error(a.tapAt) : 0.72);
         else if (a.rearm && a.t >= a.ideal) rel(K.d2lE);
         else if (landing || a.t >= a.ideal + (a.V.floater ? 0.14 : U)) rel(1);
-      } else if (pl.z <= 0) pl.action = null;
+      } else if (pl.z <= 0) {
+        if (a.v === 'reverse') pl.reverseLandAt = G.time;
+        pl.action = null;
+      }
     } else if (a.type === 'dunk') {
       if (a.inSteps) { stepUpdate(pl, a, inp, dt); return; }
       const u = clamp(a.t / (a.T * 0.8), 0, 1), e = u * u * (3 - 2 * u);
@@ -7815,8 +7818,11 @@
     else if (a && a.type === 'dunk' && a.v === 'reverse' && a.t > a.T * 0.3) tf = hA + Math.PI;
     else if (a && a.type === 'dunk' && a.v === '360' && !a.inSteps) { tf = hA + a.spD * Math.PI * 2 * sm(clamp(a.t / (a.T * 0.75), 0, 1)); snap = true; }
     else if (a && a.type === 'layup' && a.v === 'reverse' && !a.inSteps) {
-      a.reverseTurn = reverseLayTurn(pl, a);
-      tf = hA + (a.reverseSide || 1) * Math.PI * a.reverseTurn;
+      // 球离手后的惯性仍可能带人过筐；收势沿用出手时的肩线和朝向，不补播一个迟到的反篮。
+      if (!a.released) {
+        a.reverseTurn = reverseLayTurn(pl, a);
+        tf = hA + (a.reverseSide || 1) * Math.PI * a.reverseTurn;
+      }
     }
     else if (a && a.inSteps && a.v === 'spin' && a.si >= 1 && a.wp[a.si]) { tf = hA + a.spD * Math.PI * 2 * sm(clamp(a.st / a.wp[a.si].T, 0, 1)); snap = true; }
     else if (a && a.inSteps && a.v === 'euro' && pl.speed > 1) tf = Math.atan2(pl.vy, pl.vx) * 0.5 + hA * 0.5;
@@ -7884,7 +7890,13 @@
       const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
       pl.face += clamp(d, -step * ease, step * ease);
     }
-    else { let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl)); pl.face += df * Math.min(1, dt * tr); }
+    else {
+      let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
+      const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
+      // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
+      const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
+      pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+    }
     // 动画
     let an;
     if (G.phase === 'over') an = G.winner === (G.mode === 't3' ? TM(pl) : pl.id) ? 'win' : 'lose';

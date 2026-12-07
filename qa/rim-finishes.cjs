@@ -8,7 +8,7 @@ const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => 
 ctx.window = ctx;
 for (const n of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'tape', 'team3']) {
   let src = fs.readFileSync(path.join(root, 'js', n + '.js'), 'utf8');
-  if (n === 'game') src = src.replace('PH.game = {', 'PH.finQA = { updatePlayer, dunkTakeoff, d2l, laySide }; PH.game = {');
+  if (n === 'game') src = src.replace('PH.game = {', 'PH.finQA = { updatePlayer, updateBall, dunkTakeoff, d2l, laySide }; PH.game = {');
   vm.runInContext(src, ctx, { filename: n + '.js' });
 }
 const { game: GM, T3, render: R, finQA: Q } = ctx.PH, G = GM.G, H = R.HOOP, dt = 1 / 60;
@@ -124,12 +124,41 @@ function sameSideReverse(side, stalled) {
   assert(a.released && G.ball.state === 'shot' && sameSideT > 4 && (p.x - H.x) * side > 0.35, '在篮筐同侧完成空中出手');
   assert(maxError < 0.85 && errorAtRelease < 0.65, '同侧没有绕过篮筐，不应转身背筐出手：' + Math.round(errorAtRelease * 180 / Math.PI) + '°');
 }
+function lastKumingaLayup(side) {
+  const p = setup('kuminga');
+  p.ctrl = 'cpu';
+  // 17:26 (2)，录像 2:03 的末攻：库明加收球前的位置、速度与体力，另测左右镜像。
+  Object.assign(p, { x: side * 4.038, y: 11.836, vx: -side * 2.566, vy: 2.014, speed: Math.hypot(2.566, 2.014),
+    face: side > 0 ? 2.523 : Math.PI - 2.523, stam: 97.62 });
+  Object.assign(G.ball, { x: side * 3.684, y: 12.481, z: 1.066 });
+  GM.seed(23);
+  assert(GM._dbg.startFinish(p, v0(), 'lay') && p.action.v === 'reverse');
+  const a = p.action, angle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+  let releaseFace, driftedAcross = false, landed = false;
+  for (let i = 0; i < 100 && p.action === a; i++) {
+    const fromFace = p.face;
+    G.time += dt; Q.updatePlayer(p, v0(), dt); Q.updateBall(dt);
+    if (!a.released) continue;
+    if (releaseFace == null) {
+      releaseFace = p.face;
+      const toward = Math.atan2(H.y - p.y, H.x - p.x);
+      assert((p.x - H.x) * side > 0 && p.z > 0, '仍在篮筐同侧就已出手');
+      assert(Math.abs(angle(p.face + p.pose.yaw - toward)) < 0.65, '离手时肩线仍对着篮筐');
+    }
+    if (p.action === a) {
+      assert(Math.abs(angle(p.face - releaseFace)) < 0.08, '离手后过筐的惯性不能翻转身体');
+      if ((p.x - H.x) * side < -0.2 && p.z > 0) driftedAcross = true;
+      if (p.z <= 0) landed = true;
+    } else assert(Math.abs(angle(p.face - fromFace)) < 0.3, '落地接回无球移动时不甩身');
+  }
+  assert(driftedAcross && landed && !p.action, '覆盖离手、过筐、落地和正常收招');
+}
 for (const tune of cfg ? [{}, cfg] : [{}]) {
   ctx.PH.TUNE.load(tune);
-  for (const side of [-1, 1]) { sameSideReverse(side, false); sameSideReverse(side, true); }
+  for (const side of [-1, 1]) { sameSideReverse(side, false); sameSideReverse(side, true); lastKumingaLayup(side); }
 }
 ctx.PH.TUNE.load({});
-console.log('PASS: 希罗录像站位及镜像，空中受阻和远底线同侧都面筐出手。');
+console.log('PASS: 希罗、库明加的录像站位及镜像，同侧面筐出手，离手后即使漂过篮筐也不补翻身。');
 
 for (const side of [-1, 1]) {
   const p = setup('kuminga');
