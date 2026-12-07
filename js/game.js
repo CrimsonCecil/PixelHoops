@@ -276,6 +276,7 @@
     ['uuBack', 'drib', '上下步 后撤距离', 1.15, 0.2, 3, 0.05, '米'],
     ['uuSide', 'drib', '上下步 横移距离', 1.25, 0.2, 3, 0.05, '米'],
     ['rsHold', 'drib', '右摇杆 长推投篮阈值', 0.2, 0.1, 0.4, 0.01, '秒：推杆立即运球，持续长推转投篮；上下步接出手，回中松手定时；突破终结仍按住计时'],
+    ['poExitT', 'drib', '背打 松键选边宽限', 0.10, 0, 0.20, 0.01, '越大松开背打键后越有时间从中立位置向侧面推左摇杆转身；秒。提前选边立即转，0 仅认松键那一帧。'],
     ['rsFin', 'drib', '右摇杆 终结长推时间', 0.15, 0, 0.4, 0.01, '秒：上篮 / 扣篮距离内朝筐跑动时，右摇杆要推住这么久才出上篮 / 扣篮 / 抛投，没推够就松开 = 运球动作；0 = 非正前推杆立即终结，正前仍须推住长推阈值'],
     ['rsCancel', 'drib', '右摇杆 接招取消点', 0, 0, 1, 0.01, '动作进度：新推杆或换方向接招；0立即取消，1沿用原连招窗口；不影响B键运球'],
     ['mvDead', 'drib', '换招 基础死区', 0.3, 0, 1, 0.01, '动作进度：别的运球招式最早到这一进度才能打断当前招（右摇杆和B键都算）；投篮按急停干拔规则（控球/徽章）'],
@@ -7829,7 +7830,9 @@
     if (!rs.post) return inp;
     if (pl.action && pl.action.postButton || raw.a1 && !rs.postShot) rs.postButton = true;
     if (rs.postButton) return Object.assign({}, raw, { a3: !!(raw.dribble || raw.hesi), dx: 0, dy: 0, rsHold: false, rsFlick: false });
-    if (!pl.hasBall || G.phase !== 'live' || G.ball.dead || pl.stun > 0 || rs.postPad && !inp.rsPad || !inp.post && !rs.postShot) rs.postCancelled = true;
+    // 右杆已经回中：即便同帧松开 LT，已起步的短拨也要走完。杆还推着便先松 LT 才是取消。
+    const flickEnded = !raw.rs && !raw.dribble && !raw.hesi && !pl.rsGesture && rs.move && pl.action === rs.move;
+    if (!pl.hasBall || G.phase !== 'live' || G.ball.dead || pl.stun > 0 || rs.postPad && !inp.rsPad || !inp.post && !rs.postShot && !flickEnded) rs.postCancelled = true;
     if (!rs.move && !rs.postShot && pl.stam <= ST.act) rs.postCancelled = true;
     if (rs.postCancelled) {
       if (pl.action === rs.move) { pl.action = null; pl.postMove = null; }
@@ -7943,6 +7946,8 @@
   }
   function updatePlayer(pl, inp, dt) {
     pl.idleFacing = false;
+    const postExit = pl.postExitUntil;
+    if (postExit) pl.postExitUntil = 0;   // 只在持球、空闲且左杆仍在中立位的下一拍续留。
     if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
     if (pl.stunK === 'passBump' && (!liveCarrier(pl) || pl.stun <= 0)) pl.stunK = 'off';
     if (pl.off) { pl.bodyBrace = null; pl.anim = 'idle'; pl.stance = false; return; }
@@ -8061,7 +8066,16 @@
         if (!inp.post) pl.postFaceLock = false;
         pl.post = !!inp.post && !pl.postFaceLock;
         if (pl.post && !was) { float('背打', pl, '#f6efe0'); }
-        if (was && !pl.post && q.l > 0.3 && Math.abs(q.lat) > 0.5 && can) startMove(pl, inp, 'postspin');
+        if (!pl.post && !inp.post && can && (was || postExit && G.time <= postExit + 1e-8)) {
+          if (pl.ctrl === 'cpu') {
+            if (was && q.l > 0.3 && Math.abs(q.lat) > 0.5) startMove(pl, inp, 'postspin');
+          } else if (liveCarrier(pl) && pl.z <= 0.05 && !inp.a1 && !inp.a2 && !inp.a3 && !inp.rs && !inp.pass && !inp.shootPress) {
+            const left = inDir(pl, inp);
+            if (left.l > 0.3) {
+              if (Math.abs(left.lat) > 0.5) startMove(pl, { ...inp, dx: 0, dy: 0 }, 'postspin');
+            } else if (!pl.dribDead && K.poExitT > 0) pl.postExitUntil = was ? G.time + K.poExitT : postExit;
+          }
+        }
       }
     } else if (!pl.hasBall || frozen || pl.stun > 0) { pl.post = false; if (!pl.hasBall) { pl.postMove = null; pl.postFaceLock = false; } }
     if (!pl.hasBall || frozen || G.ball.dead || pl.stun > 0 || !pl.post && !(pl.action && (pl.action.postFake || pl.action.postOrigin && !pl.action.released)) && !(rs && rs.post && !rs.postShot && !rs.postCancelled)) pl.postFakeCount = 0;
@@ -8284,6 +8298,7 @@
       if (Math.hypot(P.x - pl.x, P.y - pl.y) > 0.35) tf = Math.atan2(P.y - pl.y, P.x - pl.x);
     }
     else if (pl.post) tf = hA + Math.PI;
+    else if (pl.postExitUntil) tf = pl.face;   // 左杆还在回中：留住靠打的朝向，选边后才绕肩，不先面框再反拧。
     else if (!a && pl.hasBall && pl.gather && !moving && pl.pose.passHands?.secured) tf = pl.face;   // 接稳站住时不在钉住的双脚上自动拧向另一端。
     else if (pl.hasBall) tf = pl.speed > 1.2 ? Math.atan2(pl.vy, pl.vx) : hA;
     else if (idleYaw != null) tf = idleYaw;
@@ -8339,7 +8354,7 @@
     else if (celOn()) an = pl.id === G.cel.id ? 'cel' : 'hurt';
     else if (pl.hasBall && pl.landT && G.time < landEnd(pl) + 0.05 && pl.speed < 2) an = 'land';
     else if (G.phase === 'dead' && G.lastScorer === pl.id && G.phaseT < 1.3 && G.mode !== 'train') an = 'win';
-    else if (pl.post) an = 'post';
+    else if (pl.post || pl.postExitUntil) an = 'post';
     else if (pl.box) an = 'box';
     else if (!pl.hasBall && opp.hasBall && (pl.stance || Math.hypot(opp.x - pl.x, opp.y - pl.y) < 3.2 && pl.speed < 5.4)) an = 'def';
     else if (pl.speed > 0.9) an = 'run';

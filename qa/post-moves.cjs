@@ -353,7 +353,7 @@ for (const [kind, bite] of [['postshim', false], ['postface', true]]) {
   dbg.startShot(p, zero()); assert.equal(p.action.v, 'set');
 }
 for (const [x, y, expected] of [[1, 0, 'cross'], [0, -1, 'stepback']]) {
-  const { p, d } = fixture(); p.post = false; p.speed = 2; p.arch = { ...p.arch, key: 'qa' }; d.off = true;
+  const { p, d } = fixture(); p.post = false; p.speed = 2; p.hand = -1; p.arch = { ...p.arch, key: 'qa' }; d.off = true; // 跑动时拨向反手才是普通体前，拨向持球手是挂球。
   step(p, { a3: true, dx: x, dy: y }); assert.equal(p.action.kind, expected);
 }
 console.log('PASS post guards: no ball, stun, dead play, no stamina, failed/expired follow-up; non-post cross and stepback unchanged');
