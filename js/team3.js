@@ -2431,6 +2431,7 @@
     if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
     else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
     const current = holder();
+    if (T.shootCall && (T.shootCall.h !== current || G.time >= T.shootCall.until)) T.shootCall = null;
     T.board = reboundPlan();
     if (T.board) { T.dbl = null; T.shootCall = null; }
     if (G.phase === 'live') pickTick(current);

@@ -35,12 +35,14 @@ const field = (S, cover = false) => {
 }
 {
   const S = withBall(); field(S, true);
+  S.T.shootCall = { h:S.G.players[0], until:S.G.time + 1 };
   S.T3.tick(S.dt, {});
   assert.equal(S.events.length, 1);
   assert(S.events[0].candidates.every(c => c[0] !== 'shot'));
   assert.equal(S.events[0].choice, 'pass');
   assert.equal(S.T.pass?.from, S.p);
   assert(!S.p.action, '防守封住跳投，传球是唯一执行的动作');
+  assert.equal(S.T.shootCall, null, '换了持球人后旧的叫投不继续生效');
 }
 {
   const secs = (iq, close) => {
