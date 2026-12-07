@@ -5320,6 +5320,13 @@
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
   const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
+  function reverseLayTurn(pl, a) {
+    if (!a?.reverseSide || a.inSteps) return 0;
+    // 从起跳侧接近筐心才打开肩线，过到另一侧才做完整反手；被挤离篮下也不能触发翻身。
+    const across = (HOOP.x - pl.x) * a.reverseSide;
+    const near = 1 - sm(clamp((Math.abs(pl.y - HOOP.y) - 0.65) / 0.5, 0, 1));
+    return near * sm(clamp((across + 0.24) / 0.68, 0, 1));
+  }
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
     pickCv(pl, a);   // V4.3 被封堵：能力强的人随机出上篮变体
@@ -5327,7 +5334,10 @@
     if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     if (v === 'floater') { const h = hoopDir(pl); pl.vx = h.x * 2.4; pl.vy = h.y * 2.4; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
     if (v === 'power' || v === 'hop') { const h = hoopDir(pl), dd = Math.max(0, distHoop(pl) - 0.7); pl.vx = h.x * dd / 0.5; pl.vy = h.y * dd / 0.5; pl.vz = 5.3; pl.z = 0.01; sfx('jump'); return; }
-    if (v === 'reverse') { tx = HOOP.x - (pl.x >= HOOP.x ? 1 : -1) * 0.5; ty = HOOP.y - 0.2; }
+    if (v === 'reverse') {
+      a.reverseSide = pl.x >= HOOP.x ? 1 : -1;
+      tx = HOOP.x - a.reverseSide * 0.5; ty = HOOP.y - 0.2;
+    }
     else if (v === 'back') { tx = HOOP.x + backSide(pl) * 0.55; ty = HOOP.y - 0.1; }
     else {
       const dl = Math.hypot(pl.x - HOOP.x, pl.y - HOOP.y) || 1;
@@ -7046,7 +7056,10 @@
         else if (a.tap && a.t >= a.ideal) rel(hum && a.tapAt != null ? error(a.tapAt) : 0.72);
         else if (a.rearm && a.t >= a.ideal) rel(K.d2lE);
         else if (landing || a.t >= a.ideal + (a.V.floater ? 0.14 : U)) rel(1);
-      } else if (pl.z <= 0) pl.action = null;
+      } else if (pl.z <= 0) {
+        if (a.v === 'reverse') pl.reverseLandAt = G.time;
+        pl.action = null;
+      }
     } else if (a.type === 'dunk') {
       if (a.inSteps) { stepUpdate(pl, a, inp, dt); return; }
       const u = clamp(a.t / (a.T * 0.8), 0, 1), e = u * u * (3 - 2 * u);
@@ -7804,7 +7817,13 @@
     else if (a && a.type === 'shot' && a.V.post) { const u = sm(clamp(a.t / a.ideal, 0, 1)); tf = a.v === 'spinfade' ? hA + a.postSide * (a.stride ? 0.5 : Math.PI * (1 - u) + 0.5 * u) : a.v === 'postfront' ? hA - a.postSide * (a.stride ? 0 : Math.PI * (1 - u)) : a.v === 'postfade1' ? hA + a.postSide * 0.65 : a.v === 'shimshot' ? hA + a.postSide * 0.65 * Math.sin(Math.PI * clamp(a.t / a.jT, 0, 1)) : hA; snap = true; }
     else if (a && a.type === 'dunk' && a.v === 'reverse' && a.t > a.T * 0.3) tf = hA + Math.PI;
     else if (a && a.type === 'dunk' && a.v === '360' && !a.inSteps) { tf = hA + a.spD * Math.PI * 2 * sm(clamp(a.t / (a.T * 0.75), 0, 1)); snap = true; }
-    else if (a && a.type === 'layup' && a.v === 'reverse' && !a.inSteps && a.t > 0.12) tf = hA + Math.PI;
+    else if (a && a.type === 'layup' && a.v === 'reverse' && !a.inSteps) {
+      // 球离手后的惯性仍可能带人过筐；收势沿用出手时的肩线和朝向，不补播一个迟到的反篮。
+      if (!a.released) {
+        a.reverseTurn = reverseLayTurn(pl, a);
+        tf = hA + (a.reverseSide || 1) * Math.PI * a.reverseTurn;
+      }
+    }
     else if (a && a.inSteps && a.v === 'spin' && a.si >= 1 && a.wp[a.si]) { tf = hA + a.spD * Math.PI * 2 * sm(clamp(a.st / a.wp[a.si].T, 0, 1)); snap = true; }
     else if (a && a.inSteps && a.v === 'euro' && pl.speed > 1) tf = Math.atan2(pl.vy, pl.vx) * 0.5 + hA * 0.5;
     else if (plainLay(a) && !a.inSteps) {
@@ -7871,7 +7890,13 @@
       const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
       pl.face += clamp(d, -step * ease, step * ease);
     }
-    else { let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2; const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl)); pl.face += df * Math.min(1, dt * tr); }
+    else {
+      let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
+      const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
+      // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
+      const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
+      pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+    }
     // 动画
     let an;
     if (G.phase === 'over') an = G.winner === (G.mode === 't3' ? TM(pl) : pl.id) ? 'win' : 'lose';
@@ -8170,15 +8195,24 @@
       const v = a ? a.v : 'normal', rel = a && a.released, M = a && a.hand < 0 ? (o) => set(mir(o)) : set;
       const flow = a && !a.cv && (v === 'euro' || (v === 'normal' && (SCOOP_STYLES.has(a.sty) || a.sty === 'glass')));
       const clutch = a && a.clutchT != null;
+      const reverse = v === 'reverse' ? a.reverseTurn || 0 : 0;
       if (v === 'floater') M({ lean: 0.06, lA: 0.3, lB: 0.7, rA: 0.6, rB: 0.9, aRp: rel ? 2.7 : 2.3, aRe: rel ? 0.15 : 0.8, aRq: 0.05, aLp: 0.9, aLe: 0.9 });
       else if (clutch) M(clutchPose(a));
       else if (v === 'power') set({ lean: 0.04, lA: 0.45, lB: 0.85, rA: 0.45, rB: 0.85, lS: 0.12, rS: 0.12, aRp: rel ? 2.85 : 2.6, aRe: rel ? 0.1 : 0.4, aRq: 0.1, aLp: rel ? 2.3 : 2.5, aLe: 0.4, aLq: 0.1 });
       else if (a && a.sigMove === 'ginobili') M(kf(LKF[a.sty], rel ? 1 : clamp(a.t / a.ideal, 0, 1)));
       else if (flow) M(layFlow(a));
+      else if (v === 'reverse' && reverse < 1) {
+        const u = rel ? 1 : clamp(a.t / K.layTi, 0, 1), o = kf(LKF.tip, u);
+        if (reverse > 0) {
+          const r = kf(LKF.reverse, u);
+          for (const k in r) o[k] = lerp(o[k] ?? T[k] ?? 0, r[k], reverse);
+        }
+        M(o);
+      }
       else { const fr = LKF[a ? a.sty : 'tip'] || LKF.tip; M(kf(fr, rel ? 1 : clamp((a ? a.t : 1) / K.layTi, 0, 1))); }
       // 出手 IK：出手那一下，持球手伸向篮筐
-      if (a && !flow && !clutch && !a.inSteps && v !== 'floater' && v !== 'reverse') {
-        const w = 0.85 * (a.t < K.layTi ? clamp((a.t - (K.layTi - 0.15)) / 0.15, 0, 1) : clamp(1 - (a.t - K.layTi) / 0.25, 0, 1));
+      if (a && !flow && !clutch && !a.inSteps && v !== 'floater' && reverse < 1) {
+        const w = (1 - reverse) * 0.85 * (a.t < K.layTi ? clamp((a.t - (K.layTi - 0.15)) / 0.15, 0, 1) : clamp(1 - (a.t - K.layTi) / 0.25, 0, 1));
         if (w > 0) { const Hh = pl.h / 1.95, fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = HOOP.x - pl.x, dy = HOOP.y - 0.1 - pl.y, T2 = Object.assign({}, T), sd = a.hand < 0 ? -1 : 1;
           armTo(T2, sd, (dx * fy - dy * fx) / Hh, (dx * fx + dy * fy) / Hh, (HOOP.z + 0.25 - pl.z) / Hh, Hh);
           for (const k of sd > 0 ? ['aRp', 'aRq', 'aRe'] : ['aLp', 'aLq', 'aLe']) T[k] = lerp(T[k], T2[k], w); }
