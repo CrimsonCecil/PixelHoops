@@ -1048,7 +1048,7 @@
   // ---------- V4.3 被封堵的上篮变体（layup action 上 a.cv；1V1 / 5V5 共用 gait.post） ----------
   // 字段（input_buffer_builder 约定）：a.t 空中时钟（起跳清零）；a.cvT 变体起点；a.cvR 计划出手（hang 已含 a.cvD）；
   //   a.relT 实际出手；a.hand 最终出手手（左手球员 = -1，整套镜像）；a.side 出手侧；
-  //   bump：a.cvDx/cvDy 指向防守人、a.cvK 强度；dunk2lay：a.cvTr 过渡时长
+  //   bump：a.cvDx/cvDy 指向防守人、a.cvK 强度
   // 只改姿势：起跳高度、滞空、球位、命中都在 game.js
   const CVP = (function () {
     const cl = (v, a, b) => Math.max(a, Math.min(b, v)), lp = (a, b, u) => a + (b - a) * u, sm = (u) => { u = cl(u, 0, 1); return u * u * (3 - 2 * u); };
@@ -1104,8 +1104,8 @@
         setA(T, s, { p: lp(2.0, 3.4, k2), q: lp(0.25, 0.6, k2), e: lp(1.0, 0.25, k2) + (rel ? 0.45 * pr : 0) }, w);
         setA(T, -s, { p: 1.45, q: 1.2, e: 1.2 }, w);
       } else if (v === 'dunk2lay') {
-        // 扣篮被挡改上篮：先双手把球举过头（扣篮）→ cvTr 内收回到胸前、上身后缩躲开 → 单手轻放 / 挑进
-        const tr = a.cvTr || 0.15, c = sm((t - t0 - 0.04) / tr), k3 = sm((u - 0.55) / 0.45);
+        // 收回胸前再单手挑起；用剩余出手时间缩放动作，空中改得晚也能伸手。
+        const c = sm((u - 0.08) / 0.47), k3 = sm((u - 0.55) / 0.45);
         Object.assign(o, { lean: lp(lp(0.2, -0.28, c), -0.05, k3), tilt: lp(0, 0.28 * s, c), yaw: lp(0, -0.35 * s, c), bob: 0 });
         legs(o, s, lp(1.1, 0.9, c), lp(0.9, 1.3, c), lp(0.6, 0.45, c), lp(0.7, 1.15, c));
         const dk = { p: 3.0, q: 0.15, e: 0.25 }, pull = arm(s, s * 0.14, 0.32, 1.32), lay = { p: 2.6, q: 0.35, e: 0.18 };
@@ -1772,6 +1772,32 @@
     return copies;
   }
 
+  // 只用靠镜头一侧的球员精灵遮挡球面采样点；沿用像素填充，不从画布读回。
+  function ballOcclusionPaint(ball, J, ox, oy, s) {
+    if (!ball || ball.mask === 31) return sctx;
+    const bx = ball.x + 0.5 - ox, by = ball.y + 0.5 - oy, d = Math.max(1, Math.round(ball.r * 0.55));
+    let l = Infinity, r = -Infinity, t = Infinity, b = -Infinity;
+    for (const k in J) { const p = J[k]; l = Math.min(l, p.x); r = Math.max(r, p.x); t = Math.min(t, p.y); b = Math.max(b, p.y); }
+    const pad = 0.6 * s + d + 2;
+    if (bx < l - pad || bx > r + pad || by < t - pad || by > b + pad || bx < 0 || bx >= SZ || by < 0 || by >= SZ) return sctx;
+    const sample = (x, y, w, h) => {
+      const x1 = x + w, y1 = y + h, cx = bx >= x && bx < x1, cy = by >= y && by < y1;
+      return (cx && cy ? 1 : 0) | (cy && bx - d >= x && bx - d < x1 ? 2 : 0) | (cy && bx + d >= x && bx + d < x1 ? 4 : 0)
+        | (cx && by - d >= y && by - d < y1 ? 8 : 0) | (cx && by + d >= y && by + d < y1 ? 16 : 0);
+    };
+    let clip = 31, path = 0;
+    const clips = [];
+    return {
+      set fillStyle(col) { sctx.fillStyle = col; },
+      fillRect(x, y, w, h) { sctx.fillRect(x, y, w, h); if (ball.mask !== 31) ball.mask |= sample(x, y, w, h) & clip; },
+      save() { sctx.save(); clips.push(clip); },
+      restore() { sctx.restore(); clip = clips.pop(); },
+      beginPath() { sctx.beginPath(); path = 0; },
+      rect(x, y, w, h) { sctx.rect(x, y, w, h); path |= sample(x, y, w, h); },
+      clip() { sctx.clip(); clip &= path; },
+    };
+  }
+
   function drawPlayer(pl, opts) {
     const k = visualRig(pl), J = {};
     const base = proj(pl.x, pl.y, 0);
@@ -1835,17 +1861,18 @@
         if (segs[i].c === C.jersey && !segs[i].hidden) { lastJersey = segs[i]; break; }
       }
     }
+    const paint = ballOcclusionPaint(opts?.ball, J, ox, oy, s);
     for (const g of segs) {
       if (g.head) {
-        drawHead(sctx, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
+        drawHead(paint, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
         for (let y = top; y <= bottom; y++) {
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
-          sctx.fillStyle = C.jersey[0]; sctx.fillRect(x, y, width, 1);
-          sctx.fillStyle = C.jersey[1]; sctx.fillRect(x, y, Math.max(1, width - 1), 1);
+          paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
+          paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
             for (const u of PINSTRIPES) sctx.fillRect(x + Math.round(u * (width - 2)), y, 1, 1);
@@ -1862,7 +1889,7 @@
       } else if (g.hidden) {
         continue;
       } else {
-        brush(sctx, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
+        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
           const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
           brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
@@ -1952,26 +1979,66 @@
     return { k: k, head: proj(k.head[0], k.head[1], k.head[2]) };
   }
 
+  function ballTrace(b, p, r) {
+    const pass = b.state === 'pass';
+    if ((!pass && b.state !== 'loose') || b.dead || b.under || b.slam) return;
+    const vx = b.vx || 0, vy = b.vy || 0;
+    if (Math.hypot(vx, vy) < (pass ? 4.5 : 6)) return;
+    const q = proj(b.x - vx * 0.045, b.y - vy * 0.045, b.z);
+    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy), n = Math.min(18, Math.round(len), r * 3 + 3);
+    if (q.d < 1 || n <= r + 2) return;
+    ctx.save(); ctx.fillStyle = '#ffd498';
+    for (let i = n; i > r; i--) {
+      ctx.globalAlpha = 0.72 * (1 - (i - r - 1) / (n - r));
+      const w = i <= r + 3 ? 2 : 1;
+      ctx.fillRect(Math.round(p.x - dx * i / len), Math.round(p.y - dy * i / len), w, w);
+    }
+    ctx.restore();
+  }
+
   function drawBall(b) {
-    const p = proj(b.x, b.y, b.z), r = Math.max(2, Math.round(BALL_R * p.s));
+    const p = proj(b.x, b.y, b.z), r = Math.max(3, Math.round(BALL_R * p.s));
     const cx = Math.round(p.x), cy = Math.round(p.y);
     const cue = PH.game && PH.game.pokeCue && PH.game.pokeCue();
     const gold = cue && cue.gold;
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
-    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : '#15101f');
+    if (!gold && p.d > 1) ballTrace(b, p, r);
+    ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
+    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#ffd8a5');
     ellipse(ctx, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
-    ellipse(ctx, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ee7f30');
+    ellipse(ctx, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
     ctx.fillStyle = gold ? '#916014' : '#7a3212';
     const off = Math.round(Math.sin(b.spin) * r * 0.6);
     ctx.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
     ctx.fillRect(cx - r + 1, cy + Math.round(Math.cos(b.spin * 0.7) * r * 0.4), r * 2 - 1, 1);
-    ctx.fillStyle = gold ? '#fff5b5' : '#ffc890'; ctx.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
+    ctx.fillStyle = gold ? '#fff5b5' : '#ffe8c5'; ctx.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
     if (gold) {
       const phase = PH.game.G.time * Math.PI * 2 * PH.game.K.stlPokeHz, hx = cx + Math.sin(phase) * r * 0.45, hy = cy - r * 0.35;
       ctx.save(); ctx.globalAlpha = cue.glow; ctx.fillStyle = '#ffffff';
       ctx.fillRect(Math.round(hx) - 1, Math.round(hy), 3, 1); ctx.fillRect(Math.round(hx), Math.round(hy) - 1, 1, 3);
       ctx.restore();
     }
+    if (!b.under && !b.slam && b.state !== 'dead' && p.d > 1 && cx >= 0 && cx < W && cy >= 0 && cy < H)
+      return { x: cx, y: cy, r, gold, mask: 0 };
+  }
+
+  function drawBallLocator(ball) {
+    if (!(ball?.mask & 1)) return;
+    // 球心及其周围至少三点被挡才标记，掠过一条胳膊时仍显示本体。
+    const edges = ball.mask >> 1, rest = edges & (edges - 1);
+    if (!(rest & (rest - 1))) return;
+    const { x, y, r, gold } = ball, d = Math.max(5, Math.min(9, r + 2)), len = d >= 7 ? 4 : 3;
+    const corners = (col, a) => {
+      ctx.fillStyle = col;
+      for (const dx of [-d, d]) for (const dy of [-d, d]) {
+        const sx = x + dx, sy = y + dy;
+        ctx.fillRect(sx - (dx > 0 ? len - 1 : 0) - a, sy - a, len + a * 2, 1 + a * 2);
+        ctx.fillRect(sx - a, sy - (dy > 0 ? len - 1 : 0) - a, 1 + a * 2, len + a * 2);
+      }
+    };
+    corners('#211626', 1); corners(gold ? '#ffe58a' : '#ffe8c5', 0);
+    ctx.fillStyle = '#211626'; ctx.fillRect(x - 2, y - 2, 4, 4);
+    ctx.fillStyle = gold ? '#ffd34e' : '#ffad59'; ctx.fillRect(x - 1, y - 1, 2, 2);
   }
 
   // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
@@ -2795,7 +2862,7 @@
     const foeTeam = ownTeam == null ? null : 1 - ownTeam;
     const interceptSnap = latestInterceptSnap(F.parts);
     const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
-    // 运球（没在做动作）时球总画在持球人身前，背对镜头时也不会被身体挡住
+    // 勾手时保留出手手相对球员的层次，其余情况按球的实际深度排序。
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
     // 按离镜头的远近从远到近画（有水平转角时沿镜头朝向算远近）
     const dk = (x, y) => x * cam.sa + y * cam.ca;
@@ -2804,18 +2871,20 @@
     for (const p of G.players) if (!p.off) items.push({ y: dk(p.x, p.y), t: 'pl', p: p });
     items.sort((a, c) => c.y - a.y);
     const heads = [];
+    let ball;
     for (const it of items) {
       if (it.t === 'rim') { ctx.translate(bsx, bsy); drawRim(G.net, F.rim, hoopFx); ctx.translate(-bsx, -bsy); }
-      else if (it.t === 'ball') drawBall(b);
+      else if (it.t === 'ball') ball = drawBall(b);
       else {
         const p = it.p;
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (dim) ctx.restore();
       }
     }
+    drawBallLocator(ball);
     drawTuneLabs(G);
     if (teamTags && !replay && !PH.tapeView?.open && !G.intro && G.phase === 'live' && G.vopt?.arrow !== false) {
       const me = G.players.find(p => p.ring && !p.off);
@@ -2891,7 +2960,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawBallLocator, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {

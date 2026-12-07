@@ -5095,7 +5095,7 @@
   }
   // 生成脚步路点：wp = [{x,y,T,z,lead}]，lead: 'L' / 'R' / 'B'(双脚)
   const backSide = (pl) => Math.abs(pl.x - HOOP.x) > 0.15 ? (pl.x >= HOOP.x ? 1 : -1) : (pl.hand > 0 ? -1 : 1);
-  function buildSteps(pl, a, P, kind, eS) {
+  function buildSteps(pl, a, P, kind, eS, lineGather) {
     const h = P.h, lx = -h.y, ly = h.x, wp = [];
     let x = pl.x, y = pl.y;
     const push = (nx, ny, T, z, lead) => { nx = clamp(nx, -8.4, 8.4); ny = clamp(ny, -0.8, 14.6); if (lead !== 'B' && z > 0.05) z = Math.max(z, 0.05 + 0.06 * Math.hypot(nx - x, ny - y)); wp.push({ fx: x, fy: y, x: nx, y: ny, T: T, z: z, lead: lead }); x = nx; y = ny; };
@@ -5127,7 +5127,8 @@
       if (s2 > 0.05) push(x + ux * s2, y + uy * s2, sT(s2), 0.09, ft);
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y);
     };
-    if (kind === 'reverse') { toward(HOOP.x + (pl.x >= HOOP.x ? 1 : -1) * 0.55, HOOP.y - 0.55, 0.6 * clamp(P.tko, K.layTgtA + 0.7 * P.run + 0.3 * pl.r.lay, K.layTgtB + 0.9 * pl.r.lay + 0.6 * P.run) * K.layK); return wp; }
+    // 先沿底线收到篮筐同侧，起跳时只有反篮才穿向另一侧。
+    if (kind === 'reverse' || lineGather) { toward(HOOP.x + (pl.x >= HOOP.x ? 1 : -1) * 0.55, HOOP.y - 0.55, 0.6 * clamp(P.tko, K.layTgtA + 0.7 * P.run + 0.3 * pl.r.lay, K.layTgtB + 0.9 * pl.r.lay + 0.6 * P.run) * K.layK); return wp; }
     if (kind === 'back') { toward(HOOP.x + backSide(pl) * 1.15, HOOP.y + 0.05, 0.6 * clamp(P.tko, K.layTgtA + 0.7 * P.run + 0.3 * pl.r.lay, K.layTgtB + 0.9 * pl.r.lay + 0.6 * P.run) * K.layK); return wp; }
     // 起跳点：上篮离筐约 1.5~2.1 米（跑得越快越远），扣篮按扣篮距离；离得近就少走步，不碎步
     // V3.6：最后一步离筐更远（跑扣 / 滑翔），离筐已经很近就收球直接起，不再硬走步
@@ -5182,16 +5183,22 @@
     a.v = 'spin'; a.sty = 'spin'; a.V = LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.spD = os; a.meter.label = a.V.name;
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
-  const plainLay = (a) => a?.lineFinish && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
+  const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
     pickCv(pl, a);   // V4.3 被封堵：能力强的人随机出上篮变体
-    if (plainLay(a)) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
+    const sameSide = plainLay(a);
+    if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     if (v === 'floater') { const h = hoopDir(pl); pl.vx = h.x * 2.4; pl.vy = h.y * 2.4; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
     if (v === 'power' || v === 'hop') { const h = hoopDir(pl), dd = Math.max(0, distHoop(pl) - 0.7); pl.vx = h.x * dd / 0.5; pl.vy = h.y * dd / 0.5; pl.vz = 5.3; pl.z = 0.01; sfx('jump'); return; }
     if (v === 'reverse') { tx = HOOP.x - (pl.x >= HOOP.x ? 1 : -1) * 0.5; ty = HOOP.y - 0.2; }
     else if (v === 'back') { tx = HOOP.x + backSide(pl) * 0.55; ty = HOOP.y - 0.1; }
-    else { const dl = Math.hypot(pl.x - HOOP.x, pl.y - HOOP.y) || 1, rk = clamp(0.75 + (dl - 2.2) * 0.35, 0.75, 1.25); tx = HOOP.x + (pl.x - HOOP.x) / dl * rk * (plainLay(a) ? 1 : 0.6); ty = HOOP.y - (HOOP.y - pl.y) / dl * rk; }
+    else {
+      const dl = Math.hypot(pl.x - HOOP.x, pl.y - HOOP.y) || 1;
+      const rk = clamp(0.75 + (dl - 2.2) * 0.35, 0.75, 1.25), r = sameSide ? Math.min(dl, rk) : rk;
+      tx = HOOP.x + (pl.x - HOOP.x) / dl * r * (sameSide ? 1 : 0.6);
+      ty = HOOP.y + (pl.y - HOOP.y) / dl * r;
+    }
     let vx = (tx - pl.x) / 0.46, vy = (ty - pl.y) / 0.46; const l = Math.hypot(vx, vy);
     const vMax = 7.5 * Math.max(1, K.layMax / 3, K.layTgtB / 2.8);   // 起跳距离调远时空中水平速度上限跟着放大（默认 7.5）
     if (l > vMax) { vx *= vMax / l; vy *= vMax / l; }
@@ -5222,7 +5229,7 @@
     a.side = side; a.lsv = lsv; a.farLsv = lsv === 'far'; a.hand = side;
     if (a.v !== 'reverse') { const M = LSV[lsv]; a.V = Object.assign({}, a.V, { name: M.name, blk: a.V.blk * M.blk, p: a.V.p * (lsv === 'far' ? 1 : M.p), c: a.V.c * M.c }); }
   }
-  // want: 'lay' | 'floater' | 'auto'(终结键：能扣就扣)
+  // want: 'lay' | 'floater' | 'auto'(终结键：能扣就扣) | 'dunk2lay'(已被挡，沿现有路线补救)
   // fast：加速 + 朝筐 + 投篮键（5V5 是 RT + X）发起的终结——按下当帧就判定：能扣就跑扣，否则立刻上篮（不再排队等跑到扣篮起跳点），上篮方式按站位 / 能力随机挑
   function startFinish(pl, inp, want, btn, fast, aerial) {
     const P = finPlan(pl, 0, aerial), q = inDir(pl, inp, want === 'stick'), df = OP(pl);
@@ -5232,6 +5239,7 @@
     if (want === 'auto' && !fast && pl.ctrl !== 'cpu' && !pl.finQ && P.reach > 0 && pl.stam > ST.dunk && P.fv > 0.8 && P.tko > P.reach && P.tko < P.reach + 4) { pl.finQ = { want: want, btn: btn || 'a2', t: 1.1 }; return false; }
     let v;
     const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.8;
+    const fromDunk = want === 'dunk2lay';
     let eS = 0;
     if (want === 'stick') {
       // 右摇杆 / L+方向（以篮筐为前）：前=上篮，左右=跳步，斜后=欧洲步（最后一步落在推的那一侧），正后=抛投
@@ -5247,7 +5255,7 @@
     else if (want === 'floater' || (!P.lay && P.flo)) v = 'floater';
     else if (!P.lay) { if (pl.ctrl !== 'cpu' && !pl.finQ && P.fv > 1.5 && P.tko < 7) { pl.finQ = { want: want, btn: btn || 'a1', t: 1.0, fast: !!fast }; return false; } if (pl.ctrl !== 'cpu' && !pl.finQ) float('太远', pl, '#ff6b5e', 1); return false; }
     else if (P.fv < 1.6 && P.d < 2.6) v = 'power';
-    else if (baseline) v = 'reverse';
+    else if (baseline && !fromDunk) v = 'reverse';
     else v = 'normal';
     if (!P.inside) { v = 'back'; eS = 0; }
     if (!canLay(pl, v) && v === 'floater' && !P.lay) { if (pl.ctrl !== 'cpu' && !pl.finQ) float('太远', pl, '#ff6b5e', 1); return false; }   // V3.9r 不会抛投又够不到上篮距离：不再从 4~5 米外双脚强起
@@ -5259,11 +5267,12 @@
       let sum = 0; for (const k in W) sum += W[k]; let x = rnd() * sum, pk = 'normal'; for (const k in W) if (W[k] > 0 && (x -= W[k]) < 0) { pk = k; break; }
       if (pk === 'euro') { v = 'euro'; eS = dlat >= 0 ? 1 : -1; } else if (pk === 'hop') { v = 'hop'; eS = dlat >= 0 ? -1 : 1; } else if (pk === 'floater') v = 'floater';
     }
-    if (pl.ctrl === 'cpu' && skOf(pl, 'ginobili') && canLay(pl, 'euro') && P.lay && P.d > 2 && v !== 'back' && rnd() < K.manuCpu) { v = 'euro'; eS = -1; }
+    if (!fromDunk && pl.ctrl === 'cpu' && skOf(pl, 'ginobili') && canLay(pl, 'euro') && P.lay && P.d > 2 && v !== 'back' && rnd() < K.manuCpu) { v = 'euro'; eS = -1; }
     if (want === 'auto' && pl.ctrl !== 'cpu' && pl.stam <= ST.dunk && pl.r.dunk >= 0.5) noGas(pl, '没体力 改上篮');
     else if (want === 'auto' && pl.ctrl !== 'cpu' && G.fb === 'detail') float(pl.r.dunk < 0.5 ? '扣篮能力不足，改为上篮' : pl.stam <= ST.dunk ? '体力不足，改为上篮' : v === 'floater' ? '起跳点太远，改为抛投' : '起跳点太远，改为上篮', pl, '#ffd24a');
     let sty = v;
-    if (v === 'normal') {
+    if (v === 'normal' && fromDunk) sty = 'tip';
+    else if (v === 'normal') {
       const dd = Math.hypot(df.x - pl.x, df.y - pl.y), h = P.h, front = df.off ? -1 : ((df.x - pl.x) * h.x + (df.y - pl.y) * h.y) / (dd || 1), ang = Math.atan2(Math.abs(pl.x - HOOP.x), Math.max(0.1, HOOP.y - pl.y));
       if (!df.off && front > 0.4 && dd < 2.4 && powOf(pl) > powOf(df) * 1.1 && pl.r.str >= 0.75) sty = 'strong';
       else if (!df.off && front > 0.3 && dd < 2.4 && reachOf(df) > reachOf(pl) + 0.06 && pl.r.lay >= 0.75) sty = 'scoop';
@@ -5287,7 +5296,7 @@
       a.V = Object.assign({}, LVR.euro, { name: pl.arch.skill.name }); eS = -1;
       fireSkill(pl);
     }
-    a.wp = buildSteps(pl, a, P, v, eS);
+    a.wp = buildSteps(pl, a, P, v, eS, fromDunk && baseline && v === 'normal');
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     { const S = gsk(pl, 'lay'); if (S && gTrig(pl, S, df)) { a.skill = S.id; G.ball.lastSk = { id: pl.id, sk: S.id }; } }
     const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, df, 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
@@ -5356,13 +5365,12 @@
   // 扣篮改上篮（被挡 / 起跳时判断扣不过去）：动作换成上篮，投篮条从这里开始照常走。扣篮键还按着 = 继续按住、松手判定；已经松开 = 再按一次再松开判定（a.rearm），一直不按就在出手点按 d2lE 自动出手
   function d2l(f, a, bump, now) {
     const btn = a.btn || 'a2', held = !a.rel; f.action = null;
-    const ok = startFinish(f, { mx: 0, my: 0, dx: 0, dy: 0 }, 'lay', btn, false, !!a.alley);
+    const ok = startFinish(f, { mx: 0, my: 0 }, 'dunk2lay', btn, false, !!a.alley);
     if (!ok || !f.action || f.action.type !== 'layup') { f.action = a; return false; }
     const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
     if (now) { na.wp.length = 0; layMeter(na); }
     if (!held && f.ctrl !== 'cpu') na.rearm = true;
     if (cvOk(f, true)) cvSet(f, na, 'dunk2lay'); else { na.cv = 'dunk2lay'; na.cvT = 0; na.cvR = na.ideal; na.lsv = ''; }
-    na.cvTr = 0.15;
     return true;
   }
   // 扣篮飞行途中被挡：上篮能力强的人在空中改成上篮，按当前高度接着下落出手
@@ -5375,7 +5383,8 @@
     na.inSteps = false; na.t = 0; na.cAir = true;
     if (f.ctrl !== 'cpu') na.rearm = true;   // 起跳后的松手不记在 a.rel：按住的会立刻清掉 rearm，松开的走 d2lE 兜底
     f.x = x; f.y = y; f.z = z; f.vz = vz; f.vx = h.x * Math.min(dd / left, 2.5); f.vy = h.y * Math.min(dd / left, 2.5);
-    na.ideal = clamp(Math.min(na.ideal, left - 0.08), 0.1, 0.6); layMeter(na);
+    if (plainLay(na)) na.layFace = Math.atan2(HOOP.y - y, HOOP.x - x);
+    na.cvR = na.ideal = clamp(Math.min(na.ideal, left - 0.08), 0.1, 0.6); layMeter(na);
     return true;
   }
 
@@ -5500,7 +5509,7 @@
     if (a.rearm && a.btn && btnHeld(pl, a, inp)) a.rearm = false;   // V4.3 扣篮改上篮后重新按下了：从这里开始按住 / 松手判定
     if (a.rearm) { /* 等重按 */ }
     else if (a.btn && !btnHeld(pl, a, inp)) { if (!a.tap && lmT != null && pl.ctrl !== 'cpu') { a.tapAt = lmT; a.tapV = a.meter.v; } a.tap = true; }   // V4.1 记下真实松手时刻（判定 / 指针都按它）
-    else if (a.btn && a.tap && a.type === 'layup' && a.si === 0 && a.v === 'normal' && a.wp.length && canLay(pl, 'spin')) spinLay(pl, a);
+    else if (a.btn && a.tap && a.type === 'layup' && a.si === 0 && a.v === 'normal' && a.cv !== 'dunk2lay' && a.wp.length && canLay(pl, 'spin')) spinLay(pl, a);
     const w = a.wp[a.si];
     if (!w) { if (a.type === 'dunk') dunkTakeoff(pl, a); else layJump(pl, a); return; }
     a.st += dt; a.t = 0;
@@ -9306,7 +9315,7 @@
     ghosts: p.ghosts && p.ghosts.length ? p.ghosts.map((g) => ({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, t: g.t })) : null }; }
   function recFrame() {
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
-    R.push({ t: G.time, p: G.players.map(snapP), b: { x: b.x, y: b.y, z: b.z, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
+    R.push({ t: G.time, p: G.players.map(snapP), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
       parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [], led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
       rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined });
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
