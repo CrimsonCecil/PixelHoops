@@ -68,7 +68,7 @@
     [/^(dunk|dkTgt|d2lE)/, 'fin', '扣篮'], [/^sd/, 'fin', '站扣'], [/^(sP|sRev|lv)/, 'fin', '上篮变体'], [/^cv/, 'fin', '被封堵变体'],
     [/^(lay|flo|runV|step|hopD|euro|gathT)/, 'fin', '脚步与起跳'], [/^aiLay$/, 'ai', '进攻决策'],
     [/^ctThru/, 'ct', '顶翻'], [/^(ct|df)/, 'ct', '封堵对抗'], [/^bdLay|^smBump$/, 'ct', '身体碰撞'], [/^bd/, 'ct', '身体碰撞'], [/^po/, 'ct', '背打'],
-    [/^(speedMul|sprintSp)$/, 'drib', '移动'], [/^spinStick/, 'drib', '招式位移'], [/^(dm|mvEdge)/, 'drib', '招式位移'], [/^cb/, 'drib', '连招'],
+    [/^(speedMul|sprintSp)$/, 'drib', '移动'], [/^spin(Near|Stick)/, 'drib', '招式位移'], [/^(dm|mvEdge)/, 'drib', '招式位移'], [/^cb/, 'drib', '连招'],
     [/^akKy/, 'drib', '魔术手'], [/^akPs/, 'drib', '背身转身'], [/^(akCpu|akRead)/, 'ai', '防守反应'],
     [/^(ak(Ag|Hv|Fs|Ctl|Rec))/, 'drib', '被晃恢复'], [/^(akHesi|akCross|akStS|akComboS|akBdgS|akPw|akT[123]|akOffM|akDazeM|akSpinM|akFallM|akFallMin|stunMul)/, 'drib', '晃人四档'],
     [/^(ak|ankle$)/, 'drib', '晃人判定'],
@@ -122,7 +122,7 @@
   function classify(d) {
     const k = String(d.k), bare = k.replace(/^l1_/, ''), t5 = /^t5_/.test(k);
     if (k === 'l1_layAimDeg') Object.assign(d, { cat: 'fin', sub: '上篮', wide: false, fmt: '°' });
-    if (/^l1_(foul|ft|bdFlow|bdGuard|stlPass|stlPoke(HitT|Shake|SlowK|FxT|FxRange)$)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的上下限
+    if (/^l1_(foul|ft|bdFlow|bdGuard|stlPass|stlPoke(HitT|Shake|SlowK|FxT|FxRange)$|fxWinSlowK?$)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的上下限
     if (t5) { const m = T5SUB[d.cat + '|' + d.sub]; if (m) { d.cat = m.split('|')[0]; d.sub = m.split('|')[1]; } for (const [re, c, s] of T5RE) if (re.test(k)) { d.cat = c; d.sub = s; } }
     if (!d.cat) for (const r of CLS) if (r[0].test(bare)) { d.cat = r[1]; d.sub = r[2]; if (r[3] && !d.gm) d.gm = r[3]; break; }
     if (!d.cat) { d.cat = t5 ? 't5' : 'pace'; d.sub = d.sub || (t5 ? '战术' : '时长与规则'); }

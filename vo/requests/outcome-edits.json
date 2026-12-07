@@ -1,0 +1,98 @@
+{
+  "achird": {
+    "contestStop": ["shead_stop_1", 1.35, null, "出手偏了吧！"],
+    "bodyHold": ["goodwin_stop_0", 0, 1.16, "我卡住路了！"],
+    "bodyDrive": ["mbrown_ankle_2", 0, 1.42, "我从你身边过！"],
+    "miss": ["mcbride_miss_1", 0, 1.39, "这球偏了。"]
+  },
+  "algenib": {
+    "contestStop": ["bwallace_dom_0", 0, 0.88, "我守住这里！"],
+    "bodyHold": ["bwallace_make_1", 0, 0.99, "我站稳了！"],
+    "bodyDrive": ["istewart_make_0", 1.04, null, "我顶着你上！"],
+    "miss": ["bwallace_miss_0", 0, 1.02, "我投丢了。"]
+  },
+  "algieba": {
+    "contestStop": ["sengun_stop_0", 0, 1.13, "我守住你！"],
+    "bodyHold": ["mamu_stop_0", 0, 1.17, "你别想过！"],
+    "bodyDrive": ["pjw_make_2", 1.59, null, "挤出空间！"],
+    "miss": ["pjw_miss_1", 0, 1.84, "这球偏了。"]
+  },
+  "alnilam": {
+    "contestStop": ["lyles_stop_2", 0, 1.14, "我守住了！"],
+    "bodyHold": ["djmurray_stop_0", 1.12, null, "你别想过去！"],
+    "bodyDrive": ["npowell_make_1", 0, 1.50, "我顶开路线！"],
+    "miss": ["landale_miss_1", 0, 1.30, "我这球偏了。"]
+  },
+  "charon": {
+    "contestStop": ["zubac_stop_0", 0, 1.02, "我守住了！"],
+    "bodyHold": ["okongwu_stop_1", 1.97, null, "你别想过去！"],
+    "bodyDrive": ["derozan_ankle_2", 1.35, null, "我先走一步。"],
+    "miss": ["zubac_miss_1", 0, 0.94, "这球偏了。"]
+  },
+  "enceladus": {
+    "contestStop": ["clingan_stop_0", 0, 1.12, "我守住了！"],
+    "bodyHold": ["jgrant_stop_0", 0, 1.32, "我守住这步！"],
+    "bodyDrive": ["mobley_dunk_2", 1.59, null, "你拦不住！"],
+    "miss": ["jgrant_miss_1", 0, 1.62, "我这球偏了。"]
+  },
+  "fenrir": {
+    "contestStop": ["leaky_stop_0", 0, null, "我贴防到你只能打铁！"],
+    "bodyHold": ["clayton_stop_0", 0, 1.24, "我站住了！"],
+    "bodyDrive": ["nesmith_make_0", 0, 1.07, "我挤出空当！"],
+    "miss": ["javonte_miss_1", 0, 1.04, "这球没进。"]
+  },
+  "iapetus": {
+    "contestStop": ["melton_stop_0", 1.35, null, "你投不进！"],
+    "bodyHold": ["camara_stop_2", 0, 1.16, "我卡住路线！"],
+    "bodyDrive": ["mbridges_make_1", 0, 1.13, "我挤进去！"],
+    "miss": ["rip_miss_0", 0, 1.29, "这球短了。"]
+  },
+  "orus": {
+    "contestStop": ["rollins_stop_0", 0, 0.9, "我守住了！"],
+    "bodyHold": ["preed_stop_0", 0, 0.90, "我站住了！"],
+    "bodyDrive": ["grimes_dunk_1", 0.45, 1.61, "我冲进去！"],
+    "miss": ["vassell_miss_1", 0, 1.38, "这球偏了。"]
+  },
+  "puck": {
+    "contestStop": ["jgreen_stop_0", 0, 0.87, "我守住了！"],
+    "bodyHold": ["curry_stop_0", 0, 1.23, "我卡住你！"],
+    "bodyDrive": ["cwhite_make_0", 0, 1.19, "我冲进来！"],
+    "miss": ["quickley_miss_1", 0, 1.56, "这球偏了。"]
+  },
+  "rasalgethi": {
+    "contestStop": ["markkanen_stop_0", 0, 1.16, "我守住了！"],
+    "bodyHold": ["flemings_stop_0", 1.16, null, "别想过！"],
+    "bodyDrive": ["youngblood_ankle_2", 1.23, null, "我已经过去了！"],
+    "miss": ["okoro_miss_1", 0, 1.17, "这球偏了。"]
+  },
+  "sadachbia": {
+    "contestStop": ["bona_stop_0", 0, 1.01, "我守住了！"],
+    "bodyHold": ["ejiofor_block_1", 1.23, null, "你别想过！"],
+    "bodyDrive": ["gafford_taunt_3", 1.55, null, "你还真拦不住！"],
+    "miss": ["thybulle_miss_1", 1.13, 1.95, "这球偏了。"]
+  },
+  "sadaltager": {
+    "contestStop": ["karaban_stop_0", 0, 1.02, "我守住了！"],
+    "bodyHold": ["drobinson_stop_0", 0, 0.94, "我站住了！"],
+    "bodyDrive": ["smart_make_0", 0, 1.23, "我挤进来！"],
+    "miss": ["karaban_miss_1", 0.9, 1.84, "这球偏了。"]
+  },
+  "schedar": {
+    "contestStop": ["ad_stop_0", 0, null, "我守到你出手都犹豫！"],
+    "bodyHold": ["tshannon_stop_0", 0, 0.98, "我卡住路线！"],
+    "bodyDrive": ["tshannon_make_0", 0, 1.06, "我挤进来！"],
+    "miss": ["white_miss_1", 0, 1.035, "这球偏了。"]
+  },
+  "umbriel": {
+    "contestStop": ["oneale_stop_0", 0, 1.34, "我守住了！"],
+    "bodyHold": ["oneale_block_0", 1.96, null, "你别想过！"],
+    "bodyDrive": ["kyrie_ankle_1", 1.11, null, "我先过你了！"],
+    "miss": ["pgeorge_miss_1", 0, 1.60, "这球偏了。"]
+  },
+  "zubenelgenubi": {
+    "contestStop": ["toppin_stop_0", 0, 0.88, "我守住了！"],
+    "bodyHold": ["gsantos_stop_0", 0.49, 1.83, "我站住这步！"],
+    "bodyDrive": ["lmiller_ankle_2", 1.88, null, "我已经过去啦！"],
+    "miss": ["cbryant_miss_1", 0.53, 1.23, "这球没进。"]
+  }
+}

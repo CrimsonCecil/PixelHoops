@@ -270,7 +270,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
-    if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    R.courtShake(ctx, F, Gm.time, (x, y, z) => R.proj(d * y, -d * x, z));
     const first = drawFloor(T);
     const bk = buildBack(T), bxo = Math.round(-((cam.x + 20) * 18) % (bk.width - W));
     ctx.drawImage(bk, bxo < 0 ? bxo : -bxo, first - bk.height + 2);
@@ -295,7 +295,7 @@
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
-    R.drawBallLocator(ball);
+    R.drawOccludedBall(ball);
     drawParticles(F.parts, (x, y, z) => R.proj(d * y, -d * x, z), 1);
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue; const u = r.t / r.T, c = R.proj(d * r.y, -d * r.x, r.z); if (c.d < 1) continue;
@@ -489,7 +489,7 @@
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
-    if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    R.courtShake(ctx, F, Gm.time, lastProj);
     const first = drawFloor2k(T, ph);
     // 看台：铺满地板最远一行以上的区域（俯角更平以后看台占画面上方近一半），底边一条深色挡墙
     const bk = buildBack(T), span = bk.width - W, bxo = Math.round(((((ph / (Math.PI * 2)) * span * 2 + pose.cu * 14) % span) + span) % span), CH = 116;
@@ -528,7 +528,7 @@
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
-    R.drawBallLocator(ball);
+    R.drawOccludedBall(ball);
     if (ghost) drawGhost(ghost, T, cs, sn);
     drawParticles(F.parts, (x, y, z) => R.proj(U(x, y), V(x, y), z), 1.2);
     if (F.rings) for (const r of F.rings) {
@@ -728,7 +728,8 @@
       const F = Gm.fx, dense = !last || (R0.length & 1);
       R0.push({ t: Gm.time, dir: T5.dir[Gm.off], p: Gm.players.map((p) => { const o = { pose: Object.assign({}, p.pose) }; for (const k of KP) o[k] = p[k]; if (p.armS) o.armS = p.armS.slice(); return o; }), b: (() => { const o = {}; for (const k of KB) o[k] = Gm.ball[k]; return o; })(),
         parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [],
-        rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined });
+        rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
+        contactKick: F.contactKick ? { ...F.contactKick } : undefined });
       if (PH.TAPE) PH.TAPE.record(Gm, R0[R0.length - 1], { score: T5.tm.map(t => t.score), phase: T5.phase, gclock: T5.gclock, off: T5.off, q: T5.q });
       while (R0.length && R0[0].t < Gm.time - 6) R0.shift();
       const mk = Gm.thruMk;
@@ -766,11 +767,11 @@
     }
     // 把当前回放帧换到真实对象上画，画完换回
     function swap() {
-      const Gm = G5(), f = S.view, sv = Gm.players.map((p) => { const o = { pose: p.pose, ghosts: p.ghosts, action: p.action }; for (const k of KP) o[k] = p[k]; return o; }), sb = {}, F = Gm.fx, sp = F.parts, sr = F.rings, sk = F.shake, sfl = F.flash, scf = F.confetti, ssf = F.scoreFx, ri = F.rimImpact;
+      const Gm = G5(), f = S.view, sv = Gm.players.map((p) => { const o = { pose: p.pose, ghosts: p.ghosts, action: p.action }; for (const k of KP) o[k] = p[k]; return o; }), sb = {}, F = Gm.fx, sp = F.parts, sr = F.rings, sk = F.shake, sfl = F.flash, scf = F.confetti, ssf = F.scoreFx, ri = F.rimImpact, ck = F.contactKick;
       for (const k of KB) sb[k] = Gm.ball[k];
       Gm.players.forEach((p, i) => { const o = f.p[i]; if (!o) return; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = null; p.action = null; });
-      for (const k of KB) Gm.ball[k] = f.b[k]; F.parts = f.parts; F.rings = f.rings; F.shake = 0; F.flash = 0; F.confetti = []; F.scoreFx = null; F.rimImpact = f.rimImpact;
-      return () => { Gm.players.forEach((p, i) => { const o = sv[i]; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = o.ghosts; p.action = o.action; }); for (const k of KB) Gm.ball[k] = sb[k]; F.parts = sp; F.rings = sr; F.shake = sk; F.flash = sfl; F.confetti = scf; F.scoreFx = ssf; F.rimImpact = ri; };
+      for (const k of KB) Gm.ball[k] = f.b[k]; F.parts = f.parts; F.rings = f.rings; F.shake = 0; F.flash = 0; F.confetti = []; F.scoreFx = null; F.rimImpact = f.rimImpact; F.contactKick = f.contactKick;
+      return () => { Gm.players.forEach((p, i) => { const o = sv[i]; for (const k of KP) p[k] = o[k]; p.pose = o.pose; p.ghosts = o.ghosts; p.action = o.action; }); for (const k of KB) Gm.ball[k] = sb[k]; F.parts = sp; F.rings = sr; F.shake = sk; F.flash = sfl; F.confetti = scf; F.scoreFx = ssf; F.rimImpact = ri; F.contactKick = ck; };
     }
     function hud() {
       const bh = 14;

@@ -713,6 +713,7 @@
       score: hScore, turnover: hTurnover, oob: hOob, clutch: () => T.q >= 4 && T.gclock < 24 && Math.abs(T.tm[0].score - T.tm[1].score) <= 5 } });
     G.off = 0;
     try { PH.audio.voPreload(P.map((p) => p.key)); } catch (e) { /* 语音可选 */ }
+    PH.audio?.warmOutcomeVoices?.(P.map(p => p.key));
     if (hum >= 0) PH.audio?.warmPickVoices?.(T.tm[hum].on.map(p => p.key));
     setupTip();
     if (PH.TAPE) PH.TAPE.start(G);
@@ -731,6 +732,7 @@
         p.pose.passHands = { ...q, L: flip(q.L), R: flip(q.R) };   // 精彩回放上一帧还保留着原坐标
       }
       if (p.action?.type === 'airPass') PH.AirPass.flip(p);
+      if (p.action?.spin) { p.action.f0 += Math.PI; neg(p.action, ['dx', 'dy', 'ix', 'iy', 'hx', 'hy', 'v0x', 'v0y', 'pivotX', 'pivotY']); }
       if (p.action?.passSteal || p.action?.passSwipe) A5.flipPassSteal(p);
       if (p.stealFoot) for (const key of ['start', 'end', 'pos']) { const f = p.stealFoot[key]; f[0] = -f[0]; f[1] = -f[1]; }
       if (p.ai) { neg(p.ai, ['hx', 'hy', 'cdx', 'cdy']); p.ai.om = null; p.ai.dm = null; p.ai.t = 0; }
@@ -753,6 +755,7 @@
   const ptIs5 = (p, id) => !!(PH.game && PH.game.ptIs && PH.game.ptIs(p, id));
   function assignMarks() {
     T.defCall = null;
+    G.courtTalk = [null, null];
     const O = offs(), D = defs();
     for (let i = 0; i < 5; i++) { D[i].mark = O[i]; O[i].mark = null; }
     // V4.6 防守大闸：自动去防对方总评最高的人（和原本防他的人互换）
@@ -865,6 +868,7 @@
     foldStats(cur); rc.slot = -1; rc.p = null;
     const np = mkP(tm, best, i); best.inT = T.time;
     if (tm.t === T.hum) PH.audio?.warmPickVoices?.([np.key]);
+    PH.audio?.warmOutcomeVoices?.([np.key]);
     np.x = cur.x; np.y = cur.y; np.face = cur.face; np.mark = cur.mark; np.vx = cur.vx || 0; np.vy = cur.vy || 0;
     G.players[np.id] = np; G.streak[np.id] = 0; G.hz[np.id] = {}; G.scout[np.id] = {};
     for (const p of ps()) if (p.mark === cur) p.mark = np;
@@ -1157,6 +1161,8 @@
   }
   function releasePass(P) {
     const p = P.from, m = P.to, kind = P.kind, ua = P.ua, kf = P.kf, tx = P.tx, ty = P.ty, d0 = hyp(tx - P.x0, ty - P.y0);
+    A5.sfx('pass');
+    if (P.invited) P.replied = A5.courtTalk('passReply', p, m);
     // 预判拦截：路线上最先碰到球的防守人
     // V3.9h 2K 手感：开阔线路的短传几乎不丢；被断主要来自线路上有人且抢断/传球预判高、传得远、盲传（背身/侧身传）、传球属性低
     // 击地传球球在膝盖高度、线路低，防守人够得到的范围和截下概率都打折（同条件被断率不高于普通传球的 1.3 倍）
@@ -1223,6 +1229,7 @@
     const leadEr = Math.min(TV.t5_pass_leadCap, hyp(m.vx || 0, m.vy || 0) * (Tt + windup) * Math.abs(1 - lead));
     T.ps = { from: p, to: m, kind: kind, x0: b.x, y0: b.y, z0: Math.max(0.6, b.z), tx: tx, ty: ty, t: -windup, windup: windup, lead: lead, T: Tt, int: null, bnc: false, inb: T.phase === 'inb', er: er, leadEr: leadEr, v: d0 / Tt, ua: ua, kf: kf,
       ap: kind === 'chest' || kind === 'skip' ? K.ap * Math.max(0.05, 1 - TV.t5_pass_arc * ua) : K.ap, feet: er > 0.3 && kind !== 'lob' && kind !== 'alley' && rnd() < TV.t5_pass_feet };   // V4.2 能力高的球更直、能力低的更飘
+    T.ps.invited = !T.ps.inb && A5.invitedPass(T.teamAsk, p, m, T.time);
     // 出球会结束原挡拆；接球人仍沿这次路线跑时，接续到原跑位窗口结束。
     if (rollingTo(m, p)) { T.ps.contactRun = 'roll'; T.ps.runUntil = T.pick.t0 + ROLL_T; }
     else if (T.pick?.s !== m && m.f5.cut?.until > T.time) { T.ps.contactRun = 'cut'; T.ps.runUntil = m.f5.cut.until; }
@@ -1376,7 +1383,7 @@
       T.ps = null;
       // 手感 hands：低于中位数的人接快球 / 偏球会脱手（最多约 8%~13%）
       const fum = P.inb || P.kind === 'alley' ? 0 : Math.max(0, -U(r, 'hands')) * TV.t5_pass_fum0 * (P.rec && P.rec.lane > 1.5 ? 0.5 : 1) * (P.v > 11 ? 1.3 : 1) * (P.er > 0.4 ? 1.3 : 1) + TV.t5_pass_fum * clamp((P.er || 0) - 0.35, 0, 1.5) * clamp(0.6 - U(r, 'hands'), 0, 1.1);   // V4.2 偏球漏接
-      if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < fum) { T.cnt.fumble++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; T.lostPass = { t: T.time, from: P.from, to: r, by: null, rec: P.rec }; b.state = 'loose'; b.vz = 1.2; b.vx = rr(-1.5, 1.5); b.vy = rr(-1.5, 1.5); b.lastTouch = r.id; b.noPick = 0.2; A5.sfx('bounce'); }
+      if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < fum) { T.cnt.fumble++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; T.lostPass = { t: T.time, from: P.from, to: r, by: null, rec: P.rec }; b.state = 'loose'; b.vz = 1.2; b.vx = rr(-1.5, 1.5); b.vy = rr(-1.5, 1.5); b.lastTouch = r.id; b.noPick = 0.2; A5.sfx('fumble'); }
       else if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r) { if (P.rec) P.rec.res = 'ok'; catchBall(r, P); }
       // 传偏 / 接球人慢半步：2.6 米内没被撞倒的接球人伸手够球（以前直接变活球，被对方捡走就是莫名其妙的失误）
       else if (r && dist(r, b) < TV.t5_ck_reachD && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < TV.t5_ck_reachP) { if (P.rec) P.rec.res = 'ok'; r.reachC = T.time; catchBall(r, P); }
@@ -1529,11 +1536,17 @@
     for (const p of ps()) {
       const a = p.action; if (!a || (a.type !== 'shot' && a.type !== 'layup') || a.released || !a.k5 || !a.V || a.skill && a.skill !== 'rallen' && !a.softSkill) continue;
       const cls = a.type === 'layup' || a.V.hook || a.V.post || a.v === 'postfade' ? 'in' : 'shot', L = [];
-      for (const d of defs()) if (dist(d, p) < TV.t5_dbl_r) { const c = A5.contestInfo(p, d, cls).c; if (c > 0) L.push(c); }
+      let top = null, strongest = 0;
+      for (const d of defs()) if (dist(d, p) < TV.t5_dbl_r) {
+        const c = A5.contestInfo(p, d, cls).c;
+        if (c > 0) L.push(c);
+        if (c > strongest) { strongest = c; top = d; }
+      }
       L.sort((x, y) => y - x);
       const o = p.opp, co = o ? A5.contestInfo(p, o, cls).c : 0, base = a.V.c / (a.dR || 1);
       let r = 1, dbl = false;
       if (L.length && co >= 0.03) { const c2 = L[1] >= TV.t5_dbl_min ? L[1] : 0, c3 = c2 && L[2] ? L[2] : 0; dbl = c2 > 0; r = clamp(Math.min(1, L[0] + TV.t5_dbl_w2 * c2 + TV.t5_dbl_w3 * c3) / co, 1, 4 * Math.max(1, (TV.t5_dbl_w2 + TV.t5_dbl_w3) / 0.55)); }   // V4.4 比值上限跟着第二 / 第三人权重放大
+      a.dBy = r > 1 ? top?.id : null;
       a.dR = r; a.dbl = dbl; a.V = Object.assign({}, a.V, { c: base * r });
     }
   }
@@ -1575,6 +1588,13 @@
       r.f5.csW = false; A5.alleyFinish(P, r.f5.pq);
       if (!r.hasBall) { T.cnt.fumble++; T.cnt.tov++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; }
     }
+    if (r.hasBall && b.holder === r.id) {
+      A5.sfx('catch');
+      if (!P.replied && !P.inb && P.kind !== 'alley' &&
+          (r.f5.ck.k === 'reach' && catchEr > CATCH_REACH_ERROR || P.kind === 'skip' && P.rec?.d > 7)) {
+        A5.courtTalk('catchReply', r, P.from);
+      }
+    }
     // V3.9c 空切接球：接着往篮下冲 0.7 秒，不马上回传
     if (r.f5.cut && dHoop(r) < 6) { r.f5.atk = T.time + 0.7; r.f5.dec = Math.max(r.f5.dec, T.time + 0.7); r.f5.cut = null; }
     if (T.hum === r.tm) setCtl(r, 'auto');
@@ -1605,9 +1625,24 @@
       flipAll(); T.off = G.off; assignMarks(); defNew(false); T.trans = true; T.transT = T.time; T.cnt.poss++; T.cnt.trans++; T.pick = null; T.dbl = null; T.help = null; T.lastPass = null;
       if (!wasShot) T.cnt.steals += 0;
       if (T.hum === pl.tm) setCtl(pl, 'auto'); else autoDef();
+      transitionTalk(pl);
     } else {
       if (wasShot) T.lastPass = null;
       if (T.hum === pl.tm) setCtl(pl, 'auto');
+    }
+  }
+  function transitionTalk(h) {
+    if (T.hum < 0 || T.phase !== 'live' || h.y > 3) return;
+    const ahead = offs().filter(p => p !== h && !p.off && !p.stun && p.y > h.y + 2.2);
+    const back = defs().filter(d => !d.off && d.y > h.y + 0.75);
+    if (!ahead.length || ahead.length < back.length) return;
+    const runner = ahead.filter(p => openOf(p) > 0.28 && laneRisk(h, p, 'chest') < 0.45)
+      .sort((a, b) => b.y - a.y)[0];
+    if (!runner) return;
+    if (T.hum === G.off) A5.courtTalk('breakRun', runner, h);
+    else {
+      const mate = nearestTo(defs().filter(d => d !== T.ctl && !d.off && !d.stun), 0, HY);
+      if (mate && T.ctl) A5.courtTalk('getBack', mate, T.ctl);
     }
   }
   // V3.9p 助攻判定按 NBA 记录习惯：接球后运球不超过 2 次、没有转入单打（f5.isoT），后场发球后自己推进的不算
@@ -2026,7 +2061,11 @@
       const arrived = hyp(s.x - sx, s.y - sy) < 0.55;
       if (arrived || T.time - P.t0 > 2.6) {
         P.ph = 'set'; P.t0 = T.time;
-        if (arrived) P.setSpot = { x: sx, y: sy, d };
+        if (arrived) {
+          P.setSpot = { x: sx, y: sy, d };
+          const onBall = defs().find(q => q.mark === h && dist(q, s) < 2.2), partner = defs().find(q => q.mark === s);
+          if (onBall && partner && dist(partner, s) < 5 && dist(h, s) < 3.1) A5.courtTalk('screenWarn', partner, onBall, s);
+        }
       }
       return o;
     }
