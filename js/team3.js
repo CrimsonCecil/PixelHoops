@@ -1666,7 +1666,7 @@
   function missedAlley(P) {
     const b = G.ball;
     clearAlley(P); T.missedPass = P.from; T.pass = null;
-    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id);
+    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id, 'alley');
   }
   function alleyCatchStep(P, left) {
     const q = P.oop, p = P.to, b = G.ball;
@@ -1823,6 +1823,7 @@
       const k = PH.rig(p, p.pose, false), rx = Math.sin(p.face) * 0.11, ry = -Math.cos(p.face) * 0.11, w = p.catchW * p.catchW * (3 - 2 * p.catchW);
       const at = (h, s) => [lerp(h[0], c[0] + s * rx, w), lerp(h[1], c[1] + s * ry, w), lerp(h[2], c[2], w)];
       p.pose.passHands = { L: at(k.handL, -1), R: at(k.handR, 1), follow: 0, t3: true };
+      if (Q?.secured && p.catchHold) p.pose.passHands.secured = true;
     }
   }
   function catchPass(P, miss) {
@@ -2105,21 +2106,24 @@
     const dx = 0.5*h.x - 0.86*lane.side*h.y, dy = 0.5*h.y + 0.86*lane.side*h.x;
     return lane.help >= K.t3oDriveGap ? { ...A.zeroInp(), mx:dx, my:dy, dx, dy, a3:true } : null;
   }
-  function rangeOptions(p, f, limit, S, add) {
+  function rangeOptions(p, f, limit, S, add, freshCatch) {
     const K = GM.K, d = f.d, read = S.range > G.time;
     const created = p.lastMove === 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.t3oCSLead;
-    if (!arc(p.x,p.y) || d <= limit || !(d > limit + K.aiDeepTol || read || created || S.rangeGoal != null)) return;
+    if (!arc(p.x,p.y) || d <= limit) return;
+    // 刚好站在射程外的大空位也可以垫一步。这里仅开放短调整，不能借此直接远投或强行突破。
+    const atEdge = d <= limit + K.aiDeepTol && !read && !created && S.rangeGoal == null;
+    if (atEdge && !freshCatch) return;
     const mark = nearest(teams(1-p.tm).filter(q => !q.off), p);
     const lane = catchLane(p, K.t3oDriveLead*(0.5 + 0.5*p.tendency.iq), mark);
     const blocked = lane.room < K.t3oDriveGap;
-    if (blocked && lane.helpRoom < K.t3oDriveGap && G.time > T.nextPass && A.passRecoveryReady(p)) {
+    if (!atEdge && blocked && lane.helpRoom < K.t3oDriveGap && G.time > T.nextPass && A.passRecoveryReady(p)) {
       const best = target(p);
       let q = catchOutlet(p, T.lastPass || {});
       if (!q && best.p && !best.risk && !best.p.action && !best.p.stun &&
           gapSoon(best.p) > K.t3JpOpen && GM.distHoop(best.p) < d) q = best.p;
       if (q) add({kind:'pass', value:1.13, to:q, pass:dist(p,q)>8?'skip':'chest', reason:'推进路线有协防，转给侧翼'});
     }
-    if (!created && !blocked && (read || !S.range) && p.r.three >= RANGE_READ_THREE && cleanThreeSpace(p)) {
+    if (!created && (atEdge || !blocked) && (read || !S.range) && p.r.three >= RANGE_READ_THREE && cleanThreeSpace(p)) {
       const scale = (limit - 0.14) / d;
       const spot = {x:hoop.x+p.x*scale, y:hoop.y+(p.y-hoop.y)*scale};
       if (arc(spot.x,spot.y) && laneRoom(p,p,spot,K.t3oDriveLead)>=K.t3oDriveGap) {
@@ -2127,6 +2131,7 @@
         return;
       }
     }
+    if (atEdge) return;
     if (blocked) {
       const h=f.h, side=lane.side;
       add({kind:'move', value:0.62, spot:{x:clamp(p.x-side*h.y*2,-7,7),y:clamp(p.y+side*h.x*2,0.7,13.3)}, reason:'封路时沿弧线移动'});
@@ -2258,7 +2263,7 @@
         const s = !pick && G.time >= T.nextPick && (!T.clock || G.shotClock > 4) && !p.post &&
           d >= 4.2 && pickPair(p, !!L && r.hnd >= 0.7 && e < 0.5);
         if (s && (!recv || gap(p) < K.t3oCSGap)) add({kind:'screen', value:hm === 'pnr' ? 0.85 : 0.66, ...s, reason:'借掩护能产生机会'});
-        if (deep && !p.post && !pop) rangeOptions(p, f, limit, S, add);
+        if (deep && !p.post && !pop) rangeOptions(p, f, limit, S, add, L && e >= 0 && e < 0.75);
         if (readRange && !deep && outside && p.speed > 1.5 && cleanThreeSpace(p)) add({kind:'wait', value:0.94, reason:'回到射程，刹住脚'});
         if (recv) {
           if (!S.settle && e >= 0.1 && p.speed <= 1.5 && !S.settleTried && !trueShot) {
