@@ -44,7 +44,7 @@ if (typeof require === 'function' && require.main === module) {
   const { stage } = module.exports;
   const audio = [];
   PH.game.setAudioSink((kind, name, ev) => { if (name === 'foulWhistle' || kind === 'vo' && ev?.startsWith('foul')) audio.push([kind, name, ev]); });
-  for (const [k, v] of [['ftBase', 0], ['ftRating', 0], ['ftTiming', 1], ['ftCpuError', 0]]) PH.TUNE.set('l1_' + k, v);
+  for (const [k, v] of [['ftBase', 0], ['ftRating', 0], ['ftTiming', 1]]) PH.TUNE.set('l1_' + k, v);
   function prep(o) {
     audio.length = 0;
     const s = stage(PH, o), { G, p, helper, tm, called, until } = s;
@@ -116,7 +116,8 @@ if (typeof require === 'function' && require.main === module) {
   }
   {
     const s = prep({ made: true, three: true, shooter: 0, cpu: true }), { G, p, until } = s;
-    assert(until(() => G.phase === 'check'), 'CPU takes the and-one using the existing meter');
+    p.r.ft = 1;
+    assert(until(() => G.phase === 'check'), 'CPU resolves the and-one using its free throw rating');
     assert.deepEqual(Array.from(G.score), [4, 0]); assert.equal(G.stats[p.id].ftm, 1);
   }
   {
