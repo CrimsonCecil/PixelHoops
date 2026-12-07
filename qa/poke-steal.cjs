@@ -220,25 +220,32 @@ for (const mode of ['1V1', '3V3', '5V5']) {
   assert.equal(gm.pokeCue().gold, false, 'OOB restores ordinary ball');
   console.log(`PASS ${mode}: defensive/offensive/expired/empty recovery credit, no double count, clock and OOB`);
 
-  let defense = 0, offense = 0, other = 0;
-  for (let i = 0; i < 200; i++) {
-    ({ p, d } = f.reset(1000 + i));
-    d.arch = { ...d.arch, hus2k: 90, dcon2k: 85, _bt: {} };
-    d.r.badges.push('hustle');
-    assert(f.hit(d));
-    const moved = new Set();
-    for (let t = 0; t < 600 && G.ball.state === 'loose' && G.phase === 'live'; t++) {
-      f.tick();
-      for (const q of [p, d]) if (Math.hypot(q.vx, q.vy) > 0.1) moved.add(q.id);
+  // 保留原来的多人争球站位。5V5 另开同种子的两人竞逐：落点附近若有队友，不把全队胜率当成捅球者的先手优势。
+  for (const pair of mode === '5V5' ? [false, true] : [false]) {
+    let defense = 0, offense = 0, other = 0;
+    for (let i = 0; i < 200; i++) {
+      ({ p, d } = f.reset(1000 + i));
+      if (pair) for (const q of G.players) if (q !== p && q !== d) Object.assign(q, { x: (q.tm ? 1 : -1) * 4.7, y: -9 + q.id * 0.2 });
+      d.arch = { ...d.arch, hus2k: 90, dcon2k: 85, _bt: {} };
+      d.r.badges.push('hustle');
+      assert(f.hit(d));
+      const moved = new Set();
+      for (let t = 0; t < 600 && G.ball.state === 'loose' && G.phase === 'live'; t++) {
+        f.tick();
+        for (const q of [p, d]) if (Math.hypot(q.vx, q.vy) > 0.1) moved.add(q.id);
+      }
+      assert(moved.has(d.id), 'stealer pursues while handler staggers');
+      if (p.stun <= 0) assert(moved.has(p.id), 'recovered handler pursues the loose ball');
+      const b = G.ball, winner = G.players[b.holder];
+      if (b.state !== 'held') { other++; continue; }
+      const k = f.PH.dishRig(winner);
+      assert(Math.min(...[k.handL,k.handR].map(h => Math.hypot(h[0]-b.x,h[1]-b.y,h[2]-b.z))) <= f.PH.render.BALL_R + 1e-6, 'actual palm contact on every live recovery');
+      if ((winner.tm ?? winner.id) === 0) offense++; else defense++;
     }
-    assert(moved.has(d.id), 'stealer pursues while handler staggers');
-    if (p.stun <= 0) assert(moved.has(p.id), 'recovered handler pursues the loose ball');
-    if (G.ball.state !== 'held') other++;
-    else if ((G.players[G.ball.holder].tm ?? G.ball.holder) === 0) offense++;
-    else defense++;
+    assert(other < 20, 'loose balls remain recoverable');
+    console.log(`${mode}${pair ? ' direct contest' : ''} seeded poke recovery: defense=${defense}, offense=${offense}, unresolved/OOB=${other} / 200`);
+    if (mode !== '5V5' || pair) recoveryResults.push({ defense, offense });
   }
-  console.log(`${mode} seeded poke recovery: defense=${defense}, offense=${offense}, unresolved/OOB=${other} / 200`);
-  recoveryResults.push({ defense, offense });
 }
 assert(recoveryResults.every(({ defense }) => defense > 100), 'defense wins a majority in every mode');
 assert(recoveryResults.some(({ offense }) => offense > 0), 'offense recovers at least once across all modes');
