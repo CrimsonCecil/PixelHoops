@@ -99,6 +99,8 @@
     ['t3AlleyAiRisk', 'lay', '3V3 电脑空接容许风险', 0.48, 0.15, 0.85, 0.01, '比例：预计接球点的护框与传球路线风险上限'],
     ['t3AlleyAiFreq', 'lay', '3V3 电脑空接意愿', 1, 0, 1.5, 0.05, '倍率：每次空切机会是否考虑空接；0 关闭电脑主动抛和回应要球'],
     ['t3AlleyDunk', 'lay', '3V3 空接扣篮能力门槛', 0.68, 0.35, 0.95, 0.01, '比例：跑扣或站扣能力至少达到门槛才尝试空接扣篮，仍须有高度和空间'],
+    ['t3AlleyHandV', 'reb', '漏接空接 伸手速度', 6, 2, 10, 0.1, '越大争抢漏接空接时手伸得越快；米/秒，臂长和抢球范围不变。'],
+    ['t3AlleyCradle', 'reb', '漏接空接 护球时间', 0.26, 0.12, 0.5, 0.01, '越大从触球处收回胸前越从容；秒，落地前沿用同一次抱球。'],
     ['selfAlleyMin', 'lay', '自抛空接 最近距离', 2.5, 1.5, 4, 0.1, '米：持球向篮筐移动时允许自抛的最近距离'],
     ['selfAlleyMax', 'lay', '自抛空接 最远距离', 7, 4, 9, 0.1, '米：允许自抛的最远距离'],
     ['selfAlleyGlass', 'lay', '自抛空接 打板距离', 4.5, 3, 7, 0.1, '米：超过此距离选择打板，斜向切入也打板'],
@@ -3939,8 +3941,9 @@
     }
   }
 
-  function looseBall(from, vx, vy, vz, last) {
+  function looseBall(from, vx, vy, vz, last, source) {
     const b = G.ball;
+    b.looseAlley = source === 'alley';
     b.poke = null; b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) p.hasBall = false;
     b.state = 'loose'; b.holder = -1; b.x = from.x; b.y = from.y; b.z = from.z; b.vx = vx; b.vy = vy; b.vz = vz; b.noPick = 0.22; b.dead = false; b.shot = null; b.lastTouch = last; b.under = false; b.trail = null; b.lk = null; b.pin = null; b.slam = null;
@@ -5027,6 +5030,7 @@
       tkAdd(pokeBy, 14); tkAdd(pokeFrom, -10); bigPlay('steal', pokeBy, b.x, b.y, 0.7, 1); bpop(pokeBy, 'pick');
     }
     if (b.wasShot && b.z > pl.z + pl.h * 0.85) pl.catchAt = G.time; // 高球：双手举起接球的姿势
+    b.looseAlley = false; pl.alleyGather = null;
     b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z;
     if (passRecovered) {
       const local = G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
@@ -6674,7 +6678,7 @@
   function blockAim(pl, reb) {
     const o = OP(pl), b = G.ball, oa = o.action;
     let tx, ty, stop = 0;
-    if (reb) {
+    if (reb || b.state === 'loose' && b.looseAlley) {
       if (b.state === 'loose') { const zr = pl.h * 1.3 + 0.5, disc = b.vz * b.vz + 2 * GB * Math.max(0, b.z - zr), t = clamp((b.vz + Math.sqrt(Math.max(0, disc))) / GB, 0.12, 0.55); tx = b.x + b.vx * t; ty = b.y + b.vy * t; }
       else { tx = lerp(pl.x, HOOP.x, 0.25); ty = lerp(pl.y, HOOP.y - 0.8, 0.25); }
     } else if (oa && (oa.type === 'layup' || oa.type === 'dunk') && relPos(pl, o) > -0.3) { const k = oa.inSteps ? 0.55 : 0.3; tx = lerp(o.x, HOOP.x, k); ty = lerp(o.y, HOOP.y, k); stop = 0.3; }
@@ -6939,6 +6943,61 @@
     const x = 0.105 * Math.sin(p.face), y = -0.105 * Math.cos(p.face), [cx, cy, cz] = center;
     return { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true, secured: true };
   }
+  // 漏接的空接仍是活球。球照常落；只动有限臂长的手，不挪身体补距离。
+  const palmGap = (h, b) => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
+  const alleyGrabAction = a => !a || a.type === 'block' || a.type === 'dive';
+  function alleyTouch(p, b) {
+    const k = PH.dishRig(p), side = palmGap(k.handL, b) < palmGap(k.handR, b) ? 'L' : 'R';
+    return palmGap(k['hand' + side], b) <= PH.render.BALL_R ? { side, k } : null;
+  }
+  function alleyReachPose(p, dt) {
+    const b = G.ball, old = p.pose.passHands;
+    if (p.alleyGather) return;
+    const active = b.looseAlley && b.state === 'loose' && !b.dead && G.phase === 'live' && !p.hasBall && !p.stun &&
+      alleyGrabAction(p.action) && Math.hypot(b.x - p.x, b.y - p.y) < p.h && Math.abs(b.z - p.z - p.h * 0.65) < p.h;
+    if (!active && !old?.loose) return;
+    const k = PH.dishRig(p), hands = { loose: true, follow: 0 };
+    if (old?.loose) delete p.pose.passHands;
+    const rest = active ? null : PH.dishRig(p), ball = [b.x, b.y, b.z], step = Math.max(0, K.t3AlleyHandV) * dt;
+    // 扑空时在原有收手时间内还给跑步／站立，不让旧手位继续追下一次球权。
+    const release = active ? 0 : (old.release || 0) + dt;
+    if (release) hands.release = release;
+    const fade = active ? 0 : dt / Math.max(dt, 0.1 - (old.release || 0));
+    let distance = 0;
+    for (const side of ['L', 'R']) {
+      const h = k['hand' + side], sh = k['sh' + side];
+      const to = active ? strideMix(ball, sh, Math.min(1, PH.render.BALL_R * 0.72 / (palmGap(sh, b) || 1))) : rest['hand' + side];
+      const gap = Math.hypot(...to.map((v, i) => v - h[i]));
+      distance = Math.max(distance, gap); hands[side] = strideMix(h, to, Math.min(1, Math.max(fade, step / (gap || 1))));
+    }
+    if (active || release < 0.1 && distance > step && alleyGrabAction(p.action)) p.pose.passHands = hands;
+  }
+  function beginAlleyGather(p, b, { side, k }) {
+    const q = { f0: p.face, at: G.time, side }, c = [b.x, b.y, b.z];
+    p.hand = side === 'R' ? 1 : -1;
+    q.take = strideLocal(p, q, c); q.palm = strideLocal(p, q, k['hand' + side]);
+    q.guide = strideLocal(p, q, k[side === 'R' ? 'handL' : 'handR']);
+    q.T = Math.max(0.01, K.t3AlleyCradle, 1.5 * palmGap(gatherWorld(p), b) / Math.max(1, K.t3AlleyHandV));
+    if (!p.action && p.z <= 0.05) q.low = { z: b.z, d: Math.hypot(b.x - p.x, b.y - p.y) };
+    p.alleyGather = q; b.cT = 0;
+  }
+  function carryAlleyGather(p, b) {
+    const q = p.alleyGather, w = sm(clamp((G.time - q.at) / q.T, 0, 1));
+    const take = strideWorld(p, q, q.take), palm = strideWorld(p, q, q.palm);
+    const target = strideMix(take, gatherWorld(p), w);
+    const hold = cradleHands(p, target), side = q.side, guide = side === 'R' ? 'L' : 'R';
+    p.pose.passHands = { loose: true, secured: true, follow: 0,
+      [side]: strideMix(target.map((v, i) => v + palm[i] - take[i]), hold[side], w),
+      [guide]: strideMix(strideWorld(p, q, q.guide), hold[guide], w) };
+    const hand = PH.dishRig(p)['hand' + side], d = Math.hypot(...target.map((v, i) => v - hand[i]));
+    [b.x, b.y, b.z] = strideMix(hand, target, Math.min(1, PH.render.BALL_R / (d || 1)));
+    b.cT = 0;
+    if (w === 1 && !p.action && p.z <= 0.05) {
+      p.alleyGather = null;
+      // 地面第一拍交还 3V3 原有接球双手：起步时由持球手推出，不把手立刻切回跑步摆臂。
+      p.catchHold = true; p.catchW = 1; p.pose.passHands = { ...hold, t3: true };
+    }
+  }
   function passStealHands(p, a) {
     const last = p.pose.passHands;
     if (last?.intercept) delete p.pose.passHands;
@@ -7078,7 +7137,10 @@
       if (dd < 0.7 + 0.2 * hustle(pl) + ba(pl, 'hustle', K.bgHuReach)) {
         const od = Math.hypot(b.x - o.x, b.y - o.y);
         if (!o.off && od < 0.7 && o.z < 0.3 && o.stun <= 0 && !(o.noGrabT > G.time) && !(o.action && o.action.type === 'dive') && rnd() > 0.35 + 0.5 * (hustle(pl) - hustle(o)) + ba(pl, 'hustle', K.bgHuWin) - ba(o, 'hustle', K.bgHuWin)) return;
+        const touch = b.looseAlley ? alleyTouch(pl, b) : null;
+        if (b.looseAlley && !touch) return;
         a.got = true; b.lastTouch = pl.id; if (pickup(pl) === false) return; b.wasShot = false;
+        if (touch) beginAlleyGather(pl, b, touch);
         float('扑到了', pl, '#7dff8a'); tkAdd(pl, 5); G.fx.cheer = Math.max(G.fx.cheer, 1.2); sfx('steal');
       }
     }
@@ -7977,6 +8039,11 @@
       else { const P = finPlan(pl); if (Q.want === 'lay' && Q.btn === 'a1' && inp.sprint && P.dunk && pl.stam > ST.dunk) Q.want = 'auto'; if (!P.inside && !P.back) pl.finQ = null; else if (P.fv < 1.2) { startFinish(pl, inp, Q.want, Q.btn); pl.finQ = null; } else if (Q.want === 'auto' ? P.dunk || (P.lay && (Q.fast || Q.t < 0.25 || P.d < 1.9)) : P.lay) { if (startFinish(pl, inp, Q.want, Q.btn, Q.fast)) pl.finQ = null; } }
     }
     const a = pl.action, air = pl.z > 0;
+    if (pl.alleyGather && (!liveCarrier(pl) || pl.stun || !alleyGrabAction(a))) {
+      if (liveCarrier(pl)) blendHeldBall();
+      pl.alleyGather = null;
+      if (pl.pose.passHands?.loose) delete pl.pose.passHands;
+    }
     if (pl.dcn && (!pl.hasBall || (pl.action && pl.action.type !== 'move'))) pl.dcn = 0;   // V4.2 停球 / 丢球：连续过人重置
     pl.stance = !pl.hasBall && inp.a3 && !a && G.ball.state === 'held';
     pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
@@ -8010,7 +8077,7 @@
     if (a) { if (a.type === 'shot') ctl = a.jumped ? 0 : 0.12; else if (a.type === 'fake') ctl = 0; else if (a.type === 'steal') ctl = 0.25; else ctl = 0; }
     if (!pl.hasBall) { if (pl.gather) gatherOff(pl); }
     else if (pl.passCatchT != null && pl.gaCatch !== pl.passCatchT) { pl.gaCatch = pl.passCatchT; pl.gaUsed = false; pl.dribDead = false; if (!a) gatherOn(pl, false); }   // 传球接住（5V5 接球不走 pickup）
-    else if (pl.gather && !a && G.phase === 'live') {
+    else if (pl.gather && !a && !pl.alleyGather && G.phase === 'live') {
       if (!moving) pl.gaT = 0;
       else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
       else { ctl = 0; pl.face = Math.atan2(inp.my, inp.mx); if ((pl.gaT += dt) > K.gaTravelT && violation(pl, '走步')) return; }
@@ -8118,11 +8185,15 @@
       tf = q.f0 + q.turn * (0.20 * sm(stridePhase(a.t, 0, q.plant)) + 0.20 * sm(passStealSettle(a))); snap = true;
     }
     else if (a?.passSwipe) { tf = a.passSwipe.f + a.passSwipe.turn * sm(clamp(a.t / K.stlHitT, 0, 1)); snap = true; }
+    else if (b.looseAlley && b.state === 'loose' && !pl.hasBall && (!a || a.type === 'block') && Math.hypot(b.x - pl.x, b.y - pl.y) < pl.h) {
+      if (Math.hypot(b.x - pl.x, b.y - pl.y) > 0.15) tf = Math.atan2(b.y - pl.y, b.x - pl.x);
+    }
     else if (a && (a.type === 'block' || a.type === 'steal')) {
       const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldLayTarget(pl) : null;
       const target = lay || (opp.hasBall ? opp : b);
       if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || opp.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
     }
+    else if (pl.alleyGather && !a) tf = pl.face;   // 落地交接到胸前的这一拍不先拧向对面。
     else if (pl.box && G.mode === 't3') {
       const P = boxAt();
       if (Math.hypot(P.x - pl.x, P.y - pl.y) > 0.35) tf = Math.atan2(P.y - pl.y, P.x - pl.x);
@@ -8229,6 +8300,16 @@
       pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn, ln: K.gaJabLean, sk: K.gaJabSink, lf: K.gaJabLift };
     }
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) : Math.min(1, dt * 22);
+    const scoop = pl.alleyGather?.low;
+    if (!a && !pl.stun && pl.z <= 0.05 && (scoop || b.looseAlley && b.state === 'loose' && !b.dead && Math.hypot(pl.x - b.x, pl.y - b.y) < 1.15)) {
+      const low = clamp((pl.h * 0.64 - (scoop ? scoop.z : b.z)) / (pl.h * 0.48), 0, 1) *
+        (scoop ? 1 - sm(clamp((G.time - pl.alleyGather.at) / pl.alleyGather.T, 0, 1)) : 1);
+      const d = scoop ? scoop.d : Math.hypot(pl.x - b.x, pl.y - b.y);
+      T.scoopBack = Math.max(0, 0.48 - d / (pl.h / 1.95)) * low;
+      T.lean = lerp(T.lean, 1.16, low);
+      for (const s of ['l', 'r']) { T[s + 'A'] = lerp(T[s + 'A'], 1.33, low); T[s + 'B'] = lerp(T[s + 'B'], 2.66, low); }
+    } else if (P.scoopBack > 0.001) T.scoopBack = 0;
+    else if (P.scoopBack != null) delete P.scoopBack;
     if (a?.spin) pl.spinYaw = true;
     else if (pl.spinYaw && (T.yaw != null || Math.abs(P.yaw || 0) < 0.001)) delete pl.spinYaw;
     if ((postBlend || pl.spinYaw) && T.yaw == null) T.yaw = 0;
@@ -8287,6 +8368,7 @@
     }
     updateGrip(pl, a, dt);
     if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a);
+    if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
     // 残影
     const gs = pl.ghosts || (pl.ghosts = []);
     for (const g of gs) g.t += dt; while (gs.length && gs[0].t > 0.22) gs.shift();
@@ -8862,6 +8944,7 @@
   function updateBall(dt) {
     if (G.ball.fl > 0) G.ball.fl -= dt;
     const b = G.ball;
+    if (b.looseAlley && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.looseAlley = false;
     if (b.poke && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.poke = null;
     if (b.dishFrom != null && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.dishFrom = null;
     b.noPick = Math.max(0, b.noPick - dt);
@@ -8870,7 +8953,9 @@
     if (b.state === 'held') {
       const pl = G.players[b.holder], a = pl.action;
       if (a?.type === 'airPass') return;   // 手部 IK 与球心同时在 airPassStep 中更新
-      if (a?.passSteal?.take) {
+      if (pl.alleyGather && alleyGrabAction(a)) {
+        carryAlleyGather(pl, b);
+      } else if (a?.passSteal?.take) {
         const target = passStealBall(pl, a), hand = PH.dishRig(pl)[a.passSteal.side > 0 ? 'handR' : 'handL'];
         const d = Math.hypot(...target.map((v, i) => v - hand[i]));
         [b.x, b.y, b.z] = strideMix(hand, target, Math.min(1, PH.render.BALL_R / (d || 1))); b.cT = 0;
@@ -9023,7 +9108,7 @@
       return;
     }
     if (b.noPick > 0) return;
-    let best = null, bd = 9;
+    let best = null, bd = 9, contact = null;
     for (const p of G.players) {
       if (p.off || (p.dummy && G.train.dummy !== 'ai')) continue;
       if (p.stun > 0 || (p.action && p.action.type !== 'block') || p.noGrabT > G.time) continue;
@@ -9047,7 +9132,14 @@
         if (hz > 0) rg *= lerp(1, air ? K.rbHiA : K.rbHiG, clamp(hz / (reach - p.z - p.h * 0.95), 0, 1));
         if (!air) rg *= K.rbGnd;
       }
-      if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) { bd = d / rg; best = p; }
+      if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) {
+        if (b.looseAlley) {
+          const touch = alleyTouch(p, b);
+          if (!touch) continue;
+          contact = touch;
+        }
+        bd = d / rg; best = p;
+      }
     }
     if (best && b.wasShot && isO(best)) { G.needClear = false; G.illId = -1; }
     if (best && best.action?.rodSecond && !best.action.rodTapped && skOf(best, 'rodman')) { rodTip(best); return; }
@@ -9055,7 +9147,11 @@
     if (best && !sealed && b.wasShot && isO(best) && best.z > 0.12 && tryPutback(best)) return;
     if (sealed && !best.action) best.action = { type: 'block', t: 0.11, reb: true };
     if (best && b.wasShot && (best.z > 0.12 || sealed) && best.action && best.action.type === 'block' && rebStyle(best)) return;
-    if (best) { pickup(best); if (sealed) fireSkill(best); }
+    if (best) {
+      pickup(best);
+      if (contact && best.hasBall && b.holder === best.id) beginAlleyGather(best, b, contact);
+      if (sealed) fireSkill(best);
+    }
   }
   function rodTip(p) {
     const b = G.ball, a = p.action, h = hoopDir(p);

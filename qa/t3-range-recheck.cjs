@@ -11,17 +11,28 @@
     [-6.912, 11.920, 0, 0, 2.406, 100, 0],
     [2.508, 8.517, 0, 0, -0.513, 95.995, 0],
   ];
+  // 米切尔等 12-07 19:18，0:36.23：按「接球人、传球人」的同一套夹具重排录像六个座位。
+  const wingKeys = ['rip', 'nash', 'ad', 'mcdaniels', 'clingan', 'mitchell'];
+  const wingFrame = [
+    [0.348, 6.943, -2.570, 0.105, 2.553, 96.912, 0],
+    [0.364, 7.743, 0.427, -0.085, 0.801, 97.829, 0],
+    [0.587, 9.609, 0.862, -1.754, -2.925, 100, 0],
+    [5.672, 7.102, 1.473, 0.633, 0.406, 100, 0],
+    [1.057, 8.135, 0, 0, 3.307, 99.994, 0],
+    [-0.705, 5.955, -6.698, 0.141, 3.136, 91.039, 0],
+  ];
   const put = (q, x, y, vx = 0, vy = 0, face = Math.PI / 2, stam = 100, stun = 0) => Object.assign(q,
     { x, y, vx, vy, speed: Math.hypot(vx, vy), face, stam, stun, z: 0, vz: 0, action: null });
   const gap = (p, defs) => Math.min(...defs.map(d => Math.hypot(d.x - p.x, d.y - p.y)));
 
   function trial(PH, scene, seed) {
     const { game, T3 } = PH, { G, t5: A } = game, T = T3.T;
+    const edge = scene === 'wingEdge' || scene === 'coveredWing';
     const manual = scene === 'idle' || scene === 'manual';
     T3.stop(); game.seed(seed * 7919 + 13);
-    T3.start({ slots: roster.map((k, i) => ({ arch: scene === 'weak' && i === 3 ? 'gobert' : k,
+    T3.start({ slots: (edge ? wingKeys : roster).map((k, i) => ({ arch: scene === 'weak' && i === 3 ? 'gobert' : k,
       role: i === 3 && !manual ? 'cpu' : 'human' })), local: 0, replay: false, clock: 24 });
-    const [herro, kuminga, towns, p, wing, from] = G.players, defs = [herro, kuminga, towns];
+    const [help, close, big, p, wing, from] = G.players, defs = [help, close, big];
     Object.assign(G, { time: 58, phase: 'live', intro: null, off: 1, needClear: false, clearOk: null, shotClock: 19, score: [5, 0], tape: null });
     // Use a short, clear pass to establish the live receive state reliably before restoring the tape geometry.
     defs.forEach((q, i) => put(q, -4 + 4 * i, 12.6));
@@ -32,23 +43,24 @@
     Object.assign(T, { acquired: G.time - 1, nextPick: G.time + 3, defTeam: 0 });
     T3.tick(dt, { [from.id]: { ...A.zeroInp(), pass: true, to: p } });
     for (let n = 0; !p.hasBall && n < 90; n++) T3.tick(dt, {});
-    if (T.lastPass?.from !== from || T.lastPass.to !== p || !p.hasBall) throw Error('Fixture: Jones did not receive the pass');
+    if (T.lastPass?.from !== from || T.lastPass.to !== p || !p.hasBall) throw Error('Fixture: intended player did not receive the pass');
 
-    G.players.forEach((q, i) => put(q, ...frame[i]));
+    G.players.forEach((q, i) => put(q, ...(edge ? wingFrame : frame)[i]));
+    if (scene === 'coveredWing') put(close, p.x - 0.85, p.y + 0.3);
     if (scene === 'closeout') {
-      const dx = p.x - kuminga.x, dy = p.y - kuminga.y, d = Math.hypot(dx, dy);
-      put(kuminga, kuminga.x, kuminga.y, 5.8 * dx / d, 5.8 * dy / d, Math.atan2(dy, dx));
+      const dx = p.x - close.x, dy = p.y - close.y, d = Math.hypot(dx, dy);
+      put(close, close.x, close.y, 5.8 * dx / d, 5.8 * dy / d, Math.atan2(dy, dx));
     }
     Object.assign(G.ball, { x: p.x, y: p.y });
     T.lastPass.catchGap = gap(p, defs);
-    T.marks = new Map([[kuminga, p], [herro, wing], [towns, from]]);
-    const at = G.time, start = game.distHoop(p), initialGap = gap(p, defs);
+    T.marks = new Map([[close, p], [help, wing], [big, from]]);
+    const at = G.time, start = game.distHoop(p), initialGap = gap(p, defs), limit = edge ? 7.645 : range;
     let minRange = start, minGap = initialGap, early = false, lift = null, shot = null;
     for (let n = 0; n < 93; n++) {
       const input = {};
-      if (scene === 'closeout' || scene === 'lateCloseout' && n >= 8) {
-        const dx = p.x - kuminga.x, dy = p.y - kuminga.y, d = Math.hypot(dx, dy);
-        if (d > 0.9) input[kuminga.id] = { ...A.zeroInp(), mx: dx / d, my: dy / d, sprint: true };
+      if (scene === 'closeout' || scene === 'coveredWing' || (scene === 'wingEdge' || scene === 'lateCloseout') && n >= 8) {
+        const dx = p.x - close.x, dy = p.y - close.y, d = Math.hypot(dx, dy);
+        if (d > 0.9) input[close.id] = { ...A.zeroInp(), mx: dx / d, my: dy / d, sprint: true };
       }
       if (scene === 'manual' && n < 24) input[p.id] = { ...A.zeroInp(), a1: true };
       const was = p.action, speed = Math.hypot(p.vx, p.vy);
@@ -56,7 +68,7 @@
       minRange = Math.min(minRange, game.distHoop(p));
       minGap = Math.min(minGap, gap(p, defs));
       const attempt = p.action?.type === 'shot' && was !== p.action;
-      if (attempt && game.distHoop(p) > range + 0.04) early = true;
+      if (attempt && game.distHoop(p) > limit + 0.04) early = true;
       if (attempt) lift = { at: G.time - at, range: game.distHoop(p), speed, arc: game.isThree(p.x, p.y) };
       const s = G.lastShot;
       if (s?.who === p.id) { shot = { pts: s.pts, range: s.dist, at: G.time - at, contest: s.contest }; break; }
@@ -67,7 +79,7 @@
 
   function check(PH, samples = 16) {
     const rows = {};
-    for (const scene of ['open', 'closeout', 'lateCloseout', 'weak', 'idle', 'manual']) {
+    for (const scene of ['open', 'closeout', 'lateCloseout', 'weak', 'idle', 'manual', 'wingEdge', 'coveredWing']) {
       rows[scene] = Array.from({ length: samples }, (_, i) => trial(PH, scene, i + 1));
     }
     PH.T3.stop();
@@ -105,5 +117,9 @@ if (typeof require === 'function' && require.main === module) {
     assert(rows.weak.every(r => r.shot?.pts !== 3), 'non-shooter: no automatic three');
     assert(rows.idle.every(r => !r.lift && !r.shot), 'manual player without input never shoots');
     assert(rows.manual.every(r => r.early && r.shot?.pts === 3), 'manual player can still elect to shoot deep');
+    assert(rows.wingEdge.every(r => r.start > 7.77 && r.initialGap > 5.3 && !r.early &&
+      r.lift?.arc && r.lift.range < 7.65 && r.lift.at < 0.35 && r.shot?.pts === 3 && r.shot.at < 0.9),
+      'McDaniels steps into his range and releases before the late closeout');
+    assert(rows.coveredWing.every(r => !r.lift && !r.shot), 'no automatic three when the wing catch is already defended');
   }
 }
