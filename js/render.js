@@ -1997,21 +1997,24 @@
     if ((!pass && b.state !== 'loose') || b.dead || b.under || b.slam) return;
     const vx = b.vx || 0, vy = b.vy || 0;
     if (Math.hypot(vx, vy) < (pass ? 4.5 : 6)) return;
-    const t = 0.074, z = pass ? b.z : Math.max(BALL_R, b.z - (b.vz || 0) * t);
+    const t = 0.056, z = pass ? b.z : Math.max(BALL_R, b.z - (b.vz || 0) * t);
     const q = proj(b.x - vx * t, b.y - vy * t, z);
-    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy), n = Math.min(29, Math.round(len), r * 4 + 6);
-    if (q.d < 1 || n <= r + 2) return;
-    // 暖色细尾配一层暗底，在木地板和深色球衣前都读得到方向。
+    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy);
+    const start = r + 3, span = Math.min(20, Math.floor(len), r * 3 + 6) - start;
+    if (q.d < 1 || span < 3) return;
+    // 少量渐隐的像素粒子，留一点横向散开和空隙，别连成实线。
+    const n = Math.min(4, 1 + Math.floor(span / 3)), ux = dx / len, uy = dy / len;
+    const spin = (b.spin || 0) * 0.8, spread = Math.min(2.2, r * 0.36);
     ctx.save();
-    const paint = (dark) => {
-      ctx.fillStyle = dark ? '#352332' : '#ffe5b5';
-      for (let i = n; i > r; i--) {
-        const u = (n - i + 1) / (n - r), w = (u > 0.67 && r >= 5 ? 3 : u > 0.27 ? 2 : 1) + (dark && u > 0.25 ? 2 : 0);
-        ctx.globalAlpha = u * (dark ? 0.55 : 0.96);
-        ctx.fillRect(Math.round(p.x - dx * i / len) - (w >> 1), Math.round(p.y - dy * i / len) - (w >> 1), w, w);
-      }
-    };
-    paint(true); paint(false);
+    for (let i = n - 1; i >= 0; i--) {
+      const u = i / (n - 1), at = start + span * u;
+      const drift = Math.sin(spin + i * 2.3) * spread * (0.6 + 0.4 * u);
+      const w = i === 0 && r >= 5 ? 2 : 1;
+      ctx.fillStyle = i === 0 ? '#ffe4b8' : '#ffd396';
+      ctx.globalAlpha = 0.62 * (1 - 0.76 * u);
+      ctx.fillRect(Math.round(p.x - ux * at - uy * drift) - (w >> 1),
+        Math.round(p.y - uy * at + ux * drift) - (w >> 1), w, w);
+    }
     ctx.restore();
   }
 
