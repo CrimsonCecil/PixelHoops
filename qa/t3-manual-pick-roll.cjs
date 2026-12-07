@@ -41,7 +41,7 @@ function run(decision) {
   for (let i = 0; i < (decision === 'rim' ? 130 : 60) && h.hasBall; i++) {
     if (decision === 'rim' && !rimWindow && tagged && madeRoom > 1.8) {
       // 在同一真实顺下窗口重建另一种防守落位：纳什已突到禁区右侧；怀特贴在后方，凯斯勒没有守住篮筐。
-      Object.assign(h, { x: 1.45, y: 10.20, vx: -1.4, vy: 3.9, speed: Math.hypot(1.4, 3.9), face: 2 });
+      Object.assign(h, { x: 1.45, y: 10.20, vx: -1.4, vy: 3.9, speed: Math.hypot(1.4, 3.9), face: 2, stun: 0, cd: 0 });
       Object.assign(G.ball, { x: h.x, y: h.y, z: 1 });
       Object.assign(d, { x: h.x + 0.48, y: h.y - 0.79, vx: 0, vy: 0 });
       Object.assign(big, { x: 5, y: 8, vx: 0, vy: 0 });
