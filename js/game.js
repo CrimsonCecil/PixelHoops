@@ -4490,6 +4490,7 @@
   const IWA = 3.8;
   const IVO_WAIT = 8, IVO_LOAD = 20;
   const introVoEnabled = () => PH.audio?.voOn !== false && PH.audio?.sfxOn !== false;
+  const introCanSpeak = () => introVoEnabled() && !PH.audio?.voiceNeedsGesture?.();
   const introVoUntil = (I, dur, started) => Math.max(performance.now() + Math.max(IVO_WAIT, (Number.isFinite(dur) ? dur : 0) + 2) * 1000, started ? 0 : I.voLoadUntil || 0);
   Object.assign(IWALK, { rodman: ['wag', 'shrug'], bwallace: ['raise', 'flex'], rallen: ['wave', 'cool'] });
   // 非宿敌对局：按双方最强项套模板开场 + 回呛，最后用语音包里的真实嘲讽收尾
@@ -4601,7 +4602,7 @@
       (star ? [pre, ent] : [ent]).forEach((ty, j) => { const main = !star || j === 1; walk.push({ id: p.id, ty: ty, lv: main ? lv : -1, t0: s.w0 + (star ? 0.3 + j * 1.75 : 0.9 + (p.id % 3) * 0.3), T: 1.6, fx: false, sig: star && j === 1, vo: star && j === 0, voAt: s.w0 + (p === fa ? 0.25 : 0), voDone: false }); }); }
     if (!t3) walk.sort((a, b) => a.voAt - b.voAt);
     const foc0 = { id: fa.id, x: fa.x, y: fa.y, u: t3 ? 0.08 : 0.3, mode: 'walk', snap: true, far: t3 };
-    const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true) : null;
+    const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true, 'high') : null;
     G.intro = { t0: t0, voReady: ready, duo: lines[0].pair, walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
       sig: [], confettiT: 0, usedVo: new Set(), entry: t3 ? { leads: [fa, fb] } : null, loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
     if (t3) stageWalk3(G.intro, 0, t0);
@@ -4645,7 +4646,7 @@
   }
   function introWalkVoice(I, S) {
     S.voDone = true;
-    if (!introVoEnabled() || !PH.audio?.vo) { beginWalkPose(S, 0); return; }
+    if (!introCanSpeak() || !PH.audio?.vo) { beginWalkPose(S, 0); return; }
     const p = plById(S.id), W = I.voWait = { line: S, until: introVoUntil(I) };
     const here = () => !W.expired && G.intro === I && I.li < 0;
     const finish = () => {
@@ -4691,9 +4692,9 @@
     G.cutin = null; fxUpdate(dt); G.time += dt;
     if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
     const now = G.time;
-    if (!introVoEnabled() || performance.now() >= I.loadUntil) I.loading = false;
+    if (!introCanSpeak() || performance.now() >= I.loadUntil) I.loading = false;
     const W = I.voWait;
-    if (W && (!introVoEnabled() || performance.now() >= W.until)) {
+    if (W && (!introCanSpeak() || performance.now() >= W.until)) {
       W.expired = true; I.voWait = null; I.walkWait = false; I.walkUntil = 0;
       if (I.lines[I.li] === W.line) {
         W.line.waitVo = false;
@@ -4752,10 +4753,11 @@
     I.li++;
     if (I.li >= I.lines.length) { introEnd(false); return; }
     const L = I.lines[I.li], p = plById(L.id);
+    L.textAt = G.time;
     if (G.mode === 't3') I.foc = talkFocus3(L);
     if (L.v) {
       const W = { line: L, until: introVoUntil(I) };
-      if (introVoEnabled()) I.voWait = W;
+      if (introCanSpeak()) I.voWait = W;
       const finish = () => {
         if (!W.expired && G.intro === I && I.lines[I.li] === L) {
           introTalkMotion(I, L, 0); L.waitVo = false;
@@ -4770,7 +4772,7 @@
         L.t = it.t; L.d = it.d;
         W.until = introVoUntil(I, L.d);
         I.ld = introReadTime(L, L.d);
-        if (!introVoEnabled()) { finish(); return true; }
+        if (!introCanSpeak()) { finish(); return true; }
         if (G.mode !== 'demo') {
           const pending = PH.audio.voSay(it, (playDur, ended) => {
             if (W.expired || G.intro !== I || I.lines[I.li] !== L) return;
@@ -4785,9 +4787,11 @@
         }
         return true;
       };
-      if (!sayVo() && introVoEnabled() && PH.audio?.voWhenReady) {
-        L.waitVo = true;
-        PH.audio.voWhenReady((ok) => { if (ok === false || !sayVo()) finish(); });
+      if (!sayVo()) {
+        if (introCanSpeak() && PH.audio?.voWhenReady) {
+          L.waitVo = true;
+          PH.audio.voWhenReady((ok) => { if (ok === false || !sayVo()) finish(); });
+        } else finish();
       }
     }
     if (!L.t) L.t = L.fb || (L.v === 'dom' ? '别急，看看最后谁笑。' : '今天这场，我拿下了！');
@@ -4797,7 +4801,7 @@
   // 按键：字没打完先补全，打完了才翻下一句
   function introPress() {
     const I = G.intro; if (!I) return; const L = I.lines[I.li];
-    if (L && !L.done && (I.entry && L.waitVo && !L.motion || (G.time - I.lt) * 30 < L.t.length)) { L.done = true; return; }
+    if (L && !L.done && (G.time - (L.textAt ?? I.lt)) * 30 < L.t.length) { L.done = true; return; }
     introNext();
   }
   function introEnd(explicit = true) {
