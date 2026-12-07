@@ -254,6 +254,11 @@
     },
   };
   T.reg([
+    ...[['arena', '主场', 4], ['art', '彩绘场', 8], ['park', '夜间公园', 0]].map(([id, name, v]) => ({
+      k: 'courtTone_' + id, g: 'rules', cat: 'pace', sub: '特效', label: name + ' 环境压灰', v,
+      min: 0, max: 16, step: 1, mode: 'int', fmt: '%', wide: false,
+      note: '越大地板和远景的颜色越淡；0 保留原色，不改变场线、球员和篮球的颜色。',
+    })),
     { k: 'teamIdleTurn', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '无球停步 转身基准速度', v: 520, min: 0, max: 850, step: 10, note: '越大站稳后转身越快。仅 3V3 / 5V5 真人无球、落地且没输入时生效；度/秒，按敏捷、横移、速度和体重微调；0 关闭。' },
     { k: 'teamIdleAttackBallBias', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '进攻停步 向球打开比例', v: 0.45, min: 0, max: 1, step: 0.05, note: '越大接球时身体越朝球。以面向进攻篮筐为起点，朝球打开夹角的这个比例；45% 时夹角 90°，身体转约 41°；0 只看篮筐。' },
     { k: 'teamIdleAttackBallCap', g: 'def', cat: 'move', sub: '无球朝向', gm: 'both', label: '进攻停步 离开篮筐最大角度', v: 65, min: 0, max: 85, step: 5, wide: false, note: '越小接球后越容易顺势面筐。单位是度；球绕到侧后方时，身体仍最多只偏离篮筐这个角度。' },
