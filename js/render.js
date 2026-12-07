@@ -1399,6 +1399,18 @@
         leg[3] = [foot[0] + dx * 0.2 * Hh, foot[1] + dy * 0.2 * Hh, foot[2]];
       }
     }
+    if (P.spinW) {
+      const w = Math.abs(P.spinW), leg = P.spinW > 0 ? R : L, other = leg === R ? L : R;
+      const x = P.spinX / sxk, y = P.spinY, floor = pl.z + 0.06 * Hh;
+      // 撞开或极端位移配置下，够不到的轴脚允许松开，不为锁脚把整个人拉到地面。
+      const span = th + sh, maxHip = floor + sy * Math.max(span * 0.55, Math.sqrt(Math.max(0, (span * 0.99) ** 2 - (x - leg[0][0]) ** 2 - y * y)));
+      pelZ = lerpN(pelZ, Math.min(pelZ, maxHip), w);
+      const gz = (floor - pelZ) / sy;
+      for (const l of [leg, other]) {
+        const f = l[2], target = l === leg ? [lerpN(f[0], x, w), lerpN(f[1], y, w), lerpN(f[2], gz, w)] : [f[0], f[1], Math.max(gz, f[2])];
+        l[1] = bendKnee(l[0], l[1], target, th, sh); l[2] = target; l[3] = [target[0], target[1] + 0.2 * Hh, target[2]];
+      }
+    }
     const sl = Math.sin(P.lean), cl = Math.cos(P.lean);
     const ti = Math.sin(P.tilt || 0), tc = Math.cos(P.tilt || 0);
     const chest = [ti * to, sl * to, cl * tc * to + bz];
@@ -2003,8 +2015,8 @@
     const gold = cue && cue.gold;
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
     if (!gold && p.d > 1) ballTrace(b, p, r);
-    ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
-    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#ffd8a5');
+    if (fl || gold) ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
+    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#5c3026');
     ellipse(ctx, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
     ellipse(ctx, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
     ctx.fillStyle = gold ? '#916014' : '#7a3212';
@@ -2207,7 +2219,7 @@
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
   // 贴在控制圈边缘的小箭头：按地面投影定方向，朝下时也不占脚下名字和体力条的位置。
-  function guardArrow(p, mark) {
+  function groundArrow(p, mark) {
     if (!mark || Math.hypot(mark.x - p.x, mark.y - p.y) < 0.6) return;
     const q = proj(p.x, p.y, 0), m = proj(mark.x, mark.y, 0);
     const dx = m.x - q.x, dy = m.y - q.y, d = Math.hypot(dx, dy);
@@ -2888,7 +2900,11 @@
     drawTuneLabs(G);
     if (teamTags && !replay && !PH.tapeView?.open && !G.intro && G.phase === 'live' && G.vopt?.arrow !== false) {
       const me = G.players.find(p => p.ring && !p.off);
-      if (me && me.tm !== G.off) guardArrow(me, PH.T3.matchup(me));
+      if (me && me.tm !== G.off) groundArrow(me, PH.T3.matchup(me));
+    }
+    if (G.mode === 'train' && !RP && !PH.tapeView?.open) {
+      const me = G.players[0], exit = PH.game.spinCue(me);
+      if (exit) groundArrow(me, exit);
     }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
