@@ -27,9 +27,23 @@ for (const id of Object.keys(book.clips)) check(id);
 for (const [s, b] of assets) {
   if (s.startsWith('requests/')) assert(s.includes(crypto.createHash('sha256').update(b).digest('hex').slice(0, 16)), 'stale audio URL: ' + s);
 }
-for (const kind of ['call', 'open', 'corner', 'seal', 'cut', 'pickComing', 'screenReady', 'roll', 'pop', 'switch']) assert(book.shared[kind]?.length, kind);
+for (const kind of ['call', 'open', 'corner', 'seal', 'cut', 'pickComing', 'screenReady', 'roll', 'pop', 'switch',
+  'passReply', 'catchReply', 'breakRun', 'getBack', 'clearBall', 'screenWarn', 'boxCall']) assert(book.shared[kind]?.length, kind);
 for (const group of [book.shared, ...Object.values(book.roles)]) for (const rows of Object.values(group)) rows.forEach(check);
 for (const [key, group] of Object.entries(book.stars)) for (const rows of Object.values(group)) for (const id of rows) {
   assert.equal(check(id).voice, voices[key].voice, key + ' signature cast: ' + id);
 }
-console.log('PASS: spoken request catalog resolves real MP3 frames, versioned assets, tactical fallbacks and signature voices.');
+const kinds = ['bodyDrive', 'bodyHold', 'contestStop', 'miss'];
+const signature = new Set(Object.values(book.stars).flatMap(g => kinds.flatMap(k => g[k] || [])));
+for (const voice of new Set(Object.values(voices).map(v => v.voice))) {
+  const pack = book.outcomes[voice];
+  assert.deepEqual(Object.keys(pack || {}).sort(), kinds, voice + ' needs a complete base pack');
+  for (const kind of kinds) {
+    assert(pack[kind].length, voice + ' / ' + kind);
+    for (const id of pack[kind]) {
+      assert.equal(check(id).voice, voice, id);
+      assert(!signature.has(id), 'signature lines cannot leak into base packs: ' + id);
+    }
+  }
+}
+console.log('PASS: real MP3 frames, versioned assets, complete base packs and dedicated signature voices.');

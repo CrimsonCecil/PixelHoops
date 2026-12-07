@@ -6,11 +6,20 @@ const file = f => fs.readFileSync(path.join(__dirname, '..', f)), manifest = JSO
 const V = manifest.voices, neutral = V.gobert.pick.lines.roll, star = V.curry.court;
 const release = JSON.parse(file('vo/requests/catalog.json')), sig = release.stars.curry.call[0], alt = release.clips[sig];
 const sw = release.stars.bam.switch[0], switchLine = release.clips[sw];
+const reply = release.shared.passReply[0], replyLine = release.clips[reply];
+const outcomeKinds = ['contestStop', 'bodyHold', 'bodyDrive'];
+const reactions = [['bam', 'contestStop'], ['luka', 'bodyHold'], ['pjw', 'bodyDrive']].map(([key, kind]) => [key, kind, release.stars[key][kind][0]]);
 const book = {
-  clips: { [sig]: alt, [sw]: switchLine },
+  clips: { [sig]: alt, [sw]: switchLine, [reply]: replyLine },
   stars: { curry: { call: [sig], corner: [star.lines.corner.f] }, bam: { switch: [sw] } },
-  shared: { call: [neutral.f], open: [V.durant.court.lines.open.f], roll: [neutral.f], screenReady: [V.durant.court.lines.screen.f] }
+  outcomes: release.outcomes,
+  shared: { call: [neutral.f], open: [V.durant.court.lines.open.f], roll: [neutral.f], screenReady: [V.durant.court.lines.screen.f], passReply: [reply] }
 };
+for (const [key, g] of Object.entries(release.stars)) for (const kind of outcomeKinds) {
+  if (g[kind]) (book.stars[key] ||= {})[kind] = g[kind];
+  for (const id of g[kind] || []) if (release.clips[id]) book.clips[id] = release.clips[id];
+}
+for (const g of Object.values(book.outcomes)) for (const id of Object.values(g).flat()) book.clips[id] = release.clips[id];
 const bytes = (pack, row) => file('vo/' + pack.s).subarray(row.o * 120, (row.o + row.n) * 120);
 let at = 10;
 function scene(cpuId, caller = 'curry') {
@@ -86,7 +95,16 @@ async function expectLine(pack, row, msg) {
     assert(G.teamAsk.answered); assert.equal(T3.teamAskFor(G, s.id), null, '已经出球，画面提示收起');
     assert.equal(T3.teamAskFor(G, s.id, true), G.teamAsk, '同一拍电脑真的传球，仍保留起声机会');
     assert.equal(T3.teamAskFor({ ...G, time: G.time + 0.4 }, s.id, true), null);
-    await expectLine(star, star.lines.corner, '真人库里要球获应答时仍听到对应位置的专属录音'); last().onended();
+    await expectLine(star, star.lines.corner, '真人库里要球获应答时仍听到对应位置的专属录音');
+    const askVoice = last(), before = played.length;
+    assert.equal(G.courtTalk[0], null, '收球时没有答话');
+    for (let i = 0; i < 20 && !G.courtTalk[0]; i++) tick();
+    assert.equal(A.courtTalkFor(G, s.id)?.kind, 'passReply', '真正传给刚开口的球员才答话');
+    assert.equal(A.courtTalkFor(G, 3), null);
+    frame(); await flush(); assert.equal(played.length, before); assert(!askVoice.stopped, '回应等要球者说完');
+    askVoice.onended();
+    await expectLine(replyLine, replyLine, '传球人用真实短音频接话');
+    last().onended();
   }
   {
     const { s, weak } = scene(-1); ctx.localSlot = 0;
@@ -155,6 +173,41 @@ async function expectLine(pack, row, msg) {
     swap(); await expectLine(switchLine, switchLine, '换防方听到阿德巴约自己的短句'); last().onended();
     ctx.localSlot = 0;
   }
+  {
+    scene(-1); audio.setCall(false);
+    await audio.warmOutcomeVoices(reactions.map(([key]) => key));
+    for (const [key, kind, id] of reactions) {
+      const before = played.length, clip = book.clips[id];
+      assert(audio.vo(key, kind), '球员反应不随要球开关关闭');
+      await flush(); assert.equal(played.length, before + 1);
+      assert.deepEqual(last().buffer.data, bytes(clip, clip), '播放正确球员的防守或对抗录音');
+      assert.equal(audio.vo('bam', 'contestStop'), null, '同一时间不打断正在说的反应');
+      last().onended();
+    }
+    const roster = Object.keys(game.ARCH), unrecorded = new Set();
+    for (const key of roster) {
+      let cast = V[key]?.voice || (key === 'wade' ? V.dwade.voice : null);
+      for (const kind of [...outcomeKinds, 'miss']) {
+        const before = played.length, row = audio.vo(key, kind);
+        assert(row, key + ' / ' + kind + ' has an audible line');
+        cast ||= book.clips[row.f]?.voice;
+        if (kind !== 'miss' || !V[key] || book.clips[row.f]) {
+          const eligible = release.stars[key]?.[kind] || book.outcomes[cast]?.[kind];
+          assert(eligible?.includes(row.f), key + ' uses the same cast for every outcome and prefers its signature');
+        }
+        await flush();
+        assert.equal(played.length, before + 1, key + ' / ' + kind + ' played');
+        audio.voStop();
+      }
+      if (!V[key]) unrecorded.add(cast);
+    }
+    assert(unrecorded.size > 1, '球员没有专属包也有多种固定声音');
+    console.log('PASS: all ' + roster.length + ' players audibly resolve every shot and contact outcome.');
+    G.replay = {};
+    assert.equal(audio.vo('bam', 'contestStop'), null, '精彩回放不再播实况反应');
+    G.replay = null;
+    audio.setCall(true);
+  }
   G.players[1].arch = game.ARCH.lebron;
   assert(audio.vo('curry', 'taunt', 'pri')); await flush(); const chatter = last(), earlierDecoded = decoded.length;
   audio.vo('curry', 'dom', 'q');
@@ -164,6 +217,7 @@ async function expectLine(pack, row, msg) {
   const talking = last(); assert(audio.vo('curry', 'foulShot', 'pri')); await flush(); const foul = last();
   assert.notEqual(foul, talking); assert(talking.stopped);
   next('pop', 1); frame(); await flush(); assert.equal(last(), foul); assert(!foul.stopped);
+  assert.equal(audio.vo('bam', 'contestStop'), null, '判罚语音优先于防成反应');
   assert.equal(oscillators.length, 0, '所有要球都不触发合成声');
   console.log('PASS: live 3V3 requests use real recordings; screen and switch routing, no stale playback, and action priority.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

@@ -17,7 +17,7 @@ function load(base) {
 const old = load(true), current = load(false);
 const validNote = d => /^(越大|越小|开：)/.test(d.note) || d.note === '当前版本未使用，改了无效果';
 // 显式记录玩法改过的默认值；继续逐项保护其他参数。
-const changes = { l1_t3oCSGap: 2.35, l1_bdCd: 0.9, l1_bdBraceDist: 0.70, l1_stlPokeSlowT: 0.36, l1_stlPokeSlowK: 0.45, l1_fxWinSlowT: 0.12 };
+const changes = { l1_t3oCSGap: 2.35, l1_bdCd: 0.9, l1_bdBraceDist: 0.70, l1_stlPokeSlowT: 0.36, l1_stlPokeSlowK: 0.45, l1_fxWinSlowT: 0.18, l1_fxWinSlow: 1.8 };
 const minChanges = { l1_stlPokeSlowK: 0.05 };
 const added = current.list().filter(d => !old.meta(d.k));
 for (const d of old.list()) assert(current.meta(d.k), `${d.k}: kept`);

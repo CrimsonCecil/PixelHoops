@@ -5,8 +5,8 @@
   let W = 480, H = 270;
   const BW = 1000;
   const HOOP = { x: 0, y: 12.425, z: 3.05 };
-  const BOARD_Y = 12.8, BALL_R = 0.135;
-  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, oy: 10, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
+  const BOARD_Y = 12.8, BALL_R = 0.135, CAM_OY = 10, SLOW_BARS = 14;
+  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, oy: CAM_OY, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
   // 镜头参数：zoom 拉近倍数、height 机位高度、dist 与持球人的前后距离、follow 左右跟随
   const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, push: 1, pin: 0.26, plow: 0.3 };
   const CAMV = Object.assign({}, CAM_DEF);
@@ -14,6 +14,7 @@
   let intro1 = null;
   let czAim = false, lowAim = false;
   let offsetX3 = 0, offsetY3 = 0, passCam3 = null;
+  let rimFrameY = 0, rimFrameOf = null;
   function setPitch(dy, dz) {
     const L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
@@ -221,6 +222,25 @@
 
   // ---------- 地板 ----------
   function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; }
+  function courtShake(c, F, time, project) {
+    const q = F.contactKick;
+    if (q && q.t < q.T) {
+      const here = project(q.x, q.y, q.z);
+      if (here.d > 1 && here.x >= -30 && here.x <= W + 30 && here.y >= -30 && here.y <= H + 30) {
+        const ease = u => u * u * (3 - 2 * u), u = q.t / q.T;
+        const k = q.px * (u < 0.4 ? 1 - 1.23 * ease(u / 0.4) : -0.23 * (1 - ease((u - 0.4) / 0.6)));
+        const away = q.ground ? here : project(q.x + q.dx * 0.6, q.y + q.dy * 0.6, q.z);
+        const x = away.x - here.x, y = away.y - here.y, len = Math.hypot(x, y);
+        // 只动球场图层；接触沿撞开的方向，触地向下，全程回到原机位。
+        c.setTransform(1, 0, 0, 1, len > 0.01 ? Math.round(k * x / len) : 0, len > 0.01 ? Math.round(k * y / len) : Math.round(k));
+        return;
+      }
+    }
+    if (F.shake > 0.3) {
+      const h = hash((time * 60) | 0);
+      c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake));
+    }
+  }
 
   const floorLight = new Float64Array(12);
   function onArc(ds, y, r, lw, ld) {
@@ -1998,14 +2018,23 @@
     if ((!pass && b.state !== 'loose') || b.dead || b.under || b.slam) return;
     const vx = b.vx || 0, vy = b.vy || 0;
     if (Math.hypot(vx, vy) < (pass ? 4.5 : 6)) return;
-    const q = proj(b.x - vx * 0.045, b.y - vy * 0.045, b.z);
-    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy), n = Math.min(18, Math.round(len), r * 3 + 3);
-    if (q.d < 1 || n <= r + 2) return;
-    ctx.save(); ctx.fillStyle = '#ffd498';
-    for (let i = n; i > r; i--) {
-      ctx.globalAlpha = 0.72 * (1 - (i - r - 1) / (n - r));
-      const w = i <= r + 3 ? 2 : 1;
-      ctx.fillRect(Math.round(p.x - dx * i / len), Math.round(p.y - dy * i / len), w, w);
+    const t = 0.056, z = pass ? b.z : Math.max(BALL_R, b.z - (b.vz || 0) * t);
+    const q = proj(b.x - vx * t, b.y - vy * t, z);
+    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy);
+    const start = r + 3, span = Math.min(20, Math.floor(len), r * 3 + 6) - start;
+    if (q.d < 1 || span < 3) return;
+    // 少量渐隐的像素粒子，留一点横向散开和空隙，别连成实线。
+    const n = Math.min(4, 1 + Math.floor(span / 3)), ux = dx / len, uy = dy / len;
+    const spin = (b.spin || 0) * 0.8, spread = Math.min(2.2, r * 0.36);
+    ctx.save();
+    for (let i = n - 1; i >= 0; i--) {
+      const u = i / (n - 1), at = start + span * u;
+      const drift = Math.sin(spin + i * 2.3) * spread * (0.6 + 0.4 * u);
+      const w = i === 0 && r >= 5 ? 2 : 1;
+      ctx.fillStyle = i === 0 ? '#ffe4b8' : '#ffd396';
+      ctx.globalAlpha = 0.62 * (1 - 0.76 * u);
+      ctx.fillRect(Math.round(p.x - ux * at - uy * drift) - (w >> 1),
+        Math.round(p.y - uy * at + ux * drift) - (w >> 1), w, w);
     }
     ctx.restore();
   }
@@ -2033,26 +2062,35 @@
       ctx.restore();
     }
     if (!b.under && !b.slam && b.state !== 'dead' && p.d > 1 && cx >= 0 && cx < W && cy >= 0 && cy < H)
-      return { x: cx, y: cy, r, gold, mask: 0 };
+      return { x: cx, y: cy, r, spin: b.spin || 0, gold, mask: 0 };
   }
 
-  function drawBallLocator(ball) {
+  let ballGhostCv, ballGhostCtx;
+  function drawOccludedBall(ball) {
     if (!(ball?.mask & 1)) return;
-    // 球心及其周围至少三点被挡才标记，掠过一条胳膊时仍显示本体。
+    // 球心及周围至少三点被挡时，才在原球位叠一颗半透明篮球。
     const edges = ball.mask >> 1, rest = edges & (edges - 1);
     if (!(rest & (rest - 1))) return;
-    const { x, y, r, gold } = ball, d = Math.max(5, Math.min(9, r + 2)), len = d >= 7 ? 4 : 3;
-    const corners = (col, a) => {
-      ctx.fillStyle = col;
-      for (const dx of [-d, d]) for (const dy of [-d, d]) {
-        const sx = x + dx, sy = y + dy;
-        ctx.fillRect(sx - (dx > 0 ? len - 1 : 0) - a, sy - a, len + a * 2, 1 + a * 2);
-        ctx.fillRect(sx - a, sy - (dy > 0 ? len - 1 : 0) - a, 1 + a * 2, len + a * 2);
-      }
-    };
-    corners('#211626', 1); corners(gold ? '#ffe58a' : '#ffe8c5', 0);
-    ctx.fillStyle = '#211626'; ctx.fillRect(x - 2, y - 2, 4, 4);
-    ctx.fillStyle = gold ? '#ffd34e' : '#ffad59'; ctx.fillRect(x - 1, y - 1, 2, 2);
+    const { x, y, r, spin, gold } = ball, c = r + 2, size = 2 * c + 1;
+    const cap = Math.ceil(size / 16) * 16;
+    if (!ballGhostCv) {
+      ballGhostCv = document.createElement('canvas');
+      ballGhostCv.width = ballGhostCv.height = cap;
+      ballGhostCtx = ballGhostCv.getContext('2d');
+    } else if (ballGhostCv.width < size) ballGhostCv.width = ballGhostCv.height = cap;
+    const g = ballGhostCtx;
+    g.clearRect(0, 0, size, size);
+    ellipse(g, c, c, r, r, gold ? '#b57e32' : '#b87350');
+    ellipse(g, c - 0.5, c - 0.5, r - 0.6, r - 0.6, gold ? '#ffdb78' : '#ffb371');
+    g.fillStyle = gold ? '#91612b' : '#7f4635';
+    g.fillRect(c + Math.round(Math.sin(spin) * r * 0.6), c - r + 1, 1, r * 2 - 1);
+    g.fillRect(c - r + 1, c + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+    const h = c - Math.max(1, r >> 1);
+    g.fillStyle = '#ffe3b7'; g.fillRect(h, h, 1, 1);
+    // 先画好球，再整张混合一次，避免高光和球面叠加成实心。
+    ctx.save(); ctx.globalAlpha *= 0.55;
+    ctx.drawImage(ballGhostCv, 0, 0, size, size, x - c, y - c, size, size);
+    ctx.restore();
   }
 
   // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
@@ -2778,7 +2816,7 @@
     cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
     setYaw(0); setPitch(10, -4.3);
   }
-  function render(G, dt = 1 / 60, hintY, frameDemo) {
+  function render(G, dt = 1 / 60, hintY, frameDemo, scoreY = 0) {
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
@@ -2788,7 +2826,7 @@
     // 相机
     const b = G.ball, foc = G.focus, F = G.fx;
     offsetX3 = offsetY3 = 0;
-    cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
+    cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom; cam.oy = CAM_OY;
     if (G.drCamB && !RP) cam.F /= 1 + G.drCamB;   // 截传训练：传球人和接球人离得远时拉广（只缩焦距，机位和俯角不变）
     // 特写：镜头沿视线朝高光点推近（目标点在画面中位置基本不变、被放大），同时横向对准
     const cz = G.cz;
@@ -2839,9 +2877,24 @@
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
+    const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
+    if (courtside || RP || G.intro || rimFrameOf !== G.players) { rimFrameOf = G.players; rimFrameY = 0; }
+    if (rimSlow) {
+      // 慢放开始时让球露在黑边和比分牌下面；保持取景到结果揭晓，再回到比赛机位。
+      const q = proj(b.x, b.y, b.z);
+      if (q.d > 1) {
+        const pad = Math.max(SLOW_BARS, scoreY) + Math.max(3, Math.round(BALL_R * q.s)) + 4;
+        const netBottom = proj(HOOP.x, HOOP.y, HOOP.z - 0.55).y;
+        rimFrameY = Math.min(Math.max(rimFrameY, Math.ceil(pad - q.y)), Math.max(0, H - SLOW_BARS - 4 - netBottom));
+      }
+    } else if (rimFrameY) {
+      rimFrameY *= Math.exp(-12 * dt);
+      if (rimFrameY < 0.5) rimFrameY = 0;
+    }
+    cam.oy += Math.round(rimFrameY);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
-    if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    courtShake(ctx, F, G.time, proj);
     const first = drawFloor();
     const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - (cam.sa ? cam.F * Math.tan(cam.yaw) * 0.6 : 0))));
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
@@ -2898,7 +2951,7 @@
         if (dim) ctx.restore();
       }
     }
-    drawBallLocator(ball);
+    drawOccludedBall(ball);
     drawTuneLabs(G);
     if (teamTags && !replay && !PH.tapeView?.open && !G.intro && G.phase === 'live' && G.vopt?.arrow !== false) {
       const me = G.players.find(p => p.ring && !p.off);
@@ -2967,8 +3020,9 @@
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    const rimSlow = !RP && PH.game.rimSlowActive(G);
-    if (!courtside && (rimSlow || F.slow > 0 && F.slowScale == null)) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
+    if (!courtside && (rimSlow || F.slow > 0 && F.slowScale == null)) {
+      ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, SLOW_BARS); ctx.fillRect(0, H - SLOW_BARS, W, SLOW_BARS);
+    }
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
@@ -2976,9 +3030,9 @@
     if (warmCam) Object.assign(cam, warmCam);
   }
 
-  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, courtShake, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawBallLocator, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {

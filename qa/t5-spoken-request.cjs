@@ -25,7 +25,7 @@ function scene(human = 0, random = 0.42) {
 }
 
 {
-  const { T5, T, G, s, h, tick, ask, warm } = scene();
+  const { PH, T5, T, G, s, h, tick, ask, warm } = scene(), A = PH.game.t5;
   assert.deepEqual(Array.from(warm[0]), Array.from(T.tm[0].on, p => p.key));
   tick();
   const c = ask();
@@ -34,9 +34,34 @@ function scene(human = 0, random = 0.42) {
   assert.equal(ask(), c, '站在同一底角不会逐帧重叫');
   assert(T5.doPass(h, s, 'chest')); assert.equal(T.ctl, s);
   assert.equal(ask(), c, '传给喊话人时已自动切人，刚发出的要球仍可听见');
+  assert.equal(A.courtTalkFor(G, s.id), null, '球还没离手时没有回话');
+  for (let i = 0; i < 20 && !G.courtTalk[0]; i++) tick();
+  const reply = A.courtTalkFor(G, s.id);
+  assert.equal(reply?.kind, 'passReply', '5V5 真实出手后由持球人答话');
+  assert.equal(reply.from, h.id); assert.equal(reply.to, s.id);
   T.time += 0.4; assert.equal(ask(), null, '出球后的语音窗口有时限');
   Object.assign(G.ball, { state: 'held', holder: T.tm[1].on[0].id }); G.off = 1;
   assert.equal(ask(), null, '换攻不补播上一球');
+}
+for (const miss of [false, true]) {
+  const { PH, T5, T, G, s, h, tick } = scene(), A = PH.game.t5;
+  Object.assign(h, { x: -4, y: 5 }); Object.assign(s, { x: 4.1, y: 5.2 });
+  T.tm[1].on.forEach((p, i) => Object.assign(p, { x: -4 + i, y: 12, stun: 6 }));
+  Object.assign(G.ball, { x: h.x, y: h.y });
+  assert(T5.doPass(h, s, 'skip'));
+  if (miss) s.stun = 3;
+  const pass = T.ps;
+  for (let i = 0; i < 110 && T.ps === pass; i++) tick();
+  assert.notEqual(T.ps, pass, '长传已结束');
+  if (miss) {
+    assert.notEqual(G.ball.holder, s.id);
+    assert.equal(G.courtTalk[0], null, '漏接不能回应好球');
+  } else {
+    assert.equal(G.ball.holder, s.id);
+    const reply = A.courtTalkFor(G, s.id);
+    assert.equal(reply?.kind, 'catchReply');
+    assert.equal(reply.from, s.id, '难接的长传由实际接稳的人回话');
+  }
 }
 for (const zone of ['wing', 'paint', 'covered', 'blocked', 'deep']) {
   const { T, s, h, tick, ask } = scene();
@@ -103,6 +128,21 @@ function defend() {
   return { ...sc, me, d, o };
 }
 {
+  const { PH, T, G, T5, me, d, o, tick } = defend(), A = PH.game.t5;
+  const h = o[1];
+  Object.assign(me, { x: 0, y: 7.15, vx: 0, vy: 0 });
+  Object.assign(T, { plOff: G.off, plUsed: true });
+  T5.callPick(h, false);
+  const P = T.pick, partner = d.find(q => q.mark === P.s);
+  Object.assign(P.s, { x: P.side * 0.74, y: 7.15, vx: 0, vy: 0, speed: 0 });
+  Object.assign(partner, { x: 1.6, y: 8.4 });
+  assert.equal(A.courtTalkFor(G, me.id), null, '只开始跑去掩护还不叫');
+  for (let i = 0; i < 60 && !G.courtTalk[me.tm]; i++) tick();
+  const cue = A.courtTalkFor(G, me.id);
+  assert.equal(cue?.kind, 'screenWarn', '5V5 掩护真正站在跟防路线旁才预警');
+  assert.equal(cue.to, me.id); assert.equal(cue.screen, P.s.id);
+}
+{
   const { T, G, T5, me, d, o, pad, tick } = defend(), mate = d[3];
   Object.assign(me, { x: 5.25, y: 7.7 });
   Object.assign(o[3], { x: 5.1, y: 8.1 });
@@ -127,6 +167,20 @@ for (const caseName of ['near', 'far', 'cancelled']) {
   tick(); tick();
   assert.equal(T5.defCallFor()?.kind ?? null, caseName === 'near' ? 'switch' : null);
   if (caseName !== 'cancelled') { assert.equal(du.mark, s); assert.equal(ds.mark, u); }
+}
+for (const kind of ['breakRun', 'getBack', 'covered']) {
+  const { PH, T, G } = scene(kind === 'getBack' ? 1 : 0), A = PH.game.t5;
+  const [gaining, losing] = T.tm.map(tm => tm.on), [holder, runner] = gaining;
+  G.off = T.off = 1;
+  gaining.forEach((p, i) => Object.assign(p, { x: i === 1 ? -2.8 : -5 + i, y: i === 1 ? 0.4 : 10.3, hasBall: false }));
+  losing.forEach((p, i) => Object.assign(p, { x: 4 + i * 0.4, y: kind === 'covered' ? -2 + i * 0.6 : 11.6, hasBall: false }));
+  Object.assign(holder, { x: 0, y: 8.5 });
+  Object.assign(G.ball, { state: 'loose', holder: -1, wasShot: true, x: holder.x, y: holder.y, z: 1, dead: false });
+  A.pickup(holder);
+  assert.equal(G.off, 0);
+  const cue = A.courtTalkFor(G, T.ctl.id);
+  if (kind === 'covered') assert.equal(cue, null, '对面已退到位时不报告快攻');
+  else { assert.equal(cue?.kind, kind); if (kind === 'breakRun') assert.equal(cue.from, runner.id); }
 }
 {
   const { T5, T, G, s, h, pad, tick, ask } = scene();

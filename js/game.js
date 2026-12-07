@@ -1198,9 +1198,11 @@
     ['fxT3Hit', 'pace', '高光重档 顿帧', 0.15, 0, 0.6, 0.01, '秒'],
     ['fxT3Slow', 'pace', '高光重档 慢动作', 0.95, 0, 3, 0.05, '秒'],
     ['fxT3Sh', 'pace', '高光重档 震屏', 11, 0, 30, 0.5, '像素'],
+    ['fxHardContact', 'pace', '空中重对抗 震幅', 8, 0, 14, 0.5, '像素'],
     ['fxT3Fl', 'pace', '高光重档 闪白', 0.3, 0, 1, 0.01, '强度'],
-    ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.12, 0, 1.5, 0.01, '秒：球快碰到篮筐才开始，命中和打铁都适用；0 关闭'],
-    ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1, 0, 3, 0.05, '秒：球落定就结束；0 关闭'],
+    ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.18, 0, 1.5, 0.01, '秒：球快碰到篮筐才开始，命中和打铁都适用；0 关闭'],
+    ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1.8, 0, 4, 0.05, '秒：球落定就结束；0 关闭'],
+    ['fxWinSlowK', 'pace', '绝杀球 慢动作速度', 0.2, 0.15, 1, 0.01, '倍速：1 为原速'],
     ['celSig3', 'pace', '招牌庆祝 三分触发概率', 0.6, 0, 1, 0.05, '概率：有招牌庆祝的球星投进三分时做招牌动作；2+1、3+1、绝杀必出'],
     ['rpPre', 'pace', '回放 高光前长度', 2.6, 0.5, 8, 0.1, '秒'],
     ['rpPost', 'pace', '回放 高光后长度', 0.9, 0, 4, 0.1, '秒'],
@@ -2267,12 +2269,40 @@
   }
   function led(text, col, dur) { G.fx.led = { text: text, col: col, t: 0, dur: dur || 2.2 }; }
   function shake(v) { G.fx.shake = Math.max(G.fx.shake, v); }
+  function contactKick(x, y, z, dx, dy, ground) {
+    if (K.fxHardContact <= 0) return;
+    G.fx.contactKick = { x, y, z, dx, dy, px: K.fxHardContact * (ground ? 0.46 : 1), t: 0, T: ground ? 0.13 : 0.19, ground };
+  }
+  function hardRimContact(pl, df, kind) {
+    if ((G.phase !== 'live' && !(kind === 'foul' && G.phase === 'dead')) || G.mode === 'demo' || G.replay || G.intro || G.tips ||
+        pl.off || pl.dummy || !df || df.off || df.dummy || TM(df) === TM(pl) || pl.contactFall) return false;
+    const dx = pl.x - df.x, dy = pl.y - df.y, d = Math.hypot(dx, dy) || 1;
+    pl.contactFall = { kind, at: G.time };
+    contactKick((pl.x + df.x) / 2, (pl.y + df.y) / 2, pl.z + pl.h * 0.55, dx / d, dy / d, false);
+    if (kind === 'foul') sfx('hardBody');   // 干净的重帽已有打球重音
+    vo(pl, 'contactEffort');
+    return true;
+  }
+  function contactFallStep(pl) {
+    const f = pl.contactFall;
+    if (!f) return;
+    if (pl.off || G.time - f.at > 1.65 || G.phase !== 'live' && G.phase !== 'foul') { pl.contactFall = null; return; }
+    if (pl.z > 0 || pl.vz > 0) return;
+    // 犯规侧倒到手/髋触地；重帽则等坐地姿势到位。脚刚沾地还不响。
+    const down = f.kind === 'foul' ? pl.knock === 'fall' && pl.knockT >= 0.30 :
+      pl.stunK === 'fall' && pl.stun > 0 && G.time - f.at >= 0.18;
+    if (!down) return;
+    pl.contactFall = null;
+    contactKick(pl.x, pl.y, 0, 0, 0, true);
+    sfx('hardLand');
+  }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   function fxUpdate(dt) {
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
+    if (F.contactKick && (F.contactKick.t += dt) >= F.contactKick.T) F.contactKick = null;
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
@@ -2298,7 +2328,7 @@
   function newGame(o) {
     o = o || {};
     G.fouls = o.fouls !== false; G.travel = o.travel !== false; G.ft = null; G.foulStop = null; G.ftTrips = 0; G.foulDrought = 0;
-    G.bumpT = -9; G.postBumpT = -9; G.pushT = -9;
+    G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.bodyVoiceAt = -9;
     G.tips = null; G.mode = o.mode || 'cpu'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.target || 21; G.glen = G.mode === 'cpu' || G.mode === '2p' ? (o.glen || 0) : 0; G.gclock = G.glen; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0; G.fb = o.fb || 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null;
     const c0 = G.mode === 'demo' ? 'cpu' : 'p1', c1 = G.mode === '2p' ? 'p2' : 'cpu';
     if (G.mode === 'cpu' || G.mode === 'train' || G.mode === '2p') G.aiPlay = {};
@@ -2654,7 +2684,7 @@
           }
         }
       }
-      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; }
+      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; sfx('catch'); }
     },
     judge(R, t) {
       const C = R.C, P = R.P, me = G.players[1 - this.off];
@@ -2823,6 +2853,7 @@
     let at = rel;
     if (C.t < CHK.hold) chkHands(d, rel);
     else {
+      if (!C.released) { C.released = true; sfx('pass'); }
       const u = Math.min(1, (C.t - CHK.hold) / CHK.fly), bu = 0.35, R = PH.render.BALL_R, bow = (Math.sign(d.x - o.x) || 1) * CHK.bow * Math.sin(Math.PI * u);
       const z = u < bu ? lerp(rel[2], R, (u / bu) * (u / bu)) : lerp(R, cat[2], 1 - Math.pow(1 - (u - bu) / (1 - bu), 2));
       at = [lerp(rel[0], cat[0], u) + bow, lerp(rel[1], cat[1], u), z];
@@ -2832,6 +2863,7 @@
       if (u >= 1) {
         b.x = at[0]; b.y = at[1]; b.z = at[2];
         delete o.pose.passHands; G.chk = null; pickup(o);
+        if (o.hasBall && b.holder === o.id) sfx('catch');
         if (o.ctrl !== 'cpu' && o.prev.any) { o.prev.a1 = o.prev.a2 = true; o.ib = null; } // 接球前按住的键（手柄换了 X/Y 映射）不算新的投篮
         return true;
       }
@@ -2925,6 +2957,7 @@
     a.foulAt = G.time;
     pl.foulRecoil = { at: G.time, side: Math.abs(side) > 0.08 ? Math.sign(side) : pl.arch.lefty ? -1 : 1, fwd: fwd > 0.15 ? 1 : -1,
       fall: kind !== 'shot' && !a.thru && (a.cHit || a.cAir) };
+    if (pl.foulRecoil.fall) hardRimContact(pl, df, 'foul');
   }
   function awardFreeThrows(id, pts, made, attempt) {
     const pl = G.players[id], df = G.players[attempt?.foulDef] || OP(pl);
@@ -3489,6 +3522,7 @@
       if (!dk && !bodyProtected(f)) a.bump = Math.max(a.bump || 0, 0.12);
       impactFx(mxp, myp, powOf(f) > 1.3, I, f, o); float('顶开', f, '#ffd24a', 1);
       bodyCost(f, I * 0.6, false); bodyCost(o, I, true);
+      if (!air && (big || adv >= 0.7)) bodyResultVoice(f, o);
       return;
     }
     a.foulContact = o.id;
@@ -3512,6 +3546,7 @@
         else { a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0) }; a.bodyPen = 0.3; float('被挡', f, '#ff6b5e', 1); }
       }
       else {
+        if ((a.bump || 0) < 0.3) a.bodyBy = o.id;
         a.bump = Math.max(a.bump || 0, 0.3);
         if (air) { f.vx *= 0.35; f.vy *= 0.35; if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully')) && rnd() < 0.7) cvSet(f, a, 'bump'); }   // V4.3 空中被撞：力量好的人硬挤出手
         else for (let i = a.si; i < a.wp.length; i++) { const w = a.wp[i]; w.x -= (-my / ml) * side * 0.35; w.y -= (mx / ml) * side * 0.35; }
@@ -3519,6 +3554,7 @@
       return;
     }
     braceBody(o, f, nx, ny, sp, -adv);
+    if (!dk && (a.bump || 0) < 0.55) a.bodyBy = o.id;
     // 被拦下：动作中断，终结者被弹回（球还在手上）；空中则撞停、几乎投不进
     // V4.3 收球途中被拦下：不再取消动作（投篮条不停）。上篮被挤回、干扰大增，力量好的人改硬挤出手；扣篮改上篮（改不成就继续扣、几乎扣不进）
     if (!air && !dk) {
@@ -3526,8 +3562,17 @@
       for (let i = a.si; i < a.wp.length; i++) { const w = a.wp[i]; w.x -= nx * 0.3; w.y -= ny * 0.3; }
       if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully'))) cvSet(f, a, 'bump');
       float('被挡下', f, '#ff6b5e', 1);
+      bodyResultVoice(o, f);
     }
-    else if (!air) { f.vx *= 0.3; f.vy *= 0.3; if (hardDunk(f, o, a, 0.15)) { a.bodyPen = Math.max(a.bodyPen || 0, 0.25); float('硬扣', f, '#ffd24a', 1); } else if (d2l(f, a, 0.55)) float('被挡下 改上篮', f, '#ff6b5e', 1); else { a.bodyPen = Math.max(a.bodyPen || 0, 0.5); float('被挡下', f, '#ff6b5e', 1); } }
+    else if (!air) {
+      f.vx *= 0.3; f.vy *= 0.3;
+      if (hardDunk(f, o, a, 0.15)) { a.bodyPen = Math.max(a.bodyPen || 0, 0.25); float('硬扣', f, '#ffd24a', 1); }
+      else {
+        if (d2l(f, a, 0.55)) float('被挡下 改上篮', f, '#ff6b5e', 1);
+        else { a.bodyPen = Math.max(a.bodyPen || 0, 0.5); float('被挡下', f, '#ff6b5e', 1); }
+        bodyResultVoice(o, f);
+      }
+    }
     else if (dk && d2lAir(f, a, 0.55)) float('被挡下 空中改上篮', f, '#ff6b5e', 1);
     else if (dk) { a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0) }; a.bodyPen = 0.5; float('被挡下', f, '#ff6b5e', 1); }
     else { a.bump = Math.max(a.bump || 0, 0.55); f.vx = -nx * 0.8; f.vy = -ny * 0.8; float('被挡下', f, '#ff6b5e', 1); }
@@ -3557,7 +3602,8 @@
     G.thruMk = { t: G.time, x: mxp, y: myp, z: mz, off: G.off, pid: f.id, did: o.id, k: tk };
     float(fall ? '顶翻' : '顶退', f, '#ffb02a', 1);
     hype(fall ? 2 : 1, f, { x: o.x, y: o.y, z: 0.6, col: '#ff8a2a', cols: ['#ff8a2a', '#ffffff', '#ffe14a'], led: fall ? 'RUN THROUGH  顶翻' : 'BULLY  顶退', hs: fall ? 22 : 40 });
-    if (fall) vic(o, 'dropped', 1.2);
+    const called = !air && bodyResultVoice(f, o);
+    if (fall && !called) vic(o, 'dropped', 1.2);
   }
   // V4.2 5V5：身体对抗的双方都是电脑控制的无球队员（掩护、卡位、跑位碰撞、篮板卡位等）时，震屏 / 顿帧乘 t5_shakeOff（默认 0 = 不震）；有人类控制的球员或持球人参与时保持原值。1V1 不变
   function shK(p, q) {
@@ -3859,7 +3905,7 @@
 
   function looseBall(from, vx, vy, vz, last) {
     const b = G.ball;
-    b.poke = null; b.dishFrom = null;
+    b.poke = null; b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) p.hasBall = false;
     b.state = 'loose'; b.holder = -1; b.x = from.x; b.y = from.y; b.z = from.z; b.vx = vx; b.vy = vy; b.vz = vz; b.noPick = 0.22; b.dead = false; b.shot = null; b.lastTouch = last; b.under = false; b.trail = null; b.lk = null; b.pin = null; b.slam = null;
     b.blockWag = null;
@@ -4098,7 +4144,8 @@
     dx /= l; dy /= l;
     const P = tier === 3 ? { dur: K.br3Dur, d: K.br3D, mT: 0.45, st: K.br3St, k: 'fall' } : tier === 2 ? { dur: K.br2Dur, d: K.br2D, mT: 0.6, st: K.br2St, k: 'off' } : { dur: K.br1Dur, d: 0, mT: 0, st: 0, k: '' };
     sh.blkR = { tier: tier, t: G.time, dur: P.dur, dx: dx, dy: dy, d: P.d, mT: P.mT };
-    if (tier >= 2) shake(tier === 3 ? 5 : 3);   // V3.9r 盖到的那一帧就震屏
+    const heavy = tier === 3 && kind !== 'shot' && sh.z > 0.15 && P.st > 0 && hardRimContact(sh, df, 'block');
+    if (tier >= 2 && (!heavy || K.fxHardContact <= 0)) shake(tier === 3 ? 5 : 3);
     if (P.st > 0) {
       sh.action = null; sh.hasBall = false;
       if (!(sh.stun > P.st)) { sh.stun = P.st; sh.stunK = P.k; sh.stunT0 = P.st; sh.spinD = 1; sh.spinF0 = sh.face; sh.spinA = 0; sh.spinW = 0.45; }
@@ -4133,6 +4180,7 @@
     const space = clamp(1 - c / 0.20, 0, 1), timing = 1 - (ae - gw) / 0.20;
     return K.t3Clean3Bonus * skill * range * space * timing * stamF;
   }
+  const CONTEST_VOICE_MIN = 0.45;
   function releaseShot(pl, e, kind) {
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
@@ -4141,7 +4189,9 @@
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
     const cm = ctMul(pl, a, kind) * (a.rise || 1);
-    const shotContest = clamp((kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1) + (kind === 'lay' && a.bump ? a.bump * K.smBump : 0), 0, 1);
+    const releaseC = (kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1);
+    const bodyC = kind === 'lay' && a.bump ? a.bump * K.smBump : 0;
+    const shotContest = clamp(releaseC + bodyC, 0, 1);
     const c = SK ? 0 : shotContest;
     const cd = kind === 'lay' ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
@@ -4165,6 +4215,10 @@
     const zone = kind === 'lay' ? 'lay' : three ? 'three' : 'mid';
     a.ctC = ci.c; a.ctT = G.time; a.ctD = df.id; a.ctAir = !!(df.z > 0.1 || (df.action && df.action.type === 'block'));
     const info = { who: pl.id, name: a.alley ? '空接上篮' : V.name, pts: a.pts, dist: d, contest: c, src: c > 0.04 ? ci.src : '', e: a.alley ? null : e, zone: zone, stamLow: pl.stam < ST.low, green: false, made: false, blocked: false, prob: 0, tl: '', reason: '' };
+    if (c >= CONTEST_VOICE_MIN) {
+      const guard = bodyC > releaseC && a.bodyBy != null ? G.players[a.bodyBy] : ci.c > 0 ? G.players[a.dBy] || df : null;
+      if (guard && !guard.off && !guard.dummy && TM(guard) !== TM(pl)) info.contestBy = guard.id;
+    }
     // V4.3 封堵对抗（上篮 / 抛投）：差值 edge 决定被盖率和命中惩罚；本来要被盖时，差值占优有机会化解（拉杆躲开 / 硬挤出手）
     const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, df, a, false) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
     if (contactBlock(pl, a, hp, kind, info)) return;
@@ -4266,7 +4320,7 @@
     if (air) { const h = hoopDir(pl), k = e < 0 ? -rr(0.55, 0.9) : rr(0.5, 0.8); tx += h.x * k + rr(-0.2, 0.2); ty += h.y * k; }
     else if (MS) { tx = MS.p0[0]; ty = MS.p0[1]; tz = MS.p0[2]; }
     else if (!made) { const an = rr(0, Math.PI * 2), ro = rr(0.2, 0.3); tx += Math.cos(an) * ro; ty += Math.sin(an) * ro * 0.8 - 0.05; }
-    G.shotN = (G.shotN || 0) + 1; b.state = 'shot'; b.holder = -1; b.x = hp.x; b.y = hp.y; b.z = hp.z; b.lastTouch = pl.id; b.under = false;
+    G.shotN = (G.shotN || 0) + 1; b.state = 'shot'; b.holder = -1; b.x = hp.x; b.y = hp.y; b.z = hp.z; b.lastTouch = pl.id; b.under = false; b.missVoice = null;
     b.vx = (tx - hp.x) / T; b.vy = (ty - hp.y) / T; b.vz = (tz - hp.z + 0.5 * GB * T * T) / T;
     b.trail = SK ? '#ffd24a' : green ? '#7dff8a' : G.streak[pl.id] >= K.hcHotN ? '#ff8a2a' : null;
     b.shot = { t: 0, T: T, d: d, made: made, pts: a.pts, shooter: pl.id, kind: kind, air: air, winTry: winTry(pl.id, a.pts, T, a.shootingFoul), name: a.alley ? '空接上篮' : a.skill ? pl.arch.skill.name : V.name, sk: a.skill, mk: MK || MS, attempt: a, info: info };
@@ -4279,6 +4333,48 @@
     spendStamina(pl, K.stShotCost * ST.cost);
   }
 
+  // 场上交流按球队分别留一个正在发生的事件，客机只读短期快照。
+  const COURT_TALK = {
+    passReply: [1.42, 3, 2], catchReply: [0.8, 5, 1], clearBall: [0.95, 3, 3],
+    breakRun: [0.95, 3, 2], getBack: [0.95, 3, 3], screenWarn: [0.72, 3, 3], boxCall: [0.8, 3.6, 3],
+  };
+  const ASK_REPLY = ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'];
+  function courtClock(view = G) { return view.mode === 't5' ? PH.T5.T.time : view.time; }
+  function invitedPass(c, from, to, now) {
+    return c?.from === to.id && c.to === from.id && ASK_REPLY.includes(c.kind) && now >= c.at && now - c.at < 1;
+  }
+  function courtTalk(kind, from, to, screen) {
+    if (!teamPlay() || G.phase !== 'live' || G.intro || G.replay || G.ball.dead ||
+        !from || !to || from === to || from.off || to.off || from.stun > 0 || TM(from) !== TM(to)) return false;
+    const tm = TM(from), at = courtClock(), prev = G.courtTalk[tm], rule = COURT_TALK[kind], last = G.courtVoiceAt[tm];
+    if (at - (last[kind] ?? -Infinity) < rule[1] || prev?.off === G.off && at - prev.at < 0.55 && rule[2] <= COURT_TALK[prev.kind][2]) return false;
+    last[kind] = at;
+    G.courtTalk[tm] = { kind, from: from.id, to: to.id, a: from.arch.key, b: to.arch.key, off: G.off, at, sim: G.time };
+    if (screen) G.courtTalk[tm].screen = screen.id;
+    return true;
+  }
+  function courtTalkFor(view, seat) {
+    const me = view.players[seat], c = me && view.courtTalk?.[me.tm], b = view.ball, rule = c && COURT_TALK[c.kind];
+    if (!rule || !b || b.dead || view.phase !== 'live' || view.intro || view.replay || me.off || me.ctrl === 'cpu' || view.off !== c.off) return null;
+    const now = courtClock(view);
+    if (now < c.at || now - c.at >= rule[0]) return null;
+    const from = view.players[c.from], to = view.players[c.to];
+    if (!from || !to || from.off || to.off || from.arch.key !== c.a || to.arch.key !== c.b || from.tm !== me.tm || to.tm !== me.tm) return null;
+    if ((c.kind === 'screenWarn' || c.kind === 'boxCall') && me !== to && me !== from &&
+        Math.min(Math.hypot(me.x - from.x, me.y - from.y), Math.hypot(me.x - to.x, me.y - to.y)) >= 5) return null;
+    const flight = b.state === 'pass', held = b.state === 'held';
+    if (c.kind === 'passReply') return (flight && b.lastTouch === from.id ||
+      held && b.holder === to.id && (to.passCatchT ?? -1) >= c.sim) ? c : null;
+    if (c.kind === 'catchReply') return held && b.holder === from.id && from.passCatchT === c.sim ? c : null;
+    if (c.kind === 'clearBall') return view.needClear && (flight || held) ? c : null;
+    if (c.kind === 'screenWarn') {
+      const s = view.players[c.screen];
+      const set = s && (view.mode === 't3' ? s.screen3 : PH.T5.T.pick?.s === s && PH.T5.T.pick.ph === 'set');
+      return set && !s.off && !s.stun && held && to.opp?.id === b.holder ? c : null;
+    }
+    if (c.kind === 'boxCall') return b.state === 'shot' || b.state === 'loose' && b.wasShot ? c : null;
+    return flight || held ? c : null;
+  }
   // 球员配音：按事件随机挑一条，演示模式不播；q=忙时排队
   function vo(pl, ev, q) {
     if (!pl || G.mode === 'demo' || (!audioSink && !PH.audio?.vo)) return;
@@ -4286,6 +4382,24 @@
     if (q !== 'q' && P != null && rnd() > P) return;
     audioSink?.('vo', pl.arch.key, ev, q);
     PH.audio?.vo?.(pl.arch.key, ev, q);
+  }
+  function liveOutcomeVoice() { return G.phase === 'live' && !G.replay && !G.intro && !G.tips && G.mode !== 'demo'; }
+  function shotMissVoice(shooter, info, attempt) {
+    if (!shooter || !liveOutcomeVoice() || attempt?.shootingFoul || info?.blocked) return;
+    const d = G.players[info?.contestBy];
+    // 用出手时记下的人；球弹出来后的换防和抢板不改这次防守归属。
+    const forced = info?.contest >= CONTEST_VOICE_MIN && d && !d.off && TM(d) !== TM(shooter);
+    G.ball.missVoice = forced ? 'contest' : 'miss';
+    if (forced) vo(d, 'contestStop'); else vo(shooter, 'miss');
+  }
+  function bodyResultVoice(winner, other) {
+    const b = G.ball, carrier = winner.hasBall ? winner : other;
+    if (!liveOutcomeVoice() || b.dead || b.state !== 'held' || carrier.id !== b.holder || !carrier.hasBall ||
+        winner.dummy || other.dummy || TM(winner) === TM(other) || G.time - G.bodyVoiceAt < 2.2 ||
+        G.time - (winner.bodyVoiceAt ?? -9) < 4.5 || (!audioSink && !PH.audio?.vo)) return false;
+    G.bodyVoiceAt = winner.bodyVoiceAt = G.time;
+    vo(winner, winner === carrier ? 'bodyDrive' : 'bodyHold');
+    return true;
   }
   // 被打的一方回嘴：等对方那句说完再接（嘴硬 / 甩锅 / 自嘲）
   function vic(pl, ev, p) { if (!pl || pl.off || rnd() > (p || 0.75)) return; setTimeout(() => vo(pl, ev, 'q'), 60); }
@@ -4782,7 +4896,8 @@
     if (dishFrom === pl && violation(pl, '走步 · 自抛自接', true)) return false;
     const passRecovered = reason !== 'intercept' && b.state === 'loose' && !b.wasShot && !b.dead &&
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
-    b.dishFrom = null;
+    const missVoice = b.missVoice;
+    b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
     pl.dh = [];
@@ -4825,8 +4940,8 @@
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
-      if (!change && !train) { const o = OP(pl), hot = !o.off && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6; float('进攻篮板', pl, '#7dff8a'); bigPlay('oreb', pl, b.x, b.y, Math.max(0.5, b.z), hot ? 1 : 0); if (G.phase === 'live') { vo(pl, 'dom', 'pri'); vic(o, 'hurt', 0.65); } }
-      else { reboundPositive(pl); if (!train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); } }
+      if (!change && !train) { const o = OP(pl), hot = !o.off && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6; float('进攻篮板', pl, '#7dff8a'); bigPlay('oreb', pl, b.x, b.y, Math.max(0.5, b.z), hot ? 1 : 0); if (G.phase === 'live' && missVoice !== 'contest') { vo(pl, 'dom', 'pri'); vic(o, 'hurt', 0.65); } }
+      else { reboundPositive(pl); if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); } }
     }
     b.wasShot = false;
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
@@ -4940,7 +5055,8 @@
   function postFollow(pl, at = G.time) { return pl.hasBall && pl.postMove && pl.postMove.kind !== 'postface' && at >= pl.postMove.t && at - pl.postMove.t < K.poFollow; }
   function canPullupCancel(pl, a) { return pl.r.hnd >= K.pcHnd || hasB(pl, 'ankle') || hasB(pl, 'tight') || (a.kind === 'stepback' && hasB(pl, 'stepper')); }
   function catchShot(pl) {
-    return teamPlay() && pl.passCatchT != null && G.time - pl.passCatchT >= 0 && G.time - pl.passCatchT <= 0.6 && !pl.catchDribbled;
+    return teamPlay() && pl.passCatchT != null && G.time - pl.passCatchT >= 0 && G.time - pl.passCatchT <= 0.6 && !pl.catchDribbled &&
+      !(G.mode === 't3' && G.clearOk != null && G.clearOk > pl.passCatchT);
   }
   const CSB = { p: [0, 0.02, 0.035, 0.055, 0.075], g: [0, 0.08, 0.15, 0.25, 0.36], t: [0, 0.02, 0.035, 0.05, 0.065] };
   function csBadge(pl, a, k, open, play, xg) {
@@ -6966,6 +7082,8 @@
           const prob = reaches ? alleyProb(a, SK || !a.thru ? prob0 : thruProb(pl, a, prob0, true)) : 0;
           a.edge = edge; if (a.v === 'poster') bpop(pl, 'poster');
           const info = { who: pl.id, name: a.alley ? '空接暴扣' : a.name, pts: 2, dist: distHoop(pl), contest: c, src: c > 0.04 ? ci.src : '', e: null, zone: 'lay', stamLow: pl.stam < ST.layLow, green: false, made: false, blocked: false, prob: prob, tl: '—', cl: c < 0.2 ? '空位' : c < 0.5 ? '轻微干扰' : '严重干扰', reason: '' };
+          if (c >= CONTEST_VOICE_MIN && !df.off && !df.dummy) info.contestBy = df.id;
+          let swatted = false;
           const made = reaches && ((!a.alley && a.esc && rnd() < 0.85) || rnd() < prob);
           if (made) {
             if (a.esc && !df.off && relPos(df, pl) > 0.2 && dunkPkg(pl.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk')) a.posterFinish = true;
@@ -7006,6 +7124,7 @@
               pl.vx += (pl.x - df.x) / l * 2.2; pl.vy += (pl.y - df.y) / l * 2.2; impactFx(df.x, df.y, powOf(df) > 1.3, 1.6);
             }
             if (stopped) {
+              swatted = true;
               blkReact(df, pl, 'dunk');
               const st = behind ? 'chase' : blockStyle(df, pl, 'dunk');
               blockPresentation(df, grip, pl, st, blockPin(df, grip, st));
@@ -7013,6 +7132,7 @@
           } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = c > 0.3 ? '防守干扰大（' + ci.src + '）' : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
           if (!made && !a.shootingFoul) { st.fga++; st.ina++; }
           publishShot(info);
+          if (!made && !swatted) shotMissVoice(pl, info, a);
           if (a.shootingFoul) { foulRecoil(pl, G.players[a.foulDef] || df, a, 'dunk'); awardFreeThrows(pl.id, 2, made, a); }
         }
       } else if (a.hang && a.t - a.doneT < a.hang) { pl.z = a.hz + (a.ikz || 0); if (a.hx != null) { pl.x = a.hx + (a.ikx || 0); pl.y = a.hy + (a.iky || 0); } pl.vz = 0; pl.vx = pl.vy = 0; }
@@ -7639,6 +7759,7 @@
       pl.foulRecoil.fall = false;
       foulFall(pl, OP(pl));
     }
+    contactFallStep(pl);
     // 卡位：按住防守键挡在对手和球之间，用身体把对手往外挤（吨位大挤得动）
     if (pl.box) {
       const P = boxAt(), half = G.mode === 't3';
@@ -7652,7 +7773,18 @@
       if (o && (half || !o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - P.x, o.y - P.y) > Math.hypot(pl.x - P.x, pl.y - P.y) && o.z <= 0.05)) {
         const px = half ? pl.x - P.x : dx, py = half ? pl.y - P.y : dy, d = Math.hypot(px, py);
         const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += px / d * k; o.y += py / d * k;
-        pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
+        pl.boxT = (pl.boxT || 0) + dt;
+        if (pl.boxT > 0.25 && !pl.boxFx) {
+          pl.boxFx = true; sfx('bump');
+          const b = G.ball;
+          // 卡住的是对手，去拿球的是另一名可用队友；卡位者自己是唯一接球点时不喊分工。
+          if (teamPlay() && G.phase === 'live' && TM(o) !== TM(pl) && (b.state === 'shot' || b.state === 'loose' && b.wasShot)) {
+            const grabber = G.players.filter(q => q !== pl && !q.off && !q.stun && !q.box && TM(q) === TM(pl) &&
+              !q.hasBall && (!q.action || q.action.type === 'block') && Math.hypot(q.x - P.x, q.y - P.y) < 3.7)
+              .reduce((best, q) => !best || Math.hypot(q.x - P.x, q.y - P.y) < Math.hypot(best.x - P.x, best.y - P.y) ? q : best, null);
+            if (grabber) courtTalk('boxCall', pl, grabber);
+          }
+        }
       }
     } else { pl.boxT = 0; pl.boxFx = false; }
     pl.x = clamp(pl.x, -8.6, 8.6); pl.y = clamp(pl.y, G.mode === 't5' ? -15 : -1.1, 15);
@@ -8399,13 +8531,13 @@
   }
   const rimSlowActive = (view) => rimSlowSource(view)?.rimSlow > 0;
   const atRimSlowWindow = (b, left) => K.fxWinSlow > 0 && left > 0 && left <= K.fxWinSlowT &&
-    Math.hypot(b.x - HOOP.x, b.y - HOOP.y) <= 1.05 && Math.abs(b.z - HOOP.z) <= 0.85;
+    Math.hypot(b.x - HOOP.x, b.y - HOOP.y) <= 1.05 && b.z >= HOOP.z - 0.85 && b.z <= HOOP.z + 1.15;
   function beginRimSlow(attempt) {
     attempt.rimSlow = K.fxWinSlow; attempt.rimSlowC = 0;
   }
   function startRimSlow(b, s, left, tx, ty) {
     // 用球的位置和离第一次碰筐的时间，空心和打铁都走这一关。
-    if (!s.winTry || s.rimSlow != null || !atRimSlowWindow(b, left) || Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
+    if (!s.winTry || s.air || s.rimSlow != null || !atRimSlowWindow(b, left) || Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
     beginRimSlow(s);
   }
   function startDunkRimSlow(b, pl, a, dt) {
@@ -8526,7 +8658,10 @@
         else {
           // 篮板反弹：近距离出手软着弹（1~2 米），越远弹得越远；方向以球场一侧为主
           const sd = s.d || 5, O = s.mk && s.mk.out, hs = O ? O.hs : s.kind === 'lay' ? rr(0.4, 1.25) : rr(0.7, 1.0 + 0.2 * sd), an = O ? O.an : -Math.PI / 2 + rr(-1.15, 1.15);
-          b.state = 'loose'; b.vx = Math.cos(an) * hs; b.vy = Math.sin(an) * hs; b.vz = O ? O.vz : s.air ? rr(-1, 0.5) : s.kind === 'lay' || sd < 2.5 ? rr(0.9, 1.8) : rr(1.2, 2.0) + 0.12 * Math.min(sd, 8.5); b.noPick = 0.18; b.wasShot = true; const hc = G.lastShot && G.lastShot.contest > 0.45, defender = OP(G.players[s.shooter]); if (hc || s.air) { if (!defender.off) vo(defender, 'stop'); vic(G.players[s.shooter], 'miss', 0.6); } else vo(G.players[s.shooter], 'miss'); cold(s.shooter); if (hc && !defender.off) tkAdd(defender, 7);
+          b.state = 'loose'; b.vx = Math.cos(an) * hs; b.vy = Math.sin(an) * hs; b.vz = O ? O.vz : s.air ? rr(-1, 0.5) : s.kind === 'lay' || sd < 2.5 ? rr(0.9, 1.8) : rr(1.2, 2.0) + 0.12 * Math.min(sd, 8.5); b.noPick = 0.18; b.wasShot = true;
+          const shooter = G.players[s.shooter], hc = G.lastShot && G.lastShot.contest > 0.45, defender = OP(shooter);
+          shotMissVoice(shooter, s.info, s.attempt);
+          cold(s.shooter); if (hc && !defender.off) tkAdd(defender, 7);
           if (s.air) { float('三不沾', { x: b.x, y: b.y, z: 0, h: 2.6 }, '#ff6b5e'); b.vx *= 0.4; b.vy = b.vy * 0.3 + 1.5; }
           else { if (!(s.mk && s.mk.miss)) sfx('rim'); G.net = 0.3; G.fx.board = 0.18; G.fx.rim = 1; burst(b.x, b.y, b.z, 5, ['#ffd24a', '#ff8a2a'], 2, 0.3, 8); float(s.mk && s.mk.txt ? s.mk.txt : rnd() < 0.5 ? '打铁' : '刷框而出', { x: HOOP.x, y: HOOP.y, z: 0, h: 3.3 }, '#ff9c8a'); }
         }
@@ -8652,10 +8787,10 @@
     const flying = able && skOf(p, 'barkley') && dh < dkD + K.bkPbDist && top > HOOP.z + Math.max(0, K.pbDkZ - K.bkPbZ);
     if (!flying && ((G.mode === 't5' && p.id !== G.off) || rnd() > (ob >= K.pbHiR ? K.pbPHi : K.pbPLo))) return false;
     const dunk = flying || (able && dh < dkD && top > HOOP.z + K.pbDkZ), KD = dunk ? 'dunk' : 'lay';
-    const c = contestOf(p, ctDef(p, OP(p)), 'in'), prob = clamp((dunk ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (dunk ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
+    const guard = ctDef(p, OP(p)), c = contestOf(p, guard, 'in'), prob = clamp((dunk ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (dunk ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
     const st = G.stats[p.id]; st.reb++; st.oreb++; st.fga++; st.ina++; spop(p, 'reb'); tkAdd(p, 5);
     for (const q of G.players) q.hasBall = false;
-    b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot';
+    b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
     const T = dunk ? 0.14 : 0.32, tz = HOOP.z + 0.02;
     let tx = HOOP.x, ty = HOOP.y; if (!made) { const an = rr(0, Math.PI * 2); tx += Math.cos(an) * 0.26; ty += Math.sin(an) * 0.2; }
     b.vx = (tx - b.x) / T; b.vy = (ty - b.y) / T; b.vz = (tz - b.z + 0.5 * GB * T * T) / T;
@@ -8663,7 +8798,9 @@
     b.shot = { t: 0, T: T, d: dh, made: made, pts: 2, shooter: p.id, kind: KD, air: false, winTry: winTry(p.id, 2, T), name: nm, sk: flying ? 'barkley' : null, pb: true };
     if (flying) fireSkill(p);
     p.orebT = G.time; float(nm, p, '#7dff8a', 1); sfx('swoosh');
-    publishShot({ who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: c < 0.2 ? '空位' : '有干扰', reason: made ? '进攻篮板直接补进' : '补篮没进' });
+    const info = { who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: c < 0.2 ? '空位' : '有干扰', reason: made ? '进攻篮板直接补进' : '补篮没进' };
+    if (c >= CONTEST_VOICE_MIN && !guard.off && !guard.dummy) info.contestBy = guard.id;
+    b.shot.info = info; publishShot(info);
     return true;
   }
 
@@ -9480,7 +9617,8 @@
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
     R.push({ t: G.time, p: G.players.map(snapP), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
       parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [], led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
-      rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined });
+      rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
+      contactKick: F.contactKick ? { ...F.contactKick } : undefined });
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
     while (R.length && R[0].t < G.time - K.rpKeep) R.shift();
   }
@@ -9534,7 +9672,7 @@
     R.fc.cx = lerp(R.fc.cx, tx, k); R.fc.cy = lerp(R.fc.cy, ty - wm, k);   // V4.5 顶翻：机位后退 1 米，靠近镜头的进攻人脚也拍得到
     const F = G.fx;
     R.view = { players: f.p, ball: f.b, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid: R.q.pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
-      fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
+      fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, contactKick: f.contactKick, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
   }
   function trackReplay() {
     recFrame();
@@ -9603,10 +9741,14 @@
           if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
         }
         if (A >= K.bdT1) guardBodyLoss(los);
+        if (A >= K.bdT2 && hd && a.z <= 0.05 && c.z <= 0.05 &&
+            !['shot', 'layup', 'dunk'].includes(hd.action?.type)) bodyResultVoice(win, los);
         // 上篮收球途中被撞：轻的终结者被撞偏、干扰加大；重的终结者扛着人起跳
         for (const [f, o] of [[a, c], [c, a]]) if (f.action && f.action.type === 'layup' && f.action.inSteps) {
           const rr0 = powOf(o) / powOf(f), sg = f === a ? -1 : 1;
-          f.action.bump = Math.max(f.action.bump || 0, clamp((rr0 - 0.8) * K.bdLayB, 0, 0.5));
+          const bump = clamp((rr0 - 0.8) * K.bdLayB, 0, 0.5);
+          if (bump > (f.action.bump || 0)) f.action.bodyBy = o.id;
+          f.action.bump = Math.max(f.action.bump || 0, bump);
           if (rr0 > 1.15) for (let i = f.action.si; i < f.action.wp.length; i++) { const w = f.action.wp[i]; const sh = K.bdLayS * Math.min(1, rr0 - 1); w.x += nx * sg * sh; w.y += ny * sg * sh; if (i === f.action.si) { w.fx += nx * sg * sh * 0.5; w.fy += ny * sg * sh * 0.5; } }
         }
       }
@@ -9725,8 +9867,10 @@
     if (!(s?.rimSlow > 0)) return fxSkip;
     // 慢放属于这次终结，不写通用特效；入筐、扣飞或被碰掉后不会拖住下一回合。
     s.rimSlow = Math.max(0, s.rimSlow - dt);
-    s.rimSlowC = (s.rimSlowC + 1) % 3;
-    return s.rimSlowC !== 0;
+    s.rimSlowC += clamp(K.fxWinSlowK, 0.15, 1);
+    if (s.rimSlowC < 1 - 1e-9) return true;
+    s.rimSlowC -= 1;
+    return false;
   }
   function tick(dt, humanInput) {
     if (G.state !== 'play') return;
@@ -9866,6 +10010,8 @@
     G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0;
     G.fb = 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
+    G.courtTalk = [null, null]; G.courtVoiceAt = [{}, {}];
+    G.bodyVoiceAt = -9;
     G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
     G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.learn = {}; G.hz = players.map(() => ({})); G.stats = players.map(newStats);
     G.illId = -1; G.needClear = false; G.off = 0; G.phase = 'live'; G.phaseT = 0; G.shotClock = CFG.shotClock; G.camK = 0; G.focus = G.focus || { cx: 0, cy: 0 };
@@ -9947,6 +10093,7 @@
     }
     pickup(p);
     if (!alleyFinish(P, 0.9) && p.hasBall) looseBall(b, b.vx * 0.2, b.vy * 0.2, 0, p.id);
+    else if (p.hasBall && b.holder === p.id) sfx('catch');
   }
   function alleyWindow(p) {
     let pressure = 0;
@@ -9969,6 +10116,7 @@
       G.stats[P.from.id].tov++;
       p.hasBall = false; p.ib = null;
       looseBall({ x: G.ball.x, y: G.ball.y, z: G.ball.z }, G.ball.vx * 0.2, G.ball.vy * 0.2, 0, p.id);
+      sfx('fumble');
       float('空接脱手', p, '#ff6b5e', 1); return false;
     }
     if (p.action || p.stun || distHoop(p) >= 4.2 || G.needClear) return false;
@@ -10219,7 +10367,7 @@
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
-    rimRun, passRecoveryReady,
+    rimRun, passRecoveryReady, courtTalk, courtTalkFor, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, catchLead3, deepStart, retreatSpot,
@@ -10505,9 +10653,11 @@
     fxT3Hit: ['高光重档 顿帧时长', '越大重档高光画面冻结越久；秒'],
     fxT3Slow: ['高光重档 慢动作时长', '越大重档高光慢放越久；秒'],
     fxT3Sh: ['高光重档 震屏幅度', '越大重档高光画面抖动越强；像素'],
+    fxHardContact: ['空中重对抗 震幅', '越大，空中重帽或撞倒人的投篮犯规发生时，球场的冲击和落地偏移越明显；像素，0 = 关闭这层震屏'],
     fxT3Fl: ['高光重档 闪白强度', '越大重档高光闪白越亮；透明度'],
     fxWinSlowT: ['绝杀 慢放提前量', '越大越早在篮筐附近开始慢放，命中和打铁都适用；秒，0 关闭'],
     fxWinSlow: ['绝杀 慢动作时长', '越大慢放最多能持续越久，球落定就结束；秒，0 关闭'],
+    fxWinSlowK: ['绝杀 慢放速度', '越小近框时放得越慢，命中和打铁同速；倍速，1 为原速'],
     celSig3: ['招牌庆祝 三分触发概率', '越大有招牌庆祝的球星（库里晚安、利拉德看表、詹姆斯戴王冠）投进三分越常做招牌动作；概率，2+1、3+1、绝杀必出'],
     rpPre: ['高光回放 事前长度', '越大回放包含高光前的画面越多；秒'],
     rpPost: ['高光回放 事后长度', '越大回放包含高光后的画面越多；秒'],

@@ -14,6 +14,8 @@ function possession(type, binding) {
   vm.runInContext('Math.random = (() => { let s = 7; return () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296); })()', ctx);
   for (const s of scripts) s.runInContext(ctx);
   const { T5, game, render } = ctx.PH, G = game.G;
+  const sounds = [];
+  game.setAudioSink((type, name) => { if (type === 'play' && name === 'pass') sounds.push(name); });
   game.seed(7);
   T5.start({ home: 'BOS', away: 'GSW', human: 0 });
   const T = T5.T, p = T.tm[0].on.find(q => q.key === 'pgeorge');
@@ -37,7 +39,7 @@ function possession(type, binding) {
   assert.equal(p.action?.type, type, type + ' must start through ' + binding);
   const original = p.action;
   const held = () => p.hasBall && G.ball.state === 'held' && G.ball.holder === p.id;
-  return { step, held, original, p, r, pad, G, T, T5 };
+  return { step, held, original, p, r, pad, G, T, T5, sounds };
 }
 
 function boundary(type, binding) {
@@ -54,7 +56,7 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
   const release = boundary(type, binding);
   console.log(type + '/' + binding + ': actual release on tick ' + release + ' after starting the action (60 Hz)');
   for (const timing of ['before', 'after']) for (const input of ['A', 'stick', 'icon']) {
-    const { step, held, original, p, r, pad, G, T, T5 } = possession(type, binding), tag = [type, binding, timing, input].join('/');
+    const { step, held, original, p, r, pad, G, T, T5, sounds } = possession(type, binding), tag = [type, binding, timing, input].join('/');
     try {
       for (let frame = 1; frame < release + (timing === 'after' ? 1 : 0); frame++) {
         // RB 先按下，下一帧才选人：打开图标本身不能等效于松开仍按住的投篮键或右摇杆。
@@ -74,6 +76,7 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
         pad.buttons[0].pressed = true; // 松投篮、按 A 的同一帧
       }
       step();
+      assert.equal(sounds.length, 0, tag + ': 球还在手上时不播离手声');
       if (timing === 'after') {
         assert.notEqual(p.action?.type, 'airPass', tag);
         assert(!held() && (original.released || original.done), tag);
@@ -94,6 +97,7 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
       assert(!original.released && !original.done, tag + ': cancelled original never releases');
       assert.equal(G.stats[p.id].fga, 0, tag); assert.equal(T.cnt.passes, 1, tag); assert.equal(T.cnt.jp, 1, tag);
       assert.equal(T.passLog.length, 1, tag);
+      assert.deepEqual(sounds, ['pass'], tag + ': 送臂离手只响一次');
     } catch (e) { failures.push(e.message); }
   }
   if (type !== 'dunk') {

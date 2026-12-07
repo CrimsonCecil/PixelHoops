@@ -450,6 +450,7 @@
       const first = I.duo.map((id) => G.players[id].arch.key);
       PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
     } else PH.audio.voPreload(keys);
+    PH.audio.warmOutcomeVoices?.(keys);
     const me = G.mode === 't3' && G.players[localSlot];
     if (me) PH.audio.warmPickVoices?.(G.players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
   }
@@ -605,7 +606,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk', 'teamAsk', 'defCall'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk', 'teamAsk', 'defCall', 'courtTalk'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -3235,26 +3236,29 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
-  let heardTeam = '', teamPlayers, quietTeamAt = -Infinity;
+  let heardTeam = new Map(), teamPlayers, quietTeamAt = -Infinity;
   function playTeamAsk() {
     const five = screen === 'play5' && G.mode === 't5';
     const playing = () => five ? screen === 'play5' && G.mode === 't5' : screen === 'play' && G.mode === 't3';
     if (!playing()) return;
     const players = G.players;
-    if (teamPlayers !== players) { teamPlayers = players; heardTeam = ''; quietTeamAt = -Infinity; }
+    if (teamPlayers !== players) { teamPlayers = players; heardTeam.clear(); quietTeamAt = -Infinity; }
     const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on;
     if (silent()) {
       const s = five ? PH.T5.T : G;
-      quietTeamAt = Math.max(quietTeamAt, s.teamAsk?.at ?? -1, s.pickAsk?.at ?? -1, s.defCall?.at ?? -1);
+      quietTeamAt = Math.max(quietTeamAt, s.teamAsk?.at ?? -1, s.pickAsk?.at ?? -1, s.defCall?.at ?? -1,
+        ...(G.courtTalk || []).map(c => c?.at ?? -1));
       return;
     }
-    const current = () => five ? PH.T5.teamAskFor() || PH.T5.defCallFor() :
+    const asking = () => five ? PH.T5.teamAskFor() || PH.T5.defCallFor() :
       PH.T3.teamAskFor(G, localSlot, true) || PH.T3.defCallFor(G, localSlot);
-    const ask = current();
-    if (!ask || ask.at <= quietTeamAt) return;
-    const id = G.mode + ':' + ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
-    if (id === heardTeam) return;
-    heardTeam = id;
+    const talking = () => PH.game.t5.courtTalkFor(G, five ? PH.T5.T.ctl?.id : localSlot);
+    let current = asking, ask = current();
+    const id = c => c && c.from + ':' + c.to + ':' + c.at;
+    const fresh = c => c && c.at > quietTeamAt && heardTeam.get(c.kind) !== id(c);
+    if (!fresh(ask)) { current = talking; ask = current(); }
+    if (!fresh(ask)) return;
+    heardTeam.set(ask.kind, id(ask));
     const valid = () => {
       const c = G.players === players && ask.at > quietTeamAt && playing() && !silent() && current();
       return c?.at === ask.at && c.from === ask.from && c.to === ask.to && c.kind === ask.kind;
@@ -3266,7 +3270,7 @@
     const x = Math.abs(p.x), elbow = x >= 1.4 && x <= 3.5 && p.y >= 6.8 && p.y <= 8.4;
     const spot = three ? (p.y >= 11.01 ? 'corner' : 'arc') : elbow ? 'elbow' :
       x <= 2.7 && p.y >= 5.6 && p.y <= 8.4 ? 'high' : d < 3.2 && open ? 'seal' : null;
-    PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot });
+    PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot, from: ask.from, to: ask.to });
   }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
@@ -3294,7 +3298,9 @@
     const hintY = hint?.offsetHeight ? hint.offsetTop / scale : undefined;
     if (room.role === 'guest' && room.active) applyGuestInterp(performance.now());
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null);
+    const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
+    const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null, scoreY);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
