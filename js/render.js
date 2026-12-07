@@ -1996,15 +1996,21 @@
     if ((!pass && b.state !== 'loose') || b.dead || b.under || b.slam) return;
     const vx = b.vx || 0, vy = b.vy || 0;
     if (Math.hypot(vx, vy) < (pass ? 4.5 : 6)) return;
-    const q = proj(b.x - vx * 0.045, b.y - vy * 0.045, b.z);
-    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy), n = Math.min(18, Math.round(len), r * 3 + 3);
+    const t = 0.074, z = pass ? b.z : Math.max(BALL_R, b.z - (b.vz || 0) * t);
+    const q = proj(b.x - vx * t, b.y - vy * t, z);
+    const dx = p.x - q.x, dy = p.y - q.y, len = Math.hypot(dx, dy), n = Math.min(29, Math.round(len), r * 4 + 6);
     if (q.d < 1 || n <= r + 2) return;
-    ctx.save(); ctx.fillStyle = '#ffd498';
-    for (let i = n; i > r; i--) {
-      ctx.globalAlpha = 0.72 * (1 - (i - r - 1) / (n - r));
-      const w = i <= r + 3 ? 2 : 1;
-      ctx.fillRect(Math.round(p.x - dx * i / len), Math.round(p.y - dy * i / len), w, w);
-    }
+    // 暖色细尾配一层暗底，在木地板和深色球衣前都读得到方向。
+    ctx.save();
+    const paint = (dark) => {
+      ctx.fillStyle = dark ? '#352332' : '#ffe5b5';
+      for (let i = n; i > r; i--) {
+        const u = (n - i + 1) / (n - r), w = (u > 0.67 && r >= 5 ? 3 : u > 0.27 ? 2 : 1) + (dark && u > 0.25 ? 2 : 0);
+        ctx.globalAlpha = u * (dark ? 0.55 : 0.96);
+        ctx.fillRect(Math.round(p.x - dx * i / len) - (w >> 1), Math.round(p.y - dy * i / len) - (w >> 1), w, w);
+      }
+    };
+    paint(true); paint(false);
     ctx.restore();
   }
 
@@ -2031,26 +2037,35 @@
       ctx.restore();
     }
     if (!b.under && !b.slam && b.state !== 'dead' && p.d > 1 && cx >= 0 && cx < W && cy >= 0 && cy < H)
-      return { x: cx, y: cy, r, gold, mask: 0 };
+      return { x: cx, y: cy, r, spin: b.spin || 0, gold, mask: 0 };
   }
 
-  function drawBallLocator(ball) {
+  let ballGhostCv, ballGhostCtx;
+  function drawOccludedBall(ball) {
     if (!(ball?.mask & 1)) return;
-    // 球心及其周围至少三点被挡才标记，掠过一条胳膊时仍显示本体。
+    // 球心及周围至少三点被挡时，才在原球位叠一颗半透明篮球。
     const edges = ball.mask >> 1, rest = edges & (edges - 1);
     if (!(rest & (rest - 1))) return;
-    const { x, y, r, gold } = ball, d = Math.max(5, Math.min(9, r + 2)), len = d >= 7 ? 4 : 3;
-    const corners = (col, a) => {
-      ctx.fillStyle = col;
-      for (const dx of [-d, d]) for (const dy of [-d, d]) {
-        const sx = x + dx, sy = y + dy;
-        ctx.fillRect(sx - (dx > 0 ? len - 1 : 0) - a, sy - a, len + a * 2, 1 + a * 2);
-        ctx.fillRect(sx - a, sy - (dy > 0 ? len - 1 : 0) - a, 1 + a * 2, len + a * 2);
-      }
-    };
-    corners('#211626', 1); corners(gold ? '#ffe58a' : '#ffe8c5', 0);
-    ctx.fillStyle = '#211626'; ctx.fillRect(x - 2, y - 2, 4, 4);
-    ctx.fillStyle = gold ? '#ffd34e' : '#ffad59'; ctx.fillRect(x - 1, y - 1, 2, 2);
+    const { x, y, r, spin, gold } = ball, c = r + 2, size = 2 * c + 1;
+    const cap = Math.ceil(size / 16) * 16;
+    if (!ballGhostCv) {
+      ballGhostCv = document.createElement('canvas');
+      ballGhostCv.width = ballGhostCv.height = cap;
+      ballGhostCtx = ballGhostCv.getContext('2d');
+    } else if (ballGhostCv.width < size) ballGhostCv.width = ballGhostCv.height = cap;
+    const g = ballGhostCtx;
+    g.clearRect(0, 0, size, size);
+    ellipse(g, c, c, r, r, gold ? '#b57e32' : '#b87350');
+    ellipse(g, c - 0.5, c - 0.5, r - 0.6, r - 0.6, gold ? '#ffdb78' : '#ffb371');
+    g.fillStyle = gold ? '#91612b' : '#7f4635';
+    g.fillRect(c + Math.round(Math.sin(spin) * r * 0.6), c - r + 1, 1, r * 2 - 1);
+    g.fillRect(c - r + 1, c + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+    const h = c - Math.max(1, r >> 1);
+    g.fillStyle = '#ffe3b7'; g.fillRect(h, h, 1, 1);
+    // 先画好球，再整张混合一次，避免高光和球面叠加成实心。
+    ctx.save(); ctx.globalAlpha *= 0.55;
+    ctx.drawImage(ballGhostCv, 0, 0, size, size, x - c, y - c, size, size);
+    ctx.restore();
   }
 
   // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
@@ -2896,7 +2911,7 @@
         if (dim) ctx.restore();
       }
     }
-    drawBallLocator(ball);
+    drawOccludedBall(ball);
     drawTuneLabs(G);
     if (teamTags && !replay && !PH.tapeView?.open && !G.intro && G.phase === 'live' && G.vopt?.arrow !== false) {
       const me = G.players.find(p => p.ring && !p.off);
@@ -2976,7 +2991,7 @@
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
-    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawBallLocator, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
+    NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
   PH.render.playerPreview = function (target, arch, side) {
