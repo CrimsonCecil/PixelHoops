@@ -5,8 +5,8 @@
   let W = 480, H = 270;
   const BW = 1000;
   const HOOP = { x: 0, y: 12.425, z: 3.05 };
-  const BOARD_Y = 12.8, BALL_R = 0.135;
-  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, oy: 10, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
+  const BOARD_Y = 12.8, BALL_R = 0.135, CAM_OY = 10, SLOW_BARS = 14;
+  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, oy: CAM_OY, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
   // 镜头参数：zoom 拉近倍数、height 机位高度、dist 与持球人的前后距离、follow 左右跟随
   const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, push: 1, pin: 0.26, plow: 0.3 };
   const CAMV = Object.assign({}, CAM_DEF);
@@ -14,6 +14,7 @@
   let intro1 = null;
   let czAim = false, lowAim = false;
   let offsetX3 = 0, offsetY3 = 0, passCam3 = null;
+  let rimFrameY = 0, rimFrameOf = null;
   function setPitch(dy, dz) {
     const L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
@@ -2791,7 +2792,7 @@
     cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
     setYaw(0); setPitch(10, -4.3);
   }
-  function render(G, dt = 1 / 60, hintY, frameDemo) {
+  function render(G, dt = 1 / 60, hintY, frameDemo, scoreY = 0) {
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
@@ -2801,7 +2802,7 @@
     // 相机
     const b = G.ball, foc = G.focus, F = G.fx;
     offsetX3 = offsetY3 = 0;
-    cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
+    cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom; cam.oy = CAM_OY;
     if (G.drCamB && !RP) cam.F /= 1 + G.drCamB;   // 截传训练：传球人和接球人离得远时拉广（只缩焦距，机位和俯角不变）
     // 特写：镜头沿视线朝高光点推近（目标点在画面中位置基本不变、被放大），同时横向对准
     const cz = G.cz;
@@ -2852,6 +2853,21 @@
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
+    const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
+    if (courtside || RP || G.intro || rimFrameOf !== G.players) { rimFrameOf = G.players; rimFrameY = 0; }
+    if (rimSlow) {
+      // 慢放开始时让球露在黑边和比分牌下面；保持取景到结果揭晓，再回到比赛机位。
+      const q = proj(b.x, b.y, b.z);
+      if (q.d > 1) {
+        const pad = Math.max(SLOW_BARS, scoreY) + Math.max(3, Math.round(BALL_R * q.s)) + 4;
+        const netBottom = proj(HOOP.x, HOOP.y, HOOP.z - 0.55).y;
+        rimFrameY = Math.min(Math.max(rimFrameY, Math.ceil(pad - q.y)), Math.max(0, H - SLOW_BARS - 4 - netBottom));
+      }
+    } else if (rimFrameY) {
+      rimFrameY *= Math.exp(-12 * dt);
+      if (rimFrameY < 0.5) rimFrameY = 0;
+    }
+    cam.oy += Math.round(rimFrameY);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
@@ -2980,8 +2996,9 @@
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    const rimSlow = !RP && PH.game.rimSlowActive(G);
-    if (!courtside && (rimSlow || F.slow > 0 && F.slowScale == null)) { ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, 14); ctx.fillRect(0, H - 14, W, 14); }
+    if (!courtside && (rimSlow || F.slow > 0 && F.slowScale == null)) {
+      ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, SLOW_BARS); ctx.fillRect(0, H - SLOW_BARS, W, SLOW_BARS);
+    }
     if (RP) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
