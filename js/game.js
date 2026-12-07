@@ -1199,8 +1199,9 @@
     ['fxT3Slow', 'pace', '高光重档 慢动作', 0.95, 0, 3, 0.05, '秒'],
     ['fxT3Sh', 'pace', '高光重档 震屏', 11, 0, 30, 0.5, '像素'],
     ['fxT3Fl', 'pace', '高光重档 闪白', 0.3, 0, 1, 0.01, '强度'],
-    ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.12, 0, 1.5, 0.01, '秒：球快碰到篮筐才开始，命中和打铁都适用；0 关闭'],
-    ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1, 0, 3, 0.05, '秒：球落定就结束；0 关闭'],
+    ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.18, 0, 1.5, 0.01, '秒：球快碰到篮筐才开始，命中和打铁都适用；0 关闭'],
+    ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1.8, 0, 4, 0.05, '秒：球落定就结束；0 关闭'],
+    ['fxWinSlowK', 'pace', '绝杀球 慢动作速度', 0.2, 0.15, 1, 0.01, '倍速：1 为原速'],
     ['celSig3', 'pace', '招牌庆祝 三分触发概率', 0.6, 0, 1, 0.05, '概率：有招牌庆祝的球星投进三分时做招牌动作；2+1、3+1、绝杀必出'],
     ['rpPre', 'pace', '回放 高光前长度', 2.6, 0.5, 8, 0.1, '秒'],
     ['rpPost', 'pace', '回放 高光后长度', 0.9, 0, 4, 0.1, '秒'],
@@ -8377,13 +8378,13 @@
   }
   const rimSlowActive = (view) => rimSlowSource(view)?.rimSlow > 0;
   const atRimSlowWindow = (b, left) => K.fxWinSlow > 0 && left > 0 && left <= K.fxWinSlowT &&
-    Math.hypot(b.x - HOOP.x, b.y - HOOP.y) <= 1.05 && Math.abs(b.z - HOOP.z) <= 0.85;
+    Math.hypot(b.x - HOOP.x, b.y - HOOP.y) <= 1.05 && b.z >= HOOP.z - 0.85 && b.z <= HOOP.z + 1.15;
   function beginRimSlow(attempt) {
     attempt.rimSlow = K.fxWinSlow; attempt.rimSlowC = 0;
   }
   function startRimSlow(b, s, left, tx, ty) {
     // 用球的位置和离第一次碰筐的时间，空心和打铁都走这一关。
-    if (!s.winTry || s.rimSlow != null || !atRimSlowWindow(b, left) || Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
+    if (!s.winTry || s.air || s.rimSlow != null || !atRimSlowWindow(b, left) || Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
     beginRimSlow(s);
   }
   function startDunkRimSlow(b, pl, a, dt) {
@@ -9703,8 +9704,10 @@
     if (!(s?.rimSlow > 0)) return fxSkip;
     // 慢放属于这次终结，不写通用特效；入筐、扣飞或被碰掉后不会拖住下一回合。
     s.rimSlow = Math.max(0, s.rimSlow - dt);
-    s.rimSlowC = (s.rimSlowC + 1) % 3;
-    return s.rimSlowC !== 0;
+    s.rimSlowC += clamp(K.fxWinSlowK, 0.15, 1);
+    if (s.rimSlowC < 1 - 1e-9) return true;
+    s.rimSlowC -= 1;
+    return false;
   }
   function tick(dt, humanInput) {
     if (G.state !== 'play') return;
@@ -10486,6 +10489,7 @@
     fxT3Fl: ['高光重档 闪白强度', '越大重档高光闪白越亮；透明度'],
     fxWinSlowT: ['绝杀 慢放提前量', '越大越早在篮筐附近开始慢放，命中和打铁都适用；秒，0 关闭'],
     fxWinSlow: ['绝杀 慢动作时长', '越大慢放最多能持续越久，球落定就结束；秒，0 关闭'],
+    fxWinSlowK: ['绝杀 慢放速度', '越小近框时放得越慢，命中和打铁同速；倍速，1 为原速'],
     celSig3: ['招牌庆祝 三分触发概率', '越大有招牌庆祝的球星（库里晚安、利拉德看表、詹姆斯戴王冠）投进三分越常做招牌动作；概率，2+1、3+1、绝杀必出'],
     rpPre: ['高光回放 事前长度', '越大回放包含高光前的画面越多；秒'],
     rpPost: ['高光回放 事后长度', '越大回放包含高光后的画面越多；秒'],

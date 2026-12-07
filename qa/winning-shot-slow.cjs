@@ -36,12 +36,13 @@
     const a = p.action, ft = sample === 'air' ? a.ideal + 0.19 : holdFor(a);
     for (let n = 0; !a.released && n < 65 && a.t < ft; n++) tick(true);
     if (sample === 'horn') G.gclock = 0.65;   // clock will run out while the tie-breaking shot is in the air
-    let s, trigger = null, earlyClock = true, preSkips = 0, slowSkips = 0, oldSkips = 0, resolve = null, spoiled = false, after = null;
+    let s, trigger = null, earlyClock = true, preSkips = 0, slowSkips = 0, slowFrames = 0, oldSkips = 0, resolve = null, spoiled = false, after = null;
     for (let n = 0; n < 260; n++) {
       const was = G.time, pendingBefore = G.ball.shot?.rimSlow > 0;
       tick();
       s ||= G.ball.shot;
       if (!s) throw Error('Fixture did not release a jumper');
+      if (pendingBefore) slowFrames++;
       if (G.time === was && !pendingBefore) preSkips++;
       if (!trigger && G.ball.shot?.rimSlow > 0) {
         const b = G.ball;
@@ -54,7 +55,7 @@
       if (sample === 't3' && G.ball.state === 'shot' && G.score[1] !== 19) earlyClock = false;
       draw({ G, s, n, trigger });
       if (G.ball.state !== 'shot') {
-        resolve = { n, score: G.score.slice(), rim: G.fx.rim || 0, clock: G.gclock, shotRetained: !!G.ball.shot };
+        resolve = { n, score: G.score.slice(), time: G.time, rim: G.fx.rim || 0, clock: G.gclock, shotRetained: !!G.ball.shot };
         if (!s.made) {
           const was = G.time;
           tick();
@@ -64,7 +65,7 @@
       }
     }
     return { sample, seed, made: s.made, winTry: s.winTry, style: s.air ? 'air' : s.mk?.ty || 'straight',
-      preSkips, slowSkips, oldSkips, trigger, resolve, spoiled, after, earlyClock };
+      preSkips, slowSkips, slowFrames, oldSkips, trigger, resolve, spoiled, after, earlyClock };
   }
 
   if (typeof module === 'object') module.exports = { play, stage, holdFor };
@@ -73,8 +74,10 @@
 
 if (typeof require === 'function' && require.main === module) {
   const assert = require('node:assert/strict'), fs = require('node:fs');
-  const { play } = module.exports, PH = require('./replay-record.cjs').load();
-  if (process.argv[2] && !process.argv[2].startsWith('--')) PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
+  const { play } = module.exports, { load } = require('./replay-record.cjs');
+  const profile = process.argv[2] && !process.argv[2].startsWith('--') ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8')) : null;
+  const build = () => { const P = load(); if (profile) P.TUNE.load(profile); return P; };
+  const PH = build(), K = PH.game.K;
   const rows = [];
   for (const sample of ['duel', 't3', 'short', 'horn', 'ordinary', 'tie', 'air']) {
     const n = ['duel', 'short'].includes(sample) ? 48 : 16;
@@ -89,13 +92,27 @@ if (typeof require === 'function' && require.main === module) {
     select(r => r.sample === 'short' && r.made && r.trigger?.bank && r.trigger.afterBoard, 'bank make slows after contact with the glass');
     select(r => r.sample === 'short' && !r.made && r.trigger?.bank && r.trigger.afterBoard, 'bank miss slows after contact with the glass');
     assert(target.every(r => r.winTry && r.trigger && r.resolve && r.earlyClock && r.oldSkips === 0 && !r.spoiled && r.preSkips === 0));
-    assert(target.filter(r => r.trigger).every(r => r.trigger.rimGap <= 1.05 && Math.abs(r.trigger.height) <= .85 &&
-      (r.trigger.bank || r.trigger.left <= .12 && r.trigger.ratio >= .55) && r.slowSkips > 0));
+    assert(target.every(r => r.trigger.rimGap <= 1.05 && r.trigger.height >= -0.85 && r.trigger.height <= 1.15 &&
+      (r.trigger.bank || r.trigger.left <= K.fxWinSlowT && r.trigger.ratio >= .55) && r.slowSkips > 0));
+    assert(target.every(r => r.slowFrames <= K.fxWinSlow * 60 + 1), 'long rim rolls respect the real-time limit');
     assert(target.filter(r => !r.made).every(r => r.after?.resumed && !r.resolve.shotRetained && r.after.slow === 0), 'no remaining shot slow on a rim miss');
     const air = select(r => r.sample === 'air' && r.style === 'air', 'fixture produces an actual airball');
     assert(rows.filter(r => ['ordinary', 'tie'].includes(r.sample)).concat(air).every(r => !r.trigger && !r.slowSkips), 'non-winning shots, ties, and airballs have no special slow');
     const hornMakes = select(r => r.sample === 'horn' && r.made, 'fixture produces a made shot at the horn');
     assert(hornMakes.every(r => r.resolve.clock === 0 && r.resolve.score[0] > r.resolve.score[1]));
+    // Same shot and input: wait longer for either result, with no change to gameplay time or score.
+    if (K.fxWinSlowK === 0.2 && K.fxWinSlowT >= 0.18 && K.fxWinSlow >= 1.8) {
+      const old = build();
+      for (const [k, v] of [['fxWinSlowT', 0.12], ['fxWinSlow', 1], ['fxWinSlowK', 1 / 3]]) old.TUNE.set('l1_' + k, v);
+      for (const made of [true, false]) {
+        const r = select(r => r.sample === 'duel' && r.style === 'straight' && r.made === made, 'quick rim result')[0];
+        const ref = play(old, r.sample, r.seed);
+        assert.equal(r.made, ref.made);
+        assert.deepEqual(Array.from(r.resolve.score), Array.from(ref.resolve.score));
+        assert.equal(r.resolve.time, ref.resolve.time);
+        assert(r.slowFrames >= 40 && r.slowFrames >= ref.slowFrames + 18, 'extra suspense even on a quick make or miss');
+      }
+    }
     PH.TUNE.set('l1_fxWinSlowT', 0);
     assert.equal(play(PH, 't3', 277).slowSkips, 0, 'zero lead disables it');
     PH.TUNE.set('l1_fxWinSlowT', .12); PH.TUNE.set('l1_fxWinSlow', 0);
