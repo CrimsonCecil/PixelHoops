@@ -54,14 +54,22 @@ for (const [i, s] of C.stages.entries()) {
 let cfg = C.begin();
 assert.equal(cfg.slots.filter(p => p.role === 'human').length, 1);
 assert.equal(cfg.slots[0].arch, picks[0]);
-assert.equal(C.finish(0, [20, 0]), null, 'a big lead below 21 is not a win');
+const lossStats = [{ pts: 2, fg: 1, fga: 5, reb: 4, oreb: 2, ast: 1, lead: 7 }, {}, {}, { pts: 21 }];
+assert.equal(C.finish(0, [20, 0], lossStats), null, 'a big lead below 21 is not a win');
 assert.equal(C.finish(0, [21, 20]), null, 'a one-point lead at 21 is not a win');
 assert.equal(C.finish(1, [20, 21]), null, 'same rule for the opponent');
-assert.equal(C.finish(1, [2, 21]).win, false);
+assert.equal(C.get().playerTotals.games, 0, 'an invalid result does not count player stats');
+assert.equal(C.finish(1, [2, 21], lossStats).win, false);
 assert.equal(C.get().stage, 0); assert.equal(C.get().losses[0], 1);
-assert.equal(C.finish(1, [2, 21]), null);
+assert.equal(C.finish(1, [2, 21], lossStats), null);
 engine = load(disk); C = engine.circuit;
 assert.equal(C.get().last.win, false); assert.deepEqual([...C.get().picks], picks);
+const fromLoss = C.get().playerTotals;
+assert.equal(fromLoss.games, 1);
+assert.equal(fromLoss.players[picks[0]].pts, 2, 'loss data survives reload and counts once');
+assert.equal(fromLoss.players[picks[0]].oreb, 2);
+assert.equal(fromLoss.players[picks[0]].lead, undefined, 'single-game records are not summed');
+assert.deepEqual(Object.keys(fromLoss.players).sort(), picks.slice().sort(), 'only drafted players are tracked');
 engine.TUNE.load({ circuit1Pts: 7, circuit2Pts: 31, circuit3Sec: 12, circuit4Pts: 13, circuit4Sec: 18, circuit5Pts: 29 });
 for (const [i, s] of C.stages.entries()) {
   cfg = C.begin();
@@ -69,15 +77,22 @@ for (const [i, s] of C.stages.entries()) {
   assert.equal(cfg.clock, 24, 'legacy tuning does not change the rules');
   assert.equal(cfg.opening, undefined, 'no preset points');
   const score = i % 2 ? [23, 21] : [21, 19];
-  const r = C.finish(0, score);
-  assert.ok(r.win && r.stage === i, 'score alone can advance a station');
+  const stats = i === 0 ? [{ pts: 12, fg: 5, fga: 7, reb: 3, oreb: 1, ast: 4 }, { pts: 9 }, {}] : undefined;
+  const r = C.finish(0, score, stats);
+  assert.ok(r.win && r.stage === i, 'a result can advance even if the box score is unavailable');
   assert.deepEqual(Object.keys(r).sort(), ['score', 'stage', 'win']);
   assert.deepEqual([...r.score], score);
-  assert.equal(C.finish(0, score), null, 'repeated settlement does not add a victory');
+  assert.equal(C.finish(0, score, stats), null, 'repeated settlement does not add a victory');
 }
 assert.equal(C.begin(), null); assert.equal(C.get().titles, 1);
 C = load(disk).circuit; assert.equal(C.get().best.losses, 1); assert.equal(C.get().records.length, 5);
+const finished = C.get(), line = finished.playerTotals.players[picks[0]];
+assert.equal(C.gamesPlayed(finished), 6);
+assert.equal(finished.playerTotals.games, 2, 'win and loss count, games without stats are excluded');
+assert.deepEqual([line.pts, line.fg, line.fga, line.reb, line.oreb, line.ast], [14, 6, 12, 7, 3, 5], 'totals sum counts, not game rates');
 C.reset(); assert.equal(C.get().stage, 0); assert.equal(C.get().titles, 1); assert.deepEqual([...C.get().best.players], picks);
+assert.equal(C.get().playerTotals.games, 0, 'a new run starts with no player stats');
+assert.deepEqual(Object.keys(C.get().playerTotals.players), []);
 assert.equal(C.coins(C.get()), 3);
 draw(C);
 for (const _ of C.stages) { cfg = C.begin(); assert.ok(C.finish(0, [cfg.target, 15]).win); }
@@ -97,12 +112,22 @@ assert.equal(oldRun.stage, 1);
 assert.deepEqual([...oldRun.picks], ['edwards', 'hart', 'mobley']);
 assert.deepEqual([...oldRun.records[0].score], [7, 4], 'legacy short games stay in the archive');
 assert.equal(oldRun.titles, 2);
+assert.equal(oldRun.playerTotals.games, 0);
 assert.equal(oldRun.best.name, '外线引力');
 cfg = old.begin();
 assert.deepEqual(Array.from(cfg.slots.slice(3), s => s.arch), ['klay', 'drobinson', 'horford']);
 assert.equal(cfg.target, 21, 'legacy saves resume with the new rules');
 assert.ok(old.finish(0, [cfg.target, 2]).win);
-assert.equal(load(disk).circuit.get().stage, 2);
+const v2 = load(disk).circuit.get();
+delete v2.playerTotals;
+map.set(C.storageKey, JSON.stringify(v2));
+const preTotals = load(disk).circuit;
+assert.equal(preTotals.get().stage, 2);
+assert.equal(preTotals.get().playerTotals.games, 0);
+cfg = preTotals.begin();
+assert.ok(preTotals.finish(0, [cfg.target, 2], [{ pts: 21 }, {}, {}]).win);
+assert.equal(preTotals.gamesPlayed(preTotals.get()), 4, 'v2 save keeps the untracked games in the coverage count');
+assert.equal(load(disk).circuit.get().playerTotals.games, 1, 'v2 save starts tracking future games');
 
 // 旧试玩版允许先开后面的五张卡，续选收为三张且保留已签的人。
 const seen = new Set(roster);

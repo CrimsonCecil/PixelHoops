@@ -34,13 +34,16 @@ assert.equal(b.begin(), null, '旧路线不能不经预览就上场');
 assert.equal(c.openPack(2), false, '旧的阵容选择不能改掉已开赛的队伍');
 assert.ok(b.begin());
 assert.equal(d.writes(), writes + 1, '再次打开相同赛前点不抢占也不写盘');
-assert.ok(a.finish(0, [cfg.target, 0]).win);
+const stats = [{ pts: cfg.target, oreb: 5 }, {}, {}];
+assert.ok(a.finish(0, [cfg.target, 0], stats).win);
 const won = d.getItem();
 assert.equal(c.reset(), false, '另一个页面赢球后，过期的重开被拒绝');
-assert.equal(b.finish(1, [0, cfg.target]).conflict, true);
-assert.equal(b.finish(1, [0, cfg.target]), null);
+assert.equal(b.finish(1, [0, cfg.target], [{ oreb: 99 }, {}, {}]).conflict, true);
+assert.equal(b.finish(1, [0, cfg.target], stats), null);
 assert.equal(d.getItem(), won);
 assert.equal(b.get().stage, 1);
+assert.equal(b.get().playerTotals.games, 1);
+assert.equal(b.get().playerTotals.players[offered[0]].oreb, 5, '过期窗口的技术统计也不能写入');
 
 // 同一站重开，也必须识别为另一届。
 assert.equal(a.reset(), true);

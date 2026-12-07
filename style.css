@@ -752,6 +752,8 @@ button.pick .pk-n small { color: var(--tc, var(--gold)); }
 #over .panel.wide { width: auto; min-width: min(calc(var(--u) * 330), 96vw); max-width: 96vw; }
 .bx-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: calc(var(--u) * 2); flex-wrap: wrap; }
 .bx-seg, .bx-opt { display: flex; gap: 2px; }
+.bx-seg { flex-wrap: wrap; }
+.bx-bar[data-view="totals"] .bx-opt { display: none; }
 .bx-bar button { padding: 3px 10px; font-size: var(--fs-xs); background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); box-shadow: none; flex: none; min-height: 0; }
 .bx-bar button.on { background: var(--gold); color: #1a1406; border-color: var(--gold); }
 .bx-opt button.on { background: transparent; color: var(--gold); border-color: var(--gold); }
@@ -792,13 +794,16 @@ table.bx tr.b3s td.pcol { padding-left: 38px; }
 #over.t3 table.bx td { font-size: 15px; }
 #over.t3 table.bx td small { font-size: 12px; }
 #over.t3 table.bx tr.b3s td { font-size: 13px; }
-#over.t3 .bx :is(th,td) { white-space: nowrap; }
-#over.t3 .bx :is(thead,.b3r,.b3s) .pcol { position: sticky; left: 0; z-index: 1; }
+:is(#over.t3,.cc-totals) .bx :is(th,td) { white-space: nowrap; }
+:is(#over.t3,.cc-totals) .bx :is(thead,.b3r,.b3s) .pcol { position: sticky; left: 0; z-index: 1; }
 #over.t3 .bx .b3-team { position: sticky; left: 6px; display: inline-flex; align-items: center; }
-#over.t3 .bx thead .pcol { background: var(--panel-2); }
-#over.t3 .bx :is(.b3r,.b3s) .pcol { background: var(--panel); }
-#over.t3 .bx[data-b3-view="box"] thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="AST"]) { color: var(--text); }
-#over.t3 .bx[data-b3-view="box"] :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
+:is(#over.t3,.cc-totals) .bx thead .pcol { background: var(--panel-2); }
+:is(#over.t3,.cc-totals) .bx :is(.b3r,.b3s) .pcol { background: var(--panel); }
+.bx:is([data-b3-view="box"],[data-b3-view="totals"]) thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="OREB"],[data-stat="AST"]) { color: var(--text); }
+.bx:is([data-b3-view="box"],[data-b3-view="totals"]) :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
+.bx[data-b3-view="totals"] caption { text-align: left; font-size: var(--fs-xs); color: var(--muted); padding: 2px 0 8px; }
+.bx[data-b3-view="totals"] .b3r .pcol { color: var(--text); }
+.bx[data-b3-view="totals"] .b3-empty { color: var(--muted); padding-block: 18px; white-space: normal; }
 
 .pkhz{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}
 .pkhz svg{flex:none;background:#20243a;border:1px solid #3a3f58;image-rendering:pixelated}

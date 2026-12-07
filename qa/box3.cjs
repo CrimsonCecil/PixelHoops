@@ -44,7 +44,7 @@ assert.equal(D.mvp.tm, G.winner, 'MVP comes from the winning team');
 assert.match(rowOf(h, D.mvp.id), /data-testid="b3-mvp"/);
 assert.doesNotMatch(h, /胜项/, 'Box view has no category column');
 const hasAlley = G.stats.some(s => s.alleyPass || s.alleyFga);
-assert.deepEqual(headers(h), ['球员', '得分', '篮板', '助攻', '投篮', '三分', '罚球', '抢断', '盖帽', '失误', '犯规', ...(hasAlley ? ['空接'] : [])]);
+assert.deepEqual(headers(h), ['球员', '得分', '篮板', '前板', '助攻', '投篮', '三分', '罚球', '抢断', '盖帽', '失误', '犯规', ...(hasAlley ? ['空接'] : [])]);
 assert.doesNotMatch(h, /<small|<br|能力|>评分</);
 for (const tm of [0, 1]) for (const k of ['ftm', 'fta', 'pf']) {
   assert.equal(D.tot[tm][k], D.tm[tm].reduce((n, p) => n + (G.stats[p.id][k] || 0), 0));
@@ -53,6 +53,7 @@ for (const tm of [0, 1]) for (const k of ['ftm', 'fta', 'pf']) {
 for (const pl of G.players) {
   const row = rowOf(h, pl.id), s = G.stats[pl.id];
   assert.equal(cellOf(row, 'REB'), String(s.reb));
+  assert.equal(cellOf(row, 'OREB'), String(s.oreb));
   assert.equal(cellOf(row, 'FT'), (s.ftm || 0) + '/' + (s.fta || 0));
   assert.equal(cellOf(row, 'AST'), String(s.ast || 0));
 }
@@ -72,6 +73,7 @@ assert.equal(headers(h).at(-1), '空接', 'special play follows core stats');
 assert.equal(cellOf(rowOf(h, 0), 'OOP'), '2/3');
 ctx.BX.adv = true; ctx.renderBox(); h = E['over-stats'].innerHTML;
 const adv = rowOf(h, 0);
+assert.equal(headers(h).filter(v => v === '前板').length, 1, 'advanced toggle does not duplicate offensive rebounds');
 for (const [k, v] of [['OREB', String(s.oreb)], ['OOPD', '1'], ['OOPL', '1'], ['OOPT', '1'], ['OOPC', '2/3'], ['GmSc', D.P[0].gms.toFixed(1)]]) assert.equal(cellOf(adv, k), v, 'advanced column ' + k);
 console.log('PASS: key stats first, compact cells, optional fouls/alley and intact advanced stats; team totals match the score (' + G.score.join(':') + ').');
 
