@@ -18,8 +18,8 @@ function court(dy = 0) {
 }
 const step = (o = {}) => T3.tick(dt, { 0: { ...A.zeroInp(), ...o } });
 function startSpin(p) {
-  step({ mx: 0.932, my: -0.364, dx: 0.608, dy: -0.109, rs: true, rsPad: true, a3: true, sprint: true });
-  assert.equal(p.action?.kind, 'spin', '起手是实际的运球转身');
+  step({ dx:0,dy:1,rs:true,rsPad:true,a3:true });step();
+  assert(p.action?.runSpin && p.action.kind === 'spin', '跑动中的布克一次正前快拨出真实转身');
 }
 function spin(p) {
   startSpin(p);
@@ -56,7 +56,8 @@ for (const delay of [0, 0.6]) {
 {
   const p = court(3); spin(p);
   p.x += 1.6; p.face = Math.atan2(p.y - A.HOOP.y, p.x - A.HOOP.x); p.cd = 0;
-  aligned(jumper(p, 0, -1, 'fade'), 0, -1);  // 仍在接招时间内，但已经离开转身的位置
+  const away = [Math.cos(p.face), Math.sin(p.face)]; // 转身落点改变，后仰仍按实际背离篮筐的方向测试。
+  aligned(jumper(p, ...away, 'fade'), ...away);  // 仍在接招时间内，但已经离开转身的位置
 }
 {
   const p = court(); Object.assign(p, { x: 0, y: 7, face: -Math.PI / 2, post: true });

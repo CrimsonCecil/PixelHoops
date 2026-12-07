@@ -2983,7 +2983,8 @@
     }
     if (G.mode === 'train' && !RP && !PH.tapeView?.open) {
       const me = G.players[0], exit = PH.game.spinCue(me);
-      if (exit) groundArrow(me, exit);
+      if (exit?.choices) for (const side of exit.choices) groundArrow(me, side);
+      else if (exit) groundArrow(me, exit);
     }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下

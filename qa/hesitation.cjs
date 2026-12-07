@@ -336,27 +336,16 @@ for (const mode of ['cpu', 't5']) for (const hand of [1, -1]) for (const lateral
   pads.push(pad);
   const step = () => mode === 't5' ? team5.tick(1 / 120) : game.tick(1 / 120);
   key('KeyH'); for (let i = 0; i < 24; i++) step();
-  const dfX = d.x, dfY = d.y, h = game.t5.HOOP;
-  const hl = Math.hypot(h.x - dfX, h.y - dfY), fx = (h.x - dfX) / hl, fy = (h.y - dfY) / hl;
-  const offset = () => (p.x - dfX) * -fy + (p.y - dfY) * fx;
+  const start = [p.x,p.y], forward = Math.sqrt(1-lateral*lateral);
   key('KeyH', false); pad.axes[0] = lateral; pad.axes[1] = -Math.sqrt(1 - lateral * lateral); step();
   const a = p.action;
-  assert(a.hesiBurst, mode + ' release is a shoulder-lane burst');
-  const side = Math.sign(a.dx * -fy + a.dy * fx);
-  assert.notEqual(side, 0, 'forward release picks a shoulder instead of the defender body');
-  let prev = offset(), frames = 0;
-  while (p.action === a && frames++ < 150) {
-    step();
-    assert((offset() - prev) * side >= -1e-6, mode + ' burst never steers back toward the defender–hoop line');
-    prev = offset();
-  }
-  assert(frames < 150);
-  assert(Math.abs(offset()) > 0.3, 'exit has readable shoulder clearance');
-  if (!lateral) {
-    const heldOffset = offset();
-    for (let i = 0; i < 60; i++) step();
-    assert((offset() - heldOffset) * side >= -1e-6, 'holding forward after the burst does not recenter the lane');
-  }
+  assert(a.hesiBurst);
+  assert(Math.hypot(a.dx-lateral,a.dy-forward)<1e-8, mode+' release keeps the selected shoulder or straight line');
+  // 移开防守，检验位移，而非只检查动作选中的向量；有身体阻挡另测。
+  d.x=6; d.y=2; d.stun=3;
+  let frames=0; while(p.action===a && frames++<150) step();
+  const x=p.x-start[0],y=p.y-start[1];
+  assert(frames<150 && x*lateral+y*forward>.3 && Math.abs(x*forward-y*lateral)<.02);
 }
 
 for (const hand of [1, -1]) {
@@ -439,16 +428,14 @@ for (const hand of [1, -1]) for (const side of [1, -1]) {
   const step = inp => game.tick(1 / 120, q => q === p ? inp : game.t5.zeroInp());
   for (let i = 0; i < 24; i++) step({ mx: 0, my: 0, a3: true, hesi: true });
   step({ mx: side, my: 0 });
-  const a = p.action, x = d.x - p.x, y = d.y - p.y, radius = game.K.bdR + 0.12;
-  assert(a.hesiBurst && a.dy > 0, 'blocked outside lane must use the open inside shoulder');
-  const toward = Math.max(0, x * a.dx + y * a.dy);
-  assert(x * x + y * y - toward * toward >= radius * radius - 1e-9);
+  const a = p.action;
+  assert(a.hesiBurst && a.dx===side && a.dy===0, 'blocked lane cannot silently redirect to the inside shoulder');
+  let nearest = Infinity;
   for (let i = 0; i < 100 && p.action === a; i++) {
     step({ mx: side, my: 0 });
-    assert(Math.hypot(p.x - d.x, p.y - d.y) >= radius - 1e-9, 'inside shoulder clears the body for the whole burst');
-    assert.equal(p.stun, 0, 'open lane must not lose burst time to body contact');
+    nearest=Math.min(nearest,Math.hypot(p.x-d.x,p.y-d.y));
   }
-  assert(a.t >= a.T, 'burst completes without collision cancellation');
+  assert(nearest < game.K.bdR+.12 && nearest > game.K.bdR*.75, 'the bodies reach the contested lane without passing through each other');
 }
 
 {
@@ -471,19 +458,18 @@ for (const hand of [1, -1]) for (const side of [1, -1]) for (const defX of [0, 0
   const a = p.action;
   assert(a.hesiBurst);
   assert.equal(a.kind, hand * side > 0 ? 'inout' : 'cross', 'slight backward input is not a stepback');
-  assert.equal(a.dx, side, 'clamped stick candidate or fallback must keep the requested lateral side');
-  assert(Math.abs(a.dy) < 1e-9, 'remove the backward component instead of reversing the lateral component');
+  const l = Math.hypot(.9,.3), dx=side*.9/l, dy=-.3/l;
+  assert(Math.hypot(a.dx-dx,a.dy-dy)<1e-9, 'shallow backward release must retain its actual angle');
   for (let i = 0; i < 100 && p.action === a; i++) {
     step({ mx: side * 0.9, my: -0.3 });
-    assert.equal(a.dx, side);
-    assert(Math.abs(a.dy) < 1e-9);
+    assert(Math.hypot(a.dx-dx,a.dy-dy)<1e-9);
     assert(p.x * side >= -1e-9, 'release never exits on the opposite side');
   }
 }
 
 console.log('Hesitation: sideways one-hand fake, release directions, buffering, move requirements, post-up, possession loss, and 5V5 passed.');
-console.log('PASS hesitation shoulder lanes: forward/diagonal releases, both hands, 1V1/5V5, forward-held recovery, and CPU combo exits');
+console.log('PASS forward/diagonal hesitation releases, both hands, 1V1/5V5 and CPU combo exits');
 console.log('PASS forward hesitation near baseline: defender beyond rim, both hands');
 console.log('PASS sideways hesitation: clear stick lanes preserved against diagonal defenders, both hands and sides');
-console.log('PASS blocked sideways hesitation: open inside shoulder, full burst, both hands/sides, raw fallback when no lane clears');
-console.log('PASS slightly backward sideways hesitation: clamped stick candidate/fallback, no opposite-side exit, both hands and sides');
+console.log('PASS blocked sideways hesitation: raw direction and body contact, both hands/sides');
+console.log('PASS slightly backward release: full stick angle preserved, both hands and sides');
