@@ -772,6 +772,7 @@ table.bx td.cwin { text-decoration: underline; text-decoration-color: var(--gold
 table.bx .cw { border-left: 1px solid var(--line); }
 table.bx td.cw b { color: var(--text); font-weight: normal; font-size: 14px; }
 .bx-note { font-size: 11px; color: var(--muted); text-align: center; margin-bottom: calc(var(--u) * 3); }
+.bx-note:empty { display: none; }
 .b3f { width: 26px; height: 26px; image-rendering: pixelated; flex: none; background: var(--panel-2); border: 1px solid var(--line); }
 table.bx tbody.b3t tr.b3h th { text-align: left; color: var(--tc); font-size: var(--fs-xs); padding-top: 9px; border-bottom: 1px solid var(--tc); }
 table.bx tr.b3h i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--tc); }
@@ -783,11 +784,7 @@ table.bx tr.b3h em, .b3p em { font-style: normal; font-size: 10px; color: #1a140
 table.bx tr.b3r.me td.pcol b { color: var(--gold); }
 table.bx tr.b3s td { border-top: 1px solid var(--line); color: var(--muted); }
 table.bx tr.b3s td.pcol { padding-left: 38px; }
-.b3mvp { display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 14px; }
-.b3mvp .b3fm { width: 36px; height: 36px; border-color: var(--gold); }
-.b3mvp small { display: block; color: var(--gold); font-size: 12px; }
-
-/* 3V3 结算：标题与比分同一行；表格字号加大，默认 Box 只留 9 个关键数据列 */
+/* 3V3：Box 左侧先读关键数据，高阶列横向滚动时保留球员名。 */
 #over.t3 .over-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 6); }
 #over.t3 .over-head h2 { margin-bottom: calc(var(--u) * 3); }
 #over.t3 .final { font-size: calc(var(--u) * 18); margin-bottom: calc(var(--u) * 3); }
@@ -795,6 +792,13 @@ table.bx tr.b3s td.pcol { padding-left: 38px; }
 #over.t3 table.bx td { font-size: 15px; }
 #over.t3 table.bx td small { font-size: 12px; }
 #over.t3 table.bx tr.b3s td { font-size: 13px; }
+#over.t3 .bx :is(th,td) { white-space: nowrap; }
+#over.t3 .bx :is(thead,.b3r,.b3s) .pcol { position: sticky; left: 0; z-index: 1; }
+#over.t3 .bx .b3-team { position: sticky; left: 6px; display: inline-flex; align-items: center; }
+#over.t3 .bx thead .pcol { background: var(--panel-2); }
+#over.t3 .bx :is(.b3r,.b3s) .pcol { background: var(--panel); }
+#over.t3 .bx[data-b3-view="box"] thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="AST"]) { color: var(--text); }
+#over.t3 .bx[data-b3-view="box"] :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
 
 .pkhz{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}
 .pkhz svg{flex:none;background:#20243a;border:1px solid #3a3f58;image-rendering:pixelated}

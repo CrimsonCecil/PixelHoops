@@ -1058,16 +1058,12 @@
       $('over-king').innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">另一窗口已更新赛程</span><span class="cr-next">本场成绩未计入，返回路线可看最新进度。</span></div>';
       show('over-king', true); $('btn-again').textContent = '查看当前赛程'; return;
     }
-    const i = m.stage, s = C.stages[i], champ = r.win && i === C.stages.length - 1;
-    $('over').classList.add('circuit-result'); $('over').classList.toggle('circuit-champ', champ);
+    const i = m.stage, champ = r.win && i === C.stages.length - 1;
+    $('over').classList.add('circuit-result');
     $('over-title').textContent = champ ? '街区之王' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
     if (champ) $('over-title').style.color = 'var(--gold)';
-    const next = champ ? '五站全部攻克' : r.win ? '下一站：' + C.stages[i + 1].name : '阵容和进度保留，可在本站再战。';
-    const recap = $('over-king');
-    recap.innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">' + escH(m.team) + ' 对 ' + escH(s.team) + '</span>' +
-      '<span class="cr-next">' + escH(next) + '</span></div>';
-    show('over-king', true);
-    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往下一站' : '返回路线再战';
+    show('over-king', false);
+    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往' + C.stages[i + 1].name : '返回路线再战';
   }
   // ---------- 斗牛之王：按能力梯度连挑五人，电脑难度逐关递增（界面只显示对手特色称号，不显示 AI 等级） ----------
   const KING_BANDS = [[70, 77], [78, 83], [84, 88], [89, 93], [94, 99]];
@@ -2368,9 +2364,12 @@
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
     AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后 3 秒内出手命中的传球）', { el: (p) => p.ast >= 3 }],
-    OOP: ['空接', (p) => p.alley || 0, (p) => (p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—') + (p.alley ? '<br><small>扣' + (p.alleyDunk || 0) + ' 上' + (p.alleyLay || 0) + '</small>' : ''), '空接命中 / 出手；下方是空接扣篮 / 上篮命中', { neutral: true }],
+    OOP: ['空接', (p) => p.alley || 0, (p) => p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—', '空接命中 / 出手', { neutral: true }],
     OOPP: ['送空接', (p) => p.alleyPass || 0, null, '发出空接传球的次数，包括被断和没接到', { neutral: true }],
-    OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => (p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—') + (p.alleyTimed ? '<br><small>按准' + p.alleyTimed + '</small>' : ''), '接稳 / 作为空接目标；接住落地也算接稳，按准另记', { neutral: true }],
+    OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—', '接稳 / 作为空接目标；接住落地也算接稳', { neutral: true }],
+    OOPT: ['按准起跳', (p) => p.alleyTimed || 0, null, '角色模式在完美窗口起跳并接到空接', { neutral: true }],
+    OOPD: ['空接扣篮', (p) => p.alleyDunk || 0, null, '空接扣篮命中', { neutral: true }],
+    OOPL: ['空接上篮', (p) => p.alleyLay || 0, null, '空接上篮命中', { neutral: true }],
     OOPA: ['空接助攻', (p) => p.alleyAst || 0, null, '空接直接得分的助攻，已经计入普通助攻，不重复加分', { neutral: true }],
     STL: ['抢断', (p) => p.stl, null, '抢断', { el: (p) => p.stl >= 4 }],
     BLK: ['盖帽', (p) => p.blk, null, '盖帽', { el: (p) => p.blk >= 4 }],
@@ -2392,8 +2391,8 @@
   };
   PH.BXH = { C: C };
   const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
-  // 3V3 专用视图：默认 Box 只留 9 个关键数据（含助攻与 GmSc）；9-Cat 为经典九项（含助攻）；11-Cat 再加扣篮 / 晃倒
-  const VIEWS3 = { box: ['PTS', 'FG', '3P', 'AST', 'REB', 'STL', 'BLK', 'TO', 'GmSc'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  // 3V3 默认先看得分、篮板、助攻，再看投篮效率、防守与失误；专项和评分靠后。
+  const VIEWS3 = { box: ['PTS', 'REB', 'AST', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   const ADVC = ['TS%', 'eFG%', '3PAr', 'PPP', 'GmSc'];
   function heatCls(k, P, i) {
     const c = C[k], o = c[4], v = c[1](P[i]), w = c[1](P[1 - i]);
@@ -2406,7 +2405,14 @@
   }
   function catWin(k, P) { const c = C[k], a = c[1](P[0]), b = c[1](P[1]); if (a == null && b == null) return -1; if (a == null) return 1; if (b == null) return 0; if (Math.abs(a - b) < 1e-9) return -1; return (c[4].low ? a < b : a > b) ? 0 : 1; }
   // 3V3 结算：仿 NBA 赛况台 / MyLEGEND，两队各一段（头像 + 球员 + 合计），Box / 9-Cat / 11-Cat，可叠加高阶
-  const ADV3 = ['TS%', 'eFG%', '3PAr', 'USG%', 'PPP', 'GmSc'];
+  const ADV3 = ['OREB', 'GmSc', 'TS%', 'eFG%', '3PAr', 'USG%', 'PPP'];
+  const OOP_ADV3 = ['OOPP', 'OOPC', 'OOPT', 'OOPD', 'OOPL', 'OOPA'];
+  const COL3 = {
+    FT: ['罚球', C.FT[1], (p) => p.ftm + '/' + p.fta, '罚球命中 / 出手'],
+    REB: ['篮板', C.REB[1], null, '总篮板'],
+    OREB: ['前场板', ...C.OREB.slice(1)],
+    GmSc: ['评分', ...C.GmSc.slice(1)],
+  };
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
     const c = C[k], o = c[4], p = P[i], q = Q3[k] || (() => true);
@@ -2421,40 +2427,39 @@
     const use = (x) => x.fga + x.tov, sum = (L) => { const s = {}; for (const p of L) for (const k in G.stats[p.id]) if (typeof G.stats[p.id][k] === 'number') s[k] = (s[k] || 0) + G.stats[p.id][k]; return s; };
     const tm = [0, 1].map((t) => G.players.filter((p) => p.tm === t));
     const tot = tm.map((L) => { const r = sum(L); return statOf(r, r.pts || 0); });
-    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; s.ftAbility = A99(p.r.ft); return s; });
+    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; return s; });
     tot.forEach((t) => { t.usg = null; });
     const win = G.winner >= 0 ? G.winner : G.score[0] >= G.score[1] ? 0 : 1;
     const mvp = tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
     return { tm, tot, P, win, mvp };
   }
   function renderBox3() {
-    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', base = VIEWS3[view];
-    const cols = base.concat(BX.adv ? ADV3.filter(k => !base.includes(k)) : []);
-    if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
-    if (!cat && G.stats.some(s => s.alleyPass || s.alleyFga)) {
-      cols.splice(cols.indexOf('AST') + 1, 0, 'OOP');
-      if (BX.adv) cols.push('OOPP', 'OOPC', 'OOPA');
-    }
-    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS3[view].map((k) => catWin(k, D.tot)) : null;
+    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
+    const alley = !cat && G.stats.some(s => s.alleyPass || s.alleyFga);
+    const base = cat ? VIEWS3[view] : VIEWS3.box.filter(k => k === 'OOP' ? alley : G.fouls || (k !== 'FT' && k !== 'PF'));
+    const cols = BX.adv ? base.concat(ADV3, alley ? OOP_ADV3 : []) : base;
+    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
+    const col = (k) => COL3[k] || C[k];
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
-    const val = (k, x) => { const c = C[k]; return c[2] ? c[2](x) : c[1](x); };
-    let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
+    const val = (k, x) => { const c = col(k); return c[2] ? c[2](x) : c[1](x); };
+    let h = '<thead><tr><th class="pcol" scope="col">球员</th>' + cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col(k)[3] + '">' + col(k)[0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
       const team = $('n' + t).textContent || (t ? '红队' : '蓝队');
-      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
+      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><span class="b3-team"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</span></th></tr>';
       for (const p of L) {
-        h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em>MVP</em>' : '') + '</b><small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small></span></span></td>' +
-          cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
+        const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
+        h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span></td>' +
+          cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
-      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val(k, T)) + '</td>').join('');
+      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td data-stat="' + k + '" class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val(k, T)) + '</td>').join('');
       if (cat) { const w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
       h += '</tr></tbody>';
     }
     $('over-stats').innerHTML = h;
-    const m = D.mvp, s = m && P[m.id];
-    $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + (s.ast || 0) + ' 助 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
+    $('over-stats').dataset.b3View = view;
+    $('bx-note').textContent = '';
     document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
     $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === view));
     $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
@@ -2488,7 +2493,7 @@
       if (paused) { if (camOpen) toggleCam(false); setPause(false); }
     }
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
-    $('over').classList.toggle('t3', t3); $('over').classList.remove('circuit-result', 'circuit-champ');
+    $('over').classList.toggle('t3', t3); $('over').classList.remove('circuit-result');
     $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
