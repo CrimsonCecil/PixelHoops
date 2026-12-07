@@ -358,7 +358,7 @@ function runIntro(Gm, G) {
   // Verify walk-in + dialogue never repeat a voice clip across all 9 rivalries and small voice packs (jwells: 2 taunts)
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '../vo/manifest.json'), 'utf8')).voices;
   const fetched = new Set();
-  const decoded = [], started = [];
+  const started = [];
   const audioCtx = vm.createContext({
     window: null, PH: {}, performance: { now: () => 0 }, setTimeout: () => {}, clearTimeout: () => {},
     AudioContext: class {
@@ -367,7 +367,7 @@ function runIntro(Gm, G) {
       createGain() { return { gain: {}, connect() {} }; }
       createBuffer() { return { getChannelData: () => new Float32Array(1) }; }
       createBufferSource() { return { connect() {}, start() { started.push(this.buffer); }, stop() {} }; }
-      decodeAudioData(ab, resolve) { decoded.push(ab); resolve({ duration: 2 }); }
+      decodeAudioData(ab, resolve) { resolve({ duration: 2, bytes: ab }); }
     },
     fetch: async (url) => {
       if (url === 'vo/manifest.json') return { ok: true, json: async () => ({ voices: manifest }) };
@@ -451,8 +451,9 @@ function runIntro(Gm, G) {
           assert.equal(playedClips.filter(f => f === walkClip.f).length, 1);
           assert.equal(audio.vo('barkley', 'taunt', 'pri'), null, 'gameplay taunts do not borrow the walk-in line');
           await new Promise(setImmediate);
-          assert.deepEqual(Buffer.from(decoded[0]), sprite.subarray(walkClip.o * 120, (walkClip.o + walkClip.n) * 120));
           assert.equal(started.length, side + 1, 'the walk-in clip starts on the audio bus');
+          const bytes = Buffer.from(started.at(-1).bytes), want = sprite.subarray(walkClip.o * 120, (walkClip.o + walkClip.n) * 120);
+          assert(bytes.equals(want), 'the rendered source contains the walk-in clip, independent of preloaded effects');
         }
       }
       assert.equal(audio.voLine(key, 'taunt', 0), null);
