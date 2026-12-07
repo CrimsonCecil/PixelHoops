@@ -4563,25 +4563,49 @@
     for (const l of lines) l.pair = ids;
     return lines;
   }
+  function stageWalk3(I, i, at) {
+    const E = I.entry, lead = E.leads[i];
+    E.i = i; E.at = at;
+    // 先留半拍让镜头从远景推近，或摇到另一侧，再请这一侧的球星开口。
+    const cue = at + (i === 0 ? K.camIn3Far : 0) + clamp(1.15 / K.camIn3Pull, 0.24, 0.95);
+    for (const s of I.spots) if (TM(s.p) === TM(lead)) { s.w0 = at; s.w1 = at + IWA; }
+    for (const S of I.walk) if (S.tm === TM(lead)) {
+      if (S.vo) { E.motion = S; S.voAt = cue; }
+      else S.t0 = at + 0.9 + (S.id % 3) * 0.3;
+    }
+  }
+  function walkReady3(I, now) {
+    const E = I.entry, S = E.motion;
+    if (!S.voDone || I.walkWait || now < Math.max(E.at + IWA, S.t0 + S.T, I.walkUntil || 0) + 0.12) return false;
+    if (E.i === 1) return true;
+    stageWalk3(I, 1, now);
+    return false;
+  }
   function introStart() {
     if (G.mode === 'demo' || G.mode === 'train' || G.mode === 't5') return;
     const ps = G.players.filter((p) => !p.off && !p.dummy), pairs = introPairs(ps);
     if (!pairs.length) return;
-    const [fa, fb] = pairs[0], lines = pairs.flatMap((pair) => introLines(pair, G.mode === 't3'));
+    const t3 = G.mode === 't3', [fa, fb] = pairs[0], lines = pairs.flatMap((pair) => introLines(pair, t3));
     const spots = ps.map((p) => ({ p: p, x: p.x, y: p.y, face: p.face }));
     spots.forEach((s, i) => { const sd = TM(s.p) === 0 ? -1 : 1; if (s.p.pose) delete s.p.pose.passHands; Object.assign(s.p, { x: sd * 7.1, y: clamp(s.y + 1.4 + (i % 3) * 0.35, 0.5, 12.5), face: sd < 0 ? 0 : Math.PI, vx: 0, vy: 0, speed: 0 }); });
     const t0 = G.time;
     const walk = [];
     for (const s of spots) { const p = s.p, star = p === fa || p === fb, lv = introLv(p), L = INTRO_TIERS[Math.min(lv, 2)], ent = lv === 3 ? ISIG[p.arch.key] : L[Math.floor(rnd() * L.length)];
+      if (t3) {
+        s.w0 = s.w1 = Infinity;
+        walk.push({ id: p.id, tm: TM(p), ty: ent, lv, t0: Infinity, T: 1.6, fx: false, sig: star, vo: star, voAt: Infinity, voDone: false, sync: star });
+        continue;
+      }
       let pre = (IWALK[p.arch.key] || ['wave'])[0]; if (pre === ent) pre = ent === 'wave' ? 'raise' : 'wave';
       s.w0 = t0 + (TM(p) === TM(fa) ? 0 : IWA); s.w1 = s.w0 + IWA;
       (star ? [pre, ent] : [ent]).forEach((ty, j) => { const main = !star || j === 1; walk.push({ id: p.id, ty: ty, lv: main ? lv : -1, t0: s.w0 + (star ? 0.3 + j * 1.75 : 0.9 + (p.id % 3) * 0.3), T: 1.6, fx: false, sig: star && j === 1, vo: star && j === 0, voAt: s.w0 + (p === fa ? 0.25 : 0), voDone: false }); }); }
-    walk.sort((a, b) => a.voAt - b.voAt);
-    const foc0 = { x: fa.x, y: fa.y, u: G.mode === 't3' ? 0.08 : 0.3, mode: 'walk', snap: true, far: G.mode === 't3' };
+    if (!t3) walk.sort((a, b) => a.voAt - b.voAt);
+    const foc0 = { id: fa.id, x: fa.x, y: fa.y, u: t3 ? 0.08 : 0.3, mode: 'walk', snap: true, far: t3 };
     const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true) : null;
     G.intro = { t0: t0, voReady: ready, duo: lines[0].pair, walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
-      sig: [], confettiT: 0, usedVo: new Set(), loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
-    if (ready?.then) {
+      sig: [], confettiT: 0, usedVo: new Set(), entry: t3 ? { leads: [fa, fb] } : null, loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
+    if (t3) stageWalk3(G.intro, 0, t0);
+    else if (ready?.then) {
       const I = G.intro; I.loading = true;
       const timer = setTimeout(() => { I.loading = false; }, IVO_WAIT * 1000);
       ready.then(() => { I.loading = false; clearTimeout(timer); }, () => { I.loading = false; clearTimeout(timer); });
@@ -4589,7 +4613,14 @@
     G.cz = null; G.cutin = null; G.phase = 'intro';
   }
   const introSig = (pl) => { const I = G.intro; if (!I) return null; for (const S of I.sig) if (S.id === pl.id && G.time >= S.t0 && G.time < S.t0 + S.T) return S; return null; };
-  const introWalk = (pl) => { const I = G.intro; if (!I || !I.walk) return null; for (const S of I.walk) if (S.id === pl.id && G.time >= S.t0 && G.time < S.t0 + S.T) return S; return null; };
+  function introWalk(pl) {
+    const I = G.intro; if (!I) return null;
+    const active = S => S && G.time >= S.t0 && G.time < S.t0 + S.T;
+    if (I.entry && I.li >= 0) {
+      const L = I.lines[I.li]; return L?.id === pl.id && active(L.motion) ? L.motion : null;
+    }
+    return I.walk.find(S => S.id === pl.id && active(S)) || null;
+  }
   function introFace(pl) {
     const I = G.intro; if (introSig(pl)) return -Math.PI / 2;
     const L = I.lines[I.li];
@@ -4605,6 +4636,55 @@
     const p = plById(L.id), o = pairOpponent(L.pair, L.id);
     return { id: p.id, side: TM(p), x: p.x, y: p.y, toward: Math.atan2(o.y - p.y, o.x - p.x), mode: 'talk' };
   }
+  function beginWalkPose(S, dur) {
+    if (!S.sync || S.t0 !== Infinity) return;
+    const p = plById(S.id);
+    S.t0 = G.time; S.T = dur > 0 ? clamp(dur + 0.12, 1.35, 2.15) : 1.6;
+    banner(p.arch.full, '', p.team.css, Math.max(S.T, Math.min(dur, 2.6)));
+    led('NOW ENTERING  ' + p.arch.full + '  震撼登场', p.team.css, S.T + 0.35);
+  }
+  function introWalkVoice(I, S) {
+    S.voDone = true;
+    if (!introVoEnabled() || !PH.audio?.vo) { beginWalkPose(S, 0); return; }
+    const p = plById(S.id), W = I.voWait = { line: S, until: introVoUntil(I) };
+    const here = () => !W.expired && G.intro === I && I.li < 0;
+    const finish = () => {
+      if (here() && I.voWait === W) { beginWalkPose(S, 0); I.voWait = null; I.walkWait = false; }
+    };
+    const speak = () => {
+      if (!here()) return true;
+      I.walkWait = true;
+      let it;
+      it = PH.audio.vo(p.arch.key, 'walk', 'pri', (dur, ended) => {
+        if (!here()) return;
+        beginWalkPose(S, dur);
+        if (dur > 0 && it?.f) I.usedVo.add(it.f);
+        W.until = introVoUntil(I, dur, true);
+        I.walkUntil = G.time + dur; I.walkWait = !!ended;
+        if (ended) ended.then(finish, finish); else finish();
+      });
+      W.until = introVoUntil(I, it?.d);
+      if (it && !it.pending) {
+        beginWalkPose(S, it.d || 0);
+        if (it.f) { I.usedVo.add(it.f); I.walkUntil = G.time + (it.d || 0); }
+        finish();
+      }
+      return it;
+    };
+    if (!speak()) {
+      if (PH.audio.voWhenReady) PH.audio.voWhenReady((ok) => { if (ok === false || !speak()) finish(); });
+      else finish();
+    }
+  }
+  function introTalkMotion(I, L, dur) {
+    if (!I.entry || L.motion) return;
+    // 对位说话只带一个小手势，朝向仍交给对位和镜头。
+    const p = plById(L.id), opener = L.pair[0] === L.id;
+    const ty = opener ? p.r.str > 0.82 ? 'chest' : 'point' : p.r.def > 0.81 ? 'wag' : 'shrug';
+    L.motion = { ty, t0: G.time, T: clamp((dur || 1.5) * 0.66, 0.72, 1.45), subtle: true };
+    I.lt = G.time;
+  }
+  const introReadTime = (L, d) => Math.max(clamp(0.8 + L.t.length * 0.1, 1.9, 4.5), (d || 0) + 0.55);
   function introTick(dt) {
     const I = G.intro; if (!I || G.state !== 'play') return;
     if (I.waitPeers) { introEnd(false); return; }
@@ -4615,7 +4695,11 @@
     const W = I.voWait;
     if (W && (!introVoEnabled() || performance.now() >= W.until)) {
       W.expired = true; I.voWait = null; I.walkWait = false; I.walkUntil = 0;
-      if (I.lines[I.li] === W.line) { W.line.waitVo = false; I.ld = 0; }
+      if (I.lines[I.li] === W.line) {
+        W.line.waitVo = false;
+        if (I.entry && !W.line.motion) { introTalkMotion(I, W.line, 0); I.ld = introReadTime(W.line, 0); }
+        else I.ld = 0;
+      } else beginWalkPose(W.line, 0);
       PH.audio?.voStop?.();
     }
     for (const s of I.spots) {
@@ -4625,40 +4709,15 @@
     }
     updateBall(dt);
     if (I.li < 0) for (const S of I.walk) {
-      if (S.vo && !S.voDone && !I.loading && !I.walkWait && now >= (I.walkUntil || 0) && now >= (S.voAt != null ? S.voAt : S.t0)) {
-        S.voDone = true; const p = plById(S.id);
-        if (G.mode !== 'demo' && introVoEnabled() && PH.audio?.vo) {
-          const W = I.voWait = { line: S, until: introVoUntil(I) };
-          const finish = () => { if (!W.expired && I.voWait === W) { I.voWait = null; I.walkWait = false; } };
-          const speak = () => {
-            if (W.expired || G.intro !== I || I.li >= 0) return true;
-            I.walkWait = true;
-            let it;
-            it = PH.audio.vo(p.arch.key, 'walk', 'pri', (dur, ended) => {
-              if (W.expired || G.intro !== I || I.li >= 0) return;
-              if (dur > 0 && it?.f) I.usedVo.add(it.f);
-              W.until = introVoUntil(I, dur, true);
-              I.walkUntil = G.time + dur; I.walkWait = !!ended;
-              if (ended) ended.then(finish, finish); else finish();
-            });
-            W.until = introVoUntil(I, it?.d);
-            if (!it?.pending) {
-              I.walkWait = false;
-              if (it) { finish(); if (it.f) { I.usedVo.add(it.f); I.walkUntil = G.time + (it.d || 0); } }
-            }
-            return it;
-          };
-          if (!speak() && PH.audio.voWhenReady) {
-            I.walkWait = true;
-            PH.audio.voWhenReady((ok) => { if (W.expired) return; I.walkWait = false; if (ok !== false) speak(); else finish(); });
-          }
-        }
-      }
+      if (S.vo && !S.voDone && !I.loading && !I.walkWait && now >= (I.walkUntil || 0) && now >= S.voAt) introWalkVoice(I, S);
       if (S.ty === 'chalk' && !S.fx && now >= S.t0 + 0.42) { S.fx = true; const p = plById(S.id); burst(p.x, p.y, p.h + 0.45, 70, ['#ffffff', '#f4f1e8', '#e2ded2', '#fffbe9'], 2.3, 1.7, 1.1, 2); spawnConfetti(28, [p.team.css, '#ffd24a', '#ffffff'], 'burst'); }
       else if (S.lv >= 0 && !S.fx && now >= S.t0 + 0.35) { S.fx = true; const p = plById(S.id), X = INTRO_FX[S.lv]; spawnConfetti(X.n, [p.team.css, '#ffd24a', '#ffffff', '#ff8a2a'], 'burst'); if (X.fl) flash('#ffffff', X.fl); G.fx.cheer = Math.max(G.fx.cheer, X.cheer); if (S.lv === 3 && SIG_LED[S.ty]) led(SIG_LED[S.ty], p.team.css, 2.2); }
     }
     const curL = I.li >= 0 ? I.lines[I.li] : null;
-    if (I.li < 0 ? !I.loading && !I.walkWait && now >= (I.walkUntil || 0) && I.walk.every((S) => !S.vo || S.voDone) && now >= I.tT : (!curL || !curL.waitVo) && now >= I.lt + I.ld) introNext();
+    const ready = I.li < 0 ? I.entry ? walkReady3(I, now) :
+      !I.loading && !I.walkWait && now >= (I.walkUntil || 0) && I.walk.every(S => !S.vo || S.voDone) && now >= I.tT :
+      (!curL || !curL.waitVo) && now >= I.lt + I.ld;
+    if (ready) introNext();
     if (!G.intro) return;
     if (G.mode === 't3' && I.li >= 0) {
       const p = plById(I.foc.id);
@@ -4666,20 +4725,19 @@
       return;
     }
     const A = plById(I.duo[0]), B2 = plById(I.duo[1]);
-    const sh = I.li < 0 ? (now < I.t0 + IWA ? A : B2) : null;
+    const sh = I.li < 0 ? (I.entry ? I.entry.leads[I.entry.i] : now < I.t0 + IWA ? A : B2) : null;
     if (sh) {
       G.fx.cheer = Math.max(G.fx.cheer, 2.2);
       I.confettiT = (I.confettiT || 0) - dt;
       if (I.confettiT <= 0) { I.confettiT = 0.14; spawnConfetti(7, [sh.team.css, '#ffd24a', '#ffffff', '#5ee0ff', '#ff6b5e'], 'shower'); }
       if (I.shot !== sh.id) {
         I.shot = sh.id; I.snap = true;
-        banner(sh.arch.full, '', sh.team.css, 2.6);
-        led('NOW ENTERING  ' + sh.arch.full + '  震撼登场', sh.team.css, IWA);
+        if (!I.entry) { banner(sh.arch.full, '', sh.team.css, 2.6); led('NOW ENTERING  ' + sh.arch.full + '  震撼登场', sh.team.css, IWA); }
         G.fx.cheer = 3.2; flash(sh.team.css, 0.12);
         if (sh === B2) sfx('cheer2');
         spawnConfetti(48, [sh.team.css, '#ffd24a', '#ffffff', '#ff8a2a'], 'cannon');
       }
-      I.cam = { x: sh.x, y: sh.y, u: G.mode === 't3' ? 0.08 : 0.3, mode: 'walk' };
+      I.cam = { id: sh.id, x: sh.x, y: sh.y, u: G.mode === 't3' ? 0.08 : 0.3, mode: 'walk' };
     }
     else if (I.li >= 0) I.cam = { x: (A.x + B2.x) / 2, y: (A.y + B2.y) / 2, minY: Math.min(A.y, B2.y), maxY: Math.max(A.y, B2.y), maxH: Math.max(A.h || 2, B2.h || 2), u: 0.1, mode: 'talk' };
     const cut = I.snap; I.snap = false;
@@ -4690,7 +4748,7 @@
   function introNext() {
     const I = G.intro; if (!I) return;
     if (I.voWait) { I.voWait.expired = true; I.voWait = null; PH.audio?.voStop?.(); }
-    if (I.li < 0 && G.time < I.tT) { for (const s of I.spots) Object.assign(s.p, { x: s.x, y: s.y, vx: 0, vy: 0, speed: 0 }); for (const S of I.sig) { S.on = true; S.fx = true; S.t0 = -99; } for (const S of I.walk) { S.fx = true; S.voDone = true; } G.banner = null; I.snap = true; }
+    if (I.li < 0 && (I.entry || G.time < I.tT)) { for (const s of I.spots) Object.assign(s.p, { x: s.x, y: s.y, vx: 0, vy: 0, speed: 0 }); for (const S of I.sig) { S.on = true; S.fx = true; S.t0 = -99; } for (const S of I.walk) { S.fx = true; S.voDone = true; } G.banner = null; I.snap = true; }
     I.li++;
     if (I.li >= I.lines.length) { introEnd(false); return; }
     const L = I.lines[I.li], p = plById(L.id);
@@ -4698,7 +4756,12 @@
     if (L.v) {
       const W = { line: L, until: introVoUntil(I) };
       if (introVoEnabled()) I.voWait = W;
-      const finish = () => { if (!W.expired) { L.waitVo = false; if (I.voWait === W) I.voWait = null; } };
+      const finish = () => {
+        if (!W.expired && G.intro === I && I.lines[I.li] === L) {
+          introTalkMotion(I, L, 0); L.waitVo = false;
+          if (I.voWait === W) I.voWait = null;
+        }
+      };
       const sayVo = () => {
         if (W.expired || G.intro !== I || I.lines[I.li] !== L) return false;
         const ev = L.pref && PH.audio?.voHas?.(p.arch.key, L.pref) ? L.pref : L.v;
@@ -4706,15 +4769,15 @@
         if (!it) return false;
         L.t = it.t; L.d = it.d;
         W.until = introVoUntil(I, L.d);
-        G.intro.ld = Math.max(clamp(0.8 + L.t.length * 0.1, 1.9, 4.5), (L.d || 0) + 0.55);
+        I.ld = introReadTime(L, L.d);
         if (!introVoEnabled()) { finish(); return true; }
         if (G.mode !== 'demo') {
           const pending = PH.audio.voSay(it, (playDur, ended) => {
             if (W.expired || G.intro !== I || I.lines[I.li] !== L) return;
-            L.waitVo = !!ended;
+            introTalkMotion(I, L, playDur); L.waitVo = !!ended;
             W.until = introVoUntil(I, playDur, true);
             if (ended) ended.then(finish, finish); else finish();
-            if (playDur > 0) { G.intro.usedVo.add(it.f); G.intro.lt = G.time; G.intro.ld = Math.max(clamp(0.8 + L.t.length * 0.1, 1.9, 4.5), playDur + 0.55); }
+            if (playDur > 0) { I.usedVo.add(it.f); I.lt = G.time; I.ld = introReadTime(L, playDur); }
           });
           if (pending === true) L.waitVo = true;
           else if (pending === false) return false;
@@ -4728,12 +4791,13 @@
       }
     }
     if (!L.t) L.t = L.fb || (L.v === 'dom' ? '别急，看看最后谁笑。' : '今天这场，我拿下了！');
-    L.done = false; I.lt = G.time; I.ld = Math.max(clamp(0.8 + L.t.length * 0.1, 1.9, 4.5), (L.d || 0) + 0.55);
+    if (!L.waitVo) introTalkMotion(I, L, 0);
+    L.done = false; I.lt = G.time; I.ld = introReadTime(L, L.d);
   }
   // 按键：字没打完先补全，打完了才翻下一句
   function introPress() {
     const I = G.intro; if (!I) return; const L = I.lines[I.li];
-    if (L && !L.done && (G.time - I.lt) * 30 < L.t.length) { L.done = true; return; }
+    if (L && !L.done && (I.entry && L.waitVo && !L.motion || (G.time - I.lt) * 30 < L.t.length)) { L.done = true; return; }
     introNext();
   }
   function introEnd(explicit = true) {
@@ -8592,7 +8656,11 @@
       T.tilt = lerp(T.tilt || 0, clamp(T.tilt || 0, -0.14, 0.14), w);
     }
     const IG0 = G.intro && !a && (an === 'run' || an === 'idle' || an === 'def') ? introWalk(pl) : null;
-    if (IG0) { const e = G.time - IG0.t0, o = celPose(IG0.ty, e), k = Math.min(1, e / 0.2, (IG0.T - e) / 0.2); const D = { aLf: 0, aRf: 0, reachL: 1, reachR: 1 }; for (const n in o) if (n[0] === 'a' || n in D) T[n] = lerp(T[n] ?? D[n] ?? 0, o[n], k); }
+    if (IG0) {
+      const e = G.time - IG0.t0, o = celPose(IG0.ty, e), k = Math.min(1, e / 0.2, (IG0.T - e) / 0.2) * (IG0.subtle ? 0.55 : 1);
+      const D = { aLf: 0, aRf: 0, reachL: 1, reachR: 1 };
+      for (const n in o) if (n[0] === 'a' || n in D || (IG0.sync || IG0.subtle) && (n === 'lean' || n === 'tilt')) T[n] = lerp(T[n] ?? D[n] ?? 0, o[n], k);
+    }
     const F = pl.foulRecoil, elapsed = F ? G.time - F.at : 1;
     if (elapsed >= 0 && elapsed < 0.36) {
       const w = clamp(Math.min(elapsed / 0.045, (0.36 - elapsed) / 0.26), 0, 1);

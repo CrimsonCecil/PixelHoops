@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8'
 
 async function scenario(name, options = {}) {
   let now = 0, clock = 0, serial = 0, ac, tasks = [], round = 0, advanced = false, hidden = false;
-  const log = [], sources = [], fetches = {}, decodes = {};
+  const log = [], sources = [], fetches = {}, decodes = {}, walkMotions = new Set();
   const emit = (event, f) => log.push({ t: +(now / 1000).toFixed(3), event, f });
   const later = (fn, ms) => { const id = ++serial; tasks.push({ id, at: now + ms, fn }); return id; };
   const gain = () => ({ connect() {}, gain: {} });
@@ -73,6 +73,15 @@ async function scenario(name, options = {}) {
   for (const method of ['vo', 'voSay']) {
     const original = A[method];
     A[method] = (...args) => {
+      const idx = method === 'vo' ? 3 : 1, onStart = args[idx];
+      if (options.mode === 't3' && onStart) args[idx] = (dur, ended) => {
+        const I = G.intro, now = G.time;
+        onStart(dur, ended);
+        if (dur > 0 && I === G.intro) {
+          const walk = method === 'vo', L = I?.lines[I.li], motion = walk ? I?.entry?.motion : L?.motion;
+          emit('sync', { walk, now, pose: motion?.t0, speaker: walk ? motion?.id : L?.id, focus: I?.foc?.id, far: !!I?.foc?.far });
+        }
+      };
       const it = original(...args);
       if (method === 'voSay' ? it : it?.f) emit('request', method === 'voSay' ? args[0].f : it.f);
       if (method === 'vo' && it?.f) emit('walk-player', args[0]);
@@ -95,6 +104,7 @@ async function scenario(name, options = {}) {
     }
     input.runInContext(ctx);
     if (options.peer) ctx.step(1); else if (G.intro) GM.introTick(1 / 60);
+    for (const S of G.intro?.walk || []) if (S.sync && Number.isFinite(S.t0)) walkMotions.add(S.id);
     if ((options.voicesOff || options.sfxOff) && G.intro) {
       assert.ok(!G.intro.loading && !G.intro.walkWait && !G.intro.lines[G.intro.li]?.waitVo, 'disabled voices never wait for assets');
       assert.equal(G.intro.usedVo.size, 0, 'disabled voices are not counted as spoken');
@@ -152,7 +162,8 @@ async function scenario(name, options = {}) {
   for (round = 0; round < (options.repeat ? 2 : 1); round++) {
     A.ensure();
     const keys = options.keys || ['lebron', 'curry'];
-    GM.newGame({ mode: 'cpu', arch0: keys[0], arch1: keys[1] });
+    if (options.mode === 't3') ctx.PH.T3.start({ slots: ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map(arch => ({ arch, role: 'human' })), local: 0 });
+    else GM.newGame({ mode: 'cpu', arch0: keys[0], arch1: keys[1] });
     A.voPreload(keys); GM.introStart(); ctx.PH.input.flush();
     if (options.walkOrder) {
       const expectedOrder = G.intro.walk.filter(s => s.vo).slice().sort((a, b) => a.voAt - b.voAt).map(s => G.players.find(p => p.id === s.id).arch.key);
@@ -180,7 +191,8 @@ async function scenario(name, options = {}) {
   if (options.failManifest && !options.fallback) assert.ok(fetches['vo/manifest.json'] > options.failManifest);
   if (options.failDecode) assert.ok(log.filter(r => r.event === 'start').every(r => decodes[r.f] > options.failDecode));
   if (options.noEnded) assert.ok(now < 80000, 'missing completion signals have bounded waits');
-  if (options.voicesOff || options.sfxOff) assert.ok(now < 25000, 'text-only intro finishes without audio readiness delays');
+  if (options.voicesOff || options.sfxOff) assert.ok(now < (options.mode === 't3' ? 35000 : 25000), 'text-only intro finishes without audio readiness delays');
+  if (options.mode === 't3') assert.equal(walkMotions.size, 2, 'both signature gestures play even without voices');
   if (options.fallback) {
     assert.ok(now < 80000, name + ': bounded finish without input');
     if (!options.hiddenAt) assert.equal(starts, 0, 'unavailable audio never reports success');
@@ -279,8 +291,9 @@ async function onlineScenario(name, options = {}) {
   if (options.extraGuest) host.room.links.set(2, {});
   host.rooms.broadcast = () => { if (!firstSnapshot) firstSnapshot = host.now(); guest.snapshot(); };
   const frame = () => JSON.stringify([host.G.time, host.G.shotClock, host.G.gclock, host.G.phaseT, host.G.players.map(p => [p.x, p.y, p.face])]);
+  const skipAt = options.skipAt ?? 1000;
   while (host.now() < 65000) {
-    if (!acted && (options.skip && (options.skipWait ? waitingAt && host.now() >= waitingAt + 1000 : host.now() >= 1000) || options.disconnect && waitingAt && host.now() >= waitingAt + 1000 || options.extraGuest && guestDoneAt && host.now() >= guestDoneAt + 1000)) {
+    if (!acted && (options.skip && (options.skipWait ? waitingAt && host.now() >= waitingAt + 1000 : host.now() >= skipAt) || options.disconnect && waitingAt && host.now() >= waitingAt + 1000 || options.extraGuest && guestDoneAt && host.now() >= guestDoneAt + 1000)) {
       acted = true;
       if (options.skip) host.skip(options.skip);
       if (options.disconnect) host.room.links.delete(1);
@@ -311,9 +324,13 @@ async function onlineScenario(name, options = {}) {
     console.log('PASS online timeout: guest never sends introDone; host releases after 20s');
   } else if (options.skip) {
     if (options.skipWait) assert.ok(firstSnapshot - waitingAt >= 1000 && firstSnapshot - waitingAt < 1100, 'explicit skip immediately releases an existing wait');
-    else assert.ok(firstSnapshot < 1100 && !waitingAt, 'host explicit skip bypasses the gate');
+    else assert.ok(firstSnapshot >= skipAt && firstSnapshot < skipAt + 100 && !waitingAt, 'host explicit skip bypasses the gate');
     assert.equal(guest.G.intro, null, 'first snapshot still ends guest intro');
     assert.equal(messages, 1, 'snapshot-induced guest exit sends completion once');
+    if (options.mode === 't3') {
+      while (guest.now() < 20000) await guest.step();
+      assert.equal(guest.log.filter(r => r.event === 'start').length, starts, 'an entry voice completing its load after skip stays cancelled');
+    }
     console.log(`PASS online host ${options.skip}: explicit skip bypasses wait and first snapshot ends guest intro`);
   } else if (options.disconnect) {
     assert.ok(host.now() - waitingAt < 1100, 'disconnected peer no longer blocks host');
@@ -321,6 +338,13 @@ async function onlineScenario(name, options = {}) {
   } else {
     assert.equal(guest.G.intro, null); assert.equal(messages, 1);
     assert.equal(starts, options.mode === 't3' ? 8 : 6, 'all guest entrance/dialogue voices start'); assert.equal(cuts, 0, 'guest finishes without cuts');
+    if (options.mode === 't3') {
+      const sync = guest.log.filter(x => x.event === 'sync').map(x => x.f);
+      assert.equal(sync.length, 8, 'both entrance poses and all six dialogue beats have a real start');
+      assert.equal(sync.filter(x => x.walk).length, 2);
+      assert(sync.every(x => x.pose === x.now && x.speaker === x.focus && !x.far),
+        'even delayed audio starts each gesture on its own speaker camera');
+    }
     assert.ok(firstSnapshot > waitingAt && firstSnapshot - waitingAt < 20000, 'guest completion releases host before timeout');
     if (options.extraGuest) assert.ok(firstSnapshot - guestDoneAt >= 1000, 'host waits for every connected guest');
     else assert.ok(firstSnapshot - guestDoneAt < 100, 'completion releases host immediately');
@@ -366,10 +390,12 @@ async function guestCompletion() {
   await scenario('voices-off-manifest-18s', { voicesOff: true, manifestDelay: 18000 });
   await scenario('voices-off-manifest-never-resolves', { voicesOff: true, hangManifest: true });
   await scenario('sfx-off-manifest-never-resolves', { sfxOff: true, hangManifest: true });
+  await scenario('3V3 muted entrance', { mode: 't3', voicesOff: true, hangManifest: true });
   await scenario('hidden-tab-resume', { hiddenAt: 1000, fallback: true });
   await onlineScenario('negative', { old: true });
   await onlineScenario('completion');
   await onlineScenario('3V3 six speakers', { mode: 't3' });
+  await onlineScenario('3V3 skip during pending entry voice', { mode: 't3', skip: 'Escape', skipAt: 2500 });
   await onlineScenario('intro-off', { introOff: true });
   await onlineScenario('intro-off-3V3', { introOff: true, mode: 't3' });
   await onlineScenario('legacy', { noAck: true });
