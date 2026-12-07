@@ -1,4 +1,4 @@
-// 3V3 突破分球：上篮 / 扣篮起跳后能把球分出去（玩家按传球键、电脑按传球能力），发球权和持球时间向控球好的人倾斜
+// 3V3 突破分球：上篮 / 扣篮起跳后能把球分出去；两队各自轮流在弧顶开球。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -212,24 +212,29 @@ function rate(lvl, seeds) {
   console.log(`PASS: 电脑被包夹上篮空中分球率 低/中/高传球 = ${low.air.toFixed(0)}%/${mid.air.toFixed(0)}%/${high.air.toFixed(0)}%，接到 ${low.caught.toFixed(0)}%/${mid.caught.toFixed(0)}%/${high.caught.toFixed(0)}%。`);
 }
 {
-  // 多组种子打完整场：控球最好的人拿到最多弧顶发球权和持球时间
-  let chk = 0, chkTop = 0, hold = 0, holdTop = 0;
+  // 多组种子打完整场：检验轮流在弧顶接球和活球持球分布。
+  let chk = 0, hold = 0, holdTop = 0;
   for (let s = 1; s <= 16; s++) {
     const ctx = load(s * 31 + 7), PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3;
     GM.seed(s);
     T3.start({ slots: ['jerome', 'cmartin', 'brazile', 'fox', 'lendeborg', 'rodman'].map((arch) => ({ arch, role: 'cpu' })), target: 21, clock: 24, replay: false, local: -1 });
     const top = [0, 1].map((tm) => G.players.filter((p) => p.tm === tm).reduce((a, p) => p.r.hnd > a.r.hnd ? p : a));
-    let prev = G.phase, first = true;
+    let prev = G.phase;
+    const previous = [null, null];
     for (let i = 0; i < 60 * 600 && G.phase !== 'over'; i++) {
       T3.tick(1 / 60, {});
       const h = T3.holder();
-      if (G.phase === 'live' && prev === 'check' && h) { if (!first) { chk++; if (top.includes(h)) chkTop++; } first = false; }
+      if (G.phase === 'live' && prev === 'check' && h) {
+        const seat = h.id % 3, last = previous[h.tm];
+        if (last != null) { chk++; assert.equal(seat, (last + 1) % 3, '同队接开球人应轮换'); }
+        previous[h.tm] = seat;
+      }
       if (G.phase === 'live' && h) { hold++; if (top.includes(h)) holdTop++; }
       prev = G.phase;
     }
   }
-  assert(chkTop / chk >= 0.6, '弧顶发球大多交给控球最好的人：' + (chkTop / chk).toFixed(2));
-  // 突破分球多了，球会更多落到接球人手里；仍要求明显高于三人平均（1/3）
-  assert(holdTop / hold >= 0.345, '控球最好的人持球时间占比高于平均：' + (holdTop / hold).toFixed(2));
-  console.log(`PASS: 控球最好的人拿到 ${(100 * chkTop / chk).toFixed(0)}% 的弧顶发球、${(100 * holdTop / hold).toFixed(0)}% 的持球时间。`);
+  assert(chk >= 48, '有足够多的开球轮换样本');
+  // 开球均分后，控球手仍应拿到至少三人平均的活球时间；不要求反复把球收回组织者手中。
+  assert(holdTop / hold >= 1 / 3, '控球最好的人活球持球时间至少达到三人均分：' + (holdTop / hold).toFixed(3));
+  console.log(`PASS: ${chk} 次开球按同队次序轮换；控球最好的人拿到 ${(100 * holdTop / hold).toFixed(0)}% 的持球时间。`);
 }
