@@ -1,5 +1,7 @@
 # 球员配音台词
 
+空中重对抗的短声取自已有球员录音的开头，只留惊呼或出气声。素材在 `vo/contact/`：希罗、唐斯和凯斯勒的第一条 `hurt`，锡安的第二条 `hurt`。遇到其他球员从三种通用气声中取一条。没有裁判或比赛结果的台词。
+
 九位传奇均使用 Gemini `gemini-2.5-flash-preview-tts` 预设音色，不模仿真人。
 音色：tmac charon、nash orus（另加口语化风格提示，见生成器 PROMPTS）、rip iapetus、rodman fenrir、bwallace algenib、
 rallen schedar、ginobili zubenelgenubi、iverson umbriel、carter alnilam。
