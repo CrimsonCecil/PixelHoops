@@ -1930,6 +1930,16 @@
     }
     silx.globalCompositeOperation = 'source-over'; silx.clearRect(0, 0, SZ, SZ); silx.drawImage(spr, 0, 0);
     silx.globalCompositeOperation = 'source-in';
+    // 接住拦下的球：在常态轮廓外多描一笔，身体和脸保留原色；追人不追球，不推动镜头。
+    const snap = opts?.interceptSnap;
+    if (snap && snap.interceptBy === pl.id && snap.t >= 0 && snap.t < snap.life) {
+      const grab = snap.interceptSnap === 'catch', u = snap.t / snap.life;
+      const w = grab && snap.t < 0.055 && s >= 24 ? 3 : 2;
+      silx.fillStyle = grab && snap.t < 0.055 ? '#fffbea' : snap.col; silx.fillRect(0, 0, SZ, SZ);
+      ctx.save(); ctx.globalAlpha *= (grab ? 0.97 : 0.64) * Math.min(1, (1 - u) / 0.7);
+      ctx.drawImage(sil, ox - w, oy); ctx.drawImage(sil, ox + w, oy);
+      ctx.drawImage(sil, ox, oy - w); ctx.drawImage(sil, ox, oy + w); ctx.restore();
+    }
     // 两边视角都用红队姓名的字色标记对手。
     silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? curCol(PH.game.TEAMS[1].css) : '#15101f';
     silx.fillRect(0, 0, SZ, SZ);
@@ -2584,6 +2594,58 @@
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
   }
+  function latestInterceptSnap(parts) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const q = parts[i];
+      if (q.interceptSnap && q.t >= 0 && q.t < q.life) return q;
+    }
+    return null;
+  }
+  const SNAP_DOTS = [[0.92, -0.46], [0.16, 1.10], [-0.59, -0.96], [0.77, 0.71], [-0.93, 0.55], [-0.19, -1.16], [0.42, -0.97]];
+  function drawInterceptSnap(q, p, project = proj) {
+    if (!q.interceptSnap) return false;
+    const grab = q.interceptSnap === 'catch', u = q.t / q.life;
+    if (!(u >= 0 && u < 1)) return true;
+    // 沿来球方向画短拖线，线停在球边；不能盖住球心或画到球员头顶。
+    const clear = BALL_R * p.s + 0.5, size = Math.max(3.5, clear + 1), v = Math.hypot(q.vx, q.vy, q.vz) || 1;
+    const tip = project(q.x + 0.3 * q.vx / v, q.y + 0.3 * q.vy / v, q.z + 0.3 * q.vz / v);
+    const dx = tip.x - p.x, dy = tip.y - p.y, len = Math.hypot(dx, dy);
+    const fx = len >= 0.25 ? dx / len : 0, fy = len >= 0.25 ? dy / len : -1;
+    const pixel = (x, y, w) => {
+      const l = Math.round(x - w / 2), t = Math.round(y - w / 2);
+      // 连暗色描边也不能侵入球内；按整个像素块而非仅按中心到球的距离判断。
+      const dx = Math.max(l - p.x, p.x - l - w, 0), dy = Math.max(t - p.y, p.y - t - w, 0);
+      if (dx * dx + dy * dy >= clear * clear) ctx.fillRect(l, t, w, w);
+    };
+    const stroke = (x, y, x1, y1, ink, w = 1) => {
+      const sx = p.x + size * (fx * x - fy * y), sy = p.y + size * (fy * x + fx * y);
+      const ex = size * (fx * (x1 - x) - fy * (y1 - y)), ey = size * (fy * (x1 - x) + fx * (y1 - y));
+      const n = Math.max(1, Math.ceil(Math.max(Math.abs(ex), Math.abs(ey))));
+      ctx.fillStyle = ink;
+      for (let j = 0; j <= n; j++) pixel(sx + ex * j / n, sy + ey * j / n, w);
+    };
+    const hit = q.t < 0.055, fade = Math.min(1, (1 - u) / 0.64), reach = (grab ? 2.75 : 1.95) - 0.70 * u;
+    ctx.save(); ctx.globalAlpha *= fade * (grab ? 1 : 0.80);
+    // 两道不对称的短线在抢球手后方收拢；黑边在浅地板或白球衣上仍然看得清。
+    for (const [y, run] of [[-0.60, reach], [0.66, reach - 0.35]]) {
+      stroke(-run, y * 1.32, -1.03, y, '#261f30', 3);
+      stroke(-run, y * 1.32, -1.03, y, q.col, 2);
+    }
+    if (hit) {
+      stroke(-1.56, -0.77, -1.03, -0.60, '#fffbea');
+      stroke(0.32, -1.24, 0.64, grab ? -1.92 : -1.53, '#261f30', 3);
+      stroke(0.32, -1.24, 0.64, grab ? -1.92 : -1.53, '#fffbea', 2);
+    }
+    // 从球边外散开的小火星用同一锚点画，第一帧就错开，宽镜头不糊成一块。
+    const spread = size * (1.45 + (grab ? 1.35 : 0.78) * (1 - (1 - u) ** 2));
+    for (let i = 0; i < (grab ? SNAP_DOTS.length : 3); i++) {
+      const [x, y] = SNAP_DOTS[i];
+      ctx.fillStyle = hit && i % 3 === 0 ? '#fffbea' : q.col;
+      pixel(p.x + spread * (fx * x - fy * y), p.y + spread * (fy * x + fx * y), grab && i % 3 === 0 && u < 0.4 ? 2 : 1);
+    }
+    ctx.restore();
+    return true;
+  }
   function drawPokeSlash(q, p, project = proj) {
     if (q.pokeSlash !== true) return false;
     const u = q.t / q.life;
@@ -2730,6 +2792,7 @@
     const ownTeam = teamTags && !courtside && !replay && !G.intro && G.phase !== 'over' && !PH.tapeView?.open
       ? G.players.find((p) => p.ring && !p.off)?.tm : null;
     const foeTeam = ownTeam == null ? null : 1 - ownTeam;
+    const interceptSnap = latestInterceptSnap(F.parts);
     const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
     // 运球（没在做动作）时球总画在持球人身前，背对镜头时也不会被身体挡住
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
@@ -2748,7 +2811,7 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (dim) ctx.restore();
       }
     }
@@ -2774,7 +2837,7 @@
     // 粒子
     for (const q of F.parts) {
       const p = proj(q.x, q.y, q.z); if (p.d < 1) continue;
-      if (drawPokeSlash(q, p)) continue;
+      if (drawInterceptSnap(q, p) || drawPokeSlash(q, p)) continue;
       const k = q.t / q.life; if (k > 0.75 && (((G.time * 30) | 0) & 1)) continue;
       ctx.fillStyle = q.col; const contact = q.interceptTeam != null, sz = contact ? particleSize(q, p.s) : q.s + (p.s > 26 ? 1 : 0), offset = contact ? sz / 2 : 0;
       ctx.fillRect(Math.round(p.x - offset), Math.round(p.y - offset), sz, sz);
@@ -2825,7 +2888,7 @@
     if (warmCam) Object.assign(cam, warmCam);
   }
 
-  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();

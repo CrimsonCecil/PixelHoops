@@ -61,6 +61,7 @@
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
+  function catchSnap(t, vol) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750); tone(174, 0.085, 'sine', 0.34 * vol, t, 76); }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
     dish: () => { const t = ac.currentTime; noise(0.045, 0.23, 1450, 0.85, t, 720); tone(175, 0.055, 'sine', 0.16, t, 102); },   // 掌指将球送出去的一声轻拍
@@ -109,9 +110,10 @@
       tone(1450, 0.16, 'triangle', 0.22 * v, t + 0.04);
       tone(2200, 0.18, 'sine', 0.16 * v, t + 0.1);
     },
-    interceptGood: () => { const t = ac.currentTime; [659, 880, 1109, 1319].forEach((f, i) => tone(f, 0.13, 'square', 0.14, t + i * 0.065)); noise(0.08, 0.12, 3500, 1, t); },
+    interceptGood: () => { const t = ac.currentTime; catchSnap(t, 1); tone(660, 0.09, 'triangle', 0.23, t + 0.043); tone(1047, 0.125, 'triangle', 0.22, t + 0.105); },
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
-    interceptBad: () => { const t = ac.currentTime; [392, 294, 196].forEach((f, i) => tone(f, 0.18, 'sawtooth', 0.14, t + i * 0.09, f * 0.85)); noise(0.1, 0.12, 500, 1, t); },
+    interceptBad: () => { const t = ac.currentTime; catchSnap(t, 0.95); tone(330, 0.095, 'triangle', 0.25, t + 0.044, 294); tone(196, 0.132, 'triangle', 0.25, t + 0.106, 146); },
+    interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },
     jump: () => { tone(220, 0.08, 'triangle', 0.08, 0, 420); },
     grab: () => { const t = ac.currentTime; tone(240, 0.06, 'triangle', 0.16, t, 160); tone(660, 0.06, 'square', 0.09, t + 0.04); tone(990, 0.08, 'square', 0.08, t + 0.09); },

@@ -2265,7 +2265,7 @@
     for (let i = P.length - 1; i >= 0; i--) {
       const q = P[i]; q.t += dt;
       if (q.t > q.life) { P.splice(i, 1); continue; }
-      if (q.pokeSlash === true) continue;   // 切痕留在脱手点，速度向量只用于画方向和翻场。
+      if (q.pokeSlash === true || q.interceptSnap) continue;   // 触点留在发生位置，速度向量只用于画方向和翻场。
       q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vz -= q.g * dt;
       if (q.z < 0.02) { q.z = 0.02; q.vz = -q.vz * 0.35; q.vx *= 0.6; q.vy *= 0.6; }
     }
@@ -3939,19 +3939,25 @@
     const F = G.fx;
     for (const q of F.parts) if (q.interceptTeam != null && !q.interceptWhite) q.col = interceptionStyle(q.interceptTeam, localTeam).col;
   }
+  function passTakeEffect(pl, localTeam, point, snap) {
+    const team = TM(pl), b = G.ball, [x, y, z] = point;
+    const style = interceptionStyle(team, localTeam), recovered = snap === 'recover';
+    const speed = Math.hypot(b.vx, b.vy), angle = speed > 0.08 ? Math.atan2(b.vy, b.vx) : pl.face;
+    const ux = Math.cos(angle), uy = Math.sin(angle), life = recovered ? 0.24 : 0.34;
+    // 一次触球只同步一个标记。像素尾迹在投影后展开，避免远景下叠在球心上。
+    emitPart({ ...makePart(x, y, z, ux * 0.55, uy * 0.55, 0, style.col, life, 0, 4),
+      interceptSnap: snap, interceptBy: pl.id, interceptTeam: team });
+    if (recovered) sfx('interceptRecover');
+    else {
+      audioSink?.('intercept', team);
+      if (PH.audio) PH.audio.play(style.sfx);
+    }
+  }
   function passIntercept(pl, localTeam, touchHand) {
-    const F = G.fx, b = G.ball, style = interceptionStyle(pl.tm, localTeam), col = style.col;
+    const b = G.ball;
     const rig = PH.rig(pl), distance = h => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
     const hand = touchHand || (distance(rig.handL) < distance(rig.handR) ? rig.handL : rig.handR);
-    for (let i = 0; i < 16; i++) {
-      const a = i * Math.PI / 8, speed = 0.65 + i % 2 * 0.3;
-      part(hand[0], hand[1], hand[2], Math.cos(a) * speed, Math.sin(a) * speed, (i % 3 - 1) * 0.4, i % 3 ? col : '#ffffff', 0.33, 0, 4);
-      const spark = F.parts[F.parts.length - 1];
-      spark.interceptTeam = pl.tm;
-      if (!(i % 3)) spark.interceptWhite = true;
-    }
-    audioSink?.('intercept', pl.tm);
-    if (PH.audio) PH.audio.play(style.sfx);
+    passTakeEffect(pl, localTeam, hand, 'catch');
   }
   // 盖帽四种：单手大帽（默认，球被扇飞）/ 抓帽（直接把球摘下来，球权转换）/ 双手呼脸（正面压制，球砸回对手脸上）/ 追身封盖（从身后追上）
   function blockStyle(df, sh, kind) {
@@ -4746,7 +4752,7 @@
   function possCue(pl, why) {
     const tm = TM(pl);
     G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
-    if (why === 'int') return;   // 截传已有好 / 坏两种音效
+    if (why === 'int' || why === 'recover') return;   // 截传及漏传后的接管已有触球声。
     audioSink?.('poss', tm);
     const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
@@ -4754,6 +4760,8 @@
   function pickup(pl, reason) {
     const b = G.ball, dishFrom = b.state === 'loose' ? G.players[b.dishFrom] : null;
     if (dishFrom === pl && violation(pl, '走步 · 自抛自接', true)) return false;
+    const passRecovered = reason !== 'intercept' && b.state === 'loose' && !b.wasShot && !b.dead &&
+      G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
     b.dishFrom = null;
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
@@ -4774,7 +4782,10 @@
     }
     if (b.wasShot && b.z > pl.z + pl.h * 0.85) pl.catchAt = G.time; // 高球：双手举起接球的姿势
     b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z;
-    if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
+    if (passRecovered) {
+      const local = G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
+      passTakeEffect(pl, local?.tm, [b.x, b.y, Math.max(b.z, 0.10)], 'recover');
+    } else if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
     pl.drib = 0; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
@@ -4790,7 +4801,7 @@
         pl.prev.a1 = held.a1; pl.prev.a2 = held.a2;
       }
     }
-    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : 'stl');
+    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl');
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
@@ -4801,7 +4812,7 @@
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
     if (keepClk) G.shotClock = clk0;
     for (const p of G.players) { p.ai.t = 0.25; p.ai.hold = false; }
-    if (teamPlay() && G.h5) G.h5.pickup(pl, change, wasShot, !!dishFrom);
+    if (teamPlay() && G.h5) G.h5.pickup(pl, change, wasShot, !!dishFrom, passRecovered);
   }
   function turnover(toId, msg, sound = 'whistle', offender) { if (teamPlay()) { if (G.h5) G.h5.turnover(toId, msg, offender); return; } const o = G.players[1 - toId]; playLoss(o); if (G.stats && G.stats[1 - toId] && G.mode !== 'train') G.stats[1 - toId].tov++; if (o) tkAdd(o, -8); sfx(sound); setupCheck(toId, msg); }
   // ---------- 主宰（Takeover）----------
