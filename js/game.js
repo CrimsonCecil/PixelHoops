@@ -4902,11 +4902,13 @@
     if (a?.alley || a?.long || DUNK_POWER.has(a?.v) || /空接|长距离|^长 · /.test(name || '')) return 2;
     return 1;
   }
-  function dunkImpact(tier) {
+  function dunkImpact(tier, rimOnly = false) {
     const F = G.fx, i = tier - 1, side = G.mode === 't5' ? PH.T5?.T.dir?.[G.off] || 0 : 0;
     F.rimImpact = { tier, side, t: 0, T: [0.40, 0.66, 0.92][i], broken: F.shatter > 0 };
-    shake([9, 14, 18][i]);
-    flash(tier === 1 ? '#ff8a2a' : '#fff3d6', [0.05, 0.11, 0.16][i]);
+    if (!rimOnly) {
+      shake([9, 14, 18][i]);
+      flash(tier === 1 ? '#ff8a2a' : '#fff3d6', [0.05, 0.11, 0.16][i]);
+    }
     for (let n = 0; n < tier - 1; n++) F.rings.push({ x: HOOP.x, y: HOOP.y, z: HOOP.z - n * 0.09, t: -0.07 * n,
       T: 0.32 + 0.08 * n, col: n ? '#ffffff' : '#ffb653', R: 1.2 + tier * 0.36 - n * 0.28 });
   }
@@ -4960,7 +4962,7 @@
     else vo(pl, 'clutch', 'pri');
   }
 
-  // 5V5 得分：投篮统计 / 连中 / 主宰能量 / 音效 / LED 和 1V1 一样，比分、发球、换边交给 team5
+  // 团队得分：投篮统计、特效和 1V1 共用；比分及球权交给比赛模式。
   function scoreT5(id, pts, kind, name, attempt) {
     const a = attempt || G.players[id].action;
     if (a?.alley || /^空接/.test(name || '')) alleyMade(id, kind, a);
@@ -4971,16 +4973,28 @@
     sfx(kind === 'dunk' ? 'dunk' : 'swish');
     const hot = G.streak[id] >= K.hcHotN, pa = pl.action, andOne = G.mode === 't3' && !!(attempt ?? pa)?.shootingFoul;
     const slam = kind === 'dunk' ? dunkTier(name, attempt ?? pa) : 0;
+    const win = G.mode === 't3' && !andOne && winsWith(id, pts);
     const tier = slam || (pts === 3 ? 1 : 0), col = slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : pl.team.css;
-    if (slam) dunkImpact(slam);
-    burst(HOOP.x, HOOP.y, HOOP.z - 0.2, 8 + 8 * tier, [col, '#ffffff'], 2.5 + tier, 0.5, 6);
-    triggerScoreFx(pl, pts, kind, tier);
-    if (tier >= 1) { G.fx.cheer = Math.max(G.fx.cheer, 1.5 + tier); sfx(tier >= 2 ? 'cheer2' : 'cheer'); if (!a?.alley) led(kind === 'dunk' ? 'SLAM DUNK  ' + (name || '暴扣') + '  +2' : '3 POINTS  三分  +3', col, 2); }
-    else sfx('cheerSoft');
-    if (hot) { led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a', 1); }
-    vo(pl, kind === 'dunk' ? 'dunk' : pts === 3 ? 'three' : hot && G.streak[id] === 3 ? 'hot' : 'make');
-    if (G.mode === 't3' && !andOne && (tier >= 1 || (kind === 'lay' && (attempt ?? pa)?.clutchT != null) || winsWith(id, pts))) {
-      queueScoreReplay(id, slam === 3 ? 110 : tier >= 2 || winsWith(id, pts) ? 85 : 60);
+    if (slam) dunkImpact(slam, win);
+    if (win) {
+      // 实际入账后只弹居中的字和局部火花。已结束的近框慢放不叠加一段全屏庆祝。
+      const finish = name || (slam ? '扣篮' : kind === 'lay' ? '上篮' : pts === 3 ? '三分' : '两分');
+      G.hero = { text: '绝杀', sub: pl.arch.name + ' · ' + finish, col: '#ffd24a', t0: G.time, T: REPLAY_MAKE_BEAT, winCue: true };
+      G.fx.scoreFx = null;
+      G.fx.cheer = Math.max(G.fx.cheer, 4);
+      led('GAME WINNER  绝杀', '#ffd24a', 2.4);
+      sfx('cheer2');
+    } else {
+      burst(HOOP.x, HOOP.y, HOOP.z - 0.2, 8 + 8 * tier, [col, '#ffffff'], 2.5 + tier, 0.5, 6);
+      triggerScoreFx(pl, pts, kind, tier);
+      if (tier >= 1) { G.fx.cheer = Math.max(G.fx.cheer, 1.5 + tier); sfx(tier >= 2 ? 'cheer2' : 'cheer'); if (!a?.alley) led(kind === 'dunk' ? 'SLAM DUNK  ' + (name || '暴扣') + '  +2' : '3 POINTS  三分  +3', col, 2); }
+      else sfx('cheerSoft');
+    }
+    if (hot) { if (!win) led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a', 1); }
+    if (win) vo(pl, 'clutch', 'pri');
+    else vo(pl, kind === 'dunk' ? 'dunk' : pts === 3 ? 'three' : hot && G.streak[id] === 3 ? 'hot' : 'make');
+    if (G.mode === 't3' && !andOne && (win || tier >= 1 || kind === 'lay' && (attempt ?? pa)?.clutchT != null)) {
+      queueScoreReplay(id, slam === 3 ? 110 : win || tier >= 2 ? 85 : 60);
     }
     if (!andOne && (G.mode === 't3' || G.mode === 't5')) contestHL(id, kind, name, attempt ?? pa);
     lnScore(id, pts, kind, attempt ?? pa);
