@@ -9922,8 +9922,9 @@
   ];
   PH.TUNE?.reg(PASS_AIM.map(d => ({ ...d, g: 'rules', cat: 'pass', sub: '传球', gm: 'both', wide: false })));
   const aimValue = i => PH.TUNE?.get(PASS_AIM[i].k) ?? PASS_AIM[i].v;
-  function choosePass(p, mates, x = 0, y = 0, vector) {
-    if (Math.hypot(x, y) <= aimValue(0)) return null;   // null 表示回中；有方向但没人的结果另算
+  const directedPass = (x, y) => Math.hypot(x, y) > aimValue(0);
+  function choosePass(p, mates, x = 0, y = 0, vector, turn = 0) {
+    if (!directedPass(x, y)) return null;   // null 表示回中；有方向但没人的结果另算
     const angle = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
     const candidates = [];
     for (const q of mates) {
@@ -9934,8 +9935,13 @@
       candidates.push({ p: q, v, d, off: angle({ x, y }, v) });
     }
     candidates.sort((a, b) => a.off - b.off || a.d - b.d || a.p.id - b.p.id);
-    const best = candidates[0];
+    let best = candidates[0];
     if (!best) return { p: null };
+    // 转杆确认结束时，只在两个合法方向很接近时，按仍在转的一侧打破平手。
+    if (turn && best.off > Math.abs(turn)) {
+      const side = q => (x * q.v.y - y * q.v.x) * turn;
+      if (side(best) < 0) best = candidates.find(q => side(q) > 0 && q.off - best.off <= Math.abs(turn)) || best;
+    }
     // 夹角小、且离摇杆所指不偏太多，才是可以用短按 / 长按区分的同一方向。
     if (best.off <= Math.PI / 4) {
       const lane = aimValue(1) * Math.PI / 180;
@@ -9944,16 +9950,16 @@
         if (q.d < near.d) near = q;
         if (q.d > far.d) far = q;
       }
-      if (far.d - near.d >= aimValue(2)) return { p: near.p, far: far.p };
+      if (far.d - near.d >= aimValue(2)) return { p: near.p, far: far.p, off: best.off };
     }
-    return { p: best.p };
+    return { p: best.p, off: best.off };
   }
   function holdPass(aim, at) {
     const wait = aimValue(3);
     return wait > 0 && aim?.far ? { near: aim.p, far: aim.far, at, wait } : null;
   }
   const heldPass = (q, now, down) => now + 1e-8 >= q.at + q.wait ? q.far : down ? null : q.near;
-  PH.PassAim = { choose: choosePass, hold: holdPass, release: heldPass };
+  PH.PassAim = { directed: directedPass, choose: choosePass, hold: holdPass, release: heldPass };
   function passTime(from, d, kind) { const t = from.tendency; return Math.max(0.22, d / (PASS[kind].v * (0.83 + 0.35 * t.accuracy + 0.08 * t.pass))); }
   function passErr(from, d, kind) { const t = from.tendency, k = kind === 'alley' ? 1.5 : kind === 'chest' ? 0.7 : 1.1; return (1 - t.accuracy) ** 2 * (0.45 + d * 0.09) * k * (1.2 - 0.35 * t.passIQ) * (0.55 + 0.9 * rnd()); }
   function passReach(d, from, kind, bk) { return (0.25 + d.tendency.read * 0.37 + 0.12 * d.r.stl) * (kind === 'bounce' ? 0.8 : 1) * (1.1 - 0.25 * from.tendency.accuracy) * (bk != null ? bk : PH.B5 ? PH.B5.reachK(d, from) : 1); }
