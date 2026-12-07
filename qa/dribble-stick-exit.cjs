@@ -17,6 +17,7 @@ function scene(k,deg,opt={}) {
 function check(k,deg,opt={},want) {
   const {a,path,hands}=scene(k,deg,opt),[x,y]=path.at(-1),[ux,uy]=dirs(deg),along=x*ux+y*uy,across=x*uy-y*ux;
   if(want)assert.equal(a.mv||a.kind,want);
+  if(a.mv==='prep'){assert(path.every(p=>Math.hypot(...p)<1e-8),'正前全程原地');total++;return;}
   assert(along>.07 && Math.abs(across)<.014, JSON.stringify({k,deg,along,across,dt:opt.dt,name:a.name}));
   if(a.mv==='tbb')assert.deepEqual(hands,[opt.hand,-opt.hand,opt.hand],'两拍回原手；不为落点预先倒手');
   total++;worst=Math.max(worst,Math.abs(across));
@@ -29,7 +30,7 @@ for(const train of [false,true]) for(const dt of [1/30,1/60,1/120]) for(const ha
     check('joe',sign*90,{...o,v:[sign*-2,4]},'cross');check('kyrie',sign*81,{...o,v:[sign*-2,4]},'killer');
     check('luka',sign*54,{...o,angle:sign*75},'inout');
   }
-  check('lebron',0,o,'shoulder');check('luka',0,{...o,angle:hand*72},'inout');check('shaq',180,o,'retreat');
+  check('lebron',0,o,'prep');check('luka',0,{...o,angle:hand*72},'prep');check('shaq',180,o,'retreat');
   check('lebron',34,{...o,pos:[-2.9,5.1]});check('curry',-137,{...o,pos:[2.4,7.15],v:[2.2,1.3]});
 }
 // 撞边线时按整步截短；从同一点往场内反拨仍可正常出招。
@@ -79,6 +80,7 @@ for (const cam of ['2k','broadcast']) for (const tm of [0,1]) for (const deg of 
   pad.axes[2]=sx;pad.axes[3]=-sy;five.tick(dt);const a=p.action;assert(a?.type==='move');
   pad.axes.fill(0);for(let i=0;i<140&&p.action===a;i++)five.tick(dt);
   assert.notEqual(p.action,a);const x=p.x,y=p.y-6;
+  if(Math.abs(want[0])<1e-5 && want[1]>.99){assert.equal(a.mv,'prep');assert(Math.hypot(x,y)<1e-8);continue;}
   assert(x*want[0]+y*want[1]>.2&&Math.abs(x*want[1]-y*want[0])<.015,JSON.stringify({cam,tm,deg,x,y,want}));
 }
 console.log('PASS '+total+' full 3V3 / training moves, left/right hands, running, off-center, 30/60/120 Hz; max open-lane lateral error '+worst.toFixed(4)+' m. Boundary, separate sticks, 8 early/late re-inputs and 12 full-court gamepad/camera cases pass.');

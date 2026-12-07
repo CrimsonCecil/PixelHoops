@@ -18,7 +18,8 @@ function court(dy = 0) {
 }
 const step = (o = {}) => T3.tick(dt, { 0: { ...A.zeroInp(), ...o } });
 function startSpin(p) {
-  step({ mx: 0.932, my: -0.364, dx: 0.608, dy: -0.109, rs: true, rsPad: true, a3: true, sprint: true });
+  step({ dx:0,dy:1,rs:true,rsPad:true,a3:true });step();
+  for(let i=0;i<55&&p.action?.kind!=='spin';i++)step(i<2?{dx:.707,dy:.707,rs:true,rsPad:true,a3:true}:{});
   assert.equal(p.action?.kind, 'spin', '起手是实际的运球转身');
 }
 function spin(p) {
