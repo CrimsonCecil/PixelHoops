@@ -2159,7 +2159,8 @@
   }
   function shotCard() {
     const L = G.lastShot, el = $('shotcard');
-    if (!L || G.mode === 'demo' || opts.fb !== 'detail' || (G.mode !== 'train' && G.time - L.time > 3.6) || G.phase === 'over' || G.phase === 'ft') { el.classList.add('hidden'); cardId = -1; return; }
+    const winInFlight = G.ball?.state === 'shot' && G.ball.shot?.winTry;
+    if (!L || winInFlight || G.mode === 'demo' || opts.fb !== 'detail' || (G.mode !== 'train' && G.time - L.time > 3.6) || G.phase === 'over' || G.phase === 'ft') { el.classList.add('hidden'); cardId = -1; return; }
     if (L.id === cardId) return;
     cardId = L.id;
     const res = L.blocked ? '被盖帽' : L.made ? '命中' : '未进', pc = Math.round(L.prob * 100);
