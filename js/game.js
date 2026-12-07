@@ -8159,12 +8159,6 @@
     pl.ghT = (pl.ghT || 0) - dt;
     const gh = a && ((a.type === 'move' && a.kind !== 'hesi') || a.inSteps || (a.type === 'dunk' && !a.done) || (a.type === 'layup' && (a.v === 'euro' || a.v === 'reverse') && pl.z > 0));
     if (gh && pl.ghT <= 0) { pl.ghT = 0.045; gs.push({ x: pl.x, y: pl.y, z: pl.z, face: pl.face, pose: Object.assign({}, P), t: 0 }); if (gs.length > 5) gs.shift(); }
-    // 终结提示
-    pl.cue = null;
-    if (pl.hasBall && !a && pl.ctrl !== 'cpu' && G.phase === 'live' && !G.needClear && !pl.post) {
-      const F = finPlan(pl);
-      if ((F.inside || F.back) && (F.fv > 2.2 || F.d < 2.2)) pl.cue = F.dunk ? 'dunk' : F.lay ? 'lay' : F.flo && F.fv > 2.2 ? 'float' : null;
-    }
   }
 
   // V3.5 美式卡通弹簧（squash & stretch）：起跳拉长、落地压扁、运球/跑步/滑步每一拍都往下一沉再弹回来

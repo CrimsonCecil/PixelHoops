@@ -95,18 +95,17 @@ function fixture(options = {}) {
   assert(Math.abs(pitchOf() - T.get('t3_cvPitch')) < 1e-9, '3V3 pitch is exactly the tuned angle');
   assert.equal(R.proj(0, 2, 0).x, rim().x, 'court centerline points straight to the hoop');
   assert(R.proj(0, 2, 0).y > R.proj(0, 10, 0).y, 'offense attacks up the screen');
-  const hintY = 253;
   move(3.3, 6.25);
   R.render(G, 3);
   nameRows.length = staminaRows.length = 0;
   teamNames.clear();
-  R.render(G, 0, hintY);
-  assert(nameRows.length && Math.max(...nameRows) < hintY);
-  assert(staminaRows.length && Math.max(...staminaRows) < hintY);
+  R.render(G, 0);
+  assert(nameRows.length && Math.max(...nameRows) < R.H);
+  assert(staminaRows.length && Math.max(...staminaRows) < R.H);
   assert.deepEqual([...teamNames.keys()].sort(), [...rosterNames].sort());
   // 像素字只在原生字号清晰（12 / 10 / 8）
-  assert([...teamNames.values()].every(({ font, y }) => /^(12|10|8)px /.test(font) && y + 12 < hintY));
-  console.log('PASS: 3V3 draws six native-size pixel under-foot names above the hint bar.');
+  assert([...teamNames.values()].every(({ font, y }) => /^(12|10|8)px /.test(font) && y + 12 < R.H));
+  console.log('PASS: 3V3 draws six native-size pixel under-foot names within the canvas.');
   // 镜头参数直接生效：俯视角、高度、焦距改了立刻就是这个值，没有取景修正拉回去
   for (const [k, v] of [['t3_cvPitch', 35], ['t3_cvHeight', 9], ['t3_cvLens', 1.6], ['t3_cvPitch', 12]]) {
     T.set(k, v); R.render(G, 1 / 60);
@@ -214,9 +213,9 @@ function fixture(options = {}) {
     return els.get(id);
   };
   const ctx = vm.createContext({
-    G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, $, stage: $('stage'), cues: [$('cue0'), $('cue1')], screen: 'play',
+    G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, $, stage: $('stage'), screen: 'play',
     matchConfig: { mode: 't3' }, localSlot: 2, opts: { info: 'show' }, TR: {}, hasPad: true, padN: 1, isTouch: true,
-    frameN: 9, hintKey: '', lastClock: '', lastTB2: '', lastS0: -1, lastS1: -1,
+    frameN: 9, touchHudKey: '', lastClock: '', lastTB2: '', lastS0: -1, lastS1: -1,
     TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, spops: noop, drawFloats: noop,
     show: noop, shotCard: noop
   });
@@ -233,24 +232,17 @@ function fixture(options = {}) {
   assert.match($('pc1').innerHTML, /<u class="rd">防守<\/u>/);
   assert.match($('pc0').innerHTML, /data-position="内线"/);
   assert.match($('pc1').innerHTML, /字母哥.*data-position="内线"/);
-  assert.match($('hint').innerHTML, /^进攻.*<b>Y<\/b> 抢篮板/);
-  assert.match($('hint').innerHTML, /<b>A<\/b> 要球/);
-  assert.match($('hint').innerHTML, /<b>按住 B<\/b> 掩护/);
   assert.equal($('tb1').textContent, '篮板');
 
   T3.holder().hasBall = false;
   api.pickup(G.players[2]);
   vm.runInContext('hud()', ctx);
-  assert.match($('hint').innerHTML, /^进攻.*<b>X<\/b> 投篮/);
-  assert.match($('hint').innerHTML, /<b>右摇杆<\/b> 运球动作.*<b>A<\/b> 传球.*<b>B<\/b> 击地（贴身 = 手递手）/);
-  assert.doesNotMatch($('hint').innerHTML, /掩护/);
   assert.equal($('tb1').textContent, '投篮');
 
   T3.holder().hasBall = false;
   api.pickup(G.players[3]);
   vm.runInContext('frameN = 19; hud()', ctx);
   assert.match($('pc0').innerHTML, /<u class="rd">防守<\/u>/);
-  assert.match($('hint').innerHTML, /^防守.*封盖/);
   assert.equal($('tb1').textContent, '盖帽');
   assert.match($('pc1').innerHTML, /詹姆斯/, '右卡立即跟到敌方持球人');
   G.players[2].opp = G.players[5]; // 客机从快照收到当前盯防人，可能与球所在的点不同
@@ -263,7 +255,7 @@ function fixture(options = {}) {
   G.ball.state = 'held'; vm.runInContext('hud()', ctx);
   assert.match($('pc1').innerHTML, /詹姆斯/);
   assert.equal(T3.matchup(G.players[2]), G.players[4], '脚下指向仍跟杜兰特，而不是右卡中的持球人');
-  console.log('PASS: an off-ball 3V3 guest gets offensive card and control hints until their team loses possession.');
+  console.log('PASS: an off-ball 3V3 guest gets the offensive card and touch controls until their team loses possession.');
 }
 
 function tactics(cpu = []) {
