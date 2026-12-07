@@ -758,6 +758,8 @@
       pose.passHands = { ...h1 };
       for (const side of ['L', 'R']) pose.passHands[side] = h0[side].map((v, i) => lerpNum(v, h1[side][i], t));
     }
+    const s0 = a.scoopHand, s1 = b.scoopHand;
+    if (s0 && s1 && s0.side === s1.side) pose.scoopHand = { side: s1.side, local: s0.local.map((v, i) => lerpNum(v, s1.local[i], t)) };
     return pose;
   }
   function applyGuestInterp(now) {

@@ -66,6 +66,28 @@ for (const opts of [
   assert.equal(me.action, null);
 }
 
+// 把运球捅掉后仍可用 X 鱼跃；换攻翻转 5V5 坐标时，球也必须留在画出来的手边。
+for (const mode of ['1V1','3V3','5V5']) {
+  const {me,tick} = fixture({mode}); G.ball.handleDrop = true;
+  pad.axes = [0,0,0,0]; setX(true); tick();
+  const dive = me.action;
+  assert.equal(dive?.type, 'dive');
+  for (let i=0; i<70 && !me.hasBall; i++) tick();
+  assert(dive.got && me.hasBall, mode + ' 地面掉球能被主动扑到');
+  let previous = null;
+  for (let i=0; i<90; i++) {
+    const k = ctx.PH.dishRig(me), b = G.ball;
+    assert(Math.min(...[k.handL,k.handR].map(h=>Math.hypot(h[0]-b.x,h[1]-b.y,h[2]-b.z))) <= ctx.PH.render.BALL_R + 1e-6, mode + ' 扑球与换攻收球保持触手');
+    const now = [b.x,b.y,b.z];
+    if (previous) assert(Math.hypot(...now.map((v,k)=>v-previous[k])) < 0.23, mode + ' 起身到合球没有跳帧');
+    if (!b.scoop && !me.action) break;
+    previous = now;
+    tick();
+  }
+  assert(!G.ball.scoop && !me.action, '扑球起身后正常交回持球');
+  setX(false);
+}
+
 {
   const {me,tick} = grab({mode:'3V3'});
   pad.buttons[7].pressed = false; pad.axes=[0,0,0,0];

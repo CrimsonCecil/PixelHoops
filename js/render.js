@@ -1564,6 +1564,11 @@
       }
     }
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
+    const scoop = pl.pose.scoopHand;
+    if (scoop) {
+      const [x, y, z] = scoop.local, c = Math.cos(pl.face), s = Math.sin(pl.face);
+      gripArm(k, scoop.side, [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z], false, true);
+    }
     return k;
   }
   // 比赛骨架和球员体型骨架的手臂长度可能不同。改传贴球、出手都采样实际画出的手。
