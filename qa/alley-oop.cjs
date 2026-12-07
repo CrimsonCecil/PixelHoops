@@ -68,7 +68,7 @@ function fixture(five = false) {
   }
   events.keydown({ code: 'KeyV' }); assert(input.read(0, true, false).selfAlley);
   events.keydown({ code: 'Numpad4' }); assert(input.read(1, true, false).selfAlley);
-  console.log('PASS: double-tap Y initiates alleys; single A/Y do not; single/held Y no longer finishes, V/Num4 remain, receiver inputs are removed.');
+  console.log('PASS: double-tap Y initiates self alleys; single A/Y do not, and V/Num4 remain.');
 }
 
 {
@@ -229,7 +229,7 @@ for (const five of [false, true]) {
   const { G, api, T3, T5, p, from, reset, input, pad } = fixture(five);
   reset(); p.hasBall = false; from.hasBall = true;
   Object.assign(G.ball, { holder: from.id, x: from.x, y: from.y, z: 1.4 });
-  let P, step;
+  let P, step, pressed = false;
   if (five) {
     Object.assign(T5.T, { phase: 'live', time: 5, R: {}, E: {}, qPass: null });
     T5.setCtl(from, 'manual'); assert(T5.doPass(from, p, 'alley'));
@@ -242,14 +242,18 @@ for (const five of [false, true]) {
     pad.buttons[3].pressed = false; tick();
     pad.buttons[3].pressed = true; tick(); pad.buttons[3].pressed = false;
     P = T3.T.pass; assert.equal(P?.kind, 'alley'); assert.equal(P.to, p);
-    step = () => T3.tick(1 / 120, {});
+    step = () => {
+      const tap = !pressed && P.t >= 0 && P.duration - P.t <= P.oop.lead;
+      if (tap) pressed = true;
+      T3.tick(1 / 120, tap ? { [p.id]: { ...api.zeroInp(), k3: { X: true } } } : {});
+    };
   }
   for (let i = 0; i < 400 && G.ball.state === 'pass'; i++) step();
   assert.equal(G.ball.holder, p.id); assert.equal(p.action?.type, 'dunk');
   assert(p.action.alley && P.finish.grade !== 'bad');
   assert(P.t <= (P.duration || P.T) + 1 / 120, 'catch resolves immediately, without waiting for input');
   assert(!p.ib && !p.cq && !G.floats.some(f => f.alleyPrompt));
-  console.log(`PASS: real ${five ? '5V5' : '3V3 double-Y'} alley auto-finishes a human catch without input, prompt, shot buffer or catch delay.`);
+  console.log(`PASS: real ${five ? '5V5 automatically finishes a high pass' : '3V3 double-Y plus timed X connects in the air'} without a second shot input.`);
 }
 
 function soloFixture(mode = '2p') {

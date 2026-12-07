@@ -146,6 +146,45 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await step(host, 100);
     for (const [i, p] of guests) await p.waitForFunction(i => PH.game.G.players.find(q => q.ring)?.id === i && PH.game.G.time > 0.8, i);
     await shot(host, 'six-game');
+    // 同队客机实际按 J；主机要收到这次起跳，并在增量包里把时机条关掉。
+    await host.evaluate(() => {
+      const { game: GM, T3 } = PH, { G, t5: A } = GM, H = A.HOOP;
+      GM.seed(3571);
+      Object.assign(G, { phase: 'live', off: 0, needClear: false, chk: null, shotClock: 24, intro: null, replay: null, lastShot: null });
+      for (let i = 0; i < 6; i++) {
+        const [x, y] = [[-4.8, H.y - 5.7], [0.85, H.y - 2.05], [6.4, 5.4], [-6.6, 1.8], [5.7, 6.2], [-5.1, 10]][i];
+        Object.assign(G.players[i], { x, y, vx: 0, vy: 0, speed: 0, z: 0, vz: 0, stam: 100, stun: 0, action: null, hasBall: i === 0, face: Math.PI / 2, prev: {} });
+      }
+      const h = G.players[0];
+      Object.assign(h.tendency, { accuracy: 0.97, vision: 0.97, passIQ: 0.96 });
+      Object.assign(G.ball, { state: 'held', holder: 0, x: h.x + 0.2, y: h.y, z: 1.25, dead: false, noPick: 0 });
+      Object.assign(T3.T, { pass: null, lastPass: null, nextPick: Infinity, acquired: G.time - 2, nextPass: G.time - 0.1 });
+    });
+    await host.bringToFront();
+    await host.keyboard.down('i'); await step(host); await host.keyboard.up('i');
+    await step(host, 67);
+    await host.keyboard.down('i'); await step(host); await host.keyboard.up('i');
+    for (let n = 0; n < 35; n++) {
+      if (await host.evaluate(() => {
+        const P = PH.T3.T.pass;
+        return P?.oop && P.t >= 0 && P.duration - P.t <= P.oop.lead + 0.015;
+      })) break;
+      await step(host, 33);
+    }
+    await blues.waitForFunction(() => PH.game.G.players[1].oopCue?.manual);
+    await blues.bringToFront();
+    await blues.keyboard.down('j'); await step(blues);
+    await host.waitForFunction(() => PH.rooms.inputs()[1]?.k3?.X);
+    await step(host, 17);
+    await blues.keyboard.up('j'); await step(blues);
+    await host.waitForFunction(() => !PH.rooms.inputs()[1]?.k3?.X);
+    await step(host, 1000);
+    assert(await host.evaluate(() => {
+      const s = PH.game.G.lastShot;
+      return s?.who === 1 && s.alley?.manual && s.alley.grade === 'green';
+    }), '客机的 J 由主机判为有效起跳');
+    await blues.waitForFunction(() => !PH.game.G.players[1].oopCue);
+    console.log('PASS: 同队客机空接提示、起跳输入和结算后清除均走真实联机房间。');
     await Promise.all(clients.map(([, p]) => p.context().close()));
 
     const duoHost = await window(), duoGuest = await window(), duoCode = await create(duoHost, 't3');
