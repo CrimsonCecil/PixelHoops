@@ -89,7 +89,7 @@ for (const mode of ['1V1', '3V3']) {
   assert.equal(flick(mode, { arch: 'curry', dF: 4.5, fwd: -0.6, lat: 0.8, hold: 16 }).v, 'euro', `${mode} curry held diagonal-back = euro`);
   assert.equal(flick(mode, { arch: 'drummond', dF: 5, fwd: -1, sprint: true, hold: 16 }).type, 'dunk', `${mode} drummond sprint held pull-back = dunk`);
   // rsFin = 0 仍保护正前快拨；明确长推照常终结。
-  assert.equal(flick(mode, { arch: 'jase', dF: 4, fwd: 1, rsFin: 0, ang: 0 }).kind, 'hesi', '正前快拨不自动上篮');
+  assert.equal(flick(mode, { arch: 'jase', dF: 4, fwd: 1, rsFin: 0, ang: 0 }).kind, 'spin', '跑进上篮范围时正前快拨仍为转身，不自动上篮');
   assert.equal(flick(mode, { arch: 'jase', dF: 4, fwd: 1, rsFin: 0, ang: 0, hold: 22 }).type, 'layup', '正前明确长推仍终结');
   // 官方默认调参
   assert.equal(flick(mode, { arch: 'curry', c1: false, dF: 3, fwd: 1 }).type, 'move', `${mode} defaults quick flick = move`);

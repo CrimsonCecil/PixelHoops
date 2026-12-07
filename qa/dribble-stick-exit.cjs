@@ -17,7 +17,7 @@ function scene(k,deg,opt={}) {
 function check(k,deg,opt={},want) {
   const {a,path,hands}=scene(k,deg,opt),[x,y]=path.at(-1),[ux,uy]=dirs(deg),along=x*ux+y*uy,across=x*uy-y*ux;
   if(want)assert.equal(a.mv||a.kind,want);
-  if(a.mv==='prep'){assert(path.every(p=>Math.hypot(...p)<1e-8),'正前全程原地');total++;return;}
+  if(a.mv==='prep'){assert(path.every(([x,y])=>Math.abs(x)<.003 && y<.002 && y>-.17)&&Math.hypot(x,y)<.015,'静态正前只向后脚加载，收稳后没有额外位移');total++;return;}
   assert(along>.07 && Math.abs(across)<.014, JSON.stringify({k,deg,along,across,dt:opt.dt,name:a.name}));
   if(a.mv==='tbb')assert.deepEqual(hands,[opt.hand,-opt.hand,opt.hand],'两拍回原手；不为落点预先倒手');
   total++;worst=Math.max(worst,Math.abs(across));
@@ -69,18 +69,21 @@ for(const t of [.41,1]) for(const hand of [-1,1]) for(const deg of [-121,53]) {
 const pad={connected:true,index:0,axes:[0,0,0,0],buttons:Array.from({length:17},()=>({pressed:false}))};
 const full=require('./replay-record.cjs').load(pad),five=full.T5;
 if(process.argv[2])full.TUNE.load(JSON.parse(require('node:fs').readFileSync(process.argv[2],'utf8')));
-for (const cam of ['2k','broadcast']) for (const tm of [0,1]) for (const deg of [0,52,-119]) {
+for (const cam of ['2k','broadcast']) for (const tm of [0,1]) for (const sample of [0,52,-119,'run']) {
   pad.axes.fill(0);five.start({home:'GSW',away:'LAL',human:tm});five.setCam({preset:cam});
   const T=five.T,G=full.game.G,p=T.ctl,dt=1/120;
   Object.assign(T,{phase:'live',off:tm,c2:null});Object.assign(G,{phase:'live',off:tm,intro:null,needClear:false});
   G.players.forEach((q,i)=>Object.assign(q,{x:6,y:3+i*.15,stun:4,hasBall:q===p}));
   Object.assign(p,{x:0,y:6,stun:0,speed:0,vx:0,vy:0,cd:0,action:null,stam:100,gather:false});
   Object.assign(G.ball,{state:'held',holder:p.id,dead:false,lastTouch:p.id});full.input.endTick();
-  const [sx,sy]=dirs(deg),sign=T.dir[tm],want=cam==='2k'?[sx,sy]:[-sign*sy,sign*sx];
-  pad.axes[2]=sx;pad.axes[3]=-sy;five.tick(dt);const a=p.action;assert(a?.type==='move');
+  const sign=T.dir[tm],running=sample==='run',deg=running?(cam==='2k'?0:90*sign):sample;
+  if(running)Object.assign(p,{vy:4,speed:4});
+  const [sx,sy]=dirs(deg),want=cam==='2k'?[sx,sy]:[-sign*sy,sign*sx];
+  pad.axes[2]=sx;pad.axes[3]=-sy;five.tick(dt);if(!p.action){pad.axes.fill(0);five.tick(dt);}
+  const a=p.action;assert(a?.type==='move');if(running)assert(a.runSpin);
   pad.axes.fill(0);for(let i=0;i<140&&p.action===a;i++)five.tick(dt);
   assert.notEqual(p.action,a);const x=p.x,y=p.y-6;
-  if(Math.abs(want[0])<1e-5 && want[1]>.99){assert.equal(a.mv,'prep');assert(Math.hypot(x,y)<1e-8);continue;}
+  if(!running&&Math.abs(want[0])<1e-5 && want[1]>.99){assert.equal(a.mv,'prep');assert(Math.hypot(x,y)<1e-8);continue;}
   assert(x*want[0]+y*want[1]>.2&&Math.abs(x*want[1]-y*want[0])<.015,JSON.stringify({cam,tm,deg,x,y,want}));
 }
-console.log('PASS '+total+' full 3V3 / training moves, left/right hands, running, off-center, 30/60/120 Hz; max open-lane lateral error '+worst.toFixed(4)+' m. Boundary, separate sticks, 8 early/late re-inputs and 12 full-court gamepad/camera cases pass.');
+console.log('PASS '+total+' full 3V3 / training moves, left/right hands, running, off-center, 30/60/120 Hz; max open-lane lateral error '+worst.toFixed(4)+' m. Boundary, separate sticks, 8 early/late re-inputs and 16 full-court gamepad/camera cases pass.');

@@ -8,12 +8,12 @@ function until(s,fn,label=''){for(let i=0;i<160&&!fn();i++)s.tick(false);assert(
 let setups=0,spins=0;
 for(const train of [false,true])for(const k of ['lebron','kyrie','kobe','luka','shaq'])for(const h of [-1,1])for(const gap of [1.12,4.3]){
  const s=stage(PH,k,{train,gap,hand:h,angle:-55}),{p,d,G}=s;d.stun=0;
- if(gap>4){p.x=3;G.ball.x=p.x;d.x+=3;}p.vy=3.5;p.vx=.6;p.speed=Math.hypot(p.vx,p.vy);
+ if(gap>4){p.x=3;G.ball.x=p.x;d.x+=3;}p.vy=.65;p.vx=.25;p.speed=Math.hypot(p.vx,p.vy);
  const [x,y]=[p.x,p.y],defStun=d.stun,stam=p.stam;
  s.tick(true,0);if(!p.action)s.tick(false);const a=p.action;assert.equal(a?.mv,'prep');
  let high=0,low=3,otherHand=0;
  for(let i=0;i<100&&p.action===a;i++){
-   assert(Math.hypot(p.x-x,p.y-y)<.001,'前拨不能往前挤，也不自动退步');
+   assert(Math.abs(p.x-x)<.002&&p.y<=y+.002&&y-p.y<=.15,'重心只小幅倒向后脚，不能往前挤');
    assert(p.hasBall&&!p.gather&&p.hand===h);assert.equal(d.stun,defStun,'准备本身不晃晕对手');
    high=Math.max(high,G.ball.z);low=Math.min(low,G.ball.z);
    const rig=PH.rig(p),hot=h===1?rig.handR:rig.handL,cold=h===1?rig.handL:rig.handR;
@@ -34,7 +34,7 @@ for(const [gap,ang,absent] of [[1.15,0,false],[2.6,0,false],[1.0,165,false],[4,0
 // 重复前拨、贴边、超时、一直压杆未回中、丢球再接均不能偷出转身或自动推进。
 for(const deg of [-22,0,22]){
  const s=stage(PH,'lebron',{gap:5}),p=s.p;p.x=7.02;s.G.ball.x=p.x;const x=p.x,y=p.y;
- for(let i=0;i<4;i++){flick(s,deg);tickN(s,16);assert(p.lastMv==='prep'&&Math.hypot(p.x-x,p.y-y)<.001);}
+ for(let i=0;i<4;i++){flick(s,deg);tickN(s,16);assert(p.lastMv==='prep'&&Math.abs(p.x-x)<.001&&p.y<=y+.001&&y-p.y<.15,'连按静态前拨不能一路退运');}
 }
 for(const type of ['expired','sweep','possession','shot']){
  const s=stage(PH,'kyrie',{gap:5}),p=s.p,b=s.G.ball;s.tick(true,0);assert.equal(p.action?.mv,'prep');
@@ -48,12 +48,11 @@ for(const type of ['expired','sweep','possession','shot']){
 for(const [k,id] of [['kobe','spin'],['curry','btbx'],['lebron','shoulder'],['luka','inout']]){
  const s=stage(PH,k,{gap:3,stick:45});const a=s.start();assert.equal(a.mv||a.kind,id);
 }
-// 已进入上篮范围、仍推着左杆加速时，几帧前拨既没有跑步惯性也没有终结位移。
+// 篮下处理快拨／长推时，仍看按下那一刻的跑速；快拨跑起来出转身，不误上篮。
 for(const pre of [1,4,7])for(const tm of [0,1]){
  const s=stage(PH,'lebron',{train:!!tm,gap:5}),p=s.p;p.x=0;p.y=gm.t5.HOOP.y-2.5;s.G.ball.y=p.y;s.d.off=true;
- Object.assign(p,{vy:4.5,vx:0,speed:4.5});const y=p.y,ls={my:1,sprint:true};
- tickN(s,pre,true,0,ls);s.tick(false,0,ls);const a=p.action;assert.equal(a?.mv,'prep');
- while(p.action===a)s.tick(false,0,ls);assert(Math.abs(p.y-y)<.001,'快拨识别前和原地动作末帧都不能滑入篮下');
+ Object.assign(p,{vy:4.5,vx:0,speed:4.5});const ls={my:1,sprint:true};
+ tickN(s,pre,true,0,ls);s.tick(false,0,ls);const a=p.action;assert.equal(a?.runSpin,true,'跑动正前快拨直接转身');
 }
 // 同一输入、同一对手、同一种子：防守站在出口时仍起转，但碰撞可以截断脚步。
 function lane(blocked){

@@ -732,7 +732,8 @@
         p.pose.passHands = { ...q, L: flip(q.L), R: flip(q.R) };   // 精彩回放上一帧还保留着原坐标
       }
       if (p.action?.type === 'airPass') PH.AirPass.flip(p);
-      if (p.action?.spin) { p.action.f0 += Math.PI; neg(p.action, ['dx', 'dy', 'ix', 'iy', 'hx', 'hy', 'v0x', 'v0y', 'pivotX', 'pivotY']); }
+      if (p.action?.prep) { p.action.f0 += Math.PI; neg(p.action.prep, ['ox', 'oy']); neg(p.action, ['dx', 'dy', 'ix', 'iy', 'hx', 'hy']); }
+      if (p.action?.spin || p.action?.runSpin) { p.action.f0 += Math.PI; neg(p.action, ['dx', 'dy', 'ix', 'iy', 'hx', 'hy', 'v0x', 'v0y', 'pivotX', 'pivotY']); }
       if (p.action?.passSteal || p.action?.passSwipe) A5.flipPassSteal(p);
       if (p.stealFoot) for (const key of ['start', 'end', 'pos']) { const f = p.stealFoot[key]; f[0] = -f[0]; f[1] = -f[1]; }
       if (p.ai) { neg(p.ai, ['hx', 'hy', 'cdx', 'cdy']); p.ai.om = null; p.ai.dm = null; p.ai.t = 0; }

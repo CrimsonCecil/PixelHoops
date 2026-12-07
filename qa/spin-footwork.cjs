@@ -24,15 +24,16 @@
       if (!p.action || p.action.type !== 'move') throw Error('没有通过运球输入出招：'+key);
       return p.action;
     };
+    const takeoff=[0,0];
     const spin = (deg=45) => {
       for(let i=0;i<10&&!p.action;i++) tick(i<2,0);
       if(p.action?.mv!=='prep') throw Error('正前没有原地试探：'+key);
       tick(false);
-      for(let i=0;i<75&&p.action?.kind!=='spin';i++) tick(i<2,deg);
+      for(let i=0;i<75&&p.action?.kind!=='spin';i++){takeoff[0]=p.x;takeoff[1]=p.y;tick(i<2,deg);}
       if(p.action?.kind!=='spin') throw Error('两次快拨没有转身：'+key);
       return p.action;
     };
-    return { p, d, G, tick, start, spin };
+    return { p, d, G, tick, start, spin, takeoff };
   }
   if (typeof module === 'object') module.exports = { stage }; else root.SpinReview = { stage };
 })(typeof window === 'undefined' ? globalThis : window);
@@ -44,7 +45,7 @@ if (typeof require === 'function' && require.main === module) {
   for (const [key, style] of [['kyrie','quick'],['luka','pause'],['shaq','power'],['joe',undefined]]) {
     const shots = [];
     for (const mirror of [1,-1]) {
-      const {p,d,G,tick,spin} = stage(PH,key,{angle:28*mirror,hand:mirror});
+      const {p,d,G,tick,spin,takeoff} = stage(PH,key,{angle:28*mirror,hand:mirror});
       const a = spin(-45*mirror); assert.equal(a.kind,'spin'); assert.equal(a.spin,style); assert.equal(p.hand,-mirror);
       assert.ok(Math.abs(a.dx+Math.SQRT1_2*mirror)<1e-8 && Math.abs(a.dy-Math.SQRT1_2)<1e-8); assert.equal(gm.spinRead(p),''); assert.equal(gm.spinCue(p),null,'比赛中不出训练提示');
       // 第一帧判完动作后移走防守人，只测步法，不把身体碰撞误记作转身脚滑。
@@ -53,7 +54,7 @@ if (typeof require === 'function' && require.main === module) {
       gm.setAudioSink((kind,name) => { if (kind==='play' && name==='bounce') bounces++; });
       while (p.action===a && held++<220) {
         const u=a.t/a.T, delta=Math.atan2(Math.sin(p.face-lastFace),Math.cos(p.face-lastFace));rot+=Math.abs(delta);lastFace=p.face;
-        wrap=Math.max(wrap,-mirror*(p.x*a.dy-(p.y-5.6)*a.dx));
+        wrap=Math.max(wrap,-mirror*((p.x-takeoff[0])*a.dy-(p.y-takeoff[1])*a.dx));
         if (u>=.36 && yaw36==null) yaw36=rot;
         if (u>=.69 && yaw69==null) yaw69=rot;
         minZ=Math.min(minZ,G.ball.z);assert.ok(Number.isFinite(G.ball.x+G.ball.z+p.x+p.face+p.pose.lean));
@@ -72,7 +73,7 @@ if (typeof require === 'function' && require.main === module) {
         tick(false);
       }
       assert.ok(held<220 && held>10 && !p.pose.spinW, '动作结束清除支撑脚');
-      assert.ok(wrap>.12 && Math.abs(p.x*a.dy-(p.y-5.6)*a.dx)<.015 && p.y>5.9, '保留弧线，落点沿第二拨');
+      assert.ok(wrap>.12 && Math.abs((p.x-takeoff[0])*a.dy-(p.y-takeoff[1])*a.dx)<.015 && p.y>5.9, '保留弧线，落点沿第二拨');
       assert.ok(a.spin ? footFrames>=5 && slip<.085 : !footFrames, '轴脚稳定：'+key+' '+slip);
       if(a.spin) { assert.ok(minZ<.24 && caught>0, '控球有真实落地和回手：'+key+' '+minZ); assert.equal(bounces,2,'两次低拍各响一声'); }
       gm.setAudioSink(null);
@@ -88,7 +89,7 @@ if (typeof require === 'function' && require.main === module) {
     ['kyrie',{gap:2.3,stick:48},'btbx'],['kobe',{gap:2.3,stick:48},'spin']]) {
     const {p,start,tick}=stage(PH,key,{...opts,train:true});
     assert.equal(gm.spinCue(p),null,'静止时不因有人贴近就画出口');const a=start();assert.equal(a.mv||a.kind,want);
-    if(want==='prep'){assert.match(gm.spinRead(p),/原地犹豫/);tick(false);assert.equal(gm.spinCue(p).choices.length,2);}
+    if(want==='prep'){assert.match(gm.spinRead(p),/撤脚犹豫/);tick(false);assert.equal(gm.spinCue(p).choices.length,2);}
     else if(want==='spin'){assert.match(gm.spinRead(p),/招牌斜前/);assert.ok(gm.spinCue(p).x>p.x);}
     else assert.match(gm.spinRead(p),/单拨斜前/);
   }
