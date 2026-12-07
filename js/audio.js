@@ -149,19 +149,10 @@
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
     mpoint: () => { const t = ac.currentTime; noise(1.8, 0.24, 900, 0.5, t, 2400); tone(98, 0.22, 'sine', 0.55, t, 60); tone(98, 0.22, 'sine', 0.55, t + 0.32, 60); tone(131, 0.3, 'sine', 0.5, t + 0.64, 70); },
-    // 没有对应台词时只响很短的提示音，真人声由球员录音负责。
-    call: () => {
-      const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'sine'; o.frequency.value = 740;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.15, t + 0.007);
-      g.gain.setValueAtTime(0.15, t + 0.016); g.gain.exponentialRampToValueAtTime(0.006, t + 0.071);
-      g.gain.linearRampToValueAtTime(0, t + 0.096);
-      o.connect(g).connect(sfxGain); o.start(t); o.stop(t + 0.096);
-    },
     lose: () => { const t = ac.currentTime; [392, 349, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, t + i * 0.2)); },
   };
   let callOn = true;
-  function play(n) { if (!sfxOn || n === 'call' && !callOn || !ensure()) return; try { SFX[n] && SFX[n](); } catch (e) { /* 忽略 */ } }
+  function play(n) { if (!sfxOn || !ensure()) return; try { SFX[n] && SFX[n](); } catch (e) { /* 忽略 */ } }
 
   // ---------- 分场景音乐：全部程序合成（WebAudio 振荡器 + 噪声），无音频文件 ----------
   // 每套曲子 = 速度 + 调式 + 和弦进行 + 音色 + 鼓组；按「段落表」轮换 A/B/C 变奏；切场景时交叉淡入淡出
@@ -367,8 +358,8 @@
       voM = j.voices;
       for (const k in voM) {
         const V = voM[k];
-        for (const ev in V.lines) for (const it of V.lines[ev]) if (V.s && it.n > 0) voIdx[it.f] = { s: V.s, it };
-        for (const C of [V.pick, V.court]) if (C?.s && C.voice === V.voice) for (const it of Object.values(C.lines || {})) if (it.n > 0) voIdx[it.f] = { s: C.s, it };
+        for (const ev in V.lines) for (const it of V.lines[ev]) if (V.s && it.n > 0) voIdx[it.f] = { s: V.s, it, voice: V.voice };
+        for (const C of [V.pick, V.court]) if (C?.s && C.voice === V.voice) for (const it of Object.values(C.lines || {})) if (it.n > 0) voIdx[it.f] = { s: C.s, it, voice: V.voice };
       }
       return voM;
     }).catch(() => { voReady = null; return null; });
@@ -439,56 +430,127 @@
     const it = i != null && voM && voM[alias.key]?.lines?.[ev]?.[i];
     return it ? [it] : null;
   }
-  let pickSrc = null, pickReq = 0;
+  let pickSrc = null, pickReq = 0, pickSpoken = null;
+  let askBook = null, askLoad = null;
+  const lastRequestLine = new Map();
   const pickPlaying = () => !!pickSrc && voCur === pickSrc && performance.now() < voBusy;
-  const PICK_LINES = ['pickComing', 'roll', 'pop', 'open', 'corner', 'seal'];
+  const PICK_LINES = ['call', 'pickComing', 'roll', 'pop', 'open', 'corner', 'seal', 'cut'];
+  function requestBook() {
+    if (!askLoad) askLoad = voRetry(async () => {
+      const r = await fetch('vo/requests/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
+      if (!r.ok) throw new Error('Request voices');
+      const book = await r.json();
+      if (!book?.shared?.call?.length) throw new Error('Request voice lines');
+      for (const [f, it] of Object.entries(book.clips || {})) voIdx[f] = { s: it.s, it, voice: it.voice };
+      askBook = book;
+    }).catch(() => { askLoad = null; });
+    return askLoad;
+  }
   function pickLine(key, kind) {
     const V = voM?.[key];
     return [V?.court?.lines?.[kind], V?.pick?.lines?.[kind]].find(it => it && voIdx[it.f]?.it === it);
+  }
+  function requestRole(key) {
+    const a = PH.game?.ARCH?.[key], type = a && PH.PT?.of(a)?.id;
+    if (['sniper','threeD','stretch','creator'].includes(type)) return 'shooter';
+    if (['playmaker','pointC'].includes(type)) return 'creator';
+    if (['post','rim','glass','lob'].includes(type)) return 'big';
+    return 'runner';
+  }
+  function requestPool(key, kind, ctx) {
+    const star = askBook?.stars?.[key], role = askBook?.roles?.[requestRole(key)], common = askBook?.shared;
+    const request = kind === 'call' || kind === 'open' || kind === 'corner' || kind === 'seal';
+    const situation = request && (kind !== 'call' || ctx?.open || ctx?.spot === 'elbow' || ctx?.spot === 'high') ? ctx?.spot : null;
+    const action = kind === 'call' && ctx?.open ? (situation === 'corner' || situation === 'seal' ? situation : 'open') : kind;
+    const line = k => k && pickLine(key, k)?.f;
+    // 优先真正合适的球星句；没有合适的跑位梗时，报本人的动作或用本人的中性要球句。
+    const exact = [situation && star?.[situation], star?.[action], star?.[kind]];
+    if (request) {
+      if (kind === 'call') exact.push(star?.call, line(action));
+      else exact.push([line(action), ...(star?.call || [])].filter(Boolean));
+    } else exact.push(line(kind));
+    const first = lists => {
+      for (const list of lists) {
+        const ids = (Array.isArray(list) ? list : list ? [list] : []).filter(id => voIdx[id]);
+        if (ids.length) return ids;
+      }
+      return [];
+    };
+    const contextual = [role?.[action], common?.[action]];
+    const shared = first(contextual).length ? contextual : [role?.[kind], common?.[kind], common?.call];
+    const voice = voM?.[key]?.voice;
+    const sameVoice = voice ? first(shared.map(list => list?.filter(id => voIdx[id]?.voice === voice))) : [];
+    return [first(exact), sameVoice.length ? sameVoice : first(shared)];
   }
   function warmPickVoices(keys) {
     const run = () => {
       if (!voM || !callOn || !sfxOn || !voOn || !ensure()) return;
       const files = new Set();
-      for (const k of keys) for (const kind of PICK_LINES) {
-        const it = pickLine(k, kind); if (it) files.add(it.f);
+      const add = list => { for (const f of list || []) if (voIdx[f]) files.add(f); };
+      for (const k of new Set(keys)) {
+        for (const kind of PICK_LINES) { const it = pickLine(k, kind); if (it) files.add(it.f); }
+        for (const list of Object.values(askBook?.stars?.[k] || {})) add(list);
+        for (const list of Object.values(askBook?.roles?.[requestRole(k)] || {})) add(list);
       }
+      for (const list of Object.values(askBook?.shared || {})) add(list);
       return Promise.all(Array.from(files, voBuf));
     };
-    return voManifest().then(run);
+    return Promise.all([voManifest(), requestBook()]).then(run);
   }
   function stopPickVoice() {
     pickReq++;
-    const src = pickSrc; pickSrc = null;
+    const src = pickSrc; pickSrc = null; pickSpoken = null;
     if (!src) return;
-    if (voCur === src) { voCur = null; voBusy = 0; voSeq++; }
+    if (voCur === src) { voCur = null; voBusy = 0; voSeq++; sfxDuckTo(1); }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
-  function pickVoice(key, kind, stillValid) {
-    if (typeof stillValid !== 'function') return false;
+  function pickVoice(key, kind, stillValid, ctx) {
+    if (typeof stillValid !== 'function' || !PICK_LINES.includes(kind) || !callOn || !sfxOn ||
+        !voOn || MIX.vo <= 0 || MIX.master <= 0 || pauseOn || !stillValid() || !ensure()) return false;
+    const handoff = pickSpoken?.key === key && pickSpoken.kind === 'pickComing' && (kind === 'pop' || kind === 'roll');
+    const manual = kind === 'call' && pickSpoken?.kind !== 'call';
+    const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut'].includes(pickSpoken?.kind);
+    if (pickPlaying() && !handoff && !manual && !screen) return false;
     const req = ++pickReq;
-    const it = pickLine(key, kind);
-    const here = () => req === pickReq && callOn && sfxOn && MIX.master > 0 && !pauseOn && stillValid();
-    const available = () => here() && voOn && MIX.vo > 0 && !(voLocked && performance.now() < voBusy);
-    if (!it) return pickPlaying();   // 别用下一声通用提示打断正在说的短句。
-    if (!available() || !ensure()) return false;
-    let done = false, timer;
-    const finish = () => { done = true; clearTimeout(timer); };
-    const fallback = () => { if (!done) { finish(); if (here() && !pickPlaying()) play('call'); } };
-    timer = setTimeout(fallback, 180);
-    voBuf(it.f).then((buf) => {
-      if (done) return;
-      if (!here()) { finish(); return; }
-      if (!buf || !available() || ac.state && ac.state !== 'running') { fallback(); return; }
+    const here = () => req === pickReq && callOn && sfxOn && voOn && MIX.vo > 0 && MIX.master > 0 &&
+      !pauseOn && !(voLocked && performance.now() < voBusy) && stillValid();
+    if (!here()) return false;
+    const playLine = (f, buf) => {
+      if (!buf || !here() || ac.state && ac.state !== 'running') return false;
       const previous = voCur;
-      const src = ac.createBufferSource(); src.buffer = buf; src.connect(voGain);
+      const src = ac.createBufferSource(), level = ac.createGain(); src.buffer = buf;
+      level.gain.value = 1.5; src.connect(level).connect(voGain);
       src.onended = () => { if (pickSrc === src) pickSrc = null; if (voCur === src) { voCur = null; voBusy = 0; } };
-      src.start(); finish();
+      src.start();
+      pickSpoken = { key, kind };
+      lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = false; voBusy = performance.now() + buf.duration * 1000;
+      sfxDuckTo(0.65, 0, buf.duration);
       if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; }
       if (previous) { try { previous.stop(); } catch (e) { /* 已停 */ } }
-    }).catch(fallback);
+      return true;
+    };
+    const speak = async () => {
+      if (!voM || !askBook) await Promise.all([voManifest(), requestBook()]);
+      if (!here()) return;
+      const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
+      const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
+      const primary = next(own.length ? own : shared);
+      if (!primary) return;
+      const backup = shared.find(f => f !== primary);
+      if (!backup) { playLine(primary, await voBuf(primary)); return; }
+      // 已预热的专属句先说；第一次进场网络慢时，用同一场景的短句及时应答。过了窗口就不再补喊。
+      let timer, started = false;
+      const backupReady = voBuf(backup);
+      const fallback = async () => { const buf = await backupReady; if (!started) started = playLine(backup, buf); };
+      timer = setTimeout(fallback, 350);
+      try {
+        const buf = await voBuf(primary);
+        if (!started) { started = playLine(primary, buf); if (!started && here()) await fallback(); }
+      } finally { clearTimeout(timer); }
+    };
+    speak().catch(() => {});
     return true;
   }
   function vo(key, ev, mode, onStart) {

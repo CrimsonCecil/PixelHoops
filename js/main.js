@@ -1024,7 +1024,7 @@
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
     for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
+    hintKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
@@ -1275,13 +1275,13 @@
     scoreboardName(0, (opts.mode === '2p' ? '玩家 1 · ' : '你 · ') + p[0].arch.name);
     scoreboardName(1, (kg ? '第 ' + (KR.stage + 1) + ' 关 · ' : opts.mode === '2p' ? '玩家 2 · ' : '电脑 · ') + p[1].arch.name);
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = ''; pcards();
+    hintKey = ''; cardId = -1; lastClock = null; pcards();
   }
   function resetPassHold() {
     if (screen === 'play5') PH.T5.T.passRange = PH.T5.T.yPass = null;
     else if (G.mode === 't3') {
       const s = PH.T3.T.k3?.[localSlot];
-      if (s) s.range = s.yPass = null;
+      if (s) s.range = s.yPass = s.aimHold = s.aimTrail = null;
     }
   }
   function setPause(on) {
@@ -2147,7 +2147,7 @@
   const floatsEl = $('floats'), fpool = [];
   for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.style.display = 'none'; floatsEl.appendChild(d); fpool.push(d); }
   const cues = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'cue'; d.style.display = 'none'; floatsEl.appendChild(d); return d; });
-  let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = '', cardId = -1, frameN = 0, lastTB = '';
+  let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = null, cardId = -1, frameN = 0, lastTB = '';
   function who(id) { return G.mode === '2p' ? '玩家 ' + (id + 1) : G.players[id].ctrl === 'cpu' ? (G.players[id].dummy ? '假人' : '电脑') : '你'; }
   function drillBar(D, S) {
     let h = '<span>' + D.name + ' · 第 <b>' + S.n + '</b> 次';
@@ -2281,8 +2281,8 @@
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
-    const c = t3 && ft ? '罚球 ' + ft.index + '/' + ft.total : !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
-    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('ft-count', !!(t3 && ft)); $('clock').classList.toggle('low', !ft && CFG.shotClock > 0 && G.shotClock <= 5); }
+    const c = t3 && ft ? '' : !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
+    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('low', !ft && CFG.shotClock > 0 && G.shotClock <= 5); }
     const timed = G.glen > 0 && !train;
     show('game-clock', timed);
     if (timed) {
@@ -3232,18 +3232,28 @@
   }
   let heardTeam = '';
   function playTeamAsk() {
-    if (screen !== 'play' || G.mode !== 't3' || G.phase === 'check' || G.intro) { heardTeam = ''; return; }
-    if (paused) return;
-    const ask = PH.T3.teamAskFor(G, localSlot);
+    const five = screen === 'play5' && G.mode === 't5';
+    if (!five && (screen !== 'play' || G.mode !== 't3') || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on) { heardTeam = ''; return; }
+    const current = () => five ? PH.T5.teamAskFor() : PH.T3.teamAskFor(G, localSlot, true);
+    const ask = current();
     if (!ask) return;
-    const id = ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
+    const id = G.mode + ':' + ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
     if (id === heardTeam) return;
     heardTeam = id;
+    if (paused) return;
     const valid = () => {
-      const c = !paused && screen === 'play' && PH.T3.teamAskFor(G, localSlot);
+      const c = !paused && !PH.tapeView?.open && !G.replay && !G.intro &&
+        (five ? screen === 'play5' && !PH.render5?.rpl?.on : screen === 'play' && G.mode === 't3') && current();
       return c?.at === ask.at && c.from === ask.from && c.to === ask.to && c.kind === ask.kind;
     };
-    if (!PH.audio.pickVoice(G.players[ask.from].arch.key, ask.kind, valid)) PH.audio.play('call');
+    const p = G.players[ask.from];
+    if (!p) return;
+    const d = PH.game.distHoop(p), three = PH.game.isThree(p.x, p.y) && d < 9.5;
+    const open = G.players.every(q => q.off || q.tm === p.tm || Math.hypot(p.x - q.x, p.y - q.y) >= 1.8);
+    const x = Math.abs(p.x), elbow = x >= 1.4 && x <= 3.5 && p.y >= 6.8 && p.y <= 8.4;
+    const spot = three ? (p.y >= 11.01 ? 'corner' : 'arc') : elbow ? 'elbow' :
+      x <= 2.7 && p.y >= 5.6 && p.y <= 8.4 ? 'high' : d < 3.2 && open ? 'seal' : null;
+    PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot });
   }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
