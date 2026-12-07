@@ -1,4 +1,4 @@
-"""Rebuild the checked-in call sprite from PixelHoops recordings; FFmpeg 24 kHz/40 kbps.
+"""Rebuild the checked-in court voices from PixelHoops recordings; FFmpeg 24 kHz/40 kbps.
 
 The Nash/George review takes are preserved byte-for-byte at the start of the
 checked-in sprite. No speech service or credentials are used by this build.
@@ -47,8 +47,8 @@ def cut(wave, left, right):
     return wave
 
 
-def encode(parts):
-    wave = array("h", [0])*round(RATE*.015)
+def encode(parts, lead=.015):
+    wave = array("h", [0])*round(RATE*lead)
     for i, part in enumerate(parts):
         if i:
             wave.extend(array("h", [0])*round(RATE*.085))
@@ -118,16 +118,28 @@ MOMENTS = {
     "durant-clear-ball": ("拉到外线。", [("durant_court_pop", .23, None)]),
     "lebron-screen-warn": ("掩护！", [("lebron_court_screen", 0, .569)]),
     "goodwin-box-call": ("我卡好位！", [("goodwin_make_1", 0, .76)]),
+    "bam-contest-stop": ("我守住了！", [("bam_stop_2", 0, 1.10)]),
+    "giannis-contest-stop": ("我守住了！", [("giannis_stop_0", 0, .96)]),
+    "pgeorge-contest-stop": ("你这球别播。", [("pgeorge_stop_0", 1.59, None)]),
+    "sionjames-body-hold": ("我顶住了！", [("sionjames_clutch_2", 0, 1.40)]),
+    "luka-body-hold": ("我站住了！", [("luka_stop_1", .25, 1.12)]),
+    "camara-body-hold": ("你撞不开我。", [("camara_taunt_1", 0, 1.19)]),
+    "randle-body-hold": ("我守这一步！", [("randle_stop_0", 0, 1.04)]),
+    "lebron-body-hold": ("这条路我封了！", [("lebron_stop_0", 1.04, None)]),
+    "lebron-body-drive": ("你拦不住！", [("lebron_dunk_1", 1.43, None)]),
+    "pjw-body-drive": ("撞开你了！", [("pjw_dunk_0", 1.50, None)]),
+    "castle-body-drive": ("我冲进来！", [("castle_make_0", 0, 1.17)]),
+    "preed-body-drive": ("我挤进来！", [("preed_make_0", 0, 1.28)]),
 }
 
 
-def bake(key, take, srcs, voices):
+def bake(key, take, srcs, voices, lead=.015):
     parts = []
     for src, start, end in take:
         file, off, count = srcs[src]
         raw = file.read_bytes() if isinstance(file, Path) else file
         parts.append(cut(pcm(raw[120*off:120*(off+count)]), start, end))
-    encoded = encode(parts)
+    encoded = encode(parts, lead)
     assert encoded and len(encoded)%120 == 0
     casts = {voices[src] for src, _, _ in take}
     if len(casts) != 1:
@@ -145,10 +157,32 @@ def build_moments(srcs, voices):
     return clips
 
 
+def build_outcomes(srcs, voices):
+    edits = json.loads((HERE/"outcome-edits.json").read_bytes())
+    sprite = bytearray()
+    clips, packs = {}, {}
+    for voice, events in edits.items():
+        if events.keys() != {"contestStop", "bodyHold", "bodyDrive", "miss"}:
+            raise ValueError(f"{voice}: incomplete outcome pack")
+        pack = packs[voice] = {}
+        for event, (source, left, right, caption) in events.items():
+            f = f"base-{voice}-{event.lower()}.mp3"
+            # Leave room for the Web Audio start offset so the first consonant survives.
+            encoded, cast = bake(f, [(source, left, right)], srcs, voices, lead=.080)
+            if cast != voice:
+                raise ValueError(f"{f}: wrong cast {cast}")
+            clips[f] = dict(o=len(sprite)//120, n=len(encoded)//120, t=caption, voice=voice)
+            pack[event] = [f]
+            sprite.extend(encoded)
+    path = f"requests/outcomes-{hashlib.sha256(sprite).hexdigest()[:16]}.mp3"
+    (VO/path).write_bytes(sprite)
+    return {f: dict(s=path, **row) for f, row in clips.items()}, packs
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review", type=Path, help="original Gemini audition folder (only needed to reimport sources)")
-    parser.add_argument("--moments-only", action="store_true", help="only regenerate standalone court calls")
+    parser.add_argument("--moments-only", action="store_true", help="only regenerate court calls and outcome packs")
     args = parser.parse_args()
     manifest = json.loads((VO/"manifest.json").read_bytes())
     srcs = {}
@@ -164,10 +198,13 @@ def main():
     # Mastered replacements are served as-is, without repacking the other players' audio.
     retakes = {f: row for f, row in catalog["clips"].items() if row["s"].startswith("requests/takes/")}
     retakes.update(build_moments(srcs, voices))
+    outcomes, catalog["outcomes"] = build_outcomes(srcs, voices)
     if args.moments_only:
+        catalog["clips"] = {f: row for f, row in catalog["clips"].items() if not row["s"].startswith("requests/outcomes-")}
         catalog["clips"].update(retakes)
+        catalog["clips"].update(outcomes)
         catfile.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
-        print(len(MOMENTS), "standalone calls")
+        print(len(MOMENTS), "standalone calls,", len(outcomes), "base outcome lines")
         return
     if args.review:
         approved = {r["mp3"]: r for r in json.loads((args.review/"样音清单.json").read_bytes())}
@@ -198,6 +235,7 @@ def main():
     (HERE/out).write_bytes(sprite)
     catalog["clips"] = {k+".mp3": dict(s="requests/"+out, **it) for k,it in info.items()}
     catalog["clips"].update(retakes)
+    catalog["clips"].update(outcomes)
     catfile.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(out, len(sprite), "bytes,", len(info), "clips")
 
