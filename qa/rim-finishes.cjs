@@ -12,6 +12,7 @@ for (const n of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k
   vm.runInContext(src, ctx, { filename: n + '.js' });
 }
 const { game: GM, T3, render: R, finQA: Q } = ctx.PH, G = GM.G, H = R.HOOP, dt = 1 / 60;
+const cfg = process.argv[2] && JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const slots = (key) => ['fox', 'rip', 'turner', 'lamelo', key, 'jjj'].map((arch, i) => ({ arch, role: i === 4 ? 'human' : 'cpu' }));
 const v0 = () => GM.t5.zeroInp();
 function setup(key) {
@@ -93,8 +94,42 @@ for (const side of [-1, 1]) {
   assert.equal(p.action.v, 'reverse', '真正走反篮路线仍保留');
   for (let i = 0; i < 90 && !G.lastShot; i++) { G.time += dt; Q.updatePlayer(p, { ...v0(), a1: true }, dt); }
   assert(G.lastShot?.who === p.id && p.x * side < H.x * side, '真反篮从篮筐另一侧出手');
+  const delta = Math.atan2(H.y - p.y, H.x - p.x) - p.face - p.pose.yaw;
+  assert(Math.abs(Math.atan2(Math.sin(delta), Math.cos(delta))) > Math.PI / 5, '绕到另一侧仍有明显的反手转肩');
 }
 console.log('PASS: 左右底线正常上篮朝筐、换手不借用反手姿势；真反篮仍可触发。');
+
+function sameSideReverse(side, stalled) {
+  const p = setup('herro');
+  p.ctrl = 'cpu';
+  // 15:08 录像的希罗：右底线收球前约 (4.871,12.691)，面朝篮筐。
+  Object.assign(p, { x: side * (stalled ? 1.8 : 4.871), y: H.y + (stalled ? -0.32 : 0.266),
+    vx: -side * (stalled ? 4 : 0.088), vy: stalled ? 0.5 : -0.078, speed: stalled ? 4.03 : 0.12 });
+  p.face = Math.atan2(H.y - p.y, H.x - p.x);
+  Object.assign(G.ball, { x: p.x - side * 0.438, y: p.y - 0.33, z: 0.315 });
+  GM.seed(23);
+  assert(GM._dbg.startFinish(p, v0(), 'lay') && p.action.v === 'reverse', '从底线进入反篮分支');
+  const a = p.action;
+  let sameSideT = 0, maxError = 0, errorAtRelease = 0;
+  for (let i = 0; i < 105 && !a.released; i++) {
+    if (stalled && !a.inSteps) p.vx = p.vy = 0; // 仍在篮筐同侧就被挤停
+    G.time += dt; Q.updatePlayer(p, v0(), dt);
+    if (!a.inSteps && p.z > 0) {
+      const angle = Math.atan2(H.y - p.y, H.x - p.x) - p.face - p.pose.yaw;
+      const error = Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle)));
+      if ((p.x - H.x) * side > 0.35) { sameSideT++; maxError = Math.max(maxError, error); }
+      if (a.released) errorAtRelease = error;
+    }
+  }
+  assert(a.released && G.ball.state === 'shot' && sameSideT > 4 && (p.x - H.x) * side > 0.35, '在篮筐同侧完成空中出手');
+  assert(maxError < 0.85 && errorAtRelease < 0.65, '同侧没有绕过篮筐，不应转身背筐出手：' + Math.round(errorAtRelease * 180 / Math.PI) + '°');
+}
+for (const tune of cfg ? [{}, cfg] : [{}]) {
+  ctx.PH.TUNE.load(tune);
+  for (const side of [-1, 1]) { sameSideReverse(side, false); sameSideReverse(side, true); }
+}
+ctx.PH.TUNE.load({});
+console.log('PASS: 希罗录像站位及镜像，空中受阻和远底线同侧都面筐出手。');
 
 for (const side of [-1, 1]) {
   const p = setup('kuminga');
