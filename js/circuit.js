@@ -118,9 +118,14 @@
   const validCrew = (x) => count(x) && x < LEGACY.length;
   const validRecord = (r) => r && count(r.stage) && r.stage < stages.length && typeof r.win === 'boolean' &&
     Array.isArray(r.score) && r.score.length === 2 && r.score.every(count);
+  const TOTAL_FIELDS = ['pts', 'reb', 'oreb', 'ast', 'fg', 'fga', 'tp', 'tpa', 'ftm', 'fta', 'stl', 'blk', 'tov', 'pf', 'alley', 'alleyFga'];
+  const emptyTotals = () => ({ games: 0, stats: {} });
+  const gamesPlayed = (r) => r.stage + r.losses.reduce((a, b) => a + b, 0);
+  const validStatLine = (p) => !!p && typeof p === 'object' && TOTAL_FIELDS.every(k => p[k] == null || count(p[k]));
+  const sumStats = (rows) => Object.fromEntries(TOTAL_FIELDS.map(k => [k, rows.reduce((n, p) => n + (p[k] ?? 0), 0)]));
   const fresh = (best = null, titles = 0, revision = 0) => ({ version: 2, revision, stage: 0, started: false,
     level: null, picks: ROLES.map(() => null), packs: ROLES.map(() => null), rivals: null, legacy: null,
-    records: [], losses: stages.map(() => 0), last: null, best, titles });
+    records: [], losses: stages.map(() => 0), last: null, best, titles, teamTotals: emptyTotals() });
   function validProgress(r) {
     return r && (r.revision == null || count(r.revision)) && count(r.stage) && r.stage <= stages.length && typeof r.started === 'boolean' &&
       Array.isArray(r.records) && r.records.length === r.stage && r.records.every((v, i) => validRecord(v) && v.win && v.stage === i) &&
@@ -131,6 +136,15 @@
   const complete = (r) => nextSeat(r) === -1;
   const coins = (r) => r.packs.filter((p) => !p).length * Number(r.legacy == null);
   const unique = (a) => new Set(a).size === a.length;
+  function restoreTotals(r) {
+    const tracked = (t) => r.started && count(t?.games) && t.games > 0 && t.games <= gamesPlayed(r);
+    const t = r.teamTotals;
+    if (tracked(t) && validStatLine(t.stats)) return { games: t.games, stats: sumStats([t.stats]) };
+    // 把预览版的同队球员小计合并成球队数据；更老的存档仅保留赛程和战绩。
+    const preview = r.playerTotals, rows = r.picks.map(k => preview?.players?.[k]);
+    if (tracked(preview) && rows.every(validStatLine)) return { games: preview.games, stats: sumStats(rows) };
+    return emptyTotals();
+  }
   function restore(r) {
     if (!validProgress(r)) return null;
     if (r.version === 1) {
@@ -171,6 +185,8 @@
     let saved = null;
     try { saved = JSON.parse(raw); } catch (err) { /* 损坏的旧档不挡住开赛。 */ }
     run = restore(saved) || fresh();
+    run.teamTotals = restoreTotals(run);
+    delete run.playerTotals;
     return true;
   }
   sync();
@@ -212,7 +228,14 @@
     return { mode: 't3', slots: run.picks.concat(matchRivals(run, run.stage)).map((arch, i) => ({ arch, role: i === local ? 'human' : 'cpu' })),
       clock: RULES.clock, target: RULES.target, diff: s.diff, court: s.court };
   }
-  function finish(winner, score) {
+  function addTotals(stats) {
+    // 本届固定前三个席位为我方。直接合计原始计数，命中率用合计命中除以合计出手。
+    const rows = Array.isArray(stats) ? stats.slice(0, SLOTS) : [];
+    if (rows.length !== SLOTS || !run.picks.every((_, i) => validStatLine(rows[i]))) return;
+    const t = run.teamTotals;
+    run.teamTotals = { games: t.games + 1, stats: sumStats([t.stats, ...rows]) };
+  }
+  function finish(winner, score, stats) {
     if (!pending || ![0, 1].includes(winner) || !Array.isArray(score) || score.length !== 2 ||
         !score.every(count) || score[winner] < RULES.target || score[winner] - score[1 - winner] < RULES.lead) return null;
     sync();
@@ -227,7 +250,8 @@
         if (!run.best || losses < run.best.losses) run.best = { ...team(run), losses };
       }
     } else run.losses[i]++;
+    addTotals(stats);
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish };
+  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish, gamesPlayed };
 })();
