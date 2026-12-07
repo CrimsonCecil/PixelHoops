@@ -2,8 +2,10 @@
 const assert = require('node:assert/strict');
 const { load } = require('./replay-record.cjs');
 const dt = 1 / 60;
-function scene(human = 0) {
-  const PH = load(null, () => 0.42), { game, T5 } = PH, { G } = game;
+const tune = process.argv[2] && JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+function scene(human = 0, random = 0.42) {
+  const PH = load(null, () => random), { game, T5 } = PH, { G } = game;
+  if (tune) PH.TUNE.load(tune);
   const warm = [];
   PH.audio = { play() {}, voPreload() {}, warmPickVoices(keys) { warm.push(keys); } };
   T5.start({ home: 'GSW', away: 'LAL', human });
@@ -54,6 +56,78 @@ for (const stay of [false, true]) {
   for (let i = 0; i < 270 && ask()?.kind !== (stay ? 'pop' : 'roll'); i++) tick();
   assert.equal(ask()?.kind, stay ? 'pop' : 'roll', '真实掩护结束时按住外弹，松开顺下');
 }
+for (const arrives of [true, false]) {
+  const { T, h, pad, tick, ask } = scene();
+  h.x = 0;
+  pad.LB = true; tick(); tick(); pad.LB = false;
+  const P = T.pick, d = T.tm[1].on.find(q => q.mark === h);
+  assert.equal(ask()?.kind, 'pickComing');
+  Object.assign(d, { x: 0, y: 6.6, vx: 0, vy: 0 });
+  if (arrives) Object.assign(P.s, { x: P.side * .72, y: 6.65, vx: 0, vy: 0, speed: 0 });
+  else P.t0 = T.time - 3;
+  const cues = new Set();
+  for (let i = 0; i < 44; i++) {
+    tick();
+    const c = ask();
+    if (c?.kind === 'screenReady') { assert.equal(P.ph, 'set'); cues.add(c); }
+  }
+  assert.equal(P.ph, 'set');
+  assert.equal(cues.size, +arrives, '5V5 只在实际站稳时报一次，跑位超时不喊');
+}
+for (const blocked of [false, true]) {
+  const { T, G, h, s, others: [m], tick, ask } = scene(0, 0.18);
+  Object.assign(s, { x: 6.5, y: 2.7 });
+  Object.assign(m, { x: 4.4, y: 8.2 });
+  for (const p of T.tm[0].on) p.f5.cutNext = p === m ? 0 : Infinity;
+  const d = T.tm[1].on[0], cues = new Set();
+  let ran = false;
+  for (let i = 0; i < 42; i++) {
+    if (blocked) Object.assign(d, { x: (h.x + m.x) / 2, y: (h.y + m.y) / 2, vx: 0, vy: 0 });
+    tick();
+    if (ask()?.kind === 'cut') { assert.equal(ask().from, m.id); assert(m.f5.cut); cues.add(ask()); }
+    ran ||= !!m.f5.cut && m.speed > 1.2;
+  }
+  assert(ran, '电脑实际执行了空切');
+  assert.equal(cues.size, blocked ? 0 : 1, '只报线路畅通的空切，每次切入至多一句');
+  assert.equal(G.ball.holder, h.id, '空切喊话不替玩家传球');
+}
+function defend() {
+  const sc = scene(), { T, G, T5, h: me } = sc, [d, o] = T.tm.map(tm => tm.on), carrier = o[1];
+  Object.assign(G, { off: 1 });
+  T.off = 1;
+  d.forEach((p, i) => { p.hasBall = false; p.mark = o[i]; });
+  o.forEach(p => { p.f5.cutNext = Infinity; });
+  Object.assign(carrier, { x: 0, y: 5.5, hasBall: true }); carrier.f5.dec = T.time + 30;
+  Object.assign(G.ball, { state: 'held', holder: carrier.id, x: carrier.x, y: carrier.y });
+  T5.setCtl(me);
+  return { ...sc, me, d, o };
+}
+{
+  const { T, G, T5, me, d, o, pad, tick } = defend(), mate = d[3];
+  Object.assign(me, { x: 5.25, y: 7.7 });
+  Object.assign(o[3], { x: 5.1, y: 8.1 });
+  pad.A = true;
+  for (let i = 0; i < 34 && !T.defCall; i++) tick();
+  const cue = T5.defCallFor();
+  assert.equal(me.mark, o[3]); assert.equal(mate.mark, o[1]);
+  assert.equal(cue?.kind, 'switch'); assert.equal(cue.from, mate.id, '对位交换后由接手的队友报换防');
+  assert.equal(T5.teamAskFor(), null, '防守口令不进进攻要球入口');
+  T.time += 1; assert.equal(T5.defCallFor(), null);
+  T.time = cue.at; G.off = 0; assert.equal(T5.defCallFor(), null, '换到进攻方不补播');
+}
+for (const caseName of ['near', 'far', 'cancelled']) {
+  const { T, T5, me, d, o, tick } = defend();
+  const [du, , ds] = d, [u, , s] = o;
+  Object.assign(du, { x: 0, y: 6 }); Object.assign(ds, { x: 1, y: 6.5 });
+  if (caseName === 'far') Object.assign(me, { x: 7.3, y: 12.4 });
+  else Object.assign(me, { x: 0, y: 7 });
+  T.swQ = [{ du, ds, s, u, off: 1, at: T.time + dt * 2.5 }];
+  if (caseName === 'cancelled') du.mark = o[3];
+  tick(); assert.equal(T5.defCallFor(), null, '只排队还未交接不能喊');
+  tick(); tick();
+  assert.equal(T5.defCallFor()?.kind ?? null, caseName === 'near' ? 'switch' : null);
+  if (caseName !== 'cancelled') { assert.equal(du.mark, s); assert.equal(ds.mark, u); }
+}
 {
   const { T5, T, G, s, h, pad, tick, ask } = scene();
   T5.setCtl(s); pad.A = true; tick(); const c = ask();
@@ -72,4 +146,4 @@ for (const human of [-1, 1]) {
   assert.equal(ask(), null, '观赛或对方进攻时不泄露喊话');
   assert.equal(warm.length, human < 0 ? 0 : 1);
 }
-console.log('PASS 5V5: real weak-side, corner and post windows; screen, roll/pop, manual call, team and possession guards.');
+console.log('PASS 5V5: real weak-side, corner, post and cut windows; planted screen, roll/pop and committed defensive switches.');

@@ -3,6 +3,7 @@
   const PH = window.PH, GM = PH.game, G = GM.G, A = GM.t5;
   const T = { on: false };
   const CALL_LIFE = 0.9, CLEAR_ACK = 0.38;
+  const DEF_CALL_RANGE = 5, DEF_CALL_CD = 2.4;
   const arc = GM.isThree, hoop = A.HOOP;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const teams = (tm) => G.players.filter((p) => p.tm === tm);
@@ -59,6 +60,7 @@
     }
     T.marks = new Map(def.map((p, i) => [p, off[order[i]]]));
     T.defTeam = 1 - G.off;
+    G.defCall = null;
     T.cover = null;
     T.show = null;
     T.screenMarks = new Map();  // 挡拆换防保留到这个球权结束，开球的原始对位仍单独保存
@@ -80,6 +82,7 @@
     T.swap = { a, b, h: holder() };
     T.switchAt = G.time + 0.85;
     restoreMarks();
+    defCall(b, a);
   }
   const available = (p) => p.ctrl === 'cpu' && !p.off && !p.action && !p.stun && p.z < 0.1;
   function threat(p) {
@@ -110,6 +113,7 @@
           if (swap) {
             T.screenMarks.set(d, P.s); T.screenMarks.set(big, h); T.switchAt = G.time + 0.85;
             P.switched = true; restoreMarks();
+            defCall(big, d);
           }
           P.showed = true;
           T.show = { h, d: big, original: d, swap, until: G.time + 0.3 + 0.4 * big.tendency.help };
@@ -212,7 +216,7 @@
   function freeThrowStart(p) {
     clearPick(); clearDishes();
     T.pass = T.passQueue = T.request = T.lastPass = T.missedPass = T.handoff = T.giveGo = T.shootCall = T.dbl = T.manualRoll = T.board = T.cover = T.show = T.orgSee = T.shotBy = null;
-    G.teamAsk = G.poss = G.clearOk = G.clearPing = null;
+    G.teamAsk = G.defCall = G.poss = G.clearOk = G.clearPing = null;
     if (T.control?.tm === p.tm) takeControl(p);
   }
   function freeThrowEnd(p, winner) {
@@ -317,7 +321,7 @@
     check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
-  function stop() { if (T.on) { clearPick(); clearDishes(); G.teamAsk = null; T.on = false; T.pass = T.control = null; A.end(); } }
+  function stop() { if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
   function go(p, tx, ty, sprint, contactRun) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), o = A.zeroInp();
     if (d > 0.14) {
@@ -951,7 +955,7 @@
     if (q.cutSeen !== q.cutUntil) { q.cutSeen = q.cutUntil; q.cutFeed = A.rnd() < K.t3oCutV * clamp(0.6 + 2.8 * (0.5 * h.tendency.pass + 0.5 * h.tendency.vision - 0.5), 0.2, 1); }
     return q.cutFeed;
   }
-  const pickCall = kind => kind === 'pickComing' || kind === 'roll' || kind === 'pop';
+  const pickCall = kind => kind === 'pickComing' || kind === 'screenReady' || kind === 'roll' || kind === 'pop';
   function teamAsk(kind, from, to) {
     if (kind !== 'call' && !(GM.K.t3oCall > 0) || G.phase !== 'live' || !to?.hasBall || from.tm !== to.tm ||
         G.needClear && kind !== 'call') return;
@@ -972,7 +976,24 @@
       view.ball.state === 'pass' && view.ball.lastTouch === c.to;
     if (!held && !answering) return null;
     const s = view.players[c.from], h = view.players[c.to];
-    return s && h && !s.off && !h.off && !s.hasBall && s.tm === me.tm && h.tm === me.tm ? c : null;
+    if (!s || !h || s.off || h.off || s.hasBall || s.tm !== me.tm || h.tm !== me.tm) return null;
+    return c.kind !== 'screenReady' || s.screen3 && !s.stun && !s.action && !shooting(h) ? c : null;
+  }
+  // 只在两名防守人已经交换对位时发声；临时延误和补位不喊换防。
+  function defCall(from, to) {
+    if (G.phase !== 'live' || G.needClear || !holder() || !from.opp || !to.opp || from.opp === to.opp ||
+        G.time - (G.defCall?.at ?? -9) < DEF_CALL_CD) return;
+    G.defCall = { kind: 'switch', from: from.id, to: to.id, marks: [from.opp.id, to.opp.id], at: G.time };
+  }
+  function defCallFor(view, seat) {
+    const c = view.defCall, me = view.players[seat];
+    if (!c || view.mode !== 't3' || view.phase !== 'live' || view.intro || view.replay || view.needClear ||
+        !me || me.off || me.ctrl === 'cpu' || me.tm === view.off || view.time < c.at || view.time - c.at >= CALL_LIFE ||
+        (view.ball.state !== 'held' && view.ball.state !== 'pass')) return null;
+    const a = view.players[c.from], b = view.players[c.to];
+    if (!a || !b || a.off || b.off || a.tm !== me.tm || b.tm !== me.tm ||
+        a.opp?.id !== c.marks[0] || b.opp?.id !== c.marks[1]) return null;
+    return me === a || me === b || Math.min(dist(me, a), dist(me, b)) < DEF_CALL_RANGE ? c : null;
   }
   function clearCueFor(view) {
     if (view.mode !== 't3' || view.phase !== 'live' || view.intro || view.replay ||
@@ -1372,7 +1393,10 @@
           if (stretch) releasePick(P, true); else clearPick();
           return;
         }
-        if (dist(s, read ? read.spot : pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); P.planted = { x: s.x, y: s.y }; }
+        if (dist(s, read ? read.spot : pickSpot(P)) < 0.36) {
+          P.phase = 'set'; P.at = G.time; plant(s); P.planted = { x: s.x, y: s.y };
+          if (!P.offball) teamAsk('screenReady', s, h);
+        }
         else if (G.time - P.at > 1.7) clearPick();
       } else if (P.phase === 'set') {
         if (!leftScreen) screenHit(P, h);
@@ -2358,5 +2382,5 @@
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
-  PH.T3 = { T, badges, start, stop, tick, holder, switchDefense, matchup, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
+  PH.T3 = { T, badges, start, stop, tick, holder, switchDefense, matchup, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
 })();

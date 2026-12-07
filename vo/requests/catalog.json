@@ -202,6 +202,55 @@
       "n": 46,
       "t": "球先给我！",
       "voice": "algieba"
+    },
+    "bam-switch.mp3": {
+      "s": "requests/takes/bam-switch-44c1b209b7276298.mp3",
+      "o": 0,
+      "n": 62,
+      "t": "换防到位！",
+      "voice": "enceladus"
+    },
+    "achiuwa-switch.mp3": {
+      "s": "requests/takes/achiuwa-switch-7203cbce69b7e5ce.mp3",
+      "o": 0,
+      "n": 41,
+      "t": "换防到位！",
+      "voice": "enceladus"
+    },
+    "jsmith-switch.mp3": {
+      "s": "requests/takes/jsmith-switch-81b0d0e1e9393a7d.mp3",
+      "o": 0,
+      "n": 40,
+      "t": "我换防到位！",
+      "voice": "iapetus"
+    },
+    "jarace-switch.mp3": {
+      "s": "requests/takes/jarace-switch-0739c221aea6c6d7.mp3",
+      "o": 0,
+      "n": 44,
+      "t": "我换防到位！",
+      "voice": "schedar"
+    },
+    "dwade-cut.mp3": {
+      "s": "requests/takes/dwade-cut-ec5af9772c27ff96.mp3",
+      "o": 0,
+      "n": 38,
+      "t": "我切进来！",
+      "voice": "sadaltager"
+    },
+    "tmurphy-cut.mp3": {
+      "s": "requests/takes/tmurphy-cut-b8e5ea403000422f.mp3",
+      "o": 0,
+      "n": 34,
+      "t": "我切进来！",
+      "voice": "orus"
+    },
+    "knueppel-cut.mp3": {
+      "s": "requests/takes/knueppel-cut-7b7788dd28e5e14b.mp3",
+      "o": 0,
+      "n": 37,
+      "t": "我切篮下！",
+      "voice": "achird"
     }
   },
   "shared": {
@@ -250,9 +299,20 @@
       "durant_court_pickComing.mp3",
       "curry_court_pickComing.mp3"
     ],
+    "screenReady": [
+      "durant_court_screen.mp3",
+      "reaves_court_screen.mp3",
+      "curry_court_screen.mp3"
+    ],
     "cut": [
       "pg_cut.mp3",
-      "reaves_court_cut.mp3"
+      "reaves_court_cut.mp3",
+      "knueppel-cut.mp3"
+    ],
+    "switch": [
+      "achiuwa-switch.mp3",
+      "jsmith-switch.mp3",
+      "jarace-switch.mp3"
     ]
   },
   "roles": {
@@ -327,9 +387,47 @@
         "q_flight.mp3",
         "lebron_court_roll.mp3"
       ],
+      "screenReady": [
+        "lebron_court_useScreen.mp3"
+      ],
       "cut": [
         "q_flight.mp3",
         "lebron_court_cut.mp3"
+      ]
+    },
+    "bam": {
+      "switch": [
+        "bam-switch.mp3"
+      ]
+    },
+    "achiuwa": {
+      "switch": [
+        "achiuwa-switch.mp3"
+      ]
+    },
+    "jsmith": {
+      "switch": [
+        "jsmith-switch.mp3"
+      ]
+    },
+    "jarace": {
+      "switch": [
+        "jarace-switch.mp3"
+      ]
+    },
+    "dwade": {
+      "cut": [
+        "dwade-cut.mp3"
+      ]
+    },
+    "tmurphy": {
+      "cut": [
+        "tmurphy-cut.mp3"
+      ]
+    },
+    "knueppel": {
+      "cut": [
+        "knueppel-cut.mp3"
       ]
     },
     "pgeorge": {
@@ -437,6 +535,9 @@
       ],
       "roll": [
         "rodman_court_roll.mp3"
+      ],
+      "screenReady": [
+        "rodman_court_useScreen.mp3"
       ]
     },
     "gobert": {
