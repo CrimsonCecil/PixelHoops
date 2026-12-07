@@ -440,12 +440,13 @@
     return it ? [it] : null;
   }
   let pickSrc = null, pickReq = 0, pickSpoken = null;
-  let askBook = null, askLoad = null;
+  let askBook = null, askLoad = null, outcomeCasts = [];
   const lastRequestLine = new Map();
   const pickPlaying = () => !!pickSrc && voCur === pickSrc && performance.now() < voBusy;
   const CHAT_LINES = ['passReply', 'catchReply', 'clearBall', 'breakRun', 'getBack', 'screenWarn', 'boxCall'];
   const PICK_LINES = ['call', 'pickComing', 'screenReady', 'roll', 'pop', 'open', 'corner', 'seal', 'cut', 'switch', ...CHAT_LINES];
   const OUTCOME_LINES = ['contestStop', 'bodyHold', 'bodyDrive'];
+  const OUTCOME_CAST_ALIAS = { wade: 'dwade' };
   function requestBook() {
     if (!askLoad) askLoad = voRetry(async () => {
       const r = await fetch('vo/requests/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
@@ -453,6 +454,7 @@
       const book = await r.json();
       if (!book?.shared?.call?.length) throw new Error('Request voice lines');
       for (const [f, it] of Object.entries(book.clips || {})) voIdx[f] = { s: it.s, it, voice: it.voice };
+      outcomeCasts = Object.keys(book.outcomes || {}).sort();
       askBook = book;
     }).catch(() => { askLoad = null; });
     return askLoad;
@@ -489,15 +491,28 @@
       return [];
     };
     const contextual = [role?.[action], common?.[action]];
-    const shared = first(contextual).length || kind === 'screenReady' || kind === 'switch' || CHAT_LINES.includes(kind) || OUTCOME_LINES.includes(kind) ?
+    const shared = first(contextual).length || kind === 'screenReady' || kind === 'switch' || CHAT_LINES.includes(kind) ?
       contextual : [role?.[kind], common?.[kind], common?.call];
     const voice = voM?.[key]?.voice;
     const sameVoice = voice ? first(shared.map(list => list?.filter(id => voIdx[id]?.voice === voice))) : [];
     return [first(exact), sameVoice.length ? sameVoice : first(shared)];
   }
+  function outcomeCast(key) {
+    const voice = voM?.[key]?.voice || voM?.[OUTCOME_CAST_ALIAS[key]]?.voice;
+    if (askBook?.outcomes?.[voice]) return voice;
+    if (!outcomeCasts.length) return null;
+    // 暂无个人录音的球员按球员键固定音色，防守、突破和投丢都不会换人。
+    let h = 2166136261;
+    for (const c of key || '') h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+    return outcomeCasts[(h >>> 0) % outcomeCasts.length];
+  }
   function outcomeLines(key, kind) {
-    const [own, shared] = requestPool(key, kind);
-    return (own.length ? own : shared).map(f => {
+    const voice = outcomeCast(key);
+    if (!voice) return [];
+    const sameCast = list => (list || []).filter(f => voIdx[f]?.voice === voice);
+    const own = sameCast(askBook?.stars?.[key]?.[kind]);
+    const base = sameCast(askBook?.outcomes?.[voice]?.[kind]);
+    return (own.length ? own : base).map(f => {
       const it = voIdx[f].it;
       return it.f ? it : { ...it, f, d: it.n * 0.024 };
     });
@@ -507,7 +522,10 @@
     return Promise.all([voManifest(), requestBook()]).then(() => {
       if (!voOn || !sfxOn || !ensure()) return;
       const files = new Set();
-      for (const k of new Set(keys)) for (const e of OUTCOME_LINES) for (const it of outcomeLines(k, e)) files.add(it.f);
+      for (const k of new Set(keys)) for (const e of [...OUTCOME_LINES, 'miss']) {
+        if (e === 'miss' && voLines(k, e)?.length) continue;
+        for (const it of outcomeLines(k, e)) files.add(it.f);
+      }
       return Promise.all(Array.from(files, voBuf));
     });
   }
@@ -518,7 +536,7 @@
       const add = list => { for (const f of list || []) if (voIdx[f]) files.add(f); };
       for (const k of new Set(keys)) {
         for (const kind of PICK_LINES) { const it = pickLine(k, kind); if (it) files.add(it.f); }
-        for (const list of Object.values(askBook?.stars?.[k] || {})) add(list);
+        for (const [e, list] of Object.entries(askBook?.stars?.[k] || {})) if (!OUTCOME_LINES.includes(e)) add(list);
         for (const list of Object.values(askBook?.roles?.[requestRole(k)] || {})) add(list);
       }
       for (const list of Object.values(askBook?.shared || {})) add(list);
@@ -622,7 +640,7 @@
     const intro = ev === 'walk', walk = intro ? voIdx[VO_WALK[key]] : null;
     if (ev === 'walk' && !walk) ev = 'taunt';
     let L = foul ? [foul.it] : walk ? [walk.it] : outcome ? outcomeLines(key, ev) : voLines(key, ev);
-    if (!L?.length && ev === 'contestStop') L = voLines(key, 'stop');
+    if (!L?.length && ev === 'miss') L = outcomeLines(key, ev);
     if (!L || !L.length) L = voLines(key, VO_FB[ev]);
     if (!L || !L.length) return null;
     if (busy && !pri) return null;

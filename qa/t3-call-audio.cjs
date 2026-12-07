@@ -7,16 +7,19 @@ const V = manifest.voices, neutral = V.gobert.pick.lines.roll, star = V.curry.co
 const release = JSON.parse(file('vo/requests/catalog.json')), sig = release.stars.curry.call[0], alt = release.clips[sig];
 const sw = release.stars.bam.switch[0], switchLine = release.clips[sw];
 const reply = release.shared.passReply[0], replyLine = release.clips[reply];
+const outcomeKinds = ['contestStop', 'bodyHold', 'bodyDrive'];
 const reactions = [['bam', 'contestStop'], ['luka', 'bodyHold'], ['pjw', 'bodyDrive']].map(([key, kind]) => [key, kind, release.stars[key][kind][0]]);
 const book = {
   clips: { [sig]: alt, [sw]: switchLine, [reply]: replyLine },
   stars: { curry: { call: [sig], corner: [star.lines.corner.f] }, bam: { switch: [sw] } },
+  outcomes: release.outcomes,
   shared: { call: [neutral.f], open: [V.durant.court.lines.open.f], roll: [neutral.f], screenReady: [V.durant.court.lines.screen.f], passReply: [reply] }
 };
-for (const [key, kind, id] of reactions) {
-  book.clips[id] = release.clips[id];
-  (book.stars[key] ||= {})[kind] = [id];
+for (const [key, g] of Object.entries(release.stars)) for (const kind of outcomeKinds) {
+  if (g[kind]) (book.stars[key] ||= {})[kind] = g[kind];
+  for (const id of g[kind] || []) if (release.clips[id]) book.clips[id] = release.clips[id];
 }
+for (const g of Object.values(book.outcomes)) for (const id of Object.values(g).flat()) book.clips[id] = release.clips[id];
 const bytes = (pack, row) => file('vo/' + pack.s).subarray(row.o * 120, (row.o + row.n) * 120);
 let at = 10;
 function scene(cpuId, caller = 'curry') {
@@ -181,6 +184,25 @@ async function expectLine(pack, row, msg) {
       assert.equal(audio.vo('bam', 'contestStop'), null, '同一时间不打断正在说的反应');
       last().onended();
     }
+    const roster = Object.keys(game.ARCH), unrecorded = new Set();
+    for (const key of roster) {
+      let cast = V[key]?.voice || (key === 'wade' ? V.dwade.voice : null);
+      for (const kind of [...outcomeKinds, 'miss']) {
+        const before = played.length, row = audio.vo(key, kind);
+        assert(row, key + ' / ' + kind + ' has an audible line');
+        cast ||= book.clips[row.f]?.voice;
+        if (kind !== 'miss' || !V[key] || book.clips[row.f]) {
+          const eligible = release.stars[key]?.[kind] || book.outcomes[cast]?.[kind];
+          assert(eligible?.includes(row.f), key + ' uses the same cast for every outcome and prefers its signature');
+        }
+        await flush();
+        assert.equal(played.length, before + 1, key + ' / ' + kind + ' played');
+        audio.voStop();
+      }
+      if (!V[key]) unrecorded.add(cast);
+    }
+    assert(unrecorded.size > 1, '球员没有专属包也有多种固定声音');
+    console.log('PASS: all ' + roster.length + ' players audibly resolve every shot and contact outcome.');
     G.replay = {};
     assert.equal(audio.vo('bam', 'contestStop'), null, '精彩回放不再播实况反应');
     G.replay = null;

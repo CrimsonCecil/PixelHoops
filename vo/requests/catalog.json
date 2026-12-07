@@ -412,6 +412,468 @@
       "n": 48,
       "t": "我挤进来！",
       "voice": "orus"
+    },
+    "lebron-body-hold.mp3": {
+      "s": "requests/takes/lebron-body-hold-16ee315354484433.mp3",
+      "o": 0,
+      "n": 44,
+      "t": "这条路我封了！",
+      "voice": "alnilam"
+    },
+    "lebron-body-drive.mp3": {
+      "s": "requests/takes/lebron-body-drive-eb237946569528b0.mp3",
+      "o": 0,
+      "n": 27,
+      "t": "你拦不住！",
+      "voice": "alnilam"
+    },
+    "base-achird-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 0,
+      "n": 41,
+      "t": "出手偏了吧！",
+      "voice": "achird"
+    },
+    "base-achird-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 41,
+      "n": 48,
+      "t": "我卡住路了！",
+      "voice": "achird"
+    },
+    "base-achird-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 89,
+      "n": 50,
+      "t": "我从你身边过！",
+      "voice": "achird"
+    },
+    "base-achird-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 139,
+      "n": 57,
+      "t": "这球偏了。",
+      "voice": "achird"
+    },
+    "base-algenib-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 196,
+      "n": 37,
+      "t": "我守住这里！",
+      "voice": "algenib"
+    },
+    "base-algenib-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 233,
+      "n": 44,
+      "t": "我站稳了！",
+      "voice": "algenib"
+    },
+    "base-algenib-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 277,
+      "n": 38,
+      "t": "我顶着你上！",
+      "voice": "algenib"
+    },
+    "base-algenib-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 315,
+      "n": 45,
+      "t": "我投丢了。",
+      "voice": "algenib"
+    },
+    "base-algieba-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 360,
+      "n": 46,
+      "t": "我守住你！",
+      "voice": "algieba"
+    },
+    "base-algieba-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 406,
+      "n": 42,
+      "t": "你别想过！",
+      "voice": "algieba"
+    },
+    "base-algieba-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 448,
+      "n": 36,
+      "t": "挤出空间！",
+      "voice": "algieba"
+    },
+    "base-algieba-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 484,
+      "n": 76,
+      "t": "这球偏了。",
+      "voice": "algieba"
+    },
+    "base-alnilam-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 560,
+      "n": 47,
+      "t": "我守住了！",
+      "voice": "alnilam"
+    },
+    "base-alnilam-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 607,
+      "n": 52,
+      "t": "你别想过去！",
+      "voice": "alnilam"
+    },
+    "base-alnilam-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 659,
+      "n": 62,
+      "t": "我顶开路线！",
+      "voice": "alnilam"
+    },
+    "base-alnilam-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 721,
+      "n": 54,
+      "t": "我这球偏了。",
+      "voice": "alnilam"
+    },
+    "base-charon-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 775,
+      "n": 42,
+      "t": "我守住了！",
+      "voice": "charon"
+    },
+    "base-charon-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 817,
+      "n": 39,
+      "t": "你别想过去！",
+      "voice": "charon"
+    },
+    "base-charon-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 856,
+      "n": 40,
+      "t": "我先走一步。",
+      "voice": "charon"
+    },
+    "base-charon-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 896,
+      "n": 36,
+      "t": "这球偏了。",
+      "voice": "charon"
+    },
+    "base-enceladus-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 932,
+      "n": 46,
+      "t": "我守住了！",
+      "voice": "enceladus"
+    },
+    "base-enceladus-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 978,
+      "n": 55,
+      "t": "我守住这步！",
+      "voice": "enceladus"
+    },
+    "base-enceladus-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1033,
+      "n": 42,
+      "t": "你拦不住！",
+      "voice": "enceladus"
+    },
+    "base-enceladus-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1075,
+      "n": 67,
+      "t": "我这球偏了。",
+      "voice": "enceladus"
+    },
+    "base-fenrir-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1142,
+      "n": 76,
+      "t": "我贴防到你只能打铁！",
+      "voice": "fenrir"
+    },
+    "base-fenrir-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1218,
+      "n": 42,
+      "t": "我站住了！",
+      "voice": "fenrir"
+    },
+    "base-fenrir-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1260,
+      "n": 44,
+      "t": "我挤出空当！",
+      "voice": "fenrir"
+    },
+    "base-fenrir-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1304,
+      "n": 43,
+      "t": "这球没进。",
+      "voice": "fenrir"
+    },
+    "base-iapetus-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1347,
+      "n": 28,
+      "t": "你投不进！",
+      "voice": "iapetus"
+    },
+    "base-iapetus-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1375,
+      "n": 41,
+      "t": "我卡住路线！",
+      "voice": "iapetus"
+    },
+    "base-iapetus-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1416,
+      "n": 46,
+      "t": "我挤进去！",
+      "voice": "iapetus"
+    },
+    "base-iapetus-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1462,
+      "n": 57,
+      "t": "这球短了。",
+      "voice": "iapetus"
+    },
+    "base-orus-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1519,
+      "n": 29,
+      "t": "我守住了！",
+      "voice": "orus"
+    },
+    "base-orus-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1548,
+      "n": 37,
+      "t": "我站住了！",
+      "voice": "orus"
+    },
+    "base-orus-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1585,
+      "n": 47,
+      "t": "我冲进去！",
+      "voice": "orus"
+    },
+    "base-orus-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1632,
+      "n": 57,
+      "t": "这球偏了。",
+      "voice": "orus"
+    },
+    "base-puck-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1689,
+      "n": 36,
+      "t": "我守住了！",
+      "voice": "puck"
+    },
+    "base-puck-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1725,
+      "n": 51,
+      "t": "我卡住你！",
+      "voice": "puck"
+    },
+    "base-puck-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1776,
+      "n": 49,
+      "t": "我冲进来！",
+      "voice": "puck"
+    },
+    "base-puck-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1825,
+      "n": 64,
+      "t": "这球偏了。",
+      "voice": "puck"
+    },
+    "base-rasalgethi-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1889,
+      "n": 37,
+      "t": "我守住了！",
+      "voice": "rasalgethi"
+    },
+    "base-rasalgethi-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1926,
+      "n": 32,
+      "t": "别想过！",
+      "voice": "rasalgethi"
+    },
+    "base-rasalgethi-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 1958,
+      "n": 42,
+      "t": "我已经过去了！",
+      "voice": "rasalgethi"
+    },
+    "base-rasalgethi-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2000,
+      "n": 30,
+      "t": "这球偏了。",
+      "voice": "rasalgethi"
+    },
+    "base-sadachbia-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2030,
+      "n": 34,
+      "t": "我守住了！",
+      "voice": "sadachbia"
+    },
+    "base-sadachbia-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2064,
+      "n": 40,
+      "t": "你别想过！",
+      "voice": "sadachbia"
+    },
+    "base-sadachbia-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2104,
+      "n": 48,
+      "t": "你还真拦不住！",
+      "voice": "sadachbia"
+    },
+    "base-sadachbia-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2152,
+      "n": 40,
+      "t": "这球偏了。",
+      "voice": "sadachbia"
+    },
+    "base-sadaltager-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2192,
+      "n": 30,
+      "t": "我守住了！",
+      "voice": "sadaltager"
+    },
+    "base-sadaltager-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2222,
+      "n": 27,
+      "t": "我站住了！",
+      "voice": "sadaltager"
+    },
+    "base-sadaltager-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2249,
+      "n": 50,
+      "t": "我挤进来！",
+      "voice": "sadaltager"
+    },
+    "base-sadaltager-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2299,
+      "n": 45,
+      "t": "这球偏了。",
+      "voice": "sadaltager"
+    },
+    "base-schedar-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2344,
+      "n": 80,
+      "t": "我守到你出手都犹豫！",
+      "voice": "schedar"
+    },
+    "base-schedar-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2424,
+      "n": 40,
+      "t": "我卡住路线！",
+      "voice": "schedar"
+    },
+    "base-schedar-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2464,
+      "n": 44,
+      "t": "我挤进来！",
+      "voice": "schedar"
+    },
+    "base-schedar-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2508,
+      "n": 33,
+      "t": "这球偏了。",
+      "voice": "schedar"
+    },
+    "base-umbriel-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2541,
+      "n": 49,
+      "t": "我守住了！",
+      "voice": "umbriel"
+    },
+    "base-umbriel-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2590,
+      "n": 37,
+      "t": "你别想过！",
+      "voice": "umbriel"
+    },
+    "base-umbriel-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2627,
+      "n": 41,
+      "t": "我先过你了！",
+      "voice": "umbriel"
+    },
+    "base-umbriel-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2668,
+      "n": 56,
+      "t": "这球偏了。",
+      "voice": "umbriel"
+    },
+    "base-zubenelgenubi-conteststop.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2724,
+      "n": 27,
+      "t": "我守住了！",
+      "voice": "zubenelgenubi"
+    },
+    "base-zubenelgenubi-bodyhold.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2751,
+      "n": 36,
+      "t": "我站住这步！",
+      "voice": "zubenelgenubi"
+    },
+    "base-zubenelgenubi-bodydrive.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2787,
+      "n": 49,
+      "t": "我已经过去啦！",
+      "voice": "zubenelgenubi"
+    },
+    "base-zubenelgenubi-miss.mp3": {
+      "s": "requests/outcomes-217efac9f31e5667.mp3",
+      "o": 2836,
+      "n": 26,
+      "t": "这球没进。",
+      "voice": "zubenelgenubi"
     }
   },
   "shared": {
@@ -501,20 +963,6 @@
     "boxCall": [
       "goodwin-box-call.mp3",
       "rodman_court_screen.mp3"
-    ],
-    "contestStop": [
-      "bam-contest-stop.mp3",
-      "giannis-contest-stop.mp3"
-    ],
-    "bodyHold": [
-      "sionjames-body-hold.mp3",
-      "luka-body-hold.mp3",
-      "randle-body-hold.mp3"
-    ],
-    "bodyDrive": [
-      "castle-body-drive.mp3",
-      "preed-body-drive.mp3",
-      "pjw-body-drive.mp3"
     ]
   },
   "roles": {
@@ -601,6 +1049,12 @@
       ],
       "contestStop": [
         "lebron_stop_2.mp3"
+      ],
+      "bodyHold": [
+        "lebron-body-hold.mp3"
+      ],
+      "bodyDrive": [
+        "lebron-body-drive.mp3"
       ]
     },
     "bam": {
@@ -939,6 +1393,232 @@
     "preed": {
       "bodyDrive": [
         "preed-body-drive.mp3"
+      ]
+    }
+  },
+  "outcomes": {
+    "achird": {
+      "contestStop": [
+        "base-achird-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-achird-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-achird-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-achird-miss.mp3"
+      ]
+    },
+    "algenib": {
+      "contestStop": [
+        "base-algenib-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-algenib-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-algenib-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-algenib-miss.mp3"
+      ]
+    },
+    "algieba": {
+      "contestStop": [
+        "base-algieba-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-algieba-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-algieba-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-algieba-miss.mp3"
+      ]
+    },
+    "alnilam": {
+      "contestStop": [
+        "base-alnilam-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-alnilam-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-alnilam-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-alnilam-miss.mp3"
+      ]
+    },
+    "charon": {
+      "contestStop": [
+        "base-charon-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-charon-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-charon-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-charon-miss.mp3"
+      ]
+    },
+    "enceladus": {
+      "contestStop": [
+        "base-enceladus-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-enceladus-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-enceladus-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-enceladus-miss.mp3"
+      ]
+    },
+    "fenrir": {
+      "contestStop": [
+        "base-fenrir-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-fenrir-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-fenrir-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-fenrir-miss.mp3"
+      ]
+    },
+    "iapetus": {
+      "contestStop": [
+        "base-iapetus-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-iapetus-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-iapetus-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-iapetus-miss.mp3"
+      ]
+    },
+    "orus": {
+      "contestStop": [
+        "base-orus-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-orus-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-orus-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-orus-miss.mp3"
+      ]
+    },
+    "puck": {
+      "contestStop": [
+        "base-puck-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-puck-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-puck-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-puck-miss.mp3"
+      ]
+    },
+    "rasalgethi": {
+      "contestStop": [
+        "base-rasalgethi-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-rasalgethi-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-rasalgethi-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-rasalgethi-miss.mp3"
+      ]
+    },
+    "sadachbia": {
+      "contestStop": [
+        "base-sadachbia-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-sadachbia-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-sadachbia-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-sadachbia-miss.mp3"
+      ]
+    },
+    "sadaltager": {
+      "contestStop": [
+        "base-sadaltager-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-sadaltager-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-sadaltager-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-sadaltager-miss.mp3"
+      ]
+    },
+    "schedar": {
+      "contestStop": [
+        "base-schedar-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-schedar-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-schedar-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-schedar-miss.mp3"
+      ]
+    },
+    "umbriel": {
+      "contestStop": [
+        "base-umbriel-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-umbriel-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-umbriel-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-umbriel-miss.mp3"
+      ]
+    },
+    "zubenelgenubi": {
+      "contestStop": [
+        "base-zubenelgenubi-conteststop.mp3"
+      ],
+      "bodyHold": [
+        "base-zubenelgenubi-bodyhold.mp3"
+      ],
+      "bodyDrive": [
+        "base-zubenelgenubi-bodydrive.mp3"
+      ],
+      "miss": [
+        "base-zubenelgenubi-miss.mp3"
       ]
     }
   }
