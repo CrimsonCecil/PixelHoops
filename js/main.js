@@ -1052,7 +1052,7 @@
   }
   function settleCircuit() {
     const m = circuitMatch;
-    if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score);
+    if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score, G.stats);
     return m && m.result;
   }
   function circuitRoute() { toMenu(); PH.frontend.openCircuit(); }
@@ -1065,16 +1065,12 @@
       $('over-king').innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">另一窗口已更新赛程</span><span class="cr-next">本场成绩未计入，返回路线可看最新进度。</span></div>';
       show('over-king', true); $('btn-again').textContent = '查看当前赛程'; return;
     }
-    const i = m.stage, s = C.stages[i], champ = r.win && i === C.stages.length - 1;
-    $('over').classList.add('circuit-result'); $('over').classList.toggle('circuit-champ', champ);
+    const i = m.stage, champ = r.win && i === C.stages.length - 1;
+    $('over').classList.add('circuit-result');
     $('over-title').textContent = champ ? '街区之王' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
     if (champ) $('over-title').style.color = 'var(--gold)';
-    const next = champ ? '五站全部攻克' : r.win ? '下一站：' + C.stages[i + 1].name : '阵容和进度保留，可在本站再战。';
-    const recap = $('over-king');
-    recap.innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">' + escH(m.team) + ' 对 ' + escH(s.team) + '</span>' +
-      '<span class="cr-next">' + escH(next) + '</span></div>';
-    show('over-king', true);
-    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往下一站' : '返回路线再战';
+    show('over-king', false);
+    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往' + C.stages[i + 1].name : '返回路线再战';
   }
   // ---------- 斗牛之王：按能力梯度连挑五人，电脑难度逐关递增（界面只显示对手特色称号，不显示 AI 等级） ----------
   const KING_BANDS = [[70, 77], [78, 83], [84, 88], [89, 93], [94, 99]];
@@ -2356,7 +2352,7 @@
     return el;
   }
   // ---------- 结算面板（参考赛况台：Box / 9-Cat / 11-Cat，可叠加高阶数据与高亮） ----------
-  const BX = { view: 'box', adv: false, heat: true };
+  const BX = { view: 'box', adv: false, heat: true, teamScope: 'game' };
   const pc = (m, a) => (a > 0 ? m / a : null), fp = (v) => (v == null ? '-' : (v * 100).toFixed(v >= 1 ? 0 : 1) + '%');
   function bxStat(i) { return statOf(G.stats[i], G.score[i]); }
   function statOf(x, pts) {
@@ -2375,9 +2371,12 @@
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
     AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后 3 秒内出手命中的传球）', { el: (p) => p.ast >= 3 }],
-    OOP: ['空接', (p) => p.alley || 0, (p) => (p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—') + (p.alley ? '<br><small>扣' + (p.alleyDunk || 0) + ' 上' + (p.alleyLay || 0) + '</small>' : ''), '空接命中 / 出手；下方是空接扣篮 / 上篮命中', { neutral: true }],
+    OOP: ['空接', (p) => p.alley || 0, (p) => p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—', '空接命中 / 出手', { neutral: true }],
     OOPP: ['送空接', (p) => p.alleyPass || 0, null, '发出空接传球的次数，包括被断和没接到', { neutral: true }],
-    OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => (p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—') + (p.alleyTimed ? '<br><small>按准' + p.alleyTimed + '</small>' : ''), '接稳 / 作为空接目标；接住落地也算接稳，按准另记', { neutral: true }],
+    OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—', '接稳 / 作为空接目标；接住落地也算接稳', { neutral: true }],
+    OOPT: ['按准起跳', (p) => p.alleyTimed || 0, null, '角色模式在完美窗口起跳并接到空接', { neutral: true }],
+    OOPD: ['空接扣篮', (p) => p.alleyDunk || 0, null, '空接扣篮命中', { neutral: true }],
+    OOPL: ['空接上篮', (p) => p.alleyLay || 0, null, '空接上篮命中', { neutral: true }],
     OOPA: ['空接助攻', (p) => p.alleyAst || 0, null, '空接直接得分的助攻，已经计入普通助攻，不重复加分', { neutral: true }],
     STL: ['抢断', (p) => p.stl, null, '抢断', { el: (p) => p.stl >= 4 }],
     BLK: ['盖帽', (p) => p.blk, null, '盖帽', { el: (p) => p.blk >= 4 }],
@@ -2397,10 +2396,10 @@
     'USG%': ['USG%', (p) => p.usg, (p) => fp(p.usg), '球权使用率 (FGA + TO) / 全队 (FGA + TO)', { neutral: true }],
     GmSc: ['GmSc', (p) => p.gms, (p) => p.gms.toFixed(1), 'Hollinger 单场综合表现分（含 0.7×助攻）', { el: (p) => p.gms >= 20 }],
   };
-  PH.BXH = { C: C };
+  PH.BXH = { C, renderCircuitTotals };
   const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
-  // 3V3 专用视图：默认 Box 只留 9 个关键数据（含助攻与 GmSc）；9-Cat 为经典九项（含助攻）；11-Cat 再加扣篮 / 晃倒
-  const VIEWS3 = { box: ['PTS', 'FG', '3P', 'AST', 'REB', 'STL', 'BLK', 'TO', 'GmSc'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  // 前板和总篮板放一起；再看助攻、投篮、防守与失误，专项靠后。
+  const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   const ADVC = ['TS%', 'eFG%', '3PAr', 'PPP', 'GmSc'];
   function heatCls(k, P, i) {
     const c = C[k], o = c[4], v = c[1](P[i]), w = c[1](P[1 - i]);
@@ -2413,7 +2412,89 @@
   }
   function catWin(k, P) { const c = C[k], a = c[1](P[0]), b = c[1](P[1]); if (a == null && b == null) return -1; if (a == null) return 1; if (b == null) return 0; if (Math.abs(a - b) < 1e-9) return -1; return (c[4].low ? a < b : a > b) ? 0 : 1; }
   // 3V3 结算：仿 NBA 赛况台 / MyLEGEND，两队各一段（头像 + 球员 + 合计），Box / 9-Cat / 11-Cat，可叠加高阶
-  const ADV3 = ['TS%', 'eFG%', '3PAr', 'USG%', 'PPP', 'GmSc'];
+  const ADV3 = ['OREB', 'GmSc', 'TS%', 'eFG%', '3PAr', 'USG%', 'PPP'];
+  const OOP_ADV3 = ['OOPP', 'OOPC', 'OOPT', 'OOPD', 'OOPL', 'OOPA'];
+  const COL3 = {
+    FT: ['罚球', C.FT[1], (p) => p.ftm + '/' + p.fta, '罚球命中 / 出手'],
+    REB: ['篮板', C.REB[1], null, '总篮板'],
+    OREB: ['前板', C.OREB[1], null, '前场篮板，已计入总篮板', C.OREB[4]],
+    GmSc: ['评分', ...C.GmSc.slice(1)],
+  };
+  const col3 = (k) => COL3[k] || C[k];
+  const val3 = (k, p) => { const c = col3(k); return c[2] ? c[2](p) : c[1](p); };
+  const head3 = (cols, cat = false) => '<thead><tr><th class="pcol" scope="col">球员</th>' +
+    cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>').join('') +
+    (cat ? '<th class="cw" scope="col">胜项</th>' : '') + '</tr></thead>';
+  const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
+  const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
+  const SHOOT3 = { FG: ['fg', 'fga'], '3P': ['tp', 'tpa'], FT: ['ftm', 'fta'], OOP: ['alley', 'alleyFga'] };
+  const TEAM_SHOT_MIN3 = { FG: 6, '3P': 4, FT: 4, OOP: 3 };
+  // 出色 / 良好 / 偏差 / 很差；计数按 21 分制的场均折算，负号用于越少越好的项目。
+  // 抢断、盖帽和篮板受机会数影响，只标亮突出的数据。
+  const TEAM_GRADE3 = {
+    PTS: [21, 17, 12, 8], REB: [12, 8], OREB: [5, 3], AST: [8, 5], STL: [7, 4], BLK: [4, 2],
+    TO: [-1, -3, -6, -9], PF: [null, null, -4, -6],
+    FG: [0.64, 0.52, 0.38, 0.28], '3P': [0.50, 0.37, 0.26, 0.16], FT: [0.90, 0.76, 0.59, 0.44], OOP: [0.80, 0.65, 0.45, 0.25],
+  };
+  const TEAM_GRADE_LABEL3 = { g3: '出色', g2: '良好', b1: '偏差', b2: '很差' };
+  function teamValue3(k, stats) {
+    const shot = SHOOT3[k];
+    if (shot) return stats[shot[1]] >= TEAM_SHOT_MIN3[k] ? pc(stats[shot[0]] || 0, stats[shot[1]]) : null;
+    return val3(k, stats) * (C[k][4].low ? -1 : 1);
+  }
+  function teamLeader3(k, teams) {
+    const [a, b] = teams.map(t => teamValue3(k, t));
+    return a == null || b == null || Math.abs(a - b) < 1e-9 ? -1 : a > b ? 0 : 1;
+  }
+  function teamGrade3(k, stats, games, target) {
+    const v = teamValue3(k, stats);
+    if (v == null) return '';
+    const rate = SHOOT3[k] ? v : v / games * (21 / (target || 21));
+    const [gold, good, bad, poor] = TEAM_GRADE3[k];
+    return gold != null && rate >= gold ? 'g3' : good != null && rate >= good ? 'g2' :
+      poor != null && rate <= poor ? 'b2' : bad != null && rate <= bad ? 'b1' : '';
+  }
+  const teamHeading3 = (name, side, win = false) => '<th scope="col" class="b3-team-side" data-team="' + side +
+    '" style="--tc:' + GM.TEAMS[side].css + '"><span class="b3-total-name"><i aria-hidden="true"></i><b>' + escH(name) + '</b>' +
+    (win ? '<em>胜</em>' : '') + '</span></th>';
+  function teamMetric3(k, leader = -1) {
+    const [label, , , desc] = col3(k);
+    const lead = leader < 0 ? '' : teamName3(leader) + '占优';
+    const detail = [desc, TEAM_SHOT_MIN3[k] ? '至少 ' + TEAM_SHOT_MIN3[k] + ' 次出手才评定命中率' :
+      C[k][4].low ? '越少越好' : '', lead].filter(Boolean).join(' · ');
+    const mark = lead ? ' data-advantage="' + leader + '" aria-label="' + escH(label + '，' + lead) + '"' : '';
+    return '<th scope="row" class="b3-team-metric" title="' + escH(detail) + '"' + mark + '>' + label + '</th>';
+  }
+  function teamCell3(k, stats, side, grade = '') {
+    const shot = SHOOT3[k], a = shot && (stats[shot[1]] || 0);
+    const pct = a ? fp(pc(stats[shot[0]] || 0, a)) : '';
+    const detail = [pct && '命中率 ' + pct, grade && '表现：' + TEAM_GRADE_LABEL3[grade]].filter(Boolean).join(' · ');
+    return '<td class="b3-team-val' + (grade ? ' ' + grade : '') + '" data-team="' + side + '"' + (detail ? ' title="' + detail + '"' : '') +
+      '><span>' + (shot && !a ? '—' : val3(k, stats)) + '</span>' +
+      (pct && k !== 'OOP' ? '<span class="b3-team-pct">' + pct + '</span>' : '') + '</td>';
+  }
+  function circuitTotalsLabel(run) {
+    const { games } = run.teamTotals, played = PH.circuit.gamesPlayed(run);
+    if (!played) return '本届累计';
+    return '本届累计 · ' + run.stage + ' 胜 ' + (played - run.stage) + ' 负' +
+      (games < played ? ' · 已统计 ' + games + ' / ' + played + ' 场' : '');
+  }
+  function renderCircuitTotals(table, run, heat = true) {
+    const { games, stats } = run.teamTotals;
+    table.dataset.b3View = 'totals';
+    table.dataset.teamScope = 'run';
+    const scope = '<caption>' + circuitTotalsLabel(run) + '</caption>';
+    if (!games) {
+      table.innerHTML = scope + '<tbody><tr><td class="b3-empty">' +
+        (PH.circuit.gamesPlayed(run) ? '旧比赛没有保存球队数据' : '打完第一场后显示球队数据') + '</td></tr></tbody>';
+      return;
+    }
+    const cols = boxCols3(true, stats.alleyFga);
+    table.innerHTML = scope + '<thead><tr><th scope="col" class="b3-team-metric">数据项</th>' +
+      teamHeading3(PH.circuit.team(run).name, 0) + '</tr></thead><tbody>' +
+      cols.map(k => '<tr data-stat="' + k + '">' + teamMetric3(k) +
+        teamCell3(k, stats, 0, heat ? teamGrade3(k, stats, games, PH.circuit.rules.target) : '') + '</tr>').join('') + '</tbody>';
+  }
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
     const c = C[k], o = c[4], p = P[i], q = Q3[k] || (() => true);
@@ -2428,46 +2509,74 @@
     const use = (x) => x.fga + x.tov, sum = (L) => { const s = {}; for (const p of L) for (const k in G.stats[p.id]) if (typeof G.stats[p.id][k] === 'number') s[k] = (s[k] || 0) + G.stats[p.id][k]; return s; };
     const tm = [0, 1].map((t) => G.players.filter((p) => p.tm === t));
     const tot = tm.map((L) => { const r = sum(L); return statOf(r, r.pts || 0); });
-    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; s.ftAbility = A99(p.r.ft); return s; });
+    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; return s; });
     tot.forEach((t) => { t.usg = null; });
     const win = G.winner >= 0 ? G.winner : G.score[0] >= G.score[1] ? 0 : 1;
     const mvp = tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
     return { tm, tot, P, win, mvp };
   }
+  function renderTeamOverview() {
+    const table = $('over-stats'), { tot, win } = box3Data(), cols = boxCols3(G.fouls, tot.some(t => t.alleyFga));
+    const teams = tot.map((t, i) => ({ ...t, pts: G.score[i] }));
+    table.dataset.b3View = 'totals';
+    table.dataset.teamScope = 'game';
+    table.innerHTML = '<thead><tr>' + teamHeading3(teamName3(0), 0, win === 0) +
+      '<th scope="col" class="b3-team-metric">本场对比</th>' + teamHeading3(teamName3(1), 1, win === 1) + '</tr></thead><tbody>' +
+      cols.map(k => {
+        const cell = (t) => teamCell3(k, teams[t], t, BX.heat ? teamGrade3(k, teams[t], 1, G.target) : '');
+        return '<tr data-stat="' + k + '">' + cell(0) + teamMetric3(k, BX.heat ? teamLeader3(k, teams) : -1) + cell(1) + '</tr>';
+      }).join('') +
+      '</tbody>';
+  }
   function renderBox3() {
-    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', base = VIEWS3[view];
-    const cols = base.concat(BX.adv ? ADV3.filter(k => !base.includes(k)) : []);
-    if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
-    if (!cat && G.stats.some(s => s.alleyPass || s.alleyFga)) {
-      cols.splice(cols.indexOf('AST') + 1, 0, 'OOP');
-      if (BX.adv) cols.push('OOPP', 'OOPC', 'OOPA');
-    }
-    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS3[view].map((k) => catWin(k, D.tot)) : null;
+    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
+    const alley = !cat && G.stats.some(s => s.alleyPass || s.alleyFga);
+    const base = cat ? VIEWS3[view] : boxCols3(G.fouls, alley);
+    const cols = BX.adv ? base.concat(ADV3.filter(k => !base.includes(k)), alley ? OOP_ADV3 : []) : base;
+    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
-    const val = (k, x) => { const c = C[k]; return c[2] ? c[2](x) : c[1](x); };
-    let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead>';
+    let h = head3(cols, cat);
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
-      const team = $('n' + t).textContent || (t ? '红队' : '蓝队');
-      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</th></tr>';
+      const team = teamName3(t);
+      h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><span class="b3-team"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</span></th></tr>';
       for (const p of L) {
-        h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em>MVP</em>' : '') + '</b><small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small></span></span></td>' +
-          cols.map((k) => '<td class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
+        const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
+        h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span></td>' +
+          cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val3(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
-      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val(k, T)) + '</td>').join('');
+      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td data-stat="' + k + '" class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val3(k, T)) + '</td>').join('');
       if (cat) { const w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
       h += '</tr></tbody>';
     }
     $('over-stats').innerHTML = h;
-    const m = D.mvp, s = m && P[m.id];
-    $('bx-note').innerHTML = m ? '<span class="b3mvp" data-testid="b3-mvp">' + face(m, 'b3f b3fm') + '<span><small>全场最佳</small><b>' + escH(m.arch.name) + '</b> ' + s.pts + ' 分 ' + (s.ast || 0) + ' 助 ' + s.reb + ' 板 ' + s.stl + ' 断 ' + s.blk + ' 帽 · 投篮 ' + s.fg + '/' + s.fga + ' · GmSc ' + s.gms.toFixed(1) + '</span></span>' : '';
+    $('over-stats').dataset.b3View = view;
+    $('bx-note').textContent = '';
     document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
-    $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === view));
-    $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
+  }
+  function renderBoxBar(hasRun = false) {
+    const bar = $('bx-bar');
+    bar.dataset.view = BX.view;
+    const pressed = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
+    bar.querySelectorAll('[data-bv]').forEach(b => pressed(b, b.dataset.bv === BX.view));
+    bar.querySelectorAll('[data-bo]').forEach(b => pressed(b, !!BX[b.dataset.bo]));
+    bar.querySelector('[data-bx-team-scope]')?.classList.toggle('hidden', !hasRun);
+    bar.querySelectorAll('[data-br]').forEach(b => pressed(b, b.dataset.br === BX.teamScope));
   }
   function renderBox() {
-    if (G.mode === 't3') { renderBox3(); return; }
+    if (G.mode === 't3') {
+      let hasRun = false;
+      if (BX.view === 'totals') {
+        const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
+        hasRun = !!run?.teamTotals.games;
+        if (BX.teamScope === 'run' && hasRun) renderCircuitTotals($('over-stats'), run, BX.heat);
+        else renderTeamOverview();
+        $('bx-note').textContent = '';
+      } else renderBox3();
+      renderBoxBar(hasRun);
+      return;
+    }
     const P = G.players.map((pl, i) => Object.assign(bxStat(i), { ftAbility: A99(pl.r.ft) })), cols = VIEWS[BX.view].concat(BX.adv ? ADVC : []), cat = BX.view !== 'box';
     if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
     const nm = [0, 1].map((i) => G.players[i].arch.name), cw = cat ? VIEWS[BX.view].map((k) => catWin(k, P)) : null;
@@ -2479,15 +2588,24 @@
       if (cat) { const n = cw.filter((x) => x === i).length, t = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + n + '</b><small>-' + (cw.length - n - t) + (t ? '-' + t : '') + '</small></td>'; }
       h += '</tr>';
     }
-    $('over-stats').innerHTML = h + '</tbody>';
+    const table = $('over-stats');
+    delete table.dataset.b3View;
+    table.innerHTML = h + '</tbody>';
     const L = P.map((p, i) => p.lead), R = P.map((p) => p.run);
     const ld = L[0] === L[1] ? '最大领先 ' + L[0] : '最大领先 ' + nm[L[0] > L[1] ? 0 : 1] + ' ' + Math.max(L[0], L[1]);
     const rn = '最长连得 ' + nm[R[0] >= R[1] ? 0 : 1] + ' ' + Math.max(R[0], R[1]) + '-0';
     $('bx-note').textContent = ld + ' · ' + rn + (G.sd ? ' · 加时决胜' : '');
-    $('bx-bar').querySelectorAll('[data-bv]').forEach((b) => b.classList.toggle('on', b.getAttribute('data-bv') === BX.view));
-    $('bx-bar').querySelectorAll('[data-bo]').forEach((b) => b.classList.toggle('on', !!BX[b.getAttribute('data-bo')]));
+    renderBoxBar();
   }
-  $('bx-bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const v = b.getAttribute('data-bv'), o = b.getAttribute('data-bo'); if (v) BX.view = v; if (o) BX[o] = !BX[o]; PH.audio.play('ui'); renderBox(); });
+  $('bx-bar').addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b || b.classList.contains('hidden')) return;
+    const { bv, bo, br } = b.dataset;
+    if (bv) BX.view = bv;
+    if (bo) BX[bo] = !BX[bo];
+    if (br) BX.teamScope = br;
+    PH.audio.play('ui'); renderBox();
+    if (bv || br) $('over-stats').parentElement.scrollLeft = 0;
+  });
   function showOver() {
     $('netdiag-over')?.classList.toggle('hidden', !room.active);
     if (room.active) {
@@ -2495,14 +2613,16 @@
       if (paused) { if (camOpen) toggleCam(false); setPause(false); }
     }
     const w = G.winner, t3 = G.mode === 't3', two = G.mode === '2p';
-    $('over').classList.toggle('t3', t3); $('over').classList.remove('circuit-result', 'circuit-champ');
+    $('over').classList.toggle('t3', t3); $('over').classList.remove('circuit-result');
     $('over-title').textContent = t3 ? (w ? '红队获胜' : '蓝队获胜') : two && !matchConfig ? '玩家 ' + (w + 1) + ' 获胜' : w === (matchConfig ? localSlot : 0) ? '你赢了' : matchConfig ? '对手获胜' : '电脑获胜';
     $('over-title').style.color = w === 0 ? 'var(--blue)' : 'var(--red)';
     $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
     if (circuitMatch) circuitOver();
-    BX.view = 'box'; renderBox();
+    show('bx-totals', t3);
+    BX.view = 'box'; BX.teamScope = 'game'; renderBox();
+    $('over-stats').parentElement.scrollLeft = 0;
     clearPf(); show('over', true); show('touch', false);
   }
 

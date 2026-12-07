@@ -45,11 +45,16 @@ for (const t of [0, 1]) {
   assert.equal(pts, G.score[t], '球队技术统计只算本局');
 }
 assert.ok(G.score[G.winner] >= 21 && G.score[G.winner] - G.score[1 - G.winner] >= 2);
-const record = circuit.finish(G.winner, G.score);
+const record = circuit.finish(G.winner, G.score, G.stats);
 assert.equal(record.win, G.winner === 0);
 assert.equal(circuit.get().stage, record.win ? 4 : 3);
+const totals = circuit.get().teamTotals;
+assert.equal(totals.games, 1);
+assert.equal(totals.stats.pts, G.score[0]);
+const own = G.players.filter(p => p.tm === 0);
+for (const k of ['reb', 'oreb', 'fg', 'fga']) assert.equal(totals.stats[k], own.reduce((n, p) => n + G.stats[p.id][k], 0));
 const before = JSON.stringify(circuit.get());
-assert.equal(circuit.finish(G.winner, G.score), null);
+assert.equal(circuit.finish(G.winner, G.score, G.stats), null);
 assert.equal(JSON.stringify(circuit.get()), before, '回放或重复渲染结算不再记一场');
 
 T3.stop();
