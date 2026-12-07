@@ -8235,12 +8235,35 @@
   function rimResultText(text) {
     float(text, { x: HOOP.x, y: HOOP.y, z: 0, h: 3.4 }, '#f6efe0');
   }
+  // 普通扣篮和空接扣篮一直握球到触筐；远端盖帽、改上篮/分球、死球或扣完都不再沿用它的慢放。
+  function liveRimDunk(view) {
+    const b = view.ball;
+    if (view.phase !== 'live' || b?.state !== 'held' || b.dead) return null;
+    const p = view.players[b.holder], a = p?.action;
+    return p?.hasBall && !p.off && a?.type === 'dunk' && !a.inSteps && !a.done ? a : null;
+  }
+  function rimSlowSource(view) {
+    const b = view.ball;
+    return b?.state === 'shot' ? b.shot : liveRimDunk(view);
+  }
+  const rimSlowActive = (view) => rimSlowSource(view)?.rimSlow > 0;
+  const atRimSlowWindow = (b, left) => K.fxWinSlow > 0 && left > 0 && left <= K.fxWinSlowT &&
+    Math.hypot(b.x - HOOP.x, b.y - HOOP.y) <= 1.05 && Math.abs(b.z - HOOP.z) <= 0.85;
+  function beginRimSlow(attempt) {
+    attempt.rimSlow = K.fxWinSlow; attempt.rimSlowC = 0;
+  }
   function startRimSlow(b, s, left, tx, ty) {
     // 用球的位置和离第一次碰筐的时间，空心和打铁都走这一关。
-    if (!s.winTry || s.rimSlow != null || !(K.fxWinSlow > 0) || !(left > 0 && left <= K.fxWinSlowT) ||
-        Math.hypot(b.x - HOOP.x, b.y - HOOP.y) > 1.05 || Math.abs(b.z - HOOP.z) > 0.85 ||
-        Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
-    s.rimSlow = K.fxWinSlow; s.rimSlowC = 0;
+    if (!s.winTry || s.rimSlow != null || !atRimSlowWindow(b, left) || Math.hypot(tx - HOOP.x, ty - HOOP.y) > 0.48) return;
+    beginRimSlow(s);
+  }
+  function startDunkRimSlow(b, pl, a, dt) {
+    const left = a.T * 0.8 - a.t;   // 与扣篮动作的触筐帧一起算，不等一条不存在的投篮飞行轨迹。
+    if (a.rimSlow != null || !atRimSlowWindow(b, left) || liveRimDunk(G) !== a) return;
+    // 触筐这一帧先处理扣篮、后走钟；前面真正还会扣减这些帧。
+    const contactTime = Math.ceil((left - 1e-9) / dt) * dt;
+    if (CFG.shotClock > 0 && G.shotClock <= contactTime + 1e-9 || !winTry(pl.id, 2, contactTime, a.shootingFoul)) return;
+    beginRimSlow(a);
   }
   function updateBall(dt) {
     if (G.ball.fl > 0) G.ball.fl -= dt;
@@ -8292,6 +8315,7 @@
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {
         if (contactBlock(pl, a, { x: b.x, y: b.y, z: b.z }, a.type === 'dunk' ? 'dunk' : 'lay')) return;
+        if (a.type === 'dunk') startDunkRimSlow(b, pl, a, dt);
       }
       b.spin += dt * (4 + pl.speed);
       if (G.streak[pl.id] >= K.hcHotN && rnd() < 0.5) part(b.x, b.y, b.z, rr(-0.4, 0.4), rr(-0.4, 0.4), rr(0.8, 1.8), rnd() < 0.5 ? '#ff8a2a' : '#ffd24a', 0.3, -1);
@@ -9534,9 +9558,9 @@
     return skip;
   }
   function slowSkip(dt) {
-    const fxSkip = fxSlowSkip(dt), s = G.ball?.state === 'shot' && G.ball.shot;
+    const fxSkip = fxSlowSkip(dt), s = rimSlowSource(G);
     if (!(s?.rimSlow > 0)) return fxSkip;
-    // 慢放属于这记在空中的球。进球、弹出或被碰掉后不拖住下一回合。
+    // 慢放属于这次终结，不写通用特效；入筐、扣飞或被碰掉后不会拖住下一回合。
     s.rimSlow = Math.max(0, s.rimSlow - dt);
     s.rimSlowC = (s.rimSlowC + 1) % 3;
     return s.rimSlowC !== 0;
@@ -11469,6 +11493,7 @@
     last: () => G.lastHL || null
   };
   PH.game.setAudioSink = (sink) => { audioSink = sink; };
+  PH.game.rimSlowActive = rimSlowActive;
   // 只播放画面，不在客机调用进球判定、播放声音或改变比分。
   PH.game.roomParticles = {
     setSink(sink) { particleSink = sink; }, step: stepParticles,
