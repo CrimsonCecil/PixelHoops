@@ -75,6 +75,7 @@
     [/^(stlCpu)/, 'ai', '难度'], [/^(stl|stealMul$)/, 'def', '抢断'],
     [/^(c(Front|Side|Back|Air|Stance|Idle|Full)|contestRange$)/, 'def', '封盖干扰'],
     [/^pin/, 'def', '钉板'], [/^br(T|K|\d)/, 'def', '被盖反应'], [/^(b[A-Z]|bk|blockMul$)/, 'def', '盖帽'],
+    [/^t3Alley(HandV|Cradle)$/, 'reb', '地板球', '3v3'],
     [/^rbAi/, 'ai', '防守反应'], [/^rbBox/, 'reb', '卡位'], [/^rbL/, 'reb', '地板球'], [/^(rbStNear|rbTip|rbRip|rbChin|rbOne|rbCv)/, 'reb', '篮板动作'],
     [/^rb/, 'reb', '篮板'], [/^pb/, 'reb', '补篮'], [/^(hu|dv)/, 'reb', '鱼跃扑球'],
     [/^ai_cb/, 'ai', '连招'], [/^fkCpu$/, 'ai', '进攻决策'],

@@ -1506,6 +1506,14 @@
       // V4.0 手指段：沿前臂延长；投篮压腕（pose.flR/flL）时朝前下方弯（鹅颈）
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
+    // 捞两鞋之间的低球要先屈髋坐后，不把球员根节点或脚底拉去球位。
+    if (P.scoopBack > 0.001) {
+      const back = P.scoopBack * Hh;
+      for (const n of ['hipL', 'hipR', 'pelvis', 'chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
+        k[n][0] -= fx * back; k[n][1] -= fy * back;
+      }
+      for (const s of ['L', 'R']) k['knee' + s] = bendKnee(k['hip' + s], k['knee' + s], k['foot' + s], th, sh);
+    }
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
     const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist;
     if (torsoTurn) {
@@ -1532,7 +1540,7 @@
     }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
-      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!(P.passHands.intercept || P.passHands.oop));
+      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!(P.passHands.intercept || P.passHands.oop || P.passHands.loose || P.passHands.secured));
     }
     if (grip && P === pl.pose && P.ftHand) gripArm(k, P.ftHand.side, P.ftHand.target, false, true);
     return k;
