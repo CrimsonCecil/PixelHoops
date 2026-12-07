@@ -5570,7 +5570,13 @@
     two: [[0, Object.assign({ lean: 0.05, lA: 0.5, lB: 1.1, rA: 0.85, rB: 1.3 }, CH)], [0.5, { aRp: 3.3, aRe: 0.9, aLp: 3.3, aLe: 0.9, aRq: 0.05, aLq: 0.05 }], [1, { lean: 0.12, aRp: 2.95, aRe: 0.12, aLp: 2.95, aLe: 0.12 }]],
     windmill: [[0, Object.assign({ lean: 0.0 }, DLEG, CH)], [0.18, { aRp: 0.15, aRe: 0.1, aRq: 0.12, aLp: 0.9, aLq: 0.8 }], [0.42, { lean: -0.08, aRp: -1.5, aRe: 0.05 }], [0.68, { lean: -0.14, aRp: -3.05, aRe: 0.1 }], [0.86, { lean: 0.05, aRp: -3.55, aRe: 0.25 }], [1, { lean: 0.24, aRp: -3.85, aRe: 0.08, aLp: 0.9, aLq: 0.8, aLe: 0.5 }]],
     '360': [[0, Object.assign({ lean: 0.04, lA: 0.6, lB: 1.3, rA: 0.7, rB: 1.3 }, CH)], [0.6, { aRp: 1.4, aRe: 1.0, aLp: 1.4, aLe: 1.0, lS: 0.2, rS: 0.2 }], [1, { lean: 0.12, aRp: 3.0, aRe: 0.1, aLp: 2.9, aLe: 0.15, lS: 0.05, rS: 0.05 }]],
-    poster: [[0, Object.assign({ lean: 0.2 }, CH, { lA: 0.2, lB: 1.0, rA: 1.35, rB: 1.7 })], [0.5, { lean: 0.32, aRp: 3.4, aRe: 0.8, aLp: 1.6, aLe: 0.1, aLq: 0.25 }], [1, { lean: 0.38, aRp: 2.7, aRe: 0.05, aLp: 1.65, aLe: 0.05, aLq: 0.3 }]],
+    // 隔扣双手合球：随胸口前送举到额前，再一起伸向篮筐。
+    poster: [
+      [0, Object.assign({ lean: 0.2 }, CH, { lA: 0.2, lB: 1.0, rA: 1.35, rB: 1.7 })],
+      [0.5, { lean: 0.32, aRp: 2.28, aRe: 0.64, aRq: 0.22, aLp: 2.17, aLe: 0.71, aLq: 0.23 }],
+      [0.7, { lean: 0.34, aRp: 2.62, aRe: 0.25, aRq: 0.16, aLp: 2.55, aLe: 0.32, aLq: 0.17 }],
+      [1, { lean: 0.38, aRp: 2.77, aRe: 0.12, aRq: 0.12, aLp: 2.72, aLe: 0.16, aLq: 0.14 }]
+    ],
     rimpull: [[0, Object.assign({ lean: 0.05, lA: 0.6, lB: 1.3, rA: 0.9, rB: 1.4 }, CH)], [0.5, { aRp: 3.45, aRe: 0.7, aLp: 3.45, aLe: 0.7, aRq: 0.08, aLq: 0.08 }], [1, { lean: -0.04, aRp: 3.1, aRe: 0.0, aLp: 3.1, aLe: 0.0, lA: 0.9, lB: 0.5, rA: 0.95, rB: 0.5 }]],
     shaq: [[0, Object.assign({ lean: 0.1, lA: 0.7, lB: 1.4, rA: 0.7, rB: 1.4, lS: 0.3, rS: 0.3 }, CH)], [0.5, { lean: -0.08, aRp: 3.6, aRe: 1.0, aLp: 3.6, aLe: 1.0 }], [1, { lean: 0.18, aRp: 2.9, aRe: 0.05, aLp: 2.9, aLe: 0.05, lA: 1.0, lB: 0.4, rA: 1.0, rB: 0.4, lS: 0.45, rS: 0.45 }]],
     reverse: [[0, Object.assign({ lean: 0.0 }, DLEG, CH)], [0.5, { lean: -0.15, aRp: 3.0, aRe: 0.7, aLp: 3.0, aLe: 0.7 }], [1, { lean: -0.25, aRp: 3.45, aRe: 0.2, aLp: 3.45, aLe: 0.2 }]],
