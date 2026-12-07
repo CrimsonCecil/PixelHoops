@@ -2315,12 +2315,24 @@
     rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1), y + i, w, 1));
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
-  function alleyTarget3(q) {
+  function alleyTarget3(q, netLead) {
     const p = proj(q.x, q.y, 0.02), r = clampR(p.s * 0.32, 6, 16);
     if (p.d < 1) return;
+    const timed = netLead != null && !q.used, left = q.left - (netLead || 0);
+    const green = timed && q.released !== false && left > 0 && Math.abs(left - q.lead) <= q.width;
     ctx.save(); ctx.globalAlpha = 0.8;
     ring(ctx, p.x, p.y, r + 1, r * 0.40 + 1, '#533724');
-    ring(ctx, p.x, p.y, r, r * 0.40, '#ffd67f');
+    ring(ctx, p.x, p.y, r, r * 0.40, green ? '#4bd59b' : '#ffd67f');
+    // 地上的目标不动。只有本机手动接应时，两侧短标才随头顶时机条收拢，进入绿区时贴环。
+    if (timed && left >= q.lead - q.width) {
+      const leadIn = clampR((left - q.lead - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1);
+      const gap = Math.round(r + 2 + leadIn * 6), x = Math.round(p.x), y = Math.round(p.y), h = green ? 2 : 1;
+      for (const side of [-1, 1]) {
+        const tip = x + side * gap, tail = side < 0 ? tip - 3 : tip;
+        ctx.fillStyle = '#28332e'; ctx.fillRect(tip - 1, y - h - 1, 3, 2 * h + 3); ctx.fillRect(tail - 1, y - 1, 6, 3);
+        ctx.fillStyle = green ? '#b5ffde' : '#ffe2a4'; ctx.fillRect(tip, y - h, 1, 2 * h + 1); ctx.fillRect(tail, y, 4, 1);
+      }
+    }
     ctx.fillStyle = '#fff2b4'; ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1);
     ctx.restore();
   }
@@ -3007,7 +3019,7 @@
     const foeTeam = ownTeam == null ? null : 1 - ownTeam;
     const alley = teamTags && ownTeam != null && G.phase === 'live' && b.state === 'pass' ?
       G.players.find(p => p.tm === ownTeam && !p.off && p.oopCue) : null;
-    if (alley) alleyTarget3(alley.oopCue);
+    if (alley) alleyTarget3(alley.oopCue, alley.ring && alley.oopCue.manual ? oopLead : null);
     const interceptSnap = latestInterceptSnap(F.parts);
     // 勾手时保留出手手相对球员的层次，其余情况按球的实际深度排序。
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;

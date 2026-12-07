@@ -1,0 +1,82 @@
+// 「吹杨等 12-07 20:18」两次传球前的六人站位、速度、朝向。用真实持球决策和手柄输入，不替游戏指定 AI 的传球结果。
+(() => {
+  const looks = [
+    [[-6.992,11.883,0,0,.09],[4.832,6.689,-4.383,-2.414,3.647],[-3.942,10.133,1.637,6.187,1.463],[-5.749,11.951,0,0,3.194],[-2.798,8.299,-1.288,4.495,-4.281],[4.721,8.071,-2.952,-1.155,3.122]],
+    [[-2.596,6.152,-3.864,-1.577,-2.217],[5.702,10.463,3.071,3.570,.869],[-3.393,9.794,3.088,.638,6.571],[-2.380,7.743,2.691,-4.155,-1.482],[-3.184,10.601,.513,.018,-8.947],[4.326,9.945,2.162,4.015,1.142]],
+  ];
+  function stage(PH, { look = 1, seed = 7, mirror = 1, policy = 'cpu' } = {}) {
+    const { game: gm, T3 } = PH, { G, t5: A } = gm;
+    T3.stop(); gm.seed(31);
+    T3.start({ local: 2, replay: false, clock: 24, slots: ['trae','reggiemiller','jjj','white','zion','kessler'].map((arch,i) =>
+      ({ arch, role: i === 0 && policy !== 'manual' ? 'cpu' : 'human' })) });
+    A.checkStep(2);
+    Object.assign(G, { phase:'live', time: look === 1 ? 5.383 : 7.25, off:0, intro:null, chk:null, replay:null, needClear:false, shotClock:18 });
+    for (const [i,p] of G.players.entries()) {
+      const [x,y,vx,vy,face] = looks[look-1][i];
+      Object.assign(p, { x:mirror*x,y,vx:mirror*vx,vy,speed:Math.hypot(vx,vy),face:mirror===1?face:Math.PI-face,
+        z:0,vz:0,prev:{},cd:0,stun:0,action:null,off:false,hasBall:i===0,gather:i===0,cutUntil:0 });
+    }
+    const [h,,p,w] = G.players, b = G.ball;
+    if (policy === 'behind') Object.assign(w,{x:h.x-mirror*.8,y:h.y-.3,vx:0,vy:0,speed:0});
+    if (policy === 'leaving') Object.assign(w,{vx:0,vy:-6,speed:6});
+    Object.assign(b,{state:'held',holder:0,lastTouch:0,dead:false,wasShot:false,x:mirror*(look===1?-6.638:-3.163),y:look===1?11.763:5.865,z:look===1?1.025:.659});
+    Object.assign(T3.T,{acquired:G.time-.7,nextPass:G.time-.1,nextPick:99});gm.seed(seed*7919);
+    return { gm,T3,G,A,h,p,mirror,policy,look };
+  }
+  function offer(S) {
+    const {A,T3,p,policy,mirror,look} = S;
+    for (let i=0;i<3;i++) {
+      const from = policy==='manual' && i===0 ? {pass:true,passKind:'alley',to:p} : {};
+      const to = {mx:mirror*(look===1?.16:.946),my:look===1?.84:.172,sprint:true,k3:{Y:policy==='ask'&&i===0}};
+      T3.tick(1/60,{0:{...A.zeroInp(),...from},2:{...A.zeroInp(),...to}});
+      if (T3.T.pass) break;
+    }
+    const P=T3.T.pass; return P?.oop && P.to===p ? P : null;
+  }
+  function receive(S,P,press,dt=1/60,observe) {
+    const {T3,p,A,G,mirror}=S, origin=[P.tx,P.ty];
+    let tapped=false,matched=true, fixed=true,greenShown=false;
+    for (let i=0;i<Math.ceil(1.4/dt)&&T3.T.pass===P;i++) {
+      const q=p.oopCue, left=P.duration-P.t;
+      if (q) {
+        matched &&= Math.abs(q.left-left)<1e-6 && q.width===P.oop.width && q.lead===P.oop.lead && q.manual;
+        fixed &&= q.x===origin[0] && q.y===origin[1];
+      }
+      const green=!!q && q.released && !q.used && Math.abs(q.left-q.lead)<=q.width;
+      greenShown ||= green;
+      const dx=P.tx-p.x,dy=P.ty-p.y,l=Math.hypot(dx,dy);
+      const tap=press==='tap' && !tapped && green && left<=P.oop.lead+.001;
+      if (tap)tapped=true;
+      observe?.(S,P,tap?'press':'flight');
+      T3.tick(dt,{2:{...A.zeroInp(),mx:press==='away'?.65*mirror:l>.16?dx/l:0,my:press==='away'?-.76:l>.16?dy/l:0,sprint:l>1,k3:{X:tap}}});
+    }
+    const caught=!!G.stats[2].alleyCatch,finish=p.action?.alley ? p.action.type : null, intercepted=G.ball.state==='held'&&G.players[G.ball.holder]?.tm===1;
+    observe?.(S,P,'receive');
+    for(let i=0;finish&&!G.lastShot&&i<Math.ceil(1/dt);i++)T3.tick(dt,{});
+    return { tapped,matched,fixed,greenShown,grade:P.finish?.grade,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,made:!!G.lastShot?.made };
+  }
+  const api={stage,offer,receive};
+  if(typeof module==='object')module.exports=api;else window.alleyOutletQA=api;
+})();
+if(typeof require==='function'&&require.main===module){
+  const assert=require('node:assert/strict'),fs=require('node:fs'), {stage,offer,receive}=module.exports;
+  let random=41;const PH=require('./replay-record.cjs').load(null,()=>((random=(Math.imul(random,1664525)+1013904223)>>>0)/4294967296));
+  if(process.argv[2])PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2],'utf8')));
+  const got={closed:0,asked:0,human:0,behind:0,leaving:0,open:0,caught:0,attempt:0,away:0,late:0};
+  for(let i=0;i<12;i++){
+    const opt={seed:i+1,mirror:i%2?-1:1},dt=[1/30,1/60,1/120][i%3];
+    for(const [policy,k] of [['cpu','closed'],['ask','asked'],['manual','human'],['behind','behind'],['leaving','leaving']]){
+      const S=stage(PH,{...opt,look:1,policy});if(offer(S))got[k]++;
+    }
+    for(const press of ['tap','away','none']){
+      const S=stage(PH,{...opt,look:2}), P=offer(S); if(!P)continue;
+      const r=receive(S,P,press,dt);
+      if(press==='tap'){got.open++;assert(r.matched&&r.fixed,'落点固定，时机提示与本帧输入使用同一时间轴');if(r.tapped)assert.equal(r.grade,'green');got.caught+=+r.caught;got.attempt+=r.attempt;}
+      else{assert(!r.finish&&!r.attempt&&!r.tapped,'没点接球键不代做空中终结');if(press==='away'&&!r.caught)got.away++;if(press==='none'&&r.caught)got.late++;}
+    }
+  }
+  assert(!got.closed&&!got.asked&&got.human===12,'出口被封会劝退电脑，但不禁止真人强传');
+  assert(got.behind>=8&&got.leaving>=8&&got.open>=8,'只封住真正挡在低弧线路上的人');
+  assert(got.attempt>0&&got.caught>=got.attempt&&got.away>0&&got.late>0);
+  console.log('PASS 3V3 alley outlet / receiver timing:', JSON.stringify(got));
+}

@@ -1450,6 +1450,34 @@
       - heat * (0.06 + 0.17 * (1 - from.r.hnd)) - fatigue * 0.09, 0, 1);
     return { vision, touch, heat };
   }
+  const alleyLead = q => GM.K.t3AlleyLead + 0.025 * (0.78 - q.lift);
+  const alleyEndZ = (q, lead) => clamp(q.reach + 0.62 * q.vz * lead, 2.28, 3.16);
+  const alleyArc = (ap, t) => Math.min(ap, Math.max(0.26, 0.64 * t * t * PASS_G / 8));
+  const groundWindup = accuracy => lerp(PH.T5?.TV?.t5_pass_wSlow ?? 0.2, PH.T5?.TV?.t5_pass_wFast ?? 0.06, clamp((accuracy * 100 - 69) / 40 + 0.5, 0, 1));
+  const passLowEnough = (b, d) => b.z <= d.z + d.h + 0.35;
+  // 看吊球刚离手的低段。守方现在封住球路、按他的惯性到时也仍够得到，才算封死出口。
+  // 使用未抽误差的计划弧线；不代抽真实截传，也不为持球人预知防守人之后的输入。
+  function alleyOutletClosed(from, spot, duration, profile, passDist) {
+    const airborne = from.z > 0.05, start = airborne ? G.ball : A.catchPt(from), path = dist(start, spot);
+    const windup = airborne ? 0 : groundWindup(from.tendency.accuracy);
+    const guards = [];
+    for (const q of teams(1 - from.tm)) {
+      if (q.off || q.stun) continue;
+      const radius = A.passReach(q, from, 'alley');
+      if (dist(start, q) <= path * 0.55 + radius) guards.push({ q, radius });
+    }
+    if (!guards.length) return false;
+    const ap = A.passProfiles.alley.ap * clamp((passDist - 1) / 5, 0.3, 1);
+    const plan = { kind: 'alley', oop: true, t: 0, duration, x: start.x, y: start.y,
+      z: airborne ? start.z : Math.min(A.alleyProfile(from).reach - 0.18, start.z + 0.45), tx: spot.x, ty: spot.y,
+      tz: alleyEndZ(profile, alleyLead(profile)), ap: alleyArc(ap, duration) };
+    for (let i = 2; i <= 8; i++) {
+      const ahead = duration * i / 16, pt = passPoint(plan, ahead), t = windup + ahead;
+      for (const { q, radius } of guards) if (passLowEnough(pt, q) && dist(q, pt) < radius &&
+        Math.hypot(q.x + q.vx * t - pt.x, q.y + q.vy * t - pt.y) < radius) return true;
+    }
+    return false;
+  }
   function alleyRead(from, to, passer = null) {
     if (!to || to === from || to.tm !== from.tm || to.off || to.stun || to.action || G.needClear) return null;
     const d = GM.distHoop(to), gapPass = dist(from, to), K = GM.K;
@@ -1491,7 +1519,8 @@
     const finish = 0.48 * Math.max(to.r.dunk, to.r.sdunk * 0.94, to.r.lay * 0.91) + 0.27 * reach.lift + 0.25 * reach.hands;
     const quality = touch;
     const value = finish + 0.12 * Math.min(4, run) + quality * 0.30 - 0.94 * pressure - lane - Math.max(0, gapPass - 6) * 0.06;
-    return { ...spot, p: to, duration, into, run, pressure, lane, closing, planted, fronted, finish, vision, quality, heat, value };
+    const outletClosed = from.ctrl === 'cpu' && alleyOutletClosed(from, spot, duration, reach, gapPass);
+    return { ...spot, p: to, duration, into, run, pressure, lane, closing, planted, fronted, outletClosed, finish, vision, quality, heat, value };
   }
   function alleyTarget(from, inp) {
     const passer = alleyPasser(from), list = teams(from.tm).map(to => alleyRead(from, to, passer)).filter(Boolean);
@@ -1505,7 +1534,7 @@
     return list.find(q => q.p === call) || list.sort((a, b) => b.value - a.value)[0] || { p: null };
   }
   function aiAlley(S, read, requested = false) {
-    if (!read || read.planted || T.clock && G.shotClock < read.duration + 0.34) return 0;
+    if (!read || read.planted || read.outletClosed || T.clock && G.shotClock < read.duration + 0.34) return 0;
     const K = GM.K, { p, vision, quality, finish, run, heat } = read;
     const skill = clamp((0.60 * vision + 0.40 * quality - 0.45) / 0.51, 0, 1);
     const risk = read.pressure + read.lane + 0.13 * read.closing;
@@ -1550,7 +1579,8 @@
   function send(from, to, kind = 'chest') {
     const air = PH.AirPass.timing(from);
     if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
-    if (kind === 'alley' && !alleyRead(from, to)) return false;
+    const alley = kind === 'alley' ? alleyRead(from, to) : null;
+    if (kind === 'alley' && (!alley || alley.outletClosed)) return false;
     const pocket = kind !== 'alley' && A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
     if (air) {
@@ -1561,7 +1591,7 @@
       from.finQ = null;
       return true;
     }
-    return launchPass(from, to, kind, pocket);
+    return launchPass(from, to, kind, pocket, null, alley);
   }
   function receiveRoute(from, to, kind) {
     if (to.ctrl !== 'cpu' || kind === 'alley') return null;
@@ -1591,11 +1621,11 @@
     }
     return null;
   }
-  function launchPass(from, to, kind, pocket, dish) {
+  function launchPass(from, to, kind, pocket, dish, read) {
     const air = dish ? dish.air : 0, LK = GM.K;
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
-    const alley = kind === 'alley' ? alleyRead(from, to) : null;
-    if (kind === 'alley' && !alley) return false;
+    const alley = kind === 'alley' ? read || alleyRead(from, to) : null;
+    if (kind === 'alley' && (!alley || alley.outletClosed)) return false;
     // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
     const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
@@ -1613,7 +1643,7 @@
     const angle = A.rnd() * Math.PI * 2;
     // 地面传球先收至胸前；空中传球已完成自己的送臂动作，不再叠普通传球前摇。
     const V = PH.T5 && PH.T5.TV, ua = clamp((t.accuracy * 100 - 69) / 40, -0.5, 0.5);
-    const windup = air || from.z > 0.05 ? 0 : lerp(V?.t5_pass_wSlow ?? 0.2, V?.t5_pass_wFast ?? 0.06, clamp(ua + 0.5, 0, 1)) * (FR ? FR.windup : 1);
+    const windup = air || from.z > 0.05 ? 0 : groundWindup(t.accuracy) * (FR ? FR.windup : 1);
     let ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
     if (kind === 'lob' || kind === 'alley') ap *= clamp((d - 1) / 5, 0.3, 1);
     if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
@@ -1649,7 +1679,7 @@
     if (alley) {
       const P = T.pass, q = A.alleyProfile(to);
       const manual = !T.control && to.ctrl !== 'cpu';
-      const plan = { ...alley, p: undefined, manual, lead: LK.t3AlleyLead + 0.025 * (0.78 - q.lift),
+      const plan = { ...alley, p: undefined, manual, lead: alleyLead(q),
         down: !!(T.inputs[to.id]?.oopDown || !T.inputs[to.id]?.k3 && T.inputs[to.id]?.a1) };
       P.duration = Math.max(0.44, P.duration, 0.88 * alley.duration);
       const touch = clamp((alley.quality - 0.45) / 0.53, 0, 1), hazard = clamp(alley.pressure + alley.lane + 0.45 * alley.heat, 0, 1);
@@ -1658,15 +1688,15 @@
       P.tx = clamp(alley.x + Math.cos(angle) * err, -7.45, 7.45);
       P.ty = clamp(alley.y + Math.sin(angle) * err, 0.3, 13.65);
       const heightError = Math.sin(angle) * Math.min(0.72, err * 0.60);
-      P.tz = clamp(clamp(q.reach + 0.62 * q.vz * plan.lead, 2.28, 3.16) + heightError, 1.95, 3.78);
+      P.tz = clamp(alleyEndZ(q, plan.lead) + heightError, 1.95, 3.78);
       // 同一个接球人也要看球送得怎样：准、好伸手且有空间才放宽真正的起跳判定。
       const delivery = clamp(0.70 * touch + 0.30 * alley.vision - 0.14 * Math.min(1, err) - 0.10 * hazard, 0, 1);
       const window = A.alleyWindow(to).width * (0.70 + 0.20 * q.hands + 0.16 * q.lift);
       plan.width = clamp(window * (0.46 + 0.64 * delivery) * (1 - 0.16 * hazard), 0.020, 0.135);
       plan.autoErr = manual ? 0 : (A.rnd() * 2 - 1) * LK.alleyCpu * (1.23 - 0.55 * alley.finish - 0.52 * delivery);
       plan.quality = clamp(alley.quality - 0.16 * err, 0, 1);
-      P.oop = plan;
-      P.ap = Math.min(P.ap, Math.max(0.26, 0.64 * P.duration * P.duration * PASS_G / 8));
+      P.oop = plan; updateAlleyCue(P);
+      P.ap = alleyArc(P.ap, P.duration);
       A.alleyStat(from.id, 'alleyPass'); A.alleyStat(to.id, 'alleyTarget');
       T.cnt.alley = (T.cnt.alley || 0) + 1;
       if (from.ctrl === 'cpu') {
@@ -1711,6 +1741,11 @@
     if (P.to.pose?.passHands?.oop) delete P.to.pose.passHands;
     if (P.from.pose?.passHands?.oop) delete P.from.pose.passHands;
   }
+  function updateAlleyCue(P) {
+    const S = P.oop, p = P.to, left = P.duration - P.t;
+    p.oopCue = left > 0 && !p.off && !p.stun ? { x: P.tx, y: P.ty, left, lead: S.lead, width: S.width, manual: S.manual && p.ctrl !== 'cpu',
+      released: P.t >= 0, used: S.used ? P.finish.grade : '', span: P.duration + P.windup } : null;
+  }
   function alleyInput(P, o) {
     const S = P.oop, p = P.to, left = P.duration - P.t, down = !!(o.oopDown || !o.k3 && o.a1);
     const manual = S.manual && p.ctrl !== 'cpu', press = down && !S.down;
@@ -1719,11 +1754,10 @@
       S.used = true;
       const e = S.lead - left, ae = Math.abs(e), grade = ae <= S.width ? 'green' : ae <= S.width * GM.K.alleyOk ? 'ok' : 'bad';
       P.finish = { error: e, grade };
+      updateAlleyCue(P);
       if (left > 0.065 && left < S.lead + 0.24 && dist(p, { x: P.tx, y: P.ty }) < 0.94 + left * 6.2)
         A.startAlleyReach(p, { x: P.tx, y: P.ty }, left);
     }
-    if (left > 0 && !p.off && !p.stun) p.oopCue = { x: P.tx, y: P.ty, left, lead: S.lead, width: S.width, manual, used: S.used ? P.finish.grade : '', span: P.duration + P.windup };
-    else p.oopCue = null;
     if (p.ctrl === 'cpu' && !p.action) {
       const point = { x: P.tx, y: P.ty }, d = dist(p, point);
       o = d < 0.23 ? A.zeroInp() : go(p, point.x, point.y, d > 2 || d > Math.max(0.1, left) * 4);
@@ -1847,7 +1881,7 @@
     const hit = A.passStealHit(P, old, dt);
     if (hit) { claimPass(P, hit.p, hit); return; }
     if (s > 0.12) {   // 截传窗口按球走过的路程算（球先快后慢）
-      const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && !A.passStealBlocked(p, P) && b.z <= p.z + p.h + 0.35), b);
+      const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && !A.passStealBlocked(p, P) && passLowEnough(b, p)), b);
       const reach = d && A.passReach(d, from, kind) * PASS_ROLE[kind].reach * (P.flash ? PASS_ROLE.flash.reach : 1);
       if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
         (P.tried || (P.tried = new Set())).add(d.id);
@@ -2871,6 +2905,7 @@
     if (G.phase === 'over') G.phaseT += dt;
     if (G.phase !== 'live') return;
     if (!airReleased) passStep(dt);   // 离手这一帧的球心就在手上，下帧才走弹道
+    if (T.pass?.oop) updateAlleyCue(T.pass);   // 画面显示刚走完的弹道进度，正好对应下一次输入判定。
     catchHands(dt);
     const ballCarrier = holder();
     if (T.lastPass && ballCarrier === T.lastPass.to) astMark(T.lastPass, ballCarrier);
