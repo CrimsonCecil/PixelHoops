@@ -2655,7 +2655,7 @@
           }
         }
       }
-      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; }
+      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; sfx('catch'); }
     },
     judge(R, t) {
       const C = R.C, P = R.P, me = G.players[1 - this.off];
@@ -2824,6 +2824,7 @@
     let at = rel;
     if (C.t < CHK.hold) chkHands(d, rel);
     else {
+      if (!C.released) { C.released = true; sfx('pass'); }
       const u = Math.min(1, (C.t - CHK.hold) / CHK.fly), bu = 0.35, R = PH.render.BALL_R, bow = (Math.sign(d.x - o.x) || 1) * CHK.bow * Math.sin(Math.PI * u);
       const z = u < bu ? lerp(rel[2], R, (u / bu) * (u / bu)) : lerp(R, cat[2], 1 - Math.pow(1 - (u - bu) / (1 - bu), 2));
       at = [lerp(rel[0], cat[0], u) + bow, lerp(rel[1], cat[1], u), z];
@@ -2833,6 +2834,7 @@
       if (u >= 1) {
         b.x = at[0]; b.y = at[1]; b.z = at[2];
         delete o.pose.passHands; G.chk = null; pickup(o);
+        if (o.hasBall && b.holder === o.id) sfx('catch');
         if (o.ctrl !== 'cpu' && o.prev.any) { o.prev.a1 = o.prev.a2 = true; o.ib = null; } // 接球前按住的键（手柄换了 X/Y 映射）不算新的投篮
         return true;
       }
@@ -4280,6 +4282,48 @@
     spendStamina(pl, K.stShotCost * ST.cost);
   }
 
+  // 场上交流按球队分别留一个正在发生的事件，客机只读短期快照。
+  const COURT_TALK = {
+    passReply: [1.42, 3, 2], catchReply: [0.8, 5, 1], clearBall: [0.95, 3, 3],
+    breakRun: [0.95, 3, 2], getBack: [0.95, 3, 3], screenWarn: [0.72, 3, 3], boxCall: [0.8, 3.6, 3],
+  };
+  const ASK_REPLY = ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'];
+  function courtClock(view = G) { return view.mode === 't5' ? PH.T5.T.time : view.time; }
+  function invitedPass(c, from, to, now) {
+    return c?.from === to.id && c.to === from.id && ASK_REPLY.includes(c.kind) && now >= c.at && now - c.at < 1;
+  }
+  function courtTalk(kind, from, to, screen) {
+    if (!teamPlay() || G.phase !== 'live' || G.intro || G.replay || G.ball.dead ||
+        !from || !to || from === to || from.off || to.off || from.stun > 0 || TM(from) !== TM(to)) return false;
+    const tm = TM(from), at = courtClock(), prev = G.courtTalk[tm], rule = COURT_TALK[kind], last = G.courtVoiceAt[tm];
+    if (at - (last[kind] ?? -Infinity) < rule[1] || prev?.off === G.off && at - prev.at < 0.55 && rule[2] <= COURT_TALK[prev.kind][2]) return false;
+    last[kind] = at;
+    G.courtTalk[tm] = { kind, from: from.id, to: to.id, a: from.arch.key, b: to.arch.key, off: G.off, at, sim: G.time };
+    if (screen) G.courtTalk[tm].screen = screen.id;
+    return true;
+  }
+  function courtTalkFor(view, seat) {
+    const me = view.players[seat], c = me && view.courtTalk?.[me.tm], b = view.ball, rule = c && COURT_TALK[c.kind];
+    if (!rule || !b || b.dead || view.phase !== 'live' || view.intro || view.replay || me.off || me.ctrl === 'cpu' || view.off !== c.off) return null;
+    const now = courtClock(view);
+    if (now < c.at || now - c.at >= rule[0]) return null;
+    const from = view.players[c.from], to = view.players[c.to];
+    if (!from || !to || from.off || to.off || from.arch.key !== c.a || to.arch.key !== c.b || from.tm !== me.tm || to.tm !== me.tm) return null;
+    if ((c.kind === 'screenWarn' || c.kind === 'boxCall') && me !== to && me !== from &&
+        Math.min(Math.hypot(me.x - from.x, me.y - from.y), Math.hypot(me.x - to.x, me.y - to.y)) >= 5) return null;
+    const flight = b.state === 'pass', held = b.state === 'held';
+    if (c.kind === 'passReply') return (flight && b.lastTouch === from.id ||
+      held && b.holder === to.id && (to.passCatchT ?? -1) >= c.sim) ? c : null;
+    if (c.kind === 'catchReply') return held && b.holder === from.id && from.passCatchT === c.sim ? c : null;
+    if (c.kind === 'clearBall') return view.needClear && (flight || held) ? c : null;
+    if (c.kind === 'screenWarn') {
+      const s = view.players[c.screen];
+      const set = s && (view.mode === 't3' ? s.screen3 : PH.T5.T.pick?.s === s && PH.T5.T.pick.ph === 'set');
+      return set && !s.off && !s.stun && held && to.opp?.id === b.holder ? c : null;
+    }
+    if (c.kind === 'boxCall') return b.state === 'shot' || b.state === 'loose' && b.wasShot ? c : null;
+    return flight || held ? c : null;
+  }
   // 球员配音：按事件随机挑一条，演示模式不播；q=忙时排队
   function vo(pl, ev, q) {
     if (!pl || G.mode === 'demo' || (!audioSink && !PH.audio?.vo)) return;
@@ -7643,7 +7687,18 @@
       if (o && (half || !o.off && !(G.phase === 'ft' && o.id === G.ft.id) && dd < 1.05 && dd > 0.05 && Math.hypot(o.x - P.x, o.y - P.y) > Math.hypot(pl.x - P.x, pl.y - P.y) && o.z <= 0.05)) {
         const px = half ? pl.x - P.x : dx, py = half ? pl.y - P.y : dy, d = Math.hypot(px, py);
         const k = 1.7 * clamp(powOf(pl) / powOf(o), 0.45, 1.7) * (benSealed(pl, o) ? K.benPower : 1) * dt; o.x += px / d * k; o.y += py / d * k;
-        pl.boxT = (pl.boxT || 0) + dt; if (pl.boxT > 0.25 && !pl.boxFx) { pl.boxFx = true; sfx('bump'); }
+        pl.boxT = (pl.boxT || 0) + dt;
+        if (pl.boxT > 0.25 && !pl.boxFx) {
+          pl.boxFx = true; sfx('bump');
+          const b = G.ball;
+          // 卡住的是对手，去拿球的是另一名可用队友；卡位者自己是唯一接球点时不喊分工。
+          if (teamPlay() && G.phase === 'live' && TM(o) !== TM(pl) && (b.state === 'shot' || b.state === 'loose' && b.wasShot)) {
+            const grabber = G.players.filter(q => q !== pl && !q.off && !q.stun && !q.box && TM(q) === TM(pl) &&
+              !q.hasBall && (!q.action || q.action.type === 'block') && Math.hypot(q.x - P.x, q.y - P.y) < 3.7)
+              .reduce((best, q) => !best || Math.hypot(q.x - P.x, q.y - P.y) < Math.hypot(best.x - P.x, best.y - P.y) ? q : best, null);
+            if (grabber) courtTalk('boxCall', pl, grabber);
+          }
+        }
       }
     } else { pl.boxT = 0; pl.boxFx = false; }
     pl.x = clamp(pl.x, -8.6, 8.6); pl.y = clamp(pl.y, G.mode === 't5' ? -15 : -1.1, 15);
@@ -9847,6 +9902,7 @@
     G.mode = o.half ? 't3' : 't5'; G.diff = o.diff == null ? 1 : o.diff; G.target = o.half ? o.target : 999; G.glen = 0; G.gclock = 0; G.sd = false; G.gEnd = false; G.mp = -1; G.mpT = 0;
     G.fb = 'simple'; G.bpops = []; G.spops = []; G.shotN = 0; G.hero = null; G.cz = null; G.hlQ = null; G.rec = []; G.replay = null; G.lastHL = null; G.tips = null; G.cel = null; G.cutin = null; G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.thruMk = null; G.chk = null;
     G.players = players; G.ball = { x: 0, y: 0, z: 1, vx: 0, vy: 0, vz: 0, state: 'ext', holder: -1, spin: 0, shot: null, lastTouch: 0, noPick: 0, dead: false, under: false, trail: null };
+    G.courtTalk = [null, null]; G.courtVoiceAt = [{}, {}];
     G.score = [0, 0]; G.floats = []; G.banner = null; G.net = 0; G.time = 0; G.winner = -1; G.lastShot = null; G.poss = null; G.lastScorer = 0; G.lastMakeAt = -Infinity;
     G.streak = players.map(() => 0); G.scout = players.map(() => ({})); G.learn = {}; G.hz = players.map(() => ({})); G.stats = players.map(newStats);
     G.illId = -1; G.needClear = false; G.off = 0; G.phase = 'live'; G.phaseT = 0; G.shotClock = CFG.shotClock; G.camK = 0; G.focus = G.focus || { cx: 0, cy: 0 };
@@ -9928,6 +9984,7 @@
     }
     pickup(p);
     if (!alleyFinish(P, 0.9) && p.hasBall) looseBall(b, b.vx * 0.2, b.vy * 0.2, 0, p.id);
+    else if (p.hasBall && b.holder === p.id) sfx('catch');
   }
   function alleyWindow(p) {
     let pressure = 0;
@@ -9950,6 +10007,7 @@
       G.stats[P.from.id].tov++;
       p.hasBall = false; p.ib = null;
       looseBall({ x: G.ball.x, y: G.ball.y, z: G.ball.z }, G.ball.vx * 0.2, G.ball.vy * 0.2, 0, p.id);
+      sfx('fumble');
       float('空接脱手', p, '#ff6b5e', 1); return false;
     }
     if (p.action || p.stun || distHoop(p) >= 4.2 || G.needClear) return false;
@@ -10200,7 +10258,7 @@
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
-    rimRun, passRecoveryReady,
+    rimRun, passRecoveryReady, courtTalk, courtTalkFor, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, catchLead3, deepStart, retreatSpot,

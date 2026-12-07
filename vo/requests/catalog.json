@@ -251,6 +251,97 @@
       "n": 37,
       "t": "我切篮下！",
       "voice": "achird"
+    },
+    "sga-pass-reply.mp3": {
+      "s": "requests/takes/sga-pass-reply-63bb14e9fb9b1859.mp3",
+      "o": 0,
+      "n": 34,
+      "t": "你接稳！",
+      "voice": "algieba"
+    },
+    "tatum-pass-reply.mp3": {
+      "s": "requests/takes/tatum-pass-reply-1351b48ddcc722a0.mp3",
+      "o": 0,
+      "n": 25,
+      "t": "接好了！",
+      "voice": "iapetus"
+    },
+    "trae-pass-reply.mp3": {
+      "s": "requests/takes/trae-pass-reply-4e791133ec7e3b46.mp3",
+      "o": 0,
+      "n": 35,
+      "t": "你接好了！",
+      "voice": "iapetus"
+    },
+    "nash-catch-reply.mp3": {
+      "s": "requests/takes/nash-catch-reply-0b83c2b69086e414.mp3",
+      "o": 0,
+      "n": 40,
+      "t": "好球！",
+      "voice": "orus"
+    },
+    "lavine-break-run.mp3": {
+      "s": "requests/takes/lavine-break-run-49e4197963059116.mp3",
+      "o": 0,
+      "n": 33,
+      "t": "快攻走起！",
+      "voice": "achird"
+    },
+    "daniels-break-run.mp3": {
+      "s": "requests/takes/daniels-break-run-7ffa166de516baf3.mp3",
+      "o": 0,
+      "n": 43,
+      "t": "快下反击走起！",
+      "voice": "orus"
+    },
+    "mitchell-break-run.mp3": {
+      "s": "requests/takes/mitchell-break-run-fab30ba204e058fd.mp3",
+      "o": 0,
+      "n": 34,
+      "t": "我先下快攻！",
+      "voice": "fenrir"
+    },
+    "bona-get-back.mp3": {
+      "s": "requests/takes/bona-get-back-d19a567637112181.mp3",
+      "o": 0,
+      "n": 34,
+      "t": "你快回防！",
+      "voice": "sadachbia"
+    },
+    "sga-get-back.mp3": {
+      "s": "requests/takes/sga-get-back-4fffb7118ae05b1c.mp3",
+      "o": 0,
+      "n": 42,
+      "t": "你先回防！",
+      "voice": "algieba"
+    },
+    "jallen-get-back.mp3": {
+      "s": "requests/takes/jallen-get-back-fe041350c84a3336.mp3",
+      "o": 0,
+      "n": 44,
+      "t": "护筐归我！",
+      "voice": "charon"
+    },
+    "durant-clear-ball.mp3": {
+      "s": "requests/takes/durant-clear-ball-187c1e7adfbe902d.mp3",
+      "o": 0,
+      "n": 30,
+      "t": "拉到外线。",
+      "voice": "umbriel"
+    },
+    "lebron-screen-warn.mp3": {
+      "s": "requests/takes/lebron-screen-warn-782d9d73546dac1a.mp3",
+      "o": 0,
+      "n": 24,
+      "t": "掩护！",
+      "voice": "alnilam"
+    },
+    "goodwin-box-call.mp3": {
+      "s": "requests/takes/goodwin-box-call-cf25d8cd063c8ebd.mp3",
+      "o": 0,
+      "n": 28,
+      "t": "我卡好位！",
+      "voice": "achird"
     }
   },
   "shared": {
@@ -313,6 +404,33 @@
       "achiuwa-switch.mp3",
       "jsmith-switch.mp3",
       "jarace-switch.mp3"
+    ],
+    "passReply": [
+      "tatum-pass-reply.mp3",
+      "sga-pass-reply.mp3",
+      "trae-pass-reply.mp3"
+    ],
+    "catchReply": [
+      "nash-catch-reply.mp3"
+    ],
+    "clearBall": [
+      "durant-clear-ball.mp3"
+    ],
+    "breakRun": [
+      "lavine-break-run.mp3",
+      "daniels-break-run.mp3",
+      "mitchell-break-run.mp3"
+    ],
+    "getBack": [
+      "bona-get-back.mp3",
+      "sga-get-back.mp3"
+    ],
+    "screenWarn": [
+      "lebron-screen-warn.mp3"
+    ],
+    "boxCall": [
+      "goodwin-box-call.mp3",
+      "rodman_court_screen.mp3"
     ]
   },
   "roles": {
@@ -393,6 +511,9 @@
       "cut": [
         "q_flight.mp3",
         "lebron_court_cut.mp3"
+      ],
+      "screenWarn": [
+        "lebron-screen-warn.mp3"
       ]
     },
     "bam": {
@@ -493,6 +614,9 @@
       ],
       "pop": [
         "nash_pop.mp3"
+      ],
+      "catchReply": [
+        "nash-catch-reply.mp3"
       ]
     },
     "shaq": {
@@ -527,6 +651,9 @@
       "open": [
         "durant_court_open.mp3",
         "q_kd.mp3"
+      ],
+      "clearBall": [
+        "durant-clear-ball.mp3"
       ]
     },
     "rodman": {
@@ -538,6 +665,9 @@
       ],
       "screenReady": [
         "rodman_court_useScreen.mp3"
+      ],
+      "boxCall": [
+        "rodman_court_screen.mp3"
       ]
     },
     "gobert": {
@@ -623,6 +753,54 @@
     "bwallace": {
       "open": [
         "bwallace_three_0.mp3"
+      ]
+    },
+    "sga": {
+      "passReply": [
+        "sga-pass-reply.mp3"
+      ],
+      "getBack": [
+        "sga-get-back.mp3"
+      ]
+    },
+    "tatum": {
+      "passReply": [
+        "tatum-pass-reply.mp3"
+      ]
+    },
+    "trae": {
+      "passReply": [
+        "trae-pass-reply.mp3"
+      ]
+    },
+    "lavine": {
+      "breakRun": [
+        "lavine-break-run.mp3"
+      ]
+    },
+    "daniels": {
+      "breakRun": [
+        "daniels-break-run.mp3"
+      ]
+    },
+    "mitchell": {
+      "breakRun": [
+        "mitchell-break-run.mp3"
+      ]
+    },
+    "bona": {
+      "getBack": [
+        "bona-get-back.mp3"
+      ]
+    },
+    "jallen": {
+      "getBack": [
+        "jallen-get-back.mp3"
+      ]
+    },
+    "goodwin": {
+      "boxCall": [
+        "goodwin-box-call.mp3"
       ]
     }
   }

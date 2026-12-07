@@ -21,7 +21,11 @@ function fixture() {
 }
 
 function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = false } = {}) {
-  const { G, T3, api, rig } = fixture();
+  const { G, T3, api, rig, game } = fixture();
+  const sounds = [];
+  game.setAudioSink((type, name) => {
+    if (type === 'play' && ['pass', 'bounce', 'catch'].includes(name)) sounds.push({ name, windup: T3.T.pass?.t < 0, holder: G.ball.holder });
+  });
   const put = (id, x, y) => Object.assign(G.players[id], { x, y, vx: 0, vy: 0 });
   put(0, -1, 5); put(1, 5, 7); put(2, -5, 7); put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
   T3.holder().tendency.accuracy = accuracy;
@@ -31,6 +35,7 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = f
   T3.tick(1 / 60, { 0: inp({ pass: true, passKind: kind, mx: 1 }) });
   const P = T3.T.pass;
   assert.equal(P?.kind, kind);
+  assert(!sounds.some(s => s.name === 'pass'), '收球时球尚未离手');
   const r = G.players[1], speed = Math.hypot(P.tx - P.x0, P.ty - P.y0) / P.duration;
   let prev = [b.x, b.y, b.z], fly = [], path = [], maxFlight = 0, maxHeld = 0, caughtAt = -1, gap = null, hands = null, high = 0, t = 0, ext = false, drift = 0, posted = false;
   for (let i = 0; i < 180; i++) {
@@ -55,7 +60,7 @@ function pass(kind, { accuracy = 0.9, run = 0, startZ = 0.2, after = 0, post = f
     if (post && caughtAt >= 0 && r.post) posted = true;
     if (post && caughtAt >= 0) drift = Math.max(drift, Math.hypot(b.x - r.x, b.y - r.y));
   }
-  return { holder: T3.holder()?.id, P, speed, fly, path, maxFlight, maxHeld, gap, hands, high, ext, drift, posted };
+  return { holder: T3.holder()?.id, P, speed, fly, path, maxFlight, maxHeld, gap, hands, high, ext, drift, posted, sounds };
 }
 
 for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
@@ -67,6 +72,9 @@ for (const kind of ['chest', 'bounce', 'skip', 'lob']) {
     assert(o.gap != null && o.gap < 0.05, `${kind} lands in the receiver's hands (${o.gap?.toFixed(2)} m)`);
     assert(o.hands < 0.15, `${kind} receiver has both hands on the ball at the catch (${o.hands.toFixed(2)} m)`);
     assert(o.maxHeld < 0.3, `${kind} catch → first dribble has no snap (${o.maxHeld.toFixed(2)} m/frame)`);
+    const cues = o.sounds.filter(s => s.name !== 'bounce');
+    assert.deepEqual(cues, [{ name: 'pass', windup: false, holder: -1 }, { name: 'catch', windup: false, holder: 1 }]);
+    if (kind === 'bounce') assert.equal(o.sounds[o.sounds.indexOf(cues[0]) + 1]?.name, 'bounce', '击地声夹在离手和接稳之间');
   }
 }
 {

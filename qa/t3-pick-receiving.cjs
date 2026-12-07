@@ -70,6 +70,7 @@ for (const swap of [false, true]) {
   T3.T.switchAt = 0;
   tick();
   assert.equal(T3.T.show?.swap, swap, '两种场景分别触发延误或交接');
+  assert.equal(A.courtTalkFor(G, d.id)?.kind ?? null, swap ? null : 'screenWarn', '临近掩护提前报；已经被实挡时交给换防口令');
   const c = T3.defCallFor(G, d.id);
   if (!swap) { assert.equal(c, null, '只是延误不喊换防'); continue; }
   assert.equal(c?.kind, 'switch'); assert.equal(c.from, big.id);
@@ -77,6 +78,40 @@ for (const swap of [false, true]) {
   assert.equal(T3.defCallFor(G, far.id), null, '离得远的队友不听到交接口令');
   assert.equal(T3.defCallFor(G, h.id), null, '进攻方不听到交接口令');
   assert.equal(T3.defCallFor({ ...G, time: c.at + 1 }, d.id), null);
+}
+for (const outside of [false, true]) {
+  setup('gobert', clear);
+  const p = G.players[0];
+  Object.assign(p, { x: 0, y: outside ? 4.6 : 10.5 });
+  G.players.forEach(q => { q.hasBall = false; });
+  Object.assign(G.ball, { state: 'loose', holder: -1, wasShot: true, x: p.x, y: p.y, z: 1.2, dead: false });
+  A.pickup(p);
+  assert.equal(G.needClear, !outside);
+  assert.equal(A.courtTalkFor(G, p.id)?.kind ?? null, outside ? null : 'clearBall');
+  if (!outside) {
+    Object.assign(p, { x: 0, y: 4.6 });
+    T3.tick(dt, {});
+    assert.equal(G.needClear, false);
+    assert.equal(A.courtTalkFor(G, p.id), null, '已到外线不补播清球提醒');
+  }
+}
+for (const teammate of [false, true]) {
+  setup('gobert', clear);
+  T3.T.pick = null;
+  const [p, mate, far, , rival] = G.players;
+  G.players.forEach(q => { q.hasBall = false; });
+  Object.assign(p, { x: 0.8, y: 11.1 });
+  Object.assign(mate, { x: teammate ? -1 : -6.5, y: teammate ? 11.2 : 6 });
+  Object.assign(far, { x: 6.5, y: 6 });
+  Object.assign(G.ball, { state: 'loose', holder: -1, x: 0, y: 12.1, z: 3.6, vx: 0, vy: 0, vz: 0, wasShot: true, noPick: 1.2, dead: false });
+  for (let i = 0; i < 22 && !p.boxFx; i++) {
+    Object.assign(rival, { x: p.x + 0.19, y: p.y - 0.73, vx: 0, vy: 0, z: 0, stun: 0 });
+    T3.tick(dt, { 0: { ...A.zeroInp(), a3: true } });
+  }
+  assert(p.boxFx, '经过实际接触卡住对手');
+  const cue = A.courtTalkFor(G, p.id);
+  assert.equal(cue?.kind ?? null, teammate ? 'boxCall' : null, '队友能拿的篮板才有分工语音');
+  if (teammate) { assert.equal(cue.to, mate.id); assert.equal(A.courtTalkFor(G, rival.id), null); }
 }
 for (const [key, called, held, kind] of [['gobert', true, true, 'roll'], ['gobert', false, false, 'roll'], ['durant', false, false, 'pop'], ['durant', true, false, 'pop']]) {
   const g = setup(key, clear, called), { s, h, tick, until } = g;
