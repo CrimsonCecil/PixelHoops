@@ -65,7 +65,7 @@
       lines.push(at(e) + '　' + name(e.player, e.f) + '　' + what + (e.left ? '　左 ' + stick(e.left) : ''));
     }
     if (c.pass) {
-      const p = c.pass, cmd = c.command, via = { stick: '摇杆选人', auto: '自动选人', icon: '图标指定', handoff: '近身手递手', fixed: '指定队友' };
+      const p = c.pass, cmd = c.command, via = { stick: '摇杆选人', auto: '自动选人', icon: '图标指定', handoff: '近身手递手', fixed: '指定队友', call: '回应要球' };
       lines.push('上次出球 ' + at(p) + '　' + name(p.from, p.f) + ' ' + (actionName[p.kind] || p.kind) + ' → ' + name(p.to, p.f) + '（' + (via[p.via] || p.via) + '）' +
         (cmd ? '　指令' + (p.requested < p.t ? ' ' + time(p.requested) : '') + '：' + (cmd.buttons || cmd.actions || '无') + '，左 ' + stick(cmd.left) : ''));
     }
