@@ -5,13 +5,20 @@ const vm = require('node:vm');
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
 
 function fixture(mode, local = 0) {
-  const sounds = [], text = [], rectangles = [];
+  const sounds = [], text = [], rectangles = [], strokes = [];
   const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx; ctx.addEventListener = () => {}; ctx.navigator = { getGamepads: () => [] };
+  ctx.traceSnap = (draw, q, center, project) => {
+    if (!q.interceptSnap) return draw(q, center, project);
+    const start = rectangles.length, drawn = draw(q, center, project);
+    strokes.push({ q, center, rects: rectangles.slice(start) });
+    return drawn;
+  };
   vm.runInContext('Math.random = () => 0.25;', ctx);
   for (const name of ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'game', 'b5', 'team3', 'team5', 'render5']) {
     let code = source(name);
     if (name === 'game') code = code.replace('begin: t5begin,', 'qaFx: fxUpdate, begin: t5begin,');
+    if (name === 'render') code = code.replace('  PH.render = {', '  const rawSnap = drawInterceptSnap; drawInterceptSnap = (q, p, project) => traceSnap(rawSnap, q, p, project);\n  PH.render = {');
     if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { qaSend: send, qaPass: passStep,');
     if (name === 'team5') code = code.replace('doPass: doPass,', 'qaPass: passUpdate, doPass: doPass,');
     vm.runInContext(code, ctx, { filename: name + '.js' });
@@ -32,49 +39,63 @@ function fixture(mode, local = 0) {
     const slots = ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === 0 || i === 3 ? 'human' : 'cpu' }));
     PH.T3.start({ slots, local: local < 0 ? -1 : local * 3, target: 21, clock: 24, replay: false });
   } else PH.T5.start({ home: 'LAL', away: 'BOS', human: local });
-  return { PH, G, game, sounds, text, rectangles };
+  return { PH, G, game, sounds, text, rectangles, strokes };
 }
 
-function roomHarness(f, slot, role) {
+function roomHarness(f, slot, role, compact) {
   const main = source('main');
-  const ctx = vm.createContext({ G: f.G, GM: f.game, PH: f.PH, localSlot: slot, performance: { now: () => 0 }, room: { role, active: true, links: new Map([[3, true]]) } });
+  const messages = [], copy = value => JSON.parse(JSON.stringify(value));
+  const ctx = vm.createContext({ G: f.G, GM: f.game, PH: f.PH, localSlot: slot, performance: { now: () => 0 },
+    room: { role, active: true, fxRound: compact ? 1 : 0, links: new Map([[3, true]]) },
+    rooms: { broadcast: msg => messages.push(copy(msg)), relaying: () => false, deltaOk: () => false, congested: () => false },
+    netFrame: 0, netSent: 0 });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE ='), main.indexOf('  function roomAction(')), ctx);
+  vm.runInContext(main.slice(main.indexOf('  function flushRoomState()'), main.indexOf('  function aiAllowed()')), ctx);
   vm.runInContext('resetRoomAudio()', ctx);
   return {
-    snapshot: () => vm.runInContext('roomSnapshot()', ctx),
-    receive: state => { ctx.packet = state == null ? state : JSON.parse(JSON.stringify(state)); vm.runInContext('roomState(packet)', ctx); }
+    flush: () => { vm.runInContext('netFrame += 3; flushRoomState()', ctx); return messages.splice(0); },
+    receive: msg => { ctx.packet = copy(msg); vm.runInContext("if (packet.type === 'effects') playRoomEffects(packet); else roomState(packet.state)", ctx); }
   };
 }
 
-function networkPerspectives(host, room, hostTeam, stealing) {
-  const packet = room.snapshot();
-  assert.equal(JSON.stringify(packet.audio.filter(e => e[0] === 'intercept')), JSON.stringify([['intercept', stealing]]));
-  assert(!packet.audio.some(e => e[0] === 'play' && ['interceptGood', 'interceptBad', 'steal'].includes(e[1])), 'Never relay host-resolved interception sound');
+const contactSounds = ['interceptGood', 'interceptBad', 'interceptRecover', 'steal', 'possGain', 'possLost'];
+function networkPerspectives(host, room, hostTeam, stealing, by, compact) {
+  const messages = room.flush(), state = messages.find(m => m.type === 'state');
+  const events = compact ? messages.find(m => m.type === 'effects') : state.state;
+  assert.deepEqual(events.audio.filter(e => e[0] === 'intercept'), [['intercept', stealing]]);
+  assert(!events.audio.some(([type, s]) => type === 'poss' || type === 'play' && contactSounds.includes(s)), 'Never relay host-resolved or duplicate sound');
+  if (compact) {
+    assert(!state.state.audio && !state.state.fx.parts);
+    assert.equal(events.particles.filter(e => e[0] === 'part' && e[1]?.interceptSnap === 'catch').length, 1);
+  }
+  const refresh = room.flush();
+  assert(!refresh.some(m => m.type === 'effects' || m.state?.audio?.length), 'Next state cannot relay the same event');
   for (const local of [0, 1, -1]) {
-    const guest = fixture(3, local), client = roomHarness(guest, local < 0 ? -1 : local * 3, 'guest');
-    client.receive(null); client.receive({ players: [] }); assert.equal(guest.sounds.length, 0);
-    client.receive(packet);
+    const guest = fixture(3, local), client = roomHarness(guest, local < 0 ? -1 : local * 3, 'guest', compact);
+    // 真实 effects 与 state 分通道；晚到的效果也必须只有一次且按客机视角染色。
+    const ordered = compact && local === 1 ? [...messages].reverse() : messages;
+    ordered.forEach(client.receive);
     const expected = local < 0 ? { col: '#5ee0ff', sound: 'steal' } : local === stealing ? { col: '#7dff8a', sound: 'interceptGood' } : { col: '#ff6b5e', sound: 'interceptBad' };
     const F = guest.G.fx;
-    assert.equal(guest.sounds.filter(s => ['steal', 'interceptGood', 'interceptBad'].includes(s)).join(), expected.sound);
+    assert.deepEqual(guest.sounds.filter(s => contactSounds.includes(s)), [expected.sound]);
     assert.equal(F.possession, undefined); assert.equal(F.flash, 0); assert.equal(F.shake, 0);
-    const sparks = F.parts.filter(q => q.interceptTeam === stealing);
-    assert.equal(sparks.length, 16);
-    for (const q of sparks) assert.equal(q.col, q.interceptWhite ? '#ffffff' : expected.col);
+    const contacts = F.parts.filter(q => q.interceptTeam === stealing);
+    assert.equal(contacts.length, 1, 'one network anchor; no cluster of particles over the ball');
+    assert.equal(contacts[0].interceptSnap, 'catch'); assert.equal(contacts[0].interceptBy, by);
+    assert.equal(contacts[0].col, expected.col);
     assert.equal(guest.G.players.find(p => p.ring)?.tm ?? -1, local);
     guest.sounds.length = 0;
-    client.receive({ ...packet, audio: [] });
+    refresh.forEach(client.receive);
     assert(guest.G.fx.parts.filter(q => q.interceptTeam === stealing && !q.interceptWhite).every(q => q.col === expected.col));
     assert.equal(guest.sounds.length, 0, 'State refresh must not replay the cue');
   }
-  assert.equal(room.snapshot().audio?.length ?? 0, 0, 'Neutral event drains once');
   assert(host.G.fx.parts.filter(q => q.interceptTeam === stealing && !q.interceptWhite).every(q => q.col === (stealing === hostTeam ? '#7dff8a' : '#ff6b5e')), 'Guest recoloring must not mutate host state');
-  console.log(`PASS online 3V3: host=${hostTeam} interceptor=${stealing}; same-team guest, opposing guest and spectator resolve their own sound and spark tint`);
+  console.log(`PASS online 3V3 ${compact ? 'effects' : 'snapshot'}: host=${hostTeam}, interceptor=${stealing}; both teams and spectator hear one cue and see the catch at its owner.`);
 }
 
-function interception(mode, local, stealing, result = 'int', network = false) {
+function interception(mode, local, stealing, result = 'int', network = '') {
   const f = fixture(mode, local), { PH, G, game, sounds } = f;
-  const room = network ? roomHarness(f, local * 3, 'host') : null;
+  const compact = network === 'effects', room = network ? roomHarness(f, local * 3, 'host', compact) : null;
   const api = mode === 3 ? PH.T3 : PH.T5, T = api.T;
   const fromTeam = 1 - stealing, from = G.players.find(p => p.tm === fromTeam);
   const to = G.players.find(p => p.tm === fromTeam && p !== from);
@@ -90,9 +111,11 @@ function interception(mode, local, stealing, result = 'int', network = false) {
   const original = game.t5.passIntercept;
   game.t5.passIntercept = (...args) => {
     const k = PH.rig(d), distance = h => Math.hypot(h[0] - G.ball.x, h[1] - G.ball.y, h[2] - G.ball.z);
-    spot = (distance(k.handL) < distance(k.handR) ? k.handL : k.handR).slice();
+    spot = (args[2] || (distance(k.handL) < distance(k.handR) ? k.handL : k.handR)).slice();
     const before = { flash: G.fx.flash, shake: G.fx.shake, playerFlash: d.flash, rings: G.fx.rings.length, floats: G.floats.length, banner: G.banner };
+    const clocks = [G.fx.hit, G.fx.slow, G.time, G.shotClock, T.time];
     original(...args);
+    assert.deepEqual([G.fx.hit, G.fx.slow, G.time, G.shotClock, T.time], clocks, 'the catch accent must not stop or rescale simulation');
     assert.equal(G.fx.flash, before.flash); assert.equal(G.fx.shake, before.shake); assert.equal(d.flash, before.playerFlash);
     assert.equal(G.fx.rings.length, before.rings); assert.equal(G.floats.length, before.floats); assert.equal(G.banner, before.banner);
   };
@@ -127,39 +150,48 @@ function interception(mode, local, stealing, result = 'int', network = false) {
   assert.equal(G.fx.possession, undefined); assert.equal(G.banner, null);
   assert.equal(G.fx.flash, 0); assert.equal(G.fx.shake, 0);
   assert.equal(G.fx.rings.length, 0, 'Interceptions must not trigger ordinary pickup floor rings');
-  assert.equal(G.fx.parts.length, 16, 'Only the sixteen hand sparks remain, without an ordinary pickup burst');
+  assert.equal(G.fx.parts.length, 1, 'One hand accent; no secondary particles over the ball or ordinary pickup burst');
   assert(!sounds.includes('grab'), 'Interceptions must not play the loose-ball grab cue');
-  const sparks = G.fx.parts.filter(q => q.interceptTeam != null);
-  assert.equal(sparks.length, 16);
+  const contacts = G.fx.parts.filter(q => q.interceptTeam === stealing);
+  const marks = contacts.filter(q => q.interceptSnap === 'catch');
+  assert.equal(marks.length, 1);
+  const mark = marks[0];
+  assert.equal(mark.interceptBy, d.id);
+  assert(mark.life >= 0.32 && mark.life <= 0.36, 'contact accent lasts around one third of a second');
+  assert(Math.hypot(mark.vx, mark.vy) > 0 && Math.hypot(mark.vx, mark.vy) < 1, 'contact carries a short direction vector');
   const sign = mode === 5 ? -1 : 1;
-  for (const q of sparks) {
-    assert(Math.hypot(q.x - sign * spot[0], q.y - sign * spot[1], q.z - spot[2]) < 1e-9, 'Spark starts at the closest rig hand, including possession flip');
-    assert.equal(q.life, 0.33); assert.equal(q.s, 4); assert(Math.hypot(q.vx, q.vy, q.vz) * q.life <= 0.35, 'Spark stays within 0.35m of the hand');
-  }
+  const fromHand = q => Math.hypot(q.x - sign * spot[0], q.y - sign * spot[1], q.z - spot[2]);
+  assert(fromHand(mark) < 1e-8, 'accent originates at the hand, including the 5V5 possession flip');
   assert.equal(G.floats.filter(x => x.text === (mode === 3 ? '抢断传球' : '抢断')).length, 1, 'Only the original mode-specific float remains');
   const expected = local < 0 ? 'steal' : local === stealing ? 'interceptGood' : 'interceptBad';
-  assert.equal(sounds.filter(s => ['interceptGood', 'interceptBad', 'steal'].includes(s)).join(), expected);
-  if (network) networkPerspectives(f, room, local, stealing);
+  assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), [expected]);
+  if (network) networkPerspectives(f, room, local, stealing, d.id, compact);
 
   for (const camera of mode === 3 ? ['half-court'] : ['broadcast', '2k']) {
-    f.text.length = 0; f.rectangles.length = 0;
+    f.text.length = f.rectangles.length = f.strokes.length = 0;
     if (mode === 3) PH.render.render(G);
     else { T.cam.preset = camera; PH.render5.render(T, 1 / 60); }
     assert(!f.text.some(q => /抢断！攻防转换|获得球权/.test(q.s)), `${camera}: no possession banner`);
-    const q = sparks[0], project = mode === 3 ? PH.render.proj : T.view.pr || ((x, y, z) => PH.render.proj(T.view.d * y, -T.view.d * x, z));
-    const at = project(q.x, q.y, q.z), size = PH.render.particleSize(q, at.s);
-    assert(size >= 4 && size <= 6);
-    assert(f.rectangles.filter(r => r.x === Math.round(at.x - size / 2) && r.y === Math.round(at.y - size / 2) && r.w === size && r.h === size).length >= 16, `${camera}: all sixteen sparks render at the projected hand with a 4px floor`);
+    const stroke = f.strokes.find(s => s.q === mark);
+    assert(stroke, camera + ': match renderer must paint the catch accent');
+    const { rects, center } = stroke;
+    assert(rects.length > 1, camera + ': multiple visible strokes come from the same anchor');
+    assert(rects.some(r => r.col === mark.col), camera + ': accent uses the team-relative color');
+    assert(new Set(rects.map(r => r.col)).size >= 2, camera + ': clear separation between contact and court');
+    const clearRadius = PH.render.BALL_R * center.s / 2;
+    assert(rects.every(r => Math.hypot(Math.max(r.x - center.x, center.x - r.x - r.w, 0),
+      Math.max(r.y - center.y, center.y - r.y - r.h, 0)) >= clearRadius),
+      camera + ': keep at least the inner half of the projected ball free of paint');
+    assert(rects.every(r => Math.hypot(r.x - center.x, r.y - center.y) <= Math.max(36, center.s)),
+      camera + ': keep the effect near the projected contact rather than on the screen');
   }
-  assert.equal(PH.render.particleSize(sparks[0], 8), 4, 'Wide cameras retain a readable pixel floor');
-  assert.equal(PH.render.particleSize(sparks[0], 48), 6, 'Close cameras scale up without dominating the scene');
   assert.equal(PH.render.particleSize({ s: 2 }, 48), 2, 'Ordinary particles retain their size');
   for (let i = 0; i < 18; i++) game.t5.qaFx(1 / 60);
-  assert.equal(G.fx.parts.filter(q => q.interceptTeam != null).length, 16, 'Contact spark stays visible for 0.3 seconds');
-  for (let i = 0; i < 4; i++) game.t5.qaFx(1 / 60);
-  assert(!G.fx.parts.some(q => q.interceptTeam != null), 'Contact spark expires within 0.35 seconds plus one frame');
+  assert(G.fx.parts.includes(mark), 'contact remains legible at 0.3 seconds');
+  for (let i = 0; i < 6; i++) game.t5.qaFx(1 / 60);
+  assert(!G.fx.parts.some(q => q.interceptTeam != null), 'no lingering catch highlight');
   assert.equal(PH.render.drawPossession, undefined);
-  console.log(`PASS ${mode}V${mode}: local=${local < 0 ? 'spectator' : local} interceptor=${stealing} 16 hand sparks + ${expected}; 4–6px camera scaling, 0.33s lifetime, radius <=0.35m; no banner/flash/shake/rings/grab`);
+  console.log(`PASS ${mode}V${mode}: local=${local}, interceptor=${stealing}; one hand accent, ${expected}, normal clocks and one steal/turnover.`);
 }
 
 for (const mode of [3, 5]) {
@@ -168,7 +200,7 @@ for (const mode of [3, 5]) {
 }
 interception(5, 0, 1, 'defl');
 console.log('PASS stunned defenders do not trigger interception feedback; 5V5 deflections retain existing feedback.');
-for (const host of [0, 1]) for (const stealing of [0, 1]) interception(3, host, stealing, 'int', true);
+for (const network of ['snapshot', 'effects']) for (const host of [0, 1]) for (const stealing of [0, 1]) interception(3, host, stealing, 'int', network);
 
 for (const mode of [3, 5]) {
   for (const ctrl of ['p1', 'cpu']) {
@@ -203,14 +235,18 @@ for (const mode of [3, 5]) {
     createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; }
     createBufferSource() { return node(); }
     createBiquadFilter() { return node(); }
-    createOscillator() { const n = node(); n.frequency.setValueAtTime = f => frequencies.push(f); return n; }
+    createOscillator() { const n = node(); n.frequency.setValueAtTime = (hz, at) => frequencies.push({ hz, at }); return n; }
   }
   const ctx = vm.createContext({ window: { AudioContext }, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
   vm.runInContext(source('audio'), ctx);
   const audio = ctx.window.PH.audio;
-  audio.play('interceptGood'); assert.equal(frequencies.length, 4);
-  assert(frequencies.every((f, i) => !i || f > frequencies[i - 1]));
-  frequencies.length = 0; audio.play('interceptBad'); assert.equal(frequencies.length, 3);
-  assert(frequencies.every((f, i) => !i || f < frequencies[i - 1]));
-  console.log('PASS procedural audio: rewarding ascending four-note cue vs negative descending three-note cue.');
+  for (const name of ['interceptGood', 'interceptBad']) {
+    frequencies.length = 0; audio.play(name);
+    assert.equal(frequencies.length, 3, name + ': one low palm impact and two result notes');
+    const [palm, a, b] = frequencies.slice().sort((p, q) => p.at - q.at);
+    assert(palm.at < a.at && a.at < b.at && b.at - palm.at < 0.28, 'contact first, then a fast two-note response');
+    assert(palm.hz < a.hz && palm.hz < b.hz, 'palm sound is lower than the result melody');
+    assert(name === 'interceptGood' ? b.hz > a.hz : b.hz < a.hz, 'winning and losing teams hear opposite musical motion');
+  }
+  console.log('PASS audio: immediate low palm impact followed by two ascending / descending notes.');
 }

@@ -259,7 +259,7 @@
   function drawParticles(parts, project, depth) {
     for (const q of parts) {
       const p = project(q.x, q.y, q.z);
-      if (p.d < depth || R.drawPokeSlash(q, p, project)) continue;
+      if (p.d < depth || R.drawInterceptSnap(q, p, project) || R.drawPokeSlash(q, p, project)) continue;
       const sz = R.particleSize(q, p.s), offset = q.interceptTeam != null ? sz / 2 : 0;
       ctx.fillStyle = q.col; ctx.fillRect(Math.round(p.x - offset), Math.round(p.y - offset), sz, sz);
     }
@@ -269,7 +269,7 @@
     camBroadcast(T, dt, d);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
-    const F = Gm.fx;
+    const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
     if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
     const first = drawFloor(T);
     const bk = buildBack(T), bxo = Math.round(-((cam.x + 20) * 18) % (bk.width - W));
@@ -288,7 +288,7 @@
     for (const p of P) if (p.ring) footRing(p);
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring) footRing(q); }   // V3.9s 敌方当前球员光标
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') { if (b.state !== 'held' || true) R.drawBall(wb); }
       else if (e.k === 'stan') { drawStanchion(e.s); drawBoard(e.s); }
       else if (e.k === 'rimB') drawRim(e.s, 'back');
@@ -486,7 +486,7 @@
     PJ = (X, Y, z) => R.proj(X * sn - Y * cs, X * cs + Y * sn, z); HV = [cs, sn]; K2 = true;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
-    const F = Gm.fx;
+    const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
     if (F.shake > 0.3) { const hsh = hash((Gm.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((hsh & 255) / 255 - 0.5) * F.shake), Math.round((((hsh >>> 8) & 255) / 255 - 0.5) * F.shake)); }
     const first = drawFloor2k(T, ph);
     // 看台：铺满地板最远一行以上的区域（俯角更平以后看台占画面上方近一半），底边一条深色挡墙
@@ -518,7 +518,7 @@
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring && near(q.x, q.y, 0)) footRing(q); }   // V3.9s 敌方当前球员光标
     for (const p of P) p.__head = null;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawClock(e.s, T); }
       else if (e.k === 'board') drawBoard(e.s);
