@@ -193,7 +193,7 @@
     const cards = [
       ['投篮包', f.name, `出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'}${a.lefty ? ' · 左手' : ''}`],
       ['扣篮包', d.name, Object.keys(DUNKS).filter(k => d.S[k]).map(k => DUNKS[k]).join(' / ') || '以上篮为主'],
-      ['运球包', m.pk.name, m.pk.desc]
+      ['运球包', m.pk.name, m.pk.desc + '。' + m.pk.spin]
     ];
     const group = (name, list) => `<details class="pd-move-list"><summary>${name}<small>${list.filter(x => x[1]).length} / ${list.length} 可用</small></summary><div>${list.map(([n, ok, gate, , rating]) => `<p><span>${esc(n)}</span><b class="${ok ? 'pd-grade-' + grade(Math.round(rating * 99)) : ''}">${ok ? '熟练度 ' + Math.round(rating * 99) : '需要 ' + esc(gate || '对应属性')}</b></p>`).join('')}</div></details>`;
     return `<div class="pd-move-heat">
