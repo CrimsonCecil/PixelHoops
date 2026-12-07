@@ -295,7 +295,7 @@
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
-    R.drawBallLocator(ball);
+    R.drawOccludedBall(ball);
     drawParticles(F.parts, (x, y, z) => R.proj(d * y, -d * x, z), 1);
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue; const u = r.t / r.T, c = R.proj(d * r.y, -d * r.x, r.z); if (c.d < 1) continue;
@@ -528,7 +528,7 @@
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
-    R.drawBallLocator(ball);
+    R.drawOccludedBall(ball);
     if (ghost) drawGhost(ghost, T, cs, sn);
     drawParticles(F.parts, (x, y, z) => R.proj(U(x, y), V(x, y), z), 1.2);
     if (F.rings) for (const r of F.rings) {
