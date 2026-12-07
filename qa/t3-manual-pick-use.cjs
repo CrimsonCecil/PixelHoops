@@ -57,7 +57,46 @@
     }
     return out;
   }
-  const api = { stage, tick, use };
+  // 米切尔等 12-07 19:18 (2)，录像 3:52.45 按 B 前、3:53.88 卡住时的六人站位。
+  // 先用真实按键建立掩护，再恢复停住时的位置和时钟；录像不含内部战术状态。
+  const rosterTimeout = ['mitchell', 'mcdaniels', 'clingan', 'nash', 'rip', 'ad'];
+  const pressPose = [
+    [5.851, 7.178, 0.284, 0.312, 1.895, 99.936], [-5.44, 7.05, -3.669, 1.197, 2.826, 93.272],
+    [4.302, 7.392, 5.139, 3.752, 6.803, 87.946], [5.173, 7.602, 0.46, 0.373, -0.581, 98.374],
+    [-4.22, 8.01, -4.268, 1.396, -3.458, 100], [2.878, 8.049, 4.443, 2.095, -5.878, 100],
+  ];
+  const timeoutPose = [
+    [4.874, 6.092, 0, 0, 2.886, 95.594], [-3.513, 5.96, 0, 0, 5.796, 100],
+    [4.383, 6.722, 0, 0, 6.827, 99.994], [4.762, 7.426, -0.478, 0.08, -1.474, 93.757],
+    [-3.307, 7.35, 1.784, -0.948, -0.489, 100], [3.974, 7.985, 0, 0, -8.681, 100],
+  ];
+  function timeoutStage(PH, mode = 'org') {
+    const { game, T3 } = PH, { G, t5: A } = game, T = T3.T;
+    T3.stop(); game.seed(43);
+    T3.start({ slots: rosterTimeout.map((arch, i) => ({ arch, role: i === 2 ? 'human' : 'cpu' })), local: 2, clock: 24, diff: 1, replay: false });
+    A.checkStep(2);
+    Object.assign(G, { time: 236.55, phase: 'live', off: 0, score: [11, 20], chk: null, tape: null, intro: null, clearOk: null });
+    const [h, w, s, d, j, big] = G.players, at = 235.183;
+    const put = (pose) => pose.forEach(([x, y, vx, vy, face, stam], i) =>
+      Object.assign(G.players[i], { x, y, vx, vy, face, stam, speed: Math.hypot(vx, vy), z: 0, vz: 0, stun: 0, cd: 0, action: null }));
+    put(pressPose);
+    G.players.forEach(p => { p.hasBall = false; });
+    Object.assign(G.ball, { state: 'loose', holder: -1, x: h.x, y: h.y, z: 1, dead: false, wasShot: false });
+    A.pickup(h);
+    const marks = new Map([[d, h], [j, w], [big, s]]);
+    marks.forEach((p, q) => { q.opp = p; p.opp = q; });
+    Object.assign(h, { gotT: at, passCatchT: at, catchDribbled: true, gather: false, dribDead: false, gaUsed: true, m3: { m: mode, on: true }, m3on: mode });
+    Object.assign(T, { marks, defTeam: 1, acquired: at, lastPass: { from: w, to: h, at }, nextPass: 0, nextPick: G.time + 1.8 });
+    Object.assign(G, { needClear: false, shotClock: 17 });
+    const tick = T3.tick, step = (vx = 0, vy = 0) =>
+      tick(dt, { 2: { ...A.zeroInp(), mx: vx, my: vy, sprint: true, k3: { B: true, RT: true } } });
+    step(0.799, 0.601);
+    const wall = T.pick;
+    put(timeoutPose); G.time = 237.983; G.shotClock = 15.56;
+    Object.assign(G.ball, { x: h.x, y: h.y, z: 1 });
+    return { G, T3, T, h, w, s, wall, step };
+  }
+  const api = { stage, tick, use, timeoutStage };
   if (typeof module === 'object') module.exports = api; else window.ManualPickQA = api;
 })();
 
@@ -134,5 +173,22 @@ if (typeof require === 'function' && require.main === module) {
     if (sample === 'clear') check(!screenedBeforeClear && !G.needClear, '未清球时不借持球掩护，正常清球优先完成');
     if (sample === 'clock') check(G.ball.state === 'shot' && G.lastShot?.who === h.id && G.time - S.start < 1.15, '最后一秒不等真人挡墙，投篮真正离手');
     if (sample === 'action') check(original?.released && G.lastShot?.who === h.id, '已经启动的投篮正常离手，不被真人挡拆取消');
+  }
+  for (const mode of ['org', 'rim']) {
+    random = 43;
+    const S = module.exports.timeoutStage(PH, mode), { T, T3, h, w, s, wall } = S;
+    check(wall?.manualUse?.h === h && !wall.manualUse.closed && s.screen3, '真人按 B 建立了可用的持球掩护');
+    let first;
+    T.decisionTest = e => { if (e.player === h.id) first ??= e; };
+    S.step();
+    check(wall.manualUse.closed && s.screen3, '借挡过期后退出持球选择，真人继续站定');
+    check(first?.choice === 'pass' && !first.candidates.some(c => c[0] === 'pick'), '超时帧立刻转给空位队友，不选空指令');
+    check(T.pass?.from === h && T.pass?.to === w, '出球给另一侧麦克丹尼尔斯，不强塞给挡拆人');
+    let n = 0;
+    while (T.pass && n++ < 80) S.step();
+    const caught = T3.holder() === w && T.lastPass?.from === h;
+    check(caught, '传球必须实际接稳');
+    delete T.decisionTest;
+    console.log('米切尔挡拆超时', mode, { first: first?.choice, caught: caught ? w.arch.key : null, frames: n });
   }
 }

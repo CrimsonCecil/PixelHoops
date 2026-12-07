@@ -1155,6 +1155,9 @@
       P.manualUse = { h, d: d0, at: G.time };
       Object.assign(P, { h, d: d0, offball: false, hit: P.contact?.d === d0 && P.contact.target === h });
     }
+    // 真人仍然站定，但电脑借挡超时后必须把这条路线移出持球决策。
+    const use = P.manualUse;
+    if (use && (!P.planted || G.time - use.at > 1.35)) use.closed = true;
     if (!P.hit && !P.contact) {
       const ds = teams(1 - s.tm).filter((r) => r.opp && r.opp !== s && r.opp.tm === s.tm).sort((a, b) => dist(a, s) - dist(b, s));
       for (const d of ds) {
@@ -1323,7 +1326,7 @@
   }
   function manualPickHandler(P, p) {
     const R = P.manualUse, K = GM.K, s = P.planted;
-    if (R.closed || G.time - R.at > 1.35 || !s) return null;
+    if (R.closed) return null;
     const dh = GM.distHoop(p), len = GM.distHoop(s) || 1;
     const hx = (hoop.x - s.x) / len, hy = (hoop.y - s.y) / len;
     const ahead = (p.x - s.x) * hx + (p.y - s.y) * hy;
@@ -2076,8 +2079,8 @@
   function passOptions(p, L, pop, age, stopped, S, add) {
     if (!A.passRecoveryReady(p) || !stopped && T.clock && G.shotClock <= 2.2) return;
     const K = GM.K, t = p.tendency, hm = mOf(p), recent = L && G.time - L.at < 1.7;
-    const handOff = T.pick?.manualUse?.h === p && T.pick.manualUse.passed && T.pick.manualUse.closed;
-    const failed = pop && G.time - L.at >= (pop.fake ? 0.48 : 0.28) || handOff;
+    const closedPick = T.pick?.manualUse?.h === p && T.pick.manualUse.closed;
+    const failed = pop && G.time - L.at >= (pop.fake ? 0.48 : 0.28) || closedPick;
     const candidate = (to, value, kind, reason) => {
       if (to && !to.off && !to.stun && !cornerReturn(p, to)) add({kind:'pass', to, value, pass:kind, reason});
     };

@@ -381,7 +381,8 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playerdetail', 'main'].forEach(function (name) {
-  document.write('<script src="js/' + name + '.js?v=' + window.__V__ + '"><\/script>');
+  const version = window.__V__ + (name === 'team3' ? '-pick-timeout' : '');
+  document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
 </script>
 </body>
