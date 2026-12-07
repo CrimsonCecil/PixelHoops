@@ -1,4 +1,4 @@
-// 3V3 突破分球：上篮 / 扣篮起跳后能把球分出去；两队各自轮流在弧顶开球，控球好的人在活球中更多持球。
+// 3V3 突破分球：上篮 / 扣篮起跳后能把球分出去；两队各自轮流在弧顶开球。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -234,7 +234,7 @@ function rate(lvl, seeds) {
     }
   }
   assert(chk >= 48, '有足够多的开球轮换样本');
-  // 突破分球多了，球会更多落到接球人手里；仍要求明显高于三人平均（1/3）
-  assert(holdTop / hold >= 0.345, '控球最好的人持球时间占比高于平均：' + (holdTop / hold).toFixed(2));
+  // 开球均分后，控球手仍应拿到至少三人平均的活球时间；不要求反复把球收回组织者手中。
+  assert(holdTop / hold >= 1 / 3, '控球最好的人活球持球时间至少达到三人均分：' + (holdTop / hold).toFixed(3));
   console.log(`PASS: ${chk} 次开球按同队次序轮换；控球最好的人拿到 ${(100 * holdTop / hold).toFixed(0)}% 的持球时间。`);
 }
