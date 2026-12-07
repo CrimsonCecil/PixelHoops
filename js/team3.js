@@ -1690,6 +1690,11 @@
     let x = to.x + (to.vx || 0) * lead + cx * 0.18, y = Math.min(hoop.y - 0.22, to.y + (to.vy || 0) * lead + cy * 0.18);
     const run = Math.max(0, into), remain = GM.distHoop({ x, y });
     if (d >= 0.95 && (remain < 0.98 || (x - hoop.x) * cx + (y - hoop.y) * cy > 0)) { x = hoop.x - cx * 0.98; y = hoop.y - cy * 0.98; }
+    else if (into < 0 && remain > Math.max(0.98, d)) {
+      // 横切带着离筐速度时保留接球侧，吊点不再顺着惯性把终结者带得离筐更远。
+      const k = Math.max(0.98, d) / remain;
+      x = lerp(hoop.x, x, k); y = Math.min(hoop.y - 0.22, lerp(hoop.y, y, k));
+    }
     if (GM.distHoop({ x, y }) > 3.25) return null;
     const spot = { x, y }, reach = A.alleyProfile(to);
     let pressure = 0, lane = 0;
@@ -1728,7 +1733,7 @@
     if (!h || h === p || h.tm !== p.tm || G.needClear || p.stun || GM.distHoop(p) > GM.K.t3AlleyRange + 1 ||
         T.request?.kind === 'alley' && T.request.p === p && T.request.until > G.time) return;
     T.request = { p, h, at: G.time, until: G.time + 1.15, kind: 'alley' };
-    A.float('要空接', p, '#9ef0ff', 1.15);
+    A.float('空接', p, '#9ef0ff', 0.8);
   }
   function answerCall(p) {
     const request = T.request;
@@ -1876,7 +1881,6 @@
         const request = T.request?.kind === 'alley' && T.request.p === to ? T.request : null;
         PH.TAPE?.pass?.(G, from, to, 'alley', request ? 'alley-call' : 'alley-read', { at: request?.at ?? G.time });
       }
-      A.sfx('pass');
     } else if (kind === 'lob') {
       // 高吊的弧线和飞行时间按出手点到落点（含提前量）的距离定：接球人迎上来时近距离吊球不再按原距离飞得老高
       const P = T.pass;
@@ -1937,7 +1941,6 @@
     const b = G.ball;
     clearAlley(P); T.missedPass = P.from; T.pass = null;
     A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id);
-    A.float('空接没接住', P.to, '#ffc388', 0.85);
   }
   function alleyCatchStep(P, left) {
     const q = P.oop, p = P.to, b = G.ball;
@@ -2115,10 +2118,7 @@
         G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: 0.16, col: '#ffe1a6', R: 0.46 });
       }
       if (A.finishTeamAlley(P, to.passQuality, P.finish.grade)) { to.catchHold = false; to.catchAt = -1; }
-      else {
-        A.float('摘球落地', to, '#9ef0ff', 0.85);
-        if (to.ctrl !== 'cpu' && T.inputs[to.id]?.oopDown) to.prev.a1 = true;
-      }
+      else if (to.ctrl !== 'cpu' && T.inputs[to.id]?.oopDown) to.prev.a1 = true;
     } else if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
       A.alleyFinish(P, to.passQuality);
     }

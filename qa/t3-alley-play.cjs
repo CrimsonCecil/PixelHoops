@@ -49,17 +49,25 @@ function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false,
   }
   const resolve = () => { for (let i = 0; i < 120 && (G.ball.state === 'shot' || !G.lastShot); i++) step(); return G.lastShot; };
   const stat = (pl, k) => G.stats[pl.id][k] || 0;
-  return { G, H, T3, TAPE, A, h, p, a, step, throwY, receive, resolve, stat };
+  return { G, H, GM, T3, TAPE, A, h, p, a, step, throwY, receive, resolve, stat };
 }
 
 for (const side of [-1, 1]) {
   const f = setup({ mirror: side }), P = f.throwY();
   assert(P?.oop.manual && P.to === f.p);
+  assert.equal(f.GM.alleyPace(), 1, 'the receiver still has the full timing window at normal speed');
   const r = f.receive(P, 'hit');
   assert(r.metered && r.airborne?.state === 'pass' && r.airborne.z > 0, 'jump while the ball is flying');
   assert(r.action?.alley && !r.action.inSteps && r.z > 0.45, 'finish the same jump without taking new steps');
-  const q = f.resolve();
-  assert.match(q.name, /^空接.+扣$/);
+  const rates = [];
+  for (let i = 0; i < 25 && !f.G.lastShot; i++) { rates.push(f.GM.alleyPace()); f.step(); }
+  const q = f.G.lastShot;
+  assert.equal(rates[0], 1, 'eases in at the catch');
+  assert(Math.min(...rates) >= 0.75 && Math.min(...rates) < 0.8 && rates.at(-1) > 0.9, 'a brief slowdown eases out at the rim');
+  assert.equal(f.GM.alleyPace(), 1, 'normal speed returns immediately on release or a dead ball');
+  assert.equal(q.name, '空接');
+  assert.equal(f.G.banner.text, '空接');
+  assert(!f.G.floats.some(f => /空接|终结|起跳距离/.test(f.text)), 'the action is named once in the score banner');
   assert(q.made && q.alley.manual && q.alley.grade === 'green' && !f.p.oopCue);
   assert.deepEqual([f.stat(f.h, 'ast'), f.stat(f.h, 'alleyAst'), f.stat(f.p, 'alleyCatch'), f.stat(f.p, 'alleyFga'), f.stat(f.p, 'alleyDunk')], [1, 1, 1, 1, 1]);
   assert.equal(f.TAPE.finish().meta.alley[f.h.id].sent, 1);
@@ -69,6 +77,7 @@ for (const mode of ['none', 'hold']) {
   const f = setup(), P = f.throwY(mode === 'hold'), r = f.receive(P, mode);
   assert(!r.airborne && !r.action?.alley, 'a held button before the pass is not a new jump');
   assert(f.p.hasBall && f.stat(f.p, 'alleyCatch') === 1 && f.stat(f.p, 'alleyFga') === 0 && f.stat(f.h, 'tov') === 0);
+  assert.equal(f.GM.alleyPace(), 1, 'catching to land does not start slow motion');
 }
 {
   const f = setup(), P = f.throwY();
@@ -79,10 +88,24 @@ for (const mode of ['none', 'hold']) {
   assert.equal(f.stat(f.h, 'tov'), 1, 'only a defensive recovery gives the passer a turnover');
 }
 
-for (const [key, depth, run, expect] of [['curry', 2.05, 0, '空接上篮'], ['wemby', 2.05, 0, '空接双手扣'], ['carter', 2.95, 3, '空接风车']]) {
+for (const [key, depth, run, type, style] of [['curry', 2.05, 0, 'layup', 'normal'], ['wemby', 2.05, 0, 'dunk', 'two'], ['carter', 2.95, 3, 'dunk', 'windmill']]) {
   const f = setup({ key, depth, run }), P = f.throwY();
-  f.receive(P, 'hit');
-  assert.equal(f.resolve().name, expect);
+  assert.equal(f.receive(P, 'hit').action.type, type);
+  const q = f.resolve();
+  assert.equal(q.alley.style, style);
+  assert.equal(q.name, '空接');
+}
+
+{
+  const f = setup({ key: 'ad', depth: 1.25 });
+  Object.assign(f.p, { x: 1.05, vx: 3.2, speed: 3.2 });
+  const d = f.GM.distHoop(f.p);
+  f.step({ pass: true, passKind: 'alley', to: f.p });
+  const P = f.T3.T.pass;
+  assert(P?.oop && P.tx > 0 && f.GM.distHoop({ x: P.tx, y: P.ty }) <= d + 0.08,
+    'a lateral cutter near the basket gets the lob on their own side, without chasing further away from the rim');
+  const catchResult = f.receive(P, 'hit');
+  assert(catchResult.action?.alley && !catchResult.action.inSteps);
 }
 
 for (const cover of [false, true]) {

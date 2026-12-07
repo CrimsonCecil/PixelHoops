@@ -98,7 +98,7 @@ function fixture(five = false) {
     assert.equal(G.lastShot.e, null, 'automatic grades must not be published as player release errors');
     assert(!/很早|稍早|很晚|稍晚|完美|松手|绿区/.test(G.lastShot.tl + G.lastShot.reason));
     assert(!G.floats.some(f => /很早|稍早|很晚|稍晚|完美/.test(f.text)));
-    if (G.lastShot.made) { counts[mode]++; assert.match(G.lastShot.name, /^空接(暴扣|上篮)$/); }
+    if (G.lastShot.made) { counts[mode]++; assert.equal(G.lastShot.name, '空接'); }
     assert(!G.floats.some(f => f.alleyPrompt));
   }
   assert(green.high > green.low && counts.high > counts.low, JSON.stringify({ counts, green }));
@@ -106,9 +106,9 @@ function fixture(five = false) {
   const P = reset(); api.alleyFinish(P, 0.95);
   const makes = G.stats[p.id].alley || 0;
   api.scoreBy(p.id, 2, 'dunk', '暴扣得分', p.action);
-  assert.equal(G.banner.text, '空接暴扣'); assert.equal(G.stats[p.id].alley, makes + 1);
+  assert.equal(G.banner.text, '空接'); assert.equal(G.stats[p.id].alley, makes + 1);
   api.scoreBy(p.id, 2, 'lay', '上篮', p.action);
-  assert.equal(G.banner.text, '空接上篮'); assert.equal(G.stats[p.id].alley, makes + 2);
+  assert.equal(G.banner.text, '空接'); assert.equal(G.stats[p.id].alley, makes + 2);
   assert(!TUNE.list().some(d => d.k === 'l1_alleyWait'));
   console.log(`PASS: ${N} seeded automatic finishes: high ${counts.high} makes/${green.high} green, low ${counts.low} makes/${green.low} green; human/CPU grading identical, names/stats retained.`);
 }
@@ -213,7 +213,7 @@ function fixture(five = false) {
       if (finished) {
         for (let i = 0; i < 480 && !G.lastShot; i++) tick();
         assert(G.lastShot && G.lastShot.who === to.id, 'a finish attempt must reach shot/block resolution');
-        assert.match(G.lastShot.name, /^空接(暴扣|上篮)$/);
+        assert.equal(G.lastShot.name, '空接');
         count.shots++;
       }
     }
@@ -288,7 +288,7 @@ for (const mode of ['2p', 'train']) {
   assert(!G.floats.some(f => f.alleyPrompt));
   const makes = G.stats[p.id].alley || 0;
   api.scoreBy(p.id, 2, 'dunk', '暴扣得分', p.action);
-  assert.equal(G.stats[p.id].alley, makes + 1); assert.equal(G.banner.text, '空接暴扣');
+  assert.equal(G.stats[p.id].alley, makes + 1); assert.equal(G.banner.text, '空接');
   console.log(`PASS: human ${mode === 'train' ? 'training' : '1V1'} double-Y self toss auto-runs and finishes without receiver input; A/single Y do not toss.`);
 }
 

@@ -1416,7 +1416,7 @@
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
         row('传球', '左摇杆从持球人脚下指向画面中的队友，回中时自动选人。方向明确按下即传；两名队友几乎同向时，点按松开选近，按住选远。', kb(A, K('K'))) +
-        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
+        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊 / 空接', '单按高吊；双击传空接。角色模式看时机条起跳。', kb(Y, K('I'))) +
         row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
         row('接球即投 / 即传 / 即招式', '传球飞来时提前按：X 接球即投 / A 接球即传 / 右摇杆 接球即招式（键盘 J / K / 方向键）', kb(X + A + G2('右摇杆'), K('J') + K('K') + K('↑') + K('←') + K('↓') + K('→'))) +
@@ -2178,7 +2178,7 @@
     h += '<div class="sc-r"><span>距离</span><b>' + L.dist.toFixed(1) + ' 米</b></div>';
     h += '<div class="sc-r"><span>体力</span><b class="' + (L.stamLow ? 'bad' : 'good') + '">' + (L.stamLow ? '不足' : '正常') + '</b></div>';
     if (!L.blocked) h += '<div class="sc-r"><span>命中率</span><b class="' + (pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'bad') + '">' + pc + '%</b></div>';
-    h += '<div class="sc-why"><span>' + (L.made ? '结果：' : '原因：') + '</span>' + L.reason + '</div>';
+    if (L.reason) h += '<div class="sc-why"><span>' + (L.made ? '结果：' : '原因：') + '</span>' + L.reason + '</div>';
     el.innerHTML = h; el.className = L.made ? 'made' : 'miss';
   }
   // V3.9r 徽章档位只用颜色区分（.bchip.tr1–tr4 = 铜 / 银 / 金 / 名人堂），名字不带档位文字。
@@ -2336,7 +2336,7 @@
         $('hint').innerHTML = '<b>' + escH(shooter.arch.name) + ' · 罚球 ' + ft.index + '/' + ft.total + '</b>　' + help;
       }
       if (isTouch) {
-        $('tb1').textContent = oop ? '接空接' : ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
+        $('tb1').textContent = oop ? '空接' : ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
         $('tbpass').textContent = t3 && PH.T3.T.control && !off ? '切人' : '传球';
         show('tbalt', off && !offBall); show('tbscreen', offBall);
         for (const id of ['tbbounce', 'tblob']) show(id, t3 && off && !offBall);
@@ -3182,7 +3182,7 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null) {
-      acc += d; let n = 0;
+        acc += d * (screen === 'play' && !room.active && !PH.tapeView.open ? GM.alleyPace() : 1); let n = 0;
       while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
       if (n === 5) acc = 0;
       flushRoomState();
