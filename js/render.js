@@ -2837,7 +2837,7 @@
     cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
     setYaw(0); setPitch(10, -4.3);
   }
-  function render(G, dt = 1 / 60, hintY, frameDemo, scoreY = 0, oopLead = 0) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0) {
     // 回放时用录下来的画面快照代替实时状态
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
@@ -2952,7 +2952,6 @@
       G.players.find(p => p.tm === ownTeam && !p.off && p.oopCue) : null;
     if (alley) alleyTarget3(alley.oopCue);
     const interceptSnap = latestInterceptSnap(F.parts);
-    const maxNameY = teamTags ? Math.min(H - 13, Math.floor((hintY ?? H) - 14)) : H - 13;
     // 勾手时保留出手手相对球员的层次，其余情况按球的实际深度排序。
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
     // 按离镜头的远近从远到近画（有水平转角时沿镜头朝向算远近）
@@ -2988,7 +2987,7 @@
     }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
-    if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, maxNameY, G); }
+    if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, H - 13, G); }
     else { const tags = [];
       for (const p of G.players) {
         if (!(p.ring || curOn(p, G)) || p.off || !p.arch || RP || p.dummy) continue;

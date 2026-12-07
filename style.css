@@ -102,8 +102,6 @@ button.primary:hover { background: #ffdf70; }
 #clock.low, #game-clock.low { color: var(--red); }
 .clock small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; line-height: 1.2; }
 #notice { position: absolute; top: calc(var(--u) * 34); left: 50%; transform: translateX(-50%); background: var(--red); color: #2a0606; font-size: var(--fs-sm); padding: calc(var(--u) * 1.5) calc(var(--u) * 5); border: calc(var(--u) * 1) solid var(--ink); white-space: nowrap; }
-#hint { position: absolute; bottom: calc(var(--u) * 4); left: 50%; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text); background: rgba(10, 12, 28, 0.82); border: calc(var(--u) * 1) solid var(--ink); padding: calc(var(--u) * 1.5) calc(var(--u) * 5); white-space: nowrap; }
-#hint b { color: var(--gold); font-weight: normal; }
 #topbtns { position: absolute; bottom: calc(var(--u) * 4); right: calc(var(--u) * 4); display: flex; gap: calc(var(--u) * 2); pointer-events: auto; opacity: 0.8; }
 #topbtns button { font-size: var(--fs-xs); padding: calc(var(--u) * 1.5) calc(var(--u) * 3); }
 #floats { position: absolute; inset: 0; pointer-events: none; }
@@ -180,7 +178,6 @@ th { color: var(--muted); }
 @media (max-width: 700px), (max-height: 420px) {
   #menu.overlay { justify-content: center; padding: 6px; }
   .panel { padding: 10px 12px; }
-  #hint { display: none; }
   .foot { display: none; }
   .overlay { position: fixed; }
   .panel, .panel.wide, .panel.small { width: min(100%, 420px); }
@@ -279,7 +276,6 @@ button.pf { outline: calc(var(--u) * 1) solid var(--gold); outline-offset: 1px; 
 }
 #train > .seg { flex: 0 0 auto; margin-bottom: calc(var(--u) * 3); }
 #tr-body { min-height: 0; }
-#stage.panel #hint { left: calc(var(--u) * 4); right: calc(min(46%, 400px) + var(--u) * 10); transform: none; white-space: normal; line-height: 1.5; }
 #stage.panel #trainbar { left: 50%; }
 #banner { top: 76%; padding: calc(var(--u) * 1.5) calc(var(--u) * 6.75); }
 #banner b { font-size: var(--fs-lg); }
@@ -292,10 +288,6 @@ button.pf { outline: calc(var(--u) * 1) solid var(--gold); outline-offset: 1px; 
 }
 @keyframes pop2 { 0% { transform: scale(1.35); } 100% { transform: scale(1); } }
 @media (min-width: 701px) and (min-height: 421px) { #banner { animation-name: pop2; transform-origin: left center; } }
-#floats div.cue { transform: translate(-50%, 0); font-size: var(--fs-xs); padding: 1px 5px; background: #0c0f22; border: 1px solid currentColor; text-shadow: none; }
-#floats div.cue.dunk { color: var(--gold); }
-#floats div.cue.lay { color: #7dff8a; }
-#floats div.cue.float { color: #5ee0ff; }
 
 /* V0.4：精简投篮反馈 / 球员选择 / 必杀技插画 */
 #floats div.sfb { display: flex; flex-direction: column; align-items: center; line-height: 1.05; }
@@ -577,7 +569,7 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 .pk-detail::-webkit-scrollbar, .pk-grid::-webkit-scrollbar { width: 6px; }
 .pk-detail::-webkit-scrollbar-thumb, .pk-grid::-webkit-scrollbar-thumb { background: #4a5590; }
 .pk-detail::-webkit-scrollbar-track, .pk-grid::-webkit-scrollbar-track { background: transparent; }
-#stage.replay #hero, #stage.replay #banner, #stage.replay #floats, #stage.replay #bpops, #stage.replay #spops, #stage.replay #shotcard, #stage.replay #hint, #stage.replay #cutin { visibility: hidden; }
+#stage.replay #hero, #stage.replay #banner, #stage.replay #floats, #stage.replay #bpops, #stage.replay #spops, #stage.replay #shotcard, #stage.replay #cutin { visibility: hidden; }
 .pkmv { margin-bottom: calc(var(--u) * 3); line-height: 1.9; }
 .pkmv em { font-style: normal; color: var(--gold); margin-right: calc(var(--u) * 3); }
 .mvc { display: inline-block; padding: 0 5px; margin: 0 4px 2px 0; border: 1px solid var(--line); background: #0c0f22; color: #f6efe0; }
@@ -1186,7 +1178,7 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 #lbox .lb-bot { bottom: 0; transform-origin: bottom; }
 @keyframes lbIn { from { transform: scaleY(0); } }
 #intro-skip { position: absolute; right: 6px; top: calc(var(--lb) / 2); transform: translateY(-50%); color: #cfd6ea; font-size: max(14px, calc(var(--u) * 8)); font-weight: normal; opacity: 0.85; pointer-events: auto; cursor: pointer; letter-spacing: 1px; text-shadow: 1px 1px 0 #000, -1px 1px 0 #000, 1px -1px 0 #000, -1px -1px 0 #000; }
-#stage.intro #scorebar, #stage.intro .pcard, #stage.intro #bpops, #stage.intro #hint, #stage.intro #shotcard, #stage.intro #touch { visibility: hidden; }
+#stage.intro #scorebar, #stage.intro .pcard, #stage.intro #bpops, #stage.intro #shotcard, #stage.intro #touch { visibility: hidden; }
 #talk { position: absolute; left: 0; right: 0; bottom: 0; height: 56%; z-index: 16; --tc: #4aa3ff; cursor: pointer; pointer-events: auto; font-family: var(--font); }
 #talk::before { content: ''; position: absolute; inset: -12% 0 0 0; background: linear-gradient(180deg, transparent, rgba(5, 7, 15, 0.55) 30%, rgba(5, 7, 15, 0.85)); pointer-events: none; }
 #talk .tk-face { position: absolute; bottom: calc(44% - var(--u) * 3); height: 62%; width: auto; aspect-ratio: 1; image-rendering: pixelated; filter: brightness(0.38) saturate(0.6); transform: translateY(4%) scale(0.92); transform-origin: 50% 100%; transition: filter 0.12s steps(3), transform 0.12s steps(3); }
