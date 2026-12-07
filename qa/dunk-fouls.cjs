@@ -10,7 +10,7 @@ for (const name of ['tune', 'ptype', 'render', 'roster', 'r5', 'r2k', 'game']) {
   if (name === 'game') code = code.replace('PH.game = {', 'PH.dkQA = { shootingFoul, d2lAir, updateAction }; PH.game = {');
   vm.runInContext(code, ctx, { filename: name + '.js' });
 }
-const { game: gm, TUNE: tune, dkQA: qa } = ctx.PH;
+const { game: gm, TUNE: tune, dkQA: qa, render: { HOOP } } = ctx.PH;
 const { G, _dbg: dbg, t5: t } = gm;
 G.vopt.replay = false;
 gm.setAudioSink(() => {});
@@ -48,8 +48,9 @@ assert(dunk2 > base.dunk * 1.6 && dunk2 < base.dunk * 2.4, `dunk foul rate ${bas
 console.log(`PASS dunk fouls: foulDunk 1 -> 2 raises dunk fouls ${(base.dunk * 100).toFixed(1)}% -> ${(dunk2 * 100).toFixed(1)}%, layup ${(base.lay * 100).toFixed(1)}% and jumper ${(base.shot * 100).toFixed(1)}% unchanged`);
 
 // 扣篮飞行途中被挡：改成上篮，保持高度继续出手
-function airDunk(u) {
+function airDunk(u, side = 0) {
   const [p] = duel();
+  if (side) Object.assign(p, { x: side * 4.65, y: HOOP.y - 0.55, vx: -side * 5, vy: 0, face: Math.atan2(0.55, -side * 4.65) });
   dbg.startDunk(p, dbg.finPlan(p), 'a2', 'one');
   const a = p.action;
   Object.assign(a, { inSteps: false, t: a.T * 0.8 * u, sx: p.x, sy: p.y });
@@ -74,6 +75,22 @@ assert(na.ideal < left, 'release timing fits in the remaining hang time');
 for (let i = 0; i < 240 && !na.released; i++) gm.tick(1 / 120, () => t.zeroInp());
 assert(na.released, 'converted layup is released');
 assert.equal(G.ball.state, 'shot'); assert(p.z > 0, 'released before landing');
+
+for (const side of [-1, 1]) {
+  [p, a] = airDunk(0.4, side);
+  const z0 = p.z;
+  gm.seed(3);
+  assert(qa.d2lAir(p, a, 0.3), 'baseline contact converts in the air');
+  const lay = p.action;
+  assert.equal(lay.v, 'normal');
+  assert.equal(p.z, z0, 'no additional takeoff');
+  for (let i = 0; i < 100 && !lay.released; i++) {
+    gm.tick(1 / 120, () => t.zeroInp());
+    const toRim = Math.atan2(HOOP.y - p.y, HOOP.x - p.x);
+    assert(Math.cos(toRim - p.face - p.pose.yaw) > Math.cos(0.6), 'the air conversion never turns away from the rim');
+  }
+  assert(lay.released && p.z > 0 && (p.x - HOOP.x) * side > 0, 'releases on the original side before landing');
+}
 
 [p, a] = airDunk(0.4); p.z = 0.1;
 assert(!qa.d2lAir(p, a, 0.3), 'contact on the takeoff frame keeps the dunk');

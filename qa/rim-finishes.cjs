@@ -8,7 +8,7 @@ const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => 
 ctx.window = ctx;
 for (const n of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'tape', 'team3']) {
   let src = fs.readFileSync(path.join(root, 'js', n + '.js'), 'utf8');
-  if (n === 'game') src = src.replace('PH.game = {', 'PH.finQA = { updatePlayer, dunkTakeoff, laySide }; PH.game = {');
+  if (n === 'game') src = src.replace('PH.game = {', 'PH.finQA = { updatePlayer, dunkTakeoff, d2l, laySide }; PH.game = {');
   vm.runInContext(src, ctx, { filename: n + '.js' });
 }
 const { game: GM, T3, render: R, finQA: Q } = ctx.PH, G = GM.G, H = R.HOOP, dt = 1 / 60;
@@ -86,13 +86,37 @@ for (const side of [-1, 1]) {
   }
   assert(seen && G.lastShot?.who === p.id);
 }
-{
+for (const side of [-1, 1]) {
   const p = setup('rip');
-  Object.assign(p, { x: 2.2, y: H.y - 0.37, vx: -4, vy: 0.5 });
+  Object.assign(p, { x: side * 1.8, y: H.y - 0.32, vx: -side * 4, vy: 0.5 });
   assert(GM._dbg.startFinish(p, v0(), 'lay'));
   assert.equal(p.action.v, 'reverse', '真正走反篮路线仍保留');
+  for (let i = 0; i < 90 && !G.lastShot; i++) { G.time += dt; Q.updatePlayer(p, { ...v0(), a1: true }, dt); }
+  assert(G.lastShot?.who === p.id && p.x * side < H.x * side, '真反篮从篮筐另一侧出手');
 }
 console.log('PASS: 左右底线正常上篮朝筐、换手不借用反手姿势；真反篮仍可触发。');
+
+for (const side of [-1, 1]) {
+  const p = setup('kuminga');
+  Object.assign(p, { x: side * 4.05, y: H.y - 0.8, vx: -side * 5.5, vy: 1, face: Math.atan2(0.8, -side * 4.05) });
+  Object.assign(G.ball, { x: p.x, y: p.y, z: 1.1 });
+  GM.seed(10);
+  GM._dbg.startDunk(p, GM._dbg.finPlan(p), 'a2');
+  assert(Q.d2l(p, p.action, 0.55), '收球时被挡后开始补救上篮');
+  const a = p.action;
+  assert.equal(a.v, 'normal');
+  assert.equal(a.cv, 'dunk2lay');
+  assert(a.wp.length > 0, '保留沿底线收球的步伐');
+  for (let i = 0; i < 90 && !a.released; i++) {
+    G.time += dt; Q.updatePlayer(p, { ...v0(), a2: a.inSteps || a.t < a.ideal }, dt);
+    if (!a.inSteps) {
+      const toward = Math.atan2(H.y - p.y, H.x - p.x);
+      assert((p.x - H.x) * side > 0.35 && Math.cos(toward - p.face - p.pose.yaw) > Math.cos(0.6), '空中一直在同侧面筐');
+    }
+  }
+  assert(a.released && G.ball.state === 'shot' && p.z > 0, '在空中出手');
+}
+console.log('PASS: 左右底线扣篮在收球时改上篮，保留步伐，在筐同侧全程面筐出手。');
 
 let lastSpring = 0, lastNet = 0;
 for (const [name, tier] of [['单手扣篮', 1], ['空接暴扣', 2], ['隔人暴扣', 3]]) {

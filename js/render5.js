@@ -275,7 +275,7 @@
     const bk = buildBack(T), bxo = Math.round(-((cam.x + 20) * 18) % (bk.width - W));
     ctx.drawImage(bk, bxo < 0 ? bxo : -bxo, first - bk.height + 2);
     ctx.drawImage(fcv, 0, 0);
-    const P = Gm.players.map((p) => wp(p, d)), wb = Object.assign({}, b, { x: d * b.y, y: -d * b.x });
+    const P = Gm.players.map((p) => wp(p, d)), wb = { ...b, x: d * b.y, y: -d * b.x, vx: d * (b.vy || 0), vy: -d * (b.vx || 0) };
     T.view = { P: P, d: d, pr: (x, y, z) => R.proj(d * y, -d * x, z) };
     const ents = [];
     for (const p of P) ents.push({ y: p.y, k: 'p', o: p });
@@ -287,13 +287,15 @@
     // 控制圈（脚下）
     for (const p of P) if (p.ring) footRing(p);
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring) footRing(q); }   // V3.9s 敌方当前球员光标
+    let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
-      else if (e.k === 'b') { if (b.state !== 'held' || true) R.drawBall(wb); }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
+      else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawBoard(e.s); }
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
+    R.drawBallLocator(ball);
     drawParticles(F.parts, (x, y, z) => R.proj(d * y, -d * x, z), 1);
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue; const u = r.t / r.T, c = R.proj(d * r.y, -d * r.x, r.z); if (c.d < 1) continue;
@@ -496,7 +498,7 @@
     { const yb = first - 4, yt = first - CH - 40, A = 'rgba(7,10,22,'; if (yb > 0) { const g = ctx.createLinearGradient(0, yb, 0, yt); g.addColorStop(0, A + '0.22)'); g.addColorStop(1, A + '0.86)'); ctx.fillStyle = g; ctx.fillRect(0, Math.max(0, yt), W, yb - Math.max(0, yt)); if (yt > 0) { ctx.fillStyle = A + '0.86)'; ctx.fillRect(0, 0, W, yt); } } }
     ctx.fillStyle = '#0a0d1c'; ctx.fillRect(0, first - 5, W, 7);
     ctx.drawImage(fcv, 0, 0);
-    const P = Gm.players.map(wpk), wb = Object.assign({}, b, { x: U(b.x, b.y), y: V(b.x, b.y) });
+    const P = Gm.players.map(wpk), wb = { ...b, x: U(b.x, b.y), y: V(b.x, b.y), vx: U(b.vx || 0, b.vy || 0), vy: V(b.vx || 0, b.vy || 0) };
     const near = (x, y, z) => R.proj(x, y, z).d > 1.2;   // 镜头背后 / 贴脸的东西不画
     T.view = { P: P, d: d, pr: (x, y, z) => R.proj(U(x, y), V(x, y), z) };
     const ents = [];
@@ -517,14 +519,16 @@
     for (const p of P) if (p.ring && near(p.x, p.y, 0)) footRing(p);
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring && near(q.x, q.y, 0)) footRing(q); }   // V3.9s 敌方当前球员光标
     for (const p of P) p.__head = null;
+    let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
-      else if (e.k === 'b') R.drawBall(wb);
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
+      else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawClock(e.s, T); }
       else if (e.k === 'board') drawBoard(e.s);
       else if (e.k === 'rimB') drawRim(e.s, 'back');
       else drawRim(e.s, 'front');
     }
+    R.drawBallLocator(ball);
     if (ghost) drawGhost(ghost, T, cs, sn);
     drawParticles(F.parts, (x, y, z) => R.proj(U(x, y), V(x, y), z), 1.2);
     if (F.rings) for (const r of F.rings) {
@@ -717,7 +721,7 @@
     // 只在真的在画 5V5 时播（rT = 最近一次 render 的比赛时间）；无画面的批量模拟（t5sim 等）不进回放
     const S = { rT: null, on: false, view: null, buf: [], mk: null, seen: null, rt: 0, age: 0, i: 0, cam: null, prev: null };
     const KP = ['x', 'y', 'z', 'vx', 'vy', 'face', 'stun', 'stunK', 'knock', 'knockT', 'knockD', 'knockUp', 'knockDx', 'knockDy', 'hasBall', 'flash', 'off', 'speed', 'anim', 'sq', 'armS', 'brPh', 'stam', 'exr', 'grip'];
-    const KB = ['x', 'y', 'z', 'state', 'holder', 'spin', 'under'];
+    const KB = ['x', 'y', 'z', 'vx', 'vy', 'state', 'holder', 'spin', 'under'];
     function rec() {
       const Gm = G5(), T5 = PH.T5 && PH.T5.T; if (!T5 || !T5.on || Gm.mode !== 't5') { S.buf.length = 0; return; }
       const R0 = S.buf, last = R0[R0.length - 1]; if (last && Gm.time < last.t) R0.length = 0;
