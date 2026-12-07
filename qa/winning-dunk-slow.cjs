@@ -58,6 +58,7 @@
           contactFrame: frame, simElapsed: G.time - initial, score: Array.from(G.score), made: !!G.lastShot?.made,
           counted: G.score[tm] > startScore[tm], prob: G.lastShot?.prob, clock: G.gclock,
           timelyTitle: G.hero?.text === '绝杀' && G.hero.t0 === G.time,
+          finale: G.fx.cheer >= 4 && G.fx.led?.text === 'GAME WINNER  绝杀',
           loose: G.ball.state === 'loose', afterActive: active(), resumed: false };
         const time = G.time;
         for (let j = 0; j < 9; j++) { tick(999); if (active()) result.afterActive = true; }
@@ -92,7 +93,10 @@ if (typeof require === 'function' && require.main === module) {
       assert(r.trigger.left >= -1e-8 && r.trigger.left <= P.game.K.fxWinSlowT + 1e-6 && r.trigger.gap <= 1.05 && r.trigger.dz <= 1.15);
       assert(r.trigger.ownBall && !r.trigger.inSteps && !r.trigger.shotObject && !r.trigger.scoringYet);
       assert(!r.sawOutcomeEarly && !r.beforeSteps && !r.afterActive);
-      if (sample === 't3') assert.equal(r.timelyTitle, r.counted, '只有实际扣进并制胜才同拍弹字');
+      if (sample === 't3') {
+        assert.equal(r.timelyTitle, r.counted, '只有实际扣进并制胜才同拍弹字');
+        assert.equal(r.finale, r.counted, '制胜扣篮保留绝杀大字和欢呼，扣飞时没有');
+      }
       assert(r.contactFrame > ref.contactFrame);
       if (!r.made) assert(r.resumed, 'a missed dunk returns to live clock');
       rows.push(r);

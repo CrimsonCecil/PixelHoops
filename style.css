@@ -563,14 +563,9 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 #hero.lite .hv, #hero.lite::before, #hero.lite::after { display: none; }
 #hero.lite b { font-size: calc(var(--fs-xl) * 1.35); }
 #hero.lite span { font-size: var(--fs-sm); margin-top: calc(var(--u) * 1.5); padding: calc(var(--u) * 0.5) calc(var(--u) * 3); }
-#hero.game-winner { inset: auto 0 17%; animation: winnerIn 0.24s steps(5, end) both; }
-#hero.game-winner .hv, #hero.game-winner::before, #hero.game-winner::after { display: none; }
-#hero.game-winner b { font-size: calc(var(--fs-xl) * 2.2); }
 #hero.out { animation: heroOut 0.4s steps(4) both; }
 @keyframes heroIn { from { opacity: 0; transform: scale(1.25); } to { opacity: 1; transform: none; } }
 @keyframes heroOut { to { opacity: 0; } }
-@keyframes winnerIn { from { opacity: 0.85; transform: scale(1.18); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { #hero.game-winner { animation: none; } }
 .pk-detail::-webkit-scrollbar, .pk-grid::-webkit-scrollbar { width: 6px; }
 .pk-detail::-webkit-scrollbar-thumb, .pk-grid::-webkit-scrollbar-thumb { background: #4a5590; }
 .pk-detail::-webkit-scrollbar-track, .pk-grid::-webkit-scrollbar-track { background: transparent; }

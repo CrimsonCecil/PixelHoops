@@ -244,18 +244,12 @@
     }
     T.lastPass = null;
     const beat = T.replay && G.vopt.replay && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
-    const won = !andOne && G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2;
     if (!andOne) {
       G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
-      if (won) G.winner = tm;
+      if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
     }
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : /^空接/.test(name || '') ? name : pts === 3 ? '三分' : '两分';
-    if (won) {
-      // 只有实际入账才弹，给落网留画面，也在回放转场前收完。
-      const finish = /^空接/.test(title) ? title : kind === 'dunk' ? name || '扣篮' : kind === 'lay' ? '上篮' : title;
-      G.banner = null;
-      G.hero = { text: '绝杀', sub: p.arch.name + ' · ' + finish + ' +' + pts, col: '#ffd24a', t0: G.time, T: GM.replayFlow.makeBeat, winner: true };
-    } else A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
+    A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
   // 助攻（NBA 记录习惯）：接球后几秒内开始出手（起跳 / 收球那一刻，不算球飞行时间）、出手前拍球次数有限、没有背身要位。
   // 接球直接突破得分算助攻，运球动作本身不取消助攻；持球拖太久、拍球太多或转入背身单打的不算。
