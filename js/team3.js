@@ -305,7 +305,7 @@
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
     Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
-      pickup: gotBall, score, freeThrowStart, freeThrowEnd,
+      pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
       oob: (id) => lost(G.players[id], '球出界', G.players[id] ? 1 - G.players[id].tm : 1 - G.off)
     } });

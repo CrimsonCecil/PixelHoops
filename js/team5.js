@@ -709,7 +709,8 @@
     T.tm = [mkTeam(0, home, away, hum === 0), mkTeam(1, away, home, hum === 1)];
     const P = [];
     for (const tm of T.tm) for (let s = 0; s < 5; s++) P[tm.t * 5 + s] = mkP(tm, tm.ros[s], s);
-    A5.begin(P, { diff: T.diff, hooks: { pickup: hPickup, score: hScore, turnover: hTurnover, oob: hOob, clutch: () => T.q >= 4 && T.gclock < 24 && Math.abs(T.tm[0].score - T.tm[1].score) <= 5 } });
+    A5.begin(P, { diff: T.diff, hooks: { pickup: hPickup, passRecovery: (p) => T.lostPass && T.lostPass.from.tm !== p.tm && T.time - T.lostPass.t < 3,
+      score: hScore, turnover: hTurnover, oob: hOob, clutch: () => T.q >= 4 && T.gclock < 24 && Math.abs(T.tm[0].score - T.tm[1].score) <= 5 } });
     G.off = 0;
     try { PH.audio.voPreload(P.map((p) => p.key)); } catch (e) { /* 语音可选 */ }
     if (hum >= 0) PH.audio?.warmPickVoices?.(T.tm[hum].on.map(p => p.key));
@@ -1533,7 +1534,7 @@
   }
 
   // ---------- 1V1 钩子 ----------
-  function hPickup(pl, change, wasShot, dishLoose) {
+  function hPickup(pl, change, wasShot, dishLoose, passRecovered) {
     T.teamAsk = null;
     if (T.phase === 'inb') T.phase = 'live';
     T.ps = null; T.holdT = 0; pl.f5.hold = 0; pl.f5.dec = T.time + rr(0.3, 0.7);
@@ -1549,7 +1550,7 @@
         // 传球被碰飞 / 脱手 / 传偏后被对方拿到 = 抢断（记给碰到球的人，没人碰就记给捡到的人），传球人记失误
         const cr = LP.by && LP.by.tm === pl.tm ? LP.by : pl;
         if (G.stats[cr.id]) G.stats[cr.id].stl++; if (G.stats[LP.from.id]) G.stats[LP.from.id].tov++; T.cnt.tov++; T.cnt.steals++;
-        if (!LP.shown) { A5.sfx('steal'); } fltS('抢断', pl);
+        if (!LP.shown && !passRecovered) { A5.sfx('steal'); } fltS('抢断', pl);
       }
     }
     if (change) {
