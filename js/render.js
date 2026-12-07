@@ -2003,8 +2003,8 @@
     const gold = cue && cue.gold;
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
     if (!gold && p.d > 1) ballTrace(b, p, r);
-    ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
-    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#ffd8a5');
+    if (fl || gold) ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
+    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#5c3026');
     ellipse(ctx, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
     ellipse(ctx, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
     ctx.fillStyle = gold ? '#916014' : '#7a3212';
