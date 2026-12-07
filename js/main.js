@@ -445,14 +445,21 @@
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
   // 首组语音先请求并解码；后两组同时在后台下载，不挡入场，也不等首组下载完才起步。
   function voWarm() {
-    const keys = G.players.map((p) => p.arch.key), I = G.intro;
+    const players = G.players, keys = players.map((p) => p.arch.key), I = G.intro;
+    const court = () => {
+      if (G.players !== players) return;
+      PH.audio.warmOutcomeVoices?.(keys);
+      const me = G.mode === 't3' && players[localSlot];
+      if (me) PH.audio.warmPickVoices?.(players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
+    };
     if (G.mode === 't3' && I?.voReady) {
-      const first = I.duo.map((id) => G.players[id].arch.key);
+      const first = I.duo.map((id) => players[id].arch.key);
       PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
-    } else PH.audio.voPreload(keys);
-    PH.audio.warmOutcomeVoices?.(keys);
-    const me = G.mode === 't3' && G.players[localSlot];
-    if (me) PH.audio.warmPickVoices?.(G.players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
+      // 冷启动先让入场语音过来，别让战术包抢首组对白的下载。
+      let done = false;
+      const warm = () => { if (!done) { done = true; court(); } };
+      I.voReady.then(warm, warm); setTimeout(warm, 2200);
+    } else { PH.audio.voPreload(keys); court(); }
   }
   function pickBtn(id, key, side = id === 'pick0' ? 0 : 1, t3 = false) {
     const el = $(id);
@@ -3175,6 +3182,7 @@
   // 浏览器要求用户操作后才能出声：第一次点击 / 按键时启动音乐（主菜单就有音乐）
   const musKick = () => { if (PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
   window.addEventListener('pointerdown', musKick, true); window.addEventListener('keydown', musKick, true);
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') musKick(); }, true);
   let lastWipeCover = 0, lastWipeTitle = replayTitle;
   let netstatAt = 0, pingAt = 0, lastFpsText = '', lastPingText = '', lastPingCls = '';
   function updateNetstat(force) {
@@ -3291,7 +3299,13 @@
   function talkBox() {
     const I = G.intro, on = screen === 'play' && !!I, L = on && I.li >= 0 ? I.lines[I.li] : null;
     stage.classList.toggle('intro', on); show('talk', !!L);
-    if (on) { const tip = hasPad ? 'A / 空格 下一句 · Start / Esc 跳过 ▶▶' : '空格 / 点击 下一句 · Esc 跳过 ▶▶', el = $('intro-skip'); if (el.textContent !== tip) el.textContent = tip; }
+    if (on) {
+      const el = $('intro-skip'), unlock = !!PH.audio?.voiceNeedsGesture?.();
+      const tip = unlock ? '点击开启声音 · ' + (hasPad ? 'Start / Esc' : 'Esc') + ' 跳过 ▶▶' :
+        hasPad ? 'A / 空格 下一句 · Start / Esc 跳过 ▶▶' : '空格 / 点击 下一句 · Esc 跳过 ▶▶';
+      if (el.textContent !== tip) el.textContent = tip;
+      el.dataset.unlock = unlock ? '1' : '';
+    }
     if (!L) { talkLine = talkPair = null; return; }
     const box = $('talk'), side = (pl) => (pl.tm == null ? pl.id : pl.tm);
     if (talkLine !== L) {
@@ -3304,7 +3318,8 @@
       box.style.setProperty('--tc', p.team.css); box.classList.toggle('sp-r', side(p) === 1); box.classList.toggle('sp-l', side(p) !== 1);
       box.classList.remove('pop'); void box.offsetWidth; box.classList.add('pop');
     }
-    const n = L.done ? L.t.length : I.entry && L.waitVo && !L.motion ? 0 : Math.min(L.t.length, Math.floor((G.time - I.lt) * 30));
+    // 字幕有自己的起笔时间；配音醒来只启动手势和读秒，不让已经显示的字退回去。
+    const n = L.done ? L.t.length : Math.min(L.t.length, Math.max(1, Math.floor((G.time - (L.textAt ?? I.lt)) * 30)));
     $('talk-text').textContent = L.t.slice(0, n); box.classList.toggle('done', n >= L.t.length);
   }
   $('talk').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.intro?.waitPeers && room.role === 'host') GM.introEnd(); else if (skipScene()) skipPress(); else GM.introPress(); });
@@ -3345,7 +3360,7 @@
     const cls = 's' + SKIP.n;
     if (el.dataset.s !== cls) { el.dataset.s = cls; el.className = cls; $('skipvote-n').textContent = SKIP.n + '/2'; }
   }
-  $('intro-skip').addEventListener('pointerdown', (e) => { e.stopPropagation(); GM.introEnd(); });
+  $('intro-skip').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.currentTarget?.dataset.unlock === '1') { PH.audio.ensure(); return; } GM.introEnd(); });
   function cutin() {
     const c = G.cutin, el = $('cutin');
     for (let i = 0; i < 2; i++) { const pl = G.players[i], n = $('n' + i); if (n && pl) n.classList.toggle('skr', !!(pl.sk && pl.sk.hint === 'ready')); }

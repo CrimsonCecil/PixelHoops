@@ -18,6 +18,7 @@ async function scenario(name, options = {}) {
     constructor() { ac = this; this.state = options.unlockAt ? 'suspended' : 'running'; this.sampleRate = 24000; }
     get currentTime() { return clock; }
     resume() {
+      if (options.resumePending) return new Promise(() => {});
       if (now >= (options.unlockAt || 0)) this.state = 'running';
       return options.resumeReject && this.state !== 'running' ? Promise.reject(new Error('gesture required')) : Promise.resolve();
     }
@@ -42,7 +43,8 @@ async function scenario(name, options = {}) {
   }
   const ctx = vm.createContext({ AudioContext, performance: { now: () => now }, setTimeout: later,
     clearTimeout: id => { tasks = tasks.filter(t => t.id !== id); }, addEventListener() {},
-    navigator: { getGamepads: () => [{ index: 0, connected: true, buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [options.held ? 0.8 : 0, 0, 0, 0] }] },
+    navigator: { getGamepads: () => [{ index: 0, connected: true, buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [options.held ? 0.8 : 0, 0, 0, 0] }],
+      ...(options.controllerOnly ? { userActivation: { get hasBeenActive() { return now >= options.unlockAt; } } } : {}) },
     fetch: url => new Promise(resolve => {
       const isManifest = url.includes('manifest');
       fetches[url] = (fetches[url] || 0) + 1;
@@ -68,6 +70,19 @@ async function scenario(name, options = {}) {
   A.play = () => {}; A.scene = () => {};
   Object.assign(ctx, { screen: 'play', G, GM, paused: false });
   const input = new vm.Script('(function(){const I=PH.input,button=I.pollPads();' + dispatch + '})()');
+  const captions = new Map();
+  let prevCaption = null, sawLoadingCaption = false, sawUnlockHint = false;
+  const elem = id => {
+    if (!captions.has(id)) captions.set(id, { textContent: '', dataset: {}, style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} } });
+    return captions.get(id);
+  };
+  let drawCaption;
+  if (options.checkCaption) {
+    Object.assign(ctx, { $: elem, stage: elem('stage'), hasPad: true, show() {}, portrait() {} });
+    const main = read('main'), start = main.indexOf('  let talkLine =');
+    vm.runInContext(main.slice(start, main.indexOf("  $('talk').addEventListener('pointerdown'", start)), ctx);
+    drawCaption = new vm.Script('talkBox()');
+  }
   const press = GM.introPress;
   GM.introPress = () => { emit('advance'); press(); };
   for (const method of ['vo', 'voSay']) {
@@ -110,6 +125,21 @@ async function scenario(name, options = {}) {
       assert.equal(G.intro.usedVo.size, 0, 'disabled voices are not counted as spoken');
     }
     await settle();
+    if (drawCaption) {
+      drawCaption.runInContext(ctx);
+      const I = G.intro, L = I?.lines[I.li], visible = elem('talk-text').textContent;
+      if (options.controllerOnly && I && now < options.unlockAt) {
+        sawUnlockHint ||= elem('intro-skip').dataset.unlock === '1';
+        assert(!I.walkWait && !L?.waitVo, 'confirmed browser lock does not stall entry or reading');
+      }
+      if (L) {
+        assert(visible.length > 0, 'the visible speaker always has a caption even while audio is loading');
+        if (prevCaption?.line === L && prevCaption.full === L.t)
+          assert(visible.length >= prevCaption.shown, 'voice playback cannot rewind text already revealed');
+        if (L.waitVo && !L.motion) sawLoadingCaption = true;
+        prevCaption = { line: L, full: L.t, shown: visible.length };
+      }
+    }
   }
   if (options.peer) {
     const main = read('main'), gate = main.slice(main.indexOf('  const ROOM_INTRO_WAIT'), main.indexOf('  const roomAudio'));
@@ -161,8 +191,8 @@ async function scenario(name, options = {}) {
   let expected = 0;
   for (round = 0; round < (options.repeat ? 2 : 1); round++) {
     A.ensure();
-    const keys = options.keys || ['lebron', 'curry'];
-    if (options.mode === 't3') ctx.PH.T3.start({ slots: ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'].map(arch => ({ arch, role: 'human' })), local: 0 });
+    const keys = options.keys || (options.mode === 't3' ? ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'] : ['lebron', 'curry']);
+    if (options.mode === 't3') ctx.PH.T3.start({ slots: keys.map(arch => ({ arch, role: 'human' })), local: 0 });
     else GM.newGame({ mode: 'cpu', arch0: keys[0], arch1: keys[1] });
     A.voPreload(keys); GM.introStart(); ctx.PH.input.flush();
     if (options.walkOrder) {
@@ -192,7 +222,12 @@ async function scenario(name, options = {}) {
   if (options.failDecode) assert.ok(log.filter(r => r.event === 'start').every(r => decodes[r.f] > options.failDecode));
   if (options.noEnded) assert.ok(now < 80000, 'missing completion signals have bounded waits');
   if (options.voicesOff || options.sfxOff) assert.ok(now < (options.mode === 't3' ? 35000 : 25000), 'text-only intro finishes without audio readiness delays');
-  if (options.mode === 't3') assert.equal(walkMotions.size, 2, 'both signature gestures play even without voices');
+  if (options.mode === 't3' && !options.dialogueAt) assert.equal(walkMotions.size, 2, 'both signature gestures play even without voices');
+  if (options.checkCaption && !options.controllerOnly) assert(sawLoadingCaption, 'subtitle observed before the audio and motion could start');
+  if (options.controllerOnly) {
+    assert(sawUnlockHint, 'use the existing intro hint to offer an audio unlock');
+    assert(now < 36000, 'a cold controller-only intro can finish at normal reading pace');
+  }
   if (options.fallback) {
     assert.ok(now < 80000, name + ': bounded finish without input');
     if (!options.hiddenAt) assert.equal(starts, 0, 'unavailable audio never reports success');
@@ -391,6 +426,9 @@ async function guestCompletion() {
   await scenario('voices-off-manifest-never-resolves', { voicesOff: true, hangManifest: true });
   await scenario('sfx-off-manifest-never-resolves', { sfxOff: true, hangManifest: true });
   await scenario('3V3 muted entrance', { mode: 't3', voicesOff: true, hangManifest: true });
+  await scenario('3V3 cold subtitles before voice', { mode: 't3', checkCaption: true, spriteDelay: 9000, dialogueAt: 1000 });
+  await scenario('3V3 controller only before browser activation', { mode: 't3', checkCaption: true, controllerOnly: true, unlockAt: Infinity, fallback: true });
+  await scenario('Chrome resume promise stays pending until gesture', { mode: 't3', unlockAt: 6500, resumePending: true });
   await scenario('hidden-tab-resume', { hiddenAt: 1000, fallback: true });
   await onlineScenario('negative', { old: true });
   await onlineScenario('completion');
