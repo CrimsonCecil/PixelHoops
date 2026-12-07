@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-intro-voice-sync';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-voice-sync';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -45,7 +45,6 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     <div id="trainbar" class="scoreboard hidden"></div>
     <div id="notice" class="hidden">先把球带出三分线</div>
     <div id="poss" class="hidden" data-testid="poss-cue"></div>
-    <div id="hint"></div>
     <div id="bpops" data-testid="badge-pops"><div class="bcol p0" id="bcol0"></div><div class="bcol p1" id="bcol1"></div></div>
     <div id="spops" data-testid="stat-pops"><div class="scol p0" id="scol0"></div><div class="scol p1" id="scol1"></div></div>
     <div id="pc0" class="pcard p0" data-testid="pcard-0"></div>
@@ -298,7 +297,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
         <button id="btn-stamina" data-testid="btn-stamina">体力条 开</button>
         <button id="btn-arrow" data-testid="btn-arrow">操作箭头 开</button>
         <button id="btn-poss" data-testid="btn-poss">球权提示 开</button>
-        <button id="btn-netstat" data-testid="btn-netstat">帧数与延迟 开</button>
+        <button id="btn-netstat" data-testid="btn-netstat">帧数与延迟 关</button>
         <button id="btn-fs" data-testid="btn-fs">自动全屏 开</button>
         <button class="primary" data-back="1" data-testid="set-back-disp">返回</button>
       </div>
@@ -371,7 +370,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     <div class="actions"><button id="tape-play">播放</button><button id="tape-back">−5秒</button><button id="tape-forward">+5秒</button><button id="tape-prev">上一帧</button><button id="tape-next">下一帧</button><button id="tape-speed">1×</button><button id="tape-exit">返回录像</button></div>
     <div class="actions"><button id="tape-hl-prev">上一个进球</button><button id="tape-hl-next">下一个进球</button><button id="tape-hl" data-testid="tape-hl">回放此刻</button><button id="tape-tune" data-testid="tape-tune">调参台</button><span id="tape-hl-state" style="align-self:center;opacity:.8"></span></div>
   </div>
-  <div id="netstat" data-testid="netstat" aria-live="off"><span id="netstat-fps">60 FPS</span><span class="netstat-sep">·</span><span id="netstat-ping">PING --</span><span id="netstat-sync" class="hidden"></span></div>
+  <div id="netstat" class="hidden" data-testid="netstat" aria-live="off"><span id="netstat-fps">60 FPS</span><span class="netstat-sep">·</span><span id="netstat-ping">PING --</span><span id="netstat-sync" class="hidden"></span></div>
   <div id="debug" class="hidden"></div>
 </div>
 <script>

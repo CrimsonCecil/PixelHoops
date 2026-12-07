@@ -5,7 +5,7 @@
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
-  const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'on', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
+  const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
   const practiceRoster = [];
   function practicePicks() {
     if (!practiceRoster.length) practiceRoster.push(opts.arch0, GM.ARCH[opts.arch1] ? opts.arch1 : opts.arch0 === 'bridges' ? 'herb' : 'bridges');
@@ -1025,7 +1025,7 @@
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
     for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
+    touchHudKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
@@ -1276,7 +1276,7 @@
     scoreboardName(0, (opts.mode === '2p' ? '玩家 1 · ' : '你 · ') + p[0].arch.name);
     scoreboardName(1, (kg ? '第 ' + (KR.stage + 1) + ' 关 · ' : opts.mode === '2p' ? '玩家 2 · ' : '电脑 · ') + p[1].arch.name);
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = null; pcards();
+    touchHudKey = ''; cardId = -1; lastClock = null; pcards();
   }
   function resetPassHold() {
     if (screen === 'play5') PH.T5.T.passRange = PH.T5.T.yPass = null;
@@ -2126,7 +2126,7 @@
     const t = e.target; if (t.tagName !== 'BUTTON') return;
     const seg = t.parentElement.getAttribute('data-k'), v = t.getAttribute('data-v');
     if (seg) {
-      if (seg === 'role') { TR.role = v; GM.applyTrain(); GM.trainReset(); G.lastShot = null; hintKey = ''; }
+      if (seg === 'role') { TR.role = v; GM.applyTrain(); GM.trainReset(); G.lastShot = null; }
       else if (seg === 'dummy') { const was = TR.dummy; TR.dummy = v; GM.applyTrain(); if (was === 'none' || v === 'stand' || v === 'hands') GM.placeDummy(); }
       else if (seg === 'diff') G.diff = +v;
       else if (seg === 'cpuarch') { copyArch(G.players[1], v); practicePicks()[1] = v; }
@@ -2150,8 +2150,7 @@
   // ---------- HUD ----------
   const floatsEl = $('floats'), fpool = [];
   for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.style.display = 'none'; floatsEl.appendChild(d); fpool.push(d); }
-  const cues = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'cue'; d.style.display = 'none'; floatsEl.appendChild(d); return d; });
-  let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = null, cardId = -1, frameN = 0, lastTB = '';
+  let touchHudKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = null, cardId = -1, frameN = 0, lastTB = '';
   function who(id) { return G.mode === '2p' ? '玩家 ' + (id + 1) : G.players[id].ctrl === 'cpu' ? (G.players[id].dummy ? '假人' : '电脑') : '你'; }
   function drillBar(D, S) {
     let h = '<span>' + D.name + ' · 第 <b>' + S.n + '</b> 次';
@@ -2295,7 +2294,6 @@
       if (el.textContent !== text) el.textContent = text;
       el.classList.toggle('low', gc <= 10);
     }
-    const teamOff = t3 && !!local && local.tm === G.off;
     const clear3 = t3 && PH.T3.clearCueFor(G) === 'pending';
     const pc = t3 && !clear3 && local && G.poss && G.vopt.poss !== 'off' && G.phase === 'live' && !G.replay?.view ? possMark(G.poss, local.tm) : null;
     show('poss', !!pc);
@@ -2307,55 +2305,20 @@
       if (t !== lastTB) { lastTB = t; $('trainbar').innerHTML = DRs ? t : '<span>' + t + '</span>'; $('trainbar').classList.toggle('drill', !!DRs); }
       if (panelOpen && trTab === 'stats') statsDyn();
     }
-    // 操作提示
-    const two = G.mode === '2p' && !matchConfig, off = t3 ? teamOff : matchConfig ? !!(local && local.hasBall) : G.off === 0;
-    const offBall = teamOff && !local.hasBall, post = off && !offBall && local.post;
-    const oop = offBall && G.ball.state === 'pass' && !!local.oopCue?.manual;
-    const spinNote = train && GM.spinRead(local);
-    const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (oop ? 'oop' : '') + (ft ? 'ft' + ft.id + ':' + ft.index + ':' + (ft.lane ? 'lane' : ft.between ? 'wait' : 'set') : '') + (spinNote || '');
-    if (key !== hintKey) {
-      hintKey = key;
-      const kb = t3 ? hasPad ? { a1: 'X', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X', ch: '按住 B', lb: 'LB' } : { a1: 'J', po: 'U', sp: 'Shift', st: 'U', d1: 'I', d2: 'J', ch: '按住 L', lb: 'R' } : hasPad ? { a1: 'X', a2: 'RT+X', a3: 'B', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X' } : { a1: 'J', a2: 'K', a3: 'L', po: 'U', sp: 'Shift', st: '按住 L', d1: 'J', d2: 'K' };
-      const O = t3 ? hasPad ? '<b>X</b> 投篮/突破上篮 <b>RT+X</b> 冲框扣篮 <b>右摇杆</b> 运球动作 <b>R3</b> 按住犹豫步 <b>LT</b> 背打 <b>RT</b> 加速' : '<b>J</b> 投篮/突破上篮 <b>Shift+J</b> 冲框扣篮 <b>方向键</b> 运球动作 <b>H</b> 按住犹豫步 <b>U</b> 背打 <b>Shift</b> 加速' : '<b>' + kb.a1 + '</b> 投篮/突破上篮 <b>' + kb.a2 + '</b> 扣篮/终结 <b>' + kb.a3 + '</b>+方向 运球动作（运球过人/终结） <b>' + (hasPad ? '右摇杆按下 (R3)' : 'H') + '</b> 按住犹豫步 <b>' + kb.po + '</b> 背打 <b>' + kb.sp + '</b> 加速' + (t3 ? '' : '　<b>' + (hasPad ? '双击 Y' : 'V') + '</b> 向筐跑动自抛空接，接球自动终结');
-      const B = '<b>' + kb.d1 + '</b> 抢篮板 <b>' + kb.st + '</b> 卡位 <b>' + kb.sp + '</b> 加速';
-      const P = '背打中　<b>' + kb.a1 + '</b> 勾手 / 按住后方向后仰 <b>' + kb.a2 + '</b> 转身终结　松开时按左右 转身';
-      const D = '<b>' + kb.d1 + '</b> 封盖 <b>' + kb.d2 + '</b> 抢断 <b>' + kb.st + '</b> 举手干扰 <b>' + kb.sp + '</b> 加速' + (t3 ? ' <b>' + kb.ch + '</b> 造进攻犯规 <b>' + kb.lb + '</b> 包夹' : '');
-      show('hint', t3 ? !!ft : !ft && (train || opts.fb === 'detail'));
-      const passing = t3 && local && off ? offBall ? hasPad
-        ? '　<b>A</b> 要球　<b>按住 B</b> 掩护　<b>Y</b> 要空接　<b>X</b> 叫队友投　<b>LB</b> 叫掩护　<b>右摇杆</b> 空切'
-        : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
-        ? '　<b>A</b> 传球（同方向：点近、按远）　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（射手优先外弹）'
-        : '　<b>K</b> 传球（同方向：点近、按远）　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
-      const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
-      $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
-        : (padN === 1 ? '玩家 1：手柄 1（' + padKeys + '）' : '玩家 1：WASD + J K L，H 犹豫步，U 背打，V 自抛空接') + '　玩家 2：方向键 + 小键盘 1 2 3，小键盘 5 犹豫步，O 背打，Num4 自抛空接' + (padN === 1 ? '（第 2 个手柄按任意键即可接管）' : '；手柄双击 Y 自抛空接，接球自动终结')) : (post ? P : off ? '进攻　' + (offBall ? B : O) : '防守　' + D) + passing + (train ? '　<b>' + (hasPad ? 'View' : 'Tab') + '</b> 参数 <b>R</b> 重置' : '');
-      if (spinNote) $('hint').textContent = spinNote;
-      if (t3 && ft) {
-        const shooter = G.players[ft.id], mine = local?.id === ft.id && shooter.ctrl !== 'cpu';
-        const help = ft.between ? '等待下一罚' : ft.lane ? '最后一罚 · 篮下球员可卡位，球碰框后可抢板' : mine ? '按住 <b>' + kb.a1 + '</b>，到绿区松手' : '等待罚球';
-        $('hint').innerHTML = '<b>' + escH(shooter.arch.name) + ' · 罚球 ' + ft.index + '/' + ft.total + '</b>　' + help;
-      }
-      if (isTouch) {
-        $('tb1').textContent = oop ? '空接' : ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
-        $('tbpass').textContent = t3 && PH.T3.T.control && !off ? '切人' : '传球';
+    if (isTouch) {
+      const off = t3 ? local?.tm === G.off : matchConfig ? !!local?.hasBall : G.off === 0;
+      const offBall = t3 && off && !local.hasBall, oop = offBall && G.ball.state === 'pass' && !!local.oopCue?.manual;
+      const mine = !!ft && ft.id === local?.id, switchPlayer = t3 && PH.T3.T.control && !off;
+      const key = [t3, off, offBall, oop, !!ft, mine, !!switchPlayer].join('|');
+      if (key !== touchHudKey) {
+        touchHudKey = key;
+        $('tb1').textContent = oop ? '空接' : mine ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
+        $('tbpass').textContent = switchPlayer ? '切人' : '传球';
         show('tbalt', off && !offBall); show('tbscreen', offBall);
         for (const id of ['tbbounce', 'tblob']) show(id, t3 && off && !offBall);
         $('tballey').textContent = offBall ? '要空接' : '空接';
         show('tballey', t3 && off && !oop && !ft);
       }
-    }
-    // 终结提示（脚下）
-    for (let i = 0; i < 2; i++) {
-      const pl = matchConfig ? (i === 0 ? local : null) : G.players[i], d = cues[i], c = pl && pl.cue;
-      if (!c) { d.style.display = 'none'; continue; }
-      const kb2 = two ? null : hasPad ? { a1: 'X', a2: 'Y' } : { a1: 'J', a2: 'K' };
-      const simple = opts.fb !== 'detail' && !train;
-      if (simple && c === 'flo') { d.style.display = 'none'; continue; }
-      const t = c === 'dunk' ? (simple ? '扣' : '可扣篮') : c === 'lay' ? (simple ? '上篮' : '可上篮') : '抛投距离';
-      const k = !kb2 || simple || t3 ? '' : (c === 'dunk' ? kb2.a2 : c === 'lay' ? kb2.a1 + '/' + kb2.a2 : kb2.a1) + ' ';
-      const p = R.proj(pl.x, pl.y - 0.55, 0);
-      d.style.display = 'block'; d.textContent = k + t; d.className = 'cue ' + c;
-      d.style.left = Math.max(40, Math.min(R.W - 40, p.x)) * scale + 'px'; d.style.top = Math.min(R.H - 6, p.y + 0.45 * p.s + 10) * scale + 'px';
     }
     drawFloats();
     const b = !foulWipe && G.banner, be = $('banner');
@@ -3305,8 +3268,6 @@
     // Keep the last frame on screen until the wipe covers the change in position.
     if (!paused && (foulLabel && progress < 0.5 || andOne && replay.wipeIn < 0.5)) return;
     if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps)); hud5(); cutin(); return; }
-    const hint = screen === 'play' && G.mode === 't3' && !G.replay?.view ? $('hint') : null;
-    const hintY = hint?.offsetHeight ? hint.offsetTop / scale : undefined;
     let oopLead = 0;
     if (room.role === 'guest' && room.active) {
       const now = performance.now();
@@ -3317,7 +3278,7 @@
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
     const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
@@ -3424,7 +3385,7 @@
     const ps = PH.input.pads(), ids = ps.map((gp) => gp.index + ':' + gp.id);
     if (ids.join('|') === padIds.join('|')) return;
     const prev = padIds; padIds = ids; padN = ps.length;
-    hasPad = padN > 0; hintKey = '';
+    hasPad = padN > 0;
     const gained = ids.findIndex((id) => !prev.includes(id)), lost = prev.length > ids.length;
     if (gained >= 0) padToast('<b>手柄 ' + (gained + 1) + '</b> 已连接 · 控制玩家 ' + (gained + 1) + (padN === 1 ? '　第 2 个手柄按任意键即可加入' : ''));
     else if (lost) padToast('手柄已断开 · 当前 <b>' + padN + '</b> 个手柄');
