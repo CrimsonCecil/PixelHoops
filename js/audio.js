@@ -1,10 +1,11 @@
 // PIXEL HOOPS - 音频：程序化音效与芯片音乐
 (function () {
   const PH = (window.PH = window.PH || {});
-  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, clockGain = null, voGain = null, noiseBuf = null;
+  let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, ballGain = null, clockGain = null, voGain = null, noiseBuf = null;
   // 混音总线：音乐 / 音效 / 语音分别一路，再进总线。默认值是离线渲染测响度后定的（见 qa/mix.js）
   const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.5 };
   const BASE = { music: 0.28, sfx: 0.85, vo: 0.27 };
+  const BALL_BOOST = 1.5, BALL_MAX = 2.1;
   let musicOn = true, sfxOn = true, timer = null;
 
   function ensure() {
@@ -22,6 +23,7 @@
     // 开场台词期间把音效（进场欢呼）压低，免得第一句被看台声盖住
     sfxDuck = ac.createGain(); sfxDuck.connect(master);
     sfxGain = ac.createGain(); sfxGain.connect(sfxDuck);
+    ballGain = ac.createGain(); ballGain.connect(sfxGain);   // 球声单独提响度，仍跟随音效音量和语音避让
     clockGain = ac.createGain(); clockGain.connect(master);   // 跟着音效滑条，但读秒不被解说或场上喊话盖住
     voGain = ac.createGain(); voGain.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
@@ -45,6 +47,8 @@
     master.gain.value = MIX.master * 0.625;
     musicGain.gain.value = BASE.music * curve(MIX.music);
     sfxGain.gain.value = clockGain.gain.value = BASE.sfx * curve(MIX.sfx);
+    // 总音量和音效都拉满时为球声的瞬态保留余量；默认混音仍完整提升 3.5 dB。
+    ballGain.gain.value = Math.min(BALL_BOOST, BALL_MAX / (master.gain.value * sfxGain.gain.value));
     voGain.gain.value = BASE.vo * curve(MIX.vo);
   }
   function tone(f, dur, type, vol, t0, f2, dest) {
@@ -61,9 +65,12 @@
     g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
-  function catchSnap(t, vol) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750); tone(174, 0.085, 'sine', 0.34 * vol, t, 76); }
+  function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
+    pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
+    catch: () => { catchSnap(ac.currentTime, 0.82, ballGain); },   // 接稳：比离手多一层低频，不带截传的提示音
+    fumble: () => { const t = ac.currentTime; noise(0.043, 0.17, 2080, 1.35, t, 1100, 'bandpass', ballGain); },
     dish: () => { const t = ac.currentTime; noise(0.045, 0.23, 1450, 0.85, t, 720); tone(175, 0.055, 'sine', 0.16, t, 102); },   // 掌指将球送出去的一声轻拍
     badge: () => { tone(880, 0.09, 'square', 0.12, 0, 1320); tone(1320, 0.16, 'triangle', 0.16, 0.08, 1760); },
     bump: () => { tone(80, 0.14, 'sine', 0.45, 0, 45); noise(0.07, 0.22, 420, 1); },
@@ -74,7 +81,7 @@
     rebound: () => { const t = ac.currentTime; tone(784, 0.08, 'triangle', 0.18, t); tone(1047, 0.11, 'triangle', 0.2, t + 0.055); tone(1319, 0.16, 'sine', 0.18, t + 0.11); },
     pant: () => { const t = ac.currentTime; noise(0.16, 0.07, 1100, 0.9, t, 500); noise(0.2, 0.06, 900, 0.9, t + 0.24, 450); },
     gasp: () => { const t = ac.currentTime; noise(0.28, 0.16, 1300, 0.8, t, 600); tone(170, 0.2, 'sine', 0.1, t, 120); },
-    bounce: () => { tone(150, 0.09, 'sine', 0.35, 0, 60); noise(0.03, 0.08, 900, 1); },
+    bounce: () => { tone(150, 0.09, 'sine', 0.35, 0, 60, ballGain); noise(0.03, 0.08, 900, 1, 0, 0, 'bandpass', ballGain); },
     swoosh: () => { const t = ac.currentTime; noise(0.35, 0.22, 900, 0.7, t, 4200); tone(330, 0.08, 'square', 0.08, t + 0.28); tone(660, 0.12, 'square', 0.08, t + 0.36); },
     swish: () => { noise(0.32, 0.3, 5200, 0.8, 0, 1400, 'highpass'); },
     rim: () => { tone(310, 0.18, 'square', 0.14); tone(467, 0.22, 'triangle', 0.18); noise(0.05, 0.12, 2500, 3); },
@@ -679,7 +686,7 @@
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
   async function mixRender(kind, name, secs) {
     const sr = 48000, off = new OfflineAudioContext(1, Math.ceil(sr * (secs || 3)), sr);
-    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, clockGain, voGain, noiseBuf };
+    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf };
     if (!ac) ensure();
     const buf = kind === 'vo' ? await voBuf(name) : null;
     ac = off; offAc = off; buildBus(off.destination);
@@ -687,7 +694,7 @@
       if (kind === 'music') { const hot = /!$/.test(name || ''), n = (name || 'p1').replace('!', ''), I = mkInst(TRK[n] ? n : 'p1'); I.out.gain.value = 1; I.nextT = 0.01; if (hot) { I.hot = I.hotTgt = 1; I.lay.gain.value = 1; } schedInst(I, secs); }
       else if (kind === 'sfx') SFX[name]();
       else if (kind === 'vo' && buf) { const src = off.createBufferSource(); src.buffer = buf; src.connect(voGain); src.start(0.01); }
-    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, clockGain, voGain, noiseBuf } = save); }
+    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf } = save); }
     const out = await off.startRendering();
     return Array.from(out.getChannelData(0));
   }

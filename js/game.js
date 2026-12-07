@@ -2635,7 +2635,7 @@
           }
         }
       }
-      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; }
+      if (u >= 1) { P.end = 'catch'; rc.hasBall = true; b.x = rc.x + Math.cos(rc.face) * 0.35; b.y = rc.y + Math.sin(rc.face) * 0.35; b.z = rc.h * 0.6; b.vx = b.vy = b.vz = 0; G.phase = 'dead'; G.phaseT = 9; sfx('catch'); }
     },
     judge(R, t) {
       const C = R.C, P = R.P, me = G.players[1 - this.off];
@@ -2803,6 +2803,7 @@
     let at = rel;
     if (C.t < CHK.hold) chkHands(d, rel);
     else {
+      if (!C.released) { C.released = true; sfx('pass'); }
       const u = Math.min(1, (C.t - CHK.hold) / CHK.fly), bu = 0.35, R = PH.render.BALL_R, bow = (Math.sign(d.x - o.x) || 1) * CHK.bow * Math.sin(Math.PI * u);
       const z = u < bu ? lerp(rel[2], R, (u / bu) * (u / bu)) : lerp(R, cat[2], 1 - Math.pow(1 - (u - bu) / (1 - bu), 2));
       at = [lerp(rel[0], cat[0], u) + bow, lerp(rel[1], cat[1], u), z];
@@ -2812,6 +2813,7 @@
       if (u >= 1) {
         b.x = at[0]; b.y = at[1]; b.z = at[2];
         delete o.pose.passHands; G.chk = null; pickup(o);
+        if (o.hasBall && b.holder === o.id) sfx('catch');
         if (o.ctrl !== 'cpu' && o.prev.any) { o.prev.a1 = o.prev.a2 = true; o.ib = null; } // 接球前按住的键（手柄换了 X/Y 映射）不算新的投篮
         return true;
       }
@@ -9784,6 +9786,7 @@
     }
     pickup(p);
     if (!alleyFinish(P, 0.9) && p.hasBall) looseBall(b, b.vx * 0.2, b.vy * 0.2, 0, p.id);
+    else if (p.hasBall && b.holder === p.id) sfx('catch');
   }
   function alleyWindow(p) {
     let pressure = 0;
@@ -9806,6 +9809,7 @@
       G.stats[P.from.id].tov++;
       p.hasBall = false; p.ib = null;
       looseBall({ x: G.ball.x, y: G.ball.y, z: G.ball.z }, G.ball.vx * 0.2, G.ball.vy * 0.2, 0, p.id);
+      sfx('fumble');
       float('空接脱手', p, '#ff6b5e', 1); return false;
     }
     if (p.action || p.stun || distHoop(p) >= 4.2 || G.needClear) return false;

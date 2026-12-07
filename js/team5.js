@@ -1157,6 +1157,7 @@
   }
   function releasePass(P) {
     const p = P.from, m = P.to, kind = P.kind, ua = P.ua, kf = P.kf, tx = P.tx, ty = P.ty, d0 = hyp(tx - P.x0, ty - P.y0);
+    A5.sfx('pass');
     // 预判拦截：路线上最先碰到球的防守人
     // V3.9h 2K 手感：开阔线路的短传几乎不丢；被断主要来自线路上有人且抢断/传球预判高、传得远、盲传（背身/侧身传）、传球属性低
     // 击地传球球在膝盖高度、线路低，防守人够得到的范围和截下概率都打折（同条件被断率不高于普通传球的 1.3 倍）
@@ -1376,7 +1377,7 @@
       T.ps = null;
       // 手感 hands：低于中位数的人接快球 / 偏球会脱手（最多约 8%~13%）
       const fum = P.inb || P.kind === 'alley' ? 0 : Math.max(0, -U(r, 'hands')) * TV.t5_pass_fum0 * (P.rec && P.rec.lane > 1.5 ? 0.5 : 1) * (P.v > 11 ? 1.3 : 1) * (P.er > 0.4 ? 1.3 : 1) + TV.t5_pass_fum * clamp((P.er || 0) - 0.35, 0, 1.5) * clamp(0.6 - U(r, 'hands'), 0, 1.1);   // V4.2 偏球漏接
-      if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < fum) { T.cnt.fumble++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; T.lostPass = { t: T.time, from: P.from, to: r, by: null, rec: P.rec }; b.state = 'loose'; b.vz = 1.2; b.vx = rr(-1.5, 1.5); b.vy = rr(-1.5, 1.5); b.lastTouch = r.id; b.noPick = 0.2; A5.sfx('bounce'); }
+      if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < fum) { T.cnt.fumble++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; T.lostPass = { t: T.time, from: P.from, to: r, by: null, rec: P.rec }; b.state = 'loose'; b.vz = 1.2; b.vx = rr(-1.5, 1.5); b.vy = rr(-1.5, 1.5); b.lastTouch = r.id; b.noPick = 0.2; A5.sfx('fumble'); }
       else if (r && dist(r, b) < 1.9 && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r) { if (P.rec) P.rec.res = 'ok'; catchBall(r, P); }
       // 传偏 / 接球人慢半步：2.6 米内没被撞倒的接球人伸手够球（以前直接变活球，被对方捡走就是莫名其妙的失误）
       else if (r && dist(r, b) < TV.t5_ck_reachD && r.stun <= 0.3 && !r.hasBall && G.players[r.id] === r && rnd() < TV.t5_ck_reachP) { if (P.rec) P.rec.res = 'ok'; r.reachC = T.time; catchBall(r, P); }
@@ -1575,6 +1576,7 @@
       r.f5.csW = false; A5.alleyFinish(P, r.f5.pq);
       if (!r.hasBall) { T.cnt.fumble++; T.cnt.tov++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; }
     }
+    if (r.hasBall && b.holder === r.id) A5.sfx('catch');
     // V3.9c 空切接球：接着往篮下冲 0.7 秒，不马上回传
     if (r.f5.cut && dHoop(r) < 6) { r.f5.atk = T.time + 0.7; r.f5.dec = Math.max(r.f5.dec, T.time + 0.7); r.f5.cut = null; }
     if (T.hum === r.tm) setCtl(r, 'auto');

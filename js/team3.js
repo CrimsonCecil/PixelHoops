@@ -1645,7 +1645,7 @@
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
-    if (air) { A.float(dish.source === 'shot' ? '假投真传' : '突破分球', from, '#9ef0ff', 1.2); A.sfx('dish'); }
+    if (air) A.float(dish.source === 'shot' ? '假投真传' : '突破分球', from, '#9ef0ff', 1.2);
     if (PH.B5) {
       Object.assign(T.pass, { badgeState, T: duration, er: error });
       PH.B5.pass(from, to, kind, T.pass, duration, null);
@@ -1662,6 +1662,7 @@
       P.duration = Math.min(P.duration, Math.max(0.2, A.passTime(from, dl, kind) / R.v, Math.sqrt(8 * P.ap / PASS_G)));
     }
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
+    if (!windup) A.sfx('pass');
     const ask = G.teamAsk;
     if (ask?.kind === 'call' && ask.from === to.id && ask.to === from.id && G.time - ask.at < 0.32) ask.answered = true;
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
@@ -1716,7 +1717,12 @@
       from.face += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt / (dt - P.t));   // 收球时转身面向接球人，出手时正好转到（不在按键那一帧瞬间扭过去）
       return;
     }
-    if (!P.faced) { P.faced = true; if (!P.flash && !P.air) from.face = Math.atan2(to.y - from.y, to.x - from.x); P.t = Math.max(P.t, dt); }   // 空中送球由上身转向；普通传球收球后正对队友
+    if (!P.faced) {
+      P.faced = true;
+      if (P.windup) A.sfx('pass');   // 收球动作结束，球第一次离手
+      if (!P.flash && !P.air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
+      P.t = Math.max(P.t, dt);
+    }   // 空中送球由上身转向；普通传球收球后正对队友
     const aim = A.catchPt(to);
     if (P.ext || P.duration - P.t < 0.25) to.catchIn = G.time + 0.05;
     if (P.ext) {
@@ -1806,6 +1812,7 @@
     if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
       A.alleyFinish(P, to.passQuality);
     }
+    if (to.hasBall && b.holder === to.id) A.sfx('catch');
   }
 
   // 投篮后每队有一个主抢点的人。防守队另派一人卡最可能冲板的对手；
