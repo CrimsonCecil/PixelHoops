@@ -40,8 +40,8 @@ for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) for 
       assert.equal(p.action.kind, 'spin');
       const expected = preferStick ? stickSide : right ? Math.sign(right) : stick ? Math.sign(stick) : hand;
       const a = p.action;
-      assert.equal(p.hand, -expected, 'ball and spin exit agree');
-      assert((-fy * a.dx + fx * a.dy) * expected > 0, 'spin exits on requested or open side');
+      assert.equal(p.hand, -expected, 'ball and turn agree on the wrapping side');
+      assert(Math.hypot(a.dx-input.dx,a.dy-input.dy)<1e-8, 'turn side never rotates the requested landing direction');
       const step = () => t5.step(G.players.map(() => t5.zeroInp()), dt);
       let prev = face, screenPrev;
       for (let i = 0; i < 20; i++) {
