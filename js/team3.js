@@ -1662,7 +1662,7 @@
   function missedAlley(P) {
     const b = G.ball;
     clearAlley(P); T.missedPass = P.from; T.pass = null;
-    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id);
+    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id, 'alley');
   }
   function alleyCatchStep(P, left) {
     const q = P.oop, p = P.to, b = G.ball;
@@ -1819,6 +1819,7 @@
       const k = PH.rig(p, p.pose, false), rx = Math.sin(p.face) * 0.11, ry = -Math.cos(p.face) * 0.11, w = p.catchW * p.catchW * (3 - 2 * p.catchW);
       const at = (h, s) => [lerp(h[0], c[0] + s * rx, w), lerp(h[1], c[1] + s * ry, w), lerp(h[2], c[2], w)];
       p.pose.passHands = { L: at(k.handL, -1), R: at(k.handR, 1), follow: 0, t3: true };
+      if (Q?.secured && p.catchHold) p.pose.passHands.secured = true;
     }
   }
   function catchPass(P, miss) {
