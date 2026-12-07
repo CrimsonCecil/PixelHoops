@@ -77,6 +77,7 @@ EDITS = {
     "q_curry": ("我手感开了，传！", [("curry_dom_2", 0, 1.13), ("curry_court_open", .64, None)]),
     "q_james": ("先看看我！", [("lebron_block_2", 1.22, None)]),
     "q_flight": ("给我，老詹起飞！", [("lebron_court_seal", 0, .52), ("lebron_dunk_1", 0, 1.00)]),
+    # Legacy slot: keep the shared sprite stable for cached games. The catalog points to the standalone retake.
     "q_pg": ("播客开麦，传！", [("pgeorge_taunt_2", 1.26, 2.35), ("pg_open", .84, None)]),
     "q_joker": ("找我，我顺手传。", [("jokic_block_0", 1.47, None), ("jokic_steal_0", 1.16, None)]),
     "q_rip": ("接球就投！", [("rip_dom_1", 1.08, None)]),
@@ -111,6 +112,8 @@ def main():
                     voices[it["f"][:-4]] = p["voice"]
     catfile = HERE/"catalog.json"
     catalog = json.loads(catfile.read_bytes())
+    # Mastered replacements are served as-is, without repacking the other players' audio.
+    retakes = {f: row for f, row in catalog["clips"].items() if row["s"].startswith("requests/takes/")}
     if args.review:
         approved = {r["mp3"]: r for r in json.loads((args.review/"样音清单.json").read_bytes())}
         sourcepack = bytearray()
@@ -148,6 +151,7 @@ def main():
     out = "calls-"+hashlib.sha256(sprite).hexdigest()[:16]+".mp3"
     (HERE/out).write_bytes(sprite)
     catalog["clips"] = {k+".mp3": dict(s="requests/"+out, **it) for k,it in info.items()}
+    catalog["clips"].update(retakes)
     catfile.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
     print(out, len(sprite), "bytes,", len(info), "clips")
 
