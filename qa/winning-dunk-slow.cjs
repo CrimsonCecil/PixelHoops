@@ -58,7 +58,8 @@
           contactFrame: frame, simElapsed: G.time - initial, score: Array.from(G.score), made: !!G.lastShot?.made,
           counted: G.score[tm] > startScore[tm], prob: G.lastShot?.prob, clock: G.gclock,
           timelyTitle: G.hero?.text === '绝杀' && G.hero.t0 === G.time,
-          finale: G.fx.cheer >= 4 && G.fx.led?.text === 'GAME WINNER  绝杀',
+          finale: G.hero?.winCue === true && G.fx.cheer >= 4 && G.fx.led?.text === 'GAME WINNER  绝杀',
+          bareRim: !!G.fx.rimImpact && G.fx.flash === 0 && G.fx.hit === 0 && G.fx.slow === 0 && !G.fx.scoreFx,
           loose: G.ball.state === 'loose', afterActive: active(), resumed: false };
         const time = G.time;
         for (let j = 0; j < 9; j++) { tick(999); if (active()) result.afterActive = true; }
@@ -96,6 +97,7 @@ if (typeof require === 'function' && require.main === module) {
       if (sample === 't3') {
         assert.equal(r.timelyTitle, r.counted, '只有实际扣进并制胜才同拍弹字');
         assert.equal(r.finale, r.counted, '制胜扣篮保留绝杀大字和欢呼，扣飞时没有');
+        if (r.counted) assert(r.bareRim, '制胜扣篮仍有篮架弹动，画面不加一层闪屏或蒙皮');
       }
       assert(r.contactFrame > ref.contactFrame);
       if (!r.made) assert(r.resumed, 'a missed dunk returns to live clock');
@@ -144,6 +146,7 @@ if (typeof require === 'function' && require.main === module) {
     } else {
       ended = true;
       assert.equal(guest.game.G.hero?.text, '绝杀', '客机收到同拍记分的绝杀提示');
+      assert.equal(guest.game.G.hero.winCue, true, '客机也用无蒙皮的标题和火花');
       assert.deepEqual(Array.from(guest.game.G.score), Array.from(G.score));
     }
   });

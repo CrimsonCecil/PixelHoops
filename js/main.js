@@ -2331,7 +2331,12 @@
     else be.classList.add('hidden');
     const hr = G.hero, he = $('hero');
     if (hr && G.time - hr.t0 < hr.T && G.time >= hr.t0) {
-      if (he.classList.contains('hidden') || he.dataset.k !== String(hr.t0)) { he.dataset.k = String(hr.t0); he.classList.remove('hidden'); he.style.animation = 'none'; void he.offsetWidth; he.style.animation = ''; he.querySelector('b').textContent = hr.text; he.querySelector('span').textContent = hr.sub; he.style.setProperty('--hc', hr.col); he.classList.toggle('lite', !!hr.lite); }
+      if (he.classList.contains('hidden') || he.dataset.k !== String(hr.t0)) {
+        he.dataset.k = String(hr.t0); he.classList.remove('hidden', 'out', 'win-cue');
+        he.style.animation = 'none'; void he.offsetWidth; he.style.animation = '';
+        he.querySelector('b').textContent = hr.text; he.querySelector('span').textContent = hr.sub; he.style.setProperty('--hc', hr.col);
+        he.classList.toggle('lite', !!hr.lite); he.classList.toggle('win-cue', !!hr.winCue);
+      }
       he.classList.toggle('out', G.time - hr.t0 > hr.T - 0.4);
     } else if (!he.classList.contains('hidden')) he.classList.add('hidden');
     shotCard();

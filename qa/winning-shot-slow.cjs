@@ -59,7 +59,7 @@
         resolve = { n, score: G.score.slice(), time: G.time, rim: G.fx.rim || 0, clock: G.gclock,
           shotRetained: !!G.ball.shot, winner: G.winner, hero: G.hero,
           impact: { hit: G.fx.hit, slow: G.fx.slow, shake: G.fx.shake, flash: G.fx.flash,
-            rings: G.fx.rings.length, cheer: G.fx.cheer, led: G.fx.led?.text } };
+            screen: !!G.fx.scoreFx, cheer: G.fx.cheer, led: G.fx.led?.text } };
         if (!s.made) {
           const was = G.time;
           tick();
@@ -97,11 +97,15 @@ if (typeof require === 'function' && require.main === module) {
     select(r => r.sample === 'short' && !r.made && r.trigger?.bank && r.trigger.afterBoard, 'bank miss slows after contact with the glass');
     assert(target.every(r => r.winTry && r.trigger && r.resolve && r.earlyClock && r.oldSkips === 0 && !r.spoiled && r.preSkips === 0));
     const winners = select(r => r.sample === 't3' && r.made, '3V3 winning shots tested');
-    assert(winners.every(r => r.resolve.winner === 1 && r.resolve.hero?.text === '绝杀' && r.resolve.hero.t0 === r.resolve.time),
+    assert(winners.every(r => r.resolve.winner === 1 && r.resolve.hero?.text === '绝杀' && r.resolve.hero.winCue &&
+      r.resolve.hero.t0 === r.resolve.time),
       '3V3 绝杀大字与入框计分同帧');
-    assert(winners.every(({ resolve: r }) => r.impact.hit >= K.fxT3Hit && r.impact.slow >= K.fxT3Slow &&
-      r.impact.shake >= K.fxT3Sh && r.impact.flash >= K.fxT3Fl && r.impact.rings >= 2 && r.impact.cheer >= 4 &&
-      r.impact.led === 'GAME WINNER  绝杀'), '3V3 绝杀入框用完整重档闪光、震屏、冲击环和欢呼');
+    assert(winners.every(({ resolve: { impact: f } }) => f.hit === 0 && f.slow === 0 && f.shake === 0 &&
+      f.flash === 0 && !f.screen && f.cheer >= 4 && f.led === 'GAME WINNER  绝杀'),
+      '3V3 入框不用重档蒙皮或全屏得分特效，保留欢呼和场边 LED');
+    assert(select(r => r.sample === 'duel' && r.made && r.resolve.hero?.text === '绝杀', '1V1 原版绝杀')
+      .every(({ resolve: r }) => !r.hero.winCue && r.impact.hit >= K.fxT3Hit && r.impact.flash >= K.fxT3Fl),
+      '1V1 保留原版庆祝');
     const closeMakes = select(r => r.sample === 't3-one-ahead' && r.made, '3V3 one point lead after a make');
     assert(closeMakes.every(r => r.resolve.score[1] - r.resolve.score[0] === 1 && r.resolve.winner < 0 && !r.resolve.hero),
       '3V3 超过目标分但只领先一分，不能弹绝杀');
