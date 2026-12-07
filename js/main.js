@@ -2352,7 +2352,7 @@
     return el;
   }
   // ---------- 结算面板（参考赛况台：Box / 9-Cat / 11-Cat，可叠加高阶数据与高亮） ----------
-  const BX = { view: 'box', adv: false, heat: true };
+  const BX = { view: 'box', adv: false, heat: true, teamScope: 'game' };
   const pc = (m, a) => (a > 0 ? m / a : null), fp = (v) => (v == null ? '-' : (v * 100).toFixed(v >= 1 ? 0 : 1) + '%');
   function bxStat(i) { return statOf(G.stats[i], G.score[i]); }
   function statOf(x, pts) {
@@ -2422,19 +2422,22 @@
   };
   const col3 = (k) => COL3[k] || C[k];
   const val3 = (k, p) => { const c = col3(k); return c[2] ? c[2](p) : c[1](p); };
-  const head3 = (cols, cat = false, label = '球员') => '<thead><tr><th class="pcol" scope="col">' + label + '</th>' +
+  const head3 = (cols, cat = false) => '<thead><tr><th class="pcol" scope="col">球员</th>' +
     cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>').join('') +
     (cat ? '<th class="cw" scope="col">胜项</th>' : '') + '</tr></thead>';
   const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
   const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
   const SHOOT3 = { FG: ['fg', 'fga'], '3P': ['tp', 'tpa'], FT: ['ftm', 'fta'], OOP: ['alley', 'alleyFga'] };
-  function teamRow3(cols, stats, name, side, id, win = false) {
-    return '<tr class="b3r" data-testid="' + id + '" style="--tc:' + GM.TEAMS[side].css + '"><th scope="row" class="pcol"><span class="b3-total-name">' +
-      '<i aria-hidden="true"></i><b>' + escH(name) + '</b>' + (win ? '<em>胜</em>' : '') + '</span></th>' +
-      cols.map((k) => {
-        const shot = SHOOT3[k], detail = shot && stats[shot[1]] ? ' title="命中率 ' + fp(pc(stats[shot[0]] || 0, stats[shot[1]])) + '"' : '';
-        return '<td data-stat="' + k + '"' + detail + '>' + val3(k, stats) + '</td>';
-      }).join('') + '</tr>';
+  const teamHeading3 = (name, side, win = false) => '<th scope="col" class="b3-team-side" data-team="' + side +
+    '" style="--tc:' + GM.TEAMS[side].css + '"><span class="b3-total-name"><i aria-hidden="true"></i><b>' + escH(name) + '</b>' +
+    (win ? '<em>胜</em>' : '') + '</span></th>';
+  const teamMetric3 = (k) => '<th scope="row" class="b3-team-metric" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>';
+  function teamCell3(k, stats, side) {
+    const shot = SHOOT3[k], a = shot && (stats[shot[1]] || 0);
+    const pct = a ? fp(pc(stats[shot[0]] || 0, a)) : '';
+    return '<td class="b3-team-val" data-team="' + side + '"' + (pct ? ' title="命中率 ' + pct + '"' : '') +
+      '><span>' + (shot && !a ? '—' : val3(k, stats)) + '</span>' +
+      (pct && k !== 'OOP' ? '<span class="b3-team-pct">' + pct + '</span>' : '') + '</td>';
   }
   function circuitTotalsLabel(run) {
     const { games } = run.teamTotals, played = PH.circuit.gamesPlayed(run);
@@ -2445,6 +2448,7 @@
   function renderCircuitTotals(table, run) {
     const { games, stats } = run.teamTotals;
     table.dataset.b3View = 'totals';
+    table.dataset.teamScope = 'run';
     const scope = '<caption>' + circuitTotalsLabel(run) + '</caption>';
     if (!games) {
       table.innerHTML = scope + '<tbody><tr><td class="b3-empty">' +
@@ -2452,8 +2456,9 @@
       return;
     }
     const cols = boxCols3(true, stats.alleyFga);
-    table.innerHTML = scope + head3(cols, false, '球队') + '<tbody>' +
-      teamRow3(cols, stats, PH.circuit.team(run).name, 0, 'b3-team-run') + '</tbody>';
+    table.innerHTML = scope + '<thead><tr><th scope="col" class="b3-team-metric">数据项</th>' +
+      teamHeading3(PH.circuit.team(run).name, 0) + '</tr></thead><tbody>' +
+      cols.map(k => '<tr data-stat="' + k + '">' + teamMetric3(k) + teamCell3(k, stats, 0) + '</tr>').join('') + '</tbody>';
   }
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
@@ -2476,16 +2481,14 @@
     return { tm, tot, P, win, mvp };
   }
   function renderTeamOverview() {
-    const table = $('over-stats'), { tot, win } = box3Data();
-    const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
-    const totals = run?.teamTotals, cols = boxCols3(G.fouls || totals?.games, totals?.stats.alleyFga || tot.some(t => t.alleyFga));
-    const group = (name) => '<tbody><tr class="b3-total-group"><th scope="rowgroup" colspan="' + (cols.length + 1) +
-      '"><span class="b3-team">' + name + '</span></th></tr>';
+    const table = $('over-stats'), { tot, win } = box3Data(), cols = boxCols3(G.fouls, tot.some(t => t.alleyFga));
+    const teams = tot.map((t, i) => ({ ...t, pts: G.score[i] }));
     table.dataset.b3View = 'totals';
-    table.innerHTML = head3(cols, false, '球队') + group('本场对比') +
-      tot.map((t, i) => teamRow3(cols, { ...t, pts: G.score[i] }, teamName3(i), i, 'b3-team-game-' + i, win === i)).join('') +
-      '</tbody>' + (totals?.games ? group(circuitTotalsLabel(run)) +
-        teamRow3(cols, totals.stats, PH.circuit.team(run).name, 0, 'b3-team-run') + '</tbody>' : '');
+    table.dataset.teamScope = 'game';
+    table.innerHTML = '<thead><tr>' + teamHeading3(teamName3(0), 0, win === 0) +
+      '<th scope="col" class="b3-team-metric">本场对比</th>' + teamHeading3(teamName3(1), 1, win === 1) + '</tr></thead><tbody>' +
+      cols.map(k => '<tr data-stat="' + k + '">' + teamCell3(k, teams[0], 0) + teamMetric3(k) + teamCell3(k, teams[1], 1) + '</tr>').join('') +
+      '</tbody>';
   }
   function renderBox3() {
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
@@ -2514,20 +2517,26 @@
     $('bx-note').textContent = '';
     document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
   }
-  function renderBoxBar() {
+  function renderBoxBar(hasRun = false) {
     const bar = $('bx-bar');
     bar.dataset.view = BX.view;
     const pressed = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); };
     bar.querySelectorAll('[data-bv]').forEach(b => pressed(b, b.dataset.bv === BX.view));
     bar.querySelectorAll('[data-bo]').forEach(b => pressed(b, !!BX[b.dataset.bo]));
+    bar.querySelector('[data-bx-team-scope]')?.classList.toggle('hidden', !hasRun);
+    bar.querySelectorAll('[data-br]').forEach(b => pressed(b, b.dataset.br === BX.teamScope));
   }
   function renderBox() {
     if (G.mode === 't3') {
+      let hasRun = false;
       if (BX.view === 'totals') {
-        renderTeamOverview();
+        const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
+        hasRun = !!run?.teamTotals.games;
+        if (BX.teamScope === 'run' && hasRun) renderCircuitTotals($('over-stats'), run);
+        else renderTeamOverview();
         $('bx-note').textContent = '';
       } else renderBox3();
-      renderBoxBar();
+      renderBoxBar(hasRun);
       return;
     }
     const P = G.players.map((pl, i) => Object.assign(bxStat(i), { ftAbility: A99(pl.r.ft) })), cols = VIEWS[BX.view].concat(BX.adv ? ADVC : []), cat = BX.view !== 'box';
@@ -2552,11 +2561,12 @@
   }
   $('bx-bar').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || b.classList.contains('hidden')) return;
-    const { bv, bo } = b.dataset;
+    const { bv, bo, br } = b.dataset;
     if (bv) BX.view = bv;
     if (bo) BX[bo] = !BX[bo];
+    if (br) BX.teamScope = br;
     PH.audio.play('ui'); renderBox();
-    if (bv) $('over-stats').parentElement.scrollLeft = 0;
+    if (bv || br) $('over-stats').parentElement.scrollLeft = 0;
   });
   function showOver() {
     $('netdiag-over')?.classList.toggle('hidden', !room.active);
@@ -2573,7 +2583,7 @@
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
     if (circuitMatch) circuitOver();
     show('bx-totals', t3);
-    BX.view = 'box'; renderBox();
+    BX.view = 'box'; BX.teamScope = 'game'; renderBox();
     $('over-stats').parentElement.scrollLeft = 0;
     clearPf(); show('over', true); show('touch', false);
   }

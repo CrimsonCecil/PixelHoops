@@ -126,10 +126,9 @@
 .cc-totals { flex:1 0 100%; min-width:0; }
 .cc-totals summary { width:fit-content; padding:5px 10px; color:#a5e4ff; border:1px solid #4d6878; background:#1a2b38; cursor:pointer; }
 .cc-totals summary:is(:hover,:focus-visible,.pf),.cc-totals[open] summary { border-color:#94d8f0; }
-.cc-totals .bx-wrap { margin:8px 0 0; touch-action:pan-x pan-y; }
-.cc-totals table.bx { font-size:16px; background:var(--panel); }
+.cc-totals .bx-wrap { margin:8px 0 0; }
+.cc-totals table.bx { width:min(100%,640px); margin-inline:auto; font-size:16px; background:var(--panel); }
 .cc-totals .bx :is(th,td) { padding:6px 10px; font-size:inherit; }
-.cc-totals table.bx .pcol { font-size:inherit; }
 .cc-totals .bx caption { color:var(--cc-muted); }
 #circuit-board :is([data-reset],[data-reset-cancel],[data-reset-yes]) { min-height:36px; padding:6px 12px; background:#1c3040; border:1px solid #57707e; color:var(--cc-paper); }
 .cc-lock-label { color:var(--cc-muted); }
@@ -424,8 +423,8 @@
 #over.circuit-result .bx :is(thead,.b3h) th { font-size:var(--cr-label); }
 #over.circuit-result .bx thead th { background:#202645; color:#c2cbe7; }
 #over.circuit-result .bx .b3r td { font-size:var(--cr-data); }
-#over.circuit-result .bx[data-b3-view="totals"] .b3-total-group th { font-size:var(--cr-label); padding-top:9px; }
-#over.circuit-result .bx[data-b3-view="totals"] .b3r th { font-size:var(--cr-data); }
+#over.circuit-result table.bx[data-b3-view="totals"] .b3-team-metric { font-size:var(--cr-label); }
+#over.circuit-result table.bx[data-b3-view="totals"] .b3-team-val { font-size:calc(var(--cr-label) + 3px); }
 #over.circuit-result table.bx tr.b3s td { font-size:max(16px,calc(var(--cr-data) - 4px)); color:#c2cbe7; }
 #over.circuit-result .bx .b3s .cw b { font-size:inherit; }
 #over.circuit-result .bx td small { font-size:12px; margin-left:.35em; }

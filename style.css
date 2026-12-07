@@ -751,7 +751,7 @@ button.pick .pk-n small { color: var(--tc, var(--gold)); }
 /* V2.6 结算面板：Box / 9-Cat / 11-Cat + 高阶 + 高亮（参考赛况台） */
 #over .panel.wide { width: auto; min-width: min(calc(var(--u) * 330), 96vw); max-width: 96vw; }
 .bx-bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: calc(var(--u) * 2); flex-wrap: wrap; }
-.bx-seg, .bx-opt { display: flex; gap: 2px; }
+.bx-seg, .bx-opt, .bx-range { display: flex; gap: 2px; }
 .bx-seg { flex-wrap: wrap; }
 .bx-bar[data-view="totals"] .bx-opt { display: none; }
 .bx-bar button { padding: 3px 10px; font-size: var(--fs-xs); background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); box-shadow: none; flex: none; min-height: 0; }
@@ -788,25 +788,45 @@ table.bx tr.b3s td { border-top: 1px solid var(--line); color: var(--muted); }
 table.bx tr.b3s td.pcol { padding-left: 38px; }
 /* 3V3：Box 左侧先读关键数据，高阶列横向滚动时保留球员名。 */
 #over.t3 .over-head { display: flex; align-items: baseline; justify-content: space-between; gap: calc(var(--u) * 6); }
+#over.t3 .panel.wide:has(.bx-bar[data-view="totals"]) { width: min(100%, 860px); min-width: 0; }
 #over.t3 .over-head h2 { margin-bottom: calc(var(--u) * 3); }
 #over.t3 .final { font-size: calc(var(--u) * 18); margin-bottom: calc(var(--u) * 3); }
 #over.t3 table.bx th { font-size: 13px; }
 #over.t3 table.bx td { font-size: 15px; }
 #over.t3 table.bx td small { font-size: 12px; }
 #over.t3 table.bx tr.b3s td { font-size: 13px; }
-:is(#over.t3,.cc-totals) .bx :is(th,td) { white-space: nowrap; }
-:is(#over.t3,.cc-totals) .bx :is(thead,.b3r,.b3s) .pcol { position: sticky; left: 0; z-index: 1; }
+#over.t3 .bx:not([data-b3-view="totals"]) :is(th,td) { white-space: nowrap; }
+#over.t3 .bx :is(thead,.b3r,.b3s) .pcol { position: sticky; left: 0; z-index: 1; }
 #over.t3 .bx .b3-team { position: sticky; left: 6px; display: inline-flex; align-items: center; }
-:is(#over.t3,.cc-totals) .bx thead .pcol { background: var(--panel-2); }
-:is(#over.t3,.cc-totals) .bx :is(.b3r,.b3s) .pcol { background: var(--panel); }
-.bx:is([data-b3-view="box"],[data-b3-view="totals"]) thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="OREB"],[data-stat="AST"]) { color: var(--text); }
-.bx:is([data-b3-view="box"],[data-b3-view="totals"]) :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
-.bx[data-b3-view="totals"] caption { text-align: left; font-size: var(--fs-xs); color: var(--muted); padding: 2px 0 8px; }
-.bx .b3-total-group th { text-align: left; border-bottom: 1px solid var(--line); padding-block: 8px; }
-.b3-total-name { display: inline-flex; align-items: center; gap: 8px; color: var(--tc); }
+#over.t3 .bx thead .pcol { background: var(--panel-2); }
+#over.t3 .bx :is(.b3r,.b3s) .pcol { background: var(--panel); }
+.bx[data-b3-view="box"] thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="OREB"],[data-stat="AST"]) { color: var(--text); }
+.bx[data-b3-view="box"] :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
+
+/* 球队总览：同一项一行，两队的数据围绕中间的项目名对齐。 */
+table.bx[data-b3-view="totals"] { table-layout: fixed; border-block: 1px solid var(--line); }
+.bx[data-b3-view="totals"] caption { text-align: center; font-size: 14px; color: var(--muted); padding: 4px 0 10px; }
+.bx[data-b3-view="totals"][data-team-scope="game"] .b3-team-metric { width: 24%; border-inline: 1px solid var(--line); }
+.bx[data-b3-view="totals"] .b3-team-side { box-shadow: inset 0 -2px var(--tc); }
+.bx[data-b3-view="totals"] tbody tr:nth-child(odd) { background: color-mix(in srgb, var(--panel-2) 52%, var(--panel)); }
+.bx[data-b3-view="totals"] tbody .b3-team-metric { font-weight: normal; color: var(--muted); }
+.bx[data-b3-view="totals"] tbody tr:is([data-stat="PTS"],[data-stat="REB"],[data-stat="OREB"],[data-stat="AST"]) th { color: var(--text); }
+.bx[data-b3-view="totals"] tbody tr:is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-top: 1px solid var(--line); }
+.b3-total-name { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 2px 7px; color: var(--tc); }
+.b3-total-name b { overflow-wrap: anywhere; }
 .b3-total-name i { width: 8px; height: 8px; background: currentColor; flex: none; }
 .b3-total-name em { margin-left: 0; }
+.b3-team-val span { white-space: nowrap; }
+.b3-team-pct { margin-inline-start: 0.55em; color: var(--muted); font-size: 0.76em; }
 .bx[data-b3-view="totals"] .b3-empty { color: var(--muted); padding-block: 18px; white-space: normal; }
+@media (max-width: 480px) {
+  .b3-total-name i { display: none; }
+  .b3-total-name { column-gap: 4px; }
+  #over.t3 table.bx[data-b3-view="totals"] thead .b3-team-metric { padding-inline: 3px; white-space: nowrap; }
+}
+@media (max-width: 360px) {
+  .b3-total-name em { display: none; }
+}
 
 .pkhz{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}
 .pkhz svg{flex:none;background:#20243a;border:1px solid #3a3f58;image-rendering:pixelated}

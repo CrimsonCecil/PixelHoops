@@ -16,7 +16,7 @@ T3.start({ slots: ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].m
 for (let i = 0; i < 60 * 900 && G.phase !== 'over'; i++) T3.tick(1 / 60, {});
 assert.equal(G.phase, 'over', '3V3 game should finish');
 
-const el = () => ({ dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelectorAll: () => [] });
+const el = () => ({ dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] });
 const E = { 'over-stats': el(), 'bx-note': el(), 'bx-bar': el(), n0: el(), n1: el() };
 const painted = [];
 Object.assign(ctx, { $: (id) => E[id], GM: game, G, circuitMatch: null, localSlot: 0, A99: v => Math.round(v * 99), portrait: (cv) => painted.push(cv),
@@ -90,12 +90,12 @@ console.log('PASS: 3V3 11-Cat + 高阶 shows category wins and advanced columns;
 
 ctx.BX.view = 'totals'; ctx.renderBox();
 h = E['over-stats'].innerHTML;
-assert.deepEqual(headers(h), ['球队', '得分', '篮板', '前板', '助攻', '投篮', '三分', '抢断', '盖帽', '失误', '空接']);
+assert.match(h.slice(0, h.indexOf('</thead>')), /蓝队[\s\S]*本场对比[\s\S]*红队/);
+const metrics = [...h.matchAll(/<th scope="row"[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
+assert.deepEqual(metrics, ['得分', '篮板', '前板', '助攻', '投篮', '三分', '抢断', '盖帽', '失误', '空接']);
 assert.doesNotMatch(h, /b3-row-|b3-team-run|<canvas/, 'ordinary 3V3 overview has no player or circuit rows');
-for (const tm of [0, 1]) {
-  const row = h.match(new RegExp('data-testid="b3-team-game-' + tm + '"[\\s\\S]*?</tr>'))[0];
-  assert.equal(cellOf(row, 'PTS'), String(G.score[tm]));
-  assert.equal(cellOf(row, 'REB'), String(D.tot[tm].reb));
-  assert.equal(cellOf(row, 'OREB'), String(D.tot[tm].oreb));
+for (const [k, want] of [['PTS', G.score], ['REB', D.tot.map(t => t.reb)], ['OREB', D.tot.map(t => t.oreb)]]) {
+  const row = h.match(new RegExp('<tr data-stat="' + k + '">[\\s\\S]*?</tr>'))[0];
+  assert.deepEqual([...row.matchAll(/<td[^>]*><span>([^<]+)<\/span>/g)].map(m => +m[1]), [...want], 'each metric reads blue vs red');
 }
-console.log('PASS: the team overview shows both teams and their totals, including offensive rebounds.');
+console.log('PASS: the vertical team overview compares the same stat in both columns, including offensive rebounds.');
