@@ -638,12 +638,14 @@
     return value * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
   }
   // 起跳点会停下。逐个看对位和补防：现在、以及出手前沿扑防路线离这个点最近的一刻，都用投篮本身的干扰公式。
-  function jumpWindow(p, { risk, offDribble, pop, horizon = GM.K.t3oCSLead, threeFloor = 0.72, space = 0, wide = false } = {}) {
+  function jumpWindow(p, { risk, offDribble, pop, early, horizon = GM.K.t3oCSLead, threeFloor = 0.72, space = 0, wide = false } = {}) {
     const K = GM.K, three = arc(p.x, p.y), r = three ? p.r.three : p.r.mid, dh = GM.distHoop(p);
     if (pop ? !popShot(p) : r < (three ? threeFloor : 0.74) - (risk || wide ? 0.04 : 0) || three && dh > shotRange(p)) return false;
     // 已为接球刹住的外弹人能更快起手；所有防守人仍用实机的封盖和干扰判断。
     const lead = horizon * (pop ? 0.72 : 1);
-    const need = K.t3oCSGap + (0.85 - r) * 0.6 - (pop ? 0.42 : risk ? 0.48 : 0), maxC = K.aiOpenC + (risk ? 0.16 : 0);
+    const shotRoom = early ? K.t3oShotRoom : 0;
+    const need = K.t3oCSGap + (0.85 - r) * 0.6 - (pop ? 0.42 : risk ? 0.48 : 0.64 * shotRoom);
+    const maxC = K.aiOpenC + (risk ? 0.16 : Math.min(0.18, 0.24 * shotRoom));
     for (const d of G.players) {
       if (d.tm === p.tm || d.off || d.stun > lead) continue;
       const x = d.x - p.x, y = d.y - p.y, vx = d.vx - 0.25 * p.vx, vy = d.vy - 0.25 * p.vy, v2 = vx * vx + vy * vy;
@@ -1971,22 +1973,31 @@
     const fresh = L && catchCanJump(p, L, t);
     const room = gap(p), clean = L && fresh && Math.min(L.catchGap ?? Infinity, room) >= K.t3oCSQuickGap;
     const s = three ? p.r.three : p.r.mid;
+    // 射手接到的球够空、而且出手确实快，就看防守能不能赶上他的起手。
+    const quick = fresh && !pop && !p.post && s >= 0.80 && (three || d <= 5.7) && K.t3oShotRoom > 0 &&
+      Math.min(L.catchGap ?? room, room) >= Math.min(K.t3oCSQuickGap, K.t3oCSGap + 0.65) &&
+      teams(1 - p.tm).some(q => {
+        const x = p.x - q.x, y = p.y - q.y, reach = Math.hypot(x, y);
+        return !q.off && q.stun < 0.12 && reach < K.t3oCSQuickGap + 1.2 && x * q.vx + y * q.vy > 1.65 * reach;
+      });
     const held = !fresh && !pop && !p.post && (p.catchDribbled || G.time - p.gotT > 0.6) && K.t3oShotRoom > 0;
     const space = held ? K.t3oShotRoom * clamp((s - 0.65) / 0.2, 0, 1) * (0.75 + 0.25 * p.tendency.shot) : 0;
-    const lead = clean || held ? Math.min(K.t3oCSLead, A.jumpLead3(p, dt, !!fresh)) : K.t3oCSLead;
+    const lead = clean || quick || held ? Math.min(K.t3oCSLead, A.jumpLead3(p, dt, !!fresh)) : K.t3oCSLead;
     if (pop && (pop.counter && p.speed > 1.65 || !pop.counter && t < 0.18 && (p.speed > 2.2 || p.passQuality < 0.54 && t < 0.1))) return null;
     if (!pop && L && t < 0.5 && !fresh && !state.afterClear && !p.catchDribbled && !created) return null;
     // 接球第一眼没空位，防守人移走后还可以再看；冒险投的机会仍只在接球当拍给一次。
-    if (fresh && !pop && !clean && state.catchChecked && room < K.t3oCSQuickGap &&
+    if (fresh && !pop && !clean && !quick && state.catchChecked && room < K.t3oCSQuickGap &&
         !(K.t3oShotRoom > 0 && room - (L.catchGap ?? room) > 0.35)) return null;
     const wide = K.t3oShotRoom > 0 && !pop && room >= K.t3oCSQuickGap && gapSoon(p) >= K.t3oCSGap;
     const normal = jumpWindow(p, { offDribble: created, pop, horizon: lead, space, wide,
       threeFloor: state.range > G.time && !wide ? RANGE_READ_THREE : 0.72 });
-    if (!normal && !(fresh && !pop && !state.catchChecked && state.risk && jumpWindow(p, { risk: true }))) return null;
+    const early = !normal && quick && lead + 2 * dt < K.t3oCSLead && jumpWindow(p, { early:true, horizon:lead });
+    if (!normal && !early && !(fresh && !pop && !state.catchChecked && state.risk && jumpWindow(p, { risk: true }))) return null;
     const value = (three ? 1.10 : 1.02) + 0.26 * (s - 0.7) + (mOf(p) === 'three' && three ? 0.08 : 0) +
       0.17 * clamp((room - 2.6) / 2.6, 0, 1) +
-      (clean ? 0.22 : 0) + (pop || screen ? 0.16 : 0) - (normal ? 0 : 0.20);
-    return { kind: 'shot', value, reason: clean ? '接球大空位' : pop ? '外弹出手点' : normal ? '扑防赶不上' : '边缘机会' };
+      (clean ? 0.22 : early ? 0.10 : 0) + (pop || screen ? 0.16 : 0) - (normal || early ? 0 : 0.20);
+    return { kind: 'shot', value, reason: early ? '射手抢在扑防前出手' : clean ? '接球大空位' : pop ? '外弹出手点' :
+      normal ? '扑防赶不上' : '边缘机会' };
   };
 
   function observeBall(p, L) {
