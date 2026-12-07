@@ -735,7 +735,7 @@ Object.assign(window.PH.R2K.FT, {
   thybulle: [84,39],
   tmurphy: [87,77],
   toppin: [84,62],
-  trae: [84,95],
+  trae: [85,95],
   traore: [74,63],
   trejohnson: [87,55],
   trejones: [84,86],

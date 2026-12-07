@@ -54,7 +54,6 @@ const hi = ARCH.curry.ft, lo = ARCH.shaq.ft;
 const halfWidth = (a) => a.meter.gw * a.meter.span;
 const hw = halfWidth(startFT(hi, false)), lw = halfWidth(startFT(lo, false));
 assert(hw >= lw * 1.4);
-assert.equal(halfWidth(startFT(hi, true)), hw, 'same green window for CPU and player');
 const sameRelease = (hw + lw) / 2;
 assert(release(startFT(hi, false), false, sameRelease).green);
 assert(!release(startFT(lo, false), false, sameRelease).green);
@@ -63,24 +62,31 @@ set('ftGreenBase', 0.08); set('ftGreenRating', 0.1);
 assert(release(startFT(1, false), false, 0.15).green, 'large tuned windows include offsets beyond 120 ms');
 set('ftGreenBase', baseWindow); set('ftGreenRating', ratingWindow);
 for (let i = 0; i < 160; i++) {
-  const human = startFT(hi, false, i);
+  const onTime = startFT(ARCH.trae.ft, true, i);
   seed(i);
-  const result = release(human, false, 0.06);
-  const cpu = startFT(hi, true, i);
+  const result = release(onTime, true, 0);
+  const late = startFT(ARCH.trae.ft, true, i);
   seed(i);
-  assert.deepEqual(release(cpu, true, 0.06), result, 'same timing and roll resolve identically');
+  assert.deepEqual(release(late, true, 0.18), result, 'CPU release timing affects animation but not the result');
+  assert.equal(result.green, false, 'CPU does not get a guaranteed green make');
 }
 const autoRate = (rating) => Array.from({ length: 600 }, (_, i) => release(startFT(rating, true, i), true).made).filter(Boolean).length / 600;
-const highRate = autoRate(hi), lowRate = autoRate(lo);
-assert(highRate >= 0.82 && highRate <= 0.98 && lowRate >= 0.42 && lowRate <= 0.67 && highRate - lowRate >= 0.23,
-  'CPU FT make rates: ' + highRate + ' / ' + lowRate);
+function checkAutoRates(config) {
+  const rates = [hi, ARCH.trae.ft, lo].map(rating => {
+    const rate = autoRate(rating);
+    assert(Math.abs(rate - rating) < 0.025, config + ' CPU FT should match the player rating: ' + rate + ' / ' + rating);
+    return rate.toFixed(3);
+  });
+  console.log('PASS ' + config + ' CPU FT rates (Curry / Trae / Shaq): ' + rates.join(' / '));
+}
+checkAutoRates('default');
 gm.newGame({ mode: '2p', arch0: 'shaq', arch1: 'curry' });
 const [shaq, curry] = G.players;
 qa.tkStart(shaq);
 qa.tkStart(curry);
 assert.equal(shaq.r.drawFoul, 1, 'Takeover never lowers a 99-rated foul drawer');
 assert(curry.r.ft > hi && curry.r.ft <= 1, 'Takeover raises FT rating within the correct scale');
-console.log('PASS FT ratings: higher rating widens the green window; input parity; CPU makes ' + highRate.toFixed(3) + ' vs ' + lowRate.toFixed(3));
+console.log('PASS higher rating widens the manual green window; CPU remains independent of release timing.');
 
 function whistleRate(draw, discipline, { contest = 0.65, contact = false, drought = 0, trips = 0, fouls = true } = {}) {
   gm.newGame({ mode: '2p', fouls, arch0: 'harden', arch1: 'bridges' });
@@ -115,6 +121,7 @@ console.log('PASS draw foul: ' + strong.toFixed(3) + ' vs ' + regular.toFixed(3)
 if (process.env.FT_PROFILE) {
   const data = JSON.parse(fs.readFileSync(process.env.FT_PROFILE, 'utf8'));
   for (const [k, v] of Object.entries(data)) if (tune.meta(k)) tune.set(k, v);
+  checkAutoRates('loaded profile');
 }
 const pairs = [['bridges', 'white'], ['luka', 'lebron'], ['kyrie', 'curry'], ['sga', 'embiid'], ['harden', 'gobert'], ['lebron', 'giannis'], ['tatum', 'booker'], ['gobert', 'shaq'], ['maxey', 'kyrie'], ['embiid', 'wemby'], ['harden', 'bridges'], ['reaves', 'butler']];
 const games = pairs.map(([arch0, arch1], i) => {

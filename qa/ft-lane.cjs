@@ -9,9 +9,8 @@ const ctx = vm.createContext({ console, performance: { now: () => 0 }, setTimeou
 ctx.window = ctx;
 for (const name of ['tune', 'ptype', 'render', 'roster', 'r5', 'r2k', 'game'])
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', name + '.js'), 'utf8'), ctx, { filename: name + '.js' });
-const { game: gm, TUNE: tune } = ctx.PH, G = gm.G;
+const { game: gm } = ctx.PH, G = gm.G;
 G.vopt.replay = false; gm.setAudioSink(() => {});
-for (const [k, v] of [['ftBase', 0], ['ftRating', 0], ['ftTiming', 1], ['ftCpuError', 0.3]]) tune.set('l1_' + k, v);
 const dt = 1 / 60, pairs = [['curry', 'curry'], ['shaq', 'curry'], ['curry', 'shaq'], ['jordan', 'lebron'], ['duncan', 'iverson']];
 let misses = 0, off = 0, def = 0;
 for (let i = 0; i < 60; i++) {
@@ -20,6 +19,7 @@ for (let i = 0; i < 60; i++) {
   G.players.forEach((p) => (p.ctrl = 'cpu')); G.phase = 'live';
   gm.awardFreeThrows(0, 1, false, { foulAt: 0 });
   const [s, d] = G.players;
+  s.r.ft = 0; // 固定制造最后一罚不中，验证出手后入线与抢篮板。
   let rel = null, spot = null, rim = false;
   for (let t = 0; t < 20 && G.phase !== 'dead'; t += dt) {
     const wasFt = !!G.ft;
