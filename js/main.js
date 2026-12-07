@@ -1281,7 +1281,7 @@
     if (screen === 'play5') PH.T5.T.passRange = PH.T5.T.yPass = null;
     else if (G.mode === 't3') {
       const s = PH.T3.T.k3?.[localSlot];
-      if (s) s.range = s.yPass = null;
+      if (s) s.range = s.yPass = s.aimHold = s.aimTrail = null;
     }
   }
   function setPause(on) {
