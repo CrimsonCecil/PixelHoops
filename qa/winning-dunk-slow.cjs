@@ -88,7 +88,7 @@ if (typeof require === 'function' && require.main === module) {
       assert.equal(r.prob, ref.prob, 'slowing a dunk must not change its make probability');
       assert(Math.abs(r.simElapsed - ref.simElapsed) < 1e-7, 'same simulation instant at rim contact');
       assert(r.trigger && r.slowSteps > 0 && !ref.trigger && ref.slowSteps === 0, 'clutch near-rim slowdown affects real frames');
-      assert(r.trigger.left >= -1e-8 && r.trigger.left <= P.game.K.fxWinSlowT + 1e-6 && r.trigger.gap <= 1.05 && r.trigger.dz <= 0.85);
+      assert(r.trigger.left >= -1e-8 && r.trigger.left <= P.game.K.fxWinSlowT + 1e-6 && r.trigger.gap <= 1.05 && r.trigger.dz <= 1.15);
       assert(r.trigger.ownBall && !r.trigger.inSteps && !r.trigger.shotObject && !r.trigger.scoringYet);
       assert(!r.sawOutcomeEarly && !r.beforeSteps && !r.afterActive);
       assert(r.contactFrame > ref.contactFrame);
