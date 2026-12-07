@@ -3,6 +3,7 @@
   const PH = window.PH, GM = PH.game, G = GM.G, A = GM.t5;
   const T = { on: false };
   const CALL_LIFE = 0.9, CLEAR_ACK = 0.38;
+  const MANUAL_CALL_LIFE = 1.45;
   const DEF_CALL_RANGE = 5, DEF_CALL_CD = 2.4;
   const arc = GM.isThree, hoop = A.HOOP;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -1575,7 +1576,9 @@
     }
     T.pass = { from, to, kind, flash, air, route, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
-    T.pass.invited = !G.needClear && (A.invitedPass(G.teamAsk, from, to, G.time) || A.invitedPass(G.pickAsk, from, to, G.time));
+    const request = T.request;
+    const manual = request?.manual && request.h === from && request.p === to && request.until > G.time;
+    T.pass.invited = !G.needClear && (manual || A.invitedPass(G.teamAsk, from, to, G.time) || A.invitedPass(G.pickAsk, from, to, G.time));
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
     if (air) A.float(dish.source === 'shot' ? '假投真传' : '突破分球', from, '#9ef0ff', 1.2);
@@ -1619,6 +1622,7 @@
     if (!windup) passDeparture(T.pass);
     const ask = G.teamAsk;
     if (ask?.kind === 'call' && ask.from === to.id && ask.to === from.id && G.time - ask.at < 0.32) ask.answered = true;
+    if (manual) PH.TAPE?.pass?.(G, from, to, kind, 'call', request);
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
   }
@@ -2018,6 +2022,19 @@
     if (e < (R.fake ? 0.96 : 0.58)) add({kind:'wait', value:0.55, reason:'看扑防有没有跳'});
   }
 
+  function callSpace(p) {
+    const hm = mOf(p);
+    return (2.15 - 1.15 * p.tendency.pass) * (hm === 'lone' ? 1 + GM.K.t3mSelf * 0.5 : hm === 'org' ? 0.8 : 1);
+  }
+  function manualCallChoice(p, stopped) {
+    const request = T.request, to = request?.p;
+    if (!request?.manual || request.h !== p || request.until <= G.time || !to ||
+        to.off || to.stun || to.action || to.ctrl === 'cpu' || !A.passRecoveryReady(p)) return null;
+    // 真人要球保留线路和开放度判断，不被接球射程、出手偏好或自主传球冷却挡住。
+    if (G.needClear && !arc(to.x, to.y) || !G.needClear && !stopped && T.clock && G.shotClock <= 2.2 ||
+        gap(to) < callSpace(p) || passRisk(p, to) || cornerReturn(p, to)) return null;
+    return { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', value:1.72, reason:'回应真人要球，线路畅通' };
+  }
   function passOptions(p, L, pop, age, stopped, S, add) {
     if (!A.passRecoveryReady(p) || !stopped && T.clock && G.shotClock <= 2.2) return;
     const K = GM.K, t = p.tendency, hm = mOf(p), recent = L && G.time - L.at < 1.7;
@@ -2030,13 +2047,12 @@
     if (roll) candidate(roll, 1.19, dist(p, roll) < 4.5 ? 'bounce' : 'chest', '真人顺下，前路封住');
     const req = T.request;
     const ready = G.time > T.nextPass;
-      if (req?.h === p && req.kind === 'alley') {
-        const lob = (ready || stopped || age > 0.35) && alleyRead(p, req.p);
-        if (aiAlley(lob, true)) candidate(lob.p, 1.34, 'alley', '应接应人的空接，路线畅通');
-      } else if (req?.h === p && (ready && (recent || age > 0.3) || stopped)) {
+    if (req?.h === p && req.kind === 'alley') {
+      const lob = (ready || stopped || age > 0.35) && alleyRead(p, req.p);
+      if (aiAlley(lob, true)) candidate(lob.p, 1.34, 'alley', '应接应人的空接，路线畅通');
+    } else if (req?.h === p && !req.manual && (ready && (recent || age > 0.3) || stopped)) {
       const to = req.p, read = passRead(p, to);
-      const width = (2.15 - 1.15 * t.pass) * (hm === 'lone' ? 1 + K.t3mSelf * 0.5 : hm === 'org' ? 0.8 : 1);
-        if (!to.off && !to.stun && !read.risk && (req.go || read.width >= width)) candidate(to, req.go ? 1.19 : 1.06, req.kind, '队友要球，线路畅通');
+      if (!to.off && !to.stun && !read.risk && (req.go || read.width >= callSpace(p))) candidate(to, req.go ? 1.19 : 1.06, req.kind, '队友要球，线路畅通');
     }
     if (recent && G.time - L.at >= (pop ? pop.fake ? 0.48 : 0.28 : orgReact(p))) {
       const q = catchOutlet(p, L);
@@ -2198,6 +2214,7 @@
     if (p.stun || p.z > 0.05 && !a) return A.zeroInp();
     if (a && !G.needClear && airDish(p)) return A.zeroInp();
     if (a && !(pop && a.type === 'fake')) return A.aiInput(p, dt);
+    if (!a) { const call = manualCallChoice(p, stopped); if (call) add(call); }
     if (G.needClear) {
       if (!a && !stopped) add({kind:'clear', value:0.70, reason:'先清球'});
       const q = clearReceiver(p);
@@ -2624,7 +2641,12 @@
     }
     if (G.phase === 'live') {
       defense(h);
-      if (T.request && (T.request.h !== h || T.request.until <= G.time)) declineCall();
+      const request = T.request;
+      if (request?.manual && request.h === h && !request.p.off && request.p.ctrl !== 'cpu') {
+        const held = T.inputs[request.p.id];
+        if (held?.k3?.A || held?.pass) request.until = G.time + MANUAL_CALL_LIFE;
+      }
+      if (request && (request.h !== h || request.until <= G.time || request.manual && (request.p.off || request.p.ctrl === 'cpu'))) declineCall();
       for (const p of G.players) {
         const inp = T.inputs[p.id], pass = !!(inp && inp.pass && p.ctrl !== 'cpu');
         const screen = !!(inp && inp.screen && p.ctrl !== 'cpu');
@@ -2635,10 +2657,11 @@
           if (d) { clearPick(); startPick(p, d.opp, d); A.float('掩护', p, '#9ef0ff', 2); T.screenPrev[p.id] = true; }
         }
         if (!screen) T.screenPrev[p.id] = false;   // 硬直中按住 B：硬直一结束就站定
-        if (pass && !T.prev[p.id] && h && p.tm === h.tm) {
-          if (p !== h) { p.callT = G.time; teamAsk('call', p, h); }   // 2K：无球点 A = 举手要球（动作），AI 持球人按传球意识决定传不传
+        if (pass && !T.prev[p.id] && h && p !== h && p.tm === h.tm) {
+          p.callT = G.time; teamAsk('call', p, h);
           if (h.ctrl === 'cpu') {
-            T.request = { p, h, until: G.time + 0.7 };
+            T.request = { p, h, manual:true, at:G.time, until:G.time + MANUAL_CALL_LIFE,
+              input:G.tapeLastInput?.[inputSeat(p)]?.index };
             A.float('要球', p, '#9ef0ff', 1);
           }
         }
