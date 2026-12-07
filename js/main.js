@@ -1024,7 +1024,7 @@
     show('btn-restart', room.role !== 'guest'); show('btn-again', room.role !== 'guest'); show('btn-cam', true);
     for (let i = 0; i < 2; i++) scoreboardName(i, config.mode === 't3' ? (i ? '红队' : '蓝队') : (i === slot ? '你 · ' : '在线 · ') + G.players[i].arch.name);
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = ''; lastS0 = lastS1 = -1; pcards();
+    hintKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
@@ -1275,7 +1275,7 @@
     scoreboardName(0, (opts.mode === '2p' ? '玩家 1 · ' : '你 · ') + p[0].arch.name);
     scoreboardName(1, (kg ? '第 ' + (KR.stage + 1) + ' 关 · ' : opts.mode === '2p' ? '玩家 2 · ' : '电脑 · ') + p[1].arch.name);
     $('btn-restart').textContent = tr ? '重置训练' : '重新开始'; $('btn-resume').textContent = tr ? '继续训练' : '继续比赛';
-    hintKey = ''; cardId = -1; lastClock = ''; pcards();
+    hintKey = ''; cardId = -1; lastClock = null; pcards();
   }
   function resetPassHold() {
     if (screen === 'play5') PH.T5.T.passRange = PH.T5.T.yPass = null;
@@ -2147,7 +2147,7 @@
   const floatsEl = $('floats'), fpool = [];
   for (let i = 0; i < 6; i++) { const d = document.createElement('div'); d.style.display = 'none'; floatsEl.appendChild(d); fpool.push(d); }
   const cues = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'cue'; d.style.display = 'none'; floatsEl.appendChild(d); return d; });
-  let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = '', cardId = -1, frameN = 0, lastTB = '';
+  let hintKey = '', overShown = false, lastS0 = -1, lastS1 = -1, lastClock = null, cardId = -1, frameN = 0, lastTB = '';
   function who(id) { return G.mode === '2p' ? '玩家 ' + (id + 1) : G.players[id].ctrl === 'cpu' ? (G.players[id].dummy ? '假人' : '电脑') : '你'; }
   function drillBar(D, S) {
     let h = '<span>' + D.name + ' · 第 <b>' + S.n + '</b> 次';
@@ -2281,8 +2281,8 @@
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
-    const c = t3 && ft ? '罚球 ' + ft.index + '/' + ft.total : !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
-    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('ft-count', !!(t3 && ft)); $('clock').classList.toggle('low', !ft && CFG.shotClock > 0 && G.shotClock <= 5); }
+    const c = t3 && ft ? '' : !ft && CFG.shotClock > 0 ? String(Math.max(0, Math.ceil(G.shotClock))) : '--';
+    if (c !== lastClock) { lastClock = c; $('clock').textContent = c; $('clock').classList.toggle('low', !ft && CFG.shotClock > 0 && G.shotClock <= 5); }
     const timed = G.glen > 0 && !train;
     show('game-clock', timed);
     if (timed) {
