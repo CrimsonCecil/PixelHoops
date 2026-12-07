@@ -1041,8 +1041,10 @@
     function layS(T, a) {
       const s = a.side > 0 ? 1 : -1, v = a.lsv || 'reach', rel = a.released, I = a.ideal || 0.34;
       if (v === 'reach' || v === 'far') return layReach(T, a, s, v === 'far');
+      const cross = v === 'rev' ? a.reverseTurn || 0 : 1;
+      if (!cross) return;   // 身体没绕过筐心，不叠加反手扭肩。
       const u = rel ? 1 : cl(a.t / I, 0, 1), pr = rel ? cl((a.t - (a.relAt > 0 ? a.relAt : I)) / 0.25, 0, 1) : 0;
-      const w = sm(a.t / 0.08) * (1 - (rel ? 0.6 * pr : 0)) * (1 - sm(((a.relT ?? a.t) - I - 0.015) / 0.07));
+      const w = cross * sm(a.t / 0.08) * (1 - (rel ? 0.6 * pr : 0)) * (1 - sm(((a.relT ?? a.t) - I - 0.015) / 0.07));
       const o = {};
       // 护球：防守人那侧的手臂横在胸前、肘外顶；上身转开；身体往出手侧倾
       if (v === 'rev') {
