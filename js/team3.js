@@ -910,18 +910,24 @@
   }
   const pickCall = kind => kind === 'pickComing' || kind === 'roll' || kind === 'pop';
   function teamAsk(kind, from, to) {
-    if (!(GM.K.t3oCall > 0) || G.phase !== 'live' || !to?.hasBall || from.tm !== to.tm ||
+    if (kind !== 'call' && !(GM.K.t3oCall > 0) || G.phase !== 'live' || !to?.hasBall || from.tm !== to.tm ||
         G.needClear && kind !== 'call') return;
     const last = G.teamAsk;
+    if (kind !== 'call' && last?.kind === 'call' && G.time - last.at < 0.25) return;
     if (kind !== 'call' && !pickCall(kind) && last?.to === to.id && pickCall(last.kind) && G.time - last.at < CALL_LIFE) return;
     G.teamAsk = { from: from.id, to: to.id, at: G.time, kind };
   }
   // 主机和访客都从比赛快照取声；同队无球真人也能听到自己队的战术。
-  function teamAskFor(view, seat) {
+  function teamAskFor(view, seat, sound = false) {
     const c = view.teamAsk || view.pickAsk, me = view.players[seat];
     if (view.mode !== 't3' || view.phase !== 'live' || view.replay || view.intro || !c || !me || me.off || me.ctrl === 'cpu' ||
-        me.tm !== view.off || view.ball.state !== 'held' || view.ball.holder !== c.to ||
+        me.tm !== view.off ||
         view.time < c.at || view.time - c.at >= CALL_LIFE || view.needClear && c.kind !== 'call') return null;
+    const held = view.ball.state === 'held' && view.ball.holder === c.to;
+    // 电脑可能在同一帧满足手动要球。给这次已确认的传球留一点起声时间，画面仍随出球收起。
+    const answering = sound && c.kind === 'call' && c.answered && view.time - c.at < 0.32 &&
+      view.ball.state === 'pass' && view.ball.lastTouch === c.to;
+    if (!held && !answering) return null;
     const s = view.players[c.from], h = view.players[c.to];
     return s && h && !s.off && !h.off && !s.hasBall && s.tm === me.tm && h.tm === me.tm ? c : null;
   }
@@ -943,6 +949,10 @@
     p.callT = T.callAt = G.time;
     teamAsk(!arc(p.x, p.y) ? 'seal' : p.y >= 11.01 ? 'corner' : 'open', p, h);
   }
+  function callCut(p, h) {
+    if (!G.needClear && !T.pass && !h.action && !p.action && !p.stun && h.hasBall &&
+        G.time - (G.teamAsk?.at ?? -9) > GM.K.t3oCallCd && gapSoon(p) > 1.3 && !passRead(h, p).risk) teamAsk('cut', p, h);
+  }
   function modeMove(p, h, m, side, t, mates) {   // 无球模式跑位；返回 null 走默认站位
     const S = p.m3;
     if (m === 'cut') {
@@ -954,6 +964,7 @@
       }
       if (G.time > p.nextCut && h.y < 9 && gap(p) > 0.6 && (deny || G.time - S.at > 0.8) && mates.every((q) => q === p || q.cutUntil <= G.time)) {
         p.nextCut = G.time + 2.6 - t.move; p.cutUntil = G.time + 1.05 + t.move * 0.55;
+        callCut(p, h);
       }
       return p.cutUntil > G.time ? go(p, side * 0.9, 11, true, 'cut') : null;
     }
@@ -1521,6 +1532,8 @@
       P.duration = Math.min(P.duration, Math.max(0.2, A.passTime(from, dl, kind) / R.v, Math.sqrt(8 * P.ap / PASS_G)));
     }
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
+    const ask = G.teamAsk;
+    if (ask?.kind === 'call' && ask.from === to.id && ask.to === from.id && G.time - ask.at < 0.32) ask.answered = true;
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
   }
@@ -1882,6 +1895,7 @@
       if (om && h && !G.needClear) { const o = modeMove(p, h, om, side, t, mates); if (o) return o; }
       if (cutter && h && !G.needClear && G.time > p.nextCut && h.y < 8 && gap(p) > 1.05 && mates.every((m) => m === p || m.cutUntil <= G.time)) {
         p.nextCut = G.time + 4.2 - t.move * 1.4; p.cutUntil = G.time + 1.05 + t.move * 0.55;
+        callCut(p, h);
       }
       if (!G.needClear && p.cutUntil > G.time) return go(p, side * 0.9, 11, true, 'cut');
       const crowded = anchor && anchor.x * side > 3.6;
