@@ -450,6 +450,7 @@
       const first = I.duo.map((id) => G.players[id].arch.key);
       PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
     } else PH.audio.voPreload(keys);
+    PH.audio.warmOutcomeVoices?.(keys);
     const me = G.mode === 't3' && G.players[localSlot];
     if (me) PH.audio.warmPickVoices?.(G.players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
   }

@@ -713,6 +713,7 @@
       score: hScore, turnover: hTurnover, oob: hOob, clutch: () => T.q >= 4 && T.gclock < 24 && Math.abs(T.tm[0].score - T.tm[1].score) <= 5 } });
     G.off = 0;
     try { PH.audio.voPreload(P.map((p) => p.key)); } catch (e) { /* 语音可选 */ }
+    PH.audio?.warmOutcomeVoices?.(P.map(p => p.key));
     if (hum >= 0) PH.audio?.warmPickVoices?.(T.tm[hum].on.map(p => p.key));
     setupTip();
     if (PH.TAPE) PH.TAPE.start(G);
@@ -867,6 +868,7 @@
     foldStats(cur); rc.slot = -1; rc.p = null;
     const np = mkP(tm, best, i); best.inT = T.time;
     if (tm.t === T.hum) PH.audio?.warmPickVoices?.([np.key]);
+    PH.audio?.warmOutcomeVoices?.([np.key]);
     np.x = cur.x; np.y = cur.y; np.face = cur.face; np.mark = cur.mark; np.vx = cur.vx || 0; np.vy = cur.vy || 0;
     G.players[np.id] = np; G.streak[np.id] = 0; G.hz[np.id] = {}; G.scout[np.id] = {};
     for (const p of ps()) if (p.mark === cur) p.mark = np;
@@ -1534,11 +1536,17 @@
     for (const p of ps()) {
       const a = p.action; if (!a || (a.type !== 'shot' && a.type !== 'layup') || a.released || !a.k5 || !a.V || a.skill && a.skill !== 'rallen' && !a.softSkill) continue;
       const cls = a.type === 'layup' || a.V.hook || a.V.post || a.v === 'postfade' ? 'in' : 'shot', L = [];
-      for (const d of defs()) if (dist(d, p) < TV.t5_dbl_r) { const c = A5.contestInfo(p, d, cls).c; if (c > 0) L.push(c); }
+      let top = null, strongest = 0;
+      for (const d of defs()) if (dist(d, p) < TV.t5_dbl_r) {
+        const c = A5.contestInfo(p, d, cls).c;
+        if (c > 0) L.push(c);
+        if (c > strongest) { strongest = c; top = d; }
+      }
       L.sort((x, y) => y - x);
       const o = p.opp, co = o ? A5.contestInfo(p, o, cls).c : 0, base = a.V.c / (a.dR || 1);
       let r = 1, dbl = false;
       if (L.length && co >= 0.03) { const c2 = L[1] >= TV.t5_dbl_min ? L[1] : 0, c3 = c2 && L[2] ? L[2] : 0; dbl = c2 > 0; r = clamp(Math.min(1, L[0] + TV.t5_dbl_w2 * c2 + TV.t5_dbl_w3 * c3) / co, 1, 4 * Math.max(1, (TV.t5_dbl_w2 + TV.t5_dbl_w3) / 0.55)); }   // V4.4 比值上限跟着第二 / 第三人权重放大
+      a.dBy = r > 1 ? top?.id : null;
       a.dR = r; a.dbl = dbl; a.V = Object.assign({}, a.V, { c: base * r });
     }
   }
