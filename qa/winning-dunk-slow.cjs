@@ -50,13 +50,14 @@
         if (active() && !trigger) trigger = { frame, left, gap, dz, simTime: G.time, ownBall: b.holder === p.id && p.hasBall,
           scoringYet: G.score[tm] !== startScore[tm], shotObject: !!b.shot, inSteps: !!a.inSteps };
         if (before === G.time) { if (wasActive || active()) slowSteps++; else beforeSteps++; }
-        if (G.lastShot?.who === p.id || G.score[tm] !== startScore[tm]) sawOutcomeEarly = true;
+        if (G.lastShot?.who === p.id || G.score[tm] !== startScore[tm] || G.hero?.text === '绝杀') sawOutcomeEarly = true;
       }
       draw({ ...f, a, frame, pending: active(), trigger, slowSteps, sample, seed });
       if (a.done || (G.phase !== 'live' && (sample === 'horn' || sample === 'late'))) {
         const result = { sample, seed, stand: !!a.stand, trigger, near, stallInjected, slowSteps, beforeSteps, sawOutcomeEarly,
           contactFrame: frame, simElapsed: G.time - initial, score: Array.from(G.score), made: !!G.lastShot?.made,
           counted: G.score[tm] > startScore[tm], prob: G.lastShot?.prob, clock: G.gclock,
+          timelyTitle: G.hero?.text === '绝杀' && G.hero.t0 === G.time,
           loose: G.ball.state === 'loose', afterActive: active(), resumed: false };
         const time = G.time;
         for (let j = 0; j < 9; j++) { tick(999); if (active()) result.afterActive = true; }
@@ -91,6 +92,7 @@ if (typeof require === 'function' && require.main === module) {
       assert(r.trigger.left >= -1e-8 && r.trigger.left <= P.game.K.fxWinSlowT + 1e-6 && r.trigger.gap <= 1.05 && r.trigger.dz <= 1.15);
       assert(r.trigger.ownBall && !r.trigger.inSteps && !r.trigger.shotObject && !r.trigger.scoringYet);
       assert(!r.sawOutcomeEarly && !r.beforeSteps && !r.afterActive);
+      if (sample === 't3') assert.equal(r.timelyTitle, r.counted, '只有实际扣进并制胜才同拍弹字');
       assert(r.contactFrame > ref.contactFrame);
       if (!r.made) assert(r.resumed, 'a missed dunk returns to live clock');
       rows.push(r);
@@ -122,10 +124,11 @@ if (typeof require === 'function' && require.main === module) {
     return code => vm.runInContext(code, ctx);
   }
   const host = build(), guest = build();
-  module.exports.stage(guest, 't3', 7);
+  const seed = all.find(r => r.sample === 't3' && r.counted).seed;
+  module.exports.stage(guest, 't3', seed);
   const snap = side(host, 'host'), recv = side(guest, 'guest');
   let positive = false, ended = false;
-  play(host, 't3', 7, ({ G, a, p }) => {
+  play(host, 't3', seed, ({ G, a, p }) => {
     const on = host.game.rimSlowActive(G);
     if (on && positive || !on && (!a.done || ended)) return;
     const state = snap('roomSnapshot()');
@@ -134,7 +137,11 @@ if (typeof require === 'function' && require.main === module) {
     if (on) {
       positive = true;
       assert(state.players[p.id].action?.rimSlow > 0 && state.ball.state === 'held' && !state.ball.shot);
-    } else ended = true;
+    } else {
+      ended = true;
+      assert.equal(guest.game.G.hero?.text, '绝杀', '客机收到同拍记分的绝杀提示');
+      assert.deepEqual(Array.from(guest.game.G.score), Array.from(G.score));
+    }
   });
   assert(positive && ended);
   console.log('PASS ' + (src ? 'supplied profile' : 'defaults') + ': real running/standing dunks, duel & 3V3, made and missed without changing odds, timing or score; ' +
