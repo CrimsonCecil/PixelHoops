@@ -30,6 +30,8 @@
   const nearest = (list, spot) => list.reduce((best, p) => !best || dist(p, spot) < dist(best, spot) ? p : best, null);
   const shooting = (p) => p.action && ['shot', 'layup', 'dunk'].includes(p.action.type);
   const shooter = (p) => p.r.three > 0.77 && p.r.three >= p.r.lay - 0.15;
+  const stretchPick = (p) => shooter(p) && position(p.arch) === '内线' &&
+    (GM.ptOf(p) === 'stretch' || p.r.three >= 0.84);
   const canScreen = (p) => !p.off && !p.action && !p.stun && p.z < 0.05 && !p.hasBall;
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   if (PH.TUNE && PH.TUNE.reg) PH.TUNE.reg([
@@ -1012,8 +1014,8 @@
     T.nextPick = G.time + 4.5;
   }
   function plant(s) { s.screen3 = true; s.vx = s.vy = 0; }
-  function pickSpot(P) {
-    const { h, d, side } = P, dx = hoop.x - h.x, dy = hoop.y - h.y, l = Math.hypot(dx, dy) || 1;
+  function pickSpot(P, side = P.side) {
+    const { h, d } = P, dx = hoop.x - h.x, dy = hoop.y - h.y, l = Math.hypot(dx, dy) || 1;
     return { x: clamp(d.x + side * dy / l * 0.78, -6.9, 6.9), y: clamp(d.y - side * dx / l * 0.78, 0.65, 12.8) };
   }
   // 沿弧留出踩线余量；中投点留在肘区、短角和高位，能从原掩护点直接跑到。
@@ -1030,6 +1032,46 @@
       x: clamp(h.x + drift * h.vx + (steer ? pace * mx : 0), -7.25, 7.25),
       y: clamp(h.y + drift * h.vy + (steer ? pace * my : 0), 0.45, 13.55)
     };
+  }
+  function pickRunGap(s, q, h, ahead, steps = dist(s, q)) {
+    let run = Infinity;
+    for (const u of [0.38, 0.68, 1]) {
+      const f = Math.min(1, u * (2.45 + 0.7 * s.r.spd) / Math.max(steps, 0.01));
+      run = Math.min(run, Math.hypot(lerp(s.x, q.x, f) - lerp(h.x, ahead.x, u), lerp(s.y, q.y, f) - lerp(h.y, ahead.y, u)));
+    }
+    return run;
+  }
+  // 真人已经选了方向时先让出持球通道；无球掩护与电脑持球人自己的挡拆读法保持独立。
+  function pickDrive(P) {
+    const { h } = P;
+    if (P.offball || h.ctrl === 'cpu' || h.post || h.stun || h.dribDead || shooting(h)) return null;
+    const ahead = pickBallPath(h);
+    return dist(h, ahead) >= 0.85 && GM.distHoop(ahead) <= GM.distHoop(h) + 0.15 ? ahead : null;
+  }
+  function pickPassed(P, ahead) {
+    const { h, d } = P, dx = ahead.x - h.x, dy = ahead.y - h.y;
+    return dist(h, d) > 1.85 && (h.x - d.x) * dx + (h.y - d.y) * dy > 0.45 * Math.hypot(dx, dy);
+  }
+  function approachRead(P, ahead) {
+    const { s, h } = P;
+    const read = side => {
+      const spot = pickSpot(P, side), lane = segDist(spot, h, ahead), run = pickRunGap(s, spot, h, ahead);
+      return { side, spot, jam: lane < 1.04 || run < 1.03, gap: Math.min(lane, run) };
+    };
+    const now = read(P.side), other = read(-P.side);
+    if (now.jam && !other.jam && !P.turned && other.gap > now.gap + 0.12) {
+      P.turned = true;
+      P.side = other.side;
+      return other;
+    }
+    return now;
+  }
+  function popLane(h, ahead) {
+    const dx = ahead.x - h.x, dy = ahead.y - h.y, d = Math.hypot(dx, dy);
+    if (h.ctrl === 'cpu' || d < 0.85) return ahead;
+    // 接球点要避开持球人之后几步的去向，不能只躲过第一步就跑到他正前面。
+    const k = Math.max(1, clamp(d * 2 + 1, 4.5, 6.8) / d);
+    return { x: h.x + dx * k, y: h.y + dy * k };
   }
   function pickSpotScore(P, q, ahead, pop) {
     const { s, h } = P, steps = dist(s, q), three = arc(q.x, q.y);
@@ -1054,12 +1096,8 @@
       }
     }
     // 不只看两人落点：拆开后的前几步也不能切进持球人同时经过的位置。
-    const landing = segDist(q, h, ahead);
-    let run = Infinity;
-    for (const u of [0.38, 0.68, 1]) {
-      const f = Math.min(1, u * (2.45 + 0.7 * s.r.spd) / Math.max(steps, 0.01));
-      run = Math.min(run, Math.hypot(lerp(s.x, q.x, f) - lerp(h.x, ahead.x, u), lerp(s.y, q.y, f) - lerp(h.y, ahead.y, u)));
-    }
+    const landing = segDist(q, h, pop && stretchPick(s) ? popLane(h, ahead) : ahead);
+    const run = pickRunGap(s, q, h, ahead, steps);
     const jam = landing < 1.75 || run < 1.18;
     const ballCost = 1.85 * Math.max(0, 2.6 - landing) + 2.9 * Math.max(0, 1.55 - run);
     const fit = three ? 1.48 + 1.65 * (s.r.three - 0.7) - 0.8 * Math.max(0, GM.distHoop(q) - A.deepStart(s)) : 1.06 + 1.8 * (s.r.mid - 0.77);
@@ -1073,10 +1111,20 @@
   const betterPickSpot = (read, best) => !best || (read.jam === best.jam ? read.value > best.value : !read.jam);
   function popExit(P, ahead) {
     const spots = [...(P.popThree ? POP_ARC : []), ...(P.popMid ? POP_MID : [])];
+    const closePop = P.popThree && stretchPick(P.s);
+    if (closePop) {
+      // 离三分线只差半步时也能后撤接球，不必横穿去事先列好的侧翼点。
+      const a = Math.atan2(P.s.x, hoop.y - P.s.y);
+      for (const da of [0, -0.19, 0.19, -0.36, 0.36]) {
+        const angle = a + da;
+        if (Math.abs(angle) < 1.23) spots.push({ x: 6.94 * Math.sin(angle), y: hoop.y - 6.94 * Math.cos(angle) });
+      }
+    }
     let best;
     for (const q of spots) {
       if (!popShot(P.s, q) || dist(P.s, q) > 8.5) continue;
       const read = pickSpotScore(P, q, ahead, true);
+      if (closePop && arc(q.x, q.y)) read.value += 0.4 - 0.19 * dist(P.s, q);
       if (betterPickSpot(read, best)) best = read;
     }
     return best;
@@ -1099,7 +1147,7 @@
   }
   const pickOpen = R => !R.jam && R.room >= 1.65 && !R.blocked && R.crowd < 0.75;
   const pickClosed = R => R.room < 1.15 || R.crowd > 1.2 || R.blocked && R.room < 1.65;
-  function releasePick(P) {
+  function releasePick(P, slip = false) {
     const { s, h } = P;
     s.screen3 = false;
     if (P.offball) { if (P.hit) { P.phase = 'curl'; P.at = G.time; } else clearPick(); return; }
@@ -1107,8 +1155,11 @@
     P.popThree = s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
     P.popMid = s.r.mid >= 0.79 && s.tendency.shot >= 0.56;
     const ahead = pickBallPath(h), exit = popExit(P, ahead), roll = rollExit(P, ahead);
+    const outside = exit && !exit.jam && exit.room >= 1.5 && exit.crowd < 0.9;
+    if (slip && !outside) { clearPick(); return; }
     // 一边明显被占就走畅通的一边；两边都能走时仍按球员特点选。
     if (!exit) P.pop = false;
+    else if (slip || outside && (stretchPick(s) || held) && (!exit.blocked || !pickOpen(roll))) P.pop = true;
     else if (exit.jam !== roll.jam) P.pop = !exit.jam;
     else if (pickOpen(exit) && pickClosed(roll)) P.pop = true;
     else if (pickOpen(roll) && pickClosed(exit)) P.pop = false;
@@ -1205,7 +1256,7 @@
           s.vx -= dx / l * sway; s.vy -= dy / l * sway;
         }
         d.screenSpeed3 = speed;
-        P.hit = true; P.release = G.time + 0.24;
+        P.hit = true; P.release = G.time + (!P.offball && stretchPick(s) ? 0.09 : 0.24);
         A.legendScreen(s, d, P.h);
         A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
         if (h && !P.offball && P.h === h && screenDefense(h, d)) T.cover = null;
@@ -1257,16 +1308,26 @@
         else if (!nd) { clearPick(); return; }
         else if (nd !== P.d) { P.d = nd; if (P.phase === 'approach') P.side = P.s.x < nd.x ? -1 : 1; }
       }
+      const drive = pickDrive(P), stretch = !P.offball && stretchPick(s);
       if (dist(P.h, P.d) > 4) {
         if (P.phase === 'set' && !P.offball) leftScreen = true;
+        else if (P.phase === 'approach' && stretch && drive) { releasePick(P, true); return; }
         else { clearPick(); return; }
       }
       if (P.phase === 'approach') {
-        if (dist(s, pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); P.planted = { x: s.x, y: s.y }; }
+        const read = drive && approachRead(P, drive);
+        if (drive && (read.jam || pickPassed(P, drive) || stretch && P.turned && dist(s, read.spot) > 1.8)) {
+          if (stretch) releasePick(P, true); else clearPick();
+          return;
+        }
+        if (dist(s, read ? read.spot : pickSpot(P)) < 0.36) { P.phase = 'set'; P.at = G.time; plant(s); P.planted = { x: s.x, y: s.y }; }
         else if (G.time - P.at > 1.7) clearPick();
       } else if (P.phase === 'set') {
         if (!leftScreen) screenHit(P, h);
-        if (G.time - P.at >= 0.95 || P.hit && G.time >= P.release || leftScreen && G.time - P.at >= 0.15) releasePick(P);
+        const age = G.time - P.at;
+        const leaves = drive && (pickPassed(P, drive) || segDist(s, h, drive) < 1.25);
+        if (age >= (stretch ? 0.52 : 0.95) || P.hit && G.time >= P.release ||
+            age >= 0.15 && (leftScreen || !P.hit && leaves)) releasePick(P);
       } else if (G.time - P.at > 2) clearPick();
       return;
     }
@@ -1303,10 +1364,14 @@
       if (!incoming) {
         // 持球人临时改线时先让一步；球已经传来则保持接球路线。
         const h = P.h, ahead = pickBallPath(h);
-        const dx = p.x - lerp(h.x, ahead.x, 0.4), dy = p.y - lerp(h.y, ahead.y, 0.4), n = Math.hypot(dx, dy);
-        if (n > 0.01 && n < 1.75) {
+        const vx = ahead.x - h.x, vy = ahead.y - h.y, dd = vx * vx + vy * vy;
+        const spacing = P.pop && stretchPick(p) && h.ctrl !== 'cpu' && dd >= 0.85 ** 2;
+        const u = spacing ? clamp(((p.x - h.x) * vx + (p.y - h.y) * vy) / dd, 0, 1) : 0.4;
+        const dx = p.x - lerp(h.x, ahead.x, u), dy = p.y - lerp(h.y, ahead.y, u), n = Math.hypot(dx, dy);
+        const width = spacing ? 1.98 : 1.75;
+        if (n > 0.01 && n < width) {
           const x = dx / n, y = dy / n;
-          const give = 0.45 * clamp((1.75 - n) / 0.65, 0, 1) - (o.mx * x + o.my * y);
+          const give = (spacing ? 0.64 : 0.45) * clamp((width - n) / 0.65, 0, 1) - (o.mx * x + o.my * y);
           if (give > 0) {
             const vx = o.mx + give * x, vy = o.my + give * y, len = Math.max(1, Math.hypot(vx, vy));
             o.mx = vx / len; o.my = vy / len;
