@@ -174,7 +174,7 @@
     if (touch.on) {
       if (Math.hypot(touch.mx, touch.my) > 0.2) { o.mx = touch.mx; o.my = touch.my; }
       if (touchBtn('sprint')) o.sprint = true;
-      if (touchBtn('a1')) o.a1 = true;
+      if (touchBtn('a1')) { o.a1 = true; if (teamOff && !onBall) o.xDown = true; }
       if (touchBtn('a2')) o.a2 = true;
       if (touchBtn('a3')) { o.a3 = true; if (onBall) o.dribble = true; }
       if (onBall && touchBtn('alt')) o.post = true;

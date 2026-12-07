@@ -747,7 +747,7 @@
     const pose = { ...(t < 0.5 ? a : b) };
     for (const k in pose) if (Number.isFinite(a[k]) && Number.isFinite(b[k])) pose[k] = lerpNum(a[k], b[k], t);
     const h0 = a.passHands, h1 = b.passHands;
-    if (h0?.dish && h1?.dish) {
+    if (h0?.dish && h1?.dish || h0?.oop && h1?.oop) {
       pose.passHands = { ...h1 };
       for (const side of ['L', 'R']) pose.passHands[side] = h0[side].map((v, i) => lerpNum(v, h1[side][i], t));
     }
@@ -855,7 +855,7 @@
       ? { z: view.z, l: view.l, cells: GM.hzCells(view.z) } : null;
     for (let i = 0; i < G.players.length; i++) {
       const p = state.players[i];
-      Object.assign(G.players[i], p, { opp: G.players[p.oppId] || null, ring: G.mode === 't3' && i === localSlot });
+      Object.assign(G.players[i], p, { opp: G.players[p.oppId] || null, ring: G.mode === 't3' && i === localSlot, oopCue: p.oopCue || null });
       syncGuestTakeover(G.players[i]);
     }
     pushGuestPose(captureNetPose(), now);
@@ -1399,7 +1399,8 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
-        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，双击 Y 空接，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、Y 要空接、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。全队模式接球自动切人，防守 A / K 切人。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。全队模式接球自动切人，防守 A / K 切人。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">空接：持球摇杆指向接应人，双击 Y / I；单击仍是高吊。无球切入时单击 Y / I 要空接。角色模式接到吊球前，时机条进入绿区时点 X / J（触屏点接空接）；错过可尝试摘球落地。全队模式与电脑接球自动判断起跳。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1415,7 +1416,7 @@
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
         row('传球', '左摇杆从持球人脚下指向画面中的队友，回中时自动选人。方向明确按下即传；两名队友几乎同向时，点按松开选近，按住选远。', kb(A, K('K'))) +
-        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊传球 / 空中接力', '按一下高吊，快速按两下 = 空中接力；接球自动终结，能力与防守干扰决定效果', kb(Y, K('I'))) +
+        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊 / 空接', '单按高吊；双击传空接。角色模式看时机条起跳。', kb(Y, K('I'))) +
         row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
         row('接球即投 / 即传 / 即招式', '传球飞来时提前按：X 接球即投 / A 接球即传 / 右摇杆 接球即招式（键盘 J / K / 方向键）', kb(X + A + G2('右摇杆'), K('J') + K('K') + K('↑') + K('←') + K('↓') + K('→'))) +
@@ -2177,7 +2178,7 @@
     h += '<div class="sc-r"><span>距离</span><b>' + L.dist.toFixed(1) + ' 米</b></div>';
     h += '<div class="sc-r"><span>体力</span><b class="' + (L.stamLow ? 'bad' : 'good') + '">' + (L.stamLow ? '不足' : '正常') + '</b></div>';
     if (!L.blocked) h += '<div class="sc-r"><span>命中率</span><b class="' + (pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'bad') + '">' + pc + '%</b></div>';
-    h += '<div class="sc-why"><span>' + (L.made ? '结果：' : '原因：') + '</span>' + L.reason + '</div>';
+    if (L.reason) h += '<div class="sc-why"><span>' + (L.made ? '结果：' : '原因：') + '</span>' + L.reason + '</div>';
     el.innerHTML = h; el.className = L.made ? 'made' : 'miss';
   }
   // V3.9r 徽章档位只用颜色区分（.bchip.tr1–tr4 = 铜 / 银 / 金 / 名人堂），名字不带档位文字。
@@ -2309,8 +2310,9 @@
     // 操作提示
     const two = G.mode === '2p' && !matchConfig, off = t3 ? teamOff : matchConfig ? !!(local && local.hasBall) : G.off === 0;
     const offBall = teamOff && !local.hasBall, post = off && !offBall && local.post;
+    const oop = offBall && G.ball.state === 'pass' && !!local.oopCue?.manual;
     const spinNote = train && GM.spinRead(local);
-    const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (ft ? 'ft' + ft.id + ':' + ft.index + ':' + (ft.lane ? 'lane' : ft.between ? 'wait' : 'set') : '') + (spinNote || '');
+    const key = (two ? '2' : '1') + (offBall ? 'b' : off ? 'o' : 'd') + (post ? 'p' : '') + (hasPad ? 'g' + padN : '') + (train ? 't' : '') + (t3 ? '3' : '') + (oop ? 'oop' : '') + (ft ? 'ft' + ft.id + ':' + ft.index + ':' + (ft.lane ? 'lane' : ft.between ? 'wait' : 'set') : '') + (spinNote || '');
     if (key !== hintKey) {
       hintKey = key;
       const kb = t3 ? hasPad ? { a1: 'X', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X', ch: '按住 B', lb: 'LB' } : { a1: 'J', po: 'U', sp: 'Shift', st: 'U', d1: 'I', d2: 'J', ch: '按住 L', lb: 'R' } : hasPad ? { a1: 'X', a2: 'RT+X', a3: 'B', po: 'LT', sp: 'RT', st: 'LT', d1: 'Y', d2: 'X' } : { a1: 'J', a2: 'K', a3: 'L', po: 'U', sp: 'Shift', st: '按住 L', d1: 'J', d2: 'K' };
@@ -2324,11 +2326,9 @@
         : '　<b>K</b> 要球　<b>按住 L</b> 掩护　<b>I</b> 要空接　<b>J</b> 叫队友投　<b>R</b> 叫掩护　<b>方向键</b> 空切' : hasPad
         ? '　<b>A</b> 传球（同方向：点近、按远）　<b>B</b> 击地（贴身 = 手递手）　<b>Y</b> 高吊　<b>双击 Y</b> 空接　<b>RB+A/B</b> 图标传球　<b>LB</b> 叫挡拆（射手优先外弹）'
         : '　<b>K</b> 传球（同方向：点近、按远）　<b>L</b> 击地（贴身 = 手递手）　<b>I</b> 高吊　<b>双击 I</b> 空接　<b>E+K/L</b> 图标传球　<b>R</b> 叫挡拆（按住 = 外弹）' : '';
-      const alleyHelp = t3 ? '　空接接球自动终结' : '';
       const padKeys = '<b>X</b> 投篮 <b>RT+X</b> 扣篮/终结 <b>B</b> 运球 <b>RT</b> 加速 <b>LT</b> 背打 <b>双击 Y</b> 自抛空接';
       $('hint').innerHTML = two ? (padN >= 2 ? '手柄 1 = 玩家 1　手柄 2 = 玩家 2　' + padKeys
         : (padN === 1 ? '玩家 1：手柄 1（' + padKeys + '）' : '玩家 1：WASD + J K L，H 犹豫步，U 背打，V 自抛空接') + '　玩家 2：方向键 + 小键盘 1 2 3，小键盘 5 犹豫步，O 背打，Num4 自抛空接' + (padN === 1 ? '（第 2 个手柄按任意键即可接管）' : '；手柄双击 Y 自抛空接，接球自动终结')) : (post ? P : off ? '进攻　' + (offBall ? B : O) : '防守　' + D) + passing + (train ? '　<b>' + (hasPad ? 'View' : 'Tab') + '</b> 参数 <b>R</b> 重置' : '');
-      if (t3) $('hint').innerHTML += alleyHelp;
       if (spinNote) $('hint').textContent = spinNote;
       if (t3 && ft) {
         const shooter = G.players[ft.id], mine = local?.id === ft.id && shooter.ctrl !== 'cpu';
@@ -2336,10 +2336,12 @@
         $('hint').innerHTML = '<b>' + escH(shooter.arch.name) + ' · 罚球 ' + ft.index + '/' + ft.total + '</b>　' + help;
       }
       if (isTouch) {
-        $('tb1').textContent = ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
+        $('tb1').textContent = oop ? '空接' : ft && ft.id === local?.id ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
         $('tbpass').textContent = t3 && PH.T3.T.control && !off ? '切人' : '传球';
         show('tbalt', off && !offBall); show('tbscreen', offBall);
-        for (const id of ['tbbounce', 'tblob', 'tballey']) show(id, t3 && off && !offBall);
+        for (const id of ['tbbounce', 'tblob']) show(id, t3 && off && !offBall);
+        $('tballey').textContent = offBall ? '要空接' : '空接';
+        show('tballey', t3 && off && !oop && !ft);
       }
     }
     // 终结提示（脚下）
@@ -2403,6 +2405,10 @@
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
     AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后 3 秒内出手命中的传球）', { el: (p) => p.ast >= 3 }],
+    OOP: ['空接', (p) => p.alley || 0, (p) => (p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—') + (p.alley ? '<br><small>扣' + (p.alleyDunk || 0) + ' 上' + (p.alleyLay || 0) + '</small>' : ''), '空接命中 / 出手；下方是空接扣篮 / 上篮命中', { neutral: true }],
+    OOPP: ['送空接', (p) => p.alleyPass || 0, null, '发出空接传球的次数，包括被断和没接到', { neutral: true }],
+    OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => (p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—') + (p.alleyTimed ? '<br><small>按准' + p.alleyTimed + '</small>' : ''), '接稳 / 作为空接目标；接住落地也算接稳，按准另记', { neutral: true }],
+    OOPA: ['空接助攻', (p) => p.alleyAst || 0, null, '空接直接得分的助攻，已经计入普通助攻，不重复加分', { neutral: true }],
     STL: ['抢断', (p) => p.stl, null, '抢断', { el: (p) => p.stl >= 4 }],
     BLK: ['盖帽', (p) => p.blk, null, '盖帽', { el: (p) => p.blk >= 4 }],
     TO: ['失误', (p) => p.tov, null, '失误（被断、违例、进攻时间到）', { low: true, bad: (p) => p.tov >= 8 ? 2 : p.tov >= 5 ? 1 : 0 }],
@@ -2459,8 +2465,13 @@
     return { tm, tot, P, win, mvp };
   }
   function renderBox3() {
-    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', cols = VIEWS3[view].concat(BX.adv ? ADV3 : []);
+    const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box', base = VIEWS3[view];
+    const cols = base.concat(BX.adv ? ADV3.filter(k => !base.includes(k)) : []);
     if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
+    if (!cat && G.stats.some(s => s.alleyPass || s.alleyFga)) {
+      cols.splice(cols.indexOf('AST') + 1, 0, 'OOP');
+      if (BX.adv) cols.push('OOPP', 'OOPC', 'OOPA');
+    }
     const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? VIEWS3[view].map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     const val = (k, x) => { const c = C[k]; return c[2] ? c[2](x) : c[1](x); };
@@ -2974,12 +2985,12 @@
     const H = G.h5; if (!H || H.__fd) return; H.__fd = true;
     const orig = H.score;
     H.score = function (pl, pts, kind, name) {
-      const T = PH.T5.T, bz = !!(T.endPend && T.bzOn), L = T.lastPass;
+      const T = PH.T5.T, bz = !!(T.endPend && T.bzOn);
       const all = []; for (const t of T.tm) for (const q of t.on) all.push([q, q.rk ? q.rk.st.ast : 0]);
-      const nm = fdShotName(pl, pts, kind, name), oop = !/^空接/.test(name || '') && kind === 'dunk' && L && L.to === pl && T.time - L.t < 1.1;
+      const nm = fdShotName(pl, pts, kind, name);
       const r = orig.apply(this, arguments);
       try {
-        fdPush('score', pl, ' ' + (bz ? '压哨 · ' : '') + escH(oop ? '空接' + (nm.indexOf('扣') >= 0 ? ' · ' + nm : '暴扣') : nm), '<em>+' + pts + '</em>');
+        fdPush('score', pl, ' ' + (bz ? '压哨 · ' : '') + escH(nm), '<em>+' + pts + '</em>');
         const a = all.find((x) => x[0].rk && x[0].rk.st.ast > x[1]);
         if (a && a[0] !== pl) { FD.last['ast:' + a[0].id] = -99; fdPush('ast', a[0], ' 助攻 <b>' + pnm(pl) + '</b>'); }
       } catch (e) { /* 播报失败不影响比赛 */ }
@@ -3171,7 +3182,7 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null) {
-      acc += d; let n = 0;
+        acc += d * (screen === 'play' && !room.active && !PH.tapeView.open ? GM.alleyPace() : 1); let n = 0;
       while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
       if (n === 5) acc = 0;
       flushRoomState();
@@ -3296,11 +3307,17 @@
     if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps)); hud5(); cutin(); return; }
     const hint = screen === 'play' && G.mode === 't3' && !G.replay?.view ? $('hint') : null;
     const hintY = hint?.offsetHeight ? hint.offsetTop / scale : undefined;
-    if (room.role === 'guest' && room.active) applyGuestInterp(performance.now());
+    let oopLead = 0;
+    if (room.role === 'guest' && room.active) {
+      const now = performance.now();
+      applyGuestInterp(now);
+      // 指针从最近一份主机快照往前预测到按键能抵达的时间；起跳判定仍走主机。
+      if (G.players[localSlot]?.oopCue?.manual) oopLead = Math.min(0.14, ((room.ping || 0) + Math.min(45, Math.max(0, now - (netInterp?.recv ?? now))) + 16) / 1000);
+    }
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
     const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null, scoreY);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, hintY, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');

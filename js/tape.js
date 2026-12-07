@@ -99,6 +99,10 @@
     const tape = current(); if (!tape) return null;
     const G = PH.game.G, T = G.mode === 't5' && PH.T5.T;
     tape.meta.score = T ? T.tm.map(t => t.score) : G.score.slice();
+    if (G.mode === 't3' && G.stats.some(s => s.alleyPass)) tape.meta.alley = G.stats.map(s => ({
+      sent: s.alleyPass || 0, targets: s.alleyTarget || 0, caught: s.alleyCatch || 0, timed: s.alleyTimed || 0,
+      attempts: s.alleyFga || 0, dunk: s.alleyDunk || 0, lay: s.alleyLay || 0, assists: s.alleyAst || 0,
+    }));
     const frames = tape.frames;
     tape.meta.dur = frames.length ? frames[frames.length - 1].t - frames[0].t : 0;
     return tape;
