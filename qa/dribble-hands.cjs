@@ -68,4 +68,43 @@ for (const hand of [-1, 1]) {
     assert.equal(next.kind === 'hesi', crossed);
   }
 }
-console.log('PASS: 3V3 gamepad natural bounce changes hands once without a skill or stamina charge, both directions at 30/60/120 Hz; manual priority, neutral/jitter, state guards and both sides of buffered handoffs.');
+// 一次带方向的快拨，量完整招式的净位移（两杆同向，收招帧仍由招式控制）。
+function sideStep(key, hand, hz, run = false, edge = false, weak = false) {
+  const { p, G, tick, moves } = setup(hand, hz, key), angle = edge ? Math.PI * .42 : Math.PI / 2;
+  const dx = hand * Math.sin(angle), dy = Math.cos(angle);
+  if (run) Object.assign(p, { vy: 4, speed: 4 });
+  if (weak) Object.assign(p.r, { str: .3, hnd: .3 });
+  if (edge) p.x = hand * (7.5 - PH.game.K.mvEdge - .18);
+  const ox = p.x, oy = p.y;
+  tick(dx, dy, dx, dy); const a = p.action;
+  assert.equal(a?.type, 'move');
+  let dip = Infinity, spent = 1;
+  while (p.action === a && spent++ < hz) {
+    tick(dx, dy);
+    if (p.action === a && a.t / a.T > .5) dip = Math.min(dip, G.ball.z);
+  }
+  assert.notEqual(p.action, a); assert.equal(moves.length, 1); assert.equal(p.hand, hand);
+  const x = p.x - ox, y = p.y - oy;
+  assert(Math.abs(x * dy - y * dx) < .015, '出招和撞边都不能沿另一轴滑步');
+  return { name: a.mv || a.kind, dist: x * dx + y * dy, dip };
+}
+for (const h of [-1, 1]) for (const hz of [30, 60, 120]) {
+  const george = sideStep('pgeorge', h, hz);
+  assert.equal(george.name, 'hang'); assert(george.dist > 1.1 && george.dist < 2.0, '乔治空位横拨要能拉开约一个身位');
+  assert(george.dip < .40, '挂球后外手送一记低拍');
+  const line = sideStep('pgeorge', h, hz, false, true);
+  assert(Math.abs(line.dist * Math.sin(Math.PI * .42) - .18) < .012);
+  const curry = sideStep('curry',h,hz);
+  assert.equal(curry.name,'tbb'); assert(curry.dist > george.dist, '库里的招牌组合保留更长的位移');
+  assert.equal(sideStep('kyrie',h,hz,true).name,'inout');
+  assert.equal(sideStep('lebron',h,hz,true).name,'shoulder');
+}
+assert.equal(sideStep('lebron',1,120,true,false,true).name,'hang', '力量不够仍走基本同侧蹬步');
+assert.equal(sideStep('kyrie',1,120,true,false,true).name,'hang', '不会内外晃时仍能朝持球侧基本蹬步');
+const normal = sideStep('pgeorge',1,120).dist, cross = PH.game.K.dmCross, back = PH.game.K.hesiBack;
+PH.TUNE.set('l1_hesiBack',0);
+assert(Math.abs(sideStep('pgeorge',1,120).dist - normal) < .01, '关闭犹豫后移不影响同侧突破');
+PH.TUNE.set('l1_dmCross',cross*.7);
+assert(Math.abs(sideStep('pgeorge',1,120).dist / normal - .7) < .02, '同侧悬停使用横向变向的位移调参');
+PH.TUNE.set('l1_dmCross',cross); PH.TUNE.set('l1_hesiBack',back);
+console.log('PASS: 3V3 gamepad natural bounce changes hands once without a skill or stamina charge, both directions at 30/60/120 Hz; manual priority, neutral/jitter, state guards, buffered handoffs, lateral stride and signature packages.');

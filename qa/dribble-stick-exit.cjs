@@ -28,7 +28,7 @@ for(const train of [false,true]) for(const dt of [1/30,1/60,1/120]) for(const ha
     const same=sign===hand;
     check('curry',sign*90,o,same?'tbb':'legs');check('curry',sign*113,o,same?'stepback':'btbsb');check('kobe',sign*124,o,same?'pullback':'behind');
     check('lebron',sign*58,o,same?'shoulder':'cross');check('kyrie',sign*52,o,same?'inout':'btbx');check('kobe',sign*48,o,same?'inout':'spin');
-    check('joe',sign*90,{...o,v:[sign*-2,4]},same?'hang':'cross');check('kyrie',sign*81,{...o,v:[sign*-2,4]},same?'hang':'killer');
+    check('joe',sign*90,{...o,v:[sign*-2,4]},same?'hang':'cross');check('kyrie',sign*81,{...o,v:[sign*-2,4]},same?'inout':'killer');
     check('luka',sign*54,{...o,angle:sign*75},same?'inout':'cross');
   }
   check('lebron',0,o,'prep');check('luka',0,{...o,angle:hand*72},'prep');check('shaq',180,o,'retreat');
