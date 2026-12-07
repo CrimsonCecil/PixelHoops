@@ -536,8 +536,13 @@ for (const [passIQ, separation, blockedLane, expectPass] of [[0.9, 1.6, false, t
   run(1, { 1: { pass: true } });
   assert(G.players.find((q) => q.id === 1).callT >= 0, 'an off-ball A tap raises a hand to call for the ball');
   assert.equal(T3.T.pass?.to.id === 1, expectPass);
-  assert.equal(G.floats.some((f) => f.pid === 1 && f.text === '暂不传球'), !expectPass);
   if (expectPass) assert(G.floats.some((f) => f.pid === 1 && f.text === '要球'));
+  else {
+    assert.equal(T3.T.request?.p.id, 1, 'a denied first look leaves time for a passing window to open');
+    G.time = T3.T.request.until + 1 / 60;
+    run(1);
+    assert(!T3.T.request && G.floats.some(f => f.pid === 1 && f.text === '暂不传球'), 'declines the call when no window opens');
+  }
 }
 console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a blocked lane, and signals a declined call.');
 
@@ -559,11 +564,11 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
 {
   function delivery(kind, accuracy) {
     const { G, Gm, T3, api, put, run } = tactics();
-    put(0, -1, 5); put(1, 5, 7); put(2, -5, 7);
+    put(0, -1, 5); put(1, kind === 'alley' ? 2.25 : 5, kind === 'alley' ? 10.85 : 7); put(2, -5, 7);
     put(3, 0, 11); put(4, 5, 11); put(5, -4, 11);
     Object.assign(G.ball, { x: -1, y: 5, z: 1.25 });
     T3.holder().tendency.accuracy = accuracy;
-    run(1, { 0: { pass: true, passKind: kind, mx: 1 } });
+    run(1, { 0: { pass: true, passKind: kind, mx: kind === 'alley' ? 0.55 : 1, my: kind === 'alley' ? 0.84 : 0 } });
     const P = T3.T.pass;
     assert.equal(P?.kind, kind);
     let low = Infinity, high = 0;
@@ -588,12 +593,23 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
   console.log('PASS: five pass types have distinct trajectories; accuracy improves speed, catch-and-shoot and assist opportunities.');
 }
 
+function waitAlley(T3, run, id, takeoff = true) {
+  let pressed = false;
+  for (let n = 0; n < 180 && T3.T.pass; n++) {
+    const P = T3.T.pass;
+    const tap = takeoff && !pressed && P.t >= 0 && P.duration - P.t <= P.oop.lead;
+    if (tap) pressed = true;
+    run(1, tap ? { [id]: { k3: { X: true } } } : {});
+  }
+  assert(!T3.T.pass, 'a 3V3 lob resolves without waiting indefinitely');
+}
+
 {
   const { T3, put, run } = tactics();
   put(0, -2, 6); put(1, 1, 11); put(2, -6, 5);
   put(3, -5, 8); put(4, 5, 8); put(5, -5, 12);
   run(1, { 0: { pass: true, passKind: 'alley', mx: 0.5, my: 0.87 } });
-  while (T3.T.pass) run(1);
+  waitAlley(T3, run, 1);
   assert(['layup', 'dunk'].includes(T3.holder()?.action?.type), 'an accurate lob at the rim starts a shared finish');
   console.log('PASS: a clean alley-oop catch at the rim starts a shared finish.');
 }
@@ -603,19 +619,23 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
   put(0, -5, 6); put(1, 5, 4); put(2, -1, api.HOOP.y - 3.65);
   put(3, 0, 7); put(4, 5, 10); put(5, 4, 12);
   run(1, { 0: { pass: true, passKind: 'alley', mx: 1, my: 0.7 } });
+  assert(!T3.T.pass, 'no lob to a stationary receiver outside the finish lane');
+  run(1);
+  put(2, -0.7, api.HOOP.y - 1.75);
+  run(1, { 0: { pass: true, passKind: 'alley', mx: 0.63, my: 0.78 } });
   assert.equal(T3.T.pass?.to.id, 2, 'aim the alley at Jokic');
-  while (T3.T.pass) run(1);
+  waitAlley(T3, run, 2);
   assert.equal(T3.holder()?.id, 2);
-  assert(['layup', 'dunk'].includes(T3.holder()?.action?.type), 'a clean Jokic catch within the 5V5 alley window starts a finish');
-  console.log('PASS: Jokic finishes a clean alley-oop catch inside the 5V5 range.');
+  assert(['layup', 'dunk'].includes(T3.holder()?.action?.type), 'a clean Jokic catch inside the lane starts an airborne finish');
+  console.log('PASS: stationary Jokic outside the lane is rejected; nearer the rim, his timed catch finishes.');
 }
 
 {
   const { G, T3, put, run } = tactics();
-  put(0, -5, 6); put(1, -6, 4); put(2, -1, 9);
-  put(3, -3, 7.5); put(4, 5, 10); put(5, 4, 12);
+  put(0, -5, 6); put(1, -6, 4); put(2, -1, 9.95);
+  put(3, -2.55, 8.38); put(4, 5, 10); put(5, 4, 12);
   Object.assign(G.ball, { x: -5, y: 6, z: 1.25 });
-  run(1, { 0: { pass: true, passKind: 'alley', mx: 1, my: 0.75 } });
+  run(1, { 0: { pass: true, passKind: 'alley', mx: 0.71, my: 0.71 } });
   assert.equal(T3.T.pass?.to.id, 2);
   let passedOver = false;
   while (T3.T.pass) {
@@ -634,13 +654,13 @@ console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a bloc
   const receiver = G.players[1];
   receiver.r.dunk = receiver.r.sdunk = 0.25;
   run(1, { 0: { pass: true, passKind: 'alley', mx: 0.5, my: 0.87 } });
-  while (T3.T.pass) run(1);
+  waitAlley(T3, run, 1);
   const a = receiver.action;
   assert.equal(a?.type, 'layup');
   for (let i = 0; i < 240 && !a.released; i++) run(1);
-  assert(a.released, 'a human non-dunk alley releases automatically without receiver input');
+  assert(a.released, 'the timed catch releases its layup without a second timing press');
   assert(a.alley && !Number.isFinite(a.tapAt));
-  console.log('PASS: a human non-dunk alley-oop automatically releases the shared layup.');
+  console.log('PASS: a player without dunk ability uses an airborne alley layup, with no second timing press.');
 }
 
 {
