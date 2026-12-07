@@ -1100,6 +1100,13 @@
     T.nextPick = G.time + 4.5;
   }
   function plant(s) { s.screen3 = true; s.vx = s.vy = 0; }
+  function manualPickDef(s, h) {
+    if (!h || h === s || h.tm !== s.tm || dist(s, h) > 3.5) return null;
+    const d = teams(1 - h.tm).find(q => !q.off && q.opp === h);
+    if (!d || dist(s, d) > 2.35 || dist(d, h) > 3.15) return null;
+    const hx = hoop.x - h.x, hy = hoop.y - h.y, len = Math.hypot(hx, hy) || 1;
+    return (s.x - h.x) * hx + (s.y - h.y) * hy >= -0.65 * len ? d : null;
+  }
   function pickSpot(P, side = P.side) {
     const { h, d } = P, dx = hoop.x - h.x, dy = hoop.y - h.y, l = Math.hypot(dx, dy) || 1;
     return { x: clamp(d.x + side * dy / l * 0.78, -6.9, 6.9), y: clamp(d.y - side * dx / l * 0.78, 0.65, 12.8) };
@@ -1323,18 +1330,18 @@
     P.asked = true; s.callT = T.callAt = G.time;
     G.pickAsk = { from: s.id, to: h.id, at: G.time, kind: P.pop ? 'pop' : 'roll' };
   }
-  function screenHit(P, h) {   // 防守人撞上站定的掩护人：减速、记入 5V5 掩护数据
-    const { s, d } = P;
-    if (!P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
+  function screenHit(P, h, d = P.d, target = P.h) {   // 防守人撞上站定的掩护人：按真实接触减速、计入掩护数据
+    const { s } = P, offball = target !== h;
+    if (!P.contact && !P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
       const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
-      if (approach > 0.2 || (dist(P.h, d) > 0.85 && (P.h.x - d.x) * dx + (P.h.y - d.y) * dy > 0.18)) {
+      if (approach > 0.2 || (dist(target, d) > 0.85 && (target.x - d.x) * dx + (target.y - d.y) * dy > 0.18)) {
         const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def;
         const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * (PH.B5 ? PH.B5.scrK(s, d) : 1);
         const speed = clamp(0.24 + 0.62 * fight - 0.18 * strength, 0.28, 0.82);
         d.vx *= speed; d.vy *= speed;
         d.screenSlow3 = G.time + clamp(0.72 + 0.24 * strength - 0.64 * fight, 0.2, 0.8);
         if (PH.B5) {
-          PH.B5.scrT(s, d, 1, P.offball ? 'off' : 'pnr');
+          PH.B5.scrT(s, d, 1, offball ? 'off' : 'pnr');
           const hit = { scrD: d.screenSlow3 - G.time };
           PH.B5.scrD(s, d, 1, hit);
           d.screenSlow3 = G.time + hit.scrD;
@@ -1342,10 +1349,11 @@
           s.vx -= dx / l * sway; s.vy -= dy / l * sway;
         }
         d.screenSpeed3 = speed;
-        P.hit = true; P.release = G.time + (!P.offball && stretchPick(s) ? 0.09 : 0.24);
-        A.legendScreen(s, d, P.h);
+        P.contact = { d, target, offballLocked: offball && !P.manualUse };
+        P.hit = target === P.h; P.release = G.time + (!offball && stretchPick(s) ? 0.09 : 0.24);
+        A.legendScreen(s, d, target);
         A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
-        if (h && !P.offball && P.h === h && screenDefense(h, d)) T.cover = null;
+        if (h && !offball && P.hit && screenDefense(h, d)) T.cover = null;
       }
     }
   }
@@ -1355,21 +1363,29 @@
     if (h ? h.tm !== s.tm : G.off !== s.tm) { clearPick(); return; }
     if (!canScreen(s) || G.needClear) { clearPick(); return; }
     plant(s);
-    if (!P.hit) {   // 由近到远试：先撞上来的那个防守人吃掩护（最近的可能正硬直/在空中）
+    // 有用的有球掩护认准持球人；其他防守人仍能真撞上，但不会抢走后卫的路线。
+    const newHolder = h && P.manualUse && P.manualUse.h !== h;
+    if (newHolder) Object.assign(P, { manualUse: null, hit: false, offball: true });
+    const d0 = !P.manualUse && manualPickDef(s, h);
+    if (d0 && !P.contact?.offballLocked) {
+      P.manualUse = { h, d: d0, at: G.time };
+      Object.assign(P, { h, d: d0, offball: false, hit: P.contact?.d === d0 && P.contact.target === h });
+    }
+    if (!P.hit && !P.contact) {
       const ds = teams(1 - s.tm).filter((r) => r.opp && r.opp !== s && r.opp.tm === s.tm).sort((a, b) => dist(a, s) - dist(b, s));
       for (const d of ds) {
-        Object.assign(P, { d, h: d.opp, offball: !d.opp.hasBall, side: s.x < d.x ? -1 : 1 });
-        screenHit(P, h);
-        if (P.hit) break;
+        if (!P.manualUse) Object.assign(P, { d, h: d.opp, offball: !d.opp.hasBall, side: s.x < d.x ? -1 : 1 });
+        screenHit(P, h, d, d.opp);
+        if (P.contact) break;
       }
-      if (!P.hit && ds[0]) Object.assign(P, { d: ds[0], h: ds[0].opp, offball: !ds[0].opp.hasBall, side: s.x < ds[0].x ? -1 : 1 });
+      if (!P.manualUse && !P.contact && ds[0]) Object.assign(P, { d: ds[0], h: ds[0].opp, offball: !ds[0].opp.hasBall, side: s.x < ds[0].x ? -1 : 1 });
     }
     if (!T.inputs[s.id]?.screen && G.time - P.at >= 0.35) {
       s.screen3 = false;
       if (P.hit && P.offball && !P.h.hasBall) { P.phase = 'curl'; P.at = G.time; }
       else {
         // 玩家仍自己操控方向；只有做成持球掩护后松开、接着转向篮下才算顺下。
-        if (P.hit && h === P.h) T.manualRoll = { s, h, until: G.time + 2 };
+        if (h && h === P.h && (P.hit || P.manualUse?.passed)) T.manualRoll = { s, h, until: G.time + 2, spot: P.planted };
         clearPick();
       }
     }
@@ -1475,6 +1491,7 @@
   function pickHandler(p, rolling = false) {
     const P = T.pick, K = GM.K;
     if (!P || P.h !== p || P.offball || G.needClear || lastLook() || p.action || p.stun || p.post || p.dribDead || p.z > 0.05) return null;
+    if (P.manualUse) return manualPickHandler(P, p);
     if (P.phase === 'approach') {
       const s = pickSpot(P), d = dist(p, s);
       if (d > 2.8) return go(p, lerp(p.x, s.x, 0.33), lerp(p.y, s.y, 0.33), false);
@@ -1515,6 +1532,62 @@
     if (cross && (o.mx || o.my)) { o.a3 = true; o.dx = o.mx; o.dy = o.my; }
     return o;
   }
+  function manualPickHandler(P, p) {
+    const R = P.manualUse, K = GM.K, s = P.planted;
+    if (R.closed || G.time - R.at > 1.35 || !s) return null;
+    const dh = GM.distHoop(p), len = GM.distHoop(s) || 1;
+    const hx = (hoop.x - s.x) / len, hy = (hoop.y - s.y) / len;
+    const ahead = (p.x - s.x) * hx + (p.y - s.y) * hy;
+    const lateral = (p.x - s.x) * hy - (p.y - s.y) * hx;
+    const lead = K.t3oDriveLead * (0.55 + 0.65 * p.tendency.iq);
+    const stop = () => { R.closed = true; return null; };
+    const move = (q, fast) => {
+      const o = go(p, q.x, q.y, fast);
+      if (fast && Math.hypot(o.mx, o.my) > 0.2) o.sprint = true;
+      o.pickUse = true;
+      return o;
+    };
+    if (!R.passed) {
+      const routes = [-1, 1].map(side => {
+        const point = (f, w) => ({ x: clamp(s.x + hx * f + side * hy * w, -7, 7), y: clamp(s.y + hy * f - side * hx * w, 0.7, 13.25) });
+        const gate = point(-0.25, 0.97), out = point(Math.min(1.5, len * 0.55), 1.15);
+        const past = ahead >= 0.12 && lateral * side >= 0.62 || lateral * side >= 0.78 && dist(p, gate) < 0.58;
+        const room = Math.min(laneRoom(p, p, past ? out : gate, lead), laneRoom(p, gate, out, lead));
+        const body = Math.max(0, 0.82 - segDist(s, p, gate));
+        // 领防追这条出口会撞到挡人的身体，且接下来有空间，才是更好的借挡肩。
+        const shield = R.d.off ? 0 : 0.62 * clamp((1.14 - segDist(s, R.d, out)) / 0.56, 0, 1);
+        const value = room + shield - body * 1.7 - 0.19 * dist(p, gate) + (past ? 0.24 : 0);
+        return { side, gate, room, value, body, past };
+      });
+      const best = routes[0].value >= routes[1].value ? routes[0] : routes[1];
+      if (!R.side) R.side = best.side;
+      else if (!R.changed && R.side !== best.side && G.time - R.at > orgReact(p) * 0.66) {
+        const old = routes.find(q => q.side === R.side);
+        if (best.value > old.value + 0.34 && best.room > old.room + 0.18) { R.side = best.side; R.changed = true; }
+      }
+      const route = routes.find(q => q.side === R.side);
+      if (!route.past) {
+        if (route.body > 0.46 || route.room < 0.35 && G.time - R.at > 0.36) return stop();
+        return move(route.gate, route.room > 0.8);
+      }
+      R.passed = true; R.goAt = G.time;
+    }
+    // 越过肩后目标随比赛走，不在掩护人前两米的固定点刹停。
+    const f = A.finPlan(p), inside = dh < 2.7;
+    if (!inside && (P.hit || G.time - R.goAt > 0.12) && jumpWindow(p, false, true) && p.cd <= 0) {
+      const o = pressJumpShot(p); o.pickUse = true; return o;
+    }
+    if (G.time - R.goAt > 0.58 || dh < 0.78) return stop();
+    const lane = catchLane(p, lead, defOf(p));
+    const close = { x: p.x + f.h.x * Math.min(1.65, f.d), y: p.y + f.h.y * Math.min(1.65, f.d) };
+    const clear = laneRoom(p, p, close, lead * 0.6) > (inside ? 0.68 : 0.85);
+    // 短角/框下已经够得着，留给终结读法；协防堵住就恢复正常分球或变招。
+    if (inside && clear && p.cd <= 0 && !p.prev.a2 && (f.lay || f.dunk)) {
+      const o = move(close, true); p.ai.fakeNext = false; o.a2 = true; return o;
+    }
+    if (!clear && (inside || lane.room < K.t3oDriveGap * 0.67)) return stop();
+    return move(clear ? close : lane, true);
+  }
   function blocksPass(q, from, p) {
     const dx = p.x - from.x, dy = p.y - from.y, d2 = Math.max(0.25 ** 2, dx * dx + dy * dy);
     const u = ((q.x - from.x) * dx + (q.y - from.y) * dy) / d2;
@@ -1535,6 +1608,16 @@
       GM.K.t3oCallV * (1 - cE) * (0.4 + 0.6 * from.tendency.vision) * (mOf(from) === 'lone' ? 0.5 : 1) : 0;
     const value = call + dblOpen + fit + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
     return { p, value, width, risk, rolling, call };
+  }
+  function manualRollOutlet(h) {
+    const P = T.manualRoll, s = P?.s;
+    if (P?.h !== h || !s || s.ctrl === 'cpu' || s.off || s.stun || s.action || !P.spot || dist(s, P.spot) < 0.44 ||
+        dist(s, h) > 7 || dist(s, h) < 1.5 || GM.distHoop(s) > 4.7 || !A.passRecoveryReady(h)) return false;
+    // 松键不是顺下指令：必须由真人已经跑向篮筐，且前方有干净的接球空间。
+    const dh = GM.distHoop(s) || 1, velocity = ((hoop.x - s.x) * s.vx + (hoop.y - s.y) * s.vy) / dh;
+    if (velocity < 1.35 || gapSoon(s) < 1.35 || passRisk(h, s)) return false;
+    const f = A.finPlan(h), blocked = teams(1 - h.tm).some(q => !q.off && q.stun < 0.2 && cutsOffRim(h, q, f));
+    return blocked && send(h, s, dist(h, s) < 4.5 ? 'bounce' : 'chest');
   }
   function target(from, inp, turn) {
     if (inp && from.ctrl !== 'cpu') {
@@ -1947,8 +2030,11 @@
         (!T.clock || G.shotClock > 2.2) ? T.lastPass : null;
       const quickCatch = !(p.speed > 1.5 && rangeReadPending(p)) && openCatchInput(p, receive, dt);
       if (quickCatch) return quickCatch;
-      const pick = pickHandler(p); if (pick) return pick;
       const canPass = !p.action && A.passRecoveryReady(p) && G.time > T.nextPass && (!T.clock || G.shotClock > 2.2);
+      const userPick = T.pick?.manualUse?.h === p || T.manualRoll?.h === p;
+      if (userPick && T.request && canPass && answerCall(p)) return A.zeroInp();
+      if (!p.action && !p.stun && !G.needClear && (!T.clock || G.shotClock > 2.2) && manualRollOutlet(p)) return A.zeroInp();
+      const pick = pickHandler(p); if (pick) return pick;
       if (T.request && canPass && (receive || G.time - T.acquired > 0.3) && answerCall(p)) return A.zeroInp();
       const pop = T.lastPass?.to === p && T.lastPass.pop && GM.K.t3oCS > 0 && !G.needClear && popCatchInput(p, T.lastPass);
       if (pop) return pop;
@@ -2309,7 +2395,8 @@
         const inp = T.inputs[p.id], pass = !!(inp && inp.pass && p.ctrl !== 'cpu');
         const screen = !!(inp && inp.screen && p.ctrl !== 'cpu');
         // 2K：无球按住 B = 原地站定做掩护（双手护裆），按住期间不动，谁的防守人撞上来就挡谁
-        if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) && (!T.pick || (T.pick.phase === 'approach' && T.pick.s.ctrl === 'cpu'))) {
+        if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) &&
+            (!T.pick || T.pick.s.ctrl === 'cpu' && (T.pick.phase === 'approach' || T.pick.phase === 'roll' && !T.pass))) {
           const d = nearest(teams(1 - h.tm).filter((r) => r.opp && r.opp !== p && r.opp.tm === h.tm), p);
           if (d) { clearPick(); startPick(p, d.opp, d); A.float('掩护', p, '#9ef0ff', 2); T.screenPrev[p.id] = true; }
         }
@@ -2343,7 +2430,7 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
-      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = readRetreat(p, keepIn(p, attackShoulder(p, o)));
+      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = o.pickUse ? keepIn(p, o) : readRetreat(p, keepIn(p, attackShoulder(p, o)));
       if (p.ctrl !== 'cpu') {
         o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
         if (!p.hasBall && !o.screen && T.pick?.s !== p && A.rimRun(p, o)) {
