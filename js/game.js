@@ -1361,6 +1361,7 @@
     ['t3dClose', 'def', '3V3防守 分球后扑防', 1, 0, 3, 0.05, '越大球传出去时离接球人更近的防守人越容易换去扑他；0 = 不换人扑防'],
     ['t3oCS', 'ai', '3V3接球 空位接球就投', 1, 0, 1, 1, '越大电脑在自己投得准的位置接到球、身边够空时越会不运球直接出手；0 = 回到先拿稳再决定'],
     ['t3oCSGap', 'ai', '3V3接球 就投要求的空位距离', 2.35, 0.8, 3.5, 0.05, '越大接球起跳需要的空间越大；米，同时看出手方向和实际干扰'],
+    ['t3oShotRoom', 'ai', '3V3持球 主动出手空间余量', 0.75, 0, 1.2, 0.05, '越大越愿意利用身侧或身后的空隙起手；米，按投篮能力和意识折算，仍检查扑防和实际干扰'],
     ['t3oRangeFlex', 'ai', '3V3外线 手热与读秒的射程余量', 0.8, 0, 2, 0.05, '越大优秀射手手热或临近读秒时越敢在平常射程外出手；米，只影响电脑选择，不改变命中率'],
     ['t3oCSLead', 'ai', '3V3接球 预判扑防时间', 0.55, 0, 1, 0.05, '越大越早看出防守人能扑到出手点；秒，大空位可按更快的起手时间缩短，0 = 只看现在'],
     ['t3oCSQuickGap', 'ai', '3V3接球 按起手速度判断的空位距离', 3.6, 2.8, 6, 0.1, '越大越需要在更大的初始空位才按实际起手速度判断；米，仍检查射程与扑防'],
@@ -4490,6 +4491,7 @@
   const IWA = 3.8;
   const IVO_WAIT = 8, IVO_LOAD = 20;
   const introVoEnabled = () => PH.audio?.voOn !== false && PH.audio?.sfxOn !== false;
+  const introCanSpeak = () => introVoEnabled() && !PH.audio?.voiceNeedsGesture?.();
   const introVoUntil = (I, dur, started) => Math.max(performance.now() + Math.max(IVO_WAIT, (Number.isFinite(dur) ? dur : 0) + 2) * 1000, started ? 0 : I.voLoadUntil || 0);
   Object.assign(IWALK, { rodman: ['wag', 'shrug'], bwallace: ['raise', 'flex'], rallen: ['wave', 'cool'] });
   // 非宿敌对局：按双方最强项套模板开场 + 回呛，最后用语音包里的真实嘲讽收尾
@@ -4601,7 +4603,7 @@
       (star ? [pre, ent] : [ent]).forEach((ty, j) => { const main = !star || j === 1; walk.push({ id: p.id, ty: ty, lv: main ? lv : -1, t0: s.w0 + (star ? 0.3 + j * 1.75 : 0.9 + (p.id % 3) * 0.3), T: 1.6, fx: false, sig: star && j === 1, vo: star && j === 0, voAt: s.w0 + (p === fa ? 0.25 : 0), voDone: false }); }); }
     if (!t3) walk.sort((a, b) => a.voAt - b.voAt);
     const foc0 = { id: fa.id, x: fa.x, y: fa.y, u: t3 ? 0.08 : 0.3, mode: 'walk', snap: true, far: t3 };
-    const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true) : null;
+    const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true, 'high') : null;
     G.intro = { t0: t0, voReady: ready, duo: lines[0].pair, walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
       sig: [], confettiT: 0, usedVo: new Set(), entry: t3 ? { leads: [fa, fb] } : null, loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
     if (t3) stageWalk3(G.intro, 0, t0);
@@ -4645,7 +4647,7 @@
   }
   function introWalkVoice(I, S) {
     S.voDone = true;
-    if (!introVoEnabled() || !PH.audio?.vo) { beginWalkPose(S, 0); return; }
+    if (!introCanSpeak() || !PH.audio?.vo) { beginWalkPose(S, 0); return; }
     const p = plById(S.id), W = I.voWait = { line: S, until: introVoUntil(I) };
     const here = () => !W.expired && G.intro === I && I.li < 0;
     const finish = () => {
@@ -4691,9 +4693,9 @@
     G.cutin = null; fxUpdate(dt); G.time += dt;
     if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
     const now = G.time;
-    if (!introVoEnabled() || performance.now() >= I.loadUntil) I.loading = false;
+    if (!introCanSpeak() || performance.now() >= I.loadUntil) I.loading = false;
     const W = I.voWait;
-    if (W && (!introVoEnabled() || performance.now() >= W.until)) {
+    if (W && (!introCanSpeak() || performance.now() >= W.until)) {
       W.expired = true; I.voWait = null; I.walkWait = false; I.walkUntil = 0;
       if (I.lines[I.li] === W.line) {
         W.line.waitVo = false;
@@ -4752,10 +4754,11 @@
     I.li++;
     if (I.li >= I.lines.length) { introEnd(false); return; }
     const L = I.lines[I.li], p = plById(L.id);
+    L.textAt = G.time;
     if (G.mode === 't3') I.foc = talkFocus3(L);
     if (L.v) {
       const W = { line: L, until: introVoUntil(I) };
-      if (introVoEnabled()) I.voWait = W;
+      if (introCanSpeak()) I.voWait = W;
       const finish = () => {
         if (!W.expired && G.intro === I && I.lines[I.li] === L) {
           introTalkMotion(I, L, 0); L.waitVo = false;
@@ -4770,7 +4773,7 @@
         L.t = it.t; L.d = it.d;
         W.until = introVoUntil(I, L.d);
         I.ld = introReadTime(L, L.d);
-        if (!introVoEnabled()) { finish(); return true; }
+        if (!introCanSpeak()) { finish(); return true; }
         if (G.mode !== 'demo') {
           const pending = PH.audio.voSay(it, (playDur, ended) => {
             if (W.expired || G.intro !== I || I.lines[I.li] !== L) return;
@@ -4785,9 +4788,11 @@
         }
         return true;
       };
-      if (!sayVo() && introVoEnabled() && PH.audio?.voWhenReady) {
-        L.waitVo = true;
-        PH.audio.voWhenReady((ok) => { if (ok === false || !sayVo()) finish(); });
+      if (!sayVo()) {
+        if (introCanSpeak() && PH.audio?.voWhenReady) {
+          L.waitVo = true;
+          PH.audio.voWhenReady((ok) => { if (ok === false || !sayVo()) finish(); });
+        } else finish();
       }
     }
     if (!L.t) L.t = L.fb || (L.v === 'dom' ? '别急，看看最后谁笑。' : '今天这场，我拿下了！');
@@ -4797,7 +4802,7 @@
   // 按键：字没打完先补全，打完了才翻下一句
   function introPress() {
     const I = G.intro; if (!I) return; const L = I.lines[I.li];
-    if (L && !L.done && (I.entry && L.waitVo && !L.motion || (G.time - I.lt) * 30 < L.t.length)) { L.done = true; return; }
+    if (L && !L.done && (G.time - (L.textAt ?? I.lt)) * 30 < L.t.length) { L.done = true; return; }
     introNext();
   }
   function introEnd(explicit = true) {
@@ -5158,10 +5163,10 @@
     const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, defender) < 0.35;
     return { q, ready, t: Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q) };
   }
-  function catchLead3(pl, dt) {
+  function jumpLead3(pl, dt, onCatch) {
     // 用普通跳投的准备时间。专属动作若能更快，不把那段额外提速算进判定。
     if (postFollow(pl) || backTurn(pl) && distHoop(pl) < 6.5) return K.t3oCSLead;
-    const prepared = catchPrep3(pl, OP(pl)).t + CSB.t[catchTier3(pl)];
+    const prepared = onCatch ? catchPrep3(pl, OP(pl)).t + CSB.t[catchTier3(pl)] : 0;
     return Math.max(0, jumpIdealTime(pl, formOf(pl)) - prepared) + 2 * dt + Math.max(0, pl.cd || 0);
   }
   function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time, shotDir) {
@@ -5716,12 +5721,19 @@
   // 按判定的 e 摆指针（出手后冻结在判定位置）
   function layDispE(a, e) { return a.meter.ideal + clamp(e, -1, 1) * 0.5 * LM_S; }
 
+  // 接球手位是世界坐标，不是能和关节角度一起插值的姿势字段。
+  function numericPose(pose) {
+    const from = {};
+    for (const key in pose) if (typeof pose[key] === 'number') from[key] = pose[key];
+    return from;
+  }
   function startClutch(pl, a, t0, dt) {
     const airLeft = (pl.vz + Math.sqrt(pl.vz * pl.vz + 2 * GP * pl.z)) / GP;
     const duration = Math.min(K.clutchMoveT, airLeft - dt);
     if (duration < 0.1) return;
     a.clutchT = t0;
-    a.clutchFrom = a.hand < 0 ? mir(pl.pose) : Object.assign({}, pl.pose);
+    const from = numericPose(pl.pose);
+    a.clutchFrom = a.hand < 0 ? mir(from) : from;
     a.ideal = a.clutchT + duration;
     a.tap = false; a.tapAt = null; a.tapV = null; a.relAt = -1; a.rearm = false;
     a.btn = 'a1'; a.cv = ''; a.lsv = '';
@@ -10499,7 +10511,7 @@
     const side = left ? 'L' : 'R';
     const style = shot ? 'high' : quality >= 0.65 && Math.abs(turn) > 0.45 ? 'wrap' : 'push';
     const b = G.ball, k = PH.dishRig(p), relative = q => [q[0] - p.x, q[1] - p.y, q[2] - p.z];
-    const pose0 = {}; for (const key in p.pose) if (typeof p.pose[key] === 'number') pose0[key] = p.pose[key];
+    const pose0 = numericPose(p.pose);
     // 扣篮之前按关键帧移动（速度字段为零）。把当前曲线的切线交给原有重力，撤扣不会突然垂直掉下。
     if (original.type === 'dunk' && !original.inSteps && original.T > 0 && p.z > 0) {
       const span = original.T * 0.8, u = clamp(original.t / span, 0, 1), vel = 6 * u * (1 - u) / span;
@@ -10692,7 +10704,7 @@
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
-    CSB: CSB, csBadge: csBadge, catchLead3, deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；

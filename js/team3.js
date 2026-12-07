@@ -376,8 +376,8 @@
     // 变向收招时可能还在横移。防守人已落到侧后方，就先给一步转向篮筐，不要求此刻已经朝筐跑快。
     const recent = p.lastMove && p.lastMove !== 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.cbWin + K.t3oDriveLead;
     if (outside && !recent) return null;
-    const mark = recent && defOf(p), beat = mark && (mark.stun > K.ai_cb_beatS ||
-      (mark.x - p.x) * f.h.x + (mark.y - p.y) * f.h.y < K.ai_cb_beatF * dist(p, mark));
+    const mark = recent && defOf(p), beat = recent && (T.cover?.h === p || mark && (mark.stun > K.ai_cb_beatS ||
+      (mark.x - p.x) * f.h.x + (mark.y - p.y) * f.h.y < K.ai_cb_beatF * dist(p, mark)));
     const downhill = f.fv > 2.6 && f.fv >= p.speed * 0.65;
     if (!(f.inside || f.back) || !beat && (outside || !downhill)) return null;
     const reach = K.stepN * f.L + Math.max(f.inside ? f.reach : 0, K.layMax * K.layK);
@@ -627,9 +627,9 @@
     return value * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
   }
   // 起跳点会停下。逐个看对位和补防：现在、以及出手前沿扑防路线离这个点最近的一刻，都用投篮本身的干扰公式。
-  function jumpWindow(p, risk, offDribble = false, pop = false, horizon = GM.K.t3oCSLead, threeFloor = 0.72) {
+  function jumpWindow(p, { risk, offDribble, pop, horizon = GM.K.t3oCSLead, threeFloor = 0.72, space = 0, wide = false } = {}) {
     const K = GM.K, three = arc(p.x, p.y), r = three ? p.r.three : p.r.mid, dh = GM.distHoop(p);
-    if (pop ? !popShot(p) : r < (three ? threeFloor : 0.74) - (risk ? 0.04 : 0) || three && dh > shotRange(p)) return false;
+    if (pop ? !popShot(p) : r < (three ? threeFloor : 0.74) - (risk || wide ? 0.04 : 0) || three && dh > shotRange(p)) return false;
     // 已为接球刹住的外弹人能更快起手；所有防守人仍用实机的封盖和干扰判断。
     const lead = horizon * (pop ? 0.72 : 1);
     const need = K.t3oCSGap + (0.85 - r) * 0.6 - (pop ? 0.42 : risk ? 0.48 : 0), maxC = K.aiOpenC + (risk ? 0.16 : 0);
@@ -646,7 +646,9 @@
       const k = gap / (dd || 1), c = A.contestInfo(p, d, 'shot', dx * k, dy * k);
       // 晃开的人恢复平衡也要时间，只扣他丢掉的这一段距离；另一侧扑上来的协防照算。
       const beaten = offDribble ? Math.min(d.stun, K.t3oCSLead) * (2 + r) : 0;
-      if (gap < need - (c.zone === 'back' ? 0.55 : 0) - beaten || c.c > maxC || t > 0 && A.contestOf(p, d, 'shot') > maxC) return false;
+      // 正面保留更多出手空间；侧后方的人只有能真正干扰起手时才封掉机会。
+      const room = space * (c.zone === 'front' ? 0.45 : 1);
+      if (gap < need - (c.zone === 'back' ? 0.55 : 0) - beaten - room || c.c > maxC || t > 0 && A.contestOf(p, d, 'shot') > maxC) return false;
     }
     return true;
   }
@@ -683,13 +685,26 @@
     for (const q of G.players) {
       if (q === p || q.tm !== p.tm || q.off || q.stun || q.action) continue;
       const read = passRead(p, q), rim = GM.distHoop(q) < 2.7;
-      if (read.risk || (rim ? gapSoon(q) < 1.6 : !jumpWindow(q, false))) continue;
+      if (read.risk || (rim ? gapSoon(q) < 1.6 : !jumpWindow(q))) continue;
       const v = K.t3oPassEV * look(q, 0.1) - 0.012 * dist(p, q) - (q === L.from ? 0.13 : 0);
       if (v > value) { value = v; best = q; }
     }
     return best;
   }
   const RANGE_READ_THREE = 0.68;
+  // 接应人能在这个位置形成出手，才算突破创造的得分机会。退防、停球和主动要球仍可普通转移。
+  function scoringOutlet(q) {
+    const d = GM.distHoop(q), K = GM.K;
+    if (d < 2.7) return gapSoon(q) >= K.t3JpOpen;
+    const wide = K.t3oShotRoom > 0 && gap(q) >= K.t3oCSQuickGap && gapSoon(q) >= K.t3oCSGap;
+    if (jumpWindow(q, { wide })) return true;
+    // 外线射手只差一步进射程也能接应，但落脚点和这一步都必须空。
+    if (!arc(q.x,q.y) || q.r.three < RANGE_READ_THREE || gapSoon(q) < K.t3oCSGap) return false;
+    const limit = shotRange(q);
+    if (d <= limit || d > limit + 1) return false;
+    const scale = (limit - 0.14) / d, spot = { ...q, x:hoop.x+(q.x-hoop.x)*scale, y:hoop.y+(q.y-hoop.y)*scale, vx:0, vy:0 };
+    return arc(spot.x,spot.y) && laneRoom(q,q,spot,K.t3oDriveLead) >= K.t3oDriveGap && jumpWindow(spot, { wide });
+  }
   const cleanThreeSpace = p => gapSoon(p) >= Math.max(GM.K.t3oCSQuickGap, GM.CFG.contestRange, GM.K.t3oCSGap);
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk < L.at);
   function pressJumpShot(p) {
@@ -706,7 +721,7 @@
       const y = clamp(p.y - hy * 0.18 + hx * side * 1.15, 0.7, 13.3);
       const q = { ...p, x, y, vx: 0, vy: 0 };
       if (dist(p, q) < 0.55 || !arc(x, y) || !arc((x + p.x) / 2, (y + p.y) / 2) ||
-          laneRoom(p, p, q, 0.25) < 0.9 || !jumpWindow(q, false, false, false, K.t3oCSLead + 0.18)) continue;
+          laneRoom(p, p, q, 0.25) < 0.9 || !jumpWindow(q, { horizon: K.t3oCSLead + 0.18 })) continue;
       const v = gapSoon(q);
       if (v > score) { score = v; best = { x, y }; }
     }
@@ -720,7 +735,7 @@
       const dx = -hy * side, dy = hx * side;
       const x = clamp(p.x + dx * length + hx * inward, -6.96, 6.96), y = clamp(p.y + dy * length + hy * inward, 0.7, 13.25);
       const q = { ...p, x, y, vx: 0, vy: 0 };
-      if (dist(p, q) < length * 0.62 || laneRoom(p, p, q, 0.16) < 0.68 || !jumpWindow(q, false, true, true)) continue;
+      if (dist(p, q) < length * 0.62 || laneRoom(p, p, q, 0.16) < 0.68 || !jumpWindow(q, { offDribble: true, pop: true })) continue;
       const value = look(q, 0.1) + 0.06 * Math.min(3, gapSoon(q));
       if (!best || value > best.value) best = { x, y, dx, dy, value };
     }
@@ -1881,17 +1896,23 @@
     const K = GM.K, three = arc(p.x, p.y), P = T.pick;
     const screen = P?.h === p && !P.offball && (P.hit || P.manualUse?.passed && G.time - P.manualUse.goAt > 0.12);
     const created = screen || p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.t3oCSLead &&
-      (p.lastMove === 'stepback' || defOf(p)?.stun > 0);
+      (p.lastMove === 'stepback' || defOf(p)?.stun > 0 || T.cover?.h === p);
     if (d < 2.7 || three && d > Math.min(shotRange(p), state.rangeGoal ?? Infinity)) return null;
     const fresh = L && catchCanJump(p, L, t);
     const room = gap(p), clean = L && fresh && Math.min(L.catchGap ?? Infinity, room) >= K.t3oCSQuickGap;
-    const lead = clean ? Math.min(K.t3oCSLead, A.catchLead3(p, dt)) : K.t3oCSLead;
+    const s = three ? p.r.three : p.r.mid;
+    const held = !fresh && !pop && !p.post && (p.catchDribbled || G.time - p.gotT > 0.6) && K.t3oShotRoom > 0;
+    const space = held ? K.t3oShotRoom * clamp((s - 0.65) / 0.2, 0, 1) * (0.75 + 0.25 * p.tendency.shot) : 0;
+    const lead = clean || held ? Math.min(K.t3oCSLead, A.jumpLead3(p, dt, !!fresh)) : K.t3oCSLead;
     if (pop && (pop.counter && p.speed > 1.65 || !pop.counter && t < 0.18 && (p.speed > 2.2 || p.passQuality < 0.54 && t < 0.1))) return null;
     if (!pop && L && t < 0.5 && !fresh && !state.afterClear && !p.catchDribbled && !created) return null;
-    if (fresh && !pop && !clean && state.catchChecked && room < K.t3oCSQuickGap) return null;
-    const normal = jumpWindow(p, false, created, !!pop, lead, state.range > G.time ? RANGE_READ_THREE : 0.72);
-    if (!normal && !(fresh && !pop && !state.catchChecked && state.risk && jumpWindow(p, true))) return null;
-    const s = three ? p.r.three : p.r.mid;
+    // 接球第一眼没空位，防守人移走后还可以再看；冒险投的机会仍只在接球当拍给一次。
+    if (fresh && !pop && !clean && state.catchChecked && room < K.t3oCSQuickGap &&
+        !(K.t3oShotRoom > 0 && room - (L.catchGap ?? room) > 0.35)) return null;
+    const wide = K.t3oShotRoom > 0 && !pop && room >= K.t3oCSQuickGap && gapSoon(p) >= K.t3oCSGap;
+    const normal = jumpWindow(p, { offDribble: created, pop, horizon: lead, space, wide,
+      threeFloor: state.range > G.time && !wide ? RANGE_READ_THREE : 0.72 });
+    if (!normal && !(fresh && !pop && !state.catchChecked && state.risk && jumpWindow(p, { risk: true }))) return null;
     const value = (three ? 1.10 : 1.02) + 0.26 * (s - 0.7) + (mOf(p) === 'three' && three ? 0.08 : 0) +
       0.17 * clamp((room - 2.6) / 2.6, 0, 1) +
       (clean ? 0.22 : 0) + (pop || screen ? 0.16 : 0) - (normal ? 0 : 0.20);
@@ -2028,7 +2049,7 @@
     if (best.p && stopped) candidate(best.p, best.risk ? 0.49 : 0.85, best.risk ? 'lob' : dist(p,best.p)>8 ? 'skip' : 'chest', '停球后的出球点');
     if (age <= 0.3) return;
     if (pop && L && G.time - L.at > 0.28 && best.p && !best.risk && best.width > 2.05 &&
-        (GM.distHoop(best.p) < 3.1 || jumpWindow(best.p, false))) {
+        (GM.distHoop(best.p) < 3.1 || jumpWindow(best.p))) {
       candidate(best.p, 0.93, dist(p,best.p)>8 ? 'skip' : 'chest', '外弹被封，转移到空位');
     }
     for (const q of teams(p.tm)) {
@@ -2041,13 +2062,14 @@
     }
     if (!best.p || best.risk) return;
     const q = best.p, back = recent && L.from === q, self = hm === 'lone' ? 1 + K.t3mSelf : hm === 'org' ? 0.8 : 1;
+    // 传球线通不等于接到就能得分。常规转移只把队友能投的位置当作更好机会；包夹、停球、真人要球另行处理。
     const low = GM.distHoop(p) < 4 && gap(p) < 1.4 && arc(q.x, q.y) && gap(q) > 1.7;
     const trapped = gap(p) < 1.2 && (Math.abs(p.x) > 7.1 || p.y > 13.6 || p.y < 0.4);
     const improve = K.t3oPassEV > 0 && !back && best.width > 1.7 && age > 0.5 &&
       look(q, 0.2) > look(p, 0.4) * self + 0.05 && K.t3oPassEV * look(q, 0.2) > (0.62 + 0.5 * (0.8 - t.pass) - 0.3 * best.call) * self;
     const org = hm === 'org' && q === S.outlet && G.time - S.outletAt >= orgReact(p) && best.width > 2.3 - 0.6 * t.vision;
     const kick = T.cover?.h === p && T.cover.helper && dist(T.cover.helper, p) < 2.5 && GM.distHoop(p) < 6 && best.width >= K.t3JpOpen + 0.2;
-    if (trapped || improve || org || kick || low || best.rolling ||
+    if (trapped || (improve || org || kick || low) && scoringOutlet(q) || best.rolling ||
         doubled(p) && best.width > 1.4 - K.t3DblBar && (t.pass > 0.6 - K.t3DblBar || hm === 'post') ||
         best.value > 1.85 * self - K.t3BarK * (t.pass - 0.7) && gap(p) < 1.6 / self && (t.pass > 0.72 * self || GM.distHoop(q) < 2.7)) {
         const kind = best.rolling && GM.distHoop(q) < 2.7 ? 'bounce' : dist(p, q) > 8 ? 'skip' : 'chest';
@@ -2249,15 +2271,20 @@
           const route = {x:p.x+h.x*Math.min(f.d,2.2),y:p.y+h.y*Math.min(f.d,2.2)};
           const room = laneRoom(p,p,route,t);
           const usedShoulder = S.shoulder != null && p.lastMoveT >= S.shoulder;
-          if (usedShoulder && room >= 0.96 && (mark?.stun > 0.09 || x < 0.75)) {
-            add({kind:'move', value:1.18, spot:route, fast:true, reason:'变向已过肩，推进到框'});
-          } else if (!usedShoulder && room < K.t3oDriveGap && A.passRecoveryReady(p) && age > 0.3) {
+          const downhill = f.fv > 2.6 && f.fv >= p.speed * 0.65;
+          // 换防后对位人可能已是补防中锋，不能把他当作刚过掉的外线防守人。
+          const past = T.cover?.h === p || mark && (mark.stun > 0.09 || x < 0.75);
+          if ((usedShoulder || downhill) && room >= 0.96 && past) {
+            add({kind:'move', value:drive ? 1.18 : 1.0, spot:route, fast:true, reason:'变向已过肩，推进到框'});
+          } else if (!usedShoulder && room < K.t3oDriveGap && A.passRecoveryReady(p) && age > 0.3 && (!T.clock || G.shotClock > K.aiClk)) {
+            const escape = !trueShot && gap(p) < K.t3DblR;
             const q = teams(p.tm).filter(q => q !== p && !q.off && !q.stun && !q.action && !passRisk(p,q) &&
-              gapSoon(q) > K.t3JpOpen && dist(p,q) < 11).sort((a,b) => look(b,0.1)-look(a,0.1))[0];
+              gapSoon(q) > K.t3JpOpen && dist(p,q) < 11 && (escape || scoringOutlet(q))).sort((a,b) => look(b,0.1)-look(a,0.1))[0];
             if (q) add({kind:'pass', value:1.19, to:q, pass:dist(p,q)>8?'skip':'chest', reason:'过人后补防封线，分给空位'});
           }
         }
-        if (ready && !deep && age > 2.5 && d >= 2.7 && gap(p) > 1.6 && (outside ? r.three : r.mid) > 0.62) {
+        if (!window && ready && !deep && age > 2.5 && d >= 2.7 && gap(p) > 1.6 &&
+            jumpWindow(p, { risk:true, horizon:Math.min(K.t3oCSLead, A.jumpLead3(p, dt, false)) })) {
           add({kind:'shot', value:0.53, reason:'回合后段可接受的出手'});
         }
         if (atCorner(p) && age > 0.9 && !trueShot) {
