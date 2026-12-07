@@ -30,7 +30,8 @@ for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) {
       Object.assign(d, { x: p.x + fx + fy * right, y: p.y + fy - fx * right, off: false, stun: 3 });
       Object.assign(G.ball, { state: 'held', holder: 0, dead: false });
       p.r.hnd = 0.99;
-      p.arch = gm.ARCH.kobe;
+      p.arch = gm.ARCH.kobe; // 正前试探已回中，两只起手都可选同一转身出口。
+      p.gather = false; p.dribbleCombo = { count: 1, prep: true, release: G.time, last: G.time }; p.mvEndT = G.time;
       const h = gm.t5.HOOP, hy = h.y - p.y, hx = h.x - p.x, len = Math.hypot(hx, hy);
       d.x = p.x + fx + fy * right; d.y = p.y + fy - fx * right;
       const input = { ...t5.zeroInp(), a3: true, mx: -fy * stick, my: fx * stick, dx: (hx * 0.6 - hy * 0.8) / len, dy: (hy * 0.6 + hx * 0.8) / len };
@@ -40,7 +41,8 @@ for (const mode of ['train', 't3', 't5']) for (const ctrl of ['p1', 'cpu']) {
       assert.equal(p.action.kind, 'spin');
       const expected = stickSide;
       const a = p.action;
-      assert.equal(p.hand, -expected, 'ball and turn agree on the wrapping side');
+      assert.equal(p.hand, hand, 'the ball starts on the actual hand');
+      assert.equal(a.h1, -expected, 'the receiving side agrees with the turn');
       assert(Math.hypot(a.dx-input.dx,a.dy-input.dy)<1e-8, 'turn side never rotates the requested landing direction');
       const step = () => t5.step(G.players.map(() => t5.zeroInp()), dt);
       let prev = face, screenPrev;

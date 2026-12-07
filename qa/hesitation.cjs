@@ -177,8 +177,9 @@ for (const [hand, dir, kind, side, nextHand] of [
   assert.equal(p.action.kind, 'hesi');
   key('KeyL', false); step();
   assert.equal(p.action.kind, kind);
-  assert.equal(p.hand, nextHand);
+  assert.equal(p.hand, hand, '起手时不能提前把球算到对侧');
   key(dir, false); step(28);
+  assert.equal(p.hand, nextHand);
   assert(p.hasBall);
   if (side) assert(p.x * side > 0.15);
   if (kind === 'inout') assert(Math.abs(p.y - y) < 1e-9 && p.action.hesiDrive);
@@ -236,7 +237,8 @@ for (const [hand, dir, kind, side, nextHand] of [
   assert(p.post && !p.action);
   key('KeyU', false); step();
   key('KeyD'); key('KeyL'); step();
-  assert(p.action.kind !== 'hesi');
+  assert.equal(p.action.mv, 'hang');
+  assert(!p.action.hesiHold, '带方向的同侧悬停不用松键触发第二招');
 }
 
 // A hesitation cannot unlock moves outside the handler's ratings.

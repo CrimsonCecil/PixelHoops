@@ -30,7 +30,7 @@ function run(label, hnd, badges, kind, eligible, options = {}) {
   const { ctx, gm, pl } = fixture(hnd, badges, options.mode || '2p');
   if (options.key === 'a2') pl.y = 10;
   const input = { mx: 0, my: 0, dx: 0, dy: 0, a1: false, a2: false, a3: false };
-  const moveInput = { ...input, dx: kind === 'cross' ? 1 : 0, dy: kind === 'stepback' ? -1 : 0 };
+  const moveInput = { ...input, dx: kind === 'cross' ? -pl.hand : 0, dy: kind === 'stepback' ? -1 : 0 };
   gm._dbg.startMove(pl, moveInput, kind === 'hesi' ? 'hesi' : 'qa');
   const move = pl.action;
   assert.equal(move.kind, kind);
