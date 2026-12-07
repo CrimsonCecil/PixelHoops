@@ -822,6 +822,42 @@
     const horizon = Math.min(K.t3oCSLead, A.catchLead3(p, dt));
     return jumpWindow(p, false, false, false, horizon) ? pressJumpShot(p) : null;
   }
+  // 射手的外围接球重组：先刹车读出手点，只走一次能留在线外的短调整。
+  function catchResetSpot(p) {
+    const dh = GM.distHoop(p), K = GM.K, hx = (hoop.x - p.x) / dh, hy = (hoop.y - p.y) / dh;
+    let best, score = -Infinity;
+    for (const side of [-1, 1]) {
+      const x = clamp(p.x - hx * 0.18 - hy * side * 1.15, -7.15, 7.15);
+      const y = clamp(p.y - hy * 0.18 + hx * side * 1.15, 0.7, 13.3);
+      const q = { ...p, x, y, vx: 0, vy: 0 };
+      if (dist(p, q) < 0.55 || !arc(x, y) || !arc((x + p.x) / 2, (y + p.y) / 2) ||
+          laneRoom(p, p, q, 0.25) < 0.9 || !jumpWindow(q, false, false, false, K.t3oCSLead + 0.18)) continue;
+      const v = gapSoon(q);
+      if (v > score) { score = v; best = { x, y }; }
+    }
+    return best || null;
+  }
+  function catchResetInput(p, L, R, e) {
+    const o = A.zeroInp(), age = G.time - R.settle.at;
+    o.catchRead = true;
+    const outside = arc(p.x, p.y);
+    // 还在原来的接投窗口内时，保留边缘机会的意识判断；只补读新出现的大空位。
+    const readAgain = !catchCanJump(p, L, e) || gap(p) >= GM.K.t3oCSQuickGap;
+    if (readAgain && !R.settle.spot && outside && jumpWindow(p, false) &&
+        arc(p.x + p.vx * 0.06, p.y + p.vy * 0.06)) {
+      if (p.speed <= 1.5 && !p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.a1 = true; }
+      return o;
+    }
+    if (!R.settle.tried && age >= 0.10 && outside && p.speed <= 1.5) {
+      R.settle.tried = true; R.settle.spot = catchResetSpot(p);
+    }
+    const q = R.settle.spot;
+    if (q) {
+      if (dist(p, q) > 0.20 && age < 0.54 && laneRoom(p, p, q, 0.2) >= 0.8) return { ...go(p, q.x, q.y, false), catchRead: true };
+      R.settle.spot = null;
+    }
+    return o;
+  }
   function catchInput(p, L) {
     const e = G.time - L.at, dh = GM.distHoop(p), K = GM.K;
     if (p.action || p.stun || p.z > 0.05 || dh < 2.7 || p.post || e > 1.7) return null;
@@ -840,18 +876,24 @@
     }
     if (!R.plan) {
       const r = p.r, finish = 0.65 * Math.max(r.dunk, r.lay) + 0.2 * r.str + 0.15 * r.spd;
-      const slash = (arc(p.x, p.y) ? r.three : r.mid) + 0.10 < finish || mOf(p) === 'rim';
+      const outside = arc(p.x, p.y), downhill = (outside ? r.three : r.mid) + 0.10 < finish;
+      R.perimeter = !L.pop && outside && r.three >= 0.76 && !downhill;
+      const slash = downhill || !R.perimeter && mOf(p) === 'rim';
       const d = defOf(p), s = d && nearest(teams(p.tm).filter((q) => q.ctrl === 'cpu' && canScreen(q) && !(q.cutUntil > G.time)), d);
       const clear = R.lane.room >= Math.max(0.6, K.t3oLane - 0.65 * r.str);
       if (slash && clear) R.plan = 'drive';
       else if (T.pick?.h === p && !T.pick.offball) R.plan = 'pick';
       else if (s && !T.pick && G.time >= T.nextPick && (!T.clock || G.shotClock > 4) && dh >= 4.2 && dist(s, d) < 5 && dist(d, p) < 3.6 &&
         (mOf(p) === 'pnr' || r.hnd >= 0.7 && (!clear || !slash))) { startPick(s, p, d); R.plan = 'pick'; }
-      else R.plan = clear && (slash || mOf(p) === 'lone') ? 'drive' : 'reset';
+      else R.plan = clear && (slash || !R.perimeter && mOf(p) === 'lone') ? 'drive' : 'reset';
     }
     if (R.plan === 'pick') { const o = pickHandler(p); if (o) return o; }
     if (R.plan === 'drive' && e < 0.85 && dh > 3.7) return go(p, R.lane.x, R.lane.y, true);
     if (R.plan === 'reset' && e < 0.75) {
+      if (R.perimeter) {
+        if (!R.settle) R.settle = { at: G.time };
+        return catchResetInput(p, L, R, e);
+      }
       if (!R.reset) R.reset = { x: Math.abs(p.x) > 2.5 ? p.x * 0.65 : p.x - (Math.sign(R.lane.x - p.x) || 1) * 1.6, y: clamp(p.y - 0.7, 1, 6.2) };
       return go(p, R.reset.x, R.reset.y, false);
     }
@@ -2430,7 +2472,7 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
-      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = o.pickUse ? keepIn(p, o) : readRetreat(p, keepIn(p, attackShoulder(p, o)));
+      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = o.pickUse || o.catchRead ? keepIn(p, o) : readRetreat(p, keepIn(p, attackShoulder(p, o)));
       if (p.ctrl !== 'cpu') {
         o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
         if (!p.hasBall && !o.screen && T.pick?.s !== p && A.rimRun(p, o)) {
