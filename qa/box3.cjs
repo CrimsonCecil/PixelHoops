@@ -99,3 +99,27 @@ for (const [k, want] of [['PTS', G.score], ['REB', D.tot.map(t => t.reb)], ['ORE
   assert.deepEqual([...row.matchAll(/<td[^>]*><span>([^<]+)<\/span>/g)].map(m => +m[1]), [...want], 'each metric reads blue vs red');
 }
 console.log('PASS: the vertical team overview compares the same stat in both columns, including offensive rebounds.');
+
+// 两队都投得差时，命中率较高的一边仍应标占优；一次出手的满分不参与评级或比较。
+for (const p of G.players) for (const k of ['fg', 'fga', 'tp', 'tpa', 'ftm', 'fta', 'reb', 'tov']) G.stats[p.id][k] = 0;
+Object.assign(G.stats[D.tm[0][0].id], { fg: 5, fga: 18, tp: 1, tpa: 1, ftm: 2, fta: 2, reb: 10, tov: 2 });
+Object.assign(G.stats[D.tm[1][0].id], { fg: 6, fga: 18, tp: 4, tpa: 8, reb: 10, tov: 9 });
+G.fouls = true; G.target = 21;
+const statRow = (k) => E['over-stats'].innerHTML.match(new RegExp('<tr data-stat="' + k + '">[\\s\\S]*?</tr>'))[0];
+const mark = (k) => statRow(k).match(/data-advantage="([01])"/)?.[1];
+const grade = (k) => [...statRow(k).matchAll(/<td class="b3-team-val([^"]*)"/g)].map(m => m[1].trim());
+ctx.BX.heat = true; ctx.renderBox();
+assert.equal(mark('FG'), '1');
+assert.deepEqual(grade('FG'), ['b2', 'b1'], 'both shooting percentages can be poor even with a leader');
+assert.equal(mark('TO'), '0', 'fewer turnovers is better');
+assert.deepEqual(grade('TO'), ['g2', 'b2']);
+assert.equal(mark('REB'), undefined, 'ties have no leader');
+assert.deepEqual(grade('REB'), ['g2', 'g2'], 'both teams can earn the same good grade');
+assert.equal(mark('3P'), undefined);
+assert.deepEqual(grade('3P'), ['', 'g3'], 'one shot cannot earn a grade or outrank a qualified rate');
+assert.equal(mark('FT'), undefined);
+assert.deepEqual(grade('FT'), ['', '']);
+ctx.BX.heat = false; ctx.renderBox();
+assert.equal(mark('FG'), undefined);
+assert.deepEqual(grade('FG'), ['', ''], 'highlights can be disabled on the overview');
+console.log('PASS: team advantages and performance shades are independent, ties and small shot samples stay neutral, and fewer turnovers leads.');

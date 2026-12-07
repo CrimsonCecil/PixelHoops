@@ -2428,14 +2428,48 @@
   const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
   const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
   const SHOOT3 = { FG: ['fg', 'fga'], '3P': ['tp', 'tpa'], FT: ['ftm', 'fta'], OOP: ['alley', 'alleyFga'] };
+  const TEAM_SHOT_MIN3 = { FG: 6, '3P': 4, FT: 4, OOP: 3 };
+  // 出色 / 良好 / 偏差 / 很差；计数按 21 分制的场均折算，负号用于越少越好的项目。
+  // 抢断、盖帽和篮板受机会数影响，只标亮突出的数据。
+  const TEAM_GRADE3 = {
+    PTS: [21, 17, 12, 8], REB: [12, 8], OREB: [5, 3], AST: [8, 5], STL: [7, 4], BLK: [4, 2],
+    TO: [-1, -3, -6, -9], PF: [null, null, -4, -6],
+    FG: [0.64, 0.52, 0.38, 0.28], '3P': [0.50, 0.37, 0.26, 0.16], FT: [0.90, 0.76, 0.59, 0.44], OOP: [0.80, 0.65, 0.45, 0.25],
+  };
+  const TEAM_GRADE_LABEL3 = { g3: '出色', g2: '良好', b1: '偏差', b2: '很差' };
+  function teamValue3(k, stats) {
+    const shot = SHOOT3[k];
+    if (shot) return stats[shot[1]] >= TEAM_SHOT_MIN3[k] ? pc(stats[shot[0]] || 0, stats[shot[1]]) : null;
+    return val3(k, stats) * (C[k][4].low ? -1 : 1);
+  }
+  function teamLeader3(k, teams) {
+    const [a, b] = teams.map(t => teamValue3(k, t));
+    return a == null || b == null || Math.abs(a - b) < 1e-9 ? -1 : a > b ? 0 : 1;
+  }
+  function teamGrade3(k, stats, games, target) {
+    const v = teamValue3(k, stats);
+    if (v == null) return '';
+    const rate = SHOOT3[k] ? v : v / games * (21 / (target || 21));
+    const [gold, good, bad, poor] = TEAM_GRADE3[k];
+    return gold != null && rate >= gold ? 'g3' : good != null && rate >= good ? 'g2' :
+      poor != null && rate <= poor ? 'b2' : bad != null && rate <= bad ? 'b1' : '';
+  }
   const teamHeading3 = (name, side, win = false) => '<th scope="col" class="b3-team-side" data-team="' + side +
     '" style="--tc:' + GM.TEAMS[side].css + '"><span class="b3-total-name"><i aria-hidden="true"></i><b>' + escH(name) + '</b>' +
     (win ? '<em>胜</em>' : '') + '</span></th>';
-  const teamMetric3 = (k) => '<th scope="row" class="b3-team-metric" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>';
-  function teamCell3(k, stats, side) {
+  function teamMetric3(k, leader = -1) {
+    const [label, , , desc] = col3(k);
+    const lead = leader < 0 ? '' : teamName3(leader) + '占优';
+    const detail = [desc, TEAM_SHOT_MIN3[k] ? '至少 ' + TEAM_SHOT_MIN3[k] + ' 次出手才评定命中率' :
+      C[k][4].low ? '越少越好' : '', lead].filter(Boolean).join(' · ');
+    const mark = lead ? ' data-advantage="' + leader + '" aria-label="' + escH(label + '，' + lead) + '"' : '';
+    return '<th scope="row" class="b3-team-metric" title="' + escH(detail) + '"' + mark + '>' + label + '</th>';
+  }
+  function teamCell3(k, stats, side, grade = '') {
     const shot = SHOOT3[k], a = shot && (stats[shot[1]] || 0);
     const pct = a ? fp(pc(stats[shot[0]] || 0, a)) : '';
-    return '<td class="b3-team-val" data-team="' + side + '"' + (pct ? ' title="命中率 ' + pct + '"' : '') +
+    const detail = [pct && '命中率 ' + pct, grade && '表现：' + TEAM_GRADE_LABEL3[grade]].filter(Boolean).join(' · ');
+    return '<td class="b3-team-val' + (grade ? ' ' + grade : '') + '" data-team="' + side + '"' + (detail ? ' title="' + detail + '"' : '') +
       '><span>' + (shot && !a ? '—' : val3(k, stats)) + '</span>' +
       (pct && k !== 'OOP' ? '<span class="b3-team-pct">' + pct + '</span>' : '') + '</td>';
   }
@@ -2445,7 +2479,7 @@
     return '本届累计 · ' + run.stage + ' 胜 ' + (played - run.stage) + ' 负' +
       (games < played ? ' · 已统计 ' + games + ' / ' + played + ' 场' : '');
   }
-  function renderCircuitTotals(table, run) {
+  function renderCircuitTotals(table, run, heat = true) {
     const { games, stats } = run.teamTotals;
     table.dataset.b3View = 'totals';
     table.dataset.teamScope = 'run';
@@ -2458,7 +2492,8 @@
     const cols = boxCols3(true, stats.alleyFga);
     table.innerHTML = scope + '<thead><tr><th scope="col" class="b3-team-metric">数据项</th>' +
       teamHeading3(PH.circuit.team(run).name, 0) + '</tr></thead><tbody>' +
-      cols.map(k => '<tr data-stat="' + k + '">' + teamMetric3(k) + teamCell3(k, stats, 0) + '</tr>').join('') + '</tbody>';
+      cols.map(k => '<tr data-stat="' + k + '">' + teamMetric3(k) +
+        teamCell3(k, stats, 0, heat ? teamGrade3(k, stats, games, PH.circuit.rules.target) : '') + '</tr>').join('') + '</tbody>';
   }
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
@@ -2487,7 +2522,10 @@
     table.dataset.teamScope = 'game';
     table.innerHTML = '<thead><tr>' + teamHeading3(teamName3(0), 0, win === 0) +
       '<th scope="col" class="b3-team-metric">本场对比</th>' + teamHeading3(teamName3(1), 1, win === 1) + '</tr></thead><tbody>' +
-      cols.map(k => '<tr data-stat="' + k + '">' + teamCell3(k, teams[0], 0) + teamMetric3(k) + teamCell3(k, teams[1], 1) + '</tr>').join('') +
+      cols.map(k => {
+        const cell = (t) => teamCell3(k, teams[t], t, BX.heat ? teamGrade3(k, teams[t], 1, G.target) : '');
+        return '<tr data-stat="' + k + '">' + cell(0) + teamMetric3(k, BX.heat ? teamLeader3(k, teams) : -1) + cell(1) + '</tr>';
+      }).join('') +
       '</tbody>';
   }
   function renderBox3() {
@@ -2532,7 +2570,7 @@
       if (BX.view === 'totals') {
         const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
         hasRun = !!run?.teamTotals.games;
-        if (BX.teamScope === 'run' && hasRun) renderCircuitTotals($('over-stats'), run);
+        if (BX.teamScope === 'run' && hasRun) renderCircuitTotals($('over-stats'), run, BX.heat);
         else renderTeamOverview();
         $('bx-note').textContent = '';
       } else renderBox3();
