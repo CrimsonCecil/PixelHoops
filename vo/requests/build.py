@@ -105,6 +105,19 @@ MOMENTS = {
     "dwade-cut": ("我切进来！", [("dwade_make_0", 0, 1.02)]),
     "tmurphy-cut": ("我切进来！", [("tmurphy_make_0", 0, .92)]),
     "knueppel-cut": ("我切篮下！", [("knueppel_make_1", 0, .99)]),
+    "sga-pass-reply": ("你接稳！", [("sga_three_2", 2.07, None)]),
+    "tatum-pass-reply": ("接好了！", [("tatum_three_0", 1.37, None)]),
+    "trae-pass-reply": ("你接好了！", [("trae_dom_0", 1.62, None)]),
+    "nash-catch-reply": ("好球！", [("nash_win_0", 0, .99)]),
+    "lavine-break-run": ("快攻走起！", [("lavine_steal_0", 1.93, None)]),
+    "daniels-break-run": ("快下反击走起！", [("daniels_steal_2", 1.09, None)]),
+    "mitchell-break-run": ("我先下快攻！", [("mitchell_steal_2", 1.07, None)]),
+    "bona-get-back": ("你快回防！", [("bona_make_1", 1.67, None)]),
+    "sga-get-back": ("你先回防！", [("sga_three_0", 2.06, None)]),
+    "jallen-get-back": ("护筐归我！", [("jallen_block_0", .60, 1.69)]),
+    "durant-clear-ball": ("拉到外线。", [("durant_court_pop", .23, None)]),
+    "lebron-screen-warn": ("掩护！", [("lebron_court_screen", 0, .569)]),
+    "goodwin-box-call": ("我卡好位！", [("goodwin_make_1", 0, .76)]),
 }
 
 
@@ -135,7 +148,7 @@ def build_moments(srcs, voices):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review", type=Path, help="original Gemini audition folder (only needed to reimport sources)")
-    parser.add_argument("--moments-only", action="store_true", help="only regenerate standalone cut and switch calls")
+    parser.add_argument("--moments-only", action="store_true", help="only regenerate standalone court calls")
     args = parser.parse_args()
     manifest = json.loads((VO/"manifest.json").read_bytes())
     srcs = {}

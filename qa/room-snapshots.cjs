@@ -20,6 +20,7 @@ function client(mode, role) {
     ask: () => plain(T3.pickAskFor(game.G)),
     call: () => plain(T3.teamAskFor(game.G, ctx.localSlot)),
     defense: () => plain(T3.defCallFor(game.G, ctx.localSlot)),
+    talk: () => plain(game.t5.courtTalkFor(game.G, ctx.localSlot)),
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
     settle: () => vm.runInContext('applyGuestInterp(1000)', ctx),
     receive: state => { ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
@@ -70,15 +71,20 @@ for (const mode of ['duel', 't3']) {
     assert.deepEqual(guest.ask(), host.G.pickAsk, '持球访客能消费房主的接应提示');
     assert.deepEqual(guest.call(), host.G.teamAsk, '访客快照保留独立的语音事件');
     host.G.time += .13; host.G.ball.state = 'pass'; host.G.ball.holder = -1;
+    const passer = host.G.players[0], listener = host.G.players[2];
+    host.G.ball.lastTouch = passer.id;
+    assert(host.game.t5.courtTalk('passReply', passer, listener));
     guest.receive(host.snapshot()); guest.settle();
     assert.equal(guest.ask(), null, '球传走后访客提示也会消失');
     assert.equal(guest.call(), null, '晚到的语音事件不在下次拿球时补播');
+    assert.deepEqual(guest.talk(), plain(host.G.courtTalk[0]), '访客从球队快照收到独立的回话');
     const [a, , b, h, o] = host.G.players;
     Object.assign(host.G, { off: 1, teamAsk: null, pickAsk: null, defCall: { kind: 'switch', from: a.id, to: b.id, marks: [h.id, o.id], at: host.G.time } });
     Object.assign(host.G.ball, { state: 'held', holder: h.id });
     a.opp = h; b.opp = o;
     guest.receive(host.snapshot()); guest.settle();
     assert.deepEqual(guest.defense(), host.G.defCall, '防守方访客在自己的快照上听到已完成的交接');
+    assert.equal(guest.talk(), null, '旧进攻球权的回话不会混到防守');
     assert.equal(guest.call(), null, '换防不会出现进攻要球图标');
     host.G.off = 0; host.G.defCall = null; guest.receive(host.snapshot()); guest.settle();
     assert.equal(guest.defense(), null);

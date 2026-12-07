@@ -61,6 +61,7 @@
     T.marks = new Map(def.map((p, i) => [p, off[order[i]]]));
     T.defTeam = 1 - G.off;
     G.defCall = null;
+    G.courtTalk = [null, null];
     T.cover = null;
     T.show = null;
     T.screenMarks = new Map();  // 挡拆换防保留到这个球权结束，开球的原始对位仍单独保存
@@ -95,6 +96,11 @@
     if (P && P.h === h && !P.offball && !P.switched && P.planted && (P.phase === 'set' || P.phase === 'roll') &&
         !T.swap && markOf(d) === h) {
       const big = [...T.marks.keys()].find(q => markOf(q) === P.s);
+      if (big && !P.warned && !P.hit && P.phase === 'set' && dist(big, P.planted) < 5 &&
+          dist(d, P.planted) < 2.2 && dist(h, P.planted) < 3.1) {
+        P.warned = true;
+        A.courtTalk('screenWarn', big, d, P.s);
+      }
       const v = Math.hypot(h.vx, h.vy), x = h.x - d.x, y = h.y - d.y;
       const turn = v > 1.2 && (x * h.vx + y * h.vy) / v > 0.4;
       const beaten = P.hit || d.stun > 0.12 || d.screenSlow3 > G.time;
@@ -217,6 +223,7 @@
     clearPick(); clearDishes();
     T.pass = T.passQueue = T.request = T.lastPass = T.missedPass = T.handoff = T.giveGo = T.shootCall = T.dbl = T.manualRoll = T.board = T.cover = T.show = T.orgSee = T.shotBy = null;
     G.teamAsk = G.defCall = G.poss = G.clearOk = G.clearPing = null;
+    G.courtTalk = [null, null];
     if (T.control?.tm === p.tm) takeControl(p);
   }
   function freeThrowEnd(p, winner) {
@@ -284,7 +291,13 @@
     if (T.missedPass && p.tm !== T.missedPass.tm) G.stats[T.missedPass.id].tov++;
     T.missedPass = null;
     T.acquired = G.time; T.pass = null; T.lastPass = null;
-    if (change) { clearPick(); matchups(); T.handoff = T.giveGo = T.shootCall = T.dbl = null; }
+    if (change) {
+      clearPick(); matchups(); T.handoff = T.giveGo = T.shootCall = T.dbl = null;
+      if (wasShot && G.needClear) {
+        const mate = nearest(teams(p.tm).filter(q => q !== p && !q.off && !q.stun), p);
+        if (mate) A.courtTalk('clearBall', mate, p);
+      }
+    }
     if (T.control) {
       if (p.tm === T.control.tm) takeControl(p);
       else if (change) takeControl(nearest(teams(T.control.tm).filter(q => !q.off), p));
@@ -1643,6 +1656,7 @@
     }
     T.pass = { from, to, kind, flash, air, route, x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
+    T.pass.invited = !G.needClear && (A.invitedPass(G.teamAsk, from, to, G.time) || A.invitedPass(G.pickAsk, from, to, G.time));
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
     if (air) A.float(dish.source === 'shot' ? '假投真传' : '突破分球', from, '#9ef0ff', 1.2);
@@ -1662,11 +1676,15 @@
       P.duration = Math.min(P.duration, Math.max(0.2, A.passTime(from, dl, kind) / R.v, Math.sqrt(8 * P.ap / PASS_G)));
     }
     Object.assign(b, { state: 'pass', holder: -1, lastTouch: from.id, wasShot: false, shot: null, trail: null, vx: 0, vy: 0, vz: 0, dead: false });
-    if (!windup) A.sfx('pass');
+    if (!windup) passDeparture(T.pass);
     const ask = G.teamAsk;
     if (ask?.kind === 'call' && ask.from === to.id && ask.to === from.id && G.time - ask.at < 0.32) ask.answered = true;
     T.nextPass = G.time + 0.85; T.request = null; T.lastPass = null;
     return true;
+  }
+  function passDeparture(P) {
+    A.sfx('pass');
+    if (P.invited) P.replied = A.courtTalk('passReply', P.from, P.to);
   }
   const PASS_DRAG = { chest: 0.5, skip: 0.5, bounce: 0.4, lob: 0.25, alley: 0.25 };
   // 3V3 各种传球的定位：平传球速适中、最常用但最容易被断；击地最快但更吃传球准确和徽章（失误更大）；高吊最慢但最难被断；花式见 send
@@ -1719,7 +1737,7 @@
     }
     if (!P.faced) {
       P.faced = true;
-      if (P.windup) A.sfx('pass');   // 收球动作结束，球第一次离手
+      if (P.windup) passDeparture(P);   // 收球动作结束，球第一次离手
       if (!P.flash && !P.air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
       P.t = Math.max(P.t, dt);
     }   // 空中送球由上身转向；普通传球收球后正对队友
@@ -1812,7 +1830,12 @@
     if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
       A.alleyFinish(P, to.passQuality);
     }
-    if (to.hasBall && b.holder === to.id) A.sfx('catch');
+    if (to.hasBall && b.holder === to.id) {
+      A.sfx('catch');
+      if (!P.replied && !G.needClear && kind !== 'alley' && (miss > 0.42 || kind === 'skip' && dist(from, to) > 7)) {
+        A.courtTalk('catchReply', to, from);
+      }
+    }
   }
 
   // 投篮后每队有一个主抢点的人。防守队另派一人卡最可能冲板的对手；

@@ -754,6 +754,7 @@
   const ptIs5 = (p, id) => !!(PH.game && PH.game.ptIs && PH.game.ptIs(p, id));
   function assignMarks() {
     T.defCall = null;
+    G.courtTalk = [null, null];
     const O = offs(), D = defs();
     for (let i = 0; i < 5; i++) { D[i].mark = O[i]; O[i].mark = null; }
     // V4.6 防守大闸：自动去防对方总评最高的人（和原本防他的人互换）
@@ -1159,6 +1160,7 @@
   function releasePass(P) {
     const p = P.from, m = P.to, kind = P.kind, ua = P.ua, kf = P.kf, tx = P.tx, ty = P.ty, d0 = hyp(tx - P.x0, ty - P.y0);
     A5.sfx('pass');
+    if (P.invited) P.replied = A5.courtTalk('passReply', p, m);
     // 预判拦截：路线上最先碰到球的防守人
     // V3.9h 2K 手感：开阔线路的短传几乎不丢；被断主要来自线路上有人且抢断/传球预判高、传得远、盲传（背身/侧身传）、传球属性低
     // 击地传球球在膝盖高度、线路低，防守人够得到的范围和截下概率都打折（同条件被断率不高于普通传球的 1.3 倍）
@@ -1225,6 +1227,7 @@
     const leadEr = Math.min(TV.t5_pass_leadCap, hyp(m.vx || 0, m.vy || 0) * (Tt + windup) * Math.abs(1 - lead));
     T.ps = { from: p, to: m, kind: kind, x0: b.x, y0: b.y, z0: Math.max(0.6, b.z), tx: tx, ty: ty, t: -windup, windup: windup, lead: lead, T: Tt, int: null, bnc: false, inb: T.phase === 'inb', er: er, leadEr: leadEr, v: d0 / Tt, ua: ua, kf: kf,
       ap: kind === 'chest' || kind === 'skip' ? K.ap * Math.max(0.05, 1 - TV.t5_pass_arc * ua) : K.ap, feet: er > 0.3 && kind !== 'lob' && kind !== 'alley' && rnd() < TV.t5_pass_feet };   // V4.2 能力高的球更直、能力低的更飘
+    T.ps.invited = !T.ps.inb && A5.invitedPass(T.teamAsk, p, m, T.time);
     // 出球会结束原挡拆；接球人仍沿这次路线跑时，接续到原跑位窗口结束。
     if (rollingTo(m, p)) { T.ps.contactRun = 'roll'; T.ps.runUntil = T.pick.t0 + ROLL_T; }
     else if (T.pick?.s !== m && m.f5.cut?.until > T.time) { T.ps.contactRun = 'cut'; T.ps.runUntil = m.f5.cut.until; }
@@ -1577,7 +1580,13 @@
       r.f5.csW = false; A5.alleyFinish(P, r.f5.pq);
       if (!r.hasBall) { T.cnt.fumble++; T.cnt.tov++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; }
     }
-    if (r.hasBall && b.holder === r.id) A5.sfx('catch');
+    if (r.hasBall && b.holder === r.id) {
+      A5.sfx('catch');
+      if (!P.replied && !P.inb && P.kind !== 'alley' &&
+          (r.f5.ck.k === 'reach' && catchEr > CATCH_REACH_ERROR || P.kind === 'skip' && P.rec?.d > 7)) {
+        A5.courtTalk('catchReply', r, P.from);
+      }
+    }
     // V3.9c 空切接球：接着往篮下冲 0.7 秒，不马上回传
     if (r.f5.cut && dHoop(r) < 6) { r.f5.atk = T.time + 0.7; r.f5.dec = Math.max(r.f5.dec, T.time + 0.7); r.f5.cut = null; }
     if (T.hum === r.tm) setCtl(r, 'auto');
@@ -1608,9 +1617,24 @@
       flipAll(); T.off = G.off; assignMarks(); defNew(false); T.trans = true; T.transT = T.time; T.cnt.poss++; T.cnt.trans++; T.pick = null; T.dbl = null; T.help = null; T.lastPass = null;
       if (!wasShot) T.cnt.steals += 0;
       if (T.hum === pl.tm) setCtl(pl, 'auto'); else autoDef();
+      transitionTalk(pl);
     } else {
       if (wasShot) T.lastPass = null;
       if (T.hum === pl.tm) setCtl(pl, 'auto');
+    }
+  }
+  function transitionTalk(h) {
+    if (T.hum < 0 || T.phase !== 'live' || h.y > 3) return;
+    const ahead = offs().filter(p => p !== h && !p.off && !p.stun && p.y > h.y + 2.2);
+    const back = defs().filter(d => !d.off && d.y > h.y + 0.75);
+    if (!ahead.length || ahead.length < back.length) return;
+    const runner = ahead.filter(p => openOf(p) > 0.28 && laneRisk(h, p, 'chest') < 0.45)
+      .sort((a, b) => b.y - a.y)[0];
+    if (!runner) return;
+    if (T.hum === G.off) A5.courtTalk('breakRun', runner, h);
+    else {
+      const mate = nearestTo(defs().filter(d => d !== T.ctl && !d.off && !d.stun), 0, HY);
+      if (mate && T.ctl) A5.courtTalk('getBack', mate, T.ctl);
     }
   }
   // V3.9p 助攻判定按 NBA 记录习惯：接球后运球不超过 2 次、没有转入单打（f5.isoT），后场发球后自己推进的不算
@@ -2029,7 +2053,11 @@
       const arrived = hyp(s.x - sx, s.y - sy) < 0.55;
       if (arrived || T.time - P.t0 > 2.6) {
         P.ph = 'set'; P.t0 = T.time;
-        if (arrived) P.setSpot = { x: sx, y: sy, d };
+        if (arrived) {
+          P.setSpot = { x: sx, y: sy, d };
+          const onBall = defs().find(q => q.mark === h && dist(q, s) < 2.2), partner = defs().find(q => q.mark === s);
+          if (onBall && partner && dist(partner, s) < 5 && dist(h, s) < 3.1) A5.courtTalk('screenWarn', partner, onBall, s);
+        }
       }
       return o;
     }

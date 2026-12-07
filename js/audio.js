@@ -443,7 +443,8 @@
   let askBook = null, askLoad = null;
   const lastRequestLine = new Map();
   const pickPlaying = () => !!pickSrc && voCur === pickSrc && performance.now() < voBusy;
-  const PICK_LINES = ['call', 'pickComing', 'screenReady', 'roll', 'pop', 'open', 'corner', 'seal', 'cut', 'switch'];
+  const CHAT_LINES = ['passReply', 'catchReply', 'clearBall', 'breakRun', 'getBack', 'screenWarn', 'boxCall'];
+  const PICK_LINES = ['call', 'pickComing', 'screenReady', 'roll', 'pop', 'open', 'corner', 'seal', 'cut', 'switch', ...CHAT_LINES];
   function requestBook() {
     if (!askLoad) askLoad = voRetry(async () => {
       const r = await fetch('vo/requests/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
@@ -487,7 +488,7 @@
       return [];
     };
     const contextual = [role?.[action], common?.[action]];
-    const shared = first(contextual).length || kind === 'screenReady' || kind === 'switch' ?
+    const shared = first(contextual).length || kind === 'screenReady' || kind === 'switch' || CHAT_LINES.includes(kind) ?
       contextual : [role?.[kind], common?.[kind], common?.call];
     const voice = voM?.[key]?.voice;
     const sameVoice = voice ? first(shared.map(list => list?.filter(id => voIdx[id]?.voice === voice))) : [];
@@ -523,10 +524,15 @@
     const run = kind === 'pop' || kind === 'roll';
     const handoff = same && run && ['pickComing', 'screenReady'].includes(pickSpoken.kind);
     // 刚听到「来挡」就站稳时，等这一句说完；如果已经拆开，新动作会让等待失效。
-    const wait = playing && same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' && pickSpoken.ended;
+    const answering = kind === 'passReply' && ctx?.to != null && ctx.to === pickSpoken?.from &&
+      ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'].includes(pickSpoken.kind);
+    const wait = playing && (same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' ||
+      answering || kind === 'switch' && pickSpoken.kind === 'screenWarn') && pickSpoken.ended;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
-    const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut'].includes(pickSpoken?.kind);
-    if (playing && !wait && !handoff && !manual && !screen) return false;
+    const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut', 'catchReply'].includes(pickSpoken?.kind);
+    const urgent = ['screenWarn', 'getBack', 'clearBall', 'boxCall', 'switch'].includes(kind) &&
+      ['catchReply', 'passReply', 'breakRun'].includes(pickSpoken?.kind);
+    if (playing && !wait && !handoff && !manual && !screen && !urgent) return false;
     const req = ++pickReq;
     const here = () => req === pickReq && callOn && sfxOn && voOn && MIX.vo > 0 && MIX.master > 0 &&
       !pauseOn && !(voLocked && performance.now() < voBusy) && stillValid();
@@ -544,7 +550,7 @@
         };
       });
       src.start();
-      pickSpoken = { key, kind, ended };
+      pickSpoken = { key, kind, ended, from: ctx?.from };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = false; voBusy = performance.now() + buf.duration * 1000;
       sfxDuckTo(0.65, 0, buf.duration);

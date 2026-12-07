@@ -6,10 +6,11 @@ const file = f => fs.readFileSync(path.join(__dirname, '..', f)), manifest = JSO
 const V = manifest.voices, neutral = V.gobert.pick.lines.roll, star = V.curry.court;
 const release = JSON.parse(file('vo/requests/catalog.json')), sig = release.stars.curry.call[0], alt = release.clips[sig];
 const sw = release.stars.bam.switch[0], switchLine = release.clips[sw];
+const reply = release.shared.passReply[0], replyLine = release.clips[reply];
 const book = {
-  clips: { [sig]: alt, [sw]: switchLine },
+  clips: { [sig]: alt, [sw]: switchLine, [reply]: replyLine },
   stars: { curry: { call: [sig], corner: [star.lines.corner.f] }, bam: { switch: [sw] } },
-  shared: { call: [neutral.f], open: [V.durant.court.lines.open.f], roll: [neutral.f], screenReady: [V.durant.court.lines.screen.f] }
+  shared: { call: [neutral.f], open: [V.durant.court.lines.open.f], roll: [neutral.f], screenReady: [V.durant.court.lines.screen.f], passReply: [reply] }
 };
 const bytes = (pack, row) => file('vo/' + pack.s).subarray(row.o * 120, (row.o + row.n) * 120);
 let at = 10;
@@ -86,7 +87,16 @@ async function expectLine(pack, row, msg) {
     assert(G.teamAsk.answered); assert.equal(T3.teamAskFor(G, s.id), null, '已经出球，画面提示收起');
     assert.equal(T3.teamAskFor(G, s.id, true), G.teamAsk, '同一拍电脑真的传球，仍保留起声机会');
     assert.equal(T3.teamAskFor({ ...G, time: G.time + 0.4 }, s.id, true), null);
-    await expectLine(star, star.lines.corner, '真人库里要球获应答时仍听到对应位置的专属录音'); last().onended();
+    await expectLine(star, star.lines.corner, '真人库里要球获应答时仍听到对应位置的专属录音');
+    const askVoice = last(), before = played.length;
+    assert.equal(G.courtTalk[0], null, '收球时没有答话');
+    for (let i = 0; i < 20 && !G.courtTalk[0]; i++) tick();
+    assert.equal(A.courtTalkFor(G, s.id)?.kind, 'passReply', '真正传给刚开口的球员才答话');
+    assert.equal(A.courtTalkFor(G, 3), null);
+    frame(); await flush(); assert.equal(played.length, before); assert(!askVoice.stopped, '回应等要球者说完');
+    askVoice.onended();
+    await expectLine(replyLine, replyLine, '传球人用真实短音频接话');
+    last().onended();
   }
   {
     const { s, weak } = scene(-1); ctx.localSlot = 0;
