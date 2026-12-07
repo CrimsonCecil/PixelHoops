@@ -46,7 +46,7 @@ if (typeof require === 'function' && require.main === module) {
     const shots = [];
     for (const mirror of [1,-1]) {
       const {p,d,G,tick,spin,takeoff} = stage(PH,key,{angle:28*mirror,hand:mirror});
-      const a = spin(-45*mirror); assert.equal(a.kind,'spin'); assert.equal(a.spin,style); assert.equal(p.hand,-mirror);
+      const a = spin(-45*mirror); assert.equal(a.kind,'spin'); assert.equal(a.spin,style); assert.equal(p.hand,mirror,'起转时球还在原手');assert.equal(a.h1,-mirror);
       assert.ok(Math.abs(a.dx+Math.SQRT1_2*mirror)<1e-8 && Math.abs(a.dy-Math.SQRT1_2)<1e-8); assert.equal(gm.spinRead(p),''); assert.equal(gm.spinCue(p),null,'比赛中不出训练提示');
       // 第一帧判完动作后移走防守人，只测步法，不把身体碰撞误记作转身脚滑。
       d.x = 6; d.y = 12;
@@ -72,6 +72,7 @@ if (typeof require === 'function' && require.main === module) {
         }
         tick(false);
       }
+      assert.equal(p.hand,-mirror,'绕行结束后接到出口侧的手');
       assert.ok(held<220 && held>10 && !p.pose.spinW, '动作结束清除支撑脚');
       assert.ok(wrap>.12 && Math.abs((p.x-takeoff[0])*a.dy-(p.y-takeoff[1])*a.dx)<.015 && p.y>5.9, '保留弧线，落点沿第二拨');
       assert.ok(a.spin ? footFrames>=5 && slip<.085 : !footFrames, '轴脚稳定：'+key+' '+slip);
@@ -86,7 +87,7 @@ if (typeof require === 'function' && require.main === module) {
   assert.ok(result.luka.yaw69-result.luka.yaw36>1.8,'停顿后确实加速转过来');
   for(const [key,opts,want] of [
     ['kyrie',{gap:1,angle:0},'prep'],['kyrie',{gap:4},'prep'],['shaq',{gap:1,angle:155},'prep'],
-    ['kyrie',{gap:2.3,stick:48},'btbx'],['kobe',{gap:2.3,stick:48},'spin']]) {
+    ['kyrie',{gap:2.3,stick:48,hand:-1},'btbx'],['kobe',{gap:2.3,stick:48,hand:-1},'spin']]) {
     const {p,start,tick}=stage(PH,key,{...opts,train:true});
     assert.equal(gm.spinCue(p),null,'静止时不因有人贴近就画出口');const a=start();assert.equal(a.mv||a.kind,want);
     if(want==='prep'){assert.match(gm.spinRead(p),/撤脚犹豫/);tick(false);assert.equal(gm.spinCue(p).choices.length,2);}
@@ -95,7 +96,7 @@ if (typeof require === 'function' && require.main === module) {
   }
   PH.TUNE.set('l1_spinNear',.8);
   for(const gap of [.95,3.5]){const s=stage(PH,'joe',{gap,train:true});Object.assign(s.p.r,{hnd:.35,str:.55});assert.equal(s.spin(-45).kind,'spin');}
-  assert.match(gm.spinHelp(),/回中/);assert.match(gm.moveSet({r:gm.ARCH.kobe,arch:gm.ARCH.kobe}).pk.spin,/直接斜前/);
+  assert.match(gm.spinHelp(),/回中/);assert.match(gm.moveSet({r:gm.ARCH.kobe,arch:gm.ARCH.kobe}).pk.spin,/非持球手斜前/);
   const interrupted=stage(PH,'kyrie',{gap:1}), cut=interrupted.spin(45);
   while (cut.t/cut.T<.12) interrupted.tick(false);
   PH.T3.tick(1/60,{0:{...gm.t5.zeroInp(),a1:true}});

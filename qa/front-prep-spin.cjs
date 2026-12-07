@@ -42,11 +42,11 @@ for(const type of ['expired','sweep','possession','shot']){
  if(type==='sweep'){tickN(s,13,true,0);tickN(s,5,true,62);s.tick(false);tickN(s,25);assert.notEqual(p.lastMove,'spin');continue;}
  if(type==='possession'){p.hasBall=false;b.holder=-1;b.state='loose';s.tick(false);p.hasBall=true;b.holder=p.id;b.state='held';p.gather=false;p.action=null;p.cd=0;}
  if(type==='shot'){s.tick(false,0,{a1:true});assert.equal(p.action?.type,'shot');s.tick(false);flick(s,45);tickN(s,45);assert.notEqual(p.lastMove,'spin','收球投篮后不保留试探资格');continue;}
- flick(s,45);until(s,()=>p.action?.mv==='btbx'||p.lastMv==='btbx',type);
+ flick(s,-45);until(s,()=>p.action?.mv==='btbx'||p.lastMv==='btbx',type);
 }
 // 空场裸斜前各打各的招牌，站位不能改写。
 for(const [k,id] of [['kobe','spin'],['curry','btbx'],['lebron','shoulder'],['luka','inout']]){
- const s=stage(PH,k,{gap:3,stick:45});const a=s.start();assert.equal(a.mv||a.kind,id);
+ const s=stage(PH,k,{gap:3,stick:45,hand:k==='kobe'||k==='curry'?-1:1});const a=s.start();assert.equal(a.mv||a.kind,id);
 }
 // 篮下处理快拨／长推时，仍看按下那一刻的跑速；快拨跑起来出转身，不误上篮。
 for(const pre of [1,4,7])for(const tm of [0,1]){
