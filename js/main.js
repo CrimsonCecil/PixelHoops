@@ -3232,18 +3232,28 @@
   }
   let heardTeam = '';
   function playTeamAsk() {
-    if (screen !== 'play' || G.mode !== 't3' || G.phase === 'check' || G.intro) { heardTeam = ''; return; }
-    if (paused) return;
-    const ask = PH.T3.teamAskFor(G, localSlot);
+    const five = screen === 'play5' && G.mode === 't5';
+    if (!five && (screen !== 'play' || G.mode !== 't3') || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on) { heardTeam = ''; return; }
+    const current = () => five ? PH.T5.teamAskFor() : PH.T3.teamAskFor(G, localSlot, true);
+    const ask = current();
     if (!ask) return;
-    const id = ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
+    const id = G.mode + ':' + ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
     if (id === heardTeam) return;
     heardTeam = id;
+    if (paused) return;
     const valid = () => {
-      const c = !paused && screen === 'play' && PH.T3.teamAskFor(G, localSlot);
+      const c = !paused && !PH.tapeView?.open && !G.replay && !G.intro &&
+        (five ? screen === 'play5' && !PH.render5?.rpl?.on : screen === 'play' && G.mode === 't3') && current();
       return c?.at === ask.at && c.from === ask.from && c.to === ask.to && c.kind === ask.kind;
     };
-    if (!PH.audio.pickVoice(G.players[ask.from].arch.key, ask.kind, valid)) PH.audio.play('call');
+    const p = G.players[ask.from];
+    if (!p) return;
+    const d = PH.game.distHoop(p), three = PH.game.isThree(p.x, p.y) && d < 9.5;
+    const open = G.players.every(q => q.off || q.tm === p.tm || Math.hypot(p.x - q.x, p.y - q.y) >= 1.8);
+    const x = Math.abs(p.x), elbow = x >= 1.4 && x <= 3.5 && p.y >= 6.8 && p.y <= 8.4;
+    const spot = three ? (p.y >= 11.01 ? 'corner' : 'arc') : elbow ? 'elbow' :
+      x <= 2.7 && p.y >= 5.6 && p.y <= 8.4 ? 'high' : d < 3.2 && open ? 'seal' : null;
+    PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot });
   }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);

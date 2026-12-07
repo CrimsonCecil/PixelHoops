@@ -141,9 +141,10 @@ for (const [btn, name] of [[1,'B 击地'],[0,'A 胸前']]) {
   assert.equal(f.dest()?.id, f.n.id, name + '：转杆还在继续时应传给后续明确指向的右侧队友');
   const pass = f.G.tape.passes[0];
   assert.equal(pass.kind, btn === 1 ? 'bounce' : 'chest', '瞄准期间不改变传球类型');
-  assert(pass.t - pass.requested <= .068, name + '：选人最多额外等四个逻辑帧');
-  assert.equal(f.G.tape.inputs[pass.input].buttons, btn === 1 ? 'B' : 'A', '录像仍能找到最初按键');
-  assert(f.G.tape.inputs[pass.aimInput].left[0] >= 0, '录像可单独追溯最后用来锁人的摇杆方向');
+  assert(pass.t - pass.requested <= .034, name + '：选人最多额外等两个逻辑帧');
+  const pressed = f.G.tape.inputs[pass.input], aimed = f.G.tape.inputs[pass.aimInput];
+  assert.equal(pressed.buttons, btn === 1 ? 'B' : 'A', '录像仍能找到最初按键');
+  assert(aimed?.t > pressed.t && aimed.left[0] > pressed.left[0], '录像可单独追溯锁人时继续向右转的摇杆');
 }
 {
   const f = replayAim();
@@ -153,6 +154,13 @@ for (const [btn, name] of [[1,'B 击地'],[0,'A 胸前']]) {
   assert.equal(f.dest()?.id, f.m.id, '方向未在转动时，即使斜推也应立即传给原本指向的左侧队友');
   f.point(1,1); f.tick();
   assert.equal(f.dest()?.id, f.m.id, '稳定方向传出后，改推摇杆不能反悔');
+}
+{
+  const f = replayAim();
+  leadIn(f);
+  f.point(-.763,.794); f.fire(true,1); f.tick();
+  f.point(-.288,1); f.tick(); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '方向在分界附近停住时，按实际角度选人，不沿旧转向猜测');
 }
 {
   const f = replayAim();
@@ -173,7 +181,7 @@ for (const [btn, name] of [[1,'B 击地'],[0,'A 胸前']]) {
 {
   const f = replayAim();
   leadIn(f);
-  f.T.clock = true; f.G.shotClock = .05;
+  f.T.clock = true; f.G.shotClock = .03;
   f.point(-.763,.794); f.fire(true,1); f.tick();
   assert.equal(f.dest()?.id, f.m.id, '进攻表来不及等待时，立即传给按下时选定的队友');
 }

@@ -1,0 +1,528 @@
+{
+  "clips": {
+    "pg_open.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 0,
+      "n": 62,
+      "t": "我这儿空，传。",
+      "voice": "umbriel"
+    },
+    "pg_seal.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 62,
+      "n": 53,
+      "t": "我在篮下，传。",
+      "voice": "umbriel"
+    },
+    "pg_roll.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 115,
+      "n": 43,
+      "t": "看我顺下！",
+      "voice": "umbriel"
+    },
+    "pg_cut.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 158,
+      "n": 61,
+      "t": "我切到篮下。",
+      "voice": "umbriel"
+    },
+    "nash_open.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 219,
+      "n": 60,
+      "t": "我这儿空，传吧！",
+      "voice": "orus"
+    },
+    "nash_pop.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 279,
+      "n": 60,
+      "t": "外线，我在！",
+      "voice": "orus"
+    },
+    "q_kyrie.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 339,
+      "n": 37,
+      "t": "球给我吧！",
+      "voice": "umbriel"
+    },
+    "q_mcd.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 376,
+      "n": 45,
+      "t": "球先交给我！",
+      "voice": "achird"
+    },
+    "q_first.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 421,
+      "n": 64,
+      "t": "先找我准没错！",
+      "voice": "umbriel"
+    },
+    "q_tmac.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 485,
+      "n": 32,
+      "t": "这球我来。",
+      "voice": "charon"
+    },
+    "q_curry.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 517,
+      "n": 59,
+      "t": "我手感开了，传！",
+      "voice": "puck"
+    },
+    "q_james.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 576,
+      "n": 42,
+      "t": "先看看我！",
+      "voice": "alnilam"
+    },
+    "q_flight.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 618,
+      "n": 57,
+      "t": "给我，老詹起飞！",
+      "voice": "alnilam"
+    },
+    "q_pg.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 675,
+      "n": 59,
+      "t": "播客开麦，传！",
+      "voice": "umbriel"
+    },
+    "q_joker.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 734,
+      "n": 70,
+      "t": "找我，我顺手传。",
+      "voice": "zubenelgenubi"
+    },
+    "q_rip.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 804,
+      "n": 43,
+      "t": "接球就投！",
+      "voice": "iapetus"
+    },
+    "q_nash.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 847,
+      "n": 66,
+      "t": "抬头看看，传吧！",
+      "voice": "orus"
+    },
+    "q_kd.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 913,
+      "n": 21,
+      "t": "球来。",
+      "voice": "umbriel"
+    },
+    "q_butler.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 934,
+      "n": 49,
+      "t": "球先给我。",
+      "voice": "alnilam"
+    },
+    "q_coffee.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 983,
+      "n": 128,
+      "t": "球先给我，咖啡香闻到了？",
+      "voice": "alnilam"
+    },
+    "q_process.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1111,
+      "n": 87,
+      "t": "相信过程，交给我！",
+      "voice": "algenib"
+    },
+    "q_giveme.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1198,
+      "n": 29,
+      "t": "交给我！",
+      "voice": "algenib"
+    },
+    "q_boozer.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1227,
+      "n": 30,
+      "t": "我在这儿！",
+      "voice": "fenrir"
+    },
+    "q_dosunmu.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1257,
+      "n": 22,
+      "t": "球给我！",
+      "voice": "puck"
+    },
+    "q_laravia.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1279,
+      "n": 25,
+      "t": "球给我！",
+      "voice": "sadaltager"
+    },
+    "q_clowney.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1304,
+      "n": 24,
+      "t": "球给我！",
+      "voice": "sadachbia"
+    },
+    "q_dqueen.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1328,
+      "n": 25,
+      "t": "球给我！",
+      "voice": "rasalgethi"
+    },
+    "q_julianc.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1353,
+      "n": 29,
+      "t": "球给我！",
+      "voice": "iapetus"
+    },
+    "q_kyshawn.mp3": {
+      "s": "requests/calls-62324c98144d49d6.mp3",
+      "o": 1382,
+      "n": 46,
+      "t": "球先给我！",
+      "voice": "algieba"
+    }
+  },
+  "shared": {
+    "call": [
+      "q_kyrie.mp3",
+      "q_mcd.mp3",
+      "q_first.mp3",
+      "q_tmac.mp3",
+      "gobert_pick_roll.mp3",
+      "q_butler.mp3",
+      "q_boozer.mp3",
+      "q_dosunmu.mp3",
+      "q_laravia.mp3",
+      "q_clowney.mp3",
+      "q_dqueen.mp3",
+      "q_julianc.mp3",
+      "q_kyshawn.mp3",
+      "q_giveme.mp3",
+      "q_nash.mp3"
+    ],
+    "open": [
+      "nash_open.mp3",
+      "curry_court_open.mp3",
+      "durant_court_open.mp3"
+    ],
+    "seal": [
+      "rodman_court_seal.mp3",
+      "durant_court_seal.mp3",
+      "lebron_court_seal.mp3"
+    ],
+    "corner": [
+      "durant_court_corner.mp3",
+      "curry_court_corner.mp3"
+    ],
+    "roll": [
+      "lebron_court_roll.mp3",
+      "pg_roll.mp3",
+      "rodman_court_roll.mp3"
+    ],
+    "pop": [
+      "nash_pop.mp3",
+      "durant_court_pop.mp3",
+      "curry_court_pop.mp3"
+    ],
+    "pickComing": [
+      "durant_court_pickComing.mp3",
+      "curry_court_pickComing.mp3"
+    ],
+    "cut": [
+      "pg_cut.mp3",
+      "reaves_court_cut.mp3"
+    ]
+  },
+  "roles": {
+    "shooter": {
+      "call": [
+        "q_kyrie.mp3",
+        "q_tmac.mp3"
+      ],
+      "open": [
+        "curry_court_open.mp3",
+        "nash_open.mp3"
+      ]
+    },
+    "big": {
+      "call": [
+        "gobert_pick_roll.mp3",
+        "q_mcd.mp3"
+      ],
+      "seal": [
+        "rodman_court_seal.mp3",
+        "lebron_court_seal.mp3"
+      ]
+    },
+    "creator": {
+      "call": [
+        "q_first.mp3",
+        "q_mcd.mp3"
+      ],
+      "open": [
+        "nash_open.mp3",
+        "durant_court_open.mp3"
+      ]
+    },
+    "runner": {
+      "call": [
+        "q_mcd.mp3",
+        "q_kyrie.mp3"
+      ],
+      "roll": [
+        "rodman_court_roll.mp3",
+        "pg_roll.mp3"
+      ]
+    }
+  },
+  "stars": {
+    "curry": {
+      "call": [
+        "q_curry.mp3"
+      ],
+      "open": [
+        "q_curry.mp3",
+        "curry_court_open.mp3"
+      ],
+      "arc": [
+        "q_curry.mp3",
+        "curry_court_open.mp3"
+      ],
+      "corner": [
+        "curry_court_corner.mp3",
+        "q_curry.mp3"
+      ]
+    },
+    "lebron": {
+      "call": [
+        "q_james.mp3"
+      ],
+      "open": [
+        "q_james.mp3",
+        "lebron_court_open.mp3"
+      ],
+      "roll": [
+        "q_flight.mp3",
+        "lebron_court_roll.mp3"
+      ],
+      "cut": [
+        "q_flight.mp3",
+        "lebron_court_cut.mp3"
+      ]
+    },
+    "pgeorge": {
+      "call": [
+        "q_pg.mp3"
+      ],
+      "open": [
+        "q_pg.mp3",
+        "pg_open.mp3"
+      ],
+      "arc": [
+        "q_pg.mp3",
+        "pg_open.mp3"
+      ],
+      "seal": [
+        "pg_seal.mp3"
+      ],
+      "roll": [
+        "pg_roll.mp3"
+      ],
+      "cut": [
+        "pg_cut.mp3"
+      ]
+    },
+    "jokic": {
+      "call": [
+        "q_joker.mp3"
+      ],
+      "open": [
+        "q_joker.mp3"
+      ],
+      "high": [
+        "q_joker.mp3"
+      ],
+      "elbow": [
+        "q_joker.mp3"
+      ]
+    },
+    "rip": {
+      "call": [
+        "q_rip.mp3"
+      ],
+      "open": [
+        "rip_dom_1.mp3",
+        "q_rip.mp3"
+      ],
+      "elbow": [
+        "rip_taunt_1.mp3",
+        "q_rip.mp3"
+      ],
+      "arc": [
+        "rip_dom_1.mp3",
+        "q_rip.mp3"
+      ]
+    },
+    "nash": {
+      "call": [
+        "q_nash.mp3"
+      ],
+      "open": [
+        "q_nash.mp3",
+        "nash_open.mp3"
+      ],
+      "pop": [
+        "nash_pop.mp3"
+      ]
+    },
+    "shaq": {
+      "seal": [
+        "shaq_make_0.mp3"
+      ]
+    },
+    "tmac": {
+      "call": [
+        "tmac_dom_1.mp3",
+        "q_tmac.mp3"
+      ],
+      "open": [
+        "tmac_taunt_0.mp3",
+        "tmac_dom_1.mp3"
+      ]
+    },
+    "rallen": {
+      "corner": [
+        "rallen_intro_0.mp3",
+        "rallen_three_1.mp3"
+      ],
+      "arc": [
+        "rallen_taunt_1.mp3",
+        "rallen_three_1.mp3"
+      ]
+    },
+    "durant": {
+      "call": [
+        "q_kd.mp3"
+      ],
+      "open": [
+        "durant_court_open.mp3",
+        "q_kd.mp3"
+      ]
+    },
+    "rodman": {
+      "seal": [
+        "rodman_court_seal.mp3"
+      ],
+      "roll": [
+        "rodman_court_roll.mp3"
+      ]
+    },
+    "gobert": {
+      "call": [
+        "gobert_pick_roll.mp3"
+      ],
+      "seal": [
+        "gobert_pick_roll.mp3"
+      ],
+      "roll": [
+        "gobert_pick_roll.mp3"
+      ]
+    },
+    "kyrie": {
+      "call": [
+        "q_kyrie.mp3"
+      ]
+    },
+    "mcdaniels": {
+      "call": [
+        "q_mcd.mp3"
+      ]
+    },
+    "delarrea": {
+      "call": [
+        "q_first.mp3"
+      ]
+    },
+    "embiid": {
+      "call": [
+        "q_process.mp3",
+        "q_giveme.mp3"
+      ],
+      "open": [
+        "q_process.mp3"
+      ]
+    },
+    "butler": {
+      "call": [
+        "q_coffee.mp3",
+        "q_butler.mp3"
+      ],
+      "open": [
+        "q_coffee.mp3",
+        "q_butler.mp3"
+      ]
+    },
+    "boozer": {
+      "call": [
+        "q_boozer.mp3"
+      ]
+    },
+    "dosunmu": {
+      "call": [
+        "q_dosunmu.mp3"
+      ]
+    },
+    "laravia": {
+      "call": [
+        "q_laravia.mp3"
+      ]
+    },
+    "clowney": {
+      "call": [
+        "q_clowney.mp3"
+      ]
+    },
+    "dqueen": {
+      "call": [
+        "q_dqueen.mp3"
+      ]
+    },
+    "julianc": {
+      "call": [
+        "q_julianc.mp3"
+      ]
+    },
+    "kyshawn": {
+      "call": [
+        "q_kyshawn.mp3"
+      ]
+    },
+    "bwallace": {
+      "open": [
+        "bwallace_three_0.mp3"
+      ]
+    }
+  }
+}

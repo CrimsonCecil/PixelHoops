@@ -9923,7 +9923,7 @@
   PH.TUNE?.reg(PASS_AIM.map(d => ({ ...d, g: 'rules', cat: 'pass', sub: '传球', gm: 'both', wide: false })));
   const aimValue = i => PH.TUNE?.get(PASS_AIM[i].k) ?? PASS_AIM[i].v;
   const directedPass = (x, y) => Math.hypot(x, y) > aimValue(0);
-  function choosePass(p, mates, x = 0, y = 0, vector) {
+  function choosePass(p, mates, x = 0, y = 0, vector, turn = 0) {
     if (!directedPass(x, y)) return null;   // null 表示回中；有方向但没人的结果另算
     const angle = (a, b) => Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
     const candidates = [];
@@ -9935,8 +9935,13 @@
       candidates.push({ p: q, v, d, off: angle({ x, y }, v) });
     }
     candidates.sort((a, b) => a.off - b.off || a.d - b.d || a.p.id - b.p.id);
-    const best = candidates[0];
+    let best = candidates[0];
     if (!best) return { p: null };
+    // 转杆确认结束时，只在两个合法方向很接近时，按仍在转的一侧打破平手。
+    if (turn && best.off > Math.abs(turn)) {
+      const side = q => (x * q.v.y - y * q.v.x) * turn;
+      if (side(best) < 0) best = candidates.find(q => side(q) > 0 && q.off - best.off <= Math.abs(turn)) || best;
+    }
     // 夹角小、且离摇杆所指不偏太多，才是可以用短按 / 长按区分的同一方向。
     if (best.off <= Math.PI / 4) {
       const lane = aimValue(1) * Math.PI / 180;
