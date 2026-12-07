@@ -79,7 +79,8 @@
   }
   function pass(G, from, to, kind, via, command) {
     if (recording(G)) G.tape.passes.push({ t: r3(G.time), f: G.tape.frames.length, from: from.id, to: to.id,
-      kind, via, requested: r3(command.at), input: command.input ?? null });
+      kind, via, requested: r3(command.at), input: command.input ?? null,
+      ...(command.aimInput != null && command.aimInput !== command.input ? { aimInput: command.aimInput } : {}) });
   }
   function record(G, frame, state) {
     const tape = G.tape;

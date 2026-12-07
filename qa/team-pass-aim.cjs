@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const dt = 1 / 60;
+const cfg = process.argv[2] && JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
 const scripts = ['tune', 'tape', 'render', 'input', 'roster', 'measurements', 'r2k', 'r5', 'game', 'b5', 'team5', 'team3'].map(name =>
   new vm.Script(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), { filename: name + '.js' }));
 const rooms = fs.readFileSync(path.join(__dirname, '../js/rooms.js'), 'utf8');
@@ -13,6 +14,7 @@ function setup(five, mates, { own = [0, 5], view = null, cam = '2k', side = 0, f
   ctx.window = ctx;
   for (const s of scripts) s.runInContext(ctx);
   const { game, input, T3, T5 } = ctx.PH, G = game.G, T = five ? T5.T : T3.T;
+  if (cfg) ctx.PH.TUNE.load(cfg);
   const clean = vm.runInContext(cleanSource, ctx);
   game.seed(13);
   if (five) T5.start({ home: 'BOS', away: 'GSW', human: side });
@@ -72,8 +74,9 @@ for (const five of [false, true]) {
   {
     const f = setup(five, stacked);
     f.point(0,1); f.fire(true); f.tick(); f.point(-1,0);
-    for (let i = 0; i < 9; i++) { f.tick(); assert(!f.dest(), label + '：长按还没到门槛'); }
-    assert.equal(f.untilPass(3)?.id, f.n.id, label + '：不松手也会传给按下时锁定的远人');
+    const holdTicks = Math.ceil(f.tune.get('passAimHold') / dt - 1e-8);
+    for (let i = 0; i < holdTicks - 1; i++) { f.tick(); assert(!f.dest(), label + '：长按还没到门槛'); }
+    assert.equal(f.untilPass(2)?.id, f.n.id, label + '：不松手也会传给按下时锁定的远人');
     if (!five) assert.equal(f.T.giveGo, null, '同向长按已用于选远人，不再触发传切');
   }
   {
@@ -123,3 +126,55 @@ for (const side of [0,1]) {
   assert.equal(f.dest()?.id, f.m.id, '机位翻转后一帧，选人和实际显示的球场方向仍一致');
 }
 console.log('PASS: 客机透视、5V5 方向优先于空位、转播镜头两侧逻辑翻转。');
+
+// 录像「3V3 希罗等 12-07 11:55」最后一传：B 按下时左摇杆尚在从左往上扫。
+// 用按键当刻的站位、镜头透视以及前后逻辑帧实际采样的手柄轴复现。
+const replayAim = () => setup(false, [[-2.039,8.566],[1.841,9.265]], { own: [0.769,5.763], view: [-0.0303,0.5215] });
+const leadIn = f => {
+  for (const [x,y] of [[-1,.040],[-1,.337],[-.951,.660],[-.879,.704],[-.849,.727]]) { f.point(x,y); f.tick(); }
+};
+for (const [btn, name] of [[1,'B 击地'],[0,'A 胸前']]) {
+  const f = replayAim();
+  leadIn(f);
+  f.point(-.763,.794); f.fire(true,btn); f.tick();
+  for (const [x,y] of [[-.561,.820],[-.288,1],[.018,1],[.046,1]]) { f.point(x,y); f.tick(); }
+  assert.equal(f.dest()?.id, f.n.id, name + '：转杆还在继续时应传给后续明确指向的右侧队友');
+  const pass = f.G.tape.passes[0];
+  assert.equal(pass.kind, btn === 1 ? 'bounce' : 'chest', '瞄准期间不改变传球类型');
+  assert(pass.t - pass.requested <= .068, name + '：选人最多额外等四个逻辑帧');
+  assert.equal(f.G.tape.inputs[pass.input].buttons, btn === 1 ? 'B' : 'A', '录像仍能找到最初按键');
+  assert(f.G.tape.inputs[pass.aimInput].left[0] >= 0, '录像可单独追溯最后用来锁人的摇杆方向');
+}
+{
+  const f = replayAim();
+  f.point(-.763,.794);
+  for (let i=0; i<5; i++) f.tick();
+  f.fire(true,1); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '方向未在转动时，即使斜推也应立即传给原本指向的左侧队友');
+  f.point(1,1); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '稳定方向传出后，改推摇杆不能反悔');
+}
+{
+  const f = replayAim();
+  leadIn(f);
+  f.point(-.763,.794); f.fire(true,1); f.tick();
+  f.point(0,1); f.fire(false,1); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '极短点按：松开时停止读方向，保留按住期间最后一次明确选择');
+}
+{
+  const f = replayAim();
+  leadIn(f);
+  f.point(-.763,.794); f.fire(true,1); f.tick();
+  f.p.hasBall = false; Object.assign(f.G.ball, { state: 'loose', holder: -1, x: 6, y: -2, noPick: 1 });
+  f.tick(); f.p.hasBall = true; f.secure();
+  f.point(0,1); f.fire(false,1);
+  assert.equal(f.untilPass()?.id, undefined, '瞄准缓冲期间丢球，不到下一次持球补传');
+}
+{
+  const f = replayAim();
+  leadIn(f);
+  f.T.clock = true; f.G.shotClock = .05;
+  f.point(-.763,.794); f.fire(true,1); f.tick();
+  assert.equal(f.dest()?.id, f.m.id, '进攻表来不及等待时，立即传给按下时选定的队友');
+}
+console.log('PASS: 复现录像快扫错传；稳定推杆、短按、丢球和压哨。');
