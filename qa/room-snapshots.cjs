@@ -19,6 +19,7 @@ function client(mode, role) {
     game, T3, G: game.G,
     ask: () => plain(T3.pickAskFor(game.G)),
     call: () => plain(T3.teamAskFor(game.G, ctx.localSlot)),
+    defense: () => plain(T3.defCallFor(game.G, ctx.localSlot)),
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
     settle: () => vm.runInContext('applyGuestInterp(1000)', ctx),
     receive: state => { ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
@@ -72,6 +73,15 @@ for (const mode of ['duel', 't3']) {
     guest.receive(host.snapshot()); guest.settle();
     assert.equal(guest.ask(), null, '球传走后访客提示也会消失');
     assert.equal(guest.call(), null, '晚到的语音事件不在下次拿球时补播');
+    const [a, , b, h, o] = host.G.players;
+    Object.assign(host.G, { off: 1, teamAsk: null, pickAsk: null, defCall: { kind: 'switch', from: a.id, to: b.id, marks: [h.id, o.id], at: host.G.time } });
+    Object.assign(host.G.ball, { state: 'held', holder: h.id });
+    a.opp = h; b.opp = o;
+    guest.receive(host.snapshot()); guest.settle();
+    assert.deepEqual(guest.defense(), host.G.defCall, '防守方访客在自己的快照上听到已完成的交接');
+    assert.equal(guest.call(), null, '换防不会出现进攻要球图标');
+    host.G.off = 0; host.G.defCall = null; guest.receive(host.snapshot()); guest.settle();
+    assert.equal(guest.defense(), null);
   }
   guest.receive(null); guest.receive({ players: [] });
   host.G.hzV = { z: host.game.HZ[0], l: 1, get cells() { throw Error('geometry traversed'); } };

@@ -2161,7 +2161,8 @@
     const px = (col, grow) => { ctx.fillStyle = col; CALL_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (grow ? row[i] !== '.' : row[i] === (col === '#ff8a3c' ? '+' : '#')) ctx.fillRect(cx + i - grow, y + j - grow, 1 + 2 * grow, 1 + 2 * grow); }); };
     px('#15101f', 1); px('#f4f1e8', 0); px('#ff8a3c', 0);
     if (pick) {
-      const text = pick === 'pickComing' ? '来挡' : (pick === 'pop' ? '外弹' : '顺下') + (ready ? '要球' : '');
+      const text = pick === 'pickComing' ? '来挡' : pick === 'screenReady' ? '挡好了' :
+        (pick === 'pop' ? '外弹' : '顺下') + (ready ? '要球' : '');
       ctx.save(); ctx.font = "12px 'Fusion Pixel 12px Proportional SC', monospace";
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.lineWidth = 3; ctx.lineJoin = 'round';
       const x = Math.max(25, Math.min(W - 25, Math.round(hp.x))), top = Math.max(15, y - 2);
@@ -2859,7 +2860,7 @@
       const ready = PH.T3?.pickAskFor(G);
       const local = G.players.find(p => p.ring && !p.off);
       const call = local && PH.T3?.teamAskFor?.(G, local.id);
-      const move = call && (call.kind === 'pickComing' || call.kind === 'roll' || call.kind === 'pop') ? call : null;
+      const move = call && ['pickComing', 'screenReady', 'roll', 'pop'].includes(call.kind) ? call : null;
       for (const p of G.players) {
         if (!heads[p.id] || p.off || p.hasBall) continue;
         const open = ready?.from === p.id, action = open ? ready.kind : move?.from === p.id && move.kind;

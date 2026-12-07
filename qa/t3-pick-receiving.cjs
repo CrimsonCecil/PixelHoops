@@ -43,12 +43,40 @@ function setup(key, spots, called = false) {
 {
   const { h, s, tick, until } = setup('durant', clear);
   Object.assign(G.players[0], { x: h.x, y: h.y + 1.8 });
-  Object.assign(s, { x: h.x + .75, y: h.y + 1.8, screen3: false });
+  Object.assign(s, { x: h.x + 1.9, y: h.y + 1.8, screen3: false });
   T3.T.pick = null; tick({ k3: { LB: true } });
   assert.equal(T3.T.pick?.s, s, '单点 LB 确实叫到最近的掩护人');
   assert.equal(T3.teamAskFor(G, h.id)?.kind, 'pickComing', '掩护人一开始移动就报，不用等空位');
+  assert(until(() => T3.T.pick?.phase === 'set'));
+  assert(s.screen3);
+  const ready = T3.teamAskFor(G, h.id);
+  assert.equal(ready?.kind, 'screenReady', '站稳才说挡好了');
+  assert.equal(T3.teamAskFor(G, G.players[4].id), ready, '无球队友也能听到');
+  tick(); assert.equal(T3.teamAskFor(G, h.id), ready, '同一次站定只报一次');
   assert(until(() => T3.T.pick?.phase === 'roll', 85));
   assert.equal(T3.T.pick.pop, true, '不必按住 LB，射手也会自己外弹');
+  assert.equal(T3.teamAskFor(G, h.id)?.kind, 'pop');
+}
+for (const swap of [false, true]) {
+  const { h, s, tick } = setup('gobert', clear);
+  const [d, far, big] = G.players;
+  Object.assign(h, { x: 0, y: 6, vx: 0, vy: 2 });
+  Object.assign(d, { x: -.4, y: 5.3, stun: swap ? .2 : 0 });
+  Object.assign(s, { x: -.9, y: 5.5 });
+  Object.assign(big, { x: .7, y: 6.25, ctrl: 'cpu' });
+  Object.assign(far, { x: 7, y: 13 });
+  const P = T3.T.pick;
+  Object.assign(P, { at: G.time, planted: { x: s.x, y: s.y }, hit: swap, release: G.time + .4 });
+  T3.T.switchAt = 0;
+  tick();
+  assert.equal(T3.T.show?.swap, swap, '两种场景分别触发延误或交接');
+  const c = T3.defCallFor(G, d.id);
+  if (!swap) { assert.equal(c, null, '只是延误不喊换防'); continue; }
+  assert.equal(c?.kind, 'switch'); assert.equal(c.from, big.id);
+  assert.equal(big.opp, h); assert.equal(d.opp, s);
+  assert.equal(T3.defCallFor(G, far.id), null, '离得远的队友不听到交接口令');
+  assert.equal(T3.defCallFor(G, h.id), null, '进攻方不听到交接口令');
+  assert.equal(T3.defCallFor({ ...G, time: c.at + 1 }, d.id), null);
 }
 for (const [key, called, held, kind] of [['gobert', true, true, 'roll'], ['gobert', false, false, 'roll'], ['durant', false, false, 'pop'], ['durant', true, false, 'pop']]) {
   const g = setup(key, clear, called), { s, h, tick, until } = g;

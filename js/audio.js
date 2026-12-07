@@ -436,7 +436,7 @@
   let askBook = null, askLoad = null;
   const lastRequestLine = new Map();
   const pickPlaying = () => !!pickSrc && voCur === pickSrc && performance.now() < voBusy;
-  const PICK_LINES = ['call', 'pickComing', 'roll', 'pop', 'open', 'corner', 'seal', 'cut'];
+  const PICK_LINES = ['call', 'pickComing', 'screenReady', 'roll', 'pop', 'open', 'corner', 'seal', 'cut', 'switch'];
   function requestBook() {
     if (!askLoad) askLoad = voRetry(async () => {
       const r = await fetch('vo/requests/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
@@ -450,6 +450,7 @@
   }
   function pickLine(key, kind) {
     const V = voM?.[key];
+    if (kind === 'screenReady') kind = 'screen';
     return [V?.court?.lines?.[kind], V?.pick?.lines?.[kind]].find(it => it && voIdx[it.f]?.it === it);
   }
   function requestRole(key) {
@@ -479,7 +480,8 @@
       return [];
     };
     const contextual = [role?.[action], common?.[action]];
-    const shared = first(contextual).length ? contextual : [role?.[kind], common?.[kind], common?.call];
+    const shared = first(contextual).length || kind === 'screenReady' || kind === 'switch' ?
+      contextual : [role?.[kind], common?.[kind], common?.call];
     const voice = voM?.[key]?.voice;
     const sameVoice = voice ? first(shared.map(list => list?.filter(id => voIdx[id]?.voice === voice))) : [];
     return [first(exact), sameVoice.length ? sameVoice : first(shared)];
@@ -510,10 +512,14 @@
   function pickVoice(key, kind, stillValid, ctx) {
     if (typeof stillValid !== 'function' || !PICK_LINES.includes(kind) || !callOn || !sfxOn ||
         !voOn || MIX.vo <= 0 || MIX.master <= 0 || pauseOn || !stillValid() || !ensure()) return false;
-    const handoff = pickSpoken?.key === key && pickSpoken.kind === 'pickComing' && (kind === 'pop' || kind === 'roll');
+    const playing = pickPlaying(), same = pickSpoken?.key === key;
+    const run = kind === 'pop' || kind === 'roll';
+    const handoff = same && run && ['pickComing', 'screenReady'].includes(pickSpoken.kind);
+    // 刚听到「来挡」就站稳时，等这一句说完；如果已经拆开，新动作会让等待失效。
+    const wait = playing && same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' && pickSpoken.ended;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
     const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut'].includes(pickSpoken?.kind);
-    if (pickPlaying() && !handoff && !manual && !screen) return false;
+    if (playing && !wait && !handoff && !manual && !screen) return false;
     const req = ++pickReq;
     const here = () => req === pickReq && callOn && sfxOn && voOn && MIX.vo > 0 && MIX.master > 0 &&
       !pauseOn && !(voLocked && performance.now() < voBusy) && stillValid();
@@ -523,9 +529,15 @@
       const previous = voCur;
       const src = ac.createBufferSource(), level = ac.createGain(); src.buffer = buf;
       level.gain.value = 1.5; src.connect(level).connect(voGain);
-      src.onended = () => { if (pickSrc === src) pickSrc = null; if (voCur === src) { voCur = null; voBusy = 0; } };
+      const ended = new Promise(resolve => {
+        src.onended = () => {
+          if (pickSrc === src) pickSrc = null;
+          if (voCur === src) { voCur = null; voBusy = 0; }
+          resolve();
+        };
+      });
       src.start();
-      pickSpoken = { key, kind };
+      pickSpoken = { key, kind, ended };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = false; voBusy = performance.now() + buf.duration * 1000;
       sfxDuckTo(0.65, 0, buf.duration);
@@ -534,6 +546,7 @@
       return true;
     };
     const speak = async () => {
+      if (wait) await wait;
       if (!voM || !askBook) await Promise.all([voManifest(), requestBook()]);
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);

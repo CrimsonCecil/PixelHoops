@@ -752,6 +752,7 @@
   function setOff(t) { if (G.off !== t) { G.off = t; flipAll(); } T.off = t; }
   const ptIs5 = (p, id) => !!(PH.game && PH.game.ptIs && PH.game.ptIs(p, id));
   function assignMarks() {
+    T.defCall = null;
     const O = offs(), D = defs();
     for (let i = 0; i < 5; i++) { D[i].mark = O[i]; O[i].mark = null; }
     // V4.6 防守大闸：自动去防对方总评最高的人（和原本防他的人互换）
@@ -954,19 +955,37 @@
   // ---------- 传球 ----------
   function openOf(m) { let dm = 9; for (const d of (m.tm === G.off ? defs() : offs())) dm = Math.min(dm, dist(d, m)); return clamp((dm - TV.t5_open0) / TV.t5_openW, 0, 1); }
   // 只报道场上正在发生的事；这些喊话不替用户传球，也不改变电脑的战术选择。
-  function canHearTeam() {
-    return T.on && T.phase === 'live' && T.ctl && T.hum === G.off && T.ctl.tm === T.hum && !PH.render5?.rpl?.on && !PH.tapeView?.open;
+  const CALL_LIFE = 0.9, DEF_CALL_RANGE = 5, DEF_CALL_CD = 2.4;
+  function canHearTeam(tm = G.off) {
+    return T.on && T.phase === 'live' && T.ctl && T.hum === tm && T.ctl.tm === tm && !PH.render5?.rpl?.on && !PH.tapeView?.open;
   }
   function teamAsk(kind, m, h) {
     if (!canHearTeam() || !h || h !== holder() || h.tm !== T.hum || m === h || m.tm !== h.tm || m.stun > 0) return;
+    if (kind === 'screenReady' && T.teamAsk?.kind === 'call' && T.time - T.teamAsk.at < 0.25) return;
     T.teamAsk = { kind, from: m.id, to: h.id, at: T.time, fromKey: m.key, toKey: h.key };
+    return true;
+  }
+  function plantedScreen(P) {
+    const s = P.s, spot = P.setSpot;
+    return P.ph === 'set' && spot && !spot.d.off && s.z < 0.05 && !s.stun && !s.action && s.speed < 1 &&
+      dist(s, spot) < 0.55 && dist(s, spot.d) < TV.t5_pnr_sr + 0.55;
+  }
+  function cutWindow(h, m) {
+    const f = m.f5, d = dHoop(m);
+    return f.cut?.until > T.time && !m.action && !m.stun && m.z < 0.1 && m.speed > 1.2 &&
+      d > 1.2 && d < 6.5 && -m.x * m.vx + (HY - m.y) * m.vy > 0.55 * m.speed * d &&
+      f.opn && dist(h, m) >= 1.5 && laneRisk(h, m, 'chest') < 0.45;
   }
   function teamAskFor() {
     const c = T.teamAsk;
     if (!c || !canHearTeam()) return null;
     const m = G.players[c.from], h = G.players[c.to], age = T.time - c.at;
-    if (age < 0 || age >= 0.9 || !m || !h || m.tm !== T.hum || h.tm !== T.hum || m.key !== c.fromKey || h.key !== c.toKey) return null;
-    if (holder() === h) return c;
+    if (age < 0 || age >= CALL_LIFE || !m || !h || m.tm !== T.hum || h.tm !== T.hum || m.key !== c.fromKey || h.key !== c.toKey) return null;
+    if (c.kind === 'screenReady') {
+      const P = T.pick;
+      return P?.s === m && P.h === h && holder() === h && !shooting(h) && plantedScreen(P) ? c : null;
+    }
+    if (holder() === h) return c.kind !== 'cut' || canPass(h) && cutWindow(h, m) ? c : null;
     // 应声传出的同一拍已经切换控制人；只认这两名球员之间的实际传球。
     const p = T.ps;
     return age < 0.35 && G.ball.state === 'pass' && p?.from === h && p.to === m ? c : null;
@@ -977,16 +996,23 @@
     if (!h || h.tm !== T.hum || shooting(h)) return;
     const P = T.pick;
     if (P?.h === h) {
-      const kind = P.ph === 'roll' ? (P.pop ? 'pop' : 'roll') : 'pickComing';
-      if (P.s !== T.ctl && P.s.stun <= 0 && P.askKind !== kind) { teamAsk(kind, P.s, h); P.askKind = kind; }
+      const kind = P.ph === 'roll' ? (P.pop ? 'pop' : 'roll') :
+        P.ph === 'go' ? 'pickComing' : plantedScreen(P) ? 'screenReady' : null;
+      if (kind && P.s !== T.ctl && P.askKind !== kind && teamAsk(kind, P.s, h)) P.askKind = kind;
       return;
     }
-    if (h.y < 0 || T.holdT < 0.4 || T.time < (T.nextAskRead ?? 0) || T.time - (T.teamAsk?.at ?? -9) < 2.4) return;
+    const age = T.time - (T.teamAsk?.at ?? -9);
+    if (h.y < 0 || T.holdT < 0.4 || T.time < (T.nextAskRead ?? 0) || age < CALL_LIFE) return;
     T.nextAskRead = T.time + 0.2;
-    let best, kind, score = -Infinity;
+    let cutter, best, kind, score = -Infinity;
     for (const m of offs()) {
       const f = m.f5;
-      if (m === h || m === T.ctl || m.action || m.stun > 0 || !f.opn || m.speed > 2.6 ||
+      if (m === h || m === T.ctl) continue;
+      if (f.cut) {
+        if (!f.cut.called && canPass(h) && cutWindow(h, m) && (!cutter || dHoop(m) < dHoop(cutter))) cutter = m;
+        continue;
+      }
+      if (age < 2.4 || m.action || m.stun > 0 || !f.opn || m.speed > 2.6 ||
           T.time - (f.askAt ?? -9) < 5 || f.askOpen === f.opS && f.askTo === h.id) continue;
       const d = dHoop(m), out = three(m.x, m.y);
       const k = d < 3.2 && Math.max(m.r.lay, m.r.dunk) >= 0.7 ? 'seal' :
@@ -995,7 +1021,28 @@
       const v = shotQ(m) * (0.5 + openOf(m));
       if (v > score) { best = m; kind = k; score = v; }
     }
-    if (best) { teamAsk(kind, best, h); Object.assign(best.f5, { askAt: T.time, askOpen: best.f5.opS, askTo: h.id }); }
+    if (cutter && teamAsk('cut', cutter, h)) {
+      cutter.f5.cut.called = true; cutter.f5.askAt = T.time;
+    } else if (best && teamAsk(kind, best, h)) Object.assign(best.f5, { askAt: T.time, askOpen: best.f5.opS, askTo: h.id });
+  }
+  function nearSwitch(a, b) {
+    const me = T.ctl;
+    return me === a || me === b || Math.min(dist(me, a), dist(me, b)) < DEF_CALL_RANGE;
+  }
+  function defCall(a, b) {
+    if (!canHearTeam(1 - G.off) || a.tm !== T.hum || b.tm !== T.hum || a.off || b.off || !nearSwitch(a, b) ||
+        (G.ball.state !== 'held' && G.ball.state !== 'pass') || !a.mark || !b.mark || a.mark === b.mark ||
+        T.time - (T.defCall?.at ?? -9) < DEF_CALL_CD) return;
+    T.defCall = { kind: 'switch', from: a.id, to: b.id, marks: [a.mark.id, b.mark.id], at: T.time, fromKey: a.key, toKey: b.key };
+  }
+  function defCallFor() {
+    const c = T.defCall;
+    if (!c || !canHearTeam(1 - G.off) || T.time < c.at || T.time - c.at >= CALL_LIFE ||
+        (G.ball.state !== 'held' && G.ball.state !== 'pass')) return null;
+    const a = G.players[c.from], b = G.players[c.to];
+    if (!a || !b || a.off || b.off || a.tm !== T.hum || b.tm !== T.hum || a.key !== c.fromKey || b.key !== c.toKey ||
+        a.mark?.id !== c.marks[0] || b.mark?.id !== c.marks[1]) return null;
+    return nearSwitch(a, b) ? c : null;
   }
   function shotQ(m) {
     const r = m.r, d = dHoop(m);
@@ -1763,7 +1810,9 @@
     // 长按 A：换防——把离自己最近的进攻人换成自己的对位
     const o = nearestTo(offs(), p.x, p.y); if (!o || o === p.mark) return;
     const other = defs().find((d) => d.mark === o);
-    if (other) other.mark = p.mark; p.mark = o; T.cnt.switches++;
+    if (other) other.mark = p.mark;
+    p.mark = o; T.cnt.switches++;
+    if (other) defCall(other, p);
   }
   function toggleDouble(p) {
     if (T.dbl) { T.dbl = null; return; }
@@ -1974,7 +2023,11 @@
     if (P.ph === 'go') {
       const hx = 0 - h.x, hy = HY - h.y, l = hyp(hx, hy) || 1, sx = d.x + (-hy / l) * P.side * 0.75 * -1, sy = d.y + (hx / l) * 0.2;
       const o = goInp(s, sx, sy, true);
-      if (hyp(s.x - sx, s.y - sy) < 0.55 || T.time - P.t0 > 2.6) { P.ph = 'set'; P.t0 = T.time; }
+      const arrived = hyp(s.x - sx, s.y - sy) < 0.55;
+      if (arrived || T.time - P.t0 > 2.6) {
+        P.ph = 'set'; P.t0 = T.time;
+        if (arrived) P.setSpot = { x: sx, y: sy, d };
+      }
       return o;
     }
     if (P.ph === 'set') {
@@ -1994,7 +2047,11 @@
         else if (cv === 'drop' && sd && sd !== T.ctl && !P.sw) { T.drop = { p: sd, until: T.time + TV.t5_pnr_dpT }; P.sw = true; }
         else if (cv === 'trap' && sd && sd !== T.ctl && !P.sw) { dd.f5.scrD *= 0.5; T.dbl = { p: sd, until: T.time + TV.t5_pnr_trT }; T.cnt.dbl++; P.sw = true; }
         const swP = cv === 'switch' ? TV.t5_pnr_sw : cv === 'over' ? TV.t5_pnr_ovSw * (1 + 1.2 * hv) * 0.35 : 0;
-        if (!P.sw && dd !== T.ctl && rnd() < swP) { if (sd && sd !== T.ctl) { sd.mark = h; dd.mark = s; P.sw = true; T.cnt.scrSw++; if (cv === 'switch') dd.f5.scrD *= 0.4; } }
+        if (!P.sw && dd !== T.ctl && rnd() < swP && sd && sd !== T.ctl) {
+          sd.mark = h; dd.mark = s; P.sw = true; T.cnt.scrSw++;
+          if (cv === 'switch') dd.f5.scrD *= 0.4;
+          defCall(sd, dd);
+        }
       }
       if (T.time - P.t0 > 1.2) { P.ph = 'roll'; P.t0 = T.time; if (P.hum) P.pop = !!T.R.LB; }   // 叫的挡拆：按住 LB 到掩护结束 = 外弹，松开 = 顺下
       return o;
@@ -2346,7 +2403,14 @@
       const S = T.dfS && T.dfS.S, hv = (U(du, 'hlp') + U(ds, 'hlp')) / 2, pS = clamp((S && S.pnr === 'switch' ? TV.t5_scr_swS : TV.t5_scr_sw0) + 0.8 * hv, 0.15, 0.95);
       if (rnd() < pS * TV.t5_scr_swP) { (T.swQ || (T.swQ = [])).push({ du, ds, s, u, off: G.off, at: T.time + TV.t5_scr_swD + TV.t5_scr_swD2 * (1 - clamp(0.5 + hv, 0, 1)) }); T.cnt.offSw = (T.cnt.offSw || 0) + 1; } else T.cnt.offChase = (T.cnt.offChase || 0) + 1;   // V3.9r 换防要喊、要交接：延迟 0.3–0.65 秒才换过去，换防率 ×0.85
     }
-    if (T.swQ && T.swQ.length) T.swQ = T.swQ.filter((q) => { if (T.time < q.at) return true; if (G.off === q.off && T.phase === 'live' && q.du.mark === q.u && q.ds.mark === q.s && q.du !== T.ctl && q.ds !== T.ctl) { q.du.mark = q.s; q.ds.mark = q.u; } return false; });
+    if (T.swQ && T.swQ.length) T.swQ = T.swQ.filter((q) => {
+      if (T.time < q.at) return true;
+      if (G.off === q.off && T.phase === 'live' && q.du.mark === q.u && q.ds.mark === q.s && q.du !== T.ctl && q.ds !== T.ctl) {
+        q.du.mark = q.s; q.ds.mark = q.u;
+        defCall(q.ds, q.du);
+      }
+      return false;
+    });
     const P = T.play;
     if (P) {
       if (G.off !== P.off || T.phase !== 'live' || b.state === 'shot' || b.state === 'loose' || b.state === 'dead') plEnd(P, b.state === 'shot' ? 'shot' : 'lost');
@@ -2897,7 +2961,7 @@
     }
   }
   PH.T5 = { DBG: DBG, K5: K5, CATCH: CATCH, defSet: defSet, PNR_CN: PNR_CN, PLAYS: PLAYS, PLAY_CN: PLAY_CN, PLAY_W: PLAY_W, plStart: plStart, plHud: plHud, barItems: barItems, teamStyle: teamStyle, T: T, start: start, stop: stop, tick: tick, state: state, box: box, teamList: teamList, lineup: function (ab) { return lineup(ab); }, CL: CL, CW: CW, HX: HX, HZ: HZ,
-    setCtl: setCtl, sub: sub, unsub: unsub, CAMS: CAMS, setCam: setCam, resetCam: resetCam, stick: function (x, y) { return stick(x, y); }, toW: toW, fromW: fromW, ICON: ICON, holder: holder, doPass: doPass, callPick: callPick, teamAskFor, passPoint, PASS: PASS, SPOT: SPOT };
+    setCtl: setCtl, sub: sub, unsub: unsub, CAMS: CAMS, setCam: setCam, resetCam: resetCam, stick: function (x, y) { return stick(x, y); }, toW: toW, fromW: fromW, ICON: ICON, holder: holder, doPass: doPass, callPick: callPick, teamAskFor, defCallFor, passPoint, PASS: PASS, SPOT: SPOT };
   // V3.9r 挡拆加强（render.js PH.scr.hit 读这里）：分档门槛下调 → 中档 / 重档更多；停滞 dK、stun sK ×1.4；重档弹开 ×1.15，中档也往后顶一点
   PH.T5.scrCfg = { TH: [0.5, 1.0, 1.9], dK: 1.4, sK: 1.4, pK: 1.15, p2: 0.5 };
   PH.T5.CSB = CSB; PH.T5.TV = TV; PH.T5.T5REG = T5REG;   // V4.0 b5.js 读 CSB.g 算总上限

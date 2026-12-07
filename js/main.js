@@ -605,7 +605,7 @@
     else if (!room.role) menuStatus('');
   }
   const NET_STATE = ['time', 'phase', 'phaseT', 'score', 'stats', 'target', 'shotClock', 'glen', 'gclock', 'sd', 'mp', 'needClear', 'poss', 'off', 'winner',
-    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk', 'teamAsk'];
+    'ball', 'banner', 'floats', 'fx', 'net', 'focus', 'camK', 'cz', 'cutin', 'hero', 'bpops', 'spops', 'lastShot', 'hzV', 'clearOk', 'clearPing', 'ft', 'pickAsk', 'teamAsk', 'defCall'];
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
@@ -3231,20 +3231,28 @@
       sync.className = maxGap >= 140 ? 'warn' : '';
     }
   }
-  let heardTeam = '';
+  let heardTeam = '', teamPlayers, quietTeamAt = -Infinity;
   function playTeamAsk() {
     const five = screen === 'play5' && G.mode === 't5';
-    if (!five && (screen !== 'play' || G.mode !== 't3') || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on) { heardTeam = ''; return; }
-    const current = () => five ? PH.T5.teamAskFor() : PH.T3.teamAskFor(G, localSlot, true);
+    const playing = () => five ? screen === 'play5' && G.mode === 't5' : screen === 'play' && G.mode === 't3';
+    if (!playing()) return;
+    const players = G.players;
+    if (teamPlayers !== players) { teamPlayers = players; heardTeam = ''; quietTeamAt = -Infinity; }
+    const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on;
+    if (silent()) {
+      const s = five ? PH.T5.T : G;
+      quietTeamAt = Math.max(quietTeamAt, s.teamAsk?.at ?? -1, s.pickAsk?.at ?? -1, s.defCall?.at ?? -1);
+      return;
+    }
+    const current = () => five ? PH.T5.teamAskFor() || PH.T5.defCallFor() :
+      PH.T3.teamAskFor(G, localSlot, true) || PH.T3.defCallFor(G, localSlot);
     const ask = current();
-    if (!ask) return;
+    if (!ask || ask.at <= quietTeamAt) return;
     const id = G.mode + ':' + ask.from + ':' + ask.to + ':' + ask.kind + ':' + ask.at;
     if (id === heardTeam) return;
     heardTeam = id;
-    if (paused) return;
     const valid = () => {
-      const c = !paused && !PH.tapeView?.open && !G.replay && !G.intro &&
-        (five ? screen === 'play5' && !PH.render5?.rpl?.on : screen === 'play' && G.mode === 't3') && current();
+      const c = G.players === players && ask.at > quietTeamAt && playing() && !silent() && current();
       return c?.at === ask.at && c.from === ask.from && c.to === ask.to && c.kind === ask.kind;
     };
     const p = G.players[ask.from];

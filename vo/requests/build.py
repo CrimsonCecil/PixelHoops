@@ -96,10 +96,46 @@ EDITS = {
     "q_kyshawn": ("球先给我！", [("kyshawn_steal_2", 1.16, None)]),
 }
 
+# New court calls are standalone, so adding them never repacks shipped requests.
+MOMENTS = {
+    "bam-switch": ("换防到位！", [("bam_stop_0", .23, 1.74)]),
+    "achiuwa-switch": ("换防到位！", [("achiuwa_block_1", 0, 1.10)]),
+    "jsmith-switch": ("我换防到位！", [("jsmith_stop_0", 0, 1.10)]),
+    "jarace-switch": ("我换防到位！", [("jarace_stop_0", 0, 1.19)]),
+    "dwade-cut": ("我切进来！", [("dwade_make_0", 0, 1.02)]),
+    "tmurphy-cut": ("我切进来！", [("tmurphy_make_0", 0, .92)]),
+    "knueppel-cut": ("我切篮下！", [("knueppel_make_1", 0, .99)]),
+}
+
+
+def bake(key, take, srcs, voices):
+    parts = []
+    for src, start, end in take:
+        file, off, count = srcs[src]
+        raw = file.read_bytes() if isinstance(file, Path) else file
+        parts.append(cut(pcm(raw[120*off:120*(off+count)]), start, end))
+    encoded = encode(parts)
+    assert encoded and len(encoded)%120 == 0
+    casts = {voices[src] for src, _, _ in take}
+    if len(casts) != 1:
+        raise ValueError(f"{key}: do not join different cast voices")
+    return encoded, casts.pop()
+
+
+def build_moments(srcs, voices):
+    clips = {}
+    for key, (caption, take) in MOMENTS.items():
+        encoded, voice = bake(key, take, srcs, voices)
+        path = f"requests/takes/{key}-{hashlib.sha256(encoded).hexdigest()[:16]}.mp3"
+        (VO/path).write_bytes(encoded)
+        clips[key+".mp3"] = dict(s=path, o=0, n=len(encoded)//120, t=caption, voice=voice)
+    return clips
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--review", type=Path, help="original Gemini audition folder (only needed to reimport sources)")
+    parser.add_argument("--moments-only", action="store_true", help="only regenerate standalone cut and switch calls")
     args = parser.parse_args()
     manifest = json.loads((VO/"manifest.json").read_bytes())
     srcs = {}
@@ -114,6 +150,12 @@ def main():
     catalog = json.loads(catfile.read_bytes())
     # Mastered replacements are served as-is, without repacking the other players' audio.
     retakes = {f: row for f, row in catalog["clips"].items() if row["s"].startswith("requests/takes/")}
+    retakes.update(build_moments(srcs, voices))
+    if args.moments_only:
+        catalog["clips"].update(retakes)
+        catfile.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
+        print(len(MOMENTS), "standalone calls")
+        return
     if args.review:
         approved = {r["mp3"]: r for r in json.loads((args.review/"样音清单.json").read_bytes())}
         sourcepack = bytearray()
@@ -136,17 +178,8 @@ def main():
         owner = "pgeorge" if k.startswith("pg_") else "nash"
         it["voice"] = voices[k] = manifest["voices"][owner]["voice"]
     for key, (caption, take) in EDITS.items():
-        parts = []
-        for src, start, end in take:
-            file, off, count = srcs[src]
-            raw = file.read_bytes() if isinstance(file, Path) else file
-            parts.append(cut(pcm(raw[120*off:120*(off+count)]), start, end))
-        encoded = encode(parts)
-        assert encoded and len(encoded)%120 == 0
-        casts = {voices[src] for src, _, _ in take}
-        if len(casts) != 1:
-            raise ValueError(f"{key}: do not join different cast voices")
-        info[key] = dict(o=len(sprite)//120, n=len(encoded)//120, t=caption, voice=casts.pop())
+        encoded, voice = bake(key, take, srcs, voices)
+        info[key] = dict(o=len(sprite)//120, n=len(encoded)//120, t=caption, voice=voice)
         sprite.extend(encoded)
     out = "calls-"+hashlib.sha256(sprite).hexdigest()[:16]+".mp3"
     (HERE/out).write_bytes(sprite)
