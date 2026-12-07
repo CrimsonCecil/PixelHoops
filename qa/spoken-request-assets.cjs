@@ -28,7 +28,8 @@ for (const [s, b] of assets) {
   if (s.startsWith('requests/')) assert(s.includes(crypto.createHash('sha256').update(b).digest('hex').slice(0, 16)), 'stale audio URL: ' + s);
 }
 for (const kind of ['call', 'open', 'corner', 'seal', 'cut', 'pickComing', 'screenReady', 'roll', 'pop', 'switch',
-  'passReply', 'catchReply', 'breakRun', 'getBack', 'clearBall', 'screenWarn', 'boxCall']) assert(book.shared[kind]?.length, kind);
+  'passReply', 'catchReply', 'breakRun', 'getBack', 'clearBall', 'screenWarn', 'boxCall',
+  'contestStop', 'bodyHold', 'bodyDrive']) assert(book.shared[kind]?.length, kind);
 for (const group of [book.shared, ...Object.values(book.roles)]) for (const rows of Object.values(group)) rows.forEach(check);
 for (const [key, group] of Object.entries(book.stars)) for (const rows of Object.values(group)) for (const id of rows) {
   assert.equal(check(id).voice, voices[key].voice, key + ' signature cast: ' + id);

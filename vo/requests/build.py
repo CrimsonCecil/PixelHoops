@@ -118,6 +118,16 @@ MOMENTS = {
     "durant-clear-ball": ("拉到外线。", [("durant_court_pop", .23, None)]),
     "lebron-screen-warn": ("掩护！", [("lebron_court_screen", 0, .569)]),
     "goodwin-box-call": ("我卡好位！", [("goodwin_make_1", 0, .76)]),
+    "bam-contest-stop": ("我守住了！", [("bam_stop_2", 0, 1.10)]),
+    "giannis-contest-stop": ("我守住了！", [("giannis_stop_0", 0, .96)]),
+    "pgeorge-contest-stop": ("你这球别播。", [("pgeorge_stop_0", 1.59, None)]),
+    "sionjames-body-hold": ("我顶住了！", [("sionjames_clutch_2", 0, 1.40)]),
+    "luka-body-hold": ("我站住了！", [("luka_stop_1", .25, 1.12)]),
+    "camara-body-hold": ("你撞不开我。", [("camara_taunt_1", 0, 1.19)]),
+    "randle-body-hold": ("我守这一步！", [("randle_stop_0", 0, 1.04)]),
+    "pjw-body-drive": ("撞开你了！", [("pjw_dunk_0", 1.50, None)]),
+    "castle-body-drive": ("我冲进来！", [("castle_make_0", 0, 1.17)]),
+    "preed-body-drive": ("我挤进来！", [("preed_make_0", 0, 1.28)]),
 }
 
 

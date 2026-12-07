@@ -342,6 +342,76 @@
       "n": 28,
       "t": "我卡好位！",
       "voice": "achird"
+    },
+    "bam-contest-stop.mp3": {
+      "s": "requests/takes/bam-contest-stop-af8d253d96d79853.mp3",
+      "o": 0,
+      "n": 40,
+      "t": "我守住了！",
+      "voice": "enceladus"
+    },
+    "giannis-contest-stop.mp3": {
+      "s": "requests/takes/giannis-contest-stop-0f95d807d05b9612.mp3",
+      "o": 0,
+      "n": 34,
+      "t": "我守住了！",
+      "voice": "fenrir"
+    },
+    "pgeorge-contest-stop.mp3": {
+      "s": "requests/takes/pgeorge-contest-stop-88de2f61a82c3230.mp3",
+      "o": 0,
+      "n": 48,
+      "t": "你这球别播。",
+      "voice": "umbriel"
+    },
+    "sionjames-body-hold.mp3": {
+      "s": "requests/takes/sionjames-body-hold-eab3f6272001b913.mp3",
+      "o": 0,
+      "n": 52,
+      "t": "我顶住了！",
+      "voice": "schedar"
+    },
+    "luka-body-hold.mp3": {
+      "s": "requests/takes/luka-body-hold-29afb8880a7d012c.mp3",
+      "o": 0,
+      "n": 37,
+      "t": "我站住了！",
+      "voice": "zubenelgenubi"
+    },
+    "camara-body-hold.mp3": {
+      "s": "requests/takes/camara-body-hold-6599dd1ce73bf96c.mp3",
+      "o": 0,
+      "n": 44,
+      "t": "你撞不开我。",
+      "voice": "iapetus"
+    },
+    "randle-body-hold.mp3": {
+      "s": "requests/takes/randle-body-hold-b59cb6f2bd093542.mp3",
+      "o": 0,
+      "n": 36,
+      "t": "我守这一步！",
+      "voice": "fenrir"
+    },
+    "pjw-body-drive.mp3": {
+      "s": "requests/takes/pjw-body-drive-610064d74eb29d69.mp3",
+      "o": 0,
+      "n": 27,
+      "t": "撞开你了！",
+      "voice": "algieba"
+    },
+    "castle-body-drive.mp3": {
+      "s": "requests/takes/castle-body-drive-9d7140ae82a8b465.mp3",
+      "o": 0,
+      "n": 46,
+      "t": "我冲进来！",
+      "voice": "alnilam"
+    },
+    "preed-body-drive.mp3": {
+      "s": "requests/takes/preed-body-drive-bd978f0b5414962b.mp3",
+      "o": 0,
+      "n": 48,
+      "t": "我挤进来！",
+      "voice": "orus"
     }
   },
   "shared": {
@@ -431,6 +501,20 @@
     "boxCall": [
       "goodwin-box-call.mp3",
       "rodman_court_screen.mp3"
+    ],
+    "contestStop": [
+      "bam-contest-stop.mp3",
+      "giannis-contest-stop.mp3"
+    ],
+    "bodyHold": [
+      "sionjames-body-hold.mp3",
+      "luka-body-hold.mp3",
+      "randle-body-hold.mp3"
+    ],
+    "bodyDrive": [
+      "castle-body-drive.mp3",
+      "preed-body-drive.mp3",
+      "pjw-body-drive.mp3"
     ]
   },
   "roles": {
@@ -514,11 +598,17 @@
       ],
       "screenWarn": [
         "lebron-screen-warn.mp3"
+      ],
+      "contestStop": [
+        "lebron_stop_2.mp3"
       ]
     },
     "bam": {
       "switch": [
         "bam-switch.mp3"
+      ],
+      "contestStop": [
+        "bam-contest-stop.mp3"
       ]
     },
     "achiuwa": {
@@ -571,6 +661,9 @@
       ],
       "cut": [
         "pg_cut.mp3"
+      ],
+      "contestStop": [
+        "pgeorge-contest-stop.mp3"
       ]
     },
     "jokic": {
@@ -801,6 +894,51 @@
     "goodwin": {
       "boxCall": [
         "goodwin-box-call.mp3"
+      ]
+    },
+    "giannis": {
+      "contestStop": [
+        "giannis-contest-stop.mp3"
+      ]
+    },
+    "draymond": {
+      "contestStop": [
+        "draymond_stop_2.mp3"
+      ]
+    },
+    "sionjames": {
+      "bodyHold": [
+        "sionjames-body-hold.mp3"
+      ]
+    },
+    "luka": {
+      "bodyHold": [
+        "luka-body-hold.mp3"
+      ]
+    },
+    "camara": {
+      "bodyHold": [
+        "camara-body-hold.mp3"
+      ]
+    },
+    "randle": {
+      "bodyHold": [
+        "randle-body-hold.mp3"
+      ]
+    },
+    "pjw": {
+      "bodyDrive": [
+        "pjw-body-drive.mp3"
+      ]
+    },
+    "castle": {
+      "bodyDrive": [
+        "castle-body-drive.mp3"
+      ]
+    },
+    "preed": {
+      "bodyDrive": [
+        "preed-body-drive.mp3"
       ]
     }
   }
