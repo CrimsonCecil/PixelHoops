@@ -84,7 +84,12 @@ for (const mode of ['none', 'hold']) {
   f.receive(P, 'none', 'away');
   assert.equal(f.G.ball.state, 'loose');
   assert(!f.p.oopCue && f.stat(f.h, 'tov') === 0 && f.stat(f.p, 'alleyCatch') === 0);
-  f.A.pickup(f.a);
+  // 让防守人亲手捡回，而不是直接调用 pickup 绕过资格判定。
+  const b = f.G.ball;
+  for (const q of f.G.players) if (q !== f.a) q.stun = 2;
+  Object.assign(f.a, { x: b.x, y: b.y - 0.35, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI / 2, action: null, stun: 0 });
+  for (let n = 0; n < 120 && b.state === 'loose'; n++) f.step();
+  assert.equal(b.holder, f.a.id);
   assert.equal(f.stat(f.h, 'tov'), 1, 'only a defensive recovery gives the passer a turnover');
 }
 
