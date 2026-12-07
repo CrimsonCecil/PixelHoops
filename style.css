@@ -100,7 +100,6 @@ button.primary:hover { background: #ffdf70; }
 #clock { font-size: var(--fs-lg); color: var(--gold); font-variant-numeric: tabular-nums; line-height: 1.2; }
 #game-clock { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; }
 #clock.low, #game-clock.low { color: var(--red); }
-#clock.ft-count { color: var(--gold); font-size: var(--fs-sm); white-space: nowrap; }
 .clock small { font-size: var(--fs-xs); color: var(--muted); white-space: nowrap; line-height: 1.2; }
 #notice { position: absolute; top: calc(var(--u) * 34); left: 50%; transform: translateX(-50%); background: var(--red); color: #2a0606; font-size: var(--fs-sm); padding: calc(var(--u) * 1.5) calc(var(--u) * 5); border: calc(var(--u) * 1) solid var(--ink); white-space: nowrap; }
 #hint { position: absolute; bottom: calc(var(--u) * 4); left: 50%; transform: translateX(-50%); font-size: var(--fs-xs); color: var(--text); background: rgba(10, 12, 28, 0.82); border: calc(var(--u) * 1) solid var(--ink); padding: calc(var(--u) * 1.5) calc(var(--u) * 5); white-space: nowrap; }
