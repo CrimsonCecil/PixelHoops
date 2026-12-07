@@ -119,37 +119,67 @@
   const WOOD_BASE = ['#e0a45c', '#d89a52', '#dca058', '#d09248', '#e4aa64'];
   const WOOD_IN = ['#eab46c', '#e2aa62', '#e6b068', '#dba25a', '#eebb74'];
   const LV = [1, 0.9, 0.79, 0.68];
-  const WOOD = LV.map((k) => WOOD_BASE.map((c) => packHex(c, k)));
-  const WOODI = LV.map((k) => WOOD_IN.map((c) => packHex(c, k)));
-  const PAINT = LV.map((k) => packHex('#2c62b0', k));
-  const PAINT2 = LV.map((k) => packHex('#2857a0', k));
-  const LINE = LV.map((k) => packHex('#f6efe0', k));
-  const WALL = packHex('#0a0d1c');
+  const WOOD = LV.map(() => []), WOODI = LV.map(() => []), PAINT = [], PAINT2 = [], LINE = [], APR = [];
+  const linear = Float64Array.from({ length: 256 }, (_, i) => {
+    const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  function toSrgb(c) {
+    c = Math.max(0, Math.min(1, c));
+    return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055));
+  }
+  let tone = 0;
+  const toneCache = new Map();
+  // 同帧试色的 OKLab 压灰：保留感知明度和色相，只缩短 a/b。每种环境色只换算一次。
+  function courtColor(pixel) {
+    if (!tone) return pixel;
+    const cached = toneCache.get(pixel);
+    if (cached !== undefined) return cached;
+    const r = linear[pixel & 255], g = linear[(pixel >>> 8) & 255], b = linear[(pixel >>> 16) & 255];
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    const A = (1 - tone) * (1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s);
+    const B = (1 - tone) * (0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s);
+    const x = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3, y = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3;
+    const z = (L - 0.0894841775 * A - 1.2914855480 * B) ** 3;
+    const rgb = pack(toSrgb(4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z),
+      toSrgb(-1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z), toSrgb(-0.0041960863 * x - 0.7034186147 * y + 1.7076147010 * z));
+    const out = ((pixel & 0xff000000) | (rgb & 0xffffff)) >>> 0;
+    toneCache.set(pixel, out); return out;
+  }
+  const courtHex = (h, k) => courtColor(packHex(h, k));
   // V3.9：5V5 的 2K 镜头复用这套渲染，可临时换油漆区颜色和广告牌文字；setTheme(null) 还原 1V1 默认
   const WORDS_DEF = ['PIXEL HOOPS', '1 ON 1', '像素斗牛', 'HALF COURT'];
   const WORDS_3 = WORDS_DEF.map((word) => word === '1 ON 1' ? '3 ON 3' : word);
-  let WORDS = WORDS_DEF, themeKey = '';
+  let WORDS = WORDS_DEF, themeKey, activeTheme = null;
+  // null = 主场；其他半场的配色和远景画法在 courts.js。
+  let SCN = null, SKY, WALL, OUT, LIGHT = 0.2, FLOOR = 0, POLE = ['#2a3a78', '#3d52a0'];
+  const toneKey = () => 'courtTone_' + (SCN ? SCN.id : 'arena');
   function setTheme(th) {
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
-    if (key === themeKey) return; themeKey = key; floorView = null;
-    for (let i = 0; i < LV.length; i++) { PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : packHex(SCN ? SCN.paint : '#2c62b0', LV[i]); PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : packHex(SCN ? SCN.paint2 : '#2857a0', LV[i]); }
+    const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
+    if (key === themeKey && tone === nextTone) return;
+    themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null;
+    const wood = SCN ? SCN.wood : WOOD_BASE, woodIn = SCN ? SCN.woodIn : WOOD_IN;
+    for (let i = 0; i < LV.length; i++) {
+      for (let j = 0; j < 5; j++) { WOOD[i][j] = courtHex(wood[j], LV[i]); WOODI[i][j] = courtHex(woodIn[j], LV[i]); }
+      LINE[i] = packHex(SCN ? SCN.line : '#f6efe0', LV[i]);
+      PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : courtHex(SCN ? SCN.paint : '#2c62b0', LV[i]);
+      PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : courtHex(SCN ? SCN.paint2 : '#2857a0', LV[i]);
+    }
+    APR[0] = courtHex(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = courtHex(SCN ? SCN.apron[1] : '#1e294c');
+    OUT = courtHex(SCN ? SCN.out : '#0a0d12'); WALL = courtHex('#0a0d1c');
+    const sky = courtHex(SCN ? SCN.sky : '#070a16');
+    SKY = 'rgb(' + (sky & 255) + ',' + ((sky >>> 8) & 255) + ',' + ((sky >>> 16) & 255) + ')';
     WORDS = th ? th.words : SCN ? SCN.words : WORDS_DEF;
     if (back) { back = buildBackdrop(false); backB = buildBackdrop(true); back3 = null; }
   }
-  const APR = [packHex('#1a2342'), packHex('#1e294c')];
-  // 球场场景：null = 主场球馆（上面这套默认配色），其余场景的配色和远景画法在 courts.js
-  let SCN = null, SKY = '#070a16', OUT = 0xff120d0a, LIGHT = 0.2, FLOOR = 0, POLE = ['#2a3a78', '#3d52a0'];
   function setScene(id) {
     const sc = (id && PH.COURTS && PH.COURTS.byId(id)) || null;
     if (sc === SCN) return;
     SCN = sc;
-    const wood = sc ? sc.wood : WOOD_BASE, woodIn = sc ? sc.woodIn : WOOD_IN, line = sc ? sc.line : '#f6efe0';
-    for (let i = 0; i < LV.length; i++) {
-      for (let j = 0; j < 5; j++) { WOOD[i][j] = packHex(wood[j], LV[i]); WOODI[i][j] = packHex(woodIn[j], LV[i]); }
-      LINE[i] = packHex(line, LV[i]);
-    }
-    APR[0] = packHex(sc ? sc.apron[0] : '#1a2342'); APR[1] = packHex(sc ? sc.apron[1] : '#1e294c');
-    SKY = sc ? sc.sky : '#070a16'; OUT = sc ? packHex(sc.out) : 0xff120d0a; LIGHT = sc ? sc.light : 0.2;
+    LIGHT = sc ? sc.light : 0.2;
     FLOOR = sc && sc.art ? 2 : sc && sc.grain ? 1 : 0;
     POLE = sc ? [sc.pole[1], sc.pole[2]] : ['#2a3a78', '#3d52a0'];
     themeKey = null; setTheme(null);
@@ -158,6 +188,8 @@
 
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
+  setTheme(null);
+  PH.TUNE?.on((keys) => { if (!keys || keys.includes(toneKey())) setTheme(activeTheme); });
 
   function bufs() {
     cv.width = W; cv.height = H; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
@@ -182,7 +214,20 @@
   function buildBackdrop(up, words = WORDS, startX = 14) {
     const back = document.createElement('canvas'); back.width = BW; back.height = 170;
     const b = back.getContext('2d');
-    if (SCN && WORDS === SCN.words) { SCN.paint3(b, { BW: BW, BAYER: BAYER, shade: shade, words: SCN.words, startX: startX, up: up }); return back; }
+    if (SCN && WORDS === SCN.words) SCN.paint3(b, { BW: BW, BAYER: BAYER, shade: shade, words: SCN.words, startX: startX, up: up });
+    else paintArenaBackdrop(b, up, words, startX);
+    // 只处理刚生成的静态底图。比赛、回放和观众起身都直接复用，不读回比赛画布。
+    if (tone) {
+      const img = b.getImageData(0, 0, BW, back.height);
+      if (img?.data) {
+        const pixels = new Uint32Array(img.data.buffer);
+        for (let i = 0; i < pixels.length; i++) pixels[i] = courtColor(pixels[i]);
+        b.putImageData(img, 0, 0);
+      }
+    }
+    return back;
+  }
+  function paintArenaBackdrop(b, up, words, startX) {
     b.fillStyle = '#070a16'; b.fillRect(0, 0, BW, 170);
     let seed = 7;
     const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
@@ -217,7 +262,6 @@
     const cols = ['#ffd24a', '#5ee0ff', '#ff6b6b', '#7dff8a'];
     let x = startX, i = 0;
     while (x < BW) { b.fillStyle = cols[i % 4]; const w = words[i % words.length]; b.fillText(w, x, 150); x += Math.ceil(b.measureText(w).width) + 34; i++; }
-    return back;
   }
 
   // ---------- 地板 ----------
