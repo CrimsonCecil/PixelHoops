@@ -1198,6 +1198,7 @@
     ['fxT3Hit', 'pace', '高光重档 顿帧', 0.15, 0, 0.6, 0.01, '秒'],
     ['fxT3Slow', 'pace', '高光重档 慢动作', 0.95, 0, 3, 0.05, '秒'],
     ['fxT3Sh', 'pace', '高光重档 震屏', 11, 0, 30, 0.5, '像素'],
+    ['fxHardContact', 'pace', '空中重对抗 震幅', 8, 0, 14, 0.5, '像素'],
     ['fxT3Fl', 'pace', '高光重档 闪白', 0.3, 0, 1, 0.01, '强度'],
     ['fxWinSlowT', 'pace', '绝杀球 慢动作提前量', 0.18, 0, 1.5, 0.01, '秒：球快碰到篮筐才开始，命中和打铁都适用；0 关闭'],
     ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1.8, 0, 4, 0.05, '秒：球落定就结束；0 关闭'],
@@ -2270,12 +2271,40 @@
   }
   function led(text, col, dur) { G.fx.led = { text: text, col: col, t: 0, dur: dur || 2.2 }; }
   function shake(v) { G.fx.shake = Math.max(G.fx.shake, v); }
+  function contactKick(x, y, z, dx, dy, ground) {
+    if (K.fxHardContact <= 0) return;
+    G.fx.contactKick = { x, y, z, dx, dy, px: K.fxHardContact * (ground ? 0.46 : 1), t: 0, T: ground ? 0.13 : 0.19, ground };
+  }
+  function hardRimContact(pl, df, kind) {
+    if ((G.phase !== 'live' && !(kind === 'foul' && G.phase === 'dead')) || G.mode === 'demo' || G.replay || G.intro || G.tips ||
+        pl.off || pl.dummy || !df || df.off || df.dummy || TM(df) === TM(pl) || pl.contactFall) return false;
+    const dx = pl.x - df.x, dy = pl.y - df.y, d = Math.hypot(dx, dy) || 1;
+    pl.contactFall = { kind, at: G.time };
+    contactKick((pl.x + df.x) / 2, (pl.y + df.y) / 2, pl.z + pl.h * 0.55, dx / d, dy / d, false);
+    if (kind === 'foul') sfx('hardBody');   // 干净的重帽已有打球重音
+    vo(pl, 'contactEffort');
+    return true;
+  }
+  function contactFallStep(pl) {
+    const f = pl.contactFall;
+    if (!f) return;
+    if (pl.off || G.time - f.at > 1.65 || G.phase !== 'live' && G.phase !== 'foul') { pl.contactFall = null; return; }
+    if (pl.z > 0 || pl.vz > 0) return;
+    // 犯规侧倒到手/髋触地；重帽则等坐地姿势到位。脚刚沾地还不响。
+    const down = f.kind === 'foul' ? pl.knock === 'fall' && pl.knockT >= 0.30 :
+      pl.stunK === 'fall' && pl.stun > 0 && G.time - f.at >= 0.18;
+    if (!down) return;
+    pl.contactFall = null;
+    contactKick(pl.x, pl.y, 0, 0, 0, true);
+    sfx('hardLand');
+  }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   function fxUpdate(dt) {
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
+    if (F.contactKick && (F.contactKick.t += dt) >= F.contactKick.T) F.contactKick = null;
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
@@ -2930,6 +2959,7 @@
     a.foulAt = G.time;
     pl.foulRecoil = { at: G.time, side: Math.abs(side) > 0.08 ? Math.sign(side) : pl.arch.lefty ? -1 : 1, fwd: fwd > 0.15 ? 1 : -1,
       fall: kind !== 'shot' && !a.thru && (a.cHit || a.cAir) };
+    if (pl.foulRecoil.fall) hardRimContact(pl, df, 'foul');
   }
   function awardFreeThrows(id, pts, made, attempt) {
     const pl = G.players[id], df = G.players[attempt?.foulDef] || OP(pl);
@@ -4116,7 +4146,8 @@
     dx /= l; dy /= l;
     const P = tier === 3 ? { dur: K.br3Dur, d: K.br3D, mT: 0.45, st: K.br3St, k: 'fall' } : tier === 2 ? { dur: K.br2Dur, d: K.br2D, mT: 0.6, st: K.br2St, k: 'off' } : { dur: K.br1Dur, d: 0, mT: 0, st: 0, k: '' };
     sh.blkR = { tier: tier, t: G.time, dur: P.dur, dx: dx, dy: dy, d: P.d, mT: P.mT };
-    if (tier >= 2) shake(tier === 3 ? 5 : 3);   // V3.9r 盖到的那一帧就震屏
+    const heavy = tier === 3 && kind !== 'shot' && sh.z > 0.15 && P.st > 0 && hardRimContact(sh, df, 'block');
+    if (tier >= 2 && (!heavy || K.fxHardContact <= 0)) shake(tier === 3 ? 5 : 3);
     if (P.st > 0) {
       sh.action = null; sh.hasBall = false;
       if (!(sh.stun > P.st)) { sh.stun = P.st; sh.stunK = P.k; sh.stunT0 = P.st; sh.spinD = 1; sh.spinF0 = sh.face; sh.spinA = 0; sh.spinW = 0.45; }
@@ -5026,7 +5057,8 @@
   function postFollow(pl, at = G.time) { return pl.hasBall && pl.postMove && pl.postMove.kind !== 'postface' && at >= pl.postMove.t && at - pl.postMove.t < K.poFollow; }
   function canPullupCancel(pl, a) { return pl.r.hnd >= K.pcHnd || hasB(pl, 'ankle') || hasB(pl, 'tight') || (a.kind === 'stepback' && hasB(pl, 'stepper')); }
   function catchShot(pl) {
-    return teamPlay() && pl.passCatchT != null && G.time - pl.passCatchT >= 0 && G.time - pl.passCatchT <= 0.6 && !pl.catchDribbled;
+    return teamPlay() && pl.passCatchT != null && G.time - pl.passCatchT >= 0 && G.time - pl.passCatchT <= 0.6 && !pl.catchDribbled &&
+      !(G.mode === 't3' && G.clearOk != null && G.clearOk > pl.passCatchT);
   }
   const CSB = { p: [0, 0.02, 0.035, 0.055, 0.075], g: [0, 0.08, 0.15, 0.25, 0.36], t: [0, 0.02, 0.035, 0.05, 0.065] };
   function csBadge(pl, a, k, open, play, xg) {
@@ -7738,6 +7770,7 @@
       pl.foulRecoil.fall = false;
       foulFall(pl, OP(pl));
     }
+    contactFallStep(pl);
     // 卡位：按住防守键挡在对手和球之间，用身体把对手往外挤（吨位大挤得动）
     if (pl.box) {
       const P = boxAt(), half = G.mode === 't3';
@@ -9583,7 +9616,8 @@
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
     R.push({ t: G.time, p: G.players.map(snapP), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
       parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [], led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
-      rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined });
+      rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
+      contactKick: F.contactKick ? { ...F.contactKick } : undefined });
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
     while (R.length && R[0].t < G.time - K.rpKeep) R.shift();
   }
@@ -9637,7 +9671,7 @@
     R.fc.cx = lerp(R.fc.cx, tx, k); R.fc.cy = lerp(R.fc.cy, ty - wm, k);   // V4.5 顶翻：机位后退 1 米，靠近镜头的进攻人脚也拍得到
     const F = G.fx;
     R.view = { players: f.p, ball: f.b, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid: R.q.pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
-      fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
+      fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, contactKick: f.contactKick, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
   }
   function trackReplay() {
     recFrame();
@@ -10618,6 +10652,7 @@
     fxT3Hit: ['高光重档 顿帧时长', '越大重档高光画面冻结越久；秒'],
     fxT3Slow: ['高光重档 慢动作时长', '越大重档高光慢放越久；秒'],
     fxT3Sh: ['高光重档 震屏幅度', '越大重档高光画面抖动越强；像素'],
+    fxHardContact: ['空中重对抗 震幅', '越大，空中重帽或撞倒人的投篮犯规发生时，球场的冲击和落地偏移越明显；像素，0 = 关闭这层震屏'],
     fxT3Fl: ['高光重档 闪白强度', '越大重档高光闪白越亮；透明度'],
     fxWinSlowT: ['绝杀 慢放提前量', '越大越早在篮筐附近开始慢放，命中和打铁都适用；秒，0 关闭'],
     fxWinSlow: ['绝杀 慢动作时长', '越大慢放最多能持续越久，球落定就结束；秒，0 关闭'],

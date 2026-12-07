@@ -222,6 +222,25 @@
 
   // ---------- 地板 ----------
   function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; }
+  function courtShake(c, F, time, project) {
+    const q = F.contactKick;
+    if (q && q.t < q.T) {
+      const here = project(q.x, q.y, q.z);
+      if (here.d > 1 && here.x >= -30 && here.x <= W + 30 && here.y >= -30 && here.y <= H + 30) {
+        const ease = u => u * u * (3 - 2 * u), u = q.t / q.T;
+        const k = q.px * (u < 0.4 ? 1 - 1.23 * ease(u / 0.4) : -0.23 * (1 - ease((u - 0.4) / 0.6)));
+        const away = q.ground ? here : project(q.x + q.dx * 0.6, q.y + q.dy * 0.6, q.z);
+        const x = away.x - here.x, y = away.y - here.y, len = Math.hypot(x, y);
+        // 只动球场图层；接触沿撞开的方向，触地向下，全程回到原机位。
+        c.setTransform(1, 0, 0, 1, len > 0.01 ? Math.round(k * x / len) : 0, len > 0.01 ? Math.round(k * y / len) : Math.round(k));
+        return;
+      }
+    }
+    if (F.shake > 0.3) {
+      const h = hash((time * 60) | 0);
+      c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake));
+    }
+  }
 
   const floorLight = new Float64Array(12);
   function onArc(ds, y, r, lw, ld) {
@@ -2873,7 +2892,7 @@
     cam.oy += Math.round(rimFrameY);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
-    if (F.shake > 0.3) { const h = hash((G.time * 60) | 0); ctx.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake)); }
+    courtShake(ctx, F, G.time, proj);
     const first = drawFloor();
     const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - (cam.sa ? cam.F * Math.tan(cam.yaw) * 0.6 : 0))));
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
@@ -3010,7 +3029,7 @@
     if (warmCam) Object.assign(cam, warmCam);
   }
 
-  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, courtShake, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
