@@ -536,8 +536,13 @@ for (const [passIQ, separation, blockedLane, expectPass] of [[0.9, 1.6, false, t
   run(1, { 1: { pass: true } });
   assert(G.players.find((q) => q.id === 1).callT >= 0, 'an off-ball A tap raises a hand to call for the ball');
   assert.equal(T3.T.pass?.to.id === 1, expectPass);
-  assert.equal(G.floats.some((f) => f.pid === 1 && f.text === '暂不传球'), !expectPass);
   if (expectPass) assert(G.floats.some((f) => f.pid === 1 && f.text === '要球'));
+  else {
+    assert.equal(T3.T.request?.p.id, 1, 'a denied first look leaves time for a passing window to open');
+    G.time = T3.T.request.until + 1 / 60;
+    run(1);
+    assert(!T3.T.request && G.floats.some(f => f.pid === 1 && f.text === '暂不传球'), 'declines the call when no window opens');
+  }
 }
 console.log('PASS: a CPU honors an open call according to pass IQ, vetoes a blocked lane, and signals a declined call.');
 
