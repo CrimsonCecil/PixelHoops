@@ -33,4 +33,17 @@ for (const group of [book.shared, ...Object.values(book.roles)]) for (const rows
 for (const [key, group] of Object.entries(book.stars)) for (const rows of Object.values(group)) for (const id of rows) {
   assert.equal(check(id).voice, voices[key].voice, key + ' signature cast: ' + id);
 }
-console.log('PASS: spoken request catalog resolves real MP3 frames, versioned assets, tactical fallbacks and signature voices.');
+const kinds = ['bodyDrive', 'bodyHold', 'contestStop', 'miss'];
+const signature = new Set(Object.values(book.stars).flatMap(g => kinds.flatMap(k => g[k] || [])));
+for (const voice of new Set(Object.values(voices).map(v => v.voice))) {
+  const pack = book.outcomes[voice];
+  assert.deepEqual(Object.keys(pack || {}).sort(), kinds, voice + ' needs a complete base pack');
+  for (const kind of kinds) {
+    assert(pack[kind].length, voice + ' / ' + kind);
+    for (const id of pack[kind]) {
+      assert.equal(check(id).voice, voice, id);
+      assert(!signature.has(id), 'signature lines cannot leak into base packs: ' + id);
+    }
+  }
+}
+console.log('PASS: real MP3 frames, versioned assets, complete base packs and dedicated signature voices.');
