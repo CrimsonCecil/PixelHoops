@@ -42,8 +42,8 @@ assert.equal(b.finish(1, [0, cfg.target], [{ oreb: 99 }, {}, {}]).conflict, true
 assert.equal(b.finish(1, [0, cfg.target], stats), null);
 assert.equal(d.getItem(), won);
 assert.equal(b.get().stage, 1);
-assert.equal(b.get().playerTotals.games, 1);
-assert.equal(b.get().playerTotals.players[offered[0]].oreb, 5, '过期窗口的技术统计也不能写入');
+assert.equal(b.get().teamTotals.games, 1);
+assert.equal(b.get().teamTotals.stats.oreb, 5, '过期窗口的技术统计也不能写入');
 
 // 同一站重开，也必须识别为另一届。
 assert.equal(a.reset(), true);

@@ -119,13 +119,13 @@
   const validRecord = (r) => r && count(r.stage) && r.stage < stages.length && typeof r.win === 'boolean' &&
     Array.isArray(r.score) && r.score.length === 2 && r.score.every(count);
   const TOTAL_FIELDS = ['pts', 'reb', 'oreb', 'ast', 'fg', 'fga', 'tp', 'tpa', 'ftm', 'fta', 'stl', 'blk', 'tov', 'pf', 'alley', 'alleyFga'];
-  const emptyTotals = () => ({ games: 0, players: {} });
+  const emptyTotals = () => ({ games: 0, stats: {} });
   const gamesPlayed = (r) => r.stage + r.losses.reduce((a, b) => a + b, 0);
   const validStatLine = (p) => !!p && typeof p === 'object' && TOTAL_FIELDS.every(k => p[k] == null || count(p[k]));
-  const statLine = (p, prev) => Object.fromEntries(TOTAL_FIELDS.map(k => [k, (p[k] ?? 0) + (prev?.[k] ?? 0)]));
+  const sumStats = (rows) => Object.fromEntries(TOTAL_FIELDS.map(k => [k, rows.reduce((n, p) => n + (p[k] ?? 0), 0)]));
   const fresh = (best = null, titles = 0, revision = 0) => ({ version: 2, revision, stage: 0, started: false,
     level: null, picks: ROLES.map(() => null), packs: ROLES.map(() => null), rivals: null, legacy: null,
-    records: [], losses: stages.map(() => 0), last: null, best, titles, playerTotals: emptyTotals() });
+    records: [], losses: stages.map(() => 0), last: null, best, titles, teamTotals: emptyTotals() });
   function validProgress(r) {
     return r && (r.revision == null || count(r.revision)) && count(r.stage) && r.stage <= stages.length && typeof r.started === 'boolean' &&
       Array.isArray(r.records) && r.records.length === r.stage && r.records.every((v, i) => validRecord(v) && v.win && v.stage === i) &&
@@ -137,11 +137,13 @@
   const coins = (r) => r.packs.filter((p) => !p).length * Number(r.legacy == null);
   const unique = (a) => new Set(a).size === a.length;
   function restoreTotals(r) {
-    // 旧档没有技术统计。即使累计数据无效，也保留已有的赛程和战绩。
-    const t = r.playerTotals;
-    if (!r.started || !count(t?.games) || !t.games || t.games > gamesPlayed(r) ||
-        !r.picks.every(k => validStatLine(t.players?.[k]))) return emptyTotals();
-    return { games: t.games, players: Object.fromEntries(r.picks.map(k => [k, statLine(t.players[k])])) };
+    const tracked = (t) => r.started && count(t?.games) && t.games > 0 && t.games <= gamesPlayed(r);
+    const t = r.teamTotals;
+    if (tracked(t) && validStatLine(t.stats)) return { games: t.games, stats: sumStats([t.stats]) };
+    // 把预览版的同队球员小计合并成球队数据；更老的存档仅保留赛程和战绩。
+    const preview = r.playerTotals, rows = r.picks.map(k => preview?.players?.[k]);
+    if (tracked(preview) && rows.every(validStatLine)) return { games: preview.games, stats: sumStats(rows) };
+    return emptyTotals();
   }
   function restore(r) {
     if (!validProgress(r)) return null;
@@ -183,7 +185,8 @@
     let saved = null;
     try { saved = JSON.parse(raw); } catch (err) { /* 损坏的旧档不挡住开赛。 */ }
     run = restore(saved) || fresh();
-    run.playerTotals = restoreTotals(run);
+    run.teamTotals = restoreTotals(run);
+    delete run.playerTotals;
     return true;
   }
   sync();
@@ -226,11 +229,11 @@
       clock: RULES.clock, target: RULES.target, diff: s.diff, court: s.court };
   }
   function addTotals(stats) {
-    // 开赛时前三个席位固定对应本届我方阵容。只合计原始计数，界面再用总命中和总出手计算命中率。
-    if (!Array.isArray(stats) || !run.picks.every((_, i) => validStatLine(stats[i]))) return;
-    const t = run.playerTotals;
-    run.playerTotals = { games: t.games + 1,
-      players: Object.fromEntries(run.picks.map((k, i) => [k, statLine(stats[i], t.players[k])])) };
+    // 本届固定前三个席位为我方。直接合计原始计数，命中率用合计命中除以合计出手。
+    const rows = Array.isArray(stats) ? stats.slice(0, SLOTS) : [];
+    if (rows.length !== SLOTS || !run.picks.every((_, i) => validStatLine(rows[i]))) return;
+    const t = run.teamTotals;
+    run.teamTotals = { games: t.games + 1, stats: sumStats([t.stats, ...rows]) };
   }
   function finish(winner, score, stats) {
     if (!pending || ![0, 1].includes(winner) || !Array.isArray(score) || score.length !== 2 ||

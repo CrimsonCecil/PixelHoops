@@ -191,8 +191,8 @@
     return '<section class="cc-crew" aria-label="我的阵容"><div class="cc-crew-title"><small class="cc-kicker"><i></i> YOUR THREE <span>/</span> 我的阵容</small><h3>' + esc(t.name) +
       '</h3></div><div class="cc-own-players"' + (control === null ? '' : ' role="group" aria-label="选择主控球员"') + '>' + players(t.players, false, control) +
       '</div><div class="cc-crew-controls">' + toggle + '<span class="cc-lock-label">平均总评 <b>' + average(t.players) + '</b></span></div>' +
-      '<details class="cc-totals"><summary data-testid="circuit-player-totals">球员总数据</summary>' +
-      '<div class="bx-wrap" tabindex="0" role="region" aria-label="球员总数据表" data-nav-scroll-x><table class="bx"></table></div></details></section>';
+      '<details class="cc-totals"><summary data-testid="circuit-team-totals">球队总览</summary>' +
+      '<div class="bx-wrap" tabindex="0" role="region" aria-label="球队总览表" data-nav-scroll-x><table class="bx"></table></div></details></section>';
   }
   function draftCard(k, i, role, reveal) {
     const a = rid(k), selected = k === choice;

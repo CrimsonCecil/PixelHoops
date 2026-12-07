@@ -779,7 +779,7 @@ table.bx td.cw b { color: var(--text); font-weight: normal; font-size: 14px; }
 table.bx tbody.b3t tr.b3h th { text-align: left; color: var(--tc); font-size: var(--fs-xs); padding-top: 9px; border-bottom: 1px solid var(--tc); }
 table.bx tr.b3h i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; background: var(--tc); }
 table.bx tr.b3h b { color: var(--text); margin-left: 4px; }
-table.bx tr.b3h em, .b3p em { font-style: normal; font-size: 10px; color: #1a1406; background: var(--gold); padding: 0 4px; margin-left: 6px; }
+table.bx tr.b3h em, .b3p em, .b3-total-name em { font-style: normal; font-size: 10px; color: #1a1406; background: var(--gold); padding: 0 4px; margin-left: 6px; }
 .b3p { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .b3p > span { display: flex; flex-direction: column; line-height: 1.15; }
 .b3p small { margin-left: 0 !important; }
@@ -802,7 +802,10 @@ table.bx tr.b3s td.pcol { padding-left: 38px; }
 .bx:is([data-b3-view="box"],[data-b3-view="totals"]) thead :is([data-stat="PTS"],[data-stat="REB"],[data-stat="OREB"],[data-stat="AST"]) { color: var(--text); }
 .bx:is([data-b3-view="box"],[data-b3-view="totals"]) :is([data-stat="FG"],[data-stat="STL"],[data-stat="TO"],[data-stat="OOP"]) { border-left: 1px solid var(--line); }
 .bx[data-b3-view="totals"] caption { text-align: left; font-size: var(--fs-xs); color: var(--muted); padding: 2px 0 8px; }
-.bx[data-b3-view="totals"] .b3r .pcol { color: var(--text); }
+.bx .b3-total-group th { text-align: left; border-bottom: 1px solid var(--line); padding-block: 8px; }
+.b3-total-name { display: inline-flex; align-items: center; gap: 8px; color: var(--tc); }
+.b3-total-name i { width: 8px; height: 8px; background: currentColor; flex: none; }
+.b3-total-name em { margin-left: 0; }
 .bx[data-b3-view="totals"] .b3-empty { color: var(--muted); padding-block: 18px; white-space: normal; }
 
 .pkhz{display:flex;gap:10px;align-items:flex-start;margin:6px 0 8px}

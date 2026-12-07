@@ -19,7 +19,7 @@ assert.equal(G.phase, 'over', '3V3 game should finish');
 const el = () => ({ dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelectorAll: () => [] });
 const E = { 'over-stats': el(), 'bx-note': el(), 'bx-bar': el(), n0: el(), n1: el() };
 const painted = [];
-Object.assign(ctx, { $: (id) => E[id], GM: game, G, localSlot: 0, A99: v => Math.round(v * 99), portrait: (cv) => painted.push(cv),
+Object.assign(ctx, { $: (id) => E[id], GM: game, G, circuitMatch: null, localSlot: 0, A99: v => Math.round(v * 99), portrait: (cv) => painted.push(cv),
   document: { querySelectorAll: () => [...E['over-stats'].innerHTML.matchAll(/data-pid="(\d)"/g), ...E['bx-note'].innerHTML.matchAll(/data-pid="(\d)"/g)].map((m) => ({ getAttribute: () => m[1] })) },
   escH: (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
   PH: Object.assign(ctx.PH, { audio: { play() {} } }) });
@@ -87,3 +87,15 @@ assert.equal((h.slice(0, h.indexOf('</thead>')).match(/<th[\s>]/g) || []).length
 const usg = D.tm[0].reduce((s, p) => s + (D.P[p.id].usg || 0), 0);
 assert.ok(Math.abs(usg - 1) < 1e-9 || D.tot[0].fga + D.tot[0].tov === 0, 'team USG% sums to 100%');
 console.log('PASS: 3V3 11-Cat + 高阶 shows category wins and advanced columns; team USG% sums to 100%.');
+
+ctx.BX.view = 'totals'; ctx.renderBox();
+h = E['over-stats'].innerHTML;
+assert.deepEqual(headers(h), ['球队', '得分', '篮板', '前板', '助攻', '投篮', '三分', '抢断', '盖帽', '失误', '空接']);
+assert.doesNotMatch(h, /b3-row-|b3-team-run|<canvas/, 'ordinary 3V3 overview has no player or circuit rows');
+for (const tm of [0, 1]) {
+  const row = h.match(new RegExp('data-testid="b3-team-game-' + tm + '"[\\s\\S]*?</tr>'))[0];
+  assert.equal(cellOf(row, 'PTS'), String(G.score[tm]));
+  assert.equal(cellOf(row, 'REB'), String(D.tot[tm].reb));
+  assert.equal(cellOf(row, 'OREB'), String(D.tot[tm].oreb));
+}
+console.log('PASS: the team overview shows both teams and their totals, including offensive rebounds.');

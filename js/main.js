@@ -2415,7 +2415,6 @@
   const ADV3 = ['OREB', 'GmSc', 'TS%', 'eFG%', '3PAr', 'USG%', 'PPP'];
   const OOP_ADV3 = ['OOPP', 'OOPC', 'OOPT', 'OOPD', 'OOPL', 'OOPA'];
   const COL3 = {
-    GP: ['场次', (p) => p.games, null, '本届已统计的出场次数'],
     FT: ['罚球', C.FT[1], (p) => p.ftm + '/' + p.fta, '罚球命中 / 出手'],
     REB: ['篮板', C.REB[1], null, '总篮板'],
     OREB: ['前板', C.OREB[1], null, '前场篮板，已计入总篮板', C.OREB[4]],
@@ -2423,30 +2422,38 @@
   };
   const col3 = (k) => COL3[k] || C[k];
   const val3 = (k, p) => { const c = col3(k); return c[2] ? c[2](p) : c[1](p); };
-  const head3 = (cols, cat = false) => '<thead><tr><th class="pcol" scope="col">球员</th>' +
+  const head3 = (cols, cat = false, label = '球员') => '<thead><tr><th class="pcol" scope="col">' + label + '</th>' +
     cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>').join('') +
     (cat ? '<th class="cw" scope="col">胜项</th>' : '') + '</tr></thead>';
+  const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
+  const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
   const SHOOT3 = { FG: ['fg', 'fga'], '3P': ['tp', 'tpa'], FT: ['ftm', 'fta'], OOP: ['alley', 'alleyFga'] };
+  function teamRow3(cols, stats, name, side, id, win = false) {
+    return '<tr class="b3r" data-testid="' + id + '" style="--tc:' + GM.TEAMS[side].css + '"><th scope="row" class="pcol"><span class="b3-total-name">' +
+      '<i aria-hidden="true"></i><b>' + escH(name) + '</b>' + (win ? '<em>胜</em>' : '') + '</span></th>' +
+      cols.map((k) => {
+        const shot = SHOOT3[k], detail = shot && stats[shot[1]] ? ' title="命中率 ' + fp(pc(stats[shot[0]] || 0, stats[shot[1]])) + '"' : '';
+        return '<td data-stat="' + k + '"' + detail + '>' + val3(k, stats) + '</td>';
+      }).join('') + '</tr>';
+  }
+  function circuitTotalsLabel(run) {
+    const { games } = run.teamTotals, played = PH.circuit.gamesPlayed(run);
+    if (!played) return '本届累计';
+    return '本届累计 · ' + run.stage + ' 胜 ' + (played - run.stage) + ' 负' +
+      (games < played ? ' · 已统计 ' + games + ' / ' + played + ' 场' : '');
+  }
   function renderCircuitTotals(table, run) {
-    const { games, players } = run.playerTotals, played = PH.circuit.gamesPlayed(run);
+    const { games, stats } = run.teamTotals;
     table.dataset.b3View = 'totals';
-    const scope = '<caption>本届累计 · ' + (games === played ? games + ' 场' : '已统计 ' + games + ' / ' + played + ' 场') + '</caption>';
+    const scope = '<caption>' + circuitTotalsLabel(run) + '</caption>';
     if (!games) {
-      table.innerHTML = scope + '<tbody><tr><td class="b3-empty">' + (played ? '旧比赛没有保存球员数据' : '打完第一场后显示球员数据') + '</td></tr></tbody>';
+      table.innerHTML = scope + '<tbody><tr><td class="b3-empty">' +
+        (PH.circuit.gamesPlayed(run) ? '旧比赛没有保存球队数据' : '打完第一场后显示球队数据') + '</td></tr></tbody>';
       return;
     }
-    const keys = run.picks.slice().sort((a, b) => players[b].pts - players[a].pts);
-    const cols = ['GP', ...VIEWS3.box.filter(k => k !== 'OOP' || keys.some(a => players[a].alleyFga))];
-    table.innerHTML = scope + head3(cols) + '<tbody>' + keys.map((k) => {
-      const p = { ...players[k], games };
-      return '<tr class="b3r" data-testid="b3-total-' + escH(k) + '"><th scope="row" class="pcol"><span class="b3p">' +
-        '<canvas class="b3f" width="32" height="32" data-arch="' + escH(k) + '" aria-hidden="true"></canvas><b>' + escH(GM.ARCH[k].name) + '</b></span></th>' +
-        cols.map((s) => {
-          const shot = SHOOT3[s], detail = shot && p[shot[1]] ? ' title="命中率 ' + fp(pc(p[shot[0]], p[shot[1]])) + '"' : '';
-          return '<td data-stat="' + s + '"' + detail + '>' + val3(s, p) + '</td>';
-        }).join('') + '</tr>';
-    }).join('') + '</tbody>';
-    table.querySelectorAll('canvas.b3f').forEach(cv => portrait(cv, GM.ARCH[cv.dataset.arch], GM.TEAMS[0]));
+    const cols = boxCols3(true, stats.alleyFga);
+    table.innerHTML = scope + head3(cols, false, '球队') + '<tbody>' +
+      teamRow3(cols, stats, PH.circuit.team(run).name, 0, 'b3-team-run') + '</tbody>';
   }
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
@@ -2468,17 +2475,29 @@
     const mvp = tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
     return { tm, tot, P, win, mvp };
   }
+  function renderTeamOverview() {
+    const table = $('over-stats'), { tot, win } = box3Data();
+    const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
+    const totals = run?.teamTotals, cols = boxCols3(G.fouls || totals?.games, totals?.stats.alleyFga || tot.some(t => t.alleyFga));
+    const group = (name) => '<tbody><tr class="b3-total-group"><th scope="rowgroup" colspan="' + (cols.length + 1) +
+      '"><span class="b3-team">' + name + '</span></th></tr>';
+    table.dataset.b3View = 'totals';
+    table.innerHTML = head3(cols, false, '球队') + group('本场对比') +
+      tot.map((t, i) => teamRow3(cols, { ...t, pts: G.score[i] }, teamName3(i), i, 'b3-team-game-' + i, win === i)).join('') +
+      '</tbody>' + (totals?.games ? group(circuitTotalsLabel(run)) +
+        teamRow3(cols, totals.stats, PH.circuit.team(run).name, 0, 'b3-team-run') + '</tbody>' : '');
+  }
   function renderBox3() {
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
     const alley = !cat && G.stats.some(s => s.alleyPass || s.alleyFga);
-    const base = cat ? VIEWS3[view] : VIEWS3.box.filter(k => k === 'OOP' ? alley : G.fouls || (k !== 'FT' && k !== 'PF'));
+    const base = cat ? VIEWS3[view] : boxCols3(G.fouls, alley);
     const cols = BX.adv ? base.concat(ADV3.filter(k => !base.includes(k)), alley ? OOP_ADV3 : []) : base;
     const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     let h = head3(cols, cat);
     for (const t of [0, 1]) {
       const L = D.tm[t].slice().sort((a, b) => P[b.id].pts - P[a.id].pts || P[b.id].gms - P[a.id].gms);
-      const team = $('n' + t).textContent || (t ? '红队' : '蓝队');
+      const team = teamName3(t);
       h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><span class="b3-team"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</span></th></tr>';
       for (const p of L) {
         const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
@@ -2505,7 +2524,7 @@
   function renderBox() {
     if (G.mode === 't3') {
       if (BX.view === 'totals') {
-        renderCircuitTotals($('over-stats'), PH.circuit.get());
+        renderTeamOverview();
         $('bx-note').textContent = '';
       } else renderBox3();
       renderBoxBar();
@@ -2522,7 +2541,9 @@
       if (cat) { const n = cw.filter((x) => x === i).length, t = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + n + '</b><small>-' + (cw.length - n - t) + (t ? '-' + t : '') + '</small></td>'; }
       h += '</tr>';
     }
-    $('over-stats').innerHTML = h + '</tbody>';
+    const table = $('over-stats');
+    delete table.dataset.b3View;
+    table.innerHTML = h + '</tbody>';
     const L = P.map((p, i) => p.lead), R = P.map((p) => p.run);
     const ld = L[0] === L[1] ? '最大领先 ' + L[0] : '最大领先 ' + nm[L[0] > L[1] ? 0 : 1] + ' ' + Math.max(L[0], L[1]);
     const rn = '最长连得 ' + nm[R[0] >= R[1] ? 0 : 1] + ' ' + Math.max(R[0], R[1]) + '-0';
@@ -2551,7 +2572,7 @@
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
     if (circuitMatch) circuitOver();
-    show('bx-totals', !!(t3 && circuitMatch?.result && !circuitMatch.result.conflict));
+    show('bx-totals', t3);
     BX.view = 'box'; renderBox();
     $('over-stats').parentElement.scrollLeft = 0;
     clearPf(); show('over', true); show('touch', false);
