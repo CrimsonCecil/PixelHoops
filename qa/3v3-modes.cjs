@@ -72,7 +72,8 @@ const top = (P) => Object.entries(P).sort((a, b) => b[1] - a[1])[0][0];
   let checks = 0, prev = G.phase, lastLive = -1, stale = 0;
   for (let i = 0; i < 60 * 240 && G.phase !== 'over'; i++) {
     run(1);
-    if (G.phase === 'live' && prev !== 'live') {
+    // 罚球不中转回活球仍要抢板，并没有新开一个进攻回合。
+    if (G.phase === 'live' && prev === 'check') {
       checks++; lastLive = G.time - 1.5;
       for (const x of T3.modes()) { all.add(x.m); if (x.on) { const s = seen.get(x.name) || { n: 0, m: new Set() }; s.n++; s.m.add(x.m); seen.set(x.name, s); if (x.p.m3.at < lastLive) stale++; } }
     }
