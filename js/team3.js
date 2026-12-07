@@ -285,7 +285,7 @@
       if (p.tm === T.control.tm) takeControl(p);
       else if (change) takeControl(nearest(teams(T.control.tm).filter(q => !q.off), p));
     }
-    p.ai.hold = false; p.ai.su = null; p.ai.deadReadAt = null; p.ai.workUntil = 0;
+    p.ai.hold = false; p.ai.su = null; p.ai.deadReadAt = null; p.ai.workUntil = 0; p.ai.rangeReadUntil = null;
     p.ai.lift3 = route?.clear ? { spot: route.spot, until: G.time + 0.65 } : null;
     p.rebBoxHeld = !!(wasShot && p.ctrl !== 'cpu' && T.inputs[p.id]?.k3?.LT);
     if (change || from?.tm === p.tm || !p.m3?.on) planModes(p, change ? null : from && from.tm === p.tm ? from : null);
@@ -626,9 +626,9 @@
     return value * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
   }
   // 起跳点会停下。逐个看对位和补防：现在、以及出手前沿扑防路线离这个点最近的一刻，都用投篮本身的干扰公式。
-  function jumpWindow(p, risk, offDribble = false, pop = false, horizon = GM.K.t3oCSLead) {
+  function jumpWindow(p, risk, offDribble = false, pop = false, horizon = GM.K.t3oCSLead, threeFloor = 0.72) {
     const K = GM.K, three = arc(p.x, p.y), r = three ? p.r.three : p.r.mid, dh = GM.distHoop(p);
-    if (pop ? !popShot(p) : r < (three ? 0.72 : 0.74) - (risk ? 0.04 : 0) || three && dh > shotRange(p)) return false;
+    if (pop ? !popShot(p) : r < (three ? threeFloor : 0.74) - (risk ? 0.04 : 0) || three && dh > shotRange(p)) return false;
     // 已为接球刹住的外弹人能更快起手；所有防守人仍用实机的封盖和干扰判断。
     const lead = horizon * (pop ? 0.72 : 1);
     const need = K.t3oCSGap + (0.85 - r) * 0.6 - (pop ? 0.42 : risk ? 0.48 : 0), maxC = K.aiOpenC + (risk ? 0.16 : 0);
@@ -703,8 +703,32 @@
     const dx = 0.5 * hx - 0.86 * lane.side * hy, dy = 0.5 * hy + 0.86 * lane.side * hx;
     return { ...o, mx: dx, my: dy, dx, dy, a3: true };
   }
+  const RANGE_READ_THREE = 0.68;
+  const rangeReadPending = p => p.ai.rangeReadUntil > G.time;
+  const cleanThreeSpace = p => gapSoon(p) >= Math.max(GM.K.t3oCSQuickGap, GM.CFG.contestRange, GM.K.t3oCSGap);
+  // 主动从超远走回来，靠近射程时在外线收住脚；补防到位就把决定交回正常进攻。
+  function rangeRecheckInput(p, d, limit) {
+    if (!rangeReadPending(p)) return null;
+    const abandon = () => { p.ai.rangeReadUntil = 0; return null; };
+    const K = GM.K;
+    if (p.post || T.pick?.h === p || !cleanThreeSpace(p)) return abandon();
+    if (d > limit) {
+      const scale = (limit - 0.14) / d;
+      const x = hoop.x + (p.x - hoop.x) * scale, y = hoop.y + (p.y - hoop.y) * scale;
+      if (!arc(x, y) || laneRoom(p, p, { x, y }, K.t3oDriveLead) < K.t3oDriveGap) return abandon();
+      return go(p, x, y, d - limit > 1.25);
+    }
+    // 预留减速路程，避免已经冲进线内时仍在等一个三分。
+    const glide = p.speed / 52;
+    if (!arc(p.x + p.vx * glide, p.y + p.vy * glide) ||
+        !jumpWindow(p, false, false, false, K.t3oCSLead, RANGE_READ_THREE)) return abandon();
+    if (p.speed > 1.5) return A.zeroInp();
+    const o = pressJumpShot(p);
+    if (o.a1) p.ai.rangeReadUntil = 0;
+    return o;
+  }
   // 超出射程 / 晃开后没有投篮窗口：先看能不能向前走，补防封路才横移、找掩护或分球。
-  function workIn(p) {
+  function workIn(p, range) {
     const K = GM.K, mark = nearest(teams(1 - p.tm).filter(q => !q.off), p);
     const lane = catchLane(p, K.t3oDriveLead * (0.5 + 0.5 * p.tendency.iq), mark), blocked = lane.room < K.t3oDriveGap;
     if (blocked && lane.helpRoom < K.t3oDriveGap && G.time > T.nextPass) {
@@ -715,7 +739,15 @@
       }
       if (q && send(p, q, dist(p, q) > 8 ? 'skip' : 'chest')) return A.zeroInp();
     }
-    if (!blocked) return go(p, lane.x, lane.y, true);
+    if (!blocked) {
+      // 一次持球只试一次；接到下一球才重置。
+      if (range != null && p.ai.rangeReadUntil == null && !p.post && T.pick?.h !== p && p.r.three >= RANGE_READ_THREE && cleanThreeSpace(p)) {
+        p.ai.rangeReadUntil = G.time + 1.45;
+        const input = rangeRecheckInput(p, GM.distHoop(p), range);
+        if (input) return input;
+      }
+      return go(p, lane.x, lane.y, true);
+    }
     if (!T.pick && G.time >= T.nextPick && GM.distHoop(p) > A.deepStart(p) + K.aiDeepTol) callPick(p);
     // 两侧都有人：沿弧横移等掩护，不再倒着运到中线。
     const dx = hoop.x - p.x, dy = hoop.y - p.y, len = Math.hypot(dx, dy) || 1;
@@ -723,11 +755,20 @@
     return go(p, clamp(p.x - side * dy / len * 2, -7, 7), clamp(p.y + side * dx / len * 2, 0.7, 13.3), false);
   }
   function perimeterInput(p) {
-    if (G.needClear || p.dribDead || p.action || p.stun || p.z > 0.05 || !arc(p.x, p.y)) return null;
+    if (G.needClear || p.dribDead || p.action || p.stun || p.z > 0.05 || !arc(p.x, p.y)) {
+      if (rangeReadPending(p)) p.ai.rangeReadUntil = 0;
+      return null;
+    }
     const urgent = lastLook(), d = GM.distHoop(p), limit = shotRange(p);
     const created = p.mvEndT >= p.gotT && G.time - p.mvEndT <= GM.K.t3oCSLead &&
       (p.lastMove === 'stepback' || defOf(p)?.stun > 0);
-    if (!urgent && !created) return d > limit + GM.K.aiDeepTol || p.ai.workUntil > G.time ? workIn(p) : null;
+    if (!urgent && !created) {
+      const recheck = rangeRecheckInput(p, d, limit);
+      if (recheck) return recheck;
+      if (d > limit + GM.K.aiDeepTol) return workIn(p, limit);
+      return p.ai.workUntil > G.time ? workIn(p) : null;
+    }
+    if (rangeReadPending(p)) p.ai.rangeReadUntil = 0;
     if (!urgent && !jumpWindow(p, false, true)) return workIn(p);
     const o = A.zeroInp(); p.ai.fakeNext = false; o.a1 = !p.prev.a1; return o;
   }
@@ -749,7 +790,7 @@
     return o;
   }
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk < L.at);
-  function pressCatchShot(p) {
+  function pressJumpShot(p) {
     const o = A.zeroInp();
     if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.a1 = true; }
     return o;
@@ -762,7 +803,7 @@
     const space = Math.max(K.t3oCSQuickGap, GM.CFG.contestRange, K.t3oCSGap);
     if (Math.min(L.catchGap ?? Infinity, gap(p)) < space) return null;
     const horizon = Math.min(K.t3oCSLead, A.catchLead3(p, dt));
-    return jumpWindow(p, false, false, false, horizon) ? pressCatchShot(p) : null;
+    return jumpWindow(p, false, false, false, horizon) ? pressJumpShot(p) : null;
   }
   function catchInput(p, L) {
     const e = G.time - L.at, dh = GM.distHoop(p), K = GM.K;
@@ -772,7 +813,7 @@
       if (driveGather(f)) return null;   // 已切入终结范围，交回原来的上篮 / 扣篮判断
     }
     const R = L.read || (L.read = { risk: A.rnd() < K.t3oCSRisk * clamp((0.82 - p.tendency.shot) / 0.42, 0, 1), see: L.at + orgReact(p) });
-    if (!R.plan && catchCanJump(p, L, e) && jumpWindow(p, R.risk)) return pressCatchShot(p);
+    if (!R.plan && catchCanJump(p, L, e) && jumpWindow(p, R.risk)) return pressJumpShot(p);
     if (!R.lane) R.lane = catchLane(p);
     if (G.time >= R.see) {
       R.see = G.time + orgReact(p);
@@ -1850,7 +1891,7 @@
       if (G.needClear && !p.action && !p.stun && p.z < 0.05) return clearInput(p);
       const receive = GM.K.t3oCS > 0 && T.lastPass?.to === p && !G.needClear &&
         (!T.clock || G.shotClock > 2.2) ? T.lastPass : null;
-      const quickCatch = openCatchInput(p, receive, dt);
+      const quickCatch = !(p.speed > 1.5 && rangeReadPending(p)) && openCatchInput(p, receive, dt);
       if (quickCatch) return quickCatch;
       const pick = pickHandler(p); if (pick) return pick;
       const canPass = !p.action && A.passRecoveryReady(p) && G.time > T.nextPass && (!T.clock || G.shotClock > 2.2);
