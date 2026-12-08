@@ -35,7 +35,7 @@
   }
   function receive(S,P,press,dt=1/60,observe) {
     const {T3,p,A,G,mirror}=S, origin=[P.tx,P.ty];
-    let tapped=false,matched=true, fixed=true,greenShown=false;
+    let tapped=false,matched=true, fixed=true,greenShown=false, jump=false;
     for (let i=0;i<Math.ceil(1.4/dt)&&T3.T.pass===P;i++) {
       const q=p.oopCue, left=P.duration-P.t;
       if (q) {
@@ -45,15 +45,17 @@
       const green=!!q && q.released && !q.used && Math.abs(q.left-q.lead)<=q.width;
       greenShown ||= green;
       const dx=P.tx-p.x,dy=P.ty-p.y,l=Math.hypot(dx,dy);
-      const tap=press==='tap' && !tapped && green && left<=P.oop.lead+.001;
+      const offset=typeof press==='number'?press:0;
+      const tap=!tapped && (press==='tap' || typeof press==='number') && left<=P.oop.lead-offset+.001;
       if (tap)tapped=true;
       observe?.(S,P,tap?'press':'flight');
       T3.tick(dt,{2:{...A.zeroInp(),mx:press==='away'?.65*mirror:l>.16?dx/l:0,my:press==='away'?-.76:l>.16?dy/l:0,sprint:l>1,k3:{X:tap}}});
+      jump ||= p.action?.type==='alleyReach' && p.z>0;
     }
     const caught=!!G.stats[2].alleyCatch,finish=p.action?.alley ? p.action.type : null, intercepted=G.ball.state==='held'&&G.players[G.ball.holder]?.tm===1;
     observe?.(S,P,'receive');
     for(let i=0;finish&&!G.lastShot&&i<Math.ceil(1/dt);i++)T3.tick(dt,{});
-    return { tapped,matched,fixed,greenShown,grade:P.finish?.grade,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,made:!!G.lastShot?.made };
+    return { tapped,matched,fixed,greenShown,jump,grade:P.finish?.grade,timed:G.stats[2].alleyTimed||0,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,made:!!G.lastShot?.made };
   }
   const api={stage,offer,receive};
   if(typeof module==='object')module.exports=api;else window.alleyOutletQA=api;
@@ -62,21 +64,27 @@ if(typeof require==='function'&&require.main===module){
   const assert=require('node:assert/strict'),fs=require('node:fs'), {stage,offer,receive}=module.exports;
   let random=41;const PH=require('./replay-record.cjs').load(null,()=>((random=(Math.imul(random,1664525)+1013904223)>>>0)/4294967296));
   if(process.argv[2])PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2],'utf8')));
-  const got={closed:0,asked:0,human:0,behind:0,leaving:0,open:0,caught:0,attempt:0,away:0,late:0};
+  const got={closed:0,asked:0,human:0,behind:0,leaving:0,open:0,caught:0,attempt:0,away:0,land:0,save:0,early:0,late:0};
   for(let i=0;i<12;i++){
     const opt={seed:i+1,mirror:i%2?-1:1},dt=[1/30,1/60,1/120][i%3];
     for(const [policy,k] of [['cpu','closed'],['ask','asked'],['manual','human'],['behind','behind'],['leaving','leaving']]){
       const S=stage(PH,{...opt,look:1,policy});if(offer(S))got[k]++;
     }
-    for(const press of ['tap','away','none']){
+    for(const press of ['tap',-.22,.15,'away','none']){
       const S=stage(PH,{...opt,look:2}), P=offer(S); if(!P)continue;
       const r=receive(S,P,press,dt);
       if(press==='tap'){got.open++;assert(r.matched&&r.fixed,'落点固定，时机提示与本帧输入使用同一时间轴');if(r.tapped)assert.equal(r.grade,'green');got.caught+=+r.caught;got.attempt+=r.attempt;}
-      else{assert(!r.finish&&!r.attempt&&!r.tapped,'没点接球键不代做空中终结');if(press==='away'&&!r.caught)got.away++;if(press==='none'&&r.caught)got.late++;}
+      else if(press==='away'){assert(!r.attempt&&!r.caught&&!r.jump,'跑离落点不吸人救球');got.away++;}
+      else {
+        assert(!r.timed,'宽限和无按键补救都不记按准');
+        if(r.finish){assert(r.jump && r.finish==='layup' && r.attempt===1 && r.grade===(r.tapped?'ok':'save'));
+          got[press==='none'?'save':press<0?'early':'late']++;}
+        else if(press==='none'&&r.caught)got.land++;
+      }
     }
   }
   assert(!got.closed&&!got.asked&&got.human===12,'出口被封会劝退电脑，但不禁止真人强传');
   assert(got.behind>=8&&got.leaving>=8&&got.open>=8,'只封住真正挡在低弧线路上的人');
-  assert(got.attempt>0&&got.caught>=got.attempt&&got.away>0&&got.late>0);
+  assert(got.caught>=got.attempt&&got.attempt>got.save&&got.save>0&&got.land>0&&got.away>0&&got.early>0&&got.late>0);
   console.log('PASS 3V3 alley outlet / receiver timing:', JSON.stringify(got));
 }

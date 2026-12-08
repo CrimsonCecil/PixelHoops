@@ -2316,37 +2316,27 @@
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
   function alleyTarget3(q, netLead) {
-    const p = proj(q.x, q.y, 0.02), r = clampR(p.s * 0.32, 6, 16);
+    const p = proj(q.x, q.y, 0.02), local = netLead != null, r = local ? clampR(p.s * 0.48, 11, 21) : clampR(p.s * 0.32, 6, 16);
     if (p.d < 1) return;
-    const timed = netLead != null && !q.used, left = q.left - (netLead || 0);
-    const green = timed && q.released !== false && left > 0 && Math.abs(left - q.lead) <= q.width;
-    ctx.save(); ctx.globalAlpha = 0.8;
-    ring(ctx, p.x, p.y, r + 1, r * 0.40 + 1, '#533724');
-    ring(ctx, p.x, p.y, r, r * 0.40, green ? '#4bd59b' : '#ffd67f');
-    // 地上的目标不动。只有本机手动接应时，两侧短标才随头顶时机条收拢，进入绿区时贴环。
-    if (timed && left >= q.lead - q.width) {
-      const leadIn = clampR((left - q.lead - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1);
-      const gap = Math.round(r + 2 + leadIn * 6), x = Math.round(p.x), y = Math.round(p.y), h = green ? 2 : 1;
-      for (const side of [-1, 1]) {
-        const tip = x + side * gap, tail = side < 0 ? tip - 3 : tip;
-        ctx.fillStyle = '#28332e'; ctx.fillRect(tip - 1, y - h - 1, 3, 2 * h + 3); ctx.fillRect(tail - 1, y - 1, 6, 3);
-        ctx.fillStyle = green ? '#b5ffde' : '#ffe2a4'; ctx.fillRect(tip, y - h, 1, 2 * h + 1); ctx.fillRect(tail, y, 4, 1);
-      }
+    const left = q.left - (netLead || 0), e = left - q.lead;
+    const green = local && !q.used && q.released && left > 0 && Math.abs(e) <= q.width;
+    const rim = (radius, col) => {
+      ring(ctx, p.x, p.y, radius + 1, radius * 0.42 + 1, '#46352c');
+      ring(ctx, p.x, p.y, radius, radius * 0.42, col);
+    };
+    ctx.save(); ctx.globalAlpha = local ? 0.96 : 0.8;
+    rim(r, green ? '#7affbe' : '#ffd67f');
+    if (local && !q.used && left > 0) {
+      // 从外到内只走一拍。有效窗口内双圈几乎贴住，即使不辨颜色也能读合圈。
+      const gap = e > q.width ? 2 + r * clampR((e - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1) :
+        e < -q.width ? -2 - r * 0.48 * clampR((-e - q.width) / Math.max(0.05, q.lead - q.width), 0, 1) : 2 * e / q.width;
+      rim(r + gap, green ? '#c7ffe6' : '#fff0be');
+    } else if (local && q.tapLeft != null) {
+      // 按下即向外回一圈；无需等待松键，也不再提示第二次输入。
+      const u = clampR((q.tapLeft - left) / 0.15, 0, 1);
+      if (u < 1) { ctx.globalAlpha = 1 - u; rim(r + 2 + u * 6, q.used === 'green' ? '#c7ffe6' : '#fff0be'); }
     }
-    ctx.fillStyle = '#fff2b4'; ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1);
     ctx.restore();
-  }
-  function alleyMeter3(q, hp, netLead) {
-    if (hp.d < 1) return;
-    const w = 40, x = Math.round(hp.x - w / 2), y = Math.max(9, Math.round(hp.y - Math.max(14, hp.s * 0.49)));
-    const at = left => Math.round(w * clampR(1 - left / Math.max(0.1, q.span), 0, 1));
-    const a = at(q.lead + q.width), b = at(q.lead - q.width), m = Math.min(w - 1, at(q.left - netLead));
-    ctx.fillStyle = '#131526'; ctx.fillRect(x - 2, y - 2, w + 4, 9);
-    ctx.fillStyle = '#394661'; ctx.fillRect(x, y, w, 5);
-    ctx.fillStyle = '#4bd59b'; ctx.fillRect(x + a, y, Math.max(2, b - a), 5);
-    ctx.fillStyle = q.used === 'bad' ? '#ff896f' : q.used === 'ok' ? '#ffe0a5' : q.used === 'green' ? '#a4ffca' : '#ffffff';
-    if (q.used) ctx.fillRect(x + 2, y + 2, w - 4, 1);
-    else ctx.fillRect(x + m, y - 1, 2, 7);
   }
   // 贴在控制圈边缘的小箭头：按地面投影定方向，朝下时也不占脚下名字和体力条的位置。
   function groundArrow(p, mark) {
@@ -3088,9 +3078,8 @@
     if (G.mode === 't3' && !RP) possRing(G);
     if (!courtside) drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
-    if (alley?.oopCue.manual && alley.ring && heads[alley.id]) alleyMeter3(alley.oopCue, heads[alley.id], oopLead);
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players)
-      if (p.ring && !p.off && heads[p.id] && !(p === alley && p.oopCue.manual)) ctlArrow(heads[p.id], G.time);
+      if (p.ring && !p.off && heads[p.id]) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) {
       const ready = PH.T3?.pickAskFor(G);
       const local = G.players.find(p => p.ring && !p.off);

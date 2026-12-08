@@ -85,6 +85,15 @@ function fixture(options = {}) {
   assert.equal(clean(input.read3(false)).screen, true);
   touchEvents.touchend({ preventDefault() {} });
   assert(!input.read3(false).screen);
+  const touchShot = {};
+  input.initTouch({ querySelector: () => ({ addEventListener() {} }), querySelectorAll: () => [{
+    getAttribute: () => 'a1', addEventListener: (k, fn) => { touchShot[k] = fn; }, classList: { add() {}, remove() {} }
+  }] });
+  const cue = { manual: true, id: 1234 }, target = () => clean(input.read3(false, true, cue));
+  touchShot.touchstart({ preventDefault() {} }); touchShot.touchend({ preventDefault() {} });
+  assert(target().xDown, 'touchstart and touchend between ticks still register the soft tap'); input.endTick();
+  assert(!target().xDown && target().oopTap === cue.id, 'release packet retains the tap for this pass if the press packet was lost');
+  assert.equal(clean(input.read3(false, true, { ...cue, id: cue.id+1 })).oopTap, undefined, 'tap never carries to the next lob');
   assert.equal(clean({ screen: 1 }).screen, false);
   console.log('PASS: the touch screen button produces a screen input preserved by the host sanitizer.');
 }

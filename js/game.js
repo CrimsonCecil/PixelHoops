@@ -95,6 +95,8 @@
     ['alleyFumble', 'lay', '空接 受干扰脱手概率', 0.65, 0, 1, 0.05, '概率：错过窗口时按补防强度判脱手'],
     ['alleyCpu', 'lay', '空接 自动终结偏差', 0.34, 0.05, 1, 0.01, '秒：所有接球人按扣篮、弹跳、接球能力和传球质量缩小随机偏差'],
     ['t3AlleyLead', 'lay', '3V3 空接起跳提前量', 0.23, 0.12, 0.38, 0.01, '秒：离来球到手还有多久时起跳最合适'],
+    ['t3AlleyTap', 'lay', '3V3 空接轻点宽限', 0.065, 0, 0.12, 0.005, '越大真人接空接时合圈前后都越容易按准；两侧各增加的秒数'],
+    ['t3AlleySave', 'lay', '3V3 空接顺势上篮', 0.72, 0, 1, 0.02, '越大接应到位但没按键时越可能起跳上篮；空位好球的概率上限，0 关闭'],
     ['t3AlleyRange', 'lay', '3V3 空接发起范围', 5.4, 2.5, 7, 0.1, '米：接球人离筐的最远发起距离；较远时需要已经往篮筐切入'],
     ['t3AlleyAiRisk', 'lay', '3V3 电脑空接容许风险', 0.48, 0.15, 0.85, 0.01, '比例：预计接球点的护框与传球路线风险上限'],
     ['t3AlleyAiFreq', 'lay', '3V3 电脑空接意愿', 1, 0, 1.5, 0.05, '倍率：每次空切机会是否考虑空接；0 关闭电脑主动抛和回应要球'],
@@ -4228,7 +4230,7 @@
     const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
     if (a.softSkill && a.skill === 'tmac') a.rise = tmacRise(pl, df);
-    if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : 1;
+    if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : a.alley.grade === 'save' ? 0.46 : 1;
     const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
     const cm = ctMul(pl, a, kind) * (a.rise || 1);
@@ -10722,9 +10724,9 @@
     const df = OP(p), shade = df.off ? 0 : contestOf(p, df, 'in'), around = P.oop.pressure, clean = grade === 'green' && quality > 0.66;
     const approach = Math.max(run, P.oop.run * 0.82);
     const reach = 1.15 + 0.84 * q.lift + 0.33 * clamp(q.reach - 1.65, 0, 1) + 0.41 * p.r.str;
-    const canDunk = p.stam > ST.dunk && power >= K.t3AlleyDunk && d < reach && left > 0.23 &&
+    const canDunk = (!P.oop.manual || grade === 'green') && p.stam > ST.dunk && power >= K.t3AlleyDunk && d < reach && left > 0.23 &&
       p.z + p.vz * 0.19 - 0.5 * GP * 0.19 ** 2 + q.reach >= HOOP.z - 0.05;
-    const mark = { team3: true, manual: P.oop.manual, from: P.from.id, grade, quality, pressure: around, error: P.finish.error, tier: 0,
+    const mark = { team3: true, manual: P.oop.manual && P.finish.error != null, from: P.from.id, grade, quality, pressure: around, error: P.finish.error, tier: 0,
       ability: 0.63 * (canDunk ? power : p.r.lay) + 0.24 * q.lift + 0.13 * q.hands };
     const carry = Math.atan2(h.y, h.x), hand = handSide(p, 0);
     p.ib = p.buf = p.finQ = p.cq = null;

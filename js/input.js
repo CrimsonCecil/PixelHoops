@@ -13,6 +13,7 @@
   const sys = {};
   const sysEdge = {}, blockedNav = {};
   const blockedKeys = {}, blockedPad = {}, blockedTouch = {};
+  let touchCatchTap = false, catchDown = false, catchId = null;
 
   window.addEventListener('keydown', (e) => {
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Slash', 'Tab'].includes(e.code)) e.preventDefault();
@@ -106,6 +107,7 @@
   const ACTION3 = ['X', 'A', 'B', 'Y', 'LT', 'RB', 'LB'].flatMap(k => K5[k]).concat('KeyH', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown');
   // 接管新球员时，移动和加速保持连续；共用的动作键与右摇杆必须先松开，才会触发新动作。
   function rearm3() {
+    touchCatchTap = false; catchId = null;
     for (const k of ACTION3) {
       if (keys[k]) blockedKeys[k] = true;
       delete latch[k];
@@ -149,7 +151,7 @@
 
   // 3V3 键位与 5V5 / NBA 2K 一致（键盘 K=A L=B I=Y J=X U=LT E=RB R=LB Shift=RT 方向键=右摇杆 H=R3）
   // 这里只给出移动 / 投篮 / 运球 / 防守动作和原始按键 k3；A/B/Y 的点按、长按、双击、RB 图标、LB 掩护等按状态的语义由 team3 解释
-  function read3(onBall, teamOff = onBall) {
+  function read3(onBall, teamOff = onBall, cue = null) {
     const R = read5(true);
     const o = { mx: R.lx, my: R.ly, sprint: R.RT, a1: false, a2: false, a3: false, dribble: false, hesi: false, post: false, dx: 0, dy: 0, rsPad: !!R.rsPad };
     o.k3 = { A: R.A, B: R.B, X: R.X, Y: R.Y, LB: R.LB, RB: R.RB, LT: R.LT };
@@ -175,6 +177,7 @@
       if (Math.hypot(touch.mx, touch.my) > 0.2) { o.mx = touch.mx; o.my = touch.my; }
       if (touchBtn('sprint')) o.sprint = true;
       if (touchBtn('a1')) { o.a1 = true; if (teamOff && !onBall) o.xDown = true; }
+      if (cue?.manual && touchCatchTap) o.xDown = true;
       if (touchBtn('a2')) o.a2 = true;
       if (touchBtn('a3')) { o.a3 = true; if (onBall) o.dribble = true; }
       if (onBall && touchBtn('alt')) o.post = true;
@@ -182,6 +185,12 @@
       if (kind) { o.pass = true; o.passKind = kind; }
       if (touchBtn('screen')) o.screen = true;
     }
+    // 一次轻点可能比两份联机输入之间的间隔还短。后续包带同一球的编号，直到主机确认。
+    const down = !!(o.k3.X || o.xDown);
+    if (!cue?.manual || cue.used || cue.id !== catchId) catchId = null;
+    if (cue?.manual && !cue.used && down && !catchDown) catchId = cue.id;
+    if (catchId != null) o.oopTap = catchId;
+    catchDown = down;
     return o;
   }
   // 每帧轮询手柄的菜单按键（上下左右 / A / B / Menu）
@@ -232,7 +241,7 @@
     for (const gp of pads()) { const x = gp.axes[2] || 0, y = gp.axes[3] || 0; if (Math.hypot(x, y) > Math.hypot(bx, by)) { bx = x; by = y; } }
     return Math.hypot(bx, by) > 0.25 ? { x: bx, y: by } : { x: 0, y: 0 };
   }
-  function endTick() { for (const k in latch) delete latch[k]; }
+  function endTick() { for (const k in latch) delete latch[k]; touchCatchTap = false; }
   function blockRebound(slot) {
     delete yTaps[slot];
     const gp = pads()[slot];
@@ -242,6 +251,7 @@
     }
   }
   function flush() {
+    catchDown = false; catchId = null;
     for (const k in blockedNav) delete blockedNav[k];
     for (const k in sysEdge) delete sysEdge[k];
     endTick();
@@ -284,7 +294,7 @@
     stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
     root.querySelectorAll('[data-tb]').forEach((b) => {
       const k = b.getAttribute('data-tb');
-      b.addEventListener('touchstart', (e) => { e.preventDefault(); touch.on = true; touch[k] = true; b.classList.add('on'); }, { passive: false });
+      b.addEventListener('touchstart', (e) => { e.preventDefault(); touch.on = true; touch[k] = true; if (k === 'a1' && !blockedTouch[k]) touchCatchTap = true; b.classList.add('on'); }, { passive: false });
       const up = (e) => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
       b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
     });

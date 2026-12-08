@@ -1405,7 +1405,7 @@
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
         '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。全队模式接球自动切人，防守 A / K 切人。</p>' +
-        '<p class="tnote" style="margin:0 0 8px">空接：持球指向接应人，双击 Y / I；单击是高吊。无球切入时单击 Y / I 要空接。角色模式先跑向地上金圈，两侧短标收拢、圈变绿时点一次 X / J 起跳（触屏点接空接）。传得稳、落点准，绿区更宽；错过可尝试摘球落地。全队模式与电脑自动判断起跳。</p>' +
+        '<p class="tnote" style="margin:0 0 8px">空接：持球指向队友，双击 Y / I 抛空接；单击是高吊。无球切入时单击 Y / I 要空接。跑向地上金圈，外圈收拢、贴绿时轻点一次 X / J（触屏点「接空接」）。按得准更容易扣；点早或点晚也能接成上篮。没点时，跑到位接好球仍有机会顺势上篮。全队模式和电脑自动起跳。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1421,7 +1421,7 @@
         row('犹豫步', '按住双臂向两侧展开，单手托球假突，松手按左摇杆方向接招', kb(G2('R3'), K('H'))) +
         row('运球接急停', '高控球或脚踝终结者/运球如丝可随时接干拔，后撤步大师仅限后撤步；其他球员等动作做完', kb(X, K('J'))) +
         row('传球', '左摇杆从持球人脚下指向画面中的队友，回中时自动选人。方向明确按下即传；两名队友几乎同向时，点按松开选近，按住选远。', kb(A, K('K'))) +
-        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊 / 空接', '单按高吊；双击传空接。角色模式看时机条起跳。', kb(Y, K('I'))) +
+        row('击地传球 / 手递手', '按下立即击地传球；贴着队友（2.2 米内）按 = 直接手递手', kb(B, K('L'))) + row('高吊 / 空接', '单按高吊；双击抛空接。接应时看落点双圈贴合，轻点 X / J。', kb(Y, K('I'))) +
         row('背打 / 护球', '按住', kb(G2('LT'), K('U'))) + row('叫挡拆', '叫最近的内线来掩护；按住到掩护结束 = 外弹，松开 = 顺下，再按一次 = 立刻顺下', kb(G2('LB'), K('R'))) +
         row('图标传球', '按住 RB，队友头顶出现 A / B / X / Y / LT，再按对应键传给他（键盘显示 K / L / J / I / U）', kb(G2('RB') + '+图标', K('E') + '+图标')) +
         row('接球即投 / 即传 / 即招式', '传球飞来时提前按：X 接球即投 / A 接球即传 / 右摇杆 接球即招式（键盘 J / K / 方向键）', kb(X + A + G2('右摇杆'), K('J') + K('K') + K('↑') + K('←') + K('↓') + K('→'))) +
@@ -2317,7 +2317,7 @@
       const key = [t3, off, offBall, oop, !!ft, mine, !!switchPlayer].join('|');
       if (key !== touchHudKey) {
         touchHudKey = key;
-        $('tb1').textContent = oop ? '空接' : mine ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
+        $('tb1').textContent = oop ? '接空接' : mine ? '罚球' : offBall ? '篮板' : off ? '投篮' : '盖帽'; $('tb2').textContent = offBall ? '扑球' : off ? '终结' : '抢断'; $('tb3').textContent = offBall ? '卡位' : off ? '运球' : '姿态'; $('tbalt').textContent = '背打';
         $('tbpass').textContent = switchPlayer ? '切人' : '传球';
         show('tbalt', off && !offBall); show('tbscreen', offBall);
         for (const id of ['tbbounce', 'tblob']) show(id, t3 && off && !offBall);
@@ -3151,7 +3151,7 @@
   }
   function matchInput(p, t3) {
     const onBall = p.hasBall || ['shot', 'layup', 'dunk', 'fake'].includes(p.action?.type);
-    return t3 ? PH.input.read3(onBall, p.tm === G.off) : PH.input.read(0, onBall, true);
+    return t3 ? PH.input.read3(onBall, p.tm === G.off, p.oopCue) : PH.input.read(0, onBall, true);
   }
   function tickMatch() {
     if (PH.tapeView.open) return;

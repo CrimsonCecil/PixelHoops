@@ -1741,6 +1741,12 @@
       const delivery = clamp(0.70 * touch + 0.30 * alley.vision - 0.14 * Math.min(1, err) - 0.10 * hazard, 0, 1);
       const window = A.alleyWindow(to).width * (0.70 + 0.20 * q.hands + 0.16 * q.lift);
       plan.width = clamp(window * (0.46 + 0.64 * delivery) * (1 - 0.16 * hazard), 0.020, 0.135);
+      if (manual) {
+        plan.id = Math.round(G.time * 1000);
+        // 在最早可能碰球前收完绿圈。好球原本就宽，宽限更多给难球。
+        const limit = Math.max(0.04, plan.lead - 0.08);
+        plan.width = Math.min(limit, plan.width + Math.min(LK.t3AlleyTap, Math.max(0, limit - plan.width) * 0.7));
+      }
       plan.autoErr = manual ? 0 : (A.rnd() * 2 - 1) * LK.alleyCpu * (1.23 - 0.55 * alley.finish - 0.52 * delivery);
       plan.quality = clamp(alley.quality - 0.16 * err, 0, 1);
       P.oop = plan; updateAlleyCue(P);
@@ -1792,19 +1798,43 @@
   function updateAlleyCue(P) {
     const S = P.oop, p = P.to, left = P.duration - P.t;
     p.oopCue = left > 0 && !p.off && !p.stun ? { x: P.tx, y: P.ty, left, lead: S.lead, width: S.width, manual: S.manual && p.ctrl !== 'cpu',
-      released: P.t >= 0, used: S.used ? P.finish.grade : '', span: P.duration + P.windup } : null;
+      released: P.t >= 0, used: S.used ? P.finish.grade : '', id: S.id, tapLeft: S.tapLeft, span: P.duration + P.windup } : null;
+  }
+  // 在来球途中只读一次机会。预计能跑到且没有背离落点才帮忙起跳；最后仍要用真实手位碰到球。
+  function tryAlleySave(P, left) {
+    const S = P.oop, p = P.to, dx = P.tx - p.x, dy = P.ty - p.y, d = Math.hypot(dx, dy);
+    const miss = Math.hypot(dx - p.vx * left, dy - p.vy * left);
+    if (S.planted || d > 1.55 || miss > 1.06 || d > 0.32 && dx * p.vx + dy * p.vy < -0.45 || G.needClear) return false;
+    const cover = Math.max(S.pressure, A.alleyWindow(p).pressure * 0.82);
+    const chance = GM.K.t3AlleySave * S.quality * (0.50 + 0.50 * S.finish) * (1 - cover) * (1 - 0.45 * Math.min(1, miss)) /
+      (1 + P.error);
+    return A.rnd() < chance && A.startAlleyReach(p, { x: P.tx, y: P.ty }, left);
   }
   function alleyInput(P, o) {
     const S = P.oop, p = P.to, left = P.duration - P.t, down = !!(o.oopDown || !o.k3 && o.a1);
     const manual = S.manual && p.ctrl !== 'cpu', press = down && !S.down;
     S.down = down;
-    if (P.t >= 0 && left > 0 && !S.used && !p.off && !p.stun && (manual && press || !manual && left <= S.lead - S.autoErr)) {
-      S.used = true;
-      const e = S.lead - left, ae = Math.abs(e), grade = ae <= S.width ? 'green' : ae <= S.width * GM.K.alleyOk ? 'ok' : 'bad';
-      P.finish = { error: e, grade };
-      updateAlleyCue(P);
-      if (left > 0.065 && left < S.lead + 0.24 && dist(p, { x: P.tx, y: P.ty }) < 0.94 + left * 6.2)
-        A.startAlleyReach(p, { x: P.tx, y: P.ty }, left);
+    if (left > 0 && !p.off && !p.stun) {
+      const e = S.lead - left, ae = Math.abs(e), point = { x: P.tx, y: P.ty };
+      if (manual) {
+        if (!S.used && (press || S.id != null && o.oopTap === S.id)) {
+          S.used = true; S.tapLeft = left;
+          P.finish = { error: e, grade: P.t >= 0 && ae <= S.width ? 'green' : 'ok' };
+        }
+        // 先点就记住，最佳拍再起跳；错过最佳拍也可在来球够得着时出手。松键不参与判定。
+        if (S.used && !S.jumped && P.t >= 0 && left <= S.lead && left > 0.065 && dist(p, point) < 0.94 + left * 6.2)
+          S.jumped = A.startAlleyReach(p, point, left);
+        else if (!S.used && !S.saveRead && P.t >= 0 && left <= S.lead - Math.min(0.055, S.width * 0.5)) {
+          S.saveRead = true;
+          if (left > 0.065 && tryAlleySave(P, left)) {
+            S.jumped = true; P.finish = { error: null, grade: 'save' };
+          }
+        }
+      } else if (P.t >= 0 && !S.used && left <= S.lead - S.autoErr) {
+        S.used = true;
+        P.finish = { error: e, grade: ae <= S.width ? 'green' : ae <= S.width * GM.K.alleyOk ? 'ok' : 'bad' };
+        if (left > 0.065 && left < S.lead + 0.24 && dist(p, point) < 0.94 + left * 6.2) A.startAlleyReach(p, point, left);
+      }
     }
     if (p.ctrl === 'cpu' && !p.action) {
       const point = { x: P.tx, y: P.ty }, d = dist(p, point);
