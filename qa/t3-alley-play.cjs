@@ -25,7 +25,14 @@ function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false,
   Object.assign(T3.T, { acquired: 8, nextPass: 9.8, nextPick: Infinity });
   const input = (o = {}) => ({ ...A.zeroInp(), ...o });
   const steer = run ? { my: 1 } : {};
-  const step = (a = {}, b = {}) => T3.tick(dt, { [h.id]: input(a), [p.id]: input(b) });
+  const step = (a = {}, b = {}) => {
+    T3.tick(dt, { [h.id]: input(a), [p.id]: input(b) });
+    if (p.action?.alley && G.ball.state === 'held' && G.ball.holder === p.id) {
+      const rig = ctx.PH.dishRig(p), ball = G.ball;
+      const gap = h => Math.hypot(h[0]-ball.x, h[1]-ball.y, h[2]-ball.z);
+      assert(Math.min(gap(rig.handL), gap(rig.handR)) <= ctx.PH.render.BALL_R + 0.002, 'visible palm stays on ball for layups and different dunk styles');
+    }
+  };
   function throwY(heldBefore = false) {
     const aim = { mx: 0.8 * mirror, my: 0.6 };
     step({ ...aim, k3: { Y: true } }, { ...steer, k3: { X: heldBefore } });

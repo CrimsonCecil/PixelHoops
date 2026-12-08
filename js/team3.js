@@ -1872,15 +1872,17 @@
   }
   function alleyCatchStep(P, left) {
     const q = P.oop, p = P.to, b = G.ball;
-    if (left > 0.12) return;
     if (p.off || p.stun > 0.25) { if (left <= 0) missedAlley(P); return; }
+    const rising = p.action?.type === 'alleyReach';
+    if (!rising && left > 0.12) return;
     const miss = dist(b, p), r = A.alleyProfile(p);
-    const reach = miss > 1.14 ? Infinity : A.alleyHands(p, b, clamp((0.16 - left) / 0.125, 0, 1));
-    if (reach <= 0.16 + 0.13 * r.hands && left <= 0.075) {
+    const w = clamp(rising ? p.action.t / 0.12 : (0.16 - left) / 0.125, 0, 1);
+    const reach = rising || miss <= 1.14 ? A.alleyHands(p, b, w) : Infinity;
+    if (miss <= 1.14 && reach <= PH.render.BALL_R && left <= 0.075) {
       const timing = P.finish || (P.finish = { error: null, grade: 'bad' });
       q.pressure = Math.max(q.pressure, 0.82 * A.alleyWindow(p).pressure);
       const skill = clamp(0.55 * q.quality + 0.24 * r.hands + 0.21 * r.lift - reach * 0.38 - P.error * 0.23, 0.1, 1);
-      if (timing.grade === 'bad' && q.pressure > 0.4 && reach > 0.16 && A.rnd() < (1 - r.hands) * q.pressure * GM.K.alleyFumble) { missedAlley(P); return; }
+      if (timing.grade === 'bad' && q.pressure > 0.4 && reach > PH.render.BALL_R * 0.8 && A.rnd() < (1 - r.hands) * q.pressure * GM.K.alleyFumble) { missedAlley(P); return; }
       q.caught = skill;
       catchPass(P, miss); return;
     }
@@ -1941,6 +1943,14 @@
       P.faced = true;
       if (P.windup) passDeparture(P);   // 收球动作结束，球第一次离手
       if (!P.flash && !P.air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
+      if (P.oop && P.windup) {
+        // 抬手收球到可见的掌面才抛；保留离手帧，下帧再走原来的弧线。
+        A.alleyHands(from, b, 1);
+        const k = PH.dishRig(from), palm = h => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
+        const h = palm(k.handL) < palm(k.handR) ? k.handL : k.handR, w = Math.min(1, PH.render.BALL_R / (palm(h) || 1));
+        P.x = b.x = lerp(h[0], b.x, w); P.y = b.y = lerp(h[1], b.y, w); P.z = b.z = lerp(h[2], b.z, w);
+        P.t = 0; return;
+      }
       P.t = Math.max(P.t, dt);
     }   // 空中送球由上身转向；普通传球收球后正对队友
     if (P.oop && !P.air) {
@@ -2030,6 +2040,7 @@
   }
   function catchPass(P, miss) {
     const { from, to, kind } = P, b = G.ball;
+    const touch = P.oop && PH.dishRig(to);  // pickup 会清掉传球伸手姿势，先留下这一帧真实触球的手。
     A.pickup(to);
     to.catchHold = true;
     if (b.z > to.z + to.h * 0.85) to.catchAt = G.time;
@@ -2046,7 +2057,7 @@
         A.sfx('grab');
         G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: 0.16, col: '#ffe1a6', R: 0.46 });
       }
-      if (A.finishTeamAlley(P, to.passQuality, P.finish.grade)) { to.catchHold = false; to.catchAt = -1; }
+      if (A.finishTeamAlley(P, to.passQuality, P.finish.grade, touch)) { to.catchHold = false; to.catchAt = -1; }
       else if (to.ctrl !== 'cpu' && T.inputs[to.id]?.oopDown) to.prev.a1 = true;
     } else if (kind === 'alley' && !G.needClear && !to.action && !to.stun && GM.distHoop(to) < 4.2) {
       A.alleyFinish(P, to.passQuality);

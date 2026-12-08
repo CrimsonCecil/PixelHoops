@@ -21,7 +21,7 @@
     if (policy === 'leaving') Object.assign(w,{vx:0,vy:-6,speed:6});
     Object.assign(b,{state:'held',holder:0,lastTouch:0,dead:false,wasShot:false,x:mirror*(look===1?-6.638:-3.163),y:look===1?11.763:5.865,z:look===1?1.025:.659});
     Object.assign(T3.T,{acquired:G.time-.7,nextPass:G.time-.1,nextPick:99});gm.seed(seed*7919);
-    return { gm,T3,G,A,h,p,mirror,policy,look };
+    return { PH,gm,T3,G,A,h,p,mirror,policy,look };
   }
   function offer(S) {
     const {A,T3,p,policy,mirror,look} = S;
@@ -36,6 +36,11 @@
   function receive(S,P,press,dt=1/60,observe) {
     const {T3,p,A,G,mirror}=S, origin=[P.tx,P.ty], before=G.score[p.tm];
     let tapped=false,matched=true, fixed=true,greenShown=false, jump=false;
+    const gap = pl => {
+      const {handL,handR}=S.PH.dishRig(pl), b=G.ball;
+      return Math.min(...[handL,handR].map(h=>Math.hypot(h[0]-b.x,h[1]-b.y,h[2]-b.z)));
+    };
+    let throwGap=null, holdGap=0;
     for (let i=0;i<Math.ceil(1.4/dt)&&T3.T.pass===P;i++) {
       const q=p.oopCue, left=P.duration-P.t;
       if (q) {
@@ -51,11 +56,15 @@
       observe?.(S,P,tap?'press':'flight');
       T3.tick(dt,{2:{...A.zeroInp(),mx:press==='away'?.65*mirror:l>.16?dx/l:0,my:press==='away'?-.76:l>.16?dy/l:0,sprint:l>1,k3:{X:tap}}});
       jump ||= p.action?.type==='alleyReach' && p.z>0;
+      if(P.faced && P.t===0 && G.ball.state==='pass')throwGap=gap(S.h);
     }
     const caught=!!G.stats[2].alleyCatch,finish=p.action?.alley ? p.action.type : null, intercepted=G.ball.state==='held'&&G.players[G.ball.holder]?.tm===1;
     observe?.(S,P,'receive');
-    for(let i=0;finish&&(!G.lastShot||G.ball.state==='shot')&&i<Math.ceil(2/dt);i++)T3.tick(dt,{});
-    return { tapped,matched,fixed,greenShown,jump,grade:P.finish?.grade,timed:G.stats[2].alleyTimed||0,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,
+    if(caught)holdGap=gap(p);
+    for(let i=0;finish&&(!G.lastShot||G.ball.state==='shot')&&i<Math.ceil(2/dt);i++){
+      T3.tick(dt,{}); if(G.ball.state==='held'&&G.ball.holder===p.id)holdGap=Math.max(holdGap,gap(p));
+    }
+    return { tapped,matched,fixed,greenShown,jump,throwGap,holdGap,grade:P.finish?.grade,timed:G.stats[2].alleyTimed||0,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,
       made:!!G.stats[2].alley && G.score[p.tm]>before };
   }
   const api={stage,offer,receive};
@@ -74,6 +83,7 @@ if(typeof require==='function'&&require.main===module){
     for(const press of ['tap',-.22,.15,'away','none']){
       const S=stage(PH,{...opt,look:2}), P=offer(S); if(!P)continue;
       const r=receive(S,P,press,dt);
+      assert(r.throwGap!=null && r.throwGap<=PH.render.BALL_R+.002 && r.holdGap<=PH.render.BALL_R+.002,'从抛球人离手到接应人持球，各自的手掌必须碰到球面');
       if(press==='tap'){got.open++;assert(r.matched&&r.fixed,'落点固定，时机提示与本帧输入使用同一时间轴');if(r.tapped)assert.equal(r.grade,'green');got.caught+=+r.caught;got.attempt+=r.attempt;}
       else if(press==='away'){assert(!r.attempt&&!r.caught&&!r.jump,'跑离落点不吸人救球');got.away++;}
       else {

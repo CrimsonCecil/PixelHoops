@@ -3908,7 +3908,7 @@
     return { x: h[0] + dx * scale, y: h[1] + dy * scale, z: h[2] + dz * scale };
   }
   function heldShotPos(pl) {
-    const k = PH.rig(pl), a = pl.action;
+    const a = pl.action, k = pl.grip?.oop ? PH.dishRig(pl) : PH.rig(pl);
     if (k.ball && (a.type === 'layup' || a.type === 'dunk')) return { x: k.ball[0], y: k.ball[1], z: k.ball[2] };
     if (a.ft) return shotHandBall(k, a.lefty);
     const mid = k.handR.map((v, i) => (v + k.handL[i]) / 2);
@@ -6051,7 +6051,7 @@
     let gather = pl.grip && pl.grip.gather;
     const b = G.ball;
     if (rim >= 1) gather = null;
-    else if (!pl.grip && b.state === 'held' && b.holder === pl.id) {
+    else if (!a.oopCatch && !pl.grip && b.state === 'held' && b.holder === pl.id) {
       const dx = b.x - pl.x, dy = b.y - pl.y, fx = Math.cos(pl.face), fy = Math.sin(pl.face);
       gather = { fwd: dx * fx + dy * fy, lat: dx * fy - dy * fx, z: b.z, t: G.time - dt,
         T: lerp(0.10, 0.16, clamp((pl.z + pl.h * 0.7 - b.z) / pl.h, 0, 1)) };
@@ -6061,10 +6061,11 @@
       gather = u >= 1 ? null : Object.assign({}, gather, { mix: sm(u) });
     }
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
+    if (a.oopCatch) pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
   }
   function rimTgt(pl, a) { const dx = pl.x - HOOP.x, dy = pl.y - HOOP.y, d = Math.hypot(dx, dy) || 1; return { x: HOOP.x + dx / d * 0.2, y: HOOP.y + dy / d * 0.2, z: HOOP.z + (a.done ? 0.03 : 0.12) }; }
   function dunkGrip(pl, a) {
-    const k = PH.rig(pl), [x, y, z] = k.ball;
+    const k = pl.grip?.oop ? PH.dishRig(pl) : PH.rig(pl), [x, y, z] = k.ball;
     const hands = TWOH[a.v] ? [k.handL, k.handR] : [a.hand < 0 ? k.handL : k.handR];
     const d = Math.hypot(x - HOOP.x, y - HOOP.y), h = z - HOOP.z;
     return { x, y, z, reaches: d <= RIM && h >= 0 && h <= PH.render.BALL_R * 2.2 &&
@@ -6982,6 +6983,7 @@
   // 漏接的空接仍是活球。球照常落；只动有限臂长的手，不挪身体补距离。
   const palmGap = (h, b) => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
   const alleyGrabAction = a => !a || a.type === 'block' || a.type === 'dive';
+  const alleyCarryAction = a => alleyGrabAction(a) || a.type === 'alleyReach';
   function alleyTouch(p, b) {
     const k = PH.dishRig(p), side = palmGap(k.handL, b) < palmGap(k.handR, b) ? 'L' : 'R';
     return palmGap(k['hand' + side], b) <= PH.render.BALL_R ? { side, k } : null;
@@ -8153,7 +8155,7 @@
       else { const P = finPlan(pl); if (Q.want === 'lay' && Q.btn === 'a1' && inp.sprint && P.dunk && pl.stam > ST.dunk) Q.want = 'auto'; if (!P.inside && !P.back) pl.finQ = null; else if (P.fv < 1.2) { startFinish(pl, inp, Q.want, Q.btn); pl.finQ = null; } else if (Q.want === 'auto' ? P.dunk || (P.lay && (Q.fast || Q.t < 0.25 || P.d < 1.9)) : P.lay) { if (startFinish(pl, inp, Q.want, Q.btn, Q.fast)) pl.finQ = null; } }
     }
     const a = pl.action, air = pl.z > 0;
-    if (pl.alleyGather && (!liveCarrier(pl) || pl.stun || !alleyGrabAction(a))) {
+    if (pl.alleyGather && (!liveCarrier(pl) || pl.stun || !alleyCarryAction(a))) {
       if (liveCarrier(pl)) blendHeldBall();
       pl.alleyGather = null;
       if (pl.pose.passHands?.loose) delete pl.pose.passHands;
@@ -9094,7 +9096,7 @@
       if (a?.type === 'airPass') return;   // 手部 IK 与球心同时在 airPassStep 中更新
       if (b.scoop) {
         liftDrop(pl, b, dt);
-      } else if (pl.alleyGather && alleyGrabAction(a)) {
+      } else if (pl.alleyGather && alleyCarryAction(a)) {
         carryAlleyGather(pl, b);
       } else if (a?.passSteal?.take) {
         const target = passStealBall(pl, a), hand = PH.dishRig(pl)[a.passSteal.side > 0 ? 'handR' : 'handL'];
@@ -10735,14 +10737,21 @@
     const k = PH.rig(p, p.pose, false), dx = Math.sin(p.face) * 0.09, dy = -Math.cos(p.face) * 0.09;
     const aim = (v, s) => [lerp(v[0], b.x + s * dx, w), lerp(v[1], b.y + s * dy, w), lerp(v[2], b.z, w)];
     p.pose.passHands = { L: aim(k.handL, -1), R: aim(k.handR, 1), oop: true, follow: 0 };
-    const r = PH.rig(p);
+    const r = PH.dishRig(p);
     return Math.min(...[r.handL, r.handR].map(h => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z)));
   }
-  function finishTeamAlley(P, quality, grade) {
+  function finishTeamAlley(P, quality, grade, touch) {
     const p = P.to;
-    if (p.action?.type !== 'alleyReach' || grade === 'bad' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return false;
+    const side = palmGap(touch.handL, G.ball) < palmGap(touch.handR, G.ball) ? 'L' : 'R';
+    const land = () => {
+      if (alleyCarryAction(p.action)) {
+        beginAlleyGather(p, G.ball, { side, k: touch }); carryAlleyGather(p, G.ball);
+      }
+      return false;
+    };
+    if (p.action?.type !== 'alleyReach' || grade === 'bad' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return land();
     const q = alleyProfile(p), left = dishFlight(p), d = distHoop(p), h = hoopDir(p);
-    if (left < 0.16 || d > 3) return false;
+    if (left < 0.16 || d > 3) return land();
     const power = Math.max(p.r.dunk, p.r.sdunk * 0.94), pack = dunkPkg(p.arch), run = p.vx * h.x + p.vy * h.y;
     const df = OP(p), shade = df.off ? 0 : contestOf(p, df, 'in'), around = P.oop.pressure, clean = grade === 'green' && quality > 0.66;
     const approach = Math.max(run, P.oop.run * 0.82);
@@ -10751,7 +10760,7 @@
       p.z + p.vz * 0.19 - 0.5 * GP * 0.19 ** 2 + q.reach >= HOOP.z - 0.05;
     const mark = { team3: true, manual: P.oop.manual && P.finish.error != null, from: P.from.id, grade, quality, pressure: around, error: P.finish.error, tier: 0,
       ability: 0.63 * (canDunk ? power : p.r.lay) + 0.24 * q.lift + 0.13 * q.hands };
-    const carry = Math.atan2(h.y, h.x), hand = handSide(p, 0);
+    const carry = Math.atan2(h.y, h.x), hand = side === 'L' ? -1 : 1;
     p.ib = p.buf = p.finQ = p.cq = null;
     if (canDunk) {
       let v = pack.cls === 'power' || p.r.str >= 0.78 || approach < 1.35 ? 'two' : 'one';
@@ -10773,7 +10782,11 @@
         rearm: true, meter: { v: 0, gwE: 0, color: '#ffd24a', label: '空接' }, wp: [], tk: d, lineFinish: true, layFace: carry, alley: mark };
       layMeter(p.action);
     }
-    p.grip = null; p.animT = 0;
+    // 触球帧保留已经够到球的两只手。收球相对身体移动，不从原地重新收一次球。
+    p.action.oopCatch = { side, L: scoopLocal(p, touch.handL), R: scoopLocal(p, touch.handR),
+      ball: scoopLocal(p, [G.ball.x, G.ball.y, G.ball.z]), span: Math.min(K.t3AlleyCradle, (canDunk ? p.action.oopAir.T : p.action.ideal) * 0.86) };
+    p.grip = null; p.animT = 0; G.ball.cT = 0;
+    updateGrip(p, p.action, 0);
     return true;
   }
   function passHeight(kind, z, end, arc, u) {
