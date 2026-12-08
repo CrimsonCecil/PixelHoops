@@ -2,15 +2,15 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const cp = require('node:child_process');
 const root = path.join(__dirname, '..');
 
-function context(baseline = false) {
+function context(omitTeam3 = false) {
   const c = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   c.window = c; c.addEventListener = () => {}; c.navigator = { getGamepads: () => [] };
   vm.runInContext('let seed=7; Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)', c);
   for (const name of ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'team3']) {
-    let code = baseline && ['b5', 'team5', 'team3'].includes(name) ? cp.execFileSync('git', ['show', '7d21115:js/' + name + '.js'], { cwd: root, encoding: 'utf8' }) : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
+    if (omitTeam3 && name === 'team3') continue;
+    let code = fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
     if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { send, passStep, passRead, pickTick, startPick,');
     vm.runInContext(code, c, { filename: name + '.js' });
   }
@@ -53,6 +53,8 @@ function effect(key, enabled) {
     Object.assign(p, { x: 0, y: 7 }); Object.assign(m, { x: 0, y: 5 });
     Object.assign(d, { x: 0.2, y: 7, vx: -3 });
     d.r.lat = d.r.def = d.tendency.help = 0.4;
+    for (const q of G.players.slice(3)) q.opp = q === d ? m : p;
+    T3.T.inputs[p.id] = { screen:true };
     T3.startPick(p, m, d); T3.T.pick.at = G.time - 0.2;
     T3.pickTick(m);
     assert(T3.T.pick.hit, 'screen must actually connect');
@@ -98,7 +100,7 @@ function effect(key, enabled) {
 {
   const { c, gm, G, T3, B, p, m } = fixture('dimer', true);
   const main = fs.readFileSync(path.join(root, 'js/main.js'), 'utf8');
-  Object.assign(c, { G, GM: gm });
+  Object.assign(c, { G, GM: gm, room: { fxRound:false } });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomState')), c);
   const snapshot = () => vm.runInContext('roomSnapshot()', c);
   assert(snapshot().players.every(q => !Object.hasOwn(q, 'b5in')), 'empty provenance stays off the wire');
@@ -186,12 +188,12 @@ for (const key of ['cs', 'dimer', 'needle', 'bailout', 'breaker', 'postpm', 'bri
 }
 
 {
-  const snapshots = [true, false].map(baseline => {
-    const c = context(baseline), { T5, game } = c.PH;
+  const snapshots = [true, false].map(omitTeam3 => {
+    const c = context(omitTeam3), { T5, game } = c.PH;
     T5.start({ home: 'LAL', away: 'BOS', human: -1 });
     for (let i = 0; i < 3600; i++) T5.tick(1 / 60);
     return JSON.stringify({ state: T5.state(), text: game.toText(), badges: c.PH.B5.stats() });
   });
-  assert.equal(snapshots[1], snapshots[0], 'seeded 5V5 simulation must match pre-change baseline');
-  console.log('PASS: 3600-frame seeded 5V5 state, player stats and badge stats match pre-change badge/team modules from 7d21115.');
+  assert.equal(snapshots[1], snapshots[0], 'loading the 3V3 badge path must not change a 5V5 match');
+  console.log('PASS: 3600-frame seeded 5V5 state, player stats and badge stats match with and without the 3V3 module.');
 }

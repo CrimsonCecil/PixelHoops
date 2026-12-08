@@ -966,6 +966,9 @@
     ['bdT2', 'ct', '冲撞 轻微占优上限', 0.45, 0, 1.5, 0.01, '优势：低于这个对方踉跄'],
     ['bdT3', 'ct', '冲撞 明显占优上限', 0.85, 0, 2, 0.01, '优势：低于这个撞开，高于（且够快）撞倒'],
     ['bdFallV', 'ct', '冲撞 撞倒速度门槛', 3.6, 0, 8, 0.05, '米/秒：相对速度低于这个最多撞开'],
+    ['t3ScrFloor', 'ct', '3V3 实挡 最短减速', 0.46, 0, 0.8, 0.02, '秒：正面撞上站定的掩护才保底，擦肩绕行不吃这一档'],
+    ['t3ScrDaze', 'ct', '3V3 实挡 失衡概率系数', 1.05, 0, 1.6, 0.05, '按站稳时间、迎面速度和人墙相对挤过掩护的优势折算；0 关闭挡晕'],
+    ['t3ScrFall', 'ct', '3V3 实挡 坐倒概率上限', 0.30, 0, 0.65, 0.01, '仅高速正面撞实；时间不足、擦肩和受保护的防守人不会挡倒'],
     ['bdK0', 'ct', '冲撞 势均力敌 弹开倍率', 0.45, 0, 2, 0.01, '倍：× 相对速度'],
     ['bdK0T', 'ct', '冲撞 势均力敌 硬直', 0.12, 0, 1, 0.01, '秒'],
     ['bdK1', 'ct', '冲撞 踉跄 弹开倍率', 0.5, 0, 2, 0.01, '倍'],
@@ -10221,6 +10224,9 @@
     if (G.hlQ && !G.tips && foulWipeProgress(G.banner) >= 1 && replayReady() && G.time - G.hlQ.t > 0.8 && ((G.phase === 'dead' && G.phaseT < 1.0) || G.phase === 'check' || G.phase === 'over')) startReplay();
   }
   // 两人身体碰撞（1V1 / 3V3 / 5V5 共用）
+  const contestMove = (p, inp) => p.post || p.box || p.z > 0.05 || canScoop(p,G.ball) || inp?.contactRun === 'roll' ||
+    inp?.contactRun === 'cut' && (inp.cut || p.cutUntil > G.time || p.f5?.cut?.until > PH.T5?.T?.time) ||
+    ['move','shot','layup','dunk','block','reb','putback','airPass','alleyReach','dive'].includes(p.action?.type);
   function collide(a, c, ai, ci) {
     const T = G.train;
     let dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy);
@@ -10247,7 +10253,10 @@
       // 鱼跃中的人不被卡身位：位移全给对方，也不触发冲撞弹回（撞开在 diveTick 里处理）
       const dvr = diving(a) ? a : diving(c) ? c : null; if (dvr) wa = dvr === a ? 0.04 : 0.96;
       // 保护期只保留实体分离和贴身阻挡。两人都不会从这次接触获得撞击收益，也不占用全场冲撞间隔。
-      if (!dvr && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
+      // 同一次实挡已经结算过，两人的实体仍分离，但不再用普通冲撞重算谁倒地。
+      const screenPair = (a.scrHit && a.scrHit.from === c.id && G.time < a.scrHit.t + a.scrHit.dur ||
+        c.scrHit && c.scrHit.from === a.id && G.time < c.scrHit.t + c.scrHit.dur);
+      if (!dvr && !screenPair && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
         G.bumpT = G.time;
         bumped = true;
         const va0 = a.vx * nx + a.vy * ny, vc0 = -(c.vx * nx + c.vy * ny), mv = va0 >= vc0 ? a : c, ot = mv === a ? c : a, s = mv === a ? 1 : -1;
@@ -10273,12 +10282,14 @@
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'run');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(win) > 1.3, I, a, c);
         } else {
-          // 完全压制：撞倒在地
+          // 先判合法造进攻犯规。普通地面跑动最多撞退；动作对抗仍可撞倒。
           if (win === hd && los === df && mv === hd && charge(hd, df, hd.action)) return;
-          knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
+          const hard = contestMove(a,ai) || contestMove(c,ci);
+          if (hard) knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
+          else knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, 'off');
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'crush');
-          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, true, I * 1.2, a, c);
-          if (!los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
+          impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, !!hard, hard ? I * 1.2 : Math.min(1,I), a, c);
+          if (hard && !los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
         }
         if (A >= K.bdT1) guardBodyLoss(los);
         if (A >= K.bdT2 && hd && a.z <= 0.05 && c.z <= 0.05 &&
@@ -11676,7 +11687,10 @@
     bdT1: ['冲撞 踉跄优势门槛', '越小越轻的优势也能撞得对手踉跄；优势值'],
     bdT2: ['冲撞 撞开优势门槛', '越小越轻的优势也能撞开对手；优势值'],
     bdT3: ['冲撞 撞倒优势门槛', '越小越轻的优势也能撞倒对手；仍需足够相对速度'],
-    bdFallV: ['冲撞 撞倒速度门槛', '越小较慢的优势冲撞也能撞倒对手；米/秒'],
+    bdFallV: ['冲撞 撞倒速度门槛', '越小特殊动作和正面实挡越容易达到倒地速度；普通跑动最多撞退；米/秒'],
+    t3ScrFloor: ['3V3 实挡 最短减速', '越大普通掩护撞实时至少能拖住防守人越久；秒，擦肩绕过不保底'],
+    t3ScrDaze: ['3V3 实挡 失衡概率系数', '越大正面实挡越容易使对手失衡；按人墙、挤过掩护、站稳程度与撞速折算，0 关闭'],
+    t3ScrFall: ['3V3 实挡 坐倒概率上限', '越大强力掩护被高速正面撞实时越容易挡倒对手；0 关闭，擦肩不会触发'],
     bdK0: ['冲撞 平手弹开倍数', '越大采用原弹开时退得越快；脚下定距离各退不受影响'],
     bdK0T: ['冲撞 平手恢复时间', '越大势均力敌时双方恢复越慢；秒'],
     bdK1: ['冲撞 踉跄弹开倍数', '越大轻微占优时输方弹开越快；相对速度的倍数'],
