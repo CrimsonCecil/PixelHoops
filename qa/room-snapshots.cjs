@@ -7,7 +7,8 @@ const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js
 const main = source('main');
 const plain = value => JSON.parse(JSON.stringify(value));
 function client(mode, role, cpuSlot = -1) {
-  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {} });
+  let now = 0;
+  const ctx = vm.createContext({ performance: { now: () => now }, setTimeout() {} });
   ctx.window = ctx;
   for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'team3']) vm.runInContext(source(name), ctx);
   const { game, T3 } = ctx.PH;
@@ -16,15 +17,33 @@ function client(mode, role, cpuSlot = -1) {
   Object.assign(ctx, { GM: game, G: game.G, localSlot: role === 'host' ? 0 : mode === 't3' ? 2 : 1, room: { role, active: true, links: new Map([[2, {}]]) } });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomAction')), ctx);
   return {
-    game, T3, G: game.G,
+    PH: ctx.PH, game, T3, G: game.G,
     ask: () => plain(T3.pickAskFor(game.G)),
     call: () => plain(T3.teamAskFor(game.G, ctx.localSlot)),
     defense: () => plain(T3.defCallFor(game.G, ctx.localSlot)),
     talk: () => plain(game.t5.courtTalkFor(game.G, ctx.localSlot)),
     snapshot: () => plain(vm.runInContext('roomSnapshot()', ctx)),
     settle: () => vm.runInContext('applyGuestInterp(1000)', ctx),
-    receive: state => { ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
+    draw: at => { now=at; vm.runInContext('applyGuestInterp(performance.now())', ctx); },
+    receive: (state, at=0) => { now=at; ctx.packet = plain(state); vm.runInContext('roomState(packet)', ctx); }
   };
+}
+
+{
+  const host=client('t3','host'), guest=client('t3','guest'), {stage,offer}=require('./t3-alley-outlet.cjs');
+  const opt={look:2,seed:6,policy:'manual'}, S=stage(host.PH,opt); stage(guest.PH,opt);
+  const P=offer(S); assert(P?.oop);
+  let tapped=false;
+  for(let i=0;i<100 && S.T3.T.pass===P;i++){
+    const p=S.p,x=P.tx-p.x,y=P.ty-p.y,d=Math.hypot(x,y),tap=!tapped && P.duration-P.t<=P.oop.lead;
+    S.T3.tick(1/60,{2:{...S.A.zeroInp(),mx:d>.16?x/d:0,my:d>.16?y/d:0,sprint:d>1,k3:{X:tap}}});tapped ||= tap;
+  }
+  assert(S.p.grip?.oop,'actual airborne catch');const first=host.snapshot();
+  for(let i=0;i<3;i++)S.T3.tick(1/60,{});const second=host.snapshot();
+  guest.receive(first);guest.receive(second,30);guest.draw(45);
+  const p=guest.G.players[2], b=guest.G.ball, rig=guest.PH.dishRig(p);
+  assert(p.grip.oop.mix>first.players[2].grip.oop.mix && p.grip.oop.mix<second.players[2].grip.oop.mix,'use the displayed catch frame between packets');
+  assert(Math.min(...[rig.handL,rig.handR].map(h=>Math.hypot(h[0]-b.x,h[1]-b.y,h[2]-b.z)))<=guest.PH.render.BALL_R+.002,'guest hand and ball stay on the same frame');
 }
 
 for (const mode of ['duel', 't3']) {

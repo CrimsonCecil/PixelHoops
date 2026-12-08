@@ -25,7 +25,14 @@ function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false,
   Object.assign(T3.T, { acquired: 8, nextPass: 9.8, nextPick: Infinity });
   const input = (o = {}) => ({ ...A.zeroInp(), ...o });
   const steer = run ? { my: 1 } : {};
-  const step = (a = {}, b = {}) => T3.tick(dt, { [h.id]: input(a), [p.id]: input(b) });
+  const step = (a = {}, b = {}) => {
+    T3.tick(dt, { [h.id]: input(a), [p.id]: input(b) });
+    if (p.action?.alley && G.ball.state === 'held' && G.ball.holder === p.id) {
+      const rig = ctx.PH.dishRig(p), ball = G.ball;
+      const gap = h => Math.hypot(h[0]-ball.x, h[1]-ball.y, h[2]-ball.z);
+      assert(Math.min(gap(rig.handL), gap(rig.handR)) <= ctx.PH.render.BALL_R + 0.002, 'visible palm stays on ball for layups and different dunk styles');
+    }
+  };
   function throwY(heldBefore = false) {
     const aim = { mx: 0.8 * mirror, my: 0.6 };
     step({ ...aim, k3: { Y: true } }, { ...steer, k3: { X: heldBefore } });
@@ -37,7 +44,8 @@ function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false,
   function receive(P, mode, motion = 'approach') {
     let pressed = false, airborne, metered = false;
     for (let n = 0; n < 140 && T3.T.pass === P; n++) {
-      const left = P.duration - P.t, tap = mode === 'hold' || mode === 'hit' && P.t >= 0 && left <= P.oop.lead && !pressed;
+      const left = P.duration - P.t, tap = mode === 'hold' || mode === 'hit' && P.t >= 0 && left <= P.oop.lead && !pressed ||
+        mode === 'early' && !pressed || mode === 'repeat' && n % 3 === 0;
       if (tap) pressed = true;
       const move = motion === 'away' ? { mx: mirror, my: -0.2, sprint: true } : run && p.y < P.ty - 0.25 ? steer : {};
       step({}, { ...move, k3: { X: tap } });
@@ -75,9 +83,29 @@ for (const side of [-1, 1]) {
 
 for (const mode of ['none', 'hold']) {
   const f = setup(), P = f.throwY(mode === 'hold'), r = f.receive(P, mode);
-  assert(!r.airborne && !r.action?.alley, 'a held button before the pass is not a new jump');
-  assert(f.p.hasBall && f.stat(f.p, 'alleyCatch') === 1 && f.stat(f.p, 'alleyFga') === 0 && f.stat(f.h, 'tov') === 0);
-  assert.equal(f.GM.alleyPace(), 1, 'catching to land does not start slow motion');
+  assert(!P.oop.used && !f.stat(f.p, 'alleyTimed'), 'a held button before the pass is not a tap');
+  assert(r.airborne && r.action?.type === 'layup' && r.action.alley.grade === 'save' && !r.action.alley.manual);
+  f.resolve();
+  assert(f.stat(f.p,'alleyFga') === 1 && f.stat(f.p,'alleyCatch') === 1 && !f.stat(f.p,'alleyDunk'), 'one real assisted layup');
+}
+{
+  const f = setup({ cover:true }), P = f.throwY();
+  assert(P?.oop.planted, 'a human passer can still force the lob over a set protector');
+  const r = f.receive(P, 'none');
+  assert(!r.airborne && !r.action?.alley && f.stat(f.p,'alleyFga') === 0, 'no automatic finish over a set protector');
+}
+for (const mode of ['early', 'repeat']) {
+  const f = setup(), P = f.throwY(), r = f.receive(P, mode);
+  assert(r.airborne && r.action?.type === 'layup' && r.action.alley.manual && r.action.alley.grade === 'ok');
+  assert(P.oop.tapLeft > P.oop.lead + P.oop.width && !f.stat(f.p,'alleyTimed'), 'first tap is buffered; repeated taps do not upgrade it');
+  f.resolve(); assert.equal(f.stat(f.p,'alleyFga'), 1);
+}
+{
+  const f = setup(), P = f.throwY();
+  f.step({}, { k3: {}, oopTap: P.oop.id - 1 }); assert(!P.oop.used, 'ignore a delayed tap from another pass');
+  while (P.duration-P.t > P.oop.lead) f.step();
+  f.step({}, { k3: {}, oopTap: P.oop.id }); // 主机只收到松键包，仍能读到本球轻点。
+  f.receive(P,'none'); assert(f.resolve()?.alley.manual && f.stat(f.p,'alleyTimed') === 1);
 }
 {
   const f = setup(), P = f.throwY();

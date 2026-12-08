@@ -55,7 +55,7 @@ if (typeof require === 'function' && require.main === module) {
   for (const key of keys) {
     const q = report[key] = {};
     for (const [name, opt] of Object.entries({ auto:{}, call:{call:true}, early:{far:true}, cover:{call:true,cover:true},
-      away:{lateral:true}, manual:{manual:true,forced:true,late:0.073}, pressure:{manual:true,forced:true,late:0.073,heat:true} })) {
+      away:{lateral:true}, manual:{manual:true,forced:true,late:0.125}, pressure:{manual:true,forced:true,late:0.125,heat:true} })) {
       const rows = [];
       for (let i = 0; i < N; i++) {
         seed = 41 * i + 7;

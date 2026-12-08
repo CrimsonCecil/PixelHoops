@@ -1382,7 +1382,7 @@
       if (f === 0 || (!g.rim && !both && !a)) continue;
       const wArm = a ? f * (0.4 + 0.6 * a.mix) : f;
       const off = offset(sign), end = center.map((x, i) => lerpN(hd[i], x + off[i], wArm));
-      gripArm(k, s, end, !!a, g.dunk && g.rim > 0 && !a);
+      gripArm(k, s, end, !!a, !!g.oop || g.dunk && g.rim > 0 && !a);
     }
     k.ball = center;
   }
@@ -1557,10 +1557,10 @@
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
   function visualRig(pl, ftHand = pl.pose.ftHand) {
-    const body = pl.col.body;
-    const k = rig(pl, pl.pose, !body && !pl.pose.ftHand, body);
+    const body = pl.col.body, oop = pl.grip?.oop;
+    const k = rig(pl, pl.pose, !body && !oop && !pl.pose.ftHand, body);
     // 用比赛骨架的手部落点，保持持球、触球和盖帽动作对齐。
-    if (body && (pl.grip || pl.hasBall || pl.anim === 'block' || pl.anim === 'steal' || pl.armS || pl.pose.passHands)) {
+    if (body && !oop && (pl.grip || pl.hasBall || pl.anim === 'block' || pl.anim === 'steal' || pl.armS || pl.pose.passHands)) {
       const live = rig(pl, pl.pose, !pl.pose.ftHand);
       for (const side of ['L', 'R']) gripArm(k, side, live['hand' + side], false, true);
     }
@@ -1577,6 +1577,15 @@
         const aim = [0.94 * Math.cos(f), 0.94 * Math.sin(f), -0.34];
         k['fg' + side] = finger.map((v, i) => lerpN(v, hand[i] + aim[i] * len, w));
       }
+    }
+    if (oop) {
+      // 最后一级骨架才有球员实际的臂长。用这只手接住、带球、出手，渲染和判定共用球心。
+      finishGrip(k, pl);
+      const c = Math.cos(pl.face), s = Math.sin(pl.face);
+      const carry = ([x,y,z], end) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z].map((v,i) => lerpN(v, end[i], oop.mix));
+      if (oop.mix < 1) for (const side of ['L','R']) gripArm(k, side, carry(oop[side], k['hand' + side]), false, true);
+      const hand = k['hand' + oop.side], center = carry(oop.ball, k.ball), w = Math.min(1, BALL_R / (distance3(hand, center) || 1));
+      k.ball = hand.map((v, i) => lerpN(v, center[i], w));
     }
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     const scoop = pl.pose.scoopHand;
@@ -2322,26 +2331,47 @@
     rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1), y + i, w, 1));
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
+  // 地面只标落点。计时圈跟着本机接应人的头走，替代这一拍的控制箭头。
   function alleyTarget3(q) {
-    const p = proj(q.x, q.y, 0.02), r = clampR(p.s * 0.32, 6, 16);
+    const p = proj(q.x, q.y, 0.02), r = clampR(p.s * 0.31, 6, 13);
     if (p.d < 1) return;
-    ctx.save(); ctx.globalAlpha = 0.8;
-    ring(ctx, p.x, p.y, r + 1, r * 0.40 + 1, '#533724');
-    ring(ctx, p.x, p.y, r, r * 0.40, '#ffd67f');
-    ctx.fillStyle = '#fff2b4'; ctx.fillRect(Math.round(p.x) - 1, Math.round(p.y), 3, 1);
-    ctx.restore();
+    ctx.save(); ctx.globalAlpha = 0.78;
+    ring(ctx, p.x, p.y, r + 1, r * 0.39 + 1, '#46352c');
+    ring(ctx, p.x, p.y, r, r * 0.39, '#ffd67f'); ctx.restore();
   }
-  function alleyMeter3(q, hp, netLead) {
-    if (hp.d < 1) return;
-    const w = 40, x = Math.round(hp.x - w / 2), y = Math.max(9, Math.round(hp.y - Math.max(14, hp.s * 0.49)));
-    const at = left => Math.round(w * clampR(1 - left / Math.max(0.1, q.span), 0, 1));
-    const a = at(q.lead + q.width), b = at(q.lead - q.width), m = Math.min(w - 1, at(q.left - netLead));
-    ctx.fillStyle = '#131526'; ctx.fillRect(x - 2, y - 2, w + 4, 9);
-    ctx.fillStyle = '#394661'; ctx.fillRect(x, y, w, 5);
-    ctx.fillStyle = '#4bd59b'; ctx.fillRect(x + a, y, Math.max(2, b - a), 5);
-    ctx.fillStyle = q.used === 'bad' ? '#ff896f' : q.used === 'ok' ? '#ffe0a5' : q.used === 'green' ? '#a4ffca' : '#ffffff';
-    if (q.used) ctx.fillRect(x + 2, y + 2, w - 4, 1);
-    else ctx.fillRect(x + m, y - 1, 2, 7);
+  function alleyHead3(q, hp, netLead, scoreY, b) {
+    const left = q.left - netLead, e = left - q.lead;
+    const age = q.tapLeft == null ? Infinity : q.tapLeft - left;
+    if (hp.d < 1 || (q.used ? age >= 0.15 : left <= 0)) return false;
+    const r = clampR(Math.round(hp.s * 0.25), 8, 12), outer = r * 2 + 2, pad = outer + 3;
+    const top = Math.min(H/2, Math.max(0, scoreY)) + pad, above = hp.y - hp.s * 0.45 - outer - 3;
+    // 靠近记分牌时圆环顺着头侧让开，保持完整，不盖住脸。
+    const tuck = clampR((top - above) / outer, 0, 1);
+    const x = Math.round(clampR(hp.x + (hp.x > W - 3 * pad ? -1 : 1) * tuck * (outer + hp.s * 0.35), pad, W - pad));
+    const y = Math.round(clampR(above, top, H - pad));
+    const green = q.released && Math.abs(e) <= q.width, ink = '#27312e';
+    const rim = (rad, color) => {
+      ring(ctx, x, y, rad + 1, rad + 1, ink); ring(ctx, x, y, rad, rad, color);
+    };
+    ctx.save();
+    const bp = proj(b.x, b.y, b.z), br = Math.max(4, Math.round(BALL_R * bp.s) + 2);
+    if (bp.d > 1 && Math.hypot(x - bp.x, y - bp.y) < outer + br) {
+      ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(bp.x, bp.y, br, 0, 2 * Math.PI); ctx.clip('evenodd');
+    }
+    // 篮架后常有明亮的广告字，只在小内圈垫暗，仍能透过外圈看球路。
+    ctx.globalAlpha = q.used ? 0.68 * (1 - clampR(age / 0.15, 0, 1)) : 0.72;
+    ellipse(ctx, x, y, r + 2, r + 2, '#112422'); ctx.globalAlpha = 1;
+    if (q.used) {
+      const u = clampR(age / 0.15, 0, 1);
+      ctx.globalAlpha = 1 - u; rim(r, q.used === 'green' ? '#4aef9c' : '#ffd67f');
+      rim(r + 2 + u * 5, q.used === 'green' ? '#c7ffe6' : '#fff0be');
+    } else {
+      const gap = e > q.width ? 2 + r * clampR((e - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1) :
+        e < -q.width ? -2 - r * 0.48 * clampR((-e - q.width) / Math.max(0.05, q.lead - q.width), 0, 1) : 2 * e / q.width;
+      rim(r, green ? '#4aef9c' : '#ffd67f'); rim(r + gap, green ? '#c7ffe6' : '#fff0be');
+      if (green) ring(ctx, x, y, r - 1, r - 1, '#4aef9c');
+    }
+    ctx.restore(); return true;
   }
   // 贴在控制圈边缘的小箭头：按地面投影定方向，朝下时也不占脚下名字和体力条的位置。
   function groundArrow(p, mark) {
@@ -3083,16 +3113,16 @@
     if (G.mode === 't3' && !RP) possRing(G);
     if (!courtside) drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
-    if (alley?.oopCue.manual && alley.ring && heads[alley.id]) alleyMeter3(alley.oopCue, heads[alley.id], oopLead);
+    const headCue = alley?.ring && alley.oopCue.manual && heads[alley.id] && alleyHead3(alley.oopCue, heads[alley.id], oopLead, scoreY, b);
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players)
-      if (p.ring && !p.off && heads[p.id] && !(p === alley && p.oopCue.manual)) ctlArrow(heads[p.id], G.time);
+      if (p.ring && !p.off && heads[p.id] && !(p === alley && headCue)) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) {
       const ready = PH.T3?.pickAskFor(G);
       const local = G.players.find(p => p.ring && !p.off);
       const call = local && PH.T3?.teamAskFor?.(G, local.id);
       const move = call && ['pickComing', 'screenReady', 'roll', 'pop'].includes(call.kind) ? call : null;
       for (const p of G.players) {
-        if (!heads[p.id] || p.off || p.hasBall) continue;
+        if (!heads[p.id] || p.off || p.hasBall || (p === alley && headCue)) continue;
         const open = ready?.from === p.id, action = open ? ready.kind : move?.from === p.id && move.kind;
         if (action || p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9)
           callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, action, open);
