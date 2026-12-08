@@ -747,19 +747,24 @@
     function cur() { const T5 = PH.T5 && PH.T5.T; if (S.T !== T5 || !S.g || (T5 && T5.time < S.t0)) { S.T = T5; S.g = newG(); S.all.push(S.g); S.rec = []; S.lastShot = null; } S.t0 = T5 ? T5.time : 0; return S.g; }
     function score(s, d, tgt) {
       const dx = s.x - d.x, dy = s.y - d.y, l = Math.hypot(dx, dy) || 1, nx = dx / l, ny = dy / l;
-      let vrel = Math.max(0, (d.vx - (s.vx || 0)) * nx + (d.vy - (s.vy || 0)) * ny);
+      const normal = Math.max(0, (d.vx - (s.vx || 0)) * nx + (d.vy - (s.vy || 0)) * ny);
+      let vrel = normal;
       // 追人路线上被挡：防守人朝他要追的人跑的速度、被追的人借掩护甩开的速度都算撞击速度（掩护人在路线前方才算）
       if (tgt) { const ux = tgt.x - d.x, uy = tgt.y - d.y, ul = Math.hypot(ux, uy) || 1, ex = ux / ul, ey = uy / ul;
         if (nx * ex + ny * ey > 0.25) vrel = Math.max(vrel, 0.85 * Math.max(0, d.vx * ex + d.vy * ey), 0.6 * Math.max(0, (tgt.vx || 0) * ex + (tgt.vy || 0) * ey)); }
       const c = Math.cos(d.face) * nx + Math.sin(d.face) * ny, blind = c < 0.35 ? 1 + 0.55 * (0.35 - c) / 1.35 : 1;
       const v = Math.pow(cl(vrel / 4.2, 0, 2), 1.15), m = Math.pow(pow(s) / Math.max(0.5, pow(d)), 0.85);
-      return { k: v * m * (0.7 + 0.6 * skS(s)) / (0.7 + 0.6 * skD(d)) * blind * rr(0.8, 1.2), nx, ny, blind: blind > 1.15, vrel };
+      return { k: v * m * (0.7 + 0.6 * skS(s)) / (0.7 + 0.6 * skD(d)) * blind * rr(0.8, 1.2), nx, ny, blind: blind > 1.15, vrel, normal };
     }
     function stun(d, t, k, sd) { if (d.stun >= t) return; if (!d.hasBall) d.action = d.action && d.action.type === 'block' ? d.action : null; d.stun = t; d.stunK = k; d.stunT0 = t; d.spinD = sd; d.spinF0 = d.face; d.spinA = Math.PI * 0.55; d.spinW = 0.42; }
     // 撞上掩护：kind 'pnr' 有球挡拆 / 'off' 无球掩护；返回档位 1~4
     function hit(s, d, kind, now, tgt, typ, force) {
       const C = CF(), th = C.TH || TH, dK = C.dK || 1, sK = C.sK || 1, pK = C.pK || 1;   // V3.9p team5 调参钩子（PH.T5.scrCfg），不设时和原来一样
-      const g = cur(), r = score(s, d, tgt), B5 = PH.B5, k = r.k * (B5 ? B5.scrK(s, d) : 1), t0 = k < th[0] ? 1 : k < th[1] ? 2 : k < th[2] ? 3 : 4, tier = force || (B5 ? B5.scrT(s, d, t0, kind) : t0);   // force：QA 截图指定档位；V3.9o 人墙 / 挤过掩护 / 掩护大师 / 防守指挥（js/b5.js）
+      const g = cur(), r = score(s, d, tgt), B5 = PH.B5, k = r.k * (B5 ? B5.scrK(s, d) : 1);
+      const square = r.normal / Math.max(1, Math.hypot(d.vx-s.vx,d.vy-s.vy));
+      const cap = r.normal < 1.35 || square < 0.55 ? 2 : r.normal < GM().K.bdFallV || square < 0.78 ? 3 : 4;
+      const t0 = Math.min(cap, k < th[0] ? 1 : k < th[1] ? 2 : k < th[2] ? 3 : 4);
+      const tier = force || (B5 ? B5.scrT(s, d, t0, kind) : t0);   // 专属和 QA 指定档位各自保留
       const f = d.f5 || (d.f5 = {}); f.scr = now; const side = (r.nx * Math.sin(d.face) - r.ny * Math.cos(d.face)) >= 0 ? 1 : -1;
       const p2 = C.p2 || 0;
       if (tier === 1) { f.scrD = 0.4 * dK; f.scrK = 0.6; d.vx *= 0.55; d.vy *= 0.55; }
@@ -767,7 +772,7 @@
       else if (tier === 3) { f.scrD = 1.25 * dK; f.scrK = 0.5; d.vx = -r.nx * 1.6 * pK; d.vy = -r.ny * 1.6 * pK; stun(d, 0.62 * sK, 'spin', side); }
       else { f.scrD = 1.8 * dK; f.scrK = 0.5; d.vx = -r.nx * 2.2 * pK; d.vy = -r.ny * 2.2 * pK; d.z = 0; stun(d, 1.25 * sK, 'fall', side); }
       if (B5) B5.scrD(s, d, tier, f);
-      d.scrHit = { t: GG().time, tier, side, dx: -r.nx, dy: -r.ny, dur: [0, 0.4, 0.6, 0.7, 1.25][tier] * (tier === 1 ? 1 : sK) }; s.scrImp = { t: GG().time, tier, nx: r.nx, ny: r.ny };
+      d.scrHit = { from:s.id, t: GG().time, tier, side, dx: -r.nx, dy: -r.ny, dur: [0, 0.4, 0.6, 0.7, 1.25][tier] * (tier === 1 ? 1 : sK) }; s.scrImp = { t: GG().time, tier, nx: r.nx, ny: r.ny };
       s.sqv = (s.sqv || 0) - (1.5 + tier); d.sqv = (d.sqv || 0) - (1 + tier * 0.8);
       { const sw = B5 ? B5.scrSway(s) : 1; s.vx = (s.vx || 0) + r.nx * 0.25 * tier * sw; s.vy = (s.vy || 0) + r.ny * 0.25 * tier * sw; }   // 掩护人被冲得晃一下
       if (tier >= 3 && GM().t5 && GM().t5.float) GM().t5.float(tier === 4 ? '挡倒' : '好掩护', s, tier === 4 ? '#ffd24a' : '#9ef0ff', 1);
@@ -789,6 +794,8 @@
     function tick(pl, T5, G, O) {
       const d = pl, f = d.f5 || {}; if (d.stun > 0 || d.off || d.z > 0.05 || (d.action && d.action.type !== 'move') || !(d.speed > 1.6) || f.scr > T5.time - 1.0 || !d.mark) return;
       for (const s of O) {
+        // 站着拉开空间的队友不是自动挡墙；战术无球掩护和已经站定的挡拆人才走掩护分档。
+        if (!s.f5?.scrSet && !(T5.pick?.s === s && T5.pick.ph === 'set')) continue;
         if (s === d.mark || s.hasBall || s.z > 0.05 || s.action || s.stun > 0 || (s.speed || 0) > 1.4 || (T5.pick && T5.pick.s === s && d.opp === T5.pick.h)) continue;
         const dx = s.x - d.x, dy = s.y - d.y, l = Math.hypot(dx, dy), rc = 0.84 + 0.1 * ((s.r.bw || 1) + (d.r.bw || 1) - 2);   // 身体碰撞半径 0.78（game.js collide）
         if (l > rc || l < 0.05) continue;
