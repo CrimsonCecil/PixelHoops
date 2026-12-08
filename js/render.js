@@ -1578,13 +1578,18 @@
         k['fg' + side] = finger.map((v, i) => lerpN(v, hand[i] + aim[i] * len, w));
       }
     }
-    if (oop) {
+    if (oop?.mix === 0) {
+      // 交接帧沿用刚够到球面时的真实手位，不先做上篮再把手缩回一遍。
+      const c = Math.cos(pl.face), s = Math.sin(pl.face);
+      const take = ([x,y,z]) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z];
+      for (const side of ['L','R']) gripArm(k, side, take(oop[side]), false, true, true);
+      k.ball = take(oop.ball);
+    } else if (oop) {
       // 最后一级骨架才有球员实际的臂长。用这只手接住、带球、出手，渲染和判定共用球心。
       finishGrip(k, pl);
       const c = Math.cos(pl.face), s = Math.sin(pl.face);
       const carry = ([x,y,z], end) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z].map((v,i) => lerpN(v, end[i], oop.mix));
-      // 交接帧的手位已经过臂长约束，不能再退回 1%，否则刚够到的球会与手掌分开。
-      if (oop.mix < 1) for (const side of ['L','R']) gripArm(k, side, carry(oop[side], k['hand' + side]), false, true, oop.mix === 0);
+      if (oop.mix < 1) for (const side of ['L','R']) gripArm(k, side, carry(oop[side], k['hand' + side]), false, true);
       const hand = k['hand' + oop.side], center = carry(oop.ball, k.ball), w = Math.min(1, BALL_R / (distance3(hand, center) || 1));
       k.ball = hand.map((v, i) => lerpN(v, center[i], w));
     }
