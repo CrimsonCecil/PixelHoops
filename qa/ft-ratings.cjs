@@ -28,8 +28,8 @@ for (const key of ['sga', 'embiid', 'harden']) {
   assert(ARCH[key].drawFoul >= 0.94, 'elite foul drawer: ' + key);
 }
 
-function startFT(rating, cpu, i = 0) {
-  gm.newGame({ mode: '2p', arch0: 'curry', arch1: 'curry' });
+function startFT(rating, cpu, i = 0, key = 'curry') {
+  gm.newGame({ mode: '2p', arch0: key, arch1: 'curry' });
   const [p] = G.players;
   p.r.ft = rating;
   if (cpu) p.ctrl = 'cpu';
@@ -40,12 +40,9 @@ function startFT(rating, cpu, i = 0) {
   assert(p.action?.ft);
   return p.action;
 }
-function release(a, cpu, offset) {
+function release(a, offset) {
   a.ftCatch.done = true;
-  if (offset != null) {
-    a.t = a.ideal + offset - dt;
-    if (cpu) a.cpuRelease = 0;
-  }
+  if (offset != null) a.t = a.ideal + offset - dt;
   for (let j = 0; !a.released && j < 180; j++) qa.freeThrowInput(dt, zero);
   assert.equal(G.ball.shot.kind, 'ft');
   return { made: G.ball.shot.made, green: a.meter.color === '#7dff8a' };
@@ -55,29 +52,42 @@ const halfWidth = (a) => a.meter.gw * a.meter.span;
 const hw = halfWidth(startFT(hi, false)), lw = halfWidth(startFT(lo, false));
 assert(hw >= lw * 1.4);
 const sameRelease = (hw + lw) / 2;
-assert(release(startFT(hi, false), false, sameRelease).green);
-assert(!release(startFT(lo, false), false, sameRelease).green);
+assert(release(startFT(hi, false), sameRelease).green);
+assert(!release(startFT(lo, false), sameRelease).green);
 const baseWindow = K.ftGreenBase, ratingWindow = K.ftGreenRating;
 set('ftGreenBase', 0.08); set('ftGreenRating', 0.1);
-assert(release(startFT(1, false), false, 0.15).green, 'large tuned windows include offsets beyond 120 ms');
+assert(release(startFT(1, false), 0.15).green, 'large tuned windows include offsets beyond 120 ms');
 set('ftGreenBase', baseWindow); set('ftGreenRating', ratingWindow);
-for (let i = 0; i < 160; i++) {
-  const onTime = startFT(ARCH.trae.ft, true, i);
-  seed(i);
-  const result = release(onTime, true, 0);
-  const late = startFT(ARCH.trae.ft, true, i);
-  seed(i);
-  assert.deepEqual(release(late, true, 0.18), result, 'CPU release timing affects animation but not the result');
-  assert.equal(result.green, false, 'CPU does not get a guaranteed green make');
-}
-const autoRate = (rating) => Array.from({ length: 600 }, (_, i) => release(startFT(rating, true, i), true).made).filter(Boolean).length / 600;
+const cpuError = K.ftCpuError;
+const traeSample = () => Array.from({ length: 120 }, (_, i) => release(startFT(ARCH.trae.ft, true, i, 'trae')));
+const normalJitter = traeSample();
+set('ftCpuError', 0);
+assert.deepEqual(traeSample(), normalJitter, 'timing spread must not change the make or green rate');
+set('ftCpuError', cpuError);
 function checkAutoRates(config) {
-  const rates = [hi, ARCH.trae.ft, lo].map(rating => {
-    const rate = autoRate(rating);
+  const n = 600;
+  const rates = ['curry', 'trae', 'shaq'].map(key => {
+    const rating = ARCH[key].ft;
+    let makes = 0, greens = 0, early = 0, late = 0;
+    for (let i = 0; i < n; i++) {
+      const a = startFT(rating, true, i, key), { made, green } = release(a);
+      const m = a.meter, d = m.v - m.ideal;
+      assert.equal(green, Math.abs(d) <= m.gw, 'meter position and release color agree');
+      assert(!green || made, 'a green free throw must go in');
+      makes += Number(made);
+      greens += Number(green);
+      early += Number(d < -m.gw);
+      late += Number(d > m.gw);
+    }
+    const rate = makes / n;
     assert(Math.abs(rate - rating) < 0.025, config + ' CPU FT should match the player rating: ' + rate + ' / ' + rating);
-    return rate.toFixed(3);
+    assert(makes > greens && early > 0 && late > 0, key + ' also makes from outside green and can release early or late');
+    return { rate, green: greens / n };
   });
-  console.log('PASS ' + config + ' CPU FT rates (Curry / Trae / Shaq): ' + rates.join(' / '));
+  const [curry, trae, shaq] = rates.map(r => r.green);
+  assert(curry > 0.8 && trae > 0.55 && shaq < 0.25 && curry > trae && trae > shaq, 'the meter conveys each shooter\'s consistency');
+  console.log('PASS ' + config + ' CPU FT make / green (Curry / Trae / Shaq): ' +
+    rates.map(r => r.rate.toFixed(3) + '/' + r.green.toFixed(3)).join(', '));
 }
 checkAutoRates('default');
 gm.newGame({ mode: '2p', arch0: 'shaq', arch1: 'curry' });
@@ -86,7 +96,7 @@ qa.tkStart(shaq);
 qa.tkStart(curry);
 assert.equal(shaq.r.drawFoul, 1, 'Takeover never lowers a 99-rated foul drawer');
 assert(curry.r.ft > hi && curry.r.ft <= 1, 'Takeover raises FT rating within the correct scale');
-console.log('PASS higher rating widens the manual green window; CPU remains independent of release timing.');
+console.log('PASS manual green window and CPU timing spread.');
 
 function whistleRate(draw, discipline, { contest = 0.65, contact = false, drought = 0, trips = 0, fouls = true } = {}) {
   gm.newGame({ mode: '2p', fouls, arch0: 'harden', arch1: 'bridges' });
@@ -130,7 +140,8 @@ const games = pairs.map(([arch0, arch1], i) => {
   G.players[0].ctrl = 'cpu';
   G.vopt.replay = false;
   let trips = 0;
-  for (let f = 0; f < 27000 && G.phase !== 'over'; f++) {
+  // 长时间的拉锯也要打到目标分；此上限仅用于防止测试挂住。
+  for (let f = 0; f < 36000 && G.phase !== 'over'; f++) {
     const phase = G.phase;
     gm.tick(dt);
     if (phase !== 'ft' && G.phase === 'ft') trips++;

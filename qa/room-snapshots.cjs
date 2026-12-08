@@ -6,12 +6,12 @@ const vm = require('node:vm');
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
 const main = source('main');
 const plain = value => JSON.parse(JSON.stringify(value));
-function client(mode, role) {
+function client(mode, role, cpuSlot = -1) {
   const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {} });
   ctx.window = ctx;
   for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'team3']) vm.runInContext(source(name), ctx);
   const { game, T3 } = ctx.PH;
-  if (mode === 't3') T3.start({ slots: ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map(arch => ({ arch, role: 'human' })), local: role === 'host' ? 0 : 2 });
+  if (mode === 't3') T3.start({ slots: ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i === cpuSlot ? 'cpu' : 'human' })), local: role === 'host' ? 0 : 2 });
   else game.newGame({ mode: '2p', arch0: 'curry', arch1: 'lebron' });
   Object.assign(ctx, { GM: game, G: game.G, localSlot: role === 'host' ? 0 : mode === 't3' ? 2 : 1, room: { role, active: true, links: new Map([[2, {}]]) } });
   vm.runInContext(main.slice(main.indexOf('  const NET_STATE'), main.indexOf('  function roomAction')), ctx);
@@ -111,4 +111,20 @@ for (const mode of ['duel', 't3']) {
   assert.equal(guest.G.stats[5].pf, 1);
   assert.equal(guest.G.shotClock, 3.6);
   console.log('PASS: the 3V3 guest receives its free-throw count, timing meter, foul credit and frozen shot clock.');
+}
+
+{
+  const host = client('t3', 'host', 4), guest = client('t3', 'guest', 4), { G, game, T3 } = host;
+  const shooter = G.players[4];
+  Object.assign(G, { phase: 'live', intro: null, chk: null, shotClock: 3.6 });
+  shooter.r.ft = 1;
+  game.awardFreeThrows(4, 2, false, { foulDef: 1, foulAt: G.time });
+  for (let i = 0; i < 180 && G.ball.shot?.kind !== 'ft'; i++) T3.tick(1 / 60, {});
+  assert(shooter.ctrl === 'cpu' && G.ball.shot?.made, 'CPU releases the perfect free throw');
+  const state = host.snapshot();
+  guest.receive(state); guest.settle();
+  const meter = guest.G.players[4].action.meter;
+  assert(meter.done && meter.color === '#7dff8a' && Math.abs(meter.v - meter.ideal) <= meter.gw);
+  assert.deepEqual(plain(meter), state.players[4].action.meter);
+  console.log('PASS: both 3V3 clients see the same CPU green free-throw meter.');
 }

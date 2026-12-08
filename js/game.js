@@ -41,7 +41,7 @@
     ['ftBase', 'rules', '罚球非完美基础命中率', 0.12, 0, 1, 0.01, '手动罚球的非完美命中率 = 基础 + 能力加成 − 时机惩罚'],
     ['ftRating', 'rules', '罚球能力命中系数', 0.92, 0, 1, 0.01, '手动罚球错过绿区时乘以罚球能力'],
     ['ftTiming', 'rules', '罚球时机偏差惩罚', 0.5, 0, 1, 0.01, '手动罚球越偏离最佳松手时机，扣得越多'],
-    ['ftCpuError', 'rules', '电脑罚球时机偏差', 0.12, 0, 0.3, 0.01, '秒：电脑出手时间的随机幅度，只改变动作节奏'],
+    ['ftCpuError', 'rules', '电脑罚球时机偏差', 0.12, 0, 0.3, 0.01, '秒：调节电脑出手偏早或偏晚的幅度，不改变罚球命中率或踩绿区的频率'],
     ['manuContest', 'lay', '妖刀 提前封堵干扰倍率', 0.65, 0.3, 1, 0.05, '倍率：第二步落地前已举手或起跳的防守人'],
     ['manuCpu', 'ai', '妖刀 电脑欧洲步偏好', 0.75, 0, 1, 0.05, '概率：可上篮时优先左手欧洲步'],
     ['aiCommit', 'drib', '答案 重心横移门槛', 0.65, 0.1, 3, 0.05, '米/秒：防守人往试探侧横移才有启动优势'],
@@ -1743,7 +1743,7 @@
   // 参考 2K 属性体系：每项都接到具体玩法上；界面只给玩家看 7 个维度的总结，细项在“全部属性”里
   const ATTRS = [
     ['three', '三分', '三分命中率与绿区宽度', '投篮'], ['ocon', '进攻稳定性', '手感波动：连中 / 连铁后绿区变化越小越稳', '投篮'], ['mid', '中投', '中距离跳投、急停、漂移跳投', '投篮'], ['fade', '后仰', '后仰、转身、背身后仰跳投', '投篮'],
-    ['ft', '罚球', '手动罚球：能力越高，绿区越宽，错过绿区也更容易进。电脑按罚球能力决定命中率', '投篮'],
+    ['ft', '罚球', '手动罚球：能力越高，绿区越宽，错过绿区也更容易进。电脑的命中率和踩绿区的频率均随罚球能力提高', '投篮'],
     ['drawFoul', '造犯规', '1V1：受干扰或对抗出手时，能力越高越容易获得罚球；空位出手不会凭空吹罚', '投篮'],
     ['close', '内线', '篮下 1.5 米内的强起、补篮、近距离上篮', '终结'], ['lay', '突破上篮', '跑动中的上篮、欧洲步、跳步、转身、反篮', '终结'], ['flo', '抛投', '抛投命中率', '终结'],
     ['dunk', '跑扣', '低于 50 跑动中不能扣；决定起跳距离、隔扣能力', '终结'], ['sdunk', '站扣', '低于 50 篮下原地/背打不能扣；双手强扣', '终结'],
@@ -3087,6 +3087,17 @@
   }
   // NBA：最后一罚出手瞬间，抢篮板的人（这里是防守人）就能入线；罚球人要等球碰框（settleFreeThrow 恢复 live）
   function ftLane(p) { return G.phase === 'ft' && !!G.ft?.lane && p.id !== G.ft.id && p.id !== G.ft.waitId; }
+  // 联机只同步实际显示的罚球条，出手预判保留在主机。
+  const CPU_FT_PLAN = new WeakMap();
+  function planCpuFreeThrow(rating, ideal, halfWidth, gather) {
+    const r = clamp(rating, 0, 1), roll = rnd(), jitter = rr(-1, 1), w = Math.abs(jitter);
+    // 同一次抽样决定命中和出手质量：绿区是命中的子集，能力较低时多数进球也会偏出绿区。
+    const made = roll < r, clean = roll < r ** 3;
+    const gap = clean ? w * Math.min(halfWidth * 0.75, K.ftCpuError)
+      : halfWidth + 0.02 + K.ftCpuError * (made ? 0.22 * w : 0.30 + 0.55 * w);
+    const early = jitter < 0 && ideal - gap >= gather;
+    return { at: ideal + (early ? -gap : gap), made };
+  }
   function freeThrowInput(dt, inp) {
     const F = G.ft, pl = G.players[F.id], cpu = pl.ctrl === 'cpu';
     if (F.between) return;
@@ -3100,26 +3111,27 @@
       }
       const ideal = CFG.shotIdeal * formOf(pl).sp;
       const halfWidth = clamp(K.ftGreenBase + K.ftGreenRating * pl.r.ft, 0, Math.min(ideal, 0.22));
-      const span = ideal + Math.max(0.12, halfWidth), gw = halfWidth / span;
-      const dip = freeThrowDip(F);
+      const ftCatch = { T: 0.08 + 0.18 * freeThrowDip(F) };
+      const cpuFt = cpu ? planCpuFreeThrow(pl.r.ft, ideal, halfWidth, ftCatch.T + dt) : null;
+      const span = Math.max(ideal + Math.max(0.12, halfWidth), cpuFt?.at ?? 0), gw = halfWidth / span;
       pl.action = { type: 'shot', v: 'set', V: SV.set, F: formOf(pl), lefty: !!pl.arch.lefty, jT: ideal * 0.45, t: 0, ideal, ft: true,
-        ftCatch: { T: 0.08 + 0.18 * dip },
-        cpuRelease: cpu ? ideal + rr(-K.ftCpuError, K.ftCpuError) : 0,
+        ftCatch,
         meter: { v: 0, span, ideal: ideal / span, gw, done: false, color: '#fff', label: '罚球' } };
+      if (cpuFt) CPU_FT_PLAN.set(pl.action, cpuFt);
       pl.animT = 0;
       return;
     }
     a.t += dt;
     if (a.released) return;
-    const m = a.meter;
-    if (!cpu && !down && a.ftRelease == null) a.ftRelease = a.t;
-    const release = a.ftRelease ?? a.t;
+    const m = a.meter, plan = CPU_FT_PLAN.get(a);
+    if (!plan && !down && a.ftRelease == null) a.ftRelease = a.t;
+    // 电脑松手用计划时机，避免跨过模拟帧的取整让指针跳到绿区外。
+    const release = plan ? Math.min(a.t, plan.at) : a.ftRelease ?? a.t;
     m.v = release / m.span;
-    if (!a.ftCatch.done || (cpu ? a.t < a.cpuRelease : a.ftRelease == null && a.t < a.ideal + 0.22)) return;
-    const e = Math.abs(release - a.ideal) / 0.2, green = !cpu && Math.abs(m.v - m.ideal) <= m.gw;
-    // 名单的罚球能力已按实际罚球数据校准。电脑的动作节奏变化不参与命中判定。
-    const p = clamp(cpu ? pl.r.ft : K.ftBase + K.ftRating * pl.r.ft - K.ftTiming * Math.min(1, e), 0, 1);
-    const made = green || rnd() < p, hp = heldShotPos(pl), T = 0.8;
+    if (!a.ftCatch.done || (plan ? a.t < plan.at : a.ftRelease == null && a.t < a.ideal + 0.22)) return;
+    const e = Math.abs(release - a.ideal) / 0.2, green = Math.abs(m.v - m.ideal) <= m.gw;
+    const p = clamp(K.ftBase + K.ftRating * pl.r.ft - K.ftTiming * Math.min(1, e), 0, 1);
+    const made = plan ? plan.made : green || rnd() < p, hp = heldShotPos(pl), T = 0.8;
     const tx = HOOP.x + (made ? 0 : (F.index % 2 ? 0.27 : -0.27)), ty = HOOP.y, tz = HOOP.z + 0.02;
     Object.assign(G.ball, { state: 'shot', holder: -1, x: hp.x, y: hp.y, z: hp.z, vx: (tx - hp.x) / T, vy: (ty - hp.y) / T, vz: (tz - hp.z + 0.5 * GB * T * T) / T, dead: true,
       shot: { t: 0, T, d: 4.225, made, pts: 1, shooter: pl.id, kind: 'ft' } });
@@ -11186,7 +11198,7 @@
     ftBase: ['罚球 非完美基础命中', '越大手动罚球错过绿区时越准；概率基数'],
     ftRating: ['罚球 能力命中系数', '越大罚球能力对手动非完美命中的加成越高；概率系数'],
     ftTiming: ['罚球 时机误差惩罚', '越大手动罚球偏离最佳时机时越不准；概率扣减系数'],
-    ftCpuError: ['罚球 电脑时机随机幅度', '越大电脑每次出手时间差异越大，只改变动作节奏；正负秒数'],
+    ftCpuError: ['罚球 电脑时机随机幅度', '越大电脑出手偏早或偏晚时偏得越远；只改变指针和动作，命中率及绿区频率由罚球能力决定；秒'],
     lgProbe: ['麦迪 试探后有效期', '当前版本未使用，改了无效果'],
     lgClose: ['传奇 技巧贴防取消距离', '越大较远的贴防也能取消汉密尔顿技巧；米'],
     lgTmacFace: ['麦迪 越顶触发干扰门槛', '越大面前防守要贴得越紧才触发拔起越顶；干扰比例'],
