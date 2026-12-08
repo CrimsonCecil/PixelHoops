@@ -34,7 +34,7 @@
     bailout: { er: [1, 0.75, 0.6, 0.45, 0.3], ch: [1, 0.85, 0.75, 0.65, 0.55] },
     breaker: { sp: [0, 0.08, 0.12, 0.16, 0.22], er: [1, 0.7, 0.55, 0.4, 0.25], ch: [1, 0.8, 0.7, 0.6, 0.5] },
     postpm: { ch: [1, 0.8, 0.7, 0.6, 0.5], p: [1, 1.02, 1.03, 1.045, 1.06], g: [1, 1.05, 1.08, 1.12, 1.16] },
-    brick: { k: [1, 1.12, 1.2, 1.3, 1.42] },
+    brick: { k: [1, 1.16, 1.29, 1.46, 1.64] },
     dodger: { k: [1, 0.9, 0.83, 0.75, 0.67], d: [1, 0.9, 0.83, 0.75, 0.67] },
     intercept: { r: [1, 1.06, 1.1, 1.15, 1.2], ch: [1, 1.12, 1.2, 1.3, 1.4] },
     anchor: { c: [1, 1.06, 1.1, 1.15, 1.2], b: [1, 1.1, 1.17, 1.25, 1.35] },
@@ -162,7 +162,7 @@
   // ---------- 掩护（render.js PH.scr.hit） ----------
   function scrK(s, d) {
     if (!on5()) return 1; const S0 = st(), T = T5();
-    let k = ef('brick', 'k', tier(s, 'brick')) * ef('dodger', 'k', tier(d, 'dodger'));
+    let k = ef('brick', 'k', tier(s, 'brick')) * Math.max(0, ef('dodger', 'k', tier(d, 'dodger')));
     if (S0.dcmd[d.tm] > T.time) k *= tv('t5_sk_dcS', 0.7);
     return B.dry ? 1 : k;
   }
@@ -180,8 +180,9 @@
     (g.scr || (g.scr = [0, 0]))[0]++; g.scr[1] += t;
     return B.dry ? t0 : t;
   }
+  const scrRecover = d => on5() && !B.dry ? cl(ef('dodger', 'd', tier(d, 'dodger')), 0, 1) : 1;
   function scrD(s, d, t, f) {
-    if (!on5() || B.dry) return; const td = tier(d, 'dodger'); if (!td) return; const k = ef('dodger', 'd', td);
+    const k = scrRecover(d); if (k === 1) return;
     f.scrD *= k; if (d.stun > 0) { d.stun *= k; d.stunT0 = d.stun; }
   }
   const scrSway = (s) => (on5() && !B.dry && tier(s, 'brick') ? 0.5 : 1);
@@ -265,6 +266,6 @@
     }
   }
   function stats() { const s = st(); return { st: s.st, sh: s.sh, n: s.n, log: s.log, scr: s.scr || [0, 0] }; }
-  Object.assign(B, { tick, pass, passChance, passK, passState, passV, reachK, scrK, scrT, scrD, scrSway, rebK, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
+  Object.assign(B, { tick, pass, passChance, passK, passState, passV, reachK, scrK, scrT, scrD, scrRecover, scrSway, rebK, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
   PH.B5 = B;
 })();

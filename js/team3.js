@@ -199,7 +199,7 @@
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
-        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, passCatchT: null, catchT: null, b5in: null });
+        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, comboAt: -1, pickEdge: null });
     }
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + 2.5;
@@ -1146,24 +1146,47 @@
       const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
       if (approach > 0.2 || (dist(target, d) > 0.85 && (target.x - d.x) * dx + (target.y - d.y) * dy > 0.18)) {
         const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def;
-        const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * (PH.B5 ? PH.B5.scrK(s, d) : 1);
-        const speed = clamp(0.24 + 0.62 * fight - 0.18 * strength, 0.28, 0.82);
+        const badge = PH.B5 ? PH.B5.scrK(s, d) : 1, K = GM.K;
+        const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * badge;
+        const l = Math.hypot(dx,dy) || 1, nx = dx/l, ny = dy/l;
+        const normal = Math.max(0,approach/l), square = normal / Math.max(1,Math.hypot(d.vx,d.vy));
+        const plant = clamp((G.time-P.at-0.12)/0.28,0,1);
+        const solid = square >= 0.55 && normal >= 1.35;
+        const mass = clamp(A.powOf(s)/A.powOf(d),0.6,1.8);
+        const load = solid ? clamp((normal-1)/4.3,0,1.4) * (0.28+0.72*strength) *
+          (0.76+0.24*plant) * (0.55+0.45*square) * (0.65+0.35*mass) * (1.18-0.30*fight) : 0;
+        // 站得好先赚阻挡时间；只有迎面撞实才掷一次失衡，不用持球人的速度替防守人撞墙。
+        const severe = solid && plant >= 0.28 && !(d.screenSlow3 > G.time) &&
+          G.time >= (d.bodyGuardUntil || 0) && !d.hasBall && !d.action && !d.knock;
+        const recover = PH.B5 ? PH.B5.scrRecover(d) : 1;
+        const fall = severe && plant >= 0.45 && square >= 0.78 && normal >= K.bdFallV ?
+          K.t3ScrFall * recover**2 * clamp((load-1.05)/0.8,0,1) : 0;
+        const daze = severe ? clamp((load-0.62)*K.t3ScrDaze*recover,0,0.68) : 0;
+        const roll = fall || daze ? A.rnd() : 1;
+        const tier = roll < fall ? 4 : roll < fall+(1-fall)*daze ? 3 : solid ? 2 : 1;
+        const speed = clamp(0.24 + 0.62*fight - 0.18*strength - Math.min(0.25,0.16*load),0.18,0.82);
         d.vx *= speed; d.vy *= speed;
-        d.screenSlow3 = G.time + clamp(0.72 + 0.24 * strength - 0.64 * fight, 0.2, 0.8);
+        const hit = { scrD:clamp(0.72 + 0.24*strength - 0.64*fight + 0.34*load,0.2,1.35) };
+        if (tier >= 3) A.knock(d,-nx,-ny,tier === 4 ? 1.45 : 0.82,
+          tier === 4 ? 0.90 + 0.12*Math.min(load,1.5) : 0.28 + 0.13*Math.min(load,1.5),tier === 4 ? 'fall' : 'daze');
         if (PH.B5) {
-          PH.B5.scrT(s, d, 1, offball ? 'off' : 'pnr');
-          const hit = { scrD: d.screenSlow3 - G.time };
-          PH.B5.scrD(s, d, 1, hit);
-          d.screenSlow3 = G.time + hit.scrD;
-          const sway = 0.25 * PH.B5.scrSway(s), l = Math.hypot(dx, dy) || 1;
-          s.vx -= dx / l * sway; s.vy -= dy / l * sway;
+          PH.B5.scrT(s, d, tier, offball ? 'off' : 'pnr');
+          PH.B5.scrD(s, d, tier, hit);
+          const sway = 0.25 * PH.B5.scrSway(s);
+          s.vx -= nx*sway; s.vy -= ny*sway;
         }
+        hit.scrD = Math.max(hit.scrD, solid ? K.t3ScrFloor : 0, d.stun);
+        d.screenSlow3 = G.time + hit.scrD;
         d.screenSpeed3 = speed;
+        const side = nx*Math.sin(d.face) - ny*Math.cos(d.face) >= 0 ? 1 : -1;
+        d.scrHit = { from:s.id, t:G.time, tier, side, dx:-nx, dy:-ny, dur:tier>=3 ? d.stun : Math.min(hit.scrD,0.42) };
+        s.scrImp = { t:G.time, tier, nx, ny };
+        if (tier >= 3) A.sfx('bump');
         P.contact = { d, target, offballLocked: offball && !P.manualUse };
         P.hit = target === P.h; P.release = G.time + (!offball && stretchPick(s) ? 0.09 : 0.24);
         if (!offball && P.hit) rememberPickEdge(P);
         A.legendScreen(s, d, target);
-        A.float('掩护', s, '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
+        A.float(tier === 4 ? '挡倒' : '掩护', s, tier === 4 ? '#ffd24a' : '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
         if (h && !offball && P.hit && screenDefense(h, d)) T.cover = null;
       }
     }
