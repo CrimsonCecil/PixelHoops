@@ -34,7 +34,7 @@
     const P=T3.T.pass; return P?.oop && P.to===p ? P : null;
   }
   function receive(S,P,press,dt=1/60,observe) {
-    const {T3,p,A,G,mirror}=S, origin=[P.tx,P.ty];
+    const {T3,p,A,G,mirror}=S, origin=[P.tx,P.ty], before=G.score[p.tm];
     let tapped=false,matched=true, fixed=true,greenShown=false, jump=false;
     for (let i=0;i<Math.ceil(1.4/dt)&&T3.T.pass===P;i++) {
       const q=p.oopCue, left=P.duration-P.t;
@@ -54,8 +54,9 @@
     }
     const caught=!!G.stats[2].alleyCatch,finish=p.action?.alley ? p.action.type : null, intercepted=G.ball.state==='held'&&G.players[G.ball.holder]?.tm===1;
     observe?.(S,P,'receive');
-    for(let i=0;finish&&!G.lastShot&&i<Math.ceil(1/dt);i++)T3.tick(dt,{});
-    return { tapped,matched,fixed,greenShown,jump,grade:P.finish?.grade,timed:G.stats[2].alleyTimed||0,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,made:!!G.lastShot?.made };
+    for(let i=0;finish&&(!G.lastShot||G.ball.state==='shot')&&i<Math.ceil(2/dt);i++)T3.tick(dt,{});
+    return { tapped,matched,fixed,greenShown,jump,grade:P.finish?.grade,timed:G.stats[2].alleyTimed||0,caught,finish,intercepted,attempt:G.stats[2].alleyFga||0,
+      made:!!G.stats[2].alley && G.score[p.tm]>before };
   }
   const api={stage,offer,receive};
   if(typeof module==='object')module.exports=api;else window.alleyOutletQA=api;

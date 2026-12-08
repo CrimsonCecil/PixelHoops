@@ -2323,7 +2323,7 @@
     ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - (rows[0] >> 1), y, rows[0], 1);
   }
   function alleyTarget3(q, netLead) {
-    const p = proj(q.x, q.y, 0.02), local = netLead != null, r = local ? clampR(p.s * 0.48, 11, 21) : clampR(p.s * 0.32, 6, 16);
+    const p = proj(q.x, q.y, 0.02), local = netLead != null, r = local ? clampR(p.s * 0.53, 12, 23) : clampR(p.s * 0.32, 6, 16);
     if (p.d < 1) return;
     const left = q.left - (netLead || 0), e = left - q.lead;
     const green = local && !q.used && q.released && left > 0 && Math.abs(e) <= q.width;
@@ -2338,6 +2338,10 @@
       const gap = e > q.width ? 2 + r * clampR((e - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1) :
         e < -q.width ? -2 - r * 0.48 * clampR((-e - q.width) / Math.max(0.05, q.lead - q.width), 0, 1) : 2 * e / q.width;
       rim(r + gap, green ? '#c7ffe6' : '#fff0be');
+      if (green) {
+        // 合拍变成一条实心翠边；篮下有鞋、队色控制圈遮挡时，两翼仍读得清。
+        for (let i = 0; i < 2; i++) ring(ctx, p.x, p.y, r - i, r * 0.42 - i, '#4aef9c');
+      }
     } else if (local && q.tapLeft != null) {
       // 按下即向外回一圈；无需等待松键，也不再提示第二次输入。
       const u = clampR((q.tapLeft - left) / 0.15, 0, 1);

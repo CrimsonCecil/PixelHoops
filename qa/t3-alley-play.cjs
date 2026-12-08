@@ -81,6 +81,12 @@ for (const mode of ['none', 'hold']) {
   f.resolve();
   assert(f.stat(f.p,'alleyFga') === 1 && f.stat(f.p,'alleyCatch') === 1 && !f.stat(f.p,'alleyDunk'), 'one real assisted layup');
 }
+{
+  const f = setup({ cover:true }), P = f.throwY();
+  assert(P?.oop.planted, 'a human passer can still force the lob over a set protector');
+  const r = f.receive(P, 'none');
+  assert(!r.airborne && !r.action?.alley && f.stat(f.p,'alleyFga') === 0, 'no automatic finish over a set protector');
+}
 for (const mode of ['early', 'repeat']) {
   const f = setup(), P = f.throwY(), r = f.receive(P, mode);
   assert(r.airborne && r.action?.type === 'layup' && r.action.alley.manual && r.action.alley.grade === 'ok');
