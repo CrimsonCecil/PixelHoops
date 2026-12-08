@@ -784,7 +784,8 @@
       if (!a || !b) continue;
       if (a.grip?.oop && b.grip?.oop) {
         p.grip = { ...b.grip, right: lerpNum(a.grip.right, b.grip.right, t), rim: lerpNum(a.grip.rim, b.grip.rim, t),
-          fade: lerpNum(a.grip.fade, b.grip.fade, t), oop: { ...b.grip.oop, mix: lerpNum(a.grip.oop.mix, b.grip.oop.mix, t) } };
+          fade: lerpNum(a.grip.fade, b.grip.fade, t), oop: { ...b.grip.oop, mix: lerpNum(a.grip.oop.mix, b.grip.oop.mix, t),
+            roll: lerpNum(a.grip.oop.roll, b.grip.oop.roll, t) } };
       } else if (a.grip?.oop || b.grip?.oop || p.grip?.oop) p.grip = t < 1 ? a.grip : b.grip;
       if (Math.hypot(b.x - a.x, b.y - a.y) > 2.5) {
         p.x = b.x; p.y = b.y; p.z = b.z; p.face = b.face; p.handX = b.handX; p.runPh = b.runPh; p.drib = b.drib; p.animT = b.animT;
