@@ -322,7 +322,7 @@
     });
     GM.applyTeamKits(players);
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
-    Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null });
+    Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       turnover: (to, msg) => lost(G.players[G.ball.lastTouch], msg, G.players[to] && G.players[to].tm),
@@ -720,6 +720,40 @@
     if (d <= limit || d > limit + 1) return false;
     const scale = (limit - 0.14) / d, spot = { ...q, x:hoop.x+(q.x-hoop.x)*scale, y:hoop.y+(q.y-hoop.y)*scale, vx:0, vy:0 };
     return arc(spot.x,spot.y) && laneRoom(q,q,spot,K.t3oDriveLead) >= K.t3oDriveGap && jumpWindow(spot, { wide });
+  }
+  // 挡拆传的是接球后的机会：看球飞到时的脚下位置、扑防和可用的第一步。
+  function screenOutlet(p, q, kind, screener, kick) {
+    if (q.action || q.screen3 || passRisk(p, q)) return false;
+    const K = GM.K, d = dist(p, q);
+    const flight = A.passTime(p, d, kind) / PASS_ROLE[kind].v;
+    const arrival = Math.min(0.55, flight + groundWindup(p.tendency.accuracy));
+    const route = receiveRoute(p, q, kind);
+    const dx = route ? route.spot.x - q.x : q.vx, dy = route ? route.spot.y - q.y : q.vy;
+    const ahead = arrival * (0.55 + 0.4 * p.tendency.vision);
+    const lead = route ? Math.min(1, q.speed * ahead / (Math.hypot(dx,dy) || 1)) : Math.min(ahead, 0.4);
+    const foot = Object.assign(Object.create(q), { x:clamp(q.x+dx*lead,-7.35,7.35), y:clamp(q.y+dy*lead,0.5,13.35), vx:0, vy:0 });
+    const ux = foot.x-p.x, uy = foot.y-p.y, length2 = ux*ux+uy*uy || 1;
+    let room = 9;
+    for (const g of teams(1-q.tm)) {
+      if (g.off || g.stun > arrival + 0.12) continue;
+      const u = clamp(((g.x-p.x)*ux + (g.y-p.y)*uy) / length2,0,1);
+      const cross = Math.max(0,arrival*u - g.stun);
+      if (blocksPass({ x:g.x+g.vx*cross, y:g.y+g.vy*cross },p,foot)) return false;
+      const t = Math.max(0, arrival - g.stun);
+      const x = g.x + g.vx*t - foot.x, y = g.y + g.vy*t - foot.y;
+      room = Math.min(room, Math.hypot(x,y));
+      // 对位者在贴着接球人跑时，不把接球人的位移单独算成空位。
+      if (g.opp === q && g.stun <= 0 && g.z < 0.16 && (g.x-q.x)*g.vx + (g.y-q.y)*g.vy < 1.8)
+        room = Math.min(room, dist(g,q) + Math.hypot(g.vx-q.vx,g.vy-q.vy)*arrival*0.12);
+    }
+    const depth = GM.distHoop(foot), pop = screener === q && (route?.pop || popShot(q, foot));
+    if (depth <= 3.05 && room >= Math.max(K.t3JpOpen, K.t3oDriveGap) &&
+        laneRoom(q,foot,hoop,arrival) >= K.t3oDriveGap * 0.8) return true;
+    if (room >= K.t3oCSGap - (pop ? 0.42 : 0.12) && jumpWindow(foot, { pop, arrival })) return true;
+    if (kick && room >= K.t3oCSGap && scoringOutlet(q)) return true;
+    const finish = Math.max(q.r.lay,q.r.dunk);
+    return room >= K.t3oCSGap && depth < 5.5 && finish >= 0.76 &&
+      laneRoom(q,foot,hoop,arrival) >= K.t3oDriveGap + 0.2;
   }
   const cleanThreeSpace = p => gapSoon(p) >= Math.max(GM.K.t3oCSQuickGap, GM.CFG.contestRange, GM.K.t3oCSGap);
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk < L.at);
@@ -2300,15 +2334,15 @@
     // 真人要球保留线路和开放度判断，不被接球射程、出手偏好或自主传球冷却挡住。
     if (G.needClear && !arc(to.x, to.y) || !G.needClear && !stopped && T.clock && G.shotClock <= 2.2 ||
         gap(to) < callSpace(p) || passRisk(p, to) || cornerReturn(p, to)) return null;
-    return { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, value:1.72, reason:'回应真人要球，线路畅通' };
+    return { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, called:true, value:1.72, reason:'回应真人要球，线路畅通' };
   }
   function passOptions(p, L, pop, age, stopped, S, add) {
     if (!A.passRecoveryReady(p) || !stopped && T.clock && G.shotClock <= 2.2) return;
     const K = GM.K, t = p.tendency, hm = mOf(p), recent = L && G.time - L.at < 1.7;
     const closedPick = T.pick?.manualUse?.h === p && T.pick.manualUse.closed;
     const deniedPop = pop && G.time - L.at >= (pop.fake ? 0.48 : 0.28);
-    const candidate = (to, value, kind, reason, planned = false) => {
-      if (to && !to.off && !to.stun) add({kind:'pass', to, value, pass:kind, reason, planned});
+    const candidate = (to, value, kind, reason, planned = false, popOpen = false) => {
+      if (to && !to.off && !to.stun) add({kind:'pass', to, value, pass:kind, reason, planned, popOpen});
     };
     const roll = manualRollRead(p);
     if (roll) candidate(roll, 1.19, dist(p, roll) < 4.5 ? 'bounce' : 'chest', '真人顺下，前路封住', true);
@@ -2318,7 +2352,7 @@
       const helps = teams(1-p.tm).some(d => !d.off && markOf(d) === popper && dist(d,p) < K.t3hTake + K.t3oDriveGap &&
         dist(d,p) + 0.5 < dist(d,popper));
       const value = 1.25 + 0.09*t.vision + (helps && GM.distHoop(p) > 2.7 ? 0.13 : 0);
-      candidate(popper, value, dist(p,popper) > 8 ? 'skip' : 'chest', '掩护人外弹到出手点', true);
+      candidate(popper, value, dist(p,popper) > 8 ? 'skip' : 'chest', '掩护人外弹到出手点', true, true);
     } else if (exit && !stopped && !p.post) {
       const spot = popAngle(p,exit.foot);
       if (spot) {
@@ -2392,17 +2426,50 @@
     }
   }
 
-  function shoulderOption(p, f) {
-    const K = GM.K, d = defOf(p);
+  function shoulderLanes(p, h, mark) {
+    const lead = GM.K.t3oDriveLead, sideVel = mark.vy*h.x - mark.vx*h.y;
+    const IQ = 0.45*p.r.hnd + 0.55*p.tendency.iq;
+    return [-1,1].map(side => {
+      const dx = 0.50*h.x - side*0.86*h.y, dy = 0.50*h.y + side*0.86*h.x;
+      const spot = { x:p.x + 2.15*dx, y:p.y + 2.15*dy };
+      if (Math.abs(spot.x)>7.2 || spot.y<0.55 || spot.y>13.3) return null;
+      let room = 4, help = 4;
+      for (const q of G.players) {
+        if (q===p || q.off || q.tm!==p.tm && q.stun>Math.max(0.12,lead)) continue;
+        const next = { x:q.x+q.vx*lead, y:q.y+q.vy*lead };
+        for (const pos of [q,next]) {
+          if ((pos.x-p.x)*dx+(pos.y-p.y)*dy<=0) continue;
+          const gap = segDist(pos,p,spot);
+          room = Math.min(room,gap);
+          if (q!==mark) help = Math.min(help,gap);
+        }
+      }
+      const separation = dist(spot,{x:mark.x+mark.vx*lead,y:mark.y+mark.vy*lead});
+      // 对位正滑向一侧时找反肩；前方还有人协防，这一侧仍然不能走。
+      return { dx,dy,spot,room,help, value:Math.min(room,2.4) + 0.3*separation - 0.22*IQ*clamp(side*sideVel,-3,3) };
+    }).filter(Boolean);
+  }
+  function shoulderOption(p, f, S) {
+    const K = GM.K, h = f.h;
     if (p.r.hnd < K.t3oBeatHnd || p.stam < K.ai_cb_stMin || p.gather || p.post ||
         p.prev.a3 || p.cd > 0 || mOf(p) === 'post' || T.pick?.h === p || f.d < 2.7 ||
-        !d || d.off || d.stun || dist(d, p) > K.aiDrvSet ||
         G.time - Math.max(T.acquired, p.mvEndT ?? -Infinity, p.lastMoveT ?? -Infinity) < orgReact(p) + K.cbWin) return null;
-    const h = f.h;
-    if ((d.x-p.x)*h.x + (d.y-p.y)*h.y <= 0) return null;
-    const lane = catchLane(p, K.t3oDriveLead, d);
-    const dx = 0.5*h.x - 0.86*lane.side*h.y, dy = 0.5*h.y + 0.86*lane.side*h.x;
-    return lane.help >= K.t3oDriveGap ? { ...A.zeroInp(), mx:dx, my:dy, dx, dy, a3:true } : null;
+    const d = nearest(teams(1-p.tm).filter(q=>!q.off && !q.stun &&
+      dist(q,p)<=Math.max(K.aiDrvSet, 2.15) && (q.x-p.x)*h.x+(q.y-p.y)*h.y>0),p);
+    if (!d) return null;
+    const lanes = shoulderLanes(p,h,d);
+    const lane = lanes.filter(o=>o.room>=Math.max(0.66,K.t3oDriveGap*0.56) && o.help>=K.t3oDriveGap)
+      .reduce((a,b)=>!a||b.value>a.value?b:a,null);
+    const sideVel = Math.abs(d.vx*h.y - d.vy*h.x);
+    if (lane) {
+      const { dx,dy }=lane, lean=sideVel>=1.35;
+      return {kind:'handle', value:lean?1.07:0.84, shoulder:true, reason:lean?'领防重心已偏，变向攻反肩':'第一步有空侧，向空侧变向',
+        o:{...A.zeroInp(),mx:dx,my:dy,dx,dy,a3:true}};
+    }
+    // 人都站在路上时先试探一次，之后还没有路就换位置，避免向同一面墙连做花式。
+    if (lanes.length===2 && sideVel<1.25 && p.speed<1.25 && !S.probed && dist(d,p)<1.65)
+      return {kind:'handle', value:0.72, probe:true, reason:'两边被罩住，先试探重心', o:{...A.zeroInp(),a3:true,hesi:true}};
+    return null;
   }
   function rangeOptions(p, f, limit, S, add, freshCatch) {
     const K = GM.K, d = f.d, read = S.range > G.time;
@@ -2449,26 +2516,8 @@
       dist(p,d) < K.ai_cb_beatD + 1 && Math.abs((d.x-p.x)*h.y - (d.y-p.y)*h.x) < K.t3oDriveGap + 0.5);
     if (front.length >= 2 && teams(p.tm).some(q => q !== p && q !== edge.s && !q.off && !q.stun &&
         !q.action && gapSoon(q) >= K.t3oCSGap && scoringOutlet(q) && !passRisk(p,q))) return null;
-    const lead = K.t3oDriveLead, near = Math.max(0.6, K.t3oDriveGap * 0.54);
-    let best;
-    for (const side of [-1,1]) {
-      const dx = 0.50*h.x - side*0.86*h.y, dy = 0.50*h.y + side*0.86*h.x;
-      const spot = { x:p.x + 2.15*dx, y:p.y + 2.15*dy };
-      if (Math.abs(spot.x) > 7.2 || spot.y < 0.55 || spot.y > 13.3) continue;
-      let room = 4;
-      for (const q of G.players) {
-        if (q === p || q.off || q.tm !== p.tm && q.stun > lead) continue;
-        const next = { x:q.x+q.vx*lead, y:q.y+q.vy*lead };
-        for (const pos of [q,next]) {
-          if ((pos.x-p.x)*dx + (pos.y-p.y)*dy <= 0) continue;
-          room = Math.min(room, segDist(pos,p,spot));
-        }
-      }
-      if (room < near) continue;
-      const separation = dist(spot,{x:mark.x + mark.vx*lead, y:mark.y + mark.vy*lead});
-      const value = Math.min(room,2.4) + 0.3*separation;
-      if (!best || value > best.value) best = { dx, dy, spot, value };
-    }
+    const near = Math.max(0.6, K.t3oDriveGap * 0.54);
+    const best = shoulderLanes(p,h,mark).filter(o=>o.room>=near).reduce((a,b)=>!a||b.value>a.value?b:a,null);
     if (!best) return null;
     const { dx, dy, spot } = best;
     if (p.cd > 0 || p.prev.a3 || p.gather) return { kind:'move', value:1.16, spot, fast:true, reason:'借挡沿空侧起步' };
@@ -2520,7 +2569,7 @@
       gapSoon(q) >= K.t3JpOpen + 0.25 && scoringOutlet(q) && !passRisk(p, q));
     const rank = q => look(q, 0.15) + (free.has(q) ? 0.24 : 0) - 0.035 * dist(q, p);
     const to = choices.reduce((a, b) => !a || rank(b) > rank(a) ? b : a, null);
-    return to && { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true,
+    return to && { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, kick:true,
       value:1.17 + 0.13 * p.tendency.vision, reason:'突破吸引协防，分给真正空位' };
   }
 
@@ -2550,6 +2599,7 @@
         }
         if (win.queued) p.ai.comboAt = -1;
         if (win.shoulder) S.shoulder = G.time;
+        if (win.probe) S.probed = true;
         return win.o;
       case 'fake': {
         const o = pressJumpShot(p);
@@ -2594,11 +2644,20 @@
     const L = K.t3oCS > 0 && T.lastPass?.to === p && T.lastPass.at === p.passCatchT ? T.lastPass : null;
     const e = L ? G.time - L.at : Infinity, S = observeBall(p, L);
     const pop = L?.pop && !p.post && !S.afterClear && e >= 0 && e <= (L.popRead?.fake ? 1.55 : 0.9) ? L.popRead : null;
-    const choices = [], add = c => {
+    const urgent = lastLook(), stopped = !!p.dribDead, edge = pickEdge(p), P = T.pick;
+    const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
+      (P?.h === p && !P.offball && (P.hit || P.manualUse || P.phase === 'roll') && P.s);
+    const choices = [], outlets = new Map(), add = c => {
       if (c.kind !== 'pass' || c.to && !c.to.off && !c.to.stun && !cornerReturn(p,c.to) &&
-          (c.planned || c.pass === 'alley' || !emptyReturn(p,c.to))) choices.push(c);
+          (c.planned || c.pass === 'alley' || !emptyReturn(p,c.to))) {
+        if (c.kind === 'pass' && screen && !G.needClear && !stopped && !urgent && !c.called && !c.popOpen && c.pass !== 'alley') {
+          const k = c.to.id + ':' + c.pass + (c.kick ? ':kick' : '');
+          if (!outlets.has(k)) outlets.set(k, screenOutlet(p,c.to,c.pass || 'chest',screen,c.kick));
+          if (!outlets.get(k) && !(doubled(p) && !passRisk(p,c.to) && gapSoon(c.to)>gap(p)+0.65)) return;
+        }
+        choices.push(c);
+      }
     };
-    const urgent = lastLook(), stopped = !!p.dribDead, edge = pickEdge(p);
     let ownScreenLook = false;
     if (p.stun || p.z > 0.05 && !a) return A.zeroInp();
     if (a && !G.needClear && airDish(p)) return A.zeroInp();
@@ -2673,8 +2732,8 @@
           add({kind:'wait', value:0.61, reason:'线外收脚重看防守'});
         }
         if (p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
-        const shoulder = !pop && !recv && shoulderOption(p, f);
-        if (shoulder) add({kind:'handle', value:0.79, o:shoulder, shoulder:true, reason:'贴防者身侧可变向'});
+        const shoulder = !edge && !pop && !recv && shoulderOption(p, f, S);
+        if (shoulder) add(shoulder);
         if (!pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 && p.stam > 20 &&
             gap(p) < 2.4 && !p.prev.a3) {
           const o = { ...A.zeroInp(), a3:true, dx:p.ai.cdx, dy:p.ai.cdy }, at = A.retreatSpot(p, o);
@@ -2726,6 +2785,35 @@
     return runBallChoice(p, S, win, dt);
   }
 
+  function sampleGuard() {
+    if (!GM.K.t3dTurnRead) { T.guardFrames.length = 0; return; }
+    const frames = T.guardFrames, at = G.time, last = frames.at(-1);
+    if (last && (at < last.at || at - last.at > 0.20)) frames.length = 0;
+    while (frames.length && at - frames[0].at > 0.43) frames.shift();
+    frames.push({at, spots:G.players.map(q=>({x:q.x,y:q.y,vx:q.vx,vy:q.vy}))});
+  }
+  function guardRead(p, mark) {
+    const frames = T.guardFrames, base = GM.K.t3dTurnRead;
+    if (!base || frames.length < 2 || mark.off) return mark;
+    const r = p.r, skill = clamp((0.50*r.def + 0.30*(r.dcon ?? r.def) + 0.20*(r.lat ?? r.spd) - 0.42) / 0.50,0,1);
+    const delay = base*lerp(1.55,0.52,skill)*lerp(1.12,0.84,clamp((G.diff ?? 1)/2,0,1));
+    const at = G.time - delay;
+    let i = frames.length - 1;
+    while (i>0 && frames[i].at>at) i--;
+    const a = frames[i], b = frames[i+1], q = a.spots[mark.id];
+    if (dist(q,mark)>1.6) return mark; // 开球、换边或传送后直接重建，不能追上一次的位置。
+    const t = b ? clamp((at-a.at)/(b.at-a.at || 1),0,1) : 0, n = b?.spots[mark.id] || q;
+    const dx = hoop.x-mark.x, dy = hoop.y-mark.y, d = Math.hypot(dx,dy) || 1;
+    const sx = -dy/d, sy = dx/d;
+    const oldV = sx*lerp(q.vx,n.vx,t)+sy*lerp(q.vy,n.vy,t), nowV = sx*mark.vx+sy*mark.vy;
+    const side = oldV - nowV;
+    // 直线跟跑不减速；横移后急停、反向时，先带着上一拍的横移方向再重新站位。
+    if (Math.abs(oldV)<1 || side*oldV<=0) return mark;
+    const w = clamp((Math.abs(side)-0.65)/1.5,0,1);
+    if (!w) return mark;
+    const drift = clamp((lerp(q.x,n.x,t)-mark.x)*sx + (lerp(q.y,n.y,t)-mark.y)*sy + oldV*delay*0.7,-1,1)*w;
+    return { x:mark.x+drift*sx,y:mark.y+drift*sy,vx:mark.vx+sx*side*w,vy:mark.vy+sy*side*w };
+  }
   function cpu(p, h, dt) {
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
     const airPass = T.pass;
@@ -2794,7 +2882,7 @@
       const l = GM.distHoop(h) || 1, lead = GM.K.t3oDriveLead * 0.55;
       const x = h.x + (hoop.x - h.x) / l * 0.6 + h.vx * lead;
       const y = h.y + (hoop.y - h.y) / l * 0.6 + h.vy * lead;
-      if (dist(p, h) <= GM.K.t3hTake || shooting(h)) return A.aiInput(p, dt);
+      if (dist(p, h) <= GM.K.t3hTake || shooting(h)) return A.aiInput(p, dt, {track:guardRead(p,h)});
       return go(p, x, y, true);
     }
     const C = T.cover;
@@ -2820,16 +2908,17 @@
         o.mx *= effort; o.my *= effort;
         return o;
       }
-      const o = A.aiInput(p, dt);
+      const o = A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
       if (jump && !o.a1 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }
-    if (p.opp === h || !h) return A.aiInput(p, dt);
+    if (p.opp === h || !h) return A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
     const m = p.opp;
     // 弱侧收缩：离球越远、协防意识越高，越往篮下靠；盯的是外线射手就少缩，保证能扑出去
     const keep = arc(m.x, m.y) ? clamp((threat(m) - 0.6) / 0.3, 0, 1) : 0;
     const sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
-    return go(p, m.x + (hoop.x - m.x) * sag, m.y + (hoop.y - m.y) * sag + 0.5, C?.next === p && t.help > 0.66);
+    const track = T.pass?.to === m ? m : guardRead(p,m);
+    return go(p, track.x + (hoop.x - track.x) * sag, track.y + (hoop.y - track.y) * sag + 0.5, C?.next === p && t.help > 0.66);
   }
   // 持球 A 传球（同方向有远近人才辨别按键时长），普通传出后继续按 A 是传切；B 击地，Y 高吊，RB 图标传球。
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹
@@ -3045,6 +3134,7 @@
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
     }
     if (G.phase === 'live') {
+      sampleGuard();
       defense(h);
       const request = T.request;
       if (request?.manual && request.h === h && !request.p.off && request.p.ctrl !== 'cpu') {

@@ -1372,6 +1372,7 @@
     ['t3oCallCd', 'ai', '3V3要球 两次要球间隔', 2, 0.5, 10, 0.1, '越大同一名电脑队友隔越久才再要一次球；秒'],
     ['t3oPassEV', 'ai', '3V3传球 比自己打和传给队友', 1, 0, 3, 0.05, '越大队友机会比自己好时持球人越愿意传；0 = 回到防守人贴上来才传'],
     ['t3dClose', 'def', '3V3防守 分球后扑防', 1, 0, 3, 0.05, '越大球传出去时离接球人更近的防守人越容易换去扑他；0 = 不换人扑防'],
+    ['t3dTurnRead', 'def', '3V3防守 跟防反应', 0.14, 0, 0.24, 0.01, '越大急停、反切和变向时越晚重读位置；秒，外线防守、稳定性和横移越强反应越快'],
     ['t3oCS', 'ai', '3V3接球 空位接球就投', 1, 0, 1, 1, '越大电脑在自己投得准的位置接到球、身边够空时越会不运球直接出手；0 = 回到先拿稳再决定'],
     ['t3oCSGap', 'ai', '3V3接球 就投要求的空位距离', 2.35, 0.8, 3.5, 0.05, '越大接球起跳需要的空间越大；米，同时看出手方向和实际干扰'],
     ['t3oShotRoom', 'ai', '3V3持球 主动出手空间余量', 0.75, 0, 1.2, 0.05, '越大越愿意利用身侧或身后的空隙起手；米，按投篮能力和意识折算，仍检查扑防和实际干扰'],
@@ -10084,7 +10085,10 @@
     }
     if (RX.pend && G.time >= RX.t) { RX.m = RX.pend; RX.pend = ''; RX.until = G.time + (RX.m === 'press' ? K.aiRxPress : RX.m === 'sag' ? K.aiRxSag : K.aiRxHoldT); }
     if (G.time > RX.until) RX.m = '';
-    const kl = Math.min(1, D.lag * clamp(dq, 0.45, 1.35) * (DM.lapse > 0 ? 0.35 : 1) * (RX.m === 'press' ? 0.55 : 1) * dt); ai.hx = lerp(ai.hx, opp.x + opp.vx * 0.12, kl); ai.hy = lerp(ai.hy, opp.y + opp.vy * 0.12, kl);
+    const track = opt?.track || opp;
+    const kl = Math.min(1, D.lag * clamp(dq, 0.45, 1.35) * (DM.lapse > 0 ? 0.35 : 1) * (RX.m === 'press' ? 0.55 : 1) * dt);
+    ai.hx = lerp(ai.hx, track.x + track.vx * (track.lead ?? 0.12), kl);
+    ai.hy = lerp(ai.hy, track.y + track.vy * (track.lead ?? 0.12), kl);
     let hx = HOOP.x - ai.hx, hy = HOOP.y - ai.hy; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
     const far = hl > 8.2;
     let gap = G.needClear ? 1.5 : far ? 2.0 : hl < 3 ? 0.8 : K.aiGap;

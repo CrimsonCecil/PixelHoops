@@ -174,21 +174,24 @@ if (typeof require === 'function' && require.main === module) {
     if (sample === 'clock') check(G.ball.state === 'shot' && G.lastShot?.who === h.id && G.time - S.start < 1.15, '最后一秒不等真人挡墙，投篮真正离手');
     if (sample === 'action') check(original?.released && G.lastShot?.who === h.id, '已经启动的投篮正常离手，不被真人挡拆取消');
   }
-  for (const mode of ['org', 'rim']) {
+  for (const mode of ['org', 'rim']) for (const open of [false, true]) {
     random = 43;
-    const S = module.exports.timeoutStage(PH, mode), { T, T3, h, w, s, wall } = S;
+    const S = module.exports.timeoutStage(PH, mode), { G, T, T3, h, w, s, wall } = S;
     check(wall?.manualUse?.h === h && !wall.manualUse.closed && s.screen3, '真人按 B 建立了可用的持球掩护');
+    if (open) Object.assign(G.players[4], { y:9.6, vx:0, vy:0 }); // 原站位对手距麦克丹尼尔斯仅 1.4 米；这一组让他真正拉开。
     let first;
     T.decisionTest = e => { if (e.player === h.id) first ??= e; };
     S.step();
-    check(wall.manualUse.closed && s.screen3, '借挡过期后退出持球选择，真人继续站定');
-    check(first?.choice === 'pass' && !first.candidates.some(c => c[0] === 'pick'), '超时帧立刻转给空位队友，不选空指令');
-    check(T.pass?.from === h && T.pass?.to === w, '出球给另一侧麦克丹尼尔斯，不强塞给挡拆人');
-    let n = 0;
-    while (T.pass && n++ < 80) S.step();
-    const caught = T3.holder() === w && T.lastPass?.from === h;
-    check(caught, '传球必须实际接稳');
+    check(wall.manualUse.closed && s.screen3 && first && !first.candidates.some(c => c[0] === 'pick'), '借挡过期退出持球选择，真人继续站定');
+    if (!open) {
+      check(T3.holder() === h && !T.pass, '队友还被贴着，超时这一拍继续组织');
+    } else {
+      check(first?.choice === 'pass' && T.pass?.from === h && T.pass?.to === w, '弱侧真正空了及时出球');
+      let n = 0;
+      while (T.pass && n++ < 80) S.step();
+      check(T3.holder() === w && T.lastPass?.from === h, '传球必须实际接稳');
+    }
     delete T.decisionTest;
-    console.log('米切尔挡拆超时', mode, { first: first?.choice, caught: caught ? w.arch.key : null, frames: n });
+    console.log('米切尔挡拆超时', mode, { open, first:first?.choice, holder:T3.holder()?.arch.key });
   }
 }

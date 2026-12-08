@@ -78,6 +78,7 @@
     [/^t3Alley(HandV|Cradle)$/, 'reb', '地板球', '3v3'],
     [/^t3Alley(Tap|Save)$/, 'fin', '上篮', '3v3'],
     [/^t3AlleyCutRoom$/, 'pass', '传球', '3v3'],
+    [/^t3dTurnRead$/, 'def', '跟防反应', '3v3'],
     [/^rbAi/, 'ai', '防守反应'], [/^rbBox/, 'reb', '卡位'], [/^rbL/, 'reb', '地板球'], [/^(rbStNear|rbTip|rbRip|rbChin|rbOne|rbCv)/, 'reb', '篮板动作'],
     [/^rb/, 'reb', '篮板'], [/^pb/, 'reb', '补篮'], [/^(hu|dv)/, 'reb', '鱼跃扑球'],
     [/^ai_cb/, 'ai', '连招'], [/^fkCpu$/, 'ai', '进攻决策'],
