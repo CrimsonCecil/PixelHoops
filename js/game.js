@@ -97,6 +97,7 @@
     ['t3AlleyLead', 'lay', '3V3 空接起跳提前量', 0.23, 0.12, 0.38, 0.01, '秒：离来球到手还有多久时起跳最合适'],
     ['t3AlleyTap', 'lay', '3V3 空接轻点宽限', 0.065, 0, 0.12, 0.005, '越大真人接空接时合圈前后都越容易按准；两侧各增加的秒数'],
     ['t3AlleySave', 'lay', '3V3 空接顺势上篮', 0.72, 0, 1, 0.02, '越大接应到位但没按键时越可能起跳上篮；空位好球的概率上限，0 关闭'],
+    ['t3AlleyCutRoom', 'lay', '3V3 空接切入净空', 1.7, 1, 2.2, 0.05, '越大电脑越谨慎向多人横穿的切入路线抛空接；身体碰撞半径的倍数'],
     ['t3AlleyRange', 'lay', '3V3 空接发起范围', 5.4, 2.5, 7, 0.1, '米：接球人离筐的最远发起距离；较远时需要已经往篮筐切入'],
     ['t3AlleyAiRisk', 'lay', '3V3 电脑空接容许风险', 0.48, 0.15, 0.85, 0.01, '比例：预计接球点的护框与传球路线风险上限'],
     ['t3AlleyAiFreq', 'lay', '3V3 电脑空接意愿', 1, 0, 1.5, 0.05, '倍率：每次空切机会是否考虑空接；0 关闭电脑主动抛和回应要球'],
@@ -10749,7 +10750,7 @@
       }
       return false;
     };
-    if (p.action?.type !== 'alleyReach' || grade === 'bad' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return land();
+    if (p.action?.type !== 'alleyReach' || grade === 'bad' || grade === 'gather' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return land();
     const q = alleyProfile(p), left = dishFlight(p), d = distHoop(p), h = hoopDir(p);
     if (left < 0.16 || d > 3) return land();
     const power = Math.max(p.r.dunk, p.r.sdunk * 0.94), pack = dunkPkg(p.arch), run = p.vx * h.x + p.vy * h.y;

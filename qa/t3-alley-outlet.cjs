@@ -74,7 +74,7 @@ if(typeof require==='function'&&require.main===module){
   const assert=require('node:assert/strict'),fs=require('node:fs'), {stage,offer,receive}=module.exports;
   let random=41;const PH=require('./replay-record.cjs').load(null,()=>((random=(Math.imul(random,1664525)+1013904223)>>>0)/4294967296));
   if(process.argv[2])PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2],'utf8')));
-  const got={closed:0,asked:0,human:0,behind:0,leaving:0,open:0,caught:0,attempt:0,away:0,land:0,save:0,early:0,late:0};
+  const got={closed:0,asked:0,human:0,behind:0,leaving:0,open:0,caught:0,attempt:0,away:0,land:0,gather:0,save:0,early:0,late:0};
   for(let i=0;i<12;i++){
     const opt={seed:i+1,mirror:i%2?-1:1},dt=[1/30,1/60,1/120][i%3];
     for(const [policy,k] of [['cpu','closed'],['ask','asked'],['manual','human'],['behind','behind'],['leaving','leaving']]){
@@ -90,12 +90,15 @@ if(typeof require==='function'&&require.main===module){
         assert(!r.timed,'宽限和无按键补救都不记按准');
         if(r.finish){assert(r.jump && r.finish==='layup' && r.attempt===1 && r.grade===(r.tapped?'ok':'save'));
           got[press==='none'?'save':press<0?'early':'late']++;}
-        else if(press==='none'&&r.caught)got.land++;
+        else if(press==='none'&&r.caught){
+          got.land++;
+          if(r.grade==='gather'){assert(r.jump && !r.timed && !r.attempt,'自动起跳摘稳不计按准或出手');got.gather++;}
+        }
       }
     }
   }
   assert(!got.closed&&!got.asked&&got.human===12,'出口被封会劝退电脑，但不禁止真人强传');
   assert(got.behind>=8&&got.leaving>=8&&got.open>=8,'只封住真正挡在低弧线路上的人');
-  assert(got.caught>=got.attempt&&got.attempt>got.save&&got.save>0&&got.land>0&&got.away>0&&got.early>0&&got.late>0);
+  assert(got.caught>=got.attempt&&got.attempt>got.save&&got.save>0&&got.gather>0&&got.away>0&&got.early>0&&got.late>0);
   console.log('PASS 3V3 alley outlet / receiver timing:', JSON.stringify(got));
 }

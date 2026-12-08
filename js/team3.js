@@ -1589,7 +1589,29 @@
     const quality = touch;
     const value = finish + 0.12 * Math.min(4, run) + quality * 0.30 - 0.94 * pressure - lane - Math.max(0, gapPass - 6) * 0.06;
     const outletClosed = from.ctrl === 'cpu' && alleyOutletClosed(from, spot, duration, reach, gapPass);
-    return { ...spot, p: to, duration, into, run, pressure, lane, closing, planted, fronted, outletClosed, finish, vision, quality, heat, value };
+    const cutClosed = from.ctrl === 'cpu' && alleyCutClosed(from, to, duration, reach);
+    return { ...spot, p: to, duration, into, run, pressure, lane, closing, planted, fronted, outletClosed, cutClosed, finish, vision, quality, heat, value };
+  }
+  // 抛球前也看接球人能不能跑过去。只估计起跳前的一小段，不预知之后的摇杆或防守决策。
+  function alleyCutClosed(from, p, duration, reach) {
+    const speed = Math.hypot(p.vx, p.vy), body = GM.K.bdR;
+    if (speed < 2) return false;
+    const horizon = Math.min(0.48, duration + groundWindup(from.tendency.accuracy) - alleyLead(reach));
+    const cross = [];
+    for (const q of G.players) {
+      if (q === p || q === from || q.off || q.stun || q.z > 1.1) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, vx = q.vx - p.vx, vy = q.vy - p.vy, d = Math.hypot(dx, dy);
+      if ((dx*p.vx + dy*p.vy) / speed < -body * 0.25) continue;
+      const t = clamp(-(dx*vx + dy*vy) / Math.max(0.01, vx*vx + vy*vy), 0, horizon);
+      const near = Math.hypot(dx + vx*t, dy + vy*t), foe = q.tm !== p.tm;
+      if (t <= 0 || d - near < body * 0.12) continue; // 同速伴跑和正在让路都不封空接。
+      if (foe && near < body && (near < body * 0.82 || Math.hypot(dx + vx*horizon, dy + vy*horizon) < body)) return 'contact';
+      const across = Math.abs(p.vx * q.vy - p.vy * q.vx) / speed;
+      if (near < body * GM.K.t3AlleyCutRoom && across > speed * 0.4) cross.push({ t, foe });
+    }
+    // 两人几乎同拍横穿起跳路线：至少一名是对手，才把这段狭缝当作拥堵。
+    for (const a of cross) for (const b of cross) if (a !== b && a.foe && Math.abs(a.t - b.t) <= body / speed) return 'traffic';
+    return false;
   }
   function alleyTarget(from, inp) {
     const passer = alleyPasser(from), list = teams(from.tm).map(to => alleyRead(from, to, passer)).filter(Boolean);
@@ -1605,6 +1627,12 @@
   function aiAlley(S, read, requested = false) {
     if (!read || read.planted || read.outletClosed || T.clock && G.shotClock < read.duration + 0.34) return 0;
     const K = GM.K, { p, vision, quality, finish, run, heat } = read;
+    if (read.cutClosed) {
+      // 留出一步确认人已穿出拥堵，避免速度刚转向一帧又马上抛。
+      if (read.cutClosed === 'traffic') (S.cutClearAt ||= {})[p.id] = G.time + clamp(K.bdR / Math.max(2, p.speed), 0.08, 0.18);
+      return 0;
+    }
+    if (G.time < S.cutClearAt?.[p.id]) return 0;
     const skill = clamp((0.60 * vision + 0.40 * quality - 0.45) / 0.51, 0, 1);
     const risk = read.pressure + read.lane + 0.13 * read.closing;
     if (risk >= 0.72 || K.t3AlleyAiFreq <= 0 || finish < (requested ? 0.65 : 0.70) + 0.09 * (1 - skill)) return 0;
@@ -1649,7 +1677,7 @@
     const air = PH.AirPass.timing(from);
     if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
     const alley = kind === 'alley' ? alleyRead(from, to) : null;
-    if (kind === 'alley' && (!alley || alley.outletClosed)) return false;
+    if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
     const pocket = kind !== 'alley' && A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
     if (air) {
@@ -1694,7 +1722,7 @@
     const air = dish ? dish.air : 0, LK = GM.K;
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
     const alley = kind === 'alley' ? read || alleyRead(from, to) : null;
-    if (kind === 'alley' && (!alley || alley.outletClosed)) return false;
+    if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
     // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
     const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
@@ -1820,24 +1848,40 @@
   }
   function updateAlleyCue(P) {
     const S = P.oop, p = P.to, left = P.duration - P.t;
-    p.oopCue = left > 0 && !p.off && !p.stun ? { x: P.tx, y: P.ty, left, lead: S.lead, width: S.width, manual: S.manual && p.ctrl !== 'cpu',
+    p.oopCue = (left > 0 || S.manual && S.drop) && !p.off ? { x: P.tx, y: P.ty, left, lead: S.lead, width: S.width, manual: S.manual && p.ctrl !== 'cpu',
       released: P.t >= 0, used: S.used ? P.finish.grade : '', id: S.id, tapLeft: S.tapLeft, span: P.duration + P.windup } : null;
   }
-  // 在来球途中只读一次机会。预计能跑到且没有背离落点才帮忙起跳；最后仍要用真实手位碰到球。
-  function tryAlleySave(P, left) {
+  // 接稳和空中出手是两件事。跑到位可以起跳摘球，只有想顺势上篮才掷一次概率。
+  function tryAlleySave(P, left, o) {
     const S = P.oop, p = P.to, dx = P.tx - p.x, dy = P.ty - p.y, d = Math.hypot(dx, dy);
     const miss = Math.hypot(dx - p.vx * left, dy - p.vy * left);
-    if (S.planted || d > 1.55 || miss > 1.06 || d > 0.32 && dx * p.vx + dy * p.vy < -0.45 || G.needClear) return false;
+    if (GM.K.t3AlleySave <= 0 || S.planted || d > 1.55 || miss > 1.06 ||
+        d > 0.32 && (dx*p.vx + dy*p.vy < -0.45 || dx*o.mx + dy*o.my < -0.35*d) || G.needClear) return;
     const cover = Math.max(S.pressure, A.alleyWindow(p).pressure * 0.82);
     const chance = GM.K.t3AlleySave * S.quality * (0.50 + 0.50 * S.finish) * (1 - cover) * (1 - 0.45 * Math.min(1, miss)) /
       (1 + P.error);
-    return A.rnd() < chance && A.startAlleyReach(p, { x: P.tx, y: P.ty }, left);
+    if (A.startAlleyReach(p, { x: P.tx, y: P.ty }, left)) {
+      S.jumped = true;
+      P.finish = { error: null, grade: A.rnd() < chance ? 'save' : 'gather' };
+    }
+  }
+  // 错过最高接球点后仍可点一下救球。只预测下落途中手能到的球，不移动落点或扩大手臂。
+  function reachFallingAlley(P) {
+    const b = G.ball, p = P.to, r = A.alleyProfile(p);
+    if (b.vz >= 0 || b.z <= r.reach || p.action || p.z > 0.05) return false;
+    for (const t of [0.10, 0.15, 0.20]) {
+      const x = b.x + b.vx*t, y = b.y + b.vy*t, z = b.z + b.vz*t - 0.5*PASS_G*t*t;
+      const miss = Math.hypot(x - p.x - p.vx*t, y - p.y - p.vy*t);
+      if (z > r.reach && z <= r.reach + r.vz*t - 0.5*PASS_G*t*t && miss < 0.68 + t*1.65)
+        return A.startAlleyReach(p, { x,y }, t);
+    }
+    return false;
   }
   function alleyInput(P, o) {
     const S = P.oop, p = P.to, left = P.duration - P.t, down = !!(o.oopDown || !o.k3 && o.a1);
     const manual = S.manual && p.ctrl !== 'cpu', press = down && !S.down;
     S.down = down;
-    if (left > 0 && !p.off && !p.stun) {
+    if ((left > 0 || manual && S.drop) && !p.off) {
       const e = S.lead - left, ae = Math.abs(e), point = { x: P.tx, y: P.ty };
       if (manual) {
         if (!S.used && (press || S.id != null && o.oopTap === S.id)) {
@@ -1845,15 +1889,14 @@
           P.finish = { error: e, grade: P.t >= 0 && ae <= S.width ? 'green' : 'ok' };
         }
         // 先点就记住，最佳拍再起跳；错过最佳拍也可在来球够得着时出手。松键不参与判定。
-        if (S.used && !S.jumped && P.t >= 0 && left <= S.lead && left > 0.065 && dist(p, point) < 0.94 + left * 6.2)
-          S.jumped = A.startAlleyReach(p, point, left);
-        else if (!S.used && !S.saveRead && P.t >= 0 && left <= S.lead - Math.min(0.055, S.width * 0.5)) {
-          S.saveRead = true;
-          if (left > 0.065 && tryAlleySave(P, left)) {
-            S.jumped = true; P.finish = { error: null, grade: 'save' };
-          }
+        if (!p.stun && !S.jumped && P.t >= 0) {
+          if (S.used && left <= S.lead && left > 0.065 && dist(p, point) < 0.94 + left * 6.2) {
+            S.jumped = A.startAlleyReach(p, point, left);
+            if (S.jumped && e > S.width) P.finish.grade = 'ok';
+          } else if (S.used && S.drop && reachFallingAlley(P)) { S.jumped = true; P.finish.grade = 'ok'; }
+          else if (!S.used && left > 0.065 && left <= S.lead - Math.min(0.055, S.width * 0.5)) tryAlleySave(P, left, o);
         }
-      } else if (P.t >= 0 && !S.used && left <= S.lead - S.autoErr) {
+      } else if (!p.stun && P.t >= 0 && !S.used && left <= S.lead - S.autoErr) {
         S.used = true;
         P.finish = { error: e, grade: ae <= S.width ? 'green' : ae <= S.width * GM.K.alleyOk ? 'ok' : 'bad' };
         if (left > 0.065 && left < S.lead + 0.24 && dist(p, point) < 0.94 + left * 6.2) A.startAlleyReach(p, point, left);
@@ -1887,7 +1930,12 @@
       catchPass(P, miss); return;
     }
     if (left <= 0) {
-      if (miss > 1.5 || left < -0.32 || b.z < 1.03) missedAlley(P);
+      // 正在追下落球时让接球手做完这一下。没跟过来或球已低过腰就转争抢，防守人仍可先触球。
+      const closing = (b.x - p.x)*p.vx + (b.y - p.y)*p.vy > 0;
+      const chasing = q.manual && p.ctrl !== 'cpu' && (q.used || q.jumped) && (miss < 0.8 || closing);
+      const contested = left < -0.32 && chasing && teams(1 - p.tm).some(d => !d.off && !d.stun &&
+        dist(d, b) < Math.min(miss, GM.K.bdR) && b.z < d.z + A.alleyProfile(d).reach);
+      if (miss > 1.5 || left < -0.32 && (!chasing || contested) || b.z < 1.03) missedAlley(P);
       else if (!q.drop) { q.drop = true; b.vx *= 0.16; b.vy *= 0.16; b.vz = Math.min(-0.8, b.vz || 0); }
     }
   }
