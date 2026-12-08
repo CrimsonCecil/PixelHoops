@@ -51,6 +51,12 @@
     const {game,T3}=PH,{G,t5:A}=game;
     let h=S.h,d=S.d;
     if(mode==='2p') { T3.stop();game.newGame({mode:'2p',arch0:'shaq',arch1:'trae',fouls:false});[h,d]=G.players; }
+    if(mode==='t5') {
+      T3.stop();
+      A.begin(Array.from({length:10},(_,i)=>Object.assign(A.makePlayer(i,i===0?'shaq':i===5?'trae':'klay','p1',game.TEAMS[+(i>=5)]),{tm:+(i>=5)})));
+      G.players.forEach((q,i)=>S.place(q,(i%5-2)*2.5,2+Math.floor(i/5)*9));
+      h=G.players[0]; d=G.players[5];
+    }
     Object.assign(G,{time:30,phase:'live',intro:null,needClear:false,chk:null,tape:null,banner:null,off:0,shotClock:18,bumpT:-9,pushT:-9,fouls:false});
     if(mode==='t3')S.place(S.s,6.4,9.2);
     Object.assign(h,{x:-0.82,y:7,z:0,vx:5.8,vy:0,speed:5.8,gather:false,gaUsed:true,dribDead:false,action:null,stun:0,hasBall:true,stam:100,post,face:post?Math.PI:0});
@@ -60,6 +66,7 @@
     function step() {
       const run={...A.zeroInp(),mx:1,my:0,sprint:!post,post};
       if(mode==='2p')game.tick(dt,p=>p===h?run:A.zeroInp());
+      else if(mode==='t5')A.step(G.players.map(p=>p===h?run:A.zeroInp()),dt);
       else S.tick({0:run});
       if(r.at==null && G.bumpT>=at)Object.assign(r,{at:G.time-at,kind:d.stunK||'',stun:d.stun,fall:d.stunK==='fall'&&d.stun>0});
     }
@@ -108,7 +115,7 @@ if(typeof require==='function' && require.main===module) {
   rows.justSet=row('shaq','klay',{mature:false,speed:5.5});
   PH.B5.off=false; PH.B5.dis.brick=PH.B5.dis.dodger=false;
   const bumps={};
-  for(const mode of ['2p','t3'])for(const post of [false,true]){
+  for(const mode of ['2p','t3','t5'])for(const post of [false,true]){
     const rs=Array.from({length:96},(_,i)=>{const S=module.exports.contact(PH,rand=i+1,post,mode);
       for(let f=0;f<25&&S.r.at==null;f++)S.step();
       assert(S.r.at!=null,'身体实际接触：'+mode+'/'+post);return S.r;});
@@ -126,6 +133,6 @@ if(typeof require==='function' && require.main===module) {
     assert(rows['shaq/white'].slow<rows.noDodge.slow && rows['shaq/white'].daze+rows['shaq/white'].fall < rows.noDodge.daze+rows.noDodge.fall);
     assert(rows.glance.fall===0 && rows.glance.daze===0 && rows.justSet.fall===0 && rows.justSet.daze===0,'擦肩和刚落位不产生重反应');
     assert(five.space===0 && five.screen>=2,'5V5 无球站位不被当作掩护，真站墙能卡住追防人');
-    for(const mode of ['2p','t3'])assert(bumps[mode+'/false'].fall===0 && bumps[mode+'/true'].fall>0,'普通跑动最多撞退，背打仍可撞倒');
+    for(const mode of ['2p','t3','t5'])assert(bumps[mode+'/false'].fall===0 && bumps[mode+'/true'].fall>0,'普通跑动最多撞退，背打仍可撞倒');
   }
 }
