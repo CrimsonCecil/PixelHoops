@@ -47,7 +47,26 @@
   }
   // 当前值和所选那份保存的是否不同（官方默认 = 有任何改动）
   // 旧配置按拆分后的样子比（TUNE.split），否则刚读进来的旧配置就显示“未保存”
-  function dirty() { const p = byId(S.cur) || OFF, T = TU(); return T ? !sameData(T.over(), T.split ? T.split(p.data || {}) : p.data) : false; }
+  function changes(p, keys) {
+    const T = TU(), saved = T.split(T.alias(p.data || {})), edits = {};
+    for (const k of keys) if (T.has(k) && Math.abs(T.get(k) - (saved[k] ?? T.def(k))) > 1e-9) edits[k] = T.get(k);
+    return edits;
+  }
+  function dirty(keys) {
+    const p = byId(S.cur) || OFF, T = TU();
+    if (!T) return false;
+    return keys ? Object.keys(changes(p, keys)).length > 0 : !sameData(T.over(), T.split ? T.split(p.data || {}) : p.data);
+  }
+  // 按模式保存时只合并改过的键。先展开旧档的回放继承；1V1 改值不能在下次读档时传给 3V3。
+  function mergeChanges(data, edits) {
+    const T = TU(), next = { ...T.split(data || {}), ...edits };
+    for (const k in edits) if (Math.abs(next[k] - T.def(k)) < 1e-9) delete next[k];
+    for (const [a, b] of T.SPLIT) {
+      if (a in next && !(b in next)) next[b] = T.def(b);
+      if (!(a in next) && next[b] === T.def(b)) delete next[b];
+    }
+    return next;
+  }
 
   // op：'save' / 'saveas' / 'rename' / 'del' / 'def' / 'load'，出错时显示是哪一步失败
   async function run(fn, okMsg, op) {
@@ -102,15 +121,35 @@
       return { ok: true, n: Object.keys(use).length, skip: skip, name: o.name || '' };
     },
     // 另存为：新建一份，内容 = 当前与官方默认不同的项
-    async saveAs(name) {
+    async saveAs(name, keys) {
       const id = newId(), n = nm(name) || '未命名';
-      const ok = await run(() => putVerify(id, n, TU() ? TU().over() : {}), 'saved', 'saveas');
+      const data = keys ? mergeChanges({}, changes(OFF, keys)) : TU() ? TU().over() : {};
+      const ok = await run(() => putVerify(id, n, data), 'saved', 'saveas');
       if (ok) { S.cur = id; if (TU()) TU().cur = { id: id, name: n }; emit(); }
       return ok;
     },
     // 保存：覆盖当前这份（官方默认不可覆盖）
-    async save() {
+    async save(keys) {
       const p = byId(S.cur); if (!p || p.id === 'official') return false;
+      if (keys) {
+        const edits = changes(p, keys);
+        return run(async () => {
+          const list = await req('GET', '/api/profiles'), current = list.profiles.find(row => row.id === p.id);
+          if (!current) throw new Error('这份配置已不存在');
+          const verified = await putVerify(p.id, current.name, mergeChanges(current.data, edits));
+          if (S.cur === p.id) {
+            // 云端其它字段可能已更新。保留本地草稿（含保存中又改的滑条），其余值以读回的配置为准。
+            const T = TU(), draft = changes(p, T.list().filter(d => !d.tmp).map(d => d.k));
+            for (const k in edits) {
+              if (Math.abs(T.get(k) - edits[k]) < 1e-9) delete draft[k];
+              else draft[k] = T.get(k);
+            }
+            const saved = byId(p.id);
+            T.load(mergeChanges(saved.data, draft), {id:saved.id, name:saved.name});
+          }
+          return verified;
+        }, 'saved', 'save');
+      }
       return run(() => putVerify(p.id, p.name, TU() ? TU().over() : {}), 'saved', 'save');
     },
     async rename(name) {

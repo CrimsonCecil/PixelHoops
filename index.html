@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -96,7 +96,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     <div class="thead"><b>镜头</b><button id="cam-close" data-testid="cam-close">关闭</button></div>
     <div id="cam-body"></div>
     <div class="cam-cloud"><button id="cam-save" data-testid="cam-save">保存到云端</button><small id="cam-cs" data-testid="cam-cs"></small></div>
-    <div class="tfoot"><button id="cam-reset" data-testid="cam-reset">恢复默认</button><button id="cam-info" data-testid="cam-info">球员信息 显示</button></div>
+    <div class="tfoot"><button id="cam-reset" data-testid="cam-reset">恢复本页默认</button></div>
   </div>
   <div id="floats"></div>
   <div id="banner" class="hidden"><b></b><span></span></div>
@@ -289,21 +289,10 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
         <div class="mixer" id="mixer"></div>
         <button class="primary" data-back="1" data-testid="set-back-sound">返回</button>
       </div>
-      <div class="actions col hidden" id="set-cam5">
-        <button id="c5-preset" data-testid="c5-preset">镜头 2K 镜头</button>
-        <div class="c5row"><button id="c5-zm" data-testid="c5-zm">－</button><span id="c5-z">远近 5</span><button id="c5-zp" data-testid="c5-zp">＋</button></div>
-        <div class="c5row"><button id="c5-hm" data-testid="c5-hm">－</button><span id="c5-h">高度 10</span><button id="c5-hp" data-testid="c5-hp">＋</button></div>
-        <button id="c5-reset" data-testid="c5-reset">恢复默认</button>
-        <button id="c5-rp" data-testid="c5-rp">精彩回放镜头（1V1 / 3V3）</button>
-        <button id="c5-save" data-testid="c5-save">保存到云端</button><small id="c5-cs" class="c5cs" data-testid="c5-cs"></small>
-        <button class="primary" data-back="1" data-testid="set-back-cam5">返回</button>
-      </div>
       <div class="actions col hidden" id="set-disp">
         <button id="btn-info" data-testid="btn-info">球员信息 显示</button>
         <button id="btn-intro" data-testid="btn-intro">入场动画 开</button>
         <button id="btn-fb" data-testid="btn-fb">投篮反馈 精简</button>
-        <button id="btn-replay" data-testid="btn-replay">精彩回放 开</button>
-        <button id="btn-close" data-testid="btn-close">特写镜头 开</button>
         <button id="btn-hz" data-testid="btn-hz">热区显示 开</button>
         <button id="btn-stamina" data-testid="btn-stamina">体力条 开</button>
         <button id="btn-arrow" data-testid="btn-arrow">操作箭头 开</button>

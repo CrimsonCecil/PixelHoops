@@ -20,13 +20,14 @@
     if (!fcv || fcv.width !== W || fcv.height !== H) { fcv = document.createElement('canvas'); fcv.width = W; fcv.height = H; fctx = fcv.getContext('2d'); fimg = fctx.createImageData(W, H); fbuf = new Uint32Array(fimg.data.buffer); }
   }
   function applyCam(x) {
+    cam.yaw = cam.sa = 0; cam.ca = 1;
     cam.x = x; cam.y = CAM5.y; cam.z = CAM5.z; cam.F = CAM5.F; cam.oy = CAM5.oy;
     const dy = CAM5.ly - CAM5.y, dz = CAM5.lz - CAM5.z, L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
   }
   function halfW() { const d0 = (0 - cam.y) * cam.fy + (0 - cam.z) * cam.fz; return (W / 2) * d0 / cam.F; }
   let camX = 0;
-  function reset() { RPL.reset(); init(); if (!saved) saved = { cv: Object.assign({}, R.CAMV), oy: cam.oy }; camX = 0; applyCam(0); }
+  function reset() { RPL.reset(); init(); if (!saved) saved = { cv: Object.assign({}, R.CAMV), oy: cam.oy }; C2.init = false; C2.oyx = camX = 0; applyCam(0); }
 
   function palette(T) {
     const key = T.tm[0].ab;
@@ -235,16 +236,19 @@
   function camBroadcast(T, dt, d) {
     const z = T.cam.zoom, h = T.cam.height;
     CAM5.y = -(24 - z); CAM5.z = 4 + h; CAM5.F = 440;
+    const rc = RPL.on && RPL.view ? RPL.cam : null, V = PH.T5.TV;
+    if (rc) { CAM5.z = Math.max(1.6, CAM5.z + V.t5_rpLift); CAM5.F *= V.t5_rpLens * (1 + 0.3 * rc.w * V.t5_rpPush); }
+    applyCam(camX);   // 用本场转播机位算可视宽度，不读上一场的投影。
     const b = G5().ball, Gp = G5().players, hd = b.state === 'held' ? Gp[b.holder] : null;
     // 跟球：持球人往进攻方向前看一点；投篮时兼顾篮筐
     let tx = d * b.y;
     if (hd) tx = d * (hd.y + 2.2 + (hd.vy || 0) * 0.45);
     else if (b.state === 'shot') tx = d * (b.y * 0.6 + 12.425 * 0.4);
     const hw = halfW(), lim = Math.max(0, CL + 3.4 - hw);
-    const rc = RPL.on && RPL.view ? RPL.cam : null; if (rc) tx = rc.x;   // V4.4 回放：对准接触点
+    if (rc) tx = rc.x;
     tx = Math.max(-lim, Math.min(lim, tx));
     camX += (tx - camX) * Math.min(1, (dt || 1 / 60) * 2.4); if (!(dt > 0) || (RPL.on && RPL.returnT != null)) camX = tx;
-    applyCam(camX); if (rc) cam.F *= 1 + 0.3 * rc.w;
+    applyCam(camX);
     if (RPL.on) R.replayCamera(RPL, cam, 'broadcast');
     T.camX = cam.x;
   }
@@ -336,6 +340,7 @@
     return { x: W / 2 + (u - P.cu) * s, y: H / 2 + P.oy - yc * s, s: s, d: zc };
   }
   function applyPose(P) {
+    cam.yaw = cam.sa = 0; cam.ca = 1;
     cam.x = P.cu; cam.y = P.cv; cam.z = P.cz; cam.F = P.F; cam.oy = P.oy;
     cam.fy = Math.cos(P.a); cam.fz = -Math.sin(P.a); cam.uy = Math.sin(P.a); cam.uz = Math.cos(P.a);
   }
@@ -450,7 +455,7 @@
       TX = f.v * c0 + f.u * s0; TY = f.v * s0 - f.u * c0; tB = f.back;
     }
     { const rc = RPL.on && RPL.view ? RPL.cam : null;   // V4.4 回放：焦点移到接触点，越近接触越推近
-      if (rc) { TX = rc.x; TY = rc.y; tB = S.back * (1 - 0.3 * rc.w); tZ = Math.max(1.6, S.cz * (1 - 0.25 * rc.w)); } }
+      if (rc) { const w = rc.w * PH.T5.TV.t5_rpPush; TX = rc.x; TY = rc.y; tB = S.back * (1 - 0.3 * w); tZ = Math.max(1.6, S.cz * (1 - 0.25 * w) + PH.T5.TV.t5_rpLift); } }
     const k = dt > 0 ? Math.min(1, dt * (T.phase === 'inb' || T.phase === 'dead' ? 4 : 3)) : 1;
     if (T.camSnap) { T.camSnap = false; C2.init = false; }
     if (!C2.init || !(dt > 0)) { C2.X = TX; C2.Y = TY; C2.back = tB; C2.cz = tZ; C2.init = true; }
@@ -463,7 +468,7 @@
     // ---- 机位：2K 机位（世界）与跳球机位混合 ----
     const a2 = Math.atan2(C2.cz, C2.back);
     let PX = C2.X - C2.back * c0, PY = C2.Y - C2.back * s0, PZ = C2.cz, pa = a2, pF = K2F, poy = K2OY;
-    { const rc = RPL.on && RPL.view ? RPL.cam : null; if (rc) pF *= 1 + 0.6 * rc.w; }   // V4.4 回放推近：焦距拉长
+    { const rc = RPL.on && RPL.view ? RPL.cam : null; if (rc) pF *= PH.T5.TV.t5_rpLens * (1 + 0.6 * rc.w * PH.T5.TV.t5_rpPush); }
     if (tipE < 1) {
       const e = tipE, tc = TIPCAM;
       PX = tc.X + (PX - tc.X) * e; PY = tc.Y + (PY - tc.Y) * e; PZ = tc.Z + (PZ - tc.Z) * e; pa = tc.a + (pa - tc.a) * e; poy = tc.oy + (poy - tc.oy) * e;
@@ -738,7 +743,7 @@
         const dir = T5.dir[mk.off]; S.mk = Object.assign({}, mk, { x: dir * mk.y, y: -dir * mk.x });
       }
       if (S.mk && Gm.time - S.mk.t > 5) S.mk = null;
-      if (S.mk && PH.game.replayFlow.ready() && Gm.time - S.mk.t > 1.0 && S.rT != null && Math.abs(Gm.time - S.rT) < 0.5 && (T5.phase === 'dead' || T5.phase === 'inb') && Gm.vopt.replay !== false) start();
+      if (S.mk && PH.game.replayFlow.ready() && Gm.time - S.mk.t > 1.0 && S.rT != null && Math.abs(Gm.time - S.rT) < 0.5 && (T5.phase === 'dead' || T5.phase === 'inb') && PH.game.replayFlow.enabled()) start();
     }
     function start() {
       const mk = S.mk; S.mk = null; const fr = S.buf.filter((f) => f.t >= mk.t - 1.4 && f.t <= mk.t + 1.3); if (fr.length < 40) return;
@@ -757,7 +762,7 @@
       if (phase === 'done') stop();
       if (phase !== 'play') return;
       const e = S.rt - S.q.t, ae = Math.abs(e);
-      S.rt += dt * (ae < 0.35 ? 0.25 : ae < 0.8 ? 0.5 : 0.8);
+      S.rt += dt * PH.T5.TV.t5_rpSpeed * (ae < 0.35 ? 0.25 : ae < 0.8 ? 0.5 : 0.8);
       while (S.i < S.fr.length - 1 && S.fr[S.i + 1].t <= S.rt) S.i++;
       const f = S.fr[S.i], a = f.p[S.q.pid], d = f.p[S.q.did], w = Math.max(0, 1 - Math.max(0, ae - 0.2) / 1.0), k = Math.min(1, dt * 4);
       // 取景：进攻人和防守人的中点，接触前后往接触点收

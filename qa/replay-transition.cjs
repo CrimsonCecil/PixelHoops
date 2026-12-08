@@ -45,6 +45,19 @@ assert.equal(R.view, null, 'the slower wipe has not reached the scene cut after 
 for (let i = 0; i < 30 && !R.view; i++) tick();
 assert(R.view);
 assert.equal(game.replayFlow.cover(R), 1, 'the entry cut is obscured');
+// 同一帧、同一事件，5V5 两种机位都只响应自己的回放参数。
+for (const preset of ['2k','broadcast']) {
+  T5.setCam({preset});
+  const pose = () => { render5.render(T5.T, 0); return [render.cam.F, render.cam.z]; };
+  const baseline = pose(), T = ctx.PH.TUNE;
+  T.set('camZoom', 2.1); T.set('t3_cvLens', 0.8); T.set('t3_rpCamLens', 2.2);
+  assert.deepEqual(pose(), baseline, preset + ': half-court edits leave the 5V5 replay unchanged');
+  T.set('t5_rpLens', 1.5); T.set('t5_rpLift', 2);
+  const [lens, height] = pose();
+  assert(Math.abs(lens-baseline[0]*1.5)<1e-8 && Math.abs(height-baseline[1]-2)<1e-8, preset + ': use the 5V5 replay lens and height');
+  T.reset('t5_rpLens'); T.reset('t5_rpLift');
+}
+T5.setCam({preset:'2k'});
 while (R.rt < R.t1 && R.age < 7) tick();
 assert(R.view && R.rt >= R.t1, 'reach the last replay frame naturally');
 render5.render(T5.T, dt);
