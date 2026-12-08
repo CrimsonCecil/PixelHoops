@@ -70,7 +70,9 @@ const top = (P) => Object.entries(P).sort((a, b) => b[1] - a[1])[0][0];
   const { G, T3, run } = fixture(['curry', 'nash', 'shaq', 'iverson', 'giannis', 'jokic']);
   const seen = new Map(), all = new Set();
   let checks = 0, prev = G.phase, lastLive = -1, stale = 0;
-  for (let i = 0; i < 60 * 240 && G.phase !== 'over'; i++) {
+  // 轮流开球，一场短赛有人只抽到两三次；跑足回合再比较同一球员的不同意图。
+  G.target = 999;
+  for (let i = 0; i < 60 * 600 && checks < 42; i++) {
     run(1);
     // 罚球不中转回活球仍要抢板，并没有新开一个进攻回合。
     if (G.phase === 'live' && prev === 'check') {

@@ -112,7 +112,14 @@ function fixture(options = {}) {
   assert(!T.giveGo, 'a tapped A is a plain pass');
   ready(); run(30, K({ A: true }));   // 队友跑位撞人会顿帧，多按几帧让游戏时间够长
   assert((T.pass || T.lastPass)?.from === me && T.giveGo && T.giveGo.p === me, 'keep holding A after the pass for a give-and-go');
-  ready(); run(4, K({ Y: true })); run(3, K()); run(4, K({ Y: true })); run(3, K());
+  ready();
+  // 双击给一条真实空接路线：爱德华兹正切入，另一侧有人拉开，防守人没护住筐。
+  Object.assign(me, { x:-4.8, y:6.7 });
+  Object.assign(G.ball, { x:me.x, y:me.y });
+  Object.assign(G.players[1], { x:0.85, y:10.45, vy:3.8, speed:3.8, cutUntil:G.time+1.2 });
+  G.players.slice(3).forEach((p,i)=>Object.assign(p,{x:4+i,y:5,vx:0,vy:0}));
+  const aim = {mx:0.8,my:0.6};
+  run(1, K({ Y: true },aim)); run(3, K({},aim)); run(1, K({ Y: true },aim));
   assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
   ready(); run(2, K({ RB: true })); run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
   const mates = G.players.filter((p) => p.tm === me.tm && p !== me);
