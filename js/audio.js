@@ -464,6 +464,7 @@
         for (const s of [V?.pick?.s, V?.court?.s]) if (s) voFile(s, priority);
         if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
+        const fall = dunkFallLine(k); if (fall) files.add(fall.f);
         if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
         if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
       }
@@ -488,6 +489,10 @@
     const it = i != null && voM && voM[alias.key]?.lines?.[ev]?.[i];
     return it ? [it] : null;
   }
+  // 从球员原有录音中选不向裁判抱怨、也不声称被盖的句子；其余人落地用短呼声。
+  const DUNK_FALL_LINES = { jjj: ['dropped', 2], curry: ['hurt', 0], lebron: ['hurt', 0],
+    shaq: ['hurt', 0], jgreen: ['hurt', 1], kessler: ['hurt', 0], wemby: ['hurt', 0], giannis: ['hurt', 0], jokic: ['hurt', 0] };
+  function dunkFallLine(key) { const l = DUNK_FALL_LINES[key]; return l && voLines(key, l[0])?.[l[1]]; }
   let pickSrc = null, pickReq = 0, pickSpoken = null;
   let askBook = null, askLoad = null, outcomeCasts = [];
   const lastRequestLine = new Map();
@@ -667,8 +672,10 @@
   }
   function vo(key, ev, mode, onStart) {
     if (ev === 'contactEffort') { contactVoice(key, mode === 'soft'); return null; }
+    const fall = ev === 'dunkFall', fallLine = fall && dunkFallLine(key);
+    if (fall && !fallLine) { contactVoice(key, true); return null; }
     if (!voOn || !sfxOn || !voM || pauseOn) return null;
-    const outcome = OUTCOME_LINES.includes(ev), now = performance.now(), busy = now < voBusy, scene = PH.game?.G?.players;
+    const outcome = fall || OUTCOME_LINES.includes(ev), now = performance.now(), busy = now < voBusy, scene = PH.game?.G?.players;
     const obscured = () => PH.game?.G?.intro || PH.game?.G?.replay || PH.render5?.rpl?.on || PH.tapeView?.open;
     if (outcome && (MIX.vo <= 0 || MIX.master <= 0 || obscured() || busy && (voLocked || voOutcome)) ||
         mode === 'q' && busy && voOutcome) return null;
@@ -689,7 +696,7 @@
     const delay = foul ? FOUL_VO_DELAY : 0;
     const intro = ev === 'walk', walk = intro ? voIdx[VO_WALK[key]] : null;
     if (ev === 'walk' && !walk) ev = 'taunt';
-    let L = foul ? [foul.it] : walk ? [walk.it] : outcome ? outcomeLines(key, ev) : voLines(key, ev);
+    let L = fall ? [fallLine] : foul ? [foul.it] : walk ? [walk.it] : outcome ? outcomeLines(key, ev) : voLines(key, ev);
     if (!L?.length && ev === 'miss') L = outcomeLines(key, ev);
     if (!L || !L.length) L = voLines(key, VO_FB[ev]);
     if (!L || !L.length) return null;
