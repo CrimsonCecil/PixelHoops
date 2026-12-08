@@ -71,6 +71,13 @@
     pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
     catch: () => { catchSnap(ac.currentTime, 0.82, ballGain); },   // 接稳：比离手多一层低频，不带截传的提示音
     fumble: () => { const t = ac.currentTime; noise(0.043, 0.17, 2080, 1.35, t, 1100, 'bandpass', ballGain); },
+    // 球擦出手掌：皮球短拍和下坠尾音，不带篮筐的金属声。
+    dunkDrop: () => {
+      const t = ac.currentTime;
+      noise(0.080, 0.32, 1950, 0.9, t, 660, 'bandpass', ballGain);
+      tone(178, 0.11, 'triangle', 0.29, t, 85, ballGain);
+      noise(0.105, 0.11, 820, 0.7, t + 0.042, 460, 'bandpass', ballGain);
+    },
     dish: () => { const t = ac.currentTime; noise(0.045, 0.23, 1450, 0.85, t, 720); tone(175, 0.055, 'sine', 0.16, t, 102); },   // 掌指将球送出去的一声轻拍
     badge: () => { tone(880, 0.09, 'square', 0.12, 0, 1320); tone(1320, 0.16, 'triangle', 0.16, 0.08, 1760); },
     bump: () => { tone(80, 0.14, 'sine', 0.45, 0, 45); noise(0.07, 0.22, 420, 1); },
@@ -410,7 +417,7 @@
       .then(buf => { if (!buf) delete contactBuffers[take]; return buf; }).catch(() => { delete contactBuffers[take]; return null; });
     return contactBuffers[take];
   }
-  function contactVoice(key) {
+  function contactVoice(key, soft) {
     const now = performance.now(), scene = PH.game?.G?.players;
     const ready = () => voOn && sfxOn && MIX.vo > 0 && MIX.master > 0 && !pauseOn &&
       !PH.game?.G?.intro && !PH.game?.G?.replay && !PH.render5?.rpl?.on && !PH.tapeView?.open &&
@@ -422,7 +429,8 @@
       // 裁判哨和战术喊话优先，错过碰撞这一拍就不补喊。
       if (!buf || contactAt !== now || performance.now() - now > 165 || scene !== PH.game?.G?.players || !ready() || ac.state !== 'running') return;
       const src = ac.createBufferSource(), level = ac.createGain();
-      src.buffer = buf; level.gain.value = performance.now() < voBusy ? 0.8 : 1.45;
+      const talking = performance.now() < voBusy;
+      src.buffer = buf; level.gain.value = soft ? (talking ? 0.52 : 0.95) : (talking ? 0.8 : 1.45);
       src.connect(level).connect(voGain);
       src.onended = () => { if (contactSrc === src) contactSrc = null; };
       src.start(); contactSrc = src;
@@ -658,7 +666,7 @@
     return true;
   }
   function vo(key, ev, mode, onStart) {
-    if (ev === 'contactEffort') { contactVoice(key); return null; }
+    if (ev === 'contactEffort') { contactVoice(key, mode === 'soft'); return null; }
     if (!voOn || !sfxOn || !voM || pauseOn) return null;
     const outcome = OUTCOME_LINES.includes(ev), now = performance.now(), busy = now < voBusy, scene = PH.game?.G?.players;
     const obscured = () => PH.game?.G?.intro || PH.game?.G?.replay || PH.render5?.rpl?.on || PH.tapeView?.open;

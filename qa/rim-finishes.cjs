@@ -25,7 +25,9 @@ function setup(key) {
   return p;
 }
 function dunk(kind, { stalled = false, side = 1, key = 'jgreen' } = {}) {
-  const p = setup(key);
+  const p = setup(key), audio = [];
+  GM.introEnd();
+  GM.setAudioSink((...event) => audio.push(event));
   const fwd = Math.atan2(1.1, -side * 2.42);
   Object.assign(p, { x: side * 2.42, y: H.y - 1.126, face: fwd, vx: -side * 5.5, vy: 2.5, speed: 6 });
   Object.assign(G.ball, { x: p.x, y: p.y, z: 1.1 });
@@ -39,13 +41,18 @@ function dunk(kind, { stalled = false, side = 1, key = 'jgreen' } = {}) {
     G.time += dt; Q.updatePlayer(p, v0(), dt);
   }
   assert(G.lastShot, '扣篮完成结算');
-  return { shot: { ...G.lastShot }, ball: { ...G.ball }, score: G.score[1], a, F: G.fx };
+  GM.setAudioSink(null);
+  return { shot: { ...G.lastShot }, ball: { ...G.ball }, score: G.score[1], a, F: G.fx, audio };
 }
 for (const side of [-1, 1]) {
   const r = dunk('one', { stalled: true, side });
   assert.equal(r.shot.made, false);
   assert.equal(r.shot.prob, 0);
-  assert.match(r.shot.reason, /没够到篮筐/);
+  assert.equal(r.shot.blocked, false);
+  assert.equal(r.shot.reason, '对抗后没够到篮筐');
+  assert.deepEqual(r.audio.filter(([k, n, ev]) => k === 'play' && ['dunkDrop', 'rim', 'board', 'bigblock'].includes(n) ||
+    k === 'vo' && ['contactEffort', 'contestStop', 'miss', 'rejected'].includes(ev)),
+    [['play', 'dunkDrop'], ['vo', 'jgreen', 'contactEffort', undefined]], '掉球帧只有脱手声和扣篮人的短反应');
   assert.equal(r.ball.slam, null);
   assert.equal(r.score, 0);
   assert.equal(r.F.rimImpact, undefined);
@@ -55,6 +62,7 @@ for (const [variant, tier, key] of [['one', 1, 'jgreen'], ['tomahawk', 2, 'jgree
   const v = dunk(variant, { key });
   assert(v.shot.prob > 0.7, variant + ' 空位能触筐');
   assert(v.shot.made && v.score === 2, variant + ' 正常得分');
+  assert(!v.audio.some(([, n, ev]) => n === 'dunkDrop' || ev === 'contactEffort'), '空位扣进不播掉球或受力声');
   assert(Math.hypot(v.ball.slam.x - H.x, v.ball.slam.y - H.y) <= 0.23);
   if (!v.a.sigMove && !v.a.long) assert.equal(v.F.rimImpact.tier, tier);
 }

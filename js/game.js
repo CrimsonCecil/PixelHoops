@@ -7504,7 +7504,13 @@
             // 空中被挡停后球从真实手位掉下来；不播撞框，也不吸球进筐。
             const h = hoopDir(grip);
             G.ball.wasShot = true; looseBall(grip, h.x * 0.8, h.y * 0.8, -0.6, pl.id);
-            info.reason = '没够到篮筐'; float(info.reason, pl, '#ff6b5e', 1); cold(pl.id);
+            info.reason = a.stall ? '对抗后没够到篮筐' : '没够到篮筐';
+            float('没够到篮筐', pl, '#ff6b5e', 1); cold(pl.id); sfx('dunkDrop');
+            if (!a.shootingFoul && liveOutcomeVoice()) {
+              // 只让脱手的人短促出声，避免补播防守庆祝或投丢台词。
+              G.ball.missVoice = 'miss';
+              vo(pl, 'contactEffort', a.stall ? undefined : 'soft');
+            }
           } else if (!df.off && c > 0.4 && edge < 0 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.5 && rnd() < 0.65) {
             // 被内线大闸正面挡住：球被打掉，扣篮的人被弹开
             const l = Math.hypot(pl.x - df.x, pl.y - df.y) || 1;
@@ -7526,7 +7532,7 @@
           } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = c > 0.3 ? '防守干扰大（' + ci.src + '）' : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
           if (!made && !a.shootingFoul) { st.fga++; st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
           publishShot(info);
-          if (!made && !swatted) shotMissVoice(pl, info, a);
+          if (!made && reaches && !swatted) shotMissVoice(pl, info, a);
           if (a.shootingFoul) { foulRecoil(pl, G.players[a.foulDef] || df, a, 'dunk'); awardFreeThrows(pl.id, 2, made, a); }
         }
       } else if (a.hang && a.t - a.doneT < a.hang) { pl.z = a.hz + (a.ikz || 0); if (a.hx != null) { pl.x = a.hx + (a.ikx || 0); pl.y = a.hy + (a.iky || 0); } pl.vz = 0; pl.vx = pl.vy = 0; }
