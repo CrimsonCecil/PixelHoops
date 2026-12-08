@@ -1331,16 +1331,16 @@
     T[arm + 'e'] = lerpN(T[arm + 'e'], 0.08, w);
   }
 
-  function gripArm(k, side, end, gathering, bounded = false) {
+  function gripArm(k, side, end, gathering, bounded = false, atContact = false) {
     const sh = k['sh' + side], el = k['el' + side], hand = k['hand' + side];
     const diff = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
     const axis = diff(end, sh), d0 = Math.hypot(...axis);
     if (d0 < 0.001) return;
     const v = axis.map((x) => x / d0), upper = diff(el, sh);
     let ua = Math.hypot(...upper), fa = Math.hypot(...diff(hand, el));
-    const d = bounded ? Math.min(d0, (ua + fa) * 0.99) : gathering ? Math.min(d0, (ua + fa) * 1.04) : d0;
+    const d = bounded ? Math.min(d0, (ua + fa) * (atContact ? 1 : 0.99)) : gathering ? Math.min(d0, (ua + fa) * 1.04) : d0;
     if (d < d0) end = sh.map((x, i) => x + v[i] * d);
-    const reach = Math.max(1, d / ((ua + fa) * 0.99)); ua *= reach; fa *= reach;
+    const reach = atContact ? 1 : Math.max(1, d / ((ua + fa) * 0.99)); ua *= reach; fa *= reach;
     const along = Math.max(-ua, Math.min(ua, (d * d + ua * ua - fa * fa) / (2 * d)));
     const perp = (a) => { const t = dot(a, v); return a.map((x, i) => x - t * v[i]); };
     let bend = perp(upper), n = Math.hypot(...bend);
@@ -1578,7 +1578,13 @@
         k['fg' + side] = finger.map((v, i) => lerpN(v, hand[i] + aim[i] * len, w));
       }
     }
-    if (oop) {
+    if (oop?.mix === 0) {
+      // 交接帧沿用刚够到球面时的真实手位，不先做上篮再把手缩回一遍。
+      const c = Math.cos(pl.face), s = Math.sin(pl.face);
+      const take = ([x,y,z]) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z];
+      for (const side of ['L','R']) gripArm(k, side, take(oop[side]), false, true, true);
+      k.ball = take(oop.ball);
+    } else if (oop) {
       // 最后一级骨架才有球员实际的臂长。用这只手接住、带球、出手，渲染和判定共用球心。
       finishGrip(k, pl);
       const c = Math.cos(pl.face), s = Math.sin(pl.face);
