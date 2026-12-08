@@ -303,7 +303,11 @@
     { k: 't5_cam2kZ', g: 't5', cat: 'pace', sub: '镜头', gm: '5v5', label: '5V5 2K 镜头 远近', v: 5, min: 0, max: 10, step: 1, mode: 'int', wide: false, note: '档位 0~10，和 2K 镜头设置一样' },
     { k: 't5_cam2kH', g: 't5', cat: 'pace', sub: '镜头', gm: '5v5', label: '5V5 2K 镜头 高度', v: 10, min: 0, max: 20, step: 1, mode: 'int', wide: false, note: '档位 0~20，10 是实机取景' },
     { k: 't5_camBcZ', g: 't5', cat: 'pace', sub: '镜头', gm: '5v5', label: '5V5 转播镜头 远近', v: 5, min: 0, max: 10, step: 1, mode: 'int', wide: false, note: '档位 0~10' },
-    { k: 't5_camBcH', g: 't5', cat: 'pace', sub: '镜头', gm: '5v5', label: '5V5 转播镜头 高度', v: 5, min: 0, max: 10, step: 1, mode: 'int', wide: false, note: '档位 0~10' }
+    { k: 't5_camBcH', g: 't5', cat: 'pace', sub: '镜头', gm: '5v5', label: '5V5 转播镜头 高度', v: 5, min: 0, max: 10, step: 1, mode: 'int', wide: false, note: '档位 0~10' },
+    { k: 't5_rpLens', label: '5V5 回放焦距倍率', v: 1, min: 0.65, max: 1.8, step: 0.05, wide: false, note: '越大回放画面越近；倍数' },
+    { k: 't5_rpLift', label: '5V5 回放机位抬高', v: 0, min: -3, max: 6, step: 0.1, wide: false, note: '越大回放时机位越高；米' },
+    { k: 't5_rpPush', label: '5V5 回放特写推近', v: 1, min: 0, max: 2, step: 0.05, wide: false, note: '越大关键动作时推得越近；0 关闭推近' },
+    { k: 't5_rpSpeed', label: '5V5 回放速度倍率', v: 1, min: 0.4, max: 2, step: 0.05, wide: false, note: '越大精彩回放播得越快；倍数' },
   ];
   // V4.6 和 1V1 共用的参数：直接读 l1_ 键（调参台改 1V1 的值，5V5 一起变），缓存进 TV；没有 TUNE 时用 1V1 默认值
   const L1D = { l1_stLow: 15, l1_contestRange: 2.7, l1_stlCpu0: 0.6, l1_stlCpuD: 0.35, l1_stealMul: 1, l1_gwSkill: 1.7, l1_gwBadge: 1.45, l1_smKy: 0.5 };

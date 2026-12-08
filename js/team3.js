@@ -243,7 +243,7 @@
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
     T.lastPass = null;
-    const beat = T.replay && G.vopt.replay && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
+    const beat = T.replay && GM.replayFlow.enabled() && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
     if (!andOne) {
       G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
       if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;

@@ -124,6 +124,10 @@
   }
   function classify(d) {
     const k = String(d.k), bare = k.replace(/^l1_/, ''), t5 = /^t5_/.test(k);
+    // 旧键名继续兼容云档（例如 l1_camIn3Z 实际属于 3V3）。镜头设置是这些参数的唯一编辑入口。
+    const camera = /^(t3_cv|l1_camIn3)/.test(k) ? '3v3' : /^(t5_cam|t5_rp)/.test(k) ? '5v5' :
+      /^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)$|l1_cam(Rim|FolK|In))/.test(k) ? '1v1' : null;
+    if (camera) { d.gm = camera; d.home = 'cam'; }
     if (k === 'l1_layAimDeg') Object.assign(d, { cat: 'fin', sub: '上篮', wide: false, fmt: '°' });
     if (/^l1_(foul|ft|bdFlow|bdGuard|stlPass|stlPoke(HitT|Shake|SlowK|FxT|FxRange)$|fxWinSlowK?$)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的上下限
     if (t5) { const m = T5SUB[d.cat + '|' + d.sub]; if (m) { d.cat = m.split('|')[0]; d.sub = m.split('|')[1]; } for (const [re, c, s] of T5RE) if (re.test(k)) { d.cat = c; d.sub = s; } }
@@ -257,6 +261,11 @@
     },
   };
   T.reg([
+    ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].map(([prefix, gm]) => ({
+      k: prefix + 'camReplayOn', gm, home:'cam', cat:'pace', sub:'镜头', label:gm.toUpperCase() + ' 自动精彩回放',
+      v:1, mode:'bool', note:'开：本模式自动播放精彩回放。'
+    })),
+    { k:'l1_camCloseOn', gm:'1v1', home:'cam', cat:'pace', sub:'镜头', label:'1V1 高光特写', v:1, mode:'bool', note:'开：高光动作和庆祝时使用特写机位。' },
     ...[['arena', '主场', 4], ['art', '彩绘场', 8], ['park', '夜间公园', 0]].map(([id, name, v]) => ({
       k: 'courtTone_' + id, g: 'rules', cat: 'pace', sub: '特效', label: name + ' 环境压灰', v,
       min: 0, max: 16, step: 1, mode: 'int', fmt: '%', wide: false,

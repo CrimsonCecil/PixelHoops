@@ -167,7 +167,7 @@
       else gm.newGame({ mode: m.mode, arch0: keys[0], arch1: keys[1] });
     } finally { PH.audio = audio; }
     G.intro = null; G.replay = null; G.banner = null; G.floats = []; G.cutin = null;
-    PH.render.setCam(PH.render.camTuned());
+    if (m.mode !== 't3' && m.mode !== 't5') PH.render.setCam(PH.render.camTuned());
   }
   async function load(key, t, play) {
     const token = ++request;

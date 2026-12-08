@@ -12,7 +12,6 @@
   const CAMV = Object.assign({}, CAM_DEF);
   let follow3 = null;
   let intro1 = null;
-  let czAim = false, lowAim = false;
   let offsetX3 = 0, offsetY3 = 0, passCam3 = null;
   let rimFrameY = 0, rimFrameOf = null;
   function setPitch(dy, dz) {
@@ -61,7 +60,12 @@
       { k: 'camPin', label: '镜头 推近力度', v: CAM_DEF.pin, min: 0, max: 0.6, step: 0.02, wide: false, note: '比例：禁区推近时往前推多少' },
       { k: 'camPlow', label: '镜头 压低程度', v: CAM_DEF.plow, min: 0, max: 1, step: 0.05, wide: false, note: '比例：禁区推近时机位压低多少' },
     ].map((d) => ({ ...d, display: CAMERA_DISPLAY[d.k] })));
-    PH.TUNE.on((ks) => { if (!ks || ks.some((k) => CAM_KS.indexOf(k) >= 0)) setCam(camTuned()); });
+    PH.TUNE.on((ks) => {
+      if (ks && !ks.some(k => CAM_KS.includes(k))) return;
+      const mode = PH.game?.G.mode;
+      if (mode === 't3' || mode === 't5') Object.assign(CAMV, camTuned());
+      else setCam(camTuned());
+    });
     setCam(camTuned());
   }
   // 3V3 镜头参数：全部直接生效，没有任何自动取景修正
@@ -80,12 +84,13 @@
   function cam3Tuned() { const o = {}; for (const c of CAM3A) o[c.f] = PH.TUNE && PH.TUNE.has(c.k) ? +PH.TUNE.get(c.k) : c.v; return o; }
   // 镜头面板改值：写进调参台（会算作当前配置的未保存改动）；没有调参表时直接改
   function setCamTuned(o, mode) {
+    if (mode === 't5') { PH.T5?.setCam(o); return; }
     if (mode === 't3') { for (const c of CAM3A) if (c.f in (o || {}) && PH.TUNE) PH.TUNE.set(c.k, o[c.f]); return; }
     const T = PH.TUNE, raw = {};
     for (const f in o || {}) { if (T && CAM_K[f] && T.has(CAM_K[f])) T.set(CAM_K[f], o[f]); else raw[f] = o[f]; }
     if (Object.keys(raw).length) setCam(raw);
   }
-  function resetCamTuned(mode) { const T = PH.TUNE; if (mode === 't3') { if (T) for (const c of CAM3A) T.reset(c.k); return; } if (T && T.has('camZoom')) { for (const k of CAM_KS) T.reset(k); } else setCam(CAM_DEF); }
+  function resetCamTuned(mode) { const T = PH.TUNE; if (mode === 't5') { PH.T5?.resetCam(); return; } if (mode === 't3') { if (T) for (const c of CAM3A) T.reset(c.k); return; } if (T && T.has('camZoom')) { for (const k of CAM_KS) T.reset(k); } else setCam(CAM_DEF); }
 
   function proj(x, y, z) {
     const ex = x - cam.x, ey = y - cam.y, dz = z - cam.z, dx = ex * cam.ca - ey * cam.sa, dy = ex * cam.sa + ey * cam.ca;
@@ -2937,21 +2942,12 @@
     cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
     setYaw(0); setPitch(10, -4.3);
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0) {
-    // 回放时用录下来的画面快照代替实时状态
-    const replay = G.replay, RP = replay?.view;
-    if (RP) G = Object.assign(Object.create(G), RP);
-    // 回放结束：记下最后一帧回放画面，叠在实时镜头上淡出，不让镜头从回放机位扫过实时场景
-    const fade = replay && !RP && replay.returnT != null;
-    if (fade && rpOf !== replay) { rpOf = replay; rpctx.setTransform(1, 0, 0, 1, 0, 0); rpctx.clearRect(0, 0, W, H); rpctx.drawImage(cv, 0, 0); }
-    // 相机
-    const b = G.ball, foc = G.focus, F = G.fx;
-    offsetX3 = offsetY3 = 0;
-    cam.x = foc.cx + (G.camShift || 0); cam.y = foc.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom; cam.oy = CAM_OY;
+  function camera1(G, RP) {
+    cam.x = G.focus.cx + (G.camShift || 0); cam.y = G.focus.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
+    setPitch(CAMV.dist + 2.4, 1 - CAMV.height);
     if (G.drCamB && !RP) cam.F /= 1 + G.drCamB;   // 截传训练：传球人和接球人离得远时拉广（只缩焦距，机位和俯角不变）
     // 特写：镜头沿视线朝高光点推近（目标点在画面中位置基本不变、被放大），同时横向对准
     const cz = G.cz;
-    if (czAim) { czAim = false; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }
     if (cz) {
       let k = cz.k != null ? cz.k : Math.min(1, cz.t / 0.18) * Math.min(1, Math.max(0, cz.T - cz.t) / 0.4);
       k = k * k * (3 - 2 * k); const u = cz.u * k;
@@ -2968,7 +2964,7 @@
           cam.x = Math.max(cz.px - lim, Math.min(cz.px + lim, cam.x));
         };
         const fits = () => { const f = proj(cz.px, cz.py, 0), h = proj(cz.px, cz.py, 2.2); return f.d > 1.5 && f.y <= H * 0.9 && h.y >= H * 0.05 && Math.min(f.x, h.x) >= W * 0.06 && Math.max(f.x, h.x) <= W * 0.94; };
-        place(1); czAim = true;
+        place(1);
         if (!fits()) {
           let lo = 0, hi = 1;
           for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; place(m); if (fits()) lo = m; else hi = m; }
@@ -2979,20 +2975,25 @@
     // 禁区推近（可关）：持球接近篮下时镜头沿纵向前推、机位压低。只用平滑过的 camK，不读球员实时位置，不做额外取景修正
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
-    setYaw(0);
-    if (G.mode === 't3' && !RP && !frameDemo) {
+  }
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0) {
+    const replay = G.replay, RP = replay?.view;
+    if (RP) G = Object.assign(Object.create(G), RP);
+    const fade = replay && !RP && replay.returnT != null;
+    if (fade && rpOf !== replay) { rpOf = replay; rpctx.setTransform(1, 0, 0, 1, 0, 0); rpctx.clearRect(0, 0, W, H); rpctx.drawImage(cv, 0, 0); }
+    const b = G.ball, F = G.fx;
+    offsetX3 = offsetY3 = 0; cam.oy = CAM_OY; setYaw(0);
+    if (G.mode === 't3' && !frameDemo) {
       intro1 = null; camera3(G, dt);
-      const f3 = G.intro && G.intro.foc;
+      const f3 = !RP && G.intro && G.intro.foc;
       if (f3 && !f3.far) camera3Intro(G, dt, f3); else intro3 = null;
     }
     else {
-      intro3 = null;
-      if (follow3) { follow3 = null; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }
+      intro3 = follow3 = null; camera1(G, RP);
       if (G.intro && G.intro.foc && !RP) camera1Intro(G, dt);
-      else if (intro1) { intro1 = null; setPitch(CAMV.dist + 2.4, 1 - CAMV.height); }
+      else intro1 = null;
     }
-    if (RP && RP.rc) { replayLow(G, replay, RP.rc, dt); lowAim = true; }
-    else if (lowAim) { if (G.mode !== 't3' && !czAim && !intro1) setPitch(CAMV.dist + 2.4, 1 - CAMV.height); if (!replay) lowAim = false; }
+    if (RP && RP.rc) replayLow(G, replay, RP.rc, dt);
     const courtside = !!frameDemo;
     passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;

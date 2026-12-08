@@ -1522,6 +1522,8 @@
   // 3V3 精彩回放读自己的一套（t3_ 键，调参台「3V3 回放」），1V1 读 l1_ 键；没拆的项落回 K
   const RP3 = (TU && TU.SPLIT || []).map(([a]) => a.slice(3)), K3 = Object.create(K);
   const rpK = (mode) => (mode === 't3' ? K3 : K);
+  const replayEnabled = () => G.vopt.replay !== false && TU?.get((G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_') + 'camReplayOn') !== 0;
+  const closeEnabled = () => G.vopt.close && (G.mode === 't3' || G.mode === 't5' || TU?.get('l1_camCloseOn') !== 0);
   function syncK() {
     for (const d of TDEF) K[d[0]] = TU.get('l1_' + d[0]);
     for (const k of RP3) K3[k] = TU.has('t3_' + k) ? TU.get('t3_' + k) : K[k];
@@ -3038,7 +3040,7 @@
       G.banner.foul = true;
       vo(G.players[1 - F.id], 'foulCharge', 'pri');
     } else {
-      if (F.andOne && G.vopt.replay && !PH.game.isOnline?.() && (G.mode !== 't3' || PH.T3?.T.replay)) {
+      if (F.andOne && replayEnabled() && !PH.game.isOnline?.() && (G.mode !== 't3' || PH.T3?.T.replay)) {
         G.hlQ = { s: 200, t: G.lastMakeAt, pid: F.id, x: HOOP.x, y: HOOP.y, z: HOOP.z, andOne: F.andOne, contactAt: F.contactAt };
         startReplay();
       }
@@ -4049,7 +4051,7 @@
     if (tier >= 3 && !G.cutin && (!o.dunk || G.hero?.t0 !== G.time)) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; if (!o.dunk) F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
-    if (G.mode !== 'demo' && G.vopt.close && !o.noCz && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
+    if (G.mode !== 'demo' && closeEnabled() && !o.noCz && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
     if (G.mode !== 'demo' && G.mode !== 'train' && sc >= 60 && (!G.hlQ || sc > G.hlQ.s)) G.hlQ = { s: sc, t: G.time, pid: pl ? pl.id : 0, x: o.x, y: o.y, z: o.z, mk: G.thruMk && G.time - G.thruMk.t < 2.5 ? G.thruMk : null };
   }
   const HS = [0, 20, 48, 85];
@@ -4185,7 +4187,7 @@
     G.fx.shatter = 3.4;
     burst(HOOP.x, HOOP.y + 0.3, HOOP.z + 0.5, 90, ['#e6f7ff', '#ffffff', '#9fd8ff', '#bfe9ff'], 6.5, 1.5, 9, 1.3);
     G.hero = { text: '篮板碎了', sub: pl.arch.name + ' · SHAQ ATTACK', col: '#9fd8ff', t0: G.time, T: 2.6 };
-    if (G.mode !== 'demo' && G.vopt.replay && (!G.hlQ || G.hlQ.s < 200)) G.hlQ = { s: 200, t: G.time, pid: pl.id, x: HOOP.x, y: HOOP.y, z: HOOP.z, mk: G.thruMk && G.time - G.thruMk.t < 2.5 ? G.thruMk : null };
+    if (G.mode !== 'demo' && replayEnabled() && (!G.hlQ || G.hlQ.s < 200)) G.hlQ = { s: 200, t: G.time, pid: pl.id, x: HOOP.x, y: HOOP.y, z: HOOP.z, mk: G.thruMk && G.time - G.thruMk.t < 2.5 ? G.thruMk : null };
   }
   // V3.9q 被盖帽分档反应：盖帽人（力量/体重/弹跳）vs 投篮人（体重/力量）+ 出手类型 + 随机 → 1 轻 / 2 中 / 3 重（约 50/35/15）
   // p.blkR = { tier, t: 开始 G.time, dur 秒, dx, dy 被扇方向单位向量, d 位移米, mT 位移时长 }；渲染读 blkR，操控限制沿用 stun
@@ -4496,7 +4498,7 @@
     if (G.phase !== 'dead' || G.time > C.t0 + C.T + 0.2) { G.cel = null; return; }
     if (!C.cz && G.time >= C.t0) {
       C.cz = true; const p = G.players[C.id], o = OP(G.players[C.id]);
-      if (G.mode !== 'demo' && G.vopt.close) G.cz = { x: (p.x * 2 + o.x) / 3, y: (p.y * 2 + o.y) / 3, z: 1.1, t: 0, T: C.T + 0.2, u: C.big ? 0.55 : 0.45, px: p.x, py: p.y };
+      if (G.mode !== 'demo' && closeEnabled()) G.cz = { x: (p.x * 2 + o.x) / 3, y: (p.y * 2 + o.y) / 3, z: 1.1, t: 0, T: C.T + 0.2, u: C.big ? 0.55 : 0.45, px: p.x, py: p.y };
       if (C.lv === 3) { led(SIG_LED[C.ty] || ISIG_CN[C.ty], p.team.css, C.T + 0.4); spawnConfetti(36, [p.team.css, '#ffd24a', '#ffffff'], 'burst'); flash('#ffd24a', 0.12); G.fx.cheer = Math.max(G.fx.cheer, 3.2); }
       else if (C.lv === 2) { spawnConfetti(18, [p.team.css, '#ffd24a', '#ffffff'], 'burst'); G.fx.cheer = Math.max(G.fx.cheer, 2.4); }
       if (!C.quiet) { vo(p, C.ev === 'make' || (/^(dunk|three)$/.test(C.ev) && rnd() < 0.55) ? 'taunt' : C.ev, 'pri'); setTimeout(() => vo(o, C.vic || 'hurt', 'q'), 50); }
@@ -4902,7 +4904,7 @@
   }
   // 紧逼下命中的转身 / 后仰 / 跳投：按封堵强度和动作类型掷概率进精彩回放（1V1 / 3V3 走 hlQ，5V5 走顶翻同款回放标记）
   function contestHL(id, kind, name, a) {
-    if (G.mode === 'demo' || G.mode === 'train' || !G.vopt.replay || kind === 'dunk' || kind === 'lay' || !a) return;
+    if (G.mode === 'demo' || G.mode === 'train' || !replayEnabled() || kind === 'dunk' || kind === 'lay' || !a) return;
     const c = a.ctC || 0; if (c < K.rpCtMin) return;
     const mv = /转身|后仰/.test(name || (a.V && a.V.name) || '');
     const p = clamp(K.rpCtP + (mv ? K.rpCtMv : 0) + K.rpCtK * (c - K.rpCtMin), 0, 1);
@@ -10168,7 +10170,7 @@
     const t = b.t < half ? b.t : Math.max(half, b.t - 0.2);
     return Math.min(1, t / REPLAY_WIPE_TIME);
   }
-  const replayFlow = { makeBeat: REPLAY_MAKE_BEAT, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
+  const replayFlow = { makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
   // 每个推进的逻辑帧录一份画面快照（只录渲染需要的字段，保留 12 秒）；回合死球时播放本回合最精彩的一次
   function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: Object.assign({}, p.pose), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
     sq: p.sq, armS: p.armS && p.armS.slice(), brPh: p.brPh, stam: p.stam, exr: p.exr, grip: p.grip, hasBall: p.hasBall, anim: p.anim,
@@ -10213,7 +10215,8 @@
     const RK = rpK(G.mode);
     R.rt += dt * (nearM ? RK.rpSpM : near ? RK.rpSpH : RK.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
     while (R.i < R.fr.length - 1 && R.fr[R.i + 1].t <= R.rt) R.i++;
-    const f = R.fr[R.i], kp = f.p[R.q.pid], CV = PH.render.CAMV;
+    const f = R.fr[R.i], kp = f.p[R.q.pid];
+    const CV = G.mode === 't3' ? { follow: TU?.get('t3_cvSide') ?? 0.6, dist: TU?.get('t3_cvDist') ?? 12 } : PH.render.CAMV;
     // 镜头：跟着主角走，越接近高光那一刻越近；最后落到高光发生点
     // 取景同时照顾三样：主角、球、篮筐（球投出去也能看见球进不进）；三者拉得越开，推得越少
     const w = clamp(1 - Math.abs(dq) / 1.4, 0, 1), k = Math.min(1, dt * 4), bb = f.b;
@@ -10237,7 +10240,7 @@
   function trackReplay() {
     recFrame();
     if (G.mode === 'train' || (G.mode === 't3' && PH.T3 && !PH.T3.T.replay)) return;
-    if (G.hlQ && (!G.vopt.replay || G.time - G.hlQ.t > 10)) G.hlQ = null;
+    if (G.hlQ && (!replayEnabled() || G.time - G.hlQ.t > 10)) G.hlQ = null;
     if (G.hlQ && !G.tips && foulWipeProgress(G.banner) >= 1 && replayReady() && G.time - G.hlQ.t > 0.8 && ((G.phase === 'dead' && G.phaseT < 1.0) || G.phase === 'check' || G.phase === 'over')) startReplay();
   }
   // 两人身体碰撞（1V1 / 3V3 / 5V5 共用）
