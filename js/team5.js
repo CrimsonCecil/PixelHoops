@@ -746,7 +746,7 @@
       p.post = false; p.f5.cut = null;
     }
     const b = G.ball; neg(b, ['x', 'y', 'vx', 'vy', 'cx', 'cy']);
-    for (const q of G.fx.actionZoom || []) neg(q, ['x', 'y']);   // 触点跟随攻防坐标翻转，仍落在同一只手或同一个篮筐上。
+    for (const q of G.fx.actionZoom || []) neg(q, ['x', 'y', 'ax', 'ay']);   // 触点和抢断上身焦点同属换边前的球场。
     if (b.slam) neg(b.slam, ['x', 'y', 'rimY']);
     for (const q of G.fx.parts) neg(q, ['x', 'y', 'vx', 'vy']);
     for (const r of G.fx.rings) neg(r, ['x', 'y']);

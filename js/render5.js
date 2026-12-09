@@ -271,7 +271,7 @@
   function renderBroadcast(T, dt, foeTeam) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     camBroadcast(T, dt, d);
-    if (!RPL.on && (T.phase === 'live' || T.phase === 'dead')) R.actionCamera(Gm, (x, y) => [d * y, -d * x]);
+    if (!RPL.on && (T.phase === 'live' || T.phase === 'dead')) R.actionCamera(Gm, (x, y) => [d * y, -d * x], PH.render5.sbTop);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
@@ -488,7 +488,8 @@
       pose.oy += C2.oyx * tipE; }
     if (RPL.on) R.replayCamera(RPL, pose, '2k');
     applyPose(pose); T.camX = pose.cu;
-    if (!RPL.on && tipE >= 1 && (T.phase === 'live' || T.phase === 'dead') && R.actionCamera(Gm, (x, y) => [U(x, y), V(x, y)])) {
+    if (!RPL.on && tipE >= 1 && (T.phase === 'live' || T.phase === 'dead') && R.actionCamera(Gm, (x, y) => [U(x, y), V(x, y)], PH.render5.sbTop)) {
+      pose.cu = cam.x; pose.cv = cam.y; pose.cz = cam.z;
       pose.F = cam.F; pose.ox = cam.ox; pose.oy = cam.oy;
     }
     lastProj = (x, y, z) => pv(pose, U(x, y), V(x, y), z || 0);   // QA 用：逻辑坐标 → 屏幕像素
