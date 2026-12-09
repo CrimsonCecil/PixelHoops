@@ -20,13 +20,17 @@ for (const i of [0, 1, 2]) {
 }
 for (let i = 0; i < 3; i++) {
   const cfg = circuit.begin();
+  assert.equal(cfg.diff, 1, 'first three stages use Normal decision and timing');
   assert.ok(circuit.finish(0, [cfg.target, 0]).win);
 }
 const cfg = circuit.begin();
+assert.equal(cfg.diff, 1);
+assert.equal(circuit.stages[4].diff, 2, 'the last stage stays Hard');
 T3.start({ slots: cfg.slots, local: 0, replay: false });
 const standard = { score: [...G.score], target: G.target, clock: T3.T.clock };
 T3.stop();
 T3.start({ ...cfg, local: 0, replay: false });
+assert.equal(G.diff, 1);
 assert.deepEqual({ score: [...G.score], target: G.target, clock: T3.T.clock }, standard);
 assert.deepEqual(standard, { score: [0, 0], target: 21, clock: 24 });
 assert.equal(G.players.filter(p => p.ctrl === 'p1').length, 1);

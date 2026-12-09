@@ -1912,6 +1912,28 @@
     }
     return false;
   }
+  function alignAlleyAtRelease(P) {
+    const S = P.oop, p = P.to, max = GM.K.t3AlleyAim;
+    if (!S.manual || !max || S.planted || Math.hypot(p.vx, p.vy) < 1.7) return;
+    const read = alleyRead(P.from, p);
+    if (!read || read.into < 0.6 || read.outletClosed || read.cutClosed || read.planted ||
+        read.lane > S.lane + 0.10 || read.pressure > Math.min(0.68, S.pressure + 0.18)) return;
+    const dx = read.x - S.x, dy = read.y - S.y, d = Math.hypot(dx, dy);
+    if (d < 0.18) return;
+    const k = Math.min(1, max * (0.55 + 0.45 * S.vision) / d);
+    // 抬手时接球人可能改变切入方向；只把原来的传球偏差带到新落点，离手后球路锁定。
+    const x = clamp(P.tx + dx * k, -7.45, 7.45), y = clamp(P.ty + dy * k, 0.3, 13.65);
+    if (alleyOutletClosed(P.from, { x, y }, P.duration, A.alleyProfile(p), dist(P.from, p))) return;
+    P.tx = x; P.ty = y;
+    S.pressure = Math.max(S.pressure, read.pressure);
+  }
+  function alleyAlign(P, o, point) {
+    const p = P.to, S = P.oop, x = point.x - p.x, y = point.y - p.y;
+    const speed = Math.hypot(p.vx, p.vy), d = Math.hypot(x, y), stick = Math.hypot(o.mx || 0, o.my || 0);
+    return !S.planted && S.pressure < 0.68 && speed >= 1.7 &&
+      x * p.vx + y * p.vy >= -0.12 * d * speed &&
+      (stick < 0.25 || x * o.mx + y * o.my >= -0.25 * d * stick);
+  }
   function alleyInput(P, o) {
     const S = P.oop, p = P.to, left = P.duration - P.t, down = !!(o.oopDown || !o.k3 && o.a1);
     const manual = S.manual && p.ctrl !== 'cpu', press = down && !S.down;
@@ -1926,7 +1948,7 @@
         // 先点就记住，最佳拍再起跳；错过最佳拍也可在来球够得着时出手。松键不参与判定。
         if (!p.stun && !S.jumped && P.t >= 0) {
           if (S.used && left <= S.lead && left > 0.065 && dist(p, point) < 0.94 + left * 6.2) {
-            S.jumped = A.startAlleyReach(p, point, left);
+            S.jumped = A.startAlleyReach(p, point, left, alleyAlign(P, o, point));
             if (S.jumped && e > S.width) P.finish.grade = 'ok';
           } else if (S.used && S.drop && reachFallingAlley(P)) { S.jumped = true; P.finish.grade = 'ok'; }
           else if (!S.used && left > 0.065 && left <= S.lead - Math.min(0.055, S.width * 0.5)) tryAlleySave(P, left, o);
@@ -2024,8 +2046,9 @@
     }
     if (!P.faced) {
       P.faced = true;
-      if (P.windup) passDeparture(P);   // 收球动作结束，球第一次离手
       if (!P.flash && !P.air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
+      if (P.oop && P.windup) alignAlleyAtRelease(P);
+      if (P.windup) passDeparture(P);   // 收球动作结束，球第一次离手
       if (P.oop && P.windup) {
         // 抬手收球到可见的掌面才抛；保留离手帧，下帧再走原来的弧线。
         A.alleyHands(from, b, 1);

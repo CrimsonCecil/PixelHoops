@@ -20,9 +20,9 @@
   const SLOTS = ROLES.length;
   const stages = [
     { name: '铁网街口', team: '街坊联队', court: 'street', rivals: ['trejones', 'dosunmu', 'capela'],
-      style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。', diff: 0 },
+      style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。', diff: 1 },
     { name: '彩绘广场', team: '底角电台', court: 'art', rivals: ['klay', 'drobinson', 'horford'],
-      style: '克莱和邓·罗宾逊都能接球投，霍福德也能拉到外线。', tip: '别从底角去夹击。先封接球后的出手，再收篮板。', diff: 0 },
+      style: '克莱和邓·罗宾逊都能接球投，霍福德也能拉到外线。', tip: '别从底角去夹击。先封接球后的出手，再收篮板。', diff: 1 },
     { name: '红砖仓库', team: '禁区重工', court: 'loft', rivals: ['white', 'zion', 'kessler'],
       style: '锡安冲前场板，凯斯勒等在篮下封盖。', tip: '用挡拆把大个子带出禁区；他不跟，就在外面投。', diff: 1 },
     { name: '日落天台', team: '日落掩护队', court: 'rooftop', rivals: ['nash', 'rip', 'ad'],
