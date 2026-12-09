@@ -1,0 +1,196 @@
+{
+  "model": "gemini-3-pro-image",
+  "display_name": "Nano Banana Pro",
+  "settings": {
+    "image_size": "1K",
+    "ratio": "3:4",
+    "background": "requested transparent in prompt"
+  },
+  "compare_against": "gpt-image-2.6-sunburst",
+  "players": [
+    {
+      "key": "curry",
+      "name": "斯蒂芬·库里",
+      "english": "Stephen Curry",
+      "team": "GSW",
+      "legend": false,
+      "prompt": "球员：斯蒂芬·库里（Stephen Curry）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/curry-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        219,
+        51,
+        652,
+        1196
+      ],
+      "sha256": "498074ea1f6f88e1ace79c2b93e35fc418e9a563a7e5176e7d07092a2970c30b"
+    },
+    {
+      "key": "pgeorge",
+      "name": "保罗·乔治",
+      "english": "Paul George",
+      "team": "BOS",
+      "legend": false,
+      "prompt": "球员：保罗·乔治（Paul George）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/pgeorge-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        282,
+        143,
+        603,
+        1117
+      ],
+      "sha256": "33c0d69d0deecc098a9e71ebd534c075e140e327efc46aa7d2c45e383e736574"
+    },
+    {
+      "key": "jokic",
+      "name": "尼古拉·约基奇",
+      "english": "Nikola Jokić",
+      "team": "DEN",
+      "legend": false,
+      "prompt": "球员：尼古拉·约基奇（Nikola Jokić）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/jokic-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        131,
+        52,
+        745,
+        1188
+      ],
+      "sha256": "8d380f5a66abd41412fe8382f3af97fae3fb06e6c4103d4184dfba58eb33cd11"
+    },
+    {
+      "key": "wemby",
+      "name": "维克托·文班亚马",
+      "english": "Victor Wembanyama",
+      "team": "SAS",
+      "legend": false,
+      "prompt": "球员：维克托·文班亚马（Victor Wembanyama）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/wemby-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        261,
+        52,
+        615,
+        1128
+      ],
+      "sha256": "51cd165c4b7ab0b872da05cba044915662779b1bec59a18152105480d1d2b8ea"
+    },
+    {
+      "key": "herro",
+      "name": "泰勒·希罗",
+      "english": "Tyler Herro",
+      "team": "MIL",
+      "legend": false,
+      "prompt": "球员：泰勒·希罗（Tyler Herro）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/herro-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        254,
+        62,
+        635,
+        1141
+      ],
+      "sha256": "1ed50ef69cc77149291d8f4cc73648293bf265ce9828db523d6c6d0fb7dbef6b"
+    },
+    {
+      "key": "shaq",
+      "name": "沙奎尔·奥尼尔",
+      "english": "Shaquille O'Neal",
+      "team": "LEG",
+      "legend": true,
+      "prompt": "球员：沙奎尔·奥尼尔（Shaquille O'Neal）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/shaq-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        126,
+        63,
+        770,
+        1138
+      ],
+      "sha256": "1d2754f7353a19255478b1d320d7a639447338baf6e1fb3dba8ab00486bae3db"
+    },
+    {
+      "key": "jordan",
+      "name": "迈克尔·乔丹",
+      "english": "Michael Jordan",
+      "team": "LEG",
+      "legend": true,
+      "prompt": "球员：迈克尔·乔丹（Michael Jordan）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/jordan-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        134,
+        12,
+        740,
+        1193
+      ],
+      "sha256": "b47e6848330c41a3336fab3a894ea6aa735c5b82e3dc2eb5f33ff194f0e4f29e"
+    },
+    {
+      "key": "yao",
+      "name": "姚明",
+      "english": "Yao Ming",
+      "team": "LEG",
+      "legend": true,
+      "prompt": "球员：姚明（Yao Ming）。\n为 PixelHoops 篮球游戏生成一张静态的全身角色像素模型图，供美术评审。\n规格：单人、头到鞋完整可见、约 4.5 头身，大头、短躯干和短腿。保留夸张、清楚的个人体型差异。按低分辨率像素格绘制再放大，像素块和轮廓清晰，缩小后仍能辨认。\n统一画面格式：微转向镜头的自然站姿，人物居中留边。PNG 真透明背景，无地面和投影，画面不带球场、道具、文字标签或水印。\n按名单中的人物自行决定脸、发型、体型细节、球衣和配色。只提供名字，无参考图或指定设计。",
+      "file": "images/yao-banana-pro-original.png",
+      "format": "PNG",
+      "size": [
+        896,
+        1200
+      ],
+      "alpha_channel": false,
+      "transparent_background": false,
+      "visible_bounds": [
+        171,
+        76,
+        701,
+        1052
+      ],
+      "sha256": "0ef95c4e6fef111eca9bd57c6ff0fce41da59308a8267ff286f156884b222628"
+    }
+  ]
+}
