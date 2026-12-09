@@ -384,7 +384,8 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
   const version = window.__V__ + (['roster-ink', 'player-ink', 'render', 'game'].includes(name) ? '-player-ink-roster-v1' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +
-    (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '');
+    (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '') +
+    (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
 </script>

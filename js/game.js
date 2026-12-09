@@ -2,7 +2,7 @@
 (function () {
   const PH = (window.PH = window.PH || {});
   const HOOP = PH.render.HOOP;
-  const GP = 17, GB = 12.5, BALL_FLOOR = 0.13;
+  const GP = 17, GB = 12.5, BALL_FLOOR = 0.13, AIR_DRAG = 0.8;
     // 可调参数（训练场面板可改，本次打开期间对比赛同样生效）
   const CFG_DEF = { shotClock: 24, shotIdeal: 0.52, greenBase: 0.02, greenRating: 0.07, greenContest: 0.03, greenHeavy: 0.6, lateSlope: 1.2,
     contestRange: 2.7, contestShot: 0.42, contestLay: 0.45, blockMul: 1, stealMul: 1, ankle: 1, stunMul: 1, speedMul: 1, sprintDrain: 12, moveCost: 9.6, stamRegen: 1.68,
@@ -103,6 +103,8 @@
     ['t3AlleyAiRisk', 'lay', '3V3 电脑空接容许风险', 0.48, 0.15, 0.85, 0.01, '比例：预计接球点的护框与传球路线风险上限'],
     ['t3AlleyAiFreq', 'lay', '3V3 电脑空接意愿', 1, 0, 1.5, 0.05, '倍率：每次空切机会是否考虑空接；0 关闭电脑主动抛和回应要球'],
     ['t3AlleyDunk', 'lay', '3V3 空接扣篮能力门槛', 0.68, 0.35, 0.95, 0.01, '比例：跑扣或站扣能力至少达到门槛才尝试空接扣篮，仍须有高度和空间'],
+    ['t3AlleyAim', 'pass', '3V3 空接离手前重看落点', 1.15, 0, 1.35, 0.05, '越大传球人更能跟上已改变的切入方向；米，只在球尚未离手时修正，0 关闭'],
+    ['t3AlleyAlign', 'lay', '3V3 空接起跳收步', 0.55, 0, 0.65, 0.05, '越大起跳时更能收住冲过落点的惯性；米，只改起跳速度，接球范围不变，0 关闭'],
     ['t3AlleyHandV', 'reb', '漏接空接 伸手速度', 6, 2, 10, 0.1, '越大争抢漏接空接时手伸得越快；米/秒，臂长和抢球范围不变。'],
     ['t3AlleyCradle', 'reb', '漏接空接 护球时间', 0.26, 0.12, 0.5, 0.01, '越大从触球处收回胸前越从容；秒，落地前沿用同一次抱球。'],
     ['selfAlleyMin', 'lay', '自抛空接 最近距离', 2.5, 1.5, 4, 0.1, '米：持球向篮筐移动时允许自抛的最近距离'],
@@ -8394,7 +8396,7 @@
     if (!a && rs?.wait && rs.approach && !rs.frontRun) { pl.vx = pl.vy = 0; } // 只给静态试探刹脚；跑动前拨仍保留正常跑步直到辨清快拨／长推。
     else if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
     else if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps) || !a && dribbleStep && dribbleStep.t >= dribbleStep.T) { /* 脚本位移（含最后一步），下一帧才交还左摇杆 */ }
-    else if (air) { pl.vx *= 1 - 0.8 * dt; pl.vy *= 1 - 0.8 * dt; }
+    else if (air) { pl.vx *= 1 - AIR_DRAG * dt; pl.vy *= 1 - AIR_DRAG * dt; }
     else {
       const tx = inp.mx * ms * ctl, ty = inp.my * ms * ctl;
       let ax = tx - pl.vx, ay = ty - pl.vy; const al = Math.hypot(ax, ay), mxa = acc * dt * (pl.stun > 0 ? (pl.stunK === 'fall' ? K.akCtlFall : pl.stunK === 'spin' ? K.akCtlSpin : K.akCtl) * lerp(K.akCtlAgLo, K.akCtlAgHi, agil(pl)) : pl.recT > G.time ? K.akRecAcc : 1);
@@ -10935,11 +10937,23 @@
     return { hands, lift, reach: h * (1.23 + 0.54 * (p.col.wing || 1)),
       vz: (5.55 + 1.55 * lift + 0.25 * p.r.str) * lerp(0.81, 1, clamp(p.stam / 55, 0, 1)) };
   }
-  function startAlleyReach(p, point, left) {
+  function startAlleyReach(p, point, left, align = false) {
     if (p.action || p.stun || p.z > 0.05 || p.hasBall || p.stam < 6) return false;
-    const q = alleyProfile(p), t = Math.max(0.16, left), dx = (point.x - p.x) / t - p.vx, dy = (point.y - p.y) / t - p.vy;
-    const k = Math.min(1, 1.65 / (Math.hypot(dx, dy) || 1));
-    p.vx += dx * k; p.vy += dy * k; p.z = 0.01; p.vz = q.vz;
+    const q = alleyProfile(p), x = point.x - p.x, y = point.y - p.y, t = Math.max(0.16, left);
+    const dx = x / t - p.vx, dy = y / t - p.vy, k = Math.min(1, 1.65 / (Math.hypot(dx, dy) || 1));
+    const vx = p.vx + dx * k, vy = p.vy + dy * k;
+    p.vx = vx; p.vy = vy;
+    const ex = x - vx * t, ey = y - vy * t;
+    if (align && K.t3AlleyAlign > 0 && Math.hypot(ex, ey) > 0.30) {
+      // 让惯性在接球的一小段里收住。修正的是起跳速度，落点还是由空中移动和碰撞算出。
+      const settle = t + 0.10, ax = x / settle - vx, ay = y / settle - vy;
+      const travel = (1 - Math.exp(-AIR_DRAG * (2 * q.vz / GP + 0.05))) / AIR_DRAG;
+      const a = Math.min(1, K.t3AlleyAlign / (travel * (Math.hypot(ax, ay) || 1)));
+      if (ax * ex + ay * ey > 0 && vx * (vx + ax * a) + vy * (vy + ay * a) >= 0) {
+        p.vx += ax * a; p.vy += ay * a;
+      }
+    }
+    p.z = 0.01; p.vz = q.vz;
     p.action = { type: 'alleyReach', t: 0, face: Math.atan2(HOOP.y - p.y, HOOP.x - p.x) };
     p.animT = 0; spendStamina(p, 4 * ST.cost); sfx('jump');
     return true;
