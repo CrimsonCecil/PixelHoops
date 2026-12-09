@@ -39,9 +39,10 @@ function camera(hits) {
 }
 for(const [mode,prefix] of [['cpu','l1_'],['t3','t3_'],['t5','t5_']]) {
   G.mode=mode; T.set(prefix+'camImpactOn',1);T.set(prefix+'camImpactTime',0.4);
-  for(const [kind,pct] of [['Dunk',10],['Block',7],['Steal',4]]) {
+  for(const [kind,pct] of [['Dunk',10],['Block',14],['Steal',8]]) {
     const key=prefix+'camImpact'+kind, duration=0.4*PH.CAM_IMPACT.pace[kind], q={...anchor,kind,t:0};
-    assert.equal(T.meta(key).home,'cam'); T.set(key,pct);
+    assert.equal(T.meta(key).home,'cam'); assert.equal(T.meta(key).v,pct,key+' 注册默认值');
+    assert.equal(T.get(key),pct,key+' 启动实值');
     nearly(camera([q]).scale,1);
     q.t=duration*.24;nearly(camera([q]).scale,1+pct/100);
     const middle=camera([{...q,t:duration*.65}]).scale;assert(middle>1 && middle<1+pct/100);
@@ -52,8 +53,8 @@ for(const [mode,prefix] of [['cpu','l1_'],['t3','t3_'],['t5','t5_']]) {
 }
 G.mode='t3';
 const q={...anchor,kind:'Block',t:.4*.8*.24};
-nearly(camera([q,{...q,kind:'Steal',t:.4*.6*.24}]).scale,1.07);
-T.set('t3_camImpactBlock',20); nearly(T.get('l1_camImpactBlock'),7);nearly(T.get('t5_camImpactBlock'),7);
+nearly(camera([q,{...q,kind:'Steal',t:.4*.6*.24}]).scale,1.14);
+T.set('t3_camImpactBlock',20); nearly(T.get('l1_camImpactBlock'),14);nearly(T.get('t5_camImpactBlock'),14);
 T.set('t3_camImpactTime',0.6);nearly(camera([{...q,t:.6*.8*.24}]).scale,1.20);
 T.set('t3_camImpactTime',0.4);
 for(const flag of ['intro','replay','cutin']) { G[flag]={};nearly(camera([q]).scale,1);G[flag]=null; }
