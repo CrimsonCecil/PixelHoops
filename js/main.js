@@ -2200,6 +2200,10 @@
     if (!L || winInFlight || G.mode === 'demo' || opts.fb !== 'detail' || (G.mode !== 'train' && G.time - L.time > 3.6) || G.phase === 'over' || G.phase === 'ft') { el.classList.add('hidden'); cardId = -1; return; }
     if (L.id === cardId) return;
     cardId = L.id;
+    if (L.dropped) {
+      el.innerHTML = '<div class="sc-h"><span>' + who(L.who) + '</span></div><div class="sc-res">空中对抗脱手</div>';
+      el.className = 'miss'; return;
+    }
     const res = L.blocked ? '被盖帽' : L.made ? '命中' : '未进', pc = Math.round(L.prob * 100);
     let h = '<div class="sc-h" style="color:' + G.players[L.who].team.css + '"><span>' + who(L.who) + ' · ' + L.name + '</span><em>' + L.pts + ' 分</em></div><div class="sc-res">' + res + '</div>';
     if (L.e != null) {

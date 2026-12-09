@@ -24,8 +24,10 @@ function setup(key) {
   Object.assign(G.ball, { state: 'held', holder: p.id, dead: false, noPick: 0 });
   return p;
 }
-function dunk(kind, { stalled = false, side = 1, key = 'jgreen' } = {}) {
-  const p = setup(key);
+function dunk(kind, { stalled = false, heavy = false, side = 1, key = 'jgreen' } = {}) {
+  const p = setup(key), audio = [];
+  GM.introEnd();
+  GM.setAudioSink((...event) => audio.push(event));
   const fwd = Math.atan2(1.1, -side * 2.42);
   Object.assign(p, { x: side * 2.42, y: H.y - 1.126, face: fwd, vx: -side * 5.5, vy: 2.5, speed: 6 });
   Object.assign(G.ball, { x: p.x, y: p.y, z: 1.1 });
@@ -33,28 +35,74 @@ function dunk(kind, { stalled = false, side = 1, key = 'jgreen' } = {}) {
   GM._dbg.startDunk(p, GM._dbg.finPlan(p), 'a2', 'side', -side);
   const a = p.action;
   Q.dunkTakeoff(p, a);
-  if (stalled) Object.assign(a, { stall: { x: p.x, y: p.y }, bodyPen: 0.3, esc: true });
+  if (stalled) Object.assign(a, { stall: { x: p.x, y: p.y, dx: side, dy: 0 }, bodyPen: heavy ? 0.5 : 0.3, esc: true });
   GM.seed(17);
   for (let i = 0; i < 100 && !G.lastShot; i++) {
     G.time += dt; Q.updatePlayer(p, v0(), dt);
   }
   assert(G.lastShot, '扣篮完成结算');
-  return { shot: { ...G.lastShot }, ball: { ...G.ball }, score: G.score[1], a, F: G.fx };
+  GM.setAudioSink(null);
+  return { shot: { ...G.lastShot }, ball: { ...G.ball }, score: G.score[1], p, a, F: G.fx, audio };
 }
 for (const side of [-1, 1]) {
   const r = dunk('one', { stalled: true, side });
   assert.equal(r.shot.made, false);
   assert.equal(r.shot.prob, 0);
-  assert.match(r.shot.reason, /没够到篮筐/);
+  assert.equal(r.shot.blocked, false);
+  assert.equal(r.shot.reason, '空中对抗脱手');
+  assert(r.shot.dropped && !r.ball.wasShot && G.stats[r.p.id].fga === 0 && G.stats[r.p.id].tov === 0, '球权未定时不记出手或失误');
+  assert.deepEqual(r.audio.filter(([k, n, ev]) => (k === 'play' && ['dunkDrop', 'rim', 'board', 'bigblock'].includes(n)) ||
+    (k === 'vo' && ['contactEffort', 'contestStop', 'miss', 'rejected'].includes(ev))),
+    [['play', 'dunkDrop'], ['vo', 'jgreen', 'contactEffort', 'soft']], '掉球帧只有脱手声和扣篮人的短反应');
   assert.equal(r.ball.slam, null);
   assert.equal(r.score, 0);
   assert.equal(r.F.rimImpact, undefined);
   assert(Math.hypot(r.ball.x - H.x, r.ball.y - H.y) > 0.8, '球从真实手位落下');
 }
+for (const outcome of ['defense', 'offense', 'out']) {
+  const { p } = dunk('one', { stalled: true });
+  const q = G.players[outcome === 'offense' ? 3 : 0];
+  G.shotClock = 7.5;
+  if (outcome === 'out') {
+    Object.assign(G.ball, { x: 7.9, y: H.y, z: 0.14, vx: 0, vy: 0, vz: 0 });
+    Q.updateBall(dt);
+    assert.equal(G.phase, 'check');
+  } else {
+    Object.assign(q, { off: false, x: G.ball.x, y: G.ball.y });
+    Object.assign(G.ball, { z: 0.22, vx: 0, vy: 0, vz: 0, noPick: 0 });
+    Q.updateBall(dt);
+    assert.equal(G.ball.holder, q.id, '实际触球捡回');
+    assert.equal(G.stats[q.id].reb, 0);
+    assert.equal(G.stats[q.id].stl, 0);
+    assert.equal(G.ball.dunkDropFrom, null);
+    if (outcome === 'offense') assert.equal(G.shotClock, 7.5, '己方捡回不重置进攻时间');
+    Q.updateBall(dt);
+  }
+  assert.equal(G.stats[p.id].fga, 0);
+  assert.equal(G.stats[p.id].tov, outcome === 'offense' ? 0 : 1, '对方收球或出界才记一次失误');
+}
+for (const heavy of [false, true]) {
+  const { p } = dunk('one', { stalled: true, heavy, key: 'jjj' });
+  const audio = [];
+  let posed = false, crossedGround = false;
+  GM.setAudioSink((...event) => audio.push({ event, z: p.z, knockT: p.knockT }));
+  for (let i = 0; i < 150; i++) {
+    G.time += dt; Q.updatePlayer(p, v0(), dt);
+    if (p.z > 0 && Math.abs(p.pose.tilt) > 0.12) posed = true;
+    if (p.z === 0 && p.knock === (heavy ? 'fall' : 'stagger')) crossedGround = true;
+  }
+  GM.setAudioSink(null);
+  assert(posed && crossedGround && !p.knock && p.stun === 0, '空中歪身，按接触强度落地，再恢复控制');
+  const hit = audio.filter(x => x.event[1] === 'hardLand' || x.event[2] === 'dunkFall');
+  assert.deepEqual(hit.map(x => x.event), heavy ? [['play', 'hardLand'], ['vo', 'jjj', 'dunkFall', undefined]] : []);
+  if (heavy) assert(hit.every(x => x.z === 0 && x.knockT >= 0.30), '撑地后才发出摔地声和短句');
+}
+console.log('PASS: 对抗脱手不记出手；防守捡到或出界一次失误，己方捡回不重置；轻撞踉跄、重撞侧倒和落地配音。');
 for (const [variant, tier, key] of [['one', 1, 'jgreen'], ['tomahawk', 2, 'jgreen'], ['windmill', 2, 'carter']]) {
   const v = dunk(variant, { key });
   assert(v.shot.prob > 0.7, variant + ' 空位能触筐');
   assert(v.shot.made && v.score === 2, variant + ' 正常得分');
+  assert(!v.audio.some(([, n, ev]) => n === 'dunkDrop' || ev === 'contactEffort'), '空位扣进不播掉球或受力声');
   assert(Math.hypot(v.ball.slam.x - H.x, v.ball.slam.y - H.y) <= 0.23);
   if (!v.a.sigMove && !v.a.long) assert.equal(v.F.rimImpact.tier, tier);
 }

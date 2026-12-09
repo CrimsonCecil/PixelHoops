@@ -791,7 +791,7 @@
     const R0 = 2.35, A0 = [225, 315, 180, 90].map((a) => [Math.cos(a * Math.PI / 180) * R0, Math.sin(a * Math.PI / 180) * R0]);
     const sp = [A0[0], A0[1], A0[2], A0[3], [0, -0.55]];
     for (const tm of T.tm) tm.on.forEach((p, i) => { const s = tm.t === 0 ? 1 : -1; place(p, sp[i][0] * s, sp[i][1] * s, tm.t === 0 ? Math.PI / 2 : -Math.PI / 2); });
-    const b = G.ball; b.state = 'ext'; b.holder = -1; b.x = 0; b.y = 0; b.z = 1.9; b.vx = b.vy = b.vz = 0; b.dead = true; b.wasShot = false;
+    const b = G.ball; b.state = 'ext'; b.holder = -1; b.x = 0; b.y = 0; b.z = 1.9; b.vx = b.vy = b.vz = 0; b.dead = true; b.wasShot = false; b.dunkDropFrom = null;
     assignMarks(); T.banner = { t: T.q === 1 ? '比赛开始' : '加时赛', d: 1.6, age: 0 };
     if (T.hum >= 0) setCtl(T.tm[T.hum].on[4], 'auto');
   }
@@ -1558,7 +1558,7 @@
   // 出手结算后：双人封堵的投篮反馈副文字改成「双人封堵」，并记录
   function dblPost() {
     const L = G.lastShot; if (!L || L.id === T.lsId) return; T.lsId = L.id;
-    const p = G.players[L.who], a = p && p.action; if (!a || !a.dbl || p.tm == null) return;
+    const p = G.players[L.who], a = p && p.action; if (L.dropped || !a || !a.dbl || p.tm == null) return;
     if (L.contest > 0.04 && !L.blocked) { L.src = '双人封堵'; if (!L.skill && L.contest >= 0.2) for (const f of G.floats) if (f.shot && f.pid === p.id) f.sub = '双人封堵'; }   // V4.1 投篮反馈副文字也写「双人封堵」（颜色仍按干扰档位）
     (T.dblLog || (T.dblLog = [])).push({ m: L.made ? 1 : 0, p3: L.pts === 3 ? 1 : 0, c: +L.contest.toFixed(2) }); T.cnt.dblC = (T.cnt.dblC || 0) + 1;
   }
@@ -1606,7 +1606,7 @@
   }
 
   // ---------- 1V1 钩子 ----------
-  function hPickup(pl, change, wasShot, dishLoose, passRecovered) {
+  function hPickup(pl, change, wasShot, looseTurnover, passRecovered) {
     T.teamAsk = null;
     if (T.phase === 'inb') T.phase = 'live';
     T.ps = null; T.holdT = 0; pl.f5.hold = 0; pl.f5.dec = T.time + rr(0.3, 0.7);
@@ -1626,7 +1626,7 @@
       }
     }
     if (change) {
-      if (dishLoose) T.cnt.tov++;
+      if (looseTurnover) T.cnt.tov++;
       flipAll(); T.off = G.off; assignMarks(); defNew(false); T.trans = true; T.transT = T.time; T.cnt.poss++; T.cnt.trans++; T.pick = null; T.dbl = null; T.help = null; T.lastPass = null;
       if (!wasShot) T.cnt.steals += 0;
       if (T.hum === pl.tm) setCtl(pl, 'auto'); else autoDef();
