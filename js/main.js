@@ -3,6 +3,14 @@
   const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render, CFG = GM.CFG, TR = G.train, PD = PH.playerDetail;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
+  const bootQuery = new URLSearchParams(location.search);
+  const BOOT_VOICE_WAIT = 1400;
+  // 通用语音与字体并行。慢网或语音服务器失败时，菜单仍按时打开。
+  const bootVoice = bootQuery.has('replay') ? Promise.resolve() : new Promise(resolve => {
+    const timer = setTimeout(resolve, BOOT_VOICE_WAIT);
+    const done = () => { clearTimeout(timer); resolve(); };
+    PH.audio.warmBaseVoices().then(done, done);
+  });
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
@@ -3633,11 +3641,13 @@
     requestAnimationFrame(frame);
     PH.tapeView.enter = () => { screen = 'tape'; paused = true; for (const id of ['menu', 'hud', 'hud5', 'pause', 'over', 'over5', 'touch', 'banner', 'train', 'talk', 'cutin']) show(id, false); };
     PH.tapeView.leave = toMenu;
-    const query = new URLSearchParams(location.search);
-    if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
-    else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
-    else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
+    if (bootQuery.has('replay')) PH.tapeView.load(bootQuery.get('replay'), Number(bootQuery.get('t')) || 0, false);
+    else if (bootQuery.get('mode') === 'street-circuit') PH.frontend.openCircuit();
+    else if (bootQuery.has('menu')) PH.frontend.openLocal(bootQuery.get('menu'));
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
-  fontReady.then(boot, boot);
+  Promise.allSettled([fontReady, bootVoice]).then(() => {
+    stage.inert = false;
+    try { boot(); } finally { $('boot-loading').remove(); }
+  });
 })();

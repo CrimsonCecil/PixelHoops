@@ -514,6 +514,19 @@
     }).catch(() => { askLoad = null; });
     return askLoad;
   }
+  function warmBaseVoices() {
+    if (!voOn || !sfxOn) return Promise.resolve();
+    const contact = CONTACT_TAKES.map(take => voFile('contact/' + take + '.mp3', 'low'));
+    const court = requestBook().then(() => {
+      if (!askBook) return;
+      // 只拿两份通用录音包；目录里的个人音色和单句杂项留到选人页。
+      const packs = new Set(Object.values(askBook.clips || {}).map(it => it.s)
+        .filter(s => /^requests\/(calls|outcomes)-[^/]+\.mp3$/.test(s)));
+      return Promise.all(Array.from(packs, s => voFile(s, 'low')));
+    });
+    // 首次浏览器交互前只准备字节，进场仍复用正常的解码和音频解锁。
+    return Promise.all([voManifest(), court, ...contact]);
+  }
   function pickLine(key, kind) {
     const V = voM?.[key];
     if (kind === 'screenReady') kind = 'screen';
@@ -829,4 +842,5 @@
   }
   function setMix(k, v) { MIX[k] = v; applyMix(); if ((k === 'vo' || k === 'master') && v <= 0) { stopPickVoice(); stopContactVoice(); } }
   PH.audio = { pickVoice, warmPickVoices, warmOutcomeVoices, warmRosterVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio.warmBaseVoices = warmBaseVoices;
 })();
