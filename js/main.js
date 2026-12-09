@@ -2977,12 +2977,14 @@
   });
 
   // ---------- 循环 ----------
+  function localAlleyPace() { return screen === 'play' && !paused && !room.active && !room.role && !PH.tapeView.open; }
   function sysKeys() {
     const I = PH.input, replay = screen === 'play' && G.replay && !paused;
     const key = replay && I.sysAny(); // 先读键盘，避免把手柄导航连发当成新按键
     const detail = PD.root(), dual = dualSelect(); I.split.on = !detail && dual && navRoot() === $('menu');
     if (!detail && dual !== $('menu').hasAttribute('data-dual')) { $('menu').toggleAttribute('data-dual', dual); if (!dual) clearPf('pf2'); renderInlinePicker(); }
-    const button = I.pollPads(), padSlot = I.pressSlot();
+    const cue = localAlleyPace() && G.mode === 't3' && G.phase === 'live' && !G.replay ? G.players[localSlot]?.oopCue : null;
+    const button = I.pollPads(cue), padSlot = I.pressSlot();
     if (button) fsAuto();
     // 独立详情接管导航，返回、换页与确认不能传给下方阵容。
     if (detail) {
@@ -3315,7 +3317,7 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null) {
-        acc += d * (screen === 'play' && !room.active && !PH.tapeView.open ? GM.alleyPace() : 1); let n = 0;
+      acc += d * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
       while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
       if (n === 5) acc = 0;
       flushRoomState();
@@ -3449,7 +3451,8 @@
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
     const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead);
+    const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
