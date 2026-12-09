@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PixelHoops · 球员像素模型试稿</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101722;color:#f4ecdf;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1450px;margin:auto;padding:clamp(12px,3vw,35px)}.kicker{letter-spacing:.14em;color:#ebb177;font-weight:750}h1{font-size:clamp(26px,4vw,43px);line-height:1.15;margin:7px 0 12px}p{margin:5px 0 12px;color:#aebac9}
+.controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:20px 0 15px;padding:9px 0;border-top:1px solid #354253}
+button{border:1px solid #576376;background:#263344;color:#fff0df;border-radius:8px;padding:7px 12px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:#efbb82;border-color:#efbb82;color:#272128;font-weight:700}button:focus-visible,a:focus-visible{outline:2px solid #80decf;outline-offset:3px}
+.controls span{color:#b2bdcb;margin-left:4px}.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px}article{background:#232e3c;border:1px solid #394655;border-radius:12px;overflow:hidden}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:#eee7d8;color:#51483b;margin:8px;border-radius:8px;overflow:hidden}
+figure{margin:0;padding:14px 4px 8px;min-height:215px;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:5px}
+figure+figure{border-left:1px solid #cfc5b5}img{display:block;height:auto;max-width:100%;max-height:185px;image-rendering:pixelated}figure a{display:flex;justify-content:center;width:100%}
+figcaption{font-size:12px}.caption{padding:3px 11px 10px;display:flex;flex-wrap:wrap;gap:4px 7px;align-items:baseline}.caption strong{font-size:17px}.caption span{font-size:12px;color:#a9bacf}
+.small figure{min-height:108px}.small img{height:48px;max-height:48px;max-width:none}.small .pair{background:#e3ca9d}footer{margin:15px 0;color:#a5b1c0}footer a{color:#99d8e1}
+@media(max-width:1000px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:440px){main{padding:10px}.grid{gap:7px}figure{min-height:150px}img{max-height:130px}.caption strong{font-size:14px}}
+</style><main>
+<div class="kicker">PIXELHOOPS &nbsp; / &nbsp; ART REVIEW 01</div>
+<h1>球员像素模型 · 八人试稿</h1>
+<p>GPT Image 2.6 Sunburst。只给名单和统一像素规格，造型由模型决定。</p>
+<div class="controls"><button data-size="large" aria-pressed="true">放大看</button><button data-size="small" aria-pressed="false">48 px 看轮廓</button><span id="hint">左右等高审图，点右侧打开原图</span></div>
+<div class="grid"><article><div class="pair">
+      <figure><img alt="斯蒂芬·库里现有模型" src="images/curry-old.webp" data-small="images/curry-old-48.webp" data-large="images/curry-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/curry-original.png" target="_blank" rel="noopener"><img alt="斯蒂芬·库里生成模型，点开原图" src="images/curry-new.webp" data-small="images/curry-new-48.webp" data-large="images/curry-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>斯蒂芬·库里</strong><span>Stephen Curry</span></div></article><article><div class="pair">
+      <figure><img alt="保罗·乔治现有模型" src="images/pgeorge-old.webp" data-small="images/pgeorge-old-48.webp" data-large="images/pgeorge-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/pgeorge-original.png" target="_blank" rel="noopener"><img alt="保罗·乔治生成模型，点开原图" src="images/pgeorge-new.webp" data-small="images/pgeorge-new-48.webp" data-large="images/pgeorge-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>保罗·乔治</strong><span>Paul George</span></div></article><article><div class="pair">
+      <figure><img alt="尼古拉·约基奇现有模型" src="images/jokic-old.webp" data-small="images/jokic-old-48.webp" data-large="images/jokic-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/jokic-original.png" target="_blank" rel="noopener"><img alt="尼古拉·约基奇生成模型，点开原图" src="images/jokic-new.webp" data-small="images/jokic-new-48.webp" data-large="images/jokic-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>尼古拉·约基奇</strong><span>Nikola Jokić</span></div></article><article><div class="pair">
+      <figure><img alt="维克托·文班亚马现有模型" src="images/wemby-old.webp" data-small="images/wemby-old-48.webp" data-large="images/wemby-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/wemby-original.png" target="_blank" rel="noopener"><img alt="维克托·文班亚马生成模型，点开原图" src="images/wemby-new.webp" data-small="images/wemby-new-48.webp" data-large="images/wemby-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>维克托·文班亚马</strong><span>Victor Wembanyama</span></div></article><article><div class="pair">
+      <figure><img alt="泰勒·希罗现有模型" src="images/herro-old.webp" data-small="images/herro-old-48.webp" data-large="images/herro-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/herro-original.png" target="_blank" rel="noopener"><img alt="泰勒·希罗生成模型，点开原图" src="images/herro-new.webp" data-small="images/herro-new-48.webp" data-large="images/herro-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>泰勒·希罗</strong><span>Tyler Herro</span></div></article><article><div class="pair">
+      <figure><img alt="沙奎尔·奥尼尔现有模型" src="images/shaq-old.webp" data-small="images/shaq-old-48.webp" data-large="images/shaq-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/shaq-original.png" target="_blank" rel="noopener"><img alt="沙奎尔·奥尼尔生成模型，点开原图" src="images/shaq-new.webp" data-small="images/shaq-new-48.webp" data-large="images/shaq-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>沙奎尔·奥尼尔</strong><span>Shaquille O&#x27;Neal</span></div></article><article><div class="pair">
+      <figure><img alt="迈克尔·乔丹现有模型" src="images/jordan-old.webp" data-small="images/jordan-old-48.webp" data-large="images/jordan-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/jordan-original.png" target="_blank" rel="noopener"><img alt="迈克尔·乔丹生成模型，点开原图" src="images/jordan-new.webp" data-small="images/jordan-new-48.webp" data-large="images/jordan-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>迈克尔·乔丹</strong><span>Michael Jordan</span></div></article><article><div class="pair">
+      <figure><img alt="姚明现有模型" src="images/yao-old.webp" data-small="images/yao-old-48.webp" data-large="images/yao-old.webp"><figcaption>现有</figcaption></figure>
+      <figure><a href="images/yao-original.png" target="_blank" rel="noopener"><img alt="姚明生成模型，点开原图" src="images/yao-new.webp" data-small="images/yao-new-48.webp" data-large="images/yao-new.webp"></a><figcaption>Sunburst</figcaption></figure>
+      </div><div class="caption"><strong>姚明</strong><span>Yao Ming</span></div></article></div>
+<footer>48 px 用来比较缩小时的辨识度。表中等高陈列，不表示游戏内身高。<a href="comparison.webp">整页对照图</a></footer>
+</main><script>
+const btns=[...document.querySelectorAll('[data-size]')];
+btns.forEach(b=>b.addEventListener('click',()=>{
+  const small=b.dataset.size==='small';
+  document.body.classList.toggle('small',small);
+  btns.forEach(n=>n.setAttribute('aria-pressed',String(n===b)));
+  for(const i of document.querySelectorAll('img[data-small]'))i.src=small?i.dataset.small:i.dataset.large;
+  document.querySelector('#hint').textContent=small?'实际 48 px，不用浏览器插值放大':'左右等高审图，点右侧打开原图';
+}));
+</script></html>
