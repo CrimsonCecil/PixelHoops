@@ -2325,7 +2325,14 @@
     if (!PH.CAM_IMPACT || G.mode === 'demo' || G.intro || G.replay || G.tips ||
         (G.phase !== 'live' && !(kind === 'Dunk' && G.phase === 'dead'))) return;
     const hits = G.fx.actionZoom || (G.fx.actionZoom = []);
-    if (!hits.some(q => q.kind === kind && q.t === 0)) hits.push({ kind, x, y, z, id, t: 0 });
+    if (hits.some(q => q.kind === kind && q.t === 0)) return;
+    const q = { kind, x, y, z, id, t: 0 };
+    if (kind === 'Steal') {
+      // 缩放仍锁球心；推进锁住拿稳瞬间的上身和第一步方向，避免再追运球的上下弹跳。
+      const p = G.players[id], v = Math.hypot(p.vx, p.vy), lead = v > 0.8 ? 0.45 / v : 0;
+      q.ax = p.x + p.vx * lead; q.ay = p.y + p.vy * lead; q.az = p.z + p.h * 0.67;
+    }
+    hits.push(q);
   }
   function contactKick(x, y, z, dx, dy, ground) {
     if (K.fxHardContact <= 0) return;
@@ -2388,7 +2395,12 @@
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
     if (F.contactKick && (F.contactKick.t += dt) >= F.contactKick.T) F.contactKick = null;
     if (F.actionZoom) {
-      for (let i = F.actionZoom.length - 1; i >= 0; i--) if ((F.actionZoom[i].t += dt) >= PH.CAM_IMPACT.maxTime) F.actionZoom.splice(i, 1);
+      const interrupted = G.intro || G.cutin || G.hero?.winCue || rimSlowActive(G);
+      for (let i = F.actionZoom.length - 1; i >= 0; i--) {
+        const q = F.actionZoom[i];
+        if (q.kind === 'Steal' && q.releaseAt == null && (G.ball.state !== 'held' || G.ball.holder !== q.id)) q.releaseAt = q.t;
+        if ((q.t += dt) >= PH.CAM_IMPACT.maxTime || interrupted) F.actionZoom.splice(i, 1);
+      }
       if (!F.actionZoom.length) F.actionZoom = null;
     }
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;

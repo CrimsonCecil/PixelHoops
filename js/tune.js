@@ -262,18 +262,27 @@
     },
   };
   // 与基础机位一样分赛制保存；力度按触点处物体的屏幕尺寸计。
-  const maxImpactTime = 0.70;
-  const impact = PH.CAM_IMPACT = { maxTime: maxImpactTime, pace: { Dunk: 1, Block: 0.8, Steal: 0.6 }, rows: [
-    ['camImpactOn', '启用动作缩放', 1, 0, 1, 1, '开：扣篮入筐、盖到球和抢断拿稳时，画面以触点为中心短暂放大。'],
+  const maxImpactTime = 0.70, maxDollyPace = 1.5;
+  const dolly = { Dunk: { push: 0.18, hold: 0.06, back: 0.40, near: 0.27 },
+    Block: { push: 0.12, hold: 0.04, back: 0.32, near: 0.27 }, Steal: { push: 0.10, hold: 0, back: 0.24, near: 0.18 } };
+  const impact = PH.CAM_IMPACT = { dolly, maxDollyPace, maxTime: Math.max(maxImpactTime, ...Object.values(dolly).map(s => (s.push + s.hold + s.back) * maxDollyPace)),
+    pace: { Dunk: 1, Block: 0.8, Steal: 0.6 }, rows: [
+    ['camImpactOn', '启用动作缩放', 1, 0, 1, 1, '开：动作成立时使用本赛制选择的机位推进或触点缩放；关则两者都关闭。'],
     ['camImpactDunk', '扣篮放大（%）', 10, 0, 20, 1, '越大扣篮入筐时篮筐和手的放大幅度越大；0 关闭扣篮缩放。'],
     ['camImpactBlock', '盖帽放大（%）', 14, 0, 20, 1, '越大封盖触球时的放大幅度越大；0 关闭盖帽缩放。'],
     ['camImpactSteal', '抢断放大（%）', 8, 0, 20, 1, '越大抢断拿稳后的放大幅度越大；0 关闭抢断缩放。'],
     ['camImpactTime', '基准时长（秒）', 0.40, 0.15, maxImpactTime, 0.01, '越大画面从放大到恢复原大小的时间越长；扣篮用全长、盖帽用八成、抢断用六成。'],
+  ], dollyRows: [
+    ['camDollyOn', '机位推进', 1, 0, 1, 1, '开：镜头保持焦距向动作发生处移动；关则使用触点缩放。'],
+    ['camDollyDunk', '扣篮最大行程（米）', 3.90, 0, 6, 0.05, '越大扣篮入筐后向筐口走得越近；0 关闭扣篮推进。'],
+    ['camDollyBlock', '盖帽最大行程（米）', 4.50, 0, 6, 0.05, '越大实际盖到球时向空中触点走得越近；0 关闭盖帽推进。'],
+    ['camDollySteal', '抢断最大行程（米）', 1.35, 0, 6, 0.05, '越大防守方拿稳球时向持球人走得越近；0 关闭抢断推进。'],
+    ['camDollyPace', '推进时长倍率', 1, 0.5, maxDollyPace, 0.05, '越大推进和退回越慢；1 倍时扣篮、盖帽、抢断分别用 0.64、0.48、0.34 秒。'],
   ] };
   T.reg([
-    ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].flatMap(([prefix, gm]) => impact.rows.map(([key, label, v, min, max, step, note]) => ({
+    ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].flatMap(([prefix, gm]) => [...impact.rows, ...impact.dollyRows].map(([key, label, v, min, max, step, note]) => ({
       k: prefix + key, gm, home: 'cam', cat: 'pace', sub: '镜头', label: gm.toUpperCase() + ' ' + label,
-      v, min, max, step, note, wide: false, mode: key === 'camImpactOn' ? 'bool' : step === 1 ? 'int' : 'num',
+      v, min, max, step, note, wide: false, mode: key.endsWith('On') ? 'bool' : step === 1 ? 'int' : 'num',
     }))),
     ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].map(([prefix, gm]) => ({
       k: prefix + 'camReplayOn', gm, home:'cam', cat:'pace', sub:'镜头', label:gm.toUpperCase() + ' 自动精彩回放',

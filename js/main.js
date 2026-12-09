@@ -1861,7 +1861,10 @@
     const groups = mode === 't5' ? (all ? FIVE_PLAY : [['', FIVE_PLAY[PH.TUNE.get('t5_camBc') ? 1 : 0][1]]]) :
       mode === 't3' ? [['', PH.CAM3ALL.map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]] :
         [['', SOLO_PLAY],['跟随与禁区', prefixRows(SOLO_FOLLOW, 'l1_')]];
-    return [...groups, ['动作缩放', prefixRows(PH.CAM_IMPACT.rows, mode === '1v1' ? 'l1_' : mode + '_')]];
+    const prefix = mode === '1v1' ? 'l1_' : mode + '_', s = PH.CAM_IMPACT;
+    const rows = all ? [...s.rows, ...s.dollyRows] : [s.rows[0], ...(PH.TUNE.get(prefix + 'camImpactOn')
+      ? (PH.TUNE.get(prefix + 'camDollyOn') ? s.dollyRows : s.rows).slice(1) : [])];
+    return [...groups, ['动作镜头', prefixRows(rows, prefix)]];
   }
   function camKeys(mode, tabs) {
     const keys = tabs.flatMap(tab => camGroups(mode,tab,true).flatMap(([,rows]) => rows.map(([k]) => k)));
@@ -1881,6 +1884,8 @@
     '<button type="button" class="cam-tab' + (id === active ? ' on' : '') + '" aria-pressed="' + (id === active) + '" data-' + attr + '="' + id + '" data-testid="cam-' + attr + '-' + id + '">' + label + '</button>').join('') + '</div>';
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
+    if (key.endsWith('camImpactOn')) return camButtons('impact', {off:'关闭', zoom:'触点缩放', dolly:'机位推进'},
+      !val ? 'off' : T.get(key.replace('camImpactOn','camDollyOn')) ? 'dolly' : 'zoom');
     if (m.mode === 'bool' || m.min === 0 && m.max === 1 && m.step === 1) return '<button class="cam-push" data-toggle="' + key + '" aria-pressed="' + !!val + '" data-testid="cam-' + key + '">' + label + ' ' + (val ? '开' : '关') + '</button>';
     return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + val.toFixed(m.step >= 1 ? 0 : 2) + '</b></label>';
   }
@@ -1954,10 +1959,15 @@
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    const {mode,tab,preset,toggle} = b.dataset;
+    const {mode,tab,preset,toggle,impact} = b.dataset;
     if (mode && screen === 'menu' && CAM_NAMES[mode]) { camPvSet(false); camMode = mode; if (!camTabs(mode).includes(camTab)) camTab = 'play'; }
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
+    else if (impact) {
+      const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
+      PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));
+      if (impact !== 'off') PH.TUNE.set(prefix + 'camDollyOn', +(impact === 'dolly'));
+    }
     else if (toggle) PH.TUNE.set(toggle, PH.TUNE.get(toggle) ? 0 : 1);
     else if (b.hasAttribute('data-preview')) camPvSet(!camPv);
     camBody();
@@ -3476,18 +3486,21 @@
     // Keep the last frame on screen until the wipe covers the change in position.
     if (!paused && (foulLabel && progress < 0.5 || andOne && replay.wipeIn < 0.5)) return;
     if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps)); hud5(); cutin(); return; }
-    let oopLead = 0;
+    let oopLead = 0, impactLead = 0;
     if (room.role === 'guest' && room.active) {
       const now = performance.now();
       applyGuestInterp(now);
+      if (!paused && netInterp) impactLead = Math.max(0, (now - netInterp.recv) / 1000);
       // 指针从最近一份主机快照往前预测到按键能抵达的时间；起跳判定仍走主机。
       if (G.players[localSlot]?.oopCue?.manual) oopLead = Math.min(0.14, ((room.ping || 0) + Math.min(45, Math.max(0, now - (netInterp?.recv ?? now))) + 16) / 1000);
     }
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
+    const score = screen === 'play' && !G.replay?.view && (GM.rimSlowActive(G) || G.fx.actionZoom?.length) ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
+    const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
+    const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');

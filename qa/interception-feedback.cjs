@@ -152,6 +152,9 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   const zoom = G.fx.actionZoom?.filter(q => q.kind === 'Steal');
   assert(zoom?.length === 1 && zoom[0].id === d.id);
   assert.deepEqual([zoom[0].x, zoom[0].y, zoom[0].z], [G.ball.x, G.ball.y, G.ball.z], '包括 5V5 翻场，推镜仍对准真实收球点');
+  const speed = Math.hypot(d.vx,d.vy), lead = speed > .8 ? .45/speed : 0;
+  assert(Math.hypot(zoom[0].ax-d.x-d.vx*lead, zoom[0].ay-d.y-d.vy*lead, zoom[0].az-d.z-d.h*.67)<1e-6,
+    '推进锁定收球人上身；5V5 换边后与接球队员同向');
   assert.equal(G.stats[d.id].stl, 1); assert.equal(G.stats[from.id].tov, 1);
   assert.equal(G.fx.possession, undefined); assert.equal(G.banner, null);
   assert.equal(G.fx.flash, 0); assert.equal(G.fx.shake, 0);
