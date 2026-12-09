@@ -397,6 +397,7 @@
     if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p), threats = teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && dist(q, p) < K.t3DblR && cutsOffRim(p, q, f));
     const help = threats.length;
+    if (a.postUnder && help < 2) return false;
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
     const jump = !a.jpB && threats.some((q) => q.action?.type === 'block');
     if (help <= (a.jpN || 0) && !jump) return false;
@@ -2634,6 +2635,95 @@
     return {kind:'backDown',value:leverage?1.14:1.10,plan,o,reason:useBack?'有吨位优势，背身顶深':'防守在后，短步走进站扣点'};
   }
 
+  const POST_MIX_NAMES = { power:'强起', dream:'梦幻脚步', turn:'转身切入', hook:'勾手', fade:'背身后仰', face:'面框进攻' };
+  function postMixRead(p,f) {
+    const h=f.h, foes=teams(1-p.tm).filter(q=>!q.off);
+    const mark=nearest(foes,p), near=mark ? dist(mark,p) : 9;
+    const ad=q=>(q.x-p.x)*h.x+(q.y-p.y)*h.y;
+    const lat=q=>(q.y-p.y)*h.x-(q.x-p.x)*h.y;
+    const bite=!!mark && near<2.3 && mark.z>0.12 && (mark.action?.type==='block'||mark.vz<1);
+    const rim={x:p.x+h.x*Math.max(0.5,f.d-0.8),y:p.y+h.y*Math.max(0.5,f.d-0.8)};
+    const help=laneRoom(p,p,rim,0.22,mark)<0.84 || foes.some(q=>q!==mark&&q.stun<=0.15&&dist(q,p)<1.6&&ad(q)>-0.5);
+    const sides=[-1,1].map(s=>{
+      const x=p.x+h.x*0.80-h.y*s*0.74, y=p.y+h.y*0.80+h.x*s*0.74, foot={x,y};
+      if(Math.abs(x)>7.16||y>13.3)return null;
+      const clear=laneRoom(p,p,foot,0.16,bite?mark:null);
+      return {s,clear,value:clear+(mark ? -Math.sign(lat(mark))*s*0.24 : 0)};
+    }).filter(Boolean).sort((a,b)=>b.value-a.value);
+    return {mark,near,bite,help,side:sides[0],front:mark?ad(mark):-1};
+  }
+  function postMixWeights(p,f,R,power) {
+    const r=p.r, post=r.post||0, hook=r.hook||0.4, fade=r.fade??r.mid, dq=bt(p,'dream');
+    const room=R.side?.clear||0, tight=R.near<1.50;
+    const feet=clamp((0.5*r.spd+0.5*r.acc-0.45)/0.40,0,1);
+    return {
+      power: power?.kind==='backDown' ? 2.0*Math.max(0,(r.sdunk-(r.mid+fade)/2))*r.str : 0,
+      dream: dq>0 && post>=0.79 && r.lay>=0.73 && f.d<3.25 && tight && !R.bite ?
+        (0.70 + 1.85*dq) * post * (0.70+0.65*feet) * (R.mark?.stance ? 1.12 : 1.28) : 0,
+      turn: room>=0.73 && post>=0.74 && f.d>1.60 ? 1.40*post*r.lay : 0,
+      hook: hook>=0.5 && f.d<=Math.min(4.8,GM.K.hkRng0+GM.K.hkRngS*hook) ? 1.95*hook*post*(R.front>0?1.13:0.82) : 0,
+      fade: fade>=0.64 && f.d>=1.8 ? 1.85*fade*fade*(tight?1.14:0.9) : 0,
+      face: r.lay>=0.70 && (R.near>1.35||room>1.07) ? 1.25*r.hnd*r.lay*(R.front>0.3?0.8:1.24) : 0
+    };
+  }
+  function mixPostChoice(p,f,S,power) {
+    const K=GM.K, P=S.postMix;
+    if ((!p.post && !P) || p.r.post<0.72 || f.d<0.60 || f.d>4.15 || !f.inside || p.stam<14 ||
+        (T.clock && G.shotClock<2.6) || (P && (P.done || G.time>P.until))) return null;
+    if (power?.kind==='finish'||power?.kind==='pass') return null; // 已顶开或协防明朗，直接兑现优势。
+    if (power?.kind==='backDown' && p.r.sdunk - (p.r.mid + (p.r.fade ?? p.r.mid))/2 > 0.30) return null;
+    const R=postMixRead(p,f), h=f.h;
+    if (R.help) {
+      if (G.time<=T.nextPass || !A.passRecoveryReady(p)) return null;
+      const takes=teams(p.tm).filter(q=>q!==p&&!q.off&&!q.stun&&!q.action&&scoringOutlet(q))
+        .map(q=>({q,r:passRead(p,q)})).filter(x=>!x.r.risk&&x.r.width>=Math.max(1.6,K.t3JpOpen));
+      const to=takes.sort((a,b)=>look(b.q,0.15)-look(a.q,0.15))[0]?.q;
+      if (to) return {kind:'pass',value:1.39,planned:true,to,pass:dist(p,to)>8?'skip':'chest',reason:'低位吸引协防，分给空位'};
+      return null;
+    }
+    let set=P;
+    if (!set) {
+      const weights=postMixWeights(p,f,R,power), sum=Object.values(weights).reduce((a,b)=>a+b,0);
+      if (sum<=0) return null;
+      let u=A.rnd()*sum, kind;
+      for(const [k,v] of Object.entries(weights)) if(v>0 && (u-=v)<0){kind=k;break;}
+      set=S.postMix={kind,start:G.time,until:G.time+2.25,moved:false,fakes:p.postFakeN||0,side:-Math.sign((R.mark && R.side?.s) || -1),weights};
+    }
+    if (set.kind==='power') return power || null;
+    const s=R.side?.s||set.side;
+    const move=(mx,my,reason)=>({kind:'postMix',value:1.20,set,moved:true,o:{...A.zeroInp(),post:true,a3:true,dx:mx,dy:my},reason});
+    const wait=()=>({kind:'postMix',value:1.06,set,o:{...A.zeroInp(),post:p.post},reason:'低位收脚等下一拍'});
+    const shot=(kind,fakeSide)=>{
+      if (p.cd>0 || p.prev.a1) return wait();
+      const fake=kind==='fake', away=kind==='fade';
+      const o={...A.zeroInp(),post:p.post||kind!=='face',a1:true,postFakeSide:fake?fakeSide:0,mx:away?-h.x:0,my:away?-h.y:0};
+      return {kind:'postMix',value:1.18,set,o,fake,done:!fake,reason:fake?'梦幻脚步 · '+(fakeSide>0?'左晃':'右晃'):'低位选择 · '+POST_MIX_NAMES[kind]};
+    };
+    const lay=kind=>{
+      if (p.cd>0 || p.prev.a2) return wait();
+      const o={...A.zeroInp(),a2:true,post:p.post,postFinish:kind,mx:h.x*0.71-h.y*s*0.71,my:h.y*0.71+h.x*s*0.71};
+      return {kind:'postMix',value:1.46,set,done:true,o,reason:kind==='under'?'守将起跳，空侧上下步':'转开后走空侧上篮'};
+    };
+    const escape=()=>p.r.fade>=0.70&&R.near<1.58?'fade':p.post||p.postMove?'hook':'face';
+    if (set.kind==='dream') {
+      const n=(p.postFakeN||0)-set.fakes;
+      if (R.bite && f.lay && R.side?.clear>=0.84 && f.d<=3.1 && p.r.lay>=0.73) return lay('under');
+      if (n<2 && p.post && R.near<1.65 && !R.bite && (n===0||!T.clock||G.shotClock>=3.65))
+        return shot('fake',n===0?set.side:-set.side);
+      return shot(escape());
+    }
+    if (set.kind==='turn'||set.kind==='face') {
+      if (!set.moved && p.post && p.cd<=0 && !p.prev.a3) {
+        if (set.kind==='face') return move(-h.x,-h.y,'背身转面框，重新看护框');
+        if (R.side?.clear>=0.70) return move(h.x*0.24-h.y*s*0.97,h.y*0.24+h.x*s*0.97,'转身踩向防守空侧');
+      }
+      if (set.moved && f.lay && f.d<=3.45 && (R.bite||R.front<0.25||R.near>1.2) && R.side?.clear>=0.84 && p.r.lay>=0.70)
+        return lay(R.bite&&f.d<=3.1?'under':'face');
+      return shot(escape());
+    }
+    return shot(set.kind);
+  }
+
   function runBallChoice(p, S, win, dt) {
     switch (win.kind) {
       case 'shot': {
@@ -2649,6 +2739,12 @@
       case 'screen':
         startPick(win.s, p, win.d);
         return A.zeroInp();
+      case 'postMix':
+        p.ai.postChain=0;
+        if (win.fake!=null) p.ai.fakeNext=win.fake;
+        if (win.done) win.set.done=true;
+        if (win.moved) win.set.moved=true;
+        return win.o;
       case 'backDown':
         S.powerPost = win.plan;
         if (win.turn) { win.plan.turn = true; win.plan.progress = G.time; }
@@ -2750,7 +2846,9 @@
       const trueShot = ready && !reading ? window : null;
       const drive = !stopped && openDrive(p, f);
       const power = !stopped && !urgent && !pop && (!edge || p.post || f.d <= 2.7) ? powerPostChoice(p,f,S,hm) : null;
-      if (power) add(power);
+      const mix = !stopped && !urgent && !pop && !edge ? mixPostChoice(p,f,S,power) : null;
+      if (mix) add(mix);
+      if (power && !mix) add(power);
       const deep = outside && d > limit;
       const brake = trueShot && (readRange || recv && (S.afterClear || !catchCanJump(p, L, e))) && p.speed > 1.5;
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
@@ -2799,7 +2897,7 @@
           }
           add({kind:'wait', value:0.61, reason:'线外收脚重看防守'});
         }
-        if (power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
+        if (!mix && power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
         const shoulder = !edge && !pop && !recv && shoulderOption(p, f, S);
         if (shoulder) add(shoulder);
         if (!pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 && p.stam > 20 &&
