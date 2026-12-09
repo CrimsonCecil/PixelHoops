@@ -2350,7 +2350,7 @@
     ring(ctx, p.x, p.y, r + 1, r * 0.39 + 1, '#46352c');
     ring(ctx, p.x, p.y, r, r * 0.39, '#ffd67f'); ctx.restore();
   }
-  function alleyHead3(q, hp, netLead, scoreY, b) {
+  function alleyHead3(q, hp, netLead, scoreY, b, focus) {
     const left = q.left - netLead, e = left - q.lead;
     const age = q.tapLeft == null ? Infinity : q.tapLeft - left;
     if (hp.d < 1 || (q.used ? age >= 0.15 : left <= 0)) return false;
@@ -2379,7 +2379,8 @@
     } else {
       const gap = e > q.width ? 2 + r * clampR((e - q.width) / Math.max(0.1, q.span - q.lead - q.width), 0, 1) :
         e < -q.width ? -2 - r * 0.48 * clampR((-e - q.width) / Math.max(0.05, q.lead - q.width), 0, 1) : 2 * e / q.width;
-      rim(r, green ? '#4aef9c' : '#ffd67f'); rim(r + gap, green ? '#c7ffe6' : '#fff0be');
+      rim(r, green ? '#4aef9c' : focus ? '#9feaff' : '#ffd67f');
+      rim(r + gap, green ? '#c7ffe6' : focus ? '#e3faff' : '#fff0be');
       if (green) ring(ctx, x, y, r - 1, r - 1, '#4aef9c');
     }
     ctx.restore(); return true;
@@ -2976,7 +2977,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false) {
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
     const fade = replay && !RP && replay.returnT != null;
@@ -3120,7 +3121,7 @@
     if (G.mode === 't3' && !RP) possRing(G);
     if (!courtside) drawCombos(G);
     for (const p of G.players) if (heads[p.id]) { if (!courtside) drawMeter(p, heads[p.id]); p.headScreen = heads[p.id]; }
-    const headCue = alley?.ring && alley.oopCue.manual && heads[alley.id] && alleyHead3(alley.oopCue, heads[alley.id], oopLead, scoreY, b);
+    const headCue = alley?.ring && alley.oopCue.manual && heads[alley.id] && alleyHead3(alley.oopCue, heads[alley.id], oopLead, scoreY, b, oopFocus);
     if (G.mode === 't3' && !RP && !G.intro && G.vopt?.arrow !== false) for (const p of G.players)
       if (p.ring && !p.off && heads[p.id] && !(p === alley && headCue)) ctlArrow(heads[p.id], G.time);
     if (G.mode === 't3' && !RP && !G.intro && PH.game.K.t3oCall > 0) {

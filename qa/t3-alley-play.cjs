@@ -7,13 +7,14 @@ const dt = 1 / 60;
 const sources = ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'r2k', 'game', 'b5', 'tape', 'team3'].map(name =>
   new vm.Script(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), { filename: name + '.js' }));
 
-function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false, cover = false, team = false } = {}) {
-  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {}, addEventListener() {}, navigator: { getGamepads: () => [] } });
+function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false, cover = false, team = false,
+  localReceiver = false, pad = null } = {}) {
+  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {}, addEventListener() {}, navigator: { getGamepads: () => pad ? [pad] : [] } });
   ctx.window = ctx; sources.forEach(s => s.runInContext(ctx));
   const { game: GM, T3, TAPE } = ctx.PH, { G, t5: A } = GM, H = A.HOOP;
   GM.seed(6 * 7919);
   T3.start({ slots: ['nash', key, 'kat', 'white', 'ad', 'zion'].map((arch, i) => ({ arch, role: cpu && i === 0 ? 'cpu' : 'human' })),
-    local: cpu ? 1 : 0, teamControl: team, target: 99, clock: 0, replay: false });
+    local: cpu || localReceiver ? 1 : 0, teamControl: team, target: 99, clock: 0, replay: false });
   const [h, p, s, a, b, d] = G.players;
   Object.assign(G, { time: 10, phase: 'live', intro: null, off: 0, needClear: false, shotClock: 24, chk: null });
   const put = (pl, x, y, o) => Object.assign(pl, { x: mirror * x, y, vx: 0, vy: 0, vz: 0, z: 0, stun: 0, action: null, speed: 0, hasBall: false,
@@ -57,13 +58,53 @@ function setup({ key = 'carter', mirror = 1, depth = 2.05, run = 0, cpu = false,
   }
   const resolve = () => { for (let i = 0; i < 120 && (G.ball.state === 'shot' || !G.lastShot); i++) step(); return G.lastShot; };
   const stat = (pl, k) => G.stats[pl.id][k] || 0;
-  return { G, H, GM, T3, TAPE, A, h, p, a, step, throwY, receive, resolve, stat };
+  return { PH: ctx.PH, G, H, GM, T3, TAPE, A, h, p, a, step, throwY, receive, resolve, stat };
+}
+
+function measureCuePace(speed, localReceiver) {
+  const f = setup({ localReceiver }), P = f.throwY();
+  f.PH.TUNE.set('l1_fxAlleyCueK', speed);
+  let sim = 0, wall = 0, min = 1, late = false, approach = false;
+  assert(P?.oop.manual);
+  for (let i = 0; i < 90 && f.T3.T.pass === P; i++) {
+    const q = f.p.oopCue, pace = f.GM.alleyPace(true);
+    const offset = q?.left - q?.lead;
+    if (q?.released && Math.abs(offset) <= q.width) { sim += dt; wall += dt / pace; }
+    if (q?.released && offset > q.width && pace < 1) approach = true;
+    if (offset < -q?.width) { assert.equal(pace, 1, 'missed the cue; clock immediately resumes'); late = true; }
+    min = Math.min(min, pace);
+    f.step();
+  }
+  assert(late && sim > 0.10, 'observe both the green interval and return to real time');
+  return { sim, wall, min, approach };
+}
+{
+  const normal = measureCuePace(1, true), slow = measureCuePace(0.5, true), passer = measureCuePace(0.5, false);
+  assert.equal(normal.sim, slow.sim, 'same green frames and physics at fixed dt');
+  assert(Math.abs(slow.wall / normal.wall - 2) < 0.05 && slow.approach && slow.min === 0.5, 'lead in before green, double the real reaction time');
+  assert.equal(passer.min, 1, 'the passer does not trigger local catch slow motion');
+  console.log('PASS 3V3 real green interval: ' + Math.round(normal.wall * 1000) + ' ms → ' + Math.round(slow.wall * 1000) + ' ms at 0.5×.');
+}
+{
+  const pad = { connected:true, index:0, axes:[0,0,0,0], buttons:Array.from({ length:16 }, () => ({ pressed:false, value:0 })) };
+  const f = setup({ localReceiver: true, pad }), P = f.throwY(), I = f.PH.input;
+  for (let i = 0; i < 90 && P.duration - P.t > P.oop.lead; i++) f.step();
+  const q = f.p.oopCue;
+  assert(q?.manual && !q.used && f.GM.alleyPace(true) === 0.5);
+  I.pollPads(q);
+  pad.buttons[2].pressed = true; I.pollPads(q);
+  pad.buttons[2].pressed = false; I.pollPads(q);
+  const tap = I.read3(false, true, q);
+  assert(!tap.k3.X && tap.oopTap === q.id, 'a controller tap can arrive and release between simulation frames');
+  f.step({}, tap);
+  assert(P.oop.used && P.finish.grade === 'green');
+  assert.equal(f.GM.alleyPace(true), 1, 'accepted tap returns the flight to normal speed before catch');
 }
 
 for (const side of [-1, 1]) {
   const f = setup({ mirror: side }), P = f.throwY();
   assert(P?.oop.manual && P.to === f.p);
-  assert.equal(f.GM.alleyPace(), 1, 'the receiver still has the full timing window at normal speed');
+  assert.equal(f.GM.alleyPace(), 1, 'the local passer does not get slow motion before catch');
   const r = f.receive(P, 'hit');
   assert(r.metered && r.airborne?.state === 'pass' && r.airborne.z > 0, 'jump while the ball is flying');
   assert(r.action?.alley && !r.action.inSteps && r.z > 0.45, 'finish the same jump without taking new steps');

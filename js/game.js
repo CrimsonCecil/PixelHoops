@@ -1225,6 +1225,7 @@
     ['fxWinSlow', 'pace', '绝杀球 慢动作时长', 1.8, 0, 4, 0.05, '秒：球落定就结束；0 关闭'],
     ['fxWinSlowK', 'pace', '绝杀球 慢动作速度', 0.2, 0.15, 1, 0.01, '倍速：1 为原速'],
     ['fxAlleySlowK', 'pace', '空接 慢动作速度', 0.75, 0.5, 1, 0.01, '倍速：单机 3V3 接住球到出手之间短暂减速，1 为原速'],
+    ['fxAlleyCueK', 'pace', '3V3 空接合圈子弹时间', 0.5, 0.35, 1, 0.01, '倍速：单机真人接应在合圈前短暂放慢，轻点或合圈结束即恢复；1 为原速'],
     ['celSig3', 'pace', '招牌庆祝 三分触发概率', 0.6, 0, 1, 0.05, '概率：有招牌庆祝的球星投进三分时做招牌动作；2+1、3+1、绝杀必出'],
     ['rpPre', 'pace', '回放 高光前长度', 2.6, 0.5, 8, 0.1, '秒'],
     ['rpPost', 'pace', '回放 高光后长度', 0.9, 0, 4, 0.1, '秒'],
@@ -9167,11 +9168,21 @@
     return b?.state === 'shot' ? b.shot : liveRimDunk(view);
   }
   const rimSlowActive = (view) => rimSlowSource(view)?.rimSlow > 0;
-  // 只拉长接球后的几帧；动作、干扰、球和走钟仍走同一个固定步长。
-  function alleyPace() {
+  // 两段慢放分别服务按圈和接球终结。只调每秒走多少个固定步，球、动作、走钟仍在同一时间轴。
+  function alleyPace(cueOnly = false) {
     const b = G.ball, p = G.players[b.holder], a = p?.action;
-    if (G.mode !== 't3' || G.phase !== 'live' || G.replay || b.state !== 'held' || b.dead ||
-        !p?.hasBall || p.off || !a?.alley?.team3 || a.inSteps || a.done || a.released || rimSlowActive(G)) return 1;
+    if (G.mode !== 't3' || G.phase !== 'live' || G.intro || G.replay || b.dead) return 1;
+    if (b.state === 'pass') {
+      const receiver = G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu' && p.oopCue?.manual);
+      const q = receiver?.oopCue;
+      if (!q?.released || q.used || q.left <= 0 || receiver.stun > 0.25) return 1;
+      const e = q.left - q.lead;
+      if (e < -q.width) return 1;
+      const blend = sm(clamp((q.width + 0.10 - e) / 0.06, 0, 1));
+      return lerp(1, K.fxAlleyCueK, blend);
+    }
+    if (cueOnly || b.state !== 'held' || !p?.hasBall || p.off || !a?.alley?.team3 ||
+        a.inSteps || a.done || a.released || rimSlowActive(G)) return 1;
     const end = a.type === 'dunk' ? a.T * 0.8 : a.ideal;
     const blend = sm(clamp(Math.min(a.t, end - a.t) / 0.045, 0, 1));
     return lerp(1, K.fxAlleySlowK, blend);
@@ -11447,6 +11458,7 @@
     fxWinSlow: ['绝杀 慢动作时长', '越大慢放最多能持续越久，球落定就结束；秒，0 关闭'],
     fxWinSlowK: ['绝杀 慢放速度', '越小近框时放得越慢，命中和打铁同速；倍速，1 为原速'],
     fxAlleySlowK: ['空接 慢放速度', '越小单机 3V3 接住球到出手之间越慢；倍速，1 为原速'],
+    fxAlleyCueK: ['3V3 空接合圈子弹时间', '越小单机手动接应看合圈的时间越多；倍速，1 为原速'],
     celSig3: ['招牌庆祝 三分触发概率', '越大有招牌庆祝的球星（库里晚安、利拉德看表、詹姆斯戴王冠）投进三分越常做招牌动作；概率，2+1、3+1、绝杀必出'],
     rpPre: ['高光回放 事前长度', '越大回放包含高光前的画面越多；秒'],
     rpPost: ['高光回放 事后长度', '越大回放包含高光后的画面越多；秒'],

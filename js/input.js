@@ -208,7 +208,7 @@
     if (B(2)) on('PadX'); if (B(3)) on('PadY'); if (B(4)) on('PadLB'); if (B(5)) on('PadRB');
     if (rx < -0.6) on('PadRLeft'); if (rx > 0.6) on('PadRRight');
   }
-  function pollPads() {
+  function pollPads(oopCue) {
     const cur = {}, nextButtons = {}, now = performance.now();
     let pressed = false;
     pressSlot = -1;
@@ -222,6 +222,8 @@
       const blk = blockedPad[gp.index];
       if (blk) for (const i in blk) if (!gpBtn(gp, +i)) delete blk[i];
       const prev = padPrev[gp.index] || [], buttons = nextButtons[gp.index] = gp.buttons.map((b) => b.pressed);
+      // 子弹时间的两个固定步之间也会绘制；保留这两帧之间短暂的手柄 X。
+      if (slot === 0 && oopCue?.manual && !oopCue.used && oopCue.id != null && !prev[2] && padBtn(gp, 2)) catchId = oopCue.id;
       if (buttons.some((b, i) => b && !prev[i])) { pressed = true; pressSlot = slot; }
       padNav(gp, cur, navPre(slot));
     });
