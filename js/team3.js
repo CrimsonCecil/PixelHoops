@@ -2742,8 +2742,7 @@
       case 'postMix':
         p.ai.postChain=0;
         if (win.fake!=null) p.ai.fakeNext=win.fake;
-        if (win.done) win.set.done=true;
-        if (win.moved) win.set.moved=true;
+        if (win.done || win.moved) win.set.pending = win.moved ? 'move' : 'finish';
         return win.o;
       case 'backDown':
         S.powerPost = win.plan;
@@ -2805,6 +2804,13 @@
     const K = GM.K, a = p.action, d = GM.distHoop(p), age = G.time - T.acquired;
     const L = K.t3oCS > 0 && T.lastPass?.to === p && T.lastPass.at === p.passCatchT ? T.lastPass : null;
     const e = L ? G.time - L.at : Infinity, S = observeBall(p, L);
+    // 碰撞顿帧时 T3 已选好输入但还没推进球员。看到实际动作再消费这一步。
+    const post = S.postMix;
+    if (a && post?.pending) {
+      if (post.pending === 'move' && a.type === 'move') post.moved = true;
+      if (post.pending === 'finish' && shooting(p)) post.done = true;
+      post.pending = null;
+    }
     const pop = L?.pop && !p.post && !S.afterClear && e >= 0 && e <= (L.popRead?.fake ? 1.55 : 0.9) ? L.popRead : null;
     const urgent = lastLook(), stopped = !!p.dribDead, edge = pickEdge(p), P = T.pick;
     const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
