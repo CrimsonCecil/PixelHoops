@@ -21,7 +21,10 @@ async function main() {
   assert(G.tape.frames.every(f => f.s.score && f.s.phase && 'gclock' in f.s && !('parts' in f)));
   const saved = G.tape, len = saved.frames.length;
   G.hlQ = { t: G.time - 1, pid: 0, k: 'fall' }; G.vopt.replay = true; G.phase = 'dead'; G.phaseT = 0.5;
+  G.lastMakeAt = G.time - gm.replayFlow.makeBeat - 0.05; G.banner = null;   // 设置死球时也要走完进球／犯规展示，否则前面的随机一球可能仍挡住回放。
+  G.fx.actionZoom = [{ kind: 'Block', id: 0, x: 0, y: 9, z: 2.5, t: 0.05 }];
   gm.t5.trackReplay(); assert(G.replay, 'real highlight starts');
+  assert.equal(G.fx.actionZoom, null, '精彩回放接管时清掉未播完的现场推镜');
   const before = G.tape.frames.length;
   for (let i = 0; i < 30; i++) gm.tick(1 / 60);
   assert.equal(G.tape.frames.length, before); assert.equal(G.tape, saved);

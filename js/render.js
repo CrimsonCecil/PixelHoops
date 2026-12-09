@@ -6,7 +6,7 @@
   const BW = 1000;
   const HOOP = { x: 0, y: 12.425, z: 3.05 };
   const BOARD_Y = 12.8, BALL_R = 0.135, CAM_OY = 10, SLOW_BARS = 14;
-  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, oy: CAM_OY, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
+  const cam = { x: 0, y: -5.5, z: 6.5, F: 400, ox: 0, oy: CAM_OY, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
   // 镜头参数：zoom 拉近倍数、height 机位高度、dist 与持球人的前后距离、follow 左右跟随
   const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, push: 1, pin: 0.26, plow: 0.3 };
   const CAMV = Object.assign({}, CAM_DEF);
@@ -23,7 +23,7 @@
   function setCam(o) {
     setYaw(0);
     Object.assign(CAMV, o || {});
-    cam.F = 400 * CAMV.zoom; cam.z = CAMV.height;
+    cam.F = 400 * CAMV.zoom; cam.z = CAMV.height; cam.ox = 0;
     setPitch(CAMV.dist + 2.4, 1 - cam.z);
   }
   setCam();
@@ -98,7 +98,7 @@
     const yc = dy * cam.uy + dz * cam.uz;
     const s = cam.F / zc;
     const endOn = (offsetX3 || offsetY3) && PH.game.G.mode === 't3';
-    return { x: W / 2 + dx * s + (endOn ? offsetX3 : 0), y: H / 2 + cam.oy - yc * s + (endOn ? offsetY3 : 0), s: s, d: zc };
+    return { x: W / 2 + cam.ox + dx * s + (endOn ? offsetX3 : 0), y: H / 2 + cam.oy - yc * s + (endOn ? offsetY3 : 0), s: s, d: zc };
   }
   // 3V3 活球时镜头不横转。把脚下的透视方向用两个系数带给联机主机，不需要主机知道客机镜头。
   function passView3(p) {
@@ -290,6 +290,51 @@
       c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake));
     }
   }
+  // 只改本帧焦距和主点，让触点留在原地；所有深度等比放大，传球选人和摇杆方向不变。
+  function actionCamera(G, xy) {
+    const hits = G.fx?.actionZoom, tune = PH.TUNE, spec = PH.CAM_IMPACT;
+    if (!hits?.length || !spec || G.mode === 'demo' || G.replay || G.intro || G.cutin || PH.tapeView?.open || G.hero?.winCue ||
+        (G.phase !== 'live' && G.phase !== 'dead') || PH.game.rimSlowActive(G)) return false;
+    const prefix = G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_';
+    if (!tune.get(prefix + 'camImpactOn') || (prefix === 'l1_' && (G.cz || G.vopt?.close === false || !tune.get('l1_camCloseOn')))) return false;
+    const time = tune.get(prefix + 'camImpactTime'), onScreen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
+    let x = 0, y = 0, sum = 0, peak = 0;
+    const actors = [];
+    for (const q of hits) {
+      const u = q.t / (time * spec.pace[q.kind]);
+      if (!(u > 0 && u < 1)) continue;
+      const t = u < 0.24 ? u / 0.24 : (1 - u) / 0.76;
+      const w = tune.get(prefix + 'camImpact' + q.kind) * 0.01 * t * t * (3 - 2 * t);
+      if (!(w > 0)) continue;
+      const [cx, cy] = xy ? xy(q.x, q.y) : [q.x, q.y];
+      const target = proj(cx, cy, q.z);
+      if (!onScreen(target)) continue;
+      x += target.x * w; y += target.y * w; sum += w; peak = Math.max(peak, w);
+      actors.push(q.id);
+    }
+    if (!sum) return false;
+    x /= sum; y /= sum;
+    const unit = Math.min(W, H);
+    let k = peak;   // 连续事件只用当前最大的放大比例，不相乘。
+    const limit = (away, room) => { if (away > 0) k = Math.min(k, Math.max(0, room) / away); };
+    function keep(px, py, pz, radius, margin, required = false) {
+      const [cx, cy] = xy ? xy(px, py) : [px, py], p = proj(cx, cy, pz);
+      if (!onScreen(p)) { if (required) k = 0; return; }
+      const r = radius * p.s;
+      limit(x - p.x + r, p.x - r - margin); limit(p.x + r - x, W - margin - p.x - r);
+      limit(y - p.y + r, p.y - r - margin); limit(p.y + r - y, H - margin - p.y - r);
+    }
+    const b = G.ball;
+    keep(b.x, b.y, b.z, BALL_R, unit * 0.025, !b.dead);
+    for (const p of G.players) if (!p.off && (p.ring || actors.includes(p.id))) {
+      keep(p.x, p.y, p.z, 0, unit * 0.01); keep(p.x, p.y, p.z + p.h, 0.1, unit * 0.01);
+    }
+    if (!(k > 0)) return false;
+    cam.ox += (W / 2 + cam.ox + offsetX3 - x) * k;
+    cam.oy += (H / 2 + cam.oy + offsetY3 - y) * k;
+    cam.F *= 1 + k;
+    return true;
+  }
 
   const floorLight = new Float64Array(12);
   function onArc(ds, y, r, lw, ld) {
@@ -299,7 +344,7 @@
   function drawFloor() {
     // 地板只由机位和配色决定；机位完全一样时直接复用上一次的像素。
     const mir = PH.game?.G?.mode === 't5';
-    const view = [cam.x, cam.y, cam.z, cam.F, cam.oy, cam.fy, cam.fz, cam.uy, cam.uz, cam.ca, cam.sa, offsetX3, offsetY3, mir];
+    const view = [cam.x, cam.y, cam.z, cam.F, cam.ox, cam.oy, cam.fy, cam.fz, cam.uy, cam.uz, cam.ca, cam.sa, offsetX3, offsetY3, mir];
     if (floorView && view.every((v, i) => v === floorView[i])) return floorFirst;
     floorView = view;
     fbuf.fill(0);
@@ -317,7 +362,7 @@
     for (let sy = 0; sy < H; sy++) {
       const wf = rowY[sy], wc = mir && wf < 0 && wf > -1e8 ? -wf : wf;
       if (wf > 1e8 || (!yawed && wc > 17.4)) continue;
-      const inv = 1 / rowS[sy], f = wf - cam.y, l0 = (0.5 - W / 2 - offsetX3) * inv;
+      const inv = 1 / rowS[sy], f = wf - cam.y, l0 = (0.5 - W / 2 - cam.ox - offsetX3) * inv;
       // 侧机位：屏幕正中那一列碰到底线外墙的行以下，墙外画成暗色挡板，以上留给看台背景
       if (yawed ? cam.y + f * ca - (l0 + W / 2 * inv) * sa <= 17.4 : true) { if (sy < firstRow) firstRow = sy; }
       const prev = sy > 0 && rowY[sy - 1] < 1e8 ? (mir && rowY[sy - 1] < 0 ? -rowY[sy - 1] : rowY[sy - 1]) : wc + inv * 3;
@@ -2983,7 +3028,7 @@
     const fade = replay && !RP && replay.returnT != null;
     if (fade && rpOf !== replay) { rpOf = replay; rpctx.setTransform(1, 0, 0, 1, 0, 0); rpctx.clearRect(0, 0, W, H); rpctx.drawImage(cv, 0, 0); }
     const b = G.ball, F = G.fx;
-    offsetX3 = offsetY3 = 0; cam.oy = CAM_OY; setYaw(0);
+    offsetX3 = offsetY3 = cam.ox = 0; cam.oy = CAM_OY; setYaw(0);
     if (G.mode === 't3' && !frameDemo) {
       intro1 = null; camera3(G, dt);
       const f3 = !RP && G.intro && G.intro.foc;
@@ -3015,6 +3060,7 @@
       if (rimFrameY < 0.5) rimFrameY = 0;
     }
     cam.oy += Math.round(rimFrameY);
+    if (!courtside && !replay && !oopFocus) actionCamera(G);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     courtShake(ctx, F, G.time, proj);
@@ -3163,6 +3209,7 @@
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
+  PH.render.actionCamera = actionCamera;
   PH.render.playerPreview = function (target, arch, side) {
     const key = arch.key + ':' + side;
     if (!previewCache.has(key)) {

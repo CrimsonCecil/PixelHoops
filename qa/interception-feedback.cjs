@@ -77,6 +77,7 @@ function networkPerspectives(host, room, hostTeam, stealing, by, compact) {
     ordered.forEach(client.receive);
     const expected = local < 0 ? { col: '#5ee0ff', sound: 'steal' } : local === stealing ? { col: '#7dff8a', sound: 'interceptGood' } : { col: '#ff6b5e', sound: 'interceptBad' };
     const F = guest.G.fx;
+    assert.equal(F.actionZoom?.filter(q => q.kind === 'Steal' && q.id === by).length, 1, '客机获得同一处确权触点');
     assert.deepEqual(guest.sounds.filter(s => contactSounds.includes(s)), [expected.sound]);
     assert.equal(F.possession, undefined); assert.equal(F.flash, 0); assert.equal(F.shake, 0);
     const contacts = F.parts.filter(q => q.interceptTeam === stealing);
@@ -86,6 +87,7 @@ function networkPerspectives(host, room, hostTeam, stealing, by, compact) {
     assert.equal(guest.G.players.find(p => p.ring)?.tm ?? -1, local);
     guest.sounds.length = 0;
     refresh.forEach(client.receive);
+    assert.equal(guest.G.fx.actionZoom?.length, 1, '重复快照不会叠加推镜');
     assert(guest.G.fx.parts.filter(q => q.interceptTeam === stealing && !q.interceptWhite).every(q => q.col === expected.col));
     assert.equal(guest.sounds.length, 0, 'State refresh must not replay the cue');
   }
@@ -138,6 +140,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
     api.qaPass(0.010001);
   }
   if (result !== 'int') {
+    assert(!G.fx.actionZoom?.length, '漏接和只拨出去的传球不推镜');
     assert.equal(G.fx.possession, undefined);
     assert(!G.fx.parts.some(q => q.interceptTeam != null));
     assert(!sounds.some(s => s.startsWith('intercept')));
@@ -146,6 +149,9 @@ function interception(mode, local, stealing, result = 'int', network = '') {
     return;
   }
   assert.equal(G.ball.holder, d.id); assert.equal(G.off, stealing);
+  const zoom = G.fx.actionZoom?.filter(q => q.kind === 'Steal');
+  assert(zoom?.length === 1 && zoom[0].id === d.id);
+  assert.deepEqual([zoom[0].x, zoom[0].y, zoom[0].z], [G.ball.x, G.ball.y, G.ball.z], '包括 5V5 翻场，推镜仍对准真实收球点');
   assert.equal(G.stats[d.id].stl, 1); assert.equal(G.stats[from.id].tov, 1);
   assert.equal(G.fx.possession, undefined); assert.equal(G.banner, null);
   assert.equal(G.fx.flash, 0); assert.equal(G.fx.shake, 0);

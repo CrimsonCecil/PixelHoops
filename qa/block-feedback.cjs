@@ -85,6 +85,11 @@ function feedback(result, fall = false) {
   assert(G.floats.some(f => f.text === name && f.pid === df.id), 'named float survives simple feedback filtering');
   assert(!floats.some(f => f.text === '被阻挡'), 'no generic 被阻挡 float');
   assert.equal(sounds.filter(s => s === 'bigblock').length, 1, 'bigblock plays exactly once');
+  if (!ref) {
+    const zoom = (G.fx.actionZoom || []).filter(q => q.kind === 'Block');
+    assert.equal(zoom.length, G.stats[df.id].blk, '实际盖帽才放大，仅靠近干扰不触发');
+    if (zoom.length) assert.equal(zoom[0].id, df.id);
+  }
   assert(G.fx.rings.length > 0, 'block impact ring appears');
   assert(G.fx.parts.length > 0, 'block particles appear');
   if (chase) {
