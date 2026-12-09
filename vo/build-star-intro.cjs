@@ -33,7 +33,7 @@ async function main() {
   const s = 'intro/stars-' + hash + '.mp3', catalog = JSON.stringify({ s, frames, clips }) + '\n';
   const bin = path.join(__dirname, s), json = path.join(__dirname, 'intro/catalog.json');
   if (process.argv.includes('--check')) {
-    assert.equal(fs.readFileSync(json, 'utf8'), catalog);
+    assert.equal(fs.readFileSync(json, 'utf8').replace(/\r\n/g, '\n'), catalog);
     assert(fs.readFileSync(bin).equals(pack), 'opening pack must match the original MP3 frames');
   } else {
     fs.mkdirSync(path.dirname(bin), { recursive: true });
