@@ -4,13 +4,6 @@
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
   const bootQuery = new URLSearchParams(location.search);
-  const BOOT_VOICE_WAIT = 1400;
-  // 通用语音与字体并行。慢网或语音服务器失败时，菜单仍按时打开。
-  const bootVoice = bootQuery.has('replay') ? Promise.resolve() : new Promise(resolve => {
-    const timer = setTimeout(resolve, BOOT_VOICE_WAIT);
-    const done = () => { clearTimeout(timer); resolve(); };
-    PH.audio.warmBaseVoices().then(done, done);
-  });
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
@@ -1652,7 +1645,7 @@
     return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); });
   }
   function fsAuto() {
-    if (!FS.on || FS.done || !fsReq) return;
+    if (stage.inert || !FS.on || FS.done || !fsReq) return;
     FS.done = true;
     try { fsEnter().catch(fsFail); } catch (e) { fsFail(); }
   }
@@ -3390,7 +3383,7 @@
     A.scene(sc); A.intensity(hot);
   }
   // 浏览器要求用户操作后才能出声：第一次点击 / 按键时启动音乐（主菜单就有音乐）
-  const musKick = () => { if (PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
+  const musKick = () => { if (!stage.inert && PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
   window.addEventListener('pointerdown', musKick, true); window.addEventListener('keydown', musKick, true);
   window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') musKick(); }, true);
   let lastWipeCover = 0, lastWipeTitle = replayTitle;
@@ -3660,8 +3653,32 @@
     else if (bootQuery.has('menu')) PH.frontend.openLocal(bootQuery.get('menu'));
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
-  Promise.allSettled([fontReady, bootVoice]).then(() => {
+  function openBootMenu() {
     stage.inert = false;
     try { boot(); } finally { $('boot-loading').remove(); }
-  });
+  }
+  async function prepareBootVoices() {
+    const status = $('boot-status'), progress = $('boot-progress'), amount = $('boot-amount'), retry = $('boot-retry');
+    retry.hidden = true; progress.hidden = false; progress.removeAttribute('value');
+    amount.textContent = ''; status.textContent = '正在下载球星开场语音…';
+    const ready = await PH.audio.warmBaseVoices((bytes, total) => {
+      const n = Math.min(100, Math.floor(bytes * 100 / total));
+      progress.value = n; amount.textContent = n + '%';
+      const message = n === 100 ? '开场语音已下载，正在准备通用语音…' : '正在下载球星开场语音…';
+      if (status.textContent !== message) status.textContent = message;
+    }).catch(() => false);
+    if (!ready) {
+      progress.hidden = true; amount.textContent = ''; status.textContent = '语音下载没完成，请重试。';
+      retry.hidden = false; retry.focus({ preventScroll: true });
+      return;
+    }
+    status.textContent = '正在载入球场…';
+    await fontReady.catch(() => {});
+    openBootMenu();
+  }
+  if (bootQuery.has('replay')) fontReady.then(openBootMenu, openBootMenu);
+  else {
+    $('boot-retry').addEventListener('click', prepareBootVoices);
+    prepareBootVoices();
+  }
 })();
