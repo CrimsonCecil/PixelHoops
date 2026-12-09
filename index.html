@@ -75,7 +75,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     <div class="tfoot"><button id="tr-reset-pos" data-testid="tr-reset-pos">重置站位 (R)</button><button id="tr-tune" data-testid="tr-tune">调参台</button><button id="tr-exit">返回菜单</button></div>
   </div>
   <div id="tune" class="hidden" data-testid="tune-panel">
-    <div class="thead"><b>调参台</b><span id="tn-st" class="tn-st" data-testid="tn-status"></span><button id="tn-close" data-testid="tn-close">关闭</button></div>
+    <div class="thead"><b>调参台</b><span id="tn-st" class="tn-st" data-testid="tn-status"></span><button id="tn-retry" class="hidden" data-testid="tn-retry">重新连接</button><button id="tn-close" data-testid="tn-close">关闭</button></div>
     <div class="tn-prof"><select id="tn-sel" data-testid="tn-sel" aria-label="配置"></select><button id="tn-def" data-testid="tn-def">☆ 设为默认</button></div>
     <div class="tn-acts"><button id="tn-save" data-testid="tn-save">保存</button><button id="tn-saveas" data-testid="tn-saveas">另存为</button><button id="tn-ren" data-testid="tn-rename">重命名</button><button id="tn-del" data-testid="tn-del">删除</button></div>
     <div id="tn-upd" class="tn-upd" data-testid="tn-updated"></div>
@@ -383,7 +383,8 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
  'career-data', 'playercareer', 'playerdetail', 'main'].forEach(function (name) {
   const version = window.__V__ + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
-    (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '');
+    (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +
+    (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
 </script>
