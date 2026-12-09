@@ -4,7 +4,7 @@
 //  - GET /api/turn -> short-lived coturn credentials
 //  - optional static hosting of the front-end (STATIC_DIR), so the whole site can leave Cloudflare later
 import http from 'node:http';
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/src/index.js';
@@ -51,6 +51,19 @@ async function readBody(req) {
   return Buffer.concat(chunks);
 }
 
+async function readVoiceRange(file, from, length) {
+  const fd = await open(file, 'r');
+  try {
+    const buf = Buffer.alloc(length);
+    for (let at = 0; at < length;) {
+      const { bytesRead } = await fd.read(buf, at, length - at, from + at);
+      if (!bytesRead) throw new Error('short voice read');
+      at += bytesRead;
+    }
+    return buf;
+  } finally { await fd.close(); }
+}
+
 async function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname); } catch { res.writeHead(400).end(); return true; }
@@ -71,6 +84,21 @@ async function serveStatic(req, res, pathname) {
   };
   if (req.headers['if-modified-since'] && Date.parse(req.headers['if-modified-since']) >= Math.floor(st.mtimeMs / 1000) * 1000) {
     res.writeHead(304, headers).end(); return true;
+  }
+  // 入场只取录音包里的短句：只对语音 MP3 支持单一字节区间，其它静态资源照常返回。
+  if (relPath.startsWith('vo/') && headers['Content-Type'] === 'audio/mpeg') {
+    headers['Accept-Ranges'] = 'bytes';
+    const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
+    if (range && (!req.headers['if-range'] || req.headers['if-range'] === lm)) {
+      const from = Number(range[1]), requested = Number(range[2]), to = Math.min(requested, st.size - 1);
+      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(requested) || from > to) {
+        res.writeHead(416, { ...headers, 'Content-Range': 'bytes */' + st.size, 'Content-Length': 0 }).end();
+        return true;
+      }
+      const len = to - from + 1, part = req.method === 'HEAD' ? undefined : await readVoiceRange(file, from, len);
+      res.writeHead(206, { ...headers, 'Content-Range': 'bytes ' + from + '-' + to + '/' + st.size, 'Content-Length': len }).end(part);
+      return true;
+    }
   }
   let body = await readFile(file);
   if (config.selfApi && relPath === 'index.html') {
