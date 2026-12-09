@@ -4,10 +4,11 @@
 (function () {
   const PH = (window.PH = window.PH || {});
   const OFF = { id: 'official', name: '官方默认', data: {} };
-  const S = { profiles: [], def: 'official', cur: 'official', online: false, ready: false, busy: false, status: 'idle', err: '', savedAt: 0, op: '' };
+  const S = { profiles: [], def: 'official', cur: 'official', online: false, ready: false, loading: false, busy: false, status: 'idle', err: '', savedAt: 0, op: '' };
   const subs = [];
   const emit = () => { for (const f of subs.slice()) { try { f(S); } catch (e) { console.error('CS.on', e); } } };
   const TU = () => PH.TUNE;
+  let readPromise = null, autoDefault = true;
 
   function api(path) {
     let b = window.__API_BASE__ || '';
@@ -22,11 +23,19 @@
     const to = ac ? setTimeout(() => ac.abort(), ms || 8000) : 0;
     try {
       let r;
-      try { r = await fetch(api(path), { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: ac ? ac.signal : undefined, cache: 'no-store' }); }
-      catch (e) { throw new Error(e && e.name === 'AbortError' ? '网络超时' : '网络错误'); }
-      const j = await r.json().catch(() => null);
+      try { r = await fetch(api(path), { method: method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined, signal: ac ? ac.signal : undefined, cache: 'no-store', priority: method === 'GET' && path === '/api/profiles' ? 'high' : 'auto' }); }
+      catch (e) { throw new Error(ac?.signal.aborted || e?.name === 'AbortError' ? '网络超时' : '网络错误'); }
+      let j;
+      try { j = await r.json(); }
+      catch (e) {
+        // 响应头可能已收到，正文仍会超时或断开。
+        if (ac?.signal.aborted || e?.name === 'AbortError') throw new Error('网络超时，未收完整响应');
+        if (e?.name !== 'SyntaxError') throw new Error('连接中断，未收完整响应');
+      }
       if (!r.ok) throw new Error(j && j.msg ? String(j.msg) : 'HTTP ' + r.status + (j && j.error ? ' ' + j.error : ''));   // 503 frozen：发版期间冻结写入，显示服务器给的提示
-      if (!j || typeof j !== 'object') throw new Error('服务器返回的不是 JSON');
+      if (!j || typeof j !== 'object' || Array.isArray(j)) {
+        throw new Error((r.headers.get('Content-Type')?.includes('text/html') ? '配置接口返回了网页' : '配置响应格式不正确') + '（HTTP ' + r.status + '）');
+      }
       return j;
     } finally { if (to) clearTimeout(to); }
   }
@@ -41,6 +50,7 @@
 
   // 切换到某一份：TUNE 先全部重置再套用覆盖项
   function select(id) {
+    autoDefault = false;
     const p = byId(id) || OFF; S.cur = p.id;
     if (TU()) TU().load(p.data || {}, { id: p.id, name: p.name });
     emit(); return p;
@@ -57,6 +67,43 @@
     if (!T) return false;
     return keys ? Object.keys(changes(p, keys)).length > 0 : !sameData(T.over(), T.split ? T.split(p.data || {}) : p.data);
   }
+  // 晚到的默认档等回主菜单再应用；调参草稿和手动选档保持原样。
+  function applyDefault() {
+    if (!autoDefault || !S.online || CS.canApplyDefault?.() === false) return false;
+    autoDefault = false;
+    if (S.cur !== OFF.id || S.def === OFF.id || dirty()) return false;
+    select(S.def);
+    return true;
+  }
+  async function getProfiles(ms) {
+    const j = await req('GET', '/api/profiles', null, ms);
+    if (!Array.isArray(j.profiles)) throw new Error('服务器没有返回配置列表');
+    return j;
+  }
+  function readProfiles(retry) {
+    if (readPromise) return readPromise;
+    if (S.busy) return Promise.resolve(false);
+    S.loading = true; S.err = ''; S.op = 'load';
+    readPromise = (async () => {
+      try {
+        let j;
+        if (retry) {
+          try { j = await getProfiles(2500); }
+          catch (e) { await new Promise(resolve => setTimeout(resolve, 750)); }
+        }
+        take(j || await getProfiles());
+        S.status = 'idle';
+      } catch (e) {
+        S.online = false; S.status = 'offline'; S.err = String(e && e.message || e);
+      } finally {
+        S.ready = true; S.loading = false; readPromise = null;
+      }
+      if (!applyDefault()) emit();
+      return S.online;
+    })();
+    emit();
+    return readPromise;
+  }
   // 按模式保存时只合并改过的键。先展开旧档的回放继承；1V1 改值不能在下次读档时传给 3V3。
   function mergeChanges(data, edits) {
     const T = TU(), next = { ...T.split(data || {}), ...edits };
@@ -68,7 +115,7 @@
     return next;
   }
 
-  // op：'save' / 'saveas' / 'rename' / 'del' / 'def' / 'load'，出错时显示是哪一步失败
+  // op：'save' / 'saveas' / 'rename' / 'del' / 'def'，出错时显示是哪一步失败
   async function run(fn, okMsg, op) {
     S.busy = true; S.status = 'saving'; S.err = ''; S.op = op || ''; emit();
     try { const j = await fn(); take(j); S.status = okMsg || 'saved'; if (S.status === 'saved') S.savedAt = Date.now(); return true; }
@@ -93,7 +140,8 @@
     on(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
     list() { return [OFF].concat(S.profiles); },
     cur() { return byId(S.cur) || OFF; },
-    async refresh() { return run(() => req('GET', '/api/profiles'), 'idle', 'load'); },
+    applyDefault,
+    refresh() { return readProfiles(false); },
     // 历史版本：服务器最近 200 条写入记录里属于当前这份的保存（新的在前）
     async history() {
       const j = await req('GET', '/api/history');
@@ -173,10 +221,6 @@
   // 有未保存改动（或正在保存）时刷新 / 关闭页面先弹浏览器确认框
   window.addEventListener('beforeunload', (e) => { if (S.busy || dirty()) { e.preventDefault(); e.returnValue = ''; return ''; } });
 
-  // 启动：立即并行请求，最多等 2.5 秒；拿到后套用默认那份。失败或超时用官方默认，菜单不等
-  const t0 = Date.now();
-  CS.boot = req('GET', '/api/profiles', null, 2500).then((j) => {
-    take(j); S.ready = true;
-    if (Date.now() - t0 <= 2600 && S.cur === 'official' && !(TU() && TU().nOver && TU().nOver())) select(S.def); else emit();
-  }).catch((e) => { S.ready = true; S.online = false; S.status = 'offline'; S.err = String(e && e.message || e); emit(); });
+  // 后台读取，失败后补一次只读请求；菜单和开赛不等。
+  CS.boot = readProfiles(true);
 })();

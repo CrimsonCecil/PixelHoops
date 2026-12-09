@@ -290,13 +290,15 @@
       c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake));
     }
   }
-  // 只改本帧焦距和主点，让触点留在原地；所有深度等比放大，传球选人和摇杆方向不变。
-  function actionCamera(G, xy) {
+  // xy 把比赛坐标转到当前转播或 2K 机位的坐标；叠加只对本次绘制有效，不写基础跟随器。
+  function actionCamera(G, xy, hud, visualLead = 0) {
     const hits = G.fx?.actionZoom, tune = PH.TUNE, spec = PH.CAM_IMPACT;
     if (!hits?.length || !spec || G.mode === 'demo' || G.replay || G.intro || G.cutin || PH.tapeView?.open || G.hero?.winCue ||
         (G.phase !== 'live' && G.phase !== 'dead') || PH.game.rimSlowActive(G)) return false;
     const prefix = G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_';
     if (!tune.get(prefix + 'camImpactOn') || (prefix === 'l1_' && (G.cz || G.vopt?.close === false || !tune.get('l1_camCloseOn')))) return false;
+    if (tune.get(prefix + 'camDollyOn')) return actionDolly(G, hits, prefix, xy, hud, visualLead);
+    // 触点缩放仅改焦距与主点；不与机位推进叠加。
     const time = tune.get(prefix + 'camImpactTime'), onScreen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
     let x = 0, y = 0, sum = 0, peak = 0;
     const actors = [];
@@ -334,6 +336,79 @@
     cam.oy += (H / 2 + cam.oy + offsetY3 - y) * k;
     cam.F *= 1 + k;
     return true;
+  }
+
+  function actionDolly(G, hits, prefix, xy, hud, visualLead) {
+    const T = PH.TUNE, spec = PH.CAM_IMPACT, pace = Math.max(0.5, Math.min(spec.maxDollyPace, T.get(prefix + 'camDollyPace')));
+    const bx = cam.x, by = cam.y, bz = cam.z, unit = Math.min(W,H), actors = [], hoops = new Set();
+    const screen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
+    const ease = u => { u = Math.max(0, Math.min(1,u)); return u * u * (3 - 2 * u); };
+    const nearTop = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y < 0 && p.y >= -H*.18;
+    let dx = 0, dy = 0, dz = 0, sum = 0, max = 0, lifting = false;
+    for (const q of hits) {
+      const s = spec.dolly[q.kind], meters = T.get(prefix + 'camDolly' + q.kind);
+      if (!s || !(meters > 0)) continue;
+      // 一传快攻后从当前行程平滑退回，不追出球。老录像/旧主机没有上身焦点时沿用接球点。
+      const age = q.t + visualLead, t = Math.min(age, q.releaseAt ?? age) / pace;
+      const up = t < s.push ? ease(t / s.push) : 1 - ease((t - s.push - s.hold) / s.back);
+      const w = up * (q.releaseAt == null ? 1 : 1 - ease((age - q.releaseAt) / 0.12));
+      if (!(w > 0)) continue;
+      const x = q.ax ?? q.x, y = q.ay ?? q.y, z = q.az ?? q.z, [cx,cy] = xy ? xy(x,y) : [x,y];
+      const target = proj(cx,cy,z), soloRim = prefix === 'l1_' && q.kind !== 'Steal';
+      const above = hud && target.x >= hud.x0 && target.x <= hud.x1 ? hud.y1 : 0;
+      const frameHigh = soloRim || (prefix === 't3_' && q.kind !== 'Steal' && above > 0);
+      if (!screen(target) && !(frameHigh && nearTop(target))) continue;
+      let ex = cx - bx, ey = cy - by, ez = z - bz;
+      const len = Math.hypot(ex,ey,ez), rail = Math.min(meters, len*s.near), d = w*rail;
+      if (frameHigh) {
+        // 近身单挑或触点贴着比分条时，让同一段推轨稍微升高，给手和球留白；不动焦距和俯角。
+        const gap = Math.max(0, above + unit*(soloRim ? .085 : .045) + BALL_R*target.s - target.y);
+        if (gap > 0) {
+          const lift = Math.min(len*.8, gap/target.s*(len/rail-1));
+          ex += cam.sa*cam.uy*lift; ey += cam.ca*cam.uy*lift; ez += cam.uz*lift; lifting = true;
+        }
+      }
+      const weight = d / Math.hypot(ex,ey,ez);
+      // 同时触发时方向平滑混合，位移最多取一份最大行程。
+      dx += ex*weight; dy += ey*weight; dz += ez*weight; sum += d; max = Math.max(max,d);
+      actors.push(q.id);
+      if (q.kind !== 'Steal' && Math.abs(Math.abs(q.y) - HOOP.y) < 4) hoops.add(q.y < 0 ? -HOOP.y : HOOP.y);
+    }
+    if (!sum) return false;
+    const scale = max / sum; dx *= scale; dy *= scale; dz *= scale;
+    const guards = [], b = G.ball;
+    function keep(x,y,z,r,pad,required) {
+      const [cx,cy] = xy ? xy(x,y) : [x,y], p = proj(cx,cy,z);
+      if (!screen(p) && !(lifting && nearTop(p))) return !required;
+      const rad = r*p.s, underHud = hud && p.x+rad >= hud.x0 && p.x-rad <= hud.x1;
+      guards.push({cx,cy,z,r, left:Math.min(pad,p.x-rad), right:Math.min(pad,W-p.x-rad),
+        top:Math.min(pad,p.y-rad), bottom:Math.min(pad,H-p.y-rad),
+        hudTop:hud && (underHud ? Math.min(hud.y1+3,p.y-rad) : hud.y1+3)});
+      return true;
+    }
+    if (!keep(b.x,b.y,b.z,BALL_R,unit*.04,!b.dead)) return false;
+    for (const p of G.players) if (!p.off && (p.ring || actors.includes(p.id))) {
+      keep(p.x,p.y,p.z,0,3); keep(p.x,p.y,p.z+p.h,.1,4);
+      if (hits.some(q => q.kind === 'Steal' && q.id === p.id) && b.state === 'held' && b.holder === p.id) {
+        const v = Math.hypot(p.vx,p.vy);
+        if (v > 1) keep(p.x+1.4*p.vx/v,p.y+1.4*p.vy/v,p.z+p.h*.55,0,8);
+      }
+    }
+    for (const hy of hoops) keep(HOOP.x,hy,HOOP.z,.23,2);
+    function place(k) { cam.x = bx + dx*k; cam.y = by + dy*k; cam.z = bz + dz*k; }
+    function fits(k) {
+      place(k);
+      return cam.z >= Math.min(1,bz) && guards.every(g => {
+        const p = proj(g.cx,g.cy,g.z), r = g.r*p.s, e = .001;
+        return p.d > 1 && p.x-r >= g.left-e && W-p.x-r >= g.right-e && p.y-r >= g.top-e && H-p.y-r >= g.bottom-e &&
+          (!hud || p.x+r < hud.x0 || p.x-r > hud.x1 || p.y-r >= g.hudTop-e);
+      });
+    }
+    if (fits(1)) return true;
+    let lo = 0, hi = 1;
+    for (let i=0; i<12; i++) { const mid = (lo+hi)/2; if (fits(mid)) lo=mid; else hi=mid; }
+    place(lo);
+    return lo > 0;
   }
 
   const floorLight = new Float64Array(12);
@@ -3034,7 +3109,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0) {
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
     const fade = replay && !RP && replay.returnT != null;
@@ -3053,8 +3128,6 @@
     }
     if (RP && RP.rc) replayLow(G, replay, RP.rc, dt);
     const courtside = !!frameDemo;
-    passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
-      ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
     const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
@@ -3072,7 +3145,9 @@
       if (rimFrameY < 0.5) rimFrameY = 0;
     }
     cam.oy += Math.round(rimFrameY);
-    if (!courtside && !replay && !oopFocus) actionCamera(G);
+    if (!courtside && !replay && !oopFocus) actionCamera(G, null, impactHud, impactLead);
+    passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
+      ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     courtShake(ctx, F, G.time, proj);

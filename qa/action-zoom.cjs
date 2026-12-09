@@ -38,7 +38,7 @@ function camera(hits) {
   return {scale,active};
 }
 for(const [mode,prefix] of [['cpu','l1_'],['t3','t3_'],['t5','t5_']]) {
-  G.mode=mode; T.set(prefix+'camImpactOn',1);T.set(prefix+'camImpactTime',0.4);
+  G.mode=mode; T.set(prefix+'camImpactOn',1);T.set(prefix+'camDollyOn',0);T.set(prefix+'camImpactTime',0.4);
   for(const [kind,pct] of [['Dunk',10],['Block',14],['Steal',8]]) {
     const key=prefix+'camImpact'+kind, duration=0.4*PH.CAM_IMPACT.pace[kind], q={...anchor,kind,t:0};
     assert.equal(T.meta(key).home,'cam'); assert.equal(T.meta(key).v,pct,key+' 注册默认值');

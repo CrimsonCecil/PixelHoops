@@ -3,7 +3,6 @@
   const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render, CFG = GM.CFG, TR = G.train, PD = PH.playerDetail;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
-  const bootQuery = new URLSearchParams(location.search);
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
@@ -59,6 +58,7 @@
   const aiTk = {};
   GM.isOnline = () => room.active;
   let scale = 2, paused = false, manual = false, screen = 'menu', last = 0, acc = 0, fps = 60, debug = /[?&]debug/.test(location.search);
+  if (PH.CS) PH.CS.canApplyDefault = () => screen === 'menu';
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouch) document.getElementById('stage').classList.add('touch');
   const DT = 1 / 60;
@@ -444,32 +444,6 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
-  let voSelectTimer = 0, voSelection = null;
-  // 只预热已放进阵容的人。短暂合并连续换人和房间同步，不从球员列表整库下载。
-  function queueRosterVoices(keys, mode, view = 'select') {
-    const roster = [...new Set(keys.filter(k => Object.hasOwn(GM.ARCH, k)))];
-    const lead = side => side.filter(k => Object.hasOwn(GM.ARCH, k))
-      .reduce((a, k) => !a || GM.ARCH[k].ovr > GM.ARCH[a].ovr ? k : a, null);
-    const leads = opts.intro === 'off' ? [] : mode === 't3' ? [lead(keys.slice(0, 3)), lead(keys.slice(3))].filter(Boolean) :
-      mode === 'duel' ? roster : [];
-    const id = [view, mode, roster.join(','), leads.join(',')].join('|');
-    if (voSelectTimer && voSelection?.id === id) return;
-    clearTimeout(voSelectTimer);
-    const req = voSelection = { id };
-    if (!roster.length) { voSelectTimer = 0; return; }
-    const valid = () => screen === 'menu' && $('menu').dataset.view === view && voSelection === req;
-    voSelectTimer = setTimeout(() => {
-      voSelectTimer = 0;
-      if (valid()) PH.audio.warmRosterVoices(roster, leads, mode, valid);
-    }, 160);
-  }
-  function warmMenuRoster() {
-    if (screen !== 'menu' || $('menu').dataset.view !== 'select') return;
-    if (opts.mode === 't3') queueRosterVoices(lobby3.map(s => s.arch), 't3');
-    else if (opts.mode === 't5') queueRosterVoices(T5.lineup(opts.home).start.concat(T5.lineup(opts.away).start), 't5');
-    else if (opts.mode === 'train') queueRosterVoices(practicePicks(), 'train');
-    else queueRosterVoices([opts.arch0, opts.arch1], 'duel');
-  }
   // 首组语音先请求并解码；后两组同时在后台下载，不挡入场，也不等首组下载完才起步。
   function voWarm() {
     const players = G.players, keys = players.map((p) => p.arch.key), I = G.intro;
@@ -965,7 +939,7 @@
       side.textContent = team3Name(tm) + ' ⇄';
       side.setAttribute('aria-label', '我方' + team3Name(tm) + '，切换至' + team3Name(1 - tm));
     }
-    queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); warmMenuRoster(); });
+    queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
       const k = seg.getAttribute('data-opt');
       seg.querySelectorAll('button').forEach((b) => {
@@ -1035,6 +1009,7 @@
     tuneClose(); kingPark();
     rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
+    PH.CS?.applyDefault?.();
     show('menu', true); show('king', false); $('king-fx').innerHTML = ''; show('qvol', false); show('picker', false); show('cutin', false); show('hud', false); show('pause', false); show('over', false); show('help', false); show('touch', false); show('banner', false); show('train', false); show('shotcard', false); stage.classList.remove('panel');
     if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
     PH.frontend.reset(); startDemo(); camShift();
@@ -1581,7 +1556,7 @@
   $('btn-sound').addEventListener('click', () => setView('sound'));
   $('btn-disp').addEventListener('click', () => setView('disp'));
   for (const b of document.querySelectorAll('#pause [data-back]')) b.addEventListener('click', () => setView('main'));
-  $('btn-sfx').addEventListener('click', () => { PH.audio.setSfx(!PH.audio.sfxOn); setLabels(); warmMenuRoster(); });
+  $('btn-sfx').addEventListener('click', () => { PH.audio.setSfx(!PH.audio.sfxOn); setLabels(); });
   let qvLast = 50;
   // 声音面板：总音量 / 音乐 / 音效 / 语音，50 为默认
   let mixSync = () => {};
@@ -1634,7 +1609,7 @@
     });
   }
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
-  $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); warmMenuRoster(); });
+  $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
   const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
@@ -1645,7 +1620,7 @@
     return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); });
   }
   function fsAuto() {
-    if (stage.inert || !FS.on || FS.done || !fsReq) return;
+    if (!FS.on || FS.done || !fsReq) return;
     FS.done = true;
     try { fsEnter().catch(fsFail); } catch (e) { fsFail(); }
   }
@@ -1688,7 +1663,9 @@
     const S = tipsSave; if (!S) return; tipsSave = null; GM.tipsStop();
     for (const k of Object.keys(G)) if (!(k in S.G)) delete G[k];
     Object.assign(G, S.G); Object.assign(G.train, S.train); G.tips = null;
-    screen = S.screen; paused = S.paused; R.setCam(R.camTuned ? R.camTuned() : S.cam);
+    screen = S.screen; paused = S.paused;
+    if (screen === 'menu') PH.CS?.applyDefault?.();
+    R.setCam(R.camTuned ? R.camTuned() : S.cam);
     TIPS_VIS.forEach((k, i) => show(k, S.vis[i])); stage.classList.toggle('panel', S.panel); camShift();
     show('tipsbar', false); if (S.from === 'picker') { pkDetail(S.pkShown || pkSel); } else { show('help', true); renderHelp(); $('help-body').scrollTop = S.sc; } clearPf();
   }
@@ -1854,7 +1831,10 @@
     const groups = mode === 't5' ? (all ? FIVE_PLAY : [['', FIVE_PLAY[PH.TUNE.get('t5_camBc') ? 1 : 0][1]]]) :
       mode === 't3' ? [['', PH.CAM3ALL.map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]] :
         [['', SOLO_PLAY],['跟随与禁区', prefixRows(SOLO_FOLLOW, 'l1_')]];
-    return [...groups, ['动作缩放', prefixRows(PH.CAM_IMPACT.rows, mode === '1v1' ? 'l1_' : mode + '_')]];
+    const prefix = mode === '1v1' ? 'l1_' : mode + '_', s = PH.CAM_IMPACT;
+    const rows = all ? [...s.rows, ...s.dollyRows] : [s.rows[0], ...(PH.TUNE.get(prefix + 'camImpactOn')
+      ? (PH.TUNE.get(prefix + 'camDollyOn') ? s.dollyRows : s.rows).slice(1) : [])];
+    return [...groups, ['动作镜头', prefixRows(rows, prefix)]];
   }
   function camKeys(mode, tabs) {
     const keys = tabs.flatMap(tab => camGroups(mode,tab,true).flatMap(([,rows]) => rows.map(([k]) => k)));
@@ -1874,6 +1854,8 @@
     '<button type="button" class="cam-tab' + (id === active ? ' on' : '') + '" aria-pressed="' + (id === active) + '" data-' + attr + '="' + id + '" data-testid="cam-' + attr + '-' + id + '">' + label + '</button>').join('') + '</div>';
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
+    if (key.endsWith('camImpactOn')) return camButtons('impact', {off:'关闭', zoom:'触点缩放', dolly:'机位推进'},
+      !val ? 'off' : T.get(key.replace('camImpactOn','camDollyOn')) ? 'dolly' : 'zoom');
     if (m.mode === 'bool' || m.min === 0 && m.max === 1 && m.step === 1) return '<button class="cam-push" data-toggle="' + key + '" aria-pressed="' + !!val + '" data-testid="cam-' + key + '">' + label + ' ' + (val ? '开' : '关') + '</button>';
     return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + val.toFixed(m.step >= 1 ? 0 : 2) + '</b></label>';
   }
@@ -1913,12 +1895,12 @@
     if (!camOpen) return;
     const CS = PH.CS, button = $('cam-save'), status = $('cam-cs'), S = CS?.S, cur = CS?.cur();
     const changed = !!CS && CS.dirty(camKeys(camMode, camTabs(camMode))), pending = !!camDefPend && camDefPend === cur?.id && S.def !== cur.id;
-    const idle = !!S?.ready && S.online && !S.busy;
+    const idle = !!S?.ready && S.online && !S.loading && !S.busy;
     button.disabled = !idle || !(changed || pending);
     const saved = idle && !changed && !pending && cur.id !== 'official';
     button.textContent = S?.busy ? '保存中…' : saved ? '✓ 已保存到云端' : '保存到云端';
     button.classList.toggle('saved',saved); button.classList.toggle('dirty',!button.disabled);
-    status.textContent = !S?.ready ? '连接云端…' : !S.online ? '云端离线' : S.status === 'error' ? S.err :
+    status.textContent = !S?.ready || S.loading ? '连接云端…' : !S.online ? '云端离线' : S.status === 'error' ? S.err :
       (cur.id === 'official' && changed ? '保存后创建默认配置' : cur.name + (cur.id === S.def ? ' · 默认配置' : ''));
   }
   $('cam-save').addEventListener('click', async () => {
@@ -1947,10 +1929,15 @@
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    const {mode,tab,preset,toggle} = b.dataset;
+    const {mode,tab,preset,toggle,impact} = b.dataset;
     if (mode && screen === 'menu' && CAM_NAMES[mode]) { camPvSet(false); camMode = mode; if (!camTabs(mode).includes(camTab)) camTab = 'play'; }
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
+    else if (impact) {
+      const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
+      PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));
+      if (impact !== 'off') PH.TUNE.set(prefix + 'camDollyOn', +(impact === 'dolly'));
+    }
     else if (toggle) PH.TUNE.set(toggle, PH.TUNE.get(toggle) ? 0 : 1);
     else if (b.hasAttribute('data-preview')) camPvSet(!camPv);
     camBody();
@@ -3373,7 +3360,7 @@
     A.scene(sc); A.intensity(hot);
   }
   // 浏览器要求用户操作后才能出声：第一次点击 / 按键时启动音乐（主菜单就有音乐）
-  const musKick = () => { if (!stage.inert && PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
+  const musKick = () => { if (PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
   window.addEventListener('pointerdown', musKick, true); window.addEventListener('keydown', musKick, true);
   window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') musKick(); }, true);
   let lastWipeCover = 0, lastWipeTitle = replayTitle;
@@ -3469,18 +3456,21 @@
     // Keep the last frame on screen until the wipe covers the change in position.
     if (!paused && (foulLabel && progress < 0.5 || andOne && replay.wipeIn < 0.5)) return;
     if (screen === 'play5') { PH.render5.render(PH.T5.T, manual ? 0.05 : 1 / Math.max(30, fps)); hud5(); cutin(); return; }
-    let oopLead = 0;
+    let oopLead = 0, impactLead = 0;
     if (room.role === 'guest' && room.active) {
       const now = performance.now();
       applyGuestInterp(now);
+      if (!paused && netInterp) impactLead = Math.max(0, (now - netInterp.recv) / 1000);
       // 指针从最近一份主机快照往前预测到按键能抵达的时间；起跳判定仍走主机。
       if (G.players[localSlot]?.oopCue?.manual) oopLead = Math.min(0.14, ((room.ping || 0) + Math.min(45, Math.max(0, now - (netInterp?.recv ?? now))) + 16) / 1000);
     }
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    const score = screen === 'play' && !G.replay?.view && GM.rimSlowActive(G) ? $('scorebar') : null;
+    const score = screen === 'play' && !G.replay?.view && (GM.rimSlowActive(G) || G.fx.actionZoom?.length) ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
+    const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
+    const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
@@ -3609,8 +3599,7 @@
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
-      circuitStart: startCircuit, circuitVoices: keys => queueRosterVoices(keys, 't3', 'circuit'),
-      control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
+      circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.courtside.attach($('menu'), camShift);
     PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
@@ -3635,37 +3624,11 @@
     requestAnimationFrame(frame);
     PH.tapeView.enter = () => { screen = 'tape'; paused = true; for (const id of ['menu', 'hud', 'hud5', 'pause', 'over', 'over5', 'touch', 'banner', 'train', 'talk', 'cutin']) show(id, false); };
     PH.tapeView.leave = toMenu;
-    if (bootQuery.has('replay')) PH.tapeView.load(bootQuery.get('replay'), Number(bootQuery.get('t')) || 0, false);
-    else if (bootQuery.get('mode') === 'street-circuit') PH.frontend.openCircuit();
-    else if (bootQuery.has('menu')) PH.frontend.openLocal(bootQuery.get('menu'));
+    const query = new URLSearchParams(location.search);
+    if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
+    else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
+    else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
-  function openBootMenu() {
-    stage.inert = false;
-    try { boot(); } finally { $('boot-loading').remove(); }
-  }
-  async function prepareBootVoices() {
-    const status = $('boot-status'), progress = $('boot-progress'), amount = $('boot-amount'), retry = $('boot-retry');
-    retry.hidden = true; progress.hidden = false; progress.removeAttribute('value');
-    amount.textContent = ''; status.textContent = '正在下载球星开场语音…';
-    const ready = await PH.audio.warmBaseVoices((bytes, total) => {
-      const n = Math.min(100, Math.floor(bytes * 100 / total));
-      progress.value = n; amount.textContent = n + '%';
-      const message = n === 100 ? '开场语音已下载，正在准备通用语音…' : '正在下载球星开场语音…';
-      if (status.textContent !== message) status.textContent = message;
-    }).catch(() => false);
-    if (!ready) {
-      progress.hidden = true; amount.textContent = ''; status.textContent = '语音下载没完成，请重试。';
-      retry.hidden = false; retry.focus({ preventScroll: true });
-      return;
-    }
-    status.textContent = '正在载入球场…';
-    await fontReady.catch(() => {});
-    openBootMenu();
-  }
-  if (bootQuery.has('replay')) fontReady.then(openBootMenu, openBootMenu);
-  else {
-    $('boot-retry').addEventListener('click', prepareBootVoices);
-    prepareBootVoices();
-  }
+  fontReady.then(boot, boot);
 })();
