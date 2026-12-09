@@ -443,6 +443,32 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
+  let voSelectTimer = 0, voSelection = null;
+  // 只预热已放进阵容的人。短暂合并连续换人和房间同步，不从球员列表整库下载。
+  function queueRosterVoices(keys, mode, view = 'select') {
+    const roster = [...new Set(keys.filter(k => Object.hasOwn(GM.ARCH, k)))];
+    const lead = side => side.filter(k => Object.hasOwn(GM.ARCH, k))
+      .reduce((a, k) => !a || GM.ARCH[k].ovr > GM.ARCH[a].ovr ? k : a, null);
+    const leads = opts.intro === 'off' ? [] : mode === 't3' ? [lead(keys.slice(0, 3)), lead(keys.slice(3))].filter(Boolean) :
+      mode === 'duel' ? roster : [];
+    const id = [view, mode, roster.join(','), leads.join(',')].join('|');
+    if (voSelectTimer && voSelection?.id === id) return;
+    clearTimeout(voSelectTimer);
+    const req = voSelection = { id };
+    if (!roster.length) { voSelectTimer = 0; return; }
+    const valid = () => screen === 'menu' && $('menu').dataset.view === view && voSelection === req;
+    voSelectTimer = setTimeout(() => {
+      voSelectTimer = 0;
+      if (valid()) PH.audio.warmRosterVoices(roster, leads, mode, valid);
+    }, 160);
+  }
+  function warmMenuRoster() {
+    if (screen !== 'menu' || $('menu').dataset.view !== 'select') return;
+    if (opts.mode === 't3') queueRosterVoices(lobby3.map(s => s.arch), 't3');
+    else if (opts.mode === 't5') queueRosterVoices(T5.lineup(opts.home).start.concat(T5.lineup(opts.away).start), 't5');
+    else if (opts.mode === 'train') queueRosterVoices(practicePicks(), 'train');
+    else queueRosterVoices([opts.arch0, opts.arch1], 'duel');
+  }
   // 首组语音先请求并解码；后两组同时在后台下载，不挡入场，也不等首组下载完才起步。
   function voWarm() {
     const players = G.players, keys = players.map((p) => p.arch.key), I = G.intro;
@@ -938,7 +964,7 @@
       side.textContent = team3Name(tm) + ' ⇄';
       side.setAttribute('aria-label', '我方' + team3Name(tm) + '，切换至' + team3Name(1 - tm));
     }
-    queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); });
+    queueMicrotask(() => { PH.frontend.refresh(); renderInlinePicker(); warmMenuRoster(); });
     document.querySelectorAll('#menu .seg[data-opt], #set-rules .seg[data-opt]').forEach((seg) => {
       const k = seg.getAttribute('data-opt');
       seg.querySelectorAll('button').forEach((b) => {
@@ -1554,7 +1580,7 @@
   $('btn-sound').addEventListener('click', () => setView('sound'));
   $('btn-disp').addEventListener('click', () => setView('disp'));
   for (const b of document.querySelectorAll('#pause [data-back]')) b.addEventListener('click', () => setView('main'));
-  $('btn-sfx').addEventListener('click', () => { PH.audio.setSfx(!PH.audio.sfxOn); setLabels(); });
+  $('btn-sfx').addEventListener('click', () => { PH.audio.setSfx(!PH.audio.sfxOn); setLabels(); warmMenuRoster(); });
   let qvLast = 50;
   // 声音面板：总音量 / 音乐 / 音效 / 语音，50 为默认
   let mixSync = () => {};
@@ -1607,7 +1633,7 @@
     });
   }
   $('btn-netstat').addEventListener('click', () => { opts.netstat = opts.netstat === 'off' ? 'on' : 'off'; setLabels(); updateNetstat(true); });
-  $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
+  $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); warmMenuRoster(); });
   $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
   const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
@@ -3581,7 +3607,8 @@
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
-      circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
+      circuitStart: startCircuit, circuitVoices: keys => queueRosterVoices(keys, 't3', 'circuit'),
+      control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.courtside.attach($('menu'), camShift);
     PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
