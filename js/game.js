@@ -5171,6 +5171,8 @@
     if (dropTurn && G.mode !== 'train') { playLoss(dropFrom); G.stats[dropFrom.id].tov++; }
     const passRecovered = reason !== 'intercept' && !dropFrom && b.state === 'loose' && !b.wasShot && !b.dead &&
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
+    const tookPass = reason === 'intercept' || passRecovered;
+    const local = tookPass && G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
     const missVoice = b.missVoice;
     b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
@@ -5195,14 +5197,14 @@
     b.looseAlley = false; pl.alleyGather = null;
     b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z;
     if (passRecovered) {
-      const local = G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
-      passTakeEffect(pl, local?.tm, [b.x, b.y, Math.max(b.z, 0.10)], 'recover');
+      // 3V3 的漏传由对方拿稳，也是一次完整的传球接管。
+      passTakeEffect(pl, local?.tm, [b.x, b.y, Math.max(b.z, 0.10)], G.mode === 't3' ? 'catch' : 'recover');
     } else if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
     pl.drib = 0; pl.handLead = 0; pl.handSwap = null; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
     const change = !isO(pl), keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
-    if (change && !wasShot && !b.dead && (reason === 'intercept' || creditedPoke || cleanStrip || (passRecovered && G.mode === 't5'))) actionZoom('Steal', b.x, b.y, b.z, pl.id);
+    if (change && !wasShot && !b.dead && (tookPass || creditedPoke || cleanStrip)) actionZoom('Steal', b.x, b.y, b.z, pl.id);
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
       pl.ib = pl.buf = pl.finQ = null; pl.jbuf = 0;
@@ -5214,7 +5216,10 @@
         pl.prev.a1 = held.a1; pl.prev.a2 = held.a2;
       }
     }
-    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl');
+    if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) {
+      possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl');
+      if (tookPass && !wasShot && !b.dead && local && TM(local) === TM(pl) && stealBeat()) sfx('interceptSlow');
+    }
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
@@ -7331,6 +7336,14 @@
       [hand + 'p']: 0.33 + 0.48 * recoil + 0.25 * brace, [hand + 'q']: 0.24 + 0.14 * brace, [hand + 'e']: 0.60 + 0.87 * recoil,
       [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
   }
+  function stealBeat() {
+    if (PH.game.isOnline?.() || G.replay) return false;
+    const F = G.fx;
+    F.hit = Math.max(F.hit, K.stlPokeHitT);
+    if (K.stlPokeSlowT <= 0 || (F.slow > 0 && F.slowScale == null)) return false;
+    F.slow = Math.max(F.slow, K.stlPokeSlowT); F.slowScale = K.stlPokeSlowK; F.slowC = 0;
+    return true;
+  }
   function pokeImpact(x, y, z, a) {
     const b = G.ball;
     // 一笔切痕加几处余火。用同一个粒子通道发给联机对手，且不消耗比赛随机数。
@@ -7340,12 +7353,7 @@
       part(x + c * 0.17, y + s * 0.17, z + (i - 1) * 0.095, c * v, s * v, 0.36 + i * 0.21, i === 1 ? '#fff9de' : '#ffd34e', 0.14, 5, 1);
     }
     shake(K.stlPokeShake);
-    if (PH.game.isOnline?.() || G.replay) return;
-    const F = G.fx;
-    F.hit = Math.max(F.hit, K.stlPokeHitT);
-    if (K.stlPokeSlowT > 0 && (F.slow <= 0 || F.slowScale != null)) {
-      F.slow = Math.max(F.slow, K.stlPokeSlowT); F.slowScale = K.stlPokeSlowK; F.slowC = 0;
-    }
+    stealBeat();
   }
   // 飞身扑球（参考 2K 的 Hustle / Dive for loose ball）：散球时按抢断键，朝球扑出去。
   // 拼劲（速度/爆发/篮板/抢断）决定扑多远、多快；体重大的人扑得短、起来慢；扑空要趴在地上一会儿
@@ -11782,10 +11790,10 @@
     stlPokeVol: ['捅球 音效音量倍数', '越大捅球拍击与亮音越响；0 = 静音，仍受全局音量控制'],
     stlPokeFxT: ['捅球 切痕时长', '越大切痕越晚散去；现实秒数，0 = 关闭切痕'],
     stlPokeFxRange: ['捅球 切痕范围', '越大切痕沿球路伸得越远、两侧张得越开；只影响画面'],
-    stlPokeHitT: ['捅球 命中顿帧时间', '越大散球刚脱手时停得越久；联机不顿帧，0 = 关闭'],
+    stlPokeHitT: ['捅球 命中顿帧时间', '越大捅球脱手或 3V3 我方接管传球时停得越久；联机不顿帧，0 = 关闭'],
     stlPokeShake: ['捅球 命中震屏幅度', '越大切成散球时画面轻震越明显；像素，0 = 关闭'],
-    stlPokeSlowT: ['捅球 慢动作时间', '越大捅球慢动作持续越久；现实秒数，联机与回放不触发'],
-    stlPokeSlowK: ['捅球 慢动作速度倍数', '越大捅球慢动作播放越快；1 = 正常速度'],
+    stlPokeSlowT: ['捅球 慢动作时间', '越大捅球和 3V3 我方接管传球后的慢动作持续越久；现实秒数，联机与回放不触发'],
+    stlPokeSlowK: ['捅球 慢动作速度倍数', '越大捅球和 3V3 我方接管传球时的慢动作播放越快；1 = 正常速度'],
     stlPokeHz: ['捅球 提示闪光频率', '越大散球提示闪得越快；次/秒'],
     stlPokeFlash: ['捅球 提示闪光强度', '越大散球提示越亮；透明度，0 = 关闭闪光'],
     stlPokeCredT: ['捅球 抢断记账窗口', '越大防守方越晚捡回捅球仍计抢断与失误；秒'],

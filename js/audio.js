@@ -130,6 +130,7 @@
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptBad: () => { const t = ac.currentTime; catchSnap(t, 0.95); tone(330, 0.095, 'triangle', 0.25, t + 0.044, 294); tone(196, 0.132, 'triangle', 0.25, t + 0.106, 146); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
+    interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
     block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },
     jump: () => { tone(220, 0.08, 'triangle', 0.08, 0, 420); },
     grab: () => { const t = ac.currentTime; tone(240, 0.06, 'triangle', 0.16, t, 160); tone(660, 0.06, 'square', 0.09, t + 0.04); tone(990, 0.08, 'square', 0.08, t + 0.09); },
