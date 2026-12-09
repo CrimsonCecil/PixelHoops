@@ -10882,8 +10882,26 @@
     return true;
   }
   // 实际碰球由有限臂长的手位决定，同一手位也用于绘制。
-  function alleyHands(p, b, w) {
-    const k = PH.rig(p, p.pose, false), dx = Math.sin(p.face) * 0.09, dy = -Math.cos(p.face) * 0.09;
+  function alleyHands(p, b, w, receive = false) {
+    const k = PH.rig(p, p.pose, false);
+    const fx = Math.cos(p.face), fy = Math.sin(p.face);
+    if (receive) {
+      // 可侧身或过肩接球。身后又超出两只手的实际臂展时，逐步收住手。
+      const sx = (k.shL[0] + k.shR[0]) * 0.5, sy = (k.shL[1] + k.shR[1]) * 0.5;
+      const face = p.face + (p.pose.yaw || 0), back = -((b.x - sx) * Math.cos(face) + (b.y - sy) * Math.sin(face)) * 1.95 / p.h;
+      if (back > 0.14) {
+        const rig = PH.dishRig(p), length = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
+        const excess = s => palmGap(rig['sh' + s], b) - length(rig['sh' + s], rig['el' + s]) -
+          length(rig['el' + s], rig['hand' + s]) - PH.render.BALL_R;
+        const beyond = Math.min(excess('L'), excess('R'));
+        w *= 1 - sm(clamp((back - 0.14) / 0.2, 0, 1)) * sm(clamp(beyond / 0.1, 0, 1));
+        if (w <= 0) {
+          if (p.pose.passHands?.oop) delete p.pose.passHands;
+          return Infinity;
+        }
+      }
+    }
+    const dx = fy * 0.09, dy = -fx * 0.09;
     const aim = (v, s) => [lerp(v[0], b.x + s * dx, w), lerp(v[1], b.y + s * dy, w), lerp(v[2], b.z, w)];
     p.pose.passHands = { L: aim(k.handL, -1), R: aim(k.handR, 1), oop: true, follow: 0 };
     const r = PH.dishRig(p);
