@@ -4,12 +4,13 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 const root = path.resolve(__dirname, '..');
+const baseRef = process.argv[2] || 'main';
 function load(base) {
   const ctx = vm.createContext({ console, performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx;
   ctx.PH = { input: { endTick() {}, read: () => ({}) } };
   for (const name of ['tune', 'render', 'roster', 'r5', 'game', 'b5', 'team5']) {
-    const source = base ? execFileSync('git', ['show', `main:js/${name}.js`], { cwd: root, encoding: 'utf8' }) : fs.readFileSync(path.join(root, 'js', `${name}.js`), 'utf8');
+    const source = base ? execFileSync('git', ['show', `${baseRef}:js/${name}.js`], { cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }) : fs.readFileSync(path.join(root, 'js', `${name}.js`), 'utf8');
     vm.runInContext(source, ctx, { filename: name + '.js' });
   }
   return ctx.PH.TUNE;

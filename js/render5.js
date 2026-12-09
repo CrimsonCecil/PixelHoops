@@ -21,7 +21,7 @@
   }
   function applyCam(x) {
     cam.yaw = cam.sa = 0; cam.ca = 1;
-    cam.x = x; cam.y = CAM5.y; cam.z = CAM5.z; cam.F = CAM5.F; cam.oy = CAM5.oy;
+    cam.x = x; cam.y = CAM5.y; cam.z = CAM5.z; cam.F = CAM5.F; cam.ox = 0; cam.oy = CAM5.oy;
     const dy = CAM5.ly - CAM5.y, dz = CAM5.lz - CAM5.z, L = Math.hypot(dy, dz);
     cam.fy = dy / L; cam.fz = dz / L; cam.uy = -cam.fz; cam.uz = cam.fy;
   }
@@ -86,7 +86,7 @@
       if (sy < first) first = sy;
       const inv = 1 / rowS[sy], lw = Math.max(0.045, 0.55 * inv);
       const prev = sy > 0 && rowY[sy - 1] < 1e8 ? rowY[sy - 1] : wy + inv * 3, lwy = Math.max(0.045, 0.55 * Math.abs(prev - wy));
-      let wx = cam.x + (0.5 - W / 2) * inv;
+      let wx = cam.x + (0.5 - W / 2 - cam.ox) * inv;
       const row = sy * W, by = (sy & 3) * 4, ay = wy < 0 ? -wy : wy;
       const yIn = ay < CW + lwy;
       for (let sx = 0; sx < W; sx++, wx += inv) {
@@ -271,6 +271,7 @@
   function renderBroadcast(T, dt, foeTeam) {
     const Gm = G5(), d = dOf(T), b = Gm.ball;
     camBroadcast(T, dt, d);
+    if (!RPL.on && (T.phase === 'live' || T.phase === 'dead')) R.actionCamera(Gm, (x, y) => [d * y, -d * x]);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#070a16'; ctx.fillRect(0, 0, W, H);
     const F = Gm.fx, interceptSnap = R.latestInterceptSnap(F.parts);
@@ -337,11 +338,11 @@
   // 机位（镜头坐标）→ 屏幕；不改 R.cam，给发球取景检查用
   function pv(P, u, v, z) {
     const ca = Math.cos(P.a), sa = Math.sin(P.a), dy = v - P.cv, dz = z - P.cz, zc = dy * ca - dz * sa, yc = dy * sa + dz * ca, s = P.F / Math.max(0.5, zc);
-    return { x: W / 2 + (u - P.cu) * s, y: H / 2 + P.oy - yc * s, s: s, d: zc };
+    return { x: W / 2 + (P.ox || 0) + (u - P.cu) * s, y: H / 2 + P.oy - yc * s, s: s, d: zc };
   }
   function applyPose(P) {
     cam.yaw = cam.sa = 0; cam.ca = 1;
-    cam.x = P.cu; cam.y = P.cv; cam.z = P.cz; cam.F = P.F; cam.oy = P.oy;
+    cam.x = P.cu; cam.y = P.cv; cam.z = P.cz; cam.F = P.F; cam.ox = P.ox || 0; cam.oy = P.oy;
     cam.fy = Math.cos(P.a); cam.fz = -Math.sin(P.a); cam.uy = Math.sin(P.a); cam.uz = Math.cos(P.a);
   }
   // 发球阶段必须完整看到的点（逻辑坐标）：发球人脚、头、左右肩，和球
@@ -398,7 +399,7 @@
       const v = rowY[sy]; if (v > 1e8) continue;
       const inv = 1 / rowS[sy], dv = sy > 0 && rowY[sy - 1] < 1e8 ? rowY[sy - 1] - v : inv * 3;
       const lw = Math.max(0.045, 0.55 * (ac * dv + as * inv)), lwy = Math.max(0.045, 0.55 * (as * dv + ac * inv));
-      const u0 = cam.x + (0.5 - W / 2) * inv;
+      const u0 = cam.x + (0.5 - W / 2 - cam.ox) * inv;
       let wx = v * cs + u0 * sn, wy = v * sn - u0 * cs; const ix = inv * sn, iy = -inv * cs;
       const row = sy * W, by = (sy & 3) * 4;
       for (let sx = 0; sx < W; sx++, wx += ix, wy += iy) {
@@ -487,6 +488,9 @@
       pose.oy += C2.oyx * tipE; }
     if (RPL.on) R.replayCamera(RPL, pose, '2k');
     applyPose(pose); T.camX = pose.cu;
+    if (!RPL.on && tipE >= 1 && (T.phase === 'live' || T.phase === 'dead') && R.actionCamera(Gm, (x, y) => [U(x, y), V(x, y)])) {
+      pose.F = cam.F; pose.ox = cam.ox; pose.oy = cam.oy;
+    }
     lastProj = (x, y, z) => pv(pose, U(x, y), V(x, y), z || 0);   // QA 用：逻辑坐标 → 屏幕像素
     PH.render5.k2 = { tipE: tipE, tip: tipE < 1, pose: pose, ph: ph, inb: inbOn };
     // 世界坐标 → 屏幕（给篮架、看台用）
@@ -747,6 +751,7 @@
     }
     function start() {
       const mk = S.mk; S.mk = null; const fr = S.buf.filter((f) => f.t >= mk.t - 1.4 && f.t <= mk.t + 1.3); if (fr.length < 40) return;
+      G5().fx.actionZoom = null;
       Object.assign(S, { on: true, fr, q: mk, rt: fr[0].t, t1: fr[fr.length - 1].t, i: 0, age: 0, wipeIn: 0, returnT: null, cameraFrom: null, view: null, cam: { x: mk.x, y: mk.y, w: 0 }, prev: null });
       S.log = (S.log || []).concat([{ t: G5().time, k: mk.k }]);
       try { PH.game.sfx && PH.game.sfx('swoosh'); } catch (e) {}
