@@ -382,7 +382,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playerdetail', 'main'].forEach(function (name) {
   const version = window.__V__ + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
-    (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '');
+    (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
 </script>

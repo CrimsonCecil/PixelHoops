@@ -1052,6 +1052,7 @@
     ['ctOver', 'shot', '贴身干扰 溢出上限', 1.6, 1, 3, 0.01, '倍数：防守干扰超过 100% 的部分最多算到多少，用来抵消后仰等出手方式的干扰减免；1 = 满干扰即封顶'],
     ['smGHvy', 'shot', '严重干扰 完美跳投折扣', 0.3, 0, 0.8, 0.01, '越大严重干扰（≥0.5）下按到绿区的跳投越难进；干扰 0.5 吃一半，贴脸吃满'],
     ['gwHvyK', 'shot', '严重干扰 绿区收窄', 0.4, 0, 0.8, 0.01, '越大严重干扰下跳投绿区越窄；干扰 0.5 吃一半，贴脸吃满'],
+    ['gwHvyExtra', 'shot', '严重干扰 绿区额外收窄上限', 0.20, 0, 0.20, 0.01, '越大严重干扰下的跳投绿区越窄；从严重干扰门槛逐步收窄，贴脸最多比原绿区窄两成'],
     ['smHvyIQ', 'shot', '投篮头脑 抗严重干扰', 0.5, 0, 1, 0.01, '越大进攻稳定性高的人受严重干扰影响越小（稳定性 60 起算，95 封顶）'],
     ['gwLive', 'shot', '绿区 跟随实时干扰', 12, 0, 30, 1, '越大投篮条绿区跟着防守人扑上来收窄得越快；0 为按下那一刻定死'],
     ['smSkMax', 'shot', '主宰 非绿区上限', 0.85, 0, 1, 0.01, '概率：主宰技能没按到绿区的保底上限'],
@@ -3830,7 +3831,7 @@
   function shotKind(a) { return a.type === 'layup' ? (a.V.floater ? 'float' : 'lay') : a.V.hook ? 'hook' : a.pts === 3 ? 'three' : (a.V.post || a.v === 'turn' || a.v === 'postfade') && a.d0 != null && a.d0 < 4.6 ? 'post' : 'mid'; }
   function deepStart(pl) { return K.smDeep + ba(pl, 'limitless', K.bgLimD); }
   function deepExcess(pl) { return Math.max(0, distHoop(pl) - deepStart(pl)); }
-  function greenWidth(pl, r, contest, kind, a) {
+  function greenWidth(pl, r, contest, kind, a, effectiveContest = contest) {
     kind = kind || 'mid';
     const inside = kind === 'lay' || kind === 'float' || kind === 'hook';
     let g = (CFG.greenBase + CFG.greenRating * r) * (1 - 0.7 * clamp(contest, 0, 1)) - CFG.greenContest * contest * 0.3;
@@ -3857,7 +3858,9 @@
     let hm = 1; if (a && a.hzL) hm = 1 + (hzGw(a.hzL) - 1) * (inside ? 0.5 : 1);
     if (a && a.ky) hm *= K.gwSkill;
     if (a && a.skill === 'rallen' && a.catchShot) hm *= K.rayGreen;
-    return clamp(g * Math.min(bm, K.gwBadge) * hm, 0.012, 0.6 * Math.max(1, (GW_TYPE[kind] || 1) / (GW0[kind] || 1), K.gwBadge / 1.45, K.gwSkill / 1.7, inside ? 1 : K.gwJump * K.gwOut / (1.12 * 1.135)));   // 总上限跟着绿区参数放大（默认 0.6）
+    const w = clamp(g * Math.min(bm, K.gwBadge) * hm, 0.012, 0.6 * Math.max(1, (GW_TYPE[kind] || 1) / (GW0[kind] || 1), K.gwBadge / 1.45, K.gwSkill / 1.7, inside ? 1 : K.gwJump * K.gwOut / (1.12 * 1.135)));   // 总上限跟着绿区参数放大（默认 0.6）
+    if (inside || effectiveContest <= 0.5) return w;
+    return w * (1 - K.gwHvyExtra * clamp((effectiveContest - 0.5) / 0.5, 0, 1));
   }
   // 招牌动作单独能力：勾手 / 抛投 / 后仰（不常用这招的人命中率就低）
   function sigOf(pl, k) { return pl.r[k] != null ? pl.r[k] : 0.4; }
@@ -5464,7 +5467,11 @@
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     // 背打跨步投篮：投篮条在按下 / 转投那一刻就出现，跨步时间算进条里（poMeterEarly = 0 还原成跨步完才出条）
     const early = !!a.stride && K.poMeterEarly > 0, mT0 = a.stride ? (early ? a.t : a.stride.T) : 0, mTI = early ? a.ideal - a.t : TI, mSp = mTI + 0.12;
-    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), a.skill && !relo && !a.softSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.rise || 1) * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill && !relo && !a.softSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
+    const clearSkill = a.skill && !relo && !a.softSkill;
+    const meterContest = clearSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.rise || 1);
+    // 原有初始窗照常估算；额外收窄按徽章等折减后的实际干扰分档。
+    const effectiveContest = clamp(meterContest * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
+    a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), meterContest * (a.ky ? 0.5 : 1), shotKind(a), a, effectiveContest) * a.V.g * (clearSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = a.carry || 0;
     if (!a.postOrigin && !a.skill && v !== 'set' && v !== 'pullup') float(V.name, pl, '#f6efe0', 1);
