@@ -29,23 +29,27 @@
   }).join('');
   // 中心至眼角的方位、眼高、眼宽、眉型：在最终头部像素大小下落笔。
   const EYES = { pgeorge: [.45, .49, .20, 'arch'], shaq: [.46, .49, .22, 'heavy'], wemby: [.49, .47, .20, 'arch'] };
-  const players = new Map();
+  const players = new Map(), shirtShades = new Map();
   function of(C) {
-    const rows = FACE[C.inkKey];
-    if (!Array.isArray(rows)) return null;
+    const fixed = FACE[C.inkKey], entry = PH.rosterInk?.[C.inkKey];
+    if (!Array.isArray(fixed) && !Array.isArray(entry)) return null;
     let p = players.get(C.inkKey);
     const skin = C.skin[1], hair = C.hair;
-    if (!p || p.skin !== skin || p.hair !== hair) {
-      p = { skin, hair, rows, eyes: EYES[C.inkKey], views: [], curl: C.inkKey === 'wemby',
-        hairline: C.inkKey === 'wemby' ? .26 : undefined, hairLight: mix(hair, skin, .21),
-        brow: mix(hair, skin, .16), pupil: mix(hair, '#170e12', .52), eyeWhite: '#e9d9c2',
-        smile: C.inkKey === 'wemby' ? mix(skin, '#e9d9c2', .64) : null,
-        tones: { h: mix(skin, '#ffe4bd', .085), s: mix(skin, C.skin[0], .60), b: mix(skin, hair, .62) } };
+    if (!p || p.skin !== skin || p.hair !== hair || p.style !== C.style) {
+      const eyes = fixed ? EYES[C.inkKey] : [entry[1]/100, entry[2]/100, entry[3]/100, entry[4]];
+      const rows = fixed || entry[0].match(/.{8}/g);
+      const curl = fixed ? C.inkKey === 'wemby' : ['curlfade', 'curly', 'afro'].includes(C.style);
+      const accent = C.dyed ? mix(skin, '#221b19', .75) : hair;
+      p = { skin, hair, rows, eyes, style: C.style, views: [], curl,
+        hairline: C.inkKey === 'wemby' ? .26 : undefined, hairShift: fixed ? 0 : entry[6]/100, napeShift: fixed ? 0 : (entry[7] || 0)/100,
+        hairLight: mix(hair, skin, .21), brow: mix(accent, skin, .16), pupil: mix(accent, '#170e12', .52), eyeWhite: '#e9d9c2',
+        smile: (fixed ? C.inkKey === 'wemby' : entry[5] || C.smile) ? mix(skin, '#e9d9c2', .64) : null,
+        tones: { h: mix(skin, '#ffe4bd', .085), s: mix(skin, C.skin[0], .60), b: mix(skin, accent, .62) } };
       players.set(C.inkKey, p);
     }
     return p;
   }
-  function face(c, p, x, y, w, h, facing) {
+  function face(c, p, x, y, w, h, facing, surfaceOnly) {
     // 围绕已有头部投影转动贴面。侧身只显近侧，背面由原发型和后颈接管。
     const count = 32, tau = Math.PI * 2;
     const view = (Math.round((facing + Math.PI / 2) * count / tau) % count + count) % count;
@@ -66,6 +70,7 @@
     }
     c.imageSmoothingEnabled = false;
     c.drawImage(tile, x, y, w, h);
+    if (surfaceOnly) return; // 专用面罩、长胡须、联眉及特殊眼型沿用原有五官层。
     const [offset, level, span, type] = p.eyes, yaw = Math.atan2(Math.cos(facing), -Math.sin(facing));
     if (p.smile && Math.cos(yaw) > .27) {
       const width = Math.max(2, Math.round(w * .29 * Math.cos(yaw)));
@@ -88,5 +93,9 @@
       c.fillStyle = p.pupil; c.fillRect(ex + look, ey, pupil, eh);
     }
   }
-  PH.playerInk = { of, face };
+  function jerseyShade(base) {
+    if (!shirtShades.has(base)) shirtShades.set(base, PH.shade(base, .88));
+    return shirtShades.get(base);
+  }
+  PH.playerInk = { of, face, jerseyShade };
 })();

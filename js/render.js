@@ -1759,6 +1759,7 @@
     };
     const dark = C.skin[0], skin = C.skin[1], hr = C.hair, st = C.style, bh = shade(hr, 1.85);
     const ink = PH.playerInk?.of(C), detailedFace = ink && w >= 9 && h >= 10;
+    const signature = C.mask || C.beard === 'long' || C.beardFit === 'light' || C.brow === 'joined' || C.eyes === 'hooded' || C.eyes === 'open';
     const crown = Math.max(1, Math.round(h * 0.15));
     const earY = h * 0.49, earW = Math.max(1, w * 0.09);
     if (!profile || side > 0) px(-earW, earY, earW, h * 0.22, dark);
@@ -1822,12 +1823,12 @@
     }
     c.clip();
     px(0, 0, w, h, dark); px(0, 0, w - Math.max(1, w * 0.13), h - 1, skin);
-    if (detailedFace && !away) PH.playerInk.face(c, ink, left, top, w, h, facing);
+    if (detailedFace && !away) PH.playerInk.face(c, ink, left, top, w, h, facing, signature);
     if (st === 'bald') px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));
     else {
-      const hairline = ink?.hairline ?? HAIRLINE[st] ?? 0.3;
+      const hairline = ink?.hairline ?? ((HAIRLINE[st] ?? 0.3) + (ink?.hairShift || 0));
       const close = st === 'buzz' || st === 'receding';
-      const nape = HAIR_NAPE[st] || 0.74, taper = NAPE_TAPER[st];
+      const nape = (HAIR_NAPE[st] || 0.74) + (ink?.napeShift || 0), taper = NAPE_TAPER[st];
       const hairColor = close && !C.dyed && !ink?.curl ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
       const fadeColor = close && !C.dyed ? shade(skin, 0.71) : shade(hr, st === 'fade' ? 2.23 : 1.63);
       const braidStart = Math.max(1, Math.round(w / 6)), braidStep = Math.max(2, Math.round(w / 4));
@@ -1873,8 +1874,8 @@
       px(0, h * 0.22, w, h * 0.1, C.band);
       if (h >= 15) px(0, h * 0.22, w, 1, shade(C.band, 1.16));
     }
-    if (detailedFace && !away && C.mouthguard) px(w * (.60 + side * .2), h * .79, w * .14, 1, '#f4ede0');
-    if (!away && !detailedFace) {
+    if (detailedFace && !signature && !away && C.mouthguard) px(w * (.60 + side * .2), h * .79, w * .14, 1, '#f4ede0');
+    if (!away && (!detailedFace || signature)) {
       const ey = h * 0.49, open = C.eyes === 'open', hooded = C.eyes === 'hooded';
       const es = Math.max(1, Math.floor(w * (open ? 0.22 : hooded ? 0.24 : 0.15))), ei = Math.max(1, Math.round(w * (open ? 0.2 : 0.19)));
       const eyes = profile ? [side > 0 ? w - ei - es : ei] : [ei, w - ei - es];
@@ -2118,11 +2119,17 @@
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
+        const sideTone = PH.playerInk?.of(C) && PH.playerInk.jerseyShade(C.jersey[1]);
         for (let y = top; y <= bottom; y++) {
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
           paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
+          // 同色侧缝约占衣身宽度一成；比赛远景不足一像素时不添加纹理。
+          if (sideTone && width >= 10) {
+            const seam = Math.floor(width / 10);
+            sctx.fillStyle = sideTone; sctx.fillRect(x + width - 1 - seam, y, seam, 1);
+          }
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
             for (const u of PINSTRIPES) sctx.fillRect(x + Math.round(u * (width - 2)), y, 1, 1);

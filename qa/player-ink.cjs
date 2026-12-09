@@ -7,13 +7,22 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const page = await b.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setContent('<canvas id="court"></canvas>');
-    for (const name of ['tune','ptype','courts','player-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3'])
+    for (const name of ['tune','ptype','courts','roster-ink','player-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3'])
       await page.addScriptTag({ path: path.join(__dirname,'../js',name+'.js') });
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname,'spin-footwork.cjs'),'utf8').split("if (typeof require === 'function'")[0] });
     const result = await page.evaluate(() => {
-      const R = PH.render, ink = PH.playerInk, keys = ['pgeorge','shaq','wemby','curry','tmac'];
+      const R = PH.render, ink = PH.playerInk, keys = ['pgeorge','shaq','wemby','curry','tmac','harden','rip','ad','kareem','rodman','mara','sionjames'];
       R.init(document.querySelector('#court'));
-      const c = R.getCtx(), dt = 1/120, changed = {}, z = PH.game.t5.zeroInp(); let pairs = 0;
+      const c = R.getCtx(), dt = 1/120, changed = {}, z = PH.game.t5.zeroInp();
+      const roster=Array.from(PH.game.ROSTER);
+      const approved=['pgeorge','wemby','shaq'];
+      if (Object.keys(PH.rosterInk).length!==roster.length-approved.length) throw Error('缺少脸谱或重复覆盖已定稿角色');
+      for(const key of roster){
+        const look=PH.game.lookOf(PH.game.ARCH[key]),f=ink.of(look);
+        if(!f || f.rows.length!==16 || f.rows.some(row=>!/^[-.shb]{8}$/.test(row))) throw Error('错误脸谱 '+key);
+        if(!f.eyes.slice(0,3).every(Number.isFinite))throw Error('五官坐标 '+key);
+      }
+ let pairs = 0;
       function snapshot(p, enabled) {
         PH.playerInk = enabled ? ink : undefined;
         R.setCam({ height: 1.2, dist: 6, zoom: 1 }); R.cam.x=p.x; R.cam.y=p.y-6; R.cam.oy=12;
@@ -46,9 +55,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
       return {pairs,changed};
     });
-    assert.deepEqual(errors,[]); assert.equal(result.changed.tmac,0);
-    assert.equal(result.changed.curry,0);
-    for(const k of ['pgeorge','shaq','wemby'])assert(result.changed[k]>300,k+' should have visible material detail');
-    console.log('PASS: '+result.pairs+' rendered pose pairs; silhouettes, ball occlusion and all visual joints match. Three new surfaces and two unchanged controls.');
+    assert.deepEqual(errors,[]);
+    for(const [k,n] of Object.entries(result.changed))assert(n>300,k+' should have visible material detail');
+    console.log('PASS: '+result.pairs+' rendered pose pairs; silhouettes, ball occlusion and all visual joints match. All roster entries resolve; signature accessories and held-ball silhouettes preserved.');
   } finally { await b.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

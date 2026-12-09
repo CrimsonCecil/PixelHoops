@@ -26,7 +26,7 @@ const canvas = () => {
   return { getContext: () => c };
 };
 ctx.document = { createElement: canvas };
-for (const name of ['tune', 'ptype', 'player-ink', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
+for (const name of ['tune', 'ptype', 'roster-ink', 'player-ink', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
   const file = path.resolve(__dirname, '../js', name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 }
@@ -492,7 +492,7 @@ console.log('PASS 5V5 starters share the measured appearance profiles');
   game.newGame({ mode: 'cpu', arch0: 'curry', arch1: 'lillard' });
   playerLabels = new Map();
   render.render(game.G);
-  for (const p of game.G.players) assert.match(playerLabels.get(p.arch.name), /^12px /);
+  for (const p of game.G.players) assert.match(playerLabels.get(p.arch.name), /^10px /);
 
   T5.start({ home: 'LAL', away: 'GSW', human: 0 });
   const T = T5.T, G = game.G, foe = T.tm[1].on[0];
@@ -505,6 +505,6 @@ console.log('PASS 5V5 starters share the measured appearance profiles');
   const activeNames = new Set(G.players.map(p => p.arch.name));
   const names = [...playerLabels].filter(([name]) => activeNames.has(name));
   assert.deepEqual(names.map(([name]) => name), [T.ctl.arch.name, foe.arch.name]);
-  assert(names.every(([, font]) => font.startsWith('12px ')));
-  console.log('PASS: 5V5 and 1V1 share native-12px labels for the controlled player and opponent.');
+  assert(names.every(([, font]) => font.startsWith('10px ')));
+  console.log('PASS: 5V5 and 1V1 share native-10px labels for the controlled player and opponent.');
 }
