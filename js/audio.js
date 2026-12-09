@@ -362,20 +362,25 @@
   };
   // 每名球员的全部语音合成一个文件（vo/p/<球员>.mp3，40kbps 定长帧，每帧 120 字节、24ms），清单里记每句的起始帧 o 和帧数 n
   const voIdx = {}, voSpr = {};
+  const VO_STALL = 25000;
   async function voRetry(run, n = 0) {
     try { return await run(); } catch (e) {
-      if (n >= 2) throw e;
+      if (n >= 2 || e.name === 'AbortError' || e.name === 'TimeoutError') throw e;
       await new Promise((ok) => setTimeout(ok, 250 * Math.pow(2, n)));
       return voRetry(run, n + 1);
     }
+  }
+  async function voJson(path) {
+    const signal = typeof AbortSignal === 'function' ? AbortSignal.timeout?.(VO_STALL) : undefined;
+    const r = await fetch('vo/' + path + (window.__V__ ? '?v=' + window.__V__ : ''), { signal });
+    if (!r.ok) throw new Error('VO catalog');
+    return r.json();
   }
   let voReady = null;
   function voManifest() {
     if (voM) return Promise.resolve(voM);
     if (!voReady) voReady = voRetry(async () => {
-      const r = await fetch('vo/manifest.json' + (window.__V__ !== undefined ? '?v=' + window.__V__ : ''));
-      if (!r.ok) throw new Error('VO manifest');
-      const j = await r.json(); if (!j?.voices) throw new Error('VO manifest');
+      const j = await voJson('manifest.json'); if (!j?.voices) throw new Error('VO manifest');
       voM = j.voices;
       for (const k in voM) {
         const V = voM[k];
@@ -387,26 +392,59 @@
     return voReady;
   }
   voManifest();
-  function voFile(s, priority = 'auto') {
-    if (!voSpr[s]) voSpr[s] = voRetry(async () => {
-      const r = await fetch('vo/' + s, { priority }); if (!r.ok) throw new Error('VO sprite');
-      return r.arrayBuffer();
-    }).catch(() => { delete voSpr[s]; return null; });
+  async function readVoFile(s, priority, startup) {
+    const controller = startup && typeof AbortController === 'function' ? new AbortController() : null;
+    let timer;
+    const ping = () => { clearTimeout(timer); timer = setTimeout(() => controller.abort(), VO_STALL); };
+    try {
+      if (controller) ping();
+      const r = await fetch('vo/' + s, { priority, signal: controller?.signal });
+      if (!r.ok) throw new Error('VO sprite');
+      if (!controller || !r.body?.getReader) {
+        const bytes = await r.arrayBuffer();
+        if (startup && !bytes.byteLength) throw new Error('Empty VO sprite');
+        return bytes;
+      }
+      const reader = r.body.getReader(), chunks = [];
+      let size = 0;
+      startup.progress?.(0);
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        chunks.push(value); size += value.byteLength; ping();
+        startup.progress?.(size);
+      }
+      if (!size) throw new Error('Empty VO sprite');
+      const buffer = new Uint8Array(size); let at = 0;
+      for (const chunk of chunks) { buffer.set(chunk, at); at += chunk.byteLength; }
+      return buffer.buffer;
+    } finally { if (controller) clearTimeout(timer); }
+  }
+  function voFile(s, priority = 'auto', startup) {
+    if (!voSpr[s]) voSpr[s] = voRetry(() => readVoFile(s, priority, startup))
+      .catch(() => { delete voSpr[s]; return null; });
     return voSpr[s];
   }
   // 语音解码成缓冲走 WebAudio，和音乐、音效同一套总线
   const voCache = {};
   let openingWarm = null, openingBook = null, openingBytes = null;
-  function warmStarOpening() {
+  function warmStarOpening(progress) {
+    if (openingBytes) { progress?.(openingBytes.byteLength, openingBytes.byteLength); return Promise.resolve(true); }
     if (!openingWarm) openingWarm = (async () => {
-      const r = await fetch('vo/intro/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
-      if (!r.ok) return;
-      const book = await r.json();
-      if (!book?.clips || !/^intro\/stars-[a-f0-9]{16}\.mp3$/.test(book.s)) return;
+      const book = await voRetry(() => voJson('intro/catalog.json'));
+      if (!book?.clips || !Number.isSafeInteger(book.frames) || book.frames <= 0 ||
+          !/^intro\/stars-[a-f0-9]{16}\.mp3$/.test(book.s)) return false;
       openingBook = book;
-      const bytes = await voFile(book.s, 'high');
-      if (bytes?.byteLength === book.frames * 120) openingBytes = bytes;
-    })().catch(() => {});
+      const total = book.frames * 120, moved = size => progress?.(size, total);
+      moved(0);
+      const bytes = await voFile(book.s, 'high', { progress: moved });
+      if (bytes?.byteLength !== total) { delete voSpr[book.s]; return false; }
+      openingBytes = bytes; moved(total);
+      return true;
+    })().catch(() => false).then(ready => {
+      if (!ready) { openingWarm = null; openingBook = null; }
+      return ready;
+    });
     return openingWarm;
   }
   function openingSlice(f, X) {
@@ -545,9 +583,7 @@
   const OUTCOME_CAST_ALIAS = { wade: 'dwade' };
   function requestBook() {
     if (!askLoad) askLoad = voRetry(async () => {
-      const r = await fetch('vo/requests/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
-      if (!r.ok) throw new Error('Request voices');
-      const book = await r.json();
+      const book = await voJson('requests/catalog.json');
       if (!book?.shared?.call?.length) throw new Error('Request voice lines');
       for (const [f, it] of Object.entries(book.clips || {})) voIdx[f] = { s: it.s, it, voice: it.voice };
       outcomeCasts = Object.keys(book.outcomes || {}).sort();
@@ -555,18 +591,21 @@
     }).catch(() => { askLoad = null; });
     return askLoad;
   }
-  function warmBaseVoices() {
-    if (!voOn || !sfxOn) return Promise.resolve();
-    const contact = CONTACT_TAKES.map(take => voFile('contact/' + take + '.mp3', 'low'));
-    const court = requestBook().then(() => {
-      if (!askBook) return;
+  function warmBaseVoices(progress) {
+    if (!voOn || !sfxOn) return Promise.resolve(true);
+    const contact = CONTACT_TAKES.map(take => voFile('contact/' + take + '.mp3', 'low', {}));
+    const court = requestBook().then(async () => {
+      if (!askBook) return false;
       // 只拿两份通用录音包；目录里的个人音色和单句杂项留到选人页。
-      const packs = new Set(Object.values(askBook.clips || {}).map(it => it.s)
-        .filter(s => /^requests\/(calls|outcomes)-[^/]+\.mp3$/.test(s)));
-      return Promise.all(Array.from(packs, s => voFile(s, 'low')));
+      const packs = Object.values(askBook.clips || {}).map(it => it.s);
+      const wanted = ['calls', 'outcomes'].map(k => packs.find(s => s?.startsWith('requests/' + k + '-') && s.endsWith('.mp3')));
+      if (!wanted.every(Boolean)) return false;
+      const data = await Promise.all(wanted.map(s => voFile(s, 'low', {})));
+      return data.every(buf => buf?.byteLength > 0);
     });
     // 首次浏览器交互前只准备字节，进场仍复用正常的解码和音频解锁。
-    return Promise.all([voManifest(), warmStarOpening(), court, ...contact]);
+    return Promise.all([voManifest(), warmStarOpening(progress), court, ...contact])
+      .then(([manifest, opening, court, ...contact]) => !!manifest && opening && court && contact.every(buf => buf?.byteLength > 0));
   }
   function pickLine(key, kind) {
     const V = voM?.[key];
