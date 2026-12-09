@@ -384,11 +384,11 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
   <div id="debug" class="hidden"></div>
 </div>
 <script>
-['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'render', 'input', 'audio', 'icons', 'roster',
+['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'player-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playerdetail', 'main'].forEach(function (name) {
-  const version = window.__V__ + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
+  const version = window.__V__ + (['player-ink', 'render', 'game'].includes(name) ? '-player-ink' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

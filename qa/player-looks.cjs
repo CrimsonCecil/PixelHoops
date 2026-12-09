@@ -26,7 +26,7 @@ const canvas = () => {
   return { getContext: () => c };
 };
 ctx.document = { createElement: canvas };
-for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
+for (const name of ['tune', 'ptype', 'player-ink', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
   const file = path.resolve(__dirname, '../js', name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 }
@@ -359,7 +359,8 @@ function headPixels(look, size, angle) {
   const rows = new Map(), pixels = new Map();
   let clipped = false;
   const c = {
-    save: noop, beginPath: noop, rect: (x, y, w) => rows.set(y, [x, x + w]),
+    // 此采样器只比较头皮与发型笔触；脸谱贴层用真实 Canvas 像素校验。
+    drawImage: noop, save: noop, beginPath: noop, rect: (x, y, w) => rows.set(y, [x, x + w]),
     clip: () => { clipped = true; }, restore: () => { clipped = false; },
     fillRect(x, y, w, h) {
       for (let yy = y; yy < y + h; yy++) {

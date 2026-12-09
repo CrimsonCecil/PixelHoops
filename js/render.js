@@ -1683,6 +1683,7 @@
       c.fillStyle = col; c.fillRect(left + Math.round(x), top + Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
     const dark = C.skin[0], skin = C.skin[1], hr = C.hair, st = C.style, bh = shade(hr, 1.85);
+    const ink = PH.playerInk?.of(C), detailedFace = ink && w >= 9 && h >= 10;
     const crown = Math.max(1, Math.round(h * 0.15));
     const earY = h * 0.49, earW = Math.max(1, w * 0.09);
     if (!profile || side > 0) px(-earW, earY, earW, h * 0.22, dark);
@@ -1746,12 +1747,17 @@
     }
     c.clip();
     px(0, 0, w, h, dark); px(0, 0, w - Math.max(1, w * 0.13), h - 1, skin);
+    if (detailedFace && !away) PH.playerInk.face(c, ink, left, top, w, h, facing);
+    if (ink && st === 'bald' && w >= 9) {
+      px(w * .23, h * .09, w * .31, h * .07, shade(skin, 1.18));
+      px(w * .16, h * .16, w * .11, h * .06, shade(skin, 1.18));
+    }
     if (st === 'bald') px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));
     else {
-      const hairline = HAIRLINE[st] || 0.3;
+      const hairline = ink?.hairline ?? HAIRLINE[st] ?? 0.3;
       const close = st === 'buzz' || st === 'receding';
       const nape = HAIR_NAPE[st] || 0.74, taper = NAPE_TAPER[st];
-      const hairColor = close && !C.dyed ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
+      const hairColor = close && !C.dyed && !ink?.curl ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
       const fadeColor = close && !C.dyed ? shade(skin, 0.71) : shade(hr, st === 'fade' ? 2.23 : 1.63);
       const braidStart = Math.max(1, Math.round(w / 6)), braidStep = Math.max(2, Math.round(w / 4));
       const rear = Math.max(0, back * 2.25);
@@ -1763,11 +1769,20 @@
         const crownDepth = Math.min(1, Math.max(rear, (1 + back) / 2 + side * (0.5 - u)));
         const towardNape = lerpN(crownDepth, temple, profileMix);
         const contour = away ? nape - 0.055 * Math.abs(2 * u - 1) : Math.max(0.74, nape);
-        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(hairline, contour, towardNape)));
+        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(hairline + (ink?.curl ? .055 * (Math.floor(u * 7) % 2) : 0), contour, towardNape)));
         const braid = (st === 'braids' || st === 'longbraids') && i >= braidStart && i < w - 1 && (i - braidStart) % braidStep === 0;
         const fadeStart = taper && towardNape > 0.24 ? Math.max(1, depth - Math.max(1, Math.round(h * taper))) : depth;
         px(i, 0, 1, fadeStart, braid ? bh : hairColor);
         if (fadeStart < depth) px(i, fadeStart, 1, depth - fadeStart, fadeColor);
+        if (ink && w >= 9 && fadeStart >= 3) {
+          // 发卷、寸头和短发的高光贴在原发际以内，不添头部高度。
+          const cell = Math.max(2, Math.round(w / (ink.curl ? 6 : 4)));
+          const part = Math.floor(i / cell), strand = i % cell;
+          const y = Math.floor(fadeStart * (ink.curl ? .23 + .10 * (part % 2) : .26 + .22 * u));
+          if (strand < Math.ceil(cell * .62) && u > .09 && u < .83) {
+            px(i, y, 1, ink.curl && fadeStart > 5 ? 2 : 1, close ? fadeColor : part % 2 ? ink.hairLight : ink.hairEdge);
+          }
+        }
         if ((away || (profile && towardNape > 0.6)) && !close && !braid && depth >= 5) {
           if ((st === 'afro' || st === 'curly' || st === 'curlfade' || st === 'locks' || st === 'wispy') && i % 3 !== 2) {
             const y = 1 + (i * 5 + Math.floor(i / 3)) % Math.max(1, fadeStart - 2);
@@ -1790,7 +1805,8 @@
       px(0, h * 0.22, w, h * 0.1, C.band);
       if (h >= 15) px(0, h * 0.22, w, 1, shade(C.band, 1.16));
     }
-    if (!away) {
+    if (detailedFace && !away && C.mouthguard) px(w * (.60 + side * .2), h * .79, w * .14, 1, '#f4ede0');
+    if (!away && !detailedFace) {
       const ey = h * 0.49, open = C.eyes === 'open', hooded = C.eyes === 'hooded';
       const es = Math.max(1, Math.floor(w * (open ? 0.22 : hooded ? 0.24 : 0.15))), ei = Math.max(1, Math.round(w * (open ? 0.2 : 0.19)));
       const eyes = profile ? [side > 0 ? w - ei - es : ei] : [ei, w - ei - es];
@@ -1952,6 +1968,9 @@
     const clips = [];
     return {
       set fillStyle(col) { sctx.fillStyle = col; },
+      set imageSmoothingEnabled(value) { sctx.imageSmoothingEnabled = value; },
+      // 脸谱在已填满的头部裁剪区内，不会增加遮球面积。
+      drawImage(img, x, y, w, h) { sctx.drawImage(img, x, y, w, h); },
       fillRect(x, y, w, h) { sctx.fillRect(x, y, w, h); if (ball.mask !== 31) ball.mask |= sample(x, y, w, h) & clip; },
       save() { sctx.save(); clips.push(clip); },
       restore() { sctx.restore(); clip = clips.pop(); },
@@ -1966,7 +1985,7 @@
     const base = proj(pl.x, pl.y, 0);
     const ox = Math.round(base.x) - OX, oy = Math.round(base.y) - OY;
     for (const n in k) { const p = proj(k[n][0], k[n][1], k[n][2]); J[n] = { x: p.x - ox, y: p.y - oy, d: p.d, s: p.s }; }
-    const s = base.s, C = pl.col;
+    const s = base.s, C = pl.col, ink = PH.playerInk?.of(C);
     sctx.clearRect(0, 0, SZ, SZ);
     const segs = [];
     const seg = (a, b, w, col, bias = 0, top) => segs.push({ a: J[a], b: J[b], w: w * s, c: col, d: (J[a].d + J[b].d) / 2 + bias, top });
@@ -2031,11 +2050,19 @@
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
+        const cloth = ink && PH.playerInk.tones(C.jersey[1]);
         for (let y = top; y <= bottom; y++) {
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
           paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
+          if (cloth && width >= 6) {
+            // 胸侧与腰褶留在原胸腰截面里。转身时侧缝偏移，号码、滚边仍在外层。
+            const seam = Math.round(width * (.18 + .09 * Math.cos(facing) + .06 * t));
+            sctx.fillStyle = cloth.shade; sctx.fillRect(x + width - 1 - seam, y, seam, 1);
+            const fold = t < .33 ? .17 : t > .60 && t < .87 ? .11 : 0;
+            if (fold) { sctx.fillStyle = cloth.light; sctx.fillRect(x + 1 + Math.floor(t * width * .13), y, Math.max(1, Math.round(width * fold)), 1); }
+          }
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
             for (const u of PINSTRIPES) sctx.fillRect(x + Math.round(u * (width - 2)), y, 1, 1);
@@ -2047,15 +2074,35 @@
             else if (y === top + 1) { sctx.fillRect(cx - (nw >> 1) - 1, y, 1, 1); sctx.fillRect(cx + nw - (nw >> 1), y, 1, 1); }
             if (KIT_FX >= 2 || t < 0.28) { sctx.fillRect(x, y, 1, 1); sctx.fillRect(x + width - 1, y, 1, 1); }
           }
+          if (cloth && width >= 8 && t < .28 && Math.abs(away) > .45) {
+            // 领口沿当前胸口截面收窄。前领深、后领浅，受球队滚边和球员肤色着色。
+            const depth = away < 0 ? .28 : .12;
+            if (t < depth) {
+              const half = Math.max(1, Math.round(width * .22 * (1 - t / depth)));
+              const cx = x + Math.round(width * (.5 + .12 * Math.cos(facing)));
+              sctx.fillStyle = C.kitPipe || C.trim; sctx.fillRect(cx - half, y, 2 * half, 1);
+              if (half > 1) { sctx.fillStyle = C.skin[0]; sctx.fillRect(cx - half + 1, y, 2 * half - 2, 1); }
+            }
+          }
         }
         if (g === lastJersey) drawJerseyNumber(sctx, C, numberTorso, s);
       } else if (g.hidden) {
         continue;
       } else {
         brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
+        if (ink && g.w >= 4 && (g.c === C.skin || g.c === C.shorts || g.c === C.shoe || g.c === C.jersey)) {
+          PH.playerInk.limb(sctx, g, PH.playerInk.tones(g.c[1]));
+        }
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
           const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
           brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
+        }
+        if (ink && g.w >= 6 && (g.stripe || g.c === C.shoe)) {
+          const w = Math.round(g.w), x = Math.round(g.b.x - w / 2), y = Math.round(g.b.y - w / 2);
+          const hem = !!g.stripe, light = hem ? C.trim : PH.playerInk.tones(C.shoe[1]).shade;
+          const ix = Math.ceil(w * .19);
+          sctx.fillStyle = light; sctx.fillRect(x + ix, y + Math.floor(w * .71), w - 2 * ix, Math.max(1, Math.floor(w * .09)));
+          if (!hem && w >= 8) { sctx.fillStyle = C.trim; sctx.fillRect(x + ix, y + Math.floor(w * .48), Math.max(1, w >> 2), 1); }
         }
         if (g.wristband) {
           const x = lerpN(g.a.x, g.b.x, 0.81), y = lerpN(g.a.y, g.b.y, 0.81);
