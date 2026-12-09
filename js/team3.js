@@ -521,12 +521,12 @@
     return Math.hypot(q.x - a.x - dx * u, q.y - a.y - dy * u);
   };
   // 看前两步，而不只看终点。身后的追防不用来否决整条路。
-  function laneRoom(p, a, b, lead) {
+  function laneRoom(p, a, b, lead, ignore) {
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1;
     const first = { x: a.x + dx * Math.min(0.5, 0.6 / d), y: a.y + dy * Math.min(0.5, 0.6 / d) };
     let room = 3;
     for (const q of teams(1 - p.tm)) {
-      if (q.off || q.stun > Math.max(0.15, lead)) continue;
+      if (q === ignore || q.off || q.stun > Math.max(0.15, lead)) continue;
       const ahead = t => ({ x: q.x + q.vx * t, y: q.y + q.vy * t });
       for (const q1 of [q, ahead(lead)]) {
         if ((q1.x - a.x) * dx + (q1.y - a.y) * dy < 0) continue;
@@ -2573,6 +2573,67 @@
       value:1.17 + 0.13 * p.tendency.vision, reason:'突破吸引协防，分给真正空位' };
   }
 
+  function powerPostChoice(p, f, S, mode) {
+    const r = p.r, middle = 0.5 * (r.mid + (r.fade ?? r.mid)), h = f.h;
+    if (!f.inside || f.d < 0.55 || f.d > 5.25 || p.stam < 15 || r.sdunk < 0.83 ||
+        r.str < 0.84 || (r.post || 0) < 0.71 || r.sdunk - middle < 0.18) return null;
+    const plan = S.powerPost || { start:G.time, progress:G.time, depth:f.d, turn:false };
+    const engaged = p.post || mode === 'post' || S.powerPost;
+    if (!engaged && f.d > 3.85) return null;
+
+    const foes = teams(1-p.tm).filter(q => !q.off);
+    const along = q => (q.x-p.x)*h.x + (q.y-p.y)*h.y;
+    const side = q => (q.y-p.y)*h.x - (q.x-p.x)*h.y;
+    const front = foes.filter(q => along(q) > -0.18 && Math.abs(side(q)) < 1.1 && dist(q,p) < 2.35);
+    const mark = nearest(front, p) || (foes.includes(defOf(p)) ? defOf(p) : nearest(foes,p));
+    const route = { x:p.x+h.x*Math.max(0.5,f.d-0.77), y:p.y+h.y*Math.max(0.5,f.d-0.77) };
+    const help = laneRoom(p,p,route,0.25,mark) < 0.82 ||
+      foes.some(q => q !== mark && q.stun <= 0.15 && dist(q,p)<1.65 && along(q)>-0.55);
+    if (help) {
+      if (!engaged || G.time <= T.nextPass || !A.passRecoveryReady(p)) return null;
+      const open = teams(p.tm).filter(q => q!==p && !q.off && !q.stun && !q.action && scoringOutlet(q))
+        .map(q => ({q, read:passRead(p,q)}))
+        .filter(x => !x.read.risk && x.read.width >= Math.max(1.6,GM.K.t3JpOpen))
+        .sort((a,b) => look(b.q,0.15)-look(a.q,0.15))[0];
+      return open ? {kind:'pass',to:open.q,pass:dist(open.q,p)>8?'skip':'chest',value:1.39,planned:true,reason:'低位协防收缩，分给空位'} : null;
+    }
+
+    if (f.d < plan.depth - 0.18) { plan.depth = f.d; plan.progress = G.time; }
+    const gap = mark ? dist(mark,p) : Infinity;
+    const edge = mark ? 0.55*Math.log(Math.max(0.1,A.powOf(p)/A.powOf(mark))) +
+      0.35*(r.post-(mark.r.intD ?? mark.r.def)) + 0.17*(r.str-mark.r.str) : 0;
+    const leverage = mark && edge >= 0.14 && along(mark) > 0.12 && gap < 2.15 && mark.z < 0.30;
+    const past = !mark || along(mark) < 0.17 || mark.stun > 0.15 || mark.seal > G.time;
+    const jumping = mark?.action?.type === 'block' && mark.z > 0.12 && gap < 1.4 && along(mark) > 0;
+    const dunk = A.postDunkWindow(p,f);
+    if (dunk && !jumping && (leverage || past || gap >= 1.65)) {
+      const o = { ...A.zeroInp(), post:p.post };
+      if (dunk !== 'brake' && p.cd <= 0 && !p.prev.a2) {
+        o.a2 = true;
+        return {kind:'finish',value:1.52,o,reason:dunk==='skill'?'顶深后用专属暴扣':'占住篮下双脚发力扣'};
+      }
+      return {kind:'backDown',value:1.20,plan,o,reason:'到站扣点先收住脚步'};
+    }
+
+    const idle = G.time - plan.progress, elapsed = G.time - plan.start;
+    if (!leverage && !(past && (S.powerPost || p.post || f.d <= 2.75))) return null;
+    if (jumping || elapsed > 2.5 || idle > 0.95 && (plan.turn || gap > 1.45)) return null;
+    if (T.clock && G.shotClock < 2.65) return null;
+    if (idle > 0.54 && p.post && !plan.turn && gap <= 1.45 && f.d >= 2.08 && f.d <= 3.75 &&
+        p.cd <= 0 && !p.prev.a3) {
+      const sd = side(mark)>0 ? -1 : 1, dx = 0.73*h.x-0.68*sd*h.y, dy = 0.73*h.y+0.68*sd*h.x;
+      const foot = {x:p.x+1.16*dx,y:p.y+1.16*dy};
+      if (Math.abs(foot.x)<7.18 && foot.y<13.15 && GM.distHoop(foot)<f.d-0.22 && laneRoom(p,p,foot,0.20,mark)>=0.85) {
+        return {kind:'backDown',value:1.19,plan,turn:true,o:{...A.zeroInp(),post:true,a3:true,dx,dy},reason:'正面推不动，卸到空侧沉底'};
+      }
+    }
+    const v = Math.min(1,Math.max(0.31,(f.d-1.55)*1.45));
+    const useBack = mark && along(mark)>0.12 && gap<2.15 && !p.postFaceLock && (leverage || p.post);
+    // 保留用于背打的向前推杆，不让通用运球包反复退出背身；已经过肩就短步面筐。
+    const o = { ...A.zeroInp(), mx:h.x*v, my:h.y*v, post:useBack };
+    return {kind:'backDown',value:leverage?1.14:1.10,plan,o,reason:useBack?'有吨位优势，背身顶深':'防守在后，短步走进站扣点'};
+  }
+
   function runBallChoice(p, S, win, dt) {
     switch (win.kind) {
       case 'shot': {
@@ -2588,6 +2649,11 @@
       case 'screen':
         startPick(win.s, p, win.d);
         return A.zeroInp();
+      case 'backDown':
+        S.powerPost = win.plan;
+        if (win.turn) { win.plan.turn = true; win.plan.progress = G.time; }
+        p.ai.fakeNext = false;
+        return win.o;
       case 'finish':
         if (win.o.a2) p.ai.fakeNext = false;
         return win.o;
@@ -2683,6 +2749,8 @@
       const reading = window && G.time - S.openSince + 1e-8 < readTime;
       const trueShot = ready && !reading ? window : null;
       const drive = !stopped && openDrive(p, f);
+      const power = !stopped && !urgent && !pop && (!edge || p.post || f.d <= 2.7) ? powerPostChoice(p,f,S,hm) : null;
+      if (power) add(power);
       const deep = outside && d > limit;
       const brake = trueShot && (readRange || recv && (S.afterClear || !catchCanJump(p, L, e))) && p.speed > 1.5;
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
@@ -2731,7 +2799,7 @@
           }
           add({kind:'wait', value:0.61, reason:'线外收脚重看防守'});
         }
-        if (p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
+        if (power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
         const shoulder = !edge && !pop && !recv && shoulderOption(p, f, S);
         if (shoulder) add(shoulder);
         if (!pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 && p.stam > 20 &&

@@ -5460,6 +5460,15 @@
   function sdZone(pl, P) { return !!(P && P.inside && P.d >= K.sdMin && P.d <= sdMaxD(pl) && P.fv <= K.sdV); }
   function sdScore(pl) { return pl.r.sdunk + K.sdH * (pl.h - 1.98) / 0.1 + K.sdStr * (pl.r.str - 0.5) - 0.3 * Math.max(0, (pl.r.bw || 1) - 1) - 0.3 * fat(pl); }
   function sdOk(pl) { return pl.stam > ST.dunk && sdScore(pl) >= K.sdReq; }
+  // 低位电脑仍走终结键；这里只让决策层复用实际站扣、沉底和专属技能的合法条件。
+  function postDunkWindow(pl, P) {
+    const df = OP(pl);
+    if (!P.inside || P.d < K.sdMin || pl.stam <= ST.dunk) return '';
+    if (P.d <= 2.65 && shaqReady(pl)) return 'skill';
+    if (P.d <= 2.65 && pl.post && !df.off && df.seal > G.time && pl.r.sdunk >= 0.6) return 'seal';
+    if (P.d <= sdMaxD(pl) && sdOk(pl)) return sdZone(pl, P) ? 'stand' : 'brake';
+    return '';
+  }
   function dunkLaneOpen(pl, h, d) {
     return !G.players.some(o => {
       if (o.off || TM(o) === TM(pl)) return false;
@@ -11170,7 +11179,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    distHoop: distHoop, isThree: isThree, finPlan: finPlan, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    distHoop: distHoop, isThree: isThree, finPlan: finPlan, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
