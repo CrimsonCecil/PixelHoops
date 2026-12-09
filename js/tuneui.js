@@ -127,7 +127,7 @@
     const C = CS(), S = C.S, cur = C.cur(), dirty = C.dirty(), off = !S.online;
     $('tn-sel').innerHTML = C.list().map((p) => '<option value="' + esc(p.id) + '"' + (p.id === cur.id ? ' selected' : '') + '>' + (p.id === S.def ? '★ ' : '') + esc(p.name) + '</option>').join('');
     const fail = S.status === 'error' && S.op !== 'load';
-    const st = S.busy ? ['保存中…', 'busy'] : fail ? [(OPN[S.op] || '保存') + '失败', 'err'] : off ? ['离线', 'err'] : dirty ? ['未保存', 'dirty'] : cur.id === 'official' ? ['', ''] : S.savedAt ? ['已保存 ' + hms(S.savedAt), 'ok'] : ['已保存', 'ok'];
+    const st = S.loading ? ['读取配置…', 'busy'] : S.busy ? ['保存中…', 'busy'] : fail ? [(OPN[S.op] || '保存') + '失败', 'err'] : off ? ['离线', 'err'] : dirty ? ['未保存', 'dirty'] : cur.id === 'official' ? ['', ''] : S.savedAt ? ['已保存 ' + hms(S.savedAt), 'ok'] : ['已保存', 'ok'];
     const se = $('tn-st'); se.textContent = st[0]; se.className = 'tn-st ' + st[1]; se.title = S.err || '';
     const ee = $('tn-err'), et = fail ? (OPN[S.op] || '保存') + '失败：' + S.err + (dirty ? '（改动未保存）' : '') : off && S.err ? '连不上配置服务器：' + S.err : '';
     ee.textContent = et; ee.classList.toggle('hidden', !et);
@@ -136,6 +136,8 @@
     dis('tn-save', off || S.busy || cur.id === 'official' || !dirty); dis('tn-saveas', off || S.busy); dis('tn-ren', off || S.busy || cur.id === 'official');
     dis('tn-del', off || S.busy || cur.id === 'official'); dis('tn-def', off || S.busy || S.def === cur.id);
     dis('tn-histbtn', off || cur.id === 'official');
+    const retry = $('tn-retry');
+    if (retry) { retry.classList.toggle('hidden', !off || !S.ready); retry.disabled = S.loading || S.busy; }
     $('tn-def').textContent = S.def === cur.id ? '★ 默认' : '☆ 设为默认';
     $('tn-del').textContent = delArm > Date.now() ? '确认删除' : '删除'; $('tn-del').classList.toggle('arm', delArm > Date.now());
     const ov = TU().over(), ks = Object.keys(ov).filter((k) => Math.abs(ov[k] - TU().def(k)) > 1e-9);
@@ -196,6 +198,7 @@
     $('tn-greset').addEventListener('click', () => { const V = view(); resetKeys(V.out.filter((x) => !x.d.tmp && (q ? true : x.c === catTab)).map((x) => x.d.k)); });
     $('tn-areset').addEventListener('click', () => { T.reset(); });
     $('tn-sel').addEventListener('change', (e) => { CS().select(e.target.value); e.target.blur(); });
+    $('tn-retry')?.addEventListener('click', () => CS().refresh());
     $('tn-save').addEventListener('click', () => CS().save());
     $('tn-saveas').addEventListener('click', () => nameBox(nameMode === 'new' ? null : 'new'));
     $('tn-ren').addEventListener('click', () => nameBox(nameMode === 'ren' ? null : 'ren'));

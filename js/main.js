@@ -58,6 +58,7 @@
   const aiTk = {};
   GM.isOnline = () => room.active;
   let scale = 2, paused = false, manual = false, screen = 'menu', last = 0, acc = 0, fps = 60, debug = /[?&]debug/.test(location.search);
+  if (PH.CS) PH.CS.canApplyDefault = () => screen === 'menu';
   const isTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
   if (isTouch) document.getElementById('stage').classList.add('touch');
   const DT = 1 / 60;
@@ -1008,6 +1009,7 @@
     tuneClose(); kingPark();
     rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
     screen = 'menu'; paused = false; clearPf(); camOpen = false; camFromSet = false; show('campanel', false); pcards();
+    PH.CS?.applyDefault?.();
     show('menu', true); show('king', false); $('king-fx').innerHTML = ''; show('qvol', false); show('picker', false); show('cutin', false); show('hud', false); show('pause', false); show('over', false); show('help', false); show('touch', false); show('banner', false); show('train', false); show('shotcard', false); stage.classList.remove('panel');
     if (PH.T5) { PH.T5.stop(); PH.render5.restore(); } show('hud5', false); show('over5', false); show('btn-cam', true); show('btn-disp', true); show('btn-box5', false); if (PH.box5 && PH.box5.isOpen()) PH.box5.close();
     PH.frontend.reset(); startDemo(); camShift();
@@ -1661,7 +1663,9 @@
     const S = tipsSave; if (!S) return; tipsSave = null; GM.tipsStop();
     for (const k of Object.keys(G)) if (!(k in S.G)) delete G[k];
     Object.assign(G, S.G); Object.assign(G.train, S.train); G.tips = null;
-    screen = S.screen; paused = S.paused; R.setCam(R.camTuned ? R.camTuned() : S.cam);
+    screen = S.screen; paused = S.paused;
+    if (screen === 'menu') PH.CS?.applyDefault?.();
+    R.setCam(R.camTuned ? R.camTuned() : S.cam);
     TIPS_VIS.forEach((k, i) => show(k, S.vis[i])); stage.classList.toggle('panel', S.panel); camShift();
     show('tipsbar', false); if (S.from === 'picker') { pkDetail(S.pkShown || pkSel); } else { show('help', true); renderHelp(); $('help-body').scrollTop = S.sc; } clearPf();
   }
@@ -1891,12 +1895,12 @@
     if (!camOpen) return;
     const CS = PH.CS, button = $('cam-save'), status = $('cam-cs'), S = CS?.S, cur = CS?.cur();
     const changed = !!CS && CS.dirty(camKeys(camMode, camTabs(camMode))), pending = !!camDefPend && camDefPend === cur?.id && S.def !== cur.id;
-    const idle = !!S?.ready && S.online && !S.busy;
+    const idle = !!S?.ready && S.online && !S.loading && !S.busy;
     button.disabled = !idle || !(changed || pending);
     const saved = idle && !changed && !pending && cur.id !== 'official';
     button.textContent = S?.busy ? '保存中…' : saved ? '✓ 已保存到云端' : '保存到云端';
     button.classList.toggle('saved',saved); button.classList.toggle('dirty',!button.disabled);
-    status.textContent = !S?.ready ? '连接云端…' : !S.online ? '云端离线' : S.status === 'error' ? S.err :
+    status.textContent = !S?.ready || S.loading ? '连接云端…' : !S.online ? '云端离线' : S.status === 'error' ? S.err :
       (cur.id === 'official' && changed ? '保存后创建默认配置' : cur.name + (cur.id === S.def ? ' · 默认配置' : ''));
   }
   $('cam-save').addEventListener('click', async () => {
