@@ -1,30 +1,27 @@
 // PIXEL HOOPS - 球员表面像素：参考脸谱、布料与皮肤明暗。坐标均在现有绘制轮廓内部。
 (function () {
   const PH = window.PH = window.PH || {};
-  // 三位球员的 Pro 试稿（图片 PR #424）的局部色阶，按眉眼、鼻、唇和下颌对齐；每行从鼻梁到颊侧。
-  // 数字是球员自身肤色的一组明暗值，不含参考图的头形、队服或背景。
+  // 参考图 #424。每行是半张脸，从鼻梁到颊侧：. 保留肤色，s 是同一层浅影，
+  // h 是鼻梁的一处提亮，b 连成胡须与嘴线。眉眼和细笑口按最终像素大小落笔。
   const FACE = {
     pgeorge: [
-      '6666666666666555', '6666666666666555', '6666666666666555', '6666666666666555', '6666666666666555',
-      '6666666666666555', '6666666666666554', '6655555555555544', '6655555555555444', '6655555555555444',
-      '5555555555555444', '5555555555555444', '6666555555555444', '6666555555555433', '6656666666666663',
-      '7745666666666662', '4435666666666642', '5556666666666442', '2222265566664332', '3333355533443332',
-      '9999555522333332', '3333555222233332', '2222222222223332', '2222222222223322', '4444442222223323'
-    ].join(''),
+      '........', '........', '........', '........',
+      '........', '........', '........', '........',
+      'h......s', 's......s', 'ss.....b', '......bb',
+      'bb...bbb', 's...bbbb', 'bbbbbbbb', 'bbbbbbbb',
+    ],
     wemby: [
-      '6666666666444444', '6666666666444444', '6666666666444444', '6666666666444444', '6666666666444444',
-      '6666666666444444', '6666666666444444', '6655555555555444', '6655555555555444', '5555555555555444',
-      '5555555555555444', '5555555555555444', '6666555555555444', '6666555555555433', '6666666666666663',
-      '7766666666666663', '4466666666666663', '5566666666666663', '6666226666666643', '8888866666666643',
-      '9999666666666443', '6666666666664443', '3333666665444443', '2226666444444443', '6666664444444443'
-    ].join(''),
+      '........', '........', '........', '........',
+      '........', '........', '........', '........',
+      'h.......', 's......s', 'ss.....s', '.......s',
+      '.......s', 'ss....ss', 'bb....ss', 'bb....ss',
+    ],
     shaq: [
-      '6666666444444444', '6666666444444444', '6666666444444444', '6666666444444444', '6666664444444444',
-      '6666644444444444', '6666644444444444', '5555555555555444', '5555555555555444', '5555555555555444',
-      '5555555555555444', '5555555555555444', '6666555555555444', '6666555555555433', '6633346664333333',
-      '7723346664333333', '4422333333333333', '5522333333333333', '2222243333333333', '1111123333333333',
-      '9999223333333333', '4444223322233323', '2222223322222223', '2222243222222223', '5554443222222223'
-    ].join(''),
+      '........', '........', '........', '........',
+      '........', '........', '........', '........',
+      'hh....ss', 'ss....ss', 'sss...ss', 'bbbs..ss',
+      'ss.b..ss', '...b..ss', 'bbbb..ss', 'bbb...ss',
+    ],
   };
   const mix = (a, b, u) => '#' + [1, 3, 5].map(i => {
     const x = parseInt(a.slice(i, i + 2), 16), y = parseInt(b.slice(i, i + 2), 16);
@@ -32,18 +29,18 @@
   }).join('');
   // 中心至眼角的方位、眼高、眼宽、眉型：在最终头部像素大小下落笔。
   const EYES = { pgeorge: [.45, .49, .20, 'arch'], shaq: [.46, .49, .22, 'heavy'], wemby: [.49, .47, .20, 'arch'] };
-  const players = new Map(), jerseyShades = new Map();
+  const players = new Map();
   function of(C) {
     const rows = FACE[C.inkKey];
-    if (typeof rows !== 'string') return null;
+    if (!Array.isArray(rows)) return null;
     let p = players.get(C.inkKey);
     const skin = C.skin[1], hair = C.hair;
     if (!p || p.skin !== skin || p.hair !== hair) {
       p = { skin, hair, rows, eyes: EYES[C.inkKey], views: [], curl: C.inkKey === 'wemby',
-        hairline: C.inkKey === 'wemby' ? .26 : undefined, hairLight: mix(hair, skin, .26), hairEdge: mix(hair, skin, .14),
-        colors: [mix(hair, '#170e12', .52), mix(hair, skin, .16), mix(skin, hair, .62),
-          mix(skin, '#291e21', .34), mix(skin, '#493435', .17), skin,
-          mix(skin, '#ffe3bc', .11), mix(skin, '#ffe4bd', .23), '#e9d9c2', mix(skin, '#a56759', .33)] };
+        hairline: C.inkKey === 'wemby' ? .26 : undefined, hairLight: mix(hair, skin, .21),
+        brow: mix(hair, skin, .16), pupil: mix(hair, '#170e12', .52), eyeWhite: '#e9d9c2',
+        smile: C.inkKey === 'wemby' ? mix(skin, '#e9d9c2', .64) : null,
+        tones: { h: mix(skin, '#ffe4bd', .085), s: mix(skin, C.skin[0], .60), b: mix(skin, hair, .62) } };
       players.set(C.inkKey, p);
     }
     return p;
@@ -54,15 +51,15 @@
     const view = (Math.round((facing + Math.PI / 2) * count / tau) % count + count) % count;
     let tile = p.views[view];
     if (!tile) {
-      tile = document.createElement('canvas'); tile.width = 32; tile.height = 25;
-      const g = tile.getContext('2d'), yaw = (view > count / 2 ? view - count : view) * tau / count;
+      tile = document.createElement('canvas'); tile.width = 32; tile.height = p.rows.length;
+      const half = p.rows[0].length, g = tile.getContext('2d'), yaw = (view > count / 2 ? view - count : view) * tau / count;
       for (let i = 0; i < 32; i++) {
         const lon = Math.asin((i + .5) / 16 - 1) - yaw;
         if (Math.abs(lon) > 1.37) continue;
-        const u = Math.min(15, Math.floor(Math.abs(Math.sin(lon)) * 16));
-        for (let j = 4; j < 24; j++) {
-          g.fillStyle = p.colors[p.rows[j * 16 + u]];
-          g.fillRect(i, j, 1, 1);
+        const u = Math.min(half - 1, Math.floor(Math.abs(Math.sin(lon)) * half));
+        for (let j = 0; j < p.rows.length; j++) {
+          const tone = p.tones[p.rows[j][u]];
+          if (tone) { g.fillStyle = tone; g.fillRect(i, j, 1, 1); }
         }
       }
       p.views[view] = tile;
@@ -70,6 +67,12 @@
     c.imageSmoothingEnabled = false;
     c.drawImage(tile, x, y, w, h);
     const [offset, level, span, type] = p.eyes, yaw = Math.atan2(Math.cos(facing), -Math.sin(facing));
+    if (p.smile && Math.cos(yaw) > .27) {
+      const width = Math.max(2, Math.round(w * .29 * Math.cos(yaw)));
+      const center = x + w * (.5 + .49 * Math.sin(yaw));
+      c.fillStyle = p.smile;
+      c.fillRect(Math.round(center - width / 2), y + Math.round(h * .77), width, Math.max(1, Math.floor(h / 28)));
+    }
     const ey = y + Math.round(h * level);
     for (const side of [-1, 1]) {
       const angle = yaw + side * offset, visible = Math.cos(angle);
@@ -77,18 +80,13 @@
       const ew = Math.max(2, Math.round(w * span * visible)), eh = Math.max(1, Math.round(h * .062));
       const ex = x + Math.round(w * (.5 + .49 * Math.sin(angle)) - ew / 2);
       const brow = ey - Math.max(2, Math.round(h * .10)), thick = type === 'heavy';
-      c.fillStyle = p.colors[1]; c.fillRect(ex, brow, ew, thick ? Math.max(1, Math.round(h * .065)) : 1);
+      c.fillStyle = p.brow; c.fillRect(ex, brow, ew, thick ? Math.max(1, Math.round(h * .065)) : 1);
       if (type === 'arch' && ew >= 4) c.fillRect(ex + 1, brow - 1, ew - 2, 1);
-      c.fillStyle = p.colors[8]; c.fillRect(ex, ey, ew, eh);
+      c.fillStyle = p.eyeWhite; c.fillRect(ex, ey, ew, eh);
       const pupil = Math.max(1, Math.min(ew - 1, Math.round(ew * .46)));
       const look = Math.max(0, Math.min(ew - pupil, Math.round((ew - pupil) * (.5 + .31 * Math.sin(yaw)))));
-      c.fillStyle = p.colors[0]; c.fillRect(ex + look, ey, pupil, eh);
+      c.fillStyle = p.pupil; c.fillRect(ex + look, ey, pupil, eh);
     }
   }
-  // 只在衣身留同色系暗面；四肢、球裤和鞋沿用游戏已有的平涂与轮廓。
-  function jerseyShade(base) {
-    if (!jerseyShades.has(base)) jerseyShades.set(base, PH.shade(base, 0.88));
-    return jerseyShades.get(base);
-  }
-  PH.playerInk = { of, face, jerseyShade };
+  PH.playerInk = { of, face };
 })();
