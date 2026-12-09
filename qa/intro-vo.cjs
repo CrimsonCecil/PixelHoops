@@ -10,7 +10,7 @@ const read = name => fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8'
 
 async function scenario(name, options = {}) {
   let now = 0, clock = 0, serial = 0, ac, tasks = [], round = 0, advanced = false, hidden = false;
-  const log = [], sources = [], fetches = {}, decodes = {}, walkMotions = new Set();
+  const log = [], sources = [], fetches = {}, decodes = {}, walkMotions = new Set(), slices = [];
   const emit = (event, f) => log.push({ t: +(now / 1000).toFixed(3), event, f });
   const later = (fn, ms) => { const id = ++serial; tasks.push({ id, at: now + ms, fn }); return id; };
   const gain = () => ({ connect() {}, gain: {} });
@@ -45,19 +45,28 @@ async function scenario(name, options = {}) {
     clearTimeout: id => { tasks = tasks.filter(t => t.id !== id); }, addEventListener() {},
     navigator: { getGamepads: () => [{ index: 0, connected: true, buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [options.held ? 0.8 : 0, 0, 0, 0] }],
       ...(options.controllerOnly ? { userActivation: { get hasBeenActive() { return now >= options.unlockAt; } } } : {}) },
-    fetch: url => new Promise(resolve => {
+    fetch: (url, init) => new Promise(resolve => {
       const isManifest = url.includes('manifest');
+      const slice = options.rangeDelay != null && /^bytes=(\d+)-(\d+)$/.exec(init?.headers?.Range || '');
       fetches[url] = (fetches[url] || 0) + 1;
       if (options.hangManifest && isManifest || options.hangSprite && !isManifest) return;
       later(() => {
         if (fetches[url] <= (isManifest ? options.failManifest || 0 : options.failSprite || 0)) { resolve({ ok: false }); return; }
         if (isManifest) { resolve({ ok: true, json: async () => manifest }); return; }
         const pack = Object.values(manifest.voices).find(p => 'vo/' + p.s === url);
+        if (slice) {
+          const from = +slice[1], to = +slice[2], byteLength = to - from + 1;
+          const it = Object.values(pack.lines).flat().find(it => it.o * 120 === from && it.n * 120 === byteLength);
+          assert.ok(it, 'range must contain exactly one recorded line'); slices.push(it.f);
+          resolve({ ok: true, status: 206, headers: { get: () => 'bytes ' + from + '-' + to + '/1000000' },
+            arrayBuffer: async () => ({ byteLength, slice: (a, b) => { assert.equal(a, 0); assert.equal(b, byteLength); return it; } }) });
+          return;
+        }
         resolve({ ok: true, arrayBuffer: async () => ({ slice: (a, b) => {
           const it = Object.values(pack.lines).flat().find(it => it.o * 120 === a && (it.o + it.n) * 120 === b);
           assert.ok(it, 'valid sprite slice'); return it;
         } }) });
-      }, isManifest ? options.manifestDelay || 0 : options.spriteDelay || 0);
+      }, slice ? options.rangeDelay : isManifest ? options.manifestDelay || 0 : options.spriteDelay || 0);
     })
   });
   ctx.window = ctx;
@@ -194,7 +203,10 @@ async function scenario(name, options = {}) {
     const keys = options.keys || (options.mode === 't3' ? ['curry', 'lebron', 'jokic', 'edwards', 'durant', 'giannis'] : ['lebron', 'curry']);
     if (options.mode === 't3') ctx.PH.T3.start({ slots: keys.map(arch => ({ arch, role: 'human' })), local: 0 });
     else GM.newGame({ mode: 'cpu', arch0: keys[0], arch1: keys[1] });
-    A.voPreload(keys); GM.introStart(); ctx.PH.input.flush();
+    if (options.rangeDelay == null) A.voPreload(keys);
+    GM.introStart();
+    if (options.rangeDelay != null) A.voPreload(keys);
+    ctx.PH.input.flush();
     if (options.walkOrder) {
       const expectedOrder = G.intro.walk.filter(s => s.vo).slice().sort((a, b) => a.voAt - b.voAt).map(s => G.players.find(p => p.id === s.id).arch.key);
       assert.notDeepEqual(Array.from(expectedOrder), keys, 'fixture entrance order differs from roster order');
@@ -211,6 +223,12 @@ async function scenario(name, options = {}) {
   const starts = log.filter(r => r.event === 'start').length;
   const cuts = log.filter(r => r.event === 'cut').length;
   if (options.walkOrder) assert.deepEqual(log.filter(r => r.event === 'walk-player').map(r => r.f), options.walkOrder, 'delayed walk voices retain entrance order');
+  if (options.rangeDelay != null) {
+    const starts = log.filter(r => r.event === 'start');
+    assert.deepEqual(starts.slice(0, 2).map(r => r.f), slices, 'the two requested slices are the two clips that play');
+    assert.match(starts[0].f, /^kat_taunt_/);
+    assert(starts[0].t < 2.1 && starts[1].t < 8, 'the entrance plays at the original cues without waiting for full sprites');
+  }
   if (!options.fallback) {
     assert.equal(starts, expected, name + ': every entrance/dialogue line starts');
     assert.equal(requests, starts, name + ': no requested line lost');
@@ -426,6 +444,8 @@ async function guestCompletion() {
   await scenario('voices-off-manifest-never-resolves', { voicesOff: true, hangManifest: true });
   await scenario('sfx-off-manifest-never-resolves', { sfxOff: true, hangManifest: true });
   await scenario('3V3 muted entrance', { mode: 't3', voicesOff: true, hangManifest: true });
+  await scenario('3V3 timed entrance reads two lines before full sprites', { mode: 't3', rangeDelay: 250, spriteDelay: 12000,
+    keys: ['kat', 'reaves', 'white', 'kessler', 'zion', 'herb'] });
   await scenario('3V3 cold subtitles before voice', { mode: 't3', checkCaption: true, spriteDelay: 9000, dialogueAt: 1000 });
   await scenario('3V3 controller only before browser activation', { mode: 't3', checkCaption: true, controllerOnly: true, unlockAt: Infinity, fallback: true });
   await scenario('Chrome resume promise stays pending until gesture', { mode: 't3', unlockAt: 6500, resumePending: true });

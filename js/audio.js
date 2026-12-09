@@ -396,12 +396,49 @@
     return voSpr[s];
   }
   // 语音解码成缓冲走 WebAudio，和音乐、音效同一套总线
-  const voCache = {};
+  const voCache = {}, voSlices = {};
+  async function fetchVoiceSlice(s, from, to, priority) {
+    const r = await fetch('vo/' + s, { priority, cache: 'no-store', headers: { Range: 'bytes=' + from + '-' + (to - 1) } });
+    if (!r.ok) throw new Error('VO slice');
+    const ab = await r.arrayBuffer();
+    if (r.status === 206) {
+      if (!r.headers.get('content-range')?.startsWith('bytes ' + from + '-' + (to - 1) + '/') ||
+          ab.byteLength !== to - from) throw new Error('VO slice size');
+      return { ab, from };
+    }
+    // 部分静态站会忽略 Range。已收到的整包照常复用，不再下载一遍。
+    voSpr[s] ||= Promise.resolve(ab);
+    return { ab, from: 0 };
+  }
+  function voPrepareWalk(keys) {
+    const plans = keys.map(key => ({ key, line: null }));
+    const run = () => {
+      if (!voM || !voOn || !sfxOn || !ensure()) return false;
+      return Promise.all(plans.map((p, i) => {
+        const explicit = voIdx[VO_WALK[p.key]];
+        const lines = explicit ? [explicit.it] : voLines(p.key, 'taunt');
+        if (!lines?.length) return null;
+        const it = p.line = voChoose(lines, p.key, explicit ? 'walk' : 'taunt'), X = voIdx[it.f];
+        if (X && !voCache[it.f] && !voSpr[X.s] && !voSlices[it.f]) {
+          const slice = fetchVoiceSlice(X.s, it.o * 120, (it.o + it.n) * 120, i === 0 ? 'high' : 'auto');
+          voSlices[it.f] = slice;
+          const clear = () => { if (voSlices[it.f] === slice) delete voSlices[it.f]; };
+          slice.then(clear, clear);
+        }
+        return voBuf(it.f);
+      })).then(buffers => buffers.every(Boolean));
+    };
+    return { plans, ready: voM ? Promise.resolve(run()) : voManifest().then(run) };
+  }
   function voBuf(f) {
     const X = voIdx[f]; if (!X) return Promise.resolve(null);
     const { o, n } = X.it;
-    if (!voCache[f]) voCache[f] = voFile(X.s).then((ab) => ab ? voRetry(() => new Promise((ok, no) => ac.decodeAudioData(ab.slice(o * 120, (o + n) * 120), ok, no))) : null)
-      .then((buf) => { if (!buf) delete voCache[f]; return buf; }).catch(() => { delete voCache[f]; delete voSpr[X.s]; return null; });
+    if (!voCache[f]) {
+      const decode = (ab, from) => voRetry(() => new Promise((ok, no) => ac.decodeAudioData(ab.slice(o * 120 - from, (o + n) * 120 - from), ok, no)));
+      const full = () => voFile(X.s).then(ab => ab ? decode(ab, 0).catch(e => { delete voSpr[X.s]; throw e; }) : null);
+      const raw = voSlices[f] ? voSlices[f].then(({ ab, from }) => decode(ab, from)).catch(full) : full();
+      voCache[f] = raw.catch(() => null).then(buf => { if (!buf) delete voCache[f]; return buf; });
+    }
     return voCache[f];
   }
   const CONTACT_TAKES = ['light', 'mid', 'low'];
@@ -671,7 +708,13 @@
     speak().catch(() => {});
     return true;
   }
-  function vo(key, ev, mode, onStart) {
+  function voChoose(L, key, ev) {
+    const lk = key + ev; let i = Math.floor(Math.random() * L.length);
+    if (L.length > 1 && i === voLast[lk]) i = (i + 1) % L.length;
+    voLast[lk] = i;
+    return L[i];
+  }
+  function vo(key, ev, mode, onStart, prepared) {
     if (ev === 'contactEffort') { contactVoice(key, mode === 'soft'); return null; }
     const fall = ev === 'dunkFall', fallLine = fall && dunkFallLine(key);
     if (fall && !fallLine) { contactVoice(key, true); return null; }
@@ -702,8 +745,7 @@
     if (!L || !L.length) L = voLines(key, VO_FB[ev]);
     if (!L || !L.length) return null;
     if (busy && !pri) return null;
-    const lk = key + ev; let i = Math.floor(Math.random() * L.length); if (L.length > 1 && i === voLast[lk]) i = (i + 1) % L.length; voLast[lk] = i;
-    const it = L[i];
+    const it = intro && prepared || voChoose(L, key, ev);
     if (!ensure()) return null;
     if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; }
     if (voCur && pri) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; }
@@ -818,4 +860,5 @@
   }
   function setMix(k, v) { MIX[k] = v; applyMix(); if ((k === 'vo' || k === 'master') && v <= 0) { stopPickVoice(); stopContactVoice(); } }
   PH.audio = { pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio.voPrepareWalk = voPrepareWalk;
 })();

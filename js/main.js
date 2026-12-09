@@ -444,7 +444,7 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
-  // 首组语音先请求并解码；后两组同时在后台下载，不挡入场，也不等首组下载完才起步。
+  // 先给入场的两句留出带宽，整场语音在后台准备。
   function voWarm() {
     const players = G.players, keys = players.map((p) => p.arch.key), I = G.intro;
     const court = () => {
@@ -454,11 +454,11 @@
       if (me) PH.audio.warmPickVoices?.(players.filter((p) => p.tm === me.tm).map((p) => p.arch.key));
     };
     if (G.mode === 't3' && I?.voReady) {
-      const first = I.duo.map((id) => players[id].arch.key);
-      PH.audio.voPreload(keys.filter((k) => !first.includes(k)), false, 'low');
-      // 冷启动先让入场语音过来，别让战术包抢首组对白的下载。
       let done = false;
-      const warm = () => { if (!done) { done = true; court(); } };
+      const warm = () => {
+        if (done || G.players !== players) return;
+        done = true; PH.audio.voPreload(keys, false, 'low'); court();
+      };
       I.voReady.then(warm, warm); setTimeout(warm, 2200);
     } else { PH.audio.voPreload(keys); court(); }
   }
