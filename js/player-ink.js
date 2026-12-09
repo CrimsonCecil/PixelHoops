@@ -32,7 +32,7 @@
   }).join('');
   // 中心至眼角的方位、眼高、眼宽、眉型：在最终头部像素大小下落笔。
   const EYES = { pgeorge: [.45, .49, .20, 'arch'], shaq: [.46, .49, .22, 'heavy'], wemby: [.49, .47, .20, 'arch'] };
-  const players = new Map(), materials = new Map();
+  const players = new Map(), jerseyShades = new Map();
   function of(C) {
     const rows = FACE[C.inkKey];
     if (typeof rows !== 'string') return null;
@@ -85,30 +85,10 @@
       c.fillStyle = p.colors[0]; c.fillRect(ex + look, ey, pupil, eh);
     }
   }
-  function tones(base) {
-    let t = materials.get(base);
-    if (!t) {
-      t = { shade: mix(base, '#1b1c2c', .34), light: mix(base, '#fff1d6', .18) };
-      materials.set(base, t);
-    }
-    return t;
+  // 只在衣身留同色系暗面；四肢、球裤和鞋沿用游戏已有的平涂与轮廓。
+  function jerseyShade(base) {
+    if (!jerseyShades.has(base)) jerseyShades.set(base, PH.shade(base, 0.88));
+    return jerseyShades.get(base);
   }
-  // 沿同一段的整像素笔触画内侧色带。每笔只填原笔刷中央，不在接缝、轮廓或触球点外补像素。
-  function limb(c, g, t) {
-    const w = Math.round(g.w);
-    if (w < 4) return;
-    const dx = g.b.x - g.a.x, dy = g.b.y - g.a.y, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))));
-    const band = (color, start, end, left, width) => {
-      c.fillStyle = color;
-      const inset = Math.max(1, Math.ceil(w * .18)), high = Math.max(1, w - 2 * inset);
-      for (let i = Math.ceil(start * n); i <= end * n; i++) {
-        const u = i / n, x = Math.round(g.a.x + dx * u - w / 2), y = Math.round(g.a.y + dy * u - w / 2) + inset;
-        const top = Math.max(y, g.top ?? y);
-        if (top < y + high) c.fillRect(x + left, top, width, y + high - top);
-      }
-    };
-    band(t.shade, .14, .98, Math.floor(w * .58), Math.max(1, Math.floor(w * .26)));
-    band(t.light, .1, .62, Math.max(1, Math.floor(w * .17)), Math.max(1, Math.floor(w * .20)));
-  }
-  PH.playerInk = { of, face, tones, limb };
+  PH.playerInk = { of, face, jerseyShade };
 })();

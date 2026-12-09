@@ -2050,18 +2050,16 @@
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
-        const cloth = ink && PH.playerInk.tones(C.jersey[1]);
+        const sideTone = ink && PH.playerInk.jerseyShade(C.jersey[1]);
         for (let y = top; y <= bottom; y++) {
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
           paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
-          if (cloth && width >= 6) {
-            // 胸侧与腰褶留在原胸腰截面里。转身时侧缝偏移，号码、滚边仍在外层。
-            const seam = Math.round(width * (.18 + .09 * Math.cos(facing) + .06 * t));
-            sctx.fillStyle = cloth.shade; sctx.fillRect(x + width - 1 - seam, y, seam, 1);
-            const fold = t < .33 ? .17 : t > .60 && t < .87 ? .11 : 0;
-            if (fold) { sctx.fillStyle = cloth.light; sctx.fillRect(x + 1 + Math.floor(t * width * .13), y, Math.max(1, Math.round(width * fold)), 1); }
+          // 主色整片相连。近景只在侧缝内侧压一道浅影；远景不足一像素时省略。
+          if (sideTone && width >= 10) {
+            const seam = Math.floor(width / 10);
+            sctx.fillStyle = sideTone; sctx.fillRect(x + width - 1 - seam, y, seam, 1);
           }
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
@@ -2074,35 +2072,15 @@
             else if (y === top + 1) { sctx.fillRect(cx - (nw >> 1) - 1, y, 1, 1); sctx.fillRect(cx + nw - (nw >> 1), y, 1, 1); }
             if (KIT_FX >= 2 || t < 0.28) { sctx.fillRect(x, y, 1, 1); sctx.fillRect(x + width - 1, y, 1, 1); }
           }
-          if (cloth && width >= 8 && t < .28 && Math.abs(away) > .45) {
-            // 领口沿当前胸口截面收窄。前领深、后领浅，受球队滚边和球员肤色着色。
-            const depth = away < 0 ? .28 : .12;
-            if (t < depth) {
-              const half = Math.max(1, Math.round(width * .22 * (1 - t / depth)));
-              const cx = x + Math.round(width * (.5 + .12 * Math.cos(facing)));
-              sctx.fillStyle = C.kitPipe || C.trim; sctx.fillRect(cx - half, y, 2 * half, 1);
-              if (half > 1) { sctx.fillStyle = C.skin[0]; sctx.fillRect(cx - half + 1, y, 2 * half - 2, 1); }
-            }
-          }
         }
         if (g === lastJersey) drawJerseyNumber(sctx, C, numberTorso, s);
       } else if (g.hidden) {
         continue;
       } else {
         brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
-        if (ink && g.w >= 4 && (g.c === C.skin || g.c === C.shorts || g.c === C.shoe || g.c === C.jersey)) {
-          PH.playerInk.limb(sctx, g, PH.playerInk.tones(g.c[1]));
-        }
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
           const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
           brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
-        }
-        if (ink && g.w >= 6 && (g.stripe || g.c === C.shoe)) {
-          const w = Math.round(g.w), x = Math.round(g.b.x - w / 2), y = Math.round(g.b.y - w / 2);
-          const hem = !!g.stripe, light = hem ? C.trim : PH.playerInk.tones(C.shoe[1]).shade;
-          const ix = Math.ceil(w * .19);
-          sctx.fillStyle = light; sctx.fillRect(x + ix, y + Math.floor(w * .71), w - 2 * ix, Math.max(1, Math.floor(w * .09)));
-          if (!hem && w >= 8) { sctx.fillStyle = C.trim; sctx.fillRect(x + ix, y + Math.floor(w * .48), Math.max(1, w >> 2), 1); }
         }
         if (g.wristband) {
           const x = lerpN(g.a.x, g.b.x, 0.81), y = lerpN(g.a.y, g.b.y, 0.81);
