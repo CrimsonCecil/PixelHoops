@@ -19,6 +19,8 @@ writeFileSync(join(staticDir, 'index.html'), "<!doctype html><title>x</title><sc
 writeFileSync(join(staticDir, 'js', 'a.js'), 'console.log(1)');
 writeFileSync(join(staticDir, 'worker', 'secret.js'), 'nope');
 writeFileSync(join(staticDir, 'vo', 'lines.md'), 'nope');
+const voiceBytes = Buffer.from(Array.from({ length: 1500 }, (_, i) => i % 251));
+writeFileSync(join(staticDir, 'vo', 'fixture.mp3'), voiceBytes);
 writeFileSync(join(dir, 'outside.txt'), 'outside');
 
 const S = await startServer({ port: 0, host: '127.0.0.1', dbFile: join(dir, 'db', 't.db'), staticDir, turnSecret: 's3cret', turnHost: 'turn.test', turnPort: 3478, turnTlsPort: 5349, selfApi: true });
@@ -150,6 +152,22 @@ let n = 0; const ok = (m) => console.log(`PASS ${++n}. ${m}`);
   assert.ok(!raw.includes('outside'), 'path traversal blocked');
   assert.equal((await fetch(base + '/nothing.html')).status, 404);
   ok('static: serves site, hides worker/vo-lines, blocks traversal, Last-Modified present');
+}
+{
+  const url = base + '/vo/fixture.mp3', wanted = 'bytes=120-719';
+  const part = await fetch(url, { headers: { Range: wanted } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get('content-range'), 'bytes 120-719/1500');
+  assert.equal(part.headers.get('content-length'), '600');
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), voiceBytes.subarray(120, 720));
+  const outside = await fetch(url, { headers: { Range: 'bytes=1500-1600' } });
+  assert.equal(outside.status, 416);
+  assert.equal(outside.headers.get('content-range'), 'bytes */1500');
+  const changed = await fetch(url, { headers: { Range: wanted, 'If-Range': 'Wed, 01 Jan 2020 00:00:00 GMT' } });
+  assert.equal(changed.status, 200);
+  assert.deepEqual(Buffer.from(await changed.arrayBuffer()), voiceBytes);
+  assert.equal((await fetch(base + '/js/a.js', { headers: { Range: 'bytes=0-2' } })).status, 200);
+  ok('voice MP3: serves exact byte ranges, safe fallback and unchanged non-audio static files');
 }
 
 await S.close(); rmSync(dir, { recursive: true, force: true });

@@ -4778,9 +4778,11 @@
       (star ? [pre, ent] : [ent]).forEach((ty, j) => { const main = !star || j === 1; walk.push({ id: p.id, ty: ty, lv: main ? lv : -1, t0: s.w0 + (star ? 0.3 + j * 1.75 : 0.9 + (p.id % 3) * 0.3), T: 1.6, fx: false, sig: star && j === 1, vo: star && j === 0, voAt: s.w0 + (p === fa ? 0.25 : 0), voDone: false }); }); }
     if (!t3) walk.sort((a, b) => a.voAt - b.voAt);
     const foc0 = { id: fa.id, x: fa.x, y: fa.y, u: t3 ? 0.08 : 0.3, mode: 'walk', snap: true, far: t3 };
-    const ready = introVoEnabled() ? PH.audio?.voPreload?.([fa.arch.key, fb.arch.key], true, 'high') : null;
+    const keys = [fa.arch.key, fb.arch.key], audio = PH.audio;
+    const opening = t3 && introVoEnabled() ? audio?.voPrepareWalk?.(keys) : null;
+    const ready = introVoEnabled() ? opening?.ready || audio?.voPreload?.(keys, true, 'high') : null;
     G.intro = { t0: t0, voReady: ready, duo: lines[0].pair, walk: walk, spots: spots, lines: lines, li: -1, lt: 0, ld: 0, tT: t0 + 2 * IWA + 0.15, cam: foc0, foc: foc0, banner: G.banner, phaseT: G.phaseT,
-      sig: [], confettiT: 0, usedVo: new Set(), entry: t3 ? { leads: [fa, fb] } : null, loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
+      sig: [], confettiT: 0, usedVo: new Set(), entry: t3 ? { leads: [fa, fb], voices: opening?.plans } : null, loadUntil: performance.now() + IVO_WAIT * 1000, voLoadUntil: performance.now() + IVO_LOAD * 1000 };
     if (t3) stageWalk3(G.intro, 0, t0);
     else if (ready?.then) {
       const I = G.intro; I.loading = true;
@@ -4839,7 +4841,7 @@
         W.until = introVoUntil(I, dur, true);
         I.walkUntil = G.time + dur; I.walkWait = !!ended;
         if (ended) ended.then(finish, finish); else finish();
-      });
+      }, I.entry?.voices?.[I.entry.i]?.line);
       W.until = introVoUntil(I, it?.d);
       if (it && !it.pending) {
         beginWalkPose(S, it.d || 0);
