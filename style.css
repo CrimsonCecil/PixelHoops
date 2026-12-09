@@ -33,15 +33,6 @@
 html, body { height: 100%; background: var(--bg); overflow: hidden; color: var(--text); font-family: var(--font); -webkit-font-smoothing: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 body { display: flex; align-items: center; justify-content: center; }
 input, select, textarea, code, pre { font-family: var(--font); }
-#boot-loading {
-  position: fixed; inset: 0; z-index: 500; display: grid; place-content: center; justify-items: center; gap: 18px;
-  background: radial-gradient(ellipse at 50% 60%, #172437, #080d17 70%); text-align: center;
-}
-#boot-loading strong { color: var(--gold); font-size: clamp(30px, 6vw, 70px); font-weight: normal; letter-spacing: .06em; }
-#boot-loading span { color: var(--text); font-size: clamp(14px, 2vw, 20px); }
-#boot-loading progress { width: min(260px, 65vw); height: 8px; accent-color: var(--gold); }
-#boot-amount { min-height: 1em; color: var(--muted); font-size: 14px; }
-#boot-retry { padding: 8px 16px; border: 1px solid var(--gold); color: var(--gold); background: #151e30; cursor: pointer; }
 #stage { position: relative; width: 960px; height: 540px; overflow: hidden; background: #070a16; }
 #game { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 #replay-wipe {

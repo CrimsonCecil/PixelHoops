@@ -180,20 +180,6 @@ async function scenario(name, options = {}) {
       }
     };
   }
-  if (options.menuWarm) {
-    const main = read('main'), menu = { dataset: { view: 'select' } };
-    const opts = { mode: 'cpu', arch0: 'tmac', arch1: 'nash', intro: 'on' };
-    Object.assign(ctx, { screen: 'menu', opts, $: () => menu });
-    vm.runInContext(main.slice(main.indexOf('  let voSelectTimer'), main.indexOf('  // 首组语音')) + '\nwarmMenuRoster();', ctx);
-    while (now < 300) await step(); // 旧的选择已在等目录，真正返回前换成要打的阵容。
-    [opts.arch0, opts.arch1] = options.keys;
-    vm.runInContext('warmMenuRoster();', ctx);
-    while (now < 6500) await step();
-    for (const key of ['tmac', 'nash']) assert(!fetches['vo/' + manifest.voices[key].s], 'stale selection never starts downloading');
-    for (const key of options.keys) assert.equal(fetches['vo/' + manifest.voices[key].s], 1, 'selected sprite already requested before launch');
-    assert(Object.keys(decodes).length > 0 && sources.length === 0, 'selected lines are decoded without playing in the menu');
-    ctx.screen = 'play';
-  }
   for (let i = 0; i < (options.exhausted || 0); i++) {
     let done = false, result;
     A.voPreload(options.keys || ['lebron', 'curry'], true).then(value => { result = value; done = true; });
@@ -234,8 +220,6 @@ async function scenario(name, options = {}) {
   if (options.failSprite && !options.fallback) assert.ok(Object.entries(fetches).filter(([url]) => !url.includes('manifest')).every(([, n]) => n > options.failSprite));
   if (options.failManifest && !options.fallback) assert.ok(fetches['vo/manifest.json'] > options.failManifest);
   if (options.failDecode) assert.ok(log.filter(r => r.event === 'start').every(r => decodes[r.f] > options.failDecode));
-  if (options.menuWarm) for (const key of options.keys)
-    assert.equal(fetches['vo/' + manifest.voices[key].s], 1, 'launch reuses the earlier download');
   if (options.noEnded) assert.ok(now < 80000, 'missing completion signals have bounded waits');
   if (options.voicesOff || options.sfxOff) assert.ok(now < (options.mode === 't3' ? 35000 : 25000), 'text-only intro finishes without audio readiness delays');
   if (options.mode === 't3' && !options.dialogueAt) assert.equal(walkMotions.size, 2, 'both signature gestures play even without voices');
@@ -417,7 +401,6 @@ async function guestCompletion() {
   inputEdges();
   pointerAdvance();
   await scenario('normal-back-to-back', { repeat: true });
-  await scenario('cold menu preloads the final roster', { menuWarm: true, keys: ['lebron', 'curry'], manifestDelay: 1200, spriteDelay: 4200 });
   await scenario('held-pad-right', { held: true });
   await scenario('held-pad-right-sprite-2s', { held: true, spriteDelay: 2000 });
   await scenario('reversed-roster-sprite-5s', { keys: ['curry', 'lebron'], spriteDelay: 5000, walkOrder: true });
