@@ -19,7 +19,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       if (Object.keys(PH.rosterInk).length!==roster.length-approved.length) throw Error('缺少脸谱或重复覆盖已定稿角色');
       for(const key of roster){
         const look=PH.game.lookOf(PH.game.ARCH[key]),f=ink.of(look);
-        if(!f || f.rows.length!==16 || f.rows.some(row=>!/^[-.shb]{8}$/.test(row))) throw Error('错误脸谱 '+key);
+        if(!f || f.rows.length!==16 || f.rows.some(row=>!/^[.shb]{8}$/.test(row))) throw Error('错误脸谱 '+key);
         if(!f.eyes.slice(0,3).every(Number.isFinite))throw Error('五官坐标 '+key);
       }
  let pairs = 0;

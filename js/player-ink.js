@@ -40,7 +40,7 @@
       const rows = fixed || entry[0].match(/.{8}/g);
       const curl = fixed ? C.inkKey === 'wemby' : ['curlfade', 'curly', 'afro'].includes(C.style);
       const accent = C.dyed ? mix(skin, '#221b19', .75) : hair;
-      p = { skin, hair, rows, eyes, style: C.style, views: [], curl,
+      p = { skin, hair, rows, eyes, style: C.style, views: [], curl, goggles: C.inkKey === 'kareem',
         hairline: C.inkKey === 'wemby' ? .26 : undefined, hairShift: fixed ? 0 : entry[6]/100, napeShift: fixed ? 0 : (entry[7] || 0)/100,
         hairLight: mix(hair, skin, .21), brow: mix(accent, skin, .16), pupil: mix(accent, '#170e12', .52), eyeWhite: '#e9d9c2',
         smile: (fixed ? C.inkKey === 'wemby' : entry[5] || C.smile) ? mix(skin, '#e9d9c2', .64) : null,
@@ -91,6 +91,13 @@
       const pupil = Math.max(1, Math.min(ew - 1, Math.round(ew * .46)));
       const look = Math.max(0, Math.min(ew - pupil, Math.round((ew - pupil) * (.5 + .31 * Math.sin(yaw)))));
       c.fillStyle = p.pupil; c.fillRect(ex + look, ey, pupil, eh);
+      if (p.goggles && w >= 13) {
+        // 贾巴尔的护目镜只画框，不用参考图的头形或球衣。
+        const top = ey - Math.max(1, Math.round(h * .07)), hh = eh + 3;
+        c.fillStyle = p.brow; c.fillRect(ex - 1, top, ew + 2, 1); c.fillRect(ex - 1, top + hh, ew + 2, 1);
+        c.fillRect(ex - 1, top, 1, hh); c.fillRect(ex + ew, top, 1, hh);
+        if (side < 0 && Math.abs(yaw) < .6) c.fillRect(ex + ew, ey - 1, Math.max(1, Math.round(w * .13)), 1);
+      }
     }
   }
   function jerseyShade(base) {
