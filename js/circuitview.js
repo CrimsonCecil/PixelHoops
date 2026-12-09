@@ -286,6 +286,7 @@
   }
   function render(focus, fromPad, reveal = false) {
     const s = data().get(), drafting = !data().complete(s), n = drafting ? 0 : archive ? 4 : index;
+    actions.voices?.(s.picks.some(Boolean) && data().stages[s.stage] ? s.picks.concat(data().scout(s, s.stage).rivals) : []);
     const totalsOpen = !!root.querySelector('.cc-totals[open]');
     clearTimeout(revealTimer);
     root.querySelector('dialog[open]')?.close();

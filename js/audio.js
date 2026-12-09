@@ -396,11 +396,43 @@
   }
   // 语音解码成缓冲走 WebAudio，和音乐、音效同一套总线
   const voCache = {};
+  let openingWarm = null, openingBook = null, openingBytes = null;
+  function warmStarOpening() {
+    if (!openingWarm) openingWarm = (async () => {
+      const r = await fetch('vo/intro/catalog.json' + (window.__V__ ? '?v=' + window.__V__ : ''));
+      if (!r.ok) return;
+      const book = await r.json();
+      if (!book?.clips || !/^intro\/stars-[a-f0-9]{16}\.mp3$/.test(book.s)) return;
+      openingBook = book;
+      const bytes = await voFile(book.s, 'high');
+      if (bytes?.byteLength === book.frames * 120) openingBytes = bytes;
+    })().catch(() => {});
+    return openingWarm;
+  }
+  function openingSlice(f, X) {
+    const row = openingBook?.clips[f];
+    if (!openingBytes || !row || row[0] !== X.s || row[1] !== X.it.o || row[2] !== X.it.n) return null;
+    return openingBytes.slice(row[3] * 120, (row[3] + row[2]) * 120);
+  }
   function voBuf(f) {
     const X = voIdx[f]; if (!X) return Promise.resolve(null);
-    const { o, n } = X.it;
-    if (!voCache[f]) voCache[f] = voFile(X.s).then((ab) => ab ? voRetry(() => new Promise((ok, no) => ac.decodeAudioData(ab.slice(o * 120, (o + n) * 120), ok, no))) : null)
-      .then((buf) => { if (!buf) delete voCache[f]; return buf; }).catch(() => { delete voCache[f]; delete voSpr[X.s]; return null; });
+    if (!voCache[f]) {
+      const { o, n } = X.it;
+      const decode = slice => voRetry(() => new Promise((ok, no) => ac.decodeAudioData(slice(), ok, no)));
+      const full = () => voFile(X.s).then(ab => {
+        if (!ab) throw new Error('VO sprite');
+        return decode(() => ab.slice(o * 120, (o + n) * 120)).catch(e => { delete voSpr[X.s]; throw e; });
+      });
+      const packed = openingSlice(f, X);
+      // 小包没到时仍可从个人包出声；谁先准备好就用谁，不让开场等整份小包。
+      const take = packed ? decode(() => packed.slice(0)).catch(full) :
+        openingWarm && !openingBytes && openingBook?.clips[f] ?
+          Promise.any([full(), openingWarm.then(() => {
+            const clip = openingSlice(f, X); if (!clip) throw new Error('Opening clip');
+            return decode(() => clip.slice(0));
+          })]) : full();
+      voCache[f] = take.catch(() => { delete voCache[f]; return null; });
+    }
     return voCache[f];
   }
   const CONTACT_TAKES = ['light', 'mid', 'low'];
@@ -450,26 +482,36 @@
     }
     return (buf._voLead = lead);
   }
+  function introFiles(keys) {
+    const files = new Set();
+    for (const k of keys) {
+      for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
+      if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
+      if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
+    }
+    return files;
+  }
   function voPreload(keys, decode, priority) {
     const run = () => {
-      if (!voM || !ensure()) return false;
-      if (voOn && sfxOn) {
-        for (const take of CONTACT_TAKES) contactBuffer(take);
-        if (keys.includes('kessler')) contactBuffer('kessler');
-      }
-      const files = new Set();
+      if (!voM || !voOn || !sfxOn) return false;
+      const files = introFiles(keys), falls = new Set();
       for (const k of keys) {
         const V = voM[k], alias = voM[VO_ALIAS[k]?.key];
         if (V?.s) voFile(V.s, priority);
         for (const s of [V?.pick?.s, V?.court?.s]) if (s) voFile(s, priority);
         if (alias?.s) voFile(alias.s, priority);
-        for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
-        const fall = dunkFallLine(k); if (fall) files.add(fall.f);
-        if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
-        if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
+        const fall = dunkFallLine(k); if (fall) falls.add(fall.f);
       }
-      for (const f of files) if (voIdx[f]) voFile(voIdx[f].s, priority);
-      return decode ? Promise.all(Array.from(files, voBuf)).then((bufs) => bufs.every(Boolean)) : true;
+      for (const f of [...files, ...falls]) if (voIdx[f]) voFile(voIdx[f].s, priority);
+      if (ensure()) {
+        for (const take of CONTACT_TAKES) contactBuffer(take);
+        if (keys.includes('kessler')) contactBuffer('kessler');
+        if (decode) {
+          for (const f of falls) voBuf(f);
+          return Promise.all(Array.from(files, voBuf)).then((bufs) => bufs.every(Boolean));
+        }
+      }
+      return !decode;
     };
     if (decode) return voM ? Promise.resolve(run()) : voManifest().then(run);
     if (voM) run(); else voManifest().then(run);
@@ -512,6 +554,19 @@
       askBook = book;
     }).catch(() => { askLoad = null; });
     return askLoad;
+  }
+  function warmBaseVoices() {
+    if (!voOn || !sfxOn) return Promise.resolve();
+    const contact = CONTACT_TAKES.map(take => voFile('contact/' + take + '.mp3', 'low'));
+    const court = requestBook().then(() => {
+      if (!askBook) return;
+      // 只拿两份通用录音包；目录里的个人音色和单句杂项留到选人页。
+      const packs = new Set(Object.values(askBook.clips || {}).map(it => it.s)
+        .filter(s => /^requests\/(calls|outcomes)-[^/]+\.mp3$/.test(s)));
+      return Promise.all(Array.from(packs, s => voFile(s, 'low')));
+    });
+    // 首次浏览器交互前只准备字节，进场仍复用正常的解码和音频解锁。
+    return Promise.all([voManifest(), warmStarOpening(), court, ...contact]);
   }
   function pickLine(key, kind) {
     const V = voM?.[key];
@@ -571,21 +626,22 @@
       return it.f ? it : { ...it, f, d: it.n * 0.024 };
     });
   }
-  function warmOutcomeVoices(keys) {
+  const warmClips = (files, download) => Promise.all(Array.from(files, f => download ? voFile(voIdx[f].s, 'low') : voBuf(f)));
+  function warmOutcomeVoices(keys, download = false, valid = () => true) {
     if (!voOn || !sfxOn) return;
     return Promise.all([voManifest(), requestBook()]).then(() => {
-      if (!voOn || !sfxOn || !ensure()) return;
+      if (!valid() || !voOn || !sfxOn || (!download && !ensure())) return;
       const files = new Set();
       for (const k of new Set(keys)) for (const e of [...OUTCOME_LINES, 'miss']) {
         if (e === 'miss' && voLines(k, e)?.length) continue;
         for (const it of outcomeLines(k, e)) files.add(it.f);
       }
-      return Promise.all(Array.from(files, voBuf));
+      return warmClips(files, download);
     });
   }
-  function warmPickVoices(keys) {
+  function warmPickVoices(keys, download = false, valid = () => true) {
     const run = () => {
-      if (!voM || !callOn || !sfxOn || !voOn || !ensure()) return;
+      if (!valid() || !voM || !callOn || !sfxOn || !voOn || (!download && !ensure())) return;
       const files = new Set();
       const add = list => { for (const f of list || []) if (voIdx[f]) files.add(f); };
       for (const k of new Set(keys)) {
@@ -594,9 +650,19 @@
         for (const list of Object.values(askBook?.roles?.[requestRole(k)] || {})) add(list);
       }
       for (const list of Object.values(askBook?.shared || {})) add(list);
-      return Promise.all(Array.from(files, voBuf));
+      return warmClips(files, download);
     };
     return Promise.all([voManifest(), requestBook()]).then(run);
+  }
+  function warmRosterVoices(keys, leads, mode, valid) {
+    if (!voOn || !sfxOn) return;
+    return voManifest().then(m => {
+      if (!m || !valid() || !voOn || !sfxOn) return;
+      if (leads.length) voPreload(leads, true, 'high');
+      voPreload(keys.filter(k => !leads.includes(k)), false, 'low');
+      if (mode === 'duel' || mode === 't3') warmOutcomeVoices(keys, true, valid);
+      if (mode === 't3') warmPickVoices(keys, true, valid);
+    });
   }
   function stopPickVoice() {
     pickReq++;
@@ -816,5 +882,6 @@
     return Array.from(out.getChannelData(0));
   }
   function setMix(k, v) { MIX[k] = v; applyMix(); if ((k === 'vo' || k === 'master') && v <= 0) { stopPickVoice(); stopContactVoice(); } }
-  PH.audio = { pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio = { pickVoice, warmPickVoices, warmOutcomeVoices, warmRosterVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio.warmBaseVoices = warmBaseVoices;
 })();
