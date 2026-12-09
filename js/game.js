@@ -5404,7 +5404,9 @@
     a.postButton = a.postOrigin && !inp.rsHold;
     a.postFollow = follow ? Object.assign({}, follow) : null;
     if (signature) a.postSignature = true;
-    a.fakeSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
+    // 3V3 电脑可指定假投肩侧，但仍以回中起手，避免提前触发背身跨步的身体对抗。
+    a.fakeSide = G.mode === 't3' && pl.ctrl === 'cpu' && inp.postFakeSide ? Math.sign(inp.postFakeSide) :
+      q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
     a.catchShot = cs;
     if (softSkill) { a.skill = softSkill; a.softSkill = true; if (softSkill === 'tmac') a.rise = tmacRise(pl, df); }
     if (V.post) a.postSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : postSide || 1;
@@ -5532,6 +5534,12 @@
     }
     // 收球发生在第一步落地时，不再单独走一步；之后只有两步（第二步起跳）
     const d0 = Math.hypot(HOOP.x - x, HOOP.y - y), sT = (st) => K.stepT + 0.025 * st, GATHER_T = K.gathT, STEP_T = K.stepT;
+    if (kind === 'postUnder') {
+      // 背身骗跳后只跨一步：保留支撑脚，向空肩侧拨开，不起第二次运球。
+      const f = clamp(d0 - 1.35, 0.20, P.L * 0.65), s = Math.min(P.L * 0.55, 0.58) * eS;
+      push(x + h.x * f + lx * s, y + h.y * f + ly * s, GATHER_T + 0.18, 0.07, ft);
+      a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
+    }
     if (kind === 'floater') {
       const s = clamp(d0 - 3.0, 0, P.L * 0.9);
       if (s > 0.35) push(x + h.x * s, y + h.y * s, sT(s) + GATHER_T, 0.08, ft);
@@ -5613,7 +5621,7 @@
   }
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
-    pickCv(pl, a);   // V4.3 被封堵：能力强的人随机出上篮变体
+    if (!a.postUnder) pickCv(pl, a);   // 上下步已经选定手和脚步，不另抽上篮姿势。
     const sameSide = plainLay(a);
     if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     if (v === 'floater') { const h = hoopDir(pl); pl.vx = h.x * 2.4; pl.vy = h.y * 2.4; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
@@ -5669,9 +5677,10 @@
     if (want === 'auto' && !fast && pl.ctrl !== 'cpu' && !pl.finQ && P.reach > 0 && pl.stam > ST.dunk && P.fv > 0.8 && P.tko > P.reach && P.tko < P.reach + 4) { pl.finQ = { want: want, btn: btn || 'a2', t: 1.1 }; return false; }
     let v;
     const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.8;
-    const fromDunk = want === 'dunk2lay';
+    const fromDunk = want === 'dunk2lay', under = want === 'postUnder';
     let eS = 0;
-    if (want === 'stick') {
+    if (under) { if (!P.inside || !P.lay) return false; v = 'normal'; eS = q.lat < 0 ? -1 : 1; }
+    else if (want === 'stick') {
       // 右摇杆 / L+方向（以篮筐为前）：前=上篮，左右=跳步，斜后=欧洲步（最后一步落在推的那一侧），正后=抛投
       const ls = q.lat >= 0 ? 1 : -1;
       // 正后只出抛投：抛投距离外不再落到欧洲步 / 普通上篮，交给运球动作出后撤步（篮下太近仍按上篮）
@@ -5701,7 +5710,8 @@
     if (want === 'auto' && pl.ctrl !== 'cpu' && pl.stam <= ST.dunk && pl.r.dunk >= 0.5) noGas(pl, '没体力 改上篮');
     else if (want === 'auto' && pl.ctrl !== 'cpu' && G.fb === 'detail') float(pl.r.dunk < 0.5 ? '扣篮能力不足，改为上篮' : pl.stam <= ST.dunk ? '体力不足，改为上篮' : v === 'floater' ? '起跳点太远，改为抛投' : '起跳点太远，改为上篮', pl, '#ffd24a');
     let sty = v;
-    if (v === 'normal' && fromDunk) sty = 'tip';
+    if (under) sty = 'scoop';
+    else if (v === 'normal' && fromDunk) sty = 'tip';
     else if (v === 'normal') {
       const dd = Math.hypot(df.x - pl.x, df.y - pl.y), h = P.h, front = df.off ? -1 : ((df.x - pl.x) * h.x + (df.y - pl.y) * h.y) / (dd || 1), ang = Math.atan2(Math.abs(pl.x - HOOP.x), Math.max(0.1, HOOP.y - pl.y));
       if (!df.off && front > 0.4 && dd < 2.4 && powOf(pl) > powOf(df) * 1.1 && pl.r.str >= 0.75) sty = 'strong';
@@ -5719,14 +5729,17 @@
     a.hand = handSide(pl, v === 'euro' ? eS : 0);
     if (v === 'reverse') a.hand = pl.x >= HOOP.x ? -1 : 1;
     if (v === 'back') a.hand = backSide(pl) > 0 ? -1 : 1;
-    laySide(pl, a, P, df, baseline);
+    if (under) {
+      a.hand = -eS; a.lineFinish = true; a.postUnder = true;
+      a.V = Object.assign({}, a.V, { name:'上下步挑篮' });
+    } else laySide(pl, a, P, df, baseline);
     if (v === 'euro' && skOf(pl, 'ginobili')) {
       a.sigMove = 'ginobili'; a.manuEarly = {}; a.hand = -1; a.side = 0; a.lsv = ''; a.farLsv = false;
       a.sty = Math.abs(pl.x - HOOP.x) > P.d * 0.5 ? 'glass' : 'scoop';
       a.V = Object.assign({}, LVR.euro, { name: pl.arch.skill.name }); eS = -1;
       fireSkill(pl);
     }
-    a.wp = buildSteps(pl, a, P, v, eS, fromDunk && baseline && v === 'normal');
+    a.wp = buildSteps(pl, a, P, under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     { const S = gsk(pl, 'lay'); if (S && gTrig(pl, S, df)) { a.skill = S.id; G.ball.lastSk = { id: pl.id, sk: S.id }; } }
     const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, df, 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
@@ -7858,6 +7871,10 @@
         // 人控跑动中推离朝筐范围，投篮键直接起跳；篮下回中站扣单独判定。
         if (pr.a1 && !pr.a2 && !cpu && inp.sprint && !toward && (q.l > 0.3 || pl.speed > K.sdV)) { jump(); return; }
         const P = finPlan(pl);
+        if (cpu && G.mode === 't3' && pr.a2 && inp.postFinish && pl.cd <= 0 && pl.z <= 0.05 && pl.stam > ST.act) {
+          if (inp.postFinish === 'under' && P.d <= 3.1 && startFinish(pl, inp, 'postUnder', 'a2')) return;
+          if (inp.postFinish === 'face' && P.lay && P.d <= 3.5 && startFinish(pl, inp, 'lay', 'a2')) return;
+        }
         const sprintDrive = inp.sprint && !inp.post && !pl.post &&
           !(pl.lastMove === 'stepback' && G.time - pl.lastMoveT < 1.2) &&
           !(pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') &&
@@ -9875,7 +9892,7 @@
           ai.releaseAt = ai.fakeNext && (!a.postOrigin || postFakeAllowed(pl)) ? 0.08 : a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
           ai.fakeNext = false;
         }
-        const clutchLay = G.mode === 't3' && a.type === 'layup' && !a.V.floater && pl.r.lay >= 0.75;
+        const clutchLay = G.mode === 't3' && a.type === 'layup' && !a.V.floater && !a.postUnder && pl.r.lay >= 0.75;
         if (clutchLay && a.clutchT != null) {
           o.a1 = a.t + dt < a.ideal;
           return o;

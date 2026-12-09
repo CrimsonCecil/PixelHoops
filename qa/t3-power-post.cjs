@@ -113,7 +113,7 @@ if(typeof require==='function'&&require.main===module){
       '技能冷却时仍能沉底或站扣');
     assert(double.firstBack===null&&double.pass?.to==='curry','协防占住进筐路线，出给空位射手');
     assert(even.firstBack===null,'同吨位单防不启动强吃路线');
-    assert(touch.firstBack===null&&touch.begin?.kind==='shot','手感型中锋保留背打投篮');
+    assert(touch.firstBack===null&&['shot','layup'].includes(touch.begin?.kind),'手感型中锋走技术终结，不启动强吃');
   }
   console.log(JSON.stringify(results,null,2));
 }
