@@ -133,6 +133,9 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     assert(p.pose.strip, 'clean steal also recoils on the victim');
     assert(!sounds.includes('poke'), 'clean audio unchanged');
     assert.equal(gm.pokeCue().gold, false);
+    assert(!G.fx.actionZoom?.length, '干净抢断已记账，但球仍在滚，不放大');
+    gm.t5.pickup(d);
+    assert.equal(G.fx.actionZoom?.[0]?.kind, 'Steal', '防守确实收球才推镜');
     Object.assign(K, defaults); gm.setAudioSink(null);
     console.log(`PASS ${mode}: poke-only offline contact hold and slow motion, online recoil, sound, gold ball, and unchanged recovery rules`);
   }
@@ -199,6 +202,9 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     gm.t5.pickup(offensive ? p : recovery === 'teammate' ? G.players[d.id + 1] : d);
     assert.equal(G.ball.poke, null);
     const credit = recovery === 'defense' || recovery === 'teammate' ? 1 : 0;
+    const zooms = (G.fx.actionZoom || []).filter(q => q.kind === 'Steal');
+    assert.equal(zooms.length, credit, '捅球不预判球权，原队捡回或抢断已过期均不推镜');
+    if (credit) assert.equal(zooms[0].id, G.ball.holder);
     assert.equal(G.stats[d.id].stl, credit);
     assert.equal(G.stats[p.id].tov, credit);
     if (mode === '1V1') assert.equal(p.ai.pm.drive, credit ? -K.aiPlTurn : 0, 'only credited defensive recovery penalizes tactic memory');

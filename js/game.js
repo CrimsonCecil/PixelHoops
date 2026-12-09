@@ -2320,6 +2320,12 @@
   }
   function led(text, col, dur) { G.fx.led = { text: text, col: col, t: 0, dur: dur || 2.2 }; }
   function shake(v) { G.fx.shake = Math.max(G.fx.shake, v); }
+  function actionZoom(kind, x, y, z, id) {
+    if (!PH.CAM_IMPACT || G.mode === 'demo' || G.intro || G.replay || G.tips ||
+        (G.phase !== 'live' && !(kind === 'Dunk' && G.phase === 'dead'))) return;
+    const hits = G.fx.actionZoom || (G.fx.actionZoom = []);
+    if (!hits.some(q => q.kind === kind && q.t === 0)) hits.push({ kind, x, y, z, id, t: 0 });
+  }
   function contactKick(x, y, z, dx, dy, ground) {
     if (K.fxHardContact <= 0) return;
     G.fx.contactKick = { x, y, z, dx, dy, px: K.fxHardContact * (ground ? 0.46 : 1), t: 0, T: ground ? 0.13 : 0.19, ground };
@@ -2380,6 +2386,10 @@
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
     if (F.contactKick && (F.contactKick.t += dt) >= F.contactKick.T) F.contactKick = null;
+    if (F.actionZoom) {
+      for (let i = F.actionZoom.length - 1; i >= 0; i--) if ((F.actionZoom[i].t += dt) >= PH.CAM_IMPACT.maxTime) F.actionZoom.splice(i, 1);
+      if (!F.actionZoom.length) F.actionZoom = null;
+    }
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
@@ -4158,8 +4168,8 @@
   }
   const HS = [0, 20, 48, 85];
   const BIG = {
-    steal: { col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff', '#7dff8a'], led: 'STEAL  抢断', sfx: 'bigsteal' },
-    block: { col: '#ff6b5e', cols: ['#ffffff', '#ffe14a', '#ff6b5e'], led: 'BLOCKED  盖帽', sfx: 'bigblock' },
+    steal: { col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff', '#7dff8a'], led: 'STEAL  抢断', sfx: 'bigsteal', noCz: true },
+    block: { col: '#ff6b5e', cols: ['#ffffff', '#ffe14a', '#ff6b5e'], led: 'BLOCKED  盖帽', sfx: 'bigblock', noCz: true },
     oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板', sfx: 'oreb' },
   };
   function bigPlay(kind, pl, x, y, z, tier, hs) { const B = BIG[kind]; hype(tier == null ? 1 : tier, pl, Object.assign({ x: x, y: y, z: z, hs: hs || 0 }, B)); }
@@ -4253,6 +4263,7 @@
     if (df.action && df.action.type === 'block') df.action.pinQ = pin;
     if (distHoop(df) < 3) bpop(df, 'rim');
     G.stats[df.id].blk++; spop(df, 'blk'); tkAdd(df, 16); tkAdd(sh, -8); vo(df, pin || st === 'facial' ? 'pin' : 'block', 'pri'); vic(sh, 'rejected');
+    actionZoom('Block', hp.x, hp.y, hp.z, df.id);
     blockPresentation(df, hp, sh, st, pin);
     return st;
   }
@@ -5066,7 +5077,8 @@
     if (clutch) { hs += 15; tier = Math.max(tier, 2); ledT = 'CLUTCH  关键球  +' + pts; }
     if (win) { hs += 20; tier = Math.max(tier, buzzer ? 3 : 2); ledT = buzzer ? 'GAME WINNER  绝杀' : 'GAME POINT  致胜一击'; }
     if (slam) dunkImpact(slam);
-    hype(tier, pl, { dunk: !!slam, x: hx, y: hy, z: hz - (slam ? 0 : 0.3), col: slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: slam ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
+    if (slam && !win) actionZoom('Dunk', hx, hy, hz, id);
+    hype(tier, pl, { dunk: !!slam, noCz: !!slam && !win, x: hx, y: hy, z: hz - (slam ? 0 : 0.3), col: slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: slam ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
     triggerScoreFx(pl, pts, kind, tier);
     if (tier === 0) sfx('cheerSoft');
     if (G.mode !== 'demo' && G.mode !== 'train' && kind === 'lay' && (attempt ?? pa)?.clutchT != null) queueScoreReplay(id, 60);
@@ -5100,6 +5112,7 @@
     const win = G.mode === 't3' && !andOne && winsWith(id, pts);
     const tier = slam || (pts === 3 ? 1 : 0), col = slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : pl.team.css;
     if (slam) dunkImpact(slam, win);
+    if (slam && !win) actionZoom('Dunk', HOOP.x, HOOP.y, HOOP.z, id);
     if (win) {
       // 实际入账后只弹居中的字和局部火花。已结束的近框慢放不叠加一段全屏庆祝。
       const finish = name || (slam ? '扣篮' : kind === 'lay' ? '上篮' : pts === 3 ? '三分' : '两分');
@@ -5150,6 +5163,7 @@
     const dropFrom = b.state === 'loose' && !b.dead ? G.players[b.dunkDropFrom] : null;
     const dropTurn = !!dropFrom && G.phase === 'live' && TM(pl) !== TM(dropFrom);
     if (dishFrom === pl && violation(pl, '走步 · 自抛自接', true)) return false;
+    const cleanStrip = b.handleDrop && !b.poke && G.players[b.lastTouch] && TM(G.players[b.lastTouch]) === TM(pl);
     b.handleDrop = false; b.scoop = null; b.dunkDropFrom = null;
     if (dropTurn && G.mode !== 'train') { playLoss(dropFrom); G.stats[dropFrom.id].tov++; }
     const passRecovered = reason !== 'intercept' && !dropFrom && b.state === 'loose' && !b.wasShot && !b.dead &&
@@ -5167,7 +5181,8 @@
     if (poke && poke.self && pokeFrom && G.phase === 'live' && TM(pl) !== TM(pokeFrom)) {
       playLoss(pokeFrom); G.stats[pokeFrom.id].tov++;
     }
-    if (pokeBy && pokeFrom && G.phase === 'live' && G.time - poke.t <= K.stlPokeCredT && TM(pl) === TM(pokeBy)) {
+    const creditedPoke = pokeBy && pokeFrom && G.phase === 'live' && G.time - poke.t <= K.stlPokeCredT && TM(pl) === TM(pokeBy);
+    if (creditedPoke) {
       playLoss(pokeFrom);
       G.stats[pokeBy.id].stl++; G.stats[pokeFrom.id].tov++; spop(pokeBy, 'stl');
       vo(pokeBy, 'steal', 'pri'); vic(pokeFrom, 'stolen');
@@ -5184,6 +5199,7 @@
     b.blockWag = null;
     pl.drib = 0; pl.handLead = 0; pl.handSwap = null; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
     const change = !isO(pl), keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
+    if (change && !wasShot && !b.dead && (reason === 'intercept' || creditedPoke || cleanStrip || (passRecovered && G.mode === 't5'))) actionZoom('Steal', b.x, b.y, b.z, pl.id);
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
       pl.ib = pl.buf = pl.finQ = null; pl.jbuf = 0;
@@ -10350,6 +10366,7 @@
     const t1r = q.andOne ? G.time : q.t + RK.rpPost;
     const fr = G.rec.filter((f) => f.t >= t0r && f.t <= t1r);
     if (fr.length < (q.andOne ? 2 : 30)) return;
+    G.fx.actionZoom = null;   // 回放接管后，不在回到比赛时补播半截推镜。
     const kp = fr[0].p[q.pid];
     G.replay = { fr: fr, i: 0, rt: fr[0].t, t1: fr[fr.length - 1].t, q: q, fc: { cx: G.focus.cx, cy: G.focus.cy }, skip: false, view: null, age: 0, wipeIn: 0, kx: kp.x, ky: kp.y, kz: kp.z + kp.h * 0.6,
       apex: fr.reduce((m, f) => (f.b.z > m.z ? { x: f.b.x, y: f.b.y, z: f.b.z } : m), { x: kp.x, y: kp.y, z: 0 }) };

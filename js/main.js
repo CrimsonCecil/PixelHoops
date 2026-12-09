@@ -1824,9 +1824,10 @@
         REPLAY_ROWS.map(([title,rows]) => [title, prefixRows(rows,prefix)]);
       return [['', [[prefix + 'camReplayOn','自动精彩回放']]], ...groups];
     }
-    if (mode === 't5') return all ? FIVE_PLAY : [['', FIVE_PLAY[PH.TUNE.get('t5_camBc') ? 1 : 0][1]]];
-    if (mode === 't3') return [['', PH.CAM3ALL.map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]];
-    return [['', SOLO_PLAY],['跟随与禁区', prefixRows(SOLO_FOLLOW, 'l1_')]];
+    const groups = mode === 't5' ? (all ? FIVE_PLAY : [['', FIVE_PLAY[PH.TUNE.get('t5_camBc') ? 1 : 0][1]]]) :
+      mode === 't3' ? [['', PH.CAM3ALL.map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]] :
+        [['', SOLO_PLAY],['跟随与禁区', prefixRows(SOLO_FOLLOW, 'l1_')]];
+    return [...groups, ['动作缩放', prefixRows(PH.CAM_IMPACT.rows, mode === '1v1' ? 'l1_' : mode + '_')]];
   }
   function camKeys(mode, tabs) {
     const keys = tabs.flatMap(tab => camGroups(mode,tab,true).flatMap(([,rows]) => rows.map(([k]) => k)));

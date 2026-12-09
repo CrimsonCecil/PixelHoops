@@ -261,7 +261,20 @@
       sync(); T.on(sync); return obj;
     },
   };
+  // 与基础机位一样分赛制保存；力度按触点处物体的屏幕尺寸计。
+  const maxImpactTime = 0.70;
+  const impact = PH.CAM_IMPACT = { maxTime: maxImpactTime, pace: { Dunk: 1, Block: 0.8, Steal: 0.6 }, rows: [
+    ['camImpactOn', '启用动作缩放', 1, 0, 1, 1, '开：扣篮入筐、盖到球和抢断拿稳时，画面以触点为中心短暂放大。'],
+    ['camImpactDunk', '扣篮放大（%）', 10, 0, 20, 1, '越大扣篮入筐时篮筐和手的放大幅度越大；0 关闭扣篮缩放。'],
+    ['camImpactBlock', '盖帽放大（%）', 14, 0, 20, 1, '越大封盖触球时的放大幅度越大；0 关闭盖帽缩放。'],
+    ['camImpactSteal', '抢断放大（%）', 8, 0, 20, 1, '越大抢断拿稳后的放大幅度越大；0 关闭抢断缩放。'],
+    ['camImpactTime', '基准时长（秒）', 0.40, 0.15, maxImpactTime, 0.01, '越大画面从放大到恢复原大小的时间越长；扣篮用全长、盖帽用八成、抢断用六成。'],
+  ] };
   T.reg([
+    ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].flatMap(([prefix, gm]) => impact.rows.map(([key, label, v, min, max, step, note]) => ({
+      k: prefix + key, gm, home: 'cam', cat: 'pace', sub: '镜头', label: gm.toUpperCase() + ' ' + label,
+      v, min, max, step, note, wide: false, mode: key === 'camImpactOn' ? 'bool' : step === 1 ? 'int' : 'num',
+    }))),
     ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].map(([prefix, gm]) => ({
       k: prefix + 'camReplayOn', gm, home:'cam', cat:'pace', sub:'镜头', label:gm.toUpperCase() + ' 自动精彩回放',
       v:1, mode:'bool', note:'开：本模式自动播放精彩回放。'
