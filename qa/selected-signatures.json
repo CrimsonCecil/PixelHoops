@@ -1,0 +1,138 @@
+{
+  "erving": {
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "A",
+    "source": "e7bb2a09e059c647d5edb3be4ccd8031a8a85f24126d6ba328c137bf9f1d5793"
+  },
+  "jordan": {
+    "stache": "light",
+    "pick": "C",
+    "source": "e097e1c90afe9c42125459e5affa76ef2e44cf3266c1650c122823f3a3020e6c"
+  },
+  "kareem": {
+    "beard": "goatee",
+    "stache": "joined",
+    "goggles": true,
+    "pick": "C",
+    "source": "77f65fa33f70fb9486201e99940a79a9ee7c09f9f50d83587a632412b4529893"
+  },
+  "hakeem": {
+    "stache": "joined",
+    "pick": "A",
+    "source": "e9359b20148b46a44fe4dd4f1612584837608fe86c85daa6247ce1a6c8030967"
+  },
+  "magicjohnson": {
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "A",
+    "source": "305f7f5b8f33e8cbd6b3468e1fcb4c4cfce883b64e010e368b76780d7617e4b5"
+  },
+  "bird": {
+    "stache": "gold",
+    "hair": "#c59b3e",
+    "noBeard": true,
+    "pick": "A",
+    "source": "3a98bf679ecb363580c03122d6d777f7b20ae48a52c3e77083919512892fb839"
+  },
+  "duncan": {
+    "beard": "stubble",
+    "pick": "A",
+    "source": "ae95bd003684af773271167dd02adf535c5096696adb9e1538ae3999882d103c"
+  },
+  "garnett": {
+    "beard": "goatee",
+    "pick": "C",
+    "source": "9b0f08ca4c8d8ad2b4b7d3ca79dd1fbdc2ffe04c26f4a1a46d6de7433433218d"
+  },
+  "kobe": {
+    "beard": "stubble",
+    "pick": "A",
+    "source": "cdf877ee19bb98d40819f1f1f91592c3f94d3c6bfe15842304cc34d1e5d8f342"
+  },
+  "wade": {
+    "beard": "boxed",
+    "stache": "light",
+    "pick": "A",
+    "source": "d9bf056e8cdbaa84359bac1cc36ca3c8c9879d07e7ced2b0b7ded9f1f120acda"
+  },
+  "dirk": {
+    "beard": "boxed",
+    "beardColor": "#ab783c",
+    "hair": "#c49949",
+    "pick": "C",
+    "source": "0c13b368347d8b86872df1df4b10b4b51eeb39a80b449dab6dcef44e1ef308b6"
+  },
+  "shaq": {
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "A",
+    "source": "e65d9195d35881b9b151e5d31cab85a2a85f038465a49fa074ede864a90842b8"
+  },
+  "payton": {
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "A",
+    "source": "7453378e1154cf185f0b33f7aa11131adccc25cde41925ff2e779fbdd5321c63"
+  },
+  "iverson": {
+    "band": "#20263b",
+    "beard": "goatee",
+    "stache": "light",
+    "pick": "A",
+    "source": "59d3dc3287a67a43fc98cb0b70004ddabb7123043ee1499653d2773a38dea5b4"
+  },
+  "carter": {
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "C",
+    "source": "8d01b6a74b3bf2e181e4db3faaa5a871961d3c0c19a24196f776c655c8c6d527"
+  },
+  "stockton": {
+    "hair": "#79593b",
+    "pick": "A",
+    "source": "734080109348e875bd0fa7dc59526052cb36036738f06d45be707eefe90392b9"
+  },
+  "nash": {
+    "hair": "#5a412f",
+    "noBeard": true,
+    "pick": "A",
+    "source": "7d81176ebc13e3072302d4480bb1688a9e3fdd8243dfbb28e1b669f81e6367e1"
+  },
+  "rallen": {
+    "band": "#007342",
+    "beard": "goatee",
+    "stache": "joined",
+    "pick": "A",
+    "source": "a596056b37819ec2a680708347ac9bdca4b5d4b826f2877d76d974c6f5fdcf74"
+  },
+  "ginobili": {
+    "beard": "stubble",
+    "pick": "A",
+    "source": "77253d21a299a1ad3e43e447beda3409f6d6d51d91828e5dcdb067ef95e84e82"
+  },
+  "rodman": {
+    "dyed": [
+      "#d6cb4a",
+      "#d34e48",
+      "#5d9d55",
+      "#3c7caa"
+    ],
+    "beard": "stubble",
+    "pick": "A",
+    "source": "1c35f4114854bbee51d9ff983a359514c19768c8617ea71e6026a449cd665e07"
+  },
+  "bwallace": {
+    "band": "#283948",
+    "beard": "boxed",
+    "stache": "joined",
+    "pick": "C",
+    "source": "55092a85e6d3c767feac742d43a99631cd2ec415f3cbee08b6510aba0eb492f2"
+  },
+  "rip": {
+    "beard": "goatee",
+    "stache": "light",
+    "pick": "A",
+    "source": "da31aaa26d87482230747acc45c6982b871dd45a90fe5f79e7f4893238053f24"
+  }
+}

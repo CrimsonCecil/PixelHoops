@@ -1757,7 +1757,8 @@
     const px = (x, y, w, h, col) => {
       c.fillStyle = col; c.fillRect(left + Math.round(x), top + Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
-    const dark = C.skin[0], skin = C.skin[1], hr = C.hair, st = C.style, bh = shade(hr, 1.85);
+    const bound=PH.boundInk?.of(C), mark=bound&&PH.boundInk.details(C);
+    const dark = C.skin[0], skin = C.skin[1], hr = mark?.hair||C.hair, st = C.style, bh = shade(hr, 1.85);
     const crown = Math.max(1, Math.round(h * 0.15));
     const earY = h * 0.49, earW = Math.max(1, w * 0.09);
     if (!profile || side > 0) px(-earW, earY, earW, h * 0.22, dark);
@@ -1820,10 +1821,12 @@
       c.rect(left + edge, top + i, w - edge * 2, 1);
     }
     c.clip();
-    px(0, 0, w, h, dark); px(0, 0, w - Math.max(1, w * 0.13), h - 1, skin);
-    if (st === 'bald') px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));
+    if(bound)PH.boundInk.surface(c,C,bound,left,top,w,h,facing);
+    else {px(0, 0, w, h, dark); px(0, 0, w - Math.max(1, w * 0.13), h - 1, skin);}
+    if (st === 'bald') {if(!bound)px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));}
     else {
-      const hairline = HAIRLINE[st] || 0.3;
+      const frontInk = bound ? clampR((-back - .45) / .35, 0, 1) : 0;
+      const hairline = (HAIRLINE[st] || 0.3) + (frontInk ? frontInk*(bound[19]??bound[9]) : 0);
       const close = st === 'buzz' || st === 'receding';
       const nape = HAIR_NAPE[st] || 0.74, taper = NAPE_TAPER[st];
       const hairColor = close && !C.dyed ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
@@ -1838,12 +1841,13 @@
         const crownDepth = Math.min(1, Math.max(rear, (1 + back) / 2 + side * (0.5 - u)));
         const towardNape = lerpN(crownDepth, temple, profileMix);
         const contour = away ? nape - 0.055 * Math.abs(2 * u - 1) : Math.max(0.74, nape);
-        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(hairline, contour, towardNape)));
+        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(hairline+(frontInk?frontInk*PH.boundInk.hairline(bound,u):0), contour, towardNape)));
         const braid = (st === 'braids' || st === 'longbraids') && i >= braidStart && i < w - 1 && (i - braidStart) % braidStep === 0;
         const fadeStart = taper && towardNape > 0.24 ? Math.max(1, depth - Math.max(1, Math.round(h * taper))) : depth;
-        px(i, 0, 1, fadeStart, braid ? bh : hairColor);
+        const dyed=mark?.dyed,bandInk=dyed&&dyed[Math.min(dyed.length-1,Math.floor(u*dyed.length))];
+        px(i, 0, 1, fadeStart, bandInk||(braid ? bh : hairColor));
         if (fadeStart < depth) px(i, fadeStart, 1, depth - fadeStart, fadeColor);
-        if ((away || (profile && towardNape > 0.6)) && !close && !braid && depth >= 5) {
+        if (!bound && (away || (profile && towardNape > 0.6)) && !close && !braid && depth >= 5) {
           if ((st === 'afro' || st === 'curly' || st === 'curlfade' || st === 'locks' || st === 'wispy') && i % 3 !== 2) {
             const y = 1 + (i * 5 + Math.floor(i / 3)) % Math.max(1, fadeStart - 2);
             if (y < fadeStart) px(i, y, 1, 1, i % 3 ? bh : shade(hr, 1.4));
@@ -1861,9 +1865,16 @@
       }
       if (st === 'longbraids') longBraids();
     }
-    if (C.band) {
-      px(0, h * 0.22, w, h * 0.1, C.band);
-      if (h >= 15) px(0, h * 0.22, w, 1, shade(C.band, 1.16));
+    const headBand=mark?.band||C.band;
+    if (headBand) {
+      px(0, h * 0.22, w, h * 0.1, headBand);
+      if (!bound&&h >= 15) px(0, h * 0.22, w, 1, shade(headBand, 1.16));
+    }
+    if(bound){
+      PH.boundInk.features(c,C,bound,left,top,w,h,facing);
+      c.restore();
+      if(!away && C.beard==='long'){px(w*.16,h*.89,w*.68,h*.19,hr);px(w*.24,h,w*.52,h*.19,hr);}
+      return top+h*.49;
     }
     if (!away) {
       const ey = h * 0.49, open = C.eyes === 'open', hooded = C.eyes === 'hooded';
@@ -2106,11 +2117,13 @@
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
+        const shadeSide=PH.boundInk?.of(C)&&PH.boundInk.seam(C.jersey[1]);
         for (let y = top; y <= bottom; y++) {
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
           paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
+          if (shadeSide && width>=10){const band=Math.max(1,Math.floor(width/10));paint.fillStyle=shadeSide;paint.fillRect(x+width-band-1,y,band,1);}
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
             for (const u of PINSTRIPES) sctx.fillRect(x + Math.round(u * (width - 2)), y, 1, 1);
@@ -3286,7 +3299,7 @@
   PH.render.warmupCamera = warmupCamera;
   PH.render.actionCamera = actionCamera;
   PH.render.playerPreview = function (target, arch, side) {
-    const key = arch.key + ':' + side;
+    const key = arch.key + ':' + side + ':' + (PH.boundInk?.slot(arch.key)||'');
     if (!previewCache.has(key)) {
       const saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } }, image = document.createElement('canvas');
       image.width = 360; image.height = 400;
@@ -3313,7 +3326,7 @@
   let showCv = null;
   const showPl = new Map();
   PH.render.playerShow = function (target, arch, side, pose, face, room, bust = false) {
-    const key = arch.key + ':' + side;
+    const key = arch.key + ':' + side + ':' + (PH.boundInk?.slot(arch.key)||'');
     if (!showCv) { showCv = document.createElement('canvas'); showCv.width = 360; showCv.height = 400; }
     if (!previewCache.has(key)) PH.render.playerPreview(showCv, arch, side);
     const still = previewCache.get(key), saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } };

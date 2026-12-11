@@ -26,7 +26,7 @@ const canvas = () => {
   return { getContext: () => c };
 };
 ctx.document = { createElement: canvas };
-for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
+for (const name of ['tune', 'ptype', 'bound-defaults', 'bound-ink', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team5', 'render5']) {
   const file = path.resolve(__dirname, '../js', name + '.js');
   vm.runInContext(fs.readFileSync(file, 'utf8'), ctx, { filename: file });
 }
@@ -377,6 +377,8 @@ function headPixels(look, size, angle) {
 for (const key of game.ROSTER) {
   const profile = look(key), bald = profile.style === 'bald';
   const bare = [...profile.skin, ctx.PH.shade(profile.skin[1], 1.18)];
+  if(ctx.PH.boundInk.of(profile))bare.push(ctx.PH.boundInk.skinShadow(profile.skin[1]));
+  const band=ctx.PH.boundInk.details(profile)?.band||profile.band;
   for (const size of [8, 16, 29]) {
     for (const angle of [-0.16, 0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4, Math.PI, Math.PI + 0.16]) {
       const { rows, pixels } = headPixels(profile, size, angle);
@@ -389,7 +391,7 @@ for (const key of game.ROSTER) {
           const u = (x + 0.5 - left) / (right - left);
           if (!back && t >= 0.08 && (side > 0 ? u > 0.24 : u < 0.76)) continue;
           const color = pixels.get(y * 128 + x);
-          if (profile.band && [profile.band, ctx.PH.shade(profile.band, 1.16)].includes(color)) continue;
+          if (band && [band, ctx.PH.shade(band, 1.16)].includes(color)) continue;
           assert(color && bare.includes(color) === bald, `${key} (${profile.style}), size ${size}, angle ${angle}: unexpected scalp pixel at ${x},${y}`);
         }
       }
@@ -491,7 +493,7 @@ console.log('PASS 5V5 starters share the measured appearance profiles');
   game.newGame({ mode: 'cpu', arch0: 'curry', arch1: 'lillard' });
   playerLabels = new Map();
   render.render(game.G);
-  for (const p of game.G.players) assert.match(playerLabels.get(p.arch.name), /^12px /);
+  for (const p of game.G.players) assert(playerLabels.get(p.arch.name).startsWith(render.NAME.px+'px '));
 
   T5.start({ home: 'LAL', away: 'GSW', human: 0 });
   const T = T5.T, G = game.G, foe = T.tm[1].on[0];
@@ -504,6 +506,6 @@ console.log('PASS 5V5 starters share the measured appearance profiles');
   const activeNames = new Set(G.players.map(p => p.arch.name));
   const names = [...playerLabels].filter(([name]) => activeNames.has(name));
   assert.deepEqual(names.map(([name]) => name), [T.ctl.arch.name, foe.arch.name]);
-  assert(names.every(([, font]) => font.startsWith('12px ')));
-  console.log('PASS: 5V5 and 1V1 share native-12px labels for the controlled player and opponent.');
+  assert(names.every(([, font]) => font.startsWith(render.NAME.px+'px ')));
+  console.log('PASS: 5V5 and 1V1 share the configured native labels for the controlled player and opponent.');
 }
