@@ -11,10 +11,12 @@
  function use(key,slot){if(!slot){choices.delete(key);return true}if(!PH.boundRoster?.variants[key]?.[slot])return false;choices.set(key,slot);return true}
  const skinShadow = base => color(base,'#231b19',.18);
  const noseInk = skin => color(skin,'#291323',.43);
- // 未选稿的球员只从名单取特征，不替他在 A/B/C 中选稿。
+ // 保留已经确认的詹姆斯眼距与口鼻位置。无原画的街球角色使用基础比例。
  const neutral = [.49, .475, .218, .55, .65, .79, .76, 0, 0, 0, 0, 0];
  function profile(C) {
-   return of(C) || (C.inkKey ? neutral : null);
+   const selected = of(C);
+   if (selected || !C.inkKey) return selected;
+   return PH.boundRoster?.fitted?.[C.inkKey] || neutral;
  }
  // 用一条完整的背光面刻下颌。像素不足时，胡茬和胡须只留轮廓。
  function surface(c, C, p, x, y, w, h, f) {
@@ -67,7 +69,11 @@
    const back = Math.sin(f);
    if (back > .35) return;
    const mark = details(C), skin = C.skin[1], side = Math.cos(f), front = max(0,-back);
-   const shape = C.eyes || eyeShape[C.inkKey] || (C.brow === 'heavy' ? 'focus' : 'normal');
+   const fitted = p === PH.boundRoster?.fitted?.[C.inkKey] && C.inkKey !== 'lebron';
+   const natural = C.brow === 'heavy' || p[3] >= .725 ? 'focus' :
+     p[2] < .209 ? 'narrow' : p[3] < .5 || C.brow === 'soft' ? 'soft' :
+     p[1] > .477 && p[3] >= .6 ? 'hooded' : 'normal';
+   const shape = C.eyes || eyeShape[C.inkKey] || (fitted ? natural : C.brow === 'heavy' ? 'focus' : 'normal');
    const low = shape === 'hooded', narrow = shape === 'narrow', focus = shape === 'focus';
    const sleepy = C.inkKey === 'tmac', strong = C.inkKey === 'lebron';
    const small = h < 13 || w < 10, tiny = h < 8 || w < 7;
@@ -82,7 +88,8 @@
    // 在像素格上先定眼裂和眉骨。眼白只作眼角的负形，瞳孔不叠加高光。
    const high = h >= 19 && w >= 14;
    const ey = cl(round((h-1) * (eyfrac + (sleepy ? .043 : low ? .015 : 0))), 2, h-3);
-   const aperture = sleepy ? .027 : low || narrow ? .039 : shape === 'open' ? .068 : focus ? .048 : .053;
+   const aperture = sleepy ? .027 : low || narrow ? .039 : shape === 'open' ? .068 :
+     focus ? .048 : fitted && shape === 'soft' ? .058 : .053;
    const eh = cl(round(h * aperture), 1, sleepy ? 2 : 3);
    const scale = min(w, h * .96);
    const widthBias = sleepy ? .028 : strong ? -.052 : low || narrow ? -.008 : -.028;
@@ -92,7 +99,8 @@
    const browInk = color(skin,'#180e17',strong ? .89 : cl(.54 + .34 * (p[21] ?? brow),.57,.87));
    const lid = sleepy ? PH.shade(skin,.57) : shade;
    const sclera = color(skin,'#f5dfc2',small ? .34 : sleepy ? .42 : strong ? .68 : .58);
-   const rise = cl(round(h * (sleepy ? .166 : strong ? .087 : focus ? .103 : low ? .12 : .135)), 2, sleepy ? 8 : 6);
+   const lift = fitted ? cl((.63-brow)*.085, -.016, .016) : 0;
+   const rise = cl(round(h * ((sleepy ? .166 : strong ? .087 : focus ? .103 : low ? .12 : .135) + lift)), 2, sleepy ? 8 : 6);
    const by = ey - rise, bh = min(rise-1,max(1,round(h * (strong ? .066 : focus ? .054 : .042))));
    const half = front > .86 ? dist : dist * front;
    // 头转向侧面时，下巴、鼻尖、眼眶沿不同半径转动，避免远眼贴在近眼上。
@@ -108,7 +116,7 @@
      if (!tiny && !C.mask) {
        const extra = high && (brow > .65 || focus || low) ? 1 : 0;
        const bx = ex - (outerLeft ? extra : 0);
-       if (sleepy && W>=4 && rise>=4) {
+       if ((sleepy || fitted && shape === 'soft') && W>=4 && rise>=4) {
          // 麦迪眉峰放松，眉尾下落。眉和上睑之间留肤色，避免读成皱眉。
          rect(bx+(outerLeft?1:0),by,W+extra-1,bh,browInk);
          rect(outerLeft ? bx : bx+W+extra-2,by+1,2,bh,browInk);
@@ -122,7 +130,7 @@
          }
        }
      }
-     if (sleepy && W >= 2 && !tiny) {
+     if ((sleepy || fitted && low && high) && W >= 2 && !tiny) {
        // 用有重量的上睑压住眼球，外眼角收尖。缩到比赛尺寸仍留一格瞳孔。
        const depth = min(rise-bh,max(1,round(h*.055)));
        if (depth>0) rect(ex,ey-depth,W,depth,lid);
@@ -148,7 +156,7 @@
    rect(nl,ny,nw,1,shade);
    const mx = w*(.5+.37*side);
    const my = cl(round((h-1)*(strong ? .755 : mo)),ny+(h>=10?2:1),h-1);
-   const smile = C.smile || (teeth>.14 && op>.31);
+   const smile = C.smile || (fitted ? teeth>.38 && op>.5 && p[20]>.01 : teeth>.14 && op>.31);
    const width = cl(round(w * ((strong ? .43 : .34)*mw + (smile ? .06 : 0))*(.54+.46*front)),2,w-1);
    const ml = cl(round(mx-width/2),0,w-width);
    const lip = color(skin,'#29131d',.60+.29*(p[22]??.54));

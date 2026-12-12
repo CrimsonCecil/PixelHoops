@@ -23,9 +23,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       for(const [k,options] of Object.entries(PH.boundRoster.variants))for(const [v,p] of Object.entries(options)){
         if(!roster.includes(k)||!Array.isArray(p)||p.length<12||!p.every(Number.isFinite))throw Error(k+' '+v+' invalid');
       }
-      // Run a representative selection through real 3V3 movement, regardless of whether a reviewer has chosen this player yet.
-      for(const key of keys){const slot=PH.boundRoster.defaults[key] || Object.keys(PH.boundRoster.variants[key]||{})[0];if(slot)ink.use(key,slot);}
- let pairs = 0, clothPixels=0;
+      // Exercise the same selected and fitted faces used in production.
+      let pairs = 0, clothPixels=0;
       function snapshot(p, enabled) {
         PH.boundInk = enabled ? ink : undefined;
         R.setCam({ height: 1.2, dist: 6, zoom: 1 }); R.cam.x=p.x; R.cam.y=p.y-6; R.cam.oy=12;

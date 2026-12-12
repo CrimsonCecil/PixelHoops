@@ -8,9 +8,21 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const page = await browser.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setContent('<canvas id="court"></canvas>');
-    for (const n of ['tune','ptype','courts','bound-roster','bound-ink','render','roster','measurements','r5','game','b5','team5'])
+    for (const n of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','game','b5','team5'])
       await page.addScriptTag({ path:path.join(__dirname,'../js', n+'.js') });
-    const report = await page.evaluate(() => {
+    // Compare the compact production data against the full offline bake.
+    const live = await page.evaluate(() => {
+      const R = PH.boundRoster;
+      return Object.fromEntries(PH.game.ROSTER.map(key => {
+        const profile = PH.boundInk.profile({inkKey:key});
+        if (!profile || profile !== (R.variants[key]?.[R.defaults[key]] || R.fitted[key]))
+          throw new Error('missing runtime face: '+key);
+        return [key, profile];
+      }));
+    });
+    assert.equal(new Set(Object.values(live).map(p => JSON.stringify(p))).size, Object.keys(live).length);
+    await page.addScriptTag({path:path.join(__dirname,'../js/bound-roster.js')});
+    const report = await page.evaluate(live => {
       const R = PH.render, G = PH.game, ink = PH.boundInk;
       R.init(document.querySelector('#court'));
       const cv = document.createElement('canvas');
@@ -56,6 +68,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
       for (const key of G.ROSTER) {
         const p = G.t5.makePlayer(0,key,'human'); G.dress(p);
+        if (JSON.stringify(ink.profile(p.col)) !== JSON.stringify(live[key]))
+          throw new Error('runtime/review face mismatch: '+key);
         const variants = PH.boundRoster.variants[key];
         for (const slot of ['', ...Object.keys(variants)]) {
           ink.use(key,slot); profiles++;
@@ -65,7 +79,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         ink.use(key,'');
       }
       return { errors, profiles, views, shapes:shapes.size, tmac:samples.tmac, lebron:samples.lebron, curry:samples.curry };
-    });
+    }, live);
     assert.deepEqual(errors,[]);
     assert.deepEqual(report.errors,[]);
     assert(report.shapes >= 3, '不同脸谱保留眼型差异');
