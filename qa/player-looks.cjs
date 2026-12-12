@@ -55,8 +55,13 @@ for (const home of homeRoster) {
   }
 }
 for (const p of [...homeRoster, ...awayRoster]) {
-  assert.match(p.col.jerseyNo, /^\d{1,2}$/);
-  assert.equal(p.col.jerseyNo, String(p.arch.num));
+  if (p.arch.num == null) {
+    assert(['mpj', 'rafaelcastro', 'terancemann', 'kevinmccullarjr'].includes(p.arch.key), 'unexpected missing jersey');
+    assert.equal(p.col.jerseyNo, null);
+  } else {
+    assert.match(p.col.jerseyNo, /^\d{1,2}$/);
+    assert.equal(p.col.jerseyNo, String(p.arch.num));
+  }
   assert.equal(p.col.ringCol, game.TEAMS[p.id].css);
 }
 for (const key of ['oneale', 'clarkson', 'scoot']) {
@@ -145,6 +150,7 @@ for (const y of [7, 15]) for (const player of homeRoster) {
     numberPixels = [];
     render.drawPlayer({ ...player, y, face, col: { ...player.col, jerseyInk: '#123456' } });
     const columns = new Set(numberPixels.map(([x]) => x));
+    if (player.arch.num == null) { assert.equal(columns.size, 0); continue; }
     assert(columns.size >= player.col.jerseyNo.length * 2,
       player.arch.key + ' #' + player.col.jerseyNo + ' at minimum zoom, y=' + y + ', face=' + face);
   }
@@ -272,7 +278,7 @@ for (const key of ['curry', 'cade', 'shaq', 'jokic', 'morant', 'butler', 'kawhi'
   const { limb, armThickness } = look(key).body;
   assert.equal(armThickness, limb, key);
 }
-console.log('PASS every rostered player renders; 302 measured-height profiles, signature looks, original gameplay rig and reach-bounded held-ball wrist anchors');
+console.log('PASS every rostered player renders; measured-height profiles, signature looks, original gameplay rig and reach-bounded held-ball wrist anchors');
 
 const widths = Object.fromEntries(classes.map(tag => [tag, []]));
 for (const key of game.ROSTER) {
@@ -414,7 +420,7 @@ for (const key of game.ROSTER) {
     }
   }
 }
-console.log('PASS continuous side and rear scalp coverage for all 302 players, including bald exceptions');
+console.log('PASS continuous side and rear scalp coverage for all rostered players, including bald exceptions');
 console.log('PASS hair stays off the front half of the profile from eye to jaw');
 
 const dosunmu = look('dosunmu'), wells = look('jwells');
@@ -461,7 +467,7 @@ for (const key of game.ROSTER) {
   }
 }
 spriteContext.fillRect = spriteContext.rect = noop;
-console.log('PASS shoulders stay below the upper face for all 302 players in front and tilted poses');
+console.log('PASS shoulders stay below the upper face for all rostered players in front and tilted poses');
 
 game.newGame({ mode: 'train', arch0: 'luka', arch1: 'curry' });
 for (const p of game.G.players) {

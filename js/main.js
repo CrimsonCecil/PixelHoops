@@ -185,7 +185,7 @@
     if (key === 'random') { el.innerHTML = '<div class="pkd-h"><b>随机对手</b></div><p class="tnote">每局开赛重新抽一位（不会抽到你自己选的人，一轮之内不重复）。</p>'; return; }
     const a = GM.ARCH[key];
     const tm = a.team && GM.NBA[a.team], tmS = tm ? (a.team === 'LEG' ? '传奇' : tm.city + tm.name) + ' · ' : a.tier === 'rook' ? '新秀 · ' : '';
-    let h = '<div class="pkd-h"><canvas class="pkf big" width="64" height="64"></canvas><div><b>' + a.full + '</b><span>' + tmS + a.pos + ' · ' + listedHeight(a) + ' 米 · ' + a.num + ' 号</span><span class="pkd-desc">' + a.desc + '</span></div><em class="' + vcl(a.ovr) + '">' + a.ovr + '<small>' + GM.TIERS[a.tier] + '</small></em></div>';
+    let h = '<div class="pkd-h"><canvas class="pkf big" width="64" height="64"></canvas><div><b>' + a.full + '</b><span>' + tmS + a.pos + ' · ' + listedHeight(a) + ' 米 · ' + (a.num == null ? '号码待定' : a.num + ' 号') + '</span><span class="pkd-desc">' + a.desc + '</span></div><em class="' + vcl(a.ovr) + '">' + a.ovr + '<small>' + GM.TIERS[a.tier] + '</small></em></div>';
     const pt = PH.PT.of(a);
     h += '<p class="pkform" data-testid="ptype"><canvas width="' + PH.PT.SIZE + '" height="' + PH.PT.SIZE + '" data-ptype="' + pt.id + '" style="width:26px;height:26px;image-rendering:pixelated;vertical-align:middle"></canvas> <b>' + pt.name + '</b> · ' + (pt.desc || '') + '</p>';
     h += '<div class="pkd-tabs" data-testid="pk-tabs">' + PK_TABS.map((t) => '<button data-nonav="1" data-pkt="' + t[0] + '" class="' + (t[0] === pkTab ? 'on' : '') + '" data-testid="pkt-tab-' + t[0] + '">' + t[1] + '</button>').join('') + '<span class="pkd-lr">LB</span><span class="pkd-lr r">RB</span></div>';
@@ -507,9 +507,9 @@
       el.classList.add('fighter-pick');
       el.setAttribute('aria-label', 'P' + (side + 1) + ' ' + a.full + '，更换球员');
       const training = opts.mode === 'train', label = training ? (side ? '陪练球员' : '练习球员') : 'P' + (side + 1);
-      el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + a.num + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
+      el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + (a.num ?? '') + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
         '<span class="fighter-info"><span class="fighter-label">' + label + (training && side && TR.role === 'off' && TR.dummy === 'none' ? '<small>本次不出场</small>' : '') + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
-        '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span>' +
+        '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米' + (a.num == null ? '' : ' · #' + a.num) + '</span>' +
         '<span class="fighter-stats">' + FIG_STATS.map(([k,n]) => '<span class="' + vcl(A99(a[k])) + '">' + n + '<b>' + A99(a[k]) + '</b><i style="--pct:' + A99(a[k]) + '%"></i></span>').join('') + '</span>' +
         '<span class="fighter-badges">' + bList(a, true).map(([k,t]) => '<span title="' + GM.BADGES[k].desc + '">' + bHex(k,t) + GM.BADGES[k].name + '</span>').join('') + '</span></span>';
       const desk = $('menu').dataset.ma;
@@ -525,7 +525,7 @@
     const k = a.key + ':' + inlineSlot;
     if (el.dataset.k === k) return;
     el.dataset.k = k; el.dataset.side = inlineSlot < 3 ? 'home' : 'away';
-    el.innerHTML = '<div class="l3c-id"><small>' + lobbySlotName(inlineSlot) + '</small><span class="l3c-name"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><b>' + a.full + '</b></span><span class="l3c-sub">' + a.pos + ' · ' + listedHeight(a) + ' 米 · #' + a.num + '</span></div>' +
+    el.innerHTML = '<div class="l3c-id"><small>' + lobbySlotName(inlineSlot) + '</small><span class="l3c-name"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><b>' + a.full + '</b></span><span class="l3c-sub">' + a.pos + ' · ' + listedHeight(a) + ' 米' + (a.num == null ? '' : ' · #' + a.num) + '</span></div>' +
       '<div class="fighter-stats l3c-stats">' + FIG_STATS.map(([s, n]) => '<span class="' + vcl(A99(a[s])) + '">' + n + '<b>' + A99(a[s]) + '</b><i style="--pct:' + A99(a[s]) + '%"></i></span>').join('') + '</div>' +
       '<div class="fighter-badges l3c-badges">' + bList(a, true).map(([b, t]) => '<span title="' + GM.BADGES[b].desc + '">' + bHex(b, t) + GM.BADGES[b].name + '</span>').join('') + '</div>';
   }

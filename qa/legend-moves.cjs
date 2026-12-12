@@ -130,6 +130,8 @@ function answer(key, velocity, hand = 1, distance = 1.5, expired = false, seed =
   return { p, d, a: p.action };
 }
 for (const hand of [1, -1]) {
+  assert.equal(answer('iverson', [0, -3], hand).a.sigMove, 'iverson');
+  assert.equal(answer('iverson', [0, -3], hand, 2.5).a.sigMove, undefined);
   const { p, a } = answer('iverson', [2, 0], hand);
   assert.equal(a.sigMove, 'iverson'); assert.equal(a.hesiDrive, true); assert.equal(a.kind, 'cross');
   assert.equal(a.h1, -hand); assert.equal(a.h0, hand); assert.equal(a.skill, undefined);

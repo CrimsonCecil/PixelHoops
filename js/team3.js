@@ -1714,8 +1714,8 @@
     if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
     const alley = kind === 'alley' ? alleyRead(from, to) : null;
     if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
-    const pocket = !exchange && kind !== 'alley' && A.legendPocket(from, to);
-    if (pocket) kind = 'bounce';
+    const pocket = !exchange && A.legendPass(from, to, kind);
+    if (pocket?.roll) kind = 'bounce';
     if (air) {
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
       const badgeState = PH.B5 ? PH.B5.passState(from, to, kind, true) : null;
@@ -1766,7 +1766,7 @@
     const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
     let duration = Math.max(0.2, A.passTime(from, d, kind) / (R.v * fk));
-    let error = A.passErr(from, d, kind) * R.err * (FR ? FR.err : 1) * (pocket ? LK.lgNashError : 1);
+    let error = A.passErr(from, d, kind) * R.err * (FR ? FR.err : 1) * (pocket?.error ?? 1);
     if (air) {
       // 空中分球准度：传球准确和视野越低越偏；身边贴着人、出手偏晚再加
       const dn = gap(from);
@@ -1781,7 +1781,7 @@
     let ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
     if (kind === 'lob' || kind === 'alley') ap *= clamp((d - 1) / 5, 0.3, 1);
     if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
-    const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket ? LK.lgNashLead : 0), aim = A.catchPt(to);
+    const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to);
     const badgeState = dish ? dish.badgeState : PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
     if (!windup && !flash && !air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
@@ -2208,6 +2208,8 @@
   }
   function reboundInput(p, dt) {
     const { spot, pivot, attack, defend, seal, foe } = T.board, b = G.ball;
+    if (p.arch.key === 'bwallace' && (p === defend || seal?.p === p) && dist(p, spot) < 2.5) return A.aiInput(p, dt);
+    if (p.arch.key === 'rodman' && p.sk.hint === 'ready') return A.aiInput(p, dt);
     if (p === attack || p === defend || p.tm === G.off && mOf(p) === 'seal' && dist(p, spot) < 2.2) return A.aiInput(p, dt, { noBox: true });
     if (seal?.p === p) {
       const o = go(p, seal.x, seal.y, true);
@@ -2411,6 +2413,14 @@
     const candidate = (to, value, kind, reason, planned = false, popOpen = false) => {
       if (to && !to.off && !to.stun) add({kind:'pass', to, value, pass:kind, reason, planned, popOpen});
     };
+    if (p.arch.key === 'nash' && !closedPick) {
+      for (const roller of teams(p.tm)) {
+        const read = A.legendPass(p, roller);
+        if (!read || passRisk(p, roller) || gap(roller) <= .8) continue;
+        if (read.roll) candidate(roller, 1.28, 'bounce', '两人夹击，击地送给切入队友', true);
+        else candidate(roller, 1.25, 'chest', '突破吸引协防，分给外线空位', true);
+      }
+    }
     const roll = manualRollRead(p);
     if (roll) candidate(roll, 1.19, dist(p, roll) < 4.5 ? 'bounce' : 'chest', '真人顺下，前路封住', true);
     const exit = popRead(p);
@@ -2928,6 +2938,9 @@
       const brake = trueShot && (readRange || recv && (S.afterClear || !catchCanJump(p, L, e))) && p.speed > 1.5;
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
       if (ready && urgent) add({kind:'shot', value:1.85, reason:'进攻读秒'});
+      if (ready && p.arch.key === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
+        add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
+      }
       if (trueShot && !brake) add(trueShot);
       if (brake) add({kind:'wait', value:trueShot.value, reason:'有窗口，先稳脚'});
       if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});

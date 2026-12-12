@@ -21,6 +21,7 @@ function load() {
   return ctx.PH;
 }
 const PH = load(), gm = PH.game, qa = PH.legendQA, A = gm.t5, G = gm.G, K = gm.K;
+gm.seed(7); // game.js 使用自己的种子，单独固定 Math.random 仍会随机碰到投篮犯规。
 const inp = () => ({ ...A.zeroInp() });
 function duel(key, def = 'gobert') {
   gm.newGame({ mode: '2p', arch0: key, arch1: def, target: 9999 });
@@ -199,6 +200,26 @@ function screen(mode, p, s, d) {
     PH.pickQA.pickTick(G.players[G.ball.holder]);
   } else PH.scr.hit(s, d, p.hasBall ? 'pnr' : 'off', PH.T5.T.time, p);
   assert.equal(p.sk.screen.s, s.id, 'real screen contact records recipient');
+}
+for (const mode of ['t3', 't5']) {
+  const {p, s, D} = team(mode);
+  Object.assign(p, {y:9.4, vy:3});
+  G.ball.y = p.y;
+  D[0].y = D[1].y = 9.7;
+  Object.assign(s, {x:3, y:6.4, vy:0});
+  assert(!A.legendPass(p, s));
+  qa.skTick(p, 1/60);
+  assert.deepEqual({ ...A.legendPass(p, s) }, {roll:false, error:.85, lead:0});
+  assert(!A.legendPass(p, s, 'alley'));
+  Object.assign(D[2], {x:3,y:6.5});
+  assert(!A.legendPass(p, s), 'covered outlet');
+  D[2].x = 6;
+  D[1].x = 5; assert(!A.legendPass(p, s), 'single coverage'); D[1].x = 1;
+  const pass = mode === 't3' ? PH.pickQA.send : PH.T5.doPass;
+  assert(pass(p, s, 'chest'));
+  const P = mode === 't3' ? PH.T3.T.pass : PH.T5.T.ps;
+  assert.equal(P.kind, 'chest'); assert.equal(P.skill, 'nash');
+  assert.equal(G.stats[p.id].sk, 1);
 }
 for (const mode of ['t3', 't5']) {
   let { p, s, D, O } = team(mode);

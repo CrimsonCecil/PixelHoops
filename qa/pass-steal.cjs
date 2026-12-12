@@ -37,10 +37,15 @@ function stage(mode, { side = 1, wide = false, high = false, early = false, late
   Object.assign(G.ball, M.passPoint(P), { state: 'pass', holder: -1, lastTouch: from.id, dead: false, wasShot: false, vx: 0, vy: 9, vz: 0 });
   const tick = (press = false) => {
     pad.buttons[2].pressed = press;
-    if (mode === 't3') {
-      const inp = PH.input.read3(d.hasBall, G.off === d.tm); PH.input.endTick();
-      T3.tick(dt, { [d.id]: inp });
-    } else T5.tick(dt);
+    // Successful steals have extra impact and slow-motion frames. Measure only physics steps.
+    const start = G.time;
+    for (let guard = 0; guard < hz && G.time === start; guard++) {
+      if (mode === 't3') {
+        const inp = PH.input.read3(d.hasBall, G.off === d.tm); PH.input.endTick();
+        T3.tick(dt, { [d.id]: inp });
+      } else T5.tick(dt);
+    }
+    assert(G.time > start, 'interception simulation must advance');
   };
   return { d, from, to, P, tick, x, y };
 }

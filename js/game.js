@@ -44,17 +44,17 @@
     ['ftTiming', 'rules', '罚球时机偏差惩罚', 0.5, 0, 1, 0.01, '手动罚球越偏离最佳松手时机，扣得越多'],
     ['ftCpuError', 'rules', '电脑罚球时机偏差', 0.12, 0, 0.3, 0.01, '秒：调节电脑出手偏早或偏晚的幅度，不改变罚球命中率或踩绿区的频率'],
     ['manuContest', 'lay', '妖刀 提前封堵干扰倍率', 0.65, 0.3, 1, 0.05, '倍率：第二步落地前已举手或起跳的防守人'],
-    ['manuCpu', 'ai', '妖刀 电脑欧洲步偏好', 0.75, 0, 1, 0.05, '概率：可上篮时优先左手欧洲步'],
-    ['aiCommit', 'drib', '答案 重心横移门槛', 0.65, 0.1, 3, 0.05, '米/秒：防守人往试探侧横移才有启动优势'],
-    ['aiProbeRange', 'drib', '答案 试探有效距离', 2.6, 1, 4, 0.1, '米：防守人退开不触发'],
+    ['manuCpu', 'ai', '妖刀 电脑欧洲步偏好', 0.5, 0, 1, 0.05, '概率：可上篮时优先左手欧洲步'],
+    ['aiCommit', 'drib', '答案 重心横移门槛', 0.45, 0.1, 3, 0.05, '米/秒：防守人往试探侧横移才有启动优势'],
+    ['aiProbeRange', 'drib', '答案 试探有效距离', 2.9, 1, 4, 0.1, '米：防守人退开不触发'],
     ['aiBurst', 'drib', '答案 启动速度增幅', 0.2, 0, 0.5, 0.02, '比例：前半段加速、后半段回收，不增加总位移'],
-    ['aiChain', 'ai', '答案 电脑双变向频率', 0.35, 0, 1, 0.05, '概率：犹豫步后接低变向'],
-    ['vcRunway', 'lay', '卡特 风车助跑距离', 1.5, 0.5, 4, 0.1, '米：持球向筐连续助跑'],
-    ['vcSpeed', 'lay', '卡特 风车向筐速度', 3.5, 1, 7, 0.1, '米/秒：发起扣篮时的最低向筐速度'],
+    ['aiChain', 'ai', '答案 电脑双变向频率', 0.68, 0, 1, 0.05, '概率：犹豫步后接低变向'],
+    ['vcRunway', 'lay', '卡特 风车助跑距离', 1.2, 0.5, 4, 0.1, '米：持球向筐连续助跑'],
+    ['vcSpeed', 'lay', '卡特 风车向筐速度', 3.2, 1, 7, 0.1, '米/秒：发起扣篮时的最低向筐速度'],
     ['vcSetRadius', 'lay', '卡特 落点站定半径', 1.5, 0.5, 3, 0.1, '米：起跳前落点附近站定防守人阻止招牌风车'],
     ['vcSetSpeed', 'lay', '卡特 防守站定速度', 0.65, 0.1, 2, 0.05, '米/秒：低于此速度视为站定'],
     ['lgProbe', 'shot', '麦迪 试探后窗口', 1.1, 0.1, 3, 0.05, '秒：当前版本未使用'],
-    ['lgClose', 'shot', '传奇 贴防取消距离', 1.35, 0.3, 3, 0.05, '米：贴身取消汉密尔顿'],
+    ['lgClose', 'shot', '传奇 贴防取消距离', 1.15, 0.3, 3, 0.05, '米：贴身取消汉密尔顿'],
     ['lgTmacFace', 'shot', '麦迪 越顶触发干扰', 0.15, 0, 0.6, 0.01, '干扰比例：面前有人防才触发'],
     ['lgTmacTime', 'shot', '麦迪 出手时间倍率', 0.88, 0.6, 1, 0.01, '倍率'],
     ['lgTmacHeight', 'shot', '麦迪 举球角增量', 0.12, 0, 0.3, 0.01, '弧度：沿用高点出手骨架'],
@@ -66,13 +66,13 @@
     ['lgTmacBadge', 'shot', '麦迪 持球投徽章增幅', 1.2, 1, 2, 0.05, '倍率：按徽章等级放大减干扰'],
     ['lgCap', 'shot', '传奇 技巧命中上限', 0.96, 0.5, 0.99, 0.01, '概率：技巧不保证命中'],
     ['lgMidMin', 'shot', '汉密尔顿 中投最近', 3.5, 2, 5, 0.1, '米'],
-    ['lgMidMax', 'shot', '汉密尔顿 中投最远', 6.2, 4, 6.7, 0.1, '米'],
-    ['lgElbow', 'shot', '汉密尔顿 肘区横向范围', 3.8, 1, 5, 0.1, '米：篮筐中线两侧'],
-    ['lgSprint', 'shot', '汉密尔顿 冲刺速度门槛', 4.5, 2, 7, 0.1, '米/秒'],
-    ['lgRun', 'shot', '汉密尔顿 持续冲刺', 0.3, 0.1, 1, 0.05, '秒'],
-    ['lgStop', 'shot', '汉密尔顿 急停窗口', 0.65, 0.1, 1.5, 0.05, '秒'],
-    ['lgCatch', 'shot', '汉密尔顿 接球窗口', 0.65, 0.1, 1.5, 0.05, '秒'],
-    ['lgScreen', 'shot', '传奇 掩护后窗口', 3, 0.5, 5, 0.1, '秒'],
+    ['lgMidMax', 'shot', '汉密尔顿 中投最远', 6.4, 4, 6.7, 0.1, '米'],
+    ['lgElbow', 'shot', '汉密尔顿 肘区横向范围', 4.4, 1, 5, 0.1, '米：篮筐中线两侧'],
+    ['lgSprint', 'shot', '汉密尔顿 冲刺速度门槛', 3.9, 2, 7, 0.1, '米/秒'],
+    ['lgRun', 'shot', '汉密尔顿 持续冲刺', 0.2, 0.1, 1, 0.05, '秒'],
+    ['lgStop', 'shot', '汉密尔顿 急停窗口', 0.85, 0.1, 1.5, 0.05, '秒'],
+    ['lgCatch', 'shot', '汉密尔顿 接球窗口', 0.85, 0.1, 1.5, 0.05, '秒'],
+    ['lgScreen', 'shot', '传奇 掩护后窗口', 3.4, 0.5, 5, 0.1, '秒'],
     ['lgCut', 'shot', '汉密尔顿 掩护后切出距离', 0.65, 0.1, 2, 0.05, '米'],
     ['lgCurlX', 'shot', '汉密尔顿 绕掩护落位横向', 2.3, 1, 3.8, 0.1, '米：篮筐中线两侧'],
     ['lgCurlY', 'shot', '汉密尔顿 绕掩护落位纵向', 4.8, 3.5, 6.2, 0.1, '米：篮筐前'],
@@ -80,9 +80,9 @@
     ['lgRipTime', 'shot', '汉密尔顿 出手时间倍率', 0.87, 0.6, 1, 0.01, '倍率'],
     ['lgRipBonus', 'shot', '汉密尔顿 命中加成', 0.035, 0, 0.1, 0.005, '概率'],
     ['lgRipShoulder', 'shot', '汉密尔顿 接球转肩', 0.3, 0, 0.6, 0.01, '弧度：起跳时收正'],
-    ['lgNashNear', 'shot', '纳什 吸引防守距离', 2.8, 1, 4, 0.1, '米：两名防守人靠近持球人'],
-    ['lgNashRoll', 'shot', '纳什 下顺速度门槛', 0.5, 0.1, 2, 0.1, '米/秒：朝篮筐'],
-    ['lgNashCut', 'shot', '纳什 借掩护移动距离', 0.5, 0.1, 2, 0.05, '米：掩护接触后持球人绕出'],
+    ['lgNashNear', 'shot', '纳什 吸引防守距离', 3.25, 1, 4, 0.1, '米：两名防守人靠近持球人'],
+    ['lgNashRoll', 'shot', '纳什 下顺速度门槛', 0.4, 0.1, 2, 0.1, '米/秒：朝篮筐'],
+    ['lgNashCut', 'shot', '纳什 借掩护移动距离', 0.35, 0.1, 2, 0.05, '米：掩护接触后持球人绕出'],
     ['lgNashError', 'shot', '纳什 传球误差倍率', 0.65, 0.3, 1, 0.05, '倍率：仍可失误和被截'],
     ['lgNashLead', 'shot', '纳什 下顺提前量', 0.1, 0, 0.3, 0.01, '秒：普通传球落点增加提前量'],
     ['alleyWindow', 'lay', '空接 完美判定阈值', 0.075, 0.02, 0.3, 0.005, '秒：自动能力判定的随机偏差不超过此值时为完美'],
@@ -391,7 +391,7 @@
     ['rayDip', 'shot', '退角一抬 下蹲用时', 0.85, 0.6, 1, 0.01, '倍率：叠加在原投篮包下蹲时间上'],
     ['rayBlock', 'shot', '退角一抬 被盖倍率', 0.85, 0.3, 1, 0.01, '倍率：降低被盖概率，不免疫封盖'],
     ['rayGreen', 'shot', '退角一抬 接球绿区', 1.2, 1, 1.5, 0.01, '倍率：只加成组队接球即投，受原绿区上限约束'],
-    ['rayCd', 'shot', '退角一抬 冷却', 10, 1, 30, 0.5, '秒：启动出手后开始冷却'],
+    ['rayCd', 'shot', '退角一抬 冷却', 15, 1, 30, 0.5, '秒：启动出手后开始冷却'],
     ['skCurryN', 'shot', '夜夜晚安 蓄力三分数', 2, 1, 5, 1, '个：命中这么多记三分后蓄满'],
     ['skCurryD', 'shot', '夜夜晚安 出手距离', 7, 6.75, 9, 0.05, '米：蓄满后在这个距离外出手三分才释放'],
     ['skCurryCd', 'shot', '夜夜晚安 冷却', 20, 1, 40, 0.5, '秒：释放后开始冷却'],
@@ -781,8 +781,8 @@
     ['bkLkDf', 'def', '被盖球 盖帽人不可拾取', 0.35, 0, 3, 0.05, '秒'],
     // V4.5 篮板 / 卡位 / 地板球范围 / 篮板动作 / 补篮（原写死，默认值不变）
     ['rbReachA', 'reb', '篮板 空中够高系数', 1.3, 0.8, 2, 0.01, '倍：空中能抓到的高度 = 离地高度 + 身高 × 系数 + 0.12'],
-    ['rodWindow', 'reb', '大虫二跳 落地窗口', 0.45, 0.1, 1, 0.01, '秒：第一跳没抓到球后可再次起跳的时间'],
-    ['rodRange', 'reb', '大虫二跳 可追距离', 2, 0.5, 3, 0.05, '米：落地时球的最大水平距离'],
+    ['rodWindow', 'reb', '大虫二跳 落地窗口', 0.68, 0.1, 1, 0.01, '秒：第一跳没抓到球后可再次起跳的时间'],
+    ['rodRange', 'reb', '大虫二跳 可追距离', 2.3, 0.5, 3, 0.05, '米：落地时球的最大水平距离'],
     ['rodPredict', 'reb', '大虫二跳 预判时间', 0.6, 0.1, 1, 0.01, '秒：第二跳内球仍能被够到才开放窗口'],
     ['rodJump', 'reb', '大虫二跳 起跳高度', 0.9, 0.5, 1, 0.01, '倍率：第二跳的最大高度，体力照常消耗'],
     ['rodTipV', 'reb', '大虫二跳 拨球速度', 2.8, 0.5, 5, 0.1, '米/秒：向身侧空位拨球的水平速度'],
@@ -790,9 +790,9 @@
     ['rodStick', 'reb', '大虫二跳 摇杆权重', 0.35, 0, 0.8, 0.05, '比例：摇杆微调身侧拨球方向'],
     ['rodNoPick', 'reb', '大虫二跳 散球保护', 0.25, 0.1, 0.6, 0.01, '秒：拨球后所有人暂时不能直接捡球'],
     ['rodCd', 'reb', '大虫二跳 冷却', 8, 1, 30, 0.5, '秒：成功拨球后开始冷却'],
-    ['benTime', 'reb', '大本卡位 蓄力时间', 0.5, 0.1, 1.5, 0.05, '秒：持续贴住同一名身后对手'],
-    ['benRange', 'reb', '大本卡位 贴身距离', 1.6, 0.5, 2.5, 0.05, '米：身后冲板人的最大距离'],
-    ['benAngle', 'reb', '大本卡位 身后半角', 60, 20, 80, 1, '度：绕出此角度立即解除卡位加成'],
+    ['benTime', 'reb', '大本卡位 蓄力时间', 0.3, 0.1, 1.5, 0.05, '秒：持续贴住同一名身后对手'],
+    ['benRange', 'reb', '大本卡位 贴身距离', 1.85, 0.5, 2.5, 0.05, '米：身后冲板人的最大距离'],
+    ['benAngle', 'reb', '大本卡位 身后半角', 68, 20, 80, 1, '度：绕出此角度立即解除卡位加成'],
     ['benPower', 'reb', '大本卡位 身体倍率', 1.25, 1, 1.8, 0.05, '倍率：封住身后对手时的身体和卡位推力'],
     ['benRadius', 'reb', '大本卡位 对手范围', 0.75, 0.3, 1, 0.05, '倍率：只缩小被卡住的对手篮板范围，可叠加徽章'],
     ['benCd', 'reb', '大本卡位 冷却', 8, 1, 30, 0.5, '秒：封住对手并抓稳篮板后开始冷却'],
@@ -1855,15 +1855,15 @@
     nash: A({ key: 'nash', tier: 'star', kitTeam: 'PHX', name: '纳什', full: '史蒂夫·纳什', pos: '控球后卫', num: 13, desc: '太阳组织核心，控运与急停串联进攻', h: 1.905, bw: 0.82, wing: 1,
       three: 0.93, mid: 0.93, lay: 0.85, dunk: 0.1, spd: 0.82, acc: 0.85, hnd: 0.97, str: 0.36, def: 0.5, blk: 0.15, stl: 0.6, vert: 0.4, sta: 0.92,
       badges: ['tight', 'dimer', 'needle'], skin: '#edc4a3', hair: '#68442e', style: 'long', beard: '',
-      skill: { id: 'nash', name: '太阳口袋传', en: 'SUNS POCKET PASS', cond: '组队模式借球挡吸引两人后，击地送给下顺的掩护队友', eff: '更准的击地提前传球；正常线路仍可被截，单挑不触发' } }),
+      skill: { id: 'nash', name: '太阳口袋传', en: 'SUNS POCKET PASS', cond: '吸引两人后击地送下顺，或突破分给外线空位', eff: '击地提前送达，突分略降误差。仍可被截，单挑不触发' } }),
     rip: A({ key: 'rip', tier: 'star', kitTeam: 'DET', name: '汉密尔顿', full: '理查德·汉密尔顿', pos: '得分后卫', num: 32, desc: '面具射手，永不停歇的肘区中投', h: 2.0066, bw: 0.82, wing: 1,
       three: 0.81, mid: 0.95, lay: 0.78, dunk: 0.42, spd: 0.87, acc: 0.85, hnd: 0.64, str: 0.45, def: 0.65, blk: 0.25, stl: 0.55, vert: 0.64, sta: 0.99,
       badges: ['motor', 'quick'], skin: '#8d593a', hair: '#120c08', style: 'buzz', beard: 'goatee',
-      skill: { id: 'rip', name: '面具绕掩护', en: 'MASKED CURL', cond: '组队绕无球掩护切到肘区接投；单挑冲刺后不做运球动作急停中投，贴防取消', eff: '转肩快出手、小幅命中加成；不提升三分，仍可干扰和封盖' } }),
+      skill: { id: 'rip', name: '面具绕掩护', en: 'MASKED CURL', cond: '组队绕掩护或冲刺空切至肘区接投，单挑冲刺后直接急停中投，贴防取消', eff: '转肩快出手、小幅命中加成；不提升三分，仍可干扰和封盖' } }),
     kobe: A({ key: 'kobe', tier: 'star', kitTeam: 'LAL', name: '科比', full: '科比·布莱恩特', pos: '得分后卫', num: 24, desc: '曼巴精神，高难度后仰与关键球', h: 1.98, bw: 0.98, wing: 1.04,
       three: 0.84, mid: 0.97, lay: 0.92, dunk: 0.8, spd: 0.85, acc: 0.85, hnd: 0.9, str: 0.72, def: 0.88, blk: 0.5, stl: 0.72, vert: 0.8, sta: 0.86,
       badges: ['fade', 'clutch', 'clamps', 'deadeye'], skin: '#8a5a3a', hair: '#120c08', style: 'buzz', beard: 'stubble',
-      skill: { id: 'kobe', name: '曼巴后仰', en: 'MAMBA MENTALITY', cond: '被干扰（≥30%）或关键时刻（进攻时间 ≤5 秒 / 任一方赛点）出手后仰、转身或背身后仰跳投', eff: '无视干扰、不可被盖，绿区 ×1.7；完美出手必进' } }),
+      skill: { id: 'kobe', name: '曼巴后仰', en: 'MAMBA MENTALITY', cond: '被干扰（≥18%）或关键时刻（进攻时间 ≤5 秒 / 任一方赛点）出手后仰、转身或背身后仰跳投', eff: '削减 35% 干扰，仍可封盖，仍需把握出手时机' } }),
     luka: A({ key: 'luka', tier: 'star', name: '东契奇', full: '卢卡·东契奇', pos: '控球后卫', num: 77, desc: '节奏大师，后撤步三分与背打', h: 2.01, bw: 1.3, wing: 0.98,
       three: 0.9, mid: 0.92, lay: 0.88, dunk: 0.45, spd: 0.7, acc: 0.66, hnd: 0.93, str: 0.82, def: 0.62, blk: 0.4, stl: 0.65, vert: 0.5, sta: 0.7,
       badges: ['stepper', 'deadeye', 'bully', 'clutch'], skin: '#f0c39a', hair: '#7a4a26', style: 'short', beard: 'stubble',
@@ -1887,7 +1887,7 @@
     iverson: A({ key: 'iverson', tier: 'star', kitTeam: 'PHI', name: '艾弗森', full: '阿伦·艾弗森', pos: '控球后卫', num: 3, desc: '76人答案，闪电第一步与致命变向', h: 1.83, bw: 0.65, wing: 1,
       three: 0.76, mid: 0.86, lay: 0.98, dunk: 0.55, spd: 0.99, acc: 0.99, hnd: 0.99, str: 0.3, def: 0.62, blk: 0.18, stl: 0.96, vert: 0.9, sta: 0.98,
       badges: ['ankle', 'tight', 'pullup'], skin: '#805034', hair: '#120c08', style: 'braids', beard: 'goatee', band: '#f4f0e0',
-      skill: { id: 'iverson', name: '答案双变向', en: 'THE ANSWER', cond: '犹豫步后窗口内低变向，防守人重心移向试探侧', eff: '固定方向启动更快，不增加总位移；不保证晃倒，正常抢断与碰撞' } }),
+      skill: { id: 'iverson', name: '答案双变向', en: 'THE ANSWER', cond: '犹豫步后低变向，防守人向试探侧横移或近身前扑', eff: '固定方向启动更快，不增加总位移；不保证晃倒，正常抢断与碰撞' } }),
     carter: A({ key: 'carter', tier: 'star', kitTeam: 'TOR', name: '卡特', full: '文斯·卡特', pos: '得分后卫/小前锋', num: 15, desc: '猛龙半人半神，风车暴扣与飞天终结', h: 1.98, bw: 1.02, wing: 1,
       three: 0.83, mid: 0.82, lay: 0.92, dunk: 0.99, spd: 0.94, acc: 0.95, hnd: 0.84, str: 0.76, def: 0.7, blk: 0.55, stl: 0.7, vert: 0.99, sta: 0.9,
       badges: ['launch', 'poster'], skin: '#9a623f', hair: '#120c08', style: 'bald', beard: 'goatee',
@@ -2036,6 +2036,67 @@
     }
     ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);
   }
+  // 同一发布版本共用固定快照。基础校准与滚动状态分开，绝不从上周的加成再叠一层。
+  function seasonRatings(a) {
+    const row = RX.season.targets[a.key];
+    if (row) {
+      const weight = row[0] / 100;
+      let signal = 0;
+      RX.season.fields.forEach((field, i) => {
+        const target = row[i + 1];
+        if (target == null) return;
+        const raw = a[field] * 100;
+        // 统计无法单独解释控球、终结、护筐能力。按分钟向实绩轻推，保留原来的打法。
+        const delta = Math.round(clamp((target - raw) * 0.16, -2, 2) * weight);
+        if (delta) a[field] = clamp(Math.round(raw) + delta, 10, 99) / 100;
+        signal += delta;
+      });
+      a.ovr = clamp(a.ovr + Math.round(signal / 22), 68, 97);
+    }
+    // 防守保底分位置。补横移与稳定性，不把小后卫调成护框手。
+    const big = /中锋/.test(a.pos), guard = /后卫/.test(a.pos);
+    a.def = Math.max(a.def, big ? .51 : guard ? .60 : .59);
+    a.intD = Math.max(a.intD, big ? .65 : guard ? .44 : .53);
+    a.stl = Math.max(a.stl, big ? .43 : .50);
+    // 低档卡至少能完成本职动作，逐渐过渡到 80 分的原始数值。身高、臂展、扣篮包不变。
+    const support = clamp((80 - a.ovr) / 7, 0, 1);
+    if (support) {
+      const role = big ? { str:.74, close:.76, intD:.72, def:.55, acc:.60 } :
+        guard ? { def:.66, spd:.75, acc:.74, hnd:.75, lay:.71, mid:.67, str:.51 } :
+        { def:.65, intD:.61, spd:.68, acc:.67, str:.68, lay:.70, close:.71, hnd:.61 };
+      for (const [field, baseline] of Object.entries(role)) {
+        if (a[field] < baseline) a[field] = Math.round(100 * lerp(a[field], baseline, support)) / 100;
+      }
+    }
+    a.ovr = Math.max(72, a.ovr);
+    const recent = RX.recent?.players[a.key];
+    if (!recent) return;
+    const [games, minutes, changes] = recent;
+    const applied = {};
+    for (const [field, step] of Object.entries(changes)) {
+      if (field === 'pac') {
+        const passing = PH.R5?.P?.[a.key];
+        if (!passing) continue;
+        const before = passing[0];
+        passing[0] = clamp(before + step, 25, 99);
+        if (passing[0] !== before) applied[field] = passing[0] - before;
+      } else {
+        const before = Math.round(a[field] * 100);
+        const floor = field === 'stl' ? big ? 43 : 50 : 5;
+        const after = clamp(before + step, floor, 99);
+        if (after !== before) {
+          a[field] = after / 100;
+          const shown = Math.round(after * .99) - Math.round(before * .99);
+          if (shown) applied[field] = shown;
+        }
+      }
+    }
+    a.recent = { games, minutes, changes: applied };
+  }
+  if (RX?.season) {
+    for (const a of Object.values(ARCH)) if (a.team && a.team !== 'LEG') seasonRatings(a);
+    ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);
+  }
   // V4.6 2K 细分能力（js/r2k.js）：持球速度 / 进攻稳定性 / 防守稳定性 / 拼抢 / 耐久取 2K 原值；横移速度 / 二次起跳 / 起跳距离 / 滞空按 2K 原值 + 现有能力推算（2K 不单列）。
   // 没有 2K 数据的球员（传奇、名单外）全部按现有能力推算。体重大的人二次起跳 / 起跳距离 / 滞空偏低
   const R2K = (typeof window !== 'undefined' && window.PH && window.PH.R2K) || null;
@@ -2049,6 +2110,10 @@
     a.lat = d(0.5 * agi + 0.5 * pd - 0.06 * hv);
     a.ocon = d(row ? q.ocon : 0.45 + 0.5 * clamp((a.ovr - 60) / 37, 0, 1));
     a.dcon = d(row ? q.dcon : 0.35 + 0.6 * a.def);
+    if (RX?.season && a.team && a.team !== 'LEG') {
+      a.lat = Math.max(a.lat, /中锋/.test(a.pos) ? .47 : /后卫/.test(a.pos) ? .62 : .57);
+      a.dcon = Math.max(.54, a.dcon, .64 - Math.max(0, a.ovr - 73) * .015);
+    }
     const legend = R2K?.HUS?.[k];
     a.hus2k = row ? row[R2K.F.indexOf('hus')] : legend?.[0];
     a.dcon2k = row ? row[R2K.F.indexOf('dcon')] : legend?.[1];
@@ -3298,8 +3363,11 @@
   function legendCatch(pl) {
     if (!pl.sk || pl.arch.key !== 'rip') return;
     const S = pl.sk.screen;
-    pl.sk.curl = S && !S.ball && G.time - S.at <= K.lgScreen &&
-      Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgCut && legendMid(pl) && !legendClose(pl) ? G.time : null;
+    const screened = S && !S.ball && G.time - S.at <= K.lgScreen && Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgCut;
+    // 一拍内的无球冲刺切入也算。站定等球、自己运球、被贴住仍然取消。
+    const cut = G.time - (pl.sk.cutAt ?? -Infinity) <= 0.35;
+    pl.sk.curl = (screened || cut) && legendMid(pl) && !legendClose(pl) ? G.time : null;
+    pl.sk.cutAt = null;
   }
   function legendShot(pl) {
     if (!pl.hasBall || pl.post) return null;
@@ -3312,24 +3380,46 @@
   }
   function legendPocket(pl, to) {
     if (!teamPlay() || !pl.hasBall || !skOf(pl, 'nash') || !to || TM(to) !== TM(pl)) return false;
+    if (to === pl || to.off || to.stun > 0 || G.needClear) return false;
     const S = pl.sk.screen, h = hoopDir(to);
-    if (!S || !S.ball || S.s !== to.id || G.time - S.at > K.lgScreen ||
-      Math.hypot(pl.x - S.x, pl.y - S.y) < K.lgNashCut ||
-      (to.vx || 0) * h.x + (to.vy || 0) * h.y < K.lgNashRoll) return false;
+    const roll = S?.ball && S.s === to.id && G.time - S.at <= K.lgScreen &&
+      Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgNashCut;
+    const cut = pl.sk.driveUntil > G.time && distHoop(to) < 4.8 && distHoop(to) + .4 < distHoop(pl);
+    if ((!roll && !cut) || (to.vx || 0) * h.x + (to.vy || 0) * h.y < K.lgNashRoll) return false;
     const dx = to.x - pl.x, dy = to.y - pl.y;
     const near = legendDefenders(pl).filter(d => Math.hypot(d.x - pl.x, d.y - pl.y) <= K.lgNashNear);
+    if (cut && near.length >= 2 && Math.hypot(dx, dy) < 6.5) return true;
     return near.some(a => near.some(b => a !== b &&
       ((a.x - pl.x) * dy - (a.y - pl.y) * dx) * ((b.x - pl.x) * dy - (b.y - pl.y) * dx) < 0));
+  }
+  // 两条路线共用冷却。突破分球保留原来的传球方式，不能把外传改成击地。
+  function legendPass(pl, to, kind) {
+    if (kind === 'alley' || pl.arch.key !== 'nash') return null;
+    if (legendPocket(pl, to)) return { roll: true, error: K.lgNashError, lead: K.lgNashLead };
+    if (!teamPlay() || !pl.hasBall || !skOf(pl, 'nash') || !to || to === pl || to.off ||
+        to.stun > 0 || TM(to) !== TM(pl) || G.needClear || !(pl.sk.driveUntil > G.time)) return null;
+    const d = distHoop(pl), r = distHoop(to);
+    if (d > 5.8 || r < Math.max(d + 1, 5.2) || r > 8.2) return null;
+    let help = 0;
+    for (const opp of legendDefenders(pl)) {
+      if (Math.hypot(opp.x - to.x, opp.y - to.y) < 1.35) return null;
+      if (Math.hypot(opp.x - pl.x, opp.y - pl.y) <= K.lgNashNear) help++;
+    }
+    return help >= 2 ? { roll: false, error: Math.max(.85, K.lgNashError), lead: 0 } : null;
   }
   // V3.2 通用必杀模板（现役扩充球员用）：type = shot / post / lay / dunk / block / ankle
   function gsk(pl, type) { const S = pl.arch.skill; return S && S.type === type && pl.sk.cd <= 0 && G.mode !== 'demo' ? S : null; }
   function gTrig(pl, S, df) { const t = S.trig || 'any'; return t === 'any' ? true : t === 'contest' ? skContest(pl, df) >= K.skCtr : t === 'move' ? G.time - (pl.lastMoveT || -9) < 0.85 : t === 'clutch' ? isClutch(S.id === 'brunson' ? K.brClutch : 0) : false; }
   function gZone(pl, S, three, d) { const z = S.zone || 'any'; return z === 'any' ? true : z === 'three' ? three : z === 'deep' ? three && d >= 7.5 : z === 'mid' ? !three && d >= 2.6 : true; }
   function postOk(pl) { return pl.sk.postT >= 0.6 && (pl.post || G.time - (pl.postEnd || -9) < 0.6); }
+  function lowHookReady(pl, df) {
+    return pl.hasBall && pl.post && pl.sk.postT >= 0.5 && Math.abs(pl.x) > 0.25 &&
+      distHoop(pl) < 4.2 && !df.off && Math.hypot(pl.x - df.x, pl.y - df.y) < 1.75 && relPos(df, pl) > 0.2;
+  }
   function verticalBlockReady(pl, o) {
     const a = o.action;
     return !o.off && a && (a.type === 'layup' || a.type === 'dunk' || a.type === 'shot') && !a.done && !a.released && !a.V?.floater &&
-      Math.hypot(pl.vx, pl.vy) < 1.25 && distHoop(pl) < 3.4 && distHoop(o) < 3.4 && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.5 && relPos(pl, o) > 0.35;
+      Math.hypot(pl.vx, pl.vy) < 2.65 && distHoop(pl) < 3.6 && distHoop(o) < 3.8 && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.8 && relPos(pl, o) > 0.30;
   }
   function skFoe(pl) {
     if (!teamPlay()) return OP(pl);
@@ -3357,12 +3447,16 @@
     return c;
   }
   function rimSkill(pl) { const S = gsk(pl, 'block'); return S && S.trig !== 'chase' && S.trig !== 'vertical' ? S : null; }
-  function fireSkill(pl) {
-    const S = pl.arch.skill; pl.sk.cd = S.id === 'rodman' ? K.rodCd : S.id === 'bwallace' ? K.benCd : S.id === 'rallen' ? K.rayCd : S.id === 'curry' ? K.skCurryCd : S.id === 'tatum' ? K.jtCd : S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12; pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
+  function fireSkill(pl, label) {
+    const S = pl.arch.skill;
+    const cooldown = { shaq:22, ginobili:18, kobe:16, barkley:20, tmac:15, rodman:K.rodCd, bwallace:K.benCd,
+      rallen:K.rayCd, curry:K.skCurryCd, tatum:K.jtCd };
+    pl.sk.cd = cooldown[S.id] ?? (S.type === 'block' ? 8 : S.type === 'steal' ? 20 : 12);
+    pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
     G.stats[pl.id].sk++;
-    G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
+    G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: label || S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
     sfx('combo'); sfx('cheer2'); sfx('badge'); G.fx.cheer = 3.5; flash('#ffd24a', 0.12); shake(4);   // V3.9o 半屏插屏：全屏闪光 / 震屏减弱，不挡投篮条
-    led(S.en + '  ' + S.name, '#ffd24a', 3.6);
+    led(S.en + '  ' + (label || S.name), '#ffd24a', 3.6);
     pl.skAu = G.time + 2.6; G.skSlow = 1.1;
     G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.6, col: '#ffffff', R: 3.6 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.12, T: 0.7, col: '#ffd24a', R: 2.6 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.25, T: 0.8, col: pl.team.css, R: 1.8 });
     burst(pl.x, pl.y, pl.h, 46, ['#ffd24a', '#ffffff', pl.team.css], 5.5, 0.9, 5, 1.5);
@@ -3435,6 +3529,21 @@
     const S = pl.arch.skill; if (!S) return;
     const k = pl.sk, opp = pl.hasBall ? OP(pl) : skFoe(pl); if (skClockOn()) k.cd = Math.max(0, k.cd - dt);
     if (S.id === 'curry' && !k.ready && k.cd <= 0 && k.streak >= K.skCurryN) k.ready = true;
+    // 保留同一个防守人对这次试探的短暂反应，避免只能在变向那一帧判定。
+    if (S.id === 'iverson' && pl.hasBall && pl.action?.kind === 'hesi' && !opp.off) {
+      const h = hoopDir(pl), hand = pl.action.h0;
+      if ((opp.vx * -h.y + opp.vy * h.x) * -hand >= K.aiCommit &&
+          opp.vx * h.x + opp.vy * h.y <= .55 && Math.hypot(opp.x - pl.x, opp.y - pl.y) < K.aiProbeRange) {
+        k.probe = { id: opp.id, hand, until: G.time + .28 };
+      }
+    }
+    if (S.id === 'nash') {
+      if (!pl.hasBall || G.needClear || G.phase !== 'live') k.driveUntil = null;
+      else if (teamPlay() && k.cd <= 0 && distHoop(pl) < 7.3) {
+        const h = hoopDir(pl);
+        if (pl.vx * h.x + pl.vy * h.y >= 2.1) k.driveUntil = G.time + .65;
+      }
+    }
     if (S.id === 'rallen') rayTick(pl, dt);
     if (S.id === 'tatum') jtTick(pl, dt);
     if (S.id === 'rodman' && !rodReach(pl)) k.rodUntil = -Infinity;
@@ -3444,15 +3553,15 @@
     if (k.cd > 0) h = '';
     else if (S.id === 'curry') h = k.ready ? 'ready' : '';
     else if (S.id === 'luka') h = pl.hasBall && G.time < k.win ? 'ready' : '';
-    else if (S.id === 'kobe') h = pl.hasBall && (isClutch() || contestOf(pl, opp) >= 0.3) ? 'ready' : '';
+    else if (S.id === 'kobe') h = pl.hasBall && (isClutch() || skContest(pl, opp) >= 0.18) ? 'ready' : '';
     else if (S.id === 'tmac' || S.id === 'rip') h = legendShot(pl) ? 'ready' : '';
     else if (S.id === 'tatum') h = k.jtLast && !(k.jtOn > 0) ? 'half' : '';
-    else if (S.id === 'nash') h = G.players.some(p => legendPocket(pl, p)) ? 'ready' : '';
+    else if (S.id === 'nash') h = G.players.some(p => legendPass(pl, p)) ? 'ready' : '';
     else if (S.id === 'kyrie') h = pl.hasBall && pl.combo >= 1 && G.time - pl.lastMoveT < 0.85 && pl.lastMove ? 'ready' : '';
     else if (S.id === 'giannis') h = pl.hasBall && pl.stam >= 25 && pl.speed > 5 && distHoop(pl) < 8.5 ? 'ready' : '';
     else if (S.id === 'lebron') { const oa = opp.action; h = !pl.hasBall && oa && (oa.type === 'layup' || oa.type === 'dunk') && !oa.released && !oa.done && chaseGap(oa, pl) >= K.skChaseD ? 'ready' : ''; }
     else if (S.id === 'shaq') h = shaqReady(pl) ? 'ready' : pl.post && k.postT > 0.3 ? 'half' : '';
-    else if (S.trig === 'middleHook') h = pl.hasBall && postFollow(pl) && pl.postMove.signature ? 'ready' : pl.post && k.postT > 0.3 ? 'half' : '';
+    else if (S.trig === 'middleHook') h = (lowHookReady(pl, opp) || pl.hasBall && postFollow(pl) && pl.postMove.signature) ? 'ready' : pl.post && k.postT > 0.3 ? 'half' : '';
     else if (S.trig === 'flying') {
       const P = pl.hasBall && !pl.post && !pl.action && finPlan(pl);
       h = P && P.dunk && P.flying ? 'ready' : '';
@@ -3997,7 +4106,7 @@
     if (tkIs(sh, 'finish') && kind !== 'shot') pk *= K.bkTkFin;
     if (tkIs(df, 'def')) pk *= K.bkTkDef;
     if (kind === 'lay' && attempt.type === 'layup' && !attempt.released) pk *= K.bkLayHandK;   // 手真正够到托着的球之后接触更稳，单次成功率按比例收回，整体盖帽率与之前持平
-    const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.65 ? 1.18 : 1), 0, 1), roll = rnd();
+    const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.54 ? 1.15 : 1), 0, 1), roll = rnd();
     const escape = kind !== 'shot' && edge > 0 ? Math.min(K.ctEscMax, edge * K.ctEsc) : 0;
     const dx_ = dg && { ch: chance, roll, q, dd, rr: reachOf(df) / reachOf(sh), posK, pk, mul: mul == null ? 1 : mul };
     if (roll < chance && roll >= chance * (1 - escape)) {
@@ -4015,12 +4124,12 @@
       const inside = kind !== 'shot', edge = inside ? finEdge(sh, df, a, kind === 'dunk', true) : 0;
       const c = contestInfo(sh, df, inside ? 'in' : 'shot').c;
       const bm = inside ? K.ctBlkS * clamp(1 - K.ctBlkE * edge, K.ctBlkLo, K.ctBlkHi) * (kind === 'lay' && c >= 0.5 ? K.ctBlkH : 1) * (kind === 'lay' && a.dbl ? K.ctBlkD : 1) : 1;
-      const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1) * (a.rise ? tmacRise(sh, df) : 1);
+      const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1) * (a.skill === 'tmac' && a.rise ? tmacRise(sh, df) : 1);
       if (!tryBlock(sh, df, kind, mul, inside ? Math.min(1, bm * K.ctChase) : null, hp, a, edge)) continue;
       a.blocked = true;
       df.action.contactPose = Object.assign({}, df.pose);
       G.ball.x = hp.x; G.ball.y = hp.y; G.ball.z = hp.z;
-      const vertical = !!(df.action.verticalArm && df.action.q > 0.65 && gsk(df, 'block'));
+      const vertical = !!(df.action.verticalArm && df.action.q > 0.54 && gsk(df, 'block'));
       if (df.action.chase || vertical) fireSkill(df);
       if (!info) {
         G.stats[sh.id].fga++; G.stats[sh.id].ina++;
@@ -4398,7 +4507,11 @@
     const cm = ctMul(pl, a, kind) * (a.rise || 1);
     const releaseC = (kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1);
     const bodyC = kind === 'lay' && a.bump ? a.bump * K.smBump : 0;
-    const shotContest = clamp(releaseC + bodyC, 0, 1);
+    // 真正到位的垂直干扰也能产生威慑。碰球判定、盖帽统计与出界摇指仍只走 contactBlock。
+    const wall = !SK && !a.skill && !a.shootingFoul && df.action?.verticalArm && skOf(df, 'mutombo') &&
+      jumpQ(df) >= .4 && releaseC >= .24 && distHoop(pl) < 3.8 &&
+      relPos(df, pl) > 0 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.7;
+    const shotContest = clamp(releaseC + bodyC + (wall ? .06 : 0), 0, 1);
     const c = SK ? 0 : shotContest;
     const cd = kind === 'lay' ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
@@ -4430,6 +4543,7 @@
     // V4.3 封堵对抗（上篮 / 抛投）：差值 edge 决定被盖率和命中惩罚；本来要被盖时，差值占优有机会化解（拉杆躲开 / 硬挤出手）
     const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, df, a, false) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
     if (contactBlock(pl, a, hp, kind, info)) return;
+    if (wall && !a.shootingFoul && !a.skill) fireSkill(df, '禁区威慑');
     const r = ratingOf(pl, a), gw = greenWidth(pl, r, c, sk, a) * V.g * (SK ? K.gwSkill : 1), ae = Math.abs(e);
     let base;
     // 参考 2K：空位上篮主要看能力和干扰，时机只是加成（时机差最多扣 18%，抛投 35%）
@@ -5414,12 +5528,13 @@
       else v = dir || (pl.speed > 3 ? 'pullup' : 'set');
     }
     const postS = gsk(pl, 'post');
-    const signature = v === 'drophook' && follow?.signature && postS?.trig === 'middleHook';
+    const signature = postS?.trig === 'middleHook' && (v === 'drophook' && follow?.signature ||
+      v === 'hook' && !follow && lowHookReady(pl, df) && (q.l <= 0.35 || Math.abs(q.lat) <= 0.35 || q.lat * pl.x > 0));
     // 玩家明确侧蹬时，额外的自动干拔不能把漂移改回垂直起跳。
     const manualDrift = leftStick && v === 'drift';
     const softSkill = !manualDrift && (!cancelVariant || cancelVariant === 'pullup') && ['set', 'pullup', 'drift'].includes(v) ? legendShot(pl) : null;
     if (softSkill === 'rip') v = 'pullup';
-    const V = signature ? Object.assign({}, SV.drophook, { name: postS.name, g: SV.drophook.g * 1.10 })
+    const V = signature ? Object.assign({}, SV[v], { name: postS.name, g: SV[v].g * 1.10 })
       : softSkill ? Object.assign({}, SV[v], { back: 0, lat: 0 }) : SV[v];
     const cs = !manualDrift && catchShot(pl);
     const catchFeint = G.mode === 't3' && cs && pl.ctrl === 'cpu' && pl.ai.fakeNext && !pl.post && !follow;
@@ -5492,10 +5607,12 @@
       }
     }
     // 勾手：侧身对着篮筐，用离篮筐远的那只手出手；默认往禁区中路转身，推左右可以自己选方向
-    if (V.hook) { const hd = hoopDir(pl), sx = Math.sign(hd.y * pl.x) || 1; a.hs = signature ? follow.side : Math.abs(q.lat) > 0.35 && q.l > 0.35 ? (q.lat > 0 ? 1 : -1) : sx; a.hand = -a.hs; }
+    if (V.hook) { const hd = hoopDir(pl), sx = Math.sign(hd.y * pl.x) || 1; a.hs = signature ? (follow?.side || sx) : Math.abs(q.lat) > 0.35 && q.l > 0.35 ? (q.lat > 0 ? 1 : -1) : sx; a.hand = -a.hs; }
     if (skOf(pl, 'curry') && pl.sk.ready && three && d >= K.skCurryD) a.skill = 'curry';
     else if (skOf(pl, 'luka') && v === 'stepback' && three && G.time < pl.sk.win) a.skill = 'luka';
-    else if (skOf(pl, 'kobe') && (V.fade || v === 'fade' || v === 'postfade' || v === 'turn') && (isClutch() || contestOf(pl, df) >= 0.3)) a.skill = 'kobe';
+    else if (skOf(pl, 'kobe') && (V.fade || v === 'fade' || v === 'postfade' || v === 'turn') && (isClutch() || skContest(pl, df) >= 0.18)) {
+      a.skill = 'kobe'; a.softSkill = true; a.rise = 0.65;
+    }
     else if (relo) a.skill = 'rallen';
     if (!a.skill) { const S = gsk(pl, 'shot') || postS; if (S && S.trig !== 'middleHook' && (!S.v || S.v.indexOf(v) >= 0) && (S.type === 'post' ? postOk(pl) : gTrig(pl, S, df) && gZone(pl, S, three, d))) a.skill = S.id; }
     if (a.skill && !a.softSkill) { if (relo) { fireSkill(pl); pl.sk.rayMoveT = -Infinity; } G.ball.lastSk = { id: pl.id, sk: a.skill }; }
@@ -6640,7 +6757,7 @@
       dy = kind === 'postface' ? -hy : hx * s * 0.75 + hy * 0.66;
       h1 = s > 0 ? -1 : 1;
       const S = kind === 'postdrop' && gsk(pl, 'post');
-      postSig = !!(S?.trig === 'middleHook' && postOk(pl) && h.l < 4.2 && !df.off && dd < 1.45 && front > 0.25 && s === openS && Math.abs(pl.x) > 0.35 && s === Math.sign(pl.x));
+      postSig = !!(S?.trig === 'middleHook' && lowHookReady(pl, df) && s === openS && s === Math.sign(pl.x));
     } else if (force && MVX[force] && MVX[force].kind === 'uu') {
       kind = 'uu'; mvx = force;
       const side = force === 'uuLeft' ? 1 : -1;
@@ -6670,7 +6787,11 @@
       if (q.l > 0.3) { dx = q.x / q.l; dy = q.y / q.l; } // 连招以最后一次明确的拨向收步。
     }
     if (cb) mvx = null;
-    const answer = !fromPrep && skOf(pl, 'iverson') && kind === 'cross' && pl.lastMove === 'hesi' && linked && q.lat * h0 > 0.25 && h1 === -h0 && !df.off && dd < K.aiProbeRange && front > 0 && (df.vx * -hy + df.vy * hx) * -h0 >= K.aiCommit && df.vx * hx + df.vy * hy <= 0;
+    const probe = pl.sk?.probe;
+    const committed = probe && probe.id === df.id && probe.hand === h0 && G.time <= probe.until;
+    const sideSpeed = (df.vx * -hy + df.vy * hx) * -h0, retreatSpeed = df.vx * hx + df.vy * hy;
+    const lunge = dd < 2.1 && retreatSpeed <= -2 && Math.abs(sideSpeed) < .8;
+    const answer = !fromPrep && skOf(pl, 'iverson') && kind === 'cross' && pl.lastMove === 'hesi' && linked && q.lat * h0 > 0.25 && h1 === -h0 && !df.off && dd < K.aiProbeRange && front > 0 && (committed || sideSpeed >= K.aiCommit || lunge) && retreatSpeed <= .55;
     const hesiBurst = !fromPrep && (!cb || cb === 'hgo') && (kind === 'cross' || kind === 'inout') && pl.lastMove === 'hesi' && (moving || G.time - pl.mvEndT <= K.cbWin);
     const M = mvEff(kind, mvx, PK), X = mvx ? MVX[mvx] : null, CBk = cb ? CB[cb] : null;
     if (kind === 'uu') { M.T = K.uuT; M.cost = K.uuCost; }
@@ -7585,7 +7706,7 @@
         // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
         if (K.gwLive > 0 && (!a.skill || a.rise) && !a.released && !a.alley && a.meter.span > 0) {
           const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
-          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.rise ? tmacRise(pl, OP(pl)) : 1) * (a.ky ? K.smKy : 1), 0, 1);
+          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.skill === 'tmac' && a.rise ? tmacRise(pl, OP(pl)) : (a.rise || 1)) * (a.ky ? K.smKy : 1), 0, 1);
           const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
@@ -8390,7 +8511,10 @@
       if (pl.sk.runStart != null && pl.lastMoveT >= pl.sk.runStart) { pl.sk.runStart = null; pl.sk.sprintAt = null; }
       if (sprint && pl.speed >= K.lgSprint) {
         if (pl.sk.runStart == null) pl.sk.runStart = G.time;
-        if (G.time - pl.sk.runStart >= K.lgRun) pl.sk.sprintAt = G.time;
+        if (G.time - pl.sk.runStart >= K.lgRun) {
+          pl.sk.sprintAt = G.time;
+          if (!pl.hasBall) pl.sk.cutAt = G.time;
+        }
       } else if (G.time - (pl.sk.sprintAt ?? -99) > K.lgStop) pl.sk.runStart = null;
     }
     if (!inp.sprint) { pl.sprWarn = false; if (pl.mtT > 0) pl.mtT = 0; }
@@ -9884,6 +10008,14 @@
   }
   function aiInput(pl, dt, opt) {
     const o = aiInputCore(pl, dt, opt);
+    if (!pl.action && !pl.hasBall && !opt?.noLoose && rebBall() && (pl.arch.key === 'rodman' || pl.arch.key === 'bwallace')) {
+      if (skOf(pl, 'rodman') && G.ball.state === 'loose' && G.ball.z > pl.h && G.ball.vz < 0 &&
+          Math.hypot(G.ball.x - pl.x, G.ball.y - pl.y) < 1.45 && !pl.prev.a1) o.a1 = true;
+      if (rodReady(pl)) { o.a1 = true; o.a2 = false; }
+      if (!opt?.noBox && skOf(pl, 'bwallace') && G.players.some(q => benBehind(pl, q))) {
+        o.a3 = true; o.sprint = false;
+      }
+    }
     if (!teamPlay() && selfAlleyReady(pl) && pl.r.dunk > 0.8 && pl.r.vert > 0.75 && K.selfAlleyCpu > 0) {
       const h = hoopDir(pl), d = OP(pl), dx = d.x - pl.x, dy = d.y - pl.y;
       if ((d.off || Math.abs(dx * h.y - dy * h.x) > 1.5 || dx * h.x + dy * h.y < -0.5) && rnd() < 1 - Math.exp(-K.selfAlleyCpu * dt)) {
@@ -9984,6 +10116,21 @@
       }
       // 空位判断要考虑防守人补防：出手要 0.5 秒，离得不够远会被扑到
       const c = contestOf(pl, opp), ddO = Math.hypot(opp.x - pl.x, opp.y - pl.y), open = c < K.aiOpenC && (opp.off || opp.stun > 0.2 || ddO > K.aiOpenD + 0.9 * opp.r.spd);
+      if (skOf(pl, 'iverson') && pl.cd <= 0 && !pl.gather && !pl.post && G.time > (ai.nextProbe || 0) &&
+          !pl.prev.a3 && d > 4.2 && dd > 1.05 && dd < K.aiProbeRange && front > .45 && pl.stam > 35 && G.shotClock > 4) {
+        ai.nextProbe = G.time + 5;
+        if (!open && !ai.cb) { o.a3 = true; return o; }
+      }
+      // 只选择现有的出手输入，防守、时机和手感仍按玩家规则结算。
+      if (pl.cd <= 0 && !pl.post && !pl.gather && !isThree(pl.x, pl.y)) {
+        if (skOf(pl, 'rip') && ai.plan === 'drive' && d > 4.8 && d < 7 && c < 0.17 && pl.stam > 25 && !pl.prev.a1) {
+          if (legendShot(pl) !== 'rip') { o.sprint = true; o.mx = hx; o.my = hy; return o; }
+        }
+        if (skOf(pl, 'rip') && legendShot(pl) === 'rip' && c < 0.32) { o.a1 = true; return o; }
+        if (skOf(pl, 'kobe') && d > 3.3 && d < 5.9 && front > 0.3 && c >= 0.18 && c < 0.64 && pl.stam > 25 && (isClutch() || ai.plan === 'shoot' || ai.plan === 'iso')) {
+          o.mx = -hx; o.my = -hy; o.a1 = true; return o;
+        }
+      }
       if (skOf(pl, 'rallen') && isThree(pl.x, pl.y) && G.time - (pl.sk.rayMoveT ?? -Infinity) <= K.rayWindow &&
           open && !pl.post && (!teamPlay() || catchShot(pl))) {
         if (rayReady(pl)) { o.a1 = true; return o; }
@@ -10134,6 +10281,10 @@
       if (playCPU(pl) && postCall(pl) && setDef && d < 6.2) ai.plan = 'post';
       if (ai.plan === 'post') {
         ai.postT += dt; o.post = true;
+        if (skOf(pl, 'yao') && ai.postT < 1.2 && d < 4 && dd < 1.75 && front > 0.2 && Math.abs(pl.x) > 0.25 && G.shotClock > 2) {
+          if (lowHookReady(pl, opp)) { o.a1 = true; ai.plan = 'drive'; }
+          return o;
+        }
         // 背身跳投能力：不会投的内线（加福德这类）不在中距离硬投后仰，要么继续往里顶，要么面框突破
         const pj = 0.5 * (pl.r.fade != null ? pl.r.fade : pl.r.mid) + 0.5 * pl.r.mid, late = CFG.shotClock > 0 && G.shotClock < 4;
         const pat = styOf(pl) === 'post' ? 1 + (K.aiPoPat - 1) * (G.mode === 't5' ? K.aiSty5 : 1) : 1;   // V4.8 背打型更有耐心
@@ -10343,6 +10494,9 @@
         ai.willJump = pl.dummy ? true : oa.type === 'shot' ? rnd() < K.aiJmpS + 0.15 * G.diff : relPos(pl, opp) > -0.3 || chaseSkill(pl) || rnd() < 0.15;
       }
       if (oa.type !== 'fake' && !(pl.dummy && gap > 1.6)) go(opp.x + hx * 0.6, opp.y + hy * 0.6, 1);
+      if (skOf(pl, 'mutombo') && oa.type !== 'fake' && !oa.released && distHoop(pl) < 3.4 && dd < 1.8 && relPos(pl, opp) > 0.35) {
+        o.mx = o.my = 0; o.sprint = false;
+      }
       if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
       if (ai.jumpAt > 0 && G.time >= ai.jumpAt) {
         ai.jumpAt = -1;
@@ -11293,7 +11447,7 @@
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
-    legendScreen, legendCatch, legendPocket, legendShot, fireSkill,
+    legendScreen, legendCatch, legendPocket, legendPass, legendShot, fireSkill,
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,

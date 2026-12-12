@@ -258,8 +258,8 @@
   .pd-logo img { width: 22px; height: 22px; }
   .pd-ovr { min-width: 57px; padding: 3px; }
   .pd-ovr > strong { font-size: 36px; }
-  .pd-id-text { position: absolute; left: 0; bottom: 0; max-width: 74%; padding: 0 9px 9px; }
-  .pd-id-text h2 { font-size: 24px; margin-bottom: 4px; }
+  .pd-id-text { position: absolute; left: 0; bottom: 0; max-width: 58%; padding: 0 9px 9px; }
+  .pd-id-text h2 { font-size: clamp(16px, 4.8vw, 24px); margin-bottom: 4px; text-wrap: balance; }
   .pd-bio { display: flex; gap: 8px; padding: 3px 0 0; }
   .pd-bio dt { display: none; }
   .pd-bio dd { white-space: nowrap; }
@@ -381,3 +381,11 @@
   .pd-honor-wall, #pd-awards-extra:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pd-honor-wall > article { padding-inline: 5px; }
 }
+
+.pd-form { display: grid; gap: 5px; padding: 8px 10px; background: #101e35; border-left: 3px solid #5bdad0; color: #b8c9e1; font-size: 12px; line-height: 1.35; }
+.pd-playstyle .pd-form, .pd-stats + .pd-form { margin-top: 9px; }
+.pd-form strong { color: #e7f4ff; font-weight: 400; margin-right: 7px; }
+.pd-form div:last-child { display: flex; gap: 4px 13px; flex-wrap: wrap; color: #e1ebff; }
+.pd-form b { font-weight: 400; }
+.pd-trend-up { color: #66efbb; }
+.pd-trend-down { color: #ff967b; }

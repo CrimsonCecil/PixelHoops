@@ -62,6 +62,7 @@ function actualCatch({ old = false, tight = false, key = 'dosunmu' } = {}) {
   }
   const [def, , , p, from] = G.players;
   if (tight) Object.assign(def, { x: -.106, y: 6.3, vx: 0, vy: -1 });
+  p.passCatchT = 19.98; delete p.pose.passHands;  // 手工复现真实接球，清空开球时的接球姿态。
   p.m3 = { on: true, m: 'rim', P: {}, at: G.time }; p.opp = def;
   if (old) Object.assign(p.r, { three: .64, mid: .67 });
   Object.assign(T3.T, { acquired: 19.98, nextPass: 22, nextPick: 22, lastPass: { from, to: p, at: 19.98 }, defTeam: 1,
