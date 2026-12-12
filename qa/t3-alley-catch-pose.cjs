@@ -43,7 +43,13 @@ if (typeof require === 'function' && require.main === module) {
   const PH = require('./replay-record.cjs').load();
   if (process.argv[2]) PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2], 'utf8')));
   for (const mirror of [-1, 1]) {
+    // #432 之后原站位能接住，不能为了收手把可接的球变成失误。
+    const live = module.exports.stage(PH, mirror);
+    for (let i = 0; i < 44 && live.T3.T.pass === live.P; i++) live.step();
+    assert(live.p.hasBall && live.G.stats[live.p.id].alleyCatch === 1);
+    assert(!live.G.floats.some(f => f.text === '按准了 · 没接到'));
     const { G, T3, P, p, step } = module.exports.stage(PH, mirror);
+    P.ty -= 0.5; // 同一出手，落点再短半米，确实不可达。
     step();
     assert.equal(P.finish.grade, 'green', 'the replay tap is in the green window');
     assert.equal(p.action?.type, 'alleyReach', 'the same jump still takes place');

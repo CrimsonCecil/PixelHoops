@@ -1266,6 +1266,7 @@
   function pickTick(h) {
     const P = T.pick;
     if (P && P.s.ctrl !== 'cpu' && P.phase === 'set') { holdTick(P, h); return; }
+    if (T.handoff?.spot) return;
     if (P) {
       if (P.phase === 'roll') { rollTick(P, h); return; }
       const { s } = P;
@@ -1708,12 +1709,12 @@
     A.float('暂不传球', T.request.p, '#ffd24a', 1);
     T.request = null;
   }
-  function send(from, to, kind = 'chest') {
+  function send(from, to, kind = 'chest', exchange = null) {
     const air = PH.AirPass.timing(from);
     if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
     const alley = kind === 'alley' ? alleyRead(from, to) : null;
     if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
-    const pocket = kind !== 'alley' && A.legendPocket(from, to);
+    const pocket = !exchange && kind !== 'alley' && A.legendPocket(from, to);
     if (pocket) kind = 'bounce';
     if (air) {
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
@@ -1723,7 +1724,7 @@
       from.finQ = null;
       return true;
     }
-    return launchPass(from, to, kind, pocket, null, alley);
+    return launchPass(from, to, kind, pocket, null, alley, exchange);
   }
   function receiveRoute(from, to, kind) {
     if (to.ctrl !== 'cpu' || kind === 'alley') return null;
@@ -1753,7 +1754,7 @@
     }
     return null;
   }
-  function launchPass(from, to, kind, pocket, dish, read) {
+  function launchPass(from, to, kind, pocket, dish, read, exchange) {
     const air = dish ? dish.air : 0, LK = GM.K;
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
     const alley = kind === 'alley' ? read || alleyRead(from, to) : null;
@@ -1761,7 +1762,7 @@
     // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
     const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
-    const flash = kind === 'chest' && !pocket && !air && from.z < 0.05 && A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) ? (off > 1.6 ? 'btb' : 'nolook') : null;
+    const flash = kind === 'chest' && !exchange && !pocket && !air && from.z < 0.05 && A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) ? (off > 1.6 ? 'btb' : 'nolook') : null;
     const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
     let duration = Math.max(0.2, A.passTime(from, d, kind) / (R.v * fk));
@@ -1775,7 +1776,8 @@
     const angle = A.rnd() * Math.PI * 2;
     // 地面传球先收至胸前；空中传球已完成自己的送臂动作，不再叠普通传球前摇。
     const V = PH.T5 && PH.T5.TV, ua = clamp((t.accuracy * 100 - 69) / 40, -0.5, 0.5);
-    const windup = air || from.z > 0.05 ? 0 : groundWindup(t.accuracy) * (FR ? FR.windup : 1);
+    const prepare = groundWindup(t.accuracy) * (FR ? FR.windup : 1);
+    const windup = air || from.z > 0.05 ? 0 : exchange ? Math.min(0.12, prepare) : prepare;
     let ap = kind === 'chest' || kind === 'skip' ? A.passProfiles[kind].ap * Math.max(0.05, 1 - (V?.t5_pass_arc ?? 1.4) * ua) : A.passProfiles[kind].ap;
     if (kind === 'lob' || kind === 'alley') ap *= clamp((d - 1) / 5, 0.3, 1);
     if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
@@ -1784,7 +1786,7 @@
     from.hasBall = false; from.post = false;
     if (!windup && !flash && !air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
     // 接球人正跑向自己的无球点位：提前量不超过他离那个点的距离，球不会传到他要停下的位置后面
-    const route = receiveRoute(from, to, kind);
+    const route = exchange ? { spot: exchange.spot, exchange: true } : receiveRoute(from, to, kind);
     const sp = to.ctrl === 'cpu' && to.o3 && G.time - to.o3.seen < 0.1 ? to.o3.spot : null;
     const lv = Math.hypot(to.vx || 0, to.vy || 0) * lead, lk = sp && lv > dist(to, sp) ? dist(to, sp) / lv : 1;
     let dx = (to.vx || 0) * lead * lk, dy = (to.vy || 0) * lead * lk;
@@ -2353,6 +2355,45 @@
     const hm = mOf(p);
     return (2.15 - 1.15 * p.tendency.pass) * (hm === 'lone' ? 1 + GM.K.t3mSelf * 0.5 : hm === 'org' ? 0.8 : 1);
   }
+  function centerOutletLane(h, to) {
+    return !passRisk(h, to) && laneRoom(h, h, to, GM.K.t3oDriveLead) >= 0.85;
+  }
+  function centerExchange(p, mates) {
+    let best, value = -Infinity;
+    const foes = teams(1 - p.tm).filter(q => !q.off);
+    // 找离持球人一臂远的固定肩侧点，同时检查队友跑来的路和球离手的短线路。
+    for (const q of mates) {
+      if (q.ctrl !== 'cpu') continue;
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4, spot = { x: p.x + 1.42 * Math.cos(a), y: p.y + 1.42 * Math.sin(a) };
+        if (Math.abs(spot.x) > 6.75 || spot.y < 0.85 || spot.y > 13.1) continue;
+        const length = dist(q, spot);
+        if (length > 6.4 || !centerOutletLane(p, spot)) continue;
+        const width = Math.min(3, ...foes.map(d => dist(d, spot)));
+        const lane = laneRoom(q, q, spot, GM.K.t3oDriveLead);
+        if (width < 1.14 || lane < 0.95) continue;
+        const score = 0.65 * width + 0.45 * lane - length * 0.30 + handle(q);
+        if (score > value) { value = score; best = { h: p, to: q, spot, until: G.time + clamp(0.61 + length / 4.8, 0.8, 1.95) }; }
+      }
+    }
+    return best;
+  }
+  // 持球决策已统一由 ballInput 评分。只补被堵时的短交接，不恢复旧版持球 AI。
+  function centerRelief(p, S, d, age) {
+    if (S.exchanged || S.retryAt > G.time || age < 0.5 || d < 2.65 || p.post || shooter(p) ||
+        position(p.arch) !== '内线' || p.r.hnd >= Math.min(0.68, GM.K.t3oBeatHnd) ||
+        T.pick && (T.pick.hit || T.pick.s.ctrl !== 'cpu') || !A.passRecoveryReady(p)) return null;
+    const close = teams(1 - p.tm).filter(q => !q.off && q.stun < 0.25 && dist(q,p) < 2.1);
+    if (close.length < 2 || !close.some(q => dist(q,p) < 1.35)) return null;
+    S.retryAt = G.time + 0.24;
+    const mates = teams(p.tm).filter(q => q !== p && !q.off && !q.stun && !q.action && q.z < 0.05 &&
+      !cornerReturn(p,q) && (handle(q) > handle(p) + 0.04 || look(q,0.1) > look(p,0.3) + 0.16));
+    if (mates.some(q => dist(p,q) <= 8 && gapSoon(q) > 1.45 && centerOutletLane(p,q))) return null;
+    const route = centerExchange(p, mates);
+    if (route && (!T.clock || G.shotClock > route.until - G.time + 2.2))
+      return { kind:'exchange', route, value:1.24, reason:'夹击封住直传，护球等近身接应' };
+    return null;
+  }
   function manualCallChoice(p, stopped) {
     const request = T.request, to = request?.p;
     if (!request?.manual || request.h !== p || request.until <= G.time || !to ||
@@ -2759,6 +2800,9 @@
       case 'pass':
         send(p, win.to, win.pass || 'chest');
         return A.zeroInp();
+      case 'exchange':
+        S.exchanged = true; clearPick(); T.handoff = win.route;
+        return { ...A.zeroInp(), post:true };
       case 'clear': return liftInput(p);
       case 'pick': return pickHandler(p, true) || A.zeroInp();
       case 'screen':
@@ -2902,6 +2946,10 @@
         add({kind:'pick', value:pick.manualUse ? 1.15 : pick.hit ? 0.92 : 1.03, reason:'已有掩护路线'});
       }
       if (kick) add(kick);
+      if (!stopped && !urgent && !pop && !edge && !drivePlayable && !trueShot) {
+        const relief = centerRelief(p, S, d, age);
+        if (relief) add(relief);
+      }
       passOptions(p, L, pop, age, stopped, S, add);
       if (pop) popOptions(p, pop, e, add);
       if (stopped) {
@@ -3023,9 +3071,13 @@
         return o;
       }
     }
+    if (T.handoff?.spot && T.handoff.h === p) return { ...A.zeroInp(), post:true };
     if (p === h) return ballInput(p, dt);
     if (T.board) return reboundInput(p, dt);
-    if (T.handoff?.to === p) return go(p, T.handoff.h.x, T.handoff.h.y, true);
+    if (T.handoff?.to === p) {
+      const spot = T.handoff.spot || T.handoff.h;
+      return go(p, spot.x, spot.y, true);
+    }
     if (T.pass?.to === p && T.pass.route && !p.action && !p.stun) {
       const R = T.pass.route;
       return go(p, R.spot.x, R.spot.y, R.clear || dist(p, R.spot) > 2.5);
@@ -3363,8 +3415,18 @@
     const queued = T.passQueue;
     if (queued && (queued.p !== owner || queued.to.off || queued.until <= G.time || h && sendQueued(h, queued))) T.passQueue = null;
     const HO = T.handoff;
-    if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live')) T.handoff = null;
-    else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
+    if (HO && (holder() !== HO.h || G.time > HO.until || G.phase !== 'live' || HO.spot &&
+        (G.needClear || HO.to.off || HO.h.ctrl !== 'cpu' || HO.to.ctrl !== 'cpu' || T.clock && G.shotClock <= 2.2))) {
+      T.handoff = null;
+    } else if (HO?.spot) {
+      const ready = !HO.h.action && !HO.h.stun && HO.h.z < 0.05 && A.passRecoveryReady(HO.h);
+      const call = ready && manualCallChoice(HO.h, HO.h.dribDead);
+      if (T.request?.h === HO.h && T.request.manual) T.request = null;
+      if (call && send(HO.h, call.to, call.pass)) T.handoff = null;
+      else if (ready && !HO.to.action && !HO.to.stun && HO.to.z < 0.05 && dist(HO.to, HO.spot) < 0.5 &&
+          dist(HO.h, HO.to) < 1.75 && gapSoon(HO.to) >= 1.0 && centerOutletLane(HO.h, HO.to) &&
+          send(HO.h, HO.to, 'chest', HO)) T.handoff = null;
+    } else if (HO && dist(HO.h, HO.to) < 1.6 && send(HO.h, HO.to, 'chest')) T.handoff = null;
     const current = holder();
     if (T.shootCall && (T.shootCall.h !== current || G.time >= T.shootCall.until)) T.shootCall = null;
     T.board = reboundPlan();
