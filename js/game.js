@@ -1253,6 +1253,7 @@
     ['camIn3Dist', 'pace', '3V3 入场 机位距离', 6.2, 3, 15, 0.2, '米：3V3 入场特写时镜头与球星的距离，越近特写越大'],
     ['camIn3Pitch', 'pace', '3V3 入场 仰俯角', -3, -35, 15, 1, '度：3V3 入场特写镜头仰俯角，越大越仰视'],
     ['camIn3TalkAng', 'pace', '3V3 对话 镜头侧角', 52, 0, 75, 1, '度：越大越从侧面拍说话人；0 为从对位人身后正拍'],
+    // 旧机位的两套值留在原键上供读档与导出；新机位只共用原来的横向跟随和焦点位置。
     ['rpCamZ', 'pace', '回放 机位高度', 0.9, 0.3, 8, 0.1, '米：进球回放的机位高度，越低越仰视'],
     ['rpCamLift', 'pace', '回放 机位抬高', 2.5, 0, 6, 0.1, '米：在机位高度上再抬高多少，越大越俯视'],
     ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 1, 0.05, '比例：回放机位横向跟主角多少；0 对着篮筐不动，1 始终正对主角'],
@@ -1530,6 +1531,19 @@
   // 3V3 精彩回放读自己的一套（t3_ 键，调参台「3V3 回放」），1V1 读 l1_ 键；没拆的项落回 K
   const RP3 = (TU && TU.SPLIT || []).map(([a]) => a.slice(3)), K3 = Object.create(K);
   const rpK = (mode) => (mode === 't3' ? K3 : K);
+  // 各自的机位不参加 SPLIT。先按旧规则还原各赛制当时启用的机位，再按新键逐项覆盖。
+  // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
+  const orbitRows = [
+    ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1')],
+    ['rpAnchor', '距离基准', 1, 1, (get, base) => +base],
+    ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift')],
+    ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1'))],
+    ['rpLens', '焦距', 6.4, 0.05, (get, base) => get(base ? 'rpBaseLens' : 'rpCamLens')],
+  ];
+  for (const [key, , , , read] of orbitRows) {
+    K[key] = read(k => K[k], false, false);
+    K3[key] = read(k => K[k], false, true);
+  }
   const replayEnabled = () => G.vopt.replay !== false && TU?.get((G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_') + 'camReplayOn') !== 0;
   const closeEnabled = () => G.vopt.close && (G.mode === 't3' || G.mode === 't5' || TU?.get('l1_camCloseOn') !== 0);
   function syncK() {
@@ -12681,6 +12695,18 @@
     for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
     TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
+    for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
+      const three = gm === '3v3';
+      TU.reg(orbitRows.map(([key, label, max, step, read]) => ({
+        k: prefix + key, gm, label: gm.toUpperCase() + ' 回放 ' + label, cat: 'pace', sub: three ? '3V3 回放' : '回放', home: 'cam',
+        v: target[key], min: 0, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
+        fromLegacy(data) {
+          const get = k => Number.isFinite(+data[prefix + k]) ? +data[prefix + k] : TU.def(prefix + k);
+          return read(get, get('rpView') >= 1, three);
+        },
+      })));
+      TU.bind(target, Object.fromEntries(orbitRows.map(([key]) => [key, prefix + key])));
+    }
     TU.reg(RDEF.map((d) => ({ k: 'l1_' + d[0], g: 'rules', label: d[1], v: CFG_DEF[d[0]], min: d[2], max: d[3], step: d[4], note: d[5], display: RULE_DISPLAY[d[0]], mode: d[6] || 'num' })));
     for (const d of RDEF) if (d[0] !== 'shotClock') Object.defineProperty(CFG, d[0], { enumerable: true, configurable: true, get: () => TU.get('l1_' + d[0]), set: (v) => { TU.set('l1_' + d[0], v); } });
     // 进攻时间是“本场”设置（比赛开始界面 / 5V5 会临时改），所以 CFG.shotClock 仍是普通字段，调参改动时同步过去

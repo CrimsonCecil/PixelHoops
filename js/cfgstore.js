@@ -59,7 +59,7 @@
   // 旧配置按拆分后的样子比（TUNE.split），否则刚读进来的旧配置就显示“未保存”
   function changes(p, keys) {
     const T = TU(), saved = T.split(T.alias(p.data || {})), edits = {};
-    for (const k of keys) if (T.has(k) && Math.abs(T.get(k) - (saved[k] ?? T.def(k))) > 1e-9) edits[k] = T.get(k);
+    for (const k of keys) if (T.has(k) && Math.abs(T.get(k) - (saved[k] ?? T.fallback(k, saved))) > 1e-9) edits[k] = T.get(k);
     return edits;
   }
   function dirty(keys) {
@@ -107,7 +107,7 @@
   // 按模式保存时只合并改过的键。先展开旧档的回放继承；1V1 改值不能在下次读档时传给 3V3。
   function mergeChanges(data, edits) {
     const T = TU(), next = { ...T.split(data || {}), ...edits };
-    for (const k in edits) if (Math.abs(next[k] - T.def(k)) < 1e-9) delete next[k];
+    for (const k in edits) if (Math.abs(next[k] - T.fallback(k, next)) < 1e-9) delete next[k];
     for (const [a, b] of T.SPLIT) {
       if (a in next && !(b in next)) next[b] = T.def(b);
       if (!(a in next) && next[b] === T.def(b)) delete next[b];

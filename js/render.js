@@ -2888,8 +2888,7 @@
       A[O.id] = a + ((hide ? 0.25 : 1) - a) * ka;
     }
   }
-  // 进球回放：转播式机位（参考 2K 的回放）。回放一开始就按整段录像算好机位：朝向、高度、焦距全程不变，
-  // 横向和前后跟着主角匀速平移，所以不晃。机位参数全部照调参台的值生效，不做自动取景修正
+  // 整段录像预先平滑。回放中改机位也从原起点重算，不能因主角已横跨中线而换边。
   function replayLow(G, replay, rc, dt) {
     const K = PH.game.rpK ? PH.game.rpK(G.mode) : PH.game.K, P = G.players[rc.pid]; if (!P || !K) return;
     const b = G.ball, hoop = [HOOP.x, HOOP.y, HOOP.z], ball = [b.x, b.y, b.z], chest = [P.x, P.y, P.z + P.h * 0.6], head = [P.x, P.y, P.z + P.h];
@@ -2904,7 +2903,8 @@
     const big = (O) => { if (dep(O.x, O.y) <= 0.6) return 0; const f = proj(O.x, O.y, 0), h = proj(O.x, O.y, O.z + O.h); return f.y - h.y > H * 0.42 && f.x > -0.3 * f.s && f.x < W + 0.3 * f.s ? 1 : 0; };
     offsetX3 = offsetY3 = 0;
     let C = replay.lowCam;
-    if (!C) {
+    if (!C || C.angle !== K.rpAngle || C.anchor !== K.rpAnchor || C.z !== K.rpHeight || C.F !== 400 * K.rpLens ||
+        C.near !== K.rpDistance || C.fw !== K.rpCamFollow || C.fm !== K.rpCamMid) {
       const i0 = replay.planI != null ? replay.planI : (replay.planI = replay.fr && replay.fr.length ? Math.min(replay.i || 0, replay.fr.length - 1) : 0);
       const all = replay.fr && replay.fr.length ? replay.fr.slice(i0) : [{ t: 0, p: G.players, b: b }], n = all.length;
       const fw = K.rpCamFollow, fm = K.rpCamMid;
@@ -2912,21 +2912,18 @@
       const focus = (s) => { if (!s) return hoop; const z = s.z + s.h * 0.55; return [s.x + (HOOP.x - s.x) * fm, s.y + (HOOP.y - s.y) * fm, z + (HOOP.z - z) * fm]; };
       // 后面的画面是已知的，前后各看约 0.6 秒做平均：镜头匀速地移，不跟着人抖
       const blur = (v, r) => v.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { s += v[j]; c++; } return s / c; });
-      // 机位全部直接取调参台的值，不再自动后退、留边或横向避让：
-      // 3V3 读 t3_ 那一套回放参数（PH.game.rpK）；1V1 侧机位（rpSide1）/ 3V3 正后方：离主角 rpCamNear × rpNear1 米，高 rpCamZ + rpCamLift，焦距 rpCamLens
-      // 底线反打（rpView = 1）：底线斜角 rpBaseAng，离篮筐 rpBaseNear 米，高 rpBaseZ，焦距 rpBaseLens；整段回放朝向固定不转
-      const p0 = all[0].p[rc.pid], sd = p0 && p0.x < 0 ? 1 : -1, base = K.rpView >= 1;
-      const ya = base ? Math.PI - (K.rpBaseAng || 0) * Math.PI / 180 * sd : G.mode === 't3' ? 0 : (K.rpSide1 || 0) * Math.PI / 180 * sd;
+      // 0° 身后，90° 同侧，180° 反打，270° 另一侧。距离基准独立于角度，不在侧面切机位。
+      const p0 = all[0].p[rc.pid], sd = p0 && p0.x < 0 ? 1 : -1;
+      const angle = K.rpAngle, anchor = K.rpAnchor, ya = angle * Math.PI / 180 * sd;
       setYaw(ya);
       const ca = cam.ca, sa = cam.sa, lat = (x, y) => x * ca - y * sa, lng = (x, y) => x * sa + y * ca;
-      const z = base ? K.rpBaseZ : K.rpCamZ + K.rpCamLift, F = 400 * (base ? K.rpBaseLens : K.rpCamLens);
-      const near = base ? K.rpBaseNear : K.rpCamNear * (G.mode === 't3' ? 1 : K.rpNear1);
+      const z = K.rpHeight, F = 400 * K.rpLens, near = K.rpDistance;
       const fp = all.map((f) => focus(f.p[rc.pid]));
       const xs = blur(blur(fp.map((v) => lat(v[0], v[1]) * fw + lat(HOOP.x, HOOP.y) * (1 - fw)), 36), 36);
-      const ys = base ? fp.map(() => lng(HOOP.x, HOOP.y) - near)
+      const ys = anchor ? fp.map(() => lng(HOOP.x, HOOP.y) - near)
         : blur(blur(all.map((f) => { const s = f.p[rc.pid]; return (s ? lng(s.x, s.y) : lng(HOOP.x, HOOP.y)) - near; }), 36), 36);
       const ps = blur(blur(fp.map((v, i) => Math.atan2(v[2] - z, Math.max(0.3, lng(v[0], v[1]) - ys[i]))), 24), 24);
-      C = replay.lowCam = { xs, ys, ps, a: ya, z, F, ts: all.map((f) => f.t), i0 };
+      C = replay.lowCam = { xs, ys, ps, a: ya, angle, anchor, z, F, near, fw, fm, ts: all.map((f) => f.t), i0 };
     }
     setYaw(C.a);
     const n = C.xs.length, i = Math.max(0, Math.min(n - 1, (replay.i || 0) - C.i0)), j = Math.min(n - 1, i + 1);
@@ -3153,7 +3150,9 @@
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
     courtShake(ctx, F, G.time, proj);
     const first = drawFloor();
-    const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - (cam.sa ? cam.F * Math.tan(cam.yaw) * 0.6 : 0))));
+    // 回放可转满一圈，侧拍经过 90° / 270° 时不能让看台因 tan 的奇点跳到另一端。
+    const pan = RP?.rc ? cam.sa : Math.tan(cam.yaw);
+    const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - cam.F * pan * 0.6)));
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
     drawCrowdFx(G, bx, first - 170);
     ctx.drawImage(fcv, 0, 0);
