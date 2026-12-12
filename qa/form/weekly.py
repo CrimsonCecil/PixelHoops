@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import subprocess
+from collections import Counter, defaultdict
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from zoneinfo import ZoneInfo
@@ -72,12 +73,46 @@ def collect(folder, now):
     print('Collected through', end, 'players', len(window['totals']))
 
 
-def snapshot(window, end, before):
+def game_ids(window):
+    return [g for games in window['schedule'].values() for g in games]
+
+
+def new_totals(window, cache, cutoff, seen):
+    """Reconcile cached finals with the validated window before counting new games."""
+    all_games, fresh = defaultdict(Counter), defaultdict(Counter)
+    for day, games in window['schedule'].items():
+        for game in games:
+            new = day > cutoff.replace('-', '') and game not in seen
+            box = recent.parse(read(cache/(game+'.json')), game, window['year'])
+            for pid, row in box.items():
+                counts = dict(enumerate(row))
+                all_games[pid].update(counts)
+                if new:
+                    fresh[pid].update(counts)
+
+    def rows(totals):
+        return {pid:[counts[i] for i in range(len(recent.FIELDS))] for pid,counts in totals.items()}
+    if rows(all_games) != window['totals']:
+        raise ValueError('Cached games do not match the collected window')
+    return rows(fresh)
+
+
+def snapshot(window, end, before, cache=None):
     rows = check_window(window, end)
-    return dict(schema=1, base=read(HERE/'season.json')['date'], end=str(end),
-                games=sum(map(len, window['schedule'].values())), players=rows,
-                previousEnd=before['end'] if before else None,
-                previous={k:r[2] for k,r in before['players'].items() if r[2]} if before else {})
+    ids = game_ids(window)
+    if before is None:
+        return dict(schema=1, base=read(HERE/'season.json')['date'], end=str(end),
+                    games=len(ids), players=rows, previousEnd=None, previous={})
+    prior_ids = game_ids(read(HERE/'window.json')) if before['schema']==1 else before['gameIds']
+    if len(set(prior_ids)) != before['games']:
+        raise ValueError('Incomplete previous schedule')
+    fresh = new_totals(window, cache, before['end'], set(prior_ids))
+    _, evidence = build.compile_data(window, fresh_totals=fresh)
+    # The roster engine knows the on-card scale and position-specific floors.
+    data = encode(dict(before=before, end=str(end), gameIds=ids, evidence=evidence))
+    result = subprocess.run(['node',str(HERE/'advance.cjs')], input=data, check=True,
+                            stdout=subprocess.PIPE, timeout=45)
+    return json.loads(result.stdout)
 
 
 def release(folder, now, seed=False, preview=False):
@@ -85,7 +120,8 @@ def release(folder, now, seed=False, preview=False):
     baked = read(HERE/'window.json')
     first = snapshot(baked, baked['end'], None)
     previous = read(target) if target.exists() else first
-    if previous['base'] != first['base'] or previous['schema'] != 1 or previous['end'] < first['end']:
+    if (previous['base'] != first['base'] or previous['schema'] not in (1,2)
+            or previous['end'] < first['end'] or (previous['schema']==1 and previous != first)):
         raise ValueError('Review changed season or roster basis before publishing')
     if seed:
         if target.exists():
@@ -97,7 +133,7 @@ def release(folder, now, seed=False, preview=False):
         if str(end) <= previous['end']:
             print('Already current through', previous['end'])
             return
-        issue = snapshot(read(folder/'pending.json'), end, previous)
+        issue = snapshot(read(folder/'pending.json'), end, previous, folder/'box')
     data = encode(issue)
     report = subprocess.run(['node',str(HERE/'report.cjs')], input=data, check=True,
                             stdout=subprocess.PIPE, timeout=45).stdout

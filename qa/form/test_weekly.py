@@ -8,6 +8,21 @@ import weekly
 
 
 class WeeklyTests(unittest.TestCase):
+    def test_overlap(self):
+        # A rescheduled game with an already used ID must not count a second time.
+        schedule = {'20261211':['1'], '20261212':['2','3']}
+        fields = len(weekly.recent.FIELDS)
+        window = dict(schedule=schedule, totals={'p':[3]*fields}, year=2027)
+        with tempfile.TemporaryDirectory() as folder, patch.object(weekly.recent,'parse',return_value={'p':[1]*fields}):
+            cache = Path(folder)
+            for game in ('1','2','3'):
+                (cache/(game+'.json')).write_text('{}')
+            self.assertEqual(weekly.new_totals(window,cache,'2026-12-11',{'2'}),{'p':[1]*fields})
+            self.assertEqual(weekly.new_totals(window,cache,'2026-12-11',{'2','3'}),{})
+            window['totals']['p'][0] += 1
+            with self.assertRaises(ValueError):
+                weekly.new_totals(window,cache,'2026-12-11',set())
+
     def test_clocks(self):
         t = dt.datetime(2026, 12, 14, 18, tzinfo=weekly.SHANGHAI)
         self.assertEqual(str(weekly.due(t)), '2026-12-13')
@@ -38,20 +53,27 @@ class WeeklyTests(unittest.TestCase):
             player = str(season['jokic'][season['columns'].index('espn')])
             del window['totals'][player]
             pending.write_bytes(weekly.encode(window))
-            with patch.object(weekly.subprocess,'run',side_effect=RuntimeError):
-                with self.assertRaises(RuntimeError):
-                    weekly.release(root, now)
-            self.assertEqual(old,target.read_bytes())
-            weekly.release(root,now)
+            with self.assertRaises(FileNotFoundError):
+                weekly.release(root,now)  # missing box data
+            with patch.object(weekly,'new_totals',return_value=window['totals']):
+                with patch.object(weekly.subprocess,'run',side_effect=RuntimeError):
+                    with self.assertRaises(RuntimeError):
+                        weekly.release(root, now)
+                self.assertEqual(old,target.read_bytes())
+                weekly.release(root,now)
             published = weekly.read(target)
+            self.assertEqual(published['schema'],2)
             self.assertEqual(published['previousEnd'],'2026-12-11')
             self.assertIn('jokic',published['previous'])
-            self.assertNotIn('jokic',published['players'])
-            self.assertIn('约基奇',(root/'reports/2026-12-13.md').read_text())
+            self.assertEqual(published['players']['jokic'],[0,0,published['previous']['jokic']])
+            self.assertNotIn('约基奇',(root/'reports/2026-12-13.md').read_text())
             self.assertEqual((root/'archive/2026-12-11.json').read_bytes(),old)
             weekly.release(root,now)
             self.assertEqual(weekly.read(target),published)
             self.assertEqual(len(list((root/'reports').glob('*.md'))),2)
+            with self.assertRaises(ValueError):
+                weekly.release(root,now+dt.timedelta(days=7))
+            self.assertEqual(weekly.read(target),published)
 
 
 if __name__ == '__main__':

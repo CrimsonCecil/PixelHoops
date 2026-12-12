@@ -2036,8 +2036,9 @@
     }
     ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);
   }
-  // 同一发布版本共用固定快照。基础校准与滚动状态分开，绝不从上周的加成再叠一层。
+  // 赛季基准只记录一次。周更快照存累计差值，重复载入不能再加一次。
   const formBase = new Map(), formFields = ['three', 'close', 'stl', 'blk', 'oreb', 'dreb', 'pac'];
+  const initialForm = RX?.recent?.players;
   function seasonRatings(a) {
     const row = RX.season.targets[a.key];
     if (row) {
@@ -2077,26 +2078,34 @@
   }
 
   // 每期均从未经近况修正的原始能力重算。报告与比赛共用裁剪和 99 分制换算。
-  function formValue(a, field, step) {
+  function formValue(a, field, step = 0, gradual = false) {
     const base = formBase.get(a.key)[field];
-    if (!step || base == null) return base;
+    if (base == null) return base;
     if (field === 'pac') return clamp(base + step, 25, 99);
     const floor = field === 'stl' ? /中锋/.test(a.pos) ? 43 : 50 : 5;
+    if (gradual) {
+      // 周更按卡面 99 分制移动。50 和 51 百分点同显 50，持平时保留首期比赛值。
+      const target = clamp(Math.round(base * 99) + step, floor, 99);
+      const initial = formValue(a, field, initialForm?.[a.key]?.[2][field]);
+      if (Math.round(initial * 99) === target) return initial;
+      return step ? Math.round(target * 100 / 99) / 100 : base;
+    }
+    if (!step) return base;
     const raw = Math.round(base * 100), next = clamp(raw + step, floor, 99);
     return raw === next ? base : next / 100;
   }
-  function formScore(a, field, step) {
-    const v = formValue(a, field, step);
+  function formScore(a, field, step, gradual) {
+    const v = formValue(a, field, step, gradual);
     return field === 'pac' ? v : Math.round(v * 99);
   }
-  function applyRecent(a, row) {
+  function applyRecent(a, row, gradual) {
     const applied = {};
     for (const f of formFields) {
-      const step = row?.[2][f] || 0, v = formValue(a, f, step);
+      const step = row?.[2][f] || 0, v = formValue(a, f, step, gradual);
       if (v == null) continue;
       if (f === 'pac') PH.R5.P[a.key][0] = v;
       else a[f] = v;
-      const delta = formScore(a, f, step) - formScore(a, f, 0);
+      const delta = formScore(a, f, step, gradual) - formScore(a, f, 0);
       if (delta) applied[f] = delta;
     }
     if (row) a.recent = { games: row[0], minutes: row[1], changes: applied };

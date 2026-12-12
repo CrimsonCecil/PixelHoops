@@ -35,6 +35,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await box.waitFor();
     assert.equal(await list.locator('[data-player]').count(),6);
     assert(!/T00/.test(await page.locator('#form-period').innerText()));
+    assert((await page.locator('#form-comparison').innerText()).includes('每周 ±1 · 累计 ±6'));
     const issue=await page.evaluate(()=>({end:PH.RX.recent.end,base:PH.RX.season.asOf,players:PH.RX.recent.players,games:PH.RX.recent.games}));
     console.log(site,issue.end,issue.games,'games',await page.locator('#form-all').innerText());
     await page.evaluate(()=>document.fonts.ready);
@@ -62,23 +63,41 @@ const assert = require('node:assert/strict'), path = require('node:path');
     assert(await page.locator('[data-player="'+key+'"]').isVisible());
     await page.keyboard.press('Escape'); await box.waitFor({state:'hidden'});
     assert(await home.isVisible());
+    const checkDetail=async()=>{
+      await page.getByTestId('home-train').click();
+      await page.locator('#ma-search').fill('jokic');
+      await page.locator('[data-ma-pick="jokic"]').click();
+      await page.locator('#ma-detail').click();
+      const line=page.locator('#pd-dialog .pd-form').first();
+      await line.waitFor();
+      const text=await line.innerText();
+      assert(text.includes('相对赛季基准'));
+      await shot('form-detail');
+      return text;
+    };
+    await checkDetail();
     if(!online) {
       // New week. Change only Jokic. A player returning to baseline must appear too.
       const baseline=await page.evaluate(()=>PH.game.ARCH.jokic.close);
-      const {players,end}=issue;
-      const previous=Object.fromEntries(Object.entries(players).map(([k,row])=>[k,row[2]]));
-      next={...issue,schema:1,previous,previousEnd:end,end:'2026-12-13',players:structuredClone(players)};
-      next.players.jokic[2]={close:-2};
+      const before={...issue,schema:1,previous:{},previousEnd:null};
+      const evidence=Object.fromEntries(Object.entries(issue.players).map(([k,[g,m]])=>[k,[g,m,{}]]));
+      evidence.jokic[2]={close:0,oreb:0,dreb:0,pac:-1};
+      next=require('./form/advance.cjs')(require('./replay-record.cjs').load(),{
+        before,evidence,end:'2026-12-13',gameIds:Array.from({length:75},(_,i)=>String(i+1))});
       await goto('menu=train');assert(!await box.isVisible());
       await goto('opening=0');await box.waitFor();
       assert.equal(await list.locator('[data-player]').count(),1);
       const item=list.locator('[data-player=jokic]');
       assert.equal(await item.locator('.fw-stat').count(),4);
-      assert((await item.innerText()).includes('−3'));
-      assert(Math.abs(await page.evaluate(()=>PH.game.ARCH.jokic.close)-baseline+.03)<.0001);
+      assert((await item.innerText()).includes('−1'));
+      assert((await page.locator('#form-comparison').innerText()).includes('对比 12.11 期'));
+      assert(Math.abs(await page.evaluate(()=>PH.game.ARCH.jokic.close)-baseline+.01)<.0001);
+      assert.equal(await page.evaluate(()=>PH.game.ARCH.jokic.recent.changes.pac),-3);
       await page.keyboard.press('Enter');await box.waitFor({state:'hidden'});
       await goto('opening=0');assert(!await box.isVisible());
-      next={...next,end:'2026-12-20',players:{jokic:[1,2,{close:99}]}};
+      assert((await checkDetail()).includes('-3'));
+      next={...next,end:'2026-12-20'};
+      next.players.jokic[2].pac=-4; // Two-point jump from the supplied previous -2 is invalid.
       await goto('opening=0');assert(!await box.isVisible());
       assert.equal(await page.evaluate(()=>PH.RX.recent.end),'2026-12-13');
       await goto('form=1');await box.waitFor();await page.locator('#form-close').click();

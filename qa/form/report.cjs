@@ -15,13 +15,15 @@ for (const { key, changes } of report.rows) {
   for (const {field,before,after,delta} of changes) {
     const value = field === 'pac' ? PH.R5.P[key][0] : Math.round(ARCH[key][field]*99);
     assert.equal(value,after);
-    assert(before >= 1 && after >= 1 && before <= 99 && after <= 99 && Math.abs(delta)<=4);
+    assert(before >= 1 && after >= 1 && before <= 99 && after <= 99);
+    assert(Math.abs(delta) <= (input.schema === 2 ? 1 : 2));
   }
 }
 const lines = [
   '# 球星调整 · ' + report.end, '',
   '统计近 14 天的 ' + report.games + ' 场常规赛。与' + (report.previousEnd ? report.previousEnd+' 期' : '赛季基准') +
     '相比，' + report.rows.length + ' 名现役球员的能力有变化。', '',
+  ...(input.schema === 2 ? ['每项每周最多变化 1 分，相对赛季基准最多增减 6 分。样本不足时保留上期数值。',''] : []),
   '| 球员 | 球队 | 能力调整 |', '|---|---|---|'
 ];
 for (const r of report.rows) {

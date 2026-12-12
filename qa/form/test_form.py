@@ -26,6 +26,18 @@ class FormTests(unittest.TestCase):
         self.assertNotIn('three', build.recent_changes(self.ref, dict(self.hot, FG3A=9, FG3M=9)))
         self.assertEqual(build.recent_changes(self.ref, dict(self.hot, FG3A=23, FG3M=23))['three'], 1)
 
+    def test_independent_evidence(self):
+        directions = build.weekly_directions
+        self.assertEqual(directions(self.ref,self.hot,self.hot)['three'], 1)
+        self.assertEqual(directions(self.hot,self.ref,self.ref)['three'], -1)
+        self.assertEqual(directions(self.ref,self.ref,self.ref)['three'], 0)
+        self.assertNotIn('three', directions(self.ref,self.hot,self.ref))
+        self.assertNotIn('three', directions(self.ref,self.hot,dict(self.ref,FG3M=0)))
+        self.assertNotIn('three', directions(self.ref,self.hot,dict(self.hot,FG3A=4,FG3M=4)))
+        self.assertNotIn('three', directions(self.ref,dict(self.hot,FG3A=9,FG3M=9),self.hot))
+        self.assertEqual(directions(self.ref,self.hot,dict(self.hot,MIN=15)), {})
+        self.assertEqual(directions(self.ref,dict(self.hot,GP=2),self.hot), {})
+
     def test_fail_closed(self):
         build.compile_data(self.window)
         for kind in ['duplicate', 'missing', 'points', 'minutes', 'empty', 'season']:
