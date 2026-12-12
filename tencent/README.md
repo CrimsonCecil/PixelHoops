@@ -1,3 +1,18 @@
+# 广州生产发布与验收
+
+2026-12-12 起以 [https://106.52.182.254/](https://106.52.182.254/) 为游戏正式入口。线上接口同源。请优先遵循[仓库发布规范](../AGENTS.md)。下方旧版安装、域名及分区部署示例保留用于维护，不代表当前的正式入口。不要根据这些历史示例重装现有服务。
+
+合并只是发布流程的开始。同步服务在服务器上运行，仓库内的定时器模板无法证明该机的实际运行状态。先拉取目标主线，再从独立客户端核对广州返回的文件及功能。下面以本次名单和片头更新为例。
+
+~~~sh
+git fetch origin main
+python3 qa/verify-guangzhou.py origin/main js/playerdetail.js player-detail.css js/measurements.js js/team5.js js/r5.js js/r2k.js js/render.js assets/opening-cover.png assets/opening.mp4
+~~~
+
+如有差异，记录目标提交、广州返回的文件摘要和时间。由有权限的运维通过已有部署通道核查同步任务、上游版本、拉取错误以及回滚记录。先处理实际错误再重试，避免改动线上数据。不能以别处的部署成功替代广州复测。
+
+---
+
 # PixelHoops 迁移到腾讯云：操作手册
 
 目标：把 Cloudflare Worker 后端换成腾讯云上的 Node 服务，同时用自建 TURN 解决双人联机卡顿。
