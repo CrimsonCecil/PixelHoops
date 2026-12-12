@@ -377,7 +377,7 @@ function headPixels(look, size, angle) {
 for (const key of game.ROSTER) {
   const profile = look(key), bald = profile.style === 'bald';
   const bare = [...profile.skin, ctx.PH.shade(profile.skin[1], 1.18)];
-  if(ctx.PH.boundInk.of(profile))bare.push(ctx.PH.boundInk.skinShadow(profile.skin[1]));
+  if(ctx.PH.boundInk.profile(profile))bare.push(ctx.PH.boundInk.skinShadow(profile.skin[1]));
   const band=ctx.PH.boundInk.details(profile)?.band||profile.band;
   for (const size of [8, 16, 29]) {
     for (const angle of [-0.16, 0, Math.PI / 4, Math.PI / 2, 3 * Math.PI / 4, Math.PI, Math.PI + 0.16]) {

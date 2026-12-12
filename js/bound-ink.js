@@ -9,56 +9,169 @@
  function details(C){const m=marks[C.inkKey];return m&&of(C)?.[23]===1&&m.pick===(choices.get(C.inkKey)||PH.boundRoster?.defaults[C.inkKey])?m:null}
  function of(C){const key=C.inkKey,v=choices.get(key)||PH.boundRoster?.defaults[key];return v?PH.boundRoster?.variants[key]?.[v]:null}
  function use(key,slot){if(!slot){choices.delete(key);return true}if(!PH.boundRoster?.variants[key]?.[slot])return false;choices.set(key,slot);return true}
- const skinShadow=base=>color(base,'#231b19',.135);
- function surface(c,C,p,x,y,w,h,f){
-   const skin=C.skin[1],tone=skinShadow(skin);c.fillStyle=skin;c.fillRect(x,y,w,h);
-   c.fillStyle=tone;const sr=Math.cos(f);
-   for(let j=0;j<h;j++){const width=round(w*max(0,((j+.5)/h-.21)*.23)*(1+.20*sr));if(width>0)c.fillRect(x+w-width,y+j,width,1)}
-   if(Math.sin(f)>.35)return;
-   const mark=details(C);if(mark?.noBeard)return;const beard=mark?.beard||(C.beard===true?'full':C.beard), coverage=p[10];
-   if(!beard&&coverage<.44)return;
-   const yaw=Math.atan2(sr,-Math.sin(f)),cx=x+round(w*(.5+.45*Math.sin(yaw)));
-   c.fillStyle=mark?.beardColor||color(skin,C.dyed?'#282020':C.hair,beard==='stubble'?.23:beard==='trimmed'?.48:.65);
-   if(beard==='goatee'||(!beard&&coverage<.68)){const width=max(1,round(w*(.15+.12*coverage)*(1-.48*abs(sr))));c.fillRect(cx-floor(width/2),y+round(h*.84),width,max(1,round(h*.12)));return}
-   const start=cl((beard==='long'?.61:beard==='full'?.65:beard==='boxed'?.69:beard==='trimmed'?.77:.85)+(.32-coverage)*.065,.59,.87);
-   for(let j=floor(h*start);j<h;j++){const z=(j+.5)/h;const side=round(w*cl((z-start)/(1-start)*.44+.05,0,.5));
-      if(z>=(beard==='long'?.82:.93)){c.fillRect(x,y+j,w,1)}else if(side>0){c.fillRect(x,y+j,side,1);c.fillRect(x+w-side,y+j,side,1)}}
+ const skinShadow = base => color(base,'#231b19',.18);
+ const noseInk = skin => color(skin,'#291323',.43);
+ // 未选稿的球员只从名单取特征，不替他在 A/B/C 中选稿。
+ const neutral = [.49, .475, .218, .55, .65, .79, .76, 0, 0, 0, 0, 0];
+ function profile(C) {
+   return of(C) || (C.inkKey ? neutral : null);
  }
- function features(c,C,p,x,y,w,h,f){
-   const back=Math.sin(f),mark=details(C);if(back>.35)return;
-   const [off,eyfrac,ewfrac,brow,nose,mo,mw,teeth,op]=p,yaw=Math.atan2(Math.cos(f),-back),side=Math.sin(yaw),front=max(0,Math.cos(yaw)),near=front>=.86,skin=C.skin[1];
-   const center=a=>w*(.5+.45*Math.sin(a)),cx=center(yaw);
-   const rect=(a,b,W,H,col)=>{const xx=cl(round(a),0,w-1),yy=cl(round(b),0,h-1);c.fillStyle=col;c.fillRect(x+xx,y+yy,min(w-xx,max(1,round(W))),min(h-yy,max(1,round(H))))};
-   const ey=cl(round(h*eyfrac),round(h*.42),round(h*.53)),eh=max(1,round(h*(C.eyes==='open'?.096:C.eyes==='hooded'?.070:.078))),ew=max(w>=11?3:2,round(w*(ewfrac+.045)));
-   const gap=max(2,round(h*(.117+.044*brow))),by=ey-gap,bh=min(gap-1,max(1,round(h*(.044+.016*brow))));
-   const dark=color(skin,'#211419',cl(.47+.43*(p[21]??.62),.55,.84)),wh=color('#fbecd9',skin,.18),dist=max(2,round(w*.45*Math.cos(near?0:yaw)*Math.sin(off)));
-   for(const s of [-1,1]){const a=yaw+s*off,vis=Math.cos(a);if(vis<.26)continue;
-     const W=near?ew:max(2,round(ew*min(1,vis*1.12))),ex=cl(round((near?cx+s*dist:center(a))-W*.5),0,w-W);
-     if(!C.mask)rect(ex,by,W,bh,dark);
-     rect(ex,ey,W,eh,wh);const pw=max(1,min(W-1,round(W*.46))),px=cl(round((W-pw)*(.48+.23*side)),0,W-pw);rect(ex+px,ey,pw,eh,'#21151a');
+ // 用一条完整的背光面刻下颌。像素不足时，胡茬和胡须只留轮廓。
+ function surface(c, C, p, x, y, w, h, f) {
+   const skin = C.skin[1], mark = details(C);
+   const side = Math.cos(f), back = Math.sin(f);
+   c.fillStyle = skin;
+   c.fillRect(x, y, w, h);
+   c.fillStyle = skinShadow(skin);
+   for (let j = 0; j < h; j++) {
+     const t = (j + .5) / h;
+     const width = round(w * (.06 + .22 * max(0, t - .22) + .13 * max(0, t - .66)) * (1 + .24 * side));
+     if (width) c.fillRect(x + w - width, y + j, width, 1);
    }
-   if(C.brow==='joined'&&front>.65&&w>=9)rect(cx-w*off*.44,by,w*off*.88,1,dark);
-   const u=max(1,round(h*.065)),sw=max(1,round(w*.058)),ny=cl(round(h*nose),ey+eh+1,h-3),nw=max(2,round(w*(.155+abs(p[11])*.055))),nh=max(2,round(h*(.102+.15*(nose-.57))));
-   const mid=cl(round(cx),1,w-2),nLeft=cl(mid-floor(nw/2),0,w-nw),ridge=cl(mid+((near?p[11]<0:side<0)?0:-1),0,w-2);
-   rect(ridge,ny-nh+1,sw,nh,color(skin,'#f2d4af',.30));rect(nLeft,ny,nw,u,color(skin,'#24151a',.52));
-   const W=min(w-1,max(w>=13?3:2,round(w*cl(mw*.45,.20,.48)*(.45+.55*front)))),xx=cl(round(cx-W/2),0,w-W);
-   const my=cl(max(ny+u+1,round(h*mo)),ey+2,h-2),mh=max(1,round(h*(.048+.038*op)));
-   rect(xx,my,W,mh,color(skin,'#31161d',.48+.42*(p[22]??.55)));
-   // A single connected mouth, including raised corners or a wider opening present in the portrait.
-   const rim=color(skin,'#31161d',.48+.42*(p[22]??.55)),arc=round(h*(p[20]||0)),opened=teeth>.12&&op>.31&&W>=4;
-   if(W>=4 && arc>0){rect(xx,my-min(2,arc),1,mh+min(2,arc),rim);rect(xx+W-1,my-min(2,arc),1,mh+min(2,arc),rim)}
-   if(opened){const depth=max(1,min(round(h*.09),round(h*(.035+.10*op))));rect(xx+1,my+mh,W-2,depth,rim);}
-
-   if(W>=3&&my+mh<h)rect(xx+1,my+mh,W-2,max(1,round(h*(teeth>.12?.066:.043))),teeth>.12?wh:color(skin,'#edae91',.35));
-   if(mark?.stache && my-ny-u>=2 && W>=4){
-      const lighter=mark.stache==='light',beardInk=mark.stache==='gold'?'#ac823b':color(skin,'#211713',lighter?.45:.66);
-      rect(xx+(lighter?1:0),my-2,W-(lighter?2:0),1,beardInk);
+   if (back > .35 || mark?.noBeard) return;
+   const beard = mark?.beard || (C.beard === true ? 'full' : C.beard);
+   if (!beard && p[10] < .44) return;
+   const light = C.beardFit === 'light';
+   c.fillStyle = mark?.beardColor || (light ? PH.shade(skin,.46) :
+     color(skin, C.dyed ? '#241921' : C.hair, beard === 'stubble' ? .25 : beard === 'trimmed' ? .5 : .76));
+   if (beard === 'goatee' || (!beard && p[10] < .68)) {
+     const width = max(1, round(w * (light ? .28 : .24) * (1 - .38 * abs(side))));
+     const center = w * (.5 + .32 * side);
+     const depth = max(1, round(h * (light ? .124 : .129)));
+     const left = x + round(center - width / 2);
+     c.fillRect(left, y + h - depth, width, max(1,depth-1));
+     if (depth >= 2) c.fillRect(left+1, y+h-1, max(1,width-2), 1);
+     return;
    }
-   if(C.mouthguard)rect(xx+W*.64,my+mh,max(1,round(W*.35)),1,'#f4ede0');
-   if(C.mask){const t='#d4e3e3';rect(.08*w,.36*h,.84*w,1,t);rect(.08*w,.36*h,1,.32*h,t);rect(.84*w,.36*h,1,.32*h,t);rect(.08*w,.68*h,.84*w,1,t);rect(cx,.49*h,1,.18*h,t)}
-   else if(mark?.goggles&&w>=12&&front>.24){const rim=color(skin,'#c1aa89',.59);rect(cx-w*.37,by-1,w*.74,1,rim);rect(cx-w*.37,by,1,max(2,ey+eh-by),rim);rect(cx+w*.36,by,1,max(2,ey+eh-by),rim)}
+   const start = ({long:.58, full:.61, boxed:.65, trimmed:.74, stubble:.86})[beard] ?? .73;
+   const jaw = beard === 'long' || beard === 'full' ? .82 : .91;
+   for (let j = round(h * start); j < h; j++) {
+     const t = (j + .5) / h;
+     const edge = round(w * (.09 + .3 * (t - start) / (1 - start)));
+     if (t >= jaw) c.fillRect(x, y + j, w, 1);
+     else {
+       c.fillRect(x, y + j, edge, 1);
+       c.fillRect(x + w - edge, y + j, edge, 1);
+     }
+   }
+ }
+ // 眼型来自脸谱和本人特征。左右眼共用一条视线，远眼按头部转角收短。
+ // 每种眼型的可见开口只占一至三行。眉压、上睑和眼距比加大眼白更有效。
+ const eyeShape = {
+   tmac:'hooded', kobe:'focus', jordan:'focus', shaq:'focus', yao:'narrow',
+   garnett:'focus', iverson:'focus', nash:'narrow', luka:'soft', curry:'open',
+   kawhi:'hooded', durant:'hooded', lebron:'focus', duncan:'soft', harden:'soft',
+ };
+ function features(c, C, p, x, y, w, h, f) {
+   const back = Math.sin(f);
+   if (back > .35) return;
+   const mark = details(C), skin = C.skin[1], side = Math.cos(f), front = max(0,-back);
+   const shape = C.eyes || eyeShape[C.inkKey] || (C.brow === 'heavy' ? 'focus' : 'normal');
+   const low = shape === 'hooded', narrow = shape === 'narrow', focus = shape === 'focus';
+   const small = h < 13 || w < 10, tiny = h < 8 || w < 7;
+   const [off,eyfrac,ewfrac,brow,nose,mo,mw,teeth,op] = p;
+   const shade = noseInk(skin);
+   const lit = color(skin, '#ffd3a5', .30), white = color('#fdf1df',skin,.27);
+   const rect = (a,b,W,H,col) => {
+     const xx = cl(round(a),0,w-1), yy = cl(round(b),0,h-1);
+     c.fillStyle = col;
+     c.fillRect(x+xx,y+yy,min(w-xx,max(1,round(W))),min(h-yy,max(1,round(H))));
+   };
+   const ey = cl(round((h-1) * (eyfrac + (low ? .021 : 0))), 2, h-3);
+   const eh = cl(round(h * (narrow ? .045 : low ? .052 : shape === 'open' ? .087 : .068)), 1, 3);
+   const scale = min(w, h * .96);
+   const ew = cl(round(scale * (ewfrac + (low || narrow ? .015 : -.014))), tiny ? 1 : w>=11 ? 3 : 2, max(2,floor(w*.275)));
+   const dist = max((ew+1)/2, round(w * .45 * Math.sin(off)));
+   const mid = w * (.5 + .395 * side);
+   const browInk = color(skin,'#180e17',cl(.54 + .34 * (p[21] ?? brow),.57,.87));
+   const lid = low ? PH.shade(skin,.57) : shade;
+   const high = h >= 19 && w >= 14;
+   const rise = cl(round(h * (focus ? .10 : low ? .119 : .134)), 2, 5);
+   const by = ey - rise, bh = min(rise-1,max(1,round(h * (focus ? .062 : .044))));
+   const half = front > .86 ? dist : dist * front;
+   // 头转向侧面时，下巴、鼻尖、眼眶沿不同半径转动，避免远眼贴在近眼上。
+   for (const s of [-1,1]) {
+     const far = s*side > 0, vis = front*Math.cos(off) - s*side*Math.sin(off);
+     if (far && (vis < .13 || 2*half < ew+.45)) continue;
+     const W = far && front < .86 ? max(1,round(ew * cl(vis*1.8,0,1))) : ew;
+     const center = mid + s * half - side * w * max(0,.86-front)*.12;
+     const ex = cl(round(center-W*.5), 0, w-W);
+     const pw = max(1, W===3 ? 1 : round(W*.48));
+     const px = cl(round((W-pw)*(.5+.32*side) - (W===2 && front>.85 ? s*.25 : 0)),0,W-pw);
+     if (!tiny && !C.mask) {
+       const extra = high && (brow > .65 || focus || low) ? 1 : 0;
+       rect(ex-(s<0?extra:0),by,W+extra,bh,browInk);
+       if (high && W >= 3) {
+         // 内眉略压低，外端错一格，避免方块眉和方块眼叠成两条横杠。
+         const inner = s<0 ? ex + W - 2 : ex;
+         if (focus) rect(inner,by+bh,2,1,browInk);
+         else rect(s<0 ? ex-1 : ex+W-1,by+1,2,1,browInk);
+       }
+     }
+     if (W >= 3 && (high || low && h>=14)) rect(ex,ey-1,W,1,lid);
+     if (W > 1) rect(ex,ey,W,eh,W===2 ? color(white,skin,.10) : white);
+     rect(ex+px,ey,pw,eh,'#21151a');
+     if (W >= 4 && eh >= 2) {
+       rect(s<0 ? ex : ex+W-1, ey+eh-1, 1,1,skin);
+       if (low) rect(ex,ey+eh,W-1,1,shade);
+       if (pw >= 3 && high) rect(ex+px,ey,1,1,color(skin,white,.4));
+     }
+   }
+   if (C.brow === 'joined' && front > .66 && !small) rect(mid-dist,by,dist*2,1,browInk);
+   const nx = cl(round((w-1)*(.5+.45*side)),1,w-2);
+   const ny = cl(round((h-1) * nose),ey+eh+(tiny?0:1),h-2);
+   const nw = tiny ? 1 : cl(round(scale * (.14 + .04 * abs(p[11]))),2,5);
+   const nl = cl(nx-floor(nw/2),0,w-nw);
+   if (!tiny && ny>ey+eh) {
+     const height = min(ny-ey-eh, max(1,round(h*.096)));
+     rect(cl(nx-(side>.3?1:0),0,w-1),ny-height,1,height,lit);
+     if (high && front > .58 && height>1) rect(nx+1,ny-height+1,1,height-1,skinShadow(skin));
+   }
+   rect(nl,ny,nw,1,shade);
+   const mx = w*(.5+.37*side);
+   const my = cl(round((h-1)*mo),ny+(h>=10?2:1),h-1);
+   const smile = C.smile || (teeth>.14 && op>.31);
+   const width = cl(round(w * (.34*mw + (smile ? .06 : 0))*(.54+.46*front)),2,w-1);
+   const ml = cl(round(mx-width/2),0,w-width);
+   const lip = color(skin,'#29131d',.60+.29*(p[22]??.54));
+   const stache = mark?.stache || (C.beardFit==='light' ? 'light' : '');
+   if (stache && width>=4 && my-ny>=3) {
+     const moustache = C.beardFit === 'light' ? PH.shade(skin,.57) :
+       stache === 'gold' ? '#aa7436' : color(skin,'#21141a',stache==='light'?.48:.72);
+     rect(ml,my-1,width,1,moustache);
+     if (high && width>5) rect(mx-.5,my-1,1,1,skin);
+   }
+   rect(ml,my,width,1,lip);
+   if (!small && width>=4 && my+1<h) {
+     if (smile) {
+       rect(ml+1,my+1,width-2,1,white);
+       if (high) rect(ml+1,my+2,width-2,1,lip);
+     } else if (high) rect(ml+1,my+1,width-2,1,color(skin,'#f6a089',.38));
+     if ((smile || p[20]>.018) && my-ny>=2) {
+       rect(ml,my-1,1,1,lip); rect(ml+width-1,my-1,1,1,lip);
+     }
+   }
+   if (C.mouthguard && width>=3) rect(ml+width-2,my,2,1,white);
+   if ((C.mask || mark?.goggles) && w>=9 && front>.20) {
+     const rim = C.mask ? '#d4e3e3' : color(skin,'#dfcfab',.64);
+     const a = cl(round(mid-w*.41),0,w-2), b = cl(round(mid+w*.41)-1,a+1,w-1);
+     const top = max(0,by-1), bottom = min(my-1, C.mask ? ny+1 : ey+eh+1);
+     rect(a,top,b-a+1,1,rim);
+     rect(a,top,1,ey-top,rim); rect(b,top,1,ey-top,rim);
+     if (high && front>.83) {
+       rect(a,ey,1,eh,rim); rect(b,ey,1,eh,rim);
+     }
+     if (bottom>ey+eh && front>.7) {
+       rect(a,ey+eh,1,bottom-ey-eh,rim); rect(b,ey+eh,1,bottom-ey-eh,rim);
+     }
+     if (C.mask && bottom>ny) rect(a,bottom,b-a+1,1,rim);
+     if (mark?.goggles && high && front>.75) {
+       rect(a,ey+eh,dist,1,rim); rect(b-dist+1,ey+eh,dist,1,rim);
+       rect(round(mid)-1,by+1,2,1,rim);
+     }
+   }
  }
  const seam=base=>color(base,'#000000',.095);
  function hairline(p,u){if(p.length<23)return 0;const loc=cl(u,0,1)*6,i=min(5,floor(loc));return p[12+i]+(p[13+i]-p[12+i])*(loc-i)}
- PH.boundInk={of,use,surface,features,seam,skinShadow,hairline,details,slot:key=>PH.boundRoster&&(choices.get(key)||PH.boundRoster.defaults[key])};
+ PH.boundInk={of,profile,use,surface,features,seam,skinShadow,noseInk,hairline,details,slot:key=>PH.boundRoster&&(choices.get(key)||PH.boundRoster.defaults[key])};
 })();
