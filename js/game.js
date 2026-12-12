@@ -1534,11 +1534,11 @@
   // 各自的机位不参加 SPLIT。先按旧规则还原各赛制当时启用的机位，再按新键逐项覆盖。
   // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
   const orbitRows = [
-    ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1')],
-    ['rpAnchor', '距离基准', 1, 1, (get, base) => +base],
-    ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift')],
-    ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1'))],
-    ['rpLens', '焦距', 6.4, 0.05, (get, base) => get(base ? 'rpBaseLens' : 'rpCamLens')],
+    ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1'), '越大越沿主角所在侧绕场一周，0° 从身后看，180° 从对面看'],
+    ['rpAnchor', '距离基准', 1, 1, (get, base) => +base, '开：以篮筐为距离基准，关：跟随主角'],
+    ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift'), '越大机位离地越高（米）'],
+    ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1')), '越大机位离所选基准越远（米）'],
+    ['rpLens', '焦距', 6.4, 0.05, (get, base) => get(base ? 'rpBaseLens' : 'rpCamLens'), '越大画面中的球员越大，视野越窄'],
   ];
   for (const [key, , , , read] of orbitRows) {
     K[key] = read(k => K[k], false, false);
@@ -12697,8 +12697,8 @@
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';
-      TU.reg(orbitRows.map(([key, label, max, step, read]) => ({
-        k: prefix + key, gm, label: gm.toUpperCase() + ' 回放 ' + label, cat: 'pace', sub: three ? '3V3 回放' : '回放', home: 'cam',
+      TU.reg(orbitRows.map(([key, label, max, step, read, note]) => ({
+        k: prefix + key, gm, note, label: gm.toUpperCase() + ' 回放 ' + label, cat: 'pace', sub: three ? '3V3 回放' : '回放', home: 'cam',
         v: target[key], min: 0, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
         fromLegacy(data) {
           const get = k => Number.isFinite(+data[prefix + k]) ? +data[prefix + k] : TU.def(prefix + k);
