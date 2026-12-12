@@ -170,6 +170,18 @@
         // 落日：横条切开的圆盘
         for (let cx = 250; cx < o.BW; cx += 500) for (let y = -34; y <= 34; y++) { const w = Math.round(Math.sqrt(34 * 34 - y * y)), yy = 94 + y; if (yy >= 128 || (y > 0 && (y % 7) > 4)) continue; box(b, y < -12 ? '#fff0a8' : y < 8 ? '#ffd166' : '#ff9a5a', cx - w, yy, w * 2, 1); }
         skyline(b, o, r, 130, ['#39264f', '#503056', '#342447'], { p: 0.23, c: ['#fdb36d', '#ce8071', '#fbd394'] }, 18, 46, 6);
+        // 阶梯式高楼在天际线两侧形成轮廓，不挡落日。
+        for (let x=82;x<o.BW;x+=250) {
+          const high = x%500<250 ? 29 : 52;
+          box(b,'#392345',x,high+15,23,114-high);
+          box(b,'#44305d',x+4,high+6,15,12);
+          box(b,'#2b2249',x+10,high-7,2,16); box(b,'#ff945d',x+10,high-8,2,2);
+          for (let h=high+20;h<121;h+=7) {
+            box(b,'#784061',x+3,h,17,2);
+            box(b,'#ffac72',x+3+(h%5)*3,h,4,1);
+          }
+          box(b,'#f59972',x+22,high+15,1,72);
+        }
         // 近处楼顶：水塔、天线、晾衣绳彩灯
         for (let x = 60; x < o.BW; x += 330) { box(b, '#1f1530', x, 92, 30, 28); box(b, '#2c1f42', x, 92, 4, 28); box(b, '#1f1530', x - 3, 88, 36, 5); box(b, '#1f1530', x + 3, 120, 2, 12); box(b, '#1f1530', x + 25, 120, 2, 12); box(b, '#1f1530', x + 190, 74, 1, 56); box(b, '#1f1530', x + 182, 82, 17, 1); box(b, '#1f1530', x + 185, 90, 11, 1); }
         box(b, '#3b2a46', 0, 128, o.BW, 14); box(b, '#5a4266', 0, 128, o.BW, 2); for (let x = 0; x < o.BW; x += 28) box(b, '#2c1f36', x, 130, 1, 12);
@@ -203,8 +215,14 @@
         b.font = BIG; b.textBaseline = 'top';
         for (let x = 20, i = 0; x < o.BW; x += 260, i++) { const n = neon[i % 4], w = Math.ceil(b.measureText(n[0]).width); box(b, '#0a0f1e', x - 6, 80, w + 12, 34); box(b, n[1], x - 6, 80, w + 12, 1); box(b, n[1], x - 6, 113, w + 12, 1); box(b, n[1], x - 6, 80, 1, 34); box(b, n[1], x + w + 5, 80, 1, 34); b.globalAlpha = 0.35; b.fillStyle = n[1]; b.fillText(n[0], x + 1, 86); b.fillText(n[0], x - 1, 84); b.globalAlpha = 1; b.fillStyle = '#ffffff'; b.fillText(n[0], x, 85); b.globalAlpha = 0.75; b.fillStyle = n[1]; b.fillText(n[0], x, 85); b.globalAlpha = 1; }
         const shirts = ['#c94f4f', '#4f7bc9', '#d9b44a', '#8a5fc0', '#d97a3a', '#2a2e3d'], skins = ['#e9b384', '#c98d62', '#8d5a3b', '#6b4530'];
-        for (let x = 4; x < o.BW; x += 16 + ((r() * 34) | 0)) if (r() < 0.5) person(b, o, x, 115 + ((r() * 3) | 0), 0.55, shirts[(r() * shirts.length) | 0], skins[(r() * skins.length) | 0], o.up && r() < 0.8);
-        fence(b, o, 84, 142, 'rgba(120,150,200,0.22)', '#1c2438');
+        for (let x = 4; x < o.BW; x += 9 + ((r() * 6) | 0)) if (r() < 0.88) person(b, o, x, 113 + ((r() * 4) | 0), 0.78, shirts[(r() * shirts.length) | 0], skins[(r() * skins.length) | 0], o.up && r() < 0.8);
+        fence(b, o, 75, 142, 'rgba(120,150,200,0.20)', '#273356');
+        for (let x=0;x<o.BW;x+=130) {
+          const led=x%260 ? '#ff64bc' : '#5cfbff';
+          box(b,led,x,74,119,1);
+          box(b,led,x,139,119,2);
+          for(let y=80;y<136;y+=5) box(b,led,x,y,2,2);
+        }
         strip(b, o, ['#0b1220', '#101a30'], '#ff5dc8', ['#8ff4ff', '#ff8ae0', '#ffd24a', '#8ff4ff']);
         box(b, '#5ee0ff', 0, 166, o.BW, 1);
       },
