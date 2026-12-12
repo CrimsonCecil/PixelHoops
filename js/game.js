@@ -6062,6 +6062,12 @@
     const release = a.released ? (a.relT ?? a.ideal) : a.t;
     const lift = a.v === 'euro' || a.sty === 'glide' ? 0.82 : 1;
     const o = Object.assign({}, LAY_LAND, kf(LKF[a.sty], clamp(release / (a.ideal * lift), 0, 1)));
+    if (a.oopCatch) {
+      const u = clamp(release / a.ideal, 0, 1);
+      // 接球手抬肘送腕，另一只手收回身体侧边，避免两臂都指向篮筐却看不清哪只手出球。
+      Object.assign(o, { aRp: 2.25 + 0.35 * u, aRe: 0.70 - 0.34 * u, aRq: 0.28 - 0.09 * u,
+        aLp: 1.6 - 1.15 * u, aLe: 1.03 - 0.23 * u, aLq: 0.30 });
+    }
     if (a.released) {
       const w = sm(clamp((a.t - release - 0.05) / 0.22, 0, 1));
       for (const k in LAY_LAND) o[k] = lerp(o[k], LAY_LAND[k], w);
@@ -6227,7 +6233,8 @@
     if (!a || (a.type !== 'layup' && a.type !== 'dunk')) { pl.grip = null; return; }
     const dunk = a.type === 'dunk', rel = dunk ? a.doneT : a.relT;
     if (dunk ? a.done : a.released) {
-      const fade = 1 - sm(clamp((a.t - rel) / 0.09, 0, 1));
+      const roll = !dunk && a.oopCatch;
+      const fade = 1 - sm(clamp((a.t - rel - (roll ? 0.045 : 0)) / (roll ? 0.13 : 0.09), 0, 1));
       if (pl.grip && fade > 0) pl.grip = Object.assign({}, pl.grip, { fade });
       else pl.grip = null;
       return;
@@ -6254,7 +6261,10 @@
       gather = u >= 1 ? null : Object.assign({}, gather, { mix: sm(u) });
     }
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
-    if (a.oopCatch) pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
+    if (a.oopCatch) {
+      pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
+      if (!dunk) pl.grip.oop.roll = clamp(a.t / a.ideal, 0, 1);
+    }
   }
   function rimTgt(pl, a) { const dx = pl.x - HOOP.x, dy = pl.y - HOOP.y, d = Math.hypot(dx, dy) || 1; return { x: HOOP.x + dx / d * 0.2, y: HOOP.y + dy / d * 0.2, z: HOOP.z + (a.done ? 0.03 : 0.12) }; }
   function dunkGrip(pl, a) {
@@ -10973,8 +10983,26 @@
     return true;
   }
   // 实际碰球由有限臂长的手位决定，同一手位也用于绘制。
-  function alleyHands(p, b, w) {
-    const k = PH.rig(p, p.pose, false), dx = Math.sin(p.face) * 0.09, dy = -Math.cos(p.face) * 0.09;
+  function alleyHands(p, b, w, receive = false) {
+    const k = PH.rig(p, p.pose, false);
+    const fx = Math.cos(p.face), fy = Math.sin(p.face);
+    if (receive) {
+      // 可侧身或过肩接球。身后又超出两只手的实际臂展时，逐步收住手。
+      const sx = (k.shL[0] + k.shR[0]) * 0.5, sy = (k.shL[1] + k.shR[1]) * 0.5;
+      const face = p.face + (p.pose.yaw || 0), back = -((b.x - sx) * Math.cos(face) + (b.y - sy) * Math.sin(face)) * 1.95 / p.h;
+      if (back > 0.14) {
+        const rig = PH.dishRig(p), length = (a, c) => Math.hypot(a[0] - c[0], a[1] - c[1], a[2] - c[2]);
+        const excess = s => palmGap(rig['sh' + s], b) - length(rig['sh' + s], rig['el' + s]) -
+          length(rig['el' + s], rig['hand' + s]) - PH.render.BALL_R;
+        const beyond = Math.min(excess('L'), excess('R'));
+        w *= 1 - sm(clamp((back - 0.14) / 0.2, 0, 1)) * sm(clamp(beyond / 0.1, 0, 1));
+        if (w <= 0) {
+          if (p.pose.passHands?.oop) delete p.pose.passHands;
+          return Infinity;
+        }
+      }
+    }
+    const dx = fy * 0.09, dy = -fx * 0.09;
     const aim = (v, s) => [lerp(v[0], b.x + s * dx, w), lerp(v[1], b.y + s * dy, w), lerp(v[2], b.z, w)];
     p.pose.passHands = { L: aim(k.handL, -1), R: aim(k.handR, 1), oop: true, follow: 0 };
     const r = PH.dishRig(p);

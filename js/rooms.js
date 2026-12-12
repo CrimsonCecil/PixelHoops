@@ -5,6 +5,7 @@
   // 本轮新增名单和属性会由房主模拟；两边用同一份名单，才能识别新球员。
   const PROTOCOL = 2, T3_LOBBY_VERSION = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
   const MAX_FRAME = 1024 * 1024, RELAY_BUFFER_LIMIT = 8 * 1024, P2P_BUFFER_LIMIT = 12 * 1024, INPUT_HEARTBEAT_MS = 100;
+  const RELAY_MAX_INFLIGHT = 2, RELAY_ACK_TIMEOUT_MS = 600, LOCAL_PROBE_MS = 2000;
   // Fallback only. google STUN is unreachable from mainland China, so it is no longer listed.
   // stun.hitv.com also answers over IPv6, which gives most mainland home connections a public, punchable address.
   const FALLBACK_ICE = [{ urls: ['stun:stun.miwifi.com:3478', 'stun:stun.chat.bilibili.com:3478', 'stun:stun.hitv.com:3478', 'stun:stun.qq.com:3478'] }];
@@ -122,6 +123,7 @@
     if (!room.links.size) return false;
     for (const link of room.links.values()) {
       if (!link.conn.open) continue;
+      if (typeof link.conn.relayCongested === 'function' && link.conn.relayCongested()) continue;
       const { amount, limit } = linkBuffer(link.conn);
       if (amount <= limit) return false;
     }
@@ -134,7 +136,7 @@
   }
   function relaying() {
     if (room.role === 'guest') return room.transport === 'relay';
-    for (const link of room.links.values()) if (link.conn.open && link.conn.transport !== 'p2p') return true;
+    for (const link of room.links.values()) if (link.conn.open && link.conn.transport === 'relay') return true;
     return false;
   }
   function syncTransport() {
@@ -147,19 +149,20 @@
       room.hostPath = room.route === 'direct' && !!pending.hostPath;
       return;
     }
-    let any = false, anyRelay = false, anyTurn = false, allDirect = true, direct = false, allLan = true, proto = '', rtt = null;
+    let any = false, anyRelay = false, anyP2p = false, anyTurn = false, allDirect = true, direct = false, allLan = true, proto = '', rtt = null;
     for (const link of room.links.values()) {
       if (!link.conn.open) continue;
       any = true;
       allLan &&= !!link.conn.hostPath; allDirect &&= link.conn.route === 'direct';
       if (link.conn.direct) direct = true;
-      if (link.conn.transport !== 'p2p') anyRelay = true;
-      else {
+      if (link.conn.transport === 'relay') anyRelay = true;
+      else if (link.conn.transport === 'p2p') {
+        anyP2p = true;
         if (link.conn.route === 'turn') { anyTurn = true; if (!proto || link.conn.relayProto === 'tcp' || link.conn.relayProto === 'tls') proto = link.conn.relayProto || proto; }
         if (Number.isFinite(link.conn.iceRtt)) rtt = rtt == null ? link.conn.iceRtt : Math.max(rtt, link.conn.iceRtt);
       }
     }
-    room.transport = !any ? '' : anyRelay ? 'relay' : 'p2p';
+    room.transport = !any ? '' : anyRelay ? 'relay' : anyP2p ? 'p2p' : 'local';
     room.route = room.transport !== 'p2p' ? '' : anyTurn ? 'turn' : allDirect ? 'direct' : '';
     room.relayProto = room.route === 'turn' ? proto : '';
     room.iceRtt = room.transport === 'p2p' ? rtt : null;
@@ -178,7 +181,7 @@
       return url.href;
     } catch { return ''; }
   }
-  function createLink(relaySend, relayEnd, relayBuffered, isHost, direct = false) {
+  function createLink(relaySend, relayEnd, relayBuffered, isHost, direct = false, localChannelName = '') {
     const listeners = new Map(), peer = ++peerSeq;
     const note = (name, value) => diag?.event(name, peer, value);
     let iceApplied = 0, iceRejected = 0, localType = null, remoteType = null;
@@ -192,10 +195,15 @@
     const causeNow = () => wasDirect ? 'lost' : ['connected', 'completed'].includes(pc?.iceConnectionState) ? 'data' : 'ice';
     const directFail = (cause) => '直连失败：' + (DIRECT_CAUSE[cause] || DIRECT_CAUSE.ice) + '。本机' + iceSummary(localIce) +
       '；收到对方' + iceSummary(peerIce) + '。可关闭「强制直连」后重新建房。';
+    let bc = null, localUp = false, localTimer = null, probeTimer = null;
+    const inFlight = [];
+    function pruneInFlight(now) {
+      while (inFlight.length && now - inFlight[0].at > RELAY_ACK_TIMEOUT_MS) inFlight.shift();
+    }
     const link = {
       open: false, peer,
       summary(slot, pingMs, lastInputAgeMs = null) {
-        return { peer, slot, pingMs, lastInputAgeMs, strict: this.direct, transport: this.direct && this.transport !== 'p2p' ? 'signaling-only' : this.transport, route: this.hostPath ? 'lan' : this.route,
+        return { peer, slot, pingMs, lastInputAgeMs, strict: this.direct, transport: this.direct && this.transport === 'relay' ? 'signaling-only' : this.transport, route: this.hostPath ? 'lan' : this.route,
           turnLeg: this.relayProto, iceRttMs: this.iceRtt, bufferedBytes: this.bufferInfo().amount, localType, remoteType, iceApplied, iceRejected,
           localHost: localIce.host, localMdns: localIce.mdns, localMapped: !!localIce.public.size,
           remoteHost: peerIce.host, remoteMdns: peerIce.mdns, remoteMapped: !!peerIce.public.size };
@@ -210,7 +218,18 @@
       reason: '',           // why the link was failed (shown to the user)
       on(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); return this; },
       emit(type, msg) { for (const fn of listeners.get(type) || []) fn(msg); },
+      ackState(seq) {
+        if (!Number.isInteger(seq)) return;
+        while (inFlight.length && inFlight[0].seq <= seq) inFlight.shift();
+      },
+      resetFlow() { inFlight.length = 0; },
+      relayCongested() {
+        if (!this.pacing || this.transport !== 'relay') return false;
+        pruneInFlight(performance.now());
+        return inFlight.length >= RELAY_MAX_INFLIGHT;
+      },
       bufferInfo() {
+        if (localUp && bc) return { amount: 0, limit: P2P_BUFFER_LIMIT };
         if (ctrl && ctrl.readyState === 'open') {
           const ch = stateCh && stateCh.readyState === 'open' ? stateCh : ctrl;
           return { amount: ch.bufferedAmount || 0, limit: P2P_BUFFER_LIMIT };
@@ -219,6 +238,9 @@
       },
       send(msg) {
         if (!this.open) return;
+        if (localUp && bc) {
+          try { bc.postMessage({ fromHost: isHost, msg }); return; } catch { dropLocal(); }
+        }
         if (ctrl && ctrl.readyState === 'open') {
           const droppable = isDroppableState(msg);
           // input: unordered + reliable (seq-stamped) so a lost packet never blocks newer key states;
@@ -237,13 +259,22 @@
             }
           } catch { /* Fall back to relay if DataChannel send fails. */ }
         }
-        if (!this.direct) relaySend(msg);
+        if (this.direct) return;
+        const droppable = isDroppableState(msg);
+        if (droppable && this.relayCongested()) return;
+        if (this.pacing && msg?.type === 'state' && Number.isInteger(msg.seq)) {
+          const now = performance.now();
+          pruneInFlight(now);
+          inFlight.push({ seq: msg.seq, at: now });
+          if (inFlight.length > 16) inFlight.shift();
+        }
+        relaySend(msg);
       },
       armDirect() {
         if (this.direct || closed) return;
         this.direct = true;
         syncTransport();
-        directTimer = setTimeout(() => { if (!(ctrl && ctrl.readyState === 'open')) this.fail(causeNow()); }, DIRECT_MS);
+        directTimer = setTimeout(() => { if (!(localUp && bc) && !(ctrl && ctrl.readyState === 'open')) this.fail(causeNow()); }, DIRECT_MS);
       },
       fail(cause) {
         if (closed) return;
@@ -253,10 +284,21 @@
       },
       detachRelay() {
         relayAlive = false;
-        if (!closed && this.transport !== 'p2p') this.close();
+        if (closed) return;
+        if (this.transport === 'relay') { this.close(); return; }
+        if (this.transport === 'local' && localUp && bc) {
+          clearTimeout(probeTimer);
+          probeTimer = setTimeout(() => { probeTimer = null; if (!closed) link.close(); }, 1500);
+          try { bc.postMessage({ fromHost: isHost, ctrl: 'probe' }); } catch { link.close(); }
+        }
       },
       startRtc() {
-        if (closed || pc) return;
+        if (closed) return;
+        if (isHost && localChannelName && typeof window.BroadcastChannel === 'function' && !bc) {
+          startLocal(localChannelName);
+          relaySend(link.direct ? { type: 'rtc', kind: 'local-offer', ch: localChannelName, direct: true } : { type: 'rtc', kind: 'local-offer', ch: localChannelName });
+        }
+        if (localUp || pc) return;
         if (typeof window.RTCPeerConnection !== 'function') { if (this.direct) this.fail('browser'); return; }
         // 直连只用本机候选和 STUN，TURN 请求慢也马上开始。
         if (!this.direct && icePending) { whenIce(() => { if (!closed && !pc) this.startRtc(); }); return; }
@@ -272,6 +314,12 @@
       },
       handleRtc(msg) {
         if (closed || !msg) return;
+        if (msg.kind === 'local-offer' && !isHost && typeof msg.ch === 'string' && msg.ch && typeof window.BroadcastChannel === 'function') {
+          if (msg.direct === true) this.armDirect();
+          if (!bc) startLocal(msg.ch);
+          return;
+        }
+        if (localUp) return;
         if (msg.kind === 'fail') {
           if (this.direct || !isHost && msg.direct === true) {
             if (!isHost) diag?.identify(msg.diagRef, true);
@@ -312,12 +360,68 @@
         clearTimeout(directTimer);
         const wasOpen = this.open;
         this.open = false;
+        if (localUp && bc) { try { bc.postMessage({ fromHost: isHost, ctrl: 'close' }); } catch {} }
+        dropLocal();
         dropPc();
         relayEnd();
         syncTransport();
         if (wasOpen) this.emit('close');
       }
     };
+    function upgradeTransport(next) {
+      if (closed || link.transport === next) return;
+      link.transport = next;
+      inFlight.length = 0;
+      syncTransport();
+      if (link.open) link.send({ type: 'ping', t: performance.now() });
+    }
+    function dropLocal() {
+      clearTimeout(localTimer); localTimer = null;
+      clearTimeout(probeTimer); probeTimer = null;
+      const old = bc; bc = null;
+      const wasUp = localUp; localUp = false;
+      if (old) { old.onmessage = null; try { old.close(); } catch {} }
+      if (wasUp && link.transport === 'local') {
+        link.transport = ctrl && ctrl.readyState === 'open' ? 'p2p' : 'relay';
+        syncTransport();
+        if (!closed && link.transport === 'relay') {
+          if (link.direct) link.fail(causeNow());
+          else if (!relayAlive) link.close();
+        }
+      }
+    }
+    function startLocal(name) {
+      try { bc = new window.BroadcastChannel(name); } catch { return; }
+      bc.onmessage = (ev) => {
+        const d = ev?.data;
+        if (closed || !d || d.fromHost === isHost) return;
+        if (d.ctrl === 'ack' && isHost) {
+          clearTimeout(localTimer); localTimer = null;
+          clearTimeout(directTimer);
+          localUp = true;
+          try { bc.postMessage({ fromHost: true, ctrl: 'ready' }); } catch {}
+          dropPc();
+          upgradeTransport('local');
+        } else if (d.ctrl === 'ready' && !isHost) {
+          clearTimeout(localTimer); localTimer = null;
+          clearTimeout(directTimer);
+          localUp = true;
+          dropPc();
+          upgradeTransport('local');
+          if (link.direct && link.open) link.emit('open');
+        } else if (d.ctrl === 'probe') {
+          try { bc.postMessage({ fromHost: isHost, ctrl: 'probe-ack' }); } catch {}
+        } else if (d.ctrl === 'probe-ack') {
+          clearTimeout(probeTimer); probeTimer = null;
+        } else if (d.ctrl === 'close') {
+          link.close();
+        } else if (localUp && link.open && d.msg && typeof d.msg === 'object') {
+          link.emit('data', d.msg);
+        }
+      };
+      if (!isHost) { try { bc.postMessage({ fromHost: false, ctrl: 'ack' }); } catch {} }
+      localTimer = setTimeout(() => { if (!localUp) dropLocal(); }, LOCAL_PROBE_MS);
+    }
     // 'p2p' only means the DataChannel is open. Ask WebRTC which candidate pair was actually selected so the HUD can
     // tell a true direct path from one that is being relayed through our TURN server.
     function probeRoute() {
@@ -360,24 +464,25 @@
       for (const cand of pendingIce.splice(0)) addIce(cur, cand);
     }
     function dropPc(cause = causeNow()) {
+      clearTimeout(routeTimer);
       const old = pc; pc = null; ctrl = null; stateCh = null; inCh = null; pendingIce = [];
-      if (link.transport !== 'relay') { link.transport = 'relay'; syncTransport(); }
+      if (link.transport === 'p2p') { link.route = ''; link.relayProto = ''; link.iceRtt = null; link.transport = localUp ? 'local' : 'relay'; syncTransport(); }
       if (old) {
         old.onicecandidate = old.onicecandidateerror = old.oniceconnectionstatechange = old.onicegatheringstatechange = old.onconnectionstatechange = old.ondatachannel = null;
         try { old.close(); } catch { /* Ignore close errors. */ }
       }
-      if (!closed && link.direct) link.fail(cause);
-      else if (!closed && !relayAlive) link.close();
+      if (!closed && link.direct && !localUp) link.fail(cause);
+      else if (!closed && !relayAlive && link.transport === 'relay') link.close();
     }
     function attachChannel(ch, kind) {
       const isCtrl = kind === 'ctrl';
       if (kind === 'ctrl') ctrl = ch; else if (kind === 'state') stateCh = ch; else inCh = ch;
       ch.onopen = () => {
-        if (closed) { try { ch.close(); } catch {} return; }
+        if (closed || localUp) { try { ch.close(); } catch {} return; }
         if (isCtrl) {
           clearTimeout(directTimer);
           wasDirect = link.direct; note('channel-open', 'ctrl'); link.emit('control-open');
-          link.transport = 'p2p'; syncTransport(); clearTimeout(routeTimer); routeLoop();
+          upgradeTransport('p2p'); clearTimeout(routeTimer); routeLoop();
           // Direct-only: the join sent over the signaling socket was ignored by the host, so say hello again over P2P.
           if (!isHost && link.direct && link.open) link.emit('open');
         }
@@ -392,9 +497,11 @@
       };
       ch.onclose = () => {
         if (isCtrl && ctrl === ch) {
-          note('channel-close', 'ctrl'); ctrl = null; link.transport = 'relay'; syncTransport();
-          if (!closed && link.direct) link.fail(causeNow());
-          else if (!closed && !relayAlive) link.close();
+          note('channel-close', 'ctrl'); ctrl = null;
+          clearTimeout(routeTimer);
+          if (link.transport === 'p2p') { link.route = ''; link.relayProto = ''; link.iceRtt = null; link.transport = localUp ? 'local' : 'relay'; syncTransport(); }
+          if (!closed && link.direct && !localUp) link.fail(causeNow());
+          else if (!closed && !relayAlive && link.transport === 'relay') link.close();
         }
         if (kind === 'state' && stateCh === ch) stateCh = null;
         if (kind === 'input' && inCh === ch) inCh = null;
@@ -444,6 +551,7 @@
       if (msg.seq == null) out = { ...msg, seq: ++stateSeq };
       diag?.count('txStates');
     } else if (msg?.type === 'start') {
+      for (const link of room.links.values()) link.conn.resetFlow?.();
       const matchRef = diag?.tag();
       // 每局固定格式。只要有旧版访客，整局仍发送原有的完整特效和声音。
       room.fxRound = room.links.size && [...room.links.values()].every(l => l.conn.fxEvents) ? ++nextFxRound : 0;
@@ -454,7 +562,20 @@
       if (!room.fxRound) return;
       out = { ...msg, round: room.fxRound, seq: ++fxSeq };
     }
-    for (const link of room.links.values()) write(link.conn, out);
+    // 房主的中继访客共用一个 WebSocket。在同一帧写入前统一检查水位，
+    // 避免第一份完整快照就超出 8 KB，让后面的座位永远收不到初始帧。
+    if (isDroppableState(out) && room.links.size > 1) {
+      const ready = [];
+      for (const { conn } of room.links.values()) {
+        if (!conn.open) continue;
+        const { amount, limit } = linkBuffer(conn);
+        if (amount <= limit) ready.push(conn);
+        else diag?.count('bufferSkips');
+      }
+      for (const conn of ready) conn.send(out);
+    } else {
+      for (const { conn } of room.links.values()) write(conn, out);
+    }
   }
   function cleanInput(input) {
     if (!input || typeof input !== 'object') return null;
@@ -488,7 +609,7 @@
         if (slot < 0) { write(conn, { type: 'reject' }); return; }
         clearTimeout(watch);
         conn.delta = msg.delta === 1;
-        conn.fxEvents = msg.fxEvents === 1;
+        conn.fxEvents = msg.fxEvents === 1; conn.pacing = msg.pacing === 1;
         diag?.event('joined', conn.peer, slot); diag?.lobby();
         room.links.set(slot, { conn, input: null, last: 0, ping: null });
         syncTransport();
@@ -496,6 +617,8 @@
         handlers.change();
       } else if (slot >= 0 && msg.type === 'leave' && room.links.get(slot)?.conn === conn) {
         conn.close();
+      } else if (slot >= 0 && msg.type === 'ack' && room.links.get(slot)?.conn === conn && Number.isInteger(msg.seq)) {
+        conn.ackState?.(msg.seq);
       } else if (slot >= 0 && msg.type === 'ping' && room.links.get(slot)?.conn === conn && Number.isFinite(msg.t)) {
         write(conn, { type: 'pong', t: msg.t });
       } else if (slot >= 0 && msg.type === 'pong' && room.links.get(slot)?.conn === conn && Number.isFinite(msg.t)) {
@@ -578,7 +701,7 @@
         if (!room.code) armDeadline(conn.direct ? 'control-wait' : 'join-wait', conn.direct ? JOIN_MS : 15000);
         pending = conn; diag?.event('join-sent', conn.peer, conn.transport);
         syncTransport();
-        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1, fxEvents: 1, ...(mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
+        write(conn, { type: 'join', mode, protocol: PROTOCOL, delta: 1, fxEvents: 1, pacing: 1, ...(mode === 't3' ? { lobby3: T3_LOBBY_VERSION } : {}) });
       });
       conn.on('close', () => { if (alive() && pending === conn) fail(conn.reason || relayError || '已与房主断开连接。', conn.reason ? 'direct' : 'socket'); });
       conn.on('error', () => { if (alive() && pending === conn) fail(relayError || '无法建立连接。'); });
@@ -610,6 +733,7 @@
           handlers.effects?.(msg);
         }
         else if (msg.type === 'state' && room.active) {
+          if (conn.transport === 'relay' && Number.isInteger(msg.seq)) write(conn, { type: 'ack', seq: msg.seq });
           if (Number.isInteger(msg.seq) && msg.seq <= lastStateSeq) {
             diag?.count('staleStates');
             if (msg.seq > roundFloor && Array.isArray(msg.state?.audio) && msg.state.audio.length) handlers.state({ audio: msg.state.audio });
@@ -630,7 +754,6 @@
       if (!alive() || relaySocket || (!host && relayDone)) return;
       const send = (msg) => {
         if (ws.readyState !== 1) return;
-        if (isDroppableState(msg) && (ws.bufferedAmount || 0) > RELAY_BUFFER_LIMIT) { diag?.count('bufferSkips'); return; }
         const data = JSON.stringify(msg);
         const bytes = new TextEncoder().encode(data).length;
         if (bytes <= MAX_FRAME) {
@@ -672,7 +795,7 @@
           }
           if (msg?.type === 'relay-close') conn.close();
           else if (msg?.type === 'rtc') {
-            if (msg.kind === 'offer' && msg.direct === true && !conn.direct && !room.code) {
+            if ((msg.kind === 'offer' || msg.kind === 'local-offer') && msg.direct === true && !conn.direct && !room.code) {
               if (expired()) return;
               armDeadline('direct-wait', DIRECT_MS + JOIN_MS);
             }
@@ -686,7 +809,8 @@
             () => { relayGuests.delete(msg.id); send({ to: msg.id, msg: { type: 'relay-close' } }); },
             () => ws.bufferedAmount || 0,
             true,
-            forceDirect()
+            forceDirect(),
+            'ph-room-' + code + '-' + msg.id + '-' + Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(36)).join('-')
           );
           relayGuests.set(msg.id, link);
           // Joined guests report the reason through change(); this covers a link that failed before joining.
