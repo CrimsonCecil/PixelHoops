@@ -33,6 +33,9 @@ for (const name of ['tune', 'ptype', 'bound-defaults', 'bound-ink', 'render', 'r
 
 const { game, render, rig, measurements, buildTags, T5 } = ctx.PH;
 render.init(canvas());
+// 记录主画布实际贴图的位置，近景和窄屏时人物画布不再固定以脚下为原点。
+let spriteX, spriteY;
+render.getCtx().drawImage = (image, x, y) => { spriteX = x; spriteY = y; };
 const rgb = hex => hex.slice(1).match(/../g).map(c => parseInt(c, 16));
 const distance = (a, b) => Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i]));
 for (const [key, team] of [['barkley', 'PHX'], ['yao', 'HOU'], ['mutombo', 'DEN'], ['nash', 'PHX'], ['rip', 'DET'], ['kobe', 'LAL'], ['shaq', 'LAL'], ['ginobili', 'SAS'], ['iverson', 'PHI'], ['carter', 'TOR'], ['rodman', 'CHI'], ['bwallace', 'DET'], ['rallen', 'BOS']]) {
@@ -120,8 +123,8 @@ const goatee = ctx.PH.shade(tmac.col.skin[1], 0.46);
   const drawing = render.drawPlayer(front);
   const bandPixels = detailPixels.get(wrist);
   for (const side of ['L', 'R']) {
-    const hand = render.proj(...drawing.k['hand' + side]), origin = render.proj(front.x, front.y, 0);
-    const x = hand.x - Math.round(origin.x) + 150, y = hand.y - Math.round(origin.y) + 270;
+    const hand = render.proj(...drawing.k['hand' + side]);
+    const x = hand.x - spriteX, y = hand.y - spriteY;
     assert(bandPixels.some(([bx, by]) => Math.hypot(bx - x, by - y) < 7), 'McGrady wrist ' + side);
   }
   assert(detailPixels.get(tmac.col.pinstripes).length > 5, 'Magic blue torso pinstripes');
@@ -256,8 +259,7 @@ for (const [x, y, w, h] of jerseyPixels) for (let row = y; row < y + h; row++) {
 }
 const paintedWidth = bounds => bounds[1] - bounds[0];
 const shoulderPixels = Math.max(...Array.from(jerseyRows.values(), paintedWidth));
-const antBase = render.proj(ant.x, ant.y, 0);
-const waistRow = Math.round(render.proj(...antRender.k.pelvis).y - (Math.round(antBase.y) - 270));
+const waistRow = Math.round(render.proj(...antRender.k.pelvis).y - spriteY);
 const hemPixels = paintedWidth(jerseyRows.get(waistRow));
 assert(hemPixels / shoulderPixels <= 0.65, `Edwards hem ${hemPixels}px / shoulders ${shoulderPixels}px`);
 console.log(`PASS Edwards front-view jersey hem ${hemPixels}px / shoulders ${shoulderPixels}px <= 65%`);
