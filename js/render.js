@@ -161,6 +161,79 @@
   // null = 主场；其他半场的配色和远景画法在 courts.js。
   let SCN = null, SKY, WALL, OUT, LIGHT = 0.2, FLOOR = 0, POLE = ['#2a3a78', '#3d52a0'];
   const toneKey = () => 'courtTone_' + (SCN ? SCN.id : 'arena');
+  // 投影之前在固定的球场坐标内烘焙灯光。每格 6.25 厘米，换场景时更新一次。
+  const lightMap = new Uint8Array(256 * 240);
+  let lightStage = false;
+  const courtLights = {
+    arena:   ['#5283ce','#ffedc7',.049],
+    rooftop: ['#482d68','#ffb264',.084],
+    park:    ['#63edff','#ec6aff',.058],
+    gym:     ['#486399','#fff3c9',.066],
+    street:  ['#273456','#ffdb98',.071],
+    art:     ['#442b70','#ffe3a7',.057],
+    loft:    ['#281934','#ffb04f',.078],
+    bay:     ['#124571','#ffedb4',.065],
+    alpine:  ['#612f9a','#48eed4',.063],
+    lantern: ['#191734','#ff9c36',.084],
+  };
+  function bakeLights(id) {
+    lightStage = !!courtLights[id];
+    if (!lightStage) return;
+    const clamp = a => Math.max(0, Math.min(1, a));
+    const sun = id === 'rooftop', neon = id === 'park';
+    const [cool, warm, strength] = courtLights[id];
+    // 两种色温各四档。提前扩展木地板和油漆区色表，场线永远用原来的明度。
+    for (let band = 1; band <= 8; band++) {
+      const rgb = hexToRgb(band <= 4 ? cool : warm), level = (band-1)%4+1;
+      const amount = level * strength;
+      const tint = v => courtColor(pack(
+        Math.round((v&255)*(1-amount)+rgb[0]*amount),
+        Math.round(((v>>>8)&255)*(1-amount)+rgb[1]*amount),
+        Math.round(((v>>>16)&255)*(1-amount)+rgb[2]*amount)));
+      for (let i = 0; i < 4; i++) {
+        const j = band*4+i;
+        WOOD[j] = WOOD[i].map(tint); WOODI[j] = WOODI[i].map(tint);
+        PAINT[j] = tint(PAINT[i]); PAINT2[j] = tint(PAINT2[i]);
+      }
+    }
+    for (let j = 0; j < 240; j++) for (let i = 0; i < 256; i++) {
+      const x = (i-128)/16, y = (j-8)/16;
+      let intensity;
+      if (sun) {
+        const d = x + (y-9)*.62;
+        intensity = clamp(1.4 - Math.abs(d+1.73)*.28) - .87*clamp((d-1.7)*.5) - .57*clamp(-d-4.8);
+        if (Math.abs(d-1.1)<.12 || Math.abs(d+3.7)<.15) intensity -= .24;
+      } else if (neon) {
+        const lit = x + (y-8)*.21;
+        const halo = clamp(1-(y-9)**2*.02);
+        intensity = halo * (clamp(1-Math.abs(lit-3)*.23) - clamp(1-Math.abs(lit+3)*.24));
+      } else if (id === 'gym') {
+        const u = Math.abs(((x + 18 + y*.52) % 5) - 2.5);
+        intensity = .96*clamp((1.68-u)*3)*clamp((y-2)/5) - .5*clamp(u-1) - .18;
+      } else if (id === 'street') {
+        const d = x-y*.58+4;
+        intensity = .6*clamp((6-d)*.6)-.74*clamp((-d-1.5)*1.5)-.56*clamp((4-y)*.7);
+      } else if (id === 'art') {
+        intensity = .62*clamp((6-x*.8-y*.24)*.42) - .65*clamp((x+y*.46-5)*.93) - .3;
+      } else if (id === 'loft') {
+        const dx = Math.abs(x)-3.2;
+        intensity = 1.56*clamp(1-.046*dx*dx-.017*(y-8.5)**2)-.65;
+      } else if (id === 'bay') {
+        intensity = .63*clamp((7-y*.35-x*.53)*.35) - .8*clamp((-x+4-y*.8)*.55);
+      } else if (id === 'alpine') {
+        intensity = .86*Math.cos(x*.57+y*.28-2.1)*clamp(1-(y-8)**2*.014);
+      } else if (id === 'lantern') {
+        const u = Math.abs(x)-4.7;
+        intensity = 1.46*clamp(1-.11*u*u-.012*(y-9)**2)-.59;
+      } else {
+        const u = Math.abs(x);
+        const lights = clamp(1 - Math.abs(u-3.36)*2.6) + .55*clamp(1-Math.abs(u-4.2)*3);
+        intensity = .72 - .037*x*x - .018*(y-8)**2 + lights*clamp(1-Math.abs(y-9)*.14);
+      }
+      const level = Math.min(4,Math.floor(Math.abs(intensity)*4+.37));
+      lightMap[j*256+i] = level ? (level+(intensity>0 ? 4 : 0))*4 : 0;
+    }
+  }
   function setTheme(th) {
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
     const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
@@ -173,6 +246,7 @@
       PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : courtHex(SCN ? SCN.paint : '#2c62b0', LV[i]);
       PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : courtHex(SCN ? SCN.paint2 : '#2857a0', LV[i]);
     }
+    bakeLights(th ? '' : SCN?.id || 'arena');
     APR[0] = courtHex(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = courtHex(SCN ? SCN.apron[1] : '#1e294c');
     OUT = courtHex(SCN ? SCN.out : '#0a0d12'); WALL = courtHex('#0a0d1c');
     const sky = courtHex(SCN ? SCN.sky : '#070a16');
@@ -261,6 +335,27 @@
       b.fillStyle = '#2a3460'; b.fillRect(x, 6, 50, 12);
       for (let i = 0; i < 4; i++) { b.fillStyle = '#fff6c8'; b.fillRect(x + 4 + i * 12, 9, 8, 6); b.fillStyle = '#ffd866'; b.fillRect(x + 4 + i * 12, 14, 8, 1); }
       for (let yy = 19; yy < 40; yy++) for (let xx = x - 4; xx < x + 54; xx++) if (BAYER[(xx & 3) + (yy & 3) * 4] < (40 - yy) * 0.35) { b.fillStyle = 'rgba(255,240,180,0.10)'; b.fillRect(xx, yy, 1, 1); }
+    }
+    if (!activeTheme && PH.COURTS?.beam) {
+      // 冷色上看台、包厢分层和场边反射。欢呼帧沿用完全相同的灯位。
+      b.fillStyle = 'rgba(11,16,49,.62)'; b.fillRect(0,26,BW,58);
+      b.fillStyle = 'rgba(13,24,53,.32)'; b.fillRect(0,84,BW,58);
+      b.fillStyle = '#0d1129'; b.fillRect(0,76,BW,10);
+      b.fillStyle = '#283774'; b.fillRect(0,77,BW,5);
+      for (let i = 0; i < BW; i += 44) {
+        b.fillStyle = i%88 ? '#7acaff' : '#6a86f2'; b.fillRect(i,79,37,1);
+        b.fillStyle = '#101736'; b.fillRect(i+39,77,4,6);
+      }
+      for (let x = 55; x < BW; x += 110) {
+        PH.COURTS.halo(b, x, 17, 56, 30, 'rgba(80,148,255,.095)');
+        PH.COURTS.beam(b, x, 18, 106, 43, x%220===55 ? 39 : -39, 'rgba(121,180,255,.067)');
+        b.fillStyle = '#f3fcff';
+        for (let k = 0; k < 4; k++) b.fillRect(x-21+k*12,10,8,4);
+      }
+      for (let i = 0; i < 112; i++) {
+        const x = Math.floor(rnd()*BW), y = 32 + Math.floor(rnd()*41);
+        b.fillStyle = i%3 ? '#88b7f6' : '#fdf5cc'; b.fillRect(x,y,1+(i%2),1);
+      }
     }
     // LED 广告牌
     b.fillStyle = '#0a0d1c'; b.fillRect(0, 142, BW, 28);
@@ -485,6 +580,12 @@
           lv = (Math.sqrt(lx + (wy - 9) * (wy - 9)) * LIGHT + BAYER[(sx & 3) + by] / 16 - 0.35) | 0;
           if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
         }
+        const lineLevel = lv;
+        if (lightStage) {
+          const ix = Math.max(0, Math.min(255, (wx*16+128)|0));
+          const iy = Math.max(0, Math.min(239, (wy*16+8)|0));
+          lv += lightMap[(iy<<8)+ix];
+        }
         let line = false;
         if (yEdge || ax > 7.5 - lw) line = true;
         else {
@@ -508,7 +609,7 @@
             }
           }
         }
-        fbuf[row + sx] = line ? LINE[lv] : col;
+        fbuf[row + sx] = line ? LINE[lineLevel] : col;
       }
     }
     fctx.putImageData(fimg, 0, 0);
@@ -2383,6 +2484,20 @@
   function shadow(x, y, z, rad) {
     const p = proj(x, y, 0);
     const k = Math.max(0.35, 1 - z * 0.22);
+    if ((SCN?.id === 'rooftop' || SCN?.id === 'street' || SCN?.id === 'bay') && rad >= .45 && p.d > .5) {
+      // 落日的长影沿球场坐标延伸，起跳时随球员离地淡出。
+      const end = SCN.id === 'rooftop' ? proj(x+.87,y-1.4,0) : proj(x-.65,y-.75,0);
+      const dx = (end.x-p.x)*.5, dy = (end.y-p.y)*.5;
+      const radius = rad*p.s*k*.89, ry2 = (.38*radius)**2 + dy*dy;
+      const half = Math.sqrt(radius*radius + dx*dx*(1-dy*dy/ry2));
+      const cy = p.y+dy, ry = Math.sqrt(ry2);
+      ctx.fillStyle = 'rgba(42,22,65,.27)';
+      for (let row=Math.max(0,Math.ceil(cy-ry)); row<=Math.min(H-1,cy+ry); row++) {
+        const offset = row-cy, cx = p.x+dx+dx*dy*offset/ry2;
+        const width = half*Math.sqrt(Math.max(0,1-offset*offset/ry2));
+        ctx.fillRect(Math.round(cx-width),row,Math.round(2*width),1);
+      }
+    }
     ellipse(ctx, p.x, p.y, rad * p.s * k, rad * p.s * 0.34 * k, 'rgba(10,8,30,0.34)');
   }
 
@@ -2395,35 +2510,59 @@
   }
   PH.rimMotion = rimMotion;
   function drawBackboard(dx, dy, broken) {
-    const pb = proj(0, 15.3, 0), pt = proj(0, 15.3, 3.3);
-    const pw = Math.max(3, Math.round(0.3 * pb.s));
-    ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(pb.x - pw / 2) - 1, Math.round(pt.y) - 1, pw + 2, Math.round(pb.y - pt.y) + 2);
-    ctx.fillStyle = POLE[0]; ctx.fillRect(Math.round(pb.x - pw / 2), Math.round(pt.y), pw, Math.round(pb.y - pt.y));
-    ctx.fillStyle = POLE[1]; ctx.fillRect(Math.round(pb.x - pw / 2), Math.round(pt.y), Math.max(1, pw >> 1), Math.round(pb.y - pt.y));
-    const base = proj(0, 15.3, 0); ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(base.x - pw * 1.6), Math.round(base.y) - 2, Math.round(pw * 3.2), 4);
-    const a = proj(-0.9, BOARD_Y, 3.95), c = proj(0.9, BOARD_Y, 2.9);
-    const x0 = Math.round(a.x), y0 = Math.round(a.y), w = Math.round(c.x - a.x), h = Math.round(c.y - a.y);
-    ctx.fillStyle = POLE[0]; ctx.fillRect(Math.round(pb.x - pw / 2), y0 + (h >> 1), pw, Math.round(pt.y) - y0);
-    ctx.translate(dx, dy);
-    ctx.fillStyle = '#15101f'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 2);
-    ctx.fillStyle = '#dfe9f5'; ctx.fillRect(x0, y0, w, h);
-    ctx.fillStyle = '#b8c8e0'; ctx.fillRect(x0 + 1, y0 + 1, w - 2, h - 2);
-    ctx.fillStyle = '#cfdcee'; for (let i = 0; i < h - 2; i += 2) ctx.fillRect(x0 + 1 + ((i * 3) % (w - 4)), y0 + 1 + i, 3, 1);
+    // 用四个真实角点画玻璃和白框。侧拍时两条竖边的高度不同，背面左右次序也会互换。
+    const pb = proj(0, 15.3, 0), pt = proj(0, 15.3, 3.3), arm = proj(0, BOARD_Y, 3.3);
+    const pw = Math.max(3, Math.round(.27 * pb.s));
+    const segment = (p, q, width, col) => {
+      if (Math.max(p.x,q.x)<-width || Math.min(p.x,q.x)>W+width ||
+          Math.max(p.y,q.y)<-width || Math.min(p.y,q.y)>H+width) return;
+      brush(ctx, p.x, p.y, q.x, q.y, width, col);
+    };
+    if (pt.d > .5) {
+      segment(pb,pt,pw+2,'#15101f'); segment(pb,pt,pw,POLE[0]);
+      segment(pb,pt,Math.max(1,pw>>2),POLE[1]);
+      ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(pb.x-pw*1.6),Math.round(pb.y)-2,Math.round(pw*3.2),4);
+      segment(pt,arm,Math.max(2,pw*.52),'#15101f');
+      segment(pt,arm,Math.max(1,pw*.32),POLE[1]);
+    }
+    if (arm.d <= .5) return;
+    const corners = (r,top,bottom) => [proj(-r,BOARD_Y,top), proj(r,BOARD_Y,top),
+      proj(r,BOARD_Y,bottom), proj(-r,BOARD_Y,bottom)];
+    const frame = (points,width,ink) => {
+      for (let j=0;j<4;j++) segment(points[j],points[(j+1)%4],width,ink);
+    };
+    const glass = corners(.9,3.95,2.9);
+    const xs = glass.map(v => v.x), ys = glass.map(v => v.y);
+    const x0 = Math.round(Math.min(...xs)), y0 = Math.round(Math.min(...ys));
+    const w = Math.round(Math.max(...xs))-x0, h = Math.round(Math.max(...ys))-y0;
+    if (x0>W+8 || y0>H+8 || x0+w<-8 || y0+h<-8) return;
+    ctx.translate(dx,dy);
+    // 逐行填色，避免缩放后产生软边。玻璃的底色保留一部分场景光。
+    ctx.fillStyle = SCN?.id === 'rooftop' ? 'rgba(178,150,183,.86)' : 'rgba(111,143,185,.84)';
+    for (let y=Math.max(0,y0); y<Math.min(H,y0+h); y++) {
+      let left=W, right=0;
+      for (let j=0;j<4;j++) {
+        const a=glass[j], b=glass[(j+1)%4], row=y+.5;
+        if ((a.y>row)===(b.y>row)) continue;
+        const x=Math.round(a.x+(b.x-a.x)*(row-a.y)/(b.y-a.y));
+        left=Math.min(left,x); right=Math.max(right,x);
+      }
+      if (right>left) ctx.fillRect(left,y,right-left,1);
+    }
+    frame(glass,3,'#182442'); frame(glass,1,'#d8e9ff');
     if (broken) { ctx.fillStyle = '#15101f'; const cx = x0 + (w >> 1), cy = y0 + (h >> 1); for (let k = 0; k < 9; k++) { const an = k * 0.7 + 0.3, L = (k % 3 + 2) * Math.max(w, h) / 7; for (let t = 0; t < L; t += 1) ctx.fillRect(Math.round(cx + Math.cos(an) * t + Math.sin(t * 0.9 + k) * 1.2), Math.round(cy + Math.sin(an) * t * 0.6), 1, 1); } ctx.fillStyle = '#5a6a90'; ctx.fillRect(cx - 2, cy - 1, 5, 3); }
-    const i1 = proj(-0.3, BOARD_Y, 3.5), i2 = proj(0.3, BOARD_Y, 3.05);
-    const ix = Math.round(i1.x), iy = Math.round(i1.y), iw = Math.round(i2.x - i1.x), ih = Math.round(i2.y - i1.y);
-    ctx.fillStyle = '#f6efe0'; ctx.fillRect(ix, iy, iw, 1); ctx.fillRect(ix, iy + ih, iw + 1, 1); ctx.fillRect(ix, iy, 1, ih); ctx.fillRect(ix + iw, iy, 1, ih);
-    ctx.translate(-dx, -dy);
+    if (w>4) frame(corners(.3,3.5,3.05),1,'#fff4e4');
+    ctx.translate(-dx,-dy);
   }
   function drawRim(net, rw, motion) {
     // 篮筐被磕到时上下抖一下
     const wz = (rw ? Math.sin(rw * 38) * rw * 0.035 : 0) - motion.spring;
-    const z = HOOP.z + wz, c = proj(HOOP.x, HOOP.y, z), f = proj(HOOP.x, HOOP.y - 0.23, z), bk = proj(HOOP.x, HOOP.y + 0.23, z);
-    const rx = 0.23 * c.s, ry = Math.max(1.5, (f.y - bk.y) / 2);
+    const z = HOOP.z + wz, c = proj(HOOP.x, HOOP.y, z), bk = proj(HOOP.x, HOOP.y + 0.23, z);
+    const rx = .23 * c.s, ry = Math.max(1.5, rx * Math.min(1, Math.abs(cam.z-z) / c.d));
     const bb = proj(0, BOARD_Y, HOOP.z);
-    ctx.fillStyle = '#c23a1e'; ctx.fillRect(Math.round(c.x) - 1, Math.round(bb.y), 2, Math.max(1, Math.round(bk.y - bb.y)));
+    brush(ctx,bb.x,bb.y,bk.x,bk.y,Math.max(2,.025*c.s),'#c23a1e');
     // 篮网
-    const stretch = 1 + net * 0.45 + motion.net, nh = 0.42 * c.s * stretch, n = 6;
+    const stretch = 1 + net * 0.45 + motion.net, nh = Math.max(2,proj(HOOP.x,HOOP.y,z-.42*stretch).y-c.y), n = 6;
     ctx.fillStyle = '#f6efe0';
     for (let i = 0; i <= n; i++) {
       const u = i / n - 0.5, xt = c.x + u * 2 * rx, xb = c.x + u * 2 * rx * (0.55 - net * 0.15) + Math.sin(net * 9) * net * 2;
@@ -3211,7 +3350,7 @@
     courtShake(ctx, F, G.time, proj);
     const first = drawFloor();
     // 回放可转满一圈，侧拍经过 90° / 270° 时不能让看台因 tan 的奇点跳到另一端。
-    const pan = RP?.rc ? cam.sa : Math.tan(cam.yaw);
+    const pan = (RP?.rc || G.mode === 'cinema') ? cam.sa : Math.tan(cam.yaw);
     const bx = Math.round(Math.max(W - BW, Math.min(0, W / 2 - BW / 2 - cam.x * 14 - cam.F * pan * 0.6)));
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
     drawCrowdFx(G, bx, first - 170);

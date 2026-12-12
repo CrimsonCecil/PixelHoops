@@ -4,7 +4,9 @@
 //  - GET /api/turn -> short-lived coturn credentials
 //  - optional static hosting of the front-end (STATIC_DIR), so the whole site can leave Cloudflare later
 import http from 'node:http';
+import { createReadStream } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
+import { pipeline } from 'node:stream/promises';
 import { join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/src/index.js';
@@ -28,6 +30,7 @@ export const config = {
 };
 
 const MIME = {
+  '.mp4': 'video/mp4',
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8',
@@ -85,18 +88,34 @@ async function serveStatic(req, res, pathname) {
   if (req.headers['if-modified-since'] && Date.parse(req.headers['if-modified-since']) >= Math.floor(st.mtimeMs / 1000) * 1000) {
     res.writeHead(304, headers).end(); return true;
   }
-  // 入场只取录音包里的短句：只对语音 MP3 支持单一字节区间，其它静态资源照常返回。
-  if (relPath.startsWith('vo/') && headers['Content-Type'] === 'audio/mpeg') {
+  // 片头按需流送（浏览器常用开放区间），语音包仍只读取指定短句。
+  const video = headers['Content-Type'] === 'video/mp4';
+  if (video || (relPath.startsWith('vo/') && headers['Content-Type'] === 'audio/mpeg')) {
     headers['Accept-Ranges'] = 'bytes';
-    const range = /^bytes=(\d+)-(\d+)$/.exec(req.headers.range || '');
+    const range = (video ? /^bytes=(\d+)-(\d*)$/ : /^bytes=(\d+)-(\d+)$/).exec(req.headers.range || '');
+    let start = 0, end = st.size - 1, status = 200;
     if (range && (!req.headers['if-range'] || req.headers['if-range'] === lm)) {
-      const from = Number(range[1]), requested = Number(range[2]), to = Math.min(requested, st.size - 1);
-      if (!Number.isSafeInteger(from) || !Number.isSafeInteger(requested) || from > to) {
+      start = Number(range[1]);
+      const requested = range[2] ? Number(range[2]) : end;
+      end = Math.min(requested, end);
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(requested) || start > end) {
         res.writeHead(416, { ...headers, 'Content-Range': 'bytes */' + st.size, 'Content-Length': 0 }).end();
         return true;
       }
-      const len = to - from + 1, part = req.method === 'HEAD' ? undefined : await readVoiceRange(file, from, len);
-      res.writeHead(206, { ...headers, 'Content-Range': 'bytes ' + from + '-' + to + '/' + st.size, 'Content-Length': len }).end(part);
+      status = 206;
+      headers['Content-Range'] = `bytes ${start}-${end}/${st.size}`;
+    }
+    if (video) {
+      res.writeHead(status, { ...headers, 'Content-Length': end - start + 1 });
+      if (req.method === 'HEAD' || !st.size) res.end();
+      else await pipeline(createReadStream(file, { start, end }), res).catch(err => {
+        if (err.code !== 'ERR_STREAM_PREMATURE_CLOSE') throw err;
+      });
+      return true;
+    }
+    if (status === 206) {
+      const len = end - start + 1, part = req.method === 'HEAD' ? undefined : await readVoiceRange(file, start, len);
+      res.writeHead(status, { ...headers, 'Content-Length': len }).end(part);
       return true;
     }
   }
