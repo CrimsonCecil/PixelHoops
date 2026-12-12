@@ -26,8 +26,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const waitPlay = async () => {
       await opening.waitFor();
       await page.waitForFunction(() => document.querySelector('#opening video').currentTime > 0.12);
-      const [width, duration, muted] = await video.evaluate(v => [v.videoWidth, v.duration, v.muted]);
-      assert(width >= 480 && duration > 10 && duration < 16 && muted);
+      const [width, height, duration, muted] = await video.evaluate(v => [v.videoWidth, v.videoHeight, v.duration, v.muted]);
+      assert.equal(width, 960);
+      assert.equal(height, 540);
+      assert(Math.abs(duration - 60) < 0.1 && muted);
     };
     const done = async () => {
       await opening.waitFor({ state: 'hidden' });
@@ -43,6 +45,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(files, count, '同一标签页不重复加载');
     await page.locator('#front-solo').click();
     await visit('?opening=1'); await waitPlay();
+    // 跨过旧版片尾，逐段确认转场后仍能解码、推进并更新进度。
+    for (const t of [14, 27, 42, 51, 57]) {
+      await video.evaluate((v, t) => { v.currentTime = t; }, t);
+      await page.waitForFunction(t => {
+        const dialog = document.querySelector('#opening'), v = dialog.querySelector('video');
+        const played = Number(dialog.style.getPropertyValue('--played'));
+        return dialog.open && !v.seeking && !v.paused && v.readyState >= 2 && v.currentTime > t + 0.1 && played >= t / v.duration;
+      }, t);
+    }
     await video.evaluate(v => { v.currentTime = v.duration - 0.4; });
     await done();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -70,6 +81,6 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await visit('?opening=1'); await opening.waitFor(); await done();
     await page.locator('#front-solo').click();
     assert.deepEqual(errors, []);
-    console.log('PASS 片头解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
+    console.log('PASS 60 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
   } finally { await browser?.close(); await server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
