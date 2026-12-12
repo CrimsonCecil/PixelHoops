@@ -197,6 +197,9 @@
   PH.TUNE?.on((keys) => { if (!keys || keys.includes(toneKey())) setTheme(activeTheme); });
 
   function bufs() {
+    // 竖屏的逻辑高度可达 360。上下各留 4px 给外描边，常规宽屏沿用原尺寸。
+    SZ = Math.max(300, H + 8);
+    if (spr && spr.height !== SZ) spr.width = spr.height = sil.width = sil.height = SZ;
     cv.width = W; cv.height = H; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     fcv = document.createElement('canvas'); fcv.width = W; fcv.height = H;
     fctx = fcv.getContext('2d');
@@ -514,14 +517,14 @@
   }
 
   // ---------- 像素图元 ----------
-  function brush(c, x0, y0, x1, y1, w, dark, light, top = -Infinity, rounded = false, endWidth) {
+  function brush(c, x0, y0, x1, y1, w, dark, light, top = -Infinity, rounded = false, endWidth, accent) {
     w = Math.max(1, Math.round(w));
     endWidth = endWidth == null ? w : Math.max(1, Math.round(endWidth));
     const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))), h = w / 2;
-    const paint = (col, size) => {
+    const paint = (col, size, startAt = 0, stopAt = n) => {
       c.fillStyle = col;
       const corner = rounded ? Math.floor(size * 0.17) : 0;
-      for (let i = 0; i <= n; i++) {
+      for (let i = startAt; i <= stopAt; i++) {
         const t = i / n, taper = endWidth === w ? 0 : Math.round((endWidth - w) * t), width = Math.max(1, size + taper);
         const x = Math.round(x0 + dx * t - h - taper / 2), y = Math.round(y0 + dy * t - h), start = Math.max(y, top);
         if (start < y + size) {
@@ -533,6 +536,12 @@
     };
     paint(dark, w);
     if (light) paint(light, w >= 3 ? w - 1 : w);
+    // 复用原线段的整数采样，护具只换颜色，不加宽手臂或改变触球遮挡。
+    if (accent && n > 2 && w >= 3) {
+      const lo = Math.round(n * accent[0]), hi = Math.round(n * accent[1]);
+      paint(accent[2], w, lo, hi);
+      paint(accent[3], w-1, lo, hi);
+    }
   }
   function ellipse(c, cx, cy, rx, ry, col) {
     c.fillStyle = col; cx = Math.round(cx); cy = Math.round(cy);
@@ -1757,7 +1766,8 @@
     return Math.max(distance3(k['hand' + side], ball), distance3(rig(pl)['hand' + side], ball));
   };
 
-  const SZ = 300, OX = 150, OY = 270;
+  let SZ = 300;
+  const OX = 150, OY = 270;
   const PINSTRIPES = [0.23, 0.5, 0.77];
   const FACES = { square: { w: 1, h: 1.05, r: 0.1, rb: 0.12, chin: 0 }, round: { w: 1.04, h: 1.02, r: 0.42, rb: 0.42, chin: 0 }, oval: { w: 0.9, h: 1.14, r: 0.34, rb: 0.38, chin: 0.12 },
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
@@ -1776,7 +1786,7 @@
     const px = (x, y, w, h, col) => {
       c.fillStyle = col; c.fillRect(left + Math.round(x), top + Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
-    const bound=PH.boundInk?.of(C), mark=bound&&PH.boundInk.details(C);
+    const bound = PH.boundInk?.profile(C), selected = PH.boundInk?.of(C), mark = selected && PH.boundInk.details(C);
     const dark = C.skin[0], skin = C.skin[1], hr = mark?.hair||C.hair, st = C.style, bh = shade(hr, 1.85);
     const crown = Math.max(1, Math.round(h * 0.15));
     const earY = h * 0.49, earW = Math.max(1, w * 0.09);
@@ -1845,10 +1855,11 @@
     if (st === 'bald') {if(!bound)px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));}
     else {
       const frontInk = bound ? clampR((-back - .45) / .35, 0, 1) : 0;
-      const hairline = (HAIRLINE[st] || 0.3) + (frontInk ? frontInk*(bound[19]??bound[9]) : 0);
+      const cut = bound && st === 'buzz' ? .19 : HAIRLINE[st] || .3;
+      const hairline = cut + (frontInk ? frontInk * clampR(bound[19] ?? bound[9], -.035, .045) : 0);
       const close = st === 'buzz' || st === 'receding';
       const nape = HAIR_NAPE[st] || 0.74, taper = NAPE_TAPER[st];
-      const hairColor = close && !C.dyed ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
+      const hairColor = close && !C.dyed && !bound ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
       const fadeColor = close && !C.dyed ? shade(skin, 0.71) : shade(hr, st === 'fade' ? 2.23 : 1.63);
       const braidStart = Math.max(1, Math.round(w / 6)), braidStep = Math.max(2, Math.round(w / 4));
       const rear = Math.max(0, back * 2.25);
@@ -1866,7 +1877,11 @@
         const dyed=mark?.dyed,bandInk=dyed&&dyed[Math.min(dyed.length-1,Math.floor(u*dyed.length))];
         px(i, 0, 1, fadeStart, bandInk||(braid ? bh : hairColor));
         if (fadeStart < depth) px(i, fadeStart, 1, depth - fadeStart, fadeColor);
-        if (!bound && (away || (profile && towardNape > 0.6)) && !close && !braid && depth >= 5) {
+        if (st === 'buzz' && bound && !away && !bandInk && !C.dyed && h >= 14 && towardNape < .18) {
+          const temple = Math.abs(u - .5);
+          if (temple > .34) px(i, depth, 1, h * (temple > .43 ? .115 : .045), fadeColor);
+        }
+        if (!selected && (away || (profile && towardNape > 0.6)) && !close && !braid && depth >= 5) {
           if ((st === 'afro' || st === 'curly' || st === 'curlfade' || st === 'locks' || st === 'wispy') && i % 3 !== 2) {
             const y = 1 + (i * 5 + Math.floor(i / 3)) % Math.max(1, fadeStart - 2);
             if (y < fadeStart) px(i, y, 1, 1, i % 3 ? bh : shade(hr, 1.4));
@@ -2069,7 +2084,9 @@
   function drawPlayer(pl, opts) {
     const k = visualRig(pl), J = {};
     const base = proj(pl.x, pl.y, 0);
-    const ox = Math.round(base.x) - OX, oy = Math.round(base.y) - OY;
+    // 近距离仰拍时地面投影可能远低于屏幕。避免离屏画布的上边裁掉仍在画内的头和手。
+    const baseY = Math.round(base.y);
+    const ox = Math.round(base.x) - OX, oy = Math.min(baseY - OY, -4);
     for (const n in k) { const p = proj(k[n][0], k[n][1], k[n][2]); J[n] = { x: p.x - ox, y: p.y - oy, d: p.d, s: p.s }; }
     const s = base.s, C = pl.col;
     sctx.clearRect(0, 0, SZ, SZ);
@@ -2080,6 +2097,7 @@
     const lw = B ? B.limb : (0.5 + 0.5 * fb) * 1.12, tw = B ? B.chest : (0.2 + 0.8 * fb) * 1.06;
     const armWidth = B ? B.armThickness : lw;
     const headSize = 0.38 * s * (B ? B.headScale : 0.92 + 0.08 * Math.min(1.4, tw));
+    const orlando = C.inkKey === 'tmac' && PH.boundInk?.slot('tmac') === 'B';
     const shoulderTop = Math.ceil(J.head.y + 0.25 * headHeight(C.face, headSize));
     for (const side of ['L', 'R']) {
       const hip = J['hip' + side], knee = J['knee' + side], hem = 'hem' + side;
@@ -2089,8 +2107,15 @@
       if (C.kitPipe) segs[segs.length - 1].stripe = side;
       if (B) seg(hem, 'knee' + side, 0.135 * lw, C.skin);
       seg('knee' + side, 'foot' + side, (B ? 0.12 : 0.11) * lw, C.skin);
+      if (orlando) segs[segs.length-1].accent = [.40, .72, C.shorts[0], C.shorts[1]];
     }
     seg('footL', 'toeL', 0.12, C.shoe, -0.01); seg('footR', 'toeR', 0.12, C.shoe, -0.01);
+    if (orlando) {
+      for (const g of segs.slice(-2)) {
+        g.c = ['#183450', '#e8eff3'];
+        if (Math.abs(g.b.x-g.a.x) > g.w) g.accent = [.08, .21, C.shorts[0], C.shorts[1]];
+      }
+    }
     seg('hipL', 'hipR', (B ? 0.23 * (B.shortsScale || 1) : 0.2) * lw, C.shorts);
     if (B) {
       const P = J.pelvis, Q = J.chest;
@@ -2113,6 +2138,7 @@
         segs[segs.length - 1].tattoos = true;
       }
       seg('el' + side, 'hand' + side, (B ? 0.106 : 0.095) * armWidth, sleeve);
+      if (orlando && side === 'L') segs[segs.length-1].accent = [0, .29, C.shorts[0], C.shorts[1]];
       if (C.wristband) segs[segs.length - 1].wristband = true;
       if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * lw, C.skin);
     }
@@ -2171,7 +2197,7 @@
       } else if (g.hidden) {
         continue;
       } else {
-        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth);
+        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth, g.accent);
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
           const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
           brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
@@ -2218,7 +2244,7 @@
       }
       const c = image.getContext('2d'); c.clearRect(0, 0, image.width, image.height);
       c.drawImage(spr, x, y, w, h, 0, 0, w, h);
-      return Object.assign(snapshot, { image, dx: x - OX, dy: y - OY, s, w, h });
+      return Object.assign(snapshot, { image, dx: x - OX, dy: y + oy - baseY, s, w, h });
     });
     if (trail.length) ctx.save();
     for (const g of trail) {

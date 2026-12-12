@@ -119,7 +119,6 @@ if __name__=='__main__':
     if v not in table.get(k,{}):raise ValueError('Missing selected file for '+k)
     n=chosen[k]
     if isinstance(n,dict) and n.get('sha256') and n['sha256']!=records[k+'-'+v]['source']:raise ValueError('Selection hash mismatch: '+k)
- def save(name,variants):
-    p=outdir/name;t=p.with_suffix('.pending');content={'defaults':sel,'variants':variants};t.write_text('// Pixel Hoops - generated bound appearance profiles.\nwindow.PH=window.PH||{};window.PH.boundRoster='+json.dumps(content,separators=(',',':'),sort_keys=True)+';\n','utf8');os.replace(t,p)
- save('bound-roster.js',table);save('bound-defaults.js',{k:{v:table[k][v]} for k,v in sel.items()})
+ from fit_roster import export
+ export(outdir, table, sel)
  print(len(records),'profiles;',len(sel),'explicit defaults')
