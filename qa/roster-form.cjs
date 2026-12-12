@@ -1,0 +1,62 @@
+// Check what the engine actually loads, including two-way players at the end of each bench.
+const assert = require('node:assert/strict');
+const P = require('./replay-record.cjs').load();
+const { ARCH, ROSTER } = P.game;
+const { columns, date, fields, ...source } = require('./form/season.json');
+const teams = new Map(), espn = new Set(), numbers = new Set();
+const legends = ROSTER.filter(k => ARCH[k].team === 'LEG');
+assert.equal(legends.length, 28);
+assert.equal(legends.filter(k => ARCH[k].skill).length, 14);
+assert(legends.every(k => !ARCH[k].recent));
+assert.equal(new Set(ROSTER).size, 557);
+assert.equal(ROSTER.length, 557);
+assert.equal(Object.keys(source).length, 529);
+assert.equal(P.R5.F[0], 'pac');
+let newCards = 0, changed = 0;
+for (const [k, row] of Object.entries(source)) {
+  const p = Object.fromEntries(columns.map((key, i) => [key, row[i]]));
+  const a = ARCH[k];
+  assert(ROSTER.includes(k) && a && a.team === p.team && a.num === p.num, k);
+  assert(!espn.has(p.espn), k);
+  espn.add(p.espn);
+  if (!teams.has(a.team)) teams.set(a.team, []);
+  teams.get(a.team).push(k);
+  if (a.num != null) {
+    const pair = a.team + '/' + a.num;
+    assert(!numbers.has(pair), pair);
+    numbers.add(pair);
+  }
+  if (p.newCard) {
+    newCards++;
+    assert.equal(a.full, p.newCard);
+    assert.deepEqual(Array.from(P.measurements[k]).slice(0,2), [p.inches, p.pounds]);
+  }
+  assert(a.ovr >= 72 && a.ovr <= 97, k);
+  for (const f of 'three mid close lay dunk spd acc hnd str def lat dcon intD stl blk dreb oreb sta vert ft'.split(' ')) {
+    assert(a[f] >= 0 && a[f] <= 1, k + ' ' + f);
+  }
+  assert.equal(P.R5.P[k].length, P.R5.F.length, k);
+  assert.equal(P.R2K.FT[k].length, 2, k);
+  assert([...P.R5.P[k], ...P.R2K.FT[k]].every(x => Number.isInteger(x) && x > 0 && x <= 99), k);
+  if (!a.recent || !Object.keys(a.recent.changes).length) continue;
+  changed++;
+  assert(a.recent.games >= 3 && a.recent.minutes >= 48, k);
+  for (const [f, d] of Object.entries(a.recent.changes)) {
+    assert(['three','close','stl','blk','dreb','oreb','pac'].includes(f), f);
+    assert(Number.isInteger(d) && d !== 0 && Math.abs(d) <= 2, k);
+  }
+}
+assert.equal(newCards, 193);
+assert.equal(teams.size, 30);
+const codes = [...teams.keys()];
+for (let i = 0; i < codes.length; i += 2) {
+  P.T5.start({home:codes[i], away:codes[i+1], human:-1});
+  for (const team of P.T5.T.tm) {
+    const roster = teams.get(team.ab);
+    assert(roster.length >= 14 && roster.length <= 20);
+    assert.equal(team.on.length, 5);
+    assert.equal(new Set(team.on.map(p => p.arch.key)).size, 5);
+    assert.deepEqual(Array.from(team.ros, r => r.key).sort(), roster.slice().sort(), team.ab);
+  }
+}
+console.log('PASS', date, teams.size, 'teams,', espn.size, 'players,', newCards, 'added,', changed, 'with recent changes');

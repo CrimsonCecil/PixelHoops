@@ -110,6 +110,17 @@
       <div class="pd-badge-text"><strong>${esc(b.name)}</strong><span class="pd-sr"> · ${esc(TIER[b.tier])}</span>${b.five ? '<i class="pd-mode">5V5</i>' : ''}${compact ? '' : `<p>${esc(b.desc)}</p>`}</div>
     </div>`;
   }
+  const recentLabels = { three:'三分', close:'近投', oreb:'前场板', dreb:'后场板', stl:'抢断', blk:'盖帽', pac:'传球准度 · 5V5' };
+  function recentLine(a) {
+    if (!PH.RX?.recent || a.team === 'LEG') return '';
+    const { games = 0, minutes = 0, changes = {} } = a.recent || {};
+    const period = PH.RX.recent.end.slice(5).replace('-', '/');
+    const delta = Object.entries(changes).map(([key, value]) =>
+      `<span>${recentLabels[key]} <b class="pd-trend-${value > 0 ? 'up' : 'down'}">${value > 0 ? '+' : ''}${value}</b></span>`).join('');
+    const summary = games ? `${games} 场 · ${minutes} 分钟` : '暂无出场记录';
+    const unchanged = games < 3 || minutes < 48 ? '样本不足，保留基础值' : '维持基础值';
+    return `<div class="pd-form"><div><strong>近 14 天</strong> 截至 ${esc(period)} · ${summary}</div><div>${delta || unchanged}</div></div>`;
+  }
   function overview() {
     const { a, groups, badges, heat, bestZones } = model;
     const top = groups.map(g => g[3].filter(r => KEY_RATINGS.has(r[0])).sort((x, y) => y[2] - x[2])[0]).filter(Boolean).sort((x, y) => y[2] - x[2]).slice(0, 3);
@@ -119,6 +130,7 @@
       <article class="pd-playstyle">
         <div class="pd-overline"><span></span> 球员打法</div><h3>${esc(a.desc || pt.name)}</h3>
         <div class="pd-role"><canvas width="${PH.PT.SIZE}" height="${PH.PT.SIZE}" id="pd-role-icon" aria-hidden="true"></canvas><div><b>${esc(pt.name)}</b><p>${esc(pt.desc)}</p></div></div>
+        ${recentLine(a)}
       </article>
       <section class="pd-block pd-standouts">
         <div class="pd-section-head"><h3>招牌能力</h3>${jump('attributes', '查看属性')}</div>
@@ -152,6 +164,7 @@
       }).join('')}</div>
       <div class="pd-section-head pd-attr-head"><h3>${name}明细</h3><span>${rows.length} 项</span></div>
       <div class="pd-stats">${rows.map(([key, n, v, five]) => `<div class="pd-stat pd-grade-${grade(v)}" ${hints.get(key) ? `title="${esc(hints.get(key))}"` : ''}><span>${esc(n)}${five ? '<i class="pd-mode">5V5</i>' : ''}</span><b>${v}</b><i style="--value:${v}%" aria-hidden="true"></i></div>`).join('')}</div>
+      ${recentLine(model.a)}
       <p class="pd-note">基础属性计入分组均值。标注 5V5 的数值仅在该模式使用。</p>`;
   }
   function badges() {

@@ -1192,10 +1192,10 @@
     const w = PH.AirPass.timing(p);
     if (w) {
       // 摇杆、图标、战术与电脑都在按下时锁接球人和盲侧风险；到手臂送出才判线路、切人和记账。
-      const pocket = A5.legendPocket(p, m), dx = m.x - p.x, dy = m.y - p.y;
+      const pocket = A5.legendPass(p, m, kind), dx = m.x - p.x, dy = m.y - p.y;
       const cmd = { kind, w, pocket, icon, play: !!T.plPassing,
         blind: (dx * Math.cos(p.face) + dy * Math.sin(p.face)) / (hyp(dx, dy) || 1) < -0.2,
-        badges: PH.B5?.passState(p, m, pocket ? 'bounce' : kind, true) };
+        badges: PH.B5?.passState(p, m, pocket?.roll ? 'bounce' : kind, true) };
       PH.AirPass.begin(p, m, p.action).pass5 = cmd;
       return true;
     }
@@ -1204,8 +1204,8 @@
   }
   function launchPass(p, m, kind, icon, cmd) {
     if (T.teamAsk && (T.teamAsk.from !== m.id || T.teamAsk.to !== p.id)) T.teamAsk = null;
-    const pocket = cmd ? cmd.pocket : A5.legendPocket(p, m), LK = PH.game.K, jp = cmd?.w || 0;
-    if (pocket) kind = 'bounce';
+    const pocket = cmd ? cmd.pocket : A5.legendPass(p, m, kind), jp = cmd?.w || 0;
+    if (pocket?.roll) kind = 'bounce';
     const b = G.ball, K = PASS[kind] || PASS.chest, ua = U(p, 'pac');
     // V4.2 传球能力差异化：高难度传球（击地 / 过顶长传 / 高吊 / 空中接力 / 背后 No-look / 跳传）按传球准确 pac + 控球 hnd 判失手
     const d00 = dist(p, m), uh = clamp(((p.r.hnd || 0.75) - 0.75) / 0.4, -0.5, 0.5);
@@ -1219,7 +1219,7 @@
     const lead = lerp(TV.t5_pass_leadLow + rr(-TV.t5_pass_leadRnd, TV.t5_pass_leadRnd), 1, skill);
     let tx = m.x + (m.vx || 0) * (Tt + windup) * lead, ty = m.y + (m.vy || 0) * (Tt + windup) * lead;
     // V4.2 落点误差：传球准确越低越偏（失手的高难度传球再偏 0.9~1.8 米）；接球人在跑动时多半偏到身后，偏得多的有时偏到脚下
-    const er = (TV.t5_pass_er * Math.max(0, TV.t5_pass_er0 - ua) * (0.5 + d0 / 14) * (kind === 'skip' || kind === 'lob' || kind === 'alley' ? 1.4 : 1) * Math.sqrt(rnd()) + (kf ? rr(0.9, 1.8) : 0)) * (pocket ? LK.lgNashError : 1);
+    const er = (TV.t5_pass_er * Math.max(0, TV.t5_pass_er0 - ua) * (0.5 + d0 / 14) * (kind === 'skip' || kind === 'lob' || kind === 'alley' ? 1.4 : 1) * Math.sqrt(rnd()) + (kf ? rr(0.9, 1.8) : 0)) * (pocket?.error ?? 1);
     let ea = rnd() * 6.2832; if ((m.speed || 0) > 1.2 && rnd() < TV.t5_pass_bh) ea = Math.atan2(-(m.vy || 0), -(m.vx || 0)) + rr(-0.7, 0.7);
     if (jp) {
       // 跳传准度：传球准确 pac、视野 vis；离防守人越近、出手越晚越偏
@@ -1228,7 +1228,7 @@
       tx += Math.cos(ja) * je; ty += Math.sin(ja) * je;
     }
     tx += Math.cos(ea) * er; ty += Math.sin(ea) * er;
-    if (pocket) { tx += (m.vx || 0) * LK.lgNashLead; ty += (m.vy || 0) * LK.lgNashLead; }
+    if (pocket?.roll) { tx += (m.vx || 0) * pocket.lead; ty += (m.vy || 0) * pocket.lead; }
     if (kind === 'alley' || kind === 'lob') { const hl = dHoop(m); if (hl < 5.5) { tx = lerp(tx, 0, 0.35); ty = lerp(ty, HY - 0.6, 0.35); } }
     tx = clamp(tx, -7.4, 7.4); ty = clamp(ty, -13.8, 13.8);
     b.state = 'pass'; b.holder = -1; p.hasBall = false; b.lastTouch = p.id; b.wasShot = false; b.shot = null; b.trail = null;
