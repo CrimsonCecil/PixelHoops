@@ -3308,14 +3308,16 @@
   $('btn-ai').addEventListener('click', (e) => { e.stopPropagation(); aiSet(!aiOn); e.currentTarget.blur(); });
   window.addEventListener('keydown', (e) => { if (aiOn && !e.repeat && e.code !== 'Escape' && !isTextInput(e.target)) aiSet(false); });
   $('touch').addEventListener('touchstart', () => { if (aiOn) aiSet(false); });
-  let bgTimer = null;
+  let bgTimer = null, bgWorker = null;
   function syncBackgroundMatch() {
     clearInterval(bgTimer); bgTimer = null;
+    if (bgWorker) { bgWorker.terminate(); bgWorker = null; }
     if (room.role !== 'host' || !room.active) return;
     last = performance.now(); acc = 0;
     if (!document.hidden) return;
     let then = performance.now(), carry = 0;
-    bgTimer = setInterval(() => {
+    const stepBg = () => {
+      if (!document.hidden || !room.active || room.role !== 'host') return;
       const now = performance.now();
       if (!manual) {
         carry += Math.min(0.25, (now - then) / 1000);
@@ -3323,7 +3325,22 @@
         flushRoomState();
       }
       then = now;
-    }, 33);
+    };
+    if (typeof Worker === 'function' && typeof Blob === 'function' && typeof URL?.createObjectURL === 'function') {
+      try {
+        const blob = new Blob(['setInterval(() => postMessage(0), 16);'], { type: 'application/javascript' });
+        const url = URL.createObjectURL(blob);
+        try { bgWorker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+        bgWorker.onerror = () => {
+          if (!bgWorker) return;
+          bgWorker.terminate(); bgWorker = null;
+          bgTimer = setInterval(stepBg, 33);
+        };
+        bgWorker.onmessage = stepBg;
+        return;
+      } catch { /* Fall back to setInterval when Worker creation is unavailable. */ }
+    }
+    bgTimer = setInterval(stepBg, 33);
   }
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function frame(ts) {
@@ -3334,7 +3351,7 @@
     sysKeys();
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
-    if (!manual && (!paused || room.active) && bgTimer == null) {
+    if (!manual && (!paused || room.active) && bgTimer == null && !bgWorker) {
       acc += d * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
       while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
       if (n === 5) acc = 0;
@@ -3380,7 +3397,7 @@
     netstatAt = now;
     const fpsText = Math.round(fps) + ' FPS';
     const p = room.ping;
-    const via = room.hostPath ? ' P2P·局域网' : room.direct ? (room.transport === 'p2p' ? ' P2P·强制直连' : room.transport ? ' 直连中…' : '')
+    const via = room.transport === 'local' ? ' 本地' : room.hostPath ? ' P2P·局域网' : room.direct ? (room.transport === 'p2p' ? ' P2P·强制直连' : room.transport ? ' 直连中…' : '')
       : room.transport === 'p2p' ? (room.route === 'turn' ? ' P2P/TURN' + netRelayProto(room.relayProto) : ' P2P') : room.transport === 'relay' ? ' 中继' : '';
     const ice = room.transport === 'p2p' && Number.isFinite(room.iceRtt) ? ' · ICE ' + room.iceRtt + 'ms' : '';
     const pingText = (p != null ? 'PING ' + p + 'ms' : 'PING --') + via + ice;

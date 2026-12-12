@@ -49,7 +49,7 @@
   const events = new Set(('rtc-config ice-config ice-config-http ice-end-rejected ws-open ws-ready ws-close join-sent joined reject negotiating offer-sent offer-received answer-sent answer-received ' +
     'ice-state ice-error gather-state candidate-rejected candidate-overflow channel-open channel-close route direct-failed timeout ' +
     'peer-left failure match-start match-over tab-hidden tab-visible menu-open menu-close').split(' '));
-  const values = new Set(('in-flight backoff timeout turn-available stun-only cached unavailable relay p2p direct turn lan ctrl state input new checking connected completed disconnected failed closed gathering complete ' +
+  const values = new Set(('in-flight backoff timeout turn-available stun-only cached unavailable relay local p2p direct turn lan ctrl state input new checking connected completed disconnected failed closed gathering complete ' +
     'ice data browser signal lost version full signal-wait join-wait direct-wait control-wait setup socket no-room reconnect ' +
     'InvalidStateError OperationError TypeError other').split(' '));
   function event(type, peer = 0, detail = null) {
@@ -64,7 +64,7 @@
   function peerSnapshot(link) {
     // 调用方只传本地连接概况。逐项取值，不复制候选对象、SDP、地址、错误原文或凭据。
     return {
-      peer: num(link.peer), slot: num(link.slot), strict: !!link.strict, transport: choices(link.transport, ['p2p', 'relay', 'signaling-only']),
+      peer: num(link.peer), slot: num(link.slot), strict: !!link.strict, transport: choices(link.transport, ['p2p', 'relay', 'local', 'signaling-only']),
       route: choices(link.route, ['lan', 'direct', 'turn']), turnLeg: choices(link.turnLeg, ['udp', 'tcp', 'tls', 'peer']),
       pingMs: num(link.pingMs), iceRttMs: num(link.iceRttMs), bufferedBytes: num(link.bufferedBytes), lastInputAgeMs: num(link.lastInputAgeMs),
       localType: choices(link.localType, ['host', 'srflx', 'prflx', 'relay']), remoteType: choices(link.remoteType, ['host', 'srflx', 'prflx', 'relay']),
