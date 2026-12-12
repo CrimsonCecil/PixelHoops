@@ -1,11 +1,15 @@
 const {boot,chromium,fs}=require('./engine.cjs');
 (async()=>{const b=await chromium.launch({headless:true,executablePath:process.env.PH_CHROME});try{
  const page=await boot(b);
- for(const name of ['stars','legends']){
- const cards=await page.evaluate(name=>{
+ for(const name of ['rise','stars','legends']){
+ const count=require('./order.json')[name];
+ const files=({rise:['lob079','block000'],stars:['mill059','impact000'],legends:['big051','clock000']})[name];
+ const refs=files.map(file=>'data:image/png;base64,'+fs.readFileSync(__dirname+'/f/'+file+'.png').toString('base64'));
+ const cards=await page.evaluate(async({name,count,refs})=>{
+ const ends=await Promise.all(refs.map(async raw=>{const i=new Image();i.src=raw;await i.decode();return i}));
   const top=name==='stars';
-  const sides=top?[['curry','S. CURRY','库里','30','#103476','#177adc','#84dcff'],['lebron','L. JAMES','詹姆斯','23','#531936','#c22e36','#ffb45c']]:
-   [['tmac','T. McGRADY','麦迪','1','#113854','#057eb4','#78eaff'],['kobe','K. BRYANT','科比','24','#421967','#772cb8','#ffd037']];
+  const sides=name==='rise'?[['flagg','C. FLAGG','弗拉格','32','#103761','#17769a','#84f3fa'],['edwards','A. EDWARDS','爱德华兹','5','#46246c','#7c39ac','#ffc588']]:top?[['curry','S. CURRY','库里','30','#103476','#177adc','#84dcff'],['lebron','L. JAMES','詹姆斯','23','#531936','#c22e36','#ffb45c']]:
+   [['kobe','K. BRYANT','科比','24','#39165a','#7a39b6','#ffda61'],['jordan','M. JORDAN','乔丹','23','#65142b','#cb2037','#ffe09c']];
   const c=cv(480,270),paper='#f8f1d6',ink='#0b0d20',ret=[];
   const fill=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))};
   function text(str,x,y,n,col,align='center',bold=false){
@@ -18,7 +22,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
      PH.render.playerShow(art.canvas,PH.game.ARCH[k],i,{lean:0},i?-.34:.34,0,true);
      return art.canvas;
   });
-  for(let j=0;j<75;j++){
+  for(let j=0;j<count;j++){
    fill(0,0,480,270,ink);
    for(const [i,[key,en,cn,no,base,hot,light]] of sides.entries()){
     const dir=i?-1:1,x=i?355:125,edge=i?479:0;
@@ -32,7 +36,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
       for(let n=0;n<31;n++)if((y/2+n)%2===0)fill(edge+dir*n*4,y,n>12?1:2,n>12?1:2,hot);
     }
     for(let v=0;v<15;v++){
-      const a=(v*137+6*j)%395-85;
+      const a=(v*137+(name==='rise'?5:top?8:12)*j)%395-85;
       fill(i?480-a-52:a,27+(v*81)%178,13+v*2,v%4===0?2:1,v%3===0?light:paper);
     }
     text(no,i?421:58,130,111,base,'center',true);
@@ -43,7 +47,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
     c.restore()
    }
    fill(0,0,480,21,ink);fill(0,260,480,10,ink);
-   text(top?'P I X E L   H O O P S':'L E G E N D S',240,15,12,paper);
+   text(name==='rise'?'01   /   RISING STARS':top?'02   /   ALL STARS':'03   /   LEGENDS',240,15,12,paper);
    for(let i=0;i<7;i++){
     fill(116+i*6,8,4,4,sides[0][6]);fill(360-i*6,8,4,4,sides[1][6]);
    }
@@ -54,10 +58,24 @@ const {boot,chromium,fs}=require('./engine.cjs');
        if(dy)fill(X-3,Y-6,10,13,ink);else fill(X,Y,4,4,y<3?paper:'#ffb136')
     }
    }
+   const dur=name==='rise'?8:top?7:6;
+   const entering=j<dur,u=entering?(j+1)/dur:(j-count+1+dur)/dur;
+   if(entering||j>=count-dur){
+    c.save();c.beginPath();
+    for(let y=0;y<270;y+=3){
+     const x=Math.round(576*u-96+(270-y)*.34);
+     c.rect(entering?x:0,y,entering?480-x:x,3)
+    }
+    c.clip();c.drawImage(ends[entering?0:1],0,0);c.restore();
+    for(let y=0;y<270;y+=3){
+     const x=Math.round(576*u-96+(270-y)*.34);
+     fill(x-4,y,9,3,ink);fill(x-2,y,4,3,entering?sides[0][6]:sides[1][6])
+    }
+   }
    ret.push(c.canvas.toDataURL())
   }
   return ret
- },name);
+ },{name,count,refs});
  cards.forEach((s,j)=>fs.writeFileSync(__dirname+'/f/'+name+String(j).padStart(3,'0')+'.png',Buffer.from(s.split(',')[1],'base64')))
  }
 }finally{await b.close()}})()

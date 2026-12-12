@@ -1,26 +1,28 @@
-# 像素斗牛 · 最后一投
+# 像素斗牛 · 从天台到主场
 
-![按时间顺序选取的 18 帧](preview.png)
+![光影调整](lighting.png)
 
-本分支保留一分钟版的剪辑、镜头和混音脚本。游戏运行时只播放导出的成片。
+![18 帧分镜](preview.png)
 
-## 重录
-
-在 PixelHoops 的 f070c8c 版本根目录执行。需要 Node.js 22、Playwright、Chromium 和带 libx264 的 FFmpeg。用 PH_CHROME 指定 Chrome 可执行文件，或使用 Playwright 安装的 Chromium。需要保留 4dc4868 原片及 review-assets/t3-intro-voice-sync 的 37270c0。另传入本项目测试结果里的 T6-3V3回放.webm 原文件，脚本只截取约 3.8 秒，全段不随本仓库发布。
+在游戏仓库 45de89d 版本根目录执行以下命令。需要 Node.js 22、Playwright 及带 libx264 的 FFmpeg。可设置 PH_CHROME 指定本机 Chrome，或安装 Playwright Chromium。原片尾来自已有提交 4dc4868，场景前后对照使用 755eff8。无须下载或传入录像文件。
 
 ```sh
 studio=$(mktemp -d)
 git archive origin/review-assets/courtside-opener-1212 | tar -xf - -C "$studio"
 npm install --prefix "$studio" playwright@1.66.0
-bash "$studio/render.sh" /path/to/T6-3V3回放.webm
+bash "$studio/render.sh"
 ```
 
-在临时目录生成 opening.mp4、opening-cover.png 和 preview.png。音色和粒子含随机成分。可用 bash "$studio/sheet.sh" pair big shot 导出每段的十帧缩略图。
+输出在临时目录，包含 opening.mp4、opening-cover.png、preview.png 和 lighting.png。声音和粒子使用游戏现有随机噪声，二次录制可能存在细微差别。可执行 bash "$studio/sheet.sh" pair big shot 导出单回合十帧抽样。
 
-## 分镜
+## 画面
 
-- order.json 按放映顺序记录 18 段帧数，共 1800 帧。游戏以 480×270 绘制，再按整数倍放大。
-- engine.cjs 和 situations.js 使用项目 QA 场景、球员能力、比赛输入和结算。scene.js 设置街球人物、队服和赛场，关掉操作提示并精简远处角色。base.js 和 moves.js 控制拍摄机位与变速。若修改 t3-alley-palm.cjs 等测试的结构，需要复查场景提取。
-- stock.sh 截取项目原有库里、詹姆斯入场、三对三录像和旧片最后三秒。cards.cjs 使用游戏球员展示界面绘制两组静态人物，背景速度线随节拍变化。
-- 最后一攻的 handle 和 shot 使用相同输入和随机种子，在第 84 个模拟帧衔接。10 比 11，读秒从 2.5 开始，出手、终场、碰筐三次和进球由引擎结算。镜头速度随球的位置变化。
-- mix.cjs 调用游戏音频总线离线合成音乐和音效，按比赛事件帧对齐。最后一攻留出终场声和篮筐回响。assemble.cjs 完成编码，生成分镜图。
+- engine.cjs 和 situations.js 调用游戏场景、球权结算、动作与测试输入。若游戏的 QA 场景源码结构变动，尤其是 t3-alley-palm.cjs，需要同步检查读取逻辑。scene.js 设定街球人物、场景、球衣配色和记分框，隐藏无关提示。蓝色 08 号贯穿转身、被封盖、回敬空接和最后一攻。
+- base.js 和 moves.js 记录相机路径。tempo.js 重排拍摄时间，在最后一攻的第 84 个模拟帧衔接两段相同输入。终场声、碰筐三次、进球及比分均来自游戏结算。
+- cards.cjs 使用游戏里已有的球员展示立绘制作三组对阵卡。人物保持静态。两侧斜切遮罩分别使用上一镜尾帧与下一镜首帧。升入主场后保持同一个球场。
+- 比赛原生画布为 480×270，成片以最近邻放大到 960×540。compare.cjs 在同一帧同一视点分别加载旧版和新版的球场渲染器。
+
+## 声音与节奏
+
+- order.json 按放映顺序记录 17 段、1095 帧、每秒 30 帧。tempo.js 用每拍帧数同时驱动切点与音乐。每拍从 24 帧缩至 10 帧。music.js 用同一个 D 小调动机逐层加入低音、鼓、琶音和铜管音色，在最后几次碰筐停下鼓点。
+- mix.cjs 从游戏音频总线导出事件音效，按各回合发生的模拟帧对齐变速后的画面。assemble.cjs 负责限幅、音视频编码和预览图。

@@ -1,6 +1,6 @@
 const {open,chromium,fs}=require('./load.cjs');
-async function boot(b){
- const page=await open(b,'new'),read=n=>fs.readFileSync('qa/'+n+'.cjs','utf8');
+async function boot(b,revision){
+ const page=await open(b,revision),read=n=>fs.readFileSync('qa/'+n+'.cjs','utf8');
  for(let key of ['winning-dunk-slow','winning-shot-slow','hard-contact-impact'])
   await page.addScriptTag({content:read(key).split("if (typeof require === 'function'")[0]});
  const src=read('t3-alley-palm');
