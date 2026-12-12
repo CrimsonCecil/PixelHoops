@@ -24,7 +24,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         localStorage.setItem('ph_autofs', 'off');
         localStorage.setItem('ph_control3', 'team');
       });
-      await page.goto(origin);
+      await page.goto(origin + '/?opening=0');
       await page.waitForFunction(() => !!window.advanceTime);
       await step(page);
       await page.getByTestId('home-online').click();

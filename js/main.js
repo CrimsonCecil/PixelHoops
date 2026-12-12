@@ -3,6 +3,7 @@
   const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render, CFG = GM.CFG, TR = G.train, PD = PH.playerDetail;
   const $ = (id) => document.getElementById(id);
   const stage = $('stage'), canvas = $('game'), replayWipe = $('replay-wipe');
+  const opening = $('opening');
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
@@ -1621,7 +1622,7 @@
     return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); });
   }
   function fsAuto() {
-    if (!FS.on || FS.done || !fsReq) return;
+    if (opening?.open || !FS.on || FS.done || !fsReq) return;
     FS.done = true;
     try { fsEnter().catch(fsFail); } catch (e) { fsFail(); }
   }
@@ -3345,6 +3346,11 @@
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function frame(ts) {
     requestAnimationFrame(frame);
+    if (opening?.open) {
+      last = ts;
+      if (PH.input.pollPads()) $('opening-skip').click();
+      return;
+    }
     if (room.role) PH.netDiag?.frame(ts);
     const d = Math.max(0, Math.min(0.1, (ts - last) / 1000 || 0)); last = ts;
     if (d > 0) fps = fps * 0.95 + (1 / d) * 0.05;
@@ -3380,7 +3386,7 @@
     A.scene(sc); A.intensity(hot);
   }
   // 浏览器要求用户操作后才能出声：第一次点击 / 按键时启动音乐（主菜单就有音乐）
-  const musKick = () => { if (PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
+  const musKick = () => { if (!opening?.open && PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
   window.addEventListener('pointerdown', musKick, true); window.addEventListener('keydown', musKick, true);
   window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') musKick(); }, true);
   let lastWipeCover = 0, lastWipeTitle = replayTitle;
@@ -3616,6 +3622,64 @@
   window.addEventListener('gamepadconnected', padScan);
   window.addEventListener('gamepaddisconnected', padScan);
 
+  // 只在普通首页首次进入时播放；与每场比赛的入场对话独立。
+  function playOpening(query) {
+    if (!opening?.showModal || query.get('opening') === '0') return;
+    if (query.get('opening') !== '1') {
+      if (query.has('debug') || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return;
+      try { if (sessionStorage.getItem('ph_opening')) return; } catch (_) {}
+    }
+    const video = opening.querySelector('video'), sound = $('opening-sound');
+    if (!video.canPlayType('video/mp4')) return;
+    const events = new AbortController(), opts = { signal: events.signal };
+    let timer;
+    function finish() {
+      if (!opening.open) return;
+      clearTimeout(timer);
+      events.abort();
+      video.pause();
+      video.removeAttribute('src');
+      video.removeAttribute('poster');
+      video.load();
+      opening.close();
+      PH.input.clearSys();
+      PH.input.flush();
+      try { sessionStorage.setItem('ph_opening', '1'); } catch (_) {}
+    }
+    function watchdog() {
+      clearTimeout(timer);
+      timer = setTimeout(finish, 5000);
+    }
+    function mute(value) {
+      video.muted = value;
+      sound.textContent = value ? '开启声音' : '静音';
+    }
+    // 触屏浏览器通常禁止有声自动播放。首播静音，用户可以随时开启片头声音。
+    mute(true);
+    video.poster = 'assets/opening-cover.png?v=court2';
+    opening.showModal();
+    opening.addEventListener('cancel', finish, opts);
+    $('opening-skip').addEventListener('click', finish, opts);
+    sound.addEventListener('click', () => mute(!video.muted), opts);
+    window.addEventListener('keydown', e => {
+      e.stopImmediatePropagation();
+      if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
+        e.preventDefault();
+        if (e.code !== 'Escape' && e.target === sound) mute(!video.muted);
+        else finish();
+      }
+    }, { ...opts, capture: true });
+    video.addEventListener('error', finish, opts);
+    video.addEventListener('ended', finish, opts);
+    video.addEventListener('timeupdate', () => {
+      if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
+      watchdog();
+    }, opts);
+    watchdog();
+    video.src = 'assets/opening.mp4?v=court2';
+    video.play().catch(finish);
+  }
+
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
@@ -3648,6 +3712,7 @@
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
     else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
     else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
+    else playOpening(query);
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   fontReady.then(boot, boot);
