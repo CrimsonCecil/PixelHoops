@@ -11,6 +11,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
     const pics=await page.evaluate(([i,max])=>Array.from({length:Math.min(15,max-i)},(_,n)=>shoot(i+n)),[i,frames]);
     for(let k=0;k<pics.length;k++)fs.writeFileSync(__dirname+'/f/'+part+String(i+k).padStart(3,'0')+'.png',Buffer.from(pics[k].split(',')[1],'base64'));
    }
+   fs.writeFileSync(__dirname+'/'+part+'.json',JSON.stringify(await page.evaluate(()=>events)));
    console.log('Shot',part,frames)
  }
 }finally{await b.close()}})()

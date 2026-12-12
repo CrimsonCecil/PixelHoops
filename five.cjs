@@ -13,7 +13,6 @@ const data=await page.evaluate(()=>{
  players.forEach((p,i)=>{
   const [x,y]=[[-.63,-3.26],[.61,-4.37],[-.65,-2.32],[.64,-1.43],[0,-.53]][i%5],a=i<5?1:-1;
   if(i%5!==4)Object.assign(p,{x:x*a,y:y*a,face:Math.atan2(-y*a,-x*a)});
-  Object.assign(p.col,{inkKey:'shadow'+i,style:['fade','locks','swept','curlfade','afro'][i%5],mask:null,beard:'',band:null,tattoos:null});
  });
  const original=R.drawPlayer,mask=new Uint8Array(480*270);
  R.drawPlayer=(p,o)=>{
@@ -23,8 +22,8 @@ const data=await page.evaluate(()=>{
   return h
  };
  let t=0;
- for(let j=0;j<36;j++){
-   const u=j/35;
+ for(let j=0;j<60;j++){
+   const u=j/59;
    while(t<Math.round(13+u*38)){T5.tick(1/60);t++}
    mask.fill(0);
    T.cam.zoom=13.09+u*.92;T.cam.height=1.2-u*1.08;

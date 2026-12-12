@@ -45,12 +45,12 @@ window.scoreMusic=(sr,put,off)=>{
    return (lp-b)*gain*u*u;
   },dir*.34)
  }
- const roots=[38,34,36,38,34,41,36,38,34,41,36,38,34,36,38,45,45];
+ const roots=[38,34,36,38,34,41,36,38,34,41,36,38,34,36,38,45,38,34,36,38,34,41,36,38,34,36,45,45];
  const chords={38:[50,57,65,69],34:[46,53,62,65],36:[48,55,64,67],41:[53,60,65,69],45:[45,52,61,67]};
  for(const [bar,step] of bars.entries()){
   const at=beats[bar*4],root=roots[bar],ch=chords[root],length=step/30;
-  const power=Math.min(1,.28+.055*bar);
-  if(bar<15){
+  const power=Math.min(1,.28+.032*bar);
+  if(bar<26){
     ch.forEach((k,n)=>note(at,k,4.05*length,.009+power*.003,'pad',(n-1.5)*.34));
     if(bar>=3)for(let i=0;i<8;i++) {
       const pitch=ch[[0,1,2,1,3,2,1,2][i]]+12;
@@ -58,48 +58,50 @@ window.scoreMusic=(sr,put,off)=>{
     }
     const motif=[ch[2],ch[1]+12,ch[0]+24,ch[3]];
     for(const n of (bar===0?[0,2,3]:bar<3?[0,3]:[0,1.5,2.5,3])){
-      note(at+n*step,motif[Math.floor(n)],length*1.47,.016+power*.007,bar<7?'bell':'lead',.08);
+      note(at+n*step,motif[Math.floor(n)],length*1.47,.016+power*.007,bar<11?'bell':'lead',.08);
     }
     if(bar>=3) {
-      const hits=bar<7?[0]:bar<11?[0,2.5]:[0,1.5,2.5];
+      const hits=bar<11?[0]:bar<18?[0,2.5]:[0,1.5,2.5];
       for(const i of hits){
-        const lengthS=length*(bar<7?1.12:.91);
+        const lengthS=length*(bar<11?1.12:.91);
         note(at+i*step,root+12,lengthS,.025*power,'brass',-.25);
         note(at+i*step,root+19,lengthS,.016*power,'brass',.25)
       }
     }
-    if(bar>=7)note(at+step*3.5,ch[2]+12,length*.65,.019,'lead',-.35);
+    if(bar>=11)note(at+step*3.5,ch[2]+12,length*.65,.019,'lead',-.35);
   }
   for(let i=0;i<4;i++){
     const f=at+i*step;
-    if(f>=956)continue;
+    if(f>=1609)continue;
     const strong=i===0||i===2;
     if(bar===0){if(!i)note(0,38,2.9,.046,'bass');continue}
-    if(strong||bar>=7)kick(f,strong?.10:.076);
-    if(bar>=3&&bar<15&&!strong)snare(f,.12*power);
+    if(strong||bar>=11)kick(f,strong?.10:.076);
+    if(bar>=3&&bar<26&&!strong)snare(f,.12*power);
     if(bar>=1)note(f,root+(i===3&&bar>4?12:0),length*.85,.029+.028*power,'bass');
     if(bar>2){
      hat(f+step/2,.022,-.3);
-     if(bar>=6)hat(f,.014,.3);
-     if(bar>=10 && i%2===1)hat(f+step*.75,.013,.35);
-     if(bar>=12 && bar<15)note(f+step*.5,ch[(i+1)%4]+12,.55*length,.016,'lead',.2);
+     if(bar>=9)hat(f,.014,.3);
+     if(bar>=15 && i%2===1)hat(f+step*.75,.013,.35);
+     if(bar>=18 && bar<26)note(f+step*.5,ch[(i+1)%4]+12,.55*length,.016,'lead',.2);
     }
-    if(bar>=14&&bar<16)snare(f+step/2,.062);
-    if(bar>=15)hat(f+step*.25,.013,.28);
+    if(bar>=23&&bar<26)snare(f+step/2,.062);
+    if(bar>=24)hat(f+step*.25,.013,.28);
   }
  }
- for(const [f,d,g] of [[72,2.3,.032],[96,.46,.05],[176,.59,.061],[256,1.12,.109],[310,.45,.065],[376,.45,.061],[456,.48,.061],[516,1.18,.14],[572,.6,.092],[628,.42,.097],[680,.47,.11],[732,.88,.137],[780,.62,.131],[872,.73,.067],[922,.53,.068],[1020,.83,.11]])sweep(f,d,.75*g,f%4?-1:1)
- for(const f of [256,516,732,780])kick(f,.08);
- // Withhold the last three beats. The three actual rim ticks carry that phrase.
- for(const f of [990,1000,1010,1020,1040,1060])kick(f,.103);
+ for(const [f,d,g] of [[76,2.1,.042],[112,.41,.061],[184,1.12,.115],[247,.46,.067],[348,.45,.061],[442,.44,.068],[568,1.19,.127],[636,.58,.081],[763,.41,.091],[832,.48,.108],[922,.57,.117],[1012,1.08,.152],[1068,.56,.103],[1198,.41,.063],[1284,.5,.105],[1347,.5,.068],[1432,.7,.104],[1558,.65,.071],[1692,.86,.102],[1752,.61,.075]])sweep(f,d,.75*g,f%4?-1:1)
+ for(const f of [184,247,568,636,1012,1068])kick(f,.082);
+ // Leave room for both real rim contacts; resolve on the net, tip-off and logo.
+ for(const f of [1652,1662,1672,1682,1692,1712,1732,1752])kick(f,.103);
  for(const [i,pitch] of [62,69,74,77].entries()){
-   note(990+i*5,pitch,.95,.041,'lead',(i-1.5)*.21);
-   note(1020,pitch,1.68,.013,'pad',(i-1.5)*.27)
+   note(1652+i*5,pitch,1.15,.041,'lead',(i-1.5)*.21);
+   note(1692,pitch,1.89,.013,'pad',(i-1.5)*.27)
  }
- note(1020,38,.91,.061,'bass');
- for(const n of [50,57,65])note(1020,n,.43,.022,'brass');
- for(const [j,f] of [1035,1040,1050,1060].entries())note(f,[57,62,69,74][j],.95,.029,'bell',-.3+.2*j);
- for(const f of [84,110,161,418,467,610,652,722,817,832,848])kick(f,.055);
- for(const f of [343,449,499,660,711,988]){kick(f,.092);snare(f,.062)}
- for(const [i,k] of [74,81,86].entries())note(1020+5*i,k,1.7,.032,'bell',.19*(i-1))
+ for(const down of [1692,1752]){
+   note(down,38,1.13,.061,'bass');
+   for(const n of [50,57,65])note(down,n,.48,.022,'brass');
+ }
+ for(const [j,f] of [1707,1712,1722,1732].entries())note(f,[57,62,69,74][j],.95,.029,'bell',-.3+.2*j);
+ for(const f of [94,113,162,292,429,507,549,732,810,1113,1158,1201,1323,1485,1528])kick(f,.055);
+ for(const f of [873,974,1230,1376,1652]){kick(f,.092);snare(f,.062)}
+ for(const [i,k] of [74,81,86].entries())note(1752+5*i,k,1.23,.032,'bell',.19*(i-1))
 }

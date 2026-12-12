@@ -3,7 +3,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
  const page=await boot(b);
  for(const name of ['rise','stars','legends']){
  const count=require('./order.json')[name];
- const files=({rise:['lob079','block000'],stars:['mill059','impact000'],legends:['big051','clock000']})[name];
+ const files=({rise:['tip183','spin000'],stars:['reverse125','range000'],legends:['thunder089','feed000']})[name];
  const refs=files.map(file=>'data:image/png;base64,'+fs.readFileSync(__dirname+'/f/'+file+'.png').toString('base64'));
  const cards=await page.evaluate(async({name,count,refs})=>{
  const ends=await Promise.all(refs.map(async raw=>{const i=new Image();i.src=raw;await i.decode();return i}));
@@ -47,7 +47,7 @@ const {boot,chromium,fs}=require('./engine.cjs');
     c.restore()
    }
    fill(0,0,480,21,ink);fill(0,260,480,10,ink);
-   text(name==='rise'?'01   /   RISING STARS':top?'02   /   ALL STARS':'03   /   LEGENDS',240,15,12,paper);
+   text(name==='rise'?'01   /   RISING STARS':top?'02   /   ALL STARS':'03   /   LEGENDS     3 ON 3',240,15,12,paper);
    for(let i=0;i<7;i++){
     fill(116+i*6,8,4,4,sides[0][6]);fill(360-i*6,8,4,4,sides[1][6]);
    }
