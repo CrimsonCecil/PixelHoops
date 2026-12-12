@@ -9,7 +9,7 @@ for(const name of ['tune','ptype','render','roster','measurements','r5','r2k','g
   new Function('window','PH',fs.readFileSync(path.join(root,name+'.js'),'utf8'))(window,window.PH);
 }
 const {game:g,T3}=window.PH,{G,ARCH}=g;
-const legends=g.ROSTER.filter(k=>ARCH[k].team==='LEG'&&ARCH[k].skill).sort();
+const legends=g.ROSTER.filter(k=>ARCH[k].team==='LEG'&&ARCH[k].skill&&ARCH[k].skill.type!=='legacy').sort();
 
 function match(players,seed,tm){
   T3.stop();g.seed(seed);const opts={target:11,diff:1,clock:24,replay:false};

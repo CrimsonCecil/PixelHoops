@@ -2293,7 +2293,17 @@
       if (!col) continue;
       const id = x.pid + x.key + x.t0.toFixed(3); live.add(id);
       let el = bEls.get(id);
-      if (!el) { el = document.createElement('div'); const b = bTier(x); el.className = 'bchip tr' + b.t; el.innerHTML = (t3 ? '<em class="btab">' + pl.arch.name + '</em>' : '') + bHex(x.key, b.t) + '<span>' + b.n + '</span>'; col.appendChild(el); bEls.set(id, el); }
+      if (!el) {
+        el = document.createElement('div');
+        const special = x.key === 'signature';
+        const badge = special ? { t: 3, n: x.name } : bTier(x);
+        el.className = 'bchip tr' + badge.t;
+        const player = t3 ? '<em class="btab">' + pl.arch.name + '</em>' : '';
+        const icon = special ? '<small>★ 专属</small>' : bHex(x.key, badge.t);
+        if (special) el.dataset.testid = 'skill-cue';
+        el.innerHTML = player + icon + '<span>' + (special ? escH(badge.n) : badge.n) + '</span>';
+        col.appendChild(el); bEls.set(id, el);
+      }
       el.classList.toggle('out', G.time - x.t0 > 1.5);
     }
     for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }

@@ -511,6 +511,56 @@ Object.assign(window.PH.buildTags, {
   yang: "balanced",
 });
 
+// PH legends 50 • NBA 档案与代表赛季，游戏能力为手工调校
+Object.assign(window.PH.measurements, {
+  melo: [79,238],
+  baylor: [77,225],
+  wilt: [85,250],
+  cousy: [73,175],
+  drexler: [79,222],
+  frazier: [76,200],
+  gervin: [79,180],
+  havlicek: [77,203],
+  elvinhayes: [81,235],
+  kidd: [76,210],
+  karlmalone: [81,259],
+  moses: [82,215],
+  mcadoo: [81,210],
+  mchale: [82,210],
+  pettit: [81,205],
+  pierce: [79,235],
+  oscar: [77,205],
+  admiral: [85,250],
+  russell: [82,215],
+  isiah: [73,180],
+  jerrywest: [75,175],
+  wilkins: [80,230]
+});
+Object.assign(window.PH.buildTags, {
+  melo: "muscular",
+  baylor: "muscular",
+  wilt: "heavy",
+  cousy: "lean",
+  drexler: "muscular",
+  frazier: "balanced",
+  gervin: "lean",
+  havlicek: "muscular",
+  elvinhayes: "muscular",
+  kidd: "muscular",
+  karlmalone: "heavy",
+  moses: "muscular",
+  mcadoo: "lean",
+  mchale: "lean",
+  pettit: "lean",
+  pierce: "muscular",
+  oscar: "muscular",
+  admiral: "heavy",
+  russell: "muscular",
+  isiah: "lean",
+  jerrywest: "lean",
+  wilkins: "muscular"
+});
+
 // PH season snapshot (qa/form/build.py)
 Object.assign(window.PH.measurements, {
   "adouthiero":[80,220],

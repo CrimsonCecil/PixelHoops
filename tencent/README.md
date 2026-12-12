@@ -11,6 +11,27 @@ python3 qa/verify-guangzhou.py origin/main js/playerdetail.js player-detail.css 
 
 如有差异，记录目标提交、广州返回的文件摘要和时间。由有权限的运维通过已有部署通道核查同步任务、上游版本、拉取错误以及回滚记录。先处理实际错误再重试，避免改动线上数据。不能以别处的部署成功替代广州复测。
 
+### 腾讯云控制台核对
+
+进入[腾讯云控制台](https://console.cloud.tencent.com/)，选广州，按 106.52.182.254 核对实例。先检查自动同步的运行情况。采用本仓库安装布局的实例可以在已授权的终端中做以下只读检查。
+
+~~~sh
+systemctl is-active pixelhoops-sync-main.timer
+systemctl list-timers --all pixelhoops-sync-main.timer
+systemctl show pixelhoops-sync-main.service -p Result -p ExecMainStatus -p ExecMainExitTimestamp
+readlink -f /opt/pixelhoops/app
+runuser -u pixelhoops -- git --git-dir=/opt/pixelhoops/main.git rev-parse refs/heads/main
+journalctl -u pixelhoops-sync-main.service -n 100 --no-pager
+~~~
+
+把镜像提交、当前发布目录与 GitHub main 对照。镜像落后时核查定时器和拉取记录。镜像已更新、服务目录落后时查看构建失败、健康检查回滚或异常版本跳过记录。服务目录正确而外网内容不同再核查实际静态目录与缓存。日志只在受控终端内查看，分享时去除凭证和内部配置。定时器模板每分钟检查主线，登录后以机器实况为准。
+
+修复后复跑文件校验，并在有 Playwright 的开发机执行以下只读前端检查。它会从广州正式入口进入自由训练，核对传奇人数、专属说明与生涯数据。公开页面检查不需要运维凭证。
+
+~~~sh
+PH_GUANGZHOU=1 node qa/legend-picker-browser.cjs
+~~~
+
 ---
 
 # PixelHoops 迁移到腾讯云：操作手册
