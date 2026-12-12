@@ -6062,6 +6062,12 @@
     const release = a.released ? (a.relT ?? a.ideal) : a.t;
     const lift = a.v === 'euro' || a.sty === 'glide' ? 0.82 : 1;
     const o = Object.assign({}, LAY_LAND, kf(LKF[a.sty], clamp(release / (a.ideal * lift), 0, 1)));
+    if (a.oopCatch) {
+      const u = clamp(release / a.ideal, 0, 1);
+      // 接球手抬肘送腕，另一只手收回身体侧边，避免两臂都指向篮筐却看不清哪只手出球。
+      Object.assign(o, { aRp: 2.25 + 0.35 * u, aRe: 0.70 - 0.34 * u, aRq: 0.28 - 0.09 * u,
+        aLp: 1.6 - 1.15 * u, aLe: 1.03 - 0.23 * u, aLq: 0.30 });
+    }
     if (a.released) {
       const w = sm(clamp((a.t - release - 0.05) / 0.22, 0, 1));
       for (const k in LAY_LAND) o[k] = lerp(o[k], LAY_LAND[k], w);
@@ -6227,7 +6233,8 @@
     if (!a || (a.type !== 'layup' && a.type !== 'dunk')) { pl.grip = null; return; }
     const dunk = a.type === 'dunk', rel = dunk ? a.doneT : a.relT;
     if (dunk ? a.done : a.released) {
-      const fade = 1 - sm(clamp((a.t - rel) / 0.09, 0, 1));
+      const roll = !dunk && a.oopCatch;
+      const fade = 1 - sm(clamp((a.t - rel - (roll ? 0.045 : 0)) / (roll ? 0.13 : 0.09), 0, 1));
       if (pl.grip && fade > 0) pl.grip = Object.assign({}, pl.grip, { fade });
       else pl.grip = null;
       return;
@@ -6254,7 +6261,10 @@
       gather = u >= 1 ? null : Object.assign({}, gather, { mix: sm(u) });
     }
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
-    if (a.oopCatch) pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
+    if (a.oopCatch) {
+      pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
+      if (!dunk) pl.grip.oop.roll = clamp(a.t / a.ideal, 0, 1);
+    }
   }
   function rimTgt(pl, a) { const dx = pl.x - HOOP.x, dy = pl.y - HOOP.y, d = Math.hypot(dx, dy) || 1; return { x: HOOP.x + dx / d * 0.2, y: HOOP.y + dy / d * 0.2, z: HOOP.z + (a.done ? 0.03 : 0.12) }; }
   function dunkGrip(pl, a) {

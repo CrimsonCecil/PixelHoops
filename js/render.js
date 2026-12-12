@@ -1714,9 +1714,28 @@
       finishGrip(k, pl);
       const c = Math.cos(pl.face), s = Math.sin(pl.face);
       const carry = ([x,y,z], end) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z].map((v,i) => lerpN(v, end[i], oop.mix));
+      if (!pl.grip.dunk && oop.roll != null) {
+        // 高空接到便从同侧肩外送球，不再跟普通上篮先收向胸前。朝向使用球场坐标，不随镜头翻手。
+        const side = oop.side, hd = k['hand' + side], sh = k['sh' + side], el = k['el' + side];
+        const reach = distance3(sh, el) + distance3(el, hd), sign = side === 'R' ? 1 : -1;
+        const lift = 0.55 + 0.13 * oop.roll, front = 0.60 + 0.13 * oop.roll, out = sign * (0.18 - 0.12 * oop.roll);
+        const end = [sh[0] + (c * front + s * out) * reach, sh[1] + (s * front - c * out) * reach, sh[2] + lift * reach];
+        gripArm(k, side, hd.map((v,i) => lerpN(v, end[i], pl.grip.fade)), false, true);
+        // 掌根托住球底，最后一拍滚向指腹；出手后手腕停在送球方向，球照常飞行。
+        const h = k['hand' + side], u = oop.roll * oop.roll;
+        k.ball = [h[0] + c * 0.065 * u, h[1] + s * 0.065 * u, h[2] + 0.094];
+      }
       if (oop.mix < 1) for (const side of ['L','R']) gripArm(k, side, carry(oop[side], k['hand' + side]), false, true);
       const hand = k['hand' + oop.side], center = carry(oop.ball, k.ball), w = Math.min(1, BALL_R / (distance3(hand, center) || 1));
       k.ball = hand.map((v, i) => lerpN(v, center[i], w));
+      if (!pl.grip.dunk) {
+        // 指腹包住球下缘，收尾时沿出球方向伸开；仍沿用球员自己的指长。
+        const tip = k['fg' + oop.side], len = distance3(hand, tip), roll = oop.roll ?? oop.mix;
+        const n = [c * (0.5 + roll) + (k.ball[0] - hand[0]) / BALL_R,
+          s * (0.5 + roll) + (k.ball[1] - hand[1]) / BALL_R, 0.3 + 0.45 * (1 - roll)];
+        const size = len / Math.hypot(...n);
+        k['fg' + oop.side] = tip.map((v, i) => lerpN(v, hand[i] + n[i] * size, pl.grip.fade));
+      }
     }
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     const scoop = pl.pose.scoopHand;
@@ -2098,6 +2117,16 @@
       if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * lw, C.skin);
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
+    let carried;
+    if (opts?.carry) {
+      const b = opts.carry, pt = proj(b.x, b.y, b.z), side = pl.grip.oop.side, d = pt.d;
+      carried = { x: Math.round(pt.x), y: Math.round(pt.y), r: Math.max(3, Math.round(BALL_R * pt.s)), spin: b.spin || 0, mask: 0 };
+      // 手中的球在本人的头、躯干和手之间排序，不按脚底深度整颗盖住手（或被整个人盖掉）。
+      segs.push({ carry: true, d });
+      const finger = segs.find(g => g.a === J['hand' + side] && g.b === J['fg' + side]);
+      if (finger && distance3(k['hand' + side], [b.x,b.y,b.z]) <= BALL_R + 0.002 && finger.b.d <= d + BALL_R * 0.5)
+        finger.d = Math.min(finger.d, d - 0.002);
+    }
     segs.sort((a, b) => b.d - a.d);
     const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
@@ -2112,7 +2141,9 @@
     }
     const paint = ballOcclusionPaint(opts?.ball, J, ox, oy, s);
     for (const g of segs) {
-      if (g.head) {
+      if (g.carry) {
+        ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false);
+      } else if (g.head) {
         drawHead(paint, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
@@ -2227,7 +2258,7 @@
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
-    return { k: k, head: proj(k.head[0], k.head[1], k.head[2]) };
+    return { k: k, head: proj(k.head[0], k.head[1], k.head[2]), carried };
   }
 
   function ballTrace(b, p, r) {
@@ -2256,6 +2287,17 @@
     ctx.restore();
   }
 
+  function ballPixels(c, cx, cy, r, spin, gold, fl) {
+    if (fl || gold) ellipse(c, cx, cy, r + 2, r + 2, '#211626');
+    ellipse(c, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#5c3026');
+    ellipse(c, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
+    ellipse(c, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
+    c.fillStyle = gold ? '#916014' : '#7a3212';
+    const off = Math.round(Math.sin(spin) * r * 0.6);
+    c.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
+    c.fillRect(cx - r + 1, cy + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+    c.fillStyle = gold ? '#fff5b5' : '#ffe8c5'; c.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
+  }
   function drawBall(b) {
     const p = proj(b.x, b.y, b.z), r = Math.max(3, Math.round(BALL_R * p.s));
     const cx = Math.round(p.x), cy = Math.round(p.y);
@@ -2263,15 +2305,7 @@
     const gold = cue && cue.gold;
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
     if (!gold && p.d > 1) ballTrace(b, p, r);
-    if (fl || gold) ellipse(ctx, cx, cy, r + 2, r + 2, '#211626');
-    ellipse(ctx, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#5c3026');
-    ellipse(ctx, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
-    ellipse(ctx, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
-    ctx.fillStyle = gold ? '#916014' : '#7a3212';
-    const off = Math.round(Math.sin(b.spin) * r * 0.6);
-    ctx.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
-    ctx.fillRect(cx - r + 1, cy + Math.round(Math.cos(b.spin * 0.7) * r * 0.4), r * 2 - 1, 1);
-    ctx.fillStyle = gold ? '#fff5b5' : '#ffe8c5'; ctx.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
+    ballPixels(ctx, cx, cy, r, b.spin, gold, fl);
     if (gold) {
       const phase = PH.game.G.time * Math.PI * 2 * PH.game.K.stlPokeHz, hx = cx + Math.sin(phase) * r * 0.45, hy = cy - r * 0.35;
       ctx.save(); ctx.globalAlpha = cue.glow; ctx.fillStyle = '#ffffff';
@@ -3189,10 +3223,11 @@
     const interceptSnap = latestInterceptSnap(F.parts);
     // 勾手时保留出手手相对球员的层次，其余情况按球的实际深度排序。
     const hb = b.state === 'held' ? G.players[b.holder] : null, hbFront = hb && hb.action && hb.action.type === 'shot' && hb.action.V && hb.action.V.hook;
+    const carry = !G.intro && hb && !hb.off && hb.grip?.oop && !hb.grip.dunk;
     // 按离镜头的远近从远到近画（有水平转角时沿镜头朝向算远近）
     const dk = (x, y) => x * cam.sa + y * cam.ca;
     const items = [{ y: dk(HOOP.x, HOOP.y), t: 'rim' }];
-    if (!G.intro) items.push({ y: dk(b.x, hbFront ? Math.min(b.y, hb.y - 0.02) : b.y + (b.under ? 0.5 : 0)), t: 'ball' });
+    if (!G.intro && !carry) items.push({ y: dk(b.x, hbFront ? Math.min(b.y, hb.y - 0.02) : b.y + (b.under ? 0.5 : 0)), t: 'ball' });
     for (const p of G.players) if (!p.off) items.push({ y: dk(p.x, p.y), t: 'pl', p: p });
     items.sort((a, c) => c.y - a.y);
     const heads = [];
@@ -3205,7 +3240,9 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
+          carry: carry && p === hb ? b : null, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
+        if (r.carried) ball = r.carried;
         if (dim) ctx.restore();
       }
     }
