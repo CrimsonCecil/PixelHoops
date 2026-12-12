@@ -197,6 +197,9 @@
   PH.TUNE?.on((keys) => { if (!keys || keys.includes(toneKey())) setTheme(activeTheme); });
 
   function bufs() {
+    // 竖屏的逻辑高度可达 360。上下各留 4px 给外描边，常规宽屏沿用原尺寸。
+    SZ = Math.max(300, H + 8);
+    if (spr && spr.height !== SZ) spr.width = spr.height = sil.width = sil.height = SZ;
     cv.width = W; cv.height = H; ctx = cv.getContext('2d'); ctx.imageSmoothingEnabled = false;
     fcv = document.createElement('canvas'); fcv.width = W; fcv.height = H;
     fctx = fcv.getContext('2d');
@@ -1763,7 +1766,8 @@
     return Math.max(distance3(k['hand' + side], ball), distance3(rig(pl)['hand' + side], ball));
   };
 
-  const SZ = 300, OX = 150, OY = 270;
+  let SZ = 300;
+  const OX = 150, OY = 270;
   const PINSTRIPES = [0.23, 0.5, 0.77];
   const FACES = { square: { w: 1, h: 1.05, r: 0.1, rb: 0.12, chin: 0 }, round: { w: 1.04, h: 1.02, r: 0.42, rb: 0.42, chin: 0 }, oval: { w: 0.9, h: 1.14, r: 0.34, rb: 0.38, chin: 0.12 },
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
@@ -2080,7 +2084,9 @@
   function drawPlayer(pl, opts) {
     const k = visualRig(pl), J = {};
     const base = proj(pl.x, pl.y, 0);
-    const ox = Math.round(base.x) - OX, oy = Math.round(base.y) - OY;
+    // 近距离仰拍时地面投影可能远低于屏幕。避免离屏画布的上边裁掉仍在画内的头和手。
+    const baseY = Math.round(base.y);
+    const ox = Math.round(base.x) - OX, oy = Math.min(baseY - OY, -4);
     for (const n in k) { const p = proj(k[n][0], k[n][1], k[n][2]); J[n] = { x: p.x - ox, y: p.y - oy, d: p.d, s: p.s }; }
     const s = base.s, C = pl.col;
     sctx.clearRect(0, 0, SZ, SZ);
@@ -2238,7 +2244,7 @@
       }
       const c = image.getContext('2d'); c.clearRect(0, 0, image.width, image.height);
       c.drawImage(spr, x, y, w, h, 0, 0, w, h);
-      return Object.assign(snapshot, { image, dx: x - OX, dy: y - OY, s, w, h });
+      return Object.assign(snapshot, { image, dx: x - OX, dy: y + oy - baseY, s, w, h });
     });
     if (trail.length) ctx.save();
     for (const g of trail) {

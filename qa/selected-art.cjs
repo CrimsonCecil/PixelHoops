@@ -10,6 +10,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     for (const name of ['tune','ptype','courts','bound-roster','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3'])
       await page.addScriptTag({ path: path.join(__dirname,'../js',name+'.js') });
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname,'spin-footwork.cjs'),'utf8').split("if (typeof require === 'function'")[0] });
+    await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname,'winning-dunk-slow.cjs'),'utf8').split("if (typeof require === 'function'")[0] });
     const result = await page.evaluate(() => {
       const R = PH.render, ink = PH.boundInk, keys = ['pgeorge','shaq','wemby','curry','tmac','harden','rip','ad','kareem','rodman','mara','sionjames'];
       R.init(document.querySelector('#court'));
@@ -61,6 +62,21 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           if(n%8===0)pair();
         }
         changed[key]=count;
+      }
+      // 篮下特写时脚下的地面投影在屏外，头和持球手仍应完整。
+      const { p, tick } = WinningDunkQA.stage(PH, 't3', 7);
+      for (let i=0; i<=38; i++) tick(i);
+      for (const h of [270, 360, 270]) {
+        R.resize(480,h);
+        Object.assign(R.cam,{x:p.x-3.5,y:p.y,z:2.55,F:375,sa:1,ca:0,fy:1,fz:0,uy:0,uz:1,oy:0,ox:0});
+        const ctx=R.getCtx();
+        ctx.clearRect(0,0,R.W,h);
+        const {k}=R.drawPlayer(p,{});
+        for (const joint of ['head','handL','handR']) {
+          const {x,y}=R.proj(...k[joint]);
+          if(x<3 || x>=R.W-3 || y<3 || y>=h-3 || !ctx.getImageData(x-2,y-2,5,5).data.some((v,i)=>i%4===3&&v))
+            throw Error(h+'px 扣篮特写裁断 '+joint+' '+x+' '+y);
+        }
       }
       return {pairs,changed,clothPixels};
     });
