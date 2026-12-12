@@ -3645,17 +3645,39 @@
   // 只在普通首页首次进入时播放；与每场比赛的入场对话独立。
   function playOpening(query) {
     if (!opening?.showModal || query.get('opening') === '0') return;
-    if (query.get('opening') !== '1') {
+    const requested = query.get('opening') === '1';
+    if (!requested) {
       if (query.has('debug') || matchMedia('(prefers-reduced-motion: reduce)').matches || navigator.connection?.saveData) return;
       try { if (sessionStorage.getItem('ph_opening')) return; } catch (_) {}
     }
     const video = opening.querySelector('video'), sound = $('opening-sound');
     if (!video.canPlayType('video/mp4')) return;
     const events = new AbortController(), opts = { signal: events.signal };
-    let timer;
+    const buffer = $('opening-buffer');
+    let timer, labelTimer, lastTime = 0, waiting = false;
+    function hideBuffer() {
+      clearTimeout(labelTimer);
+      waiting = false;
+      buffer.hidden = true;
+    }
+    function showBuffer() {
+      if (!waiting) return;
+      const ranges = video.buffered;
+      const end = ranges.length && ranges.end(ranges.length - 1);
+      const percent = video.duration > 0 ? Math.floor(100 * end / video.duration) : 0;
+      const text = percent > 0 ? '片头缓冲中 · ' + percent + '%' : '片头加载中…';
+      if (buffer.textContent !== text) buffer.textContent = text;
+      buffer.hidden = false;
+    }
+    function waitForVideo() {
+      if (waiting) return;
+      waiting = true;
+      labelTimer = setTimeout(showBuffer, 700);
+    }
     function finish() {
       if (!opening.open) return;
       clearTimeout(timer);
+      hideBuffer();
       events.abort();
       video.pause();
       video.removeAttribute('src');
@@ -3668,7 +3690,8 @@
     }
     function watchdog() {
       clearTimeout(timer);
-      timer = setTimeout(finish, 5000);
+      // 普通首访遇到弱网要尽快进菜单。主动点播允许缓冲，只在停滞时退出。
+      timer = setTimeout(finish, requested ? 30000 : 5000);
     }
     function mute(value) {
       video.muted = value;
@@ -3691,11 +3714,21 @@
     }, { ...opts, capture: true });
     video.addEventListener('error', finish, opts);
     video.addEventListener('ended', finish, opts);
+    video.addEventListener('waiting', waitForVideo, opts);
+    video.addEventListener('playing', hideBuffer, opts);
+    video.addEventListener('progress', () => {
+      if (!buffer.hidden) showBuffer();
+      if (requested && waiting) watchdog();
+    }, opts);
     video.addEventListener('timeupdate', () => {
+      if (video.currentTime <= lastTime) return;
+      lastTime = video.currentTime;
+      if (!video.paused && video.readyState >= 3) hideBuffer();
       if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
       watchdog();
     }, opts);
     watchdog();
+    waitForVideo();
     video.src = 'assets/opening.mp4?v=court6';
     video.play().catch(finish);
   }

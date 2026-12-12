@@ -77,8 +77,18 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForFunction(() => sessionStorage.getItem('ph_opening') === '1');
     await done();
     await page.unroute('**/opening.mp4*');
-    await page.addInitScript(() => { HTMLMediaElement.prototype.play = () => new Promise(() => {}); });
-    await visit('?opening=1'); await opening.waitFor(); await done();
+    // 主动重播的首包延迟超过普通首访超时时间，仍应解码并收起加载提示。
+    await page.route('**/opening.mp4*', async route => {
+      await new Promise(resolve => setTimeout(resolve, 5500));
+      await route.continue();
+    }, {times:1});
+    await page.goto(origin + '/?opening=1', {waitUntil:'domcontentloaded'});
+    const buffer = page.locator('#opening-buffer');
+    await buffer.waitFor(); await waitPlay(); await buffer.waitFor({state:'hidden'});
+    await page.locator('#opening-skip').tap(); await done();
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.addInitScript(() => { sessionStorage.removeItem('ph_opening'); HTMLMediaElement.prototype.play = () => new Promise(() => {}); });
+    await visit(); await opening.waitFor(); await done();
     await page.locator('#front-solo').click();
     assert.deepEqual(errors, []);
     console.log('PASS 36.5 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
