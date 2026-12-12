@@ -33,6 +33,20 @@
 html, body { height: 100%; background: var(--bg); overflow: hidden; color: var(--text); font-family: var(--font); -webkit-font-smoothing: none; touch-action: none; user-select: none; -webkit-user-select: none; }
 body { display: flex; align-items: center; justify-content: center; }
 input, select, textarea, code, pre { font-family: var(--font); }
+#opening {
+  position: fixed; inset: 0; max-width: none; max-height: none; width: 100%; height: 100%;
+  border: 0; background: #000;
+}
+#opening video { display: block; width: 100%; height: 100%; object-fit: contain; }
+#opening div {
+  position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); right: max(16px, env(safe-area-inset-right));
+  display: flex; gap: 10px;
+}
+#opening button {
+  min-height: 44px; padding: 8px 14px; box-shadow: none; background: #070a18ba;
+  color: white; font-size: clamp(14px, 1.4vw, 19px); border: 1px solid #ffffff65;
+}
+#opening button:hover, #opening button:focus-visible { color: var(--gold); border-color: currentColor; }
 #stage { position: relative; width: 960px; height: 540px; overflow: hidden; background: #070a16; }
 #game { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; display: block; }
 #replay-wipe {

@@ -19,6 +19,13 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
 <script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
 </head>
 <body>
+<dialog id="opening" aria-label="像素斗牛片头">
+  <video playsinline preload="none" disablepictureinpicture aria-label="天台单挑与夜场三对三绝杀"></video>
+  <div>
+    <button type="button" id="opening-sound">静音</button>
+    <button type="button" id="opening-skip" autofocus>跳过片头 ▸▸</button>
+  </div>
+</dialog>
 <div id="stage">
   <canvas id="game" width="480" height="270" aria-label="像素篮球游戏画面"></canvas>
   <div id="replay-wipe" aria-hidden="true">
