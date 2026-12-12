@@ -29,7 +29,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       const [width, height, duration, muted] = await video.evaluate(v => [v.videoWidth, v.videoHeight, v.duration, v.muted]);
       assert.equal(width, 960);
       assert.equal(height, 540);
-      assert(Math.abs(duration - 36.5) < 0.1 && muted);
+      assert(Math.abs(duration - 60) < 0.1 && muted);
     };
     const done = async () => {
       await opening.waitFor({ state: 'hidden' });
@@ -46,7 +46,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.locator('#front-solo').click();
     await visit('?opening=1'); await waitPlay();
     // 跨过章节切换点，逐段确认转场后仍能解码、推进并更新进度。
-    for (const t of [8.8, 16, 18.2, 25, 32, 34.4]) {
+    for (const t of [6.4, 8.4, 18.9, 21.4, 28, 31, 34, 36, 43, 48, 55, 56.6, 58.6]) {
       await video.evaluate((v, t) => { v.currentTime = t; }, t);
       await page.waitForFunction(t => {
         const dialog = document.querySelector('#opening'), v = dialog.querySelector('video');
@@ -91,6 +91,6 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await visit(); await opening.waitFor(); await done();
     await page.locator('#front-solo').click();
     assert.deepEqual(errors, []);
-    console.log('PASS 36.5 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
+    console.log('PASS 60 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
   } finally { await browser?.close(); await server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });

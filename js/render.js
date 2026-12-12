@@ -176,7 +176,73 @@
     alpine:  ['#612f9a','#48eed4',.063],
     lantern: ['#191734','#ff9c36',.084],
   };
+  // 以球场坐标烘焙场漆。0 为原木/沥青，其余是主题色索引；场线在纹样上层。
+  const finishes = {
+    rooftop: {
+      colors: ['#c04446','#e46643','#f9a357','#ffd775','#634058','#42758d'],
+      frame: '#ffad69', glass: 'rgba(155,107,154,.78)', pad:'#54304d',
+      mark(x,y,a) {
+        if (y > 14) return y < 14.19 ? 3 : y < 14.43 ? 1 : 5;
+        if (a < 2.45 && y > 8.2) {
+          const v = y - 10.54, r = a*a + v*v;
+          if (r < 2.65 && (v > 0 || Math.floor(y*7)%3)) return v > .24 ? 4 : 3;
+          return y > 12.7 || (a+v*.38 > 1.98) ? 1 : 2;
+        }
+        if (a > 2.45 && y > 8.2) {
+          const v = y - 8.16 - (a-2.45)*.56;
+          if (v >= 0 && v < 1.14) return v<.15 ? 3 : v<.47 ? 2 : 6;
+        }
+        return 0;
+      }
+    },
+    park: {
+      colors: ['#3c286c','#632c98','#9342b5','#30c6ce','#e45cad','#24475c'],
+      frame:'#62faff', glass:'rgba(74,86,155,.79)', pad:'#32205d',
+      mark(x,y,a) {
+        if (y > 14) return y>15.36 ? 0 : y<14.18 ? 4 : ((x+y+10)*2|0)%3 ? 1 : 2;
+        if (a<2.45 && y>8.2) {
+          const v = y-10.94, u = x-.59*v;
+          if (Math.abs(v)<2.1 && (v>=0 ? u<.32-.35*v && u>-.89 : u>-.32-.35*v && u<.89)) return v>0 ? 5 : 4;
+          return a > 2.13 ? 3 : (x+v*.57 > .1 ? 1 : 2);
+        }
+        const stripe = a - .55*(y-8.2);
+        if (a>2.45 && y>8.2 && stripe>1.05 && stripe<2.48) return stripe>2.31 ? 5 : stripe>2 ? 2 : 6;
+        return 0;
+      }
+    },
+    arena: {
+      colors: ['#0f214a','#193364','#29497e','#c89442','#ffcd73','#ae3640'],
+      frame:'#ffd481', glass:'rgba(102,138,178,.76)', pad:'#142349',
+      mark(x,y,a) {
+        if (y>14) {
+          if (y<14.17 || y>15.7 && y<15.86) return 4;
+          if (y<15.7 && a>1 && a<6.95 && Math.abs(y-14.95)<.42 && (a+(y-15)*.64)%1<.3) return 3;
+          return 1;
+        }
+        if (a<2.45 && y>8.2) {
+          if (a>2.23 || y<8.42) return 4;
+          const h=y-10.22;
+          if (a<1.35 && h>-.28 && h<-.14) return 4;
+          if (h>=0 && h < Math.max(1.67-a*1.5,1.4*a-.71) && a<1.26+.29*h) return h<.28 ? 4 : 5;
+          return a>1.92 ? 3 : 2;
+        }
+        return a>7.2 ? 1 : a>7.09 ? 4 : 0;
+      }
+    }
+  };
+  let finish, pigment;
+  const stencil = new Uint8Array(256*272);
+  function bakeFinish(id) {
+    finish = finishes[id];
+    if (!finish) return;
+    pigment = finish.colors.map(color => LV.slice(0,4).map(shade => courtHex(color, shade)));
+    for (let j=0; j<272; j++) for (let i=0; i<256; i++) {
+      const x = (i-127.5)/16;
+      stencil[j*256+i] = finish.mark(x, (j+.5)/16, Math.abs(x));
+    }
+  }
   function bakeLights(id) {
+    bakeFinish(id);
     lightStage = !!courtLights[id];
     if (!lightStage) return;
     const clamp = a => Math.max(0, Math.min(1, a));
@@ -355,6 +421,21 @@
       for (let i = 0; i < 112; i++) {
         const x = Math.floor(rnd()*BW), y = 32 + Math.floor(rnd()*41);
         b.fillStyle = i%3 ? '#88b7f6' : '#fdf5cc'; b.fillRect(x,y,1+(i%2),1);
+      }
+    }
+    if (!activeTheme) {
+      // 双层环屏和下看台包厢。近镜只露出场边时仍能认出主场配色。
+      b.fillStyle='#090e22'; b.fillRect(0,71,BW,17);
+      b.fillStyle='#ffc05d'; b.fillRect(0,71,BW,1); b.fillRect(0,87,BW,1);
+      b.font="12px 'Fusion Pixel 12px Proportional SC', monospace"; b.textBaseline='top';
+      for (let x=0;x<BW;x+=160) {
+        b.fillStyle='#ce923e'; b.fillRect(x+2,76,28,2); b.fillRect(x+130,80,27,2);
+        b.fillStyle='#ffe1a1'; b.fillText('PIXEL HOOPS',x+39,73);
+      }
+      for (let x=5;x<BW;x+=39) {
+        b.fillStyle='#142148'; b.fillRect(x,131,35,10);
+        b.fillStyle='#4779b6'; b.fillRect(x,131,35,2);
+        b.fillStyle='#a0dfff'; b.fillRect(x+4,135,4,1);
       }
     }
     // LED 广告牌
@@ -566,8 +647,9 @@
         const yEdge = wy < lwy || wy > 14 - lwy;
         const ax = wx < 0 ? -wx : wx;
         let col;
+        const motif = finish && ax<=7.5 && wy>=8.1 && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
         if (!yIn || ax > 7.5 + lw) {
-          col = wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
+          col = motif ? pigment[motif-1][1] : wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
           fbuf[row + sx] = col; continue;
         }
         // 光照层级（抖动）；侧机位的深度随横坐标变化，仍逐像素计算。
@@ -609,7 +691,7 @@
             }
           }
         }
-        fbuf[row + sx] = line ? LINE[lineLevel] : col;
+        fbuf[row + sx] = line ? LINE[lineLevel] : motif ? pigment[motif-1][lineLevel] : col;
       }
     }
     fctx.putImageData(fimg, 0, 0);
@@ -2524,6 +2606,13 @@
       ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(pb.x-pw*1.6),Math.round(pb.y)-2,Math.round(pw*3.2),4);
       segment(pt,arm,Math.max(2,pw*.52),'#15101f');
       segment(pt,arm,Math.max(1,pw*.32),POLE[1]);
+      if (finish) {
+        const base = proj(0,15.3,1.67);
+        segment(pb,base,pw*1.86,finish.pad);
+        segment(proj(0,15.3,.24),proj(0,15.3,1.13),Math.max(1,pw*.23),finish.frame);
+        segment(proj(0,15.3,2.12),arm,Math.max(2,pw*.46),finish.pad);
+        segment(pt,arm,Math.max(1,pw*.17),finish.frame);
+      }
     }
     if (arm.d <= .5) return;
     const corners = (r,top,bottom) => [proj(-r,BOARD_Y,top), proj(r,BOARD_Y,top),
@@ -2538,7 +2627,7 @@
     if (x0>W+8 || y0>H+8 || x0+w<-8 || y0+h<-8) return;
     ctx.translate(dx,dy);
     // 逐行填色，避免缩放后产生软边。玻璃的底色保留一部分场景光。
-    ctx.fillStyle = SCN?.id === 'rooftop' ? 'rgba(178,150,183,.86)' : 'rgba(111,143,185,.84)';
+    ctx.fillStyle = finish?.glass || 'rgba(111,143,185,.84)';
     for (let y=Math.max(0,y0); y<Math.min(H,y0+h); y++) {
       let left=W, right=0;
       for (let j=0;j<4;j++) {
@@ -2548,6 +2637,13 @@
         left=Math.min(left,x); right=Math.max(right,x);
       }
       if (right>left) ctx.fillRect(left,y,right-left,1);
+    }
+    if (finish) {
+      segment(glass[2],glass[3],Math.max(4,Math.round(h*.094)),finish.pad);
+      segment(glass[0],glass[1],5,finish.frame);
+      for (const sign of [-1,1]) {
+        segment(proj(sign*.84,BOARD_Y,2.96),proj(sign*.45,BOARD_Y,2.96),2,finish.frame);
+      }
     }
     frame(glass,3,'#182442'); frame(glass,1,'#d8e9ff');
     if (broken) { ctx.fillStyle = '#15101f'; const cx = x0 + (w >> 1), cy = y0 + (h >> 1); for (let k = 0; k < 9; k++) { const an = k * 0.7 + 0.3, L = (k % 3 + 2) * Math.max(w, h) / 7; for (let t = 0; t < L; t += 1) ctx.fillRect(Math.round(cx + Math.cos(an) * t + Math.sin(t * 0.9 + k) * 1.2), Math.round(cy + Math.sin(an) * t * 0.6), 1, 1); } ctx.fillStyle = '#5a6a90'; ctx.fillRect(cx - 2, cy - 1, 5, 3); }

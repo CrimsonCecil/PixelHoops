@@ -3699,7 +3699,7 @@
     }
     // 触屏浏览器通常禁止有声自动播放。首播静音，用户可以随时开启片头声音。
     mute(true);
-    video.poster = 'assets/opening-cover.png?v=court6';
+    video.poster = 'assets/opening-cover.png?v=rivals60';
     opening.showModal();
     opening.addEventListener('cancel', finish, opts);
     $('opening-skip').addEventListener('click', finish, opts);
@@ -3729,7 +3729,7 @@
     }, opts);
     watchdog();
     waitForVideo();
-    video.src = 'assets/opening.mp4?v=court6';
+    video.src = 'assets/opening.mp4?v=rivals60';
     video.play().catch(finish);
   }
 
