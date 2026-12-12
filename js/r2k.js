@@ -762,6 +762,32 @@ Object.assign(window.PH.R2K.FT, {
   zubac: [71,64],
 });
 
+// PH legends 50 • NBA 档案与代表赛季，游戏能力为手工调校
+Object.assign(window.PH.R2K.FT, {
+  melo: [81,83],
+  baylor: [78,86],
+  wilt: [51,99],
+  cousy: [80,83],
+  drexler: [79,82],
+  frazier: [79,82],
+  gervin: [84,82],
+  havlicek: [81,74],
+  elvinhayes: [67,81],
+  kidd: [78,71],
+  karlmalone: [74,99],
+  moses: [77,99],
+  mcadoo: [75,84],
+  mchale: [80,86],
+  pettit: [76,99],
+  pierce: [81,95],
+  oscar: [84,99],
+  admiral: [74,99],
+  russell: [56,94],
+  isiah: [76,81],
+  jerrywest: [81,98],
+  wilkins: [81,83]
+});
+
 // PH season snapshot (qa/form/build.py)
 Object.assign(window.PH.R2K.FT, {
   "adouthiero":[75,59],

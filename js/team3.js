@@ -1767,6 +1767,18 @@
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
     let duration = Math.max(0.2, A.passTime(from, d, kind) / (R.v * fk));
     let error = A.passErr(from, d, kind) * R.err * (FR ? FR.err : 1) * (pocket?.error ?? 1);
+    const relocate = !air && !exchange && !alley && !pocket && !G.needClear && G.phase === 'live' &&
+      from.arch.key === 'nash' && !from.sk.cd && d >= 3 && gap(from) < 1.8 && gap(to) > 1.7;
+    if (relocate) error *= .85;
+    const routeSkill = !air && !exchange && !alley && d >= 2.5 && A.legacyRoute(from);
+    const playmaker = routeSkill === 'dish' && gap(to) > 1.45 ||
+      routeSkill === 'outlet' && d >= 5 || routeSkill === 'feed' && (GM.distHoop(to) <= 5.2 ||
+        from.arch.key === 'isiah' && gap(from) < 1.7 && gap(to) > 1.45);
+    if (playmaker) error *= .82;
+    if (from.sk.outletUntil > G.time && from.arch.key === 'rodman') {
+      if (!air && !exchange && kind !== 'alley') error *= .85;
+      from.sk.outletUntil = null;
+    }
     if (air) {
       // 空中分球准度：传球准确和视野越低越偏；身边贴着人、出手偏晚再加
       const dn = gap(from);
@@ -1804,6 +1816,8 @@
     const manual = request?.manual && request.h === from && request.p === to && request.until > G.time;
     T.pass.invited = !G.needClear && (manual || A.invitedPass(G.teamAsk, from, to, G.time) || A.invitedPass(G.pickAsk, from, to, G.time));
     if (pocket) { T.pass.skill = 'nash'; A.fireSkill(from); }
+    else if (relocate) A.fireSkill(from, '纳什 · 转移', true);
+    else if (playmaker) A.fireSkill(from);
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
     if (air) A.float(dish.source === 'shot' ? '假投真传' : '突破分球', from, '#9ef0ff', 1.2);
     if (PH.B5) {
@@ -2017,7 +2031,7 @@
   }
   function claimPass(P, d, touch) {
     const { from } = P, local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
-    G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); learn(from, from.m3on, -GM.K.aiPlTurn);
+    G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); A.legacyRecovery(d); learn(from, from.m3on, -GM.K.aiPlTurn);
     if (touch) Object.assign(G.ball, touch.at);
     A.passIntercept(d, local ? local.tm : null, touch?.hand);
     A.pickup(d, 'intercept');
@@ -2158,6 +2172,18 @@
     to.catchT = G.time;
     A.legendCatch(to);
     to.passQuality = clamp(0.65 + (from.tendency.accuracy - 0.65) * 0.7 - 0.32 * miss - 0.42 * P.error, 0.1, 1);
+    // 弱侧连续跑动后甩开防守，奖励接球质量。保留原有绕掩护和退角出手的优先权。
+    if (!P.oop && !G.needClear && !to.sk.cd && to.sk.runCatch && gap(to) > 1.5 &&
+        G.phase === 'live' && !G.tips && to.passQuality < 1) {
+      const ray = to.arch.key === 'rallen' && GM.isThree(to.x, to.y) &&
+        G.time - (to.sk.rayMoveT ?? -Infinity) > GM.K.rayWindow;
+      const rip = to.arch.key === 'rip' && to.sk.curl == null && GM.distHoop(to) > 2.7 && !GM.isThree(to.x, to.y);
+      const catchRun = A.legacyRoute(to) === 'catch' && GM.distHoop(to) > 3;
+      if (ray || rip || catchRun) {
+        to.passQuality = Math.min(1, to.passQuality + .07);
+        A.fireSkill(to, ray ? '雷 · 外线接应' : rip ? '面具 · 跑出空位' : to.arch.skill.name + ' · 跑空', true);
+      }
+    }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
     if (P.oop) {
       A.alleyStat(to.id, 'alleyCatch');
@@ -2189,7 +2215,8 @@
     const available = p => !p.off && (!lane || A.ftLane(p));
     const old = T.board, off = G.off, offP = teams(off).filter(available), defP = teams(1 - off).filter(available);
     const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
-    const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb);
+    const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb)
+      - (p.arch.key === 'rodman' && dist(p, spot) < 4.2 ? .19 : 0);
     const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
       !best || rank(p, atk) - (p === last ? 0.12 : 0) < rank(best, atk) - (best === last ? 0.12 : 0) ? p : best, null);
     const attack = chaser(offP, true, old?.attack), defend = chaser(defP, false, old?.defend);
@@ -2840,6 +2867,7 @@
         if (win.queued) p.ai.comboAt = -1;
         if (win.shoulder) S.shoulder = G.time;
         if (win.probe) S.probed = true;
+        if (win.answer) p.ai.probeT = G.time + 3.5;
         return win.o;
       case 'fake': {
         const o = pressJumpShot(p);
@@ -2936,6 +2964,22 @@
       if (power && !mix) add(power);
       const deep = outside && d > limit;
       const brake = trueShot && (readRange || recv && (S.afterClear || !catchCanJump(p, L, e))) && p.speed > 1.5;
+      if (!stopped && !urgent && !pop && !edge && !p.post && !drive && !trueShot &&
+          ready && !p.sk.cd && age > .26 && p.stam > 30 && !p.gather) {
+        const mark = defOf(p), range = gap(p);
+        if (p.arch.key === 'iverson' && mark && !p.prev.a3 && d > 3.4 && d < 8.5 &&
+            range > 1.05 && range < 2.1 && age > .45 && !doubled(p) &&
+            (!T.clock || G.shotClock > 6) && G.time > (p.ai.probeT || 0)) {
+          add({kind:'handle', value:.98, o:{...A.zeroInp(),a3:true}, answer:true, reason:'贴防犹豫步换手'});
+        }
+        if (p.arch.key === 'tmac' && d > 3.6 && d < 6.15 && range > 1.22 && range < 2.05 &&
+            !doubled(p) && A.legendShot(p) === 'tmac') {
+          add({kind:'shot',value:1.01,reason:'迎着防守高点干拔'});
+        }
+        if (p.arch.key === 'kobe' && d > 3.1 && d < 5.9 && range > .85 && range < 1.9 && !doubled(p)) {
+          add({kind:'finish',value:1.06,o:{...A.zeroInp(),a1:true,mx:-f.h.x,my:-f.h.y},reason:'中距离后仰避开贴防'});
+        }
+      }
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
       if (ready && urgent) add({kind:'shot', value:1.85, reason:'进攻读秒'});
       if (ready && p.arch.key === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
