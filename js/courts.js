@@ -65,6 +65,20 @@
       if (i < h * .62) b.fillRect(cx - (half >> 1), y + i, half, 2);
     }
   }
+  function disk(b,cx,cy,r,color) {
+    for (let i=-r;i<=r;i++) {
+      const w=Math.round(Math.sqrt(r*r-i*i));
+      box(b,color,cx-w,cy+i,w*2+1,1);
+    }
+  }
+  function eaves(b,cx,y,r) {
+    for (let dx=-r;dx<=r;dx++) {
+      const t=Math.abs(dx)/r, drop=Math.round(t*15-8*t**6);
+      box(b,'#21192f',cx+dx,y+drop,1,5);
+      box(b,'#b06546',cx+dx,y+drop,1,1);
+      if (dx%6===0) box(b,'#654056',cx+dx,y+drop+1,1,3);
+    }
+  }
   const COURTS = [
     {
       id: 'gym', name: '训练馆', indoor: true, crowd: false, sky: '#262c3b', light: 0.13,
@@ -93,6 +107,11 @@
           for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) if (r() < 0.85) { box(b, '#d9722e', x + 4 + i * 10, 104 + j * 16, 8, 8); box(b, '#f09a52', x + 5 + i * 10, 105 + j * 16, 3, 3); box(b, '#7a3212', x + 4 + i * 10, 108 + j * 16, 8, 1); }
         }
         for (let x = 360; x < o.BW; x += 420) { box(b, '#0c0e15', x, 62, 70, 30); box(b, '#1a1f2c', x + 2, 64, 66, 26); b.font = FONT; b.textBaseline = 'top'; b.fillStyle = '#ff6b4a'; b.fillText('21', x + 8, 70); b.fillStyle = '#ffd24a'; b.fillText(':', x + 32, 70); b.fillStyle = '#5ee0ff'; b.fillText('18', x + 42, 70); }
+        // 高窗投下的日光，窗格分割保留低对比度。
+        for (let x=54;x<o.BW;x+=150) {
+          halo(b,x,58,58,33,'rgba(174,223,255,.075)');
+          for (let k=-1;k<=1;k++) beam(b,x+k*18,76,66,13,39,'rgba(198,233,255,.072)');
+        }
         strip(b, o, ['#141926', '#1c2334'], '#3b4a72', ['#e8e4d8', '#ffd24a', '#8fb4e8', '#e8e4d8']);
       },
     },
@@ -106,6 +125,8 @@
         sky(b, o, ['#4f8fd0', '#78b2e6', '#a9d3f2', '#d9ecf6'], 0, 96);
         for (let i = 0; i < 9; i++) { const x = r() * o.BW, y = 8 + r() * 36, w = 30 + r() * 50; box(b, '#eef6fb', x, y, w, 5); box(b, '#eef6fb', x + 8, y - 3, w - 20, 3); box(b, '#cfe2ee', x + 4, y + 5, w - 8, 1); }
         skyline(b, o, r, 104, ['#8a5646', '#6a6878', '#96785a', '#7a4a3e', '#5f6a78'], { p: 0.55, c: ['#2b3140', '#2b3140', '#f6e2a0', '#9cc4dc'] }, 34, 82, 10);
+        box(b,'rgba(125,164,200,.28)',0,26,o.BW,71);
+        for (let x=106;x<o.BW;x+=326) halo(b,x,38,140,38,'rgba(255,230,162,.082)');
         // 涂鸦墙
         box(b, '#8f8d86', 0, 96, o.BW, 46); box(b, '#a3a199', 0, 96, o.BW, 2); for (let x = 0; x < o.BW; x += 64) box(b, '#7f7d77', x, 98, 1, 44);
         const tags = [['HOOPS', '#ff5d8f', '#3b1d5e'], ['街球', '#ffd24a', '#b8341c'], ['BALL IS LIFE', '#5ee0ff', '#1b3f8a'], ['一球定胜负', '#7dff8a', '#15523a'], ['KING', '#ff8a3a', '#4a1d12'], ['1V1', '#f4f1e6', '#b8341c']];
@@ -122,6 +143,7 @@
         const shirts = ['#c94f4f', '#4f7bc9', '#d9b44a', '#e8e4d8', '#5aa469', '#8a5fc0', '#d97a3a', '#2a2e3d'], skins = ['#e9b384', '#c98d62', '#8d5a3b', '#f0c8a0', '#6b4530'];
         for (let x = 6; x < o.BW; x += 13 + ((r() * 30) | 0)) if (r() < 0.62) person(b, o, x, 114 + ((r() * 3) | 0), 0.9, shirts[(r() * shirts.length) | 0], skins[(r() * skins.length) | 0], o.up && r() < 0.8);
         fence(b, o, 78, 142, 'rgba(26,30,38,0.42)', '#3d4048');
+        box(b,'rgba(39,47,79,.25)',0,105,o.BW,37);
         strip(b, o, ['#55544f', '#63625c'], '#8a8880', ['#f4f1e6', '#ffd24a', '#f4f1e6', '#ff8a6a']);
         for (let x = 0; x < o.BW; x += 23) box(b, '#4a4945', x + ((r() * 9) | 0), 167 + ((r() * 2) | 0), 5 + ((r() * 8) | 0), 1);
       },
@@ -208,6 +230,11 @@
           // 窗
           if (r() < 0.7) { const wx = x + 18 + ((r() * 60) | 0), wy = top + 10 + ((r() * 20) | 0); box(b, '#2a2440', wx - 1, wy - 1, 20, 26); box(b, '#9fd0f2', wx, wy, 18, 24); box(b, '#d9eefb', wx, wy, 18, 8); box(b, '#2a2440', wx + 8, wy, 2, 24); }
         }
+        for (let x=0;x<o.BW;x+=125) {
+          for (let j=0;j<108;j++) box(b,'rgba(39,33,89,.19)',x+124-j*.41,34+j,1+j*.41,1);
+          halo(b,x+30,36,62,32,'rgba(255,229,167,.075)');
+        }
+        box(b,'rgba(61,28,88,.15)',0,99,o.BW,43);
         strip(b, o, ['#f4f1e6', '#ffffff'], '#1f2a6a', ['#1f2a6a', '#ff5d8f', '#4f6fe0', '#e08a1e']);
       },
     },
@@ -235,7 +262,152 @@
         // 站着围观的人
         const shirts = ['#c94f4f', '#4f7bc9', '#d9b44a', '#e8e4d8', '#8a5fc0', '#d97a3a', '#2a2e3d', '#2a2e3d'], skins = ['#e9b384', '#c98d62', '#8d5a3b', '#f0c8a0', '#6b4530'];
         for (let row = 0; row < 2; row++) for (let x = (row * 5) - 2; x < o.BW; x += 9 + ((r() * 5) | 0)) if (r() < 0.86) person(b, o, x, 108 + row * 8 + ((r() * 3) | 0), 0.5 + row * 0.22, shirts[(r() * shirts.length) | 0], skins[(r() * skins.length) | 0], o.up);
+        box(b,'rgba(24,16,39,.24)',0,42,o.BW,100);
+        for (let x=75;x<o.BW;x+=170) {
+          halo(b,x,42,67,39,'rgba(255,162,64,.09)');
+          beam(b,x,42,100,64,0,'rgba(255,177,89,.10)');
+        }
         strip(b, o, ['#0e0b0e', '#1a1416'], '#ffd24a', ['#ffd24a', '#f4f1e6', '#ff8a6a', '#f4f1e6']);
+      },
+    },
+    {
+      id: 'bay', name: '潮汐海湾', indoor: false, crowd: false, sky: '#328ac0', light: .13, grain: true,
+      wood: ['#45a6ad','#40a0ab','#43a4b0','#4fa9b4','#46a9b7'], woodIn: ['#51b8bf','#54b5be','#5dbbc5','#57bac0','#4cb6bd'],
+      paint: '#ef7455', paint2: '#e46e4e', line: '#fffade', apron: ['#caa780','#d4ae85'], out: '#967b6d', pole: ['#172434','#226587','#5ea8ba'],
+      words: ['OCEAN DRIVE','潮汐海湾','PIXEL HOOPS','HIGH TIDE'],
+      paint3(b,o) {
+        const r = rng(317);
+        sky(b,o,['#328ac0','#58b6e2','#96dcee','#ffe4b5'],0,93);
+        for (let x=30; x<o.BW; x+=182) {
+          const y=24+Math.floor(r()*28);
+          for (let j=0;j<6;j++) box(b,'#fff4da',x+j*11,y-6*Math.sin(j*.56),24,9);
+          box(b,'#d7e8e6',x-9,y+4,103,3);
+        }
+        for (let x=24; x<o.BW; x+=490) {
+          halo(b,x+131,69,97,55,'rgba(255,226,130,.14)');
+          disk(b,x+131,69,22,'#fff6bd');
+          for (let j=0;j<154;j++) {
+            const h=3+Math.sin(j*.021)*Math.sin(j*.041)*15+Math.sin(j*.13)*2;
+            box(b,'#628fa6',x+202+j,92-h,1,h+1);
+          }
+        }
+        sky(b,o,['#298db0','#45ccce','#b5edda'],91,133);
+        for (let k=0;k<405;k++) {
+          const x=Math.floor(r()*o.BW), y=92+Math.floor(r()*38);
+          box(b,Math.abs(x%490-155)<48 ? '#fff2b1' : k%2 ? '#8ce5e1' : '#47b4c5',x,y,3+r()*13,1);
+        }
+        for (let x=95;x<o.BW;x+=264) {
+          box(b,'#2d5570',x,101,30,3); box(b,'#335a70',x+16,73,1,28);
+          for (let j=0;j<23;j++) {
+            box(b,'#fff3cd',x+15-j*.55,76+j,1+j*.55,1);
+            box(b,'#f17555',x+18,82+j*.75,1+j*.4,1);
+          }
+        }
+        box(b,'#f9ddac',0,131,o.BW,11);
+        for (let x=28;x<o.BW;x+=236) {
+          const h=65+Math.floor(r()*30), dir=x%472===28 ? 1 : -1;
+          for (let j=0;j<h;j++) box(b,j%9 ? '#504053' : '#765454',x+dir*17*(j/h)**2,142-j,7-j/h*4,1);
+          for (let k=0;k<8;k++) {
+            const span=26+r()*38, dy=-24+r()*31;
+            for (let j=0;j<span;j+=2) {
+              const t=j/span, y=142-h+Math.sin(t*2.3)*dy+26*t*t;
+              box(b,['#18566a','#257b76','#206067'][k%3],x+17*dir+(k%2?j:-j),y,3,2+Math.sin(t*3.14)*8+(j%6?0:3));
+            }
+          }
+        }
+        for (let x=0;x<o.BW;x+=62) box(b,'#5b4851',x,116,5,26);
+        box(b,'#76575a',0,121,o.BW,3); box(b,'#ffe3ae',0,120,o.BW,1);
+        strip(b,o,['#18364a','#1a4f5d'],'#fff4c7',['#ffe8a7','#98fbf1','#ffbd90']);
+      },
+    },
+    {
+      id:'alpine', name:'极光雪岭', indoor:false, crowd:false, sky:'#080e2e', light:.21, grain:true,
+      wood:['#375788','#38588a','#325686','#305380','#355986'], woodIn:['#406999','#416d9a','#456b9e','#47719b','#416998'],
+      paint:'#326873',paint2:'#30616c',line:'#cafff4',apron:['#354368','#324061'],out:'#203654',pole:['#091635','#344a74','#92c1df'],
+      words:['POLAR LIGHTS','极光雪岭','PIXEL HOOPS','NORTH STAR'],
+      paint3(b,o) {
+        const r=rng(402);
+        sky(b,o,['#080e2e','#182457','#5f4d9c','#ac77a6'],0,122);
+        for (let j=0;j<3;j++) for (let x=0;x<o.BW;x+=2) {
+          const y=57+Math.sin(x/64+j*.46)*13+Math.cos(x/27+j*.82)*9-j*7, h=17+Math.sin(x/39)*11+r()*13;
+          for (let k=0;k<6;k++) box(b,j===2?'rgba(161,114,255,.07)':'rgba(66,254,205,.082)',x,y-h*k/5,2,2+h*k/5);
+        }
+        for (let j=0;j<175;j++) box(b,j%4?'#a9c5f9':'#fff4e1',r()*o.BW,r()*68,1,1);
+        for (let x=180;x<o.BW;x+=502) {
+          halo(b,x,49,46,43,'rgba(158,226,255,.065)'); disk(b,x,49,13,'#f3f8ff');
+        }
+        for (let k=0;k<2;k++) for (let x=-120;x<o.BW;x+=94+r()*63) {
+          const h=36+r()*42-14*k;
+          for (let j=0;j<118;j++) {
+            const a=(j/h), y=124-h+j;
+            box(b,k?'#2a3c69':'#475785',x-j*1.55,y,3+j*3,1);
+            box(b,k?'#17264b':'#303567',x+j*.18,y,3+j*1.28,1);
+            if(a<.32) {
+              const w=Math.max(0,1-a*3.12);
+              box(b,'#abcbeb',x-j*1.55,y,1+j*(.8+w*1.04),1);
+              box(b,'#7184bf',x+j*.18,y,1+j*w,1);
+            }
+          }
+        }
+        box(b,'#a4bde2',0,127,o.BW,15);
+        for (let x=0;x<o.BW;x+=7+r()*13) {
+          const h=12+r()*38;
+          for (let j=0;j<h;j+=2) {
+            const w=1+j*.18+(j%10)*.52;
+            box(b,'#101e3c',x-w,132-h+j,w*2,2);
+          }
+        }
+        for (let x=92;x<o.BW;x+=268) {
+          box(b,'#21213e',x,115,49,23);
+          for (let j=0;j<18;j++) box(b,j<4?'#e5f4ff':'#5577ab',x+24-j*1.7,98+j,2+j*3.4,1);
+          for (let i=0;i<4;i++) box(b,'#ffc56b',x+6+i*10,120,6,8);
+          halo(b,x+24,124,45,20,'rgba(255,168,60,.09)');
+        }
+        strip(b,o,['#192744','#172445'],'#8ae6ec',['#9af4e9','#e7eeff','#d2affa']);
+      },
+    },
+    {
+      id:'lantern', name:'灯火古街', indoor:false, crowd:true, sky:'#221835', light:.17,
+      wood:['#703d44','#6d3a44','#743941','#783d43','#743e48'], woodIn:['#904749','#8b494b','#884348','#884441','#904449'],
+      paint:'#243854',paint2:'#273855',line:'#ffe7ad',apron:['#342638','#39273a'],out:'#140e1b',pole:['#1c1225','#533146','#bb6a43'],
+      words:['灯火古街','PIXEL HOOPS','上元灯会','LANTERN NIGHT'],
+      paint3(b,o) {
+        const r=rng(77);
+        sky(b,o,['#221835','#57325f','#c46065'],0,112);
+        for (let x=166;x<o.BW;x+=467) {
+          halo(b,x,47,86,54,'rgba(255,170,85,.11)'); disk(b,x,47,24,'#ffe2a3');
+        }
+        for (let k=0;k<150;k++) box(b,'#ee9950',r()*o.BW,r()*96,1,1);
+        for(let x=8;x<o.BW;x+=224){
+          box(b,'#322039',x,13,2,37);
+          for(let j=0;j<3;j++) {
+            const y=24+j*23;
+            box(b,'#552536',x-17-j*4,y+11,34+j*8,20);
+            for(let i=-1;i<=1;i++) box(b,'#ffb45a',x+i*10-3,y+14,6,7);
+            eaves(b,x,y,29+j*9);
+          }
+        }
+        for (let x=0;x<o.BW;x+=124) {
+          const y=79+Math.floor(r()*12);
+          box(b,'#402036',x,y,124,142-y); eaves(b,x+62,y-14,67);
+          for (let i=0;i<5;i++) {
+            const u=x+7+i*23;
+            box(b,'#a74838',u,y+5,17,31); box(b,'#f3944c',u+2,y+9,13,23);
+            box(b,'#75343b',u+8,y+9,2,23);box(b,'#75343b',u+1,y+19,15,2);
+          }
+        }
+        for (let x=0;x<o.BW;x+=2) {
+          const y=42+Math.round(24*Math.abs(Math.sin(x*Math.PI/238)));
+          box(b,'#301832',x,y,2,1);
+          if (x%48) continue;
+          box(b,'#371633',x,y,1,9);
+          halo(b,x,y+15,30,27,'rgba(255,82,30,.105)');
+          box(b,'#9d2533',x-9,y+8,19,16);box(b,'#e94124',x-7,y+6,15,20);
+          box(b,'#ffac45',x-4,y+7,9,17);box(b,'#ffe889',x-2,y+9,4,13);
+          box(b,'#ffd559',x-4,y+25,9,2);box(b,'#dd4b26',x-1,y+27,3,6);
+        }
+        for (let x=0;x<o.BW;x+=11+r()*10) person(b,o,x,115+r()*5,.65,'#473356','#dc946e',o.up);
+        strip(b,o,['#311425','#4a1d2a'],'#bf5432',['#ffd982','#ef9a60','#ffdc9e']);
       },
     },
   ];

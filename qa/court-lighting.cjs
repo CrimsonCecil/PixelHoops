@@ -8,7 +8,7 @@ const path = require('node:path');
     const page = await browser.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setContent('<canvas id="court"></canvas>');
-    for (const n of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3'])
+    for (const n of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3','render5'])
       await page.addScriptTag({path:path.resolve(__dirname, '../js/'+n+'.js')});
     const result = await page.evaluate(() => {
       const R=PH.render, game=PH.game;
@@ -38,7 +38,7 @@ const path = require('node:path');
       for (const h of [270,360]) {
         R.resize(480,h);
         const hashes=[];
-        for (const scene of ['arena','rooftop','park','gym','street','art','loft','arena']) {
+        for (const scene of ['arena',...PH.COURTS.list.map(c=>c.id),'arena']) {
           R.setScene(scene);
           hashes.push(frame(.12));
           frame(Math.PI/2,1.7); frame(2.67,6.8); frame(-1.4,2.8);
@@ -49,10 +49,24 @@ const path = require('node:path');
         R.setTheme(null);
         if (frame(.12)!==hashes[0]) throw Error('stale court after theme reset');
       }
+      R.setScene(null);
+      for (const home of ['BOS','LAL']) {
+        PH.T5.start({home,away:'GSW',human:-1});
+        const t=PH.T5.T;
+        for (const preset of ['2k','broadcast']) {
+          t.cam.preset=preset;
+          PH.render5.reset();
+          PH.render5.render(t,1/60);
+          const px=R.getCtx().getImageData(0,0,R.W,R.H).data;
+          for(let k=3;k<px.length;k+=4) if(px[k]!==255) throw Error('transparent full court '+preset);
+          views++;
+          PH.render5.restore();
+        }
+      }
       return {returned,views};
     });
     assert.deepEqual(errors,[]);
-    assert.deepEqual(result.returned,[[7,true],[7,true]]);
+    assert.deepEqual(result.returned,[[10,true],[10,true]]);
     console.log('PASS',result.views,'court views, backboard coverage, scene and theme reset');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

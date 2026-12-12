@@ -12,7 +12,17 @@
   function hexRgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function pk(h, k) { const c = hexRgb(h); k = k || 1; return ((255 << 24) | ((Math.min(255, c[2] * k) | 0) << 16) | ((Math.min(255, c[1] * k) | 0) << 8) | (Math.min(255, c[0] * k) | 0)) >>> 0; }
   function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; }
-  const LV = [1, 0.92, 0.83, 0.74];
+  const LV = [1.075, 1.025, .98, .92, .855, .79];
+  // 两端对称，半径以米计。只烘焙一个象限，转播和 2K 机位共用。
+  const pool = new Uint8Array(226 * 122);
+  for (let y = 0; y < 122; y++) for (let x = 0; x < 226; x++) {
+    const u = x / 16, v = y / 16;
+    const rail = Math.exp(-((v - 4.9) ** 2) / .29) * Math.exp(-((u - 7) ** 2) / 27);
+    const key = Math.exp(-((u - 10.9) ** 2) / 10 - v * v / 13);
+    const center = Math.exp(-u * u / 11 - v * v / 9);
+    const shade = 1.6 + 2.7 * (v / CW) ** 2 + .8 * (u / CL) ** 4 - 1.55 * key - 1.28 * center - .9 * rail;
+    pool[y * 226 + x] = Math.max(0, Math.min(80, Math.round(16 * shade)));
+  }
 
   function init() {
     R = PH.render; ctx = R.getCtx(); W = R.W; H = R.H; cam = R.cam;
@@ -45,8 +55,8 @@
   }
   // 场内一个像素的颜色（转播镜头、2K 镜头共用）：wx 沿球场长边、wy 沿短边；lw / lwy 是两个方向上线条的半宽
   function courtPx(P, wx, wy, ax, ay, lw, lwy, sx, by) {
-        const dl = Math.sqrt(wx * wx * 0.04 + wy * wy * 0.3);
-        let lv = (dl * 0.18 + BAYER[(sx & 3) + by] / 16 - 0.2) | 0; if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
+        const cell = Math.min(121, (ay * 16) | 0) * 226 + Math.min(225, (ax * 16) | 0);
+        const lv = (pool[cell] + BAYER[(sx & 3) + by]) >> 4;
         let line = false, col = 0;
         if (ay > CW - lwy || ax > CL - lw || ax < lw) line = true;
         else {
@@ -126,6 +136,16 @@
         b.fillStyle = PH.shade(shirts[(rn() * shirts.length) | 0], k); b.fillRect(x, y + 5, 6, 6);
         b.fillStyle = PH.shade(skins[(rn() * skins.length) | 0], k); b.fillRect(x + 1, y, 4, 5);
       }
+    }
+    // 上层看台退暗，冷色顶灯和稀疏的观众席闪光留在远景缓存中。
+    b.fillStyle = 'rgba(12,21,48,.24)'; b.fillRect(0, 23, BW, 94);
+    for (let x = 40; x < BW; x += 96) {
+      PH.COURTS?.beam(b, x, 12, 100, 35, x % 192 < 96 ? 28 : -28, 'rgba(126,169,255,.064)');
+      PH.COURTS?.halo(b, x, 10, 46, 22, 'rgba(121,173,255,.078)');
+    }
+    for (let i = 0; i < 92; i++) {
+      b.fillStyle = i % 3 ? '#96c2e9' : '#f4d4a3';
+      b.fillRect(Math.floor(rn() * BW), 28 + Math.floor(rn() * 76), 2, 1);
     }
     // 记分台 / LED
     b.fillStyle = '#0a0d1c'; b.fillRect(0, 118, BW, 32);

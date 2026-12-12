@@ -1274,7 +1274,7 @@
     const kg = opts.mode === 'king' && KR, tr = opts.mode === 'train';
     if (!kg && !tr && (!same || !lastArch || opts.arch1 === 'random')) lastArch = { a0: opts.arch0, a1: pickArch(opts.arch1, opts.arch0) };
     const pair = tr ? practicePicks() : kg ? null : [lastArch.a0, lastArch.a1];
-    R.setScene(tr ? 'gym' : pickCourt());
+    R.setScene(tr ? practiceCourt : pickCourt());
     if (!tr) CFG.shotClock = opts.clock;
     if (kg) GM.newGame({ mode: 'cpu', diff: Math.min(2, KING_T[KR.stage]), target: KR.target, arch0: KR.arch, arch1: KR.ladder[KR.stage], fb: opts.fb, glen: 0, cpuD: kingD(KR.stage), fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     else GM.newGame({ mode: opts.mode, diff: opts.diff, target: opts.target, arch0: pair[0], arch1: pair[1], fb: opts.fb, glen: opts.glen, fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
@@ -2076,7 +2076,27 @@
     show('ma-practice-partner', TR.role === 'off');
     $('ma-practice-note').textContent = PRACTICE_NOTES[TR.role];
   }
+  // 训练专用。切换只更新渲染缓存，站位、练习统计和下一场比赛的随机池互不干扰。
+  let practiceCourt = 'gym';
   function initPractice() {
+    const choices = [...PH.COURTS.list, {id:'arena', name:'主场球馆'}];
+    const menu = $('ma-court'), panel = $('tr-court');
+    function choose(id) {
+      if (!choices.some(c => c.id === id)) return;
+      menu.value = panel.value = practiceCourt = id;
+      if (screen === 'play' && G.mode === 'train') R.setScene(id);
+    }
+    for (const select of [menu,panel]) {
+      for (const {id,name} of choices) select.add(new Option(name,id));
+      select.value = practiceCourt;
+      select.addEventListener('change', () => choose(select.value));
+    }
+    for (const [button,step] of [['tr-court-prev',-1],['tr-court-next',1]]) {
+      $(button).addEventListener('click', () => {
+        choose(choices[(panel.selectedIndex+step+choices.length)%choices.length].id);
+        PH.audio.play('ui');
+      });
+    }
     const buttons = (list, key) => list.map(([id, n]) => '<button type="button" data-practice-' + key + '="' + id + '">' + n + '</button>').join('');
     $('ma-practice-modes').innerHTML = buttons(PRACTICE_BASIC.concat(PRACTICE_DRILLS), 'role');
     $('ma-practice-dummies').innerHTML = buttons(PRACTICE_DUMMIES, 'dummy');
@@ -3656,7 +3676,7 @@
     }
     // 触屏浏览器通常禁止有声自动播放。首播静音，用户可以随时开启片头声音。
     mute(true);
-    video.poster = 'assets/opening-cover.png?v=court5';
+    video.poster = 'assets/opening-cover.png?v=court6';
     opening.showModal();
     opening.addEventListener('cancel', finish, opts);
     $('opening-skip').addEventListener('click', finish, opts);
@@ -3676,7 +3696,7 @@
       watchdog();
     }, opts);
     watchdog();
-    video.src = 'assets/opening.mp4?v=court5';
+    video.src = 'assets/opening.mp4?v=court6';
     video.play().catch(finish);
   }
 

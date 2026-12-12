@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v5';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v6';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -77,6 +77,12 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
   <div id="shotcard" class="hidden" data-testid="shotcard"></div>
   <div id="train" class="hidden" data-testid="train-panel">
     <div class="thead"><b>训练场参数</b><button id="tr-fold" title="收起 (Tab)">收起</button></div>
+    <div class="practice-court">
+      <label for="tr-court">球场</label>
+      <button type="button" id="tr-court-prev" aria-label="上一个球场">◀</button>
+      <select id="tr-court" data-testid="tr-court"></select>
+      <button type="button" id="tr-court-next" aria-label="下一个球场">▶</button>
+    </div>
     <div class="seg tabs" id="tr-tabs"><button data-t="dummy" class="on" data-testid="tr-tab-dummy">假人</button><button data-t="player" data-testid="tr-tab-player">球员</button><button data-t="rules" data-testid="tr-tab-rules">判定</button><button data-t="stats" data-testid="tr-tab-stats">统计</button></div>
     <div id="tr-body"></div>
     <div class="tfoot"><button id="tr-reset-pos" data-testid="tr-reset-pos">重置站位 (R)</button><button id="tr-tune" data-testid="tr-tune">调参台</button><button id="tr-exit">返回菜单</button></div>
@@ -189,7 +195,8 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
       <section id="ma-practice" class="ma-practice" aria-labelledby="ma-practice-title">
         <div><h3 id="ma-practice-title">本次练习</h3><div class="ma-chips" id="ma-practice-modes" role="group" aria-label="练习内容"></div></div>
         <div id="ma-practice-partner"><h3>假人防守</h3><div class="ma-chips" id="ma-practice-dummies" role="group" aria-label="假人防守方式"></div></div>
-        <p id="ma-practice-note" aria-live="polite"></p>
+        <div class="practice-row"><label class="practice-court">训练球场<select id="ma-court" data-testid="ma-court"></select></label>
+          <p id="ma-practice-note" aria-live="polite"></p></div>
       </section>
       <div class="menu-rooms hidden" id="menu-rooms">
         <button id="btn-room-create">建房间</button>

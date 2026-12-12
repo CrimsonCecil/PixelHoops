@@ -164,17 +164,28 @@
   // 投影之前在固定的球场坐标内烘焙灯光。每格 6.25 厘米，换场景时更新一次。
   const lightMap = new Uint8Array(256 * 240);
   let lightStage = false;
+  const courtLights = {
+    arena:   ['#5283ce','#ffedc7',.049],
+    rooftop: ['#482d68','#ffb264',.084],
+    park:    ['#63edff','#ec6aff',.058],
+    gym:     ['#486399','#fff3c9',.066],
+    street:  ['#273456','#ffdb98',.071],
+    art:     ['#442b70','#ffe3a7',.057],
+    loft:    ['#281934','#ffb04f',.078],
+    bay:     ['#124571','#ffedb4',.065],
+    alpine:  ['#612f9a','#48eed4',.063],
+    lantern: ['#191734','#ff9c36',.084],
+  };
   function bakeLights(id) {
-    lightStage = id === 'rooftop' || id === 'park' || id === 'arena';
+    lightStage = !!courtLights[id];
     if (!lightStage) return;
     const clamp = a => Math.max(0, Math.min(1, a));
     const sun = id === 'rooftop', neon = id === 'park';
-    const warm = sun ? '#ffb264' : neon ? '#ec6aff' : '#ffedc7';
-    const cool = sun ? '#482d68' : neon ? '#63edff' : '#5283ce';
+    const [cool, warm, strength] = courtLights[id];
     // 两种色温各四档。提前扩展木地板和油漆区色表，场线永远用原来的明度。
     for (let band = 1; band <= 8; band++) {
       const rgb = hexToRgb(band <= 4 ? cool : warm), level = (band-1)%4+1;
-      const amount = level * (sun ? .084 : neon ? .058 : .049);
+      const amount = level * strength;
       const tint = v => courtColor(pack(
         Math.round((v&255)*(1-amount)+rgb[0]*amount),
         Math.round(((v>>>8)&255)*(1-amount)+rgb[1]*amount),
@@ -196,6 +207,24 @@
         const lit = x + (y-8)*.21;
         const halo = clamp(1-(y-9)**2*.02);
         intensity = halo * (clamp(1-Math.abs(lit-3)*.23) - clamp(1-Math.abs(lit+3)*.24));
+      } else if (id === 'gym') {
+        const u = Math.abs(((x + 18 + y*.52) % 5) - 2.5);
+        intensity = .96*clamp((1.68-u)*3)*clamp((y-2)/5) - .5*clamp(u-1) - .18;
+      } else if (id === 'street') {
+        const d = x-y*.58+4;
+        intensity = .6*clamp((6-d)*.6)-.74*clamp((-d-1.5)*1.5)-.56*clamp((4-y)*.7);
+      } else if (id === 'art') {
+        intensity = .62*clamp((6-x*.8-y*.24)*.42) - .65*clamp((x+y*.46-5)*.93) - .3;
+      } else if (id === 'loft') {
+        const dx = Math.abs(x)-3.2;
+        intensity = 1.56*clamp(1-.046*dx*dx-.017*(y-8.5)**2)-.65;
+      } else if (id === 'bay') {
+        intensity = .63*clamp((7-y*.35-x*.53)*.35) - .8*clamp((-x+4-y*.8)*.55);
+      } else if (id === 'alpine') {
+        intensity = .86*Math.cos(x*.57+y*.28-2.1)*clamp(1-(y-8)**2*.014);
+      } else if (id === 'lantern') {
+        const u = Math.abs(x)-4.7;
+        intensity = 1.46*clamp(1-.11*u*u-.012*(y-9)**2)-.59;
       } else {
         const u = Math.abs(x);
         const lights = clamp(1 - Math.abs(u-3.36)*2.6) + .55*clamp(1-Math.abs(u-4.2)*3);
@@ -2455,9 +2484,9 @@
   function shadow(x, y, z, rad) {
     const p = proj(x, y, 0);
     const k = Math.max(0.35, 1 - z * 0.22);
-    if (SCN?.id === 'rooftop' && rad >= .45 && p.d > .5) {
+    if ((SCN?.id === 'rooftop' || SCN?.id === 'street' || SCN?.id === 'bay') && rad >= .45 && p.d > .5) {
       // 落日的长影沿球场坐标延伸，起跳时随球员离地淡出。
-      const end = proj(x+.87,y-1.4,0);
+      const end = SCN.id === 'rooftop' ? proj(x+.87,y-1.4,0) : proj(x-.65,y-.75,0);
       const dx = (end.x-p.x)*.5, dy = (end.y-p.y)*.5;
       const radius = rad*p.s*k*.89, ry2 = (.38*radius)**2 + dy*dy;
       const half = Math.sqrt(radius*radius + dx*dx*(1-dy*dy/ry2));
