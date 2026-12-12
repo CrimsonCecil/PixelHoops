@@ -45,6 +45,26 @@
     }
   }
 
+  // 在远景缓存内分层绘制光晕。横向采样始终为整数，不对球场或人物做模糊。
+  function halo(b, x, y, rx, ry, color) {
+    b.fillStyle = color;
+    for (let i = 5; i >= 1; i--) {
+      const h = Math.round(ry * i / 5);
+      for (let j = -h; j <= h; j += 2) {
+        const w = Math.round(rx * i / 5 * Math.sqrt(1 - j * j / (h * h)));
+        if (w) b.fillRect(x - w, y + j, 2 * w, 2);
+      }
+    }
+  }
+  function beam(b, x, y, h, width, drift, color) {
+    b.fillStyle = color;
+    for (let i = 0; i < h; i += 2) {
+      const a = i / h, half = Math.round(width * (.21 + .79 * a));
+      const cx = x + Math.round(drift * a);
+      b.fillRect(cx - half, y + i, half * 2, 2);
+      if (i < h * .62) b.fillRect(cx - (half >> 1), y + i, half, 2);
+    }
+  }
   const COURTS = [
     {
       id: 'gym', name: '训练馆', indoor: true, crowd: false, sky: '#262c3b', light: 0.13,
@@ -113,16 +133,25 @@
       words: ['SUNSET RUN', 'PIXEL HOOPS', '天台球场', 'GOLDEN HOUR'],
       paint3(b, o) {
         const r = rng(37);
-        sky(b, o, ['#2b1d52', '#6a2f6e', '#c44f68', '#f58a52', '#ffc66a'], 0, 128);
+        sky(b, o, ['#2b1d52', '#583575', '#904178', '#ce5a77', '#fa8461', '#ffb86b', '#ffdd93'], 0, 125);
         for (let i = 0; i < 40; i++) box(b, '#f6dcff', r() * o.BW, r() * 34, 1, 1);
+        // 冷色天顶、暖色薄云和远一层的楼群，把落日留在两列楼之间。
+        for (let cx = 250; cx < o.BW; cx += 500) {
+          halo(b, cx, 91, 139, 74, 'rgba(255,172,72,.13)');
+          for (let k = 0; k < 7; k++) {
+            const x = cx - 174 + k*57, y = 47 + (k*83)%39;
+            box(b,'#e67a81',x,y,19 + k*5,2);
+            box(b,'#ffb279',x+7,y+2,17 + k*5,1);
+          }
+        }
+        skyline(b, o, rng(108), 125, ['#9a536c','#a55769','#c56d65'], {p:.15,c:['#ffd28c']}, 27, 64, 6);
         // 落日：横条切开的圆盘
-        for (let cx = 250; cx < o.BW; cx += 500) for (let y = -34; y <= 34; y++) { const w = Math.round(Math.sqrt(34 * 34 - y * y)), yy = 112 + y; if (yy >= 128 || (y > 0 && (y % 7) > 4)) continue; box(b, y < -12 ? '#fff0a8' : y < 8 ? '#ffd166' : '#ff9a5a', cx - w, yy, w * 2, 1); }
-        for (let i = 0; i < 12; i++) { const x = r() * o.BW, y = 40 + r() * 50, w = 40 + r() * 70; box(b, '#e06a6c', x, y, w, 3); box(b, '#ffb07a', x + 6, y + 3, w - 16, 1); }
-        skyline(b, o, r, 130, ['#3a2356', '#452a60', '#2f1d48'], { p: 0.35, c: ['#ffd27a', '#ffb057', '#ffe9b0'] }, 20, 62, 6);
+        for (let cx = 250; cx < o.BW; cx += 500) for (let y = -34; y <= 34; y++) { const w = Math.round(Math.sqrt(34 * 34 - y * y)), yy = 94 + y; if (yy >= 128 || (y > 0 && (y % 7) > 4)) continue; box(b, y < -12 ? '#fff0a8' : y < 8 ? '#ffd166' : '#ff9a5a', cx - w, yy, w * 2, 1); }
+        skyline(b, o, r, 130, ['#39264f', '#503056', '#342447'], { p: 0.23, c: ['#fdb36d', '#ce8071', '#fbd394'] }, 18, 46, 6);
         // 近处楼顶：水塔、天线、晾衣绳彩灯
         for (let x = 60; x < o.BW; x += 330) { box(b, '#1f1530', x, 92, 30, 28); box(b, '#2c1f42', x, 92, 4, 28); box(b, '#1f1530', x - 3, 88, 36, 5); box(b, '#1f1530', x + 3, 120, 2, 12); box(b, '#1f1530', x + 25, 120, 2, 12); box(b, '#1f1530', x + 190, 74, 1, 56); box(b, '#1f1530', x + 182, 82, 17, 1); box(b, '#1f1530', x + 185, 90, 11, 1); }
         box(b, '#3b2a46', 0, 128, o.BW, 14); box(b, '#5a4266', 0, 128, o.BW, 2); for (let x = 0; x < o.BW; x += 28) box(b, '#2c1f36', x, 130, 1, 12);
-        const bulbs = ['#ffd24a', '#ff6b8a', '#5ee0ff', '#7dff8a', '#ff9a4a'];
+        const bulbs = ['#ffd88d', '#ffb168', '#ffe9bf', '#ffba77', '#ff9a4a'];
         for (let x = 0, i = 0; x < o.BW; x += 12, i++) { const y = 121 + Math.round(4 * Math.sin((x % 120) / 120 * Math.PI)); box(b, '#1b1424', x, y, 12, 1); box(b, bulbs[i % 5], x + 5, y + 1, 2, 3); box(b, 'rgba(255,240,200,0.25)', x + 4, y + 1, 4, 4); }
         strip(b, o, ['#2a2030', '#3b2a46'], '#7a5a8a', ['#ffc66a', '#ff8a8a', '#ffe9b0', '#ffc66a']);
       },
@@ -134,14 +163,20 @@
       words: ['NIGHT RUN', 'PIXEL HOOPS', '夜场斗牛', 'OPEN 24H'],
       paint3(b, o) {
         const r = rng(51);
-        sky(b, o, ['#080d20', '#0d1630', '#162344'], 0, 110);
+        sky(b, o, ['#080d20', '#15183d', '#292560', '#4a397d'], 0, 106);
         for (let i = 0; i < 90; i++) box(b, r() < 0.2 ? '#ffffff' : '#8fa6d8', r() * o.BW, r() * 70, 1, 1);
         for (let cx = 180; cx < o.BW; cx += 500) for (let y = -11; y <= 11; y++) { const w = Math.round(Math.sqrt(121 - y * y)); box(b, '#f4f0d0', cx - w, 30 + y, w * 2, 1); box(b, '#080d20', cx - w + 7, 26 + y, Math.max(0, w * 2 - 9), 1); }
-        skyline(b, o, r, 112, ['#111a34', '#0e1630', '#162040'], { p: 0.3, c: ['#ffd27a', '#5ee0ff', '#ff6bd0'] }, 24, 70, 14);
+        skyline(b, o, r, 112, ['#131e3a', '#171f46', '#222858'], { p: 0.3, c: ['#ffd27a', '#5ee0ff', '#ff6bd0'] }, 24, 70, 14);
         // 树
         for (let x = -20; x < o.BW; x += 46 + ((r() * 40) | 0)) { const h = 30 + ((r() * 22) | 0); box(b, '#0a1f1c', x + 14, 112 - 8, 4, 30); for (let k = 0; k < 9; k++) { const w = 10 + r() * 16; box(b, k & 1 ? '#0f2e28' : '#0c2622', x + 16 - w + r() * 8, 112 - h + k * (h / 11), w * 2, 7); } }
+        // 两侧相向的灯柱在地面接出青色和紫色光带。
+        for (let x = 110, i = 0; x < o.BW; x += 260, i++) {
+          const cool = !(i & 1);
+          halo(b,x,52,72,42,cool ? 'rgba(76,201,255,.12)' : 'rgba(212,120,255,.1)');
+          beam(b,x,55,86,64,cool ? 27 : -27,cool ? 'rgba(94,200,255,.092)' : 'rgba(192,131,255,.09)');
+        }
         // 路灯和霓虹招牌
-        for (let x = 110; x < o.BW; x += 260) { box(b, '#1c2438', x, 52, 3, 90); box(b, '#1c2438', x - 10, 50, 23, 3); box(b, '#fff6c8', x - 9, 53, 8, 3); box(b, '#fff6c8', x + 4, 53, 8, 3); glow(b, o, x - 5, 56, 142, 46, 'rgba(255,244,190,0.13)'); glow(b, o, x + 8, 56, 142, 46, 'rgba(255,244,190,0.13)'); }
+        for (let x = 110; x < o.BW; x += 260) { box(b, '#1c2438', x, 52, 3, 90); box(b, '#1c2438', x - 10, 50, 23, 3); box(b, '#fff6c8', x - 9, 53, 8, 3); box(b, '#fff6c8', x + 4, 53, 8, 3); box(b, '#c6f8ff', x - 12, 56, 27, 1); }
         const neon = [['HOOPS', '#ff5dc8'], ['OPEN', '#5ee0ff'], ['夜场', '#ffd24a'], ['24H', '#7dff8a']];
         b.font = BIG; b.textBaseline = 'top';
         for (let x = 20, i = 0; x < o.BW; x += 260, i++) { const n = neon[i % 4], w = Math.ceil(b.measureText(n[0]).width); box(b, '#0a0f1e', x - 6, 80, w + 12, 34); box(b, n[1], x - 6, 80, w + 12, 1); box(b, n[1], x - 6, 113, w + 12, 1); box(b, n[1], x - 6, 80, 1, 34); box(b, n[1], x + w + 5, 80, 1, 34); b.globalAlpha = 0.35; b.fillStyle = n[1]; b.fillText(n[0], x + 1, 86); b.fillText(n[0], x - 1, 84); b.globalAlpha = 1; b.fillStyle = '#ffffff'; b.fillText(n[0], x, 85); b.globalAlpha = 0.75; b.fillStyle = n[1]; b.fillText(n[0], x, 85); b.globalAlpha = 1; }
@@ -215,5 +250,5 @@
     if (wx - wy * 0.55 < -6.4) return 1;
     return u > 0.6 ? 1 : 0;
   }
-  PH.COURTS = { list: COURTS, artCell: artCell, byId: (id) => COURTS.find((c) => c.id === id) || null };
+  PH.COURTS = { halo, beam, list: COURTS, artCell: artCell, byId: (id) => COURTS.find((c) => c.id === id) || null };
 })();
