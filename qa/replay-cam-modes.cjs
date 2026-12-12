@@ -48,6 +48,30 @@ assert.equal(T.get('t3_rpCamZ'), T.def('t3_rpCamZ')); assert.equal(T.get('l1_rpC
 assert.equal(T.get('t3_rpCamLens'), 2.2); assert.equal(T.get('l1_rpBaseNear'), 20);
 assert(same(over(), T.split(saved)));
 
+// 新机位按当前视角读取旧档。正拍的高度相加；只有 1V1 使用侧角和距离倍数。
+const orbit = ['rpAngle', 'rpAnchor', 'rpDistance', 'rpHeight', 'rpLens'];
+const camera = mode => orbit.map(k => +GM.rpK(mode)[k].toFixed(8));
+T.load({ ...C1, l1_rpView: 0 });
+assert.deepEqual(camera('cpu'), [69, 0, 7.5, 9.6, 4.8]);
+assert.deepEqual(camera('t3'), [0, 0, 10, 9.6, 4.8]);
+T.load(C1);
+for (const mode of ['cpu', 't3']) assert.deepEqual(camera(mode), [104, 1, 15.2, 2.9, 1.85]);
+T.load({ ...C1, t3_rpBaseAng: -160, t3_rpBaseNear: 72, t3_rpBaseLens: 7.3 });
+assert.deepEqual(camera('t3'), [340, 1, 72, 2.9, 7.3], '旧档超限值不截断');
+T.set('l1_rpAngle', 270); T.set('l1_rpDistance', 128);
+T.load(over());
+assert.deepEqual(camera('cpu'), [270, 1, 128, 2.9, 1.85]);
+assert.deepEqual(camera('t3'), [340, 1, 72, 2.9, 7.3]);
+for (const k of orbit) T.reset('l1_' + k);
+const reset = over();
+for (const [k, v] of Object.entries(C1)) assert.equal(reset[k], v, '仍保留旧值 ' + k);
+T.load(reset);
+assert.deepEqual(camera('cpu'), [28, 0, 11.2, 3.4, 1.6], '重载不能重新启用旧反打视角');
+assert.deepEqual(camera('t3'), [340, 1, 72, 2.9, 7.3]);
+T.load({ l1_rpAngle: 150, l1_rpLens: 2.3 });
+assert.deepEqual(camera('t3'), [0, 0, 14, 3.4, 1.6], '新机位不从 1V1 继承');
+console.log('PASS: 旧机位正拍、反打、负斜角、极限距离、新键覆盖和单模式重置。');
+
 // 新配置里显式写了 t3_ 就以它为准
 T.load({ l1_rpPre: 4, t3_rpPre: 1.5 });
 assert.equal(T.get('l1_rpPre'), 4); assert.equal(T.get('t3_rpPre'), 1.5);

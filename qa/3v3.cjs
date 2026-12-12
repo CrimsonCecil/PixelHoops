@@ -59,7 +59,7 @@ function fixture(options = {}) {
   ctx.document = { createElement: canvas };
   const R = ctx.PH.render, p = T3.holder();
   R.init(canvas());
-  const defaultPitch = R.cam.fz;
+  const initialSoloPitch = R.cam.fz;
   const visible = (q) => q.x > 12 && q.x < R.W - 12 && q.y > 12 && q.y < R.H - 12;
   const rim = () => R.proj(R.HOOP.x, R.HOOP.y, R.HOOP.z);
   const feet = () => R.proj(p.x, p.y, 0);
@@ -69,6 +69,8 @@ function fixture(options = {}) {
   };
   move(0, 6);
   R.render(G);
+  const defaultPitch = R.cam.fz; // 初始化用的是 1V1，首个比赛帧才是 3V3 的俯角。
+  assert.notEqual(defaultPitch, initialSoloPitch);
   const clearFrame = { ...G, phase: 'live', time: 2, needClear: true };
   strokes.length = 0;
   R.render(clearFrame);
@@ -177,9 +179,21 @@ function fixture(options = {}) {
   assert(maxJerk < 0.01, 'camera eases into the slower follow inside the arc');
   G.ball = { ...G.ball, state: 'held', holder: p.id };
   console.log('PASS: 3V3 camera follows a pass along the ball path without jumps.');
+  // 没有高光目标时使用本赛制比赛机位，不读初始化时的 1V1 俯角。
   G.replay = { view: {} };
   R.render(G);
   assert.equal(R.cam.fz, defaultPitch, 'replay restores the existing camera pitch');
+  T.set('t3_cvPitch', 31);
+  R.render(G);
+  const tunedPitch = R.cam.fz;
+  assert(Math.abs(pitchOf() - 31) < 1e-9);
+  G.replay.view.rc = { pid: p.id };
+  R.render(G);
+  assert.notEqual(R.cam.fz, tunedPitch, 'a highlight aims at its subject');
+  G.replay = null;
+  R.render(G);
+  assert.equal(R.cam.fz, tunedPitch, 'leaving the highlight restores the exact 3V3 pitch');
+  T.reset('t3_cvPitch');
 
   T3.start({ slots: G.players.map(p => ({ arch: p.arch.key, role: 'cpu' })) });
   const gm = ctx.PH.game;
