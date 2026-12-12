@@ -700,20 +700,22 @@
   }
 
   // ---------- 像素图元 ----------
-  function brush(c, x0, y0, x1, y1, w, dark, light, top = -Infinity, rounded = false, endWidth, accent) {
+  function brush(c, x0, y0, x1, y1, w, dark, light, top = -Infinity, rounded = false, endWidth, accent, bottom = Infinity) {
     w = Math.max(1, Math.round(w));
     endWidth = endWidth == null ? w : Math.max(1, Math.round(endWidth));
     const dx = x1 - x0, dy = y1 - y0, n = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)))), h = w / 2;
     const paint = (col, size, startAt = 0, stopAt = n) => {
       c.fillStyle = col;
-      const corner = rounded ? Math.floor(size * 0.17) : 0;
       for (let i = startAt; i <= stopAt; i++) {
         const t = i / n, taper = endWidth === w ? 0 : Math.round((endWidth - w) * t), width = Math.max(1, size + taper);
-        const x = Math.round(x0 + dx * t - h - taper / 2), y = Math.round(y0 + dy * t - h), start = Math.max(y, top);
-        if (start < y + size) {
-          c.fillRect(x + corner, start, Math.max(1, width - 2 * corner), y + size - start);
-          const middle = Math.max(start, y + corner);
-          if (corner && middle < y + size - corner) c.fillRect(x, middle, width, y + size - corner - middle);
+        // 手腕与脚踝的笔刷沿两个轴一起收窄。转到侧面时小腿不会穿出鞋底。
+        const corner = rounded ? Math.floor(width * 0.17) : 0;
+        const x = Math.round(x0 + dx * t - h - taper / 2), y = Math.round(y0 + dy * t - h - taper / 2), start = Math.max(y, top);
+        const end = Math.min(bottom, y + width);
+        if (start < end) {
+          c.fillRect(x + corner, start, Math.max(1, width - 2 * corner), end - start);
+          const middle = Math.max(start, y + corner), last = Math.min(bottom, y + width - corner);
+          if (corner && middle < last) c.fillRect(x, middle, width, last - middle);
         }
       }
     };
@@ -1736,7 +1738,7 @@
     const C = pl.col || {}, bw = C.bw || 1, wg = C.wing || 1;
     const height = body ? body.height * (pl.h / body.baseHeight) : pl.h;
     const Hh = 1 + (height / 1.95 - 1) * (body ? 1.55 : 1.7);
-    // 像素风头身比（约 1:4.5）：大头、短躯干、短腿
+    // 骨架决定关节位置。全身像的头部外轮廓在 uniformCut 按肩宽和身高换算。
     const legs = body ? 0.95 * body.legs : 1, armLength = body ? 0.94 * body.arm : wg, fb = Math.max(0.6, 1 + 1.5 * (bw - 1));
     const th = 0.41 * Hh * legs, sh = th, to = 0.48 * Hh - 0.82 * Hh * (legs - 1), ua0 = 0.28 * Hh * armLength, fa0 = 0.26 * Hh * armLength;
     const hw = 0.12 * Hh * (body ? body.hip : 0.5 + 0.5 * fb), sw = 0.21 * Hh * (body ? body.shoulder : 0.55 + 0.45 * fb);
@@ -1956,14 +1958,44 @@
     long: { w: 0.84, h: 1.26, r: 0.24, rb: 0.3, chin: 0.08 }, wide: { w: 1.2, h: 0.98, r: 0.34, rb: 0.3, chin: 0 },
     tapered: { w: 1, h: 1.14, r: 0.33, rb: 0.34, chin: 0.13 },
     youthful: { w: 1.03, h: 1.07, r: 0.34, rb: 0.42, chin: 0.04, soft: true } };
-  const headHeight = (face, size) => Math.max(5, Math.round(size * (FACES[face] || FACES.square).h));
+  // 轮廓与五官共用一套尺寸。保留像素头身比，只迁移真人参考之间的相对差异。
+  const headForms = new WeakMap();
+  function headForm(C) {
+    const fs = FACES[C.face] || FACES.square, data = PH.boundRoster;
+    const points = data?.forms?.[C.inkKey], m = data?.models?.[C.inkKey];
+    if (!points) return fs;
+    const cached = headForms.get(C);
+    if (cached && cached.points === points && cached.face === fs && cached.style === C.style) return cached;
+    const height = m ? 8.1 / m.heads : 1;
+    const width = m ? m.headWidth / m.height / .092 : 1;
+    const base = m ? .38 : 1;
+    // 名单方脸中再看颧、颌角、颏和颏底四处宽度。宽脸和圆脸不套用方颌。
+    const square = fs === FACES.square && points[2]>=95 && points[3]>=87 && points[4]>=66 && points[5]>=40;
+    const crown = C.style === 'bald' ? .43 : square ? .12 : m ? (C.style === 'short' ? .24 : .36) : .1 + (100-points[2])*.012;
+    const fitted = { ...fs, face: fs, style: C.style, points, model: m, square, r: Math.max(crown, fs.r),
+      w: lerpN(1, fs.w, base) * lerpN(1, points[0] / 100, base) * lerpN(1, width, .65),
+      h: lerpN(1.22, fs.h, base) * lerpN(1, points[1] / 100, base) * lerpN(1, height, .61) };
+    // 24 号时期的贴头短发露出额角，颧部留宽，颏底稍平。
+    if (C.inkKey==='kobe') {
+      fitted.r=.44; fitted.rb=.35; fitted.w*=1.05; fitted.h*=.97;
+      fitted.chin=.045;
+    }
+    headForms.set(C, fitted);
+    return fitted;
+  }
+  // 横截面宽度取自两侧脸缘。近景保留颧骨、下颌角及下巴，远景混回大色块。
+  function jawWidth(q, t) {
+    if (t <= .45) return lerpN(100, q[2], t / .45);
+    if (t <= .68) return lerpN(q[2], q[3], (t-.45) / .23);
+    if (t <= .85) return lerpN(q[3], q[4], (t-.68) / .17);
+    return lerpN(q[4], q[5], Math.min(1, (t-.85) / .10));
+  }
   const HAIRLINE = { buzz: 0.14, receding: 0.14, crop: 0.23, fade: 0.23, curlfade: 0.22, braids: 0.24, longbraids: 0.24, wispy: 0.2 };
   const HAIR_NAPE = { buzz: 0.73, receding: 0.68, crop: 0.72, fade: 0.7, curlfade: 0.76, braids: 0.8, longbraids: 0.84,
     afro: 0.84, curly: 0.79, locks: 0.84, long: 0.82, swept: 0.77, wispy: 0.68 };
   const NAPE_TAPER = { buzz: 0.12, receding: 0.055, crop: 0.07, fade: 0.24, curlfade: 0.17, short: 0.1 };
-  function drawHead(c, C, x, y, size, facing) {
-    const fs = FACES[C.face] || FACES.square;
-    const w = Math.max(5, Math.round(size * fs.w)), h = headHeight(C.face, size);
+  function drawHead(c, C, x, y, size, facing, fs = headForm(C)) {
+    const w = Math.max(5, Math.round(size * fs.w)), h = Math.max(5, Math.round(size * fs.h));
     const left = Math.round(x - w / 2), top = Math.round(y - h / 2);
     const back = Math.sin(facing), away = back > 0.35, side = Math.cos(facing), profile = Math.abs(side) > 0.45;
     const px = (x, y, w, h, col) => {
@@ -1972,11 +2004,16 @@
     const bound = PH.boundInk?.profile(C), selected = PH.boundInk?.of(C), mark = selected && PH.boundInk.details(C);
     const dark = C.skin[0], skin = C.skin[1], hr = mark?.hair||C.hair, st = C.style, bh = shade(hr, 1.85);
     const crown = Math.max(1, Math.round(h * 0.15));
-    const earY = h * 0.49, earW = Math.max(1, w * 0.09);
-    if (!profile || side > 0) px(-earW, earY, earW, h * 0.22, dark);
-    if (!profile || side < 0) px(w, earY, earW, h * 0.22, dark);
+    const kobe = C.inkKey==='kobe', wemby = C.inkKey==='wemby';
+    const earY = h * 0.49, earW = Math.max(1, Math.round(w * 0.09));
+    const oblique = fs.points && w >= 10 ? clampR((Math.abs(side) - .42) / .58, 0, 1) : 0;
+    // 最远景头部只剩五六格。耳朵收进脸缘，避免两格耳廓和两格描边盖过肩膀。
+    if (oblique < .35 && (!fs.points || w>=7)) {
+      if (!profile || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
+      if (!profile || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
+    }
     if (st === 'afro') {
-      const brim = Math.round(w * 0.19), span = w + 2 * brim, step = Math.max(1, Math.round(span / 11));
+      const brim = w===5 && fs.points ? 0 : Math.round(w*.19), span = w + 2 * brim, step = Math.max(1, Math.round(span / 11));
       for (let i = 0; i < span; i += step) {
         const curve = Math.sin(Math.PI * (i + 0.5) / span);
         const lift = h * (0.06 + 0.22 * curve) + (i / step % 3 === 1 ? 1 : 0);
@@ -1993,7 +2030,7 @@
         px(i, -lift, width, h * 0.2 + lift, hr);
       }
     }
-    if (st === 'curlfade') {
+    if (st === 'curlfade' && (!fs.points || h>5)) {
       const step = Math.max(2, Math.round(w / 6));
       for (let i = step; i < w - step; i += step) {
         const lift = Math.max(1, Math.round(crown * ((i / step) % 2 ? 0.5 : 0.3)));
@@ -2020,17 +2057,37 @@
     if (st === 'locks' || st === 'long' || (st === 'braids' && away)) {
       const stride = Math.max(2, Math.round(w / 4));
       for (let i = 0; i < w + stride; i += stride) {
-        const lx = Math.min(w, i) - 1;
+        const lx = Math.max(w===5 && fs.points ? 0 : -1, Math.min(w,i)-1);
         if (away || i === 0 || i >= w) px(lx, h * 0.16, Math.max(1, stride - 1), h * (st === 'locks' ? 0.9 : 0.66) - i % 3, hr);
       }
     }
     c.save(); c.beginPath();
-    const rt = Math.round(fs.r * w), rb = Math.round(fs.rb * w);
+    const rt = Math.min(Math.round(fs.r * w), Math.floor(h * .39)), rb = Math.round(fs.rb * w);
     const inset = (i, r) => i < r ? r - Math.round(Math.sqrt(r * r - (r - i - 0.5) ** 2)) : 0;
+    const jawMix = fs.points ? clampR((h - 7) / 12, 0, .78) : 0;
+    const sideMix = away ? 0 : oblique * oblique;
+    const anchor = bound || PH.boundRoster?.fitted?.[C.inkKey] || PH.boundRoster?.variants?.[C.inkKey]?.[PH.boundRoster.defaults[C.inkKey]];
+    const noseY = Math.round((h-1)*(anchor?.[4] || .66));
+    const bridge = sideMix * w * (fs.model?.nose || .069);
     for (let i = 0; i < h; i++) {
       const chin = Math.round(fs.chin * w * Math.max(0, (i / h - 0.55) / 0.45) ** 1.6);
-      const edge = Math.min(Math.max(inset(i, rt), inset(h - 1 - i, rb)) + chin, (w >> 1) - 1);
-      c.rect(left + edge, top + i, w - edge * 2, 1);
+      const t = (i + .5) / h;
+      let edge = Math.max(inset(i, rt), inset(h - 1 - i, rb)) + chin;
+      if (jawMix && t > .49) {
+        const jaw = w * (100-jawWidth(fs.points, (t-.49)/.51)) / 200;
+        // 方颌先保留原画的直边，在下颌角以下才分段收进，留下平直的颏底。
+        const mix = fs.square ? jawMix * clampR((t-.76)*2.1,0,.47) : jawMix;
+        edge = Math.round(lerpN(edge, jaw, mix));
+      }
+      edge = Math.min(edge, (w >> 1) - 1);
+      let near = edge, far = edge;
+      if (sideMix) {
+        // 转向时下巴向前、后颌向耳下收。鼻尖留在裁剪框内，避免独立像素漂移。
+        const shift = Math.round(edge * sideMix * clampR((t-.55)*4, 0, .74));
+        far += shift;
+        near += Math.round(bridge * clampR(Math.abs(i-noseY) / (h*.13), 0, 1) * Math.min(1,t*3)) - shift;
+      }
+      c.rect(left + (side > 0 ? far : near), top + i, Math.max(1, w-near-far), 1);
     }
     c.clip();
     if(bound)PH.boundInk.surface(c,C,bound,left,top,w,h,facing);
@@ -2038,12 +2095,14 @@
     if (st === 'bald') {if(!bound)px(w * 0.25, h * 0.12, w * 0.26, 1, shade(skin, 1.18));}
     else {
       const frontInk = bound ? clampR((-back - .45) / .35, 0, 1) : 0;
-      const cut = bound && st === 'buzz' ? .19 : HAIRLINE[st] || .3;
+      const cut = bound && st === 'buzz' ? (kobe ? .129 : wemby ? .234 : .19) : HAIRLINE[st] || .3;
       const hairline = cut + (frontInk ? frontInk * clampR(bound[19] ?? bound[9], -.035, .045) : 0);
       const close = st === 'buzz' || st === 'receding';
       const nape = HAIR_NAPE[st] || 0.74, taper = NAPE_TAPER[st];
-      const hairColor = close && !C.dyed && !bound ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
-      const fadeColor = close && !C.dyed ? shade(skin, 0.71) : shade(hr, st === 'fade' ? 2.23 : 1.63);
+      const shortCut = (fs.model || kobe) && close && !C.dyed;
+      const hairColor = shortCut ? shade(skin, kobe ? .65 : st === 'buzz' ? .44 : .45)
+        : close && !C.dyed && !bound ? shade(skin, st === 'buzz' ? 0.53 : 0.44) : hr;
+      const fadeColor = close && !C.dyed ? shade(skin, kobe ? .84 : 0.71) : shade(hr, st === 'fade' ? 2.23 : 1.63);
       const braidStart = Math.max(1, Math.round(w / 6)), braidStep = Math.max(2, Math.round(w / 4));
       const rear = Math.max(0, back * 2.25);
       const profileMix = clampR(Math.min((back + 0.75) / 0.45, (0.45 - back) / 0.1), 0, 1);
@@ -2054,12 +2113,25 @@
         const crownDepth = Math.min(1, Math.max(rear, (1 + back) / 2 + side * (0.5 - u)));
         const towardNape = lerpN(crownDepth, temple, profileMix);
         const contour = away ? nape - 0.055 * Math.abs(2 * u - 1) : Math.max(0.74, nape);
-        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(hairline+(frontInk?frontInk*PH.boundInk.hairline(bound,u):0), contour, towardNape)));
+        let line = hairline + (frontInk ? frontInk * PH.boundInk.hairline(bound,u) : 0);
+        if (frontInk && fs.model?.hairline) {
+          const k = u * 6, j = Math.floor(k), samples = fs.model.hairline;
+          line = lerpN(line, lerpN(samples[j], samples[j+1], k-j), frontInk * .62);
+        }
+        const depth = Math.max(away ? Math.ceil(0.63 * h) : 1, Math.round(h * lerpN(line, contour, towardNape)));
         const braid = (st === 'braids' || st === 'longbraids') && i >= braidStart && i < w - 1 && (i - braidStart) % braidStep === 0;
-        const fadeStart = taper && towardNape > 0.24 ? Math.max(1, depth - Math.max(1, Math.round(h * taper))) : depth;
+        const fadeStart = kobe && close ? Math.max(1,depth-Math.max(1,Math.round(h*(.04+.18*towardNape)))) :
+          taper && towardNape > 0.24 ? Math.max(1, depth - Math.max(1, Math.round(h * taper))) : depth;
         const dyed=mark?.dyed,bandInk=dyed&&dyed[Math.min(dyed.length-1,Math.floor(u*dyed.length))];
         px(i, 0, 1, fadeStart, bandInk||(braid ? bh : hairColor));
         if (fadeStart < depth) px(i, fadeStart, 1, depth - fadeStart, fadeColor);
+        if (wemby && close && h>=17 && towardNape<.27 && (i%5===1 || i%5===2)) px(i,depth-2,1,i%5===1?2:1,bh);
+        if (fs.model && h >= 18 && !away && towardNape < .17) {
+          // 近景把短寸和卷发拆成几束，纹理跟随发际，转头时不爬到眉眼上。
+          if (shortCut && i % 3 !== 1) px(i, depth-1, 1, 1, fadeColor);
+          if (st === 'curlfade' && (i%5 === 1 || i%7 === 2)) px(i, Math.max(0,depth-2), 1, 2, bh);
+          if (st === 'short' && frontInk > .5 && Math.abs(u-.5) > .38) px(i, depth, 1, h*.12, fadeColor);
+        }
         if (st === 'buzz' && bound && !away && !bandInk && !C.dyed && h >= 14 && towardNape < .18) {
           const temple = Math.abs(u - .5);
           if (temple > .34) px(i, depth, 1, h * (temple > .43 ? .115 : .045), fadeColor);
@@ -2075,12 +2147,21 @@
           }
         }
       }
-      if (!away && st === 'receding') px(w * 0.33, h * 0.08, w * 0.34, h * 0.12, hr);
+      if (!away && st === 'receding' && !shortCut) px(w * 0.33, h * 0.08, w * 0.34, h * 0.12, hr);
       if (!away && st === 'swept') {
         px(w * 0.04, h * 0.19, w * 0.55, h * 0.12, hr);
         px(w * 0.16, h * 0.07, w * 0.48, 1, bh);
       }
       if (st === 'longbraids') longBraids();
+    }
+    if (oblique >= .35 && !away) {
+      const u = .34 * oblique, ex = Math.round((side > 0 ? u : 1-u) * w - earW/2);
+      px(ex, earY, earW, h*.17, skin);
+      if (earW >= 2) {
+        px(ex, earY+1, earW-1, 1, dark);
+        px(ex+(side < 0 ? 0 : earW-2), earY+2, 1, h*.07, dark);
+        px(ex, earY+h*.17, earW-1, 1, dark);
+      }
     }
     const headBand=mark?.band||C.band;
     if (headBand) {
@@ -2153,7 +2234,6 @@
         px(cx - w * 0.27, h * 0.77, w * 0.54, h * 0.12, dark);
         px(cx - w * 0.23, h * 0.77, w * 0.46, 1, '#fff3df');
       }
-      if (C.mouthguard) px(cx + (side < -0.45 ? -w * 0.17 : w * 0.08), h * 0.79, w * 0.14, 1, '#f4ede0');
       if (bd === 'long') {
         c.restore();
         px(w * 0.16, h * 0.89, w * 0.68, h * 0.19, hr); px(w * 0.24, h, w * 0.52, h * 0.19, hr);
@@ -2264,6 +2344,51 @@
     };
   }
 
+  // 全身像按自然站姿的肩宽定头部上限。不能用当前投影宽度，侧身或抬臂会让头忽大忽小。
+  function headUnits(C, fs, upper) {
+    const B=C.body, m=fs.model;
+    const stature=1+(B.height/1.95-1)*1.55;
+    const span=.42*stature*B.shoulder + .122*upper;
+    const size=m ? m.height/m.heads/25.4 : clampR(1+.38*(B.height-2),.91,1.11);
+    const widthLimit=span*(C.style==='afro' ? .53 : .57);
+    // 仍保留像素头像的辨识度，同时预留耳朵、蓬发和描边的空间。
+    return Math.min(.315*size*B.headScale, widthLimit/fs.w);
+  }
+  // 关节、触球判定和训练身高仍使用原来的身体数据。
+  const cuts = new WeakMap();
+  function uniformCut(C, fs) {
+    const B = C.body, m = fs.model;
+    if (!B || !fs.points) return null;
+    if (cuts.has(B)) return cuts.get(B);
+    // 实验室的五个模型有分开的正面宽度、侧面厚度和围度。其余球员按自己的体型推算。
+    const mass = clampR((B.limb - 1) / 1.1, -.4, 1);
+    const muscle = clampR(B.armThickness / B.limb - 1, 0, .44);
+    const reach = clampR(B.arm - 1, -.13, .17);
+    const shape = (v, base) => clampR(v / base - 1, -.26, .26);
+    const shoulders = m ? shape(m.shoulder / m.height, .268) : clampR((B.shoulder-1)*.3, -.16, .19);
+    const arm = m ? shape(m.upper / m.height, .18) : muscle*.55 + mass*.1 - reach*.44;
+    const thigh = m ? shape(m.thigh / m.height, .211) : mass*.12 - (B.legs-1);
+    const calf = m ? shape(m.calf / m.height, .19) : mass*.055 - (B.legs-1)*.8;
+    const cut = {
+      chest: B.chest * (1 + .43 * shoulders),
+      waist: B.waist * (m ? clampR(m.waist / m.chest / .933, .91, 1.07) : 1-.17*muscle),
+      depth: m ? m.chestDepth / m.chest : .74 + mass*.075 - muscle*.11,
+      belly: m ? m.waistDepth / m.waist : .736 + mass*.1 - muscle*.1,
+      neck: 1 + shoulders*.91 + muscle*.22,
+      upper: B.armThickness * (1+.74*arm),
+      thigh: B.limb * (1+.59*thigh), calf: B.limb * (1+.57*calf),
+      hem: clampR(.776 - (m ? (m.knee/m.height-.30)*3.8 : (B.legs-1)*.53), .70, .83)
+    };
+    if (C.inkKey==='kobe') {
+      // 湖人 24 号的球衣上宽下窄，露出膝上段，保持臂展与接球点不变。
+      cut.chest*=1.05; cut.waist*=.84; cut.upper*=.98;
+      cut.thigh*=.93; cut.calf*=.94; cut.hem=.735;
+    }
+    cut.head=headUnits(C,fs,cut.upper);
+    cuts.set(B, cut);
+    return cut;
+  }
+
   function drawPlayer(pl, opts) {
     const k = visualRig(pl), J = {};
     const base = proj(pl.x, pl.y, 0);
@@ -2277,19 +2402,41 @@
     const seg = (a, b, w, col, bias = 0, top) => segs.push({ a: J[a], b: J[b], w: w * s, c: col, d: (J[a].d + J[b].d) / 2 + bias, top });
     // 体型夸张化：瘦的更瘦、壮的更壮（bw 偏离 1 的部分放大 1.5 倍）
     const bw = C.bw || 1, fb = Math.max(0.6, 1 + 1.5 * (bw - 1)), B = C.body;
-    const lw = B ? B.limb : (0.5 + 0.5 * fb) * 1.12, tw = B ? B.chest : (0.2 + 0.8 * fb) * 1.06;
+    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const fs = headForm(C), cut = uniformCut(C, fs), profile = 1-away*away;
+    const lw = B ? B.limb : (0.5 + 0.5 * fb) * 1.12;
+    const tw = cut ? cut.chest * lerpN(1, cut.depth, profile) : B ? B.chest : (0.2 + 0.8 * fb) * 1.06;
+    const waist = cut ? cut.waist * lerpN(1, cut.belly, profile) : B?.waist;
     const armWidth = B ? B.armThickness : lw;
-    const headSize = 0.38 * s * (B ? B.headScale : 0.92 + 0.08 * Math.min(1.4, tw));
+    const headSize = s * (cut?.head ?? .38 * (B ? B.headScale : .92+.08*Math.min(1.4,tw)));
     const orlando = C.inkKey === 'tmac' && PH.boundInk?.slot('tmac') === 'B';
-    const shoulderTop = Math.ceil(J.head.y + 0.25 * headHeight(C.face, headSize));
+    const shoulderTop = Math.ceil(J.head.y + 0.25 * Math.max(5, Math.round(headSize * fs.h)));
     for (const side of ['L', 'R']) {
       const hip = J['hip' + side], knee = J['knee' + side], hem = 'hem' + side;
-      if (B) J[hem] = { x: lerpN(hip.x, knee.x, 0.82), y: lerpN(hip.y, knee.y, 0.82), d: lerpN(hip.d, knee.d, 0.82) };
+      const length = cut?.hem ?? .82, thigh = cut?.thigh ?? lw;
+      if (B) J[hem] = { x: lerpN(hip.x, knee.x, length), y: lerpN(hip.y, knee.y, length), d: lerpN(hip.d, knee.d, length) };
       const shortsEnd = B ? hem : 'knee' + side;
-      seg('hip' + side, shortsEnd, (B ? 0.21 * (B.shortsScale || 1) : 0.17) * lw, C.shorts);
+      seg('hip' + side, shortsEnd, (B ? 0.21 * (B.shortsScale || 1) : 0.17) * thigh, C.shorts);
       if (C.kitPipe) segs[segs.length - 1].stripe = side;
-      if (B) seg(hem, 'knee' + side, 0.135 * lw, C.skin);
-      seg('knee' + side, 'foot' + side, (B ? 0.12 : 0.11) * lw, C.skin);
+      // 腿向下伸直时，裤边与膝上皮肤共用一条像素边界。屈膝和抬腿仍按关节深度遮挡。
+      let edge;
+      if (cut) {
+        const slope = knee.y - hip.y - Math.abs(knee.x-hip.x);
+        const upright = clampR((Math.min(slope, J['foot'+side].y-knee.y)/s-.08)/.17, 0, 1);
+        // 逐渐松开裁剪，避免抬腿时裤脚跳变。
+        if (upright > 0) {
+          const pad = (1-upright) * s * .14 * Math.max(thigh, cut.calf);
+          edge = Math.round(J[hem].y-pad);
+          const shorts = segs[segs.length - 1];
+          shorts.bottom = Math.round(J[hem].y+pad);
+          // 正面收住两条裤腿，让重型内线也能读清双腿之间的负形。
+          const span = Math.abs(hip.x-J.pelvis.x)*2 - .034*s;
+          shorts.endWidth = lerpN(shorts.w, clampR(span, shorts.w*.76, shorts.w), upright*away*away);
+        }
+      }
+      if (B) seg(hem, 'knee' + side, 0.135 * thigh, C.skin, 0, edge);
+      seg('knee' + side, 'foot' + side, (B ? 0.12 : 0.11) * (cut?.calf ?? lw), C.skin, 0, edge);
+      if (cut) segs[segs.length - 1].endWidth = Math.min(.125, .091 * cut.calf) * s;
       if (orlando) segs[segs.length-1].accent = [.40, .72, C.shorts[0], C.shorts[1]];
     }
     seg('footL', 'toeL', 0.12, C.shoe, -0.01); seg('footR', 'toeR', 0.12, C.shoe, -0.01);
@@ -2299,28 +2446,35 @@
         if (Math.abs(g.b.x-g.a.x) > g.w) g.accent = [.08, .21, C.shorts[0], C.shorts[1]];
       }
     }
-    seg('hipL', 'hipR', (B ? 0.23 * (B.shortsScale || 1) : 0.2) * lw, C.shorts);
+    const belt = cut ? Math.min(.21 * cut.thigh, .23 * lw) : .23 * lw;
+    seg('hipL', 'hipR', B ? belt * (B.shortsScale || 1) : 0.2 * lw, C.shorts);
     if (B) {
       const P = J.pelvis, Q = J.chest;
       J.mid = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2, d: (P.d + Q.d) / 2 };
-      J.neck = { x: lerpN(Q.x, J.head.x, 0.55), y: lerpN(Q.y, J.head.y, 0.55), d: Q.d };
-      seg('pelvis', 'mid', 0.32 * B.waist, C.jersey, 0, shoulderTop);
+      const neckEnd = cut ? .72 : .55;
+      J.neck = { x: lerpN(Q.x, J.head.x, neckEnd), y: lerpN(Q.y, J.head.y, neckEnd), d: Q.d };
+      seg('pelvis', 'mid', 0.32 * waist, C.jersey, 0, shoulderTop);
       seg('mid', 'chest', 0.375 * tw, C.jersey, 0, shoulderTop);
-      if (B.taper || C.pinstripes || C.kitPipe) {
+      if (cut || B.taper || C.pinstripes || C.kitPipe) {
         segs[segs.length - 2].hidden = true;
         segs[segs.length - 1].torso = true;
       }
-      seg('chest', 'neck', 0.13 * (0.72 * lw + 0.28 * B.shoulder) * (B.neckScale || 1), C.skin, 0.02);
+      seg('chest', 'neck', 0.13 * (0.72 * lw + 0.28 * B.shoulder) * (B.neckScale || 1) * (cut?.neck ?? 1), C.skin, 0.02);
     } else seg('pelvis', 'chest', 0.31 * tw, C.jersey, 0, shoulderTop);
     seg('shL', 'shR', 0.12 * (B ? B.chest : 0.6 + 0.4 * fb), C.jersey, 0, shoulderTop);
     for (const side of ['L', 'R']) {
-      const sleeve = C.sleeve === side ? [C.shorts[0], C.trim] : C.skin;
-      const upper = (B ? 0.122 : 0.11) * armWidth, elbowTop = Math.round(J['el' + side].y - Math.max(1, Math.round(upper * s)) / 2);
+      const shooter = C.sleeve===side && cut && C.inkKey==='kobe' && C.trim;
+      const sleeve = C.sleeve === side && !shooter ? [C.shorts[0], C.trim] : C.skin;
+      const upper = (B ? 0.122 : 0.11) * (cut?.upper ?? armWidth), elbowTop = Math.round(J['el' + side].y - Math.max(1, Math.round(upper * s)) / 2);
       seg('sh' + side, 'el' + side, upper, sleeve, 0, Math.min(shoulderTop, elbowTop));
+      if (cut) segs[segs.length - 1].endWidth = .106 * armWidth * s;
+      if (shooter) segs[segs.length-1].accent=[.39,1,shade(shooter,.68),shooter];
       if (C.tattoos && C.sleeve !== side) {
         segs[segs.length - 1].tattoos = true;
       }
       seg('el' + side, 'hand' + side, (B ? 0.106 : 0.095) * armWidth, sleeve);
+      if (cut) segs[segs.length - 1].endWidth = .079 * armWidth * s;
+      if (shooter) segs[segs.length-1].accent=[0,.8,shade(shooter,.68),shooter];
       if (orlando && side === 'L') segs[segs.length-1].accent = [0, .29, C.shorts[0], C.shorts[1]];
       if (C.wristband) segs[segs.length - 1].wristband = true;
       if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * lw, C.skin);
@@ -2337,7 +2491,6 @@
         finger.d = Math.min(finger.d, d - 0.002);
     }
     segs.sort((a, b) => b.d - a.d);
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
     const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
@@ -2353,13 +2506,13 @@
       if (g.carry) {
         ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false);
       } else if (g.head) {
-        drawHead(paint, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0));
+        drawHead(paint, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0), fs);
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
         const shadeSide=PH.boundInk?.of(C)&&PH.boundInk.seam(C.jersey[1]);
         for (let y = top; y <= bottom; y++) {
-          const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * B.waist, t) * s));
+          const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
           paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
@@ -2371,7 +2524,13 @@
           if (C.kitPipe && width >= 5) {
             sctx.fillStyle = C.kitPipe;
             const nw = Math.max(2, Math.round(0.07 * s)), cx = Math.round(lerpN(J.chest.x, J.pelvis.x, t));
-            if (y === top) sctx.fillRect(cx - (nw >> 1) - 1, y, nw + 2, 1);
+            if (C.inkKey==='kobe' && away<-.5 && width>=12 && y-top<=Math.round(s*.055)) {
+              // 顺着衣身的透视画浅 V 领，领口始终落在球衣色块内。
+              const d = Math.min((width>>1)-2, Math.round((Math.round(s*.055)-(y-top))*1.45));
+              if (d>0) { sctx.fillStyle=C.skin[1]; sctx.fillRect(cx-d,y,2*d,1); }
+              sctx.fillStyle=C.trim;
+              sctx.fillRect(cx-d-1,y,2,1); sctx.fillRect(cx+d-1,y,2,1);
+            } else if (y === top) sctx.fillRect(cx - (nw >> 1) - 1, y, nw + 2, 1);
             else if (y === top + 1) { sctx.fillRect(cx - (nw >> 1) - 1, y, 1, 1); sctx.fillRect(cx + nw - (nw >> 1), y, 1, 1); }
             if (KIT_FX >= 2 || t < 0.28) { sctx.fillRect(x, y, 1, 1); sctx.fillRect(x + width - 1, y, 1, 1); }
           }
@@ -2380,10 +2539,12 @@
       } else if (g.hidden) {
         continue;
       } else {
-        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts), g.endWidth, g.accent);
+        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts || !!g.endWidth), g.endWidth, g.accent, g.bottom);
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
-          const off = (Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1)) * (Math.round(g.w) / 2 - 1);
-          brush(sctx, g.a.x + off, g.a.y, g.b.x + off, g.b.y, 1, C.kitPipe, null, g.top);
+          const sign = Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1);
+          const off = sign * (Math.round(g.w) / 2 - 1);
+          const end = sign * (Math.round(g.endWidth ?? g.w) / 2 - 1);
+          brush(sctx, g.a.x + off, g.a.y, g.b.x + end, g.b.y, 1, C.kitPipe, null, g.top, false, undefined, null, g.bottom);
         }
         if (g.wristband) {
           const x = lerpN(g.a.x, g.b.x, 0.81), y = lerpN(g.a.y, g.b.y, 0.81);
