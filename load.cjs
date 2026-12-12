@@ -6,6 +6,8 @@ async function open(b,revision) {
  for(const name of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3']){
  let s=revision&&['render','courts'].includes(name)?require('child_process').execFileSync('git',['show',revision+':js/'+name+'.js'],{encoding:'utf8'}):fs.readFileSync('js/'+name+'.js','utf8');
 
+ // Off-line capture uses cinema mode (no HUD), with the 3v3 board in the arena.
+ if(name==='render' && process.argv[1].endsWith('shoot.cjs'))s=s.replace("'1 ON 1'", "'3 ON 3'");
  await p.addScriptTag({content:s})}
  await p.addScriptTag({content:fs.readFileSync('qa/spin-footwork.cjs','utf8').split("if (typeof require === 'function'")[0]});
  await p.evaluate(async()=>{

@@ -14,14 +14,10 @@ function prepare(id){
    ['#864630','#bc7452','curlfade','#e9fcff'],['#aa6642','#f4a379','short'],['#562b24','#99543b','afro','#40d7fa'],
    ['#78452b','#c27c53','locks'],['#904e36','#cd8050','fade','#f9c745'],['#b67746','#fac391','swept']];
  const look=G.players.map((m,i)=>{
-   const a=(id==='mill'||id==='impact')&&m===p?0:id==='block'&&i===1?4:(id==='handle'||id==='shot')&&i===1?3:i;
-   let kit=a<3?0:1,who=avatars[a],num=['08','14','21','05','26','11'][a];
-   if(id==='impact'||id==='pair'){kit=id==='impact'?3:a<3?1:0;if(a===1){who=avatars[3];num='35'}}
-   if(id==='mill')kit=a<3?0:1;
-   if(id==='slam'&&m===p){kit=3;num='32';who=['#763d28','#ac6042','fade','#fff4c2']}
-   if(id==='big'&&m===p){kit=0;num='55';who=avatars[2]}
-   if((id==='mill'||id==='impact') && m===p){kit=0;who=avatars[0];num='08'}
-   if(id==='handle'||id==='shot') {kit=m===p?0:3;if(m===p){who=avatars[0];num='08'}}
+   const duel=['block','lob','pair','mill','spin','dawn'].includes(id);
+   const a=duel?(m===p?(id==='mill'?2:id==='pair'?1:0):id==='block'?4:3):i;
+   let kit=a<3?0:duel?1:3,who=avatars[a],num=['08','14','55','05','26','11'][a];
+   if(id==='pair'||id==='block')kit=m===p?1:0;
    const col={...m.col,inkKey:'street'+a,skin:who.slice(0,2),hair:a===5?'#713e26':'#25191d',style:who[2],band:who[3],beard:'',face:a?'square':'long',mask:null,smile:null,tattoos:null,dyed:null,sleeve:null,wristband:a===0?['#9bbbd7','#f3ffff']:null};
    game.wearKit({col,arch:{num}},kits[kit]);return col;
  });
@@ -30,15 +26,15 @@ function prepare(id){
  window.shoot=j=>{
    const target=Math.round(frames[j]);
    for(;at<target;){at++;tick(at)}
+   if(j===frames.length-1){
+     if(['lob','pair','mill'].includes(id)&&G.score[0]!==2)throw Error(id+' finish failed');
+     if(id==='big'&&G.score.join(':')!=='10:9')throw Error('cut failed');
+     if(id==='shot'&&G.score.join(':')!=='13:11')throw Error('winner failed');
+   }
    const show=m=>{
      if(id==='dawn')return j>=72&&(m===p||m===d);
      if(id==='clock')return false;
-     if(id==='handle'||id==='shot')return m===p||m===d;
-     if(id==='slam'||id==='big')return m===p;
-     if(id==='impact')return m===p||m===d;
-     if(id==='lob'&&at>=40)return m===p;
-     if(id==='spin'&&at<191)return m===p||m===d;
-     if(id==='mill'||id==='pair')return m===p||steps[id][j]<27&&(m.id===0||m.id===5);
+     if(['block','lob','pair','mill','spin'].includes(id))return m===p||m===d;
      return !m.off;
    };
    const a=G.ball,H=game.t5.HOOP, hide=id==='dawn'&&j<72||id==='clock';
@@ -61,11 +57,11 @@ function label(c,text,x,y,sz,col,align='left'){
 }
 function score(c,id,j,G){
  const win=id==='shot' && G.score[0]>G.score[1];
- const t=id==='clock'?2.5:Math.max(G.gclock,0);
+ const t=id==='clock'?2.5:win?0:Math.max(G.shotClock,0);
  const box=(x,y,w,h,col)=>{c.fillStyle=col;c.fillRect(x,y,w,h)};
  const x=12,y=10;
  box(x,y,129,24,'#101321');box(x,y,38,24,'#0b5396');box(x+91,y,38,24,'#dbd8c8');
- label(c,win?'13':'10',x+19,y+18,16,'#ffffff','center');label(c,'11',x+110,y+18,16,'#211a35','center');
+ label(c,String(G.score[0]),x+19,y+18,16,'#ffffff','center');label(c,String(G.score[1]),x+110,y+18,16,'#211a35','center');
  label(c,win?'FINAL':(Math.floor(t*10)/10).toFixed(1),x+64,y+17,win?12:16,win?'#ffd479':t<.1?'#ff563f':'#ffbf40','center');
  if(win){box(12,38,129,20,'#ffbf36');label(c,'GAME WINNER',78,54,12,'#20142e','center')}
 }

@@ -19,5 +19,5 @@ args.push('-f','s16le','-ar','48000','-ac','2','-i','opening.pcm','-filter_compl
  '-c:a','aac','-b:a','160k','-movflags','+faststart','-t',String(total/30),'opening.mp4');
 ff(args);
 fs.copyFileSync('f/dawn000.png','opening-cover.png');
-const marks=[19,85,142,219,274,343,430,490,548,599,650,715,753,849,901,952,1007,1054];
+const marks=[19,142,211,275,343,430,483,548,592,651,698,753,825,901,952,1007,1049,1077];
 ff(['-i','opening.mp4','-vf',"select='"+marks.map(n=>'eq(n,'+n+')').join('+')+"',scale=480:270:flags=neighbor,tile=3x6:padding=4:color=0x131d2c",'-frames:v','1','preview.png']);

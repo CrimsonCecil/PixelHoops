@@ -99,7 +99,7 @@ window.scoreMusic=(sr,put,off)=>{
  note(1020,38,.91,.061,'bass');
  for(const n of [50,57,65])note(1020,n,.43,.022,'brass');
  for(const [j,f] of [1035,1040,1050,1060].entries())note(f,[57,62,69,74][j],.95,.029,'bell',-.3+.2*j);
- for(const f of [84,110,161,452,512,677,729,814,845,859])kick(f,.055);
- for(const f of [343,436,495,667,715,988]){kick(f,.092);snare(f,.062)}
+ for(const f of [84,110,161,418,467,610,652,722,817,832,848])kick(f,.055);
+ for(const f of [343,449,499,660,711,988]){kick(f,.092);snare(f,.062)}
  for(const [i,k] of [74,81,86].entries())note(1020+5*i,k,1.7,.032,'bell',.19*(i-1))
 }

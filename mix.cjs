@@ -23,15 +23,15 @@ const {open,chromium,fs}=require('./load.cjs');
    for(const [part,cues] of Object.entries({
      dawn:[[65,'bounce',1.22,.15]],
      spin:[[65,'bounce',1.14],[131,'squeak',.94],[185,'bounce',.86]],
-     lob:[[7,'pass',1.58,-.3],[40,'jump',1.09],[51,'catch',1.14],[116,'board',1.15],[141,'swish',1.24],[141,'cheerSoft',.85]],
+     lob:[[12,'jump',.91],[13,'bump',.75],[60,'swish',1.24],[60,'cheerSoft',.8]],
      block:[[8,'jump'],[22,'bigblock',1.03,-.12],[22,'cheer2',.55],[56,'grab']],
-     impact:[[19,'jump',.85],[21,'bump2',1.06],[45,'rim',1.23,.24]],
-     pair:[[8,'pass',1.5,-.29],[32,'jump'],[41,'catch'],[54,'dunk',1.04],[54,'cheer2',.62],[81,'bounce',.8]],
-     mill:[[35,'jump'],[44,'catch'],[61,'dunk',1.08],[61,'cheer2',.6],[88,'bounce',.83]],
-     slam:[[19,'jump'],[88,'dunk',1.03],[88,'cheer2',.57],[115,'bounce',.77]],
-     big:[[19,'jump'],[92,'dunk',1.13],[92,'cheer2',.59],[119,'bounce',.72]],
-     handle:[[0,'squeak',.78],[14,'bounce',1.05,.2],[30,'gtick2',.71],[42,'squeak',.9],[49,'bounce',1.1,-.18],[65,'bounce',1.1,.15]],
-     shot:[[90,'gtick2',.7],[95,'jump',1.14],[108,'bump',.75],[150,'clockHorn',.62],[218,'rim',.94,.12],[284,'rim',.84,-.11],[295,'rim',.76,-.06],[304,'swish',1.35],[304,'cheer2',.94]]
+     pair:[[19,'bump',.73],[42,'squeak',1.1],[45,'jump',.78],[69,'jump',.9],[117,'board',1.08],[130,'swish',1.13],[130,'cheerSoft',.76]],
+     mill:[[16,'bump2',1.03],[18,'jump'],[45,'dunk',1.09],[45,'cheer2',.72]],
+     impact:[[18,'jump',.94],[32,'pass',1.52,-.23],[40,'bump',.78]],
+     slam:[[53,'catch',1.15,-.22],[74,'pass',1.39],[80,'bounce',1.21,.18],[86,'catch',1.16,.24],[94,'bump2',1.11]],
+     big:[[112,'jump'],[128,'jump',.68],[138,'dunk',1.13],[138,'cheer2',.76]],
+     handle:[[11,'bump',.82],[18,'jump',.89],[30,'gtick2',.72],[32,'pass',1.46,-.27],[54,'catch',1.14],[59,'squeak',.79],[67,'bounce',1.12,.15],[76,'bump',.7]],
+     shot:[[90,'gtick2',.7],[95,'jump',1.14],[150,'clockHorn',.62],[220,'rim',.96,.12],[316,'rim',.91,-.11],[333,'swish',1.35],[333,'cheer2',.94],[362,'bounce',.72]]
    })){
      const times=timeline(part);
      for(const [tick,name,gain,pan] of cues){
@@ -40,7 +40,7 @@ const {open,chromium,fs}=require('./load.cjs');
        const frame=off[part]+idx; console.log(part,name,frame);await fx(frame,name,gain,pan)
      }
    }
-   for(const e of [[256,'swoosh',.72],[516,'swoosh',.78],[732,'swoosh',.81],[998,'crowdIn',.61]])await fx(...e);
+   for(const e of [[256,'swoosh',.72],[516,'swoosh',.78],[732,'swoosh',.81],[998,'crowdIn',.61],[1020,'swoosh',.65],[1034,'jump',.81]])await fx(...e);
    const pcm=new Int16Array(out.length);
    for(let i=0;i<out.length;i++){
      const c=out[i]+.12*(out[i-(i%2?17279:12385)]||0)+.057*(out[i-26304]||0);
