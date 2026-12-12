@@ -2468,7 +2468,7 @@
     ctx.globalAlpha = 1;
   }
   function ctlArrow(hp, t) {
-    const rows = [9, 7, 5, 3, 1], cx = Math.round(hp.x), y = Math.round(hp.y - hp.s * 0.75 - rows.length - (Math.sin(t * 5) > 0 ? 1 : 0));
+    const rows = [9, 7, 5, 3, 1], cx = Math.round(hp.x), y = Math.round(hp.y - hp.s * 0.3 - 2 - rows.length - (Math.sin(t * 5) > 0 ? 1 : 0));
     ctx.fillStyle = '#15101f';
     rows.forEach((w, i) => ctx.fillRect(cx - (w >> 1) - 1, y + i - 1, w + 2, 3));
     ctx.fillStyle = '#ffd24a';
