@@ -21,6 +21,7 @@ writeFileSync(join(staticDir, 'worker', 'secret.js'), 'nope');
 writeFileSync(join(staticDir, 'vo', 'lines.md'), 'nope');
 const voiceBytes = Buffer.from(Array.from({ length: 1500 }, (_, i) => i % 251));
 writeFileSync(join(staticDir, 'vo', 'fixture.mp3'), voiceBytes);
+writeFileSync(join(staticDir, 'opening.mp4'), voiceBytes);
 writeFileSync(join(dir, 'outside.txt'), 'outside');
 
 const S = await startServer({ port: 0, host: '127.0.0.1', dbFile: join(dir, 'db', 't.db'), staticDir, turnSecret: 's3cret', turnHost: 'turn.test', turnPort: 3478, turnTlsPort: 5349, selfApi: true });
@@ -168,6 +169,20 @@ let n = 0; const ok = (m) => console.log(`PASS ${++n}. ${m}`);
   assert.deepEqual(Buffer.from(await changed.arrayBuffer()), voiceBytes);
   assert.equal((await fetch(base + '/js/a.js', { headers: { Range: 'bytes=0-2' } })).status, 200);
   ok('voice MP3: serves exact byte ranges, safe fallback and unchanged non-audio static files');
+}
+{
+  const url = base + '/opening.mp4';
+  const head = await fetch(url, { method: 'HEAD' });
+  assert.equal(head.headers.get('content-type'), 'video/mp4');
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  assert.equal(head.headers.get('content-length'), '1500');
+  for (const [start, end] of [[0, 1], [1200, '']]) {
+    const response = await fetch(url, { headers: { Range: `bytes=${start}-${end}` } });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get('content-range'), `bytes ${start}-${end || 1499}/1500`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), voiceBytes.subarray(start, end ? end + 1 : undefined));
+  }
+  ok('opening MP4: type, size, probe and open-ended playback ranges');
 }
 
 await S.close(); rmSync(dir, { recursive: true, force: true });
