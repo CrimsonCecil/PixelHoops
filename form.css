@@ -71,6 +71,7 @@ details[open] .fw-more { transform:rotate(225deg); }
 #form-dialog #form-done:focus-visible { outline:2px solid #161c2a; outline-offset:-5px; }
 #form-dialog #form-done:hover { background:#ffe388; }
 #form-done span { font-size:14px; }
+#form-comparison span { display:block; margin-top:4px; font-size:14px; }
 @media (max-height:680px) {
   #form-dialog .fw-header { padding-block:12px; }
   .fw-header h2 { font-size:26px; }
@@ -92,6 +93,7 @@ details[open] .fw-more { transform:rotate(225deg); }
   .fw-person { gap:8px; }
 }
 @media (max-width:720px) {
+  #form-comparison span { font-size:12px; }
   #form-dialog { width:95vw; font-size:14px; --fw-side:12px; }
   #form-dialog .fw-header { gap:12px; padding-block:14px; }
   .fw-ball { width:50px; }

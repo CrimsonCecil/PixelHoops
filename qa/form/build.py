@@ -144,10 +144,11 @@ def card(key,p,s):
     return out,passing,[ft,bound(51+3*s['FTA']*36/max(140,m),50,82)]
 
 
-def recent_changes(ref, now):
-    """Compare like-for-like efficiencies, not total points. Never extrapolate a DNP."""
+def signals(ref, now, *, fresh=False):
+    """Zero is neutral. Omitted fields lack enough evidence, including DNPs."""
     minutes=now['MIN']
-    if now['GP']<3 or minutes<48 or ref['MIN']<90:
+    games_min, minutes_min, shots_min = (1, 16, 5) if fresh else (3, 48, 10)
+    if now['GP']<games_min or minutes<minutes_min or ref['MIN']<90:
         return {}
     def pct(s,k):
         n=s['FG3A'] if k=='three' else s['FGA']-s['FG3A']
@@ -159,7 +160,7 @@ def recent_changes(ref, now):
     for f in ('three','close'):
         v,n=pct(now,f)
         base,count=pct(ref,f)
-        if n>=10 and count>=25:
+        if n>=shots_min and count>=25:
             limit=1 if n<35 else 2
             out[f]=bound(18*(v-base)*n/(n+30),-limit,limit)
     # Assists and turnovers represent passing, never directly boost dribble speed.
@@ -168,7 +169,21 @@ def recent_changes(ref, now):
         if f=='pac':
             diff-=.75*(per(now,'TOV')-per(ref,'TOV'))
         out[f]=bound(diff*scale*minutes/(minutes+130),-2,2)
-    return {k:v for k,v in out.items() if v}
+    return out
+
+
+def recent_changes(ref, now):
+    # Retain the immutable first release and its original two-point scale.
+    return {k:v for k,v in signals(ref,now).items() if v}
+
+
+def weekly_directions(ref, now, fresh):
+    """Require independent confirmation from newly completed games."""
+    full = signals(ref, now)
+    new = signals(ref, fresh, fresh=True)
+    def sign(n):
+        return (n > 0) - (n < 0)
+    return {k:sign(v) for k,v in full.items() if k in new and sign(v)==sign(new[k])}
 
 
 def pack(obj):
@@ -179,7 +194,7 @@ def table(obj):
     return '{\n'+',\n'.join('  '+pack(k)+':'+pack(v) for k,v in obj.items())+'\n}'
 
 
-def compile_data(window):
+def compile_data(window, *, fresh_totals=None):
     source=json.loads((ROOT/'season.json').read_text())
     stamp,cols,fields=(source.pop(k) for k in ('date','columns','fields'))
     end=dt.date.fromisoformat(window['end'])
@@ -228,7 +243,9 @@ def compile_data(window):
                 # A low-volume non-shooting big should not gain a perimeter shot through shrinkage.
                 targets[key]=[min(100,round(cur['MIN']/5))]+[r[f] if f!='three' or s['FG3A']>=30 else None for f in FIELDS]
         if now['GP']:
-            recent[key]=[now['GP'],now['MIN'],recent_changes(s,now)]
+            changes = (recent_changes(s,now) if fresh_totals is None else
+                       weekly_directions(s,now,stats(fresh_totals.get(pid))))
+            recent[key]=[now['GP'],now['MIN'],changes]
     if len(recent)<200:raise ValueError('Insufficient matched players')
     def assign(name,obj):
         return 'Object.assign(window.PH.'+name+', '+table(obj)+');\n'

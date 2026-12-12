@@ -118,8 +118,9 @@
     const delta = Object.entries(changes).map(([key, value]) =>
       `<span>${recentLabels[key]} <b class="pd-trend-${value > 0 ? 'up' : 'down'}">${value > 0 ? '+' : ''}${value}</b></span>`).join('');
     const summary = games ? `${games} 场 · ${minutes} 分钟` : '暂无出场记录';
-    const unchanged = games < 3 || minutes < 48 ? '样本不足，保留基础值' : '维持基础值';
-    return `<div class="pd-form"><div><strong>近 14 天</strong> 截至 ${esc(period)} · ${summary}</div><div>${delta || unchanged}</div></div>`;
+    const held = PH.RX.recent.schema === 2 && (games < 3 || minutes < 48);
+    const note = held ? ' · 保留上期' : '';
+    return `<div class="pd-form"><div><strong>近 14 天</strong> 截至 ${esc(period)} · ${summary}${note}</div><div><span>相对赛季基准</span>${delta || '持平'}</div></div>`;
   }
   function overview() {
     const { a, groups, badges, heat, bestZones } = model;

@@ -96,7 +96,11 @@
     const start = new Date(report.end+'T00:00:00Z');
     start.setUTCDate(start.getUTCDate()-13);
     $('form-period').textContent = md(start.toISOString())+' — '+md(report.end)+'  /  近 14 天 · '+report.games+' 场比赛';
-    $('form-comparison').textContent = report.previousEnd ? '对比 '+md(report.previousEnd)+' 期' : '首期 · 对比赛季基准';
+    const comparison = $('form-comparison');
+    comparison.textContent = report.previousEnd ? '对比 '+md(report.previousEnd)+' 期' : '首期 · 对比赛季基准';
+    const rule = document.createElement('span');
+    rule.textContent = (report.previousEnd ? '每项' : '下期起') + '每周 ±1 · 累计 ±6';
+    comparison.append(rule);
     $('form-all').querySelector('span').textContent = report.rows.length;
     $('form-done').firstChild.nodeValue = manual ? '返回首页 ' : '进入游戏 ';
     switchList(false);
