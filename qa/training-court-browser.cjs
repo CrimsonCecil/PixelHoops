@@ -17,7 +17,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
     const shot = async key => { if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,key+'.png')}); };
     const menu = page.locator('#ma-court'), panel = page.locator('#tr-court');
     const enter = async () => {
-      await page.goto(origin+'/?opening=0');
+      await page.goto(origin+'/?form=0&opening=0');
       await page.getByTestId('home-train').click();
       await menu.waitFor();
       assert.equal(await menu.inputValue(),'gym');

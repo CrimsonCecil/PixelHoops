@@ -3381,6 +3381,11 @@
       if (PH.input.pollPads()) $('opening-skip').click();
       return;
     }
+    if (PH.formView.open) {
+      last = ts;
+      PH.formView.pad();
+      return;
+    }
     if (room.role) PH.netDiag?.frame(ts);
     const d = Math.max(0, Math.min(0.1, (ts - last) / 1000 || 0)); last = ts;
     if (d > 0) fps = fps * 0.95 + (1 / d) * 0.05;
@@ -3747,6 +3752,7 @@
     layout(); R.init(canvas); PH.input.initTouch(document);
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
+    PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);
     PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
@@ -3775,8 +3781,13 @@
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
     else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
     else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
-    else playOpening(query);
+    else {
+      if (query.get('form') !== '1') playOpening(query);
+      const announce = () => PH.formView.announce(query);
+      if (opening?.open) opening.addEventListener('close', announce, { once:true });
+      else announce();
+    }
   }
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
-  fontReady.then(boot, boot);
+  Promise.all([fontReady.catch(() => {}), PH.formView.prepare(window.formRequest)]).then(boot);
 })();

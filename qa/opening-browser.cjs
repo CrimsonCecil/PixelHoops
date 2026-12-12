@@ -20,7 +20,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     let files = 0;
     page.on('request', r => { if (r.url().includes('/assets/opening')) files++; });
     const visit = async (q = '') => {
-      await page.goto(origin + '/' + q);
+      await page.goto(origin + '/' + q + (q ? '&' : '?') + 'form=0');
       await page.waitForFunction(() => !!window.advanceTime && document.querySelector('#front-solo'));
     };
     const waitPlay = async () => {

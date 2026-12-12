@@ -4,6 +4,7 @@ import concurrent.futures as futures
 import datetime as dt
 import json
 import subprocess
+import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -14,8 +15,15 @@ FIELDS = 'GP MIN PTS FGM FGA FG3M FG3A FTM FTA OREB DREB AST TOV STL BLK'.split(
 
 
 def fetch(part):
-    raw = subprocess.check_output(['curl', '-fsSL', '--max-time', '45', '--retry', '2', HOST + part])
-    return json.loads(raw)
+    # A fresh pipe per attempt prevents partial responses being concatenated.
+    for attempt in range(3):
+        try:
+            raw = subprocess.check_output(['curl', '-fsSL', '--connect-timeout', '12', '--max-time', '45', HOST + part])
+            return json.loads(raw)
+        except (subprocess.CalledProcessError, json.JSONDecodeError):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
 
 
 def require(ok, reason):
@@ -73,7 +81,9 @@ def collect(end, cache, year):
         d = json.loads(path.read_text()) if path.exists() else fetch('summary?event=' + game)
         result = parse(d, game, year)
         if not path.exists():
-            path.write_text(json.dumps(d))
+            temp = path.with_suffix('.part')
+            temp.write_text(json.dumps(d, separators=(',', ':')))
+            temp.replace(path)
         return result
     sums = defaultdict(Counter)
     with futures.ThreadPoolExecutor(max_workers=4) as pool:

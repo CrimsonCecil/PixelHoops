@@ -51,7 +51,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         const envelope = JSON.parse(e.payload), m = envelope.msg || envelope;
         if (['state', 'input', 'lobby', 'start'].includes(m.type)) relayedGame.push(m.type);
       }));
-      await page.goto(base + '/?opening=0'); await page.waitForFunction(() => !!window.advanceTime);
+      await page.goto(base + '/?form=0&opening=0'); await page.waitForFunction(() => !!window.advanceTime);
       await page.getByTestId('home-online').click();
       return page;
     }

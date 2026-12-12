@@ -21,7 +21,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await page.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
     page.setDefaultTimeout(online?180000:18000);
     const shot = async key => { if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,key+'.png')}); };
-    await page.goto(origin+'/?opening=0&verify='+Date.now(), {waitUntil:'domcontentloaded'});
+    await page.goto(origin+'/?form=0&opening=0&verify='+Date.now(), {waitUntil:'domcontentloaded'});
     assert.equal(new URL(page.url()).origin,origin);
     if (online) assert.equal(await page.evaluate(()=>window.__API_BASE__),origin);
     await page.getByTestId('home-train').click();
