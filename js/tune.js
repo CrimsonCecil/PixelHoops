@@ -143,6 +143,13 @@
   let pend = {};   // load() 时尚未注册的项：之后 reg 到了再套用（文件加载顺序不一致时也不丢）
   const EPS = 1e-9;
 
+  // 新键缺失时按这份档案的旧值换算。保存和比较也用同一基准：
+  // 即使重置到了官方默认，只要不同于旧视角，仍须显式写入新键。
+  function fallback(k, data) {
+    const d = D[k];
+    return d?.fromLegacy ? d.fromLegacy(data) : d?.v;
+  }
+
   function cl(d, v) {
     if (d.mode === 'bool') return v ? 1 : 0;
     v = +v; if (!isFinite(v)) return d.v;
@@ -194,6 +201,7 @@
     alias: alias,
     SPLIT: SPLIT,
     split: split,
+    fallback,
     cur: { id: 'official', name: '官方默认' },
     // list: [{k, g, label, v, min, max, step, mode, note, fmt, tmp}]；tmp=true：临时控件，不进 over()、load 不覆盖
     //   k 全局唯一（l1_ 共用 / t5_ 5V5 专用）；g 分组 id；v 默认值；mode: 'num'(默认) | 'int' | 'bool'
@@ -217,6 +225,7 @@
         if (d.max != null && d.v > d.max) d.max = d.v;
         defs.push(d); D[d.k] = d; V[d.k] = d.v; ks.push(d.k);
         if (d.k in pend) { V[d.k] = clLoose(d, pend[d.k]); delete pend[d.k]; }
+        else if (d.fromLegacy) V[d.k] = fallback(d.k, V);
       }
       if (ks.length) emit(ks);
       return T;
@@ -233,7 +242,7 @@
     // tmp 项（如“预览跑速”）只是调参台的临时控件：不进 over() / nOver()，load() 时保持当前值
     // 拆分出的新键停在默认值、旧键却改过时也要写出来，否则读回时会被 split() 改成旧键的值
     over() {
-      const o = {}; for (const d of defs) if (!d.tmp && Math.abs(V[d.k] - d.v) > EPS) o[d.k] = V[d.k];
+      const o = {}; for (const d of defs) if (!d.tmp && Math.abs(V[d.k] - fallback(d.k, V)) > EPS) o[d.k] = V[d.k];
       for (const [a, b] of SPLIT) if (a in o && !(b in o) && D[b]) o[b] = V[b];
       return o;
     },
@@ -241,7 +250,7 @@
     load(obj, cur) {
       pend = {};
       obj = split(alias(obj));
-      for (const d of defs) if (!d.tmp) V[d.k] = d.v;
+      for (const d of defs) if (!d.tmp) V[d.k] = fallback(d.k, obj || {});
       if (obj && typeof obj === 'object') for (const k in obj) { if (D[k] && !D[k].tmp) V[k] = clLoose(D[k], obj[k]); else pend[k] = obj[k]; }
       if (cur) T.cur = { id: cur.id, name: cur.name };
       emit(null);   // null = 全部可能变化

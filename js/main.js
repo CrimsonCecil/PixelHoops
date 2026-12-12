@@ -1815,8 +1815,8 @@
     '1v1': [['camInZ','机位高度'],['camInDist','机位距离'],['camInPitch','仰俯角'],['camInTalkZ','对话高度'],['camInTalkDist','对话距离'],['camInTalkPitch','对话仰俯角']],
     t3: [['camIn3Far','远景停留'],['camIn3Pull','推近速度'],['camIn3Z','机位高度'],['camIn3Dist','机位距离'],['camIn3Pitch','仰俯角'],['camIn3TalkAng','对话侧角']]
   };
-  const REPLAY_ROWS = [['机位', [['rpCamLens','焦距'],['rpCamNear','最近距离'],['rpNear1','距离倍数'],['rpSide1','侧向角度'],['rpCamZ','机位高度'],['rpCamLift','机位抬高'],['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
-    ['底线反打', [['rpView','底线反打'],['rpBaseAng','斜角'],['rpBaseZ','机位高度'],['rpBaseLens','焦距'],['rpBaseNear','最近距离']]],
+  const REPLAY_ROWS = [['0° 身后 · 90° 同侧 · 180° 反打 · 270° 对侧', [['rpAngle','环绕角度']]],
+    ['距离基准', [['rpAnchor','距离基准'],['rpDistance','距离（米）'],['rpHeight','高度（米）'],['rpLens','焦距'],['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
     ['时长与慢放', [['rpPre','高光前长度'],['rpPost','高光后长度'],['rpSpN','平时速度'],['rpSpH','高光速度'],['rpSpM','顶翻速度']]]];
   const FIVE_PLAY = [['2K 镜头',[['t5_cam2kZ','远近'],['t5_cam2kH','高度']]],['转播镜头',[['t5_camBcZ','远近'],['t5_camBcH','高度']]]];
   const prefixRows = (rows, prefix) => rows.map(([key, label]) => [prefix + key, label]).filter(([key]) => PH.TUNE.has(key));
@@ -1824,7 +1824,7 @@
     if (tab === 'intro') return [['', prefixRows(INTRO[mode] || [], 'l1_')]];
     if (tab === 'rp') {
       const prefix = mode === '1v1' ? 'l1_' : mode + '_';
-      const groups = mode === 't5' ? [['', [['t5_rpLens','焦距倍率'],['t5_rpLift','机位抬高'],['t5_rpPush','特写推近'],['t5_rpSpeed','速度倍率']]]] :
+      const groups = mode === 't5' ? [['沿用比赛机位 · ' + (PH.TUNE.get('t5_camBc') ? '转播' : '2K'), [['t5_rpLens','焦距倍率'],['t5_rpLift','机位抬高'],['t5_rpPush','特写推近'],['t5_rpSpeed','速度倍率']]]] :
         REPLAY_ROWS.map(([title,rows]) => [title, prefixRows(rows,prefix)]);
       return [['', [[prefix + 'camReplayOn','自动精彩回放']]], ...groups];
     }
@@ -1852,12 +1852,14 @@
   }
   const camButtons = (attr, names, active) => '<div class="cam-tabs">' + Object.entries(names).map(([id,label]) =>
     '<button type="button" class="cam-tab' + (id === active ? ' on' : '') + '" aria-pressed="' + (id === active) + '" data-' + attr + '="' + id + '" data-testid="cam-' + attr + '-' + id + '">' + label + '</button>').join('') + '</div>';
+  const camValue = key => (+PH.TUNE.get(key)).toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
+    if (key.endsWith('_rpAnchor')) return camButtons('anchor', {player:'跟随主角', rim:'固定篮筐'}, val ? 'rim' : 'player');
     if (key.endsWith('camImpactOn')) return camButtons('impact', {off:'关闭', zoom:'触点缩放', dolly:'机位推进'},
       !val ? 'off' : T.get(key.replace('camImpactOn','camDollyOn')) ? 'dolly' : 'zoom');
     if (m.mode === 'bool' || m.min === 0 && m.max === 1 && m.step === 1) return '<button class="cam-push" data-toggle="' + key + '" aria-pressed="' + !!val + '" data-testid="cam-' + key + '">' + label + ' ' + (val ? '开' : '关') + '</button>';
-    return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + val.toFixed(m.step >= 1 ? 0 : 2) + '</b></label>';
+    return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + camValue(key) + '</b></label>';
   }
   function camBody() {
     if (!camOpen) return;
@@ -1916,7 +1918,6 @@
   });
   if (PH.CS) PH.CS.on(camCloud);
   if (PH.TUNE) PH.TUNE.on(ks => {
-    if (G.replay?.preview) G.replay.lowCam = null;
     if (!ks) camBody(); else camCloud();
   });
   $('cam-reset').addEventListener('click', () => { for (const k of camKeys(camMode,[camTab])) PH.TUNE.reset(k); camBody(); });
@@ -1924,15 +1925,16 @@
     const k = e.target.dataset.key;
     if (!k) return;
     PH.TUNE.set(k,+e.target.value);
-    e.target.nextElementSibling.textContent = (+PH.TUNE.get(k)).toFixed(PH.TUNE.meta(k).step >= 1 ? 0 : 2);
+    e.target.nextElementSibling.textContent = camValue(k);
   });
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    const {mode,tab,preset,toggle,impact} = b.dataset;
+    const {mode,tab,preset,toggle,impact,anchor} = b.dataset;
     if (mode && screen === 'menu' && CAM_NAMES[mode]) { camPvSet(false); camMode = mode; if (!camTabs(mode).includes(camTab)) camTab = 'play'; }
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
+    else if (anchor) PH.TUNE.set((camMode === '1v1' ? 'l1_' : 't3_') + 'rpAnchor', +(anchor === 'rim'));
     else if (impact) {
       const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
       PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));

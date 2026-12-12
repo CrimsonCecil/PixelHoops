@@ -15,7 +15,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const api=async (route, method='GET', body) => {
       const r=await ctx.request.fetch(origin+'/api/'+route,{method,data:body}); assert(r.ok(),route+': '+r.status()); return r.json();
     };
-    const id='camqa', name='测试配置', base={camZoom:1.48,l1_rpCamZ:5,t3_cvHeight:9,t5_cam2kH:13,l1_stLow:19};
+    const id='camqa', name='测试配置', base={camZoom:1.48,l1_rpCamZ:5,l1_rpCamMid:0.7,t3_cvHeight:9,t5_cam2kH:13,l1_stLow:19,
+      t3_rpView:1,t3_rpBaseAng:-42,t3_rpBaseNear:19.2,t3_rpBaseLens:1.95,t5_rpLens:1.2,t5_rpLift:1.4};
     const data=async()=> (await api('profiles')).profiles.find(p=>p.id===id).data;
     await api('profiles/'+id,'PUT',{name,data:base}); await api('default','POST',{id});
     const page=await ctx.newPage(); page.setDefaultTimeout(7500); page.on('pageerror',e=>errors.push(e.message));
@@ -28,22 +29,37 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const val=k=>page.evaluate(k=>PH.TUNE.get(k),k);
     const save=async()=>{await btn('cam-save').click();await page.waitForFunction(()=>!PH.CS.S.busy && document.querySelector('#cam-save').classList.contains('saved'));};
     await visit('');await menu();
-    await mode('1v1');await set('camZoom',2.1);await shot('menu-after');await tab('rp');await set('l1_rpCamZ',4);
-    await mode('t3');assert.equal(await key('t3_rpCamZ').inputValue(),'5','旧档保留原来的3V3回放高度');
+    const optics=prefix=>page.evaluate(p=>['Angle','Anchor','Distance','Height','Lens'].map(k=>+PH.TUNE.get(p+'_rp'+k).toFixed(8)),prefix);
+    await mode('1v1');await set('camZoom',2.1);await shot('menu-after');await tab('rp');
+    assert.deepEqual(await optics('l1'),[28,0,11.2,7.5,1.6]);
+    await set('l1_rpHeight',4);await set('l1_rpAngle',166);await set('l1_rpLens',1.75);await set('l1_rpCamMid',0.6);
+    await mode('t3');assert.equal(await val('t3_rpCamZ'),5,'旧档保留原来的3V3回放高度');
+    assert.deepEqual(await optics('t3'),[222,1,19.2,2,1.95]);assert(await btn('cam-save').isDisabled());
+    assert.equal(await key('t3_rpView').count(),0);
+    await set('t3_rpAngle',38);await set('t3_rpDistance',16);
     await key('t3_camReplayOn').click();
     await tab('play');await set('t3_cvLens',0.85); await mode('t5');assert(await btn('cam-save').isDisabled());
-    await btn('cam-preset-broadcast').click();await set('t5_camBcH',8);await tab('rp');await set('t5_rpLens',1.45);
+    await btn('cam-preset-broadcast').click();await set('t5_camBcH',8);await tab('rp');
+    assert.equal(await key('t5_rpLens').inputValue(),'1.2');assert.equal(await key('t5_rpAngle').count(),0);
+    await set('t5_rpLens',1.45);
     await mode('t3');await tab('play');
     // 模拟另一个客户端在相同云档中改了非镜头值，分区保存时应保留。
     await api('profiles/'+id,'PUT',{name,data:{...(await data()),l1_stLow:23}});
     await save();
     let db=await data();assert.equal(db.t3_cvLens,0.85);assert.equal(db.t3_camReplayOn,0);assert.equal(db.camZoom,1.48);assert.equal(db.l1_rpCamZ,5);
-    assert.equal(db.t5_camBc,undefined);assert.equal(db.t5_rpLens,undefined);assert.equal(db.l1_stLow,23);
+    assert.equal(db.t5_camBc,undefined);assert.equal(db.t5_rpLens,1.2);assert.equal(db.l1_stLow,23);
+    assert.equal(db.t3_rpAngle,38);assert.equal(db.l1_rpAngle,undefined);assert.equal(db.l1_rpHeight,undefined);
     assert.equal(await val('l1_stLow'),23,'未改过的非镜头值与云端同步，不产生本地假草稿');
     await mode('1v1');assert(!await btn('cam-save').isDisabled());await save();
-    db=await data();assert.equal(db.l1_rpCamZ,4);assert.equal(db.t3_rpCamZ,5);assert.equal(db.camZoom,2.1);
+    db=await data();assert.equal(db.l1_rpHeight,4);assert.equal(db.l1_rpCamZ,5);assert.equal(db.t3_rpCamZ,undefined);assert.equal(db.camZoom,2.1);
+    assert.equal(db.l1_rpCamMid,0.6);assert.equal(db.t3_rpCamMid,0.7,'只展开确实需要解除继承的旧键');
     await mode('t5');await tab('rp');assert.equal(await key('t5_rpLens').inputValue(),'1.45');await save();
+    const halfCourt=data=>Object.fromEntries(Object.entries(data).filter(([k])=>!k.startsWith('t5_')));
+    assert.deepEqual(halfCourt(await data()),halfCourt(db),'保存 5V5 不改写 1V1 或 3V3 存档');
     await page.reload();await page.waitForFunction(()=>window.PH?.CS?.S.ready&&document.querySelector('#front-solo'));await menu();
+    const solo=[166,0,11.2,4,1.75], three=[38,1,16,2,1.95];
+    assert.deepEqual(await optics('l1'),solo);assert.deepEqual(await optics('t3'),three);
+    assert.equal(await page.evaluate(()=>PH.CS.dirty()),false);
     await mode('t5');await tab('play');assert.equal(await key('t5_camBcH').inputValue(),'8');
     await btn('cam-preset-2k').click();assert.equal(await key('t5_cam2kH').inputValue(),'13');
     await btn('cam-reset').click();assert.equal(await key('t5_cam2kH').inputValue(),'10');
@@ -70,15 +86,57 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.evaluate(()=>{advanceTime(16.667);PH.TUNE.set('camZoom',2.1);});assert.deepEqual(await pose(),before);
       }
       await shot('game-'+modeId);
-      await tab('rp');assert(await key(modeId==='t5'?'t5_rpLens':modeId==='t3'?'t3_rpCamZ':'l1_rpCamZ').isVisible());
+      await tab('rp');assert(await key(modeId==='t5'?'t5_rpLens':modeId==='t3'?'t3_rpHeight':'l1_rpHeight').isVisible());
+      if(modeId!=='t5') {
+        // 用本场真实录制的帧和高光目标走预览入口；同一段回放里跨过两侧和底线。
+        const prefix=modeId==='t3'?'t3':'l1', initial=modeId==='t3'?three:solo;
+        const frames=await page.evaluate(()=>{
+          const g=PH.game.G,fr=g.rec.slice(),f=fr.at(-1);
+          g.lastHL={mode:g.mode,fr,q:{pid:0,t:f.t,x:f.p[0].x,y:f.p[0].y,z:1.5,s:100}};
+          return fr.length;
+        });
+        assert(frames>=30, title+' recorded frames: '+frames);
+        await tab('rp');await btn('cam-rp-preview').click();
+        await page.waitForFunction(()=>PH.game.G.replay?.view?.rc&&PH.game.G.replay.lowCam);
+        for(const angle of [initial[0],89,90,91,179,180,181,270,360,0]) {
+          await set(prefix+'_rpAngle',angle);
+          const c=await page.evaluate(()=>{
+            const g=PH.game.G,r=g.replay;PH.render.render(g,0);
+            const cam=PH.render.cam,side=r.fr[r.planI].p[r.view.rc.pid].x<0?1:-1;
+            return [Math.round(side*cam.yaw*180/Math.PI)||0,r.lowCam.anchor,r.lowCam.near,cam.z,cam.F/400];
+          });
+          assert.deepEqual(c.map(x=>+x.toFixed(8)),[angle,...initial.slice(1)],title+' 回放 '+angle+'°');
+        }
+        await btn('cam-anchor-rim').click();
+        const depth=await page.evaluate(()=>{
+          const R=PH.render;R.render(PH.game.G,0);
+          return R.HOOP.y-R.cam.y;
+        });
+        assert(Math.abs(depth-initial[2])<1e-8,'零度时也可以独立选择以篮筐为距离基准');
+        await btn('cam-anchor-player').click();
+        assert.deepEqual(await optics(prefix),[0,0,...initial.slice(2)]);
+      }
       await btn('cam-close').click();assert(await btn('btn-resume').isVisible());
     }
+    // 每次只重置、保存一个赛制的精彩回放，刷新检查其余赛制及同赛制的比赛页。
+    await visit('');await menu();await tab('rp');
+    for(const id of ['t3','t5','1v1']) {
+      await mode(id);await btn('cam-reset').click();await save();
+      await visit('');await menu();await tab('rp');
+      assert.deepEqual(await optics('l1'),id==='1v1'?[28,0,11.2,3.4,1.6]:solo);
+      assert.deepEqual(await optics('t3'),[0,0,14,3.4,1.6]);assert.equal(await val('t3_camReplayOn'),1);
+      assert.equal(await val('t5_rpLens'),id==='t3'?1.45:1);assert.equal(await val('t5_rpLift'),id==='t3'?1.4:0);
+      assert.equal(await val('camZoom'),2.1);assert.equal(await val('t3_cvLens'),0.85);assert.equal(await val('t5_camBcH'),8);
+      assert.equal(await page.evaluate(()=>PH.CS.dirty()),false);
+    }
+    db=await data();assert.equal(db.t3_rpView,1);assert.equal(db.t3_rpBaseAng,-42);assert.equal(db.l1_rpCamZ,5);
     // 官方默认另存时，也只收录这一模式；另一模式的本地草稿仍可继续编辑。
     await visit('');await page.evaluate(()=>PH.CS.select('official'));await menu();
-    await mode('t3');await set('t3_cvLens',1.9);await mode('1v1');await tab('rp');await set('l1_rpCamZ',3);
+    await mode('t3');await set('t3_cvLens',1.9);await mode('1v1');await tab('rp');await set('l1_rpHeight',3);await set('l1_rpCamMid',0.8);
     await save();await page.waitForFunction(()=>PH.CS.S.cur===PH.CS.S.def&&!PH.CS.S.busy);
     const state=await api('profiles'), fresh=state.profiles.find(p=>p.id===state.default);
-    assert.notEqual(fresh.id,id);assert.equal(fresh.data.l1_rpCamZ,3);assert.equal(fresh.data.t3_rpCamZ,await page.evaluate(()=>PH.TUNE.def('t3_rpCamZ')));
+    assert.notEqual(fresh.id,id);assert.equal(fresh.data.l1_rpHeight,3);assert.equal(fresh.data.t3_rpHeight,undefined);
+    assert.equal(fresh.data.t3_rpCamMid,await page.evaluate(()=>PH.TUNE.def('t3_rpCamMid')));
     assert.equal(fresh.data.t3_cvLens,undefined);assert.equal(await val('t3_cvLens'),1.9);
     await mode('t3');assert(!await btn('cam-save').isDisabled());
     assert.deepEqual(errors,[]);console.log('PASS: 按模式编辑、分区云保存、旧回放继承、重置、另存、刷新加载和三种实际比赛投影。');

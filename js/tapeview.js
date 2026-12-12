@@ -243,8 +243,6 @@
   $('tape-scrub').oninput = e => seek(e.target.value); $('tape-exit').onclick = list;
   $('tape-hl').onclick = () => (V.hl ? hlStop() : hlStart()); $('tape-hl-prev').onclick = () => hlJump(-1); $('tape-hl-next').onclick = () => hlJump(1);
   $('tape-tune').onclick = () => { const U = PH.TUNEUI; if (!U) return; if (U.isOpen()) U.open(false); else { $('tape-hud').classList.add('withtune'); U.open(true, { ctx: 'train', onClose: () => $('tape-hud').classList.remove('withtune') }); } };
-  // 回放参数一改：按改好的参数重新规划机位（从回放开头规划，和比赛里一样），播放位置不变
-  if (PH.TUNE) PH.TUNE.on(() => { if (!V.hl || V.hl.t5) return; const R = PH.game.G.replay; if (R) R.lowCam = null; });
   window.tapeSeek = seek; window.tapeInfo = info;
   document.addEventListener('keydown', e => { if (V.open && V.row && ['Space', 'ArrowLeft', 'ArrowRight', 'Comma', 'Period', 'KeyS'].includes(e.code)) e.preventDefault(); });
   PH.tapeView = Object.assign(V, { list, load, render, keys, hlStart, hlStop, hlJump, goals });

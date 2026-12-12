@@ -51,11 +51,16 @@ for (const preset of ['2k','broadcast']) {
   const pose = () => { render5.render(T5.T, 0); return [render.cam.F, render.cam.z]; };
   const baseline = pose(), T = ctx.PH.TUNE;
   T.set('camZoom', 2.1); T.set('t3_cvLens', 0.8); T.set('t3_rpCamLens', 2.2);
+  for (const prefix of ['l1_', 't3_']) {
+    T.set(prefix + 'rpLens', 2.3); T.set(prefix + 'rpHeight', 9);
+    T.set(prefix + 'rpAngle', preset === '2k' ? 179 : 181); T.set(prefix + 'rpAnchor', 1);
+  }
   assert.deepEqual(pose(), baseline, preset + ': half-court edits leave the 5V5 replay unchanged');
   T.set('t5_rpLens', 1.5); T.set('t5_rpLift', 2);
   const [lens, height] = pose();
   assert(Math.abs(lens-baseline[0]*1.5)<1e-8 && Math.abs(height-baseline[1]-2)<1e-8, preset + ': use the 5V5 replay lens and height');
   T.reset('t5_rpLens'); T.reset('t5_rpLift');
+  assert.deepEqual(pose(), baseline, preset + ': reset restores the exact 5V5 replay camera');
 }
 T5.setCam({preset:'2k'});
 while (R.rt < R.t1 && R.age < 7) tick();
