@@ -12,13 +12,20 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname,'spin-footwork.cjs'),'utf8').split("if (typeof require === 'function'")[0] });
     await page.addScriptTag({ content: fs.readFileSync(path.join(__dirname,'winning-dunk-slow.cjs'),'utf8').split("if (typeof require === 'function'")[0] });
     const result = await page.evaluate(() => {
-      const R = PH.render, ink = PH.boundInk, keys = ['pgeorge','shaq','wemby','curry','tmac','harden','rip','ad','kareem','rodman','mara','sionjames'];
+      const R = PH.render, ink = PH.boundInk, keys = ['pgeorge','shaq','wemby','curry','tmac','harden','rip','ad','kareem','rodman','mara','sionjames','wilt','shaedonsharpe','jadenakins','jokic','durant','yao'];
       R.init(document.querySelector('#court'));
       const c = R.getCtx(), dt = 1/120, changed = {}, z = PH.game.t5.zeroInp();
       const roster=Array.from(PH.game.ROSTER);
+      if(Object.keys(PH.boundRoster.variants).length<364 || Object.keys(PH.boundRoster.defaults).length<28)
+        throw Error('missing original art or approved picks');
       for(const k of roster){
         const variants=PH.boundRoster.variants[k],slot=PH.boundRoster.defaults[k];
-        if(!variants||(slot?!variants[slot]:!['A','B','C'].every(v=>variants[v])))throw Error(k+': incomplete candidate or selected binding');
+        if(slot && !variants?.[slot]) throw Error(k+': missing selected binding');
+        if(!slot && variants && !['A','B','C'].every(v=>variants[v]))throw Error(k+': incomplete candidates');
+        const face=slot?variants[slot]:PH.boundRoster.fitted[k];
+        if(!face || face.length<12 || !face.every(Number.isFinite))throw Error(k+': invalid runtime face');
+        const shape=PH.boundRoster.forms[k];
+        if(shape?.length!==10 || !shape.every(Number.isFinite))throw Error(k+': missing contour');
       }
       for(const [k,options] of Object.entries(PH.boundRoster.variants))for(const [v,p] of Object.entries(options)){
         if(!roster.includes(k)||!Array.isArray(p)||p.length<12||!p.every(Number.isFinite))throw Error(k+' '+v+' invalid');
@@ -33,7 +40,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         const drawn = R.drawPlayer(p, {ball});
         return { joints: JSON.stringify(drawn.k), mask: ball.mask, pixels: c.getImageData(R.W/2-78,0,156,R.H).data };
       }
-      for (const key of keys.filter(k=>PH.boundRoster.variants[k])) {
+      for (const key of keys) {
         const {p} = SpinReview.stage(PH,key,{gap:4}); let count=0;
         // Use a distinct uniform colour so face/skin pixels can never be mistaken for cloth.
         p.col.jersey=['#940375','#db16b2'];const shade=ink.seam(p.col.jersey[1]).slice(1).match(/../g).map(x=>parseInt(x,16));
