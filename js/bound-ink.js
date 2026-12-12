@@ -44,10 +44,11 @@
      return;
    }
    const start = ({long:.58, full:.61, boxed:.65, trimmed:.74, stubble:.86})[beard] ?? .73;
-   const jaw = beard === 'long' || beard === 'full' ? .82 : .91;
+   const squareJaw = beard === 'boxed' && C.inkKey === 'lebron';
+   const jaw = beard === 'long' || beard === 'full' ? .82 : squareJaw ? .81 : .91;
    for (let j = round(h * start); j < h; j++) {
      const t = (j + .5) / h;
-     const edge = round(w * (.09 + .3 * (t - start) / (1 - start)));
+     const edge = squareJaw ? round(w * (t < .73 ? .12 : .18)) : round(w * (.09 + .3 * (t - start) / (1 - start)));
      if (t >= jaw) c.fillRect(x, y + j, w, 1);
      else {
        c.fillRect(x, y + j, edge, 1);
@@ -68,6 +69,7 @@
    const mark = details(C), skin = C.skin[1], side = Math.cos(f), front = max(0,-back);
    const shape = C.eyes || eyeShape[C.inkKey] || (C.brow === 'heavy' ? 'focus' : 'normal');
    const low = shape === 'hooded', narrow = shape === 'narrow', focus = shape === 'focus';
+   const sleepy = C.inkKey === 'tmac', strong = C.inkKey === 'lebron';
    const small = h < 13 || w < 10, tiny = h < 8 || w < 7;
    const [off,eyfrac,ewfrac,brow,nose,mo,mw,teeth,op] = p;
    const shade = noseInk(skin);
@@ -77,17 +79,21 @@
      c.fillStyle = col;
      c.fillRect(x+xx,y+yy,min(w-xx,max(1,round(W))),min(h-yy,max(1,round(H))));
    };
-   const ey = cl(round((h-1) * (eyfrac + (low ? .021 : 0))), 2, h-3);
-   const eh = cl(round(h * (narrow ? .045 : low ? .052 : shape === 'open' ? .087 : .068)), 1, 3);
-   const scale = min(w, h * .96);
-   const ew = cl(round(scale * (ewfrac + (low || narrow ? .015 : -.014))), tiny ? 1 : w>=11 ? 3 : 2, max(2,floor(w*.275)));
-   const dist = max((ew+1)/2, round(w * .45 * Math.sin(off)));
-   const mid = w * (.5 + .395 * side);
-   const browInk = color(skin,'#180e17',cl(.54 + .34 * (p[21] ?? brow),.57,.87));
-   const lid = low ? PH.shade(skin,.57) : shade;
+   // 在像素格上先定眼裂和眉骨。眼白只作眼角的负形，瞳孔不叠加高光。
    const high = h >= 19 && w >= 14;
-   const rise = cl(round(h * (focus ? .10 : low ? .119 : .134)), 2, 5);
-   const by = ey - rise, bh = min(rise-1,max(1,round(h * (focus ? .062 : .044))));
+   const ey = cl(round((h-1) * (eyfrac + (sleepy ? .043 : low ? .015 : 0))), 2, h-3);
+   const aperture = sleepy ? .027 : low || narrow ? .039 : shape === 'open' ? .068 : focus ? .048 : .053;
+   const eh = cl(round(h * aperture), 1, sleepy ? 2 : 3);
+   const scale = min(w, h * .96);
+   const widthBias = sleepy ? .028 : strong ? -.052 : low || narrow ? -.008 : -.028;
+   const ew = cl(round(scale * (ewfrac + widthBias)), tiny ? 1 : w>=12 ? 3 : 2, max(2,floor(w*.275)));
+   const dist = max((ew+1)/2, round(w * .45 * Math.sin(off) * (strong ? 1.12 : 1)));
+   const mid = w * (.5 + .395 * side);
+   const browInk = color(skin,'#180e17',strong ? .89 : cl(.54 + .34 * (p[21] ?? brow),.57,.87));
+   const lid = sleepy ? PH.shade(skin,.57) : shade;
+   const sclera = color(skin,'#f5dfc2',small ? .34 : sleepy ? .42 : strong ? .68 : .58);
+   const rise = cl(round(h * (sleepy ? .166 : strong ? .087 : focus ? .103 : low ? .12 : .135)), 2, sleepy ? 8 : 6);
+   const by = ey - rise, bh = min(rise-1,max(1,round(h * (strong ? .066 : focus ? .054 : .042))));
    const half = front > .86 ? dist : dist * front;
    // 头转向侧面时，下巴、鼻尖、眼眶沿不同半径转动，避免远眼贴在近眼上。
    for (const s of [-1,1]) {
@@ -96,26 +102,38 @@
      const W = far && front < .86 ? max(1,round(ew * cl(vis*1.8,0,1))) : ew;
      const center = mid + s * half - side * w * max(0,.86-front)*.12;
      const ex = cl(round(center-W*.5), 0, w-W);
-     const pw = max(1, W===3 ? 1 : round(W*.48));
+     const pw = max(1, W<=3 ? 1 : round(W*(sleepy ? .57 : .51)));
      const px = cl(round((W-pw)*(.5+.32*side) - (W===2 && front>.85 ? s*.25 : 0)),0,W-pw);
+     const outerLeft = s < 0;
      if (!tiny && !C.mask) {
        const extra = high && (brow > .65 || focus || low) ? 1 : 0;
-       rect(ex-(s<0?extra:0),by,W+extra,bh,browInk);
-       if (high && W >= 3) {
-         // 内眉略压低，外端错一格，避免方块眉和方块眼叠成两条横杠。
-         const inner = s<0 ? ex + W - 2 : ex;
-         if (focus) rect(inner,by+bh,2,1,browInk);
-         else rect(s<0 ? ex-1 : ex+W-1,by+1,2,1,browInk);
+       const bx = ex - (outerLeft ? extra : 0);
+       if (sleepy && W>=4 && rise>=4) {
+         // 麦迪眉峰放松，眉尾下落。眉和上睑之间留肤色，避免读成皱眉。
+         rect(bx+(outerLeft?1:0),by,W+extra-1,bh,browInk);
+         rect(outerLeft ? bx : bx+W+extra-2,by+1,2,bh,browInk);
+       } else {
+         rect(bx,by,W+extra,bh,browInk);
+         if (strong && W >= 4) {
+           rect(outerLeft ? ex+W-2 : ex,by+bh,2,1,browInk);
+         } else if (high && W >= 3) {
+           if (focus) rect(outerLeft ? ex+W-2 : ex,by+bh,2,1,browInk);
+           else rect(outerLeft ? ex-1 : ex+W-1,by+1,2,1,browInk);
+         }
        }
      }
-     if (W >= 3 && (high || low && h>=14)) rect(ex,ey-1,W,1,lid);
-     if (W > 1) rect(ex,ey,W,eh,W===2 ? color(white,skin,.10) : white);
-     rect(ex+px,ey,pw,eh,'#21151a');
-     if (W >= 4 && eh >= 2) {
-       rect(s<0 ? ex : ex+W-1, ey+eh-1, 1,1,skin);
-       if (low) rect(ex,ey+eh,W-1,1,shade);
-       if (pw >= 3 && high) rect(ex+px,ey,1,1,color(skin,white,.4));
+     if (sleepy && W >= 2 && !tiny) {
+       // 用有重量的上睑压住眼球，外眼角收尖。缩到比赛尺寸仍留一格瞳孔。
+       const depth = min(rise-bh,max(1,round(h*.055)));
+       if (depth>0) rect(ex,ey-depth,W,depth,lid);
+       if (W>=4) rect(ex+(outerLeft?1:0),ey-1,W-1,1,browInk);
+     } else if (W>=3 && high && !strong) rect(ex,ey-1,W,1,lid);
+     if (W>1) {
+       const trim = sleepy && W>=4 ? 1 : 0;
+       rect(ex+(outerLeft?trim:0),ey,W-trim,eh,sclera);
+       if (W>=4 && eh>=2 && !strong) rect(outerLeft?ex:ex+W-1,ey+eh-1,1,1,skin);
      }
+     rect(ex+px,ey,pw,eh,'#21151a');
    }
    if (C.brow === 'joined' && front > .66 && !small) rect(mid-dist,by,dist*2,1,browInk);
    const nx = cl(round((w-1)*(.5+.45*side)),1,w-2);
@@ -129,12 +147,12 @@
    }
    rect(nl,ny,nw,1,shade);
    const mx = w*(.5+.37*side);
-   const my = cl(round((h-1)*mo),ny+(h>=10?2:1),h-1);
+   const my = cl(round((h-1)*(strong ? .755 : mo)),ny+(h>=10?2:1),h-1);
    const smile = C.smile || (teeth>.14 && op>.31);
-   const width = cl(round(w * (.34*mw + (smile ? .06 : 0))*(.54+.46*front)),2,w-1);
+   const width = cl(round(w * ((strong ? .43 : .34)*mw + (smile ? .06 : 0))*(.54+.46*front)),2,w-1);
    const ml = cl(round(mx-width/2),0,w-width);
    const lip = color(skin,'#29131d',.60+.29*(p[22]??.54));
-   const stache = mark?.stache || (C.beardFit==='light' ? 'light' : '');
+   const stache = mark?.stache || (C.beardFit==='light' ? 'light' : strong ? 'boxed' : '');
    if (stache && width>=4 && my-ny>=3) {
      const moustache = C.beardFit === 'light' ? PH.shade(skin,.57) :
        stache === 'gold' ? '#aa7436' : color(skin,'#21141a',stache==='light'?.48:.72);

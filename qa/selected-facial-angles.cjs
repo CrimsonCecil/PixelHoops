@@ -17,7 +17,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       cv.width = cv.height = 56;
       const c = cv.getContext('2d',{willReadFrequently:true});
       let views = 0, profiles = 0;
-      const errors = [], shapes = new Set();
+      const errors = [], shapes = new Set(), samples = {};
       function check(col, key, z, a) {
         c.clearRect(0,0,56,56);
         R.drawHead(c,col,28,28,z,-Math.PI/2+a);
@@ -40,7 +40,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           e.r=x; e.t=Math.min(e.t,...columns.get(x)); e.b=Math.max(e.b,...columns.get(x));
         }
         const [l,r] = eyes, near = Math.abs(a) <= .32;
-        if (z===28 && a===0 && l) shapes.add([l.r-l.l,l.b-l.t].join('/'));
+        if (z===28 && a===0 && l) {
+          shapes.add([l.r-l.l,l.b-l.t].join('/'));
+          const solid = eyes.every(e => {
+            for (let x=e.l; x<=e.r; x++) if (columns.get(x).length !== e.b-e.t+1) return false;
+            return true;
+          });
+          if (!solid && !col.mask && !ink.details(col)?.goggles && errors.length<8) errors.push({key,eyes,solid});
+          if (key.endsWith(' ') && r) samples[key.trim()] = { height:l.b-l.t+1, span:r.r-l.l+1 };
+        }
         if (!l || z>=8 && near && noseY<=l.b || eyes.length>2 || l.b-l.t>2 || near && (!r || l.t!==r.t || l.b!==r.b || Math.abs((l.r-l.l)-(r.r-r.l))>1)) {
           if (errors.length<8) errors.push({key,z,a,eyes,noseY});
         }
@@ -56,11 +64,14 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         }
         ink.use(key,'');
       }
-      return { errors, profiles, views, shapes:shapes.size };
+      return { errors, profiles, views, shapes:shapes.size, tmac:samples.tmac, lebron:samples.lebron, curry:samples.curry };
     });
     assert.deepEqual(errors,[]);
     assert.deepEqual(report.errors,[]);
     assert(report.shapes >= 3, '不同脸谱保留眼型差异');
+    assert.equal(report.tmac.height,1,'麦迪近景保留压低的一行眼裂');
+    assert(report.tmac.height < report.curry.height,'麦迪和库里的开眼程度必须有区别');
+    assert(report.lebron.span > report.tmac.span,'詹姆斯保留较宽的眼距');
     console.log('PASS',report);
   } finally { await browser.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
