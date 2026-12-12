@@ -8,15 +8,23 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly1';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 </script>
 <script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
+<script>
+// Load in parallel with the game, and only from the production game's own host.
+if (window.__API_BASE__ === location.origin) {
+  window.formRequest = fetch('/api/player-form', { cache: 'no-store' })
+    .then(r => r.status === 200 ? r.json() : null).catch(() => null);
+}
+</script>
 </head>
 <body>
 <dialog id="opening" aria-label="像素斗牛片头 · 从天台到主场">
@@ -26,6 +34,28 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     <button type="button" id="opening-sound">开启声音</button>
     <button type="button" id="opening-skip" autofocus>跳过片头 ▸▸</button>
   </div>
+</dialog>
+<dialog id="form-dialog" aria-labelledby="form-title" aria-describedby="form-period">
+  <header class="fw-header">
+    <svg class="fw-ball" aria-hidden="true" viewBox="0 0 34 24" shape-rendering="crispEdges">
+      <path fill="#528fec" d="M2 6h14v2H2zM0 11h15v2H0zM5 16h10v2H5z"/>
+      <path fill="#ffad37" d="M18 1h9v2h4v4h2v10h-2v4h-4v2h-9v-2h-4v-4h-2V7h2V3h4z"/>
+      <path fill="#f27625" d="M31 9h2v8h-2v4h-4v2h-9v-2h6v-2h4v-3h2v-4h1z"/>
+      <path stroke="#182237" fill="none" stroke-width="1.6" d="M12 12h21M22 1v22M15 4l3 5v6l-3 5M30 4l-4 5v6l4 5"/>
+      <path fill="#ffec92" d="M18 3h3v2h-3zM15 6h2v3h-2z"/>
+    </svg>
+    <div><h2 id="form-title">球星调整</h2><p id="form-period"></p></div>
+    <button id="form-close" type="button" aria-label="关闭球星调整">✕</button>
+  </header>
+  <div class="fw-tools">
+    <div role="group" aria-label="调整范围">
+      <button type="button" id="form-stars" aria-pressed="true">焦点球星</button>
+      <button type="button" id="form-all" aria-pressed="false">全部调整 <span></span></button>
+    </div>
+    <input type="search" id="form-search" aria-label="搜索球员或球队" placeholder="搜索球员或球队" maxlength="48" autocomplete="off" hidden>
+  </div>
+  <div id="form-list" tabindex="0" role="region" aria-label="球员能力变化"></div>
+  <footer><span id="form-comparison"></span><button id="form-done" type="button" autofocus>进入游戏 <span aria-hidden="true">▶</span></button></footer>
 </dialog>
 <div id="stage">
   <canvas id="game" width="480" height="270" aria-label="像素篮球游戏画面"></canvas>
@@ -227,6 +257,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
     </div>
     <div id="menutop" data-testid="menutop">
       <span id="padchip" class="hidden" data-testid="padchip"></span>
+      <button id="btn-form" data-testid="home-form" aria-haspopup="dialog" aria-controls="form-dialog" hidden>球星调整</button>
       <button id="btn-qvol" data-testid="btn-qvol" title="音量" aria-haspopup="true" aria-expanded="false"></button>
       <div id="qvol" class="hidden" data-testid="qvol">
         <label class="mx"><span>总音量</span><input type="range" min="0" max="100" step="1" id="qv-range" data-testid="qv-range"><b id="qv-val"></b></label>
@@ -395,7 +426,7 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
- 'career-data', 'playercareer', 'playerdetail', 'main'].forEach(function (name) {
+ 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r6' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +

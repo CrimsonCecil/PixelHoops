@@ -194,5 +194,18 @@ let n = 0; const ok = (m) => console.log(`PASS ${++n}. ${m}`);
   ok('opening MP4: type, size, probe and open-ended playback ranges');
 }
 
+{
+  const url = base + '/api/player-form';
+  assert.equal((await fetch(url)).status, 204);
+  mkdirSync(join(dir,'db','form'));
+  const sample = { schema:1, end:'2026-12-11' };
+  writeFileSync(join(dir,'db','form','current.json'),JSON.stringify(sample));
+  const result = await fetch(url);
+  assert.equal(result.headers.get('cache-control'),'no-store');
+  assert.deepEqual(await result.json(), sample);
+  assert.equal((await fetch(url,{method:'PUT',body:'{}'})).ok,false);
+  assert.deepEqual(await (await fetch(url)).json(),sample);
+  ok('read-only weekly form feed with bundled fallback');
+}
 await S.close(); rmSync(dir, { recursive: true, force: true });
 console.log(`\nALL ${n} GROUPS PASSED`);

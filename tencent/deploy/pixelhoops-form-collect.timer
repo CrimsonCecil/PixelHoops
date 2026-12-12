@@ -1,0 +1,11 @@
+[Unit]
+Description=PixelHoops daily NBA box scores (16:00 China)
+
+[Timer]
+OnCalendar=*-*-* 08:00:00 UTC
+AccuracySec=1s
+Persistent=true
+Unit=pixelhoops-form@collect.service
+
+[Install]
+WantedBy=timers.target

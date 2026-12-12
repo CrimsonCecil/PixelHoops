@@ -2037,6 +2037,7 @@
     ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);
   }
   // 同一发布版本共用固定快照。基础校准与滚动状态分开，绝不从上周的加成再叠一层。
+  const formBase = new Map(), formFields = ['three', 'close', 'stl', 'blk', 'oreb', 'dreb', 'pac'];
   function seasonRatings(a) {
     const row = RX.season.targets[a.key];
     if (row) {
@@ -2069,30 +2070,39 @@
       }
     }
     a.ovr = Math.max(72, a.ovr);
-    const recent = RX.recent?.players[a.key];
-    if (!recent) return;
-    const [games, minutes, changes] = recent;
-    const applied = {};
-    for (const [field, step] of Object.entries(changes)) {
-      if (field === 'pac') {
-        const passing = PH.R5?.P?.[a.key];
-        if (!passing) continue;
-        const before = passing[0];
-        passing[0] = clamp(before + step, 25, 99);
-        if (passing[0] !== before) applied[field] = passing[0] - before;
-      } else {
-        const before = Math.round(a[field] * 100);
-        const floor = field === 'stl' ? big ? 43 : 50 : 5;
-        const after = clamp(before + step, floor, 99);
-        if (after !== before) {
-          a[field] = after / 100;
-          const shown = Math.round(after * .99) - Math.round(before * .99);
-          if (shown) applied[field] = shown;
-        }
-      }
-    }
-    a.recent = { games, minutes, changes: applied };
+    const base = {};
+    for (const f of formFields) base[f] = f === 'pac' ? PH.R5?.P?.[a.key]?.[0] : a[f];
+    formBase.set(a.key, base);
+    applyRecent(a, RX.recent?.players[a.key]);
   }
+
+  // 每期均从未经近况修正的原始能力重算。报告与比赛共用裁剪和 99 分制换算。
+  function formValue(a, field, step) {
+    const base = formBase.get(a.key)[field];
+    if (!step || base == null) return base;
+    if (field === 'pac') return clamp(base + step, 25, 99);
+    const floor = field === 'stl' ? /中锋/.test(a.pos) ? 43 : 50 : 5;
+    const raw = Math.round(base * 100), next = clamp(raw + step, floor, 99);
+    return raw === next ? base : next / 100;
+  }
+  function formScore(a, field, step) {
+    const v = formValue(a, field, step);
+    return field === 'pac' ? v : Math.round(v * 99);
+  }
+  function applyRecent(a, row) {
+    const applied = {};
+    for (const f of formFields) {
+      const step = row?.[2][f] || 0, v = formValue(a, f, step);
+      if (v == null) continue;
+      if (f === 'pac') PH.R5.P[a.key][0] = v;
+      else a[f] = v;
+      const delta = formScore(a, f, step) - formScore(a, f, 0);
+      if (delta) applied[f] = delta;
+    }
+    if (row) a.recent = { games: row[0], minutes: row[1], changes: applied };
+    else delete a.recent;
+  }
+  PH.formRatings = { fields: formFields, score: formScore, apply: applyRecent };
   if (RX?.season) {
     for (const a of Object.values(ARCH)) if (a.team && a.team !== 'LEG') seasonRatings(a);
     ROSTER.sort((a, b) => ARCH[b].ovr - ARCH[a].ovr);

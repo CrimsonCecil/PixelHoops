@@ -1,0 +1,17 @@
+[Unit]
+Description=PixelHoops NBA player form (%i)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=pixelhoops
+WorkingDirectory=/opt/pixelhoops/app
+ExecStart=/usr/bin/python3.12 -B qa/form/weekly.py %i --dir /opt/pixelhoops/data/form
+TimeoutStartSec=25min
+UMask=0077
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/pixelhoops/data/form

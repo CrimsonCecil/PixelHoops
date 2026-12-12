@@ -7,7 +7,7 @@ import http from 'node:http';
 import { createReadStream } from 'node:fs';
 import { open, readFile, stat } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
-import { join, normalize, extname, resolve, sep } from 'node:path';
+import { dirname, join, normalize, extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import worker from '../worker/src/index.js';
 import { openD1 } from './lib/d1.mjs';
@@ -146,6 +146,20 @@ export async function startServer(overrides = {}) {
         const r = turn(clientIp(req));
         res.writeHead(r.status, { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
         res.end(JSON.stringify(r.body));
+        return;
+      }
+      // 单个原子替换的只读快照，独立于代码发布目录。首次发布前客户端沿用内置近况。
+      if (url.pathname === '/api/player-form' && req.method === 'GET') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (config.dbFile === ':memory:' && !config.formFile) return res.writeHead(204).end();
+        try {
+          const snapshot = await readFile(config.formFile || join(dirname(config.dbFile), 'form', 'current.json'));
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Content-Length': snapshot.length });
+          res.end(snapshot);
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+          res.writeHead(204).end();
+        }
         return;
       }
       if (url.pathname === '/api/stats' && req.method === 'GET') {

@@ -9,7 +9,27 @@
 - 赛季基准以分钟为权重，低样本适量参考上季，折算最多 450 分钟。用三分产量和效率、两分效率、助失、抢断、封盖和篮板调整玩法属性。现有卡单个赛季统计项通常最多调整 2 点。新卡的能力、位置细分与造型包含估算。两分命中率只能粗略反映终结，抢断和盖帽也无法代表完整防守。
 - 独立调整低档角色。后卫优先补横移、外防和持球，内线补内防、力量和近投。位置保底对基础值的改动可能超过 2 点。总评设下限 72。身体尺寸和专属技不受近期表现影响。
 - 滚动近况需要 3 场、48 分钟、基准至少 90 分钟。三分看三分命中率，近投参考两分命中率，各需近期 10 次和基准 25 次出手。近期少于 35 次出手时单项限 1 点。前后场篮板、盖帽和抢断按每 36 分钟变化，五对五传球准度参考助攻减去 0.75 倍失误。按样本量缩减后，每项相对基准限 ±2。缺席与小样本不扣分。传奇与总评不随近况浮动。
-- 建议每日读取，周更前检查异常和对局，再统一发布固定版本。近况只取一次，无复利。对局中不联网请求第三方。当前没有定时发布。赛季更替应重建基准和名单后再更新窗口。
+- 广州按北京时间每日 16:00 采集、周一 18:00 发布。赛季更替需复核名单、赛季基准、年度和人数校验后重建首期。系统遇到未完赛、错季或样本不足会保留上一期。
+
+## 广州球星调整
+
+在已配置自托管后端的广州实例上，三个单元文件随应用发布。它们以 pixelhoops 用户执行，仅把周更文件写入游戏数据目录的 form 子目录。广州使用 /usr/bin/python3.12、Node 22 和 curl。安装独立于代码同步，启用前核对实例、路径和已发布代码。
+
+~~~sh
+cd /opt/pixelhoops/app
+install -d -o pixelhoops -g pixelhoops -m 0750 /opt/pixelhoops/data/form
+install -m 0644 tencent/deploy/pixelhoops-form@.service tencent/deploy/pixelhoops-form-*.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl start pixelhoops-form@seed.service
+systemctl enable --now pixelhoops-form-collect.timer pixelhoops-form-publish.timer
+systemctl list-timers --all 'pixelhoops-form*'
+~~~
+
+1. `seed` 首次安装时用内置快照生成报告，已有 current.json 时跳过。首期对比赛季基准。
+2. `collect` 读取美东昨天为止的 14 天赛程，复用已结束的比赛，校验后原子写入 pending.json。它不改变玩家数值。
+3. `publish` 只接受本次周一发布对应的美东周日快照。用游戏引擎检查调整和名单，先生成 reports/YYYY-MM-DD.md、归档前一期，再原子切换 current.json。重复执行同一期会跳过。数据缺失或异常时查看 `journalctl -u pixelhoops-form@collect -u pixelhoops-form@publish`。确认数据恢复且窗口仍对应本期时可依次启动这两个服务重试。停用时仅停用两个 timer，已发布结果仍保留。
+4. 广州首页从同源 `/api/player-form` 读取快照。只在初始化时应用。离线回退到兼容的上次快照或内置值。球员详情显示相对赛季基准的变化，报告显示与上一期的差异，包括回到基准的情况。单项相对基准最多 ±2，跨期最多 4 点。
+5. 初次进入首页在片头结束或跳过后显示焦点六人，浏览器按统计截止日记录已读。主页“球星调整”和 `/?form=1` 可回看。直达选人、回放或主动重播片头不自动覆盖。用 `python3 -B qa/form/test_weekly.py` 和 `node qa/form-browser.cjs` 本地验证，再用 `PH_GUANGZHOU=1 node qa/form-browser.cjs` 只读复验。
 
 ## 本地复算
 
