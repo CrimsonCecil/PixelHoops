@@ -1,11 +1,11 @@
-const fs=require('fs'),{chromium}=require('playwright'),cp=require('child_process');
-async function open(b,version) {
+const fs=require('fs'),{chromium}=require('playwright');
+async function open(b) {
  const p=await b.newPage({viewport:{width:1440,height:940}});
  p.on('pageerror',e=>console.log(e));p.on('console',m=>{if(m.type()==='log')console.log(m.text())});
  await p.setContent('<style>@font-face{font-family:"Fusion Pixel 12px Proportional SC";src:url(data:font/woff2;base64,'+fs.readFileSync('fonts/fusion-pixel-sc.woff2').toString('base64')+')}html,body{margin:0;background:#131a27}canvas{image-rendering:pixelated}</style><canvas id="court"></canvas>');
  for(const name of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3']){
  let s=fs.readFileSync('js/'+name+'.js','utf8');
- if(version!=='new'&&(['bound-ink','render'].includes(name)||version==='base'&&name==='bound-defaults'))s=cp.execSync('git show 0e9702f:js/'+name+'.js',{encoding:'utf8'});
+
  await p.addScriptTag({content:s})}
  await p.addScriptTag({content:fs.readFileSync('qa/spin-footwork.cjs','utf8').split("if (typeof require === 'function'")[0]});
  await p.evaluate(async()=>{

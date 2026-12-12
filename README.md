@@ -1,21 +1,26 @@
-# 实机开场重录
+# 像素斗牛 · 最后一投
 
-![上为旧片，下为实机重剪](preview.png)
+![按时间顺序选取的 18 帧](preview.png)
 
-本分支保留 13 秒开场的机位、帧表、音效和编码脚本。游戏分支只需要成片和封面。
+本分支保留一分钟版的剪辑、镜头和混音脚本。游戏运行时只播放导出的成片。
 
-在 PixelHoops 仓库 d32ba8d 的根目录执行下面的命令。需要 Node.js 22、Playwright、Chromium、带 libx264 的 FFmpeg 和旧片提交 4dc4868。可用环境变量 PH_CHROME 指定本机 Chrome。
+## 重录
+
+在 PixelHoops 的 f070c8c 版本根目录执行。需要 Node.js 22、Playwright、Chromium 和带 libx264 的 FFmpeg。用 PH_CHROME 指定 Chrome 可执行文件，或使用 Playwright 安装的 Chromium。需要保留 4dc4868 原片及 review-assets/t3-intro-voice-sync 的 37270c0。另传入本项目测试结果里的 T6-3V3回放.webm 原文件，脚本只截取约 3.8 秒，全段不随本仓库发布。
 
 ```sh
 studio=$(mktemp -d)
 git archive origin/review-assets/courtside-opener-1212 | tar -xf - -C "$studio"
 npm install --prefix "$studio" playwright@1.66.0
-bash "$studio/render.sh"
+bash "$studio/render.sh" /path/to/T6-3V3回放.webm
 ```
 
-未安装浏览器时可使用 Playwright 自带的安装命令。输出 opening.mp4、opening-cover.png 和 sample.jpg 都在临时目录。游戏音色合成含随机噪声，重复录制的音轨会有细微差异。
+在临时目录生成 opening.mp4、opening-cover.png 和 preview.png。音色和粒子含随机成分。可用 bash "$studio/sheet.sh" pair big shot 导出每段的十帧缩略图。
 
-- film.cjs 读取三个实机测试的落位和操作，关闭界面提示，使用队服配色和街球角色。空接通过提取 t3-alley-palm.cjs 的准备与逐步输入函数复现。若调整该测试的源码结构，需复核这段提取。
-- angles.js 使用各回合的游戏帧号控制镜头。输出每秒 30 帧。天台 120 帧、空接 90 帧、夜场 90 帧。
-- mix.cjs 调用 PH.audio.mixRender 渲染游戏音乐和每个声音事件。
-- encode.sh 将游戏画面放大两倍，用旧片最后 3 秒作为片尾并合成音轨。
+## 分镜
+
+- order.json 按放映顺序记录 18 段帧数，共 1800 帧。游戏以 480×270 绘制，再按整数倍放大。
+- engine.cjs 和 situations.js 使用项目 QA 场景、球员能力、比赛输入和结算。scene.js 设置街球人物、队服和赛场，关掉操作提示并精简远处角色。base.js 和 moves.js 控制拍摄机位与变速。若修改 t3-alley-palm.cjs 等测试的结构，需要复查场景提取。
+- stock.sh 截取项目原有库里、詹姆斯入场、三对三录像和旧片最后三秒。cards.cjs 使用游戏球员展示界面绘制两组静态人物，背景速度线随节拍变化。
+- 最后一攻的 handle 和 shot 使用相同输入和随机种子，在第 84 个模拟帧衔接。10 比 11，读秒从 2.5 开始，出手、终场、碰筐三次和进球由引擎结算。镜头速度随球的位置变化。
+- mix.cjs 调用游戏音频总线离线合成音乐和音效，按比赛事件帧对齐。最后一攻留出终场声和篮筐回响。assemble.cjs 完成编码，生成分镜图。

@@ -1,0 +1,23 @@
+const fs=require('fs'), {execFileSync:run}=require('child_process');
+const order=Object.entries(require('./order.json'));
+process.chdir(__dirname);
+const ff=args=>run('ffmpeg',['-nostdin','-v','error','-y',...args],{stdio:'inherit'});
+const filter=[],args=['-filter_complex_threads','3'];
+let names='',total=0;
+order.forEach(([name,len],i)=>{
+ for(let j=0;j<len;j++)fs.accessSync('f/'+name+String(j).padStart(3,'0')+'.png');
+ total+=len;
+ args.push('-threads','2','-framerate','30','-i','f/'+name+'%03d.png');
+ filter.push('['+i+':v]trim=end_frame='+len+',setpts=PTS-STARTPTS,scale=960:540:flags=neighbor:out_color_matrix=bt709,setsar=1,format=yuv420p[v'+i+']');
+ names+='[v'+i+']';
+});
+if(total!==1800||fs.statSync('opening.pcm').size!==total*1600*4)throw Error('timeline');
+filter.push(names+'concat=n='+order.length+':v=1:a=0[v]');
+filter.push('['+order.length+':a]volume=5.8dB,lowpass=f=15400,aresample=192000,alimiter=limit=.68:attack=5:release=80:level=0:latency=1,aresample=48000[a]');
+args.push('-f','s16le','-ar','48000','-ac','2','-i','opening.pcm','-filter_complex',filter.join(';'),'-map','[v]','-map','[a]','-fps_mode','cfr','-r','30',
+ '-c:v','libx264','-crf',process.env.CRF||'21','-preset','slow','-pix_fmt','yuv420p','-colorspace','bt709','-color_primaries','bt709','-color_trc','bt709','-g','60',
+ '-c:a','aac','-b:a','160k','-movflags','+faststart','-t','60','opening.mp4');
+ff(args);
+fs.copyFileSync('f/dawn000.png','opening-cover.png');
+const marks=[45,181,260,348,449,543,621,815,902,1037,1144,1227,1353,1460,1534,1587,1684,1754];
+ff(['-i','opening.mp4','-vf',"select='"+marks.map(n=>'eq(n,'+n+')').join('+')+"',scale=384:216:flags=neighbor,tile=3x6:padding=4:color=0x131d2c",'-frames:v','1','preview.png']);
