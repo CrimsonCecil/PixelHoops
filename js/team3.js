@@ -1943,7 +1943,8 @@
       if (manual) {
         if (!S.used && (press || S.id != null && o.oopTap === S.id)) {
           S.used = true; S.tapLeft = left;
-          P.finish = { error: e, grade: P.t >= 0 && ae <= S.width ? 'green' : 'ok' };
+          S.tapGreen = P.t >= 0 && ae <= S.width;
+          P.finish = { error: e, grade: S.tapGreen ? 'green' : 'ok' };
         }
         // 先点就记住，最佳拍再起跳；错过最佳拍也可在来球够得着时出手。松键不参与判定。
         if (!p.stun && !S.jumped && P.t >= 0) {
@@ -1966,7 +1967,8 @@
     return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0, screen: false, padFin: false };
   }
   function missedAlley(P) {
-    const b = G.ball;
+    const b = G.ball, p = P.to;
+    if (P.oop.tapGreen && p.ring && p.ctrl !== 'cpu') A.float('按准了 · 没接到', p, '#ffe1a6', 1);
     clearAlley(P); T.missedPass = P.from; T.pass = null;
     A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id, 'alley');
   }
@@ -1977,7 +1979,7 @@
     if (!rising && left > 0.12) return;
     const miss = dist(b, p), r = A.alleyProfile(p);
     const w = clamp(rising ? p.action.t / 0.12 : (0.16 - left) / 0.125, 0, 1);
-    const reach = rising || miss <= 1.14 ? A.alleyHands(p, b, w) : Infinity;
+    const reach = rising || miss <= 1.14 ? A.alleyHands(p, b, w, true) : Infinity;
     if (miss <= 1.14 && reach <= PH.render.BALL_R && left <= 0.075) {
       const timing = P.finish || (P.finish = { error: null, grade: 'bad' });
       q.pressure = Math.max(q.pressure, 0.82 * A.alleyWindow(p).pressure);
