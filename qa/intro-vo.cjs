@@ -222,6 +222,17 @@ async function scenario(name, options = {}) {
   const requests = log.filter(r => r.event === 'request').length;
   const starts = log.filter(r => r.event === 'start').length;
   const cuts = log.filter(r => r.event === 'cut').length;
+  if (options.sharedWalk) {
+    const players = log.filter(r => r.event === 'walk-player').map(r => manifest.voices[r.f]);
+    assert.equal(players.length, 2);
+    assert.equal(players[0].lines.walk[0].t, players[1].lines.walk[0].t, 'fixture shares a walk-in phrase');
+    const clips = log.filter(r => r.event === 'start').slice(0, 2).map(r => {
+      const pack = Object.values(manifest.voices).find(v => Object.values(v.lines).flat().some(it => it.f === r.f));
+      return { voice: pack.voice, text: Object.values(pack.lines).flat().find(it => it.f === r.f).t };
+    });
+    assert.deepEqual(clips.map(c => c.voice), players.map(p => p.voice), 'both players retain their cast');
+    assert.notEqual(clips[0].text, clips[1].text, 'both players speak distinct lines');
+  }
   if (options.walkOrder) assert.deepEqual(log.filter(r => r.event === 'walk-player').map(r => r.f), options.walkOrder, 'delayed walk voices retain entrance order');
   if (options.rangeDelay != null) {
     const starts = log.filter(r => r.event === 'start');
@@ -439,6 +450,9 @@ async function guestCompletion() {
   await scenario('manifest-never-resolves', { hangManifest: true, fallback: true });
   await scenario('sprite-never-resolves', { hangSprite: true, fallback: true });
   await scenario('all-retries-exhausted', { failSprite: Infinity, failManifest: Infinity, fallback: true });
+  await scenario('Yao and Hakeem share a walk-in', { sharedWalk: true, keys: ['yao', 'hakeem'] });
+  await scenario('Wilt and Mutombo share a walk-in', { sharedWalk: true, keys: ['wilt', 'mutombo'] });
+  await scenario('3V3 shared walk-in', { sharedWalk: true, mode: 't3', keys: ['hakeem','bird','wade','yao','payton','mcconnell'] });
   await scenario('Jordan and Yao with independent entrances', { keys: ['jordan', 'yao'] });
   await scenario('3V3 base voices', { mode: 't3', keys: ['jordan','kareem','wade','hakeem','bird','magicjohnson'] });
   await scenario('muted-voice-volume', { muted: true });
