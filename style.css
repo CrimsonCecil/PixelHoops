@@ -43,6 +43,22 @@ input, select, textarea, code, pre { font-family: var(--font); }
   content: ''; position: absolute; bottom: 0; left: 0; width: 100%; height: 3px; background: var(--gold);
   transform: scaleX(var(--played, 0)); transform-origin: left; transition: transform .25s linear;
 }
+/* 需要用户手势时整张封面都可点，底部保留独立的静音和跳过按钮。 */
+#opening #opening-start {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; outline: 0;
+  background: linear-gradient(transparent 40%, #070a1840 70%, #070a18a6);
+}
+#opening-start span {
+  position: absolute; left: 50%; top: min(72%, 100% - 106px); transform: translate(-50%, -50%);
+  display: flex; align-items: center; gap: .55em; padding: .6em 1em .7em; white-space: nowrap;
+  font-size: clamp(19px, 2.4vw, 30px); color: var(--ink); background: var(--gold);
+  border: 3px solid var(--ink); box-shadow: inset 0 3px #fff0a8, inset 0 -4px #c08a10, 0 4px var(--ink);
+}
+#opening-start span::before {
+  content: ''; border-left: .62em solid currentColor; border-block: .4em solid transparent;
+}
+#opening-start:hover span { background: #ffdf70; }
+#opening-start:focus-visible span { outline: 2px solid white; outline-offset: 3px; }
 #opening-buffer {
   position: absolute; top: max(16px, env(safe-area-inset-top)); left: max(16px, env(safe-area-inset-left));
   padding: 7px 11px; font-size: clamp(13px, 1.4vw, 18px); color: #fff; background: #070a18cc;

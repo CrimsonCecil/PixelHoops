@@ -3688,7 +3688,7 @@
     const video = opening.querySelector('video'), sound = $('opening-sound');
     if (!video.canPlayType('video/mp4')) return;
     const events = new AbortController(), opts = { signal: events.signal };
-    const buffer = $('opening-buffer');
+    const buffer = $('opening-buffer'), start = $('opening-start'), skip = $('opening-skip');
     let timer, labelTimer, lastTime = 0, waiting = false;
     function hideBuffer() {
       clearTimeout(labelTimer);
@@ -3705,7 +3705,7 @@
       buffer.hidden = false;
     }
     function waitForVideo() {
-      if (waiting) return;
+      if (waiting || !start.hidden) return;
       waiting = true;
       labelTimer = setTimeout(showBuffer, 700);
     }
@@ -3736,22 +3736,19 @@
       sound.textContent = value ? (level ? '开启声音' : '仅本次片头开声') : '静音';
     }
     function play() {
+      start.hidden = true;
       watchdog();
       waitForVideo();
       const muted = video.muted;
       video.play().catch(error => {
         if (!opening.open || muted !== video.muted) return;
         if (error.name !== 'NotAllowedError') return finish();
-        // 浏览器拦截有声自动播放时只临时静音，不写入用户偏好。
-        if (!muted) {
-          mute(true);
-          return play();
-        }
-        // 连静音播放也需要手势时，保留开声和跳过按钮。
+        // 被拦截时停在封面。等待点击不算缓冲，不能静音抢跑或超时跳过。
         clearTimeout(timer);
         hideBuffer();
-        buffer.textContent = '点击「' + sound.textContent + '」播放片头';
-        buffer.hidden = false;
+        start.firstElementChild.textContent = muted ? '静音播放片头' : '有声播放片头';
+        start.hidden = false;
+        start.focus({ preventScroll: true });
       });
     }
     function toggleSound() {
@@ -3768,13 +3765,17 @@
     video.poster = 'assets/opening-cover.png?v=rivals48-impact5';
     opening.showModal();
     opening.addEventListener('cancel', finish, opts);
-    $('opening-skip').addEventListener('click', finish, opts);
+    skip.addEventListener('click', finish, opts);
+    start.addEventListener('click', play, opts);
     sound.addEventListener('click', toggleSound, opts);
     window.addEventListener('keydown', e => {
       e.stopImmediatePropagation();
       if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
-        if (e.code !== 'Escape' && e.target === sound) { if (!e.repeat) toggleSound(); }
+        if (e.repeat) return;
+        if (e.code === 'Escape' || e.target === skip) finish();
+        else if (e.target === sound) toggleSound();
+        else if (!start.hidden) play();
         else finish();
       }
     }, { ...opts, capture: true });
@@ -3787,7 +3788,7 @@
       if (requested && waiting) watchdog();
     }, opts);
     video.addEventListener('timeupdate', () => {
-      if (video.currentTime <= lastTime) return;
+      if (!start.hidden || video.currentTime <= lastTime) return;
       lastTime = video.currentTime;
       if (!video.paused && video.readyState >= 3) hideBuffer();
       if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
