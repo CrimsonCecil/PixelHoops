@@ -3688,7 +3688,7 @@
     const video = opening.querySelector('video'), sound = $('opening-sound');
     if (!video.canPlayType('video/mp4')) return;
     const events = new AbortController(), opts = { signal: events.signal };
-    const buffer = $('opening-buffer'), start = $('opening-start'), skip = $('opening-skip');
+    const buffer = $('opening-buffer'), skip = $('opening-skip');
     let timer, labelTimer, lastTime = 0, waiting = false;
     function hideBuffer() {
       clearTimeout(labelTimer);
@@ -3705,7 +3705,7 @@
       buffer.hidden = false;
     }
     function waitForVideo() {
-      if (waiting || !start.hidden) return;
+      if (waiting) return;
       waiting = true;
       labelTimer = setTimeout(showBuffer, 700);
     }
@@ -3714,6 +3714,7 @@
       clearTimeout(timer);
       hideBuffer();
       events.abort();
+      cancelAnimationFrame(fadeFrame);
       video.pause();
       video.removeAttribute('src');
       video.removeAttribute('poster');
@@ -3729,29 +3730,43 @@
       timer = setTimeout(finish, requested ? 30000 : 5000);
     }
     const level = PH.audio.masterLevel();
-    // 总音量为零时，只有用户明确要求才能单独试听本次片头。
-    video.volume = level || 0.5;
+    // 跟随片头时间，首包等待和中途缓冲不会消耗淡入。重新开声时也留一个短渐强。
+    let fadeFrame, unmutedAt = -1, autoMuted = false;
+    function ease(x) {
+      const t = Math.max(0, Math.min(1, x));
+      return t * t * (3 - 2 * t);
+    }
+    function fadeIn() {
+      cancelAnimationFrame(fadeFrame);
+      const t = video.currentTime, gain = Math.min(ease(t / 1.8), ease((t - unmutedAt) / .45));
+      video.style.opacity = ease(t / 1.1);
+      // 总音量为零时仍保持静音，主动试听才使用备用音量。
+      video.volume = (level || .5) * (.1 + .9 * gain);
+      if (!video.paused && gain < 1) fadeFrame = requestAnimationFrame(fadeIn);
+    }
     function mute(value) {
       video.muted = value;
       sound.textContent = value ? (level ? '开启声音' : '仅本次片头开声') : '静音';
     }
     function play() {
-      start.hidden = true;
       watchdog();
       waitForVideo();
       const muted = video.muted;
       video.play().catch(error => {
         if (!opening.open || muted !== video.muted) return;
-        if (error.name !== 'NotAllowedError') return finish();
-        // 被拦截时停在封面。等待点击不算缓冲，不能静音抢跑或超时跳过。
-        clearTimeout(timer);
-        hideBuffer();
-        start.firstElementChild.textContent = muted ? '静音播放片头' : '有声播放片头';
-        start.hidden = false;
-        start.focus({ preventScroll: true });
+        // 只在有声自动播放被拦时改为静音续播，临时静音不写入偏好。
+        if (error.name !== 'NotAllowedError' || muted) return finish();
+        autoMuted = true;
+        mute(true);
+        play();
       });
     }
     function toggleSound() {
+      autoMuted = false;
+      if (video.muted) {
+        unmutedAt = video.currentTime;
+        fadeIn();
+      }
       mute(!video.muted);
       try {
         if (video.muted) localStorage.setItem('ph_opening_muted', '1');
@@ -3762,33 +3777,32 @@
     let savedMute = false;
     try { savedMute = localStorage.getItem('ph_opening_muted') === '1'; } catch (_) {}
     mute(savedMute || level === 0);
+    fadeIn();
     video.poster = 'assets/opening-cover.png?v=rivals48-impact5';
     opening.showModal();
     opening.addEventListener('cancel', finish, opts);
     skip.addEventListener('click', finish, opts);
-    start.addEventListener('click', play, opts);
+    video.addEventListener('click', () => { if (autoMuted) toggleSound(); }, opts);
     sound.addEventListener('click', toggleSound, opts);
     window.addEventListener('keydown', e => {
       e.stopImmediatePropagation();
       if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
         if (e.repeat) return;
-        if (e.code === 'Escape' || e.target === skip) finish();
-        else if (e.target === sound) toggleSound();
-        else if (!start.hidden) play();
+        if (e.code !== 'Escape' && e.target === sound) toggleSound();
         else finish();
       }
     }, { ...opts, capture: true });
     video.addEventListener('error', finish, opts);
     video.addEventListener('ended', finish, opts);
     video.addEventListener('waiting', waitForVideo, opts);
-    video.addEventListener('playing', hideBuffer, opts);
+    video.addEventListener('playing', () => { hideBuffer(); fadeIn(); }, opts);
     video.addEventListener('progress', () => {
       if (!buffer.hidden) showBuffer();
       if (requested && waiting) watchdog();
     }, opts);
     video.addEventListener('timeupdate', () => {
-      if (!start.hidden || video.currentTime <= lastTime) return;
+      if (video.currentTime <= lastTime) return;
       lastTime = video.currentTime;
       if (!video.paused && video.readyState >= 3) hideBuffer();
       if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
