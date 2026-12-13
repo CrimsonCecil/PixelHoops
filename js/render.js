@@ -3292,9 +3292,22 @@
   // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、投篮飞行、抢板时跟球。
   // 跟随点经过临界阻尼平滑，镜头位置和速度都连续，不会跳
   function camera3(G, dt) {
-    const C = cam3Tuned(), b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null, me = G.players.find((q) => q && q.ring);
+    const C = cam3Tuned(), b = G.ball, me = G.players.find((q) => q && q.ring);
     const ARC_TOP = HOOP.y - 6.75;
+    const close = C.lens > 2.6 && !G.intro && !G.replay && !G.cutin && !PH.tapeView?.open;
+    const checking = G.phase === 'check' && !G.intro && !G.replay && !PH.tapeView?.open;
     const fresh = follow3?.players !== G.players;
+    if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
+    let p = b.state === 'held' ? G.players[b.holder] : null;
+    if (checking) {
+      // 洗球到接球用同一个人取景。客机快照没有 chk，按开球站位找弧顶的进攻人。
+      let receiver = G.players[G.chk?.o];
+      if (!receiver || receiver.tm !== G.off || receiver.y > ARC_TOP) {
+        receiver = G.players.find(q => q.tm === G.off && !q.off && q.y <= ARC_TOP);
+      }
+      if (receiver) follow3.checkY = receiver.y;
+      if (close) p = receiver;
+    }
     let tx = Math.max(-7.5, Math.min(7.5, (p || b).x)), ty = Math.max(0, Math.min(14, (p || b).y));
     // 锚点在球和自己控制的球员之间；投篮越接近篮筐，越让镜头跟上球，但仍留一部分给自己。
     // 只跟地面位置，球飞高时不抬机位；出手和落板沿用同一个平滑器。
@@ -3304,7 +3317,6 @@
       tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * share;
       ty += Math.min(0, Math.max(0, Math.min(14, me.y)) - ty) * share;
     }
-    if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     ty = Math.min(ty, ARC_TOP) + Math.max(0, ty - ARC_TOP) * C.depth;
     const S = follow3, w = C.lag > 0 ? 2 / C.lag : 0;
     if (!w || fresh) { S.x = tx; S.y = ty; S.vx = S.vy = 0; }
@@ -3321,19 +3333,37 @@
     setPitch(Math.cos(a), -Math.sin(a));
     offsetX3 = offsetY3 = 0;
     // 原有焦距档保持原构图。额外的近景档只平移取景框，绝不缩回玩家选的焦距。
-    if (C.lens > 2.6 && G.phase === 'live' && !G.intro && !G.replay && !G.cutin && !PH.tapeView?.open) {
+    if (!checking || !close) S.checkStart = null;
+    if (close && (G.phase === 'live' || checking || G.phase === 'dead')) {
       const decay = Math.exp(-8 * dt);
       let dx = (S.dx || 0) * decay, dy = (S.dy || 0) * decay;
-      if (p) {
-        const head = proj(p.x, p.y, p.z + p.h), feet = proj(p.x, p.y, 0);
-        const width = Math.min(W * .45, 12 + head.s * 1.2);
-        dx = Math.max(width - head.x, Math.min(W - width - head.x, dx));
-        dy = Math.max(22 - head.y, Math.min(H - 32 - feet.y, dy));
+      if (G.phase === 'dead') {
+        // 得分展示尾段先把弧顶开球点带回画面，避免近景下等人归位了才看见球。
+        if (G.winner < 0 && S.checkY != null && G.phaseT < 0.5) {
+          const u = Math.min(1, 1 - G.phaseT / 0.5);
+          dy = Math.min(dy, (H - proj(0, S.checkY, 0).y) * u * u * (3 - 2 * u));
+        }
+      } else {
+        if (p) {
+          const head = proj(p.x, p.y, p.z + p.h), feet = proj(p.x, p.y, 0);
+          const width = Math.min(W * .45, 12 + head.s * 1.2);
+          dx = Math.max(width - head.x, Math.min(W - width - head.x, dx));
+          dy = Math.max(22 - head.y, Math.min(H - 32 - feet.y, dy));
+        }
+        const q = proj(b.x, b.y, b.z), pad = BALL_R * q.s + 14;
+        dx = Math.max(pad - q.x, Math.min(W - pad - q.x, dx));
+        dy = Math.max(pad - q.y, Math.min(H - pad - q.y, dy));
       }
-      const q = proj(b.x, b.y, b.z), pad = BALL_R * q.s + 14;
-      S.dx = offsetX3 = Math.max(pad - q.x, Math.min(W - pad - q.x, dx));
-      S.dy = offsetY3 = Math.max(pad - q.y, Math.min(H - pad - q.y, dy));
-    } else S.dx = S.dy = 0;
+      if (checking) {
+        // 换球权时球员会瞬间归位。沿用上一帧偏移，在防守人交球前平滑完成移镜。
+        const from = S.checkStart ||= { t: G.time, x: S.dx ?? dx, y: S.dy ?? dy };
+        const u = Math.max(0, Math.min(1, (G.time - from.t) / 0.45)), k = u * u * (3 - 2 * u);
+        dx = from.x + (dx - from.x) * k;
+        dy = from.y + (dy - from.y) * k;
+      }
+      S.dx = offsetX3 = dx;
+      S.dy = offsetY3 = dy;
+    } else S.dx = S.dy = null;
   }
   // 入场保留远景推镜；交锋从同一侧拍，换人说话就切，蓝方在画面左侧、红方在右侧。
   let intro3 = null;

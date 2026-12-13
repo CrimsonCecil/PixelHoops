@@ -206,7 +206,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
       await page.keyboard.up('Shift');
     }
-    async function startFromHome(id){
+    async function startFromHome(id, waitForLive = true){
       await visit('');
       await page.locator('#front-solo').click();await btn('solo-'+id).click();
       if(id==='1v1')for(const [side,arch,name] of [[0,'harden','哈登'],[1,'pjhall','霍尔']]){
@@ -214,7 +214,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.locator('[data-ma-pick="'+arch+'"]').click();
       }
       await page.evaluate(()=>{advanceTime(16.67);PH.game.seed(1280);});await btn('btn-start').click();
-      await page.evaluate(()=>{if(PH.game.G.intro) PH.game.introEnd(); advanceTime(1300);});
+      await page.evaluate(wait=>{if(PH.game.G.intro) PH.game.introEnd(); if(wait) advanceTime(1300);},waitForLive);
     }
     await page.setViewportSize({width:1194,height:750});
     await visit('');await menu();await mode('1v1');await tab('play');
@@ -238,6 +238,44 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await val('t3_cvLens'),4);assert.equal(await page.evaluate(()=>PH.render.cam.F),1600);
     assert.equal(await val('camFollow'),.3);
     await runToEdge('d');
+    // 开场、进攻超时、进球后换边，用弧顶附近的固定地标检查取景连续性。
+    for (const lens of [2.7,4]) {
+      await startFromHome('t3',false);
+      const checks=await page.evaluate(lens=>{
+        const r=PH.render,g=PH.game.G;
+        r.setCamTuned({lens,height:8.5,dist:18,pitch:18.5,side:.55,me:.6,depth:.45,lag:1.5},'t3');
+        const result=[];
+        let prev;
+        for(let round=0;round<3;round++){
+          if(round===1) g.shotClock=.002;
+          if(round===2) PH.game.t5.scoreBy(g.ball.holder,2,'lay');
+          let peak=0, checkFrames=0, ballMargin=Infinity;
+          for(let i=0;i<160;i++){
+            advanceTime(1000/60);
+            const mark=r.proj(0,6,0), who=g.players[g.chk?.o ?? g.ball.holder];
+            const feet=who && r.proj(who.x,who.y,0);
+            const move=prev ? Math.hypot(mark.x-prev.x,mark.y-prev.y) : 0;
+            prev=mark;
+            if(g.phase==='check'){
+              checkFrames++;
+              peak=Math.max(peak,move);
+              const b=g.ball,q=r.proj(b.x,b.y,b.z);
+              ballMargin=Math.min(ballMargin,q.x,r.W-q.x,q.y,r.H-q.y);
+            }
+            if(checkFrames && g.phase==='live'){
+              result.push({checkFrames,peak,move,F:r.cam.F,team:g.off,margin:r.H-feet.y,ballMargin});
+              break;
+            }
+          }
+        }
+        return result;
+      },lens);
+      assert.deepEqual(checks.map(x=>x.team),[0,1,0]);
+      for(const q of checks) {
+        assert(q.checkFrames>45 && q.F===400*lens && q.margin>=31 && q.ballMargin>0,'人球入画，保留近景焦距 '+JSON.stringify(q));
+        assert(q.peak<10 && q.move<4,'开球及换边不得单帧跳变 '+JSON.stringify(q));
+      }
+    }
     assert.deepEqual(errors,[]);console.log('PASS: 按模式编辑、分区云保存、旧回放继承、重置、另存、刷新加载和三种实际比赛投影。');
   }finally{await browser?.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
