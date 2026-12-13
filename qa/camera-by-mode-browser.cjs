@@ -178,6 +178,66 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert(Math.abs(normal.camera/full.camera-0.7)<0.01);
     assert(fixed.hoop>normal.hoop && normal.hoop>full.hoop);
     console.log('横向跟随 [设置, 持球人, 镜头, 篮筐投影]',views.map(v=>[v.follow,v.x,v.camera,v.hoop]));
+    // 同一套近景配置下，检查越过三分线时人物、脚和整颗球是否仍在屏幕里。
+    async function runToEdge(dir) {
+      await page.keyboard.down('Shift');
+      for (const key of [dir, 's']) {
+        await page.keyboard.down(key);
+        const sample=await page.evaluate(()=>{
+          const g=PH.game.G,r=PH.render;
+          let frames=0, margin=Infinity, arc=0;
+          for(let i=0;i<56;i++){
+            advanceTime(1000/60);
+            const p=g.players[0],b=g.ball;
+            if(g.phase!=='live'||b.holder!==0||b.state!=='held')break;
+            const feet=r.proj(p.x,p.y,p.z), head=r.proj(p.x,p.y,p.z+p.h), ball=r.proj(b.x,b.y,b.z);
+            const edge=q=>Math.min(q.x,r.W-q.x);
+            margin=Math.min(margin,edge(feet)-.45*feet.s,edge(head)-.45*head.s,head.y,r.H-feet.y,
+              Math.min(edge(ball),ball.y,r.H-ball.y)-ball.s*r.BALL_R);
+            if(PH.game.t5.isThree(p.x,p.y))arc++;
+            frames++;
+          }
+          return {mode:g.mode,frames,margin,arc,x:g.players[0].x,y:g.players[0].y};
+        });
+        await page.keyboard.up(key);
+        assert(sample.arc>0 && sample.frames>=40 && sample.margin>0, key+' '+JSON.stringify(sample));
+        if (key!=='s') assert(Math.abs(sample.x)>3, '实际横移至侧翼');
+        await shot(sample.mode+'-edge-'+key);
+      }
+      await page.keyboard.up('Shift');
+    }
+    async function startFromHome(id){
+      await visit('');
+      await page.locator('#front-solo').click();await btn('solo-'+id).click();
+      if(id==='1v1')for(const [side,arch,name] of [[0,'harden','哈登'],[1,'pjhall','霍尔']]){
+        await page.locator('[data-ma-side="'+side+'"]').click();await page.locator('#ma-search').fill(name);
+        await page.locator('[data-ma-pick="'+arch+'"]').click();
+      }
+      await page.evaluate(()=>{advanceTime(16.67);PH.game.seed(1280);});await btn('btn-start').click();
+      await page.evaluate(()=>{if(PH.game.G.intro) PH.game.introEnd(); advanceTime(1300);});
+    }
+    await page.setViewportSize({width:1194,height:750});
+    await visit('');await menu();await mode('1v1');await tab('play');
+    for (const [k,v] of Object.entries({camZoom:1.58,camHeight:4.5,camDist:8,camFollow:0.3,l1_camFolK:4})) await set(k,v);
+    await save();await startFromHome('1v1');
+    assert.equal(await page.evaluate(()=>PH.render.CAMV.follow),.3);
+    await runToEdge('a');
+    await visit('');await menu();await mode('t3');await tab('play');
+    for (const [k,v] of Object.entries({t3_cvLens:2.43,t3_cvHeight:10.1,t3_cvDist:18,t3_cvPitch:24.5,t3_cvSide:.55,t3_cvMe:.6,t3_cvDepth:.45,t3_cvLag:.35})) await set(k,v);
+    await save();await startFromHome('t3');
+    await page.keyboard.press('Escape');await btn('btn-cam').click();
+    const playerHeight=()=>page.evaluate(()=>{
+      advanceTime(16.67);
+      const r=PH.render,p=PH.game.G.players[0];
+      return r.proj(p.x,p.y,p.z).y-r.proj(p.x,p.y,p.z+p.h).y;
+    });
+    const baseHeight=await playerHeight();
+    await set('t3_cvLens',4);
+    assert(await playerHeight()>baseHeight*1.55,'近景应明显拉近，不能自动缩回原焦距');
+    await save();await startFromHome('t3');
+    assert.equal(await val('t3_cvLens'),4);assert.equal(await page.evaluate(()=>PH.render.cam.F),1600);
+    assert.equal(await val('camFollow'),.3);
+    await runToEdge('d');
     assert.deepEqual(errors,[]);console.log('PASS: 按模式编辑、分区云保存、旧回放继承、重置、另存、刷新加载和三种实际比赛投影。');
   }finally{await browser?.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

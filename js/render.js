@@ -68,9 +68,9 @@
     });
     setCam(camTuned());
   }
-  // 3V3 镜头参数：全部直接生效，没有任何自动取景修正
+  // 3V3 镜头参数：直接使用设定的焦距，近景也不自动缩放。
   const CAM3 = PH.CAM3 = [
-    { k: 't3_cvLens', f: 'lens', label: '3V3 镜头 焦距', v: 1.1, min: 0.6, max: 2.6, step: 0.01, wide: false, note: '倍数：越大画面越放大' },
+    { k: 't3_cvLens', f: 'lens', label: '3V3 镜头 焦距', v: 1.1, min: 0.6, max: 4, step: 0.01, wide: false, note: '倍数：越大画面越放大' },
     { k: 't3_cvHeight', f: 'height', label: '3V3 镜头 高度', v: 8, min: 2, max: 14, step: 0.1, wide: false, note: '米：机位离地高度' },
     { k: 't3_cvDist', f: 'dist', label: '3V3 镜头 距离', v: 12, min: 3, max: 18, step: 0.1, wide: false, note: '米：机位在跟随点后方的水平距离' },
     { k: 't3_cvPitch', f: 'pitch', label: '3V3 镜头 俯视角', v: 24, min: 0, max: 60, step: 0.5, wide: false, note: '度：越大越往下看' },
@@ -3320,6 +3320,20 @@
     const a = C.pitch * Math.PI / 180;
     setPitch(Math.cos(a), -Math.sin(a));
     offsetX3 = offsetY3 = 0;
+    // 原有焦距档保持原构图。额外的近景档只平移取景框，绝不缩回玩家选的焦距。
+    if (C.lens > 2.6 && G.phase === 'live' && !G.intro && !G.replay && !G.cutin && !PH.tapeView?.open) {
+      const decay = Math.exp(-8 * dt);
+      let dx = (S.dx || 0) * decay, dy = (S.dy || 0) * decay;
+      if (p) {
+        const head = proj(p.x, p.y, p.z + p.h), feet = proj(p.x, p.y, 0);
+        const width = Math.min(W * .45, 12 + head.s * 1.2);
+        dx = Math.max(width - head.x, Math.min(W - width - head.x, dx));
+        dy = Math.max(22 - head.y, Math.min(H - 32 - feet.y, dy));
+      }
+      const q = proj(b.x, b.y, b.z), pad = BALL_R * q.s + 14;
+      S.dx = offsetX3 = Math.max(pad - q.x, Math.min(W - pad - q.x, dx));
+      S.dy = offsetY3 = Math.max(pad - q.y, Math.min(H - pad - q.y, dy));
+    } else S.dx = S.dy = 0;
   }
   // 入场保留远景推镜；交锋从同一侧拍，换人说话就切，蓝方在画面左侧、红方在右侧。
   let intro3 = null;
@@ -3529,6 +3543,59 @@
     cam.x = x; cam.y = -1.5; cam.z = 5.4; cam.F = 448;
     setYaw(0); setPitch(10, -4.3);
   }
+  // 1V1 普通比赛机位。先按原跟随比例和速度走，只有接近边缘才补偿。
+  // 不回写 G.focus、配置或回放帧。按持球人的活动范围留出换手空间，避免跟着每次运球左右晃。
+  let duelFrame = null;
+  function frameDuel(G, dt) {
+    const b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null;
+    if (duelFrame?.players !== G.players) duelFrame = { players: G.players, back: 0, dx: 0, dy: 0, lead: 0 };
+    const prev = duelFrame, decay = Math.exp(-7 * dt), side = (W / 2 - 12) / cam.F;
+    let left = -Infinity, right = Infinity;
+    const bounds = [];
+    function include(x, y, z, width, radius, pad) {
+      const dy = y - cam.y, dz = z - cam.z, depth = dy * cam.fy + dz * cam.fz;
+      left = Math.max(left, x + width - depth * side);
+      right = Math.min(right, x - width + depth * side);
+      bounds.push({ depth, up: dy * cam.uy + dz * cam.uz, radius, pad });
+    }
+    include(HOOP.x, HOOP.y, HOOP.z, .35, 0, 19);
+    if (p) {
+      // 后撤运球时给下一拍落地预留空间，不让镜头随球弹跳。
+      prev.lead = Math.max(prev.lead * decay, Math.min(.8, -(p.vy || 0) * .12));
+      include(p.x, p.y - prev.lead, 0, .72, 0, 23);
+      include(p.x, p.y, p.z + p.h, 1.18, .13, 8);
+    } else prev.lead = 0;
+    include(b.x, b.y, b.z, BALL_R, BALL_R, 13);
+    // 沿视线后退 d 米后，每个点的投影深度恰好增加 d。优先平移，放不下时才退。
+    // 跟随为零时保持中线不动。
+    let back = Math.max(prev.back * decay, prev.back - 6 * dt, (left - right) / (2 * side));
+    if (!CAMV.follow) back = Math.max(back, left / side, -right / side);
+    let top, bottom;
+    function fits(d) {
+      top = -Infinity; bottom = Infinity;
+      for (const a of bounds) {
+        const s = cam.F / Math.max(.5, a.depth + d);
+        top = Math.max(top, a.pad + (a.up + a.radius) * s);
+        bottom = Math.min(bottom, H - a.pad + (a.up - a.radius) * s);
+      }
+      return top <= bottom;
+    }
+    if (!fits(back)) {
+      let lo = back, hi = back + 32;
+      for (let i = 0; i < 12; i++) {
+        const mid = (lo + hi) / 2;
+        if (fits(mid)) hi = mid; else lo = mid;
+      }
+      back = hi; fits(back);
+    }
+    const cy = H / 2 + cam.oy;
+    prev.back = back;
+    const dx = prev.dx - Math.sign(prev.dx) * Math.min(Math.abs(prev.dx) * (1 - decay), 5 * dt);
+    prev.dx = CAMV.follow ? Math.max(left - back * side - cam.x, Math.min(right + back * side - cam.x, dx)) : 0;
+    prev.dy = Math.max(top - cy, Math.min(bottom - cy, prev.dy * decay));
+    cam.x += prev.dx; cam.y -= back * cam.fy; cam.z -= back * cam.fz;
+    cam.oy += prev.dy;
+  }
   function camera1(G, RP) {
     cam.x = G.focus.cx + (G.camShift || 0); cam.y = G.focus.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
     setPitch(CAMV.dist + 2.4, 1 - CAMV.height);
@@ -3559,7 +3626,7 @@
         }
       }
     }
-    // 禁区推近（可关）：持球接近篮下时镜头沿纵向前推、机位压低。只用平滑过的 camK，不读球员实时位置，不做额外取景修正
+    // 禁区推近只用平滑过的 camK。普通 1V1 的边缘取景在推近后单独计算。
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
@@ -3585,6 +3652,9 @@
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
     const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
+    if ((G.mode === 'cpu' || G.mode === '2p') && G.phase === 'live' && !G.intro && !G.cz && !G.cutin &&
+        !replay && !courtside && !rimSlow && !PH.tapeView?.open) frameDuel(G, dt);
+    else duelFrame = null;
     if (courtside || RP || G.intro || rimFrameOf !== G.players) { rimFrameOf = G.players; rimFrameY = 0; }
     if (rimSlow) {
       // 慢放开始时让球露在黑边和比分牌下面；保持取景到结果揭晓，再回到比赛机位。
