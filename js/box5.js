@@ -119,7 +119,7 @@
     const T = TT(), R0 = rows(0), A = R0.tot, B = rows(1).tot, c0 = T.tm[0].col.ui, c1 = T.tm[1].col.ui;
     let L = [
       ['得分', (x) => x.pts], ['投篮', (x) => x.fgp, (x) => x.fgm + '-' + x.fga + ' <small>' + fp(x.fgp) + '</small>'], ['三分', (x) => x.tpp, (x) => x.tpm + '-' + x.tpa + ' <small>' + fp(x.tpp) + '</small>'],
-      ['罚球', (x) => x.ftp, (x) => x.ftm + '-' + x.fta], ['篮板', (x) => x.reb], ['前场板', (x) => x.oreb], ['后场板', (x) => x.dreb], ['助攻', (x) => x.ast], ['抢断', (x) => x.stl], ['盖帽', (x) => x.blk],
+      ['罚球', (x) => x.ftp, (x) => x.ftm + '-' + x.fta], ['篮板', (x) => x.reb], ['前板', (x) => x.oreb], ['后板', (x) => x.dreb], ['助攻', (x) => x.ast], ['抢断', (x) => x.stl], ['盖帽', (x) => x.blk],
       ['失误', (x) => x.tov, null, true], ['传球', (x) => x.pass], ['潜在助攻', (x) => x.pAst], ['接球', (x) => x.catch],
     ];
     if (R0.noFT) L = L.filter((x) => x[0] !== '罚球');

@@ -1,6 +1,6 @@
 // Common to the game and the pre-publication report. No network or rendering here.
 (function () {
-  const labels = { three: '三分', close: '近投', blk: '盖帽', stl: '抢断', oreb: '前场板', dreb: '后场板', pac: '5V5传球' };
+  const labels = { three: '三分', close: '近投', blk: '盖帽', stl: '抢断', oreb: '前板', dreb: '后板', pac: '传球' };
   const integer = (n, min, max) => Number.isInteger(n) && n >= min && n <= max;
   const date = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) &&
     Number.isFinite(Date.parse(s)) && new Date(s).toISOString().slice(0,10) === s;

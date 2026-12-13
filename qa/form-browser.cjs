@@ -39,9 +39,37 @@ const assert = require('node:assert/strict'), path = require('node:path');
     const issue=await page.evaluate(()=>({end:PH.RX.recent.end,base:PH.RX.season.asOf,players:PH.RX.recent.players,games:PH.RX.recent.games}));
     console.log(site,issue.end,issue.games,'games',await page.locator('#form-all').innerText());
     await page.evaluate(()=>document.fonts.ready);
+    const checkColors = async () => {
+      const colors = await list.locator('.fw-stat').evaluateAll(stats => stats.map(stat => {
+        const color = selector => getComputedStyle(stat.querySelector(selector)).color;
+        return [color('.fw-pair b'),color('em'),color('.fw-pair')];
+      }));
+      assert(colors.length && colors.every(([after, delta, before]) => after === delta && after !== before));
+      assert.equal(new Set(colors.map(([color]) => color)).size, 2);
+    };
+    await checkColors();
     await shot('stars');
     const first=list.locator('summary').first();
     if(await first.count()) { await first.click(); assert(await list.locator('details[open] .fw-extra').isVisible()); await first.click(); }
+    const detail=page.locator('#pd-dialog');
+    if (await first.count()) {
+      await first.locator('.fw-values').click();
+      const key=await first.evaluate(el=>el.parentElement.dataset.player);
+      await first.locator('canvas').click();
+      await detail.waitFor();
+      assert.equal(await detail.locator('#pd-name').innerText(),await page.evaluate(k=>PH.game.ARCH[k].full,key));
+      assert.equal(await detail.locator('.pd-back').innerText(),'返回调整表');
+      await detail.locator('#pd-tab-attributes').click();
+      await detail.locator('[data-attr="5"]').click();
+      assert.deepEqual(await detail.locator('.pd-stat > span').allTextContents(),['前板','后板']);
+      await detail.locator('[data-attr="2"]').click();
+      assert((await detail.locator('.pd-stat > span').allTextContents()).includes('传球'));
+      assert(!/5V5/.test(await detail.locator('.pd-stats').innerText()));
+      await shot('attributes');
+      await page.keyboard.press('Escape');
+      await detail.waitFor({state:'hidden'});
+      assert(await list.locator('details[open] .fw-extra').isVisible());
+    }
     await page.locator('#form-done').click();
     await box.waitFor({state:'hidden'});
     await home.waitFor();
@@ -52,6 +80,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await page.locator('#btn-form').click(); await box.waitFor();
     await page.setViewportSize({width:390,height:844});await shot('phone');
     await page.locator('#form-all').tap();
+    await checkColors();
     const total=Number(await page.locator('#form-all span').innerText());
     assert.equal(await list.locator('[data-player]').count(),total);
     const key=await list.locator('[data-player]').first().getAttribute('data-player');
@@ -61,8 +90,38 @@ const assert = require('node:assert/strict'), path = require('node:path');
     }
     await page.locator('#form-search').fill(key);
     assert(await page.locator('[data-player="'+key+'"]').isVisible());
+    await list.locator('[data-player="'+key+'"] strong').tap();
+    await detail.locator('.pd-back').tap();
+    assert(await box.isVisible());
+    assert.equal(await page.locator('#form-search').inputValue(),key);
     await page.keyboard.press('Escape'); await box.waitFor({state:'hidden'});
     assert(await home.isVisible());
+    await page.setViewportSize({width:390,height:844});
+    await home.click();
+    await page.getByTestId('solo-king').click();
+    const tile=page.locator('#front-grid [data-pk]:not(.on)').first();
+    const who=await tile.getAttribute('data-pk');
+    await tile.tap();
+    await shot('king-mobile');
+    for (const target of ['#front-grid .pkc.on','#front-player-detail','#pick0']) {
+      // Read both boxes in one frame, including while focus scrolls the roster.
+      const [gap,offset]=await page.locator('#front-roster-title').evaluate(el=>{
+        const title=el.getBoundingClientRect(), link=el.nextElementSibling.getBoundingClientRect();
+        return [link.left-title.right, Math.abs(title.top+title.height/2-link.top-link.height/2)];
+      });
+      assert(gap>=0 && gap<=14 && offset<3, JSON.stringify({gap,offset}));
+      assert(await page.locator('#front-grid').evaluate(el=>el.previousElementSibling.classList.contains('front-target')));
+      await page.locator(target).click();
+      await detail.waitFor();
+      assert.equal(await detail.locator('#pd-name').innerText(),await page.evaluate(k=>PH.game.ARCH[k].full,who));
+      assert.equal(await detail.locator('#pd-context').innerText(),'斗牛之王');
+      assert(!await page.locator('#picker').isVisible());
+      await detail.locator('.pd-back').click();
+      assert(await page.locator('#front-grid [data-pk="'+who+'"].on').count());
+      await page.setViewportSize({width:1280,height:800});
+    }
+    await shot('king');
+    await goto('opening=0&form=0');
     const checkDetail=async()=>{
       await page.getByTestId('home-train').click();
       await page.locator('#ma-search').fill('jokic');

@@ -56,13 +56,16 @@
       entry.dataset.player = r.key;
       const row = extra.length ? document.createElement('summary') : entry;
       row.className = 'fw-row';
-      row.innerHTML = '<div class="fw-person"><canvas width="32" height="32" aria-hidden="true"></canvas>' +
-        '<span><strong></strong><small></small></span></div><div class="fw-values">'+stat(first)+(second ? stat(second) : '') +
+      row.innerHTML = '<button type="button" class="fw-person" aria-haspopup="dialog"><canvas width="32" height="32" aria-hidden="true"></canvas>' +
+        '<span><strong></strong><small></small></span></button><div class="fw-values">'+stat(first)+(second ? stat(second) : '') +
         '</div>' + (extra.length ? '<span class="fw-more" aria-label="更多属性"></span>' : '');
       if (extra.length) {
         entry.append(row);
         entry.insertAdjacentHTML('beforeend', '<div class="fw-extra">'+extra.map(stat).join('')+'</div>');
       }
+      const person = row.querySelector('.fw-person');
+      person.setAttribute('aria-label', '查看' + a.full + '的球员详情');
+      person.title = '球员详情';
       row.querySelector('strong').textContent = a.name;
       row.querySelector('small').textContent = team.name;
       const pos = document.createElement('span');
@@ -122,6 +125,14 @@
     $('form-stars').onclick = () => switchList(false);
     $('form-all').onclick = () => switchList(true);
     search.oninput = render;
+    list.addEventListener('click', e => {
+      const button = e.target.closest('.fw-person');
+      if (!button) return;
+      e.preventDefault(); // 头像和名字打开详情，保留本行展开状态。
+      button.focus({ preventScroll: true });
+      const player = PH.game.ARCH[button.closest('[data-player]').dataset.player];
+      PH.playerDetail.show(player, 0, '球星调整', button, '返回调整表');
+    });
     dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
     dialog.addEventListener('keydown', e => {
       e.stopPropagation();
