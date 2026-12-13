@@ -153,17 +153,17 @@
     const L = GM.HZ.filter((z) => (B[z] || 0) > 0).sort((x, y) => B[y] - B[x]).map((z) => '<span class="hz' + B[z] + '">' + GM.HZN[z] + '</span>').join('');
     return '<div class="pkhz"><svg viewBox="0 0 160 110" width="160" height="110" shape-rendering="crispEdges">' + cells + lines + '</svg><div><em>热区</em>' + (L || '<span>无</span>') + '</div></div>';
   }
-  const AT_CLOSE = GM.ATTRS.find(([k]) => k === 'close').slice(0, 2);
+  const statNames = PH.form.labels, AT_CLOSE = ['close', statNames.close];
   // V4.2 属性分组（参考 2K 六大类）：只列游戏里真实使用的字段；第三项 1 = 5V5 专用能力（js/r5.js，取自 2K），没有数据的球员不显示该项
   const AGRP = [
-    ['投篮', '投篮', [AT_CLOSE, ['mid', '中投'], ['three', '三分'], ['ft', '罚球'], ['drawFoul', '造犯规'], ['fade', '后仰'], ['ocon', '进攻稳定'], ['siq', '投篮 IQ', 1]]],
-    ['终结', '终结', [['lay', '上篮'], ['flo', '抛投'], ['dunk', '跑扣'], ['sdunk', '站扣'], ['post', '低位'], ['hook', '勾手']]],
-    ['组织', '组织', [['hnd', '控球'], ['spdB', '持球速度'], ['pac', '传球准度', 1], ['piq', '传球 IQ', 1], ['vis', '传球视野', 1], ['iq', '球商', 1], ['hands', '接球', 1]]],
-    ['运动', '运动', [['spd', '速度'], ['acc', '敏捷'], ['str', '力量'], ['vert', '弹跳高度'], ['rej', '二次起跳'], ['leap', '起跳距离'], ['hang', '滞空'], ['sta', '体力'], ['hus', '拼抢'], ['dur', '耐久']]],
-    ['防守', '防守', [['def', '外防'], ['lat', '横移'], ['dcon', '防守稳定'], ['intD', '内防'], ['stl', '抢断'], ['blk', '盖帽'], ['hlp', '协防 IQ', 1], ['ppc', '传球预判', 1]]],
-    ['篮板', '篮板', [['oreb', '前场板'], ['dreb', '后场板']]],
+    ['投篮', '投篮', [AT_CLOSE, ['mid', '中投'], ['three', statNames.three], ['ft', '罚球'], ['drawFoul', '造犯规'], ['fade', '后仰'], ['ocon', '稳定'], ['siq', '出手', 1]]],
+    ['终结', '终结', [['lay', '上篮'], ['flo', '抛投'], ['dunk', '跑扣'], ['sdunk', '站扣'], ['post', '背打'], ['hook', '勾手']]],
+    ['组织', '组织', [['hnd', '控球'], ['spdB', '持球速度'], ['pac', statNames.pac, 1], ['piq', '决策', 1], ['vis', '视野', 1], ['iq', '跑位', 1], ['hands', '接球', 1]]],
+    ['运动', '运动', [['spd', '速度'], ['acc', '敏捷'], ['str', '力量'], ['vert', '弹跳'], ['rej', '二跳'], ['leap', '起跳距离'], ['hang', '滞空'], ['sta', '体力'], ['hus', '拼抢'], ['dur', '耐久']]],
+    ['防守', '防守', [['def', '外防'], ['lat', '横移'], ['dcon', '稳定'], ['intD', '内防'], ['stl', statNames.stl], ['blk', statNames.blk], ['hlp', '协防', 1], ['ppc', '预判', 1]]],
+    ['篮板', '篮板', [['oreb', statNames.oreb], ['dreb', statNames.dreb]]],
   ];
-  const R5TIP = { siq: '5V5：出手选择（少投坏球）与接球投篮', hands: '5V5：接球稳定，低了容易漏接', pac: '5V5：传球速度与落点准确，越准越难被截', piq: '5V5：读秒快慢、避开被卡的传球线路', vis: '5V5：发现空位队友、长传与跳传', iq: '5V5：无球跑动、空切与拉开站位', hlp: '5V5：协防补位与换防判断', ppc: '5V5：预判传球、截传范围' };
+  const R5TIP = { siq: '出手选择（少投坏球）与接球投篮', hands: '接球稳定，低了容易漏接', pac: '传球速度与落点准确，越准越难被截', piq: '读秒快慢、避开被卡的传球线路', vis: '发现空位队友、长传与跳传', iq: '无球跑动、空切与拉开站位', hlp: '协防补位与换防判断', ppc: '预判传球、截传范围' };
   function r5Raw(a, pl) { const R = PH.R5, row = R && a && R.P[a.key]; if (!row) return null; if (pl && pl.r5 && pl.r5.raw) return pl.r5.raw; const o = {}; R.F.forEach((f, i) => { o[f] = row[i]; }); return o; }
   // [[组名, 短名, 组均值, [[键, 名, 0~99, 5V5 专用], ...]], ...]；src = 1V1 属性（arch 或场上 pl.r），pl = 5V5 场上球员（带球队加成的 2K 能力）
   function attrGroups(a, src, pl) {
@@ -265,17 +265,6 @@
     b.classList.toggle('on', pkPositions.has(p)); b.setAttribute('aria-pressed', pkPositions.has(p));
     pkFill(); PH.audio.play('ui');
   });
-  function openPicker(side, slot = null) {
-    if (!PH.frontend.allowed(side, slot)) return;
-    pkSide = side; pkSlot = slot; pkSel = pickKey(side, slot);
-    if ($('menu').dataset.ma && GM.ARCH[pkSel]) {
-      pkTeam = GM.ARCH[pkSel].team; pkPositions.clear();
-    }
-    $('pk-title').textContent = slot === null ? (side ? (opts.mode === '2p' ? '选择玩家 2 的球员' : opts.mode === 'train' ? '选择训练对手' : '选择对手') : opts.mode === '2p' ? '选择玩家 1 的球员' : '选择你的球员') : '选择' + lobbySlotName(slot) + '的球员';
-    pkTab = 'ov'; pkTeams(); pkPositionChips(); pkFill(); pkDetail(pkSel); clearPf(); show('picker', true);
-    const cur = $('pk-grid').querySelector('.pkc.on'); if (cur) { cur.classList.add('pf'); cur.scrollIntoView({ block: 'nearest' }); }
-    PH.audio.play('ui');
-  }
   function closePicker(ok) {
     const prev = pickKey(pkSide, pkSlot);
     ok = ok && pkSel !== prev && PH.frontend.allowed(pkSide, pkSlot);
@@ -291,12 +280,15 @@
   $('pk-grid').addEventListener('mouseleave', () => pkDetail(pkSel));
   $('pk-ok').addEventListener('click', () => closePicker(true));
   $('pk-cancel').addEventListener('click', () => closePicker(false));
-  $('pick0').addEventListener('click', () => inlineTarget(0));
+  $('pick0').addEventListener('click', e => {
+    if (opts.mode === 'king') showPlayerDetail('king', 0, e.currentTarget);
+    else inlineTarget(0);
+  });
   $('pick1').addEventListener('click', () => inlineTarget(1));
   let inlineSide = 0, inlineSlot = null;
   function showPlayerDetail(kind, i, opener) {
     const slot = kind === 't3' ? i : null, side = slot === null ? i : Number(i >= 3);
-    const context = slot !== null ? '3V3 / ' + lobbySlotName(slot) :
+    const context = kind === 'king' ? '斗牛之王' : slot !== null ? '3V3 / ' + lobbySlotName(slot) :
       kind === 'train' ? '自由训练 / ' + (side ? '陪练' : '自己') :
       '1V1 / ' + (opts.mode === '2p' ? '玩家 ' + (side + 1) : side ? '对手' : '我方');
     PD.show(GM.ARCH[pickKey(side, slot)], side, context, opener);
@@ -324,8 +316,15 @@
     const shown = opts.format !== 't5' && (!t3 || inlineSlot !== null && PH.frontend.allowed(inlineSide, inlineSlot));
     show('front-roster', shown);
     if (!shown) { if (t3) lobbyCard(); return; }
+    const king = opts.mode === 'king';
+    if (king) inlineSide = 0;
     const current = pickKey(inlineSide, inlineSlot), dual = inlineSlot === null && dualSelect();
-    $('front-roster-title').textContent = dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
+    const detail = $('front-player-detail'), heading = detail.parentElement;
+    const next = $(king ? 'front-grid' : 'front-teams');
+    if (heading.nextElementSibling !== next) next.before(heading);
+    detail.hidden = !GM.ARCH[current];
+    detail.textContent = king && GM.ARCH[current] ? GM.ARCH[current].name + ' · 球员详情 ↗' : '球员详情 ↗';
+    $('front-roster-title').textContent = king ? '选择球星' : dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
       (room.role === 'host' && inlineSlot !== T3_HOST ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
     const curKeys = CUR.map((c) => { const e = $('front-roster').querySelector('.' + c); return e && ['pk', 'tm', 'pos'].map((a) => e.dataset[a] != null ? '[data-' + a + '="' + e.dataset[a] + '"]' : '').find(Boolean); });
     const conferenceScroll = Array.from($('front-teams').querySelectorAll('.pk-team-row'), (row) => row.scrollLeft);
@@ -338,23 +337,35 @@
     $('front-grid').querySelectorAll('[data-testid]').forEach((e) => e.removeAttribute('data-testid'));
     $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full; const cv = e.querySelector('canvas'); if (cv) portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]); });
     $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.classList.toggle('on', !dual && e.dataset.pk === current); e.classList.toggle('p1on', dual && e.dataset.pk === opts.arch0); e.classList.toggle('p2on', dual && e.dataset.pk === opts.arch1); });
+    const selected = king && $('front-grid').querySelector('.pkc.on');
+    if (selected) {
+      selected.querySelector('.pkp').textContent = '查看详情 ↗';
+      selected.title = '查看' + GM.ARCH[current].full + '的球员详情';
+      selected.setAttribute('aria-haspopup', 'dialog');
+    }
     for (let i = 0; i < 2; i++) $('pick' + i).classList.toggle('on', inlineSlot === null && (dual || i === inlineSide));
     lobby3.forEach((s, i) => { const b = $('pick3-' + i), on = opts.format === 't3' && i === inlineSlot; if (b && b.parentNode.classList.contains('on') !== on) { b.parentNode.classList.toggle('on', on); figSel(b.querySelector('canvas'), on); } });
     curKeys.forEach((k, i) => { const e = k && $('front-roster').querySelector(k); if (e) e.classList.add(CUR[i]); });
     lobbyCard();
   }
   function installInlinePicker() {
-    $('menu').querySelector('.menu-actions').insertAdjacentHTML('beforebegin', '<section id="front-roster" class="front-roster"><div class="front-target"><h3 id="front-roster-title" aria-live="polite">P1</h3><button id="front-player-detail" aria-label="球员详情与技能" title="球员详情与技能">↗</button></div><div id="front-teams" class="pk-team-filters" role="group" aria-label="球队筛选"></div><div id="front-positions" role="group" aria-label="位置筛选（可多选）"></div><div id="front-grid" aria-label="可选球星"></div></section>');
+    $('menu').querySelector('.menu-actions').insertAdjacentHTML('beforebegin', '<section id="front-roster" class="front-roster"><div class="front-target"><h3 id="front-roster-title" aria-live="polite">P1</h3><button type="button" id="front-player-detail" aria-haspopup="dialog">球员详情 ↗</button></div><div id="front-teams" class="pk-team-filters" role="group" aria-label="球队筛选"></div><div id="front-positions" role="group" aria-label="位置筛选（可多选）"></div><div id="front-grid" aria-label="可选球星"></div></section>');
     $('front-teams').onclick = (e) => { const b = e.target.closest('[data-tm]'); if (b) { pkTeam = b.dataset.tm; renderInlinePicker(); } };
     $('front-positions').onclick = (e) => { const b = e.target.closest('[data-pos]'); if (b) { const p = b.dataset.pos; if (pkPositions.has(p)) pkPositions.delete(p); else pkPositions.add(p); renderInlinePicker(); } };
     $('front-grid').onclick = (e) => {
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
       const prev = pickKey(side, inlineSlot);
-      if (b.dataset.pk === prev) return;
+      if (b.dataset.pk === prev) {
+        if (opts.mode === 'king') showPlayerDetail('king', 0, b);
+        return;
+      }
+      const keepFocus = opts.mode === 'king' && document.activeElement === b;
       setPick(side, inlineSlot, b.dataset.pk);
       PH.frontend.selectionChanged(); refreshMenu(); PH.audio.play('ui');
+      if (keepFocus) $('front-grid').querySelector('.pkc.on')?.focus({ preventScroll: true });
     };
-    $('front-player-detail').onclick = () => openPicker(inlineSide, inlineSlot);
+    $('front-player-detail').onclick = e => showPlayerDetail(
+      inlineSlot !== null ? 't3' : opts.mode, inlineSlot ?? inlineSide, e.currentTarget);
   }
   // 选人界面会动的人物：所有人随机轮播招牌动作 / 庆祝（按球衣号错开节奏，不一起做），选中的面向镜头，其余人微微侧身
   const FIG_MOVE = 2.3, FIG_REST = 0.7, figs = new Map(), figT0 = {};
@@ -505,8 +516,11 @@
     el.className = 'pick ' + vcl(a.ovr); el.innerHTML = '<canvas class="pkf" width="32" height="32"></canvas><span class="pk-n">' + a.name + ' <small>' + a.ovr + '</small></span>' + (t3 ? positionBadge(a) : '<span class="pk-s">' + (a.skill ? '必杀技 · ' + a.skill.name : a.pos + ' · ' + GM.TIERS[a.tier]) + '</span><span class="pk-c">更换</span>');
     if (!t3) {
       el.classList.add('fighter-pick');
-      el.setAttribute('aria-label', 'P' + (side + 1) + ' ' + a.full + '，更换球员');
-      const training = opts.mode === 'train', label = training ? (side ? '陪练球员' : '练习球员') : 'P' + (side + 1);
+      const king = opts.mode === 'king' && !side;
+      el.setAttribute('aria-label', king ? '查看' + a.full + '的球员详情' : 'P' + (side + 1) + ' ' + a.full + '，更换球员');
+      if (king) el.setAttribute('aria-haspopup', 'dialog');
+      else el.removeAttribute('aria-haspopup');
+      const training = opts.mode === 'train', label = king ? '球员详情 ↗' : training ? (side ? '陪练球员' : '练习球员') : 'P' + (side + 1);
       el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + (a.num ?? '') + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
         '<span class="fighter-info"><span class="fighter-label">' + label + (training && side && TR.role === 'off' && TR.dummy === 'none' ? '<small>本次不出场</small>' : '') + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
         '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米' + (a.num == null ? '' : ' · #' + a.num) + '</span>' +
@@ -980,7 +994,7 @@
     const own = pickKey(0, null), other = pickKey(1, null), a = GM.ARCH[own];
     if (tr) refreshPractice();
     pickBtn('pick0', own); pickBtn('pick1', online && room.role === 'host' && !room.links.has(1) ? 'random' : other);
-    $('arch-desc').textContent = a.full + '：' + a.desc + (a.skill ? '。必杀技「' + a.skill.name + '」，条件和效果见“更换”。' : '。');
+    $('arch-desc').textContent = a.full + '：' + a.desc + (a.skill ? '。必杀技「' + a.skill.name + '」，条件和效果见球员详情。' : '。');
   }
   document.querySelectorAll('#menu .seg[data-opt] button, #set-rules .seg[data-opt] button').forEach((b) => b.addEventListener('click', () => {
     const k = b.parentElement.getAttribute('data-opt'), v = b.getAttribute('data-v');
@@ -1725,7 +1739,7 @@
     }).join('');
     if (G.mode !== 't3' || !pl.tendency) return cells;
     const { accuracy, vision, passIQ } = pl.tendency;
-    return cells + [['传球', accuracy], ['视野', vision], ['传商', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
+    return cells + [['传球', accuracy], ['视野', vision], ['决策', passIQ]].map(([name, v]) => pcCell(name, Math.round(v * 100), 0)).join('');
   }
   // 信息卡专属技能：并在主宰条末尾的一块小图标（不单占一行），紫框就绪 / 金框可释放 / 灰底冷却 + 秒数 + 紫色回填；库里的蓄力格贴在图标底边
   function skRow(pl, is5) {
@@ -3383,7 +3397,8 @@
     }
     if (PH.formView.open) {
       last = ts;
-      PH.formView.pad();
+      if (PD.root()) sysKeys();
+      else PH.formView.pad();
       return;
     }
     if (room.role) PH.netDiag?.frame(ts);
@@ -3411,7 +3426,7 @@
         const p = G.players[localSlot], side = !matchConfig ? 0 : G.mode === 't3' ? p ? p.tm : G.winner : localSlot;
         sc = G.phaseT < 1.4 ? null : (!matchConfig && G.mode === '2p' || G.winner === side ? 'win' : 'lose');
       }
-      else { sc = 'p1'; if (G.mode !== 'train') { const d = Math.abs(G.score[0] - G.score[1]); hot = G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24) || (Math.max(G.score[0], G.score[1]) >= G.target - 2 && d <= 3) ? 1 : 0; } }
+      else { sc = G.mode === 'train' ? 'train' : G.mode === 't3' ? 'p3' : 'p1'; if (G.mode !== 'train') { const d = Math.abs(G.score[0] - G.score[1]); hot = G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24) || (Math.max(G.score[0], G.score[1]) >= G.target - 2 && d <= 3) ? 1 : 0; } }
     } else if (screen === 'play5') {
       const T = PH.T5.T;
       if (T.phase === 'over') sc = T.phaseT < 1.4 ? null : (T.hum < 0 || T.winner === T.hum ? 'win' : 'lose');
@@ -3754,7 +3769,7 @@
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);
-    PD.connect({ attrGroups, bList, bHex, listedHeight, BCAT, bustMoves });
+    PD.connect({ attrGroups, teamHints: R5TIP, bList, bHex, listedHeight, BCAT, bustMoves });
     PH.matchSelect.init({ opts, face: portrait, conferences: PK_CONFERENCES, posNames: PK_POSITIONS, playerPositions,
       chosen: kind => kind === 't3' ? lobby3.map(s => s.arch) : kind === 'teams' ? [opts.home, opts.away] : [pickKey(0, null), pickKey(1, null)],
       humanSlot: localControlSlot, slotLabel: lobbySlotName, teamSide: () => control3 === 'team' ? localTeamSide() : null,

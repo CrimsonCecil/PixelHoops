@@ -360,7 +360,12 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
 #menu[data-view=select] .front-roster { position:relative; margin-top:0; padding-top:0; border:0; }
 #menu[data-view=select] .front-target { position:absolute; bottom:100%; right:0; margin:0 0 8px; gap:10px; }
 #menu[data-view=select][data-format=t3] .front-target { position:static; justify-content:flex-end; }
-#menu[data-view=select] #front-player-detail { padding:2px 8px; font-size:18px; }
+#menu[data-view=select][data-format=king] .front-target { position:static; justify-content:flex-start; gap:10px; flex-wrap:nowrap; }
+#menu[data-view=select][data-format=king] #front-roster-title { flex:none; font-size:16px; }
+#menu[data-view=select][data-format=king] #front-player-detail { margin:0; max-width:100%; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+#menu[data-format=king] #front-grid .pkc.on .pkp { color:var(--front-gold); font-size:12px; }
+#menu[data-format=king] #front-grid .pkc.on { box-shadow:inset 0 0 0 1px var(--front-blue); }
+#menu[data-view=select] #front-player-detail { min-height:34px; padding:4px 12px; font-size:15px; color:var(--front-gold); }
 #menu[data-view=select] #front-positions { display:flex; align-items:center; gap:7px; margin:0 0 12px; padding:8px 12px; background:#141f34; border:1px solid var(--front-line); border-top:0; }
 #menu[data-view=select] #front-teams { margin:0; }
 #menu[data-view=select] #front-teams.pk-team-filters { display:grid; gap:0; }

@@ -46,7 +46,9 @@
 summary.fw-row { cursor:pointer; }
 .fw-row::-webkit-details-marker { display:none; }
 #form-list details[open],summary.fw-row:hover { background:#203550; }
-.fw-person { display:flex; align-items:center; gap:13px; min-width:0; }
+.fw-person { display:flex; align-items:center; gap:13px; min-width:0; text-align:left; }
+.fw-person > span { min-width:0; }
+.fw-person:is(:hover,:focus-visible) strong { color:var(--fw-gold); text-decoration:underline; text-underline-offset:3px; }
 .fw-person canvas {
   flex:none; width:50px; height:50px; image-rendering:pixelated;
   background:linear-gradient(125deg,#56709275,#11254215),var(--kit); border-bottom:3px solid var(--trim);
@@ -59,7 +61,7 @@ summary.fw-row { cursor:pointer; }
 .fw-stat { display:flex; gap:10px; align-items:center; color:#ccdbec; white-space:nowrap; }
 .fw-pair { margin-left:auto; font-size:18px; color:var(--fw-muted); }
 .fw-pair i { font-style:normal; font-size:15px; color:#69849f; }
-.fw-pair b { display:inline-block; min-width:1.15em; text-align:right; color:var(--fw-light); font:22px/1 var(--font); }
+.fw-pair b { display:inline-block; min-width:1.15em; text-align:right; color:var(--change); font:24px/1 var(--font); }
 .fw-up { --change:#64edb2; --box:#123c37; }
 .fw-down { --change:#ff8b88; --box:#482631; }
 .fw-stat em { display:inline-grid; place-items:center; font:18px/1 var(--font); color:var(--change); background:var(--box); width:42px; height:27px; }
@@ -87,7 +89,7 @@ details[open] .fw-more { transform:rotate(225deg); }
   .fw-values,.fw-extra { column-gap:14px; }
   .fw-stat { gap:6px; font-size:14px; }
   .fw-pair,.fw-stat em { font-size:16px; }
-  .fw-pair b { font-size:18px; }
+  .fw-pair b { font-size:20px; }
   .fw-stat em { width:36px; height:24px; }
   .fw-person strong { font-size:18px; }
   .fw-person { gap:8px; }
@@ -112,7 +114,7 @@ details[open] .fw-more { transform:rotate(225deg); }
   .fw-person strong { overflow-wrap:anywhere; }
   .fw-stat { font-size:13px; gap:4px; }
   .fw-pair { font-size:14px; }
-  .fw-pair b { font-size:16px; }
+  .fw-pair b { font-size:18px; }
   .fw-stat em { width:30px; height:21px; font-size:15px; }
   #form-dialog #form-done { min-width:124px; min-height:42px; font-size:16px; padding:0 14px; }
   #menu[data-view=home] #btn-form { font-size:12px; padding:5px 7px; }

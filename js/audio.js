@@ -6,6 +6,7 @@
   const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.5 };
   const BASE = { music: 0.28, sfx: 0.85, vo: 0.27 };
   const BALL_BOOST = 1.5, BALL_MAX = 2.1;
+  let musicDuck;
   let musicOn = true, sfxOn = true, timer = null;
 
   function ensure() {
@@ -13,13 +14,16 @@
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
     try { ac = new AC(); } catch (e) { return false; }
     buildBus(ac.destination);
+    if (window.document) loadSound('kit');
+    syncStands();
     return true;
   }
   function buildBus(out) {
     master = ac.createGain(); master.connect(out);
     // 暂停压低 BGM 用独立的一级增益，不碰混音滑条
     pauseGain = ac.createGain(); pauseGain.connect(master); pauseGain.gain.value = ac === offAc ? 1 : (pauseOn ? PAUSE_LV : 1);
-    musicGain = ac.createGain(); musicGain.connect(pauseGain);
+    musicDuck = ac.createGain(); musicDuck.connect(pauseGain);
+    musicGain = ac.createGain(); musicGain.connect(musicDuck);
     // 开场台词期间把音效（进场欢呼）压低，免得第一句被看台声盖住
     sfxDuck = ac.createGain(); sfxDuck.connect(master);
     sfxGain = ac.createGain(); sfxGain.connect(sfxDuck);
@@ -38,6 +42,7 @@
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
     if (on) { stopPickVoice(); stopContactVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
+    syncStands();
     if (!pauseGain || !ac) return;
     const g = pauseGain.gain, t = ac.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? PAUSE_LV : 1, t + PAUSE_FADE);
@@ -68,7 +73,11 @@
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
-    pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
+    pass: () => { // 音库还没就绪时也只用风声，不敲击。
+      const t = ac.currentTime, g = ac.createGain();
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .054);
+      g.connect(ballGain); noise(.23, .28, 1850, .74, t, 540, 'bandpass', g);
+    },
     catch: () => { catchSnap(ac.currentTime, 0.82, ballGain); },   // 接稳：比离手多一层低频，不带截传的提示音
     fumble: () => { const t = ac.currentTime; noise(0.043, 0.17, 2080, 1.35, t, 1100, 'bandpass', ballGain); },
     // 球擦出手掌：皮球短拍和下坠尾音，不带篮筐的金属声。
@@ -171,9 +180,110 @@
     lose: () => { const t = ac.currentTime; [392, 349, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, t + i * 0.2)); },
   };
   let callOn = true;
-  function play(n) { if (!sfxOn || !ensure()) return; try { SFX[n] && SFX[n](); } catch (e) { /* 忽略 */ } }
+  // 完整声轨按场景解码。只保留当前曲目，其他场景复用浏览器的 HTTP 缓存。
+  const loops = { menu: 'roof', train: 'training', p3: 'corner', p5: 'arena' };
+  const slots = ['ui','bounce','pass','catch','squeak','green','swish','rim','dunk','interceptGood','interceptBad','badge','gtick','tick2'];
+  const bank = new Map(), loading = new Map();
+  let stands = null, cheer = null, bounce = 0, pass = 0, lastAward = -Infinity;
+  function loadSound(name) {
+    if (bank.has(name)) return Promise.resolve(bank.get(name));
+    if (loading.has(name)) return loading.get(name);
+    const context = ac;
+    const task = (async () => {
+      const response = await fetch('assets/sound/' + name + '.mp3?v=2');
+      if (!response.ok) throw Error(name);
+      const data = await context.decodeAudioData(await response.arrayBuffer());
+      if (data && (!Object.values(loops).includes(name) || loops[curName] === name)) bank.set(name, data);
+      return data;
+    })().catch(() => null).finally(() => loading.delete(name));
+    loading.set(name, task);
+    return task;
+  }
+  function source(buffer, dest, volume, loop = false) {
+    const src = ac.createBufferSource(), level = ac.createGain();
+    src.buffer = buffer; src.loop = loop; level.gain.value = volume;
+    src.connect(level).connect(dest);
+    return { src, level };
+  }
+  function releaseSound(sound, fade) {
+    if (!sound) return;
+    ramp(sound.level.gain, 0.0001, fade);
+    sound.src.stop(ac.currentTime + fade + .01);
+  }
+  function syncStands() {
+    const court = want === 'p1' || want === 'p3' || want === 'p5';
+    if (!ac || !sfxOn || pauseOn || !court) {
+      if (stands) releaseSound(stands, .18);
+      stands = null;
+      if (cheer && (pauseOn || !sfxOn || want === 'menu' || want === 'train')) {
+        releaseSound(cheer, .12); cheer = null;
+      }
+      return;
+    }
+    const name = want;
+    loadSound('roar');
+    loadSound('stands').then(buf => {
+      if (!buf || want !== name || !sfxOn || pauseOn) return;
+      if (!stands) {
+        stands = source(buf, sfxGain, 0, true);
+        stands.src.start();
+      }
+      ramp(stands.level.gain, name === 'p5' ? 1.1 : name === 'p3' ? .9 : .52, .5);
+    });
+  }
+  function playCrowd(n) {
+    const buffer = bank.get('roar');
+    if (!buffer) return false;
+    const volume = n === 'cheer2' ? 1 : n === 'cheer' ? .64 : .33;
+    const now = ac.currentTime;
+    // 同一球只起一次欢呼，连续进球时交叉淡化，避免人声越叠越响。
+    if (cheer && now - cheer.start < 1.25) {
+      if (volume > cheer.level.gain.value) ramp(cheer.level.gain, volume, .12);
+      return true;
+    }
+    releaseSound(cheer, .35);
+    const hit = cheer = source(buffer, sfxGain, volume);
+    hit.start = now;
+    hit.src.onended = () => { if (cheer === hit) cheer = null; };
+    hit.src.start(now + .09);
+    return true;
+  }
+  function playKit(n) {
+    const kit = bank.get('kit');
+    let slot = slots.indexOf(n);
+    if (!kit || slot < 0) return false;
+    if (n === 'bounce') slot = [1,14,15,16][bounce++ % 4];
+    if (n === 'pass' && pass++ % 2) slot = 17;
+    const ball = n === 'bounce' || n === 'catch' || n === 'pass';
+    const clock = n === 'tick2' || n === 'gtick';
+    // 每格一秒，首部留 60 ms 编码余量。读秒直达专用总线。
+    const { src } = source(kit, clock ? clockGain : ball ? ballGain : sfxGain,
+      clock ? 1.85 : ball ? .96 : n === 'dunk' ? .88 : 1.34);
+    src.start(0, slot + .058, .907);
+    return true;
+  }
+  function play(n) {
+    if (!sfxOn || !ensure() || !SFX[n]) return;
+    if (n === 'badge' || n === 'combo') {
+      if (ac.currentTime - lastAward < .15) return;
+      lastAward = ac.currentTime;
+    }
+    if (n === 'tick2' || n === 'gtick2') lowerMusic(.67, .68);
+    if ((n === 'cheerSoft' || n === 'cheer' || n === 'cheer2') && playCrowd(n)) return;
+    if (!playKit(n)) SFX[n]();
+  }
+  function lowerMusic(gain, hold) {
+    const p = musicDuck?.gain;
+    if (!p?.cancelScheduledValues) return;
+    const t = ac.currentTime;
+    p.cancelScheduledValues(t); p.setValueAtTime(p.value, t);
+    p.linearRampToValueAtTime(gain, t + .055);
+    p.setValueAtTime(gain, t + Math.max(.06, hold));
+    p.linearRampToValueAtTime(1, t + hold + .32);
+  }
 
-  // ---------- 分场景音乐：全部程序合成（WebAudio 振荡器 + 噪声），无音频文件 ----------
+
+  // ---------- 分场景音乐：保留芯片配乐，同时为网络失败提供本地合成回退 ----------
   // 每套曲子 = 速度 + 调式 + 和弦进行 + 音色 + 鼓组；按「段落表」轮换 A/B/C 变奏；切场景时交叉淡入淡出
   const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
   // 一个音：起音 a 秒线性上升，之后 d 秒指数衰减
@@ -287,6 +397,7 @@
       }
     }
   };
+  TRK.p3 = TRK.p1; TRK.train = TRK.calm;
   // 连续噪声床（黑胶底噪 / 观众声），可选慢 LFO 起伏
   function bed(dest, vol, f, q, type, lfo) {
     const s = ac.createBufferSource(), fl = ac.createBiquadFilter(), g = ac.createGain(), t = ac.currentTime;
@@ -298,17 +409,47 @@
   let insts = [], want = null, curName = null, hotWant = 0;
   function mkInst(name) {
     const D = TRK[name], out = ac.createGain(); out.gain.value = 0.0001; out.connect(musicGain);
-    let inp = out; if (D.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = D.lp; f.Q.value = 0.5; f.connect(out); inp = f; }
+    const synth = ac.createGain(); synth.connect(out);
+    let inp = synth; if (D.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = D.lp; f.Q.value = 0.5; f.connect(synth); inp = f; }
     const tg = ac.createGain(); tg.gain.value = D.vol || 1; tg.connect(inp);
     const lay = ac.createGain(); lay.gain.value = 0; lay.connect(tg);
-    const I = { name, D, out, in: tg, lay, step: 0, nextT: ac.currentTime + 0.08, end: Infinity, hot: 0, hotTgt: 0, bed: [] };
+    const I = { name, D, out, synth, in: tg, lay, step: 0, nextT: ac.currentTime + 0.08, end: Infinity, hot: 0, hotTgt: 0, bed: [] };
     if (D.init) D.init(I);
     return I;
   }
   function ramp(p, v, dur) { const t = ac.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(Math.max(0.0001, p.value), t); p.linearRampToValueAtTime(v, t + dur); }
   function fadeOut(I, f) { if (I.end !== Infinity && I.end < ac.currentTime + f) return; ramp(I.out.gain, 0.0001, f); I.end = ac.currentTime + f + 0.05; }
   function kill(I) { for (const b of I.bed) for (const n of b) { try { n.stop(); } catch (e) { /* 已停 */ } } try { I.out.disconnect(); } catch (e) { /* 已断 */ } }
+  function startLoop(I, buffer) {
+    if (!buffer || I.end !== Infinity || !musicOn || curName !== I.name) return;
+    const song = source(buffer, I.out, .0001, true);
+    // 慢网下已经响起的合成伴奏独立淡出，不和录制循环长期叠播。
+    ramp(I.synth.gain, .0001, .32);
+    ramp(song.level.gain, I.name === 'train' ? .54 : .8, .48);
+    const start = ac.currentTime + .02;
+    song.src.start(start);
+    I.bed.push([song.src]);
+    I.loop = true;
+    I.nextT = start; I.step = 0;
+    I.bpm = I.name === 'p5' ? 124 : I.name === 'p3' ? 104 : 88;
+    // 琶音沿用旧调式会与新曲冲突。紧张段仅叠加同速打击乐。
+    I.lay.disconnect(); I.lay.connect(I.out);
+  }
+  function loopBeat(I, until) {
+    if (I.end !== Infinity) return;
+    const step = 15 / I.bpm;
+    if (I.nextT < ac.currentTime) {
+      const lost = Math.ceil((ac.currentTime - I.nextT) / step);
+      I.step += lost; I.nextT += lost * step;
+    }
+    while (I.nextT < until) {
+      const i = I.step++ % 16;
+      if (I.hotTgt && (i === 3 || i === 7 || i === 11 || i === 14)) hat(I.nextT, .065, I.lay);
+      I.nextT += step;
+    }
+  }
   function schedInst(I, until) {
+    if (I.loop) { loopBeat(I, until); return; }
     const D = I.D;
     while (I.nextT < until && I.nextT < I.end) {
       if (D.once && I.step >= D.once) { I.end = Math.min(I.end, I.nextT + 3); break; }
@@ -332,11 +473,23 @@
     for (const I of insts) fadeOut(I, D && D.once ? 0.5 : f);
     curName = want;
     if (D) { const I = mkInst(want); I.hotTgt = I.hot = D.hotBpm ? hotWant : 0; I.lay.gain.value = I.hot; ramp(I.out.gain, 1, f); insts.push(I); }
+    const track = loops[want];
+    for (const id of Object.values(loops)) if (id !== track) bank.delete(id);
+    if (track && window.document) {
+      const current = insts[insts.length - 1];
+      current.nextT += .48;
+      loadSound(track).then(buffer => startLoop(current, buffer));
+    }
     if (!timer) timer = setInterval(sched, 50);
     sched();
   }
-  // 场景：menu / calm / p1 / p5 / win / lose / null(静音)；重复调用同一场景不会重启
-  function scene(n) { want = n && TRK[n] ? n : null; apply(); }
+  // 场景：menu / calm / train / p1 / p3 / p5 / win / lose / null(静音)；重复调用同一场景不会重启
+  function scene(n) {
+    const previous = want;
+    want = n && TRK[n] ? n : null;
+    if (previous !== want) syncStands();
+    apply();
+  }
   // 关键时刻强度 0~1：提速 + 叠一层
   function intensity(v) {
     v = v > 0.5 ? 1 : 0; if (v === hotWant) return; hotWant = v;
@@ -346,7 +499,7 @@
   function startMusic() { if (!musicOn || !ensure()) return; if (want == null && curName == null) want = 'menu'; apply(); }
   function stopMusic() { if (!ac) return; for (const I of insts) fadeOut(I, 0.3); curName = null; }
   function setMusic(on) { musicOn = on; if (on) startMusic(); else stopMusic(); }
-  function setSfx(on) { sfxOn = on; if (!on) { stopPickVoice(); stopContactVoice(); } }
+  function setSfx(on) { sfxOn = on; syncStands(); if (!on) { stopPickVoice(); stopContactVoice(); } }
 
   // 球员配音：vo/manifest.json 列出每名球员每类事件的若干条语音，随机选、不连播同一条
   let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0, voLocked = false, voOutcome = false;
@@ -680,6 +833,7 @@
       pickSpoken = { key, kind, ended, from: ctx?.from };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = voOutcome = false; voBusy = performance.now() + buf.duration * 1000;
+      lowerMusic(.52, buf.duration);
       sfxDuckTo(0.65, 0, buf.duration);
       if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; }
       if (previous) { try { previous.stop(); } catch (e) { /* 已停 */ } }
@@ -767,6 +921,7 @@
       });
       src.start(delay ? start : 0, lead); voCur = src;
       const playDur = Math.max(0.3, (buf.duration || it.d || 1.5) - lead);
+      lowerMusic(.58, delay + playDur);
       if (intro) sfxDuckTo(VO_DUCK, 0, playDur);
       else if (outcome) { voBusy = performance.now() + playDur * 1000 + 80; sfxDuckTo(0.8, 0, playDur); }
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + (delay + playDur) * 1000 + 250);
@@ -833,6 +988,7 @@
       const ended = new Promise((ok) => { src.onended = ok; });
       src.start(0, lead); voCur = src;
       const playDur = Math.max(0.3, (buf.duration || it.d || 1.5) - lead);
+      lowerMusic(.54, playDur);
       sfxDuckTo(VO_DUCK, 0, playDur);
       if (lead > 0.1) voBusy = Math.min(voBusy, performance.now() + playDur * 1000 + 250);
       if (onStart) onStart(playDur, ended);
@@ -846,7 +1002,7 @@
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
   async function mixRender(kind, name, secs) {
     const sr = 48000, off = new OfflineAudioContext(1, Math.ceil(sr * (secs || 3)), sr);
-    const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf };
+    const save = { ac, musicDuck, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf };
     if (!ac) ensure();
     const buf = kind === 'vo' ? await voBuf(name) : null;
     ac = off; offAc = off; buildBus(off.destination);
@@ -854,7 +1010,7 @@
       if (kind === 'music') { const hot = /!$/.test(name || ''), n = (name || 'p1').replace('!', ''), I = mkInst(TRK[n] ? n : 'p1'); I.out.gain.value = 1; I.nextT = 0.01; if (hot) { I.hot = I.hotTgt = 1; I.lay.gain.value = 1; } schedInst(I, secs); }
       else if (kind === 'sfx') SFX[name]();
       else if (kind === 'vo' && buf) { const src = off.createBufferSource(); src.buffer = buf; src.connect(voGain); src.start(0.01); }
-    } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf } = save); }
+    } finally { offAc = null; ({ ac, musicDuck, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf } = save); }
     const out = await off.startRendering();
     return Array.from(out.getChannelData(0));
   }

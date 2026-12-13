@@ -60,7 +60,7 @@
           <div class="pd-content" id="pd-page" role="tabpanel" tabindex="0"></div>
         </section>
       </div>
-      <footer class="pd-foot"><button type="button" class="pd-back" data-close>${svgIcon('back')} 返回选人</button><span class="pd-keyhint" id="pd-keyhint"></span></footer>`;
+      <footer class="pd-foot"><button type="button" class="pd-back" data-close>${svgIcon('back')} <span id="pd-back-label"></span></button><span class="pd-keyhint" id="pd-keyhint"></span></footer>`;
     document.body.append(dialog);
     body = get('pd-page'); portrait = get('pd-portrait');
     dialog.addEventListener('click', click);
@@ -77,7 +77,7 @@
   }
 
   const get = id => document.getElementById(id);
-  function show(a, side, context, button) {
+  function show(a, side, context, button, backLabel = '返回选人') {
     if (!a || dialog.open) return;
     const tm = GM.NBA[a.team], heat = GM.hzBase(a);
     const bestZones = GM.HZ.filter(z => heat[z] > 0).sort((x, y) => heat[y] - heat[x]);
@@ -95,6 +95,7 @@
     if (a.peakSeason) bio.push(['选用赛季', a.peakSeason]);
     get('pd-bio').innerHTML = bio.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     get('pd-context').textContent = context;
+    get('pd-back-label').textContent = backLabel;
     get('pd-keyhint').innerHTML = PH.input.pads().length ? '<kbd>LB / RB</kbd> 切页 <kbd>B</kbd> 返回' : '<kbd>Esc</kbd> 返回';
     dialog.dataset.side = String(model.side);
     dialog.showModal();
@@ -110,13 +111,12 @@
       <div class="pd-badge-text"><strong>${esc(b.name)}</strong><span class="pd-sr"> · ${esc(TIER[b.tier])}</span>${b.five ? '<i class="pd-mode">5V5</i>' : ''}${compact ? '' : `<p>${esc(b.desc)}</p>`}</div>
     </div>`;
   }
-  const recentLabels = { three:'三分', close:'近投', oreb:'前场板', dreb:'后场板', stl:'抢断', blk:'盖帽', pac:'传球准度 · 5V5' };
   function recentLine(a) {
     if (!PH.RX?.recent || a.team === 'LEG') return '';
     const { games = 0, minutes = 0, changes = {} } = a.recent || {};
     const period = PH.RX.recent.end.slice(5).replace('-', '/');
     const delta = Object.entries(changes).map(([key, value]) =>
-      `<span>${recentLabels[key]} <b class="pd-trend-${value > 0 ? 'up' : 'down'}">${value > 0 ? '+' : ''}${value}</b></span>`).join('');
+      `<span>${PH.form.labels[key]} <b class="pd-trend-${value > 0 ? 'up' : 'down'}">${value > 0 ? '+' : ''}${value}</b></span>`).join('');
     const summary = games ? `${games} 场 · ${minutes} 分钟` : '暂无出场记录';
     const held = PH.RX.recent.schema === 2 && (games < 3 || minutes < 48);
     const note = held ? ' · 保留上期' : '';
@@ -157,16 +157,17 @@
   function attributes() {
     const { groups } = model;
     const [name, , , rows] = groups[attr];
-    const hints = new Map(GM.ATTRS.map(([k, , desc]) => [k, desc]));
+    const hints = new Map([...GM.ATTRS.map(([k, , desc]) => [k, desc]), ...Object.entries(source.teamHints)]);
+    const teamStats = rows.filter(row => row[3]).map(row => row[1]);
     return `<div class="pd-section-head pd-page-head"><h3>能力分组</h3><span>分组均值</span></div>
       <div class="pd-groups" role="group" aria-label="能力分组">${groups.map(([g, , , list], i) => {
         const mean = average(list.filter(x => !x[3]));
         return `<button type="button" data-attr="${i}" aria-pressed="${i === attr}"><span>${g}</span><b class="pd-grade-${grade(mean)}">${mean}</b></button>`;
       }).join('')}</div>
       <div class="pd-section-head pd-attr-head"><h3>${name}明细</h3><span>${rows.length} 项</span></div>
-      <div class="pd-stats">${rows.map(([key, n, v, five]) => `<div class="pd-stat pd-grade-${grade(v)}" ${hints.get(key) ? `title="${esc(hints.get(key))}"` : ''}><span>${esc(n)}${five ? '<i class="pd-mode">5V5</i>' : ''}</span><b>${v}</b><i style="--value:${v}%" aria-hidden="true"></i></div>`).join('')}</div>
+      <div class="pd-stats">${rows.map(([key, n, v]) => `<div class="pd-stat pd-grade-${grade(v)}" ${hints.get(key) ? `title="${esc(hints.get(key))}"` : ''}><span>${esc(n)}</span><b>${v}</b><i style="--value:${v}%" aria-hidden="true"></i></div>`).join('')}</div>
       ${recentLine(model.a)}
-      <p class="pd-note">基础属性计入分组均值。标注 5V5 的数值仅在该模式使用。</p>`;
+      <p class="pd-note">${teamStats.length ? teamStats.join('、') + '仅用于全场比赛，不计入均值。' : '分组均值按基础属性计算。'}</p>`;
   }
   function badges() {
     const all = model.badges;
