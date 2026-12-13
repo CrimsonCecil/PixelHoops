@@ -416,15 +416,36 @@
     voSpr[s] ||= Promise.resolve(ab);
     return { ab, from: 0 };
   }
+  // 八句基础包把开场对白留给对位双方，走入球场时使用同音色的独立短句。
+  // 同一句可以装进多个同音色的包，去重时也要比较台词。
+  function introUsed(it, used) {
+    if (!used?.size) return false;
+    for (const f of used) if (f === it.f || voIdx[f]?.it.t === it.t) return true;
+    return false;
+  }
+  function walkClip(key, used) {
+    const pack = voM?.[key], own = voIdx[pack?.lines?.walk?.[0]?.f || VO_WALK[key]];
+    if (!own || !introUsed(own.it, used)) return own;
+    // 两人共用同一句进场词时，仍让后进场的球员说话。只借同音色的进场短句。
+    for (const other of Object.values(voM)) {
+      const alt = other.lines.walk?.[0];
+      if (other.voice === pack.voice && alt && !introUsed(alt, used)) return voIdx[alt.f];
+    }
+    // Enceladus 只有一句进场录音，另用同音色的通用台词「我攻防都管，你慢慢适应」。
+    const spare = voIdx['claxton_dom_2.mp3'];
+    return spare && spare.voice === pack.voice && !introUsed(spare.it, used) ? spare : own;
+  }
   function voPrepareWalk(keys) {
     const plans = keys.map(key => ({ key, line: null }));
     const run = () => {
       if (!voM || !voOn || !sfxOn || !ensure()) return false;
+      const reserved = new Set();
       return Promise.all(plans.map((p, i) => {
-        const explicit = voIdx[VO_WALK[p.key]];
+        const explicit = walkClip(p.key, reserved);
         const lines = explicit ? [explicit.it] : voLines(p.key, 'taunt');
         if (!lines?.length) return null;
         const it = p.line = voChoose(lines, p.key, explicit ? 'walk' : 'taunt'), X = voIdx[it.f];
+        reserved.add(it.f);
         if (X && !voCache[it.f] && !voSpr[X.s] && !voSlices[it.f]) {
           const slice = fetchVoiceSlice(X.s, it.o * 120, (it.o + it.n) * 120, i === 0 ? 'high' : 'auto');
           voSlices[it.f] = slice;
@@ -509,7 +530,7 @@
         if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
         const fall = dunkFallLine(k); if (fall) files.add(fall.f);
-        if (voIdx[VO_WALK[k]]) files.add(VO_WALK[k]);
+        const walk = walkClip(k); if (walk) files.add(walk.it.f);
         if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
       }
       for (const f of files) if (voIdx[f]) voFile(voIdx[f].s, priority);
@@ -744,14 +765,15 @@
     }
     const foul = voIdx[VO_FOUL[ev]];
     const delay = foul ? FOUL_VO_DELAY : 0;
-    const intro = ev === 'walk', walk = intro ? voIdx[VO_WALK[key]] : null;
+    const intro = ev === 'walk', used = intro && PH.game?.G?.intro?.usedVo;
+    const walk = intro ? walkClip(key, used) : null;
     if (ev === 'walk' && !walk) ev = 'taunt';
     let L = fall ? [fallLine] : foul ? [foul.it] : walk ? [walk.it] : outcome ? outcomeLines(key, ev) : voLines(key, ev);
     if (!L?.length && ev === 'miss') L = outcomeLines(key, ev);
     if (!L || !L.length) L = voLines(key, VO_FB[ev]);
     if (!L || !L.length) return null;
     if (busy && !pri) return null;
-    const it = intro && prepared || voChoose(L, key, ev);
+    const it = intro && prepared && !introUsed(prepared, used) ? prepared : voChoose(L, key, ev);
     if (!ensure()) return null;
     if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; }
     if (voCur && pri) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; }
@@ -791,7 +813,7 @@
     if (text[key] && text[key][ev] && !(voM && voM[key])) return { f: key + '_' + ev + '_text', t: text[key][ev], d: 3 };
     const lines = voM && voM[key] && voM[key].lines;
     if (ev === 'intro' && !lines?.intro?.length) {
-      for (const f of VO_INTRO[key]?.[i] || []) { if (voIdx[f] && !skip?.has(f)) return voIdx[f].it; }
+      for (const f of VO_INTRO[key]?.[i] || []) { if (voIdx[f] && !introUsed(voIdx[f].it, skip)) return voIdx[f].it; }
       return null;
     }
     if (!lines) return null;
@@ -800,19 +822,18 @@
       if (!L || !L.length) return null;
       for (let k = 0; k < L.length; k++) {
         const it = L[((i || 0) + k) % L.length];
-        if (!skip || !skip.has(it.f)) return it;
+        if (!introUsed(it, skip)) return it;
       }
       return null;
     };
     const hit = pick(ev);
     if (hit || !skip) return hit;
-    for (const fb of ['taunt', 'dom', 'win']) {
+    for (const fb of ['taunt', 'dom']) {
       if (fb === ev) continue;
       const alt = pick(fb);
       if (alt) return alt;
     }
-    const L = voLines(key, ev);
-    return L && L.length ? L[(i || 0) % L.length] : null;
+    return null; // 已在入场或对话用过的台词不重播，也不提前庆祝胜利。
   }
   function voHas(key, ev) { return !!voM?.[key]?.lines?.[ev]?.length; }
   const VO_DUCK = 0.1;

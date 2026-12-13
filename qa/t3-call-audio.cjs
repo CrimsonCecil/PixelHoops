@@ -185,13 +185,20 @@ async function expectLine(pack, row, msg) {
       last().onended();
     }
     const roster = Object.keys(game.ARCH), unrecorded = new Set();
-    for (const key of roster) {
+    // 名单补齐后，仍用没有个人录音的临时键验证固定音色和投失兜底。
+    const noPack = ['fixture_alpha', 'fixture_beta', 'fixture_gamma'];
+    assert(noPack.every(k => !V[k]));
+    for (const key of roster.concat(noPack)) {
       let cast = V[key]?.voice || (key === 'wade' ? V.dwade.voice : null);
       for (const kind of [...outcomeKinds, 'miss']) {
         const before = played.length, row = audio.vo(key, kind);
         assert(row, key + ' / ' + kind + ' has an audible line');
         cast ||= book.clips[row.f]?.voice;
-        if (kind !== 'miss' || !V[key] || book.clips[row.f]) {
+        if (kind === 'miss' && V[key]?.lines.miss?.length) {
+          assert(V[key].lines.miss.some(it => it.f === row.f), key + ' plays its own miss');
+        } else if (kind === 'miss' && V[key] && !book.clips[row.f]) {
+          assert.equal(row.f, audio.voLine(key, 'miss', 0)?.f, key + ' uses its assigned miss');
+        } else {
           const eligible = release.stars[key]?.[kind] || book.outcomes[cast]?.[kind];
           assert(eligible?.includes(row.f), key + ' uses the same cast for every outcome and prefers its signature');
         }
