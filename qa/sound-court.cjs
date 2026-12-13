@@ -49,12 +49,17 @@ const path = require('node:path');
             PH.audio.play('pass'); PH.audio.play('catch'); PH.audio.play('cheer'); PH.audio.play('cheer2');
           });
           await page.waitForFunction(()=>played.some(e=>Math.abs(e.d-4.85)<.07));
+          await page.waitForFunction(()=>performance.getEntriesByType('resource').some(e=>e.name.includes('/sound/dunks.mp3')));
           const result=await page.evaluate(()=>{
+            const before = played.length;
+            for (const strength of [1,2,3]) PH.audio.play('dunk',strength);
+            const offsets = played.slice(before).filter(e=>Math.abs(e.d-3)<.05).map(e=>e.o);
             const short=played.filter(e=>Math.abs(e.d-18)<.1);
             const count=played.length;
-            PH.audio.setSfx(false); PH.audio.play('pass'); PH.audio.play('cheer2');
-            return {short,muted:played.length===count,cheers:played.filter(e=>Math.abs(e.d-4.85)<.07).length};
+            PH.audio.setSfx(false); PH.audio.play('dunk',3); PH.audio.play('pass'); PH.audio.play('cheer2');
+            return {short,offsets,muted:played.length===count,cheers:played.filter(e=>Math.abs(e.d-4.85)<.07).length};
           });
+          assert.deepEqual(result.offsets,[.058,1.058,2.058]);
           assert(result.short.some(e=>[2,17].includes(Math.floor(e.o))) && result.short.some(e=>Math.floor(e.o)===3));
           assert(result.muted); assert.equal(result.cheers,1);
         }

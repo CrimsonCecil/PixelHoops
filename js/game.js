@@ -2989,10 +2989,10 @@
     L.push({ pid: pl.id, k: k, n: n || 1, tot: tot, t0: G.time }); if (L.length > 6) L.shift();
   }
   let audioSink = null;
-  function sfx(n) {
+  function sfx(n, ...args) {
     if (G.mode === 'demo') return;
-    audioSink?.('play', n);
-    if (PH.audio) PH.audio.play(n);
+    audioSink?.('play', n, ...args);
+    if (PH.audio) PH.audio.play(n, ...args);
   }
   // 只看这一帧真正走过的比赛时间。两只表同时进入读秒时，先到期的那只优先，同秒归零优先比赛表。
   function clockCue(shotBefore, shot, gameBefore = 0, game = 0) {
@@ -5326,6 +5326,12 @@
     if (a?.alley || a?.long || DUNK_POWER.has(a?.v) || /空接|长距离|^长 · /.test(name || '')) return 2;
     return 1;
   }
+  function scoreSound(slam, a) {
+    if (!slam) return sfx('swish');
+    // 音色由动作决定。隔扣、双手扣用重击，招牌技或碎板另加低频延续。
+    const heavy = a?.brk || a?.skill || a?.sigMove || a?.v === 'shaq';
+    sfx('dunk', heavy ? 3 : slam >= 2 || a?.v === 'two' ? 2 : 1);
+  }
   function dunkImpact(tier, rimOnly = false) {
     const F = G.fx, i = tier - 1, side = G.mode === 't5' ? PH.T5?.T.dir?.[G.off] || 0 : 0;
     F.rimImpact = { tier, side, t: 0, T: [0.40, 0.66, 0.92][i], broken: F.shatter > 0 };
@@ -5356,8 +5362,8 @@
     const hot = G.streak[id] >= K.hcHotN;
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : kind === 'dunk' ? (name || '暴扣得分') : pts === 3 ? '三分' : (name && name !== '定点跳投' ? name : '两分');
     banner(title, (train ? '' : t.name + ' +' + pts) + (hot ? (train ? '' : ' · ') + '连中 ' + G.streak[id] + ' 球' : ''), t.css, train ? 0.9 : 1.4);
-    sfx(kind === 'dunk' ? 'dunk' : 'swish');
     const hx = HOOP.x, hy = HOOP.y, hz = HOOP.z, pa = pl.action, slam = kind === 'dunk' ? dunkTier(name, attempt ?? pa) : 0;
+    scoreSound(slam, attempt ?? pa);
     const afterAnkle = pl.ankleT && G.time - pl.ankleT < 3.5, clutch = isClutch() && CFG.shotClock > 0 && G.shotClock <= 2;
     let tier = slam || (pts === 3 ? 1 : 0), ledT = a?.alley ? '空接  +2' : kind === 'dunk' ? 'SLAM DUNK  ' + (name || '暴扣') + '  +2' : pts === 3 ? '3 POINTS  三分  +3' : '+2  ' + (name || '两分');
     let hs = slam >= 2 ? 15 : 0;
@@ -5395,9 +5401,9 @@
     G.lastScorer = id; G.lastMakeAt = G.time; G.net = 1; G.ball.dead = true; G.streak[id]++; for (const p of G.players) if (TM(p) !== TM(pl)) G.streak[p.id] = 0;
     G.ball.lastSk = null;
     tkAdd(pl, 13 + 4 * (pts - 2) + 4 * Math.min(3, G.streak[id] || 0)); tkAdd(OP(pl), -4);
-    sfx(kind === 'dunk' ? 'dunk' : 'swish');
     const hot = G.streak[id] >= K.hcHotN, pa = pl.action, andOne = G.mode === 't3' && !!(attempt ?? pa)?.shootingFoul;
     const slam = kind === 'dunk' ? dunkTier(name, attempt ?? pa) : 0;
+    scoreSound(slam, attempt ?? pa);
     const win = G.mode === 't3' && !andOne && winsWith(id, pts);
     const tier = slam || (pts === 3 ? 1 : 0), col = slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : pl.team.css;
     if (slam) dunkImpact(slam, win);

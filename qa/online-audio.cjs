@@ -46,4 +46,9 @@ assert.deepEqual(guest.heard.at(-1), ['play', 'tick2'], 'online guest hears the 
 const count = guest.heard.length;
 guest.ctx.snapshot = relaySnapshot(); vm.runInContext('roomState(snapshot)', guest.ctx);
 assert.equal(guest.heard.length, count, 'the following network snapshot does not repeat the clock cue');
+for (const [attempt, level] of [[{v:'one'},1],[{v:'tomahawk'},2],[{posterFinish:true},2],[{brk:true},3]]) {
+  host.game.t5.scoreBy(0, 2, 'dunk', '', attempt);
+  guest.ctx.snapshot = relaySnapshot(); vm.runInContext('roomState(snapshot)', guest.ctx);
+  for (const side of [host, guest]) assert.deepEqual(side.heard.filter(e => e[1] === 'dunk').at(-1), ['play', 'dunk', level]);
+}
 console.log('PASS: online guests hear batched bounce, basket, voice, whistle and live clock cues once without simulating.');
