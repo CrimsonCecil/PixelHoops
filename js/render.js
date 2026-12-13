@@ -10,6 +10,7 @@
   // 镜头参数：zoom 拉近倍数、height 机位高度、dist 与持球人的前后距离、follow 左右跟随
   const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, push: 1, pin: 0.26, plow: 0.3 };
   const CAMV = Object.assign({}, CAM_DEF);
+  const CLOSE3_LENS = 2.6;
   let follow3 = null;
   let intro1 = null;
   let offsetX3 = 0, offsetY3 = 0, passCam3 = null;
@@ -530,7 +531,13 @@
       // 一传快攻后从当前行程平滑退回，不追出球。老录像/旧主机没有上身焦点时沿用接球点。
       const age = q.t + visualLead, t = Math.min(age, q.releaseAt ?? age) / pace;
       const up = t < s.push ? ease(t / s.push) : 1 - ease((t - s.push - s.hold) / s.back);
-      const w = up * (q.releaseAt == null ? 1 : 1 - ease((age - q.releaseAt) / 0.12));
+      let w = up * (q.releaseAt == null ? 1 : 1 - ease((age - q.releaseAt) / 0.12));
+      if (prefix === 't3_' && cam.F > 400 * CLOSE3_LENS && q.kind === 'Steal') {
+        // 贴边抢断时，球会随运球动作反复越过推镜的安全边界。先按剩余空间渐退。
+        const b = G.ball, p = proj(b.x, b.y, b.z);
+        const room = Math.min(p.x, W - p.x) - BALL_R * p.s;
+        w *= ease((room / unit - .04) / .16);
+      }
       if (!(w > 0)) continue;
       const x = q.ax ?? q.x, y = q.ay ?? q.y, z = q.az ?? q.z, [cx,cy] = xy ? xy(x,y) : [x,y];
       const target = proj(cx,cy,z), soloRim = prefix === 'l1_' && q.kind !== 'Steal';
@@ -3294,8 +3301,8 @@
   function camera3(G, dt) {
     const C = cam3Tuned(), b = G.ball, me = G.players.find((q) => q && q.ring);
     const ARC_TOP = HOOP.y - 6.75;
-    const close = C.lens > 2.6 && !G.intro && !G.replay && !G.cutin && !PH.tapeView?.open;
-    const checking = G.phase === 'check' && !G.intro && !G.replay && !PH.tapeView?.open;
+    const close = C.lens > CLOSE3_LENS && !G.intro && !G.replay?.view && !G.cutin && !PH.tapeView?.open;
+    const checking = G.phase === 'check' && !G.intro && !G.replay?.view && !PH.tapeView?.open;
     const fresh = follow3?.players !== G.players;
     if (fresh) follow3 = { players: G.players, vx: 0, vy: 0 };
     let p = b.state === 'held' ? G.players[b.holder] : null;
@@ -3334,36 +3341,65 @@
     offsetX3 = offsetY3 = 0;
     // 原有焦距档保持原构图。额外的近景档只平移取景框，绝不缩回玩家选的焦距。
     if (!checking || !close) S.checkStart = null;
+    if (!close || G.phase !== 'live') S.aimX = S.aimY = null;
     if (close && (G.phase === 'live' || checking || G.phase === 'dead')) {
-      const decay = Math.exp(-8 * dt);
-      let dx = (S.dx || 0) * decay, dy = (S.dy || 0) * decay;
+      let dx = 0, dy = 0;
       if (G.phase === 'dead') {
+        const decay = Math.exp(-6 * dt);
+        dx = (S.dx || 0) * decay;
+        dy = (S.dy || 0) * decay;
         // 得分展示尾段先把弧顶开球点带回画面，避免近景下等人归位了才看见球。
-        if (G.winner < 0 && S.checkY != null && G.phaseT < 0.5) {
-          const u = Math.min(1, 1 - G.phaseT / 0.5);
-          dy = Math.min(dy, (H - proj(0, S.checkY, 0).y) * u * u * (3 - 2 * u));
+        if (G.winner < 0 && S.checkY != null && G.phaseT < 0.75) {
+          const u = Math.min(1, 1 - G.phaseT / 0.75);
+          // 极近景分两段移镜，死球阶段最多移半屏，留住篮下的落球。
+          const shift = Math.max(-H * .5, H - proj(0, S.checkY, 0).y);
+          dy = Math.min(dy, shift * u * u * (3 - 2 * u));
         }
       } else {
-        if (p) {
-          const head = proj(p.x, p.y, p.z + p.h), feet = proj(p.x, p.y, 0);
+        // 传球途中沿球速预留接球人的空间。客机也能仅凭球的位置和速度取景。
+        const passing = !checking && b.state === 'pass';
+        let head, feet;
+        if (p || passing) {
+          const x = p ? p.x : clampR(b.x + (b.vx || 0) * .07, -7.5, 7.5);
+          const y = p ? p.y : clampR(b.y + (b.vy || 0) * .07, 0, 14);
+          head = proj(x, y, p ? p.z + p.h : 2);
+          feet = proj(x, y, 0);
           const width = Math.min(W * .45, 12 + head.s * 1.2);
-          dx = Math.max(width - head.x, Math.min(W - width - head.x, dx));
-          dy = Math.max(22 - head.y, Math.min(H - 32 - feet.y, dy));
+          dx = clampR(dx, width - head.x, W - width - head.x);
+          dy = clampR(dy, 22 - head.y, H - 32 - feet.y);
         }
         const q = proj(b.x, b.y, b.z), pad = BALL_R * q.s + 14;
-        dx = Math.max(pad - q.x, Math.min(W - pad - q.x, dx));
-        dy = Math.max(pad - q.y, Math.min(H - pad - q.y, dy));
-      }
-      if (checking) {
-        // 换球权时球员会瞬间归位。沿用上一帧偏移，在防守人交球前平滑完成移镜。
-        const from = S.checkStart ||= { t: G.time, x: S.dx ?? dx, y: S.dy ?? dy };
-        const u = Math.max(0, Math.min(1, (G.time - from.t) / 0.45)), k = u * u * (3 - 2 * u);
-        dx = from.x + (dx - from.x) * k;
-        dy = from.y + (dy - from.y) * k;
+        dx = clampR(dx, pad - q.x, W - pad - q.x);
+        dy = clampR(dy, pad - q.y, H - pad - q.y);
+        if (checking && S.lastMark) {
+          // 机位本身也在跟随新站位。按弧顶在屏幕上的位置过渡，避免偏移和机位叠加后回弹。
+          const mark = proj(0, ARC_TOP, 0), from = S.checkStart ||= { t: G.time, ...S.lastMark };
+          const u = clampR((G.time - from.t) / .65, 0, 1), k = u * u * (3 - 2 * u);
+          dx = lerpN(from.x - mark.x, dx, k);
+          dy = lerpN(from.y - mark.y, dy, k);
+        } else if (!checking && S.dx != null) {
+          // 取景框也要平滑。两段跟随避免在持球人变更时突然反向。
+          const k = 1 - Math.exp(-9 * dt);
+          S.aimX = lerpN(S.aimX ?? S.dx, dx, k);
+          S.aimY = lerpN(S.aimY ?? S.dy, dy, k);
+          dx = lerpN(S.dx, S.aimX, k);
+          dy = lerpN(S.dy, S.aimY, k);
+          // 大焦距下只在持球人或球即将出画时直接贴边。
+          if (p) {
+            const side = .45 * head.s + 2, footY = p.z > 0 ? proj(p.x, p.y, p.z).y : feet.y;
+            dx = clampR(dx, side - head.x, W - side - head.x);
+            dy = clampR(dy, 2 - head.y, H - 2 - footY);
+          }
+          // 上沿仍要给比分条留空间。
+          const edge = BALL_R * q.s + 3;
+          dx = clampR(dx, edge - q.x, W - edge - q.x);
+          dy = clampR(dy, pad - q.y, H - edge - q.y);
+        }
       }
       S.dx = offsetX3 = dx;
       S.dy = offsetY3 = dy;
-    } else S.dx = S.dy = null;
+      S.lastMark = proj(0, ARC_TOP, 0);
+    } else S.lastMark = S.dx = S.dy = null;
   }
   // 入场保留远景推镜；交锋从同一侧拍，换人说话就切，蓝方在画面左侧、红方在右侧。
   let intro3 = null;
@@ -3668,7 +3704,9 @@
     const b = G.ball, F = G.fx;
     offsetX3 = offsetY3 = cam.ox = 0; cam.oy = CAM_OY; setYaw(0);
     if (G.mode === 't3' && !frameDemo) {
-      intro1 = null; camera3(G, dt);
+      intro1 = null;
+      // 精彩回放使用独立机位，保留遮罩两端仍在显示的实战取景。
+      if (!RP?.rc) camera3(G, replay && !RP ? 0 : dt);
       const f3 = !RP && G.intro && G.intro.foc;
       if (f3 && !f3.far) camera3Intro(G, dt, f3); else intro3 = null;
     }

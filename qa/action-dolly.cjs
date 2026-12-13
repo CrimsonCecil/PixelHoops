@@ -32,6 +32,17 @@ for(const [mode,prefix] of [['2p','l1_'],['t3','t3_'],['t5','t5_']]){
 }
 const hit={...q,kind:'Block',t:.14},steal={...q,kind:'Steal',t:.10};
 G.mode='t3';near(shot([hit,steal]).distance,4.5);
+// 抢断触点随球一起靠近左右边线。近景提前收住推进，回到场内仍能走满原行程。
+base.F=400*2.87;base.z=q.z;
+for(const side of [-1,1]){
+  const push=margin=>{
+    const x=side*((R.W/2-margin*Math.min(R.W,R.H))*(q.y-base.y)/base.F-R.BALL_R);
+    G.ball.x=x;
+    return shot([{...steal,x}]).distance;
+  };
+  near(push(.04),0);near(push(.12),1.35/2);near(push(.20),1.35);
+}
+G.ball.x=q.x;base.F=400;base.z=6;
 near(shot([{...hit,t:0}],null,.14).distance,4.5);near(shot([{...hit,t:0}],null,1.2).distance,0);
 near(shot([{...steal,releaseAt:.10,t:.16}]).distance,1.35/2);near(shot([{...steal,releaseAt:.10,t:.221}]).distance,0);
 T.set('t3_camDollyPace',1.5);near(shot([{...hit,t:.09}]).distance,2.25);T.reset('t3_camDollyPace');
