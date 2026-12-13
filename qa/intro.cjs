@@ -413,7 +413,7 @@ function runIntro(Gm, G) {
 
     const audio = audioCtx.PH.audio;
     ctx.PH.audio.voPreload = (keys) => { audio.voPreload(keys); };
-    const walkClip = manifest.shaq.lines.dunk[2];
+    const walkClip = manifest.barkley.lines.walk[0];
     ctx.PH.audio.vo = (k, ev, mode) => {
       assert.equal(ev, 'walk');
       assert.equal(mode, 'pri');
@@ -423,12 +423,10 @@ function runIntro(Gm, G) {
       playedClips.push(it?.f);
       return it;
     };
-    for (const [key, donor, ids] of [
-      ['barkley', 'shaq', ['shaq_make_1.mp3', 'shaq_dom_1.mp3']],
-      ['yao', 'sengun', ['sengun_dom_0.mp3', 'sengun_taunt_1.mp3']],
-      ['mutombo', 'gobert', ['gobert_taunt_2.mp3', 'gobert_taunt_0.mp3']]
-    ]) {
-      const pack = manifest[donor], clips = ids.map(f => Object.values(pack.lines).flat().find(it => it.f === f));
+    for (const key of ['barkley', 'yao', 'mutombo']) {
+      const pack = manifest[key], clips = pack.lines.intro, ids = clips.map(it => it.f);
+      assert.deepEqual(clips.map(it => it.t), Array.from(Gm.ARCH[key].intro));
+      assert(ids.every(f => f.startsWith(key + '_intro_')));
       const sprite = fs.readFileSync(path.join(__dirname, '../vo', pack.s));
       for (const clip of clips) {
         assert.ok(clip?.t && clip.n > 0 && (clip.o + clip.n) * 120 <= sprite.length);
@@ -440,11 +438,11 @@ function runIntro(Gm, G) {
         Gm.newGame({ mode: 'cpu', arch0, arch1 });
         Gm.introStart();
         const player = G.players.find(p => p.arch.key === key);
-        assert.ok(fetched.has('vo/' + pack.s), 'preload fetches the borrowed sprite');
+        assert.ok(fetched.has('vo/' + pack.s), 'preload fetches the player’s own sprite');
         assert.equal(G.intro.lines.find(l => l.id === player.id).t, player.arch.intro[side], 'authored subtitle before voice resolution');
         const lines = runIntro(Gm, G).lines.filter(l => l.id === player.id);
         const expected = side === 0 ? clips : [clips[1]];
-        assert.deepEqual(lines.map(l => l.t), expected.map(it => it.t), 'subtitles match the borrowed speech');
+        assert.deepEqual(lines.map(l => l.t), expected.map(it => it.t), 'subtitles match both recorded lines');
         assert.deepEqual(playedClips.filter(f => ids.includes(f)), expected.map(it => it.f));
         if (key === 'barkley') {
           assert.equal(playedClips[0], walkClip.f);
@@ -459,7 +457,7 @@ function runIntro(Gm, G) {
       assert.equal(audio.voLine(key, 'taunt', 0), null);
     }
     assert.equal(audio.voLine('shaq', 'intro', 0, new Set()), null, 'unmapped authored text does not borrow unrelated audio');
-    const used = manifest.gobert.lines.taunt[0], alternate = manifest.gobert.lines.block[2];
+    const used = manifest.gobert.lines.taunt[0], alternate = manifest.mutombo.lines.intro[1];
     ctx.PH.audio.vo = (k) => {
       if (k !== 'gobert') return null;
       playedClips.push(used.f);
@@ -469,11 +467,11 @@ function runIntro(Gm, G) {
     Gm.newGame({ mode: 'cpu', arch0: 'mutombo', arch1: 'gobert' });
     Gm.introStart();
     const clash = runIntro(Gm, G).lines;
-    assert.ok(playedClips.includes(used.f), 'Gobert uses the shared clip during his entrance');
-    assert.equal(new Set(playedClips).size, playedClips.length, 'borrowed dialogue does not repeat the donor’s lines');
+    assert.ok(playedClips.includes(used.f), 'Gobert uses his own clip during his entrance');
+    assert.equal(new Set(playedClips).size, playedClips.length, 'opponents have distinct recordings');
     assert.equal(playedClips.at(-1), alternate.f);
     assert.equal(clash.at(-1).t, alternate.t, 'alternate clip also gets its matching subtitle');
-    console.log('PASS: Barkley, Yao and Mutombo preload and play their mapped intro clips with matching subtitles.');
+    console.log('PASS: Barkley, Yao and Mutombo preload and play their own intro clips with matching subtitles.');
   };
   audioCtx.PH.audio.voWhenReady(() => checkDedupe().catch(e => { console.error(e); process.exitCode = 1; }));
 }

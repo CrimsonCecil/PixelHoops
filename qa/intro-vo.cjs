@@ -439,6 +439,8 @@ async function guestCompletion() {
   await scenario('manifest-never-resolves', { hangManifest: true, fallback: true });
   await scenario('sprite-never-resolves', { hangSprite: true, fallback: true });
   await scenario('all-retries-exhausted', { failSprite: Infinity, failManifest: Infinity, fallback: true });
+  await scenario('Jordan and Yao with independent entrances', { keys: ['jordan', 'yao'] });
+  await scenario('3V3 base voices', { mode: 't3', keys: ['jordan','kareem','wade','hakeem','bird','magicjohnson'] });
   await scenario('muted-voice-volume', { muted: true });
   await scenario('voices-off-manifest-18s', { voicesOff: true, manifestDelay: 18000 });
   await scenario('voices-off-manifest-never-resolves', { voicesOff: true, hangManifest: true });
