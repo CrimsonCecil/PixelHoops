@@ -860,8 +860,7 @@
     for (const event of audio) {
       if (!Array.isArray(event)) continue;
       const [type, name, voice, mode] = event;
-      if (type === 'play' && name === 'dunk') PH.audio.play(name, event[2]);
-      else if (type === 'play') PH.audio.play(name);
+      if (type === 'play') PH.audio.play(name);
       else if (type === 'intercept') PH.audio.play(GM.t5.interceptionStyle(name, localTeam).sfx);
       else if (type === 'rebound') { if (name === localTeam) PH.audio.play('rebound'); }
       else if (type === 'poss') { if (localTeam != null && name !== localTeam) PH.audio.play('possLost'); }
@@ -3432,7 +3431,7 @@
         const p = G.players[localSlot], side = !matchConfig ? 0 : G.mode === 't3' ? p ? p.tm : G.winner : localSlot;
         sc = G.phaseT < 1.4 ? null : (!matchConfig && G.mode === '2p' || G.winner === side ? 'win' : 'lose');
       }
-      else { sc = G.mode === 'train' ? 'train' : G.mode === 't3' ? 'p3' : 'p1'; if (G.mode !== 'train') { const d = Math.abs(G.score[0] - G.score[1]); hot = G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24) || (Math.max(G.score[0], G.score[1]) >= G.target - 2 && d <= 3) ? 1 : 0; } }
+      else { sc = 'p1'; if (G.mode !== 'train') { const d = Math.abs(G.score[0] - G.score[1]); hot = G.sd || G.mp >= 0 || (G.glen > 0 && G.gclock <= 24) || (Math.max(G.score[0], G.score[1]) >= G.target - 2 && d <= 3) ? 1 : 0; } }
     } else if (screen === 'play5') {
       const T = PH.T5.T;
       if (T.phase === 'over') sc = T.phaseT < 1.4 ? null : (T.hum < 0 || T.winner === T.hum ? 'win' : 'lose');
@@ -3794,7 +3793,7 @@
       if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
       watchdog();
     }, opts);
-    video.src = 'assets/opening.mp4?v=rivals48-impact5';
+    video.src = 'assets/opening.mp4?v=rivals48-classic1';
     play();
   }
 

@@ -1,4 +1,4 @@
-// 开场和比赛台词分别降低音效，结束后恢复。语音关闭时不改变背景。
+// 开场台词压低进场欢呼：走场语音 / 对话 voSay 开播时音效总线压到 VO_DUCK，播完恢复；比赛中的普通语音不压
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -69,12 +69,7 @@ const tick = () => new Promise((ok) => setTimeout(ok, 5));
   A.vo(key, 'dunk', 'pri', (d) => { dur = d; });
   for (let i = 0; i < 20 && !dur; i++) await tick();
   assert.ok(dur > 0, 'in-game line started');
-  assert.deepEqual(ramps().slice(-2), [0.32, 1], '比赛台词避让并恢复音效');
-  const music = gains.find(g => g.gain.ev.some(e => e[1] === 0.45));
-  assert(music && music !== duck, '音乐独立避让');
-  A.setMix('vo', 0);
-  assert.equal(ramps().at(-1), 1);
-  assert.equal(music.gain.ev.at(-1)[1], 1);
+  assert.ok(ramps().every(v => v === 1), 'in-game voice lines do not duck sfx');
   assert.equal(A.masterLevel(), 0.5);
-  console.log('PASS: 开场和实战台词避让、静音恢复、总音量独立');
+  console.log('PASS: intro walk-in and dialogue voice duck the entrance crowd sfx (-20dB) for the line, restore after; no duck with voice volume 0; in-game lines untouched.');
 })().catch((e) => { console.error(e); process.exit(1); });
