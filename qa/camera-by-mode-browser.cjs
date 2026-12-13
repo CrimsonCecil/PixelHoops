@@ -10,7 +10,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const ctxOpts = {viewport:{width:1366,height:768},reducedMotion:'reduce',serviceWorkers:'block'};
     browser = await chromium.launch({headless:true,...(process.env.CHROME_PATH ? {executablePath:process.env.CHROME_PATH} : {})});
     const ctx = await browser.newContext(ctxOpts);
-    await ctx.addInitScript(()=>{localStorage.setItem('ph_autofs','off');});
+    await ctx.addInitScript(()=>{
+      localStorage.setItem('ph_autofs','off');
+      Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});
+    });
     await ctx.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     const api=async (route, method='GET', body) => {
       const r=await ctx.request.fetch(origin+'/api/'+route,{method,data:body}); assert(r.ok(),route+': '+r.status()); return r.json();
@@ -28,7 +31,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const set=async(k,v)=>key(k).fill(String(v));
     const val=k=>page.evaluate(k=>PH.TUNE.get(k),k);
     const save=async()=>{await btn('cam-save').click();await page.waitForFunction(()=>!PH.CS.S.busy && document.querySelector('#cam-save').classList.contains('saved'));};
-    await visit('');await menu();
+    await visit('');
+    if (await page.locator('#form-dialog').isVisible()) await page.locator('#form-done').click();
+    await menu();
     const optics=prefix=>page.evaluate(p=>['Angle','Anchor','Distance','Height','Lens'].map(k=>+PH.TUNE.get(p+'_rp'+k).toFixed(8)),prefix);
     await mode('1v1');await set('camZoom',2.1);await shot('menu-after');await tab('rp');
     assert.deepEqual(await optics('l1'),[28,0,11.2,7.5,1.6]);
@@ -139,6 +144,40 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(fresh.data.t3_rpCamMid,await page.evaluate(()=>PH.TUNE.def('t3_rpCamMid')));
     assert.equal(fresh.data.t3_cvLens,undefined);assert.equal(await val('t3_cvLens'),1.9);
     await mode('t3');assert(!await btn('cam-save').isDisabled());
+    // 从首页实测同一名球员持球横移，检查保存、刷新和开场后的实际投影。
+    await page.addInitScript(()=>{
+      let seed=24240;
+      Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296);
+    });
+    const views=[];
+    for (const follow of [0,0.7,1]) {
+      await visit('');await menu();await mode('1v1');await tab('play');
+      await set('camFollow',follow);await save();
+      await visit('');
+      await page.locator('#front-solo').click();await btn('solo-1v1').click();
+      await page.evaluate(()=>{advanceTime(16.67);PH.game.seed(1280);});
+      await btn('btn-start').click();
+      await page.evaluate(()=>{
+        if(PH.game.G.intro) PH.game.introEnd();
+        advanceTime(1300);
+      });
+      await page.keyboard.down('d');
+      const view=await page.evaluate(()=>{
+        for(let i=0;i<45;i++) advanceTime(1000/60);
+        const g=PH.game.G,r=PH.render;
+        return {key:g.players[0].arch.key,holder:g.ball.holder,x:g.players[0].x,follow:r.CAMV.follow,
+          camera:r.cam.x,hoop:r.proj(0,r.HOOP.y,r.HOOP.z).x};
+      });
+      await page.keyboard.up('d');
+      assert.equal(view.follow,follow);assert.equal(view.holder,0);
+      assert(view.x>2);await shot('follow-'+follow);views.push(view);
+    }
+    const [fixed,normal,full]=views;
+    for(const v of views){assert.equal(v.key,fixed.key);assert(Math.abs(v.x-fixed.x)<0.01);}
+    assert(Math.abs(fixed.camera)<0.01 && full.camera>1);
+    assert(Math.abs(normal.camera/full.camera-0.7)<0.01);
+    assert(fixed.hoop>normal.hoop && normal.hoop>full.hoop);
+    console.log('横向跟随 [设置, 持球人, 镜头, 篮筐投影]',views.map(v=>[v.follow,v.x,v.camera,v.hoop]));
     assert.deepEqual(errors,[]);console.log('PASS: 按模式编辑、分区云保存、旧回放继承、重置、另存、刷新加载和三种实际比赛投影。');
   }finally{await browser?.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

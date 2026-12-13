@@ -46,6 +46,8 @@ async function scenario(name, options = {}) {
     navigator: { getGamepads: () => [{ index: 0, connected: true, buttons: Array.from({ length: 16 }, () => ({ pressed: false })), axes: [options.held ? 0.8 : 0, 0, 0, 0] }],
       ...(options.controllerOnly ? { userActivation: { get hasBeenActive() { return now >= options.unlockAt; } } } : {}) },
     fetch: (url, init) => new Promise(resolve => {
+      // 这里仅模拟语音切片，场景配乐和球声包走游戏自带的离线回退。
+      if (url.startsWith('assets/sound/')) { resolve({ ok: false }); return; }
       const isManifest = url.includes('manifest');
       const slice = options.rangeDelay != null && /^bytes=(\d+)-(\d+)$/.exec(init?.headers?.Range || '');
       fetches[url] = (fetches[url] || 0) + 1;

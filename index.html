@@ -28,10 +28,10 @@ if (window.__API_BASE__ === location.origin) {
 </head>
 <body>
 <dialog id="opening" aria-label="像素斗牛片头 · 从天台到主场">
-  <video playsinline preload="none" disablepictureinpicture aria-label="天台反篮、夜场封盖与双手扣篮、三对三空切与决胜三分、五对五跳球"></video>
+  <video playsinline preload="none" disablepictureinpicture aria-label="天台上篮和单挑、夜场攻防、三对三决胜三分与五对五跳球"></video>
   <span id="opening-buffer" role="status" hidden></span>
   <div>
-    <button type="button" id="opening-sound">开启声音</button>
+    <button type="button" id="opening-sound">静音</button>
     <button type="button" id="opening-skip" autofocus>跳过片头 ▸▸</button>
   </div>
 </dialog>
@@ -431,7 +431,8 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +
     (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '') +
-    (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '');
+    (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
+    (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
 </script>

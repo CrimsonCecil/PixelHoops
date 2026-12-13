@@ -860,7 +860,8 @@
     for (const event of audio) {
       if (!Array.isArray(event)) continue;
       const [type, name, voice, mode] = event;
-      if (type === 'play') PH.audio.play(name);
+      if (type === 'play' && name === 'dunk') PH.audio.play(name, event[2]);
+      else if (type === 'play') PH.audio.play(name);
       else if (type === 'intercept') PH.audio.play(GM.t5.interceptionStyle(name, localTeam).sfx);
       else if (type === 'rebound') { if (name === localTeam) PH.audio.play('rebound'); }
       else if (type === 'poss') { if (localTeam != null && name !== localTeam) PH.audio.play('possLost'); }
@@ -1574,6 +1575,11 @@
   for (const b of document.querySelectorAll('#pause [data-back]')) b.addEventListener('click', () => setView('main'));
   $('btn-sfx').addEventListener('click', () => { PH.audio.setSfx(!PH.audio.sfxOn); setLabels(); });
   let qvLast = 50;
+  // 低音量下静音并重新打开后，取消静音仍回到原来的档位。
+  try {
+    const saved = +localStorage.getItem('ph_volume_before_mute');
+    if (saved > 0 && saved <= 100) qvLast = saved;
+  } catch (_) {}
   // 声音面板：总音量 / 音乐 / 音效 / 语音，50 为默认
   let mixSync = () => {};
   { const MX = [['master', '总音量'], ['music', '音乐'], ['sfx', '音效'], ['vo', '语音']];
@@ -3723,22 +3729,53 @@
       // 普通首访遇到弱网要尽快进菜单。主动点播允许缓冲，只在停滞时退出。
       timer = setTimeout(finish, requested ? 30000 : 5000);
     }
+    const level = PH.audio.masterLevel();
+    // 总音量为零时，只有用户明确要求才能单独试听本次片头。
+    video.volume = level || 0.5;
     function mute(value) {
       video.muted = value;
-      sound.textContent = value ? '开启声音' : '静音';
+      sound.textContent = value ? (level ? '开启声音' : '仅本次片头开声') : '静音';
     }
-    // 触屏浏览器通常禁止有声自动播放。首播静音，用户可以随时开启片头声音。
-    mute(true);
-    video.poster = 'assets/opening-cover.png?v=rivals60';
+    function play() {
+      watchdog();
+      waitForVideo();
+      const muted = video.muted;
+      video.play().catch(error => {
+        if (!opening.open || muted !== video.muted) return;
+        if (error.name !== 'NotAllowedError') return finish();
+        // 浏览器拦截有声自动播放时只临时静音，不写入用户偏好。
+        if (!muted) {
+          mute(true);
+          return play();
+        }
+        // 连静音播放也需要手势时，保留开声和跳过按钮。
+        clearTimeout(timer);
+        hideBuffer();
+        buffer.textContent = '点击「' + sound.textContent + '」播放片头';
+        buffer.hidden = false;
+      });
+    }
+    function toggleSound() {
+      mute(!video.muted);
+      try {
+        if (video.muted) localStorage.setItem('ph_opening_muted', '1');
+        else if (level) localStorage.removeItem('ph_opening_muted');
+      } catch (_) { /* 存储不可用时仅本次生效 */ }
+      if (video.paused) play();
+    }
+    let savedMute = false;
+    try { savedMute = localStorage.getItem('ph_opening_muted') === '1'; } catch (_) {}
+    mute(savedMute || level === 0);
+    video.poster = 'assets/opening-cover.png?v=rivals48-impact5';
     opening.showModal();
     opening.addEventListener('cancel', finish, opts);
     $('opening-skip').addEventListener('click', finish, opts);
-    sound.addEventListener('click', () => mute(!video.muted), opts);
+    sound.addEventListener('click', toggleSound, opts);
     window.addEventListener('keydown', e => {
       e.stopImmediatePropagation();
       if (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter' || e.code === 'NumpadEnter') {
         e.preventDefault();
-        if (e.code !== 'Escape' && e.target === sound) mute(!video.muted);
+        if (e.code !== 'Escape' && e.target === sound) { if (!e.repeat) toggleSound(); }
         else finish();
       }
     }, { ...opts, capture: true });
@@ -3757,10 +3794,8 @@
       if (video.duration > 0) opening.style.setProperty('--played', video.currentTime / video.duration);
       watchdog();
     }, opts);
-    watchdog();
-    waitForVideo();
-    video.src = 'assets/opening.mp4?v=rivals60';
-    video.play().catch(finish);
+    video.src = 'assets/opening.mp4?v=rivals48-impact5';
+    play();
   }
 
   function boot() {

@@ -12,7 +12,20 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
   try {
     browser = await chromium.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
     const ctx = await browser.newContext({ viewport: { width: 960, height: 540 }, hasTouch: true });
-    await ctx.addInitScript(() => { localStorage.setItem('ph_autofs', 'off'); });
+    await ctx.addInitScript(() => {
+      localStorage.setItem('ph_autofs', 'off');
+      // 隔离本机正在使用的手柄，后面的用例单独注入跳过按键。
+      Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [] });
+      const play = HTMLMediaElement.prototype.play;
+      window.starts = [];
+      HTMLMediaElement.prototype.play = function () {
+        if (this.closest('#opening')) {
+          starts.push(this.muted);
+          if (location.search.includes('blockBoth') && starts.length <= 2) return Promise.reject(new DOMException('', 'NotAllowedError'));
+        }
+        return play.call(this);
+      };
+    });
     await ctx.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
     const page = await ctx.newPage(), opening = page.locator('#opening'), video = opening.locator('video');
     page.on('pageerror', e => errors.push(e.message));
@@ -23,30 +36,62 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await page.goto(origin + '/' + q + (q ? '&' : '?') + 'form=0');
       await page.waitForFunction(() => !!window.advanceTime && document.querySelector('#front-solo'));
     };
-    const waitPlay = async () => {
+    const sound = page.locator('#opening-sound');
+    const waitPlay = async (savedMute = false, volume = 0.5) => {
       await opening.waitFor();
       await page.waitForFunction(() => document.querySelector('#opening video').currentTime > 0.12);
       const [width, height, duration, muted] = await video.evaluate(v => [v.videoWidth, v.videoHeight, v.duration, v.muted]);
       assert.equal(width, 960);
       assert.equal(height, 540);
-      assert(Math.abs(duration - 60) < 0.1 && muted);
+      assert(Math.abs(duration - 48) < 0.1);
+      assert.equal(await sound.textContent(), muted ? '开启声音' : '静音');
+      assert.deepEqual(await page.evaluate(() => starts), savedMute ? [true] : muted ? [false, true] : [false]);
+      assert(Math.abs(await video.evaluate(v => v.volume) - volume) < 1e-6);
+      assert.equal(await page.evaluate(() => localStorage.getItem('ph_opening_muted')), savedMute ? '1' : null);
+      if (savedMute) assert(muted);
     };
     const done = async () => {
       await opening.waitFor({ state: 'hidden' });
       assert(await video.evaluate(v => v.paused && !v.hasAttribute('src') && !v.hasAttribute('poster')));
     };
     await visit(); await waitPlay();
-    await page.locator('#opening-sound').tap();
+    if (await video.evaluate(v => v.muted)) await sound.tap();
     assert(await video.evaluate(v => !v.muted && !v.paused));
+    await sound.tap();
+    assert(await video.evaluate(v => v.muted && !v.paused));
+    assert.equal(await page.evaluate(() => PH.audio.MIX.master), 0.8);
     await page.keyboard.press('Escape'); await done();
     const count = files;
     assert(count > 0);
     await visit(); await done();
     assert.equal(files, count, '同一标签页不重复加载');
+    await page.locator('#btn-qvol').click();
+    await page.locator('#qv-range').fill('20');
+    await visit('?opening=1'); await waitPlay(true, 0.2);
+    await sound.focus(); await page.keyboard.press('Enter');
+    assert(await video.evaluate(v => !v.muted && !v.paused));
+    await page.locator('#opening-skip').tap(); await done();
+    assert.equal(await page.locator('#qv-range').inputValue(), '20');
+    await page.locator('#btn-qvol').click();
+    await page.locator('#qv-mute').click();
+    await visit('?opening=1'); await page.waitForFunction(() => document.querySelector('#opening video').currentTime > 0.12);
+    assert.deepEqual(await page.evaluate(() => starts), [true]);
+    assert.equal(await sound.textContent(), '仅本次片头开声');
+    await sound.tap(); assert(await video.evaluate(v => !v.muted && !v.paused));
+    await page.locator('#opening-skip').tap(); await done();
+    assert.equal(await page.locator('#qv-range').inputValue(), '0');
+    await page.locator('#btn-qvol').click(); await page.locator('#qv-mute').click();
+    assert.equal(await page.locator('#qv-range').inputValue(), '20');
+    await page.locator('#qv-range').fill('50');
+    await visit('?opening=1&blockBoth'); await page.locator('#opening-buffer').waitFor();
+    assert.deepEqual(await page.evaluate(() => starts), [false, true]);
+    await sound.tap(); await page.waitForFunction(() => document.querySelector('#opening video').currentTime > 0.12);
+    assert(await video.evaluate(v => !v.muted && !v.paused));
+    await page.locator('#opening-skip').tap(); await done();
     await page.locator('#front-solo').click();
     await visit('?opening=1'); await waitPlay();
     // 跨过章节切换点，逐段确认转场后仍能解码、推进并更新进度。
-    for (const t of [6.4, 8.4, 18.9, 21.4, 28, 31, 34, 36, 43, 48, 55, 56.6, 58.6]) {
+    for (const t of [2.9, 4.5, 6, 9.4, 10.6, 11.5, 12.9, 15.5, 21, 25, 28, 32.5, 36.2, 40, 43, 44.8, 46.2]) {
       await video.evaluate((v, t) => { v.currentTime = t; }, t);
       await page.waitForFunction(t => {
         const dialog = document.querySelector('#opening'), v = dialog.querySelector('video');
@@ -91,6 +136,6 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await visit(); await opening.waitFor(); await done();
     await page.locator('#front-solo').click();
     assert.deepEqual(errors, []);
-    console.log('PASS 60 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
+    console.log('PASS 48 秒片头分段解码、声音、键盘、触屏、手柄、自然片尾、重播、直达、减少动态、断网和卡住后返回首页');
   } finally { await browser?.close(); await server.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
