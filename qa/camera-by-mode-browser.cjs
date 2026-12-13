@@ -276,6 +276,49 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert(q.peak<10 && q.move<4,'开球及换边不得单帧跳变 '+JSON.stringify(q));
       }
     }
+    // 短平滑时间下，侧翼接球、得分回放和归位都不能把取景偏移一帧清零。
+    await startFromHome('t3',false);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    await page.evaluate(()=>{
+      PH.render.setCamTuned({lens:2.87,height:8.9,dist:18,pitch:20.5,side:.55,me:.45,depth:.75,lag:.2},'t3');
+      for(let i=0;i<78;i++) advanceTime(1000/60);
+      PH.game.seed(17);
+    });
+    await page.keyboard.down('k');
+    const flow=await page.evaluate(()=>{
+      const g=PH.game.G,r=PH.render,from=g.ball.holder,mark=()=>r.proj(0,6,0);
+      const diff=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+      let prev=mark(),passPeak=0,margin=Infinity;
+      for(let i=0;i<64;i++){
+        advanceTime(1000/60);
+        const b=g.ball,q=r.proj(b.x,b.y,b.z),p=mark();
+        margin=Math.min(margin,Math.min(q.x,r.W-q.x,q.y,r.H-q.y)-q.s*r.BALL_R);
+        passPeak=Math.max(passPeak,diff(p,prev));prev=p;
+      }
+      const to=g.ball.holder;
+      if(to<0 || to===from) return {from,to};
+      // 用真实传球的录像触发精彩回放。只比较直播画面，跳过被遮罩覆盖的回放机位。
+      g.vopt.replay=PH.T3.T.replay=true;
+      g.hlQ={t:g.time-.3,pid:to,k:'lay'};
+      PH.game.t5.scoreBy(to,2,'lay');
+      g.players[to].hasBall=false;
+      Object.assign(g.ball,{state:'loose',holder:-1,x:0,y:r.HOOP.y,z:2.8,vx:0,vy:0,vz:-2});
+      let enter,back,played=false,checkPeak=0;
+      for(let i=0;i<1000;i++){
+        advanceTime(1000/60);
+        if(g.replay?.view){played=true;continue;}
+        const p=mark(),move=diff(p,prev);
+        if(g.replay && !played) enter ??= move;
+        if(played) back ??= move;
+        if(g.phase==='check') checkPeak=Math.max(checkPeak,move);
+        prev=p;
+        if(g.phase==='live') return {from,to,passPeak,margin,enter,back,checkPeak};
+      }
+    });
+    await page.keyboard.up('k');
+    console.log('3V3 传球、回放和换边',flow);
+    assert(flow && flow.to>=0 && flow.to!==flow.from && flow.margin>0 && flow.passPeak<16,'侧翼接球连续且球在画内');
+    assert(flow.enter<2 && flow.back<2 && flow.checkPeak<10,'精彩回放前后保留实战机位，换边不急拉');
     assert.deepEqual(errors,[]);console.log('PASS: 按模式编辑、分区云保存、旧回放继承、重置、另存、刷新加载和三种实际比赛投影。');
   }finally{await browser?.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

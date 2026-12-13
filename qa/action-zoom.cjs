@@ -9,7 +9,9 @@ function ordinary(enabled) {
   T.set('t3_camImpactOn',+enabled);
   const {p,tick,tm}=stage(PH,'ordinary',7), start=G.score[tm], trace=[];
   let contact=-1;
-  for(let i=0;i<105;i++) {
+  // 触筐前的动作时长可变。触筐后按推镜本身的最长生命周期验收。
+  const life=Math.ceil(PH.CAM_IMPACT.maxTime*60);
+  for(let i=0;i<(contact<0 ? 105 : contact+life+1);i++) {
     tick(i);
     const b=G.ball, hit=G.fx.actionZoom?.find(q=>q.kind==='Dunk');
     if(hit && contact<0) { contact=i; assert(G.score[tm]>start && G.stats[p.id].dunk===1,'触筐入账帧才给推镜'); }
