@@ -5,6 +5,10 @@
   let menu, orient, sizes, active = null, ctx = null, original = null;
   let dirty = true, ratio = 1, first = true, nextFrame = 0, panX = 0, panY = 0;
   let home = '', away = '', dressed = null, zoom = 0.88;
+  const courts = ['sunset', 'rooftop', 'bay', 'park'];
+  const lenses = [['近景', 3.55, 8.9, 1.39], ['1V1 视角', 5.8, 8.8, 1.32], ['远景', 5.8, 9.4, 1.01]];
+  let hero = null, location = 0, lens = 0, frozen = motion.matches;
+  const atHome = () => !!hero && active === hero;
   let preview = null, lineup = '';
   let left = 0, right = 0, top = 0, bottom = 0;
   const playerKeys = (list) => (list || '').split(',').map(k => k.trim()).filter(k => Object.hasOwn(GM.ARCH, k));
@@ -76,7 +80,26 @@
     changes.observe(menu, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['data-view', 'data-format', 'data-ma', 'data-cs-home', 'data-cs-away', 'data-cs-court', 'data-cs-format'] });
     sizes = new ResizeObserver(entries => { for (const e of entries) if (e.target === active) measure(e.contentRect.width, e.contentRect.height); });
-    motion.addEventListener('change', () => { first = true; });
+    hero = menu.querySelector('#home-live');
+    const power = menu.querySelector('#home-motion');
+    const playback = paused => {
+      frozen = paused; first = true;
+      power.textContent = paused ? '播放背景' : '暂停背景';
+      power.setAttribute('aria-pressed', String(paused));
+    };
+    power.onclick = () => playback(!frozen);
+    playback(motion.matches);
+    motion.addEventListener('change', () => playback(motion.matches));
+    menu.querySelector('#home-place').onclick = e => {
+      location = (location + 1) % courts.length;
+      hero.dataset.csCourt = courts[location];
+      e.currentTarget.textContent = PH.COURTS.byId(courts[location]).name;
+      first = dirty = true;
+    };
+    menu.querySelector('#home-lens').onclick = e => {
+      lens = (lens + 1) % lenses.length;
+      e.currentTarget.textContent = lenses[lens][0]; first = true;
+    };
   }
   function bind(cv) {
     if (active === cv) return;
@@ -101,7 +124,7 @@
     if (dirty) {
       dirty = false;
       const view = menu.dataset.view;
-      const cv = ['solo', 'circuit'].includes(view) ?
+      const cv = view === 'home' ? hero : ['solo', 'circuit'].includes(view) ?
         [...menu.querySelectorAll('[data-cs-live]')].find(el => el.getClientRects().length && el.clientWidth && el.clientHeight) : null;
       if (cv) {
         if (!original) original = { court: R.scene, home: G.players[0].arch.key, away: G.players[1].arch.key };
@@ -118,16 +141,43 @@
         if (original) { R.setScene(original.court); setPair(original.home, original.away); original = null; }
       }
     }
-    if (active && !preview) setPair(home, away, true); // 本地开打的演示自动重抽时仍保留同一对人。
+    if (active && !preview) setPair(home, away, !atHome()); // 本地开打的演示自动重抽时仍保留同一对人。
     return !!active;
   }
   function scene(dt) {
+    if (atHome()) {
+      // 隐藏表演赛的名字、光圈和横幅，保留真实动作和球的轨迹。
+      return { ...G, players: G.players.map(p => ({ ...p, dummy: true, ring: false })),
+        fx: { ...G.fx, led: null, shake: 0, actionZoom: [] }, camK: 0, camShift: 0 };
+    }
     if (!preview) return G;
     warmup(preview, motion.matches ? 0 : Math.min(dt, .065));
     return preview;
   }
+  function frameHome(S, sw, sh) {
+    const [, height, dist, scale] = lenses[lens], c = R.cam;
+    R.homeCamera(height, dist, scale);
+    const b = S.ball, rim = R.proj(0, 12.8, 3.95);
+    let lo = Math.min(rim.y, R.proj(b.x, b.y, b.z + .18).y), hi = rim.y;
+    let x0 = rim.x, x1 = rim.x;
+    for (const p of S.players) {
+      const foot = R.proj(p.x, p.y - .2, 0);
+      lo = Math.min(lo, R.proj(p.x, p.y, p.z + p.h + .22).y);
+      hi = Math.max(hi, foot.y);
+      x0 = Math.min(x0, foot.x - .6 * foot.s); x1 = Math.max(x1, foot.x + .6 * foot.s);
+    }
+    const fit = Math.min(1, (sh - 40) / Math.max(1, hi - lo), sw * .78 / Math.max(1, x1 - x0));
+    const cy = R.H / 2 + c.oy, cx = R.W / 2;
+    const y = (R.H - sh) / 2, x = (R.W - sw) / 2;
+    c.F *= fit;
+    c.oy += clamp(4, y + 11 - (cy + (lo - cy) * fit), y + sh - 29 - (cy + (hi - cy) * fit));
+    c.ox = clamp(lens ? 0 : sw * .048, x + sw * .17 - (cx + (x0 - cx) * fit),
+      x + sw * .96 - (cx + (x1 - cx) * fit));
+    left = right = cx; top = bottom = R.H / 2;
+  }
   function frameCamera(dt, S) {
     const W = R.W, H = R.H, sw = Math.min(W, H * ratio), sh = Math.min(H, W / ratio);
+    if (atHome()) { frameHome(S, sw, sh); return; }
     const six = S === preview;
     const footPad = six ? 13 : 27, heightPad = six ? 24 : 38;
     if (six) R.warmupCamera(S.ball.x * .16);
@@ -156,7 +206,7 @@
   function paint(source, dt) {
     if (!ctx || !active || document.hidden) return;
     nextFrame -= dt;
-    if (!first && (motion.matches || nextFrame > 0)) return;
+    if (!first && ((atHome() ? frozen : motion.matches) || nextFrame > 0)) return;
     nextFrame = 1 / 30;
     const W = source.width, H = source.height;
     const sw = Math.max(1, Math.min(W, Math.round(H * ratio))), sh = Math.max(1, Math.min(H, Math.round(W / ratio)));
@@ -171,5 +221,5 @@
     ctx.drawImage(source, Math.round(panX), Math.round(panY), sw, sh, 0, 0, sw, sh);
     first = false;
   }
-  PH.courtside = { attach, prepare, scene, frameCamera, paint, get active() { return !!active; }, get previewing() { return !!preview; } };
+  PH.courtside = { attach, prepare, scene, frameCamera, paint, get active() { return !!active; }, get previewing() { return !!preview || (atHome() && frozen); } };
 })();

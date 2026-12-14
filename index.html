@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-arcade-sunset-dec15-v1-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -16,6 +16,7 @@ document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ +
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '">');
 </script>
 <script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
 <script>
@@ -27,8 +28,15 @@ if (window.__API_BASE__ === location.origin) {
 </script>
 </head>
 <body>
+<dialog id="rating-guide" aria-labelledby="rating-title">
+  <header><h2 id="rating-title">评分色阶</h2><form method="dialog"><button aria-label="关闭评分色阶" autofocus>×</button></form></header>
+  <p>总评决定球星卡和头像边框的颜色，每项能力按自己的分数着色。</p>
+  <div class="rating-bands"></div>
+  <p>比赛中数字按当前能力换色，箭头表示升降。徽章和投篮热区有各自的等级。</p>
+</dialog>
 <dialog id="opening" aria-label="像素斗牛片头 · 从天台到主场">
   <video playsinline preload="none" disablepictureinpicture aria-label="天台上篮和单挑、夜场攻防、三对三决胜三分与五对五跳球"></video>
+  <button id="press-start" type="button" hidden><span>PRESS START</span><small>按任意键或轻触屏幕</small></button>
   <span id="opening-buffer" role="status" hidden></span>
   <div>
     <button type="button" id="opening-sound">静音</button>
@@ -426,7 +434,7 @@ if (window.__API_BASE__ === location.origin) {
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
- 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'main'].forEach(function (name) {
+ 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +

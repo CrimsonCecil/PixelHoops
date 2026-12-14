@@ -3935,6 +3935,12 @@
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();
   PH.render.warmupCamera = warmupCamera;
+  // 只修正本帧的演示镜头，不写入比赛 CAMV 或用户的镜头配置。
+  PH.render.homeCamera = (height, dist, zoom) => {
+    cam.y += CAMV.dist - dist;
+    cam.F = 400 * zoom; cam.z = height;
+    setPitch(dist + 2.4, 1 - height);
+  };
   PH.render.actionCamera = actionCamera;
   PH.render.playerPreview = function (target, arch, side) {
     const key = arch.key + ':' + side + ':' + (PH.boundInk?.slot(arch.key)||'');

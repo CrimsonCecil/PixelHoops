@@ -44,10 +44,10 @@
   function tile(k) {
     const a = players() ? GM.ARCH[k] : teamInfo(k);
     const sub = players() ? ((GM.NBA[a.team]?.name || '') + ' · ' + a.pos) : a.city + ' · ' + k;
-    return '<button type="button" class="ma-tile" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
+    return '<button type="button" class="ma-tile ' + PH.vcl(players() ? a.ovr : a.overall) + '" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
       (players() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : '<img src="assets/teams/' + k + '.svg" alt="">') +
       '<span class="ma-tile-name"><b>' + a.name + '</b><small>' + sub + '</small></span>' +
-      '<span class="ma-value"><strong>' + (players() ? metric(a, sort) : a.overall) + '</strong><small>' + (players() ? sortNames[sort] : '总评') + '</small></span>' +
+      '<span class="ma-value ' + PH.vcl(players() ? metric(a, sort) : a.overall) + '"><strong>' + (players() ? metric(a, sort) : a.overall) + '</strong><small>' + (players() ? sortNames[sort] : '总评') + '</small></span>' +
       '<span class="ma-mark"></span></button>';
   }
   function mark() {
@@ -134,7 +134,7 @@
     if (kind !== type) {
       kind = type; side = trio() ? (ctx.teamSide() === null ? ctx.humanSlot() : ctx.teamSide() * 3) : 0;
       if (players()) ctx.setTarget(kind, side);
-      playerQ = teamQ = ''; pool = 'LEG'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
+      playerQ = teamQ = ''; pool = duel() ? 'all' : 'LEG'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
       put('ma-title', players() ? '球员名单' : '球队名单'); put('ma-kicker', players() ? 'PLAYER SELECT' : 'TEAM SELECT');
       const label = players() ? '搜球员、球队或简称' : '搜球队、城市、简称或首发球员';
       $('ma-search').placeholder = label; $('ma-search').setAttribute('aria-label', label);
@@ -171,6 +171,7 @@
       if (b.hasAttribute('data-ma-pick')) {
         const i = players() ? ctx.getTarget(kind) : side, k = b.dataset.maPick;
         if (!players() && k === sides()[1 - i]) return;
+        if (duel() && sides()[i] === k) { ctx.detail(kind, i, b); return; }
         side = i; ctx.choose(kind, i, k); return;
       }
       if (b.id === 'ma-random') { if (duel() && side === 1) ctx.choose(kind, 1, 'random'); return; }
