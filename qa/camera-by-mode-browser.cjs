@@ -35,7 +35,13 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     if (await page.locator('#form-dialog').isVisible()) await page.locator('#form-done').click();
     await menu();
     const optics=prefix=>page.evaluate(p=>['Angle','Anchor','Distance','Height','Lens'].map(k=>+PH.TUNE.get(p+'_rp'+k).toFixed(8)),prefix);
-    await mode('1v1');await set('camZoom',2.1);await shot('menu-after');await tab('rp');
+    await mode('1v1');
+    const target=id=>btn('cam-target-'+id);
+    assert.equal(await target('self').getAttribute('aria-pressed'),'true','旧存档默认跟自己');
+    await target('ball').click();assert.equal(await val('camTrackBall'),1);
+    await btn('cam-reset').click();assert.equal(await val('camTrackBall'),0);
+    await target('ball').click();
+    await set('camZoom',2.1);await shot('menu-after');await tab('rp');
     assert.deepEqual(await optics('l1'),[28,0,11.2,7.5,1.6]);
     await set('l1_rpHeight',4);await set('l1_rpAngle',166);await set('l1_rpLens',1.75);await set('l1_rpCamMid',0.6);
     await mode('t3');assert.equal(await val('t3_rpCamZ'),5,'旧档保留原来的3V3回放高度');
@@ -43,7 +49,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await key('t3_rpView').count(),0);
     await set('t3_rpAngle',38);await set('t3_rpDistance',16);
     await key('t3_camReplayOn').click();
-    await tab('play');await set('t3_cvLens',0.85); await mode('t5');assert(await btn('cam-save').isDisabled());
+    await tab('play');assert.equal(await target('self').count(),0);await set('t3_cvLens',0.85); await mode('t5');assert(await btn('cam-save').isDisabled());
     await btn('cam-preset-broadcast').click();await set('t5_camBcH',8);await tab('rp');
     assert.equal(await key('t5_rpLens').inputValue(),'1.2');assert.equal(await key('t5_rpAngle').count(),0);
     await set('t5_rpLens',1.45);
@@ -52,7 +58,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await api('profiles/'+id,'PUT',{name,data:{...(await data()),l1_stLow:23}});
     await save();
     let db=await data();assert.equal(db.t3_cvLens,0.85);assert.equal(db.t3_camReplayOn,0);assert.equal(db.camZoom,1.48);assert.equal(db.l1_rpCamZ,5);
-    assert.equal(db.t5_camBc,undefined);assert.equal(db.t5_rpLens,1.2);assert.equal(db.l1_stLow,23);
+    assert.equal(db.camTrackBall,undefined);assert.equal(db.t5_camBc,undefined);assert.equal(db.t5_rpLens,1.2);assert.equal(db.l1_stLow,23);
     assert.equal(db.t3_rpAngle,38);assert.equal(db.l1_rpAngle,undefined);assert.equal(db.l1_rpHeight,undefined);
     assert.equal(await val('l1_stLow'),23,'未改过的非镜头值与云端同步，不产生本地假草稿');
     await mode('1v1');assert(!await btn('cam-save').isDisabled());await save();
@@ -62,6 +68,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const halfCourt=data=>Object.fromEntries(Object.entries(data).filter(([k])=>!k.startsWith('t5_')));
     assert.deepEqual(halfCourt(await data()),halfCourt(db),'保存 5V5 不改写 1V1 或 3V3 存档');
     await page.reload();await page.waitForFunction(()=>window.PH?.CS?.S.ready&&document.querySelector('#front-solo'));await menu();
+    assert.equal(await val('camTrackBall'),1,'跟随目标单独存入 1V1 云档，刷新仍保留');
     const solo=[166,0,11.2,4,1.75], three=[38,1,16,2,1.95];
     assert.deepEqual(await optics('l1'),solo);assert.deepEqual(await optics('t3'),three);
     assert.equal(await page.evaluate(()=>PH.CS.dirty()),false);
@@ -90,6 +97,41 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.evaluate(()=>PH.TUNE.set('camZoom',1.05));assert.deepEqual(await pose(),before);
         await page.evaluate(()=>{advanceTime(16.667);PH.TUNE.set('camZoom',2.1);});assert.deepEqual(await pose(),before);
       }
+      if (modeId==='1v1') {
+        await target('self').click();
+        const checks=await page.evaluate(()=>{
+          const src=PH.game.G,r=PH.render;
+          const g={...src,players:src.players.map(p=>({...p})),ball:{...src.ball}},[a,b]=g.players;
+          // 同一份比赛状态分别以房主和客机身份渲染，防守端不能追着对手跑。
+          g.phase='live';g.camK=0;
+          const f={cx:-1.4,cy:6-r.CAMV.dist};g.focus={...f};
+          Object.assign(a,{x:-2,y:6,z:0});Object.assign(b,{x:2,y:6,z:0});
+          Object.assign(g.ball,{state:'held',holder:0,x:-1.7,y:6,z:.9});
+          r.setCam({zoom:1.12,follow:.7});
+          function view(slot) {
+            for(let i=0;i<40;i++) r.render(g,.05,null,0,0,false,null,0,slot);
+            return r.cam.x;
+          }
+          const host=view(0),guest=view(1);
+          Object.assign(g.ball,{state:'shot',holder:-1,x:-1.6,z:3});
+          const shot=view(1);
+          Object.assign(a,{x:-6,y:3});Object.assign(b,{x:6,y:9});
+          Object.assign(g.ball,{x:-6,y:4,z:4});
+          r.setCam({zoom:2.1});
+          view(1);
+          const points=[...g.players.flatMap(p=>[r.proj(p.x,p.y,0),r.proj(p.x,p.y,p.h)]),r.proj(-6,4,4)];
+          const margin=Math.min(...points.map(q=>Math.min(q.x,q.y,r.W-q.x,r.H-q.y)));
+          const untouched=g.focus.cx===f.cx&&g.focus.cy===f.cy;
+          r.setCam({zoom:1.12,trackBall:1});
+          const ball=view(1);
+          r.setCam(r.camTuned());
+          return {host,guest,shot,margin,untouched,ball};
+        });
+        assert(checks.host < -.5 && checks.guest > .5 && checks.shot > .5 && checks.margin>0 &&
+          checks.untouched && Math.abs(checks.ball+1.4)<.01, JSON.stringify(checks));
+        console.log('1V1 本机跟人、远端出手、两侧底角、跟球',checks);
+        await target('ball').click();
+      } else assert.equal(await target('self').count(),0);
       await shot('game-'+modeId);
       await tab('rp');assert(await key(modeId==='t5'?'t5_rpLens':modeId==='t3'?'t3_rpHeight':'l1_rpHeight').isVisible());
       if(modeId!=='t5') {

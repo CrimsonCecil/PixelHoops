@@ -8,7 +8,7 @@
   const BOARD_Y = 12.8, BALL_R = 0.135, CAM_OY = 10, SLOW_BARS = 14;
   const cam = { x: 0, y: -5.5, z: 6.5, F: 400, ox: 0, oy: CAM_OY, fy: 0, fz: 0, uy: 0, uz: 0, yaw: 0, ca: 1, sa: 0 };
   // 镜头参数：zoom 拉近倍数、height 机位高度、dist 与持球人的前后距离、follow 左右跟随
-  const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, push: 1, pin: 0.26, plow: 0.3 };
+  const CAM_DEF = { zoom: 1.32, height: 5.8, dist: 8.8, follow: 0.7, trackBall: 0, push: 1, pin: 0.26, plow: 0.3 };
   const CAMV = Object.assign({}, CAM_DEF);
   const CLOSE3_LENS = 2.6;
   let follow3 = null;
@@ -29,13 +29,14 @@
   }
   setCam();
   // 镜头面板参数登记在调参台，跟调参配置一起存云端、打开时随默认配置套用
-  const CAM_K = { zoom: 'camZoom', height: 'camHeight', dist: 'camDist', follow: 'camFollow', push: 'camPush', pin: 'camPin', plow: 'camPlow' };
+  const CAM_K = { zoom: 'camZoom', height: 'camHeight', dist: 'camDist', follow: 'camFollow', trackBall: 'camTrackBall', push: 'camPush', pin: 'camPin', plow: 'camPlow' };
   const CAM_KS = Object.keys(CAM_K).map((f) => CAM_K[f]);
   const CAMERA_DISPLAY = {
     camZoom: ['镜头 焦距倍数', '越大画面中的球员越大、视野越窄；焦距倍数'],
     camHeight: ['镜头 机位高度', '越大机位越高；米'],
     camDist: ['镜头 跟随距离', '越大机位离跟随目标越远；米'],
-    camFollow: ['镜头 横向跟随比例', '越大镜头越跟着持球人左右移；0 = 固定中线，1 = 完全跟随'],
+    camFollow: ['镜头 横向跟随比例', '越大镜头越跟着目标左右移；0 = 固定中线，1 = 完全跟随'],
+    camTrackBall: ['镜头 1V1 跟球', '开：跟随持球人或空中的球，关闭时优先跟随自己'],
     camPush: ['镜头 禁区推近', '开：持球接近篮下时镜头前推并压低'],
     camPin: ['镜头 禁区推近力度', '越大攻筐时镜头推得越近；比例'],
     camPlow: ['镜头 禁区压低力度', '越大攻筐推近时机位降得越低；比例'],
@@ -56,7 +57,8 @@
       { k: 'camZoom', label: '镜头 拉近', v: CAM_DEF.zoom, min: 0.8, max: 2.6, step: 0.01, wide: false, note: '倍数：1V1 / 训练镜头焦距（暂停 → 镜头面板“拉近”）' },
       { k: 'camHeight', label: '镜头 机位高度', v: CAM_DEF.height, min: 3, max: 10, step: 0.1, wide: false, note: '米：机位离地高度（镜头面板“机位高度”）' },
       { k: 'camDist', label: '镜头 距离', v: CAM_DEF.dist, min: 6, max: 14, step: 0.1, wide: false, note: '米：机位在持球人身后多远（镜头面板“镜头距离”）' },
-      { k: 'camFollow', label: '镜头 左右跟随', v: CAM_DEF.follow, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 = 机位固定在中线，1 = 完全跟着持球人左右移动' },
+      { k: 'camFollow', label: '镜头 左右跟随', v: CAM_DEF.follow, min: 0, max: 1, step: 0.05, wide: false, note: '比例：0 = 机位固定在中线，1 = 完全跟着目标左右移动' },
+      { k: 'camTrackBall', label: '镜头 1V1 跟球', v: CAM_DEF.trackBall, min: 0, max: 1, step: 1, mode: 'bool', wide: false, note: '关闭时跟自己，开启时跟持球人或空中球' },
       { k: 'camPush', label: '镜头 禁区推近', v: CAM_DEF.push, mode: 'bool', note: '开：持球接近篮下时镜头前推、机位压低' },
       { k: 'camPin', label: '镜头 推近力度', v: CAM_DEF.pin, min: 0, max: 0.6, step: 0.02, wide: false, note: '比例：禁区推近时往前推多少' },
       { k: 'camPlow', label: '镜头 压低程度', v: CAM_DEF.plow, min: 0, max: 1, step: 0.05, wide: false, note: '比例：禁区推近时机位压低多少' },
@@ -3612,10 +3614,42 @@
   // 1V1 普通比赛机位。先按原跟随比例和速度走，只有接近边缘才补偿。
   // 不回写 G.focus、配置或回放帧。按持球人的活动范围留出换手空间，避免跟着每次运球左右晃。
   let duelFrame = null;
-  function frameDuel(G, dt) {
+  function frameDuel(G, dt, slot) {
     const b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null;
-    if (duelFrame?.players !== G.players) duelFrame = { players: G.players, back: 0, dx: 0, dy: 0, lead: 0 };
+    const me = G.players[slot] || G.players[0], opp = G.players[me === G.players[0] ? 1 : 0];
+    if (duelFrame?.players !== G.players) duelFrame = { players: G.players, back: 0, dx: 0, dy: 0, lead: 0, biasX: 0, biasY: 0,
+      x: G.focus.cx, y: G.focus.cy, self: CAMV.trackBall ? 0 : 1 };
     const prev = duelFrame, decay = Math.exp(-7 * dt), side = (W / 2 - 12) / cam.F;
+    // 联机双方共用房主发来的跟球焦点。仅在本机合成跟人机位，换球权时不换人。
+    const weight = CAMV.trackBall ? 0 : 1;
+    prev.self += (weight - prev.self) * (1 - decay);
+    if (Math.abs(weight - prev.self) < .001) prev.self = weight;
+    if (prev.self) {
+      const limit = 3.4 + Math.max(0, CAMV.zoom - 1) * 6;
+      const tx = Math.max(-limit, Math.min(limit, me.x * CAMV.follow));
+      const ty = Math.max(2, Math.min(9, me.y)) - CAMV.dist;
+      const k = 1 - Math.exp(-PH.game.K.camFolK * dt);
+      prev.x += (tx - prev.x) * k;
+      prev.y += (ty - prev.y) * k;
+      cam.x += (prev.x - G.focus.cx) * prev.self;
+      cam.y += (prev.y - G.focus.cy) * prev.self;
+      // 用未修正的机位预测边缘压力，避免镜头自己追着修正量摆动。持球时只看人，不追运球。
+      function edge(q) {
+        const pt = proj(q.x, q.y, q.z + (q.h || 0) / 2);
+        const d = Math.max(Math.abs(pt.x * 2 / W - 1), Math.abs(pt.y * 2 / H - 1));
+        const t = Math.max(0, Math.min(1, (d - .62) / .4));
+        return t * t * (3 - 2 * t);
+      }
+      const wo = (p === opp ? .29 : .15) * edge(opp), wb = p ? 0 : .22 * edge(b);
+      const bias = key => (opp[key] - me[key]) * wo + (b[key] - me[key]) * wb;
+      prev.biasX += (bias('x') - prev.biasX) * (1 - decay);
+      prev.biasY += (bias('y') - prev.biasY) * (1 - decay);
+      cam.x += prev.biasX * prev.self * CAMV.follow;
+      cam.y += prev.biasY * prev.self * .5;
+    } else {
+      prev.x = G.focus.cx; prev.y = G.focus.cy;
+      prev.biasX = prev.biasY = 0;
+    }
     let left = -Infinity, right = Infinity;
     const bounds = [];
     function include(x, y, z, width, radius, pad) {
@@ -3631,6 +3665,14 @@
       include(p.x, p.y - prev.lead, 0, .72, 0, 23);
       include(p.x, p.y, p.z + p.h, 1.18, .13, 8);
     } else prev.lead = 0;
+    if (weight) {
+      // 窄屏或大焦距下，把两人的头脚也纳入边界。能平移放下的画面不拉远。
+      for (const q of [me, opp]) if (q !== p) {
+        const reach = q === me ? 1.3 : 1; // 防守伸臂和横移也要留在画面内。
+        include(q.x, q.y, 0, .72, 0, 18);
+        include(q.x, q.y, q.z + q.h, reach, .12, 8);
+      }
+    }
     include(b.x, b.y, b.z, BALL_R, BALL_R, 13);
     // 沿视线后退 d 米后，每个点的投影深度恰好增加 d。优先平移，放不下时才退。
     // 跟随为零时保持中线不动。
@@ -3696,7 +3738,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0, duelSlot = 0) {
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
     const fade = replay && !RP && replay.returnT != null;
@@ -3721,7 +3763,7 @@
     if (courtside) frameDemo(dt, G);
     const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
     if ((G.mode === 'cpu' || G.mode === '2p') && G.phase === 'live' && !G.intro && !G.cz && !G.cutin &&
-        !replay && !courtside && !rimSlow && !PH.tapeView?.open) frameDuel(G, dt);
+        !replay && !courtside && !rimSlow && !PH.tapeView?.open) frameDuel(G, dt, duelSlot);
     else duelFrame = null;
     if (courtside || RP || G.intro || rimFrameOf !== G.players) { rimFrameOf = G.players; rimFrameY = 0; }
     if (rimSlow) {

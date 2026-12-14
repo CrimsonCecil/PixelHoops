@@ -1829,7 +1829,7 @@
   function toggleInfo() { opts.info = opts.info === 'show' ? 'hide' : 'show'; pcards(); refreshMenu(); camBody(); }
   // 主菜单可选模式；暂停时绑定正在玩的模式。沿用云档已有的键，编辑、重置和保存使用同一份清单。
   const CAM_NAMES = { '1v1':'1V1', t3:'3V3', t5:'5V5' };
-  const SOLO_PLAY = [['camZoom','拉近'],['camHeight','机位高度'],['camDist','跟随距离'],['camFollow','横向跟随'],
+  const SOLO_PLAY = [['camTrackBall','跟随目标'],['camZoom','拉近'],['camHeight','机位高度'],['camDist','跟随距离'],['camFollow','横向跟随'],
     ['camPush','禁区推近'],['camPin','推近力度'],['camPlow','压低程度'],['l1_camCloseOn','高光特写']];
   const SOLO_FOLLOW = [['camFolK','跟随速度'],['camRimD','推近起点'],['camRimW','过渡距离'],['camRimK','推近速度'],['camRimOut','拉远速度']];
   const INTRO = {
@@ -1876,6 +1876,11 @@
   const camValue = key => (+PH.TUNE.get(key)).toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
+    if (key === 'camTrackBall') {
+      if (screen === 'play' && G.mode === 'train') return '';
+      return '<small class="cam-note">' + label + ' · 跟人时优先跟随自己</small>' +
+        camButtons('target', {self:'跟人', ball:'跟球'}, val ? 'ball' : 'self');
+    }
     if (key.endsWith('_rpAnchor')) return camButtons('anchor', {player:'跟随主角', rim:'固定篮筐'}, val ? 'rim' : 'player');
     if (key.endsWith('camImpactOn')) return camButtons('impact', {off:'关闭', zoom:'触点缩放', dolly:'机位推进'},
       !val ? 'off' : T.get(key.replace('camImpactOn','camDollyOn')) ? 'dolly' : 'zoom');
@@ -1951,10 +1956,11 @@
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
-    const {mode,tab,preset,toggle,impact,anchor} = b.dataset;
+    const {mode,tab,preset,toggle,impact,anchor,target} = b.dataset;
     if (mode && screen === 'menu' && CAM_NAMES[mode]) { camPvSet(false); camMode = mode; if (!camTabs(mode).includes(camTab)) camTab = 'play'; }
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
+    else if (target) PH.TUNE.set('camTrackBall', +(target === 'ball'));
     else if (anchor) PH.TUNE.set((camMode === '1v1' ? 'l1_' : 't3_') + 'rpAnchor', +(anchor === 'rim'));
     else if (impact) {
       const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
@@ -3551,7 +3557,7 @@
     const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
     const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');
