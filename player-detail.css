@@ -122,13 +122,13 @@
 .pd-key-stat > b { font-size: 24px; font-weight: 400; line-height: 1; color: var(--pd-grade); }
 .pd-key-stat > i, .pd-stat > i, .pd-scout-stats i { grid-column: 1 / -1; height: 3px; background: #293750; position: relative; display: block; margin-top: 3px; }
 .pd-key-stat > i::before, .pd-stat > i::before, .pd-scout-stats i::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--value); background: var(--pd-grade); }
-.pd-grade-0 { --pd-grade: #a0abc0; }
-.pd-grade-1 { --pd-grade: #e5edff; }
-.pd-grade-2 { --pd-grade: #84d5a3; }
-.pd-grade-3 { --pd-grade: #84bdff; }
-.pd-grade-4 { --pd-grade: #d1a3ff; }
-.pd-grade-5 { --pd-grade: #ffae7c; }
-.pd-grade-6 { --pd-grade: #ffda6c; }
+.pd-grade-0 { --pd-grade: var(--rating-grey); }
+.pd-grade-1 { --pd-grade: var(--rating-white); }
+.pd-grade-2 { --pd-grade: var(--rating-green); }
+.pd-grade-3 { --pd-grade: var(--rating-blue); }
+.pd-grade-4 { --pd-grade: var(--rating-purple); }
+.pd-grade-5 { --pd-grade: var(--rating-orange); }
+.pd-grade-6 { --pd-grade: var(--rating-gold); }
 
 .pd-scout { padding: 4px 10px 9px; border: 1px solid #2d3d58; background: #111c30; }
 .pd-scout .pd-section-head { margin-bottom: 3px; }

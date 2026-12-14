@@ -17,12 +17,12 @@
   const quitOpen = () => !$('front-quit-box').classList.contains('hidden');
   // Home-only quit: confirm first; browsers only let script close tabs it opened, so otherwise show a quit screen.
   function quitBox(open, bye = false, refocus = true) {
-    const box = $('front-quit-box'), nav = $('menu').querySelector('.front-home-nav');
+    const box = $('front-quit-box'), nav = $('menu').querySelector('.arc-main');
     box.classList.toggle('hidden', !open); box.classList.toggle('bye', bye);
     $('front-quit-title').textContent = bye ? '已退出游戏，可以直接关闭此页面' : '确定退出游戏？';
     $('front-quit-no').textContent = bye ? '回到游戏' : '取消';
     $('front-quit-yes').classList.toggle('hidden', bye);
-    const behind = [nav, $('front-quit'), $('menutop')];
+    const behind = [nav, ...$('menu').querySelectorAll('.arc-tools, .arc-bottom'), $('front-quit'), $('menutop')];
     for (const el of behind) { el.inert = open; for (const b of el.matches('button') ? [el] : el.querySelectorAll('button, input')) { b.classList.remove('pf', 'pf2'); b.toggleAttribute('data-nonav', open); } }
     if (open) { $('qvol').classList.add('hidden'); $('btn-qvol').setAttribute('aria-expanded', 'false'); }
     quitting = bye;
@@ -226,10 +226,21 @@
     $('menu').insertAdjacentHTML('afterbegin', `
       <header class="front-top"><a class="front-brand" href="#" data-home>PIXEL <i>HOOPS</i></a><span id="front-breadcrumb">你的球场，随时开场。</span><span class="front-edition">● 街机球馆</span></header>
       <section class="front-home" data-view-panel="home">
-        <div class="front-intro"><h1>PIXEL<span>HOOPS</span></h1></div>
-        <nav class="front-home-nav" aria-label="游玩模式"><div class="front-entries"><button id="front-solo" data-testid="home-solo"><b>本地开打</b><em aria-hidden="true">↗</em></button><button id="front-online" data-testid="home-online"><b>在线对战</b><em aria-hidden="true">↗</em></button></div>
-        <div class="front-home-sub"><button class="front-home-train" data-home-format="train" data-testid="home-train"><b>自由训练</b><em aria-hidden="true">↗</em></button>
-        <div class="front-tools"><button data-tool="help"><span aria-hidden="true">?</span>操作说明</button><button data-tool="set"><span aria-hidden="true">⚙</span>设置</button></div></div></nav>
+        <canvas id="home-live" data-cs-live data-cs-court="sunset" data-cs-home="curry" data-cs-away="lebron" aria-hidden="true"></canvas>
+        <div class="arc-shade"></div>
+        <div class="arc-main">
+          <h1>PIXEL<span>HOOPS</span></h1>
+          <nav aria-label="游玩模式">
+            <button id="front-solo" data-testid="home-solo" data-icon="local"><b>本地开打</b></button>
+            <button id="front-online" data-testid="home-online" data-icon="online"><b>在线对战</b></button>
+            <button class="front-home-train" data-home-format="train" data-testid="home-train" data-icon="practice"><b>自由训练</b></button>
+          </nav>
+        </div>
+        <div class="arc-tools"><strong>像素斗牛</strong><button data-tool="help">操作说明</button><button data-tool="set">设置</button></div>
+        <div class="arc-bottom"><span>↑ ↓ 选择　　回车 确认</span>
+          <button id="home-place" title="切换主页球场">落日天台</button><button id="home-lens" title="切换主页镜头">近景</button>
+          <button id="home-motion">暂停背景</button>
+        </div>
         <button id="front-quit" class="front-quit" data-testid="home-quit" aria-label="退出游戏" title="退出游戏"><span aria-hidden="true">✕</span></button>
         <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
@@ -333,7 +344,7 @@
     go('home');
   }
   PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
-    openLocal: (page) => { if (page === 'solo') go('solo'); else if (['duel', 't3', 't5', 'train'].includes(page)) choose(page); },
+    openLocal: (page) => { if (page === 'solo') go('solo'); else if (['king', 'duel', 't3', 't5', 'train'].includes(page)) choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },

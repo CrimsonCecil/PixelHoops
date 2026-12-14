@@ -21,7 +21,7 @@
   };
   const svgIcon = id => `<svg class="pd-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.35" aria-hidden="true">${ICONS[id]}</svg>`;
   const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const grade = v => v >= 95 ? 6 : v >= 88 ? 5 : v >= 80 ? 4 : v >= 72 ? 3 : v >= 64 ? 2 : v >= 55 ? 1 : 0;
+  const grade = v => PH.ratingIndex(v);
   const pad = n => String(n).padStart(2, '0');
   const average = rows => rows.length ? Math.round(rows.reduce((s, row) => s + row[2], 0) / rows.length) : '—';
   const PH = (window.PH = window.PH || {});
@@ -98,6 +98,7 @@
     get('pd-back-label').textContent = backLabel;
     get('pd-keyhint').innerHTML = PH.input.pads().length ? '<kbd>LB / RB</kbd> 切页 <kbd>B</kbd> 返回' : '<kbd>Esc</kbd> 返回';
     dialog.dataset.side = String(model.side);
+    dialog.className = 'pd-dialog ' + PH.vcl(a.ovr);
     dialog.showModal();
     setTab('overview', true, false);
     PH.audio.play('ui');

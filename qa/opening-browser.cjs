@@ -122,6 +122,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }, t);
     }
     await video.evaluate(v => { v.currentTime = v.duration - 0.4; });
+    await page.locator('#press-start').waitFor({ state: 'visible' });
+    assert(await video.evaluate(v => v.paused));
+    assert.equal(await page.locator('#opening-skip').isVisible(), false);
+    await page.keyboard.press('KeyK');
     await done();
     await page.setViewportSize({ width: 390, height: 844 });
     await visit('?opening=1'); await waitPlay();
