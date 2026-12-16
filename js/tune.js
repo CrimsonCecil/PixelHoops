@@ -192,7 +192,22 @@
   }
   function emit(keys) { for (const f of subs.slice()) { try { f(keys); } catch (e) { console.error('TUNE.on', e); } } }
 
+  // 手机镜头是本地覆盖层。云端配置后到时保留已选镜头，导出和脏值检查只读取原配置。
+  const camera = new Map();
   const T = {
+    cameraSet(values) {
+      if (!PH.mobile) return;
+      const changed = [];
+      for (const [k,v] of Object.entries(values)) {
+        if (!D[k]) continue;
+        const next = v == null ? undefined : cl(D[k],v);
+        if (camera.get(k) === next) continue;
+        if (next == null) camera.delete(k);
+        else camera.set(k,next);
+        changed.push(k);
+      }
+      if (changed.length) emit(changed);
+    },
     groups: GROUPS,
     CATS: CATS,
     CAT_ID: CAT_ID,
@@ -231,7 +246,7 @@
       return T;
     },
     has(k) { return !!D[k]; },
-    get(k) { return V[k]; },
+    get(k) { return camera.get(k) ?? V[k]; },
     def(k) { return D[k] ? D[k].v : undefined; },
     meta(k) { return D[k]; },
     set(k, v) {
@@ -266,7 +281,7 @@
     on(fn) { subs.push(fn); return () => { const i = subs.indexOf(fn); if (i >= 0) subs.splice(i, 1); }; },
     // 热路径缓存：bind(obj, {字段: 'k', ...}) → obj.字段 始终等于当前值
     bind(obj, map) {
-      const sync = () => { for (const f in map) if (D[map[f]]) obj[f] = V[map[f]]; };
+      const sync = () => { for (const f in map) if (D[map[f]]) obj[f] = T.get(map[f]); };
       sync(); T.on(sync); return obj;
     },
   };

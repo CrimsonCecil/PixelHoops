@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import worker from '../worker/src/index.js';
 import { openD1 } from './lib/d1.mjs';
 import { createRelay } from './lib/relay.mjs';
+import { mobileCamera } from './lib/mobile-camera.mjs';
 import { makeTurnHandler } from './lib/turn.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
@@ -26,6 +27,8 @@ export const config = {
   turnHost: env0.TURN_HOST || '',
   turnPort: Number(env0.TURN_PORT || 3478),
   turnTlsPort: Number(env0.TURN_TLS_PORT || 0),
+  mobileCameraFile: env0.PH_MOBILE_CAMERA_FILE,
+  mobileCameraToken: env0.PH_MOBILE_CAMERA_TOKEN,
   maxBody: 95 * 1024 * 1024,
 };
 
@@ -142,6 +145,7 @@ export async function startServer(overrides = {}) {
   const server = http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://local');
+      if (url.pathname === '/api/mobile-camera') return await mobileCamera(req,res,config);
       if (url.pathname === '/api/turn' && req.method === 'GET') {
         const r = turn(clientIp(req));
         res.writeHead(r.status, { ...CORS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });

@@ -19,6 +19,14 @@ fi
 if [[ ! -d tencent/node_modules/ws ]]; then
   npm ci --prefix tencent --no-audit --no-fund
 fi
+# 仅限本机试玩，镜头管理凭据和手机版预设单独放在静态站点之外。
+camera_dir="$HOME/Library/Application Support/PixelHoops/mobile-1v1"
+mkdir -p -m 700 "$camera_dir"
+if [[ ! -s "$camera_dir/key" ]]; then
+  (umask 077; openssl rand -hex 24 > "$camera_dir/key")
+fi
+export PH_MOBILE_CAMERA_TOKEN="$(cat "$camera_dir/key")"
+export PH_MOBILE_CAMERA_FILE="$camera_dir/default.json"
 echo "Pixel Hoops · 1V1"
 echo "手机连接同一 Wi-Fi 后打开 $url"
 echo "按 Control + C 停止本次服务。"

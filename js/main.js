@@ -652,11 +652,11 @@
   }
   // Room failures that land on a screen where #menu-status is not visible (home view, or mid-match in 3V3).
   let netToastT = 0;
-  function netToast(text) {
+  function netToast(text,duration = 8000) {
     let el = $('net-toast');
     if (!el) { el = document.createElement('div'); el.id = 'net-toast'; el.className = 'net-toast hidden'; el.setAttribute('role', 'alert'); document.body.appendChild(el); }
     el.textContent = text; show('net-toast', true);
-    clearTimeout(netToastT); netToastT = setTimeout(() => show('net-toast', false), 8000);
+    clearTimeout(netToastT); netToastT = setTimeout(() => show('net-toast', false), duration);
   }
   function roomStatus() {
     if (room.role === 'host' && room.code) menuStatus('公开房间 · ' + (1 + room.links.size) + (opts.mode === 't3' ? ' / 6 真人 · 未入座由电脑补齐' : ' 人在房间 · ' + (room.links.size ? '选好球星即可开始' : '等待球友加入')));
@@ -1097,6 +1097,7 @@
   }
   function launchRoomMatch(config, slot, teamControl = false) {
     PH.frontend.started();
+    if (config.mode === 'online' && room.active) PH.voice.start(netToast);
     tuneClose();
     PH.audio.ensure(); PH.audio.play('start'); PH.audio.startMusic();
     localSlot = slot; matchConfig = config; netFrame = netSent = 0; netInterp = null; netArrivals = []; netTx = null; netRx = null; aiReset(); skipReset(); resetRoomIntro();
@@ -1987,7 +1988,7 @@
     $('campanel').querySelector('.thead b').textContent = '镜头 · ' + CAM_NAMES[camMode];
     const names = {play:'比赛',intro:'入场',rp:'精彩回放'};
     const tabs = Object.fromEntries(camTabs(camMode).map(k => [k,names[k]]));
-    let body = (screen === 'menu' ? camButtons('mode',CAM_NAMES,camMode) : '') + camButtons('tab',tabs,camTab);
+    let body = (!PH.mobile && screen === 'menu' ? camButtons('mode',CAM_NAMES,camMode) : '') + camButtons('tab',tabs,camTab);
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
     for (const [title,rows] of camGroups(camMode,camTab)) body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
     const L = GM.rpPreview.last();
@@ -2001,6 +2002,7 @@
     if (next === camOpen) return;
     camOpen = next; show('campanel',next); $('campanel').classList.toggle('front',screen !== 'play');
     if (next) {
+      if (isTouch) PH.input.resetTouch();
       if (screen !== 'menu') camMode = matchCamMode();
       camTab = 'play'; camWasPaused = paused;
       if (screen !== 'menu' && G.mode !== 'train') { paused = true; resetPassHold(); }
@@ -2015,7 +2017,7 @@
   $('cam-close').addEventListener('click', () => toggleCam(false));
   let camDefPend = '';
   function camCloud() {
-    if (!camOpen) return;
+    if (!camOpen || PH.mobile) return;
     const CS = PH.CS, button = $('cam-save'), status = $('cam-cs'), S = CS?.S, cur = CS?.cur();
     const changed = !!CS && CS.dirty(camKeys(camMode, camTabs(camMode))), pending = !!camDefPend && camDefPend === cur?.id && S.def !== cur.id;
     const idle = !!S?.ready && S.online && !S.loading && !S.busy;
@@ -2041,11 +2043,12 @@
   if (PH.TUNE) PH.TUNE.on(ks => {
     if (!ks) camBody(); else camCloud();
   });
-  $('cam-reset').addEventListener('click', () => { for (const k of camKeys(camMode,[camTab])) PH.TUNE.reset(k); camBody(); });
+  const editCam = (k,v) => PH.mobile ? PH.mobileCamera.edit(k,v) : PH.TUNE.set(k,v);
+  $('cam-reset').addEventListener('click', () => { for (const k of camKeys(camMode,[camTab])) PH.mobile ? editCam(k,PH.TUNE.def(k)) : PH.TUNE.reset(k); camBody(); });
   $('cam-body').addEventListener('input', e => {
     const k = e.target.dataset.key;
     if (!k) return;
-    PH.TUNE.set(k,+e.target.value);
+    editCam(k,+e.target.value);
     e.target.nextElementSibling.textContent = camValue(k);
   });
   $('cam-body').addEventListener('change', e => e.target.blur?.());
@@ -2055,14 +2058,14 @@
     if (mode && screen === 'menu' && CAM_NAMES[mode]) { camPvSet(false); camMode = mode; if (!camTabs(mode).includes(camTab)) camTab = 'play'; }
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
-    else if (target) PH.TUNE.set('camTrackBall', +(target === 'ball'));
-    else if (anchor) PH.TUNE.set((camMode === '1v1' ? 'l1_' : 't3_') + 'rpAnchor', +(anchor === 'rim'));
+    else if (target) editCam('camTrackBall', +(target === 'ball'));
+    else if (anchor) editCam((camMode === '1v1' ? 'l1_' : 't3_') + 'rpAnchor', +(anchor === 'rim'));
     else if (impact) {
       const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
-      PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));
-      if (impact !== 'off') PH.TUNE.set(prefix + 'camDollyOn', +(impact === 'dolly'));
+      editCam(prefix + 'camImpactOn', +(impact !== 'off'));
+      if (impact !== 'off') editCam(prefix + 'camDollyOn', +(impact === 'dolly'));
     }
-    else if (toggle) PH.TUNE.set(toggle, PH.TUNE.get(toggle) ? 0 : 1);
+    else if (toggle) editCam(toggle, PH.TUNE.get(toggle) ? 0 : 1);
     else if (b.hasAttribute('data-preview')) camPvSet(!camPv);
     camBody();
   });
@@ -2818,6 +2821,7 @@
   function showOver() {
     $('netdiag-over')?.classList.toggle('hidden', !room.active);
     if (room.active) {
+      PH.voice.end();
       PH.netDiag?.over();
       if (paused) { if (camOpen) toggleCam(false); setPause(false); }
     }
@@ -4005,6 +4009,7 @@
       else announce();
     }
   }
+  PH.mobileCamera?.init(camKeys('1v1',camTabs('1v1')), camBody);
   const fontReady = document.fonts && document.fonts.load ? Promise.race([Promise.all([12, 10, 8].map((px) => document.fonts.load(px + "px 'Fusion Pixel " + px + "px Proportional SC'", 'PIXEL 像素斗牛'))), new Promise((r) => setTimeout(r, 2500))]) : Promise.resolve();
   Promise.all([fontReady.catch(() => {}), PH.formView.prepare(window.formRequest)]).then(boot);
 })();

@@ -1430,3 +1430,12 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 #poss.gain { background: var(--blue); color: #061a2e; }
 @keyframes possIn { 0% { transform: translateX(-50%) scale(1.5); opacity: 0; } 100% { transform: translateX(-50%) scale(1); opacity: 1; } }
 #stage.replay #poss { opacity: 0; }
+
+#topbtns #btn-mic[aria-pressed=true] { background:#932e26; color:#fff; border-color:#ff9e81; }
+#topbtns #btn-mic.invited, #topbtns #btn-listen { background:var(--gold); color:#160f24; }
+#stage.touch #topbtns :is(#btn-mic,#btn-listen) { padding:0 8px; font:15px var(--font); min-width:48px; height:40px; }
+#stage.touch #btn-listen { position:fixed; top:calc(var(--safe-t) + 48px); right:var(--safe-r); }
+#stage.touch #hud:has(#btn-mic:not(.hidden)) #scorebar { max-width:calc(100vw - var(--safe-l) - var(--safe-r) - 242px); }
+@media (orientation:portrait) {
+  #stage.touch #hud:has(#btn-mic:not(.hidden)) #scorebar { max-width:100%; }
+}

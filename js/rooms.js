@@ -537,7 +537,12 @@
     if (direct) link.armDirect();
     return link;
   }
+  function voice(data) {
+    if (!room.active) return;
+    write(room.role === 'host' ? room.links.get(1)?.conn : pending, { ...data, type:'voice' });
+  }
   function close() {
+    PH.voice?.end();
     if (room.role === 'guest' && room.code && pending?.open) write(pending, { type: 'leave' });
     diag?.end(); attempt++; clearDeadline(); pending = null; traceRef = null; peerSeq = 0;
     stateSeq = 0; inputSeq = 0; lastInputKey = ''; lastInputAt = -Infinity;
@@ -626,6 +631,8 @@
         if (link && rtt >= 0 && rtt < 60000) { link.ping = rtt; syncHostPing(); }
       } else if (slot >= 0 && !room.active && msg.type === 'lobby' && room.links.get(slot)?.conn === conn) {
         handlers.message?.(msg, slot);
+      } else if (slot === 1 && room.active && msg.type === 'voice' && room.links.get(slot)?.conn === conn) {
+        PH.voice?.receive(msg);
       } else if (slot >= 0 && msg.type === 'skip' && room.active && room.links.get(slot)?.conn === conn) {
         handlers.skip?.(msg, slot);
       } else if (slot >= 0 && msg.type === 'introDone' && room.active && room.links.get(slot)?.conn === conn) {
@@ -727,6 +734,7 @@
           newestFx = 0; seenFx.fill(0);
           diag?.match(msg.matchRef); handlers.start(msg.config);
         }
+        else if (msg.type === 'voice' && room.active) PH.voice?.receive(msg);
         else if (msg.type === 'effects' && room.active && room.fxRound && msg.round === room.fxRound) {
           const id = msg.seq;
           if (!Number.isSafeInteger(id) || id <= 0 || id <= newestFx - seenFx.length || seenFx[id % seenFx.length] === id) return;
@@ -914,5 +922,5 @@
     const t = performance.now();
     return [...room.links].map(([slot, l]) => l.conn.summary(slot, l.ping, l.input ? t - l.last : null));
   }
-  PH.rooms = { room, open, close, prepareIce: refreshIce, diagnosticLinks, iceServers: () => iceServers, broadcast, congested, relaying, deltaOk, input, inputs, aiSlots, ping, valid, introDone: () => { if (room.role === 'guest' && pending && room.active) write(pending, { type: 'introDone' }); }, skip: (scene) => { if (pending && room.active) write(pending, { type: 'skip', scene }); }, sendLobby: (data) => { if (pending && !room.active) write(pending, { ...data, type: 'lobby' }); } };
+  PH.rooms = { room, open, close, voice, prepareIce: refreshIce, diagnosticLinks, iceServers: () => iceServers, broadcast, congested, relaying, deltaOk, input, inputs, aiSlots, ping, valid, introDone: () => { if (room.role === 'guest' && pending && room.active) write(pending, { type: 'introDone' }); }, skip: (scene) => { if (pending && room.active) write(pending, { type: 'skip', scene }); }, sendLobby: (data) => { if (pending && !room.active) write(pending, { ...data, type: 'lobby' }); } };
 })();

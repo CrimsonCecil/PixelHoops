@@ -20,7 +20,17 @@ HOST=0.0.0.0 PORT=8191 STATIC_DIR="$PWD" DB_FILE=:memory: node tencent/server.mj
 - 匹配时，电脑从「在线对战」进入「1V1 快速匹配」，手机点「在线匹配」。两个入口共用同一条队列。
 - 约好友时，电脑在「在线对战」点「1V1 邀请好友」，手机在「好友房间」点「创建房间」。对方可打开分享链接，或在电脑「朋友直连」、手机「好友房间」输入房间码。电脑公开 1V1 房也支持手机用码加入。
 - 在试玩地址后加 `?perf=1&court=rooftop` 可显示帧数，并把人机对战固定在天台日落。帧数按每半秒实际收到的动画帧统计。未连接房间时显示「本地」，联机时才显示网络延迟。
-- 移动端正面镜头使用预先绘制的球场贴图。每行按原来的透视投影取样，人物、篮球、投篮判定和比赛速度不变。侧拍回放沿用完整绘制方式。
+- 移动端使用预先绘制的球场贴图，每行按原来的透视投影取样。侧拍回放会按环绕角度旋转一次贴图，在跟拍时复用。切换角度或球场会更新贴图。人物、篮球、投篮判定和比赛速度保持原样。
+
+## 手机镜头与语音
+
+在手机首页或对局中点「设置 → 镜头」。在「比赛」里向左拖动「拉近」可以多看一些球场。「精彩回放」可单独调节环绕角度、距离、焦距，也可关闭自动精彩回放。保存按钮会一起保存比赛、入场和精彩回放三个页面的数值。
+
+- 「保存为本机默认」仅在当前浏览器、当前地址生效。「取消本机默认」后恢复跟随本站手机版默认。「恢复本页默认」只重置当前页的预览值，仍需点保存。
+- 通过 `qa/mobile-duel.command` 启动时，Mac 会把管理密钥和手机版预设保存到 `~/Library/Application Support/PixelHoops/mobile-1v1/`。管理员从手机打开末尾带 `#camera=<管理密钥>` 的专用入口，点「设为手机版默认」并确认。页面载入后移除地址中的密钥，本次标签页保留管理权限。请勿转发管理入口，仅在可信局域网内使用。普通玩家下次打开时生效，已有本机默认的玩家继续使用自己的设置。电脑配置独立。
+- 手动启动服务时可设置 `PH_MOBILE_CAMERA_FILE`（站点之外的可写文件路径）与 `PH_MOBILE_CAMERA_TOKEN`（独立随机密钥）。未配置时禁用管理写入，本机保存仍可使用。公网部署请使用新的密钥和 HTTPS。
+- 语音默认关闭。联机 1V1 开赛后双方分别点「开麦」并授权才建立语音，游戏使用 WebRTC 传递音频。若浏览器拦截自动播放，点「听音」。任一方关麦、退出、切到后台或等待 45 秒无人加入都会停止采集。人机对战不请求麦克风。
+- 手机使用普通 HTTP 局域网地址只能测试对局和镜头。开麦请通过受信任的 HTTPS 地址进入，可在 Mac 上用 `http://localhost:8191/` 开两个窗口测试。语音连接失败时游戏可继续。
 
 ## 试一场
 
@@ -40,9 +50,14 @@ HOST=0.0.0.0 PORT=8191 STATIC_DIR="$PWD" DB_FILE=:memory: node tencent/server.mj
 node qa/mobile-duel-browser.cjs
 node qa/cross-duel-browser.cjs
 node qa/mobile-performance.cjs
+node qa/mobile-replay.cjs
+node qa/mobile-camera.cjs
+node qa/duel-voice.cjs
 node qa/rooms.cjs
 node qa/room-snapshots.cjs
 npm test --prefix tencent
 ```
 
 `qa/mobile-performance.cjs` 让诺维茨基与多尔特在天台对战，连续改变移动方向，按浏览器动画回调计算平均帧率和帧间隔。传入环境变量 `PH_WEBKIT=1` 可切换至 Playwright 的 WebKit。将 `PH_RENDER_BASELINE` 指向旧版 `js/render.js` 可以连续对比同一场景。模拟器性能随浏览器、电脑和运行环境变化，真机应以横屏实测为准。
+
+`qa/mobile-replay.cjs` 使用同样的环境变量，对同一段天台侧拍回放测量帧率并检查六个角度。`qa/mobile-camera.cjs` 在独立临时目录验证管理权限、手机保存和电脑配置隔离。`qa/duel-voice.cjs` 使用 Chromium 模拟麦克风，在手机和电脑布局间检查双向音频数据与关麦行为。

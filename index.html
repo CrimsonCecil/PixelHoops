@@ -20,7 +20,7 @@
   window.PH = { mobile };
   if (mobile) document.title = 'PIXEL HOOPS 像素斗牛 · 1V1';
 })();
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-adaptive-duel-v4';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-duel-camera-voice-v7';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -110,6 +110,9 @@ if (window.__API_BASE__ === location.origin) {
     <div id="pc1" class="pcard p1" data-testid="pcard-1"></div>
     <div id="topbtns">
       <button id="btn-ai" class="hidden" data-testid="btn-ai" tabindex="-1" aria-pressed="false">托管</button>
+      <audio id="voice-remote" autoplay playsinline></audio>
+      <button id="btn-listen" class="hidden" type="button">听音</button>
+      <button id="btn-mic" type="button" class="hidden" aria-pressed="false">开麦</button>
       <button id="btn-pause" data-testid="btn-pause" title="设置 (Esc)">设置</button>
       <button id="btn-panel" class="hidden" data-testid="btn-panel" title="参数面板 (Tab)">参数面板</button>
     </div>
@@ -161,7 +164,11 @@ if (window.__API_BASE__ === location.origin) {
     <div class="thead"><b>镜头</b><button id="cam-close" data-testid="cam-close">关闭</button></div>
     <div id="cam-body"></div>
     <div class="cam-cloud"><button id="cam-save" data-testid="cam-save">保存到云端</button><small id="cam-cs" data-testid="cam-cs"></small></div>
-    <div class="tfoot"><button id="cam-reset" data-testid="cam-reset">恢复本页默认</button></div>
+    <div id="cam-mobile" hidden>
+      <small id="cam-feedback" role="status"></small>
+      <div><button id="cam-local">保存为本机默认</button><button id="cam-publish" hidden>设为手机版默认</button></div>
+    </div>
+    <div class="tfoot"><button id="cam-inherit" hidden>取消本机默认</button><button id="cam-reset" data-testid="cam-reset">恢复本页默认</button></div>
   </div>
   <div id="floats"></div>
   <div id="banner" class="hidden"><b></b><span></span></div>
@@ -445,9 +452,9 @@ if (window.__API_BASE__ === location.origin) {
 </div>
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
- 'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
+ 'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms', 'voice',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'duel', 'courtside', 'matchselect',
- 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
+ 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'arcade', 'mobile-camera', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +

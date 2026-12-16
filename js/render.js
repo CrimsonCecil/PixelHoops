@@ -307,7 +307,7 @@
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
     const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
     if (key === themeKey && tone === nextTone) return;
-    themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null; floorTexture = null;
+    themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null; floorTexture = rotatedFloor = null;
     const wood = SCN ? SCN.wood : WOOD_BASE, woodIn = SCN ? SCN.woodIn : WOOD_IN;
     for (let i = 0; i < LV.length; i++) {
       for (let j = 0; j < 5; j++) { WOOD[i][j] = courtHex(wood[j], LV[i]); WOODI[i][j] = courtHex(woodIn[j], LV[i]); }
@@ -334,7 +334,7 @@
   }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
-  let floorTexture = null;
+  let floorTexture = null, rotatedFloor = null;
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
   setTheme(null);
@@ -693,17 +693,58 @@
     c.putImageData(img, 0, 0);
     return tex;
   }
+  // 回放环绕角度固定，跟拍只改变机位和俯角。将俯视贴图转到镜头方向，
+  // 每个屏幕横行即可从同一个纹理横行取样，无需在每帧逐像素计算场线。
+  const TEX_MID = 7, TEX_RADIUS = 17;
+  function turnFloor(source) {
+    if (rotatedFloor?.yaw === cam.yaw) return rotatedFloor.canvas;
+    const tex = rotatedFloor?.canvas || document.createElement('canvas');
+    const mid = TEX_RADIUS * TEX_SCALE;
+    if (tex.width !== 2 * mid) tex.width = tex.height = 2 * mid;
+    const c = tex.getContext('2d');
+    c.clearRect(0, 0, tex.width, tex.height);
+    c.save();
+    c.translate(mid, mid);
+    c.rotate(cam.yaw);
+    c.imageSmoothingEnabled = false;
+    const left = -TEX_HALF * TEX_SCALE, top = (TEX_NEAR - TEX_MID) * TEX_SCALE;
+    // 补足反打与侧拍露出的场外地面，底线外墙留透明以便合成看台。
+    const edge = 2 * mid;
+    c.drawImage(source, 0, 0, source.width, 1, left, -edge, source.width, edge + top);
+    for (const right of [false,true]) {
+      const x = right ? -left : -edge, u = right ? source.width - 1 : 0;
+      c.drawImage(source, u, 0, 1, source.height, x, top, edge + left, source.height);
+      c.drawImage(source, u, 0, 1, 1, x, -edge, edge + left, edge + top);
+    }
+    c.drawImage(source, left, top);
+    c.restore();
+    rotatedFloor = { yaw: cam.yaw, canvas: tex };
+    return tex;
+  }
   function projectFloor() {
-    const tex = floorTexture || (floorTexture = makeFloorTexture());
+    const base = floorTexture || (floorTexture = makeFloorTexture());
+    const { ca, sa } = cam, angled = cam.yaw !== 0;
+    const tex = angled ? turnFloor(base) : base;
     fctx.imageSmoothingEnabled = false;
     fctx.clearRect(0, 0, W, H);
-    const center = W / 2 + cam.ox + offsetX3, u = (cam.x + TEX_HALF) * TEX_SCALE;
+    const center = W / 2 + cam.ox + offsetX3;
+    const u = (angled ? TEX_RADIUS + cam.x * ca - (cam.y - TEX_MID) * sa : cam.x + TEX_HALF) * TEX_SCALE;
+    const v = angled ? TEX_RADIUS + cam.x * sa + (cam.y - TEX_MID) * ca - cam.y : -TEX_NEAR;
     let first = H;
     for (let y = 0; y < H; y++) {
-      if (rowY[y] > 17.4) continue;
-      if (y < first) first = y;
+      if (rowY[y] > 1e8) continue;
+      const depth = rowY[y] - cam.y;
+      if (first === H && cam.y + depth * ca <= 17.4) {
+        first = y;
+        if (angled) {
+          fctx.fillStyle = 'rgb(' + (WALL & 255) + ',' + ((WALL >>> 8) & 255) + ',' + ((WALL >>> 16) & 255) + ')';
+          fctx.fillRect(0, first, W, H - first);
+        }
+      }
+      // 远处超出贴图时不能把场边像素纵向拉到看台上。
+      if (y < first && (!angled || rowY[y] + v >= 2 * TEX_RADIUS)) continue;
       const step = TEX_SCALE / rowS[y], x = u - center * step;
-      const row = Math.min(tex.height - 1, Math.max(0, Math.floor((rowY[y] - TEX_NEAR) * TEX_SCALE)));
+      const row = Math.min(tex.height - 1, Math.max(0, Math.floor((rowY[y] + v) * TEX_SCALE)));
       // 超广角时把场外最边沿一列延伸到屏幕边缘。
       if (x < 0) fctx.drawImage(tex, 0, row, 1, 1, 0, y, Math.ceil(-x / step), 1);
       if (x + W * step > tex.width) {
@@ -730,8 +771,7 @@
       rowY[sy] = cam.y + dy;
       rowS[sy] = cam.F / (dy * cam.fy + dz * cam.fz);
     }
-    // 侧拍回放每一列的深度不同，仍走通用路径。
-    if (PH.mobile && !mir && !yawed && ca === 1) {
+    if (PH.mobile && !mir) {
       floorFirst = projectFloor();
       return floorFirst;
     }

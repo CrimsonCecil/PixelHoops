@@ -8,7 +8,8 @@
 #stage #menu[data-view=wait] .front-top, #stage #menu [hidden], #stage #menu:not([data-view=select]) > .menu-panel,
 #stage #menu:not([data-view=home]) #menutop,
 #stage #menu:not([data-duel=cpu]) :is(#row-p2, [data-ma-side="1"], #ma-random),
-#stage :is(.cam-cloud,#btn-callvo,#btn-tune2,#btn-poss,#btn-replays,.replay-save) { display:none !important; }
+#stage.touch #campanel .cam-cloud,
+#stage :is(#btn-callvo,#btn-tune2,#btn-poss,#btn-replays,.replay-save) { display:none !important; }
 #stage #menu[data-view=home] .arc-tools { left:max(var(--safe-l),6.25%); }
 #stage #menu[data-view=home] :is(.arc-tools,#menutop) { top:max(var(--safe-t),3.5%); }
 #stage #menu[data-view=home] #menutop { right:max(var(--safe-r),3.3%); }
@@ -196,4 +197,29 @@
   #stage.touch #pause #set-main:not(.hidden) { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
   #stage.touch #pause #set-main :is(#btn-resume,#btn-set-close) { grid-column:1/-1; }
   #stage.touch #pause #set-main button { min-height:44px; }
+}
+
+/* 横屏时让镜头滑条独立滚动，不把保存操作挤到屏幕外。 */
+#stage.touch #campanel {
+  position:fixed; top:var(--safe-t); right:var(--safe-r); z-index:36;
+  width:min(355px,calc(100vw - var(--safe-l) - var(--safe-r)));
+  max-height:calc(100dvh - var(--safe-t) - var(--safe-b));
+  padding:10px 12px; font-size:14px; touch-action:pan-y;
+}
+#stage.touch #campanel .thead { margin:0 0 6px; }
+#stage.touch #campanel .thead b { font-size:18px; }
+#stage.touch #campanel #cam-body { min-height:0; max-height:none; overscroll-behavior:contain; touch-action:pan-y; }
+#stage.touch #campanel .crow { min-height:36px; margin:0; }
+#stage.touch #campanel .crow input { height:34px; touch-action:pan-y; accent-color:#ff954e; }
+#stage.touch #campanel button { min-height:36px; font-size:14px; padding:4px 8px; }
+#stage.touch #campanel .cam-note { font-size:13px; margin:6px 0; }
+#stage.touch #cam-mobile { border-top:1px solid #557099; margin-top:6px; }
+#stage.touch #cam-mobile div { display:flex; gap:6px; }
+#stage.touch #cam-mobile div button { flex:1; }
+#stage.touch #campanel [hidden] { display:none; }
+#stage.touch #cam-local { background:#ff925b; color:#110e21; border-color:#ffc29e; }
+#stage.touch #cam-feedback { display:block; color:#bcdcff; padding:5px 0; font-size:13px; }
+#stage.touch #campanel .tfoot { margin-top:5px; gap:6px; }
+@media (max-height:390px) {
+  #stage.touch #campanel { padding:6px 9px; }
 }
