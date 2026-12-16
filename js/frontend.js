@@ -6,7 +6,16 @@
   let listTimer, generation = 0, roomsList = [], published = '', listBusy = false;
   const synced = new Set(), confirmed = new Set(), received = new Map();
   let remoteMembers = [], remoteReady = {}, remoteSynced = {}, pending = null, guestRev = 0, lobbySeq = 0;
+  // 连接编号在整场中固定；seats[连接编号] 才是可换队的球场位置。空编号也保留一个位置，方便离开后补人。
+  const initialSeats = () => [0, 1, 2, 3, 4, 5];
+  let seats = initialSeats(), trade = null, haveSeat = false;
+  const member = () => ctx.room.role === 'host' ? 0 : ctx.slot();
+  const mySeat = () => seats[member()] ?? -1;
+  const occupied = id => ctx.room.role === 'host' ? id === 0 || ctx.room.links.has(id) : remoteMembers.includes(id);
+  const validSeats = a => Array.isArray(a) && a.length === 6 && new Set(a).size === 6 &&
+    a.every(i => Number.isInteger(i) && i >= 0 && i < 6);
   function resetRoom() {
+    seats = initialSeats(); trade = null; haveSeat = false;
     synced.clear(); confirmed.clear(); received.clear();
     remoteMembers = []; remoteReady = {}; remoteSynced = {}; pending = null; guestRev = 0; lobbySeq = 0;
   }
@@ -72,6 +81,63 @@
     ctx.opts.format = format; ctx.opts.opponent = online ? 'online' : format === 'duel' && PH.input.pads().length >= 2 ? '2p' : 'cpu';
     previous = online ? 'lobby' : returnView; resetRoom(); ctx.redraw(); go('select');
   }
+  function reserve3() {
+    const positions = members().map(id => seats[id]);
+    const blue = positions.filter(i => i < 3).length;
+    const first = blue > positions.length - blue ? 1 : 0;
+    for (const side of [first, 1 - first]) {
+      const target = ctx.lobby.findIndex((s, i) => Number(i >= 3) === side && s.role === 'waiting' && !positions.includes(i));
+      if (target >= 0) return seats.indexOf(target);
+    }
+    return -1;
+  }
+  // 空位直接换；真人之间须双方同意。请求带上发起时的座位及对方连接编号，迟到的包不会替新入座者同意。
+  function moveAction(i) {
+    if (fmt() !== 't3' || !ctx.room.role || !ctx.room.code || ctx.room.active) return null;
+    const me = member(), target = seats.indexOf(i);
+    if (!occupied(me) || target < 0 || me === target) return null;
+    if (trade && trade.to === me && trade.from === target) return { kind: 'accept', label: '同意换位' };
+    if (trade && trade.from === me && trade.to === target) return { kind: 'cancel', label: '取消申请' };
+    if (occupied(target)) return trade ? null : { kind: 'ask', label: '申请换位' };
+    if (ctx.lobby[i].role === 'waiting' || me === 0) return { kind: 'move', label: '换到这里' };
+    return null;
+  }
+  function applySeat(id, msg) {
+    const { from, to, kind } = msg;
+    if (seats[id] !== from || from === to || !Number.isInteger(to) || to < 0 || to >= 6) return;
+    const other = seats.indexOf(to);
+    if (msg.other !== other) return;
+    if (kind === 'cancel' || kind === 'decline' || kind === 'accept') {
+      if (!trade || trade.seq !== msg.offer) return;
+      const sender = kind === 'cancel' ? trade.from : trade.to;
+      const peer = kind === 'cancel' ? trade.to : trade.from;
+      if (sender !== id || peer !== other) return;
+      trade = null;
+      if (kind !== 'accept' || !occupied(other)) return;
+    } else if (kind === 'ask') {
+      if (trade || !occupied(other)) return;
+      trade = { from: id, to: other, seq: lobbySeq + 1 };
+      confirmed.delete(id);
+      return;
+    } else if (kind !== 'move' || occupied(other) || (id !== 0 && ctx.lobby[to].role !== 'waiting')) return;
+    if (trade && (trade.from === id || trade.to === id)) trade = null;
+    // 人、球星和控制权一起换；空位原有的电脑/开放状态移回出发位置。
+    [ctx.lobby[from], ctx.lobby[to]] = [ctx.lobby[to], ctx.lobby[from]];
+    [seats[id], seats[other]] = [to, from];
+    confirmed.delete(id); confirmed.delete(other);
+    if (id === 0 || other === 0) ctx.focusSeat(seats[0]);
+  }
+  function requestSeat(i, decline = false) {
+    const action = moveAction(i);
+    if (!action || pending || decline && action.kind !== 'accept') return;
+    const msg = { kind: decline ? 'decline' : action.kind, from: mySeat(), to: i, other: seats.indexOf(i), offer: trade?.seq };
+    if (ctx.room.role === 'host') {
+      applySeat(0, msg); changed(); ctx.redraw();
+    } else {
+      pending = { ...msg, rev: ++guestRev };
+      ctx.rooms.sendLobby(pending); ctx.redraw();
+    }
+  }
   function capacity() { return ctx.opts.format === 't3' ? Math.min(6, 1 + ctx.lobby.filter((s) => s.role === 'waiting').length) : 2; }
   function publish() {
     if (ctx.room.role !== 'host' || !ctx.room.code || ctx.room.active) return;
@@ -85,18 +151,20 @@
   function sync() {
     if (ctx.room.role !== 'host') return;
     const list = members();
-    ctx.rooms.broadcast({ type: 'lobby', seq: ++lobbySeq, name: roomName, arch0: ctx.opts.arch0, arch1: ctx.opts.arch1, members: list,
+    ctx.rooms.broadcast({ type: 'lobby', seq: ++lobbySeq, name: roomName, arch0: ctx.opts.arch0, arch1: ctx.opts.arch1, members: list, seats, trade,
       slots: ctx.lobby.map((s) => ({ ...s })), ready: Object.fromEntries(list.map((i) => [i, ready(i)])),
       synced: Object.fromEntries(list.map((i) => [i, i === 0 || synced.has(i)])), revs: Object.fromEntries(received) });
   }
   function changed() {
     for (const i of synced) if (!ctx.room.links.has(i)) { synced.delete(i); confirmed.delete(i); received.delete(i); }
+    if (trade && (!occupied(trade.from) || !occupied(trade.to))) trade = null;
     publish(); sync(); refresh();
   }
   function sendPick(ready) {
     const i = ctx.slot();
     if (i <= 0 || i >= ctx.lobby.length) return;
-    pending = { rev: ++guestRev, arch: ctx.lobby[i].arch, ready };
+    if (pending?.kind) return;
+    pending = { rev: ++guestRev, from: seats[i], arch: ctx.lobby[seats[i]].arch, ready };
     ctx.rooms.sendLobby(pending);
     ctx.redraw();
   }
@@ -111,17 +179,23 @@
     if (ctx.room.role === 'host') {
       if (!ctx.room.links.has(slot)) return;
       if (fmt() === 't3') {
-        if (Number.isSafeInteger(msg.rev) && msg.rev > (received.get(slot) || 0) && Object.hasOwn(GM.ARCH, msg.arch)) {
+        if (Number.isSafeInteger(msg.rev) && msg.rev > (received.get(slot) || 0)) {
           received.set(slot, msg.rev);
-          ctx.lobby[slot].arch = msg.arch;
-          if (msg.ready === true) confirmed.add(slot); else confirmed.delete(slot);
+          if (msg.kind) applySeat(slot, msg);
+          else if (msg.from === seats[slot] && Object.hasOwn(GM.ARCH, msg.arch)) {
+            ctx.lobby[seats[slot]].arch = msg.arch;
+            if (msg.ready === true) {
+              if (trade?.from === slot) trade = null;
+              confirmed.add(slot);
+            } else confirmed.delete(slot);
+          }
         }
       } else if (Object.hasOwn(GM.ARCH, msg.arch)) ctx.opts.arch1 = msg.arch;
       synced.add(slot); sync(); ctx.redraw();
     } else {
       // WebRTC 接管前后的两份阵容可能交错到达，保留房主最后一次同步。
       if (fmt() === 't3') {
-        if (!Number.isSafeInteger(msg.seq) || msg.seq <= lobbySeq) return;
+        if (!Number.isSafeInteger(msg.seq) || msg.seq <= lobbySeq || !validSeats(msg.seats)) return;
         lobbySeq = msg.seq;
       }
       if (Object.hasOwn(GM.ARCH, msg.arch0)) ctx.opts.arch0 = msg.arch0;
@@ -130,24 +204,30 @@
       remoteReady = msg.ready || {}; remoteSynced = msg.synced || {};
       if (fmt() === 't3' && Array.isArray(msg.slots) && msg.slots.length === 6 &&
         msg.slots.every((s) => s && Object.hasOwn(GM.ARCH, s.arch) && ['human', 'cpu', 'waiting'].includes(s.role))) {
-        const i = ctx.slot();
-        if (pending && msg.revs?.[i] >= pending.rev) pending = null;
-        msg.slots.forEach((s, j) => Object.assign(ctx.lobby[j], { arch: j === i && pending ? pending.arch : s.arch, role: s.role }));
+        const id = ctx.slot(), before = mySeat(), previous = trade;
+        seats = msg.seats.slice(); trade = msg.trade || null;
+        const here = mySeat();
+        if (pending && msg.revs?.[id] >= pending.rev) {
+          if (pending.kind === 'move' && here !== pending.to) ctx.status('这个位置已被占用，请另选一个位置。');
+          pending = null;
+        }
+        if (here !== before || !haveSeat) { haveSeat = true; pending = null; ctx.focusSeat(here); }
+        else if (previous?.from === id && !trade) ctx.status('换位申请已结束，你仍在原位。');
+        msg.slots.forEach((s, j) => Object.assign(ctx.lobby[j], { arch: j === here && pending?.arch ? pending.arch : s.arch, role: s.role }));
       }
       if (typeof msg.name === 'string') roomName = msg.name.slice(0, 24);
       ctx.redraw();
     }
   }
   function seat(i) {
-    const r = ctx.room, me = r.role === 'host' ? 0 : ctx.slot(), s = ctx.lobby[i];
+    const r = ctx.room, me = mySeat(), id = seats.indexOf(i), s = ctx.lobby[i];
     if (!r.role) return { toggle: true, role: s.role, label: s.role === 'human' ? '你' : '电脑' };
-    const joined = r.role === 'host' ? r.links.has(i) : remoteMembers.includes(i);
-    if (i === 0 || joined || i === me) {
+    if (id === 0 || occupied(id) || i === me) {
       const own = i === me, same = me >= 0 && (i < 3) === (me < 3);
-      const label = own ? (i === 0 ? '你 · 房主' : '你') : i === 0 ? (same ? '房主 · 队友' : '房主 · 对手') : same ? '队友' : '对手';
-      if (i === 0) return { role: own ? 'human' : 'other', label };
-      const joining = r.role === 'host' ? !synced.has(i) : remoteSynced[i] === false || !remoteMembers.includes(i);
-      const state = own && pending?.ready ? 'syncing' : joining ? 'syncing' : ready(i) && !(own && pending) ? 'ready' : 'selecting';
+      const label = own ? (id === 0 ? '你 · 房主' : '你') : id === 0 ? (same ? '房主 · 队友' : '房主 · 对手') : same ? '队友' : '对手';
+      if (id === 0) return { role: own ? 'human' : 'other', label };
+      const joining = r.role === 'host' ? !synced.has(id) : remoteSynced[id] === false || !remoteMembers.includes(id);
+      const state = own && pending?.ready ? 'syncing' : joining ? 'syncing' : ready(id) && !(own && pending) ? 'ready' : 'selecting';
       return { role: own ? 'human' : 'other', label, state, status: state === 'ready' ? '已准备' : state === 'syncing' ? '同步中' : '选人中' };
     }
     return { toggle: r.role === 'host', role: s.role, label: s.role === 'waiting' ? '等待玩家' : '电脑' };
@@ -155,13 +235,13 @@
   function allowed(side, slot) {
     if (!ctx.room.role) return true;
     if (ctx.room.role === 'guest') return ctx.slot() >= 0 && (fmt() !== 't3' || remoteMembers.includes(ctx.slot())) &&
-      (slot === null ? side === 1 : slot === ctx.slot());
-    return slot === null ? side === 0 : !ctx.room.links.has(slot);
+      (slot === null ? side === 1 : slot === mySeat() && !pending?.kind);
+    return slot === null ? side === 0 : !ctx.room.links.has(seats.indexOf(slot));
   }
   function canStart() {
     if (view !== 'select') return false;
     if (!ctx.room.role) return ctx.opts.opponent !== 'online';
-    return ctx.room.role === 'host' && ctx.room.links.size > 0 && [...ctx.room.links.keys()].every(ready);
+    return ctx.room.role === 'host' && !trade && ctx.room.links.size > 0 && [...ctx.room.links.keys()].every(ready);
   }
   function refresh() {
     if (!ctx) return;
@@ -172,7 +252,7 @@
     $('menu').toggleAttribute('data-room', !!r.code);
     $('front-select-title').textContent = online ? roomName : labels[ctx.opts.format];
     const t3 = fmt() === 't3', guest = r.role === 'guest' && !r.active && ctx.slot() >= 0;
-    const blue = list.filter(i => i < 3).length, red = list.length - blue, guestsReady = list.filter(i => i > 0 && ready(i)).length;
+    const blue = list.filter(i => seats[i] < 3).length, red = list.length - blue, guestsReady = list.filter(i => i > 0 && ready(i)).length;
     $('front-room-info').textContent = r.code ? (t3 ? count + ' / 6 真人 · 蓝队 ' + blue + '/3 · 红队 ' + red + '/3' :
       (r.role === 'host' ? '房主' : '球友') + ' · ' + count + ' 人在房间 · ' + (r.role === 'host' ? '选好球员即可开始' : '选好球员，等待房主开始')) : '选择阵容，然后上场';
     $('front-ready-state').textContent = !r.code ? '' : r.role === 'host' && !r.links.size ? '等待球友加入…' : t3 ?
@@ -180,12 +260,17 @@
       list.map((i) => (i === 0 ? '房主' : '球友') + (ready(i) ? ' ✓ 已准备' : ' · 加入中…')).join('　');
     $('front-guest-controls').classList.toggle('hidden', !guest);
     $('front-guest-wait').classList.toggle('hidden', !guest || t3);
+    if (t3 && trade) {
+      const from = ctx.slotLabel(seats[trade.from]), to = ctx.slotLabel(seats[trade.to]);
+      $('front-ready-state').textContent = trade.to === member() ? from + ' 想与你换位' :
+        trade.from === member() ? '等待' + to + '同意换位' : from + ' 与 ' + to + ' 正在协商换位';
+    }
     const b = $('front-guest-ready'), ownReady = pending?.ready ?? ready(ctx.slot());
     b.classList.toggle('hidden', !guest || !t3);
-    b.disabled = !guest || !remoteMembers.includes(ctx.slot()) || !!pending?.ready;
-    b.textContent = pending?.ready ? '正在准备…' : ownReady ? '取消准备' : '准备';
+    b.disabled = !guest || !remoteMembers.includes(ctx.slot()) || !!pending?.ready || !!pending?.kind;
+    b.textContent = pending?.ready ? '正在准备…' : ownReady ? '取消准备' : trade?.from === ctx.slot() ? '取消申请并准备' : '准备';
     const start = $('btn-start');
-    if (t3 && r.role === 'host') start.textContent = !r.links.size ? '等待球友' : canStart() ? '开始比赛' : '等球友准备';
+    if (t3 && r.role === 'host') start.textContent = !r.links.size ? '等待球友' : trade ? '等待换位' : canStart() ? '开始比赛' : '等球友准备';
     $('front-invite').classList.toggle('hidden', !r.code);
     $('front-invite-code').textContent = r.code;
     start.disabled = !canStart();
@@ -343,7 +428,8 @@
     });
     go('home');
   }
-  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
+  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit, reserve3, mySeat, validSeats,
+    seats: () => seats.slice(), moveAction, requestSeat, moving: () => !!pending,
     openLocal: (page) => { if (page === 'solo') go('solo'); else if (['king', 'duel', 't3', 't5', 'train'].includes(page)) choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },

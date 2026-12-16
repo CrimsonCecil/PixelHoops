@@ -41,16 +41,9 @@
     try { localStorage.setItem('ph_circuit_control_slot', String(i)); } catch (e) { /* 与赛程存档独立 */ }
     return true;
   }
-  const T3_HOST = 0;
-  function reserveRoom3(links) {
-    const blue = [1, 2].filter(i => links.has(i)).length + 1, red = [3, 4, 5].filter(i => links.has(i)).length;
-    const first = red < blue ? 1 : 0;
-    for (const side of [first, 1 - first]) {
-      const i = lobby3.findIndex((s, i) => (i < 3 ? 0 : 1) === side && i !== T3_HOST && s.role === 'waiting' && !links.has(i));
-      if (i >= 0) return i;
-    }
-    return -1;
-  }
+  let nextIntroRound = 0;
+  // 开赛时冻结本局座位表。房间连接编号不随换队变化。
+  const courtSlot = id => matchConfig?.seats?.[id] ?? id;
   const rooms = PH.rooms, room = rooms.room;
   let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0, netSent = 0;
   let circuitMatch = null; // 只在本机巡回赛上场时持有；不从联机配置恢复这个标记。
@@ -308,7 +301,7 @@
     if (desk) { show('front-roster', false); return; }
     const t3 = opts.format === 't3';
     if (t3) {
-      const own = room.role === 'guest' ? roomSlot : room.role === 'host' ? T3_HOST : lobby3.findIndex(s => s.role === 'human');
+      const own = room.role ? PH.frontend.mySeat() : localControlSlot();
       if (inlineSlot === null || !PH.frontend.allowed(inlineSide, inlineSlot)) inlineSlot = own >= 0 ? own : null;
       inlineSide = inlineSlot >= 3 ? 1 : 0;
     } else {
@@ -330,7 +323,7 @@
     detail.hidden = !GM.ARCH[current];
     detail.textContent = '球员详情 ↗';
     $('front-roster-title').textContent = king ? (GM.ARCH[current]?.name || '已选') : dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
-      (room.role === 'host' && inlineSlot !== T3_HOST ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
+      (room.role === 'host' && inlineSlot !== PH.frontend.mySeat() ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
     const curKeys = CUR.map((c) => { const e = $('front-roster').querySelector('.' + c); return e && ['pk', 'tm', 'pos'].map((a) => e.dataset[a] != null ? '[data-' + a + '="' + e.dataset[a] + '"]' : '').find(Boolean); });
     const conferenceScroll = Array.from($('front-teams').querySelectorAll('.pk-team-row'), (row) => row.scrollLeft);
     pkTeams(); pkPositionChips();
@@ -566,6 +559,16 @@
     const b = $('role3-' + i), status = $('state3-' + i), s = PH.frontend.seat(i);
     const local = $('menu').dataset.ma === 't3';
     const showRole = !local || control3 === 'role';
+    const move = PH.frontend.moveAction(i), take = $('sit3-' + i), decline = $('decline3-' + i);
+    show(take.id, !!move); show(decline.id, move?.kind === 'accept');
+    take.disabled = !move || PH.frontend.moving();
+    decline.disabled = move?.kind !== 'accept' || PH.frontend.moving();
+    if (move) {
+      take.dataset.action = move.kind; take.textContent = move.label;
+      take.title = move.label + ' · ' + lobbySlotName(i) + '（带上当前球员）';
+      take.setAttribute('aria-label', take.title);
+      decline.setAttribute('aria-label', '拒绝与' + lobbySlotName(i) + '换位');
+    }
     show(b.id, showRole); b.disabled = !s.toggle || !showRole;
     b.dataset.role = s.role; b.textContent = local ? (s.role === 'human' ? '主控' : '设为主控') : s.label;
     if (local) b.setAttribute('aria-pressed', String(s.role === 'human')); else b.removeAttribute('aria-pressed');
@@ -586,8 +589,10 @@
   }
   lobby3.forEach((slot, i) => {
     const side = i < 3 ? 0 : 1, team = $(side ? 'lobby3-away' : 'lobby3-home');
-    team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button><small class="lobby3-state hidden" id="state3-' + i + '"></small></div>');
+    team.insertAdjacentHTML('beforeend', '<div class="lobby3-slot"><button type="button" id="pick3-' + i + '"></button><button type="button" class="lobby3-role" id="role3-' + i + '"></button><small class="lobby3-state hidden" id="state3-' + i + '"></small><div class="lobby3-moves"><button type="button" class="lobby3-move hidden" id="sit3-' + i + '"></button><button type="button" class="lobby3-move hidden" id="decline3-' + i + '">拒绝</button></div></div>');
     $('pick3-' + i).addEventListener('click', () => inlineTarget(side, i));
+    $('sit3-' + i).addEventListener('click', () => PH.frontend.requestSeat(i));
+    $('decline3-' + i).addEventListener('click', () => PH.frontend.requestSeat(i, true));
     $('role3-' + i).addEventListener('click', () => {
       if (!PH.frontend.seat(i).toggle) return;
       if (!room.role) { setHuman3(i); if ($('menu').dataset.ma === 't3') PH.matchSelect.sync('t3'); }
@@ -651,11 +656,11 @@
   const ROOM_INTRO_WAIT = 20000;
   const roomIntro = { done: new Set(), until: 0, sent: false };
   function resetRoomIntro() { roomIntro.done.clear(); roomIntro.until = 0; roomIntro.sent = false; }
-  function roomIntroDone(msg, slot) { if (room.role === 'host' && room.active && room.links.has(slot)) roomIntro.done.add(slot); }
+  function roomIntroDone(msg, slot) { if (room.role === 'host' && room.active && room.links.has(slot) && msg.round === matchConfig?.introRound) roomIntro.done.add(slot); }
   function roomIntroEnd(explicit) {
     if (!room.active || !matchConfig) return true;
     if (room.role === 'guest') {
-      if (!roomIntro.sent) { roomIntro.sent = true; rooms.introDone(); }
+      if (!roomIntro.sent) { roomIntro.sent = true; rooms.introDone(matchConfig.introRound); }
       return true;
     }
     if (room.role !== 'host' || explicit || [...room.links.keys()].every((slot) => roomIntro.done.has(slot))) return true;
@@ -924,25 +929,31 @@
     menuStatus(join ? '正在加入房间…' : '正在建立房间…');
     roomSlot = -1; $('netdiag-lobby')?.classList.add('hidden');
     if (mode === 't3') {
-      lobby3 = soloLobby3.map(({ arch }, i) => ({ arch, role: i === T3_HOST ? 'human' : 'waiting' }));
-      inlineSlot = join ? null : T3_HOST;
+      lobby3 = soloLobby3.map(({ arch }, i) => ({ arch, role: i === 0 ? 'human' : 'waiting' }));
+      inlineSlot = join ? null : 0;
     }
     PH.frontend.resetRoom();
     rooms.open(join ? code : '', mode, {
       ready: (id) => { field.value = id; roomStatus(); PH.frontend.changed(); refreshMenu(); },
       reserve: (requested, links) => requested !== mode ? -1 : mode === 't3'
-        ? reserveRoom3(links) : links.has(1) ? -1 : 1,
+        ? PH.frontend.reserve3() : links.has(1) ? -1 : 1,
       change: (left, reason) => {
-        if (screen === 'play' && left != null && G.mode === 't3') { delete aiTk[left]; G.players[left].ctrl = 'cpu'; if (reason) netToast(reason); }
+        if (screen === 'play' && left != null && G.mode === 't3') {
+          const pos = courtSlot(left);
+          delete aiTk[pos]; G.players[pos].ctrl = 'cpu';
+          if (G.intro) updateRoomVotes();
+          if (reason) netToast(reason);
+        }
         if (screen === 'play' && left != null && G.mode !== 't3') { toMenu(); menuStatus(reason || '对手已断开连接。'); if (reason) netToast(reason); }
         if (screen === 'menu' && room.role) { roomStatus(); PH.frontend.changed(); refreshMenu(); if (reason) menuStatus(reason); }
         if (left == null && room.links.size) { pingAt = performance.now(); rooms.ping(); }
       },
-      joined: (slot) => { roomSlot = slot; menuStatus(mode === 't3' ? '已加入 · ' + lobbySlotName(slot) : '已加入房间 · 选好球星，等待房主开始'); PH.frontend.joined(); refreshMenu(); pingAt = performance.now(); rooms.ping(); },
+      joined: (slot) => { roomSlot = slot; menuStatus(mode === 't3' ? '正在同步阵容…' : '已加入房间 · 选好球星，等待房主开始'); PH.frontend.joined(); refreshMenu(); pingAt = performance.now(); rooms.ping(); },
       message: (msg, slot) => PH.frontend.message(msg, slot),
       start: (config) => {
         if (!config || config.mode !== mode || (mode === 't3' && (!Array.isArray(config.slots) || config.slots.length !== 6 || !config.slots.every((s) => GM.ARCH[s.arch])))) return;
-        launchRoomMatch(config, roomSlot);
+        if (mode === 't3' && (!PH.frontend.validSeats(config.seats) || !Number.isSafeInteger(config.introRound))) return;
+        launchRoomMatch(config, mode === 't3' ? config.seats[roomSlot] : roomSlot);
       },
       state: (state) => roomState(netMerge(state)),
       effects: playRoomEffects,
@@ -1286,8 +1297,10 @@
     if (opts.mode === 't3' || opts.mode === 'online') {
       const t3 = opts.mode === 't3';
       if (!t3 && !room.links.has(1)) return;
+      const seats = t3 && room.role === 'host' ? PH.frontend.seats() : null;
       const config = same && !t3 && matchConfig ? { ...matchConfig, intro: opts.intro, court: pickCourt() } : { mode: opts.mode, court: pickCourt(), clock: opts.clock, target: opts.target, diff: opts.diff, fb: opts.fb, glen: opts.glen, travel: opts.travel === 'on', fouls: opts.fouls === 'on',
-        ...(t3 ? { slots: lobby3.map((s, i) => ({ arch: s.arch, role: room.links.has(i) ? 'remote' : s.role === 'waiting' ? 'cpu' : s.role })) }
+        ...(t3 ? { ...(seats ? { seats, introRound: ++nextIntroRound, intro: opts.intro } : {}),
+          slots: lobby3.map((s, i) => ({ arch: s.arch, role: seats && room.links.has(seats.indexOf(i)) ? 'remote' : s.role === 'waiting' ? 'cpu' : s.role })) }
           : { arch0: opts.arch0, arch1: pickArch(opts.arch1, opts.arch0), intro: opts.intro }) };
       if (room.role === 'host') {
         if (!room.code) return;
@@ -1295,7 +1308,7 @@
         rooms.broadcast({ type: 'start', config });
       }
       const teamControl = t3 && !room.role && opts.opponent !== 'online' && control3 === 'team';
-      const slot = teamControl ? localTeamSide() * 3 : t3 && room.role !== 'host' ? localControlSlot() : 0;
+      const slot = teamControl ? localTeamSide() * 3 : t3 ? (seats ? seats[0] : localControlSlot()) : 0;
       launchRoomMatch(config, slot, teamControl);
       return;
     }
@@ -3133,7 +3146,7 @@
       I.clearSys(); return;
     }
     if (replay) { I.clearSys(); if (key || button) { if (skipScene()) skipPress(); else skipReplay(); } return; }
-    if (skipScene() && !paused) { if (G.intro && room.role === 'host' && (I.introPressed('Escape') || I.introPressed('PadStart'))) GM.introEnd(); else if (I.introPressed() || I.introPressed('Escape') || I.introPressed('PadStart')) skipPress(); I.clearSys(); return; }
+    if (skipScene() && !paused) { if (G.intro && room.role === 'host' && matchConfig.mode !== 't3' && (I.introPressed('Escape') || I.introPressed('PadStart'))) GM.introEnd(); else if (I.introPressed() || I.introPressed('Escape') || I.introPressed('PadStart')) skipPress(); I.clearSys(); return; }
     if (screen === 'play' && G.intro && !paused) { if (I.introPressed('Escape') || I.introPressed('PadStart')) GM.introEnd(); else if (I.introPressed()) GM.introPress(); I.clearSys(); return; }
     if (I.sysPressed('KeyM')) toggleMusic();
     if (I.sysPressed('KeyI') && screen === 'play') toggleInfo();
@@ -3337,7 +3350,7 @@
       if (room.fxRound) GM.roomParticles.step(DT);
       rooms.input(aiOn && !paused ? { ...GM.t5.zeroInp(), ai: true } : local); I.endTick(); return;
     }
-    const inputs = rooms.inputs();
+    const inputs = rooms.inputs(matchConfig.seats);
     if (p) inputs[localSlot] = local;
     aiSync();
     if (t3) {
@@ -3392,10 +3405,11 @@
   }
   // 主机：本机与各客机的托管状态 → 球员 ctrl
   function aiSync() {
-    const remote = rooms.aiSlots(), slots = new Set([localSlot, ...room.links.keys(), ...Object.keys(aiTk).map(Number)]);
+    const remote = rooms.aiSlots(matchConfig.seats), connected = Array.from(room.links.keys(), courtSlot);
+    const slots = new Set([localSlot, ...connected, ...Object.keys(aiTk).map(Number)]);
     for (const s of slots) {
       const p = G.players[s]; if (!p) continue;
-      const want = s === localSlot ? aiOn && !paused : remote.has(s) && room.links.has(s);
+      const want = s === localSlot ? aiOn && !paused : remote.has(s) && connected.includes(s);
       if (want && !(s in aiTk) && p.ctrl !== 'cpu') { aiTk[s] = p.ctrl; p.ctrl = 'cpu'; }
       else if (!want && s in aiTk) {
         // 全队模式托管中也会换控，旧位置不能恢复为真人。
@@ -3647,14 +3661,21 @@
     const n = L.done ? L.t.length : Math.min(L.t.length, Math.max(1, Math.floor((G.time - (L.textAt ?? I.lt)) * 30)));
     $('talk-text').textContent = L.t.slice(0, n); box.classList.toggle('done', n >= L.t.length);
   }
-  $('talk').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.intro?.waitPeers && room.role === 'host') GM.introEnd(); else if (skipScene()) skipPress(); else GM.introPress(); });
-  // 在线真人 1V1：进场动画要两人都按确认键（空格 / 回车 / 手柄 A / Esc / Start）、回放要两人都按任意键才跳过；房主计票，客机只发自己的一票（通道可能丢包，未结束前每 0.5 秒补发）
-  const SKIP = { scene: '', votes: new Set(), n: 0, mine: false, endIn: 0, resend: 0 };
+  $('talk').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (G.intro?.waitPeers && room.role === 'host' && G.mode !== 't3') GM.introEnd(); else if (skipScene()) skipPress(); else GM.introPress(); });
+  // 联机 3V3 片头以连接编号去重。未到半数继续正常播放，不把一张票当作本机播放结束。
+  const SKIP = { scene: '', votes: new Set(), n: 0, need: 2, mine: false, endIn: 0, resend: 0, ack: false, seq: 0 };
   function skipScene() {
-    if (screen !== 'play' || !matchConfig || matchConfig.mode !== 'online' || !room.active || PH.tapeView.open) return '';
+    if (screen !== 'play' || !matchConfig || !room.active || PH.tapeView.open) return '';
+    if (matchConfig.mode === 't3') return G.intro ? 'intro' : '';
+    if (matchConfig.mode !== 'online') return '';
     return G.intro ? 'intro' : G.replay ? 'replay' : '';
   }
-  function skipReset(sc = '') { Object.assign(SKIP, { scene: sc, n: 0, mine: false, endIn: 0, resend: 0 }); SKIP.votes.clear(); }
+  function skipReset(sc = '') {
+    const humans = matchConfig?.slots?.filter(s => s.role === 'human' || s.role === 'remote').length || 1;
+    const need = sc && matchConfig.mode === 't3' ? Math.max(1, Math.ceil(humans / 2)) : 2;
+    Object.assign(SKIP, { scene: sc, n: 0, need, mine: false, endIn: 0, resend: 0, ack: false, seq: 0 });
+    SKIP.votes.clear();
+  }
   function skipSync() {
     const sc = skipScene();
     if (sc !== SKIP.scene) skipReset(sc);
@@ -3663,11 +3684,38 @@
   function skipPress() {
     const sc = skipSync(); if (!sc || SKIP.mine) return;
     SKIP.mine = true;
-    if (room.role === 'host') skipVote({ scene: sc }, localSlot);
-    else { SKIP.n = Math.max(SKIP.n, 1); rooms.skip(sc); }
+    if (room.role === 'host') skipVote({ scene: sc, round: matchConfig.introRound }, 0);
+    else {
+      if (matchConfig.mode !== 't3') SKIP.n = Math.max(SKIP.n, 1);
+      rooms.skip(sc, matchConfig.introRound);
+    }
+  }
+  function updateRoomVotes() {
+    if (room.role !== 'host' || skipSync() !== 'intro' || matchConfig.mode !== 't3') return;
+    for (const id of SKIP.votes) if (id !== 0 && !room.links.has(id)) SKIP.votes.delete(id);
+    SKIP.need = Math.ceil((1 + room.links.size) / 2);
+    SKIP.n = SKIP.votes.size;
+    const passed = SKIP.n >= SKIP.need;
+    rooms.broadcast({ type: 'skip', scene: 'intro', round: matchConfig.introRound, seq: ++SKIP.seq,
+      n: SKIP.n, need: SKIP.need, voters: [...SKIP.votes], passed });
+    if (passed) GM.introEnd();
   }
   function skipVote(msg, slot) {
     const sc = skipSync(); if (!sc || !msg || msg.scene !== sc) return;
+    if (matchConfig.mode === 't3') {
+      if (msg.round !== matchConfig.introRound) return;
+      if (room.role === 'host') {
+        if (slot !== 0 && !room.links.has(slot)) return;
+        SKIP.votes.add(slot); updateRoomVotes();
+      } else {
+        if (!Number.isSafeInteger(msg.seq) || msg.seq <= SKIP.seq || !Number.isInteger(msg.need) ||
+            msg.need < 1 || msg.need > 3 || !Array.isArray(msg.voters)) return;
+        SKIP.seq = msg.seq; SKIP.need = msg.need; SKIP.n = msg.voters.length;
+        SKIP.ack = msg.voters.includes(roomSlot);
+        if (msg.passed && SKIP.n >= SKIP.need) GM.introEnd();
+      }
+      return;
+    }
     if (room.role !== 'host') { SKIP.n = Math.max(SKIP.mine ? 1 : 0, Math.min(2, msg.n | 0)); return; }
     SKIP.votes.add(slot); SKIP.n = Math.min(2, SKIP.votes.size);
     rooms.broadcast({ type: 'skip', scene: sc, n: SKIP.n });
@@ -3675,17 +3723,27 @@
   }
   function skipTick() {
     const sc = skipSync(); if (!sc) return;
-    if (room.role === 'guest') { if (SKIP.mine && SKIP.n < 2 && ++SKIP.resend % 30 === 0) rooms.skip(sc); return; }
+    if (room.role === 'guest') {
+      if (SKIP.mine && !SKIP.ack && SKIP.n < SKIP.need && ++SKIP.resend % 30 === 0) rooms.skip(sc, matchConfig.introRound);
+      return;
+    }
     if (SKIP.endIn && --SKIP.endIn === 0) { if (sc === 'intro') GM.introEnd(); else G.replay.skip = true; }
   }
   function skipUi() {
     const sc = skipSync(), el = $('skipvote');
     stage.classList.toggle('vote', !!sc); show('skipvote', !!sc);
     if (!sc) return;
-    const cls = 's' + SKIP.n;
-    if (el.dataset.s !== cls) { el.dataset.s = cls; el.className = cls; $('skipvote-n').textContent = SKIP.n + '/2'; }
+    const t3 = matchConfig.mode === 't3', cls = 's' + SKIP.n;
+    const state = [sc, t3, SKIP.n, SKIP.need, SKIP.mine].join(':');
+    if (el.dataset.s === state) return;
+    el.dataset.s = state; el.className = cls;
+    $('skipvote-label').textContent = t3 ? (SKIP.mine ? '已投跳过' : '投票跳过') : '跳过';
+    $('skipvote-n').textContent = SKIP.n + '/' + SKIP.need;
+    el.classList.toggle('team-vote', t3);
+    el.style.setProperty('--vote-progress', 100 * SKIP.n / SKIP.need + '%');
   }
-  $('intro-skip').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.currentTarget?.dataset.unlock === '1') { PH.audio.ensure(); return; } GM.introEnd(); });
+  $('skipvote').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (skipScene()) skipPress(); });
+  $('intro-skip').addEventListener('pointerdown', (e) => { e.stopPropagation(); if (e.currentTarget?.dataset.unlock === '1') { PH.audio.ensure(); return; } if (G.mode === 't3' && skipScene()) skipPress(); else GM.introEnd(); });
   function cutin() {
     const c = G.cutin, el = $('cutin');
     for (let i = 0; i < 2; i++) { const pl = G.players[i], n = $('n' + i); if (n && pl) n.classList.toggle('skr', !!(pl.sk && pl.sk.hint === 'ready')); }
@@ -3894,7 +3952,9 @@
 
   function boot() {
     layout(); R.init(canvas); PH.input.initTouch(document);
-    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
+    PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, slotLabel: lobbySlotName,
+      focusSeat: i => { inlineSlot = i; inlineSide = Number(i >= 3); menuStatus('你的位置 · ' + lobbySlotName(i)); },
+      redraw: refreshMenu, status: menuStatus, action: roomAction,
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);

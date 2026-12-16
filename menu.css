@@ -762,3 +762,13 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   /* The title sits near the top edge on short and narrow screens: start it right of the X. */
   #menu[data-view=home] .front-intro { left:calc(var(--u) * 6 + 46px); }
 }
+
+/* 联机 3V3：保留房主的开放/电脑开关，下方单独处理人和球星一起换位。 */
+#lobby3 .lobby3-moves { display:none; }
+#menu[data-room][data-format=t3] #lobby3 .lobby3-moves:has(button:not(.hidden)) { display:flex; flex-wrap:wrap; justify-content:center; gap:3px; max-width:100%; }
+#menu[data-room][data-format=t3] #lobby3 .lobby3-move {
+  min-width:0; min-height:0; padding:5px clamp(3px,.6vw,10px); max-width:100%; font-size:clamp(11px,1.1vw,14px);
+  line-height:1.15; background:#09152e; color:#f5f6fa; border:1px solid #a6bed4; box-shadow:none; white-space:nowrap;
+}
+#menu[data-room][data-format=t3] #lobby3 .lobby3-move:is([data-action=move],[data-action=accept]) { color:#122117; background:#95efbe; border-color:#95efbe; }
+#menu[data-room][data-format=t3] #lobby3 .lobby3-move:is(:hover,:focus-visible,.pf) { outline:2px solid var(--front-gold,#ffd447); outline-offset:1px; }

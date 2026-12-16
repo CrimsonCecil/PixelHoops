@@ -169,7 +169,7 @@ async function scenario(name, options = {}) {
     ctx.PH.input.flush();
     const snapshotStart = main.indexOf('  function roomState(state)');
     const snapshot = main.slice(snapshotStart, main.indexOf('    const now = performance.now();', snapshotStart)) + '\n}';
-    return { G, GM, room, rooms, log, step, now: () => now, receive: slot => ctx.roomIntroDone({}, slot),
+    return { G, GM, room, rooms, log, step, now: () => now, receive: slot => ctx.roomIntroDone({ round: ctx.matchConfig.introRound }, slot),
       snapshot: () => vm.runInContext(snapshot + ';roomState({players:G.players});', ctx),
       reset: () => { ctx.resetRoomIntro(); GM.newGame({ mode: '2p', arch0: 'lebron', arch1: 'curry' }); GM.introStart(); },
       skip: key => {
@@ -183,7 +183,13 @@ async function scenario(name, options = {}) {
         }
         const original = ctx.PH.input.introPressed;
         ctx.PH.input.introPressed = code => code === key;
-        ctx.skipScene = () => 'intro'; ctx.skipPress = () => { throw new Error('host explicit skip must not become a vote'); };
+        if (options.mode === 't3') {
+          // 这个场景有一台主机、一台客机，主机一票已达半数。实际走投票逻辑。
+          ctx.screen = 'play'; ctx.matchConfig.introRound = 1; ctx.matchConfig.slots = [{ role: 'human' }, { role: 'remote' }];
+          vm.runInContext(main.slice(main.indexOf('  const SKIP ='), main.indexOf('  function skipUi()')), ctx);
+        } else {
+          ctx.skipScene = () => 'intro'; ctx.skipPress = () => { throw new Error('1V1 host explicit skip must not become a vote'); };
+        }
         vm.runInContext('(function(){const I=PH.input,button=false;' + main.split('\n').find(s => s.includes('if (skipScene() && !paused)')) + '})()', ctx);
         ctx.PH.input.introPressed = original;
       }
