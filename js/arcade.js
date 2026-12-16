@@ -10,7 +10,17 @@
     return 0;
   };
   const ratingClass = n => 'rating-' + bands[PH.ratingIndex(n)][1];
-  function init() {
+  const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s·.'’_-]+/g, '');
+  let query = '', pool = 'all';
+  function matches(a) {
+    if (pool === 'pro' && a.team === 'LEG' || pool === 'leg' && a.team !== 'LEG') return false;
+    return !query || [a.name, a.full, a.key, a.team, a.pos, PH.game.NBA[a.team]?.name].some(s => s && normalize(s).includes(query));
+  }
+  function count(n) {
+    $('king-count').textContent = n + ' 人';
+    $('king-random').disabled = !n;
+  }
+  function init(handlers) {
     const menu = $('menu'), guide = $('rating-guide');
     guide.querySelector('.rating-bands').innerHTML = bands.map(([min, key, name], i) => {
       const max = (bands[i + 1]?.[0] ?? 100) - 1;
@@ -42,10 +52,37 @@
       compact(on);
       try { localStorage.setItem('ph_compact', on ? '1' : '0'); } catch {}
     };
+    $('front-roster').insertAdjacentHTML('afterbegin', `
+      <div class="king-tools">
+        <div class="king-pool" role="group" aria-label="球员范围">
+          <button data-scope="all" aria-pressed="true">全部</button><button data-scope="pro" aria-pressed="false">现役</button><button data-scope="leg" aria-pressed="false">传奇</button>
+        </div>
+        <input id="king-search" type="search" aria-label="搜索球员或球队" autocomplete="off" placeholder="搜索球员" maxlength="48">
+        <button id="king-filters" aria-expanded="false" aria-controls="front-teams front-positions">筛选</button>
+        <button id="king-random">随机</button>
+      </div>`);
+    $('king-search').insertAdjacentHTML('beforebegin', '<span id="king-count"></span>');
+    const grid = $('front-grid');
+    $('king-random').onclick = handlers.random;
+    $('king-filters').onclick = e => {
+      const expanded = $('front-roster').classList.toggle('filters-open');
+      e.currentTarget.setAttribute('aria-expanded', String(expanded));
+      e.currentTarget.textContent = expanded ? '收起' : '筛选';
+    };
+    $('king-search').oninput = e => {
+      query = normalize(e.target.value); handlers.filter(); grid.scrollTop = 0;
+    };
+    menu.querySelector('.king-pool').onclick = e => {
+      const b = e.target.closest('[data-scope]'); if (!b) return;
+      pool = b.dataset.scope;
+      for (const item of b.parentElement.children) item.setAttribute('aria-pressed', String(item === b));
+      handlers.filter(); grid.scrollTop = 0;
+    };
     const paths = {
       local: 'M4 5h16v2h2v10h-2v2H4v-2H2V7h2zM6 12h5m-2.5-2.5v5M15 11h1m1 2h1',
       online: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 0q-8 10 0 20 8-10 0-20M2 12h20',
-      friends: 'M3 21V5h10v16H3zm7-8v-2M15 11h7m-3-3 3 3-3 3'
+      friends: 'M3 21V5h10v16H3zm7-8v-2M15 11h7m-3-3 3 3-3 3',
+      practice: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l9-9m-5 1v4h4'
     };
     const icon = path => '<svg aria-hidden="true" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="' + path + '"/></svg>';
     const choices = Array.from(menu.querySelectorAll('.arc-main button'));
@@ -58,5 +95,5 @@
     }
     highlight(choices[0]);
   }
-  PH.arcade = { init, ratingClass };
+  PH.arcade = { init, matches, count, ratingClass };
 })();

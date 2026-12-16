@@ -307,7 +307,7 @@
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
     const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
     if (key === themeKey && tone === nextTone) return;
-    themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null;
+    themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null; floorTexture = null;
     const wood = SCN ? SCN.wood : WOOD_BASE, woodIn = SCN ? SCN.woodIn : WOOD_IN;
     for (let i = 0; i < LV.length; i++) {
       for (let j = 0; j < 5; j++) { WOOD[i][j] = courtHex(wood[j], LV[i]); WOODI[i][j] = courtHex(woodIn[j], LV[i]); }
@@ -334,6 +334,7 @@
   }
   const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+  let floorTexture = null;
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
   setTheme(null);
@@ -604,13 +605,122 @@
     const d = Math.sqrt(ds);
     return Math.abs(d - r) < lw + ld * (d > 0.01 ? y / d : 0);
   }
+  // 桌面逐像素渲染和手机俯视贴图共用相同的场线、图案和光照算法。
+  function paintFloorRow(pixels, width, sy, wx, wr, stx, sty, lw, lwy, yawed, mir, wall) {
+    // 先用距离平方排除远离圆弧的像素；只有靠近线条才算根号和实际线宽。
+    const ld = lwy - lw, band = lw + Math.abs(ld);
+    const low3 = Math.max(0, 6.75 - band) ** 2, high3 = (6.75 + band) ** 2;
+    const low1 = Math.max(0, 1.25 - band) ** 2, high1 = (1.25 + band) ** 2;
+    const low2 = Math.max(0, 1.8 - band) ** 2, high2 = (1.8 + band) ** 2;
+    const row = sy * width, by = (sy & 3) * 4;
+    // 正面机位整行在同一个深度；预先算出四个抖动位置的亮度分界。
+    if (!yawed) {
+      const dy = (mir && wr < 0 ? -wr : wr) - 9;
+      for (let i = 0; i < 4; i++) {
+        const d = BAYER[by + i] / 16 - 0.35, c = i * 3;
+        for (let j = 0; j < 3; j++) floorLight[c + j] = ((j + 1 - d) / LIGHT) ** 2 - dy * dy;
+      }
+    }
+    for (let sx = 0; sx < width; sx++, wx += stx, wr += sty) {
+      const wy = mir && wr < 0 ? -wr : wr;
+      if (wy > 17.4) { if (wall) pixels[row + sx] = WALL; continue; }
+      const dyr = wy - HOOP.y, dyf = wy - 8.2;
+      const yIn = wy > -lwy && wy < 14 + lwy;
+      const yEdge = wy < lwy || wy > 14 - lwy;
+      const ax = wx < 0 ? -wx : wx;
+      let col;
+      const motif = finish && ax<=7.5 && wy>=8.1 && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
+      if (!yIn || ax > 7.5 + lw) {
+        col = motif ? pigment[motif-1][1] : wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
+        pixels[row + sx] = col; continue;
+      }
+      // 光照层级（抖动）；侧机位的深度随横坐标变化，仍逐像素计算。
+      const x2 = wx * wx, lx = x2 * 0.6;
+      let lv;
+      if (!yawed) {
+        const c = (sx & 3) * 3;
+        lv = lx < floorLight[c + 1] ? +(lx >= floorLight[c]) : 2 + (lx >= floorLight[c + 2]);
+      } else {
+        lv = (Math.sqrt(lx + (wy - 9) * (wy - 9)) * LIGHT + BAYER[(sx & 3) + by] / 16 - 0.35) | 0;
+        if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
+      }
+      const lineLevel = lv;
+      if (lightStage) {
+        const ix = Math.max(0, Math.min(255, (wx*16+128)|0));
+        const iy = Math.max(0, Math.min(239, (wy*16+8)|0));
+        lv += lightMap[(iy<<8)+ix];
+      }
+      let line = false;
+      if (yEdge || ax > 7.5 - lw) line = true;
+      else {
+        const dr = x2 + dyr * dyr, arc3 = wy < 11.01;
+        const in3 = arc3 ? dr < 6.75 * 6.75 : ax < 6.6;
+        if (arc3 ? dr >= low3 && dr <= high3 && onArc(dr, Math.abs(dyr), 6.75, lw, ld) : Math.abs(ax - 6.6) < lw) line = true;
+        else if ((Math.abs(ax - 2.45) < lw && wy > 8.2) || (Math.abs(dyf) < lwy && ax < 2.45)) line = true;
+        else if (wy < HOOP.y && dr >= low1 && dr <= high1 && onArc(dr, Math.abs(dyr), 1.25, lw, ld)) line = true;
+        else {
+          const d2 = x2 + dyf * dyf, d3 = x2 + wy * wy;
+          if (wy < 8.2 && d2 >= low2 && d2 <= high2 && onArc(d2, Math.abs(dyf), 1.8, lw, ld)) line = true;
+          else if (d3 >= low2 && d3 <= high2 && onArc(d3, wy, 1.8, lw, ld)) line = true;
+          else if (ax < 2.45 && wy > 8.2) col = ((Math.floor(wx / 0.28) & 1) ? PAINT : PAINT2)[lv];
+          else if (d3 < 1.8 * 1.8) col = PAINT2[lv];
+          else if (FLOOR === 2) col = (in3 ? WOODI : WOOD)[lv][PH.COURTS.artCell(wx, wy)];
+          else if (FLOOR === 1) col = (in3 ? WOODI : WOOD)[lv][hash(Math.floor(wx / 0.4) * 31 + Math.floor(wy / 0.4) * 57) % 5];
+          else {
+            const pl = Math.floor(wx / 0.28);
+            const seg = Math.floor((wy + (pl & 3) * 0.9) / 3.2);
+            col = (in3 ? WOODI : WOOD)[lv][hash(pl * 31 + seg) % 5];
+          }
+        }
+      }
+      pixels[row + sx] = line ? LINE[lineLevel] : motif ? pigment[motif-1][lineLevel] : col;
+    }
+  }
+
+  // 正面机位下，每个屏幕横行都对应球场上一条等深度的线。
+  // 每座球场只绘制一次俯视图，跟拍时按原透视投影逐行取样，球员和球仍按原分辨率绘制。
+  const TEX_SCALE = 32, TEX_HALF = 12, TEX_NEAR = -3.6;
+  function makeFloorTexture() {
+    const tex = document.createElement('canvas');
+    tex.width = 2 * TEX_HALF * TEX_SCALE;
+    tex.height = Math.round((17.4 - TEX_NEAR) * TEX_SCALE);
+    const c = tex.getContext('2d'), img = c.createImageData(tex.width, tex.height);
+    const pixels = new Uint32Array(img.data.buffer);
+    for (let y = 0; y < tex.height; y++) {
+      paintFloorRow(pixels, tex.width, y, .5 / TEX_SCALE - TEX_HALF, (y + .5) / TEX_SCALE + TEX_NEAR,
+        1 / TEX_SCALE, 0, .05, .085, false, false, false);
+    }
+    c.putImageData(img, 0, 0);
+    return tex;
+  }
+  function projectFloor() {
+    const tex = floorTexture || (floorTexture = makeFloorTexture());
+    fctx.imageSmoothingEnabled = false;
+    fctx.clearRect(0, 0, W, H);
+    const center = W / 2 + cam.ox + offsetX3, u = (cam.x + TEX_HALF) * TEX_SCALE;
+    let first = H;
+    for (let y = 0; y < H; y++) {
+      if (rowY[y] > 17.4) continue;
+      if (y < first) first = y;
+      const step = TEX_SCALE / rowS[y], x = u - center * step;
+      const row = Math.min(tex.height - 1, Math.max(0, Math.floor((rowY[y] - TEX_NEAR) * TEX_SCALE)));
+      // 超广角时把场外最边沿一列延伸到屏幕边缘。
+      if (x < 0) fctx.drawImage(tex, 0, row, 1, 1, 0, y, Math.ceil(-x / step), 1);
+      if (x + W * step > tex.width) {
+        const right = Math.floor((tex.width - x) / step);
+        fctx.drawImage(tex, tex.width - 1, row, 1, 1, right, y, W - right, 1);
+      }
+      fctx.drawImage(tex, x, row, W * step, 1, 0, y, W, 1);
+    }
+    return first;
+  }
+
   function drawFloor() {
     // 地板只由机位和配色决定；机位完全一样时直接复用上一次的像素。
     const mir = PH.game?.G?.mode === 't5';
     const view = [cam.x, cam.y, cam.z, cam.F, cam.ox, cam.oy, cam.fy, cam.fz, cam.uy, cam.uz, cam.ca, cam.sa, offsetX3, offsetY3, mir];
     if (floorView && view.every((v, i) => v === floorView[i])) return floorFirst;
     floorView = view;
-    fbuf.fill(0);
     const cy = H / 2 + cam.oy + offsetY3, dz = -cam.z, ca = cam.ca, sa = cam.sa, yawed = sa !== 0;
     for (let sy = 0; sy <= H; sy++) {
       const t = (cy - (sy + 0.5)) / cam.F;
@@ -620,6 +730,12 @@
       rowY[sy] = cam.y + dy;
       rowS[sy] = cam.F / (dy * cam.fy + dz * cam.fz);
     }
+    // 侧拍回放每一列的深度不同，仍走通用路径。
+    if (PH.mobile && !mir && !yawed && ca === 1) {
+      floorFirst = projectFloor();
+      return floorFirst;
+    }
+    fbuf.fill(0);
     let firstRow = H;
     // 5V5 的 2K 镜头：全场 = 半场镜像（|y|），只在 t5 模式下生效
     for (let sy = 0; sy < H; sy++) {
@@ -632,76 +748,8 @@
       const lwR = 0.6 * inv, lwyR = 0.6 * Math.abs(prev - wc);
       const lw = Math.max(0.05, yawed ? lwR * Math.abs(ca) + lwyR * Math.abs(sa) : lwR);
       const lwy = Math.max(0.05, yawed ? lwyR * Math.abs(ca) + lwR * Math.abs(sa) : lwyR);
-      // 先用距离平方排除远离圆弧的像素；只有靠近线条才算根号和实际线宽。
-      const ld = lwy - lw, band = lw + Math.abs(ld);
-      const low3 = Math.max(0, 6.75 - band) ** 2, high3 = (6.75 + band) ** 2;
-      const low1 = Math.max(0, 1.25 - band) ** 2, high1 = (1.25 + band) ** 2;
-      const low2 = Math.max(0, 1.8 - band) ** 2, high2 = (1.8 + band) ** 2;
-      let wx = cam.x + l0 * ca + f * sa, wr = cam.y - l0 * sa + f * ca;
-      const stx = inv * ca, sty = -inv * sa, wall = sy >= firstRow;
-      const row = sy * W, by = (sy & 3) * 4;
-      // 正面机位整行在同一个深度；预先算出四个抖动位置的亮度分界。
-      if (!yawed) {
-        const dy = (mir && wr < 0 ? -wr : wr) - 9;
-        for (let i = 0; i < 4; i++) {
-          const d = BAYER[by + i] / 16 - 0.35, c = i * 3;
-          for (let j = 0; j < 3; j++) floorLight[c + j] = ((j + 1 - d) / LIGHT) ** 2 - dy * dy;
-        }
-      }
-      for (let sx = 0; sx < W; sx++, wx += stx, wr += sty) {
-        const wy = mir && wr < 0 ? -wr : wr;
-        if (wy > 17.4) { if (wall) fbuf[row + sx] = WALL; continue; }
-        const dyr = wy - HOOP.y, dyf = wy - 8.2;
-        const yIn = wy > -lwy && wy < 14 + lwy;
-        const yEdge = wy < lwy || wy > 14 - lwy;
-        const ax = wx < 0 ? -wx : wx;
-        let col;
-        const motif = finish && ax<=7.5 && wy>=8.1 && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
-        if (!yIn || ax > 7.5 + lw) {
-          col = motif ? pigment[motif-1][1] : wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
-          fbuf[row + sx] = col; continue;
-        }
-        // 光照层级（抖动）；侧机位的深度随横坐标变化，仍逐像素计算。
-        const x2 = wx * wx, lx = x2 * 0.6;
-        let lv;
-        if (!yawed) {
-          const c = (sx & 3) * 3;
-          lv = lx < floorLight[c + 1] ? +(lx >= floorLight[c]) : 2 + (lx >= floorLight[c + 2]);
-        } else {
-          lv = (Math.sqrt(lx + (wy - 9) * (wy - 9)) * LIGHT + BAYER[(sx & 3) + by] / 16 - 0.35) | 0;
-          if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
-        }
-        const lineLevel = lv;
-        if (lightStage) {
-          const ix = Math.max(0, Math.min(255, (wx*16+128)|0));
-          const iy = Math.max(0, Math.min(239, (wy*16+8)|0));
-          lv += lightMap[(iy<<8)+ix];
-        }
-        let line = false;
-        if (yEdge || ax > 7.5 - lw) line = true;
-        else {
-          const dr = x2 + dyr * dyr, arc3 = wy < 11.01;
-          const in3 = arc3 ? dr < 6.75 * 6.75 : ax < 6.6;
-          if (arc3 ? dr >= low3 && dr <= high3 && onArc(dr, Math.abs(dyr), 6.75, lw, ld) : Math.abs(ax - 6.6) < lw) line = true;
-          else if ((Math.abs(ax - 2.45) < lw && wy > 8.2) || (Math.abs(dyf) < lwy && ax < 2.45)) line = true;
-          else if (wy < HOOP.y && dr >= low1 && dr <= high1 && onArc(dr, Math.abs(dyr), 1.25, lw, ld)) line = true;
-          else {
-            const d2 = x2 + dyf * dyf, d3 = x2 + wy * wy;
-            if (wy < 8.2 && d2 >= low2 && d2 <= high2 && onArc(d2, Math.abs(dyf), 1.8, lw, ld)) line = true;
-            else if (d3 >= low2 && d3 <= high2 && onArc(d3, wy, 1.8, lw, ld)) line = true;
-            else if (ax < 2.45 && wy > 8.2) col = ((Math.floor(wx / 0.28) & 1) ? PAINT : PAINT2)[lv];
-            else if (d3 < 1.8 * 1.8) col = PAINT2[lv];
-            else if (FLOOR === 2) col = (in3 ? WOODI : WOOD)[lv][PH.COURTS.artCell(wx, wy)];
-            else if (FLOOR === 1) col = (in3 ? WOODI : WOOD)[lv][hash(Math.floor(wx / 0.4) * 31 + Math.floor(wy / 0.4) * 57) % 5];
-            else {
-              const pl = Math.floor(wx / 0.28);
-              const seg = Math.floor((wy + (pl & 3) * 0.9) / 3.2);
-              col = (in3 ? WOODI : WOOD)[lv][hash(pl * 31 + seg) % 5];
-            }
-          }
-        }
-        fbuf[row + sx] = line ? LINE[lineLevel] : motif ? pigment[motif-1][lineLevel] : col;
-      }
+      paintFloorRow(fbuf, W, sy, cam.x + l0 * ca + f * sa, cam.y - l0 * sa + f * ca,
+        inv * ca, -inv * sa, lw, lwy, yawed, mir, sy >= firstRow);
     }
     fctx.putImageData(fimg, 0, 0);
     floorFirst = firstRow;

@@ -1,234 +1,366 @@
-// 手机单挑版。三种玩法共用同一份选人名单，只有双方确认人选后才开始联机对局。
+// A: arcade navigation. Game rules and simulation remain in main.js.
 (function () {
-  const PH = window.PH, $ = id => document.getElementById(id);
-  const menu = $('menu'), arch = PH.game.ARCH;
-  const titles = { cpu: '人机对战', quick: '在线匹配', host: '创建房间', join: '加入房间' };
-  let ctx, view, kind = 'cpu', invite = '', opponent = 'random', ready = false, paired = false;
-  let timer, deadline, error = '';
-
+  const PH = window.PH, GM = PH.game, $ = (id) => document.getElementById(id);
+  const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let ctx, view = 'home', previous = 'solo', roomName = '来一场像素斗牛', filter = 'all';
+  let listTimer, generation = 0, roomsList = [], published = '', listBusy = false;
+  const synced = new Set(), confirmed = new Set(), received = new Map();
+  let remoteMembers = [], remoteReady = {}, remoteSynced = {}, pending = null, guestRev = 0, lobbySeq = 0;
+  function resetRoom() {
+    synced.clear(); confirmed.clear(); received.clear();
+    remoteMembers = []; remoteReady = {}; remoteSynced = {}; pending = null; guestRev = 0; lobbySeq = 0;
+  }
+  const labels = { duel: '1V1 · 半场斗牛', t3: '3V3 · 半场组队', t5: '5V5 · 全场比赛', king: '斗牛之王', train: '自由训练' };
+  const fmt = () => ctx.opts.format === 't3' ? 't3' : 'online';
+  const members = () => [0, ...ctx.room.links.keys()];
+  let quitting = false;
+  const quitOpen = () => !$('front-quit-box').classList.contains('hidden');
+  // Home-only quit: confirm first; browsers only let script close tabs it opened, so otherwise show a quit screen.
+  function quitBox(open, bye = false, refocus = true) {
+    const box = $('front-quit-box'), nav = $('menu').querySelector('.arc-main');
+    box.classList.toggle('hidden', !open); box.classList.toggle('bye', bye);
+    $('front-quit-title').textContent = bye ? '已退出游戏，可以直接关闭此页面' : '确定退出游戏？';
+    $('front-quit-no').textContent = bye ? '回到游戏' : '取消';
+    $('front-quit-yes').classList.toggle('hidden', bye);
+    const behind = [nav, ...$('menu').querySelectorAll('.arc-tools, .arc-bottom'), $('front-quit'), $('menutop')];
+    for (const el of behind) { el.inert = open; for (const b of el.matches('button') ? [el] : el.querySelectorAll('button, input')) { b.classList.remove('pf', 'pf2'); b.toggleAttribute('data-nonav', open); } }
+    if (open) { $('qvol').classList.add('hidden'); $('btn-qvol').setAttribute('aria-expanded', 'false'); }
+    quitting = bye;
+    if (refocus) (open ? $('front-quit-no') : $('front-quit')).focus({ preventScroll: true });
+  }
+  function quitGame() {
+    try { window.close(); } catch (e) { /* not script-closable */ }
+    setTimeout(() => {
+      if (window.closed) return;
+      if (document.fullscreenElement || document.webkitFullscreenElement) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      quitBox(true, true);
+    }, 150);
+  }
   function go(next) {
-    view = menu.dataset.view = next;
-    menu.dataset.format = 'duel';
-    menu.dataset.duel = kind;
-    menu.scrollTop = 0;
-    $('qvol').classList.add('hidden');
-    $('btn-qvol').setAttribute('aria-expanded', 'false');
-    menu.querySelectorAll('.pf,.pf2').forEach(el => el.classList.remove('pf', 'pf2'));
-    menu.focus({ preventScroll: true });
+    if (quitOpen()) quitBox(false, false, false);
+    const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
+    generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
+    view = next; $('menu').dataset.view = view;
+    $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容', circuit: '街区之王' }[next];
+    if (next === 'lobby') { ctx.rooms.prepareIce?.(); loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
+    refresh();
+    const first = next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
+    if (first && first.offsetParent && (next !== 'home' || restoreFocus)) first.focus({ preventScroll: true });
+    else if (next === 'home') { $('menu').tabIndex = -1; $('menu').focus({ preventScroll: true }); }
+  }
+  function leave(next) {
+    PH.directory.stop(); published = ''; ctx.rooms.close(); resetRoom(); ctx.status('');
+    ctx.opts.opponent = 'cpu'; ctx.redraw(); go(next);
+  }
+  function openCircuit() {
+    if (!ctx) return;
+    const pad = $('front-circuit').classList.contains('pf');
+    $('menu').querySelectorAll('.pf,.pf2').forEach((el) => el.classList.remove('pf', 'pf2'));
+    PH.circuitView.open();
+    go('circuit');
+    if (pad) $('circuit-board').querySelector('[data-cc-main]')?.classList.add('pf');
+    $('menu').scrollTop = 0;
+  }
+  function leaveCircuit() {
+    const pad = !!$('circuit-board').querySelector('.pf');
+    $('circuit-board').querySelectorAll('.pf').forEach((el) => el.classList.remove('pf'));
+    go('solo');
+    const b = $('front-circuit'); b.focus({ preventScroll: true }); if (pad) b.classList.add('pf');
+    b.scrollIntoView({ block: 'nearest' });
+  }
+  function choose(format, online = false, returnView = 'solo') {
+    ctx.opts.format = format; ctx.opts.opponent = online ? 'online' : format === 'duel' && PH.input.pads().length >= 2 ? '2p' : 'cpu';
+    previous = online ? 'lobby' : returnView; resetRoom(); ctx.redraw(); go('select');
+  }
+  function capacity() { return ctx.opts.format === 't3' ? Math.min(6, 1 + ctx.lobby.filter((s) => s.role === 'waiting').length) : 2; }
+  function publish() {
+    if (ctx.room.role !== 'host' || !ctx.room.code || ctx.room.active) return;
+    const code = ctx.room.code;
+    if (published === code) { PH.directory.update(); return; }
+    published = code;
+    PH.directory.publish(code, () => ({ name: roomName, mode: fmt(), players: 1 + ctx.room.links.size, capacity: Math.max(1 + ctx.room.links.size, capacity()) }),
+      () => { if (ctx.room.code === code && !ctx.room.active) ctx.status('房间已建立；公开大厅暂不可用，可让朋友通过直连加入：' + code); });
+  }
+  const ready = (i) => i === 0 || (ctx.room.role === 'host' ? synced.has(i) && (fmt() !== 't3' || confirmed.has(i)) : remoteReady[i] === true);
+  function sync() {
+    if (ctx.room.role !== 'host') return;
+    const list = members();
+    ctx.rooms.broadcast({ type: 'lobby', seq: ++lobbySeq, name: roomName, arch0: ctx.opts.arch0, arch1: ctx.opts.arch1, members: list,
+      slots: ctx.lobby.map((s) => ({ ...s })), ready: Object.fromEntries(list.map((i) => [i, ready(i)])),
+      synced: Object.fromEntries(list.map((i) => [i, i === 0 || synced.has(i)])), revs: Object.fromEntries(received) });
+  }
+  function changed() {
+    for (const i of synced) if (!ctx.room.links.has(i)) { synced.delete(i); confirmed.delete(i); received.delete(i); }
+    publish(); sync(); refresh();
+  }
+  function sendPick(ready) {
+    const i = ctx.slot();
+    if (i <= 0 || i >= ctx.lobby.length) return;
+    pending = { rev: ++guestRev, arch: ctx.lobby[i].arch, ready };
+    ctx.rooms.sendLobby(pending);
     ctx.redraw();
+  }
+  function selectionChanged() {
+    if (ctx.room.role === 'guest') {
+      if (fmt() === 't3') sendPick(false);
+      else ctx.rooms.sendLobby({ arch: ctx.opts.arch1, ready: true });
+    } else sync();
     refresh();
-  }
-  function choose(mode, code = '') {
-    kind = mode;
-    invite = code;
-    ctx.opts.opponent = mode === 'cpu' ? 'cpu' : 'online';
-    if (mode !== 'cpu') {
-      opponent = ctx.opts.arch1;
-      ctx.opts.arch1 = 'random';
-      ctx.rooms.prepareIce();
-    }
-    $('front-select-title').textContent = titles[mode];
-    go('select');
-  }
-  function stop() {
-    clearInterval(timer);
-    clearTimeout(deadline);
-    ctx.rooms.close();
-    ctx.status('');
-    ready = paired = false;
-    error = '';
-    if (kind !== 'cpu') ctx.opts.arch1 = opponent;
-    ctx.opts.opponent = 'cpu';
-    kind = 'cpu';
-  }
-  function reset() { stop(); go('home'); }
-  function back() {
-    if (view === 'home') return false;
-    const prev = view, mode = kind;
-    stop();
-    if (prev === 'wait') choose(mode, invite);
-    else if (prev === 'select' && ['host','join'].includes(mode)) go('friends');
-    else go('home');
-    return true;
-  }
-  const canStart = () => (view === 'select' && kind === 'cpu') ||
-    (view === 'wait' && ready && ctx.room.role === 'host' && ctx.room.links.has(1));
-  function refresh() {
-    if (view === 'select') {
-      $('btn-start').textContent = kind === 'quick' ? '开始匹配' : kind === 'cpu' ? '开始比赛' : titles[kind];
-      $('btn-start').disabled = false;
-      $('pick1').disabled = kind !== 'cpu';
-      $('ma-targets').children[1].disabled = kind !== 'cpu';
-      $('duel-note').textContent = kind === 'quick' ? '11 分制 · 匹配成功后自动开赛' :
-        kind === 'host' ? '建房后，分享房间码邀请好友' : kind === 'join' ? '房间 ' + invite : '';
-      return;
-    }
-    if (view !== 'wait') return;
-    const r = ctx.room, host = r.role === 'host', quick = kind === 'quick';
-    const sharing = !error && !quick && host && !!r.code && !r.links.size;
-    $('duel-invite').hidden = !sharing;
-    $('duel-code').textContent = sharing ? r.code : '';
-    $('duel-play').hidden = quick || !canStart();
-    $('duel-retry').hidden = !error;
-    $('duel-elapsed').hidden = !quick || !!error;
-    $('duel-cancel').textContent = error ? '返回选人' : quick ? '取消匹配' : '离开房间';
-    $('duel-heading').textContent = error ? '连接中断' : quick ? (paired ? '已匹配对手' : '正在匹配') :
-      sharing ? '等待好友加入' : !r.code ? titles[kind] : host ? '好友已加入' : '已加入房间';
-    $('duel-state').textContent = error || (quick ? (paired ? '正在同步球员…' : '正在寻找另一名在线玩家') :
-      sharing ? '把房间码或邀请链接发给好友' : !r.code ? '正在连接…' :
-      host ? (ready ? arch[ctx.opts.arch1].name + ' 已准备' : '正在同步球员…') : '等待房主开始比赛');
-  }
-  function failed(reason) {
-    if (view !== 'wait') return;
-    clearInterval(timer);
-    clearTimeout(deadline);
-    ctx.rooms.close();
-    ready = false;
-    error = reason;
-    refresh();
-  }
-  function matched(code) {
-    paired = true;
-    // The second player switches from their temporary queue socket to the first player's room.
-    deadline = setTimeout(() => failed('对手未能连接，请重新匹配。'), 15000);
-    if (code) ctx.action(code);
-    refresh();
-  }
-  function connect() {
-    error = '';
-    paired = ready = false;
-    $('duel-link').hidden = true;
-    $('duel-copy').textContent = '复制邀请链接';
-    $('duel-player').textContent = arch[ctx.opts.arch0].name;
-    ctx.face($('duel-face'), arch[ctx.opts.arch0], PH.game.TEAMS[0]);
-    go('wait');
-    if (kind === 'quick') {
-      const start = Date.now();
-      const tick = () => {
-        const sec = Math.floor((Date.now() - start) / 1000);
-        $('duel-elapsed').textContent = [Math.floor(sec / 60), sec % 60].map(n => String(n).padStart(2,'0')).join(':');
-      };
-      tick();
-      timer = setInterval(tick, 1000);
-    }
-    ctx.action(invite, kind === 'quick' ? matched : null);
   }
   function message(msg, slot) {
-    if (ctx.room.role !== 'host' || slot !== 1 || !ctx.room.links.has(slot) || !Object.hasOwn(arch, msg.arch)) return;
-    ctx.opts.arch1 = msg.arch;
-    ready = true;
-    refresh();
-    if (kind === 'quick' && paired) ctx.start();
-  }
-  function changed(left) {
-    if (left != null) {
-      ready = false;
-      if (kind === 'quick') { failed('对手已离开，请重新匹配。'); return; }
+    if (ctx.room.role === 'host') {
+      if (!ctx.room.links.has(slot)) return;
+      if (fmt() === 't3') {
+        if (Number.isSafeInteger(msg.rev) && msg.rev > (received.get(slot) || 0) && Object.hasOwn(GM.ARCH, msg.arch)) {
+          received.set(slot, msg.rev);
+          ctx.lobby[slot].arch = msg.arch;
+          if (msg.ready === true) confirmed.add(slot); else confirmed.delete(slot);
+        }
+      } else if (Object.hasOwn(GM.ARCH, msg.arch)) ctx.opts.arch1 = msg.arch;
+      synced.add(slot); sync(); ctx.redraw();
+    } else {
+      // WebRTC 接管前后的两份阵容可能交错到达，保留房主最后一次同步。
+      if (fmt() === 't3') {
+        if (!Number.isSafeInteger(msg.seq) || msg.seq <= lobbySeq) return;
+        lobbySeq = msg.seq;
+      }
+      if (Object.hasOwn(GM.ARCH, msg.arch0)) ctx.opts.arch0 = msg.arch0;
+      if (Object.hasOwn(GM.ARCH, msg.arch1)) ctx.opts.arch1 = msg.arch1;
+      remoteMembers = Array.isArray(msg.members) ? msg.members.filter(i => Number.isInteger(i) && i >= 0 && i < 6) : [];
+      remoteReady = msg.ready || {}; remoteSynced = msg.synced || {};
+      if (fmt() === 't3' && Array.isArray(msg.slots) && msg.slots.length === 6 &&
+        msg.slots.every((s) => s && Object.hasOwn(GM.ARCH, s.arch) && ['human', 'cpu', 'waiting'].includes(s.role))) {
+        const i = ctx.slot();
+        if (pending && msg.revs?.[i] >= pending.rev) pending = null;
+        msg.slots.forEach((s, j) => Object.assign(ctx.lobby[j], { arch: j === i && pending ? pending.arch : s.arch, role: s.role }));
+      }
+      if (typeof msg.name === 'string') roomName = msg.name.slice(0, 24);
+      ctx.redraw();
     }
-    refresh();
   }
-  async function copyLink() {
-    const link = new URL(location.pathname, location.origin);
-    link.searchParams.set('room', ctx.room.code);
-    const field = $('duel-link');
-    field.value = link.href;
+  function seat(i) {
+    const r = ctx.room, me = r.role === 'host' ? 0 : ctx.slot(), s = ctx.lobby[i];
+    if (!r.role) return { toggle: true, role: s.role, label: s.role === 'human' ? '你' : '电脑' };
+    const joined = r.role === 'host' ? r.links.has(i) : remoteMembers.includes(i);
+    if (i === 0 || joined || i === me) {
+      const own = i === me, same = me >= 0 && (i < 3) === (me < 3);
+      const label = own ? (i === 0 ? '你 · 房主' : '你') : i === 0 ? (same ? '房主 · 队友' : '房主 · 对手') : same ? '队友' : '对手';
+      if (i === 0) return { role: own ? 'human' : 'other', label };
+      const joining = r.role === 'host' ? !synced.has(i) : remoteSynced[i] === false || !remoteMembers.includes(i);
+      const state = own && pending?.ready ? 'syncing' : joining ? 'syncing' : ready(i) && !(own && pending) ? 'ready' : 'selecting';
+      return { role: own ? 'human' : 'other', label, state, status: state === 'ready' ? '已准备' : state === 'syncing' ? '同步中' : '选人中' };
+    }
+    return { toggle: r.role === 'host', role: s.role, label: s.role === 'waiting' ? '等待玩家' : '电脑' };
+  }
+  function allowed(side, slot) {
+    if (!ctx.room.role) return true;
+    if (ctx.room.role === 'guest') return ctx.slot() >= 0 && (fmt() !== 't3' || remoteMembers.includes(ctx.slot())) &&
+      (slot === null ? side === 1 : slot === ctx.slot());
+    return slot === null ? side === 0 : !ctx.room.links.has(slot);
+  }
+  function canStart() {
+    if (view !== 'select') return false;
+    if (!ctx.room.role) return ctx.opts.opponent !== 'online';
+    return ctx.room.role === 'host' && ctx.room.links.size > 0 && [...ctx.room.links.keys()].every(ready);
+  }
+  function refresh() {
+    if (!ctx) return;
+    const r = ctx.room, online = !!r.role || ctx.opts.opponent === 'online';
+    const list = r.role === 'host' ? members() : remoteMembers;
+    const count = r.role === 'host' ? 1 + r.links.size : Math.max(1, remoteMembers.length);
+    $('menu').dataset.view = view; $('menu').dataset.format = ctx.opts.format;
+    $('menu').toggleAttribute('data-room', !!r.code);
+    $('front-select-title').textContent = online ? roomName : labels[ctx.opts.format];
+    const t3 = fmt() === 't3', guest = r.role === 'guest' && !r.active && ctx.slot() >= 0;
+    const blue = list.filter(i => i < 3).length, red = list.length - blue, guestsReady = list.filter(i => i > 0 && ready(i)).length;
+    $('front-room-info').textContent = r.code ? (t3 ? count + ' / 6 真人 · 蓝队 ' + blue + '/3 · 红队 ' + red + '/3' :
+      (r.role === 'host' ? '房主' : '球友') + ' · ' + count + ' 人在房间 · ' + (r.role === 'host' ? '选好球员即可开始' : '选好球员，等待房主开始')) : '选择阵容，然后上场';
+    $('front-ready-state').textContent = !r.code ? '' : r.role === 'host' && !r.links.size ? '等待球友加入…' : t3 ?
+      '球友已准备 ' + guestsReady + ' / ' + Math.max(0, count - 1) + ' · 未入座由电脑补齐' :
+      list.map((i) => (i === 0 ? '房主' : '球友') + (ready(i) ? ' ✓ 已准备' : ' · 加入中…')).join('　');
+    $('front-guest-controls').classList.toggle('hidden', !guest);
+    $('front-guest-wait').classList.toggle('hidden', !guest || t3);
+    const b = $('front-guest-ready'), ownReady = pending?.ready ?? ready(ctx.slot());
+    b.classList.toggle('hidden', !guest || !t3);
+    b.disabled = !guest || !remoteMembers.includes(ctx.slot()) || !!pending?.ready;
+    b.textContent = pending?.ready ? '正在准备…' : ownReady ? '取消准备' : '准备';
+    const start = $('btn-start');
+    if (t3 && r.role === 'host') start.textContent = !r.links.size ? '等待球友' : canStart() ? '开始比赛' : '等球友准备';
+    $('front-invite').classList.toggle('hidden', !r.code);
+    $('front-invite-code').textContent = r.code;
+    start.disabled = !canStart();
+    for (let i = 0; i < 2; i++) $('pick' + i).disabled = !allowed(i, null);
+    ctx.lobby.forEach((s, i) => { $('pick3-' + i).disabled = !allowed(i < 3 ? 0 : 1, i); });
+    for (let t = 0; t < 2; t++) $('rand3-' + t).disabled = ![0, 1, 2].some((k) => allowed(t, t * 3 + k));
+    if (!r.role && published) { PH.directory.stop(); published = ''; }
+  }
+  async function loadRooms(quiet = false) {
+    if (listBusy) return;
+    listBusy = true; const token = generation;
+    if (!quiet) $('front-room-list').innerHTML = '<p class="front-empty" role="status">正在寻找公开房间…</p>';
     try {
-      await navigator.clipboard.writeText(link.href);
-      $('duel-copy').textContent = '邀请链接已复制';
-    } catch {
-      // A plain HTTP Wi-Fi preview may not have the clipboard API.
-      field.hidden = false;
-      field.focus(); field.select();
-      let copied = false;
-      try { copied = document.execCommand('copy'); } catch {}
-      field.hidden = copied;
-      $('duel-copy').textContent = copied ? '邀请链接已复制' : '长按下方链接复制';
-    }
+      const data = await PH.directory.list();
+      if (token !== generation) return;
+      roomsList = Array.isArray(data.rooms) ? data.rooms : [];
+      $('front-directory-status').textContent = '大厅每 10 秒自动刷新 · 房间点一下即可加入'; renderRooms();
+    } catch (e) {
+      if (token !== generation) return;
+      $('front-room-list').innerHTML = '<div class="front-empty"><b>暂时连不上大厅</b><button id="front-retry">重试</button></div>';
+      $('front-directory-status').textContent = '公开大厅暂不可用';
+    } finally { if (token === generation) listBusy = false; }
   }
-  function openInvite(code) {
-    const clean = code.trim().toUpperCase();
-    if (ctx.rooms.valid(clean)) { choose('join', clean); return; }
-    go('friends');
-    $('duel-invalid').textContent = '请输入正确的 5 位房间码';
-    $('front-direct-code').focus();
+  function renderRooms() {
+    $('front-filters').querySelectorAll('button').forEach((b) => { const on = b.dataset.filter === filter; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    const q = $('front-room-search').value.trim().toLowerCase();
+    const list = roomsList.filter((r) => (filter === 'all' || r.mode === filter) && String(r.name).toLowerCase().includes(q));
+    $('front-room-list').innerHTML = list.length ? list.map((r) => '<button class="front-room" data-join="' + esc(r.code) + '"><span class="front-room-mode">' + (r.mode === 't3' ? '3V3' : '1V1') + '</span><span><b>' + esc(r.name) + '</b><small>' + r.players + ' / ' + r.capacity + ' 人</small></span><strong>加入 →</strong></button>').join('') : '<div class="front-empty"><b>暂无房间</b></div>';
+  }
+  function joinRoom(code, mode) {
+    if (!ctx.rooms.valid(code)) { $('front-directory-status').textContent = '请输入有效的 5 位直连码'; return; }
+    const selected = ctx.opts.arch0;
+    choose(mode === 't3' ? 't3' : 'duel', true); ctx.opts.arch1 = selected;
+    $('room-code').value = code; ctx.action(true); refresh();
   }
   function mount(context) {
     ctx = context;
-    menu.tabIndex = -1;
-    menu.insertAdjacentHTML('afterbegin', `
+    $('menu').insertAdjacentHTML('afterbegin', `
+      <header class="front-top"><a class="front-brand" href="#" data-home>PIXEL <i>HOOPS</i></a><span id="front-breadcrumb">你的球场，随时开场。</span><span class="front-edition">● 街机球馆</span></header>
       <section class="front-home" data-view-panel="home">
         <canvas id="home-live" data-cs-live data-cs-court="sunset" data-cs-home="curry" data-cs-away="lebron" aria-hidden="true"></canvas>
         <div class="arc-shade"></div>
         <div class="arc-main">
           <h1>PIXEL<span>HOOPS</span></h1>
-          <nav aria-label="1V1 半场斗牛">
-            <button id="front-online" data-testid="home-online" data-icon="online"><b>在线匹配</b></button>
-            <button id="front-solo" data-testid="home-solo" data-icon="local"><b>人机对战</b></button>
-            <button id="front-friends" data-testid="home-friends" data-icon="friends"><b>好友房间</b></button>
+          <nav aria-label="游玩模式">
+            <button id="front-solo" data-testid="home-solo" data-icon="local"><b>本地开打</b></button>
+            <button id="front-online" data-testid="home-online" data-icon="online"><b>在线对战</b></button>
+            <button class="front-home-train" data-home-format="train" data-testid="home-train" data-icon="practice"><b>自由训练</b></button>
           </nav>
         </div>
-        <div class="arc-tools"><strong>1V1 像素斗牛</strong><button data-tool="help">操作说明</button><button data-tool="set">设置</button></div>
+        <div class="arc-tools"><strong>像素斗牛</strong><button data-tool="help">操作说明</button><button data-tool="set">设置</button></div>
         <div class="arc-bottom"><span>↑ ↓ 选择　　回车 确认</span>
-          <button id="home-place">落日天台</button><button id="home-lens">近景</button><button id="home-motion">暂停背景</button>
+          <button id="home-place" title="切换主页球场">落日天台</button><button id="home-lens" title="切换主页镜头">近景</button>
+          <button id="home-motion">暂停背景</button>
         </div>
+        <button id="front-quit" class="front-quit" data-testid="home-quit" aria-label="退出游戏" title="退出游戏"><span aria-hidden="true">✕</span></button>
+        <div id="front-quit-box" class="front-quit-box hidden" role="dialog" aria-modal="true" aria-labelledby="front-quit-title" data-testid="quit-box"><div><p id="front-quit-title"></p><div class="front-quit-acts"><button class="primary" id="front-quit-yes" data-testid="quit-yes">退出</button><button id="front-quit-no" data-testid="quit-no"></button></div></div></div>
       </section>
-      <section class="duel-box" data-view-panel="friends">
-        <small>PIXEL HOOPS　/　1V1</small><h2>好友房间</h2>
-        <button id="front-create-open" class="primary">创建房间</button>
-        <form id="duel-join">
-          <label for="front-direct-code">已有房间码</label>
-          <div><input id="front-direct-code" maxlength="5" placeholder="5 位房间码" autocomplete="off" autocapitalize="characters" spellcheck="false">
-          <button id="front-direct-join" type="submit">加入房间</button></div>
-          <p id="duel-invalid" role="alert"></p>
-        </form>
-        <button class="duel-back">← 返回主页</button>
-      </section>
-      <section class="duel-box" data-view-panel="wait">
-        <small>PIXEL HOOPS　/　1V1</small>
-        <div class="duel-player"><canvas width="40" height="40" id="duel-face"></canvas><b id="duel-player"></b></div>
-        <h2 id="duel-heading"></h2><strong id="duel-elapsed"></strong>
-        <p id="duel-state" role="status"></p>
-        <div id="duel-invite" hidden>
-          <strong id="duel-code" aria-label="房间码"></strong>
-          <button id="duel-copy" class="primary">复制邀请链接</button>
-          <input id="duel-link" aria-label="邀请链接" readonly hidden>
+      <section class="front-page front-solo" data-view-panel="solo" aria-labelledby="sa-title">
+        <header class="sa-head"><button data-home>← 主页</button><span>PIXEL HOOPS <i>/</i> LOCAL PLAY</span></header>
+        <div class="sa-body">
+          <div class="sa-court">
+            <canvas class="cs-live" data-cs-live data-cs-court="street" aria-hidden="true"></canvas>
+            <div class="sa-marquee"><p><i aria-hidden="true"></i>球场热身中</p><h1 id="sa-title">本地开打</h1></div>
+            <div class="sa-court-name"><i aria-hidden="true"></i>街头铁网球场</div>
+          </div>
+          <section class="sa-tours" aria-labelledby="sa-tour-title">
+            <h2 id="sa-tour-title" class="sa-label">街区挑战</h2>
+            <button class="sa-ticket" data-format="king" data-testid="solo-king">
+              <small>1V1 <i>/</i> 单挑</small><strong>斗牛之王</strong>
+              <svg class="sa-crest" viewBox="0 0 36 40" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <path class="sa-shield" d="M3 3h30v22h-3v5h-4v3h-4v3h-4v2h-2v-2h-4v-3H8v-3H5v-5H3z"/>
+                <path fill="currentColor" d="M6 9h3v2h3v3h3v-4h2V7h2v3h2v4h3v-3h3V9h3v10h-2v4H8v-4H6zm3 16h18v2H9z"/>
+              </svg>
+              <span class="sa-ticket-foot">连挑五关 <i aria-hidden="true">→</i></span>
+            </button>
+            <button class="sa-ticket sa-three" id="front-circuit" data-testid="solo-circuit">
+              <small>3V3 <i>/</i> 组队</small><strong>街区之王</strong>
+              <svg class="sa-crest" viewBox="0 0 36 40" shape-rendering="crispEdges" aria-hidden="true" focusable="false">
+                <path class="sa-shield" d="M3 3h30v22h-3v5h-4v3h-4v3h-4v2h-2v-2h-4v-3H8v-3H5v-5H3z"/>
+                <path fill="currentColor" d="M8 10h4v11h2v4h-2v-2h-2v-2H8zm8-3h4v22h-1v2h-2v-2h-1zm8 3h4v11h-2v2h-2v2h-2v-4h2z"/>
+              </svg>
+              <span class="sa-ticket-foot">五站夺冠 <i aria-hidden="true">→</i></span>
+            </button>
+          </section>
         </div>
-        <button id="duel-play" class="primary" hidden>开始比赛</button>
-        <button id="duel-retry" class="primary" hidden>重试</button>
-        <button class="duel-back" id="duel-cancel"></button>
-      </section>`);
-    menu.querySelector('.menu-panel').insertAdjacentHTML('afterbegin', `
-      <header class="front-select-head"><button id="front-back">← 返回</button><div><h2 id="front-select-title"></h2></div></header>
-      <p id="duel-note"></p>`);
-    $('front-online').onclick = () => choose('quick');
-    $('front-solo').onclick = () => choose('cpu');
-    $('front-friends').onclick = () => { $('duel-invalid').textContent = ''; go('friends'); };
-    $('front-create-open').onclick = () => choose('host');
-    $('duel-join').onsubmit = e => { e.preventDefault(); openInvite($('front-direct-code').value); };
-    $('front-direct-code').oninput = () => { $('duel-invalid').textContent = ''; };
-    $('duel-copy').onclick = copyLink;
-    $('duel-play').onclick = ctx.start;
-    $('duel-retry').onclick = connect;
-    menu.querySelectorAll('#front-back,.duel-back').forEach(b => b.onclick = back);
-    menu.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => $('btn-' + b.dataset.tool).click());
-    for (const type of ['keydown','keyup']) menu.addEventListener(type, e => {
+        <section class="sa-pickup" aria-labelledby="sa-free-title"><h2 id="sa-free-title" class="sa-label">自由比赛</h2>
+          <div class="sa-formats">
+            <button data-format="duel" data-testid="solo-1v1"><i class="sa-map" aria-hidden="true"></i><span><b>1V1</b><small>半场斗牛</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="t3" data-testid="solo-t3"><i class="sa-map" aria-hidden="true"></i><span><b>3V3</b><small>半场组队</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="t5" data-testid="solo-t5"><i class="sa-map" aria-hidden="true"></i><span><b>5V5</b><small>全场对抗</small></span><em aria-hidden="true">→</em></button>
+            <button data-format="train"><i class="sa-map" aria-hidden="true"></i><span><b>训练场</b><small>自由练习动作</small></span><em aria-hidden="true">→</em></button>
+          </div>
+        </section>
+      </section>
+      <section id="circuit-board" data-view-panel="circuit" aria-label="街区之王" data-testid="circuit-board"></section>
+      <section class="front-page front-lobby" data-view-panel="lobby"><header><button data-home>← 返回主页</button></header><div class="front-lobby-head"><h2>在线大厅</h2></div>
+        <div class="front-lobby-layout"><aside class="front-lobby-aside"><button class="primary" id="front-quick">1V1 快速匹配</button>
+          <small>手机和电脑一起匹配 · 11 分制</small>
+          <button id="front-private">1V1 邀请好友</button>
+          <button id="front-create-open">创建公开房间 →</button></aside><div class="front-lobby-main">
+        <div class="front-lobby-tools"><div class="seg" id="front-filters"><button data-filter="all" class="on">全部</button><button data-filter="online">1V1</button><button data-filter="t3">3V3</button></div><input id="front-room-search" type="search" placeholder="搜索房间名称" aria-label="搜索房间名称"><button id="front-refresh">刷新</button></div>
+        <p id="front-directory-status" role="status"></p><div id="front-room-list"></div>
+        <form id="front-create" class="hidden"><h3>建立公开房间</h3><label>房间名称<input id="front-room-name" maxlength="24" value="来一场像素斗牛" required></label><label>比赛形式<select id="front-room-mode"><option value="duel">1V1 半场斗牛</option><option value="t3">3V3 半场组队</option></select></label><button type="submit" class="primary">建房并选人 →</button><button type="button" id="front-create-cancel">取消</button></form>
+        <details class="front-direct"><summary>朋友直连 · 输入房间码</summary><div><input id="front-direct-code" maxlength="5" placeholder="5 位房间码" aria-label="朋友的直连码"><select id="front-direct-mode" aria-label="直连比赛形式"><option value="online">1V1</option><option value="t3">3V3</option></select><button id="front-direct-join">直连加入</button></div></details>
+        </div></div></section>`);
+    $('menu').querySelector('.menu-panel').insertAdjacentHTML('afterbegin', '<header class="front-select-head"><button id="front-back">← 返回</button><div><h2 id="front-select-title"></h2><small id="front-room-info"></small></div><b>选择球星</b></header>');
+    $('btn-start').insertAdjacentHTML('beforebegin', '<details id="front-invite" class="front-direct hidden"><summary>邀请朋友（可选直连）</summary><p>直连码 <strong id="front-invite-code"></strong> · 电脑在「朋友直连」选择相同比赛形式。手机可在「好友房间」加入 1V1。</p></details><p id="front-ready-state" role="status"></p>');
+    $('btn-start').insertAdjacentHTML('afterend', '<div id="front-guest-controls" class="hidden"><button type="button" id="front-guest-ready" class="primary hidden">准备</button><span id="front-guest-wait" class="hidden" role="status">等待房主开始…</span></div>');
+    $('front-guest-ready').onclick = () => {
+      if (ctx.room.role === 'guest' && fmt() === 't3') sendPick(!(pending?.ready ?? ready(ctx.slot())));
+    };
+    $('front-solo').onclick = () => go('solo'); $('front-online').onclick = () => { previous = 'lobby'; go('lobby'); };
+    $('front-back').onclick = () => PH.frontend.back();
+    $('front-quick').onclick = () => enterDuel('quick');
+    $('front-private').onclick = () => enterDuel('host');
+    PH.circuitView.mount($('circuit-board'), { start: () => ctx.circuitStart(), back: leaveCircuit,
+      control3: ctx.control3, setControl3: ctx.setControl3, circuitSlot: ctx.circuitSlot, setCircuitSlot: ctx.setCircuitSlot });
+    $('front-circuit').onclick = openCircuit;
+    $('menu').addEventListener('click', (e) => {
+      const b = e.target.closest('button, a[data-home]'); if (!b) return;
+      if (b.matches('a')) e.preventDefault();
+      if (b.hasAttribute('data-home')) PH.frontend.reset();
+      if (b.dataset.homeFormat) choose(b.dataset.homeFormat, false, 'home');
+      if (b.dataset.format) choose(b.dataset.format);
+      if (b.dataset.tool) $('btn-' + b.dataset.tool).click();
+      if (b.id === 'front-quit') quitBox(true);
+      if (b.id === 'front-quit-yes') quitGame();
+      if (b.id === 'front-quit-no') quitBox(false);
+      if (b.dataset.join) { const r = roomsList.find((r) => r.code === b.dataset.join); if (r) joinRoom(r.code, r.mode); }
+      if (b.id === 'front-retry' || b.id === 'front-refresh') loadRooms();
+      if (b.dataset.filter) { filter = b.dataset.filter; $('front-filters').querySelectorAll('button').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', String(x === b)); }); renderRooms(); }
+    });
+    $('front-quit-box').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const bs = [...$('front-quit-box').querySelectorAll('button:not(.hidden)')], i = bs.indexOf(document.activeElement);
+      e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
+    });
+    // Hovering an action transfers selection; moving over empty court must not cancel it.
+    $('menu').querySelector('.front-home').addEventListener('pointermove', (e) => {
+      const button = e.target.closest('button');
+      if (e.pointerType === 'touch' || !button) return;
+      if (e.currentTarget.querySelector('button.pf,button:focus-visible')) {
+        e.currentTarget.querySelectorAll('.pf').forEach((b) => b.classList.remove('pf'));
+        button.classList.add('pf');
+        if (e.currentTarget.contains(document.activeElement)) document.activeElement.blur();
+      }
+    });
+    $('front-create-open').onclick = () => { $('front-create').classList.remove('hidden'); $('front-room-name').focus(); };
+    $('front-create-cancel').onclick = () => $('front-create').classList.add('hidden');
+    $('front-create').onsubmit = (e) => { e.preventDefault(); roomName = $('front-room-name').value.trim() || '来一场像素斗牛'; choose($('front-room-mode').value, true); ctx.action(false); };
+    $('front-room-search').oninput = renderRooms;
+    $('front-direct-join').onclick = () => joinRoom($('front-direct-code').value.trim().toUpperCase(), $('front-direct-mode').value);
+    // Text editing must not reach the global game shortcuts (P = Back, M = mute, arrows, Tab).
+    for (const type of ['keydown', 'keyup']) $('menu').addEventListener(type, (e) => {
       if (e.key !== 'Tab' && !e.target.matches('input,select')) return;
       e.stopPropagation();
       if (type === 'keydown' && e.key === 'Escape') e.target.blur();
+      if (type === 'keydown' && e.key === 'Enter' && e.target.id === 'front-direct-code') { e.preventDefault(); $('front-direct-join').click(); }
     });
-    window.addEventListener('pagehide', () => { if (view === 'wait' && !ctx.room.active) reset(); });
+    go('home');
   }
-  PH.frontend = {
-    mount, refresh, reset, back, openInvite, changed, message, failed, canStart,
-    beforeStart() {
-      if (view !== 'select' || kind === 'cpu') return false;
-      connect();
-      return true;
-    },
-    get quick() { return kind === 'quick'; },
-    get accepting() { return view === 'wait' && (kind === 'host' || paired); },
-    allowed: side => side === 0 || kind === 'cpu',
-    joined() { ctx.rooms.sendLobby({ arch: ctx.opts.arch0 }); refresh(); },
-    started() { clearInterval(timer); clearTimeout(deadline); },
-  };
+  function enterDuel(kind, code) {
+    leave('home'); // Stop the public directory refresh before switching to a private room.
+    PH.duel.choose(kind, code);
+  }
+  function openInvite(raw) {
+    const code = raw.trim().toUpperCase();
+    if (ctx.rooms.valid(code)) enterDuel('join', code);
+    else { go('lobby'); $('front-direct-code').closest('details').open = true; $('front-direct-code').focus(); }
+  }
+  PH.desktop = { openInvite, lobby: () => leave('lobby'), mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit,
+    openLocal: (page) => { if (page === 'solo') go('solo'); else if (['king', 'duel', 't3', 't5', 'train'].includes(page)) choose(page); },
+    reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
+    joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
+    get quitting() { return quitting; },
+    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'circuit') { if (!PH.circuitView.back()) leaveCircuit(); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();

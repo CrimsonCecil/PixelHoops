@@ -19,7 +19,11 @@
   }
   async function publish(code, details, onError) {
     if (lease && lease.code !== code) stop();
-    if (!lease) lease = { code, token: crypto.randomUUID() };
+    if (!lease) {
+      // LAN previews on plain HTTP have getRandomValues but may lack randomUUID.
+      const token = crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+      lease = { code, token };
+    }
     const current = lease;
     // 占位变动立即更新大厅；串行提交，避免较早的人数在网络慢时覆盖较新的值。
     current.beat = () => {

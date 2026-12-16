@@ -762,3 +762,15 @@ button.pick.fighter-pick .pk-c { font-size:11px; color:var(--fighter-color); }
   /* The title sits near the top edge on short and narrow screens: start it right of the X. */
   #menu[data-view=home] .front-intro { left:calc(var(--u) * 6 + 46px); }
 }
+
+/* 电脑大厅保留公开房间，同时提供与手机共用的单挑入口。 */
+#menu .front-lobby-aside { display:flex; flex-direction:column; gap:12px; align-self:start; }
+#menu .front-lobby-aside button { margin:0; }
+#menu .front-lobby-aside small { text-align:center; }
+#menu #front-private { margin-top:8px; }
+#menu:not([data-duel]) #duel-note { display:none; }
+@media (max-width:850px) {
+  #menu .front-lobby-aside { flex-direction:row; flex-wrap:wrap; }
+  #menu .front-lobby-aside button { flex:auto; }
+  #menu #front-private { margin:0; }
+}
