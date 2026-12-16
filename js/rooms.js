@@ -685,6 +685,7 @@
     const secret = host ? Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) => n.toString(16).padStart(2, '0')).join('') : '';
     const url = relayURL(code, host ? 'host' : 'guest', secret);
     if (!url) { fail('在线服务未配置，请检查网络。', 'setup'); return; }
+    let searching = host && mode === 'online' && !!handlers.matched;
     let relaySocket = null, relayConn = null, relayTimer, relayWatch, relayRetries = 0;
     let relayUp = false, relayDone = false, ready = false;
     const relayGuests = new Map();
@@ -763,7 +764,7 @@
         }
       };
       let ws;
-      try { ws = new window.WebSocket(url); } catch {
+      try { ws = new window.WebSocket(searching ? url + '&match=1' : url); } catch {
         relayDone = true;
         fail('房间服务连接失败。');
         return;
@@ -780,7 +781,7 @@
         if (!validSocket()) { ws.close(); return; }
         clearTimeout(relayWatch);
         diag?.event('ws-open');
-        if (host) { relayUp = true; relayDone = false; relayRetries = 0; hostReady(); }
+        if (host) { relayUp = true; relayDone = false; relayRetries = 0; if (!searching) hostReady(); }
       };
       ws.onmessage = (event) => {
         if (!validSocket()) return;
@@ -788,6 +789,16 @@
         const bytes = new TextEncoder().encode(event.data).length;
         if (bytes > MAX_FRAME) return;
         let msg; try { msg = JSON.parse(event.data); } catch { return; }
+        if (searching && msg?.type === 'match-wait') {
+          hostReady();
+          return;
+        }
+        if (searching && msg?.type === 'match-found') {
+          searching = false;
+          if (msg.code === code) hostReady();
+          handlers.matched(msg.code === code ? '' : msg.code);
+          return;
+        }
         if (!host) {
           if (!conn.open) {
             if (msg?.type === 'relay-ready') { diag?.event('ws-ready'); relayUp = true; conn.open = true; conn.emit('open'); }

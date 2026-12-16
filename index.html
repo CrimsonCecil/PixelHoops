@@ -2,23 +2,22 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<title>PIXEL HOOPS 像素斗牛 · 街机球馆</title>
-<meta name="description" content="像素街机篮球：单挑斗牛之王，或带上两名队友在 3V3 街区之王挑战五座球场。">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>PIXEL HOOPS 像素斗牛 · 1V1</title>
+<meta name="description" content="手机半场单挑，在线匹配、人机对战、好友房间。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-arcade-sunset-dec15-v1-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-mobile-duel-v1';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
-document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
-document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="mobile-duel.css?v=' + window.__V__ + '">');
 </script>
-<script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
+<script>window.__API_BASE__=location.origin;</script>
 <script>
 // Load in parallel with the game, and only from the production game's own host.
 if (window.__API_BASE__ === location.origin) {
@@ -33,15 +32,6 @@ if (window.__API_BASE__ === location.origin) {
   <p>总评决定球星卡和头像边框的颜色，每项能力按自己的分数着色。</p>
   <div class="rating-bands"></div>
   <p>比赛中数字按当前能力换色，箭头表示升降。徽章和投篮热区有各自的等级。</p>
-</dialog>
-<dialog id="opening" aria-label="像素斗牛片头 · 从天台到主场">
-  <video playsinline preload="none" disablepictureinpicture aria-label="天台上篮和单挑、夜场攻防、三对三决胜三分与五对五跳球"></video>
-  <button id="press-start" type="button" hidden><span>PRESS START</span><small>按任意键或轻触屏幕</small></button>
-  <span id="opening-buffer" role="status" hidden></span>
-  <div>
-    <button type="button" id="opening-sound">静音</button>
-    <button type="button" id="opening-skip" autofocus>跳过片头 ▸▸</button>
-  </div>
 </dialog>
 <dialog id="form-dialog" aria-labelledby="form-title" aria-describedby="form-period">
   <header class="fw-header">
@@ -166,18 +156,13 @@ if (window.__API_BASE__ === location.origin) {
   </div>
 
   <div id="touch" class="hidden">
-    <div id="tstick"><div id="tnub"></div></div>
+    <div id="touch-match"></div><p id="touch-hint"></p>
+    <div id="tstick" aria-label="移动，推至外圈加速"><div id="tnub"></div></div>
     <div id="tbtns">
-      <button data-tb="sprint" class="tb s">加速</button>
       <button data-tb="a3" class="tb" id="tb3">运球</button>
-      <button data-tb="a2" class="tb" id="tb2">扣篮</button>
+      <button data-tb="a2" class="tb" id="tb2">终结</button>
       <button data-tb="a1" class="tb big" id="tb1">投篮</button>
       <button data-tb="alt" class="tb hidden" id="tbalt">背打</button>
-      <button data-tb="pass" class="tb hidden" id="tbpass">传球</button>
-      <button data-tb="screen" class="tb hidden" id="tbscreen">掩护</button>
-      <button data-tb="bounce" class="tb hidden" id="tbbounce">击地</button>
-      <button data-tb="lob" class="tb hidden" id="tblob">高吊</button>
-      <button data-tb="alley" class="tb hidden" id="tballey">空接</button>
     </div>
   </div>
 
@@ -185,14 +170,6 @@ if (window.__API_BASE__ === location.origin) {
     <div class="panel menu-panel">
       <div class="menu-kicker">像素斗牛 <span>／</span> 篮球街机</div>
       <h1><span>PIXEL HOOPS</span></h1>
-      <div class="seg menu-modes" data-opt="format" role="group" aria-label="比赛模式">
-        <button data-v="duel" class="on" data-testid="mode-1v1">1V1<small>半场斗牛</small></button>
-        <button data-v="t3" data-testid="mode-t3">3V3<small>半场组队</small></button>
-        <button data-v="t5" data-testid="mode-t5">5V5<small>全场比赛</small></button>
-        <button data-v="king" data-testid="mode-king">斗牛之王<small>五关闯关</small></button>
-        <button data-v="train" data-testid="mode-train">训练<small>自由练习</small></button>
-      </div>
-      <div class="row" id="row-opponent"><label>对手</label><div class="seg" data-opt="opponent"><button data-v="cpu" class="on" data-testid="mode-cpu">电脑</button><button data-v="2p" data-testid="mode-2p">本地双人</button></div></div>
       <div class="row" id="row-diff"><label>难度</label><div class="seg" data-opt="diff"><button data-v="0">简单</button><button data-v="1" class="on">普通</button><button data-v="2">困难</button></div></div>
       <section class="ma-desk" id="ma-desk" aria-labelledby="ma-title">
         <header class="ma-dhead"><div><small id="ma-kicker" aria-hidden="true">PLAYER SELECT</small><h2 id="ma-title">球员名单</h2></div><span id="ma-count" role="status"></span></header>
@@ -215,15 +192,6 @@ if (window.__API_BASE__ === location.origin) {
       <div class="row" id="row-p2"><label id="lab-p2">对手</label><button class="pick" id="pick1" data-testid="pick-p2"></button></div>
       </div>
       <p class="desc" id="arch-desc"></p>
-      <section id="lobby3" class="hidden" aria-labelledby="lobby3-title">
-        <div class="lobby3-head"><h2 id="lobby3-title">半场阵容</h2><span>每队 3 人</span></div>
-        <div class="lobby3-clash" aria-hidden="true"><i></i><b>VS</b></div>
-        <div class="lobby3-teams">
-          <div class="lobby3-team" id="lobby3-home"><h3>蓝队</h3></div>
-          <div class="lobby3-team" id="lobby3-away"><h3>红队</h3></div>
-        </div>
-        <div class="lobby3-bar"><div class="lobby3-card" id="lobby3-card" data-testid="lobby3-card" aria-live="polite"></div><div class="lobby3-start" id="lobby3-start"></div></div>
-      </section>
       <section id="lobbyK" class="hidden" data-testid="king-ladder">
         <div class="lk-head"><span id="lk-lives"></span><button id="lk-quit" class="hidden" data-testid="king-quit">放弃进度</button></div>
         <ol id="lk-list" aria-label="五位逐渐增强的挑战对手"></ol>
@@ -237,24 +205,11 @@ if (window.__API_BASE__ === location.origin) {
         <div class="practice-row"><label class="practice-court">训练球场<select id="ma-court" data-testid="ma-court"></select></label>
           <p id="ma-practice-note" aria-live="polite"></p></div>
       </section>
-      <div class="menu-rooms hidden" id="menu-rooms">
-        <button id="btn-room-create">建房间</button>
-        <input id="room-code" type="text" aria-label="房间号" placeholder="输入房间号" autocomplete="off">
-        <button id="btn-room-join">加入</button>
-      </div>
       <p class="menu-status hidden" id="menu-status" role="status"></p>
       <button type="button" class="netdiag-export hidden" id="netdiag-lobby">导出联机诊断</button>
       <small class="netdiag-result" role="status"></small>
       <div class="menu-actions">
         <button class="primary" id="btn-start" data-testid="btn-start">开始比赛</button>
-        <div id="ma-t3-control" class="t3-control-bar hidden">
-          <div class="t3-control-switch" role="group" aria-label="操作模式">
-            <button type="button" data-control3="role" aria-pressed="true" title="固定控制一名球员">单人</button>
-            <button type="button" data-control3="team" aria-pressed="false" title="控制己方全队">全队</button>
-          </div>
-          <button type="button" class="t3-control-side hidden" id="ma-t3-side"></button>
-        </div>
-        <span id="ma-t3-rules" class="ma-t3-rules"></span>
         <div class="actions menu-actions-sub">
           <button id="btn-help" data-testid="btn-help">操作说明</button>
           <button id="btn-set" data-testid="btn-set" title="设置">设置</button>
@@ -294,7 +249,7 @@ if (window.__API_BASE__ === location.origin) {
     <div class="panel wide">
       <h2>操作说明</h2>
       <div class="seg tabs" id="help-tabs">
-        <button data-h="k1" class="on" data-testid="help-k1">键盘 玩家 1</button><button data-h="k2" data-testid="help-k2">键盘 玩家 2</button><button data-h="pad" data-testid="help-pad">Xbox 手柄</button><button data-h="moves" data-testid="help-moves">动作怎么出</button><button data-h="stars" data-testid="help-stars">球星与技能</button><button data-h="t5" data-testid="help-t5">3V3 / 5V5 球队</button><button data-h="t5a" data-testid="help-t5a">5V5 能力</button>
+        <button data-h="touch" class="on">触屏</button><button data-h="k1" data-testid="help-k1">键盘</button><button data-h="pad" data-testid="help-pad">手柄</button><button data-h="moves" data-testid="help-moves">动作</button><button data-h="stars" data-testid="help-stars">技能</button>
       </div>
       <div id="help-body"></div>
       <div class="actions"><button class="primary" id="btn-help-close" data-testid="btn-help-close">知道了</button></div>
@@ -321,18 +276,13 @@ if (window.__API_BASE__ === location.origin) {
         <button class="primary inmenu" id="btn-set-close" data-testid="btn-set-close">返回</button>
       </div>
       <div class="actions col hidden" id="set-rules" data-testid="set-rules">
-        <div class="set-sec">半场规则 · 1V1 / 3V3</div>
-        <div class="row" id="row-target"><label>目标分</label><div class="seg" data-opt="target"><button data-v="11">11</button><button data-v="21" class="on">21</button><button data-v="33">33</button><button data-v="50">50</button></div></div>
+        <div class="set-sec">半场规则 · 1V1</div>
+        <div class="row" id="row-target"><label>目标分</label><div class="seg" data-opt="target"><button data-v="11" class="on">11</button><button data-v="21">21</button><button data-v="33">33</button><button data-v="50">50</button></div></div>
         <div class="row" id="row-clock"><label>进攻时间</label><div class="seg" data-opt="clock"><button data-v="24" class="on">24 秒</button><button data-v="14">14 秒</button><button data-v="0">不限</button></div></div>
         <div class="row" id="row-travel"><label title="合球后只能运一次球：再运球判二次运球、拖动中枢脚判走步，球权转换">走步违例</label><div class="seg" data-opt="travel"><button data-v="on" class="on" data-testid="travel-on">开</button><button data-v="off" data-testid="travel-off">关</button></div></div>
         <div class="row" id="row-fouls"><label>犯规与罚球</label><div class="seg" data-opt="fouls"><button data-v="on" class="on" data-testid="fouls-on">开</button><button data-v="off" data-testid="fouls-off">关</button></div></div>
-        <div class="set-sec">1V1 规则</div>
+        <div class="set-sec">时长</div>
         <div class="row" id="row-glen"><label>比赛时间</label><div class="seg" data-opt="glen"><button data-v="0" class="on">不限</button><button data-v="180">3 分钟</button><button data-v="300">5 分钟</button><button data-v="600">10 分钟</button></div></div>
-        <div class="set-sec">斗牛之王</div>
-        <div class="row" id="row-ktarget"><label>每关目标分</label><div class="seg" data-opt="ktarget"><button data-v="11" data-testid="ktarget-11">11</button><button data-v="15" data-testid="ktarget-15">15</button><button data-v="21" class="on" data-testid="ktarget-21">21</button></div></div>
-        <div class="row" id="row-kreveal"><label>对手信息</label><div class="seg" data-opt="kreveal"><button data-v="hide" class="on" data-testid="kreveal-hide">闯到揭晓</button><button data-v="show" data-testid="kreveal-show">提前显示</button></div></div>
-        <div class="set-sec">全场规则 · 5V5</div>
-        <div class="row" id="row-qlen"><label>每节时长</label><div class="seg" data-opt="qlen"><button data-v="180" data-testid="qlen-3">3 分钟</button><button data-v="300" class="on" data-testid="qlen-5">5 分钟</button><button data-v="480" data-testid="qlen-8">8 分钟</button><button data-v="720" data-testid="qlen-12">12 分钟</button></div></div>
         <button class="primary" data-back="1" data-testid="set-back-rules">返回</button>
       </div>
       <div class="actions col hidden" id="set-sound">
@@ -433,7 +383,7 @@ if (window.__API_BASE__ === location.origin) {
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
- 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
+ 'render5', 'box5', 'tuneui', 'tapeview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +

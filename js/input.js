@@ -10,6 +10,7 @@
   ];
   const SOLO_EXTRA = { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'] };
   const touch = { mx: 0, my: 0, a1: false, a2: false, a3: false, alt: false, sprint: false, on: false };
+  const touchTaps = new Set();
   const sys = {};
   const sysEdge = {}, blockedNav = {};
   const blockedKeys = {}, blockedPad = {}, blockedTouch = {};
@@ -30,7 +31,7 @@
     return down;
   }
   function touchBtn(k) {
-    if (!touch[k]) { delete blockedTouch[k]; return false; }
+    if (!touch[k] && !touchTaps.has(k)) { delete blockedTouch[k]; return false; }
     return !blockedTouch[k];
   }
   let padPrev = {};
@@ -243,7 +244,7 @@
     for (const gp of pads()) { const x = gp.axes[2] || 0, y = gp.axes[3] || 0; if (Math.hypot(x, y) > Math.hypot(bx, by)) { bx = x; by = y; } }
     return Math.hypot(bx, by) > 0.25 ? { x: bx, y: by } : { x: 0, y: 0 };
   }
-  function endTick() { for (const k in latch) delete latch[k]; touchCatchTap = false; }
+  function endTick() { touchTaps.clear(); for (const k in latch) delete latch[k]; touchCatchTap = false; }
   function blockRebound(slot) {
     delete yTaps[slot];
     const gp = pads()[slot];
@@ -278,29 +279,70 @@
   const INTRO_NEXT = ['Space', 'Enter', 'NumpadEnter', 'PadA'];
   function introPressed(code) { return code ? !!sysEdge[code] : INTRO_NEXT.some((k) => sysEdge[k]); }
 
-  // 触屏
+  // 摇杆和按键各自捕获手指，滑出命中区后仍可松开。短点按至少保留一个模拟步。
+  const fingers = new Map();
+  function release(el, cancel) {
+    const k = el.dataset.tb;
+    fingers.delete(el);
+    el.classList.remove('on', 'sprinting');
+    if (k) {
+      touch[k] = false;
+      delete blockedTouch[k];
+      if (cancel) touchTaps.delete(k);
+    } else {
+      touch.mx = touch.my = 0;
+      touch.sprint = false;
+      el.firstElementChild.style.transform = '';
+    }
+  }
+  function resetTouch() {
+    for (const el of fingers.keys()) release(el, true);
+    touchTaps.clear();
+    touchCatchTap = touch.on = false;
+  }
   function initTouch(root) {
-    const stick = root.querySelector('#tstick'), nub = root.querySelector('#tnub');
+    const stick = root.querySelector('#tstick');
     if (!stick) return;
-    let id = null, cx = 0, cy = 0;
-    const R = 46;
-    const mv = (t) => {
-      let dx = t.clientX - cx, dy = t.clientY - cy; const l = Math.hypot(dx, dy);
-      if (l > R) { dx = (dx / l) * R; dy = (dy / l) * R; }
-      nub.style.transform = 'translate(' + dx + 'px,' + dy + 'px)';
-      touch.mx = dx / R; touch.my = -dy / R;
-    };
-    stick.addEventListener('touchstart', (e) => { e.preventDefault(); touch.on = true; const t = e.changedTouches[0]; id = t.identifier; const r = stick.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; mv(t); }, { passive: false });
-    stick.addEventListener('touchmove', (e) => { e.preventDefault(); for (const t of e.changedTouches) if (t.identifier === id) mv(t); }, { passive: false });
-    const end = (e) => { for (const t of e.changedTouches) if (t.identifier === id) { id = null; touch.mx = touch.my = 0; nub.style.transform = ''; } };
-    stick.addEventListener('touchend', end); stick.addEventListener('touchcancel', end);
-    root.querySelectorAll('[data-tb]').forEach((b) => {
-      const k = b.getAttribute('data-tb');
-      b.addEventListener('touchstart', (e) => { e.preventDefault(); touch.on = true; touch[k] = true; if (k === 'a1' && !blockedTouch[k]) touchCatchTap = true; b.classList.add('on'); }, { passive: false });
-      const up = (e) => { e.preventDefault(); touch[k] = false; b.classList.remove('on'); };
-      b.addEventListener('touchend', up); b.addEventListener('touchcancel', up);
-    });
+    let cx, cy, radius;
+    function move(e) {
+      if (fingers.get(stick) !== e.pointerId) return;
+      const dx = e.clientX - cx, dy = e.clientY - cy, length = Math.hypot(dx, dy);
+      const ratio = Math.max(radius, length);
+      touch.mx = dx / ratio; touch.my = -dy / ratio;
+      touch.sprint = length >= radius * (touch.sprint ? .77 : .94);
+      stick.classList.toggle('sprinting', touch.sprint);
+      stick.firstElementChild.style.transform = 'translate(' + touch.mx * radius + 'px,' + -touch.my * radius + 'px)';
+    }
+    stick.addEventListener('pointermove', move);
+    for (const el of [stick, ...root.querySelectorAll('[data-tb]')]) {
+      el.addEventListener('pointerdown', e => {
+        e.preventDefault();
+        if (fingers.has(el)) return;
+        el.setPointerCapture(e.pointerId);
+        fingers.set(el, e.pointerId);
+        touch.on = true;
+        el.classList.add('on');
+        if (el === stick) {
+          const r = el.getBoundingClientRect();
+          cx = r.left + r.width / 2; cy = r.top + r.height / 2;
+          radius = r.width * .38;
+          move(e);
+        } else {
+          const k = el.dataset.tb;
+          touch[k] = true;
+          touchTaps.add(k);
+          if (k === 'a1') touchCatchTap = true;
+        }
+      });
+      for (const type of ['pointerup','pointercancel','lostpointercapture']) el.addEventListener(type, e => {
+        if (fingers.get(el) === e.pointerId) release(el, type !== 'pointerup');
+      });
+      el.addEventListener('contextmenu', e => e.preventDefault());
+    }
+    window.addEventListener('blur', resetTouch);
+    window.addEventListener('resize', resetTouch);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) resetTouch(); });
   }
 
-  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
+  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch, resetTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
 })();

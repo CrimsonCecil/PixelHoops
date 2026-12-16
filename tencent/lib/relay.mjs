@@ -91,6 +91,21 @@ class Room {
 
 export function createRelay() {
   const rooms = new Map();
+  // Only explicitly queued hosts can be paired. The first socket already owns a
+  // live room, so the second player can immediately enter it as a normal guest.
+  let waiting = null;
+  function match(ws, code) {
+    const peer = waiting;
+    waiting = null;
+    if (peer && peer.ws.readyState === 1 && peer.code !== code) {
+      peer.ws.send(JSON.stringify({ type: 'match-found', code: peer.code }));
+      ws.send(JSON.stringify({ type: 'match-found', code: peer.code }));
+    } else {
+      waiting = { ws, code };
+      ws.once('close', () => { if (waiting?.ws === ws) waiting = null; });
+      ws.send(JSON.stringify({ type: 'match-wait' }));
+    }
+  }
   // noDelay is on by default in ws; permessage-deflate stays off (latency > bandwidth for 20-30Hz snapshots).
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME * 4, perMessageDeflate: false });
 
@@ -109,6 +124,7 @@ export function createRelay() {
       let room = rooms.get(m[1]);
       if (!room) { room = new Room(); rooms.set(m[1], room); }
       room.join(ws, role, url.searchParams.get('token'));
+      if (role === 'host' && ws.readyState === 1 && url.searchParams.get('match') === '1') match(ws, m[1]);
     });
   }
 
