@@ -44,6 +44,8 @@ HOST=0.0.0.0 PORT=8191 STATIC_DIR="$PWD" DB_FILE=:memory: node tencent/server.mj
 
 网页使用同源 API。部署独立试玩站时，前端和本分支的 `tencent` 后端需要一起部署，并将房间 WebSocket 请求转发给同一个 Node 进程。匹配队列只在该进程内存中保存。单独上传静态网页无法匹配或建房。公网使用独立的 HTTPS 入口和独立数据目录，避免混入正式游戏的房间和配置。
 
+广州独立试玩服的配置位于 `tencent/deploy/mobile/`，只用于本分支。服务目录为 `/opt/pixelhoops-mobile/app`，独立数据保存在 `/var/lib/pixelhoops-mobile`。外部 HTTPS 8443 代理到本机 8791，只有短期 TURN 凭据沿用现有服务。镜头管理员使用独立的随机密钥，`/etc/pixelhoops-mobile.env` 只存储该密钥不含换行的十六进制 SHA-256 摘要 `PH_MOBILE_CAMERA_TOKEN_SHA256`。更新时按已确认的分支提交切换试玩目录并只重启 `pixelhoops-mobile.service`，保留正式服目录、数据库和主线定时器。此分支的推送不会自动更新服务器。
+
 浏览器测试使用 Playwright 和 Chromium，支持环境变量 `PH_PLAYWRIGHT` 和 `CHROME_PATH`。测试启动临时本机服务。
 
 ```sh

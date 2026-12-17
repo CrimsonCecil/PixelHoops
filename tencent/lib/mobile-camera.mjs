@@ -1,6 +1,8 @@
 // Mobile-only 1V1 defaults. The ordinary configuration API never writes this file.
 import {readFile, writeFile, rename, rm} from 'node:fs/promises';
-import {randomUUID, timingSafeEqual} from 'node:crypto';
+import {createHash, randomUUID, timingSafeEqual} from 'node:crypto';
+
+const digest = value => createHash('sha256').update(value).digest();
 
 export async function mobileCamera(req, res, config) {
   const {mobileCameraFile:file, mobileCameraToken:token} = config;
@@ -14,8 +16,12 @@ export async function mobileCamera(req, res, config) {
     catch (e) { if (e.code === 'ENOENT') return send(200,{}); throw e; }
   }
   if (req.method !== 'PUT') return send(405,{});
-  const auth = Buffer.from(req.headers.authorization || ''), expected = Buffer.from('Bearer ' + token);
-  if (!file || !token || auth.length !== expected.length || !timingSafeEqual(auth,expected)) return send(403,{});
+  // Provision public instances with a digest. The private QR code stays on the owner's device.
+  const auth = req.headers.authorization || '';
+  const hash = config.mobileCameraTokenHash;
+  const expected = hash ? Buffer.from(hash,'hex') : token ? digest(token) : null;
+  if (!file || expected?.length !== 32 || !auth.startsWith('Bearer ') || auth.length <= 7 ||
+      !timingSafeEqual(digest(auth.slice(7)),expected)) return send(403,{});
   let raw = '';
   for await (const chunk of req) {
     raw += chunk;

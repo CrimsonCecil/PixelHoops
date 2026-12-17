@@ -29,6 +29,7 @@ export const config = {
   turnTlsPort: Number(env0.TURN_TLS_PORT || 0),
   mobileCameraFile: env0.PH_MOBILE_CAMERA_FILE,
   mobileCameraToken: env0.PH_MOBILE_CAMERA_TOKEN,
+  mobileCameraTokenHash: env0.PH_MOBILE_CAMERA_TOKEN_SHA256,
   maxBody: 95 * 1024 * 1024,
 };
 

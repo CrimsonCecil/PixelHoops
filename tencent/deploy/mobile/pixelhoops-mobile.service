@@ -1,0 +1,25 @@
+[Unit]
+Description=PixelHoops independent 1V1 preview
+After=network.target
+
+[Service]
+DynamicUser=true
+StateDirectory=pixelhoops-mobile
+StateDirectoryMode=0700
+WorkingDirectory=/opt/pixelhoops-mobile/app/tencent
+Environment=HOST=127.0.0.1 PORT=8791 STATIC_DIR=/opt/pixelhoops-mobile/app
+Environment=DB_FILE=/var/lib/pixelhoops-mobile/duel.db
+Environment=PH_MOBILE_CAMERA_FILE=/var/lib/pixelhoops-mobile/camera.json
+EnvironmentFile=/etc/pixelhoops-mobile.env
+ExecStart=/usr/bin/node --no-warnings --max-old-space-size=256 server.mjs
+Restart=on-failure
+RestartSec=3
+MemoryMax=512M
+CPUQuota=90%
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

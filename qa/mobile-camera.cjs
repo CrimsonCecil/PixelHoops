@@ -1,13 +1,15 @@
 const assert=require('node:assert/strict');
 const {mkdtemp,rm} = require('node:fs/promises');
 const {tmpdir}=require('node:os');
+const {createHash}=require('node:crypto');
 const path=require('node:path');
 const {chromium,webkit,devices}=require(process.env.PH_PLAYWRIGHT || 'playwright');
 (async()=>{
   const { startServer }=await import('../tencent/server.mjs');
   const dir=await mkdtemp(path.join(tmpdir(),'ph-camera-'));
   const server=await startServer({port:0,host:'127.0.0.1',dbFile:':memory:',staticDir:path.resolve(__dirname,'..'),
-    mobileCameraFile:path.join(dir,'defaults.json'),mobileCameraToken:'test-token'});
+    mobileCameraFile:path.join(dir,'defaults.json'),mobileCameraToken:process.env.PH_WEBKIT?'test-token':undefined,
+    mobileCameraTokenHash:process.env.PH_WEBKIT?undefined:createHash('sha256').update('test-token').digest('hex')});
   const origin='http://127.0.0.1:'+server.port, errors=[];
   let browser;
   try {
