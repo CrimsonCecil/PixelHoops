@@ -4797,6 +4797,7 @@
     publishShot(info);
   }
   function releaseJumpShot(pl, e) {
+    if (!pl.action.jumped) lockShotSpot(pl, pl.action);
     releaseShot(pl, e, 'shot');
     spendStamina(pl, K.stShotCost * ST.cost);
   }
@@ -5624,7 +5625,7 @@
   }
   function postFadeBad(pl) {
     if (distHoop(pl) < 4.3 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
-    // 分值按起跳时的撤步落点算（strideShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
+    // 分值按起跳时的撤步落点算（lockShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
     const h = hoopDir(pl), b = postStrideDist(pl, 'Back') + 0.2, x = pl.x - h.x * b, y = pl.y - h.y * b;
     return distHoop(pl) + b + K.poStrideBackT * SV.postfade.back > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
   }
@@ -6695,8 +6696,20 @@
     const tier = btier(pl, 'dream'), limit = tier >= 3 ? K.poFakeLimitGold : tier === 2 ? K.poFakeLimitSilver : tier === 1 ? K.poFakeLimitBronze : K.poFakeLimitNone;
     return limit === 0 || (pl.postFakeCount || 0) < limit;
   }
-  function strideShotSpot(pl, a) {
-    a.pts = !a.V.hook && isThree(pl.x, pl.y) ? 3 : 2; a.d0 = distHoop(pl); hzSet(pl, a);
+  // 起手只预估分值。急停滑步、后撤或背打跨步都可能跨线，离地后不再看空中位置。
+  function lockShotSpot(pl, a) {
+    const three = !a.V.hook && !a.postSignature && isThree(pl.x, pl.y);
+    const pts = three ? 3 : 2;
+    if (!a.stride && a.pts === pts) return;
+    a.pts = pts; a.d0 = distHoop(pl); hzSet(pl, a);
+    if (!three) a.setThree3 = false;
+    // 冲进线内不能兑现起手时预判的三分专属技能。
+    if (a.skill && !a.softSkill && a.skill !== 'rallen' &&
+        ((!three && (a.skill === 'curry' || a.skill === 'luka')) ||
+         (pl.arch.skill?.type === 'shot' && !gZone(pl, pl.arch.skill, three, a.d0)))) {
+      if (G.ball.lastSk?.id === pl.id && G.ball.lastSk.sk === a.skill) G.ball.lastSk = null;
+      a.skill = null; a.meter.label = a.V.name; a.meter.color = '#fff';
+    }
     a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, OP(pl), 'in') * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
   }
   function pumpFake(pl, T, jumped) {
@@ -7875,7 +7888,7 @@
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
         if (!a.jumped && a.t >= (a.jT || K.shotJump)) {
-          if (a.stride) strideShotSpot(pl, a);
+          lockShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
           pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp); pl.z = 0.01; sfx('jump');
           if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
