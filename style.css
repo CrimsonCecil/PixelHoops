@@ -1266,6 +1266,10 @@ select.pf, input.pf, .tn-row.pf, .sl.pf, .crow.pf, .mx.pf { outline: calc(var(--
 #skipvote.s1 b { color: var(--text); }
 #skipvote.s2 b { color: var(--green); }
 #stage.vote #intro-skip { display: none; }
+#skipvote.team-vote { pointer-events:auto; cursor:pointer; opacity:1; background:#071425e8; border:1px solid #8296a8; padding:6px 10px; border-radius:6px; }
+#skipvote.team-vote i { background: conic-gradient(var(--green) 0 var(--vote-progress), transparent var(--vote-progress) 100%); border-color:#cfdae8; }
+#skipvote.team-vote b { color:var(--text); }
+#skipvote.team-vote:not(.s0) { border-color:var(--green); }
 #lbox i { position: absolute; left: 0; right: 0; height: var(--lb); background: #000; animation: lbIn 0.45s steps(6) both; }
 #lbox .lb-top { top: 0; transform-origin: top; }
 #lbox .lb-bot { bottom: 0; transform-origin: bottom; }

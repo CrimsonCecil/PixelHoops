@@ -126,7 +126,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
     g.time(16500); g.doc.emit('visibilitychange');
     assert.equal(g.rooms.room.role, 'guest', 'a slow signaling connection does not consume the direct handshake budget');
     const ch = g.pcs[0].emitDataChannel('ctrl', { ordered: true }); ch.open();
-    g.time(17700); ch.receive({ type: 'joined', slot: 3, protocol: 2, lobby3: 1 });
+    g.time(17700); ch.receive({ type: 'joined', slot: 3, protocol: 2, lobby3: 2 });
     assert(g.events.includes('joined')); g.rooms.close();
   }
   console.log('PASS: signaling, strict ICE and the final join acknowledgement have separate deadlines.');
@@ -163,17 +163,19 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
   // 3V3 新旧选人页不能混用，1V1 的协议保持原样。
   const t3Host = client(); await t3Host.open(true, 't3'); t3Host.sockets[0].opened();
   t3Host.sockets[0].receive({ type: 'peer-open', id: 9 });
-  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 1, lobby3: 1 } });
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 1, lobby3: 2 } });
   assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'reject', reason: 'version' });
   assert.equal(t3Host.rooms.room.links.size, 0, 'older roster protocol is rejected even when the lobby format matches');
   t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 2 } });
   assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'reject', reason: 'version' });
   assert.equal(t3Host.rooms.room.links.size, 0);
   t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 2, lobby3: 1 } });
-  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'joined', slot: 1, protocol: 2, lobby3: 1 });
+  assert.equal(t3Host.rooms.room.links.size, 0, 'old fixed-seat peers cannot misroute control after a move');
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 2, lobby3: 2 } });
+  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'joined', slot: 1, protocol: 2, lobby3: 2 });
   const t3Guest = client(); await t3Guest.open(false, 't3'); t3Guest.sockets[0].opened();
   t3Guest.sockets[0].receive({ type: 'relay-ready' });
-  assert.equal(t3Guest.sockets[0].sent.find(m => m.type === 'join').lobby3, 1);
+  assert.equal(t3Guest.sockets[0].sent.find(m => m.type === 'join').lobby3, 2);
   t3Guest.sockets[0].receive({ type: 'joined', slot: 1, protocol: 2 });
   assert.deepEqual(t3Guest.events, ['版本不一致，请刷新页面后重试。']);
   t3Host.rooms.close();

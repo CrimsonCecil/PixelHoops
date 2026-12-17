@@ -223,11 +223,11 @@ function fixture(options = {}) {
   const main = fs.readFileSync(path.join(__dirname, '../js/main.js'), 'utf8');
   const els = new Map(), noop = () => {};
   const $ = (id) => {
-    if (!els.has(id)) els.set(id, { style: {}, classList: { toggle: noop, add: noop, contains: () => true } });
+    if (!els.has(id)) els.set(id, { style: { setProperty: noop }, dataset: {}, querySelector: noop, removeAttribute: noop, classList: { toggle: noop, add: noop, contains: () => true } });
     return els.get(id);
   };
   const ctx = vm.createContext({
-    G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, $, stage: $('stage'), screen: 'play',
+    G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, portrait: noop, room: { active: true }, document: { querySelectorAll: () => [] }, $, stage: $('stage'), screen: 'play',
     matchConfig: { mode: 't3' }, localSlot: 2, opts: { info: 'show' }, TR: {}, hasPad: true, padN: 1, isTouch: true,
     frameN: 9, touchHudKey: '', lastClock: '', lastTB2: '', lastS0: -1, lastS1: -1,
     TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, spops: noop, drawFloats: noop,
@@ -235,6 +235,7 @@ function fixture(options = {}) {
   });
   ctx.window = ctx;
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/icons.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/arcade.js'), 'utf8'), ctx);
   vm.runInContext(main.slice(main.indexOf('  const IC = PH.icons'), main.indexOf('  // V4.5 选人能力卡徽章')) +
     main.slice(main.indexOf('  function positionBadge('), main.indexOf('  function pkCard(')) +
     main.slice(main.indexOf('  function skRow('), main.indexOf('  function fitBadgePops(')) +
