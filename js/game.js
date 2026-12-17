@@ -328,7 +328,8 @@
     ['gaQMin', 'drib', '试探步 熟练度下限', 0.55, 0, 1, 0.01, '能力：控球与加速平均值'],
     ['gaQMax', 'drib', '试探步 熟练度上限', 0.92, 0, 1, 0.01, '能力：达到此值获得完整熟练度'],
     ['gaCost', 'drib', '试探步 体力系数', 0.4, 0, 2, 0.01, '倍率：基础运球消耗；爆发突破按 1 倍'],
-    ['gaTravelT', 'rules', '走步 判罚宽限', 0.22, 0, 1, 0.01, '秒：合球后已运过球时推摇杆超过此时长判走步'],
+    ['gaTravelT', 'rules', '走步 判罚宽限', 0.42, 0, 1, 0.01, '秒：停球后持续推方向超过此时长判走步'],
+    ['gaTravelPush', 'rules', '走步 方向阈值', 0.5, 0.1, 0.95, 0.05, '停球后轻推方向只转身，达到此幅度才累计走步时间'],
     ['aiJab', 'ai', '电脑 合球试探步频率', 1.2, 0, 6, 0.05, '次/秒：接球合球的短暂停顿内'],
     ['aiGaHold', 'ai', '电脑 合球停顿', 0.35, 0, 1.5, 0.01, '秒：接球后先合球观察再决定运球 / 试探 / 出手'],
     ['uuMiss', 'shot', '上下步 低能力失误惩罚', 0.1, 0, 1, 0.01, '比例：出手命中率最多下降此比例'],
@@ -8675,7 +8676,7 @@
     pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
     // 移动
     let ms = (4.2 + 1.7 * pl.r.spd) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
-    const moving = Math.hypot(inp.mx, inp.my) > 0.1;
+    const moveAmount = Math.hypot(inp.mx, inp.my), moving = moveAmount > 0.1;
     const sprint = inp.sprint && pl.stam > 3 && moving && !a && !pl.post;
     if (pl.arch.key === 'rip') {
       if (pl.sk.runStart != null && pl.lastMoveT >= pl.sk.runStart) { pl.sk.runStart = null; pl.sk.sprintAt = null; }
@@ -8707,9 +8708,14 @@
     if (!pl.hasBall) { if (pl.gather) gatherOff(pl); }
     else if (pl.passCatchT != null && pl.gaCatch !== pl.passCatchT) { pl.gaCatch = pl.passCatchT; pl.gaUsed = false; pl.dribDead = false; if (!a) gatherOn(pl, false); }   // 传球接住（5V5 接球不走 pickup）
     else if (pl.gather && !a && !pl.alleyGather && G.ball.scoop?.id !== pl.id && G.phase === 'live') {
-      if (!moving) pl.gaT = 0;
+      if (!moving) { pl.gaT = 0; if (pl.dribDead) ctl = 0; }
       else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
-      else { ctl = 0; pl.face = Math.atan2(inp.my, inp.mx); if ((pl.gaT += dt) > K.gaTravelT && violation(pl, '走步')) return; }
+      else {
+        // 已停球时始终锁住脚步，轻推只转身。松开或回到阈值内就重新计时。
+        ctl = 0; pl.face = Math.atan2(inp.my, inp.mx);
+        pl.gaT = moveAmount >= K.gaTravelPush ? pl.gaT + dt : 0;
+        if (pl.gaT > K.gaTravelT && violation(pl, '走步')) return;
+      }
     }
     if (!a && rs?.wait && rs.approach && !rs.frontRun) { pl.vx = pl.vy = 0; } // 只给静态试探刹脚；跑动前拨仍保留正常跑步直到辨清快拨／长推。
     else if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
@@ -12849,7 +12855,8 @@
     gaQMin: ['试探步 熟练度起点', '越大需要越高的控球加速才开始提升试探步；能力'],
     gaQMax: ['试探步 熟练度满值', '越大需要越高的控球加速才拿满试探步效果；能力'],
     gaCost: ['试探步 耗体倍数', '越大每次试探步耗体越多；倍率，基础运球消耗'],
-    gaTravelT: ['走步 判罚宽限', '越大合球后再走动越久才吹走步；秒'],
+    gaTravelT: ['走步 判罚宽限', '越大停球后持续推方向越久才吹走步；秒'],
+    gaTravelPush: ['走步 方向阈值', '越大停球后越要用力推方向才开始计时；摇杆幅度比例'],
     aiJab: ['电脑 试探步频率', '越大电脑接球合球时越常做试探步；次/秒'],
     aiGaHold: ['电脑 合球停顿', '越大电脑接球后合球观察越久；秒'],
     uuMiss: ['上下步 低熟练命中折损', '越大低熟练者上下步后投篮越不准；折损比例'],
@@ -13045,7 +13052,7 @@
     // home: 'cam' = 只在镜头设置的精彩回放页改，调参台不列（值仍在同一份调参配置里保存 / 同步）
     const RP_LBL = {};
     for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
-    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
+    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'gaTravelPush' || d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';
