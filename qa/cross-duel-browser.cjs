@@ -53,6 +53,17 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         if (guest === phone) await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
         else await guest.keyboard.up('KeyD');
       }
+      if (guest === phone) {
+        // Check the touch-only flag survives the real guest -> PC host input sanitizer.
+        const b = await phone.locator('#tb3').boundingBox();
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:b.x+b.width/2,y:b.y+b.height/2}]});
+        try {
+          await pc.waitForFunction(()=>PH.rooms.inputs()[1]?.touchDribble===true);
+          const third = await pc.evaluate(()=>PH.rooms.inputs()[1]);
+          assert(third.a3 && !third.a1 && !third.a2 && !third.rs);
+        } finally { await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); }
+        await pc.waitForFunction(()=>!PH.rooms.inputs()[1]?.a3);
+      }
     }
     async function quit(p) {
       await click(p,'btn-pause','btn-quit');

@@ -587,6 +587,7 @@
     const o = {};
     for (const key of ['mx', 'my', 'dx', 'dy']) o[key] = Number.isFinite(input[key]) ? Math.max(-1, Math.min(1, input[key])) : 0;
     for (const key of ['sprint', 'a1', 'a2', 'a3', 'post', 'dribble', 'hesi', 'rs', 'rsPad', 'pass', 'screen', 'selfAlley', 'ai', 'padFin', 'cut', 'xDown']) o[key] = input[key] === true;
+    if (o.a3 && input.touchDribble === true) o.touchDribble = true;
     if (input.k3 && typeof input.k3 === 'object') { o.k3 = {}; for (const key of ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT']) o.k3[key] = input.k3[key] === true; }
     const v = input.passView;
     if (Number.isSafeInteger(input.oopTap) && input.oopTap >= 0) o.oopTap = input.oopTap;

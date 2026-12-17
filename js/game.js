@@ -8556,6 +8556,7 @@
     const shootPress = G.phase === 'live' && !G.ball.dead && pl.stun <= 0 && (G.mode === 't5' ? inp.shootPress : pr.a1);
     pl.prev.a1 = src.a1; pl.prev.a2 = src.a2; pl.prev.a3 = src.a3; pl.prev.any = raw.a1 || raw.a2;
     let ibTap = null, ibHd = null, ibHesi = null, ibAt = G.time, shotDir = null;
+    let touchDribble = inp.touchDribble;
     if (IB) {
       const live = G.phase === 'live' && !G.ball.dead && !frozen;
       if (!live) { pl.ib = null; if (pr.a1 && !pl.hasBall) pl.jbuf = G.time; }
@@ -8569,6 +8570,7 @@
           const bs = G.ball.state, h = (G.ball.state === 'held' || bs === 'ext') && G.ball.holder >= 0 ? G.players[G.ball.holder] : null;
           const hs = k === 'a3' && pl.hasBall && !pl.post && !raw.post ? hesitationInput(pl, raw, inDir(pl, raw, true)) : null;
           ibuf.push(pl, k, G.time, { mx: raw.mx || 0, my: raw.my || 0, dx: raw.dx || 0, dy: raw.dy || 0, catch: !pl.hasBall && !h, hesi: hs, frontRun: k === 'a3' && pl.hasBall ? (raw.frontRun ?? frontRunning(pl)) : undefined, shotDir: k === 'a1' && pl.hasBall ? { ...inDir(pl, raw), rsHold: raw.rsHold } : null });
+          if (k === 'a3' && raw.touchDribble && pl.ib) pl.ib.touchDribble = true;
           pl.jbuf = 0; pr.a1 = pr.a2 = pr.a3 = false;
         } else if (k) ibuf.clear(pl); // 能动了又新按了键：以最新这一下为准
         else if (pl.ib && (pl.ib.k === 'a1' || pl.ib.k === 'a2' || pl.ib.k === 'a3') && (!pl.ib.wc || pl.hasBall) && ibReady(pl, pl.ib.k)) { // 自定义键名的条目留给调用方自己 take；wc 条目球到手前不放
@@ -8576,6 +8578,7 @@
           if (e) {
             pl.jbuf = 0; pr[e.k] = true; ibTap = e.k; ibHd = e.k === 'a1' ? (e.hd != null ? e.hd : !ibDown(pl, raw) ? G.time - e.t : null) : null;
             ibHesi = e.hesi; ibAt = e.t; shotDir = e.shotDir;
+            if (e.k === 'a3') touchDribble = e.touchDribble;
             if (e.k === 'a3' && Math.hypot(e.dx || e.mx, e.dy || e.my) > 0.3) inp = Object.assign({}, inp, { mx: e.mx, my: e.my, dx: e.dx, dy: e.dy, prepReleased: e.prepReleased, frontRun: e.frontRun });
           }
         }
@@ -8589,7 +8592,18 @@
       if (pr.a3) {
         if (pl.post || (inp.post && !pl.postFaceLock)) { if (can) startMove(pl, inp, postMoveOf(q), ibAt); }
         else if (ibHesi || inp.hesi || q.l <= 0.3) { if (can && pl.z <= 0.05) startHesitation(pl, inp, ibHesi || hesitationInput(pl, inp, q), ibAt); }
-        else { const P = finPlan(pl); if (inp.rsNoFin) { if (can) startMove(pl, inp, null, ibAt); } else if (inp.sprint && P.dunk && P.fv > 2) { const st = q.fwd > 0.55 ? 'two' : q.fwd < -0.2 ? 'flashy' : 'side'; startDunk(pl, P, 'a3', st, q.lat >= 0 ? 1 : -1); } else if ((P.inside || P.back) && P.fv > 2 && (P.lay || P.flo) && startFinish(pl, inp, 'stick', 'a3')) { } else if (can) startMove(pl, inp, null, ibAt); }
+        // 触屏运球只做过人，即使在篮下冲刺、长按或松手后才执行缓冲动作。
+        else if (touchDribble || inp.rsNoFin) { if (can) startMove(pl, inp, null, ibAt); }
+        else {
+          const P = finPlan(pl);
+          if (inp.sprint && P.dunk && P.fv > 2) {
+            const st = q.fwd > 0.55 ? 'two' : q.fwd < -0.2 ? 'flashy' : 'side';
+            startDunk(pl, P, 'a3', st, q.lat >= 0 ? 1 : -1);
+          } else {
+            const finish = (P.inside || P.back) && P.fv > 2 && (P.lay || P.flo);
+            if ((!finish || !startFinish(pl, inp, 'stick', 'a3')) && can) startMove(pl, inp, null, ibAt);
+          }
+        }
       }
       if (!pl.action) {
         const was = pl.post;

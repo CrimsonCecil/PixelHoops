@@ -94,8 +94,11 @@
     }
     if (slot === 0 && touch.on) {
       if (Math.hypot(touch.mx, touch.my) > 0.2) { o.mx = touch.mx; o.my = touch.my; }
-      o.a1 = o.a1 || touchBtn('a1'); o.a2 = o.a2 || touchBtn('a2'); o.a3 = o.a3 || touchBtn('a3'); o.sprint = o.sprint || touchBtn('sprint');
-      if (onOffense) { o.dribble = o.dribble || touchBtn('a3'); o.post = o.post || touchBtn('alt'); }
+      const third = touchBtn('a3');
+      o.a1 = o.a1 || touchBtn('a1'); o.a2 = o.a2 || touchBtn('a2'); o.a3 = o.a3 || third; o.sprint = o.sprint || touchBtn('sprint');
+      // 联机时由房主判断球权。即使客端还在显示贴防，也要保留触屏来源。
+      if (third) o.touchDribble = true;
+      if (onOffense) { o.dribble = o.dribble || third; o.post = o.post || touchBtn('alt'); }
     }
     o.selfAlley = !teamPass && (held(slot === 0 ? ['KeyV'] : ['Numpad4']) || y.alley);
     if (teamPass && y.alley) { o.pass = true; o.passKind = 'alley'; }

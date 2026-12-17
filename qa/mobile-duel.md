@@ -37,7 +37,7 @@ HOST=0.0.0.0 PORT=8191 STATIC_DIR="$PWD" DB_FILE=:memory: node tencent/server.mj
 - 人机对战可切换难度，点选我方或对手后从名单换人。默认使用库里，对手随机。
 - 在线匹配固定 11 分、24 秒进攻。两位玩家分别完成选人，点开始匹配后自动开赛。等待时可取消。
 - 好友房间由房主选人后创建。好友通过邀请链接或 5 位房间码选人加入，房主点击开始比赛。好友房不会进入匹配队列。
-- 左摇杆移动，推至外圈加速。长按投篮，在绿区松手。向篮下突破时点终结。防守时原位置切换为盖帽、抢断和贴防。
+- 左摇杆移动，推至外圈加速。点按或长按「运球」只做过人，冲到篮下也不会自动出手。长按「投篮」，在绿区松手。向篮下突破时点「终结」。防守时原位置切换为盖帽、抢断和贴防。
 - 电脑键盘用 WASD 移动、左 Shift 加速、J 投篮、K 终结、L 运球、U 背打、Esc 打开设置。
 
 ## 联机与验证
@@ -48,6 +48,7 @@ HOST=0.0.0.0 PORT=8191 STATIC_DIR="$PWD" DB_FILE=:memory: node tencent/server.mj
 
 ```sh
 node qa/mobile-duel-browser.cjs
+node qa/mobile-dribble.cjs
 node qa/cross-duel-browser.cjs
 node qa/mobile-performance.cjs
 node qa/mobile-replay.cjs
