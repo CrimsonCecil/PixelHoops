@@ -65,7 +65,7 @@
   const isTouch = PH.mobile;
   if (isTouch) {
     stage.classList.add('touch');
-    Object.assign(opts, { info: 'hide', target: 11, arch0: 'curry', intro: 'off' });
+    Object.assign(opts, { info: 'hide', arch0: 'curry', intro: 'off' });
   }
   const DT = 1 / 60;
   const REPLAY_MIN = 1;
@@ -306,7 +306,7 @@
   let inlineSide = 0, inlineSlot = null;
   function showPlayerDetail(kind, i, opener) {
     const slot = kind === 't3' ? i : null, side = slot === null ? i : Number(i >= 3);
-    const context = kind === 'king' ? '斗牛之王' : slot !== null ? '3V3 / ' + lobbySlotName(slot) :
+    const context = opts.mode === 'king' ? '斗牛之王' : slot !== null ? '3V3 / ' + lobbySlotName(slot) :
       kind === 'train' ? '自由训练 / ' + (side ? '陪练' : '自己') :
       '1V1 / ' + (opts.mode === '2p' ? '玩家 ' + (side + 1) : side ? '对手' : '我方');
     PD.show(GM.ARCH[pickKey(side, slot)], side, context, opener);
@@ -1028,9 +1028,9 @@
     show('btn-start', duel || (!guest && (!online || room.role === 'host' && room.links.has(1))));
     $('row-diff').classList.toggle('hidden', opts.mode !== 'cpu' && !t5 && !t3);
     const kg = opts.mode === 'king';
-    const startSlot = kg ? $('king-start') : t3 && matchup !== 't3' ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
+    const startSlot = kg && !isTouch ? $('king-start') : t3 && matchup !== 't3' ? $('lobby3-start') : $('menu').querySelector('.menu-actions');
     if ($('btn-start').parentElement !== startSlot) { startSlot.prepend($('btn-start')); const gw = $('front-guest-controls'); if (gw) $('btn-start').after(gw); }
-    show('king-start', kg);
+    show('king-start', kg && !isTouch);
     show('row-p1', setup && !t5); show('row-p2', setup && !t5 && !kg); show('lobbyK', kg);
     for (const id of ['row-teams', 'row-side']) $(id).classList.toggle('hidden', !t5);
     const clkS = opts.clock ? opts.clock + ' 秒进攻' : '不限进攻';
@@ -1332,7 +1332,7 @@
       const config = same && !t3 && matchConfig ? { ...matchConfig, intro: opts.intro, court: pickCourt() } : { mode: opts.mode, court: pickCourt(), clock: opts.clock, target: opts.target, diff: opts.diff, fb: opts.fb, glen: opts.glen, travel: opts.travel === 'on', fouls: opts.fouls === 'on',
         ...(t3 ? { slots: lobby3.map((s, i) => ({ arch: s.arch, role: room.links.has(i) ? 'remote' : s.role === 'waiting' ? 'cpu' : s.role })) }
           : { arch0: opts.arch0, arch1: pickArch(opts.arch1, opts.arch0), intro: opts.intro }) };
-      if (PH.frontend.quick) Object.assign(config, { target: 11, clock: 24, glen: 0, travel: true, fouls: true, intro: 'off' });
+      if (PH.frontend.quick) Object.assign(config, { target: PH.duel.quickTarget, clock: 24, glen: 0, travel: true, fouls: true, intro: 'off' });
       if (room.role === 'host') {
         if (!room.code) return;
         room.active = true;
@@ -2525,7 +2525,8 @@
         $('tb2').textContent = loose ? '扑球' : off ? '终结' : '抢断';
         $('tb3').textContent = loose ? '卡位' : off ? '运球' : '贴防';
         show('tbalt', key === 'attack');
-        $('touch-match').textContent = '1V1　' + (matchConfig ? (PH.frontend.quick ? '在线匹配' : '好友房间') : '人机对战') + '　·　' + G.target + ' 分制';
+        const mode = KR ? '斗牛之王 · 第 ' + (KR.stage + 1) + ' 关' : matchConfig ? (PH.frontend.quick ? '在线匹配' : '好友房间') : '人机对战';
+        $('touch-match').textContent = '1V1　' + mode + '　·　' + G.target + ' 分制';
         $('touch-hint').textContent = mine ? '按住罚球，在绿区松手' : loose ? '看准落点，起跳抢板' :
           off ? '按住投篮，在绿区松手' : '按住贴防，起跳盖帽';
       }
@@ -3969,6 +3970,7 @@
     if (!PH.mobile) PH.desktop.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, redraw: refreshMenu, status: menuStatus, action: roomAction,
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.duel.mount({ opts, room, rooms, redraw: refreshMenu, status: menuStatus, action: openRoom,
+      kingTarget: () => kingSaved()?.target ?? opts.ktarget,
       face: portrait, start: () => startMatch(false), targetSelf: () => { inlineSide = 0; inlineSlot = null; } });
     PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);

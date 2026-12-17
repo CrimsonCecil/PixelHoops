@@ -40,6 +40,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.equal(await phone.isVisible('#touch'),true);
       assert.equal(await pc.isVisible('#touch'),false);
       assert.deepEqual(await state(host), await state(guest));
+      assert.equal((await state(host))[1],21);
       console.log(host === phone ? 'phone hosts' : 'PC hosts', await state(host));
       // The visitor's own inputs must change both the authoritative game and the visitor's snapshot.
       const x = await host.evaluate(() => PH.game.G.players[1].x);
@@ -93,7 +94,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         if (p === host) await opened(host);
       }
       await playing(host);
-      assert.deepEqual((await state(host)).slice(1),host === pc ? [11,'lebron','curry'] : [11,'curry','lebron']);
+      assert.deepEqual((await state(host)).slice(1),host === pc ? [21,'lebron','curry'] : [21,'curry','lebron']);
       if (host === pc) { await shot(pc,'pc-play'); await shot(phone,'touch-play'); }
       await quit(host);
     }

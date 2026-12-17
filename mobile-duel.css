@@ -59,7 +59,7 @@
 #stage #menu[data-view=select] #ma-search { font-size:16px; }
 @media (orientation:portrait) and (max-width:850px) {
   #stage.touch .arc-bottom { justify-content:center; }
-  #stage #menu[data-view=home] .arc-main { top:calc(var(--safe-t) + 62px); height:34%; gap:2dvh; }
+  #stage #menu[data-view=home] .arc-main { top:calc(max(var(--safe-t),3.5dvh) + 56px); height:auto; justify-content:flex-start; gap:2dvh; }
   #stage #menu .arc-main nav { width:min(78%,400px); }
   #stage #menu .arc-main nav button { min-height:46px; height:clamp(46px,7dvh,65px); }
   #stage #menu .arc-main h1 { font-size:min(11vw,7dvh); align-items:center; }
@@ -222,4 +222,94 @@
 #stage.touch #campanel .tfoot { margin-top:5px; gap:6px; }
 @media (max-height:390px) {
   #stage.touch #campanel { padding:6px 9px; }
+}
+
+/* 手机闯关沿用单挑选人区，底栏显示五关进度。 */
+#stage.touch #menu .arc-main nav #front-king:not(:hover,.active,.pf,:focus-visible) svg:first-child { color:#ffd06c; }
+@media (orientation:landscape) and (max-height:530px) {
+  #stage.touch #menu[data-view=home] .arc-main {
+    top:calc(var(--safe-t) + 44px); bottom:var(--safe-b); height:auto; gap:clamp(6px,2dvh,11px);
+    width:clamp(185px,31vw,270px);
+  }
+  #stage.touch #menu .arc-main h1 { font-size:min(7.6vw,10.6dvh); }
+  #stage.touch #menu .arc-main nav button { height:clamp(36px,11dvh,48px); min-height:36px; }
+}
+@media (orientation:portrait) and (max-height:735px) {
+  #stage.touch #menu .arc-main nav { display:grid; grid-template-columns:1fr 1fr; width:min(92%,440px); gap:8px; }
+  #stage.touch #menu .arc-main nav button { height:50px; gap:6px; padding:0 10px; font-size:17px; }
+  #stage.touch #menu .arc-main nav button svg:last-child { display:none; }
+}
+@media (orientation:landscape) and (max-height:340px) {
+  #stage.touch #menu .arc-main h1 { display:flex; gap:9px; }
+}
+#stage.touch #menu[data-duel=king] .menu-actions { flex-wrap:nowrap; }
+#stage.touch #menu #lobbyK:not(.hidden) { display:flex; gap:12px; align-items:center; margin:0; }
+#stage.touch #lobbyK .lk-head { order:1; display:flex; align-items:center; gap:10px; margin:0; }
+#stage.touch #lobbyK #lk-list { flex-direction:row; gap:4px; counter-reset:rung; }
+#stage.touch #lobbyK .lk-i {
+  display:grid; place-items:center; width:24px; height:26px; padding:0; border:1px solid #4b6080;
+  color:#afc1da; font:16px var(--font); counter-increment:rung;
+}
+#stage.touch #lobbyK .lk-i > * { display:none; }
+#stage.touch #lobbyK .lk-i::before { content:counter(rung); }
+#stage.touch #lobbyK .lk-i.cur { background:#ffc459; color:#11192f; border-color:#ffde85; }
+#stage.touch #lobbyK .lk-i.done { color:#8df7bb; border-color:#58bf8c; }
+#stage.touch #lobbyK #lk-quit { white-space:nowrap; padding-inline:6px; font-size:14px; min-height:36px; }
+@media (max-width:715px) {
+  #stage.touch #menu[data-duel=king] .menu-actions-sub { display:none; }
+}
+@media (max-width:490px) {
+  #stage.touch #lobbyK #lk-list { display:none; }
+  #stage.touch #lobbyK #lk-lives { display:flex; }
+  #stage.touch #menu[data-duel=king] #btn-start { min-width:120px; font-size:16px; }
+}
+#stage.touch #king {
+  position:fixed; inset:0; padding:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);
+}
+#stage.touch #king-panel {
+  width:min(680px,100%); max-height:100%; overflow:hidden auto; touch-action:pan-y; overscroll-behavior:contain;
+  padding:clamp(8px,2.4dvh,20px) clamp(10px,2.2vw,24px);
+}
+#stage.touch #king-panel .actions { display:flex; justify-content:center; gap:9px; margin:0; flex-wrap:wrap; }
+#stage.touch #king-panel button { min-height:42px; padding:7px 14px; font-size:17px; }
+#stage.touch #king-panel .kv-top { align-items:center; gap:6px; margin-bottom:9px; }
+#stage.touch #king-panel .kv-top b { font-size:20px; }
+#stage.touch #king-panel .kv-top span { font-size:15px; }
+#stage.touch #king-panel .kn { font-size:14px; min-width:0; }
+#stage.touch #king-panel .kn :is(span,small) { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+#stage.touch #king-panel .kn small { font-size:12px; }
+#stage.touch #king-panel .kp b { font-size:18px; }
+#stage.touch #king-panel .kp small, #stage.touch #king-panel .kai { font-size:14px; }
+#stage.touch #king-panel .kq { font-size:15px; margin:8px 0; }
+@media (max-height:520px) and (orientation:landscape) {
+  #stage.touch #over .panel { padding:8px 12px; }
+  #stage.touch #over .over-head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:5px; }
+  #stage.touch #over .over-head :is(h2,.final) { margin:0; font-size:20px; }
+  #stage.touch #over .actions { position:sticky; bottom:0; background:var(--panel); }
+  #stage.touch #king-panel .kl { margin-bottom:5px; }
+  #stage.touch #king-panel .kn small { display:none; }
+  #stage.touch #king-panel .kvs { gap:12px; }
+  #stage.touch #king-panel .kp { width:44%; display:grid; grid-template-columns:auto 1fr; gap:2px 8px; }
+  #stage.touch #king-panel .kp > :is(canvas,.kop-f) { grid-area:1/1/5/2; }
+  #stage.touch #king-panel .kp canvas { width:min(19dvh,10vw); height:auto; }
+  #stage.touch #king-panel .kat { margin:0; font-size:12px; gap:1px 6px; }
+  #stage.touch #king-panel .kat span { min-width:0; }
+  #stage.touch #king-panel .kw-face, #stage.touch #king-panel .kw-rays { display:none; }
+  #stage.touch #king-panel .kw-title { font-size:23px; margin:0; }
+  #stage.touch #king-panel :is(.kw-sub,.kw-stat,.kw-list) { margin-block:4px; }
+}
+@media (max-width:760px) and (orientation:landscape), (max-height:340px) {
+  #stage.touch #king-panel .kat { display:none; }
+  #stage.touch #king-panel .kw-crown { height:26px; width:auto; }
+}
+@media (max-width:600px) and (orientation:portrait) {
+  #stage.touch #king-panel .kv-top { flex-wrap:wrap; }
+  #stage.touch #king-panel .kv-top > span:last-child { width:100%; }
+  #stage.touch #king-panel .kl { margin-block:15px; }
+  #stage.touch #king-panel .kvs { gap:4px; }
+  #stage.touch #king-panel .kp { width:42%; }
+  #stage.touch #king-panel .kp canvas { width:min(96px,23vw); height:auto; }
+  #stage.touch #king-panel .kat { grid-template-columns:repeat(2,1fr); font-size:13px; gap:5px; }
+  #stage.touch #king-panel .kat span { min-width:0; }
+  #stage.touch #king-panel .kq { margin:16px 0; }
 }

@@ -2,7 +2,9 @@
 (function () {
   const PH = window.PH, $ = id => document.getElementById(id);
   const menu = $('menu'), arch = PH.game.ARCH;
-  const titles = { cpu: '人机对战', quick: '在线匹配', host: '创建房间', join: '加入房间' };
+  const quickTarget = 21;
+  const isLocal = mode => mode === 'cpu' || mode === 'king';
+  const titles = { cpu: '人机对战', king: '斗牛之王', quick: '在线匹配', host: '创建房间', join: '加入房间' };
   let ctx, view, kind = 'cpu', invite = '', opponent = 'random', ready = false, paired = false;
   let timer, deadline, error = '';
 
@@ -21,12 +23,12 @@
   function choose(mode, code = '') {
     PH.frontend = PH.duel;
     $('duel-styles').media = 'all';
-    ctx.opts.format = 'duel';
+    ctx.opts.format = mode === 'king' ? 'king' : 'duel';
     ctx.targetSelf();
     kind = mode;
     invite = code;
-    ctx.opts.opponent = mode === 'cpu' ? 'cpu' : 'online';
-    if (mode !== 'cpu') {
+    ctx.opts.opponent = isLocal(mode) ? 'cpu' : 'online';
+    if (!isLocal(mode)) {
       opponent = ctx.opts.arch1;
       ctx.opts.arch1 = 'random';
       ctx.rooms.prepareIce();
@@ -41,7 +43,8 @@
     ctx.status('');
     ready = paired = false;
     error = '';
-    if (kind !== 'cpu') ctx.opts.arch1 = opponent;
+    if (!isLocal(kind)) ctx.opts.arch1 = opponent;
+    if (kind === 'king') ctx.opts.format = 'duel';
     ctx.opts.opponent = 'cpu';
     kind = 'cpu';
   }
@@ -66,16 +69,18 @@
     else exit(true);
     return true;
   }
-  const canStart = () => (view === 'select' && kind === 'cpu') ||
+  const canStart = () => (view === 'select' && isLocal(kind)) ||
     (view === 'wait' && ready && ctx.room.role === 'host' && ctx.room.links.has(1));
   function refresh() {
     if (view === 'select') {
-      $('btn-start').textContent = kind === 'quick' ? '开始匹配' : kind === 'cpu' ? '开始比赛' : titles[kind];
+      // 主菜单根据闯关进度设置「开始闯关」或「继续闯关」。
+      if (kind !== 'king') $('btn-start').textContent = kind === 'quick' ? '开始匹配' : kind === 'cpu' ? '开始比赛' : titles[kind];
       $('btn-start').disabled = false;
       $('pick1').disabled = kind !== 'cpu';
       $('ma-targets').children[1].disabled = kind !== 'cpu';
-      $('duel-note').textContent = kind === 'quick' ? '11 分制 · 匹配成功后自动开赛' :
-        kind === 'host' ? '建房后，分享房间码邀请好友' : kind === 'join' ? '房间 ' + invite : '';
+      $('duel-note').textContent = kind === 'quick' ? quickTarget + ' 分制 · 匹配成功后自动开赛' :
+        kind === 'king' ? '五关挑战 · 每关 ' + ctx.kingTarget() + ' 分' :
+        kind === 'host' ? ctx.opts.target + ' 分制 · 建房后分享房间码' : kind === 'join' ? '房间 ' + invite : '';
       return;
     }
     if (view !== 'wait') return;
@@ -171,7 +176,8 @@
     document.querySelectorAll('#help-tabs [data-h="t5"], #help-tabs [data-h="t5a"], #help-tabs [data-h="k2"]').forEach(el => el.remove());
     const rules = $('set-rules');
     rules.querySelector('.set-sec').textContent = '半场规则 · 1V1';
-    rules.querySelectorAll('#row-glen ~ div').forEach(el => el.remove());
+    rules.querySelectorAll('#row-kreveal ~ div').forEach(el => el.remove());
+    menu.querySelector('.menu-actions').prepend($('lobbyK'));
     menu.tabIndex = -1;
     menu.insertAdjacentHTML('afterbegin', `
       <section class="front-home" data-view-panel="home">
@@ -182,6 +188,7 @@
           <nav aria-label="1V1 半场斗牛">
             <button id="front-online" data-testid="home-online" data-icon="online"><b>在线匹配</b></button>
             <button id="front-solo" data-testid="home-solo" data-icon="local"><b>人机对战</b></button>
+            <button id="front-king" data-testid="home-king" data-icon="king"><b>斗牛之王</b></button>
             <button id="front-friends" data-testid="home-friends" data-icon="friends"><b>好友房间</b></button>
           </nav>
         </div>
@@ -207,6 +214,7 @@
     menu.querySelector('.duel-back').onclick = back;
     $('front-online').onclick = () => choose('quick');
     $('front-solo').onclick = () => choose('cpu');
+    $('front-king').onclick = () => choose('king');
     $('front-friends').onclick = () => { $('duel-invalid').textContent = ''; go('friends'); };
     $('front-create-open').onclick = () => choose('host');
     $('duel-join').onsubmit = e => { e.preventDefault(); openInvite($('front-direct-code').value); };
@@ -245,9 +253,9 @@
     window.addEventListener('pagehide', () => { if (view === 'wait' && !ctx.room.active) reset(); });
   }
   PH.duel = {
-    choose, mount, refresh, reset, back, openInvite, changed, message, failed, canStart,
+    quickTarget, choose, mount, refresh, reset, back, openInvite, changed, message, failed, canStart,
     beforeStart() {
-      if (view !== 'select' || kind === 'cpu') return false;
+      if (view !== 'select' || isLocal(kind)) return false;
       connect();
       return true;
     },

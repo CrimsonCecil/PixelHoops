@@ -81,6 +81,7 @@
     const paths = {
       local: 'M4 5h16v2h2v10h-2v2H4v-2H2V7h2zM6 12h5m-2.5-2.5v5M15 11h1m1 2h1',
       online: 'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m0 0q-8 10 0 20 8-10 0-20M2 12h20',
+      king: 'M3 6l5 5 4-7 4 7 5-5-2 11H5L3 6zm2 14h14',
       friends: 'M3 21V5h10v16H3zm7-8v-2M15 11h7m-3-3 3 3-3 3',
       practice: 'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l9-9m-5 1v4h4'
     };

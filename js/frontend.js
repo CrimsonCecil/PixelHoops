@@ -284,7 +284,7 @@
       <section id="circuit-board" data-view-panel="circuit" aria-label="街区之王" data-testid="circuit-board"></section>
       <section class="front-page front-lobby" data-view-panel="lobby"><header><button data-home>← 返回主页</button></header><div class="front-lobby-head"><h2>在线大厅</h2></div>
         <div class="front-lobby-layout"><aside class="front-lobby-aside"><button class="primary" id="front-quick">1V1 快速匹配</button>
-          <small>手机和电脑一起匹配 · 11 分制</small>
+          <small>手机和电脑一起匹配 · ${PH.duel.quickTarget} 分制</small>
           <button id="front-private">1V1 邀请好友</button>
           <button id="front-create-open">创建公开房间 →</button></aside><div class="front-lobby-main">
         <div class="front-lobby-tools"><div class="seg" id="front-filters"><button data-filter="all" class="on">全部</button><button data-filter="online">1V1</button><button data-filter="t3">3V3</button></div><input id="front-room-search" type="search" placeholder="搜索房间名称" aria-label="搜索房间名称"><button id="front-refresh">刷新</button></div>

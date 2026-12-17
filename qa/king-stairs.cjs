@@ -10,6 +10,7 @@ let saved = null;
 const ctx = vm.createContext({
   GM: { ARCH: Object.fromEntries(ladder.map((key, i) => [key, { name: 'Player-' + key, full: 'Full-' + key, ovr: 70 + i * 5 }])) },
   opts: { arch0: 'me', kreveal: 'hide' }, kingLadder: ladder, KING_LIVES: 3,
+  vcl: n => 'rating-' + n,
   kingSaved: () => saved, kingRoll: () => assert.fail('existing ladder should be retained'),
   kingLives: (n) => 'lives:' + n, show() {}, $: (id) => id === 'lk-list' ? list : lives
 });

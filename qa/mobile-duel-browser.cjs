@@ -16,7 +16,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       page.setDefaultTimeout(7500);
       await page.goto(origin + '/?menu=t3&mode=street-circuit');
       await page.waitForSelector('#front-online');
-      assert.deepEqual(await page.locator('.arc-main nav button').allTextContents(), ['在线匹配','人机对战','好友房间']);
+      assert.deepEqual(await page.locator('.arc-main nav button').allTextContents(), ['在线匹配','人机对战','斗牛之王','好友房间']);
       return page;
     };
     const a = await create(390,844), b = await create(844,390);
@@ -26,6 +26,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     async function play(p) {
       await p.waitForSelector('#touch');
       await p.waitForFunction(() => PH.game.G.phase === 'live');
+      assert.equal(await p.evaluate(() => PH.game.G.target),21);
       for (const id of ['tstick','tb1','tb2','tb3','btn-pause']) {
         assert(await p.locator('#' + id).evaluate(el => {
           const r = el.getBoundingClientRect();
@@ -49,6 +50,36 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       } finally { await b.keyboard.up('KeyD'); }
       console.log('online',await state(a),await b.evaluate(() => PH.rooms.room.transport));
     }
+    // 手机入口复用五关赛程。只在本地测试注入结算比分，覆盖续关、重试和最终夺冠。
+    await tap(b,'front-king');
+    assert.match(await b.textContent('#duel-note'), /每关 21 分/);
+    assert.equal(await b.locator('#lk-list li').count(),5);
+    assert(!await b.isVisible('#row-p2'));
+    await b.tap('[data-ma-pick="lebron"]');
+    await tap(b,'btn-start');
+    await b.waitForSelector('#kv-go');
+    await tap(b,'kv-menu','front-king');
+    assert.equal(await b.textContent('#btn-start'),'继续闯关');
+    await tap(b,'btn-start');
+    for (const [i,stage] of [1,1,2,3,4,5].entries()) {
+      await b.waitForSelector('#kv-go');
+      assert.match(await b.getByTestId('king-stage').textContent(), stage === 5 ? /最终关/ : new RegExp('第 ' + stage + ' / 5'));
+      assert.equal(await b.locator('#king-panel .klives').getAttribute('data-left'),i ? '2' : '3');
+      await tap(b,'kv-go');
+      await play(b);
+      assert.deepEqual(await b.evaluate(()=>[PH.game.G.players[0].arch.key,PH.game.G.players[1].ctrl,PH.rooms.room.role]),['lebron','cpu','']);
+      await b.waitForFunction(s=>document.getElementById('touch-match').textContent.includes('第 ' + s + ' 关'),stage);
+      await b.evaluate(win=>{
+        Object.assign(PH.game.G,{score:win?[21,17]:[17,21],winner:win?0:1,phase:'over',phaseT:2});
+      },i>0);
+      if(stage<5) await tap(b,'btn-again');
+    }
+    await b.waitForSelector('#kw-menu');
+    assert.equal(await b.locator('.kw-list li').count(),5);
+    await tap(b,'kw-menu','front-solo');
+    assert(await b.isVisible('#row-p2'));
+    await tap(b,'front-back');
+    console.log('King 21, resume, retry, all five stages and return OK');
     await tap(a,'front-solo');
     await a.tap('[data-ma-side="1"]');
     await a.tap('[data-ma-pick="lebron"]');
@@ -79,7 +110,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await tap(a,'btn-start');
     await opened(a);
     await tap(b,'front-online');
-    await b.tap('[data-ma-pick="lebron"]');
+    assert.equal(await b.getAttribute('[data-ma-pick="lebron"]','aria-pressed'),'true');
     await tap(b,'btn-start');
     await sync();
     assert.deepEqual(await a.evaluate(() => PH.game.G.players.map(p => p.arch.key)),['curry','lebron']);
