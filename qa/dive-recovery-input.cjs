@@ -96,6 +96,14 @@ for (const mode of ['1V1','3V3','5V5']) {
   setX(false); tick();
   assert.equal(me.action?.type,'fake', 'a deliberate tap still gathers the ball');
   assert(me.dribDead, 'the dribble was already used before the deliberate fake');
+  pad.axes=[.35,0,0,0];
+  for(let i=0;i<70;i++) tick();
+  assert(me.hasBall && me.dribDead && me.gaT === 0, 'a slight stick deflection never starts a travel timer');
+  const x = me.x;
+  pad.axes=[.8,0,0,0];
+  for(let i=0;i<20;i++) tick();
+  assert(me.hasBall && me.gaT > 0 && Math.abs(me.x-x) < .001, 'brief push turns without walking');
+  pad.axes=[.35,0,0,0]; tick(); assert.equal(me.gaT, 0);
   pad.axes=[.8,0,0,0];
   for(let i=0;i<45 && me.hasBall;i++) tick();
   assert(!me.hasBall && G.banner?.text === '走步', 'continuing to move after genuinely stopping a dribble is still a travel');
