@@ -9,10 +9,10 @@ function settleCheck(G, T3, inputs) {
 }
 
 function fixture(options = {}) {
-  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => {} });
+  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => {}, addEventListener() {}, navigator: { getGamepads: () => [] } });
   ctx.window = ctx;
   vm.runInContext('let seed = 7; Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)', ctx);
-  for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'team3']) {
+  for (const name of ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'game', 'team3']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), ctx, { filename: name + '.js' });
   }
   const { game, T3 } = ctx.PH;
@@ -33,9 +33,9 @@ function fixture(options = {}) {
   const clean = vm.runInContext(room.slice(room.indexOf('  function cleanInput('), room.indexOf('  function incoming(')) + '\ncleanInput;', ctx);
   const input = ctx.PH.input;
   const k3 = (o) => Object.keys(o.k3).filter((k) => o.k3[k]).join();
-  for (const [code, key] of [['KeyK', 'A'], ['KeyL', 'B'], ['KeyI', 'Y'], ['KeyJ', 'X'], ['KeyU', 'LT'], ['KeyE', 'RB'], ['KeyR', 'LB']]) {
+  for (const [code, key] of [['KeyO', 'A'], ['KeyN', 'B'], ['KeyI', 'Y'], ['KeyJ', 'X'], ['KeyU', 'LT'], ['KeyE', 'RB'], ['KeyR', 'LB']]) {
     events.keydown({ code });
-    assert.equal(k3(clean(input.read3(true))), key, code + ' mirrors the 5V5 keyboard layout in 3V3');
+    assert.equal(k3(clean(input.read3(true))), key, code + ' maps to ' + key + ' in 3V3');
     events.keyup({ code });
     input.endTick();
   }
@@ -47,6 +47,30 @@ function fixture(options = {}) {
     input.endTick();
   }
   const off = () => input.read(0, true, true);
+  const release = code => { events.keyup({ code }); input.endTick(); };
+  for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowRight', 'ShiftLeft', 'KeyJ', 'Space', 'KeyK', 'KeyL', 'KeyH', 'KeyU']) {
+    events.keydown({ code, preventDefault() {} });
+    for (const offense of [true, false]) {
+      const duel = clean(input.read(0, offense, true)), team = clean(input.read3(offense, offense));
+      for (const field of ['mx', 'my', 'a1', 'a2', 'a3', 'post', 'sprint', 'hesi', 'rs', 'dx', 'dy']) {
+        assert.equal(team[field], duel[field], code + ' ' + field + ' offense=' + offense);
+      }
+      if (offense) assert.equal(team.dribble, duel.dribble);
+      assert(!team.k3.A && !team.k3.B && !team.pass, 'common actions never pass or switch players');
+    }
+    if (code === 'KeyK') assert(input.read5().A && input.read3(true).a2, '5V5 pass / half-court finish');
+    if (code === 'KeyL') assert(input.read5().B && input.read3(true).dribble, '5V5 bounce / half-court dribble');
+    release(code);
+  }
+  events.keydown({ code: 'ShiftRight' }); events.keydown({ code: 'ArrowUp', preventDefault() {} });
+  for (const action of [off(), input.read3(true)]) assert(action.rs && action.dy === 1 && !action.my);
+  assert(input.read3(false, true).cut);
+  assert(input.read(1, true, false).sprint && input.read(1, true, false).my === 1, 'local player 2 keeps movement');
+  input.rearm3(); assert(!input.read3(true).rs);
+  release('ArrowUp'); release('ShiftRight');
+  events.keydown({ code: 'KeyO' }); events.keydown({ code: 'ArrowLeft', preventDefault() {} });
+  input.rearm3(); assert(!input.read3(true).k3.A && input.read3(true).mx === -1);
+  release('KeyO'); release('ArrowLeft');
   pad.axes = [0.8, 0, 0, 0];
   pad.buttons[0] = { pressed: true };
   assert.equal(off().a3, false, 'Xbox A with direction does not dribble in 1V1');
@@ -73,7 +97,7 @@ function fixture(options = {}) {
   pad.buttons[2].pressed = pad.buttons[7].pressed = false;
   assert.equal(clean({ pass: true, passKind: 'invalid' }).passKind, undefined);
   assert.deepEqual(Object.keys(clean({ k3: { A: 1, B: true, Z: true } }).k3).filter((k) => clean({ k3: { A: 1, B: true, Z: true } }).k3[k]), ['B']);
-  console.log('PASS: 3V3 keyboard mirrors 5V5 (K/L/I/J/U/E/R); A/B are raw 2K keys in 3V3, B still dribbles in 1V1, RT+X finishes.');
+  console.log('PASS: 1V1 and 3V3 share keyboard actions, O/N/I pass in 3V3; A/B are raw 2K keys in 3V3, B still dribbles in 1V1, RT+X finishes.');
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const button = html.match(/<button data-tb="([^"]+)"[^>]+id="tbscreen"/);
   assert(button);
@@ -96,6 +120,26 @@ function fixture(options = {}) {
   assert.equal(clean(input.read3(false, true, { ...cue, id: cue.id+1 })).oopTap, undefined, 'tap never carries to the next lob');
   assert.equal(clean({ screen: 1 }).screen, false);
   console.log('PASS: the touch screen button produces a screen input preserved by the host sanitizer.');
+}
+
+// 用键盘实际驱动持球人，验证按键通过 team3 的球权处理后仍执行对应动作。
+for (const code of ['KeyJ', 'KeyK', 'KeyL', 'KeyO', 'KeyN']) {
+  const { G, ctx, run, T3 } = fixture({ human: 0 });
+  const me = T3.holder(), input = ctx.PH.input;
+  assert.equal(me.id, 0);
+  Object.assign(me, { x: 0, y: code === 'KeyK' ? ctx.PH.render.HOOP.y - 2 : 6.5,
+    vx: 0, vy: 4, speed: 4, face: Math.PI / 2, action: null, cd: 0, stun: 0 });
+  Object.assign(G.ball, { x: me.x, y: me.y });
+  G.players.slice(1).forEach((p, i) => Object.assign(p, { x: i % 2 ? 5 : -5, y: 5 + i, stun: 1 }));
+  input.keys[code] = true;
+  if (code === 'KeyK') input.keys.KeyW = true;
+  run(1, { [me.id]: input.read3(true) });
+  if (code === 'KeyO' || code === 'KeyN') assert.equal(T3.T.pass?.kind, code === 'KeyO' ? 'chest' : 'bounce');
+  else {
+    assert(!T3.T.pass && !T3.T.passQueue && me.hasBall);
+    if (code === 'KeyK') assert(['dunk', 'layup'].includes(me.action?.type));
+    else assert.equal(me.action?.type, code === 'KeyJ' ? 'shot' : 'move');
+  }
 }
 
 {

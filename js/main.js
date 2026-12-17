@@ -1453,6 +1453,29 @@
         '<p class="hnote">能力中位数的球员表现和平均水平一样；高于或低于中位数越多，差别越大。数据：NBA 2KLab 球员能力值。</p>' +
         '</div>';
     }
+    if (tab === 't3') {
+      const row = (act, note, keys) => '<div class="krow"><div class="kact">' + act + '<small>' + note + '</small></div><div class="kkeys">' + keys.map(k => K(k)).join(or) + '</div></div>';
+      const head = t => '<div class="khead"><b>' + t + '</b><span>键盘</span></div>';
+      return '<div class="klist">' +
+        head('与 1V1 共用') +
+        row('移动', '按住左 Shift 加速', ['WASD', '方向键']) +
+        row('投篮 / 盖帽 / 篮板', '轻点假投，长按蓄力，在绿区松手', ['J', '空格']) +
+        row('终结 / 抢断', '向篮筐突破时扣篮或上篮，散球时飞扑', ['K']) +
+        row('运球 / 贴防', '持球配方向做动作，防守时按住', ['L']) +
+        row('犹豫步', '松开时配方向突破', ['H']) +
+        row('背打 / 贴防', '按住', ['U']) +
+        row('右摇杆', '快拨做动作，长推投篮，防守向上举手', ['右 Shift + 方向键']) +
+        head('3V3 团队配合') +
+        row('传球 / 要球 / 防守切人', '同方向点按选近、长按选远。传出后按住做传切。全队模式接球自动切人，防守可手动切人', ['O']) +
+        row('击地 / 手递手', '贴近队友时手递手。无球按住掩护，防守按住站定', ['N']) +
+        row('高吊 / 空接', '单击高吊，双击抛空接。无球切入时单击要空接', ['I']) +
+        row('指定传球', '按住 E，再按 O 传给 A 或 N 传给 B', ['E + O', 'E + N']) +
+        row('叫挡拆 / 包夹', '无球时叫掩护，防守时包夹', ['R']) +
+        row('叫投 / 接空接', '无球叫队友投篮。接空接时跑向金圈，等头顶双圈变绿后轻点', ['J', '空格']) +
+        row('空切', '无球时拨动右摇杆', ['右 Shift + 方向键']) +
+        row('球员信息', '显示或隐藏两侧球员卡', ['B']) +
+        '<p class="tnote">Xbox 手柄沿用球队布局。X 投篮或抢断，RT + X 终结，Y 盖帽，LT 背打或贴防，右摇杆运球。A 传球、要球或切人，B 击地或掩护，Y 高吊、双击抛空接，无球按 Y 要空接、X 接空接或叫投。RB 指定传球，LB 叫掩护或包夹。</p></div>';
+    }
     if (tab === 't5') {
       // V3.9：5V5 按键完全对照 NBA 2K 的 Xbox 默认布局；键盘是同一套键的镜像
       const row = (a, note, keys) => '<div class="krow"><div class="kact">' + a + (note ? '<small>' + note + '</small>' : '') + '</div><div class="kkeys">' + keys + '</div></div>';
@@ -1460,8 +1483,6 @@
       const kb = (p, k) => p + '<span>·</span>' + k;
       const X = K('X', 'x'), A = K('A', 'a'), B = K('B', 'b'), Y = K('Y', 'y'), G2 = (t) => K(t, 'g');
       return '<div class="klist">' +
-        '<p class="tnote" style="margin:0 0 8px">3V3 用同一套键（键盘 K=A、L=B、I=Y、J=X、U=LT、E=RB、R=LB、方向键=右摇杆）。A 即时传出后可继续按住做传切；同方向需要选远近时，长按 A 用来选远人。B 击地、贴身手递手，RB+图标传球，LB 叫挡拆。无球：按住 B 掩护、A 要球、X 叫投、LB 叫掩护、右摇杆空切。防守：按住 B 站定，LB 包夹。全队模式接球自动切人，防守 A / K 切人。</p>' +
-        '<p class="tnote" style="margin:0 0 8px">空接：持球指向队友，双击 Y / I 抛空接；单击是高吊。无球切入时单击 Y / I 要空接。跑向地上金圈，等接球人头顶的双圈贴合变绿，轻点一次 X / J（触屏点「接空接」）。按得准更容易扣；点晚了，球还在下落也可以伸手补接。跑到位没点时，球员会先争取接稳，有机会才顺势上篮。全队模式和电脑自动起跳。</p>' +
         head('通用') + row('移动', '方向跟着镜头：转播镜头里推上 = 往屏幕上方跑', kb(G2('左摇杆'), K('W') + K('A') + K('S') + K('D'))) + row('加速', '按住，消耗体力', kb(G2('RT'), K('左 Shift'))) +
         row('暂停 / 镜头设置', '暂停菜单 → 镜头：2K 镜头 / 转播、远近、高度', kb(G2('Menu ≡'), K('Esc') + or + K('P'))) +
         row('数据面板', '比赛暂停；双方 Box（含替补）、球队对比、传球 / 组织、换人；暂停菜单 → 数据 也能打开', kb(G2('View ⧉'), K('Tab'))) +
@@ -1564,15 +1585,15 @@
       head('通用') + row('移动', '', D.move) + row('加速', '消耗体力', D.sprint) + row('暂停', '', D.pause) + row('音乐开关', '', D.music) +
       head('进攻（持球时）') + row('投篮 / 上篮', '按住蓄力，条往上涨，涨到顶（绿区）松手最准；过了顶条会往下掉，越掉越偏晚。朝篮筐突破中按出三步上篮', D.a1) + row('假动作', '轻点一下投篮键', D.a1) + row('扣篮 / 上篮（终结键）', pad ? '冲向篮筐时按住 RT 再按 X（和 2K 一样）；够不着自动改上篮' : '冲向篮筐时，提示“可扣篮”就扣，够不着自动改上篮', D.a2) +
       row('自抛空接', pad ? '向筐跑动时自抛或打板，接球自动终结；单按 Y 不再终结，终结用 RT+X' : '向筐跑动时自抛或打板，接球自动终结', pad ? K('双击 Y', 'y') : tab === 'k1' ? K('V') : K('小键盘 4')) +
-      row('运球过人/终结', '持续向另一侧运球会自然换手。右杆快拨：同侧横拨蹬出，反侧横拨换手，反侧斜后背运；招牌看个人动作包。正前站定试探、跑动转身。单挑也可用 B / 运球键配方向。', pad ? D.a3r : D.a3) +
+      row('运球过人/终结', '持续向另一侧运球会自然换手。右杆快拨：同侧横拨蹬出，反侧横拨换手，反侧斜后背运；招牌看个人动作包。正前站定试探、跑动转身。单挑可用手柄 B，1V1 和 3V3 都可用键盘 L 配方向。', pad ? D.a3r : D.a3) +
       (pad ? row('专业摇杆（Pro Stick）', '推杆立即运球，快拨只做动作；持续长推转投篮，回中松手出手。假投后推杆立即上下步，长推接后续投篮；突破终结按住计时', K('右摇杆', 'g')) : '') +
       row('上下步', '假投后推方向再按投篮：朝筐突篮、背筐后撤、左右侧跨；按住接投篮，松开定时出手；跨步中提前松开不自动投篮', D.move + '+' + D.a1) +
       row('犹豫步', '按住右摇杆按下 (R3) / H（玩家 2：小键盘 5），移动中也可起手；双臂展开单手假突，松开时反侧变向、同侧突破、向后后撤、不推原地收招；运球键回中按住仍可起手', D.hesi) + row('背打', '按住', D.post) +
-      head('防守（对方持球时）') + row('起跳封盖 / 抢篮板', '', pad ? D.blk : D.a1) + row('抢断', '', pad ? D.stl : D.a2) + row('飞身扑球（散球时）', '', pad ? D.stl : D.a2) + row('防守姿态 / 举手干扰', '按住', pad ? D.stance : D.a3) +
-      (pad ? '<p class="tnote">菜单里用十字键或左摇杆选择，A 确认，B 返回；滑条 / 下拉左右拨动调整，LB / RB 或右摇杆左右切页签，右摇杆上下滚动；调参台里 X 恢复当前参数默认值。单人模式用第一个手柄；本地双人时第二个手柄控制玩家 2。训练场里 View 键开关参数面板。</p>' : tab === 'k1' ? '<p class="tnote">单人模式下方向键也能移动。训练场里 Tab 开关参数面板，R 重置站位。</p>' : '<p class="tnote">玩家 2 只在本地双人模式使用。</p>') + '</div>';
+      head('防守（对方持球时）') + row('起跳封盖 / 抢篮板', '', pad ? D.blk : D.a1) + row('抢断', '', pad ? D.stl : D.a2) + row('飞身扑球（散球时）', '', pad ? D.stl : D.a2) + row('防守姿态 / 举手干扰', '按住', pad ? D.stance : D.a3 + or + D.post) +
+      (pad ? '<p class="tnote">菜单里用十字键或左摇杆选择，A 确认，B 返回；滑条 / 下拉左右拨动调整，LB / RB 或右摇杆左右切页签，右摇杆上下滚动；调参台里 X 恢复当前参数默认值。单人模式用第一个手柄；本地双人时第二个手柄控制玩家 2。训练场里 View 键开关参数面板。</p>' : tab === 'k1' ? '<p class="tnote">B 切换球员信息。单人和联机可用方向键移动，右 Shift + 方向键模拟右摇杆。本地双人时方向键和右 Shift 留给玩家 2。训练场里 Tab 开关参数面板，R 重置站位。</p>' : '<p class="tnote">玩家 2 只在本地双人模式使用。</p>') + '</div>';
   }
   let helpTab = 'k1';
-  function openHelp() { if (G.mode === 't3' && screen === 'play' && ['k1', 'k2', 'pad'].includes(helpTab)) helpTab = 't5'; else if (hasPad && helpTab === 'k1') helpTab = 'pad'; renderHelp(); clearPf(); show('help', true); }
+  function openHelp() { if (screen === 'play' && G.mode === 't3') helpTab = 't3'; else if (helpTab === 't3') helpTab = hasPad ? 'pad' : 'k1'; else if (hasPad && helpTab === 'k1') helpTab = 'pad'; renderHelp(); clearPf(); show('help', true); }
   function renderHelp() { $('help-body').innerHTML = helpBody(helpTab); $('help-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-h') === helpTab)); }
   $('help-tabs').addEventListener('click', (e) => { const h = e.target.getAttribute && e.target.getAttribute('data-h'); if (h) { helpTab = h; renderHelp(); $('help-body').scrollTop = 0; } });
 
@@ -3149,7 +3170,7 @@
     if (skipScene() && !paused) { if (G.intro && room.role === 'host' && matchConfig.mode !== 't3' && (I.introPressed('Escape') || I.introPressed('PadStart'))) GM.introEnd(); else if (I.introPressed() || I.introPressed('Escape') || I.introPressed('PadStart')) skipPress(); I.clearSys(); return; }
     if (screen === 'play' && G.intro && !paused) { if (I.introPressed('Escape') || I.introPressed('PadStart')) GM.introEnd(); else if (I.introPressed()) GM.introPress(); I.clearSys(); return; }
     if (I.sysPressed('KeyM')) toggleMusic();
-    if (I.sysPressed('KeyI') && screen === 'play') toggleInfo();
+    if (screen === 'play' && (I.sysPressed('KeyB') || (G.mode !== 't3' && I.sysPressed('KeyI')))) toggleInfo();
     if (I.sysPressed('KeyC') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
       if (paused && !camOpen) { show('pause',false); camFromSet = true; }
       toggleCam();
