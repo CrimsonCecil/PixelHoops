@@ -2528,7 +2528,15 @@
     sfx('hardLand');
   }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
+  // 与 winWord 的起跳、最大字幅对齐。用每帧的实际步长计时，不能用放慢后的 G.time。
+  const WIN_WORD_IN = 0.23, WIN_WORD_HIT = 0.51, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
   function fxUpdate(dt) {
+    const h = G.hero;
+    if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') {
+      const before = h.winAge;
+      h.winAge += dt;
+      if (before < WIN_WORD_HIT && h.winAge >= WIN_WORD_HIT) sfx('winImpact');
+    }
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
@@ -5409,6 +5417,10 @@
     if (slam) dunkImpact(slam);
     if (slam && !win) actionZoom('Dunk', hx, hy, hz, id);
     hype(tier, pl, { dunk: !!slam, noCz: !!slam && !win, x: hx, y: hy, z: hz - (slam ? 0 : 0.3), col: slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: slam ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
+    if (buzzer && G.hero?.t0 === G.time && G.hero.text === '绝杀') {
+      G.hero.winAge = 0;
+      G.hero.T = 1.7;   // 叠加慢放后仍给庆祝动作和回放留出画面
+    }
     triggerScoreFx(pl, pts, kind, tier);
     if (tier === 0) sfx('cheerSoft');
     if (G.mode !== 'demo' && G.mode !== 'train' && kind === 'lay' && (attempt ?? pa)?.clutchT != null) queueScoreReplay(id, 60);
@@ -5444,9 +5456,9 @@
     if (slam) dunkImpact(slam, win);
     if (slam && !win) actionZoom('Dunk', HOOP.x, HOOP.y, HOOP.z, id);
     if (win) {
-      // 实际入账后只弹居中的字和局部火花。已结束的近框慢放不叠加一段全屏庆祝。
+      // 只有实际计分后，才让标题接管慢放。近筐阶段不预告结果。
       const finish = name || (slam ? '扣篮' : kind === 'lay' ? '上篮' : pts === 3 ? '三分' : '两分');
-      G.hero = { text: '绝杀', sub: pl.arch.name + ' · ' + finish, col: '#ffd24a', t0: G.time, T: REPLAY_MAKE_BEAT, winCue: true };
+      G.hero = { text: '绝杀', sub: pl.arch.name + ' · ' + finish, col: '#ffd24a', t0: G.time, T: REPLAY_MAKE_BEAT, winCue: true, winAge: 0 };
       G.fx.scoreFx = null;
       G.fx.cheer = Math.max(G.fx.cheer, 4);
       led('GAME WINNER  绝杀', '#ffd24a', 2.4);
@@ -11058,6 +11070,16 @@
   }
   function slowSkip(dt) {
     const fxSkip = fxSlowSkip(dt), s = rimSlowSource(G);
+    const h = G.hero;
+    if (G.phase === 'dead' && h?.winAge >= WIN_WORD_IN && h.winAge < WIN_RELEASE) {
+      // 取代普通高光的跳帧，避免两段慢放相乘。文字回弹后维持 0.16 倍速，最后半秒平滑恢复。
+      const u = Math.max(0, (h.winAge - WIN_HOLD) / (WIN_RELEASE - WIN_HOLD));
+      const rate = 0.16 + 0.84 * u * u * (3 - 2 * u);
+      h.winCarry = (h.winCarry || 0) + rate;
+      if (h.winCarry < 1 - 1e-9) return true;
+      h.winCarry -= 1;
+      return false;
+    }
     if (!(s?.rimSlow > 0)) return fxSkip;
     // 慢放属于这次终结，不写通用特效；入筐、扣飞或被碰掉后不会拖住下一回合。
     s.rimSlow = Math.max(0, s.rimSlow - dt);
