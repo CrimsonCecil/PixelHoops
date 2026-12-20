@@ -1345,7 +1345,7 @@
       slot.querySelector('b').textContent = op.ovr;
       right.setAttribute('aria-label', op.full + '全身像');
       arena.classList.remove('drawing');
-      if (draw) { arena.classList.add('impact'); PH.audio.play('winImpact'); }
+      if (draw) { arena.classList.add('impact'); PH.audio.play('drawImpact'); }
     }
     let opened = false, beat = 0, last = -100;
     const start = performance.now();
@@ -2605,6 +2605,21 @@
       d.style.opacity = f.t > 1 ? String(Math.max(0, 1 - (f.t - 1) / 0.3)) : '1';
     }
   }
+  // 同一组粒子反复使用。两轮爆点分别跟随出字和碎裂尾音，不影响比赛随机数。
+  function winShards(layer) {
+    if (FIG_REDUCED.matches || layer.querySelector('.win-shard')) return;
+    const pieces = document.createDocumentFragment();
+    for (let i = 0; i < 96; i++) {
+      const angle = i * 2.39996, radius = .62 + (i * 37 % 71) / 100;
+      const piece = document.createElement('div');
+      piece.className = 'win-shard';
+      const x = (Math.cos(angle) * radius * 1.48).toFixed(3);
+      const y = (Math.sin(angle) * radius).toFixed(3);
+      piece.style.cssText = `--dx:${x};--dy:${y};--lag:${i%2 ? 602 : 500}ms;--life:${740 + (i*79)%780}ms;--size:${2+i%5}px`;
+      pieces.append(piece);
+    }
+    layer.append(pieces);
+  }
   function hud(foulWipe) {
     frameN++;
     stage.classList.toggle('replay', !!(G.replay?.view && screen === 'play'));
@@ -2663,6 +2678,7 @@
         he.style.animation = 'none'; void he.offsetWidth; he.style.animation = '';
         he.querySelector('b').textContent = hr.text; he.querySelector('span').textContent = hr.sub; he.style.setProperty('--hc', hr.col);
         he.classList.toggle('lite', !!hr.lite); he.classList.toggle('win-cue', !!hr.winCue || hr.text === '绝杀');
+        if (he.classList.contains('win-cue')) winShards(he.querySelector('.hero-sparks'));
       }
       he.classList.toggle('out', G.time - hr.t0 > hr.T - 0.4);
     } else if (!he.classList.contains('hidden')) he.classList.add('hidden');
