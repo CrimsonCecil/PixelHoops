@@ -112,7 +112,8 @@
     c.fillStyle = look.skin[0]; c.fillRect(Math.round((W - neck) / 2), Math.round(20 * k), Math.round(neck), Math.round(7 * k));
     c.fillStyle = T.num || T.trim; c.font = 'bold ' + Math.round(3.6 * k) + 'px monospace'; c.textAlign = 'center';
     c.fillText(String(a.num == null ? '' : a.num), W / 2, 31.6 * k);
-    const eyeY = R.drawHead(c, look, W / 2, 14 * k, 17 * k, -Math.PI / 2) / k;
+    const tall = look.tiedLocks || ['afro','curly','twists','high','locks','swept'].includes(look.style);
+    const eyeY = R.drawHead(c, look, W / 2, (tall ? 16 : 14) * k, (tall ? 15 : 17) * k, -Math.PI / 2) / k;
     return { eyeY };
   }
   const IC = PH.icons, TT = { star: 'S', mid: 'A', avg: 'B', rook: 'C' };
@@ -130,7 +131,7 @@
   function pkCard(key) {
     if (key === 'random') return '<button class="pkc rnd" data-pk="random" data-testid="pk-random"><span class="pkf q">?</span><span class="pkn">随机</span><span class="pkp">任意球员</span></button>';
     const a = GM.ARCH[key];
-    return '<button class="pkc ' + vcl(a.ovr) + '" data-pk="' + key + '" data-testid="pk-' + key + '"><canvas class="pkf" width="32" height="32"></canvas><span class="pkn">' + a.name + (a.skill ? '<i class="pkst">' + IC.svg('takeover') + '</i>' : '') + '</span><span class="pkp">' + (pkSlot === null ? a.pos : positionBadge(a, true)) + '<small class="pkh"> · ' + listedHeight(a) + '</small></span><span class="pko">' + a.ovr + '</span></button>';
+    return '<button class="pkc ' + vcl(a.ovr) + '" data-pk="' + key + '" data-testid="pk-' + key + '"><canvas class="pkf" width="32" height="32"></canvas><span class="pkn">' + a.full + (a.skill ? '<i class="pkst">' + IC.svg('takeover') + '</i>' : '') + '</span><span class="pkp">' + (pkSlot === null ? a.pos : positionBadge(a, true)) + '<small class="pkh"> · ' + listedHeight(a) + '</small></span><span class="pko">' + a.ovr + '</span></button>';
   }
   const LTIP = { normal: 'lay' };
   let pkShown = '';
@@ -158,13 +159,27 @@
   ];
   const R5TIP = { siq: '出手选择（少投坏球）与接球投篮', hands: '接球稳定，低了容易漏接', pac: '传球速度与落点准确，越准越难被截', piq: '读秒快慢、避开被卡的传球线路', vis: '发现空位队友、长传与跳传', iq: '无球跑动、空切与拉开站位', hlp: '协防补位与换防判断', ppc: '预判传球、截传范围' };
   function r5Raw(a, pl) { const R = PH.R5, row = R && a && R.P[a.key]; if (!row) return null; if (pl && pl.r5 && pl.r5.raw) return pl.r5.raw; const o = {}; R.F.forEach((f, i) => { o[f] = row[i]; }); return o; }
-  // [[组名, 短名, 组均值, [[键, 名, 0~99, 5V5 专用], ...]], ...]；src = 1V1 属性（arch 或场上 pl.r），pl = 5V5 场上球员（带球队加成的 2K 能力）
+  // 只用于面板展示。终结按最强的两项配合评分，不猜测出手频率，也不改对局数值。
+  const FINISH_PATHS = [
+    ['突破冲筐', 'lay', 'dunk'], ['上篮抛投', 'lay', 'flo'],
+    ['背身强起', 'post', 'sdunk'], ['低位勾手', 'post', 'hook']
+  ];
+  function finishPaths(rows) {
+    const values = new Map(rows.map(r => [r[0], r]));
+    return FINISH_PATHS.flatMap(([name, x, y]) => {
+      const a = values.get(x), b = values.get(y);
+      return a && b ? [{ name, pair: [a, b], score: Math.round((a[2] + b[2]) / 2) }] : [];
+    }).sort((a, b) => b.score - a.score);
+  }
+  // [[组名, 短名, 展示分, [[键, 名, 0~99, 5V5 专用], ...]], ...]；src = 1V1 属性（arch 或场上 pl.r），pl = 5V5 场上球员（带球队加成的 2K 能力）
   function attrGroups(a, src, pl) {
     const R = r5Raw(a, pl);
     return AGRP.map(([g, gs, L]) => {
       const rows = [];
       for (const [k, n, f5] of L) { const v = f5 ? (R && R[k] != null ? Math.round(R[k]) : null) : (typeof src[k] === 'number' ? A99(src[k]) : null); if (v != null) rows.push([k, n, Math.max(0, Math.min(99, v)), !!f5]); }
-      return [g, gs, rows.length ? Math.round(rows.reduce((t, x) => t + x[2], 0) / rows.length) : null, rows];
+      const paths = g === '终结' ? finishPaths(rows) : [];
+      const mean = rows.length ? Math.round(rows.reduce((t, x) => t + x[2], 0) / rows.length) : null;
+      return [g, gs, paths[0]?.score ?? mean, rows, paths];
     });
   }
   PH.attrG = attrGroups; PH.attrGN = AGRP.map((g) => g[1]); PH.vcl = vcl;
@@ -286,7 +301,8 @@
     const context = kind === 'king' ? '斗牛之王' : slot !== null ? '3V3 / ' + lobbySlotName(slot) :
       kind === 'train' ? '自由训练 / ' + (side ? '陪练' : '自己') :
       '1V1 / ' + (opts.mode === '2p' ? '玩家 ' + (side + 1) : side ? '对手' : '我方');
-    PD.show(GM.ARCH[pickKey(side, slot)], side, context, opener);
+    const keys = kind === 't3' ? lobby3.map(s => s.arch) : kind === 'king' ? [] : [pickKey(0, null), pickKey(1, null)];
+    PD.show(GM.ARCH[pickKey(side, slot)], side, context, opener, '返回选人', { keys });
   }
   function inlineTarget(side, slot = null) {
     if (!PH.frontend.allowed(side, slot)) return;
@@ -322,7 +338,7 @@
     if (heading.nextElementSibling !== next) next.before(heading);
     detail.hidden = !GM.ARCH[current];
     detail.textContent = '球员详情 ↗';
-    $('front-roster-title').textContent = king ? (GM.ARCH[current]?.name || '已选') : dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
+    $('front-roster-title').textContent = king ? (GM.ARCH[current]?.full || '已选') : dual ? 'P1 · P2' : inlineSlot === null ? (inlineSide ? 'P2' : 'P1') :
       (room.role === 'host' && inlineSlot !== PH.frontend.mySeat() ? '正在编辑 · ' : '') + lobbySlotName(inlineSlot);
     const curKeys = CUR.map((c) => { const e = $('front-roster').querySelector('.' + c); return e && ['pk', 'tm', 'pos'].map((a) => e.dataset[a] != null ? '[data-' + a + '="' + e.dataset[a] + '"]' : '').find(Boolean); });
     const conferenceScroll = Array.from($('front-teams').querySelectorAll('.pk-team-row'), (row) => row.scrollLeft);
@@ -497,13 +513,13 @@
       if (local) {
         const i = Number(id.slice(6));
         el.innerHTML = '<span class="l3-view" aria-hidden="true"><canvas class="l3-avatar" width="128" height="116"></canvas></span><span class="l3-plate"><small class="l3-seat-no">' +
-          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.name + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>' +
+          (i % 3 + 1) + ' 号位</small><span class="pk-n">' + a.full + '</span>' + positionBadge(a, true) + '</span><strong class="l3-ovr" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong>' +
           '<span class="l3-selected" aria-hidden="true">选中</span>';
         figSet(el.querySelector('canvas'), a, side, false, 0, i);
         return;
       }
       el.removeAttribute('aria-pressed');
-      el.innerHTML = '<canvas class="team-body" width="300" height="330" aria-hidden="true"></canvas><span class="l3-plate"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><span class="pk-n">' + a.name + '</span>' + positionBadge(a) + '</span>';
+      el.innerHTML = '<canvas class="team-body" width="300" height="330" aria-hidden="true"></canvas><span class="l3-plate"><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong><span class="pk-n">' + a.full + '</span>' + positionBadge(a) + '</span>';
       figSet(el.querySelector('canvas'), a, side, el.parentNode.classList.contains('on'), 0);
       return;
     }
@@ -524,7 +540,7 @@
       return;
     }
     const a = GM.ARCH[key];
-    el.className = 'pick ' + vcl(a.ovr); el.innerHTML = '<canvas class="pkf" width="32" height="32"></canvas><span class="pk-n">' + a.name + ' <small>' + a.ovr + '</small></span>' + (t3 ? positionBadge(a) : '<span class="pk-s">' + (a.skill ? '必杀技 · ' + a.skill.name : a.pos + ' · ' + GM.TIERS[a.tier]) + '</span><span class="pk-c">更换</span>');
+    el.className = 'pick ' + vcl(a.ovr); el.innerHTML = '<canvas class="pkf" width="32" height="32"></canvas><span class="pk-n">' + a.full + ' <small>' + a.ovr + '</small></span>' + (t3 ? positionBadge(a) : '<span class="pk-s">' + (a.skill ? '必杀技 · ' + a.skill.name : a.pos + ' · ' + GM.TIERS[a.tier]) + '</span><span class="pk-c">更换</span>');
     if (!t3) {
       el.classList.add('fighter-pick');
       const king = opts.mode === 'king' && !side;
@@ -533,7 +549,7 @@
       else el.removeAttribute('aria-haspopup');
       const training = opts.mode === 'train', label = king ? '球员详情 ↗' : training ? (side ? '陪练球员' : '练习球员') : 'P' + (side + 1);
       el.innerHTML = '<span class="fighter-figure"><span class="fighter-number">' + (a.num ?? '') + '</span><canvas class="fighter-body" width="300" height="440" aria-label="' + a.full + '全身像"></canvas><span class="fighter-ring"></span></span>' +
-        '<span class="fighter-info"><span class="fighter-label">' + label + (training && side && TR.role === 'off' && TR.dummy === 'none' ? '<small>本次不出场</small>' : '') + '</span><span class="fighter-name"><span class="pk-n">' + a.name + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
+        '<span class="fighter-info"><span class="fighter-label">' + label + (training && side && TR.role === 'off' && TR.dummy === 'none' ? '<small>本次不出场</small>' : '') + '</span><span class="fighter-name"><span class="pk-n">' + a.full + '</span><strong class="' + vcl(a.ovr) + '" aria-label="总评 ' + a.ovr + '">' + a.ovr + '</strong></span>' +
         '<span class="pk-s">' + a.pos + ' · ' + listedHeight(a) + ' 米' + (a.num == null ? '' : ' · #' + a.num) + '</span>' +
         '<span class="fighter-stats">' + FIG_STATS.map(([k,n]) => '<span class="' + vcl(A99(a[k])) + '">' + n + '<b>' + A99(a[k]) + '</b><i style="--pct:' + A99(a[k]) + '%"></i></span>').join('') + '</span>' +
         '<span class="fighter-badges">' + bList(a, true).map(([k,t]) => '<span title="' + GM.BADGES[k].desc + '">' + bHex(k,t) + GM.BADGES[k].name + '</span>').join('') + '</span></span>';
@@ -2521,7 +2537,7 @@
         he.dataset.k = String(hr.t0); he.classList.remove('hidden', 'out', 'win-cue');
         he.style.animation = 'none'; void he.offsetWidth; he.style.animation = '';
         he.querySelector('b').textContent = hr.text; he.querySelector('span').textContent = hr.sub; he.style.setProperty('--hc', hr.col);
-        he.classList.toggle('lite', !!hr.lite); he.classList.toggle('win-cue', !!hr.winCue);
+        he.classList.toggle('lite', !!hr.lite); he.classList.toggle('win-cue', !!hr.winCue || hr.text === '绝杀');
       }
       he.classList.toggle('out', G.time - hr.t0 > hr.T - 0.4);
     } else if (!he.classList.contains('hidden')) he.classList.add('hidden');
@@ -2833,7 +2849,7 @@
     el.innerHTML = '<span class="ma-team-side">' + (side ? 'AWAY / 客队' : 'HOME / 主队') + '</span>' +
       '<span class="ma-identity"><img alt="" src="assets/teams/' + ab + '.svg"><span><small>' + N.city + ' / ' + ab + '</small><strong>' + N.name + '</strong></span></span>' +
       '<span class="ma-roster-head"><span>首发五人</span><small>总评 ' + ovr + '</small></span>' +
-      '<span class="ma-five">' + five.map((a, i) => '<span title="' + a.full + '"><i>' + slots[i] + '</i><b>' + a.name + '</b><em class="' + vcl(a.ovr) + '">' + a.ovr + '</em></span>').join('') + '</span>' +
+      '<span class="ma-five">' + five.map((a, i) => '<span title="' + a.full + '"><i>' + slots[i] + '</i><b>' + a.full + '</b><em class="' + vcl(a.ovr) + '">' + a.ovr + '</em></span>').join('') + '</span>' +
       '<span class="ma-swap">更换球队 <i aria-hidden="true">→</i></span>';
     return ratings;
   }
@@ -2923,7 +2939,7 @@
   $('btn-pause5').addEventListener('click', () => setPause(true));
 
   // ---------- 手柄菜单导航 ----------
-  const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary, [data-nav-scroll-x]';
+  const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary, [data-tip][tabindex="0"], [data-nav-scroll-x]';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
   const navPri = (root) => root.id === 'cc-draft-dialog' ? root.querySelector('[data-cc-main]') :
     root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
@@ -2940,7 +2956,7 @@
     for (const id of ['help', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
     return trainPanelOn() ? $('train') : null;
   }
-  const NAV_SCROLL = { 'pd-dialog': '#pd-page', picker: '#pk-detail', help: '#help-body', tune: '#tn-body', train: '#tr-body', over5: '#o5-box', over: '', king: '', pause: '', menu: '' };
+  const NAV_SCROLL = { 'pd-dialog': '#pd-page', 'pc-compare': '#pc-scroll', picker: '#pk-detail', help: '#help-body', tune: '#tn-body', train: '#tr-body', over5: '#o5-box', over: '', king: '', pause: '', menu: '' };
   const NAV_TABS = { help: '#help-tabs', tune: '#tn-cats', train: '#tr-tabs', over5: '#o5-tabs' };
   function scrollBox(root, dy) {
     const isScrollBox = (e) => e && e.getClientRects().length && /auto|scroll/.test(getComputedStyle(e).overflowY);
@@ -2973,7 +2989,7 @@
   }
   function navSet(root, el, s = 0) {
     clearPf(CUR[s]); el.classList.add(CUR[s]); el.scrollIntoView({ block: 'nearest' });
-    if (root.id === 'cc-draft-dialog') el.focus({ preventScroll: true });
+    if (['cc-draft-dialog', 'pd-dialog', 'pc-compare'].includes(root.id)) el.focus({ preventScroll: true });
     if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }
   // 面板被重建（切页签 / 选项）后，焦点落回原来的位置
@@ -3043,6 +3059,7 @@
   }
   // LB / RB / 右摇杆左右：切页签；X：把当前参数恢复默认（调参台）；右摇杆上下：滚动
   function navTab(root, d) {
+    if (root.id === 'pc-compare') { PH.playerCompare.step(d); return; }
     if (root.id === 'pd-dialog') { PD.step(d); return; }
     if (root.id === 'picker') { pkTabStep(d); return; }
     const g = NAV_TABS[root.id] && root.querySelector(NAV_TABS[root.id]); if (!g) return;

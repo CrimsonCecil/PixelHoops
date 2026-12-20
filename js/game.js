@@ -2236,9 +2236,46 @@
     players.forEach((p, i) => wearKit(p, i === 0 ? home : awayKit));
   }
   // 3V3：每人穿自己球队的彩色主场球衣和号码；kit3 = 'homeAway' 客队改穿白色客场，'team' 每队统一用首位球员的球队
+  // 六人里，同一边同款球衣保持一致。只在开球时选配，优先消除敌我撞色，再区分同侧不同球队。
+  function ownKits(players) {
+    const groups = [];
+    for (const p of players) {
+      const base = kitFor(p.arch, false, TEAMS[p.tm]);
+      let g = groups.find(g => g.side === p.tm && g.base === base);
+      if (!g) {
+        const alt = altKit(base);
+        g = { side: p.tm, base, members: [], choices: [base] };
+        if (kitDistance(base.jersey, alt.jersey) >= 90) g.choices.push(alt);
+        g.choices.push(whiteKit(base));
+        groups.push(g);
+      }
+      g.members.push(p);
+    }
+    // 最多 3^6 种组合。相同代价时沿用名单顺序，联机两端和试赛的选择一致。
+    const pick = [];
+    let best, low = Infinity;
+    function choose(i, cost) {
+      if (cost >= low) return;
+      if (i === groups.length) { best = pick.slice(); low = cost; return; }
+      const g = groups[i];
+      for (const kit of g.choices) {
+        let score = cost + (kit === g.base ? 0 : kit.white ? 3 : 2);
+        for (let j = 0; j < i; j++) {
+          const distance = kitDistance(pick[j].jersey, kit.jersey);
+          if (g.side !== groups[j].side) score += Math.max(0, 100 - distance) * 10;
+          else if (distance < 45) score += 45 - distance;
+        }
+        pick[i] = kit;
+        choose(i + 1, score);
+      }
+    }
+    choose(0, 0);
+    groups.forEach((g, i) => g.members.forEach(p => wearKit(p, best[i])));
+  }
   let KIT3 = 'own';
   function applyTeamKits(players, mode) {
     mode = mode || KIT3;
+    if (mode === 'own') return ownKits(players);
     if (mode === 'team') {
       const k0 = kitFor(players[0].arch, false, TEAMS[0]), k1 = kitFor(players[players.length >> 1].arch, false, TEAMS[1]);
       const k1b = clashKit(k1, k0);
@@ -2266,6 +2303,8 @@
   const FACE = { tmac: 'long', nash: 'long', rip: 'long', curry: 'oval', kyrie: 'long', kobe: 'long', luka: 'round', lebron: 'square', giannis: 'long', shaq: 'wide', ginobili: 'long', iverson: 'long', carter: 'oval', maxey: 'round', sengun: 'wide', white: 'oval', bridges: 'long', herb: 'long', kessler: 'round',
     gafford: 'long', joe: 'oval', dosunmu: 'oval', dybantsa: 'long', peterson: 'oval', boozer: 'square', flemings: 'oval', mara: 'long', peat: 'wide', karaban: 'square', delarrea: 'oval' };
   const SIGNATURE_LOOK = {
+    castle: { style: 'braids', face: 'square', tiedLocks: true },
+    amen: { face: 'long' },
     rodman: { style: 'buzz', hair: '#28dfc1', dyed: true, tattoos: true, face: 'long', build: -0.3, shoulder: 0.96, legs: 1.04 },
     bwallace: { style: 'afro', face: 'square', brow: 'heavy', build: 0.2, muscle: 0.5, shoulder: 1.16, legs: 0.94, headScale: 1.06 },
     rallen: { style: 'bald', face: 'oval', beard: '', brow: 'soft', build: -0.2, shoulder: 0.96 },
@@ -2322,10 +2361,10 @@
   Object.assign(SIGNATURE_LOOK, { tmac: { style: 'buzz', face: 'long', skin: '#a46a45', eyes: 'hooded', beard: 'goatee', beardFit: 'light', shoulder: 1.02, waistScale: 0.96, wristband: '#f4f0e0' }, nash: { style: 'long', face: 'long', shoulder: 0.94 }, rip: { style: 'buzz', face: 'long', shoulder: 0.95, mask: true } });
   const BUILD_RANGES = { lean: [-0.42, -0.12], balanced: [-0.1, 0.325], muscular: [0.335, 1.075], heavy: [0.9, 2.05] };
   function lookOf(a) {
-    const sig = SIGNATURE_LOOK[a.key] || {};
+    const sig = { ...SIGNATURE_LOOK[a.key], ...PH.rosterLooks?.[a.key] };
     const m = PH.measurements && PH.measurements[a.key];
     const buildTag = PH.buildTags?.[a.key] || 'balanced';
-    const look = { inkKey:a.key, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
+    const look = { inkKey:a.key, tiedLocks: sig.tiedLocks, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
       bw: a.bw || 1, wing: a.wing || 1, face: sig.face || FACE[a.key] || 'square', brow: sig.brow, eyes: sig.eyes, smile: sig.smile, mouthguard: sig.mouthguard, mask: sig.mask, sleeve: sig.sleeve, wristband: sig.wristband ? pair(sig.wristband) : null, dyed: sig.dyed, tattoos: sig.tattoos, buildTag };
     if (m) {
       const [inches, pounds, span, hand] = m, height = inches * 0.0254;
@@ -8172,6 +8211,16 @@
           else ch *= read.pf;
           if (df.post) ch *= K.stlPost;
           if (df.post && !finishing) ch += K.stlTimed * read.away * read.pf;
+          if (G.mode === 't3' && !finishing) {
+            // stlR 是对持球人的发起距离。普通伸手还要看球在身体哪一侧、实际离球多远。
+            const reach = pl.h * (pl.col.body?.arm || 1);
+            const gap = Math.hypot(G.ball.x - pl.x, G.ball.y - pl.y);
+            ch *= 1 - sm(clamp((gap / reach - .40) / .39, 0, 1));
+            // 接球后双手尚未松开时更难捅掉，开始运球或做动作即解除。
+            if (df.catchHold && df.gather && !df.catchDribbled && !da && df.passCatchT != null) {
+              ch *= .45 + .55 * clamp((G.time - df.passCatchT) / .55, 0, 1);
+            }
+          }
           ch *= stealChinMul(df);
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
@@ -11313,8 +11362,9 @@
     const ex = x - vx * t, ey = y - vy * t;
     if (align && K.t3AlleyAlign > 0 && Math.hypot(ex, ey) > 0.30) {
       // 让惯性在接球的一小段里收住。修正的是起跳速度，落点还是由空中移动和碰撞算出。
-      const settle = t + 0.10, ax = x / settle - vx, ay = y / settle - vy;
-      const travel = (1 - Math.exp(-AIR_DRAG * (2 * q.vz / GP + 0.05))) / AIR_DRAG;
+      const settle = t + 0.05, ax = x / settle - vx, ay = y / settle - vy;
+      // 来球越过接球点后仍在前进，按接球窗口约束收步，避免在空中折返。
+      const travel = Math.max(0.42, t + 0.17);
       const a = Math.min(1, K.t3AlleyAlign / (travel * (Math.hypot(ax, ay) || 1)));
       if (ax * ex + ay * ey > 0 && vx * (vx + ax * a) + vy * (vy + ay * a) >= 0) {
         p.vx += ax * a; p.vy += ay * a;

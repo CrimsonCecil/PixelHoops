@@ -130,7 +130,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
       const line=page.locator('#pd-dialog .pd-form').first();
       await line.waitFor();
       const text=await line.innerText();
-      assert(text.includes('相对赛季基准'));
+      assert(text.includes('近 14 天') && !text.includes('赛季基准'));
       await shot('form-detail');
       return text;
     };

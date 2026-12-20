@@ -155,8 +155,13 @@ for (const mode of ['early', 'repeat']) {
   assert(!f.p.oopCue && f.stat(f.h, 'tov') === 0 && f.stat(f.p, 'alleyCatch') === 0);
   // 让防守人亲手捡回，而不是直接调用 pickup 绕过资格判定。
   const b = f.G.ball;
+  const incoming = (0.25 / Math.expm1(0.25)) * Math.hypot(P.tx-P.x, P.ty-P.y) / P.duration;
+  assert(Math.abs(Math.hypot(b.vx, b.vy) / incoming - 1) < .03, 'missed alley retains horizontal speed');
+  assert((P.tx-P.x)*b.vx + (P.ty-P.y)*b.vy > 0 && b.vz < 0, 'miss continues along the arc');
   for (const q of f.G.players) if (q !== f.a) q.stun = 2;
-  Object.assign(f.a, { x: b.x, y: b.y - 0.35, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI / 2, action: null, stun: 0 });
+  // 球会飞过原定接球点。把防守人放到落点等球，不让他站在球后方隔空捡球。
+  const eta = (b.vz + Math.sqrt(b.vz*b.vz + 25 * (b.z - .75))) / 12.5;
+  Object.assign(f.a, { x: b.x + b.vx * eta, y: b.y + b.vy * eta - 0.35, z: 0, vx: 0, vy: 0, vz: 0, face: Math.PI / 2, action: null, stun: 0 });
   for (let n = 0; n < 120 && b.state === 'loose'; n++) f.step();
   assert.equal(b.holder, f.a.id);
   assert.equal(f.stat(f.h, 'tov'), 1, 'only a defensive recovery gives the passer a turnover');

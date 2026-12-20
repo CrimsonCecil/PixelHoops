@@ -48,8 +48,17 @@ if (typeof require === 'function' && require.main === module) {
     for (let i = 0; i < 44 && live.T3.T.pass === live.P; i++) live.step();
     assert(live.p.hasBall && live.G.stats[live.p.id].alleyCatch === 1);
     assert(!live.G.floats.some(f => f.text === '按准了 · 没接到'));
+    // 落点偏后半米，仍能顺着来球接到。要先有迎球手势再取得球权。
+    const near = module.exports.stage(PH, mirror);
+    near.P.ty -= .5;
+    let reached = false;
+    for (let i = 0; i < 44 && near.T3.T.pass === near.P; i++) {
+      near.step();
+      reached ||= !!near.p.pose.passHands?.oop;
+    }
+    assert(reached && near.p.hasBall && near.G.stats[near.p.id].alleyCatch === 1);
     const { G, T3, P, p, step } = module.exports.stage(PH, mirror);
-    P.ty -= 0.5; // 同一出手，落点再短半米，确实不可达。
+    P.ty -= 0.95; // 原速飞过接球点后仍够不到，不能扭身追到身后。
     step();
     assert.equal(P.finish.grade, 'green', 'the replay tap is in the green window');
     assert.equal(p.action?.type, 'alleyReach', 'the same jump still takes place');

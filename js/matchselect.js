@@ -18,7 +18,7 @@
     if (kind === 'train') return ['自己', '陪练'];
     return duel() ? (ctx.opts.mode === '2p' ? ['玩家 1', '玩家 2'] : ['我方', '对手']) : ['主队', '客队'];
   }
-  const nameOf = k => players() ? GM.ARCH[k]?.name || '随机球星' : GM.NBA[k].name;
+  const nameOf = k => players() ? GM.ARCH[k]?.full || '随机球星' : GM.NBA[k].name;
   function put(id, value) { const el = $(id); if (el.textContent !== value) el.textContent = value; }
   function paint(cv) {
     const a = GM.ARCH[cv.dataset.portrait]; if (a) ctx.face(cv, a, GM.TEAMS[0]);
@@ -46,7 +46,7 @@
     const sub = players() ? ((GM.NBA[a.team]?.name || '') + ' · ' + a.pos) : a.city + ' · ' + k;
     return '<button type="button" class="ma-tile ' + PH.vcl(players() ? a.ovr : a.overall) + '" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
       (players() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : '<img src="assets/teams/' + k + '.svg" alt="">') +
-      '<span class="ma-tile-name"><b>' + a.name + '</b><small>' + sub + '</small></span>' +
+      '<span class="ma-tile-name"><b>' + (players() ? a.full : a.name) + '</b><small>' + sub + '</small></span>' +
       '<span class="ma-value ' + PH.vcl(players() ? metric(a, sort) : a.overall) + '"><strong>' + (players() ? metric(a, sort) : a.overall) + '</strong><small>' + (players() ? sortNames[sort] : '总评') + '</small></span>' +
       '<span class="ma-mark"></span></button>';
   }
@@ -87,6 +87,7 @@
     $('ma-team-filter').value = pool in GM.NBA && pool !== 'LEG' ? pool : '';
     $('ma-sort').value = sort;
     $('ma-clear').hidden = !(players() ? playerQ : teamQ);
+    $('ma-compare').hidden = !players();
     $('ma-detail').hidden = !players() || picked[side] === 'random';
     $('ma-random').hidden = !duel() || !side;
     $('ma-random').setAttribute('aria-pressed', String(picked[1] === 'random'));
@@ -175,6 +176,11 @@
         side = i; ctx.choose(kind, i, k); return;
       }
       if (b.id === 'ma-random') { if (duel() && side === 1) ctx.choose(kind, 1, 'random'); return; }
+      if (b.id === 'ma-compare' && players()) {
+        const keys = sides();
+        PH.playerCompare.show([keys[side], ...keys], b);
+        return;
+      }
       if (b.id === 'ma-detail') { if (players()) ctx.detail(kind, side, b); return; }
       if (b.id === 'ma-clear') {
         $('ma-search').value = ''; $('ma-search').dispatchEvent(new Event('input')); $('ma-search').focus(); return;

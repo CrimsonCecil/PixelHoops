@@ -1,4 +1,4 @@
-// PIXEL HOOPS - 场边菜单：独立的六人热身和本地开打的演示画面。
+// PIXEL HOOPS - 场边菜单：独立的 3V3 试赛和本地开打的演示画面。
 (function () {
   const PH = window.PH, GM = PH.game, G = GM.G, R = PH.render;
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -13,62 +13,71 @@
   let left = 0, right = 0, top = 0, bottom = 0;
   const playerKeys = (list) => (list || '').split(',').map(k => k.trim()).filter(k => Object.hasOwn(GM.ARCH, k));
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
-  const mix = (a, b, t) => a + (b - a) * t;
-  const WARM = [
-    [0,     [[0.15, 6.85], [-4.10, 8.25], [3.50, 9.05]]],
-    [1.55,  [[1.15, 7.10], [-3.85, 8.00], [3.60, 9.55]]],
-    [2.65,  [[0.45, 7.45], [-3.35, 8.80], [2.85, 9.10]]],
-    [4.15,  [[-0.95, 7.30], [-3.95, 9.10], [2.25, 9.90]]],
-    [5.45,  [[-0.95, 6.95], [-4.15, 8.35], [3.30, 9.50]]],
-    [6.8,   [[0.15, 6.85], [-4.10, 8.25], [3.50, 9.05]]],
-  ];
-  const PASSES = [[1.43, 1.82, 0, 1], [3.20, 3.60, 1, 2], [4.85, 5.24, 2, 0]];
-
-  function makePreview(keys) {
-    const players = keys.map((k, i) => {
-      const tm = i < 3 ? 0 : 1, p = GM.t5.makePlayer(i, k, 'cpu', GM.TEAMS[tm]);
-      p.tm = tm; return p;
-    });
-    GM.applyTeamKits(players, 'team');
-    return { mode: 't3', phase: 'live', players, ball: {}, time: 0, focus: { cx: 0, cy: -6 }, net: 0,
-      fx: { parts: [], rings: [], shake: 0, board: 0, cheer: 0 } };
+  // 比赛引擎持有单例 G/T，试赛在独立的窗口中加载同版本的物理、徽章和 AI。
+  // 只从菜单的帧循环推进，不加载网络、存档、输入、音频或录像模块。
+  const logic = new Set(['tune','ptype','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team3']);
+  function stopPreview() {
+    preview?.frame.remove();
+    preview = null; lineup = '';
   }
-  function warmup(S, dt) {
-    // 只在候场状态排练半场的传球与补位，不推进正式比赛、录像或巡回赛存档。
-    S.time += dt;
-    const t = S.time % WARM[WARM.length - 1][0], i = WARM.findIndex((v) => v[0] > t);
-    const [t1, next] = WARM[i], [t0, from] = WARM[i - 1], v = (t - t0) / (t1 - t0), e = v * v * (3 - 2 * v);
-    const P = S.players, B = S.ball;
-    let holder = 0, pass = null;
-    for (const a of PASSES) {
-      if (t >= a[1]) holder = a[3];
-      else if (t >= a[0]) { pass = a; holder = -1; break; }
+  function tipoff(v) {
+    const { T3 } = v.engine;
+    T3.stop();
+    T3.start(v.options);
+    for (let n = 0; n < 120 && v.state.phase === 'check'; n++) T3.tick(1 / 60, {});
+    v.elapsed = v.over = 0;
+    first = true;
+  }
+  function startPreview(keys, diff) {
+    const frame = document.createElement('iframe');
+    frame.hidden = true;
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    document.body.append(frame);
+    const v = preview = { frame, options: { slots: keys.map(arch => ({ arch, role:'cpu' })),
+      local:0, replay:false, clock:PH.circuit.rules.clock, target:PH.circuit.rules.target, diff } };
+    const doc = frame.contentDocument;
+    const sources = Array.from(document.scripts, s => s.src).filter(src => {
+      const m = src && new URL(src).pathname.match(/\/js\/([\w-]+)\.js$/);
+      return m && logic.has(m[1]);
+    });
+    const fail = () => {
+      if (preview !== v) return;
+      frame.remove(); v.failed = true; v.state = null;
+      active.style.visibility = 'hidden';
+    };
+    for (const src of sources) {
+      const s = doc.createElement('script');
+      s.src = src; s.async = false; s.onerror = fail;
+      if (src === sources.at(-1)) s.onload = () => {
+        if (preview !== v || v.failed) return;
+        try {
+          v.engine = frame.contentWindow.PH;
+          v.state = v.engine.game.G;
+          tipoff(v);
+          active.style.visibility = '';
+        } catch (err) { fail(); console.warn('3V3 试赛未能启动', err); }
+      };
+      doc.head.append(s);
     }
-    for (let j = 0; j < 3; j++) {
-      const p = P[j], d = P[j + 3], x = mix(from[j][0], next[j][0], e), y = mix(from[j][1], next[j][1], e);
-      p.x = x; p.y = y; p.hasBall = j === holder;
-      const aim = pass?.[2] === j ? next[pass[3]] : p.hasBall ? [0, R.HOOP.y] : next[Math.max(0, holder)];
-      p.face = Math.atan2(aim[1] - y, aim[0] - x);
-      // 守方各看一人，持球侧靠近一步，弱侧人退向篮下。手臂姿势跟着运球与补防。
-      d.x = (j === 0 ? x * .38 - 1.45 : x + (j === 1 ? 1.45 : -1.45)) + .13 * Math.sin(t * 2 + j);
-      d.y = y + [.73, .98, 1.00][j] + (j === holder ? 0 : .22);
-      d.face = Math.atan2(y - d.y, x - d.x);
-      const step = Math.sin(t * 7.5 + j * 2), bob = Math.cos(t * 5 + j);
-      Object.assign(p.pose, { lean: .12, lA: .22 * step, rA: -.22 * step, lB: .34, rB: .34,
-        aLp: pass?.[2] === j ? .95 : -.17, aRp: pass?.[3] === j ? 1.05 : p.hasBall ? .42 + .17 * bob : .22 });
-      Object.assign(d.pose, { lean: .23, lA: -.18 * step, rA: .18 * step, lB: .45, rB: .45, lS: .22, rS: .22,
-        aLp: .52, aRp: .76 + .1 * bob, aLq: .56, aRq: .64 });
+    if (!sources.length) fail();
+  }
+  function scrimmage(v, dt) {
+    const S = v.state;
+    if (!S) return G;
+    if (!motion.matches && !document.hidden && !document.querySelector('dialog[open]')) {
+      v.elapsed += Math.min(.1, dt);
+      while (v.elapsed >= 1 / 60) {
+        v.elapsed -= 1 / 60;
+        if (S.phase === 'over') {
+          if (++v.over >= 125) tipoff(v);
+        } else v.engine.T3.tick(1 / 60, {});
+      }
     }
-    const hand = (p) => [p.x + .33 * Math.sin(p.face) * p.hand, p.y - .33 * Math.cos(p.face) * p.hand];
-    if (pass) {
-      const [a, b, src, dst] = pass, u = (t - a) / (b - a), [x, y] = hand(P[src]), [nx, ny] = hand(P[dst]);
-      Object.assign(B, { x: mix(x, nx, u), y: mix(y, ny, u), z: 1.08 + .38 * Math.sin(u * Math.PI), state: 'pass', holder: -1 });
-    } else {
-      const p = P[holder], [x, y] = hand(p), since = t - (PASSES.findLast((p) => p[1] <= t)?.[1] ?? 0);
-      const bounce = Math.abs(Math.cos(since * 10));
-      Object.assign(B, { x, y, z: .17 + .94 * bounce, state: 'held', holder });
-    }
-    B.spin = S.time * 8;
+    const score = active.parentNode.querySelector('[data-trial-score]');
+    const label = S.score.join(' : ');
+    if (score && score.textContent !== label) score.textContent = label;
+    return S;
   }
   function measure(w, h) {
     if (w > 0 && h > 0) { ratio = w / h; first = true; }
@@ -119,7 +128,7 @@
     if (!menu) return false;
     if (!inMenu || G.mode !== 'demo') {
       if (active) bind(null);
-      original = null; dressed = null; preview = null; lineup = ''; dirty = true; return false;
+      original = null; dressed = null; stopPreview(); dirty = true; return false;
     }
     if (dirty) {
       dirty = false;
@@ -131,13 +140,20 @@
         bind(cv);
         const hs = playerKeys(cv.dataset.csHome), as = playerKeys(cv.dataset.csAway);
         const keys = hs.concat(as), variant = cv.dataset.csFormat === '3v3' && hs.length === 3 && as.length === 3;
-        const next = variant ? keys.join(',') : '';
-        if (next !== lineup) { lineup = next; preview = variant ? makePreview(keys) : null; first = true; }
+        const diff = Number(cv.dataset.csDiff || 1);
+        const next = variant ? keys.join(',') + ':' + diff : '';
+        if (next !== lineup) {
+          stopPreview();
+          lineup = next;
+          if (variant) startPreview(keys, diff);
+          first = true;
+        }
+        cv.style.visibility = preview && !preview.state ? 'hidden' : '';
         const a = hs[0] || 'curry', b = as[0] || (a === 'lebron' ? 'curry' : 'lebron');
         if (a !== home || b !== away || R.scene !== cv.dataset.csCourt) { home = a; away = b; first = true; }
         if (R.scene !== cv.dataset.csCourt) R.setScene(cv.dataset.csCourt || 'arena');
       } else {
-        bind(null); preview = null; lineup = '';
+        bind(null); stopPreview();
         if (original) { R.setScene(original.court); setPair(original.home, original.away); original = null; }
       }
     }
@@ -150,9 +166,7 @@
       return { ...G, players: G.players.map(p => ({ ...p, dummy: true, ring: false })),
         fx: { ...G.fx, led: null, shake: 0, actionZoom: [] }, camK: 0, camShift: 0 };
     }
-    if (!preview) return G;
-    warmup(preview, motion.matches ? 0 : Math.min(dt, .065));
-    return preview;
+    return preview ? scrimmage(preview, dt) : G;
   }
   function frameHome(S, sw, sh) {
     const [, height, dist, scale] = lenses[lens], c = R.cam;
@@ -178,7 +192,7 @@
   function frameCamera(dt, S) {
     const W = R.W, H = R.H, sw = Math.min(W, H * ratio), sh = Math.min(H, W / ratio);
     if (atHome()) { frameHome(S, sw, sh); return; }
-    const six = S === preview;
+    const six = S === preview?.state;
     const footPad = six ? 13 : 27, heightPad = six ? 24 : 38;
     if (six) R.warmupCamera(S.ball.x * .16);
     const cx = W / 2, cy = H / 2 + R.cam.oy;

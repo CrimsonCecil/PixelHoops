@@ -129,7 +129,7 @@
 
   function render(s) {
     const p = s.p;
-    if (!p) return `<section class="pd-career"><header class="pd-career-top"><h3>${icon('court')} NBA 生涯数据</h3></header><div class="pd-career-empty pd-career-placeholder"><b>暂未收录这名球员的生涯资料</b><p>可以继续查看游戏里的属性、徽章和动作。</p></div></section>`;
+    if (!p) return `<section class="pd-career"><header class="pd-career-top"><h3>${icon('court')} NBA 生涯数据</h3></header><div class="pd-career-empty pd-career-placeholder"><b>暂无可核实的 NBA 出场数据</b><p>完整赛季记录收录后，场均数据和各赛季表现会显示在这里。</p></div></section>`;
     const split = p[s.split];
     const reg = p.regular.seasons;
     const start = reg.at(-1)?.season, end = reg[0]?.season;
@@ -137,8 +137,8 @@
     const stats = p.statsSource || { label: 'ESPN', url: p.espn };
     return `<div class="pd-career" data-stat-mode="${s.mode}">
       <header class="pd-career-top"><div><h3>${icon('court')} NBA 生涯数据</h3><p>${span}${p.active ? ' · 现役' : ''}</p></div>${segmented('split', SPLITS, s.split, '赛事类型')}</header>
-      ${metrics(s, split)}${honorWall(s)}${yearly(s, split)}
-      <p class="pd-career-source">资料快照 ${esc(p.captured || DB.captured)} <span>·</span> 数据：<a href="${esc(stats.url)}" target="_blank" rel="noopener noreferrer">${esc(stats.label)}</a> <span>·</span> 荣誉：<a href="${esc(p.nba)}" target="_blank" rel="noopener noreferrer">NBA 官方</a></p>
+      ${metrics(s, split)}${p.nba ? honorWall(s) : ''}${yearly(s, split)}
+      <p class="pd-career-source">资料快照 ${esc(p.captured || DB.captured)} <span>·</span> 数据：<a href="${esc(stats.url)}" target="_blank" rel="noopener noreferrer">${esc(stats.label)}</a> ${p.nba ? `<span>·</span> 荣誉：<a href="${esc(p.nba)}" target="_blank" rel="noopener noreferrer">NBA 官方</a>` : ''}</p>
     </div>`;
   }
   function update(s, action, value) {

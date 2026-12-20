@@ -91,18 +91,29 @@ for (const facing of [-Math.PI / 2, Math.PI / 2]) {
 }
 console.log('PASS all jersey numbers and team kits resolve; all ordered matchups are distinguishable');
 {
+  const kitDistanceForTest = (a, b) => Math.hypot(...[1,3,5].map(i => parseInt(a.slice(i,i+2),16) - parseInt(b.slice(i,i+2),16)));
   const keys = ['curry', 'kobe', 'jokic', 'lebron', 'durant', 'giannis'];
   const three = keys.map((key, i) => Object.assign(game.t5.makePlayer(i, key, 'cpu', game.TEAMS[i < 3 ? 0 : 1]), { tm: i < 3 ? 0 : 1 }));
   game.applyTeamKits(three);
   for (const p of three) {
     assert.equal(p.col.jerseyNo, String(p.arch.num), p.arch.key + ' 3V3 number');
-    assert.equal(p.col.jersey[1], kitOf(p).jersey, p.arch.key + ' 3V3 kit');
+    const base = kitOf(p);
+    if (p.col.jersey[1] !== base.jersey) {
+      assert(three.some(other => other !== p && kitDistanceForTest(kitOf(other).jersey, base.jersey) < 100), p.arch.key + ' changes only for a clash');
+      assert([base.jersey,base.trim,base.num].includes(p.col.trim), p.arch.key + ' keeps a team accent');
+    }
     assert.equal(p.col.ringCol, game.TEAMS[p.tm].css);
   }
   assert.equal(three[1].col.jersey[1], game.NBA.LAL.jersey);
   assert.equal(three[1].col.jerseyInk, game.NBA.LAL.num);
   assert.equal(three[1].col.jerseyOl, game.NBA.LAL.ol);
   assert.notEqual(three[0].col.jersey[1], three[1].col.jersey[1]);
+  const replay = ['castle','amen','bam','ajgreen','mcbride','mwagner'].map((key,i) => Object.assign(
+    game.t5.makePlayer(i,key,'cpu',game.TEAMS[+(i>=3)]), { tm: +(i>=3) }));
+  game.applyTeamKits(replay);
+  assert.equal(new Set(replay.map(p => p.col.jersey[1])).size, 6, 'the three black uniforms have distinct alternatives');
+  assert(replay[0].col.tiedLocks && replay[1].col.style === 'twists');
+  assert(replay.every(p => p.col.jerseyNo === String(p.arch.num)));
 }
 console.log('PASS 3V3 players wear their own team colour kit and number');
 game.newGame({ mode: 'cpu', arch0: 'tmac', arch1: 'tmac' });

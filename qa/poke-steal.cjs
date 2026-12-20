@@ -286,3 +286,28 @@ console.log('PASS poke steals: shared judgement, ratings/badges, recovery accoun
   audio.setSfx(true); audio.play('steal'); assert.equal(starts.length, 2, 'clean steal keeps original synth');
   console.log('PASS poke synth: four scheduled layers, volume scaling/mute, SFX toggle and distinct clean cue');
 }
+
+// Compare the same rolls while moving the ball farther from a 3V3 defender.
+{
+  const { gm, G, K, reset } = fixture('3V3');
+  const { p, d } = reset();
+  Object.assign(K, { stlB0: .05, stlBS: .30, stlBH: .1, stlR: 2.05, stlMax: .95, stlPosSide: 1, stlCl0: 0, stlClS: 0 });
+  d.r.stl = .66; p.r.hnd = .7; d.ctrl = 'p2';
+  function hits(dist, held = false) {
+    gm.seed(737);
+    let count = 0;
+    for (let i = 0; i < 2500; i++) {
+      Object.assign(p, { hasBall: true, stun: 0, gather: held, catchHold: held, passCatchT: held ? G.time : null,
+        catchDribbled: false, action: null, handX: .33 });
+      Object.assign(d, { x: dist + .33, y: 6, action: { type: 'steal', t: K.stlHitT, T: K.stlT } });
+      Object.assign(G.ball, { x: .33, y: 6, z: .9, state: 'held', holder: p.id, dead: false, poke: null });
+      gm._qa.updateAction(d, gm.t5.zeroInp(), 0);
+      if (d.action?.poked) count++;
+    }
+    return count;
+  }
+  const near = hits(.65), reaching = hits(1.22), far = hits(1.68), caught = hits(.65, true);
+  console.log('3V3 contacts / 2500', { near, reaching, far, caught });
+  assert(near > reaching && reaching > far && far === 0);
+  assert(0 < caught && caught < near * .7);
+}
