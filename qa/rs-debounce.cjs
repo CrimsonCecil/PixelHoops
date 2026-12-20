@@ -51,6 +51,10 @@ function run(mode, frames, total = 150) {
 }
 const rep = (n, v) => Array.from({ length: n }, () => v);
 const ONE = {
+  'hard reversal for one frame': [...rep(6, [1, 0]), [-1, 0], [1, 0]],
+  'same-side rebound': [...rep(5, [1, 0]), [0, 0], [.56, 0], [0, 0]],
+  'sweeping across sectors': [...rep(4,[1,0]), [0,1], [-1,0], [0,-1], [1,0], [-1,0], [1,0]],
+  'repeated full-amplitude jitter': Array.from({length: 16}, (_, i) => [i % 2 ? -1 : 1, 0]),
   'clean flick': [[0.4, 0], ...rep(6, [1, 0]), [0.3, 0]],
   'snap-back past centre': [[0.4, 0], ...rep(6, [1, 0]), [0.2, 0], [-0.6, 0], [-0.2, 0]],
   'snap-back for two frames': [[0.4, 0], ...rep(6, [1, 0]), [0.2, 0], [-0.7, 0], [-0.55, 0], [0.1, 0]],
@@ -68,6 +72,10 @@ const TWO = {
 };
 for (const mode of ['1V1', '3V3', '5V5']) {
   for (const k in ONE) assert.equal(run(mode, ONE[k]).length, 1, mode + ' ' + k + ': one move');
+  const drag = [...rep(4,[1,0]), ...rep(7,[-1,0]), ...rep(7,[1,0]), ...rep(6,[-1,0])];
+  assert.equal(run(mode, drag, 55).length, 2, mode + ' one committed change per continuous push');
+  const rearm = [...drag, ...rep(8,[0,0]), ...rep(4,[1,0])];
+  assert.equal(run(mode, rearm, 65).length, 3, mode + ' neutral re-arms another dribble');
   for (const k in TWO) { const n = run(mode, TWO[k], 40).length; assert(n >= 2, mode + ' ' + k + ': second move still comes out, got ' + n); }
   {
     const f = fixture(mode);

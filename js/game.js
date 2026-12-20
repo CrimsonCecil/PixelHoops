@@ -288,10 +288,10 @@
     ['mvDead', 'drib', '换招 基础死区', 0.3, 0, 1, 0.01, '动作进度：别的运球招式最早到这一进度才能打断当前招（右摇杆和B键都算）；投篮按急停干拔规则（控球/徽章）'],
     ['mvSame', 'drib', '同招不互断', 0, 0, 1, 1, '开关：开 = 同一招（同招式、同方向）不能打断自己，要等这一招做完；关 = 同一招和别的招一样，做到换招基础死区就能打断', 'bool'],
     ['rsTurn', 'drib', '右摇杆 换向判定角度', 45, 0, 180, 1, '度：按住右摇杆转向超过这个角度才算新一下接招，防止推杆抖动连出同一招'],
-    ['rsSnap', 'drib', '右摇杆 回弹过滤', 0.08, 0, 0.3, 0.01, '越大 = 松手后越久之内反方向的轻推不算（秒）；推到底的一推照常立即出招。松手回弹冲过中心不会多出一招，0 = 关'],
+    ['rsSnap', 'drib', '右摇杆 回弹过滤', 0.08, 0, 0.3, 0.01, '越大越能过滤轻推回弹和第三招起的连续误拨，正常推杆立即响应，0 关闭'],
     ['handLeadT', 'drib', '自然换手 横移确认时间', 0.09, 0, 0.4, 0.01, '越大越要持续横移才会在下一次落球时换手；秒'],
     ['handLeadX', 'drib', '自然换手 侧推幅度', 0.48, 0.2, 1, 0.01, '越大越要明确向侧面推，普通行进运球才会换到该侧手'],
-    ['rsSettle', 'drib', '右摇杆 推杆定向时间', 0.08, 0, 0.3, 0.01, '越大 = 刚推出去后越久之内的方向滑动不算换向接招（秒）；开着时换向还要推到位并稳住，0 = 关'],
+    ['rsSettle', 'drib', '右摇杆 推杆定向时间', 0.08, 0, 0.3, 0.01, '越大换向后越要在外圈稳住。一次连续推杆只接一次，回中再推可继续出招，0 关闭过滤'],
     ['uuReq', 'drib', '上下步 能力门槛', 0, 0, 1, 0.01, '背控、近投、控球三者最高值；0 为人人可用'],
     ['uuCost', 'drib', '上下步 体力系数', 0.3, 0, 1, 0.01, '倍率：基础运球消耗'],
     ['uuBonus', 'shot', '上下步 骗跳命中加成', 0.08, 0, 0.3, 0.01, '概率：最近防守人被假投骗跳或仍在落地恢复'],
@@ -344,7 +344,8 @@
     ['dmBigspin', 'drib', '面框转身 位移倍数', 1, 0.3, 2.5, 0.01, '倍率'],
     ['cbK', 'drib', '连续过人 每段位移加成', 0.06, 0, 0.3, 0.005, '倍率：第 n 段（接上的第 n 个动作）位移 × (1 + 这个 × n × 体力系数)'],
     ['cbMax', 'drib', '连续过人 最多段数', 3, 0, 6, 1, '段：n 封顶', 'int'],
-    ['cbWin', 'drib', '连续过人 衔接窗口', 0.35, 0.05, 1, 0.01, '秒：能取消前提前按、或收招后晚按，超过这个时间都不接招；方向联招也需在这个时间内输入'],
+    ['cbWin', 'drib', '连续过人 衔接窗口', 0.35, 0.05, 1, 0.01, '秒，控制提前按键和方向组合的判断时间。手动收招后的续招时间另有下限'],
+    ['cbLate', 'drib', '连续过人 手动收招后宽限', 0.5, 0, 1, 0.01, '秒，收招后至少保留这么久再接下一招。设为 0 跟随衔接窗口，不影响电脑或提前按键'],
     ['cbFat', 'drib', '连续过人 疲劳衰减', 0.8, 0, 1, 0.01, '比例：疲劳度 1（体力 0）时 combo 加成 × (1 − 这个)；疲劳度 = (疲劳线 − 体力) ÷ 疲劳线'],
     ['cbCost', 'drib', '连续过人 体力递增', 0.2, 0, 1, 0.01, '比例：第 n 段体力消耗 × (1 + 这个 × n)，在每招递增之上'],
     ['mvHndSt', 'drib', '低控球 运球招式耗体加成', 1, 0, 3, 0.05, '比例：控球 0.70 以下运球招式耗体 +这个 × 单招基础耗体（和连招递增相加，不连乘），至 0.90 线性归零'],
@@ -6723,14 +6724,18 @@
     const c = pl.dribbleCombo;
     if (c && c.end == null) { c.end = at == null ? G.time : at; c.count = 0; }
   }
+  // 放宽收招后的输入，不延长提前缓存和方向手势的识别，也不改变电脑的连段。
+  const comboGrace = pl => pl.ctrl === 'cpu' ? K.cbWin : Math.max(K.cbWin, K.cbLate);
+  const inComboWindow = (pl, at) => pl.mvEndT != null && at >= pl.mvEndT - K.cbWin - 1e-9 &&
+    at <= pl.mvEndT + comboGrace(pl) + 1e-9;
   function comboTick(pl, inputAt = G.time) {
     const c = pl.dribbleCombo;
     if (!c || c.end != null) return;
     if (!pl.hasBall || G.ball.state !== 'held' || G.ball.holder !== pl.id || G.ball.dead || G.phase !== 'live' || (pl.action && pl.action.type !== 'move')) comboEnd(pl);
-    else if (!pl.action && pl.mvEndT != null && inputAt - pl.mvEndT > K.cbWin) {
+    else if (!pl.action && pl.mvEndT != null && inputAt - pl.mvEndT > comboGrace(pl) + 1e-9) {
       const pending = pl.ib;
-      if (pending && pending.k === 'a3' && pending.hb && Math.abs(pending.t - pl.mvEndT) <= K.cbWin) return;
-      comboEnd(pl, pl.mvEndT + K.cbWin);
+      if (pending && pending.k === 'a3' && pending.hb && inComboWindow(pl, pending.t)) return;
+      comboEnd(pl, pl.mvEndT + comboGrace(pl));
     }
   }
   function nearestDefender(pl) {
@@ -6877,7 +6882,7 @@
   function prepReady(pl, at = G.time) {
     const c = pl.dribbleCombo;
     return !!(c?.prep && c.end == null && c.release != null && c.release <= at && !pl.post && !pl.gather &&
-      (pl.action ? pl.action.mv === 'prep' : pl.mvEndT != null && Math.abs(at - pl.mvEndT) <= K.cbWin));
+      (pl.action ? pl.action.mv === 'prep' : inComboWindow(pl, at)));
   }
   function mvPick(pl, q, dd, front, at = G.time, run = frontRunning(pl)) {
     const sec = faceSector(q);
@@ -6963,7 +6968,7 @@
     if (pl.handSwap) blendHeldBall();
     comboTick(pl, inputAt);
     const prev = pl.dribbleCombo, moving = pl.action && pl.action.type === 'move';
-    const linked = prev && prev.end == null && (moving || Math.abs(inputAt - pl.mvEndT) <= K.cbWin);
+    const linked = prev && prev.end == null && (moving || inComboWindow(pl, inputAt));
     pl.catchDribbled = true;
     if (pl.arch.key === 'rallen') pl.sk.rayDribN = (pl.sk.rayDribN || 0) + 1;
     const df = OP(pl), q = inDir(pl, inp, true), h = q.h, hx = h.x, hy = h.y, h0 = pl.hand || 1;
@@ -7019,7 +7024,7 @@
     const answer = !fromPrep && skOf(pl, 'iverson') && kind === 'cross' && q.lat * h0 > 0.25 &&
       h1 === -h0 && !df.off && dd < K.aiProbeRange && front > 0 &&
       (splitTrap || pl.lastMove === 'hesi' && linked && (committed || sideSpeed >= K.aiCommit || lunge) && retreatSpeed <= .55);
-    const hesiBurst = !fromPrep && (!cb || cb === 'hgo') && (kind === 'cross' || kind === 'inout') && pl.lastMove === 'hesi' && (moving || G.time - pl.mvEndT <= K.cbWin);
+    const hesiBurst = !fromPrep && (!cb || cb === 'hgo') && (kind === 'cross' || kind === 'inout') && pl.lastMove === 'hesi' && (moving || inComboWindow(pl, inputAt));
     const M = mvEff(kind, mvx, PK), X = mvx ? MVX[mvx] : null, CBk = cb ? CB[cb] : null;
     if (kind === 'uu') { M.T = K.uuT; M.cost = K.uuCost; }
     const rep = linked && (pl.lastMv || pl.lastMove) === (mvx || kind);
@@ -8457,32 +8462,37 @@
         pl.action = null; pl.buf = pl.ib = null;
         if (isPostMove(rs.move.kind)) pl.postMove = null;
       }
-      pl.rsGesture = null; pl.rsWait = false;
+      pl.rsGesture = null;
     }
     else if (pl.ctrl !== 'cpu' && (inp.rs || pl.rsGesture)) {
       let held = !!inp.rs;
       let rs = pl.rsGesture;
       const dAng = (a, b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * 180 / Math.PI;
       inp = Object.assign({}, inp, { a3: !!(inp.dribble || inp.hesi) });
-      // 回弹过滤：刚松手就反方向来一推，多半是摇杆回中冲过头；窗口过了还推着才算数
-      if (!held) pl.rsWait = false;
-      else if (!rs) {
-        const e = pl.rsEnd, snap = e && G.time >= e.t && G.time - e.t < K.rsSnap;
-        if (snap && (inp.rsM || Math.hypot(inp.dx, inp.dy)) < 0.8 && (pl.rsWait || dAng(Math.atan2(inp.dy, inp.dx), e.a) > 110)) { pl.rsWait = true; held = false; inp.rs = false; inp.dx = inp.dy = 0; }
-        else pl.rsWait = false;
+      // 前两招仍可快速回中再推。刚接出第二招时连续扫过中心，需回稳或保持推杆才算第三招。
+      if (held && !rs) {
+        const snap = pl.rsEnd != null && G.time >= pl.rsEnd && G.time - pl.rsEnd < K.rsSnap;
+        const chain = pl.dribbleCombo;
+        const rapid = chain?.count >= 2 && G.time - chain.last < 2 * K.rsSnap;
+        if (snap && (rapid || (inp.rsM || Math.hypot(inp.dx, inp.dy)) < 0.8)) { held = false; inp.rs = false; inp.dx = inp.dy = 0; }
       }
       if (held) {
         const dir = (Math.round(Math.atan2(inp.dy, inp.dx) / (Math.PI / 4)) + 8) % 8;
         const ang = Math.atan2(inp.dy, inp.dx);
-        // 换向接招：推到位（≥0.8）才认，小于半圈的转向还要稳住两帧；刚推出去时走弧线、松手途中滑向都不算
+        // 连续拖动最多确认一次换向。大角度折返也要在外圈稳住，不能扫过几个扇区就连扣体力。
+        let redirected = false;
         if (rs && !rs.finish && !rs.shot && pl.action && pl.action.type === 'move') {
           const mag = inp.rsM || Math.hypot(inp.dx, inp.dy), turn = dAng(ang, rs.a);
           if (!(K.rsSettle > 0)) { if (rs.dir !== dir && turn > K.rsTurn) rs = null; }
           else if (G.time - rs.t < K.rsSettle && turn <= 100) { rs.a = ang; rs.dir = dir; rs.ta = null; }
           else if (mag >= 0.8 && rs.dir !== dir && turn > K.rsTurn) {
-            if (turn > 100) rs = null;
-            else if (rs.ta == null || dAng(ang, rs.ta) > 25) { rs.ta = ang; rs.tt = G.time; }
-            else if (G.time - rs.tt >= 0.03) rs = null;
+            if (rs.ta == null || dAng(ang, rs.ta) > 20) {
+              rs.ta = ang; rs.tt = G.time;
+              rs.holdAt = G.time;
+            } else if (!rs.redirected && G.time - rs.tt >= K.rsSettle - 1e-9) {
+              rs = null;
+              redirected = true;
+            }
           } else rs.ta = null;
         }
         if (!rs) {
@@ -8494,7 +8504,7 @@
           // 终结距离内先不出招：推住 rsFin 才终结，提前松手按运球动作出（快拨过人不会误触上篮 / 扣篮）
           const frontSet = finish && !pl.gather && faceSector(q) === 0, frontRun = frontRunning(pl);
           const finTime = frontSet && K.rsFin === 0 ? K.rsHold : K.rsFin;
-          rs = pl.rsGesture = { t: G.time, x: inp.dx, y: inp.dy, dir, a: ang, d: distHoop(pl), shot: false, finish: !!finish, wait: !!finish && finTime > 0, finTime, frontRun, follow: pl.postMove };
+          rs = pl.rsGesture = { t: G.time, x: inp.dx, y: inp.dy, dir, a: ang, redirected, d: distHoop(pl), shot: false, finish: !!finish, wait: !!finish && finTime > 0, finTime, frontRun, follow: pl.postMove };
           if (frontSet) rs.approach = { vx: pl.vx, vy: pl.vy, speed: pl.speed };
           if (!rs.wait) inp.a3 = inp.rsFlick = true;
         }
@@ -8503,14 +8513,14 @@
           if (rs.approach && !pl.action) Object.assign(pl, rs.approach); // 明确长推才用起手速度判原有终结；位置不补走。
         } else if (rs.wait && rs.approach && !rs.frontRun && !pl.action) pl.vx = pl.vy = pl.speed = 0;
         inp.frontRun = rs.frontRun;
-        rs.x = inp.dx; rs.y = inp.dy; rs.la = ang;
-        const press = !rs.finish && !rs.shot && G.time - rs.t >= K.rsHold;
+        rs.x = inp.dx; rs.y = inp.dy;
+        const press = !rs.finish && !rs.shot && G.time - (rs.holdAt ?? rs.t) >= K.rsHold;
         if (press) rs.shot = true;
         if (rs.finish && !rs.wait) inp.a3 = true;
         inp.rsHold = rs.shot;
         if (rs.shot) { inp.a1 = true; inp.shootPress = inp.shootPress || press; inp.mx = rs.x; inp.my = rs.y; }
       } else if (rs) {
-        pl.rsEnd = { t: G.time, a: rs.la == null ? rs.a : rs.la };
+        pl.rsEnd = G.time;
         pl.rsGesture = null;
         if (rs.wait) inp = Object.assign(inp, { a3: true, rsFlick: true, rsNoFin: true, frontRun: rs.frontRun, dx: rs.x, dy: rs.y });
       }
@@ -12701,7 +12711,8 @@
     dmBigspin: ['', '越大运球包的面框转身移得越远；1 = 基准倍数'],
     cbK: ['', '越大连续换招每段增加的位移越多；比例加成'],
     cbMax: ['连续过人 增益段数上限', '越大连续换招可叠加的位移与耗体增益段数越多；段'],
-    cbWin: ['', '越大招式前后越容易提前或延后接招；秒'],
+    cbWin: ['', '越大越容易提前接招和输入方向组合，单位为秒'],
+    cbLate: ['', '越大手动收招后越有时间接下一招，设为 0 跟随衔接窗口，单位为秒'],
     cbCost: ['', '越大连招按增益段数增加的耗体越多；比例加成'],
     cbStep: ['', '越大连招按连续招数增加的耗体越多；比例加成，不封顶'],
     mvEdge: ['运球招式 边界留白', '越大持球招式越早在边界前停止外移；米，0 = 关闭留白'],
