@@ -1295,24 +1295,97 @@
   }
   function kingFace(sel, k, side) { const cv = $('king-panel').querySelector(sel); if (cv) portrait(cv, GM.ARCH[k], GM.TEAMS[side]); }
   function kingVS() {
-    const s = KR.stage, known = KR.retry || KR.open, me = GM.ARCH[KR.arch], k = KR.ladder[s], op = GM.ARCH[k], boss = s === 4, adv = KR.from === s - 1 && s > 0;
-    const pct = (n) => (n / 4 * 100) + '%';
-    const track = '<div class="kl"><div class="kl-bar"><i style="width:' + pct(adv ? s - 1 : s) + '"></i></div>' + KR.ladder.map((x, i) => '<div class="kn' + (i < s ? ' done' : i === s ? ' cur' : '') + (adv && i === s - 1 ? ' fresh' : '') + '"><canvas width="32" height="32" data-k="' + x + '"></canvas><span>' + (!KR.open && (i > s || i === s && !KR.retry) ? '???' : GM.ARCH[x].name) + '</span><small>' + (!KR.open && (i > s || i === s && !KR.retry) ? KR.tags[i] : GM.ARCH[x].ovr) + '</small>' + (i < s ? '<b class="kstamp">已击败</b>' : '') + '</div>').join('') + '</div>';
-    const head = boss ? '最终关 · 王座之战' : '第 ' + (s + 1) + ' / 5 关 · ' + KING_STAGE[s];
-    $('king-panel').innerHTML = '<div class="kv-top"><b>斗牛之王</b>' + kingLives(KR.lives, -1, 'lg') + '<span data-testid="king-stage">' + head + '</span></div>' + track +
-      '<div class="kvs"><div class="kp me"><canvas width="64" height="64" class="kf0"></canvas><b>' + me.name + '</b><small>' + me.ovr + ' · ' + me.pos + '</small><div class="kat" data-testid="king-me-attrs">' + kingTop(me) + '</div></div>' +
-      '<div class="kx">VS</div><div class="kp op' + (known ? '' : ' rv') + '"><span class="kop-f"><canvas width="64" height="64" class="kf1"></canvas></span><b data-testid="king-opp">' + (known ? op.name : '???') + '</b><small>' + (known ? op.ovr + ' · ' + op.pos : '??') + '</small><span class="kai ktag">' + KR.tags[s] + '</span><div class="kat' + (known ? '' : ' hid') + '" data-testid="king-opp-attrs">' + (known ? kingTop(op) : kingTopHid()) + '</div></div></div>' +
-      '<p class="kq">' + (KR.retry ? '再战第 ' + (s + 1) + ' 关' : boss ? '击败他，你就是新的斗牛之王' : adv ? '赢了 ' + GM.ARCH[KR.ladder[s - 1]].name + '，下一位更强' : '五关连胜才能称王 · 先到 ' + KR.target + ' 分') + '</p>' +
-      '<div class="actions"><button class="primary" id="kv-go" data-testid="king-go">' + (boss ? '挑战王座' : '开始第 ' + (s + 1) + ' 关') + '</button><button id="kv-menu" data-testid="king-menu">返回主菜单</button></div>';
+    const s = KR.stage, me = GM.ARCH[KR.arch], op = GM.ARCH[KR.ladder[s]], boss = s === 4;
+    const still = FIG_REDUCED.matches, draw = !still && !KR.retry && !KR.open;
+    const panel = $('king-panel'), label = boss ? '王座之战' : KING_STAGE[s];
+    const line = KR.retry ? ['又来了？', '这次能过我吗？'] : boss ? ['王座就在我身后。', '有本事就来拿！'] :
+      op.three >= .88 ? ['再退一步试试。', '我在这儿就能投。'] : op.dunk >= .88 ? ['篮下给我留点地儿。', '我要起飞了！'] :
+      op.blk >= .82 ? ['尽管往里突。', '我在篮下等你。'] : op.hnd >= .86 ? ['盯紧我的脚步。', '可别晃倒了！'] :
+      [['先让你选边。','球可不会让你。'],['跑得挺快啊。','跟得上我吗？'],['前两关算热身。','现在来真的！'],['想见最后那位？','先过我这关。']][s];
+    const track = KR.ladder.map((key,i) => {
+      const a = GM.ARCH[key], hide = !KR.open && (i > s || i === s && draw);
+      return `<div class="kd-slot ${i<s?'won':i===s?'now':''}" ${i===s?'aria-current="step"':''}>
+        <em>0${i+1}</em><span>${hide ? (i===s?'抽取中':KR.tags[i]) : a.name}</span><b>${hide?'?':i<s?'✓':a.ovr}</b></div>`;
+    }).join('');
+    function bio(a, side) {
+      return `<small>${side ? KR.tags[s] : '挑战者'}</small><strong ${side?'data-testid="king-opp"':''}>${a.full}</strong>
+        <div class="kd-ovr ${vcl(a.ovr)}"><b>${a.ovr}</b> ${a.pos}</div>
+        <div class="kat" data-testid="king-${side?'opp':'me'}-attrs">${kingTop(a)}</div>`;
+    }
+    const pack = Array.from({length:9},(_,i)=>`<i style="--tone:${[192,262,32,345,212][i%5]}"><canvas width="105" height="180"></canvas>?</i>`).join('');
+    panel.innerHTML = `<div class="kv-top"><b>斗牛之王</b><span data-testid="king-stage">第 ${s+1} / 5 关 · ${label}</span>${kingLives(KR.lives,-1,'lg')}</div>
+      <div class="kd-road">${track}</div>
+      <div class="kd-stage ${draw?'drawing':''}">
+        <div class="kd-info">${bio(me,0)}</div>
+        <div class="kd-floor"><canvas width="216" height="360" aria-label="${me.full}全身像"></canvas></div>
+        <div class="kd-center"><b>VS</b><span aria-live="polite"></span></div>
+        <div class="kd-floor rival"><div class="kd-pack" aria-hidden="true"><div>${pack}</div></div>
+        <div class="kd-burst" aria-hidden="true">${Array.from({length:18},(_,i)=>`<i style="--angle:${i*20}deg;--reach:${80+i%4*22}px"></i>`).join('')}</div>
+        <canvas width="216" height="360"></canvas></div>
+        <div class="kd-info rival">${draw?'<small>第 '+(s+1)+' 关</small><strong data-testid="king-opp">神秘对手</strong><div class="kd-ovr">???</div><div class="kat hid" data-testid="king-opp-attrs">'+kingTopHid()+'</div>':''}</div>
+      </div>
+      <div class="actions"><span>先到 ${KR.target} 分 · ${KR.retry?'再战本关':'五关称王'}</span><button id="kv-menu" data-testid="king-menu">返回主菜单</button>
+      <button class="primary" id="kv-go" data-testid="king-go">${boss?'挑战王座':'开始第 '+(s+1)+' 关'} ▶</button></div>`;
     $('king').className = 'overlay kvs-on' + (boss ? ' boss' : '');
     $('king-fx').innerHTML = '';
     kingShow();
-    kingFace('.kf0', KR.arch, 0); kingFace('.kf1', k, 1);
-    $('king-panel').querySelectorAll('.kn canvas').forEach((cv) => portrait(cv, GM.ARCH[cv.getAttribute('data-k')], GM.TEAMS[1]));
-    if (adv) setTimeout(() => { const b = $('king-panel').querySelector('.kl-bar i'); if (b) b.style.width = pct(s); }, 350);
-    if (!known) { const run = KR; setTimeout(() => { const c = $('king-panel').querySelector('.kp.op'); if (KR !== run || screen !== 'king' || !c) return; c.querySelector('b').textContent = op.name; c.querySelector('small').textContent = op.ovr + ' · ' + op.pos; const at = c.querySelector('.kat'); at.innerHTML = kingTop(op); at.classList.remove('hid'); c.classList.add('shown'); const n = $('king-panel').querySelector('.kn.cur'); if (n) { n.children[1].textContent = op.name; n.children[2].textContent = op.ovr; } PH.audio.play('combo'); }, 1150); }
+    const arena = panel.querySelector('.kd-stage'), [left,right] = arena.querySelectorAll('.kd-floor > canvas');
+    if (draw) {
+      const pool = GM.ROSTER.filter(k => k !== KR.arch && !KR.ladder.includes(k));
+      arena.querySelectorAll('.kd-pack canvas').forEach((cv,i) => {
+        const key = i === 8 ? op.key : pool[(s*47+i*61) % pool.length];
+        R.playerPreview(cv,GM.ARCH[key] || op,1);
+      });
+    }
+    const talk = arena.querySelector('.kd-center span'), slot = panel.querySelector('.now');
+    const active = () => screen === 'king' && arena.isConnected && !$('king').classList.contains('hidden');
+    function reveal() {
+      arena.querySelector('.kd-info.rival').innerHTML = bio(op,1);
+      slot.querySelector('span').textContent = op.name;
+      slot.querySelector('b').textContent = op.ovr;
+      right.setAttribute('aria-label', op.full + '全身像');
+      arena.classList.remove('drawing');
+      if (draw) { arena.classList.add('impact'); PH.audio.play('winImpact'); }
+    }
+    let opened = false, beat = 0, last = -100;
+    const start = performance.now();
+    function play(now) {
+      if (!active()) return;
+      const t = still ? 5 : (now-start)/1000, enter = t - (draw ? 1.48 : 0);
+      if (t-last < .03) { requestAnimationFrame(play); return; }
+      last = t;
+      R.playerShow(left, me, 0, GM.showPose(null), .26, 1.19);
+      if (enter < 0) {
+        if (t >= [0,.13,.28,.46,.69,.96,1.29][beat]) { PH.audio.play('ui'); beat++; }
+      } else {
+        if (!opened) { reveal(); opened = true; }
+        // 从卡面向前走两步，落脚后再做招手动作。定向明牌和重试省去抽取。
+        const walk = draw ? Math.min(1, enter/1.24) : 1;
+        const phase = walk*Math.PI*2, stride = Math.sin(phase), lift = Math.sin(phase)**2;
+        const talkTime = enter - (draw ? 1.24 : 0);
+        const pose = GM.showPose(talkTime>0 && talkTime<1.6?'wag':null,talkTime,1.6);
+        if (walk<1) {
+          pose.lA += .46*stride; pose.rA -= .46*stride;
+          pose.lB += .52*Math.max(0,stride); pose.rB += .52*Math.max(0,-stride);
+          pose.aLp -= .38*stride; pose.aRp += .38*stride; pose.bob += .04*lift;
+          pose.yaw = .09*stride;
+        }
+        R.playerShow(right,op,1,pose,-.24*walk,1.19 + 1.32*(1-walk)**1.5);
+        if (talkTime >= 0 && !talk.firstChild) talk.textContent = line[0];
+        if (talkTime >= .66 && !talk.querySelector('br')) talk.append(document.createElement('br'),line[1]);
+        if (talkTime >= 1.65) return;
+      }
+      requestAnimationFrame(play);
+    }
+    arena.addEventListener('contextrestored', () => {
+      if (active() && opened) {
+        R.playerShow(left,me,0,GM.showPose(null),.26,1.19);
+        R.playerShow(right,op,1,GM.showPose(null),-.24,1.19);
+      }
+    },true);
+    play(start);
     $('kv-go').addEventListener('click', kingPlay); $('kv-menu').addEventListener('click', toMenu);
-    PH.audio.play(boss ? 'horn' : adv ? 'badge' : 'ui');
+    PH.audio.play(boss ? 'horn' : s ? 'badge' : 'ui');
   }
   function kingPlay() { if (!KR || KR.done) return; KR.last = null; show('king', false); startMatch(true, true); }
   function kingGo(same) {

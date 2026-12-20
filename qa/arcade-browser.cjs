@@ -28,7 +28,7 @@ const path = require('node:path');
     const resize = (width,height) => page.setViewportSize({width,height});
     const rect = s => page.locator(s).first().boundingBox();
     const color = s => page.locator(s).first().evaluate(el => getComputedStyle(el).color);
-    const gold = 'rgb(255, 215, 0)';
+    const purple = 'rgb(218, 148, 255)';
     await page.goto(origin+'/?opening=0&form=0', {waitUntil:'domcontentloaded'});
     await page.waitForSelector('#home-live');
     await page.waitForFunction(() => PH.render.scene === 'sunset' && PH.game.G.mode === 'demo');
@@ -49,8 +49,9 @@ const path = require('node:path');
     // Simulate discarded 2D backing stores on a background tab, including a scrolled list.
     await resize(2560,1440);
     const grid = page.locator('#front-grid');
-    const tile = grid.locator('.pkc:not(.on)').nth(90);
-    await tile.click();
+    const tile = grid.locator('.pkc').nth(90);
+    if (!await tile.evaluate(c => c.classList.contains('on'))) await tile.click();
+    else await tile.scrollIntoViewIfNeeded();
     assert(await grid.evaluate(g => {
       const cards = g.querySelectorAll('.pkc'), face = cards[90].querySelector('canvas');
       for (let n=0; n<16; n++) cards[91+n%3].click();
@@ -91,10 +92,12 @@ const path = require('node:path');
     console.log('PASS king portraits after scroll, visibility, context restoration, pageshow and focus');
     await resize(1440,810);
     await click('#rating-button'); assert.equal(await page.locator('.rating-bands > div').count(),7);
+    await shot('rating-guide');
+    assert.deepEqual(await page.locator('.rating-bands span').allTextContents(),['紫','金','橙','蓝','绿','白','灰']);
     const classes = await page.evaluate(() => Array.from({length:100}, (_,n) => PH.vcl(n)));
     for (let n=0;n<100;n++) {
       const tier = [55,64,72,80,88,95].filter(start => n>=start).length;
-      assert.equal(classes[n],'rating-'+['grey','white','green','blue','purple','orange','gold'][tier]);
+      assert.equal(classes[n],'rating-'+['grey','white','green','blue','orange','gold','purple'][tier]);
     }
     await click('#rating-guide button');
     await click('#king-filters');await page.waitForSelector('#front-positions');await click('#king-filters');
@@ -103,10 +106,10 @@ const path = require('node:path');
     await page.fill('#king-search','curry');
     const curry = '#front-grid [data-pk=curry]';
     if (!await page.locator(curry).evaluate(el => el.classList.contains('on'))) await click(curry);
-    assert.equal(await color(curry+' .pko'),gold);
+    assert.equal(await color(curry+' .pko'),purple);
     await page.fill('#king-search','');
     await page.locator(curry).scrollIntoViewIfNeeded();
-    assert.equal(await color('#pick0 .fighter-stats b'),gold);
+    assert.equal(await color('#pick0 .fighter-stats b'),purple);
     await shot('02-斗牛之王');
     for (const [w,h] of [[844,390],[390,844]]) {
       await resize(w,h); await page.waitForTimeout(200);
@@ -139,7 +142,7 @@ const path = require('node:path');
     await page.waitForSelector('#pc0 .pc-face');
     assert.notEqual(await page.evaluate(() => PH.render.scene),'sunset');
     await page.waitForTimeout(1100);
-    assert.equal(await color('#pc0 .pc-id em'),gold);
+    assert.equal(await color('#pc0 .pc-id em'),purple);
     for (const id of ['#pc0','#pc1']) {
       assert.equal(await page.locator(id+' .pcg i').count(),9);
       assert(await page.locator(id+' .pcg i').evaluateAll(cells => cells.every(el => el.classList.contains(PH.vcl(parseInt(el.textContent))))));
