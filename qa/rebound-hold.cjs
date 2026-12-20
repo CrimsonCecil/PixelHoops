@@ -61,14 +61,14 @@ for (const mode of ['1V1', '3V3', '5V5']) {
   console.log(`PASS ${mode}: keyboard, Y/X and right-stick held through rebound for 1s; release + fresh press shoots`);
 }
 
-for (const mode of ['1V1', '3V3']) for (const binding of (mode === '3V3' ? ['LT/Y', 'LB/Y', 'L/I', 'U/I'] : ['LT/Y', 'LB/Y', 'L/J', 'U/J'])) {
+for (const mode of ['1V1', '3V3']) for (const binding of (mode === '3V3' ? ['LT/Y', 'LB/Y', 'L/I', 'U/I', 'L/J', 'U/J'] : ['LT/Y', 'LB/Y', 'L/J', 'U/J'])) {
   const { G, p, key, pads, step, grab } = fixture(mode);
   const pad = binding.endsWith('/Y');
   const contact = down => {
     if (pad) pads[0].buttons[binding === 'LT/Y' ? 6 : 4].pressed = down;
     else key(down, binding.startsWith('L/') ? 'KeyL' : 'KeyU');
   };
-  const rebound = down => { if (pad) pads[0].buttons[3].pressed = down; else key(down, mode === '3V3' ? 'KeyI' : 'KeyJ'); };
+  const rebound = down => { if (pad) pads[0].buttons[3].pressed = down; else key(down, binding.endsWith('/I') ? 'KeyI' : 'KeyJ'); };
   contact(true);
   for (let i = 0; i < 12; i++) step();
   rebound(true);

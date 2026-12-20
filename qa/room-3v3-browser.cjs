@@ -65,7 +65,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await page.locator('#front-direct-join').click();
     }
     async function seat(page, i) {
-      await page.waitForFunction(i => document.querySelector('#role3-' + i)?.textContent === '你', i);
+      await page.waitForFunction(i => document.querySelector('#role3-' + i)?.textContent === '你' && !PH.frontend.moving(), i);
       assert.equal(await page.locator('#lobby3 .lobby3-role[data-role=human]').count(), 1);
       assert.equal(await page.locator('#lobby3 .pick:enabled').count(), 1);
       await page.waitForFunction(i => document.querySelector('#pick3-' + i)?.parentElement.classList.contains('on'), i);
@@ -81,6 +81,19 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await p.locator('#state3-3').textContent(), '选人中');
         assert.equal(await start.isDisabled(), true);
         await Promise.all([shot(host, 'two-host'), shot(p, 'two-guest')]);
+        // 房主锁电脑的位置不能被客机抢占；换队带走自己的球星并取消准备。
+        await role(host, 2).click();
+        await p.waitForFunction(() => document.querySelector('#sit3-2').disabled);
+        await role(host, 2).click();
+        await p.locator('#front-guest-ready').click();
+        await host.waitForFunction(() => !document.querySelector('#btn-start').disabled);
+        await p.locator('#sit3-1').click(); await seat(p, 1);
+        await host.waitForFunction(() => document.querySelector('#state3-1').dataset.state === 'selecting');
+        assert(await start.isDisabled());
+        assert.equal(await p.locator('#pick3-1').getAttribute('data-k'), 'edwards:0');
+        assert.equal(await role(p, 0).textContent(), '房主 · 队友');
+        await shot(p, 'move-to-blue');
+        await p.locator('#sit3-3').click(); await seat(p, 3);
       }
     }
     for (const [i, p] of guests) {
@@ -105,6 +118,25 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await pick(reds, 'kobe'); await state(host, 3, 'selecting'); await state(reds, 3, 'selecting');
     assert.equal(await start.isDisabled(), true, 'changing a pick clears that guest’s readiness');
 
+    // 满房不得抢走他人位置。两人同意后交换队伍，连接和已选球星随本人走。
+    await reds.locator('#sit3-1').click();
+    await blues.locator('#decline3-3').click();
+    await reds.waitForFunction(() => document.querySelector('#sit3-1').dataset.action === 'ask');
+    await seat(reds, 3); await seat(blues, 1);
+    await ready(blues); await state(host, 1, 'ready');
+    await reds.locator('#sit3-1').click();
+    await blues.waitForFunction(() => document.querySelector('#sit3-3').dataset.action === 'accept');
+    await shot(blues, 'trade-incoming');
+    await blues.locator('#sit3-3').click();
+    await seat(reds, 1); await seat(blues, 3); await state(host, 3, 'selecting');
+    assert.equal(await role(reds, 0).textContent(), '房主 · 队友');
+    assert.equal(await blues.locator('#pick3-3').getAttribute('data-k'), 'sga:1');
+    assert.equal(await reds.locator('#pick3-1').getAttribute('data-k'), 'kobe:0');
+    await blues.locator('#sit3-1').click();
+    await reds.waitForFunction(() => document.querySelector('#sit3-3').dataset.action === 'accept');
+    await reds.locator('#sit3-3').click(); await seat(blues, 1); await seat(reds, 3);
+    console.log('PASS: 空位换队、电脑位保护、满房拒绝与双方交换、准备状态重置。');
+
     const old = guests.get(5);
     await ready(old); await state(host, 5, 'ready');
     await old.context().close();
@@ -127,8 +159,23 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.equal(roster[3][0], 'kobe');
       assert.equal(roster.some(q => q[2] === 'cpu'), false, 'all six on-court players are human-controlled');
     }
-    // 结束入场以隔离开球测试，用真实按键确认每个连接的输入抵达自己的球员位。
-    for (const [, p] of clients) await p.evaluate(() => PH.game.introEnd());
+    // 六人局半数三票。重复点击和过期局次均不能多算，房主也不能单独跳过。
+    await Promise.all(clients.map(([, p]) => step(p, 100)));
+    const voteText = p => p.locator('#skipvote-n').textContent();
+    assert.equal(await voteText(host), '0/3');
+    await host.bringToFront(); await host.keyboard.press('Escape'); await step(host);
+    assert.equal(await voteText(host), '1/3');
+    await host.locator('#skipvote').click(); await step(host);
+    assert.equal(await voteText(host), '1/3');
+    await blues.evaluate(() => PH.rooms.skip('intro', 0));
+    await reds.locator('#skipvote').click();
+    await host.waitForFunction(() => { window.advanceTime(17); return document.querySelector('#skipvote-n').textContent === '2/3'; });
+    await Promise.all(clients.map(([, p]) => step(p, 100)));
+    for (const [, p] of clients) assert(await p.evaluate(() => !!PH.game.G.intro), '未达半数，投票者也继续看动画');
+    await shot(reds, 'six-vote');
+    await blues.bringToFront(); await blues.keyboard.press('Space'); await step(blues);
+    for (const [, p] of clients) await p.waitForFunction(() => !PH.game.G.intro);
+    console.log('PASS: 六人局三票全房结束；不重复计票，不接受旧票，不提前退出。');
     const batch = await host.evaluate(() => {
       const send = PH.rooms.broadcast, frames = [];
       PH.rooms.broadcast = (msg) => { if (msg.type === 'state') frames.push(msg.state.time); send(msg); };
@@ -191,12 +238,69 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await duoGuest.locator('#front-refresh').click();
     await duoGuest.locator('[data-join="' + duoCode + '"]').click();
     await seat(duoGuest, 3);
+    // 房主移至红队后，客机可以坐进旧房主位，之后也可以直接加入房主所在队。
+    await duoHost.locator('#sit3-5').click();
+    await duoGuest.waitForFunction(() => document.querySelector('#role3-5').textContent === '房主 · 队友');
+    await duoGuest.locator('#sit3-0').click(); await seat(duoGuest, 0);
+    await duoGuest.locator('#sit3-4').click(); await seat(duoGuest, 4);
+    assert.match(await duoGuest.locator('#front-room-info').textContent(), /蓝队 0\/3.*红队 2\/3/);
     await ready(duoGuest);
     const duoStart = duoHost.getByTestId('btn-start');
     await duoStart.click();
     await duoGuest.waitForFunction(() => PH.rooms.room.active && PH.game.G.mode === 't3');
     assert.equal(await duoHost.evaluate(() => PH.game.G.players.filter(q => q.ctrl === 'cpu').length), 4, 'empty seats become CPU when a two-person room starts');
-    await Promise.all([duoHost.context().close(), duoGuest.context().close()]);
+    for (const [page, i] of [[duoHost, 5], [duoGuest, 4]]) {
+      await step(page);
+      assert.equal(await page.evaluate(() => PH.game.G.players.find(q => q.ring)?.id), i);
+      assert.equal(await voteText(page), '0/1');
+    }
+    await duoGuest.bringToFront(); await duoGuest.keyboard.press('Escape'); await step(duoGuest);
+    for (const p of [duoHost, duoGuest]) await p.waitForFunction(() => !PH.game.G.intro);
+    await duoHost.waitForFunction(() => { window.advanceTime(100); return PH.game.G.phase === 'live'; });
+    await duoGuest.waitForFunction(() => PH.game.G.phase === 'live');
+    await duoGuest.keyboard.down('d'); await step(duoGuest);
+    await duoHost.waitForFunction(() => PH.rooms.inputs(PH.frontend.seats())[4]?.mx > .8);
+    const x = await duoHost.evaluate(() => PH.game.G.players[4].x);
+    await step(duoHost, 210);
+    assert(await duoHost.evaluate(() => PH.T3.T.inputs[4]?.mx > .8 && !PH.T3.T.inputs[3]?.mx), '真实比赛输入路由到目标位而非连接编号');
+    assert(await duoHost.evaluate(x => PH.game.G.players[4].x > x, x), '换队客机控制的是红队二号位');
+    await duoGuest.keyboard.up('d'); await step(duoGuest);
+    // 主动离房会发可靠 leave；只关闭中继不代表直连也断开。
+    await duoGuest.evaluate(() => PH.rooms.close());
+    await duoHost.waitForFunction(() => PH.game.G.players[4].ctrl === 'cpu');
+    await duoGuest.context().close();
+    assert.notEqual(await duoHost.evaluate(() => PH.game.G.players[5].ctrl), 'cpu');
+    await duoHost.context().close();
+    console.log('PASS: 两人同队一票跳过，换位后控制与掉线补位正确。');
+
+    // 真人数动态变化：4 人 2 票，投票者离开后 3 人仍需 2 票；再走一人降为 1 票。
+    const voteHost = await window(), voteCode = await create(voteHost, 't3');
+    const group = [];
+    for (const slot of [3, 1, 4]) {
+      const p = await window(); await join(p, voteCode); await seat(p, slot); group.push(p);
+    }
+    // 两个客机同时争取蓝 3，房主按抵达顺序确认；后到的既不能挤掉对方，也不能自动变成换位申请。
+    await Promise.all(group.slice(0, 2).map(p => p.evaluate(() => document.querySelector('#sit3-2').click())));
+    await voteHost.waitForFunction(() => PH.frontend.seat(2).role === 'other');
+    await Promise.all(group.map(p => p.waitForFunction(() => !PH.frontend.moving())));
+    assert.equal((await Promise.all(group.map(p => p.evaluate(() => PH.frontend.mySeat())))).filter(i => i === 2).length, 1);
+    await Promise.all(group.map(ready));
+    await voteHost.getByTestId('btn-start').click();
+    for (const p of [voteHost, ...group]) {
+      await p.waitForFunction(() => !!PH.game.G.intro);
+      await step(p, 100); assert.equal(await voteText(p), '0/2');
+    }
+    const waitVotes = (p, want) => p.waitForFunction(want => {
+      window.advanceTime(17); return document.querySelector('#skipvote-n').textContent === want;
+    }, want);
+    await group[0].locator('#skipvote').click(); await waitVotes(voteHost, '1/2');
+    await group[0].evaluate(() => PH.rooms.close()); await waitVotes(voteHost, '0/2');
+    await group[1].locator('#skipvote').click(); await waitVotes(voteHost, '1/2');
+    assert(await group[1].evaluate(() => !!PH.game.G.intro));
+    await group[2].evaluate(() => PH.rooms.close());
+    await voteHost.waitForFunction(() => !PH.game.G.intro); await group[1].waitForFunction(() => !PH.game.G.intro);
+    await Promise.all([voteHost, ...group].map(p => p.context().close()));
+    console.log('PASS: 争用空位只有一个胜者；离场票作废，四人变三人仍需两票，两人时自动结算。');
 
     const duelHost = await window(), duelGuest = await window(), duelCode = await create(duelHost, 'duel');
     await join(duelGuest, duelCode, 'online');

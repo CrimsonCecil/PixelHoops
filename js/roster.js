@@ -2152,3 +2152,46 @@ window.PH.RX.recent = {end:"2026-12-11",games:75,players:{
   "zubac":[5,139,{"close":1,"blk":-1}],
   "zyonpullin":[5,74,{}]
 }};
+
+// 发型按球员编号记录。定妆照来源与 qa/measure-faces.py 相同，历史球员保留巅峰版本。
+// 只描述绘制参数，场上、选人和资料页共享 lookOf，旧录像仍按当时保存的外观绘制。
+window.PH.rosterLooks = (() => {
+  const looks = Object.create(null);
+  function set(field, groups) {
+    for (const [value, keys] of Object.entries(groups)) {
+      for (const key of keys.split(' ')) (looks[key] ||= {})[field] = value;
+    }
+  }
+  set('style', {
+    'braids': 'khalifadiop rafaelcastro asanewell cameroncarr codywilliams jetthoward noaessengue isaacjones kevonlooney taureanprince jadenhardy alijah brucethornton markwilliams trendonwatford achiuwa acuff ausar barnes barrett bassey butler camara cbryant chazlanier clayton conwell cwilson derozan djj fears gabevincent herb holiday hopkins jadenbradley jarace jgreen joe kgeorge labaronphilonjr levert mbridges mbrown mcdaniels meleek michaelajayi morez naw nembhard nmarshall pwatson quickley rasheerfleming ronharperjr sarr shead sionjames tidjanesalaun tmurphy tobilawal tyson vanderbilt wcj ziaire',
+    'longbraids': 'cason terancemann daronholmesii morant carrington clarkson dort esharp gordon ijackson istewart jabariw jaydenquaintance jonathanmogbo jsmall mosesmoody nesmith pacomedadiet robwilliams trejohnson vassell',
+    'locks': 'cthomas derecklivelyii isaiahcrawford ousmanedieng hendricks jaronpierrejr kevinporterjr adouthiero amariwilliams burries caleblove cissoko claxton cmb collier coulibaly felixokpara flemings garland ggjackson hield isaiahevans jamirwatkins julianphillips kcp ljcryer lmiller maliqbrown nreid oubre peterson qjackson risacher thybulle toppin turner',
+    'afro': 'jalenwilson tredonaldson jaylinsellers ajjohnson bagley cwhite dmitchell graves harper isaac jakobigillespie jase jerichosims jjohnson julianc jwalter kenrich kylanboswell mcbride monk norchadomier peat tshannon',
+    'curls': 'daltonknecht ajgreen avdija brandencarlson brooksbarnhizer cormacryan delarrea demin henriveesaar hugo karimlopez mara nickmartinelli pjhall richiesaunders scheierman tylernickel wolf yang flagg',
+    'twists': 'johnukomadu jalenpickett amen justinedwards arthurkaluma beringer chaneyjohnson christiananderson dillonmitchell dqueen dybantsa edgecombe harrisoningram jadenakins jameswiseman jmurray jonasaidoo kobebrown leaky lendeborg mccain og poole quadircopeland scoot sexton tarrisreedjr zyonpullin',
+    'high': 'wilkins joshminott joshuajefferson marcussasser shaedonsharpe tbryant boozer camjohnson chriscenacjr dominickbarlow drakepowell kamjones kyshawn missi mrobinson myrongardner proctor rayjdennis randle',
+    'curly': 'anthonygill tolusmith ament babamiller battle bensaraf daniels dwade eason gsantos hannessteinbach jchamp ksanders markkanen micahpeavy oliviermaxenceprosper roccozikarsky rsheppard tristanvukcevic wagler willriley johnnyfurphy',
+    'curlfade': 'deandrejordan jalenslawson devincarter camchristie christie craigporterjr drusmith ejiofor grantw ighodaro izaiyahnelson jaeseantate jjj joshgreen keldon kuzma malevyleons niqueclifford pippen rdunn ryannembhard simons spencerj traore trejones wrichard',
+    'fade': 'bmiller akokereke aldama alphadiallo awiggins ayton bensheppard buzelis cmartin diabate djmurray duren grimes jcollins jerome jsmith kat kevinmccullarjr kuminga lavine lyles mathurin matkovic mpj niang pgeorge rayanrupert rollins schroder thomassorber tobeawaka wiggins yanickonanniederhauser',
+    'buzz': 'johnibroome garytrentjr ajay alexmorales bamba blakewesley braun brycemcgowens cardwell dasilva davidjonesgarcia dontedivincenzo edey ernestudehjr gallen hunter jalensmith javonte jaysonkent jcain jclark johntonje kdunn keshadjohnson klay kmurray krismurray landale laravia lillard mccollum melton mobley orlandorobinson podz pritchard sharpe svimykhailiuk thj vucevic youngblood zubac nikolatopic',
+    'bald': 'horford jamareebouyea jcarter jordanmclaughlin suggs walsh',
+    'receding': 'kyleanderson bitadze djenkins drummond hauser hbarnes kennard kornet middleton okongwu poeltl',
+    'swept': 'kylefilipowski liammcneeley clingan colincastleton drobinson franz gdick hartenstein kispert knueppel larsson mcconnell merrill micahpotter mwagner patspencer porzingis tarikbiberovic vitkrejci',
+    'long': 'giddey jaquez kolek strus',
+  });
+  set('band', {
+    '#f4f4ed': 'ingram jallen caruso terancemann alvarado nickrichards tremann larrynancejr oscartshiebwe ad brandonwilliams hendricks bam daronholmesii jaronpierrejr ablack arielhukporti beal bmiller bona butler conley conwell coulibaly daeqwonplowden edgecombe fears gafford ggjackson gsantos hart hayes herro hield huff ijackson jahmaimashack jaquez kcp kylanboswell labaronphilonjr mrobinson naeqwantomlin nembhard okogie oneale portis pwatson queta rasheerfleming reaves robwilliams siakam strus turner vanderbilt zackaustin zekennaji grahamike',
+    '#181929': 'asanewell kawhi mouhamedgueye achiuwa dort jwalter mbrown quickley',
+  });
+  set('beard', {
+    'full': 'ingram johnibroome terancemann cason deandrejordan nickrichards anthonygill tackofall garytrentjr ajay aldama bagley bitadze blakewesley cmartin conley dort drummond dwade eason esharp fvv gafford garland hartenstein huff ijackson isaac jordanmclaughlin julianc kenrich klay kornet landale mamu mrobinson monk nmarshall npowell nreid nurkic oneale pgeorge portis queta robwilliams sbey shamet strus thj toppin tristanvukcevic vassell wiggins zubac',
+    'goatee': 'ament ausar bensaraf beringer daniels djenkins gordon jaquez jgreen joshgreen kgeorge kcp keldon mcbride maliqbrown oubre peterson poole qjackson quickley sarr sexton siakam suggs thybulle trejohnson turner',
+  });
+  set('hair', {
+    '#b69058': 'knueppel richiesaunders gdick ajgreen liammcneeley',
+    '#d3ba8e': 'noahpenda',
+    '#8b562e': 'huerter hannessteinbach',
+    '#61452e': 'clowney',
+  });
+  return looks;
+})();

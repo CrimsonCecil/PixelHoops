@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
+const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 
 // 两个互不共享存储的触屏浏览器，使用真实的本地 WebSocket 服务器，无生产写入。
 (async () => {
@@ -11,7 +11,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     const create = async (width, height) => {
-      const page = await browser.newPage({ viewport:{width,height}, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
+      const page = await browser.newPage({ viewport:{width,height}, userAgent:devices['iPhone 13'].userAgent, isMobile:true, hasTouch:true, reducedMotion:'reduce' });
       page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
       page.setDefaultTimeout(7500);
       await page.goto(origin + '/?menu=t3&mode=street-circuit');

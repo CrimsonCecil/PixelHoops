@@ -2,6 +2,12 @@
 
 分支 `codex/mobile-1v1` 从主线 `cbc7a27` 分出。手机首页提供在线匹配、人机对战、斗牛之王和好友房间。电脑保留完整版菜单、单机玩法和公开大厅。保留原来的半场引擎、球员名单、球场和键盘手柄操作。手机默认关闭入场动画及两侧的大幅属性卡，可在设置中打开。
 
+## 同步共享更新
+
+在手机分支合并已验收的 `origin/main`，保留独立入口、触控、语音、镜头和同源 API。手机人机选人时点「球星对比」可查看双方的分项、差值与徽章。点「球员详情」可查看生涯，点属性可看说明。
+
+发布前运行 `node qa/mobile-shared.cjs` 和下方的联机测试。切换手机服版本后，运行 `python3 qa/verify-guangzhou.py --mobile origin/codex/mobile-1v1` 并追加这次更新的所有公开运行时文件。再用 `PH_GUANGZHOU_MOBILE=1 node qa/mobile-shared.cjs` 在新浏览器会话只读验收广州手机服。电脑正式服独立验收。
+
 ## 在 Mac 上试玩
 
 双击同目录的 `mobile-duel.command`，或在仓库根目录执行下列命令。运行环境需要 Node.js 22.13 或更高版本。

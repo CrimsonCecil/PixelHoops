@@ -32,7 +32,10 @@ def digest(b):
 
 def compare(rev, path):
     expected = git('show', rev + ':' + path)
-    if path == 'index.html':
+    if path == 'index.html' and SITE.endswith(':8443'):
+        if expected.count(b'window.__API_BASE__=location.origin;') != 1:
+            raise ValueError('Mobile build must use same-origin API')
+    elif path == 'index.html':
         expected, n = re.subn(rb"window\.__API_BASE__\s*=\s*'[^']*'",
                              b"window.__API_BASE__='" + SITE.encode() + b"'", expected)
         if n != 1:
@@ -46,10 +49,17 @@ def compare(rev, path):
 
 
 def main():
+    global SITE
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument('revision', nargs='?', default='origin/main')
+    cli.add_argument('--mobile', action='store_true', help='Check the isolated mobile preview on port 8443')
+    cli.add_argument('revision', nargs='?')
     cli.add_argument('files', nargs='*', help='Additional public runtime files to validate')
     args = cli.parse_args()
+    if args.mobile:
+        SITE += ':8443'
+        args.files.extend(['mobile-duel.css', 'js/duel.js', 'js/mobile-camera.js', 'js/voice.js'])
+    if not args.revision:
+        args.revision = 'origin/codex/mobile-1v1' if args.mobile else 'origin/main'
     rev = git('rev-parse', '--verify', '--end-of-options', args.revision+'^{commit}').decode().strip()
     files = list(dict.fromkeys(CORE + args.files))
     for path in files:

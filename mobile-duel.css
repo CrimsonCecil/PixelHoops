@@ -73,7 +73,7 @@
   #stage #menu[data-view=select] #row-diff button { min-width:56px; }
   #stage #menu[data-view=select] :is(#row-p1,#row-p2) { display:none; }
   #stage #menu[data-view=select][data-ma] .ma-desk { grid-area:3/1/4/-1; padding:8px; gap:7px; }
-  #stage #menu[data-view=select][data-ma] .ma-list { flex:1; min-height:94px; height:auto; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:55px; }
+  #stage #menu[data-view=select][data-ma] .ma-list { flex:1; min-height:94px; height:auto; grid-template-columns:repeat(2,minmax(0,1fr)); grid-auto-rows:auto; }
   #stage #menu[data-view=select] .menu-actions { grid-area:4/1/5/-1; padding-top:6px; }
   #stage #menu[data-view=select] .ma-targets button { min-height:40px; padding:4px 7px; align-items:center; }
   #stage #menu[data-view=select] .ma-desk :is(.ma-chips button,select,#ma-search) { min-height:36px; }
@@ -90,7 +90,19 @@
   #stage #menu[data-view=select] #ma-duel-filters,#stage #menu[data-view=select] .arc-options { display:none; }
   #stage #menu[data-view=select] .ma-desk { gap:4px; }
   #stage #menu[data-view=select] #duel-note { font-size:14px; }
-  #stage #menu[data-view=select] .ma-dfoot { display:none; }
+  /* 把详情和对比留在底部操作区，横屏也能从选人页直接点开。 */
+  #stage.touch #menu[data-view=select] .ma-dfoot {
+    display:flex; position:fixed; z-index:3; left:50%; transform:translateX(-50%);
+    bottom:max(8px,env(safe-area-inset-bottom)); border:0; padding:0; flex-wrap:nowrap;
+  }
+  #stage.touch #menu[data-view=select] .ma-dfoot button { font-size:15px; min-height:38px; white-space:nowrap; }
+  #stage.touch #menu[data-view=select] .ma-dfoot #ma-current { display:none; }
+  #pc-compare .pc-star { grid-template-columns:minmax(0,1fr) auto; align-items:center; }
+  #pc-compare .pc-star button { grid-column:2; padding:4px 6px; }
+  #pc-compare .pc-star select { grid-column:1/-1; }
+  #pc-compare .pc-star span { display:none; }
+  #pc-compare .pd-head { padding:3px 2vw; }
+  #pc-compare .pc-body { gap:3px; }
   #stage #menu[data-view=select] .menu-actions { padding:0; }
   #stage #menu[data-view=select] .menu-actions button { min-height:40px; }
   #stage #menu .duel-box { grid-template-columns:1fr 1fr; align-items:center; width:min(94%,620px) !important; }
@@ -107,7 +119,7 @@
   #stage #menu[data-view=select] :is(#row-p1,#row-p2,.ma-dhead) { display:none; }
   #stage #menu[data-view=select] .menu-panel { grid-template-columns:repeat(2,minmax(0,1fr)); }
   #stage #menu[data-view=select][data-ma] .ma-desk { grid-area:2/1/3/-1; }
-  #stage #menu[data-view=select][data-ma] .ma-list { flex:1; grid-auto-rows:44px; height:auto; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  #stage #menu[data-view=select][data-ma] .ma-list { flex:1; grid-auto-rows:auto; height:auto; grid-template-columns:repeat(3,minmax(0,1fr)); }
   #stage #menu[data-view=select] .menu-actions { grid-row:3; }
   #stage #menu[data-view=select] :is(#row-diff,#duel-note) { grid-area:1/2/2/3; }
 }
@@ -312,4 +324,30 @@
   #stage.touch #king-panel .kat { grid-template-columns:repeat(2,1fr); font-size:13px; gap:5px; }
   #stage.touch #king-panel .kat span { min-width:0; }
   #stage.touch #king-panel .kq { margin:16px 0; }
+}
+
+@media(max-width:850px) {
+  #stage.touch #menu[data-view=select] #ma-targets button span { line-height:1.2; font-size:15px; }
+  #stage.touch #menu[data-view=select] #ma-targets button { height:auto; }
+  #stage.touch #menu[data-view=select] #ma-list { grid-auto-rows:auto; }
+  #pc-compare .pc-star b { display:block; line-height:1.25; }
+  #pc-compare .pc-star select { min-width:0; max-width:100%; }
+}
+@media(max-width:620px) and (orientation:landscape) {
+  #stage.touch #menu[data-view=select] .ma-dfoot button { font-size:14px; padding:4px; }
+  #stage.touch #menu[data-view=select] .menu-actions #btn-set { display:none; }
+  #stage.touch #menu[data-view=select] .ma-dfoot { left:44%; }
+}
+
+@media(max-width:700px) and (orientation:portrait) {
+  #pc-compare .pc-star { grid-template-rows:1fr auto auto; align-items:start; }
+  /* The full name is directly above the picker. Use a short touch label for the closed control. */
+  #pc-compare .pc-star select { grid-area:3/1; opacity:0; min-height:36px; }
+  #pc-compare .pc-star:has(select)::after {
+    content:"更换球星 ▾"; grid-area:3/1; align-self:stretch; display:grid; place-items:center;
+    color:#c5e8ff; background:#101a2b; border:1px solid #4b6084; pointer-events:none;
+  }
+  #pc-compare .pc-star:has(select:focus-visible)::after { outline:2px solid #ffe284; }
+  #stage.touch #menu[data-view=select] .ma-dfoot { justify-content:space-evenly; }
+  #stage.touch #menu[data-view=select] .ma-dfoot button { padding-inline:4px; font-size:15px; }
 }

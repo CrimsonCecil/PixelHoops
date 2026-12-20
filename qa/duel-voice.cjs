@@ -1,7 +1,7 @@
 // Two real WebRTC audio endpoints with simulated devices. Never request the tester's microphone.
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
+const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 (async () => {
   const {startServer} = await import('../tencent/server.mjs');
   const server = await startServer({port:0,host:'127.0.0.1',dbFile:':memory:',staticDir:path.resolve(__dirname,'..')});
@@ -13,7 +13,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       args:['--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--allow-loopback-in-peer-connection']});
     async function client(mobile) {
       const p=await browser.newPage({viewport:mobile?{width:844,height:390}:{width:1260,height:720},
-        isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce'});
+        userAgent:mobile ? devices['iPhone 13'].userAgent : undefined, isMobile:mobile,hasTouch:mobile,reducedMotion:'reduce'});
       p.on('pageerror',e=>{console.error(e.stack);errors.push(e.message);});
       p.setDefaultTimeout(9000);
       await p.addInitScript(()=>{
@@ -49,6 +49,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     }
     async function streamOK(p) {
       await p.waitForFunction(()=>document.getElementById('btn-mic').title.includes('已连接'));
+      // ICE can connect before DTLS. Wait for this microphone's peer, not the game data channel.
+      await p.waitForFunction(() => links.some(l => l.connectionState === 'connected' &&
+        l.getSenders().some(s => s.track === mics.at(-1))));
       // Resolve the asynchronous stats report before checking the number of received bytes.
       const bytes=await p.evaluate(async()=>{
         const audio=document.getElementById('voice-remote');

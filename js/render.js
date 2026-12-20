@@ -2087,8 +2087,8 @@
     if (t <= .85) return lerpN(q[3], q[4], (t-.68) / .17);
     return lerpN(q[4], q[5], Math.min(1, (t-.85) / .10));
   }
-  const HAIRLINE = { buzz: 0.14, receding: 0.14, crop: 0.23, fade: 0.23, curlfade: 0.22, braids: 0.24, longbraids: 0.24, wispy: 0.2 };
-  const HAIR_NAPE = { buzz: 0.73, receding: 0.68, crop: 0.72, fade: 0.7, curlfade: 0.76, braids: 0.8, longbraids: 0.84,
+  const HAIRLINE = { high: .19, twists: .26, curls: .28, buzz: 0.14, receding: 0.14, crop: 0.23, fade: 0.23, curlfade: 0.22, braids: 0.24, longbraids: 0.24, wispy: 0.2 };
+  const HAIR_NAPE = { high: .57, twists: .77, curls: .88, buzz: 0.73, receding: 0.68, crop: 0.72, fade: 0.7, curlfade: 0.76, braids: 0.8, longbraids: 0.84,
     afro: 0.84, curly: 0.79, locks: 0.84, long: 0.82, swept: 0.77, wispy: 0.68 };
   const NAPE_TAPER = { buzz: 0.12, receding: 0.055, crop: 0.07, fade: 0.24, curlfade: 0.17, short: 0.1 };
   function drawHead(c, C, x, y, size, facing, fs = headForm(C)) {
@@ -2109,11 +2109,37 @@
       if (!profile || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
       if (!profile || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
     }
+    if (st === 'twists') {
+      // 短发束从发际向外散开。即使远景一束只剩一格也保留不等长的轮廓。
+      const n = w < 10 ? 4 : 7;
+      for (let i = 0; i < n; i++) {
+        const u = i / (n - 1), lock = Math.max(1, Math.round(w / n * .8));
+        const x = u * (w - lock), lift = h * (.09 + .14 * Math.sin(u * Math.PI) + .06 * (i % 2));
+        px(x, -lift * .62, lock, h * .26 + lift * .62, hr);
+        px(w < 7 ? x : x + (u - .5) * w * .29, -lift, lock, lift * .86, hr);
+        if (h > 12) px(x, -lift * .57, 1, h * .07, bh);
+      }
+    }
+    if (st === 'high') {
+      const lift = Math.max(2, Math.round(h * .26));
+      px(0, -lift * .68, w, lift + 1, hr);
+      px(1, -lift, w - 2, lift, hr);
+      for (let i = 1; i < w - 1; i += 3) px(i, -lift + 1, 1, 1, bh);
+    }
+    if (st === 'curls') {
+      px(w * .09, -crown * .66, w * .82, crown * 2, hr);
+      const step = Math.max(2, Math.round(w / 5));
+      for (let i = 0; i < w; i += step) {
+        const length = i / step % 2 ? .39 : .29;
+        px(i, 0, Math.min(w - i, step), h * length, hr);
+        if (w >= 11) px(i, 0, 1, h * .18, bh);
+      }
+    }
     if (st === 'afro') {
       const brim = w===5 && fs.points ? 0 : Math.round(w*.19), span = w + 2 * brim, step = Math.max(1, Math.round(span / 11));
       for (let i = 0; i < span; i += step) {
         const curve = Math.sin(Math.PI * (i + 0.5) / span);
-        const lift = h * (0.06 + 0.22 * curve) + (i / step % 3 === 1 ? 1 : 0);
+        const lift = h * (0.06 + 0.22 * curve) + (h > 6 && i / step % 3 === 1 ? 1 : 0);
         px(i - brim, -lift, Math.min(step, span - i), lift + h * (0.32 + 0.24 * curve), hr);
       }
     }
@@ -2140,16 +2166,32 @@
     }
     const longBraids = () => {
       const stride = Math.max(2, Math.round(w / 4.5)), strand = Math.max(1, stride - 1);
-      for (let i = -1; i < w + 1; i += stride) {
+      // 五六像素的远景把两束长辫收回到鬓角，保留肩线。
+      const rim = w < 7 ? 0 : 1;
+      for (let i = -rim; i < w + rim; i += stride) {
         const u = (i + strand / 2) / w;
         if (away || (!profile && (u < 0.16 || u > 0.84)) || (profile && (side > 0 ? u < 0.34 : u > 0.66))) {
           const end = h * (1.34 + 0.16 * Math.sin((i + 1) * 2));
           px(i, h * 0.31, strand, end - h * 0.31, hr);
-          px(i + (side > 0 ? -1 : 1), end, strand, h * 0.12, hr);
+          px(i + (side > 0 ? -rim : rim), end, strand, h * 0.12, hr);
           if (strand >= 2) for (let y = Math.round(h * 0.53); y < end; y += 3) px(i + (y % 2), y, 1, 1, bh);
         }
       }
     };
+    // 扎起的发束跟随后脑转向，侧面露出垂下的发尾。远景仍保留头顶的轮廓。
+    if (C.tiedLocks && st === 'braids') {
+      const knot = w * (0.5 - side * 0.43), unit = Math.max(1, Math.round(w * 0.115));
+      px(knot - w * 0.14, -h * 0.28, w * 0.28, h * 0.38, hr);
+      px(knot - w * 0.24, -h * 0.25, w * 0.48, h * 0.12, hr);
+      for (let j = -2; j <= 2; j++) {
+        const x = knot + j * w * 0.15, start = h * (j % 2 ? -0.42 : -0.32);
+        px(x - unit / 2, start, unit, -start - h * .11, hr);
+        const tip = j * w * .065;
+        px(x - unit / 2 + Math.min(0, tip), start, unit + Math.abs(tip), h * .08, hr);
+        if (w > 12) px(x - unit / 2, start, 1, h * 0.12, bh);
+        if (profile || away) px(x - side * w * 0.08, -h * .16, unit, h * (j % 2 ? .63 : .49), hr);
+      }
+    }
     if (st === 'longbraids') longBraids();
     if (st === 'locks' || st === 'long' || (st === 'braids' && away)) {
       const stride = Math.max(2, Math.round(w / 4));
@@ -2210,7 +2252,7 @@
         const crownDepth = Math.min(1, Math.max(rear, (1 + back) / 2 + side * (0.5 - u)));
         const towardNape = lerpN(crownDepth, temple, profileMix);
         const contour = away ? nape - 0.055 * Math.abs(2 * u - 1) : Math.max(0.74, nape);
-        let line = hairline + (frontInk ? frontInk * PH.boundInk.hairline(bound,u) : 0);
+        let line = hairline + (st === 'curls' && Math.floor(u * 5) % 2 ? .11 : 0) + (frontInk ? frontInk * PH.boundInk.hairline(bound,u) : 0);
         if (frontInk && fs.model?.hairline) {
           const k = u * 6, j = Math.floor(k), samples = fs.model.hairline;
           line = lerpN(line, lerpN(samples[j], samples[j+1], k-j), frontInk * .62);
@@ -2861,7 +2903,6 @@
     if (pt.d > .5) {
       segment(pb,pt,pw+2,'#15101f'); segment(pb,pt,pw,POLE[0]);
       segment(pb,pt,Math.max(1,pw>>2),POLE[1]);
-      ctx.fillStyle = '#15101f'; ctx.fillRect(Math.round(pb.x-pw*1.6),Math.round(pb.y)-2,Math.round(pw*3.2),4);
       segment(pt,arm,Math.max(2,pw*.52),'#15101f');
       segment(pt,arm,Math.max(1,pw*.32),POLE[1]);
       if (finish) {

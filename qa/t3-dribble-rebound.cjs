@@ -96,8 +96,10 @@ manualRestart(true); manualRestart(false);
 console.log({ double, walk, edge, clock, crowded, boxOut, open });
 if (!process.argv.includes('--report')) {
   for (const [low, high] of [double, walk]) {
-    assert.equal(low.pass + low.violation, 128); assert.equal(high.pass + high.violation, 128);
-    assert(low.violation > high.violation && low.violation < 24 && high.violation < 5, '低球商偶尔重启错误动作，高球商更少失误');
+    // 统一持球决策后，停球会直接寻找接应人，不再按球商随机恢复运球。
+    for (const result of [low, high]) {
+      assert.deepEqual(result, { pass: 128, violation: 0 }, '有空位接应时，应传出球且不能重启运球或拖步');
+    }
   }
   assert.equal(edge, '传', '贴边停球不靠拖动中枢脚回场'); assert.equal(clock, '投', '读秒停球仍能正常起手并放球');
   for (const r of [crowded, boxOut, open]) {

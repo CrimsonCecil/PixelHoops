@@ -326,7 +326,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       for(let i=0;i<78;i++) advanceTime(1000/60);
       PH.game.seed(17);
     });
-    await page.keyboard.down('k');
+    await page.keyboard.down('o');
     const flow=await page.evaluate(()=>{
       const g=PH.game.G,r=PH.render,from=g.ball.holder,mark=()=>r.proj(0,6,0);
       const diff=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -357,7 +357,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         if(g.phase==='live') return {from,to,passPeak,margin,enter,back,checkPeak};
       }
     });
-    await page.keyboard.up('k');
+    await page.keyboard.up('o');
     console.log('3V3 传球、回放和换边',flow);
     assert(flow && flow.to>=0 && flow.to!==flow.from && flow.margin>0 && flow.passPeak<16,'侧翼接球连续且球在画内');
     assert(flow.enter<2 && flow.back<2 && flow.checkPeak<10,'精彩回放前后保留实战机位，换边不急拉');

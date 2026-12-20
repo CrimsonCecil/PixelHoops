@@ -24,6 +24,10 @@
   window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; for (const k in blockedKeys) delete blockedKeys[k]; });
 
   const held = (list) => { for (const c of list) if (!blockedKeys[c] && (keys[c] || latch[c])) return true; return false; };
+  function keyboardAxes(map, moveArrows = false) {
+    const down = k => held(map[k]) || (moveArrows && held(SOLO_EXTRA[k]));
+    return [down('right') - down('left'), down('up') - down('down')];
+  }
   const gpBtn = (gp, i) => !!(gp && gp.buttons[i] && (gp.buttons[i].pressed || ((i === 6 || i === 7) && gp.buttons[i].value > 0.3)));
   function padBtn(gp, i) {
     const down = gpBtn(gp, i), blk = gp && blockedPad[gp.index];
@@ -65,14 +69,10 @@
 
   // 返回抽象输入：mx,my(屏幕上方为 +y)、sprint、a1(投篮/盖帽)、a2(扣篮/抢断)、a3(运球动作/防守姿态)
   function read(slot, onOffense, solo, teamPass = false) {
-    const m = MAPS[slot];
-    let mx = 0, my = 0;
-    if (held(m.left) || (solo && held(SOLO_EXTRA.left))) mx -= 1;
-    if (held(m.right) || (solo && held(SOLO_EXTRA.right))) mx += 1;
-    if (held(m.up) || (solo && held(SOLO_EXTRA.up))) my += 1;
-    if (held(m.down) || (solo && held(SOLO_EXTRA.down))) my -= 1;
+    const m = MAPS[slot], stick = solo && slot === 0 && held(['ShiftRight']);
+    const [mx, my] = keyboardAxes(m, solo && !stick);
     const a3 = held(m.a3), hesi = onOffense && held([slot === 0 ? 'KeyH' : 'Numpad5']);
-    const o = { mx: mx, my: my, sprint: held(m.sprint), a1: held(m.a1), a2: held(m.a2), a3: a3 || hesi, dribble: a3, hesi: hesi, post: onOffense && held(m.post), dx: 0, dy: 0 };
+    const o = { mx: mx, my: my, sprint: held(m.sprint), a1: held(m.a1), a2: held(m.a2), a3: a3 || hesi || (!onOffense && held(m.post)), dribble: a3, hesi: hesi, post: onOffense && held(m.post), dx: 0, dy: 0 };
     const gp = lock.on ? null : pads()[slot];
     if (gp) samplePads.set(o, gp);
     const y = finishTap(slot, padBtn(gp, 3), onOffense, teamPass);
@@ -92,6 +92,14 @@
       rsOn[slot] = onOffense && (rm >= 0.5 || !!rsOn[slot] && rm >= 0.3);
       if (rsOn[slot]) { o.a3 = o.rs = true; o.dx = rx * rk; o.dy = -ry * rk; }
     }
+    if (stick && !o.rs) {
+      const [x, y] = keyboardAxes(SOLO_EXTRA);
+      if (onOffense && (x || y)) { o.a3 = o.rs = true; o.dx = x; o.dy = y; }
+      else if (!onOffense && (x || y)) {
+        if (y > Math.abs(x)) o.a3 = true;
+        else o.a2 = true;
+      }
+    }
     if (slot === 0 && touch.on) {
       if (Math.hypot(touch.mx, touch.my) > 0.2) { o.mx = touch.mx; o.my = touch.my; }
       const third = touchBtn('a3');
@@ -108,11 +116,15 @@
   }
   // V3.9 5V5：原始按键（Xbox 默认布局，完全对照 2K）。键盘镜像：WASD=左摇杆 方向键=右摇杆 J/空格=X K=A L=B I=Y U=LT E=RB R=LB 左Shift=RT
   const K5 = { X: ['KeyJ', 'Space'], A: ['KeyK'], B: ['KeyL'], Y: ['KeyI'], LT: ['KeyU'], RB: ['KeyE'], LB: ['KeyR'], RT: ['ShiftLeft'] };
-  const ACTION3 = ['X', 'A', 'B', 'Y', 'LT', 'RB', 'LB'].flatMap(k => K5[k]).concat('KeyH', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown');
+  // 半场共用玩家 1 的动作键。3V3 额外读团队键，保留手柄和 5V5 的原始布局。
+  const P1 = MAPS[0];
+  const K3 = { A: ['KeyO'], B: ['KeyN'], Y: K5.Y, RB: K5.RB, LB: K5.LB, RT: P1.sprint };
+  const ACTION3 = [...P1.a1, ...P1.a2, ...P1.a3, ...P1.post, ...K3.A, ...K3.B, ...K3.Y, ...K3.RB, ...K3.LB, 'KeyH'];
   // 接管新球员时，移动和加速保持连续；共用的动作键与右摇杆必须先松开，才会触发新动作。
   function rearm3() {
     touchCatchTap = false; catchId = null;
-    for (const k of ACTION3) {
+    const actions = held(['ShiftRight']) ? ACTION3.concat(Object.values(SOLO_EXTRA).flat()) : ACTION3;
+    for (const k of actions) {
       if (keys[k]) blockedKeys[k] = true;
       delete latch[k];
     }
@@ -125,11 +137,12 @@
     rsOn[0] = false;
     for (const k of ['a1', 'a2', 'a3', 'alt', 'pass', 'screen', 'bounce', 'lob', 'alley']) if (touch[k]) blockedTouch[k] = true;
   }
-  function read5(noTouch) {
+  function read5(noTouch, layout = K5) {
     const o = { lx: 0, ly: 0, rx: 0, ry: 0, A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, RT: false, hesi: held(['KeyH']), menu: false, view: false, dU: false, dD: false, dL: false, dR: false, pad: false };
-    if (held(['KeyA'])) o.lx -= 1; if (held(['KeyD'])) o.lx += 1; if (held(['KeyW'])) o.ly += 1; if (held(['KeyS'])) o.ly -= 1;
-    if (held(['ArrowLeft'])) o.rx -= 1; if (held(['ArrowRight'])) o.rx += 1; if (held(['ArrowUp'])) o.ry += 1; if (held(['ArrowDown'])) o.ry -= 1;
-    for (const k in K5) if (held(K5[k])) o[k] = true;
+    const moveArrows = layout === K3 && !held(['ShiftRight']);
+    [o.lx, o.ly] = keyboardAxes(P1, moveArrows);
+    if (!moveArrows) [o.rx, o.ry] = keyboardAxes(SOLO_EXTRA);
+    for (const k in layout) if (held(layout[k])) o[k] = true;
     const gp = lock.on ? null : pads()[0];
     if (gp) samplePads.set(o, gp);
     if (gp) {
@@ -153,10 +166,14 @@
     return o;
   }
 
-  // 3V3 键位与 5V5 / NBA 2K 一致（键盘 K=A L=B I=Y J=X U=LT E=RB R=LB Shift=RT 方向键=右摇杆 H=R3）
+  // 3V3 团队键 O / N / I 对应 A / B / Y。防守时按 1V1 的动作映射到手柄键。
   // 这里只给出移动 / 投篮 / 运球 / 防守动作和原始按键 k3；A/B/Y 的点按、长按、双击、RB 图标、LB 掩护等按状态的语义由 team3 解释
   function read3(onBall, teamOff = onBall, cue = null) {
-    const R = read5(true);
+    const R = read5(true, K3), shot = held(P1.a1), finish = held(P1.a2), dribble = held(P1.a3);
+    const padX = R.X;
+    R.X ||= teamOff ? shot : finish;
+    R.Y ||= !teamOff && shot;
+    R.LT ||= held(P1.post) || (!onBall && dribble);
     const o = { mx: R.lx, my: R.ly, sprint: R.RT, a1: false, a2: false, a3: false, dribble: false, hesi: false, post: false, dx: 0, dy: 0, rsPad: !!R.rsPad };
     o.k3 = { A: R.A, B: R.B, X: R.X, Y: R.Y, LB: R.LB, RB: R.RB, LT: R.LT };
     const gp = samplePads.get(R), ga = gp ? [gp.axes[2] || 0, -(gp.axes[3] || 0)] : [0, 0];
@@ -167,11 +184,14 @@
     rsOn[0] = !rsBlocked3 && (rm >= 0.5 || !!rsOn[0] && rm >= 0.3);
     const rs = rsOn[0] && rm > 0;
     if (onBall) {
-      o.a1 = R.X; o.padFin = R.X && R.RT; o.post = R.LT;
+      o.a1 = R.X; o.a2 = finish; o.post = R.LT;
+      o.padFin = padX && R.RT;
+      if (dribble) o.a3 = o.dribble = true;
       if (rs) { o.a3 = o.rs = true; o.dx = rx * rk; o.dy = ry * rk; }
       if (R.hesi) o.a3 = o.hesi = true;
     } else if (teamOff) {
-      o.a1 = R.Y; o.a2 = R.X; o.a3 = R.LT;
+      // 有队友持球时，team3 用 X 叫投或接空接；散球时 J 起跳、K 扑球。
+      o.a1 = R.Y || shot; o.a2 = padX || finish; o.a3 = R.LT;
       if (rs) { o.cut = true; o.dx = rx / rm; o.dy = ry / rm; }
     } else {
       const up = rs && ry > Math.abs(rx);

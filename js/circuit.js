@@ -68,15 +68,25 @@
     if (n === LEVEL.base) return stages.map((s) => s.rivals.slice());
     if (!rivalCache.has(n)) {
       const used = new Set();
-      const table = stages.map((s, i) => s.rivals.map((a, j) => {
-        const [role, ...traits] = RIVAL_STYLE[i][j], target = arch(a).ovr + n - LEVEL.base;
-        const rating = (k) => Math.abs(arch(k).ovr - target) + traits.reduce((e, f) => {
-          // 同总评时偏向这站战术用得到的能力，同时优先保留原本的球员特点。
-          return e + 2 * Math.abs(star(a, f) - star(k, f)) - 2 * star(k, f);
-        }, k === a ? -0.5 : 0);
-        const k = pool(role).filter((k) => !used.has(k)).reduce((best, k) => !best || rating(k) < rating(best) ? k : best, null);
-        used.add(k); return k;
-      }));
+      const table = [];
+      for (const [i, s] of stages.entries()) {
+        const row = [];
+        const total = keys => keys.reduce((sum, k) => sum + arch(k).ovr, 0);
+        for (const [j, a] of s.rivals.entries()) {
+          const [role, ...traits] = RIVAL_STYLE[i][j], target = arch(a).ovr + n - LEVEL.base;
+          const rating = (k) => Math.abs(arch(k).ovr - target) + traits.reduce((e, f) => {
+            // 同总评时偏向这站战术用得到的能力，同时优先保留原本的球员特点。
+            return e + 2 * Math.abs(star(a, f) - star(k, f)) - 2 * star(k, f);
+          }, k === a ? -0.5 : 0);
+          const available = pool(role).filter(k => !used.has(k));
+          // 低档位会有很多同分球员。最后一席优先挑能让下一站略强的同位置人选。
+          const floor = i && j === SLOTS - 1 ? total(table[i - 1]) - total(row) : -Infinity;
+          const stronger = available.filter(k => arch(k).ovr > floor);
+          const k = (stronger.length ? stronger : available).reduce((best, k) => !best || rating(k) < rating(best) ? k : best, null);
+          used.add(k); row.push(k);
+        }
+        table.push(row);
+      }
       rivalCache.set(n, table);
     }
     return rivalCache.get(n).map((row) => row.slice());

@@ -3,7 +3,7 @@
   const PH = window.PH, diag = PH.netDiag;
   const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
   // 本轮新增名单和属性会由房主模拟；两边用同一份名单，才能识别新球员。
-  const PROTOCOL = 2, T3_LOBBY_VERSION = 1, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
+  const PROTOCOL = 2, T3_LOBBY_VERSION = 2, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
   const MAX_FRAME = 1024 * 1024, RELAY_BUFFER_LIMIT = 8 * 1024, P2P_BUFFER_LIMIT = 12 * 1024, INPUT_HEARTBEAT_MS = 100;
   const RELAY_MAX_INFLIGHT = 2, RELAY_ACK_TIMEOUT_MS = 600, LOCAL_PROBE_MS = 2000;
   // Fallback only. google STUN is unreachable from mainland China, so it is no longer listed.
@@ -902,14 +902,14 @@
     lastInputKey = key; lastInputAt = now;
     write(pending, { type: 'input', input: data, seq: ++inputSeq });
   }
-  function inputs() {
+  function inputs(seats) {
     const out = {}, now = performance.now();
-    for (const [slot, link] of room.links) if (link.input && now - link.last < 500) out[slot] = link.input;
+    for (const [slot, link] of room.links) if (link.input && now - link.last < 500) out[seats?.[slot] ?? slot] = link.input;
     return out;
   }
-  function aiSlots() {
+  function aiSlots(seats) {
     const out = new Set();
-    for (const [slot, link] of room.links) if (link.input && link.input.ai) out.add(slot);
+    for (const [slot, link] of room.links) if (link.input && link.input.ai) out.add(seats?.[slot] ?? slot);
     return out;
   }
   function ping() {
@@ -923,5 +923,5 @@
     const t = performance.now();
     return [...room.links].map(([slot, l]) => l.conn.summary(slot, l.ping, l.input ? t - l.last : null));
   }
-  PH.rooms = { room, open, close, voice, prepareIce: refreshIce, diagnosticLinks, iceServers: () => iceServers, broadcast, congested, relaying, deltaOk, input, inputs, aiSlots, ping, valid, introDone: () => { if (room.role === 'guest' && pending && room.active) write(pending, { type: 'introDone' }); }, skip: (scene) => { if (pending && room.active) write(pending, { type: 'skip', scene }); }, sendLobby: (data) => { if (pending && !room.active) write(pending, { ...data, type: 'lobby' }); } };
+  PH.rooms = { room, open, close, voice, prepareIce: refreshIce, diagnosticLinks, iceServers: () => iceServers, broadcast, congested, relaying, deltaOk, input, inputs, aiSlots, ping, valid, introDone: (round) => { if (room.role === 'guest' && pending && room.active) write(pending, { type: 'introDone', round }); }, skip: (scene, round) => { if (pending && room.active) write(pending, { type: 'skip', scene, round }); }, sendLobby: (data) => { if (pending && !room.active) write(pending, { ...data, type: 'lobby' }); } };
 })();

@@ -219,8 +219,14 @@ for (const [mode, flipped, camera] of [['1v1', false, '2k'], ['3v3', false, '2k'
       Object.assign(f.p.r, { lay: 0.9, spd: 0.85, acc: 0.85 });
       Object.assign(f.p, { y: f.ctx.PH.render.HOOP.y - 3.2, speed: 4, vy: 4, face: Math.PI / 2 });
       f.direction(x, y, 'pad', false); f.step();
+      // rsFin 为零仍保留正前快拨转身，正前持续推杆达到 rsHold 后才终结。
+      if (variant === 'normal' && !f.p.gather) {
+        const rs = f.p.rsGesture;
+        assert(rs?.wait && rs.finTime === f.gm.K.rsHold, 'forward flick has a protected dribble window');
+        for (let i = 0; i <= Math.ceil(rs.finTime * 120) && !f.p.action; i++) f.step();
+      }
       const a = f.p.action;
-      assert.equal(a?.type, 'layup', 'a reachable drive finish starts on stick deflection, not neutral');
+      assert.equal(a?.type, 'layup', 'a reachable drive finish starts while the stick is held');
       assert.equal(a.v, variant); assert.equal(a.btn, 'a3');
       assert(!a.tap && a.tapAt == null, 'the initiating stick input is still held');
       const target = timing === 'early' ? 0.15 : a.ideal + (timing === 'late' ? 0.07 : 0);
@@ -237,7 +243,7 @@ for (const [mode, flipped, camera] of [['1v1', false, '2k'], ['3v3', false, '2k'
       else assert(e > 0.4 && e < 0.8, 'late release retains its actual timing error');
     }
   }
-  console.log(`PASS ${mode} flipped=${flipped} ${camera}: drive stick starts hop/euro/floater/normal finishes immediately, holds their meters and times early/ideal/late neutral releases`);
+  console.log(`PASS ${mode} flipped=${flipped} ${camera}: drive stick starts hop/euro/floater immediately and normal on forward hold, holds their meters and times early/ideal/late neutral releases`);
 }
 
 {

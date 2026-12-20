@@ -1970,10 +1970,13 @@
           } else if (S.used && S.drop && reachFallingAlley(P)) { S.jumped = true; P.finish.grade = 'ok'; }
           else if (!S.used && left > 0.065 && left <= S.lead - Math.min(0.055, S.width * 0.5)) tryAlleySave(P, left, o);
         }
-      } else if (!p.stun && P.t >= 0 && !S.used && left <= S.lead - S.autoErr) {
-        S.used = true;
-        P.finish = { error: e, grade: ae <= S.width ? 'green' : ae <= S.width * GM.K.alleyOk ? 'ok' : 'bad' };
-        if (left > 0.065 && left < S.lead + 0.24 && dist(p, point) < 0.94 + left * 6.2) A.startAlleyReach(p, point, left);
+      } else if (!p.stun && P.t >= 0 && !S.used && left <= clamp(S.lead - S.autoErr, 0.14, S.lead + 0.09)) {
+        // 终结失准也要尝试起跳接球。被挡住时可在剩余起跳窗口内重试，不能反复掷判定。
+        if (left > 0.065 && dist(p, point) < 0.94 + left * 6.2 && A.startAlleyReach(p, point, left, alleyAlign(P, o, point))) {
+          S.used = S.jumped = true;
+          const error = Math.abs(S.autoErr) > ae ? S.autoErr : e;
+          P.finish = { error, grade: Math.abs(error) <= S.width ? 'green' : Math.abs(error) <= S.width * GM.K.alleyOk ? 'ok' : 'bad' };
+        }
       }
     }
     if (p.ctrl === 'cpu' && !p.action) {
@@ -1986,7 +1989,7 @@
     const b = G.ball, p = P.to;
     if (P.oop.tapGreen && p.ring && p.ctrl !== 'cpu') A.float('按准了 · 没接到', p, '#ffe1a6', 1);
     clearAlley(P); T.missedPass = P.from; T.pass = null;
-    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.44, b.vy * 0.44, b.vz || 0, P.from.id, 'alley');
+    A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx, b.vy, b.vz || 0, P.from.id, 'alley');
   }
   function alleyCatchStep(P, left) {
     const q = P.oop, p = P.to, b = G.ball;
@@ -2011,10 +2014,13 @@
       const contested = left < -0.32 && chasing && teams(1 - p.tm).some(d => !d.off && !d.stun &&
         dist(d, b) < Math.min(miss, GM.K.bdR) && b.z < d.z + A.alleyProfile(d).reach);
       if (miss > 1.5 || left < -0.32 && (!chasing || contested) || b.z < 1.03) missedAlley(P);
-      else if (!q.drop) { q.drop = true; b.vx *= 0.16; b.vy *= 0.16; b.vz = Math.min(-0.8, b.vz || 0); }
+      else q.drop = true;  // 预定接球点没有碰撞，球继续按原有速度飞行。
     }
   }
   // 实际弹道和抢断预判用同一个取点；预判不越过这段传球的末端。
+  function passArc(P) {
+    return P.kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration ** 2 / 8);
+  }
   function passPoint(P, ahead = 0) {
     if (P.ext) {
       const E = P.ext, t = E.t + ahead;
@@ -2027,7 +2033,7 @@
     const s = k ? (1 - Math.exp(-k * u)) / (1 - Math.exp(-k)) : u;
     const end = P.kind === 'alley' && !P.oop ? Math.min(A.passProfiles.alley.tz, P.to.h + 0.5) : P.tz;
     return { x: lerp(P.x, P.tx, s), y: lerp(P.y, P.ty, s), s,
-      z: A.passHeight(P.kind, P.z, end, P.kind === 'bounce' ? P.ap : Math.max(P.ap, 0.6 * 9.8 * P.duration * P.duration / 8), u) };
+      z: A.passHeight(P.kind, P.z, end, passArc(P), u) };
   }
   function claimPass(P, d, touch) {
     const { from } = P, local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
@@ -2044,7 +2050,8 @@
     const { from, to, kind } = P, px = b.x, py = b.y, old = { x: px, y: py, z: b.z };
     P.t += dt;
     if (P.oop?.drop) {
-      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= PASS_G * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += (b.vz - 0.5 * PASS_G * dt) * dt; b.vz -= PASS_G * dt;
+      b.spin += dt * 10;
       const hit = A.passStealHit(P, old, dt);
       if (hit) { claimPass(P, hit.p, hit); return; }
       alleyCatchStep(P, P.duration - P.t);
@@ -2111,7 +2118,17 @@
     const point = passPoint(P), s = point.s;
     b.x = point.x; b.y = point.y; b.z = point.z;
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
-    if (P.oop) b.vz = (b.z - old.z) / dt;
+    if (P.oop) {
+      b.vz = (b.z - old.z) / dt;
+      if (u === 1) {
+        // 最后一帧通常只剩半步。取原抛物线末端切速并走完余下时间，避免帧率改变漏接球路。
+        const k = PASS_DRAG.alley, v = k / (Math.expm1(k) * P.duration), extra = P.t - P.duration;
+        b.vx = (P.tx - P.x) * v; b.vy = (P.ty - P.y) * v;
+        b.vz = (P.tz - P.z - 4 * passArc(P)) / P.duration;
+        b.x += b.vx * extra; b.y += b.vy * extra; b.z += (b.vz - 0.5 * PASS_G * extra) * extra;
+        b.vz -= PASS_G * extra;
+      }
+    }
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
     const hit = A.passStealHit(P, old, dt);
     if (hit) { claimPass(P, hit.p, hit); return; }

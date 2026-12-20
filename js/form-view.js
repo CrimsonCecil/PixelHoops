@@ -100,7 +100,7 @@
     start.setUTCDate(start.getUTCDate()-13);
     $('form-period').textContent = md(start.toISOString())+' — '+md(report.end)+'  /  近 14 天 · '+report.games+' 场比赛';
     const comparison = $('form-comparison');
-    comparison.textContent = report.previousEnd ? '对比 '+md(report.previousEnd)+' 期' : '首期 · 对比赛季基准';
+    comparison.textContent = report.previousEnd ? '对比 '+md(report.previousEnd)+' 期' : '首期 · 与初始能力相比';
     const rule = document.createElement('span');
     rule.textContent = (report.previousEnd ? '每项' : '下期起') + '每周 ±1 · 累计 ±6';
     comparison.append(rule);

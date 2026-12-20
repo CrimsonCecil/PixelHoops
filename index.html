@@ -20,7 +20,7 @@
   window.PH = { mobile };
   if (mobile) document.title = 'PIXEL HOOPS 像素斗牛 · 1V1';
 })();
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-duel-king21-v9';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-duel-king21-v10-selection-v3';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -225,7 +225,7 @@ if (window.__API_BASE__ === location.origin) {
         <div id="ma-duel-filters"><div class="ma-filter-line"><div id="ma-pool" class="ma-chips" role="group" aria-label="球员范围"><button type="button" data-pool="LEG">传奇</button><button type="button" data-pool="all">全部</button><button type="button" data-pool="rook">新秀</button></div><select id="ma-team-filter" aria-label="按球队筛选"></select></div><div id="ma-pos" class="ma-chips" role="group" aria-label="位置筛选，可多选"></div></div>
         <div id="ma-team-filters" class="ma-chips" role="group" aria-label="球队分区"><button type="button" data-conf="all">全部球队</button><button type="button" data-conf="east">东部</button><button type="button" data-conf="west">西部</button></div>
         <div id="ma-list" class="ma-list" aria-label="候选名单"></div>
-        <footer class="ma-dfoot"><span id="ma-current" aria-live="polite"></span><button type="button" id="ma-detail" aria-haspopup="dialog" aria-controls="pd-dialog">球员详情 ↗</button><button type="button" id="ma-random">随机对手</button></footer>
+        <footer class="ma-dfoot"><span id="ma-current" aria-live="polite"></span><button type="button" id="ma-compare" aria-haspopup="dialog">球星对比</button><button type="button" id="ma-detail" aria-haspopup="dialog" aria-controls="pd-dialog">球员详情 ↗</button><button type="button" id="ma-random">随机对手</button></footer>
       </section>
       <div class="row hidden" id="row-teams"><label>对阵</label><div class="t5pair"><button class="pick t5b" id="team0" data-testid="pick-home"></button><button class="pick t5b" id="team1" data-testid="pick-away"></button></div></div>
       <div class="row hidden" id="row-side"><label>我控制</label><div class="seg" data-opt="side"><button data-v="0" class="on" data-testid="side-home">主队</button><button data-v="1" data-testid="side-away">客队</button><button data-v="-1" data-testid="side-watch">观战</button></div></div>
@@ -304,7 +304,7 @@ if (window.__API_BASE__ === location.origin) {
     </div>
   </div>
 
-  <div id="skipvote" class="hidden" data-testid="skip-vote">跳过 <i></i> <b id="skipvote-n">0/2</b></div>
+  <div id="skipvote" class="hidden" data-testid="skip-vote"><span id="skipvote-label">跳过</span> <i></i> <b id="skipvote-n">0/2</b></div>
   <div id="lbox" data-testid="intro-bars"><i class="lb-top"></i><i class="lb-bot"></i><b id="intro-skip" data-testid="intro-skip">空格 / 点击 下一句 · Esc 跳过 ▶▶</b></div>
   <div id="talk" class="hidden" data-testid="talk"><canvas id="talk-fl" class="tk-face" width="256" height="256"></canvas><canvas id="talk-fr" class="tk-face" width="256" height="256"></canvas><div class="tk-panel"><div class="tk-name" id="talk-name"></div><div class="tk-text" id="talk-text" data-testid="talk-text"></div><span class="tk-more">▼</span></div></div>
   <div id="cutin" class="hidden" data-testid="cutin"><div class="ci-lines"></div><div class="ci-eyes"><canvas id="ci-eyes" width="160" height="48"></canvas></div><div class="ci-flash"></div><div class="ci-band"><canvas id="ci-face" width="128" height="128"></canvas><div class="ci-txt"><span class="ci-name"></span><b class="ci-skill"></b><i class="ci-en"></i></div></div></div>
@@ -314,7 +314,7 @@ if (window.__API_BASE__ === location.origin) {
     <div class="panel wide">
       <h2>操作说明</h2>
       <div class="seg tabs" id="help-tabs">
-        <button data-h="touch">触屏</button><button data-h="k1" class="on" data-testid="help-k1">键盘 玩家 1</button><button data-h="k2" data-testid="help-k2">键盘 玩家 2</button><button data-h="pad" data-testid="help-pad">Xbox 手柄</button><button data-h="moves" data-testid="help-moves">动作怎么出</button><button data-h="stars" data-testid="help-stars">球星与技能</button><button data-h="t5" data-testid="help-t5">3V3 / 5V5 球队</button><button data-h="t5a" data-testid="help-t5a">5V5 能力</button>
+        <button data-h="touch">触屏</button>        <button data-h="k1" class="on" data-testid="help-k1">键盘 玩家 1</button><button data-h="k2" data-testid="help-k2">键盘 玩家 2</button><button data-h="pad" data-testid="help-pad">Xbox 手柄</button><button data-h="moves" data-testid="help-moves">动作怎么出</button><button data-h="stars" data-testid="help-stars">球星与技能</button><button data-h="t3" data-testid="help-t3">3V3 球队</button><button data-h="t5" data-testid="help-t5">5V5 球队</button><button data-h="t5a" data-testid="help-t5a">5V5 能力</button>
       </div>
       <div id="help-body"></div>
       <div class="actions"><button class="primary" id="btn-help-close" data-testid="btn-help-close">知道了</button></div>
@@ -454,7 +454,7 @@ if (window.__API_BASE__ === location.origin) {
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms', 'voice',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'duel', 'courtside', 'matchselect',
- 'career-data', 'playercareer', 'playerdetail', 'form', 'form-view', 'arcade', 'mobile-camera', 'main'].forEach(function (name) {
+ 'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'mobile-camera', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio'].includes(name) ? '-t3-pass-takeaway' : '') +

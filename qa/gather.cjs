@@ -87,6 +87,21 @@ for (const [what, act, call] of [['再运球', 'jabgo', '二次运球'], ['拖�
   assert.equal(G.stats[0].tov, 1);
 }
 
+// 按键短暂残留和连续点按只允许转向，不能恢复运球；持续按住仍吹走步。
+{
+  const { G, p, key, step, tap, settle } = fixture();
+  key('KeyW'); step(40); key('KeyW', false); step(20);
+  tap('KeyJ'); settle(); assert(p.dribDead);
+  const x = p.x;
+  for (let i = 0; i < 3; i++) {
+    key('KeyD'); step(40); key('KeyD', false); step(2);
+    assert.equal(G.phase, 'live'); assert.equal(p.gaT, 0);
+    assert(p.dribDead && p.gather && Math.abs(p.x - x) < 0.001);
+  }
+  key('KeyD'); step(60);
+  assert.equal(G.banner.text, '走步'); assert.equal(G.stats[0].tov, 1);
+}
+
 // 设置关闭：不吹走步 / 二次运球，运过球后合球仍可再运球
 {
   const { G, p, key, step, tap, settle } = fixture({ travel: false });

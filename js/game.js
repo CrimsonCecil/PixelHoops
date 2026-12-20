@@ -328,7 +328,8 @@
     ['gaQMin', 'drib', '试探步 熟练度下限', 0.55, 0, 1, 0.01, '能力：控球与加速平均值'],
     ['gaQMax', 'drib', '试探步 熟练度上限', 0.92, 0, 1, 0.01, '能力：达到此值获得完整熟练度'],
     ['gaCost', 'drib', '试探步 体力系数', 0.4, 0, 2, 0.01, '倍率：基础运球消耗；爆发突破按 1 倍'],
-    ['gaTravelT', 'rules', '走步 判罚宽限', 0.22, 0, 1, 0.01, '秒：合球后已运过球时推摇杆超过此时长判走步'],
+    ['gaTravelT', 'rules', '走步 判罚宽限', 0.42, 0, 1, 0.01, '秒：停球后持续推方向超过此时长判走步'],
+    ['gaTravelPush', 'rules', '走步 方向阈值', 0.5, 0.1, 0.95, 0.05, '停球后轻推方向只转身，达到此幅度才累计走步时间'],
     ['aiJab', 'ai', '电脑 合球试探步频率', 1.2, 0, 6, 0.05, '次/秒：接球合球的短暂停顿内'],
     ['aiGaHold', 'ai', '电脑 合球停顿', 0.35, 0, 1.5, 0.01, '秒：接球后先合球观察再决定运球 / 试探 / 出手'],
     ['uuMiss', 'shot', '上下步 低能力失误惩罚', 0.1, 0, 1, 0.01, '比例：出手命中率最多下降此比例'],
@@ -2235,9 +2236,46 @@
     players.forEach((p, i) => wearKit(p, i === 0 ? home : awayKit));
   }
   // 3V3：每人穿自己球队的彩色主场球衣和号码；kit3 = 'homeAway' 客队改穿白色客场，'team' 每队统一用首位球员的球队
+  // 六人里，同一边同款球衣保持一致。只在开球时选配，优先消除敌我撞色，再区分同侧不同球队。
+  function ownKits(players) {
+    const groups = [];
+    for (const p of players) {
+      const base = kitFor(p.arch, false, TEAMS[p.tm]);
+      let g = groups.find(g => g.side === p.tm && g.base === base);
+      if (!g) {
+        const alt = altKit(base);
+        g = { side: p.tm, base, members: [], choices: [base] };
+        if (kitDistance(base.jersey, alt.jersey) >= 90) g.choices.push(alt);
+        g.choices.push(whiteKit(base));
+        groups.push(g);
+      }
+      g.members.push(p);
+    }
+    // 最多 3^6 种组合。相同代价时沿用名单顺序，联机两端和试赛的选择一致。
+    const pick = [];
+    let best, low = Infinity;
+    function choose(i, cost) {
+      if (cost >= low) return;
+      if (i === groups.length) { best = pick.slice(); low = cost; return; }
+      const g = groups[i];
+      for (const kit of g.choices) {
+        let score = cost + (kit === g.base ? 0 : kit.white ? 3 : 2);
+        for (let j = 0; j < i; j++) {
+          const distance = kitDistance(pick[j].jersey, kit.jersey);
+          if (g.side !== groups[j].side) score += Math.max(0, 100 - distance) * 10;
+          else if (distance < 45) score += 45 - distance;
+        }
+        pick[i] = kit;
+        choose(i + 1, score);
+      }
+    }
+    choose(0, 0);
+    groups.forEach((g, i) => g.members.forEach(p => wearKit(p, best[i])));
+  }
   let KIT3 = 'own';
   function applyTeamKits(players, mode) {
     mode = mode || KIT3;
+    if (mode === 'own') return ownKits(players);
     if (mode === 'team') {
       const k0 = kitFor(players[0].arch, false, TEAMS[0]), k1 = kitFor(players[players.length >> 1].arch, false, TEAMS[1]);
       const k1b = clashKit(k1, k0);
@@ -2265,6 +2303,8 @@
   const FACE = { tmac: 'long', nash: 'long', rip: 'long', curry: 'oval', kyrie: 'long', kobe: 'long', luka: 'round', lebron: 'square', giannis: 'long', shaq: 'wide', ginobili: 'long', iverson: 'long', carter: 'oval', maxey: 'round', sengun: 'wide', white: 'oval', bridges: 'long', herb: 'long', kessler: 'round',
     gafford: 'long', joe: 'oval', dosunmu: 'oval', dybantsa: 'long', peterson: 'oval', boozer: 'square', flemings: 'oval', mara: 'long', peat: 'wide', karaban: 'square', delarrea: 'oval' };
   const SIGNATURE_LOOK = {
+    castle: { style: 'braids', face: 'square', tiedLocks: true },
+    amen: { face: 'long' },
     rodman: { style: 'buzz', hair: '#28dfc1', dyed: true, tattoos: true, face: 'long', build: -0.3, shoulder: 0.96, legs: 1.04 },
     bwallace: { style: 'afro', face: 'square', brow: 'heavy', build: 0.2, muscle: 0.5, shoulder: 1.16, legs: 0.94, headScale: 1.06 },
     rallen: { style: 'bald', face: 'oval', beard: '', brow: 'soft', build: -0.2, shoulder: 0.96 },
@@ -2321,10 +2361,10 @@
   Object.assign(SIGNATURE_LOOK, { tmac: { style: 'buzz', face: 'long', skin: '#a46a45', eyes: 'hooded', beard: 'goatee', beardFit: 'light', shoulder: 1.02, waistScale: 0.96, wristband: '#f4f0e0' }, nash: { style: 'long', face: 'long', shoulder: 0.94 }, rip: { style: 'buzz', face: 'long', shoulder: 0.95, mask: true } });
   const BUILD_RANGES = { lean: [-0.42, -0.12], balanced: [-0.1, 0.325], muscular: [0.335, 1.075], heavy: [0.9, 2.05] };
   function lookOf(a) {
-    const sig = SIGNATURE_LOOK[a.key] || {};
+    const sig = { ...SIGNATURE_LOOK[a.key], ...PH.rosterLooks?.[a.key] };
     const m = PH.measurements && PH.measurements[a.key];
     const buildTag = PH.buildTags?.[a.key] || 'balanced';
-    const look = { inkKey:a.key, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
+    const look = { inkKey:a.key, tiedLocks: sig.tiedLocks, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
       bw: a.bw || 1, wing: a.wing || 1, face: sig.face || FACE[a.key] || 'square', brow: sig.brow, eyes: sig.eyes, smile: sig.smile, mouthguard: sig.mouthguard, mask: sig.mask, sleeve: sig.sleeve, wristband: sig.wristband ? pair(sig.wristband) : null, dyed: sig.dyed, tattoos: sig.tattoos, buildTag };
     if (m) {
       const [inches, pounds, span, hand] = m, height = inches * 0.0254;
@@ -4796,6 +4836,7 @@
     publishShot(info);
   }
   function releaseJumpShot(pl, e) {
+    if (!pl.action.jumped) lockShotSpot(pl, pl.action);
     releaseShot(pl, e, 'shot');
     spendStamina(pl, K.stShotCost * ST.cost);
   }
@@ -5623,7 +5664,7 @@
   }
   function postFadeBad(pl) {
     if (distHoop(pl) < 4.3 || (CFG.shotClock > 0 && G.shotClock < 4)) return false;
-    // 分值按起跳时的撤步落点算（strideShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
+    // 分值按起跳时的撤步落点算（lockShotSpot；撤完到起跳还会再滑约 0.2 米），超远折损按起跳后再飘出去的出手点算
     const h = hoopDir(pl), b = postStrideDist(pl, 'Back') + 0.2, x = pl.x - h.x * b, y = pl.y - h.y * b;
     return distHoop(pl) + b + K.poStrideBackT * SV.postfade.back > deepStart(pl) + K.aiDeepTol || (isThree(x, y) && pl.r.three < 0.58);
   }
@@ -6694,8 +6735,20 @@
     const tier = btier(pl, 'dream'), limit = tier >= 3 ? K.poFakeLimitGold : tier === 2 ? K.poFakeLimitSilver : tier === 1 ? K.poFakeLimitBronze : K.poFakeLimitNone;
     return limit === 0 || (pl.postFakeCount || 0) < limit;
   }
-  function strideShotSpot(pl, a) {
-    a.pts = !a.V.hook && isThree(pl.x, pl.y) ? 3 : 2; a.d0 = distHoop(pl); hzSet(pl, a);
+  // 起手只预估分值。急停滑步、后撤或背打跨步都可能跨线，离地后不再看空中位置。
+  function lockShotSpot(pl, a) {
+    const three = !a.V.hook && !a.postSignature && isThree(pl.x, pl.y);
+    const pts = three ? 3 : 2;
+    if (!a.stride && a.pts === pts) return;
+    a.pts = pts; a.d0 = distHoop(pl); hzSet(pl, a);
+    if (!three) a.setThree3 = false;
+    // 冲进线内不能兑现起手时预判的三分专属技能。
+    if (a.skill && !a.softSkill && a.skill !== 'rallen' &&
+        ((!three && (a.skill === 'curry' || a.skill === 'luka')) ||
+         (pl.arch.skill?.type === 'shot' && !gZone(pl, pl.arch.skill, three, a.d0)))) {
+      if (G.ball.lastSk?.id === pl.id && G.ball.lastSk.sk === a.skill) G.ball.lastSk = null;
+      a.skill = null; a.meter.label = a.V.name; a.meter.color = '#fff';
+    }
     a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, OP(pl), 'in') * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
   }
   function pumpFake(pl, T, jumped) {
@@ -7874,7 +7927,7 @@
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
         if (!a.jumped && a.t >= (a.jT || K.shotJump)) {
-          if (a.stride) strideShotSpot(pl, a);
+          lockShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
           pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp); pl.z = 0.01; sfx('jump');
           if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
@@ -8158,6 +8211,16 @@
           else ch *= read.pf;
           if (df.post) ch *= K.stlPost;
           if (df.post && !finishing) ch += K.stlTimed * read.away * read.pf;
+          if (G.mode === 't3' && !finishing) {
+            // stlR 是对持球人的发起距离。普通伸手还要看球在身体哪一侧、实际离球多远。
+            const reach = pl.h * (pl.col.body?.arm || 1);
+            const gap = Math.hypot(G.ball.x - pl.x, G.ball.y - pl.y);
+            ch *= 1 - sm(clamp((gap / reach - .40) / .39, 0, 1));
+            // 接球后双手尚未松开时更难捅掉，开始运球或做动作即解除。
+            if (df.catchHold && df.gather && !df.catchDribbled && !da && df.passCatchT != null) {
+              ch *= .45 + .55 * clamp((G.time - df.passCatchT) / .55, 0, 1);
+            }
+          }
           ch *= stealChinMul(df);
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
@@ -8689,7 +8752,7 @@
     pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
     // 移动
     let ms = (4.2 + 1.7 * pl.r.spd) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
-    const moving = Math.hypot(inp.mx, inp.my) > 0.1;
+    const moveAmount = Math.hypot(inp.mx, inp.my), moving = moveAmount > 0.1;
     const sprint = inp.sprint && pl.stam > 3 && moving && !a && !pl.post;
     if (pl.arch.key === 'rip') {
       if (pl.sk.runStart != null && pl.lastMoveT >= pl.sk.runStart) { pl.sk.runStart = null; pl.sk.sprintAt = null; }
@@ -8721,9 +8784,14 @@
     if (!pl.hasBall) { if (pl.gather) gatherOff(pl); }
     else if (pl.passCatchT != null && pl.gaCatch !== pl.passCatchT) { pl.gaCatch = pl.passCatchT; pl.gaUsed = false; pl.dribDead = false; if (!a) gatherOn(pl, false); }   // 传球接住（5V5 接球不走 pickup）
     else if (pl.gather && !a && !pl.alleyGather && G.ball.scoop?.id !== pl.id && G.phase === 'live') {
-      if (!moving) pl.gaT = 0;
+      if (!moving) { pl.gaT = 0; if (pl.dribDead) ctl = 0; }
       else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
-      else { ctl = 0; pl.face = Math.atan2(inp.my, inp.mx); if ((pl.gaT += dt) > K.gaTravelT && violation(pl, '走步')) return; }
+      else {
+        // 已停球时始终锁住脚步，轻推只转身。松开或回到阈值内就重新计时。
+        ctl = 0; pl.face = Math.atan2(inp.my, inp.mx);
+        pl.gaT = moveAmount >= K.gaTravelPush ? pl.gaT + dt : 0;
+        if (pl.gaT > K.gaTravelT && violation(pl, '走步')) return;
+      }
     }
     if (!a && rs?.wait && rs.approach && !rs.frontRun) { pl.vx = pl.vy = 0; } // 只给静态试探刹脚；跑动前拨仍保留正常跑步直到辨清快拨／长推。
     else if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
@@ -11308,8 +11376,9 @@
     const ex = x - vx * t, ey = y - vy * t;
     if (align && K.t3AlleyAlign > 0 && Math.hypot(ex, ey) > 0.30) {
       // 让惯性在接球的一小段里收住。修正的是起跳速度，落点还是由空中移动和碰撞算出。
-      const settle = t + 0.10, ax = x / settle - vx, ay = y / settle - vy;
-      const travel = (1 - Math.exp(-AIR_DRAG * (2 * q.vz / GP + 0.05))) / AIR_DRAG;
+      const settle = t + 0.05, ax = x / settle - vx, ay = y / settle - vy;
+      // 来球越过接球点后仍在前进，按接球窗口约束收步，避免在空中折返。
+      const travel = Math.max(0.42, t + 0.17);
       const a = Math.min(1, K.t3AlleyAlign / (travel * (Math.hypot(ax, ay) || 1)));
       if (ax * ex + ay * ey > 0 && vx * (vx + ax * a) + vy * (vy + ay * a) >= 0) {
         p.vx += ax * a; p.vy += ay * a;
@@ -12863,7 +12932,8 @@
     gaQMin: ['试探步 熟练度起点', '越大需要越高的控球加速才开始提升试探步；能力'],
     gaQMax: ['试探步 熟练度满值', '越大需要越高的控球加速才拿满试探步效果；能力'],
     gaCost: ['试探步 耗体倍数', '越大每次试探步耗体越多；倍率，基础运球消耗'],
-    gaTravelT: ['走步 判罚宽限', '越大合球后再走动越久才吹走步；秒'],
+    gaTravelT: ['走步 判罚宽限', '越大停球后持续推方向越久才吹走步；秒'],
+    gaTravelPush: ['走步 方向阈值', '越大停球后越要用力推方向才开始计时；摇杆幅度比例'],
     aiJab: ['电脑 试探步频率', '越大电脑接球合球时越常做试探步；次/秒'],
     aiGaHold: ['电脑 合球停顿', '越大电脑接球后合球观察越久；秒'],
     uuMiss: ['上下步 低熟练命中折损', '越大低熟练者上下步后投篮越不准；折损比例'],
@@ -13059,7 +13129,7 @@
     // home: 'cam' = 只在镜头设置的精彩回放页改，调参台不列（值仍在同一份调参配置里保存 / 同步）
     const RP_LBL = {};
     for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
-    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
+    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'gaTravelPush' || d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';

@@ -242,10 +242,10 @@ function runIntro(Gm, G) {
     G.intro.lines[G.intro.li].done = true;
   };
 
-  // 1) Quick tap of KeyK (Xbox A) (pass) ends dialogue: latch must not leak into check-ball T.passQueue
+  // 1) Quick tap of KeyO (Xbox A) (pass) ends dialogue: latch must not leak into check-ball T.passQueue
   start3v3IntroToLastLine();
-  emit('keydown', { code: 'KeyK', repeat: false });
-  emit('keyup', { code: 'KeyK' });
+  emit('keydown', { code: 'KeyO', repeat: false });
+  emit('keyup', { code: 'KeyO' });
   assert.ok(I.sysAny());
   Gm.introPress();
   I.clearSys();
@@ -253,26 +253,26 @@ function runIntro(Gm, G) {
   assert.equal(G.phase, 'check');
   for (let i = 0; i < 65; i++) tick3();
   assert.equal(G.phase, 'live');
-  assert.equal(T3.T.pass, null, 'tapped KeyK (Xbox A) during intro must not fire a pass at tip-off');
+  assert.equal(T3.T.pass, null, 'tapped KeyO (Xbox A) during intro must not fire a pass at tip-off');
   assert.equal(T3.T.passQueue, null);
   assert.equal(T3.holder()?.id, 0, 'ball handler keeps the ball at tip-off');
 
-  // 2) Held KeyK (Xbox A) across introEnd() must stay masked until released, then a fresh press passes
+  // 2) Held KeyO (Xbox A) across introEnd() must stay masked until released, then a fresh press passes
   start3v3IntroToLastLine();
-  emit('keydown', { code: 'KeyK', repeat: false });
+  emit('keydown', { code: 'KeyO', repeat: false });
   Gm.introPress();
   I.clearSys();
   for (let i = 0; i < 10; i++) tick3();
-  assert.equal(T3.T.passQueue, null, 'held KeyK (Xbox A) from intro must not queue a pass during check');
-  emit('keyup', { code: 'KeyK' });
+  assert.equal(T3.T.passQueue, null, 'held KeyO (Xbox A) from intro must not queue a pass during check');
+  emit('keyup', { code: 'KeyO' });
   while (G.phase !== 'live') tick3();
   tick3();
-  assert.equal(T3.T.pass, null, 'ball handler still holds the ball after releasing KeyK (Xbox A)');
-  emit('keydown', { code: 'KeyK', repeat: false });
+  assert.equal(T3.T.pass, null, 'ball handler still holds the ball after releasing KeyO (Xbox A)');
+  emit('keydown', { code: 'KeyO', repeat: false });
   tick3();
-  emit('keyup', { code: 'KeyK' });
+  emit('keyup', { code: 'KeyO' });
   tick3();
-  assert.ok(T3.T.pass, 'a fresh KeyK (Xbox A) press after tip-off passes normally');
+  assert.ok(T3.T.pass, 'a fresh KeyO (Xbox A) press after tip-off passes normally');
 
   // 3) Gamepad Xbox A (button 0) pressed & held to end dialogue must not pass at tip-off
   const mkPad = (aPressed) => ({

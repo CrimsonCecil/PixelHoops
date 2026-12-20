@@ -14,7 +14,8 @@
     ['#293b60', '#b78567', '#ffe397', '#6b626e', '#434357', '#2d3345', '#72675e', '#555562', '#b5a078']
   ];
   let root, actions, index = 0, pack = -1, choice = null, confirmReset = false, archive = false, starting = false;
-  let revealTimer = 0;
+  let revealTimer = 0, signedTimer = 0;
+  const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const data = () => PH.circuit;
   const rid = (k) => PH.game.ARCH[k];
   const result = (s, i) => s.records.find((r) => r.stage === i && r.win);
@@ -31,7 +32,7 @@
     return '<svg aria-hidden="true" viewBox="0 0 16 16" class="cc-icon" shape-rendering="crispEdges"><path fill="currentColor" fill-rule="evenodd" d="' + paths[name] + '"/></svg>';
   };
 
-  // 热身镜头出现前的原画封面：街景、院线和泛光灯逐站变化。
+  // 试赛镜头出现前的原画封面：街景、院线和泛光灯逐站变化。
   function postcard(cv, n, court) {
     if (!cv) return;
     const c = cv.getContext('2d'), p = palettes[n], W = cv.width = 320, H = cv.height = 108;
@@ -118,9 +119,9 @@
   function players(keys, away, control = null) {
     return keys.map((k, i) => { const a = rid(k);
       const selected = i === control, tag = control === null ? 'span' : 'button';
-      const attrs = control === null ? '' : ' type="button" data-cc-player="' + i + '" aria-pressed="' + selected + '" aria-label="' + esc(a.name) + ' · 设为主控"';
+      const attrs = control === null ? '' : ' type="button" data-cc-player="' + i + '" aria-pressed="' + selected + '" aria-label="' + esc(a.full) + ' · 设为主控"';
       return '<' + tag + attrs + ' class="cc-player"><canvas data-face="' + esc(k) + '" data-side="' + (away ? 1 : 0) + '" width="32" height="32" aria-hidden="true"></canvas><span><b>' +
-        esc(a.name) + '</b><small>' + (selected ? '<em>主控</em> · ' : '') + esc(a.pos) + '</small></span></' + tag + '>';
+        esc(a.full) + '</b><small>' + (selected ? '<em>主控</em> · ' : '') + esc(a.pos) + '</small></span></' + tag + '>';
     }).join('');
   }
   function route(s) {
@@ -129,10 +130,10 @@
       return '<button type="button" class="cc-stop" data-stop="' + i + '" data-state="' + state + '" data-picked="' + (!archive && index === i) + '" data-testid="circuit-stop-' + (i + 1) + '" aria-label="第' + (i + 1) + '站 ' + esc(stage.name) + '，' + label + '" aria-pressed="' + (!archive && index === i) + '"' + (state === 'now' ? ' aria-current="step"' : '') + ' style="--stop:' + colors[i] + '"><span class="cc-node">' + (state === 'clear' ? icon('check') : i === 4 ? icon('crown') : num(i)) + '</span><span class="cc-stop-name">' + esc(stage.name) + '</span><small>' + label + '</small></button>';
     }).join('') + '</nav>';
   }
-  // 未签满时空位由试阵球员补齐；签下的队员与实际对手都会进入六人热身。
+  // 未签满时空位由试阵球员补齐；签下的队员与实际对手都会进入六人试赛。
   function warmup(s, n) {
     const C = data(), st = C.stages[n], { home, away } = C.warmup(s, n);
-    return '<div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><canvas class="cs-live" data-cs-live data-cs-format="3v3" aria-hidden="true" data-cs-court="' + esc(st.court) + '" data-cs-home="' + esc(home.join(',')) + '" data-cs-away="' + esc(away.join(',')) + '"></canvas><div class="cc-print"><i aria-hidden="true"></i>3V3 ' + (C.complete(s) ? '场内热身' : '热身 · 试阵') + '</div><span class="cc-camera" aria-hidden="true">COURT ' + num(n) + ' / 05</span></div>';
+    return '<div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><canvas class="cs-live" data-cs-live data-cs-format="3v3" data-cs-diff="' + st.diff + '" aria-hidden="true" data-cs-court="' + esc(st.court) + '" data-cs-home="' + esc(home.join(',')) + '" data-cs-away="' + esc(away.join(',')) + '"></canvas><div class="cc-print"><i aria-hidden="true"></i>3V3 ' + (C.complete(s) ? '试赛' : '试阵') + ' <span data-trial-score></span></div><span class="cc-camera" aria-hidden="true">COURT ' + num(n) + ' / 05</span></div>';
   }
   // 半场战术简图：圈是队友、叉是对手，实线为跑位、虚线为传球。
   function chalkboard(n) {
@@ -202,11 +203,11 @@
       return '<span class="' + (v == null ? '' : PH.vcl(v)) + '"><small>' + label + '</small><strong>' + (v ?? '—') + '</strong></span>';
     }).join('');
     const lock = reveal ? ' disabled' : '';
-    return '<div class="cc-draft-cell"><div class="cc-draft-card"><button type="button" class="cc-card-select" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
+    return '<div class="cc-draft-cell ' + PH.vcl(a.ovr) + '"><div class="cc-draft-card"><button type="button" class="cc-card-select" data-draft-card="' + esc(k) + '" data-testid="circuit-card-' + (i + 1) + '" aria-pressed="' + selected + '"' +
       lock + (i === 0 && !choice && !reveal ? ' data-cc-main' : '') + '><span class="cc-card-top"><span class="' + PH.vcl(a.ovr) + '"><b>' + a.ovr + '</b> OVR</span><small>' + esc(a.pos) + '</small></span>' +
-      '<span class="cc-card-art"><canvas data-draft-face="' + esc(k) + '" width="180" height="208" aria-hidden="true"></canvas></span>' +
-      '<span class="cc-card-info"><b title="' + esc(a.full) + '">' + esc(a.name) + '</b><span class="cc-card-stats">' + stats + '</span></span></button>' +
-      '<button type="button" class="cc-card-detail" data-draft-detail="' + esc(k) + '" aria-label="查看' + esc(a.name) + '详情" aria-haspopup="dialog"' + lock + '>详情 <span aria-hidden="true">↗</span></button></div>' +
+      '<span class="cc-card-art"><i aria-hidden="true">' + esc(a.num ?? '') + '</i><canvas data-draft-face="' + esc(k) + '" width="180" height="208" aria-hidden="true"></canvas></span>' +
+      '<span class="cc-card-info"><b title="' + esc(a.full) + '">' + esc(a.full) + '</b><span class="cc-card-stats">' + stats + '</span></span></button>' +
+      '<button type="button" class="cc-card-detail" data-draft-detail="' + esc(k) + '" aria-label="查看' + esc(a.full) + '详情" aria-haspopup="dialog"' + lock + '>详情 <span aria-hidden="true">↗</span></button></div>' +
       (reveal ? '<div class="cc-card-back" aria-hidden="true"><span>STREET DRAFT</span>' + icon('ball') + '<b>' + num(i) + '</b></div>' : '') + '</div>';
   }
   function draftWallet(s) {
@@ -227,21 +228,28 @@
   function pickDialog(s, reveal) {
     if (pack < 0 || !s.packs[pack] || s.picks[pack]) return '';
     const role = data().roles[pack], next = s.picks.findIndex((k, i) => i > pack && !k);
-    return '<dialog id="cc-draft-dialog" class="cc-draft-dialog"' + (reveal ? ' data-draft-reveal' : '') + ' aria-labelledby="cc-pick-title" aria-describedby="cc-pick-help">' +
-      '<div class="cc-pack-head"><div><small>第 ' + (pack + 1) + ' 席 / 共 ' + data().roles.length + ' 席</small><h2 id="cc-pick-title">' + role.name + ' · 三选一</h2></div>' +
-      '<button type="button" data-draft-close' + (reveal ? ' data-draft-skip data-cc-main>跳过动画' : '>稍后继续') +
-      '</button></div><div class="cc-pack-meta"><p id="cc-pick-help">' + role.note + ' · 从本包签下一人</p>' + draftWallet(s) + '</div>' +
-      '<div class="cc-pack-stage"' + (reveal ? ' style="--cc-pack-ink:' + PACK_INK[pack] + '"' : '') + '><div class="cc-card-row"' + (reveal ? ' inert' : '') + '>' +
-      s.packs[pack].map((k, i) => draftCard(k, i, role, reveal)).join('') + '</div>' + (reveal ? packReveal(role) : '') + '</div>' +
-      '<div class="cc-pack-foot"><span>' + (next < 0 ? '签下后进入赛程。' : '下一席：' + data().roles[next].name + (s.packs[next] ? '' : ' · 开包用 1 枚代币')) + '</span>' +
-      '<button type="button" class="primary" data-draft-sign data-testid="circuit-sign" disabled>先选一张卡</button></div></dialog>';
+    const seats = data().roles.map((r, i) =>
+      `<li${i === pack ? ' aria-current="step"' : ''}>${s.picks[i] ? icon('check') : num(i)} ${s.picks[i] ? esc(rid(s.picks[i]).name) : r.name}</li>`).join('');
+    return `<dialog id="cc-draft-dialog" class="cc-draft-dialog" style="--cc-pack-ink:${PACK_INK[pack]}" ${reveal ? 'data-draft-reveal' : ''} aria-labelledby="cc-pick-title" aria-describedby="cc-pick-help">
+      <div class="cc-pack-head"><div><small>街区之王　/　第 ${pack + 1} 席，共 3 席</small><h2 id="cc-pick-title">${role.name} · 三选一</h2></div>
+        <ol class="cc-pack-seats" aria-label="已选阵容">${seats}</ol>
+        ${draftWallet(s)}
+        <button type="button" data-draft-close ${reveal ? 'data-draft-skip data-cc-main>跳过动画' : '>稍后继续'}</button>
+      </div>
+      <div class="cc-pack-stage"><div class="cc-card-row" ${reveal ? 'inert' : ''}>
+        ${s.packs[pack].map((k,i) => draftCard(k,i,role,reveal)).join('')}</div>${reveal ? packReveal(role) : ''}</div>
+      <div class="cc-pack-foot"><div id="cc-pick-help"><strong>${role.note}</strong>
+        <span>${next < 0 ? '签下后进入首站' : '下一席 · ' + data().roles[next].name + (s.packs[next] ? '' : '　消耗 1 枚代币')}</span></div>
+        <button type="button" data-draft-compare aria-haspopup="dialog" ${reveal ? 'disabled' : ''}>球星对比</button>
+        <button type="button" class="primary" data-draft-sign data-testid="circuit-sign" disabled>先选一张卡</button>
+      </div></dialog>`;
   }
   function draft(s, reveal) {
     const C = data(), current = C.level(s), level = C.strength, first = C.nextSeat(s), st = C.scout(s, 0);
     const roles = C.roles.map((r, i) => {
       const k = s.picks[i], a = k && rid(k);
       return '<li class="cc-draft-slot" data-state="' + (k ? 'signed' : i === first ? 'next' : 'waiting') + '"' + (i === first ? ' aria-current="step"' : '') +
-        '><span class="cc-slot-index">' + num(i) + '</span><span class="cc-slot-info"><small>' + r.name + '</small><b>' + (k ? esc(a.name) : s.packs[i] ? '已开包' : '待选') + '</b></span>' +
+        '><span class="cc-slot-index">' + num(i) + '</span><span class="cc-slot-info"><small>' + r.name + '</small><b>' + (k ? esc(a.full) : s.packs[i] ? '已开包' : '待选') + '</b></span>' +
         (k ? '<canvas data-face="' + esc(k) + '" data-side="0" width="32" height="32" aria-hidden="true"></canvas><span class="cc-slot-status">' + icon('check') + '<b>' + a.ovr + '</b></span>' :
           '') + '</li>';
     }).join('');
@@ -254,7 +262,7 @@
       '<small id="cc-ovr-help">' + (s.level == null ? '影响卡池和五站对手。翻开第一包后锁定。' : '已锁定 · ' + (s.persistent ? '卡包与进度保存在本机。' : '卡包与进度仅在此页面保留。')) + '</small></div>' +
       '<button type="button" class="cc-draft-open primary" data-draft-open data-cc-main data-testid="circuit-draft-open">' +
       (s.level == null ? '开始选秀' : '继续选秀 · ' + C.roles[first].name) + '<span aria-hidden="true">→</span></button></section>' +
-      '<section class="cc-map-col cc-draft-preview" aria-label="首站热身预览">' + warmup(s, 0) + '<div class="cc-field-caption"><div class="cc-court-text"><small>首站 / ' + esc(st.team) +
+      '<section class="cc-map-col cc-draft-preview" aria-label="首站试赛预览">' + warmup(s, 0) + '<div class="cc-field-caption"><div class="cc-court-text"><small>首站 / ' + esc(st.team) +
       ' · ' + average(st.rivals) + ' OVR</small><h2>' + esc(st.name) + '</h2></div>' + matchRules() + '</div><div class="cc-rivals">' + players(st.rivals, true) + '</div></section></div>' + pickDialog(s, reveal);
   }
   function trophy(s) {
@@ -275,6 +283,7 @@
     clearTimeout(revealTimer);
     const skip = dialog.querySelector('[data-draft-skip]'), pad = skip.classList.contains('pf'), row = dialog.querySelector('.cc-card-row');
     skip.classList.remove('pf'); skip.removeAttribute('data-draft-skip'); skip.removeAttribute('data-cc-main'); skip.textContent = '稍后继续';
+    dialog.querySelector('[data-draft-compare]').disabled = false;
     dialog.removeAttribute('data-draft-reveal'); row.inert = false;
     dialog.querySelectorAll('.cc-pack-scene,.cc-card-back').forEach(el => el.remove());
     row.querySelectorAll('button').forEach(b => { b.disabled = false; });
@@ -288,6 +297,7 @@
     const s = data().get(), drafting = !data().complete(s), n = drafting ? 0 : archive ? 4 : index;
     const totalsOpen = !!root.querySelector('.cc-totals[open]');
     clearTimeout(revealTimer);
+    clearTimeout(signedTimer);
     root.querySelector('dialog[open]')?.close();
     root.style.setProperty('--cc-accent', colors[n]);
     root.dataset.phase = drafting ? 'draft' : 'tour';
@@ -305,7 +315,7 @@
       dialog.showModal();
       focus = reveal ? '[data-draft-skip]' : '[data-draft-card]';
       // 最后一张翻正后解锁；系统关闭 CSS 动画或后台漏事件时也能退出。
-      if (reveal) revealTimer = setTimeout(() => finishReveal(dialog), 1850);
+      if (reveal) revealTimer = setTimeout(() => finishReveal(dialog), 2500);
       PH.input.clearSys();
     }
     const b = focus && (dialog || root).querySelector(focus);
@@ -318,8 +328,39 @@
     const C = data(), s = C.get(), i = C.nextSeat(s);
     pack = i >= 0 && C.openPack(i) ? i : -1;
     choice = null;
-    const reveal = pack >= 0 && !s.packs[pack] && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reveal = pack >= 0 && !s.packs[pack] && !reduced();
     render('[data-cc-main]', fromPad, reveal);
+  }
+  // 先保存签约，再播入队动画。直到动画结束或手动跳过才打开下一包。
+  function announcePick(dialog, pad) {
+    const a = rid(choice), s = data().get(), next = data().nextSeat(s);
+    dialog.setAttribute('data-signed', '');
+    for (const b of dialog.querySelectorAll('button')) b.disabled = true;
+    for (const el of dialog.children) el.inert = true;
+    const sparks = Array.from({ length: 32 }, (_,i) =>
+      `<i style="--angle:${i * 11.25}deg;--reach:${25 + (i * 7 % 25)}vmin;--delay:${i % 5 * 30}ms"></i>`).join('');
+    dialog.insertAdjacentHTML('beforeend', `<section class="cc-signed ${PH.vcl(a.ovr)}">
+      <div class="cc-burst" aria-hidden="true">${sparks}</div>
+      <div class="cc-sign-art"><canvas width="270" height="312" aria-hidden="true"></canvas></div>
+      <div class="cc-sign-name" role="status"><small>${data().roles[pack].name}　/　${a.ovr} OVR</small>
+        <h2>${esc(a.full)}</h2><strong>${icon('check')} 正式入队</strong>
+        <p>${next < 0 ? '三人集结完毕，准备迎战首站' : '下一席　/　' + data().roles[next].name}</p></div>
+      <button type="button" data-signed-next data-cc-main>${next < 0 ? '查看阵容' : '下一席'} →</button>
+    </section>`);
+    PH.render.playerPreview(dialog.querySelector('.cc-signed canvas'), a, 0);
+    PH.audio.play('draftSigned');
+    const skip = dialog.querySelector('[data-signed-next]');
+    if (pad) skip.classList.add('pf');
+    skip.focus({preventScroll:true});
+    PH.input.clearSys();
+    signedTimer = setTimeout(() => finishSigning(dialog), reduced() ? 750 : 1850);
+  }
+  function finishSigning(dialog) {
+    if (!dialog?.open || !dialog.hasAttribute('data-signed')) return false;
+    dialog.removeAttribute('data-signed');
+    clearTimeout(signedTimer);
+    advanceDraft(dialog.querySelector('[data-signed-next]').classList.contains('pf'));
+    return true;
   }
   function mount(el, handlers) {
     root = el; actions = handlers;
@@ -367,13 +408,19 @@
       else if (b.dataset.action === 'play') { if (s.stage !== index || archive || starting) return; starting = true; try { actions.start(); } finally { starting = false; } return; }
       else if (b.dataset.action === 'current') { archive = s.stage === 5; index = Math.min(s.stage, 4); focus = '[data-cc-main]'; }
       else if (b.hasAttribute('data-draft-open')) return advanceDraft(pad);
+      else if (b.hasAttribute('data-signed-next')) return finishSigning(b.closest('dialog'));
+      else if (b.hasAttribute('data-draft-compare')) {
+        PH.playerCompare.show([choice, ...s.packs[pack]], b, true);
+        return;
+      }
       else if (b.hasAttribute('data-draft-skip')) return finishReveal(b.closest('dialog'));
       else if (b.hasAttribute('data-draft-close')) { pack = -1; choice = null; focus = '[data-draft-open]'; }
       else if (b.hasAttribute('data-draft-detail') && s.packs[pack]?.includes(b.dataset.draftDetail) && !s.picks[pack]) {
-        PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + C.roles[pack].name, b);
+        PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + C.roles[pack].name, b, '返回选人', { keys:s.packs[pack], draft:true });
         return;
       }
       else if (b.hasAttribute('data-draft-card') && s.packs[pack]?.includes(b.dataset.draftCard) && !s.picks[pack]) {
+        if (choice !== b.dataset.draftCard) PH.audio.play('draftTurn');
         choice = b.dataset.draftCard;
         const dialog = b.closest('.cc-draft-dialog'), sign = dialog.querySelector('[data-draft-sign]');
         dialog.querySelectorAll('[data-draft-card]').forEach((card) => {
@@ -385,7 +432,7 @@
         return;
       } else if (b.hasAttribute('data-draft-sign')) {
         if (!C.pick(pack, choice)) return open();
-        return advanceDraft(pad);
+        return announcePick(b.closest('dialog'), pad);
       }
       else if (b.hasAttribute('data-reset')) { confirmReset = true; focus = '[data-reset-cancel]'; }
       else if (b.hasAttribute('data-reset-cancel')) { confirmReset = false; focus = '[data-reset]'; }
@@ -399,7 +446,8 @@
     pack = -1; choice = null; confirmReset = false; render();
   }
   function back() {
-    if (finishReveal(root.querySelector('dialog[open]'))) return true;
+    const active = root.querySelector('dialog[open]');
+    if (finishSigning(active) || finishReveal(active)) return true;
     if (confirmReset || pack >= 0) {
       const focus = confirmReset ? '[data-reset]' : '[data-draft-open]';
       const pad = !!root.querySelector('.pf'); confirmReset = false; pack = -1; choice = null; render(focus, pad); return true;

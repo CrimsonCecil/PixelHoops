@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
+const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 
 // Two separate clients, using the actual queue, lobby, touch events and keyboard.
 (async () => {
@@ -15,7 +15,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     };
     async function client(mobile) {
       const p = await browser.newPage({viewport:mobile ? {width:844,height:390} : {width:1366,height:768},
-        isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce'});
+        userAgent:mobile ? devices['iPhone 13'].userAgent : undefined, isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce'});
       p.setDefaultTimeout(10000);
       p.on('pageerror', err => {errors.push(err.message); console.error(err.stack);});
       await p.addInitScript(() => localStorage.setItem('ph_autofs','off'));

@@ -96,7 +96,7 @@
       sharing ? '等待好友加入' : !r.code ? titles[kind] : host ? '好友已加入' : '已加入房间';
     $('duel-state').textContent = error || (quick ? (paired ? '正在同步球员…' : '正在寻找另一名在线玩家') :
       sharing ? '把房间码或邀请链接发给好友' : !r.code ? '正在连接…' :
-      host ? (ready ? arch[ctx.opts.arch1].name + ' 已准备' : '正在同步球员…') : '等待房主开始比赛');
+      host ? (ready ? arch[ctx.opts.arch1].full + ' 已准备' : '正在同步球员…') : '等待房主开始比赛');
   }
   function failed(reason) {
     if (view !== 'wait') return;
@@ -119,7 +119,7 @@
     paired = ready = false;
     $('duel-link').hidden = true;
     $('duel-copy').textContent = '复制邀请链接';
-    $('duel-player').textContent = arch[ctx.opts.arch0].name;
+    $('duel-player').textContent = arch[ctx.opts.arch0].full;
     ctx.face($('duel-face'), arch[ctx.opts.arch0], PH.game.TEAMS[0]);
     go('wait');
     if (kind === 'quick') {

@@ -143,6 +143,12 @@
     ui: () => { tone(880, 0.05, 'square', 0.1); },
     draftCoin: () => { const t = ac.currentTime; tone(1080, 0.12, 'triangle', 0.12, t, 810); tone(1810, 0.16, 'sine', 0.07, t + 0.015, 1525); },
     draftTear: () => { const t = ac.currentTime; noise(0.18, 0.22, 2450, 1.1, t, 930); tone(116, 0.13, 'sine', 0.16, t + 0.027, 67); },
+    draftSigned: () => {
+      const t = ac.currentTime;
+      tone(152, .35, 'sine', .23, t, 48);
+      noise(.2, .13, 1580, .85, t, 400);
+      [392, 494, 587, 784].forEach((f, i) => tone(f, .38, 'triangle', .095, t + .11 + .073 * i, f));
+    },
     draftTurn: () => { const t = ac.currentTime; noise(0.065, 0.12, 1650, 1, t, 740); tone(515, 0.089, 'triangle', 0.09, t + 0.022, 710); },
     start: () => { const t = ac.currentTime; [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.12, 'square', 0.12, t + i * 0.08)); },
     green: () => { const t = ac.currentTime; tone(1047, 0.07, 'square', 0.1, t); tone(1568, 0.12, 'square', 0.1, t + 0.06); },
