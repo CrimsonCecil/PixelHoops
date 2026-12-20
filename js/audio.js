@@ -179,6 +179,14 @@
     gtick2: () => { const t = ac.currentTime; tone(480, 0.22, 'triangle', 0.32, t, 0, clockGain); tone(690, 0.21, 'triangle', 0.28, t + 0.15, 0, clockGain); tone(960, 0.11, 'sine', 0.10, t, 0, clockGain); },
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
+    winImpact: () => {
+      const t = ac.currentTime;
+      // 短促的金属起音和下沉的低鼓，保留原来的入网声与解说。
+      noise(0.085, 0.21, 2800, 0.8, t, 680);
+      tone(168, 0.16, 'triangle', 0.33, t, 64);
+      tone(92, 0.46, 'sine', 0.53, t, 37);
+      tone(784, 0.28, 'triangle', 0.10, t + 0.03, 1047);
+    },
     mpoint: () => { const t = ac.currentTime; noise(1.8, 0.24, 900, 0.5, t, 2400); tone(98, 0.22, 'sine', 0.55, t, 60); tone(98, 0.22, 'sine', 0.55, t + 0.32, 60); tone(131, 0.3, 'sine', 0.5, t + 0.64, 70); },
     lose: () => { const t = ac.currentTime; [392, 349, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, t + i * 0.2)); },
   };
