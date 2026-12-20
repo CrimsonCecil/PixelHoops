@@ -310,6 +310,23 @@
     inlineSide = side; inlineSlot = slot; renderInlinePicker();
     $('front-roster').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  // 斗牛之王的头像和立绘都是静帧。后台回收画布后，浏览器不会替我们重画。
+  const kingFaces = new Set();
+  let kingObserver, kingMarkup, kingFrame = 0;
+  function kingPortrait(cv) {
+    const arch = GM.ARCH[cv.parentElement?.dataset.pk];
+    if (arch && cv.isConnected) portrait(cv, arch, GM.TEAMS[0]);
+  }
+  function recoverKing() {
+    if (kingFrame || document.hidden || opts.mode !== 'king' || screen !== 'menu') return;
+    kingFrame = requestAnimationFrame(() => {
+      kingFrame = 0;
+      if (document.hidden || opts.mode !== 'king' || screen !== 'menu') return;
+      const body = $('pick0').querySelector('.fighter-body'), a = GM.ARCH[pickKey(0, null)];
+      if (body && a) R.playerPreview(body, a, 0, true);
+      kingFaces.forEach(kingPortrait);
+    });
+  }
   function renderInlinePicker() {
     if (!$('front-roster')) return;
     const desk = $('menu').dataset.view === 'select' && $('menu').dataset.ma;
@@ -347,9 +364,32 @@
     $('front-teams').querySelectorAll('.pk-team-row').forEach((row, i) => { row.scrollLeft = conferenceScroll[i] || 0; });
     $('front-positions').innerHTML = $('pk-positions').innerHTML;
     const keys = GM.ROSTER.filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (pkTeam === 'all' || (pkTeam === 'rook' ? a.tier === 'rook' : a.team === pkTeam)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
-    $('front-grid').innerHTML = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
-    $('front-grid').querySelectorAll('[data-testid]').forEach((e) => e.removeAttribute('data-testid'));
-    $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full; const cv = e.querySelector('canvas'); if (cv) portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]); });
+    const grid = $('front-grid'), markup = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
+    if (!king || kingMarkup !== markup) {
+      kingObserver?.disconnect();
+      kingFaces.clear();
+      kingMarkup = king ? markup : null;
+      grid.innerHTML = markup;
+      for (const e of grid.querySelectorAll('.pkc')) {
+        e.removeAttribute('data-testid');
+        e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full;
+        const cv = e.querySelector('canvas');
+        if (!cv) continue;
+        if (king && kingObserver) kingObserver.observe(cv);
+        else {
+          if (king) kingFaces.add(cv);
+          portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]);
+        }
+      }
+    } else {
+      const old = grid.querySelector('.pkc.on');
+      if (old && old.dataset.pk !== current) {
+        const a = GM.ARCH[old.dataset.pk];
+        old.title = a.full;
+        old.removeAttribute('aria-haspopup');
+        old.querySelector('.pkp').innerHTML = a.pos + '<small class="pkh"> · ' + listedHeight(a) + '</small>';
+      }
+    }
     $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.classList.toggle('on', !dual && e.dataset.pk === current); e.classList.toggle('p1on', dual && e.dataset.pk === opts.arch0); e.classList.toggle('p2on', dual && e.dataset.pk === opts.arch1); });
     if (king) PH.arcade.count(keys.length);
     const selected = king && $('front-grid').querySelector('.pkc.on');
@@ -379,6 +419,18 @@
     });
     $('front-teams').onclick = (e) => { const b = e.target.closest('[data-tm]'); if (b) { pkTeam = b.dataset.tm; renderInlinePicker(); } };
     $('front-positions').onclick = (e) => { const b = e.target.closest('[data-pos]'); if (b) { const p = b.dataset.pos; if (pkPositions.has(p)) pkPositions.delete(p); else pkPositions.add(p); renderInlinePicker(); } };
+    if (window.IntersectionObserver) kingObserver = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected) kingFaces.delete(target);
+        else { kingFaces.add(target); kingPortrait(target); }
+      }
+    }, { root: $('front-grid'), rootMargin: '160px 0px' });
+    document.addEventListener('visibilitychange', recoverKing);
+    window.addEventListener('pageshow', recoverKing);
+    window.addEventListener('focus', recoverKing);
+    $('menu').addEventListener('contextrestored', e => {
+      if (e.target.matches('#front-grid canvas, #pick0 .fighter-body')) recoverKing();
+    }, true);
     $('front-grid').onclick = (e) => {
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
       const prev = pickKey(side, inlineSlot);
