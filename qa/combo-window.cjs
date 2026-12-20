@@ -13,9 +13,11 @@ const { game: gm, TUNE: tune, T3, T5 } = ctx.PH;
 const { G, t5 } = gm;
 const dt = 1 / 120;
 
-function fixture(mode, win) {
+function fixture(mode, win, grace = 0) {
   tune.load({});
   tune.set('l1_cbWin', win);
+  // 0 tests the original early/late slider in isolation. Pass null to keep the shipped grace period.
+  if (grace !== null) tune.set('l1_cbLate', grace);
   assert.equal(gm.K.cbWin, win, 'slider value reaches the engine');
   gm.seed(7);
   if (mode === 't3') {
@@ -37,6 +39,7 @@ function fixture(mode, win) {
   return { p, step };
 }
 
+// 向前拨现在是原地提手，和第一招同属 hesi。改用反侧横拨，测试真正的不同招式。
 function buffer(mode, win, lead) {
   const { p, step } = fixture(mode, win);
   step({ mx: 1, a3: true });
@@ -44,7 +47,7 @@ function buffer(mode, win, lead) {
   assert.equal(first?.type, 'move', mode + ' starts first move');
   step();
   while (first.t < first.T * first.cw - lead) step();
-  step({ my: 1, a3: true });
+  step({ mx: -1, a3: true });
   assert.equal(p.buf?.a3, true, mode + ' buffered dribble input');
   for (let i = 0; p.action === first && i < 90; i++) step();
   assert.equal(p.action?.type, 'move', mode + ' still plays the buffered move');
@@ -70,7 +73,7 @@ for (const win of [0.05, 0.35]) {
   assert.equal(p.action, null, 'move finishes naturally');
   for (let i = 0; i < 15; i++) step();
   assert.equal(p.dribbleCombo.count, win === 0.05 ? 0 : 1, 'idle chain expiry');
-  step({ my: 1, a3: true });
+  step({ mx: -1, a3: true });
   assert.equal(p.action?.type, 'move');
   assert.equal(p.combo, win === 0.05 ? 1 : 2, 'post-move input obeys the slider');
 }
@@ -82,7 +85,7 @@ console.log('PASS natural move completion: idle chain expiry and late inputs obe
   for (let i = 0; p.action && i < 180; i++) step();
   assert.equal(p.action, null);
   p.cd = 0.12;
-  step({ my: 1, a3: true });
+  step({ mx: -1, a3: true });
   assert.equal(p.ib?.k, 'a3', 'a timely input can still need to wait for recovery');
   for (let i = 0; !p.action && i < 30; i++) step();
   assert.equal(p.action?.type, 'move');
@@ -123,3 +126,20 @@ console.log('PASS direction sequences obey the slider; fast gestures still trigg
   assert.equal(p.combo, 1, 'the gesture does not revive the previous chain');
 }
 console.log('PASS fast direction combos survive recovery without reviving an expired chain');
+
+
+// 线上单挑的提前量比默认值短。延长收招后的时间，不扩大方向手势的记忆范围。
+for (const mode of ['cpu', '2p', 'train', 't3', 't5']) {
+  for (const [win, delay, expected] of [[.12, .45, 2], [.35, .45, 2], [.12, .55, 1], [.65, .58, 2]]) {
+    const { p, step } = fixture(mode, win, null);
+    assert.equal(gm.K.cbLate, .5);
+    step({ mx: 1, a3: true });
+    for (let i = 0; p.action && i < 180; i++) step();
+    assert(!p.action);
+    for (let i = 0; i < Math.round(delay / dt); i++) step();
+    step({ mx: -1, a3: true });
+    assert.equal(p.combo, expected, mode + ' post-move grace at ' + delay);
+    assert.equal(p.dribbleCombo.count, expected);
+  }
+}
+console.log('PASS player grace after recovery across five modes');

@@ -38,7 +38,7 @@ for(const deg of [-22,0,22]){
 }
 for(const type of ['expired','sweep','possession','shot']){
  const s=stage(PH,'kyrie',{gap:5}),p=s.p,b=s.G.ball;s.tick(true,0);assert.equal(p.action?.mv,'prep');
- if(type==='expired'){s.tick(false);until(s,()=>!p.action);tickN(s,Math.ceil((gm.K.cbWin+.06)*120));}
+ if(type==='expired'){s.tick(false);until(s,()=>!p.action);tickN(s,Math.ceil((Math.max(gm.K.cbWin,gm.K.cbLate)+.06)*120));}
  if(type==='sweep'){tickN(s,13,true,0);tickN(s,5,true,62);s.tick(false);tickN(s,25);assert.notEqual(p.lastMove,'spin');continue;}
  if(type==='possession'){p.hasBall=false;b.holder=-1;b.state='loose';s.tick(false);p.hasBall=true;b.holder=p.id;b.state='held';p.gather=false;p.action=null;p.cd=0;}
  if(type==='shot'){s.tick(false,0,{a1:true});assert.equal(p.action?.type,'shot');s.tick(false);flick(s,45);tickN(s,45);assert.notEqual(p.lastMove,'spin','收球投篮后不保留试探资格');continue;}
