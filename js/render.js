@@ -4071,9 +4071,9 @@
     setPitch(dist + 2.4, 1 - height);
   };
   PH.render.actionCamera = actionCamera;
-  PH.render.playerPreview = function (target, arch, side) {
+  PH.render.playerPreview = function (target, arch, side, refresh = false) {
     const key = arch.key + ':' + side + ':' + (PH.boundInk?.slot(arch.key)||'');
-    if (!previewCache.has(key)) {
+    if (refresh || !previewCache.has(key)) {
       const saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } }, image = document.createElement('canvas');
       image.width = 360; image.height = 400;
       try {

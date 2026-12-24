@@ -179,7 +179,45 @@
     gtick2: () => { const t = ac.currentTime; tone(480, 0.22, 'triangle', 0.32, t, 0, clockGain); tone(690, 0.21, 'triangle', 0.28, t + 0.15, 0, clockGain); tone(960, 0.11, 'sine', 0.10, t, 0, clockGain); },
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
+    // 出字的两次碎裂和短琶音走提示音通道。仍遵循静音和音量设置，解说不压低它。
     winImpact: () => {
+      const sr = ac.sampleRate, buffer = ac.createBuffer(1, Math.ceil(sr * .62), sr);
+      const pcm = buffer.getChannelData(0);
+      // 短脉冲配降采样噪声，独立的移位寄存器不消耗比赛随机数。
+      let bits = 0x4ad5;
+      function crack(at, length, rate, level) {
+        let phase = 1, sample = 0;
+        for (let i = 0; i < sr * length; i++) {
+          const u = i / (sr * length);
+          if (phase >= 1) {
+            bits = (bits >> 1) | (((bits ^ (bits >> 1)) & 1) << 14);
+            sample = (bits & 1) ? 1 : -1;
+            phase--;
+          }
+          pcm[Math.round(at * sr) + i] += sample * level * (1-u)**2;
+          phase += rate * (1 - .7*u) / sr;
+        }
+      }
+      function pulse(at, length, hz, level, duty = .5) {
+        const offset = Math.round(at * sr);
+        for (let i = 0; i < sr * length; i++) {
+          const u = i / (sr * length);
+          const square = (i * hz / sr) % 1 < duty ? 1-duty : -duty;
+          pcm[offset+i] += 2 * square * level * Math.min(1,i/(sr*.002)) * (1-u)**1.4;
+        }
+      }
+      crack(0,.078,12500,.52); crack(.041,.046,6500,.26);
+      crack(.092,.142,9600,.44); crack(.164,.09,14400,.21);
+      [784,523,392,262,196].forEach((hz,i) => pulse(.016*i,.025,hz,.31));
+      [659,988,1319,1568].forEach((hz,i) => pulse(.096+.049*i,.14,hz,.20,.25));
+      pulse(.098,.2,165,.22); pulse(.348,.25,1319,.085,.25);
+      const source = ac.createBufferSource(), gain = ac.createGain();
+      gain.gain.value = Math.min(1, .85 / (master.gain.value * clockGain.gain.value));
+      source.buffer = buffer;
+      source.connect(gain).connect(clockGain);
+      source.start();
+    },
+    drawImpact: () => {
       const t = ac.currentTime;
       // 短促的金属起音和下沉的低鼓，保留原来的入网声与解说。
       noise(0.085, 0.21, 2800, 0.8, t, 680);

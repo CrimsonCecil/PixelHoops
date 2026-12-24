@@ -15,11 +15,13 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
       page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
       page.setDefaultTimeout(7500);
       await page.goto(origin + '/?menu=t3&mode=street-circuit');
-      await page.waitForSelector('#front-online');
-      assert.deepEqual(await page.locator('.arc-main nav button').allTextContents(), ['在线匹配','人机对战','斗牛之王','好友房间']);
-      return page;
+      const game = await require('./mobile-frame.cjs')(page);
+      await game.waitForSelector('#front-online');
+      assert.deepEqual(await game.locator('.arc-main nav button').allTextContents(), ['在线匹配','人机对战','斗牛之王','好友房间']);
+      return game;
     };
-    const a = await create(390,844), b = await create(844,390);
+    const a = await create(390,844);
+    let b = await create(844,390);
     const tap = async (p,...ids) => { for (const id of ids) await p.tap('#' + id); };
     const quit = async p => { await tap(p,'btn-pause','btn-quit'); await p.waitForSelector('#front-solo'); };
     const opened = p => p.waitForFunction(() => PH.rooms.room.code !== '');
@@ -40,14 +42,19 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
       const state = p => p.evaluate(() => [PH.rooms.room.code, ...PH.game.G.players.map(p => p.arch.key)]);
       assert.deepEqual(await state(a),await state(b));
       assert.equal(await b.evaluate(() => PH.rooms.room.role),'guest');
+      const code = await a.evaluate(() => PH.rooms.room.code);
+      await a.page().setViewportSize({width:375,height:667});
+      await a.page().waitForFunction(() => document.getElementById('mobile-court').style.transform.includes('rotate'));
+      assert.equal(await a.evaluate(() => PH.rooms.room.code),code);
+      await a.page().setViewportSize({width:667,height:375});
       const start = await b.evaluate(() => PH.game.G.time);
       await b.waitForFunction(t => PH.game.G.time > t + .3, start);
       // 访客移动必须抵达主机并反映到访客快照中。
       const x = await a.evaluate(() => PH.game.G.players[1].x);
-      await b.keyboard.down('KeyD');
+      await b.page().keyboard.down('KeyD');
       try {
         await Promise.all([a,b].map(p => p.waitForFunction(x => PH.game.G.players[1].x > x + .25, x)));
-      } finally { await b.keyboard.up('KeyD'); }
+      } finally { await b.page().keyboard.up('KeyD'); }
       console.log('online',await state(a),await b.evaluate(() => PH.rooms.room.transport));
     }
     // 手机入口复用五关赛程。只在本地测试注入结算比分，覆盖续关、重试和最终夺冠。
@@ -63,7 +70,7 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
     await tap(b,'btn-start');
     for (const [i,stage] of [1,1,2,3,4,5].entries()) {
       await b.waitForSelector('#kv-go');
-      assert.match(await b.getByTestId('king-stage').textContent(), stage === 5 ? /最终关/ : new RegExp('第 ' + stage + ' / 5'));
+      assert.match(await b.getByTestId('king-stage').textContent(), stage === 5 ? /第 5 \/ 5 关 · 王座之战/ : new RegExp('第 ' + stage + ' / 5'));
       assert.equal(await b.locator('#king-panel .klives').getAttribute('data-left'),i ? '2' : '3');
       await tap(b,'kv-go');
       await play(b);
@@ -86,10 +93,10 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
     await tap(a,'btn-start');
     await play(a);
     assert.deepEqual(await a.evaluate(() => [PH.game.G.mode, PH.game.G.players[1].ctrl, PH.game.G.players[1].arch.key]),['cpu','cpu','lebron']);
-    const cdp = await a.context().newCDPSession(a);
+    const cdp = await a.page().context().newCDPSession(a.page());
     const point = async (id, i, x = .5) => {
       const box = await a.locator('#' + id).boundingBox();
-      return {id:i, x:box.x + x * box.width, y:box.y + box.height * .5};
+      return {id:i, x:box.x + box.width * .5, y:box.y + box.height * x};
     };
     const touch = (type, ...touchPoints) => cdp.send('Input.dispatchTouchEvent', {type,touchPoints});
     const stick = await point('tstick',1,.93), shot = await point('tb1',2);
@@ -98,7 +105,12 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
     assert(await a.evaluate(() => { const i = PH.input.read(0,true,true); return i.a1 && i.sprint && i.mx > .9; }));
     await touch('touchCancel');
     assert(await a.evaluate(() => !PH.input.touch.a1 && !PH.input.touch.mx && !PH.input.touch.sprint));
-    await a.setViewportSize({width:667,height:375});
+    await touch('touchStart',stick);
+    await a.page().setViewportSize({width:844,height:390});
+    await a.waitForFunction(() => !PH.input.touch.mx && innerWidth === 844);
+    const start = await a.evaluate(() => PH.game.G.time);
+    await a.page().setViewportSize({width:667,height:375});
+    await a.waitForFunction(t => innerWidth === 667 && PH.game.G.time > t, start);
     await play(a);
     await quit(a);
     console.log('CPU and multitouch OK');
@@ -132,14 +144,16 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
     await tap(a,'duel-copy');
     const url = await a.inputValue('#duel-link');
     assert.equal(url,origin + '/?room=' + code);
-    await b.goto(url);
+    await b.page().goto(url);
+    b = await require('./mobile-frame.cjs')(b.page());
     await tap(b,'btn-start');
     await a.waitForSelector('#duel-play');
     await tap(a,'duel-play');
     await sync();
     await quit(a);
     await b.waitForSelector('#front-solo');
-    await b.goto(url);
+    await b.page().goto(url);
+    b = await require('./mobile-frame.cjs')(b.page());
     await tap(b,'btn-start');
     await b.waitForSelector('#duel-retry');
     assert.match(await b.textContent('#duel-state'), /找不到/);

@@ -13,17 +13,18 @@ const { chromium, webkit, devices } = require(process.env.PH_PLAYWRIGHT || 'play
   try {
     browser = wk ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
     async function run(baseline) {
-      const p = await browser.newPage({...devices['iPhone 13 Pro Max landscape'],
+      const page = await browser.newPage({...devices['iPhone 13 Pro Max landscape'],
         viewport:{width:822,height:370}, reducedMotion:'reduce'});
-      p.setDefaultTimeout(12000);
+      page.setDefaultTimeout(12000);
       const errors = [];
-      p.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
+      page.on('pageerror', e => { errors.push(e.message); console.error(e.stack); });
       let intercepted = false;
-      if (baseline) await p.route('**/js/render.js*', r => {
+      if (baseline) await page.route('**/js/render.js*', r => {
         intercepted = true;
         return r.fulfill({path:baseline, contentType:'text/javascript'});
       });
-      await p.goto(origin+'/?perf=1&court=rooftop');
+      await page.goto(origin+'/?perf=1&court=rooftop');
+      const p = await require('./mobile-frame.cjs')(page);
       assert.equal(intercepted,!!baseline);
       await p.tap('#front-solo');
       await p.tap('[data-ma-pick="dirk"]');
@@ -54,14 +55,14 @@ const { chromium, webkit, devices } = require(process.env.PH_PLAYWRIGHT || 'play
       });
       assert(stats.distance > .25, 'player must move');
       console.log(wk ? 'WebKit' : 'Chromium', baseline ? 'baseline' : 'current', stats);
-      if (process.env.PH_SHOTS) await p.screenshot({scale:'css',path:path.join(process.env.PH_SHOTS,baseline ? 'before.png' : 'after.png')});
-      await p.setViewportSize({width:428,height:926});
-      await p.waitForFunction(() => PH.render.H > 270 && matchMedia('(orientation: portrait)').matches);
-      await p.setViewportSize({width:822,height:370});
-      await p.waitForFunction(() => PH.render.W > 480 && matchMedia('(orientation: landscape)').matches);
+      if (process.env.PH_SHOTS) await page.screenshot({scale:'css',path:path.join(process.env.PH_SHOTS,baseline ? 'before.png' : 'after.png')});
+      await page.setViewportSize({width:428,height:926});
+      await p.waitForFunction(() => innerWidth === 926 && innerHeight === 428 && PH.render.W > 480);
+      await page.setViewportSize({width:822,height:370});
+      await p.waitForFunction(() => innerWidth === 822 && innerHeight === 370 && PH.render.W > 480);
       await p.tap('#btn-pause'); await p.tap('#btn-quit'); await p.waitForSelector('#front-solo');
       assert.deepEqual(errors,[]);
-      await p.close();
+      await page.close();
     }
     if (process.env.PH_RENDER_BASELINE) await run(process.env.PH_RENDER_BASELINE);
     await run();

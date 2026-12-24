@@ -17,10 +17,14 @@
   const smallTouch = touch && matchMedia('(pointer: coarse) and (hover: none)').matches
     && Math.min(screen.width, screen.height) <= 820 && !/Windows/i.test(navigator.userAgent);
   const mobile = ui === 'mobile' || (ui !== 'desktop' && !!(handheld || smallTouch));
-  window.PH = { mobile };
+  // The outer viewport owns the safe area and rotation. Keep one running game across resizes.
+  const landscapeHost = mobile && window === window.top;
+  window.PH = { mobile, landscapeHost };
+  if (mobile && window.frameElement?.id === 'mobile-court') document.documentElement.classList.add('in-court');
   if (mobile) document.title = 'PIXEL HOOPS 像素斗牛 · 1V1';
 })();
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-duel-king21-v10-selection-v3';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-duel-landscape-v1';
+if (!PH.landscapeHost) {
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -30,22 +34,24 @@ document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '">');
 document.write('<link id="duel-styles" rel="stylesheet" media="' + (PH.mobile ? 'all' : 'not all') + '" href="mobile-duel.css?v=' + window.__V__ + '">');
+}
 </script>
 <script>window.__API_BASE__=location.origin;</script>
 <script>
 // Load in parallel with the game, and only from the production game's own host.
-if (window.__API_BASE__ === location.origin) {
+if (!PH.landscapeHost && window.__API_BASE__ === location.origin) {
   window.formRequest = fetch('/api/player-form', { cache: 'no-store' })
     .then(r => r.status === 200 ? r.json() : null).catch(() => null);
 }
 </script>
 </head>
 <body>
+<template id="game-ui">
 <dialog id="rating-guide" aria-labelledby="rating-title">
   <header><h2 id="rating-title">评分色阶</h2><form method="dialog"><button aria-label="关闭评分色阶" autofocus>×</button></form></header>
-  <p>总评决定球星卡和头像边框的颜色，每项能力按自己的分数着色。</p>
+  <p>总评决定球星卡和头像边框的颜色。各项能力单独评分，色阶从高到低排列。</p>
   <div class="rating-bands"></div>
-  <p>比赛中数字按当前能力换色，箭头表示升降。徽章和投篮热区有各自的等级。</p>
+  <p><strong>徽章从高到低</strong>　<span class="rating-purple">名人堂</span> ＞ <span class="rating-gold">金</span> ＞ 银 ＞ 铜<br>比赛中箭头表示能力升降。热区颜色表示手感。</p>
 </dialog>
 <dialog id="opening" aria-label="像素斗牛片头 · 从天台到主场">
   <video playsinline preload="none" disablepictureinpicture aria-label="天台上篮和单挑、夜场攻防、三对三决胜三分与五对五跳球"></video>
@@ -450,7 +456,42 @@ if (window.__API_BASE__ === location.origin) {
   <div id="netstat" class="hidden" data-testid="netstat" aria-live="off"><span id="netstat-fps">60 FPS</span><span class="netstat-sep">·</span><span id="netstat-ping">PING --</span><span id="netstat-sync" class="hidden"></span></div>
   <div id="debug" class="hidden"></div>
 </div>
+</template>
 <script>
+if (PH.landscapeHost) {
+  document.getElementById('game-ui').remove();
+  document.documentElement.style.background = '#080e1c';
+  const viewport = document.createElement('div');
+  viewport.style.cssText = 'position:fixed;inset:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);overflow:hidden';
+  const game = document.createElement('iframe');
+  game.title = document.title;
+  game.id = 'mobile-court';
+  game.allowFullscreen = true;
+  game.style.cssText = 'position:absolute;border:0;transform-origin:top left';
+  document.body.append(viewport);
+  let rotated;
+  function fitCourt() {
+    const w = viewport.clientWidth, h = viewport.clientHeight;
+    if (rotated !== (h > w)) {
+      // A quarter turn can preserve both inner dimensions, so no inner resize fires.
+      game.contentWindow?.PH?.input?.resetTouch();
+      rotated = h > w;
+    }
+    game.width = Math.max(w, h);
+    game.height = Math.min(w, h);
+    game.style.transform = rotated ? 'translateX(' + w + 'px) rotate(90deg)' : 'none';
+  }
+  fitCourt();
+  new ResizeObserver(fitCourt).observe(viewport);
+  const url = new URL(location.href);
+  url.searchParams.set('ui', 'mobile');
+  url.searchParams.append('view', 'court');
+  if (new URLSearchParams(url.hash.slice(1)).has('camera')) history.replaceState(history.state, '', location.pathname + location.search);
+  game.src = url.href;
+  viewport.append(game);
+} else {
+const ui = document.getElementById('game-ui');
+ui.replaceWith(ui.content);
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms', 'voice',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'duel', 'courtside', 'matchselect',
@@ -463,6 +504,7 @@ if (window.__API_BASE__ === location.origin) {
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
+}
 </script>
 </body>
 </html>

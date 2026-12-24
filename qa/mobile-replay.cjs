@@ -11,12 +11,13 @@ const { chromium, webkit, devices } = require(process.env.PH_PLAYWRIGHT || 'play
   try {
     browser = wk ? await webkit.launch() : await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
     async function run(baseline) {
-      const p = await browser.newPage({...devices['iPhone 13 Pro Max landscape'],viewport:{width:910,height:350}});
+      const page = await browser.newPage({...devices['iPhone 13 Pro Max landscape'],viewport:{width:910,height:350}});
       const errors = [];
-      p.on('pageerror',e => {errors.push(e.message);console.error(e.stack);});
-      p.setDefaultTimeout(9000);
-      if (baseline) await p.route('**/js/render.js*',r => r.fulfill({path:baseline,contentType:'text/javascript'}));
-      await p.goto(url);
+      page.on('pageerror',e => {errors.push(e.message);console.error(e.stack);});
+      page.setDefaultTimeout(9000);
+      if (baseline) await page.route('**/js/render.js*',r => r.fulfill({path:baseline,contentType:'text/javascript'}));
+      await page.goto(url);
+      const p = await require('./mobile-frame.cjs')(page);
       await p.tap('#front-solo'); await p.tap('#btn-start');
       await p.waitForFunction(() => PH.game.G.phase === 'live');
       const stats = await p.evaluate(async () => {
@@ -41,7 +42,7 @@ const { chromium, webkit, devices } = require(process.env.PH_PLAYWRIGHT || 'play
       });
       console.log(baseline?'before':'after',stats);
       assert(Math.abs(stats.yaw)>.1);
-      if (process.env.PH_SHOTS) await p.screenshot({scale:'css',path:path.join(process.env.PH_SHOTS,baseline?'rp-old.png':'rp-new.png')});
+      if (process.env.PH_SHOTS) await page.screenshot({scale:'css',path:path.join(process.env.PH_SHOTS,baseline?'rp-old.png':'rp-new.png')});
       if (!baseline) {
         const result = await p.evaluate(() => {
           const R=PH.render, G=PH.game.G, hashes=[];
@@ -61,7 +62,7 @@ const { chromium, webkit, devices } = require(process.env.PH_PLAYWRIGHT || 'play
         assert.equal(result[1],result[6]);
       }
       assert.deepEqual(errors,[]);
-      await p.close();
+      await page.close();
     }
     if (process.env.PH_RENDER_BASELINE) await run(process.env.PH_RENDER_BASELINE);
     await run();

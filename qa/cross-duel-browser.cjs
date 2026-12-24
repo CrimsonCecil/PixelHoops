@@ -11,22 +11,23 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
   try {
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined });
     const shot = async (p, name) => {
-      if (process.env.PH_SHOTS) await p.screenshot({path:path.join(process.env.PH_SHOTS,name + '.png')});
+      if (process.env.PH_SHOTS) await (p.page ? p.page() : p).screenshot({path:path.join(process.env.PH_SHOTS,name + '.png')});
     };
     async function client(mobile) {
-      const p = await browser.newPage({viewport:mobile ? {width:844,height:390} : {width:1366,height:768},
+      let p = await browser.newPage({viewport:mobile ? {width:844,height:390} : {width:1366,height:768},
         userAgent:mobile ? devices['iPhone 13'].userAgent : undefined, isMobile:mobile, hasTouch:mobile, reducedMotion:'reduce'});
       p.setDefaultTimeout(10000);
       p.on('pageerror', err => {errors.push(err.message); console.error(err.stack);});
       await p.addInitScript(() => localStorage.setItem('ph_autofs','off'));
       await p.goto(origin + '/?opening=0&form=0');
+      if (mobile) p = await require('./mobile-frame.cjs')(p);
       await p.waitForSelector('#front-online');
       assert.equal(await p.evaluate(() => PH.mobile), mobile);
       assert.equal(await p.locator('#front-friends').count(), Number(mobile));
       return p;
     }
     const pc = await client(false), phone = await client(true);
-    const cdp = await phone.context().newCDPSession(phone);
+    const cdp = await phone.page().context().newCDPSession(phone.page());
     async function click(p, ...ids) {
       for (const id of ids) await (p === phone ? p.tap('#'+id) : p.click('#'+id));
     }

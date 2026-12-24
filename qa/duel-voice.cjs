@@ -32,7 +32,7 @@ const { chromium, devices } = require(process.env.PH_PLAYWRIGHT || 'playwright')
       // candidates so this local test needs neither a public STUN server nor mDNS.
       await p.context().grantPermissions(['microphone'],{origin});
       await p.goto(origin+'/?form=0&opening=0');
-      return p;
+      return mobile ? require('./mobile-frame.cjs')(p) : p;
     }
     const a=await client(true),b=await client(false);
     await a.tap('#front-solo');await a.tap('#btn-start');

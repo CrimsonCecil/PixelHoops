@@ -5,6 +5,8 @@
   --safe-b:max(12px,env(safe-area-inset-bottom));
   --safe-t:max(8px,env(safe-area-inset-top));
 }
+/* The rotated viewport already excludes the phone's physical cutouts. */
+:root.in-court { --safe-l:12px; --safe-r:12px; --safe-b:12px; --safe-t:8px; }
 #stage #menu[data-view=wait] .front-top, #stage #menu [hidden], #stage #menu:not([data-view=select]) > .menu-panel,
 #stage #menu:not([data-view=home]) #menutop,
 #stage #menu:not([data-duel=cpu]) :is(#row-p2, [data-ma-side="1"], #ma-random),
@@ -267,12 +269,13 @@
 #stage.touch #lobbyK .lk-i.cur { background:#ffc459; color:#11192f; border-color:#ffde85; }
 #stage.touch #lobbyK .lk-i.done { color:#8df7bb; border-color:#58bf8c; }
 #stage.touch #lobbyK #lk-quit { white-space:nowrap; padding-inline:6px; font-size:14px; min-height:36px; }
-@media (max-width:715px) {
+@media (max-width:1020px) and (orientation:landscape), (max-width:715px) {
   #stage.touch #menu[data-duel=king] .menu-actions-sub { display:none; }
 }
-@media (max-width:490px) {
+@media (max-width:840px) and (orientation:landscape), (max-width:490px) {
   #stage.touch #lobbyK #lk-list { display:none; }
   #stage.touch #lobbyK #lk-lives { display:flex; }
+  #stage.touch #menu[data-duel=king] .ma-dfoot { left:50%; }
   #stage.touch #menu[data-duel=king] #btn-start { min-width:120px; font-size:16px; }
 }
 #stage.touch #king {

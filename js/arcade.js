@@ -3,7 +3,7 @@
   const PH = window.PH, $ = id => document.getElementById(id);
   const bands = [
     [0, 'grey', '灰'], [55, 'white', '白'], [64, 'green', '绿'], [72, 'blue', '蓝'],
-    [80, 'purple', '紫'], [88, 'orange', '橙'], [95, 'gold', '金']
+    [80, 'orange', '橙'], [88, 'gold', '金'], [95, 'purple', '紫']
   ];
   PH.ratingIndex = n => {
     for (let i = bands.length - 1; i > 0; i--) if (n >= bands[i][0]) return i;

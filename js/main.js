@@ -326,6 +326,23 @@
     inlineSide = side; inlineSlot = slot; renderInlinePicker();
     $('front-roster').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }
+  // 斗牛之王的头像和立绘都是静帧。后台回收画布后，浏览器不会替我们重画。
+  const kingFaces = new Set();
+  let kingObserver, kingMarkup, kingFrame = 0;
+  function kingPortrait(cv) {
+    const arch = GM.ARCH[cv.parentElement?.dataset.pk];
+    if (arch && cv.isConnected) portrait(cv, arch, GM.TEAMS[0]);
+  }
+  function recoverKing() {
+    if (kingFrame || document.hidden || opts.mode !== 'king' || screen !== 'menu') return;
+    kingFrame = requestAnimationFrame(() => {
+      kingFrame = 0;
+      if (document.hidden || opts.mode !== 'king' || screen !== 'menu') return;
+      const body = $('pick0').querySelector('.fighter-body'), a = GM.ARCH[pickKey(0, null)];
+      if (body && a) R.playerPreview(body, a, 0, true);
+      kingFaces.forEach(kingPortrait);
+    });
+  }
   function renderInlinePicker() {
     if (!$('front-roster')) return;
     const desk = $('menu').dataset.view === 'select' && $('menu').dataset.ma;
@@ -363,9 +380,32 @@
     $('front-teams').querySelectorAll('.pk-team-row').forEach((row, i) => { row.scrollLeft = conferenceScroll[i] || 0; });
     $('front-positions').innerHTML = $('pk-positions').innerHTML;
     const keys = GM.ROSTER.filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (pkTeam === 'all' || (pkTeam === 'rook' ? a.tier === 'rook' : a.team === pkTeam)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
-    $('front-grid').innerHTML = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
-    $('front-grid').querySelectorAll('[data-testid]').forEach((e) => e.removeAttribute('data-testid'));
-    $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full; const cv = e.querySelector('canvas'); if (cv) portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]); });
+    const grid = $('front-grid'), markup = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
+    if (!king || kingMarkup !== markup) {
+      kingObserver?.disconnect();
+      kingFaces.clear();
+      kingMarkup = king ? markup : null;
+      grid.innerHTML = markup;
+      for (const e of grid.querySelectorAll('.pkc')) {
+        e.removeAttribute('data-testid');
+        e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full;
+        const cv = e.querySelector('canvas');
+        if (!cv) continue;
+        if (king && kingObserver) kingObserver.observe(cv);
+        else {
+          if (king) kingFaces.add(cv);
+          portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]);
+        }
+      }
+    } else {
+      const old = grid.querySelector('.pkc.on');
+      if (old && old.dataset.pk !== current) {
+        const a = GM.ARCH[old.dataset.pk];
+        old.title = a.full;
+        old.removeAttribute('aria-haspopup');
+        old.querySelector('.pkp').innerHTML = a.pos + '<small class="pkh"> · ' + listedHeight(a) + '</small>';
+      }
+    }
     $('front-grid').querySelectorAll('.pkc').forEach((e) => { e.classList.toggle('on', !dual && e.dataset.pk === current); e.classList.toggle('p1on', dual && e.dataset.pk === opts.arch0); e.classList.toggle('p2on', dual && e.dataset.pk === opts.arch1); });
     if (king) PH.arcade.count(keys.length);
     const selected = king && $('front-grid').querySelector('.pkc.on');
@@ -395,6 +435,18 @@
     });
     $('front-teams').onclick = (e) => { const b = e.target.closest('[data-tm]'); if (b) { pkTeam = b.dataset.tm; renderInlinePicker(); } };
     $('front-positions').onclick = (e) => { const b = e.target.closest('[data-pos]'); if (b) { const p = b.dataset.pos; if (pkPositions.has(p)) pkPositions.delete(p); else pkPositions.add(p); renderInlinePicker(); } };
+    if (window.IntersectionObserver) kingObserver = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected) kingFaces.delete(target);
+        else { kingFaces.add(target); kingPortrait(target); }
+      }
+    }, { root: $('front-grid'), rootMargin: '160px 0px' });
+    document.addEventListener('visibilitychange', recoverKing);
+    window.addEventListener('pageshow', recoverKing);
+    window.addEventListener('focus', recoverKing);
+    $('menu').addEventListener('contextrestored', e => {
+      if (e.target.matches('#front-grid canvas, #pick0 .fighter-body')) recoverKing();
+    }, true);
     $('front-grid').onclick = (e) => {
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
       const prev = pickKey(side, inlineSlot);
@@ -1285,24 +1337,97 @@
   }
   function kingFace(sel, k, side) { const cv = $('king-panel').querySelector(sel); if (cv) portrait(cv, GM.ARCH[k], GM.TEAMS[side]); }
   function kingVS() {
-    const s = KR.stage, known = KR.retry || KR.open, me = GM.ARCH[KR.arch], k = KR.ladder[s], op = GM.ARCH[k], boss = s === 4, adv = KR.from === s - 1 && s > 0;
-    const pct = (n) => (n / 4 * 100) + '%';
-    const track = '<div class="kl"><div class="kl-bar"><i style="width:' + pct(adv ? s - 1 : s) + '"></i></div>' + KR.ladder.map((x, i) => '<div class="kn' + (i < s ? ' done' : i === s ? ' cur' : '') + (adv && i === s - 1 ? ' fresh' : '') + '"><canvas width="32" height="32" data-k="' + x + '"></canvas><span>' + (!KR.open && (i > s || i === s && !KR.retry) ? '???' : GM.ARCH[x].name) + '</span><small>' + (!KR.open && (i > s || i === s && !KR.retry) ? KR.tags[i] : GM.ARCH[x].ovr) + '</small>' + (i < s ? '<b class="kstamp">已击败</b>' : '') + '</div>').join('') + '</div>';
-    const head = boss ? '最终关 · 王座之战' : '第 ' + (s + 1) + ' / 5 关 · ' + KING_STAGE[s];
-    $('king-panel').innerHTML = '<div class="kv-top"><b>斗牛之王</b>' + kingLives(KR.lives, -1, 'lg') + '<span data-testid="king-stage">' + head + '</span></div>' + track +
-      '<div class="kvs"><div class="kp me"><canvas width="64" height="64" class="kf0"></canvas><b>' + me.name + '</b><small>' + me.ovr + ' · ' + me.pos + '</small><div class="kat" data-testid="king-me-attrs">' + kingTop(me) + '</div></div>' +
-      '<div class="kx">VS</div><div class="kp op' + (known ? '' : ' rv') + '"><span class="kop-f"><canvas width="64" height="64" class="kf1"></canvas></span><b data-testid="king-opp">' + (known ? op.name : '???') + '</b><small>' + (known ? op.ovr + ' · ' + op.pos : '??') + '</small><span class="kai ktag">' + KR.tags[s] + '</span><div class="kat' + (known ? '' : ' hid') + '" data-testid="king-opp-attrs">' + (known ? kingTop(op) : kingTopHid()) + '</div></div></div>' +
-      '<p class="kq">' + (KR.retry ? '再战第 ' + (s + 1) + ' 关' : boss ? '击败他，你就是新的斗牛之王' : adv ? '赢了 ' + GM.ARCH[KR.ladder[s - 1]].name + '，下一位更强' : '五关连胜才能称王 · 先到 ' + KR.target + ' 分') + '</p>' +
-      '<div class="actions"><button class="primary" id="kv-go" data-testid="king-go">' + (boss ? '挑战王座' : '开始第 ' + (s + 1) + ' 关') + '</button><button id="kv-menu" data-testid="king-menu">返回主菜单</button></div>';
+    const s = KR.stage, me = GM.ARCH[KR.arch], op = GM.ARCH[KR.ladder[s]], boss = s === 4;
+    const still = FIG_REDUCED.matches, draw = !still && !KR.retry && !KR.open;
+    const panel = $('king-panel'), label = boss ? '王座之战' : KING_STAGE[s];
+    const line = KR.retry ? ['又来了？', '这次能过我吗？'] : boss ? ['王座就在我身后。', '有本事就来拿！'] :
+      op.three >= .88 ? ['再退一步试试。', '我在这儿就能投。'] : op.dunk >= .88 ? ['篮下给我留点地儿。', '我要起飞了！'] :
+      op.blk >= .82 ? ['尽管往里突。', '我在篮下等你。'] : op.hnd >= .86 ? ['盯紧我的脚步。', '可别晃倒了！'] :
+      [['先让你选边。','球可不会让你。'],['跑得挺快啊。','跟得上我吗？'],['前两关算热身。','现在来真的！'],['想见最后那位？','先过我这关。']][s];
+    const track = KR.ladder.map((key,i) => {
+      const a = GM.ARCH[key], hide = !KR.open && (i > s || i === s && draw);
+      return `<div class="kd-slot ${i<s?'won':i===s?'now':''}" ${i===s?'aria-current="step"':''}>
+        <em>0${i+1}</em><span>${hide ? (i===s?'抽取中':KR.tags[i]) : a.name}</span><b>${hide?'?':i<s?'✓':a.ovr}</b></div>`;
+    }).join('');
+    function bio(a, side) {
+      return `<small>${side ? KR.tags[s] : '挑战者'}</small><strong ${side?'data-testid="king-opp"':''}>${a.full}</strong>
+        <div class="kd-ovr ${vcl(a.ovr)}"><b>${a.ovr}</b> ${a.pos}</div>
+        <div class="kat" data-testid="king-${side?'opp':'me'}-attrs">${kingTop(a)}</div>`;
+    }
+    const pack = Array.from({length:9},(_,i)=>`<i style="--tone:${[192,262,32,345,212][i%5]}"><canvas width="105" height="180"></canvas>?</i>`).join('');
+    panel.innerHTML = `<div class="kv-top"><b>斗牛之王</b><span data-testid="king-stage">第 ${s+1} / 5 关 · ${label}</span>${kingLives(KR.lives,-1,'lg')}</div>
+      <div class="kd-road">${track}</div>
+      <div class="kd-stage ${draw?'drawing':''}">
+        <div class="kd-info">${bio(me,0)}</div>
+        <div class="kd-floor"><canvas width="216" height="360" aria-label="${me.full}全身像"></canvas></div>
+        <div class="kd-center"><b>VS</b><span aria-live="polite"></span></div>
+        <div class="kd-floor rival"><div class="kd-pack" aria-hidden="true"><div>${pack}</div></div>
+        <div class="kd-burst" aria-hidden="true">${Array.from({length:18},(_,i)=>`<i style="--angle:${i*20}deg;--reach:${80+i%4*22}px"></i>`).join('')}</div>
+        <canvas width="216" height="360"></canvas></div>
+        <div class="kd-info rival">${draw?'<small>第 '+(s+1)+' 关</small><strong data-testid="king-opp">神秘对手</strong><div class="kd-ovr">???</div><div class="kat hid" data-testid="king-opp-attrs">'+kingTopHid()+'</div>':''}</div>
+      </div>
+      <div class="actions"><span>先到 ${KR.target} 分 · ${KR.retry?'再战本关':'五关称王'}</span><button id="kv-menu" data-testid="king-menu">返回主菜单</button>
+      <button class="primary" id="kv-go" data-testid="king-go">${boss?'挑战王座':'开始第 '+(s+1)+' 关'} ▶</button></div>`;
     $('king').className = 'overlay kvs-on' + (boss ? ' boss' : '');
     $('king-fx').innerHTML = '';
     kingShow();
-    kingFace('.kf0', KR.arch, 0); kingFace('.kf1', k, 1);
-    $('king-panel').querySelectorAll('.kn canvas').forEach((cv) => portrait(cv, GM.ARCH[cv.getAttribute('data-k')], GM.TEAMS[1]));
-    if (adv) setTimeout(() => { const b = $('king-panel').querySelector('.kl-bar i'); if (b) b.style.width = pct(s); }, 350);
-    if (!known) { const run = KR; setTimeout(() => { const c = $('king-panel').querySelector('.kp.op'); if (KR !== run || screen !== 'king' || !c) return; c.querySelector('b').textContent = op.name; c.querySelector('small').textContent = op.ovr + ' · ' + op.pos; const at = c.querySelector('.kat'); at.innerHTML = kingTop(op); at.classList.remove('hid'); c.classList.add('shown'); const n = $('king-panel').querySelector('.kn.cur'); if (n) { n.children[1].textContent = op.name; n.children[2].textContent = op.ovr; } PH.audio.play('combo'); }, 1150); }
+    const arena = panel.querySelector('.kd-stage'), [left,right] = arena.querySelectorAll('.kd-floor > canvas');
+    if (draw) {
+      const pool = GM.ROSTER.filter(k => k !== KR.arch && !KR.ladder.includes(k));
+      arena.querySelectorAll('.kd-pack canvas').forEach((cv,i) => {
+        const key = i === 8 ? op.key : pool[(s*47+i*61) % pool.length];
+        R.playerPreview(cv,GM.ARCH[key] || op,1);
+      });
+    }
+    const talk = arena.querySelector('.kd-center span'), slot = panel.querySelector('.now');
+    const active = () => screen === 'king' && arena.isConnected && !$('king').classList.contains('hidden');
+    function reveal() {
+      arena.querySelector('.kd-info.rival').innerHTML = bio(op,1);
+      slot.querySelector('span').textContent = op.name;
+      slot.querySelector('b').textContent = op.ovr;
+      right.setAttribute('aria-label', op.full + '全身像');
+      arena.classList.remove('drawing');
+      if (draw) { arena.classList.add('impact'); PH.audio.play('drawImpact'); }
+    }
+    let opened = false, beat = 0, last = -100;
+    const start = performance.now();
+    function play(now) {
+      if (!active()) return;
+      const t = still ? 5 : (now-start)/1000, enter = t - (draw ? 1.48 : 0);
+      if (t-last < .03) { requestAnimationFrame(play); return; }
+      last = t;
+      R.playerShow(left, me, 0, GM.showPose(null), .26, 1.19);
+      if (enter < 0) {
+        if (t >= [0,.13,.28,.46,.69,.96,1.29][beat]) { PH.audio.play('ui'); beat++; }
+      } else {
+        if (!opened) { reveal(); opened = true; }
+        // 从卡面向前走两步，落脚后再做招手动作。定向明牌和重试省去抽取。
+        const walk = draw ? Math.min(1, enter/1.24) : 1;
+        const phase = walk*Math.PI*2, stride = Math.sin(phase), lift = Math.sin(phase)**2;
+        const talkTime = enter - (draw ? 1.24 : 0);
+        const pose = GM.showPose(talkTime>0 && talkTime<1.6?'wag':null,talkTime,1.6);
+        if (walk<1) {
+          pose.lA += .46*stride; pose.rA -= .46*stride;
+          pose.lB += .52*Math.max(0,stride); pose.rB += .52*Math.max(0,-stride);
+          pose.aLp -= .38*stride; pose.aRp += .38*stride; pose.bob += .04*lift;
+          pose.yaw = .09*stride;
+        }
+        R.playerShow(right,op,1,pose,-.24*walk,1.19 + 1.32*(1-walk)**1.5);
+        if (talkTime >= 0 && !talk.firstChild) talk.textContent = line[0];
+        if (talkTime >= .66 && !talk.querySelector('br')) talk.append(document.createElement('br'),line[1]);
+        if (talkTime >= 1.65) return;
+      }
+      requestAnimationFrame(play);
+    }
+    arena.addEventListener('contextrestored', () => {
+      if (active() && opened) {
+        R.playerShow(left,me,0,GM.showPose(null),.26,1.19);
+        R.playerShow(right,op,1,GM.showPose(null),-.24,1.19);
+      }
+    },true);
+    play(start);
     $('kv-go').addEventListener('click', kingPlay); $('kv-menu').addEventListener('click', toMenu);
-    PH.audio.play(boss ? 'horn' : adv ? 'badge' : 'ui');
+    PH.audio.play(boss ? 'horn' : s ? 'badge' : 'ui');
   }
   function kingPlay() { if (!KR || KR.done) return; KR.last = null; show('king', false); startMatch(true, true); }
   function kingGo(same) {
@@ -1752,12 +1877,18 @@
   $('btn-vo').addEventListener('click', () => { PH.audio.setVo(!PH.audio.voOn); saveV(); });
   $('btn-callvo').addEventListener('click', () => { PH.audio.setCall(!PH.audio.callOn); saveV(); });
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
-  const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsDoc = PH.mobile && window.frameElement?.id === 'mobile-court' ? parent.document : document;
+  const docEl = fsDoc.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+  const fsEl = () => fsDoc.fullscreenElement || fsDoc.webkitFullscreenElement;
   function fsEnter() {
     if (!fsReq || fsEl()) return Promise.resolve();
     // 全屏后锁住 Esc，Esc 仍是暂停键（长按 Esc 退出全屏）
-    return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); });
+    return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(async () => {
+      if (isTouch) {
+        // The outer viewport stays landscape even when native locking is unavailable.
+        try { await window.screen.orientation?.lock?.('landscape'); } catch {}
+      } else if (navigator.keyboard?.lock) navigator.keyboard.lock(['Escape']).catch(() => {});
+    });
   }
   function fsAuto() {
     if (opening?.open || !FS.on || FS.done || !fsReq) return;
@@ -1766,9 +1897,9 @@
   }
   // 进入失败（不算用户操作的手柄按键等）就等下一次输入再试；带前缀的 WebKit 接口不返回 Promise，只发 error 事件
   function fsFail() { if (FS.on && !fsEl()) FS.done = false; }
-  for (const ev of ['fullscreenerror', 'webkitfullscreenerror']) document.addEventListener(ev, fsFail);
+  for (const ev of ['fullscreenerror', 'webkitfullscreenerror']) fsDoc.addEventListener(ev, fsFail);
   // 没有键盘锁时，Esc 可能只退出全屏。详情返回选人，比赛则照常暂停。
-  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
+  for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) fsDoc.addEventListener(ev, () => {
     if (fsEl()) return;
     if (PD.root()) PD.close();
     else if (!paused && !room.active) setPause(true);
@@ -1779,7 +1910,7 @@
     FS.on = !FS.on; FS.done = true;
     try { localStorage.setItem('ph_autofs', FS.on ? 'on' : 'off'); } catch (e) { /* 隐私模式 */ }
     if (FS.on) fsEnter().catch(fsFail);
-    else if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else if (fsEl()) (fsDoc.exitFullscreen || fsDoc.webkitExitFullscreen).call(fsDoc);
     saveV();
   });
   function skipReplay() { if (screen === 'play' && !paused && G.replay && G.replay.age >= REPLAY_MIN) G.replay.skip = true; }
@@ -2533,6 +2664,21 @@
       d.style.opacity = f.t > 1 ? String(Math.max(0, 1 - (f.t - 1) / 0.3)) : '1';
     }
   }
+  // 同一组粒子反复使用。两轮爆点分别跟随出字和碎裂尾音，不影响比赛随机数。
+  function winShards(layer) {
+    if (FIG_REDUCED.matches || layer.querySelector('.win-shard')) return;
+    const pieces = document.createDocumentFragment();
+    for (let i = 0; i < 96; i++) {
+      const angle = i * 2.39996, radius = .62 + (i * 37 % 71) / 100;
+      const piece = document.createElement('div');
+      piece.className = 'win-shard';
+      const x = (Math.cos(angle) * radius * 1.48).toFixed(3);
+      const y = (Math.sin(angle) * radius).toFixed(3);
+      piece.style.cssText = `--dx:${x};--dy:${y};--lag:${i%2 ? 602 : 500}ms;--life:${740 + (i*79)%780}ms;--size:${2+i%5}px`;
+      pieces.append(piece);
+    }
+    layer.append(pieces);
+  }
   function hud(foulWipe) {
     frameN++;
     stage.classList.toggle('replay', !!(G.replay?.view && screen === 'play'));
@@ -2592,6 +2738,7 @@
         he.style.animation = 'none'; void he.offsetWidth; he.style.animation = '';
         he.querySelector('b').textContent = hr.text; he.querySelector('span').textContent = hr.sub; he.style.setProperty('--hc', hr.col);
         he.classList.toggle('lite', !!hr.lite); he.classList.toggle('win-cue', !!hr.winCue || hr.text === '绝杀');
+        if (he.classList.contains('win-cue')) winShards(he.querySelector('.hero-sparks'));
       }
       he.classList.toggle('out', G.time - hr.t0 > hr.T - 0.4);
     } else if (!he.classList.contains('hidden')) he.classList.add('hidden');
