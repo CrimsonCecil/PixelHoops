@@ -102,7 +102,7 @@
       </div></section>
     </div>`;
   }
-  function html(team,plan,{live}) {
+  function html(team,plan,{live,scout}) {
     return `<div class="mt-board${live?' mt-live':''}">
       <section class="mt-preview" aria-label="战术预演">
         <div class="mt-head"><span></span><h3></h3><em></em></div>
@@ -115,6 +115,9 @@
         <div class="mt-tabs mt-grid" role="group" aria-label="战术分类">
           <button type="button" data-mt-tab="tactics" aria-pressed="true">攻防战术</button>
           <button type="button" data-mt-tab="matchups" aria-pressed="false">防守对位</button>
+          ${scout?`<button type="button" data-scout aria-haspopup="dialog">
+            <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="8" cy="8" r="6"/><path d="M12 12L19 19M5 10V8M8 10V5M11 10V7"/></svg>对手属性</button>`:''}
         </div>
         <div class="mt-controls">
         ${live?'':`<section class="mt-group mt-lineup"><h3>首发位置 <span class="mt-instruct" role="status"></span></h3>
@@ -124,7 +127,7 @@
       </div></div>`;
   }
   const xy = ([x,y]) => `left:${x/6}%;top:${y/4}%`;
-  function mount(container,keys,initial,{live,opponent,onChange}) {
+  function mount(container,keys,initial,{live,opponent,onChange,onScout}) {
     let team = [...keys], plan = {...initial}, source = -1, active = 'attack', last = '';
     const root = container.querySelector('.mt-board'), el = sel=>root.querySelector(sel);
     const buttons = [...root.querySelectorAll('.mt-controls .mt-grid button')];
@@ -291,7 +294,8 @@
       const b=e.target.closest('button');
       if (!b) return;
       PH.audio.play('ui');
-      if (b.dataset.mtTab) setTab(b.dataset.mtTab==='matchups');
+      if (b.hasAttribute('data-scout')) onScout(b,team,owners(),!!plan.matchups);
+      else if (b.dataset.mtTab) setTab(b.dataset.mtTab==='matchups');
       else if (matching) chooseMatch(b);
       else choose(b);
     };

@@ -64,12 +64,72 @@
       <div class="mg-go"><p>21 分制　·　领先 2 分获胜</p>
         <button class="mg-primary" data-gm-main data-act="start">${champ?'挑战传奇':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div>`;
   }
+  function scoutCard(k,slot,guard) {
+    const a=star(k), attrs=PH.managerDraft.ratings(a,slot);
+    const ranked=[...attrs].sort((x,y)=>y.value-x.value), best=ranked[0], weak=ranked.at(-1);
+    const diff=a.ovr-star(guard).ovr;
+    return `<article class="ms-card" data-scout-key="${k}">
+      <div class="ms-star"><span>${face(k,1)}</span>
+        <div><small>${M.positions[slot]} · ${type(k).name}</small><h3>${a.full}</h3></div>
+        ${grade(k)}</div>
+      <div class="ms-points"><span>强项 <b>${best.name} ${best.value}</b></span>
+        <span>弱项 <b>${weak.name} ${weak.value}</b></span></div>
+      <div class="ms-grid">${attrs.map(({key,name,value})=>
+        `<div data-ms-attr="${key}" class="${PH.vcl(value)}" style="--level:${value}%"><span>${name}</span><b>${value}</b></div>`
+      ).join('')}</div>
+      <div class="ms-mark">${face(guard)}<div><small>我方盯防</small><strong>${star(guard).name} ${grade(guard)}</strong></div>
+        <span>${diff?'总评 · '+(diff>0?'对手':'我方')+'高 '+Math.abs(diff):'总评持平'}</span></div>
+      <div class="ms-actions">
+        <button type="button" data-ms-compare aria-haspopup="dialog" ${k===guard?'disabled':''}>对比双方</button>
+        <button type="button" data-ms-detail aria-haspopup="dialog">球员详情 ↗</button>
+      </div></article>`;
+  }
+  // 保留战术板与换人控件原节点，包括尚未完成的换位和盯人选择。
+  function scout(el,button,opponent,team,pairs,manual,live) {
+    if ($('gm-scout')?.open) return;
+    const panel=document.createElement('dialog'), rivals=opponent.keys;
+    const guards=rivals.map((k,i)=>team[pairs.indexOf(i)]);
+    panel.id='gm-scout';
+    panel.setAttribute('aria-labelledby','ms-title');
+    panel.innerHTML=`<header>
+      <div><h2 id="ms-title">对手属性</h2><span>${live?PH.game.G.score.join(' – '):opponent.name}</span></div>
+      <small>对手总评 ${M.average(rivals)}　·　${manual?'指定':'自动'}对位</small>
+      <button type="button" data-ms-return autofocus>返回战术 ×</button>
+    </header><div class="ms-cards">${rivals.map((k,i)=>scoutCard(k,i,guards[i])).join('')}</div>`;
+    el.append(panel);
+    portraits(panel);
+    panel.onclose=()=>{
+      panel.remove();
+      if (button.isConnected) button.focus({preventScroll:true});
+      PH.audio.play('ui');
+    };
+    // 不让原生返回键再触发下层的取消布阵或继续比赛。方向键仍由游戏导航处理。
+    panel.onkeydown=e=>{
+      if (e.key==='Escape' || e.key==='Enter' || e.key==='Tab') e.stopPropagation();
+    };
+    panel.onclick=e=>{
+      e.stopPropagation();
+      const b=e.target.closest('button');
+      if (b?.hasAttribute('data-ms-return')) { panel.close(); return; }
+      if (!b) {
+        const box=panel.getBoundingClientRect();
+        if (e.target===panel && (e.clientX<box.left || e.clientX>box.right || e.clientY<box.top || e.clientY>box.bottom)) panel.close();
+        return;
+      }
+      const key=b.closest('.ms-card').dataset.scoutKey, guard=guards[rivals.indexOf(key)];
+      PH.audio.play('ui');
+      if (b.hasAttribute('data-ms-compare')) PH.playerCompare.show([key,guard],b,true);
+      else PH.playerDetail.show(star(key),1,'对手属性',b,'返回对手属性',{keys:[guard,...rivals,...team],draft:true});
+    };
+    panel.showModal();
+  }
   function tactics(team,plan,live,o) {
-    return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{ live,opponent:o })}</div>`;
+    return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{ live,opponent:o,scout:true })}</div>`;
   }
   function bindTactics(el,team,plan,live,o) {
     PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
       live, opponent:o,
+      onScout:(button,players,pairs,manual)=>scout(el,button,o,players,pairs,manual,live),
       onChange(nextTeam,nextPlan) {
         if (!live) {
           const moved=nextTeam.some((k,i)=>k!==editing.team[i]);

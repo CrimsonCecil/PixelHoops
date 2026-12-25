@@ -124,6 +124,11 @@
 
 /* 一排一组对位，蓝方在左，红方在右。卡片间的短线跟随半场上的三种连线色。 */
 .mt-board .mt-tabs { --mt-on:var(--mt-gold); --mt-bg:#423143 }
+#stage :is(#manager-board,#gm-break) .mt-board .mt-grid button[data-scout] {
+  flex-direction:row; gap:.4em; background:#39263e; color:#ffadbd; border-color:#8a516f;
+}
+.mt-tabs [data-scout] svg { width:1.15em; height:1.15em }
+@media(max-width:370px) { .mt-board .mt-tabs [data-scout] svg { display:none } }
 #stage :is(#manager-board,#gm-break) .mt-tabs.mt-grid button { min-height:36px; padding:.45em }
 .mt-duels { display:grid; grid-template-rows:2.4fr 1fr; gap:var(--mt-space); min-width:0 }
 .mt-assign>div:first-child { display:flex; justify-content:space-between; align-items:center; gap:6px }
@@ -145,7 +150,7 @@
 @container (min-width:1031px) {
   #stage :is(#manager-board,#gm-break) .mt-board .mt-pair button { justify-content:center; gap:1em }
 }
-#stage :is(#manager-board,#gm-break) .mt-board .mt-pair button[aria-pressed=true] { border-color:var(--mt-gold); box-shadow:inset 0 0 0 2px var(--mt-gold); background:#45374a }
+#stage :is(#manager-board,#gm-break) .mt-board .mt-pair button[aria-pressed=true] { color:var(--mt-gold); border-color:var(--mt-gold); box-shadow:inset 0 0 0 2px var(--mt-gold); background:#45374a }
 #stage :is(#manager-board,#gm-break) .mt-board .mt-pair button:is(:hover,.pf,:focus-visible) { outline:2px solid #ffefb1; outline-offset:0 }
 #stage :is(#manager-board,#gm-break) .mt-board .mt-links button {
   width:11.5cqw; aspect-ratio:1; min-height:0; padding:0; position:absolute; transform:translate(-50%,-50%); display:grid; place-items:center;

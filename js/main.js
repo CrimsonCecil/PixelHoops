@@ -3234,6 +3234,7 @@
   // 当前能用手柄操作的界面（从上到下优先）：调参台 / 镜头面板 / 说明 / 选队 / 选人 / 设置 / 结算 / 主菜单 / 训练面板
   function navRoot() {
     const detail = PD.root(); if (detail) return detail;
+    if ($('gm-scout')?.open) return $('gm-scout');
     if (!$('replay-name').classList.contains('hidden')) return $('replay-name');
     if (TUI && TUI.isOpen()) return $('tune');
     if (camOpen && !$('campanel').classList.contains('hidden')) return $('campanel');
@@ -3283,7 +3284,7 @@
       el.tabIndex = -1;
       el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
     }
-    if (manager || ['cc-draft-dialog', 'pd-dialog', 'pc-compare'].includes(root.id)) el.focus({ preventScroll: true });
+    if (manager || ['cc-draft-dialog', 'pd-dialog', 'pc-compare', 'gm-scout'].includes(root.id)) el.focus({ preventScroll: true });
     if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }
   // 面板被重建（切页签 / 选项）后，焦点落回原来的位置
@@ -3475,6 +3476,17 @@
       else {
         navAct(detail, { up: p('Up'), dn: p('Down'), lf: p('Left'), rt: p('Right'), lb: p('LB'), rb: p('RB'), rl: p('RLeft'), rr: p('RRight') });
         if (p('A')) navClick();
+      }
+      I.clearSys(); return;
+    }
+    const scout = $('gm-scout');
+    if (scout?.open) {
+      const pad = k => I.sysPressed('Pad' + k);
+      if (pad('B') || pad('Start') || I.sysPressed('Escape') || I.sysPressed('KeyP')) scout.close();
+      else {
+        navAct(scout, { up:pad('Up') || I.sysPressed('ArrowUp'), dn:pad('Down') || I.sysPressed('ArrowDown'),
+          lf:pad('Left') || I.sysPressed('ArrowLeft'), rt:pad('Right') || I.sysPressed('ArrowRight') });
+        if (pad('A')) navClick();
       }
       I.clearSys(); return;
     }

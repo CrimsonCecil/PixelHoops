@@ -6,10 +6,15 @@
   const revealed = new Set();
   let current, deck, timer, turning, auto;
 
-  function stats(a, seat) {
+  function ratings(a, seat) {
     // 与街区之王相同的八项能力和换算，按位置补足第九项。
     return [...PH.circuit.roles[seat].stats, ninth[seat]].map(([key, name]) => {
-      const n = key === 'pac' ? Math.round(PH.game.t5.passTend({ arch:a }).accuracy * 100) : Math.round(a[key] * 99);
+      const value = key === 'pac' ? Math.round(PH.game.t5.passTend({ arch:a }).accuracy * 100) : Math.round(a[key] * 99);
+      return {key,name,value};
+    });
+  }
+  function stats(a, seat) {
+    return ratings(a, seat).map(({key,name,value:n}) => {
       return `<span class="${PH.vcl(n)}" data-attr="${key}"><small>${name}</small><b>${Number.isFinite(n) ? n : '—'}</b></span>`;
     }).join('');
   }
@@ -211,5 +216,5 @@
       }
     }
   }
-  PH.managerDraft = { html, mount, stop, reveal, opened:k=>!current?.includes(k) || revealed.has(k) };
+  PH.managerDraft = { html, mount, stop, reveal, ratings, opened:k=>!current?.includes(k) || revealed.has(k) };
 })();
