@@ -4102,9 +4102,10 @@
   // 档位按玩家看到的整数百分比划分。动作来源只用于复盘，不决定文字或颜色。
   function contestFeedback(value) {
     const pct = Math.round(clamp(value, 0, 1) * 100);
-    if (pct < 5) return { pct, label: '空位', color: '#7dff8a' };
-    if (pct < 30) return { pct, label: '轻微干扰', color: '#ffd24a' };
-    if (pct < 50) return { pct, label: '中等干扰', color: '#ff983f' };
+    // 空位 0–3%，余下的 97 个整数按 32、33、32 分到三档。
+    if (pct < 4) return { pct, label: '空位', color: '#7dff8a' };
+    if (pct < 36) return { pct, label: '轻微干扰', color: '#ffd24a' };
+    if (pct < 69) return { pct, label: '中等干扰', color: '#ff983f' };
     return { pct, label: '严重干扰', color: '#ff5656' };
   }
   function contestInfo(s, d, cls, dx = d.x - s.x, dy = d.y - s.y) {

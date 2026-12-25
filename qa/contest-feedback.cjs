@@ -36,8 +36,15 @@ function release(sh, v = 'set', V = g._qa.SV[v], kind = 'shot') {
   return L;
 }
 
-for (const [value, expected] of [[0, '空位'], [.044, '空位'], [.046, '轻微干扰'], [.15, '轻微干扰'],
-  [.294, '轻微干扰'], [.296, '中等干扰'], [.494, '中等干扰'], [.496, '严重干扰'], [1, '严重干扰']]) {
+for (const [from, to, expected] of [[0, 3, '空位'], [4, 35, '轻微干扰'], [36, 68, '中等干扰'], [69, 100, '严重干扰']]) {
+  for (let i = from; i <= to; i++) {
+    const { pct, label } = g.contestFeedback(i / 100);
+    assert.equal(pct, i);
+    assert.equal(label, expected);
+  }
+}
+for (const [value, expected] of [[.034, '空位'], [.036, '轻微干扰'], [.354, '轻微干扰'],
+  [.356, '中等干扰'], [.684, '中等干扰'], [.686, '严重干扰']]) {
   assert.equal(g.contestFeedback(value).label, expected);
 }
 function standing(mid, def, gap) {
@@ -48,8 +55,11 @@ function standing(mid, def, gap) {
 }
 const weak = standing(.35, .95, 1.72), strong = standing(.99, .95, 1.72);
 assert.equal(weak.contest, strong.contest);
-assert.equal(weak.cl, '严重干扰');
+assert.equal(weak.cl, '中等干扰');
 assert.equal(strong.cl, '中等干扰');
+assert(weak.effectiveContest > strong.effectiveContest);
+assert.equal(standing(.35, .95, 1.45).cl, '严重干扰');
+assert.equal(standing(.99, .95, 1.45).cl, '中等干扰');
 assert(standing(.35, .2, 1.72).effectiveContest < weak.effectiveContest);
 assert.equal(standing(.35, .95, 4).cl, '空位');
 

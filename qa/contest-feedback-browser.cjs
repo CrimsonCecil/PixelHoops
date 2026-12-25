@@ -28,6 +28,12 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.getByTestId('btn-start').click();
     await page.evaluate(() => { if (PH.game.G.intro) PH.game.introEnd(); });
     await step(1040);
+    // 固定攻防能力，确保只改站防距离就能覆盖从空位到 69% 以上的严重干扰。
+    await page.evaluate(() => {
+      const [sh, , , df] = PH.game.G.players;
+      sh.r = { ...sh.r, mid: .35 };
+      df.r = { ...df.r, def: .99 };
+    });
     const scenarios = [['severe', .76, '严重干扰'], ['medium', 1.49, '中等干扰'], ['light', 2.28, '轻微干扰'], ['open', 3.2, '空位']];
     for (const [name, gap, label] of scenarios) {
       const pct = await page.evaluate(gap => {
