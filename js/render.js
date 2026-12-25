@@ -3050,26 +3050,28 @@
     mates.forEach((p, i) => {
       const hp = heads[p.id];
       if (!hp || hp.d < 1) return;
-      const tx = Math.round(hp.x), ty = Math.round(hp.y - hp.s * 0.31) - 2;
+      const tx = Math.round(hp.x), outside = tx < 0 || tx >= W;
+      const targetY = Math.round(hp.y - hp.s * 0.31) - 17;
+      const baseX = clampR(tx, 18, W - 18);
       const color = i ? '#ff7973' : '#64ffa1', glyph = PASS_GLYPH3[keys[i]];
       // 优先正上方。底角受信息卡遮挡或队友重叠时，移到侧边，箭头仍指回本人。
       const other = heads[mates[1 - i]?.id];
       const close = other && Math.abs(hp.x - other.x) < 23 && Math.abs(hp.y - other.y) < 21;
       const side = close ? Math.sign(hp.x - other.x) || (i ? 1 : -1) : tx < W / 2 ? 1 : -1;
       const positions = [close ? side * 15 : 0, side * 23, -side * 23].map(dx => {
-        const x = clampR(tx + dx, 12, W - 12);
+        const cx = clampR(baseX + dx, 18, W - 18);
         let top = 11;
-        for (const r of avoid) if (x + 11 > r.x0 && x - 11 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 11);
-        const y = clampR(ty - 15, top, H - 12);
-        const overlap = placed.some(q => Math.abs(q.x - x) < 23 && Math.abs(q.y - y) < 21);
-        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - x) < 11 + q.s * 0.3 && Math.abs(q.y - y) < 10 + q.s * 0.27);
-        return { x, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(x - tx) + Math.abs(y - ty + 15) };
+        for (const r of avoid) if (cx + 11 > r.x0 && cx - 11 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 11);
+        const y = clampR(targetY, top, H - 12);
+        const overlap = placed.some(q => Math.abs(q.x - cx) < 23 && Math.abs(q.y - y) < 21);
+        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 11 + q.s * 0.3 && Math.abs(q.y - y) < 10 + q.s * 0.27);
+        return { x: cx, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(cx - tx) + Math.abs(y - targetY) };
       });
       const { x, y } = positions.sort((a, b) => a.cost - b.cost)[0];
       placed.push({ x, y });
       const dx = tx - x, dy = hp.y - y, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
-      const tip = clampR(len - hp.s * 0.31 - 2, 11, 25);
+      const tip = outside ? 16 : clampR(len - hp.s * 0.31 - 2, 11, 25);
       ctx.beginPath();
       ctx.moveTo(x + ux * 7 - uy * 7, y + uy * 7 + ux * 7);
       ctx.lineTo(x + ux * tip, y + uy * tip);
