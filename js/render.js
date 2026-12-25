@@ -84,16 +84,24 @@
   ];
   const CAM3A = PH.CAM3ALL = CAM3;
   if (PH.TUNE && PH.TUNE.reg) PH.TUNE.reg(CAM3A.map((d) => ({ ...d, display: CAMERA_DISPLAY[d.k] })));
-  function cam3Tuned() { const o = {}; for (const c of CAM3A) o[c.f] = PH.TUNE && PH.TUNE.has(c.k) ? +PH.TUNE.get(c.k) : c.v; return o; }
+  const managerCam = PH.MANAGER_CAM = CAM3A.filter(c => c.f !== 'me').map(c => ({...c,k:'manager_'+c.k.slice(3)}));
+  function cam3Tuned(mode) { const o = {}; for (const c of mode === 'manager' ? managerCam : CAM3A) o[c.f] = PH.TUNE && PH.TUNE.has(c.k) ? +PH.TUNE.get(c.k) : c.v; return o; }
   // 镜头面板改值：写进调参台（会算作当前配置的未保存改动）；没有调参表时直接改
   function setCamTuned(o, mode) {
     if (mode === 't5') { PH.T5?.setCam(o); return; }
-    if (mode === 't3') { for (const c of CAM3A) if (c.f in (o || {}) && PH.TUNE) PH.TUNE.set(c.k, o[c.f]); return; }
+    if (mode === 't3' || mode === 'manager') { for (const c of mode === 'manager' ? managerCam : CAM3A) if (c.f in (o || {}) && PH.TUNE) PH.TUNE.set(c.k, o[c.f]); return; }
     const T = PH.TUNE, raw = {};
     for (const f in o || {}) { if (T && CAM_K[f] && T.has(CAM_K[f])) T.set(CAM_K[f], o[f]); else raw[f] = o[f]; }
     if (Object.keys(raw).length) setCam(raw);
   }
-  function resetCamTuned(mode) { const T = PH.TUNE; if (mode === 't5') { PH.T5?.resetCam(); return; } if (mode === 't3') { if (T) for (const c of CAM3A) T.reset(c.k); return; } if (T && T.has('camZoom')) { for (const k of CAM_KS) T.reset(k); } else setCam(CAM_DEF); }
+  function resetCamTuned(mode) {
+    const T = PH.TUNE;
+    if (mode === 't5') { PH.T5?.resetCam(); return; }
+    if (mode === 't3' || mode === 'manager') {
+      for (const c of mode === 'manager' ? managerCam : CAM3A) T?.reset(c.k);
+    } else if (T && T.has('camZoom')) { for (const k of CAM_KS) T.reset(k); }
+    else setCam(CAM_DEF);
+  }
 
   function proj(x, y, z) {
     const ex = x - cam.x, ey = y - cam.y, dz = z - cam.z, dx = ex * cam.ca - ey * cam.sa, dy = ex * cam.sa + ey * cam.ca;
@@ -477,7 +485,7 @@
     const hits = G.fx?.actionZoom, tune = PH.TUNE, spec = PH.CAM_IMPACT;
     if (!hits?.length || !spec || G.mode === 'demo' || G.replay || G.intro || G.cutin || PH.tapeView?.open || G.hero?.winCue ||
         (G.phase !== 'live' && G.phase !== 'dead') || PH.game.rimSlowActive(G)) return false;
-    const prefix = G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_';
+    const prefix = PH.game.cameraPrefix(PH.game.cameraMode(G.mode));
     if (!tune.get(prefix + 'camImpactOn') || (prefix === 'l1_' && (G.cz || G.vopt?.close === false || !tune.get('l1_camCloseOn')))) return false;
     if (tune.get(prefix + 'camDollyOn')) return actionDolly(G, hits, prefix, xy, hud, visualLead);
     // 触点缩放仅改焦距与主点；不与机位推进叠加。
@@ -534,7 +542,7 @@
       const age = q.t + visualLead, t = Math.min(age, q.releaseAt ?? age) / pace;
       const up = t < s.push ? ease(t / s.push) : 1 - ease((t - s.push - s.hold) / s.back);
       let w = up * (q.releaseAt == null ? 1 : 1 - ease((age - q.releaseAt) / 0.12));
-      if (prefix === 't3_' && cam.F > 400 * CLOSE3_LENS && q.kind === 'Steal') {
+      if (G.mode === 't3' && cam.F > 400 * CLOSE3_LENS && q.kind === 'Steal') {
         // 贴边抢断时，球会随运球动作反复越过推镜的安全边界。先按剩余空间渐退。
         const b = G.ball, p = proj(b.x, b.y, b.z);
         const room = Math.min(p.x, W - p.x) - BALL_R * p.s;
@@ -544,7 +552,7 @@
       const x = q.ax ?? q.x, y = q.ay ?? q.y, z = q.az ?? q.z, [cx,cy] = xy ? xy(x,y) : [x,y];
       const target = proj(cx,cy,z), soloRim = prefix === 'l1_' && q.kind !== 'Steal';
       const above = hud && target.x >= hud.x0 && target.x <= hud.x1 ? hud.y1 : 0;
-      const frameHigh = soloRim || (prefix === 't3_' && q.kind !== 'Steal' && above > 0);
+      const frameHigh = soloRim || (G.mode === 't3' && q.kind !== 'Steal' && above > 0);
       if (!screen(target) && !(frameHigh && nearTop(target))) continue;
       let ex = cx - bx, ey = cy - by, ez = z - bz;
       const len = Math.hypot(ex,ey,ez), rail = Math.min(meters, len*s.near), d = w*rail;
@@ -3396,7 +3404,7 @@
   // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、投篮飞行、抢板时跟球。
   // 跟随点经过临界阻尼平滑，镜头位置和速度都连续，不会跳
   function camera3(G, dt) {
-    const C = cam3Tuned(), b = G.ball, me = G.players.find((q) => q && q.ring);
+    const C = cam3Tuned(PH.game.cameraMode(G.mode)), b = G.ball, me = G.players.find((q) => q && q.ring);
     const ARC_TOP = HOOP.y - 6.75;
     const close = C.lens > CLOSE3_LENS && !G.intro && !G.replay?.view && !G.cutin && !PH.tapeView?.open;
     const checking = G.phase === 'check' && !G.intro && !G.replay?.view && !PH.tapeView?.open;
@@ -3415,7 +3423,7 @@
     let tx = Math.max(-7.5, Math.min(7.5, (p || b).x)), ty = Math.max(0, Math.min(14, (p || b).y));
     // 锚点在球和自己控制的球员之间；投篮越接近篮筐，越让镜头跟上球，但仍留一部分给自己。
     // 只跟地面位置，球飞高时不抬机位；出手和落板沿用同一个平滑器。
-    if (me) {
+    if (me && C.me) {
       const toRim = b.state === 'shot' ? 1 - Math.min(1, Math.hypot(b.x - HOOP.x, b.y - HOOP.y) / 8) : 0;
       const share = C.me * (1 - 0.7 * toRim);
       tx += (Math.max(-7.5, Math.min(7.5, me.x)) - tx) * share;
@@ -3501,7 +3509,7 @@
   // 入场保留远景推镜；交锋从同一侧拍，换人说话就切，蓝方在画面左侧、红方在右侧。
   let intro3 = null;
   function camera3Intro(G, dt, fp) {
-    const K = PH.game.K, talk = fp.mode === 'talk';
+    const K = PH.game.rpK(G.mode), talk = fp.mode === 'talk';
     if (!intro3 || intro3.intro !== G.intro) intro3 = { intro: G.intro, x: cam.x, y: cam.y, z: cam.z, p: Math.atan2(cam.fz, cam.fy), F: cam.F, ox: offsetX3, oy: offsetY3 };
     const S = intro3, cut = talk && S.speaker !== fp.id, k = cut ? 1 : 1 - Math.exp(-K.camIn3Pull * dt);
     S.speaker = talk ? fp.id : null;
@@ -4065,29 +4073,37 @@
   // room：画布高度对应多少倍身高（留出举手的空间）；传 0 时所有球员用同一把尺子，能看出身高差
   let showCv = null;
   const showPl = new Map();
+  // 半身框和选秀全身框只调演示姿态，保持自然臂长。展臂时手肘稍向前收，前臂转向镜头。
+  PH.render.cardPose = function (move, elapsed, duration, full = false) {
+    const pose = PH.game.showPose(move, elapsed, duration);
+    if (!move) return pose;
+    if (move === 'flex' || move === 'shimmy' || move === 'shrug') { pose.aLq *= 0.84; pose.aRq *= 0.84; }
+    for (const side of ['L','R']) {
+      const q = 'a' + side + 'q', f = 'a' + side + 'f';
+      if (pose[q] > 0.2) {
+        pose[q] = 0.2 + (pose[q] - 0.2) * (full ? 0.77 : move === 'shrug' ? 0.36 : 0.48);
+        pose[f] -= 0.38 * (pose[q] - 0.2);
+      }
+    }
+    if (move === 'wag') pose.aRp *= 0.92;
+    return pose;
+  };
   PH.render.playerShow = function (target, arch, side, pose, face, room, bust = false) {
     const key = arch.key + ':' + side + ':' + (PH.boundInk?.slot(arch.key)||'');
     if (!showCv) { showCv = document.createElement('canvas'); showCv.width = 360; showCv.height = 400; }
     if (!previewCache.has(key)) PH.render.playerPreview(showCv, arch, side);
     const still = previewCache.get(key), saved = { ctx, W, H, cam: { ...cam }, view: { ...CAMV } };
     const aspect = target.width / target.height;
-    let ch = bust ? Math.max(still.tall * 0.68, still.width * 1.13 / aspect) : room ? still.tall * room : 286;
-    const bottom = bust ? still.feet - still.tall * 1.055 + ch : still.feet + 4;
+    // 半身卡按站姿的身高、肩宽定一次景别，固定头顶留白。不能跟着手势拉远镜头。
+    const ch = bust ? Math.max(still.tall * 0.765, still.tall * 0.68 / aspect, still.width * 1.38 / aspect) : room ? still.tall * room : 286;
+    const bottom = bust ? still.feet - still.tall * 1.08 + ch : still.feet + 4;
     let p = showPl.get(key);
     if (!p) { p = PH.game.t5.makePlayer(side, arch.key, 'human'); PH.game.dress(p); showPl.set(key, p); }
     try {
       ctx = showCv.getContext('2d'); W = 360; H = 400; ctx.clearRect(0, 0, W, H);
       setCam({ height: 1.2, dist: 6, zoom: 1.25, push: 0 }); cam.x = 0; cam.y = -5.5; cam.oy = 10;
       Object.assign(p.pose, pose); p.face = -Math.PI / 2 + (face || 0);
-      const frame = drawPlayer(p, {});
-      if (bust) {
-        // 手臂伸出时临时拉远，画框下沿仍固定在腰部。用骨架投影留余量，不读回画布逐像素求轮廓。
-        const s = proj(0, 0, 0).s, body = p.col.body;
-        const fit = (q, r) => { ch = Math.max(ch, 2 * (Math.abs(q.x - W / 2) + r) / aspect, bottom - q.y + r); };
-        fit(frame.head, (body?.headScale || 1) * 0.24 * s + 4);
-        const r = 0.078 * (body?.armThickness || 1.3) * s + 4;
-        for (const j of ['shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) fit(proj(...frame.k[j]), r);
-      }
+      drawPlayer(p, {});
     } finally { ctx = saved.ctx; W = saved.W; H = saved.H; Object.assign(cam, saved.cam); Object.assign(CAMV, saved.view); }
     const c = target.getContext('2d'), cw = ch * aspect;
     c.clearRect(0, 0, target.width, target.height); c.imageSmoothingEnabled = false;

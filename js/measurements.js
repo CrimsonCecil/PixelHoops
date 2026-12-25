@@ -378,7 +378,7 @@ window.PH.buildTags = {
   markkanen: 'lean', matkovic: 'balanced', maxey: 'balanced', mbridges: 'muscular',
   mbrown: 'lean', mcbride: 'muscular', mccain: 'balanced', mccollum: 'lean',
   mcdaniels: 'lean', meleek: 'lean', melton: 'lean', merrill: 'balanced',
-  missi: 'lean', mitchell: 'muscular', mobley: 'lean', monk: 'lean',
+  missi: 'balanced', mitchell: 'muscular', mobley: 'lean', monk: 'lean',
   morant: 'lean', mpj: 'lean', mrobinson: 'muscular', mwagner: 'muscular',
   naw: 'lean', nembhard: 'balanced', nesmith: 'muscular', niang: 'heavy',
   nmarshall: 'balanced', npowell: 'muscular', nreid: 'heavy', og: 'muscular',

@@ -285,6 +285,7 @@
     skip.classList.remove('pf'); skip.removeAttribute('data-draft-skip'); skip.removeAttribute('data-cc-main'); skip.textContent = '稍后继续';
     dialog.querySelector('[data-draft-compare]').disabled = false;
     dialog.removeAttribute('data-draft-reveal'); row.inert = false;
+    PH.draftFigures.mount(row); // 跳过动画时补齐还没翻到正面的卡。
     dialog.querySelectorAll('.cc-pack-scene,.cc-card-back').forEach(el => el.remove());
     row.querySelectorAll('button').forEach(b => { b.disabled = false; });
     const first = row.querySelector('[data-draft-card]');
@@ -298,13 +299,13 @@
     const totalsOpen = !!root.querySelector('.cc-totals[open]');
     clearTimeout(revealTimer);
     clearTimeout(signedTimer);
+    PH.draftFigures.stop(root);
     root.querySelector('dialog[open]')?.close();
     root.style.setProperty('--cc-accent', colors[n]);
     root.dataset.phase = drafting ? 'draft' : 'tour';
     root.innerHTML = header(s) + (drafting ? draft(s, reveal) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s);
     postcard(root.querySelector('.cc-art'), n, data().stages[n].court);
     root.querySelectorAll('[data-face]').forEach((cv) => window.__portrait(cv, cv.dataset.face, Number(cv.dataset.side)));
-    root.querySelectorAll('[data-draft-face]').forEach((cv) => PH.render.playerPreview(cv, rid(cv.dataset.draftFace), 0));
     const totals = root.querySelector('.cc-totals');
     if (totals) {
       totals.open = totalsOpen;
@@ -313,6 +314,7 @@
     const dialog = root.querySelector('.cc-draft-dialog');
     if (dialog) {
       dialog.showModal();
+      if (!reveal) PH.draftFigures.mount(dialog);
       focus = reveal ? '[data-draft-skip]' : '[data-draft-card]';
       // 最后一张翻正后解锁；系统关闭 CSS 动画或后台漏事件时也能退出。
       if (reveal) revealTimer = setTimeout(() => finishReveal(dialog), 2500);
@@ -334,6 +336,7 @@
   // 先保存签约，再播入队动画。直到动画结束或手动跳过才打开下一包。
   function announcePick(dialog, pad) {
     const a = rid(choice), s = data().get(), next = data().nextSeat(s);
+    PH.draftFigures.stop(dialog);
     dialog.setAttribute('data-signed', '');
     for (const b of dialog.querySelectorAll('button')) b.disabled = true;
     for (const el of dialog.children) el.inert = true;
@@ -367,7 +370,12 @@
     const cues = { 'cc-coin-impact': 'draftCoin', 'cc-tear-top': 'draftTear', 'cc-card-face-in': 'draftTurn' };
     root.addEventListener('animationstart', (e) => {
       const cue = cues[e.animationName];
-      if (cue && e.target.closest('dialog[open][data-draft-reveal]')) PH.audio.play(cue);
+      if (!cue || !e.target.closest('dialog[open][data-draft-reveal]')) return;
+      if (e.animationName === 'cc-card-face-in') {
+        const cell = e.target.closest('.cc-draft-cell');
+        PH.draftFigures.reveal(cell, Array.from(cell.parentElement.children).indexOf(cell));
+      }
+      PH.audio.play(cue);
     });
     root.addEventListener('animationend', (e) => {
       if (e.animationName === 'cc-card-face-in' && e.target.matches('.cc-draft-cell:last-child .cc-draft-card')) finishReveal(e.target.closest('dialog'));
@@ -456,5 +464,5 @@
     if (index !== Math.min(s.stage, 4) || !archive && s.stage === 5) { open(); return true; }
     return false;
   }
-  PH.circuitView = { mount, open, back, primary: () => { if (!confirmReset) (root.querySelector('dialog[open]') || root).querySelector('[data-cc-main]')?.click(); } };
+  PH.circuitView = { mount, open, back, postcard, primary: () => { if (!confirmReset) (root.querySelector('dialog[open]') || root).querySelector('[data-cc-main]')?.click(); } };
 })();

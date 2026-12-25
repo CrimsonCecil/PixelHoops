@@ -1,0 +1,86 @@
+/* 经理人 · 首发轮换和临场预约 */
+.mg-rotation { container-type:inline-size; width:100% }
+.mg-rotation[hidden], #stage :is(#manager-board,#gm-break) .mg-rotation [hidden] { display:none }
+.mg-rotation .mb-row {
+  --mb-gap:clamp(5px,.65cqw,11px);
+  --mb-label:clamp(12px,min(1.12cqw,1.78vh),17px);
+  --mb-text:clamp(14px,min(1.35cqw,2.12vh),21px);
+  display:grid; grid-template-columns:minmax(0,1fr); gap:var(--mb-gap);
+}
+.mg-rotation .mb-subs { grid-template-columns:7.7em minmax(0,3.6fr) minmax(0,var(--mb-share)); font-size:var(--mb-label) }
+.mg-rotation :is(.mb-floor,.mb-bench) { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:var(--mb-gap) }
+.mg-rotation .mb-action { display:grid; align-content:center; justify-items:center; gap:2px; color:var(--mg-sub); text-align:center }
+.mg-rotation .mb-title { display:flex; align-items:center; gap:.4em; color:#ffdc83; font-size:var(--mb-text) }
+.mg-rotation .mb-title svg { fill:none; stroke:currentColor; stroke-width:2.3; width:1.2em; height:1em }
+#stage #gm-break .mg-rotation [data-mb-cancel] {
+  padding:4px 7px; min-height:32px; color:#ffe297; background:#47354a; border-color:#d3a067; font-size:var(--mb-text);
+}
+#stage :is(#manager-board,#gm-break) .mg-rotation .mb-row .mb-player {
+  --mb-tone:#93d7ff;
+  position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"face name grade" "face info grade";
+  padding:5px var(--mb-gap); align-items:center; align-content:center; gap:1px var(--mb-gap);
+  min-height:46px; text-align:left; color:#f9f4ff; background:linear-gradient(115deg,#244461,#1b2945 74%);
+  border:1px solid #456989; box-shadow:inset 3px 0 var(--mb-tone); font-size:var(--mb-text);
+}
+#stage :is(#manager-board,#gm-break) .mg-rotation .mb-row .mb-reserve {
+  --mb-tone:#d5b0ff; border-color:#6b5385; background:linear-gradient(115deg,#432e59,#29223f 74%);
+}
+#stage #gm-break .mg-rotation .mb-live .mb-player { grid-template-areas:"face name energy" "face info info" "stats stats stats" }
+#stage #gm-break .mg-rotation .mb-live .mb-reserve { grid-template-areas:"face name name" "face info grade" "face energy grade" }
+.mg-rotation .mb-player canvas { grid-area:face; width:clamp(28px,min(3.3cqw,5vh),50px); height:auto; image-rendering:pixelated }
+.mg-rotation .mb-name { grid-area:name; color:#fff6dd }
+.mg-rotation .mb-player b { grid-area:grade; color:var(--rating); text-shadow:var(--rating-glow); font:normal 1.25em var(--font) }
+.mg-rotation :is(.mb-info,.mg-task) { grid-area:info; color:var(--mb-tone); font-size:var(--mb-label) }
+.mg-rotation :is(.mb-name,.mb-info,.mg-task) { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.mg-rotation .mb-stats {
+  grid-area:stats; display:flex; justify-content:space-evenly; gap:.25em; white-space:nowrap;
+  border-top:1px solid #acc8fc38; padding-top:3px; color:#d6ddf3; font-size:var(--mb-label);
+}
+.mg-rotation .mb-energy { grid-area:energy; display:flex; align-items:center; gap:.2em; font-size:var(--mb-label); color:#85ffca }
+.mg-rotation .mb-energy[data-level=mid] { color:#ffda76 }
+.mg-rotation .mb-energy[data-level=low] { color:#ff9b91 }
+.mg-rotation .mb-energy svg { fill:currentColor; width:.75em; height:1em }
+.mg-rotation .mb-mark:empty { display:none }
+#stage :is(#manager-board,#gm-break) .mg-rotation .mb-row .mb-player[aria-pressed=true] {
+  background:linear-gradient(115deg,#4b3851,#2c2b40); color:#ffdc83; border-color:currentColor; box-shadow:inset 0 0 0 1px;
+}
+#stage :is(#manager-board,#gm-break) .mg-rotation .mb-row .mb-reserve[aria-pressed=true] {
+  color:#82ffda; background:linear-gradient(115deg,#1e494d,#16293f);
+}
+.mg-rotation .mb-mark:not(:empty) {
+  grid-area:face; position:relative; align-self:end; justify-self:center; top:5px;
+  padding:0 2px; font-size:var(--mb-label); background:#ffdc83; color:#182032;
+}
+.mg-rotation .mb-reserve .mb-mark:not(:empty) { background:#82ffda }
+#stage #gm-break .mg-rotation .mb-row button:disabled { opacity:1; cursor:default }
+#stage :is(#manager-board,#gm-break) .mg-rotation .mb-row button:enabled:is(:hover,.pf,:focus-visible) {
+  outline:2px solid #fff3c0; outline-offset:0; filter:brightness(1.13);
+}
+/* 只给出现轮换栏的赛前页留出一行，避免把应用按钮推到首屏下方。 */
+@container (min-width:741px) {
+  #manager-board .mg-rotation:not([hidden]) + .mg-tactic-host .mt-board {
+    --mt-space:clamp(6px,.94vh,15px); min-height:clamp(450px,calc(100dvh - 240px),790px);
+  }
+  #manager-board .mg-rotation:not([hidden]) + .mg-tactic-host .mt-controls { grid-template-rows:1.45fr repeat(3,1fr) }
+}
+@container (max-width:1000px) {
+  .mg-rotation .mb-subs { grid-template-columns:minmax(0,3.6fr) minmax(0,var(--mb-share)); gap:6px }
+  .mg-rotation .mb-action { display:flex; grid-column:1/-1; justify-content:space-between; padding-inline:2px; align-items:center }
+  #stage #gm-break .mg-rotation .mb-live .mb-player { grid-template-areas:"face name name" "face energy energy" "info info info" "stats stats stats" }
+  #stage #gm-break .mg-rotation .mb-live .mb-reserve { grid-template-areas:"face name name" "face energy energy" "info info grade" }
+}
+@container (max-width:740px) {
+  .mg-rotation .mb-row.mb-subs { grid-template-columns:minmax(0,1fr) }
+  #stage :is(#manager-board,#gm-break) .mg-rotation .mb-row .mb-player { padding:5px; gap:2px 4px }
+  #stage #gm-break .mg-rotation .mb-live .mb-reserve { grid-template-areas:"face name grade" "face info grade" "face energy grade" }
+  #stage #gm-break .mg-rotation .mb-live .mb-player:not(.mb-reserve) { text-align:center }
+}
+@container (max-width:480px) {
+  #stage #manager-board .mg-rotation .mb-floor .mb-player { grid-template-areas:"face info grade" "name name name"; text-align:center }
+  #stage #manager-board .mg-rotation .mb-floor .mb-player b { font-size:1em }
+  #stage #gm-break .mg-rotation .mb-live .mb-player:not(.mb-reserve) { grid-template-areas:"face energy energy" "name name name" "info info info" "stats stats stats" }
+  .mg-rotation .mb-live .mb-floor .mb-energy { justify-content:center }
+  .mg-rotation .mb-long { display:none }
+  .mg-rotation .mb-stats { font-size:11px; gap:1px; flex-wrap:wrap }
+}

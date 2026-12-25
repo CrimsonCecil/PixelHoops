@@ -61,7 +61,7 @@
   position: relative; min-height: 0; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
   border-right: 1px solid #35466a; background: #101b32; overflow: hidden; isolation: isolate;
 }
-.pd-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; background:
+.pd-art { position: absolute; inset: 0; pointer-events: none; overflow: hidden; container-type: size; background:
   radial-gradient(ellipse at 54% 43%, #35588d 0, #1d365e 38%, transparent 70%),
   linear-gradient(142deg, #152643 0%, #0c1527 84%); }
 .pd-art::before { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(131deg, #86abf113 0 1px, transparent 1px 38px); opacity: .62; }
@@ -71,7 +71,11 @@
 }
 .pd-orbit { position: absolute; inset: auto -14% 11%; width: 128%; height: 38%; stroke: #93b6fb; stroke-width: 1; opacity: .28; }
 .pd-art-frame { position: absolute; inset: 46px 0 72px; overflow: hidden; }
-.pd-art-frame canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center bottom; image-rendering: pixelated; }
+.pd-art-frame canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; object-position: center; image-rendering: pixelated; }
+/* 纵向长卡显示全身时，将球场线对齐画布中的脚底。 */
+@container (max-aspect-ratio: 4/9) {
+  .pd-orbit { top:calc(50% + 74cqw - 13px); height:42cqw; transform:translateY(-79%); }
+}
 .pd-identity::after { content: ''; position: absolute; z-index: 1; pointer-events: none; inset: auto 0 0; height: 30%; background: linear-gradient(180deg, transparent, #101a2cee 53%, #0d1729 81%); }
 .pd-id-stage { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 22px 20px 0; z-index: 2; }
 .pd-team { display: flex; align-items: center; gap: 9px; min-width: 0; }

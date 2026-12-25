@@ -5,7 +5,7 @@ global.window = global;
 let seed=83;
 Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
 global.localStorage={getItem(){return global.saved||null;},setItem(k,v){global.saved=v;}};
-for(const n of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager']) require('../js/'+n+'.js');
+for(const n of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) require('../js/'+n+'.js');
 const {manager:m,game, T3:t}=PH, g=game.G;
 m.get();
 const team=['reggiemiller','jdub','mutombo'], rivals=m.stages[4].keys;

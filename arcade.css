@@ -427,7 +427,7 @@
  .pd-dialog .pd-id-text h2{font-size:23px}
  .pd-dialog .pd-bio dd{margin-top:0}
 }
-@media(max-width:850px) and (orientation:portrait){
+@media(max-width:780px) and (orientation:portrait){
  .pd-dialog .pd-id-text{max-width:61%}
  .pd-dialog .pd-bio{flex-wrap:wrap;gap:1px 6px}
  .pd-dialog .pd-bio dd{font-size:14px}
@@ -435,7 +435,7 @@
  .pd-dialog .pd-bio div:nth-child(4) dt{display:inline-block;margin-right:6px;font-size:14px}
  .pd-dialog .pd-bio div:nth-child(4) dd{display:inline}
 }
-@media(max-height:540px) and (orientation:landscape){
+@media(max-height:540px) and (min-width:650px){
  .pd-dialog .pd-id-text{position:relative;left:auto;bottom:auto;width:100%;max-width:none;padding:0 8px 5px}
  .pd-dialog .pd-id-text h2{font-size:clamp(17px,2.48vw,22px);max-width:100%;margin-bottom:3px}
  .pd-dialog .pd-bio,.pd-dialog .pd-bio:has(>div:nth-child(4)){display:flex;flex-wrap:wrap;gap:0 6px;align-items:center}
@@ -706,7 +706,6 @@
 .pd-dialog .pd-key-stat,.pd-dialog .pd-stat {
   display:grid; padding:.44em .6em; background:#14223a; border:1px solid #344965; gap:.25em; cursor:help;
 }
-.pd-dialog .pd-stat>span::after,.pd-dialog .pd-key-stat>span::after { content:' ?'; color:#93b4d5; font-size:.86em; }
 .pd-dialog :is(.pd-key-stat,.pd-stat,.pd-badge):is(:hover,:focus-visible,.pf) { background:#203653; border-color:#9ce9ff; }
 .pd-dialog :is(.pd-key-stat,.pd-stat,.pd-scout-stats button,.pd-groups button,.pd-career-kpis>div)>b { font-size:1.35em; }
 .pd-dialog .pd-grade-0 { --pd-grade:#becae1; }
@@ -804,6 +803,11 @@
 #stage #menu[data-view=select][data-ma] #qvol { top:100%; bottom:auto; }
 .pd-dialog .pd-id-stage { align-items:flex-start; }
 .pd-dialog .pd-motion { bottom:auto; left:1.4vw; right:auto; top:clamp(78px,10.5dvh,165px); }
+/* 单栏资料卡把动作按钮放在总评下方，避开左侧姓名和身高。 */
+@media(max-width:649px),(max-width:780px) and (min-height:541px) {
+  .pd-dialog .pd-identity .pd-motion { inset:auto 9px 7px auto; width:56px; height:36px; padding:0; justify-content:center; font-size:13px; }
+  .pd-dialog .pd-motion .pd-icon { display:none; }
+}
 .pd-dialog .pd-paths+.pd-form { margin-top:.65em; }
 
 #stage #menu[data-view=select] :is(#ma-seat b,#ma-targets button span,#ma-current,#front-roster-title) {

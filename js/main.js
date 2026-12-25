@@ -47,6 +47,7 @@
   const rooms = PH.rooms, room = rooms.room;
   let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0, netSent = 0;
   let managerMatch = null;
+  let managerBox = null;
   let circuitMatch = null; // 只在本机巡回赛上场时持有；不从联机配置恢复这个标记。
   // 托管：在线对局里让电脑接手本机球员，按任意键 / 手柄键 / 触屏收回。主机把托管中的球员 ctrl 临时改成 cpu，aiTk 记原值
   let aiOn = false, aiPadBase = null;
@@ -476,9 +477,7 @@
     }
     f.chosen = chosen;
     const elapsed = (now - f.bustAt) / 1000, move = elapsed < FIG_BUST_TIME ? f.bustMove : null;
-    const pose = GM.showPose(move, elapsed, FIG_BUST_TIME);
-    // 半身窗里的动作手肘稍收，保留原本的手势、节奏和球员体型。
-    if (move === 'flex' || move === 'shimmy' || move === 'shrug') { pose.aLq *= 0.82; pose.aRq *= 0.82; }
+    const pose = R.cardPose(move, elapsed, FIG_BUST_TIME, f.draft);
     const ph = now / 1000 * 1.8 + f.ph;
     pose.bob += 0.013 * Math.sin(ph); pose.tilt += 0.024 * Math.sin(ph * 0.7);
     pose.lean += 0.014 * Math.cos(ph);
@@ -486,13 +485,13 @@
   }
   function figDraw(cv, f, now) {
     if (f.bust) {
-      const still = FIG_REDUCED.matches, t = now / 1000, chosen = f.card.classList.contains('ma-editing');
+      const still = FIG_REDUCED.matches, t = now / 1000, chosen = f.draft ? f.card.matches(':hover,:focus-within') : f.card.classList.contains('ma-editing');
       const facing = chosen || f.card.matches(':hover');
       const pose = bustPose(f, now, chosen, still);
       const angle = (facing ? 0 : f.side ? -0.34 : 0.34) + (facing ? 0.09 : 0.17) * Math.sin(t * 1.1 + f.ph);
       f.turn = still ? (f.side ? -0.28 : 0.28) : f.turn + (angle - f.turn) * 0.22;
       f.still = still;
-      R.playerShow(cv, f.arch, f.side, pose, f.turn, 0, true);
+      R.playerShow(cv, f.arch, f.side, pose, f.turn * (f.draft ? 0.24 : 0.4), f.room, !f.draft);
       return;
     }
     const cyc = FIG_MOVE + FIG_REST + (f.ph % 1.1), e = (now - f.t0) / 1000, n = Math.floor(e / cyc), u = e - n * cyc;
@@ -519,16 +518,17 @@
     if (!figs.size) return;
     if (live) figRaf = requestAnimationFrame(figTick); else figRaf = setTimeout(() => { figRaf = requestAnimationFrame(figTick); }, 400);
   }
+  // 用浏览器视口同时覆盖菜单内的滚动卡片与置顶的选秀对话框。
   const figVisibility = window.IntersectionObserver ? new IntersectionObserver(entries => {
     for (const e of entries) {
       const f = figs.get(e.target); if (f) f.visible = e.isIntersecting;
       if (!e.target.isConnected) figVisibility.unobserve(e.target);
     }
-  }, { root: $('menu'), rootMargin: '24px' }) : null;
-  function figSet(cv, a, side, sel, room, bustIndex = -1) {
+  }) : null;
+  function figSet(cv, a, side, sel, room, bustIndex = -1, draft = false) {
     const now = performance.now(), old = figs.get(cv), ph = (a.num || 0) * 1.7 + (side ? 2.3 : 0), f = { arch: a, side, sel, room, moves: figMoves(a), t0: now - (old ? now - old.t0 : (ph * 977) % 2600), ph, turn: old ? old.turn : sel ? 0 : side ? -0.4 : 0.4 };
     if (bustIndex >= 0) {
-      Object.assign(f, { bust: true, card: cv.closest('button'), index: bustIndex, next: now + 20 + bustIndex * 8, visible: !figVisibility,
+      Object.assign(f, { bust: true, draft, card: cv.closest(draft ? '.mg-card,.cc-draft-cell' : 'button'), index: bustIndex, next: now + 20 + bustIndex * 8, visible: !figVisibility,
         moves: bustMoves(a), lastBust: now, bustAt: -Infinity, bustDue: now + 980 + 670 * bustIndex, bustCount: 0, chosen: false });
       figVisibility?.observe(cv);
     }
@@ -536,6 +536,24 @@
     if (!figRaf) figRaf = requestAnimationFrame(figTick);
   }
   function figSel(cv, sel) { const f = cv && figs.get(cv); if (f && f.sel !== sel) { f.sel = sel; if (sel) f.t0 = performance.now(); } }
+  // 两个选秀界面共用选人动画时钟。封卡不绘制，揭牌后再开始本人的动作。
+  PH.draftFigures = {
+    mount(root) {
+      root.querySelectorAll('.mg-card:not([data-state=sealed]),.cc-draft-cell').forEach((card, i) => this.reveal(card, i));
+    },
+    reveal(card, i = 0) {
+      const cv = card.querySelector('canvas[data-gm-figure],canvas[data-draft-face]');
+      if (!cv || figs.has(cv) || card.dataset.state === 'sealed') return;
+      const a = GM.ARCH[cv.dataset.gmFigure || cv.dataset.draftFace];
+      if (a) figSet(cv, a, 0, false, 1.12, i, true);
+    },
+    stop(root) {
+      for (const [cv,f] of figs) if (f.draft && root.contains(cv)) {
+        figVisibility?.unobserve(cv);
+        figs.delete(cv);
+      }
+    }
+  };
   // 先给入场的两句留出带宽，整场语音在后台准备。
   function voWarm() {
     const players = G.players, keys = players.map((p) => p.arch.key), I = G.intro;
@@ -1120,8 +1138,11 @@
   function startDemo() { R.setScene(pickCourt()); GM.newGame({ mode: 'demo', arch0: 'curry', arch1: 'lebron', target: 11 }); }
   function toMenu() {
     if (managerMatch) {
+      PH.managerCutin.stop();
       settleManager(); PH.manager.cancel(); managerMatch = null;
-      for (const id of ['gm-break','gm-live','gm-timeout']) show(id,false);
+      for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-stats-close','gm-stars']) show(id,false);
+      managerBox = null;
+      $('over').classList.remove('gm-scoreboard','gm-score-live');
     }
     if (circuitMatch) { settleCircuit(); circuitMatch = null; }
     tuneClose(); kingPark();
@@ -1174,18 +1195,25 @@
   }
   function playManager() {
     const m = managerMatch;
+    PH.managerCutin.stop();
+    m.before = null;
+    m.bench.onAdjustment = (sub,reply) => {
+      const change = sub && { side:0, title:'奇兵登场', key:sub.key,
+        detail:GM.ARCH[sub.key].name+' 换下 '+GM.ARCH[sub.out].name };
+      coachShow(change,reply);
+    };
     m.speed = 1;
     m.bench.starts = 0;
     launchRoomMatch({ ...m.config, intro:opts.intro, fb:opts.fb, travel:opts.travel === 'on' },0);
     scoreboardName(0,'我的球队'); scoreboardName(1,m.other.name);
-    show('touch',false); show('gm-live',true); show('gm-timeout',true);
+    show('touch',false); show('gm-live',true); show('gm-timeout',true); show('gm-stats-pause',true);
     $('gm-speed').textContent = '1×';
     $('btn-restart').textContent = '本场重新开球';
   }
   function settleManager() {
     if (managerMatch && !managerMatch.result && G.winner >= 0) {
       managerMatch.result = PH.manager.finish(G.winner,G.score);
-      show('gm-live',false); show('gm-timeout',false);
+      show('gm-live',false); show('gm-timeout',false); show('gm-stats-pause',false);
     }
   }
   function managerOver() {
@@ -1197,14 +1225,59 @@
     $('btn-again').textContent = r.conflict || r.exhibition ? '返回经理人' : r.win ? '抽取补强卡' : '重新布阵';
   }
   function managerTimeout() {
-    if (!managerMatch || G.winner >= 0 || G.intro || G.replay || camOpen) return;
+    if (!managerMatch || PH.managerCutin.active || G.winner >= 0 || G.intro || G.replay || camOpen) return;
     paused = true; clearPf(); show('pause',false); show('gm-break',true);
+    managerMatch.before=PH.manager.copyPlan(managerMatch.bench.plan);
     PH.managerView.timeout(managerMatch.bench.plan);
   }
+  function coachShow(...events) {
+    const cards=events.filter(Boolean);
+    if (!cards.length || !managerMatch || G.winner>=0) return;
+    PH.managerCutin.show(cards,()=>{ PH.input.clearSys(); PH.input.flush(); });
+  }
   function managerResume() {
+    const {before,bench} = managerMatch;
+    managerMatch.before=null;
     show('gm-break',false); setPause(false); PH.input.clearSys(); PH.input.flush();
+    if (before) {
+      const change=bench.coach.event(0,before,bench.plan);
+      if (change) {
+        const reply=bench.coach.respond(before,bench.plan);
+        if (reply) PH.T3.refreshManagerDefense();
+        coachShow(change,reply);
+      }
+    }
   }
   $('gm-change').onclick = $('gm-timeout').onclick = managerTimeout;
+  // 赛中只借用结算表的视图，未打完的比赛不触发赛后结算、发卡或胜负标记。
+  function openManagerBox() {
+    if (!managerMatch || PH.managerCutin.active || managerBox || G.winner >= 0 || G.intro || G.replay || camOpen) return;
+    managerBox = { fromPause:paused, view:{...BX} };
+    paused = true; clearPf(); show('pause',false);
+    $('over').classList.remove('circuit-result');
+    $('over').classList.add('t3','gm-scoreboard','gm-score-live');
+    $('over-title').textContent = '全场数据';
+    $('over-title').style.color = 'var(--gold)';
+    $('over-score').innerHTML = '<span class="b">' + G.score[0] + '</span> : <span class="r">' + G.score[1] + '</span>';
+    $('gm-stats-close').textContent = managerBox.fromPause ? '返回暂停菜单' : '继续比赛';
+    show('over-king',false); show('bx-totals',true); show('gm-stats-close',true);
+    BX.view = 'box'; BX.teamScope = 'game'; renderBox();
+    show('over',true); $('over-stats').parentElement.scrollTo(0,0);
+    $('gm-stats-close').focus({preventScroll:true});
+    PH.input.clearSys();
+  }
+  function closeManagerBox() {
+    if (!managerBox) return;
+    const {fromPause,view} = managerBox;
+    managerBox = null;
+    Object.assign(BX,view);
+    $('over').classList.remove('gm-score-live','gm-scoreboard');
+    show('over',false); show('gm-stats-close',false); show('gm-stars',false);
+    setPause(fromPause); PH.input.clearSys(); PH.input.flush();
+    if (fromPause) $('gm-stats-pause').focus({preventScroll:true});
+  }
+  $('gm-stats').onclick = $('gm-stats-pause').onclick = openManagerBox;
+  $('gm-stats-close').onclick = closeManagerBox;
   $('gm-speed').onclick = () => {
     if (!managerMatch) return;
     managerMatch.speed = managerMatch.speed === 4 ? 1 : managerMatch.speed * 2;
@@ -1545,7 +1618,7 @@
     }
   }
   function setPause(on) {
-    if (!$('gm-break').classList.contains('hidden')) return;
+    if (managerBox || !$('gm-break').classList.contains('hidden')) return;
     if (screen === 'play5') {
       if (PH.T5.T.phase === 'over') return;
       if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; }
@@ -2016,7 +2089,8 @@
     const sk = skRow(pl, is5);
     const brow = bl.length ? '<div class="pcb" data-testid="pc-badges">' + bl.map((x) => '<span class="tr' + x[1] + (hot.has(x[0]) ? ' hot' : '') + '" title="' + GM.BADGES[x[0]].name + '">' + bHex(x[0], x[1]) + '</span>').join('') + '</div>' : '';
     const name = '<canvas class="pc-face" width="48" height="48" aria-hidden="true"></canvas><b>' + a.name + '</b>', ovr = '<em class="' + vcl(a.ovr) + '">' + a.ovr + '</em>';
-    const role = '<u class="' + (isOff ? 'ro' : 'rd') + '">' + (isOff ? '进攻' : '防守') + '</u>';
+    const intent = G.mode === 't3' && PH.T3.T.manager && isOff && PH.managerView.role(pl);
+    const role = '<u class="' + (isOff ? 'ro' : 'rd') + '">' + (intent || (isOff ? '进攻' : '防守')) + '</u>';
     const head = '<span class="pc-id">' + name + ovr + (G.mode === 't3' ? positionBadge(a) : '') + '</span>' + role;
     return '<div class="pch">' + head + '</div>' + sl + '<div class="pcg">' + cells + '</div>' + brow + tkl + '<div class="pctk' + (tkOn ? ' on' : '') + '"><span>主宰</span><s><b style="width:' + Math.round(pl.tk) + '%"></b></s>' + sk + '</div>';
   }
@@ -2104,7 +2178,7 @@
   }
   function toggleInfo() { opts.info = opts.info === 'show' ? 'hide' : 'show'; pcards(); refreshMenu(); camBody(); }
   // 主菜单可选模式；暂停时绑定正在玩的模式。沿用云档已有的键，编辑、重置和保存使用同一份清单。
-  const CAM_NAMES = { '1v1':'1V1', t3:'3V3', t5:'5V5' };
+  const CAM_NAMES = { '1v1':'1V1', t3:'3V3', t5:'5V5', manager:'经理人' };
   const SOLO_PLAY = [['camTrackBall','跟随目标'],['camZoom','拉近'],['camHeight','机位高度'],['camDist','跟随距离'],['camFollow','横向跟随'],
     ['camPush','禁区推近'],['camPin','推近力度'],['camPlow','压低程度'],['l1_camCloseOn','高光特写']];
   const SOLO_FOLLOW = [['camFolK','跟随速度'],['camRimD','推近起点'],['camRimW','过渡距离'],['camRimK','推近速度'],['camRimOut','拉远速度']];
@@ -2118,17 +2192,17 @@
   const FIVE_PLAY = [['2K 镜头',[['t5_cam2kZ','远近'],['t5_cam2kH','高度']]],['转播镜头',[['t5_camBcZ','远近'],['t5_camBcH','高度']]]];
   const prefixRows = (rows, prefix) => rows.map(([key, label]) => [prefix + key, label]).filter(([key]) => PH.TUNE.has(key));
   function camGroups(mode, tab, all = false) {
-    if (tab === 'intro') return [['', prefixRows(INTRO[mode] || [], 'l1_')]];
+    const prefix = GM.cameraPrefix(mode);
+    if (tab === 'intro') return [['', mode === 'manager' ? prefixRows(INTRO.t3,prefix) : prefixRows(INTRO[mode] || [], 'l1_')]];
     if (tab === 'rp') {
-      const prefix = mode === '1v1' ? 'l1_' : mode + '_';
       const groups = mode === 't5' ? [['沿用比赛机位 · ' + (PH.TUNE.get('t5_camBc') ? '转播' : '2K'), [['t5_rpLens','焦距倍率'],['t5_rpLift','机位抬高'],['t5_rpPush','特写推近'],['t5_rpSpeed','速度倍率']]]] :
         REPLAY_ROWS.map(([title,rows]) => [title, prefixRows(rows,prefix)]);
       return [['', [[prefix + 'camReplayOn','自动精彩回放']]], ...groups];
     }
     const groups = mode === 't5' ? (all ? FIVE_PLAY : [['', FIVE_PLAY[PH.TUNE.get('t5_camBc') ? 1 : 0][1]]]) :
-      mode === 't3' ? [['', PH.CAM3ALL.map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]] :
+      mode === 't3' || mode === 'manager' ? [['', (mode === 'manager' ? PH.MANAGER_CAM : PH.CAM3ALL).map(c => [c.k, c.label.replace('3V3 镜头 ', '')])]] :
         [['', SOLO_PLAY],['跟随与禁区', prefixRows(SOLO_FOLLOW, 'l1_')]];
-    const prefix = mode === '1v1' ? 'l1_' : mode + '_', s = PH.CAM_IMPACT;
+    const s = PH.CAM_IMPACT;
     const rows = all ? [...s.rows, ...s.dollyRows] : [s.rows[0], ...(PH.TUNE.get(prefix + 'camImpactOn')
       ? (PH.TUNE.get(prefix + 'camDollyOn') ? s.dollyRows : s.rows).slice(1) : [])];
     return [...groups, ['动作镜头', prefixRows(rows, prefix)]];
@@ -2139,11 +2213,13 @@
     return keys;
   }
   let camMode = '1v1', camOpen = false, camWasPaused = false, camTab = 'play', camPv = false, camFromSet = false;
-  const matchCamMode = () => screen === 'play5' ? 't5' : G.mode === 't3' ? 't3' : '1v1';
+  const matchCamMode = () => screen === 'play5' ? 't5' : GM.cameraMode(G.mode);
+  const canPreview = L => screen === 'play' && !room.active && L &&
+    (L.camera || (L.mode === 't3' ? 't3' : '1v1')) === camMode;
   const camTabs = mode => mode === 't5' ? ['play','rp'] : ['play','intro','rp'];
   function camPvSet(on) {
     const L = GM.rpPreview.last();
-    camPv = !!on && screen === 'play' && !room.active && L && (L.mode === 't3') === (camMode === 't3');
+    camPv = !!on && canPreview(L);
     if (camPv) GM.rpPreview.start(L.fr, L.q);
     else if (G.replay?.preview) GM.rpPreview.stop();
   }
@@ -2172,7 +2248,7 @@
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
     for (const [title,rows] of camGroups(camMode,camTab)) body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
     const L = GM.rpPreview.last();
-    if (camTab === 'rp' && screen === 'play' && !room.active && L && (L.mode === 't3') === (camMode === 't3')) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
+    if (camTab === 'rp' && canPreview(L)) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
     $('cam-body').innerHTML = body;
     camCloud();
   }
@@ -2237,9 +2313,9 @@
     else if (tab) { camPvSet(false); camTab = tab; }
     else if (preset) PH.T5.setCam({preset});
     else if (target) PH.TUNE.set('camTrackBall', +(target === 'ball'));
-    else if (anchor) PH.TUNE.set((camMode === '1v1' ? 'l1_' : 't3_') + 'rpAnchor', +(anchor === 'rim'));
+    else if (anchor) PH.TUNE.set(GM.cameraPrefix(camMode) + 'rpAnchor', +(anchor === 'rim'));
     else if (impact) {
-      const prefix = camMode === '1v1' ? 'l1_' : camMode + '_';
+      const prefix = GM.cameraPrefix(camMode);
       PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));
       if (impact !== 'off') PH.TUNE.set(prefix + 'camDollyOn', +(impact === 'dolly'));
     }
@@ -2913,14 +2989,18 @@
     return rest.every((w) => v > w + 1e-9) ? 'g2' : rest.every((w) => v >= w - 1e-9) ? 'g1' : '';
   }
   function box3Data() {
-    const use = (x) => x.fga + x.tov, sum = (L) => { const s = {}; for (const p of L) for (const k in G.stats[p.id]) if (typeof G.stats[p.id][k] === 'number') s[k] = (s[k] || 0) + G.stats[p.id][k]; return s; };
-    const tm = [0, 1].map((t) => G.players.filter((p) => p.tm === t));
+    // 曾出场的替补单列一行，绝不把其数据算在当前占用该位置的人身上。
+    const extras=managerMatch?.bench.rotation.extras() || [];
+    const players=G.players.concat(extras.map(({arch},i)=>({id:G.players.length+i,tm:0,arch:GM.ARCH[arch],team:GM.TEAMS[0]})));
+    const stats=G.stats.concat(extras.map(p=>p.stats));
+    const use = (x) => x.fga + x.tov, sum = (L) => { const s = {}; for (const p of L) for (const k in stats[p.id]) if (typeof stats[p.id][k] === 'number') s[k] = (s[k] || 0) + stats[p.id][k]; return s; };
+    const tm = [0, 1].map((t) => players.filter((p) => p.tm === t));
     const tot = tm.map((L) => { const r = sum(L); return statOf(r, r.pts || 0); });
-    const P = G.players.map((p) => { const s = statOf(G.stats[p.id], G.stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; return s; });
+    const P = players.map((p) => { const s = statOf(stats[p.id], stats[p.id].pts || 0), T = tot[p.tm]; s.usg = use(T) ? use(s) / use(T) : null; return s; });
     tot.forEach((t) => { t.usg = null; });
-    const win = G.winner >= 0 ? G.winner : G.score[0] >= G.score[1] ? 0 : 1;
-    const mvp = tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
-    return { tm, tot, P, win, mvp };
+    const win = managerBox ? -1 : G.winner >= 0 ? G.winner : G.score[0] >= G.score[1] ? 0 : 1;
+    const mvp = win < 0 ? null : tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
+    return { tm, tot, P, win, mvp, players, stats };
   }
   function renderTeamOverview() {
     const table = $('over-stats'), { tot, win } = box3Data(), cols = boxCols3(G.fouls, tot.some(t => t.alleyFga));
@@ -2930,17 +3010,17 @@
     table.innerHTML = '<thead><tr>' + teamHeading3(teamName3(0), 0, win === 0) +
       '<th scope="col" class="b3-team-metric">本场对比</th>' + teamHeading3(teamName3(1), 1, win === 1) + '</tr></thead><tbody>' +
       cols.map(k => {
-        const cell = (t) => teamCell3(k, teams[t], t, BX.heat ? teamGrade3(k, teams[t], 1, G.target) : '');
+        const cell = (t) => teamCell3(k, teams[t], t, BX.heat && !managerBox ? teamGrade3(k, teams[t], 1, G.target) : '');
         return '<tr data-stat="' + k + '">' + cell(0) + teamMetric3(k, BX.heat ? teamLeader3(k, teams) : -1) + cell(1) + '</tr>';
       }).join('') +
       '</tbody>';
   }
   function renderBox3() {
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
-    const alley = !cat && G.stats.some(s => s.alleyPass || s.alleyFga);
+    const D = box3Data(), alley = !cat && D.stats.some(s => s.alleyPass || s.alleyFga);
     const base = cat ? VIEWS3[view] : boxCols3(G.fouls, alley);
     const cols = BX.adv ? base.concat(ADV3.filter(k => !base.includes(k)), alley ? OOP_ADV3 : []) : base;
-    const D = box3Data(), P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
+    const P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     let h = head3(cols, cat);
     for (const t of [0, 1]) {
@@ -2960,7 +3040,7 @@
     $('over-stats').innerHTML = h;
     $('over-stats').dataset.b3View = view;
     $('bx-note').textContent = '';
-    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = G.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p); });
+    document.querySelectorAll('#over canvas.b3f').forEach((cv) => { const p = D.players[+cv.getAttribute('data-pid')]; if (p) portrait(cv, p.arch, p.team, p.col ? p : null); });
   }
   function renderBoxBar(hasRun = false) {
     const bar = $('bx-bar');
@@ -2972,7 +3052,12 @@
     bar.querySelectorAll('[data-br]').forEach(b => pressed(b, b.dataset.br === BX.teamScope));
   }
   function renderBox() {
+    $('over').classList.toggle('gm-scoreboard',!!managerMatch);
+    show('gm-stars',!!managerMatch);
     if (G.mode === 't3') {
+      if (managerMatch) PH.managerStats.render($('gm-stars'),box3Data(),{
+        live:!!managerBox,teamNames:[teamName3(0),teamName3(1)],heat:BX.heat
+      });
       let hasRun = false;
       if (BX.view === 'totals') {
         const run = circuitMatch?.result && !circuitMatch.result.conflict ? PH.circuit.get() : null;
@@ -3188,9 +3273,17 @@
     el.value = v; el.dispatchEvent(new Event('input', { bubbles: true }));
     clearTimeout(adj.timer); adj.timer = setTimeout(() => el.dispatchEvent(new Event('change', { bubbles: true })), 260);
   }
+  const managerTable = root => managerMatch && root.id === 'over' ? $('over-stats').parentElement : null;
   function navSet(root, el, s = 0) {
     clearPf(CUR[s]); el.classList.add(CUR[s]); el.scrollIntoView({ block: 'nearest' });
-    if (['cc-draft-dialog', 'pd-dialog', 'pc-compare'].includes(root.id)) el.focus({ preventScroll: true });
+    // 经理人用真实焦点触发预览，避免旧按钮的 :focus-visible 和新光标同时亮起。
+    const manager = root.id === 'menu' && ['solo','manager'].includes(root.dataset.view) || root.id === 'gm-break' ||
+      managerMatch && (root.id === 'pause' || root.id === 'over');
+    if (el === managerTable(root) && !el.hasAttribute('tabindex')) {
+      el.tabIndex = -1;
+      el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
+    }
+    if (manager || ['cc-draft-dialog', 'pd-dialog', 'pc-compare'].includes(root.id)) el.focus({ preventScroll: true });
     if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }
   // 面板被重建（切页签 / 选项）后，焦点落回原来的位置
@@ -3203,8 +3296,11 @@
   function navMove(dx, dy, s = 0) {
     const root = navRoot(); if (!root) return;
     const list = navList(root); if (!list.length) return;
+    // 只有横向溢出时才在数据视图与底部按钮间加入表格，左右滚动，上下离开。
+    const table = managerTable(root);
+    if (dy && table && table.scrollWidth > table.clientWidth) list.push(table);
     let cur = root.querySelector('.' + CUR[s]);
-    if (!cur || cur.offsetParent === null || !cur.matches(NAV_SEL)) {
+    if (!cur || cur.offsetParent === null || cur !== table && !cur.matches(NAV_SEL)) {
       // P2 的光标第一次出现时落在自己当前选的球员上
       const desk = root.id === 'menu' && root.dataset.view === 'select' && root.dataset.ma;
       cur = desk && s ? $('ma-list').querySelector('[data-ma-pick="' + opts.arch1 + '"]:not(:disabled)') || $('ma-list').querySelector('[data-ma-pick]:not(:disabled)') :
@@ -3212,7 +3308,7 @@
       if (!list.includes(cur)) cur = list[0]; navSet(root, cur, s); return;
     }
     if (dx && cur.type === 'range') { navAdjust(cur, dx); return; }
-    if (dx && cur.hasAttribute('data-nav-scroll-x') && cur.scrollWidth > cur.clientWidth) { cur.scrollLeft += dx * 74; return; }
+    if (dx && (cur === table || cur.hasAttribute('data-nav-scroll-x')) && cur.scrollWidth > cur.clientWidth) { cur.scrollLeft += dx * 74; return; }
     const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
     const verticalPicker = dy !== 0 && (cur.hasAttribute('data-pk') || cur.hasAttribute('data-ma-pick'));
     let best = null, bs = 1e9, bestIsPlayer = false;
@@ -3241,6 +3337,13 @@
     const root = navRoot(); if (!root) return false;
     // 保存后按钮会在光标下变为禁用；再次确认不应误触默认的「继续比赛」。
     const cur = root.querySelector('.' + CUR[s]); if (cur?.disabled && cur.offsetParent !== null) return true;
+    if (cur && cur === managerTable(root)) return true;
+    // 图上头像不参与方向导航。确认应操作当前头像，重绘丢焦时也不能默认应用或继续比赛。
+    if (cur?.matches('.mg-tactic-host [data-nonav]')) { cur.click(); return true; }
+    if (!cur && (root.id === 'gm-break' || root.id === 'menu' && root.dataset.view === 'manager')) {
+      const tab = root.querySelector('[data-mt-tab][aria-pressed=true]');
+      if (tab) { navSet(root, tab); return true; }
+    }
     const list = navList(root), b = list.find((el) => el.classList.contains(CUR[s])) || (s ? null : navPri(root) || list[0]);
     if (!b) { if (s) navMove(0, 0, s); else if (list[0]) navSet(root, list[0]); return true; }
     // 双人选人：哪个手柄按 A，就给哪一边选人（随机只给 P2）
@@ -3251,6 +3354,8 @@
     if (b.type === 'range') return true;
     const o = dualSelect() && root.querySelector('.' + CUR[1 - s]);
     const idx = list.indexOf(b); b.click(); navRefocus(root, list, idx, b, s);
+    // 全局 click 会让按钮失焦，键盘和手柄切换统计页后仍应停在该页签。
+    if (b.matches('#over.gm-scoreboard .bx-bar .pf')) b.focus({ preventScroll: true });
     // 选人会重画卡片：另一位玩家的光标跟着丢了，就放回同一张卡；卡被筛掉就不放，下次移动再落到默认位置
     if (o && !root.querySelector('.' + CUR[1 - s])) {
       const t = o.isConnected ? o : o.id ? $(o.id) : o.dataset.pk && root.querySelector('[data-pk="' + o.dataset.pk + '"]');
@@ -3274,6 +3379,8 @@
     if (k.px && root.id === 'tune') { const cur = root.querySelector('.pf'), row = cur && cur.closest('[data-row]'), rs = row && row.querySelector('[data-rs]'); if (rs) rs.click(); }
     const now = performance.now(), dt = Math.min(60, now - rsT || 16); rsT = now;
     const r = PH.input.rstick(); if (r.y) { const sb = scrollBox(root, r.y); if (sb) sb.scrollTop += r.y * dt * 1.1; }
+    const table = r.x && managerTable(root);
+    if (table) table.scrollLeft += r.x * dt * 1.1;
   }
   const isTextInput = (el) => !!(el && ((el.tagName === 'INPUT' && el.type !== 'range') || el.tagName === 'TEXTAREA'));
   // Native Tab/pointer focus and controller focus must activate the same control.
@@ -3290,7 +3397,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Enter' || isTextInput(e.target)) return;
     const root = navRoot();
-    if (root && (root.id === 'pause' || root.id === 'gm-break' || root.id === 'tune' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) e.preventDefault();
+    if (root && (root.id === 'pause' || root.id === 'gm-break' || managerTable(root) || root.id === 'tune' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) e.preventDefault();
   });
 
   let replaySaving = false, replaySaveTape = null, replaySaveFrom = null, replaySaveGeneration = 0;
@@ -3319,7 +3426,7 @@
     const tape = PH.TAPE.current(); if (b.disabled || !tape?.frames.length) return;
     replaySaveTape = tape; replaySaveFrom = b;
     const m = replaySaveTape.meta, d = new Date(m.date), pad = n => String(n).padStart(2, '0');
-    const mode = { cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode;
+    const mode = m.camera==='manager' ? '经理人' : { cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode;
     const players = m.players.length === 2 ? m.players.join('vs') : m.players[0] + '等';
     $('replay-input').value = Array.from(mode + ' ' + players + ' ' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())).slice(0, 40).join('');
     show('replay-name', true); $('replay-input').focus(); $('replay-input').select();
@@ -3356,6 +3463,10 @@
     if (!detail && dual !== $('menu').hasAttribute('data-dual')) { $('menu').toggleAttribute('data-dual', dual); if (!dual) clearPf('pf2'); renderInlinePicker(); }
     const cue = localAlleyPace() && G.mode === 't3' && G.phase === 'live' && !G.replay ? G.players[localSlot]?.oopCue : null;
     const button = I.pollPads(cue), padSlot = I.pressSlot();
+    if (managerMatch && PH.managerCutin.active) {
+      if (button || I.sysAny()) PH.managerCutin.skip();
+      I.clearSys(); return;
+    }
     if (button) fsAuto();
     // 独立详情接管导航，返回、换页与确认不能传给下方阵容。
     if (detail) {
@@ -3389,7 +3500,7 @@
     if (screen === 'play' && G.intro && !paused) { if (I.introPressed('Escape') || I.introPressed('PadStart')) GM.introEnd(); else if (I.introPressed()) GM.introPress(); I.clearSys(); return; }
     if (I.sysPressed('KeyM')) toggleMusic();
     if (screen === 'play' && (I.sysPressed('KeyB') || (G.mode !== 't3' && I.sysPressed('KeyI')))) toggleInfo();
-    if (I.sysPressed('KeyC') && $('gm-break').classList.contains('hidden') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
+    if (!managerBox && I.sysPressed('KeyC') && $('gm-break').classList.contains('hidden') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
       if (paused && !camOpen) { show('pause',false); camFromSet = true; }
       toggleCam();
     }
@@ -3411,7 +3522,7 @@
         if (a) navClick(1); else if (st) startMatch(false);
       }
     }
-    if (root && (root.id === 'pause' || root.id === 'gm-break' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
+    if (root && (root.id === 'pause' || root.id === 'gm-break' || managerTable(root) || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
       const focused = document.activeElement;
       if ((ok || pa || up || dn || lf || rt) && root.contains(focused) && focused.matches(NAV_SEL) && focused.id !== 'room-code' && focused.offsetParent !== null && !root.querySelector('.pf')) navSet(root, focused);
@@ -3452,8 +3563,10 @@
       else if (esc) setPause(!paused); else if (paused) { if (pb) setPause(false); else if (pa || ok) navClick(); }
     }
     else if (screen === 'play') {
-      if (G.phase === 'over') { if (overShown) { if (ok) startMatch(true); else if (esc || pb) toMenu(); else if (pa) navClick(); } }
+      if (G.phase === 'over') { if (overShown) { if (ok && !managerMatch) startMatch(true); else if (esc || pb) toMenu(); else if (pa || ok) navClick(); } }
+      else if (managerBox) { if (esc || pb || I.sysPressed('Digit4') || I.sysPressed('PadY')) closeManagerBox(); else if (pa || ok) navClick(); }
       else if (root?.id === 'gm-break') { if (esc || pb) managerResume(); else if (pa || ok) navClick(); }
+      else if (managerMatch && (!root || root.id === 'pause' && setV === 'main') && (I.sysPressed('Digit4') || I.sysPressed('PadY'))) openManagerBox();
       else if (managerMatch && !paused && !root && tab) managerTimeout();
       else if (managerMatch && !paused && !root && px) $('gm-speed').click();
       else if (root && root.id === 'train' && (pa || pb)) { if (pa) navClick(); else togglePanel(false); }
@@ -3566,7 +3679,7 @@
     return t3 ? PH.input.read3(onBall, p.tm === G.off, p.oopCue) : PH.input.read(0, onBall, true);
   }
   function tickMatch() {
-    if (PH.tapeView.open) return;
+    if (PH.tapeView.open || managerMatch && PH.managerCutin.active) return;
     if (screen === 'play5') { if (!paused) tick5(DT); return; }
     skipTick();
     if (G.intro) { GM.introTick(DT); PH.input.endTick(); roomAudio.length = 0; return; }
@@ -3578,7 +3691,7 @@
     if (!room.active && managerMatch) {
       if (!paused) {
         PH.T3.tick(DT,{});
-        const h = PH.T3.holder(), focus = h?.tm === 1 ? PH.T3.matchup(h) : h;
+        const focus = PH.managerView.focus(G,G.players[localSlot]);
         if (focus?.tm === 0) localSlot = focus.id;
         settleManager();
       }
@@ -3894,7 +4007,6 @@
     R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0, passHud3());
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
-    if (managerMatch && !managerMatch.result) PH.managerView.read(G,managerMatch.bench.plan);
     const dbg = $('debug');
     if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state + (G.mode === 't3' && PH.T3?.T.on ? ' · 模式 ' + PH.T3.modes().map((x) => x.name + ' ' + x.label + ' ' + Math.round(x.P[x.m] * 100) + '%').join(' / ') : ''); } else dbg.classList.add('hidden');
   }

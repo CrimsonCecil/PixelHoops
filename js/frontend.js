@@ -68,6 +68,7 @@
     $('menu').scrollTop = 0;
   }
   function leaveManager() {
+    PH.managerView.leave();
     $('manager-board').querySelectorAll('.pf').forEach(b => b.classList.remove('pf'));
     go('solo');
     $('front-manager').focus();

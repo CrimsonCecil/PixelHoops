@@ -81,8 +81,9 @@
     dialog.style.setProperty('--columns', keys.length);
     const options = i => pool.filter(k => k === keys[i] || !keys.includes(k)).map(k =>
       `<option value="${esc(k)}"${keys[i] === k ? ' selected' : ''}>${esc(title(player(k)))}</option>`).join('');
-    dialog.querySelector('#pc-head').innerHTML = `<div class="pc-axis">${draft ?
-      `<button type="button" data-count>${keys.length === 3 ? '只比两人' : '对比三人'}</button>` : '选择球星'}</div>` +
+    const axis = pool.length < 3 ? '球星对比' : !draft ? '选择球星' :
+      `<button type="button" data-count>${keys.length === 3 ? '只比两人' : '对比三人'}</button>`;
+    dialog.querySelector('#pc-head').innerHTML = `<div class="pc-axis">${axis}</div>` +
       keys.map((k, i) => {
         const a = player(k);
         return `<div class="pc-star ${PH.vcl(a.ovr)}">
