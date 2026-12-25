@@ -1,5 +1,5 @@
 // PIXEL HOOPS - V4.0 调参配置云端存储客户端（只用后端，不用 localStorage）
-// 接口：GET /api/profiles → {profiles:[{id,name,data,updated}], default}；PUT /api/profiles/:id {name,data}；DELETE /api/profiles/:id；POST /api/default {id}
+// 接口：GET /api/profiles → {profiles:[{id,name,data,updated}], default}；PUT /api/profiles/:id {name,data,ifUpdated}；DELETE /api/profiles/:id；POST /api/default {id}
 // 'official' = 官方默认（不在库里，data 为空，不可写）
 (function () {
   const PH = (window.PH = window.PH || {});
@@ -9,6 +9,9 @@
   const emit = () => { for (const f of subs.slice()) { try { f(S); } catch (e) { console.error('CS.on', e); } } };
   const TU = () => PH.TUNE;
   let readPromise = null, autoDefault = true;
+  // 列表刷新、设默认等操作会替换 S.profiles，但不会把新值载入调参台。
+  // 草稿只能以实际载入或成功保存的版本为准。
+  let loaded = OFF;
 
   function api(path) {
     let b = window.__API_BASE__ || '';
@@ -51,19 +54,21 @@
   // 切换到某一份：TUNE 先全部重置再套用覆盖项
   function select(id) {
     autoDefault = false;
-    const p = byId(id) || OFF; S.cur = p.id;
+    const p = byId(id) || OFF; S.cur = p.id; loaded = p;
     if (TU()) TU().load(p.data || {}, { id: p.id, name: p.name });
     emit(); return p;
   }
   // 当前值和所选那份保存的是否不同（官方默认 = 有任何改动）
   // 旧配置按拆分后的样子比（TUNE.split），否则刚读进来的旧配置就显示“未保存”
+  const values = p => TU().split(TU().alias(p.data || {}));
+  const value = (data, k) => data[k] ?? TU().fallback(k, data);
   function changes(p, keys) {
-    const T = TU(), saved = T.split(T.alias(p.data || {})), edits = {};
-    for (const k of keys) if (T.has(k) && Math.abs(T.get(k) - (saved[k] ?? T.fallback(k, saved))) > 1e-9) edits[k] = T.get(k);
+    const T = TU(), saved = values(p), edits = {};
+    for (const k of keys) if (T.has(k) && Math.abs(T.get(k) - value(saved, k)) > 1e-9) edits[k] = T.get(k);
     return edits;
   }
   function dirty(keys) {
-    const p = byId(S.cur) || OFF, T = TU();
+    const p = loaded, T = TU();
     if (!T) return false;
     return keys ? Object.keys(changes(p, keys)).length > 0 : !sameData(T.over(), T.split ? T.split(p.data || {}) : p.data);
   }
@@ -125,13 +130,14 @@
     finally { S.busy = false; emit(); }
   }
   // 写入后立刻重新 GET，确认服务器上那份的名字和数据与刚提交的一致；不一致就报错（仍用服务器的数据，本地保持未保存）
-  async function putVerify(id, name, data) {
-    await req('PUT', '/api/profiles/' + id, { name: name, data: data });
+  async function putVerify(id, name, data, ifUpdated = null) {
+    await req('PUT', '/api/profiles/' + id, { name, data, ifUpdated });
     const g = await req('GET', '/api/profiles');
     take(g);
     const p = S.profiles.find((x) => x.id === id);
     if (!p) throw new Error('校验失败：服务器上找不到这份配置');
     if (p.name !== name || !sameData(p.data, data)) throw new Error('校验失败：服务器上的数据和本地不一致');
+    if (S.cur === id) loaded = p;
     return g;
   }
   const newId = () => 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -175,18 +181,26 @@
       const id = newId(), n = nm(name) || '未命名';
       const data = keys ? mergeChanges({}, changes(OFF, keys)) : TU() ? TU().over() : {};
       const ok = await run(() => putVerify(id, n, data), 'saved', 'saveas');
-      if (ok) { S.cur = id; if (TU()) TU().cur = { id: id, name: n }; emit(); }
+      if (ok) { S.cur = id; loaded = byId(id); if (TU()) TU().cur = { id: id, name: n }; emit(); }
       return ok;
     },
     // 保存：覆盖当前这份（官方默认不可覆盖）
     async save(keys) {
-      const p = byId(S.cur); if (!p || p.id === 'official') return false;
+      const p = loaded; if (p.id === 'official') return false;
       if (keys) {
         const edits = changes(p, keys);
         return run(async () => {
           const list = await req('GET', '/api/profiles'), current = list.profiles.find(row => row.id === p.id);
           if (!current) throw new Error('这份配置已不存在');
-          const verified = await putVerify(p.id, current.name, mergeChanges(current.data, edits));
+          // 只合并互不冲突的参数。GET 之后发生的更新由 PUT 在写入时校验。
+          const base = values(p), latest = values(current);
+          for (const k in edits) {
+            const remote = value(latest, k);
+            if (Math.abs(remote - value(base, k)) > 1e-9 && Math.abs(remote - edits[k]) > 1e-9) {
+              throw new Error('同一参数已在云端更新，请另存草稿或重新载入');
+            }
+          }
+          const verified = await putVerify(p.id, current.name, mergeChanges(current.data, edits), current.updated);
           if (S.cur === p.id) {
             // 云端其它字段可能已更新。保留本地草稿（含保存中又改的滑条），其余值以读回的配置为准。
             const T = TU(), draft = changes(p, T.list().filter(d => !d.tmp).map(d => d.k));
@@ -200,11 +214,11 @@
           return verified;
         }, 'saved', 'save');
       }
-      return run(() => putVerify(p.id, p.name, TU() ? TU().over() : {}), 'saved', 'save');
+      return run(() => putVerify(p.id, p.name, TU() ? TU().over() : {}, p.updated), 'saved', 'save');
     },
     async rename(name) {
-      const p = byId(S.cur), n = nm(name); if (!p || p.id === 'official' || !n) return false;
-      const ok = await run(() => putVerify(p.id, n, p.data || {}), 'saved', 'rename');
+      const p = loaded, n = nm(name); if (p.id === 'official' || !n) return false;
+      const ok = await run(() => putVerify(p.id, n, p.data || {}, p.updated), 'saved', 'rename');
       if (ok && TU()) TU().cur = { id: p.id, name: n };
       emit(); return ok;
     },
