@@ -1,0 +1,130 @@
+// 只在本机启动内存服务器，完整跑进场、临场调整、结算及换人。
+const assert = require('node:assert/strict'), path = require('node:path');
+const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
+(async () => {
+  const {startServer} = await import('../tencent/server.mjs');
+  const server = await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
+  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  const errors = [];
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
+    const origin = 'http://127.0.0.1:'+server.port;
+    page.setDefaultTimeout(12000);
+    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    page.on('pageerror',e=>{ errors.push(e.message); console.error(e.stack); });
+    const shot = async name=> {
+      if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,name+'.png'),animations:'disabled'});
+    };
+    const click = sel => page.locator(sel).first().click();
+    const resize = (width,height)=>page.setViewportSize({width,height});
+    const state = ()=>page.evaluate(()=>PH.manager.get());
+    await page.addInitScript(()=>{ localStorage.setItem('ph_autofs','off'); });
+    await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
+    await click('#front-solo'); await shot('solo'); await click('#front-manager');
+    await shot('draft');
+    const first = await state();
+    await resize(390,844);await shot('small');
+    assert.ok(await page.evaluate(()=>document.querySelector('#menu').scrollWidth<=innerWidth));
+    await resize(1366,768);
+    await click('.mg-card [data-detail]'); await page.waitForSelector('#pd-dialog[open]');
+    await page.keyboard.press('Escape');await page.waitForSelector('#pd-dialog[open]',{state:'hidden'});
+    await click('[data-card]');
+    assert.deepEqual((await state()).team,[first.pack[0]]);
+    await click('[data-card]'); await click('[data-card]');
+    await click('[data-choice="1"]');await click('[data-choice="pick"]');await click('[data-choice="arc"]');
+    await shot('office');
+    const setup=await state();
+    await page.goto(origin+'/?mode=manager',{waitUntil:'domcontentloaded'});
+    await page.waitForSelector('[data-act=start]');
+    assert.deepEqual(await state(),setup);
+    await resize(844,390); await shot('wide');
+    await resize(1366,768);
+    await click('[data-act=start]');
+    await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
+    await page.waitForFunction(()=>PH.game.G.phase==='live');
+    assert.ok(await page.evaluate(()=>PH.game.G.players.every(p=>p.ctrl==='cpu'&&!p.ring)&&!PH.T3.T.control));
+    await click('#gm-speed');await click('#gm-speed');
+    assert.equal(await page.textContent('#gm-speed'),'4×');
+    await shot('live'); await click('#gm-change');
+    assert.ok(await page.locator('#gm-break .mg-task').count()===3);
+    const frozen=await page.evaluate(()=>PH.game.G.time);
+    await click('#gm-break [data-choice="cut"]');await click('#gm-break [data-choice="rim"]');
+    await shot('timeout');
+    assert.equal(frozen,await page.evaluate(()=>PH.game.G.time));
+    assert.equal(await page.evaluate(()=>PH.T3.T.manager.plan.attack),'cut');
+    await click('[data-act=resume]');
+    await page.waitForFunction(t=>PH.game.G.time>t,frozen);
+    await click('#btn-pause'); await click('#gm-timeout');
+    await page.waitForSelector('#gm-break:not(.hidden)');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('#gm-break.hidden',{state:'attached'});
+    // 保留正常 AI 逐帧实战，跳过绘制等待。
+    for(let attempt=0;attempt<6;attempt++) {
+      await page.evaluate(()=>{
+        for(let i=0;i<200&&PH.game.G.phase!=='over';i++) window.advanceTime(5000);
+        window.advanceTime(2000);
+      });
+      await page.waitForSelector('#over:not(.hidden)');
+      await shot('result');
+      console.log('Final', (await state()).last);
+      await click('#btn-again');
+      if((await state()).pack) break;
+      await click('[data-act=start]');
+      await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
+    }
+    const reward = await state();
+    assert.equal(reward.wins.length,1);
+    assert.equal(reward.pack.length,3);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await page.waitForSelector('[data-card]');
+    assert.deepEqual(await state(),reward);
+    await click('[data-card]');await click('[data-out="1"]'); await page.mouse.move(1,1);await shot('swap');
+    await resize(390,844);
+    await page.locator('[data-act=swap]').scrollIntoViewIfNeeded();await shot('small-swap');
+    assert.ok(await page.evaluate(()=>document.querySelector('#menu').scrollWidth<=innerWidth));
+    await resize(1366,768);
+    await click('[data-act=swap]');
+    const upgraded=await state();
+    assert.equal(upgraded.pack,null);
+    assert.deepEqual(upgraded.team,[setup.team[0],reward.pack[0],setup.team[2]]);
+    assert.equal(upgraded.plan.core,-1);
+    await click('[data-act=back]');await click('#front-circuit');await page.waitForSelector('#circuit-board [data-cc-main]');
+    assert.equal(await page.evaluate(()=>PH.T3.T.manager),null);
+    assert.deepEqual(await state(),upgraded);
+    // 在隔离测试窗口重放同一份未领取存档，验证跳过及重新开局。
+    await page.evaluate(r=>localStorage.setItem(PH.manager.key,JSON.stringify(r)),reward);
+    await page.reload({waitUntil:'domcontentloaded'});
+    await click('[data-act=skip]');
+    assert.equal((await state()).pack,null);
+    assert.deepEqual((await state()).team,reward.team);
+    assert.equal(await page.locator('.mg-history section').count(),1);
+    await click('.mg-history summary');
+    await page.waitForSelector('.mg-history[open]');
+    await click('[data-act=ask]'); await click('[data-act=cancel]');
+    assert.deepEqual((await state()).team,reward.team);
+    // 直接走存档接口准备第五次抽卡，另验冠军页和表演赛入口。
+    await page.evaluate(()=>{
+      const m=PH.manager;
+      for(let i=1;i<=4;i++) {
+        m.begin(); m.finish(0,[21,13]);
+        if(i<4) m.choose(m.get().pack[i%3],i%3);
+      }
+      PH.managerView.open();
+    });
+    assert.equal((await state()).wins.length,5);
+    await click('[data-card]');await click('[data-out="0"]');await click('[data-act=swap]');
+    assert.equal(await page.locator('.mg-history[open] section').count(),5);
+    assert.equal(await page.locator('.mg-opponent [data-detail]').count(),3);
+    await shot('champion');
+    await click('[data-act=start]');
+    assert.deepEqual(await page.evaluate(()=>PH.game.G.players.slice(3).map(p=>p.arch.key)),['magicjohnson','jordan','shaq']);
+    await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
+    await click('#btn-pause');await click('#btn-quit');
+    await click('#front-solo');await click('#front-manager');
+    assert.equal((await state()).wins.length,5);
+    await click('[data-act=ask]'); await click('[data-act=reset]');
+    assert.equal((await state()).team.length,0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS manager browser, persistent draft, roles, strategy change, speed, result, replacement, circuit isolation');
+  } finally { await browser.close(); await server.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
