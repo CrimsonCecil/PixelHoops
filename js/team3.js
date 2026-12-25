@@ -8,6 +8,8 @@
   const arc = GM.isThree, hoop = A.HOOP;
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const teams = (tm) => G.players.filter((p) => p.tm === tm);
+  // 图标和实际接球人共用阵容顺序，交叉跑位时不交换按键。
+  const passMates = p => G.players.filter(q => q.tm === p.tm && q !== p && !q.off);
   const badges = {
     get on() { return T.on; }, get time() { return G.time; }, get phase() { return G.phase; },
     get tm() { return [0, 1].map((tm) => ({ on: teams(tm), score: G.score[tm] })); },
@@ -3290,8 +3292,7 @@
       if (k.RB) {
         if (!PH.AirPass.timing(p)) o.a1 = false;   // 开图标不新起投，也不替已起手的球员松开投篮键
         s.aT = s.yPass = s.range = s.aimHold = s.aimTrail = null;
-        const mates = teams(p.tm).filter((q) => q !== p && !q.off);
-        if (press('RB')) mates.forEach((q, i) => A.float(i ? 'B' : 'A', q, i ? '#ff6b6b' : '#7cff7c', 2));
+        const mates = passMates(p);
         ['A', 'B'].forEach((b, i) => { if (press(b) && mates[i]) fire('chest', { to: mates[i], passVia: 'icon' }); });
         return o;
       }
@@ -3600,5 +3601,5 @@
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
-  PH.T3 = { T, badges, start, stop, tick, holder, switchDefense, matchup, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
+  PH.T3 = { T, badges, start, stop, tick, holder, passMates, switchDefense, matchup, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
 })();

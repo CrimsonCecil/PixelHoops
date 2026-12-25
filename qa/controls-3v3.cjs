@@ -48,6 +48,15 @@ function fixture(options = {}) {
   }
   const off = () => input.read(0, true, true);
   const release = code => { events.keyup({ code }); input.endTick(); };
+  events.keydown({ code: 'KeyE' });
+  assert.equal(input.passKeys3(), 'ON', '已连接手柄，用 E 仍显示键盘传球键');
+  input.rearm3();
+  assert.equal(input.passKeys3(), null, '换控前按住 E 不给新持球人显示图标');
+  release('KeyE');
+  pad.buttons[5] = { pressed: true };
+  assert.equal(input.passKeys3(), 'AB');
+  pad.buttons[5].pressed = false;
+  assert.equal(input.passKeys3(), null);
   for (const code of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowRight', 'ShiftLeft', 'KeyJ', 'Space', 'KeyK', 'KeyL', 'KeyH', 'KeyU']) {
     events.keydown({ code, preventDefault() {} });
     for (const offense of [true, false]) {
@@ -174,7 +183,9 @@ for (const code of ['KeyJ', 'KeyK', 'KeyL', 'KeyO', 'KeyN']) {
   const aim = {mx:0.8,my:0.6};
   run(1, K({ Y: true },aim)); run(3, K({},aim)); run(1, K({ Y: true },aim));
   assert.equal(T.pass && T.pass.kind, 'alley', 'double Y is an alley-oop');
-  ready(); run(2, K({ RB: true })); run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
+  ready(); run(2, K({ RB: true }));
+  assert(!G.floats.some(f => /^[AB]$/.test(f.text)), '接球选择不再用会飘走、传给全房的浮字');
+  run(3, K({ RB: true, B: true })); run(3, K({ RB: true }));
   const mates = G.players.filter((p) => p.tm === me.tm && p !== me);
   assert(T.pass && T.pass.to === mates[1], 'RB + B passes to the B icon teammate');
   ready(); Object.assign(G.players.find((q) => q.opp === me), { x: 0, y: 8.6, vx: 0, vy: 0 }); run(2, K({ LB: true }));

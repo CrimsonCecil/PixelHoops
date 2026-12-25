@@ -1556,11 +1556,11 @@
       a.dR = r; a.dbl = dbl; a.V = Object.assign({}, a.V, { c: base * r });
     }
   }
-  // 出手结算后：双人封堵的投篮反馈副文字改成「双人封堵」，并记录
+  // 双人封堵只记来源和统计，出手提示仍显示合成后的干扰程度。
   function dblPost() {
     const L = G.lastShot; if (!L || L.id === T.lsId) return; T.lsId = L.id;
     const p = G.players[L.who], a = p && p.action; if (L.dropped || !a || !a.dbl || p.tm == null) return;
-    if (L.contest > 0.04 && !L.blocked) { L.src = '双人封堵'; if (!L.skill && L.contest >= 0.2) for (const f of G.floats) if (f.shot && f.pid === p.id) f.sub = '双人封堵'; }   // V4.1 投篮反馈副文字也写「双人封堵」（颜色仍按干扰档位）
+    if (L.contest > 0.04 && !L.blocked) L.src = '双人封堵';
     (T.dblLog || (T.dblLog = [])).push({ m: L.made ? 1 : 0, p3: L.pts === 3 ? 1 : 0, c: +L.contest.toFixed(2) }); T.cnt.dblC = (T.cnt.dblC || 0) + 1;
   }
   function catchBall(r, P) {

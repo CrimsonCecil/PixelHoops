@@ -1666,7 +1666,7 @@
         row('传球 / 要球 / 防守切人', '同方向点按选近、长按选远。传出后按住做传切。全队模式接球自动切人，防守可手动切人', ['O']) +
         row('击地 / 手递手', '贴近队友时手递手。无球按住掩护，防守按住站定', ['N']) +
         row('高吊 / 空接', '单击高吊，双击抛空接。无球切入时单击要空接', ['I']) +
-        row('指定传球', '按住 E，再按 O 传给 A 或 N 传给 B', ['E + O', 'E + N']) +
+        row('指定传球', '按住 E，再按队友头顶的 O 或 N。手柄按住 RB，再按 A 或 B', ['E + O', 'E + N']) +
         row('叫挡拆 / 包夹', '无球时叫掩护，防守时包夹', ['R']) +
         row('叫投 / 接空接', '无球叫队友投篮。接空接时跑向金圈，等头顶双圈变绿后轻点', ['J', '空格']) +
         row('空切', '无球时拨动右摇杆', ['右 Shift + 方向键']) +
@@ -2467,9 +2467,9 @@
     const S = TR.stats, me = G.players[0], dm = G.players[1], p = (m, a) => (a ? Math.round((m / a) * 100) + '%' : '—');
     const bar = (lab, m, a, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + (cls || '') + '" style="width:' + (a ? (m / a) * 100 : 0) + '%"></i></div><b>' + m + ' / ' + a + ' · ' + p(m, a) + '</b></div>';
     const tb = (lab, n, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + cls + '" style="width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次</b></div>';
-    const ci = GM.contestInfo(me, dm), d = GM.distHoop(me);
+    const pressure = GM.contestFeedback(GM.contestInfo(me, dm).c), d = GM.distHoop(me);
     el.innerHTML = '<div class="st-big">' + p(S.made, S.n) + ' <small>命中率 · ' + S.made + ' / ' + S.n + '</small></div>' +
-      '<div class="tl">当前位置</div><div class="st-last"><span>距篮筐 ' + d.toFixed(1) + ' 米 · ' + (GM.isThree(me.x, me.y) ? '三分区' : d < 3.7 ? '篮下' : '中距离') + '</span><span>干扰 ' + Math.round(ci.c * 100) + '%' + (ci.c > 0.04 ? ' · ' + ci.src : '') + '</span></div>' +
+      '<div class="tl">当前位置</div><div class="st-last"><span>距篮筐 ' + d.toFixed(1) + ' 米 · ' + (GM.isThree(me.x, me.y) ? '三分区' : d < 3.7 ? '篮下' : '中距离') + '</span><span>站位干扰 ' + pressure.pct + '% · ' + pressure.label + '</span></div>' +
       '<div class="tl">分区命中</div>' + bar('三分', S.zones.three[0], S.zones.three[1]) + bar('中投', S.zones.mid[0], S.zones.mid[1]) + bar('篮下', S.zones.lay[0], S.zones.lay[1]) +
       '<div class="tl">出手时机分布</div>' + tb('过早', S.timing[0], 'r') + tb('稍早', S.timing[1], 'y') + tb('完美', S.timing[2], 'g') + tb('稍晚', S.timing[3], 'y') + tb('过晚', S.timing[4], 'r') +
       '<div class="tl">其他</div><div class="st-last"><span>平均受干扰 ' + (S.n ? Math.round((S.sumC / S.n) * 100) : 0) + '%</span><span>被盖 ' + S.blocked + ' 次</span></div>' +
@@ -2551,7 +2551,8 @@
       h += '<div class="sc-track"><i style="left:' + (50 - gw * 50) + '%;width:' + gw * 100 + '%"></i><u style="left:' + ((L.e + 1) * 50) + '%"></u></div><div class="sc-ends"><span>早</span><span>绿区</span><span>晚</span></div>';
       h += '<div class="sc-r"><span>时机</span><b class="' + (L.green ? 'good' : Math.abs(L.e) > 0.6 ? 'bad' : 'mid') + '">' + L.tl + '</b></div>';
     }
-    h += '<div class="sc-r"><span>干扰</span><b class="' + (L.contest < 0.2 ? 'good' : L.contest < 0.5 ? 'mid' : 'bad') + '">' + Math.round(L.contest * 100) + '%' + (L.src ? ' · ' + L.src : ' · 空位') + '</b></div>';
+    const feedback = GM.contestFeedback(L.effectiveContest ?? L.contest);
+    h += '<div class="sc-r"><span>干扰</span><b style="color:' + feedback.color + '">' + feedback.pct + '% · ' + feedback.label + '</b></div>';
     h += '<div class="sc-r"><span>距离</span><b>' + L.dist.toFixed(1) + ' 米</b></div>';
     h += '<div class="sc-r"><span>体力</span><b class="' + (L.stamLow ? 'bad' : 'good') + '">' + (L.stamLow ? '不足' : '正常') + '</b></div>';
     if (!L.blocked) h += '<div class="sc-r"><span>命中率</span><b class="' + (pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'bad') + '">' + pc + '%</b></div>';
@@ -3840,6 +3841,20 @@
       x <= 2.7 && p.y >= 5.6 && p.y <= 8.4 ? 'high' : d < 3.2 && open ? 'seal' : null;
     PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot, from: ask.from, to: ask.to });
   }
+  // 客机也用本地按键和插值后的队友位置，不把接球选项广播给其他玩家。
+  function passHud3() {
+    if (G.mode !== 't3' || screen !== 'play' || paused || aiOn || G.intro || G.replay || G.phase !== 'live') return null;
+    const me = G.players[localSlot];
+    if (!me?.hasBall || me.off || me.action?.type === 'airPass') return null;
+    const keys = PH.input.passKeys3();
+    if (!keys) return null;
+    const cv = canvas.getBoundingClientRect(), avoid = [];
+    for (const id of ['scorebar', 'pc0', 'pc1']) {
+      const r = $(id).getBoundingClientRect();
+      if (r.width && r.height) avoid.push({ x0: (r.left - cv.left) / scale, x1: (r.right - cv.left) / scale, y1: (r.bottom - cv.top) / scale });
+    }
+    return { keys, mates: PH.T3.passMates(me), avoid };
+  }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
@@ -3876,7 +3891,7 @@
     const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
     const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0, passHud3());
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     if (managerMatch && !managerMatch.result) PH.managerView.read(G,managerMatch.bench.plan);

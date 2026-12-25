@@ -20,7 +20,7 @@ function load(base, profile) {
   ctx.PH = { input: { endTick() {} } };
   for (const name of ['tune', 'render', 'roster', 'r5', 'game']) {
     let source = base && name === 'game'
-      ? execFileSync('git', ['show', `${base}:js/game.js`], { cwd: root, encoding: 'utf8' })
+      ? execFileSync('git', ['show', `${base}:js/game.js`], { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
       : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
     if (name === 'game') {
       for (const [line, replacement] of [
@@ -60,7 +60,7 @@ function attempt(ph, kind, position, pair, seed, pressFrame) {
   assert.equal(a.type, kind === 'lay' ? 'layup' : kind);
   const out = { ...counters(), release: null };
   ph.probe = (s, d, k, ball, action, contact) => {
-    if (action !== a || d.off || d.stun > 0 || d.action?.type !== 'block' || d.z <= 0.18) return;
+    if (action !== a || d.off || (d.stun > 0 && d.stunK !== 'bodyBump') || d.action?.type !== 'block' || d.z <= 0.18) return;
     assert.equal(k, kind);
     out.air = true;
     const dx = d.x - s.x, dy = d.y - s.y, dd = Math.hypot(dx, dy);
@@ -80,7 +80,10 @@ function attempt(ph, kind, position, pair, seed, pressFrame) {
   };
   for (let frame = 0; frame < 100; frame++) {
     gm.tick(dt, p => p === sh ? (a.inSteps || a.t + 1e-9 < a.ideal ? held : input) : frame === pressFrame ? held : input);
-    if (frame === pressFrame) out.pressed = df.action?.type === 'block';
+    if (frame === pressFrame) {
+      out.pressed = df.action?.type === 'block';
+      out.displaced = df.knock === 'stagger' && df.stunK === 'daze' && df.stun > 0;
+    }
     if (out.release == null && (a.released || a.done)) out.release = frame;
     if (out.release == null && sh.action !== a) { out.aborted = true; break; }
     if (a.blocked || (out.release != null && (kind === 'dunk' || !G.ball.shot || G.ball.vz <= 0))) break;
@@ -136,8 +139,12 @@ for (const [label, base] of [['before', process.env.BLOCK_BASE], ['after', null]
     report(label, name, data);
   }
 }
-const settings = ['lay', [-0.3, 0.85], ['jordan', 'davis'], 1];
 const ph = load(null, c1);
+// 原来的近身样例在按键前已经被顶到踉跄。保留它检查真实失位，另用同一组球员、种子和时机验证正常封盖。
+const close = ['lay', [-0.3, 0.85], ['jordan', 'davis'], 1];
+const lost = attempt(ph, ...close, attempt(ph, ...close).release - 15);
+assert(lost.displaced && !lost.pressed && !lost.judged, 'stagger before the jump must still prevent the block');
+const settings = ['lay', [-0.3, 1.45], ['jordan', 'davis'], 1];
 const pressFrame = attempt(ph, ...settings).release - 15;
 const early = attempt(ph, ...settings, pressFrame);
 assert(early.pressed && early.contactInRange && early.heldJudgment, 'an early human jump against a driving C1 layup must reach the held ball and enter judgment');

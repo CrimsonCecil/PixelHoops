@@ -2675,7 +2675,7 @@
     silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
-    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
+    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'bodyBump' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
@@ -3038,6 +3038,60 @@
     ctx.lineTo(x - ux * 7 + uy * 3.5, y - uy * 7 - ux * 3.5);
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#15101f'; ctx.stroke();
     ctx.fillStyle = p.col.ringCol; ctx.fill(); ctx.restore();
+  }
+  // 12 × 12 键帽，8 × 8 像素字形。保留交叉跑位时的避让距离。
+  const PASS_GLYPH3 = {
+    O: [0x3c, 0x66, 0xc3, 0xc3, 0xc3, 0xc3, 0x66, 0x3c],
+    N: [0xc3, 0xe3, 0xf3, 0xdb, 0xdb, 0xcf, 0xc7, 0xc3],
+    A: [0x3c, 0x66, 0xc3, 0xc3, 0xff, 0xc3, 0xc3, 0xc3],
+    B: [0xfc, 0xc6, 0xc3, 0xfe, 0xc3, 0xc3, 0xc6, 0xfc],
+  };
+  function passIcons3({ keys, mates, avoid }, heads) {
+    const ink = '#101328', placed = [];
+    ctx.save();
+    mates.forEach((p, i) => {
+      const hp = heads[p.id];
+      if (!hp || hp.d < 1) return;
+      const tx = Math.round(hp.x), outside = tx < 0 || tx >= W;
+      const targetY = Math.round(hp.y - hp.s * 0.31) - 11;
+      const baseX = clampR(tx, 12, W - 12);
+      const color = i ? '#ff7973' : '#64ffa1', glyph = PASS_GLYPH3[keys[i]];
+      // 优先正上方。底角受信息卡遮挡或队友重叠时，移到侧边，箭头仍指回本人。
+      const other = heads[mates[1 - i]?.id];
+      const close = other && Math.abs(hp.x - other.x) < 17 && Math.abs(hp.y - other.y) < 17;
+      const side = close ? Math.sign(hp.x - other.x) || (i ? 1 : -1) : tx < W / 2 ? 1 : -1;
+      const positions = [close ? side * 10 : 0, side * 14, -side * 14].map(dx => {
+        const cx = clampR(baseX + dx, 12, W - 12);
+        let top = 7;
+        for (const r of avoid) if (cx + 6 > r.x0 && cx - 6 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 7);
+        const y = clampR(targetY, top, H - 12);
+        const overlap = placed.some(q => Math.abs(q.x - cx) < 17 && Math.abs(q.y - y) < 17);
+        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 6 + q.s * 0.3 && Math.abs(q.y - y) < 6 + q.s * 0.27);
+        return { x: cx, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(cx - tx) + Math.abs(y - targetY) };
+      });
+      const { x, y } = positions.sort((a, b) => a.cost - b.cost)[0];
+      placed.push({ x, y });
+      const dx = tx - x, dy = hp.y - y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const tip = outside ? 9 : clampR(len - hp.s * 0.31 - 2, 7, 17);
+      ctx.beginPath();
+      ctx.moveTo(x + ux * 4 - uy * 4, y + uy * 4 + ux * 4);
+      ctx.lineTo(x + ux * tip, y + uy * tip);
+      ctx.lineTo(x + ux * 4 + uy * 4, y + uy * 4 - ux * 4);
+      ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2;
+      ctx.strokeStyle = ink; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
+      const cap = (w, h, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x - w + 1, y - h, 2 * w - 2, 2 * h);
+        ctx.fillRect(x - w, y - h + 1, 2 * w, 2 * h - 2);
+      };
+      cap(6, 6, ink); cap(5, 5, color);
+      ctx.fillStyle = ink;
+      glyph.forEach((bits, row) => {
+        for (let j = 0; j < 8; j++) if (bits & (128 >> j)) ctx.fillRect(x - 4 + j, y - 4 + row, 1, 1);
+      });
+    });
+    ctx.restore();
   }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
@@ -3779,7 +3833,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0, duelSlot = 0) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0, duelSlot = 0, pass3 = null) {
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
     const fade = replay && !RP && replay.returnT != null;
@@ -3943,7 +3997,7 @@
       const call = local && PH.T3?.teamAskFor?.(G, local.id);
       const move = call && ['pickComing', 'screenReady', 'roll', 'pop'].includes(call.kind) ? call : null;
       for (const p of G.players) {
-        if (!heads[p.id] || p.off || p.hasBall || (p === alley && headCue)) continue;
+        if (!heads[p.id] || p.off || p.hasBall || (p === alley && headCue) || pass3?.mates.includes(p)) continue;
         const open = ready?.from === p.id, action = open ? ready.kind : move?.from === p.id && move.kind;
         if (action || p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9)
           callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, action, open);
@@ -3957,6 +4011,7 @@
         ctx.fillStyle = i % 2 ? '#ffffff' : '#ffd24a'; ctx.fillRect(sx, sy - 2, 1, 5); ctx.fillRect(sx - 2, sy, 5, 1); ctx.fillRect(sx - 1, sy - 1, 3, 3);
       }
     }
+    if (pass3) passIcons3(pass3, heads);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });

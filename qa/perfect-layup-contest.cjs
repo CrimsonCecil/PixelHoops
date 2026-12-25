@@ -11,10 +11,14 @@ function load(before = false, base = process.env.PERFECT_BASE || 'f9bcdcb') {
   ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) } };
   for (const name of ['tune', 'render', 'roster', 'r5', 'game', 'b5', 'team5']) {
     let code = before && name === 'game'
-      ? execFileSync('git', ['show', `${base}:js/game.js`], { cwd: root, encoding: 'utf8' })
+      ? execFileSync('git', ['show', `${base}:js/game.js`], { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
       : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
     if (name === 'game') code = code.replace('PH.game = {', 'PH.finishQA = { updateBall, updateAction, layUnit }; PH.game = {');
-    if (name === 'game') code = code.replace('function contestInfo(s, d, cls) {', 'function contestInfo(s, d, cls) { if (PH.finishContestQA != null) return { c: PH.finishContestQA, src: "QA" };');
+    if (name === 'game') {
+      const signature = /function contestInfo\([^)]*\) \{/;
+      assert.match(code, signature, 'missing contestInfo probe');
+      code = code.replace(signature, '$& if (PH.finishContestQA != null) return { c: PH.finishContestQA, src: "QA" };');
+    }
     if (name === 'team5') code = code.replace('PH.T5 = {', 'PH.finishTeamQA = (g) => { G = g; T.tm = [0, 1].map(tm => ({ on: g.players.filter(p => p.tm === tm) })); shotAdj(); }; PH.T5 = {');
     vm.runInContext(code, ctx, { filename: name + '.js' });
   }

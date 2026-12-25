@@ -14,7 +14,7 @@ function fixture(profile, cpu = false, replay = false, ref = before ? process.ar
   ctx.PH = {};
   for (const name of ['render', 'tune', 'roster', 'game']) {
     let src = ref && name === 'game'
-      ? execFileSync('git', ['show', `${ref}:js/game.js`], { cwd: root, encoding: 'utf8' })
+      ? execFileSync('git', ['show', `${ref}:js/game.js`], { cwd: root, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 })
       : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
     if (name === 'game') {
       const lines = src.split('\n');
