@@ -8,7 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2315101f'/%3E%3Crect x='2' y='1' width='4' height='6' fill='%23ee7f30'/%3E%3Crect x='1' y='2' width='6' height='4' fill='%23ee7f30'/%3E%3Crect x='1' y='4' width='6' height='1' fill='%237a3212'/%3E%3Crect x='4' y='1' width='1' height='6' fill='%237a3212'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
-window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-room-seat-vote-v2-selection-v3' + '-arcade-sunset-dec15-v1-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2-draft-preview-3';
+window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-room-seat-vote-v2-selection-v3' + '-arcade-sunset-dec15-v1-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2-draft-preview-3-manager1';
 document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
@@ -17,6 +17,7 @@ document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '">');
 </script>
 <script>window.__API_BASE__='https://pixelhoops-api.kccecil.com';</script>
 <script>
@@ -95,6 +96,7 @@ if (window.__API_BASE__ === location.origin) {
     <div id="spops" data-testid="stat-pops"><div class="scol p0" id="scol0"></div><div class="scol p1" id="scol1"></div></div>
     <div id="pc0" class="pcard p0" data-testid="pcard-0"></div>
     <div id="pc1" class="pcard p1" data-testid="pcard-1"></div>
+    <div id="gm-live" class="hidden"><span id="gm-read"></span><button id="gm-change">调整战术</button><button id="gm-speed" aria-label="切换比赛速度">1×</button></div>
     <div id="topbtns">
       <button id="btn-ai" class="hidden" data-testid="btn-ai" tabindex="-1" aria-pressed="false">托管</button>
       <button id="btn-pause" data-testid="btn-pause" title="设置 (Esc)">设置</button>
@@ -301,11 +303,13 @@ if (window.__API_BASE__ === location.origin) {
     </div>
   </div>
 
+  <div id="gm-break" role="dialog" aria-modal="true" aria-label="临场战术" class="overlay hidden"></div>
   <div id="pause" class="overlay hidden">
     <div class="panel small">
       <h2 id="set-title">设置</h2>
       <div class="actions col" id="set-main">
         <button class="primary ingame" id="btn-resume" data-testid="btn-resume">继续比赛</button>
+        <button class="hidden" id="gm-timeout">调整战术</button>
         <button class="inmenu" id="btn-rules" data-testid="btn-rules">比赛规则</button>
         <button class="ingame hidden" id="btn-box5" data-testid="btn-box5">比赛数据</button>
         <button id="btn-cam" data-testid="btn-cam">镜头</button>
@@ -433,7 +437,7 @@ if (window.__API_BASE__ === location.origin) {
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
- 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'frontend', 'courtside', 'matchselect',
+ 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'manager', 'managerview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +

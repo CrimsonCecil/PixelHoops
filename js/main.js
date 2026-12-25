@@ -46,6 +46,7 @@
   const courtSlot = id => matchConfig?.seats?.[id] ?? id;
   const rooms = PH.rooms, room = rooms.room;
   let localSlot = -1, roomSlot = -1, matchConfig = null, netFrame = 0, netSent = 0;
+  let managerMatch = null;
   let circuitMatch = null; // 只在本机巡回赛上场时持有；不从联机配置恢复这个标记。
   // 托管：在线对局里让电脑接手本机球员，按任意键 / 手柄键 / 触屏收回。主机把托管中的球员 ctrl 临时改成 cpu，aiTk 记原值
   let aiOn = false, aiPadBase = null;
@@ -1118,6 +1119,10 @@
   }
   function startDemo() { R.setScene(pickCourt()); GM.newGame({ mode: 'demo', arch0: 'curry', arch1: 'lebron', target: 11 }); }
   function toMenu() {
+    if (managerMatch) {
+      settleManager(); PH.manager.cancel(); managerMatch = null;
+      for (const id of ['gm-break','gm-live','gm-timeout']) show(id,false);
+    }
     if (circuitMatch) { settleCircuit(); circuitMatch = null; }
     tuneClose(); kingPark();
     rooms.close(); $('netdiag-lobby')?.classList.add('hidden'); resetRoomAudio(); syncBackgroundMatch(); PH.T3.stop(); localSlot = -1; matchConfig = null; netInterp = null; netArrivals = []; aiReset(); menuStatus(''); refreshMenu();
@@ -1141,7 +1146,7 @@
     resetRoomAudio();
     R.setScene(config.court || null);
     if (config.mode === 't3') {
-      PH.T3.start({ ...config, local: slot, replay: !room.active, teamControl: teamControl && !room.role && !room.active });
+      PH.T3.start({ ...config, local: slot, replay: !room.active, teamControl: teamControl && !room.role && !room.active }, room.active ? null : managerMatch?.bench);
       localSlot = PH.T3.T.control?.p.id ?? slot;
     }
     else { CFG.shotClock = config.clock; GM.newGame({ ...config, mode: '2p' }); }
@@ -1160,6 +1165,51 @@
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     touchHudKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
+  // 经理人和球员控制分离。slot 0 只提供本队视角与录像归属，不读取操作。
+  function startManager() {
+    if (screen !== 'menu' || $('menu').dataset.view !== 'manager' || room.role || room.active) return;
+    managerMatch = PH.manager.begin();
+    if (!managerMatch) { PH.frontend.openManager(); return; }
+    playManager();
+  }
+  function playManager() {
+    const m = managerMatch;
+    m.speed = 1;
+    m.bench.starts = 0;
+    launchRoomMatch({ ...m.config, intro:opts.intro, fb:opts.fb, travel:opts.travel === 'on' },0);
+    scoreboardName(0,'我的球队'); scoreboardName(1,m.other.name);
+    show('touch',false); show('gm-live',true); show('gm-timeout',true);
+    $('gm-speed').textContent = '1×';
+    $('btn-restart').textContent = '本场重新开球';
+  }
+  function settleManager() {
+    if (managerMatch && !managerMatch.result && G.winner >= 0) {
+      managerMatch.result = PH.manager.finish(G.winner,G.score);
+      show('gm-live',false); show('gm-timeout',false);
+    }
+  }
+  function managerOver() {
+    settleManager();
+    const r = managerMatch.result;
+    $('over').classList.add('circuit-result');
+    $('over-title').textContent = r.conflict ? '存档已更新' : r.exhibition ? '冠军表演赛' :
+      r.win && r.i === 4 ? '霓虹联赛冠军' : '第 ' + (r.i+1) + ' 站' + (r.win ? ' 获胜' : ' 失利');
+    $('btn-again').textContent = r.conflict || r.exhibition ? '返回经理人' : r.win ? '抽取补强卡' : '重新布阵';
+  }
+  function managerTimeout() {
+    if (!managerMatch || G.winner >= 0 || G.intro || G.replay || camOpen) return;
+    paused = true; clearPf(); show('pause',false); show('gm-break',true);
+    PH.managerView.timeout(managerMatch.bench.plan);
+  }
+  function managerResume() {
+    show('gm-break',false); setPause(false); PH.input.clearSys(); PH.input.flush();
+  }
+  $('gm-change').onclick = $('gm-timeout').onclick = managerTimeout;
+  $('gm-speed').onclick = () => {
+    if (!managerMatch) return;
+    managerMatch.speed = managerMatch.speed === 4 ? 1 : managerMatch.speed * 2;
+    $('gm-speed').textContent = managerMatch.speed + '×';
+  };
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
     if (screen !== 'menu' || $('menu').dataset.view !== 'circuit' || room.role || room.active) return;
@@ -1430,6 +1480,11 @@
   }
   function kingOk() { const b = $('king-panel').querySelector('.actions .primary'); if (b) b.click(); }
   function startMatch(same, go) {
+    if (screen === 'menu' && $('menu').dataset.view === 'manager') { $('manager-board').querySelector('[data-gm-main]')?.click(); return; }
+    if (same && managerMatch && screen === 'play') {
+      if (G.winner >= 0) { toMenu(); PH.frontend.openManager(); } else playManager();
+      return;
+    }
     if (screen === 'menu' && $('menu').dataset.view === 'circuit') { PH.circuitView.primary(); return; }
     if (same && circuitMatch && screen === 'play') { if (G.winner >= 0) circuitRoute(); else playCircuit(); return; }
     if (screen === 'menu' && !PH.frontend.canStart()) return;
@@ -1490,6 +1545,7 @@
     }
   }
   function setPause(on) {
+    if (!$('gm-break').classList.contains('hidden')) return;
     if (screen === 'play5') {
       if (PH.T5.T.phase === 'over') return;
       if (PH.box5.isOpen()) { PH.box5.close(); b5Pause = false; }
@@ -2892,7 +2948,7 @@
       h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><span class="b3-team"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</span></th></tr>';
       for (const p of L) {
         const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
-        h += '<tr class="b3r' + (p.id === localSlot ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span></td>' +
+        h += '<tr class="b3r' + (p.id === localSlot && !PH.T3?.T?.manager ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span></td>' +
           cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val3(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
@@ -2970,6 +3026,7 @@
     show('over-king', false); show('btn-kreroll', false); $('btn-again').textContent = '再来一局';
     if (opts.mode === 'king' && KR && !matchConfig && kingOver()) return;
     if (circuitMatch) circuitOver();
+    if (managerMatch) managerOver();
     show('bx-totals', t3);
     BX.view = 'box'; BX.teamScope = 'game'; renderBox();
     $('over-stats').parentElement.scrollLeft = 0;
@@ -3083,6 +3140,7 @@
   const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary, [data-tip][tabindex="0"], [data-nav-scroll-x]';
   const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
   const navPri = (root) => root.id === 'cc-draft-dialog' ? root.querySelector('[data-cc-main]') :
+    root.id === 'menu' && root.dataset.view === 'manager' ? root.querySelector('[data-gm-main]') :
     root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
     root.id === 'pause' && setV === 'main' ? navList(root)[0] :
     Array.prototype.find.call(root.querySelectorAll('button.primary'), (b) => b.offsetParent !== null);
@@ -3093,6 +3151,7 @@
     if (!$('replay-name').classList.contains('hidden')) return $('replay-name');
     if (TUI && TUI.isOpen()) return $('tune');
     if (camOpen && !$('campanel').classList.contains('hidden')) return $('campanel');
+    if (!$('gm-break').classList.contains('hidden')) return $('gm-break');
     if ($('cc-draft-dialog')?.open) return $('cc-draft-dialog');
     for (const id of ['help', 'picker', 'pause', 'over5', 'over', 'king', 'menu']) if (!$(id).classList.contains('hidden')) return $(id);
     return trainPanelOn() ? $('train') : null;
@@ -3230,7 +3289,7 @@
   document.addEventListener('keydown', (e) => {
     if (e.code !== 'Enter' || isTextInput(e.target)) return;
     const root = navRoot();
-    if (root && (root.id === 'pause' || root.id === 'tune' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) e.preventDefault();
+    if (root && (root.id === 'pause' || root.id === 'gm-break' || root.id === 'tune' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker'))) e.preventDefault();
   });
 
   let replaySaving = false, replaySaveTape = null, replaySaveFrom = null, replaySaveGeneration = 0;
@@ -3329,7 +3388,7 @@
     if (screen === 'play' && G.intro && !paused) { if (I.introPressed('Escape') || I.introPressed('PadStart')) GM.introEnd(); else if (I.introPressed()) GM.introPress(); I.clearSys(); return; }
     if (I.sysPressed('KeyM')) toggleMusic();
     if (screen === 'play' && (I.sysPressed('KeyB') || (G.mode !== 't3' && I.sysPressed('KeyI')))) toggleInfo();
-    if (I.sysPressed('KeyC') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
+    if (I.sysPressed('KeyC') && $('gm-break').classList.contains('hidden') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
       if (paused && !camOpen) { show('pause',false); camFromSet = true; }
       toggleCam();
     }
@@ -3351,7 +3410,7 @@
         if (a) navClick(1); else if (st) startMatch(false);
       }
     }
-    if (root && (root.id === 'pause' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
+    if (root && (root.id === 'pause' || root.id === 'gm-break' || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
       const focused = document.activeElement;
       if ((ok || pa || up || dn || lf || rt) && root.contains(focused) && focused.matches(NAV_SEL) && focused.id !== 'room-code' && focused.offsetParent !== null && !root.querySelector('.pf')) navSet(root, focused);
@@ -3393,6 +3452,9 @@
     }
     else if (screen === 'play') {
       if (G.phase === 'over') { if (overShown) { if (ok) startMatch(true); else if (esc || pb) toMenu(); else if (pa) navClick(); } }
+      else if (root?.id === 'gm-break') { if (esc || pb) managerResume(); else if (pa || ok) navClick(); }
+      else if (managerMatch && !paused && !root && tab) managerTimeout();
+      else if (managerMatch && !paused && !root && px) $('gm-speed').click();
       else if (root && root.id === 'train' && (pa || pb)) { if (pa) navClick(); else togglePanel(false); }
       else if (camOpen && (esc || pb)) toggleCam(false);
       else if (camOpen && pa) navClick();
@@ -3512,6 +3574,15 @@
       else GM.tick(DT);
       return;
     }
+    if (!room.active && managerMatch) {
+      if (!paused) {
+        PH.T3.tick(DT,{});
+        const h = PH.T3.holder(), focus = h?.tm === 1 ? PH.T3.matchup(h) : h;
+        if (focus?.tm === 0) localSlot = focus.id;
+        settleManager();
+      }
+      PH.input.endTick(); return;
+    }
     const t3 = G.mode === 't3', I = PH.input, ctl = t3 && PH.T3.T.control, off = G.off;
     let p = G.players[localSlot], local = !p || paused || (room.active && document.hidden) ? GM.t5.zeroInp() : matchInput(p, t3);
     if (ctl && PH.T3.switchDefense(!!(local.k3?.A || local.pass))) {
@@ -3553,7 +3624,7 @@
     netSent = netFrame - due % stride;
     rooms.broadcast({ type: 'state', state: netDelta(roomSnapshot(), rooms.deltaOk()) });
   }
-  function aiAllowed() { return screen === 'play' && !circuitMatch && !!matchConfig && localSlot >= 0 && !G.intro && !G.replay && G.phase !== 'over' && !PH.tapeView.open; }
+  function aiAllowed() { return screen === 'play' && !managerMatch && !circuitMatch && !!matchConfig && localSlot >= 0 && !G.intro && !G.replay && G.phase !== 'over' && !PH.tapeView.open; }
   function aiSet(on) {
     on = !!on && aiAllowed();
     if (on === aiOn) return;
@@ -3666,9 +3737,10 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null && !bgWorker) {
-      acc += d * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
-      while (acc >= DT && n < 5) { tickMatch(); acc -= DT; n++; }
-      if (n === 5) acc = 0;
+      const rate = managerMatch && !G.intro && G.winner < 0 ? managerMatch.speed : 1;
+      acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
+      while (acc >= DT && n < 5 * rate) { tickMatch(); acc -= DT; n++; }
+      if (n === 5 * rate) acc = 0;
       flushRoomState();
     }
     draw(d);
@@ -3807,6 +3879,7 @@
     R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0);
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
+    if (managerMatch && !managerMatch.result) PH.managerView.read(G,managerMatch.bench.plan);
     const dbg = $('debug');
     if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state + (G.mode === 't3' && PH.T3?.T.on ? ' · 模式 ' + PH.T3.modes().map((x) => x.name + ' ' + x.label + ' ' + Math.round(x.P[x.m] * 100) + '%').join(' / ') : ''); } else dbg.classList.add('hidden');
   }
@@ -4134,6 +4207,7 @@
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, slotLabel: lobbySlotName,
       focusSeat: i => { inlineSlot = i; inlineSide = Number(i >= 3); menuStatus('你的位置 · ' + lobbySlotName(i)); },
       redraw: refreshMenu, status: menuStatus, action: roomAction,
+      managerStart:startManager, managerResume,
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);
@@ -4162,6 +4236,7 @@
     PH.tapeView.leave = toMenu;
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
+    else if (query.get('mode') === 'manager') PH.frontend.openManager();
     else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
     else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
     else {

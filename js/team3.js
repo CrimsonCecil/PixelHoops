@@ -166,8 +166,10 @@
     // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位；
     // 只有全力冲框才提前轮转（慢跑位被晃也轮转等于送出一条跑道），慢的就近再补（跟原来一样）
     const fin = A.finPlan(h), gather = Math.max(fin.reach, K.layMax * K.layK) + K.stepN * fin.L;
-    const soon = attack > K.t3hAtk && lane < K.t3hMax && lane < gather + attack * K.t3hLead;
-    if (soon || attack > 0.45 && lane < 4.7 || lane < 3.25 || lane < K.t3hMax && shooting(h)) {
+    const policy = h.tm === 1 && T.manager?.plan.defense;
+    const reach = policy === 'arc' ? -0.85 : policy === 'rim' ? 0.9 : 0;
+    const soon = attack > K.t3hAtk && lane < K.t3hMax && lane < gather + attack * K.t3hLead + reach;
+    if (soon || attack > 0.45 && lane < 4.7 + reach || lane < 3.25 + reach || lane < K.t3hMax && shooting(h)) {
       // Cut off the rim before accounting for the helper's original assignment.
       const depth = Math.min(K.t3hRim, lane * 0.5);
       const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
@@ -190,6 +192,7 @@
     let h = off[T.checkNext[team]];
     if (opening) h = T.control?.tm === team ?
       off.reduce((a, b) => handle(b) > handle(a) ? b : a) : off.find((p) => p.ctrl !== 'cpu') || off[0];
+    if (T.manager && team === 0) h = off[T.manager.inbound(off.indexOf(h))];
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
@@ -202,7 +205,7 @@
         face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, comboAt: -1, pickEdge: null });
     }
-    T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + 2.5;
+    T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (team === 0 && T.manager?.plan.attack === 'pick' ? 1.25 : 2.5);
     // 先按阵容做对位，再把轮到的两人一起移到弧顶；同位置时也不会总让同一个防守人洗球。
     matchups();
     [h, ...off.filter((p) => p !== h)].forEach((p, i) => { [p.x, p.y] = spots[i]; });
@@ -311,12 +314,14 @@
     if (p.ctrl !== 'cpu') { const input = T.inputs && T.inputs[p.id]; if (input) Object.assign(p.prev, { a1: input.a1, a2: input.a2, a3: input.a3 }); }
     if (wasShot && p.ctrl !== 'cpu') p.prev.a1 = p.prev.a2 = true;
   }
-  function start(o) {
+  function start(o, manager = null) {
+    // 战术对象只由本地经理人入口单独传入。房间、通常比赛和录像配置不能启用。
+    T.manager = !o.teamControl && o.slots.every(s => s.role === 'cpu') ? manager : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
     const players = o.slots.map((s, i) => {
       const tm = i < 3 ? 0 : 1, human = teamControl ? i === o.local : s.role !== 'cpu' && s.role !== 'waiting';
       const p = A.makePlayer(i, s.arch, human ? 'p1' : 'cpu', GM.TEAMS[tm]);
-      p.tm = tm; p.ring = i === o.local;
+      p.tm = tm; p.ring = !T.manager && i === o.local;
       p.tendency = A.passTend(p);
       p.nextCut = 1 + i % 3; return p;
     });
@@ -336,7 +341,7 @@
     check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
-  function stop() { if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
+  function stop() { T.manager = null; if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
   function go(p, tx, ty, sprint, contactRun) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), o = A.zeroInp();
     if (d > 0.14) {
@@ -464,6 +469,7 @@
   function setMode(p, on, team) {
     const K = GM.K, L = p.m3L || (p.m3L = {}), W = modeBase(p, on);
     modeCtx(p, W);
+    if (T.manager && p.tm === 0) T.manager.modes(p, on, W);
     for (const k in W) {
       L[k] = (L[k] || 0) * K.aiPlDecay;
       W[k] *= clamp(Math.exp(K.t3mLearn * L[k]), 0.4, 2.5) * Math.pow(team && team[k] || 1, K.t3mTeam);
@@ -3096,6 +3102,9 @@
     const rollLook = edge && choices.some(c => c.kind === 'pass' && c.to === edge.s && (c.planned || c.pass === 'alley'));
     const reads = ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||
       doubled(p) && scoringOutlet(c.to)) : choices;
+    if (T.manager && p.tm === 0 && !urgent && !G.needClear && !stopped) {
+      for (const c of reads) T.manager.weigh(p, c);
+    }
     const win = reads.reduce((best, c) => !best || c.value > best.value ? c : best, null) || {kind:'wait', reason:'等待下一次合法动作'};
     if (L && e >= 0 && !G.needClear) S.catchChecked = true;
     if (L && e > 0.1 && win.kind === 'wait' && p.speed <= 1.5) S.settleTried = true;
@@ -3239,7 +3248,11 @@
     const m = p.opp;
     // 弱侧收缩：离球越远、协防意识越高，越往篮下靠；盯的是外线射手就少缩，保证能扑出去
     const keep = arc(m.x, m.y) ? clamp((threat(m) - 0.6) / 0.3, 0, 1) : 0;
-    const sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
+    let sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
+    if (p.tm === 0 && T.manager) {
+      if (T.manager.plan.defense === 'arc' && arc(m.x,m.y)) sag *= .28;
+      if (T.manager.plan.defense === 'rim') sag = Math.min(.63, sag + .17);
+    }
     const track = T.pass?.to === m ? m : guardRead(p,m);
     return go(p, track.x + (hoop.x - track.x) * sag, track.y + (hoop.y - track.y) * sag + 0.5, C?.next === p && t.help > 0.66);
   }

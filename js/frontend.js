@@ -50,16 +50,27 @@
     const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
     generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
     view = next; $('menu').dataset.view = view;
-    $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容', circuit: '街区之王' }[next];
+    $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容', circuit: '街区之王', manager: '街区经理人' }[next];
     if (next === 'lobby') { ctx.rooms.prepareIce?.(); loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
     refresh();
-    const first = next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
+    const first = next === 'manager' ? $('manager-board').querySelector('[data-gm-main]') : next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
     if (first && first.offsetParent && (next !== 'home' || restoreFocus)) first.focus({ preventScroll: true });
     else if (next === 'home') { $('menu').tabIndex = -1; $('menu').focus({ preventScroll: true }); }
   }
   function leave(next) {
     PH.directory.stop(); published = ''; ctx.rooms.close(); resetRoom(); ctx.status('');
     ctx.opts.opponent = 'cpu'; ctx.redraw(); go(next);
+  }
+  function openManager() {
+    $('menu').querySelectorAll('.pf,.pf2').forEach(b => b.classList.remove('pf','pf2'));
+    PH.managerView.open();
+    go('manager');
+    $('menu').scrollTop = 0;
+  }
+  function leaveManager() {
+    $('manager-board').querySelectorAll('.pf').forEach(b => b.classList.remove('pf'));
+    go('solo');
+    $('front-manager').focus();
   }
   function openCircuit() {
     if (!ctx) return;
@@ -355,6 +366,14 @@
               </svg>
               <span class="sa-ticket-foot">五站夺冠 <i aria-hidden="true">→</i></span>
             </button>
+            <button class="sa-ticket sa-manager" id="front-manager" data-testid="solo-manager">
+              <small>3V3 <i>/</i> 自动比赛</small><strong>街区经理人</strong>
+              <svg class="sa-crest" viewBox="0 0 36 40" shape-rendering="crispEdges" aria-hidden="true">
+                <path class="sa-shield" d="M4 6h28v31H4z"/><path fill="currentColor" d="M11 3h14v6H11zM9 24h6v6H9zM22 12h6v6h-6z"/>
+                <path fill="none" stroke="currentColor" stroke-width="2" d="M9 12l6 6m0-6-6 6m10 12q7 0 7-8m-4 3 4-4 4 4"/>
+              </svg>
+              <span class="sa-ticket-foot">选秀布阵 · 过关补强 <i aria-hidden="true">→</i></span>
+            </button>
           </section>
         </div>
         <section class="sa-pickup" aria-labelledby="sa-free-title"><h2 id="sa-free-title" class="sa-label">自由比赛</h2>
@@ -366,6 +385,7 @@
           </div>
         </section>
       </section>
+      <section id="manager-board" data-view-panel="manager" aria-label="街区经理人"></section>
       <section id="circuit-board" data-view-panel="circuit" aria-label="街区之王" data-testid="circuit-board"></section>
       <section class="front-page front-lobby" data-view-panel="lobby"><header><button data-home>← 返回主页</button></header><div class="front-lobby-head"><h2>在线大厅</h2></div>
         <div class="front-lobby-layout"><aside class="front-lobby-aside"><div class="front-plus" aria-hidden="true">＋</div><button class="primary" id="front-create-open">创建房间 →</button></aside><div class="front-lobby-main">
@@ -385,6 +405,8 @@
     PH.circuitView.mount($('circuit-board'), { start: () => ctx.circuitStart(), back: leaveCircuit,
       control3: ctx.control3, setControl3: ctx.setControl3, circuitSlot: ctx.circuitSlot, setCircuitSlot: ctx.setCircuitSlot });
     $('front-circuit').onclick = openCircuit;
+    PH.managerView.mount($('manager-board'), { start:ctx.managerStart, back:leaveManager, resume:ctx.managerResume });
+    $('front-manager').onclick = openManager;
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button, a[data-home]'); if (!b) return;
       if (b.matches('a')) e.preventDefault();
@@ -428,11 +450,11 @@
     });
     go('home');
   }
-  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit, reserve3, mySeat, validSeats,
+  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit, openManager, reserve3, mySeat, validSeats,
     seats: () => seats.slice(), moveAction, requestSeat, moving: () => !!pending,
     openLocal: (page) => { if (page === 'solo') go('solo'); else if (['king', 'duel', 't3', 't5', 'train'].includes(page)) choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },
     joined: () => { ctx.rooms.sendLobby(fmt() === 't3' ? {} : { arch: ctx.opts.arch1, ready: true }); refresh(); },
     get quitting() { return quitting; },
-    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'circuit') { if (!PH.circuitView.back()) leaveCircuit(); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
+    back: () => { if (quitOpen()) { quitBox(false); return true; } if (view === 'manager') { if (!PH.managerView.back()) leaveManager(); return true; } if (view === 'circuit') { if (!PH.circuitView.back()) leaveCircuit(); return true; } if (view === 'home') return false; leave(view === 'select' ? previous : 'home'); return true; } };
 })();
