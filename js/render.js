@@ -2675,7 +2675,7 @@
     silx.fillRect(0, 0, SZ, SZ);
     ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
     ctx.drawImage(spr, ox, oy);
-    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'passBump')) {
+    if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'bodyBump' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
       for (let i = 0; i < 3; i++) { const a = PH.game.G.time * 9 + i * 2.1; ctx.fillStyle = '#ffe14a'; ctx.fillRect(Math.round(hp.x + Math.cos(a) * 7), Math.round(hp.y + Math.sin(a) * 2.5), 2, 2); }
     }
@@ -3051,31 +3051,31 @@
       const hp = heads[p.id];
       if (!hp || hp.d < 1) return;
       const tx = Math.round(hp.x), outside = tx < 0 || tx >= W;
-      const targetY = Math.round(hp.y - hp.s * 0.31) - 17;
-      const baseX = clampR(tx, 18, W - 18);
+      const targetY = Math.round(hp.y - hp.s * 0.31) - 16;
+      const baseX = clampR(tx, 17, W - 17);
       const color = i ? '#ff7973' : '#64ffa1', glyph = PASS_GLYPH3[keys[i]];
       // 优先正上方。底角受信息卡遮挡或队友重叠时，移到侧边，箭头仍指回本人。
       const other = heads[mates[1 - i]?.id];
-      const close = other && Math.abs(hp.x - other.x) < 23 && Math.abs(hp.y - other.y) < 21;
+      const close = other && Math.abs(hp.x - other.x) < 21 && Math.abs(hp.y - other.y) < 19;
       const side = close ? Math.sign(hp.x - other.x) || (i ? 1 : -1) : tx < W / 2 ? 1 : -1;
-      const positions = [close ? side * 15 : 0, side * 23, -side * 23].map(dx => {
-        const cx = clampR(baseX + dx, 18, W - 18);
-        let top = 11;
-        for (const r of avoid) if (cx + 11 > r.x0 && cx - 11 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 11);
+      const positions = [close ? side * 14 : 0, side * 21, -side * 21].map(dx => {
+        const cx = clampR(baseX + dx, 17, W - 17);
+        let top = 10;
+        for (const r of avoid) if (cx + 10 > r.x0 && cx - 10 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 10);
         const y = clampR(targetY, top, H - 12);
-        const overlap = placed.some(q => Math.abs(q.x - cx) < 23 && Math.abs(q.y - y) < 21);
-        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 11 + q.s * 0.3 && Math.abs(q.y - y) < 10 + q.s * 0.27);
+        const overlap = placed.some(q => Math.abs(q.x - cx) < 21 && Math.abs(q.y - y) < 19);
+        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 10 + q.s * 0.3 && Math.abs(q.y - y) < 9 + q.s * 0.27);
         return { x: cx, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(cx - tx) + Math.abs(y - targetY) };
       });
       const { x, y } = positions.sort((a, b) => a.cost - b.cost)[0];
       placed.push({ x, y });
       const dx = tx - x, dy = hp.y - y, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
-      const tip = outside ? 16 : clampR(len - hp.s * 0.31 - 2, 11, 25);
+      const tip = outside ? 15 : clampR(len - hp.s * 0.31 - 2, 10, 24);
       ctx.beginPath();
-      ctx.moveTo(x + ux * 7 - uy * 7, y + uy * 7 + ux * 7);
+      ctx.moveTo(x + ux * 6 - uy * 6, y + uy * 6 + ux * 6);
       ctx.lineTo(x + ux * tip, y + uy * tip);
-      ctx.lineTo(x + ux * 7 + uy * 7, y + uy * 7 - ux * 7);
+      ctx.lineTo(x + ux * 6 + uy * 6, y + uy * 6 - ux * 6);
       ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3;
       ctx.strokeStyle = ink; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
       const cap = (w, h, col) => {
@@ -3083,7 +3083,7 @@
         ctx.fillRect(x - w + 2, y - h, 2 * w - 4, 2 * h);
         ctx.fillRect(x - w, y - h + 2, 2 * w, 2 * h - 4);
       };
-      cap(11, 10, ink); cap(9, 8, color);
+      cap(10, 9, ink); cap(8, 7, color);
       ctx.fillStyle = ink;
       glyph.forEach((bits, row) => {
         for (let j = 0; j < 5; j++) if (bits & (16 >> j)) ctx.fillRect(x - 5 + j * 2, y - 6 + row * 2, 2, 2);

@@ -2642,7 +2642,7 @@
       Object.assign(prev.entry, { made: info.made, prob: info.prob, tl: info.tl });
       return;
     }
-    S.n++; if (info.made) S.made++; if (info.blocked) S.blocked++; S.sumC += info.contest;
+    S.n++; if (info.made) S.made++; if (info.blocked) S.blocked++; S.sumC += info.effectiveContest ?? info.contest;
     const z = S.zones[info.zone]; z[1]++; if (info.made) z[0]++;
     if (info.e != null) { const e = info.e, ae = Math.abs(e); S.timing[info.green ? 2 : e < 0 ? (ae > 0.6 ? 0 : 1) : (ae > 0.6 ? 4 : 3)]++; }
     S.last.unshift({ name: info.name, made: info.made, prob: info.prob, tl: info.tl }); if (S.last.length > 8) S.last.pop();
@@ -3823,7 +3823,12 @@
     }
   }
   // 与普通踉跄共用姿态。地面持球轻撞单独记档，抢断、被晃等覆盖硬直后不会继承出球许可。
-  const offStun = (p) => p.stunK === 'off' || p.stunK === 'passBump';
+  const offStun = (p) => p.stunK === 'off' || p.stunK === 'passBump' || p.stunK === 'bodyBump';
+  // 普通轻撞、封盖途中被撞退仍有位移和恢复时间。防守效果看撞后位置与手球接触，不再额外判一次失位。
+  const defenseStunned = (p) => p.stun > 0 && p.stunK !== 'bodyBump';
+  function bodyStun(p, light) {
+    return !isO(p) && !p.hasBall && (light || (p.action?.type === 'block' && p.z > 0)) ? 'bodyBump' : 'off';
+  }
   function liveCarrier(p) {
     const b = G.ball;
     return G.phase === 'live' && !p.off && isO(p) && p.hasBall && !b.dead && b.state === 'held' && b.holder === p.id;
@@ -3846,7 +3851,7 @@
     return p.y > 3 && h.x * o.mx + h.y * o.my > 0.7 * Math.hypot(o.mx, o.my);
   }
   function lightBodyKnock(p, nx, ny, v, t, inp) {
-    let k = 'off';
+    let k = bodyStun(p, true);
     if (t > 0 && teamPlay() && isO(p) && p.z <= 0.05) {
       if (p.hasBall) {
         if (K.bdFlowPass > 0 && liveCarrier(p) && passFlow(p) > 0) k = 'passBump';
@@ -4094,6 +4099,14 @@
     if (cls === 'in') return clamp(1 + 1.5 * dr + 0.55 * (powOf(d) - powOf(s)), 0.28, 1.8);
     return clamp(1 + 0.7 * dr, 0.55, 1.4);
   }
+  // 档位按玩家看到的整数百分比划分。动作来源只用于复盘，不决定文字或颜色。
+  function contestFeedback(value) {
+    const pct = Math.round(clamp(value, 0, 1) * 100);
+    if (pct < 5) return { pct, label: '空位', color: '#7dff8a' };
+    if (pct < 30) return { pct, label: '轻微干扰', color: '#ffd24a' };
+    if (pct < 50) return { pct, label: '中等干扰', color: '#ff983f' };
+    return { pct, label: '严重干扰', color: '#ff5656' };
+  }
   function contestInfo(s, d, cls, dx = d.x - s.x, dy = d.y - s.y) {
     if (d.off) return { c: 0, src: '' };
     const R = CFG.contestRange, dd = Math.hypot(dx, dy);
@@ -4109,7 +4122,7 @@
     // 内线终结：已经起跳到空中、防守人没跳，手越高越难被够到
     if (cls === 'in' && !air && s.z > 0.05) c *= clamp(1 - (0.6 + 0.4 * (s.r.hang || 0.75)) * s.z, 0.35, 1);
     c *= (0.45 + 0.7 * (ptIs(d, 'twoway') ? Math.max(d.r.intD, d.r.def) : cls === 'in' ? d.r.intD : d.r.def)) * bk(d, 'clamps', K.bgClampC);
-    if (d.stun > 0) { c *= d.stunK === 'fall' ? 0 : d.stunK === 'spin' ? 0.1 : d.stunK === 'daze' ? 0.18 : 0.3; src = '被晃开'; }
+    if (defenseStunned(d)) { c *= d.stunK === 'fall' ? 0 : d.stunK === 'spin' ? 0.1 : d.stunK === 'daze' ? 0.18 : 0.3; src = '被晃开'; }
     c *= 1 - (0.15 + 0.3 * (1 - (d.r.dcon || 0.6))) * fat(d);
     if (d.seal > G.time && cls === 'in') { c *= 0.4; src = '被顶开'; }
     if (tkIs(s, 'shoot') && cls !== 'in') c *= 0.6;
@@ -4241,7 +4254,7 @@
   }
   function tryBlock(sh, df, kind, mul, chM, ballPos, attempt, edge) {
     const dg = blkDg(df);
-    if (df.off || df.stun > 0 || !(df.action && df.action.type === 'block' && df.z > 0.18)) return dgAt(dg, df.action && df.action.type === 'block' ? 'low' : 'air', df, ballPos);
+    if (df.off || defenseStunned(df) || !(df.action && df.action.type === 'block' && df.z > 0.18)) return dgAt(dg, df.action && df.action.type === 'block' ? 'low' : 'air', df, ballPos);
     // 盖帽要先跳起来：防守人升到最高点的一定比例（或已开始下落）后碰到球才算；上篮手里的球要托到接近出手点才能被盖，不再一离地就像抢断一样把球拿走
     if (!df.action.risen) { if (jumpQ(df) >= K.bkRiseQ || df.vz <= 0) df.action.risen = true; else return dgAt(dg, 'rise', df, ballPos); }
     if (kind === 'lay' && attempt.type === 'layup' && !attempt.released && attempt.ideal > 0 && attempt.t / attempt.ideal < K.bkLayU) return dgAt(dg, 'layLow', df, ballPos);
@@ -4728,8 +4741,11 @@
     const green = ae <= gw;
     const timingF = green ? 1 : kind === 'lay' ? 1 - (V.floater ? K.smTFlo : K.smTLay) * Math.min(1, ae) : V.hook ? clamp(K.smTHook0 - K.smTHookK * ae, K.smTHookLo, 1) : (ae <= 0.5 ? 1 - ae * (K.smTJ0 - K.smTJR * r) : clamp(1 - 0.5 * (K.smTJ0 - K.smTJR * r) - CFG.lateSlope * (ae - 0.5), K.smTJLo, 1));
     if (inCls === 'in' && !SK) base += clamp(K.smInR * (reachOf(pl) - reachOf(df)) + K.smInS * (pl.r.str - df.r.str), -K.smInCap, K.smInCap) * (df.off ? 0 : 1);
-    const cE = LAYC && K.ctOwn > 0 ? 0 : c;   // V4.3 被封堵的上篮：干扰惩罚整个交给下面的对抗模型（双方能力决定），这里不再重复扣
-    const contestF = 1 - (kind === 'lay' ? CFG.contestLay * K.smCLay : CFG.contestShot * K.smCShot) * cE * (K.smCR0 - K.smCRK * r), stamF = 1 - K.smFat * fat(pl);
+    // 有效干扰是双方能力和动作结算后的强度，不等于命中率损失的百分点。独立上篮对抗只算一次。
+    const layMatchup = LAYC && K.ctOwn > 0, cE = layMatchup ? 0 : c;
+    const shotPressure = cE * (K.smCR0 - K.smCRK * r), layPressure = c * ek;
+    info.effectiveContest = clamp(layMatchup ? layPressure : shotPressure, 0, 1);
+    const contestF = 1 - (kind === 'lay' ? CFG.contestLay * K.smCLay : CFG.contestShot * K.smCShot) * shotPressure, stamF = 1 - K.smFat * fat(pl);
     // 完美出手（绿区）：空位 = 进。跳投被干扰超过 20% 就开始掉（50% 约七成，80% 不到一半），不会低于同样条件下的非完美出手
     let ng = base * timingF * contestF * stamF * V.p * (a.v === 'stepback' && !green ? K.smSb0 + K.smSb1 * clamp(r / 0.85, 0, 1) : 1); // 后撤步没按到绿区：投射差的人更难进
     // V4.5 上篮的时机系数放在封顶之后乘：5V5 命中校准把 V.p 调到 1.7+，以前 base×V.p 超过 1、很早 / 很晚也被 clamp 成 100%（时机完全不起作用）
@@ -4743,7 +4759,7 @@
       prob *= clamp(1 - deep * rate, K.smDeepGLo, 1);
     }
     if (SK && !green) prob = Math.max(prob, Math.min(K.smSkMax, base * K.smSkK * timingF));
-    if (LAYC && c >= (K.ctOwn > 0 ? 0.12 : 0.2)) { const gk = green ? K.ctGreen : 1; let f = 1 - c * K.ctLayP * ek * gk; if (c >= 0.5) f *= 1 - K.ctHvy * ek * gk; if (a.dbl) f *= 1 - K.ctDbl * ek * gk; prob *= clamp(f, 0.08, 1); }
+    if (LAYC && c >= (K.ctOwn > 0 ? 0.12 : 0.2)) { const gk = green ? K.ctGreen : 1; let f = 1 - layPressure * K.ctLayP * gk; if (c >= 0.5) f *= 1 - K.ctHvy * ek * gk; if (a.dbl) f *= 1 - K.ctDbl * ek * gk; prob *= clamp(f, 0.08, 1); }
     if (a.blockEscape) {
       prob *= K.smEsc;
       if (a.clutchT == null) {
@@ -4802,7 +4818,7 @@
       foulRecoil(pl, G.players[a.foulDef] || df, a, kind);
       if (made) { st.fga++; if (three) st.tpa++; if (kind === 'lay') st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
     }
-    const cl = SK ? '无视干扰' : c < 0.2 ? '空位' : c < 0.5 ? '轻微干扰' : '严重干扰';
+    const { label: cl, color: subColor } = contestFeedback(info.effectiveContest);
     const tl = a.alley ? '' : green ? '完美' : e < 0 ? (ae > 0.5 ? '很早' : '稍早') : (ae > 0.5 ? '很晚' : '稍晚');
     const colr = a.alley ? '#ffd24a' : green ? '#7dff8a' : ae > 0.5 ? '#ff6b5e' : '#ffd24a';
     G.floats = G.floats.filter((f) => f.pid !== pl.id);
@@ -4810,7 +4826,7 @@
     if (kind === 'shot' && a.postOrigin && !SK) float(V.name, pl, '#f6efe0', 1);
     if (!a.alley) {
       G.floats.push({ text: tl, sub: cl,
-        shot: true, pid: pl.id, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.55, t: 0, color: colr, subColor: SK ? '#ffcf5a' : c < 0.2 ? '#7dff8a' : c < 0.5 ? '#ffd24a' : '#ff6b5e' });
+        shot: true, pid: pl.id, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.55, t: 0, color: colr, subColor });
       if (G.floats.length > 5) G.floats.shift();
     }
     if (green && !a.alley?.team3) { st.green++; sfx('green'); flash('#7dff8a', 0.1); tkAdd(pl, 5); }
@@ -4819,9 +4835,9 @@
     info.green = green && !a.alley?.team3; info.made = made; info.prob = prob; info.tl = tl; info.gw = gw; info.cl = cl;
     if (a.alley) info.reason = '';
     else if (!made) {
-      if (green) info.reason = deep > 0 && !SK ? '距离太远，完美出手也只有 ' + Math.round(prob * 100) + '% 命中' : c < 0.2 ? '完美出手，但运气不佳（' + Math.round(prob * 100) + '%）' : '完美出手，但受到干扰（只有 ' + Math.round(prob * 100) + '% 命中）';
+      if (green) info.reason = deep > 0 && !SK ? '距离太远，完美出手也只有 ' + Math.round(prob * 100) + '% 命中' : cl === '空位' ? '完美出手，但运气不佳（' + Math.round(prob * 100) + '%）' : '完美出手，但受到干扰（只有 ' + Math.round(prob * 100) + '% 命中）';
       else {
-        const L = [[1 - Math.min(1, timingF) + (ae > 0.5 ? 0.25 : 0.05), '出手' + tl + '，松手时机偏离绿区'], [1 - contestF, '防守干扰大（' + (ci.src || '贴身') + '）'], [1 - stamF, '体力不足，出手变形'], [(1 - V.p) * 1.5, V.name + '难度高'], [deep * 0.4, '距离太远'], [(1 - base) * 0.45, '该位置能力值偏低']];
+        const L = [[1 - Math.min(1, timingF) + (ae > 0.5 ? 0.25 : 0.05), '出手' + tl + '，松手时机偏离绿区'], [1 - contestF, cl], [1 - stamF, '体力不足，出手变形'], [(1 - V.p) * 1.5, V.name + '难度高'], [deep * 0.4, '距离太远'], [(1 - base) * 0.45, '该位置能力值偏低']];
         L.sort((x, y) => y[0] - x[0]);
         info.reason = prob > 0.62 ? '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）' : L[0][1];
       }
@@ -8027,7 +8043,8 @@
           // V4.3 扣篮对抗：差值用 finEdge（力量 / 扣篮 / 弹跳 / 体重 / 起跳速度 / 徽章 / 疲劳 对 盖帽 / 内防 / 臂展 / 弹跳 / 力量 / 站位时机）
           const dR = dunkR(pl, a.run0 || 0), edge = df.off ? 1 : finEdge(pl, df, a, true);
           const flashy = a.v === 'windmill' || a.v === '360' || a.v === 'cock' || a.v === 'cradle' || a.v === 'pump' || a.v === 'scissor', vk = flashy ? K.dkFlyK : a.v === 'two' || a.v === 'rimpull' || a.v === 'shaq' ? K.dkPowK : 1;
-          const prob0 = SK ? 1 : clamp(K.dkP0 + K.dkPR * dR - (flashy ? K.dkPFly : 0) - K.ctDkP * (c + K.dkCWeak * lowHnd(dR) * Math.max(0, c - K.dkCWeakC)) * vk * clamp(K.dkC0 - K.dkCE * edge, Math.min(1.3, lerp(0.05, K.dkCLo, lowHnd(dR))), 1.3) - heavyD - (a.bodyPen ? a.bodyPen + K.dkBodyD * clamp(distHoop(pl) - 1, 0, 1.5) : 0) - (pl.stam < ST.layLow ? K.dkLowSt : 0), K.dkMin, K.dkMax);
+          const dunkPressure = (c + K.dkCWeak * lowHnd(dR) * Math.max(0, c - K.dkCWeakC)) * vk * clamp(K.dkC0 - K.dkCE * edge, Math.min(1.3, lerp(0.05, K.dkCLo, lowHnd(dR))), 1.3);
+          const prob0 = SK ? 1 : clamp(K.dkP0 + K.dkPR * dR - (flashy ? K.dkPFly : 0) - K.ctDkP * dunkPressure - heavyD - (a.bodyPen ? a.bodyPen + K.dkBodyD * clamp(distHoop(pl) - 1, 0, 1.5) : 0) - (pl.stam < ST.layLow ? K.dkLowSt : 0), K.dkMin, K.dkMax);
           let prob = reaches ? alleyProb(a, SK || !a.thru ? prob0 : thruProb(pl, a, prob0, true)) : 0;
           if (G.mode === 't3' && reaches && !a.esc && !a.skill && !a.alley && !a.stand &&
               (a.vcRunway || a.run0 >= .58) &&
@@ -8037,7 +8054,7 @@
           }
           if (reaches && !a.esc) prob = legacyChance(pl, df, a, 'dunk', distHoop(pl), false, c, prob, 0, false);
           a.edge = edge; if (a.v === 'poster') bpop(pl, 'poster');
-          const info = { who: pl.id, name: alleyName(a) || a.name, pts: 2, dist: distHoop(pl), contest: c, src: c > 0.04 ? ci.src : '', e: null, zone: 'lay', stamLow: pl.stam < ST.layLow, green: false, made: false, blocked: false, prob: prob, tl: a.alley ? '' : '—', cl: c < 0.2 ? '空位' : c < 0.5 ? '轻微干扰' : '严重干扰', reason: '' };
+          const info = { who: pl.id, name: alleyName(a) || a.name, pts: 2, dist: distHoop(pl), contest: c, src: c > 0.04 ? ci.src : '', e: null, zone: 'lay', stamLow: pl.stam < ST.layLow, green: false, made: false, blocked: false, prob: prob, tl: a.alley ? '' : '—', effectiveContest: clamp(dunkPressure, 0, 1), cl: contestFeedback(dunkPressure).label, reason: '' };
           if (a.alley?.team3) info.alley = alleyInfo(a);
           if (c >= CONTEST_VOICE_MIN && !df.off && !df.dummy) info.contestBy = df.id;
           let swatted = false;
@@ -8096,7 +8113,7 @@
               const st = behind ? 'chase' : blockStyle(df, pl, 'dunk');
               blockPresentation(df, grip, pl, st, blockPin(df, grip, st));
             }
-          } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = c > 0.3 ? '防守干扰大（' + ci.src + '）' : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
+          } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = info.effectiveContest >= 0.3 ? info.cl : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
           if (!made && !info.dropped && !a.shootingFoul) { st.fga++; st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
           publishShot(info);
           if (!made && reaches && !swatted) shotMissVoice(pl, info, a);
@@ -9968,7 +9985,7 @@
     b.shot = { t: 0, T: T, d: dh, made: made, pts: 2, shooter: p.id, kind: KD, air: false, winTry: winTry(p.id, 2, T), name: nm, sk: flying ? 'barkley' : null, pb: true };
     if (flying) fireSkill(p);
     p.orebT = G.time; float(nm, p, '#7dff8a', 1); sfx('swoosh');
-    const info = { who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: c < 0.2 ? '空位' : '有干扰', reason: made ? '进攻篮板直接补进' : '补篮没进' };
+    const info = { who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: contestFeedback(c).label, reason: made ? '进攻篮板直接补进' : '补篮没进' };
     if (c >= CONTEST_VOICE_MIN && !guard.off && !guard.dummy) info.contestBy = guard.id;
     b.shot.info = info; publishShot(info);
     return true;
@@ -10943,7 +10960,7 @@
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, false, I * 0.8, a, c);
         } else if (A < K.bdT3 || vn < K.bdFallV || (win.action && win.action.type === 'move' && win.action.kind === 'postspin' && !hasB(win, 'dream'))) {
           // 明显占优：撞开，输的一方明显后退
-          knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, 'off'); win.vx -= nx * sgn * vn * K.bdK2W; win.vy -= ny * sgn * vn * K.bdK2W;
+          knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, bodyStun(los, false)); win.vx -= nx * sgn * vn * K.bdK2W; win.vy -= ny * sgn * vn * K.bdK2W;
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'run');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, powOf(win) > 1.3, I, a, c);
         } else {
@@ -10951,7 +10968,7 @@
           if (win === hd && los === df && mv === hd && charge(hd, df, hd.action)) return;
           const hard = contestMove(a,ai) || contestMove(c,ci);
           if (hard) knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
-          else knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, 'off');
+          else knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, bodyStun(los, false));
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'crush');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, !!hard, hard ? I * 1.2 : Math.min(1,I), a, c);
           if (hard && !los.hasBall && win.ctrl !== 'cpu') hype(1, win, { x: los.x, y: los.y, z: 0.5, col: '#ff8a2a', led: 'BULLDOZER  撞倒' });
@@ -11222,7 +11239,7 @@
       cutin: G.cutin ? G.cutin.skill : null, players: G.players.map((p) => ({ id: p.id, ctrl: p.ctrl, arch: p.arch.key, sk: p.sk.hint, skCd: Math.round(p.sk.cd), x: r2(p.x), y: r2(p.y), z: r2(p.z), vx: r2(p.vx), vy: r2(p.vy), hasBall: p.hasBall, action: p.action ? p.action.type : null, variant: p.action ? (p.action.v || p.action.kind || null) : null, anim: p.anim, stam: Math.round(p.stam), stun: r2(p.stun), stance: p.stance, post: p.post, combo: p.combo, hidden: p.off })),
       ...(G.mode === 'cpu' || G.mode === 'train' ? { aiCall: G.players.map((p) => p.ai.call || null) } : {}),
       banner: G.banner ? G.banner.text : null, floats: G.floats.map((f) => f.text), stats: G.stats,
-      lastShot: L ? { id: L.id, name: L.name, made: L.made, blocked: L.blocked, prob: r2(L.prob), timing: L.tl, contest: r2(L.contest), src: L.src, reason: L.reason } : null,
+      lastShot: L ? { id: L.id, name: L.name, made: L.made, blocked: L.blocked, prob: r2(L.prob), timing: L.tl, contest: r2(L.contest), effectiveContest: r2(L.effectiveContest ?? L.contest), src: L.src, reason: L.reason } : null,
       led: G.fx.led ? G.fx.led.text : null, train: G.mode === 'train' ? { dummy: G.train.dummy, role: G.train.role, shots: G.train.stats.n, made: G.train.stats.made, drill: G.train.dr && drillOf() ? { n: G.train.dr.st.n, cats: G.train.dr.st.cats, last: G.train.dr.st.last.slice(0, 3) } : null } : null,
     });
   }
@@ -13168,7 +13185,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo,
+  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });

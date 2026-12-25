@@ -2467,9 +2467,9 @@
     const S = TR.stats, me = G.players[0], dm = G.players[1], p = (m, a) => (a ? Math.round((m / a) * 100) + '%' : '—');
     const bar = (lab, m, a, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + (cls || '') + '" style="width:' + (a ? (m / a) * 100 : 0) + '%"></i></div><b>' + m + ' / ' + a + ' · ' + p(m, a) + '</b></div>';
     const tb = (lab, n, cls) => '<div class="st-row"><span>' + lab + '</span><div class="st-bar"><i class="' + cls + '" style="width:' + (S.n ? (n / S.n) * 100 : 0) + '%"></i></div><b>' + n + ' 次</b></div>';
-    const ci = GM.contestInfo(me, dm), d = GM.distHoop(me);
+    const pressure = GM.contestFeedback(GM.contestInfo(me, dm).c), d = GM.distHoop(me);
     el.innerHTML = '<div class="st-big">' + p(S.made, S.n) + ' <small>命中率 · ' + S.made + ' / ' + S.n + '</small></div>' +
-      '<div class="tl">当前位置</div><div class="st-last"><span>距篮筐 ' + d.toFixed(1) + ' 米 · ' + (GM.isThree(me.x, me.y) ? '三分区' : d < 3.7 ? '篮下' : '中距离') + '</span><span>干扰 ' + Math.round(ci.c * 100) + '%' + (ci.c > 0.04 ? ' · ' + ci.src : '') + '</span></div>' +
+      '<div class="tl">当前位置</div><div class="st-last"><span>距篮筐 ' + d.toFixed(1) + ' 米 · ' + (GM.isThree(me.x, me.y) ? '三分区' : d < 3.7 ? '篮下' : '中距离') + '</span><span>站位干扰 ' + pressure.pct + '% · ' + pressure.label + '</span></div>' +
       '<div class="tl">分区命中</div>' + bar('三分', S.zones.three[0], S.zones.three[1]) + bar('中投', S.zones.mid[0], S.zones.mid[1]) + bar('篮下', S.zones.lay[0], S.zones.lay[1]) +
       '<div class="tl">出手时机分布</div>' + tb('过早', S.timing[0], 'r') + tb('稍早', S.timing[1], 'y') + tb('完美', S.timing[2], 'g') + tb('稍晚', S.timing[3], 'y') + tb('过晚', S.timing[4], 'r') +
       '<div class="tl">其他</div><div class="st-last"><span>平均受干扰 ' + (S.n ? Math.round((S.sumC / S.n) * 100) : 0) + '%</span><span>被盖 ' + S.blocked + ' 次</span></div>' +
@@ -2551,7 +2551,8 @@
       h += '<div class="sc-track"><i style="left:' + (50 - gw * 50) + '%;width:' + gw * 100 + '%"></i><u style="left:' + ((L.e + 1) * 50) + '%"></u></div><div class="sc-ends"><span>早</span><span>绿区</span><span>晚</span></div>';
       h += '<div class="sc-r"><span>时机</span><b class="' + (L.green ? 'good' : Math.abs(L.e) > 0.6 ? 'bad' : 'mid') + '">' + L.tl + '</b></div>';
     }
-    h += '<div class="sc-r"><span>干扰</span><b class="' + (L.contest < 0.2 ? 'good' : L.contest < 0.5 ? 'mid' : 'bad') + '">' + Math.round(L.contest * 100) + '%' + (L.src ? ' · ' + L.src : ' · 空位') + '</b></div>';
+    const feedback = GM.contestFeedback(L.effectiveContest ?? L.contest);
+    h += '<div class="sc-r"><span>干扰</span><b style="color:' + feedback.color + '">' + feedback.pct + '% · ' + feedback.label + '</b></div>';
     h += '<div class="sc-r"><span>距离</span><b>' + L.dist.toFixed(1) + ' 米</b></div>';
     h += '<div class="sc-r"><span>体力</span><b class="' + (L.stamLow ? 'bad' : 'good') + '">' + (L.stamLow ? '不足' : '正常') + '</b></div>';
     if (!L.blocked) h += '<div class="sc-r"><span>命中率</span><b class="' + (pc >= 60 ? 'good' : pc >= 35 ? 'mid' : 'bad') + '">' + pc + '%</b></div>';
