@@ -79,8 +79,29 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await page.locator('.lobby3-role:visible').count(), 0);
     await shot(page, 'local-team');
     await start();
-    const from = (await state(page)).holder;
     await shot(page, 'pass-before');
+    await page.evaluate(() => PH.game.seed(27));
+    await page.keyboard.down('e');
+    await step(page);
+    const icons = await passIcons(page);
+    assert(icons.every(q => q.onHead), '指定传球键出现在两个队友头顶');
+    await shot(page, 'pass-icons');
+    await step(page, 1550);
+    // 交叉换边后再读画布，避免随机跑位让测试偶尔只测到静止的队友。
+    await page.evaluate(sign => {
+      const g = PH.game.G, h = g.players[g.ball.holder];
+      const mates = g.players.filter(p => p.tm === h.tm && p !== h);
+      mates.forEach((p, i) => Object.assign(p, { x: (i ? -4 : 4) * sign, y: 7, vx: 0, vy: 0 }));
+    }, icons[0].x < icons[1].x ? 1 : -1);
+    await step(page);
+    const moved = await passIcons(page);
+    assert(moved.every(q => q.onHead), '长按超过旧浮字寿命后仍跟随球员');
+    assert.notEqual(moved[0].x < moved[1].x, icons[0].x < icons[1].x, '队友换边，键帽跟人');
+    await shot(page, 'pass-icons-moved');
+    await page.keyboard.up('e'); await step(page);
+    assert((await passIcons(page)).every(q => !q.visible), '松开立即消失');
+    await visit('?menu=t3'); await start();
+    const from = (await state(page)).holder;
     await page.evaluate(() => PH.game.seed(17));
     await page.keyboard.down('o');
     await step(page, 1080);
@@ -171,6 +192,21 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
 function step(page, ms = 17) { return page.evaluate(ms => window.advanceTime(ms), ms); }
+function passIcons(page) {
+  return page.evaluate(() => {
+    const R = PH.render, G = PH.game.G, me = G.players[G.ball.holder];
+    const rgba = R.getCtx().getImageData(0, 0, R.W, R.H).data;
+    return G.players.filter(p => p.tm === me.tm && p !== me).map((p, i) => {
+      const { x, y, s } = p.headScreen, color = i ? 0xff7973 : 0x64ffa1;
+      let count = 0, sx = 0, sy = 0;
+      for (let j = 0; j < rgba.length; j += 4) {
+        if ((rgba[j] << 16 | rgba[j + 1] << 8 | rgba[j + 2]) !== color) continue;
+        count++; sx += j / 4 % R.W; sy += Math.floor(j / 4 / R.W);
+      }
+      return { x, y, visible: count > 100, onHead: count > 100 && Math.abs(sx / count - x) < 3 && Math.abs(sy / count - (y - s * .31 - 17)) < 4 };
+    });
+  });
+}
 function state(page) {
   return page.evaluate(() => {
     const G = PH.game.G, local = G.players.find(p => p.ring);

@@ -1610,7 +1610,7 @@
         row('传球 / 要球 / 防守切人', '同方向点按选近、长按选远。传出后按住做传切。全队模式接球自动切人，防守可手动切人', ['O']) +
         row('击地 / 手递手', '贴近队友时手递手。无球按住掩护，防守按住站定', ['N']) +
         row('高吊 / 空接', '单击高吊，双击抛空接。无球切入时单击要空接', ['I']) +
-        row('指定传球', '按住 E，再按 O 传给 A 或 N 传给 B', ['E + O', 'E + N']) +
+        row('指定传球', '按住 E，再按队友头顶的 O 或 N。手柄按住 RB，再按 A 或 B', ['E + O', 'E + N']) +
         row('叫挡拆 / 包夹', '无球时叫掩护，防守时包夹', ['R']) +
         row('叫投 / 接空接', '无球叫队友投篮。接空接时跑向金圈，等头顶双圈变绿后轻点', ['J', '空格']) +
         row('空切', '无球时拨动右摇杆', ['右 Shift + 方向键']) +
@@ -3768,6 +3768,20 @@
       x <= 2.7 && p.y >= 5.6 && p.y <= 8.4 ? 'high' : d < 3.2 && open ? 'seal' : null;
     PH.audio.pickVoice(p.arch.key, ask.kind, valid, { open, spot, from: ask.from, to: ask.to });
   }
+  // 客机也用本地按键和插值后的队友位置，不把接球选项广播给其他玩家。
+  function passHud3() {
+    if (G.mode !== 't3' || screen !== 'play' || paused || aiOn || G.intro || G.replay || G.phase !== 'live') return null;
+    const me = G.players[localSlot];
+    if (!me?.hasBall || me.off || me.action?.type === 'airPass') return null;
+    const keys = PH.input.passKeys3();
+    if (!keys) return null;
+    const cv = canvas.getBoundingClientRect(), avoid = [];
+    for (const id of ['scorebar', 'pc0', 'pc1']) {
+      const r = $(id).getBoundingClientRect();
+      if (r.width && r.height) avoid.push({ x0: (r.left - cv.left) / scale, x1: (r.right - cv.left) / scale, y1: (r.bottom - cv.top) / scale });
+    }
+    return { keys, mates: PH.T3.passMates(me), avoid };
+  }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
@@ -3804,7 +3818,7 @@
     const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
     const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0);
+    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0, passHud3());
     if (courtside) PH.courtside.paint(canvas, dt);
     hud(!!foulLabel); cutin(); talkBox();
     const dbg = $('debug');

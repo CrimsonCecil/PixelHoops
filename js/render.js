@@ -3039,6 +3039,56 @@
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#15101f'; ctx.stroke();
     ctx.fillStyle = p.col.ringCol; ctx.fill(); ctx.restore();
   }
+  // 指定传球键帽。每行五位，按 2 倍像素绘制，远端队友的字母也保持同样大小。
+  const PASS_GLYPH3 = {
+    O: [14, 17, 17, 17, 17, 14], N: [17, 25, 21, 21, 19, 17],
+    A: [14, 17, 17, 31, 17, 17], B: [30, 17, 30, 17, 17, 30],
+  };
+  function passIcons3({ keys, mates, avoid }, heads) {
+    const ink = '#101328', placed = [];
+    ctx.save();
+    mates.forEach((p, i) => {
+      const hp = heads[p.id];
+      if (!hp || hp.d < 1) return;
+      const tx = Math.round(hp.x), ty = Math.round(hp.y - hp.s * 0.31) - 2;
+      const color = i ? '#ff7973' : '#64ffa1', glyph = PASS_GLYPH3[keys[i]];
+      // 优先正上方。底角受信息卡遮挡或队友重叠时，移到侧边，箭头仍指回本人。
+      const other = heads[mates[1 - i]?.id];
+      const close = other && Math.abs(hp.x - other.x) < 23 && Math.abs(hp.y - other.y) < 21;
+      const side = close ? Math.sign(hp.x - other.x) || (i ? 1 : -1) : tx < W / 2 ? 1 : -1;
+      const positions = [close ? side * 15 : 0, side * 23, -side * 23].map(dx => {
+        const x = clampR(tx + dx, 12, W - 12);
+        let top = 11;
+        for (const r of avoid) if (x + 11 > r.x0 && x - 11 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 11);
+        const y = clampR(ty - 15, top, H - 12);
+        const overlap = placed.some(q => Math.abs(q.x - x) < 23 && Math.abs(q.y - y) < 21);
+        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - x) < 11 + q.s * 0.3 && Math.abs(q.y - y) < 10 + q.s * 0.27);
+        return { x, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(x - tx) + Math.abs(y - ty + 15) };
+      });
+      const { x, y } = positions.sort((a, b) => a.cost - b.cost)[0];
+      placed.push({ x, y });
+      const dx = tx - x, dy = hp.y - y, len = Math.hypot(dx, dy) || 1;
+      const ux = dx / len, uy = dy / len;
+      const tip = clampR(len - hp.s * 0.31 - 2, 11, 25);
+      ctx.beginPath();
+      ctx.moveTo(x + ux * 7 - uy * 7, y + uy * 7 + ux * 7);
+      ctx.lineTo(x + ux * tip, y + uy * tip);
+      ctx.lineTo(x + ux * 7 + uy * 7, y + uy * 7 - ux * 7);
+      ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3;
+      ctx.strokeStyle = ink; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
+      const cap = (w, h, col) => {
+        ctx.fillStyle = col;
+        ctx.fillRect(x - w + 2, y - h, 2 * w - 4, 2 * h);
+        ctx.fillRect(x - w, y - h + 2, 2 * w, 2 * h - 4);
+      };
+      cap(11, 10, ink); cap(9, 8, color);
+      ctx.fillStyle = ink;
+      glyph.forEach((bits, row) => {
+        for (let j = 0; j < 5; j++) if (bits & (16 >> j)) ctx.fillRect(x - 5 + j * 2, y - 6 + row * 2, 2, 2);
+      });
+    });
+    ctx.restore();
+  }
   // 要球图标：头顶冒一个带篮球的小气泡，和举手动作同时出现（0.9 秒）
   const CALL_ICON = ['.#######.', '#########', '###+++###', '##+++++##', '###+++###', '#########', '.#######.', '...##....', '...#.....'];
   function callIcon(hp, ring, pick, ready) {
@@ -3779,7 +3829,7 @@
     const pk = RP || cz || !CAMV.push ? 0 : (G.camK || 0);
     if (pk > 0.001) { const e = pk * pk * (3 - 2 * pk); cam.y += CAMV.pin * 5 * e; cam.z -= (cam.z - 1.2) * CAMV.pin * CAMV.plow * e; }
   }
-  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0, duelSlot = 0) {
+  function render(G, dt = 1 / 60, frameDemo, scoreY = 0, oopLead = 0, oopFocus = false, impactHud = null, impactLead = 0, duelSlot = 0, pass3 = null) {
     const replay = G.replay, RP = replay?.view;
     if (RP) G = Object.assign(Object.create(G), RP);
     const fade = replay && !RP && replay.returnT != null;
@@ -3943,7 +3993,7 @@
       const call = local && PH.T3?.teamAskFor?.(G, local.id);
       const move = call && ['pickComing', 'screenReady', 'roll', 'pop'].includes(call.kind) ? call : null;
       for (const p of G.players) {
-        if (!heads[p.id] || p.off || p.hasBall || (p === alley && headCue)) continue;
+        if (!heads[p.id] || p.off || p.hasBall || (p === alley && headCue) || pass3?.mates.includes(p)) continue;
         const open = ready?.from === p.id, action = open ? ready.kind : move?.from === p.id && move.kind;
         if (action || p.callT != null && G.time - p.callT >= 0 && G.time - p.callT < 0.9)
           callIcon(heads[p.id], p.ring && G.vopt?.arrow !== false, action, open);
@@ -3957,6 +4007,7 @@
         ctx.fillStyle = i % 2 ? '#ffffff' : '#ffd24a'; ctx.fillRect(sx, sy - 2, 1, 5); ctx.fillRect(sx - 2, sy, 5, 1); ctx.fillRect(sx - 1, sy - 1, 3, 3);
       }
     }
+    if (pass3) passIcons3(pass3, heads);
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });

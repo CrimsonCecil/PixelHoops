@@ -115,6 +115,12 @@
   // 半场共用玩家 1 的动作键。3V3 额外读团队键，保留手柄和 5V5 的原始布局。
   const P1 = MAPS[0];
   const K3 = { A: ['KeyO'], B: ['KeyN'], Y: K5.Y, RB: K5.RB, LB: K5.LB, RT: P1.sprint };
+  // 以实际按住的指定传球键为准。插着手柄时也可以用键盘。
+  function passKeys3() {
+    if (held(K3.RB)) return 'ON';
+    const gp = !lock.on && pads()[0];
+    return gp && !blockedPad[gp.index]?.[5] && gpBtn(gp, 5) ? 'AB' : null;
+  }
   const ACTION3 = [...P1.a1, ...P1.a2, ...P1.a3, ...P1.post, ...K3.A, ...K3.B, ...K3.Y, ...K3.RB, ...K3.LB, 'KeyH'];
   // 接管新球员时，移动和加速保持连续；共用的动作键与右摇杆必须先松开，才会触发新动作。
   function rearm3() {
@@ -322,5 +328,5 @@
     });
   }
 
-  PH.input = { read: read, read3: read3, read5: read5, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
+  PH.input = { read: read, read3: read3, read5: read5, passKeys3, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
 })();

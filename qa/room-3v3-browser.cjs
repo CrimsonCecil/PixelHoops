@@ -265,6 +265,27 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert(await duoHost.evaluate(() => PH.T3.T.inputs[4]?.mx > .8 && !PH.T3.T.inputs[3]?.mx), '真实比赛输入路由到目标位而非连接编号');
     assert(await duoHost.evaluate(x => PH.game.G.players[4].x > x, x), '换队客机控制的是红队二号位');
     await duoGuest.keyboard.up('d'); await step(duoGuest);
+    // 红队中间位的客机持球。E 在客机本地显示，传给第二个队友仍由房主判定。
+    await duoHost.evaluate(() => {
+      const { G } = PH.game;
+      Object.assign(G, { phase: 'live', off: 1, needClear: false, shotClock: 24 });
+      for (const p of G.players) Object.assign(p, { x: (p.id % 3 - 1) * 4, y: p.tm ? 6 : 11,
+        z: 0, vx: 0, vy: 0, vz: 0, stun: 0, action: null, hasBall: p.id === 4 });
+      Object.assign(G.ball, { state: 'held', holder: 4, x: 0, y: 6, z: 1, dead: false });
+      PH.T3.T.pass = null;
+    });
+    await step(duoHost, 100);
+    await duoGuest.waitForFunction(() => PH.game.G.players[4].hasBall);
+    await duoGuest.keyboard.down('e'); await step(duoGuest);
+    await duoHost.waitForFunction(() => PH.rooms.inputs(PH.frontend.seats())[4]?.k3?.RB);
+    await step(duoHost, 67);
+    assert(await duoHost.evaluate(() => !PH.game.G.floats.some(f => /^[AB]$/.test(f.text))), '客机指定传球不向全房发浮字');
+    await shot(duoGuest, 'guest-icons');
+    await duoGuest.keyboard.down('n'); await step(duoGuest);
+    await duoHost.waitForFunction(() => PH.rooms.inputs(PH.frontend.seats())[4]?.k3?.B);
+    await step(duoHost, 67);
+    assert.equal(await duoHost.evaluate(() => PH.T3.T.pass?.to.id), 5, '红队四号位的 N 对应五号位');
+    await duoGuest.keyboard.up('n'); await duoGuest.keyboard.up('e'); await step(duoGuest);
     // 主动离房会发可靠 leave；只关闭中继不代表直连也断开。
     await duoGuest.evaluate(() => PH.rooms.close());
     await duoHost.waitForFunction(() => PH.game.G.players[4].ctrl === 'cpu');
