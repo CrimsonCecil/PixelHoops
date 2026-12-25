@@ -1,0 +1,159 @@
+/* 经理人赛况与赛后数据。复用 3V3 数据表，滚动仅限表格，保留两侧球员与返回按钮。 */
+#over.t3.gm-scoreboard {
+  --ms-blue:#91cdff; --ms-pink:#ff9caa; --ms-gold:#ffdb75;
+  --ms-gap:clamp(7px,1.35vh,16px); --ms-small:clamp(13px,min(1.22vw,2vh),21px);
+  --ms-type:clamp(16px,min(1.42vw,2.42vh),26px);
+  --ms-center:clamp(154px,19vw,340px);
+  position:fixed; inset:0; background:linear-gradient(125deg,#171334f7,#0a1527f7); padding:var(--ms-gap);
+}
+#over.t3.gm-scoreboard .panel.wide,
+#over.t3.gm-scoreboard .panel.wide:has(.bx-bar[data-view="totals"]) {
+  width:min(100%,1660px); min-width:0; max-width:100%; height:min(100%,1110px);
+  padding:var(--ms-gap); border:1px solid #565682; box-shadow:0 4px #080b1c;
+  background:#171932; overflow:hidden; scrollbar-gutter:auto;
+  display:grid; grid-template-columns:minmax(0,1fr) var(--ms-center) minmax(0,1fr);
+  grid-template-rows:auto auto minmax(0,1fr) auto; gap:var(--ms-gap) 0;
+}
+#over.gm-scoreboard.t3 .panel > :is(.bx-bar,.bx-wrap,.bx-note,.actions) { grid-column:1/-1; min-width:0; margin:0 }
+#over.gm-scoreboard.t3 .over-head {
+  grid-area:1/2; align-self:center; z-index:1; display:flex; flex-direction:column;
+  justify-content:center; align-items:center; gap:.35em; min-width:0; text-align:center;
+}
+#over.t3.gm-scoreboard #over-title {
+  margin:0; font-size:clamp(17px,1.6vw,30px); line-height:1.1; color:var(--ms-gold)!important;
+}
+#over.t3.gm-scoreboard #over-score {
+  display:flex; justify-content:center; align-items:center; gap:.18em; margin:0; font-size:clamp(31px,min(3.65vw,6.4vh),70px);
+  line-height:1; color:#a7a8c1; white-space:nowrap; text-shadow:2px 3px #080d20;
+}
+#over.gm-scoreboard .final .b { color:var(--ms-blue) }
+#over.gm-scoreboard .final .r { color:var(--ms-pink) }
+#over:not(.gm-scoreboard) #gm-stars { display:none }
+#over.gm-scoreboard #gm-stars {
+  grid-area:1/1/2/-1; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+  gap:var(--ms-center); color:#f6f5ff; font-size:var(--ms-small); line-height:1.1;
+}
+.ms-team-card {
+  --ms-team:var(--ms-blue); --ms-bg:#244778;
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; align-content:center; min-width:0;
+  gap:.35em 1em; padding:.6em 1em; border-left:4px solid var(--ms-team);
+  background:linear-gradient(110deg,var(--ms-bg),#20243f 80%);
+}
+.ms-team-card[data-side="1"] {
+  --ms-team:var(--ms-pink); --ms-bg:#70334c; border-left:0; border-right:4px solid var(--ms-team);
+  background:linear-gradient(-110deg,var(--ms-bg),#27223e 80%);
+}
+.ms-team-card canvas { display:block; image-rendering:pixelated }
+.ms-team { grid-column:2; display:flex; gap:.6em; align-items:center; color:var(--ms-team); white-space:nowrap }
+.ms-team em { font-style:normal; font-size:.88em; padding:.14em .48em; border:1px solid currentColor }
+.ms-team .ms-best { color:#211731; background:var(--ms-gold); border-color:var(--ms-gold); box-shadow:0 0 12px #ffbc4050 }
+.ms-team-card strong { color:#fff9ef; font-size:1.48em; font-weight:normal; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.ms-photo { grid-area:1/1/4/2; background:linear-gradient(0deg,var(--ms-bg),transparent); border-bottom:2px solid var(--ms-team) }
+.ms-photo canvas { width:clamp(52px,min(6.4vw,10vh),112px) }
+.ms-line { display:flex; gap:1em; color:#c5cce4; white-space:nowrap }
+.ms-line b { font-size:1.24em; font-weight:normal; margin-right:.28em; color:#fff }
+.ms-line .ms-high b { color:var(--ms-gold); text-shadow:0 0 7px #eca53556 }
+.ms-team-card:not([data-focus]) { grid-template-columns:minmax(0,1fr) }
+.ms-team-card:not([data-focus]) .ms-team { grid-column:1 }
+.ms-three { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.45em }
+.ms-three span { display:flex; align-items:center; gap:.25em }
+.ms-three b { font-weight:normal; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.ms-three canvas { width:clamp(36px,min(4vw,6.8vh),72px) }
+
+#over.t3.gm-scoreboard .bx-bar { flex-wrap:nowrap; gap:5px }
+#over.t3.gm-scoreboard .bx-bar :is(.bx-opt,.bx-seg) { gap:4px; flex-wrap:nowrap }
+#over.t3.gm-scoreboard .bx-bar button {
+  line-height:1.2; min-height:32px; font-size:var(--ms-small); padding:.35em 1.15em;
+  border:1px solid #484d72; background:#242945; color:#d0d4ed;
+}
+#over.gm-scoreboard .bx-bar .bx-seg button.on { background:var(--ms-gold); border-color:var(--ms-gold); color:#271832 }
+#over.gm-scoreboard .bx-bar .bx-opt button.on { background:#163b40; border-color:#85efcc; color:#85efcc }
+#over.gm-scoreboard .bx-wrap {
+  min-height:0; overflow:auto; overscroll-behavior:contain; touch-action:pan-x pan-y;
+  scrollbar-width:thin; scrollbar-color:#777698 #131629; border:1px solid #454565; background:#131730;
+}
+#over.t3.gm-scoreboard table.bx { height:100%; margin:0; color:#fff6ee }
+#over.t3.gm-scoreboard table.bx :is(th,td) {
+  font-size:var(--ms-type); padding:clamp(2px,.52vh,6px) clamp(6px,.7vw,12px); border-bottom:1px solid #303452;
+  line-height:1.15;
+}
+#over.t3.gm-scoreboard table.bx :is(th,.b3s td,.b3-team-metric,.cw b) { font-size:var(--ms-small) }
+#over.t3.gm-scoreboard .bx thead th { position:sticky; top:0; z-index:2; color:#dddff1; background:#292d4d }
+#over.t3.gm-scoreboard .bx thead th.pcol { z-index:3 }
+#over.t3.gm-scoreboard .bx .b3r .pcol { background:#161b36 }
+#over.t3.gm-scoreboard .bx .b3h .pcol {
+  padding-block:.32em; background:linear-gradient(90deg,color-mix(in srgb,var(--tc) 17%,#15172f),#171a35);
+  color:var(--tc); border-left:3px solid var(--tc);
+}
+#over.t3.gm-scoreboard .bx .b3s td { background:#20233c; color:#dedff7 }
+#over.t3.gm-scoreboard .b3p { gap:.58em }
+#over.t3.gm-scoreboard .b3p b { font-weight:normal }
+#over.t3.gm-scoreboard .b3p .b3f { width:clamp(24px,4.1vh,46px); height:auto }
+#over.t3.gm-scoreboard .b3p em { font-size:.8em }
+#over.t3.gm-scoreboard .bx :is(.g2,.g3) { text-shadow:0 1px #07111b }
+#over.t3.gm-scoreboard .bx td.g2 { background:#18463e; color:#8fffd4; box-shadow:inset 0 -2px #60c9a8 }
+#over.t3.gm-scoreboard .bx td.g3 { background:#604127; color:#ffe499 }
+#over.t3.gm-scoreboard .bx td.b2 { background:#572937; color:#ffb2bf }
+#over.t3.gm-scoreboard .actions { display:flex; gap:var(--ms-gap) }
+#over.t3.gm-scoreboard .actions button {
+  color:#f6f0ff; background:#292d4b; border:1px solid #555881; box-shadow:none; font-size:var(--ms-type);
+  min-height:40px; min-width:0; padding:.45em .75em;
+}
+#over.t3.gm-scoreboard .actions button.primary,
+#over.t3.gm-scoreboard .actions #gm-stats-close { color:#101d30; background:#84f0d4; border-color:#a2ffe5 }
+#over.t3.gm-scoreboard button:is(:hover,.pf,:focus-visible):enabled { outline:2px solid #fff7d0; outline-offset:1px }
+@media(prefers-reduced-motion:no-preference) {
+  #over.t3.gm-scoreboard .panel.wide { animation:ms-enter .22s ease-out both }
+  @keyframes ms-enter { from { opacity:0; transform:translateY(6px) } }
+}
+@media(max-width:980px) {
+  .ms-three span { flex-direction:column; min-width:0 }
+  .ms-three b { max-width:100% }
+  .ms-team-card { padding:.54em .6em; column-gap:.6em }
+  .ms-line { gap:.5em }
+  #over.t3.gm-scoreboard .bx-bar button { padding:.34em .55em }
+}
+@media(max-width:750px) {
+  #over.t3.gm-scoreboard { --ms-gap:6px; --ms-center:6px; --ms-small:13px; --ms-type:15px }
+  #over.t3.gm-scoreboard .panel.wide { grid-template-rows:auto auto auto minmax(0,1fr) auto }
+  #over.gm-scoreboard.t3 .over-head { grid-area:1/1/2/-1; flex-direction:row; justify-content:space-between; align-self:stretch }
+  #over.t3.gm-scoreboard #gm-stars { grid-area:2/1/3/-1 }
+  #over.t3.gm-scoreboard #over-score { font-size:28px }
+  .ms-team-card { grid-template-columns:auto minmax(0,1fr); gap:4px; border-width:2px; padding:5px }
+  .ms-team-card strong { font-size:15px }
+  .ms-photo { grid-area:1/1/3/2 }
+  .ms-photo canvas { width:38px }
+  .ms-line { grid-column:1/-1; justify-content:space-between; font-size:12px; gap:1px }
+  .ms-line b { margin-right:2px; font-size:14px }
+  .ms-team { font-size:12px; gap:4px }
+  .ms-team em { font-size:11px; padding:1px 3px }
+  .ms-three canvas { width:30px }
+  .ms-three b { font-size:11px }
+  #over.t3.gm-scoreboard .bx-bar { flex-wrap:wrap }
+  #over.t3.gm-scoreboard .bx-bar :is(.bx-opt,.bx-seg) { gap:2px }
+  #over.t3.gm-scoreboard .bx-bar button { padding:5px 6px; min-height:30px; font-size:12px }
+  #over.t3.gm-scoreboard .actions button { font-size:14px; padding:4px 1px }
+  #over.t3.gm-scoreboard .bx .b3p .b3f { width:20px }
+  #over.t3.gm-scoreboard .bx .b3p { gap:3px }
+  #over.t3.gm-scoreboard .bx .b3p b { display:block; overflow:hidden; max-width:7.2em; text-overflow:ellipsis }
+}
+@media(max-width:420px) {
+  .ms-team { grid-column:1/-1; justify-content:space-between }
+  .ms-photo { grid-area:2/1; border:none }
+  .ms-photo canvas { width:28px }
+  .ms-line { font-size:11px }
+  .ms-line b { font-size:12px }
+  #over.t3.gm-scoreboard .bx-bar button { padding-inline:4px }
+}
+@media(max-height:550px) {
+  #over.t3.gm-scoreboard { --ms-gap:5px }
+  #over.t3.gm-scoreboard .actions button { min-height:32px; padding:4px }
+  #over.t3.gm-scoreboard .bx-bar button { min-height:28px; padding-block:3px }
+  .ms-team-card { padding-block:3px }
+}
+@media(max-height:405px) {
+  #over.t3.gm-scoreboard #gm-stars { display:none }
+  #over.t3.gm-scoreboard .panel.wide { grid-template-rows:auto auto minmax(0,1fr) auto }
+  #over.t3.gm-scoreboard .over-head { grid-area:1/1/2/-1; flex-direction:row; justify-content:space-between }
+  #over.t3.gm-scoreboard #over-score { font-size:26px }
+}

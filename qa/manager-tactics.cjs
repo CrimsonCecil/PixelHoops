@@ -1,0 +1,105 @@
+// 只测战术板本身。与选秀、存档、实战的串联由 manager-browser 覆盖。
+const assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
+const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
+
+(async()=>{
+  const {startServer} = await import('../tencent/server.mjs');
+  const server = await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),selfApi:true,
+    dbFile:':memory:',turnSecret:'',turnHost:''});
+  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  try {
+    const origin = 'http://127.0.0.1:'+server.port, errors=[];
+    const page = await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
+    page.setDefaultTimeout(6000);
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    await page.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
+    await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>!!window.advanceTime);
+    const seed = {team:['curry','giannis','sengun'],plan:{core:1,attack:'pick',defense:'auto'}};
+    const mount = live => page.evaluate(({live,seed})=>{
+      const wrap = document.querySelector(live?'#gm-break':'#manager-board');
+      document.querySelector('#menu').dataset.view = 'manager'; document.querySelector('#menu').classList.toggle('hidden',live);
+      wrap.classList.toggle('mg-planning',!live);
+      document.querySelector('#gm-break').classList.toggle('hidden',!live);
+      const options = {live,opponent:PH.manager.stages[0],onChange(team,plan){
+        if (window.conflict) return false;
+        window.changes.push({team,plan});
+      }};
+      window.changes=[]; window.conflict=false;
+      const panel = '<div class="mg-tactic-host">'+PH.managerTactics.html(seed.team,seed.plan,options)+'</div>';
+      wrap.innerHTML=live ? '<div class="mg-desk">'+panel+'</div>' : panel;
+      PH.managerTactics.mount(wrap.querySelector('.mg-tactic-host'),seed.team,seed.plan,options);
+      window.source = seed;
+    },{live,seed});
+    const ui = sel=>page.locator('.mt-board:visible '+sel);
+    const record = ()=>page.evaluate(()=>window.changes);
+    const scheme = ()=>ui('.mt-preview').getAttribute('data-scheme');
+    const clickSlot = i=>ui('[data-slot="'+i+'"]').click();
+    const checkSize = async(width,height,tag)=>{
+      await page.setViewportSize({width,height});
+      await page.mouse.move(0,0);
+      const result = await ui('.mt-preview').evaluate(p=>{
+        const board=p.closest('.mt-board'), rect=board.getBoundingClientRect();
+        const {width,height}=p.querySelector('.mt-pitch').getBoundingClientRect();
+        return {x:rect.left,right:rect.right,w:rect.width,h:rect.height,width,height,overflow:board.scrollWidth-board.clientWidth};
+      });
+      assert.ok(result.x>=-1 && result.right<=width+1 && result.overflow<=1,JSON.stringify(result));
+      assert.ok(result.width>210 && result.height>140,JSON.stringify(result));
+      if (width>=1000) assert.ok(result.h<=height-(tag==='live'?235:130),JSON.stringify(result));
+      if (process.env.PH_SHOTS) {
+        fs.mkdirSync(process.env.PH_SHOTS,{recursive:true});
+        await page.locator('.mt-board:visible').screenshot({animations:'disabled',path:path.join(process.env.PH_SHOTS,'mt-'+tag+'-'+width+'.png')});
+      }
+    };
+    await mount(false);
+    assert.equal(await ui('[data-slot]').count(),3);
+    assert.equal(await ui('[data-token] canvas').count(),3);
+    assert.equal(await scheme(),'pick');
+    await ui('[data-choice="rim"]').hover();
+    assert.equal(await scheme(),'rim');
+    assert.equal(await ui('.mt-opp').count(),3);
+    assert.deepEqual(await record(),[]);
+    await page.mouse.move(0,0);
+    assert.equal(await scheme(),'pick');
+    await ui('[data-choice="cut"]').dispatchEvent('focusin');
+    assert.equal(await scheme(),'cut');
+    assert.deepEqual(await record(),[]);
+    await clickSlot(1);
+    assert.deepEqual(await record(),[]);
+    await clickSlot(1);
+    assert.equal(await ui('[data-slot][aria-pressed=true]').count(),0);
+    await clickSlot(1);
+    await clickSlot(2);
+    const reordered={team:['curry','sengun','giannis'],plan:{...seed.plan,core:2}};
+    assert.deepEqual(await record(),[reordered]);
+    assert.deepEqual(await page.evaluate(()=>window.source),seed);
+    assert.equal(await ui('[data-plan=core][aria-pressed=true] canvas').getAttribute('data-gm-face'),'giannis');
+    assert.equal(await ui('[data-slot="1"] canvas').getAttribute('data-gm-face'),'sengun');
+    for (const [width,height] of [[1920,1080],[1440,900],[1280,720],[844,390],[390,844],[320,680]]) {
+      await checkSize(width,height,'draft');
+    }
+    await page.setViewportSize({width:1280,height:720});
+    await page.evaluate(()=>{window.conflict=true;});
+    await ui('[data-choice="paint"]').click();await page.mouse.move(0,0);
+    assert.equal(await scheme(),'pick');
+    assert.deepEqual(await record(),[reordered]);
+    await mount(true);
+    assert.equal(await ui('[data-slot]').count(),0);
+    for (const [group,options] of Object.entries({core:[0,1,2,-1],attack:['iso','paint','auto','pick','cut'],defense:['auto','arc','rim']})) {
+      for (const choice of options) {
+        const b=ui('[data-plan="'+group+'"][data-choice="'+choice+'"]');
+        const n = (await record()).length; await b.focus(); await page.keyboard.press('Enter'); await page.waitForFunction(n=>window.changes.length>n,n);
+        assert.equal(await b.getAttribute('aria-pressed'),'true');
+        assert.equal(await ui('.mt-preview').getAttribute('data-preview'),group);
+        if (group!=='core') assert.equal(await scheme(),choice);
+        assert.equal((await record()).at(-1).plan[group],choice);
+      }
+    }
+    for (const [width,height] of [[1366,768],[1280,720],[390,844]]) await checkSize(width,height,'live');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await ui('.mt-shuttle:visible').count(),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS: 战术板预览、换位、核心跟随、取消换位、跨窗口拒绝、键盘、十二项策略、临场限制、减弱动效和六档屏幕。');
+  } finally { await browser.close();await server.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1});

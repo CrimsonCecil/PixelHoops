@@ -8,7 +8,7 @@ function load(seed) {
   } });
   ctx.window = ctx;
   vm.runInContext('let seed = '+seed+'; Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)',ctx);
-  for (const n of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager']) {
+  for (const n of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),ctx,{filename:n});
   }
   ctx.PH.game.seed(seed);
@@ -22,9 +22,30 @@ function draft(m) {
 const { manager:m, game, T3 } = load(17), G = game.G;
 draft(m);
 assert.equal(m.get().team.length,3);
+const roster=[...m.get().team];
+const oldSave=JSON.parse(store.get(m.key));
+delete oldSave.reserves;
+delete oldSave.plan.matchups;
+delete oldSave.plan.switchRule;
+store.set(m.key,JSON.stringify(oldSave));
+assert.ok(m.sync());
+assert.deepEqual([...m.get().team],roster);
+assert.equal(m.get().reserves.length,0);
+assert.equal(m.get().plan.matchups,null);
+assert.equal(m.get().plan.switchRule,'auto');
+for(const matchups of [[-1,0,2],[0,0,2],[2,1],['0',1,2],[2,1,0,3],{},Array(3)])
+  assert.ok(!m.plan({...m.get().plan,matchups}));
+assert.ok(!m.plan({...m.get().plan,switchRule:'bad'}));
+assert.ok(!m.arrange([roster[0],roster[0],roster[1]],m.get().plan));
+assert.ok(!m.arrange(roster,m.get().plan,['lebron']));
+const marks=[2,0,1];
+assert.ok(m.arrange(roster,{...m.get().plan,matchups:marks,switchRule:'stay'}));
+marks.reverse();
+assert.deepEqual([...m.get().plan.matchups],[2,0,1]);
 assert.ok(m.plan({core:2,attack:'pick',defense:'arc'}));
 const game1 = m.begin();
 assert.ok(!m.begin());
+assert.ok(!m.arrange([...roster].reverse(),m.get().plan));
 T3.start(game1.config,game1.bench);
 const settle=()=>{for(let i=0;i<150&&G.phase==='check';i++)T3.tick(1/60,{});};
 settle();
@@ -58,10 +79,21 @@ for(let i=0;i<5;i++){
   assert.equal(new Set([...team,...pack]).size,6);
   assert.ok(pack.some(k=>game.ARCH[k].ovr>Math.min(...team.map(x=>game.ARCH[x].ovr))));
   if(i===0) assert.deepEqual([...load(45).manager.get().pack],[...pack]);
-  assert.ok(!m.choose(pack[0],4));
+  assert.ok(!m.choose(pack[0],5));
+  if (m.get().reserves.length<2) assert.ok(!m.choose(pack[0],4));
+  else assert.ok(!m.choose(pack[0],'reserve'));
+  assert.ok(!pack.some(k=>m.get().reserves.includes(k)));
   assert.ok(m.choose(i===1?null:pack[0],2));
   assert.equal(m.get().plan.core,-1);
   assert.equal(team.filter((k,j)=>k!==before[j]).length,i===1?0:1);
+  assert.equal(m.get().reserves.length,i<2?1:2);
+  if (i===0) {
+    const backup=m.get().reserves[0], rotated=[...team];
+    rotated[0]=backup;
+    assert.ok(!m.arrange(rotated,m.get().plan,[backup]));
+    assert.ok(m.arrange(rotated,m.get().plan,[team[0]]));
+    assert.ok(m.arrange(team,m.get().plan,[backup]));
+  }
   assert.ok(!m.choose(pack[1],0));
 }
 assert.ok(m.begin());assert.ok(m.finish(0,[25,23]).exhibition);

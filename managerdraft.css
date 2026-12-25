@@ -1,0 +1,198 @@
+/* 选秀卡与赛后补强包。按可用高度分配画面，桌面同时对比三张，窄屏改成纵向列表。 */
+#manager-board .mg-deal {
+  --md-pad:clamp(10px,1.2vw,22px);
+  --md-unit:clamp(13px,min(1.4vw,2.04dvh),23px);
+  display:grid; grid-template-rows:auto 1fr auto;
+  gap:var(--mg-gap); min-height:calc(100dvh - clamp(126px,15.2dvh,164px));
+}
+#manager-board .md-top, #manager-board .md-top>div, #manager-board .md-name { display:flex; align-items:center; gap:var(--mg-gap) }
+#manager-board .md-top small { color:#0d222f; padding:.15em .6em; background:var(--mg-mint); font-size:var(--md-unit) }
+#manager-board .md-top h2 { color:#ffde89; white-space:nowrap; font-size:calc(1.6 * var(--md-unit)) }
+#manager-board .md-top p { font-size:var(--md-unit) }
+#stage #manager-board .md-top button { margin-left:auto; white-space:nowrap; color:var(--mg-mint); border-color:#488d91; background:#173645; padding:.45em 1em }
+#stage #manager-board .md-top button:is(:hover,.pf,:focus-visible):enabled { background:var(--mg-mint); color:#0c2630 }
+#stage #manager-board .md-top button:disabled { border-color:transparent; color:var(--mg-sub); background:none; opacity:.75 }
+#stage #manager-board .md-top button:disabled.pf { outline:none!important }
+#manager-board .mg-cards { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(10px,1.35vw,24px) }
+#manager-board .mg-card { position:relative; display:grid; perspective:1400px; isolation:isolate; min-width:0; box-shadow:0 5px #080e20 }
+#manager-board .mg-card[data-state=sealed] .md-face { visibility:hidden }
+#manager-board .mg-card.chosen,.mg-card[data-state=open]:focus-within { outline:2px solid var(--mg-mint); outline-offset:2px }
+
+/* 卡背有三道切角、同心球场和丝网套色的联赛徽章，未开卡的三张完全同色。 */
+#manager-board .mg-card button { scroll-margin-block:8px }
+#stage #manager-board .mg-card button.md-back {
+  --foil:#95ebec;
+  position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center;
+  width:100%; height:100%; overflow:hidden; isolation:isolate; color:var(--foil);
+  background:linear-gradient(135deg,transparent 0 18%,#8dccff0d 18% 41%,transparent 41% 79%,#8dccff09 79%),
+    repeating-linear-gradient(135deg,transparent 0 5px,#040e2436 5px 8px), radial-gradient(ellipse at 50% 45%,#285875,#1a3456 58%,#111e39);
+  border:2px solid #5795ab; border-top:5px solid var(--foil); padding:var(--md-pad);
+  box-shadow:inset 0 0 0 6px #12233d,inset 0 0 0 8px #548baa80;
+}
+#stage #manager-board .mg-card button.md-back:is(:hover,:focus-visible,.pf):enabled {
+  --foil:#fff0bc; border-color:#ffdb80; outline:2px solid #ffdb80; outline-offset:1px;
+}
+.md-back::before { content:''; position:absolute; inset:12px; z-index:-1;
+  background:linear-gradient(90deg,var(--foil) 0 15%,transparent 15% 20%,var(--foil) 20% 23%,transparent 23%) 0 100%/100% 4px,
+    linear-gradient(-90deg,var(--foil) 0 15%,transparent 15% 20%,var(--foil) 20% 23%,transparent 23%) 0 100%/100% 4px;
+  background-repeat:no-repeat; opacity:.72;
+}
+#manager-board .md-stamp { display:flex; align-items:center; justify-content:space-between; width:100%; padding:.25em .45em; font-size:var(--md-unit); letter-spacing:.15em }
+#manager-board .md-stamp b { display:flex; align-items:center; gap:.6em; font-size:1.24em; letter-spacing:.03em }
+.md-stamp b::before { content:''; width:2em; height:.6em; background:repeating-linear-gradient(115deg,transparent 0 .16em,currentColor .16em .32em) }
+#manager-board .md-badge { position:absolute; top:47%; width:min(63%,34dvh); aspect-ratio:1; display:grid; place-items:center; transform:translateY(-50%) }
+.md-badge::before,.md-badge::after { content:''; position:absolute; inset:10%; background:#10243a; transform:rotate(45deg);
+  border:3px solid currentColor; box-shadow:0 0 0 5px #122c47,0 0 0 7px #8fc2d175,inset 0 0 0 6px #1c3853;
+}
+.md-badge::after { inset:15%; background:none; border:1px solid #80e8ff40; box-shadow:none }
+.md-badge svg { position:relative; width:82%; z-index:1; filter:drop-shadow(0 5px 0 #060e22) }
+#manager-board .md-open { display:flex; align-items:center; gap:.7em; color:#fff1c5; padding:.45em 0 .95em; font-size:calc(var(--md-unit)*1.32); letter-spacing:.06em }
+.md-open i { width:.55em; height:.55em; border:solid currentColor; border-width:.18em .18em 0 0; transform:rotate(45deg) }
+
+/* 卡面：沿用街区之王的总评色、九宫格属性色和描边。 */
+#manager-board .md-face { display:grid; grid-template-rows:1fr auto auto; position:relative; overflow:hidden;
+  background:linear-gradient(120deg,#192941,#10192d); border:2px solid color-mix(in srgb,var(--rating) 58%,#223251);
+  border-top:5px solid var(--rating);
+}
+#manager-board .mg-art { position:relative; isolation:isolate; overflow:hidden; min-height:clamp(146px,23dvh,295px);
+  background:radial-gradient(ellipse at 50% 100%,color-mix(in srgb,var(--rating) 84%,#f7c3eb) 0%,transparent 67%),
+    linear-gradient(#142442 3%,color-mix(in srgb,var(--rating) 36%,#222855) 68%,#222442 100%);
+  border-bottom:2px solid color-mix(in srgb,var(--rating) 42%,#17273f);
+}
+.mg-art::before { content:''; position:absolute; inset:34% 0 0; z-index:-1;
+  background:repeating-linear-gradient(90deg,#101936 0 10px,transparent 10px 13px),
+    repeating-linear-gradient(0deg,#101936 0 10px,#b8d4ff42 10px 13px),#101936;
+  clip-path:polygon(0 36%,7% 36%,7% 50%,13% 50%,13% 24%,16% 24%,16% 19%,17% 19%,17% 24%,21% 24%,21% 67%,31% 67%,31% 55%,35% 55%,35% 79%,60% 79%,60% 57%,65% 57%,65% 43%,73% 43%,73% 62%,78% 62%,78% 23%,86% 23%,86% 66%,92% 66%,92% 54%,100% 54%,100% 100%,0 100%);
+}
+.mg-art::after { content:''; position:absolute; inset:auto 0 0; height:16%; z-index:-1;
+  background:radial-gradient(ellipse at 50% 50%,#101837 35%,var(--rating) 36% 37%,transparent 38%),#1c2a4c;
+  border-top:2px solid color-mix(in srgb,var(--rating) 68%,#142442);
+}
+.md-number { position:absolute; left:50%; top:42%; z-index:-2; transform:translate(-50%,-50%); color:#ffffff12;
+  font:normal min(22vw,36dvh)/1 var(--font); -webkit-text-stroke:2px #ffffff26; }
+#manager-board .md-grade { display:flex; flex-direction:column; position:absolute; top:5%; left:4%; text-align:center; text-shadow:2px 2px #101936 }
+#manager-board .md-grade b { color:var(--rating); font-size:calc(var(--md-unit)*3.4); line-height:1; text-shadow:2px 3px #101936,var(--rating-glow,0 0 transparent) }
+#manager-board .md-grade small { font-size:var(--md-unit); color:#fff5d7; letter-spacing:.13em }
+#manager-board .md-stars { color:var(--rating); font:calc(var(--md-unit)*1.2)/1.1 sans-serif }
+#manager-board .md-position { position:absolute; top:6%; right:4%; color:#fdf5e4; font-size:var(--md-unit); text-shadow:1px 2px #15172b }
+#manager-board .mg-art canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; object-position:bottom; image-rendering:pixelated }
+#manager-board .mg-info { display:grid; gap:.35em; padding:.55em var(--md-pad) 0; font-size:var(--md-unit) }
+#manager-board .md-name { justify-content:space-between; gap:6px }
+#manager-board .mg-info h3 { color:#fdf5e4; font-size:1.44em; line-height:1.22; text-wrap:balance; overflow-wrap:anywhere }
+#manager-board .md-name strong { flex:none; padding:.13em .4em; background:color-mix(in srgb,var(--rating) 12%,#10172d); color:color-mix(in srgb,var(--rating) 70%,white); font-size:.96em; font-weight:normal }
+#manager-board .mg-info p { line-height:1.3; font-size:1em }
+#manager-board .mg-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.31em .48em; margin-top:.25em }
+#manager-board .mg-stats>span { display:flex; align-items:baseline; justify-content:space-between; gap:2px; padding:.14em .45em;
+  background:color-mix(in srgb,var(--rating) 8%,#0b1e2b); border-left:.22em solid var(--rating); white-space:nowrap;
+}
+#manager-board .mg-stats small { font-size:1em; line-height:1.22; color:color-mix(in srgb,var(--rating) 75%,#fdf2d8) }
+#manager-board .mg-stats b { font-size:1.22em; color:var(--rating); text-shadow:var(--rating-glow); font-variant-numeric:tabular-nums }
+#manager-board .mg-card .mg-acts { display:grid; grid-template-columns:auto 1fr; gap:.55em; padding:.7em var(--md-pad); font-size:var(--md-unit) }
+#stage #manager-board .mg-card .mg-acts button { padding:.4em 1em; font-size:1.06em }
+#stage #manager-board .mg-card .mg-sign { font-size:1.12em; letter-spacing:.08em }
+#stage #manager-board .mg-card.chosen .mg-sign { background:#173f49; border-color:var(--mg-mint); color:var(--mg-mint) }
+#manager-board .mg-deal .mg-bench { padding:clamp(6px,.95dvh,12px) var(--md-pad) }
+#manager-board .md-bench-label { flex-shrink:0 }
+#manager-board .md-bench-label small { color:var(--mg-mint) }
+#manager-board .mg-bench .mg-empty[aria-current] { color:var(--mg-mint); background:#12343d; border-color:#559c90 }
+#stage #manager-board .mg-deal .mg-roster button,#manager-board .mg-deal .mg-empty { padding:4px 8px; min-height:clamp(46px,5.5dvh,68px) }
+#manager-board .mg-deal .mg-roster canvas { width:clamp(32px,4.7dvh,52px) }
+#manager-board .mg-deal .md-market { display:grid; align-items:stretch; justify-content:stretch; gap:8px }
+#manager-board .md-five { display:grid; grid-template-columns:3fr 2fr; gap:var(--mg-gap) }
+#manager-board .md-reserves { grid-template-columns:repeat(2,minmax(0,1fr)); padding-left:var(--mg-gap); border-left:1px solid var(--mg-rule) }
+#manager-board .md-market-line { display:flex; align-items:center; justify-content:space-between; gap:8px }
+#manager-board .md-market-line .md-bench-label { display:flex; flex-wrap:wrap; align-items:center; gap:4px .85em; flex-shrink:1 }
+#manager-board .md-market-line .mg-acts { flex:none }
+#stage #manager-board .md-market-line [data-act=reserve] { color:var(--mg-mint); border-color:var(--mg-mint); background:#153840 }
+#stage #manager-board .md-market-line [data-act=reserve]:enabled:is(.pf,:focus-visible,:hover) { background:#28535a }
+#manager-board .mg-deal .mg-roster button>span { text-wrap:balance; overflow-wrap:anywhere }
+#manager-board .mg-deal .mg-roster button em { flex-shrink:0 }
+/* 三张卡共享行高，遇到较长的双行姓名时，球员站位和属性对比仍在同一水平线。 */
+@supports (grid-template-rows:subgrid) {
+  @media(min-width:741px) {
+    #manager-board .mg-cards { grid-template-rows:1fr auto auto; row-gap:0 }
+    #manager-board .mg-card,#manager-board .md-face { grid-row:span 3; grid-template-rows:subgrid }
+    #manager-board .mg-info { grid-template-rows:1fr auto auto }
+  }
+}
+
+/* 发牌 → 整卡翻面 → 球员入场。金卡与紫卡增加不同的星芒、闪箔和破光。 */
+.md-face:is(.rating-gold,.rating-purple) .mg-art { box-shadow:inset 0 0 55px color-mix(in srgb,var(--rating) 36%,transparent) }
+.md-prism { position:absolute; inset:0; pointer-events:none; color:var(--rating); z-index:-2;
+  background:repeating-conic-gradient(from 4deg at 50% 90%,currentColor 0 5deg,transparent 5deg 19deg);
+  opacity:.16;
+}
+.rating-purple .md-prism { opacity:.28; background:repeating-conic-gradient(at 50% 90%,#fff 0 1deg,currentColor 1deg 7deg,transparent 7deg 18deg) }
+@media(prefers-reduced-motion:no-preference) {
+  .md-dealing .md-back { animation:md-drop .34s calc(var(--slot)*.065s) both cubic-bezier(.18,.84,.28,1) }
+  #manager-board .mg-card[data-state=opening] .md-back { animation:md-turn calc(var(--flip)*.43) both ease-in }
+  [data-state=opening] .md-face { animation:md-front calc(var(--flip)*.57) calc(var(--flip)*.43) both cubic-bezier(.15,.76,.32,1) }
+  [data-state=opening] .mg-art canvas { animation:md-rise calc(var(--flip)*.54) calc(var(--flip)*.46) both ease-out }
+  [data-state=opening] .md-face::after { content:''; position:absolute; inset:0; pointer-events:none; background:linear-gradient(115deg,transparent 22%,#fff9 50%,transparent 65%);
+    animation:md-sweep calc(var(--flip)*.47) calc(var(--flip)*.53) both; }
+  [data-state=opening] .md-prism { animation:md-burst calc(var(--flip)*.56) calc(var(--flip)*.44) both }
+  [data-state=opening] .rating-purple .mg-art::after { animation:md-strobe calc(var(--flip)*.54) calc(var(--flip)*.46) both }
+  .md-back:is(:hover,.pf,:focus-visible) .md-badge svg { animation:md-lift .9s infinite alternate ease-in-out }
+  @keyframes md-drop { from { opacity:0; transform:translateY(8%) rotateX(-12deg) } }
+  @keyframes md-turn { from { transform:rotateY(0) } to { transform:rotateY(-90deg) } }
+  @keyframes md-front { from { transform:rotateY(90deg); filter:brightness(2) } to { transform:rotateY(0) } }
+  @keyframes md-rise { from { opacity:0; translate:0 14% } }
+  @keyframes md-sweep { from { transform:translateX(-100%) } to { transform:translateX(100%) } }
+  @keyframes md-burst { from { opacity:1; transform:scale(1.55) rotate(-16deg) } }
+  @keyframes md-strobe { from { box-shadow:0 0 90px 50px #f6c6ff } to { box-shadow:0 0 0 transparent } }
+  @keyframes md-lift { to { transform:translateY(-4%) } }
+}
+@media(max-width:1030px) {
+  #manager-board .mg-deal { --md-pad:9px }
+  #manager-board .md-top p { display:none }
+  #manager-board .mg-stats { gap:4px }
+  #manager-board .mg-stats>span { padding-inline:4px }
+  #stage #manager-board .mg-deal .mg-roster button { padding:5px; gap:4px }
+  #manager-board .mg-roster button em { display:none }
+  #stage #manager-board .md-market .mg-roster button,#manager-board .md-market .mg-empty { font-size:14px }
+  #stage #manager-board .md-market-line .mg-acts button { padding:5px 8px; font-size:14px }
+}
+@media(min-width:741px) and (max-height:585px) {
+  #manager-board .mg-deal { --md-unit:12px; --md-pad:8px; gap:6px; min-height:auto }
+  #manager-board .mg-art { min-height:128px }
+  #manager-board .mg-card .mg-acts { padding-block:6px }
+  #manager-board .md-grade b { font-size:30px }
+  #manager-board .md-badge { width:min(53%,40dvh) }
+}
+@media(max-width:740px) {
+  #manager-board .mg-deal { --md-unit:clamp(13px,3vw,16px); --md-pad:12px; min-height:auto; gap:10px }
+  #manager-board .mg-cards { grid-template-columns:1fr }
+  #manager-board .md-top { gap:6px }
+  #manager-board .md-top>div { gap:6px; flex-wrap:wrap }
+  #manager-board .md-top small { padding:2px 4px }
+  #manager-board .md-top h2 { font-size:clamp(16px,4.4vw,23px) }
+  #manager-board .mg-art { min-height:clamp(174px,24dvh,234px) }
+  #manager-board .md-number { font-size:min(57vw,26dvh) }
+  #manager-board .md-badge { width:min(49%,27dvh) }
+  #manager-board .mg-card[data-state=sealed] { min-height:118px }
+  #manager-board .mg-card[data-state=sealed] .md-face { display:none }
+  #stage #manager-board .mg-card[data-state=sealed] .md-back { flex-direction:row; padding:12px 20px }
+  #manager-board .mg-card[data-state=sealed] .md-badge { width:72px; left:50%; top:50%; transform:translate(-50%,-50%) }
+  #manager-board .mg-card[data-state=sealed] .md-stamp { width:28%; align-items:flex-start; flex-direction:column; padding:0; text-align:left; gap:5px; font-size:12px }
+  #manager-board .mg-card[data-state=sealed] .md-open { padding:0; font-size:14px }
+  #manager-board .md-five { grid-template-columns:1fr; gap:6px }
+  #manager-board .md-market-line { align-items:stretch; flex-direction:column }
+  #manager-board .md-market .md-reserves { border:none; padding:0 }
+  #stage #manager-board .md-reserves button { flex-direction:row; justify-content:center }
+  #manager-board .md-market .mg-roster button>span { max-width:100% }
+  #manager-board .md-market-line .mg-acts button { flex:1 1 auto }
+  #manager-board .md-market-line .md-bench-label { justify-content:space-between }
+  #manager-board .md-market-line .md-bench-label h3 { font-size:14px }
+  #manager-board .md-bench-label { display:flex; align-items:center; gap:1em }
+  #manager-board .mg-roster button em { display:block }
+  #stage #manager-board .mg-deal .mg-roster button { padding:5px 1px }
+  #manager-board .mg-deal .mg-empty { padding:6px 0; font-size:12px }
+}
+@media(min-width:741px) and (max-height:420px) {
+  #manager-board .mg-art { min-height:clamp(94px,28dvh,116px) }
+  #stage #manager-board .md-top button { min-height:32px; padding-block:4px; font-size:12px }
+  #manager-board .mg-info { gap:3px; padding-top:4px }
+  #manager-board .mg-stats { gap:3px }
+  #manager-board .mg-stats>span { padding-block:1px }
+  #manager-board .mg-info h3 { font-size:15px }
+}

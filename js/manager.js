@@ -23,13 +23,17 @@
     arc:['紧盯外线','弱侧贴近射手，减少收缩，篮下补防会更晚。'],
     rim:['保护禁区','弱侧提前收缩协防，可能让出外线空位。']
   };
-  const initial = () => ({ core:-1, attack:'auto', defense:'auto' });
+  const initial = () => ({ core:-1, attack:'auto', defense:'auto', matchups:null, switchRule:'auto' });
+  const validMarks = a => a == null || Array.isArray(a) && a.length === 3 && [0,1,2].every(i => a.includes(i));
   const validPlan = p => p && Number.isInteger(p.core) && p.core >= -1 && p.core < 3 &&
     typeof p.attack === 'string' && typeof p.defense === 'string' &&
-    Object.hasOwn(attack,p.attack) && Object.hasOwn(defense,p.defense);
+    Object.hasOwn(attack,p.attack) && Object.hasOwn(defense,p.defense) && validMarks(p.matchups) &&
+    (p.switchRule === undefined || ['auto','switch','stay'].includes(p.switchRule));
+  const copyPlan = p => ({ core:p.core, attack:p.attack, defense:p.defense,
+    matchups:p.matchups?.slice() || null, switchRule:p.switchRule || 'auto' });
   const opponent = r => stages[r.wins.length] || encore;
   function draw(r) {
-    const win = r.wins.length, excluded = new Set([...r.team, ...stages.flatMap(o => o.keys), ...encore.keys]);
+    const win = r.wins.length, excluded = new Set([...r.team, ...r.reserves, ...stages.flatMap(o => o.keys), ...encore.keys]);
     // 首轮按位置选人。补强包覆盖三个位置，各自可以替换任意一人。
     const base = win ? [0,85,88,91,94,97][win] : 81;
     return [0,1,2].map(i => {
@@ -44,19 +48,21 @@
     });
   }
   function fresh() {
-    const r = { team:[], pack:null, wins:[], losses:0, plan:initial(), last:null, exhibitions:0 };
+    const r = { team:[], reserves:[], pack:null, wins:[], losses:0, plan:initial(), last:null, exhibitions:0 };
     r.pack = draw(r);
     return r;
   }
   const trio = a => Array.isArray(a) && a.length <= 3 && a.every(k => G.ROSTER.includes(k)) && new Set(a).size === a.length;
+  const validTeam = (team, reserves) => trio(team) && trio(reserves) && reserves.length <= 2 &&
+    (!reserves.length || team.length===3) && reserves.every(k=>!team.includes(k));
   const count = n => Number.isSafeInteger(n) && n >= 0;
   const validScore = score => Array.isArray(score) && score.length === 2 && score.every(count);
   function valid(r) {
-    return r && trio(r.team) && validPlan(r.plan) && Array.isArray(r.wins) && r.wins.length <= stages.length &&
+    return r && validTeam(r.team,r.reserves) && validPlan(r.plan) && Array.isArray(r.wins) && r.wins.length <= stages.length &&
       count(r.losses) && count(r.exhibitions) &&
       r.wins.every(w => w && trio(w.team) && w.team.length === 3 && validScore(w.score)) &&
       (r.team.length === 3 || !r.wins.length && r.pack) &&
-      (r.pack === null || trio(r.pack) && r.pack.length === 3 && r.pack.every(k => !r.team.includes(k)));
+      (r.pack === null || trio(r.pack) && r.pack.length === 3 && r.pack.every(k => !r.team.includes(k) && !r.reserves.includes(k)));
   }
   let run, raw, persistent = true, pending = null;
   function save() {
@@ -71,7 +77,8 @@
     if (run && text === raw) return false;
     let parsed;
     try { parsed = JSON.parse(text); } catch {}
-    if (valid(parsed)) { run = parsed; raw = text; }
+    if (parsed && typeof parsed==='object' && parsed.reserves===undefined) parsed.reserves=[];
+    if (valid(parsed)) { run = parsed; run.plan = copyPlan(parsed.plan); raw = text; }
     else { run = fresh(); save(); }
     return true;
   }
@@ -82,9 +89,13 @@
     else {
       if (!run.pack.includes(k)) return false;
       if (draft) run.team.push(k);
+      else if (out==='reserve' && run.reserves.length<2) run.reserves.push(k);
+      else if (run.reserves.length===2 && (out===3 || out===4)) run.reserves[out-3]=k;
       else {
         if (!Number.isInteger(out) || out < 0 || out > 2) return false;
+        if (run.reserves.length<2) run.reserves.push(run.team[out]);
         run.team[out] = k;
+        run.plan.matchups = null;
         if (run.plan.core === out) run.plan.core = -1;
       }
       run.pack = run.team.length === 3 ? null : draw(run);
@@ -95,12 +106,24 @@
     if (sync() || pending) return false;
     run = fresh(); save(); return true;
   }
+  // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
+  function arrange(team, next, reserves=run?.reserves) {
+    if (sync() || pending || run.pack || !validPlan(next) || !validTeam(team,reserves) ||
+        team.length!==3 || reserves.length!==run.reserves.length ||
+        ![...run.team,...run.reserves].every(k=>team.includes(k) || reserves.includes(k))) return false;
+    run.team = [...team];
+    run.reserves = [...reserves];
+    run.plan = copyPlan(next);
+    save();
+    return true;
+  }
   function plan(next) {
     if (!validPlan(next) || sync() || run.pack || pending && pending.raw !== raw) return false;
-    run.plan = { ...next }; save();
+    run.plan = copyPlan(next); save();
     if (pending) {
       if (pending.bench.plan.core !== next.core) pending.bench.starts = 0;
       pending.raw = raw; pending.bench.plan = run.plan;
+      if (PH.T3?.T.manager === pending.bench) PH.T3.refreshManagerDefense();
     }
     return true;
   }
@@ -110,6 +133,10 @@
     const config = { mode:'t3', slots:run.team.concat(other.keys).map(arch => ({ arch, role:'cpu' })),
       target:21, clock:24, diff:1, court:other.court };
     pending = { raw, bench:coach(run.plan) };
+    const b=pending.bench;
+    b.foe=coach(initial());
+    b.coach=PH.managerCoach?.create(b);
+    PH.managerRotation?.attach(b,run.reserves.slice());
     return { config, bench:pending.bench, other };
   }
   function finish(winner, score) {
@@ -123,12 +150,14 @@
     if (exhibition) run.exhibitions++;
     else if (result.win) {
       run.wins.push(result);
+      // 盯人名单仅适用于本关。换防偏好跨关保留。
+      run.plan.matchups = null;
       run.pack = draw(run);
     } else run.losses++;
     save(); return result;
   }
 
-  // 调整已有选择的权重。球员能力、命中判定、全局调参和对手决策不变。
+  // 两队各有自己的教练，核心位置按本队下标记录。战术只改变选择权重。
   function coach(plan) {
     return {
       plan, starts:0,
@@ -139,7 +168,7 @@
         return ++this.starts % 3 === 0 ? (core + (this.starts / 3 % 2 ? 1 : 2)) % 3 : core;
       },
       modes(p,on,w) {
-        const {core,attack:a} = this.plan, lead = core < 0 || p.id === core;
+        const {core,attack:a} = this.plan, lead = core < 0 || p.id % 3 === core;
         if (on) {
           if (!lead) w.org *= 2;
           if (a === 'pick') w.pnr *= 8;
@@ -147,7 +176,7 @@
           if (a === 'paint') { w.post *= 5; w.rim *= 2; w.three *= .55; }
           if (a === 'cut') w.org *= 5;
         } else {
-          if (p.id === core) { w.cut *= 1.6; w.seal *= 2; w.move *= 1.6; }
+          if (p.id % 3 === core) { w.cut *= 1.6; w.seal *= 2; w.move *= 1.6; }
           if (a === 'pick') w.screen *= 5;
           if (a === 'iso') { w.spot *= 4; w.screen *= .3; }
           if (a === 'paint') { w.seal *= 5; w.cut *= 1.5; }
@@ -157,7 +186,7 @@
       weigh(p,c) {
         const {core,attack:a} = this.plan;
         if (c.kind === 'pass') {
-          if (c.to.id === core) c.value += .22;
+          if (c.to.id % 3 === core) c.value += .22;
           if (a === 'paint' && G.distHoop(c.to) < 4) c.value += .2;
           if (a === 'cut') c.value += .13;
         }
@@ -169,6 +198,6 @@
       }
     };
   }
-  PH.manager = { key, stages, positions, attack, defense, average, opponent, sync, choose, reset, plan, begin, finish,
+  PH.manager = { key, stages, positions, attack, defense, average, opponent, sync, choose, reset, arrange, plan, copyPlan, begin, finish,
     cancel() { pending = null; }, get persistent() { return persistent; }, get() { if (!run) sync(); return run; } };
 })();

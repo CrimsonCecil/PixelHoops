@@ -12,82 +12,110 @@
   const face = (k,side=0) => `<canvas width="32" height="32" data-gm-face="${k}" data-side="${side}" aria-hidden="true"></canvas>`;
   const grade = k => `<b class="${PH.vcl(star(k).ovr)}">${star(k).ovr}</b>`;
   const pad = n => String(n).padStart(2,'0');
-  let root, actions, selected = null, out = -1, confirmReset = false;
+  let root, actions, selected = null, out = -1, confirmReset = false, editing = null;
+  let lastSign = null;
   function portraits(el) {
-    el.querySelectorAll('[data-gm-face]').forEach(c => window.__portrait(c,c.dataset.gmFace,+c.dataset.side));
-    el.querySelectorAll('[data-gm-figure]').forEach(c => PH.render.playerPreview(c,star(c.dataset.gmFigure),0));
+    el.querySelectorAll('[data-gm-face]').forEach(c => {
+      if (!c.closest('.mg-tactic-host')) window.__portrait(c,c.dataset.gmFace,+c.dataset.side);
+    });
   }
   function header(r) {
     const n = r.wins.length;
     return `<header class="mg-head">
-      <button data-act="back">← 本地开打</button><span class="mg-brand">NIGHT LEAGUE　/　3V3</span>
-      </header><div class="mg-title"><div><small>霓虹联赛　·　五站夺冠</small><h1>街区经理人</h1></div>
-      <div class="mg-route">${M.stages.map((o,i) => `<div class="${i<n?'won':i===n?'next':''}">
-        <span><i>${i<n?'✓':pad(i+1)}　</i>${o.name}</span><small>${i<n?r.wins[i].score.join(' – '):'总评 '+M.average(o.keys)}</small></div>`).join('')}</div></div>`;
+      <button data-act="back">← 本地开打</button><span class="mg-brand">街区经理人　/　霓虹联赛</span>
+      <span class="mg-season">${n} 胜　${r.losses} 负</span>
+      </header>`;
   }
-  function stats(a) {
-    const s = [['三分',a.three],['终结',Math.max(a.lay,a.dunk)],['传球',PH.game.t5.passTend({arch:a}).accuracy],
-      ['外防',a.def],['内防',a.intD],['篮板',a.dreb]];
-    return s.map(([n,v]) => `<span>${n} <b>${Number.isFinite(v)?Math.round(v*99):'—'}</b></span>`).join('');
+  function route(r) {
+    return `<div class="mg-route" aria-label="五站赛程">${M.stages.map((o,i) => `<div class="${i<r.wins.length?'won':i===r.wins.length?'next':''}">
+        <span><i>${i<r.wins.length?'✓':pad(i+1)}</i> ${o.name}</span><small>${i<r.wins.length?r.wins[i].score.join(' – '):'总评 '+M.average(o.keys)}</small></div>`).join('')}</div>`;
   }
-  function card(k,i,draft) {
-    const a = star(k), chosen = selected === k;
-    return `<article class="mg-card ${chosen?'chosen':''}" style="--i:${i}">
-      <div class="mg-art"><div>${grade(k)}<small>${a.pos}</small></div><i>${a.num??''}</i>
-        <canvas width="180" height="208" data-gm-figure="${k}" aria-hidden="true"></canvas></div>
-      <div class="mg-info"><h3>${a.full}</h3><strong>${type(k).name}</strong><p>${hint(k)}</p><div class="mg-stats">${stats(a)}</div></div>
-      <div class="mg-acts"><button data-detail="${k}">详情 ↗</button>
-        <button class="mg-sign" data-card="${k}" ${i===0&&!selected?'data-gm-main':''} ${draft?'':'aria-pressed="'+chosen+'"'}>${draft?'签下球员':chosen?'已选中 ✓':'选择补强'}</button></div>
-    </article>`;
-  }
-  function roster(team,side=0,replace=false) {
-    return `<div class="mg-roster">${team.map((k,i) => {
-      const a = star(k);
-      return `<button ${replace?'data-out="'+i+'" aria-pressed="'+(out===i)+'"':'data-detail="'+k+'"'}>${face(k,side)}
-        <span>${a.name} ${grade(k)}<small>${type(k).name}</small></span>${replace?'<em>'+(out===i?'替出':'换下')+'</em>':''}</button>`;
-    }).join('')}</div>`;
-  }
-  function pack(r) {
-    const draft = r.team.length<3, n = r.wins.length;
-    const title = draft ? '第 '+(r.team.length+1)+' 席 · '+M.positions[r.team.length] : n===5?'冠军补强':'第 '+n+' 站获胜 · 补强';
-    const rules = draft ? '每席三选一。选满三人后布置战术，全程由球员自动比赛。' :
-      n===5 ? '最后一次补强。带着冠军阵容挑战传奇明星队。' : '每站首胜一次，选一位新援替换任意队员，或放弃本次机会。';
-    const swap = selected && out>=0, after = swap && r.team.map((k,i)=>i===out?selected:k);
-    return `<section class="mg-deal"><div class="mg-intro"><h2>${title}</h2><p>${rules}</p></div>
-      <div class="mg-cards">${r.pack.map((k,i)=>card(k,i,draft)).join('')}</div>
-      <div class="mg-bench"><div><small>${draft?'已签约 '+r.team.length+' / 3':'我的球队 · 总评 '+M.average(r.team)}</small>
-       <h3>${draft?'首发阵容':swap?'新总评 '+M.average(after):selected?'选择换下谁':'选择新援'}</h3></div>
-       ${draft?`<div class="mg-roster">${M.positions.map((p,i)=>r.team[i]?`<button data-detail="${r.team[i]}">${face(r.team[i])}<span>${star(r.team[i]).name} ${grade(r.team[i])}<small>${type(r.team[i]).name}</small></span></button>`:`<span class="mg-empty">${pad(i+1)}　${p}</span>`).join('')}</div>`:roster(r.team,0,!!selected)}
-       ${draft?'':`<div class="mg-acts"><button data-act="skip">保留原阵容</button><button data-act="swap" class="mg-primary" ${swap?'data-gm-main':'disabled'}>${swap?star(selected).name+' 换下 '+star(r.team[out]).name:'确认换人'}</button></div>`}
-      </div></section>`;
-  }
-  function coreHint(team,i) {
-    if (i<0) return '轮流发起进攻，优先寻找好机会。';
-    return star(team[i]).name+' 优先开球和接球，遇到包夹仍会分球。';
-  }
-  function tactics(plan,team) {
-    function group(key,label,entries,tip) {
-      return `<section class="mg-group"><h3>${label}</h3><div>${entries.map(([v,text])=>`<button data-plan="${key}" data-choice="${v}" aria-pressed="${plan[key]===v}">${text}</button>`).join('')}</div><p>${tip}</p></section>`;
-    }
-    const opts = o => Object.entries(o).map(([k,t])=>[k,t[0]]);
-    return group('core','进攻核心',[[-1,'均衡发起'],...team.map((k,i)=>[i,star(k).name])],
-      coreHint(team,plan.core)) +
-      group('attack','进攻打法',opts(M.attack),M.attack[plan.attack][1]) +
-      group('defense','防守策略',opts(M.defense),M.defense[plan.defense][1]);
+  function squad(team,title,side,core) {
+    return `<section class="mg-squad ${side?'mg-opponent':''}">
+      <h2>${title}<em>总评 ${M.average(team)}</em></h2>
+      ${team.map((k,i)=>`<button data-detail="${k}">
+        <span class="mg-photo">${face(k,side)}</span>
+        <span class="mg-player"><small>${M.positions[i]}　${type(k).name}</small>
+          <strong>${star(k).name}</strong>${i===core?'<em>核心</em>':''}</span>
+        ${grade(k)}
+      </button>`).join('')}
+    </section>`;
   }
   function office(r) {
-    const n = r.wins.length, champ = n===5, o = M.opponent(r), current = M.average(r.team);
-    return `<div class="mg-office">
-      <section class="mg-squad"><small>${champ?'联赛冠军':'我的球队'}　/　${n} 胜 ${r.losses} 负</small>
-        <h2>${champ?'冠军阵容':'首发阵容'} <em>总评 ${current}</em></h2>
-        ${r.team.map(k=>`<button data-detail="${k}">${face(k)}<span>${star(k).name} ${grade(k)} <small>${type(k).name}</small><p>${hint(k)}</p></span></button>`).join('')}
-        <p>${n?'首战总评 '+M.average(r.wins[0].team)+'　→　当前 '+current:'点击球员查看能力和徽章。'}</p>
-      </section>
-      <section class="mg-opponent"><small>${champ?'冠军表演赛':'第 '+(n+1)+' 站'}　/　对手情报</small><h2>${o.name} <em>总评 ${M.average(o.keys)}</em></h2>
-        ${roster(o.keys,1)}<p>${o.tip}</p></section>
-      <div class="mg-plans">${tactics(r.plan,r.team)}</div>
-      <div class="mg-go"><p>满 21 分且领先 2 分获胜。全自动比赛，可暂停调整战术。</p>
-        <button class="mg-primary" data-gm-main data-act="start">${champ?'挑战传奇':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div></div>`;
+    const n = r.wins.length, champ = n===5, o = M.opponent(r), p=r.plan;
+    const core = p.core < 0 ? '均衡发起' : star(r.team[p.core]).name;
+    return `${route(r)}
+      <div class="mg-office">
+        ${squad(r.team,champ?'冠军阵容':'我的首发',0,p.core)}
+        <section class="mg-scout">
+          <div class="mg-venue"><canvas aria-hidden="true"></canvas><b>VS</b></div>
+          <div><small>${champ?'冠军表演赛':'第 '+pad(n+1)+' 站'}　/　球探报告</small><p>${o.tip}</p></div>
+        </section>
+        ${squad(o.keys,o.name,1)}
+      </div>
+      ${r.reserves.length?`<div class="mg-reserves"><small>替补席</small>${r.reserves.map(k=>
+        `<button data-detail="${k}">${face(k)} ${star(k).name} ${grade(k)}</button>`).join('')}</div>`:''}
+      <div class="mg-summary">
+        <div><small>进攻核心</small><strong>${core}</strong></div>
+        <div><small>进攻打法</small><strong>${M.attack[p.attack][0]}</strong></div>
+        <div><small>防守策略</small><strong>${M.defense[p.defense][0]}</strong></div>
+        <button data-act="tactics"><svg aria-hidden="true" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 1h22v18H1zM5 6l5 5m0-5-5 5m11 4V6l-3 3m3-3 3 3"/></svg>布置战术</button>
+      </div>
+      <div class="mg-go"><p>21 分制　·　领先 2 分获胜</p>
+        <button class="mg-primary" data-gm-main data-act="start">${champ?'挑战传奇':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div>`;
+  }
+  function tactics(team,plan,live,o) {
+    return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{ live,opponent:o })}</div>`;
+  }
+  function bindTactics(el,team,plan,live,o) {
+    PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
+      live, opponent:o,
+      onChange(nextTeam,nextPlan) {
+        if (!live) {
+          const moved=nextTeam.some((k,i)=>k!==editing.team[i]);
+          editing.team=[...nextTeam];
+          editing.plan=M.copyPlan(nextPlan);
+          if (moved) bindBench(M.get());
+          return true;
+        }
+        if (M.plan(nextPlan)) return true;
+        $('gm-status').textContent='其他窗口更新了存档，请退出本场后重新进入。';
+        return false;
+      }
+    });
+  }
+  function planning(r) {
+    const o=M.opponent(r);
+    root.innerHTML = `<header class="mg-head"><button data-act="cancel-plan">← 返回球队</button><h1>布置战术</h1>
+      <span class="mg-brand">对阵 ${o.name}</span></header>
+      <div class="mg-rotation"></div>
+      ${tactics(editing.team,editing.plan,false,o)}
+      <div class="mg-go"><p role="status"></p>
+        <div class="mg-acts"><button data-act="cancel-plan">取消</button>
+        <button class="mg-primary" data-act="apply" data-gm-main>应用战术　✓</button></div></div>`;
+    bindTactics(root,editing.team,editing.plan,false,o);
+    bindBench(r);
+    if (editing.stale) showConflict();
+  }
+  function showConflict() {
+    editing.stale=true;
+    root.querySelector('.mg-go [role=status]').textContent='其他窗口已更新球队。返回球队查看最新阵容。';
+    root.querySelector('[data-act=apply]').disabled=true;
+    root.querySelector('[data-act=cancel-plan]').focus();
+  }
+  function bindBench(r) {
+    PH.managerBench.mount(root.querySelector('.mg-rotation'),{
+      team:editing.team,reserves:editing.reserves,rotation:null,
+      onSub(slot,k) {
+        const {team,reserves,plan}=editing, i=reserves.indexOf(k);
+        if (i<0 || !team[slot]) return false;
+        [reserves[i],team[slot]]=[team[slot],reserves[i]];
+        if (plan.core===slot) plan.core=-1;
+        planning(r);
+        root.querySelector(`[data-mb-slot="${slot}"]`)?.focus({preventScroll:true});
+        return true;
+      }
+    });
   }
   function history(r) {
     if (!r.wins.length) return '';
@@ -99,84 +127,136 @@
         <p>${w.team.map(k=>star(k).name).join(' / ')}</p></section>`).join('')}</div>
     </details>`;
   }
-  function render(deal = false) {
+  function leave() {
+    PH.managerDraft.stop();
+    PH.draftFigures.stop(root);
+  }
+  function render() {
     const r = M.get();
-    root.classList.toggle('mg-reveal',deal && !!r.pack);
-    root.innerHTML = header(r) + (r.pack?pack(r):office(r)) + history(r) +
+    leave();
+    root.classList.toggle('mg-packing', !!r.pack);
+    root.classList.toggle('mg-planning', !!editing);
+    if (editing) { planning(r); return; }
+    root.innerHTML = header(r) + (r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) : office(r)) + history(r) +
       `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可抽一次补强卡</i></small>
-      ${confirmReset?'<span>清空本届进度？ <button data-act="cancel">取消</button> <button data-act="reset">确认重选</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
+      ${confirmReset?'<span>清空本届进度？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
     portraits(root);
+    if (r.pack) {
+      PH.managerDraft.mount(root,r);
+      PH.draftFigures.mount(root);
+    } else PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
   }
-  function open() { M.sync(); selected = null; out = -1; confirmReset = false; render(true); }
+  function open() { M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
+  function closePlan(apply) {
+    const conflict = apply && !M.arrange(editing.team,editing.plan,editing.reserves);
+    open();
+    $('menu').scrollTop=0;
+    root.querySelector('[data-act=tactics]')?.focus({preventScroll:true});
+    if (conflict) {
+      const msg=document.createElement('p');
+      msg.setAttribute('role','status');
+      msg.textContent='其他窗口更新了存档，已载入最新阵容。';
+      root.querySelector('.mg-head').after(msg);
+    } else if (apply) PH.audio.play('draftSigned');
+  }
   function back() {
-    if (!confirmReset && !selected) return false;
+    if (editing) { closePlan(false); return true; }
+    if (confirmReset) { confirmReset=false; render(); root.querySelector('[data-act=ask]').focus(); return true; }
+    if (!selected) return false;
     open(); return true;
-  }
-  function updatePlan(b,live) {
-    const {plan,choice}=b.dataset;
-    const next = {...M.get().plan,[plan]:plan==='core'?+choice:choice};
-    if (!M.plan(next)) {
-      if (live) $('gm-status').textContent='其他窗口更新了存档，请退出本场后重新进入。';
-      else open();
-      return;
-    }
-    const group = b.closest('.mg-group');
-    for (const x of group.querySelectorAll('button')) x.setAttribute('aria-pressed',String(x===b));
-    group.querySelector('p').textContent = plan==='core' ? coreHint(M.get().team,next.core) : M[plan][choice][1];
   }
   function click(e) {
     const b = e.target.closest('button');
-    if (!b) return;
-    const {act,card,detail,out:slot,plan} = b.dataset, r = M.get();
+    if (!b || b.disabled || b.closest('.mg-tactic-host')) return;
+    const {act,card,detail,out:slot,reveal} = b.dataset, r = M.get();
+    if (card && e.detail && lastSign && e.timeStamp-lastSign.t<460 &&
+        Math.hypot(e.clientX-lastSign.x,e.clientY-lastSign.y)<16) return;
+    if (reveal!=null) { PH.managerDraft.reveal(b); return; }
     PH.audio.play('ui');
     if (detail) {
-      const side = M.opponent(r).keys.includes(detail)?1:0;
-      PH.playerDetail.show(star(detail),side,'街区经理人',b,'返回球队',{keys:side?M.opponent(r).keys:[...r.team,...(r.pack||[])],draft:true});
+      const opponent=M.opponent(r).keys, side=opponent.includes(detail)?1:0;
+      const getKeys=()=>{
+        const shown=(r.pack||[]).filter(k=>PH.managerDraft.opened(k)), team=[...r.team,...r.reserves];
+        return side ? opponent : shown.includes(detail)? [...shown,...team] : [...team,...shown];
+      };
+      const keys=getKeys();
+      if (!keys.includes(detail)) return;
+      PH.playerDetail.show(star(detail),side,'街区经理人',b,'返回球队',{keys,getKeys,draft:true});
       return;
     }
     if (act==='back') { actions.back(); return; }
     if (act==='start') { actions.start(); return; }
-    if (plan) { updatePlan(b,false); return; }
-    if (card && r.team.length===3) { selected = card; out = -1; render(); root.querySelector('[data-out]')?.scrollIntoView({block:'nearest'}); return; }
+    if (act==='tactics') {
+      editing={team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
+      render(); $('menu').scrollTop=0;
+      root.querySelector('[data-slot]')?.focus({preventScroll:true});
+      return;
+    }
+    if (act==='cancel-plan' || act==='apply') { closePlan(act==='apply'); return; }
+    if (card && !PH.managerDraft.opened(card)) return;
+    if (card && r.team.length===3) { selected = card; out = -1; render(); root.querySelector('.md-market')?.scrollIntoView({block:'nearest'}); return; }
     if (slot!=null) { out = +slot; render(); root.querySelector('[data-act=swap]').scrollIntoView({block:'nearest'}); return; }
-    if (act==='ask') { confirmReset=true; render(); return; }
+    if (act==='ask' || act==='cancel') {
+      confirmReset=act==='ask'; render();
+      root.querySelector(confirmReset?'[data-act=cancel]':'[data-act=ask]').focus();
+      return;
+    }
     if (act==='reset') M.reset();
-    if (card) M.choose(card);
-    if (act==='swap') M.choose(selected,out);
-    if (act==='skip') M.choose(null);
+    else if (card) {
+      lastSign={x:e.clientX,y:e.clientY,t:e.timeStamp};
+      M.choose(card);
+    }
+    else if (act==='reserve') M.choose(selected,'reserve');
+    else if (act==='swap') M.choose(selected,out);
+    else if (act==='skip') M.choose(null);
+    else return;
     open();
-    if (card || act==='swap' || act==='skip' || act==='reset') { $('menu').scrollTop=0; PH.audio.play('draftTurn'); }
+    $('menu').scrollTop=0;
+    root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
+    PH.audio.play(card || act==='swap' || act==='reserve' ? 'draftSigned' : 'draftTurn');
   }
   function timeout(plan) {
     const g = PH.game.G, el = $('gm-break'), team = g.players.slice(0,3).map(p=>p.arch.key);
-    function assignment(p) {
-      if (g.phase!=='live') return '';
-      if (g.off===0) return p.m3 ? '进攻意图 · '+PH.T3.M_NAME[p.m3.m] : '';
-      return p.opp ? '防守 · '+p.opp.arch.name : '';
-    }
-    el.innerHTML = `<div class="mg-desk"><small>霓虹联赛　/　暂停</small><h2>临场指挥 <em>${g.score.join(' – ')}</em></h2>
-      <div class="mg-box">${team.map((k,i)=>`<div>${face(k)}<span>${star(k).name} · ${type(k).name}<small>${g.stats[i].pts||0} 分　${g.stats[i].fga||0} 出手　${g.stats[i].ast||0} 助攻</small><small class="mg-task">${assignment(g.players[i])}</small></span></div>`).join('')}</div>
-      ${tactics(plan,team)}<div class="mg-go"><p id="gm-status">调整后，球员会在后续决策中执行新战术。</p><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
-    el.scrollTop=0; portraits(el); el.querySelector('[data-act=resume]').focus({preventScroll:true});
+    // 暂停画面展示这场实际对阵的球员，不随其他标签页的进度跳关。
+    const opponent={keys:g.players.slice(3).map(p=>p.arch.key)};
+    const {rotation,foe}=PH.T3.T.manager;
+    el.innerHTML = `<div class="mg-desk"><h2>临场指挥 <em>${g.score.join(' – ')}</em></h2>
+      <div class="mg-rotation"></div>
+      ${tactics(team,plan,true,opponent)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
+    el.scrollTop=0;
+    PH.managerBench.mount(el.querySelector('.mg-rotation'),{
+      team,reserves:rotation.reserves,rotation,onSub:(slot,key)=>rotation.request(slot,key)
+    });
+    bindTactics(el,team,plan,true,opponent);
+    el.querySelector('[data-act=resume]').focus({preventScroll:true});
   }
-  // HUD 直接读本回合正在执行的角色，保持与引擎一致。
-  function read(g,plan) {
-    const h=PH.T3.holder(), info=$('gm-read');
-    const text = g.off ? '防守 · '+M.defense[plan.defense][0] :
-      h?.tm===0 && h.m3?.on ? h.arch.name+' · '+PH.T3.M_NAME[h.m3.m] : '进攻 · '+M.attack[plan.attack][0];
-    if (info.textContent!==text) info.textContent=text;
+  // 左卡跟随我方持球人或实际对位防守人。出手、传球飞行时保留上一个焦点。
+  function focus(g,previous) {
+    const h=PH.T3.holder();
+    return (h && (h.tm===0 ? h : PH.T3.matchup(h))) ||
+      (previous?.tm===0 && g.players.includes(previous) ? previous : g.players[0]);
+  }
+  function role(p) {
+    if (PH.game.G.phase!=='live' || p.tm!==0 || p!==PH.T3.holder() || !p.m3?.on) return '';
+    return PH.T3.M_NAME[p.m3.m];
   }
   function mount(el,hooks) {
     root=el; actions=hooks;
     el.onclick=click;
     $('gm-break').onclick=e=>{
       const b=e.target.closest('button');
-      if (b?.dataset.plan) updatePlan(b,true);
       if (b?.dataset.act==='resume') hooks.resume();
     };
     window.addEventListener('storage',e=>{
-      if ((e.key===null || e.key===M.key) && !$('menu').classList.contains('hidden') && $('menu').dataset.view==='manager') open();
+      if ((e.key===null || e.key===M.key) && !$('menu').classList.contains('hidden') && $('menu').dataset.view==='manager') {
+        if (editing) {
+          showConflict();
+        } else {
+          open();
+          root.querySelector('[data-act=back]')?.focus({preventScroll:true});
+        }
+      }
     });
   }
-  PH.managerView = { mount, open, back, timeout, read };
+  PH.managerView = { mount, open, leave, back, timeout, focus, role };
 })();

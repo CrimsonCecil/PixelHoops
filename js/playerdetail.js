@@ -70,11 +70,18 @@
     });
     dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
     dialog.addEventListener('close', () => {
+      if (dialog.open) return;
       cancelAnimationFrame(tick); tick = 0;
       if (trigger?.isConnected && !trigger.hidden) trigger.focus({ preventScroll: true });
     });
+    get('pc-compare').addEventListener('close', () => {
+      if (dialog.open && !PH.playerCompare.root()) play(false);
+    });
     window.addEventListener('keydown', keyboard, true);
-    reduce.addEventListener('change', () => { if (dialog.open) play(false); });
+    reduce.addEventListener('change', () => { if (dialog.open && !PH.playerCompare.root()) play(false); });
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      if (dialog.open && fitPortrait() && !PH.playerCompare.root()) paint(performance.now());
+    }).observe(portrait.parentElement);
   }
 
   // 放在当前对话框的顶层，避免被属性列表的滚动区域裁掉。
@@ -109,14 +116,21 @@
   }
 
   const get = id => document.getElementById(id);
+  function refreshDraft() {
+    if (!dialog?.open || !model.compare.draft || !model.compare.getKeys || !trigger?.isConnected) return;
+    // 只取调用方已揭晓的名单，翻牌时不重建详情或打断当前动作。
+    model.compare.keys = model.compare.getKeys();
+    dialog.querySelector('[data-compare]').hidden = !model.compare.keys.some(k => k !== model.a.key);
+  }
   function show(a, side, context, button, backLabel = '返回选人', compare = {}) {
     if (!a || dialog.open) return;
     const tm = GM.NBA[a.team], heat = GM.hzBase(a);
     const bestZones = GM.HZ.filter(z => heat[z] > 0).sort((x, y) => heat[y] - heat[x]);
     const badgeCategory = new Map(source.BCAT.flatMap(([name, keys]) => keys.map(k => [k, name])));
     const badges = source.bList(a, true).filter(([k]) => GM.BADGES[k]).map(([k, tier]) => ({ k, tier, cat: badgeCategory.get(k) || '其他', five: k === 'cs' || !!GM.BADGES[k].five, ...GM.BADGES[k] }));
-    model = { a, side, compare, groups: source.attrGroups(a, a), badges, heat, bestZones, moves: source.bustMoves(a), career: PH.playerCareer.build(a.key) };
-    dialog.querySelector('[data-compare]').hidden = context === '比赛中';
+    model = { a, side, compare: { ...compare }, groups: source.attrGroups(a, a), badges, heat, bestZones, moves: source.bustMoves(a), career: PH.playerCareer.build(a.key) };
+    dialog.querySelector('[data-compare]').hidden = context === '比赛中' ||
+      !!compare.draft && !(compare.keys || []).some(k => k !== a.key);
     trigger = button; attr = 0; filter = '全部'; zone = bestZones[0] || GM.HZ[0]; gesture = 0;
     const club = a.team === 'LEG' ? '传奇球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
     const logo = tm && a.team !== 'LEG' ? `<img src="assets/teams/${esc(a.team)}.svg" alt="">` : svgIcon('star');
@@ -133,8 +147,10 @@
     dialog.dataset.side = String(model.side);
     dialog.className = 'pd-dialog ' + PH.vcl(a.ovr);
     dialog.showModal();
+    refreshDraft();
     setTab('overview', true, false);
     PH.audio.play('ui');
+    fitPortrait();
     play(false);
   }
 
@@ -308,8 +324,11 @@
     }
     if (dest.hasAttribute('data-close')) close();
     else if (dest.hasAttribute('data-compare')) {
+      refreshDraft();
+      if (dest.hidden) return;
       const { keys = [], draft } = model.compare;
       PH.playerCompare.show([model.a.key, ...keys], dest, draft);
+      if (PH.playerCompare.root()) { cancelAnimationFrame(tick); tick = 0; }
     }
     else if (dest.dataset.tab) {
       if (dest.hasAttribute('data-start-attr')) attr = Number(dest.dataset.startAttr);
@@ -341,6 +360,15 @@
   }
 
   const MOVE_TIME = 1.55;
+  // 高屏延伸到可容纳双脚的全身比例，再交给 CSS 居中，避免小腿悬空截断。
+  function fitPortrait() {
+    const frame = portrait.parentElement;
+    if (!frame.clientWidth) return false;
+    const height = Math.max(288, Math.min(432, Math.round(portrait.width * frame.clientHeight / frame.clientWidth)));
+    if (portrait.height === height) return false;
+    portrait.height = height;
+    return true;
+  }
   function play(manual) {
     const now = performance.now();
     if (manual) gesture++;
@@ -357,18 +385,17 @@
     const doing = until > now;
     const moves = model.moves;
     const move = doing ? moves[(gesture - 1 + moves.length) % moves.length] : null;
-    const pose = GM.showPose(move, doing ? (now - started) / 1000 : 0, MOVE_TIME);
-    if (move === 'flex' || move === 'shrug' || move === 'shimmy') { pose.aLq *= 0.84; pose.aRq *= 0.84; }
+    const pose = PH.render.cardPose(move, doing ? (now - started) / 1000 : 0, MOVE_TIME);
     const running = !reduce.matches;
     if (running) { pose.bob += Math.sin(now / 560) * 0.009; pose.lean += Math.cos(now / 780) * 0.012; }
-    PH.render.playerShow(portrait, model.a, model.side, pose, -0.15 + (running ? 0.08 * Math.sin(now / 1200) : 0), 0, true);
+    PH.render.playerShow(portrait, model.a, model.side, pose, -0.06 + (running ? 0.032 * Math.sin(now / 1200) : 0), 0, true);
   }
   function animate(now) {
-    if (!dialog.open) return;
+    if (!dialog.open || PH.playerCompare.root()) return;
     if (now >= due) { gesture++; started = now; until = now + MOVE_TIME * 1000; due = now + 6200; }
     if (!document.hidden && now - last >= 34) { last = now; paint(now); }
     tick = requestAnimationFrame(animate);
   }
 
-  PH.playerDetail = { connect, show, close, step, root: () => PH.playerCompare.root() || (dialog?.open ? dialog : null) };
+  PH.playerDetail = { connect, show, close, step, refreshDraft, root: () => PH.playerCompare.root() || (dialog?.open ? dialog : null) };
 })();

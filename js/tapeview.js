@@ -3,7 +3,8 @@
   const show = (id, on) => $(id).classList.toggle('hidden', !on);
   const V = { open: false, row: null, t: 0, playing: false, speed: 1, enter: null, leave: null, hl: null, hls: [] };
   let request = 0;
-  const mode = m => ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m] || m);
+  const managerTape = m => m.mode === 't3' && m.camera === 'manager';
+  const mode = m => managerTape(m) ? '经理人' : ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode);
   const clock = t => { t = Math.max(0, Number(t) || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
   const duration = () => { const f = V.row.tape.frames; return f.length ? f[f.length - 1].t - f[0].t : 0; };
   const frame = () => V.row && V.row.tape.frames[V.index];
@@ -101,7 +102,7 @@
       for (const r of rows) {
         const box = document.createElement('div'); box.className = 'tn-name';
         const text = document.createElement('span'), m = r.meta || {};
-        text.style.flex = '1'; text.textContent = r.name + ' · ' + mode(m.mode) + ' · ' + new Date(m.date || r.created * 1000).toLocaleString() + ' · ' + clock(m.dur) + ' · ' + (m.score || []).join(':');
+        text.style.flex = '1'; text.textContent = r.name + ' · ' + mode(m) + ' · ' + new Date(m.date || r.created * 1000).toLocaleString() + ' · ' + clock(m.dur) + ' · ' + (m.score || []).join(':');
         const play = document.createElement('button'); play.textContent = '播放'; play.onclick = () => load(r.id, 0, true);
         const del = document.createElement('button'); del.textContent = '删除'; del.onclick = async () => {
           if (!window.confirm('删除录像「' + r.name + '」？')) return;
@@ -210,7 +211,13 @@
       try { PH.render5.render(T5, dt); } finally { restore(); rpl.view = null; }
     } else {
       const C = PH.render.CAMV, b = { vx: 0, vy: 0, ...f.b }, sx = 3.4 + Math.max(0, C.zoom - 1) * 6;
-      const players = f.p.map((p, i) => Object.assign(Object.create(G.players[i]), { vx: 0, vy: 0 }, p, { action: null }));
+      const manager = managerTape(V.row.tape.meta);
+      const players = f.p.map((p, i) => {
+        const player = Object.assign(Object.create(G.players[i]), { vx: 0, vy: 0 }, p, { action: null });
+        // 同一个槽位可能换过人，前后拖动都要从当前帧取名牌和类型图标。
+        if (manager && (p.key || p.name)) player.arch = PH.game.ARCH[keyOf(p.key || p.name)];
+        return player;
+      });
       const view = Object.assign(Object.create(G), { players, ball: b, net: f.net || 0, time: f.t, focus: { cx: Math.max(-sx, Math.min(sx, b.x * C.follow)), cy: Math.max(2 - C.dist, Math.min(9 - C.dist, b.y - C.dist)) }, cz: null, fx, replay: null });
       PH.render.render(view, dt);
     }

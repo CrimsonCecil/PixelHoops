@@ -45,8 +45,8 @@
   const tv = (k, d) => { const v = PH.TUNE && PH.TUNE.get(k); return typeof v === 'number' && isFinite(v) ? v : d; };
   const lerp = (a, b, t) => a + (b - a) * t;
   const position = (a) => a.pos.endsWith('后卫') ? '后卫' : a.pos === '中锋' || a.pos === '大前锋' ? '内线' : '锋线';
-  function matchups() {
-    const off = teams(G.off), def = teams(1 - G.off);
+  const checkSpots = [[0, 4.65], [-6.8, 9.0], [6.8, 9.0]];
+  function matchupOrder(def, off) {
     const pairs = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     let order, bestGroup = -1, bestExact = -1, min = Infinity;
     for (const pair of pairs) {
@@ -61,16 +61,70 @@
         bestGroup = group; bestExact = exact; min = cost; order = pair;
       }
     }
-    T.marks = new Map(def.map((p, i) => [p, off[order[i]]]));
+    return order;
+  }
+  // 战术板复用开球前的阵容站位，距离只用来打破位置相同的平局。
+  function autoMatchups(teamKeys, opponentKeys) {
+    const lineup = (keys, defending) => checkSpots.map(([x, y], i) => ({
+      arch: GM.ARCH[keys?.[i]], x: defending ? x * 0.9 : x, y: defending ? y + GM.K.t3hChk : y
+    }));
+    const def = lineup(teamKeys, true), off = lineup(opponentKeys, false);
+    return def.concat(off).every(p => p.arch?.pos) ? matchupOrder(def, off) : [0, 1, 2];
+  }
+  const benchFor = tm => tm === 0 ? T.manager : T.manager?.foe;
+  const managerPlan = () => G.off === 1 ? T.manager?.plan : null;
+  const validOrder = a => Array.isArray(a) && a.length === 3 && a.includes(0) && a.includes(1) && a.includes(2) ? a : null;
+  const switchRule = rule => rule === 'stay' || rule === 'switch' ? rule : 'auto';
+  function assignMarks(def, off, order, duringCheck = false) {
+    T.managerOrder = order?.slice() || null;
+    // 洗球阶段两边已按原方案调过站位，恢复自动对位时按开球前的阵容顺序打破平局。
+    const next = order || (duringCheck ? autoMatchups(def.map(p => p.arch.key), off.map(p => p.arch.key)) : matchupOrder(def, off));
+    T.marks = new Map(def.map((p, i) => [p, off[next[i]]]));
+  }
+  function matchups() {
+    const plan = managerPlan();
     T.defTeam = 1 - G.off;
-    G.defCall = null;
+    assignMarks(teams(T.defTeam), teams(G.off), validOrder(plan?.matchups));
+    T.switchRule = switchRule(benchFor(1-G.off)?.plan.switchRule);
     G.courtTalk = [null, null];
+    resetRotations();
+  }
+  function resetRotations() {
+    G.defCall = null;
     T.cover = null;
     T.show = null;
     T.screenMarks = new Map();  // 挡拆换防保留到这个球权结束，开球的原始对位仍单独保存
     T.swap = null;
     T.switchAt = G.time;
     restoreMarks();
+  }
+  // 暂停可能只调整进攻或收缩幅度。按值比较，避免每次保存都撤销本回合已完成的换防。
+  function refreshManagerDefense() {
+    if (T.on && G.off===0 && T.defTeam===1 && T.manager?.foe && !G.replay) {
+      const next=switchRule(T.manager.foe.plan.switchRule);
+      if (next===T.switchRule) return false;
+      T.switchRule=next;
+      resetRotations();
+      return true;
+    }
+    const plan = managerPlan();
+    if (!T.on || !plan || T.defTeam !== 0 || G.replay || G.phase !== 'live' && G.phase !== 'check') return false;
+    const order = validOrder(plan.matchups), rule = switchRule(plan.switchRule);
+    const changed = order ? order.some((j, i) => j !== T.managerOrder?.[i]) : !!T.managerOrder;
+    if (!changed && rule === T.switchRule) return false;
+    const def = teams(0), old = def.map(p => p.opp);
+    if (changed) assignMarks(def, teams(1), order, G.phase === 'check');
+    // 掩护还在原地时，可以把短延误升级成换防。已完成的掩护不重复结算。
+    if (!changed && rule === 'switch' && T.show && T.pick?.phase === 'set' && !T.pick.switched) T.pick.showed = false;
+    T.switchRule = rule;
+    resetRotations();
+    if (changed) T.switchAt = G.time + 0.85; // 先跑向新对位，别被原站位立即触发的就近换人抵消。
+    // 只更新追防目标，不挪球员、不打断洗球、出手或已发生的掩护接触。
+    def.forEach((p, i) => {
+      if (old[i] !== p.opp) Object.assign(p.ai, { hx:p.opp.x, hy:p.opp.y, dm:null, rx:null, stealPlan:null, jumpAt:-1 });
+    });
+    if (T.pass) T.pass.closed = true;
+    return true;
   }
   const markOf = d => T.screenMarks?.get(d) || T.marks.get(d);
   function restoreMarks() {
@@ -92,7 +146,12 @@
   function threat(p) {
     return GM.distHoop(p) < 2.7 ? 2 + Math.max(p.r.lay, p.r.dunk) : arc(p.x, p.y) ? p.r.three : p.r.mid * 0.7;
   }
-  // 挡拆后的外线出手也要接手。原防守人能追上则短延误；被实挡、两边换完都能接上时才真的交换对位。
+  function switchScreen(P, d, big) {
+    T.screenMarks.set(d, P.s); T.screenMarks.set(big, P.h); T.switchAt = G.time + 0.85;
+    P.switched = true; restoreMarks();
+    defCall(big, d);
+  }
+  // 自动模式要挡实且接手更近，积极换防在持球人借挡转向时就接手。两者都要能跟上顺下。
   function screenDefense(h, d) {
     const P = T.pick, S = T.show, K = GM.K;
     if (S && (S.h !== h || G.time >= S.until || S.d.off || S.d.stun > 0 || !S.swap && d !== S.original)) T.show = null;
@@ -117,13 +176,10 @@
         if (reach < take) {
           const oldGap = Math.max(dist(d, h), dist(d, ahead));
           const longRoll = !P.pop && GM.distHoop(P.s) < 2.7 && dist(d, P.s) > 2.4;
-          const swap = beaten && !longRoll && G.time >= T.switchAt &&
-            reach < oldGap + 0.6 + 0.4 * big.tendency.help && dist(d, P.s) < Math.max(3, dist(big, P.s) + 1.2);
-          if (swap) {
-            T.screenMarks.set(d, P.s); T.screenMarks.set(big, h); T.switchAt = G.time + 0.85;
-            P.switched = true; restoreMarks();
-            defCall(big, d);
-          }
+          const auto = beaten && reach < oldGap + 0.6 + 0.4 * big.tendency.help;
+          const swap = T.switchRule !== 'stay' && (T.switchRule === 'switch' || auto) && !longRoll &&
+            G.time >= T.switchAt && dist(d, P.s) < Math.max(3, dist(big, P.s) + 1.2);
+          if (swap) switchScreen(P, d, big);
           P.showed = true;
           T.show = { h, d: big, original: d, swap, until: G.time + 0.3 + 0.4 * big.tendency.help };
         }
@@ -131,7 +187,7 @@
     }
     const cover = T.show;
     if (!cover) return false;
-    if (!cover.swap) cover.d.opp = h;
+    if (!cover.swap && !managerPlan()) cover.d.opp = h;
     return true;  // 这一拍先执行挡拆轮转，别同时触发通用护筐补防而把两个人叫走
   }
   function defense(h) {
@@ -139,11 +195,11 @@
     if (T.swap && (h !== T.swap.h || G.needClear || G.time >= T.switchAt)) T.swap = null;
     // 分球后扑防：球传出去那一下，离接球人明显更近的防守人去扑他，原来盯他的人换去盯那个人放掉的对手
     const P = T.pass;
-    if (!h && P && !P.closed && P.t > 0 && GM.K.t3dClose > 0 && P.to.tm === G.off) {
+    if (T.switchRule !== 'stay' && !h && P && !P.closed && P.t > 0 && GM.K.t3dClose > 0 && P.to.tm === G.off) {
       P.closed = true;
       const def = [...T.marks.keys()], d0 = def.find(q => markOf(q) === P.to), n = nearest(def.filter(available), P.to);
       if (d0 && n && n !== d0 && d0.ctrl === 'cpu' && dist(n, P.to) < 4 && dist(d0, P.to) - dist(n, P.to) > 1.2 / GM.K.t3dClose) {
-        const marks = T.screenMarks.size ? T.screenMarks : T.marks;
+        const marks = T.screenMarks.size || managerPlan() ? T.screenMarks : T.marks;
         marks.set(d0, markOf(n)); marks.set(n, P.to); T.swap = null;
       }
     }
@@ -168,7 +224,7 @@
     // 按持球人自己的起跳距离（扣篮 / 上篮够得着的地方 + 两步）和冲框速度算还剩多久，补防人要在他收球前到位；
     // 只有全力冲框才提前轮转（慢跑位被晃也轮转等于送出一条跑道），慢的就近再补（跟原来一样）
     const fin = A.finPlan(h), gather = Math.max(fin.reach, K.layMax * K.layK) + K.stepN * fin.L;
-    const policy = h.tm === 1 && T.manager?.plan.defense;
+    const policy = benchFor(1-h.tm)?.plan.defense;
     const reach = policy === 'arc' ? -0.85 : policy === 'rim' ? 0.9 : 0;
     const soon = attack > K.t3hAtk && lane < K.t3hMax && lane < gather + attack * K.t3hLead + reach;
     if (soon || attack > 0.45 && lane < 4.7 + reach || lane < 3.25 + reach || lane < K.t3hMax && shooting(h)) {
@@ -185,29 +241,36 @@
       helper.opp = h;
       return;
     }
+    if (T.switchRule === 'stay') return; // 仍允许上面的护筐补防，危险解除后 restoreMarks 自动回位。
     const closer = nearest(help, h);
     if (G.time >= T.switchAt && dist(closer, h) + 1.1 - closer.tendency.help * 0.55 < dist(d, h) &&
       dist(closer, h) < 3 && (!T.pick || T.pick.phase === 'roll')) swapMarks(d, closer);
   }
   function check(team, message, opening = false) {
+    if (T.manager && !opening) {
+      const sub = T.manager.rotation?.check();
+      const change = T.manager.coach?.counter();
+      if (sub || change) T.manager.onAdjustment?.(sub,change);
+    }
+    const coach = benchFor(team);
     const off = teams(team), def = teams(1 - team);
     let h = off[T.checkNext[team]];
     if (opening) h = T.control?.tm === team ?
       off.reduce((a, b) => handle(b) > handle(a) ? b : a) : off.find((p) => p.ctrl !== 'cpu') || off[0];
-    if (T.manager && team === 0) h = off[T.manager.inbound(off.indexOf(h))];
+    if (coach) h = off[coach.inbound(off.indexOf(h))];
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
-    const spots = [[0, 4.65], [-6.8, 9.0], [6.8, 9.0]];
+    const spots = checkSpots;
     for (let i = 0; i < 3; i++) for (const p of [off[i], def[i]]) {
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
-        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
+        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, comboAt: -1, pickEdge: null });
     }
-    T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (team === 0 && T.manager?.plan.attack === 'pick' ? 1.25 : 2.5);
+    T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (coach?.plan.attack === 'pick' ? 1.25 : 2.5);
     // 先按阵容做对位，再把轮到的两人一起移到弧顶；同位置时也不会总让同一个防守人洗球。
     matchups();
     [h, ...off.filter((p) => p !== h)].forEach((p, i) => { [p.x, p.y] = spots[i]; });
@@ -338,6 +401,8 @@
     // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
     if (Array.isArray(o.opening) && o.opening.length === 2 && o.opening.every(n => Number.isInteger(n) && n >= 0 && n < G.target)) G.score = o.opening.slice();
     for (const st of G.stats) st.ast = 0;
+    T.manager?.rotation?.start();
+    T.manager?.coach?.reset();
     G.fb = o.fb || 'simple'; G.travel = o.travel !== false; G.fouls = o.fouls !== false;
     G.focus = { cx: 0, cy: -10.5 };
     check(0, '开球', true);
@@ -471,7 +536,7 @@
   function setMode(p, on, team) {
     const K = GM.K, L = p.m3L || (p.m3L = {}), W = modeBase(p, on);
     modeCtx(p, W);
-    if (T.manager && p.tm === 0) T.manager.modes(p, on, W);
+    benchFor(p.tm)?.modes(p, on, W);
     for (const k in W) {
       L[k] = (L[k] || 0) * K.aiPlDecay;
       W[k] *= clamp(Math.exp(K.t3mLearn * L[k]), 0.4, 2.5) * Math.pow(team && team[k] || 1, K.t3mTeam);
@@ -1231,6 +1296,12 @@
         A.legendScreen(s, d, target);
         A.float(tier === 4 ? '挡倒' : '掩护', s, tier === 4 ? '#ffd24a' : '#9ef0ff', s.ctrl !== 'cpu' ? 2 : 0);
         if (h && !offball && P.hit && screenDefense(h, d)) T.cover = null;
+        // 无球掩护只在实际接触、两人都在附近且没有参与持球补防时交换。
+        if (offball && T.switchRule === 'switch' && !G.needClear && !T.cover && !T.swap && !T.show &&
+            G.time >= T.switchAt && markOf(d) === P.h && dist(P.h, s) < 3.1) {
+          const big = [...T.marks.keys()].find(q => markOf(q) === s);
+          if (big && available(big) && dist(big, P.h) < GM.K.t3hTake + 1) switchScreen(P, d, big);
+        }
       }
     }
   }
@@ -3104,8 +3175,9 @@
     const rollLook = edge && choices.some(c => c.kind === 'pass' && c.to === edge.s && (c.planned || c.pass === 'alley'));
     const reads = ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||
       doubled(p) && scoringOutlet(c.to)) : choices;
-    if (T.manager && p.tm === 0 && !urgent && !G.needClear && !stopped) {
-      for (const c of reads) T.manager.weigh(p, c);
+    const coach = benchFor(p.tm);
+    if (coach && !urgent && !G.needClear && !stopped) {
+      for (const c of reads) coach.weigh(p, c);
     }
     const win = reads.reduce((best, c) => !best || c.value > best.value ? c : best, null) || {kind:'wait', reason:'等待下一次合法动作'};
     if (L && e >= 0 && !G.needClear) S.catchChecked = true;
@@ -3216,7 +3288,15 @@
       const l = GM.distHoop(h) || 1, lead = GM.K.t3oDriveLead * 0.55;
       const x = h.x + (hoop.x - h.x) / l * 0.6 + h.vx * lead;
       const y = h.y + (hoop.y - h.y) / l * 0.6 + h.vy * lead;
-      if (dist(p, h) <= GM.K.t3hTake || shooting(h)) return A.aiInput(p, dt, {track:guardRead(p,h)});
+      if (dist(p, h) <= GM.K.t3hTake || shooting(h)) {
+        const track = guardRead(p,h);
+        if (p.opp === h || !managerPlan()) return A.aiInput(p, dt, {track});
+        // 延误时只在计算这一次封盖/跟防输入时读持球人，场上对位仍一人一个。
+        const mark = p.opp;
+        p.opp = h;
+        try { return A.aiInput(p, dt, {track}); }
+        finally { p.opp = mark; }
+      }
       return go(p, x, y, true);
     }
     const C = T.cover;
@@ -3251,9 +3331,10 @@
     // 弱侧收缩：离球越远、协防意识越高，越往篮下靠；盯的是外线射手就少缩，保证能扑出去
     const keep = arc(m.x, m.y) ? clamp((threat(m) - 0.6) / 0.3, 0, 1) : 0;
     let sag = 0.12 + GM.K.t3hSag * (0.4 + 0.6 * t.help) * clamp(dist(m, h) / 8, 0, 1) * (1 - keep * (1 - GM.K.t3hShK));
-    if (p.tm === 0 && T.manager) {
-      if (T.manager.plan.defense === 'arc' && arc(m.x,m.y)) sag *= .28;
-      if (T.manager.plan.defense === 'rim') sag = Math.min(.63, sag + .17);
+    const coach = benchFor(p.tm);
+    if (coach) {
+      if (coach.plan.defense === 'arc' && arc(m.x,m.y)) sag *= .28;
+      if (coach.plan.defense === 'rim') sag = Math.min(.63, sag + .17);
     }
     const track = T.pass?.to === m ? m : guardRead(p,m);
     return go(p, track.x + (hoop.x - track.x) * sag, track.y + (hoop.y - track.y) * sag + 0.5, C?.next === p && t.help > 0.66);
@@ -3433,6 +3514,7 @@
   function tick(dt, inputs) {
     if (!T.on) return;
     if (G.replay) { A.replayTick(dt); return; }
+    if (T.manager && G.off === 1) refreshManagerDefense();
     T.inputs = { ...(inputs || {}) };
     T.k3 = T.k3 || {};
     {
@@ -3454,7 +3536,9 @@
     if (G.phase === 'foul' || G.phase === 'ft') {
       T.board = reboundPlan();
       const o = G.players.map(p => p.ctrl === 'cpu' ? T.board && A.ftLane(p) ? reboundInput(p, dt) : A.zeroInp() : T.inputs[p.id] || A.zeroInp());
-      if (A.step(o, dt) && !G.replay) A.trackReplay();
+      const stepped=A.step(o, dt);
+      T.manager?.rotation?.tick(dt);
+      if (stepped && !G.replay) A.trackReplay();
       return;
     }
     const h = holder(), owner = h || (G.phase === 'check' && G.chk ? G.players[G.chk.o] : null);
@@ -3542,6 +3626,7 @@
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     }), dt, T.pass?.to)) return;
+    T.manager?.rotation?.tick(dt);
     let airReleased = false;
     if (G.phase === 'live') {
       if (T.dish && (T.dish.action !== T.dish.from.action || holder() !== T.dish.from)) {
@@ -3601,5 +3686,5 @@
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
-  PH.T3 = { T, badges, start, stop, tick, holder, passMates, switchDefense, matchup, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
+  PH.T3 = { T, badges, start, stop, tick, holder, passMates, switchDefense, matchup, autoMatchups, refreshManagerDefense, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
 })();

@@ -1532,7 +1532,16 @@
   let DIFF_SYNC = null, TIER_SYNC = null;
   // 3V3 精彩回放读自己的一套（t3_ 键，调参台「3V3 回放」），1V1 读 l1_ 键；没拆的项落回 K
   const RP3 = (TU && TU.SPLIT || []).map(([a]) => a.slice(3)), K3 = Object.create(K);
-  const rpK = (mode) => (mode === 't3' ? K3 : K);
+  // 录像只恢复机位，不创建指挥席。没有机位标记的旧录像沿用普通 3V3。
+  function cameraMode(mode) {
+    if (mode !== 't3') return mode === 't5' ? 't5' : '1v1';
+    const view = PH.tapeView;
+    const manager = view?.open ? view.row?.tape?.meta?.camera === 'manager' : PH.T3?.T?.manager;
+    return manager ? 'manager' : 't3';
+  }
+  const cameraPrefix = mode => mode === '1v1' ? 'l1_' : mode + '_';
+  const managerK = Object.create(K);
+  const rpK = mode => cameraMode(mode) === 'manager' ? managerK : mode === 't3' ? K3 : K;
   // 各自的机位不参加 SPLIT。先按旧规则还原各赛制当时启用的机位，再按新键逐项覆盖。
   // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
   const orbitRows = [
@@ -1546,7 +1555,7 @@
     K[key] = read(k => K[k], false, false);
     K3[key] = read(k => K[k], false, true);
   }
-  const replayEnabled = () => G.vopt.replay !== false && TU?.get((G.mode === 't5' ? 't5_' : G.mode === 't3' ? 't3_' : 'l1_') + 'camReplayOn') !== 0;
+  const replayEnabled = () => G.vopt.replay !== false && TU?.get(cameraPrefix(cameraMode(G.mode)) + 'camReplayOn') !== 0;
   const closeEnabled = () => G.vopt.close && (G.mode === 't3' || G.mode === 't5' || TU?.get('l1_camCloseOn') !== 0);
   function syncK() {
     for (const d of TDEF) K[d[0]] = TU.get('l1_' + d[0]);
@@ -2360,6 +2369,7 @@
     kessler: { style: 'crop', hair: '#30251f', build: 0.15, shoulder: 1.08, muscle: 0.14 },
   };
   Object.assign(SIGNATURE_LOOK, { tmac: { style: 'buzz', face: 'long', skin: '#a46a45', eyes: 'hooded', beard: 'goatee', beardFit: 'light', shoulder: 1.02, waistScale: 0.96, wristband: '#f4f0e0' }, nash: { style: 'long', face: 'long', shoulder: 0.94 }, rip: { style: 'buzz', face: 'long', shoulder: 0.95, mask: true } });
+  SIGNATURE_LOOK.missi = { frameBuild:0.18, muscle:0.07 };
   const BUILD_RANGES = { lean: [-0.42, -0.12], balanced: [-0.1, 0.325], muscular: [0.335, 1.075], heavy: [0.9, 2.05] };
   function lookOf(a) {
     const sig = { ...SIGNATURE_LOOK[a.key], ...PH.rosterLooks?.[a.key] };
@@ -5083,7 +5093,8 @@
     const E = I.entry, lead = E.leads[i];
     E.i = i; E.at = at;
     // 先留半拍让镜头从远景推近，或摇到另一侧，再请这一侧的球星开口。
-    const cue = at + (i === 0 ? K.camIn3Far : 0) + clamp(1.15 / K.camIn3Pull, 0.24, 0.95);
+    const lens = rpK(G.mode);
+    const cue = at + (i === 0 ? lens.camIn3Far : 0) + clamp(1.15 / lens.camIn3Pull, 0.24, 0.95);
     for (const s of I.spots) if (TM(s.p) === TM(lead)) { s.w0 = at; s.w1 = at + IWA; }
     for (const S of I.walk) if (S.tm === TM(lead)) {
       if (S.vo) { E.motion = S; S.voAt = cue; }
@@ -5260,7 +5271,7 @@
     else if (I.li >= 0) I.cam = { x: (A.x + B2.x) / 2, y: (A.y + B2.y) / 2, minY: Math.min(A.y, B2.y), maxY: Math.max(A.y, B2.y), maxH: Math.max(A.h || 2, B2.h || 2), u: 0.1, mode: 'talk' };
     const cut = I.snap; I.snap = false;
     const C = I.cam;
-    if (G.mode === 't3') I.foc = { ...C, far: now < I.t0 + K.camIn3Far };
+    if (G.mode === 't3') I.foc = { ...C, far: now < I.t0 + rpK(G.mode).camIn3Far };
     else I.foc = C ? Object.assign({}, C, { snap: cut }) : null;
   }
   function introNext() {
@@ -10837,9 +10848,16 @@
   function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: Object.assign({}, p.pose), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
     sq: p.sq, armS: p.armS && p.armS.slice(), brPh: p.brPh, stam: p.stam, exr: p.exr, grip: p.grip, hasBall: p.hasBall, anim: p.anim,
     ghosts: p.ghosts && p.ghosts.length ? p.ghosts.map((g) => ({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, t: g.t })) : null }; }
+  function snapManagerP(p) {
+    // 轮换会复用槽位。记录当时的身份，球衣由轮换模块在重新配色前隔离。
+    const frame = snapP(p);
+    frame.key = p.arch.key; frame.name = p.arch.name;
+    return frame;
+  }
   function recFrame() {
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
-    R.push({ t: G.time, p: G.players.map(snapP), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
+    const snapshot = G.mode === 't3' && PH.T3?.T?.manager ? snapManagerP : snapP;
+    R.push({ t: G.time, p: G.players.map(snapshot), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
       parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [], led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
       rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
       contactKick: F.contactKick ? { ...F.contactKick } : undefined });
@@ -10857,7 +10875,7 @@
     const kp = fr[0].p[q.pid];
     G.replay = { fr: fr, i: 0, rt: fr[0].t, t1: fr[fr.length - 1].t, q: q, fc: { cx: G.focus.cx, cy: G.focus.cy }, skip: false, view: null, age: 0, wipeIn: 0, kx: kp.x, ky: kp.y, kz: kp.z + kp.h * 0.6,
       apex: fr.reduce((m, f) => (f.b.z > m.z ? { x: f.b.x, y: f.b.y, z: f.b.z } : m), { x: kp.x, y: kp.y, z: 0 }) };
-    if (!G.rpPv) G.lastHL = { fr: G.rec.slice(Math.max(0, G.rec.indexOf(fr[0]) - 60), G.rec.indexOf(fr[fr.length - 1]) + 1), q: q, mode: G.mode };
+    if (!G.rpPv) G.lastHL = { fr: G.rec.slice(Math.max(0, G.rec.indexOf(fr[0]) - 60), G.rec.indexOf(fr[fr.length - 1]) + 1), q: q, mode: G.mode, camera: cameraMode(G.mode) };
     sfx('swoosh');
     G.replayLog = (G.replayLog || []).concat([{ t: G.time, s: q.s, ph: G.phase }]);
   }
@@ -10879,7 +10897,8 @@
     R.rt += dt * (nearM ? RK.rpSpM : near ? RK.rpSpH : RK.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
     while (R.i < R.fr.length - 1 && R.fr[R.i + 1].t <= R.rt) R.i++;
     const f = R.fr[R.i], kp = f.p[R.q.pid];
-    const CV = G.mode === 't3' ? { follow: TU?.get('t3_cvSide') ?? 0.6, dist: TU?.get('t3_cvDist') ?? 12 } : PH.render.CAMV;
+    const prefix = cameraPrefix(cameraMode(G.mode));
+    const CV = G.mode === 't3' ? { follow: TU?.get(prefix + 'cvSide') ?? 0.6, dist: TU?.get(prefix + 'cvDist') ?? 12 } : PH.render.CAMV;
     // 镜头：跟着主角走，越接近高光那一刻越近；最后落到高光发生点
     // 取景同时照顾三样：主角、球、篮筐（球投出去也能看见球进不进）；三者拉得越开，推得越少
     const w = clamp(1 - Math.abs(dq) / 1.4, 0, 1), k = Math.min(1, dt * 4), bb = f.b;
@@ -13180,6 +13199,24 @@
       })));
       TU.bind(target, Object.fromEntries(orbitRows.map(([key]) => [key, prefix + key])));
     }
+    // 复用 3V3 的参数定义和出厂值，不继承其云档覆盖、旧回放别名或「跟随自己」。
+    const managerRows = TU.list().filter(d => d.home === 'cam' &&
+      (/^l1_camIn3/.test(d.k) || /^t3_(cv|cam)/.test(d.k) && d.k !== 't3_cvMe' ||
+        /^t3_rp(Pre|Post|SpN|SpH|SpM|CamMid|CamFollow|Angle|Anchor|Distance|Height|Lens)$/.test(d.k)));
+    // 调参台放宽过速度的下限。零倍速会卡住回放，零焦距会让所有投影重合。
+    const managerDefs = managerRows.map(({fromLegacy, ...d}) => ({
+      ...d, k:'manager_' + d.k.slice(3), gm:'manager', wide:false, label:d.label.replace('3V3','经理人'),
+      min: d.k === 't3_rpLens' ? 0.5 : d.min === 0 && d.min0 > 0 ? d.min0 : d.min
+    }));
+    TU.reg(managerDefs);
+    // load/import 不走滑条限幅。仅修复必须为正的无效值，保留旧档中有效的自定义范围。
+    function repairManagerCamera(keys) {
+      if (keys) return;
+      for (const d of managerDefs) if (d.min > 0 && TU.get(d.k) <= 0) TU.reset(d.k);
+    }
+    repairManagerCamera();
+    TU.on(repairManagerCamera);
+    TU.bind(managerK, Object.fromEntries(managerRows.map(d=>[d.k.slice(3),'manager_'+d.k.slice(3)])));
     TU.reg(RDEF.map((d) => ({ k: 'l1_' + d[0], g: 'rules', label: d[1], v: CFG_DEF[d[0]], min: d[2], max: d[3], step: d[4], note: d[5], display: RULE_DISPLAY[d[0]], mode: d[6] || 'num' })));
     for (const d of RDEF) if (d[0] !== 'shotClock') Object.defineProperty(CFG, d[0], { enumerable: true, configurable: true, get: () => TU.get('l1_' + d[0]), set: (v) => { TU.set('l1_' + d[0], v); } });
     // 进攻时间是“本场”设置（比赛开始界面 / 5V5 会临时改），所以 CFG.shotClock 仍是普通字段，调参改动时同步过去
@@ -13193,6 +13230,8 @@
   PH.game.hzCells = hzCells;
   PH.game.replayFlow = replayFlow;
   PH.game.rpK = rpK;
+  PH.game.cameraMode = cameraMode;
+  PH.game.cameraPrefix = cameraPrefix;
   // 调参预览：用给定的画面帧（录像 / 最近一次回放）立刻播一段精彩回放，跳过转场；tick 推进一帧，结束返回 false
   PH.game.rpPreview = {
     start(fr, q) { const rec = G.rec, hq = G.hlQ, log = G.replayLog; G.rec = fr; G.hlQ = q; G.replay = null; G.rpPv = true; try { startReplay(); } finally { G.rpPv = false; G.rec = rec; G.hlQ = hq; G.replayLog = log; } if (G.replay) { G.replay.wipeIn = 1; G.replay.preview = true; } return !!G.replay; },

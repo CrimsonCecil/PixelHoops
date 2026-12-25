@@ -94,11 +94,23 @@ export default {
       let data = b.data || {};
       if (typeof data !== 'object' || Array.isArray(data)) return send(400, { error: 'bad data' });
       data = Object.fromEntries(Object.entries(data).filter(([, v]) => ['number', 'boolean', 'string'].includes(typeof v)).map(([k, v]) => [k.slice(0, 60), v]));
-      const js = JSON.stringify(data), t = now();
-      await db.batch([
-        db.prepare('INSERT OR REPLACE INTO profiles VALUES (?,?,?,?)').bind(id, name, js, t),
-        db.prepare('INSERT INTO history VALUES (?,?,?,?,?)').bind(id, name, js, t, 'put'),
+      const js = JSON.stringify(data), t = now(), expected = b.ifUpdated;
+      if (expected !== undefined && expected !== null && !Number.isFinite(expected)) return send(400, { error: 'bad version' });
+      // 旧客户端省略版本，另存为传 null，已有档案按读取时的版本更新。即使同毫秒也要递增。
+      let write;
+      if (expected === undefined) {
+        write = db.prepare('INSERT INTO profiles VALUES (?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name, data=excluded.data, updated=max(excluded.updated,profiles.updated+0.001)').bind(id, name, js, t);
+      } else if (expected === null) {
+        write = db.prepare('INSERT INTO profiles VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING').bind(id, name, js, t);
+      } else {
+        write = db.prepare('UPDATE profiles SET name=?, data=?, updated=max(?,updated+0.001) WHERE id=? AND updated=?').bind(name, js, t, id, expected);
+      }
+      // 同一事务中只为成功的写入记历史，直接取实际落库的版本。
+      const [result] = await db.batch([
+        write,
+        db.prepare("INSERT INTO history SELECT id,name,data,updated,'put' FROM profiles WHERE id=? AND changes()=1").bind(id),
       ]);
+      if (!result.meta.changes) return send(409, { error: 'profile conflict', msg: '云端配置已更新或删除，请另存草稿或重新载入' });
       return send(200, await exportAll(db));
     }
     if (req.method === 'DELETE' && m) {

@@ -48,6 +48,8 @@
     G.tapeLastInput = [];
     G.tape = G.mode === 'demo' ? null : { v: 2, meta: { mode: G.mode, title: '', players: G.players.map(p => (p.arch || p.a || {}).name || p.key || String(p.id)), date: new Date().toISOString(), dur: 0, dt: G.mode === 't5' ? 1 / 15 : 1 / 30 }, frames: [], inputs: [], passes: [] };
     if (G.tape && local != null && local >= 0) G.tape.meta.localSeat = local;
+    // 仍是 3V3 录像，仅标记回看时用哪套机位，不写入战术或个人调参。
+    if (G.mode === 't3' && PH.T3?.T?.manager) G.tape.meta.camera = 'manager';
     if (G.tape && G.mode === 't5') G.tape.meta.teams = PH.T5.T.tm.map(t => t.ab || t.key);
   }
   const padKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'];
@@ -90,8 +92,12 @@
     const f = quantize({ ...frame, s: state });
     f.b.vx = Math.round((G.ball.vx || 0) * 1000) / 1000;
     f.b.vy = Math.round((G.ball.vy || 0) * 1000) / 1000;
-    f.p.forEach((p, i) => { p.vx = Math.round((G.players[i].vx || 0) * 1000) / 1000; p.vy = Math.round((G.players[i].vy || 0) * 1000) / 1000; });
-    f.p.forEach((p, i) => { p.name = (G.players[i].arch || G.players[i].a || {}).name || G.players[i].key || String(G.players[i].id); p.key = G.players[i].key || (G.players[i].arch || {}).key; });
+    f.p.forEach((p, i) => {
+      const live = G.players[i];
+      p.vx = r3(live.vx); p.vy = r3(live.vy);
+      p.name ||= (live.arch || live.a || {}).name || live.key || String(live.id);
+      p.key ||= live.key || live.arch?.key;
+    });
     tape.frames.push(f);
   }
   function current() { return PH.game && PH.game.G.tape || null; }

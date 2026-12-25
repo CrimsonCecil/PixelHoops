@@ -20,12 +20,12 @@
     linear-gradient(136deg,#191832,#0b1222 75%); color:#f6f3ff;
   scrollbar-color:#715994 #131529; overscroll-behavior:contain;
   --mg-lilac:#ddb0ff; --mg-mint:#78f2cf; --mg-rule:#454267; --mg-sub:#bfc1db;
-  --mg-gap:clamp(12px,1.35vw,24px); --mg-small:clamp(14px,1.1vw,19px);
+  --mg-gap:clamp(8px,1.4vh,16px); --mg-small:clamp(14px,1.1vw,19px);
   --mg-title:clamp(22px,1.9vw,35px); --mg-type:clamp(16px,1.27vw,22px);
 }
 #menu[data-view=manager] > .front-top { display:none }
 #stage #menu[data-view=manager] #manager-board {
-  width:min(92%,1320px); display:grid; margin:0 auto; padding:2vh 0 max(25px,4vh);
+  width:min(95%,1560px); display:grid; margin:0 auto; padding:clamp(9px,1.45vh,20px) 0 12px;
   gap:var(--mg-gap); flex:none; text-align:left; align-content:start; min-width:0;
 }
 :is(#manager-board,#gm-break) :is(h1,h2,h3,p,small,span,div,em,button) {
@@ -51,53 +51,30 @@
   background:#aeffec; border-color:#fff; outline:1px solid #fff;
 }
 #stage #manager-board button:disabled { opacity:.4; cursor:default }
-#manager-board .mg-head,#manager-board footer,.mg-title,.mg-intro,.mg-go,.mg-bench,.mg-acts { display:flex; align-items:center; gap:var(--mg-gap); justify-content:space-between }
-#manager-board .mg-head { justify-content:flex-start; padding-right:160px }
+#stage #menu[data-view=manager] #manager-board.mg-packing { width:min(96%,1800px) }
+#stage #menu[data-view=manager] #manager-board.mg-planning { width:min(96%,1650px) }
+#manager-board .mg-head,#manager-board footer,.mg-go,.mg-bench,.mg-acts { display:flex; align-items:center; gap:var(--mg-gap); justify-content:space-between }
+#manager-board .mg-head { justify-content:flex-start; padding-right:102px }
 .mg-head::after { content:''; height:1px; background:#74659971; flex:1 }
-.mg-brand,.mg-title small,.mg-squad>small,.mg-opponent>small,.mg-desk>small { color:var(--mg-lilac)!important; font-size:var(--mg-small); letter-spacing:.08em }
-#manager-board .mg-title h1 { font-size:clamp(32px,3.4vw,58px); line-height:1.15; text-shadow:3px 3px #694685; color:#fff6e8; white-space:nowrap }
-#manager-board .mg-route { display:grid; grid-template-columns:repeat(5,1fr); width:73%; gap:5px }
-.mg-route div { display:grid; border-top:3px solid #645e84; padding:8px 9px; background:#201f38a8; color:#c5bed9; font-size:var(--mg-small) }
-.mg-route div.next { color:var(--mg-lilac); background:#623f8059; border-color:currentColor }
-.mg-route div.won { color:var(--mg-mint); border-color:currentColor }
-#manager-board .mg-deal,.mg-office,.mg-desk { display:grid; gap:var(--mg-gap) }
-#manager-board .mg-intro { border-top:1px solid var(--mg-rule); padding-top:var(--mg-gap); flex-wrap:wrap; row-gap:4px }
-.mg-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--mg-gap) }
-.mg-card { min-width:0; display:flex; flex-direction:column; position:relative; background:linear-gradient(135deg,#272644,#171b30); border:1px solid #59567c; box-shadow:0 4px #070c17 }
-.mg-card:is(.chosen,:focus-within) { border-color:var(--mg-mint); box-shadow:0 0 0 2px var(--mg-mint) }
-.mg-art { position:relative; isolation:isolate; height:clamp(132px,23vh,260px); overflow:hidden;
-  background:linear-gradient(90deg,transparent 49%,#efe1ff0d 50%,transparent 51%) 0 0/32px 100%,
-    linear-gradient(180deg,#272148,#714778 74%,#e9988a 97%,#f7c595 97%); }
-.mg-art::before { content:''; position:absolute; inset:14% 0 0; z-index:-1; background:linear-gradient(0deg,#1b1a37 3%,#282145c2);
-  clip-path:polygon(0 36%,7% 36%,7% 50%,13% 50%,13% 24%,16% 24%,16% 19%,17% 19%,17% 24%,21% 24%,21% 67%,31% 67%,31% 55%,35% 55%,35% 79%,60% 79%,60% 57%,65% 57%,65% 43%,73% 43%,73% 62%,78% 62%,78% 23%,86% 23%,86% 66%,92% 66%,92% 54%,100% 54%,100% 100%,0 100%) }
-.mg-art::after { content:''; position:absolute; inset:auto 0 0; height:10%; background:#191a33; border-top:2px solid #cc89cf; z-index:-1 }
-.mg-art>div { position:absolute; top:9%; left:5%; display:grid; text-shadow:2px 2px #15152b; z-index:1 }
+#manager-board .mg-head button { flex-shrink:0 }
+@media(max-width:360px) { #manager-board .mg-brand { display:none } }
+.mg-season { order:1; color:var(--mg-mint); font-size:var(--mg-small) }
+.mg-brand { color:var(--mg-lilac); font-size:var(--mg-type); letter-spacing:.08em }
+#manager-board .mg-head h1 { font-size:clamp(22px,3.6vh,40px); color:#fff1ca; text-shadow:2px 2px #71447b }
 #manager-board b[class^=rating-] { color:var(--rating); text-shadow:var(--rating-glow) }
 #manager-board [aria-pressed=true] b[class^=rating-] { color:inherit; text-shadow:none }
 .mg-route i { font-style:normal }
-.mg-art b { font-size:clamp(32px,3.25vw,62px); line-height:1 }
-#manager-board .mg-art small { color:#fff }
-.mg-art i { position:absolute; top:8%; right:4%; color:#ffeafa29; font:normal clamp(56px,6vw,112px)/1 var(--font) }
-.mg-art canvas { position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:98%; width:auto; image-rendering:pixelated }
-#manager-board .mg-info { padding:12px 5% 0; flex:1 }
-#manager-board .mg-info h3 { font-size:clamp(19px,1.68vw,32px); margin-bottom:.25em; overflow-wrap:anywhere }
-.mg-info strong { font-size:var(--mg-type); color:var(--mg-lilac) }
-#manager-board .mg-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:4px 10%; margin-top:10px; border-top:1px solid #42405e; padding-top:9px }
-.mg-stats span { display:flex; justify-content:space-between; color:var(--mg-sub); font-size:var(--mg-small) }
-.mg-stats b { color:#f6f3ff }
 #manager-board .mg-acts { gap:7px; flex-wrap:wrap }
-#manager-board .mg-card .mg-acts { padding:12px 5% }
-.mg-acts .mg-sign { flex:1 }
-#manager-board .mg-bench,.mg-squad,.mg-opponent,.mg-plans,.mg-go,.mg-desk { border:1px solid var(--mg-rule); background:#171c31; padding:var(--mg-gap) }
+#manager-board .mg-bench,.mg-go,.mg-desk { border:1px solid var(--mg-rule); background:#171c31; padding:var(--mg-gap) }
 #manager-board .mg-bench { flex-wrap:wrap }
 .mg-roster,.mg-box { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; flex:1; font-size:var(--mg-type) }
-#stage #manager-board .mg-roster button,.mg-empty,#stage #manager-board .mg-squad button,.mg-box>div {
+#stage #manager-board .mg-roster button,.mg-empty,.mg-box>div {
   display:flex; text-align:left; align-items:center; gap:9px; padding:7px; font-size:var(--mg-type);
 }
 .mg-empty { justify-content:center; border:1px dashed var(--mg-rule); min-height:56px; color:#a4a6c7 }
 #manager-board .mg-roster small,.mg-box small { display:block }
 #manager-board [aria-pressed=true] small { color:#25253d }
-:is(.mg-roster,.mg-box,.mg-squad) canvas { width:clamp(32px,3.2vw,58px); height:auto; image-rendering:pixelated }
+:is(.mg-roster,.mg-box) canvas { width:clamp(32px,3.2vw,58px); height:auto; image-rendering:pixelated }
 .mg-roster em { margin-left:auto!important; font-size:var(--mg-small) }
 .mg-history { padding:12px var(--mg-gap); background:#171b32; border:1px solid var(--mg-rule) }
 .mg-history summary { cursor:pointer; font-size:var(--mg-type); color:var(--mg-mint) }
@@ -107,81 +84,124 @@
 #manager-board footer i { font-style:normal }
 #manager-board footer button { flex:none; white-space:nowrap }
 .mg-box>div span { text-wrap:balance }
-#manager-board .mg-office { grid-template-columns:minmax(245px,1fr) minmax(0,2fr) }
-.mg-squad { grid-row:span 2; display:flex; flex-direction:column; gap:12px }
-#stage #manager-board .mg-squad button { flex:1; gap:1em; padding:10px }
-.mg-squad canvas { width:clamp(46px,4.8vw,85px) }
-.mg-squad button small { color:var(--mg-lilac)!important }
-.mg-opponent { display:grid; gap:9px }
-:is(#manager-board,#gm-break) h2 em { float:right; color:var(--mg-mint); font-size:var(--mg-type) }
-.mg-plans { display:grid; gap:14px }
-.mg-group { display:grid; grid-template-columns:5em 1fr; font-size:var(--mg-type); gap:6px 12px; align-items:center }
-.mg-group>div { display:flex; gap:5px; flex-wrap:wrap }
-.mg-group button { flex:1 1 auto }
-.mg-group p { grid-column:2 }
-.mg-go { grid-column:1/-1; background:#252640 }
+
+/* 赛前对阵。两队的三张名单采用相同槽位顺序，中央球场随关卡变换。 */
+.mg-route { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:6px }
+#manager-board .mg-route div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:9px 12px; border-top:3px solid #555775; background:#1d2039; color:#b4b3c9; font-size:var(--mg-type) }
+#manager-board .mg-route div.next { color:#ffe083; background:#4f3948; border-color:currentColor }
+#manager-board .mg-route div.won { color:var(--mg-mint); background:#1c3340; border-color:currentColor }
+#manager-board .mg-route small { font-size:var(--mg-small); color:inherit }
+.mg-office { display:grid; gap:var(--mg-gap); grid-template-columns:1fr .94fr 1fr; min-height:clamp(314px,48vh,570px) }
+.mg-squad,.mg-scout { --club:#7fe6ff; border:1px solid var(--mg-rule); background:#161b32; padding:var(--mg-gap); box-shadow:0 4px #0a0d1d }
+.mg-squad { display:grid; gap:7px; grid-template-rows:auto repeat(3,1fr); border-top:4px solid var(--club) }
+.mg-squad.mg-opponent { --club:#ff988d }
+#manager-board .mg-squad h2 { display:flex; align-items:center; justify-content:space-between; color:var(--club); padding:0 .25em .2em }
+#manager-board .mg-squad h2 em,#gm-break h2 em { float:right; color:#fff2cc; font-size:var(--mg-type) }
+#stage #manager-board .mg-squad button { display:grid; grid-template-columns:auto 1fr auto; text-align:left; align-items:center; gap:1em; padding:0 1em 0 0; background:linear-gradient(110deg,#273c5b,#20223e 73%); border-color:#324667; overflow:hidden }
+#stage #manager-board .mg-opponent button { background:linear-gradient(110deg,#493042,#26233e 73%); border-color:#573b50 }
+#stage #manager-board .mg-squad button:is(:hover,:focus-visible,.pf) { outline:2px solid var(--club); border-color:var(--club); filter:brightness(1.12) }
+.mg-photo { align-self:stretch; display:grid; place-items:center; width:clamp(56px,6.5vw,112px); background:linear-gradient(125deg,#ffffff03 42%,#ffffff12 42% 66%,transparent 66%),#10182d77; border-right:1px solid #ffffff15 }
+.mg-photo canvas { width:92%; height:auto; image-rendering:pixelated }
+#manager-board .mg-player small { display:block; font-size:var(--mg-small); color:var(--mg-sub) }
+.mg-player strong { font:normal clamp(18px,1.7vw,30px)/1.4 var(--font); color:#fff7e5 }
+#manager-board .mg-player em { display:inline-block; background:#ffdc75; color:#251d32; padding:.04em .35em; margin-left:.6em; font-size:var(--mg-small) }
+.mg-squad button b { font:normal clamp(24px,2.5vw,46px)/1 var(--font) }
+.mg-scout { display:flex; flex-direction:column; padding:0; position:relative }
+.mg-venue { flex:1; position:relative; min-height:124px; overflow:hidden; border-bottom:3px solid #8068af; isolation:isolate }
+.mg-venue canvas { width:100%; height:100%; position:absolute; inset:0; object-fit:cover; object-position:77% center; image-rendering:pixelated }
+.mg-venue b { position:absolute; left:7%; bottom:5%; font:italic clamp(48px,6vw,112px)/1 var(--font); color:#ffda6b; text-shadow:3px 3px #aa4e51,6px 6px #211633 }
+.mg-scout>div:last-child { padding:clamp(12px,1.25vw,24px) }
+#manager-board .mg-scout small { color:var(--mg-lilac); display:block; margin-bottom:.38em }
+#manager-board .mg-scout p { text-wrap:pretty; font-size:var(--mg-type); color:#fff2ed }
+.mg-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)) auto; gap:var(--mg-gap); padding:var(--mg-gap); background:linear-gradient(110deg,#292443,#1a203b); border:1px solid var(--mg-rule); align-items:center }
+.mg-summary>div { padding-left:1em; border-left:3px solid #73629a; display:grid; gap:2px }
+.mg-summary strong { font:normal var(--mg-title)/1.25 var(--font); color:#ffda7a }
+#stage #manager-board button[data-act=tactics] { display:flex; justify-content:center; gap:.65em; align-items:center; padding:.8em 1.2em; color:var(--mg-mint); border:2px solid currentColor; font-size:var(--mg-type); background:#14333f }
+#stage #manager-board button[data-act=tactics]:is(:hover,:focus-visible,.pf) { color:#13293a; background:#8afce2 }
+.mg-summary svg { width:1.48em; height:1.2em }
+.mg-reserves { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-left:.6em; border-left:3px solid var(--mg-mint) }
+#stage #manager-board .mg-reserves button { display:flex; align-items:center; gap:.5em; padding:4px 10px; background:#171e35 }
+.mg-reserves canvas { width:2.1em; height:2.1em; image-rendering:pixelated }
+#manager-board .mg-go [role=status]:empty { display:none }
+#manager-board .mg-go .mg-acts { margin-left:auto }
+#manager-board button[data-act=reset] { color:#ff9a95; border-color:#ab545c }
+#manager-board button[data-act=cancel] { min-width:8em }
+#manager-board .mg-rotation[hidden] { display:none }
+.mg-go { background:#242540 }
 .mg-go button { flex-shrink:0 }
-#stage #gm-break { background:#080c20ce; z-index:40; align-items:safe center }
-.mg-desk { width:min(94%,920px); text-align:left; margin:auto; padding:clamp(14px,2.3vw,30px) }
+#stage #manager-board .mg-go .mg-primary { padding:.68em 1.4em; font-size:clamp(18px,1.5vw,26px) }
+#stage #gm-break { background:#080c20ed; z-index:40; align-items:safe center }
+.mg-desk { width:min(96%,1520px); display:grid; gap:var(--mg-gap); text-align:left; margin:auto; padding:var(--mg-gap) }
 .mg-box>div { background:#282944 }
 #gm-break .mg-task { color:var(--mg-mint) }
 #gm-live { position:absolute; bottom:max(5px,calc(4 * var(--u))); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; pointer-events:auto; white-space:nowrap }
-#gm-live button,#gm-live span { min-height:32px; font:clamp(13px,1.18vw,20px)/1.2 var(--font); padding:7px 11px; background:#19172bef; color:#fff; border:1px solid #9276a8 }
-#gm-live span { color:#efcfed; border-color:transparent }
+#gm-live button { min-height:32px; font:clamp(13px,1.18vw,20px)/1.2 var(--font); padding:7px 11px; background:#19172bef; color:#fff; border:1px solid #9276a8 }
 #gm-live #gm-change { background:#d8adff; color:#1f1834 }
+#gm-live #gm-stats { color:#91ffe1; border-color:#649c9d }
+#gm-live #gm-stats kbd { font:inherit; font-size:.85em; background:#304e5e; padding:.08em .3em }
+#over.gm-score-live .actions > :not(#gm-stats-close) { display:none!important }
+#stage #gm-live button:is(:hover,:focus-visible) { outline:2px solid #fff }
 #stage:is(.intro,.replay) #gm-live { visibility:hidden }
 @media(prefers-reduced-motion:no-preference) {
-  .mg-reveal .mg-card { animation:mg-deal .27s calc(.07s * var(--i)) backwards ease-out }
-  @keyframes mg-deal { from { opacity:0; transform:translateY(12px) } }
+  .mg-office,.mg-planning .mg-tactic-host,.mg-desk { animation:mg-arrive 220ms ease-out backwards }
+  @keyframes mg-arrive { from { opacity:0; transform:translateY(7px) } }
+}
+@media(max-width:1120px) {
+  #manager-board .mg-route div { display:grid; gap:2px; padding:6px 9px }
+  #stage #manager-board .mg-squad button { gap:7px; padding-right:8px }
+  .mg-office { grid-template-columns:1fr .8fr 1fr }
+  .mg-photo { width:55px }
+  #manager-board .mg-player small { font-size:12px }
 }
 @media(max-width:1000px) {
   #stage #menu[data-view=manager] #manager-board { width:96% }
-  .mg-group { grid-template-columns:1fr }
-  .mg-group p { grid-column:1 }
   #manager-board .mg-bench>.mg-acts { margin-left:auto }
   #stage :is(#manager-board,#gm-break) button { padding:7px 9px }
-  .mg-stats { column-gap:6px!important }
-  .mg-title { flex-wrap:wrap }
-  #manager-board .mg-route { width:100% }
+}
+@media(max-width:850px) {
+  .mg-office { grid-template-columns:repeat(2,minmax(0,1fr)); min-height:0 }
+  .mg-scout { grid-column:1/-1; grid-row:1; flex-direction:row; align-items:center }
+  .mg-venue { min-height:84px; align-self:stretch; border:0; border-right:2px solid #8068af }
+  .mg-venue canvas { object-position:center center }
+  .mg-scout>div:last-child { width:64% }
 }
 @media(max-width:740px) {
-  #stage #menu[data-view=manager] #manager-board { width:94% }
-  #manager-board .mg-head { padding-right:0 }
-  .mg-brand { display:none }
+  #manager-board .mg-head { padding-right:80px }
+  .mg-brand { font-size:13px; letter-spacing:0 }
+  .mg-planning .mg-brand,.mg-season,.mg-head::after { display:none }
   #manager-board .mg-route { gap:2px }
-  #manager-board .mg-route div { padding:4px; text-align:center; font-size:12px }
+  #manager-board .mg-route div { padding:4px 0; text-align:center; font-size:12px; justify-content:center }
   #manager-board .mg-route small { font-size:12px }
   #manager-board .mg-route i { display:none }
-  #manager-board .mg-route div { padding-inline:0 }
-  #manager-board .mg-art canvas { width:100%; height:calc(100% - 45px); object-fit:contain; object-position:bottom }
   #manager-board footer i { display:none }
   #manager-board footer { flex-wrap:wrap }
-  #manager-board .mg-art>div { top:6px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px; line-height:1 }
-  #manager-board .mg-art small { font-size:12px }
-  .mg-cards,#manager-board .mg-office { grid-template-columns:1fr }
-  .mg-card { display:grid; grid-template-columns:32% 1fr }
-  .mg-art { height:100%; min-height:140px; grid-row:span 2 }
-  .mg-art i { display:none }
   #manager-board .mg-history>div { grid-template-columns:1fr }
   .mg-history section { grid-template-columns:1fr auto }
   .mg-history section p { grid-column:1/-1 }
-  .mg-art>div { left:5% }
-  .mg-art b { font-size:26px }
-  #manager-board .mg-info { padding:9px 10px 0 }
-  #manager-board .mg-stats { margin-top:5px; padding-top:5px; gap:3px 8px }
-  .mg-stats span { font-size:12px }
-  #manager-board .mg-card .mg-acts { padding:8px }
   .mg-bench,.mg-go { flex-direction:column; align-items:stretch }
   .mg-roster { width:100% }
   #stage #manager-board .mg-roster button,.mg-box>div { flex-direction:column; align-items:center; gap:3px; text-align:center; padding:5px 2px }
   .mg-roster em { margin:0!important }
-  .mg-squad { gap:5px }
-  .mg-group>div { gap:4px }
+  .mg-squad { gap:5px; padding:5px }
+  .mg-go .mg-acts button { flex:1 }
   #gm-live { left:6px; transform:none }
-  #gm-live button,#gm-live span { padding-inline:6px; font-size:12px }
+  #gm-live button { padding-inline:6px; font-size:12px }
 }
-@media(max-height:570px) and (min-width:741px) {
-  #manager-board .mg-title h1 { font-size:26px }
-  .mg-art { height:110px }
-  #manager-board .mg-info h3 { font-size:18px }
+@media(max-width:600px) {
+  #gm-live #gm-stats kbd { display:none }
+  #stage #manager-board .mg-squad button { grid-template-columns:auto 1fr; gap:5px; padding:.5em 2px; position:relative }
+  #manager-board .mg-squad h2 { font-size:15px; padding-top:3px }
+  #manager-board .mg-squad em { font-size:12px }
+  .mg-photo { width:40px; align-self:start; background:none; border:none }
+  #manager-board .mg-squad b { position:absolute; left:5px; bottom:4px; width:36px; text-align:center; font-size:18px }
+  .mg-player { min-height:51px; display:flex; flex-direction:column; justify-content:center; align-items:start }
+  #manager-board .mg-player em { margin-left:0; font-size:11px }
+  .mg-player strong { font-size:15px }
+  #manager-board .mg-player small { font-size:11px; text-wrap:balance }
+  .mg-summary { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .mg-summary>div { padding-left:5px }
+  .mg-summary strong { font-size:16px }
+  #stage #manager-board button[data-act=tactics] { grid-column:1/-1; padding:.55em }
+  #manager-board .mg-scout p { font-size:14px }
+  #gm-break .mg-box small { font-size:12px }
 }
