@@ -1,0 +1,187 @@
+/* 霓虹联赛 · 经理人席 */
+#menu .sa-ticket.sa-manager { --accent:#dbadff; --edge:#8b6ab1; --tint:#4d3767; --base:#23243f }
+.sa-tours { grid-template-rows:auto repeat(3,minmax(0,1fr)) }
+#menu .sa-ticket { min-height:94px; padding-block:clamp(9px,1.6vh,22px) }
+.sa-ticket strong { font-size:clamp(24px,min(3vw,4.9vh),58px) }
+@media(max-width:740px),(max-aspect-ratio:11/10) {
+  .sa-tours { grid-template-rows:auto auto auto }
+  .sa-manager { grid-column:1/-1 }
+  #menu .sa-manager .sa-crest { top:50%; max-height:72% }
+}
+@media(max-height:530px) and (min-width:741px) {
+  #menu .sa-ticket { min-height:66px; padding-block:6px }
+  .sa-ticket small { font-size:11px }
+  .sa-ticket strong { font-size:22px }
+}
+
+#stage #menu[data-view=manager], #gm-break {
+  position:fixed; inset:0; padding:0; overflow:auto; touch-action:pan-y;
+  background:radial-gradient(ellipse at 74% -15%,#40255e 0%,transparent 51%),
+    linear-gradient(136deg,#191832,#0b1222 75%); color:#f6f3ff;
+  scrollbar-color:#715994 #131529; overscroll-behavior:contain;
+  --mg-lilac:#ddb0ff; --mg-mint:#78f2cf; --mg-rule:#454267; --mg-sub:#bfc1db;
+  --mg-gap:clamp(12px,1.35vw,24px); --mg-small:clamp(14px,1.1vw,19px);
+  --mg-title:clamp(22px,1.9vw,35px); --mg-type:clamp(16px,1.27vw,22px);
+}
+#menu[data-view=manager] > .front-top { display:none }
+#stage #menu[data-view=manager] #manager-board {
+  width:min(92%,1320px); display:grid; margin:0 auto; padding:2vh 0 max(25px,4vh);
+  gap:var(--mg-gap); flex:none; text-align:left; align-content:start; min-width:0;
+}
+:is(#manager-board,#gm-break) :is(h1,h2,h3,p,small,span,div,em,button) {
+  margin:0; font-family:var(--font); font-weight:400; font-style:normal; line-height:1.3; min-width:0;
+}
+:is(#manager-board,#gm-break) :is(p,small) { font-size:var(--mg-small); color:var(--mg-sub); line-height:1.48 }
+:is(#manager-board,#gm-break) h2 { font-size:var(--mg-title) }
+:is(#manager-board,#gm-break) h3 { font-size:var(--mg-type) }
+#stage :is(#manager-board,#gm-break) button,#gm-live button {
+  box-shadow:none; border:1px solid var(--mg-rule,#76668b); color:#f2edff;
+  padding:8px 13px; background:#282745; font-size:var(--mg-small,16px); min-height:36px;
+  white-space:normal; cursor:pointer; touch-action:manipulation;
+}
+#stage :is(#manager-board,#gm-break) button:is(:hover,.pf,:focus-visible):enabled,#gm-live button:hover {
+  border-color:var(--mg-lilac,#dfb8ff); background:#423860; outline:1px solid var(--mg-lilac,#dfb8ff);
+}
+#stage :is(#manager-board,#gm-break) button[aria-pressed=true]:enabled:is(:hover,.pf,:focus-visible),
+#stage :is(#manager-board,#gm-break) button[aria-pressed=true] { color:#17132d; background:var(--mg-lilac); border-color:#efd8ff }
+#stage :is(#manager-board,#gm-break) :is(button.mg-primary,button.mg-sign) {
+  background:var(--mg-mint); border-color:var(--mg-mint); color:#0c2430; font-size:var(--mg-type); padding-inline:1em;
+}
+#stage :is(#manager-board,#gm-break) :is(button.mg-primary,button.mg-sign):is(:hover,.pf,:focus-visible):enabled {
+  background:#aeffec; border-color:#fff; outline:1px solid #fff;
+}
+#stage #manager-board button:disabled { opacity:.4; cursor:default }
+#manager-board .mg-head,#manager-board footer,.mg-title,.mg-intro,.mg-go,.mg-bench,.mg-acts { display:flex; align-items:center; gap:var(--mg-gap); justify-content:space-between }
+#manager-board .mg-head { justify-content:flex-start; padding-right:160px }
+.mg-head::after { content:''; height:1px; background:#74659971; flex:1 }
+.mg-brand,.mg-title small,.mg-squad>small,.mg-opponent>small,.mg-desk>small { color:var(--mg-lilac)!important; font-size:var(--mg-small); letter-spacing:.08em }
+#manager-board .mg-title h1 { font-size:clamp(32px,3.4vw,58px); line-height:1.15; text-shadow:3px 3px #694685; color:#fff6e8; white-space:nowrap }
+#manager-board .mg-route { display:grid; grid-template-columns:repeat(5,1fr); width:73%; gap:5px }
+.mg-route div { display:grid; border-top:3px solid #645e84; padding:8px 9px; background:#201f38a8; color:#c5bed9; font-size:var(--mg-small) }
+.mg-route div.next { color:var(--mg-lilac); background:#623f8059; border-color:currentColor }
+.mg-route div.won { color:var(--mg-mint); border-color:currentColor }
+#manager-board .mg-deal,.mg-office,.mg-desk { display:grid; gap:var(--mg-gap) }
+#manager-board .mg-intro { border-top:1px solid var(--mg-rule); padding-top:var(--mg-gap); flex-wrap:wrap; row-gap:4px }
+.mg-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:var(--mg-gap) }
+.mg-card { min-width:0; display:flex; flex-direction:column; position:relative; background:linear-gradient(135deg,#272644,#171b30); border:1px solid #59567c; box-shadow:0 4px #070c17 }
+.mg-card:is(.chosen,:focus-within) { border-color:var(--mg-mint); box-shadow:0 0 0 2px var(--mg-mint) }
+.mg-art { position:relative; isolation:isolate; height:clamp(132px,23vh,260px); overflow:hidden;
+  background:linear-gradient(90deg,transparent 49%,#efe1ff0d 50%,transparent 51%) 0 0/32px 100%,
+    linear-gradient(180deg,#272148,#714778 74%,#e9988a 97%,#f7c595 97%); }
+.mg-art::before { content:''; position:absolute; inset:14% 0 0; z-index:-1; background:linear-gradient(0deg,#1b1a37 3%,#282145c2);
+  clip-path:polygon(0 36%,7% 36%,7% 50%,13% 50%,13% 24%,16% 24%,16% 19%,17% 19%,17% 24%,21% 24%,21% 67%,31% 67%,31% 55%,35% 55%,35% 79%,60% 79%,60% 57%,65% 57%,65% 43%,73% 43%,73% 62%,78% 62%,78% 23%,86% 23%,86% 66%,92% 66%,92% 54%,100% 54%,100% 100%,0 100%) }
+.mg-art::after { content:''; position:absolute; inset:auto 0 0; height:10%; background:#191a33; border-top:2px solid #cc89cf; z-index:-1 }
+.mg-art>div { position:absolute; top:9%; left:5%; display:grid; text-shadow:2px 2px #15152b; z-index:1 }
+#manager-board b[class^=rating-] { color:var(--rating); text-shadow:var(--rating-glow) }
+#manager-board [aria-pressed=true] b[class^=rating-] { color:inherit; text-shadow:none }
+.mg-route i { font-style:normal }
+.mg-art b { font-size:clamp(32px,3.25vw,62px); line-height:1 }
+#manager-board .mg-art small { color:#fff }
+.mg-art i { position:absolute; top:8%; right:4%; color:#ffeafa29; font:normal clamp(56px,6vw,112px)/1 var(--font) }
+.mg-art canvas { position:absolute; bottom:0; left:50%; transform:translateX(-50%); height:98%; width:auto; image-rendering:pixelated }
+#manager-board .mg-info { padding:12px 5% 0; flex:1 }
+#manager-board .mg-info h3 { font-size:clamp(19px,1.68vw,32px); margin-bottom:.25em; overflow-wrap:anywhere }
+.mg-info strong { font-size:var(--mg-type); color:var(--mg-lilac) }
+#manager-board .mg-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:4px 10%; margin-top:10px; border-top:1px solid #42405e; padding-top:9px }
+.mg-stats span { display:flex; justify-content:space-between; color:var(--mg-sub); font-size:var(--mg-small) }
+.mg-stats b { color:#f6f3ff }
+#manager-board .mg-acts { gap:7px; flex-wrap:wrap }
+#manager-board .mg-card .mg-acts { padding:12px 5% }
+.mg-acts .mg-sign { flex:1 }
+#manager-board .mg-bench,.mg-squad,.mg-opponent,.mg-plans,.mg-go,.mg-desk { border:1px solid var(--mg-rule); background:#171c31; padding:var(--mg-gap) }
+#manager-board .mg-bench { flex-wrap:wrap }
+.mg-roster,.mg-box { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; flex:1; font-size:var(--mg-type) }
+#stage #manager-board .mg-roster button,.mg-empty,#stage #manager-board .mg-squad button,.mg-box>div {
+  display:flex; text-align:left; align-items:center; gap:9px; padding:7px; font-size:var(--mg-type);
+}
+.mg-empty { justify-content:center; border:1px dashed var(--mg-rule); min-height:56px; color:#a4a6c7 }
+#manager-board .mg-roster small,.mg-box small { display:block }
+#manager-board [aria-pressed=true] small { color:#25253d }
+:is(.mg-roster,.mg-box,.mg-squad) canvas { width:clamp(32px,3.2vw,58px); height:auto; image-rendering:pixelated }
+.mg-roster em { margin-left:auto!important; font-size:var(--mg-small) }
+.mg-history { padding:12px var(--mg-gap); background:#171b32; border:1px solid var(--mg-rule) }
+.mg-history summary { cursor:pointer; font-size:var(--mg-type); color:var(--mg-mint) }
+.mg-history>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr)); gap:12px; padding-top:12px }
+.mg-history section { display:grid; gap:4px; align-content:start; border-top:2px solid var(--mg-rule); padding-top:6px; font-size:var(--mg-small) }
+.mg-history b { color:#ffdb85; font-size:var(--mg-title) }
+#manager-board footer i { font-style:normal }
+#manager-board footer button { flex:none; white-space:nowrap }
+.mg-box>div span { text-wrap:balance }
+#manager-board .mg-office { grid-template-columns:minmax(245px,1fr) minmax(0,2fr) }
+.mg-squad { grid-row:span 2; display:flex; flex-direction:column; gap:12px }
+#stage #manager-board .mg-squad button { flex:1; gap:1em; padding:10px }
+.mg-squad canvas { width:clamp(46px,4.8vw,85px) }
+.mg-squad button small { color:var(--mg-lilac)!important }
+.mg-opponent { display:grid; gap:9px }
+:is(#manager-board,#gm-break) h2 em { float:right; color:var(--mg-mint); font-size:var(--mg-type) }
+.mg-plans { display:grid; gap:14px }
+.mg-group { display:grid; grid-template-columns:5em 1fr; font-size:var(--mg-type); gap:6px 12px; align-items:center }
+.mg-group>div { display:flex; gap:5px; flex-wrap:wrap }
+.mg-group button { flex:1 1 auto }
+.mg-group p { grid-column:2 }
+.mg-go { grid-column:1/-1; background:#252640 }
+.mg-go button { flex-shrink:0 }
+#stage #gm-break { background:#080c20ce; z-index:40; align-items:safe center }
+.mg-desk { width:min(94%,920px); text-align:left; margin:auto; padding:clamp(14px,2.3vw,30px) }
+.mg-box>div { background:#282944 }
+#gm-break .mg-task { color:var(--mg-mint) }
+#gm-live { position:absolute; bottom:max(5px,calc(4 * var(--u))); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; pointer-events:auto; white-space:nowrap }
+#gm-live button,#gm-live span { min-height:32px; font:clamp(13px,1.18vw,20px)/1.2 var(--font); padding:7px 11px; background:#19172bef; color:#fff; border:1px solid #9276a8 }
+#gm-live span { color:#efcfed; border-color:transparent }
+#gm-live #gm-change { background:#d8adff; color:#1f1834 }
+#stage:is(.intro,.replay) #gm-live { visibility:hidden }
+@media(prefers-reduced-motion:no-preference) {
+  .mg-reveal .mg-card { animation:mg-deal .27s calc(.07s * var(--i)) backwards ease-out }
+  @keyframes mg-deal { from { opacity:0; transform:translateY(12px) } }
+}
+@media(max-width:1000px) {
+  #stage #menu[data-view=manager] #manager-board { width:96% }
+  .mg-group { grid-template-columns:1fr }
+  .mg-group p { grid-column:1 }
+  #manager-board .mg-bench>.mg-acts { margin-left:auto }
+  #stage :is(#manager-board,#gm-break) button { padding:7px 9px }
+  .mg-stats { column-gap:6px!important }
+  .mg-title { flex-wrap:wrap }
+  #manager-board .mg-route { width:100% }
+}
+@media(max-width:740px) {
+  #stage #menu[data-view=manager] #manager-board { width:94% }
+  #manager-board .mg-head { padding-right:0 }
+  .mg-brand { display:none }
+  #manager-board .mg-route { gap:2px }
+  #manager-board .mg-route div { padding:4px; text-align:center; font-size:12px }
+  #manager-board .mg-route small { font-size:12px }
+  #manager-board .mg-route i { display:none }
+  #manager-board .mg-route div { padding-inline:0 }
+  #manager-board .mg-art canvas { width:100%; height:calc(100% - 45px); object-fit:contain; object-position:bottom }
+  #manager-board footer i { display:none }
+  #manager-board footer { flex-wrap:wrap }
+  #manager-board .mg-art>div { top:6px; display:flex; flex-wrap:wrap; align-items:baseline; gap:4px; line-height:1 }
+  #manager-board .mg-art small { font-size:12px }
+  .mg-cards,#manager-board .mg-office { grid-template-columns:1fr }
+  .mg-card { display:grid; grid-template-columns:32% 1fr }
+  .mg-art { height:100%; min-height:140px; grid-row:span 2 }
+  .mg-art i { display:none }
+  #manager-board .mg-history>div { grid-template-columns:1fr }
+  .mg-history section { grid-template-columns:1fr auto }
+  .mg-history section p { grid-column:1/-1 }
+  .mg-art>div { left:5% }
+  .mg-art b { font-size:26px }
+  #manager-board .mg-info { padding:9px 10px 0 }
+  #manager-board .mg-stats { margin-top:5px; padding-top:5px; gap:3px 8px }
+  .mg-stats span { font-size:12px }
+  #manager-board .mg-card .mg-acts { padding:8px }
+  .mg-bench,.mg-go { flex-direction:column; align-items:stretch }
+  .mg-roster { width:100% }
+  #stage #manager-board .mg-roster button,.mg-box>div { flex-direction:column; align-items:center; gap:3px; text-align:center; padding:5px 2px }
+  .mg-roster em { margin:0!important }
+  .mg-squad { gap:5px }
+  .mg-group>div { gap:4px }
+  #gm-live { left:6px; transform:none }
+  #gm-live button,#gm-live span { padding-inline:6px; font-size:12px }
+}
+@media(max-height:570px) and (min-width:741px) {
+  #manager-board .mg-title h1 { font-size:26px }
+  .mg-art { height:110px }
+  #manager-board .mg-info h3 { font-size:18px }
+}
