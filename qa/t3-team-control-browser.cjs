@@ -203,7 +203,7 @@ function passIcons(page) {
         if ((rgba[j] << 16 | rgba[j + 1] << 8 | rgba[j + 2]) !== color) continue;
         count++; sx += j / 4 % R.W; sy += Math.floor(j / 4 / R.W);
       }
-      return { x, y, visible: count > 100, onHead: count > 100 && count < 200 && Math.abs(sx / count - x) < 3 && Math.abs(sy / count - (y - s * .31 - 16)) < 4 };
+      return { x, y, visible: count > 55, onHead: count > 55 && count < 118 && Math.abs(sx / count - x) < 3 && Math.abs(sy / count - (y - s * .31 - 14)) < 4 };
     });
   });
 }

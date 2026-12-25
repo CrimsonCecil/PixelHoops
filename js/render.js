@@ -3039,10 +3039,12 @@
     ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 2; ctx.strokeStyle = '#15101f'; ctx.stroke();
     ctx.fillStyle = p.col.ringCol; ctx.fill(); ctx.restore();
   }
-  // 指定传球键帽。每行五位，按 2 倍像素绘制，远端队友的字母也保持同样大小。
+  // 8 × 10 像素字形。保留双像素竖笔，缩小键帽后远端按键仍能看清。
   const PASS_GLYPH3 = {
-    O: [14, 17, 17, 17, 17, 14], N: [17, 25, 21, 21, 19, 17],
-    A: [14, 17, 17, 31, 17, 17], B: [30, 17, 30, 17, 17, 30],
+    O: [0x3c, 0x7e, 0xc3, 0xc3, 0xc3, 0xc3, 0xc3, 0xc3, 0x7e, 0x3c],
+    N: [0xc3, 0xc3, 0xe3, 0xf3, 0xdb, 0xdb, 0xcf, 0xc7, 0xc3, 0xc3],
+    A: [0x3c, 0x7e, 0xc3, 0xc3, 0xff, 0xff, 0xc3, 0xc3, 0xc3, 0xc3],
+    B: [0xfc, 0xfe, 0xc3, 0xc3, 0xfe, 0xfe, 0xc3, 0xc3, 0xfe, 0xfc],
   };
   function passIcons3({ keys, mates, avoid }, heads) {
     const ink = '#101328', placed = [];
@@ -3051,31 +3053,31 @@
       const hp = heads[p.id];
       if (!hp || hp.d < 1) return;
       const tx = Math.round(hp.x), outside = tx < 0 || tx >= W;
-      const targetY = Math.round(hp.y - hp.s * 0.31) - 16;
-      const baseX = clampR(tx, 17, W - 17);
+      const targetY = Math.round(hp.y - hp.s * 0.31) - 14;
+      const baseX = clampR(tx, 14, W - 14);
       const color = i ? '#ff7973' : '#64ffa1', glyph = PASS_GLYPH3[keys[i]];
       // 优先正上方。底角受信息卡遮挡或队友重叠时，移到侧边，箭头仍指回本人。
       const other = heads[mates[1 - i]?.id];
-      const close = other && Math.abs(hp.x - other.x) < 21 && Math.abs(hp.y - other.y) < 19;
+      const close = other && Math.abs(hp.x - other.x) < 17 && Math.abs(hp.y - other.y) < 17;
       const side = close ? Math.sign(hp.x - other.x) || (i ? 1 : -1) : tx < W / 2 ? 1 : -1;
-      const positions = [close ? side * 14 : 0, side * 21, -side * 21].map(dx => {
-        const cx = clampR(baseX + dx, 17, W - 17);
-        let top = 10;
-        for (const r of avoid) if (cx + 10 > r.x0 && cx - 10 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 10);
+      const positions = [close ? side * 12 : 0, side * 18, -side * 18].map(dx => {
+        const cx = clampR(baseX + dx, 14, W - 14);
+        let top = 9;
+        for (const r of avoid) if (cx + 8 > r.x0 && cx - 8 < r.x1) top = Math.max(top, Math.ceil(r.y1) + 9);
         const y = clampR(targetY, top, H - 12);
-        const overlap = placed.some(q => Math.abs(q.x - cx) < 21 && Math.abs(q.y - y) < 19);
-        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 10 + q.s * 0.3 && Math.abs(q.y - y) < 9 + q.s * 0.27);
+        const overlap = placed.some(q => Math.abs(q.x - cx) < 17 && Math.abs(q.y - y) < 17);
+        const face = heads.some(q => (q === hp || dx) && Math.abs(q.x - cx) < 8 + q.s * 0.3 && Math.abs(q.y - y) < 8 + q.s * 0.27);
         return { x: cx, y, cost: (overlap ? 1000 : 0) + (face ? 100 : 0) + Math.abs(cx - tx) + Math.abs(y - targetY) };
       });
       const { x, y } = positions.sort((a, b) => a.cost - b.cost)[0];
       placed.push({ x, y });
       const dx = tx - x, dy = hp.y - y, len = Math.hypot(dx, dy) || 1;
       const ux = dx / len, uy = dy / len;
-      const tip = outside ? 15 : clampR(len - hp.s * 0.31 - 2, 10, 24);
+      const tip = outside ? 12 : clampR(len - hp.s * 0.31 - 2, 9, 21);
       ctx.beginPath();
-      ctx.moveTo(x + ux * 6 - uy * 6, y + uy * 6 + ux * 6);
+      ctx.moveTo(x + ux * 5 - uy * 5, y + uy * 5 + ux * 5);
       ctx.lineTo(x + ux * tip, y + uy * tip);
-      ctx.lineTo(x + ux * 6 + uy * 6, y + uy * 6 - ux * 6);
+      ctx.lineTo(x + ux * 5 + uy * 5, y + uy * 5 - ux * 5);
       ctx.closePath(); ctx.lineJoin = 'round'; ctx.lineWidth = 3;
       ctx.strokeStyle = ink; ctx.stroke(); ctx.fillStyle = color; ctx.fill();
       const cap = (w, h, col) => {
@@ -3083,10 +3085,10 @@
         ctx.fillRect(x - w + 2, y - h, 2 * w - 4, 2 * h);
         ctx.fillRect(x - w, y - h + 2, 2 * w, 2 * h - 4);
       };
-      cap(10, 9, ink); cap(8, 7, color);
+      cap(8, 8, ink); cap(6, 6, color);
       ctx.fillStyle = ink;
       glyph.forEach((bits, row) => {
-        for (let j = 0; j < 5; j++) if (bits & (16 >> j)) ctx.fillRect(x - 5 + j * 2, y - 6 + row * 2, 2, 2);
+        for (let j = 0; j < 8; j++) if (bits & (128 >> j)) ctx.fillRect(x - 4 + j, y - 5 + row, 1, 1);
       });
     });
     ctx.restore();
