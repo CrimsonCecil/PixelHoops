@@ -80,7 +80,7 @@
       const [length, data] = PH.netSfx[key], bytes = atob(data);
       buffer = ac.createBuffer(1, length, 48000);
       const pcm = buffer.getChannelData(0);
-      // D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
+      // D02 和 D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
       const pcmScale = 32767 * (key === 'winner' ? 1.9 * 0.5 * 0.85 : 1);
       for (let i = 0; i < bytes.length; i += 2) {
         const sample = bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
@@ -162,8 +162,8 @@
     },
     interceptGood: () => netSound('won', sfxGain),
     interceptBad: () => netSound('lost', sfxGain),
-    reboundGood: () => netSound('won', sfxGain, 0.77),
-    reboundBad: () => netSound('lost', sfxGain, 0.77),
+    reboundGood: () => netSound('reboundWon', sfxGain, 0.77),
+    reboundBad: () => netSound('reboundLost', sfxGain, 0.77),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
