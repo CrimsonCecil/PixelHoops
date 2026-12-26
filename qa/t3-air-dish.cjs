@@ -24,7 +24,7 @@ function stage(seed, human, lvl, source = 'layup', withTape = false, ctx = load(
   [[-1.5, hy - 3.2], [6.6, hy - 1], [-6.9, hy - 0.5], [-0.6, hy - 1.2], [0.6, hy - 1], [-6.2, hy - 1]].forEach((xy, i) => Object.assign(P[i], { x: xy[0], y: xy[1], vx: 0, vy: 0, z: 0, action: null, stun: 0 }));
   assert.equal(T3.holder(), h, '0 号持球');
   G.ball.x = h.x; G.ball.y = h.y; h.vx = 1.5; h.vy = 4;
-  if (lvl != null) Object.assign(h.tendency, { pass: lvl, accuracy: lvl, vision: lvl });
+  if (lvl != null) Object.assign(h.tendency, { pass: lvl, passIQ: lvl, accuracy: lvl, vision: lvl });
   T3.T.nextPick = G.time + 99;
   if (human) { for (const d of P.slice(3)) Object.assign(d, { ctrl: 'p1', x: d.id - 4, y: 3 }); }
   if (source === 'dunk') GM._dbg.startDunk(h, GM._dbg.finPlan(h), 'a2', 'two');

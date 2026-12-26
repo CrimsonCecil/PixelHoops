@@ -1,9 +1,9 @@
 // 经理人「彼得森等 12-26 19:59 (2)」，帧 3015 和 3446。
 // 录像只记录站位、速度、朝向和体力。重建篮板归属与落地保护，之后按 60Hz 跑到实际出手。
-function boardTrial(PH, scene, seed=101) {
+function boardTrial(PH, scene, seed=101, rebounder='mrobinson') {
   const { game:gm, T3, manager:m } = PH, {G,t5:A} = gm, {T} = T3;
   const clear = ['corner','covered','lane'].includes(scene);
-  const keys = ['peterson','lendeborg','mrobinson','schroder','rui','claxton'];
+  const keys = ['peterson','lendeborg',rebounder,'schroder','rui','claxton'];
   if (scene === 'guard') keys[2] = 'trae';
   if (scene === 'big') keys[3] = 'gobert';
   const spots = clear ? [
@@ -43,7 +43,11 @@ function boardTrial(PH, scene, seed=101) {
   T.decisionTest=e=>{if (e.player===p.id) out.first??=e.reason;};
   for (let i=0;i<150;i++) {
     T3.tick(1/60,{});
-    if (T.pass?.from===p) out.to??=T.pass.to.id;
+    if (p.action?.type==='layup' || p.action?.type==='dunk') out.finishAt??=i;
+    if (T.pass?.from===p && out.to==null) {
+      out.to=T.pass.to.id;
+      out.sentAt=i;
+    }
     if (out.to===1 && wing.hasBall && !out.catch) {
       out.catch=i; out.outside=gm.isThree(wing.x,wing.y);
       out.angle=Math.round(Math.acos(Math.cos(Math.atan2(p.y-wing.y,p.x-wing.x)-wing.face))*180/Math.PI);
@@ -97,7 +101,38 @@ function driveTrial(PH, mode, seed, key='nash') {
   }
   return out;
 }
-if (typeof module === 'object') module.exports = {boardTrial,driveTrial};
+// 强侧防守人分别离开、横穿、站在同一条传球线上。跟到实际接球和出手。
+function cutTrial(PH,mode,seed) {
+  const {game:gm,T3,manager:m}=PH, {G,t5:A}=gm, {T}=T3;
+  T3.stop(); m.cancel(); m.plan({core:0,attack:'auto',defense:'auto'});
+  const {config,bench}=m.begin();
+  const slots=['lebron','giannis','curry','schroder','rui','claxton'].map(arch=>({arch,role:'cpu'}));
+  gm.seed(seed);
+  T3.start({...config,slots,replay:false},bench);
+  A.checkStep(2);
+  Object.assign(G,{phase:'live',time:30,off:0,shotClock:16,chk:null,needClear:false,
+    score:[4,7],lastShot:null,tape:null,intro:null});
+  const [h,q,c,d,helper,b]=G.players;
+  const guard=mode==='block'?[1.2,7]:[mode==='late'?2.6:2.2,6.95,mode==='away'?5:-5];
+  [[0,5.2],[3.4,8.6,-2.9,3.4],[-6.9,12],guard,[4.6,7.4],[-6.2,11.6]].forEach(([x,y,vx=0,vy=0],i)=>
+    Object.assign(G.players[i],{x,y,vx,vy,face:Math.atan2(A.HOOP.y-y,-x),speed:Math.hypot(vx,vy),
+      cd:0,hasBall:false,prev:{},stun:0,action:null,z:0,vz:0}));
+  Object.assign(G.ball,{state:'loose',holder:-1,x:h.x,y:h.y,z:1,wasShot:false,dead:false});
+  A.pickup(h);
+  Object.assign(h,{gotT:29,gather:false,gaUsed:true,catchDribbled:true,dribDead:false,m3:{m:'rim',on:true}});
+  Object.assign(T,{nextPass:0,acquired:29,nextPick:45,marks:new Map([[d,h],[helper,q],[b,c]]),defTeam:1});
+  gm.seed(seed);
+  Object.assign(q,{m3:{m:'cut',on:false,P:{},at:G.time},nextCut:200,cutUntil:31.5});
+  const out={};
+  for(let f=0;f<125;f++){
+    T3.tick(1/60,{});
+    if(T.pass?.from===h && out.to==null) Object.assign(out,{to:T.pass.to.id,frame:f,kind:T.pass.kind});
+    if(q.hasBall && !out.catch) out.catch=[q.x,q.y];
+    if(G.lastShot){out.shot=G.lastShot.who;out.made=G.lastShot.made;break}
+  }
+  return out;
+}
+if (typeof module === 'object') module.exports = {boardTrial,driveTrial,cutTrial};
 if (typeof require==='function' && require.main===module) {
   const assert=require('node:assert/strict');
   require('./t3-paint.cjs');
@@ -106,13 +141,47 @@ if (typeof require==='function' && require.main===module) {
     const n=f=>runs.filter(f).length;
     console.log(scene,n(r=>r.who===2),n(r=>r.to!=null),n(r=>r.who===1&&r.pts===3),n(r=>r.made),JSON.stringify(runs[0]));
     if (process.argv.includes('--report')) continue;
-    if (scene==='board'||scene==='mirror') assert(runs.every(r=>!r.clear && r.who===2 && !('to' in r) && r.frame<95));
+    if (scene==='board'||scene==='mirror') assert(runs.every(r=>!r.clear && r.who===2 && !('to' in r) && r.finishAt<45 && r.frame<120));
     if (scene==='front') assert(n(r=>r.who===2 && r.to==null)>=10);
-    if (scene==='corner') assert(runs.every(r=>r.clear && r.to===1 && r.outside && r.angle<55 && r.who===1 && r.pts===3));
+    if (scene==='corner') {
+      assert(runs.every(r=>r.clear));
+      assert(n(r=>r.to===1 && r.outside && r.angle<55 && r.who===1 && r.pts===3)>=7);
+    }
     if (scene==='help') assert(runs.every(r=>r.to===0));
     if (scene==='big'||scene==='guard') assert(runs.every(r=>r.first!=='前板落地，护球等起跳'));
     if (scene==='covered'||scene==='lane') assert(runs.every(r=>r.clear && r.to!==1));
   }
+  for (const mode of ['away','cross','late','block']) {
+    const runs=Array.from({length:12},(_,i)=>cutTrial(PH,mode,1+i*7919));
+    const early=runs.filter(r=>r.frame===0 && r.kind==='chest' && r.to===1);
+    const finish=runs.filter(r=>r.catch && r.catch[1]>9 && r.shot===1);
+    console.log('cut',mode,early.length,finish.length,runs[0]);
+    if (mode==='away' || mode==='late') assert(early.length>=10 && finish.length>=10 && finish.some(r=>r.made));
+    else assert(!early.length,'防守人占住或即将横穿球路时不直接平传');
+  }
+  // 不关掉空切候选，单独让这次观察失败，检查动态提前给球不能绕过同一判断。
+  const K=PH.game.K, oldCut=K.t3oCutV;
+  try {
+    K.t3oCutV=.00001;
+    const missed=cutTrial(PH,'away',1);
+    const read=PH.game.G.players[0].ai.ballRead.feeds[1];
+    assert(read.until===31.5 && !read.seen && missed.to!==1);
+  } finally { K.t3oCutV=oldCut; }
+  const reads=['nash','shaq','mrobinson'].map(key=>{
+    const boards=Array.from({length:60},(_,i)=>boardTrial(PH,'corner',101+7919*i,key));
+    const drives=Array.from({length:60},(_,i)=>driveTrial(PH,'help',1+7919*i,key));
+    const count=(list,test)=>list.filter(test).length;
+    const result={key,clear:count(boards,r=>r.sentAt<15 && r.to===1),
+      corner:count(boards,r=>r.outside && r.who===1 && r.pts===3),
+      kick:count(drives,r=>r.to===1),three:count(drives,r=>r.who===1 && r.pts===3 && r.caught),
+      self:count(drives,r=>r.who===0)};
+    console.log('reads',result);
+    return result;
+  });
+  const [high,mid,low]=reads;
+  assert(high.clear>low.clear && low.clear>=30 && high.corner>low.corner && low.corner>=25);
+  assert(high.kick<60 && high.kick>mid.kick && mid.kick>low.kick && low.self>30);
+  assert(high.three>mid.three && mid.three>low.three);
   for (const [key,mode] of [['nash','help'],['nash','open'],['nash','blocked'],['mrobinson','help']]) {
     const runs=Array.from({length:12},(_,i)=>driveTrial(PH,mode,7919*i+1,key));
     const kick=runs.filter(r=>r.gather && r.to===1 && r.caught && r.who===1 && r.pts===3);
