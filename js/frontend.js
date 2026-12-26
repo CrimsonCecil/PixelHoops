@@ -403,7 +403,7 @@
                 <path class="sa-shield" d="M4 6h28v31H4z"/><path fill="currentColor" d="M11 3h14v6H11zM9 24h6v6H9zM22 12h6v6h-6z"/>
                 <path fill="none" stroke="currentColor" stroke-width="2" d="M9 12l6 6m0-6-6 6m10 12q7 0 7-8m-4 3 4-4 4 4"/>
               </svg>
-              <span class="sa-ticket-foot">选秀布阵 · 过关补强 <i aria-hidden="true">→</i></span>
+              <span class="sa-ticket-foot">三条命闯关 · 败后补强 <i aria-hidden="true">→</i></span>
             </button>
           </section>
         </div>
@@ -436,7 +436,7 @@
     PH.circuitView.mount($('circuit-board'), { start: () => ctx.circuitStart(), back: leaveCircuit,
       control3: ctx.control3, setControl3: ctx.setControl3, circuitSlot: ctx.circuitSlot, setCircuitSlot: ctx.setCircuitSlot });
     $('front-circuit').onclick = openCircuit;
-    PH.managerView.mount($('manager-board'), { start:ctx.managerStart, back:leaveManager, resume:ctx.managerResume });
+    PH.managerView.mount($('manager-board'), { start:ctx.managerStart, back:leaveManager, resume:ctx.managerResume, forfeit:ctx.managerForfeit });
     $('front-manager').onclick = () => openManager(true);
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button, a[data-home]'); if (!b) return;

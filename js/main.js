@@ -1176,7 +1176,7 @@
       PH.managerTalk.stop();
       PH.managerStaff.clear();
       settleManager(); PH.manager.cancel(); managerMatch = null;
-      for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-stats-close','gm-stars']) show(id,false);
+      for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-forfeit','gm-stats-close','gm-stars']) show(id,false);
       managerBox = null;
       $('over').classList.remove('gm-scoreboard','gm-score-live');
     }
@@ -1245,15 +1245,16 @@
     launchRoomMatch({ ...m.config, intro:opts.intro, fb:opts.fb, travel:opts.travel === 'on' },0);
     scoreboardName(0,'我的球队'); scoreboardName(1,m.other.name);
     show('touch',false); show('gm-live',true); show('gm-timeout',true); show('gm-stats-pause',true);
+    show('gm-forfeit',true);
     $('gm-speed').textContent = '1×';
     $('btn-restart').textContent = '本场重新开球';
   }
-  function settleManager() {
-    if (managerMatch && !managerMatch.result && G.winner >= 0) {
+  function settleManager(forfeit = false) {
+    if (managerMatch && !managerMatch.result && (G.winner >= 0 || forfeit)) {
       PH.managerTalk.stop();
       PH.managerStaff.clear();
-      managerMatch.result = PH.manager.finish(G.winner,G.score);
-      show('gm-live',false); show('gm-timeout',false); show('gm-stats-pause',false);
+      managerMatch.result = PH.manager.finish(forfeit ? 1 : G.winner, G.score, forfeit);
+      show('gm-live',false); show('gm-timeout',false); show('gm-stats-pause',false); show('gm-forfeit',false);
     }
   }
   function managerOver() {
@@ -1261,9 +1262,39 @@
     const r = managerMatch.result;
     $('over').classList.add('circuit-result');
     $('over-title').textContent = r.conflict ? '存档已更新' : r.exhibition ? '冠军表演赛' :
+      !r.lives ? '本届结束 · 第 ' + (r.i+1) + ' 站' :
       r.win && r.i === 4 ? '霓虹联赛冠军' : '第 ' + (r.i+1) + ' 站' + (r.win ? ' 获胜' : ' 失利');
-    $('btn-again').textContent = r.conflict || r.exhibition ? '返回经理人' : r.win ? '抽取补强卡' : '重新布阵';
+    if (!r.conflict && !r.exhibition) $('over-title').insertAdjacentHTML('beforeend',PH.managerView.lives(r.lives,!r.win));
+    $('btn-again').textContent = r.conflict || r.exhibition ? '返回经理人' : !r.lives ? '查看本届战绩' : r.win ? '抽取补强卡' : '抽卡再战';
   }
+  // 暂停菜单和临场战术共用确认页。取消时还原临场换人队列和未关闭的面板。
+  function managerForfeit() {
+    if (!paused || managerBox || !managerMatch || managerMatch.result || G.winner >= 0) return;
+    const r = PH.manager.get(), exhibition = r.wins.length === PH.manager.stages.length;
+    $('gm-forfeit-score').textContent = '我的球队　' + G.score.join(' – ') + '　' + managerMatch.other.name;
+    if (!exhibition) $('gm-forfeit-score').insertAdjacentHTML('beforeend',PH.managerView.lives(r.lives));
+    $('gm-forfeit-note').textContent = exhibition ? '本场表演赛按负场结束，不扣命，不发卡。' :
+      r.lives===1 ? '只剩最后一条命。放弃按失利计算，本届联赛将结束。' :
+      '放弃按失利计算，剩余 ' + (r.lives-1) + ' 条命。抽一次补强卡后，可再战本关。';
+    show('gm-break',false); show('pause',true); setView('forfeit');
+    $('gm-forfeit-back').focus();
+  }
+  function cancelForfeit() {
+    setView('main');
+    if (managerMatch?.before) {
+      show('pause',false); show('gm-break',true);
+      $('gm-break').querySelector('[data-act=forfeit]').focus();
+    } else $('gm-forfeit').focus();
+  }
+  $('gm-forfeit').onclick = managerForfeit;
+  $('gm-forfeit-back').onclick = cancelForfeit;
+  $('gm-forfeit-ok').onclick = () => {
+    if (!managerMatch || !paused || setV !== 'forfeit' || G.winner >= 0) return;
+    // 保留实际比分，不向比赛引擎或录像写入虚构的得分。
+    settleManager(true);
+    setView('main');
+    toMenu(); PH.frontend.openManager();
+  };
   function managerTimeout() {
     if (!managerMatch || PH.managerCutin.active || G.winner >= 0 || G.intro || G.replay || camOpen) return;
     paused = true; clearPf(); show('pause',false); show('gm-break',true);
@@ -1693,12 +1724,12 @@
   // 首页和暂停共用一级设置；比赛中优先显示继续比赛，重开和退出留在末尾。
   let setV = 'main';
   function setView(v) {
-    setV = v; for (const k of ['main', 'rules', 'sound', 'disp']) show('set-' + k, k === v);
+    setV = v; for (const k of ['main', 'rules', 'sound', 'disp', 'forfeit']) show('set-' + k, k === v);
     $('pause').classList.toggle('inmenu', screen === 'menu');
     $('pause').querySelector('.panel').classList.toggle('wide-sub', v === 'rules');
     // 5V5 的显示设置只有球员信息（入场动画/投篮反馈/回放/特写/热区是 1V1/3V3 的）
     for (const id of ['btn-intro', 'btn-fb', 'btn-hz', 'btn-stamina', 'btn-arrow', 'btn-poss']) show(id, screen !== 'play5');
-    $('set-title').textContent = v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : '设置'; setLabels(); clearPf();
+    $('set-title').textContent = v === 'forfeit' ? '放弃本场？' : v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : '设置'; setLabels(); clearPf();
   }
   function setLabels() {
     $('btn-music').textContent = '音乐 ' + (PH.audio.musicOn ? '开' : '关');
@@ -3683,7 +3714,7 @@
     if (screen === 'play' && G.intro && !paused) { if (I.introPressed('Escape') || I.introPressed('PadStart')) GM.introEnd(); else if (I.introPressed()) GM.introPress(); I.clearSys(); return; }
     if (I.sysPressed('KeyM')) toggleMusic();
     if (screen === 'play' && (I.sysPressed('KeyB') || (G.mode !== 't3' && I.sysPressed('KeyI')))) toggleInfo();
-    if (!managerBox && I.sysPressed('KeyC') && $('gm-break').classList.contains('hidden') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
+    if (!managerBox && setV !== 'forfeit' && I.sysPressed('KeyC') && $('gm-break').classList.contains('hidden') && (screen === 'play' || screen === 'play5') && G.phase !== 'over' && (screen !== 'play5' || PH.T5.T.phase !== 'over')) {
       if (paused && !camOpen) { show('pause',false); camFromSet = true; }
       toggleCam();
     }
@@ -3755,6 +3786,9 @@
     else if (screen === 'play') {
       if (G.phase === 'over') { if (overShown) { if (ok && !managerMatch) startMatch(true); else if (esc || pb) toMenu(); else if (pa || ok) navClick(); } }
       else if (managerBox) { if (esc || pb || I.sysPressed('Digit4') || I.sysPressed('PadY')) closeManagerBox(); else if (pa || ok) navClick(); }
+      else if (root?.id === 'pause' && setV === 'forfeit') {
+        if (esc || pb || ps) cancelForfeit(); else if (pa || ok) navClick();
+      }
       else if (root?.id === 'gm-break') { if (esc || pb) managerResume(); else if (pa || ok) navClick(); }
       else if (managerMatch && (!root || root.id === 'pause' && setV === 'main') && (I.sysPressed('Digit4') || I.sysPressed('PadY'))) openManagerBox();
       else if (managerMatch && !paused && !root && tab) managerTimeout();
@@ -4541,7 +4575,7 @@
     PH.frontend.mount({ opts, room, rooms, get lobby() { return lobby3; }, slot: () => roomSlot, slotLabel: lobbySlotName,
       focusSeat: i => { inlineSlot = i; inlineSide = Number(i >= 3); menuStatus('你的位置 · ' + lobbySlotName(i)); },
       redraw: refreshMenu, status: menuStatus, action: roomAction,
-      managerStart:startManager, managerResume,
+      managerStart:startManager, managerResume, managerForfeit,
       circuitStart: startCircuit, control3: () => control3, setControl3, circuitSlot: () => circuitSlot, setCircuitSlot });
     PH.formView.mount(portrait);
     PH.courtside.attach($('menu'), camShift);

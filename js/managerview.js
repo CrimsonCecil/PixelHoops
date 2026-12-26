@@ -19,16 +19,23 @@
       if (!c.closest('.mg-tactic-host')) window.__portrait(c,c.dataset.gmFace,+c.dataset.side);
     });
   }
+  function lives(left, lost = false) {
+    const label = '剩余 ' + left + ' 条命，共 ' + M.maxLives + ' 条';
+    const balls = Array.from({length:M.maxLives},(_,i) =>
+      '<i class="' + (i>=left?'x':'') + (lost && i===left?' brk':'') + '"></i>').join('');
+    return `<span class="klives mg-lives" role="img" aria-label="${label}" title="${label}" data-left="${left}">${balls}</span>`;
+  }
   function header(r) {
     const n = r.wins.length;
     return `<header class="mg-head">
       <button data-act="back">← 本地开打</button><span class="mg-brand">街区经理人　/　霓虹联赛</span>
       <button data-act="profile" aria-haspopup="dialog"><canvas width="40" height="40" aria-hidden="true"></canvas><span></span><small>资料</small></button>
       <span class="mg-season">${n} 胜　${r.losses} 负</span>
+      ${n<M.stages.length?lives(r.lives):''}
       </header>`;
   }
   function route(r) {
-    return `<div class="mg-route" aria-label="五站赛程">${M.stages.map((o,i) => `<div class="${i<r.wins.length?'won':i===r.wins.length?'next':''}">
+    return `<div class="mg-route" aria-label="五站赛程">${M.stages.map((o,i) => `<div class="${i<r.wins.length?'won':i===r.wins.length?(r.lives?'next':'lost'):''}">
         <span><i>${i<r.wins.length?'✓':pad(i+1)}</i> ${o.name}</span><small>${i<r.wins.length?r.wins[i].score.join(' – '):'总评 '+M.average(o.keys)}</small></div>`).join('')}</div>`;
   }
   function squad(team,title,side,core) {
@@ -41,6 +48,16 @@
         ${grade(k)}
       </button>`).join('')}
     </section>`;
+  }
+  function seasonEnd(r) {
+    const i=r.wins.length, o=M.opponent(r);
+    return `${route(r)}
+      <section class="mg-ended" data-testid="gm-ended">
+        <small>霓虹联赛　/　本届结束</small>
+        <h2>止步第 ${i+1} 站 · ${o.name}</h2>
+        <p>${r.last?.forfeit?'本场已放弃':'本场失利'}　·　${i} 胜 ${r.losses} 负</p>
+        <button class="mg-primary" data-gm-main data-act="reset">重新选秀　→</button>
+      </section>`;
   }
   function office(r) {
     const n = r.wins.length, champ = n===5, o = M.opponent(r), p=r.plan;
@@ -225,18 +242,18 @@
     root.classList.toggle('mg-packing', !!r.pack);
     root.classList.toggle('mg-planning', !!editing);
     if (editing) { planning(r); return; }
-    const content = r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) :
+    const content = !r.lives ? seasonEnd(r) : r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) :
       r.coachPack ? PH.managerStaff.draft(r,face) : office(r);
     root.innerHTML = header(r) + content + history(r) +
-      `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可抽一次补强卡</i></small>
-      ${confirmReset?'<span>清空本届进度？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
+      `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可补强。本届前两败可抽卡，第三败出局</i></small>
+      ${!r.lives?'':confirmReset?'<span>清空本届进度？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
     portraits(root);
     PH.managerStaff.paint(root);
     PH.managerProfile.badge(root.querySelector('[data-act=profile]'));
     if (r.pack) {
       PH.managerDraft.mount(root,r);
       PH.draftFigures.mount(root);
-    } else if (!r.coachPack) PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
+    } else if (r.lives && !r.coachPack) PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
   }
   function open() { PH.managerProfile.bind(); M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
   function closePlan(apply) {
@@ -344,7 +361,7 @@
     const {rotation,foe}=PH.T3.T.manager;
     el.innerHTML = `<div class="mg-desk">
       <div class="mg-rotation"></div>
-      ${tactics(team,plan,true,opponent)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
+      ${tactics(team,plan,true,opponent)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button data-act="forfeit">放弃本场</button><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
     el.scrollTop=0;
     PH.managerBench.mount(el.querySelector('.mg-rotation'),{
       team,reserves:rotation.reserves,rotation,onSub:(slot,key)=>rotation.request(slot,key)
@@ -370,6 +387,7 @@
     $('gm-break').onclick=e=>{
       const b=e.target.closest('button');
       if (b?.dataset.act==='resume') hooks.resume();
+      if (b?.dataset.act==='forfeit') hooks.forfeit();
     };
     window.addEventListener('storage',e=>{
       if ((e.key===null || e.key===M.key) && !$('menu').classList.contains('hidden') && $('menu').dataset.view==='manager') {
@@ -382,5 +400,5 @@
       }
     });
   }
-  PH.managerView = { mount, open, leave, back, timeout, focus, role };
+  PH.managerView = { lives, mount, open, leave, back, timeout, focus, role };
 })();
