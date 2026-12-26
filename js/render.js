@@ -3699,28 +3699,91 @@
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
   }
-  // 只在球边留一小撮触点。原始画布上最多四点，各挪一两格就淡出。
+  // 经理人共用一个触点。扩散在投影后按像素绘制，不写入比赛粒子或消耗比赛随机数。
   function drawPossessionTouch(r, c, ball, heads) {
     const u = r.t / r.T;
-    if (u < 0 || u >= 1) return;
-    const rim = Math.max(3, Math.round(c.s * BALL_R)) + 2;
+    if (!(u >= 0 && u < 1)) return;
     const board = r.possession === 'oreb' || r.possession === 'dreb';
-    const side = r.side === -1 ? -1 : 1;
-    const spots = [[0, -2], [1, 1], [-2, -5], [3, -3]];
-    const alpha = ctx.globalAlpha;
-    const highlight = r.col === '#faf9f6';
-    ctx.globalAlpha = alpha * (highlight ? 1 : 0.92) * Math.min(1, (1 - u) * (highlight ? 2 : 1.7));
-    for (let i = 0; i < Math.min(spots.length, 1 + r.level); i++) {
-      const [a, b] = spots[i], d = rim + a + u * (i % 2 ? 1 : 2), h = b - u;
-      // 中、重档让第二个同色点在触球瞬间稍实一点，范围、数量和退场时间不变。
-      const w = (i === 0 && u < (highlight ? 0.74 : 0.64)) || (i === 2 && u < (highlight ? 0.56 : 0.42)) ? 2 : 1;
-      const x = Math.round(c.x + side * (board ? h : d) - w / 2);
-      const y = Math.round(c.y + (board ? -d : h) - w / 2);
-      if (ball && Math.hypot(Math.max(x - ball.x, ball.x - x - w, 0), Math.max(y - ball.y, ball.y - y - w, 0)) <= ball.r) continue;
-      if (heads.some(p => p && Math.hypot(p.x - x, p.y - y) < p.s * 0.18)) continue;
-      ctx.fillStyle = i % 2 ? '#fff4d9' : r.col;
-      ctx.fillRect(x, y, w, w);
+    const side = r.side === -1 ? -1 : 1, away = r.col === '#ff6b5e';
+    const light = away ? '#fff1c8' : '#fffff6', mid = away ? '#ff695a' : '#fff4cf';
+    const edge = away ? '#ff414d' : '#80eaff', dark = away ? '#650f31' : '#182347';
+    const scale = Math.min(1.25, Math.max(0.91, c.s / 29)) * (0.79 + r.level * 0.07);
+    const core = Math.max(3, Math.round(BALL_R * c.s)) + 1;
+    const step = 1 - (1 - u) ** 2.5, fade = Math.min(1, (1 - u) * 2.15);
+    const alpha = ctx.globalAlpha, ink = ctx.fillStyle;
+    const at = (angle, dist, lift = 0) => [Math.round(c.x + side * dist * Math.cos(angle)), Math.round(c.y + dist * Math.sin(angle) + lift)];
+    // 球离手后，碰球点和移动中的篮球分别留白。连暗边也不压住球和脸。
+    const near = (x, y, w, h, p, pad) => Math.max(x - p.x, p.x - x - w, 0) ** 2 + Math.max(y - p.y, p.y - y - h, 0) ** 2 <= pad * pad;
+    function put(x, y, w, h, col, k = fade) {
+      if ((ball && near(x, y, w, h, ball, ball.r + 0.45)) || near(x, y, w, h, c, core - 1)) return;
+      for (const p of heads) if (p && near(x, y, w, h, p, p.s * 0.205)) return;
+      ctx.globalAlpha = alpha * k;
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, w, h);
     }
+    function chip(x, y, w, col) {
+      const l = x - (w >> 1), top = y - (w >> 1);
+      if (w >= 2) put(l - 1, top, w + 2, w + 1, dark, fade * 0.65);
+      else put(l, top + 1, w, w, dark, fade * 0.84);
+      put(l, top, w, w, col);
+      if (w >= 3) put(l, top, w - 1, 1, light);
+    }
+    if (r.possession === 'loose') {
+      // 普通失误后的地板球仍然只提示两点。
+      const k = (away ? 0.92 : 1) * Math.min(1, (1 - u) * (away ? 1.7 : 2));
+      const w = u < (away ? 0.64 : 0.74) ? 2 : 1;
+      put(Math.round(c.x + side * (core + 1 + u * 2) - w / 2), Math.round(c.y - 2 - u - w / 2), w, w, r.col, k);
+      put(Math.round(c.x + side * (core + 2 + u) - 0.5), Math.round(c.y + 0.5 - u), 1, 1, '#fff4d9', k);
+    } else if (board) {
+      // C 晶片飞溅。大颗粒翻转抛落，两颗小碎粒在内圈跟随。
+      const count = 5 + r.level, rise = -12 * u + 13 * u * u;
+      for (let i = 0; i < count; i++) {
+        const a = -0.16 + i * Math.PI * 2 / count + 0.08 * Math.sin(9 * i);
+        const reach = scale * (14 + i * 5 % 11) * step;
+        const [x, y] = at(a, core + 3 + reach, rise);
+        const w = u < 0.48 ? (i % 2 ? 3 : 4) : u < 0.72 ? 2 : 1;
+        const h = (Math.floor(6 * u) + i) % 3 === 0 ? Math.max(1, w - 2) : w;
+        if (w > 2 && h > 1 && i % 2 === 0) {
+          const k = w - 1;
+          for (let j = -k; j <= k; j++) {
+            const span = k - Math.abs(j);
+            put(x - span - 1, y + j + 1, 2 * span + 3, 1, dark, fade * 0.72);
+            put(x - span, y + j, 2 * span + 1, 1, j < 0 ? mid : edge);
+          }
+          put(x - 1, y - 1, 2, 2, light);
+        } else {
+          const l = x - (w >> 1), top = y - (h >> 1);
+          put(l - 1, top, w + 2, h + 1, dark, fade * 0.74);
+          put(l, top, w, h, i % 2 ? mid : edge);
+          if (w > 1) put(l, top, w - 1, Math.max(1, h - 1), i % 2 ? light : mid);
+        }
+        for (let j = 0; j < 2; j++) {
+          const [sx, sy] = at(a + 0.22 + 0.23 * j, core + 1 + reach * (0.42 + j * 0.34), rise * 0.67);
+          chip(sx, sy, j === 0 && u < 0.4 ? 2 : 1, j === 0 ? light : mid);
+        }
+      }
+    } else {
+      // D 扇形迸发。截传朝来球侧，掏球和捅球略向下扫。
+      const axis = r.possession === 'steal' || r.possession === 'poke' ? 0.26 : -0.12;
+      const count = 4 + r.level, lift = u * u * 3;
+      for (let i = 0; i < count; i++) {
+        const a = axis + (i / (count - 1) - 0.5) * 2.83;
+        const reach = scale * (i % 2 === 0 ? 18 : 29) * step;
+        const [x, y] = at(a, core + 2 + reach, lift);
+        if (u < 0.64) {
+          const size = i % 2 ? 4 : 2;
+          for (let k = size; k >= 0; k--) {
+            const [tx, ty] = at(a, core + 2 + reach - k, lift);
+            chip(tx, ty, k > size / 2 ? 1 : 2, k > size / 2 ? edge : mid);
+          }
+          chip(x, y, 2, light);
+        } else chip(x, y, u > 0.65 ? 1 : i % 2 ? 3 : 2, i % 2 ? light : edge);
+        chip(...at(a + 0.035, core + 2 + reach * 0.70, lift), u > 0.65 ? 1 : 2, mid);
+        chip(...at(a - 0.04, core + 2 + reach * 0.39, lift), 1, i % 2 ? light : edge);
+      }
+      for (let i = -1; i <= 1; i++) chip(...at(axis + Math.PI + i * 0.72, core + 1 + 6 * step), 1, mid);
+    }
+    ctx.fillStyle = ink;
     ctx.globalAlpha = alpha;
   }
   function latestInterceptSnap(parts) {

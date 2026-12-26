@@ -53,41 +53,60 @@ function claim({p, from, kind}) {
   if (kind === 'pass') { T3.T.pass = {from}; T3.claimPass(T3.T.pass, p); }
   else A.pickup(p);
 }
-// 限制单次触点的大小、范围、寿命，换边只改色，录像不需要存每个像素。
+// 截传和抢断用 D 扇形，篮板用 C 晶片。只存触点，回放重新绘制。
 function checkTouch(r) {
-  const saved = PH.TAPE.quantize(r);
-  assert(!r.parts && r.T <= 0.161);
-  const draw = (burst,t) => {
-    const rects=[];
-    const canvas={globalAlpha:1,fillRect(x,y,w,h){
+  const saved = PH.TAPE.quantize(r), board = r.possession.endsWith('reb'), loose = r.possession === 'loose';
+  const away = r.col === '#ff6b5e';
+  assert(!r.parts);
+  assert.equal(r.T, loose ? 0.1 : (board ? 0.32 : 0.275) * (0.79 + 0.07 * r.level));
+  const draw = (burst, t, ball = {x:0,y:0,r:4}, heads = []) => {
+    const rects = [];
+    const canvas = {globalAlpha:0.8,fillStyle:'#123456',fillRect(x,y,w,h){
       assert([x,y,w,h].every(Number.isInteger));
-      assert(w<=2 && h<=2 && Math.hypot(x,y)<=13);
-      assert(Math.hypot(Math.max(x,-x-w,0), Math.max(y,-y-h,0))>4);
+      assert(w>0 && w<=9 && h>0 && h<=5 && Math.hypot(x,y)<=46);
+      const dist = (cx,cy) => Math.hypot(Math.max(x-cx,cx-x-w,0),Math.max(y-cy,cy-y-h,0));
+      assert(dist(0,0)>4 && dist(ball.x,ball.y)>ball.r+0.45);
+      for (const p of heads) assert(dist(p.x,p.y)>0.205*p.s);
       rects.push([x,y,w,h,this.fillStyle,this.globalAlpha]);
     }};
     PH.render.useCanvas(canvas);
-    PH.render.drawPossessionTouch({...burst,t},{x:0,y:0,s:30},{x:0,y:0,r:4},[]);
-    assert.equal(canvas.globalAlpha,1);
+    PH.render.drawPossessionTouch({...burst,t},{x:0,y:0,s:30},ball,heads);
+    assert.equal(canvas.globalAlpha,0.8);
+    assert.equal(canvas.fillStyle,'#123456');
     return rects;
   };
-  const first=draw(r,0), tail=draw(r,r.T*0.85);
-  assert.equal(first.length,1+r.level);
-  assert.equal(first.reduce((n,q)=>n+q[2]*q[3],0),[0,5,9,10][r.level]);
-  assert.equal(first[0][4],r.col);
-  assert(tail.every(q=>q[2]===1 && q[3]===1));
-  assert(tail[0][5]<first[0][5]);
+  const first=draw(r,0), mid=draw(r,r.T/3), tail=draw(r,r.T*0.85);
+  assert(first.length && mid.length && tail.length);
+  if (loose) {
+    assert.equal(first.length,2);
+    assert.equal(first[0][4],r.col);
+  } else {
+    const radius = rects => Math.max(...rects.map(([x,y]) => Math.hypot(x,y)));
+    assert(radius(mid)>radius(first)+8);
+    assert.equal(mid.some(q=>q[2]>=7),board,'只有晶片有宽菱形');
+    assert.equal(mid.some(([x])=>x*r.side < -13),board,'扇形只朝一侧远射');
+    assert(mid.some(q=>q[4]===(away?'#ff695a':'#fff4cf')));
+    const [bx,by]=mid[0], [hx,hy]=mid[Math.floor(mid.length/2)];
+    const masked=draw(r,r.T/3,{x:bx,y:by,r:4},[{x:hx,y:hy,s:30}]);
+    assert(masked.length>0 && masked.length<mid.length);
+  }
+  assert(tail.every(q=>q[5]<0.4));
   assert.deepEqual(draw(saved,0),first);
+  assert.deepEqual(draw(r,-DT),[]);
   assert.deepEqual(draw(r,r.T),[]);
-  const flipped=draw({...r,col:r.col==='#faf9f6'?'#ff6b5e':'#faf9f6'},0);
+  const flipped=draw({...r,col:away?'#faf9f6':'#ff6b5e'},0);
   const geometry=rects=>rects.map(q=>q.slice(0,4));
   assert.deepEqual(geometry(first),geometry(flipped));
   assert.notDeepEqual(first,flipped);
 }
-function cue(p, kind, level) {
+function cue(p, kind, level, previous = null) {
   const marks = G.fx.rings.filter(r => r.possession), board = kind.endsWith('reb');
   // 掏球时已提示，拿稳球时不在新位置重画。
-  assert.equal(marks.length,kind==='steal'?0:1);
-  if (marks.length) {
+  if (kind === 'steal') {
+    assert.equal(marks.length,previous ? 1 : 0);
+    if (previous) assert.equal(marks[0],previous);
+  } else {
+    assert.equal(marks.length,1);
     const r=marks[0];
     assert.equal(r.pid,p.id);
     assert.equal(r.level,level);
@@ -182,7 +201,8 @@ for (const flip of [false,true]) {
   assert.deepEqual([spot.x,spot.y,spot.z],[2.79,12.279,1.22]);
   assert(!G.fx.parts.length && !G.fx.slow && !sounds.length);
   for(let i=0;i<11;i++) if (A.teamPace(DT)) G.time+=DT;
-  claim(strip); cue(strip.p,'steal',3);
+  assert(spot.t>0 && spot.t<spot.T);
+  claim(strip); cue(strip.p,'steal',3,spot);
   const free = setup(plays[1],flip);
   for (const q of G.players) if (q.tm !== free.p.tm) q.y = 4;
   claim(free); cue(free.p,'dreb',1);
@@ -192,7 +212,10 @@ for (const flip of [false,true]) {
   claim(fight); cue(fight.p,'oreb',3);
   const poke = setup(plays[5],flip);
   G.ball.poke = { from:poke.from.id, by:poke.p.id, t:G.time };
-  claim(poke); cue(poke.p,'steal',3);
+  game._qa.managerTouch(poke.p,'poke',2);
+  const pokeSpot=G.fx.rings[0];
+  checkTouch(pokeSpot);
+  claim(poke); cue(poke.p,'steal',3,pokeSpot);
   assert.equal(G.stats[poke.p.id].stl,1);
   const miss = setup(plays[5],flip);
   G.ball.handleDrop = false;

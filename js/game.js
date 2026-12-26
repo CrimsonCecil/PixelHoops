@@ -8068,7 +8068,10 @@
   function managerTouch(pl, kind, level) {
     if (G.phase !== 'live' || G.intro || G.replay || PH.tapeView?.open || G.ball.dead) return;
     const b = G.ball, team = TM(pl);
-    G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: 0.07 + level * 0.03, at: G.time,
+    // 只延长触点的绘制时间，不改变顿帧和慢放。普通地板球维持原来的轻提示。
+    const board = kind === 'oreb' || kind === 'dreb';
+    const T = kind === 'loose' ? 0.10 : (board ? 0.32 : 0.275) * (0.79 + 0.07 * level);
+    G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T, at: G.time,
       side: b.vx > 0 ? -1 : 1, col: interceptionStyle(team, interceptionTeam()).col,
       possession: kind, level, pid: pl.id });
   }

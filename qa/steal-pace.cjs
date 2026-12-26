@@ -6,7 +6,7 @@ const main = fs.readFileSync(__dirname + '/../js/main.js', 'utf8');
 const loop = main.slice(main.indexOf('  function advanceMatch('), main.indexOf('  function frame(ts)'));
 const DT = 1 / 60;
 // 每个倍速从同一份新赛局开始，不继承上场的经理人轮换、战术记忆等状态。
-function run(speed, fps, matchSeed = 1605, play) {
+function run(speed, fps, matchSeed = 1607, play) {
   let seed = 83, saved;
   const ctx = vm.createContext({ setTimeout() {}, clearTimeout() {}, Math: Object.create(Math), localStorage: {
     getItem: () => saved ?? null, setItem: (k, v) => { saved = v; }
@@ -104,7 +104,8 @@ const duren = [
   {"t":110.133,"score":[9,2],"fromId":4,"ball":[4.89,8.999,1.461,-18.984,-1.952],"players":[[4.639,9.805,8.029],[-4.145,8.929,-2.066],[4.035,9.09,-1.442],[-5.279,7.587,-3.791],[6.393,9.293,-4.352],[5.425,7.786,-1.304]]}
 ];
 for (const play of duren) for (const speed of [1, 2, 4]) assert.equal(run(speed, 60, 7, play).team, 0);
+// 当前跑位下，1607 首次截传为对方，1605 为我方。
 const first = run(1, 60);
 for (const fps of [30, 60, 120]) for (const speed of [2, 4]) assert.deepEqual(run(speed, fps), first);
 assert.equal(first.team, 1, '对方截传');
-assert.equal(run(1, 60, 1607).team, 0, '我方截传');
+assert.equal(run(1, 60, 1605).team, 0, '我方截传');
