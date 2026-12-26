@@ -2177,19 +2177,25 @@
     });
   }
   function fitBadgePops(cardPrefix, ...colPrefixes) {
-    // 先读完两侧卡片再更新列。换人或屏幕转向后，喊话与徽章共享同一组边界。
-    const cards = [0, 1].map((i) => {
+    // 教练喊话对齐比分牌的左右两端。窄屏上给两侧球员卡留出边距。
+    const manager = cardPrefix === 'pc' && G.mode === 't3' && PH.T3.T.manager;
+    let side = 0;
+    const bottoms = [0, 1].map((i) => {
       const card = $(cardPrefix + i), height = card.offsetHeight;
-      return {
-        bottom: height ? card.offsetTop + height + 'px' : '',
-        width: height && G.mode === 't3' && PH.T3.T.manager ? card.offsetWidth + 'px' : ''
-      };
+      if (manager && height) side = Math.max(side, card.offsetWidth + 4 * scale);
+      return height ? card.offsetTop + height + 'px' : '';
     });
-    cards.forEach(({bottom, width}, i) => {
+    if (manager) {
+      const bar = $('scorebar'), room = Math.floor(stage.clientWidth - 2 * (side + 5));
+      // 宽屏按标注占比分牌约三分之一。过窄时优先保证短句仍可读。
+      const width = Math.min(Math.round(bar.clientWidth * 0.34), Math.max(112, Math.floor(room / 2)));
+      if (bar._room !== room) { bar._room = room; bar.style.setProperty('--call-room', room + 'px'); }
+      if (bar._width !== width) { bar._width = width; stage.style.setProperty('--call-width', width + 'px'); }
+    }
+    bottoms.forEach((bottom, i) => {
       for (const prefix of colPrefixes) {
         const col = $(prefix + i);
         if (col._bottom !== bottom) { col._bottom = bottom; col.style.setProperty('--pcard-bottom', bottom); }
-        if (col._width !== width) { col._width = width; col.style.setProperty('--pcard-width', width); }
       }
     });
   }
@@ -2766,7 +2772,7 @@
   // 数据大字反馈：信息卡下方弹「图标 +N」，约 1.8 秒
   const SPK = { pts: '分', reb: '板', ast: '助', stl: '断', blk: '帽' }, sEls = new Map();
   function spops() {
-    // 经理人将两侧空位留给教练。只停画弹标，保留事件、统计以及旧节点清理。
+    // 经理人模式只停画弹标，保留事件、统计以及旧节点清理。
     const events = G.mode === 't3' && PH.T3.T.manager ? [] : G.spops || [];
     const L = events.filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
     for (const x of L) {

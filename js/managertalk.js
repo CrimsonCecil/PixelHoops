@@ -31,7 +31,7 @@
   }
   function occupied(){
     const g=PH.game.G;
-    // 进球死球后可能接回放和对方变阵。此时球员卡下的气泡会被遮住。
+    // 进球死球后可能接回放和对方变阵。此时比分牌下的气泡会被遮住。
     return g.intro || g.replay || PH.managerCutin.active || $('mh-trigger') ||
       g.phase==='dead' || (g.phase==='check' && g.hlQ && PH.T3.T.replay && PH.game.replayFlow.enabled());
   }
@@ -51,7 +51,7 @@
     let onStart;
     if(comic) onStart=PH.managerBubble.draw(canvas,d.id,team,it.short);
     else if(!ref) PH.managerPortrait.draw(canvas,d.id);
-    $(comic?'scol'+team:'stage').append(box);
+    $(comic?'scorebar':'stage').append(box);
     const alive=()=>sequence===seq && box.isConnected && valid();
     PH.audio.coachVoice(role,n,alive,scene==='duel' || scene==='game' && !ref && n<6,onStart);
     expiry=setTimeout(()=>{ if(seq===sequence)dismiss(); },Math.max(1850,duration(role,n)+360));

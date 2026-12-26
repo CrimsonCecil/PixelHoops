@@ -3366,7 +3366,7 @@
         ctx.font = font; ctx.lineWidth = 3; ctx.strokeStyle = '#23102e'; ctx.strokeText(text, 0, y, width);
         ctx.fillStyle = col; ctx.fillText(text, 0, y, width);
       };
-      // 经理人右侧球员卡下方留给客队教练。连招仍显示在设置按钮左侧。
+      // 经理人模式的连招显示在设置按钮左侧，避开球员徽章。
       if (G.mode === 't3' && PH.T3?.T.manager) {
         ctx.translate(W - 39, H - 12);
         line(c.name + '  ' + c.shown + ' HITS', 0, "11px 'Fusion Pixel 12px Proportional SC', monospace", '#ffe073', W * 0.23);
