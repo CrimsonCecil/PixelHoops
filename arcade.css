@@ -57,18 +57,20 @@
 #stage #menu .arc-main b { color:inherit; font-size:inherit; }
 .arc-main svg { width:1.14em; height:1.14em; flex:none; }
 .arc-main svg:last-child { margin-left:auto; }
-#stage #menu .arc-main nav button:is(.active,:hover,:focus-visible,.pf) {
+#stage #menu[data-view=home] .arc-main nav button.pf,
+#stage #menu[data-view=home]:not(:has(.pf)) .arc-main nav button.active {
   color:#101828; background:var(--arc-hot); border-color:#ffb180;
   box-shadow:-5px 0 #0b1425,-10px 0 var(--arc-hot),inset 0 -4px #de582e,inset 0 3px #ffb278;
 }
-#stage #menu .arc-main nav:has(:is(:hover,.pf,:focus-visible)) button.active:not(:is(:hover,.pf,:focus-visible)) {
-  background:#172942; border-color:#6f83ae; color:#f5f7ff; box-shadow:0 4px #080c1e;
+#stage #menu[data-view=home] :is(.arc-tools, .arc-bottom, #menutop) button.pf,
+#stage #menu[data-view=home] #front-quit.pf {
+  color:#101828; background:var(--arc-hot); border-color:#ffb180;
 }
 .arc-tools,.arc-bottom { display:flex; position:absolute; align-items:center; gap:.65em; left:6.25%; top:3.5%; font-size:var(--arc-sub); }
 .arc-tools strong { font-size:1.26em; margin-right:.4em; }
 .arc-tools strong::before { content:'◉'; color:var(--arc-hot); margin-right:7px; }
 .arc-bottom { top:auto; bottom:3.5%; right:3.3%; color:var(--arc-muted); }
-.arc-bottom span { margin-right:auto; }
+.arc-bottom span { margin-right:auto; white-space:nowrap; }
 #stage #menu :is(.arc-tools,.arc-bottom) button {
   min-height:var(--arc-hit); padding:0 .96em; font-size:inherit; background:#0b192cee;
   color:#e2edff; border:1px solid #7192b3a1; box-shadow:none;
@@ -77,6 +79,21 @@
 #stage #menu #front-quit { top:3.5%; left:1.7%; min-height:32px; height:var(--arc-hit); width:var(--arc-hit); }
 #stage #menu[data-view=home] #menutop { top:3.5%; right:3.3%; }
 #stage #menu[data-view=home] #menutop button { min-height:var(--arc-hit); }
+#stage:has(#menu[data-view=home]:not(.hidden)) #padtoast {
+  position:fixed; top:calc(3.5dvh + var(--arc-hit) + 9px); width:max-content; max-width:94vw;
+  font-size:var(--arc-sub); text-align:center; line-height:1.4; white-space:normal;
+}
+@media(max-width:680px) {
+  #stage #menu[data-view=home] #padchip,.arc-bottom #home-hint { display:none; }
+}
+@media(max-width:850px) and (orientation:portrait) {
+  #stage:has(#menu[data-view=home]:not(.hidden)) #padtoast { top:48dvh; }
+}
+@media(max-height:530px) and (orientation:landscape) {
+  #stage:has(#menu[data-view=home]:not(.hidden)) #padtoast {
+    left:auto; right:3.3vw; transform:none; max-width:54vw;
+  }
+}
 #opening[open] { padding:0; margin:0; color:#fff; font-family:var(--font); }
 #opening.title::after,#opening.title>div,#opening #press-start[hidden] { display:none; }
 #opening #press-start {
@@ -643,6 +660,12 @@
 @media(max-width:390px) and (orientation:portrait) {
   #stage #menu[data-view=select][data-format=king] #front-roster-title { max-width:12vw; font-size:14px; }
   #stage #menu[data-format=king] .king-tools input { width:10px; }
+}
+@media(max-width:360px) and (orientation:portrait) {
+  #stage #menu[data-view=home] .arc-tools { left:48px; gap:4px; }
+  #stage #menu[data-view=home] :is(.arc-tools,#menutop) button { padding-inline:4px; }
+  #stage #menu[data-view=home] #btn-qvol span { min-width:1.6em; }
+  #stage #menu[data-view=home] .arc-main { top:max(10%, 66px); }
 }
 
 /* 不按固定列数缩名字。卡片能排两行全名，长名字和增大字号都可以撑高该行。 */

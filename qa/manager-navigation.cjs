@@ -1,19 +1,21 @@
-// 本机内存服。用实际方向键、模拟标准手柄及触屏交替操作，不直接调用界面事件。
+// 本机内存服，或只读验证广州正式服。用实际方向键、模拟标准手柄及触屏交替操作，不直接调用界面事件。
 const assert = require('node:assert/strict'), path = require('node:path');
 const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 
 (async () => {
+  const production = process.env.PH_GUANGZHOU === '1';
   const { startServer } = await import('../tencent/server.mjs');
-  const server = await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),
+  const server = production ? null : await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),
     selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
   const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
   try {
-    const origin = 'http://127.0.0.1:' + server.port, errors = [];
+    const origin = production ? 'https://106.52.182.254' : 'http://127.0.0.1:' + server.port, errors = [];
     const page = await browser.newPage({viewport:{width:1280,height:720},hasTouch:true,
       serviceWorkers:'block',reducedMotion:'reduce'});
-    page.setDefaultTimeout(6000);
+    page.setDefaultTimeout(production ? 90000 : 6000);
     page.on('pageerror', e => errors.push(e.message));
-    await page.route('**/*', r => new URL(r.request().url()).origin === origin ? r.continue() : r.abort());
+    if (production) await page.routeWebSocket('**/*', socket => socket.close());
+    await page.route('**/*', r => new URL(r.request().url()).origin === origin && ['GET','HEAD'].includes(r.request().method()) ? r.continue() : r.abort());
     await page.addInitScript(() => {
       localStorage.setItem('ph_autofs','off');
       localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],
@@ -41,8 +43,11 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const tap = selector => page.locator(selector).tap();
     const scroll = () => page.locator('#over .bx-wrap').evaluate(el=>el.scrollLeft);
     await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
+    if (production) assert.equal(await page.evaluate(() => window.__API_BASE__), origin);
     await page.waitForSelector('#front-solo');
-    await key('ArrowDown'); await key('Enter');
+    // 首页默认选中本地开打，第一次向下就应移动到在线对战。
+    await key('ArrowDown'); await focus('#front-online');
+    await key('ArrowUp'); await focus('#front-solo'); await key('Enter');
     for (let i=0;i<3;i++) await pad('Down');
     await focus('#front-manager'); await pad('A');
     await focus('[data-hire="23"]'); await pad('Right'); await focus('[data-hire="14"]');
@@ -110,5 +115,5 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForSelector('#menu[data-view=manager]:visible');
     assert.deepEqual(errors,[]);
     console.log('PASS 经理人单焦点、触屏与手柄切换、赛中与终场导航、高阶表横滚 '+max+'px、返回球队');
-  } finally { await browser.close(); await server.close(); }
+  } finally { await browser.close(); await server?.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});
