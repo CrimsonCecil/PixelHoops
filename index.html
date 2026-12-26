@@ -476,6 +476,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (name === 'render' ? '-manager-matchup-stamina-v1-post-steps-v1' : '') +
     (['game', 'render'].includes(name) ? '-manager-touch-dc-v1' : '') +
+    (['circuit','manager','managerview'].includes(name) ? '-manager-draw-v1' : '') +
     (['manager','managerview','managerdraft','managerstaff','managerbench','main','frontend'].includes(name) ? '-manager-lives-v1' : '') +
     (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +

@@ -33,7 +33,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
       await click('[data-act=start]');
       await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
       await page.waitForFunction(()=>PH.game.G.phase==='live');
-      assert.deepEqual(await page.evaluate(()=>PH.game.G.players.slice(3).map(p=>p.arch.key)),['dmitchell','hauser','missi']);
+      assert.deepEqual(await page.evaluate(()=>PH.game.G.players.slice(3).map(p=>p.arch.key)),saved.rivals[0]);
     };
     const reward = async n=>{
       await page.waitForSelector('.md-top');
@@ -103,6 +103,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
     const fresh=await state();
     assert.equal(fresh.losses,0);assert.equal(fresh.lives,3);assert.equal(fresh.team.length,0);
     assert.equal(fresh.pack.length,3);
+    assert.notDeepEqual(fresh.rivals[0],saved.rivals[0]);
     await shot('new-draft');
     assert.deepEqual(errors,[]);
     console.log('PASS '+site+' 第三败结束本届，没有卡包或重试，刷新后保留战绩，重选恢复三命');
