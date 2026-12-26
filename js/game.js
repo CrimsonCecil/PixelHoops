@@ -626,6 +626,7 @@
     ['stlPassWindow', 'def', '主动截传 触球窗口', 0.065, 0.02, 0.14, 0.005, '越大伸手前后越多时间能截到球；秒'],
     ['stlPassHand', 'def', '主动截传 手部判定半径', 0.25, 0.12, 0.35, 0.01, '越大球越容易擦到截传的手；从手到球心的距离，米'],
     ['stlPassGrip', 'def', '主动截传 抓稳概率', 0.88, 0, 1, 0.01, '越大对准球路伸手后越容易抓住；仍受能力、球种与触球位置影响'],
+    ['stlPassHitT', 'def', '截传 拿稳球时停顿', 0.09, 0, 0.2, 0.01, '越大双方截下传球时停顿越久；秒，0 关闭，不影响掏球和捅球'],
     ['stlPassMiss', 'def', '主动截传 扑空恢复', 0.50, 0.15, 0.95, 0.01, '越大扑空后补步、刹住重心的时间越长；秒'],
     ['stlSqv', 'def', '抢断 挤位扣分', 4, 0, 10, 0.1, '点：每次伸手扣掉的卡位值（sqv）'],
     ['stlR', 'def', '抢断 够得着距离', 1.4, 0.5, 3, 0.05, '米：离持球人超过这个距离直接落空'],
@@ -708,7 +709,7 @@
     ['stlPokeVol', 'def', '抢断 捅球音效音量', 1, 0, 2, 0.05, '倍率：捅球拍击与亮音，0 关闭；仍受设置中的音效和总音量控制'],
     ['stlPokeFxT', 'def', '抢断 捅球切痕时长', 0.30, 0, 0.6, 0.01, '秒：白芯切痕在脱手点停留的现实时间，0 关闭切痕'],
     ['stlPokeFxRange', 'def', '抢断 捅球切痕范围', 1.35, 0.6, 2, 0.05, '倍率：只调切痕的前伸和侧向展开，不改抢断距离'],
-    ['stlPokeHitT', 'def', '抢断 捅球命中顿帧', 0.06, 0, 0.2, 0.01, '秒：捅球、抢断或截传时的停顿；回放不重复触发'],
+    ['stlPokeHitT', 'def', '抢断 捅球命中顿帧', 0.06, 0, 0.2, 0.01, '秒：捅球或直接掏球时的停顿；回放不重复触发'],
     ['stlPokeShake', 'def', '抢断 捅球命中震屏', 4, 0, 12, 0.5, '像素：只在切成散球的瞬间轻震'],
     ['stlPokeSlowT', 'def', '抢断 捅球慢动作时长', 0.36, 0, 2, 0.01, '秒：双方抢断顿帧后的慢放；回放不重复触发'],
     ['stlPokeSlowK', 'def', '抢断 捅球慢动作速度', 0.45, 0.05, 1, 0.05, '倍率：捅球、直接抢断和拦截传球的慢动作'],
@@ -4503,6 +4504,11 @@
     oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板', sfx: 'oreb' },
   };
   function bigPlay(kind, pl, x, y, z, tier, hs) { const B = BIG[kind]; hype(tier == null ? 1 : tier, pl, Object.assign({ x: x, y: y, z: z, hs: hs || 0 }, B)); }
+  function interceptionTeam() {
+    // 经理人执教第 0 队，六名球员均由电脑控制。普通观战仍使用中性提示。
+    if (G.mode === 't3' && PH.T3?.T?.manager) return 0;
+    return G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu')?.tm ?? null;
+  }
   function interceptionStyle(team, localTeam) {
     return localTeam == null ? { col: '#5ee0ff', sfx: 'steal' } : team === localTeam ? { col: '#7dff8a', sfx: 'interceptGood' } : { col: '#ff6b5e', sfx: 'interceptBad' };
   }
@@ -5541,7 +5547,7 @@
     const passRecovered = reason !== 'intercept' && !dropFrom && b.state === 'loose' && !b.wasShot && !b.dead &&
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
     const tookPass = reason === 'intercept' || passRecovered;
-    const local = tookPass && G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
+    const localTeam = tookPass ? interceptionTeam() : null;
     const missVoice = b.missVoice;
     b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
@@ -5567,7 +5573,7 @@
     b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z;
     if (passRecovered) {
       // 3V3 的漏传由对方拿稳，也是一次完整的传球接管。
-      passTakeEffect(pl, local?.tm, [b.x, b.y, Math.max(b.z, 0.10)], G.mode === 't3' ? 'catch' : 'recover');
+      passTakeEffect(pl, localTeam, [b.x, b.y, Math.max(b.z, 0.10)], G.mode === 't3' ? 'catch' : 'recover');
     } else if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
@@ -5577,9 +5583,9 @@
       actionZoom('Steal', b.x, b.y, b.z, pl.id);
       // 仅在传球被对方拿稳时慢放。捅球和直接掏球在脱手时已经触发，捡回不再触发。
       if (tookPass) {
-        const slowed = stealBeat();
-        // 仅复用原先本机 3V3 己方的低音，不新增音效或向房间广播。
-        if (slowed && G.mode === 't3' && local && TM(local) === TM(pl) && !PH.game.isOnline?.()) sfx('interceptSlow');
+        const slowed = stealBeat(K.stlPassHitT);
+        // 沿用单机 3V3 己方截传的低音，联机仍只同步一次阵营提示。
+        if (slowed && G.mode === 't3' && localTeam === TM(pl) && !PH.game.isOnline?.()) sfx('interceptSlow');
       }
     }
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
@@ -7766,11 +7772,11 @@
       [hand + 'p']: 0.33 + 0.48 * recoil + 0.25 * brace, [hand + 'q']: 0.24 + 0.14 * brace, [hand + 'e']: 0.60 + 0.87 * recoil,
       [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
   }
-  function stealBeat() {
+  function stealBeat(hitT = K.stlPokeHitT) {
     // 联机由房主统一推进比赛钟，客机只接收快照，不二次减速。
     if (G.phase !== 'live' || G.replay || G.mode === 'demo' || PH.tapeView?.open) return false;
     const F = G.fx;
-    F.hit = Math.max(F.hit, K.stlPokeHitT);
+    F.hit = Math.max(F.hit, hitT);
     if (K.stlPokeSlowT <= 0 || (F.slow > 0 && F.slowScale == null)) return false;
     F.slow = Math.max(F.slow, K.stlPokeSlowT); F.slowScale = K.stlPokeSlowK; F.slowC = 0;
     return true;
@@ -11775,7 +11781,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
-    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
+    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
   function zones(pl) {
@@ -12336,7 +12342,7 @@
     stlPokeVol: ['捅球 音效音量倍数', '越大捅球拍击与亮音越响；0 = 静音，仍受全局音量控制'],
     stlPokeFxT: ['捅球 切痕时长', '越大切痕越晚散去；现实秒数，0 = 关闭切痕'],
     stlPokeFxRange: ['捅球 切痕范围', '越大切痕沿球路伸得越远、两侧张得越开；只影响画面'],
-    stlPokeHitT: ['捅球 命中顿帧时间', '越大双方捅球、抢断或截传时停顿越久；秒，0 关闭'],
+    stlPokeHitT: ['捅球 命中顿帧时间', '越大双方捅球或直接掏球时停顿越久；秒，0 关闭'],
     stlPokeShake: ['捅球 命中震屏幅度', '越大切成散球时画面轻震越明显；像素，0 = 关闭'],
     stlPokeSlowT: ['捅球 慢动作时间', '越大双方捅球、抢断或截传后慢放越久；现实秒数，0 关闭，联机由房主同步'],
     stlPokeSlowK: ['捅球 慢动作速度倍数', '越大双方捅球、抢断或截传后播放越快；1 = 正常速度'],

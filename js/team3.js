@@ -2179,10 +2179,10 @@
       z: A.passHeight(P.kind, P.z, end, passArc(P), u) };
   }
   function claimPass(P, d, touch) {
-    const { from } = P, local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
+    const { from } = P;
     G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); A.legacyRecovery(d); learn(from, from.m3on, -GM.K.aiPlTurn);
     if (touch) Object.assign(G.ball, touch.at);
-    A.passIntercept(d, local ? local.tm : null, touch?.hand);
+    A.passIntercept(d, A.interceptionTeam(), touch?.hand);
     A.pickup(d, 'intercept');
     if (!touch) A.float('抢断传球', d, '#7dff8a', 1);
     A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen');

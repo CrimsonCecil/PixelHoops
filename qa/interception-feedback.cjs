@@ -180,7 +180,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   const expected = local < 0 ? 'steal' : local === stealing ? 'interceptGood' : 'interceptBad';
   const ownSound = mode === 3 && local === stealing && !room;
   assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), ownSound ? [expected, 'interceptSlow'] : [expected]);
-  assert.equal(G.fx.hit, game.K.stlPokeHitT);
+  assert.equal(G.fx.hit, game.K.stlPassHitT);
   assert.equal(G.fx.slow, game.K.stlPokeSlowT);
   assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
   if (network) networkPerspectives(f, room, local, stealing, d.id, compact);
@@ -247,7 +247,7 @@ function missedPassRecovery(result, online) {
   assert.equal(G.stats[from.id].tov, +!same, 'Missed-pass turnover credit does not change');
   assert.equal(G.stats[taker.id].stl, 0, 'Recovering a missed pass is not an additional steal in the box score');
   const beat = !same;
-  assert.equal(G.fx.hit, beat ? game.K.stlPokeHitT : 0);
+  assert.equal(G.fx.hit, beat ? game.K.stlPassHitT : 0);
   assert.equal(G.fx.slow, beat ? game.K.stlPokeSlowT : 0);
   if (beat) assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
   const expected = same ? [] : [result === 'ours' ? 'interceptGood' : 'interceptBad'];
