@@ -125,8 +125,8 @@ if (typeof require === 'function' && require.main === module) {
     assert(recover.route.initial !== recover.route.end && recover.route.arrived, 'the shooter gives up a newly occupied point and reaches a new one');
     assert(open.route.arrived && open.route.marked && open.result.release && open.result.shot.pts === 3 && open.result.shot.at < 0.35 && open.result.heldAtShot, 'a real pop pass produces a shot before dribbling');
     assert(mid.route.pop && !mid.route.three && mid.result.release && mid.result.shot.pts === 2, 'a midrange specialist pops to a real two-point shot');
-    assert(fake.result.fake === 1 && fake.result.airborne && fake.result.shot.moved > 0.65 && fake.result.shot.usedDribble && fake.result.release,
-      'after a real bite, the outside shooter takes a legal dribble to establish a new shot');
+    assert(fake.result.fake === 1 && fake.result.airborne && fake.result.shot.moved > 0.65 && fake.result.steps === 1 && !fake.result.shot.usedDribble && fake.result.release,
+      'after a real bite, the outside shooter steps clear and shoots without an extra dribble');
     assert(step.result.fake === 1 && step.result.airborne && step.result.steps === 1 && step.result.release &&
       step.result.shot.pts === 2 && !step.result.shot.usedDribble, 'an eligible midrange catch can use the native up-and-under step and take a real midrange shot');
     assert.equal(drive.result.fake, 0, 'better driver can use the lane immediately');
