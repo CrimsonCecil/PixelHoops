@@ -29,15 +29,20 @@
     const seq=sequence,it=line(role,n),ref=role==='ref';
     const box=document.createElement('div');
     box.id='ml-call';box.dataset.scene=scene;box.dataset.role=role;
-    if(side!=null) box.dataset.side=side;
-    box.className=ref?'ml-ref':PH.vcl(d.ovr);
+    const comic=!ref && (scene==='game' || scene==='duel');
+    const team=side ?? 0;
+    if(comic) box.dataset.side=team;
+    box.className=comic?'ml-comic':'ml-notice '+(ref?'ml-ref':PH.vcl(d.ovr));
     box.setAttribute('role','status');
     box.innerHTML=`${ref?'<span class="ml-whistle">哨</span>':'<canvas width="40" height="40" aria-hidden="true"></canvas>'}
-      <div><strong>${ref?'裁判':d.name} · ${title}</strong><p>${it.t}</p></div>`;
-    if(!ref) PH.managerPortrait.draw(box.querySelector('canvas'),d.id);
-    $('stage').append(box);
+      <div class="ml-copy"><strong>${ref?'裁判':d.name} · ${title}</strong><p>${it.t}</p></div>`;
+    const canvas=box.querySelector('canvas');
+    let onStart;
+    if(comic) onStart=PH.managerBubble.draw(canvas,d.id,team,it.short);
+    else if(!ref) PH.managerPortrait.draw(canvas,d.id);
+    $(comic?'scol'+team:'stage').append(box);
     const alive=()=>sequence===seq && box.isConnected && valid();
-    PH.audio.coachVoice(role,n,alive,scene==='duel' || scene==='game' && !ref && n<6);
+    PH.audio.coachVoice(role,n,alive,scene==='duel' || scene==='game' && !ref && n<6,onStart);
     expiry=setTimeout(()=>{ if(seq===sequence)dismiss(); },Math.max(1850,duration(role,n)+360));
   }
   function plan(d){

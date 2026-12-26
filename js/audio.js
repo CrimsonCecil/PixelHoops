@@ -433,7 +433,7 @@
     if (!book || !voOn || !sfxOn || MIX.vo<=0 || MIX.master<=0) return;
     voFile(book.s);
   }
-  async function coachVoice(role,index,valid,casual=false) {
+  async function coachVoice(role,index,valid,casual=false,onStart) {
     const book=PH.managerLines?.[role], it=book?.lines[index];
     const token=++coachToken;
     const ready=()=>token===coachToken && voOn && sfxOn && MIX.master>0 && MIX.vo>0 && valid();
@@ -454,6 +454,7 @@
       if(voCur===src){voCur=null;voBusy=0;voLocked=false;}
     };
     src.start();
+    onStart?.(src);
   }
   // 每名球员的全部语音合成一个文件（vo/p/<球员>.mp3，40kbps 定长帧，每帧 120 字节、24ms），清单里记每句的起始帧 o 和帧数 n
   const voIdx = {}, voSpr = {};

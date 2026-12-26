@@ -13,6 +13,24 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   const shot=async name=>{if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,'talk-'+name+'.png')})};
   const click=selector=>page.locator(selector).first().click();
+  // 比较实战卡片和气泡边界，不以固定分辨率下的坐标作为基准。
+  const checkCall=async side=>{
+    const r=await page.evaluate(i=>{
+      const rect=id=>document.getElementById(id).getBoundingClientRect();
+      const card=rect('pc'+i), call=rect('ml-call'), badge=rect('bcol'+i);
+      return {dx:call.left-card.left,dw:call.width-card.width,gap:call.top-card.bottom,
+        room:badge.top-call.bottom,click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
+    },side);
+    assert.ok(Math.abs(r.dx)<=1&&Math.abs(r.dw)<=1&&r.gap>=0&&r.gap<=10&&r.room>=0,JSON.stringify(r));
+    assert.equal(r.click,'none');
+    assert.equal(await page.locator('#scol'+side+' > #ml-call.ml-comic').count(),1);
+  };
+  const statPops=()=>page.evaluate(()=>{
+    const g=PH.game.G;
+    g.spops=['pts','reb','ast','stl','blk'].map((k,i)=>({pid:i%2,k,n:i?1:3,t0:g.time}));
+    window.advanceTime(17);
+    return [g.spops.length,...Array.from(document.querySelectorAll('#spops .spop'),el=>el.textContent)];
+  });
   await page.addInitScript(()=>{
     localStorage.setItem('ph_autofs','off');
     localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],pack:null,coachPack:[23,4,10],wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
@@ -52,6 +70,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       const bytes=await (await fetch('vo/'+group.s)).arrayBuffer();let pos=0;
       for(const it of group.lines){
         if(it.o!==pos)throw Error('offset');
+        if(group!==PH.managerLines.ref && (!it.short||it.short.length>5))throw Error(it.t);
         const buf=await ctx.decodeAudioData(bytes.slice(it.o*120,(it.o+it.n)*120));
         if(buf.duration<.3||Math.abs(buf.duration-it.n*.024)>.04||!buf.getChannelData(0).some(x=>Math.abs(x)>.07))throw Error(it.t);
         pos+=it.n;n++;
@@ -84,8 +103,10 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   });
   assert.deepEqual(foul.slice(0,4),[3,true,1,0]);
   await page.waitForSelector('#ml-call[data-role=hot]:has-text("抗议过激")');
+  await checkCall(0);
   await shot('protest');
   await page.waitForFunction(()=>calls.some(c=>c.startsWith('ref:教练技术犯规')));
+  assert.equal(await page.locator('#spops #ml-call').count(),0);
   await shot('referee');
   const after=await page.evaluate(()=>{
     const gm=PH.game,g=gm.G;
@@ -117,13 +138,22 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     const g=PH.game.G;g.h5.score(g.players[3],2,'lay','上篮',false);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('防谁')));
+  await checkCall(0);
   await shot('lost');
+  await page.setViewportSize({width:844,height:390});
+  await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
+  await checkCall(0);
+  await shot('phone');
+  await page.setViewportSize({width:1366,height:768});
+  await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
+  assert.deepEqual(await statPops(),[5],'经理人仅隐藏弹标，保留五类统计事件');
   await page.waitForTimeout(5300);
   await page.evaluate(()=>{
     const g=PH.game.G;g.h5.score(g.players[0],2,'lay','上篮',false);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('这么硬')));
   await shot('praise');
+  await page.emulateMedia({reducedMotion:'no-preference'});
   // 第三次接近比分的进球。验证真实回调按进球方顺序播放两种声线。
   await page.waitForTimeout(5300);
   await page.evaluate(()=>{
@@ -133,14 +163,24 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   const first=await page.locator('#ml-call p').textContent();
   await page.waitForFunction(t=>calls.includes('hot:'+t),first);
   assert.match(await page.locator('#ml-call strong').textContent(),/严主任 · 我方教练/);
+  const frames=await page.locator('#ml-call canvas').evaluate(async el=>{
+    const seen=new Set();
+    for(let i=0;i<9;i++){seen.add(el.toDataURL());await new Promise(ok=>setTimeout(ok,65))}
+    return seen.size;
+  });
+  assert.ok(frames>1,'口型应随实际语音变化');
+  await checkCall(0);
   await shot('duel-home');
   await page.waitForSelector('#ml-call[data-scene=duel][data-side="1"][data-role=comic]');
   const reply=await page.locator('#ml-call p').textContent();
   await page.waitForFunction(t=>calls.includes('comic:'+t),reply);
   assert.match(await page.locator('#ml-call strong').textContent(),/对方教练/);
   assert.deepEqual(await page.evaluate(()=>PH.game.G.score),[4,2]);
+  await page.waitForTimeout(250);
+  await checkCall(1);
   await shot('duel-away');
   console.log('PASS duel',first,reply);
+  await page.emulateMedia({reducedMotion:'reduce'});
   await page.reload({waitUntil:'domcontentloaded'});
   await click('[data-hire="10"]');
   await page.evaluate(()=>window.advanceTime(17));
@@ -154,7 +194,13 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await click('#gm-change');
   await page.evaluate(()=>window.advanceTime(17));
   assert.equal(await page.locator('#ml-call').count(),0);
+  for(const menu of ['duel','t3']){
+    await page.goto(origin+'/?menu='+menu+'&form=0&opening=0',{waitUntil:'domcontentloaded'});
+    await click('#btn-start');
+    await page.evaluate(()=>{if(PH.game.G.intro)PH.game.introEnd();window.advanceTime(1250)});
+    assert.deepEqual((await statPops()).slice(1).sort(),['分+3','板+1','助+1','断+1','帽+1'].sort(),menu);
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS mute, score, concede, flavor, pause');
+  console.log('PASS mute, score, concede, flavor, pause, coach layout, 1V1 and 3V3 stat popups');
  }finally{await browser.close();await server.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

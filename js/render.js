@@ -3350,11 +3350,22 @@
       const age = G.time - c.last, heat = Math.min(1, (c.shown - 2) / 6), pop = Math.max(0, 1 - age / 0.22);
       const scale = Math.min(1.4, 0.84 * (1 + heat * 0.45) * (1 + Math.sin(pop * Math.PI * 0.8) * 0.28));
       ctx.save(); ctx.globalAlpha = fade;
+      ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      const line = (text, y, font, col, width = W * 0.33 / scale) => {
+        ctx.font = font; ctx.lineWidth = 3; ctx.strokeStyle = '#23102e'; ctx.strokeText(text, 0, y, width);
+        ctx.fillStyle = col; ctx.fillText(text, 0, y, width);
+      };
+      // 经理人右侧球员卡下方留给客队教练。连招仍显示在设置按钮左侧。
+      if (G.mode === 't3' && PH.T3?.T.manager) {
+        ctx.translate(W - 39, H - 12);
+        line(c.name + '  ' + c.shown + ' HITS', 0, "11px 'Fusion Pixel 12px Proportional SC', monospace", '#ffe073', W * 0.23);
+        ctx.restore();
+        continue;
+      }
       ctx.translate(W - 12 + pop * 6.6, H * (G.mode === 't5' ? 0.34 : 0.29) + 32 * scale);
       ctx.translate(Math.sin(age * 110) * pop * 2, Math.cos(age * 90) * pop);
-      ctx.scale(scale, scale); ctx.textAlign = 'right'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+      ctx.scale(scale, scale);
       ctx.shadowColor = '#140d29'; ctx.shadowBlur = 0; ctx.shadowOffsetX = 2; ctx.shadowOffsetY = 3;
-      const line = (text, y, font, col) => { ctx.font = font; ctx.lineWidth = 3; ctx.strokeStyle = '#23102e'; ctx.strokeText(text, 0, y, W * 0.33 / scale); ctx.fillStyle = col; ctx.fillText(text, 0, y, W * 0.33 / scale); };
       line(String(c.shown), -14, "italic 900 32px 'Fusion Pixel 12px Proportional SC', monospace", heat > 0.65 ? '#ff6342' : heat > 0.25 ? '#ffac32' : '#ffe66a');
       line('HITS', 8, "italic 900 11px 'Fusion Pixel 12px Proportional SC', monospace", '#fff5cf');
       ctx.restore();
