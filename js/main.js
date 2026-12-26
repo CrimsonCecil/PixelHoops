@@ -2230,7 +2230,7 @@
     });
   }
   function fitBadgePops(cardPrefix, ...colPrefixes) {
-    // 教练喊话对齐比分牌的左右两端。窄屏上给两侧球员卡留出边距。
+    // 用实际球员卡的内边界限制教练名牌向外移动的距离。
     const manager = cardPrefix === 'pc' && G.mode === 't3' && PH.T3.T.manager;
     let side = 0;
     const bottoms = [0, 1].map((i) => {
@@ -2239,10 +2239,14 @@
       return height ? card.offsetTop + height + 'px' : '';
     });
     if (manager) {
-      const bar = $('scorebar'), room = Math.floor(stage.clientWidth - 2 * (side + 5));
-      // 宽屏按标注占比分牌约三分之一。过窄时优先保证短句仍可读。
-      const width = Math.min(Math.round(bar.clientWidth * 0.34), Math.max(112, Math.floor(room / 2)));
-      if (bar._room !== room) { bar._room = room; bar.style.setProperty('--call-room', room + 'px'); }
+      const bar = $('scorebar'), span = stage.clientWidth;
+      // 两侧名牌的中心分别在场宽的 28% 和 72%，窄屏向中间收。讲话逐句轮换。
+      const width = Math.max(136, Math.min(272, Math.round(span * .176)));
+      const space = span / 2 - side - 8;
+      const stacked = space < width * .85;
+      bar.classList.toggle('ml-stack', stacked);
+      const reach = Math.floor(Math.min(span * .22 + width / 2, stacked ? span / 2 - 6 : space));
+      if (bar._reach !== reach) { bar._reach = reach; bar.style.setProperty('--call-reach', reach + 'px'); }
       if (bar._width !== width) { bar._width = width; stage.style.setProperty('--call-width', width + 'px'); }
     }
     bottoms.forEach((bottom, i) => {

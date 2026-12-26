@@ -174,8 +174,6 @@
 #ml-call.ml-notice canvas { width:3em; image-rendering:pixelated; flex:none }
 #ml-call strong { color:var(--rating); font-weight:400; font-size:.92em }
 #ml-call p { margin:0; font:inherit }
-#ml-call.ml-ref { --rating:#9be6ff; background:#0a2133f5 }
-#ml-call .ml-whistle { width:2.1em; text-align:center; background:#b5f5ff; color:#152735; padding:.25em; font-size:1.3em }
 #ml-call[data-scene=plan] { z-index:42; left:4%; bottom:2.4% }
 #ml-call[data-scene=cutin] { z-index:49; bottom:5%; left:50%; transform:translateX(-50%) }
 #stage:has(#ml-call) #mh-trigger { visibility:hidden }
@@ -206,31 +204,48 @@
   #hud:has(> #gm-live:not(.hidden)) #bpops .btab { position:static }
   #hud:has(> #gm-live:not(.hidden)) #bpops .bchip { padding-block:0 }
 }
-/* 比分牌下方一队一侧。气泡绝对定位，不参与队名和分数排版。 */
-#ml-call.ml-comic {
-  position:absolute; top:calc(100% + var(--u) + 3px); width:var(--call-width);
-  --inset:max(0px,calc((100% - var(--call-room)) / 2));
-  left:var(--inset); pointer-events:none; --call-from:-8%;
-}
-#ml-call.ml-comic[data-side="1"] { left:auto; right:var(--inset); --call-from:8% }
-/* 最窄横屏的两张球员卡之间放不下左右两侧喊话，固定分行以免开口时跳动。 */
-@media (max-width:550px) and (orientation:landscape) {
-  #hud:has(> #gm-live:not(.hidden)) .pcard { top:var(--call-bottom) }
-  #ml-call.ml-comic { --inset:0px }
-}
-/* 中央提示在矮屏也要避开教练。 */
+/* 两侧教练靠近各自的球员卡，裁判在中间用纯文字回应。 */
 #stage:has(#gm-live:not(.hidden)) {
-  --call-bottom:calc(var(--scorebar-height) + var(--call-width) * 52 / 136 + 7px);
+  --call-gap:clamp(6px,1.45vw,24px);
+  --call-height:calc(var(--call-width) * 52 / 136);
+  --call-bottom:calc(var(--scorebar-height) + var(--call-gap) + var(--call-height) + 4px);
 }
-#scorebar:has(> .ml-comic) ~ :is(#notice,#poss) { top:max(calc(var(--u) * 48),var(--call-bottom)) }
-#scorebar:has(> .ml-comic) ~ #poss { transform-origin:top center }
-#stage:has(#scorebar > .ml-comic) #banner.top { top:max(21%,calc(var(--call-bottom) + var(--u) * 24)) }
+#scorebar > #ml-call {
+  position:absolute; top:calc(100% + var(--call-gap)); pointer-events:none;
+}
+#ml-call.ml-comic {
+  --inset:calc(50% - var(--call-reach));
+  width:var(--call-width); left:var(--inset);
+}
+#ml-call.ml-comic[data-side="1"] { left:auto; right:var(--inset) }
+/* 裁判的短句略低于两侧名牌，让出比分牌正下方的空隙。 */
+#stage:has(#scorebar:not(.ml-stack) > .ml-ref) { --call-gap:clamp(12px,3.2vw,52px) }
+#scorebar > #ml-call.ml-ref {
+  left:50%; top:calc(100% + var(--call-gap) + var(--call-height) / 2);
+  transform:translate(-50%,-50%); width:max-content; max-width:9.25em;
+  font:max(14px,calc(var(--call-width) * .1))/1.25 var(--font);
+  text-align:center; text-wrap:balance; line-break:strict;
+  padding:.26em .55em; color:#f5fbff; background:#10172bf5;
+  border:1px solid #9be6ff; box-shadow:0 0 0 2px #090d20;
+}
+/* 位置随可用宽度调整，开口和收声时球员卡不跳动。 */
+#hud:has(> #gm-live:not(.hidden)) #scorebar.ml-stack ~ .pcard { top:var(--call-bottom) }
+@media (max-height:350px) and (orientation:landscape) {
+  /* 球员卡分行后，判罚横幅收紧在卡片与底部按钮之间。 */
+  #stage:has(#scorebar.ml-stack ~ #gm-live:not(.hidden)) #banner:not(.top) {
+    top:81%; --fs-lg:18px; --fs-sm:14px; animation:none;
+  }
+}
+/* 球权、违例与顶部提示为场边对白留出一行。 */
+#scorebar:has(> #ml-call) ~ :is(#notice,#poss) { top:max(calc(var(--u) * 48),var(--call-bottom)) }
+#scorebar:has(> #ml-call) ~ #poss { transform-origin:top center }
+#stage:has(#scorebar > #ml-call) #banner.top { top:max(21%,calc(var(--call-bottom) + var(--u) * 24)) }
 #ml-call.ml-comic canvas { display:block; width:100%; height:auto; image-rendering:pixelated }
 /* 画面用短句，读屏保留说话人和完整台词。 */
 #ml-call.ml-comic .ml-copy {
   position:absolute; overflow:hidden; width:1px; height:1px; clip-path:inset(50%); white-space:nowrap;
 }
-@keyframes ml-enter { from { transform:translateX(var(--call-from)); opacity:.3 } }
 @media (prefers-reduced-motion:no-preference) {
-  #ml-call.ml-comic { animation:ml-enter .14s steps(3,end) both }
+  @keyframes ml-enter { from { opacity:.3; translate:0 -4px } }
+  #scorebar > #ml-call { animation:ml-enter .14s steps(3,end) both }
 }
