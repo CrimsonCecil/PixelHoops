@@ -4898,9 +4898,14 @@
     if (screen) G.courtTalk[tm].screen = screen.id;
     return true;
   }
+  // 经理人的本方球员全由电脑控制。仅本机这场比赛允许从我方席位收听口令。
+  function hearsTeam(view, me) {
+    return me && !me.off && (me.ctrl !== 'cpu' ||
+      view === G && view.mode === 't3' && me.tm === 0 && PH.T3?.T?.on && !!PH.T3.T.manager);
+  }
   function courtTalkFor(view, seat) {
     const me = view.players[seat], c = me && view.courtTalk?.[me.tm], b = view.ball, rule = c && COURT_TALK[c.kind];
-    if (!rule || !b || b.dead || view.phase !== 'live' || view.intro || view.replay || me.off || me.ctrl === 'cpu' || view.off !== c.off) return null;
+    if (!rule || !b || b.dead || view.phase !== 'live' || view.intro || view.replay || !hearsTeam(view, me) || view.off !== c.off) return null;
     const now = courtClock(view);
     if (now < c.at || now - c.at >= rule[0]) return null;
     const from = view.players[c.from], to = view.players[c.to];
@@ -11757,7 +11762,7 @@
   }
   const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
-    rimRun, passRecoveryReady, courtTalk, courtTalkFor, invitedPass,
+    rimRun, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,

@@ -79,6 +79,7 @@
     document.documentElement.style.setProperty('--bpx', Math.max(3, Math.round(s * 1.25)) + 'px');
     document.documentElement.style.setProperty('--bps', Math.max(2, Math.round(s * 0.75)) + 'px');
     document.documentElement.style.setProperty('--bpk', Math.max(2, Math.round(s)) + 'px');
+    if (screen === 'play' && managerMatch) fitBadgePops('pc', 'bcol', 'scol');
     camShift();
   }
   window.addEventListener('resize', layout);
@@ -1908,7 +1909,7 @@
     const saved = +localStorage.getItem('ph_volume_before_mute');
     if (saved > 0 && saved <= 100) qvLast = saved;
   } catch (_) {}
-  // 声音面板：总音量 / 音乐 / 音效 / 语音，50 为默认
+  // 总音量、音乐、音效默认 50，语音默认 60。
   let mixSync = () => {};
   { const MX = [['master', '总音量'], ['music', '音乐'], ['sfx', '音效'], ['vo', '语音']];
     $('mixer').innerHTML = MX.map((m) => '<label class="mx"><span>' + m[1] + '</span><input type="range" min="0" max="100" step="1" data-mx="' + m[0] + '" data-testid="mx-' + m[0] + '"><b></b></label>').join('');
@@ -2142,15 +2143,22 @@
       if (['Enter', ' '].includes(e.key)) { e.preventDefault(); if (!e.repeat) open(); }
     });
   }
-  function fitBadgePops(cardPrefix, colPrefix) {
-    const bottoms = [0, 1].map((i) => {
+  function fitBadgePops(cardPrefix, ...colPrefixes) {
+    // 先读完两侧卡片再更新列。换人或屏幕转向后，喊话与徽章共享同一组边界。
+    const cards = [0, 1].map((i) => {
       const card = $(cardPrefix + i), height = card.offsetHeight;
-      return height ? card.offsetTop + height + 'px' : '';
+      return {
+        bottom: height ? card.offsetTop + height + 'px' : '',
+        width: height && G.mode === 't3' && PH.T3.T.manager ? card.offsetWidth + 'px' : ''
+      };
     });
-    for (let i = 0; i < 2; i++) {
-      const col = $(colPrefix + i);
-      if (col._bottom !== bottoms[i]) { col._bottom = bottoms[i]; col.style.setProperty('--pcard-bottom', bottoms[i]); }
-    }
+    cards.forEach(({bottom, width}, i) => {
+      for (const prefix of colPrefixes) {
+        const col = $(prefix + i);
+        if (col._bottom !== bottom) { col._bottom = bottom; col.style.setProperty('--pcard-bottom', bottom); }
+        if (col._width !== width) { col._width = width; col.style.setProperty('--pcard-width', width); }
+      }
+    });
   }
   function pcards() {
     const t3 = G.mode === 't3', me = t3 && G.players[localSlot];
@@ -2165,7 +2173,7 @@
       el.classList.toggle('tk', pl.tkOn > 0);
       if (el._h !== html || el._arch !== pl.arch) drawCard(el, html, pl);
     }
-    if (screen === 'play') { fitBadgePops('pc', 'bcol'); fitBadgePops('pc', 'scol'); }
+    if (screen === 'play') fitBadgePops('pc', 'bcol', 'scol');
     pcards5();
   }
   // V3.9g 5V5 信息卡：左上 = 我当前控制的球员，右上 = 他的直接对位（进攻时防我的人，防守时我防的人；没有就取最近的对手）
@@ -2710,7 +2718,9 @@
   // 数据大字反馈：信息卡下方弹「图标 +N」，约 1.8 秒
   const SPK = { pts: '分', reb: '板', ast: '助', stl: '断', blk: '帽' }, sEls = new Map();
   function spops() {
-    const L = (G.spops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
+    // 经理人将两侧空位留给教练。只停画弹标，保留事件、统计以及旧节点清理。
+    const events = G.mode === 't3' && PH.T3.T.manager ? [] : G.spops || [];
+    const L = events.filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
     for (const x of L) {
       const pl = G.players[x.pid], me = G.players[localSlot], col = pl && $('scol' + (G.mode === 't3' ? +(!!me && pl.tm !== me.tm) : x.pid));
       if (!col || !SPK[x.k]) continue;
@@ -3983,7 +3993,7 @@
     if (!playing()) return;
     const players = G.players;
     if (teamPlayers !== players) { teamPlayers = players; heardTeam.clear(); quietTeamAt = -Infinity; }
-    const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on;
+    const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || PH.managerCutin?.active || five && PH.render5?.rpl?.on;
     if (silent()) {
       const s = five ? PH.T5.T : G;
       quietTeamAt = Math.max(quietTeamAt, s.teamAsk?.at ?? -1, s.pickAsk?.at ?? -1, s.defCall?.at ?? -1,

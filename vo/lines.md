@@ -4,7 +4,7 @@
 
 ### 街区经理人场边配音
 
-本地 3V3 经理人模式新增 40 条 Gemini 普通话录音，使用 `gemini-2.5-flash-preview-tts`。沉稳、火爆、鼓励、幽默分别使用 Charon、Algenib、Gacrux、Puck，裁判使用 Alnilam。四种教练各有八句，覆盖赛前布阵、变阵插屏、进球、失分、争议判罚与特别台词。裁判八句独立录制。
+本地 3V3 经理人模式共 56 条 Gemini 普通话录音，使用 `gemini-2.5-flash-preview-tts`。沉稳、火爆、鼓励、幽默分别使用 Charon、Algenib、Gacrux、Puck，裁判使用 Alnilam。四种教练各有八句基础配音，覆盖赛前布阵、变阵插屏、进球、失分、争议判罚与特别台词。裁判八句独立录制。火爆和幽默教练各另有八句互呛录音，偶数下标先挑衅，另一种声线的下一句回敬。每场至多一次，双方分差不超过四分时出现，普通战术口令可以打断。
 
 沿用球员八句分行、句间留白的模板，增加场边语气指令。按停顿切分，检查发音并保留清楚的短句。单句响度目标 −20.7 LUFS，真峰值上限 −4 dBTP。以 24 kHz 单声道、40 kbps 固定码率打包到 `vo/coach/`，每帧 120 字节、24 毫秒。`js/managerlines.js` 记录成片的文字、起始帧和帧数，按顺序读取，不与球员的键名混用。声线分配在 `js/managerskills.js`，播放时机在 `js/managertalk.js`。用 `node qa/manager-talk.cjs` 检查播放和判罚。
 

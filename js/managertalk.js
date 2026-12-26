@@ -24,19 +24,25 @@
     return live && PH.T3.T.manager===live && PH.T3.T.on && !g.replay && !g.intro && g.winner<0
       && !PH.audio.paused && !PH.managerCutin.active && !document.hidden;
   }
-  function show(d,role,n,title,scene,valid){
+  function show(d,role,n,title,scene,valid,side){
     clear();
     const seq=sequence,it=line(role,n),ref=role==='ref';
     const box=document.createElement('div');
     box.id='ml-call';box.dataset.scene=scene;box.dataset.role=role;
-    box.className=ref?'ml-ref':PH.vcl(d.ovr);
+    const comic=!ref && (scene==='game' || scene==='duel');
+    const team=side ?? 0;
+    if(comic) box.dataset.side=team;
+    box.className=comic?'ml-comic':'ml-notice '+(ref?'ml-ref':PH.vcl(d.ovr));
     box.setAttribute('role','status');
     box.innerHTML=`${ref?'<span class="ml-whistle">哨</span>':'<canvas width="40" height="40" aria-hidden="true"></canvas>'}
-      <div><strong>${ref?'裁判':d.name} · ${title}</strong><p>${it.t}</p></div>`;
-    if(!ref) PH.managerPortrait.draw(box.querySelector('canvas'),d.id);
-    $('stage').append(box);
+      <div class="ml-copy"><strong>${ref?'裁判':d.name} · ${title}</strong><p>${it.t}</p></div>`;
+    const canvas=box.querySelector('canvas');
+    let onStart;
+    if(comic) onStart=PH.managerBubble.draw(canvas,d.id,team,it.short);
+    else if(!ref) PH.managerPortrait.draw(canvas,d.id);
+    $(comic?'scol'+team:'stage').append(box);
     const alive=()=>sequence===seq && box.isConnected && valid();
-    PH.audio.coachVoice(role,n,alive);
+    PH.audio.coachVoice(role,n,alive,scene==='duel' || scene==='game' && !ref && n<6,onStart);
     expiry=setTimeout(()=>{ if(seq===sequence)dismiss(); },Math.max(1850,duration(role,n)+360));
   }
   function plan(d){
@@ -54,7 +60,12 @@
     pending=setTimeout(()=>{ if(sequence===seq && available())fn(); },ms);
   }
   function afterPlayer(wait,fn) {
-    after(Math.max(wait,Math.min(2350,PH.audio.voiceRemaining()+60)),fn);
+    // 进球后球员也可能稍晚接话，真正开口前再检查一次。
+    after(Math.max(wait,Math.min(2350,PH.audio.voiceRemaining()+60)),()=>{
+      const left=PH.audio.voiceRemaining();
+      if(left>0) after(Math.min(1650,left+50),fn);
+      else fn();
+    });
   }
   function start(bench){
     stop();
@@ -62,13 +73,42 @@
     coach=bench.signature?.info;
     if(!coach) return;
     const d=coach, role=d.role;
-    let scores=[0,0],fouls=0;
+    // 对方只参与场边对白，不给电脑队增减属性，也不改变比赛随机序列。
+    const round=PH.manager.get().wins.length;
+    const rivalRole=role==='hot'?'comic':role==='comic'?'hot':null;
+    const candidates=PH.managerSkills.staff.filter(c=>c.role===rivalRole);
+    const rival=candidates.length ? candidates[round % candidates.length] : null;
+    let scores=[0,0],fouls=0,exchanged=false;
+    function duel(tm) {
+      const g=PH.game.G;
+      if(!rival || exchanged || scores[0]+scores[1]<3 || Math.abs(g.score[0]-g.score[1])>4) return false;
+      const first=tm?rival:d, second=tm?d:rival;
+      // 每两句为一组。进球方先挑衅，另一队用不同声线回嘴。
+      let pair=(round + d.id + g.score[tm]) % 4;
+      // 「先看看比分再吹吧」只让领先一方用。
+      if(first.role==='comic' && pair===0 && g.score[tm]>=g.score[1-tm]) pair=2;
+      const n=8+2*pair;
+      const valid=()=>available() && !PH.game.G.ft && !$('mh-trigger');
+      const say=(c,i,side)=>show(c,c.role,i,side?'对方教练':'我方教练','duel',valid,side);
+      quietUntil=performance.now()+11000;
+      afterPlayer(850,()=>{
+        if(!valid())return;
+        exchanged=true;
+        say(first,n,tm);
+        afterPlayer(duration(first.role,n)+140,()=>{
+          if(valid())say(second,n+1,1-tm);
+        });
+      });
+      return true;
+    }
+    if(rival)PH.audio.warmCoachVoice(rival.role);
     PH.audio.warmCoachVoice(role); PH.audio.warmCoachVoice('ref');
     bench.onScore=(tm,assisted)=>{
       if(!available() || performance.now()<quietUntil || $('mh-trigger')) return;
       const variant=scores[tm]++%2;
       // 纯趣味卡第一次得分或打铁改由技能台词接管。
       if(d.flavor && !bench.signature.active && d.condition==='score' && tm===0) return;
+      if(duel(tm))return;
       quietUntil=performance.now()+(role==='hot'?5900:8200);
       let n=(tm?4:2)+variant;
       if(!tm && role==='calm') n=assisted?2:3;

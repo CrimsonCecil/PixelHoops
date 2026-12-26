@@ -748,7 +748,11 @@ function waitAlley(T3, run, id, takeoff = true) {
   run(1);
   assert(!G.needClear);
   api.scoreBy(1, 3, 'shot');
-  run(62);
+  const scored = G.time, pop = G.spops.at(-1);
+  assert.deepEqual([pop.pid, pop.k, pop.n, pop.tot], [1, 'pts', 3, 5], '普通 3V3 仍记录三分弹标');
+  // 制胜球字样出现时会慢放。按比赛时间核对终场等待，另以 3 秒实时时间限制卡死。
+  for (let i = 0; i < 180 && G.phase === 'dead'; i++) run(1);
+  assert(Math.abs(G.time - scored - 1) < 2 / 60, '终场死球应保留一秒比赛时间');
   assert.deepEqual([...G.score], [5, 0]);
   assert.equal(G.phase, 'over');
   assert.equal(G.winner, 0);

@@ -3,7 +3,7 @@
   const PH = (window.PH = window.PH || {});
   let ac = null, master = null, musicGain = null, pauseGain = null, sfxGain = null, sfxDuck = null, ballGain = null, clockGain = null, voGain = null, noiseBuf = null;
   // 混音总线：音乐 / 音效 / 语音分别一路，再进总线。默认值是离线渲染测响度后定的（见 qa/mix.js）
-  const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.5 };
+  const MIX = { master: 0.8, music: 0.5, sfx: 0.5, vo: 0.6 };
   const MASTER_KEY = 'ph_master_volume';
   try {
     const saved = localStorage.getItem(MASTER_KEY);
@@ -36,7 +36,7 @@
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     applyMix();
   }
-  // 滑条 0~1，0.5 = 默认；按分贝感知映射（0.5 → ×1，1 → ×2 约 +6dB，0 → 静音）
+  // 0.5 为基准，语音默认 0.6（约 +2.53 dB）。保留滑条原有范围和静音。
   const curve = (v) => v <= 0 ? 0 : Math.pow(v / 0.5, 1.6);
   let pauseOn = false, offAc = null;
   const PAUSE_LV = 0.3, PAUSE_FADE = 0.3;
@@ -433,7 +433,7 @@
     if (!book || !voOn || !sfxOn || MIX.vo<=0 || MIX.master<=0) return;
     voFile(book.s);
   }
-  async function coachVoice(role,index,valid) {
+  async function coachVoice(role,index,valid,casual=false,onStart) {
     const book=PH.managerLines?.[role], it=book?.lines[index];
     const token=++coachToken;
     const ready=()=>token===coachToken && voOn && sfxOn && MIX.master>0 && MIX.vo>0 && valid();
@@ -441,19 +441,20 @@
     const f=book.s+'#'+index;
     voIdx[f]={s:book.s,it};
     const buf=await voBuf(f);
-    if (!buf || !ready() || ac.state!=='running') return;
-    // 只在真正准备播放时让出球员声道。比分、判罚等提示已经先留出时间。
+    if (!buf || !ready() || ac.state!=='running' || casual && pickPlaying()) return;
+    // 比赛中的普通场边喊话给战术口令让路。布阵、变阵和判罚才锁住语音。
     voStop();
     const src=ac.createBufferSource(),level=ac.createGain();
     src.buffer=buf; level.gain.value=1.18;
     src.connect(level).connect(voGain);
-    coachSrc=voCur=src; voLocked=true; voOutcome=false;
+    coachSrc=voCur=src; voLocked=!casual; voOutcome=false;
     voBusy=performance.now()+buf.duration*1000;
     src.onended=()=>{
       if(coachSrc===src) coachSrc=null;
       if(voCur===src){voCur=null;voBusy=0;voLocked=false;}
     };
     src.start();
+    onStart?.(src);
   }
   // 每名球员的全部语音合成一个文件（vo/p/<球员>.mp3，40kbps 定长帧，每帧 120 字节、24ms），清单里记每句的起始帧 o 和帧数 n
   const voIdx = {}, voSpr = {};
@@ -484,7 +485,8 @@
   voManifest();
   function voFile(s, priority = 'auto') {
     if (!voSpr[s]) voSpr[s] = voRetry(async () => {
-      const r = await fetch('vo/' + s, { priority }); if (!r.ok) throw new Error('VO sprite');
+      const version = s.startsWith('coach/') && window.__V__ ? '?v=' + window.__V__ : '';
+      const r = await fetch('vo/' + s + version, { priority }); if (!r.ok) throw new Error('VO sprite');
       return r.arrayBuffer();
     }).catch(() => { delete voSpr[s]; return null; });
     return voSpr[s];
