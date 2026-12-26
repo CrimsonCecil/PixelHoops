@@ -1630,7 +1630,7 @@
     const pair = tr ? practicePicks() : kg ? null : [lastArch.a0, lastArch.a1];
     R.setScene(tr ? practiceCourt : pickCourt());
     if (!tr) CFG.shotClock = opts.clock;
-    if (kg) GM.newGame({ mode: 'cpu', diff: Math.min(2, KING_T[KR.stage]), target: KR.target, arch0: KR.arch, arch1: KR.ladder[KR.stage], fb: opts.fb, glen: 0, cpuD: kingD(KR.stage), fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
+    if (kg) GM.newGame({ mode: 'cpu', king:true, diff: Math.min(2, KING_T[KR.stage]), target: KR.target, arch0: KR.arch, arch1: KR.ladder[KR.stage], fb: opts.fb, glen: 0, cpuD: kingD(KR.stage), fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     else GM.newGame({ mode: opts.mode, diff: opts.diff, target: opts.target, arch0: pair[0], arch1: pair[1], fb: opts.fb, glen: opts.glen, fouls: opts.fouls === 'on', travel: opts.travel === 'on' });
     replaySaveReset();
     if (opts.intro !== 'off') GM.introStart();

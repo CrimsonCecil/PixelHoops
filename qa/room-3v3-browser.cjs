@@ -110,6 +110,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const ready = p => p.locator('#front-guest-ready').click();
     const state = (p, i, want) => p.waitForFunction(({ i, want }) => document.querySelector('#state3-' + i)?.dataset.state === want, { i, want });
     const reds = guests.get(3), blues = guests.get(1);
+    // 当前默认是现役。红队要先进入传奇名单，才能在房间选择艾弗森和科比。
+    await reds.locator('#front-teams [data-tm=LEG]').click();
     await blues.locator('#front-teams [data-tm=OKC]').click();
     await Promise.all([pick(reds, 'iverson'), pick(blues, 'sga')]);
     for (const p of [host, blues, reds]) await p.waitForFunction(() =>
