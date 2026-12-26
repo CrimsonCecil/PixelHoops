@@ -90,12 +90,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.deepEqual(await page.evaluate(()=>[window.inputTeam,window.inputPlan]),[team,plan]);
       if (!live) {
         await click('[data-mt-tab=tactics]');
-        await click('[data-slot="0"]'); await click('[data-slot="2"]');
+        assert.equal(await ui('[data-slot],[data-mb-reserve],button[data-token]').count(),0);
         await click('[data-mt-tab=matchups]');
-        await order([0,1,2]);
-        const latest=(await log()).at(-1);
-        assert.equal(latest.plan.core,2);
-        assert.equal(latest.team[2],team[0]);
+        await order([2,1,0]);
+        assert.deepEqual((await log()).at(-1).team,team);
       }
       const latest=await log();
       await page.evaluate(()=>window.refuse=true);
@@ -114,6 +112,6 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       for (const [w,h] of [[1366,768],[1280,720],[1920,1080],[844,390],[390,844],[320,680]]) await layout(w,h,live?'live':'prep');
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS 赛前与临场对位、头像与连线、逆向指派、自动互换、位置跟随、三档换防、自动分配、冲突回退、键盘预览和六档尺寸。');
+    console.log('PASS 赛前与临场对位、头像与连线、逆向指派、自动互换、战术页保持阵容不变、三档换防、自动分配、冲突回退、键盘预览和六档尺寸。');
   } finally { await browser.close(); await server.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

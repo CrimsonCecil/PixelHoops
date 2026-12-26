@@ -59,22 +59,12 @@
     rim:'M16 3 L26 6 V14 L23 19 16 23 9 19 6 14 V6Z M11 12 H21 M14 15 H18'
   };
   const glyph = value => `<svg class="mt-icon" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="${symbols[value]}"/></svg>`;
-  function slot(team,i,bench=false) {
-    const k = team[i], a = star(k);
-    return `<span class="mt-pos">${bench?'替补':M.positions[i]} <b class="${PH.vcl(a.ovr)}">${a.ovr}</b></span>
-      ${face(k)}${label(k)}<span class="mt-natural">${a.pos}</span>`;
-  }
   function group(team,plan,g) {
     const entries = g==='core' ? [-1,0,1,2] : Object.keys(M[g]);
     return `<section class="mt-group mt-${g}"><h3>${groups[g]}</h3><div class="mt-grid">
       ${entries.map(v => `<button type="button" data-plan="${g}" data-choice="${v}" aria-pressed="${plan[g]===v}">
         ${g==='core' ? v===-1 ? glyph('balance')+'均衡发起' : face(team[v])+label(team[v]) : glyph(v)+M[g][v][0]}</button>`).join('')}
     </div></section>`;
-  }
-  function token(k,i,live) {
-    const inner = face(k)+label(k);
-    return live ? `<div data-token="${i}">${inner}</div>` :
-      `<button type="button" data-token="${i}" data-nonav tabindex="-1" title="换位 · ${star(k).name}">${inner}</button>`;
   }
   const cover = {
     auto:['自动','根据掩护发生时的站位判断是否换防。'],
@@ -102,22 +92,16 @@
       </div></section>
     </div>`;
   }
-  function html(team,plan,{live,scout,reserves}) {
-    const starters=live?'':`<section class="mt-group mt-lineup"><h3>首发位置 <span class="mt-instruct" role="status"></span></h3>
-      <div class="mt-grid">${team.map((k,i)=>`<button type="button" data-slot="${i}" aria-pressed="false">${slot(team,i)}</button>`).join('')}</div></section>`;
-    const court=`<div class="mt-board${live?' mt-live':reserves?' mt-roster':''}">
+  function html(team,plan,{live,scout}) {
+    return `<div class="mt-board${live?' mt-live':''}">
       <section class="mt-preview" aria-label="战术预演">
         <div class="mt-head"><span></span><h3></h3><em></em></div>
         <div class="mt-map"><div class="mt-pitch">${markings}<div class="mt-traces"></div><div class="mt-links" hidden></div>
-          ${team.map((k,i)=>token(k,i,live)).join('')}
+          ${team.map((k,i)=>`<div data-token="${i}">${face(k)}${label(k)}</div>`).join('')}
         </div></div>
         <div class="mt-caption"><div class="mt-legend"></div><p aria-live="polite"></p></div>
-      </section>`;
-    if (reserves) return court+`<div class="mt-controls">${starters}
-      <section class="mt-group mt-subs"><h3>替补席</h3>
-        <div class="mt-grid">${reserves.map((k,i)=>`<button type="button" data-mb-reserve="${k}" aria-pressed="false">${slot(reserves,i,true)}</button>`).join('')}</div>
-      </section></div></div>`;
-    return court+`<div class="mt-panel">
+      </section>
+      <div class="mt-panel">
         <div class="mt-tabs mt-grid" role="group" aria-label="战术分类">
           <button type="button" data-mt-tab="tactics" aria-pressed="true">攻防战术</button>
           <button type="button" data-mt-tab="matchups" aria-pressed="false">防守对位</button>
@@ -126,17 +110,16 @@
               <circle cx="8" cy="8" r="6"/><path d="M12 12L19 19M5 10V8M8 10V5M11 10V7"/></svg>对手属性</button>`:''}
         </div>
         <div class="mt-controls">
-        ${starters}
         ${Object.keys(groups).map(g=>group(team,plan,g)).join('')}
         </div>${assignments()}
       </div></div>`;
   }
   const xy = ([x,y]) => `left:${x/6}%;top:${y/4}%`;
-  function mount(container,keys,initial,{live,opponent,onChange,onScout,onSelect,onSub,lineup}) {
-    let team = [...keys], plan = {...initial}, source = -1, reserve = null, active = lineup?'lineup':'attack', last = '';
+  function mount(container,team,initial,{live,opponent,onChange,onScout}) {
+    let plan = {...initial}, active = 'attack', last = '';
     const root = container.querySelector('.mt-board'), el = sel=>root.querySelector(sel);
     const buttons = [...root.querySelectorAll('.mt-controls .mt-grid button')];
-    const tokens = new Map(keys.map((k,i)=>[k,el(`[data-token="${i}"]`)]));
+    const tokens = new Map(team.map((k,i)=>[k,el(`[data-token="${i}"]`)]));
     const id = live?'mt-pause':'mt-before';
     let matching=false, defender=-1, rival=-1;
     const owners = () => plan.matchups || PH.T3.autoMatchups(team,opponent.keys);
@@ -212,53 +195,44 @@
       refreshPairs(); previewPairs();
     }
     function setTab(matches) {
-      matching=matches; defender=rival=source=-1; reserve=null; last='';
+      matching=matches; defender=rival=-1; last='';
       for (const tab of root.querySelectorAll('[data-mt-tab]')) tab.setAttribute('aria-pressed',(tab.dataset.mtTab==='matchups')===matches);
       el('.mt-controls').hidden=el('.mt-traces').hidden=matches;
       el('.mt-duels').hidden=el('.mt-links').hidden=!matches;
-      if (matching) { onSelect?.(-1,null); refreshPairs(); previewPairs(); }
+      if (matching) { refreshPairs(); previewPairs(); }
       else { update(); show(); }
     }
     function update() {
       for (const b of buttons) {
-        const {slot,plan:g,choice,mbReserve} = b.dataset;
-        b.setAttribute('aria-pressed', g ? String(plan[g])===choice : mbReserve ? reserve===mbReserve : source===+slot);
+        const {plan:g,choice} = b.dataset;
+        b.setAttribute('aria-pressed',String(plan[g])===choice);
       }
-      onSelect?.(source,reserve);
-      if (!live) el('.mt-instruct').textContent = reserve ? '为 '+star(reserve).name+' 选择首发位置' :
-        source<0 ? '拖动换位，或依次点两人' :
-        '已选 '+star(team[source]).name+'，再点一人换位';
     }
     function show(b) {
       if (matching) { previewPairs(b); return; }
-      const {plan:g,choice,slot} = b?.dataset || {};
-      const group = reserve || slot!=null || (!g && source>=0) ? 'lineup' : g || active;
-      const defend = group==='defense', lineup = group==='lineup';
+      const {plan:g,choice} = b?.dataset || {};
+      const group = g || active, defend = group==='defense';
       const p = g ? {...plan,[g]:g==='core'?+choice:choice} : plan;
-      const focus = slot==null ? source : +slot;
-      const key = [group,p.core,p.attack,p.defense,focus,source,reserve,...team].join(':');
+      const key = [group,p.core,p.attack,p.defense].join(':');
       if (key===last) return;
       last = key;
       const lead = p.core<0?0:p.core, wing = lead===0?1:0, big = 3-lead-wing;
       const scheme = defend ? guards[p.defense] : moves[p.attack];
       const title = defend ? M.defense[p.defense][0] : M.attack[p.attack][0];
       const core = p.core<0?'均衡发起':star(team[p.core]).name;
-      const tip = reserve ? '已选 '+star(reserve).name+'，点首发卡或场上头像换人。' :
-        lineup ? source<0 ? (onSub?'拖到首发卡或场上头像，松手换人。':'点选场上头像或位置卡，安排持球手、侧翼和内线。') :
-        '已选 '+star(team[source]).name+'。再选一人互换位置，重选本人取消。' :
-        group==='core' ? p.core<0?'三人轮流发起进攻，按场上机会分配球权。':
+      const tip = group==='core' ? p.core<0?'三人轮流发起进攻，按场上机会分配球权。':
         core+' 优先开球和接球，遭遇包夹仍会分球。' : M[group][p[group]][1];
       const preview = !!g && p[g]!==plan[g];
       const board = el('.mt-preview');
       board.dataset.preview = group; board.dataset.scheme = defend?p.defense:p.attack;
-      el('.mt-head span').textContent = lineup?'阵容':defend?'防守':'进攻';
-      el('.mt-head h3').textContent = lineup ? '场上站位' : defend ? title : title+' · '+core;
-      el('.mt-head em').textContent = lineup ? reserve?'选择换下谁':source<0?'首发三人':'选择换位' : preview ? '预览中' : live ? '执行中' : '已选中';
+      el('.mt-head span').textContent = defend?'防守':'进攻';
+      el('.mt-head h3').textContent = defend ? title : title+' · '+core;
+      el('.mt-head em').textContent = preview ? '预览中' : live ? '执行中' : '已选中';
       el('.mt-caption p').textContent = tip;
-      el('.mt-legend').innerHTML = lineup ? '<span>球队总评 '+M.average(team)+'</span><span class="mt-handle">'+core+'</span>' :
+      el('.mt-legend').innerHTML =
         defend ? '<span class="mt-other">对手</span> <span>协防路线</span>' :
         '<span class="mt-handle">'+(scheme.pass?'传球':'持球突破')+'</span> <span>无球跑动</span>';
-      el('.mt-traces').innerHTML = lineup?'':route(id,scheme) + (defend ? rivals.map((pos,i)=>{
+      el('.mt-traces').innerHTML = route(id,scheme) + (defend ? rivals.map((pos,i)=>{
         const a=star(opponent.keys[i]);
         return `<span class="mt-opp" style="${xy(pos)}" title="${a.full}">${a.num??a.name.slice(0,1)}</span>`;
       }).join(''):'');
@@ -267,35 +241,16 @@
         const token = tokens.get(k);
         token.dataset.token = i;
         token.dataset.role = M.positions[i];
-        token.style.cssText = xy(lineup?attackSpots[i]:defend?scheme.spots[assignmentsNow[i]]:attackSpots[[lead,wing,big].indexOf(i)]);
-        token.classList.toggle('mt-lead',!defend && !lineup && i===lead);
-        token.classList.toggle('mt-highlight',lineup && (focus===i || source===i));
+        token.style.cssText = xy(defend?scheme.spots[assignmentsNow[i]]:attackSpots[[lead,wing,big].indexOf(i)]);
+        token.classList.toggle('mt-lead',!defend && i===lead);
       });
     }
     function choose(b) {
-      const {plan:g,choice} = b.dataset, i=b.dataset.slot??b.dataset.token;
-      const next = [...team], p = {...plan};
-      if (g) {
-        p[g] = g==='core'?+choice:choice;
-      } else if (!live && i!=null) {
-        if (reserve) { onSub(+i,reserve); return; }
-        if (source<0 || source===+i) {
-          source = source===+i ? -1 : +i;
-          update(); show(); return;
-        }
-        [next[source],next[i]] = [next[i],next[source]];
-        if (p.core>=0) p.core = next.indexOf(team[p.core]);
-        if (p.matchups) p.matchups = next.map(k=>plan.matchups[team.indexOf(k)]);
-      } else return;
-      if (onChange(next,p)===false) return;
-      team = next; plan = p; source = -1; reserve = null; active = g || 'lineup'; last = '';
-      if (!g) {
-        team.forEach((k,index)=>{
-          el(`[data-slot="${index}"]`).innerHTML = slot(team,index);
-          if (!lineup) el(`[data-plan=core][data-choice="${index}"]`).innerHTML = face(k)+label(k);
-        });
-        drawFaces(el('.mt-controls'));
-      }
+      const {plan:g,choice} = b.dataset;
+      if (!g) return;
+      const next = {...plan,[g]:g==='core'?+choice:choice};
+      if (onChange([...team],next)===false) return;
+      plan = next; active = g; last = '';
       update(); show();
     }
     root.onclick = e=>{
@@ -305,7 +260,6 @@
       PH.audio.play('ui');
       if (b.hasAttribute('data-scout')) onScout(b,team,owners(),!!plan.matchups);
       else if (b.dataset.mtTab) setTab(b.dataset.mtTab==='matchups');
-      else if (b.dataset.mbReserve) pick(null,b.dataset.mbReserve);
       else if (matching) chooseMatch(b);
       else choose(b);
     };
@@ -316,21 +270,6 @@
       b.onblur = ()=>show();
     }
     drawFaces(root); update(); show();
-    // 赛前名单、位置卡与球场共用同一组选人状态。
-    function pick(slot,key) {
-      if (matching) setTab(false);
-      if (slot!=null) { choose(el(`[data-slot="${slot}"]`)); return; }
-      if (source>=0) { onSub(source,key); return; }
-      reserve = reserve===key ? null : key;
-      update(); show();
-    }
-    if (!live) return {pick,drop(from,to) {
-      if (matching) setTab(false);
-      source=-1; reserve=null;
-      if (from.key || to.key) { onSub(from.slot ?? to.slot, from.key || to.key); return; }
-      source=from.slot;
-      choose(el(`[data-slot="${to.slot}"]`));
-    }};
   }
   PH.managerTactics = { html, mount };
 })();
