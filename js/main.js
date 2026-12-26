@@ -3030,9 +3030,9 @@
   }
   // 各队按合计的助攻和失误相除。零失误与一次失误区分开，双方都没数据时不比较。
   const assistRatio = p => p.tov > 0 ? (p.ast || 0) / p.tov : p.ast > 0 ? Infinity : null;
-  function ratioText(p, digits = 1) {
+  function ratioText(p) {
     const value = assistRatio(p);
-    return value == null ? '—' : value === Infinity ? '∞' : value.toFixed(digits);
+    return value == null ? '—' : value === Infinity ? '∞' : value.toFixed(1);
   }
   // 列：[标题, 取值, 显示, 说明, 选项]  选项 low = 越少越好；el = 精英阈值；bad = 拖后腿阈值；q = 样本门槛
   const C = {
@@ -3088,7 +3088,6 @@
     if (BX.view === '11cat') {
       // 单挑没有队友，助攻及助失比均不适用。
       if (soloAssist(k)) return '—';
-      if (k === 'ASTTO') return ratioText(p, 3);
       if (k === 'REB') return p.reb;
       if ((k === 'FG%' || k === 'FT%') && c[1](p) == null) return '—';
     }

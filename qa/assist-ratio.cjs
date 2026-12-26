@@ -107,7 +107,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
               if (trio) {
                 const total = table.locator('.b3s').first();
                 assert.deepEqual((await total.locator('td').allTextContents()).slice(1,12),
-                  ['50.0%','75.0%','1','20','3','9','7','1','1','3','2.333']);
+                  ['50.0%','75.0%','1','20','3','9','7','1','1','3','2.3']);
                 assert.equal(await total.locator('[data-stat=ASTTO].cwin').count(),1);
               } else {
                 const cells = await table.locator('tbody tr').first().locator('td').allTextContents();
@@ -118,9 +118,9 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
             }
             if(trio) {
               const col='td[data-stat=ASTTO]';
-              assert.equal(await table.locator('[data-testid=b3-row-0] '+col).textContent(),yahoo?'2.500':'2.5');
+              assert.equal(await table.locator('[data-testid=b3-row-0] '+col).textContent(),'2.5');
               assert.equal(await table.locator('[data-testid=b3-row-1] '+col).textContent(),'∞');
-              assert.equal(await table.locator('.b3s '+col).first().textContent(),yahoo?'2.333':'2.3');
+              assert.equal(await table.locator('.b3s '+col).first().textContent(),'2.3');
               await shot((live?'live-':'end-')+view);
             }
           }
