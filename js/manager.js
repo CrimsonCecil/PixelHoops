@@ -3,7 +3,7 @@
   const PH = window.PH, G = PH.game, baseKey = 'ph_manager_v1';
   let key = baseKey;
   const maxLives = 3;
-  const stages = [
+  const original = [
     { name:'巷口新秀', court:'street', keys:['dmitchell','hauser','missi'], tip:'豪瑟守在外线。贴住射手，小心米西顺下。' },
     { name:'天桥快车', court:'art', keys:['schroder','rui','claxton'], tip:'施罗德切入后会找队友。留一人护筐，别放空底角。' },
     { name:'霓虹射手', court:'loft', keys:['herro','mpj','turner'], tip:'特纳也能投三分。盯紧外线，逼他们持球进攻。' },
@@ -39,26 +39,67 @@
     (p.switchRule === undefined || ['auto','switch','stay'].includes(p.switchRule));
   const copyPlan = p => ({ core:p.core, attack:p.attack, defense:p.defense,
     matchups:p.matchups?.slice() || null, switchRule:p.switchRule || 'auto' });
-  const opponent = r => stages[r.wins.length] || encore;
+  const identity = k => G.ARCH[k].baseKey || k;
+  const club = k => G.ARCH[k].edition || G.ARCH[k].team;
+  const legacy = (row,i) => original[i].keys.every((k,j) => row[j] === k);
+  function stage(r,i) {
+    if (i === original.length) return encore;
+    const keys = r?.rivals?.[i];
+    if (!keys || legacy(keys,i)) return original[i];
+    const team = G.NBA[club(keys[0])];
+    const name = (team.year ? String(team.year).slice(-2)+'·' : '') + team.name;
+    const shooter = keys.map(k => G.ARCH[k]).sort((a,b) => b.three-a.three)[0];
+    const tip = shooter.three >= .8 ? shooter.name+'三分最准，别让他空位接球。' :
+      '留人保护篮下，注意'+G.ARCH[keys[2]].name+'的顺下和前场篮板。';
+    return { name, keys, court:original[i].court, tip };
+  }
+  const opponent = r => stage(r,r.wins.length);
+  // 旧档保留已赢的比赛及选秀卡，只为未过关的站点抽队。赛季卡和基础卡按同一人排除。
+  function ensureRivals(r,previous) {
+    if (!PH.circuit) return false; // 独立战术演练不载入联赛和历史队库。
+    const excluded = [...r.team, ...r.reserves, ...(r.pack || []), ...encore.keys];
+    const used = new Set(excluded.map(identity)), clubs = new Set();
+    const validRow = (row,i) => {
+      if (!Array.isArray(row) || row.length !== 3 ||
+          !row.every(k => typeof k === 'string' && Object.hasOwn(G.ARCH,k))) return false;
+      if (!legacy(row,i) || i >= r.wins.length) {
+        const id = club(row[0]), logo = PH.history.logo(id);
+        if (!(i < 3 ? PH.history.current : PH.history.featured).includes(id) ||
+            clubs.has(logo) || row.some(k => club(k) !== id)) return false;
+        clubs.add(logo);
+      }
+      for (const k of row) {
+        if (used.has(identity(k))) return false;
+        used.add(identity(k));
+      }
+      return true;
+    };
+    if (Array.isArray(r.rivals) && r.rivals.length === original.length && r.rivals.every(validRow)) return false;
+    const completed = original.slice(0,r.wins.length).map(o => o.keys);
+    r.rivals = PH.circuit.drawRivals({ excluded, completed, previous });
+    if (r.wins.length < original.length) r.plan.matchups = null;
+    return true;
+  }
   function draw(r, previous=[]) {
     // 零胜也能补强。首发未满才按位置选秀，失利包和本关首胜包使用同一档候选。
     const draft = r.team.length < 3;
     const stage = r.last?.i ?? Math.max(0,r.wins.length-1);
-    const excluded = new Set([...previous, ...r.team, ...r.reserves, ...stages.flatMap(o => o.keys), ...encore.keys]);
+    const excluded = new Set([...previous, ...r.team, ...r.reserves, ...(r.rivals || original.map(o => o.keys)).flat(), ...encore.keys].map(identity));
     const base = draft ? 81 : [85,88,91,94,97][stage];
     return [0,1,2].map(i => {
       const seat = draft ? r.team.length : i;
-      const pool = candidates[seat].filter(k => !excluded.has(k));
+      const pool = candidates[seat].filter(k => !excluded.has(identity(k)));
       const diff = k => Math.abs(G.ARCH[k].ovr - base);
       const min = Math.min(...pool.map(diff));
       const near = pool.filter(k => diff(k) <= min + (draft ? 2 : 1));
       const k = near[Math.floor(Math.random() * near.length)];
-      excluded.add(k);
+      excluded.add(identity(k));
       return k;
     });
   }
-  function fresh() {
+  function fresh(previous) {
     const r = { team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, plan:initial(), last:null, exhibitions:0 };
+    ensureRivals(r,previous);
     r.pack = draw(r);
     return r;
   }
@@ -68,7 +109,7 @@
   const count = n => Number.isSafeInteger(n) && n >= 0;
   const validScore = score => Array.isArray(score) && score.length === 2 && score.every(count);
   function valid(r) {
-    return r && validTeam(r.team,r.reserves) && validPlan(r.plan) && Array.isArray(r.wins) && r.wins.length <= stages.length &&
+    return r && validTeam(r.team,r.reserves) && validPlan(r.plan) && Array.isArray(r.wins) && r.wins.length <= original.length &&
       count(r.losses) && count(r.exhibitions) && count(r.lives) && r.lives <= maxLives &&
       r.wins.every(w => w && trio(w.team) && w.team.length === 3 && validScore(w.score)) &&
       (r.team.length === 3 || !r.wins.length && r.pack) &&
@@ -121,8 +162,11 @@
       // 原版没有败场上限。保留历史战绩，从首次使用新规则开始扣命。
       if (parsed.lives===undefined) parsed.lives=maxLives;
     }
-    if (valid(parsed)) { run = parsed; run.plan = copyPlan(parsed.plan); raw = text; if (ensureCoaches()) save(); }
-    else { run = fresh(); save(); }
+    if (valid(parsed)) {
+      run = parsed; run.plan = copyPlan(parsed.plan); raw = text;
+      const migrated = ensureRivals(run);
+      if (ensureCoaches() || migrated) save();
+    } else { run = fresh(); save(); }
     return true;
   }
   // 首份档案直接沿用原进度。进行中的比赛、仅存于内存的进度都不能被切走。
@@ -160,7 +204,7 @@
   }
   function reset() {
     if (sync() || pending) return false;
-    run = fresh(); save(); return true;
+    run = fresh(run.rivals); save(); return true;
   }
   // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
   function arrange(team, next, reserves=run?.reserves) {
@@ -201,7 +245,7 @@
     const match = pending;
     pending = null;
     if (sync() || match.raw !== raw) return { conflict:true };
-    const i = run.wins.length, exhibition = i === stages.length;
+    const i = run.wins.length, exhibition = i === original.length;
     const result = { win:winner === 0, score:[...score], team:[...run.team], i, exhibition };
     if (forfeit) result.forfeit = true;
     run.last = result;
@@ -263,6 +307,11 @@
       }
     };
   }
-  PH.manager = { get key() { return key; }, useProfile, maxLives, stages, positions, attack, defense, average, opponent, sync, choose, hire, canRedraw, redraw, reset, arrange, plan, copyPlan, begin, finish,
+  PH.manager = { get key() { return key; }, useProfile, maxLives,
+    get stages() {
+      if (!run && PH.circuit) sync();
+      return original.map((_,i) => stage(run,i));
+    },
+    positions, attack, defense, average, opponent, sync, choose, hire, canRedraw, redraw, reset, arrange, plan, copyPlan, begin, finish,
     cancel() { pending = null; }, get persistent() { return persistent; }, get() { if (!run) sync(); return run; } };
 })();

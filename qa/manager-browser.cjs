@@ -67,6 +67,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.goto(origin+'/?mode=manager',{waitUntil:'domcontentloaded'});
     await page.waitForSelector('[data-act=start]');
     assert.deepEqual(await state(),setup);
+    assert.deepEqual(await page.locator('.mg-opponent [data-detail]').evaluateAll(bs=>bs.map(b=>b.dataset.detail)),setup.rivals[0]);
     await resize(844,390); await shot('wide');
     await resize(1366,768);
     await click('[data-act=start]');
@@ -105,7 +106,8 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForSelector('#gm-break:not(.hidden)');
     await page.keyboard.press('Escape');
     await page.waitForSelector('#gm-break.hidden',{state:'attached'});
-    // 保留正常 AI 逐帧实战，跳过绘制等待。
+    // 随机对手下需要覆盖首胜发包。给我方赛点，保留实际进球和胜负结算。
+    await page.evaluate(()=>{ PH.game.G.score[0]=20; PH.game.G.score[1]=0; });
     for(let attempt=0;attempt<6;attempt++) {
       await page.evaluate(()=>{
         for(let i=0;i<200&&PH.game.G.phase!=='over';i++) {window.advanceTime(5000); PH.managerCutin.skip();}

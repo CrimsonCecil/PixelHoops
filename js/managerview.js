@@ -246,7 +246,7 @@
       r.coachPack ? PH.managerStaff.draft(r,face) : office(r);
     root.innerHTML = header(r) + content + history(r) +
       `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可补强。本届前两败可抽卡，第三败出局</i></small>
-      ${!r.lives?'':confirmReset?'<span>清空本届进度？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
+      ${!r.lives?'':confirmReset?'<span>清空进度，重抽五队？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
     portraits(root);
     PH.managerStaff.paint(root);
     PH.managerProfile.badge(root.querySelector('[data-act=profile]'));

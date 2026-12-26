@@ -85,40 +85,46 @@
       classic, classic.slice(Math.floor(classic.length / 2))];
   }
   // 默认档围绕三人平均总评 80、83、86、89、92 抽队，低档也留出逐站成长空间。
+  function drawRivals({ level: n = LEVEL.base, excluded = [], completed = [], previous = [] } = {}) {
+    tiers ||= rivalTiers();
+    const teams = new Set(), table = completed.slice();
+    const used = new Set([...excluded, ...completed.flat()].map(identity));
+    let ceiling = Infinity;
+    // 从冠军站向前选，给历史强队留出核心，也保证前一站的实际总评更低。
+    for (let i = stages.length - 1; i >= completed.length; i--) {
+      const target = Math.min(ceiling, SLOTS * Math.max(LEVEL.min + 2 * (i + 1), n + (i - 2) * 3));
+      const choices = [];
+      for (const { team, trios } of tiers[i]) {
+        if (teams.has(team)) continue;
+        // 默认及以上至少两人来自队内前五，低档允许轮换阵容。
+        let best;
+        for (const t of trios) {
+          if (t.total > ceiling || (n >= LEVEL.base && t.starters < 2) || t.row.some(k => used.has(identity(k)))) continue;
+          if (!best || Math.abs(t.total - target) < Math.abs(best.total - target)) best = t;
+          if (t.total <= target) break;
+        }
+        if (best) choices.push({ team, ...best, gap: Math.abs(best.total - target) });
+      }
+      choices.sort((a, b) => a.gap - b.gap);
+      // 每队只有一次抽签机会。至少保留最接近的五队和并列队，避免末站固定一家。
+      const limit = Math.max(SLOTS, choices[Math.min(4, choices.length - 1)].gap);
+      const pool = choices.filter(c => c.gap <= limit);
+      // 经理人重开时，同一站有其他候选就换队。续关只读存档，不在这里重抽。
+      const last = arch(previous[i]?.[0]);
+      const skip = last && PH.history.logo(last.edition || last.team);
+      const options = skip && pool.some(c => c.team !== skip) ? pool.filter(c => c.team !== skip) : pool;
+      const pick = options[Math.floor(Math.random() * options.length)];
+      table[i] = pick.row;
+      ceiling = pick.total - SLOTS;
+      teams.add(pick.team);
+      pick.row.forEach(k => used.add(identity(k)));
+    }
+    return table;
+  }
   const rivalCache = new Map();
   function rivals(n) {
-    // 预览和首包共用同一份赛程；重开新一届才重新抽队。
-    if (!rivalCache.has(n)) {
-      tiers ||= rivalTiers();
-      const teams = new Set(), used = new Set(), table = [];
-      let ceiling = Infinity;
-      // 从冠军站向前选，给历史强队留出核心，也保证前一站的实际总评更低。
-      for (let i = stages.length - 1; i >= 0; i--) {
-        const target = Math.min(ceiling, SLOTS * Math.max(LEVEL.min + 2 * (i + 1), n + (i - 2) * 3));
-        const choices = [];
-        for (const { team, trios } of tiers[i]) {
-          if (teams.has(team)) continue;
-          // 默认及以上至少两人来自队内前五，低档允许轮换阵容。
-          let best;
-          for (const t of trios) {
-            if (t.total > ceiling || (n >= LEVEL.base && t.starters < 2) || t.row.some(k => used.has(identity(k)))) continue;
-            if (!best || Math.abs(t.total - target) < Math.abs(best.total - target)) best = t;
-            if (t.total <= target) break;
-          }
-          if (best) choices.push({ team, ...best, gap: Math.abs(best.total - target) });
-        }
-        choices.sort((a, b) => a.gap - b.gap);
-        // 每队只有一次抽签机会。至少保留最接近的五队和并列队，避免末站固定一家。
-        const limit = Math.max(SLOTS, choices[Math.min(4, choices.length - 1)].gap);
-        const pool = choices.filter(c => c.gap <= limit);
-        const pick = pool[Math.floor(Math.random() * pool.length)];
-        table[i] = pick.row;
-        ceiling = pick.total - SLOTS;
-        teams.add(pick.team);
-        pick.row.forEach(k => used.add(identity(k)));
-      }
-      rivalCache.set(n, table);
-    }
+    // 街区之王的预览和首包共用同一份赛程，经理人独立抽取。
+    if (!rivalCache.has(n)) rivalCache.set(n, drawRivals({ level:n }));
     return rivalCache.get(n).map(row => row.slice());
   }
   const matchRivals = (r, i) => (r.rivals || rivals(level(r)))[i].slice();
@@ -293,5 +299,5 @@
     addTotals(stats);
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish, gamesPlayed };
+  PH.circuit = { drawRivals, roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish, gamesPlayed };
 })();
