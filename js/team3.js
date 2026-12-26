@@ -2717,7 +2717,7 @@
     curry:   { drift:1.8, side:1.3, fade:.35 },
     kyrie:   { drift:1.45, step:2.1, fake:1.25 },
     harden:  { draw:1.7, fake:1.35, drift:1.1 },
-    luka:    { draw:1.45, fake:1.3, fade:1.2 },
+    luka:    { draw:1.45, fake:1.3, fade:1.2, step:1.8 },
     sga:     { draw:1.45, step:2.3, fake:1.5 },
     butler:  { draw:1.6, step:2, fake:1.5 },
     derozan: { step:3.4, fake:1.65, fade:1.45, draw:1.28 },
@@ -2733,7 +2733,7 @@
     const style = GM.styOf(p), pull = style === 'pull', chain = style === 'chain';
     return { drift:chain ? 1.2 : pull ? .95 : .45, fade:pull ? 1.1 : .55,
       fake:pull || chain ? 1 : style === 'slash' ? .45 : .75, side:1,
-      step:pull ? 1.8 : 1, draw:.65, ...FACE_STYLE[identity(p)], ...p.arch.tend?.face };
+      step:pull ? 1.8 : style==='post' ? 1.5 : 1, draw:.65, ...FACE_STYLE[identity(p)], ...p.arch.tend?.face };
   }
   // 只认冲向持球点的扑防，横穿、从身后经过、已经跳起均不算。
   function rushingDefender(p) {
@@ -2824,9 +2824,16 @@
     const close=R.close;
     if (!R.bite && !R.counter && !close.off && close.action?.type==='block' && close.z>.08 && dist(close,p)<3.3) {
       R.bite=true; R.bitAt=G.time;
-      if (p.uuFake && (!arc(p.x,p.y) || p.dribDead) && GM.K.uuCpu>0) {
+      if (p.uuFake && GM.K.uuCpu>0) {
         const pref=S.faceStyle ||= faceStyle(p);
-        R.step=A.rnd()<GM.K.uuCpu*lerp(.4,1,A.uuQuality(p))*pref.step*(p.dribDead?1.5:1);
+        // 三分线外还有运球权时，只有擅长脚步的人考虑直接跨步。其余球员保留运一步横移。
+        const outside=arc(p.x,p.y);
+        if (!outside || p.dribDead || pref.step>=1.5) {
+          const base=Math.min(1,GM.K.uuCpu*lerp(.4,1,A.uuQuality(p))*pref.step*(p.dribDead?1.5:1));
+          // 中距离和停球后更愿意接脚步。保留更擅长迎扑的打法，避免把高倾向都拉到满值。
+          const favorStep=(!outside || p.dribDead) && pref.step>=pref.draw;
+          R.step=A.rnd()<(favorStep ? base+base*(1-base) : base);
+        }
       }
     }
     return R;

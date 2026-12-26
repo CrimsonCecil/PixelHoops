@@ -104,6 +104,17 @@ if(typeof require==='function' && require.main===module) {
   const side=run('curry','arc','rush',1);
   assert(side.fake && side.air && !side.steps && side.side>.6,'普通三分接球骗跳后合法横移');
   assert(!run('curry','arc','rush',1,{jump:false}).side,'防守站住时不强行横挪');
+  // 同一弧顶接球，库里倾向再运一步，亚历山大能直接用脚步让出投篮点。
+  const arcStep=run('sga','arc','rush',1);
+  assert(arcStep.steps===1 && arcStep.shot && !arcStep.shot.dribble && arcStep.shot.shift>.6,
+    '弧外骗起防守后直接跨步出手，不偷走一次运球');
+  assert(!run('sga','arc','rush',1,{jump:false}).steps,'弧外没骗到起跳不追加脚步');
+  assert.equal(run('derozan','catch','rush',15).steps,1,'中距离专长球员更常接上下步');
+  const usage=PH.game.K.uuCpu;
+  try {
+    PH.game.K.uuCpu=0;
+    assert(!run('sga','arc','rush',1).steps && !run('derozan','catch','rush',15).steps,'关闭电脑上下步仍然生效');
+  } finally { PH.game.K.uuCpu=usage; }
   const drift=run('kyrie','cross','trail',1).shot;
   const pull=run('kyrie','cross','open',1).shot;
   const fade=run('kobe','cross','body',1).shot;
