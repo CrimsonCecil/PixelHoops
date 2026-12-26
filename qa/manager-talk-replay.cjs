@@ -18,9 +18,12 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     const shot=async name=>{
       if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,name+'.png')});
     };
+    // 经理人每次新档会随机抽队，固定一份实际抽出的对阵才能复现首球回放。
     await page.addInitScript(()=>{
       localStorage.setItem('ph_autofs','off');
       localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],pack:null,coachId:4,
+        rivals:[['jerome','coward','edey'],['cade','drobinson','tolusmith'],['amen','durant','jsmith'],
+          ['y1986BOS_hjohnsde01','y1986BOS_bird','y1986BOS_mchale'],['y2005PHO_nash','y2005PHO_hmariosh01','y2005PHO_hstoudam01']],
         wins:[],losses:0,plan:{core:0,attack:'pick',defense:'auto'},last:null,exhibitions:0}));
     });
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
@@ -50,7 +53,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       if(PH.game.G.intro)PH.game.introEnd();
       PH.game.seed(seed);
       window.advanceTime(200);
-    },online?4:1);
+    },online?4:6);
     const expectLine=async (count,name)=>{
       await page.waitForFunction(n=>spoken.length>=n,count,{timeout:8000});
       await page.waitForTimeout(200);
@@ -59,13 +62,14 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
         const bar=document.getElementById('scorebar').getBoundingClientRect();
         if(!box || getComputedStyle(box).visibility!=='visible')throw Error('气泡不可见');
         const r=box.getBoundingClientRect();
-        return {calls:spoken,gap:r.top-bar.bottom,dx:r.left-bar.left,ratio:r.width/bar.width};
+        const stage=document.getElementById('stage').getBoundingClientRect();
+        return {calls:spoken,gap:r.top-bar.bottom,anchor:(r.left+r.width/2-stage.left)/stage.width,ratio:r.width/stage.width};
       });
       console.log(origin,name,JSON.stringify(result));
       assert.equal(result.calls.length,count);
       const call=result.calls.at(-1);
       assert.ok(call.audible && !call.replay && !call.cutin && call.id===4 && call.team===0);
-      assert.ok(result.gap>=0 && result.gap<=8 && Math.abs(result.dx)<4 && result.ratio>.31 && result.ratio<.36);
+      assert.ok(result.gap>0 && result.gap<=24 && Math.abs(result.anchor-.28)<.025 && result.ratio>.17 && result.ratio<.18);
       await shot(name);
       return call;
     };

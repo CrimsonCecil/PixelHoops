@@ -16,7 +16,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   const shot=async name=>{if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,'talk-'+name+'.png')})};
   const click=selector=>page.locator(selector).first().click();
-  // 名牌贴在各自比分牌下方。窄屏可以内收，但不能压住球员卡。
+  // 宽屏对齐标注的两翼，窄屏避开球员卡。
   const checkCall=async side=>{
     const r=await page.evaluate(i=>{
       const rect=id=>document.getElementById(id).getBoundingClientRect();
@@ -24,14 +24,16 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       const canvas=document.querySelector('#ml-call canvas'),ctx=canvas.getContext('2d');
       // 在标题与声波之间取样，确认队色和镜像方向。下方短句使用深色底。
       const rgb=(x,y)=>Array.from(ctx.getImageData((i?136-x:x)*2,y*2,1,1).data.slice(0,3));
-      const stacked=left.top>=call.bottom;
-      const edge=stacked?(i?bar.right:bar.left):i?Math.min(bar.right,right.left-5):Math.max(bar.left,left.right+5);
-      return {gap:call.top-bar.bottom,dx:(i?call.right:call.left)-edge,
-        width:call.width,expected:Math.min(.34*bar.width,Math.max(112,(right.left-left.right-10)/2)),
-        clear:stacked || (call.left>=left.right && call.right<=right.left),
+      const stage=rect('stage'),center=call.left+call.width/2;
+      return {gap:call.top-bar.bottom,span:stage.width,width:call.width,
+        anchor:(i?stage.right-center:center-stage.left)/stage.width,
+        clear:call.bottom<=left.top || (call.left>=left.right && call.right<=right.left),
         header:rgb(104,10),body:rgb(46,21),click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
     },side);
-    assert.ok(r.gap>=0&&r.gap<=8&&Math.abs(r.dx)<4&&Math.abs(r.width-r.expected)<4&&r.clear,JSON.stringify(r));
+    assert.ok(r.gap>0 && r.gap<=24 && r.clear && r.width>=136 && r.anchor>0 && r.anchor<.45,JSON.stringify(r));
+    if(r.span>=1100){
+      assert.ok(Math.abs(r.anchor-.28)<.025 && r.width>=Math.min(272,r.span*.17),JSON.stringify(r));
+    }
     assert.equal(r.click,'none');
     assert.deepEqual(r.header,side?[167,45,44]:[38,88,181]);
     assert.deepEqual(r.body,[16,23,43]);
@@ -112,6 +114,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.waitForFunction(()=>calls.some(c=>c.includes('压上去')));
   await shot('cutin');
   await page.evaluate(()=>{PH.managerCutin.skip();window.advanceTime(17)});
+  await page.setViewportSize({width:1132,height:509});
   const foul=await page.evaluate(()=>{
     const gm=PH.game,g=gm.G;
     gm.seed(1);
@@ -125,7 +128,25 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await shot('protest');
   await page.waitForFunction(()=>calls.some(c=>c.startsWith('ref:教练技术犯规')));
   assert.equal(await page.locator('#spops #ml-call').count(),0);
-  await shot('referee');
+  const ref=page.locator('#scorebar > #ml-call.ml-ref');
+  assert.equal(await ref.textContent(),'教练技术犯规，加罚一球！');
+  assert.equal(await ref.locator('*').count(),0);
+  assert.equal(await ref.getAttribute('aria-label'),'裁判');
+  for(const width of [1132,844,667,568,512]){
+    if(width!==1132)await page.setViewportSize({width,height:width>=667?375:320});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    const placement=await ref.evaluate(el=>{
+      const r=el.getBoundingClientRect(),bar=el.parentElement.getBoundingClientRect();
+      const clear=['pc0','pc1','poss','notice'].every(id=>{
+        const b=document.getElementById(id).getBoundingClientRect();
+        return r.bottom<=b.top || r.top>=b.bottom || r.left>=b.right || r.right<=b.left;
+      });
+      return {dx:(r.left+r.right-bar.left-bar.right)/2,gap:r.top-bar.bottom,clear};
+    });
+    assert.ok(Math.abs(placement.dx)<1 && placement.gap>0 && placement.clear,JSON.stringify({width,placement}));
+    if(width===1132 || width===568)await shot(width===1132?'referee':'referee-phone');
+  }
+  await page.setViewportSize({width:1366,height:768});
   const after=await page.evaluate(()=>{
     const gm=PH.game,g=gm.G;
     for(let n=0;n<230 && g.ft;n++)window.advanceTime(100);
@@ -164,13 +185,13 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
   await checkCall(0);
   await shot('phone');
-  for(const [width,height] of [[667,375],[568,320],[512,320]]) {
+  for(const [width,height] of [[667,375],[568,320],[551,320],[512,320]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
     await checkCall(0);
     await shot('compact-'+width);
   }
-  await page.setViewportSize({width:1366,height:768});
+  await page.setViewportSize({width:1132,height:509});
   await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
   assert.deepEqual(await statPops(),[5],'经理人仅隐藏弹标，保留五类统计事件');
   await page.waitForTimeout(5300);
