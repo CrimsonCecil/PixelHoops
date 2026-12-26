@@ -1,0 +1,120 @@
+// node qa/t3-faceup.cjs [调参.json]
+// 同站位换人和换防守。只布置回合初态和防守输入，动作、位移、出手和判罚全部走真实 3V3 循环。
+'use strict';
+function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true, fouls=true, late=false, help=false }) {
+  const {game, T3}=PH, {G,t5:A}=game, {T}=T3, dt=1/60;
+  const slots=[player,'dosunmu','kessler','white','herb','bam'].map((arch,i)=>({arch,role:i===0?'cpu':'human'}));
+  T3.stop(); game.seed(seed);
+  T3.start({slots,clock:24,target:21,diff:1,replay:false,fouls,travel:true,local:1});
+  A.checkStep(2);
+  Object.assign(G,{phase:'live',time:30,off:0,needClear:false,clearOk:null,shotClock:late?1.25:14,intro:null,freeze:0,lastShot:null});
+  const [p,w,s,d,a,b]=G.players;
+  const place=(q,x,y,vx=0,vy=0)=>Object.assign(q,{x,y,vx,vy,speed:Math.hypot(vx,vy),z:0,vz:0,stun:0,cd:0,action:null,hasBall:false,stam:92,face:q.tm?-Math.PI/2:Math.PI/2});
+  const dribble=scene==='cross', wide=scene==='arc', pop=scene==='pop';
+  const body=guard==='body';
+  place(p,wide||body?0:2.49,wide?A.HOOP.y-7.03:body?A.HOOP.y-4.85:8.5,dribble?3.6:0,dribble ? .2 : 0);
+  const r=game.distHoop(p), hx=(A.HOOP.x-p.x)/r, hy=(A.HOOP.y-p.y)/r;
+  const at=(q,f,l,v=0,t=0)=>place(q,p.x+hx*f-hy*l,p.y+hy*f+hx*l,hx*v-hy*t,hy*v+hx*t);
+  const lines={rush:[2.6,.92,-4.8,.48],deep:[3.18,0,-5.5,0],open:[4,.1],body:[1.52,.08],trail:[2.2,.95],drop:[2.42,.05,3]};
+  place(w,-5.3,6.75); place(s,-5.8,11.25); place(a,-6.06,7.95); place(b,-5.7,12.65); at(d,...lines[guard]);
+  if(body) {
+    place(w,-6.38,7.8); place(s,6.16,10.9); place(a,-5.81,7.98); place(b,5.66,11.3);
+  }
+  p.face=Math.atan2(hy,hx); p.hand=1;
+  const marks=new Map([[d,p],[a,w],[b,s]]);
+  for(const [q,m] of marks) {q.opp=m; m.opp=q; q.face=Math.atan2(p.y-q.y,p.x-q.x);}
+  Object.assign(T,{defTeam:1,marks,acquired:G.time,nextPass:G.time+.34,nextPick:G.time+6,cover:null,show:null,
+    pass:null,pick:null,switchAt:G.time+10,lastPass:null,request:null,manualRoll:null,shootCall:null});
+  Object.assign(G.ball,{state:'loose',holder:-1,x:p.x,y:p.y,z:1.02,dead:false,wasShot:false,vx:0,vy:0,vz:0});
+  if(!dribble) T.pass={from:w,to:p,kind:'chest',route:pop?{pop:true}:null};
+  A.pickup(p);
+  if(dribble) {
+    Object.assign(p,{gotT:G.time-1.9,gaUsed:true,gather:false,dribDead:false,catchDribbled:true,
+      lastMove:'cross',lastMoveT:G.time-.49,mvEndT:G.time-.12});
+    T.acquired=p.gotT; T.nextPass=G.time-.2;
+  } else {
+    Object.assign(p,{passCatchT:G.time,catchT:G.time,passQuality:.88,catchHold:true,gaCatch:null});
+    T.lastPass={from:w,to:p,at:G.time,pop,catchGap:Math.hypot(p.x-d.x,p.y-d.y),fromSpot:{x:w.x,y:w.y}};
+  }
+  G.shotClock=late?1.25:14; game.seed(seed);
+  const v=d.speed||1, mx=d.vx/v, my=d.vy/v, result={fake:0,steps:0,planned:0,air:false,buffered:false};
+  let last, fakeFrame, shot, jumped=false, switched=false, atFake;
+  T.decisionTest=e=>{
+    if(e.player!==p.id || e.choice!=='upstep') return;
+    result.planned++;
+    if(!p.gather || !A.canUpStep(p,G.time+dt)) throw Error('上下步已经过期');
+  };
+  try {
+    for(let frame=0; frame<125; frame++) {
+      const key=A.zeroInp();
+      if(frame<29 && (guard==='rush' || guard==='deep' && !result.fake)) Object.assign(key,{mx,my,sprint:true});
+      if(jump && result.fake && !jumped && (guard!=='deep'||frame-fakeFrame>=17)) key.a1=jumped=true;
+      if(help && !switched && p.action?.kind==='uu' && p.action.t>=p.action.T*.75) {
+        at(a,0,-.96); at(b,1.16,0); switched=true;
+      }
+      T3.tick(dt,{[d.id]:key});
+      const act=p.action;
+      if(!Number.isFinite(p.x+p.y+G.ball.z)) throw Error('无效位置');
+      if(d.action?.type==='block' && d.z>.08) result.air=true;
+      const side=p.ai.ballRead?.feint?.counter;
+      if(atFake && side?.spot && G.time-side.at<.48)
+        result.side=Math.max(result.side||0,Math.abs((p.y-atFake.y)*hx-(p.x-atFake.x)*hy));
+      if(act?.kind==='uu') {
+        if(p.buf?.a1) result.buffered=true;
+        if(atFake) result.foot=Math.max(result.foot||0,Math.hypot(p.x-atFake.x,p.y-atFake.y));
+      }
+      if(act!==last) {
+        if(act?.type==='fake') {result.fake++; fakeFrame=frame; shot=null; atFake={x:p.x,y:p.y};}
+        if(act?.kind==='uu') result.steps++;
+        if(act?.type==='shot') shot={x:p.x,y:p.y,variant:act.v,dribble:p.gaUsed && !p.gather,
+          shift:atFake?Math.hypot(p.x-atFake.x,p.y-atFake.y):0};
+        last=act;
+      }
+      if(T.pass?.from===p) {result.pass=true; break;}
+      if(G.lastShot?.who===p.id && shot && act?.released) {
+        result.shot={...shot,side:-(p.x-shot.x)*hy+(p.y-shot.y)*hx,back:-(p.x-shot.x)*hx-(p.y-shot.y)*hy,
+          foul:!!act.shootingFoul,blocked:!!G.lastShot.blocked,made:!!G.lastShot.made};
+        break;
+      }
+      if(!p.hasBall || G.phase!=='live') break;
+    }
+  } finally { T.decisionTest=null; T3.stop(); }
+  return result;
+}
+if(typeof module==='object') module.exports=faceupTrial;
+
+if(typeof require==='function' && require.main===module) {
+  const assert=require('node:assert/strict'), fs=require('node:fs');
+  const PH=require('./replay-record.cjs').load(null,()=>.42);
+  if(process.argv[2]) PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[2],'utf8')));
+  let count=0;
+  function run(player,scene,guard,index,params={}) {
+    const r=faceupTrial(PH,{player,scene,guard,seed:7918*index+117,...params});
+    count++;
+    assert.equal(r.steps,r.planned,'实际脚步必须与选择一致');
+    assert(!r.buffered && r.fake<=1,'上下步期间不预按投篮，不重复假投');
+    if(r.steps) assert(r.fake && r.air && r.foot>.55,'骗起防守后确实跨步');
+    return r;
+  }
+  const step=run('derozan','catch','rush',18);
+  assert(step.steps===1 && step.shot,'普通中距离接球接上下步后真正出手');
+  assert(!run('derozan','catch','rush',18,{jump:false}).steps,'没起跳就不走上下步');
+  assert(run('derozan','catch','rush',18,{help:true}).pass,'落脚点被协防堵住时仍可传球');
+  assert(!run('derozan','catch','rush',1,{late:true}).fake,'读秒不虚晃');
+  const side=run('curry','arc','rush',1);
+  assert(side.fake && side.air && !side.steps && side.side>.6,'普通三分接球骗跳后合法横移');
+  assert(!run('curry','arc','rush',1,{jump:false}).side,'防守站住时不强行横挪');
+  const drift=run('kyrie','cross','trail',1).shot;
+  const pull=run('kyrie','cross','open',1).shot;
+  const fade=run('kobe','cross','body',1).shot;
+  assert(drift?.variant==='drift' && Math.abs(drift.side)>.45,'顺横向速度漂移');
+  assert(pull?.variant==='pullup' && Math.abs(pull.side)<.2,'大空位急停，不额外漂移');
+  assert(fade?.variant==='fade' && fade.back>.4,'正面贴防时真实后移');
+  const contact=run('harden','pop','deep',9);
+  assert(contact.fake && contact.air && !contact.steps && contact.shot?.foul,'真实前扑封盖可自然造成投篮犯规');
+  assert(!run('harden','pop','deep',9,{fouls:false}).shot?.foul,'关闭犯规仍生效');
+  assert(!run('harden','pop','deep',9,{jump:false}).shot?.foul,'不跳不制造投篮犯规');
+  assert(run('klay','pop','deep',9).pass,'同一防守下换接应投手，保留转移');
+  assert(run('harden','pop','deep',1).shot?.foul===false,'迎扑出手也能正常无哨');
+  console.log('三对三面框动作、落点和结果通过',count);
+}

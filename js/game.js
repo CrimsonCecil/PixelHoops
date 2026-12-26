@@ -7053,6 +7053,17 @@
   }
   const postQuality = (pl) => clamp((pl.r.post - K.poQMin) / Math.max(0.001, K.poQMax - K.poQMin), 0, 1);
   const uuQuality = (pl) => clamp(((pl.r.close + pl.r.lay) / 2 - K.uuQMin) / Math.max(0.001, K.uuQMax - K.uuQMin), 0, 1);
+  // 展望下一拍时与实际按键共用姿态、能力和到期条件。假投收势期间每帧都会续期。
+  function canUpStep(pl, at = G.time) {
+    const fake = pl.action?.type === 'fake';
+    return !!pl.uuFake && (fake || !pl.action && at <= pl.uuFake.until) &&
+      pl.hasBall && G.phase === 'live' && !G.ball.dead && pl.stun <= 0 &&
+      (pl.z <= .05 || pl.vz < 0) && pl.stam > ST.act && canMv(pl, 'uu');
+  }
+  function upStepSpan(pl, mv) {
+    const base = mv === 'uuForward' ? K.uuForward : mv === 'uuBack' ? K.uuBack : K.uuSide;
+    return base * lerp(K.uuDistLow, K.uuDistHigh, uuQuality(pl)) * bk(pl, 'fakes', K.bgFakesStep);
+  }
   function postFakeAllowed(pl) {
     const tier = btier(pl, 'dream'), limit = tier >= 3 ? K.poFakeLimitGold : tier === 2 ? K.poFakeLimitSilver : tier === 1 ? K.poFakeLimitBronze : K.poFakeLimitNone;
     return limit === 0 || (pl.postFakeCount || 0) < limit;
@@ -7383,8 +7394,8 @@
       pl.action.name = splitTrap ? '答案 · 破夹击' : pl.arch.skill.name; fireSkill(pl, pl.action.name); }
     if (kind === 'uu') {
       const quality = uuQuality(pl);
-      const distance = mvx === 'uuForward' ? K.uuForward : mvx === 'uuBack' ? K.uuBack : K.uuSide;
-      pl.action.T = Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, quality)); pl.action.sp = distance * lerp(K.uuDistLow, K.uuDistHigh, quality) * bk(pl, 'fakes', K.bgFakesStep) / pl.action.T;
+      pl.action.T = Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, quality));
+      pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
       pl.action.cw = 1; pl.action.v0x = pl.action.v0y = 0;
       pl.uuShot = Object.assign({}, pl.uuFake, { mv: mvx, until: G.time + pl.action.T + K.uuWin });
       pl.uuFake = null; pl.vx = pl.vy = 0;
@@ -9026,14 +9037,16 @@
     }
     if (uf && G.time > uf.until && !(pl.action && pl.action.type === 'fake')) pl.uuFake = null;
     const uuShoot = pr.a1 || G.mode === 't5' && inp.shootPress;
-    if ((pr.a3 || uuShoot) && pl.uuFake && pl.hasBall && G.phase === 'live' && pl.stun <= 0 &&
-        (!pl.action || pl.action.type === 'fake') && (pl.z <= 0.05 || pl.vz < 0) && pl.stam > ST.act && canMv(pl, 'uu')) {
+    // 三对三电脑已分清脚步和跳投。上下步过期时丢弃这次指令，不能变成另一次运球。
+    const planned3 = G.mode === 't3' && pl.ctrl === 'cpu';
+    if ((pr.a3 || uuShoot) && (!planned3 || inp.plannedStep) && canUpStep(pl)) {
       const q = inDir(pl, inp, !!pr.a3);
       if (q.l > 0.3) {
         const variant = Math.abs(q.fwd) >= Math.abs(q.lat) ? q.fwd > 0 ? 'uuForward' : 'uuBack' : q.lat > 0 ? 'uuLeft' : 'uuRight';
         startMove(pl, inp, variant); pl.action.uuHold = !!uuShoot; pl.ib = null; pr.a1 = pr.a2 = pr.a3 = false;
       }
     }
+    if (planned3 && inp.plannedStep) pr.a3 = false;
     const rs = pl.rsGesture;
     if (rs && inp.rsHold && inp.shootPress && rs.move && (!pl.action || pl.action === rs.move) &&
         pl.hasBall && !frozen && !G.ball.dead && pl.stun <= 0) {
@@ -11036,7 +11049,7 @@
       const duel = duelAI() && (playCPU(pl) && ai.call ? !postCall(pl) : styOf(pl) !== 'post');
       const rhythm = duel ? duelRhythm(pl) : 0;
       if (duel && ai.su && a && a.type === 'move' && ai.su.moveFor !== a) { ai.su.moveFor = a; ai.su.nm = (ai.su.nm || 0) + 1; }
-      if (pl.uuFake && !pl.uuFake.cpuChecked && (!a || a.type === 'fake') && (pl.z <= 0.05 || pl.vz < 0)) {
+      if (G.mode !== 't3' && pl.uuFake && !pl.uuFake.cpuChecked && (!a || a.type === 'fake') && (pl.z <= 0.05 || pl.vz < 0)) {
         const df = nearestDefender(pl);
         if (df && (df.z > 0.05 || G.time <= pl.uuFake.bitUntil)) {
           pl.uuFake.cpuChecked = true;
@@ -12493,7 +12506,7 @@
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
-    CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
