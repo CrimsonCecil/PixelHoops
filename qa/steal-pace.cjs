@@ -2,27 +2,32 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-global.window = global;
-let seed = 83, saved;
-Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2**32;
-global.localStorage = { getItem: () => saved ?? null, setItem: (k, v) => { saved = v; } };
-for (const name of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) {
-  require('../js/' + name + '.js');
-}
-const { game, T3, manager: m } = PH, { G, K } = game;
 const main = fs.readFileSync(__dirname + '/../js/main.js', 'utf8');
 const loop = main.slice(main.indexOf('  function advanceMatch('), main.indexOf('  function frame(ts)'));
 const DT = 1 / 60;
-for (let i = 0; i < 3; i++) m.choose(m.get().pack[0]);
-
-assert.equal(K.stlPokeHitT, 0.06, '普通掏球和捅球停顿不变');
-assert.equal(K.stlPassHitT, 0.09, '仅截传多停约两帧');
-function run(speed, fps, matchSeed = 1605) {
-  T3.stop(); m.cancel();
+// 每个倍速从同一份新赛局开始，不继承上场的经理人轮换、战术记忆等状态。
+function run(speed, fps, matchSeed = 1605, play) {
+  let seed = 83, saved;
+  const ctx = vm.createContext({ setTimeout() {}, clearTimeout() {}, Math: Object.create(Math), localStorage: {
+    getItem: () => saved ?? null, setItem: (k, v) => { saved = v; }
+  } });
+  ctx.window = ctx;
+  ctx.Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2**32;
+  for (const name of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) {
+    let code = fs.readFileSync(__dirname + '/../js/' + name + '.js', 'utf8');
+    if (name === 'team3' && play) code = code.replace('PH.T3 = {', 'PH.T3 = { claimPass,');
+    vm.runInContext(code, ctx, { filename: name + '.js' });
+  }
+  const { PH } = ctx, { game, T3, manager: m } = PH, { G, K } = game;
+  for (let i = 0; i < 3; i++) m.choose(m.get().pack[0]);
+  assert.equal(K.stlPokeHitT, 0.06, '掏球和捅球收稳后停顿');
+  assert.equal(K.stlPassHitT, 0.09, '截传多停约两帧');
   assert(m.plan({ core: 0, attack: 'cut', defense: 'auto' }));
   const { config, bench } = m.begin();
   game.seed(seed = matchSeed);
-  const slots = ['draymond','rsheppard','diabate','dmitchell','hauser','missi'].map(arch => ({ arch, role: 'cpu' }));
+  const roster = play ? ['flagg','edgecombe','duren','herro','mpj','turner']
+    : ['draymond','rsheppard','diabate','dmitchell','hauser','missi'];
+  const slots = roster.map(arch => ({ arch, role: 'cpu' }));
   T3.start({ ...config, slots, replay: false }, bench);
   const managerMatch = { speed }, dt = 1 / fps;
   let ticks = 0;
@@ -32,19 +37,30 @@ function run(speed, fps, matchSeed = 1605) {
   } };
   const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
     DT, G, managerMatch, acc: 0, localAlleyPace: () => false,
-    tickMatch() { ticks++; T3.tick(DT, {}); }
+    tickMatch() {
+      ticks++;
+      if (play && ticks === 1) resolveDuren(T3, G, play);
+      else T3.tick(DT, {});
+    }
   });
   for (let i = 0; i < 300 * fps / speed && G.phase !== 'over'; i++) {
     frame(dt);
     const mark = G.fx.parts.find(q => q.interceptSnap && q.t === 0);
     if (!mark) continue;
     const start = G.time, clock = G.shotClock;
+    if (play) {
+      assert.equal(ticks, 1, '快进没有吃掉抢断的第一帧');
+      assert.equal(G.ball.holder, 2);
+      assert.equal(mark.interceptBy, 2);
+      assert.equal(G.stats[2].stl, 1);
+      assert.equal(G.stats[play.fromId].tov, 1);
+    }
     assert.equal(mark.interceptTeam, G.off);
     assert.equal(G.fx.hit, K.stlPassHitT, '首次触发必须完整保留触球瞬间');
     assert.equal(G.fx.slowScale, K.stlPokeSlowK);
     const ours = mark.interceptTeam === 0, touchTick = ticks;
     assert.equal(mark.col, ours ? '#7dff8a' : '#ff6b5e', '经理人按球队着色，不套用旁观者提示');
-    const sounds = ours ? ['interceptGood', 'interceptSlow'] : ['interceptBad'];
+    const sounds = [ours ? 'interceptGood' : 'interceptBad'];
     let frames = 0;
     while (G.fx.slowScale != null && frames < fps) {
       frame(dt); frames++;
@@ -67,6 +83,25 @@ function run(speed, fps, matchSeed = 1605) {
   }
   assert.fail('测试比赛没有实际截传');
 }
+// 广州服经理人 11:2，1:40.83 和 1:21.97。取最后一帧在途传球的位置和朝向。
+// 录像只存比赛时间，不能从播放速度推断实战慢放。重进实际截传结算，再由比赛主循环计时。
+function resolveDuren(T3, G, play) {
+  const { t, score, fromId, players, ball: [x, y, z, vx, vy] } = play;
+  Object.assign(G, { phase: 'live', time: t, score: score.slice(), off: 1, intro: null, needClear: false, shotClock: 12 });
+  G.players.forEach((p, i) => {
+    const [x, y, face] = players[i];
+    assert.equal(p.ctrl, 'cpu');
+    Object.assign(p, { x, y, face, z: 0, hasBall: false, action: null, stun: 0 });
+  });
+  Object.assign(G.ball, { x, y, z, vx, vy, state: 'pass', holder: -1, dead: false, wasShot: false });
+  T3.T.pass = { from: G.players[fromId] };
+  T3.claimPass(T3.T.pass, G.players[2]);
+}
+const duren = [
+  {"t":129,"score":[11,2],"fromId":5,"ball":[4.86,7.788,1.225,-14.25,-7.676],"players":[[-0.023,7.732,-1.647],[-1.504,9.95,3.774],[4.62,7.992,-0.357],[-3.248,8.393,3.472],[-0.026,5.414,-1.35],[5.285,7.546,-3.363]]},
+  {"t":110.133,"score":[9,2],"fromId":4,"ball":[4.89,8.999,1.461,-18.984,-1.952],"players":[[4.639,9.805,8.029],[-4.145,8.929,-2.066],[4.035,9.09,-1.442],[-5.279,7.587,-3.791],[6.393,9.293,-4.352],[5.425,7.786,-1.304]]}
+];
+for (const play of duren) for (const speed of [1, 2, 4]) assert.equal(run(speed, 60, 7, play).team, 0);
 const first = run(1, 60);
 for (const fps of [30, 60, 120]) for (const speed of [2, 4]) assert.deepEqual(run(speed, fps), first);
 assert.equal(run(1, 60, 1607).team, 1, '对方截传');

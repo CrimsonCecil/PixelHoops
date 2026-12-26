@@ -1388,7 +1388,7 @@
       if (free && dist(d, b) < TV.t5_int_grab && rnd() < I.ch) { claimPass(P, d); return; }
       if (free && dist(d, b) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
         T.ps = null; b.state = 'loose'; b.vx = -b.vx * 0.3 + rr(-2, 2); b.vy = -b.vy * 0.3 + rr(-2, 2); b.vz = 1.5; b.lastTouch = d.id; b.noPick = 0.15;
-        A5.sfx('steal'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
+        A5.sfx('poke'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
         T.lostPass = { t: T.time, from: P.from, to: P.to, by: d, rec: P.rec, shown: true }; return;
       }
     }

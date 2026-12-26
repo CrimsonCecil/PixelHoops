@@ -28,7 +28,7 @@ function scene(mode, local) {
   c.PH.audio = { play: s => sounds.push(s), vo() {}, voPreload() {} };
   // 3V3 漏传接管与直接截传共用接球效果，5V5 保留轻档。
   const markers = () => G.fx.parts.filter(q => q.interceptSnap === (mode === 3 ? 'catch' : 'recover'));
-  const cues = () => sounds.filter(x => mode === 3 ? ['interceptGood', 'interceptBad', 'steal'].includes(x) : x === 'interceptRecover');
+  const cues = () => sounds.filter(x => ['interceptGood', 'interceptBad', 'steal', 'interceptRecover', 'interceptSlow'].includes(x));
   function missed(tip) {
     if (tip) { Object.assign(tipper, { x: 0, y: 6 }); Object.assign(T5.TV, { t5_int_grab: 0, t5_int_defl: 1, t5_int_deflD: 10 }); }
     assert(mode === 3 ? T3.send(from, to) : T5.doPass(from, to, 'chest'));
@@ -59,7 +59,7 @@ function scene(mode, local) {
     assert.equal(b.state, 'held'); assert.equal(b.holder, q.id);
     for (let i = 0; i < 4; i++) stepBall();
   }
-  return { G, A, T, from, to, tipper, picker, sounds, cues, markers, missed, rebound, recover };
+  return { local, G, A, T, from, to, tipper, picker, sounds, cues, markers, missed, rebound, recover };
 }
 function feedback(f, q, yes) {
   const markers = f.markers();
@@ -69,7 +69,7 @@ function feedback(f, q, yes) {
   if (!yes) return;
   assert(markers.every(p => p.interceptTeam === q.tm && p.interceptBy === q.id), '轻档属于拿到球的人，不跟失误人或碰球人');
   assert(!f.sounds.some(s => ['possLost', 'grab'].includes(s)), '不叠普通拾球或失权音');
-  if (f.G.mode === 't5') assert(!f.sounds.some(s => ['interceptGood', 'interceptBad'].includes(s)));
+  assert.deepEqual(f.cues(), [f.local < 0 ? 'steal' : f.local === q.tm ? 'interceptGood' : 'interceptBad']);
 }
 for (const mode of [3, 5]) {
   for (const tip of mode === 5 ? [false, true] : [false]) {

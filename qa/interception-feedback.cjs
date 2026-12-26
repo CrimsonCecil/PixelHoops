@@ -150,7 +150,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
     assert(!G.fx.parts.some(q => q.interceptTeam != null));
     assert(!sounds.some(s => s.startsWith('intercept')));
     assert.equal(G.stats[d.id].stl, 0);
-    if (result === 'defl') assert(sounds.includes('steal'), 'Deflection keeps its existing sound');
+    if (result === 'defl') assert(sounds.includes('poke') && !sounds.includes('steal'), '拨出只播碰球音');
     return;
   }
   assert.equal(G.ball.holder, d.id); assert.equal(G.off, stealing);
@@ -178,8 +178,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   assert(fromHand(mark) < 1e-8, 'accent originates at the hand, including the 5V5 possession flip');
   assert.equal(G.floats.filter(x => x.text === (mode === 3 ? '抢断传球' : '抢断')).length, 1, 'Only the original mode-specific float remains');
   const expected = local < 0 ? 'steal' : local === stealing ? 'interceptGood' : 'interceptBad';
-  const ownSound = mode === 3 && local === stealing && !room;
-  assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), ownSound ? [expected, 'interceptSlow'] : [expected]);
+  assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), [expected]);
   assert.equal(G.fx.hit, game.K.stlPassHitT);
   assert.equal(G.fx.slow, game.K.stlPokeSlowT);
   assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
@@ -217,7 +216,7 @@ for (const mode of [3, 5]) {
   interception(mode, 0, 1, 'miss');
 }
 interception(5, 0, 1, 'defl');
-console.log('PASS stunned defenders do not trigger interception feedback; 5V5 deflections retain existing feedback.');
+console.log('PASS stunned defenders do not trigger interception feedback; 5V5 deflections only play contact audio.');
 for (const network of ['snapshot', 'effects']) for (const host of [0, 1]) for (const stealing of [0, 1]) interception(3, host, stealing, 'int', network);
 
 function missedPassRecovery(result, online) {
@@ -251,7 +250,6 @@ function missedPassRecovery(result, online) {
   assert.equal(G.fx.slow, beat ? game.K.stlPokeSlowT : 0);
   if (beat) assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
   const expected = same ? [] : [result === 'ours' ? 'interceptGood' : 'interceptBad'];
-  if (result === 'ours' && !room) expected.push('interceptSlow');
   assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), expected);
   const contacts = G.fx.parts.filter(q => q.interceptSnap);
   assert.equal(contacts.length, +!same);
@@ -291,30 +289,31 @@ for (const mode of [3, 5]) {
 }
 
 {
-  const frequencies = [];
-  const parameter = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
+  const notes = [], filters = [], attacks = [];
+  const parameter = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime(v, at) { attacks.push({ v, at }); }, exponentialRampToValueAtTime() {} });
   const node = () => ({ gain: parameter(), frequency: parameter(), Q: parameter(), connect() { return this; }, start() {}, stop() {} });
   class AudioContext {
     constructor() { this.currentTime = 1; this.sampleRate = 48000; this.destination = node(); }
     createGain() { return node(); }
     createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; }
     createBufferSource() { return node(); }
-    createBiquadFilter() { return node(); }
-    createOscillator() { const n = node(); n.frequency.setValueAtTime = (hz, at) => frequencies.push({ hz, at }); return n; }
+    createBiquadFilter() { const n = node(); filters.push(n); return n; }
+    createOscillator() { const n = node(); n.frequency.setValueAtTime = (hz, at) => notes.push({ hz, at, type: n.type }); return n; }
   }
   const ctx = vm.createContext({ window: { AudioContext }, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
   vm.runInContext(source('audio'), ctx);
   const audio = ctx.window.PH.audio;
   for (const name of ['interceptGood', 'interceptBad']) {
-    frequencies.length = 0; audio.play(name);
-    assert.equal(frequencies.length, 3, name + ': one low palm impact and two result notes');
-    const [palm, a, b] = frequencies.slice().sort((p, q) => p.at - q.at);
-    assert(palm.at < a.at && a.at < b.at && b.at - palm.at < 0.28, 'contact first, then a fast two-note response');
-    assert(palm.hz < a.hz && palm.hz < b.hz, 'palm sound is lower than the result melody');
-    assert(name === 'interceptGood' ? b.hz > a.hz : b.hz < a.hz, 'winning and losing teams hear opposite musical motion');
+    filters.length = notes.length = attacks.length = 0;
+    audio.play(name);
+    assert.equal(notes.length, 3, name + ' 保留掌心触球和双响');
+    const [palm, a, b] = notes;
+    assert(palm.at < a.at && a.at < b.at && b.at - palm.at < 0.15);
+    assert(a.hz < 900 && b.hz < 900 && a.type === 'triangle' && b.type === 'triangle');
+    assert(name.endsWith('Good') ? b.hz > a.hz : b.hz < a.hz, name);
+    assert(filters.some(f => f.type === 'lowpass' && f.frequency.value > 900 && f.frequency.value < 2000));
+    assert.equal(attacks.length, 2);
+    assert(attacks[0].at - a.at > 0.005 && attacks[1].at - b.at > 0.005);
   }
-  frequencies.length = 0; audio.play('interceptSlow');
-  assert.equal(frequencies.length, 1, 'slow motion contributes one low layer without another reward melody');
-  assert(frequencies[0].hz < 130);
-  console.log('PASS audio: immediate low palm impact followed by two ascending / descending notes.');
+  console.log('PASS audio: one low-pass double chime with opposite contours for winning and losing possession.');
 }

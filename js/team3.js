@@ -397,6 +397,9 @@
     });
     GM.applyTeamKits(players);
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
+    // 按开赛席位判定音效视角。换控、托管时 ctrl 会变，纯观战没有主队。
+    const seat = o.local == null ? players[o.slots.findIndex(s => s.role === 'p1')] : local;
+    T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
     Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
