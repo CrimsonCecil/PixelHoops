@@ -110,7 +110,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   for (const p of G.players) Object.assign(p, { x: -7, y: -12, hasBall: false, stun: 0, action: null });
   Object.assign(from, { x: -3, y: 4, face: 0, hasBall: true });
   Object.assign(to, { x: 3, y: 4, vx: 0, vy: 0, speed: 0 });
-  Object.assign(d, { x: 0, y: 4 });
+  Object.assign(d, { x: 0, y: 4, face: Math.PI });   // 迎着传球，测试接稳后的反馈
   Object.assign(G.ball, { state: 'held', holder: from.id, x: -3, y: 4, z: 1.2, dead: false });
   sounds.length = 0;
   let spot;
@@ -328,6 +328,13 @@ for (const mode of [3, 5]) {
       assert.equal(Math.round(Math.max(...data.map(Math.abs)) * 32767), peaks[i]);
       const first = brightness(data, 14), second = brightness(data, 112);
       assert(side === 'Good' ? second > first : second < first);
+    }
+    for (const [level, gain] of [[1, 0.68], [2, 0.84], [3, 1]]) {
+      const begin = starts.length;
+      audio.play('intercept' + side, level);
+      audio.play('rebound' + side, level);
+      assert.deepEqual(starts.slice(begin).map(s => s.gain), [gain, 0.77 * gain]);
+      assert(starts.slice(begin).every((s, i) => s.buffer === starts[i].buffer));
     }
   }
   console.log('PASS 抢断和截传播 D03，篮板播 D02，各播一次，我方上扬、对方下落。');

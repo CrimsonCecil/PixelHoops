@@ -2585,7 +2585,11 @@
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
-    for (let i = F.rings.length - 1; i >= 0; i--) { const r = F.rings[i]; r.t += dt; if (r.t > r.T) F.rings.splice(i, 1); }
+    for (let i = F.rings.length - 1; i >= 0; i--) {
+      const r = F.rings[i]; r.t += dt;
+      // 现场按现实时间淡出。定格时录像停表，保留触点到录像也拍完这一小段。
+      if (r.t > r.T && !(r.possession && G.time - r.at < r.T)) F.rings.splice(i, 1);
+    }
     stepParticles(dt);
   }
   function stepParticles(dt) {
@@ -4449,7 +4453,7 @@
   function looseBall(from, vx, vy, vz, last, source) {
     const b = G.ball;
     b.looseAlley = source === 'alley';
-    b.handleDrop = source === 'handle'; b.scoop = null;
+    b.handleDrop = source === 'handle'; b.passTip = source === 'passTip'; b.scoop = null;
     b.poke = null; b.dishFrom = null; b.missVoice = null; b.dunkDropFrom = source === 'dunkDrop' ? last : null;
     for (const p of G.players) p.hasBall = false;
     b.state = 'loose'; b.holder = -1; b.x = from.x; b.y = from.y; b.z = from.z; b.vx = vx; b.vy = vy; b.vz = vz; b.noPick = 0.22; b.dead = false; b.shot = null; b.lastTouch = last; b.under = false; b.trail = null; b.lk = null; b.pin = null; b.slam = null;
@@ -4524,6 +4528,9 @@
     { hit: 0.15, slow: 0.95, sh: 11, fl: 0.3, ring: 2, n: 40, cheer: 4 },
   ];
   TIER_SYNC = () => { for (let i = 1; i <= 3; i++) Object.assign(TIER[i], { hit: K['fxT' + i + 'Hit'], slow: K['fxT' + i + 'Slow'], sh: K['fxT' + i + 'Sh'], fl: K['fxT' + i + 'Fl'] }); };
+  function playSparks(tier, x, y, z, cols) {
+    burst(x, y, z, TIER[tier].n, cols, 2.5 + 1.2 * tier, 0.4 + 0.1 * tier, 6, tier >= 2 ? 1.2 : 1);
+  }
   // o: { x,y,z, col, cols, led, sfx, hero:[大标题, 副标题] }
   function hype(tier, pl, o) {
     const T = TIER[tier], F = G.fx, col = o.col || '#ffd24a', cols = o.cols || [col, '#ffffff'];
@@ -4535,7 +4542,7 @@
     if (!o.dunk) { if (T.sh) shake(T.sh); if (T.fl) flash(tier >= 3 ? '#ffffff' : col, T.fl); }
     if (pl && tier >= 1) pl.flash = 0.15 + 0.08 * tier;
     if (T.ring && !o.dunk) { F.rings.push({ x: o.x, y: o.y, z: o.z, t: 0, T: 0.4 + 0.05 * tier, col: col, R: 1.4 + 0.5 * tier }); if (T.ring > 1) F.rings.push({ x: o.x, y: o.y, z: o.z, t: -0.1, T: 0.5, col: '#ffffff', R: 1.0 + 0.4 * tier }); }
-    burst(o.x, o.y, o.z, T.n, cols, 2.5 + 1.2 * tier, 0.4 + 0.1 * tier, 6, tier >= 2 ? 1.2 : 1);
+    playSparks(tier, o.x, o.y, o.z, cols);
     if (o.led && tier >= 1) led(o.led, col, 1.6 + 0.5 * tier);
     F.cheer = Math.max(F.cheer, T.cheer);
     if (o.sfx) sfx(o.sfx);
@@ -4553,7 +4560,15 @@
     block: { col: '#ff6b5e', cols: ['#ffffff', '#ffe14a', '#ff6b5e'], led: 'BLOCKED  盖帽', sfx: 'bigblock', noCz: true },
     oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板' },
   };
-  function bigPlay(kind, pl, x, y, z, tier, hs) { const B = BIG[kind]; hype(tier == null ? 1 : tier, pl, Object.assign({ x: x, y: y, z: z, hs: hs || 0 }, B)); }
+  const managerCourt = () => G.mode === 't3' && !!PH.T3?.T?.manager;
+  function bigPlay(kind, pl, x, y, z, tier = 1, hs) {
+    // 经理人的触点只画一次。保留旧 playSparks 每颗粒子的五次随机抽样，避免改变比赛结果。
+    if (managerCourt() && (kind === 'steal' || kind === 'oreb')) {
+      for (let i = 0; i < TIER[tier].n * 5; i++) rnd();
+      return;
+    }
+    hype(tier, pl, Object.assign({ x, y, z, hs: hs || 0 }, BIG[kind]));
+  }
   function interceptionTeam() {
     // 经理人执教第 0 队，六名球员均由电脑控制。普通观战仍使用中性提示。
     if (G.mode === 't3') return PH.T3?.T?.manager ? 0 : PH.T3?.T?.localTeam ?? null;
@@ -4561,13 +4576,16 @@
     return G.mode === '2p' && !audioSink ? null : 0;
   }
   function interceptionStyle(team, localTeam) {
-    return localTeam == null ? { col: '#5ee0ff', sfx: 'steal' } : team === localTeam ? { col: '#7dff8a', sfx: 'interceptGood' } : { col: '#ff6b5e', sfx: 'interceptBad' };
+    if (localTeam == null) return { col: '#5ee0ff', sfx: 'steal' };
+    if (team !== localTeam) return { col: '#ff6b5e', sfx: 'interceptBad' };
+    return { col: managerCourt() ? '#faf9f6' : '#7dff8a', sfx: 'interceptGood' };
   }
   function localizeInterception(localTeam) {
     const F = G.fx;
     for (const q of F.parts) if (q.interceptTeam != null && !q.interceptWhite) q.col = interceptionStyle(q.interceptTeam, localTeam).col;
   }
   function passTakeEffect(pl, localTeam, point, snap) {
+    if (managerCourt()) return; // 经理人只画拦截点，不再叠手部拖线和全身描边。
     const team = TM(pl), b = G.ball, [x, y, z] = point;
     const style = interceptionStyle(team, localTeam), recovered = snap === 'recover';
     const speed = Math.hypot(b.vx, b.vy), angle = speed > 0.08 ? Math.atan2(b.vy, b.vx) : pl.face;
@@ -5585,18 +5603,18 @@
   function reboundSound(team, localTeam) {
     return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
   }
-  function reboundCue(pl) {
+  function reboundCue(pl, level) {
     if (G.phase !== 'live' || G.mode === 'demo' || G.replay || G.ball.dead || PH.tapeView?.open) return;
     const team = TM(pl);
     // 统计篮板时只报一次归属。联机两端和经理人沿用截传的队伍视角。
     audioSink?.('rebound', team);
-    PH.audio?.play(reboundSound(team, interceptionTeam()));
+    PH.audio?.play(reboundSound(team, interceptionTeam()), level);
   }
   // 3V3 球权转换提示：记下转换（联机同步 G.poss），丢球的一方听到提示音；标记和地面光环由 main.js / render.js 按本机队伍画
   function possCue(pl, why, takeover) {
     const tm = TM(pl);
     G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
-    if (takeover || why === 'reb') return;   // 抢断和篮板保留地面提示，不再叠加失球音。
+    if (takeover || why === 'reb' || managerCourt()) return;   // 抢断和篮板保留地面提示，不再叠加失球音。
     audioSink?.('poss', tm);
     const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
@@ -5607,7 +5625,7 @@
     const dropTurn = !!dropFrom && G.phase === 'live' && TM(pl) !== TM(dropFrom);
     if (dishFrom === pl && violation(pl, '走步 · 自抛自接', true)) return false;
     const cleanStrip = b.handleDrop && !b.poke && G.players[b.lastTouch] && TM(G.players[b.lastTouch]) === TM(pl);
-    b.handleDrop = false; b.scoop = null; b.dunkDropFrom = null;
+    b.handleDrop = b.passTip = false; b.scoop = null; b.dunkDropFrom = null;
     if (dropTurn && G.mode !== 'train') { playLoss(dropFrom); G.stats[dropFrom.id].tov++; }
     const passRecovered = reason !== 'intercept' && !dropFrom && b.state === 'loose' && !b.wasShot && !b.dead &&
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
@@ -5658,7 +5676,11 @@
       actionZoom('Steal', b.x, b.y, b.z, pl.id);
       // 同一次抢断只在防守方拿稳时发一个球权事件。联机接收方按自己的队伍选择声音。
       if (pl.action?.type === 'dive') pl.action.takeover = true;
-      stealBeat(TM(pl), tookPass ? K.stlPassHitT : K.stlPokeHitT);
+      const hold = tookPass ? K.stlPassHitT : K.stlPokeHitT;
+      if (managerCourt()) managerPossession(pl, passRecovered ? 'recover' : tookPass ? 'intercept' : 'steal', hold);
+      else stealBeat(TM(pl), hold);
+    } else if (managerCourt() && !b.dead && change && !wasShot && (dishFrom || dropTurn || poke)) {
+      managerPossession(pl, 'loose');
     }
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
@@ -5689,9 +5711,17 @@
         fireSkill(pl);
       }
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
-      reboundCue(pl);
-      if (!change && !train) { const o = OP(pl), hot = !o.off && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6; float('进攻篮板', pl, '#7dff8a'); bigPlay('oreb', pl, b.x, b.y, Math.max(0.5, b.z), hot ? 1 : 0); if (G.phase === 'live' && missVoice !== 'contest') { vo(pl, 'dom', 'pri'); vic(o, 'hurt', 0.65); } }
-      else if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); }
+      const manager = managerCourt();
+      if (manager) managerPossession(pl, change ? 'dreb' : 'oreb');
+      else reboundCue(pl);
+      if (!change && !train) {
+        const o = OP(pl), hot = !o.off && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6;
+        if (!manager) float('进攻篮板', pl, '#7dff8a');
+        bigPlay('oreb', pl, b.x, b.y, Math.max(0.5, b.z), hot ? 1 : 0);
+        if (G.phase === 'live' && missVoice !== 'contest') { vo(pl, 'dom', 'pri'); vic(o, 'hurt', 0.65); }
+      } else {
+        if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); }
+      }
     }
     b.wasShot = false;
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
@@ -7626,7 +7656,7 @@
   function passStealBlocked(p, P) {
     return P.activeSteals?.has(p.id) || p.action?.passSwipe || p.action?.passSteal;
   }
-  function passStealHit(P, old, dt) {
+  function passStealHit(P, old, dt, until = 1, seesBall = null) {
     if (!(dt > 0 && K.stlPassHand > 0) || !P.activeSteals?.size) return null;
     let first = null;
     const b = G.ball;
@@ -7637,10 +7667,11 @@
       q.hand = hand;
       if (a.t < q.open || a.t - dt >= q.close) continue;
       const A = [old.x - prev[0], old.y - prev[1], old.z - prev[2]], D = [b.x - hand[0] - A[0], b.y - hand[1] - A[1], b.z - hand[2] - A[2]];
-      const lo = clamp(1 + (q.open - a.t) / dt, 0, 1), hi = clamp(1 + (q.close - a.t) / dt, 0, 1);
+      const lo = clamp(1 + (q.open - a.t) / dt, 0, 1), hi = Math.min(until, clamp(1 + (q.close - a.t) / dt, 0, 1));
+      if (hi < lo) continue;
       const u = clamp(-A.reduce((s, v, i) => s + v * D[i], 0) / (D.reduce((s, v) => s + v * v, 0) || 1), lo, hi);
       const d = Math.hypot(...A.map((v, i) => v + u * D[i]));
-      if (d > K.stlPassHand || first && u >= first.u) continue;
+      if (d > K.stlPassHand || first && u >= first.u || seesBall && !seesBall(p, u)) continue;
       first = { p, a, u, d, hand: hand.map((v, i) => lerp(prev[i], v, u)), at: { x: lerp(old.x, b.x, u), y: lerp(old.y, b.y, u), z: lerp(old.z, b.z, u) } };
     }
     if (!first) return null;
@@ -7917,8 +7948,9 @@
     return K.rbL0 + K.rbLH * hustle(p) + K.rbLB * p.r.hnd + K.rbLR * (reachOf(p) - 1.95) / 1.95 + K.rbLW * ((p.r.wing || 1) - 1) * 4;
   }
   // 身体范围只用来开始伸手。双方都按画出来的手掌与球面接触的那一帧争球。
+  const needsHand = b => b.handleDrop || b.passTip;
   function canScoop(p, b) {
-    if (!b.handleDrop || b.state !== 'loose' || b.dead || G.phase !== 'live' || p.off || p.stun > 0 || p.noGrabT > G.time || (p.dummy && G.train.dummy !== 'ai')) return false;
+    if (!needsHand(b) || b.state !== 'loose' || b.dead || G.phase !== 'live' || p.off || p.stun > 0 || p.noGrabT > G.time || (p.dummy && G.train.dummy !== 'ai')) return false;
     const a = p.action, dive = a?.type === 'dive' && a.t >= a.pre && diving(p);
     if (a && a.type !== 'block' && !dive) return false;
     return Math.hypot(p.x - b.x, p.y - b.y) < (dive ? p.h : floorRange(p)) && b.z < p.z + p.h * K.rbReachA + PH.render.BALL_R;
@@ -7927,7 +7959,15 @@
   // 手位随身体存进录像；5V5 换攻翻转全场时不追上一帧的世界坐标。
   const scoopLocal = (p, pos) => strideLocal(p, { f0: p.face }, pos);
   const scoopTime = (p, b) => Math.max(0.08, 1.5 * palmGap(gatherWorld(p), b) / K.rbScoopV);
+  // 撞掉的传球仍要转身找球。允许低头捡脚下的球，但不能把手绕到背后。
+  function seeDrop(p, b) {
+    if (!b.passTip) return true;
+    const dx = b.x - p.x, dy = b.y - p.y, f = PH.headYaw(p);
+    return b.z <= p.z + 0.4 && Math.hypot(dx, dy) <= PH.render.BALL_R ||
+      dx * Math.cos(f) + dy * Math.sin(f) > 0;
+  }
   function reachDrop(p, b, dt) {
+    if (!seeDrop(p, b)) { delete p.pose.scoopHand; return; }
     const k = PH.dishRig(p), side = p.pose.scoopHand?.side || (palmGap(k.handL, b) < palmGap(k.handR, b) ? 'L' : 'R');
     const palm = k['hand' + side], sh = k['sh' + side];
     const surface = toward3([b.x, b.y, b.z], sh, PH.render.BALL_R * 0.75);
@@ -7936,7 +7976,7 @@
   function pickDrop(b) {
     let best = null, gap = PH.render.BALL_R;
     for (const p of G.players) {
-      if (!canScoop(p, b)) continue;
+      if (!canScoop(p, b) || !seeDrop(p, b)) continue;
       const k = PH.dishRig(p);
       for (const side of ['L', 'R']) {
         const hand = k['hand' + side], d = palmGap(hand, b);
@@ -8007,16 +8047,43 @@
       [hand + 'p']: 0.33 + 0.48 * recoil + 0.25 * brace, [hand + 'q']: 0.24 + 0.14 * brace, [hand + 'e']: 0.60 + 0.87 * recoil,
       [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
   }
+  function managerTouch(pl, kind, level) {
+    if (G.phase !== 'live' || G.intro || G.replay || PH.tapeView?.open || G.ball.dead) return;
+    const b = G.ball, team = TM(pl);
+    G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: 0.07 + level * 0.03, at: G.time,
+      side: b.vx > 0 ? -1 : 1, col: interceptionStyle(team, interceptionTeam()).col,
+      possession: kind, level, pid: pl.id });
+  }
+  function managerPossession(pl, kind, hold = K.stlPokeHitT) {
+    if (G.phase !== 'live' || G.intro || G.replay || PH.tapeView?.open || G.ball.dead) return;
+    const team = TM(pl), local = interceptionTeam();
+    const board = kind === 'dreb' || kind === 'oreb';
+    // 只看实际争抢者，不要求对位人恰好在身边，也不依赖真人操作圈。
+    const crowded = board && G.players.some(o => !o.off && TM(o) !== team && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6);
+    const level = board ? (kind === 'oreb' ? 2 : 1) + Number(crowded)
+      : kind === 'loose' ? 1 : kind === 'recover' ? 2 : 3;
+    const style = interceptionStyle(team, local);
+    if (kind !== 'steal') managerTouch(pl, kind, level);
+    if (pl.action?.type === 'dive') pl.action.takeover = true;
+    if (board) reboundCue(pl, level);
+    else PH.audio?.play(style.sfx, level);
+    const weight = level === 3 ? 1 : level === 2 ? 0.75 : 0.5;
+    possessionPace(hold * weight, K.stlPokeSlowT * weight);
+  }
   function stealBeat(team, hitT) {
     // 联机由房主统一推进比赛钟，客机只接收快照，不二次减速。
     if (G.phase !== 'live' || G.replay || G.mode === 'demo' || PH.tapeView?.open) return;
     audioSink?.('intercept', team);
     PH.audio?.play(interceptionStyle(team, interceptionTeam()).sfx);
+    possessionPace(hitT, K.stlPokeSlowT);
+  }
+  function possessionPace(hitT, slowT) {
     const F = G.fx;
     F.hit = Math.max(F.hit, hitT);
     // 关掉慢动作、仅留顿帧时也保护这几帧。fxSlowSkip 在两段均结束时清除倍率。
-    if (K.stlPokeSlowT <= 0 && hitT <= 0) return;
-    F.slow = Math.max(F.slow, K.stlPokeSlowT);
+    if (slowT <= 0 && hitT <= 0) return;
+    F.slow = Math.max(F.slow, slowT);
+    F.slowDuration = F.slow;
     F.slowScale = K.stlPokeSlowK;
     F.slowC = 0;
   }
@@ -8044,7 +8111,7 @@
     if (pl.stam <= ST.act) { noGas(pl, '没体力'); return false; }
     const lead = clamp(0.18 + 0.1 * d, 0.2, 0.45), tx = b.x + b.vx * lead, ty = b.y + b.vy * lead, dx = tx - pl.x, dy = ty - pl.y, l = Math.hypot(dx, dy) || 1;
     // 捅散的球要扑到掌下：胸肩先停在落点后方，不能在手能落地前就整个人滑过球。
-    const R = diveR(pl, tier), go = Math.min(b.handleDrop ? Math.max(0, l - pl.h * 0.30) : l + 0.3, R), hu = hustle(pl), hv = heavy(pl);
+    const R = diveR(pl, tier), go = Math.min(needsHand(b) ? Math.max(0, l - pl.h * 0.30) : l + 0.3, R), hu = hustle(pl), hv = heavy(pl);
     const air = K.dvAir + 0.07 * Math.max(0, go - 2.4), slide = K.dvSlide + 0.03 * Math.max(0, go - 4), sp = go / (air + slide * 0.375);
     pl.action = { type: 'dive', t: 0, ux: dx / l, uy: dy / l, sp: sp, air: air, slide: slide, pre: K.dvPre, rec: clamp(K.dvRec0 + K.dvRecHv * hv - K.dvRecHu * hu + K.dvRecFat * fat(pl), K.dvRecMin, K.dvRecMax), got: false };
     pl.diveX = pl.ctrl !== 'cpu' && diveXDown(inp);
@@ -8073,7 +8140,7 @@
     else if (e < a.air + a.slide) { const k = 1 - (e - a.air) / a.slide; pl.vx = a.ux * a.sp * 0.75 * k; pl.vy = a.uy * a.sp * 0.75 * k; if (!a.hit) { a.hit = true; sfx('bump'); shake(1.5 * shK(pl, null)); for (let n = 0; n < 6; n++) part(pl.x, pl.y, 0.05, rr(-1, 1), rr(-1, 1), rr(0.3, 0.8), '#e8c58a', 0.35, 0, 1); } }
     else { pl.vx = 0; pl.vy = 0; }
     // 手在身前：抓到地上/低处的散球
-    if (!b.handleDrop && !a.got && e < a.air + a.slide && b.state === 'loose' && !b.dead && b.noPick <= 0 && b.z < 0.95 && G.phase === 'live') {
+    if (!needsHand(b) && !a.got && e < a.air + a.slide && b.state === 'loose' && !b.dead && b.noPick <= 0 && b.z < 0.95 && G.phase === 'live') {
       const hx = pl.x + a.ux * 0.55, hy = pl.y + a.uy * 0.55, dd = Math.hypot(b.x - hx, b.y - hy);
       if (dd < 0.7 + 0.2 * hustle(pl) + ba(pl, 'hustle', K.bgHuReach)) {
         const od = Math.hypot(b.x - o.x, b.y - o.y);
@@ -8546,6 +8613,8 @@
             df.action = null; df.stunK = 'off'; df.post = false;
             const clean = !finishing && (ch === 99 || rnd() < clamp(clamp(K.stlCl0 + K.stlClS * Math.max(0, pl.r.stl - K.stlClR) + (read.timed ? K.stlClTm : 0), 0, 1) * bk(pl, 'pick', K.stlBdClean), 0, 1));
             if (sg) sg.clean = clean;
+            // 把碰球点记在球被拨走之前。稍后捡到地板球只结算球权，不在第二个位置再闪。
+            if (managerCourt()) managerTouch(pl, clean ? 'steal' : 'poke', clean ? 3 : 2);
             df.stun = df.stunT0 = clean ? K.stlStun : Math.max(0, K.stlPokeStun - K.stlPokeAg * agil(df));
             a.T = K.stlRecT;
             if (clean) {
@@ -8560,7 +8629,7 @@
               looseBall({ x: bx, y: by, z }, Math.cos(an) * v, Math.sin(an) * v, K.stlPokeZ, pl.id, 'handle');
               G.ball.noPick = K.stlPokeNP; G.ball.poke = { by: pl.id, from: df.id, t: G.time };
               stripReaction(df, bx, by, true);
-              pokeImpact(bx, by, z, an);
+              if (!managerCourt()) pokeImpact(bx, by, z, an);
               sfx('poke');
               float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
             }
@@ -9339,7 +9408,8 @@
       T.lB = lerp(T.lB, 0.20, flat); T.rB = lerp(T.rB, 0.28, flat);
     }
     const scoop = pl.alleyGather?.low;
-    if (!a && !pl.stun && pl.z <= 0.05 && (scoop || b.looseAlley && b.state === 'loose' && !b.dead && Math.hypot(pl.x - b.x, pl.y - b.y) < 1.15)) {
+    if (!a && !pl.stun && pl.z <= 0.05 && (scoop || b.passTip && dropReach ||
+        b.looseAlley && b.state === 'loose' && !b.dead && Math.hypot(pl.x - b.x, pl.y - b.y) < 1.15)) {
       const low = clamp((pl.h * 0.64 - (scoop ? scoop.z : b.z)) / (pl.h * 0.48), 0, 1) *
         (scoop ? 1 - sm(clamp((G.time - pl.alleyGather.at) / pl.alleyGather.T, 0, 1)) : 1);
       const d = scoop ? scoop.d : Math.hypot(pl.x - b.x, pl.y - b.y);
@@ -9999,7 +10069,7 @@
   function updateBall(dt) {
     if (G.ball.fl > 0) G.ball.fl -= dt;
     const b = G.ball;
-    if (b.handleDrop && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.handleDrop = false;
+    if (needsHand(b) && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.handleDrop = b.passTip = false;
     if (b.scoop) {
       const p = G.players[b.scoop.id], a = p?.action;
       if (b.state !== 'held' || !p || b.holder !== p.id || b.dead || G.phase !== 'live' || p.stun || (a && a.type !== 'block' && a.type !== 'dive')) {
@@ -10177,7 +10247,7 @@
       return;
     }
     if (b.noPick > 0) return;
-    if (b.handleDrop) { pickDrop(b); return; }
+    if (needsHand(b)) { pickDrop(b); return; }
     let best = null, bd = 9, contact = null;
     for (const p of G.players) {
       if (p.off || (p.dummy && G.train.dummy !== 'ai')) continue;
@@ -10271,7 +10341,8 @@
     const dunk = flying || (able && dh < dkD && top > HOOP.z + K.pbDkZ), KD = dunk ? 'dunk' : 'lay';
     const guard = ctDef(p, OP(p)), c = contestOf(p, guard, 'in'), prob = clamp((dunk ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (dunk ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
     const st = G.stats[p.id]; st.reb++; st.oreb++; st.fga++; st.ina++; spop(p, 'reb'); tkAdd(p, 5);
-    reboundCue(p);
+    if (managerCourt()) managerPossession(p, 'oreb');
+    else reboundCue(p);
     for (const q of G.players) q.hasBall = false;
     b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
     const T = dunk ? 0.14 : 0.32, tz = HOOP.z + 0.02;
@@ -10280,7 +10351,7 @@
     const nm = flying ? p.arch.skill.name + ' · 补扣' : dunk ? '补扣' : '补篮';
     b.shot = { t: 0, T: T, d: dh, made: made, pts: 2, shooter: p.id, kind: KD, air: false, winTry: winTry(p.id, 2, T), name: nm, sk: flying ? 'barkley' : null, pb: true };
     if (flying) fireSkill(p);
-    p.orebT = G.time; float(nm, p, '#7dff8a', 1); sfx('swoosh');
+    p.orebT = G.time; float(nm, p, '#7dff8a', 1); if (!managerCourt()) sfx('swoosh');
     const info = { who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: contestFeedback(c).label, reason: made ? '进攻篮板直接补进' : '补篮没进' };
     if (c >= CONTEST_VOICE_MIN && !guard.off && !guard.dummy) info.contestBy = guard.id;
     b.shot.info = info; publishShot(info);
@@ -11265,7 +11336,10 @@
       if (b.wasShot && !opt?.noBox && aiBox(pl, opp, b.x, b.y) && b.z > 1.6) { go(pl.x + (b.x - opp.x) * 0.3, pl.y + (b.y - opp.y) * 0.3, 0.5); o.a3 = true; o.sprint = false; }
       if (d < 1.0 && b.z > pl.h * 1.25 && b.z < pl.h * 1.25 + 1.0 && b.vz < 0 && rnd() < K.aiTipP + G.diff * 0.25) o.a1 = true;
       // 散球落地滚动、对手也在抢：有徽章的人会飞身去扑
-      const tier = btier(pl, 'hustle'), od = Math.hypot(b.x - opp.x, b.y - opp.y);
+      const tier = btier(pl, 'hustle');
+      // 撞落的传球看实际争球对手，原先对位的人可能还在远端。
+      const od = tier && b.passTip ? G.players.reduce((d, q) => !q.off && !q.stun && q.tm !== pl.tm ?
+        Math.min(d, Math.hypot(b.x - q.x, b.y - q.y)) : d, Infinity) : Math.hypot(b.x - opp.x, b.y - opp.y);
       if (tier && !o.a1 && !pl.action && b.z < 0.8 && d > 1.2 && d < diveR(pl, tier) + 0.2 && od < d + 1.2 && pl.stam > 25 && rnd() < dt * (K.aiDvP + 2.5 * hustle(pl)) * (0.6 + 0.3 * G.diff)) o.a2 = true;
       return o;
     }
@@ -11409,7 +11483,9 @@
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
     const snapshot = G.mode === 't3' && PH.T3?.T?.manager ? snapManagerP : snapP;
     R.push({ t: G.time, p: G.players.map(snapshot), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
-      parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [], led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
+      parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts,
+      rings: (F.rings || []).map(q => q.possession ? { ...q, t: G.time - q.at } : { ...q }),
+      led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
       rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
       contactKick: F.contactKick ? { ...F.contactKick } : undefined });
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
