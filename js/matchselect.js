@@ -10,23 +10,9 @@
   let playerQ = '', teamQ = '';
   const positions = new Set(), H = PH.history;
   const featured = ('1996CHI 2001LAL 2017GSW 2013MIA 2016CLE 2008BOS 2004DET 2011DAL 1995HOU 2014SAS 1986BOS 1987LAL 2001PHI 1998UTA 2000TOR 1996SEA 1972LAL 1965BOS 1983PHI 1995ORL 2005PHO 2019TOR 2021MIL 2023DEN 2025OKC').split(' ').filter(H.historic);
-  const decades = [...new Set([...H.periods.keys()].map(y => Math.floor(y/10)*10))];
-  let era = 'best', season = '', club = featured[0], page = 0;
+  let picker, page = 0;
   const classic = () => players() ? pool === 'classic' : conf === 'classic';
   const option = (v,n) => '<option value="' + v + '">' + n + '</option>';
-  const years = () => [...H.periods.keys()].filter(y => Math.floor(y/10)*10 === +era);
-  const eraTeams = () => era === 'best' ? featured : season ? H.periods.get(+season) : years().flatMap(y => H.periods.get(y));
-  function setEra() {
-    const ids = eraTeams();
-    if (!ids.includes(club)) club = ids[0];
-    $('ma-era').value = era;
-    $('ma-season').hidden = era === 'best';
-    $('ma-season').innerHTML = option('', '全部赛季') + years().map(y => option(y,H.season(y))).join('');
-    $('ma-season').value = season;
-    $('ma-club').hidden = !players();
-    $('ma-club').innerHTML = ids.map(id => option(id, H.describe(id))).join('');
-    $('ma-club').value = club;
-  }
   // 赛季从实际出场名单检索，不把代表卡的巅峰球队当成该年球队。
   let scope = 'auto', editionNames, clubTerms;
   const fullNames = new Map();
@@ -89,7 +75,7 @@
     return found;
   }
   function classicResults(query) {
-    const found = findEditions(query);
+    const found = findEditions(query), club = picker.state.club;
     const matches = [], local = [];
     for (const [id, rows] of found) for (const row of rows) {
       const info = H.editionPreview(GM.ARCH,id,row,sort);
@@ -142,12 +128,12 @@
   function results() {
     const query = normal(players() ? playerQ : teamQ);
     if (players() && classic() && query) return classicResults(query);
-    if (players()) return (classic() ? H.eraRoster(club) : GM.ROSTER).filter(k => {
+    if (players()) return (classic() ? H.eraRoster(picker.state.club) : GM.ROSTER).filter(k => {
       const a = GM.ARCH[k];
       return member(a) &&
         (!positions.size || ctx.playerPositions(a).some(p => positions.has(p))) && (!query || playerIndex.get(a.baseKey || k).some(f => f.includes(query)));
     }).sort((a, b) => metric(GM.ARCH[b], sort) - metric(GM.ARCH[a], sort) || GM.ARCH[b].ovr - GM.ARCH[a].ovr);
-    if (classic()) return query ? [...findEditions(query).keys()] : eraTeams();
+    if (classic()) return query ? [...findEditions(query).keys()] : picker.state.ids;
     const teams = conf === 'all' ? PH.T5.teamList() : ctx.conferences[conf === 'east' ? '东部' : '西部'];
     return teams.filter(k => !query || teamInfo(k).fields.some(f => f.includes(query)));
   }
@@ -195,9 +181,16 @@
     press('ma-pool', 'button', b => b.dataset.pool === (pool === '75' || legendary() ? 'LEG' : pool in GM.NBA && pool !== 'LEG' || pool === 'rook' ? 'pro' : pool));
     press('ma-pos', 'button', b => b.dataset.position ? positions.has(b.dataset.position) : !positions.size);
     press('ma-team-filters', 'button', b => b.dataset.conf === conf);
-    const searching = classic() && players() && !!normal(playerQ);
-    $('ma-edition-scope').hidden = !searching;
-    $('ma-era-tools').hidden = !classic() || searching;
+    const searching = classic() && !!normal(players() ? playerQ : teamQ);
+    $('ma-edition-scope').hidden = !players() || !searching;
+    picker.bar.hidden = !classic() || searching;
+    $('ma-club-name').hidden = picker.bar.hidden || !players();
+    if (!$('ma-club-name').hidden) put('ma-club-name', H.describe(picker.state.club));
+    const filterHost = $('ma-club-name').hidden ? $('ma-duel-filters') : $('ma-flow');
+    if ($('ma-pos').parentNode !== filterHost) {
+      if (filterHost === $('ma-flow')) picker.bar.after($('ma-pos'));
+      else filterHost.append($('ma-pos'));
+    }
     $('ma-team-filter').hidden = classic();
     $('ma-team-filter').value = bySignature() || pool in GM.NBA || ['FA','rook','75'].includes(pool) ? pool : '';
     $('ma-search').placeholder = classic() ? (players() ? '搜球员、年份或球队，如 麦迪 马刺' : '跨年代搜球员或球队，如 96公牛') : players() && legendary() ? '搜传奇姓名或专属招式' : players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
@@ -219,6 +212,7 @@
     const q = players() ? playerQ : teamQ;
     if ($('ma-search').value !== q) $('ma-search').value = q;
     if (!classic() || !normal(q)) scope = 'auto';
+    const {era,season,club} = picker.state;
     const key = JSON.stringify([kind,q,pool,[...positions],sort,conf,era,season,club,scope]);
     if (key !== lastList) page = 0;
     if (key !== lastList || page !== +$('ma-list').dataset.page) {
@@ -260,7 +254,6 @@
       kind = type; side = trio() ? (ctx.teamSide() === null ? ctx.humanSlot() : ctx.teamSide() * 3) : 0;
       if (players()) ctx.setTarget(kind, side);
       playerQ = teamQ = ''; pool = 'pro'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
-      setEra();
       put('ma-title', players() ? '球员名单' : '球队名单'); put('ma-kicker', players() ? 'PLAYER SELECT' : 'TEAM SELECT');
       const label = players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
       $('ma-search').placeholder = label; $('ma-search').setAttribute('aria-label', label);
@@ -272,10 +265,9 @@
   function init(context) {
     ctx = context;
     for (const k of GM.ROSTER) { const a = GM.ARCH[k]; playerIndex.set(k, PH.arcade.searchFields(a).map(normal)); }
-    $('ma-era').innerHTML = option('best','精选阵容') + decades.map(d=>option(d,d+' 年代')).join('');
-    $('ma-era').onchange = e => { era=e.target.value; season=''; playerQ=teamQ=''; setEra(); draw(); };
-    $('ma-season').onchange = e => { season=e.target.value; playerQ=teamQ=''; setEra(); draw(); };
-    $('ma-club').onchange = e => { club=e.target.value; playerQ=''; draw(); };
+    picker = PH.arcade.classicPicker('ma', $('ma-list'), featured, () => {
+      playerQ = teamQ = ''; draw();
+    });
     const legends = GM.ROSTER.map(k=>GM.ARCH[k]).filter(H.legend);
     const groups = Object.entries(H.legendGroups).map(([group,[label]]) =>
       option('skill-'+group, label+' · '+legends.filter(a=>H.legendGroup(a)===group).length)).join('');
@@ -321,10 +313,10 @@
       if (b.id === 'ma-clear') {
         $('ma-search').value = ''; $('ma-search').dispatchEvent(new Event('input')); $('ma-search').focus(); return;
       }
-      if (b.hasAttribute('data-pool')) { pool = b.dataset.pool; playerQ = ''; beforeSearch = null; setEra(); }
+      if (b.hasAttribute('data-pool')) { pool = b.dataset.pool; playerQ = ''; beforeSearch = null; if (classic()) picker.render(true); }
       else if (b.hasAttribute('data-edition-scope')) scope = b.dataset.editionScope;
       else if (b.hasAttribute('data-position')) { const p = b.dataset.position; if (!p) positions.clear(); else if (positions.has(p)) positions.delete(p); else positions.add(p); }
-      else if (b.hasAttribute('data-conf')) { conf = b.dataset.conf; teamQ = ''; setEra(); }
+      else if (b.hasAttribute('data-conf')) { conf = b.dataset.conf; teamQ = ''; if (classic()) picker.render(false); }
       else if (b.hasAttribute('data-ma-reset')) { playerQ = teamQ = ''; pool = 'pro'; beforeSearch = null; positions.clear(); conf = 'all'; $('ma-search').focus(); }
       else return;
       draw();
