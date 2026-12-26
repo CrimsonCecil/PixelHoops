@@ -1259,7 +1259,7 @@
     // 旧机位的两套值留在原键上供读档与导出；新机位只共用原来的横向跟随和焦点位置。
     ['rpCamZ', 'pace', '回放 机位高度', 0.9, 0.3, 8, 0.1, '米：进球回放的机位高度，越低越仰视'],
     ['rpCamLift', 'pace', '回放 机位抬高', 2.5, 0, 6, 0.1, '米：在机位高度上再抬高多少，越大越俯视'],
-    ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 1, 0.05, '比例：回放机位横向跟主角多少；0 对着篮筐不动，1 始终正对主角'],
+    ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 2, 0.05, '越大主角越靠近画面中央，0 固定篮筐，1 平滑跟随焦点，2 主角横向居中'],
     ['rpCamMid', 'pace', '回放 焦点位置', 0.5, 0, 1, 0.05, '比例：画面中心放在主角到篮筐连线上的哪一点；0 主角，1 篮筐'],
     ['rpCamLens', 'pace', '回放 镜头焦距', 1.6, 0.6, 3, 0.05, '倍数：回放用多长的镜头；越长主角越大、主角和篮筐的远近差越小'],
     ['rpCamNear', 'pace', '回放 最近距离', 14, 0, 40, 0.1, '米：回放镜头离主角多远（1V1 再乘 1V1 距离倍数）'],
@@ -1555,6 +1555,7 @@
   // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
   const orbitRows = [
     ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1'), '越大越沿主角所在侧绕场一周，0° 从身后看，180° 从对面看'],
+    ['rpPitch', '俯仰角', 30, 0.5, () => 0, '越大镜头越向上仰，越小越向下俯，0° 沿用自动取景', -30],
     ['rpAnchor', '距离基准', 1, 1, (get, base) => +base, '开：以篮筐为距离基准，关：跟随主角'],
     ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift'), '越大机位离地越高（米）'],
     ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1')), '越大机位离所选基准越远（米）'],
@@ -12310,7 +12311,7 @@
     rpCamLift: ['回放 机位抬高', '越大回放机位越高、越偏俯视；米，和回放镜头高度相加'],
     rpCamMid: ['回放 焦点位置', '越大画面中心越靠篮筐，越小越靠主角；0.5 是主角和篮筐连线的中点'],
     rpCamLens: ['回放 镜头焦距', '越大回放里主角越大、越像长焦转播镜头；倍数'],
-    rpCamFollow: ['回放 横向跟随', '越大回放机位横向越跟着主角走、主角越靠画面中间；比例，0–1'],
+    rpCamFollow: ['回放 横向跟随', '越大主角越靠近画面中央，0 固定篮筐，1 平滑跟随焦点，2 主角横向居中'],
     rpCamNear: ['回放 镜头最近距离', '越大回放镜头离主角越远；米'],
     rpCamPad: ['回放 取景留边', '已停用：回放机位不再自动取景'],
     rpSide1: ['1V1 回放 侧向角度', '越大 1V1 回放机位越偏向主角那一侧边线、越能看到侧身；度，0 = 正后方'],
@@ -13422,9 +13423,9 @@
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';
-      TU.reg(orbitRows.map(([key, label, max, step, read, note]) => ({
+      TU.reg(orbitRows.map(([key, label, max, step, read, note, min = 0]) => ({
         k: prefix + key, gm, note, label: gm.toUpperCase() + ' 回放 ' + label, cat: 'pace', sub: three ? '3V3 回放' : '回放', home: 'cam',
-        v: target[key], min: 0, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
+        v: target[key], min, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
         fromLegacy(data) {
           const get = k => Number.isFinite(+data[prefix + k]) ? +data[prefix + k] : TU.def(prefix + k);
           return read(get, get('rpView') >= 1, three);
@@ -13435,7 +13436,7 @@
     // 复用 3V3 的参数定义和出厂值，不继承其云档覆盖、旧回放别名或「跟随自己」。
     const managerRows = TU.list().filter(d => d.home === 'cam' &&
       (/^l1_camIn3/.test(d.k) || /^t3_(cv|cam)/.test(d.k) && d.k !== 't3_cvMe' ||
-        /^t3_rp(Pre|Post|SpN|SpH|SpM|CamMid|CamFollow|Angle|Anchor|Distance|Height|Lens)$/.test(d.k)));
+        /^t3_rp(Pre|Post|SpN|SpH|SpM|CamMid|CamFollow|Angle|Pitch|Anchor|Distance|Height|Lens)$/.test(d.k)));
     // 调参台放宽过速度的下限。零倍速会卡住回放，零焦距会让所有投影重合。
     const managerDefs = managerRows.map(({fromLegacy, ...d}) => ({
       ...d, k:'manager_' + d.k.slice(3), gm:'manager', wide:false, label:d.label.replace('3V3','经理人'),

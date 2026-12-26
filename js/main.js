@@ -2249,7 +2249,9 @@
     t3: [['camIn3Far','远景停留'],['camIn3Pull','推近速度'],['camIn3Z','机位高度'],['camIn3Dist','机位距离'],['camIn3Pitch','仰俯角'],['camIn3TalkAng','对话侧角']]
   };
   const REPLAY_ROWS = [['0° 身后 · 90° 同侧 · 180° 反打 · 270° 对侧', [['rpAngle','环绕角度']]],
-    ['距离基准', [['rpAnchor','距离基准'],['rpDistance','距离（米）'],['rpHeight','高度（米）'],['rpLens','焦距'],['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
+    ['负值下俯 · 正值上仰 · 0° 自动', [['rpPitch','俯仰角']]],
+    ['焦点 0 主角、1 篮筐 · 跟随 2 横向居中', [['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
+    ['距离基准', [['rpAnchor','距离基准'],['rpDistance','距离（米）'],['rpHeight','高度（米）'],['rpLens','焦距']]],
     ['时长与慢放', [['rpPre','高光前长度'],['rpPost','高光后长度'],['rpSpN','平时速度'],['rpSpH','高光速度'],['rpSpM','顶翻速度']]]];
   const FIVE_PLAY = [['2K 镜头',[['t5_cam2kZ','远近'],['t5_cam2kH','高度']]],['转播镜头',[['t5_camBcZ','远近'],['t5_camBcH','高度']]]];
   const prefixRows = (rows, prefix) => rows.map(([key, label]) => [prefix + key, label]).filter(([key]) => PH.TUNE.has(key));
@@ -2287,7 +2289,11 @@
   }
   const camButtons = (attr, names, active) => '<div class="cam-tabs">' + Object.entries(names).map(([id,label]) =>
     '<button type="button" class="cam-tab' + (id === active ? ' on' : '') + '" aria-pressed="' + (id === active) + '" data-' + attr + '="' + id + '" data-testid="cam-' + attr + '-' + id + '">' + label + '</button>').join('') + '</div>';
-  const camValue = key => (+PH.TUNE.get(key)).toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
+  function camValue(key) {
+    const v = +PH.TUNE.get(key);
+    if (key.endsWith('_rpPitch')) return (v > 0 ? '+' : '') + (+v.toFixed(1)) + '°';
+    return v.toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
+  }
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
     if (key === 'camTrackBall') {
@@ -2308,9 +2314,14 @@
     const tabs = Object.fromEntries(camTabs(camMode).map(k => [k,names[k]]));
     let body = (screen === 'menu' ? camButtons('mode',CAM_NAMES,camMode) : '') + camButtons('tab',tabs,camTab);
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
-    for (const [title,rows] of camGroups(camMode,camTab)) body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
-    const L = GM.rpPreview.last();
-    if (camTab === 'rp' && canPreview(L)) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
+    for (const [title,rows] of camGroups(camMode,camTab)) {
+      body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
+      if (rows.some(([k]) => k.endsWith('_rpCamFollow'))) {
+        body += '<div class="cam-tabs"><button type="button" class="cam-push" data-center data-testid="cam-rp-center" title="跟随主角，焦点归零，横向跟随拉满，俯仰角恢复自动">主角居中</button>';
+        if (canPreview(GM.rpPreview.last())) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
+        body += '</div>';
+      }
+    }
     $('cam-body').innerHTML = body;
     camCloud();
   }
@@ -2376,6 +2387,10 @@
     else if (preset) PH.T5.setCam({preset});
     else if (target) PH.TUNE.set('camTrackBall', +(target === 'ball'));
     else if (anchor) PH.TUNE.set(GM.cameraPrefix(camMode) + 'rpAnchor', +(anchor === 'rim'));
+    else if (b.hasAttribute('data-center')) {
+      const prefix = GM.cameraPrefix(camMode);
+      for (const [k,v] of Object.entries({rpAnchor:0, rpCamMid:0, rpCamFollow:2, rpPitch:0})) PH.TUNE.set(prefix + k, v);
+    }
     else if (impact) {
       const prefix = GM.cameraPrefix(camMode);
       PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));

@@ -18,7 +18,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     };
     const id='gmcamqa', name='经理人镜头测试', base={camZoom:1.48,l1_stLow:19,l1_camIn3Z:2.2,t5_cam2kH:13,
       t3_cvLens:0.92,t3_cvHeight:9.2,t3_cvMe:0.35,t3_camImpactOn:0,t3_camReplayOn:1,
-      t3_rpAngle:37,t3_rpAnchor:0,t3_rpHeight:3.8,t3_rpDistance:12,t3_rpLens:1.4};
+      t3_rpAngle:37,t3_rpAnchor:0,t3_rpHeight:3.8,t3_rpDistance:12,t3_rpLens:1.4,t3_rpPitch:2.5,t3_rpCamFollow:1.2};
     const data=async()=> (await api('profiles')).profiles.find(p=>p.id===id).data;
     await api('profiles/'+id,'PUT',{name,data:base}); await api('default','POST',{id});
     const page=await ctx.newPage(); page.setDefaultTimeout(8000);
@@ -49,6 +49,8 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await click('cam-impact-zoom');await set('manager_camImpactDunk',16);await shot('play');
     await tab('intro');await set('manager_camIn3Z',3.5);
     await tab('rp');await set('manager_rpAngle',149);await click('cam-anchor-rim');
+    assert.equal(await read('manager_rpPitch'),0,'旧档默认自动取景');
+    await set('manager_rpPitch',-3.5);await set('manager_rpCamFollow',1.65);
     for(const k of ['rpSpN','rpSpH','rpSpM','rpLens'])assert(+await key('manager_'+k).getAttribute('min')>0,k+' 下限必须大于零');
     await set('manager_rpHeight',4.2);await set('manager_rpDistance',16);await set('manager_rpLens',1.75);
     if(await read('manager_camReplayOn'))await key('manager_camReplayOn').click();
@@ -56,7 +58,8 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     base.l1_stLow=24;await api('profiles/'+id,'PUT',{name,data:base});await save();
     const expected={manager_cvLens:1.23,manager_cvHeight:7.6,manager_camImpactOn:1,manager_camDollyOn:0,
       manager_camImpactDunk:16,manager_camIn3Z:3.5,manager_camReplayOn:0,
-      manager_rpAngle:149,manager_rpAnchor:1,manager_rpHeight:4.2,manager_rpDistance:16,manager_rpLens:1.75};
+      manager_rpAngle:149,manager_rpAnchor:1,manager_rpHeight:4.2,manager_rpDistance:16,manager_rpLens:1.75,
+      manager_rpPitch:-3.5,manager_rpCamFollow:1.65};
     const saved=await data();unchanged(saved);
     // 云档只写差值。恢复为默认值的开关可以省略，不应影响重读结果。
     for(const [k,v] of Object.entries(expected))assert.equal(saved[k]??await page.evaluate(k=>PH.TUNE.def(k),k),v,'云档 '+k);
@@ -122,7 +125,43 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
         return [lens.angle,lens.anchor,lens.near,R.cam.z,R.cam.F/400].map(x=>+x.toFixed(5));
       });
       assert.deepEqual(replay,manager?[149,1,16,4.2,1.75]:[37,0,12,3.8,1.4]);
-      await shot(title);await click('cam-close');assert(await btn('btn-resume').isVisible());
+      assert.equal(await key(prefix+'rpCamFollow').getAttribute('max'),'2');
+      await shot(title);
+      await click('cam-rp-center');
+      for(const [k,v] of Object.entries({rpAnchor:0,rpCamMid:0,rpCamFollow:2,rpPitch:0,
+        rpAngle:replay[0],rpDistance:replay[2],rpHeight:replay[3],rpLens:replay[4]}))
+        assert.equal(await read(prefix+k),v,title+' 居中 '+k);
+      // 在同一回放帧改变主角位置，让显示帧与平滑轨迹不同，验证投影而不只读参数。
+      const offsets=await page.evaluate(prefix=>{
+        const {game:{G},render:R,TUNE:T}=PH,r=G.replay,v=r.view,id=v.rc.pid,p=v.players[id];
+        const saved=T.over(),out=[];
+        try {
+          for(const angle of [0,90,149,180,270])for(const side of [-1,1]){
+            T.set(prefix+'rpAngle',angle);
+            const actor={...p,x:side*6.3,y:10+side,z:side>0?1.2:0};
+            r.view={...v,players:v.players.map((a,i)=>i===id?actor:a)};
+            const test=(follow,mid)=>{
+              T.set(prefix+'rpCamMid',mid);T.set(prefix+'rpCamFollow',follow);R.render(G,0);
+              const q=R.proj(actor.x,actor.y,actor.z+actor.h*.55);
+              return [(q.x-R.W/2)/q.s,q.y-R.H/2];
+            };
+            const first=test(1,.5),half=test(1.5,.5),full=test(2,.5),center=test(2,0);
+            out.push(half[0]-first[0]/2,full[0],...center);
+          }
+        } finally {r.view=v;T.load(saved);R.render(G,0);}
+        return out;
+      },prefix);
+      assert(offsets.every(x=>Math.abs(x)<1e-6),title+' 横向跟随和起跳居中');
+      // 预览一直在播放，同一帧内拖动滑块，避免把自动跟随产生的角度差算入调节量。
+      const [up,down,auto]=await key(prefix+'rpPitch').evaluate(input=>{
+        const {render:R,game:{G}}=PH;
+        return [4.5,-4.5,0].map(n=>{
+          input.value=n;input.dispatchEvent(new Event('input',{bubbles:true}));R.render(G,0);
+          return Math.atan2(R.cam.fz,R.cam.fy)*180/Math.PI;
+        });
+      });
+      assert(Math.abs(up-auto-4.5)<1e-6&&Math.abs(down-auto+4.5)<1e-6,title+' 预览即时俯仰');
+      await shot(title+'居中');await click('cam-close');assert(await btn('btn-resume').isVisible());
       if(manager){
         const checks=await page.evaluate(()=>{
           const {TUNE:T,game:g,render:r}=PH,G=g.G,old=T.over(),{fr,q}=G.lastHL;
