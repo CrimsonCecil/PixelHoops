@@ -19,7 +19,7 @@
     }).join('');
   }
 
-  // 像素篮球和桂冠。卡背的灯光与候选球员无关，翻牌前不泄露等级。
+  // 像素篮球和桂冠。卡背只在悬停时借用卡面的总评色。
   const seal = `<svg viewBox="0 0 100 88" aria-hidden="true" shape-rendering="crispEdges" fill="none">
     <g fill="currentColor">
       <path d="M8 35h6v12h6v8h-6v-5H8zM4 54h8v5h7v7h-7v-4H4zm10 13h10v5h6v5H20v-4h-6zm15 10h12v5H29zM92 35h-6v12h-6v8h6v-5h6zm4 19h-8v5h-7v7h7v-4h8zM86 67H76v5h-6v5h10v-4h6zM71 77H59v5h12z"/>
@@ -31,8 +31,8 @@
     <path fill="#ffdd84" d="M40 29h20v3H45v3H35v-3h5zM31 36h4v5h-4zM28 41h3v6h-3z"/>
     <path fill="#d45d42" d="M67 41h5v6h3v13h-4v6h-4v4h-6v3H39v-3h-6v-4h18v-3h8v-5h5v-6h3z"/>
     <g stroke="#142038" stroke-width="3.5"><path d="M26 51h48M50 29v44M32 35l3 8v16l-3 8m36-32-3 8v16l3 8"/></g></svg>`;
-  function back(i) {
-    return `<button class="md-back" data-reveal="${i}" aria-label="翻开第 ${i+1} 张球星卡">
+  function back(i, grade) {
+    return `<button class="md-back ${grade}" data-reveal="${i}" aria-label="翻开第 ${i+1} 张球星卡">
       <span class="md-stamp"><span>NIGHT LEAGUE</span><b>0${i+1}</b></span>
       <span class="md-badge">${seal}</span>
       <span class="md-open">点击翻牌 <i aria-hidden="true"></i></span>
@@ -43,7 +43,7 @@
     const special = grade === 'rating-gold' || grade === 'rating-purple';
     const mark = special ? `<span class="md-stars" aria-hidden="true">${grade === 'rating-purple' ? '✦ ✦ ✦' : '✦ ✦'}</span>` : '';
     return `<article class="mg-card${chosen?' chosen':''}" data-state="${open?'open':'sealed'}" style="--slot:${i}">
-      ${open?'':back(i)}
+      ${open?'':back(i,grade)}
       <div class="md-face ${grade}" ${open?'':'inert'}>
         <div class="mg-art">
           <i class="md-number" aria-hidden="true">${String(a.num ?? '').replace(/[?？]/g,'')}</i>
@@ -69,27 +69,36 @@
     const roster = [...r.team,...(r.reserves || [])], full = roster.length===5;
     function seat(pos,i) {
       const k = roster[i];
+      if (selected && !full && i===roster.length) {
+        const reserve = out==='reserve';
+        return `<button class="md-vacancy" data-out="reserve" aria-pressed="${reserve}">
+          ${reserve ? face(selected)+'<span>'+star(selected).name+'<small>签入替补</small></span>' : '＋ 改签替补'}</button>`;
+      }
       if (!k) return `<span class="mg-empty" ${draft && r.team.length===i?'aria-current="step"':''}>${i<3?pad(i+1)+'　'+pos:pos+' · 空席'}</span>`;
       const change = selected && (i<3 || full);
       return `<button ${change?'data-out="'+i+'" aria-pressed="'+(out===i)+'"':'data-detail="'+k+'"'}>
         ${face(k)}<span>${star(k).name}<small>${pos} ${grade(k)}</small></span>
-        ${change?'<em>'+(out===i?'已选':'换下')+'</em>':''}</button>`;
+        ${change && out===i?'<em>'+(full?'离队':'转替补')+'</em>':''}</button>`;
     }
     const starters = `<div class="mg-roster">${M.positions.map(seat).join('')}</div>`;
     if (draft) return `<div class="mg-bench"><div class="md-bench-label"><small>已签约 ${r.team.length} / 3</small>
       <h3>首发阵容</h3></div>${starters}</div>`;
-    const old = selected && roster[out], previous = old && star(old).name;
+    const old = roster[out], reserve = out==='reserve';
     const after = old && out<3 ? M.average(r.team.map((k,i)=>i===out?selected:k)) : null;
+    const name = selected && star(selected).name;
+    const preview = !selected ? (full?'阵容已满，选择一名新援再换人。':'选一名新援，默认加入替补席。')
+      : reserve ? name+' 加入替补，点首发可换人。'
+      : !old ? '选择一人离队，为 '+name+' 腾出位置。'
+      : name+(out<3?' 首发，':' 加入替补，')+star(old).name+(full?' 将离队':' 转替补');
     return `<div class="mg-bench md-market">
       <div class="md-five">${starters}<div class="mg-roster md-reserves">${seat('替补',3)}${seat('替补',4)}</div></div>
       <div class="md-market-line">
         <div class="md-bench-label"><small>首发总评 ${M.average(r.team)}${after?' → '+after:''}</small>
-          <h3>${selected?star(selected).name+(old?out<3?' 加入首发':' 加入替补':' · 选择去向'):'替补席 '+(roster.length-3)+' / 2'}</h3></div>
-        <div class="mg-acts">
-          <button data-act="skip">保留原阵容</button>
-          ${full?'':`<button data-act="reserve" ${selected?'':'disabled'}>签入替补</button>`}
-          <button class="mg-primary" data-act="swap" ${old?'':'disabled'}>${old?'确认换人 · '+previous+(full?' 离队':' 转替补'):'确认换人'}</button>
-        </div>
+          <h3>${preview}</h3></div>
+        ${selected?`<div class="mg-acts">
+          <button data-act="reselect">重选球员</button>
+          ${reserve || old ? `<button class="mg-primary" data-act="swap">${reserve?'确认签入':'确认换人'}</button>` : ''}
+        </div>`:full?'<button data-act="skip">放弃本次补强</button>':''}
       </div>
     </div>`;
   }
@@ -100,7 +109,7 @@
     return `<section class="mg-deal">
       <div class="md-top">
         <div><small>${draft?'选秀　'+pad(r.team.length+1)+' / 03':'自由市场'}</small><h2>${title}</h2></div>
-        <p>${draft?'每个位置签下一人，选满三人后抽经理人。':r.reserves?.length===2?'阵容已满，换下的球员将离队。':'新援可直接签入替补，或顶替首发，原首发转入替补。'}</p>
+        <p>${draft?'每个位置签下一人，选满三人后抽经理人。':r.reserves?.length===2?'翻牌后可选一人替换队员，也可放弃本次补强。':'翻牌后选一名新援。换下的首发会转入替补席。'}</p>
         <div class="md-draw-actions">${M.canRedraw(r)?'<button data-act="redraw" title="保留当前球队，重新抽取三位候选人">再捞一网 · 重抽</button>':''}<button data-reveal="all">全部翻开</button></div>
       </div>
       <div class="mg-cards">${r.pack.map((k,i)=>card(k,i,draft?r.team.length:i,draft,state)).join('')}</div>
@@ -120,11 +129,10 @@
     const all = deck.querySelector('[data-reveal=all]'), next = deck.querySelector('[data-state=sealed] .md-back');
     all.disabled = auto || !next;
     all.textContent = auto ? '翻牌中' : next ? '全部翻开' : '已翻开 3 / 3';
-    const primary = deck.querySelector('[data-act=swap]:enabled') || deck.querySelector('[data-out]') ||
+    const primary = deck.querySelector('[data-act=swap]') || deck.querySelector('[data-out]') ||
       next || deck.querySelector('.mg-card [data-detail]:enabled') || deck.querySelector('.md-back');
     deck.querySelector('[data-gm-main]')?.removeAttribute('data-gm-main');
     primary?.setAttribute('data-gm-main','');
-    return primary;
   }
   function finish() {
     const b = turning;
@@ -160,7 +168,7 @@
     card.dataset.state = 'opening';
     PH.draftFigures.reveal(card, +b.dataset.reveal);
     // 窄屏未翻牌时只占一条，点开后把展开的卡面带入视野。
-    if (!auto && b.dataset.reveal !== '0' && matchMedia('(max-width:740px)').matches) {
+    if (!auto && matchMedia('(max-width:740px)').matches) {
       card.scrollIntoView({ block:'nearest' });
     }
     mainButton();
@@ -206,16 +214,8 @@
         e.preventDefault();
       }
     });
-    const first = mainButton();
-    if (!revealed.size) {
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) turn(first);
-      else {
-        deck.classList.add('md-dealing');
-        timer = setTimeout(() => {
-          if (deck.isConnected && deck.offsetParent !== null) turn(first);
-        }, 420);
-      }
-    }
+    mainButton();
+    if (!revealed.size) deck.classList.add('md-dealing');
   }
   PH.managerDraft = { html, mount, stop, reveal, ratings, opened:k=>!current?.includes(k) || revealed.has(k) };
 })();

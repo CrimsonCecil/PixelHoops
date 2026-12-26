@@ -216,3 +216,73 @@
   .mt-board { --mt-space:7px }
   .mt-board .mt-map { min-height:165px }
 }
+
+/* 调整首发只展示球场、位置和替补。换人重绘时保持球场可见。 */
+#manager-board .mg-tactic-host:has(.mt-roster) { animation:none }
+#manager-board .mt-roster .mt-controls { grid-template-rows:1.2fr 1fr }
+.mt-roster .mt-subs .mt-grid { --mt-on:#9affdf; --mt-bg:#19434a }
+.mt-roster .mt-subs h3::before { background:var(--mt-mint); box-shadow:.4em 0 #87f7de44 }
+.mt-roster .mt-group { padding:clamp(10px,1.2vw,20px); gap:12px }
+#stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) {
+  display:flex; flex-direction:column; align-items:stretch; text-align:center; justify-content:center;
+  gap:clamp(3px,.65vh,9px); padding:.65em; background:linear-gradient(#263957,#19253e);
+  border:1px solid #507295; box-shadow:inset 0 -4px #162039;
+}
+#stage #manager-board .mt-roster .mt-subs button[data-mb-reserve] { background:linear-gradient(#393053,#24223e); border-color:#736193 }
+#stage #manager-board .mt-roster .mt-grid button[aria-pressed=true] {
+  border-color:var(--mt-on); background:var(--mt-bg); box-shadow:inset 0 0 0 2px var(--mt-on);
+}
+#manager-board .mt-roster .mt-grid button canvas {
+  align-self:center; width:clamp(54px,min(8vw,11vh),120px); height:auto; max-width:100%;
+  filter:drop-shadow(0 5px #0d152b88);
+}
+#manager-board .mt-roster .mt-subs button canvas { width:clamp(48px,min(7vw,9vh),102px) }
+.mt-roster .mt-grid .mt-name { color:#fff4d9; font-size:1.2em }
+.mt-roster .mt-subs .mt-pos { color:#e2c0ff }
+.mt-roster .mt-pos::before { content:''; height:12px; width:8px; background:radial-gradient(circle,#fff9 1px,transparent 1.4px) 0 0/4px 4px }
+.mt-roster .mt-pos { gap:5px; justify-content:start; margin-bottom:auto }
+.mt-roster .mt-grid .mt-natural { margin-bottom:auto }
+.mt-roster .mt-pos b { margin-left:auto }
+#stage #manager-board .mt-roster .mt-pitch [data-token] { width:clamp(38px,12cqw,96px) }
+#manager-board:has(.mt-roster) .mg-go { min-height:64px }
+#manager-board .mg-go [data-act=undo]:disabled { opacity:.45 }
+@container (max-width:740px) {
+  #manager-board .mt-roster { gap:6px; min-height:0 }
+  #manager-board .mt-roster .mt-preview { position:static }
+  #manager-board .mt-roster .mt-map { height:clamp(158px,26dvh,256px) }
+  #manager-board .mt-roster .mt-controls { gap:6px; grid-template-rows:auto auto }
+  #manager-board .mt-roster .mt-group { padding:6px; gap:5px }
+  #stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) { padding:4px 6px; gap:2px }
+  #manager-board .mt-roster .mt-grid button canvas { width:clamp(36px,6.4dvh,60px) }
+  #manager-board .mt-roster .mt-grid .mt-name { font-size:14px }
+  #manager-board .mt-roster .mt-grid button { scroll-margin:10px }
+  .mt-roster .mt-pos { gap:2px }
+  #manager-board .mt-roster .mt-pos { font-size:12px }
+  .mt-roster .mt-caption p { min-height:0 }
+}
+@media(max-height:650px) {
+  #manager-board .mt-roster { min-height:0 }
+  #manager-board .mt-roster .mt-group { padding:5px; gap:3px }
+  #manager-board .mt-roster .mt-grid button canvas { width:36px }
+  #stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) { padding:3px 6px; gap:2px }
+  .mt-roster .mt-grid .mt-natural { display:none }
+}
+@media(orientation:landscape) and (max-height:440px) and (min-width:560px) {
+  #manager-board .mt-roster .mt-map { min-height:150px }
+  #stage #menu[data-view=manager] #manager-board:has(.mt-roster) { gap:4px; padding-block:4px }
+  #manager-board:has(.mt-roster) .mg-go { min-height:0; padding-block:3px }
+  #manager-board .mt-roster .mt-head { padding-block:4px }
+  #manager-board .mt-roster .mt-grid button canvas { width:32px }
+  #manager-board .mt-roster .mt-caption { display:none }
+}
+@media(max-width:740px) {
+  #manager-board:has(.mt-roster) .mg-go { position:sticky; bottom:0; z-index:4; min-height:0; gap:4px }
+}
+
+/* 短边手机横屏也让替补与场上目标同屏，拖放无需跨屏滚动。 */
+@media(orientation:landscape) and (min-width:560px) and (max-width:772px) {
+  #manager-board .mt-roster { grid-template-columns:.92fr 1.08fr; grid-template-rows:auto }
+  #manager-board .mt-roster .mt-map { height:auto }
+  #manager-board:has(.mt-roster) .mg-go { flex-direction:row; align-items:center; padding-block:3px }
+  #manager-board.mg-planning:has(.mt-roster) .mg-go .mg-acts { width:auto; flex-shrink:0 }
+}

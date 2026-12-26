@@ -65,19 +65,42 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
     }
     const sizes=[[1920,1080],[1280,720],[1024,768],[844,390],[390,844],[320,680],[1366,768]];
-    await page.locator('[data-act=tactics]').click();
-    const names=()=>ui('.mb-player canvas').evaluateAll(cs=>cs.map(c=>c.dataset.gmFace));
+    const shot=async name=>{
+      if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,'lineup-'+name+'.png'),animations:'disabled'});
+    };
+    await shot('team');
+    await page.locator('[data-act=lineup]').click();
+    const names=()=>page.locator('.mg-rotation:visible .mb-player canvas,.mt-roster .mt-controls canvas').evaluateAll(cs=>cs.map(c=>c.dataset.gmFace));
+    const reserve=page.locator('.mt-roster [data-mb-reserve]').last(), starter=page.locator('.mt-roster [data-slot="2"]');
     const original=['curry','giannis','sengun','naw','yao'];
+    assert.deepEqual(await names(),original);
+    await reserve.click();
+    await shot('select');
+    await page.locator('[data-token="2"]').click();
+    assert.deepEqual(await names(),['curry','giannis','yao','naw','sengun']);
+    await shot('preview');
+    await page.locator('[data-slot="2"]').click();
+    assert.equal(await starter.getAttribute('aria-pressed'),'true');
+    await reserve.click();
     assert.deepEqual(await names(),original);
     await page.locator('[data-slot="0"]').click(); await page.locator('[data-slot="2"]').click();
     assert.deepEqual(await names(),['sengun','giannis','curry','naw','yao']);
-    await slots.last().click(); await subs.last().click();
+    await starter.click(); await reserve.click();
     assert.deepEqual(await names(),['sengun','giannis','yao','naw','curry']);
     await page.locator('[data-act=cancel-plan]').first().click();
     await page.locator('[data-act=tactics]').click();
     assert.deepEqual(await names(),original);
-    await subs.last().click(); await slots.last().click();
+    await page.setViewportSize({width:390,height:844});
+    await subs.last().click(); await shot('mobile-select');
+    await page.locator('[data-slot="2"]').click(); await shot('mobile-preview');
+    assert.deepEqual(await page.evaluate(()=>PH.manager.get().team),original.slice(0,3));
+    for (const width of [390,320]) {
+      await page.setViewportSize({width,height:740});
+      assert.ok(await page.locator('[data-act=apply]').evaluate(b=>b.scrollWidth<=b.clientWidth+1 &&
+        b.getBoundingClientRect().bottom<=innerHeight && document.querySelector('#menu').scrollWidth<=innerWidth+1),'窄屏须能看到完整的保存按钮');
+    }
     await page.locator('[data-act=apply]').click();
+    await page.setViewportSize({width:1366,height:768});
     await page.reload({waitUntil:'domcontentloaded'});
     await page.locator('[data-act=tactics]').click();
     assert.deepEqual(await names(),['curry','giannis','yao','naw','sengun']);

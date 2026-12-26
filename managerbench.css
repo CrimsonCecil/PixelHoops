@@ -7,7 +7,7 @@
   --mb-text:clamp(14px,min(1.35cqw,2.12vh),21px);
   display:grid; grid-template-columns:minmax(0,1fr); gap:var(--mb-gap);
 }
-.mg-rotation .mb-subs { grid-template-columns:7.7em minmax(0,3.6fr) minmax(0,var(--mb-share)); font-size:var(--mb-label) }
+.mg-rotation .mb-subs { grid-template-columns:8.5em minmax(0,3.6fr) minmax(0,var(--mb-share)); font-size:var(--mb-label) }
 .mg-rotation :is(.mb-floor,.mb-bench) { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:var(--mb-gap) }
 .mg-rotation .mb-action { display:grid; align-content:center; justify-items:center; gap:2px; color:var(--mg-sub); text-align:center }
 .mg-rotation .mb-title { display:flex; align-items:center; gap:.4em; color:#ffdc83; font-size:var(--mb-text) }
@@ -166,3 +166,48 @@
   #gm-break .mg-go p { font-size:14px }
   #stage #gm-break .mg-go button { min-height:40px; padding-inline:9px }
 }
+
+/* 赛前在球队页直接进入首发调整。小屏换完人就能看到保存操作。 */
+#stage #manager-board .mg-reserves [data-act=lineup] {
+  margin-left:auto; border-color:var(--mg-mint); color:var(--mg-mint); padding:7px 12px;
+}
+#stage #manager-board .mg-reserves [data-act=lineup]:is(:hover,.pf,:focus-visible) {
+  color:#13293a; background:var(--mg-mint);
+}
+@media (max-width:740px), (max-height:690px) {
+  #manager-board.mg-planning:has(.mb-subs) .mg-go {
+    position:sticky; bottom:0; z-index:5; gap:6px; box-shadow:0 -3px 0 #0d1228;
+  }
+  #manager-board.mg-planning .mg-go .mg-acts { flex-wrap:nowrap }
+  #manager-board.mg-planning .mg-go .mg-acts button { flex:0 0 auto }
+  #manager-board.mg-planning .mg-go [role=status] { font-size:14px }
+  #stage #manager-board.mg-planning .mg-go [data-act=apply] { font-size:16px; padding:8px 10px; white-space:nowrap }
+}
+
+@media (max-width:740px) {
+  #manager-board.mg-planning .mg-go .mg-acts { width:100% }
+  #manager-board.mg-planning .mg-go .mg-acts [data-act=apply] { flex:1 0 auto }
+  #manager-board.mg-planning .mg-head h1 { font-size:clamp(18px,5vw,24px); white-space:nowrap }
+  #manager-board.mg-planning .mt-grid button { scroll-margin-bottom:100px }
+}
+
+/* 指针拖动只在赛前球员卡上接管手势，面板空白和战术区仍可滚动。 */
+#stage #manager-board.mg-planning button:is([data-mb-slot],[data-mb-reserve],[data-slot],[data-token]) {
+  cursor:grab; touch-action:none; user-select:none; -webkit-touch-callout:none;
+}
+#stage #manager-board.mdr-active, #stage #manager-board.mdr-active button { cursor:grabbing }
+#stage #manager-board .mdr-source { opacity:.48 }
+#stage #manager-board.mdr-active button.mdr-eligible:is([data-mb-slot],[data-mb-reserve],[data-slot],[data-token]) { outline:2px dashed #75e8cd99; outline-offset:-3px }
+#stage #manager-board.mdr-active button.mdr-over:is([data-mb-slot],[data-mb-reserve],[data-slot],[data-token]) {
+  outline:3px solid #87ffda; outline-offset:1px; filter:brightness(1.2);
+  box-shadow:inset 0 0 28px #60ffd63d,0 0 14px #60ffd644;
+}
+.mdr-ghost {
+  pointer-events:none; position:fixed; left:0; top:0; z-index:10000; display:flex; gap:9px;
+  align-items:center; max-width:calc(100vw - 10px); padding:7px 12px;
+  border:2px solid #81f4d6; background:#131d34; box-shadow:0 5px 0 #080e21aa,0 10px 24px #05091980;
+  font:18px/1.35 var(--font); color:#fff2c8;
+}
+.mdr-ghost canvas { width:44px; image-rendering:pixelated }
+.mdr-ghost b { color:var(--rating) }
+.mdr-ghost small { display:block; color:#a5ffdf; font-size:14px }
