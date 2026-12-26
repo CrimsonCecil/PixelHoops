@@ -761,6 +761,7 @@
         rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
         contactKick: F.contactKick ? { ...F.contactKick } : undefined });
       if (PH.TAPE) PH.TAPE.record(Gm, R0[R0.length - 1], { score: T5.tm.map(t => t.score), phase: T5.phase, gclock: T5.gclock, off: T5.off, q: T5.q });
+      PH.game.replayFlow.captureSounds(R0[R0.length - 1]);
       while (R0.length && R0[0].t < Gm.time - 6) R0.shift();
       const mk = Gm.thruMk;
       if (mk && mk !== S.seen && Gm.time - mk.t < (mk.k === 'ct' ? 3 : 0.5)) {
@@ -775,7 +776,7 @@
       G5().fx.actionZoom = null;
       Object.assign(S, { on: true, fr, q: mk, rt: fr[0].t, t1: fr[fr.length - 1].t, i: 0, age: 0, wipeIn: 0, returnT: null, cameraFrom: null, view: null, cam: { x: mk.x, y: mk.y, w: 0 }, prev: null });
       S.log = (S.log || []).concat([{ t: G5().time, k: mk.k }]);
-      try { PH.game.sfx && PH.game.sfx('swoosh'); } catch (e) {}
+      PH.audio?.play('swoosh');
     }
     function stop() { S.on = false; S.view = null; S.fr = null; S.buf.length = 0; }
     function reset() { stop(); S.mk = S.seen = S.rT = null; }
@@ -789,8 +790,7 @@
       if (phase !== 'play') return;
       const e = S.rt - S.q.t, ae = Math.abs(e);
       S.rt += dt * PH.T5.TV.t5_rpSpeed * (ae < 0.35 ? 0.25 : ae < 0.8 ? 0.5 : 0.8);
-      while (S.i < S.fr.length - 1 && S.fr[S.i + 1].t <= S.rt) S.i++;
-      const f = S.fr[S.i], a = f.p[S.q.pid], d = f.p[S.q.did], w = Math.max(0, 1 - Math.max(0, ae - 0.2) / 1.0), k = Math.min(1, dt * 4);
+      const f = PH.game.replayFlow.replayFrame(S), a = f.p[S.q.pid], d = f.p[S.q.did], w = Math.max(0, 1 - Math.max(0, ae - 0.2) / 1.0), k = Math.min(1, dt * 4);
       // 取景：进攻人和防守人的中点，接触前后往接触点收
       const gx = a && d ? f.dir * (a.y + d.y) / 2 : S.q.x, gy = a && d ? -f.dir * (a.x + d.x) / 2 : S.q.y;
       S.cam.x += (gx + (S.q.x - gx) * 0.4 * w - S.cam.x) * k; S.cam.y += (gy + (S.q.y - gy) * 0.4 * w - S.cam.y) * k; S.cam.w += (w - S.cam.w) * k;
