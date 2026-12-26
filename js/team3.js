@@ -478,13 +478,17 @@
       if (!(fit > 0) || v !== 'pull' && v !== 'keep' && !A.canFinish3(p, f, v)) continue;
       const weight = fit * (tend[v === 'stand' ? 'dunk' : v] ?? 1);
       if (!(weight > 0)) continue;
-      const steps = side || v === 'floater' ? A.finishSteps3(p, f, v, side, room) : null;
-      if (steps && !clearSteps(p, steps.wp)) continue;
+      let steps;
+      if (side || v === 'floater' || v === 'reverse') {
+        steps = A.finishSteps3(p, f, v, side, room);
+        if (!steps || !clearSteps(p, steps.wp, steps.approach, steps.reverseFlight)) continue;
+      }
       pool.push({ v, side, steps, end:total += weight });
     }
     if (!pool.length) return null;
     const roll = pool.length > 1 ? (S.paintRoll ??= A.rnd()) * total : 0;
     const pick = pool.find(o => roll < o.end);
+    if (pick.steps?.approach) return null;
     return { v:pick.v, side:pick.side, steps:pick.steps };
   }
   // 直通篮下、空切、借挡后的空路共用同一套空位终结。底线有追防才格外需要篮筐保护。
@@ -500,8 +504,9 @@
     ]);
   }
   // 逐段检查实际收球路线。防守人和队友都占空间；欧洲步还要看第一脚停顿时是否被追上。
-  function clearSteps(p, steps) {
+  function clearSteps(p, steps, approach, flight) {
     const K = GM.K;
+    if (flight) steps = approach ? [approach, ...steps, flight] : [...steps, flight];
     let elapsed = 0;
     for (const w of steps) {
       if (A.outsideCourt(w)) return false;
