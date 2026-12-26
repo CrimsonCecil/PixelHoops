@@ -134,3 +134,29 @@ const power = layup(false), clutch = layup(true);
 assert(clutch.effectiveContest < power.effectiveContest);
 assert(clutch.effectiveContest > clutch.contest, '防守对抗优势要计入显示');
 console.log('contest-feedback OK', [weak, strong, power, clutch].map(L => g.contestFeedback(L.effectiveContest).pct));
+
+// 精简模式：对手完美出手的同一帧进入主宰，随后的一般动作不能清除时机和干扰。
+const engine = require('./replay-record.cjs').load(), gm = engine.game, state = gm.G;
+for (const mode of ['king', 'cpu', '2p', 't3', 't5']) for (const lay of [false, true]) {
+  if (mode === 't3') {
+    const slots = ['curry', 'edwards', 'jokic', 'sga', 'durant', 'giannis'].map((arch, i) => ({ arch, role: i ? 'cpu' : 'human' }));
+    engine.T3.start({ slots, local: 0, replay: false });
+  } else if (mode === 't5') engine.T5.start({ home: 'BOS', away: 'DEN', human: 0 });
+  else gm.newGame({ mode: mode === '2p' ? '2p' : 'cpu', king: mode === 'king', arch0: 'ad', arch1: 'kyrie' });
+  const sh = state.players[mode === 't3' ? 3 : mode === 't5' ? 5 : 1];
+  Object.assign(state, { phase: 'live', time: 4, off: 1, needClear: false, fouls: false, chk: null });
+  Object.assign(state.ball, { state: 'held', dead: false, holder: sh.id });
+  for (const p of state.players) Object.assign(p, { x: -4, y: 4, hasBall: p === sh, action: null, stun: 0, z: 0 });
+  Object.assign(sh, { x: 0, y: HOOP.y - (lay ? 1.6 : 5), z: .45, opp: state.players[0], tk: 99, tkOn: 0, face: Math.PI / 2 });
+  sh.action = { type: lay ? 'layup' : 'shot', v: lay ? 'normal' : 'set', V: lay ? gm._qa.LVR.normal : gm._qa.SV.set,
+    pts: 2, released: false, t: .3, ideal: .3, relT: .3, relAt: .3, btn: 'a1', jumped: true, zmax: .46 };
+  gm._dbg.releaseShot(sh, 0, lay ? 'lay' : 'shot');
+  assert(sh.tkOn > 0 && state.lastShot.green && state.lastShot.who === sh.id);
+  const feedback = () => Array.from(state.floats.filter(f => f.shot), f => [f.pid, f.text, f.sub]);
+  const expected = [[sh.id, '完美', state.lastShot.cl]];
+  assert.deepEqual(feedback(), expected, mode + ' takeover');
+  for (let i = 0; i < 6; i++) gm.t5.float('提示', { x: 0, y: 4, h: 2, z: 0 }, '#fff', 1);
+  assert.deepEqual(feedback(), expected, mode + ' crowded queue');
+  assert(state.floats.length <= 5);
+}
+console.log('PASS: opponent shot and layup survive takeover and crowded floats in king, cpu, 2p, t3 and t5');

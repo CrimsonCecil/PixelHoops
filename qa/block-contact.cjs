@@ -101,6 +101,8 @@ function fixture() {
   helper.tm = 1; gm.CFG.blockMul = 100;
   assert(qa.contactBlock(sh, attempt, ball, 'lay', info));
   assert.equal(gm.G.stats[2].blk, 1); assert.equal(info.blocked, true);
+  const cue = gm.G.floats.find(f => f.shot && f.pid === sh.id);
+  assert.deepEqual([cue.text, cue.sub], ['上篮', '被盖帽']);
   assert.equal(gm.G.stats[1].blk, 0);
   console.log('PASS 5V5 contact resolver: no opponents => no block; non-opp help defender credited, teammate excluded');
 }
@@ -198,12 +200,14 @@ console.log('PASS block multipliers: dunk double tap has no effect; double-cover
   new vm.Script(source, { filename: 'main.js' });
   ctx.GM = ctx.PH.game;
   ctx.IC = { svg: () => '', has: () => false };
+  vm.runInContext(fs.readFileSync(path.join(root, 'js/arcade.js'), 'utf8'), ctx);
   const help = source.slice(source.indexOf('  const K = (t, c)'), source.indexOf('  let helpTab ='));
   const replayMin = source.match(/^  const REPLAY_MIN = .*;$/m)[0];
   vm.runInContext(replayMin + '\n' + help + '\nwindow.helpHTML = helpBody("moves");', ctx);
   for (const text of ['投篮键（三分线内外）', '盖帽判定', '身体对抗与体力', '灵活度', '进攻节奏博弈']) assert(ctx.helpHTML.includes(text), `missing help group: ${text}`);
-  for (const key of ['lebron', 'gobert', 'wemby', 'ad']) assert(ctx.GM.ARCH[key].skill.eff.startsWith('手碰到球即必定盖帽'));
-  assert(ctx.GM.ARCH.lebron.skill.eff.endsWith('，把球钉在篮板上'));
+  for (const key of ['gobert', 'wemby']) assert(ctx.GM.ARCH[key].skill.eff.startsWith('手碰到球即必定盖帽'));
+  for (const key of ['lebron', 'ad']) assert(ctx.GM.ARCH[key].skill.eff.startsWith('追赶时自动提速，触球后按双方对抗判定盖帽'));
+  assert(ctx.GM.ARCH.lebron.skill.eff.endsWith('，成功后有机会钉板'));
   console.log('PASS help: main.js parses, moves help builds with early/middle/final groups; four skill descriptions require hand-ball contact');
 }
 
@@ -223,6 +227,7 @@ console.log('PASS block multipliers: dunk double tap has no effect; double-cover
   assert.equal(out.st.fgm, 1);
   assert.equal(out.st.fga, 1, 'the scorer’s attempt is archived with the make');
   assert.equal(G.stats[p.id].fga, 0, 'the incoming player is not credited for the dunk');
+  assert(G.floats.some(f => f.shot && f.pid === p.id && f.text === '扣篮' && f.sub === G.lastShot.cl));
   console.log('PASS 5V5 made dunk: make and attempt are archived before the scoring player is subbed out');
 }
 
