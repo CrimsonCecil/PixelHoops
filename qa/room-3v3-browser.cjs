@@ -111,6 +111,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const state = (p, i, want) => p.waitForFunction(({ i, want }) => document.querySelector('#state3-' + i)?.dataset.state === want, { i, want });
     const reds = guests.get(3), blues = guests.get(1);
     await blues.locator('#front-teams [data-tm=OKC]').click();
+    await reds.locator('#front-teams [data-tm=LEG]').click();
     await Promise.all([pick(reds, 'iverson'), pick(blues, 'sga')]);
     for (const p of [host, blues, reds]) await p.waitForFunction(() =>
       document.querySelector('#pick3-3')?.dataset.k === 'iverson:1' && document.querySelector('#pick3-1')?.dataset.k === 'sga:0');
