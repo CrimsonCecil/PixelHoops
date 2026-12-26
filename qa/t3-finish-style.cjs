@@ -1,5 +1,5 @@
 // node qa/t3-finish-style.cjs [--profile C1.json]，同场景换球员、同球员换防守。使用真实持球决策和逐帧比赛结算。
-const { stage, tick, gm, G, T, A } = require('./t3-paint.cjs');
+const { stage, tick, gm, G, T, A, T3 } = require('./t3-paint.cjs');
 const assert = require('node:assert/strict');
 const place = (p,x,y,vx=0,vy=0) => Object.assign(p,{x,y,vx,vy,speed:Math.hypot(vx,vy),face:Math.atan2(vy,vx),z:0,vz:0,stun:0,action:null});
 function setup(i, key, scene, prefs) {
@@ -145,14 +145,18 @@ for (const leaves of [false,true]) {
 }
 
 // 从空路真实起步，起跳后才改变封盖。不让其余五个球员主动跳起，隔离身体和投篮手的影响。
-function fly(i,scene) {
+function fly(i,scene,{speed=6.7,dist=4.55,hz=60,gap,clock}={}) {
   const {p,d}=setup(i,'kyrie','flight');
+  place(p,0,A.HOOP.y-dist,0,speed);
+  Object.assign(G.ball,{x:p.x+.3,y:p.y+.2});
   for(const q of G.players) if(q!==p) q.ctrl='p1';
-  let take, pull, action, last, minStep=Infinity;
-  for(let n=0;n<90;n++){
+  let take, pull, action, last, minStep=Infinity, peak=0, height;
+  for(let n=0;n<2*hz;n++){
     const a=p.action;
     if(a && !a.inSteps && a.type==='layup' && take==null){
       take=gm.distHoop(p); action=a;
+      if (gap) place(G.players[2],0,p.y+gap);
+      if (clock) G.shotClock=clock;
       if(scene==='body') place(d,.01,p.y+.81);
       if(scene==='glance') place(d,.6,p.y+.47);
       if(['block','front','stopped','helper','noJump','teammate'].includes(scene)){
@@ -165,7 +169,8 @@ function fly(i,scene) {
       if(scene==='teammate') place(G.players[2],0,p.y+1.4);
       if(scene==='stopped') p.vx=p.vy=0;
     }
-    tick();
+    height=p.z; peak=Math.max(peak,height);
+    T3.tick(1/hz,{});
     if(action?.clutchT!=null) {
       const now=gm.distHoop(p);
       if(last!=null) minStep=Math.min(minStep,last-now);
@@ -173,7 +178,9 @@ function fly(i,scene) {
     }
     if(G.lastShot || !p.hasBall || G.phase!=='live') break;
   }
-  return {take,pull,end:gm.distHoop(p),minStep,hit:action?.impact?.id,shot:G.lastShot?.name,blocked:G.lastShot?.blocked};
+  return {take,pull,end:G.lastShot?.dist ?? gm.distHoop(p),minStep,hit:action?.impact?.id,shot:G.lastShot?.name,
+    blocked:G.lastShot?.blocked, duration:action?.clutchT!=null ? action.ideal-action.clutchT : null,
+    releaseSpeed:p.vy, height, peak, clock:G.shotClock};
 }
 const flySet = scene=>Array.from({length:16},(_,i)=>fly(i,scene));
 const far=flySet('block').filter(s=>s.pull>=2.4 && s.shot==='拉杆上篮');
@@ -186,4 +193,60 @@ for(const scene of ['front','stopped','noJump','body','teammate']) assert(!flySe
 const hard=flySet('body').find(s=>s.hit===5), brush=flySet('glance').find(s=>s.hit===5);
 assert(hard && hard.take-hard.end<.4,'正面胸口碰撞仍然能拦停');
 assert(brush && brush.take-brush.end>.6,'擦肩时保留沿身体侧面的动量');
-console.log('PASS 个人偏好、出手、传球空间与碰撞，远起拉杆示例',completed[0]);
+// 初始跑速相同，仅切换延展时间。以真实离手距离为准，不能把出手后落地的惯性也算进去。
+const rush={speed:7.3,dist:5.45};
+for(const hz of [30,60,120]){
+  const run=()=>fly(6,'block',{...rush,hz});
+  const fast=run(), glide=gm.K.t3oGlide;
+  let short;
+  try { gm.K.t3oGlide=0; short=run(); }
+  finally { gm.K.t3oGlide=glide; }
+  assert.equal(fast.shot,'拉杆上篮'); assert.equal(short.shot,fast.shot);
+  assert.equal(fast.take,short.take); assert.equal(fast.pull,short.pull);
+  assert(fast.minStep>0 && fast.end<short.end-.12 && fast.end>.7 && fast.releaseSpeed>3,'延展全程前进，没靠加速或越筐凑距离');
+  assert(fast.height>=fast.peak*.8,'在高点附近离手');
+}
+const openLane=fly(6,'block',rush), shortLane=fly(6,'block',{...rush,gap:3.45});
+assert(shortLane.releaseSpeed>3 && shortLane.duration<=openLane.duration,'算上晚松手，离手前不撞队友');
+if(openLane.pull>3) {
+  assert(openLane.pull-openLane.end>1.5);
+  assert.equal(shortLane.duration,gm.K.clutchMoveT,'队友挡住延展路线，改为短拉杆');
+}
+const buzzer=fly(6,'block',{...rush,clock:.32});
+assert(buzzer.clock>0 && buzzer.shot==='拉杆上篮' && buzzer.duration<openLane.duration,'倒计时不足要提前出手');
+
+// 从两条底线真实运球收步。检查实际的身体、转肩与球心，不能只看出手名称。
+function baseline(side,scene){
+  const {p,d}=setup(6,'kyrie','base',{reverse:3,dunk:0});
+  for(const q of G.players) if(q!==p) q.ctrl='p1';
+  const far=scene==='long';
+  place(p,side*(far?4.8:3),12,-side*(far?5.9:4.7),0);
+  place(d,side*6,11.6);
+  if(scene==='mate') place(G.players[2],-side*.5,12);
+  if(scene==='slow') place(p,side*3,12,-side*.12,0);
+  Object.assign(G.ball,{x:p.x-side*.3,y:p.y+.2});
+  p.ai.ballRead={at:p.gotT,paintRoll:0};
+  let launch, start, release, a;
+  for(let i=0;i<110 && !G.lastShot && p.hasBall;i++) {
+    if(a && !a.inSteps && launch==null){
+      launch=p.x;
+      if(scene==='late') place(d,p.x-side*.81,p.y);
+    }
+    const x=p.x;
+    tick();
+    if(p.action && !a){a=p.action; start=a.v;}
+    if(G.lastShot) release=x;
+  }
+  if(scene==='mate'||scene==='slow') return assert.notEqual(start,'reverse','无过筐路线或速度不足');
+  assert.equal(start,'reverse');
+  assert(launch*side>0 && G.lastShot);
+  assert(a.wp.length<=2,'多运一步必须在收球前完成');
+  if(scene==='late') {
+    assert(a.impact && G.lastShot.name!=='反篮','晚补防挡停后不享受反篮躲帽');
+    return;
+  }
+  assert.equal(G.lastShot.name,'反篮');
+  assert(a.reverseTurn===1 && release*side<0 && G.ball.x*side<0,'身体与球都过中线后才算反篮');
+}
+for(const side of [-1,1]) for(const scene of ['open','long','slow','mate','late']) baseline(side,scene);
+console.log('PASS 个人偏好、反篮过筐、拉杆时机、传球空间与碰撞，远起拉杆示例',openLane);

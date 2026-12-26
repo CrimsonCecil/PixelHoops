@@ -216,7 +216,8 @@ function rate(lvl, seeds) {
   let chk = 0, hold = 0, holdTop = 0;
   for (let s = 1; s <= 16; s++) {
     const ctx = load(s * 31 + 7), PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3;
-    GM.seed(s);
+    // seed 会把最低位置为 1。传递连续整数会把相邻两场变成同一场，只得到 9 个不同样本。
+    GM.seed(2*s - 1);
     T3.start({ slots: ['jerome', 'cmartin', 'brazile', 'fox', 'lendeborg', 'rodman'].map((arch) => ({ arch, role: 'cpu' })), target: 21, clock: 24, replay: false, local: -1 });
     const top = [0, 1].map((tm) => G.players.filter((p) => p.tm === tm).reduce((a, p) => p.r.hnd > a.r.hnd ? p : a));
     let prev = G.phase;

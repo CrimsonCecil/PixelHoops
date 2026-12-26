@@ -55,10 +55,13 @@ if(typeof require==='function'&&require.main===module){
   assert(two.shot==='上下步挑篮'&&two.finish.steps===1,'真实起跳后只向空侧跨一步，再低手释放');
   assert(one.fakes.length===1&&one.shot==='上下步挑篮','第一下骗跳不多晃');
   assert(stay.fakes.length===2&&!stay.bite&&stay.finish.type==='shot','不跳则两下后停止假投');
-  const crowd=run(P,'hakeem','help',8092), turn=run(P,'hakeem','stay',142715), face=run(P,'jokic','gap',63525);
+  const crowd=run(P,'hakeem','help',8092), turn=run(P,'hakeem','stay',142715);
+  // 同一空侧允许后仰或转面框。分别核对实际动作，避免把一次随机选招当成唯一打法。
+  const gap=[63525,71444].map(seed=>run(P,'jokic','gap',seed)), face=gap.find(x=>x.kind==='face');
+  assert(gap.some(x=>x.kind==='fade'&&x.shot==='背身后仰'));
   assert(crowd.caught==='curry'&&crowd.fakes.length===0,'多人协防先找安全空位');
   assert(turn.kind==='turn'&&turn.motions.includes('postspin')&&turn.finish.type==='layup');
-  assert(face.kind==='face'&&face.motions.includes('postface')&&face.finish.type==='layup');
+  assert(face&&face.motions.includes('postface')&&face.finish?.type==='layup');
   assert(run(P,'shaq','stay',8092).finish.type==='dunk','明显吨位优势沿用强起');
   const tally={};
   for(const who of ['hakeem','duncan','jokic','sengun']){
