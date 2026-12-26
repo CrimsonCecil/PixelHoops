@@ -2988,22 +2988,52 @@
     }
     // 起步运球即已结束这次合球。只有明确选好的短横移还能继续，不能再借旧假投走上下步。
     if (a && a.type!=='fake' || !R.counter && !p.gather) { R.done=true; return; }
-    const close=R.close;
-    if (!R.bite && !R.counter && !close.off && close.action?.type==='block' && close.z>.08 && dist(close,p)<3.3) {
-      R.bite=true; R.bitAt=G.time;
-      if (!R.pivot && p.uuFake && GM.K.uuCpu>0) {
-        const pref=S.faceStyle ||= faceStyle(p);
-        // 三分线外还有运球权时，只有擅长脚步的人考虑直接跨步。其余球员保留运一步横移。
-        const outside=arc(p.x,p.y);
-        if (!outside || p.dribDead || pref.step>=1.5) {
-          const base=Math.min(1,GM.K.uuCpu*lerp(.4,1,A.uuQuality(p))*pref.step*(p.dribDead?1.5:1));
-          // 中距离和停球后更愿意接脚步。保留更擅长迎扑的打法，避免把高倾向都拉到满值。
-          const favorStep=(!outside || p.dribDead) && pref.step>=pref.draw;
-          R.step=A.rnd()<(favorStep ? base+base*(1-base) : base);
-        }
-      }
+    if (!R.bite && !R.counter) {
+      // 换防或延误时，真正起跳封盖的可能是另一名防守人。
+      const close=nearest(teams(1-p.tm).filter(q=>!q.off && q.action?.type==='block' &&
+        !q.action.reb && q.z>.08 && dist(q,p)<3.3 && q.action.t<=G.time-R.at+.05),p);
+      if (close) { R.close=close; R.bite=true; R.bitAt=G.time; }
     }
     return R;
+  }
+
+  // 骗跳时判断脚下是否能过去。只按实际步幅选方向，等脚步走完才读投篮窗口。
+  function stepPastBlock(p,R) {
+    const d=GM.distHoop(p)||1, hx=(hoop.x-p.x)/d, hy=(hoop.y-p.y)/d;
+    let best;
+    for (const [mv,dx,dy] of [['uuLeft',-hy,hx],['uuRight',hy,-hx],['uuForward',hx,hy],['uuBack',-hx,-hy]]) {
+      const span=A.upStepSpan(p,mv), x=p.x+dx*span, y=p.y+dy*span;
+      const edge=GM.K.mvEdge;
+      if (Math.abs(x)>7.5-edge || y<edge || y>14-edge) continue;
+      const q={...p,x,y,vx:0,vy:0};
+      if ((mv==='uuBack' && GM.distHoop(q)>shotRange(p)) || gap(q)<1.05 || laneRoom(p,p,q,.16)<.68 ||
+          passMates(p).some(m=>segDist(m,p,q)<.7)) continue;
+      const space=gapSoon(q);
+      const value=look(q,.12)+.12*Math.min(space,3) + .08*Math.min(3,dist(q,R.close)) +
+        (mv==='uuForward' ? .3*(p.r.lay-p.r.three) : mv==='uuBack' ? .3*(p.r.three-p.r.lay) : 0);
+      if (!best || value>best.value) best={dx,dy,value};
+    }
+    return best;
+  }
+
+  function biteResponse(p,R,dt) {
+    if (!R?.bite || lastLook()) return;
+    if (!R.counter) {
+      if (GM.K.uuCpu<=0 || G.time-R.bitAt>.62 || !p.gather || !A.canUpStep(p,G.time+dt)) return;
+      if (p.prev.a3) return {kind:'wait',reason:'等跨步按键松开'};
+      const side=stepPastBlock(p,R);
+      if (side) return {kind:'upstep',side,reason:'防守已跳，跨出封盖路线'};
+    } else if (R.counter.step && p.uuShot && p.uuShot.until>=G.time+dt) {
+      if (p.cd>0 || p.prev.a1) return {kind:'wait',reason:'上下步落脚稳住球'};
+      // 低投篮意识对补防的提前量估计不足，可能误判边缘空位。实投干扰仍按真实位置结算。
+      const read=clamp((p.tendency.shot-.5)/.4,0,1);
+      const horizon=Math.min(A.jumpLead3(p,dt,false),GM.K.t3oCSLead,lerp(.14,.24,read));
+      const touch=arc(p.x,p.y)?p.r.three:p.r.mid;
+      const space=GM.K.t3oShotRoom*clamp((touch-.7)/.25,0,1);
+      R.done=true;
+      if (!doubled(p) && jumpWindow(p,{risk:true,offDribble:true,horizon,space,airborne:R.close}))
+        return {kind:'shot',reason:'上下步落脚，空位出手'};
+    }
   }
   // 选择正常起跳，让已经冲进出手路径的封盖自然结算。垂直起跳和已飞过的防守人不算。
   function drawWindow(p,d,pref,dt) {
@@ -3046,9 +3076,9 @@
     // 地面脚步让假投先抬手；真有封盖扑来则立即读空侧。
     const press=R.pivot && !R.bite && G.time-R.seen>=.06 && dist(p,d)<2.9 &&
       (d.x-p.x)*d.vx+(d.y-p.y)*d.vy<1.6*dist(p,d);
-    if ((press || jumped && (R.step || R.pivot)) && GM.K.uuCpu>0 && p.gather && !p.prev.a3 && A.canUpStep(p,G.time+dt)) {
+    if (press && GM.K.uuCpu>0 && p.gather && !p.prev.a3 && A.canUpStep(p,G.time+dt)) {
       const side=popSideLook(p,A.upStepSpan(p,'uuLeft'),0,d,R.pivot);
-      if (side) add({kind:'upstep',value:1.36,side,reason:press?'假投后跨向无人侧':'防守已跳，可做上下步'});
+      if (side) add({kind:'upstep',value:1.36,side,reason:'假投后跨向无人侧'});
     }
     if (!jumped) return;
     if (p.action || p.dribDead || p.catchDribbled || p.gaUsed || p.r.hnd<.48 || p.stam<12) return;
@@ -3887,12 +3917,14 @@
     if (a && !G.needClear && airDish(p)) return A.zeroInp();
     if (a?.kind==='uu') return A.zeroInp();
     if (a && !(feint && a.type === 'fake')) return A.aiInput(p, dt);
-    if (!a) { const call = manualCallChoice(p, stopped); if (call) add(call); }
-    if (G.needClear) {
+    const response=biteResponse(p,feint,dt);
+    if (response) choices.push({...response,value:1});
+    else if (!a) { const call = manualCallChoice(p, stopped); if (call) add(call); }
+    if (!response && G.needClear) {
       if (!a && !stopped) add({kind:'clear', value:0.70, reason:'先清球'});
       const q = clearReceiver(p);
       if (q) add({kind:'pass', value:1, to:q, reason:'交给已在线外的队友'});
-    } else if (!a) {
+    } else if (!response && !a) {
       const outside = arc(p.x, p.y), f = A.finPlan(p), hm = mOf(p), r = p.r;
       attacking = d<5.5 && f.fv>1.35 && f.fv>=.65*p.speed;
       const limit = Math.min(shotRange(p), S.rangeGoal ?? Infinity), last = T.shootCall;
@@ -4090,7 +4122,7 @@
         add({kind:'create', value:0.34, reason:'试探步或运球创造空间'});
       }
     }
-    if (feint && !urgent && !G.needClear) counterOptions(p,S,feint,add,dt);
+    if (!response && feint && !feint.done && !urgent && !G.needClear) counterOptions(p,S,feint,add,dt);
     // 借挡已经创造出第一机会时，别用普通横传把它提前放掉。真正吸来夹击后的空位仍可出球。
     const rollLook = edge && choices.some(c => c.kind === 'pass' && c.to === edge.s && (c.planned || c.pass === 'alley'));
     const reads = ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||

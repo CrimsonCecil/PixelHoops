@@ -105,9 +105,9 @@ if(typeof require==='function' && require.main===module) {
   assert(run('derozan','catch','rush',18,{help:true}).pass,'落脚点被协防堵住时仍可传球');
   assert(!run('derozan','catch','rush',1,{late:true}).fake,'读秒不虚晃');
   const side=run('curry','arc','rush',1);
-  assert(side.fake && side.air && !side.steps && side.side>.6,'普通三分接球骗跳后合法横移');
+  assert(side.fake && side.air && side.steps===1 && side.foot>.6 && !side.side,'三分接球骗跳后直接跨步');
   assert(!run('curry','arc','rush',1,{jump:false}).side,'防守站住时不强行横挪');
-  // 同一弧顶接球，库里倾向再运一步，亚历山大能直接用脚步让出投篮点。
+  // 同一弧顶接球，射手和擅长脚步的持球人都要优先跨出封盖路线。
   const arcStep=run('sga','arc','rush',1);
   assert(arcStep.steps===1 && arcStep.shot && !arcStep.shot.dribble && arcStep.shot.shift>.6,
     '弧外骗起防守后直接跨步出手，不偷走一次运球');
@@ -140,11 +140,16 @@ if(typeof require==='function' && require.main===module) {
   assert(drift?.variant==='drift' && Math.abs(drift.side)>.45,'顺横向速度漂移');
   assert(pull?.variant==='pullup' && Math.abs(pull.side)<.2,'大空位急停，不额外漂移');
   assert(fade?.variant==='fade' && fade.back>.4,'正面贴防时真实后移');
-  const contact=run('harden','pop','deep',9);
-  assert(contact.fake && contact.air && !contact.steps && contact.shot?.foul,'真实前扑封盖可自然造成投篮犯规');
-  assert(!run('harden','pop','deep',9,{fouls:false}).shot?.foul,'关闭犯规仍生效');
-  assert(!run('harden','pop','deep',9,{jump:false}).shot?.foul,'不跳不制造投篮犯规');
-  assert(run('klay','pop','deep',9).pass,'同一防守下换接应投手，保留转移');
-  assert(run('harden','pop','deep',1).shot?.foul===false,'迎扑出手也能正常无哨');
+  const attack=run('harden','pop','deep',9);
+  assert(attack.air && attack.steps===1,'有空间跨步时不优先迎着封盖造犯规');
+  try {
+    PH.game.K.uuCpu=0; // 无法跨步时依然允许迎扑出手和转移
+    const contact=run('harden','pop','deep',1);
+    assert(contact.fake && contact.air && !contact.steps && contact.shot?.foul,'真实前扑封盖可自然造成投篮犯规');
+    assert(!run('harden','pop','deep',1,{fouls:false}).shot?.foul,'关闭犯规仍生效');
+    assert(!run('harden','pop','deep',1,{jump:false}).shot?.foul,'不跳不制造投篮犯规');
+    assert(run('klay','pop','deep',1).pass,'同一防守下换接应投手，保留转移');
+    assert(run('harden','pop','deep',9).shot?.foul===false,'迎扑出手也能正常无哨');
+  } finally { PH.game.K.uuCpu=usage; }
   console.log('三对三面框动作、落点和结果通过',count);
 }
