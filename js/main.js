@@ -1908,7 +1908,7 @@
     const saved = +localStorage.getItem('ph_volume_before_mute');
     if (saved > 0 && saved <= 100) qvLast = saved;
   } catch (_) {}
-  // 声音面板：总音量 / 音乐 / 音效 / 语音，50 为默认
+  // 总音量、音乐、音效默认 50，语音默认 60。
   let mixSync = () => {};
   { const MX = [['master', '总音量'], ['music', '音乐'], ['sfx', '音效'], ['vo', '语音']];
     $('mixer').innerHTML = MX.map((m) => '<label class="mx"><span>' + m[1] + '</span><input type="range" min="0" max="100" step="1" data-mx="' + m[0] + '" data-testid="mx-' + m[0] + '"><b></b></label>').join('');
@@ -3983,7 +3983,7 @@
     if (!playing()) return;
     const players = G.players;
     if (teamPlayers !== players) { teamPlayers = players; heardTeam.clear(); quietTeamAt = -Infinity; }
-    const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || five && PH.render5?.rpl?.on;
+    const silent = () => paused || G.intro || G.replay || PH.tapeView?.open || PH.managerCutin?.active || five && PH.render5?.rpl?.on;
     if (silent()) {
       const s = five ? PH.T5.T : G;
       quietTeamAt = Math.max(quietTeamAt, s.teamAsk?.at ?? -1, s.pickAsk?.at ?? -1, s.defCall?.at ?? -1,

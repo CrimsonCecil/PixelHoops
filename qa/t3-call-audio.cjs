@@ -225,6 +225,32 @@ async function expectLine(pack, row, msg) {
   assert.notEqual(foul, talking); assert(talking.stopped);
   next('pop', 1); frame(); await flush(); assert.equal(last(), foul); assert(!foul.stopped);
   assert.equal(audio.vo('bam', 'contestStop'), null, '判罚语音优先于防成反应');
+  {
+    audio.voStop();
+    const { h, s } = scene(1); ctx.localSlot = 0;
+    for (const p of G.players) p.ctrl = 'cpu';
+    next('pickComing', 1);
+    assert.equal(T3.teamAskFor(G, 0, true), null, '普通电脑对局保持安静');
+    T.manager = {};
+    assert.equal(T3.teamAskFor(G, 0), null, '经理人不显示操作提示');
+    assert.equal(T3.teamAskFor(G, 3, true), null, '不监听对方球员');
+    assert.equal(T3.teamAskFor({...G}, 0, true), null, '回放快照不放行');
+    await expectLine(star, star.lines.pickComing, '经理人听到我方挡拆口令');
+    last().onended();
+    G.teamAsk = null;
+    Object.assign(G.ball,{state:'pass',lastTouch:h.id});
+    assert(A.courtTalk('passReply',h,s));
+    assert.equal(A.courtTalkFor(G, 0)?.kind,'passReply');
+    assert.equal(A.courtTalkFor(G, 3),null);
+    await expectLine(replyLine, replyLine, '经理人听到我方传球应答');
+    last().onended();
+    G.off=1; h.opp=G.players[4]; s.opp=G.players[3];
+    G.defCall={kind:'switch',from:h.id,to:s.id,marks:[4,3],at:G.time};
+    assert.equal(T3.defCallFor(G,0),G.defCall);
+    T.manager=null;
+    assert.equal(T3.defCallFor(G,0),null);
+    assert.equal(A.courtTalkFor(G,0),null);
+  }
   assert.equal(oscillators.length, 0, '所有要球都不触发合成声');
   console.log('PASS: live 3V3 requests use real recordings; screen and switch routing, no stale playback, and action priority.');
 })().catch(err => { console.error(err); process.exitCode = 1; });

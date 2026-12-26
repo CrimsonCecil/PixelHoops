@@ -915,8 +915,8 @@
   // 主机和访客都从比赛快照取声；同队无球真人也能听到自己队的战术。
   function teamAskFor(view, seat, sound = false) {
     const c = view.teamAsk || view.pickAsk, me = view.players[seat];
-    if (view.mode !== 't3' || view.phase !== 'live' || view.replay || view.intro || !c || !me || me.off || me.ctrl === 'cpu' ||
-        me.tm !== view.off ||
+    if (view.mode !== 't3' || view.phase !== 'live' || view.replay || view.intro || !c || !A.hearsTeam(view, me) ||
+        (!sound && me.ctrl === 'cpu') || me.tm !== view.off ||
         view.time < c.at || view.time - c.at >= CALL_LIFE || view.needClear && c.kind !== 'call') return null;
     const held = view.ball.state === 'held' && view.ball.holder === c.to;
     // 电脑可能在同一帧满足手动要球。给这次已确认的传球留一点起声时间，画面仍随出球收起。
@@ -936,7 +936,7 @@
   function defCallFor(view, seat) {
     const c = view.defCall, me = view.players[seat];
     if (!c || view.mode !== 't3' || view.phase !== 'live' || view.intro || view.replay || view.needClear ||
-        !me || me.off || me.ctrl === 'cpu' || me.tm === view.off || view.time < c.at || view.time - c.at >= CALL_LIFE ||
+        !A.hearsTeam(view, me) || me.tm === view.off || view.time < c.at || view.time - c.at >= CALL_LIFE ||
         (view.ball.state !== 'held' && view.ball.state !== 'pass')) return null;
     const a = view.players[c.from], b = view.players[c.to];
     if (!a || !b || a.off || b.off || a.tm !== me.tm || b.tm !== me.tm ||

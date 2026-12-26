@@ -60,7 +60,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     }
     await ctx.close();return n;
   });
-  assert.equal(count,40);
+  assert.equal(count,56);
   await page.evaluate(()=>window.advanceTime(17));
   await click('[data-act=start]');
   await page.evaluate(()=>{
@@ -124,13 +124,30 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('这么硬')));
   await shot('praise');
+  // 第三次接近比分的进球。验证真实回调按进球方顺序播放两种声线。
+  await page.waitForTimeout(5300);
+  await page.evaluate(()=>{
+    const g=PH.game.G;g.h5.score(g.players[0],2,'lay','上篮',false);
+  });
+  await page.waitForSelector('#ml-call[data-scene=duel][data-side="0"][data-role=hot]');
+  const first=await page.locator('#ml-call p').textContent();
+  await page.waitForFunction(t=>calls.includes('hot:'+t),first);
+  assert.match(await page.locator('#ml-call strong').textContent(),/严主任 · 我方教练/);
+  await shot('duel-home');
+  await page.waitForSelector('#ml-call[data-scene=duel][data-side="1"][data-role=comic]');
+  const reply=await page.locator('#ml-call p').textContent();
+  await page.waitForFunction(t=>calls.includes('comic:'+t),reply);
+  assert.match(await page.locator('#ml-call strong').textContent(),/对方教练/);
+  assert.deepEqual(await page.evaluate(()=>PH.game.G.score),[4,2]);
+  await shot('duel-away');
+  console.log('PASS duel',first,reply);
   await page.reload({waitUntil:'domcontentloaded'});
   await click('[data-hire="10"]');
   await page.evaluate(()=>window.advanceTime(17));
   await click('[data-act=start]');
   await page.evaluate(()=>{
     if(PH.game.G.intro)PH.game.introEnd();window.advanceTime(1400);
-    const g=PH.game.G;g.stats[0].fga=1;window.advanceTime(17);
+    const g=PH.game.G;g.stats[0].fga=(g.stats[0].fg||0)+1;window.advanceTime(34);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('织件球衣')));
   await shot('comic');

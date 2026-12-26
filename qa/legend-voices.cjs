@@ -97,7 +97,10 @@ module.exports = (async () => {
   };
   const audio = ctx.PH.audio;
   audio.ensure();
-  const busCount = gainNodes.length, sfxBus = gainNodes.find(n => n.gain.value === audio.BASE.sfx), voiceBus = gainNodes.find(n => n.gain.value === audio.BASE.vo);
+  const busCount = gainNodes.length, sfxBus = gainNodes.find(n => n.gain.value === audio.BASE.sfx), voiceBus = gainNodes.find(n => Math.abs(n.gain.value - audio.BASE.vo * Math.pow(1.2, 1.6)) < 1e-6);
+  assert.equal(audio.MIX.vo, .6);
+  assert.equal(audio.MIX.sfx, .5);
+  assert.equal(audio.MIX.music, .5);
   assert(sfxBus && voiceBus && sfxBus !== voiceBus);
   audio.play('foulWhistle');
   assert.deepEqual(tones.map(t => t.start), [1, 1], 'oscillators start together for one blast');

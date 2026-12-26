@@ -85,6 +85,8 @@
       p.id = slot; p.nextCut = G.time + 1 + slot;
       players[slot] = p;
       bench.signature?.enter(p);
+      PH.audio?.warmPickVoices?.([key]);
+      PH.audio?.warmOutcomeVoices?.([key]);
       G.stats[slot] = back?.stats || { ...A.newStats(), ast:0 };
       G.streak[slot] = back?.streak || 0;
       G.scout[slot] = back?.scout || {};
