@@ -1767,6 +1767,7 @@
     "brownge01": "22",
     "burrobo01": "50",
     "devlico01": "13",
+    "eriasbo01": "24",
     "foustla01": "14",
     "garmadi01": "16",
     "hundlho01": "33",
@@ -15420,6 +15421,7 @@
     "hoibefr01": "20",
     "ketnela01": "6",
     "kukocto01": "7",
+    "larueru01": "5",
     "malonma01": "12",
     "perduwi01": "32",
     "reevekh01": "6",
@@ -15658,6 +15660,7 @@
     "feickja01": "14",
     "gillke01": "13",
     "harrilu01": "12",
+    "hendrma01": "42",
     "kittlke01": "30",
     "marbust01": "33",
     "mcilvji01": "22",
@@ -16322,6 +16325,7 @@
     "jacksja01": "2",
     "johnsav01": "6",
     "kerrst01": "4",
+    "newblir01": "3",
     "portete01": "30",
     "robinda01": "50",
     "rosema01": "31",
@@ -20241,7 +20245,8 @@
     "thomaku01": "40",
     "udokaim01": "5",
     "vaughja01": "11",
-    "washida01": "35"
+    "washida01": "35",
+    "willima04": "33"
   },
   "2008SEA": {
     "collini01": "4",

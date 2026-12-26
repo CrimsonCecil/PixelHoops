@@ -11,7 +11,7 @@
 - 传奇保留原 50 人。历史球员第一批入选条件为 [NBA 75 周年名单](https://www.nba.com/news/nba-75th-anniversary-team-announced)、名人堂标记且至少 250 场、至少 5 次全明星、至少 3 次最佳阵容、常规赛 MVP 或最佳防守球员，任一即可。名人堂标记包含后来担任教练的人，单凭这个标记不提高总评。第一批入选 147 人。75 周年入口包括并列入选者及在役球员，共 76 人，不额外计数。
 - 在已有历史球员中再选出 32 人，条件为至少一次[总决赛 MVP](https://www.nba.com/news/history-finals-mvp-winners)、两次[最佳第六人](https://www.nba.com/news/history-sixth-man-of-the-year-winners)、五次[最佳防守阵容](https://www.nba.com/news/history-all-defensive-team)，或至少三次全明星且入选过[最佳阵容](https://www.nba.com/news/history-all-nba-teams)。满足一项即可，沿用原来的能力、徽章与打法。本轮未增加独立球员数，也未给这 32 名传奇额外的总评下限。
 - 选人默认现役。在传奇入口可按组织传球、外线接投、急停中投、突破终结、内线进攻、外线防守、协防护筐、卡位篮板筛选，也能按专属名查找。229 位传奇各归入一类。
-- 球衣号码依据 [APBR 历史档案](https://www.apbr.org/)、[公开名册数据](https://github.com/llimllib/nba_data)、[Basketball Reference](https://www.basketball-reference.com/teams/) 与 [Land of Basketball](https://www.landofbasketball.com/) 等来源按赛季、球队和人核对。保存原字符串以区分 0 和 00。28,471 条历史效力记录含号码，374 条空缺或有冲突，界面留空。新增传奇代表卡 179 人均有号码。本轮补入 373 条，逐年核对球队名册与号码历史，保留同队因人员更替而重复使用的号码，遇到多号或分歧未解时仍留空。
+- 球衣号码依据 [APBR 历史档案](https://www.apbr.org/)、[公开名册数据](https://github.com/llimllib/nba_data)、[Basketball Reference](https://www.basketball-reference.com/teams/) 与 [Land of Basketball](https://www.landofbasketball.com/) 等来源按赛季、球队和人核对。保存原字符串以区分 0 和 00。28,476 条历史效力记录含号码，369 条空缺或有冲突，界面留空。新增传奇代表卡 179 人均有号码。本轮补入 378 条，逐年核对球队名册与号码历史，保留同队因人员更替而重复使用的号码，遇到多号或分歧未解时仍留空。
 - 经典球队可直接搜索人名、别名、赛季或球队组合。比如「麦迪 马刺」「2013 SAS McGrady」「2001 76人 艾弗森」。有本队结果时优先显示，点“所有赛季”展开。清空搜索回原球队，位置筛选保留。五人局同样按全队实际名单检索，含替补与仅季后赛出场者。
 - 4,603 名新增球员均可用中文名或英文名检索。别名和译名仅供游戏检索，英文原名全部保留。John Tschogl、Mike Bytzura 和 Ray Radziszewski 的中文名为暂译。345 位入选过全明星的新增球员均有造型参考，部分为黑白照片或其他年龄段的资料。754 人缺头像参考，使用临时像素造型。正脸测量与手工选型覆盖有重叠。球员共享已有普通话语音，不模拟真人声音。
 

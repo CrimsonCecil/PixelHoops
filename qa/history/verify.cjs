@@ -83,7 +83,7 @@ for (const id of H.clubIds) {
 const postseason = [...archive].filter(key=>A[key].playoffs);
 assert.equal(archive.size-postseason.length,28826);
 assert.equal(postseason.length,19);
-assert.equal(seasons,28471);
+assert.equal(seasons,28476);
 assert.equal(blanks,754);
 for (const k of ['hrichami01','hvanlino01','hcarrojo01','hgaborbi01','hbarnhle01']) {
   assert(PH.historyLooks.source(k).art,k);
