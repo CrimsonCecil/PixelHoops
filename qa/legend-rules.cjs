@@ -90,7 +90,9 @@ for (const [key,change,close,earned] of [
   assert(Math.abs(v-(.68+.024*.68-.02))<1e-9);
   assert.equal(shot(),.68,'cooldown');
   assert.equal(G.stats[p.id].sk,1);assert.equal(G.stats[d.id].sk,1);
-  assert.equal(G.bpops.filter(x=>x.key==='signature').length,2);
+  assert.equal(G.cutin.pid,p.id);
+  assert.equal(G.cutin.skill,p.arch.skill.name);
+  assert.deepEqual(Array.from(G.bpops.filter(x=>x.key==='signature'),x=>x.name),[d.arch.skill.name]);
   assert.equal(G.stats[d.id].blk,0);
   assert.equal(G.stats[d.id].stl,0);
 }

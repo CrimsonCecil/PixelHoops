@@ -1271,7 +1271,7 @@
     //   万一挡到持球人 / 投篮条 / 篮筐，退回旧的四角选位
     function cardBox(G, screen, c) {
       const five = screen === 'play5', pl = G.players[c.pid]; if (!pl) return null;
-      const R = five ? pl.tm === 1 : c.pid === 1, st = document.getElementById('stage'), cd = document.getElementById((five ? 'pc5' : 'pc') + (R ? 1 : 0)); if (!st) return null;
+      const R = five || G.mode === 't3' ? pl.tm === 1 : c.pid === 1, st = document.getElementById('stage'), cd = document.getElementById((five ? 'pc5' : 'pc') + (R ? 1 : 0)); if (!st) return null;
       const sr = st.getBoundingClientRect(); if (!(sr.width > 0)) return null;
       let top = 0.04; if (cd && !cd.classList.contains('hidden')) { const r = cd.getBoundingClientRect(); if (r.height > 0 && getComputedStyle(cd).display !== 'none') top = (r.bottom - sr.top) / sr.height + 0.006; }
       const w = 0.37, h = cl(0.48 - top, 0.22, 0.31), x0 = R ? 1 - w : 0, B = [x0, top, x0 + w, top + h];

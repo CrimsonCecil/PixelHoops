@@ -140,12 +140,15 @@ for (const record of added) {
     for (const a of [{shootingFoul:true},{alley:{}},{skill:'another'}])assert.equal(shot(a),.6,k);
     const prob=shot({});
     if (route==='catch') {
-      assert.equal(G.bpops.at(-1).name,'接投命中率↑');
+      assert.equal(G.cutin.en,'接投命中率↑');
       assert.equal(p.sk.lastLabel,record.skill.name);
     }
     assert(prob>.6 && prob<=.624,k);assert.equal(shot({}),.6,k);
   }
   assert.equal(G.stats[0].sk,1,k);
+  assert.equal(G.cutin.pid,p.id,k);
+  assert.equal(G.cutin.skill,record.skill.name,k);
+  assert.equal(G.cutin.full,p.arch.full,k);
   assert.equal(p.sk.cd,24,k);
   assert.equal(game.t5.legacyRoute(p),'',k);
   if (['press','help','wing','paint'].includes(route)) {

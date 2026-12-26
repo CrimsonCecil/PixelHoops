@@ -28,20 +28,21 @@ for (const key of [...cards, seasonCard, 'henglial01']) {
   const original=JSON.stringify(skill), specific=hookCards.has(p.arch.baseKey || key);
   Object.assign(G,{phase:'live',needClear:false});
   const shot=(kind,V,dist,cue,v,name)=>{
-    G.time+=25; G.bpops=[]; p.sk.cd=0;
+    G.time+=25; G.cutin=null; G.bpops=[]; p.sk.cd=0;
     const before=G.stats[p.id].sk;
     const attempt=()=>legacyChance(p,d,{V,v,name},kind,dist,false,.15,.60,.14,false);
     const prob=attempt();
     assert.equal(prob,cue ? .60+.024*(1-.15) : .60,key);
     assert.equal(attempt(),.60,key); // no repeat during cooldown
     assert.equal(G.stats[p.id].sk,before+Number(!!cue),key);
-    assert.equal(G.bpops.length,Number(!!cue),key);
+    assert.equal(!!G.cutin,!!cue,key);
+    assert.equal(G.bpops.length,0,key);
     assert.equal(JSON.stringify(skill),original,key);
     if (!cue) return;
     assert.equal(p.sk.cd,24,key);
     assert.equal(p.sk.lastLabel,skill.name,key);
-    assert.equal(G.bpops[0].key,'signature',key);
-    assert.equal(G.bpops[0].name,specific?cue:skill.name,key+' '+kind);
+    assert.equal(G.cutin.skill,skill.name,key);
+    assert.equal(G.cutin.en,specific && cue!==skill.name?cue:skill.en,key+' '+kind);
     tested++;
   };
   if (key==='henglial01') {
