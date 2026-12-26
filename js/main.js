@@ -1979,7 +1979,8 @@
     return Promise.resolve(fsReq.call(docEl, { navigationUI: 'hide' })).then(() => { if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(() => {}); });
   }
   function fsAuto() {
-    if (opening?.open || !FS.on || FS.done || !fsReq) return;
+    // 片头和 PRESS START 会截获按键，必须在同一次输入的捕获阶段请求整页全屏。
+    if (!FS.on || FS.done || !fsReq) return;
     FS.done = true;
     try { fsEnter().catch(fsFail); } catch (e) { fsFail(); }
   }
@@ -3277,7 +3278,7 @@
 
   // ---------- 手柄菜单导航 ----------
   const NAV_SEL = 'button, a[href], select, input:not([type=hidden]), summary, [data-tip][tabindex="0"], [data-nav-scroll-x]';
-  const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav'));
+  const navList = (root) => Array.prototype.filter.call(root.querySelectorAll(NAV_SEL), (b) => b.offsetParent !== null && !b.disabled && !b.hasAttribute('data-nonav') && !b.closest('[inert]'));
   const navPri = (root) => root.id === 'cc-draft-dialog' ? root.querySelector('[data-cc-main]') :
     root.id === 'menu' && root.dataset.view === 'manager' ? root.querySelector('[data-gm-main]') :
     root.id === 'menu' && root.dataset.view === 'circuit' ? root.querySelector('#circuit-board [data-cc-main]') :
@@ -3516,7 +3517,9 @@
     const detail = PD.root(), dual = dualSelect(); I.split.on = !detail && dual && navRoot() === $('menu');
     if (!detail && dual !== $('menu').hasAttribute('data-dual')) { $('menu').toggleAttribute('data-dual', dual); if (!dual) clearPf('pf2'); renderInlinePicker(); }
     const cue = localAlleyPace() && G.mode === 't3' && G.phase === 'live' && !G.replay ? G.players[localSlot]?.oopCue : null;
-    const button = I.pollPads(cue), padSlot = I.pressSlot();
+    const home = screen === 'menu' && $('menu').dataset.view === 'home' && navRoot() === $('menu') &&
+      $('front-quit-box').classList.contains('hidden') && $('qvol').classList.contains('hidden');
+    const button = I.pollPads(cue, home), padSlot = I.pressSlot();
     if (managerMatch && PH.managerCutin.active) {
       if (button || I.sysAny()) PH.managerCutin.skip();
       I.clearSys(); return;
@@ -3589,6 +3592,10 @@
     }
     if (root && (root.id === 'pause' || root.id === 'gm-break' || managerTable(root) || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
+      if (home) {
+        PH.frontend.homeKeys({ up, dn, lf, rt, lb, rb, back: pb || (esc && !ps), confirm: pa || ok || ps });
+        I.clearSys(); return;
+      }
       const focused = document.activeElement;
       if ((ok || pa || up || dn || lf || rt) && root.contains(focused) && focused.matches(NAV_SEL) && focused.id !== 'room-code' && focused.offsetParent !== null && !root.querySelector('.pf')) navSet(root, focused);
     }
@@ -3609,7 +3616,10 @@
     else if (camOpen && screen !== 'play') { if (esc || pb) toggleCam(false); else if (pa) navClick(); }
     else if (!$('picker').classList.contains('hidden')) { if (pb || esc) closePicker(false); else if (pa || ok) { const b = $('picker').querySelector('.pf'); if (b && b.hasAttribute('data-pk') && b.getAttribute('data-pk') === pkSel) closePicker(true); else navClick(); } }
     else if (screen === 'menu' && !$('pause').classList.contains('hidden')) { if (setV !== 'main' && (esc || pb)) setView('main'); else if (esc || pb) menuSet(false); else if (pa || ok) navClick(); }
-    else if (screen === 'menu' && !$('qvol').classList.contains('hidden') && (esc || pb)) qvOpen(false);
+    else if (screen === 'menu' && !$('qvol').classList.contains('hidden') && (esc || pb)) {
+      qvOpen(false);
+      if ($('menu').dataset.view === 'home') $('btn-qvol').focus({ preventScroll: true });
+    }
     else if (screen === 'menu') { if (ps) startMatch(false); else if (esc || pb) PH.frontend.back(); else if (pa || ok) navClick(); }
     else if (screen === 'king') { if (ok || ps) kingOk(); else if (esc || pb) toMenu(); else if (pa) navClick(); }
     else if (screen === 'play5') {
@@ -4232,6 +4242,7 @@
     if (ids.join('|') === padIds.join('|')) return;
     const prev = padIds; padIds = ids; padN = ps.length;
     hasPad = padN > 0;
+    $('home-hint').textContent = hasPad ? '↑↓ 选择　A 确认　B 返回　LB 设置　RB 球场' : '↑ ↓ 选择　　回车 确认';
     const gained = ids.findIndex((id) => !prev.includes(id)), lost = prev.length > ids.length;
     if (gained >= 0) padToast('<b>手柄 ' + (gained + 1) + '</b> 已连接 · 控制玩家 ' + (gained + 1) + (padN === 1 ? '　第 2 个手柄按任意键即可加入' : ''));
     else if (lost) padToast('手柄已断开 · 当前 <b>' + padN + '</b> 个手柄');
