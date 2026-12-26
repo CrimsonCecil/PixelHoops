@@ -156,8 +156,9 @@
     if (!p && s.a?.historical) return archive(s);
     if (!p) return `<section class="pd-career"><header class="pd-career-top"><h3>${icon('court')} NBA 生涯数据</h3></header><div class="pd-career-empty pd-career-placeholder"><b>暂无可核实的 NBA 出场数据</b><p>完整赛季记录收录后，场均数据和各赛季表现会显示在这里。</p></div></section>`;
     const split = p[s.split];
-    const reg = p.regular.seasons;
-    const start = reg.at(-1)?.season, end = reg[0]?.season;
+    // 有些球员在首季或末季只参加过季后赛，生涯区间要包含这些年份。
+    const seasons = [...p.regular.seasons, ...(p.postseason?.seasons || [])].sort((a,b)=>a.year-b.year);
+    const start = seasons[0]?.season, end = seasons.at(-1)?.season;
     const span = start === end ? end : `${start} 至 ${end}`;
     const stats = p.statsSource || { label: 'ESPN', url: p.espn };
     return `<div class="pd-career" data-stat-mode="${s.mode}">
