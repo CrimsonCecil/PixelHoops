@@ -314,7 +314,7 @@
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring) footRing(q); }   // V3.9s 敌方当前球员光标
     let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawBoard(e.s); }
       else if (e.k === 'rimB') drawRim(e.s, 'back');
@@ -551,7 +551,7 @@
     for (const p of P) p.__head = null;
     let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawClock(e.s, T); }
       else if (e.k === 'board') drawBoard(e.s);

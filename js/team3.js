@@ -3499,8 +3499,10 @@
         }
         if (c.kind === 'pass' && screen && !G.needClear && !stopped && !urgent && !c.called && !c.popOpen && c.pass !== 'alley') {
           const k = c.to.id + ':' + c.pass + (c.kick ? ':kick' : '');
-          if (!outlets.has(k)) outlets.set(k, outletRead(p,c.to,c.pass || 'chest',screen,c.kick) === SCORING);
-          if (!outlets.get(k) && !(doubled(p) && !passRisk(p,c.to) && gapSoon(c.to)>gap(p)+0.65)) return;
+          // 包夹允许安全转移，但不能用接球人此刻的间距覆盖飞行途中被截、落点被封的判断。
+          if (!outlets.has(k)) outlets.set(k, outletRead(p,c.to,c.pass || 'chest',screen,c.kick));
+          const read = outlets.get(k);
+          if (read === BLOCKED || read === SWING && !(doubled(p) && gapSoon(c.to)>gap(p)+0.65)) return;
         }
         choices.push(c);
       }
