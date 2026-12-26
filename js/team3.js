@@ -545,8 +545,12 @@
     // 只在真有空位的队友里挑：线路干净、没被贴住，站在三分线外 / 篮下，或者被彻底放空
     const best = teams(p.tm).filter((q) => q !== p && !q.off && !(q.stun > 0)).map((q) => passRead(p, q))
       .filter((r) => !r.risk && r.width >= K.t3JpOpen && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > K.t3JpOpen + 0.7))
-      // 单防下跨场回传须在球到时仍有机会。被夹在空中时保留原来的脱困出口。
-      .filter(r => help >= 2 || outletRead(p,r.p,dist(p,r.p)>8 ? 'skip' : 'chest',null,true,true) !== BLOCKED)
+      // 单防时看接稳后有没有机会。封盖已经起跳可转给无人接管的接应点，双人封堵保留脱困出口。
+      .filter(r => {
+        if (help >= 2) return true;
+        const read = outletRead(p,r.p,dist(p,r.p)>8 ? 'skip' : 'chest',null,true,true);
+        return read === SCORING || read === SWING && jump && gapSoon(r.p) >= K.t3hTake;
+      })
       .reduce((m, r) => !m || r.value > m.value ? r : m, null);
     if (!best) return false;
     const to = best.p;
@@ -3510,10 +3514,12 @@
           add({kind:'wait', value:0.61, reason:'线外收脚重看防守'});
         }
         if (!mix && power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
-        const shoulder = !edge && !pop && !recv && !trueShot && !paint && shoulderOption(p, f, S);
+        // 已接上的连招由射程判断决定续招或改线。同一拍不再发起另一套攻肩动作。
+        const queued = !pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 &&
+          p.stam > 20 && gap(p) < 2.4 && !p.prev.a3;
+        const shoulder = !queued && !edge && !pop && !recv && !trueShot && !paint && shoulderOption(p, f, S);
         if (shoulder) add(shoulder);
-        if (!pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 && p.stam > 20 &&
-            gap(p) < 2.4 && !p.prev.a3) {
+        if (queued) {
           const o = { ...A.zeroInp(), a3:true, dx:p.ai.cdx, dy:p.ai.cdy }, at = A.retreatSpot(p, o);
           if (!at || GM.distHoop(at) <= limit) add({kind:'handle', value:0.94, o, queued:true, reason:'后撤后仍在射程内'});
           else {

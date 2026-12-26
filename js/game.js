@@ -617,7 +617,7 @@
     ['stRgPost', 'stam', '背打恢复', 6, 0, 30, 0.5, '每秒'],
     ['footSlide', 'def', '半场脚步 横移上限', 4.6, 3, 6.5, .05, '越大侧向滑步越快，受横移能力、冲刺和体力影响，米/秒'],
     ['footBack', 'def', '半场脚步 后退速度比', .8, .55, 1, .01, '越大面朝对手倒退越快，相对侧滑速度'],
-    ['footStart', 'def', '半场脚步 防守启动', .7, .35, 1.2, .01, '越大防守人第一步越快，倍率，仍受加速、体重和体力影响'],
+    ['footStart', 'def', '半场脚步 防守启动', .7, .35, 1.2, .01, '越大防守人起步和横滑提速越快，倍率，仍受加速、体重和体力影响'],
     ['footBrake', 'def', '半场脚步 制动能力', 25, 10, 45, .5, '越大反向时越快刹掉旧速度，受敏捷、体重和体力影响，米/秒²'],
     ['footTurn', 'def', '半场脚步 转髋速度', 660, 300, 1080, 10, '越大防守人越快转向追赶，受敏捷、体重和体力影响，度/秒'],
     ['sprintSp', 'stam', '加速移动倍率', 1.3, 1, 2, 0.05, '倍率'],
@@ -4516,9 +4516,6 @@
   function defenseScheme(df, opp, plan, mix) {
     const shoot = Math.max(opp.r.three, opp.r.mid), edge = (opp.r.spdB || opp.r.spd) - (df.r.lat || df.r.spd) + opp.r.hnd - df.r.def;
     const weights = { tight: 0.35 + 1.5 * shoot + (plan === 'three' || plan === 'stepback' ? 2 : 0), sag: 0.5 + 1.6 * Math.max(0, edge) + (1 - shoot) + (plan === 'drive' ? 2 : 0), std: 0.5 + 1.8 * df.r.def };
-    const risk = firstStepEdge(opp,df);
-    weights.tight *= 1 - .65*risk;
-    weights.sag *= 1 + risk;
     if (!mix) weights.mix = 0.65 + 0.7 * (1 - df.r.def);
     let total = 0; for (const k in weights) total += weights[k] *= rr(0.7, 1.3);
     let u = rnd() * total; for (const k in weights) if ((u -= weights[k]) <= 0) return k;
@@ -8888,7 +8885,7 @@
   // 背身、脚本动作、卡位和腾空沿用各自动作路径。全场有独立的 ACC5 指令限速。
   function floorSteps(p, inp, sprint, amount) {
     if (G.mode === 't5' || G.phase !== 'live' || (G.ball.state !== 'held' && !passing3()) ||
-        p.action || p.post || p.box || p.z > 0 || p.stun || p.knock || p.recT > G.time) return null;
+        p.action || p.post || p.box || p.z > 0 || p.stun || p.knock || landEnd(p) > G.time) return null;
     const defend = !isO(p);
     const load = clamp(1.18 - .22*(p.r.bw || 1), .78, 1) * (1 - .35*fat(p));
     const control = load * (.38 + .68*agil(p));
@@ -8900,7 +8897,10 @@
     const speed = forward < 0 ? side * lerp(1,K.footBack,-forward) :
       lerp(side, p.stance ? Math.min(run,side*1.08) : run, forward*forward);
     const yaw = sprint && !p.stance ? Math.atan2(inp.my,inp.mx) : null;
-    return { brake, speed:speed*CFG.speedMul, yaw, turn:K.footTurn * Math.PI/180 * control };
+    // 守在原地先蹬地，转髋后由步行逐渐过渡到追跑。不能因为第一帧朝向正确就跳过启动。
+    const stride = !p.stance && forward>0 ? forward*forward * clamp((p.speed-1)/2,0,1) : 0;
+    return { brake, speed:speed*CFG.speedMul, start:lerp(K.footStart,1,stride),
+      yaw, turn:K.footTurn * Math.PI/180 * control };
   }
   function updatePlayer(pl, inp, dt) {
     pl.idleFacing = false;
@@ -9129,7 +9129,7 @@
       else if (!(pl.ctT <= G.time && pl.ctT > G.time - K.bdPbCd * 2)) pl.stam = Math.min(100, pl.stam + (pl.post ? K.stRgPost : recoveringMoving ? K.stRgMove : K.stRgIdle) * low * CFG.stamRegen * dt);
     }
     const steps = floorSteps(pl, inp, sprint, moveAmount);
-    if (steps?.speed != null) { ms = steps.speed; acc *= K.footStart; }
+    if (steps?.speed != null) { ms = steps.speed; acc *= steps.start; }
     if (pl.blkR && pl.blkR.tier === 1) ms *= 0.55;   // V3.9q 轻档被盖：原地晃一下，移动减速
     if (pl.hasBall) {
       ms *= .93;
