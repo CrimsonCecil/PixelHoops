@@ -469,6 +469,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (['net-sfx', 'audio', 'game', 'main'].includes(name) ? '-net-n05-j09' : '') +
+    (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
