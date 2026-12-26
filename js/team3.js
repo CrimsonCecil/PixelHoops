@@ -486,7 +486,7 @@
     return {kind:'move', spot:hoop, fast:true, value:.32 + .88 * clamp(preference / 3, 0, 1),
       reason:'护框人退守，运到抛投距离再看'};
   }
-  function paintOptions(p, f, S, add, jumper) {
+  function paintOptions(p, f, S, add, jumper, readOutlet) {
     const K = GM.K, { d, fv } = f, r = p.r, dead = p.dribDead;
     if (!f.inside || d <= K.t3oRim || d > Math.max(K.floMax + Math.max(fv,K.runV) * K.t3oDriveLead, K.t3oPull) || p.post || p.cd > 0 || p.prev.a1 || p.prev.a2 ||
         p.stam <= GM.ST.act || !dead && G.time - p.gotT < .18) return;
@@ -513,7 +513,7 @@
       for (const q of passMates(p)) {
         if (q.stun || q.action || q.screen3 || q.z > .1 || gapSoon(q) < K.t3JpOpen || passRisk(p,q)) continue;
         const pass = dist(p,q) > 8 ? 'skip' : 'chest';
-        const read = outletRead(p,q,pass,null,true);
+        const read = readOutlet(q,pass,true);
         if (read === BLOCKED || !dead && (read !== SCORING || emptyReturn(p,q))) continue;
         add({kind:'pass', to:q, pass, planned:true, kick:true, value:(dead ? 1.32 : 1.14) + .16*look(q,.15),
           reason:dead ? '收球后传给安全接应点' : '护框人堵路，分给空位'});
@@ -1053,6 +1053,10 @@
     if (depth <= 3.05 && room >= Math.max(K.t3JpOpen, K.t3oDriveGap) &&
         laneRoom(q,foot,hoop,arrival) >= K.t3oDriveGap * 0.8) return SCORING;
     if (room >= K.t3oCSGap - (pop ? 0.42 : 0.12) && jumpWindow(foot, { pop, arrival })) return SCORING;
+    // 突分接应人在往外跑，接稳时已经离开篮下。保留上面能直接终结和接投的机会，
+    // 不用起跑点的空位、勉强中投或还要掉头的突破打断持球人的攻筐。
+    if (kick && !air && !moving && !pop && !arc(foot.x,foot.y) && depth > GM.distHoop(q) + .35)
+      return room < 1.25 ? BLOCKED : SWING;
     if (kick && benchFor(p.tm) && room>=1.95 && jumpWindow(foot,{risk:true,arrival})) return SCORING;
     if (kick && room >= K.t3oCSGap && scoringOutlet(q)) return SCORING;
     const finish = Math.max(q.r.lay,q.r.dunk);
@@ -3651,7 +3655,7 @@
   }
 
   // 已向篮筐推进、第二名防守人真封到路线时，优先读被补防放掉的接应点。
-  function driveKick(p, f, gathering = false) {
+  function driveKick(p, f, gathering, readOutlet) {
     const K = GM.K, cover = T.cover?.h === p ? T.cover : null;
     const coach = benchFor(p.tm);
     if (p.post || f.d > K.t3hMax || !A.passRecoveryReady(p) || T.clock && G.shotClock <= 2.2) return null;
@@ -3673,10 +3677,14 @@
           dist(d,cover.spot)<2.3 && shade<1.7 && GM.distHoop(d)<f.d) free.add(q);
     }
     if (!free.size) return null;
+    const scoring = q => {
+      const kind = dist(p,q)>8 ? 'skip' : 'chest';
+      return (gathering ? outletRead(p,q,kind,null,true,true) : readOutlet(q,kind,true)) === SCORING;
+    };
     const choices = passMates(p).filter(q => !q.action && !q.stun && !q.screen3 && q.z < .1 &&
       (!gathering || arc(q.x,q.y) && q.r.three >= .72 && GM.distHoop(q) > f.d + 1.35) &&
       gapSoon(q) >= (gathering ? 1.95 : K.t3JpOpen + .25) && (coach || gathering ?
-        outletRead(p,q,dist(p,q)>8?'skip':'chest',null,true,gathering)===SCORING : !passRisk(p,q) && scoringOutlet(q)) &&
+        scoring(q) : !passRisk(p,q) && scoringOutlet(q)) &&
       (gathering ? passWindow(p,q).seen : !arc(q.x,q.y) || seesKick(p,q)));
     const rank = q => look(q, .15) + (free.has(q) ? .24 : 0) - .035 * dist(q,p);
     const to = choices.reduce((a, b) => !a || rank(b) > rank(a) ? b : a, null);
@@ -4140,11 +4148,12 @@
         const touch = outside ? r.three : r.mid;
         trueShot.value += clamp(.10 + .65*(touch-.78) + .2*(p.tendency.shot-.7),0,.28);
       }
-      const paint = readPaint && !brake && !reading && paintOptions(p, f, S, add, trueShot);
+      // 同一拍的篮下脚步和突破分球共用一次接球落点判断。
+      const paint = readPaint && !brake && !reading && paintOptions(p, f, S, add, trueShot, readOutlet);
       if (trueShot && !brake && !paint) add(trueShot);
       if (brake) add({kind:'wait', value:trueShot.value, brake:true, reason:'有窗口，先稳脚'});
       if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
-      const kick = !advantage && driveKick(p, f);
+      const kick = !advantage && driveKick(p, f, false, readOutlet);
       const ownPick = !through && !kick && !stopped && !urgent && !pop && attackFromPick(p, f, drive, hm, edge);
       const drivePlayable = drive && (!recv || !outside) && (!readRange || !cleanThreeSpace(p));
       ownScreenLook = !!(edge && (ownPick || trueShot || drivePlayable && drive.a2));
