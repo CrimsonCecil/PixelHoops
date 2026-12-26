@@ -68,7 +68,7 @@
     return {G,T,h,w,s,at,step,out};
   }
   // 真人持球：LB 松在分拆前；电脑持球：让大个用移动输入上提延误，测试自己找外弹。
-  function popDrill(PH, human) {
+  function popDrill(PH, human, showAt=38) {
     const {game,T3}=PH,{G,t5:A}=game,T=T3.T,dt=1/60;
     T3.stop(); game.seed(7);
     const keys=['trae','reggiemiller',human?'jjj':'kat','white','zion','kessler'];
@@ -92,7 +92,7 @@
         const use=wall?.planted&&i<60;
         inputs[h.id]={...z,mx:use?-.68:0,my:use?.74:0,sprint:!!use,k3:{LB:i<20}};
         if(ready!=null&&i>=ready+2&&!asked){inputs[h.id].k3={RB:true,B:true};asked=true;}
-      } else if(i>=38&&!T.pass&&h.hasBall) {
+      } else if(i>=showAt&&!T.pass&&h.hasBall) {
         const hx=A.HOOP.x-h.x,hy=A.HOOP.y-h.y,l=Math.hypot(hx,hy)||1;
         const dx=h.x+1.25*hx/l-big.x,dy=h.y+1.25*hy/l-big.y,k=Math.max(.5,Math.hypot(dx,dy));
         inputs[big.id]={...z,mx:dx/k,my:dy/k,sprint:k>1.25,a3:k<1};
@@ -136,6 +136,9 @@ if(typeof require==='function' && require.main===module) {
     rand=7;
     results[human?'called':'ai']=module.exports.popDrill(ph,human);
   }
+  // 同站位内线早四帧上提，检查持球人有挡投和被封回传两种结果。
+  rand=7;
+  results.show=module.exports.popDrill(ph,false,34);
   console.log(JSON.stringify(results,(_,v)=>typeof v==='number'?+v.toFixed(3):v));
   if(!process.argv.includes('--report')){
     const {chain,keep,pop,deny}=results;
@@ -144,7 +147,9 @@ if(typeof require==='function' && require.main===module) {
     assert(pop.hit && pop.pass?.pop && pop.pass.to==='jjj' && pop.catch?.arc && pop.catch.pop &&
       pop.shot?.who==='jjj' && pop.shot.pts===3,'小贾松 B 向外跑，不按要球键也能接稳并由玩家投三分');
     assert(deny.hit && !deny.pass?.pop,'同一外弹路线被跟住时不强塞');
-    for (const r of [results.called,results.ai]) assert(r.pass?.pop && r.caught && r.shot?.who===2 && r.shot.pts===3,
+    assert(!results.ai.pass && results.ai.shot?.who===0 && results.ai.shot.pts===3 && results.ai.shot.contest<.22,
+      '延误没赶上，持球人利用借挡空位投三分');
+    for (const r of [results.called,results.show]) assert(r.pass?.pop && r.caught && r.shot?.who===2 && r.shot.pts===3,
       '真人传给叫来外弹的射手、双电脑挡拆遇到延误，都能接到并完成三分');
     assert(results.called.held && results.called.split>20/60,'长按 LB 的意图能保留到松键以后的分拆');
   }

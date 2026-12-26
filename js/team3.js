@@ -1699,16 +1699,9 @@
       return A.zeroInp();
     }
     if (!(P.phase === 'set' || rolling && P.phase === 'roll' && P.read && G.time - P.at < 0.55)) return null;
-    const s = P.planted || P.s, len = GM.distHoop(s) || 1, hx = (hoop.x - s.x) / len, hy = (hoop.y - s.y) / len;
-    const lead = K.t3oDriveLead * (0.55 + 0.65 * p.tendency.iq), old = P.read;
-    const point = (side, forward, width) => ({
-      x: clamp(s.x + hx * forward + side * hy * width, -6.95, 6.95),
-      y: clamp(s.y + hy * forward - side * hx * width, 0.7, 13.1)
-    });
+    const lead = K.t3oDriveLead * (0.55 + 0.65 * p.tendency.iq), old = P.read, s = P.planted || P.s;
     const routes = [-1, 1].map(side => {
-      const gate = point(side, -0.27, 0.93), out = point(side, 1.9, 1.38);
-      const passed = (p.x - gate.x) * hx + (p.y - gate.y) * hy > 0.3 && (p.x - s.x) * hy * side - (p.y - s.y) * hx * side > 0.55;
-      const entry = passed || dist(p, gate) < 0.55 ? out : gate;
+      const {gate,out,passed,entry} = pickShoulder(P,p,side);
       const room = Math.min(laneRoom(p, p, entry, lead), laneRoom(p, gate, out, lead));
       // 算掩护人本身的身体宽度，不能把穿过掩护人的路线当成空档。
       const body = Math.max(0, 0.8 - segDist(s, p, entry));
@@ -1722,7 +1715,7 @@
     }
     const curr = routes.find(q => q.side === R.side), alt = routes.find(q => q.side !== R.side);
     let use = curr, cross = false;
-    if (!R.crossed && G.time >= R.at && alt.value > curr.value + 0.32 && alt.room > curr.room + 0.18) {
+    if (!P.hit && !R.passed && !R.crossed && G.time >= R.at && alt.value > curr.value + 0.32 && alt.room > curr.room + 0.18) {
       R.side = alt.side; R.crossed = true; use = alt;
       cross = p.r.hnd > 0.72 && p.cd <= 0 && !p.prev.a3 && dist(P.d, p) < 2.35;
     }
@@ -1736,6 +1729,45 @@
     const o = go(p, q.x, q.y, fast);
     if (fast && Math.hypot(o.mx, o.my) > 0.2) o.sprint = true;
     return o;
+  }
+  // 站定时的肩位同时供选边和出挡使用。顺下或外弹时，挡点不跟着掩护人跑。
+  function pickShoulder(P,p,side) {
+    const s = P.planted || P.s, len = GM.distHoop(s) || 1, hx = (hoop.x - s.x) / len, hy = (hoop.y - s.y) / len;
+    const point = (forward,width) => ({
+      x: clamp(s.x + hx * forward + side * hy * width, -6.95, 6.95),
+      y: clamp(s.y + hy * forward - side * hx * width, 0.7, 13.1)
+    });
+    const gate = point(-0.27,0.93), out = point(1.9,1.38);
+    const forward = (p.x-s.x)*hx + (p.y-s.y)*hy, across = side*((p.x-s.x)*hy - (p.y-s.y)*hx);
+    const passed = forward > 0.03 && across > 0.55;
+    return {gate,out,len,forward,across,passed,point,entry:passed || dist(p,gate)<0.55 ? out : gate};
+  }
+  function pickExit(P,p) {
+    const R=P.read, lane=pickShoulder(P,p,R.side);
+    if (lane.passed && !R.passed) { R.passed=true; rememberPickEdge(P); }
+    // 过肩后只迈到能看清协防的位置。绝不能折返追已经走过的入口。
+    if (R.closed || lane.forward>=1.05 || lane.across>=2.65) { R.closed=true; return null; }
+    const spot=lane.across>1.45 ? lane.point(1.9,lane.across) :
+      R.passed || lane.across>.78 && lane.forward>-.85 ? lane.out : lane.entry;
+    const step=Math.min(1,1.45/Math.max(.01,dist(p,spot)));
+    const next={x:lerp(p.x,spot.x,step),y:lerp(p.y,spot.y,step)};
+    const open=q=>laneRoom(p,p,q,.16)>.8 && !passMates(p).some(m=>m!==P.s && segDist(m,p,q)<.8);
+    const r=p.r, shoot = (arc(p.x,p.y) ? r.three : r.mid);
+    const drop = teams(1-p.tm).some(q=>q!==P.d && !q.off && GM.distHoop(q)<2.7 &&
+      dist(q,p)>3.3 && segDist(q,p,hoop)<1.55);
+    const pull = mOf(p)!=='rim' && (shoot>=.78 && shoot>=Math.max(r.lay,r.dunk)-.04 ||
+      drop && shoot>=.74 && p.tendency.shot>=.65);
+    const clear = open(next);
+    if (clear && (!pull || lane.across<.62 || lane.forward<-.85)) return screenStride(p,spot,true);
+    // 大个上提堵住内侧，沿原肩再横运一步找挡投，不能绕回领防面前。
+    // 横移落点要留在本人的射程里，长两分和三分都必须重新检查实际扑防。
+    const width=2.95, range=shotRange(p)-.25;
+    const depth=lane.len-Math.sqrt(Math.max(0,range*range-width*width));
+    const wide=lane.point(Math.max(lane.forward,depth,pull ? -.45 : .32),width);
+    if (lane.across>.45 && dist(p,wide)>.5 && open(wide)) return screenStride(p,wide,true);
+    if (clear) return screenStride(p,spot,true);
+    R.closed=true;
+    return null;
   }
   function manualPickHandler(P, p) {
     const R = P.manualUse, K = GM.K, s = P.planted;
@@ -3883,7 +3915,10 @@
     const pop = L?.pop && !p.post && !S.afterClear && e >= 0 && e <= (L.popRead?.fake ? 1.55 : 0.9) ? L.popRead : null;
     const feint = observeFeint(p,S);
     const urgent = lastLook(), stopped = !!p.dribDead, P = T.pick;
-    const through = P?.handoff && P.h===p && !a && !p.stun && !p.post && !G.needClear && !stopped && !urgent && handoffStep(P,p);
+    const usingPick = P?.h===p && !a && !p.stun && !p.post && !G.needClear && !stopped && !urgent;
+    const automatic = usingPick && P.read && !P.manualUse && !P.handoff && !P.offball && !pop &&
+      d>2.7 && (P.hit || P.read.passed) && pickEdge(p);
+    const through = automatic ? pickExit(P,p) : usingPick && P.handoff && handoffStep(P,p);
     // 过肩这一拍就能读到新产生的借挡优势，直接接上突破或急停。
     const edge = pickEdge(p);
     const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
@@ -4022,6 +4057,11 @@
       if (ready && identity(p) === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
         add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
       }
+      // 真有出手窗口才比较挡投与继续推进。投手愿意急停，冲筐手保留最后一步。
+      if (automatic && trueShot && !drive?.a2) {
+        const touch = outside ? r.three : r.mid;
+        trueShot.value += clamp(.10 + .65*(touch-.78) + .2*(p.tendency.shot-.7),0,.28);
+      }
       const paint = readPaint && !brake && !reading && paintOptions(p, f, S, add, trueShot);
       if (trueShot && !brake && !paint) add(trueShot);
       if (brake) add({kind:'wait', value:trueShot.value, brake:true, reason:'有窗口，先稳脚'});
@@ -4036,8 +4076,9 @@
         add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, drive:true, reason:advantage && drive.a2 ? '单防错位，直接攻筐' : '攻筐线畅通'});
       }
       const pick = T.pick;
-      if (through) add({kind:'pick',o:through,value:1.03,reason:'手递手沿来向绕肩推进'});
-      else if (!stopped && !urgent && !p.post && pick?.h === p && !pick.handoff && !pick.offball &&
+      if (through) add({kind:'pick',o:through,value:automatic ? 1.16 : 1.03,
+        reason:automatic ? '沿已选掩护肩继续突破' : '手递手沿来向绕肩推进'});
+      else if (!automatic && !pick?.read?.closed && !stopped && !urgent && !p.post && pick?.h === p && !pick.handoff && !pick.offball &&
           (pick.manualUse ? !pick.manualUse.closed : pick.phase === 'approach' || pick.phase === 'set' || pick.phase === 'roll' && pick.read && G.time - pick.at < 0.55)) {
         add({kind:'pick', value:pick.manualUse ? 1.15 : pick.hit ? 0.92 : 1.03, reason:'已有掩护路线'});
       }
@@ -4097,7 +4138,7 @@
         }
         if (!mix && power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
         // 已接上的连招由射程判断决定续招或改线。同一拍不再发起另一套攻肩动作。
-        const queued = !pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 &&
+        const queued = !automatic && !pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 &&
           p.stam > 20 && gap(p) < 2.4 && !p.prev.a3;
         const probed = S.step && G.time<S.step.until && dist(p,S.step.from)>.15;
         const shoulder = !queued && !edge && !pop && (!recv || probed) && !trueShot && !paint && shoulderOption(p, f, S);
