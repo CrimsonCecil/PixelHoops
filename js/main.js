@@ -3972,13 +3972,14 @@
   }
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function advanceMatch(d) {
-    // 经理人快进只加速普通比赛。抢断当帧剩余预算按现实秒折回，慢镜结束后沿用原倍速。
-    const rate = managerMatch && !G.intro && G.winner < 0 && G.fx?.slowScale == null ? managerMatch.speed : 1;
+    // 经理人快进只加速常规比赛。收球、通用高光和制胜球近框慢镜都按现实时间播放。
+    const slow = () => G.fx?.slowScale != null || G.fx?.slow > 0 || GM.rimSlowActive(G);
+    const rate = managerMatch && !G.intro && G.winner < 0 && !slow() ? managerMatch.speed : 1;
     acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
     let n = 0;
     while (acc >= DT && n < 5 * rate) {
       tickMatch(); acc -= DT; n++;
-      if (rate > 1 && G.fx?.slowScale != null) { acc /= rate; break; }
+      if (rate > 1 && (G.winner >= 0 || slow())) { acc /= rate; break; }
     }
     if (n === 5 * rate) acc = 0;
   }

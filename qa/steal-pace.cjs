@@ -36,7 +36,7 @@ function run(speed, fps, matchSeed = 1605, play) {
     if (/^intercept|^(steal|possLost|grab|badge)$/.test(name)) cues.push({ name, ticks });
   } };
   const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
-    DT, G, managerMatch, acc: 0, localAlleyPace: () => false,
+    DT, G, GM: game, managerMatch, acc: 0, localAlleyPace: () => false,
     tickMatch() {
       ticks++;
       if (play && ticks === 1) resolveDuren(T3, G, play);
@@ -45,21 +45,23 @@ function run(speed, fps, matchSeed = 1605, play) {
   });
   for (let i = 0; i < 300 * fps / speed && G.phase !== 'over'; i++) {
     frame(dt);
-    const mark = G.fx.parts.find(q => q.interceptSnap && q.t === 0);
+    // 碰落后捡回是独立的中档反馈，不计作直接截传。
+    const mark = G.fx.rings.find(q => q.possession === 'intercept' && q.t === 0);
     if (!mark) continue;
     const start = G.time, clock = G.shotClock;
     if (play) {
       assert.equal(ticks, 1, '快进没有吃掉抢断的第一帧');
       assert.equal(G.ball.holder, 2);
-      assert.equal(mark.interceptBy, 2);
+      assert.equal(mark.pid, 2);
       assert.equal(G.stats[2].stl, 1);
       assert.equal(G.stats[play.fromId].tov, 1);
     }
-    assert.equal(mark.interceptTeam, G.off);
+    assert.equal(G.players[mark.pid].tm, G.off);
+    assert(!G.fx.parts.some(q => q.interceptSnap), '经理人触点不叠加手部拖线');
     assert.equal(G.fx.hit, K.stlPassHitT, '首次触发必须完整保留触球瞬间');
     assert.equal(G.fx.slowScale, K.stlPokeSlowK);
-    const ours = mark.interceptTeam === 0, touchTick = ticks;
-    assert.equal(mark.col, ours ? '#7dff8a' : '#ff6b5e', '经理人按球队着色，不套用旁观者提示');
+    const ours = G.off === 0, touchTick = ticks;
+    assert.equal(mark.col, ours ? '#faf9f6' : '#ff6b5e', '经理人按球队着色，不套用旁观者提示');
     const sounds = [ours ? 'interceptGood' : 'interceptBad'];
     let frames = 0;
     while (G.fx.slowScale != null && frames < fps) {
@@ -79,7 +81,7 @@ function run(speed, fps, matchSeed = 1605, play) {
     assert.equal(managerMatch.speed, speed);
     assert(Math.abs(ticks - before - 6 * speed) <= 1, '恢复选定速度，无额外补帧');
     console.log(speed + '× ' + fps + 'fps，' + sounds.join('+') + '，现实慢镜 ' + (frames * dt).toFixed(3) + ' 秒，已恢复');
-    return { start, team: mark.interceptTeam };
+    return { start, team: ours ? 0 : 1 };
   }
   assert.fail('测试比赛没有实际截传');
 }
@@ -104,5 +106,5 @@ const duren = [
 for (const play of duren) for (const speed of [1, 2, 4]) assert.equal(run(speed, 60, 7, play).team, 0);
 const first = run(1, 60);
 for (const fps of [30, 60, 120]) for (const speed of [2, 4]) assert.deepEqual(run(speed, fps), first);
-assert.equal(run(1, 60, 1607).team, 1, '对方截传');
-assert.equal(run(1, 60, 1631).team, 0, '我方截传');
+assert.equal(first.team, 1, '对方截传');
+assert.equal(run(1, 60, 1607).team, 0, '我方截传');

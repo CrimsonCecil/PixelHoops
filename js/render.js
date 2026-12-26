@@ -1889,6 +1889,8 @@
     return k;
   }
   PH.rig = rig;
+  const torsoYaw = p => p.face + (p.pose.yaw || 0) + (p.pose.dishTwist || p.pose.laneTwist || p.pose.stripTwist || 0);
+  PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook || p.pose.stripLook || 0);
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
@@ -2472,7 +2474,7 @@
     const seg = (a, b, w, col, bias = 0, top) => segs.push({ a: J[a], b: J[b], w: w * s, c: col, d: (J[a].d + J[b].d) / 2 + bias, top });
     // 体型夸张化：瘦的更瘦、壮的更壮（bw 偏离 1 的部分放大 1.5 倍）
     const bw = C.bw || 1, fb = Math.max(0.6, 1 + 1.5 * (bw - 1)), B = C.body;
-    const facing = pl.face + (pl.pose.yaw || 0) + (pl.pose.dishTwist || pl.pose.laneTwist || pl.pose.stripTwist || 0) + cam.yaw, away = Math.sin(facing);
+    const facing = torsoYaw(pl) + cam.yaw, away = Math.sin(facing);
     const fs = headForm(C), cut = uniformCut(C, fs), profile = 1-away*away;
     const lw = B ? B.limb : (0.5 + 0.5 * fb) * 1.12;
     const tw = cut ? cut.chest * lerpN(1, cut.depth, profile) : B ? B.chest : (0.2 + 0.8 * fb) * 1.06;
@@ -2576,7 +2578,7 @@
       if (g.carry) {
         ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false);
       } else if (g.head) {
-        drawHead(paint, C, J.head.x, J.head.y, headSize, facing + (pl.pose.dishLook || pl.pose.stripLook || 0), fs);
+        drawHead(paint, C, J.head.x, J.head.y, headSize, PH.headYaw(pl) + cam.yaw, fs);
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
@@ -3273,7 +3275,7 @@
     const F = G.fx;
     if (!(F?.slow > 0) || F.slowScale == null || F.slowScale >= 1 || F.hit > 0 ||
         G.phase !== 'live' || G.replay || PH.tapeView?.open || G.mode === 't5' && PH.render5?.rpl?.on) return;
-    const elapsed = PH.game.K.stlPokeSlowT - F.slow;
+    const elapsed = (F.slowDuration ?? PH.game.K.stlPokeSlowT) - F.slow;
     const u = Math.max(0, Math.min(1, elapsed / 0.06, F.slow / 0.10));
     if (!u) return;
     const edge = Math.min(14, Math.round(H * 0.05)), v = edge / H;
@@ -3401,13 +3403,18 @@
     const key = G.mode === 't3' && PH.T3?.T.manager ? 'm' + p.tm + ':' + p.arch.key : 'g' + p.id;
     stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, key, G.time);
   }
-  function teamNameTags(players, maxY, G) {
+  function teamNameTags(players, maxY, G, ball) {
     // 经理人没有手控圈。和球员卡共用实时对位，传球、出手后等下一个人控球。
     const manager = G.mode === 't3' && PH.T3?.T.manager;
     const holder = manager && G.phase === 'live' && !G.replay && !PH.tapeView?.open ? PH.T3.holder() : null;
     const defender = holder && !holder.off && !holder.dummy ? PH.T3.matchup(holder) : null;
     const focused = p => manager ? p === holder || p === defender : !!p.ring;
     const placed = [], stamina = STB.h1 + STB.gap;
+    // 收球特写里后排球员的脚标可能正好压住球。沿用原有避让逻辑，给触点留白。
+    if (ball && G.fx.rings?.some(r => r.possession && r.t < r.T)) {
+      const pad = ball.r + 3;
+      placed.push({ x0: ball.x - pad, x1: ball.x + pad, y0: ball.y - pad, y1: ball.y + pad });
+    }
     // 弧顶持球时，给底部的临场按钮留出位置。窄屏按钮会移到左边。
     const controls = holder && ctx.canvas?.getBoundingClientRect && document.getElementById('gm-live')?.getBoundingClientRect();
     if (controls?.width) {
@@ -3666,6 +3673,30 @@
   }
   function particleSize(q, scale) {
     return q.interceptTeam != null ? Math.max(4, Math.min(6, Math.round(q.s * scale / 24))) : q.s || 1;
+  }
+  // 只在球边留一小撮触点。原始画布上最多四点，各挪一两格就淡出。
+  function drawPossessionTouch(r, c, ball, heads) {
+    const u = r.t / r.T;
+    if (u < 0 || u >= 1) return;
+    const rim = Math.max(3, Math.round(c.s * BALL_R)) + 2;
+    const board = r.possession === 'oreb' || r.possession === 'dreb';
+    const side = r.side === -1 ? -1 : 1;
+    const spots = [[0, -2], [1, 1], [-2, -5], [3, -3]];
+    const alpha = ctx.globalAlpha;
+    const highlight = r.col === '#faf9f6';
+    ctx.globalAlpha = alpha * (highlight ? 1 : 0.92) * Math.min(1, (1 - u) * (highlight ? 2 : 1.7));
+    for (let i = 0; i < Math.min(spots.length, 1 + r.level); i++) {
+      const [a, b] = spots[i], d = rim + a + u * (i % 2 ? 1 : 2), h = b - u;
+      // 中、重档让第二个同色点在触球瞬间稍实一点，范围、数量和退场时间不变。
+      const w = (i === 0 && u < (highlight ? 0.74 : 0.64)) || (i === 2 && u < (highlight ? 0.56 : 0.42)) ? 2 : 1;
+      const x = Math.round(c.x + side * (board ? h : d) - w / 2);
+      const y = Math.round(c.y + (board ? -d : h) - w / 2);
+      if (ball && Math.hypot(Math.max(x - ball.x, ball.x - x - w, 0), Math.max(y - ball.y, ball.y - y - w, 0)) <= ball.r) continue;
+      if (heads.some(p => p && Math.hypot(p.x - x, p.y - y) < p.s * 0.18)) continue;
+      ctx.fillStyle = i % 2 ? '#fff4d9' : r.col;
+      ctx.fillRect(x, y, w, w);
+    }
+    ctx.globalAlpha = alpha;
   }
   function latestInterceptSnap(parts) {
     for (let i = parts.length - 1; i >= 0; i--) {
@@ -4019,7 +4050,7 @@
     }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
-    if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, H - 13, G); }
+    if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, H - 13, G, ball); }
     else { const tags = [];
       for (const p of G.players) {
         if (!(p.ring || curOn(p, G)) || p.off || !p.arch || RP || p.dummy) continue;
@@ -4043,6 +4074,7 @@
     if (F.rings) for (const r of F.rings) {
       if (r.t < 0) continue;
       const u = r.t / r.T, c = proj(r.x, r.y, r.z); if (c.d < 1) continue;
+      if (r.possession) { drawPossessionTouch(r, c, ball, heads); continue; }
       const rad = (0.25 + r.R * (1 - (1 - u) * (1 - u))) * c.s * 0.5, n = Math.max(16, Math.round(rad * 0.9)), sz = u < 0.6 ? 2 : 1;
       if (u > 0.7 && (((G.time * 30) | 0) & 1)) continue;
       ctx.fillStyle = r.col;

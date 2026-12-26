@@ -1,0 +1,251 @@
+// 经理人三对三。用收球前一帧的站位重进结算，再跑主循环。录像本身不存声音和现实时间。
+const assert = require('node:assert/strict'), fs = require('node:fs'), vm = require('node:vm');
+const read = name => fs.readFileSync(__dirname + '/../js/' + name + '.js', 'utf8');
+const main = read('main');
+const loop = main.slice(main.indexOf('  function advanceMatch('), main.indexOf('  function frame(ts)'));
+const DT = 1 / 60, sounds = [];
+let saved, seed = 83;
+const c = vm.createContext({ setTimeout() {}, clearTimeout() {}, Math:Object.create(Math),
+  localStorage: { getItem: () => saved ?? null, setItem: (k, v) => { saved = v; } } });
+c.window = c;
+c.Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2**32;
+for (const name of ['tape','tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) {
+  let code = read(name);
+  if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { claimPass,');
+  if (name === 'render') code = code.replace('PH.render = {', 'PH.render = { drawPossessionTouch, useCanvas(c) { ctx = c; },');
+  if (name === 'game') code = code.replace('_qa: {', '_qa: { tryPutback, blockPresentation, bigPlay, managerTouch,');
+  vm.runInContext(code, c, { filename: name + '.js' });
+}
+const { PH } = c, { game, T3, manager: m } = PH, { G, K, t5: A } = game;
+for (let i = 0; i < 3; i++) m.choose(m.get().pack[0]);
+const { config, bench } = m.begin();
+const slots = ['flagg','jbrown','duren','trae','zion','bwallace'].map(arch => ({arch, role:'cpu'}));
+PH.audio = { play: (name, level) => sounds.push([name,level]), vo() {} };
+// 12-26 17:03，2 比 4。比赛时间、动作、收球位、出球位、球 xyz 和水平速度、六人 xyz 和朝向。
+const plays = [
+  [24.417,"pass",4,0,[-0.077,6.076,1.784,2.538,10.72],[[0.052,5.224,0,1.086],[-5.26,7.694,0,-2.864],[2.658,10.965,0,2.601],[-3.779,8.173,0,-0.824],[0.492,6.425,0,-3.181],[3.853,10.495,0,-3.058]]],
+  [30.367,"dreb",2,5,[0.273,12.025,3.196,0.012,-1.712],[[0.607,10.663,0,1.804],[-4.628,8.096,0,1.438],[0.111,11.302,0.318,1.027],[-6.077,8.241,0,3.283],[-0.079,10.252,0,2.062],[-0.713,7.883,0,3.505]]],
+  [41.5,"pass",1,5,[-1.531,7.463,1.451,-10.652,-6.595],[[1.634,10.165,0,-0.645],[-2.378,7.482,0,3.895],[1.131,10.922,0,4.908],[-3.19,6.046,0,3.054],[5.643,7.361,0,-0.559],[2.832,8.706,0,-1.68]]],
+  [42.367,"pass",3,1,[-0.569,6.065,1.118,9.52,16.902],[[3.572,10.039,0,1.548],[-0.761,5.577,0,1.348],[-0.547,9.153,0,5.663],[-0.137,6.274,0,-0.433],[4.12,9.237,0,1.851],[-0.184,10.033,0,-3.359]]],
+  [50.4,"oreb",0,0,[0.276,12.236,3.189,0.576,-0.341],[[0.234,12.065,0.319,1.455],[-4.111,8.658,0,1.377],[4.589,6.292,0,3.811],[-3.205,9.282,0,0.88],[0.867,10.109,0,2.487],[1.384,10.72,0.02,-4.065]]],
+  [52.233,"strip",4,0,[2.585,12.76,0.81,-1.232,2.886],[[2.752,11.174,0,-2.08],[-6.925,11.909,0,2.26],[0.386,5.735,0,3.987],[-5.552,12.445,0,0.209],[2.464,12.806,0,5.801],[1.211,8.883,0,-8.161]]],
+  [54.467,"pass",0,4,[4.661,10.165,1.192,-17.425,-9.23],[[4.448,10.207,0,-4.313],[-2.267,8.279,0,-1.295],[-0.558,11.824,0,3.016],[-3.362,6.175,0,-1.21],[5.499,10.242,0,-2.715],[-1.821,11.143,0,-3.306]]],
+];
+function setup(play, flip = false) {
+  const [t, kind, toId, fromId, [x,y,z,vx,vy], players] = play;
+  const side = i => flip ? (i + 3) % 6 : i;
+  game.seed(7);
+  T3.start({...config, slots, local:0, replay:false}, bench);
+  const p = G.players[side(toId)], from = G.players[side(fromId)];
+  Object.assign(G,{phase:'live', time:t, off:from.tm, needClear:false, intro:null, shotClock:12, banner:null});
+  G.players.forEach((q,i) => {
+    const [x,y,z,face] = players[side(i)];
+    Object.assign(q, {x,y,z,face,hasBall:false,stun:0,action:null});
+    assert(q.ctrl === 'cpu' && !q.ring);
+  });
+  Object.assign(G.ball,{x,y,z,vx,vy,state:kind === 'pass' ? 'pass' : 'loose', holder:-1, dead:false,
+    wasShot:kind.endsWith('reb'), handleDrop:kind === 'strip', lastTouch:kind === 'strip' ? p.id : from.id});
+  sounds.length = 0;
+  return {p,from,kind};
+}
+// 下面的反馈测试只验证已经成功的确权。飞行判定另用 t3-pass-contact 和本文件的整场争抢测试。
+function claim({p, from, kind}) {
+  if (kind === 'pass') { T3.T.pass = {from}; T3.claimPass(T3.T.pass, p); }
+  else A.pickup(p);
+}
+// 限制单次触点的大小、范围、寿命，换边只改色，录像不需要存每个像素。
+function checkTouch(r) {
+  const saved = PH.TAPE.quantize(r);
+  assert(!r.parts && r.T <= 0.161);
+  const draw = (burst,t) => {
+    const rects=[];
+    const canvas={globalAlpha:1,fillRect(x,y,w,h){
+      assert([x,y,w,h].every(Number.isInteger));
+      assert(w<=2 && h<=2 && Math.hypot(x,y)<=13);
+      assert(Math.hypot(Math.max(x,-x-w,0), Math.max(y,-y-h,0))>4);
+      rects.push([x,y,w,h,this.fillStyle,this.globalAlpha]);
+    }};
+    PH.render.useCanvas(canvas);
+    PH.render.drawPossessionTouch({...burst,t},{x:0,y:0,s:30},{x:0,y:0,r:4},[]);
+    assert.equal(canvas.globalAlpha,1);
+    return rects;
+  };
+  const first=draw(r,0), tail=draw(r,r.T*0.85);
+  assert.equal(first.length,1+r.level);
+  assert.equal(first.reduce((n,q)=>n+q[2]*q[3],0),[0,5,9,10][r.level]);
+  assert.equal(first[0][4],r.col);
+  assert(tail.every(q=>q[2]===1 && q[3]===1));
+  assert(tail[0][5]<first[0][5]);
+  assert.deepEqual(draw(saved,0),first);
+  assert.deepEqual(draw(r,r.T),[]);
+  const flipped=draw({...r,col:r.col==='#faf9f6'?'#ff6b5e':'#faf9f6'},0);
+  const geometry=rects=>rects.map(q=>q.slice(0,4));
+  assert.deepEqual(geometry(first),geometry(flipped));
+  assert.notDeepEqual(first,flipped);
+}
+function cue(p, kind, level) {
+  const marks = G.fx.rings.filter(r => r.possession), board = kind.endsWith('reb');
+  // 掏球时已提示，拿稳球时不在新位置重画。
+  assert.equal(marks.length,kind==='steal'?0:1);
+  if (marks.length) {
+    const r=marks[0];
+    assert.equal(r.pid,p.id);
+    assert.equal(r.level,level);
+    assert.equal(r.possession,kind);
+    assert.equal(r.col,p.tm===0?'#faf9f6':'#ff6b5e');
+    checkTouch(r);
+  }
+  assert.deepEqual(sounds.filter(([s]) => /^(intercept|reboundGood|reboundBad|grab$|rebound$|oreb$|steal$|possLost$)/.test(s)),
+    [[(board ? 'rebound' : 'intercept') + (p.tm ? 'Bad' : 'Good'),level]]);
+  assert(!G.fx.parts.length && !G.fx.led && !G.fx.shake && !p.flash);
+  assert(G.fx.slowScale === K.stlPokeSlowK && G.fx.hit>0);
+}
+function run(play, flip, speed) {
+  const event = setup(play,flip), {p,kind} = event, board = kind.endsWith('reb');
+  let ticks = 0;
+  const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
+    DT, G, GM:game, managerMatch:{speed}, acc:0, localAlleyPace:()=>false,
+    tickMatch() { if (++ticks === 1) claim(event); else T3.tick(DT,{}); }
+  });
+  frame(DT);
+  assert.equal(ticks,1);
+  assert.equal(G.ball.holder,p.id);
+  assert.equal(G.off,p.tm);
+  const name = kind === 'pass' ? 'intercept' : kind === 'strip' ? 'steal' : kind;
+  cue(p,name,board ? 2 : 3);
+  if (board) {
+    assert.equal(G.stats[p.id][kind],1);
+    assert.equal(G.stats[p.id].stl,0);
+  } else if (kind === 'pass') assert.equal(G.stats[p.id].stl,1);
+  const hold = G.fx.hit, slow = G.fx.slow;
+  let frames = 0, collisions = 0;
+  while (G.fx.slowScale != null && frames < 60) {
+    // 锡安收球后在底线又撞到人。独立碰撞也会停表，不能算第二次抢断。
+    const stopped = G.fx.hit > 0, before = G.time;
+    if (stopped && G.fx.slow < slow) collisions++;
+    frame(DT); frames++;
+    if (stopped) assert.equal(G.time,before);
+  }
+  frames -= collisions;
+  assert(Math.abs(frames * DT - hold - slow) <= 2 * DT);
+  assert.equal(G.fx.slowScale,null);
+  assert.equal(sounds.filter(([,level])=>level).length,1);
+  const count = ticks; frame(DT);
+  assert.equal(ticks-count,speed);
+  return [hold,slow,frames];
+}
+// 一次不修改输入、站位或判定的经理人回合。碰身以后两队鱼跃，原攻方救回。
+function livePassRace() {
+  game.seed(seed=86); T3.stop(); T3.start({...config,slots,local:0,replay:false},bench);
+  let at, stats, off;
+  const divers = new Set();
+  for (let i=0;i<1600;i++) {
+    const before=G.stats.map(s=>[s.stl,s.tov]), team=G.off;
+    T3.tick(DT,{});
+    const b=G.ball;
+    if (at==null && b.passTip) {at=i; stats=before; off=team;}
+    if (at==null) continue;
+    for (const q of G.players) if(q.action?.type==='dive') divers.add(q.tm);
+    assert.deepEqual(G.stats.map(s=>[s.stl,s.tov]),stats);
+    if (b.passTip) {
+      assert.equal(b.state,'loose'); assert.equal(b.holder,-1);
+      assert(!G.players.some(p=>p.hasBall)); assert.equal(G.off,off);
+      continue;
+    }
+    const p=G.players[b.holder];
+    assert(i-at>=13 && divers.size===2 && p?.tm===off);
+    assert(p.action?.type==='dive' && p.action.got && b.scoop?.id===p.id);
+    const hand=PH.dishRig(p)['hand'+b.scoop.side];
+    assert(Math.hypot(hand[0]-b.x,hand[1]-b.y,hand[2]-b.z)<=PH.render.BALL_R);
+    console.log('PASS 经理人实战，散球',i-at,'帧，双方鱼跃，',p.arch.name,'扑到球');
+    T3.stop(); return;
+  }
+  assert.fail('没有发生完整的散球争抢');
+}
+livePassRace();
+for (const play of plays) {
+  const timing = run(play,false,1);
+  for (const flip of [false,true]) for (const speed of [1,2,4]) assert.deepEqual(run(play,flip,speed),timing);
+  console.log(play[0],play[1],timing[2],'帧');
+}
+for (const flip of [false,true]) {
+  const strip = setup(plays[5],flip);
+  Object.assign(G.ball,{x:2.79,y:12.279,z:1.22});
+  game._qa.managerTouch(strip.p,'steal',3);
+  game._qa.bigPlay('steal',strip.p,2.79,12.279,0.7,2);
+  assert.equal(G.fx.rings.length,1);
+  const spot=G.fx.rings[0];
+  assert.equal(spot.col,flip?'#faf9f6':'#ff6b5e');
+  checkTouch(spot);
+  Object.assign(G.ball,{x:2.585,y:12.76,z:0.81});
+  assert.deepEqual([spot.x,spot.y,spot.z],[2.79,12.279,1.22]);
+  assert(!G.fx.parts.length && !G.fx.slow && !sounds.length);
+  for(let i=0;i<11;i++) if (A.teamPace(DT)) G.time+=DT;
+  claim(strip); cue(strip.p,'steal',3);
+  const free = setup(plays[1],flip);
+  for (const q of G.players) if (q.tm !== free.p.tm) q.y = 4;
+  claim(free); cue(free.p,'dreb',1);
+  const fight = setup(plays[4],flip);
+  const opponent = G.players.find(q=>q.tm !== fight.p.tm && q !== fight.p.opp);
+  Object.assign(opponent,{x:fight.p.x+0.8,y:fight.p.y});
+  claim(fight); cue(fight.p,'oreb',3);
+  const poke = setup(plays[5],flip);
+  G.ball.poke = { from:poke.from.id, by:poke.p.id, t:G.time };
+  claim(poke); cue(poke.p,'steal',3);
+  assert.equal(G.stats[poke.p.id].stl,1);
+  const miss = setup(plays[5],flip);
+  G.ball.handleDrop = false;
+  T3.T.missedPass = miss.from;
+  claim(miss); cue(miss.p,'recover',2);
+  assert.equal(G.stats[miss.p.id].stl,0);
+  const self = setup(plays[5],flip);
+  G.ball.poke = {from:self.from.id, self:true, t:G.time};
+  claim(self); cue(self.p,'loose',1);
+  assert.equal(G.stats[self.p.id].stl,0);
+  const own = setup(plays[5],flip);
+  G.ball.poke = {from:own.from.id, by:own.p.id, t:G.time};
+  A.pickup(own.from);
+  assert(!G.fx.rings.length && !G.fx.slow && !sounds.length);
+}
+// 补篮直接计前板并出手，不经过 pickup。
+{
+  const {p} = setup(plays[4]);
+  const prev = [K.pbReq,K.pbPLo,K.pbPHi];
+  [K.pbReq,K.pbPLo,K.pbPHi] = [0,1,1];
+  assert(game._qa.tryPutback(p));
+  [K.pbReq,K.pbPLo,K.pbPHi] = prev;
+  cue(p,'oreb',2);
+  assert.equal(G.stats[p.id].oreb,1);
+  assert.equal(G.ball.state,'shot');
+}
+for (const flag of ['replay','dead','intro','tape']) {
+  const e = setup(plays[1]);
+  if (flag === 'dead') G.ball.dead = true;
+  else if (flag === 'tape') PH.tapeView = {open:true};
+  else G[flag] = {};
+  claim(e); assert(!G.fx.rings.length && !G.fx.slow && !sounds.length,flag);
+  PH.tapeView = null;
+}
+// 通用高光没有 slowScale。另有制胜球近框慢放，只存在这次投篮上。
+for (const kind of ['block','rim']) for (const speed of [1,2,4]) {
+  const {p,from} = setup(plays[1]);
+  let ticks = 0;
+  const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
+    DT, G, GM:game, managerMatch:{speed}, acc:0, localAlleyPace:()=>false,
+    tickMatch() {
+      if (++ticks > 1) { A.teamPace(DT); return; }
+      if (kind === 'block') game._qa.blockPresentation(p,G.ball,from,'swat',true);
+      else Object.assign(G.ball,{state:'shot',shot:{rimSlow:0.4,rimSlowC:0}});
+    }
+  });
+  frame(DT);
+  assert.equal(ticks,1);
+  const duration = kind === 'block' ? G.fx.hit + G.fx.slow : G.ball.shot.rimSlow;
+  assert(duration > 0);
+  let n = 0;
+  while ((G.fx.slow > 0 || game.rimSlowActive(G)) && n < 120) { frame(DT); n++; }
+  assert.equal(ticks,n+1);
+  assert(Math.abs(n * DT - duration) <= 2 * DT);
+  frame(DT); assert.equal(ticks,n+1+speed);
+}
+console.log('PASS 经理人 7 次收球，双方互换、1/2/4 倍速、三档触点、球心留白、仅闪一次、存盘重绘、漏传、捅球、补篮、盖帽、近框慢放与回放隔离。');

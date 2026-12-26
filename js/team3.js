@@ -408,7 +408,11 @@
       pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
-      oob: (id) => lost(G.players[id], '球出界', G.players[id] ? 1 - G.players[id].tm : 1 - G.off)
+      oob: (id) => {
+        const last = G.players[id];
+        // 传球撞在防守人身上出界，原攻方发球，防守人没有获得过球权。
+        lost(G.ball.passTip ? null : last, '球出界', 1 - (last?.tm ?? G.off));
+      }
     } });
     // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
     if (Array.isArray(o.opening) && o.opening.length === 2 && o.opening.every(n => Number.isInteger(n) && n >= 0 && n < G.target)) G.score = o.opening.slice();
@@ -2256,6 +2260,136 @@
     if (!touch) A.float('抢断传球', d, '#7dff8a', 1);
     A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen');
   }
+  // 与场上头部绘制使用同一个朝向。触球前的位置和当前球位都要可见，
+  // 避免从背后飞过肩膀的球刚出现在眼前就被吸住。侧视只减弱自动截传。
+  function passSight(P, d, old, dt, u) {
+    if (d.stun || d.ctrl === 'cpu' && (d.ai?.dm?.lapse > 0 || P.help?.d === d && P.t < P.help.read)) return 0;
+    const f = PH.headYaw(d);
+    const b = G.ball, dx = b.x - old.x - d.vx * dt, dy = b.y - old.y - d.vy * dt;
+    const x = b.x - d.x - (1 - u) * dx, y = b.y - d.y - (1 - u) * dy;
+    const fx = Math.cos(f), fy = Math.sin(f);
+    const cosine = (x, y) => (x * fx + y * fy) / (Math.hypot(x, y) || 1);
+    const view = Math.min(cosine(x, y), cosine(x - dx * 0.06 / dt, y - dy * 0.06 / dt));
+    return clamp(view / 0.55, 0, 1);
+  }
+  // 用相对位移扫过骨架上的实体，保留最先碰到的球面。伸手距离不算身体厚度。
+  function passBody(P, old, dt) {
+    const b = G.ball, dx = b.x - old.x, dy = b.y - old.y, dz = b.z - old.z;
+    let hit = null;
+    for (const d of G.players) {
+      if (d.off || d.tm === P.from.tm || P.tried?.has(d.id)) continue;
+      const vx = dx - d.vx * dt, vy = dy - d.vy * dt, vz = dz - d.vz * dt;
+      if (Math.abs(b.x - d.x) > 1 + Math.abs(vx) || Math.abs(b.y - d.y) > 1 + Math.abs(vy)) continue;
+      const a = vx * vx + vy * vy + vz * vz;
+      if (a < 1e-10) continue;
+      const k = PH.rig(d, d.pose, false), width = clamp(d.r.bw || 1, 0.85, 1.3);
+      function test(center, size) {
+        const x = b.x - center[0] - vx, y = b.y - center[1] - vy, z = b.z - center[2] - vz;
+        const approach = x * vx + y * vy + z * vz;
+        if (approach >= 0) return;
+        const r = PH.render.BALL_R + size, c = x * x + y * y + z * z - r * r;
+        const disc = approach * approach - a * c;
+        if (disc <= a * (r * r - (r - 0.025) ** 2)) return; // 只擦到衣角的球顺着球路走。
+        const u = Math.max(0, (-approach - Math.sqrt(disc)) / a);
+        if (u > 1 || hit && u >= hit.u) return;
+        // 已经看到来球的防守人仍走原有的伸手窗口，没截住可以让球过去。
+        if (passSight(P, d, old, dt, u) > 0) return;
+        const nx = x + u * vx, ny = y + u * vy, nz = z + u * vz, len = Math.hypot(nx, ny, nz);
+        if (len < 1e-6) return;
+        hit = { d, u, nx: nx / len, ny: ny / len, nz: nz / len, vx: vx / dt, vy: vy / dt, vz: vz / dt,
+          at: { x: old.x + dx * u, y: old.y + dy * u, z: old.z + dz * u } };
+      }
+      for (let i = 0; i <= 3; i++) test(k.pelvis.map((v, j) => lerp(v, k.chest[j], i / 3)), 0.145 * width);
+      test(k.head, 0.125);
+      for (const side of ['L', 'R']) {
+        test(k['sh' + side], 0.075 * width);
+        if (Math.min(b.z, old.z) > k.pelvis[2] + 0.25) continue;
+        const hip = k['hip' + side], knee = k['knee' + side], foot = k['foot' + side];
+        test(hip, 0.08 * width);
+        test(hip.map((v, j) => (v + knee[j]) / 2), 0.08 * width);
+        test(knee, 0.065 * width);
+        test(foot.map((v, j) => (v + knee[j]) / 2), 0.055 * width);
+        test(foot, 0.055 * width);
+      }
+    }
+    return hit;
+  }
+  function deflectPass(P, hit) {
+    const { d, at, nx, ny, nz, vx, vy, vz } = hit;
+    // 法向速度按体格和力量反弹，切向速度衰减，擦碰会顺着原球路偏出去。
+    const hard = clamp(0.6 * (d.r.str - 0.4) + 0.75 * ((d.r.bw || 1) - 0.85), 0, 1);
+    const normal = vx * nx + vy * ny + vz * nz, tangent = 0.44;
+    const impulse = -(tangent + 0.18 + 0.26 * hard) * normal;
+    const x = d.vx + tangent * vx + impulse * nx, y = d.vy + tangent * vy + impulse * ny;
+    const z = d.vz + tangent * vz + impulse * nz;
+    clearAlley(P); clearPick(); P.to.catchIn = 0;
+    T.pass = T.lastPass = T.handoff = T.giveGo = T.manualRoll = T.passQueue = T.request = null;
+    T.missedPass = P.from;
+    A.looseBall(at, x, y, clamp(z, -4, 3), d.id, 'passTip');
+    G.ball.wasShot = false;
+    A.sfx('poke');
+  }
+  function passContact(P, old, dt, passive) {
+    if (!(dt > 0)) return false;
+    P.readHand = null;
+    const body = passBody(P, old, dt), end = body?.u ?? 1;
+    const hand = A.passStealHit(P, old, dt, end, (d, u) => passSight(P, d, old, dt, u) > 0);
+    if (hand) { claimPass(P, hand.p, hand); return true; }
+    if (passive || !P.ext && !P.oop?.drop) {
+      // 只在来球进入截传范围的前半段判断一次。高速传球可能在一帧内越过正面。
+      const { from, kind } = P, b = G.ball;
+      let pick = null;
+      for (const d of G.players) {
+        if (d.tm === from.tm || d.off || d.stun || d.action || A.passStealBlocked(d, P) || P.tried?.has(d.id)) continue;
+        const dx = b.x - old.x - d.vx * dt, dy = b.y - old.y - d.vy * dt;
+        const x = b.x - d.x - dx, y = b.y - d.y - dy, v2 = dx * dx + dy * dy, toward = -(x * dx + y * dy);
+        if (toward <= 0 || Math.hypot(x, y) > 1.5 + Math.sqrt(v2) * (1 + 0.1 / dt)) continue;
+        const reach = A.passReach(d, from, kind) * PASS_ROLE[kind].reach * (P.flash ? PASS_ROLE.flash.reach : 1);
+        const disc = toward * toward - v2 * (x * x + y * y - reach * reach);
+        if (disc <= 0) continue;
+        const u = Math.max(0, (toward - Math.sqrt(disc)) / v2);
+        if (u > end) {
+          // 只预摆手臂，不提前掷数或确权。看不见球的人保持原防守动作。
+          const lead = (u - 1) * dt;
+          if (!body && lead <= 0.1 && lead < (P.readHand?.lead ?? Infinity) &&
+              passSight(P, d, old, dt, 1) > 0 && passSight(P, d, old, dt, u) > 0) {
+            const z = b.z + (u - 1) * (b.z - old.z);
+            if (z > d.z + d.h * 0.32 && z < d.z + d.h + 0.15)
+              P.readHand = { d, lead, at: [b.x + dx * (u - 1), b.y + dy * (u - 1), z] };
+          }
+          continue;
+        }
+        if (!passive || pick && u >= pick.u) continue;
+        const at = { x: lerp(old.x, b.x, u), y: lerp(old.y, b.y, u), z: lerp(old.z, b.z, u) };
+        if (!passLowEnough(at, d)) continue;
+        const sight = passSight(P, d, old, dt, u);
+        if (!sight) continue;
+        // 够球半径只负责筛选。用有限臂长试摆接球姿势，至少一只手碰到球面才可接稳。
+        const hands = catchGrip(d, [at.x, at.y, at.z], 1, true);
+        const k = PH.dishRig({ ...d, pose: { ...d.pose, passHands: hands } });
+        const gap = h => Math.hypot(h[0] - at.x, h[1] - at.y, h[2] - at.z);
+        if (Math.min(gap(k.handL), gap(k.handR)) <= PH.render.BALL_R) pick = { d, u, reach, sight, at, hands };
+      }
+      if (pick) {
+        const { d, reach, sight, at } = pick;
+        (P.tried || (P.tried = new Set())).add(d.id);
+        const first = A.passCatchCh(P, d, reach);
+        if (PH.B5) PH.B5.passChance(P.badgeState, first);
+        first.ch *= sight;
+        P.int = first;
+        if (A.rnd() < first.ch) {
+          Object.assign(b, at);
+          d.pose.passHands = pick.hands;
+          claimPass(P, d);
+          d.catchHold = true; d.catchW = 1;
+          return true;
+        }
+      }
+    }
+    if (!body || P.tried?.has(body.d.id)) return false;
+    deflectPass(P, body);
+    return true;
+  }
   function passStep(dt) {
     const P = T.pass, b = G.ball;
     if (!P) return;
@@ -2264,8 +2398,7 @@
     if (P.oop?.drop) {
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += (b.vz - 0.5 * PASS_G * dt) * dt; b.vz -= PASS_G * dt;
       b.spin += dt * 10;
-      const hit = A.passStealHit(P, old, dt);
-      if (hit) { claimPass(P, hit.p, hit); return; }
+      if (passContact(P, old, dt, false)) return;
       alleyCatchStep(P, P.duration - P.t);
       return;
     }
@@ -2311,8 +2444,7 @@
       const point = passPoint(P);
       b.x = point.x; b.y = point.y; b.z = point.z;
       b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt;
-      const hit = A.passStealHit(P, old, dt);
-      if (hit) { claimPass(P, hit.p, hit); return; }
+      if (passContact(P, old, dt, false)) return;
       if (w === 1) catchPass(P, P.miss);
       else if (to.off || to.stun > 0.3) { T.pass = null; T.missedPass = from; A.looseBall({ x: b.x, y: b.y, z: b.z }, b.vx * 0.2, b.vy * 0.2, 0, from.id); }
       return;
@@ -2342,19 +2474,7 @@
       }
     }
     if (kind === 'bounce' && u >= 0.55 && !P.bounced) { P.bounced = true; A.sfx('bounce'); }
-    const hit = A.passStealHit(P, old, dt);
-    if (hit) { claimPass(P, hit.p, hit); return; }
-    if (s > 0.12) {   // 截传窗口按球走过的路程算（球先快后慢）
-      const d = nearest(teams(1 - from.tm).filter((p) => !p.off && !p.stun && !A.passStealBlocked(p, P) && passLowEnough(b, p)), b);
-      const reach = d && A.passReach(d, from, kind) * PASS_ROLE[kind].reach * (P.flash ? PASS_ROLE.flash.reach : 1);
-      if (d && dist(d, b) < reach && !P.tried?.has(d.id)) {
-        (P.tried || (P.tried = new Set())).add(d.id);
-        const first = A.passCatchCh(P, d, reach);
-        if (PH.B5) PH.B5.passChance(P.badgeState, first);
-        P.int = first;
-        if (A.rnd() < first.ch) { claimPass(P, d); return; }
-      }
-    }
+    if (passContact(P, old, dt, s > 0.12)) return;
     if (P.oop) { alleyCatchStep(P, P.duration - P.t); return; }
     if (u === 1) {
       const miss = Math.hypot(aim.x - b.x, aim.y - b.y);
@@ -2373,6 +2493,13 @@
       catchPass(P, miss);
     }
   }
+  function catchGrip(p, c, w, secured) {
+    const k = PH.rig(p, p.pose, false), rx = Math.sin(p.face) * 0.11, ry = -Math.cos(p.face) * 0.11;
+    const at = (h, s) => [lerp(h[0], c[0] + s * rx, w), lerp(h[1], c[1] + s * ry, w), lerp(h[2], c[2], w)];
+    const hands = { L: at(k.handL, -1), R: at(k.handR, 1), follow: 0, t3: true };
+    if (secured) hands.secured = true;
+    return hands;
+  }
   // 接球双手包球：来球将到时双手渐渐伸到接球点两侧，接住后合球期间双手一直扣在球上，起步运球时 0.1 秒内松开
   function catchHands(dt) {
     const b = G.ball;
@@ -2381,14 +2508,13 @@
       if (!p.pose || Q && !Q.t3) continue;
       // 背身单打时球本来就由骨骼双手夹住（updateBall 按手的位置摆球），这里不再扣手，否则手和球互相跟随会让球漂走
       if (p.catchHold && (p.post || !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held'))) p.catchHold = false;
+      const read = T.pass?.readHand?.d === p && !p.action && !p.hasBall ? T.pass.readHand : null;
       const on = !p.post && (p.catchHold || !p.hasBall && p.catchIn > G.time && !p.action);
-      p.catchW = clamp((p.catchW || 0) + (on ? dt / 0.15 : -dt / 0.1), 0, 1);
+      p.catchW = read ? Math.min(1 - read.lead / 0.11, (p.catchW || 0) + dt / 0.08)
+        : clamp((p.catchW || 0) + (on ? dt / 0.15 : -dt / 0.1), 0, 1);
       if (!p.catchW || !PH.rig) { if (Q) delete p.pose.passHands; continue; }
-      const c = p.catchHold ? [b.x, b.y, b.z] : (({ x, y, z }) => [x, y, z])(A.catchPt(p));
-      const k = PH.rig(p, p.pose, false), rx = Math.sin(p.face) * 0.11, ry = -Math.cos(p.face) * 0.11, w = p.catchW * p.catchW * (3 - 2 * p.catchW);
-      const at = (h, s) => [lerp(h[0], c[0] + s * rx, w), lerp(h[1], c[1] + s * ry, w), lerp(h[2], c[2], w)];
-      p.pose.passHands = { L: at(k.handL, -1), R: at(k.handR, 1), follow: 0, t3: true };
-      if (Q?.secured && p.catchHold) p.pose.passHands.secured = true;
+      const c = read ? read.at : p.catchHold ? [b.x, b.y, b.z] : (({ x, y, z }) => [x, y, z])(A.catchPt(p));
+      p.pose.passHands = catchGrip(p, c, p.catchW * p.catchW * (3 - 2 * p.catchW), read || Q?.secured && p.catchHold);
     }
   }
   function catchPass(P, miss) {
@@ -3658,7 +3784,8 @@
     const t = p.tendency, b = G.ball, team = p.tm === G.off;
     if (b.state === 'loose' || b.state === 'shot') {
       const spot = b.state === 'shot' ? hoop : b;
-      if (nearest(teams(p.tm), spot) === p || team && mOf(p) === 'seal' && (b.state === 'shot' || dist(p, b) < 4)) return A.aiInput(p, dt);   // 内线要位的人也冲前场板，球弹出来近的话继续抢
+      const contenders = b.passTip ? teams(p.tm).filter(q => !q.off && !q.stun) : teams(p.tm);
+      if (nearest(contenders, spot) === p || team && mOf(p) === 'seal' && (b.state === 'shot' || dist(p, b) < 4)) return A.aiInput(p, dt);   // 内线要位的人也冲前场板，球弹出来近的话继续抢
     }
     if (team) {
       const anchor = h || (T.pass && T.pass.to) || nearest(teams(p.tm), b);
@@ -4115,7 +4242,7 @@
       const s0 = G.shotClock; G.shotClock = Math.max(0, s0 - dt);
       const b = G.ball, rebounding = b.state === 'loose' && b.wasShot;
       if (b.state !== 'shot' && !rebounding) {
-        if (!G.shotClock) lost(ballCarrier || G.players[b.lastTouch], T.clock + ' 秒违例', null, 'buzzer');
+        if (!G.shotClock) lost(ballCarrier || T.missedPass || G.players[b.lastTouch], T.clock + ' 秒违例', null, 'buzzer');
         else A.clockCue(s0, G.shotClock);
       }
     }

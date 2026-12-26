@@ -73,6 +73,8 @@
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
   const netBuffers = new Map();
+  // 经理人分三档共用 D03，未指定档位的手控和联机保留原增益。
+  const possessionGain = level => level === 1 ? 0.68 : level === 2 ? 0.84 : 1;
   function netSound(key, dest, level = 1, finish) {
     let buffer = netBuffers.get(key);
     if (!buffer) {
@@ -160,10 +162,10 @@
       tone(1450, 0.16, 'triangle', 0.22 * v, t + 0.04);
       tone(2200, 0.18, 'sine', 0.16 * v, t + 0.1);
     },
-    interceptGood: () => netSound('won', sfxGain),
-    interceptBad: () => netSound('lost', sfxGain),
-    reboundGood: () => netSound('won', sfxGain, 0.77),
-    reboundBad: () => netSound('lost', sfxGain, 0.77),
+    interceptGood: level => netSound('won', sfxGain, possessionGain(level)),
+    interceptBad: level => netSound('lost', sfxGain, possessionGain(level)),
+    reboundGood: level => netSound('won', sfxGain, 0.77 * possessionGain(level)),
+    reboundBad: level => netSound('lost', sfxGain, 0.77 * possessionGain(level)),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
@@ -225,7 +227,7 @@
     lose: () => { const t = ac.currentTime; [392, 349, 311, 262].forEach((f, i) => tone(f, 0.22, 'triangle', 0.16, t + i * 0.2)); },
   };
   let callOn = true;
-  function play(n) { if (!sfxOn || !ensure()) return; try { SFX[n] && SFX[n](); } catch (e) { /* 忽略 */ } }
+  function play(n, level) { if (!sfxOn || !ensure()) return; try { SFX[n] && SFX[n](level); } catch (e) { /* 忽略 */ } }
 
   // ---------- 分场景音乐：全部程序合成（WebAudio 振荡器 + 噪声），无音频文件 ----------
   // 每套曲子 = 速度 + 调式 + 和弦进行 + 音色 + 鼓组；按「段落表」轮换 A/B/C 变奏；切场景时交叉淡入淡出
@@ -993,7 +995,7 @@
   let voSayF = '', voSeq = 0, voQTimer = null;
   // 离线混音测量：用 OfflineAudioContext 按当前总线增益渲染一段（音乐 / 某个音效 / 某条语音），返回采样
   // name 为音乐场景名（加 '!' 后缀 = 关键时刻强度全开）；空名 = 1V1 比赛音乐
-  async function mixRender(kind, name, secs) {
+  async function mixRender(kind, name, secs, level) {
     const sr = 48000, off = new OfflineAudioContext(1, Math.ceil(sr * (secs || 3)), sr);
     const save = { ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf };
     if (!ac) ensure();
@@ -1001,7 +1003,7 @@
     ac = off; offAc = off; buildBus(off.destination);
     try {
       if (kind === 'music') { const hot = /!$/.test(name || ''), n = (name || 'p1').replace('!', ''), I = mkInst(TRK[n] ? n : 'p1'); I.out.gain.value = 1; I.nextT = 0.01; if (hot) { I.hot = I.hotTgt = 1; I.lay.gain.value = 1; } schedInst(I, secs); }
-      else if (kind === 'sfx') SFX[name]();
+      else if (kind === 'sfx') SFX[name](level);
       else if (kind === 'vo' && buf) { const src = off.createBufferSource(); src.buffer = buf; src.connect(voGain); src.start(0.01); }
     } finally { offAc = null; ({ ac, master, pauseGain, musicGain, sfxGain, sfxDuck, ballGain, clockGain, voGain, noiseBuf } = save); }
     const out = await off.startRendering();
