@@ -289,7 +289,7 @@ for (const mode of [3, 5]) {
 }
 
 {
-  // N05 的两簇擦网声，得球从暗到亮，丢球相反。篮板只改变相对音量。
+  // D03 弹簧跳点，第二声我方上扬、对方下落。篮板只改变相对音量。
   const starts = [];
   const node = () => ({ gain: {}, connect(next) { this.next = next; return next; } });
   class AudioContext {
@@ -321,8 +321,11 @@ for (const mode of [3, 5]) {
     assert.equal(starts[0].buffer, starts[1].buffer);
     assert.equal(starts[0].buffer.sampleRate, 48000);
     const data = starts[0].buffer.getChannelData(0);
-    const first = brightness(data, 0), second = brightness(data, 112);
+    assert.equal(data.length, 14976); // D03 单条 312 ms
+    const peak = Math.max(...data.map(Math.abs));
+    assert.equal(Math.round(peak * 32767), side === 'Good' ? 11819 : 9526);
+    const first = brightness(data, 14), second = brightness(data, 112);
     assert(side === 'Good' ? second > first : second < first);
   }
-  console.log('PASS N05 只播一次，正反音色走向相反，篮板复用同一段声音。');
+  console.log('PASS D03 只播一次，正反音色走向相反，篮板复用同一段声音。');
 }

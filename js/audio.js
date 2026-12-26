@@ -72,7 +72,6 @@
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
-  // 试听文件统一放大了 1.9 倍，且已经过默认总线 (0.5 × 0.85)。还原后再走玩家当前的混音。
   const netBuffers = new Map();
   function netSound(key, dest, level = 1, finish) {
     let buffer = netBuffers.get(key);
@@ -81,9 +80,11 @@
       const [length, data] = PH.netSfx[key], bytes = atob(data);
       buffer = ac.createBuffer(1, length, 48000);
       const pcm = buffer.getChannelData(0);
+      // D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
+      const pcmScale = 32767 * (key === 'winner' ? 1.9 * 0.5 * 0.85 : 1);
       for (let i = 0; i < bytes.length; i += 2) {
         const sample = bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
-        pcm[i / 2] = (sample >= 32768 ? sample - 65536 : sample) / (32767 * 1.9 * 0.5 * 0.85);
+        pcm[i / 2] = (sample >= 32768 ? sample - 65536 : sample) / pcmScale;
       }
       netBuffers.set(key, buffer);
     }
