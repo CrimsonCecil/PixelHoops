@@ -1,7 +1,7 @@
 // PIXEL HOOPS - 本地选人、选队共用的名单：搜索、筛选和即时换边。
 (function () {
   const PH = window.PH, GM = PH.game, $ = id => document.getElementById(id);
-  const normal = v => String(v || '').normalize('NFKC').toLowerCase().replace(/[\s·.'’_-]+/g, '');
+  const normal = v => PH.arcade.normalize(v);
   const metric = (a, k) => k === 'ovr' ? a.ovr : Math.round(a[k] * 99);
   const sortNames = { ovr: '总评', three: '三分', def: '外防', spd: '速度' };
   const flags = ['P1', 'P2'], playerIndex = new Map(), clubs = new Map();
@@ -27,7 +27,7 @@
     if (!clubs.has(ab)) {
       const t = GM.NBA[ab], five = PH.T5.lineup(ab).start.map(k => GM.ARCH[k]);
       clubs.set(ab, { name: t.name, city: t.city, overall: Math.round(five.reduce((s, a) => s + a.ovr, 0) / five.length),
-        fields: [ab, t.city, t.name, t.city + t.name, ...five.flatMap(a => [a.name, a.full, a.key])].map(normal) });
+        fields: [ab, t.city, t.name, t.city + t.name, ...five.flatMap(a => [a.name, a.full, a.key, PH.arcade.english(a)])].map(normal) });
     }
     return clubs.get(ab);
   }
@@ -35,7 +35,7 @@
     const query = normal(players() ? playerQ : teamQ);
     if (players()) return GM.ROSTER.filter(k => {
       const a = GM.ARCH[k];
-      return (pool === 'all' || (pool === 'rook' ? a.tier === 'rook' : a.team === pool)) &&
+      return (pool === 'all' || (pool === 'rook' ? PH.arcade.rookie(a) : a.team === pool)) &&
         (!positions.size || ctx.playerPositions(a).some(p => positions.has(p))) && (!query || playerIndex.get(k).some(f => f.includes(query)));
     }).sort((a, b) => metric(GM.ARCH[b], sort) - metric(GM.ARCH[a], sort) || GM.ARCH[b].ovr - GM.ARCH[a].ovr);
     const teams = conf === 'all' ? PH.T5.teamList() : ctx.conferences[conf === 'east' ? '东部' : '西部'];
@@ -43,7 +43,7 @@
   }
   function tile(k) {
     const a = players() ? GM.ARCH[k] : teamInfo(k);
-    const sub = players() ? ((GM.NBA[a.team]?.name || '') + ' · ' + a.pos) : a.city + ' · ' + k;
+    const sub = players() ? ((GM.NBA[a.team]?.name || (a.team === 'FA' ? '离队球员' : '')) + ' · ' + a.pos) : a.city + ' · ' + k;
     return '<button type="button" class="ma-tile ' + PH.vcl(players() ? a.ovr : a.overall) + '" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
       (players() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : '<img src="assets/teams/' + k + '.svg" alt="">') +
       '<span class="ma-tile-name"><b>' + (players() ? a.full : a.name) + '</b><small>' + sub + '</small></span>' +
@@ -84,7 +84,7 @@
     press('ma-pool', 'button', b => b.dataset.pool === pool);
     press('ma-pos', 'button', b => b.dataset.position ? positions.has(b.dataset.position) : !positions.size);
     press('ma-team-filters', 'button', b => b.dataset.conf === conf);
-    $('ma-team-filter').value = pool in GM.NBA && pool !== 'LEG' ? pool : '';
+    $('ma-team-filter').value = (pool in GM.NBA && pool !== 'LEG') || pool === 'FA' ? pool : '';
     $('ma-sort').value = sort;
     $('ma-clear').hidden = !(players() ? playerQ : teamQ);
     $('ma-compare').hidden = !players();
@@ -137,7 +137,7 @@
       if (players()) ctx.setTarget(kind, side);
       playerQ = teamQ = ''; pool = duel() ? 'all' : 'LEG'; positions.clear(); conf = 'all'; beforeSearch = null; sort = 'ovr'; lastList = '';
       put('ma-title', players() ? '球员名单' : '球队名单'); put('ma-kicker', players() ? 'PLAYER SELECT' : 'TEAM SELECT');
-      const label = players() ? '搜球员、球队或简称' : '搜球队、城市、简称或首发球员';
+      const label = players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
       $('ma-search').placeholder = label; $('ma-search').setAttribute('aria-label', label);
       $('ma-list').setAttribute('aria-label', players() ? '可选球员' : '可选球队');
     }
@@ -146,8 +146,8 @@
   }
   function init(context) {
     ctx = context;
-    for (const k of GM.ROSTER) { const a = GM.ARCH[k]; playerIndex.set(k, [a.name, a.full, a.key, a.team, GM.NBA[a.team]?.name].map(normal)); }
-    $('ma-team-filter').innerHTML = '<option value="">按球队筛选</option>' + Object.entries(ctx.conferences).map(([n, l]) =>
+    for (const k of GM.ROSTER) { const a = GM.ARCH[k]; playerIndex.set(k, PH.arcade.searchFields(a).map(normal)); }
+    $('ma-team-filter').innerHTML = '<option value="">按球队筛选</option><option value="FA">离队球员</option>' + Object.entries(ctx.conferences).map(([n, l]) =>
       '<optgroup label="' + n + '">' + l.map(k => '<option value="' + k + '">' + GM.NBA[k].name + ' · ' + k + '</option>').join('') + '</optgroup>').join('');
     $('ma-pos').innerHTML = '<button type="button" data-position="">全部位置</button>' + Object.entries(ctx.posNames).map(([k,n]) =>
       '<button type="button" data-position="' + k + '" title="' + n + '" aria-label="' + n + '">' + k + '</button>').join('');

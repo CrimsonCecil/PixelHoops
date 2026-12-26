@@ -612,16 +612,30 @@
   function pv(a) { return POSV[a.pos] || 3; }
   function lineup(ab) {
     const GM = PH.game, A = GM.ARCH, keys = GM.ROSTER.filter((k) => A[k].team === ab).sort((a, b) => A[b].ovr - A[a].ovr);
-    const top = keys.slice(0, Math.min(8, keys.length)), used = [], cur = [];
-    let best = null, bs = -1e9;
-    (function rec(s, sum) {
-      if (s === 5) { if (sum > bs) { bs = sum; best = cur.slice(); } return; }
-      for (let i = 0; i < top.length; i++) {
-        if (used[i]) continue; used[i] = 1; cur[s] = top[i];
-        rec(s + 1, sum + A[top[i]].ovr - 5 * Math.abs(pv(A[top[i]]) - (s + 1)));
-        used[i] = 0;
+    // 五个位置只需 32 种占用状态，整队均可竞争首发，避免前八人恰好没有中锋。
+    // 通用后卫与前锋都能无罚分地打两个位置。沿用每跨一位扣 5 分的阵容取舍。
+    // 同分时先确定控卫，再按位置沿用总评顺序，避免两名通用前锋由遍历方向决定互换。
+    const states = [{ value: 0, order: 0, line: [] }];
+    for (const [rank, k] of keys.entries()) {
+      const position = pv(A[k]);
+      for (let mask = 30; mask >= 0; mask--) {
+        const prior = states[mask];
+        if (!prior) continue;
+        for (let slot = 0; slot < 5; slot++) {
+          if (mask & (1 << slot)) continue;
+          const next = mask | (1 << slot);
+          const gap = Math.floor(Math.abs(position - (slot + 1)));
+          const value = prior.value + A[k].ovr - 5 * gap;
+          const order = prior.order + rank * (keys.length + 1) ** (4 - slot);
+          const current = states[next];
+          if (current && (current.value > value || (current.value === value && current.order <= order))) continue;
+          const line = prior.line.slice();
+          line[slot] = k;
+          states[next] = { value, order, line };
+        }
       }
-    })(0, 0);
+    }
+    const best = states[31].line;
     return { start: best, bench: keys.filter((k) => best.indexOf(k) < 0) };
   }
   function rgb(h) { const n = parseInt(h.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -984,7 +998,9 @@
     const f = m.f5, d = dHoop(m);
     return f.cut?.until > T.time && !m.action && !m.stun && m.z < 0.1 && m.speed > 1.2 &&
       d > 1.2 && d < 6.5 && -m.x * m.vx + (HY - m.y) * m.vy > 0.55 * m.speed * d &&
-      f.opn && dist(h, m) >= 1.5 && laneRisk(h, m, 'chest') < 0.45;
+      // 喊空切时，当前位置和提前量两条传球线都要畅通。仅约束提示，不改传球决策。
+      f.opn && dist(h, m) >= 1.5 && laneRisk(h, m, 'chest') < 0.45 &&
+      laneRisk(h, { x: m.x, y: m.y, vx: 0, vy: 0, speed: 0 }, 'chest') < 0.45;
   }
   function teamAskFor() {
     const c = T.teamAsk;
@@ -2963,7 +2979,7 @@
     const rows = T.tm[t].ros.map((r) => {
       const s = Object.assign({}, r.st), g = r.p && G.stats[r.p.id];
       if (g) { s.reb += g.reb; s.oreb += g.oreb; s.dreb += g.dreb || 0; s.stl += g.stl; s.blk += g.blk; s.fgm += g.fg; s.fga += g.fga; s.tpm += g.tp; s.tpa += g.tpa; s.tov += g.tov; }
-      return Object.assign({ key: r.key, name: r.a.name, num: r.a.num, starter: r.starter, on: r.slot >= 0, slot: r.slot, pos: POSN[pv(r.a)] || 'SF', ovr: r.a.ovr, stam: Math.round(r.p ? r.p.stam : r.stam), min: r.st.sec / 60, pend: pendK.has(r.key), fat: Math.round(r.fat || 0) }, s, { ftm: null, fta: null, pf: null });   // 没有罚球 / 犯规机制：FT、PF 返回 null（UI 隐藏）
+      return Object.assign({ key: r.key, name: r.a.name, num: r.a.num, starter: r.starter, on: r.slot >= 0, slot: r.slot, pos: POSN[pv(r.a)] || (r.a.pos === '后卫' ? 'G' : 'F'), ovr: r.a.ovr, stam: Math.round(r.p ? r.p.stam : r.stam), min: r.st.sec / 60, pend: pendK.has(r.key), fat: Math.round(r.fat || 0) }, s, { ftm: null, fta: null, pf: null });   // 没有罚球 / 犯规机制：FT、PF 返回 null（UI 隐藏）
     });
     const team = {}; for (const r of rows) for (const k in r) if (typeof r[k] === 'number' && k !== 'num' && k !== 'slot' && k !== 'ovr' && k !== 'stam') team[k] = (team[k] || 0) + r[k];
     rows.team = team;

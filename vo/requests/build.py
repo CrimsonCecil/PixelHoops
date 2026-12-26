@@ -165,13 +165,21 @@ def build_outcomes(srcs, voices):
         if events.keys() != {"contestStop", "bodyHold", "bodyDrive", "miss"}:
             raise ValueError(f"{voice}: incomplete outcome pack")
         pack = packs[voice] = {}
-        for event, (source, left, right, caption) in events.items():
+        for event, (source, left, right, caption, *limits) in events.items():
             f = f"base-{voice}-{event.lower()}.mp3"
             # Leave room for the Web Audio start offset so the first consonant survives.
             encoded, cast = bake(f, [(source, left, right)], srcs, voices, lead=.080)
             if cast != voice:
                 raise ValueError(f"{f}: wrong cast {cast}")
-            clips[f] = dict(o=len(sprite)//120, n=len(encoded)//120, t=caption, voice=voice)
+            # Some edits are followed by the first phoneme of the next sentence.
+            # Shorten playback only, keeping the full sprite and later offsets intact.
+            frames = len(encoded) // 120
+            if limits:
+                cut, = limits
+                if frames != cut["encodedFrames"] or not 0 < cut["playFrames"] < frames:
+                    raise ValueError(f"{f}: duration changed, check the auditioned end cut")
+                frames = cut["playFrames"]
+            clips[f] = dict(o=len(sprite)//120, n=frames, t=caption, voice=voice)
             pack[event] = [f]
             sprite.extend(encoded)
     path = f"requests/outcomes-{hashlib.sha256(sprite).hexdigest()[:16]}.mp3"
