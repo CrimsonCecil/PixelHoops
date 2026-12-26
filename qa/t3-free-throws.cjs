@@ -120,11 +120,19 @@ if (typeof require === 'function' && require.main === module) {
     assert(until(() => G.phase === 'check'), 'CPU resolves the and-one using its free throw rating');
     assert.deepEqual(Array.from(G.score), [4, 0]); assert.equal(G.stats[p.id].ftm, 1);
   }
-  {
-    const s = stage(PH, { made: true, replay: true }), { G, p, until } = s;
-    assert(until(() => !!G.replay)); assert.equal(G.replay.q.andOne, 2);
-    G.replay.skip = true;
+  for (const three of [false, true]) for (const skip of [false, true]) {
+    audio.length = 0;
+    const { G, p, until } = stage(PH, { made: true, three, replay: true });
+    assert.equal(p.action.foulAt, G.time);
+    const whistle = ['play', 'foulWhistle', undefined];
+    assert.deepEqual(audio, [whistle], '现场判罚当帧吹哨');
+    assert(until(() => !!G.replay?.view));
+    assert.equal(G.replay.q.andOne, three ? 3 : 2);
+    assert.equal(G.phase, 'foul');
+    assert.deepEqual(audio, [whistle], '回放期间不重复吹哨');
+    if (skip) G.replay.skip = true;
     assert(until(() => G.phase === 'ft' && !G.replay));
+    assert.deepEqual(audio, [whistle, ['vo', p.arch.key, 'foulAndOne']], '进入罚球只播一次球员反应');
     assert.equal(G.ft.total, 1); assert.equal(G.ft.id, p.id);
   }
   {

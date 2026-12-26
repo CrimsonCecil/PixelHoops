@@ -3279,10 +3279,12 @@
     const dx = pl.x - other.x, dy = pl.y - other.y, d = Math.hypot(dx, dy) || 1;
     Object.assign(pl, { knock: 'fall', knockT: 0, knockD: 1.15, knockUp: 0.7, knockDx: dx / d, knockDy: dy / d });
   }
-  function foulRecoil(pl, df, a, kind) {
+  function foulRecoil(pl, df, a, kind, made) {
     const dx = pl.x - df.x, dy = pl.y - df.y, fx = Math.cos(pl.face), fy = Math.sin(pl.face);
     const side = dx * fy - dy * fx, fwd = dx * fx + dy * fy;
     a.foulAt = G.time;
+    // 加罚哨跟着现场接触走，回放结束或跳过时只接罚球流程。
+    if (made) sfx('foulWhistle');
     pl.foulRecoil = { at: G.time, side: Math.abs(side) > 0.08 ? Math.sign(side) : pl.arch.lefty ? -1 : 1, fwd: fwd > 0.15 ? 1 : -1,
       fall: kind !== 'shot' && !a.thru && (a.cHit || a.cAir) };
     if (pl.foulRecoil.fall) hardRimContact(pl, df, 'foul');
@@ -3302,7 +3304,7 @@
     G.foulStop = { ...foul, settled: 0 };
   }
   function presentDefensiveFoul(andOne) {
-    sfx('foulWhistle');
+    if (!andOne) sfx('foulWhistle');
     vo(G.players[G.ft.id], andOne ? 'foulAndOne' : 'foulShot', 'pri');
     beginFreeThrow(G.ft.coachTechnical ? '教练技犯 · 加罚一球' : G.ft.blocking ? '防守阻挡' : '防守犯规');
     if (G.mode === 't3') G.h5?.foulCall?.(G.ft);
@@ -4985,7 +4987,7 @@
     prob = legacyChance(pl, df, a, kind, d, three, c, prob, ae, green);
     const made = G.tips && G.tips.mk && pl.id === 0 ? true : rnd() < prob;
     if (a.shootingFoul) {
-      foulRecoil(pl, G.players[a.foulDef] || df, a, kind);
+      foulRecoil(pl, G.players[a.foulDef] || df, a, kind, made);
       if (made) { st.fga++; if (three) st.tpa++; if (kind === 'lay') st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
     }
     const feedback = contestFeedback(info.effectiveContest), cl = feedback.label;
@@ -8604,7 +8606,7 @@
           if (!info.dropped) shotFloat(pl, '扣篮', '#ffd24a', contestFeedback(info.effectiveContest));
           publishShot(info);
           if (!made && reaches && !swatted) shotMissVoice(pl, info, a);
-          if (a.shootingFoul) { foulRecoil(pl, G.players[a.foulDef] || df, a, 'dunk'); awardFreeThrows(pl.id, 2, made, a); }
+          if (a.shootingFoul) { foulRecoil(pl, G.players[a.foulDef] || df, a, 'dunk', made); awardFreeThrows(pl.id, 2, made, a); }
         }
       } else if (a.hang && a.t - a.doneT < a.hang) { pl.z = a.hz + (a.ikz || 0); if (a.hx != null) { pl.x = a.hx + (a.ikx || 0); pl.y = a.hy + (a.iky || 0); } pl.vz = 0; pl.vx = pl.vy = 0; }
       else if (pl.z <= 0) pl.action = null;

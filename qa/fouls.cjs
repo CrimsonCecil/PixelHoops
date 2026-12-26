@@ -241,7 +241,7 @@ for (const kind of ['lay', 'dunk']) {
   assert(p.z > 0, 'the contact occurs while the shooter is still airborne');
   if (kind === 'dunk') assert.equal(G.phase, 'foul', 'a resolved dunk still waits for its landing');
   assert.equal(gm.replayFlow.foulProgress(G.banner), 1);
-  assert.deepEqual(audio, []);
+  assert.deepEqual(audio, G.lastShot.made ? [['play', 'foulWhistle']] : [], 'only an and-one whistles on airborne contact');
   until(() => p.z === 0 && p.knock === 'fall' && p.knockT >= 0.34);
   assert(G.phase !== 'ft', 'the shooter lands and finishes falling before the cut');
   const land = G.time;
@@ -254,7 +254,9 @@ console.log('PASS shooting fouls: jumper, layup, dunk, and-one, three-shot miss,
 
 G.vopt.replay = true;
 for (const [y, pts, skip] of [[7, 2, false], [4.65, 3, true]]) {
-  releaseJumper(y, true, true);
+  const [p] = releaseJumper(y, true, true);
+  assert.equal(p.action.foulAt, G.time);
+  assert.deepEqual(audio, [['play', 'foulWhistle']], 'the whistle sounds on the foul frame');
   until(() => G.replay);
   const R = G.replay;
   assert.equal(R.q.andOne, pts);
@@ -263,7 +265,7 @@ for (const [y, pts, skip] of [[7, 2, false], [4.65, 3, true]]) {
   assert.equal(G.score[0], pts);
   assert.equal(G.stats[1].pf, 1);
   assert(R.fr.some(f => f.t >= R.q.contactAt && f.t < R.q.contactAt + 0.3 && Math.abs(f.p[0].pose.tilt) > 0.25), 'replay contains visible torso recoil');
-  assert.deepEqual(audio, [], 'the whistle and foul label wait until after the replay');
+  assert.deepEqual(audio, [['play', 'foulWhistle']], 'the call waits for the replay without a second whistle');
   const clock = G.gclock;
   until(() => R.view);
   if (skip) R.skip = true;
@@ -278,7 +280,7 @@ for (const [y, pts, skip] of [[7, 2, false], [4.65, 3, true]]) {
   assert.equal(G.players[0].action, null, 'holding shoot across the replay does not start the free throw');
 }
 G.vopt.replay = false;
-console.log('PASS and-ones: two- and three-point highlights include the recoil, then the whistle and one free throw after finish or skip');
+console.log('PASS and-ones: one whistle at contact, then two- and three-point highlights and one free throw after finish or skip');
 
 set('ctThruHi', -1); set('ctThruP', 1); set('ctThruQMin', 1);
 function chargeTrial(i, edge = 0, fouls, dfr = {}, at = {}) {
