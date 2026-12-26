@@ -2,6 +2,7 @@
 (function(){
   const PH=window.PH, $=id=>document.getElementById(id);
   let pending,expiry,sequence=0,quietUntil=0,coach=null,live=null;
+  let planned=null;
   const line=(role,n)=>PH.managerLines[role].lines[n];
   const duration=(role,n)=>line(role,n).n*24;
   function dismiss(){
@@ -19,10 +20,20 @@
     coach=live=null;
     quietUntil=0;
   }
+  function inMatch(){
+    const g=PH.game.G;
+    return live && PH.T3.T.manager===live && PH.T3.T.on && g.winner<0
+      && !PH.audio.paused && !document.hidden;
+  }
   function available(){
     const g=PH.game.G;
-    return live && PH.T3.T.manager===live && PH.T3.T.on && !g.replay && !g.intro && g.winner<0
-      && !PH.audio.paused && !PH.managerCutin.active && !document.hidden;
+    return inMatch() && !g.intro && !g.replay && !PH.managerCutin.active;
+  }
+  function occupied(){
+    const g=PH.game.G;
+    // 进球死球后可能接回放和对方变阵。此时球员卡下的气泡会被遮住。
+    return g.intro || g.replay || PH.managerCutin.active || $('mh-trigger') ||
+      g.phase==='dead' || (g.phase==='check' && g.hlQ && PH.T3.T.replay && PH.game.replayFlow.enabled());
   }
   function show(d,role,n,title,scene,valid,side){
     clear();
@@ -47,6 +58,7 @@
   }
   function plan(d){
     if(!d) return;
+    planned={id:d.id,at:performance.now()};
     show(d,d.role,0,'布阵','plan',()=>$('menu').dataset.view==='manager' && !!document.querySelector('.mg-planning'));
   }
   function cutin(){
@@ -57,7 +69,13 @@
   function after(ms,fn){
     const seq=sequence;
     clearTimeout(pending);
-    pending=setTimeout(()=>{ if(sequence===seq && available())fn(); },ms);
+    // 只保留下一句。过场等画面恢复，暂停、结束、换场和新口令会取消旧任务。
+    function deliver(){
+      if(sequence!==seq || !inMatch()) return;
+      if(occupied()){ pending=setTimeout(deliver,80); return; }
+      fn();
+    }
+    pending=setTimeout(deliver,ms);
   }
   function afterPlayer(wait,fn) {
     // 进球后球员也可能稍晚接话，真正开口前再检查一次。
@@ -103,8 +121,15 @@
     }
     if(rival)PH.audio.warmCoachVoice(rival.role);
     PH.audio.warmCoachVoice(role); PH.audio.warmCoachVoice('ref');
+    // 跳过赛前布阵也能听见签约教练。最近刚布置过战术时不重复。
+    if(planned?.id!==d.id || performance.now()-planned.at>30000){
+      afterPlayer(350,()=>{
+        if(PH.game.G.score.every(n=>n===0) && !PH.game.G.ft) show(d,role,0,'开场','game',available);
+      });
+    }
+    planned=null;
     bench.onScore=(tm,assisted)=>{
-      if(!available() || performance.now()<quietUntil || $('mh-trigger')) return;
+      if(!inMatch() || performance.now()<quietUntil) return;
       const variant=scores[tm]++%2;
       // 纯趣味卡第一次得分或打铁改由技能台词接管。
       if(d.flavor && !bench.signature.active && d.condition==='score' && tm===0) return;
@@ -115,7 +140,7 @@
       if(!tm && role==='warm') n=assisted?3:2;
       if(!tm && d.id===6) n=3;
       afterPlayer(880,()=>{
-        if(!$('mh-trigger')) show(d,role,n,tm?'失分':'好球','game',available);
+        show(d,role,n,tm?'失分':'好球','game',available);
       });
     };
     bench.onFoul=(tm,technical)=>{

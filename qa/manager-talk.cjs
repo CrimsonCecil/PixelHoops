@@ -1,15 +1,18 @@
-// 本机内存服。真实语音解码与技术罚球，固定随机种子只用于复现判罚。
+// 本机使用内存服，PH_GUANGZHOU=1 时只读广州同源资源。固定随机种子只用于复现判罚。
 const assert=require('node:assert/strict'),path=require('node:path');
 const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
 (async()=>{
  const {startServer}=await import('../tencent/server.mjs');
- const server=await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
+ const online=process.env.PH_GUANGZHOU==='1';
+ const server=online?null:await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
  try{
-  const origin='http://127.0.0.1:'+server.port,errors=[];
+  const origin=online?'https://106.52.182.254':'http://127.0.0.1:'+server.port,errors=[];
   const page=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
-  await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-  page.setDefaultTimeout(6500);
+  await page.routeWebSocket('**/*',s=>s.close());
+  await page.route('**/*',r=>new URL(r.request().url()).origin===origin &&
+    ['GET','HEAD'].includes(r.request().method())?r.continue():r.abort());
+  page.setDefaultTimeout(online?45000:8500);
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   const shot=async name=>{if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,'talk-'+name+'.png')})};
   const click=selector=>page.locator(selector).first().click();
@@ -34,16 +37,22 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.addInitScript(()=>{
     localStorage.setItem('ph_autofs','off');
     localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],pack:null,coachPack:[23,4,10],wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
-    window.calls=[];
-    const start=AudioBufferSourceNode.prototype.start;
-    AudioBufferSourceNode.prototype.start=function(...args) {
-      const box=document.getElementById('ml-call');
-      if(box && this.buffer && this.buffer.duration>.3 && !args.length)window.calls.push(box.dataset.role+':'+box.querySelector('p').textContent);
-      return start.apply(this,args);
-    };
   });
+  const observe=async()=>{
+    await page.waitForSelector('[data-hire]');
+    assert.equal(await page.evaluate(()=>window.__API_BASE__),origin);
+    await page.evaluate(()=>{
+      // 只记录教练和裁判音轨真正起播的那一刻，不把同时响起的其他音效算进去。
+      window.calls=[];
+      const play=PH.audio.coachVoice;
+      PH.audio.coachVoice=(role,n,valid,casual,onStart)=>play(role,n,valid,casual,src=>{
+        if(src.context.state==='running')calls.push(role+':'+PH.managerLines[role].lines[n].t);
+        onStart?.(src);
+      });
+    });
+  };
   await page.goto(origin+'/?mode=manager&form=0&opening=0',{waitUntil:'domcontentloaded'});
-  await page.waitForSelector('[data-hire]');
+  await observe();
   await page.evaluate(()=>document.fonts.ready);
   assert.equal(await page.locator('.mh-risk').count(),1);
   const foil=()=>page.locator('.mh-card.rating-purple .purple-foil').evaluate(el=>getComputedStyle(el).animationName);
@@ -123,6 +132,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   console.log('PASS',count,'clips',foul,after,await page.evaluate(()=>calls));
   // 新一局通过实际计分回调触发场边语音，先后验证失分、叫好与趣味技能。
   await page.reload({waitUntil:'domcontentloaded'});
+  await observe();
   await click('[data-hire="4"]');
   await page.evaluate(()=>{PH.audio.setVo(false)});
   await click('[data-act=tactics]');
@@ -136,6 +146,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     window.advanceTime(1900);
     PH.managerStaff.clear();
     const g=PH.game.G;g.h5.score(g.players[3],2,'lay','上篮',false);
+    window.advanceTime(1100);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('防谁')));
   await checkCall(0);
@@ -150,6 +161,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.waitForTimeout(5300);
   await page.evaluate(()=>{
     const g=PH.game.G;g.h5.score(g.players[0],2,'lay','上篮',false);
+    window.advanceTime(1100);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('这么硬')));
   await shot('praise');
@@ -158,6 +170,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.waitForTimeout(5300);
   await page.evaluate(()=>{
     const g=PH.game.G;g.h5.score(g.players[0],2,'lay','上篮',false);
+    window.advanceTime(1100);
   });
   await page.waitForSelector('#ml-call[data-scene=duel][data-side="0"][data-role=hot]');
   const first=await page.locator('#ml-call p').textContent();
@@ -182,6 +195,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   console.log('PASS duel',first,reply);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.reload({waitUntil:'domcontentloaded'});
+  await observe();
   await click('[data-hire="10"]');
   await page.evaluate(()=>window.advanceTime(17));
   await click('[data-act=start]');
@@ -202,5 +216,5 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   }
   assert.deepEqual(errors,[]);
   console.log('PASS mute, score, concede, flavor, pause, coach layout, 1V1 and 3V3 stat popups');
- }finally{await browser.close();await server.close()}
+ }finally{await browser.close();await server?.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
