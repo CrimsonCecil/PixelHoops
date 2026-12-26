@@ -280,7 +280,43 @@ const waistRow = Math.round(render.proj(...antRender.k.pelvis).y - spriteY);
 const hemPixels = paintedWidth(jerseyRows.get(waistRow));
 assert(hemPixels / shoulderPixels <= 0.65, `Edwards hem ${hemPixels}px / shoulders ${shoulderPixels}px`);
 console.log(`PASS Edwards front-view jersey hem ${hemPixels}px / shoulders ${shoulderPixels}px <= 65%`);
+// 经理人 12-26 18:41 的扑空滑行。录像无 action，胸髋在侧面几乎等高。
+// 在两点中间逐列量真正画出的球衣，不能用躯干两端的肩宽、裤宽蒙混过关。
+for (const key of ['shaq','curry','wilt']) {
+  const p = game.t5.makePlayer(0, key, 'cpu');
+  Object.assign(p, { x:4.7, y:10.65, z:0, anim:'dive', action:null, hasBall:false });
+  p.col = { ...p.col, jersey:['#234567','#234567'] };
+  Object.assign(p.pose, { lean:1.42, lA:-.9, lB:.25, rA:-.6, rB:.45, lS:.12, rS:.12,
+    aLp:1.65, aRp:1.65, aLq:.18, aRq:.18, aLe:0, aRe:0 });
+  for (const face of [-6.42, Math.PI+.137, .6, Math.PI-.6]) {
+    let height;
+    for (const sq of [.757,1.08]) {
+      Object.assign(p,{face,sq});
+      const original = rig(p);
+      jerseyPixels = [];
+      const {k} = render.drawPlayer(p,{loose:false});
+      assert.deepEqual(rig(p),original,'显示层不能改写比赛姿势');
+      assert(k.pelvis[2] < .30 && k.chest[2] < .43 && k.footL[2] > 0 && k.footR[2] > 0,key);
+      if (height != null) assert(Math.abs(k.chest[2]-height)<.02,'滑行中不能重新弹起来');
+      height = k.chest[2];
+      const a = render.proj(...k.pelvis), b = render.proj(...k.chest);
+      for (const t of [.25,.5,.75]) {
+        const x = Math.round(a.x+(b.x-a.x)*t-spriteX), rows = new Set();
+        for (const [left,y,w,h] of jerseyPixels) if (left<=x && x<left+w)
+          for (let j=y;j<y+h;j++) rows.add(j);
+        assert(rows.size >= a.s*.18, key+' 扑球时球衣只剩 '+rows.size+' 行');
+      }
+    }
+  }
+  const reaching = render.drawPlayer(p,{loose:true}).k;
+  assert.deepEqual(reaching,ctx.PH.dishRig(p),'球权未定时沿用触球骨架');
+  p.hasBall=true;
+  const held = render.drawPlayer(p,{loose:false}).k;
+  assert.deepEqual(held,ctx.PH.dishRig(p),'扑到球后沿用贴球骨架');
+  assert.deepEqual(held.chest,reaching.chest,'收球不能让胸部突然抬升');
+}
 jerseyPixels = undefined;
+console.log('PASS 扑球贴地、不同体型、镜像和触球对齐');
 assert.equal(curry.smile, undefined);
 assert.equal(curry.body.taper, 0);
 assert.equal(game.lookOf({ ...game.ARCH.curry, key: 'unknown' }).smile, undefined);

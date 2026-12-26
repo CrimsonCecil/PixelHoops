@@ -2461,8 +2461,27 @@
     return cut;
   }
 
+  // 扑空滑行时腿随躯干放平，鞋尖朝后。只修显示用的站姿和落地弹簧，
+  // 不改比赛取球骨架，也不挪动正在捞球、持球的手。
+  function diveRig(pl, loose) {
+    const P = pl.pose, t = clampR((P.lean - .8) / .6, 0, 1), flat = t*t*(3-2*t);
+    // 散球仍能扑到时就沿用触球姿势，避免收球瞬间髋部突然抬起。
+    if (loose || pl.hasBall || pl.grip || P.scoopHand) return visualRig(pl);
+    const pose = { ...P, lA: lerpN(P.lA,-1.37,flat), lB: lerpN(P.lB,.22,flat),
+      rA: lerpN(P.rA,-1.29,flat), rB: lerpN(P.rB,.28,flat) };
+    const k = visualRig(Object.assign(Object.create(pl), { pose, sq: lerpN(pl.sq || 1,1,flat) }));
+    for (const side of ['L','R']) {
+      const toe = k['toe'+side], foot = k['foot'+side], len = distance3(toe,foot);
+      const angle = pl.face + (P.yaw || 0) + (side === 'L' ? 1 : -1) * Math.PI * flat;
+      toe[0] = foot[0] + len*Math.cos(angle); toe[1] = foot[1] + len*Math.sin(angle);
+    }
+    return k;
+  }
+
   function drawPlayer(pl, opts) {
-    const k = visualRig(pl), J = {};
+    // 录像只保留 anim 和姿势，不能依赖 action。
+    const diving = pl.anim === 'dive' && pl.pose.lean > .8;
+    const k = diving ? diveRig(pl, opts?.loose ?? (PH.game.G.ball?.state === 'loose')) : visualRig(pl), J = {};
     const base = proj(pl.x, pl.y, 0);
     // 近距离仰拍时地面投影可能远低于屏幕。避免离屏画布的上边裁掉仍在画内的头和手。
     const baseY = Math.round(base.y);
@@ -2482,7 +2501,7 @@
     const armWidth = B ? B.armThickness : lw;
     const headSize = s * (cut?.head ?? .38 * (B ? B.headScale : .92+.08*Math.min(1.4,tw)));
     const orlando = C.inkKey === 'tmac' && PH.boundInk?.slot('tmac') === 'B';
-    const shoulderTop = Math.ceil(J.head.y + 0.25 * Math.max(5, Math.round(headSize * fs.h)));
+    const shoulderTop = diving ? -Infinity : Math.ceil(J.head.y + 0.25 * Math.max(5, Math.round(headSize * fs.h)));
     for (const side of ['L', 'R']) {
       const hip = J['hip' + side], knee = J['knee' + side], hem = 'hem' + side;
       const length = cut?.hem ?? .82, thigh = cut?.thigh ?? lw;
@@ -2525,11 +2544,17 @@
       J.mid = { x: (P.x + Q.x) / 2, y: (P.y + Q.y) / 2, d: (P.d + Q.d) / 2 };
       const neckEnd = cut ? .72 : .55;
       J.neck = { x: lerpN(Q.x, J.head.x, neckEnd), y: lerpN(Q.y, J.head.y, neckEnd), d: Q.d };
-      seg('pelvis', 'mid', 0.32 * waist, C.jersey, 0, shoulderTop);
-      seg('mid', 'chest', 0.375 * tw, C.jersey, 0, shoulderTop);
-      if (cut || B.taper || C.pinstripes || C.kitPipe) {
-        segs[segs.length - 2].hidden = true;
-        segs[segs.length - 1].torso = true;
+      if (diving) {
+        // 胸髋投影可以等高甚至上下颠倒。沿骨架画收腰球衣，避免按屏幕行插值时只剩一条线。
+        seg('pelvis', 'chest', 0.32 * waist, C.jersey);
+        segs[segs.length - 1].endWidth = 0.375 * tw * s;
+      } else {
+        seg('pelvis', 'mid', 0.32 * waist, C.jersey, 0, shoulderTop);
+        seg('mid', 'chest', 0.375 * tw, C.jersey, 0, shoulderTop);
+        if (cut || B.taper || C.pinstripes || C.kitPipe) {
+          segs[segs.length - 2].hidden = true;
+          segs[segs.length - 1].torso = true;
+        }
       }
       seg('chest', 'neck', 0.13 * (0.72 * lw + 0.28 * B.shoulder) * (B.neckScale || 1) * (cut?.neck ?? 1), C.skin, 0.02);
     } else seg('pelvis', 'chest', 0.31 * tw, C.jersey, 0, shoulderTop);
@@ -2563,7 +2588,7 @@
         finger.d = Math.min(finger.d, d - 0.002);
     }
     segs.sort((a, b) => b.d - a.d);
-    const numberTorso = C.jerseyNo != null && Math.abs(away) > 0.55
+    const numberTorso = !diving && C.jerseyNo != null && Math.abs(away) > 0.55
       ? segs.find(g => g.a === (J.mid || J.pelvis) && g.b === J.chest) : null;
     let lastJersey;
     if (numberTorso) {
@@ -2635,7 +2660,7 @@
       }
     }
     // 仅通用球衣留装饰。球队明确传入 null 表示号码未考证，不能画得像 1 或 11 号。
-    if (C.jerseyNo === undefined && s > 20 && Math.abs(away) > 0.3) {
+    if (!diving && C.jerseyNo === undefined && s > 20 && Math.abs(away) > 0.3) {
       const mx = Math.round((J.pelvis.x + J.chest.x) / 2), my = Math.round((J.pelvis.y * 0.35 + J.chest.y * 0.65));
       sctx.fillStyle = C.trim; sctx.fillRect(mx - 2, my, 3, Math.max(3, Math.round(0.14 * s)));
       if (pl.id === 1) sctx.fillRect(mx + 2, my, 1, Math.max(3, Math.round(0.14 * s)));
@@ -4031,7 +4056,7 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
+        const r = drawPlayer(p, { loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
           carry: carry && p === hb ? b : null, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (r.carried) ball = r.carried;
         if (dim) ctx.restore();
