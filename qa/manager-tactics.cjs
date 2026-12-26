@@ -35,7 +35,6 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const ui = sel=>page.locator('.mt-board:visible '+sel);
     const record = ()=>page.evaluate(()=>window.changes);
     const scheme = ()=>ui('.mt-preview').getAttribute('data-scheme');
-    const clickSlot = i=>ui('[data-slot="'+i+'"]').click();
     const checkSize = async(width,height,tag)=>{
       await page.setViewportSize({width,height});
       await page.mouse.move(0,0);
@@ -53,7 +52,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
     };
     await mount(false);
-    assert.equal(await ui('[data-slot]').count(),3);
+    assert.equal(await ui('[data-slot],[data-mb-reserve],button[data-token]').count(),0);
     assert.equal(await ui('[data-token] canvas').count(),3);
     assert.equal(await scheme(),'pick');
     await ui('[data-choice="rim"]').hover();
@@ -65,17 +64,10 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await ui('[data-choice="cut"]').dispatchEvent('focusin');
     assert.equal(await scheme(),'cut');
     assert.deepEqual(await record(),[]);
-    await clickSlot(1);
+    await ui('[data-token="0"]').click();
     assert.deepEqual(await record(),[]);
-    await clickSlot(1);
-    assert.equal(await ui('[data-slot][aria-pressed=true]').count(),0);
-    await clickSlot(1);
-    await clickSlot(2);
-    const reordered={team:['curry','sengun','giannis'],plan:{...seed.plan,core:2}};
-    assert.deepEqual(await record(),[reordered]);
     assert.deepEqual(await page.evaluate(()=>window.source),seed);
     assert.equal(await ui('[data-plan=core][aria-pressed=true] canvas').getAttribute('data-gm-face'),'giannis');
-    assert.equal(await ui('[data-slot="1"] canvas').getAttribute('data-gm-face'),'sengun');
     for (const [width,height] of [[1920,1080],[1440,900],[1280,720],[844,390],[390,844],[320,680]]) {
       await checkSize(width,height,'draft');
     }
@@ -83,7 +75,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.evaluate(()=>{window.conflict=true;});
     await ui('[data-choice="paint"]').click();await page.mouse.move(0,0);
     assert.equal(await scheme(),'pick');
-    assert.deepEqual(await record(),[reordered]);
+    assert.deepEqual(await record(),[]);
     await mount(true);
     assert.equal(await ui('[data-slot]').count(),0);
     for (const [group,options] of Object.entries({core:[0,1,2,-1],attack:['iso','paint','auto','pick','cut'],defense:['auto','arc','rim']})) {
@@ -100,6 +92,6 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await ui('.mt-shuttle:visible').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: 战术板预览、换位、核心跟随、取消换位、跨窗口拒绝、键盘、十二项策略、临场限制、减弱动效和六档屏幕。');
+    console.log('PASS: 战术板预览与换人分离、跨窗口拒绝、键盘、十二项策略、临场限制、减弱动效和六档屏幕。');
   } finally { await browser.close();await server.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

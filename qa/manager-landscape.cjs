@@ -72,7 +72,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
       await tap('[data-act=swap]');
       assert.deepEqual(await page.evaluate(()=>PH.manager.get().reserves),['nreid','yao']);
       await tap('[data-act=lineup]');
-      await page.waitForSelector('.mt-roster');
+      await page.waitForSelector('.mb-lineup');
       await page.waitForTimeout(300);
       const cdp=await page.context().newCDPSession(page);
       const touch=async(type,sel)=>{
@@ -84,7 +84,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
         await page.setViewportSize({width,height});
         await page.waitForFunction(w=>innerWidth===w,width);
         await shot('roster-'+width);
-        const bad=await page.evaluate(()=>[...document.querySelectorAll('.mt-roster .mt-grid button,[data-act=apply]')]
+        const bad=await page.evaluate(()=>[...document.querySelectorAll('.mb-lineup button,[data-act=apply]')]
           .filter(b=>{const r=b.getBoundingClientRect();return r.left<0||r.right>innerWidth||r.bottom>innerHeight+1||r.top<0})
           .map(b=>b.textContent.trim()));
         assert.deepEqual(bad,[],width+' 横屏首发、替补与保存按钮应同屏可见');
@@ -98,7 +98,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
       assert.deepEqual(await page.evaluate(()=>PH.manager.get().team),team);
       await tap('[data-act=undo]');
       await tap('[data-mb-reserve=yao]');
-      await tap('[data-token="2"]');
+      await tap('[data-slot="2"]');
       await shot('preview');
       await tap('[data-act=apply]');
       await page.reload({waitUntil:'domcontentloaded'});

@@ -20,7 +20,6 @@
   --mt-theme:#d7b2ff; --mt-paint:#abc0ff; --mt-wood:#282e58;
   background:#1c1c3c; border-color:#70739d;
 }
-.mt-preview[data-preview=lineup] {
   --mt-theme:var(--mt-gold); --mt-paint:#dfb487; --mt-wood:#433045;
   background:#261e36; border-color:#876854;
 }
@@ -63,11 +62,6 @@
     linear-gradient(0deg,transparent 42%,#47273c 42% 55%,transparent 55%),#ff9c48;
   transform:rotate(23deg);
 }
-#stage #manager-board .mt-pitch [data-token]:is(.mt-highlight,:hover) { outline:2px dashed #fff; outline-offset:6px }
-.mt-board [data-preview=lineup] [data-token]::before {
-  content:attr(data-role); position:absolute; bottom:calc(100% + 8px); left:50%; transform:translateX(-50%);
-  color:var(--mt-gold); text-shadow:1px 2px #100b1b; font-size:clamp(12px,2.7cqw,22px); white-space:nowrap;
-}
 .mt-board .mt-opp {
   width:6.4cqw; aspect-ratio:1; display:grid; place-items:center; font-size:clamp(11px,2.55cqw,20px);
   color:#fff; background:#a13058; border:2px solid #ff99aa; border-radius:50%; box-shadow:0 0 0 3px #261737;
@@ -81,17 +75,14 @@
 
 .mt-panel { display:grid; grid-template-rows:auto 1fr; gap:var(--mt-space); min-width:0 }
 .mt-board [hidden], #stage :is(#manager-board,#gm-break) .mt-board [data-preview=matchups] [data-token] { display:none }
-.mt-controls { display:grid; min-width:0; gap:var(--mt-space); grid-template-rows:1.28fr 1fr 1fr 1fr }
-.mt-live .mt-controls { grid-template-rows:repeat(3,1fr) }
+.mt-controls { display:grid; min-width:0; gap:var(--mt-space); grid-template-rows:repeat(3,1fr) }
 .mt-group {
   display:grid; grid-template-rows:auto 1fr; padding:var(--mt-space) calc(var(--mt-space) * 1.15);
   min-width:0; background:linear-gradient(115deg,#20233f,#191c34); border:1px solid var(--mt-line); gap:calc(.75 * var(--mt-space));
 }
 .mt-board .mt-group h3 { font-size:var(--mt-type); display:flex; align-items:center; gap:.6em }
 .mt-group h3::before { content:''; width:.32em; height:.86em; background:var(--mg-lilac); box-shadow:.4em 0 #ad80d83d; margin-right:.3em }
-.mt-lineup h3::before { background:var(--mt-gold); box-shadow:.4em 0 #ffcc7152 }
 .mt-core h3::before,.mt-attack h3::before { background:var(--mt-mint); box-shadow:.4em 0 #79ffe448 }
-#manager-board .mt-board .mt-instruct { margin-left:auto; font-size:var(--mt-sub); color:#e4d3ae }
 .mt-grid { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:calc(.64 * var(--mt-space)) }
 #stage :is(#manager-board,#gm-break) .mt-board .mt-grid button {
   display:flex; justify-content:center; align-items:center; flex-direction:column;
@@ -105,22 +96,16 @@
 .mt-grid { --mt-on:var(--mt-mint); --mt-bg:#153940 }
 .mt-defense .mt-grid { --mt-on:#e5bcff; --mt-bg:#402b56 }
 .mt-cover .mt-grid { --mt-on:#e5bcff; --mt-bg:#402b56 }
-.mt-lineup .mt-grid { --mt-on:var(--mt-gold); --mt-bg:#403445 }
 #stage :is(#manager-board,#gm-break) .mt-board .mt-grid button:enabled:is(:hover,.pf,:focus-visible) {
   outline:2px solid #fff1b1; outline-offset:1px; color:#fffaed; border-color:transparent; z-index:1;
 }
 .mt-grid [data-plan][aria-pressed=true]::after {
   content:''; position:absolute; top:5px; right:5px; height:6px; width:6px; background:currentColor;
 }
-.mt-grid .mt-name,.mt-grid .mt-natural { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.mt-grid .mt-name { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .mt-grid canvas,.mt-icon { height:clamp(24px,min(3.8vh,3vw),44px); width:auto }
 .mt-icon { color:#a3aacf }
 [aria-pressed=true] .mt-icon { color:inherit }
-#stage #manager-board .mt-board .mt-grid button[data-slot] { display:grid; grid-template-columns:40% 1fr; text-align:left; padding:.35em; gap:0 .36em; align-content:center }
-.mt-pos { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; color:var(--mt-sky); font-size:var(--mt-sub) }
-#manager-board .mt-pos b[class^=rating-] { font-size:1.3em; color:var(--rating); text-shadow:var(--rating-glow) }
-.mt-grid [data-slot] canvas { width:100%; height:auto; max-width:clamp(40px,6.7vh,77px); justify-self:center; grid-row:span 2 }
-.mt-board .mt-natural { color:var(--mg-sub); font-size:var(--mt-sub) }
 
 /* 一排一组对位，蓝方在左，红方在右。卡片间的短线跟随半场上的三种连线色。 */
 .mt-board .mt-tabs { --mt-on:var(--mt-gold); --mt-bg:#423143 }
@@ -175,8 +160,6 @@
 
 @container (max-width:1030px) {
   .mt-board { --mt-space:8px; --mt-type:14px; --mt-sub:12px; grid-template-columns:.93fr 1.07fr }
-  #stage #manager-board .mt-board .mt-grid button[data-slot] { padding:4px; gap:0 3px }
-  .mt-grid [data-slot] canvas { max-width:38px }
   .mt-grid .mt-name { font-size:13px }
   .mt-pair canvas { width:34px }
   .mt-pair button span.mt-name { font-size:1em }
@@ -193,11 +176,8 @@
   .mt-controls,.mt-board .mt-controls { grid-template-rows:auto }
   .mt-board .mt-group { padding:8px 6px }
   .mt-grid [data-plan] { min-height:58px; scroll-margin-top:calc(28dvh + 110px) }
-  .mt-grid [data-slot] { scroll-margin-top:calc(28dvh + 110px) }
   .mt-grid canvas,.mt-icon { height:24px }
   #stage :is(#manager-board,#gm-break) .mt-board .mt-grid button { font-size:13px; gap:3px }
-  #stage #manager-board .mt-board .mt-grid button[data-slot] { display:flex; align-items:stretch; text-align:center }
-  .mt-grid [data-slot] canvas { align-self:center; width:34px }
   .mt-board .mt-caption p { font-size:13px }
   .mt-duels { grid-template-rows:auto auto }
   .mt-board .mt-tabs button,.mt-duels button { scroll-margin-top:calc(28dvh + 110px) }
@@ -215,74 +195,4 @@
   .mt-board .mt-preview { position:static }
   .mt-board { --mt-space:7px }
   .mt-board .mt-map { min-height:165px }
-}
-
-/* 调整首发只展示球场、位置和替补。换人重绘时保持球场可见。 */
-#manager-board .mg-tactic-host:has(.mt-roster) { animation:none }
-#manager-board .mt-roster .mt-controls { grid-template-rows:1.2fr 1fr }
-.mt-roster .mt-subs .mt-grid { --mt-on:#9affdf; --mt-bg:#19434a }
-.mt-roster .mt-subs h3::before { background:var(--mt-mint); box-shadow:.4em 0 #87f7de44 }
-.mt-roster .mt-group { padding:clamp(10px,1.2vw,20px); gap:12px }
-#stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) {
-  display:flex; flex-direction:column; align-items:stretch; text-align:center; justify-content:center;
-  gap:clamp(3px,.65vh,9px); padding:.65em; background:linear-gradient(#263957,#19253e);
-  border:1px solid #507295; box-shadow:inset 0 -4px #162039;
-}
-#stage #manager-board .mt-roster .mt-subs button[data-mb-reserve] { background:linear-gradient(#393053,#24223e); border-color:#736193 }
-#stage #manager-board .mt-roster .mt-grid button[aria-pressed=true] {
-  border-color:var(--mt-on); background:var(--mt-bg); box-shadow:inset 0 0 0 2px var(--mt-on);
-}
-#manager-board .mt-roster .mt-grid button canvas {
-  align-self:center; width:clamp(54px,min(8vw,11vh),120px); height:auto; max-width:100%;
-  filter:drop-shadow(0 5px #0d152b88);
-}
-#manager-board .mt-roster .mt-subs button canvas { width:clamp(48px,min(7vw,9vh),102px) }
-.mt-roster .mt-grid .mt-name { color:#fff4d9; font-size:1.2em }
-.mt-roster .mt-subs .mt-pos { color:#e2c0ff }
-.mt-roster .mt-pos::before { content:''; height:12px; width:8px; background:radial-gradient(circle,#fff9 1px,transparent 1.4px) 0 0/4px 4px }
-.mt-roster .mt-pos { gap:5px; justify-content:start; margin-bottom:auto }
-.mt-roster .mt-grid .mt-natural { margin-bottom:auto }
-.mt-roster .mt-pos b { margin-left:auto }
-#stage #manager-board .mt-roster .mt-pitch [data-token] { width:clamp(38px,12cqw,96px) }
-#manager-board:has(.mt-roster) .mg-go { min-height:64px }
-#manager-board .mg-go [data-act=undo]:disabled { opacity:.45 }
-@container (max-width:740px) {
-  #manager-board .mt-roster { gap:6px; min-height:0 }
-  #manager-board .mt-roster .mt-preview { position:static }
-  #manager-board .mt-roster .mt-map { height:clamp(158px,26dvh,256px) }
-  #manager-board .mt-roster .mt-controls { gap:6px; grid-template-rows:auto auto }
-  #manager-board .mt-roster .mt-group { padding:6px; gap:5px }
-  #stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) { padding:4px 6px; gap:2px }
-  #manager-board .mt-roster .mt-grid button canvas { width:clamp(36px,6.4dvh,60px) }
-  #manager-board .mt-roster .mt-grid .mt-name { font-size:14px }
-  #manager-board .mt-roster .mt-grid button { scroll-margin:10px }
-  .mt-roster .mt-pos { gap:2px }
-  #manager-board .mt-roster .mt-pos { font-size:12px }
-  .mt-roster .mt-caption p { min-height:0 }
-}
-@media(max-height:650px) {
-  #manager-board .mt-roster { min-height:0 }
-  #manager-board .mt-roster .mt-group { padding:5px; gap:3px }
-  #manager-board .mt-roster .mt-grid button canvas { width:36px }
-  #stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) { padding:3px 6px; gap:2px }
-  .mt-roster .mt-grid .mt-natural { display:none }
-}
-@media(orientation:landscape) and (max-height:440px) and (min-width:560px) {
-  #manager-board .mt-roster .mt-map { min-height:150px }
-  #stage #menu[data-view=manager] #manager-board:has(.mt-roster) { gap:4px; padding-block:4px }
-  #manager-board:has(.mt-roster) .mg-go { min-height:0; padding-block:3px }
-  #manager-board .mt-roster .mt-head { padding-block:4px }
-  #manager-board .mt-roster .mt-grid button canvas { width:32px }
-  #manager-board .mt-roster .mt-caption { display:none }
-}
-@media(max-width:740px) {
-  #manager-board:has(.mt-roster) .mg-go { position:sticky; bottom:0; z-index:4; min-height:0; gap:4px }
-}
-
-/* 短边手机横屏也让替补与场上目标同屏，拖放无需跨屏滚动。 */
-@media(orientation:landscape) and (min-width:560px) and (max-width:772px) {
-  #manager-board .mt-roster { grid-template-columns:.92fr 1.08fr; grid-template-rows:auto }
-  #manager-board .mt-roster .mt-map { height:auto }
-  #manager-board:has(.mt-roster) .mg-go { flex-direction:row; align-items:center; padding-block:3px }
-  #manager-board.mg-planning:has(.mt-roster) .mg-go .mg-acts { width:auto; flex-shrink:0 }
 }

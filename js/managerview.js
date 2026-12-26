@@ -71,9 +71,9 @@
         </section>
         ${squad(o.keys,o.name,1)}
       </div>
-      ${r.reserves.length?`<div class="mg-reserves"><small>替补席</small>${r.reserves.map(k=>
+      <div class="mg-reserves"><small>${r.reserves.length?'替补席':'暂无替补 · 可互换首发位置'}</small>${r.reserves.map(k=>
         `<button data-detail="${k}">${face(k)} ${star(k).name} ${grade(k)}</button>`).join('')}
-        <button data-act="lineup">调整首发 ⇄</button></div>`:''}
+        <button data-act="lineup">${r.reserves.length?'换人':'换位'} / 调整首发</button></div>
       <div class="mg-summary">
         <div><small>进攻核心</small><strong>${core}</strong></div>
         <div><small>进攻打法</small><strong>${M.attack[p.attack][0]}</strong></div>
@@ -142,29 +142,17 @@
     };
     panel.showModal();
   }
-  function tactics(team,plan,live,o) {
-    return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{ live,opponent:o,scout:true,
-      reserves:!live && editing.lineup ? editing.reserves : null })}</div>`;
+  function tactics(team,plan,live) {
+    return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{live,scout:true})}</div>`;
   }
   function bindTactics(el,team,plan,live,o) {
-    return PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
-      live, opponent:o, lineup:!live && editing.lineup,
-      onSelect:live ? null : (slot,key)=>editing.highlight?.(slot,key),
-      onSub:!live && editing.reserves.length ? swapStarter : null,
+    PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
+      live, opponent:o,
       onScout:(button,players,pairs,manual)=>scout(el,button,o,players,pairs,manual,live),
-      onChange(nextTeam,nextPlan) {
+      onChange(_,nextPlan) {
         if (!live) {
           if (editing.stale) return false;
-          const moved=nextTeam.some((k,i)=>k!==editing.team[i]);
-          if (moved) {
-            rememberLineup();
-            const changes=nextTeam.filter((k,i)=>k!==editing.team[i]);
-            editing.notice=changes.map(k=>star(k).name).join(' 和 ')+' 已互换位置。';
-            root.querySelector('.mg-go [role=status]').textContent=editing.notice;
-          }
-          editing.team=[...nextTeam];
           editing.plan=M.copyPlan(nextPlan);
-          if (moved && !editing.lineup) bindBench();
           return true;
         }
         if (M.plan(nextPlan)) return true;
@@ -184,15 +172,13 @@
     const o=M.opponent(r), {lineup}=editing;
     root.innerHTML = `<header class="mg-head"><button data-act="cancel-plan">← 返回球队</button><h1>${lineup?'调整首发':'布置战术'}</h1>
       <span class="mg-brand">对阵 ${o.name}</span></header>
-      ${lineup?'':'<div class="mg-rotation"></div>'}
-      ${tactics(editing.team,editing.plan,false,o)}
+      ${lineup?'<div class="mb-lineup"></div>':tactics(editing.team,editing.plan,false)}
       <div class="mg-go"><p role="status">${editing.notice || ''}</p>
         <div class="mg-acts">${lineup?`<button data-act="undo" ${editing.undo.length?'':'disabled'}>撤销</button>`:''}
         <button data-act="cancel-plan">取消</button>
-        <button class="mg-primary" data-act="apply" data-gm-main>${lineup?'保存首发':editing.reserves.length?'保存首发与战术':'应用战术'}　✓</button></div></div>`;
-    editing.highlight=null;
-    editing.panel=bindTactics(root,editing.team,editing.plan,false,o);
-    if (!lineup) bindBench();
+        <button class="mg-primary" data-act="apply" data-gm-main>${lineup?'保存首发':'应用战术'}　✓</button></div></div>`;
+    if (lineup) editing.panel=PH.managerBench.lineup(root.querySelector('.mb-lineup'),editing,swapStarter);
+    else bindTactics(root,editing.team,editing.plan,false,o);
     if (editing.stale) showConflict();
   }
   function showConflict() {
@@ -203,22 +189,30 @@
     root.querySelector('[data-act=undo]')?.setAttribute('disabled','');
     root.querySelector('[data-act=cancel-plan]').focus();
   }
-  function bindBench() {
-    editing.highlight=PH.managerBench.mount(root.querySelector('.mg-rotation'),{
-      team:editing.team,reserves:editing.reserves,rotation:null,onPick:editing.panel.pick
-    });
-  }
-  function swapStarter(slot,k) {
-    const {team,reserves,plan}=editing, i=reserves.indexOf(k);
-    if (i<0 || !team[slot] || editing.stale) return;
-    rememberLineup();
-    [reserves[i],team[slot]]=[team[slot],reserves[i]];
-    const resetCore=plan.core===slot;
-    if (resetCore) plan.core=-1;
-    PH.managerTalk.clear();
-    editing.notice=star(k).name+' 首发，'+star(reserves[i]).name+' 转替补。'+(resetCore?'进攻改为均衡发起。':'保存后生效。');
+  function swapStarter(from,to) {
+    const {team,reserves,plan}=editing;
+    if (editing.stale) return;
+    const slot=from.slot ?? to.slot, key=from.key || to.key;
+    if (key) {
+      const i=reserves.indexOf(key);
+      if (i<0 || !team[slot]) return;
+      rememberLineup();
+      [reserves[i],team[slot]]=[team[slot],reserves[i]];
+      const resetCore=plan.core===slot;
+      if (resetCore) plan.core=-1;
+      editing.notice=star(key).name+' 换下 '+star(reserves[i]).name+(resetCore?'，进攻改为均衡发起。':'。');
+    } else {
+      const i=to.slot;
+      if (!team[slot] || !team[i] || slot===i) return;
+      rememberLineup();
+      [team[i],team[slot]]=[team[slot],team[i]];
+      if (plan.core===slot) plan.core=i;
+      else if (plan.core===i) plan.core=slot;
+      if (plan.matchups) [plan.matchups[i],plan.matchups[slot]]=[plan.matchups[slot],plan.matchups[i]];
+      editing.notice=star(team[i]).name+' 和 '+star(team[slot]).name+' 已互换位置。';
+    }
     planning(M.get());
-    root.querySelector(`[data-mb-slot="${slot}"],[data-slot="${slot}"]`)?.focus({preventScroll:true});
+    root.querySelector(`[data-slot="${slot}"]`).focus({preventScroll:true});
   }
   function history(r) {
     if (!r.wins.length) return '';
@@ -304,14 +298,14 @@
     if (act==='tactics' || act==='lineup') {
       editing={lineup:act==='lineup',undo:[],team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
       render(); $('menu').scrollTop=0;
-      root.querySelector(act==='lineup'?'[data-mb-reserve]':'[data-slot]')?.focus({preventScroll:true});
+      root.querySelector(act==='lineup'?'[data-slot]':'[data-plan=core][aria-pressed=true]')?.focus({preventScroll:true});
       if (!editing.lineup) PH.managerTalk.plan(PH.managerSkills.get(r.coachId));
       return;
     }
     if (act==='undo' && editing?.undo.length && !editing.stale) {
       Object.assign(editing,editing.undo.pop());
       planning(r);
-      (root.querySelector('[data-act=undo]:enabled') || root.querySelector('[data-mb-reserve]'))?.focus({preventScroll:true});
+      (root.querySelector('[data-act=undo]:enabled') || root.querySelector('[data-slot]'))?.focus({preventScroll:true});
       return;
     }
     if (act==='cancel-plan' || act==='apply') { closePlan(act==='apply'); return; }
@@ -360,14 +354,35 @@
     const opponent={keys:g.players.slice(3).map(p=>p.arch.key)};
     const {rotation,foe}=PH.T3.T.manager;
     el.innerHTML = `<div class="mg-desk">
+      <div class="mb-titlebar">
+        <div role="group" aria-label="临场指挥" class="mb-tabs">
+          <button data-desk="bench">${rotation.reserves.length?'换人':'球员数据'}</button>
+          <button data-desk="plan">布置战术</button>
+        </div><em>${g.score.join(' – ')}</em>
+      </div>
       <div class="mg-rotation"></div>
-      ${tactics(team,plan,true,opponent)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button data-act="forfeit">放弃本场</button><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
+      ${tactics(team,plan,true)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button data-act="forfeit">放弃本场</button><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
     el.scrollTop=0;
     PH.managerBench.mount(el.querySelector('.mg-rotation'),{
       team,reserves:rotation.reserves,rotation,onSub:(slot,key)=>rotation.request(slot,key)
     });
     PH.managerStaff.timeout(el,PH.T3.T.manager.signature);
     bindTactics(el,team,plan,true,opponent);
+    // 在两个独立面板之间切换，保留待换人选、已配好的组合及未完成的对位。
+    const tabs=el.querySelector('.mb-tabs');
+    function switchDesk(page) {
+      const bench=page==='bench';
+      el.querySelector('.mg-rotation').hidden=!bench;
+      el.querySelector('.mg-tactic-host').hidden=bench;
+      el.querySelector('#gm-status').hidden=bench;
+      for (const tab of tabs.children) tab.setAttribute('aria-pressed',tab.dataset.desk===page);
+      el.scrollTop=0;
+    }
+    tabs.onclick=e=>{
+      const tab=e.target.closest('[data-desk]');
+      if (tab) { PH.audio.play('ui'); switchDesk(tab.dataset.desk); }
+    };
+    switchDesk(rotation.reserves.length?'bench':'plan');
     el.querySelector('[data-act=resume]').focus({preventScroll:true});
   }
   // 左卡跟随我方持球人或实际对位防守人。出手、传球飞行时保留上一个焦点。

@@ -40,7 +40,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       const board=document.querySelector(live?'#gm-break':'#manager-board'), g=PH.game.G;
       const keys=selector=>[...board.querySelectorAll(selector+' canvas')].map(c=>c.dataset.gmFace);
       return {
-        save:localStorage.getItem(PH.manager.key), team:keys('.mb-floor'), reserves:keys('.mb-bench'),
+        save:localStorage.getItem(PH.manager.key), team:keys('[data-plan=core]'), reserves:PH.manager.get().reserves,
         pairs:[...board.querySelectorAll('[data-rival]:not([data-rival=""])')].map(b=>+b.dataset.rival),
         choices:[...board.querySelectorAll('[aria-pressed=true]')].map(b=>({...b.dataset})),
         ...(live?{score:g.score,clock:g.time,phase:g.phase,sub:PH.T3.T.manager.rotation.pending}:{}),
@@ -80,13 +80,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
     }
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
-    await click('[data-act=tactics]');
-    await click('[data-mb-reserve=yao]'); await click('[data-mb-slot="2"]');
+    await click('[data-act=lineup]');
+    await click('[data-mb-reserve=yao]'); await click('[data-slot="2"]');
     await click('[data-slot="0"]'); await click('[data-slot="1"]');
+    await click('[data-act=apply]');
+    await click('[data-act=tactics]');
     await click('[data-plan=attack][data-choice=pick]');
     const auto=await state(false);
     assert.deepEqual(auto.team,['giannis','curry','yao']);
-    assert.deepEqual(JSON.parse(auto.save).team,['curry','giannis','sengun']);
+    assert.deepEqual(JSON.parse(auto.save).team,auto.team);
     await click('[data-scout]'); await validate(auto,false); await key('Escape'); await focus('[data-scout]');
     assert.deepEqual(await state(false),auto);
     for (const live of [false,true]) {
@@ -95,7 +97,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
         await page.waitForFunction(()=>PH.game.G.phase==='live');
         await click('#gm-change');
-        await click('[data-mb-slot="1"]'); await click('[data-mb-reserve=naw]');
+        await click('[data-mb-slot="1"]'); await click('[data-mb-reserve=naw]'); await click('[data-desk=plan]');
       }
       await click('[data-mt-tab=matchups]');
       const first=(await state(live)).pairs[0];

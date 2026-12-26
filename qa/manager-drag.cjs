@@ -17,6 +17,8 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       localStorage.setItem('ph_autofs','off');
       if(!localStorage.getItem('ph_manager_v1')) localStorage.setItem('ph_manager_v1',JSON.stringify({
         team,reserves,pack:null,coachId:6,wins:[],losses:0,exhibitions:0,last:null,
+        rivals:[['jerome','coward','edey'],['cade','drobinson','tolusmith'],['amen','durant','jsmith'],
+          ['y1986BOS_hjohnsde01','y1986BOS_bird','y1986BOS_mchale'],['y2005PHO_nash','y2005PHO_hmariosh01','y2005PHO_hstoudam01']],
         plan:{core:2,attack:'auto',defense:'auto',matchups:[2,0,1]}
       }));
     },{team,reserves});
@@ -41,12 +43,13 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     };
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
     await click('[data-act=lineup]');
-    const original=await state(), yao='[data-mb-reserve=yao]', big='[data-slot="2"]', point='[data-token="0"]';
+    const original=await state(), yao='[data-mb-reserve=yao]', big='[data-slot="2"]', point='[data-slot="0"]';
+    assert.deepEqual(original.plan.matchups,[2,0,1]);
     await page.evaluate(()=>document.fonts.ready);
     await shot('ready');
-    await drag(yao,'.mt-head');
+    await drag(yao,'.mb-guide');
     await drag(yao,'[data-mb-reserve=naw]');
-    await drag(point,'[data-slot="0"]');
+    await drag(point+' canvas',point+' .mb-name');
     await drag(yao,big,async()=>{await page.keyboard.press('Escape');await page.waitForSelector('.mdr-ghost',{state:'detached'});});
     assert.deepEqual(await cards(),team);
     assert.ok(await page.isDisabled('[data-act=undo]'));
@@ -64,23 +67,22 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     assert.deepEqual(await cards(),['giannis','curry','yao']);
     await click('[data-act=undo]'); await click('[data-act=undo]');
     assert.deepEqual(await cards(),team);
-    assert.match(await page.textContent('.mt-handle'),/申京/);
+    assert.deepEqual(await state(),original);
     await drag(big,yao);
     assert.deepEqual(await cards(),['curry','giannis','yao']);
     await page.locator('[data-act=cancel-plan]').first().click();
     assert.deepEqual(await state(),original);
     await click('[data-act=tactics]');
-    await drag(yao,'[data-mb-slot="2"]');
-    assert.deepEqual(await cards(),['curry','giannis','yao']);
-    await drag('[data-slot="2"]','[data-mb-slot="1"]');
-    assert.deepEqual(await cards(),['curry','yao','giannis']);
+    assert.equal(await page.locator('[data-mb-reserve],[data-slot],button[data-token]').count(),0);
+    await drag('[data-plan=core][data-choice="0"]','[data-plan=core][data-choice="1"]');
+    assert.deepEqual(await state(),original);
     await page.locator('[data-act=cancel-plan]').first().click();
     await click('[data-act=lineup]');
     await page.emulateMedia({reducedMotion:'reduce'});
     for (const [width,height] of [[1280,720],[844,390],[320,620],[390,844]]) {
       await page.setViewportSize({width,height});
       await shot(width);
-      const overflow=await page.evaluate(()=>[document.querySelector('#menu'),...document.querySelectorAll('.mt-roster .mt-grid button,.mg-go,.mg-acts')]
+      const overflow=await page.evaluate(()=>[document.querySelector('#menu'),...document.querySelectorAll('.mb-lineup button,.mg-go,.mg-acts')]
         .filter(b=>b.clientWidth && b.scrollWidth>b.clientWidth+1).map(b=>b.className));
       assert.deepEqual(overflow,[],width+' 横向溢出');
     }
@@ -91,7 +93,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     await touch('touchCancel');
     assert.deepEqual(await cards(),team);
     await touch('touchStart',await center(yao));
-    await touch('touchMove',await center('[data-token="2"]'));
+    await touch('touchMove',await center('[data-slot="2"]'));
     await page.waitForSelector('.mdr-over');
     assert.ok(await page.locator('.mdr-ghost').evaluate(g=>g.getBoundingClientRect().right<=innerWidth));
     await shot('touch');
@@ -105,7 +107,11 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     await page.waitForSelector('[data-act=lineup]');
     assert.deepEqual((await state()).team,['curry','giannis','yao']);
     assert.equal((await state()).plan.core,-1);
+    await click('[data-act=lineup]');
+    await click(point); await click(big);
+    await click('[data-act=apply]');
+    assert.deepEqual((await state()).plan.matchups,[1,0,2]);
     assert.deepEqual(errors,[]);
-    console.log('PASS 首发卡、球场与替补拖放，预览、撤销、取消、保存、触屏及窄屏布局。');
+    console.log('PASS 首发卡与替补拖放，预览、撤销、取消、保存、触屏及窄屏布局。');
   } finally {await browser.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

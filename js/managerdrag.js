@@ -1,11 +1,11 @@
-// 只绑定赛前名单。用同一套位置索引识别名单、位置卡和球场头像。
+// 赛前换人页支持直接拖动球员卡。
 (function () {
   const PH=window.PH, M=PH.manager;
-  const selector='button[data-mb-slot],button[data-mb-reserve],button[data-token],button[data-slot]';
+  const selector='button[data-mb-reserve],button[data-slot]';
   const player=k=>PH.game.ARCH[k];
   function position(button) {
     const d=button.dataset;
-    return d.mbReserve ? {key:d.mbReserve} : {slot:+(d.slot ?? d.token ?? d.mbSlot)};
+    return d.mbReserve ? {key:d.mbReserve} : {slot:+d.slot};
   }
   function mount(root,getDraft) {
     const menu=root.closest('#menu');
@@ -14,7 +14,7 @@
       const b=document.elementFromPoint(x,y)?.closest(selector);
       if (!b || !root.contains(b)) return null;
       const to=position(b), from=drag.from;
-      return from.slot===to.slot ? null : b; // 同位置的多个入口、两张替补卡均不可交换。
+      return from.slot===to.slot ? null : b; // 同一名球员或两张替补卡均不可交换。
     }
     function preview(x,y) {
       const {ghost,from,draft,who}=drag, target=targetAt(x,y);
