@@ -48,6 +48,14 @@ for (const id of H.clubIds) {
   assert.equal(L.start.length,5,id);
   assert(team.city && team.name && team.jersey && team.shorts && team.trim,id);
   assert(new Set(keys).size===keys.length && keys.length===H.eraRoster(id).length,id);
+  for (const row of PH.historyData.clubs[id]) {
+    for (const sort of ['ovr','three','def','spd']) {
+      const card=H.editionPreview(A,id,row,sort), a=A[card.key];
+      assert.equal(card.pos,a.pos);
+      assert.equal(card.ovr,a.ovr);
+      assert.equal(card[sort],a[sort],card.key+' '+sort);
+    }
+  }
   for (const key of keys) {
     const a=A[key], base=A[a.baseKey];
     assert(a.edition===id && a.matchKit===team && a.year===team.year,key);
@@ -65,8 +73,8 @@ for (const id of H.clubIds) {
 const postseason = [...archive].filter(key=>A[key].playoffs);
 assert.equal(archive.size-postseason.length,28826);
 assert.equal(postseason.length,19);
-assert.equal(seasons,26575);
-assert.equal(blanks,1119);
+assert.equal(seasons,28098);
+assert.equal(blanks,908);
 for (const k of ['hrichami01','hvanlino01','hcarrojo01','hgaborbi01','hbarnhle01']) {
   assert(PH.historyLooks.source(k).art,k);
 }

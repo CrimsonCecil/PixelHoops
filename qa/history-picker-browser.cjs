@@ -54,6 +54,51 @@ const assert = require('node:assert/strict'), path = require('node:path');
     assert(stats.includes('1995–96') && stats.includes('公牛') && stats.includes('场均') && !/NaN|undefined/.test(stats),stats.slice(0,150));
     await snap('03-profile');
     await dialog.locator('.pd-close').click();
+    // 清空恢复原来的队，跨赛季可找非首发及仅在季后赛出场的球员。
+    const scope = which => page.locator('#ma-'+which);
+    assert.equal(await scope('local').getAttribute('aria-pressed'),'true');
+    await scope('archive').click();
+    assert((await results()).length > 1);
+    assert((await results()).includes('y1996CHI_hharpero01'));
+    await scope('local').click();
+    assert.deepEqual(await results(),['y1996CHI_hharpero01']);
+    await query.fill('麦迪 马刺');
+    assert.deepEqual(await results(),['y2013SAS_tmac']);
+    await query.fill('');
+    assert.deepEqual(await results(),bulls);
+    for (const text of ['麦迪 马刺','2013麦迪','2012–13 SAS McGrady','麦迪2013马刺','2013年马刺麦迪','马刺2013麦迪','2013 麦迪 马刺','2013 SAS T-Mac','2012–2013马刺麦迪']) {
+      await query.fill(text);
+      assert.deepEqual(await results(),['y2013SAS_tmac'],text);
+    }
+    assert.equal(await scope('archive').getAttribute('aria-pressed'),'true');
+    await chooseTeam('y2013SAS_tmac');
+    await snap('10-find');
+    await query.fill('2001 76人 艾弗森');
+    assert.deepEqual(await results(),['y2001PHI_iverson']);
+    await query.fill('迪·布朗（1984）');
+    assert((await results()).length && (await results()).every(k=>k.endsWith('_hbrownde03')));
+    await query.fill('1995魔术 Penny Hardaway');
+    assert.deepEqual(await results(),['y1995ORL_hhardaan01']);
+    for (const word of ['地表最强175','铁人','喷气机','AK47','雷霆丹']) {
+      await query.fill(word);
+      const expected = await page.evaluate(word => {
+        const k=[...PH.history.aliases].find(([,aliases])=>aliases.includes(word))[0];
+        return PH.history.stops.get(k).map(id=>'y'+id+'_'+k);
+      },word);
+      const entries=await results();
+      assert(expected.every(k=>entries.includes(k)),word);
+      if (word==='雷霆丹') assert.equal(entries.length,expected.length);
+    }
+    await query.fill('2001湖人');
+    assert((await results()).includes('y2001LAL_kobe'));
+    await page.locator('#ma-pos [data-position="C"]').click();
+    assert(!(await results()).includes('y2001LAL_kobe') && (await results()).length > 0);
+    await page.locator('#ma-pos [data-position=""]').click();
+    await query.fill('乔丹 96公牛');
+    assert.deepEqual(await results(),['y1996CHI_jordan']);
+    await page.locator('#ma-clear').click();
+    assert.equal(await page.inputValue('#ma-club'),'1996CHI');
+    assert.deepEqual(await results(),bulls);
     await options('era','1940');
     await options('season','1947');
     await options('club','1947TRH');
@@ -100,6 +145,17 @@ const assert = require('node:assert/strict'), path = require('node:path');
     const bounds = await page.locator('#ma-era-tools select, #ma-pool button').evaluateAll(els=>els.map(e=>[e.id||e.dataset.pool,e.getBoundingClientRect().right]));
     console.log('Mobile',JSON.stringify(bounds));
     assert(bounds.every(([,right])=>right<=391));
+    await query.fill('麦迪');
+    await snap('11-multi-mobile');
+    assert.equal(await picks.count(),17);
+    assert(await picks.first().locator('.ma-tile-name small').isVisible());
+    const extents=await scope('edition-scope').evaluate(e=>[e.clientWidth,e.scrollWidth,e.getBoundingClientRect().right]);
+    assert(extents[1]<=extents[0] && extents[2]<=391,JSON.stringify(extents));
+    await page.setViewportSize({width:844,height:390});
+    await query.fill('麦迪 马刺');
+    await snap('12-landscape');
+    assert((await page.locator('#ma-list').boundingBox()).height>=46);
+    await chooseTeam('y2013SAS_tmac');
     await page.setViewportSize({width:1440,height:900});
     await pool('LEG'); assert.equal(await picks.count(),197);
     await chooseTeam('hrosede01');
@@ -155,6 +211,14 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await options('era','1960');
     await options('season','1965');
     assert((await results()).includes('1965BOS'));
+    await query.fill('维尔多萨');
+    assert.deepEqual(await results(),['2022MIL']);
+    await query.fill('麦迪 马刺');
+    assert.deepEqual(await results(),['2013SAS']);
+    for (const q of ['1986','SAS','CHI']) {
+      await query.fill(q);
+      assert.deepEqual(await results(),await page.evaluate(q=>PH.history.clubIds.filter(id=>id.includes(q)),q));
+    }
     await query.fill('96公牛');
     assert.deepEqual(await results(),['1996CHI']);
     await page.locator('#btn-start').click();

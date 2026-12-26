@@ -9,8 +9,9 @@
 - [季后赛补表](playoffs.json)收录 19 条该队当季只有季后赛出场的记录。依据[逐场比赛记录](https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores)，按球员、赛季、球队查缺，再与赛季合计核对。早年逐场记录不完整，不能据此断言已囊括所有季后赛球员。号码有分歧时仍留空，如 1966 年湖人 Tom Hoover。
 - 18 人复用原球员，含 2013 年马刺的麦迪。新增的[卢卡·维尔多萨](https://www.nba.com/bucks/news/milwaukee-bucks-request-waivers-on-luca-vildoza)是 2022 年雄鹿季后赛轮换，未列入现役和传奇。补表总计依次为场次、分钟、得分、篮板、助攻，均为该队季后赛数据。这批 1–8 场的小样本统一以 72 分轮换档加入，沿用既有身材、动作和专属。未纳入常规赛分位或荣誉计算。
 - 传奇保留原 50 人。其余新增球员入选条件为 [NBA 75 周年名单](https://www.nba.com/news/nba-75th-anniversary-team-announced)、名人堂标记且至少 250 场、至少 5 次全明星、至少 3 次最佳阵容、常规赛 MVP 或最佳防守球员，任一即可。名人堂标记包含后来担任教练的人，单凭这个标记不提高总评。新增入选 147 人。75 周年入口包括并列入选者及在役球员，共 76 人，不额外计数。
-- 球衣号码依据 [APBR 历史档案](https://www.apbr.org/)、[公开名册数据](https://github.com/llimllib/nba_data)、[Basketball Reference](https://www.basketball-reference.com/teams/) 与 [Land of Basketball](https://www.landofbasketball.com/) 等来源按赛季、球队和人核对。保存原字符串以区分 0 和 00。26,575 条历史效力记录含号码，2,270 条空缺或有冲突，界面留空。新增传奇代表卡 147 人均有号码。
-- 4,603 名新增球员均可用中文名或英文名检索。别名和译名仅供游戏检索，英文原名全部保留。John Tschogl、Mike Bytzura 和 Ray Radziszewski 的中文名为暂译。345 位入选过全明星的新增球员均有造型参考，部分为黑白照片或其他年龄段的资料。1,119 人缺头像参考，使用临时像素造型。正脸测量与手工选型覆盖有重叠。球员共享已有普通话语音，不模拟真人声音。
+- 球衣号码依据 [APBR 历史档案](https://www.apbr.org/)、[公开名册数据](https://github.com/llimllib/nba_data)、[Basketball Reference](https://www.basketball-reference.com/teams/) 与 [Land of Basketball](https://www.landofbasketball.com/) 等来源按赛季、球队和人核对。保存原字符串以区分 0 和 00。28,098 条历史效力记录含号码，747 条空缺或有冲突，界面留空。新增传奇代表卡 147 人均有号码。本轮补入 1,523 条，逐年核对球队名册与号码历史，保留同队因人员更替而重复使用的号码，遇到多号或分歧未解时仍留空。
+- 经典球队可直接搜索人名、别名、赛季或球队组合。比如「麦迪 马刺」「2013 SAS McGrady」「2001 76人 艾弗森」。有本队结果时优先显示，点“所有赛季”展开。清空搜索回原球队，位置筛选保留。五人局同样按全队实际名单检索，含替补与仅季后赛出场者。
+- 4,603 名新增球员均可用中文名或英文名检索。别名和译名仅供游戏检索，英文原名全部保留。John Tschogl、Mike Bytzura 和 Ray Radziszewski 的中文名为暂译。345 位入选过全明星的新增球员均有造型参考，部分为黑白照片或其他年龄段的资料。908 人缺头像参考，使用临时像素造型。正脸测量与手工选型覆盖有重叠。球员共享已有普通话语音，不模拟真人声音。
 
 ## 实现
 
