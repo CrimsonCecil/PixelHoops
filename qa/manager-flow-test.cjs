@@ -29,6 +29,11 @@ for(let i=0;i<240 && G.phase==='live';i++) {
     assert.equal(T.pick.s,h);
     if(T.pick.phase==='set') {
       assert.ok(h.screen3 && to.hasBall);
+      if (!set) {
+        const len=game.distHoop(h), hoop=game.t5.HOOP;
+        const across=first.side*(to.vx*(hoop.y-h.y)-to.vy*(hoop.x-h.x))/len;
+        assert(across>1,'球到手时仍在向另一肩跑，不能停在交球点等传球');
+      }
       set=true;
     }
     if(T.pick.phase==='roll') {
