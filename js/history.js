@@ -32,6 +32,8 @@
       city:city || base.city, logo:modern, year:y, code };
     if (jersey) Object.assign(team,{jersey,shorts:jersey,trim,num:'#ffffff'});
     if (code==='CHA') Object.assign(team,{jersey:'#e35521',shorts:'#e35521',trim:'#143b63',num:'#ffffff'});
+    if (code==='DET' && y>=1997 && y<=2001) Object.assign(team,{jersey:'#007c81',shorts:'#007c81',trim:'#ec703a',num:'#ffffff'});
+    if (code==='UTA' && y<=2004) Object.assign(team,{jersey:'#57318b',shorts:'#57318b',trim:'#f5c44b',num:'#ffffff'});
     if (code==='TOR' && y<=2005) Object.assign(team,{jersey:'#53348a',shorts:'#53348a',trim:'#ce1141',num:'#ffffff'});
     return team;
   }
@@ -85,6 +87,31 @@
     RX.directory[key]=[en,0]; aliases.set(key,extra);
     return player;
   }
+  // 权重覆盖同一入口的默认值，不解锁动作或增加命中。未列球员用比赛引擎按打法推导。
+  const finishing = {
+    hparketo01:{floater:3.1,spin:1.9,dunk:.05,reverse:1.6},
+    harchiti01:{floater:1.85,reverse:2,clutch:1.5,dunk:.09},
+    hmonroea01:{clutch:2.2,reverse:2.1,spin:2.35,dunk:.32},
+    hgoodrga01:{pull:2.1,floater:1.5,dunk:.15},
+    hbilluch01:{pull:1.9,hop:1.35,floater:1.25,dunk:.29},
+    hpaulch01:{floater:1.75,pull:2.2,reverse:1.35,dunk:.25},
+    hrosede01:{clutch:2.65,reverse:2.2,hop:1.8,spin:1.7,floater:1.55},
+    hwestbru01:{dunk:2.3,hop:1.9,clutch:1.55,floater:.68},
+    hgriffbl01:{dunk:2.7,spin:1.6,hop:1.5,floater:.3},
+    hhowardw01:{dunk:2.8,spin:1.35,reverse:.65,floater:.18},
+    hwalljo01:{reverse:1.95,clutch:1.8,spin:1.5,dunk:1.45},
+    haldrila01:{pull:2.3,spin:1.45,hop:.8,dunk:.85},
+    hhillgr01:{spin:2.3,reverse:1.75,dunk:1.45},
+    hhardaan01:{reverse:1.8,clutch:1.7,pull:1.5},
+    hhardati01:{floater:1.7,spin:1.8,pull:2,dunk:.24},
+    hkempsh01:{dunk:2.8,spin:1.8,floater:.25},
+    hewingpa01:{pull:1.9,spin:1.7,dunk:1.5},
+    hpricema01:{pull:2.05,floater:1.85,dunk:.18},
+    hlowryky01:{pull:1.4,hop:1.7,reverse:1.45,dunk:.25},
+    harenagi01:{pull:2,reverse:1.75,clutch:1.6},
+    hkukocto01:{euro:1.9,reverse:1.6,floater:1.6}
+  };
+  Object.assign(RX.finish ||= {}, finishing);
   const added=raw.cards.map(build);
   PH.historySkills.apply(added);
   PH.historyLooks?.apply(added);
@@ -93,7 +120,7 @@
   // 同名球员不合并。队内评分由该年出场、贡献及奖项决定，保留原来的动作、专属和体型。
   function install(ARCH, packages=[]) {
     for (const id of clubIds) for (const row of raw.clubs[id]) {
-      const [baseKey,grade,pos,num,g,mp,pts,trb,ast] = row;
+      const [baseKey,grade,pos,num,g,mp,pts,trb,ast,gs] = row;
       const key='y'+id+'_'+baseKey;
       Object.defineProperty(ARCH,key,{configurable:true,get(){
         const base=ARCH[baseKey], year=yearOf(id);
@@ -101,7 +128,7 @@
         const delta=ovr-base.ovr, label=season(year)+' '+teams[id].name;
         const a={...base,key,baseKey,year,team:'LEG',edition:id,ovr,num,pos:positions[pos],matchKit:teams[id],star:ovr>=90,
           tier:ovr>=90?'star':ovr>=79?'mid':'avg',recent:undefined,peakSeason:undefined,peakYear:year,peakTeam:id,
-          desc:label+' · '+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast}};
+          desc:label+' · '+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast,gs}};
         // 基础卡可能被详情页或对局访问过。徽章必须按本赛季能力重新计算。
         delete a._bt;
         delete a._b5;

@@ -622,7 +622,8 @@
     if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p), threats = teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && dist(q, p) < K.t3DblR && cutsOffRim(p, q, f));
     const help = threats.length;
-    if (a.postUnder && help < 2) return false;
+    // 抛投和篮下脚步本来就用来避开单个护框人。第二人封上来才重新考虑空中分球。
+    if ((a.postUnder || a.v === 'floater') && help < 2) return false;
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
     const jump = !a.jpB && threats.some((q) => q.action?.type === 'block');
     if (help <= (a.jpN || 0) && !jump) return false;

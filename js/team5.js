@@ -618,6 +618,9 @@
     const states = [{ value: 0, order: 0, line: [] }];
     for (const [rank, k] of keys.entries()) {
       const position = pv(A[k]);
+      // 同档优先选择当年经常首发的球员。没有首发统计的年代不猜，战力和对局数值不变。
+      const starts = A[k].seasonLine?.gs;
+      const priority = starts == null ? 0 : Math.min(4, Math.floor(starts / 12));
       for (let mask = 30; mask >= 0; mask--) {
         const prior = states[mask];
         if (!prior) continue;
@@ -625,7 +628,7 @@
           if (mask & (1 << slot)) continue;
           const next = mask | (1 << slot);
           const gap = Math.floor(Math.abs(position - (slot + 1)));
-          const value = prior.value + A[k].ovr - 5 * gap;
+          const value = prior.value + A[k].ovr + priority - 5 * gap;
           const order = prior.order + rank * (keys.length + 1) ** (4 - slot);
           const current = states[next];
           if (current && (current.value > value || (current.value === value && current.order <= order))) continue;

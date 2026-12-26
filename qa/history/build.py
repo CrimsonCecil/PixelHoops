@@ -81,6 +81,13 @@ def rating(row):
 asYear={(int(r['season']),r['player_id']) for r in read('All-Star Selections') if r['lg']=='NBA'}
 allYear={(int(r['season']),r['player_id']):r['number_tm'] for r in read('End of Season Teams') if r['type'] in ('All-NBA','All-BAA')}
 mvps={(int(r['season']),r['player_id']) for r in read('Player Award Shares') if r['award'] in ('nba mvp','baa mvp') and r['winner']=='TRUE'}
+defense={(int(r['season']),r['player_id']):r['number_tm'] for r in read('End of Season Teams') if r['type']=='All-Defense'}
+dpoy={(int(r['season']),r['player_id']) for r in read('Player Award Shares') if r['award']=='nba dpoy' and r['winner']=='TRUE'}
+def grade(row):
+ # Add defensive honors after choosing a representative year. Never infer defense from missing box scores.
+ key=(int(row['season']),row['player_id'])
+ floor=88 if key in dpoy else {'1st':84,'2nd':82}.get(defense.get(key),0)
+ return max(rating(row),floor if num(row['g'])>=15 else 0)
 years=collections.defaultdict(list)
 for r in totals:years[int(r['season'])].append(r)
 percentiles={y:{(r['player_id'],r['team']):i/(len(rs)-1) for i,r in enumerate(sorted(rs,key=rank))} for y,rs in years.items()}
@@ -89,7 +96,7 @@ allcards=[];people=[]
 for k,rs in players.items():
  if k in existing:continue
  info=infos[k];p=proto(k);best=max(rs,key=lambda x:(rating(x),rank(x)))
- y=int(best['season']);ab=best['team'];pts=rating(best)
+ y=int(best['season']);ab=best['team'];pts=grade(best)
  if k in hall:pts=max(pts,92)
  elif p['legend'] and (stars[k] or elite[k] or awards[k]&{'nba dpoy','nba mvp'}):pts=max(pts,87)
  p.update(peakYear=y,peakTeam=ab,ovr=pts,pos=posNames[position(best)])
@@ -104,10 +111,13 @@ teams=collections.defaultdict(list)
 for r in totals:
  y=int(r['season']);ab=r['team'];k=r['player_id'];id=str(y)+ab
  if y>=2027:continue
- teams[id].append([identity(k),rating(r),position(r),shirts(id,k)]+[int(r[f]) if r[f]!='NA' else None for f in ('g','mp','pts','trb','ast')])
+ teams[id].append([identity(k),grade(r),position(r),shirts(id,k)]+[int(r[f]) if r[f]!='NA' else None for f in ('g','mp','pts','trb','ast','gs')])
 for id,roster in teams.items():
  assert len(roster)>=5 and len(set(p[0] for p in roster))==len(roster),id
  roster.sort(key=lambda x:(-(x[5] or x[4]),-x[1],x[0]))
+assert set(names).issubset(p['key'] for p in people)
+assert all(not any(c in n for c in '<>&"') for p in people for n in (p['full'],p['name']))
+assert all(s is None or (isinstance(s,str) and s.isdigit()) for rows in teams.values() for _,_,_,s,*_ in rows)
 assert len(hall)==76 and len(teams)==1724 and len(players)==5163
 assert len({identity(k) for k in players})==len(players)
 data=dict(season=2026,cards=allcards,clubs=teams,top=sorted(identity(k) for k in hall))
