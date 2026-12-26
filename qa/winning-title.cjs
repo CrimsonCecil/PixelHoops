@@ -20,7 +20,7 @@ for (const [sample, dunk] of [['duel'], ['t3'], ['horn'], ['duel', true], ['t3',
   else assert(shots.play(PH, sample, 2058).made);
   const hero = G.hero, score = [...G.score];
   assert.equal(hero.text, '绝杀');
-  assert.deepEqual(cheers, ['cheer'], '绝杀入网只保留一次不带高音的看台声');
+  assert.deepEqual(cheers, [], '看台声已进入绝杀混音，不能重复播放');
   const through = frame => {
     while (Math.round(hero.winAge * 60) < frame) {
       const prev = hero.winAge;

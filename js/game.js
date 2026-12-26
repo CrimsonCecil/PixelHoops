@@ -4628,8 +4628,8 @@
     if (o.led && tier >= 1) led(o.led, col, 1.6 + 0.5 * tier);
     F.cheer = Math.max(F.cheer, T.cheer);
     if (o.sfx) sfx(o.sfx);
-    // 绝杀已经包含重拍，保留看台声，不再叠加三声高音。
-    if (tier >= 1) sfx(tier >= 2 && !o.winCue ? 'cheer2' : 'cheer');
+    // 绝杀进球声已混入看台声，避免重复叠加。
+    if (tier >= 1 && !o.winCue) sfx(tier >= 2 ? 'cheer2' : 'cheer');
     if (tier >= 3 && !G.cutin && (!o.dunk || G.hero?.t0 !== G.time)) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; if (!o.dunk) F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
@@ -5663,7 +5663,6 @@
       G.fx.scoreFx = null;
       G.fx.cheer = Math.max(G.fx.cheer, 4);
       led('GAME WINNER  绝杀', '#ffd24a', 2.4);
-      sfx('cheer');
     } else {
       burst(HOOP.x, HOOP.y, HOOP.z - 0.2, 8 + 8 * tier, [col, '#ffffff'], 2.5 + tier, 0.5, 6);
       triggerScoreFx(pl, pts, kind, tier);

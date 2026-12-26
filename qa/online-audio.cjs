@@ -68,7 +68,7 @@ for (const [kind, cue] of [['shot','winSwish'],['dunk','winDunk']]) {
   for (const side of [host, guest]) {
     const cues = side.heard.filter(([type, name]) => type === 'play' &&
       ['winImpact','winSwish','winDunk','swish','dunk','cheer','cheer2'].includes(name));
-    assert.deepEqual(cues, [['play',cue], ['play','cheer']]);
+    assert.deepEqual(cues, [['play',cue]], '主客机各播一条含看台声的组合音效');
   }
 }
 console.log('PASS 联机绝杀进球声和重拍只转发一次。');
