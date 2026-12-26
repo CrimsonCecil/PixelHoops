@@ -9,7 +9,7 @@
 <link rel="preload" href="fonts/fusion-pixel-sc.woff2" as="font" type="font/woff2" crossorigin>
 <script>
 window.__V__ = (Date.parse(document.lastModified) || Date.now()).toString(36) + '-coach-return-v1-box-player-v1-rating-glow-1226-v2-finish-choice-v2-era-1226-v1-roster-1226-v5-home-pad-fullscreen-v1-coach-bubble-v3-court-voices-v2-coach-lines-v1-manager-skills-v1-coach-portraits-v2-assist-ratio-v1-manager-profile-v1-room-seat-vote-v2-selection-v3-classic-grid-v1' + '-arcade-sunset-dec15-v1-opening-fade-dec13-sound-roster-v2-t3-alley-flow-dribble-stick-exit-prep-spin-run-feint-clean-match-hud-intro-cold-subtitles-t3-attack-window-court-soft-chroma-team-stat-grades-dribble-hands-stride-range-edge-loose-alley-reach-player-call-alley-passer-craft-drop-contact-winner-sparks-post-spin-input-ai-ft-rating-ai-ft-meter-alley-head-catch-mode-camera-dunk-drop-fall-contact-reads-alley-cue-slow-power-post-mix-action-zoom-r2-voice-preload-revert-action-dolly-t3-entry-voice-slice-relief-lobby-r1-courtside-v8-form1-leg50-weekly2-draft-preview-3-manager-deal-3-lineup-2';
-document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="style.css?v=' + window.__V__ + '-mini-cutin-v1">');
 document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
@@ -479,6 +479,7 @@ if (window.__API_BASE__ === location.origin) {
     (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
+    (name === 'main' ? '-mini-cutin-v1' : '') +
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
