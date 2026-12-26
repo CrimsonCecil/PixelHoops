@@ -83,6 +83,27 @@ for (const five of [false, true]) {
   console.log('PASS: ' + (five ? '5V5' : '3V3') + ' rim-first offensive stance, both sides, rear stability, tuning, input/rating priority and 65/35 defence.');
 }
 
+// 经理人场上全是电脑。停步规则须覆盖电脑，并且跟随换防，而非始终看初始对位。
+for (const five of [false, true]) {
+  const { self:p, mates:[sender], foes:[mark,handler,other], held, step } = fixture(five);
+  p.ctrl='cpu';
+  place(p,6.916,11.985); place(sender,3.34,10.058); p.face=12.746;
+  held(sender);
+  const error=()=>Math.abs(deg(delta(p.face,toward(p,sender))));
+  assert(error()>140);
+  step(3);
+  assert(p.idleFacing && error()<140 && error()>60,'先转身，不瞬间跳到最终朝向');
+  step(30);
+  assert(error()<22 && p.speed===0,'停在底角面向传球侧');
+  place(p,0,5); place(mark,4,5); place(handler,0,10); place(other,-4,5);
+  held(handler); p.opp=mark; step(36);
+  assert(Math.abs(delta(p.face,rad(31.5)))<rad(2),'兼看对位和球');
+  p.opp=other; step(36);
+  assert(Math.abs(delta(p.face,rad(148.5)))<rad(2),'换防后重新开身');
+  step(5,{mx:1});
+  assert(!p.idleFacing,'跑动时退出停步开身');
+}
+
 function catchShot(five, rate, kind = 'chest') {
   const { PH, G, self: shooter, mates, foes, T3, T5, A, held, step, pad } = fixture(five);
   PH.TUNE.set('teamIdleTurn', rate);
