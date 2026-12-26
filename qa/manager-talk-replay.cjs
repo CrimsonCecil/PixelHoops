@@ -55,16 +55,17 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       await page.waitForFunction(n=>spoken.length>=n,count,{timeout:8000});
       await page.waitForTimeout(200);
       const result=await page.evaluate(()=>{
-        const box=document.querySelector('#scol0 #ml-call.ml-comic'),card=document.getElementById('pc0').getBoundingClientRect();
+        const box=document.querySelector('#scorebar > #ml-call.ml-comic[data-side="0"]');
+        const bar=document.getElementById('scorebar').getBoundingClientRect();
         if(!box || getComputedStyle(box).visibility!=='visible')throw Error('气泡不可见');
         const r=box.getBoundingClientRect();
-        return {calls:spoken,gap:r.top-card.bottom,dx:r.left-card.left,dw:r.width-card.width};
+        return {calls:spoken,gap:r.top-bar.bottom,dx:r.left-bar.left,ratio:r.width/bar.width};
       });
       console.log(origin,name,JSON.stringify(result));
       assert.equal(result.calls.length,count);
       const call=result.calls.at(-1);
       assert.ok(call.audible && !call.replay && !call.cutin && call.id===4 && call.team===0);
-      assert.ok(result.gap>=0 && result.gap<10 && Math.abs(result.dx)<1 && Math.abs(result.dw)<1);
+      assert.ok(result.gap>=0 && result.gap<=8 && Math.abs(result.dx)<4 && result.ratio>.31 && result.ratio<.36);
       await shot(name);
       return call;
     };
@@ -91,6 +92,6 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     await page.waitForSelector('#ml-call',{state:'detached'});
     assert.equal(await page.evaluate(()=>spoken.length),2);
     assert.deepEqual(errors,[]);
-    console.log('PASS 直接开赛、真实进球、回放中静默、回场后喊话一次及卡片位置');
+    console.log('PASS 直接开赛、真实进球、回放中静默、回场后喊话一次及比分牌下方位置');
   }finally{await browser.close();await server?.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

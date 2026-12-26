@@ -193,14 +193,9 @@
   #ml-call.ml-notice { animation:mh-in .14s steps(4,end) both }
 }
 
-/* 经理人留出与上方球员卡等宽的喊话位。徽章排在其下，不随教练开口反复跳动。 */
-#hud:has(> #gm-live:not(.hidden)) :is(.scol,.bcol) {
-  --call-top:calc(var(--pcard-bottom,var(--scorebar-height)) + var(--u) * 2);
-  --call-width:var(--pcard-width,min(42vw,230px));
-}
-#hud:has(> #gm-live:not(.hidden)) .scol { top:var(--call-top); width:var(--call-width) }
+/* 经理人的球员徽章紧接卡片，不再为喊话预留一行。 */
 #hud:has(> #gm-live:not(.hidden)) .bcol {
-  top:max(var(--bcol-top),calc(var(--call-top) + var(--call-width) * 52 / 136 + 4px));
+  top:max(var(--bcol-top),calc(var(--pcard-bottom,0px) + var(--u) * 2));
 }
 /* 矮屏球权提示下移，避免压住气泡或遮挡弧顶持球人。最小横屏将技能名签与徽章排一行。 */
 @media (min-width:701px) and (min-height:421px) and (max-height:640px) {
@@ -211,8 +206,25 @@
   #hud:has(> #gm-live:not(.hidden)) #bpops .btab { position:static }
   #hud:has(> #gm-live:not(.hidden)) #bpops .bchip { padding-block:0 }
 }
-#ml-call.ml-comic { position:relative; width:100%; pointer-events:none; --call-from:-8% }
-#ml-call.ml-comic[data-side="1"] { --call-from:8% }
+/* 比分牌下方一队一侧。气泡绝对定位，不参与队名和分数排版。 */
+#ml-call.ml-comic {
+  position:absolute; top:calc(100% + var(--u) + 3px); width:var(--call-width);
+  --inset:max(0px,calc((100% - var(--call-room)) / 2));
+  left:var(--inset); pointer-events:none; --call-from:-8%;
+}
+#ml-call.ml-comic[data-side="1"] { left:auto; right:var(--inset); --call-from:8% }
+/* 最窄横屏的两张球员卡之间放不下左右两侧喊话，固定分行以免开口时跳动。 */
+@media (max-width:550px) and (orientation:landscape) {
+  #hud:has(> #gm-live:not(.hidden)) .pcard { top:var(--call-bottom) }
+  #ml-call.ml-comic { --inset:0px }
+}
+/* 中央提示在矮屏也要避开教练。 */
+#stage:has(#gm-live:not(.hidden)) {
+  --call-bottom:calc(var(--scorebar-height) + var(--call-width) * 52 / 136 + 7px);
+}
+#scorebar:has(> .ml-comic) ~ :is(#notice,#poss) { top:max(calc(var(--u) * 48),var(--call-bottom)) }
+#scorebar:has(> .ml-comic) ~ #poss { transform-origin:top center }
+#stage:has(#scorebar > .ml-comic) #banner.top { top:max(21%,calc(var(--call-bottom) + var(--u) * 24)) }
 #ml-call.ml-comic canvas { display:block; width:100%; height:auto; image-rendering:pixelated }
 /* 画面用短句，读屏保留说话人和完整台词。 */
 #ml-call.ml-comic .ml-copy {

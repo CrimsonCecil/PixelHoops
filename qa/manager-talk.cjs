@@ -16,17 +16,21 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   const shot=async name=>{if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,'talk-'+name+'.png')})};
   const click=selector=>page.locator(selector).first().click();
-  // 比较实战卡片和气泡边界，不以固定分辨率下的坐标作为基准。
+  // 气泡贴在各自比分牌下方。窄屏可以内收，但不能压住球员卡。
   const checkCall=async side=>{
     const r=await page.evaluate(i=>{
       const rect=id=>document.getElementById(id).getBoundingClientRect();
-      const card=rect('pc'+i), call=rect('ml-call'), badge=rect('bcol'+i);
-      return {dx:call.left-card.left,dw:call.width-card.width,gap:call.top-card.bottom,
-        room:badge.top-call.bottom,click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
+      const bar=rect('scorebar'),call=rect('ml-call'),left=rect('pc0'),right=rect('pc1');
+      const stacked=left.top>=call.bottom;
+      const edge=stacked?(i?bar.right:bar.left):i?Math.min(bar.right,right.left-5):Math.max(bar.left,left.right+5);
+      return {gap:call.top-bar.bottom,dx:(i?call.right:call.left)-edge,
+        width:call.width,expected:Math.min(.34*bar.width,Math.max(112,(right.left-left.right-10)/2)),
+        clear:stacked || (call.left>=left.right && call.right<=right.left),
+        click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
     },side);
-    assert.ok(Math.abs(r.dx)<=1&&Math.abs(r.dw)<=1&&r.gap>=0&&r.gap<=10&&r.room>=0,JSON.stringify(r));
+    assert.ok(r.gap>=0&&r.gap<=8&&Math.abs(r.dx)<4&&Math.abs(r.width-r.expected)<4&&r.clear,JSON.stringify(r));
     assert.equal(r.click,'none');
-    assert.equal(await page.locator('#scol'+side+' > #ml-call.ml-comic').count(),1);
+    assert.equal(await page.locator('#scorebar > #ml-call.ml-comic[data-side="'+side+'"]').count(),1);
   };
   const statPops=()=>page.evaluate(()=>{
     const g=PH.game.G;
@@ -155,6 +159,12 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
   await checkCall(0);
   await shot('phone');
+  for(const [width,height] of [[667,375],[568,320],[512,320]]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+    await checkCall(0);
+    await shot('compact-'+width);
+  }
   await page.setViewportSize({width:1366,height:768});
   await page.evaluate(()=>{for(let i=0;i<10;i++)window.advanceTime(17)});
   assert.deepEqual(await statPops(),[5],'经理人仅隐藏弹标，保留五类统计事件');
