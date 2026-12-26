@@ -298,7 +298,7 @@
     ['uuCost', 'drib', '上下步 体力系数', 0.3, 0, 1, 0.01, '倍率：基础运球消耗'],
     ['uuBonus', 'shot', '上下步 骗跳命中加成', 0.08, 0, 0.3, 0.01, '概率：最近防守人被假投骗跳或仍在落地恢复'],
     ['uuRecover', 'shot', '上下步 骗跳恢复窗口', 0.7, 0, 2, 0.05, '秒：最近防守人离地后保留的奖励窗口'],
-    ['uuCpu', 'ai', '上下步 电脑使用倾向', 0.25, 0, 1, 0.01, '概率：每次假投最多判断一次'],
+    ['uuCpu', 'ai', '上下步 电脑使用倾向', 0.25, 0, 1, 0.01, '设为 0 关闭电脑上下步'],
     ['uuQMin', 'drib', '上下步 熟练度下限', 0.55, 0, 1, 0.01, '能力：内线与上篮平均值'],
     ['uuQMax', 'drib', '上下步 熟练度上限', 0.92, 0, 1, 0.01, '能力：达到此值获得完整熟练度'],
     ['uuDistLow', 'drib', '上下步 低能力位移', 0.55, 0, 2, 0.01, '倍率'],
@@ -11569,7 +11569,19 @@
       if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
       if (ai.jumpAt > 0 && G.time >= ai.jumpAt) {
         ai.jumpAt = -1;
-        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && !(ai.stealPlan && ai.stealPlan.move === oa) && (oa.type !== 'fake' || rnd() < D.bite * lnBite(opp, pl) * (1 - pRd) * (oa.jf ? 0.85 : 1) * (oa.postFake ? 1 : lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp, 'fakes', K.bgFakesBite))) && !(oa.released)) { o.a1 = true; if (oa.type === 'fake') { bpop(opp, 'fakes'); lnBit(opp, pl); } } // 起跳假投诱导略弱
+        if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && !(ai.stealPlan && ai.stealPlan.move === oa) && !oa.released) {
+          if (oa.type !== 'fake') o.a1 = true;
+          else {
+            let chance = D.bite * lnBite(opp, pl) * (1 - pRd) * (oa.jf ? .85 : 1);
+            if (!oa.postFake) {
+              chance *= lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp,'fakes',K.bgFakesBite);
+              // 三对三面框假投。积极扑防者更容易先起跳，仍沿用本次封盖的时机、记忆和一次抽样。
+              if (G.mode==='t3' && !pl.dummy && chance<1)
+                chance += chance*(1-chance)*lerp(.04,.30,clamp((pl.r.def-.5)/.45,0,1));
+            }
+            if (rnd()<chance) { o.a1=true; bpop(opp,'fakes'); lnBit(opp,pl); }
+          }
+        }
       }
     } else { ai.jumpAt = -1; if (!oa) ai.seenAct = null; }
     const sr = stealRead(pl, opp, K.stlHitT), awareness = clamp(G.diff / 2, 0, 1);
@@ -12620,7 +12632,7 @@
   const BLOCK_DISPLAY = {
     aiPoFake: ['电脑背打 假投概率', '越大背打出手前越容易假投；概率，梦幻舞步可提高'],
     aiLay: ['电脑上篮 选择距离基数', '越大电脑越远离筐也愿意选择上篮；米，再乘上篮距离系数'],
-    uuCpu: ['电脑上下步 使用倾向', '越大假投骗跳后越容易接上下步，三对三还会根据球员风格主动跨向空侧'],
+    uuCpu: ['电脑上下步 使用倾向', '三对三中越大越常主动跨向空侧，骗跳后有安全落点就优先跨步。设为 0 关闭电脑上下步'],
     ai_cb_p0: ['电脑连招 基础概率', '越大电脑首招后越容易继续连招；控球 0.7 时的概率基数'],
     ai_cb_pH: ['电脑连招 控球概率系数', '越大控球高于 0.7 者越易连招、低于者越少；概率系数'],
     ai_cb_n0: ['电脑连招 基础段数', '越大电脑一次连招平均越长；段，控球 0.75 为基准'],
