@@ -66,7 +66,10 @@ const postseason = [...archive].filter(key=>A[key].playoffs);
 assert.equal(archive.size-postseason.length,28826);
 assert.equal(postseason.length,19);
 assert.equal(seasons,26575);
-assert.equal(blanks,1124);
+assert.equal(blanks,1119);
+for (const k of ['hrichami01','hvanlino01','hcarrojo01','hgaborbi01','hbarnhle01']) {
+  assert(PH.historyLooks.source(k).art,k);
+}
 assert.equal(A.y1966LAL_hhooveto01.num,null);
 assert.equal(A.y2013SAS_tmac.num,'1');
 assert.equal(A.y2013SAS_tmac.seasonLine.g,6);
