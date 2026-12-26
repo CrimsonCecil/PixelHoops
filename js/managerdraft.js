@@ -40,7 +40,7 @@
   }
   function card(k, i, seat, draft, {selected, hint}) {
     const a = star(k), grade = PH.vcl(a.ovr), open = revealed.has(k), chosen = k === selected;
-    const special = grade === 'rating-gold' || grade === 'rating-purple';
+    const special = grade === 'rating-orange' || grade === 'rating-purple';
     const mark = special ? `<span class="md-stars" aria-hidden="true">${grade === 'rating-purple' ? '✦ ✦ ✦' : '✦ ✦'}</span>` : '';
     return `<article class="mg-card${chosen?' chosen':''}" data-state="${open?'open':'sealed'}" style="--slot:${i}">
       ${open?'':back(i,grade)}
@@ -172,10 +172,10 @@
       card.scrollIntoView({ block:'nearest' });
     }
     mainButton();
-    const face = card.querySelector('.md-face'), purple = face.classList.contains('rating-purple'), gold = face.classList.contains('rating-gold');
-    const duration = purple ? 740 : gold ? 580 : 420;
+    const face = card.querySelector('.md-face'), purple = face.classList.contains('rating-purple'), orange = face.classList.contains('rating-orange');
+    const duration = purple ? 740 : orange ? 580 : 420;
     card.style.setProperty('--flip',duration+'ms');
-    PH.audio.play(purple?'draftSigned':gold?'draftCoin':'draftTurn');
+    PH.audio.play(purple?'draftSigned':orange?'draftCoin':'draftTurn');
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) finish();
     else timer = setTimeout(finish,duration);
   }
