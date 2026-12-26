@@ -61,7 +61,7 @@
     const { A, help, step } = X;
     const dx = 0.2 - help.x, dy = (scene === 'late' ? 7.35 : 8.55) - help.y, len = Math.hypot(dx, dy);
     // 持球人先推进，弱侧防守人再由正常移动进入路线。赶不上这一拍只能从后面追。
-    const rotate = (scene === 'kick' && i >= 17 || scene === 'late' && i >= 19) && len > 0.18;
+    const rotate = (scene === 'kick' && i >= 15 || scene === 'late' && i >= 19) && len > 0.18;
     step(false, rotate ? { [help.id]: { ...A.zeroInp(), mx:dx/len, my:dy/len, sprint:true } } : {});
   }
 

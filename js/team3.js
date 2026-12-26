@@ -545,8 +545,8 @@
     // 只在真有空位的队友里挑：线路干净、没被贴住，站在三分线外 / 篮下，或者被彻底放空
     const best = teams(p.tm).filter((q) => q !== p && !q.off && !(q.stun > 0)).map((q) => passRead(p, q))
       .filter((r) => !r.risk && r.width >= K.t3JpOpen && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > K.t3JpOpen + 0.7))
-      .filter(r => !benchFor(p.tm) || help >= 2 ||
-        outletRead(p, r.p, dist(p,r.p)>8 ? 'skip' : 'chest', null, true, true) !== BLOCKED)
+      // 单防下跨场回传须在球到时仍有机会。被夹在空中时保留原来的脱困出口。
+      .filter(r => help >= 2 || outletRead(p,r.p,dist(p,r.p)>8 ? 'skip' : 'chest',null,true,true) !== BLOCKED)
       .reduce((m, r) => !m || r.value > m.value ? r : m, null);
     if (!best) return false;
     const to = best.p;
@@ -2959,7 +2959,9 @@
     const sideVel = Math.abs(d.vx*h.y - d.vy*h.x);
     if (lane) {
       const { dx,dy }=lane, lean=sideVel>=1.35;
-      return {kind:'handle', value:lean?1.07:0.84, shoulder:true, reason:lean?'领防重心已偏，变向攻反肩':'第一步有空侧，向空侧变向',
+      const mismatch = A.firstStepEdge(p,d) * clamp((2.1-dist(d,p))/.85,0,1) * clamp(f.d-4,0,1);
+      return {kind:'handle', value:(lean?1.07:.84)+.31*mismatch, shoulder:true,
+        reason:lean?'领防重心已偏，变向攻反肩':mismatch>.5?'贴防脚步吃亏，抢空侧第一步':'第一步有空侧，向空侧变向',
         o:{...A.zeroInp(),mx:dx,my:dy,dx,dy,a3:true}};
     }
     // 人都站在路上时先试探一次，之后还没有路就换位置，避免向同一面墙连做花式。
@@ -3508,7 +3510,7 @@
           add({kind:'wait', value:0.61, reason:'线外收脚重看防守'});
         }
         if (!mix && power?.kind !== 'backDown' && p.post && d < 3.6 && ready && (age > 1.0 || gap(p) > 2.1)) add({kind:'shot', value:0.93, reason:'低位终结点'});
-        const shoulder = !edge && !pop && !recv && shoulderOption(p, f, S);
+        const shoulder = !edge && !pop && !recv && !trueShot && !paint && shoulderOption(p, f, S);
         if (shoulder) add(shoulder);
         if (!pop && !recv && p.ai.comboAt > 0 && G.time >= p.ai.comboAt && p.cd <= 0 && p.stam > 20 &&
             gap(p) < 2.4 && !p.prev.a3) {
@@ -3769,7 +3771,13 @@
       if (coach.plan.defense === 'rim') sag = Math.min(.63, sag + .17);
     }
     const track = T.pass?.to === m ? m : guardRead(p,m);
-    return go(p, track.x + (hoop.x - track.x) * sag, track.y + (hoop.y - track.y) * sag + 0.5, C?.next === p && t.help > 0.66);
+    // 看见对位者往篮下跑时，要及早转身守住内侧。只使用读到的位置和速度，不读对手的切入指令。
+    const dx = hoop.x-track.x, dy = hoop.y-track.y, left = Math.hypot(dx,dy);
+    const inward = (dx*track.vx + dy*track.vy) / Math.max(.1,left);
+    const chase = inward > 2.4 && left > 1 && dist(p,hoop) > left-.8;
+    const lead = chase ? Math.min(.15, (left-1)/inward) : 0;
+    return go(p, track.x + dx*sag + track.vx*lead, track.y + dy*sag + .5 + track.vy*lead,
+      chase || C?.next === p && t.help > 0.66);
   }
   // 持球 A 传球（同方向有远近人才辨别按键时长），普通传出后继续按 A 是传切；B 击地，Y 高吊，RB 图标传球。
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹

@@ -30,7 +30,7 @@
     {name:'铁耳',ovr:79,skill:'不听假动作',key:'lat',boost:{lat:3,def:2},line:'耳机里放的是白噪音。'},
     {name:'白西装',ovr:99,skill:'三分返现',key:'three',condition:'triple',boost:{three:8,spdB:4},line:'第一单已到账。'}
   ];
-  const labels={mid:'中投',three:'三分',oreb:'前板',dreb:'后板',spd:'速度',acc:'敏捷',def:'外防',lat:'横移',
+  const labels={mid:'中投',three:'三分',oreb:'前板',dreb:'后板',spd:'速度',acc:'加速',def:'外防',lat:'横移',
     vert:'弹跳',post:'背打',hook:'勾手',sta:'体力',stl:'抢断',hnd:'控球',lay:'上篮',spdB:'持球速度',dunk:'跑扣',
     blk:'盖帽',intD:'内防',str:'力量',close:'近投'};
   const triggers={
