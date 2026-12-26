@@ -112,12 +112,20 @@ function mix(who,change,roller) {
     assert(r.to===2 && r.catch===2 && r.pass in types, JSON.stringify({who,i,r}));
     types[r.pass]++;
   }
-  assert(types.bounce>types.alley,who+' 近距离空位优先击地');
+  assert(types.bounce>0,who+' 近身顺下保留击地');
   return types.alley;
 }
-const lob = {nash:mix('nash'),jerome:mix('jerome'),herro:mix('herro'),
+const lob = {nash:mix('nash'),jerome:mix('jerome'),herro:mix('herro'),carter:mix('carter'),
   accuracy:mix('jerome',{accuracy:.53}), vision:mix('jerome',{vision:.5}),
-  pass:mix('jerome',{pass:.3}), duren:mix('jerome',null,'duren')};
-assert(lob.nash>lob.jerome && lob.jerome>lob.herro && lob.herro>0,JSON.stringify(lob));
-for (const key of ['accuracy','vision','pass','duren']) assert(lob[key]<lob.jerome,JSON.stringify(lob));
+  iq:mix('jerome',{passIQ:.55}), pass:mix('jerome',{pass:.3}), duren:mix('jerome',null,'duren')};
+assert(lob.nash>lob.jerome && lob.jerome>lob.herro && lob.herro>lob.carter && lob.carter>0,JSON.stringify(lob));
+for (const strong of [lob.nash,lob.jerome]) assert(strong/64>=.60 && strong/64<=.70,JSON.stringify(lob));
+assert(lob.carter/64<=.30,JSON.stringify(lob));
+for (const key of ['accuracy','vision','iq','pass','duren']) assert(lob[key]<lob.jerome,JSON.stringify(lob));
 console.log('PASS 同站位每组 64 次，实际空接次数',lob);
+
+// 同一机会关闭自主顺下空接，强传手应改走地面线路。
+PH.TUNE.set('l1_t3AlleyRoll',0);
+const low = replay({who:'nash',probe:{seed:101}});
+assert(low.to===2 && low.catch===2 && low.pass==='bounce',JSON.stringify(low));
+PH.TUNE.reset('l1_t3AlleyRoll');
