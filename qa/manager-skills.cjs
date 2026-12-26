@@ -54,7 +54,8 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     await page.mouse.move(0,0);await shot('team');
     await resize(390,844);await shot('team-mobile');
     await resize(1366,768);
-    await page.evaluate(()=>{PH.game.seed(27);window.advanceTime(17)});
+    // 使用会命中三分的回合，检验专属提示期间不会被场边喊话盖住。
+    await page.evaluate(()=>{PH.game.seed(1);window.advanceTime(17)});
     await click('[data-act=start]');
     const match=await page.evaluate(()=>{
       const g=PH.game.G;
@@ -65,7 +66,9 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       return {score:g.score,triples:g.stats.slice(0,3).reduce((n,s)=>n+s.tp,0)};
     });
     assert.ok(match.score[0]>=3&&match.triples>0,JSON.stringify(match));
+    await page.waitForTimeout(1100);
     await page.waitForSelector('#mh-trigger');
+    assert.equal(await page.locator('#ml-call.ml-comic').count(),0);
     assert.match(await page.textContent('#mh-trigger'),/三分返现/);
     await shot('live');
     await click('#gm-change');
