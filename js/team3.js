@@ -614,7 +614,8 @@
     const limit = .14 + .84*t.passIQ + (help>=2 ? .38*(1-t.passIQ) : 0);
     return w.choice < Math.min(chance, limit) && send(p, to, dist(p, to) > 8 ? 'skip' : 'chest');
   }
-  const doubled = (p) => teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && q.z < 0.3 && dist(q, p) < GM.K.t3DblR).length >= 2;   // 被包夹：两名防守人都贴到 t3DblR 米内
+  const doubled = (p, frontOnly=false) => teams(1-p.tm).filter(q => !q.off && q.stun<=.15 && q.z<.3 &&
+    dist(q,p)<GM.K.t3DblR && (!frontOnly || (q.x-p.x)*(hoop.x-p.x)+(q.y-p.y)*(hoop.y-p.y)>0)).length>=2;
   // 3V3 电脑进攻模式：每回合按能力、球员类型、持球个性、徽章给持球人抽一个持球模式、给无球队友各抽一个无球模式；
   // 模式只决定这回合想怎么打（先传还是先单、去哪站、跑不跑、挡不挡），投传运突的成败仍走和玩家同一套公式
   const ON_M = ['lone', 'org', 'pnr', 'three', 'rim', 'post'], OFF_M = ['spot', 'move', 'cut', 'screen', 'seal'];
@@ -1002,6 +1003,8 @@
     const board = G.needClear && p.ai.boardOut && q.ctrl==='cpu';
     const moving = pocket || cut;
     if (q.action || q.screen3 || (!moving && !board && passRisk(p, q))) return BLOCKED;
+    // 顺下人已接近篮下，不能按他会匀速跑过篮筐来绕过传球线上的防守人。
+    if (pocket && T.pick.handoff && GM.distHoop(q)<2.5 && passRisk(p,q)) return BLOCKED;
     const K = GM.K, d = dist(p, q), windup = air ? 0 : groundWindup(p.tendency.accuracy);
     const flight = A.passTime(p, d, kind) / PASS_ROLE[kind].v;
     const arrival = Math.min(board ? 1 : .55, (moving || board ? Math.max(.2, flight) : flight) + windup);
@@ -3347,7 +3350,7 @@
     // 必须站定且真实撞上才记掩护，防守绕过则照常跟防。沿后卫原来的跑动方向绕背侧。
     plant(s);
     Object.assign(P,{handoff:handoffPath(s,side),phase:'set',side,planted:{x:s.x,y:s.y},
-      read:{side,at:G.time,crossed:true}});
+      read:{side,at:G.time,crossed:true,attack:{s,key:G.time,moves:0}}});
   }
 
   // 撞到掩护不代表持球人已经过肩。沿接球来向绕过站定点，再向篮筐转弯。
@@ -3377,6 +3380,18 @@
       return null;
     }
     return P.read.trapped ? go(p,target.x,target.y,true) : screenStride(p, target, true);
+  }
+
+  // 手递手绕肩路线结束后，内侧被封仍可沿原肩拉开一步。固定相对挡点的落脚位置，
+  // 不追着外弹的递球人跑，下一拍仍按真实射程、脚步和扑防决定能不能投。
+  function handoffSpace(P,p) {
+    const lane=pickShoulder(P,p,P.side), width=3.65;
+    if (lane.across<.45 || lane.across>width-.45) return null;
+    const range=shotRange(p)-.3;
+    const depth=lane.len-Math.sqrt(Math.max(0,range*range-width*width));
+    const spot=lane.point(clamp(depth,lane.forward,lane.forward+.7),width);
+    if (dist(p,spot)<.5 || laneRoom(p,p,spot,.16)<.84 || passMates(p).some(q=>segDist(q,p,spot)<.8)) return null;
+    return {kind:'move',spot,fast:true,value:1.16,reason:'手递手内侧被封，沿空侧拉开'};
   }
 
   // 持球者关注向筐推进、切入者和协防。僵持时允许交给控球更好的队友重新组织。
@@ -3444,7 +3459,7 @@
       if (spot) {
         const crowded = GM.distHoop(p) > 2.7 && teams(1-p.tm).filter(d => !d.off && d.stun <= 0.15 &&
           dist(d,p) < K.t3hTake + 0.65 && dist(d,p) < dist(d,exit.foot)).length >= 2;
-        add({kind:'move', value:crowded ? 1.45 : 1.22, spot, reason:'外弹人已拉开，调整回传角度'});
+        add({kind:'move', value:crowded ? 1.45 : 1.22, spot, popAngle:true, reason:'外弹人已拉开，调整回传角度'});
       }
     }
     const req = T.request;
@@ -3975,6 +3990,9 @@
     const automatic = usingPick && P.read && !P.manualUse && !P.handoff && !P.offball && !pop &&
       d>2.7 && (P.hit || P.read.passed) && pickEdge(p);
     const through = automatic ? pickExit(P,p) : usingPick && P.handoff && handoffStep(P,p);
+    // 交接后的第一攻只跟本次接球走。两人真贴住、停球或读秒，马上恢复常规出球。
+    const handoff = usingPick && P.handoff && !P.read.trapped && G.time-P.read.at<1.4 &&
+      p.stam>=K.ai_cb_stMin && d>2.7 && (!doubled(p) || gap(p)>1.2 && !doubled(p,true));
     // 过肩这一拍就能读到新产生的借挡优势，直接接上突破或急停。
     const edge = pickEdge(p);
     const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
@@ -3990,6 +4008,8 @@
       if (!outlets.has(key)) outlets.set(key,outletRead(p,q,kind,screen,kick));
       return outlets.get(key);
     }
+    const insidePlay = c => c.called || c.pass==='alley' || GM.distHoop(c.to)<=2.7 ||
+      c.planned && (rollingTo(p,c.to) || c.to.cutUntil>G.time);
     const add = c => {
       // 还在绕肩且出口畅通时，按实际弧线读防守。掩护旁有人不等于已经堵住突破。
       if (through && c.kind !== 'pick' && c.kind !== 'pass' && c.kind !== 'shot' &&
@@ -3997,8 +4017,7 @@
       if (c.kind !== 'pass' || c.to && !c.to.off && !c.to.stun && !cornerReturn(p,c.to) &&
           (c.planned || c.pass === 'alley' || !emptyReturn(p,c.to))) {
         // 普通横传等过肩再比。真人要球、夹击、顺下、空切和篮下机会仍按原有线路判断。
-        if (through && !P.read.trapped && c.kind === 'pass' && !c.called && c.pass !== 'alley' && !doubled(p) &&
-            GM.distHoop(c.to) > 2.7 && !(c.planned && (rollingTo(p,c.to) || c.to.cutUntil>G.time))) return;
+        if (through && !P.read.trapped && !doubled(p) && c.kind==='pass' && !insidePlay(c)) return;
         // 单防下真有得分手段时，贴身不等于突破被封。普通转移要和自己的机会比，保留战术切入、空接和真人要球。
         if (advantage && c.kind === 'pass' && !c.called) {
           if (c.kick) return;
@@ -4025,7 +4044,7 @@
         choices.push(c);
       }
     };
-    let ownScreenLook = false;
+    let ownScreenLook = false, takingHandoff = false;
     if (p.stun || p.z > 0.05 && !a) return A.zeroInp();
     if (a && !G.needClear && airDish(p)) return A.zeroInp();
     if (a?.kind==='uu') return A.zeroInp();
@@ -4069,9 +4088,9 @@
       const usedShoulder = S.shoulder != null && p.lastMoveT >= S.shoulder;
       // 远处守筐的人还没上提时，过肩后的空当归持球人。协防到位就恢复出球。
       const downhill = f.fv > 2.6 && f.fv >= p.speed * .65;
-      const beaten = single && past && (usedShoulder || downhill) &&
+      const beaten = past && (single && (usedShoulder || downhill) || handoff) &&
         !teams(1-p.tm).some(q=>!q.off && q.stun<=.15 && dist(p,q)<2.65 && cutsOffRim(p,q,f));
-      if (beaten) advantage = .83*bias;
+      if (single && beaten) advantage = .83*bias;
       const window = !catchDisabled ? shotOpen3(p, d, L, e, dt, S, pop, beaten) : null;
       // 清楚的大空位沿用接投节奏；运球后的短窗口按投篮意识读一次，不逐帧抽出手概率。
       if (window) S.openSince ??= G.time;
@@ -4144,7 +4163,7 @@
         add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
       }
       // 真有出手窗口才比较挡投与继续推进。投手愿意急停，冲筐手保留最后一步。
-      if (automatic && trueShot && !drive?.a2) {
+      if ((automatic || handoff && !through) && trueShot && !drive?.a2) {
         const touch = outside ? r.three : r.mid;
         trueShot.value += clamp(.10 + .65*(touch-.78) + .2*(p.tendency.shot-.7),0,.28);
       }
@@ -4154,8 +4173,13 @@
       if (brake) add({kind:'wait', value:trueShot.value, brake:true, reason:'有窗口，先稳脚'});
       if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
       const kick = !advantage && driveKick(p, f, false, readOutlet);
-      const ownPick = !through && !kick && !stopped && !urgent && !pop && attackFromPick(p, f, drive, hm, edge);
+      // 借用同一套直攻、读防变向；绕肩没走通时只记尝试次数，不虚构掩护命中。
+      let ownPick = !through && (!kick || handoff) && !stopped && !urgent && !pop &&
+        attackFromPick(p, f, drive, hm, edge || handoff && P.read.attack);
+      if (handoff && !through && !trueShot && !drive && !ownPick) ownPick = handoffSpace(P,p);
       const drivePlayable = drive && (!recv || !outside) && (!readRange || !cleanThreeSpace(p));
+      // 变向刚收招时，留给已经打开的投篮窗口一次正常的读秒和收脚时间。
+      takingHandoff = handoff && (through || ownPick || trueShot || reading || drivePlayable);
       ownScreenLook = !!(edge && (ownPick || trueShot || drivePlayable && drive.a2));
       if (ownPick) add(ownPick);
       else if (drivePlayable) {
@@ -4270,7 +4294,10 @@
     if (!response && feint && !feint.done && !urgent && !G.needClear) counterOptions(p,S,feint,add,dt);
     // 借挡已经创造出第一机会时，别用普通横传把它提前放掉。真正吸来夹击后的空位仍可出球。
     const rollLook = edge && choices.some(c => c.kind === 'pass' && c.to === edge.s && (c.planned || c.pass === 'alley'));
-    const reads = ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||
+    // 外弹回传及为回传调整角度都等第一攻。保留顺下、空切、空接及近筐接应。
+    const attackLane = handoff && choices.some(c=>c.kind==='move' && c.fast && c.spot && GM.distHoop(c.spot)<d-.5);
+    const reads = takingHandoff || attackLane ? choices.filter(c=>!c.popAngle && (c.kind!=='pass' || insidePlay(c))) :
+      ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||
       doubled(p) && scoringOutlet(c.to)) : choices;
     const coach = benchFor(p.tm);
     if (coach && !urgent && !G.needClear && !stopped) {
@@ -4292,6 +4319,10 @@
             continue;
           }
         }
+        // 顺下已能接稳直接得分时，先于自己再运一步；只给实际跑向篮下的接应人。
+        if (handoff && c.kind==='pass' && rollingTo(p,c.to) &&
+            (c.pass==='alley' || c.planned && readOutlet(c.to,c.pass)===SCORING))
+          c.value=Math.max(c.value,1.55);
         coach.weigh(p,c);
       }
     }
