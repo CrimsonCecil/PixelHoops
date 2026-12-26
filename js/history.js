@@ -163,7 +163,23 @@
       return '<span aria-hidden="true" class="ma-monogram" style="--badge:'+t.jersey+'">'+t.code+'</span>';
     return '<img src="assets/teams/'+mark+'.svg" alt="">';
   }
-  PH.history={emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
+  // 每位传奇只进一类，按技能实际触发方式划分。早期独立招式没有通用路线。
+  const legendGroups = {
+    create: ['组织传球','dish feed outlet nash'],
+    shoot: ['外线接投','range catch rallen rip'],
+    pull: ['急停中投','lift elbow kobe tmac'],
+    drive: ['突破终结','slash finish barkley iverson carter ginobili'],
+    post: ['内线进攻','post pivot bank roll shaq yao'],
+    perimeter: ['外线防守','wing press'],
+    paint: ['协防护筐','paint help mutombo'],
+    rebound: ['卡位篮板','board rodman bwallace']
+  };
+  const groupsByRoute = new Map(Object.entries(legendGroups).flatMap(([group,[,routes]]) =>
+    routes.split(' ').map(route => [route,group])));
+  function legendGroup(a) {
+    return groupsByRoute.get(a.skill?.type==='legacy' ? a.skill.route : a.key);
+  }
+  PH.history={legendGroups,legendGroup,emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
     active:a=>a.team!=='LEG'&&a.team!=='FA',
     legend:a=>!a.edition&&a.team==='LEG'&&(!a.historical||a.legend),
     describe:id=>season(yearOf(id))+' '+teams[id].city+teams[id].name,

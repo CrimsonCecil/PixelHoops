@@ -24,7 +24,7 @@
   };
   const searchFields = a => {
     const t = PH.game.NBA[a.edition || a.peakTeam || a.team];
-    return [...nameFields(a), a.key, a.team, a.pos, t?.name, t?.city,
+    return [...nameFields(a), a.skill?.name, a.skill?.en, a.key, a.team, a.pos, t?.name, t?.city,
       t && t.city + t.name, a.team === 'FA' ? '离队球员 自由球员' : '', rookie(a) ? '新秀' : ''];
   };
   const normalize = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s·.'’_–—-]+/g, '');

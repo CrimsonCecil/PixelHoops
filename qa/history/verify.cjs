@@ -11,11 +11,21 @@ assert.equal(H.periods.size,80);
 assert.equal(added.length,4603);
 assert.equal(active.length,526);
 assert.equal(all.filter(a=>a.team==='FA').length,5);
-assert.equal(classic.length,197);
+assert.equal(classic.length,229);
+const classes = Object.groupBy(classic, H.legendGroup);
+assert.deepEqual(Object.keys(classes).sort(),Object.keys(H.legendGroups).sort());
+for (const [k,group] of Object.entries({hrondora01:'create',hbowenbr01:'perimeter',hroybr01:'pull',hcouside01:'post',hwillibu01:'rebound',hroundda01:'paint',hchambto01:'drive',hstojape01:'shoot'})) {
+  assert(H.legend(A[k]) && H.legendGroup(A[k])===group,k);
+}
+// 三枚原始徽章与系统追加的 fakes 保持不变，避免因入选传奇再补上 motor。
+for (const [k,original] of Object.entries({
+  hsprewla01:'clamps tight pick', hblaylmo01:'clamps tight pick',
+  hjonesed02:'clamps quick pick', hcheniph01:'tight pick pullup'
+})) assert.equal(A[k].badges.join(' '),original+' fakes',k);
 assert.equal(all.length,5184);
 assert.equal(H.top.size,76);
 assert([...H.top].every(k=>A[k]));
-assert.equal(new Set(added.filter(a=>a.legend).map(a=>a.skill.name)).size,147);
+assert.equal(new Set(added.filter(a=>a.legend).map(a=>a.skill.name)).size,179);
 assert.equal(H.stops.size,5106);
 assert.equal(new Set(all.map(a=>a.key)).size,all.length);
 const numeric = ['three','mid','lay','dunk','spd','acc','hnd','str','def','blk','stl','vert','sta','close','sdunk','post','intD','oreb','dreb','lat'];
@@ -73,8 +83,8 @@ for (const id of H.clubIds) {
 const postseason = [...archive].filter(key=>A[key].playoffs);
 assert.equal(archive.size-postseason.length,28826);
 assert.equal(postseason.length,19);
-assert.equal(seasons,28098);
-assert.equal(blanks,908);
+assert.equal(seasons,28471);
+assert.equal(blanks,754);
 for (const k of ['hrichami01','hvanlino01','hcarrojo01','hgaborbi01','hbarnhle01']) {
   assert(PH.historyLooks.source(k).art,k);
 }

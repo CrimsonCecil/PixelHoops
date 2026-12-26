@@ -90,7 +90,10 @@ async function verify() {
     const [,coming]=Q.requestPool(key,'pickComing'), [,ready]=Q.requestPool(key,'screenReady');
     for (const f of coming) {
       const voice=Q.voIdx[f].voice, matches=ready.filter(id=>Q.voIdx[id].voice===voice);
-      assert.deepEqual(Q.matchingReplies(ready,voice),matches.length ? matches : ready,key);
+      const backup=(catalog.shared.screenReady || []).filter(id=>Q.voIdx[id]?.voice===voice);
+      assert.deepEqual(Array.from(Q.matchingReplies(ready,voice,'screenReady')),
+        Array.from(matches.length ? matches : backup.length ? backup : ready),key);
+      assert.equal(Q.matchingReplies(ready,'no-such-voice','roll'),ready);
     }
     assert.equal(Q.matchingReplies(ready,null),ready);
     rows[key]={voice:pack.voice,contact:take,positions:entries.length,first:pack.lines.walk[0].f,

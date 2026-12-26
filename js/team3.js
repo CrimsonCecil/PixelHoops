@@ -1887,6 +1887,20 @@
     A.float('暂不传球', T.request.p, '#ffd24a', 1);
     T.request = null;
   }
+  // 持球提示与实际出球共用距离、接应空间和近筐条件。传球风险仍走原来的拦截判断。
+  function signatureTarget(from, to, route, d) {
+    if (d < 2.5) return false;
+    if (route === 'dish') return gap(to) > 1.45;
+    if (route === 'outlet') return d >= 5;
+    return route === 'feed' && (GM.distHoop(to) <= 5.2 ||
+      identity(from) === 'isiah' && gap(from) < 1.7 && gap(to) > 1.45);
+  }
+  function signaturePassReady(from) {
+    const route = A.legacyRoute(from);
+    if (!route || !from.hasBall || from.action || !A.passRecoveryReady(from)) return false;
+    return G.players.some(to => to !== from && to.tm === from.tm && !to.off &&
+      !cornerReturn(from,to) && signatureTarget(from,to,route,dist(from,to)));
+  }
   function send(from, to, kind = 'chest', exchange = null) {
     const air = PH.AirPass.timing(from);
     if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || cornerReturn(from, to)) return false;
@@ -1955,10 +1969,7 @@
     const relocate = !air && !exchange && !alley && !pocket && !G.needClear && G.phase === 'live' &&
       identity(from) === 'nash' && !from.sk.cd && d >= 3 && gap(from) < 1.8 && gap(to) > 1.7;
     if (relocate) error *= .85;
-    const routeSkill = !air && !exchange && !alley && d >= 2.5 && A.legacyRoute(from);
-    const playmaker = routeSkill === 'dish' && gap(to) > 1.45 ||
-      routeSkill === 'outlet' && d >= 5 || routeSkill === 'feed' && (GM.distHoop(to) <= 5.2 ||
-        identity(from) === 'isiah' && gap(from) < 1.7 && gap(to) > 1.45);
+    const playmaker = !air && !exchange && !alley && signatureTarget(from,to,A.legacyRoute(from),d);
     if (playmaker) error *= .82;
     if (from.sk.outletUntil > G.time && identity(from) === 'rodman') {
       if (!air && !exchange && kind !== 'alley') error *= .85;
@@ -2399,7 +2410,8 @@
       const catchRun = A.legacyRoute(to) === 'catch' && GM.distHoop(to) > 3;
       if (ray || rip || catchRun) {
         to.passQuality = Math.min(1, to.passQuality + .07);
-        A.fireSkill(to, ray ? '雷 · 外线接应' : rip ? '面具 · 跑出空位' : to.arch.skill.name + ' · 跑空', true);
+        A.fireSkill(to, ray ? '雷 · 外线接应' : rip ? '面具 · 跑出空位' : to.arch.skill.name + ' · 跑空', true,
+          catchRun ? '接应质量↑' : undefined);
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
@@ -4074,5 +4086,5 @@
   function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
-  PH.T3 = { T, badges, start, stop, tick, holder, passMates, switchDefense, matchup, autoMatchups, refreshManagerDefense, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
+  PH.T3 = { T, signaturePassReady, badges, start, stop, tick, holder, passMates, switchDefense, matchup, autoMatchups, refreshManagerDefense, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
 })();

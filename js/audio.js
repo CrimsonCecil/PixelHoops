@@ -774,10 +774,13 @@
     if (voCur === src) { voCur = null; voBusy = 0; voSeq++; sfxDuckTo(1); }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
-  function matchingReplies(pool,voice) {
+  function matchingReplies(pool,voice,kind) {
     if (!voice) return pool;
     const same = pool.filter(f => voIdx[f]?.voice === voice);
-    return same.length ? same : pool;
+    if (same.length) return same;
+    // 主声线筛选后的候选可能已去掉实际预告音色，保留已审核且场景相同的公共口令作接续。
+    const alternate = (askBook?.shared?.[kind] || []).filter(f => voIdx[f]?.voice === voice);
+    return alternate.length ? alternate : pool;
   }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid, ctx) {
@@ -792,8 +795,10 @@
       ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'].includes(pickSpoken.kind);
     const wait = playing && (same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' ||
       answering || kind === 'switch' && pickSpoken.kind === 'screenWarn') && pickSpoken.ended;
-    // 只衔接当前球员尚未播完的掩护预告，记录实际播出的音色，包含慢网备用句。
-    const prior = wait && same && kind === 'screenReady' && pickSpoken.voice;
+    // 同一次掩护的站稳、外弹与顺下可能在前句结束后才触发。仅短时接续同一席位对同一持球人的实际声音。
+    const linked = same && (kind === 'screenReady' && pickSpoken.kind === 'pickComing' || handoff) &&
+      ctx?.from === pickSpoken.from && ctx?.to === pickSpoken.to && performance.now() <= pickSpoken.until;
+    const prior = linked && pickSpoken.voice;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
     const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut', 'catchReply'].includes(pickSpoken?.kind);
     const urgent = ['screenWarn', 'getBack', 'clearBall', 'boxCall', 'switch'].includes(kind) &&
@@ -816,7 +821,8 @@
         };
       });
       src.start();
-      pickSpoken = { key, kind, ended, from: ctx?.from, voice: voIdx[f]?.voice };
+      pickSpoken = { key, kind, ended, from: ctx?.from, to: ctx?.to,
+        until: performance.now() + buf.duration * 1000 + 650, voice: voIdx[f]?.voice };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = voOutcome = false; voBusy = performance.now() + buf.duration * 1000;
       sfxDuckTo(0.65, 0, buf.duration);
@@ -830,7 +836,7 @@
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
       const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
-      const replies = voM[key]?.sharedHistory && !own.length ? matchingReplies(shared,prior) : shared;
+      const replies = voM[key]?.sharedHistory && !own.length ? matchingReplies(shared,prior,kind) : shared;
       const primary = next(own.length ? own : replies);
       if (!primary) return;
       const backup = shared.find(f => f !== primary);

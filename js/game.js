@@ -3612,7 +3612,8 @@
     if (a.skill || a.postSignature || a.alley || a.shootingFoul || !(prob > .05 && prob < 1)) return prob;
     if (timing < .55 && c < .65 && legacyAttack(pl, a, kind, d, three, c)) {
       prob += Math.min(.024, (1 - prob) * .08) * (1 - c);
-      fireSkill(pl, null, false, legacyPostCue(pl.arch.skill, a, kind));
+      const cue = G.mode === 't3' && pl.arch.skill.route === 'catch' ? '接投命中率↑' : legacyPostCue(pl.arch.skill, a, kind);
+      fireSkill(pl, null, false, cue);
     }
     if (!green && legacyStop(pl, df, d, c)) {
       prob -= Math.min(.02, prob * .1);
@@ -3768,7 +3769,9 @@
       const defensive = ['help', 'paint', 'wing', 'press'].includes(S.route);
       if (S.route === 'board') h = rebBall() && distHoop(pl) <= 4 ? 'half' : '';
       else if (defensive) h = opp.hasBall && legacyStop(opp, pl, distHoop(opp), 1) ? 'ready' : '';
-      else if (pl.hasBall) {
+      else if (pl.hasBall && G.mode === 't3' && ['dish','feed','outlet'].includes(S.route)) {
+        h = PH.T3.signaturePassReady(pl) ? 'ready' : 'half';
+      } else if (pl.hasBall) {
         const d = distHoop(pl), three = isThree(pl.x, pl.y);
         h = legacyAttack(pl, {}, 'shot', d, three, skContest(pl, opp)) ||
           d < 3.6 && legacyAttack(pl, {}, 'lay', d, false, 0) ? 'ready' : 'half';
