@@ -9,7 +9,7 @@
   let pool = 'pro', sort = 'ovr', conf = 'all', beforeSearch = null;
   let playerQ = '', teamQ = '';
   const positions = new Set(), H = PH.history;
-  const featured = ('1996CHI 2001LAL 2017GSW 2013MIA 2016CLE 2008BOS 2004DET 2011DAL 1995HOU 2014SAS 1986BOS 1987LAL 2001PHI 1998UTA 2000TOR 1996SEA 1972LAL 1965BOS 1983PHI 1995ORL 2005PHO 2019TOR 2021MIL 2023DEN 2025OKC').split(' ').filter(H.historic);
+  const featured = H.featured;
   let picker, page = 0;
   const classic = () => players() ? pool === 'classic' : conf === 'classic';
   const option = (v,n) => '<option value="' + v + '">' + n + '</option>';

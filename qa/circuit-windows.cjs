@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const src = ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'circuit'].map(n =>
+const src = ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history', 'game', 'circuit'].map(n =>
   new vm.Script(fs.readFileSync(path.join(__dirname, '../js', n + '.js'), 'utf8'), { filename: n + '.js' }));
 function tab(storage) {
   const c = vm.createContext({ localStorage: storage }); c.window = c;
