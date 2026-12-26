@@ -72,6 +72,8 @@
     dialog.addEventListener('close', () => {
       if (dialog.open) return;
       cancelAnimationFrame(tick); tick = 0;
+      // close 异步派发，用户可能已经开始下一次搜索。保留刚获得焦点的编辑框。
+      if (document.activeElement?.matches('input, textarea, [contenteditable="true"]')) return;
       if (trigger?.isConnected && !trigger.hidden) trigger.focus({ preventScroll: true });
     });
     get('pc-compare').addEventListener('close', () => {
