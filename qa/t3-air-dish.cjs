@@ -14,10 +14,10 @@ function load(seed) {
   return ctx;
 }
 // 0 号从左肘区起步上篮，3 / 4 号两名防守人堵在筐前，1 号队友在右侧底角被放空，2 号队友被 5 号贴住
-function stage(seed, human, lvl, source = 'layup', withTape = false) {
-  const ctx = load(seed), PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3, A = GM.t5;
+function stage(seed, human, lvl, source = 'layup', withTape = false, ctx = load(seed)) {
+  const PH = ctx.PH, GM = PH.game, G = GM.G, T3 = PH.T3, A = GM.t5;
   if (withTape) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js/tape.js'), 'utf8'), ctx, { filename: 'tape.js' });
-  GM.seed(seed);
+  T3.stop(); GM.seed(seed);
   T3.start({ slots: ['jerome', 'cmartin', 'brazile', 'fox', 'lendeborg', 'rodman'].map((arch, i) => ({ arch, role: human && i === 0 ? 'human' : 'cpu' })), target: 21, clock: 24, replay: false, local: human ? 0 : -1 });
   for (let i = 0; i < 200 && G.phase === 'check'; i++) T3.tick(1 / 60, {});
   const P = G.players, h = P[0], hy = A.HOOP.y;
@@ -186,22 +186,41 @@ for (const source of ['shot', 'layup', 'dunk']) {
   assert(h.action?.type !== 'airPass' && !h.pose.passHands?.dish && h.pose.dishLook == null, '死球当帧停止改传，不带进下一回合');
   console.log('PASS: 出手前抢断、24 秒违例和死球均正常清除动作，没有补传。');
 }
-function rate(lvl, seeds) {
-  const t = { n: 0, air: 0, open: 0, caught: 0 };
+function rate(lvl, seeds, trap=true) {
+  const ctx = load(1);
+  const t = { n: 0, air: 0, open: 0, caught: 0, trapped:0 };
   for (let s = 1; s <= seeds; s++) {
-    const { G, T3, P, h } = stage(s * 7919 + 13, false, lvl);
-    let sent = null;
-    for (let i = 0; i < 120 && !sent && h.hasBall && h.action; i++) { T3.tick(1 / 60, {}); sent = T3.T.pass; }
+    const seed = s * 7919 + 13;
+    vm.runInContext('seed = ' + seed,ctx);
+    const { G, T3, P, h, PH, A } = stage(seed,false,lvl,'layup',false,ctx);
+    const finish = h.action;
+    let sent = null, placed = false;
+    for (let i = 0; i < 120 && !sent && h.hasBall && h.action; i++) {
+      // 起步时靠近的两个人往往已各自追人。对照组保持自然追防，夹击组在可传球那一拍让两人真正封住篮筐。
+      if (trap && !placed && h.action===finish && !finish.inSteps && PH.AirPass.timing(h)===1) {
+        const {x,y} = A.finPlan(h).h;
+        for (const side of [-1,1]) Object.assign(P[side<0?3:4], {
+          x:h.x+.95*x+side*.61*y, y:h.y+.95*y-side*.61*x, vx:0,vy:0,stun:0
+        });
+        placed = true;
+      }
+      T3.tick(1 / 60, {}); sent = T3.T.pass;
+    }
+    if (finish.jpN>=2) t.trapped++;
     t.n++;
     if (!sent || !sent.air) continue;
     t.air++; if (sent.to === P[1]) t.open++;
     for (let i = 0; i < 120 && G.ball.state === 'pass'; i++) T3.tick(1 / 60, {});
     if (T3.holder() === sent.to) t.caught++;
   }
-  return { air: 100 * t.air / t.n, open: t.air ? 100 * t.open / t.air : 0, caught: t.air ? 100 * t.caught / t.air : 0 };
+  if (trap) assert.equal(t.trapped,seeds,'确认每次都实际读到两名封堵人');
+  return { trapped:t.trapped, air: 100 * t.air / t.n, open: t.air ? 100 * t.open / t.air : 0, caught: t.air ? 100 * t.caught / t.air : 0 };
 }
 {
   const low = rate(0.45, 150), mid = rate(0.65, 150), high = rate(0.88, 150);
+  const natural = rate(.88,150,false);
+  assert(natural.trapped < 75 && natural.air < high.air && natural.air>0,'协防没有合拢时可继续终结，仍能找到空位');
+  console.log('自然追防的空中分球对照',natural);
   assert(low.air <= 20, '低传球很少空中分球：' + low.air.toFixed(1));
   assert(high.air >= 65, '高传球被包夹又有空位队友时经常空中分球：' + high.air.toFixed(1));
   assert(mid.air >= 50, '中等传球被包夹时过半会分球：' + mid.air.toFixed(1));

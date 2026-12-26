@@ -31,7 +31,8 @@ for (const mirror of [-1,1]) for (const seed of [2,5,8]) {
   const {h,w,step}=stage(replay,{age:.433,mirror,seed});
   Object.assign(G.ball,{x:-5.598*mirror,y:7.42,z:1.025});
   let hit=false, badPass=false;
-  for (let f=0;f<130;f++) {
+  // 留满三秒，借挡、起步和腾空之后按球离手统计，不能把已经起跳当出手。
+  for (let f=0;f<180;f++) {
     const [x,y]=[[-.338,.861],[-.235,.59],[-.162,.262],[-.096,.201]][f]||[0,0];
     step({2:{mx:x*mirror,my:y,k3:{B:f>=1&&f<54}}});
     hit ||= T.pick?.contact?.target===h || Boolean(h.ai.pickEdge);
@@ -64,7 +65,8 @@ function turn(key, ball) {
     {keys,humans:ball?[0,1,2,4,5]:[0,1,2,3,5]});
   const p=ball?h:w, q=ball?d:j;
   let reversed=null, answered=null;
-  for (let i=0;i<65;i++) {
+  // 反向指令后再观察一秒，包含识别、制动和反向第一步。
+  for (let i=0;i<25+60;i++) {
     step({[p.id]:{mx:i<25?1:-1,sprint:true}});
     if (i>=25 && p.vx<-.25) reversed??=i;
     if (reversed!=null && q.vx<-.25) answered??=i;

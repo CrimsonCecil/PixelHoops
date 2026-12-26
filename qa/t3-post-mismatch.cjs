@@ -107,7 +107,10 @@ function play(i, frame, {scorer,defender,help,manual,local,stale,coach,dead,clea
         }
       }
     }
+    // 经理人得球反馈可短暂停表，等比赛真正推进一拍再检查首个决定。
+    const before = G.time;
     tick();
+    if (G.time===before && !T.pass && !G.lastShot) continue;
     if (p.hasBall) result.depth=Math.min(result.depth,gm.distHoop(p));
     if (['dunk','layup','shot'].includes(p.action?.type)) result.action ??= p.action.type;
     if (T.pass?.from===p) {result.pass=T.pass.to.arch.key; result.air=!!T.pass.air; break;}

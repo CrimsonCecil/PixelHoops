@@ -42,9 +42,10 @@ for (const five of [false, true]) {
   assert(Math.hypot(p.x - at[0], p.y - at[1]) < 0.01, 'turning from rest does not walk');
 
   // Same angle, only physical ratings vary. The body must rotate over several frames.
-  place(p, 0, 5); p.face = Math.PI / 2; p.r = { ...p.r, acc: .55, lat: .55, spd: .55 };
+  const agility = value => five ? { acc:value, lat:value, spd:value } : { agi:value };
+  place(p, 0, 5); p.face = Math.PI / 2; p.r = { ...p.r, ...agility(.55) };
   step(3); const slow = Math.abs(delta(Math.PI / 2, p.face));
-  p.face = Math.PI / 2; p.r = { ...p.r, acc: .92, lat: .92, spd: .92 };
+  p.face = Math.PI / 2; p.r = { ...p.r, ...agility(.92) };
   step(3); const quick = Math.abs(delta(Math.PI / 2, p.face));
   assert(quick > slow + rad(5) && quick < rad(80), 'agile players turn faster without snapping');
   p.face = 0; step(10, { lookInput: true, k3: { LB: true } });
