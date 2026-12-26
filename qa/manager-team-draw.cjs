@@ -63,8 +63,10 @@ for (let round=0; round<300; round++) {
     checkPack();
     assert.ok(M.choose(null));
   }
-  assert.equal(M.begin().other.name,'传奇明星队');
-  M.cancel();
+  assert.equal(M.begin(),null);
+  assert.equal(M.begin(true).other.name,'传奇明星队');
+  assert.ok(M.finish(1,[7,12],true).exhibition);
+  assert.equal(M.begin(true),null);
   previous=r.rivals;
   assert.ok(M.reset());
 }

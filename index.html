@@ -17,7 +17,7 @@ document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
-document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1">');
+document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1">');
 document.write('<link rel="stylesheet" href="managerdraft.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managertactics.css?v=' + window.__V__ + '-bench-focus-v1">');
 document.write('<link rel="stylesheet" href="managerstats.css?v=' + window.__V__ + '">');
@@ -483,6 +483,7 @@ if (window.__API_BASE__ === location.origin) {
     (['net-sfx', 'audio', 'game'].includes(name) ? '-winner-block-v1' : '') +
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (['main','game','render'].includes(name) ? '-legacy-cutin-v1' : '') +
+    (['manager','managerdraft','managerview','main'].includes(name) ? '-street-title-v1' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +

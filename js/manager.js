@@ -10,7 +10,7 @@
     { name:'禁区风暴', court:'rooftop', keys:['trae','zion','bwallace'], tip:'锡安冲击篮下，大本抢板。收缩时注意吹杨的远投。' },
     { name:'午夜王座', court:'arena', keys:['booker','kawhi','ad'], tip:'伦纳德和浓眉内外协防。用掩护创造错位，再找空位。' }
   ];
-  const encore = { name:'传奇明星队', court:'arena', keys:['magicjohnson','jordan','shaq'], tip:'冠军表演赛 · 用最终阵容挑战传奇，重复挑战不再发卡。' };
+  const encore = { name:'传奇明星队', court:'arena', keys:['magicjohnson','jordan','shaq'], tip:'仅此一场，胜负不影响冠军战绩。' };
   const positions = ['持球手','侧翼','内线'], tests = [/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
   // 只在发包时限制范围。保存过的阵容仍按完整球员库校验。
   const roster = new Set(G.ROSTER);
@@ -81,11 +81,11 @@
     return true;
   }
   function draw(r, previous=[]) {
-    // 零胜也能补强。首发未满才按位置选秀，失利包和本关首胜包使用同一档候选。
+    // 首发只看此前出局次数。补强只看本届已消耗的命，旧档历史败场不叠加。
     const draft = r.team.length < 3;
     const stage = r.last?.i ?? Math.max(0,r.wins.length-1);
     const excluded = new Set([...previous, ...r.team, ...r.reserves, ...(r.rivals || original.map(o => o.keys)).flat(), ...encore.keys].map(identity));
-    const base = draft ? 81 : [85,88,91,94,97][stage];
+    const base = draft ? 78 + (r.draftBoost || 0) : [82,85,88,91,94][stage] + (maxLives-r.lives);
     return [0,1,2].map(i => {
       const seat = draft ? r.team.length : i;
       const pool = candidates[seat].filter(k => !excluded.has(identity(k)));
@@ -97,8 +97,8 @@
       return k;
     });
   }
-  function fresh(previous) {
-    const r = { team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, plan:initial(), last:null, exhibitions:0 };
+  function fresh(previous, draftBoost=0) {
+    const r = { team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, draftBoost, plan:initial(), last:null, exhibitions:0 };
     ensureRivals(r,previous);
     r.pack = draw(r);
     return r;
@@ -110,6 +110,7 @@
   const validScore = score => Array.isArray(score) && score.length === 2 && score.every(count);
   function valid(r) {
     return r && validTeam(r.team,r.reserves) && validPlan(r.plan) && Array.isArray(r.wins) && r.wins.length <= original.length &&
+      (r.draftBoost===undefined || [0,1,2].includes(r.draftBoost)) &&
       count(r.losses) && count(r.exhibitions) && count(r.lives) && r.lives <= maxLives &&
       r.wins.every(w => w && trio(w.team) && w.team.length === 3 && validScore(w.score)) &&
       (r.team.length === 3 || !r.wins.length && r.pack) &&
@@ -204,7 +205,9 @@
   }
   function reset() {
     if (sync() || pending) return false;
-    run = fresh(run.rivals); save(); return true;
+    // 只有真正出局才增加下届选秀加成，手动重选不累积，夺冠归零。
+    const boost = run.wins.length===original.length ? 0 : Math.min(2,(run.draftBoost || 0) + (run.lives ? 0 : 1));
+    run = fresh(run.rivals,boost); save(); return true;
   }
   // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
   function arrange(team, next, reserves=run?.reserves) {
@@ -227,8 +230,9 @@
     }
     return true;
   }
-  function begin() {
+  function begin(exhibition=false) {
     if (sync() || pending || !run.lives || run.pack || run.coachPack || run.team.length !== 3) return null;
+    if (exhibition !== (run.wins.length===original.length) || (exhibition && run.exhibitions)) return null;
     const other = opponent(run);
     const config = { mode:'t3', slots:run.team.concat(other.keys).map(arch => ({ arch, role:'cpu' })),
       target:21, clock:24, diff:1, court:other.court };
@@ -252,6 +256,7 @@
     if (exhibition) run.exhibitions++;
     else if (result.win) {
       run.wins.push(result);
+      if (run.wins.length===original.length) result.champion=true;
       // 盯人名单仅适用于本关。换防偏好跨关保留。
       run.plan.matchups = null;
     } else {

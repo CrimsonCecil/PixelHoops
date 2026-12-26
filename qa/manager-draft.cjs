@@ -135,6 +135,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
       PH.managerView.open();
     });
+    await click('[data-act=bonus]');
     await checkPack('reward');
     await flipFirst();
     // 翻牌中选择已有球员，换人界面重建时不应让刚刚点开的卡翻回背面。
@@ -168,6 +169,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         PH.managerView.open();
         document.getElementById('menu').scrollTop=0;
       },{...market,reserves});
+      await click('[data-act=bonus]');
       await flipFirst();
       assert.equal(await page.locator('.md-reserves button').count(),n);
       assert.equal(await page.locator('[data-act=skip]').count(),+(n===2));

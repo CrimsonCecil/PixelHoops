@@ -136,7 +136,7 @@ for(const d of S.staff){
     if(d.redraw) assert.ok(m.get().pack.every(k=>!before.includes(k)&&ROSTER.includes(k)));
     assert.equal(m.redraw(),false);
     assert.ok(m.choose(null));assert.equal(m.get().coachId,d.id);
-    assert.ok(m.begin());m.finish(0,[21,18]);
+    assert.ok(m.begin(j===4));m.finish(0,[21,18]);
   }
   assert.ok(m.reset());assert.ok(!m.get().coachPack&&m.get().coachId===undefined);
 }
