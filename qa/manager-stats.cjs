@@ -14,7 +14,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await page.addInitScript(()=>{
       localStorage.setItem('ph_autofs','off');
-      localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],pack:null,wins:[],losses:0,
+      localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],pack:null,coachId:6,wins:[],losses:0,
         plan:{core:0,attack:'pick',defense:'auto'},last:null,exhibitions:0}));
     });
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
@@ -54,11 +54,28 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForSelector('#over.gm-score-live:visible');
     assert.equal(await page.locator('.ms-team-card[data-focus]').count(),2);
     assert.equal(await page.locator('#over .b3r').count(),6);
+    // 和结算表对同一帧逐人、逐项比对，高阶评分也应使用相同的热度规则。
+    const checkCommand=async()=>assert.deepEqual(await page.evaluate(()=>{
+      const {rows,columns}=PH.BXH.managerRows(), bad=[];
+      for(const p of PH.game.G.players.slice(0,3)) {
+        const tr=document.querySelector('#over-stats [data-testid=b3-row-'+p.id+']');
+        for (const cell of tr.querySelectorAll('td[data-stat]')) {
+          const index=columns.findIndex(c=>c.key===cell.dataset.stat);
+          const stat=rows.get(p.arch.key)[index];
+          if (index<0 && !['PTS','FG','3P','REB','OREB','AST','STL','BLK','TO','ASTTO','GmSc'].includes(cell.dataset.stat)) continue;
+          if (!stat || String(stat.value)!==cell.textContent || stat.heat!==cell.className) bad.push([p.arch.key,cell.dataset.stat]);
+        }
+      }
+      return bad;
+    }),[]);
     await check('game');
+    await checkCommand();
     await click('[data-bo=heat]');
     assert.equal(await page.locator('.ms-high,#over-stats td:is(.g1,.g2,.g3,.b1,.b2)').count(),0);
+    await checkCommand();
     await click('[data-bo=heat]'); await click('[data-bo=adv]');
     await check('advanced',1366,768);
+    await checkCommand();
     await click('[data-bo=adv]');
     await click('[data-bv=totals]');
     await check('totals',1440,900);

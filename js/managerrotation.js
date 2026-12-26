@@ -15,6 +15,7 @@
       for (const p of players) levels.set(p, 100);
       subs = initial.filter(k => !players.some(p => p.tm === 0 && p.arch.key === k));
       bench.starts = 0;
+      bench.signature?.start();
     }
     function energy(key) {
       if (typeof key !== 'string') return levels.get(key) ?? 100;
@@ -31,11 +32,12 @@
         for (const p of players) p.stam = Math.min(p.stam, cap(p));
         return;
       }
+      bench.signature?.tick(dt,levels);
       for (const p of players) {
         // 长期负荷只看比赛时间、跑动和持球/对抗，瞬时体力的回充和开球补给不会冲抵它。
         const work = .15 + .1 * Math.min(1, p.speed / 7) + (p.hasBall ? .06 : 0)
           + (p.action || p.post || p.box ? .07 : 0);
-        const level = levels.get(p), rate = work * (1 + .55 * (.75 - (p.arch.sta ?? .75)));
+        const level = levels.get(p), rate = work * (p.tm===0 ? 1-(bench.signature?.info.saving || 0) : 1) * (1 + .55 * (.75 - (p.arch.sta ?? .75)));
         // 超长局进入低体力区后逐渐放缓，避免双方长时间同时空槽。
         levels.set(p, Math.max(0, level - rate * dt * Math.min(1, level / 30)));
         p.stam = Math.min(p.stam, cap(p));
@@ -82,6 +84,7 @@
       outgoing.opp = null; outgoing.hasBall = false;
       p.id = slot; p.nextCut = G.time + 1 + slot;
       players[slot] = p;
+      bench.signature?.enter(p);
       G.stats[slot] = back?.stats || { ...A.newStats(), ast:0 };
       G.streak[slot] = back?.streak || 0;
       G.scout[slot] = back?.scout || {};

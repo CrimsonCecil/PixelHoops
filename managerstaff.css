@@ -1,0 +1,194 @@
+/* 经理人签约。等级取自球员卡，首发和触发条件始终可见。 */
+#manager-board .mh-draft {
+  --mh-unit:clamp(15px,min(1.32vw,2.25dvh),22px);
+  --mh-pad:clamp(12px,1.35vw,25px);
+  display:grid; gap:var(--mg-gap); font-size:var(--mh-unit);
+}
+#manager-board :where(.mh-top,.mh-top>div,.mh-team span,.mh-line,.mh-match,.mh-signed,.mh-power strong,.mh-line span) {
+  display:flex; align-items:center; gap:.6em;
+}
+#manager-board .mh-top { justify-content:space-between; padding:3px 0 5px }
+#manager-board .mh-top>div:first-child span { padding:.16em .65em; color:#132135; background:var(--mg-mint) }
+#manager-board .mh-top h2 { font-size:1.55em; color:#ffe194 }
+#manager-board .mh-team { gap:1.35em }
+.mh-team canvas,[data-coach-face] { image-rendering:pixelated; flex:none; height:auto }
+#manager-board .mh-team canvas { width:2.25em }
+#manager-board .mh-team span { color:#fff1de; gap:.3em }
+.mh-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:clamp(12px,1.45vw,26px) }
+#manager-board .mh-card {
+  position:relative; min-width:0; display:grid; grid-template-rows:auto auto 1fr auto auto;
+  background:linear-gradient(150deg,#272c4a 10%,#151a31 78%);
+  border:2px solid color-mix(in srgb,var(--rating) 68%,#2e3251);
+  box-shadow:0 5px #0a0e21,inset 0 2px #ffffff16; isolation:isolate;
+}
+#manager-board .mh-card:is(:hover,:focus-within,:has(.pf)) {
+  border-color:var(--rating); box-shadow:0 0 22px color-mix(in srgb,var(--rating) 27%,transparent),0 5px #0a0e21;
+}
+#manager-board .mh-photo {
+  height:clamp(150px,min(18vw,28dvh),314px); display:flex; align-items:end; justify-content:center;
+  position:relative; isolation:isolate; overflow:hidden; border-bottom:2px solid var(--rating);
+  background:
+    linear-gradient(120deg,#0c133545 32%,transparent 32% 65%,#10152a38 65%),
+    repeating-linear-gradient(-43deg,transparent 0 18px,#fff1 18px 19px),
+    radial-gradient(ellipse at 52% 80%,color-mix(in srgb,var(--rating) 75%,#f9fbff),color-mix(in srgb,var(--rating) 30%,#141931) 62%,#191d3b);
+}
+.mh-photo::before,.mh-photo::after { content:""; position:absolute; inset:auto 0 0; height:40%; z-index:-1 }
+.mh-photo::before {
+  background:repeating-linear-gradient(90deg,transparent 0 4px,#0c1329bb 4px 9px),
+    repeating-linear-gradient(0deg,#10152c 0 6px,#d8eeff42 6px 9px);
+  clip-path:polygon(0 8%,8% 8%,8% 23%,13% 23%,13% 47%,24% 47%,24% 31%,32% 31%,32% 62%,68% 62%,68% 42%,75% 42%,75% 21%,86% 21%,86% 50%,93% 50%,93% 0,100% 0,100% 100%,0 100%);
+}
+.mh-photo::after { height:9%; background:#111731; border-top:2px solid #ffffff61 }
+#manager-board .mh-photo canvas { height:96%; max-width:68%; object-fit:contain; object-position:bottom; width:auto; filter:drop-shadow(0 2px 0 #090d20) }
+#manager-board .mh-rating { position:absolute; top:.55em; left:.72em; color:var(--rating); text-shadow:0 2px #0c122a }
+#manager-board .mh-rating b { display:block; font:normal 2.1em/1.05 var(--font); text-shadow:var(--rating-glow),0 2px #0c122a }
+#manager-board .mh-type { position:absolute; top:.8em; right:0; background:#18203a; color:#eae9ff; font-size:.92em; padding:.25em .65em }
+#manager-board .mh-card:first-child .mh-type { background:var(--mg-mint); color:#14213b }
+#manager-board .mh-bio { text-align:center; padding:.6em .3em }
+#manager-board .mh-bio h3 { color:#fff2cf; font-size:1.5em }
+#manager-board .mh-bio p { margin-top:.18em; color:#c9c5dc; font-size:.95em }
+#manager-board .mh-power {
+  background:#0d142bbd; margin-inline:var(--mh-pad); padding:.78em .9em;
+  border-left:3px solid var(--rating); display:grid; gap:.37em; align-content:start;
+}
+#manager-board .mh-power strong,#manager-board .mh-line strong { color:var(--rating); font:normal 1.22em/1.22 var(--font) }
+#manager-board :is(.mh-power,.mh-line) svg { width:1em; height:1.08em; flex:none }
+#manager-board .mh-power p { color:#f8f7ff; font-size:1em; line-height:1.4 }
+#manager-board .mh-match { justify-content:space-between; padding:.75em var(--mh-pad); color:#f6f3ff }
+#manager-board .mh-match b { color:var(--rating); font:inherit }
+#stage #manager-board .mh-card button {
+  margin:0 var(--mh-pad) var(--mh-pad); font-size:1.12em; padding:.55em; min-height:42px;
+  border:1px solid var(--rating); color:#fff4dc; background:color-mix(in srgb,var(--rating) 21%,#121730);
+}
+#stage #manager-board .mh-card button:is(:hover,.pf,:focus-visible) {
+  background:var(--rating); color:#08132b; outline:2px solid #fff4cd; outline-offset:2px;
+}
+#manager-board .mh-rule { text-align:center; margin:4px 0 }
+#manager-board .mh-signed { gap:.75em; font-size:var(--mg-small) }
+#manager-board .mh-signed canvas { width:3.4em; background:#353854; border-bottom:2px solid var(--rating) }
+#manager-board .mh-line { gap:1.2em }
+#manager-board .mh-line span { gap:.35em; color:#ffedbc; font-size:1.12em }
+#manager-board .mh-line svg { color:var(--rating) }
+#manager-board .mh-start>p { margin-left:auto }
+#manager-board .md-top .md-draw-actions { margin-left:auto }
+#gm-break .mb-titlebar .mh-live { color:var(--rating); order:0; max-width:100% }
+#gm-break .mh-live summary { cursor:pointer; list-style:none; display:flex; align-items:center; gap:.5em; font:inherit }
+#gm-break .mh-live summary::-webkit-details-marker { display:none }
+#gm-break .mh-live summary::after { content:"▾"; color:#babce6 }
+#gm-break .mh-live[open] summary::after { transform:rotate(180deg) }
+#gm-break .mh-live p { color:#ffedbc; padding:.3em .6em; background:#252c48 }
+#gm-break .mh-live canvas { width:2em }
+#gm-break .mh-live em { color:var(--mg-mint); font-size:1em }
+#gm-break .mb-titlebar>em { order:1 }
+#mh-trigger {
+  position:absolute; z-index:18; left:1.3%; bottom:8%; width:max-content; max-width:94%;
+  background:#15182df2; border:1px solid var(--rating); border-left:4px solid var(--rating); padding:.45em .9em .45em .55em;
+  color:#fff5db; display:flex; align-items:center; gap:.8em; font:clamp(14px,1.25vw,21px)/1.35 var(--font); pointer-events:none;
+}
+#mh-trigger strong { color:var(--rating); font-weight:normal }
+#mh-trigger p { font:inherit; margin:0 }
+#mh-trigger canvas { width:3.2em }
+@media(prefers-reduced-motion:no-preference) {
+  .mh-card { animation:mh-deal .36s steps(8,end) both; animation-delay:calc(var(--order)*.09s) }
+  @keyframes mh-deal { from { opacity:0; transform:translateY(14px) rotateY(78deg) } to { opacity:1; transform:none } }
+  #mh-trigger { animation:mh-in .22s steps(5,end) both }
+  @keyframes mh-in { from { opacity:0; translate:0 10px } to { opacity:1; translate:0 0 } }
+}
+@media(max-width:1050px) {
+  #manager-board .mh-start>p { display:none }
+  #gm-break .mb-titlebar .mh-live { order:4 }
+  #manager-board .mh-team { gap:.6em }
+  #manager-board .mh-type { font-size:13px; padding:.2em .38em }
+}
+@media(max-width:800px) and (min-height:531px), (max-width:639px) {
+  #manager-board .mh-top { display:grid; gap:.55em }
+  #manager-board .mh-team { flex-wrap:wrap; gap:.35em .65em }
+  #manager-board .mh-team small { display:none }
+  #manager-board .mh-team canvas { width:1.8em }
+  .mh-list { grid-template-columns:minmax(0,1fr) }
+  #manager-board .mh-card { grid-template-columns:34% 1fr; grid-template-rows:auto 1fr auto; --mh-pad:10px }
+  #manager-board .mh-photo { grid-column:1; grid-row:1/3; height:auto; min-height:134px; border:0 }
+  #manager-board .mh-photo canvas { width:100%; height:auto; max-width:138px; position:absolute; bottom:0 }
+  #manager-board .mh-rating { z-index:1; left:6px; top:4px; font-size:12px }
+  #manager-board .mh-rating b { font-size:1.65em }
+  #manager-board .mh-type { top:5px; font-size:12px }
+  #manager-board .mh-bio { text-align:left; padding:6px 10px 2px }
+  #manager-board .mh-bio h3 { font-size:1.26em }
+  #manager-board .mh-bio p { font-size:13px }
+  #manager-board .mh-power { background:none; padding:4px 10px 7px; border:0; margin:0; gap:.16em }
+  #manager-board .mh-power strong { font-size:1.05em; gap:.35em }
+  #manager-board .mh-power p,#manager-board .mh-power small { font-size:14px }
+  #manager-board .mh-match { grid-column:1; padding:5px 2px; justify-content:center; text-align:center; font-size:13px }
+  #manager-board .mh-match small { display:none }
+  #stage #manager-board .mh-card button { margin:3px 8px 8px; min-height:38px; padding:5px 4px; font-size:16px }
+  #manager-board .mh-rule { text-align:left }
+  #manager-board .mh-signed p span { display:block }
+  #manager-board .mh-signed p i { display:none }
+  #manager-board .md-top:has([data-act=redraw]) { flex-wrap:wrap }
+  #manager-board .md-top:has([data-act=redraw]) .md-draw-actions { width:100%; justify-content:space-between }
+  #stage #manager-board .md-top:has([data-act=redraw]) button { margin-left:0 }
+  #mh-trigger { bottom:16% }
+}
+@media (max-width:355px) {
+  #manager-board .mh-bio p { display:none }
+  #manager-board .mh-photo canvas { width:95% }
+  #manager-board .mh-rating { font-size:11px }
+  #manager-board .mh-type { font-size:11px }
+}
+
+@media (min-width:640px) and (max-height:530px) {
+  #manager-board .mh-draft { --mh-pad:7px; --mh-unit:14px; gap:5px }
+  #manager-board .mh-top { padding:0 }
+  #manager-board .mh-top h2 { font-size:1.28em; white-space:nowrap }
+  #manager-board .mh-team small,#manager-board .mh-bio { display:none }
+  #manager-board .mh-team canvas { width:1.8em }
+  #manager-board .mh-photo { height:clamp(76px,22dvh,112px) }
+  #manager-board .mh-type { top:.35em; font-size:12px }
+  #manager-board .mh-rating { top:4px; left:7px; font-size:12px }
+  #manager-board .mh-power { padding:5px 7px; margin:5px 5px 0; gap:2px }
+  #manager-board .mh-power strong { font-size:16px }
+  #manager-board .mh-power p,#manager-board .mh-power small { font-size:13px; line-height:1.28 }
+  #manager-board .mh-match { padding:5px 8px; font-size:13px }
+  #manager-board .mh-match small { display:none }
+  #stage #manager-board .mh-card button { padding:.35em; min-height:36px }
+  #mh-trigger { bottom:12%; max-width:40%; padding:4px; font-size:13px }
+  #mh-trigger canvas { width:2.6em }
+}
+
+/* 经理人的性格在签约前可见，技犯的代价在卡面和临场提示里都保留。 */
+#manager-board .mh-bio h3 small {
+  display:inline-block; margin-left:.55em; padding:0 .35em; vertical-align:.12em;
+  font-size:.64em; color:var(--rating); border:1px solid color-mix(in srgb,var(--rating) 62%,transparent);
+}
+#manager-board .mh-risk,#gm-break .mh-risk { color:#ffb095; line-height:1.3; text-wrap:balance }
+@media (min-width:801px) and (min-height:531px) {
+  #manager-board .mh-draft:has(.mh-risk) .mh-photo { height:clamp(137px,min(16vw,24dvh),288px) }
+}
+#ml-call {
+  position:absolute; z-index:23; bottom:8%; left:1.3%; display:flex; align-items:center; gap:.65em;
+  width:max-content; max-width:94%; padding:.4em .9em .4em .5em; pointer-events:none;
+  font:clamp(15px,1.3vw,22px)/1.32 var(--font); color:#fff5db;
+  background:linear-gradient(111deg,#2e2346f7,#121328f7); border:1px solid var(--rating);
+  border-left:4px solid var(--rating); box-shadow:0 3px 0 #0d1027ac;
+}
+#ml-call canvas { width:3em; image-rendering:pixelated; flex:none }
+#ml-call strong { color:var(--rating); font-weight:400; font-size:.92em }
+#ml-call p { margin:0; font:inherit }
+#ml-call.ml-ref { --rating:#9be6ff; background:#0a2133f5 }
+#ml-call .ml-whistle { width:2.1em; text-align:center; background:#b5f5ff; color:#152735; padding:.25em; font-size:1.3em }
+#ml-call[data-scene=plan] { z-index:42; left:4%; bottom:2.4% }
+#ml-call[data-scene=cutin] { z-index:49; bottom:5%; left:50%; transform:translateX(-50%) }
+#stage:has(#ml-call) #mh-trigger { visibility:hidden }
+@media (max-width:740px) {
+  #ml-call { font-size:14px; bottom:15% }
+  #ml-call[data-scene=plan] { left:2%; bottom:10% }
+  #manager-board .mh-bio h3 small { font-size:13px }
+}
+@media (max-height:530px) {
+  #ml-call { font-size:13px; padding:3px 7px; bottom:14% }
+  #ml-call canvas { width:2.5em }
+  #ml-call[data-scene=cutin] { bottom:2% }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #ml-call { animation:mh-in .14s steps(4,end) both }
+}

@@ -1,0 +1,113 @@
+// 街区经理人场边喊话。台词按事件触发，节流用实际时间，不占用实战随机数。
+(function(){
+  const PH=window.PH, $=id=>document.getElementById(id);
+  let pending,expiry,sequence=0,quietUntil=0,coach=null,live=null;
+  const line=(role,n)=>PH.managerLines[role].lines[n];
+  const duration=(role,n)=>line(role,n).n*24;
+  function dismiss(){
+    clearTimeout(expiry);
+    $('ml-call')?.remove();
+    PH.audio.stopCoachVoice();
+  }
+  function clear(){
+    ++sequence;
+    clearTimeout(pending);
+    dismiss();
+  }
+  function stop(){
+    clear();
+    coach=live=null;
+    quietUntil=0;
+  }
+  function available(){
+    const g=PH.game.G;
+    return live && PH.T3.T.manager===live && PH.T3.T.on && !g.replay && !g.intro && g.winner<0
+      && !PH.audio.paused && !PH.managerCutin.active && !document.hidden;
+  }
+  function show(d,role,n,title,scene,valid){
+    clear();
+    const seq=sequence,it=line(role,n),ref=role==='ref';
+    const box=document.createElement('div');
+    box.id='ml-call';box.dataset.scene=scene;box.dataset.role=role;
+    box.className=ref?'ml-ref':PH.vcl(d.ovr);
+    box.setAttribute('role','status');
+    box.innerHTML=`${ref?'<span class="ml-whistle">哨</span>':'<canvas width="40" height="40" aria-hidden="true"></canvas>'}
+      <div><strong>${ref?'裁判':d.name} · ${title}</strong><p>${it.t}</p></div>`;
+    if(!ref) PH.managerPortrait.draw(box.querySelector('canvas'),d.id);
+    $('stage').append(box);
+    const alive=()=>sequence===seq && box.isConnected && valid();
+    PH.audio.coachVoice(role,n,alive);
+    expiry=setTimeout(()=>{ if(seq===sequence)dismiss(); },Math.max(1850,duration(role,n)+360));
+  }
+  function plan(d){
+    if(!d) return;
+    show(d,d.role,0,'布阵','plan',()=>$('menu').dataset.view==='manager' && !!document.querySelector('.mg-planning'));
+  }
+  function cutin(){
+    if(!coach || !live) return;
+    quietUntil=performance.now()+3700;
+    show(coach,coach.role,1,'变阵','cutin',()=>PH.T3.T.manager===live && !PH.audio.paused);
+  }
+  function after(ms,fn){
+    const seq=sequence;
+    clearTimeout(pending);
+    pending=setTimeout(()=>{ if(sequence===seq && available())fn(); },ms);
+  }
+  function afterPlayer(wait,fn) {
+    after(Math.max(wait,Math.min(2350,PH.audio.voiceRemaining()+60)),fn);
+  }
+  function start(bench){
+    stop();
+    live=bench;
+    coach=bench.signature?.info;
+    if(!coach) return;
+    const d=coach, role=d.role;
+    let scores=[0,0],fouls=0;
+    PH.audio.warmCoachVoice(role); PH.audio.warmCoachVoice('ref');
+    bench.onScore=(tm,assisted)=>{
+      if(!available() || performance.now()<quietUntil || $('mh-trigger')) return;
+      const variant=scores[tm]++%2;
+      // 纯趣味卡第一次得分或打铁改由技能台词接管。
+      if(d.flavor && !bench.signature.active && d.condition==='score' && tm===0) return;
+      quietUntil=performance.now()+(role==='hot'?5900:8200);
+      let n=(tm?4:2)+variant;
+      if(!tm && role==='calm') n=assisted?2:3;
+      if(!tm && role==='warm') n=assisted?3:2;
+      if(!tm && d.id===6) n=3;
+      afterPlayer(880,()=>{
+        if(!$('mh-trigger')) show(d,role,n,tm?'失分':'好球','game',available);
+      });
+    };
+    bench.onFoul=(tm,technical)=>{
+      if(!available()) return;
+      if(tm===0){
+        if(!PH.game.G.ft?.blocking && performance.now()>=quietUntil){
+          quietUntil=performance.now()+4600;
+          afterPlayer(980,()=>show(d,'ref',0,'防守犯规','game',available));
+        }
+        return;
+      }
+      fouls++;
+      if(!technical && (fouls%2===0 || performance.now()<quietUntil-4200))return;
+      const n=role==='hot' && technical?7:6;
+      const reply=technical?3:role==='hot'?(fouls%4===1?7:1):role==='comic'?5:
+        PH.game.G.ft?.blocking?6:(fouls%4===1?4:2);
+      quietUntil=performance.now()+8500;
+      afterPlayer(920,()=>{
+        show(d,role,n,technical?'抗议过激':'质疑判罚','game',available);
+        after(duration(role,n)+160,()=>{
+          show(d,'ref',reply,technical?'场边判罚':'维持判罚','game',available);
+          if(!technical && (role==='calm'||role==='warm') && fouls===1){
+            after(duration('ref',reply)+180,()=>show(d,role,7,'提醒队员','game',available));
+          }
+        });
+      });
+    };
+    bench.signature.notify=info=>{
+      if(!info.flavor) { PH.managerStaff.notify(info);return; }
+      quietUntil=performance.now()+5300;
+      afterPlayer(620,()=>show(info,role,info.condition==='miss'?7:2,info.skill,'game',available));
+    };
+  }
+  PH.managerTalk={plan,cutin,start,clear,stop};
+})();

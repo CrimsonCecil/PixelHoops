@@ -154,7 +154,7 @@ async function scenario(name, options = {}) {
     const main = read('main'), gate = main.slice(main.indexOf('  const ROOM_INTRO_WAIT'), main.indexOf('  const roomAudio'));
     const room = { role: options.peer, active: true, links: new Map(options.peer === 'host' ? [[1, {}]] : []) };
     const rooms = { introDone: () => options.onDone?.(), input() {}, inputs: () => ({}), relaying: () => true, deltaOk: () => false, congested: () => false, broadcast() {} };
-    Object.assign(ctx, { room, rooms, matchConfig: { mode: options.mode || 'online' }, localSlot: options.peer === 'host' ? 0 : 1, netFrame: 0, netSent: 0,
+    Object.assign(ctx, { room, rooms, managerMatch: null, matchConfig: { mode: options.mode || 'online' }, localSlot: options.peer === 'host' ? 0 : 1, netFrame: 0, netSent: 0,
       DT: 1 / 60, roomAudio: [], skipTick() {}, aiOn: false, aiSync() {}, document: { hidden: false }, roomSnapshot: () => ({ players: G.players }), netDelta: (state) => state });
     ctx.PH.tapeView = { open: false };
     vm.runInContext(gate + main.slice(main.indexOf('  function matchInput('), main.indexOf('  function aiAllowed()')) + main.split('\n').find(s => s.includes('function step(n)')), ctx);

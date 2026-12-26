@@ -19,7 +19,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const team=['curry','giannis','sengun'], reserves=['naw','yao'];
     await page.evaluate(({team,reserves})=>{
       const m=PH.manager;
-      localStorage.setItem(m.key,JSON.stringify({...m.get(),team,reserves,pack:null}));
+      localStorage.setItem(m.key,JSON.stringify({...m.get(),team,reserves,pack:null,coachId:6}));
       PH.managerView.open();
       PH.game.seed(27);window.advanceTime(17);
     },{team,reserves});

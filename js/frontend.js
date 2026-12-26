@@ -61,11 +61,13 @@
     PH.directory.stop(); published = ''; ctx.rooms.close(); resetRoom(); ctx.status('');
     ctx.opts.opponent = 'cpu'; ctx.redraw(); go(next);
   }
-  function openManager() {
+  function openManager(fromMenu=false) {
+    const welcome=fromMenu && PH.managerProfile.firstVisit();
     $('menu').querySelectorAll('.pf,.pf2').forEach(b => b.classList.remove('pf','pf2'));
     PH.managerView.open();
     go('manager');
     $('menu').scrollTop = 0;
+    if (welcome) PH.managerProfile.show();
   }
   function leaveManager() {
     PH.managerView.leave();
@@ -407,7 +409,7 @@
       control3: ctx.control3, setControl3: ctx.setControl3, circuitSlot: ctx.circuitSlot, setCircuitSlot: ctx.setCircuitSlot });
     $('front-circuit').onclick = openCircuit;
     PH.managerView.mount($('manager-board'), { start:ctx.managerStart, back:leaveManager, resume:ctx.managerResume });
-    $('front-manager').onclick = openManager;
+    $('front-manager').onclick = () => openManager(true);
     $('menu').addEventListener('click', (e) => {
       const b = e.target.closest('button, a[data-home]'); if (!b) return;
       if (b.matches('a')) e.preventDefault();

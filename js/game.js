@@ -3238,7 +3238,8 @@
   function presentDefensiveFoul(andOne) {
     sfx('foulWhistle');
     vo(G.players[G.ft.id], andOne ? 'foulAndOne' : 'foulShot', 'pri');
-    beginFreeThrow(G.ft.blocking ? '防守阻挡' : '防守犯规');
+    beginFreeThrow(G.ft.coachTechnical ? '教练技犯 · 加罚一球' : G.ft.blocking ? '防守阻挡' : '防守犯规');
+    if (G.mode === 't3') G.h5?.foulCall?.(G.ft);
     G.banner.foul = true;
   }
   function finishFoulStop(dt) {

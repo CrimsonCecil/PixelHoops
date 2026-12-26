@@ -1139,6 +1139,8 @@
   function toMenu() {
     if (managerMatch) {
       PH.managerCutin.stop();
+      PH.managerTalk.stop();
+      PH.managerStaff.clear();
       settleManager(); PH.manager.cancel(); managerMatch = null;
       for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-stats-close','gm-stars']) show(id,false);
       managerBox = null;
@@ -1197,6 +1199,8 @@
     const m = managerMatch;
     PH.managerCutin.stop();
     m.before = null;
+    PH.managerStaff.clear();
+    PH.managerTalk.start(m.bench);
     m.bench.onAdjustment = (sub,reply) => {
       const change = sub && { side:0, title:'奇兵登场', key:sub.key,
         detail:GM.ARCH[sub.key].name+' 换下 '+GM.ARCH[sub.out].name };
@@ -1212,6 +1216,8 @@
   }
   function settleManager() {
     if (managerMatch && !managerMatch.result && G.winner >= 0) {
+      PH.managerTalk.stop();
+      PH.managerStaff.clear();
       managerMatch.result = PH.manager.finish(G.winner,G.score);
       show('gm-live',false); show('gm-timeout',false); show('gm-stats-pause',false);
     }
@@ -1234,11 +1240,12 @@
     const cards=events.filter(Boolean);
     if (!cards.length || !managerMatch || G.winner>=0) return;
     PH.managerCutin.show(cards,()=>{ PH.input.clearSys(); PH.input.flush(); });
+    if(cards.some(c=>c.side===0)) PH.managerTalk.cutin();
   }
   function managerResume() {
     const {before,bench} = managerMatch;
     managerMatch.before=null;
-    show('gm-break',false); setPause(false); PH.input.clearSys(); PH.input.flush();
+    show('gm-break',false); setPause(false); PH.audio.setPaused(false); PH.input.clearSys(); PH.input.flush();
     if (before) {
       const change=bench.coach.event(0,before,bench.plan);
       if (change) {
@@ -2844,6 +2851,12 @@
       fta, ftm, pf, ftp: pc(ftm, fta), fgp: pc(x.fg, x.fga), tpp: pc(x.tp, x.tpa), inp: pc(x.inm, x.ina), ts: pc(pts, 2 * (x.fga + 0.44 * fta)), efg: pc(x.fg + 0.5 * x.tp, x.fga), tpar: pc(x.tpa, x.fga), ppp: pts / poss,
       gms: pts + 0.4 * x.fg - 0.7 * x.fga - 0.4 * (fta - ftm) + 0.7 * x.oreb + 0.3 * x.dreb + x.stl + 0.7 * x.blk - 0.4 * pf - x.tov + 0.7 * (x.ast || 0) });
   }
+  // 各队按合计的助攻和失误相除。零失误与一次失误区分开，双方都没数据时不比较。
+  const assistRatio = p => p.tov > 0 ? (p.ast || 0) / p.tov : p.ast > 0 ? Infinity : null;
+  function ratioText(p) {
+    const value = assistRatio(p);
+    return value == null ? '—' : value === Infinity ? '∞' : value.toFixed(1);
+  }
   // 列：[标题, 取值, 显示, 说明, 选项]  选项 low = 越少越好；el = 精英阈值；bad = 拖后腿阈值；q = 样本门槛
   const C = {
     PTS: ['得分', (p) => p.pts, null, '得分', { el: (p) => p.pts >= 21 && p.fgp >= 0.55 }],
@@ -2854,6 +2867,7 @@
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
     AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后 3 秒内出手命中的传球）', { el: (p) => p.ast >= 3 }],
+    ASTTO: ['助失比', assistRatio, ratioText, '助攻 ÷ 失误。∞ 表示有助攻且零失误，— 表示两项均为零', { q: p => (p.ast || 0) + (p.tov || 0) >= 2 }],
     OOP: ['空接', (p) => p.alley || 0, (p) => p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—', '空接命中 / 出手', { neutral: true }],
     OOPP: ['送空接', (p) => p.alleyPass || 0, null, '发出空接传球的次数，包括被断和没接到', { neutral: true }],
     OOPC: ['接空接', (p) => p.alleyCatch || 0, (p) => p.alleyTarget ? (p.alleyCatch || 0) + '/' + p.alleyTarget : '—', '接稳 / 作为空接目标；接住落地也算接稳', { neutral: true }],
@@ -2879,10 +2893,10 @@
     'USG%': ['USG%', (p) => p.usg, (p) => fp(p.usg), '球权使用率 (FGA + TO) / 全队 (FGA + TO)', { neutral: true }],
     GmSc: ['GmSc', (p) => p.gms, (p) => p.gms.toFixed(1), 'Hollinger 单场综合表现分（含 0.7×助攻）', { el: (p) => p.gms >= 20 }],
   };
-  PH.BXH = { C, renderCircuitTotals };
+  PH.BXH = { C, renderCircuitTotals, managerRows };
   const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   // 前板和总篮板放一起；再看助攻、投篮、防守与失误，专项靠后。
-  const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'ASTTO', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   const ADVC = ['TS%', 'eFG%', '3PAr', 'PPP', 'GmSc'];
   function heatCls(k, P, i) {
     const c = C[k], o = c[4], v = c[1](P[i]), w = c[1](P[1 - i]);
@@ -2906,7 +2920,7 @@
   const col3 = (k) => COL3[k] || C[k];
   const val3 = (k, p) => { const c = col3(k); return c[2] ? c[2](p) : c[1](p); };
   const head3 = (cols, cat = false) => '<thead><tr><th class="pcol" scope="col">球员</th>' +
-    cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + '">' + col3(k)[0] + '</th>').join('') +
+    cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + (cat && k === 'ASTTO' ? '。仅供参考，不计胜项' : '') + '">' + col3(k)[0] + '</th>').join('') +
     (cat ? '<th class="cw" scope="col">胜项</th>' : '') + '</tr></thead>';
   const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
   const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
@@ -2921,17 +2935,18 @@
   };
   const TEAM_GRADE_LABEL3 = { g3: '出色', g2: '良好', b1: '偏差', b2: '很差' };
   function teamValue3(k, stats) {
+    if (k === 'ASTTO') return C.ASTTO[4].q(stats) ? assistRatio(stats) : null;
     const shot = SHOOT3[k];
     if (shot) return stats[shot[1]] >= TEAM_SHOT_MIN3[k] ? pc(stats[shot[0]] || 0, stats[shot[1]]) : null;
     return val3(k, stats) * (C[k][4].low ? -1 : 1);
   }
   function teamLeader3(k, teams) {
     const [a, b] = teams.map(t => teamValue3(k, t));
-    return a == null || b == null || Math.abs(a - b) < 1e-9 ? -1 : a > b ? 0 : 1;
+    return a == null || b == null || a === b || Math.abs(a - b) < 1e-9 ? -1 : a > b ? 0 : 1;
   }
   function teamGrade3(k, stats, games, target) {
     const v = teamValue3(k, stats);
-    if (v == null) return '';
+    if (v == null || !TEAM_GRADE3[k]) return '';
     const rate = SHOOT3[k] ? v : v / games * (21 / (target || 21));
     const [gold, good, bad, poor] = TEAM_GRADE3[k];
     return gold != null && rate >= gold ? 'g3' : good != null && rate >= good ? 'g2' :
@@ -2980,7 +2995,7 @@
   }
   const Q3 = { FG: (p) => p.fga >= 4, 'FG%': (p) => p.fga >= 4, 'TS%': (p) => p.fga >= 4, 'eFG%': (p) => p.fga >= 4, '3P': (p) => p.tpa >= 3, '3P%': (p) => p.tpa >= 3, IN: (p) => p.ina >= 3, PPP: (p) => p.poss >= 4 };
   function heat3(k, P, i) {
-    const c = C[k], o = c[4], p = P[i], q = Q3[k] || (() => true);
+    const c = C[k], o = c[4], p = P[i], q = o.q || Q3[k] || (() => true);
     if (o.bad) { const b = o.bad(p); if (b) return 'b' + b; }
     if (o.el && o.el(p)) return 'g3';
     const v = c[1](p);
@@ -3002,6 +3017,16 @@
     const mvp = win < 0 ? null : tm[win].reduce((b, p) => (!b || P[p.id].gms > P[b.id].gms ? p : b), null);
     return { tm, tot, P, win, mvp, players, stats };
   }
+  // 临场指挥只展示我方，比较样本仍包含双方全部出过场的人，和结算表相同。
+  function managerRows() {
+    const { tm, P, stats } = box3Data();
+    const keys = [...boxCols3(G.fouls, stats.some(s => s.alleyPass || s.alleyFga)), 'GmSc'];
+    const columns = keys.map(key => ({ key, name:col3(key)[0], hint:col3(key)[3] }));
+    const rows = new Map(tm[0].map(p => [p.arch.key, keys.map(k => ({
+      value:val3(k, P[p.id]), heat:BX.heat ? heat3(k, P, p.id) : ''
+    }))]));
+    return { columns, rows, heat:BX.heat };
+  }
   function renderTeamOverview() {
     const table = $('over-stats'), { tot, win } = box3Data(), cols = boxCols3(G.fouls, tot.some(t => t.alleyFga));
     const teams = tot.map((t, i) => ({ ...t, pts: G.score[i] }));
@@ -3019,8 +3044,12 @@
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
     const D = box3Data(), alley = !cat && D.stats.some(s => s.alleyPass || s.alleyFga);
     const base = cat ? VIEWS3[view] : boxCols3(G.fouls, alley);
-    const cols = BX.adv ? base.concat(ADV3.filter(k => !base.includes(k)), alley ? OOP_ADV3 : []) : base;
-    const P = D.P, n = cols.length + 1 + (cat ? 1 : 0), cw = cat ? base.map((k) => catWin(k, D.tot)) : null;
+    // 分类赛附带显示助失比。胜项按原始 9/11 项的名称统计，避免插列后错位。
+    const cols = [...base];
+    if (cat) cols.splice(cols.indexOf('AST') + 1, 0, 'ASTTO');
+    if (BX.adv) cols.push(...ADV3.filter(k => !cols.includes(k)), ...(alley ? OOP_ADV3 : []));
+    const P = D.P, n = cols.length + 1 + (cat ? 1 : 0);
+    const winners = cat ? new Map(base.map(k => [k, catWin(k, D.tot)])) : null;
     const face = (p, cls) => '<canvas class="' + cls + '" width="32" height="32" data-pid="' + p.id + '"></canvas>';
     let h = head3(cols, cat);
     for (const t of [0, 1]) {
@@ -3033,8 +3062,8 @@
           cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val3(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
-      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map((k, j) => '<td data-stat="' + k + '" class="' + (cat && j < cw.length && cw[j] === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val3(k, T)) + '</td>').join('');
-      if (cat) { const w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
+      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map(k => '<td data-stat="' + k + '" class="' + (winners?.get(k) === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val3(k, T)) + '</td>').join('');
+      if (cat) { const cw = [...winners.values()], w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
       h += '</tr></tbody>';
     }
     $('over-stats').innerHTML = h;
@@ -3836,6 +3865,9 @@
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function frame(ts) {
     requestAnimationFrame(frame);
+    if (PH.managerProfile.open) {
+      last = ts; PH.managerProfile.pad(); return;
+    }
     if ($('rating-guide').open) {
       last = ts;
       const pad = PH.input.pollPads();
@@ -3982,6 +4014,7 @@
   }
   function draw(dt) {
     const courtside = PH.courtside.prepare(screen === 'menu' && !room.role && !PH.tapeView.open);
+    if(managerMatch && paused && !PH.audio.paused) PH.managerTalk.clear();
     PH.audio.setPaused(((screen === 'play' || screen === 'play5') && paused) || !!(PH.frontend && PH.frontend.quitting));
     playTeamAsk();
     musicPick();

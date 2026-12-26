@@ -15,7 +15,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.addInitScript(()=>{
       localStorage.setItem('ph_autofs','off');
       localStorage.setItem('ph_manager_v1',JSON.stringify({
-        team:['curry','giannis','sengun'],reserves:['naw','yao'],pack:null,wins:[],losses:0,
+        team:['curry','giannis','sengun'],reserves:['naw','yao'],pack:null,coachId:6,wins:[],losses:0,
         plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0
       }));
       const pad={connected:false,index:0,id:'QA',mapping:'standard',axes:[0,0,0,0],

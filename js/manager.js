@@ -1,6 +1,7 @@
 // 街区经理人 · 霓虹联赛。只读球员库，独立存档。比赛只接收本机本场的战术对象。
 (function () {
-  const PH = window.PH, G = PH.game, key = 'ph_manager_v1';
+  const PH = window.PH, G = PH.game, baseKey = 'ph_manager_v1';
+  let key = baseKey;
   const stages = [
     { name:'巷口新秀', court:'street', keys:['dmitchell','hauser','missi'], tip:'豪瑟守在外线。贴住射手，小心米西顺下。' },
     { name:'天桥快车', court:'art', keys:['schroder','rui','claxton'], tip:'施罗德切入后会找队友。留一人护筐，别放空底角。' },
@@ -32,8 +33,8 @@
   const copyPlan = p => ({ core:p.core, attack:p.attack, defense:p.defense,
     matchups:p.matchups?.slice() || null, switchRule:p.switchRule || 'auto' });
   const opponent = r => stages[r.wins.length] || encore;
-  function draw(r) {
-    const win = r.wins.length, excluded = new Set([...r.team, ...r.reserves, ...stages.flatMap(o => o.keys), ...encore.keys]);
+  function draw(r, previous=[]) {
+    const win = r.wins.length, excluded = new Set([...previous, ...r.team, ...r.reserves, ...stages.flatMap(o => o.keys), ...encore.keys]);
     // 首轮按位置选人。补强包覆盖三个位置，各自可以替换任意一人。
     const base = win ? [0,85,88,91,94,97][win] : 81;
     return [0,1,2].map(i => {
@@ -70,6 +71,35 @@
     if (persistent) try { localStorage.setItem(key,next); } catch { persistent = false; }
     raw = next;
   }
+  // 首发齐备才生成经理人签。候选和结果都跟随本届存档，旧球队只补签，不重建阵容。
+  function ensureCoaches() {
+    const S=PH.managerSkills;
+    if (!S) return false;
+    if (run.team.length<3 || run.pack || S.valid(run.coachId)) {
+      if (!('coachPack' in run)) return false;
+      delete run.coachPack;
+      return true;
+    }
+    const a=run.coachPack;
+    if (Array.isArray(a) && a.length===3 && new Set(a).size===3 && a.every(S.valid)) return false;
+    run.coachPack=S.draw(run.team);
+    return true;
+  }
+  function hire(id) {
+    if (sync() || pending || run.pack || run.team.length!==3 || !PH.managerSkills.valid(id) ||
+        PH.managerSkills.valid(run.coachId) || !run.coachPack?.includes(id)) return false;
+    run.coachId=id; delete run.coachPack;
+    save(); return true;
+  }
+  function canRedraw(r) {
+    return !!(r.pack && r.team.length===3 && !r.redrawn && PH.managerSkills?.get(r.coachId)?.redraw);
+  }
+  function redraw() {
+    if (sync() || pending || !canRedraw(run)) return false;
+    run.pack=draw(run,run.pack);
+    run.redrawn=true;
+    save(); return true;
+  }
   function sync() {
     if (!persistent && run) return false;
     let text;
@@ -78,9 +108,22 @@
     let parsed;
     try { parsed = JSON.parse(text); } catch {}
     if (parsed && typeof parsed==='object' && parsed.reserves===undefined) parsed.reserves=[];
-    if (valid(parsed)) { run = parsed; run.plan = copyPlan(parsed.plan); raw = text; }
+    if (valid(parsed)) { run = parsed; run.plan = copyPlan(parsed.plan); raw = text; if (ensureCoaches()) save(); }
     else { run = fresh(); save(); }
     return true;
+  }
+  // 首份档案直接沿用原进度。进行中的比赛、仅存于内存的进度都不能被切走。
+  function useProfile(id) {
+    if (!/^[a-z0-9-]+$/.test(id) || pending) return false;
+    const next = id === 'local' ? baseKey : baseKey + '_' + id;
+    if (key === next) return true;
+    if (!persistent && run) return false;
+    const prev = {key,run,raw,persistent};
+    key = next; run = null; raw = null;
+    sync();
+    if (persistent) return true;
+    ({key,run,raw,persistent} = prev);
+    return false;
   }
   function choose(k, out = -1) {
     if (sync() || pending || !run.pack) return false;
@@ -100,7 +143,7 @@
       }
       run.pack = run.team.length === 3 ? null : draw(run);
     }
-    save(); return true;
+    ensureCoaches(); save(); return true;
   }
   function reset() {
     if (sync() || pending) return false;
@@ -108,7 +151,7 @@
   }
   // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
   function arrange(team, next, reserves=run?.reserves) {
-    if (sync() || pending || run.pack || !validPlan(next) || !validTeam(team,reserves) ||
+    if (sync() || pending || run.pack || run.coachPack || !validPlan(next) || !validTeam(team,reserves) ||
         team.length!==3 || reserves.length!==run.reserves.length ||
         ![...run.team,...run.reserves].every(k=>team.includes(k) || reserves.includes(k))) return false;
     run.team = [...team];
@@ -118,7 +161,7 @@
     return true;
   }
   function plan(next) {
-    if (!validPlan(next) || sync() || run.pack || pending && pending.raw !== raw) return false;
+    if (!validPlan(next) || sync() || run.pack || run.coachPack || pending && pending.raw !== raw) return false;
     run.plan = copyPlan(next); save();
     if (pending) {
       if (pending.bench.plan.core !== next.core) pending.bench.starts = 0;
@@ -128,12 +171,13 @@
     return true;
   }
   function begin() {
-    if (sync() || pending || run.pack || run.team.length !== 3) return null;
+    if (sync() || pending || run.pack || run.coachPack || run.team.length !== 3) return null;
     const other = opponent(run);
     const config = { mode:'t3', slots:run.team.concat(other.keys).map(arch => ({ arch, role:'cpu' })),
       target:21, clock:24, diff:1, court:other.court };
     pending = { raw, bench:coach(run.plan) };
     const b=pending.bench;
+    b.signature=PH.managerSkills?.create(run.coachId);
     b.foe=coach(initial());
     b.coach=PH.managerCoach?.create(b);
     PH.managerRotation?.attach(b,run.reserves.slice());
@@ -152,6 +196,7 @@
       run.wins.push(result);
       // 盯人名单仅适用于本关。换防偏好跨关保留。
       run.plan.matchups = null;
+      delete run.redrawn;
       run.pack = draw(run);
     } else run.losses++;
     save(); return result;
@@ -198,6 +243,6 @@
       }
     };
   }
-  PH.manager = { key, stages, positions, attack, defense, average, opponent, sync, choose, reset, arrange, plan, copyPlan, begin, finish,
+  PH.manager = { get key() { return key; }, useProfile, stages, positions, attack, defense, average, opponent, sync, choose, hire, canRedraw, redraw, reset, arrange, plan, copyPlan, begin, finish,
     cancel() { pending = null; }, get persistent() { return persistent; }, get() { if (!run) sync(); return run; } };
 })();

@@ -122,7 +122,7 @@
     model.compare.keys = model.compare.getKeys();
     dialog.querySelector('[data-compare]').hidden = !model.compare.keys.some(k => k !== model.a.key);
   }
-  function show(a, side, context, button, backLabel = '返回选人', compare = {}) {
+  function show(a, side, context, button, backLabel = '返回选人', compare = {}, initialTab = 'overview') {
     if (!a || dialog.open) return;
     const tm = GM.NBA[a.team], heat = GM.hzBase(a);
     const bestZones = GM.HZ.filter(z => heat[z] > 0).sort((x, y) => heat[y] - heat[x]);
@@ -148,7 +148,7 @@
     dialog.className = 'pd-dialog ' + PH.vcl(a.ovr);
     dialog.showModal();
     refreshDraft();
-    setTab('overview', true, false);
+    setTab(initialTab, true, false);
     PH.audio.play('ui');
     fitPortrait();
     play(false);

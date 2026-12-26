@@ -30,14 +30,14 @@
       o.me = !!(T.hum === t && T.ctl && T.ctl.key === r.key);
       o.pend = !!r.pend || !!(T.subQ && T.subQ.some((s) => s.tm === t && (s.out === r.key || s.in === r.key)));
       o.fgp = pct(o.fgm, o.fga); o.tpp = pct(o.tpm, o.tpa); o.ftp = pct(o.ftm, o.fta);
-      o.conv = pct(o.ast, o.pAst); o.at = o.tov ? o.ast / o.tov : o.ast ? o.ast : null;
+      o.conv = pct(o.ast, o.pAst);
       return o;
     });
     const on = out.filter((r) => r.on).sort((a, b) => a.slot - b.slot), bn = out.filter((r) => !r.on).sort((a, b) => b.min - a.min || b.ovr - a.ovr);
     const tot = B.team ? Object.assign({}, B.team) : {};
     for (const k of F) tot[k] = B.team && B.team[k] != null ? n0(B.team[k]) : out.reduce((s, r) => s + r[k], 0);
     if (!tot.dreb && tot.reb > tot.oreb) tot.dreb = tot.reb - tot.oreb;
-    tot.fgp = pct(tot.fgm, tot.fga); tot.tpp = pct(tot.tpm, tot.tpa); tot.ftp = pct(tot.ftm, tot.fta); tot.conv = pct(tot.ast, tot.pAst); tot.at = tot.tov ? tot.ast / tot.tov : tot.ast || null;
+    tot.fgp = pct(tot.fgm, tot.fga); tot.tpp = pct(tot.tpm, tot.tpa); tot.ftp = pct(tot.ftm, tot.fta); tot.conv = pct(tot.ast, tot.pAst);
     tot.pts = T.tm[t].score != null ? T.tm[t].score : tot.pts;
     // team5 没有罚球数据时（fta 为 null）隐藏 FT 列 / 罚球对比
     const noFT = !(B.team && B.team.fta != null) && !B.some((r) => r.fta != null);
@@ -69,7 +69,6 @@
       ['sAst', '二次助攻', (r) => r.sAst, null, {}],
       ['conv', '转化率', (r) => r.conv, (r) => fp(r.conv), { q: (r) => r.pAst >= 2 }],
       ['tov', '失误', (r) => r.tov, null, { low: true, bad: (r) => (r.tov >= 5 ? 2 : r.tov >= 3 ? 1 : 0) }],
-      ['at', 'A/T', (r) => r.at, (r) => (r.at == null ? '-' : r.at.toFixed(1)), { q: (r) => r.ast + r.tov >= 2 }],
       ['catch', '接球', (r) => r.catch, null, {}],
       ['drop', '漏接', (r) => r.drop, null, { low: true, bad: (r) => (r.drop >= 3 ? 1 : 0) }],
     ],
@@ -101,9 +100,12 @@
   function stBar(v, wide, fat) { const c = v > 25 ? '' : ' lo', f = Math.max(0, Math.min(60, Math.round(fat || 0))); return '<span class="b5st' + c + (wide ? ' w' : '') + '"><s><b style="width:' + Math.max(0, Math.min(100, v)) + '%"></b>' + (f ? '<u style="width:' + f + '%"></u>' : '') + '</s><i>' + v + '</i></span>'; }
   function table(t, kind, opt) {
     opt = opt || {};
-    const T = TT(), R = rows(t), cols = COLS[kind].filter((c) => !(R.noFT && c[0] === 'ft')), H = hlMap(R.all, cols), tc = T.tm[t].col.ui;
+    const T = TT(), R = rows(t), cols = COLS[kind].filter(c => !(R.noFT && c[0] === 'ft'));
+    const [label, get, format, hint, options] = BXC().ASTTO;
+    cols.splice(cols.findIndex(c => c[0] === 'ast') + 1, 0, ['at', label, get, format, options, hint]);
+    const H = hlMap(R.all, cols), tc = T.tm[t].col.ui;
     const live = !opt.final;
-    let h = '<table class="bx b5t" data-testid="b5-' + kind + '-' + t + '"><thead><tr><th class="nm" style="color:' + tc + '">' + esc(T.tm[t].name) + '</th>' + cols.map((c) => '<th>' + c[1] + '</th>').join('') + (live && kind === 'box' ? '<th>体力</th>' : '') + '</tr></thead><tbody>';
+    let h = '<table class="bx b5t" data-testid="b5-' + kind + '-' + t + '"><thead><tr><th class="nm" style="color:' + tc + '">' + esc(T.tm[t].name) + '</th>' + cols.map(c => '<th' + (c[5] ? ' title="' + esc(c[5]) + '"' : '') + '>' + c[1] + '</th>').join('') + (live && kind === 'box' ? '<th>体力</th>' : '') + '</tr></thead><tbody>';
     const row = (r, i, first) => '<tr class="' + (r.on ? 'on' : 'bn') + (first ? ' sep' : '') + (r.me ? ' me' : '') + '">' + nameCell(r) + cols.map((c) => { const v = c[3] ? c[3](r) : c[2](r); return '<td class="' + (H[i][c[0]] || '') + '">' + v + '</td>'; }).join('') + (live && kind === 'box' ? '<td class="stc">' + stBar(r.stam, false, r.fat) + '</td>' : '') + '</tr>';
     const lab = (s, n) => '<tr class="grp"><td colspan="' + n + '">' + s + '</td></tr>';
     const nc = cols.length + 1 + (live && kind === 'box' ? 1 : 0);
@@ -119,7 +121,7 @@
     const T = TT(), R0 = rows(0), A = R0.tot, B = rows(1).tot, c0 = T.tm[0].col.ui, c1 = T.tm[1].col.ui;
     let L = [
       ['得分', (x) => x.pts], ['投篮', (x) => x.fgp, (x) => x.fgm + '-' + x.fga + ' <small>' + fp(x.fgp) + '</small>'], ['三分', (x) => x.tpp, (x) => x.tpm + '-' + x.tpa + ' <small>' + fp(x.tpp) + '</small>'],
-      ['罚球', (x) => x.ftp, (x) => x.ftm + '-' + x.fta], ['篮板', (x) => x.reb], ['前板', (x) => x.oreb], ['后板', (x) => x.dreb], ['助攻', (x) => x.ast], ['抢断', (x) => x.stl], ['盖帽', (x) => x.blk],
+      ['罚球', (x) => x.ftp, (x) => x.ftm + '-' + x.fta], ['篮板', (x) => x.reb], ['前板', (x) => x.oreb], ['后板', (x) => x.dreb], ['助攻', (x) => x.ast], BXC().ASTTO.slice(0, 3), ['抢断', (x) => x.stl], ['盖帽', (x) => x.blk],
       ['失误', (x) => x.tov, null, true], ['传球', (x) => x.pass], ['潜在助攻', (x) => x.pAst], ['接球', (x) => x.catch],
     ];
     if (R0.noFT) L = L.filter((x) => x[0] !== '罚球');

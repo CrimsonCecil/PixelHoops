@@ -43,7 +43,7 @@
   // 暂停时 BGM 平滑降到约 30%，恢复时平滑回来；暂停时停掉正在播的配音
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
-    if (on) { stopPickVoice(); stopContactVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
+    if (on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
     if (!pauseGain || !ac) return;
     const g = pauseGain.gain, t = ac.currentTime;
     g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? PAUSE_LV : 1, t + PAUSE_FADE);
@@ -404,7 +404,7 @@
   function startMusic() { if (!musicOn || !ensure()) return; if (want == null && curName == null) want = 'menu'; apply(); }
   function stopMusic() { if (!ac) return; for (const I of insts) fadeOut(I, 0.3); curName = null; }
   function setMusic(on) { musicOn = on; if (on) startMusic(); else stopMusic(); }
-  function setSfx(on) { sfxOn = on; if (!on) { stopPickVoice(); stopContactVoice(); } }
+  function setSfx(on) { sfxOn = on; if (!on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); } }
 
   // 球员配音：vo/manifest.json 列出每名球员每类事件的若干条语音，随机选、不连播同一条
   let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0, voLocked = false, voOutcome = false;
@@ -419,6 +419,42 @@
     yao: [['sengun_dom_0.mp3', 'sengun_dom_2.mp3'], ['sengun_taunt_1.mp3', 'sengun_make_0.mp3']],
     mutombo: [['gobert_taunt_2.mp3', 'gobert_dom_1.mp3'], ['gobert_taunt_0.mp3', 'gobert_block_2.mp3']]
   };
+  // 场边台词和球员使用同一条语音总线，失效的异步解码不能跨场景补播。
+  let coachSrc=null,coachToken=0;
+  function stopCoachVoice() {
+    coachToken++;
+    if (!coachSrc) return;
+    if (voCur===coachSrc) { voCur=null; voBusy=0; voLocked=voOutcome=false; voSeq++; }
+    try { coachSrc.stop(); } catch {}
+    coachSrc=null;
+  }
+  function warmCoachVoice(role) {
+    const book=PH.managerLines?.[role];
+    if (!book || !voOn || !sfxOn || MIX.vo<=0 || MIX.master<=0) return;
+    voFile(book.s);
+  }
+  async function coachVoice(role,index,valid) {
+    const book=PH.managerLines?.[role], it=book?.lines[index];
+    const token=++coachToken;
+    const ready=()=>token===coachToken && voOn && sfxOn && MIX.master>0 && MIX.vo>0 && valid();
+    if (!it || !ready() || !ensure()) return;
+    const f=book.s+'#'+index;
+    voIdx[f]={s:book.s,it};
+    const buf=await voBuf(f);
+    if (!buf || !ready() || ac.state!=='running') return;
+    // 只在真正准备播放时让出球员声道。比分、判罚等提示已经先留出时间。
+    voStop();
+    const src=ac.createBufferSource(),level=ac.createGain();
+    src.buffer=buf; level.gain.value=1.18;
+    src.connect(level).connect(voGain);
+    coachSrc=voCur=src; voLocked=true; voOutcome=false;
+    voBusy=performance.now()+buf.duration*1000;
+    src.onended=()=>{
+      if(coachSrc===src) coachSrc=null;
+      if(voCur===src){voCur=null;voBusy=0;voLocked=false;}
+    };
+    src.start();
+  }
   // 每名球员的全部语音合成一个文件（vo/p/<球员>.mp3，40kbps 定长帧，每帧 120 字节、24ms），清单里记每句的起始帧 o 和帧数 n
   const voIdx = {}, voSpr = {};
   async function voRetry(run, n = 0) {
@@ -805,7 +841,7 @@
     // 防住这球可以抢普通闲话，但不截掉战术口令、判罚或刚响起的对抗短句。
     const pri = mode === 'pri' || ev === 'contestStop';
     const locked = ev === 'walk' || ev === 'win' || !!VO_FOUL[ev];
-    if (!locked && pickPlaying()) return null;
+    if (!locked && (pickPlaying() || coachSrc && voCur===coachSrc)) return null;
     if (mode === 'q' && performance.now() < voBusy) {
       const w = voBusy - performance.now();
       if (w < 6000) {
@@ -946,9 +982,9 @@
     }
     MIX[k] = v;
     applyMix();
-    if ((k === 'vo' || k === 'master') && v <= 0) { stopPickVoice(); stopContactVoice(); }
+    if ((k === 'vo' || k === 'master') && v <= 0) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); }
   }
-  PH.audio = { pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio = { coachVoice,stopCoachVoice,warmCoachVoice,voiceRemaining:()=>Math.max(0,voBusy-performance.now()),pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
   PH.audio.masterLevel = masterLevel;
   PH.audio.voPrepareWalk = voPrepareWalk;
 })();

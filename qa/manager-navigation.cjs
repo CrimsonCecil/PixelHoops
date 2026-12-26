@@ -17,7 +17,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.addInitScript(() => {
       localStorage.setItem('ph_autofs','off');
       localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],
-        pack:null,wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
+        pack:null,coachPack:[23,14,6],wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
       window.pad = {connected:true,index:0,id:'QA',mapping:'standard',axes:[0,0,0,0],
         buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
       Object.defineProperty(navigator,'getGamepads',{value:()=>[window.pad,null,null,null]});
@@ -45,6 +45,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await key('ArrowDown'); await key('Enter');
     for (let i=0;i<3;i++) await pad('Down');
     await focus('#front-manager'); await pad('A');
+    await focus('[data-hire="23"]'); await pad('Right'); await focus('[data-hire="14"]');
+    await key('ArrowRight'); await focus('[data-hire="6"]'); await pad('A');
+    assert.equal(await page.evaluate(()=>PH.manager.get().coachId),6);
     await focus('[data-act=start]');
     await key('ArrowUp'); await focus('[data-act=tactics]'); await key('Enter');
     await focus('[data-slot="0"]'); await pad('Right'); await focus('[data-slot="1"]');
