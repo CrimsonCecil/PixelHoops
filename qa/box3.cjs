@@ -144,9 +144,9 @@ for (const [view,n] of [['box',0],['9cat',9],['11cat',11]]) for (const advanced 
     if (!advanced) assert.deepEqual(cols, ['球员', ...yahoo, '胜项']);
   } else assert.equal(cols[cols.indexOf('助攻')+1], '助失比');
   assert.equal(cols.filter(c=>c==='助失比').length, 1);
-  assert.deepEqual([0,1,2,3,4].map(i=>cellOf(rowOf(html,i),'ASTTO')), n === 11 ? ['2.500','∞','0.000','0.250','—'] : ['2.5','∞','0.0','0.3','—']);
+  assert.deepEqual([0,1,2,3,4].map(i=>cellOf(rowOf(html,i),'ASTTO')), ['2.5','∞','0.0','0.3','—']);
   const total = html.match(/<tr class="b3s">[\s\S]*?<\/tr>/)[0];
-  assert.equal(cellOf(total,'ASTTO'),n === 11 ? '2.333' : '2.3');
+  assert.equal(cellOf(total,'ASTTO'),'2.3');
   if (n) {
     assert.match(total,/data-stat="BLK" class="cwin"/);
     assert.equal(/data-stat="ASTTO" class="cwin"/.test(total), n === 11);
@@ -187,4 +187,11 @@ assert.match(blue, /class="cw"><b>5<\/b><small>-2-4/);
 for (const st of G.stats) Object.assign(st, { ftm:0, fta:0, ast:0 });
 ctx.renderBox();
 for (const row of totalRows()) for (const key of ['FT%', 'ASTTO']) assert.equal(cellOf(row,key), '—');
+// 7/3 和 9/4 都显示 2.3，按原始比值判给前者。
+Object.assign(G.stats[0], { ast:7, tov:3 });
+Object.assign(G.stats[3], { ast:9, tov:4 });
+ctx.renderBox();
+const [higher, lower] = totalRows();
+assert.match(higher, /data-stat="ASTTO" class="cwin">2\.3</);
+assert.match(lower, /data-stat="ASTTO" class="">2\.3</);
 console.log('PASS Yahoo 11 项的命中率、合计、平局与空数据。');
