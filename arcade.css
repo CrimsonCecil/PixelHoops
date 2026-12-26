@@ -975,12 +975,13 @@
   #stage #menu[data-format=king] .king-tools #king-search { min-width:65px; }
 }
 
-/* 多张同名赛季卡必须能分清年份和球队，含紧凑布局。 */
-#stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name { gap:1px; }
-#stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name :is(b,small) {
+/* 紧凑布局也保留经典卡的赛季球队和传奇卡的专属名称。 */
+#stage #menu[data-view=select] #ma-list:is(.ma-classic,.ma-legends) .ma-tile-name { gap:1px; }
+#stage #menu[data-view=select] #ma-list:is(.ma-classic,.ma-legends) .ma-tile-name :is(b,small) {
   display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-wrap:nowrap;
 }
 #stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name small { color:#bccfe2; }
+#stage #menu[data-view=select] #ma-list.ma-legends .ma-tile-name small { color:#b4d5df; }
 @media (min-width:731px) and (max-height:500px) {
   #stage #menu[data-view=select][data-ma] .ma-desk { gap:3px; padding:4px; overflow-y:auto; }
   #stage #menu[data-view=select][data-ma] .ma-dhead { display:none; }

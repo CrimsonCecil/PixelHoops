@@ -48,8 +48,15 @@ def num(x,alt=0):
 def rank(x):
  g=max(1,num(x['g']));mp=num(x['mp'],g*20)
  return (num(x['pts'])+.65*num(x['trb'])+1.4*num(x['ast'])+1.4*num(x['blk'])+1.6*num(x['stl'])+.25*mp)/(g+13)**.98
-def legend(k):
+def core_legend(k):
  return k in hall or (k in hs and sum(num(r['g']) for r in players[k])>=250) or stars[k]>=5 or elite[k]>=3 or bool(awards[k]&{'nba dpoy','nba mvp'})
+# A second path for postseason, defensive and reserve standouts. No rating bonus.
+# NBA Finals MVPs not already selected by core_legend or in the base roster (1981, 2015).
+finals={'maxwece01','iguodan01'}
+sixth=collections.Counter(x['player_id'] for x in read('Player Award Shares') if x['winner']=='TRUE' and x['award']=='nba smoy')
+all_defense=collections.Counter(x['player_id'] for x in read('End of Season Teams') if x['lg']=='NBA' and x['type']=='All-Defense')
+def legend(k):
+ return core_legend(k) or k in finals or sixth[k]>=2 or all_defense[k]>=5 or (stars[k]>=3 and elite[k]>=1)
 def proto(k):
  info=infos[k];r=max(players[k],key=rank);p=r['pos'] if r['pos']!='NA' else {'F':'SF','G':'PG','C':'C'}.get(info['pos'][0],'SF')
  fields='g mp pts trb ast stl blk x3pa x3p fg fga ft fta'.split()
@@ -98,7 +105,7 @@ for k,rs in players.items():
  info=infos[k];p=proto(k);best=max(rs,key=lambda x:(rating(x),rank(x)))
  y=int(best['season']);ab=best['team'];pts=grade(best)
  if k in hall:pts=max(pts,92)
- elif p['legend'] and (stars[k] or elite[k] or awards[k]&{'nba dpoy','nba mvp'}):pts=max(pts,87)
+ elif core_legend(k) and (stars[k] or elite[k] or awards[k]&{'nba dpoy','nba mvp'}):pts=max(pts,87)
  p.update(peakYear=y,peakTeam=ab,ovr=pts,pos=posNames[position(best)])
  p['stats']=[int(best[f]) if best[f]!='NA' else None for f in 'g mp pts trb ast stl blk x3pa x3p fg fga ft fta'.split()]
  aliases=names.get(p['key'],[p['en'],p['en'].split(' ')[-1]])

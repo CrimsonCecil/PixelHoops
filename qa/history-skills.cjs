@@ -77,7 +77,7 @@ const added = players.filter(p=>p.skill);
 if (full && !live) RX.players.push(...players);
 for (const name of methods.slice(7)) {
   let text = source[name];
-  if (name==='game') text=text.replace('PH.game = {','PH.chanceQA=legacyChance; PH.game = {');
+  if (name==='game') text=text.replace('PH.game = {','PH.chanceQA=legacyChance; PH.hintQA=skTick; PH.game = {');
   if (name==='team3') text=text.replace('PH.T3 = {','PH.passQA=send; PH.T3 = {');
   apply(text);
 }
@@ -107,7 +107,25 @@ for (const record of added) {
     game.t5.pickup(p);
     assert.equal(G.stats[0].reb,1,k);assert.equal(p.stam,76,k);
   } else if (['feed','dish','outlet'].includes(route)) {
+    const hint=()=>{env.PH.hintQA(p,0);return p.sk.hint;};
+    // 把另一名队友放在身边，避免他成为第二个符合条件的目标。
+    const other=G.players[2];
+    Object.assign(other,{x:p.x+.5,y:p.y});
+    Object.assign(m,{x:p.x-1,y:p.y});
+    assert.equal(hint(),'half',k);
     Object.assign(m,{x:-4.5,y:render.HOOP.y-2});
+    assert.equal(hint(),'ready',k);
+    if (route==='dish') {
+      const {x,y}=d;
+      Object.assign(d,{x:m.x,y:m.y+.8});
+      assert.equal(hint(),'half',k);
+      Object.assign(d,{x,y});
+    }
+    m.off=true;assert.equal(hint(),'half',k);m.off=false;
+    G.needClear=true;assert.equal(hint(),'',k);G.needClear=false;
+    p.sk.cd=2;assert.equal(hint(),'',k);p.sk.cd=0;
+    assert.equal(hint(),'ready',k);
+    assert.equal(G.stats[0].sk,0,k);
     assert(passQA(p,m),k);
   } else if (['press','help','wing','paint'].includes(route)) {
     p.y=d.y+1.1;
@@ -121,6 +139,10 @@ for (const record of added) {
     const shot=a=>chanceQA(p,d,a,lay?'lay':'shot',dist,dist===8,.15,.6,.14,false);
     for (const a of [{shootingFoul:true},{alley:{}},{skill:'another'}])assert.equal(shot(a),.6,k);
     const prob=shot({});
+    if (route==='catch') {
+      assert.equal(G.bpops.at(-1).name,'接投命中率↑');
+      assert.equal(p.sk.lastLabel,record.skill.name);
+    }
     assert(prob>.6 && prob<=.624,k);assert.equal(shot({}),.6,k);
   }
   assert.equal(G.stats[0].sk,1,k);

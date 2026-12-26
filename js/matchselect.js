@@ -104,7 +104,10 @@
     $('ma-archive').setAttribute('aria-pressed', String(!here));
     return (here ? local : matches).sort((a,b) => metric(b,sort)-metric(a,sort) || b.ovr-a.ovr).map(x=>x.key);
   }
+  const bySignature = () => pool.startsWith('skill-');
+  const legendary = () => pool === 'LEG' || bySignature();
   function member(a) {
+    if (bySignature()) return H.legend(a) && H.legendGroup(a)===pool.slice(6);
     switch (pool) {
       case 'pro': return H.active(a);
       case 'rook': return PH.arcade.rookie(a);
@@ -150,7 +153,8 @@
   }
   function tile(k) {
     const a = players() ? GM.ARCH[k] : teamInfo(k);
-    const sub = players() ? ((H.title(a) || GM.NBA[a.team]?.name || (a.team === 'FA' ? '离队球员' : '')) + ' · ' + a.pos) : (a.season || k) + ' · ' + a.city;
+    const sub = players() && legendary() ? a.skill.name+' · '+a.pos :
+      players() ? ((H.title(a) || GM.NBA[a.team]?.name || (a.team === 'FA' ? '离队球员' : '')) + ' · ' + a.pos) : (a.season || k) + ' · ' + a.city;
     return '<button type="button" class="ma-tile ' + PH.vcl(players() ? a.ovr : a.overall) + '" data-ma-pick="' + k + '"' + (players() ? '' : ' data-testid="tp-' + k + '"') + '>' +
       (players() ? '<canvas aria-hidden="true" width="32" height="32" data-portrait="' + k + '"></canvas>' : H.emblem(k)) +
       '<span class="ma-tile-name"><b>' + (players() ? a.full : a.name) + '</b><small>' + sub + '</small></span>' +
@@ -188,15 +192,15 @@
     }
     $('ma-desk').dataset.side = side >= (trio() ? 3 : 1) ? 'away' : 'home';
     const press = (id, sel, on) => $(id).querySelectorAll(sel).forEach(b => b.setAttribute('aria-pressed', String(on(b))));
-    press('ma-pool', 'button', b => b.dataset.pool === (pool === '75' ? 'LEG' : pool in GM.NBA && pool !== 'LEG' || pool === 'rook' ? 'pro' : pool));
+    press('ma-pool', 'button', b => b.dataset.pool === (pool === '75' || legendary() ? 'LEG' : pool in GM.NBA && pool !== 'LEG' || pool === 'rook' ? 'pro' : pool));
     press('ma-pos', 'button', b => b.dataset.position ? positions.has(b.dataset.position) : !positions.size);
     press('ma-team-filters', 'button', b => b.dataset.conf === conf);
     const searching = classic() && players() && !!normal(playerQ);
     $('ma-edition-scope').hidden = !searching;
     $('ma-era-tools').hidden = !classic() || searching;
     $('ma-team-filter').hidden = classic();
-    $('ma-team-filter').value = (pool in GM.NBA && pool !== 'LEG') || ['FA','rook','75'].includes(pool) ? pool : '';
-    $('ma-search').placeholder = classic() ? (players() ? '搜球员、年份或球队，如 麦迪 马刺' : '跨年代搜球员或球队，如 96公牛') : players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
+    $('ma-team-filter').value = bySignature() || pool in GM.NBA || ['FA','rook','75'].includes(pool) ? pool : '';
+    $('ma-search').placeholder = classic() ? (players() ? '搜球员、年份或球队，如 麦迪 马刺' : '跨年代搜球员或球队，如 96公牛') : players() && legendary() ? '搜传奇姓名或专属招式' : players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
     $('ma-search').setAttribute('aria-label', $('ma-search').placeholder);
     $('ma-sort').value = sort;
     $('ma-clear').hidden = !(players() ? playerQ : teamQ);
@@ -220,7 +224,8 @@
     if (key !== lastList || page !== +$('ma-list').dataset.page) {
       const list = $('ma-list'), items = results();
       list.classList.toggle('ma-classic',classic());
-      list.classList.toggle('ma-featured', players() && pool === 'LEG' && !normal(q) && !positions.size);
+      list.classList.toggle('ma-legends', players() && legendary());
+      list.classList.toggle('ma-featured', players() && legendary() && !normal(q) && !positions.size);
       const focused = document.activeElement?.closest('#ma-list [data-ma-pick]')?.dataset.maPick;
       const cursors = ['pf','pf2'].map(c => list.querySelector('.' + c)?.dataset.maPick);
       if (portraits) portraits.disconnect();
@@ -271,7 +276,12 @@
     $('ma-era').onchange = e => { era=e.target.value; season=''; playerQ=teamQ=''; setEra(); draw(); };
     $('ma-season').onchange = e => { season=e.target.value; playerQ=teamQ=''; setEra(); draw(); };
     $('ma-club').onchange = e => { club=e.target.value; playerQ=''; draw(); };
-    $('ma-team-filter').innerHTML = '<option value="">球队 / 名单</option><option value="rook">新秀</option><option value="75">NBA 75 周年</option><option value="FA">离队球员</option>' + Object.entries(ctx.conferences).map(([n, l]) =>
+    const legends = GM.ROSTER.map(k=>GM.ARCH[k]).filter(H.legend);
+    const groups = Object.entries(H.legendGroups).map(([group,[label]]) =>
+      option('skill-'+group, label+' · '+legends.filter(a=>H.legendGroup(a)===group).length)).join('');
+    $('ma-team-filter').setAttribute('aria-label','按球队、名单或传奇专属筛选');
+    $('ma-team-filter').innerHTML = '<option value="">球队 / 名单</option><option value="rook">新秀</option><option value="75">NBA 75 周年</option><option value="FA">离队球员</option>' +
+      '<optgroup label="传奇专属">'+option('LEG','全部专属')+groups+'</optgroup>' + Object.entries(ctx.conferences).map(([n, l]) =>
       '<optgroup label="' + n + '">' + l.map(k => '<option value="' + k + '">' + GM.NBA[k].name + ' · ' + k + '</option>').join('') + '</optgroup>').join('');
     $('ma-pos').innerHTML = '<button type="button" data-position="">全部位置</button>' + Object.entries(ctx.posNames).map(([k,n]) =>
       '<button type="button" data-position="' + k + '" title="' + n + '" aria-label="' + n + '">' + k + '</button>').join('');
@@ -282,7 +292,7 @@
       if (!kind) return;
       const value = e.target.value;
       if (players()) {
-        if (!classic() && !playerQ.trim() && value.trim()) { beforeSearch = pool; pool = 'all'; }
+        if (!classic() && !legendary() && !playerQ.trim() && value.trim()) { beforeSearch = pool; pool = 'all'; }
         if (playerQ.trim() && !value.trim() && beforeSearch !== null) { pool = beforeSearch; beforeSearch = null; }
         if (playerQ !== value) scope = 'auto';
         playerQ = value;
