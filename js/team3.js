@@ -625,7 +625,10 @@
   const TEAM_M = { lone: { spot: 1.6, move: 1.2, cut: 0.6, screen: 0.3, seal: 0.5 }, org: { cut: 1.6, move: 1.4, seal: 1.1 }, pnr: { screen: 2.6, spot: 1.3, seal: 0.5 },
     three: { screen: 1.5, move: 1.2 }, rim: { spot: 1.7, cut: 0.8, screen: 0.5, seal: 0.4 }, post: { spot: 1.4, cut: 1.4, screen: 0.4, seal: 0.15 } };
   const OM_M = { lone: { iso: 1.8 }, org: { iso: 0.6, agg: 0.8, sh: 0.8 }, pnr: { iso: 0.7 }, three: { sh: 1.8, agg: 0.6 }, rim: { agg: 1.9, sh: 0.5, iso: 0.8 }, post: { iso: 0.5, sh: 0.7 } };
-  const bt = (p, b) => [0, 0.7, 0.85, 1, 1.25][GM.btier(p, b)] || 0;
+  function bt(p, b) {
+    const t = PH.B5 && GM.BADGES[b]?.five ? (PH.B5.dry ? 0 : PH.B5.tier(p, b)) : GM.btier(p, b);
+    return [0, 0.7, 0.85, 1, 1.25][t] || 0;
+  }
   const mOf = (p) => p && p.m3 ? p.m3.m : null;
   const defOf = (p) => teams(1 - p.tm).find((q) => q.opp === p) || p.opp;
   function modeBase(p, on) {
@@ -1511,7 +1514,7 @@
     if (!P.contact && !P.hit && G.time - P.at >= 0.12 && d.z < 0.1 && !d.off && d.stun <= 0 && dist(s, d) < 0.94) {
       const dx = s.x - d.x, dy = s.y - d.y, approach = d.vx * dx + d.vy * dy;
       if (approach > 0.2 || (dist(target, d) > 0.85 && (target.x - d.x) * dx + (target.y - d.y) * dy > 0.18)) {
-        const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def;
+        const fight = 0.40 * (d.r.lat || d.r.spd) + 0.35 * d.tendency.help + 0.25 * d.r.def + GM.ba(d, 'clamps', 0.12);
         const badge = PH.B5 ? PH.B5.scrK(s, d) : 1, K = GM.K;
         const strength = (0.6 * s.r.str + 0.4 * s.tendency.move) * badge;
         const l = Math.hypot(dx,dy) || 1, nx = dx/l, ny = dy/l;
@@ -1535,6 +1538,8 @@
         const hit = { scrD:clamp(0.72 + 0.24*strength - 0.64*fight + 0.34*load,0.2,1.35) };
         if (tier >= 3) A.knock(d,-nx,-ny,tier === 4 ? 1.45 : 0.82,
           tier === 4 ? 0.90 + 0.12*Math.min(load,1.5) : 0.28 + 0.13*Math.min(load,1.5),tier === 4 ? 'fall' : 'daze');
+        if (solid) A.bpop(s, 'bully');
+        A.bpop(d, 'clamps');
         if (PH.B5) {
           PH.B5.scrT(s, d, tier, offball ? 'off' : 'pnr');
           PH.B5.scrD(s, d, tier, hit);

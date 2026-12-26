@@ -176,7 +176,6 @@
 .pd-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
 .pd-stat { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 8px; padding: 6px 8px 8px; border: 1px solid #2b3c59; background: #141e32; min-height: 48px; }
 .pd-stat > b { font-weight: 400; color: var(--pd-grade); }
-.pd-mode { display: inline-block; margin-left: 5px; padding: 0 3px; font-style: normal; color: #c8daff; background: #1b2b4b; border: 1px solid #465a85; white-space: nowrap; }
 .pd-note { margin-top: 10px; color: #afbed9; }
 .pd-tiers { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
 .pd-tiers > span { display: flex; align-items: center; gap: 5px; padding: 5px 6px; border: 1px solid #354868; background: #141f33; white-space: nowrap; min-height: 33px; }

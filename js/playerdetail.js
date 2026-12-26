@@ -161,7 +161,7 @@
   function badge(b, compact) {
     return `<div class="pd-badge" data-tier="${b.tier}" tabindex="0" data-tip="${esc(b.name + ' · ' + TIER[b.tier] + '　' + b.desc)}">
       <span class="pd-badge-icon" aria-hidden="true">${source.bHex(b.k, b.tier)}</span>
-      <div class="pd-badge-text"><strong>${esc(b.name)}</strong><span class="${compact ? 'pd-sr' : 'pd-rank'}"> · ${esc(TIER[b.tier])}</span>${b.five ? '<i class="pd-mode">5V5</i>' : ''}${compact ? '' : `<p>${esc(b.desc)}</p>`}</div>
+      <div class="pd-badge-text"><strong>${esc(b.name)}</strong><span class="${compact ? 'pd-sr' : 'pd-rank'}"> · ${esc(TIER[b.tier])}</span>${compact ? '' : `<p>${esc(b.desc)}</p>`}</div>
     </div>`;
   }
   function recentLine(a) {
@@ -239,8 +239,7 @@
       ${all.some(b => filter === '全部' || b.cat === filter) ? (filter === '全部' ? cats : [filter]).map(cat => {
         const list = all.filter(b => b.cat === cat).sort((a, b) => b.tier - a.tier);
         return list.length ? `<section class="pd-block pd-badge-group"><div class="pd-section-head"><h3>${cat}</h3><span>${pad(list.length)}</span></div><div class="pd-badges">${list.map(b => badge(b, false)).join('')}</div></section>` : '';
-      }).join('') : '<p class="pd-empty pd-empty-box">该分类暂无徽章</p>'}
-      ${all.some(b => b.five) ? '<p class="pd-note">带 5V5 标签的徽章仅在该模式生效。</p>' : ''}`;
+      }).join('') : '<p class="pd-empty pd-empty-box">该分类暂无徽章</p>'}`;
   }
 
   function court(mini = false) {

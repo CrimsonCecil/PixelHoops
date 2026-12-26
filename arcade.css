@@ -727,7 +727,7 @@
 .pd-dialog .pd-info { grid-template-rows:clamp(44px,6.1dvh,110px) minmax(0,1fr); }
 .pd-dialog .pd-tabs button { font-size:var(--pick-body); }
 .pd-dialog .pd-content { padding:1.5dvh 1.35vw; }
-.pd-dialog :is(.pd-form,.pd-mode,.pd-note,.pd-keyhint,.pd-empty,.pd-career-source,.pd-overline,.pd-bio,.pd-badge-text p,.pd-role p,.pd-pack p,.pd-context,.pd-english,.pd-legend,.pd-motion,.pd-yearly table,.pd-form strong) { font-size:var(--pick-sub); }
+.pd-dialog :is(.pd-form,.pd-note,.pd-keyhint,.pd-empty,.pd-career-source,.pd-overline,.pd-bio,.pd-badge-text p,.pd-role p,.pd-pack p,.pd-context,.pd-english,.pd-legend,.pd-motion,.pd-yearly table,.pd-form strong) { font-size:var(--pick-sub); }
 .pd-dialog .pd-form b { font-size:var(--pick-body); }
 .pd-dialog .pd-form div:only-child { display:block; font-size:var(--pick-sub); }
 .pd-dialog .pd-role canvas { width:1.5em; height:1.5em; }
