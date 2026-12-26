@@ -3,7 +3,7 @@
   const PH = window.PH, diag = PH.netDiag;
   const alphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
   // 本轮新增名单和属性会由房主模拟；两边用同一份名单，才能识别新球员。
-  const PROTOCOL = 2, T3_LOBBY_VERSION = 2, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
+  const PROTOCOL = 3, T3_LOBBY_VERSION = 2, VERSION_ERROR = '版本不一致，请刷新页面后重试。';
   const MAX_FRAME = 1024 * 1024, RELAY_BUFFER_LIMIT = 8 * 1024, P2P_BUFFER_LIMIT = 12 * 1024, INPUT_HEARTBEAT_MS = 100;
   const RELAY_MAX_INFLIGHT = 2, RELAY_ACK_TIMEOUT_MS = 600, LOCAL_PROBE_MS = 2000;
   // Fallback only. google STUN is unreachable from mainland China, so it is no longer listed.

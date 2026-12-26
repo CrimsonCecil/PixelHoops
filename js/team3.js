@@ -1,6 +1,7 @@
 // PIXEL HOOPS - 3V3 半场
 (function () {
   const PH = window.PH, GM = PH.game, G = GM.G, A = GM.t5;
+  const identity = p => p.arch.baseKey || p.arch.key;
   const T = { on: false };
   const CALL_LIFE = 0.9, CLEAR_ACK = 0.38;
   const MANUAL_CALL_LIFE = 1.45;
@@ -624,7 +625,8 @@
     if (a.type !== 'layup' && a.type !== 'dunk' || a.inSteps || a.alley || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p), threats = teams(1 - p.tm).filter((q) => !q.off && q.stun <= 0.15 && dist(q, p) < K.t3DblR && cutsOffRim(p, q, f));
     const help = threats.length;
-    if (a.postUnder && help < 2) return false;
+    // 抛投和篮下脚步本来就用来避开单个护框人。第二人封上来才重新考虑空中分球。
+    if ((a.postUnder || a.v === 'floater') && help < 2) return false;
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
     const jump = !a.jpB && threats.some((q) => q.action?.type === 'block');
     if (help <= (a.jpN || 0) && !jump) return false;
@@ -1573,10 +1575,10 @@
     const hm = mOf(h);
     if (!h || G.needClear || G.time < T.nextPick || G.time - T.acquired < (hm === 'pnr' ? 0.35 : 0.6) ||
       (T.clock && G.shotClock < 4) || GM.distHoop(h) < 4.2 || Math.abs(h.x) > 5.3) return;
-    const rip = teams(h.tm).find(p => p.arch.key === 'rip' && !p.hasBall && !p.action);
+    const rip = teams(h.tm).find(p => identity(p) === 'rip' && !p.hasBall && !p.action);
     const rd = rip && teams(1 - h.tm).find(p => p.opp === rip);
     const rs = rd && nearest(teams(h.tm).filter(p => p !== rip && p !== h && p.ctrl === 'cpu' && canScreen(p)), rd);
-    if (rs && h.arch.key !== 'nash' && dist(rs, rd) < GM.K.lgScreenSeek) { startPick(rs, rip, rd); return; }
+    if (rs && identity(h) !== 'nash' && dist(rs, rd) < GM.K.lgScreenSeek) { startPick(rs, rip, rd); return; }
     if (hm === 'lone' || hm === 'rim' || hm === 'post') return;   // 单打 / 冲框 / 背打的回合不叫挡拆
     const scr = teams(h.tm).find((p) => mOf(p) === 'screen' && p.ctrl === 'cpu' && canScreen(p));
     const mover = teams(h.tm).find((p) => mOf(p) === 'move' && p.ctrl === 'cpu' && !p.hasBall && !p.action), md = mover && teams(1 - h.tm).find((q) => q.opp === mover);
@@ -2045,14 +2047,14 @@
     let duration = Math.max(0.2, A.passTime(from, d, kind) / (R.v * fk));
     let error = A.passErr(from, d, kind) * R.err * (FR ? FR.err : 1) * (pocket?.error ?? 1);
     const relocate = !air && !exchange && !alley && !pocket && !G.needClear && G.phase === 'live' &&
-      from.arch.key === 'nash' && !from.sk.cd && d >= 3 && gap(from) < 1.8 && gap(to) > 1.7;
+      identity(from) === 'nash' && !from.sk.cd && d >= 3 && gap(from) < 1.8 && gap(to) > 1.7;
     if (relocate) error *= .85;
     const routeSkill = !air && !exchange && !alley && d >= 2.5 && A.legacyRoute(from);
     const playmaker = routeSkill === 'dish' && gap(to) > 1.45 ||
       routeSkill === 'outlet' && d >= 5 || routeSkill === 'feed' && (GM.distHoop(to) <= 5.2 ||
-        from.arch.key === 'isiah' && gap(from) < 1.7 && gap(to) > 1.45);
+        identity(from) === 'isiah' && gap(from) < 1.7 && gap(to) > 1.45);
     if (playmaker) error *= .82;
-    if (from.sk.outletUntil > G.time && from.arch.key === 'rodman') {
+    if (from.sk.outletUntil > G.time && identity(from) === 'rodman') {
       if (!air && !exchange && kind !== 'alley') error *= .85;
       from.sk.outletUntil = null;
     }
@@ -2485,9 +2487,9 @@
     // 弱侧连续跑动后甩开防守，奖励接球质量。保留原有绕掩护和退角出手的优先权。
     if (!P.oop && !G.needClear && !to.sk.cd && to.sk.runCatch && gap(to) > 1.5 &&
         G.phase === 'live' && !G.tips && to.passQuality < 1) {
-      const ray = to.arch.key === 'rallen' && GM.isThree(to.x, to.y) &&
+      const ray = identity(to) === 'rallen' && GM.isThree(to.x, to.y) &&
         G.time - (to.sk.rayMoveT ?? -Infinity) > GM.K.rayWindow;
-      const rip = to.arch.key === 'rip' && to.sk.curl == null && GM.distHoop(to) > 2.7 && !GM.isThree(to.x, to.y);
+      const rip = identity(to) === 'rip' && to.sk.curl == null && GM.distHoop(to) > 2.7 && !GM.isThree(to.x, to.y);
       const catchRun = A.legacyRoute(to) === 'catch' && GM.distHoop(to) > 3;
       if (ray || rip || catchRun) {
         to.passQuality = Math.min(1, to.passQuality + .07);
@@ -2528,7 +2530,7 @@
     const old = T.board, off = G.off, offP = teams(off).filter(available), defP = teams(1 - off).filter(available);
     const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
     const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb)
-      - (p.arch.key === 'rodman' && dist(p, spot) < 4.2 ? .19 : 0);
+      - (identity(p) === 'rodman' && dist(p, spot) < 4.2 ? .19 : 0);
     const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
       !best || rank(p, atk) - (p === last ? 0.12 : 0) < rank(best, atk) - (best === last ? 0.12 : 0) ? p : best, null);
     const attack = chaser(offP, true, old?.attack), defend = chaser(defP, false, old?.defend);
@@ -2547,8 +2549,8 @@
   }
   function reboundInput(p, dt) {
     const { spot, pivot, attack, defend, seal, foe } = T.board, b = G.ball;
-    if (p.arch.key === 'bwallace' && (p === defend || seal?.p === p) && dist(p, spot) < 2.5) return A.aiInput(p, dt);
-    if (p.arch.key === 'rodman' && p.sk.hint === 'ready') return A.aiInput(p, dt);
+    if (identity(p) === 'bwallace' && (p === defend || seal?.p === p) && dist(p, spot) < 2.5) return A.aiInput(p, dt);
+    if (identity(p) === 'rodman' && p.sk.hint === 'ready') return A.aiInput(p, dt);
     if (p === attack || p === defend || p.tm === G.off && mOf(p) === 'seal' && dist(p, spot) < 2.2) return A.aiInput(p, dt, { noBox: true });
     if (seal?.p === p) {
       const o = go(p, seal.x, seal.y, true);
@@ -2891,7 +2893,7 @@
     const candidate = (to, value, kind, reason, planned = false, popOpen = false) => {
       if (to && !to.off && !to.stun) add({kind:'pass', to, value, pass:kind, reason, planned, popOpen});
     };
-    if (p.arch.key === 'nash' && !closedPick) {
+    if (identity(p) === 'nash' && !closedPick) {
       for (const roller of teams(p.tm)) {
         const read = A.legendPass(p, roller);
         if (!read || passRisk(p, roller) || gap(roller) <= .8) continue;
@@ -3476,16 +3478,16 @@
       if (!stopped && !urgent && !pop && !edge && !p.post && !drive && !trueShot &&
           ready && !p.sk.cd && age > .26 && p.stam > 30 && !p.gather) {
         const mark = defOf(p), range = gap(p);
-        if (p.arch.key === 'iverson' && mark && !p.prev.a3 && d > 3.4 && d < 8.5 &&
+        if (identity(p) === 'iverson' && mark && !p.prev.a3 && d > 3.4 && d < 8.5 &&
             range > 1.05 && range < 2.1 && age > .45 && !doubled(p) &&
             (!T.clock || G.shotClock > 6) && G.time > (p.ai.probeT || 0)) {
           add({kind:'handle', value:.98, o:{...A.zeroInp(),a3:true}, answer:true, reason:'贴防犹豫步换手'});
         }
-        if (p.arch.key === 'tmac' && d > 3.6 && d < 6.15 && range > 1.22 && range < 2.05 &&
+        if (identity(p) === 'tmac' && d > 3.6 && d < 6.15 && range > 1.22 && range < 2.05 &&
             !doubled(p) && A.legendShot(p) === 'tmac') {
           add({kind:'shot',value:1.01,reason:'迎着防守高点干拔'});
         }
-        if (p.arch.key === 'kobe' && d > 3.1 && d < 5.9 && range > .85 && range < 1.9 && !doubled(p)) {
+        if (identity(p) === 'kobe' && d > 3.1 && d < 5.9 && range > .85 && range < 1.9 && !doubled(p)) {
           add({kind:'shot',value:1.06,fade:f.h,reason:'中距离后仰避开贴防'});
         }
       }
@@ -3499,7 +3501,7 @@
       }
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
       if (ready && urgent) add({kind:'shot', value:1.85, reason:'进攻读秒'});
-      if (ready && p.arch.key === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
+      if (ready && identity(p) === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
         add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
       }
       const paint = !urgent && !pop && !mix && !power && !drive && !brake && !reading &&

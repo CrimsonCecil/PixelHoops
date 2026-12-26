@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const P = require('./replay-record.cjs').load();
 const { ARCH, ROSTER } = P.game;
 const { columns, date, fields, ...source } = require('./form/season.json');
-const teams = new Map(), espn = new Set(), numbers = new Set();
+const teams = new Map(), espn = new Set(), nba = new Set(), numbers = new Set();
 const legends = ROSTER.filter(k => ARCH[k].team === 'LEG');
 assert.equal(legends.length, 50);
 assert.equal(legends.filter(k => ARCH[k].skill).length, 50);
@@ -22,6 +22,9 @@ for (const [k, row] of Object.entries(source)) {
   assert.equal(P.RX.directory[k][1], Number(p.experience === 0 && !p.prior?.length && p.team !== 'FA'));
   assert(!espn.has(p.espn), k);
   espn.add(p.espn);
+  assert(Number.isSafeInteger(p.nba) && p.nba > 0 && !nba.has(p.nba), k + ' NBA ID');
+  nba.add(p.nba);
+  if (a.team === 'FA') assert.equal(a.num, null, k);
   if (!teams.has(a.team)) teams.set(a.team, []);
   teams.get(a.team).push(k);
   if (a.num != null) {
@@ -50,15 +53,21 @@ for (const [k, row] of Object.entries(source)) {
   }
 }
 assert.equal(newCards, 195);
-assert.deepEqual(teams.get('FA').sort(), ['drewpeterson','kevinmccullarjr','orlandorobinson']);
+assert.deepEqual(teams.get('FA').sort(), ['akokereke','drewpeterson','kevinmccullarjr','lawsonlovering','orlandorobinson']);
+assert.equal(Object.keys(source).filter(k => P.RX.directory[k][1]).length, 73);
+for (const [k,team,num] of [['zekennaji','LAC',20], ['shead','TOR',1], ['jonasaidoo','UTA',25]]) {
+  assert.deepEqual([ARCH[k].team,ARCH[k].num], [team,num], k);
+}
+assert.equal(ARCH.garytrentjr.num, null);
 teams.delete('FA');
 assert.equal(teams.size, 30);
+for (const team of ['LAL','MEM']) assert.equal(teams.get(team).length, 18, team);
 assert.equal(ARCH.garytrentjr.team, 'POR');
 assert.equal(ARCH.tyrekekey.team, 'TOR');
 assert.equal(ARCH.drewpeterson.team, 'FA');
 assert.equal(P.T5.teamList().length, 30);
 assert(!P.T5.teamList().includes('FA'));
-assert.equal([...teams.values()].flat().length, 528);
+assert.equal([...teams.values()].flat().length, 526);
 assert.equal(ARCH[P.T5.lineup('BKN').start[4]].pos, '中锋', '前八无人打中锋时也能选到中锋');
 assert.deepEqual(Array.from(P.T5.lineup('GSW').start).slice(2,4), ['butler','draymond']);
 const codes = [...teams.keys()];

@@ -10,6 +10,8 @@ const actual = (k,f) => f === 'pac' ? PH.R5.P[k][0] : Math.round(ARCH[k][f] * 99
 const seed = {schema:1,base:PH.RX.season.asOf,previousEnd:null,previous:{},...PH.RX.recent};
 const original = () => active.map(k => fields.map(f => f === 'pac' ? PH.R5.P[k][0] : ARCH[k][f]));
 const first = original();
+const identities = () => Array.from(active, k => [k, ARCH[k].team, ARCH[k].num, ...PH.RX.directory[k]]);
+const initialIdentities = identities();
 const evidence = Object.fromEntries(Object.entries(seed.players).map(([k,[g,m]])=>[k,[g,m,{}]]));
 let issue = seed, n = 0;
 function publish(rows) {
@@ -19,6 +21,7 @@ function publish(rows) {
   issue = advance(PH,{before:issue,end:day.toISOString().slice(0,10),gameIds,evidence:rows});
   n++;
   const report = form.apply(PH,issue);
+  assert.deepEqual(identities(), initialIdentities, '周更不得覆盖归队、号码、姓名和新秀标记');
   for (const {key,changes} of report.rows) for (const s of changes) {
     assert.equal(Math.abs(s.delta),1);
     assert.equal(s.after,actual(key,s.field));

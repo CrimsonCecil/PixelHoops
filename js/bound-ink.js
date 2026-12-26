@@ -6,7 +6,7 @@
    let c='#';for(const i of [1,3,5]){const a=parseInt(base.slice(i,i+2),16),b=parseInt(to.slice(i,i+2),16);c+=round(a+(b-a)*u).toString(16).padStart(2,'0')}colors.set(k,c);return c;
  }
  const marks={"erving":{"beard":"goatee","stache":"joined","pick":"A"},"jordan":{"stache":"light","pick":"C"},"kareem":{"beard":"goatee","stache":"joined","goggles":true,"pick":"C"},"hakeem":{"stache":"joined","pick":"A"},"magicjohnson":{"beard":"goatee","stache":"joined","pick":"A"},"bird":{"stache":"gold","hair":"#c59b3e","noBeard":true,"pick":"A"},"duncan":{"beard":"stubble","pick":"A"},"garnett":{"beard":"goatee","pick":"C"},"kobe":{"beard":"stubble","pick":"A"},"wade":{"beard":"boxed","stache":"light","pick":"A"},"dirk":{"beard":"boxed","beardColor":"#ab783c","hair":"#c49949","pick":"C"},"shaq":{"beard":"goatee","stache":"joined","pick":"A"},"payton":{"beard":"goatee","stache":"joined","pick":"A"},"iverson":{"band":"#20263b","beard":"goatee","stache":"light","pick":"A"},"carter":{"beard":"goatee","stache":"joined","pick":"C"},"stockton":{"hair":"#79593b","pick":"A"},"nash":{"hair":"#5a412f","noBeard":true,"pick":"A"},"rallen":{"band":"#007342","beard":"goatee","stache":"joined","pick":"A"},"ginobili":{"beard":"stubble","pick":"A"},"rodman":{"dyed":["#d6cb4a","#d34e48","#5d9d55","#3c7caa"],"beard":"stubble","pick":"A"},"bwallace":{"band":"#283948","beard":"boxed","stache":"joined","pick":"C"},"rip":{"beard":"goatee","stache":"light","pick":"A"}};
- function details(C){const m=marks[C.inkKey];return m&&of(C)?.[23]===1&&m.pick===(choices.get(C.inkKey)||PH.boundRoster?.defaults[C.inkKey])?m:null}
+ function details(C){const historical=PH.historyLooks?.details?.(C.inkKey);if(historical)return historical;const m=marks[C.inkKey];return m&&of(C)?.[23]===1&&m.pick===(choices.get(C.inkKey)||PH.boundRoster?.defaults[C.inkKey])?m:null}
  function of(C){const key=C.inkKey,v=choices.get(key)||PH.boundRoster?.defaults[key];return v?PH.boundRoster?.variants[key]?.[v]:null}
  function use(key,slot){if(!slot){choices.delete(key);return true}if(!PH.boundRoster?.variants[key]?.[slot])return false;choices.set(key,slot);return true}
  const skinShadow = base => color(base,'#231b19',.18);
@@ -180,7 +180,7 @@
    const rise = cl(round(h * ((sleepy ? .166 : strong ? .087 : focus ? .103 : low ? .12 : .135) + lift + mood)) + arch, 2, min(8,clearance));
    const by = ey - rise, bh = min(rise-1,max(1,round(h * (strong ? .066 : soft ? .032 : (focus ? .054 : .042)+weight*.015))));
    const half = front > .86 ? dist : dist * front;
-   const rim = goggles && w>=9 && back<=.12 ? color(skin,'#f4dfb9',high ? .74 : .55) : null;
+   const rim = goggles && w>=9 && back<=.12 ? (mark.round ? color(skin,'#4d3423',.78) : color(skin,'#f4dfb9',high ? .74 : .55)) : null;
    let bridge = -1;
    // 头转向侧面时，下巴、鼻尖、眼眶沿不同半径转动，避免远眼贴在近眼上。
    for (const s of [-1,1]) {
@@ -269,10 +269,14 @@
        // 每片护目镜贴合自己的眼眶。外侧镜腿随转角伸到耳前，眉与镜框分层。
        const pad = high && front>.8 ? 2 : 1;
        const l = ex-pad, r = ex+W-1+pad, top = ey-(high?2:1), bottom = ey+eh+(high?1:0);
-       rect(l+1,top,r-l-1,1,rim);
-       rect(l+1,bottom,r-l-1,1,rim);
-       if (l>=0) rect(l,top+1,1,bottom-top-1,rim);
-       if (r<w) rect(r,top+1,1,bottom-top-1,rim);
+       const corner = mark.round && r-l>=6 && bottom-top>=5 ? 2 : 1;
+       rect(l+corner,top,r-l+1-2*corner,1,rim);
+       rect(l+corner,bottom,r-l+1-2*corner,1,rim);
+       if (corner===2) for(const x of [l+1,r-1]) {
+         rect(x,top+1,1,1,rim);rect(x,bottom-1,1,1,rim);
+       }
+       if (l>=0) rect(l,top+corner,1,bottom-top+1-2*corner,rim);
+       if (r<w) rect(r,top+corner,1,bottom-top+1-2*corner,rim);
        if (high && (!far || abs(side)<.15)) {
          const temple = round(w*.32*cl((abs(side)-.45)/.55,0,1));
          if (outerLeft && l>temple) rect(temple,ey-1,l-temple,1,rim);

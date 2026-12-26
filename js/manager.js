@@ -11,6 +11,12 @@
   ];
   const encore = { name:'传奇明星队', court:'arena', keys:['magicjohnson','jordan','shaq'], tip:'冠军表演赛 · 用最终阵容挑战传奇，重复挑战不再发卡。' };
   const positions = ['持球手','侧翼','内线'], tests = [/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
+  // 只在发包时限制范围。保存过的阵容仍按完整球员库校验。
+  const roster = new Set(G.ROSTER);
+  const candidates = tests.map(test => G.ROSTER.filter(k => {
+    const a = G.ARCH[k];
+    return (!a.historical || a.legend) && test.test(a.pos);
+  }));
   const average = team => team.length ? Math.round(team.reduce((v,k) => v + G.ARCH[k].ovr, 0) / team.length) : 0;
   const attack = {
     auto:['自由发挥','按球员特长寻找机会。'],
@@ -39,7 +45,7 @@
     const base = win ? [0,85,88,91,94,97][win] : 81;
     return [0,1,2].map(i => {
       const seat = win ? i : r.team.length;
-      const pool = G.ROSTER.filter(k => !excluded.has(k) && tests[seat].test(G.ARCH[k].pos));
+      const pool = candidates[seat].filter(k => !excluded.has(k));
       const diff = k => Math.abs(G.ARCH[k].ovr - base);
       const min = Math.min(...pool.map(diff));
       const near = pool.filter(k => diff(k) <= min + (win ? 1 : 2));
@@ -53,7 +59,7 @@
     r.pack = draw(r);
     return r;
   }
-  const trio = a => Array.isArray(a) && a.length <= 3 && a.every(k => G.ROSTER.includes(k)) && new Set(a).size === a.length;
+  const trio = a => Array.isArray(a) && a.length <= 3 && a.every(k => roster.has(k)) && new Set(a).size === a.length;
   const validTeam = (team, reserves) => trio(team) && trio(reserves) && reserves.length <= 2 &&
     (!reserves.length || team.length===3) && reserves.every(k=>!team.includes(k));
   const count = n => Number.isSafeInteger(n) && n >= 0;

@@ -6,7 +6,8 @@
   const opening = $('opening');
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
-  const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: GM.ROSTER[(Math.random() * GM.ROSTER.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
+  const activeRoster = GM.ROSTER.filter(k => PH.history.active(GM.ARCH[k]));
+  const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: activeRoster[(Math.random() * activeRoster.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
   const practiceRoster = [];
   function practicePicks() {
     if (!practiceRoster.length) practiceRoster.push(opts.arch0, GM.ARCH[opts.arch1] ? opts.arch1 : opts.arch0 === 'bridges' ? 'herb' : 'bridges');
@@ -97,7 +98,7 @@
   function pickArch(v, own) {
     if (v !== 'random') return v;
     bag = bag.filter((k) => k !== own);
-    if (!bag.length) { bag = GM.ROSTER.filter((k) => k !== own); for (let i = bag.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = bag[i]; bag[i] = bag[j]; bag[j] = t; } if (bag.length > 1 && bag[bag.length - 1] === lastRnd) bag.unshift(bag.pop()); }
+    if (!bag.length) { bag = GM.featuredRoster.filter((k) => k !== own); for (let i = bag.length - 1; i > 0; i--) { const j = (Math.random() * (i + 1)) | 0; const t = bag[i]; bag[i] = bag[j]; bag[j] = t; } if (bag.length > 1 && bag[bag.length - 1] === lastRnd) bag.unshift(bag.pop()); }
     return (lastRnd = bag.pop());
   }
   window.__pickArch = pickArch; window.__portrait = (cv, k, side) => portrait(cv, GM.ARCH[k], GM.TEAMS[side || 0]);
@@ -195,7 +196,7 @@
     const el = $('pk-detail'), sc = key === pkShown ? el.scrollTop : 0; pkShown = key;
     if (key === 'random') { el.innerHTML = '<div class="pkd-h"><b>随机对手</b></div><p class="tnote">每局开赛重新抽一位（不会抽到你自己选的人，一轮之内不重复）。</p>'; return; }
     const a = GM.ARCH[key];
-    const tm = a.team && GM.NBA[a.team], tmS = tm ? (a.team === 'LEG' ? '传奇' : tm.city + tm.name) + ' · ' : a.team === 'FA' ? '离队球员 · ' : PH.arcade.rookie(a) ? '新秀 · ' : '';
+    const tm = a.team && GM.NBA[a.team], tmS = tm ? (a.team === 'LEG' ? PH.history.title(a) || '传奇' : tm.city + tm.name) + ' · ' : a.team === 'FA' ? '离队球员 · ' : PH.arcade.rookie(a) ? '新秀 · ' : '';
     let h = '<div class="pkd-h"><canvas class="pkf big" width="64" height="64"></canvas><div><b>' + a.full + '</b><span>' + tmS + a.pos + ' · ' + listedHeight(a) + ' 米 · ' + (a.num == null ? '号码待定' : a.num + ' 号') + '</span><span class="pkd-desc">' + a.desc + '</span></div><em class="' + vcl(a.ovr) + '">' + a.ovr + '<small>' + GM.TIERS[a.tier] + '</small></em></div>';
     const pt = PH.PT.of(a);
     h += '<p class="pkform" data-testid="ptype"><canvas width="' + PH.PT.SIZE + '" height="' + PH.PT.SIZE + '" data-ptype="' + pt.id + '" style="width:26px;height:26px;image-rendering:pixelated;vertical-align:middle"></canvas> <b>' + pt.name + '</b> · ' + (pt.desc || '') + '</p>';
@@ -233,7 +234,7 @@
   }
   function pkMark() { $('pk-grid').querySelectorAll('.pkc').forEach((b) => b.classList.toggle('on', b.getAttribute('data-pk') === pkSel)); }
   // V3.2：按球队筛选（全部 = 按档位分组）
-  let pkTeam = 'LEG', kingFilters = false;
+  let pkTeam = 'pro', kingFilters = false;
   const pkPositions = new Set();
   const PK_POSITIONS = { PG: '控球后卫', SG: '得分后卫', SF: '小前锋', PF: '大前锋', C: '中锋' };
   const PK_CONFERENCES = {
@@ -254,18 +255,31 @@
     const N = GM.NBA || {};
     const chip = (v, label, icon = '') => '<button class="pkt' + (pkTeam === v ? ' on' : '') + '" data-tm="' + v + '" data-testid="pkt-' + v + '" aria-pressed="' + (pkTeam === v) + '">' + icon + '<span>' + label + '</span></button>';
     const conferences = Object.entries(PK_CONFERENCES).map(([name, teams]) => '<div class="pk-conference" role="group" aria-label="' + name + '球队"><b>' + name + '</b><div class="pk-team-row">' + teams.filter((k) => N[k]).map((k) => chip(k, N[k].name, '<img src="assets/teams/' + k + '.svg" width="36" height="36" alt="">')).join('') + '</div></div>').join('');
-    $('pk-teams').innerHTML = '<div class="pk-special">' + chip('all', '全部') + (N.LEG ? chip('LEG', '传奇', '<span class="pk-legend-star" aria-hidden="true">★</span>') : '') + chip('rook', '新秀') + chip('FA', '离队') + '</div><div class="pk-conferences">' + conferences + '</div>';
+    $('pk-teams').innerHTML = '<div class="pk-special">' + chip('pro', '现役') + chip('all', '全部') + (N.LEG ? chip('LEG', '传奇', '<span class="pk-legend-star" aria-hidden="true">★</span>') : '') + chip('rook', '新秀') + chip('FA', '离队') + '</div><div class="pk-conferences">' + conferences + '</div>';
     $('pk-teams').classList.add('pk-team-filters');
     $('pk-teams').classList.toggle('hidden', !Object.keys(N).length);
   }
+  function pkMatches(a) {
+    if (pkTeam === 'pro') return PH.history.active(a);
+    if (pkTeam === 'LEG') return PH.history.legend(a);
+    return pkTeam === 'all' || (pkTeam === 'rook' ? PH.arcade.rookie(a) : a.team === pkTeam);
+  }
+  const pkObserver = window.IntersectionObserver && new IntersectionObserver(entries => {
+    for(const e of entries) if(e.isIntersecting) {
+      const cv=e.target;
+      portrait(cv, GM.ARCH[cv.parentElement.dataset.pk], GM.TEAMS[pkSide]);
+      pkObserver.unobserve(cv);
+    }
+  }, {root:$('pk-grid'),rootMargin:'96px'});
   function pkFill() {
     const roster = GM.ROSTER.filter((k) => !pkPositions.size || playerPositions(GM.ARCH[k]).some((p) => pkPositions.has(p)));
     let gh = pkSide && pkSlot === null && !pkPositions.size && opts.mode !== 'train' ? pkCard('random') : '';
     if (pkTeam === 'all') { for (const t of Object.keys(GM.TIERS)) { const ks = roster.filter((k) => GM.ARCH[k].tier === t); if (ks.length) gh += '<div class="pk-tier t' + TT[t] + '"><i>' + TT[t] + '</i>' + GM.TIERS[t] + '</div>' + ks.map(pkCard).join(''); } }
-    else gh += roster.filter((k) => pkTeam === 'rook' ? PH.arcade.rookie(GM.ARCH[k]) : GM.ARCH[k].team === pkTeam).map(pkCard).join('');
+    else gh += roster.filter((k) => pkMatches(GM.ARCH[k])).map(pkCard).join('');
     if (!gh) gh = '<p class="tnote">没有符合条件的球员</p>';
     $('pk-grid').innerHTML = gh; $('pk-grid').scrollTop = 0;
-    $('pk-grid').querySelectorAll('canvas.pkf').forEach((cv) => portrait(cv, GM.ARCH[cv.parentElement.getAttribute('data-pk')], GM.TEAMS[pkSide]));
+    pkObserver?.disconnect();
+    $('pk-grid').querySelectorAll('canvas.pkf').forEach(cv => pkObserver ? pkObserver.observe(cv) : portrait(cv, GM.ARCH[cv.parentElement.dataset.pk], GM.TEAMS[pkSide]));
     pkMark();
   }
   $('pk-teams').addEventListener('click', (e) => { const b = e.target.closest('.pkt'); if (!b) return; pkTeam = b.getAttribute('data-tm'); $('pk-teams').querySelectorAll('.pkt').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); }); pkFill(); PH.audio.play('ui'); });
@@ -315,10 +329,17 @@
   }
   // 斗牛之王的头像和立绘都是静帧。后台回收画布后，浏览器不会替我们重画。
   const kingFaces = new Set();
-  let kingObserver, kingMarkup, kingFrame = 0;
+  let kingObserver, kingMarkup, kingFrame = 0, gridPage = 0, inlineScope = '';
+  function inlineCards(keys) {
+    if (keys.length <= 550) return keys.map(pkCard).join('');
+    const pages = Math.ceil(keys.length / 150);
+    gridPage = Math.min(gridPage,pages-1);
+    const pager = '<div class="ma-pages"><button type="button" data-grid-step="-1" '+(!gridPage?'disabled':'')+'>上一页</button><span>'+(gridPage+1)+' / '+pages+'</span><button type="button" data-grid-step="1" '+(gridPage+1>=pages?'disabled':'')+'>下一页</button></div>';
+    return pager + keys.slice(gridPage*150,(gridPage+1)*150).map(pkCard).join('') + pager;
+  }
   function kingPortrait(cv) {
     const arch = GM.ARCH[cv.parentElement?.dataset.pk];
-    if (arch && cv.isConnected) portrait(cv, arch, GM.TEAMS[0]);
+    if (arch && cv.isConnected) portrait(cv, arch, GM.TEAMS[opts.mode === 'king' ? 0 : inlineSide]);
   }
   function recoverKing() {
     if (kingFrame || document.hidden || opts.mode !== 'king' || screen !== 'menu') return;
@@ -350,7 +371,7 @@
     const king = opts.mode === 'king';
     if (king) inlineSide = 0;
     if (king !== kingFilters) {
-      kingFilters = king; pkTeam = king ? 'all' : 'LEG'; pkPositions.clear();
+      kingFilters = king; pkTeam = king ? 'all' : 'pro'; pkPositions.clear();
     }
     const current = pickKey(inlineSide, inlineSlot), dual = inlineSlot === null && dualSelect();
     const detail = $('front-player-detail'), heading = detail.parentElement;
@@ -366,8 +387,11 @@
     $('front-teams').innerHTML = $('pk-teams').innerHTML.replace(/data-testid=/g, 'data-original-testid=');
     $('front-teams').querySelectorAll('.pk-team-row').forEach((row, i) => { row.scrollLeft = conferenceScroll[i] || 0; });
     $('front-positions').innerHTML = $('pk-positions').innerHTML;
-    const keys = GM.ROSTER.filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (pkTeam === 'all' || (pkTeam === 'rook' ? PH.arcade.rookie(a) : a.team === pkTeam)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
-    const grid = $('front-grid'), markup = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
+    const classic = king && PH.arcade.classicTeam();
+    const scope = [opts.mode,pkTeam,classic,...pkPositions].join('|');
+    if (scope !== inlineScope) { gridPage = 0; inlineScope = scope; }
+    const keys = (classic ? PH.history.eraRoster(classic) : GM.ROSTER).filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (classic || pkMatches(a)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
+    const grid = $('front-grid'), markup = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + inlineCards(keys) || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
     if (!king || kingMarkup !== markup) {
       kingObserver?.disconnect();
       kingFaces.clear();
@@ -378,7 +402,7 @@
         e.title = e.dataset.pk === 'random' ? '随机球星' : GM.ARCH[e.dataset.pk].full;
         const cv = e.querySelector('canvas');
         if (!cv) continue;
-        if (king && kingObserver) kingObserver.observe(cv);
+        if (kingObserver) kingObserver.observe(cv);
         else {
           if (king) kingFaces.add(cv);
           portrait(cv, GM.ARCH[e.dataset.pk], GM.TEAMS[inlineSide]);
@@ -409,7 +433,7 @@
   function installInlinePicker() {
     $('menu').querySelector('.menu-actions').insertAdjacentHTML('beforebegin', '<section id="front-roster" class="front-roster"><div class="front-target"><h3 id="front-roster-title" aria-live="polite">P1</h3><button type="button" id="front-player-detail" aria-haspopup="dialog">球员详情 ↗</button></div><div id="front-teams" class="pk-team-filters" role="group" aria-label="球队筛选"></div><div id="front-positions" role="group" aria-label="位置筛选（可多选）"></div><div id="front-grid" aria-label="可选球星"></div></section>');
     PH.arcade.init({
-      filter: () => { pkTeam = 'all'; pkPositions.clear(); renderInlinePicker(); },
+      filter: () => { gridPage=0; pkTeam = 'all'; pkPositions.clear(); renderInlinePicker(); },
       random: () => {
         const roster = $('front-grid').querySelectorAll('[data-pk]');
         if (!roster.length) return;
@@ -435,6 +459,14 @@
       if (e.target.matches('#front-grid canvas, #pick0 .fighter-body')) recoverKing();
     }, true);
     $('front-grid').onclick = (e) => {
+      const step = e.target.closest('[data-grid-step]');
+      if (step) {
+        gridPage += Number(step.dataset.gridStep);
+        renderInlinePicker();
+        $('front-grid').scrollTop = 0;
+        $('front-grid').querySelector('[data-pk]')?.focus({preventScroll:true});
+        return;
+      }
       const b = e.target.closest('[data-pk]'), side = b && b.dataset.pk === 'random' ? 1 : inlineSide; if (!b || !PH.frontend.allowed(side, inlineSlot)) return;
       const prev = pickKey(side, inlineSlot);
       if (b.dataset.pk === prev) {
@@ -713,7 +745,7 @@
     const used = new Set(lobby3.filter((s, i) => !slots.includes(i)).map((s) => s.arch));
     const pick = (L) => L[(Math.random() * L.length) | 0];
     for (const i of slots) {
-      const free = GM.ROSTER.filter((k) => !used.has(k)), fresh = free.filter((k) => k !== lobby3[i].arch);
+      const free = GM.featuredRoster.filter((k) => !used.has(k)), fresh = free.filter((k) => k !== lobby3[i].arch);
       const pool = fresh.length ? fresh : free, pos = pool.filter((k) => PH.T3.position(GM.ARCH[k]) === LOBBY3_POS[i % 3]);
       lobby3[i].arch = pick(pos.length ? pos : pool); used.add(lobby3[i].arch);
     }
@@ -1368,7 +1400,7 @@
   // 按能力档各抽一人；位置尽量错开：相邻两关不同位置，同一位置（后卫 / 锋线 / 内线）最多两人
   function kingRoll() {
     const ov = (k) => GM.ARCH[k].ovr, grp = (k) => PH.T3.position(GM.ARCH[k]), rnd = (a) => a[(Math.random() * a.length) | 0];
-    const pools = KING_BANDS.map(([lo, hi]) => { const p = GM.ROSTER.filter((k) => k !== opts.arch0 && ov(k) >= lo && ov(k) <= hi); return p.length ? p : GM.ROSTER.filter((k) => k !== opts.arch0).sort((a, b) => Math.abs(ov(a) - lo) - Math.abs(ov(b) - lo)).slice(0, 6); });
+    const pools = KING_BANDS.map(([lo, hi]) => { const p = GM.featuredRoster.filter((k) => k !== opts.arch0 && ov(k) >= lo && ov(k) <= hi); return p.length ? p : GM.featuredRoster.filter((k) => k !== opts.arch0).sort((a, b) => Math.abs(ov(a) - lo) - Math.abs(ov(b) - lo)).slice(0, 6); });
     let best = null, bestBad = 1e9;
     for (let n = 0; n < 200 && bestBad; n++) {
       const L = [], cnt = {}; let bad = 0;
@@ -1462,7 +1494,7 @@
     kingShow();
     const arena = panel.querySelector('.kd-stage'), [left,right] = arena.querySelectorAll('.kd-floor > canvas');
     if (draw) {
-      const pool = GM.ROSTER.filter(k => k !== KR.arch && !KR.ladder.includes(k));
+      const pool = GM.featuredRoster.filter(k => k !== KR.arch && !KR.ladder.includes(k));
       arena.querySelectorAll('.kd-pack canvas').forEach((cv,i) => {
         const key = i === 8 ? op.key : pool[(s*47+i*61) % pool.length];
         R.playerPreview(cv,GM.ARCH[key] || op,1);
@@ -1837,7 +1869,7 @@
         g('身体对抗与体力', [['每次碰撞', '双方都会掉体力，输的一方掉得更多'], ['体力影响', '体力越低越顶不动人；双方体力都很低时，碰撞多半是互相弹开'], ['终结路线有人', '上篮或扣篮途中撞上防守人：按吨位、体力、速度、终结和防守能力判定——顶开继续、扣篮改上篮 / 上篮被挤偏，或直接被挡下']]) +
         g('灵活度（运球动作的快慢和位移）', [['怎么算', '控球、加速、体重、身高一起决定。小个高控球后卫同一个动作做得更快、蹬得更远；笨重中锋动作更慢、位移更短'], ['大概差多少', '库里、欧文这类做变向比奥尼尔快约一倍，位移多出四成左右']]) +
         g('运球键 + 方向', [['行进换手', '持续向另一侧运球，球在低拍时自然换到外侧手。直跑或轻微修正方向会保留原手'], ['同侧悬停', '向持球手同侧横拨，先挂球再蹬出去；库里站定有胯下接背后，欧文和詹姆斯跑动中各有自己的出口'], ['体前变向', '反手斜前，或跑动中向反侧横拨：踩住一脚，球从身前低运换手，横向蹬出'], ['胯下运球', '站定时向非持球手一侧横拨，快而省体力，适合起手'], ['背后运球', '向非持球手一侧斜后快拨；贴防跑动时反侧横拨也可出。球从背后换到另一手'], ['原地犹豫', '站定或慢挪时正前快拨：前脚踩住，持球侧脚撤半步并单手提球。对手迎面扑来或掏空时可能失去重心；不接招就收回来'], ['内外假晃', '普通包向持球手一侧斜前快拨：同手往内点，再向外带出；其他球员看运球包'], ['转身过人', GM.spinHelp() + ' 1V1 也可以用运球键配方向；科比另有斜前招牌，具体入口看球员动作包。'], ['后撤步', '按“后”：前脚刹住，向后跳一步双脚落地，球收到胸前，接着按投篮'], ['犹豫步', '按住右摇杆按下 (R3) / H（玩家 2：小键盘 5），移动中也能起手；运球键回中按住仍可起手。刹停抖肩并向两侧展开双臂，单手托球假突；松手时推向持球手的反侧出体前变向，同侧或正前出突破，向后出后撤步，不推方向或不会对应动作则原地收招'], ['连招', '连续做不同的动作，晃人概率逐次提高'], ['灵活度（看控球）', '控球越好：动作越快、越早能接下一个动作、收招停顿越短、晃人越容易。真实控球达到干拔门槛（默认 88%），或有脚踝终结者/运球如丝，任何运球中按投篮都能立即干拔；后撤步大师仅限后撤步。其他球员须等动作完整结束才出手']]) +
-        g('运球包（参考 2K：每个人同一个方向 + 运球键出的招不一样，选人界面能看到并点开演示）', [['斜前 / 斜后', '有些运球包把斜前、斜后单独设成招牌招；没有的就和横推一样'], ['好不好用', '有的招什么时候都好用，有的只在特定情况下才强：贴身、对手扑上来、对手伸手、对手比你轻']].concat(Object.keys(GM.MVX).map((k) => { const X = GM.MVX[k]; return [X.name, X.how + (X.req ? '（' + X.req.t + '）' : ''), k]; })).concat(Object.keys(GM.DPKG).map((k) => { const P = GM.DPKG[k], who = Object.keys(GM.ARCH).filter((a) => (GM.DPK_OF[a] || 'std') === k).map((a) => GM.ARCH[a].name); return who.length ? [P.name, P.desc + '。' + who.join('、')] : null; }).filter(Boolean))) +
+        g('运球包（参考 2K：每个人同一个方向 + 运球键出的招不一样，选人界面能看到并点开演示）', [['斜前 / 斜后', '有些运球包把斜前、斜后单独设成招牌招；没有的就和横推一样'], ['好不好用', '有的招什么时候都好用，有的只在特定情况下才强：贴身、对手扑上来、对手伸手、对手比你轻']].concat(Object.keys(GM.MVX).map((k) => { const X = GM.MVX[k]; return [X.name, X.how + (X.req ? '（' + X.req.t + '）' : ''), k]; })).concat(Object.keys(GM.DPKG).map((k) => { const P = GM.DPKG[k], who = GM.featuredRoster.filter((a) => (GM.DPK_OF[a] || 'std') === k).map((a) => GM.ARCH[a].name); return who.length ? [P.name, P.desc + '。' + who.join('、')] : null; }).filter(Boolean))) +
         g('搓招连招（像格斗游戏：0.9 秒内按完方向序列，最后一下同时按运球键；以篮筐为前）', Object.keys(GM.CB).map((k) => { const C = GM.CB[k]; return [C.name, C.seq + ' + 运球键。控球 ' + Math.round(C.req * 99) + ' 以上才能出（主宰·控球类无门槛），不够就出普通动作。晃人概率 ×' + C.bite + '，晃倒/晃晕更久，体力消耗 ×1.3', k]; }).concat([['举例', '右 → 左 → 左斜后 + 运球键 = 拽回后撤（先往右骗，再拉回左边后撤，拉开空间直接投）']])) +
         g('热区（参考 2K，选人详情里有小地图）', [['分区', '半场分 12 区：篮下、禁区、左右底线 / 侧翼中投、罚球线、左右底角 / 侧翼三分、弧顶三分'], ['冷 / 普通 / 热 / 致命', '每人初始热区由属性和招牌位置决定；本场同一区连中 2 球升一级，连铁 2 次降一级'], ['效果', '热区绿区 +18%、能力 +2.5；致命区绿区 +32%、能力 +4.5；冷区绿区 -12%、能力 -2.5。上篮和勾手只吃一半'], ['地板提示', '持球站在热区地板淡橙、致命区淡红、冷区淡蓝；设置里可关']]) +
         g('手感（火热 / 冰冷）', [['手感火热', '连续得分 3 球：投篮轨迹带火焰，三分和中投 +5，信息卡数字旁显示 ↑'], ['手感冰冷', '跳投连续 3 次不进（含被盖）：脚下出现蓝色光圈，三分和中投 -6，信息卡数字变蓝并显示 ↓；投进一球立刻解除'], ['主宰加成', '主宰期间信息卡上被加成的数字旁显示 ↑ 和加了多少']]) +
@@ -2367,7 +2399,7 @@
   }
   // 球员下拉：按球队分组（全名单太长，按钮放不下）
   function selArch(label, cur, key) {
-    const N = GM.NBA || {}, grp = {}; GM.ROSTER.forEach((k) => { const a = GM.ARCH[k], g = a.team === 'FA' ? '离队球员' : PH.arcade.rookie(a) ? '新秀' : a.team && N[a.team] ? (a.team === 'LEG' ? '传奇' : N[a.team].city + N[a.team].name) : '其他'; (grp[g] = grp[g] || []).push(k); });
+    const N = GM.NBA || {}, grp = {}; [...new Set([...GM.featuredRoster,cur])].filter(k=>GM.ARCH[k]).forEach((k) => { const a = GM.ARCH[k], g = a.team === 'FA' ? '离队球员' : PH.arcade.rookie(a) ? '新秀' : a.team && N[a.team] ? (a.team === 'LEG' ? PH.history.title(a) || '传奇' : N[a.team].city + N[a.team].name) : '其他'; (grp[g] = grp[g] || []).push(k); });
     const o = (k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + GM.ARCH[k].name + ' ' + GM.ARCH[k].ovr + '</option>';
     return '<div class="tl">' + label + '</div><select class="tsel" data-sel="' + key + '" data-testid="tr-' + key + '">' + Object.keys(grp).map((g) => '<optgroup label="' + g + '">' + grp[g].map(o).join('') + '</optgroup>').join('') + '</select>';
   }
@@ -3175,7 +3207,7 @@
 
   // ---------- 5V5 球队模式 ----------
   const T5 = PH.T5;
-  const tnm = (ab) => PH.RX.teams[ab].name;
+  const tnm = (ab) => (PH.history.historic(ab) ? ab.slice(2,4)+' ' : '') + PH.RX.teams[ab].name;
   function teamBtn(id, ab, side) {
     const el = $(id), N = PH.RX.teams[ab], five = T5.lineup(ab).start.map((k) => GM.ARCH[k]);
     const ovr = Math.round(five.reduce((s, a) => s + a.ovr, 0) / five.length);
@@ -3185,7 +3217,7 @@
     el.style.setProperty('--ma-kit', N.jersey);
     el.setAttribute('aria-label', (side ? '客队' : '主队') + ' ' + N.city + N.name + '，首发：' + five.map((a) => a.name).join('、') + '。更换球队');
     el.innerHTML = '<span class="ma-team-side">' + (side ? 'AWAY / 客队' : 'HOME / 主队') + '</span>' +
-      '<span class="ma-identity"><img alt="" src="assets/teams/' + ab + '.svg"><span><small>' + N.city + ' / ' + ab + '</small><strong>' + N.name + '</strong></span></span>' +
+      '<span class="ma-identity">' + PH.history.emblem(ab) + '<span><small>' + N.city + ' / ' + (N.year ? PH.history.season(N.year) : ab) + '</small><strong>' + N.name + '</strong></span></span>' +
       '<span class="ma-roster-head"><span>首发五人</span><small>总评 ' + ovr + '</small></span>' +
       '<span class="ma-five">' + five.map((a, i) => '<span title="' + a.full + '"><i>' + slots[i] + '</i><b>' + a.full + '</b><em class="' + vcl(a.ovr) + '">' + a.ovr + '</em></span>').join('') + '</span>' +
       '<span class="ma-swap">更换球队 <i aria-hidden="true">→</i></span>';
