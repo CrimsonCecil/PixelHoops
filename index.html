@@ -465,11 +465,13 @@ if (window.__API_BASE__ === location.origin) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio', 'b5', 'team3', 'team5', 'main'].includes(name) ? '-steal-control-v1' : '') +
+    (['game', 'team3', 'audio', 'render', 'main'].includes(name) ? '-manager-possession-v5' : '') +
     (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '') +
     (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (name === 'render' ? '-manager-matchup-stamina-v1' : '') +
-    (['net-sfx', 'audio', 'game', 'main'].includes(name) ? '-net-n05-j09' : '') +
+    (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +
+    (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
