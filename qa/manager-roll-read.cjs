@@ -26,10 +26,10 @@ const receive=[
   [2.253, 5.61, 1.769, -2.946, -7.225, 97.534]
 ];
 
-function replay({who='jerome', mirror=1, mark='trap', shotClock=17}={}) {
+function replay({who='jerome', mirror=1, mark='trap', shotClock=17,probe}={}) {
   T3.stop(); m.cancel(); m.plan({core:2,attack:'pick',defense:'auto'});
   const {config,bench}=m.begin(); game.seed(seed=101);
-  const slots=[who,'jbrown','wilt','magicjohnson','jordan','shaq'].map(arch=>({arch,role:'cpu'}));
+  const slots=[who,'jbrown',probe?.roller || 'wilt','magicjohnson','jordan','shaq'].map(arch=>({arch,role:'cpu'}));
   T3.start({...config,slots,replay:false},bench); A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[3,2],shotClock,tape:null,chk:null,intro:null,banner:null,needClear:false,clearOk:null});
   const M=G.players, h=M[0], s=M[2];
@@ -66,6 +66,15 @@ function replay({who='jerome', mirror=1, mark='trap', shotClock=17}={}) {
     Object.assign(M[4],{y:10.2,vx:0,vy,speed:Math.abs(vy)});
   }
   if (mark==='drop') Object.assign(M[5],{x:0,y:10.9,vx:0,vy:0,speed:0});
+  // 三条线路都打开，只更换传球手、接球人或指定的一个传球属性。
+  // 随机种子在摆好站位后才变，避免改变之前的掩护、战术选择和防守指派。
+  if (probe) {
+    const put = (p,x,y,vx=0,vy=0) => Object.assign(p,{x,y,vx,vy,speed:Math.hypot(vx,vy)});
+    put(h,0,6.8); put(s,1.8,9.4,-1.9,4);
+    put(M[3],-1.4,7.6); put(M[5],4.5,10.2);
+    if (probe.change) Object.assign(h.tendency,probe.change);
+    game.seed(seed=probe.seed);
+  }
   const start=h.x;
   T.decisionTest=d=>{ if (d.player===0 && !stats.first) stats.first=d.reason; };
   for(let i=0;i<155;i++) {
@@ -76,7 +85,7 @@ function replay({who='jerome', mirror=1, mark='trap', shotClock=17}={}) {
     }
     if (M[1].hasBall || s.hasBall) stats.catch ??= G.ball.holder;
     if (s.action?.type === 'dunk' || s.action?.type === 'layup') stats.finish=s.action.type;
-    if (G.phase!=='live') break;
+    if (G.phase!=='live' || probe && stats.catch!=null) break;
   }
   T.decisionTest=null;
   return stats;
@@ -94,3 +103,21 @@ const still = replay({mark:'still'}), closing = replay({mark:'closing'});
 assert(still.at === 0 && still.to === 1 && still.catch === 1,'包夹下仍能安全解围');
 assert(closing.at > 0 && closing.to === 2 && closing.catch === 2,'防守人位置不变，扑向线路时改读顺下');
 console.log('PASS 手递手后包夹、镜像、换控卫、侧翼放空和内线沉退', {base,mirror,nash,open,drop});
+
+// 统计实际发起且接稳的传球，避免只检验候选分值。明确机会仍有差异，不能按全队固定轮次抛球。
+function mix(who,change,roller) {
+  const types = {alley:0,bounce:0,chest:0};
+  for (let i=0;i<64;i++) {
+    const r = replay({who,probe:{change,roller,seed:101+1000002*i}});
+    assert(r.to===2 && r.catch===2 && r.pass in types, JSON.stringify({who,i,r}));
+    types[r.pass]++;
+  }
+  assert(types.bounce>types.alley,who+' 近距离空位优先击地');
+  return types.alley;
+}
+const lob = {nash:mix('nash'),jerome:mix('jerome'),herro:mix('herro'),
+  accuracy:mix('jerome',{accuracy:.53}), vision:mix('jerome',{vision:.5}),
+  pass:mix('jerome',{pass:.3}), duren:mix('jerome',null,'duren')};
+assert(lob.nash>lob.jerome && lob.jerome>lob.herro && lob.herro>0,JSON.stringify(lob));
+for (const key of ['accuracy','vision','pass','duren']) assert(lob[key]<lob.jerome,JSON.stringify(lob));
+console.log('PASS 同站位每组 64 次，实际空接次数',lob);
