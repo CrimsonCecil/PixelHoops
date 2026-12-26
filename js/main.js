@@ -1964,6 +1964,14 @@
   // ---------- 自动全屏：浏览器只允许在用户操作里进全屏，所以第一次点击 / 触摸 / 按键 / 手柄按键时进入；开关记在本机 ----------
   const docEl = document.documentElement, fsReq = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  // 手机优先横屏。部分浏览器只允许在全屏中锁定方向，失败时保留自适应布局。
+  const phoneOrientation = isTouch && matchMedia('(pointer:coarse)').matches &&
+    Math.min(window.screen.width, window.screen.height) <= 600 && window.screen.orientation;
+  async function preferLandscape() {
+    if (!FS.on || !phoneOrientation?.lock) return;
+    try { await phoneOrientation.lock('landscape'); } catch (_) { /* 可手动旋转 */ }
+  }
+  preferLandscape();
   function fsEnter() {
     if (!fsReq || fsEl()) return Promise.resolve();
     // 全屏后锁住 Esc，Esc 仍是暂停键（长按 Esc 退出全屏）
@@ -1979,7 +1987,10 @@
   for (const ev of ['fullscreenerror', 'webkitfullscreenerror']) document.addEventListener(ev, fsFail);
   // 没有键盘锁时，Esc 可能只退出全屏。详情返回选人，比赛则照常暂停。
   for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => {
-    if (fsEl()) return;
+    if (fsEl()) {
+      if (fsEl() === docEl) preferLandscape();
+      return;
+    }
     if (PD.root()) PD.close();
     else if (!paused && !room.active) setPause(true);
   });
@@ -1989,7 +2000,10 @@
     FS.on = !FS.on; FS.done = true;
     try { localStorage.setItem('ph_autofs', FS.on ? 'on' : 'off'); } catch (e) { /* 隐私模式 */ }
     if (FS.on) fsEnter().catch(fsFail);
-    else if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      try { if (phoneOrientation) phoneOrientation.unlock?.(); } catch (_) { /* 浏览器接管方向 */ }
+      if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    }
     saveV();
   });
   function skipReplay() { if (screen === 'play' && !paused && G.replay && G.replay.age >= REPLAY_MIN) G.replay.skip = true; }
@@ -4270,6 +4284,7 @@
     function enter() {
       if (!opening.open) return;
       finish();
+      if (phoneOrientation) fsAuto();
       PH.audio.play('start'); musKick();
     }
     function title() {

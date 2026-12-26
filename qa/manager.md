@@ -51,6 +51,7 @@
 | `manager-skills-unit.cjs`、`manager-skills.cjs` | 24 位经理人技能、补签和重抽、阵容推荐、临场触发、换人、模式隔离、横竖屏 |
 | `manager.cjs`、`manager-browser.cjs` | 老存档、选秀、布阵、重试、补强、冠军、表演赛、跨窗口冲突 |
 | `manager-draft.cjs`、`card-preview.cjs` | 翻牌、属性、角色动作、详情对比、低动态和窄屏 |
+| `manager-landscape.cjs` | 模拟手机横屏签约和保存首发，桌面悬停及满员跳过。默认本机测试，设置 `PH_GUANGZHOU=1` 仅向广州发送只读请求 |
 | `manager-drag.cjs` | 赛前鼠标和触屏换人、总评预览、无效落点、撤销与保存 |
 | `manager-tactics.cjs`、`manager-matchups.cjs`、`manager-defense.cjs --play` | 位置交换、核心跟随、对位分配、三种换防规则 |
 | `manager-coach.cjs --play`、`manager-cutin.cjs` | AI 决策、实际变阵、双方分镜、暂停、跳过与恢复 |

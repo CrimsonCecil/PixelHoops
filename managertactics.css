@@ -217,7 +217,8 @@
   .mt-board .mt-map { min-height:165px }
 }
 
-/* 调整首发只展示球场、位置和替补。 */
+/* 调整首发只展示球场、位置和替补。换人重绘时保持球场可见。 */
+#manager-board .mg-tactic-host:has(.mt-roster) { animation:none }
 #manager-board .mt-roster .mt-controls { grid-template-rows:1.2fr 1fr }
 .mt-roster .mt-subs .mt-grid { --mt-on:#9affdf; --mt-bg:#19434a }
 .mt-roster .mt-subs h3::before { background:var(--mt-mint); box-shadow:.4em 0 #87f7de44 }
@@ -266,7 +267,7 @@
   #stage #manager-board .mt-roster .mt-grid button:is([data-slot],[data-mb-reserve]) { padding:3px 6px; gap:2px }
   .mt-roster .mt-grid .mt-natural { display:none }
 }
-@media(max-height:440px) and (min-width:740px) {
+@media(orientation:landscape) and (max-height:440px) and (min-width:560px) {
   #manager-board .mt-roster .mt-map { min-height:150px }
   #stage #menu[data-view=manager] #manager-board:has(.mt-roster) { gap:4px; padding-block:4px }
   #manager-board:has(.mt-roster) .mg-go { min-height:0; padding-block:3px }
@@ -276,4 +277,12 @@
 }
 @media(max-width:740px) {
   #manager-board:has(.mt-roster) .mg-go { position:sticky; bottom:0; z-index:4; min-height:0; gap:4px }
+}
+
+/* 短边手机横屏也让替补与场上目标同屏，拖放无需跨屏滚动。 */
+@media(orientation:landscape) and (min-width:560px) and (max-width:772px) {
+  #manager-board .mt-roster { grid-template-columns:.92fr 1.08fr; grid-template-rows:auto }
+  #manager-board .mt-roster .mt-map { height:auto }
+  #manager-board:has(.mt-roster) .mg-go { flex-direction:row; align-items:center; padding-block:3px }
+  #manager-board.mg-planning:has(.mt-roster) .mg-go .mg-acts { width:auto; flex-shrink:0 }
 }
