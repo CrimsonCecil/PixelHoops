@@ -1639,6 +1639,7 @@
   // 动作熟练度（用于展示等级颜色，和实际判定用的属性一致）
   function mvQ(r, k) { const b = r.hnd * 0.75 + r.acc * 0.25; return k === 'stepback' ? Math.max(b, r.mid * 0.92) : k === 'spin' ? Math.max(b, r.str * 0.9) : b; }
   function layQ(r, k) { return k === 'normal' ? r.lay : k === 'power' ? r.close * 0.5 + r.str * 0.5 : k === 'floater' ? Math.min(r.lay, r.flo != null ? r.flo : 0.4) : r.lay * 0.6 + r.hnd * 0.4; }
+  const playerIdentity = a => a.baseKey || a.key;
   function canMv(pl, k) { const q = MV_REQ[k]; return !q || q.f(pl.r) || (SIG_MV[pl.arch.key] || []).indexOf(k) >= 0; }
   function canLay(pl, k) { const q = LAY_REQ[k]; return !q || q.f(pl.r) || (SIG_MV[pl.arch.key] || []).indexOf(k) >= 0; }
   // 普通上篮按位置/对抗细分出手方式（参考 2K：正面挑篮、侧面打板、遇高个低手挑、身体占优强吃）
@@ -1662,9 +1663,9 @@
     const DD = A.dunk * 100, SD = (A.sdunk || A.dunk) * 100, VE = A.vert * 100, big = A.h >= 2.08, heavy = (A.bw || 1) >= 1.3;
     const S = { one: DD >= 50, two: DD >= 45, reverse: big ? DD >= 65 && VE >= 45 : DD >= 70 && VE >= 50, tomahawk: big ? DD >= 55 && VE >= 35 && !heavy : DD >= 84 && VE >= 65,
       cock: DD >= 94 && VE >= 75 && !heavy, windmill: DD >= 90 && VE >= 70 && !heavy, '360': DD >= 90 && VE >= 70 && !heavy && A.h < 2.1,
-      poster: (DD >= 87 && VE >= 75) || (big && SD >= 80 && VE >= 60 && DD >= K.pstBigDD), rimpull: SD >= 65, shaq: A.key === 'shaq',
+      poster: (DD >= 87 && VE >= 75) || (big && SD >= 80 && VE >= 60 && DD >= K.pstBigDD), rimpull: SD >= 65, shaq: playerIdentity(A) === 'shaq',
       glide: DD >= 78 && VE >= 60 && !heavy, cradle: DD >= 88 && VE >= 70 && !heavy, pump: DD >= 84 && VE >= 62 && !heavy, scissor: DD >= 86 && VE >= 68 && !heavy && !big };
-    const cls = A.key === 'shaq' || (heavy && big) || ((A.bw || 1) >= 1.2 && big && VE < 0.75 * 100) ? 'power' : DD >= 88 && VE >= 80 ? 'ath' : DD >= 65 ? 'std' : 'low';
+    const cls = playerIdentity(A) === 'shaq' || (heavy && big) || ((A.bw || 1) >= 1.2 && big && VE < 0.75 * 100) ? 'power' : DD >= 88 && VE >= 80 ? 'ath' : DD >= 65 ? 'std' : 'low';
     return (A._dpk = { S: S, cls: cls, name: DPK_NAME[cls] });
   }
   const MV = {
@@ -2029,6 +2030,7 @@
   const formOf = (pl) => SF[(pl.arch && pl.arch.form) || 'std'] || SF.std;
   Object.assign(OVR, { tmac: 93, nash: 91, rip: 85 });
   const ROSTER = Object.keys(ARCH).sort((a, b) => OVR[b] - OVR[a]);
+  const featuredRoster = ROSTER.filter(k => !PH.history || PH.history.active(ARCH[k]) || PH.history.legend(ARCH[k]));
   for (const k in ARCH) { ARCH[k].ovr = OVR[k]; ARCH[k].star = ARCH[k].tier === 'star'; }
   // V2.6：缩小档位差距——下压从 ×0.8 放宽到 ×0.9，并把 0.7 以下的弱项往上托 15%（只作用于 86 以下球员）
   const gradF = (o) => 0.9 + 0.1 * clamp((o - 62) / 24, 0, 1);
@@ -2053,7 +2055,7 @@
   for (const p of RXP) if (p.ext) EXT[p.key] = p.ext;
   for (const k in ARCH) { const a = ARCH[k], e = EXT[k] || [60, 50, 50, 50, 50, 50]; ['close', 'sdunk', 'post', 'intD', 'oreb', 'dreb'].forEach((t, i) => { a[t] = e[i] / 100; }); a.hook = a.sig.hook; a.flo = a.sig.flo; a.fade = a.sig.fade; }
   // V2.6：86 以下球员细分属性同样托底，总评按 0.75 压缩差距（62 → 68，77 → 79）
-  for (const k in ARCH) { const a = ARCH[k]; if (a.star || a.ovr >= 86) continue; for (const t of ['close', 'sdunk', 'post', 'intD', 'oreb', 'dreb', 'hook', 'flo', 'fade']) a[t] = liftV(a[t]); a.ovr = Math.round(86 - (86 - a.ovr) * 0.75); }
+  for (const k in ARCH) { const a = ARCH[k]; if (a.star || a.ovr >= 86) continue; for (const t of ['close', 'sdunk', 'post', 'intD', 'oreb', 'dreb', 'hook', 'flo', 'fade']) a[t] = liftV(a[t]); if (!a.historical) a.ovr = Math.round(86 - (86 - a.ovr) * 0.75); }
   // 审核后的数值是最终比赛尺度。旧卡先走旧档位规则，新一轮实绩校准只应用一次。
   if (ROSTER_REVIEW) {
     for (const [k, rated] of Object.entries(ROSTER_REVIEW.ratings)) {
@@ -2389,11 +2391,12 @@
   SIGNATURE_LOOK.missi = { frameBuild:0.18, muscle:0.07 };
   const BUILD_RANGES = { lean: [-0.42, -0.12], balanced: [-0.1, 0.325], muscular: [0.335, 1.075], heavy: [0.9, 2.05] };
   function lookOf(a) {
-    const sig = { ...SIGNATURE_LOOK[a.key], ...PH.rosterLooks?.[a.key] };
-    const m = PH.measurements && PH.measurements[a.key];
-    const buildTag = PH.buildTags?.[a.key] || 'balanced';
-    const look = { inkKey:a.key, tiedLocks: sig.tiedLocks, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
-      bw: a.bw || 1, wing: a.wing || 1, face: sig.face || FACE[a.key] || 'square', brow: sig.brow, eyes: sig.eyes, smile: sig.smile, mouthguard: sig.mouthguard, mask: sig.mask, sleeve: sig.sleeve, wristband: sig.wristband ? pair(sig.wristband) : null, dyed: sig.dyed, tattoos: sig.tattoos, buildTag };
+    const key = a.baseKey || a.key;
+    const sig = { ...SIGNATURE_LOOK[key], ...PH.rosterLooks?.[key] };
+    const m = PH.measurements && PH.measurements[key];
+    const buildTag = PH.buildTags?.[key] || 'balanced';
+    const look = { inkKey:key, tiedLocks: sig.tiedLocks, skin: pair(sig.skin || a.skin), hair: sig.hair || a.hair, style: sig.style || a.style, beard: sig.beard ?? a.beard ?? '', beardFit: sig.beardFit, band: sig.band ?? a.band ?? '',
+      bw: a.bw || 1, wing: a.wing || 1, face: sig.face || FACE[key] || 'square', brow: sig.brow, eyes: sig.eyes, smile: sig.smile, mouthguard: sig.mouthguard, mask: sig.mask, sleeve: sig.sleeve, wristband: sig.wristband ? pair(sig.wristband) : null, dyed: sig.dyed, tattoos: sig.tattoos, buildTag };
     if (m) {
       const [inches, pounds, span, hand] = m, height = inches * 0.0254;
       const bmi = pounds * 0.45359237 / (height * height);
@@ -3458,11 +3461,11 @@
   }
   function legendCatch(pl) {
     if (!pl.sk) return;
-    if (G.mode === 't3' && (pl.arch.key === 'rip' || pl.arch.key === 'rallen' || pl.arch.skill?.route === 'catch')) {
+    if (G.mode === 't3' && (playerIdentity(pl.arch) === 'rip' || playerIdentity(pl.arch) === 'rallen' || pl.arch.skill?.route === 'catch')) {
       pl.sk.runCatch = (pl.sk.route || 0) >= 1.4 && !G.needClear;
       pl.sk.route = 0;
     }
-    if (pl.arch.key !== 'rip') return;
+    if (playerIdentity(pl.arch) !== 'rip') return;
     const S = pl.sk.screen;
     const screened = S && !S.ball && G.time - S.at <= K.lgScreen && Math.hypot(pl.x - S.x, pl.y - S.y) >= K.lgCut;
     // 一拍内的无球冲刺切入也算。站定等球、自己运球、被贴住仍然取消。
@@ -3497,7 +3500,7 @@
   }
   // 两条路线共用冷却。突破分球保留原来的传球方式，不能把外传改成击地。
   function legendPass(pl, to, kind) {
-    if (kind === 'alley' || pl.arch.key !== 'nash') return null;
+    if (kind === 'alley' || playerIdentity(pl.arch) !== 'nash') return null;
     if (legendPocket(pl, to)) return { roll: true, error: K.lgNashError, lead: K.lgNashLead };
     if (!teamPlay() || !pl.hasBall || !skOf(pl, 'nash') || !to || to === pl || to.off ||
         to.stun > 0 || TM(to) !== TM(pl) || G.needClear || !(pl.sk.driveUntil > G.time)) return null;
@@ -3567,7 +3570,7 @@
       case 'pivot': return !three && (a.V?.post || a.v === 'turn' || paint && c >= .08);
       case 'bank': return !three && d < 5.8 && Math.abs(pl.x - HOOP.x) >= .8;
       case 'range': return jumper && (three || mid && isClutch());
-      case 'elbow': return mid || pl.arch.key === 'dirk' && three && jumper && (c >= .08 || a.V?.fade);
+      case 'elbow': return mid || playerIdentity(pl.arch) === 'dirk' && three && jumper && (c >= .08 || a.V?.fade);
       case 'catch': return jumper && d >= 3 && (teamPlay() ?
         pl.passCatchT != null && G.time - pl.passCatchT <= 1.65 && (!pl.catchDribbled || pl.sk.runCatch) : pl.catchDribbled);
       case 'slash': return kind === 'lay' || kind === 'dunk' && !a.stand;
@@ -5101,7 +5104,7 @@
   }
   const plById = (id) => G.players.find((p) => p.id === id);
   const pairOpponent = (pair, id) => plById(pair[0] === id ? pair[1] : pair[0]);
-  const rivalry = (a, b) => TALK[[a.arch.key, b.arch.key].sort().join('|')];
+  const rivalry = (a, b) => TALK[[playerIdentity(a.arch), playerIdentity(b.arch)].sort().join('|')];
   function introPairs(ps) {
     if (G.mode === 't3') {
       // 直接用开球时确定的盯防关系。按每组最高总评排，同分看对手，再按席位稳定排序。
@@ -5114,14 +5117,14 @@
     }
     const a = ps.find((p) => TM(p) === 0), b = ps.find((p) => TM(p) === 1);
     if (!a || !b) return [];
-    return [rivalry(a, b)?.[0][0] === b.arch.key ? [b, a] : [a, b]];
+    return [rivalry(a, b)?.[0][0] === playerIdentity(b.arch) ? [b, a] : [a, b]];
   }
   function introLines(pair, short) {
     const [a, b] = pair, sc = rivalry(a, b);
     let lines;
     if (sc) {
       // 3V3 只取剧本中连着的一问一答，保留原声，又让这一组按两队的出场顺序说。
-      const i = sc[0][0] === a.arch.key ? 0 : 1;
+      const i = sc[0][0] === playerIdentity(a.arch) ? 0 : 1;
       lines = (short ? sc.slice(i, i + 2) : sc).map(([key, v, i]) => ({ id: (key === a.arch.key ? a : b).id, t: '', v, i }));
     } else {
       let h = 0; for (const c of a.arch.key + b.arch.key) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -5166,7 +5169,7 @@
         walk.push({ id: p.id, tm: TM(p), ty: ent, lv, t0: Infinity, T: 1.6, fx: false, sig: star, vo: star, voAt: Infinity, voDone: false, sync: star });
         continue;
       }
-      let pre = (IWALK[p.arch.key] || ['wave'])[0]; if (pre === ent) pre = ent === 'wave' ? 'raise' : 'wave';
+      let pre = (IWALK[playerIdentity(p.arch)] || ['wave'])[0]; if (pre === ent) pre = ent === 'wave' ? 'raise' : 'wave';
       s.w0 = t0 + (TM(p) === TM(fa) ? 0 : IWA); s.w1 = s.w0 + IWA;
       (star ? [pre, ent] : [ent]).forEach((ty, j) => { const main = !star || j === 1; walk.push({ id: p.id, ty: ty, lv: main ? lv : -1, t0: s.w0 + (star ? 0.3 + j * 1.75 : 0.9 + (p.id % 3) * 0.3), T: 1.6, fx: false, sig: star && j === 1, vo: star && j === 0, voAt: s.w0 + (p === fa ? 0.25 : 0), voDone: false }); }); }
     if (!t3) walk.sort((a, b) => a.voAt - b.voAt);
@@ -5594,7 +5597,7 @@
     const missVoice = b.missVoice;
     b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
-    for (const p of G.players) if (p.arch.key === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
+    for (const p of G.players) if (playerIdentity(p.arch) === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
     pl.dh = [];
     const poke = b.poke, pokeBy = poke && G.players[poke.by], pokeFrom = poke && G.players[poke.from];
     b.poke = null;
@@ -6256,7 +6259,7 @@
     }
     const V = v === 'normal' ? Object.assign({}, LVR.normal, LSTY[sty]) : LVR[v], fl = !!V.floater;
     const a = { type: 'layup', v: v, sty: sty, V: V, t: 0, pts: 2, released: false, relAt: -1, tap: false, btn: btn || 'a1', ideal: fl ? K.floTi : K.layTi, meter: null, inSteps: true, si: 0, st: 0, chaseD: Math.hypot(df.x - pl.x, df.y - pl.y) * (distHoop(df) > distHoop(pl) ? 1 : 0), chaseM: chaseMap(pl) };
-    if (G.mode === 't3' && pl.arch.key === 'carter' && !fl && !under && !G.needClear &&
+    if (G.mode === 't3' && playerIdentity(pl.arch) === 'carter' && !fl && !under && !G.needClear &&
         (fromDunk || P.fv >= K.vcSpeed && P.run >= .58)) a.vcDrive = true;
     a.lineFinish = pl.y > HOOP.y - 1.45 && Math.abs(pl.x - HOOP.x) > 0.7;
     a.hand = handSide(pl, v === 'euro' ? eS : 0);
@@ -6409,7 +6412,7 @@
     const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.7;
     const PK = dunkPkg(pl.arch), S = PK.S, pw = PK.cls === 'power', tk0 = distHoop(pl);
     // 按权重从这个人会的扣法里抽一个
-    const pick = (W) => { if (pl.arch.key === 'carter') W.windmill = 0; let sum = 0; for (const k in W) if (S[k] && W[k] > 0) sum += W[k]; if (!sum) return S.two ? 'two' : 'one'; let x = rnd() * sum; for (const k in W) if (S[k] && W[k] > 0 && (x -= W[k]) < 0) return k; return 'two'; };
+    const pick = (W) => { if (playerIdentity(pl.arch) === 'carter') W.windmill = 0; let sum = 0; for (const k in W) if (S[k] && W[k] > 0) sum += W[k]; if (!sum) return S.two ? 'two' : 'one'; let x = rnd() * sum; for (const k in W) if (S[k] && W[k] > 0 && (x -= W[k]) < 0) return k; return 'two'; };
     const shaqy = S.shaq ? 1 : 0;
     if (mode === 'two') return pick({ two: 3, rimpull: pw ? 2 : 0.5, shaq: shaqy * 2.5 });
     if (mode === 'stand') return pick({ two: pw ? 5 : 3, one: pw ? 1.5 : 3, rimpull: pw ? 1.5 : 0.3 });
@@ -7149,7 +7152,7 @@
     const prev = pl.dribbleCombo, moving = pl.action && pl.action.type === 'move';
     const linked = prev && prev.end == null && (moving || inComboWindow(pl, inputAt));
     pl.catchDribbled = true;
-    if (pl.arch.key === 'rallen') pl.sk.rayDribN = (pl.sk.rayDribN || 0) + 1;
+    if (playerIdentity(pl.arch) === 'rallen') pl.sk.rayDribN = (pl.sk.rayDribN || 0) + 1;
     const df = OP(pl), q = inDir(pl, inp, true), h = q.h, hx = h.x, hy = h.y, h0 = pl.hand || 1;
     const dd = Math.hypot(df.x - pl.x, df.y - pl.y), front = df.off ? -1 : ((df.x - pl.x) * hx + (df.y - pl.y) * hy) / (dd || 1);
     const openS = ((df.x - pl.x) * -hy + (df.y - pl.y) * hx) > 0 ? -1 : 1; // 防守人不在的一侧
@@ -7197,7 +7200,7 @@
     const sideSpeed = (df.vx * -hy + df.vy * hx) * -h0, retreatSpeed = df.vx * hx + df.vy * hy;
     const lunge = dd < 2.1 && retreatSpeed <= -2 && Math.abs(sideSpeed) < .8;
     // 三人局第二条路线：真包夹下的低变向，必须在防守人身前换手，不能靠空运刷次数。
-    const splitTrap = G.mode === 't3' && pl.arch.key === 'iverson' && !G.needClear && dd < 2.15 &&
+    const splitTrap = G.mode === 't3' && playerIdentity(pl.arch) === 'iverson' && !G.needClear && dd < 2.15 &&
       front > .3 && retreatSpeed < .55 && legendDefenders(pl).some(o => o !== df &&
         Math.hypot(o.x - pl.x, o.y - pl.y) < 2.65);
     const answer = !fromPrep && skOf(pl, 'iverson') && kind === 'cross' && q.lat * h0 > 0.25 &&
@@ -8231,7 +8234,7 @@
             looseBall(grip, 0, -0.4, -5, pl.id); G.ball.slam = { x, y, z, rimY: HOOP.y, t: 0 };
             if (a.v === 'two' || a.v === 'cock' || a.v === 'poster' || a.v === 'rimpull' || a.v === 'shaq' || SK) { a.hang = a.oopAir ? 0.12 : SK ? 0.5 : a.v === 'shaq' ? 0.7 : a.v === 'rimpull' ? 0.55 : 0.36; a.hz = pl.z - (a.ikz || 0); a.hx = pl.x - (a.ikx || 0); a.hy = pl.y - (a.iky || 0); }
             // 奥尼尔彩蛋：双手类暴扣有小概率直接把篮板扣碎（对抗越强概率越高）
-            if (!SK && pl.arch.key === 'shaq' && (a.v === 'two' || a.v === 'rimpull' || a.v === 'shaq' || a.v === 'poster') && (G.forceBrk || rnd() < (a.v === 'shaq' ? 0.1 : 0.05) + (c > 0.4 ? 0.1 : 0))) { a.brk = true; a.hang = Math.max(a.hang || 0, 0.7); }
+            if (!SK && playerIdentity(pl.arch) === 'shaq' && (a.v === 'two' || a.v === 'rimpull' || a.v === 'shaq' || a.v === 'poster') && (G.forceBrk || rnd() < (a.v === 'shaq' ? 0.1 : 0.05) + (c > 0.4 ? 0.1 : 0))) { a.brk = true; a.hang = Math.max(a.hang || 0, 0.7); }
             const poster = !df.off && (a.posterFinish || a.v === 'poster' || (ci.c > 0.55 && relPos(df, pl) > 0.35 && dunkPkg(pl.arch).S.poster)); info.made = true; info.reason = SK ? pl.arch.skill.name : poster ? '隔人扣进' : '命中率 ' + Math.round(prob * 100) + '%';
             if (SK) skDunkFx(pl, df, SK);
             else if (a.brk) shaqBreak(pl);
@@ -8756,7 +8759,7 @@
     if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
     if (pl.stunK === 'passBump' && (!liveCarrier(pl) || pl.stun <= 0)) pl.stunK = 'off';
     if (pl.off) { pl.bodyBrace = null; pl.anim = 'idle'; pl.stance = false; return; }
-    if (pl.arch.key === 'carter') {
+    if (playerIdentity(pl.arch) === 'carter') {
       const h = hoopDir(pl), run = pl.sk.runwayPos, speed = pl.vx * h.x + pl.vy * h.y;
       if (!pl.hasBall || G.phase !== 'live' || pl.z > 0.05 || speed < K.vcSpeed || pl.stun > 0) pl.sk.runway = 0;
       else if (run && !pl.action) pl.sk.runway = (pl.sk.runway || 0) + Math.max(0, (pl.x - run.x) * h.x + (pl.y - run.y) * h.y);
@@ -8952,7 +8955,7 @@
     let ms = (4.2 + 1.7 * pl.r.spd) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
     const moveAmount = Math.hypot(inp.mx, inp.my), moving = moveAmount > 0.1;
     const sprint = inp.sprint && pl.stam > 3 && moving && !a && !pl.post;
-    if (pl.arch.key === 'rip') {
+    if (playerIdentity(pl.arch) === 'rip') {
       if (pl.sk.runStart != null && pl.lastMoveT >= pl.sk.runStart) { pl.sk.runStart = null; pl.sk.sprintAt = null; }
       if (sprint && pl.speed >= K.lgSprint) {
         if (pl.sk.runStart == null) pl.sk.runStart = G.time;
@@ -9189,7 +9192,7 @@
     if (bounce) {
       pl.drib += dt * (PH.gait ? PH.gait.drib(pl) : 6.2 + pl.speed * 0.45);
       if (Math.sin(phase0) * Math.sin(pl.drib) < 0) {
-        if (!(pl.f5 && pl.f5.ck)) { pl.catchDribbled = true; if (pl.arch.key === 'rallen') pl.sk.rayDribN = (pl.sk.rayDribN || 0) + 1; }
+        if (!(pl.f5 && pl.f5.ck)) { pl.catchDribbled = true; if (playerIdentity(pl.arch) === 'rallen') pl.sk.rayDribN = (pl.sk.rayDribN || 0) + 1; }
         sfx('bounce'); if (pl.z <= 0.01) pl.sqv = (pl.sqv || 0) - 3.0;
       }
     }
@@ -10380,7 +10383,7 @@
     const r = pl.r, A = pl.ai, M = A.pm || (A.pm = {}), ps = pl.arch.pos || '';
     for (const k of PLAYS) M[k] = (M[k] || 0) * K.aiPlDecay;
     const size = clamp(pl.h / 1.95, 0.8, 1.3), pos = /中锋/.test(ps) ? 1.3 : /大前/.test(ps) ? 1 : /小前/.test(ps) ? 0.55 : 0.12;
-    const suit = (hasB(pl, 'bully') || pl.arch.key === 'luka' ? Math.max(pos, 0.65) : pos) * (STY_POST[pl.arch.key] || 1);
+    const suit = (hasB(pl, 'bully') || playerIdentity(pl.arch) === 'luka' ? Math.max(pos, 0.65) : pos) * (STY_POST[playerIdentity(pl.arch)] || 1);
     const post = Math.pow(r.post || 0, 2) * r.str * size * suit * (0.5 + sigOf(pl, 'hook')) * styK(pl, 'Post');
     const fin = Math.max(r.lay, r.dunk), drive = fin * fin * (0.6 * r.spd + 0.4 * r.str) * styK(pl, 'Drv');
     const base = [Math.pow(r.three, 4) * styK(pl, 'Pull') * K.aiPlThree, Math.pow(Math.max(r.mid, r.fade || 0), 4) * styK(pl, 'Pull'), drive, post, post * r.hnd * K.aiPlSpin];
@@ -10499,7 +10502,7 @@
   }
   function aiInput(pl, dt, opt) {
     const o = aiInputCore(pl, dt, opt);
-    if (!pl.action && !pl.hasBall && !opt?.noLoose && rebBall() && (pl.arch.key === 'rodman' || pl.arch.key === 'bwallace')) {
+    if (!pl.action && !pl.hasBall && !opt?.noLoose && rebBall() && (playerIdentity(pl.arch) === 'rodman' || playerIdentity(pl.arch) === 'bwallace')) {
       if (skOf(pl, 'rodman') && G.ball.state === 'loose' && G.ball.z > pl.h && G.ball.vz < 0 &&
           Math.hypot(G.ball.x - pl.x, G.ball.y - pl.y) < 1.45 && !pl.prev.a1) o.a1 = true;
       if (rodReady(pl)) { o.a1 = true; o.a2 = false; }
@@ -10754,9 +10757,9 @@
         // 背打：力量和身高压制明显时才会用
         // 背打倾向看位置：中锋/大前锋常用，后卫几乎不用（东契奇这类有背打徽章的例外）
         const ps = pl.arch.pos || '', pw = /中锋/.test(ps) ? 1.3 : /大前/.test(ps) ? 1.0 : /小前/.test(ps) ? 0.55 : 0.18;
-        const pT = hasB(pl, 'bully') || pl.arch.key === 'luka' ? Math.max(pw, 0.9) : pw;
+        const pT = hasB(pl, 'bully') || playerIdentity(pl.arch) === 'luka' ? Math.max(pw, 0.9) : pw;
         const edge = (r.str - opp.r.str) * 1.5 + (pl.h - opp.h) * 2.2 + ((r.bw || 1) - (opp.r.bw || 1)) * 0.8;
-        const wP = ai.plan !== 'post' && d < 6.2 && d > 2.8 && dd < 2.6 && front > 0.1 && edge > K.aiWP ? clamp(edge, 0, 1.4) * (0.6 + 0.6 * r.str) * pT * (0.5 + sigOf(pl, 'hook')) * offK(pl, 'Post') * (STY_POST[pl.arch.key] || 1) : 0;
+        const wP = ai.plan !== 'post' && d < 6.2 && d > 2.8 && dd < 2.6 && front > 0.1 && edge > K.aiWP ? clamp(edge, 0, 1.4) * (0.6 + 0.6 * r.str) * pT * (0.5 + sigOf(pl, 'hook')) * offK(pl, 'Post') * (STY_POST[playerIdentity(pl.arch)] || 1) : 0;
         if ((ai.plan !== 'post' || rnd() < K.aiPostRe) && !(ai.plan === 'iso' && ai.iso && !ai.iso.end)) {
           const TW = TAI[ptOf(pl)] || TAI0, W = [wS, wD, wI, wP].map((w, i) => Math.pow(Math.max(0, w * TW[i]), 0.8) * rr(0.8, 1.2));
           const sum = W[0] + W[1] + W[2] + W[3] || 1; let x = rnd() * sum;
@@ -11433,7 +11436,7 @@
     } else if (G.phase === 'over') {
       G.phaseT += dt;
       if (G.phaseT < 4 && rnd() < 0.7) part(rr(-7, 7), rr(6, 12), rr(5, 7), rr(-1, 1), rr(-1, 1), -1, ['#ffd24a', '#5ee0ff', '#ff6b5e', '#7dff8a', '#ffffff'][(rnd() * 5) | 0], 2.2, 2.5, 2);
-      if (G.mode === 'demo' && G.phaseT > 3) newGame({ mode: 'demo', arch0: ROSTER[(rnd() * ROSTER.length) | 0], arch1: ROSTER[(rnd() * ROSTER.length) | 0], target: 11 });
+      if (G.mode === 'demo' && G.phaseT > 3) newGame({ mode: 'demo', arch0: featuredRoster[(rnd() * featuredRoster.length) | 0], arch1: featuredRoster[(rnd() * featuredRoster.length) | 0], target: 11 });
     }
     if (DR) drillTick(dt);
     // 浮字 / 横幅
@@ -11699,7 +11702,7 @@
     if (canDunk) {
       let v = pack.cls === 'power' || p.r.str >= 0.78 || approach < 1.35 ? 'two' : 'one';
       if (clean && !df.off && shade > 0.38 && p.r.str >= 0.8 && pack.S.poster && finEdge(p, df, { run0: clamp(run / K.runV, 0, 1) }, true) > 0.12) v = 'poster';
-      else if (clean && around < 0.21 && p.arch.key === 'carter' && pack.S.windmill && d < 1.68 && left > 0.33) v = 'windmill';
+      else if (clean && around < 0.21 && playerIdentity(p.arch) === 'carter' && pack.S.windmill && d < 1.68 && left > 0.33) v = 'windmill';
       else if (clean && around < 0.35 && pack.S.tomahawk && q.lift >= 0.83 && approach >= 2.25) v = 'tomahawk';
       const T = Math.min(left - 0.075, v === 'windmill' ? 0.27 : v === 'tomahawk' ? 0.23 : 0.205);
       const rate = clamp((d - 0.36) / T, 0, 7.8);
@@ -13427,7 +13430,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
+  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
@@ -13459,5 +13462,6 @@
       else if (type === 'part' && a[0] && typeof a[0].col === 'string' && ['x','y','z','vx','vy','vz','g','s','t','life'].every(k => Number.isFinite(a[0][k]))) addPart(a[0]);
     }
   };
+  PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG]);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();

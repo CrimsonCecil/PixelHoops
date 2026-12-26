@@ -34,6 +34,8 @@ class WeeklyTests(unittest.TestCase):
             self.assertEqual(str(fetch.call_args.args[0]),'2026-12-13')
 
     def test_atomic_release(self):
+        roster = [weekly.HERE/'season.json', weekly.build.JS/'roster.js']
+        original = {path: path.read_bytes() for path in roster}
         now = dt.datetime(2026, 12, 14, 18, tzinfo=weekly.SHANGHAI)
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -74,6 +76,8 @@ class WeeklyTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 weekly.release(root,now+dt.timedelta(days=7))
             self.assertEqual(weekly.read(target),published)
+            for path, data in original.items():
+                self.assertEqual(path.read_bytes(), data, str(path))
 
 
 if __name__ == '__main__':

@@ -58,8 +58,12 @@
   }))));
 
   const arch = (k) => PH.game?.ARCH[k];
-  const eligible = (k, i) => !!arch(k) && ROLES[i].pos.test(arch(k).pos);
-  const pool = (i) => PH.game.ROSTER.filter((k) => eligible(k, i));
+  // 选秀、动态对手和热身共享同一份位置候选表，普通历史球员仅参与自由选人。
+  const pools = ROLES.map(role => PH.game.ROSTER.filter(k => {
+    const a = arch(k);
+    return (!a.historical || a.legend) && role.pos.test(a.pos);
+  }));
+  const pool = i => pools[i];
   let setupLevel = null; // 选秀页只调整本届；调参台的配置仍是下次默认。
   const level = (r) => r?.level ?? setupLevel ?? clamp(Math.round(PH.TUNE.get(LEVEL.key)), LEVEL.min, LEVEL.max);
   const star = (k, f) => arch(k)[f] ?? 0.5;

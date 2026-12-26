@@ -30,13 +30,13 @@ const assert = require('node:assert/strict'), path = require('node:path');
     const keys = await cards.evaluateAll(items=>items.map(x=>x.dataset.maPick));
     console.log(origin,keys.length,'legend cards',keys.join(' '));
     if (online) await shot('guangzhou-pool');
-    assert.equal(new Set(keys).size,50);
-    assert.equal(keys.length,50);
+    assert.equal(new Set(keys).size,197);
+    assert.equal(keys.length,197);
     await page.locator('[data-ma-pick="wilt"]').click();
     await shot('legend-pool');
     const people = await page.evaluate(()=>PH.game.ROSTER.map(k=>PH.game.ARCH[k])
-      .filter(a=>a.team==='LEG').map(a=>({key:a.key,name:a.full,skill:a.skill.name,condition:a.skill.cond,season:a.peakSeason})));
-    assert.equal(people.length,50);
+      .filter(a=>PH.history.legend(a)).map(a=>({key:a.key,name:a.full,skill:a.skill.name,condition:a.skill.cond,season:a.peakSeason})));
+    assert.equal(people.length,197);
     for (const a of people) {
       assert(keys.includes(a.key),a.key);
       if (!['iverson','rodman','kidd','wilt','russell','melo'].includes(a.key)) continue;

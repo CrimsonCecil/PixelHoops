@@ -30,8 +30,8 @@ const assert = require('node:assert/strict'), path = require('node:path');
     const query = page.locator('#ma-search');
     const pool = name => page.locator('#ma-pool [data-pool="' + name + '"]').click();
     await pool('all');
-    const keys = await results();
-    assert.equal(new Set(keys).size,581);
+    // 全员名单会分页。现役球员应与 30 支球队的首发和替补逐人一致。
+    const total = parseInt(await page.locator('#ma-count').innerText(), 10);
     if (process.env.PH_SHOTS) {
       const portraits = await page.evaluate(()=>Object.fromEntries(PH.game.ROSTER.map(k=>{
         const cv = document.createElement('canvas');
@@ -49,20 +49,38 @@ const assert = require('node:assert/strict'), path = require('node:path');
         return !term || !PH.arcade.searchFields(a).map(PH.arcade.normalize).includes(term) ||
           Math.abs(a.h - PH.measurements[k][0]*.0254) > .005;
       });
-      return { size:names.length, errors, teams:PH.T5.teamList().length, roster:
+      const legends = G.ROSTER.filter(k => PH.history ? PH.history.legend(G.ARCH[k]) : G.ARCH[k].team === 'LEG');
+      return { size:names.length, legends, errors, teams:PH.T5.teamList().length, roster:
         PH.T5.teamList().flatMap(t => { const r=PH.T5.lineup(t); return r.start.concat(r.bench); }) };
     });
     assert.deepEqual(snapshot.errors,[]);
+    assert.equal(total,snapshot.size);
     assert.equal(snapshot.teams,30);
-    assert.equal(new Set(snapshot.roster).size,528);
-    await pool('LEG'); assert.equal((await results()).length,50);
-    await pool('rook'); assert.equal((await results()).length,74);
+    const clubless = ['akokereke','drewpeterson','kevinmccullarjr','lawsonlovering','orlandorobinson'];
+    assert.equal(new Set(snapshot.roster).size,526);
+    assert(clubless.every(k => !snapshot.roster.includes(k)));
+    const hasPro = await page.locator('#ma-pool [data-pool="pro"]').count();
+    if (hasPro) {
+      await pool('pro');
+      assert.deepEqual((await results()).sort(), snapshot.roster.sort());
+    } else {
+      assert.equal(new Set(await results()).size,581);
+      assert.equal(snapshot.legends.length,50);
+    }
+    await pool('LEG');
+    assert.deepEqual((await results()).sort(), snapshot.legends.sort());
+    if (hasPro) await page.locator('#ma-team-filter').selectOption('rook');
+    else await pool('rook');
+    const rookies = await results();
+    assert.equal(rookies.length,73);
+    assert(clubless.every(k => !rookies.includes(k)));
     await shot('rookies');
     await page.locator('#ma-team-filter').selectOption('FA');
-    assert.deepEqual((await results()).sort(),['drewpeterson','kevinmccullarjr','orlandorobinson']);
+    assert.deepEqual((await results()).sort(),clubless);
     await shot('clubless');
     for (const [name,k] of [['LeBron James','lebron'],['Luka Doncic','luka'],['泰里克·基','tyrekekey'],
-                            ['德鲁彼得森','drewpeterson'],['Drew Peterson','drewpeterson'],['Tyreke Key','tyrekekey']]) {
+                            ['德鲁彼得森','drewpeterson'],['Drew Peterson','drewpeterson'],['Tyreke Key','tyrekekey'],
+                            ['AK Okereke','akokereke'],['Lawson Lovering','lawsonlovering']]) {
       await query.fill(name);
       assert((await results()).includes(k), name);
       if (name.startsWith('Drew') || name.startsWith('Tyreke')) {
@@ -81,10 +99,10 @@ const assert = require('node:assert/strict'), path = require('node:path');
       }
     }
     await page.locator('#ma-clear').click();
-    await page.waitForFunction(()=>document.querySelector('#ma-search').value === '' &&
+    await page.waitForFunction(count=>document.querySelector('#ma-search').value === '' &&
       document.querySelector('#ma-team-filter').value === 'FA' &&
-      document.querySelectorAll('#ma-list [data-ma-pick]').length === 3);
-    assert.deepEqual((await results()).sort(),['drewpeterson','kevinmccullarjr','orlandorobinson']);
+      document.querySelectorAll('#ma-list [data-ma-pick]').length === count, clubless.length);
+    assert.deepEqual((await results()).sort(),clubless);
     const checks = await page.evaluate(async()=>{
       const data = await (await fetch('/vo/manifest.json?verify='+Date.now())).json();
       const ac = new OfflineAudioContext(1,24000,24000), out = {};
@@ -101,6 +119,6 @@ const assert = require('node:assert/strict'), path = require('node:path');
     });
     assert.deepEqual(checks,{tyrekekey:9,drewpeterson:9});
     assert.deepEqual(errors,[]);
-    console.log('PASS', origin, keys.length, 'players, 50 legends, 74 rookies, 528 on 30 teams, 3 clubless, 2 profiles and 18 voice clips');
+    console.log('PASS', origin, total, 'players,', snapshot.legends.length, 'legends, 73 rookies, 526 on 30 teams, 5 clubless, 2 profiles and 18 voice clips');
   } finally { await browser?.close(); await server?.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1;});

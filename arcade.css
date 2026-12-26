@@ -978,3 +978,11 @@
   #king.kvs-on .actions .primary {min-width:0}
 }
 @media(prefers-reduced-motion:reduce) {#king.kvs-on .kpanel,#king.kvs-on .kpanel * {animation:none}}
+#king-classic { display:none; }
+#stage #menu[data-format=king] #king-classic:not([hidden]) { display:flex; flex:none; gap:.6em; }
+#stage #menu #king-classic select { min-width:0; flex:1; padding:.45em; color:#eef4ff; background:#142538; border:1px solid var(--arc-border); font-size:var(--arc-body); }
+#stage #menu #king-classic #king-club { flex:2; }
+@media (max-width:560px) {
+  #stage #menu[data-format=king] .king-tools { flex-wrap:wrap; }
+  #stage #menu[data-format=king] .king-tools #king-search { min-width:65px; }
+}
