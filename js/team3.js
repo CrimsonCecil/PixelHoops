@@ -2777,8 +2777,11 @@
     if (fresh || p.gather || !p.catchDribbled && !exit || p.stam<=30) return;
     const lat=p.vy*h.x-p.vx*h.y, across=(mark.y-p.y)*h.x-(mark.x-p.x)*h.y;
     // 借已有横向速度避开防守。预计离手点、落地空间和防守人的补位都合适才侧蹬。
-    if (p.speed>3 && Math.abs(lat)>Math.max(2.5,.72*p.speed) && gap<2.95 && gap>1.35 && forward>.75 &&
-        across*Math.sign(lat)<.3 && (jumper || !closing && gap>1.98 && across*Math.sign(lat)<-.35) && r.hnd>=.7 && rating>=.78 && (exit || p.speed>4.1)) {
+    // 长两分和三分先要有正常出手窗口，不能只靠预计的横移硬造远投。
+    const trailing=across*Math.sign(lat);
+    const createDrift=!closing && !three && d<6.05 && gap>2.08 && trailing<-.44;
+    if (p.speed>3 && Math.abs(lat)>Math.max(2.5,.72*p.speed) && gap<3.2 && gap>1.35 && forward>.75 &&
+        trailing<.3 && (jumper || createDrift) && r.hnd>=.7 && r.spd>=.68 && rating>=.78 && (exit || p.speed>4.1)) {
       const mx=-h.y*Math.sign(lat), my=h.x*Math.sign(lat);
       const q={...p,x:p.x+mx*.9,y:p.y+my*.9,vx:0,vy:0};
       if (Math.abs(p.x+mx*2)<7.15 && p.y+my*2>.4 && p.y+my*2<13.55 &&

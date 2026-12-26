@@ -72,17 +72,21 @@
 
   function trial(PH, scene, seed) {
     const { G, p, at, gap, step } = stage(PH, scene, seed);
-    let lift = null, shot = null;
+    let lift = null, shot = null, start = null, fakes = 0;
     for (let i = 0; i < 36; i++) {
       step(i);
-      if (p.action?.type === 'shot') lift ??= G.time - at;
+      // 只有这次起手确实收为地面假投才撤销计数。真起跳、未离手的投篮和其他中断仍记作起手。
+      if (p.action?.type === 'shot' && lift == null) { lift = G.time - at; start = p.action; }
+      else if (start && p.action?.type === 'fake' && !p.action.jf && !start.jumped && !start.released) {
+        fakes++; lift = start = null;
+      } else if (p.action !== start) start = null;
       if (G.lastShot?.who === p.id) {
         const { pts, contest, blocked, shotStyle } = G.lastShot;
         shot = { at: G.time - at, pts, contest, blocked, shotStyle }; break;
       }
       if (!p.hasBall) break;
     }
-    return { gap, lift, shot };
+    return { gap, lift, shot, fakes };
   }
   const api = { stage, trial };
   if (typeof module === 'object') module.exports = api;
@@ -106,7 +110,7 @@ if (typeof require === 'function' && require.main === module) {
   }
   console.table(Object.fromEntries(Object.entries(rows).map(([name, reads]) => {
     const shots = reads.filter(r => r.shot?.pts === 3);
-    return [name, { gap: reads[0].gap.toFixed(2), attempts: reads.filter(r => r.lift != null).length, threes: shots.length,
+    return [name, { gap: reads[0].gap.toFixed(2), attempts: reads.filter(r => r.lift != null).length, fakes: reads.reduce((n,r) => n+r.fakes, 0), threes: shots.length,
       release: shots.length ? Math.max(...shots.map(r => r.shot.at)).toFixed(3) : '—',
       heavy: shots.filter(r => r.shot.contest >= 0.5).length,
       contest: shots.length ? Math.max(...shots.map(r => r.shot.contest)).toFixed(3) : '—' }];
@@ -119,7 +123,7 @@ if (typeof require === 'function' && require.main === module) {
       // 偶尔按晚会吃到补防，仍以实际出手干扰结算，不保证每个种子都是空位。
       assert(reads.filter(r => r.shot.contest >= 0.5).length <= 2, scene + '：绝大多数出手避开了严重干扰');
     }
-    for (const scene of ['denied', 'rush']) assert(rows[scene].every(r => r.lift == null),
+    for (const scene of ['denied', 'rush']) assert(rows[scene].every(r => r.lift == null && !r.shot && r.fakes <= 1),
       scene + '：防守能扑到出手点时不盲投');
   }
 }
