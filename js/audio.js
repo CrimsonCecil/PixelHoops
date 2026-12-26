@@ -79,29 +79,46 @@
   const netBuffers = new Map();
   // 经理人分三档，抢断用 D03，篮板用 D02，未指定档位的手控和联机保留原增益。
   const possessionGain = level => level === 1 ? 0.68 : level === 2 ? 0.84 : 1;
-  function netSound(key, dest, level = 1, finish) {
+  function netSound(key, dest, level = 1) {
     let buffer = netBuffers.get(key);
     if (!buffer) {
-      if (!PH.netSfx?.[key]) return finish ? finish() : catchSnap(ac.currentTime, level, dest);
+      if (!PH.netSfx?.[key]) return catchSnap(ac.currentTime, level, dest);
       const [length, data] = PH.netSfx[key], bytes = atob(data);
       buffer = ac.createBuffer(1, length, 48000);
       const pcm = buffer.getChannelData(0);
-      // D02 和 D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
-      const pcmScale = 32767 * (key === 'winner' ? 1.9 * 0.5 * 0.85 : 1);
       for (let i = 0; i < bytes.length; i += 2) {
         const sample = bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
-        pcm[i / 2] = (sample >= 32768 ? sample - 65536 : sample) / pcmScale;
+        pcm[i / 2] = (sample >= 32768 ? sample - 65536 : sample) / 32767;
       }
       netBuffers.set(key, buffer);
     }
     const source = ac.createBufferSource(), gain = ac.createGain();
     source.buffer = buffer;
-    // 绝杀两层共用增益和起点，解说不会单独压低其中一层。只在高音量时给合声留出余量。
-    gain.gain.value = key === 'winner' ? Math.min(1, 0.68 / (master.gain.value * dest.gain.value)) : level;
+    gain.gain.value = level;
     source.connect(gain).connect(dest);
-    const t = ac.currentTime;
-    if (finish) finish(t, gain);
-    source.start(t);
+    source.start(ac.currentTime);
+  }
+  // 大帽原声由拍球和低频重击组成。绝杀只放大这两层，入网和扣筐保留各自的声音。
+  const WIN_BOOST = 1.8;
+  const winCurve = Float32Array.from({ length: 4097 }, (_, i) => {
+    const x = (i - 2048) / 512;
+    return Math.abs(x) <= 1 ? x : Math.sign(x) * (1 + 0.5 * Math.tanh(2 * (Math.abs(x) - 1)));
+  });
+  function winningSound(finish) {
+    const t = ac.currentTime, impact = ac.createGain(), mix = ac.createGain();
+    const soft = ac.createWaveShaper(), out = ac.createGain();
+    // 输入缩至四分之一再按曲线还原。只收住重叠的尖峰，给同时响起的看台声留余量。
+    impact.gain.value = WIN_BOOST;
+    mix.gain.value = 0.25;
+    soft.curve = winCurve;
+    out.gain.value = Math.min(1, 0.56 / (master.gain.value * clockGain.gain.value));
+    impact.connect(mix).connect(soft).connect(out).connect(clockGain);
+    SFX.block(t, impact);
+    SFX.bigblock(t, impact);
+    if (finish) {
+      finish(t, mix);
+      SFX.cheer(t, mix);
+    }
   }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
@@ -128,7 +145,13 @@
     hardBody: () => { const t = ac.currentTime; noise(0.088, 0.32, 1650, 1.05, t, 560); noise(0.12, 0.21, 370, 0.75, t, 230); tone(105, 0.15, 'sine', 0.46, t, 49); },
     hardLand: () => { const t = ac.currentTime; noise(0.055, 0.29, 960, 0.8, t, 370); tone(152, 0.105, 'triangle', 0.14, t, 85); tone(81, 0.15, 'sine', 0.51, t, 44); },
     bigsteal: () => { const t = ac.currentTime; noise(0.14, 0.32, 4200, 1.2, t, 900); tone(620, 0.06, 'square', 0.16, t, 1500); tone(1320, 0.09, 'square', 0.12, t + 0.06); tone(1760, 0.12, 'square', 0.1, t + 0.12); noise(0.9, 0.2, 800, 0.6, t + 0.1); },
-    bigblock: () => { const t = ac.currentTime; noise(0.07, 0.55, 2000, 0.9, t); tone(72, 0.32, 'sine', 0.65, t, 34); tone(190, 0.12, 'square', 0.22, t, 70); noise(0.2, 0.3, 380, 0.7, t + 0.02); noise(1.4, 0.3, 1100, 0.45, t + 0.08); },
+    bigblock: (t = ac.currentTime, dest = sfxGain) => {
+      noise(0.07, 0.55, 2000, 0.9, t, 0, 'bandpass', dest);
+      tone(72, 0.32, 'sine', 0.65, t, 34, dest);
+      tone(190, 0.12, 'square', 0.22, t, 70, dest);
+      noise(0.2, 0.3, 380, 0.7, t + 0.02, 0, 'bandpass', dest);
+      noise(1.4, 0.3, 1100, 0.45, t + 0.08, 0, 'bandpass', dest);
+    },
     oreb: () => { const t = ac.currentTime; tone(150, 0.1, 'sine', 0.45, t, 85); noise(0.05, 0.22, 1600, 2, t); tone(523, 0.06, 'square', 0.1, t + 0.05); tone(784, 0.06, 'square', 0.1, t + 0.1); tone(1047, 0.1, 'square', 0.1, t + 0.15); },
     rebound: () => { const t = ac.currentTime; tone(784, 0.08, 'triangle', 0.18, t); tone(1047, 0.11, 'triangle', 0.2, t + 0.055); tone(1319, 0.16, 'sine', 0.18, t + 0.11); },
     pant: () => { const t = ac.currentTime; noise(0.16, 0.07, 1100, 0.9, t, 500); noise(0.2, 0.06, 900, 0.9, t + 0.24, 450); },
@@ -179,7 +202,10 @@
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
-    block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },
+    block: (t = ac.currentTime, dest = sfxGain) => {
+      noise(0.12, 0.35, 500, 0.8, t, 0, 'bandpass', dest);
+      tone(110, 0.12, 'square', 0.2, t, 60, dest);
+    },
     jump: () => { tone(220, 0.08, 'triangle', 0.08, 0, 420); },
     grab: () => { const t = ac.currentTime; tone(240, 0.06, 'triangle', 0.16, t, 160); tone(660, 0.06, 'square', 0.09, t + 0.04); tone(990, 0.08, 'square', 0.08, t + 0.09); },
     ui: () => { tone(880, 0.05, 'square', 0.1); },
@@ -212,7 +238,10 @@
       [0, 0.42, 0.84, 1.05, 1.26].forEach((d) => { noise(0.09, 0.2, 1900, 1.4, t + 1.3 + d); tone(90, 0.1, 'sine', 0.3, t + 1.3 + d, 55); });
       [1568, 1976, 2349, 1760].forEach((f, i) => tone(f, 0.35, 'sine', 0.03, t + 0.9 + i * 0.55, f * 1.25));
     },
-    cheer: () => { noise(1.1, 0.22, 1300, 0.5); noise(0.9, 0.12, 2600, 0.7, ac.currentTime + 0.1); },
+    cheer: (t = ac.currentTime, dest = sfxGain) => {
+      noise(1.1, 0.22, 1300, 0.5, t, 0, 'bandpass', dest);
+      noise(0.9, 0.12, 2600, 0.7, t + 0.1, 0, 'bandpass', dest);
+    },
     win: () => { const t = ac.currentTime; [523, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, 0.16, 'square', 0.13, t + i * 0.13)); noise(1.8, 0.2, 1400, 0.5, t); },
     // 进攻表是高而短的电子音，最后 3 秒两下；比赛表是低一些、尾音更长的场馆提示音。
     tick: () => { const t = ac.currentTime; tone(1220, 0.13, 'triangle', 0.30, t, 0, clockGain); tone(2440, 0.067, 'sine', 0.09, t, 0, clockGain); },
@@ -221,10 +250,10 @@
     gtick2: () => { const t = ac.currentTime; tone(480, 0.22, 'triangle', 0.32, t, 0, clockGain); tone(690, 0.21, 'triangle', 0.28, t + 0.15, 0, clockGain); tone(960, 0.11, 'sine', 0.10, t, 0, clockGain); },
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
-      // 比赛与联机只发一条进球事件。winImpact 保留给混音台单听。
-    winSwish: () => netSound('winner', clockGain, 1, SFX.swish),
-    winDunk: () => netSound('winner', clockGain, 1, SFX.dunk),
-    winImpact: () => netSound('winner', clockGain),
+    // 比赛与联机只发一条进球事件。winImpact 保留给混音台单听。
+    winSwish: () => winningSound(SFX.swish),
+    winDunk: () => winningSound(SFX.dunk),
+    winImpact: () => winningSound(),
     drawImpact: () => {
       const t = ac.currentTime;
       // 短促的金属起音和下沉的低鼓，保留原来的入网声与解说。

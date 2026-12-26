@@ -16,7 +16,10 @@ const { chromium } = require('playwright');
       pg.on('pageerror', e => errors.push(e.message));
       await pg.route('**/*', r => ['GET','HEAD'].includes(r.request().method()) && new URL(r.request().url()).origin===origin ? r.continue() : r.abort());
       await pg.routeWebSocket('**/*', ws => ws.close());
-      await pg.addInitScript(() => localStorage.setItem('ph_autofs','off'));
+      await pg.addInitScript(() => {
+        localStorage.setItem('ph_autofs','off');
+        Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
+      });
       await pg.goto(origin+'/?opening=0&form=0&menu='+m,{waitUntil:'domcontentloaded',timeout:60000});
       await pg.locator('#btn-start').click();
       await pg.waitForFunction(()=>PH.game.G.state==='play');
@@ -25,25 +28,22 @@ const { chromium } = require('playwright');
       const fx = await pg.evaluate(async mode => {
         await document.fonts.ready;
         advanceTime(1000/60);
-        // 实际进球的每个音源必须使用同一个 AudioContext 时刻，出字不得再次播放。
+        // 从同一进球时刻触发，保留大帽和欢呼的尾音偏移，出字时不重播。
         const play = PH.audio.play, buffer = AudioBufferSourceNode.prototype, osc = OscillatorNode.prototype;
         const fromBuffer = buffer.start, fromOsc = osc.start, events = [];
         let event;
         PH.audio.play = function(name) {
           if (!['winSwish','winDunk','winImpact','swish','dunk'].includes(name)) return play(name);
-          event = { name, times: [], impacts: 0, scoring: PH.game.G.net === 1 && PH.game.G.ball.dead };
+          event = { name, times: [], oscillators: [], scoring: PH.game.G.net === 1 && PH.game.G.ball.dead };
           events.push(event);
           try { return play(name); } finally { event = null; }
         };
         buffer.start = function(...args) {
-          if (event && this.context.state === 'running') {
-            event.times.push(args[0]);
-            if (Math.abs(this.buffer.duration - .644) < .001) event.impacts++;
-          }
+          if (event) event.times.push(args[0]);
           return fromBuffer.apply(this, args);
         };
         osc.start = function(...args) {
-          if (event) event.times.push(args[0]);
+          if (event) { event.times.push(args[0]); event.oscillators.push(this.type); }
           return fromOsc.apply(this, args);
         };
         try {
@@ -64,9 +64,11 @@ const { chromium } = require('playwright');
       console.log(m, JSON.stringify(fx));
       assert.deepEqual(fx.events.map(e => e.name), ['winSwish','winDunk']);
       for (const e of fx.events) {
-        assert(e.scoring && e.impacts === 1);
-        assert.equal(e.times.length, e.name === 'winSwish' ? 2 : 5);
-        assert(e.times.every(t => Number.isFinite(t) && t === e.times[0]));
+        assert(e.scoring);
+        assert.deepEqual(e.oscillators.slice(0,3), ['square','sine','square']);
+        const offsets = e.times.map(t=>Math.round((t-e.times[0])*1000));
+        const finish = e.name === 'winSwish' ? [0] : [0,0,0,0];
+        assert.deepEqual(offsets,[0,0, 0,0,0,20,80, ...finish, 0,100]);
       }
       assert.equal(fx.api,origin);
       assert.equal(fx.count,96);
@@ -76,7 +78,8 @@ const { chromium } = require('playwright');
           const audio = PH.audio;
           const render = name => audio.mixRender('sfx',name,.65);
           const rms = samples => Math.sqrt(samples.reduce((sum,v)=>sum+v*v,0)/samples.length);
-          const samples = await render('winImpact'), old = await render('drawImpact');
+          audio.setMix('master',.8); audio.setMix('sfx',.5);
+          const samples = await render('winImpact'), block = await render('bigblock');
           const peak = a => Math.max(...a.map(Math.abs));
           const level = (a,b) => rms(samples.slice(Math.round(a*48000),Math.round(b*48000)));
           audio.setMix('master',1.6); audio.setMix('sfx',1);
@@ -89,11 +92,12 @@ const { chromium } = require('playwright');
           };
           const loud = await peaks();
           audio.setMix('sfx',0);
-          return {old:rms(old), rms:rms(samples), first:level(0,.08), second:level(.09,.17),
+          return {block:rms(block), rms:rms(samples), first:level(0,.08), second:level(.09,.17),
             tail:level(.19,.36), max:Math.max(...loud), mute:Math.max(...await peaks())};
         });
         console.log(mix);
-        assert(mix.first>.04 && mix.second>.04 && mix.tail>.01 && mix.max<1 && mix.mute===0);
+        assert(mix.rms > 1.6*mix.block && mix.first>.17 && mix.second>.04 && mix.tail>.01);
+        assert(mix.max<1 && mix.mute===0);
       }
       assert.deepEqual(errors,[]);
       await pg.close();
