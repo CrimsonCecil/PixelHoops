@@ -61,23 +61,46 @@ const path = require('node:path');
     }
     assert.equal(await page.locator('#cc-draft-dialog[open]').count(), 0);
     await go('menu=train');
-    await click('#ma-pool [data-pool="all"]');
+    const pool = code => click('#ma-pool [data-pool="' + code + '"]');
+    assert.equal(await page.locator('#ma-pool [data-pool="pro"]').getAttribute('aria-pressed'),'true');
+    // 分页结果必须无遗漏、无重复。逐页验证所有卡片，不能只量第一屏。
+    const inspectPages = active => page.evaluate(active => {
+      const list = document.querySelector('#ma-list'), seen = new Set(), defects = [];
+      const expected = new Set(PH.game.ROSTER.filter(k => !active || PH.history.active(PH.game.ARCH[k])));
+      let pageNumber = 0;
+      while (true) {
+        if (+list.dataset.page !== pageNumber) return ['wrong page '+pageNumber];
+        const tiles = list.querySelectorAll('[data-ma-pick]'), last = new Map();
+        if (!tiles.length) return ['empty page '+pageNumber];
+        for (const b of tiles) {
+          const key = b.dataset.maPick, n = b.querySelector('.ma-tile-name b'), label = b.querySelector('.ma-tile-name');
+          const box = b.getBoundingClientRect(), content = label.getBoundingClientRect(), previous = last.get(box.left);
+          if (seen.has(key) || !expected.has(key)) return ['duplicate or unexpected '+key];
+          seen.add(key);
+          last.set(box.left,box.bottom);
+          if ((previous != null && previous > box.top) || n.textContent !== PH.game.ARCH[key].full ||
+              n.scrollWidth > n.clientWidth + 1 || content.top < box.top || content.bottom > box.bottom ||
+              content.right > box.right) defects.push(key);
+        }
+        const next = list.querySelector('[data-step="1"]:enabled');
+        if (!next) break;
+        pageNumber++;
+        next.click();
+      }
+      if (seen.size !== expected.size) defects.push('incomplete roster '+seen.size+'/'+expected.size);
+      if (!active && seen.size > 550 && !pageNumber) defects.push('expected pagination');
+      if (pageNumber) {
+        list.querySelector('[data-step="-1"]').click();
+        if (+list.dataset.page !== pageNumber-1) defects.push('previous page');
+      }
+      return defects;
+    },active);
     for (const [width,height] of [[1280,720],[1920,1080],[1440,810]]) {
       await page.setViewportSize({ width, height });
-      const broken = await page.evaluate(() => {
-        const tiles = [...document.querySelectorAll('#ma-list [data-ma-pick]')];
-        if (tiles.length !== PH.game.ROSTER.length) return ['incomplete roster'];
-        const last = new Map();
-        return tiles.filter(b => {
-          const n = b.querySelector('.ma-tile-name b'), label = b.querySelector('.ma-tile-name');
-          const box = b.getBoundingClientRect(), content = label.getBoundingClientRect();
-          const previous = last.get(box.left);
-          last.set(box.left, box.bottom);
-          return (previous != null && previous > box.top) || n.textContent !== PH.game.ARCH[b.dataset.maPick].full || n.scrollWidth > n.clientWidth + 1 ||
-            content.top < box.top || content.bottom > box.bottom || content.right > box.right;
-        }).map(b => b.dataset.maPick);
-      });
-      assert.deepEqual(broken, [], 'full names and positions at width ' + width);
+      await pool('pro');
+      assert.deepEqual(await inspectPages(true), [], 'active roster at width ' + width);
+      await pool('all');
+      assert.deepEqual(await inspectPages(false), [], 'full names and positions at width ' + width);
     }
     await page.locator('#ma-search').fill('amen');
     await click('[data-ma-pick=amen]');
@@ -86,6 +109,16 @@ const path = require('node:path');
     await click('[data-ma-pick=castle]');
     await click('#ma-compare');
     assert.deepEqual(await page.locator('#pc-head canvas').evaluateAll(ns => ns.map(n => n.dataset.face)), ['castle','amen']);
+    const era = page.locator('[data-compare-era]'), column = page.locator('#pc-head [data-column="1"]');
+    await era.selectOption('1960 年代');
+    assert(await column.evaluate(s => [...s.options].some(o => PH.game.ARCH[o.value]?.peakYear === 1965)));
+    await page.locator('[data-compare-search]').fill('Reece Beekman');
+    await column.selectOption('hbeekmre01');
+    assert.equal(await column.inputValue(),'hbeekmre01');
+    await page.locator('#pc-compare [data-ref="1"]').click();
+    assert.equal(await column.inputValue(),'hbeekmre01');
+    await page.locator('[data-compare-search]').fill('amen');
+    await column.selectOption('amen');
     await page.keyboard.press('Escape');
     await click('[data-ma-side="0"]');
     await click('#ma-detail');

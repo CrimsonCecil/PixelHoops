@@ -132,14 +132,15 @@
     dialog.querySelector('[data-compare]').hidden = context === '比赛中' ||
       !!compare.draft && !(compare.keys || []).some(k => k !== a.key);
     trigger = button; attr = 0; filter = '全部'; zone = bestZones[0] || GM.HZ[0]; gesture = 0;
-    const club = a.team === 'LEG' ? '传奇球员' : a.team === 'FA' ? '离队球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
-    const logo = tm && a.team !== 'LEG' ? `<img src="assets/teams/${esc(a.team)}.svg" alt="">` : svgIcon('star');
-    get('pd-team').innerHTML = `<span class="pd-logo">${logo}</span><span><small>${a.team === 'LEG' ? 'LEGENDS' : esc(a.team || 'PIXEL HOOPS')}</small><strong>${esc(club)}</strong></span>`;
+    const club = a.team === 'LEG' ? PH.history?.title(a) || '传奇球员' : a.team === 'FA' ? '离队球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
+    const logo = GM.NBA[a.peakTeam] ? PH.history.emblem(a.peakTeam) : tm && a.team !== 'LEG' ? `<img src="assets/teams/${esc(a.team)}.svg" alt="">` : svgIcon('star');
+    get('pd-team').innerHTML = `<span class="pd-logo">${logo}</span><span><small>${a.edition ? 'CLASSIC' : a.historical && !a.legend ? 'HISTORY' : a.team === 'LEG' ? 'LEGENDS' : esc(a.team || 'PIXEL HOOPS')}</small><strong>${esc(club)}</strong></span>`;
     get('pd-name').textContent = a.full;
     get('pd-jersey').textContent = a.num == null ? '' : pad(a.num);
     get('pd-ovr').innerHTML = `<span>总评</span><strong class="pd-grade-${grade(a.ovr)}">${a.ovr}</strong><small>${esc(GM.TIERS[a.tier])}</small>`;
     const bio = [['位置', a.pos], ['身高', source.listedHeight(a) + ' 米'], ['球衣', a.num == null ? '—' : a.num + ' 号']];
-    if (a.peakSeason) bio.push(['选用赛季', a.peakSeason]);
+    if (a.peakYear) bio.push(['选用赛季', PH.history.season(a.peakYear)]);
+    else if (a.peakSeason) bio.push(['选用赛季', a.peakSeason]);
     get('pd-bio').innerHTML = bio.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
     get('pd-context').textContent = context;
     get('pd-back-label').textContent = backLabel;

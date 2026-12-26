@@ -3,11 +3,14 @@
   'use strict';
   const PH = window.PH;
   let dialog, source, tiers, esc, keys, pool, draft, ref, group, opener;
+  let periods, selectedPeriod, query;
+  const searchIndex = new Map();
   const root = () => dialog?.open ? dialog : null;
   const close = () => { if (root()) { dialog.close(); PH.audio.play('ui'); } };
   const player = key => PH.game.ARCH[key];
   const groups = a => source.attrGroups(a, a);
-  const title = a => a.full + ' · ' + a.pos + ' · ' + a.ovr;
+  const label = a => a.full + (a.edition ? ' · ' + PH.history.describe(a.edition) : a.historical ? ' · ' + a.peakYear : '');
+  const title = a => label(a) + ' · ' + a.pos + ' · ' + a.ovr;
   const tabs = () => ['综合', ...PH.attrGN, '徽章'];
 
   function connect(readers, names, escape, bindTips) {
@@ -33,7 +36,12 @@
       if (b.hasAttribute('data-exit')) return close();
       if (b.hasAttribute('data-ref')) {
         ref = Number(b.dataset.ref);
-        render('[data-ref="' + ref + '"]', b);
+        for (const button of dialog.querySelectorAll('[data-ref]')) {
+          const active = Number(button.dataset.ref) === ref;
+          button.textContent = active ? '参照' : '设为参照';
+          button.setAttribute('aria-pressed', String(active));
+        }
+        drawRows();
       } else if (b.hasAttribute('data-count')) {
         if (keys.length === 3) {
           if (ref === 2) { keys = [keys[2], keys[0]]; ref = 0; }
@@ -45,9 +53,20 @@
         switchGroup(b);
       }
     });
+    dialog.addEventListener('input', e => {
+      if (!e.target.hasAttribute('data-compare-search')) return;
+      query = e.target.value;
+      updateColumns();
+    });
     dialog.addEventListener('change', e => {
+      if (e.target.hasAttribute('data-compare-era')) {
+        selectedPeriod = e.target.value;
+        dialog.querySelector('[data-compare-search]').value = query = '';
+        updateColumns();
+        return;
+      }
       const i = Number(e.target.dataset.column);
-      if (!Number.isInteger(i) || !pool.includes(e.target.value)) return;
+      if (!Number.isInteger(i) || !pool.includes(e.target.value) || keys.includes(e.target.value)) return;
       keys[i] = e.target.value;
       render('[data-column="' + i + '"]', e.target);
     });
@@ -69,6 +88,15 @@
     pool = draft ? chosen : [...new Set([...chosen, ...PH.game.ROSTER])];
     if (pool.length < 2) return;
     keys = pool.slice(0, draft ? 3 : 2);
+    periods = new Map([['常用球星',[]]]);
+    selectedPeriod = '常用球星';
+    query = '';
+    if (!draft) for (const k of pool) {
+      const a = player(k);
+      const period = a.historical && !a.legend && !a.edition ? Math.floor(a.peakYear / 10) * 10 + ' 年代' : selectedPeriod;
+      if (!periods.has(period)) periods.set(period,[]);
+      periods.get(period).push(k);
+    }
     ref = group = 0;
     opener = button;
     dialog.showModal();
@@ -76,23 +104,48 @@
     PH.audio.play('ui');
   }
 
+  // 选秀只比较已经翻开的牌。自由对比默认显示原名单和代表球星，按年代浏览或跨年代搜全名。
+  function updateColumns() {
+    const term = PH.arcade.normalize(query);
+    const candidates = draft ? pool : !term ? periods.get(selectedPeriod) : pool.filter(k => {
+      if (!searchIndex.has(k)) searchIndex.set(k, PH.arcade.searchFields(player(k)).map(PH.arcade.normalize));
+      return searchIndex.get(k).some(s => s.includes(term));
+    });
+    const limit = term ? 100 : candidates.length;
+    const available = candidates.filter(k => !keys.includes(k));
+    const options = available.slice(0, limit).map(k => '<option value="' + esc(k) + '">' + esc(title(player(k))) + '</option>').join('');
+    const hint = available.length > limit ? '还有 ' + (available.length - limit) + ' 位，请补充姓名' :
+      available.length ? '' : '没有其他匹配球员';
+    for (const column of dialog.querySelectorAll('select[data-column]')) {
+      const key = keys[Number(column.dataset.column)];
+      column.innerHTML = '<option selected value="' + esc(key) + '">' + esc(title(player(key))) + '</option>' + options +
+        (hint ? '<option disabled>' + hint + '</option>' : '');
+    }
+  }
+  function filters() {
+    if (periods.size < 2) return '选择球星';
+    const names = [...periods.keys()].sort().reverse();
+    const style = 'width:100%;min-width:0;padding:.25em;color:white;background:#101a2b;border:1px solid #4b6084;font-size:var(--pick-sub)';
+    return '<select data-compare-era aria-label="对比候选年代" style="' + style + '">' +
+      names.map(name => '<option' + (name === selectedPeriod ? ' selected' : '') + '>' + esc(name) + '</option>').join('') +
+      '</select><input data-compare-search type="search" aria-label="跨年代搜索球员" placeholder="搜全部球员" value="' + esc(query) + '" style="' + style + '">';
+  }
   function render(focus, previous) {
     const pad = previous?.classList.contains('pf');
     dialog.style.setProperty('--columns', keys.length);
-    const options = i => pool.filter(k => k === keys[i] || !keys.includes(k)).map(k =>
-      `<option value="${esc(k)}"${keys[i] === k ? ' selected' : ''}>${esc(title(player(k)))}</option>`).join('');
-    const axis = pool.length < 3 ? '球星对比' : !draft ? '选择球星' :
+    const axis = pool.length < 3 ? '球星对比' : !draft ? filters() :
       `<button type="button" data-count>${keys.length === 3 ? '只比两人' : '对比三人'}</button>`;
     dialog.querySelector('#pc-head').innerHTML = `<div class="pc-axis">${axis}</div>` +
       keys.map((k, i) => {
         const a = player(k);
         return `<div class="pc-star ${PH.vcl(a.ovr)}">
           <canvas data-face="${esc(k)}" width="32" height="32" aria-hidden="true"></canvas>
-          <div><b>${esc(a.full)}</b><span>${esc(a.pos)} · ${a.ovr} OVR</span></div>
+          <div><b>${esc(label(a))}</b><span>${esc(a.pos)} · ${a.ovr} OVR</span></div>
           <button type="button" data-ref="${i}" aria-pressed="${ref === i}" aria-label="以${esc(a.full)}为参照">${ref === i ? '参照' : '设为参照'}</button>
-          ${keys.length < pool.length ? `<select data-column="${i}" aria-label="更换第 ${i + 1} 位球星">${options(i)}</select>` : ''}
+          ${keys.length < pool.length ? `<select data-column="${i}" aria-label="更换第 ${i + 1} 位球星"></select>` : ''}
         </div>`;
       }).join('');
+    updateColumns();
     dialog.querySelectorAll('canvas').forEach(c => window.__portrait(c, c.dataset.face, 0));
     dialog.querySelector('nav').innerHTML = tabs().map((name, i) =>
       `<button type="button" data-group="${i}" aria-pressed="${i === group}">${name}</button>`).join('');

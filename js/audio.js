@@ -465,6 +465,8 @@
       return voRetry(run, n + 1);
     }
   }
+  // 赛季版共用基础球员的语音、别名、对抗气声和战术口令。
+  const voiceKey = key => PH.game?.ARCH?.[key]?.baseKey || key;
   let voReady = null;
   function voManifest() {
     if (voM) return Promise.resolve(voM);
@@ -478,6 +480,7 @@
         for (const ev in V.lines) for (const it of V.lines[ev]) if (V.s && it.n > 0) voIdx[it.f] = { s: V.s, it, voice: V.voice };
         for (const C of [V.pick, V.court]) if (C?.s && C.voice === V.voice) for (const it of Object.values(C.lines || {})) if (it.n > 0) voIdx[it.f] = { s: C.s, it, voice: V.voice };
       }
+      if (PH.historyVoice) voM = PH.historyVoice(voM, voIdx);
       return voM;
     }).catch(() => { voReady = null; return null; });
     return voReady;
@@ -514,8 +517,13 @@
     return false;
   }
   function walkClip(key, used) {
+    key = voiceKey(key);
     const pack = voM?.[key], own = voIdx[pack?.lines?.walk?.[0]?.f || VO_WALK[key]];
     if (!own || !introUsed(own.it, used)) return own;
+    if (pack.sharedHistory) {
+      const alternate = [...pack.lines.walk, ...pack.lines.dom].find(it => !introUsed(it,used));
+      return alternate ? voIdx[alternate.f] : own;
+    }
     // 两人共用同一句进场词时，仍让后进场的球员说话。只借同音色的进场短句。
     for (const other of Object.values(voM)) {
       const alt = other.lines.walk?.[0];
@@ -532,7 +540,7 @@
       const reserved = new Set();
       return Promise.all(plans.map((p, i) => {
         const explicit = walkClip(p.key, reserved);
-        const lines = explicit ? [explicit.it] : voLines(p.key, 'taunt');
+        const lines = explicit ? [explicit.it] : voLines(voiceKey(p.key), 'taunt');
         if (!lines?.length) return null;
         const it = p.line = voChoose(lines, p.key, explicit ? 'walk' : 'taunt'), X = voIdx[it.f];
         reserved.add(it.f);
@@ -560,6 +568,12 @@
   }
   const CONTACT_TAKES = ['light', 'mid', 'low'];
   const CONTACT_OWN = { herro: 'light', kat: 'mid', zion: 'low', kessler: 'kessler' };
+  function contactTake(key) {
+    const a = PH.game?.ARCH?.[key];
+    // 历史球员键有相同前缀。按身高分配现有三种无台词气声，避免所有人撞击同声。
+    if (a?.historical) return a.h < 1.93 ? 'light' : a.h >= 2.06 ? 'low' : 'mid';
+    return CONTACT_OWN[key] || CONTACT_TAKES[(key?.charCodeAt(0) || 0) % CONTACT_TAKES.length];
+  }
   const contactBuffers = {};
   let contactSrc = null, contactAt = -Infinity;
   function stopContactVoice() {
@@ -579,7 +593,7 @@
       !pickPlaying() && !((voLocked || voOutcome) && performance.now() < voBusy);
     if (!ready() || now - contactAt < 390 || !ensure()) return;
     contactAt = now;
-    const take = CONTACT_OWN[key] || CONTACT_TAKES[(key?.charCodeAt(0) || 0) % CONTACT_TAKES.length];
+    const take = contactTake(key);
     contactBuffer(take).then(buf => {
       // 裁判哨和战术喊话优先，错过碰撞这一拍就不补喊。
       if (!buf || contactAt !== now || performance.now() - now > 165 || scene !== PH.game?.G?.players || !ready() || ac.state !== 'running') return;
@@ -606,6 +620,7 @@
     return (buf._voLead = lead);
   }
   function voPreload(keys, decode, priority) {
+    keys = Array.from(keys,voiceKey);
     const run = () => {
       if (!voM || !ensure()) return false;
       if (voOn && sfxOn) {
@@ -727,6 +742,7 @@
     });
   }
   function warmOutcomeVoices(keys) {
+    keys = Array.from(keys,voiceKey);
     if (!voOn || !sfxOn) return;
     return Promise.all([voManifest(), requestBook()]).then(() => {
       if (!voOn || !sfxOn || !ensure()) return;
@@ -739,6 +755,7 @@
     });
   }
   function warmPickVoices(keys) {
+    keys = Array.from(keys,voiceKey);
     const run = () => {
       if (!voM || !callOn || !sfxOn || !voOn || !ensure()) return;
       const files = new Set();
@@ -762,6 +779,7 @@
   }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid, ctx) {
+    key = voiceKey(key);
     if (typeof stillValid !== 'function' || !PICK_LINES.includes(kind) || !callOn || !sfxOn ||
         !voOn || MIX.vo <= 0 || MIX.master <= 0 || pauseOn || !stillValid() || !ensure()) return false;
     const playing = pickPlaying(), same = pickSpoken?.key === key;
@@ -832,6 +850,7 @@
     return L[i];
   }
   function vo(key, ev, mode, onStart, prepared) {
+    key = voiceKey(key);
     if (ev === 'contactEffort') { contactVoice(key, mode === 'soft'); return null; }
     const fall = ev === 'dunkFall', fallLine = fall && dunkFallLine(key);
     if (fall && !fallLine) { contactVoice(key, true); return null; }
@@ -895,6 +914,7 @@
   }
   // 指定一条语音（开场对话用）：voLine 按序号取条目，voSay 打断当前语音直接播
   function voLine(key, ev, i, skip) {
+    key = voiceKey(key);
     const text = {
       tmac: { dom: '半步就行。剩下的是出手。', taunt: '我不后仰，你也得先跟上。' },
       nash: { dom: '你盯我，顺下的那位谁管？', taunt: '你没跟出来？那这球我自己投。' },
@@ -925,7 +945,7 @@
     }
     return null; // 已在入场或对话用过的台词不重播，也不提前庆祝胜利。
   }
-  function voHas(key, ev) { return !!voM?.[key]?.lines?.[ev]?.length; }
+  function voHas(key, ev) { return !!voM?.[voiceKey(key)]?.lines?.[ev]?.length; }
   const VO_DUCK = 0.1;
   function sfxDuckTo(v, at, hold) {
     const g = sfxDuck && sfxDuck.gain; if (!g || !g.cancelScheduledValues || (v < 1 && !(MIX.vo > 0))) return;

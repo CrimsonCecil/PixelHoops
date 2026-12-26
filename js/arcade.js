@@ -12,16 +12,17 @@
   const ratingClass = n => 'rating-' + bands[PH.ratingIndex(n)][1];
   // 新秀是赛季身份，不改变原有能力档位、经理人抽卡或成长逻辑。
   const rookie = a => PH.RX?.directory?.[a.key]?.[1] === 1 || (!PH.RX?.directory?.[a.key] && a.tier === 'rook');
-  const english = a => PH.RX?.directory?.[a.key]?.[0] || PH.careerData?.players?.[a.key]?.en;
+  const english = a => PH.RX?.directory?.[a.baseKey || a.key]?.[0] || PH.careerData?.players?.[a.baseKey || a.key]?.en;
   const searchFields = a => {
-    const t = PH.game.NBA[a.team];
-    return [a.name, a.full, english(a), a.key, a.team, a.pos, t?.name, t?.city,
+    const t = PH.game.NBA[a.edition || a.peakTeam || a.team];
+    return [a.name, a.full, english(a), ...(PH.history?.aliases.get(a.baseKey || a.key) || []), a.key, a.team, a.pos, t?.name, t?.city,
       t && t.city + t.name, a.team === 'FA' ? '离队球员 自由球员' : '', rookie(a) ? '新秀' : ''];
   };
   const normalize = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s·.'’_-]+/g, '');
-  let query = '', pool = 'all';
+  let query = '', pool = 'pro';
+  const classicTeam = () => pool === 'classic' ? $('king-club').value : '';
   function matches(a) {
-    if (pool === 'pro' && (a.team === 'LEG' || a.team === 'FA') || pool === 'leg' && a.team !== 'LEG') return false;
+    if (pool === 'pro' && (a.team === 'LEG' || a.team === 'FA') || pool === 'leg' && !(PH.history?.legend(a) ?? (a.team === 'LEG'))) return false;
     return !query || searchFields(a).some(s => s && normalize(s).includes(query));
   }
   function count(n) {
@@ -63,12 +64,26 @@
     $('front-roster').insertAdjacentHTML('afterbegin', `
       <div class="king-tools">
         <div class="king-pool" role="group" aria-label="球员范围">
-          <button data-scope="all" aria-pressed="true">全部</button><button data-scope="pro" aria-pressed="false">现役</button><button data-scope="leg" aria-pressed="false">传奇</button>
+          <button data-scope="pro" aria-pressed="true">现役</button><button data-scope="classic" aria-pressed="false">经典</button><button data-scope="leg" aria-pressed="false">传奇</button><button data-scope="all" aria-pressed="false">全部</button>
         </div>
         <input id="king-search" type="search" aria-label="搜索球员或球队" autocomplete="off" placeholder="搜索球员" maxlength="48">
         <button id="king-filters" aria-expanded="false" aria-controls="front-teams front-positions">筛选</button>
         <button id="king-random">随机</button>
       </div>`);
+    const H = PH.history, bar = document.createElement('div');
+    bar.id = 'king-classic';
+    bar.hidden = true;
+    bar.innerHTML = '<select id="king-season" aria-label="经典赛季"></select><select id="king-club" aria-label="经典球队"></select>';
+    menu.querySelector('.king-tools').after(bar);
+    for (const y of H.periods.keys()) $('king-season').add(new Option(H.season(y),y));
+    function listClubs() {
+      const sel=$('king-club');
+      sel.replaceChildren();
+      for (const id of H.periods.get(+$('king-season').value)) sel.add(new Option(H.describe(id),id));
+    }
+    $('king-season').value = '1996'; listClubs(); $('king-club').value = '1996CHI';
+    $('king-season').onchange = () => { listClubs(); handlers.filter(); grid.scrollTop = 0; };
+    $('king-club').onchange = () => { handlers.filter(); grid.scrollTop = 0; };
     $('king-search').insertAdjacentHTML('beforebegin', '<span id="king-count"></span>');
     const grid = $('front-grid');
     $('king-random').onclick = handlers.random;
@@ -83,6 +98,8 @@
     menu.querySelector('.king-pool').onclick = e => {
       const b = e.target.closest('[data-scope]'); if (!b) return;
       pool = b.dataset.scope;
+      bar.hidden = pool !== 'classic';
+      $('king-search').value = query = '';
       for (const item of b.parentElement.children) item.setAttribute('aria-pressed', String(item === b));
       handlers.filter(); grid.scrollTop = 0;
     };
@@ -101,5 +118,5 @@
     }
     highlight(choices[0]);
   }
-  PH.arcade = { init, matches, count, ratingClass, rookie, english, searchFields, normalize };
+  PH.arcade = { init, classicTeam, matches, count, ratingClass, rookie, english, searchFields, normalize };
 })();

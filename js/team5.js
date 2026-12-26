@@ -611,7 +611,7 @@
   function teamList() { return Object.keys(PH.RX.teams).filter((k) => k !== 'LEG'); }
   function pv(a) { return POSV[a.pos] || 3; }
   function lineup(ab) {
-    const GM = PH.game, A = GM.ARCH, keys = GM.ROSTER.filter((k) => A[k].team === ab).sort((a, b) => A[b].ovr - A[a].ovr);
+    const GM = PH.game, A = GM.ARCH, keys = (PH.history?.eraRoster(ab) || GM.ROSTER.filter((k) => A[k].team === ab)).sort((a, b) => A[b].ovr - A[a].ovr);
     // 五个位置只需 32 种占用状态，整队均可竞争首发，避免前八人恰好没有中锋。
     // 通用后卫与前锋都能无罚分地打两个位置。沿用每跨一位扣 5 分的阵容取舍。
     // 同分时先确定控卫，再按位置沿用总评顺序，避免两名通用前锋由遍历方向决定互换。
@@ -717,7 +717,8 @@
     // V3.9h 输入缓冲：5V5 人控球员和 1V1 同一套（硬直 / 落地 / 动作锁定时按的 a1/a2/a3 进缓冲，能动第一帧释放）
     if (PH.game.ibuf) { PH.game.ibuf.on5 = true; PH.game.ibuf.clearAll(); }
     const tl = teamList();
-    const home = tl.indexOf(o.home) >= 0 ? o.home : 'LAL', away = tl.indexOf(o.away) >= 0 && o.away !== home ? o.away : home === 'BOS' ? 'LAL' : 'BOS';
+    const playable = ab => tl.includes(ab) || PH.history?.historic(ab);
+    const home = playable(o.home) ? o.home : 'LAL', away = playable(o.away) && o.away !== home ? o.away : home === 'BOS' ? 'LAL' : 'BOS';
     const hum = o.human == null ? 0 : o.human;
     for (const k in T) delete T[k];
     Object.assign(T, { on: true, qlen: o.qlen || 300, diff: o.diff == null ? 1 : o.diff, hum: hum, time: 0, gt: 0, q: 1, phase: 'tip', phaseT: 0, dir: [1, -1], gclock: o.qlen || 300, sclock: 24, off: 0,

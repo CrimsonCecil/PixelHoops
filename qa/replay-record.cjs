@@ -2,13 +2,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const T = require('../js/tape.js');
-function load(pad, random) {
+function load(pad, random, history = false) {
   const c = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {}, addEventListener() {}, navigator: { getGamepads: () => pad ? [pad] : [] } }); c.window = c;
   if (random) c.Math = Object.assign(Object.create(Math), { random });
   const drawing = new Proxy({ createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createLinearGradient: () => ({ addColorStop() {} }), measureText: () => ({ width: 8 }) }, { get: (o, k) => o[k] ?? (() => {}) });
   c.document = { createElement: () => ({ getContext: () => drawing }) };
   c.PH = { input: { endTick() {}, read: () => c.PH.game.t5.zeroInp(), read5: () => ({}) } };
-  for (const n of ['tape', 'tune', ...(pad ? ['input'] : []), 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'team3', 'b5', 'team5', 'render5']) vm.runInContext(fs.readFileSync(__dirname + '/../js/' + n + '.js', 'utf8'), c, { filename: n });
+  for (const n of ['tape', 'tune', ...(pad ? ['input'] : []), 'ptype', ...(history ? ['bound-defaults','bound-ink'] : []), 'render', 'roster', 'measurements', 'r5', 'r2k', ...(history ? ['history-data','history-skills','history-looks','history'] : []), 'game', 'team3', 'b5', 'team5', 'render5']) vm.runInContext(fs.readFileSync(__dirname + '/../js/' + n + '.js', 'utf8'), c, { filename: n });
   c.PH.game.seed(7); return c.PH;
 }
 async function main() {

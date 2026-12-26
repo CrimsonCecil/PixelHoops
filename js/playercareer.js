@@ -52,7 +52,8 @@
   const icon = key => `<svg class="pd-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="square" aria-hidden="true">${GLYPHS[key]}</svg>`;
 
   function build(key) {
-    const p = DB?.players[key];
+    const a = PH.game?.ARCH[key], base = a?.baseKey || key;
+    const p = DB?.players[base];
     const named = new Map(p?.awards || []);
     const awards = AWARDS.filter(([id]) => named.has(id)).map(([id, name, group, glyph]) => {
       const count = named.get(id); named.delete(id); return { name, group, glyph, count };
@@ -60,7 +61,7 @@
     // 优先展示大项与阵容；月奖、周奖等仍保留在完整荣誉里。
     const visible = awards.filter(a => a.group < 2).slice(0, 4);
     if (!visible.length) visible.push(...awards.slice(0, 4));
-    return { p, awards, visible, split: 'regular', mode: 'avg', honors: false, allYears: false, teams: new Set() };
+    return { p, a, base, awards, visible, split: 'regular', mode: 'avg', honors: false, allYears: false, teams: new Set() };
   }
 
   function number(row, key, mode) {
@@ -127,8 +128,32 @@
     </section>`;
   }
 
+  function archive(s) {
+    const H = PH.history;
+    const rows = (H.stops.get(s.base) || []).map(id => {
+      const [, , , , g, mp, pts, reb, ast] = PH.historyData.clubs[id].find(r=>r[0] === s.base);
+      return {id,g,mp,pts,reb,ast};
+    });
+    if (!rows.length && s.a.stats) {
+      const [g,mp,pts,reb,ast] = s.a.stats;
+      rows.push({id:s.a.peakTeam,g,mp,pts,reb,ast});
+    }
+    const selected = rows.find(r=>r.id === s.a.peakTeam) || rows[0];
+    const value = (r,k) => r[k] == null ? '—' : k === 'g' || s.mode === 'total' ? fmt.format(r[k]) : (r[k]/Math.max(r.g,1)).toFixed(1);
+    const title = id => H.historic(id) ? H.describe(id) : H.season(H.yearOf(id))+' '+id.slice(4);
+    const summary = [['pts','得分'],['reb','篮板'],['ast','助攻'],['g','出场数']];
+    return `<section class="pd-career">
+      <header class="pd-career-top"><div><h3>${icon('court')} 生涯 · 常规赛</h3><p>${esc(title(selected.id))}</p></div>${segmented('mode', MODES, s.mode, '数据类型')}</header>
+      <div class="pd-career-kpis">${summary.map(([k,n])=>`<div><span>${n}</span><b>${value(selected,k)}</b></div>`).join('')}</div>
+      <section class="pd-yearly"><header class="pd-career-subhead"><h4>逐季数据 <small>按效力球队分列</small></h4></header>
+      <div class="pd-season-scroll" tabindex="0" role="region" data-nav-scroll-x aria-label="逐季比赛数据"><table>
+      <thead><tr><th>赛季 · 球队</th><th>出场</th><th>分钟</th><th>得分</th><th>篮板</th><th>助攻</th></tr></thead>
+      <tbody>${rows.map(r=>`<tr><th scope="row">${r===selected?'★ ':''}${esc(title(r.id))}</th>${['g','mp','pts','reb','ast'].map(k=>`<td>${value(r,k)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div></section><p class="pd-career-source">★ 选用赛季 · 未记录的数据以 — 表示</p></section>`;
+  }
   function render(s) {
     const p = s.p;
+    if (!p && s.a?.historical) return archive(s);
     if (!p) return `<section class="pd-career"><header class="pd-career-top"><h3>${icon('court')} NBA 生涯数据</h3></header><div class="pd-career-empty pd-career-placeholder"><b>暂无可核实的 NBA 出场数据</b><p>完整赛季记录收录后，场均数据和各赛季表现会显示在这里。</p></div></section>`;
     const split = p[s.split];
     const reg = p.regular.seasons;
