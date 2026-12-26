@@ -1827,10 +1827,10 @@
     acrobat: { name: '杂耍终结', desc: '上篮 / 抛投受干扰 -35%、绿区 +30%' },
     poster: { name: '隔人暴扣', desc: '隔扣对抗 +8：扣篮更难被盖，被干扰时命中下降更少' },
     launch: { name: '起飞跑道', desc: '扣篮起跳距离 +0.4 米' },
-    bully: { name: '推土机', desc: '身体对抗力量 +15%，上篮受干扰 -15%、被干扰时绿区 +25%，背身转身更容易撞开防守人；5V5 掩护更结实' },
+    bully: { name: '推土机', desc: '身体对抗力量 +15%，上篮受干扰 -15%、被干扰时绿区 +25%，背身转身更容易撞开防守人；掩护更结实' },
     rim: { name: '护框者', desc: '篮下 3 米内盖帽率 +35%，内线对抗 +6' },
     pick: { name: '抢断大师', desc: '掏球（抢断持球人）成功率 +50%' },
-    clamps: { name: '锁死', desc: '干扰强度 +15%，被晃概率 -40%，正面站好位被撞倒时更容易造进攻犯规；5V5 更容易挤过掩护' },
+    clamps: { name: '锁死', desc: '干扰强度 +15%，被晃概率 -40%，正面站好位被撞倒时更容易造进攻犯规；更容易挤过掩护' },
     motor: { name: '永动机', desc: '体力消耗 -35%' },
     dream: { name: '梦幻舞步', desc: '背身转身位移更大、更容易转过人，转身贴身时能把防守人撞开' },
     fakes: { name: '假动作大师', desc: '普通 / 背身假投骗跳概率 +50%，上下步位移 +15%（金档数值）' },
@@ -1838,19 +1838,19 @@
     cs: { name: '接球投篮', five: true, desc: '接球 0.6 秒内出手命中更高、绿区更宽、出手更快（铜 / 银 / 金 / 名人堂）；掩护后或空位接球再加成' },
     dimer: { name: '妙传', five: true, desc: '接到你传球 1.5 秒内的跳投 / 上篮命中更高、绿区更宽' },
     needle: { name: '穿针引线', five: true, desc: '传球更难被截（截下概率和防守人够球范围都下降）' },
-    bailout: { name: '空中分球', five: true, desc: '3V3 / 5V5 跳投、上篮或扣篮中改传时，收球更快、传球更准、更难被截' },
+    bailout: { name: '空中分球', five: true, desc: '跳投、上篮或扣篮中改传时，收球更快、传球更准、更难被截' },
     breaker: { name: '长传快攻', five: true, desc: '球权转换后 4 秒内 9 米以上长传：球更快、更准、更难被截；电脑控制时更愿意直接长传找前方空位' },
     postpm: { name: '低位策应', five: true, desc: '背打中传出的球更难被截，接球人 1.5 秒内出手命中更高、绿区更宽' },
-    brick: { name: '人墙', five: true, desc: '掩护更强，自己被撞得晃动更小；5V5 更容易挡出重档 / 挡倒' },
+    brick: { name: '人墙', five: true, desc: '掩护更强，自己被撞得晃动更小；更容易挡出重档 / 挡倒' },
     dodger: { name: '挤过掩护', five: true, desc: '被掩护撞到时影响更轻、被挡时间更短' },
     intercept: { name: '截传', five: true, desc: '截传够球范围更大、截下概率更高' },
     anchor: { name: '禁区之锚', five: true, desc: '离筐 3 米内的终结，你在出手人 2.5 米内（协防也算）时干扰更强、更容易盖帽' },
     pogo: { name: '弹簧腿', desc: '跳投、盖帽、抢板落地后恢复更快，能马上冲进内线抢板或再次起跳。档位由二次起跳和篮板决定' },
     chaser: { name: '篮板猎手', five: true, desc: '投篮篮板抓取范围更大' },
-    boxout: { name: '卡位野兽', five: true, desc: '对方出手后自动卡位，你贴住的进攻人篮板范围变小' },
+    boxout: { name: '卡位野兽', five: true, desc: '抢篮板时，贴住对手并站得比他更靠近篮筐，可缩小他的抢板范围' },
   };
-  // V3.9o 分档：0 = 没有，1 铜 / 2 银 / 3 金 / 4 名人堂（HOF）。cs 按三分自动分配（只在 5V5）；
-  // 1V1 徽章持有名单是手配的，这里只算档位（持有者最低铜档）；其余 5V5 徽章的分配在 js/b5.js
+  // V3.9o 分档：0 = 没有，1 铜 / 2 银 / 3 金 / 4 名人堂（HOF）。cs 按三分自动分配；
+  // 1V1 徽章持有名单是手配的，这里只算档位（持有者最低铜档）；其余团队徽章的分配在 js/b5.js
   const T4 = (v, a, b, c, d) => (v >= d ? 4 : v >= c ? 3 : v >= b ? 2 : v >= a ? 1 : 0), T3 = (v, b, c, d) => Math.max(1, T4(v * 99, 0, b, c, d));
   const BADGE_TIER = {
     cs: (a) => T4(a.three * 99, 78, 83, 88, 93),
@@ -5928,7 +5928,7 @@
     a.csB = k;
   }
   const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
-  const catchTier3 = pl => PH.B5 && (PH.B5.off || PH.B5.dis.cs) ? 0 : BADGE_TIER.cs(pl.r);
+  const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
   function catchPrep3(pl, defender) {
     const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, defender) < 0.35;
     return { q, ready, t: Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q) };
@@ -6264,7 +6264,7 @@
   }
   function spinLay(pl, a) {
     spinStep(pl, a);
-    a.v = 'spin'; a.sty = 'spin'; a.V = LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.meter.label = a.V.name;
+    a.v = 'spin'; a.sty = 'spin'; a.V = a.b5Mul ? PH.B5.shotValue(LVR.spin, a.b5Mul) : LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.meter.label = a.V.name;
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
   const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
@@ -8484,7 +8484,7 @@
           // 身体先过筐时，等球也过中线再伸手。被补防截在同侧就按普通上篮承受干扰。
           if (a.reverseFlight && (reverseLayTurn(pl, a) < 1 || (HOOP.x - heldShotPos(pl).x) * a.reverseSide <= 0)) {
             if (a.t < a.ideal && !landing) return;
-            a.v = 'normal'; a.sty = 'tip'; a.V = LVR.normal; a.lsv = ''; a.layFace = pl.face;
+            a.v = 'normal'; a.sty = 'tip'; a.V = a.b5Mul ? PH.B5.shotValue(LVR.normal, a.b5Mul) : LVR.normal; a.lsv = ''; a.layFace = pl.face;
             a.meter.label = a.V.name;
           }
           a.relT = a.t; releaseShot(pl, e, 'lay');
@@ -10448,6 +10448,7 @@
     if (b.noPick > 0) return;
     if (needsHand(b)) { pickDrop(b); return; }
     let best = null, bd = 9, contact = null;
+    const contest = b.wasShot && G.mode === 't3' && G.h5?.rebK ? { chase: new Set(), box: new Set() } : null;
     for (const p of G.players) {
       if (p.off || (p.dummy && G.train.dummy !== 'ai')) continue;
       if (p.stun > 0 || (p.action && p.action.type !== 'block') || p.noGrabT > G.time) continue;
@@ -10464,12 +10465,16 @@
         const boxed = G.mode === 't3' ? G.players.some((q) => q.box && !q.off && q.z <= 0.05 && boxBehind(q, p, b, K.rbBoxR)) :
           o.box && !o.off && Math.hypot(o.x - p.x, o.y - p.y) < K.rbBoxR && Math.hypot(o.x - b.x, o.y - b.y) < d;
         if (boxed) rg *= K.rbBox;
-        if (teamPlay() && G.h5 && G.h5.rebK) rg *= G.h5.rebK(p);
+        if (!contest && teamPlay() && G.h5?.rebK) rg *= G.h5.rebK(p);
         for (const w of G.players) if (benSealed(w, p)) rg *= K.benRadius;
         // 防"吸球"：没起跳时手够不到头顶上方远处的球——球越高，能抓的水平范围越小（手臂是举直的，不是伸长的）
         const hz = b.z - p.z - p.h * 0.95;
         if (hz > 0) rg *= lerp(1, air ? K.rbHiA : K.rbHiG, clamp(hz / (reach - p.z - p.h * 0.95), 0, 1));
         if (!air) rg *= K.rbGnd;
+      }
+      if (contest) {
+        const range = b.z < reach && b.z > p.z - 0.2 ? d / rg : Infinity;
+        rg *= G.h5.rebK(p, contest, range);
       }
       if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) {
         if (b.looseAlley) {
@@ -10480,6 +10485,7 @@
         bd = d / rg; best = p;
       }
     }
+    if (best && contest) PH.B5.rebound(contest);
     if (best && b.wasShot && isO(best)) { G.needClear = false; G.illId = -1; }
     if (best && best.action?.rodSecond && !best.action.rodTapped && skOf(best, 'rodman')) { rodTip(best); return; }
     const sealed = best && b.wasShot && benSealed(best);

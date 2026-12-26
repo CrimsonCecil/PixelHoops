@@ -51,15 +51,18 @@
     hub: { cd: 30, per: 8, dur: 10, name: '组织核心' },
     dcmd: { cd: 30, per: 8, dur: 8, name: '防守指挥' },
   };
+  const tierCache = new WeakMap();
   function tiersOf(a) {
     const th = tv('t5_b5_th', 0);
-    if (!a) return {}; if (a._b5 && a._b5o === th) return a._b5;
+    if (!a) return {};
+    const cached = tierCache.get(a);
+    if (cached?.th === th) return cached.tiers;
     const q = raw(a), o = {};
     for (const k of KEYS) { const s = SCORE[k](a, q) - th, t = TH[k]; o[k] = s >= t[3] ? 4 : s >= t[2] ? 3 : s >= t[1] ? 2 : s >= t[0] ? 1 : 0; }
-    a._b5o = th; return (a._b5 = o);
+    tierCache.set(a, { th, tiers: o }); return o;
   }
   const B = { off: false, dry: false, dis: {} };   // dry：只统计不生效（QA 对照组：同样的触发判定和记录，效果全部不加）
-  const tier = (p, k) => (B.off || B.dis[k] || !p || !p.arch ? 0 : tiersOf(p.arch)[k] || 0);
+  const tier = (p, k) => (B.off || B.dis[k] || !p || !p.arch ? 0 : k === 'cs' ? PH.game.BADGE_TIER.cs(p.r) : tiersOf(p.arch)[k] || 0);
   const sk5 = (p) => { if (GG().mode === 't3' || B.off || !p || B.dis.sk5) return null; const S = PH.RX && PH.RX.skill5 && PH.RX.skill5[p.key]; return S && !B.dis[S.type] ? S : null; };
   const T5 = () => PH.game.G.mode === 't3' ? PH.T3 && PH.T3.badges : PH.T5 && PH.T5.T, GG = () => PH.game.G, A5 = () => PH.game.t5;
   const on5 = () => { const G = GG(); return G && (G.mode === 't5' || G.mode === 't3') && T5() && T5().on; };
@@ -145,6 +148,7 @@
     }
     for (const k of used) rec(k).n++;
     if (used.length) bpop(p, used[0]);
+    if (GG().mode === 't3') for (const key of used.slice(1)) pop(p, key, PH.game.BADGES[key].name, C[key]);
     m.b5in = { t: T.time, from: p, dimer: C.dimer, postpm: tp, sk: skT, hub: C.hub };
   }
   function passChance(C, first) {
@@ -191,11 +195,31 @@
   }
   const scrSway = (s) => (on5() && !B.dry && tier(s, 'brick') ? 0.5 : 1);
   // ---------- 篮板（game.js） ----------
-  function rebK(p) {
-    if (!on5()) return 1; let k = ef('chaser', 'r', tier(p, 'chaser'));
+  function rebK(p, contest, range) {
+    if (!on5() || B.dry) return 1;
+    const chase = ef('chaser', 'r', tier(p, 'chaser'));
+    let k = chase;
     const dp = dHoop(p);
-    for (const q of team(1 - p.tm)) { const t = tier(q, 'boxout'); if (t && q.z < 0.3 && !(q.stun > 0) && dist(q, p) < 1.6 && dHoop(q) < dp) k = Math.min(k, k * ef('boxout', 'r', t)); }
-    return B.dry ? 1 : k;
+    for (const q of team(1 - p.tm)) {
+      const t = tier(q, 'boxout');
+      if (!t || q.z >= 0.3 || q.stun > 0 || dist(q, p) >= 1.6 || dHoop(q) >= dp) continue;
+      const next = Math.min(k, k * ef('boxout', 'r', t));
+      if (contest && range < chase && next < k) contest.box.add(q);
+      k = next;
+    }
+    if (contest && range < k && chase > 1) contest.chase.add(p);
+    return k;
+  }
+  function rebound(contest) {
+    for (const [key, players] of [['chaser', contest.chase], ['boxout', contest.box]]) {
+      for (const p of players) {
+        rec(key).n++;
+        pop(p, key, PH.game.BADGES[key].name, tier(p, key));
+      }
+    }
+  }
+  function shotValue(V, k) {
+    return { ...V, p: (V.p || 1) * k.p, g: (V.g || 1) * k.g, c: (V.c ?? 1) * k.c, blk: (V.blk ?? 1) * k.blk };
   }
   // ---------- 长传快攻：CPU 传球意愿（team5.js passVal 末尾加分） ----------
   // 换攻 4 秒内、持球人有长传快攻、接球人在前方 ≥4 米且身边 2 米内没人、传球距离 ≥9 米 → 传球价值加分（铜 0.3 ~ 名人堂 0.6）
@@ -248,7 +272,12 @@
       const TV = (PH.T5 && PH.T5.TV) || {}, CG = (PH.T5 && PH.T5.CSB && PH.T5.CSB.g) || CSG;
       const csf = a.csB ? 1 + CG[a.csB] + (TV.t5_csb_xg != null ? TV.t5_csb_xg : 0.04) : 1;
       pm = Math.min(pm, TV.t5_b5_pm || 1.15); gm = Math.max(1, Math.min(gm, skG ? tv('l1_gwSkill', 1.7) * tv('t5_b5_gmSK', 1.12) : tv('l1_gwBadge', 1.45) * tv('t5_b5_gmK', 1.1), (skG ? tv('l1_gwSkill', 1.7) * tv('t5_b5_totSK', 1.18) : tv('l1_gwBadge', 1.45) * tv('t5_b5_totK', 1.17)) / csf));
-      const V = a.V; if (!B.dry) a.V = Object.assign({}, V, { p: (V.p || 1) * pm, g: (V.g || 1) * gm, c: (V.c == null ? 1 : V.c) * cm, blk: (V.blk == null ? 1 : V.blk) * bm });
+      if (!B.dry) {
+        const k = { p: pm, g: gm, c: cm, blk: bm };
+        // 脚步中转身或反手受阻会替换上篮基础值，保留本次封顶后的倍率，不重新判定或弹徽章。
+        if (G.mode === 't3' && a.type === 'layup') a.b5Mul = k;
+        a.V = shotValue(a.V, k);
+      }
       for (const k of used) if (k === 'dimer' || k === 'postpm' || k === 'anchor' || k.slice(0, 3) === 'sk_') rec(k).x++;
       a.b5k = used; p.b5k = used; p.b5in = null;
     }
@@ -270,6 +299,6 @@
     }
   }
   function stats() { const s = st(); return { st: s.st, sh: s.sh, n: s.n, log: s.log, scr: s.scr || [0, 0] }; }
-  Object.assign(B, { tick, pass, passChance, passK, passState, passV, reachK, scrK, scrT, scrD, scrRecover, scrSway, rebK, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
+  Object.assign(B, { tick, pass, passChance, passK, passState, passV, reachK, scrK, scrT, scrD, scrRecover, scrSway, rebK, rebound, shotValue, tier, tiersOf, sk5, stats, KEYS, TH, E, SK, SCORE });
   PH.B5 = B;
 })();

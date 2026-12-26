@@ -18,14 +18,31 @@ function context(omitTeam3 = false) {
   return c;
 }
 
-function fixture(key, enabled) {
+function fixture(key, enabled, mode = 'role') {
   const c = context(), { game: gm, T3, B5: B } = c.PH;
   const score = a => key === 'cs' ? gm.BADGE_TIER.cs(a) : B.tiersOf(a)[key] || 0;
   const best = Object.values(gm.ARCH).reduce((a, b) => score(b) > score(a) ? b : a);
   const slots = ['jokic', 'curry', 'edwards', 'giannis', 'durant', 'lebron'];
   const defender = ['dodger', 'intercept', 'anchor', 'boxout'].includes(key);
   slots[defender ? 3 : 0] = best.key;
-  T3.start({ slots: slots.map(arch => ({ arch, role: 'human' })), clock: 24, replay: false });
+  if (slots[0] === slots[1]) slots[1] = 'klay';
+  const options = { slots: slots.map(arch => ({ arch, role: 'human' })), local: 0, clock: 24, replay: false };
+  if (mode === 'manager') {
+    const saved = new Map();
+    c.localStorage = { getItem: k => saved.get(k) ?? null, setItem: (k, v) => saved.set(k, v) };
+    for (const name of ['r2k', 'tape', 'managerskills', 'manager', 'managercoach', 'managerrotation']) {
+      vm.runInContext(fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8'), c, { filename: name + '.js' });
+    }
+    const manager = c.PH.manager;
+    saved.set(manager.key, JSON.stringify({ ...manager.get(), team: slots.slice(0, 3), pack: null, coachId: 0 }));
+    manager.sync();
+    const { config, bench } = manager.begin();
+    T3.start({ ...config, slots: slots.map(arch => ({ arch, role: 'cpu' })), local: 0, replay: false }, bench);
+    assert.equal(T3.T.manager, bench);
+  } else {
+    T3.start({ ...options, teamControl: mode === 'team' });
+    assert.equal(!!T3.T.control, mode === 'team');
+  }
   const G = gm.G, A = gm.t5, p = G.players[0], m = G.players[1], d = G.players[3];
   Object.assign(G, { phase: 'live', needClear: false, time: 10 });
   for (const q of G.players) Object.assign(q, { x: -7, y: 1 + q.id, z: 0, hasBall: false, action: null, stun: 0, vx: 0, vy: 0 });
@@ -36,8 +53,8 @@ function fixture(key, enabled) {
   return { c, gm, G, A, T3, B, p, m, d, tier: score(best), best };
 }
 
-function effect(key, enabled) {
-  const f = fixture(key, enabled), { G, A, T3, B, p, m, d } = f;
+function effect(key, enabled, mode) {
+  const f = fixture(key, enabled, mode), { G, A, T3, B, p, m, d } = f;
   if (key === 'cs') {
     Object.assign(p, { x: 6.5, y: 10, passCatchT: G.time, passQuality: 1, catchDribbled: false });
     f.gm._dbg.startShot(p, A.zeroInp(), 'a1');
@@ -55,7 +72,8 @@ function effect(key, enabled) {
     d.r.lat = d.r.def = d.tendency.help = 0.4;
     for (const q of G.players.slice(3)) q.opp = q === d ? m : p;
     T3.T.inputs[p.id] = { screen:true };
-    T3.startPick(p, m, d); T3.T.pick.at = G.time - 0.2;
+    T3.startPick(p, m, d);
+    Object.assign(T3.T.pick, { phase: 'set', planted: { x: p.x, y: p.y }, at: G.time - 0.2 });
     T3.pickTick(m);
     assert(T3.T.pick.hit, 'screen must actually connect');
     return [d.screenSpeed3, d.screenSlow3 - G.time, Math.hypot(p.vx, p.vy)];
@@ -129,12 +147,119 @@ function effect(key, enabled) {
   console.log('PASS: online 3V3 roomSnapshot serializes during and after a real badge pass; b5in omitted, host dimer preserved.');
 }
 
-for (const key of ['cs', 'dimer', 'needle', 'bailout', 'breaker', 'postpm', 'brick', 'dodger', 'intercept', 'anchor', 'chaser', 'boxout']) {
-  const zero = effect(key, false), top = effect(key, true), f = fixture(key, true);
+for (const mode of ['role', 'team', 'manager']) {
+  function catchShot(enabled, age = 0, dribble = false) {
+    const { gm, G, T3, A, B, p, m } = fixture('dimer', enabled, mode);
+    B.dis.cs = !enabled;
+    Object.assign(m, { x: 6.5, y: 10 });
+    assert(T3.send(p, m)); T3.passStep(T3.T.pass.duration);
+    assert.equal(G.ball.holder, m.id);
+    G.time += age; m.catchDribbled = dribble;
+    gm._dbg.startShot(m, A.zeroInp(), 'a1');
+    const a = m.action;
+    for (let i = 0; i < 120 && !G.ball.shot; i++) {
+      B.tick(T3.badges, 0);
+      A.step(G.players.map(q => ({ ...A.zeroInp(), a1: q === m && a.t < a.ideal + 0.065 })), 1 / 60);
+    }
+    B.tick(T3.badges, 0);
+    assert.equal(G.ball.shot?.attempt, a);
+    const cs = enabled && age <= 0.6 && !dribble, dime = enabled && age <= 1.5;
+    assert.equal(a.csB || 0, cs ? 4 : 0);
+    assert.equal(G.bpops.filter(x => x.key === 'cs' && x.pid === m.id).length, Number(cs));
+    assert.equal(G.bpops.filter(x => x.key === 'dimer' && x.pid === p.id).length, Number(dime));
+    assert.equal(B.stats().st.dimer?.sh || 0, Number(dime));
+    assert.equal(B.sk5(p), null);
+    return [a.V.p, a.V.g, G.ball.shot.info.prob, a.vt];
+  }
+  const off = catchShot(false), on = catchShot(true);
+  assert(on[0] > off[0] && on[1] > off[1] && on[2] > off[2] && on[3] < off[3]);
+  catchShot(true, 0.61);
+  catchShot(true, 1.51);
+  catchShot(true, 0, true);
+  console.log('PASS: catch to release, expiry and dribble gates', mode, off, on);
+}
+
+for (const spin of [true, false]) {
+  function finish(enabled) {
+    const { T3, G, A, B, p, m, gm } = fixture('dimer', enabled);
+    Object.assign(m, { x: 0, y: 9.9, vy: 3.5 });
+    assert(T3.send(p, m)); T3.passStep(T3.T.pass.duration);
+    gm._dbg.startFinish(m, A.zeroInp(), 'lay', 'a1');
+    const step = (held = false) => {
+      B.tick(T3.badges, 0);
+      A.step(G.players.map(q => ({ ...A.zeroInp(), a1: q === m && held })), 1 / 60);
+    };
+    step();
+    const a = m.action;
+    if (spin) step(true);
+    else {
+      // 过筐路线被补防拦在起跳侧，抵达松手时刻。
+      Object.assign(a, { v: 'reverse', reverseFlight: { T: a.ideal }, reverseSide: 1, inSteps: false, t: a.ideal, relAt: 0 });
+      Object.assign(m, { x: 1.3, y: 11.4, z: 0.2, vz: -1 });
+      step();
+    }
+    for (let i = 0; i < 120 && !G.ball.shot; i++) step(i < 15);
+    B.tick(T3.badges, 0);
+    assert.equal(G.ball.shot.attempt, a);
+    assert.equal(a.v, spin ? 'spin' : 'normal');
+    assert.equal(B.stats().st.dimer?.x || 0, Number(enabled));
+    assert.equal(B.stats().st.dimer?.sh || 0, Number(enabled));
+    return [a.V.p, a.V.g, G.ball.shot.info.prob, a.vt];
+  }
+  const off = finish(false), on = finish(true);
+  assert.equal(on[0], off[0] * 1.035);
+  assert.equal(on[1], off[1] * 1.1);
+  assert(on[2] > off[2]);
+  console.log('PASS: layup conversion keeps one dimer through release', spin ? 'spin' : 'reverse', off, on);
+}
+
+for (const key of ['chaser', 'boxout']) for (const enabled of [false, true]) {
+  const { G, A, B, p, d } = fixture(key, enabled);
+  const chase = key === 'chaser';
+  Object.assign(p, { x: 0, y: 10, hasBall: false });
+  Object.assign(d, { x: 0.2, y: chase ? 5 : 11 });
+  Object.assign(G.ball, { state: 'loose', holder: -1, wasShot: true, x: chase ? 0.6 : 0, y: chase ? 10 : 10.4, z: 5, vx: 0, vy: 0, vz: 0 });
+  const step = () => A.step(G.players.map(() => A.zeroInp()), 0.0001);
+  B.rebK(p); step();
+  assert.equal(B.stats().st[key], undefined);
+  assert(!G.bpops.length);
+  G.ball.z = 1.3; step();
+  assert.equal(G.ball.holder, chase ? (enabled ? p.id : -1) : (enabled ? d.id : p.id));
+  assert.equal(B.stats().st[key]?.n || 0, Number(enabled));
+  assert.equal(G.bpops.filter(x => x.key === key && x.pid === (chase ? p : d).id).length, Number(enabled));
+}
+
+{
+  const { G, T3, B, p, m } = fixture('postpm', true);
+  B.dis = {};
+  Object.assign(p, { y: 10, post: true });
+  assert(T3.send(p, m));
+  for (const key of ['needle', 'postpm', 'bailout']) {
+    assert.equal(G.bpops.filter(x => x.key === key && x.pid === p.id).length, 1, key);
+    assert.equal(B.stats().st[key].n, 1);
+  }
+  console.log('PASS: simultaneous passing badges and contested rebound winners.');
+}
+
+{
+  const { p, B, T3 } = fixture('cs', true);
+  const odds = () => { T3._qa.setMode(p, false); return p.m3.P.spot + p.m3.P.move; };
+  const on = odds();
+  B.dis.cs = true;
+  assert(on > odds(), '自动接投档位参与无球偏好');
+  const { p: passer, B: badges, T3: team } = fixture('dimer', true);
+  const org = () => { team._qa.setMode(passer, true); return passer.m3.P.org; };
+  const enabled = org();
+  badges.off = true;
+  assert(enabled > org(), '组织偏好读取自动档位并尊重总开关');
+}
+
+for (const mode of ['role', 'manager']) for (const key of ['cs', 'dimer', 'needle', 'bailout', 'breaker', 'postpm', 'brick', 'dodger', 'intercept', 'anchor', 'chaser', 'boxout']) {
+  const zero = effect(key, false, mode), top = effect(key, true, mode), f = fixture(key, true);
   assert(f.tier > 0); assert.notDeepEqual(top, zero, key + ' must affect the reachable 3V3 path');
   const direction = ['needle', 'bailout', 'breaker', 'brick', 'boxout'].includes(key) ? -1 : 1;
   assert((top[0] - zero[0]) * direction > 0, key + ' must improve its primary effect');
-  console.log(`PASS ${key} (${f.best.key}, tier ${f.tier}): ${zero.map(n => n.toFixed(6)).join('/')} -> ${top.map(n => n.toFixed(6)).join('/')}`);
+  console.log(`PASS ${mode} ${key} (${f.best.key}, tier ${f.tier}): ${zero.map(n => n.toFixed(6)).join('/')} -> ${top.map(n => n.toFixed(6)).join('/')}`);
 }
 
 {
