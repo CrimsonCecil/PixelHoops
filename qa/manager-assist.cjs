@@ -5,11 +5,13 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 if (process.argv[2] !== '--game') {
   const count = Number(process.argv[2] || 4), first = Number(process.argv[4] || 101);
-  const plans = process.argv[3] ? [process.argv[3]] : ['auto','pick','cut'];
+  const extended=!!process.env.PH_FLOW;
+  const plans = process.argv[3] ? [process.argv[3]] : extended ? ['auto','pick','cut','iso','paint'] : ['auto','pick','cut'];
+  const lineups = extended ? [0,1,2,3] : [0,1];
   // game.seed 会将低位置 1。只用奇数，每场独立加载引擎，调换运行顺序也可复现。
   assert.ok(Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(first) &&
     first > 0 && first % 2 === 1 && first+2*(count-1) <= 0x7fffffff);
-  for (const plan of plans) for (let i=0; i<count; i++) for (const squad of [0,1]) {
+  for (const plan of plans) for (let i=0; i<count; i++) for (const squad of lineups) {
     execFileSync(process.execPath,[__filename,'--game',plan,String(first+2*i),String(squad)],{stdio:'inherit'});
   }
   return;
@@ -27,7 +29,9 @@ const {manager:m, game, T3:t} = PH, g = game.G;
 for (let i=0; i<3; i++) m.choose(m.get().pack[0]);
 const squads = [
   ['draymond','rsheppard','diabate','dmitchell','hauser','missi'],
-  ['reggiemiller','jdub','mutombo',...m.stages[4].keys]
+  ['reggiemiller','jdub','mutombo',...m.stages[4].keys],
+  ['shaq','curry','kawhi','jokic','kyrie','lebron'],
+  ['nash','durant','giannis','curry','kawhi','shaq']
 ];
 function play(attack, start, squad) {
   assert.ok(m.plan({core:0,attack,defense:'auto'}));
@@ -37,10 +41,12 @@ function play(attack, start, squad) {
   const slots = squads[squad].map(arch=>({arch,role:'cpu'}));
   t.start({...config,replay:false,slots},bench);
   const row = {attack,start,squad,catch:0,reverse:0,rim:0,open:0,live:0,chains:0,quick:0,intercept:0};
+  const flow = process.env.PH_FLOW && require('./manager-flow.cjs')(PH,row);
   let prev, last, streak=0, attempted;
   for (let f=0; f<60*1200 && g.phase!=='over'; f++) {
     const pass = t.T.pass;
     t.tick(1/60,{});
+    if (flow) flow.frame(f);
     if (pass?.from.tm===0 && t.T.pass!==pass && t.holder()?.tm===1) row.intercept++;
     const r = t.T.lastPass;
     if (g.phase!=='live' || g.off!==0) prev = null;
@@ -73,6 +79,7 @@ function play(attack, start, squad) {
     row[key] = g.stats.slice(0,3).reduce((s,p)=>s+p[key],0);
   }
   assert.ok(row.ast<=row.fg && row.fg<=row.fga);
+  if (flow) flow.end();
   console.log(JSON.stringify(row));
   t.stop();
   m.cancel();
