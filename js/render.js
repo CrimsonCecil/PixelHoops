@@ -2099,7 +2099,14 @@
       }
     };
     // 扎起的发束跟随后脑转向，侧面露出垂下的发尾。远景仍保留头顶的轮廓。
-    if (C.tiedLocks && st === 'braids') {
+    if (C.tiedLocks === 'bun' && st === 'braids') {
+      // 低发髻在后脑。正面只露出顶缘，转到侧面逐渐露出圆髻。
+      const knot = w * (.5 - side * .52), spread = Math.max(1, w * .22);
+      const top = h * (-.14 + Math.abs(side) * .17);
+      px(knot - spread * .65, top, spread * 1.3, h * .42, hr);
+      px(knot - spread, top + h * .08, spread * 2, h * .26, hr);
+      if (w >= 12) px(knot - spread * .55, top + h * .045, spread, 1, bh);
+    } else if (C.tiedLocks && st === 'braids') {
       const knot = w * (0.5 - side * 0.43), unit = Math.max(1, Math.round(w * 0.115));
       px(knot - w * 0.14, -h * 0.28, w * 0.28, h * 0.38, hr);
       px(knot - w * 0.24, -h * 0.25, w * 0.48, h * 0.12, hr);
@@ -2113,9 +2120,11 @@
       }
     }
     if (st === 'longbraids') longBraids();
-    if (st === 'locks' || st === 'long' || (st === 'braids' && away)) {
+    if (st === 'locks' || st === 'long' || (st === 'braids' && away && C.tiedLocks !== 'bun')) {
       const stride = Math.max(2, Math.round(w / 4));
       for (let i = 0; i < w + stride; i += stride) {
+        // 侧脸只在后脑留长发，避免前侧的发束盖住鼻尖和嘴角。
+        if (st === 'long' && profile && !away && (side > 0 ? i >= w : i === 0)) continue;
         const lx = Math.max(w===5 && fs.points ? 0 : -1, Math.min(w,i)-1);
         if (away || i === 0 || i >= w) px(lx, h * 0.16, Math.max(1, stride - 1), h * (st === 'locks' ? 0.9 : 0.66) - i % 3, hr);
       }

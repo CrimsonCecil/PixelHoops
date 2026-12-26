@@ -61,7 +61,7 @@
     // 优先展示大项与阵容；月奖、周奖等仍保留在完整荣誉里。
     const visible = awards.filter(a => a.group < 2).slice(0, 4);
     if (!visible.length) visible.push(...awards.slice(0, 4));
-    return { p, a, base, awards, visible, split: 'regular', mode: 'avg', honors: false, allYears: false, teams: new Set() };
+    return { p, a, base, awards, visible, split: a?.playoffs && p?.postseason ? 'postseason' : 'regular', mode: 'avg', honors: false, allYears: false, teams: new Set() };
   }
 
   function number(row, key, mode) {
@@ -131,8 +131,8 @@
   function archive(s) {
     const H = PH.history;
     const rows = (H.stops.get(s.base) || []).map(id => {
-      const [, , , , g, mp, pts, reb, ast] = PH.historyData.clubs[id].find(r=>r[0] === s.base);
-      return {id,g,mp,pts,reb,ast};
+      const [, , , , g, mp, pts, reb, ast, , phase] = PH.historyData.clubs[id].find(r=>r[0] === s.base);
+      return {id,g,mp,pts,reb,ast,playoffs:phase==='po'};
     });
     if (!rows.length && s.a.stats) {
       const [g,mp,pts,reb,ast] = s.a.stats;
@@ -143,12 +143,12 @@
     const title = id => H.historic(id) ? H.describe(id) : H.season(H.yearOf(id))+' '+id.slice(4);
     const summary = [['pts','得分'],['reb','篮板'],['ast','助攻'],['g','出场数']];
     return `<section class="pd-career">
-      <header class="pd-career-top"><div><h3>${icon('court')} 生涯 · 常规赛</h3><p>${esc(title(selected.id))}</p></div>${segmented('mode', MODES, s.mode, '数据类型')}</header>
+      <header class="pd-career-top"><div><h3>${icon('court')} 生涯 · ${selected.playoffs?'季后赛':'常规赛'}</h3><p>${esc(title(selected.id))}</p></div>${segmented('mode', MODES, s.mode, '数据类型')}</header>
       <div class="pd-career-kpis">${summary.map(([k,n])=>`<div><span>${n}</span><b>${value(selected,k)}</b></div>`).join('')}</div>
-      <section class="pd-yearly"><header class="pd-career-subhead"><h4>逐季数据 <small>按效力球队分列</small></h4></header>
+      <section class="pd-yearly"><header class="pd-career-subhead"><h4>逐季数据 <small>${rows.some(r=>r.playoffs)&&rows.some(r=>!r.playoffs)?'未标注的为常规赛':'按效力球队分列'}</small></h4></header>
       <div class="pd-season-scroll" tabindex="0" role="region" data-nav-scroll-x aria-label="逐季比赛数据"><table>
       <thead><tr><th>赛季 · 球队</th><th>出场</th><th>分钟</th><th>得分</th><th>篮板</th><th>助攻</th></tr></thead>
-      <tbody>${rows.map(r=>`<tr><th scope="row">${r===selected?'★ ':''}${esc(title(r.id))}</th>${['g','mp','pts','reb','ast'].map(k=>`<td>${value(r,k)}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${rows.map(r=>`<tr><th scope="row">${r===selected?'★ ':''}${esc(title(r.id))}${r.playoffs?' · 季后赛':''}</th>${['g','mp','pts','reb','ast'].map(k=>`<td>${value(r,k)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table></div></section><p class="pd-career-source">★ 选用赛季 · 未记录的数据以 — 表示</p></section>`;
   }
   function render(s) {
