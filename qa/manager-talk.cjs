@@ -48,7 +48,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   assert.equal(await page.locator('.mh-risk').count(),1);
   const foil=()=>page.locator('.mh-card.rating-purple .purple-foil').evaluate(el=>getComputedStyle(el).animationName);
   assert.equal(await foil(),'none');
-  assert.equal(await page.locator('.mh-card.rating-gold .purple-foil').count(),0);
+  assert.equal(await page.locator('.mh-card:not(.rating-purple) .purple-foil').count(),0);
   await page.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await foil(),'purpleFoil');
   await page.emulateMedia({reducedMotion:'reduce'});

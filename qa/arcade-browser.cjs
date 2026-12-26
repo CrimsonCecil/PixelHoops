@@ -28,7 +28,7 @@ const path = require('node:path');
     const resize = (width,height) => page.setViewportSize({width,height});
     const rect = s => page.locator(s).first().boundingBox();
     const color = s => page.locator(s).first().evaluate(el => getComputedStyle(el).color);
-    const purple = 'rgb(242, 212, 255)';
+    const purple = 'rgb(227, 145, 255)';
     await page.goto(origin+'/?opening=0&form=0', {waitUntil:'domcontentloaded'});
     await page.waitForSelector('#home-live');
     await page.waitForFunction(() => PH.render.scene === 'sunset' && PH.game.G.mode === 'demo');
@@ -93,16 +93,36 @@ const path = require('node:path');
     await resize(1440,810);
     await click('#rating-button'); assert.equal(await page.locator('.rating-bands > div').count(),7);
     await shot('rating-guide');
-    assert.deepEqual(await page.locator('.rating-bands span').allTextContents(),['紫','金','橙','蓝','绿','白','灰']);
+    assert.deepEqual(await page.locator('.rating-bands span').allTextContents(),['紫','橙','金','蓝','绿','白','灰']);
     const classes = await page.evaluate(() => Array.from({length:100}, (_,n) => PH.vcl(n)));
     for (let n=0;n<100;n++) {
       const tier = [55,64,72,80,88,95].filter(start => n>=start).length;
-      assert.equal(classes[n],'rating-'+['grey','white','green','blue','orange','gold','purple'][tier]);
+      assert.equal(classes[n],'rating-'+['grey','white','green','blue','gold','orange','purple'][tier]);
     }
     await click('#rating-guide button');
     await click('#king-filters');await page.waitForSelector('#front-positions');await click('#king-filters');
-    await click('[data-scope=leg]'); assert.equal(await page.locator('#front-grid [data-pk]').count(),50);
+    await click('[data-scope=leg]');
+    const legends = await page.evaluate(() => PH.game.ROSTER.filter(k => PH.history.legend(PH.game.ARCH[k])).length);
+    assert.equal(await page.locator('#front-grid [data-pk]').count(),legends);
     await click('[data-scope=all]');
+    await page.fill('#king-search','雷·阿伦');
+    const allen = page.locator('#front-grid [data-pk=rallen]');
+    if (!await allen.evaluate(el => el.classList.contains('on'))) await allen.click();
+    const stats = await page.locator('#pick0 .fighter-stats > span').evaluateAll(rows => rows.slice(0,4).map(row => {
+      const num = row.querySelector('b'), bar = row.querySelector('i');
+      return [row.textContent, getComputedStyle(num).color, getComputedStyle(num).textShadow !== 'none',
+        getComputedStyle(bar,'::before').boxShadow !== 'none'];
+    }));
+    assert.deepEqual(stats,[
+      ['三分96',purple,true,true], ['中投89','rgb(255, 150, 63)',true,true],
+      ['上篮81','rgb(226, 190, 93)',false,false], ['跑扣54','rgb(122, 128, 152)',false,false]
+    ]);
+    // 高档数字不再附加亮纹，进度条也只保留静态光晕。
+    const plainGrades = selector => page.locator(selector).evaluateAll(rows => rows.length > 0 && rows.every(row =>
+      getComputedStyle(row.querySelector('b'),'::before').content === 'none' &&
+      getComputedStyle(row.querySelector('i'),'::before').animationName === 'none'));
+    assert(await plainGrades('#pick0 .fighter-stats > :is(.rating-purple,.rating-orange)'));
+    await shot('ray-grades');
     await page.fill('#king-search','curry');
     const curry = '#front-grid [data-pk=curry]';
     if (!await page.locator(curry).evaluate(el => el.classList.contains('on'))) await click(curry);
@@ -119,6 +139,7 @@ const path = require('node:path');
       await click('#front-player-detail');await page.waitForSelector('#pd-dialog[open]');
       await click('#pd-tab-attributes');await shot('03-属性-'+w);
       assert.equal(await page.locator('#pd-page [data-attr]').count(),6);
+      assert(await plainGrades('#pd-page .pd-stat:is(.pd-grade-5,.pd-grade-6)'));
       await click('.pd-back');
     }
     await resize(1440,810);await click('#pick0');
