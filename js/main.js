@@ -4062,6 +4062,7 @@
     draw(d);
   }
   // 分场景音乐：每帧按当前界面 / 比赛状态选曲（audio.js 内部去重，切换时交叉淡入淡出）
+  const currentReplay = () => screen === 'play' ? G.replay : screen === 'play5' && PH.render5.rpl.on ? PH.render5.rpl : null;
   function musicPick() {
     const A = PH.audio; if (!A.scene) return;
     let sc = PH.tapeView.open ? 'calm' : 'menu', hot = 0;
@@ -4079,7 +4080,8 @@
       else { sc = 'p5'; const d = Math.abs(T.tm[0].score - T.tm[1].score); hot = T.q > 4 || (T.q === 4 && ((T.gclock <= 24 && d <= 6) || (T.gclock <= 60 && d <= 3))) ? 1 : 0; }
     }
     if (!$('help').classList.contains('hidden') || (PH.TUNEUI && PH.TUNEUI.isOpen())) { sc = 'calm'; hot = 0; }
-    A.scene(sc); A.intensity(hot);
+    const replay = currentReplay();
+    A.scene(sc, !!replay && !replay.preview && replay.returnT == null && !PH.tapeView.open); A.intensity(hot);
   }
   // 浏览器要求用户操作后才能出声：第一次点击 / 按键时启动音乐（主菜单就有音乐）
   const musKick = () => { if (!opening?.open && PH.audio.ensure()) { PH.audio.startMusic(); musicPick(); } };
@@ -4180,7 +4182,7 @@
     if (aiOn && !aiAllowed()) aiSet(false);
     show('btn-ai', aiAllowed() && !paused);
     skipUi();
-    const r5 = PH.render5.rpl, replay = screen === 'play' ? G.replay : screen === 'play5' && r5.on ? r5 : null;
+    const replay = currentReplay();
     const progress = screen === 'play' && !paused && !replay ? GM.replayFlow.foulProgress(G.banner) : 1;
     const foulLabel = progress < 1 ? G.banner.text : '';
     const andOne = replay?.q?.andOne;

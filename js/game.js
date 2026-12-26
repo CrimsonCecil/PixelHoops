@@ -2618,6 +2618,7 @@
   function newStats() { return { fg: 0, fga: 0, tp: 0, tpa: 0, reb: 0, oreb: 0, dreb: 0, stl: 0, blk: 0, tov: 0, ina: 0, inm: 0, green: 0, dunk: 0, ankle: 0, sk: 0, lead: 0, run: 0, runC: 0 }; }
   function newTrainStats() { return { n: 0, made: 0, blocked: 0, sumC: 0, zones: { three: [0, 0], mid: [0, 0], lay: [0, 0] }, timing: [0, 0, 0, 0, 0], last: [] }; }
   function newGame(o) {
+    replaySounds = null;
     o = o || {};
     G.fouls = o.fouls !== false; G.travel = o.travel !== false; G.ft = null; G.foulStop = null; G.ftTrips = 0; G.foulDrought = 0;
     G.bumpT = -9; G.postBumpT = -9; G.pushT = -9; G.bodyVoiceAt = -9;
@@ -3081,9 +3082,21 @@
     const L = G.spops || (G.spops = []), tot = k === 'pts' && !teamPlay() ? G.score[pl.id] : G.stats[pl.id][k] || 0;
     L.push({ pid: pl.id, k: k, n: n || 1, tot: tot, t0: G.time }); if (L.length > 6) L.shift();
   }
+  // 精彩回放只收场上声音。绝杀、重帽还原为球声，读秒、判罚、解说和奖励只播现场一次。
+  const COURT_SOUNDS = new Set(['pass', 'catch', 'dish', 'fumble', 'bounce', 'dunkDrop', 'squeak', 'jump',
+    'bump', 'bump2', 'hardBody', 'hardLand', 'block', 'rim', 'board', 'swish', 'dunk']);
+  const COURT_CUES = { winSwish: 'swish', winDunk: 'dunk', bigblock: 'block' };
+  let replaySounds = null;
+  function recordSound(name) {
+    if (!PH.audio || audioSink || G.intro || G.replay || G.mode === 'demo' || G.mode === 'train' ||
+        (G.mode === 't5' && !PH.render5?.rpl) || (G.mode === 't3' && !PH.T3?.T.replay)) return;
+    (replaySounds ||= []).push(name);
+  }
   let audioSink = null;
   function sfx(n) {
     if (G.mode === 'demo') return;
+    if (COURT_SOUNDS.has(n)) recordSound(n);
+    else if (COURT_CUES[n]) recordSound(COURT_CUES[n]);
     audioSink?.('play', n);
     if (PH.audio) PH.audio.play(n);
   }
@@ -4958,6 +4971,7 @@
     if (air) { const h = hoopDir(pl), k = e < 0 ? -rr(0.55, 0.9) : rr(0.5, 0.8); tx += h.x * k + rr(-0.2, 0.2); ty += h.y * k; }
     else if (MS) { tx = MS.p0[0]; ty = MS.p0[1]; tz = MS.p0[2]; }
     else if (!made) { const an = rr(0, Math.PI * 2), ro = rr(0.2, 0.3); tx += Math.cos(an) * ro; ty += Math.sin(an) * ro * 0.8 - 0.05; }
+    recordSound('release');   // 真正离手才记一声，假投、收球和出手前被盖都不记。
     G.shotN = (G.shotN || 0) + 1; b.state = 'shot'; b.holder = -1; b.x = hp.x; b.y = hp.y; b.z = hp.z; b.lastTouch = pl.id; b.under = false; b.missVoice = null;
     b.vx = (tx - hp.x) / T; b.vy = (ty - hp.y) / T; b.vz = (tz - hp.z + 0.5 * GB * T * T) / T;
     b.trail = SK ? '#ffd24a' : info.green ? '#7dff8a' : G.streak[pl.id] >= K.hcHotN ? '#ff8a2a' : null;
@@ -10431,6 +10445,7 @@
     else reboundCue(p);
     for (const q of G.players) q.hasBall = false;
     b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
+    if (!dunk) recordSound('release');
     const T = dunk ? 0.14 : 0.32, tz = HOOP.z + 0.02;
     let tx = HOOP.x, ty = HOOP.y; if (!made) { const an = rr(0, Math.PI * 2); tx += Math.cos(an) * 0.26; ty += Math.sin(an) * 0.2; }
     b.vx = (tx - b.x) / T; b.vy = (ty - b.y) / T; b.vz = (tz - b.z + 0.5 * GB * T * T) / T;
@@ -11583,7 +11598,23 @@
     const t = b.t < half ? b.t : Math.max(half, b.t - 0.2);
     return Math.min(1, t / REPLAY_WIPE_TIME);
   }
-  const replayFlow = { makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
+  // 存盘录像有自己的采样率。它取完画面后才把声音挂在即时回放的原始帧上。
+  function captureSounds(frame) {
+    if (replaySounds) { frame.sounds = replaySounds; replaySounds = null; }
+  }
+  function replayFrame(R) {
+    // 慢放停在同一帧不重响，跨多帧则按原顺序补齐，包括片段首帧。
+    const first = R.view ? R.i + 1 : R.i;
+    while (R.i < R.fr.length - 1 && R.fr[R.i + 1].t <= R.rt) R.i++;
+    if (!R.preview) {
+      for (let i = first; i <= R.i; i++) {
+        const sounds = R.fr[i].sounds;
+        if (sounds) for (const name of sounds) PH.audio?.play(name);
+      }
+    }
+    return R.fr[R.i];
+  }
+  const replayFlow = { captureSounds, replayFrame, makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
   // 每个推进的逻辑帧录一份画面快照（只录渲染需要的字段，保留 12 秒）；回合死球时播放本回合最精彩的一次
   function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: Object.assign({}, p.pose), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
     sq: p.sq, armS: p.armS && p.armS.slice(), brPh: p.brPh, stam: p.stam, exr: p.exr, grip: p.grip, hasBall: p.hasBall, anim: p.anim,
@@ -11604,6 +11635,7 @@
       rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
       contactKick: F.contactKick ? { ...F.contactKick } : undefined });
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
+    captureSounds(R[R.length - 1]);
     while (R.length && R[0].t < G.time - K.rpKeep) R.shift();
   }
   function startReplay() {
@@ -11637,8 +11669,7 @@
     const dq = R.rt - R.q.t, near = dq > -1.0 && dq < 0.5, MK = R.q.mk, dm = R.rt - (MK?.t ?? R.q.contactAt ?? -Infinity), nearM = Math.abs(dm) < 0.35;
     const RK = rpK(G.mode);
     R.rt += dt * (nearM ? RK.rpSpM : near ? RK.rpSpH : RK.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
-    while (R.i < R.fr.length - 1 && R.fr[R.i + 1].t <= R.rt) R.i++;
-    const f = R.fr[R.i], kp = f.p[R.q.pid];
+    const f = replayFrame(R), kp = f.p[R.q.pid];
     const prefix = cameraPrefix(cameraMode(G.mode));
     const CV = G.mode === 't3' ? { follow: TU?.get(prefix + 'cvSide') ?? 0.6, dist: TU?.get(prefix + 'cvDist') ?? 12 } : PH.render.CAMV;
     // 镜头：跟着主角走，越接近高光那一刻越近；最后落到高光发生点
@@ -12014,6 +12045,7 @@
   // 坐标永远是"进攻方坐标"：进攻方朝 HOOP（y=12.425）进攻，后场 y<0；球权转换时 team5 把整个场景旋转 180°。
   let t5Saved = null;
   function t5begin(players, o) {
+    replaySounds = null;
     o = o || {}; G.intro = null; G.ft = null; G.foulStop = null; G.ftTrips = 0; G.foulDrought = 0;
     if (!t5Saved) t5Saved = { shotClock: CFG.shotClock };
     CFG.shotClock = o.half ? o.clock : 24;

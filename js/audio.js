@@ -23,8 +23,8 @@
   }
   function buildBus(out) {
     master = ac.createGain(); master.connect(out);
-    // 暂停压低 BGM 用独立的一级增益，不碰混音滑条
-    pauseGain = ac.createGain(); pauseGain.connect(master); pauseGain.gain.value = ac === offAc ? 1 : (pauseOn ? PAUSE_LV : 1);
+    // 暂停和精彩回放共用音乐衰减，不碰音效、混音滑条或曲目进度。
+    pauseGain = ac.createGain(); pauseGain.connect(master); pauseGain.gain.value = ac === offAc ? 1 : musicLevel();
     musicGain = ac.createGain(); musicGain.connect(pauseGain);
     // 开场台词期间把音效（进场欢呼）压低，免得第一句被看台声盖住
     sfxDuck = ac.createGain(); sfxDuck.connect(master);
@@ -38,15 +38,19 @@
   }
   // 0.5 为基准，语音默认 0.6（约 +2.53 dB）。保留滑条原有范围和静音。
   const curve = (v) => v <= 0 ? 0 : Math.pow(v / 0.5, 1.6);
-  let pauseOn = false, offAc = null;
-  const PAUSE_LV = 0.3, PAUSE_FADE = 0.3;
+  let pauseOn = false, highlightOn = false, offAc = null;
+  const PAUSE_LV = 0.3, HIGHLIGHT_LV = 0.4, PAUSE_FADE = 0.3;
+  const musicLevel = () => (pauseOn ? PAUSE_LV : 1) * (highlightOn ? HIGHLIGHT_LV : 1);
   // 暂停时 BGM 平滑降到约 30%，恢复时平滑回来；暂停时停掉正在播的配音
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
     if (on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
+    fadeMusicLevel();
+  }
+  function fadeMusicLevel() {
     if (!pauseGain || !ac) return;
     const g = pauseGain.gain, t = ac.currentTime;
-    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(on ? PAUSE_LV : 1, t + PAUSE_FADE);
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(musicLevel(), t + PAUSE_FADE);
   }
   function applyMix() {
     if (!master) return;
@@ -101,6 +105,12 @@
   }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
+    // 慢镜头的出手声：短促的指尖擦球声和一点皮球的低音。
+    release: () => {
+      const t = ac.currentTime;
+      noise(0.12, 0.32, 3000, 0.8, t, 950, 'bandpass', ballGain);
+      tone(215, 0.07, 'sine', 0.18, t, 125, ballGain);
+    },
     pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
     catch: () => { catchSnap(ac.currentTime, 0.82, ballGain); },   // 接稳：比离手多一层低频，不带截传的提示音
     fumble: () => { const t = ac.currentTime; noise(0.043, 0.17, 2080, 1.35, t, 1100, 'bandpass', ballGain); },
@@ -392,7 +402,10 @@
     sched();
   }
   // 场景：menu / calm / p1 / p5 / win / lose / null(静音)；重复调用同一场景不会重启
-  function scene(n) { want = n && TRK[n] ? n : null; apply(); }
+  function scene(n, highlight = false) {
+    if (highlight !== highlightOn) { highlightOn = highlight; fadeMusicLevel(); }
+    want = n && TRK[n] ? n : null; apply();
+  }
   // 关键时刻强度 0~1：提速 + 叠一层
   function intensity(v) {
     v = v > 0.5 ? 1 : 0; if (v === hotWant) return; hotWant = v;
