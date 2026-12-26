@@ -470,6 +470,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (name === 'render' ? '-manager-matchup-stamina-v1' : '') +
+    (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
