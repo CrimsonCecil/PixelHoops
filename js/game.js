@@ -1363,8 +1363,9 @@
     ['t3oRim', 'ai', '3V3终结 近筐范围', 2.15, 1.5, 2.7, .05, '越大越远也可直接起跳上篮，缩小停步抛投的范围；米'],
     ['t3oPull', 'ai', '3V3终结 横移后急停范围', 4.2, 2.7, 5.5, .1, '越大电脑做完横向变向后越远也会考虑急停短跳投；米'],
     ['t3oFlo', 'ai', '3V3终结 抛投倾向', 1, 0, 2, .05, '越大电脑在护框人面前越愿意抛投，仍看球员抛投能力和距离'],
-    ['t3oSideStep', 'ai', '3V3终结 绕防倾向', .45, 0, 1, .05, '越大电脑看到侧面有空间时越愿意用欧洲步或跳步绕开护框人'],
-    ['t3oClutch', 'ai', '3V3终结 空中拉杆倾向', .35, 0, 1, .05, '越大电脑在近筐遇到封盖时越愿意拉杆，每次起跳只判断一次'],
+    ['t3oSideStep', 'ai', '3V3终结 绕防倾向', .45, 0, 1, .05, '越大电脑看到侧面有空间时越愿意用欧洲步、跳步或转身绕开护框人'],
+    ['t3oClutch', 'ai', '3V3终结 空中拉杆倾向', .35, 0, 1, .05, '越大电脑前冲遭遇封盖时越愿意拉杆，每次起跳只判断一次'],
+    ['t3oCarry', 'ai', '3V3终结 拉杆前冲距离', .24, .10, .55, .01, '越大电脑越需要明显的前冲才能拉杆；预计收球躲帽到离手期间接近篮筐的米数'],
     ['t3oLaySpan', 'ai', '3V3终结 远距对抗过渡', 1.5, .5, 3, .1, '越大越远离近筐范围才吃满远距对抗折损；米'],
     ['t3oLayLoss', 'ai', '3V3终结 远距对抗折损', .45, 0, 1, .05, '越大电脑被正面挡在远处时上篮命中率越低，近筐与空位不受影响'],
     ['t3oDriveGap', 'ai', '3V3突破 封路半宽', 1.25, 0.5, 2.5, 0.05, '越大越容易把冲筐路线两侧的防守人算作封路，电脑更愿意分球；米'],
@@ -1979,6 +1980,9 @@
     if (p.skill) a.skill = Object.assign({ id: p.key }, p.skill, { id: p.key }); else delete a.skill;
     delete a.sig; delete a.ext; delete a.hz; delete a.cel; delete a.form; delete a.dpk; delete a.face; delete a.ovr;
     ARCH[p.key] = A(a);
+  }
+  for (const [key, finish] of Object.entries(RX?.finish || {})) {
+    if (ARCH[key]) ARCH[key].tend = { ...ARCH[key].tend, finish };
   }
   // 名单信息用当日公开队表。没有确认的新号码不覆盖之前的号码，旧球员 key 保持可回看。
   for (const [k, row] of Object.entries(ROSTER_REVIEW?.identity || {})) if (ARCH[k]) Object.assign(ARCH[k], row);
@@ -3962,6 +3966,20 @@
     }
     return best;
   }
+  // 碰撞只消耗冲向对手的速度，沿肩侧擦过的分量保留。真正撞在胸口才会明显回弹。
+  function layImpact(f, o, nx, ny, hard) {
+    const a = f.action;
+    if (G.mode !== 't3') {
+      if (hard) { f.vx = -nx * .8; f.vy = -ny * .8; }
+      else { f.vx *= .35; f.vy *= .35; }
+      return;
+    }
+    const into = Math.max(0, f.vx * nx + f.vy * ny);
+    const incidence = into / (Math.hypot(f.vx, f.vy) || 1);
+    const impulse = hard ? into + Math.min(into, .8) * incidence : .65 * into;
+    f.vx -= nx * impulse; f.vy -= ny * impulse;
+    a.impact = { id:o.id, at:G.time };
+  }
   function finContact(f, o) {
     const a = f.action;
     if (!a || (a.type !== 'layup' && a.type !== 'dunk') || a.done || a.released || a.skill || G.phase !== 'live' || G.tips) return;
@@ -4042,7 +4060,7 @@
       } else {
         if ((a.bump || 0) < 0.3) a.bodyBy = o.id;
         a.bump = Math.max(a.bump || 0, 0.3);
-        if (air) { f.vx *= 0.35; f.vy *= 0.35; if (!a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully')) && rnd() < 0.7) cvSet(f, a, 'bump'); }   // V4.3 空中被撞：力量好的人硬挤出手
+        if (air) { layImpact(f, o, nx, ny, false); if (a.clutchT == null && !a.cv && cvOk(f, false) && (f.r.str >= 0.75 || hasB(f, 'bully')) && rnd() < 0.7) cvSet(f, a, 'bump'); }
         else for (let i = a.si; i < a.wp.length; i++) { const w = a.wp[i]; w.x -= (-my / ml) * side * 0.35; w.y -= (mx / ml) * side * 0.35; }
       }
       return;
@@ -4067,7 +4085,7 @@
         bodyResultVoice(o, f);
       }
     }
-    else { a.bump = Math.max(a.bump || 0, 0.55); f.vx = -nx * 0.8; f.vy = -ny * 0.8; float('被挡下', f, '#ff6b5e', 1); }
+    else { a.bump = Math.max(a.bump || 0, 0.55); layImpact(f, o, nx, ny, true); float('被挡下', f, '#ff6b5e', 1); }
   }
   // V4.5 顶翻：防守人 knock = 'fall' | 'stagger'（knockT 从 0 涨到 knockD 清掉，fall 在 knockUp 开始起身），进攻方 a.thru / thruT / thruG / thruAir / thruId / thruDx / thruDy
   function thruHit(f, o, a, tk, E, nx, ny, ux, uy, air) {
@@ -4086,7 +4104,7 @@
     if (a.type === 'dunk') {
       if (fall && relPos(o, f) > -0.3 && dunkPkg(f.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk' || a.v === 'power')) { a.v = 'poster'; a.name = DK.poster || a.name; }
       if (!fall) a.bodyPen = Math.max(a.bodyPen || 0, 0.04);
-    } else if (!a.cv && cvOk(f, false)) cvSet(f, a, 'bump');
+    } else if (!a.cv && a.clutchT == null && cvOk(f, false)) cvSet(f, a, 'bump');
     if (a.cv === 'bump') { a.cvDx = -kx; a.cvDy = -ky; a.cvK = Math.max(a.cvK || 0, 0.5 + 0.5 * ex); }
     f.vx *= fall ? 0.92 : 0.8; f.vy *= fall ? 0.92 : 0.8;
     const mxp = (f.x + o.x) / 2, myp = (f.y + o.y) / 2, mz = Math.max(0.4, f.z + 0.9), I = clamp(1 + ex, 1, 2) * Math.max(powOf(f), powOf(o));
@@ -5961,7 +5979,7 @@
         // 运球中用最后一步减速，留出出手前的滑行距离。停球则保留中枢脚，双脚垂直起跳。
         const moving = !pl.dribDead && P.fv > 2.6;
         const T = GATHER_T + .08, v0 = moving ? Math.min(P.fv, P.L / T) : 0;
-        const room = Math.min(a.runnerSpace - .85, d0 - K.floMin);
+        const room = Math.min(a.runnerSpace - K.bdR - .07, d0 - K.floMin);
         const v = a.floatSpeed = clamp((room - v0*T/2) / (T/2 + a.ideal), 0, Math.min(2.4, v0));
         const s = (v0 + v)*T/2;
         push(x + h.x*s, y + h.y*s, T, moving ? .05 : 0, moving ? ft : 'B');
@@ -5992,22 +6010,33 @@
     const tgt = a.type === 'dunk' ? P.flying ? P.reach : clamp(Math.max(Math.min(P.reach, K.dkTgt + K.dkTgtRun * P.run), P.tko), K.dkTgtMin, P.reach)
       : clamp(P.tko, K.layTgtA + 0.7 * P.run + 0.3 * pl.r.lay, K.layTgtB + 0.9 * pl.r.lay + 0.6 * P.run) * K.layK + (a.sty === 'glide' ? K.layGlide * K.layK : 0);
     // 电脑顺步上篮有真实助跑才延长起跳点。即使进入直接起跳范围也带着速度收球。
-    const need = d0 - (a.strideSpeed ? Math.min(tgt, K.t3oRim + .4 * P.run) : tgt);
+    // 腾空能走多远取决于助跑速度、滞空和空气阻力。快攻允许从更远处起跳。
+    const takeoff = a.strideSpeed ? Math.min(tgt, .85 + P.fv * airTravel(2 * 5.6 / GP)) : tgt;
+    const need = d0 - takeoff;
     if (a.strideSpeed && kind === 'normal' && need < K.step0) {
       const T = GATHER_T + .08, s = Math.min(P.L, P.fv*T, Math.max(0, d0 - .85));
       push(x + h.x*s, y + h.y*s, T, .06, ft);
       a.tk = d0 - s;
       return wp;
     }
-    if (kind !== 'euro' && !(kind === 'hop' && a.strideSpeed) && need < K.step0) {
+    if (kind !== 'euro' && !a.sideRoom && need < K.step0) {
       // 已经在起跳点：收球直接起跳（跳步，不算走步）
       push(x + h.x * 0.12, y + h.y * 0.12, GATHER_T + 0.04, 0.03, ft);
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
     }
+    if (kind === 'spin') {
+      // 第一步先护住球，第二步沿开口转身，复用连按上篮的转身脚步。
+      const step = Math.min(P.L, P.fv * (STEP_T + GATHER_T), a.sideRoom - K.bdR);
+      push(x + h.x * step, y + h.y * step, sT(step) + GATHER_T, .08, hd);
+      return wp;
+    }
     if (kind === 'hop') {
       // 跳步：收球一大步 → 双脚横向跳步 → 双脚起跳
-      const s1 = clamp(d0 - K.hopD, 0.6, P.L);
-      push(x + h.x * s1, y + h.y * s1, sT(s1) + GATHER_T, 0.1, ft);
+      let s1 = clamp(d0 - K.hopD, 0.6, P.L);
+      const cut = a.sideRoom ? .38 * eS : 0;
+      if (cut) s1 = Math.min(s1, a.sideRoom - K.bdR);
+      const first = Math.hypot(s1, cut);
+      push(x + h.x * s1 + lx * cut, y + h.y * s1 + ly * cut, sT(first) + GATHER_T, 0.1, ft);
       const h2 = { x: HOOP.x - x, y: HOOP.y - y }, l2 = Math.hypot(h2.x, h2.y) || 1, f = clamp(l2 - 1.35, 0.3, 1.2);
       push(x + h2.x / l2 * f - h2.y / l2 * eS * 0.95, y + h2.y / l2 * f + h2.x / l2 * eS * 0.95, 0.27, 0.2, 'B');
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
@@ -6024,27 +6053,34 @@
       const beat = K.euroBeat * tempo, euroT = (len) => sT(len) * tempo;
       const w = clamp(s * 0.75, 0.55, 1.0);
       const f1 = K.euroStep1;
-      push(x + h.x * s * 0.75 + lx * eS * w, y + h.y * s * 0.75 + ly * eS * w, (euroT(s) + (GATHER_T + 0.02) * tempo + beat) * f1, 0.1, eS > 0 ? 'L' : 'R');
+      // 护框人贴近时第一步幅度缩小，留给第二步换向的空间。
+      const front = a.sideRoom ? Math.min(s * .75, a.sideRoom - K.bdR) : s * .75;
+      const feint = a.sideRoom ? Math.min(w * .65, front) : w;
+      push(x + h.x * front + lx * eS * feint, y + h.y * front + ly * eS * feint, (euroT(s) + (GATHER_T + 0.02) * tempo + beat) * f1, 0.1, eS > 0 ? 'L' : 'R');
       wp[0].hold = beat * f1;
       const d1 = Math.hypot(HOOP.x - x, HOOP.y - y), s2 = clamp(d1 - K.euroD, 0.6, P.L * 1.05);
       push(x + h.x * s2 * 0.8 - lx * eS * w * 1.25, y + h.y * s2 * 0.8 - ly * eS * w * 1.25, euroT(s2) + 0.04 * tempo, 0.1, eS > 0 ? 'R' : 'L');
     } else {
       // 第一步（大步，同时收球）→ 第二步（起跳脚）
       push(x + h.x * s, y + h.y * s, sT(s) + GATHER_T, 0.1, hd);
-      const h2 = { x: HOOP.x - x, y: HOOP.y - y }, l2 = Math.hypot(h2.x, h2.y) || 1, s2 = Math.min(s * K.step2Max, Math.max(K.step2B, l2 - tgt));
+      const h2 = { x: HOOP.x - x, y: HOOP.y - y }, l2 = Math.hypot(h2.x, h2.y) || 1, s2 = Math.min(s * K.step2Max, Math.max(K.step2B, l2 - takeoff));
       push(x + h2.x / l2 * s2, y + h2.y / l2 * s2, sT(s2), 0.09, ft);
     }
     a.tk = Math.hypot(HOOP.x - x, HOOP.y - y);
     return wp;
   }
   // 连按两下投篮键：收球那一步接转身，第二步绕开防守人
-  function spinLay(pl, a) {
+  function spinStep(pl, a, side) {
     const df = OP(pl), w0 = a.wp[0], h = hoopDir(pl);
-    const os = ((df.x - w0.x) * -h.y + (df.y - w0.y) * h.x) > 0 ? -1 : 1;
+    const os = side || (((df.x - w0.x) * -h.y + (df.y - w0.y) * h.x) > 0 ? -1 : 1);
     const l2 = Math.hypot(HOOP.x - w0.x, HOOP.y - w0.y) || 1, hx = (HOOP.x - w0.x) / l2, hy = (HOOP.y - w0.y) / l2, f = clamp(l2 - 1.3, 0.4, 1.3);
     a.wp.length = 1;
     a.wp.push({ fx: w0.x, fy: w0.y, x: clamp(w0.x + hx * f - hy * os * 0.85, -8.4, 8.4), y: clamp(w0.y + hy * f + hx * os * 0.85, -0.8, 14.6), T: 0.32, z: 0.08, lead: a.hand > 0 ? 'L' : 'R' });
-    a.v = 'spin'; a.sty = 'spin'; a.V = LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.spD = os; a.meter.label = a.V.name;
+    a.spD = os;
+  }
+  function spinLay(pl, a) {
+    spinStep(pl, a);
+    a.v = 'spin'; a.sty = 'spin'; a.V = LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.meter.label = a.V.name;
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
   const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
@@ -6055,12 +6091,20 @@
     const near = 1 - sm(clamp((Math.abs(pl.y - HOOP.y) - 0.65) / 0.5, 0, 1));
     return near * sm(clamp((across + 0.24) / 0.68, 0, 1));
   }
+  // 水平速度按 AIR_DRAG 衰减，脚步和空中躲帽预判共用同一段位移积分。
+  const airTravel = t => -Math.expm1(-AIR_DRAG * t) / AIR_DRAG;
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
     if (!a.postUnder) pickCv(pl, a);   // 上下步已经选定手和脚步，不另抽上篮姿势。
     const sameSide = plainLay(a);
     if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     if (v === 'floater') { const h = hoopDir(pl), speed = a.floatSpeed ?? 2.4; pl.vx = h.x * speed; pl.vy = h.y * speed; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
+    if (a.strideSpeed && v === 'normal') {
+      const h = hoopDir(pl), travel = Math.max(0, distHoop(pl) - .65);
+      const speed = Math.min(a.strideSpeed, travel / airTravel(2 * 5.6 / GP));
+      pl.vx = h.x * speed; pl.vy = h.y * speed; pl.vz = 5.6; pl.z = .01;
+      sfx('jump'); return;
+    }
     if (v === 'power' || v === 'hop') { const h = hoopDir(pl), dd = Math.max(0, distHoop(pl) - 0.7); pl.vx = h.x * dd / 0.5; pl.vy = h.y * dd / 0.5; pl.vz = 5.3; pl.z = 0.01; sfx('jump'); return; }
     if (v === 'reverse') {
       a.reverseSide = pl.x >= HOOP.x ? 1 : -1;
@@ -6103,6 +6147,36 @@
     a.side = side; a.lsv = lsv; a.farLsv = lsv === 'far'; a.hand = side;
     if (a.v !== 'reverse') { const M = LSV[lsv]; a.V = Object.assign({}, a.V, { name: M.name, blk: a.V.blk * M.blk, p: a.V.p * (lsv === 'far' ? 1 : M.p), c: a.V.c * M.c }); }
   }
+  // 只规划一次。AI 检查落脚点后将同一组脚步交给动作系统，方向指最后的空侧。
+  function finishSteps3(pl, P, v, side, room) {
+    const first = v === 'euro' ? -side : side;
+    const a = { hand:handSide(pl, v === 'euro' ? first : 0) };
+    if (v === 'floater') { a.runnerSpace = room; a.ideal = K.floTi; }
+    else {
+      a.sideRoom = room;
+      if (v !== 'euro') a.strideSpeed = Math.max(K.runV, P.fv);
+    }
+    const wp = a.wp = buildSteps(pl, a, P, v, first);
+    if (v === 'spin') spinStep(pl, a, side);
+    const steps = { wp, tk:distHoop(wp[wp.length - 1]) };
+    if (v === 'spin') steps.spD = a.spD;
+    if (v === 'floater') Object.assign(steps, {runnerSpace:room, sty:a.sty, floatSpeed:a.floatSpeed});
+    return steps;
+  }
+  // 3V3 主动终结只选一次。决策和执行都用真实的可达距离、动作包与脚步状态。
+  function canFinish3(p, f, v) {
+    if (G.needClear || p.post || p.stam <= ST.act) return false;
+    if (v === 'floater') return f.flo && canLay(p, v);
+    if (p.dribDead) return false;
+    if (v === 'stand') return sdZone(p, f) && sdOk(p);
+    if (v === 'dunk') return f.dunk && !sdZone(p, f);
+    if (!f.lay || !canLay(p, v)) return false;
+    if (f.back) return v === 'back';
+    if (v === 'power') return f.d <= 2.6 && f.fv < 1.6;
+    if (v === 'reverse') return p.y > HOOP.y - .9 && Math.abs(p.x - HOOP.x) > .8;
+    if (v === 'normal') return true;
+    return (v === 'hop' || v === 'euro' || v === 'spin') && f.fv > 2.6 && f.d > 2.7 && !p.gather;
+  }
   // want: 'lay' | 'floater' | 'auto'(终结键：能扣就扣) | 'dunk2lay'(已被挡，沿现有路线补救)
   // fast：加速 + 朝筐 + 投篮键（5V5 是 RT + X）发起的终结——按下当帧就判定：能扣就跑扣，否则立刻上篮（不再排队等跑到扣篮起跳点），上篮方式按站位 / 能力随机挑
   function startFinish(pl, inp, want, btn, fast, aerial) {
@@ -6115,7 +6189,15 @@
     const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.8;
     const fromDunk = want === 'dunk2lay', under = want === 'postUnder';
     let eS = 0;
-    if (under) { if (!P.inside || !P.lay) return false; v = 'normal'; eS = q.lat < 0 ? -1 : 1; }
+    const plan = want === 'planned' && inp.finish3;
+    if (plan) {
+      v = plan.v;
+      if (!canFinish3(pl, P, v)) return false;
+      if (v === 'stand' || v === 'dunk') { startDunk(pl, P, btn, v === 'stand' ? 'stand' : undefined); return true; }
+      // 方向统一指最后的空侧；欧洲步第一步向另一边诱导防守。
+      eS = v === 'euro' ? -plan.side : plan.side || 0;
+    }
+    else if (under) { if (!P.inside || !P.lay) return false; v = 'normal'; eS = q.lat < 0 ? -1 : 1; }
     else if (want === 'stick') {
       // 右摇杆 / L+方向（以篮筐为前）：前=上篮，左右=跳步，斜后=欧洲步（最后一步落在推的那一侧），正后=抛投
       const ls = q.lat >= 0 ? 1 : -1;
@@ -6135,14 +6217,14 @@
     if (!P.inside) { v = 'back'; eS = 0; }
     if (!canLay(pl, v) && v === 'floater' && !P.lay) { if (pl.ctrl !== 'cpu' && !pl.finQ) float('太远', pl, '#ff6b5e', 1); return false; }   // V3.9r 不会抛投又够不到上篮距离：不再从 4~5 米外双脚强起
     if (!canLay(pl, v)) { v = P.fv < 2.2 || pl.r.str >= 0.8 ? 'power' : 'normal'; eS = 0; }
-    if (fast && v === 'normal' && !G.forceSty) {
+    if (!plan && fast && v === 'normal' && !G.forceSty) {
       // V4.1 加速上篮随机挑方式：防守人挡在前面时更常出欧洲步 / 跳步 / 抛投（都要会这个动作、距离合适）
       const h = P.h, dx = df.x - pl.x, dy = df.y - pl.y, dd = Math.hypot(dx, dy) || 1, front = !df.off && dd < 3 && (dx * h.x + dy * h.y) / dd > 0.2, dlat = dx * -h.y + dy * h.x;
       const W = { normal: 1, euro: canLay(pl, 'euro') && P.d > 2.4 ? (front ? 0.45 : 0.12) : 0, hop: canLay(pl, 'hop') && P.d > 2.0 ? (front ? 0.25 : 0.08) : 0, floater: P.flo && canLay(pl, 'floater') && P.d > 2.6 && front ? 0.3 : 0 };
       let sum = 0; for (const k in W) sum += W[k]; let x = rnd() * sum, pk = 'normal'; for (const k in W) if (W[k] > 0 && (x -= W[k]) < 0) { pk = k; break; }
       if (pk === 'euro') { v = 'euro'; eS = dlat >= 0 ? 1 : -1; } else if (pk === 'hop') { v = 'hop'; eS = dlat >= 0 ? -1 : 1; } else if (pk === 'floater') v = 'floater';
     }
-    if (!fromDunk && !inp.runnerSpace && pl.ctrl === 'cpu' && skOf(pl, 'ginobili') && canLay(pl, 'euro') && P.lay && P.d > 2 && v !== 'back' && rnd() < K.manuCpu) { v = 'euro'; eS = -1; }
+    if (!fromDunk && G.mode !== 't3' && pl.ctrl === 'cpu' && skOf(pl, 'ginobili') && canLay(pl, 'euro') && P.lay && P.d > 2 && v !== 'back' && rnd() < K.manuCpu) { v = 'euro'; eS = -1; }
     if (want === 'auto' && pl.ctrl !== 'cpu' && pl.stam <= ST.dunk && pl.r.dunk >= 0.5) noGas(pl, '没体力 改上篮');
     else if (want === 'auto' && pl.ctrl !== 'cpu' && G.fb === 'detail') float(pl.r.dunk < 0.5 ? '扣篮能力不足，改为上篮' : pl.stam <= ST.dunk ? '体力不足，改为上篮' : v === 'floater' ? '起跳点太远，改为抛投' : '起跳点太远，改为上篮', pl, '#ffd24a');
     let sty = v;
@@ -6170,24 +6252,24 @@
     if (under) {
       a.hand = -eS; a.lineFinish = true; a.postUnder = true;
       a.V = Object.assign({}, a.V, { name:'上下步挑篮' });
-    } else laySide(pl, a, P, df, baseline);
-    if (v === 'euro' && skOf(pl, 'ginobili')) {
+    } else if (!plan || v === 'normal' || v === 'reverse') laySide(pl, a, P, df, baseline);
+    if (v === 'euro' && (!plan || eS === -1) && skOf(pl, 'ginobili')) {
       a.sigMove = 'ginobili'; a.manuEarly = {}; a.hand = -1; a.side = 0; a.lsv = ''; a.farLsv = false;
       a.sty = Math.abs(pl.x - HOOP.x) > P.d * 0.5 ? 'glass' : 'scoop';
       a.V = Object.assign({}, LVR.euro, { name: pl.arch.skill.name }); eS = -1;
       fireSkill(pl);
     }
-    if (G.mode === 't3' && pl.ctrl === 'cpu' && !under && !fromDunk && !aerial && !pl.post) {
-      if (fl && inp.runnerSpace) a.runnerSpace = inp.runnerSpace;
-      if (inp.driveStep && P.fv > 2.6 && (v === 'normal' || v === 'hop')) a.strideSpeed = Math.max(K.runV, P.fv);
+    if (plan?.steps) Object.assign(a, plan.steps);
+    else {
+      if (plan && v === 'normal' && P.fv > 2.6) a.strideSpeed = Math.max(K.runV, P.fv);
+      a.wp = buildSteps(pl, a, P, under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
     }
-    a.wp = buildSteps(pl, a, P, under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     { const S = gsk(pl, 'lay'); if (S && gTrig(pl, S, df)) { a.skill = S.id; G.ball.lastSk = { id: pl.id, sk: S.id }; } }
     const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, df, 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
     a.meter = { v: 0, gwE: gwE, done: false, color: '#fff', label: a.V.name };
     layMeter(a);
-    spendStamina(pl, (v === 'euro' || v === 'hop' ? 8 : 5) * ST.cost);
+    spendStamina(pl, (v === 'spin' ? 9 : v === 'euro' || v === 'hop' ? 8 : 5) * ST.cost);
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = 0;
     if (!aerial) float(a.V.name, pl, '#f6efe0', 1);
@@ -6225,6 +6307,8 @@
   const CVX = { hang: { c: 0.85, blk: 0.6, p: 0.97 }, bump: { c: 0.8, blk: 0.8, p: 0.97 }, scoop: { c: 0.86, blk: 0.62, p: 0.95 }, revAvoid: { c: 0.84, blk: 0.66, p: 0.95 }, dunk2lay: { c: 0.9, blk: 0.8, p: 0.97 } };
   function cvOk(pl, dk) { const ab = Math.max(pl.r.lay, dk ? pl.r.dunk : 0, pl.r.dunk * 0.98); return K.cvOn > 0 && ab >= K.cvA && (hasB(pl, 'acrobat') || hasB(pl, 'bully') || hasB(pl, 'poster') || ab >= K.cvA2); }
   function cvSet(pl, a, cv) {
+    // 躲帽动作互斥。改用拉杆时从基础动作结算，避免叠加两次干扰和躲帽减免。
+    if (G.mode === 't3' && pl.ctrl === 'cpu') a.beforeCv ??= a.V;
     const X = CVX[cv]; a.cv = cv; a.cvT = a.inSteps ? 0 : a.t; a.lsv = '';
     a.V = Object.assign({}, a.V, { c: a.V.c * (1 - K.cvCm * (1 - X.c)), blk: a.V.blk * (1 - K.cvBm * (1 - X.blk)), p: a.V.p * X.p });
     const df = OP(pl);
@@ -6390,7 +6474,7 @@
     a.ideal = a.clutchT + duration;
     a.tap = false; a.tapAt = null; a.tapV = null; a.relAt = -1; a.rearm = false;
     a.btn = 'a1'; a.cv = ''; a.lsv = '';
-    const V = a.V, C = LVR.clutch;
+    const V = a.beforeCv || a.V, C = LVR.clutch;
     a.V = Object.assign({}, V, { name: C.name, c: V.c * C.c, g: V.g * C.g, p: V.p * C.p, blk: V.blk * C.blk });
     a.meter.label = C.name; a.meter.gwE *= C.g;
     layMeter(a);
@@ -8057,12 +8141,16 @@
         // 空接的时机已经在接球前确定，出手接续同一次腾空。
         if (a.alley) { if (a.t >= a.ideal || pl.z + pl.vz * dt <= 0) { a.relT = a.t; releaseShot(pl, 0, 'lay'); } return; }
         const hum = pl.ctrl !== 'cpu';
-        if (shootPress && (hum || G.mode === 't3') && pl.hasBall && pl.z > 0 && a.clutchT == null && !a.V.floater) startClutch(pl, a, t0, dt);
+        const avoid = hum ? shootPress : G.mode === 't3' && inp.avoidBlock;
+        if (avoid && pl.hasBall && pl.z > 0 && a.clutchT == null && !a.V.floater) startClutch(pl, a, t0, dt);
         const U = layUnit(a);
         if (a.tapAt == null) a.meter.v = layDisp(a, a.t);
         const held = btnHeld(pl, a, inp);
         if (a.rearm && held) a.rearm = false;
-        if (a.cv === 'hang' && a.t > (a.cvT || 0) + 0.18 && a.t < a.ideal) { pl.vz = Math.max(pl.vz, 0); pl.vx *= 0.9; pl.vy *= 0.9; }   // V4.3 空中滞留：压住下落等防守人先落地
+        if (a.cv === 'hang' && a.t > (a.cvT || 0) + .18 && a.t < a.ideal) {
+          pl.vz = Math.max(pl.vz, 0);
+          if (G.mode !== 't3') { pl.vx *= .9; pl.vy *= .9; } // 3V3 前冲阻力交给空中物理统一计算。
+        }
         if (!held && a.relAt < 0 && !a.tap && !a.rearm) {
           if (a.clutchT == null && a.t < 0.13) { a.tap = true; if (hum) { a.tapAt = a.t; a.tapV = a.meter.v; } }
           else a.relAt = a.t;
@@ -8380,8 +8468,11 @@
         // 人控跑动中推离朝筐范围，投篮键直接起跳；篮下回中站扣单独判定。
         if (pr.a1 && !pr.a2 && !cpu && inp.sprint && !toward && (q.l > 0.3 || pl.speed > K.sdV)) { jump(); return; }
         const P = finPlan(pl);
-        if (cpu && G.mode === 't3' && pr.a1 && inp.runnerSpace && P.flo && !pl.post && !G.needClear) {
-          if (startFinish(pl, inp, 'floater', 'a1')) return;
+        // 跳投意图已经由 3V3 战术选定。近筐停球和后仰不再被通用按键解释成强起或抛投。
+        if (cpu && G.mode === 't3' && pr.a1 && inp.jump3) { jump(); return; }
+        if (cpu && G.mode === 't3' && pr.a2 && inp.finish3) {
+          startFinish(pl, inp, 'planned', 'a2');
+          return;
         }
         if (cpu && G.mode === 't3' && pr.a2 && inp.postFinish && pl.cd <= 0 && pl.z <= 0.05 && pl.stam > ST.act) {
           if (inp.postFinish === 'under' && P.d <= 3.1 && startFinish(pl, inp, 'postUnder', 'a2')) return;
@@ -10225,6 +10316,46 @@
     }
     pl.sty = { a: a, s: s }; return s;
   }
+  // 选择偏好与临场体力和可用脚步分开。换人时直接跟随球员卡。
+  function finishTend(pl) {
+    const a = pl.arch, style = styOf(pl), type = ptOf(pl);
+    const big = /中锋|大前/.test(a.pos), agile = style === 'chain', downhill = style === 'slash';
+    const acrobat = a.badges.includes('acrobat'), strong = a.badges.includes('bully');
+    return {
+      floater: type === 'playmaker' ? 1.55 : agile ? 1.2 : big ? .6 : downhill ? .7 : 1,
+      euro: downhill ? 1.55 : agile ? 1.25 : big ? .65 : 1,
+      hop: strong || downhill ? 1.4 : agile ? .8 : 1,
+      spin: style === 'post' ? 1.65 : agile ? 1.35 : .75,
+      pull: style === 'pull' ? 1.9 : type === 'creator' ? 1.4 : downhill ? .55 : 1,
+      reverse: acrobat ? 1.65 : big ? .5 : 1,
+      dunk: type === 'lob' || downhill ? 1.8 : big ? 1.3 : agile ? .7 : 1,
+      clutch: acrobat ? 1.7 : agile ? 1.25 : big ? .45 : .85,
+      ...a.tend?.finish
+    };
+  }
+  // 拉杆只在起跳后响应真实封盖。全员参与路径预判，只有对手能造成封盖威胁。
+  function readClutch(pl, a, dt) {
+    if (a.cpuClutch === false || a.inSteps || a.alley || a.skill || a.sigMove || a.v === 'power' ||
+        a.cv === 'dunk2lay' || a.relAt >= 0 || a.t < .1 || a.t >= a.ideal - .05 || pl.z <= 0) return false;
+    const duration = Math.min(K.clutchMoveT, dishFlight(pl) - dt);
+    if (duration < .1) return false;
+    const t = airTravel(duration), dx = pl.vx * t, dy = pl.vy * t;
+    const advance = distHoop(pl) - Math.hypot(HOOP.x - pl.x - dx, HOOP.y - pl.y - dy);
+    if (advance < K.t3oCarry) return false;
+    let threat = 0;
+    for (const q of G.players) {
+      if (q === pl || q.off) continue;
+      const x = q.x - pl.x, y = q.y - pl.y, rx = q.vx * t - dx, ry = q.vy * t - dy;
+      const u = clamp(-(x * rx + y * ry) / (rx * rx + ry * ry || 1), 0, 1);
+      if (u > 0 && Math.hypot(x + u * rx, y + u * ry) < K.bdR) return false;
+      if (TM(q) !== TM(pl) && q.stun <= 0 && q.action?.type === 'block' && q.z > .1)
+        threat = Math.max(threat, contestOf(pl, q, 'in'));
+    }
+    if (threat < .3) return false;
+    const skill = .65 * pl.r.lay + .35 * (pl.r.hang ?? pl.r.vert);
+    a.cpuClutch ??= rnd() < clamp(K.t3oClutch * finishTend(pl).clutch * skill, 0, 1);
+    return a.cpuClutch;
+  }
   // 5V5 里按 aiSty5 向中性收拢（倍率 → 1，加减项 → 0）
   function styK(pl, f) { const v = K['ps' + STY_P[styOf(pl)] + f]; if (G.mode !== 't5') return v; const m = K.aiSty5; return f === 'CbN' || f === 'Keep' || f === 'Open' ? v * m : 1 + (v - 1) * m; }
   const PLAYS = ['three', 'mid', 'drive', 'post', 'spin'];
@@ -10432,16 +10563,10 @@
           o.a1 = a.t + dt < a.ideal + (a.clutchError || 0);
           return o;
         }
-        if (clutchLay && !a.inSteps && !a.alley && !a.skill && pl.z > 0 && a.t < a.ideal - .05) {
-          if (a.cpuClutch == null && !opp.off && opp.action?.type === 'block' &&
-              distHoop(pl) <= K.t3oRim && contestOf(pl, opp, 'in') > .3 && (a.bump || 0) < .3) {
-            a.cpuClutch = rnd() < K.t3oClutch * pl.r.lay;
-            a.clutchError = ai.releaseAt - a.ideal;
-          }
-          if (a.cpuClutch) {
-            o.a1 = a.t >= .1 && !pl.prev.a1;
-            return o;
-          }
+        if (clutchLay && readClutch(pl, a, dt)) {
+          a.clutchError = ai.releaseAt - a.ideal;
+          o.avoidBlock = o.a1 = true;
+          return o;
         }
         o[a.btn || 'a1'] = a.t < ai.releaseAt;
         if (a.type === 'layup' && a.v === 'normal' && a.inSteps && a.si === 0 && a.btn === 'a1' && G.time - (ai.spinLay || -9) < 0.6) o.a1 = !!a.tap;
@@ -11022,7 +11147,8 @@
       // 同一次实挡已经结算过，两人的实体仍分离，但不再用普通冲撞重算谁倒地。
       const screenPair = (a.scrHit && a.scrHit.from === c.id && G.time < a.scrHit.t + a.scrHit.dur ||
         c.scrHit && c.scrHit.from === a.id && G.time < c.scrHit.t + c.scrHit.dur);
-      if (!dvr && !screenPair && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
+      const impact = hd?.action?.impact, resolved = impact?.id === df?.id && impact?.at === G.time;
+      if (!resolved && !dvr && !screenPair && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
         G.bumpT = G.time;
         bumped = true;
         const va0 = a.vx * nx + a.vy * ny, vc0 = -(c.vx * nx + c.vy * ny), mv = va0 >= vc0 ? a : c, ot = mv === a ? c : a, s = mv === a ? 1 : -1;
@@ -11118,8 +11244,9 @@
       if (G.phase === 'ft') wa = !ftLane(a) ? 0 : !ftLane(c) ? 1 : wa;
       const wc = 1 - wa;
       a.x -= nx * pen * wa; a.y -= ny * pen * wa; c.x += nx * pen * wc; c.y += ny * pen * wc;
-      const va = a.vx * nx + a.vy * ny; if (va > 0) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
-      const vc = c.vx * nx + c.vy * ny; if (vc < 0) { c.vx -= nx * vc * 0.8; c.vy -= ny * vc * 0.8; }
+      // 已由 finContact 算过冲量，仍做实体分离，不重复扣除持球人的法向速度。
+      const va = a.vx * nx + a.vy * ny; if (va > 0 && !(resolved && hd === a)) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
+      const vc = c.vx * nx + c.vy * ny; if (vc < 0 && !(resolved && hd === c)) { c.vx -= nx * vc * 0.8; c.vy -= ny * vc * 0.8; }
     }
   }
   // 空气墙从画出来的线往内量；5V5 原有的 0.1 米判罚余量只用于吹哨。
@@ -11824,7 +11951,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    distHoop: distHoop, isThree: isThree, finPlan: finPlan, canLay, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, canFinish3, finishSteps3, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）

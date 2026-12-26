@@ -21,11 +21,12 @@ const last = [
   [.106,9.702,-4.662,4.486,-3.728,90.769], [-.311,9.006,-.346,.705,.509,99.653],
   [3.938,10.262,3.333,3.546,-5.467,99.649], [.668,10.405,.33,2.77,-1.089,95.829]
 ];
-function stage(i, scene) {
+function stage(i, scene, scorer = roster[1]) {
   T3.stop(); m.cancel(); m.plan({core:0,attack:'auto',defense:'auto'});
   const {config,bench} = m.begin();
   gm.seed(seed = i*7919+13);
-  const slots = roster.map((arch,id)=>({arch,role:scene==='manual' && id===1?'human':'cpu'}));
+  const slots = roster.map((arch,id)=>({arch:id===1 ? scorer : arch===scorer ? roster[1] : arch,
+    role:scene==='manual' && id===1?'human':'cpu'}));
   T3.start({...config,slots,replay:false},bench);
   A.checkStep(2);
   Object.assign(G,{time:30.267,phase:'live',shotClock:20,off:0,needClear:false,lastShot:null});
@@ -44,6 +45,12 @@ function stage(i, scene) {
   G.needClear = scene==='clear';
   if (scene==='clock') G.shotClock = 1.3;
   if (scene==='wall') Object.assign(P[5],{vx:0,vy:0,speed:0});
+  if (scene==='slide') {
+    // 移开占住反侧的队友，防守已横移。原录像站位下这一步没有落脚点。
+    Object.assign(P[2],{x:5,y:7,vx:0,vy:0,speed:0});
+    Object.assign(P[3],{x:5.5,y:7,vx:0,vy:0,speed:0});
+    Object.assign(P[5],{x:.8,y:11,vx:2.6,vy:1,speed:Math.hypot(2.6,1)});
+  }
   if (scene==='open') Object.assign(P[5],{x:5.4,y:9.6,vx:0,vy:0,speed:0});
   if (scene==='weak' || scene==='touch') p.r = {...p.r,flo:scene==='weak'?.12:.9};
   if (scene==='dead' || scene==='outlet') Object.assign(p,{vx:0,vy:0,speed:0,gather:true,dribDead:true});
@@ -53,6 +60,7 @@ function stage(i, scene) {
   }
   return p;
 }
+if (require.main !== module) { module.exports = { stage, tick, gm, G, T, A, T3 }; return; }
 function play(i,scene) {
   const p = stage(i,scene);
   let action, first, shot, start, release;
@@ -73,13 +81,20 @@ function play(i,scene) {
 const cases = Array.from({length:64},(_,i)=>play(i,'replay'));
 const count = key => cases.filter(c=>c.start===key).length;
 const far = cases.filter(c=>c.shot==='拉杆上篮' && c.dist>=2.4);
-console.log('录像站位 64 次首个动作', {抛投:count('floater'),欧洲步:count('euro'),变向:count('move')});
+const labels = {floater:'抛投',euro:'欧洲步',move:'继续运球',shot:'跳投',pass:'传球',hop:'跳步',spin:'转身',normal:'顺步上篮'};
+const tallyStart = {};
+for(const {start} of cases) {
+  const label=labels[start] || start || '未起手';
+  tallyStart[label]=(tallyStart[label]||0)+1;
+}
+console.log('录像站位 64 次首个动作',tallyStart);
 console.log('离筐至少 2.4 米的拉杆', {出手:far.length,进球:far.filter(c=>c.fg).length});
 if (process.argv.includes('--report')) process.exit(0);
 assert.equal(far.length,0);
 assert(cases.every(c=>c.first!=='handle' || c.start==='move'),'选了运球就不能变成上篮');
-assert(count('floater') && count('move') && count('euro'),'同一站位保留多种读法');
+assert(count('floater') && count('move') && !count('euro'),'原站位反侧被占，不能往人群里跨第二步');
 const tally = (scene,key) => Array.from({length:16},(_,i)=>play(i,scene)).filter(c=>c.start===key).length;
+assert(tally('slide','euro')>0,'防守横移、反侧畅通时保留欧洲步');
 assert(tally('wall','hop')>0,'空肩有空间才侧跳');
 assert(tally('weak','floater') < tally('touch','floater'),'抛投选择受个人能力影响');
 for (const scene of ['outlet','help']) assert.equal(play(3,scene).to,0,'传球通道干净，优先给杰罗姆');

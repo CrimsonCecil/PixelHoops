@@ -444,8 +444,8 @@
   }
   const driveGather = (f) => (f.d <= 5.6 || f.flying) && f.fv > 2.6 && (f.lay || f.dunk);
   function openDrive(p, f = A.finPlan(p)) {
-    if (p.action || p.stun || p.z > 0.05 || p.post || p.dribDead || G.needClear ||
-        T.clock && G.shotClock <= 2.2) return null;
+    if (p.action || p.stun || p.z > 0.05 || p.post || p.dribDead || G.needClear || p.stam <= GM.ST.act ||
+        f.back && !A.canFinish3(p, f, 'back') || T.clock && G.shotClock <= 2.2) return null;
     const K = GM.K, outside = arc(p.x, p.y);
     const front = { x:p.x + f.h.x * Math.min(1.65, f.d), y:p.y + f.h.y * Math.min(1.65, f.d) };
     if (f.d <= 2.7 && (f.lay || f.dunk) && laneRoom(p, p, front, 0.22) >= 0.76 && p.cd <= 0 && !p.prev.a2) {
@@ -469,10 +469,117 @@
     if (driveGather(f) && p.cd <= 0 && !p.prev.a2) o.a2 = true;
     return o;
   }
-  // 收球前读一次脚下的节奏，每帧仍看实际封路人和传球路线。只从能做的动作中选。
-  function paintOptions(p, f, S, add) {
+  // 一次持球只取一个分位。局面变化时重算能用的招式及权重，不按帧重抽，也不把偏好传给命中结算。
+  function chooseFinish(p, f, S, options, room) {
+    const tend = A.finishTend(p), pool = [];
+    let total = 0;
+    for (const [v, fit, side] of options) {
+      if (!(fit > 0) || v !== 'pull' && v !== 'keep' && !A.canFinish3(p, f, v)) continue;
+      const weight = fit * (tend[v === 'stand' ? 'dunk' : v] ?? 1);
+      if (!(weight > 0)) continue;
+      const steps = side || v === 'floater' ? A.finishSteps3(p, f, v, side, room) : null;
+      if (steps && !clearSteps(p, steps.wp)) continue;
+      pool.push({ v, side, steps, end:total += weight });
+    }
+    if (!pool.length) return null;
+    const roll = pool.length > 1 ? (S.paintRoll ??= A.rnd()) * total : 0;
+    const pick = pool.find(o => roll < o.end);
+    return { v:pick.v, side:pick.side, steps:pick.steps };
+  }
+  // 直通篮下、空切、借挡后的空路共用同一套空位终结。底线有追防才格外需要篮筐保护。
+  function openFinish(p, f, S) {
+    if (f.back) return chooseFinish(p, f, S, [['back', 1]]);
+    const power = A.canFinish3(p, f, 'power'), stand = A.canFinish3(p, f, 'stand');
+    const slam = stand ? p.r.sdunk : p.r.dunk;
+    const dunk = f.flying ? 8 : .3 + 4 * clamp((slam - .52) / .4, 0, 1);
+    return chooseFinish(p, f, S, [
+      [stand ? 'stand' : 'dunk', dunk],
+      ['reverse', !power && (gap(p) < 2 ? 2 : .65)],
+      [power ? 'power' : 'normal', 1]
+    ]);
+  }
+  // 逐段检查实际收球路线。防守人和队友都占空间；欧洲步还要看第一脚停顿时是否被追上。
+  function clearSteps(p, steps) {
+    const K = GM.K;
+    let elapsed = 0;
+    for (const w of steps) {
+      if (A.outsideCourt(w)) return false;
+      const land = elapsed + w.T - (w.hold || 0);
+      for (const q of G.players) {
+        if (q === p || q.off) continue;
+        const relative = (x, y, t) => ({ x:x - q.vx * Math.min(t,K.t3oDriveLead), y:y - q.vy * Math.min(t,K.t3oDriveLead) });
+        const from = relative(w.fx,w.fy,elapsed), to = relative(w.x,w.y,land);
+        if (w.brake) {
+          // 减速步在前半段走得更多，不能只看起点、终点。
+          const u = .5 + .25 * w.brake;
+          const mid = relative(w.fx+(w.x-w.fx)*u, w.fy+(w.y-w.fy)*u, (elapsed+land)/2);
+          if (segDist(q,from,mid) < K.bdR || segDist(q,mid,to) < K.bdR) return false;
+        } else if (segDist(q,from,to) < K.bdR) return false;
+        if (w.hold && segDist(q,to,relative(w.x,w.y,elapsed + w.T)) < K.bdR) return false;
+      }
+      elapsed += w.T;
+    }
+    return true;
+  }
+  const floatFit = r => GM.K.t3oFlo * clamp((A.layQ(r,'floater') - .32) / .48, 0, 1);
+  // 脚步与护框决定机会。防守退守可抛，横移或失位可绕，侧前方挤压可转身。没有落脚点就继续运球。
+  function guardedFinish(p, f, S, guard, room, running, jumper) {
+    const K = GM.K, { d, h } = f, r = p.r;
+    const lateral = guard ? (guard.y - p.y) * h.x - (guard.x - p.x) * h.y : 0;
+    const slide = guard ? guard.vy * h.x - guard.vx * h.y : 0;
+    const retreat = guard ? guard.vx * h.x + guard.vy * h.y : 0;
+    const drop = clamp((room - 1.1 + retreat * .2) / 1.35, 0, 1);
+    const pool = [];
+    // 抛投看护框人留出的起手空间。没有迎面护框时，停球还能原地抛，行进中则直接攻筐。
+    if (room >= .95) pool.push(['floater', floatFit(r) * (.55 + drop + (running ? 0 : .55))]);
+    // 已停球又传不出去时，原地短跳投也要进入比较，避免只剩一招导致所有人都抛投。
+    const setShot = p.dribDead;
+    if (jumper || setShot || d > 2.2 && d <= K.t3oPull && r.mid >= .70 && room >= (running ? 1.55 : 1.2) &&
+        teams(1-p.tm).every(q => A.contestInfo(p, q, 'shot').c < K.aiOpenC + .12)) {
+      pool.push(['pull', (.55 + drop) * clamp((r.mid - .58) / .34, setShot ? .3 : .1, 1)]);
+    }
+    if (running && guard && f.lay && d > 2.7 && room > K.bdR + .35 && room <= f.L + K.bdR) {
+      const lane = shoulderLanes(p,h,guard).filter(l => l.room >= .9 && l.help >= K.t3oDriveGap)
+        .reduce((a,b) => !a || b.value > a.value ? b : a, null);
+      if (lane) {
+        const side = Math.sign(lane.dy * h.x - lane.dx * h.y);
+        const offer = (v, fit) => pool.push([v,fit,side]);
+        const space = K.t3oSideStep * r.lay * clamp(3 - room, .25, 1.6);
+        // 第一脚引向防守重心，第二脚跨到反侧。招牌左手只在左边真有空间时加权。
+        const committed = -slide * side > 1.15 || -lateral * side > .45;
+        const signature = p.arch.skill?.id === 'ginobili' && p.sk.cd <= 0 && side > 0;
+        if (committed) offer('euro', space * (1.75 + (signature ? K.manuCpu : 0)));
+        if (Math.abs(slide) < 1.35) offer('hop', space * (1 + r.str));
+        if (-lateral * side > .4 && room < 2 && Math.abs(slide) < 1.35)
+          offer('spin', space * (r.hnd + r.post));
+      }
+    }
+    if (!p.dribDead && !jumper) pool.push(['keep', running ? .42 : .28]);
+    const pick = chooseFinish(p, f, S, pool, room);
+    if (!pick || pick.v === 'keep') return null;
+    if (pick.v === 'pull') return jumper || {kind:'shot', value:setShot ? .55 : 1.03 + .08*r.mid,
+      reason:setShot ? '收球后原地跳投' : '护框人留在篮下，急停短跳投'};
+    const reason = { floater:running ? '提前一步，行进间抛投' : '收住脚步，原地高抛',
+      euro:'防守重心已偏，欧洲步绕开', hop:'侧面有落点，双脚跳步', spin:'防守压向一肩，转身护球' };
+    return {kind:'finish', value:1.08 + .05*A.layQ(r, pick.v),
+      o:{...A.zeroInp(), a2:true, finish3:pick}, reason:reason[pick.v]};
+  }
+  // 收球前的最后一次运球。能在防守收拢前进入抛投距离才推进，下一拍照常重读传球、起跳与封堵。
+  function approachPaint(p, f, guard) {
+    const K = GM.K, run = Math.max(K.runV, f.fv), reach = f.d - K.floMax;
+    if (reach <= 0 || reach > run * K.t3oDriveLead || !guard || p.dribDead || p.gather || p.stam <= GM.ST.act) return;
+    const preference = floatFit(p.r) * A.finishTend(p).floater;
+    if (!preference) return;
+    const end = { fx:p.x, fy:p.y, x:p.x + f.h.x * reach, y:p.y + f.h.y * reach, T:reach / run };
+    if (!clearSteps(p,[end])) return;
+    const room = Math.hypot(guard.x + guard.vx * end.T - end.x, guard.y + guard.vy * end.T - end.y);
+    if (room < K.bdR + .35) return;
+    return {kind:'move', spot:hoop, fast:true, value:.32 + .88 * clamp(preference / 3, 0, 1),
+      reason:'护框人退守，运到抛投距离再看'};
+  }
+  function paintOptions(p, f, S, add, jumper) {
     const K = GM.K, { d, h, fv } = f, r = p.r, dead = p.dribDead;
-    if (!f.inside || d <= K.t3oRim || d > Math.max(K.floMax,K.t3oPull) || p.post || p.cd > 0 || p.prev.a1 ||
+    if (!f.inside || d <= K.t3oRim || d > Math.max(K.floMax + Math.max(fv,K.runV) * K.t3oDriveLead, K.t3oPull) || p.post || p.cd > 0 || p.prev.a1 || p.prev.a2 ||
         p.stam <= GM.ST.act || !dead && G.time - p.gotT < .18) return;
     // 变向收招时还在横移，急停跳投沿用原有刹车脚步，不按朝筐速度硬接上篮。
     if (!dead && d > 2.7 && d <= K.t3oPull && r.mid >= .80 && fv < 1.5 && p.speed > 1.5 && p.lastMove &&
@@ -480,14 +587,17 @@
         gap(p) >= K.t3hTake && teams(1-p.tm).every(q => A.contestInfo(p,q,'shot').c < K.aiOpenC + .16)) {
       add({kind:'shot', value:1.06, reason:'横移拉开间距，急停短跳投'});
     }
-    if (d > K.floMax) return;
     const running = !dead && !p.gather && fv > 2.6 && fv >= p.speed * 0.65;
     const planted = dead || p.speed < 1.5 && p.gaUsed;
-    if (!running && !planted) return;
     const guard = nearest(teams(1-p.tm).filter(q => !q.off && q.stun <= .15 &&
       (q.x-p.x)*h.x + (q.y-p.y)*h.y > 0 && GM.distHoop(q) < d && cutsOffRim(p,q,f)), p);
     if (!guard && !dead) return;
-    const room = gap(p);
+    if ((!jumper || running && p.catchDribbled) && d > K.floMax && !pickEdge(p) && !T.pick) {
+      const step = approachPaint(p, f, guard);
+      if (step) add(step);
+    }
+    if (!running && !planted || d > K.floMax) return;
+    const room = guard ? dist(p,guard) : gap(p);
     // 停球和突破被堵都能提前出球。跳过仍在掩护、线路危险和接球就会被贴住的队友。
     if (A.passRecoveryReady(p) && (!T.clock || G.shotClock > 2.2)) {
       for (const q of passMates(p)) {
@@ -499,34 +609,10 @@
           reason:dead ? '收球后传给安全接应点' : '护框人堵路，分给空位'});
       }
     }
-    // 贴住身体时仍能运就交回变向、背打等选择，不从人墙里起步。
-    if (room < .95) return;
-    const touch = Math.min(r.lay, r.flo ?? 0.4);
-    const roll = S.paintRoll ??= A.rnd();
-    const weight = K.t3oFlo * clamp((touch - .38) * 1.75 + (planted ? .20 : .06), 0, .95);
-    if (f.flo && roll < weight) {
-      add({kind:'finish',value:1.04 + .10*touch, o:{...A.zeroInp(),a1:true,runnerSpace:room},
-        reason:running ? '护框人退守，行进间抛投' : '收住脚步，原地高抛'});
-      return;
-    }
-    // 主动绕防需要助跑和可落脚的空肩。防守人横移时第一步避开他，再换脚回到篮下。
-    if (running && f.lay && d > 2.7 && !p.prev.a3 && room > 1.15 && A.canLay(p,'hop') &&
-        roll > 1 - K.t3oSideStep*r.lay) {
-      const lane = shoulderLanes(p,h,guard).filter(l => l.room >= .9 && l.help >= K.t3oDriveGap)
-        .reduce((a,b) => !a || b.value > a.value ? b : a, null);
-      if (lane) {
-        const side = Math.sign(lane.dy*h.x - lane.dx*h.y);
-        const euro = Math.abs(guard.vy*h.x - guard.vx*h.y) >= 1.35 && A.canLay(p,'euro');
-        const dir = euro ? -side : side, back = euro ? -.5 : 0;
-        add({kind:'finish',value:1.10,o:{...A.zeroInp(),a3:true,dx:back*h.x-dir*h.y,dy:back*h.y+dir*h.x},
-          reason:euro ? '防守横移，欧洲步绕开' : '空肩有落点，侧向跳步'});
-        return;
-      }
-    }
-    if (d > 2.2 && r.mid >= .70 && room >= (planted ? 1.2 : 1.55) &&
-        A.contestInfo(p, guard || A.OP(p), 'shot').c < K.aiOpenC + .12) {
-      add({kind:'shot',value:1.02 + .08*r.mid,reason:'护框人留在篮下，急停短跳投'});
-    }
+    // 跳投和脚步在同一个选择中竞争。传球仍交给外层战术决策，不被选招顺序抢走。
+    const choice = guardedFinish(p, f, S, guard, room, running, jumper);
+    if (choice) add(choice);
+    return !!choice;
   }
   // 电脑空中分球：上篮 / 扣篮起跳后面前有人封堵（一人补防或被包夹）、又有空位队友，按传球能力概率把球分出去。
   // 每多来一个封堵人重新判断一次；传球能力低的很少这么做，传出去也更容易偏、更容易被断（见 send 的 air）
@@ -921,7 +1007,7 @@
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk < L.at);
   function pressJumpShot(p) {
     const o = A.zeroInp();
-    if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.a1 = true; }
+    if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.jump3 = o.a1 = true; }
     return o;
   }
   // 射手的外围接球重组：先刹车读出手点，只走一次能留在线外的短调整。
@@ -1065,7 +1151,8 @@
   }
   // 电脑持球不自己踩线：按 0.25 秒后的落点看，快到边线 / 底线 / 中线就往回带，招式也不朝线外做（和 1V1 电脑同一套留白）
   function keepIn(p, o) {
-    if (p.gather && p.dribDead) return o;   // 已经收球，避边不能替持球人拖动中枢脚
+    // 只修正运球路线。改动已选出手的方向，会把低位跳投变成转身或把后仰变成漂移。
+    if (o.jump3 || o.finish3 || p.gather && p.dribDead) return o;
     const x = p.x + (p.vx || 0) * 0.25, y = p.y + (p.vy || 0) * 0.25;
     const ox = x > 6.6 ? -1 : x < -6.6 ? 1 : 0, oy = y > 13 ? -1 : y < 0.9 ? 1 : 0;
     if (!ox && !oy) return o;
@@ -3035,7 +3122,7 @@
     if ((!drive && laneRoom(p, p, spot, K.t3oDriveLead) < K.t3oDriveGap) || s.screen3 &&
         (s.x - p.x) * f.h.x + (s.y - p.y) * f.h.y > 0 && segDist(s, p, spot) < 0.86) return screenCounter(p, f, edge);
     const value = 1.18 + 0.18 * fit + (scorer ? 0.06 : 0);
-    if (drive?.a2) return { kind:'finish', value:value + 0.08, o:drive, reason:'借挡甩开防守，自己终结' };
+    if (drive?.a2) return { kind:'finish', value:value + 0.08, o:drive, drive:true, reason:'借挡甩开防守，自己终结' };
     if (f.d <= 2.7) return null;
     return { kind:'move', value, spot, fast:true, reason:'借挡后前路畅通，自己推进' };
   }
@@ -3225,6 +3312,7 @@
     switch (win.kind) {
       case 'shot': {
         const o = pressJumpShot(p);
+        if (win.fade) { o.mx = -win.fade.x; o.my = -win.fade.y; }
         if (win.call && o.a1) T.shootCall = null;
         return o;
       }
@@ -3252,7 +3340,6 @@
         return win.o;
       case 'finish':
         if (win.o.a1 || win.o.a2 || win.o.a3) p.ai.fakeNext = false;
-        if (win.o.a2 || win.o.a3) win.o.driveStep = true;
         return win.o;
       case 'handle':
         p.ai.fakeNext = false;
@@ -3396,7 +3483,7 @@
           add({kind:'shot',value:1.01,reason:'迎着防守高点干拔'});
         }
         if (p.arch.key === 'kobe' && d > 3.1 && d < 5.9 && range > .85 && range < 1.9 && !doubled(p)) {
-          add({kind:'finish',value:1.06,o:{...A.zeroInp(),a1:true,mx:-f.h.x,my:-f.h.y},reason:'中距离后仰避开贴防'});
+          add({kind:'shot',value:1.06,fade:f.h,reason:'中距离后仰避开贴防'});
         }
       }
       // 顺下接球后还有一步到收球点。切入时先看迎面护框，追在身后的防守人不挡住这一步。
@@ -3405,17 +3492,18 @@
           Math.max(r.dunk,r.lay)>0.73 && !teams(1-p.tm).some(q=>!q.off && q.stun<=0.15 && cutsOffRim(p,q,f))) {
         const o = go(p,hoop.x,hoop.y,true);
         o.a2 = !!(f.lay || f.dunk) && (d<=2.7 || f.fv>2.5);
-        add({kind:'finish',value:1.42,o,reason:'接到切入球，沿空路直取篮筐'});
+        add({kind:'finish',value:1.42,o,drive:true,reason:'接到切入球，沿空路直取篮筐'});
       }
       if (ready && last?.h === p && G.time < last.until) add({kind:'shot', value:2.3, call:true, reason:'真人叫投'});
       if (ready && urgent) add({kind:'shot', value:1.85, reason:'进攻读秒'});
       if (ready && p.arch.key === 'rip' && A.legendShot(p) === 'rip' && jumpWindow(p, { early:true })) {
         add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
       }
-      if (trueShot && !brake) add(trueShot);
+      const paint = !urgent && !pop && !mix && !power && !drive && !brake && !reading &&
+        paintOptions(p, f, S, add, trueShot);
+      if (trueShot && !brake && !paint) add(trueShot);
       if (brake) add({kind:'wait', value:trueShot.value, reason:'有窗口，先稳脚'});
       if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
-      if (!urgent && !pop && !mix && !power && !drive && !trueShot) paintOptions(p,f,S,add);
       const kick = driveKick(p, f);
       const ownPick = !kick && !stopped && !urgent && !pop && attackFromPick(p, f, drive, hm, edge);
       const drivePlayable = drive && (!recv || !outside) && (!readRange || !cleanThreeSpace(p));
@@ -3423,7 +3511,7 @@
       if (ownPick) add(ownPick);
       else if (drivePlayable) {
         const beat = p.lastMove && p.lastMove !== 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.cbWin + K.t3oDriveLead;
-        add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, reason:'攻筐线畅通'});
+        add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, drive:true, reason:'攻筐线畅通'});
       }
       const pick = T.pick;
       if (!stopped && !urgent && !p.post && pick?.h === p && !pick.offball &&
@@ -3544,7 +3632,12 @@
     const win = reads.reduce((best, c) => !best || c.value > best.value ? c : best, null) || {kind:'wait', reason:'等待下一次合法动作'};
     if (L && e >= 0 && !G.needClear) S.catchChecked = true;
     if (L && e > 0.1 && win.kind === 'wait' && p.speed <= 1.5) S.settleTried = true;
+    if (win.drive && win.o.a2) {
+      win.o.finish3 = openFinish(p, A.finPlan(p), S);
+      if (!win.o.finish3) win.o.a2 = false;
+    }
     if (T.decisionTest) T.decisionTest({ t:G.time, player:p.id, legal:!G.needClear, choice:win.kind, reason:win.reason,
+      finish:win.o?.finish3?.v,
       candidates:reads.map(c => [c.kind, c.reason, +c.value.toFixed(3)]) });
     const o = runBallChoice(p, S, win, dt);
     // 定向运球和摇杆终结共用 a3。变向、借挡或试探时禁止底层按冲筐速度把运球改成上篮。
