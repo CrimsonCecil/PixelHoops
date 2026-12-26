@@ -1,77 +1,94 @@
-// 经理人换人区。赛前交换交给战术草稿，比赛中只提交预约，不改动场上名单。
+// 街区经理人 · 赛前换首发，临场查阅球员表现并单独预约换人。
 (function () {
   const PH = window.PH;
   const star = key => PH.game.ARCH[key];
+  const face = key => `<canvas width="32" height="32" data-gm-face="${key}" data-side="0" aria-hidden="true"></canvas>`;
+  const action = (key,slot) => slot < 0 ? `data-mb-reserve="${key}"` : `data-mb-slot="${slot}"`;
   function assignment(p) {
     const g = PH.game.G;
     if (g.phase !== 'live') return '';
     if (g.off === 0) return p.m3 ? PH.T3.M_NAME[p.m3.m] : '';
     return p.opp?.arch.name || '';
   }
-  function card(key, slot, rotation, interactive) {
-    const a = star(key), bench = slot < 0, playing = rotation && !bench;
-    const role = bench ? '替补' : rotation ? '场上' : '首发';
-    const info = bench ? '替补<span class="mb-long"> · </span>' + a.pos : PH.manager.positions[slot];
-    const stat = playing && PH.game.G.stats[slot];
-    const task = playing && assignment(PH.game.G.players[slot]);
-    const prefix = playing && PH.game.G.off === 0 ? '进攻意图 · ' : '防守 · ';
-    const energy = rotation && Math.round(rotation.energy(key));
-    const action = bench ? 'data-mb-reserve="' + key + '"' : 'data-mb-slot="' + slot + '"';
-    const tag = interactive ? 'button' : 'div';
-    return `<${tag} class="mb-player${bench?' mb-reserve':''}" ${interactive?'type="button" '+action:''}
-      title="${role} · ${a.full} · ${a.pos} · ${PH.PT.of(a).name}">
-      <canvas width="32" height="32" data-gm-face="${key}" data-side="0" aria-hidden="true"></canvas>
-      <span class="mb-name">${a.name}</span>
-      ${rotation ? `<span class="mb-energy" aria-label="体力 ${energy}%" title="体力 ${energy}%" data-level="${energy<30?'low':energy<60?'mid':'high'}">
-        <svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0H12L7 6H11L1 16L4 9H0Z"/></svg>${energy}%</span>` : ''}
-      ${playing ? `<span class="mg-task" title="${task?prefix+task:''}">${task?`<span class="mb-long">${prefix}</span>${task}`:PH.PT.of(a).name}</span>
-        <span class="mb-stats"><span>${stat.pts||0}分</span><span>${stat.fga||0}出手</span><span>${stat.ast||0}助攻</span></span>` :
-        `<span class="mb-info">${info}</span><b class="${PH.vcl(a.ovr)}">${a.ovr}</b>`}
-      <span class="mb-mark"></span>
-    </${tag}>`;
+  function starter(key,slot) {
+    const a=star(key), bench=slot<0;
+    return `<button class="mb-player${bench?' mb-reserve':''}" type="button" ${action(key,slot)}
+      title="${bench?'替补':'首发'} · ${a.full} · ${a.pos} · ${PH.PT.of(a).name}">
+      ${face(key)}<span class="mb-name">${a.name}</span>
+      <span class="mb-info">${bench?'替补 · '+a.pos:PH.manager.positions[slot]}</span><b class="${PH.vcl(a.ovr)}">${a.ovr}</b>
+      <span class="mb-mark"></span></button>`;
   }
-  function mount(el, {team, reserves, rotation, onSub}) {
-    const active = reserves.length > 0, live = !!rotation;
-    el.onclick = null;
-    el.hidden = !active && !live;
+  function line(key,slot,rotation,box,active) {
+    const a=star(key), bench=slot<0, stats=box.rows.get(key);
+    const task=bench ? a.pos : assignment(PH.game.G.players[slot]) || PH.PT.of(a).name;
+    const energy=Math.round(rotation.energy(key)), swap=bench?'换上':'换下';
+    const values=stats ? stats.map(({value,heat},i)=>{
+      const c=box.columns[i];
+      return `<span class="mb-stat ${heat}" data-stat="${c.key}" title="${c.hint}" aria-label="${c.name} ${value}"><small>${c.name}</small>${value}</span>`;
+    }).join('') : '<span class="mb-idle">未上场</span>';
+    return `<div class="mb-line${bench?' mb-reserve':''}">
+      <button type="button" class="mb-player" data-mb-detail="${key}" aria-haspopup="dialog"
+        title="${a.full} · 查看属性" aria-label="查看${a.full}的属性">
+        <span class="mb-who">${face(key)}<span class="mb-name">${a.name}</span><span aria-hidden="true">↗</span></span>
+        <span class="mb-energy" data-level="${energy<30?'low':energy<60?'mid':'high'}" aria-label="体力 ${energy}%">
+          <svg viewBox="0 0 12 16" aria-hidden="true"><path d="M6 0H12L7 6H11L1 16L4 9H0Z"/></svg>${energy}%</span>
+        <span class="${bench?'mb-role':'mg-task'}" title="${task}">${bench?'替补<span>·'+task+'</span>':task}</span>
+        <span class="mb-stats">${values}</span>
+      </button>
+      ${active?`<button type="button" class="mb-swap" ${action(key,slot)} aria-label="${swap}${a.name}">${swap}</button>`:''}
+    </div>`;
+  }
+  function mount(el,{team,reserves,rotation,onSub}) {
+    const active=reserves.length>0, live=!!rotation;
+    el.onclick=null;
+    el.hidden=!active && !live;
     if (el.hidden) { el.replaceChildren(); return; }
-    const list = (keys, bench) => keys.map((k,i)=>card(k,bench?-1:i,rotation,active)).join('');
-    el.innerHTML = `<div class="mb-row${live?' mb-live':''}${active?' mb-subs':''}" style="--mb-share:${reserves.length}fr">
-      ${active ? `<div class="mb-action">
-        <span class="mb-title"><svg viewBox="0 0 22 18" aria-hidden="true"><path d="M1 5H19L15 1M21 13H3L7 17"/></svg>${live?'换人':'调整首发'}</span>
-        <button type="button" data-mb-cancel hidden>取消换人</button>
-        <span role="status"></span></div>` : ''}
-      <div class="mb-floor" role="group" aria-label="${live?'场上':'首发'}">${list(team,false)}</div>
-      ${active ? `<div class="mb-bench" role="group" aria-label="替补">${list(reserves,true)}</div>` : ''}
+    const box=live && PH.BXH.managerRows();
+    const list=(keys,bench)=>keys.map((k,i)=>live ? line(k,bench?-1:i,rotation,box,active) : starter(k,bench?-1:i)).join('');
+    const controls=active ? `<div class="mb-action">
+      ${live?'':'<span class="mb-title">调整首发</span>'}
+      <span role="status"></span><button type="button" data-mb-cancel hidden>取消换人</button>
+    </div>`:'';
+    const legend=live && box.heat ? '<span class="mb-legend"><span>领先</span><span>突出</span><span>低效</span></span>' : '';
+    const top=live ? `<div class="mb-titlebar"><h2>临场指挥</h2><span class="mb-hint">点球员查看属性 ↗</span>${legend}${controls}<em>${PH.game.G.score.join(' – ')}</em></div>` : '';
+    const head=live ? `<div class="mb-line mb-columns" aria-hidden="true"><div>
+      <span>我方球员</span><span>体力</span><span>场上任务</span>
+      <span class="mb-stats">${box.columns.map(c=>`<span title="${c.hint}">${c.name}</span>`).join('')}</span>
+      </div>${active?'<span>换人</span>':''}</div>` : controls;
+    el.innerHTML=`${top}<div class="mb-row${live?' mb-live':''}${active?' mb-subs':''}" style="--mb-share:${reserves.length}fr;--mb-count:${live?box.columns.length:0};--mb-half:${live?Math.ceil(box.columns.length/2):0}">
+      ${head}<div class="mb-floor" role="group" aria-label="${live?'场上':'首发'}">${list(team,false)}</div>
+      ${active?`<div class="mb-bench" role="group" aria-label="替补">${list(reserves,true)}</div>`:''}
     </div>`;
     el.querySelectorAll('canvas').forEach(c=>window.__portrait(c,c.dataset.gmFace,0));
-    if (!active) return;
 
-    const players = [...el.querySelectorAll('.mb-player')], cancel = el.querySelector('[data-mb-cancel]');
-    const status = el.querySelector('[role=status]');
-    let slot = -1, key = null;
-    function refresh(failed = false) {
-      const pending = rotation?.pending;
-      cancel.hidden = !pending;
-      el.querySelector('.mb-title').hidden = !!pending;
-      status.textContent = failed ? '操作失败，请重试' : pending ? '下次死球生效' :
-        slot >= 0 ? '选择替补' : key ? (live?'选择换下谁':'选择首发') :
-        live ? '下次死球生效' : '首发 ⇄ 替补';
+    const players=[...el.querySelectorAll('[data-mb-slot],[data-mb-reserve]')], cancel=el.querySelector('[data-mb-cancel]');
+    const status=el.querySelector('[role=status]');
+    let slot=-1, key=null;
+    function refresh(failed=false) {
+      const pending=rotation?.pending;
+      cancel.hidden=!pending;
+      status.textContent=failed ? '操作失败，请重试' : pending ? '下次死球生效' :
+        slot>=0 ? '选择替补' : key ? (live?'选择换下谁':'选择首发') : live ? '死球时换人' : '首发 ⇄ 替补';
       for (const b of players) {
-        const out = b.dataset.mbSlot != null;
-        const selected = out ? +b.dataset.mbSlot === (pending?.slot ?? slot) : b.dataset.mbReserve === (pending?.key ?? key);
-        b.disabled = !!pending;
+        const out=b.dataset.mbSlot!=null;
+        const selected=out ? +b.dataset.mbSlot===(pending?.slot??slot) : b.dataset.mbReserve===(pending?.key??key);
+        b.disabled=!!pending;
         b.setAttribute('aria-pressed',String(selected));
-        b.querySelector('.mb-mark').textContent = selected ? (out?'换下':'换上') : '';
+        if (!live) b.querySelector('.mb-mark').textContent=selected ? (out?'换下':'换上') : '';
       }
     }
-    el.onclick = e=>{
+    el.onclick=e=>{
       e.stopPropagation();
-      const b = e.target.closest('button');
+      const b=e.target.closest('button');
       if (!b || b.disabled) return;
+      if (b.dataset.mbDetail) {
+        const keys=[...team,...reserves,...PH.game.G.players.slice(3).map(p=>p.arch.key)];
+        PH.playerDetail.show(star(b.dataset.mbDetail),0,'临场指挥',b,'返回指挥',{keys,draft:true},'attributes');
+        return;
+      }
       PH.audio.play('ui');
-      const pending = rotation?.pending;
-      if (b === cancel) {
+      const pending=rotation?.pending;
+      if (b===cancel) {
         if (!pending) return;
         if (!onSub(pending.slot,null)) { refresh(true); return; }
         refresh();
@@ -79,22 +96,21 @@
         return;
       }
       if (pending) return;
-      if (b.dataset.mbSlot != null) {
-        const i = +b.dataset.mbSlot;
-        slot = slot === i ? -1 : i;
+      if (b.dataset.mbSlot!=null) {
+        const i=+b.dataset.mbSlot;
+        slot=slot===i ? -1 : i;
       } else {
-        const k = b.dataset.mbReserve;
-        key = key === k ? null : k;
+        const k=b.dataset.mbReserve;
+        key=key===k ? null : k;
       }
-      if (slot < 0 || !key) { refresh(); return; }
-      const accepted = onSub(slot,key);
-      // 赛前成功后由外层重建面板，不能再修改旧的节点。
+      if (slot<0 || !key) { refresh(); return; }
+      const accepted=onSub(slot,key);
       if (accepted && !live) return;
-      slot = -1; key = null;
+      slot=-1; key=null;
       refresh(!accepted);
       if (accepted && !cancel.hidden) cancel.focus({preventScroll:true});
     };
-    refresh();
+    if (active) refresh();
   }
-  PH.managerBench = { mount };
+  PH.managerBench={mount};
 })();

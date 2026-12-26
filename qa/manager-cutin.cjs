@@ -14,7 +14,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await page.addInitScript(()=>{
       localStorage.setItem('ph_autofs','off');
-      localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],pack:null,wins:[],losses:0,
+      localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],pack:null,coachId:6,wins:[],losses:0,
         plan:{core:0,attack:'pick',defense:'auto'},last:null,exhibitions:0}));
     });
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
@@ -42,7 +42,9 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       });
       assert.ok(frame.every(x=>x[1]),JSON.stringify(frame));
       assert.equal(frame.length,3*events.length);
-      assert.equal(await page.locator('#gm-cutin canvas').count(),events.length);
+      assert.equal(await page.locator('#gm-cutin .mc-play canvas').count(),events.length);
+      const portraits=await page.locator('#gm-cutin canvas.mc-coach').evaluateAll(cs=>cs.map(c=>c.toDataURL()));
+      assert.equal(new Set(portraits).size,events.length);
       if(process.env.PH_SHOTS){
         fs.mkdirSync(process.env.PH_SHOTS,{recursive:true});
         await page.locator('#gm-cutin').screenshot({path:path.join(process.env.PH_SHOTS,'mc-'+name+'-'+width+'.png')});

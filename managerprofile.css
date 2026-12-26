@@ -1,0 +1,97 @@
+/* 档案入口在选秀和球队页共用，窄屏保留名字和头像。 */
+#stage #manager-board .mg-head [data-act=profile] {
+  display:flex; align-items:center; gap:.48em; padding:2px 10px 2px 5px;
+  min-width:0; flex-shrink:1; min-height:36px; border-color:#766b9c; background:#262542;
+}
+#stage #manager-board .mg-head [data-act=profile]:is(:focus-visible,:hover,.pf) { background:#44395f }
+#manager-board [data-act=profile] canvas { width:30px; height:30px; image-rendering:pixelated }
+#manager-board [data-act=profile] span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#ffedbd }
+#manager-board [data-act=profile] small { color:var(--mg-lilac) }
+#manager-board [data-act=profile] small[hidden] { display:none }
+@media (max-width:830px) {
+  #manager-board .mg-head:has([data-act=profile]) .mg-brand { display:none }
+}
+@media (max-width:540px) {
+  #manager-board .mg-head [data-act=profile] small { display:none }
+  #stage #manager-board .mg-head [data-act=profile] { padding:2px 4px; gap:4px }
+}
+#gm-profile {
+  --mp-gap:clamp(12px,2.4vh,19px); width:min(700px,94vw); max-width:none;
+  max-height:95dvh; margin:auto; padding:0; overflow:auto; overscroll-behavior:contain;
+  border:2px solid #8a7cb1; box-shadow:0 5px #121326,0 15px 70px #070b20c4;
+  background:#191e37; color:#fff4de; font:17px/1.35 var(--font); text-align:left;
+  touch-action:pan-y; scrollbar-color:#8274aa #171b33;
+}
+#gm-profile::backdrop { background:#070b20d9 }
+#gm-profile form { display:grid; gap:var(--mp-gap); margin:0; padding:0 24px 21px }
+#gm-profile header,#gm-profile footer { display:flex; gap:12px; align-items:center; justify-content:space-between }
+#gm-profile header { background:linear-gradient(100deg,#313054,#272442); margin:0 -24px; padding:14px 24px; border-bottom:1px solid #544d74 }
+#gm-profile h2 { margin:0; font:normal 25px/1.2 var(--font); color:#fff2ca }
+#gm-profile header span { color:#cbaff8; font-size:15px; letter-spacing:.08em }
+#gm-profile nav:not([hidden]) { display:flex; flex-wrap:wrap; gap:8px }
+#gm-profile :is(input,button) {
+  min-height:40px; padding:6px 14px; color:#efeeff; background:#2c2b4c; box-shadow:none;
+  border:1px solid #685f88; font:inherit; touch-action:manipulation;
+}
+#gm-profile button[aria-pressed=true] { color:#9df8d8; border-color:#83f9d1; background:#1c4146 }
+#gm-profile :is(input,button):focus-visible,#gm-profile button:hover { outline:2px solid #ffe693; outline-offset:1px }
+#gm-profile button[type=submit] { background:#89f4cf; border-color:#beffe9; color:#0e2430 }
+#gm-profile section { display:grid; grid-template-columns:42% 1fr; gap:22px; align-items:stretch }
+#gm-profile .mp-preview {
+  position:relative; display:grid; justify-items:center; align-items:end;
+  background:repeating-linear-gradient(-38deg,transparent 0 22px,#a9e5ff0b 22px 30px),
+    radial-gradient(ellipse at 32% 38%,#3587ac,#25376d 64%,#1c234b);
+  border:1px solid #5170a6; overflow:hidden;
+}
+#gm-profile canvas { display:block; width:100%; height:auto; image-rendering:pixelated }
+#gm-profile .mp-preview canvas { width:100%; position:absolute; bottom:0; max-height:100%; object-fit:contain; object-position:bottom }
+#gm-profile strong {
+  position:relative; width:100%; text-align:center; padding:10px 6px; border-top:2px solid #9bffe2;
+  color:#ffe8ac; background:#101831ed; font-size:20px; font-weight:normal; overflow-wrap:anywhere;
+}
+#gm-profile .mp-edit { display:grid; gap:8px; min-width:0 }
+#gm-profile input { width:100%; background:#0f1329; padding:8px 12px; border-color:#68628c }
+#gm-profile input::placeholder { color:#a49ec5 }
+#gm-profile .mp-collection { display:flex; justify-content:space-between; align-items:center; gap:4px; margin-top:4px }
+#gm-profile .mp-series { display:flex; gap:4px }
+#gm-profile .mp-series button { min-height:34px; padding:3px .7em; font-size:15px }
+#gm-profile .mp-series button[aria-pressed=true] { color:#122038; border-color:#b8ffe7; background:#89f4cf }
+#gm-profile .mp-faces button[hidden] { display:none }
+#gm-profile .mp-faces { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px }
+#gm-profile .mp-faces button { position:relative; padding:1px; background:#242c49; min-width:0 }
+#gm-profile .mp-faces button[aria-pressed=true] { box-shadow:inset 0 0 0 2px #83f9d1; background:#2b5362 }
+#gm-profile .mp-faces button[aria-pressed=true]::after {
+  content:"✓"; position:absolute; top:0; right:0; color:#102138; background:#83f9d1; font-size:14px; padding:0 3px;
+}
+#gm-profile p { margin:0; color:#c4c7dd; font-size:15px }
+#gm-profile footer { justify-content:flex-end }
+#gm-profile footer button { min-width:7em }
+@media(max-width:580px) {
+  #gm-profile { font-size:16px; --mp-gap:13px }
+  #gm-profile form { padding:0 14px 14px }
+  #gm-profile header { margin:0 -14px; padding:12px 14px }
+  #gm-profile h2 { font-size:21px }
+  #gm-profile section { grid-template-columns:1fr; gap:12px }
+  #gm-profile .mp-preview { height:clamp(110px,20vh,165px) }
+  #gm-profile .mp-preview canvas { padding-bottom:19px }
+  #gm-profile strong { padding:4px; font-size:16px }
+  #gm-profile .mp-edit { gap:5px }
+  #gm-profile .mp-series button { padding-inline:.48em }
+  #gm-profile .mp-faces { gap:6px }
+  #gm-profile .mp-faces canvas { max-height:77px; object-fit:contain }
+  #gm-profile footer button { flex:1; min-width:0 }
+}
+@media(max-height:520px) and (min-width:581px) {
+  #gm-profile { --mp-gap:7px; font-size:15px; width:min(620px,95vw) }
+  #gm-profile form { padding-bottom:9px }
+  #gm-profile header { padding-block:7px }
+  #gm-profile h2 { font-size:20px }
+  #gm-profile .mp-edit { gap:3px }
+  #gm-profile .mp-collection { margin-top:0 }
+  #gm-profile .mp-series button { min-height:28px }
+  #gm-profile .mp-faces canvas { max-height:47px; object-fit:contain }
+  #gm-profile .mp-faces { gap:5px }
+  #gm-profile :is(button,input) { min-height:34px; padding-block:4px }
+  #gm-profile strong { padding:4px }
+  #gm-profile p { font-size:14px }
+}

@@ -93,6 +93,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await click('[data-card]'); await opened(1); await stats();
     await click('[data-card]');
     assert.equal((await state()).pack,null);
+    await click('[data-hire]');
     // 本机测试存档造出冠军包，不调用游戏外接口。
     await page.evaluate(()=>{
       const m=PH.manager;

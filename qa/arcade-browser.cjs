@@ -28,7 +28,7 @@ const path = require('node:path');
     const resize = (width,height) => page.setViewportSize({width,height});
     const rect = s => page.locator(s).first().boundingBox();
     const color = s => page.locator(s).first().evaluate(el => getComputedStyle(el).color);
-    const purple = 'rgb(218, 148, 255)';
+    const purple = 'rgb(242, 212, 255)';
     await page.goto(origin+'/?opening=0&form=0', {waitUntil:'domcontentloaded'});
     await page.waitForSelector('#home-live');
     await page.waitForFunction(() => PH.render.scene === 'sunset' && PH.game.G.mode === 'demo');

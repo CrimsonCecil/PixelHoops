@@ -10,13 +10,13 @@
 .mc-duel .mc-strip { height:min(69cqh,35cqw) }
 .mc-panel {
   --mc-base:#176de1; --mc-deep:#112777; --mc-glint:#79fcff;
-  --mc-face:#ffc38b; --mc-shadow:#b55c4b; --mc-light:#fff3bd; --mc-direction:-1;
+  --mc-direction:-1;
   --mc-edge:polygon(0 10%,100% 0,100% 88%,0 100%);
   position:absolute; inset:0; color:#fff; isolation:isolate;
 }
 .mc-panel[data-side="1"] {
   --mc-base:#e63c48; --mc-deep:#7c1031; --mc-glint:#ffcb7a;
-  --mc-face:#d99370; --mc-shadow:#874338; --mc-light:#ffdaa0; --mc-direction:1;
+  --mc-direction:1;
 }
 .mc-panel::before,.mc-panel::after,.mc-ink {
   content:''; position:absolute; inset:0; clip-path:var(--mc-edge);
@@ -52,7 +52,7 @@
   opacity:.55;
 }
 .mc-coach {
-  position:absolute; width:min(51%,84cqh); bottom:-10%; left:-1%; z-index:1; overflow:visible;
+  position:absolute; width:min(42%,73cqh); bottom:-5%; left:2%; z-index:1; image-rendering:pixelated;
   filter:drop-shadow(-.42cqw .36cqw #08091b) drop-shadow(-.28cqw -.3cqw var(--mc-glint));
   transform-origin:43% 72%;
 }
@@ -86,10 +86,10 @@
 .mc-play span { font-size:min(calc(80cqw / var(--mc-len)),5.75cqh); text-shadow:2px 2px #08091b }
 .mc-duel .mc-panel { width:55%; clip-path:polygon(0 -5%,100% -5%,82% 105%,0 105%) }
 .mc-duel .mc-panel[data-side="1"] { left:auto; clip-path:polygon(18% -5%,100% -5%,100% 105%,0 105%) }
-.mc-duel .mc-coach { width:59%; bottom:-3.5%; left:-8.3% }
+.mc-duel .mc-coach { width:min(51%,67cqh); bottom:-3%; left:-1% }
 .mc-duel .mc-words { left:42%; width:42%; top:49% }
 .mc-duel .mc-panel[data-side="1"] .mc-words { left:auto; right:42% }
-.mc-duel .mc-tag { font-size:7.5cqw }
+.mc-duel .mc-tag { font-size:6.2cqw }
 .mc-bolt {
   position:absolute; width:15%; height:116%; left:42.5%; top:-8%; z-index:3;
   filter:drop-shadow(.45cqw .32cqw #111023) drop-shadow(-.26cqw -.25cqw #0a0a1b);
@@ -100,10 +100,10 @@
 }
 .mc-bolt::after { background:#fffde1; transform:scaleX(.85) }
 @container (max-width:640px) {
-  .mc-duel .mc-strip { height:94% }
+  .mc-duel .mc-strip { height:min(87%,95cqw) }
   .mc-duel .mc-panel,.mc-duel .mc-panel[data-side="1"] { width:100%; height:52%; clip-path:none }
   .mc-duel .mc-panel[data-side="1"] { top:auto }
-  .mc-duel .mc-coach { width:43%; left:0; bottom:-9% }
+  .mc-duel .mc-coach { width:min(43%,44cqh); left:4%; bottom:-4% }
   .mc-duel .mc-words { left:42%; width:47% }
   .mc-duel .mc-panel[data-side="1"] .mc-words { right:42% }
   .mc-duel .mc-words strong { font-size:min(calc(92cqw / var(--mc-len)),12cqh) }

@@ -1,0 +1,57 @@
+/* 紫档亮字、饱和边框。小号数据只提亮，动效限定在卡面装饰上。 */
+#stage #manager-board :is(.mh-card,.md-face).rating-purple {
+  border-color:var(--purple-edge);
+  box-shadow:inset 0 0 0 1px #f9e5ff8a,0 0 0 1px #9839ed,0 0 19px #9914ff63,0 5px #0a0e21;
+}
+#manager-board .mh-card.rating-purple .mh-photo {
+  background:
+    repeating-linear-gradient(-43deg,transparent 0 18px,#fdf0ff1a 18px 19px),
+    linear-gradient(122deg,transparent 19%,#cf83ff45 19% 23%,transparent 23% 68%,#e0afff38 68% 73%,transparent 73%),
+    radial-gradient(ellipse at 54% 83%,#f9eaff,#ad64ff 42%,#5f298a 69%,#25194e);
+}
+#manager-board .md-face.rating-purple .mg-art { box-shadow:inset 0 0 56px #aa35ffb5 }
+#manager-board .md-face.rating-purple .md-prism { color:var(--purple-edge) }
+#manager-board .mh-card.rating-purple .mh-power { border-color:var(--purple-edge); background:linear-gradient(112deg,#341950,#121630) }
+#manager-board .mh-card.rating-purple .mh-power strong,
+#manager-board .mh-signed.rating-purple .mh-line strong,
+#stage .rating-purple :is(.md-stars,.pd-ovr>strong),
+#gm-break .mh-live.rating-purple summary { text-shadow:var(--rating-glow) }
+#stage #manager-board .mh-card.rating-purple button:not(:hover,:focus-visible,.pf) { background:#572688; border-color:#d399ff }
+#stage #manager-board .mh-card.rating-purple:has(button:is(:hover,:focus-visible,.pf)) { border-color:white; box-shadow:0 0 0 2px #be6cff,0 0 24px #b142ffab }
+#manager-board .mg-squad button:has(>b.rating-purple) .mg-photo,
+.rating-purple.mh-signed canvas,.rating-purple.mh-live canvas {
+  background:linear-gradient(125deg,#341454,#9b40d0); box-shadow:inset 0 -2px var(--purple-edge);
+}
+#stage #menu :is(.ma-tile,.pkc,.fighter-pick).rating-purple { border-left-color:var(--purple-edge) }
+#stage .pd-dialog.rating-purple .pd-ovr,
+#stage .cc-draft-cell.rating-purple .cc-draft-card { border-color:var(--purple-edge); box-shadow:0 0 11px #ae48ff75 }
+#stage .rating-purple .pd-ovr strong { text-shadow:var(--rating-glow) }
+#stage .pcard .pcg i.rating-purple:not(.up,.dn),
+#manager-board .mg-stats .rating-purple b,.pd-grade-6 { text-shadow:0 0 4px #9e3bea99 }
+#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil {
+  position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(116deg,transparent 39%,#fdf5ff2e 43%,#fff5 45%,transparent 47% 49%,#ffcaff38 49% 50%,transparent 50%) 150% 0 / 300% 100% no-repeat;
+}
+#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::before,
+#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after,
+#stage #menu :is(.pkc,.ma-tile).rating-purple::after {
+  content:""; position:absolute; top:47%; right:13%; width:clamp(11px,1.45vw,25px); aspect-ratio:1;
+  background:#fff; pointer-events:none;
+  clip-path:polygon(42% 0,58% 0,58% 26%,74% 26%,74% 42%,100% 42%,100% 58%,74% 58%,74% 74%,58% 74%,58% 100%,42% 100%,42% 74%,26% 74%,26% 58%,0 58%,0 42%,26% 42%,26% 26%,42% 26%);
+}
+#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after { top:61%; left:12%; width:clamp(8px,1vw,18px) }
+#stage #menu :is(.pkc,.ma-tile).rating-purple::after { top:3px; right:3px; width:8px; background:var(--rating-purple) }
+@media (prefers-reduced-motion:no-preference) {
+  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil { animation:purpleFoil 5.6s ease-in-out infinite }
+  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::before,
+  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after,
+  #stage #menu :is(.pkc,.ma-tile).rating-purple::after { animation:purpleStar 3.7s steps(6,end) infinite }
+  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after { animation-delay:-1.8s }
+  #stage #menu :is(.pkc,.ma-tile).rating-purple:nth-child(odd)::after { animation-delay:-1.2s }
+}
+@keyframes purpleStar { 0%,52%,100% { opacity:.52; transform:scale(.7) } 68% { opacity:1; transform:scale(1.08) } }
+@keyframes purpleFoil { 0%,55% { background-position:125% 0 } 86%,100% { background-position:-25% 0 } }
+@media (max-width:800px) {
+  #manager-board .rating-purple .mh-photo .purple-foil::before { right:4%; top:37%; width:9px }
+  #manager-board .rating-purple .mh-photo .purple-foil::after { left:3%; width:7px }
+}

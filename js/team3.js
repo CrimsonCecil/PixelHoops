@@ -290,6 +290,7 @@
     check(receiving == null ? 1 - G.off : receiving, text);
   }
   function freeThrowStart(p) {
+    T.manager?.signature?.onTrip(p,G.ft,A.rnd);
     clearPick(); clearDishes();
     T.pass = T.passQueue = T.request = T.lastPass = T.missedPass = T.handoff = T.giveGo = T.shootCall = T.dbl = T.manualRoll = T.board = T.cover = T.show = T.shotBy = null;
     G.teamAsk = G.defCall = G.poss = G.clearOk = G.clearPing = null;
@@ -307,7 +308,8 @@
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
     const pass = T.lastPass, gain = GM.K.aiPlMake * pts / 2;
     learn(p, p.m3on, gain);
-    if (pass?.to === p && astOk(pass, p)) {
+    const assisted = pass?.to === p && astOk(pass, p);
+    if (assisted) {
       G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
@@ -317,6 +319,7 @@
       G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
       if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
     }
+    if (!andOne && G.winner<0) T.manager?.onScore?.(tm,assisted);
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : /^空接/.test(name || '') ? name : pts === 3 ? '三分' : '两分';
     A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
@@ -397,6 +400,7 @@
     Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
+      foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
       oob: (id) => lost(G.players[id], '球出界', G.players[id] ? 1 - G.players[id].tm : 1 - G.off)
     } });

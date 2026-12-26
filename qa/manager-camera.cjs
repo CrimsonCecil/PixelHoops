@@ -71,6 +71,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.evaluate(()=>{
           const m=PH.manager;
           while(m.get().pack)if(!m.choose(m.get().pack[0]))throw Error('选秀失败');
+          if(m.get().coachPack) m.hire(m.get().coachPack[0]);
           if(!m.begin()||!m.finish(0,[21,16])||!m.choose(m.get().pack[0],'reserve'))throw Error('签约替补失败');
           PH.managerView.open();
         });

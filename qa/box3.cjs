@@ -16,10 +16,10 @@ T3.start({ slots: ['curry', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].m
 for (let i = 0; i < 60 * 900 && G.phase !== 'over'; i++) T3.tick(1 / 60, {});
 assert.equal(G.phase, 'over', '3V3 game should finish');
 
-const el = () => ({ dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] });
-const E = { 'over-stats': el(), 'bx-note': el(), 'bx-bar': el(), n0: el(), n1: el() };
+const el = () => ({ classList: { toggle() {} }, dataset: {}, innerHTML: '', textContent: '', addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] });
+const E = { over: el(), 'over-stats': el(), 'bx-note': el(), 'bx-bar': el(), n0: el(), n1: el() };
 const painted = [];
-Object.assign(ctx, { $: (id) => E[id], GM: game, G, circuitMatch: null, localSlot: 0, A99: v => Math.round(v * 99), portrait: (cv) => painted.push(cv),
+Object.assign(ctx, { $: (id) => E[id], GM: game, G, circuitMatch: null, managerMatch:null, managerBox:false, show() {}, localSlot: 0, A99: v => Math.round(v * 99), portrait: (cv) => painted.push(cv),
   document: { querySelectorAll: () => [...E['over-stats'].innerHTML.matchAll(/data-pid="(\d)"/g), ...E['bx-note'].innerHTML.matchAll(/data-pid="(\d)"/g)].map((m) => ({ getAttribute: () => m[1] })) },
   escH: (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])),
   PH: Object.assign(ctx.PH, { audio: { play() {} } }) });
@@ -44,7 +44,7 @@ assert.equal(D.mvp.tm, G.winner, 'MVP comes from the winning team');
 assert.match(rowOf(h, D.mvp.id), /data-testid="b3-mvp"/);
 assert.doesNotMatch(h, /胜项/, 'Box view has no category column');
 const hasAlley = G.stats.some(s => s.alleyPass || s.alleyFga);
-assert.deepEqual(headers(h), ['球员', '得分', '篮板', '前板', '助攻', '投篮', '三分', '罚球', '抢断', '盖帽', '失误', '犯规', ...(hasAlley ? ['空接'] : [])]);
+assert.deepEqual(headers(h), ['球员', '得分', '篮板', '前板', '助攻', '助失比', '投篮', '三分', '罚球', '抢断', '盖帽', '失误', '犯规', ...(hasAlley ? ['空接'] : [])]);
 assert.doesNotMatch(h, /<small|<br|能力|>评分</);
 for (const tm of [0, 1]) for (const k of ['ftm', 'fta', 'pf']) {
   assert.equal(D.tot[tm][k], D.tm[tm].reduce((n, p) => n + (G.stats[p.id][k] || 0), 0));
@@ -83,7 +83,7 @@ for (const c of ['FG%', '3PM', '助攻', '晃倒', '扣篮', 'TS%', 'USG%', '评
 ctx.BX.view = '9cat'; ctx.BX.adv = false; ctx.renderBox();
 h = E['over-stats'].innerHTML;
 for (const c of ['FG%', '3P%', '3PM', '得分', '篮板', '助攻', '抢断', '盖帽', '失误', '胜项']) assert.ok(h.includes('>' + c + '<'), '9-Cat column ' + c);
-assert.equal((h.slice(0, h.indexOf('</thead>')).match(/<th[\s>]/g) || []).length, 11, '9-Cat is player column + 9 categories + 胜项');
+assert.equal((h.slice(0, h.indexOf('</thead>')).match(/<th[\s>]/g) || []).length, 12, '9-Cat is player column + 9 categories + 助失比 + 胜项');
 const usg = D.tm[0].reduce((s, p) => s + (D.P[p.id].usg || 0), 0);
 assert.ok(Math.abs(usg - 1) < 1e-9 || D.tot[0].fga + D.tot[0].tov === 0, 'team USG% sums to 100%');
 console.log('PASS: 3V3 11-Cat + 高阶 shows category wins and advanced columns; team USG% sums to 100%.');
@@ -92,7 +92,7 @@ ctx.BX.view = 'totals'; ctx.renderBox();
 h = E['over-stats'].innerHTML;
 assert.match(h.slice(0, h.indexOf('</thead>')), /蓝队[\s\S]*本场对比[\s\S]*红队/);
 const metrics = [...h.matchAll(/<th scope="row"[^>]*>([^<]+)<\/th>/g)].map(m => m[1]);
-assert.deepEqual(metrics, ['得分', '篮板', '前板', '助攻', '投篮', '三分', '抢断', '盖帽', '失误', '空接']);
+assert.deepEqual(metrics, ['得分', '篮板', '前板', '助攻', '助失比', '投篮', '三分', '抢断', '盖帽', '失误', '空接']);
 assert.doesNotMatch(h, /b3-row-|b3-team-run|<canvas/, 'ordinary 3V3 overview has no player or circuit rows');
 for (const [k, want] of [['PTS', G.score], ['REB', D.tot.map(t => t.reb)], ['OREB', D.tot.map(t => t.oreb)]]) {
   const row = h.match(new RegExp('<tr data-stat="' + k + '">[\\s\\S]*?</tr>'))[0];
@@ -123,3 +123,38 @@ ctx.BX.heat = false; ctx.renderBox();
 assert.equal(mark('FG'), undefined);
 assert.deepEqual(grade('FG'), ['', ''], 'highlights can be disabled on the overview');
 console.log('PASS: team advantages and performance shades are independent, ties and small shot samples stay neutral, and fewer turnovers leads.');
+
+// 先合计再求比值；插在助攻后的参考列不影响后续统计项的胜负。
+for (const s of G.stats) { s.ast = 0; s.tov = 0; s.blk = 0; }
+Object.assign(G.stats[0], {ast:5,tov:2,blk:2});
+Object.assign(G.stats[1], {ast:2,tov:0});
+Object.assign(G.stats[2], {ast:0,tov:1});
+Object.assign(G.stats[3], {ast:1,tov:4});
+ctx.BX.heat = true;
+for (const [view,n] of [['box',0],['9cat',9],['11cat',11]]) for (const advanced of [false,true]) {
+  ctx.BX.view = view; ctx.BX.adv = advanced; ctx.renderBox();
+  const html = E['over-stats'].innerHTML;
+  const cols = headers(html);
+  assert.equal(cols[cols.indexOf('助攻')+1], '助失比');
+  assert.equal(cols.filter(c=>c==='助失比').length, 1);
+  assert.deepEqual([0,1,2,3,4].map(i=>cellOf(rowOf(html,i),'ASTTO')), ['2.5','∞','0.0','0.3','—']);
+  const total = html.match(/<tr class="b3s">[\s\S]*?<\/tr>/)[0];
+  assert.equal(cellOf(total,'ASTTO'),'2.3');
+  if (n) {
+    assert.match(total,/data-stat="BLK" class="cwin"/);
+    assert.doesNotMatch(total,/data-stat="ASTTO" class="cwin"/);
+    const tally = total.match(/class="cw"><b>(\d+)<\/b><small>-(\d+)(?:-(\d+))?/);
+    assert.equal(tally.slice(1).reduce((sum,x)=>sum+Number(x||0),0), n);
+  }
+}
+ctx.BX.view='totals'; ctx.renderBox();
+assert.equal(mark('ASTTO'),'0');
+for(const x of G.stats) x.tov=0;
+G.stats[3].ast=2;
+ctx.renderBox();
+assert.equal(mark('ASTTO'),undefined);
+assert.equal((statRow('ASTTO').match(/>∞</g)||[]).length,2);
+ctx.PH.circuit={team:()=>({name:'主队'}), gamesPlayed:()=>3, rules:{target:21}};
+ctx.PH.BXH.renderCircuitTotals(E['over-stats'],{stage:2,teamTotals:{games:3,stats:{ast:11,tov:5}}});
+assert.match(statRow('ASTTO'),/>2\.2</);
+console.log('PASS 助失比的零失误、无数据、球队累计、分类赛胜项及高阶切换。');

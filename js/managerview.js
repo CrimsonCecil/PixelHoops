@@ -23,6 +23,7 @@
     const n = r.wins.length;
     return `<header class="mg-head">
       <button data-act="back">← 本地开打</button><span class="mg-brand">街区经理人　/　霓虹联赛</span>
+      <button data-act="profile" aria-haspopup="dialog"><canvas width="40" height="40" aria-hidden="true"></canvas><span></span><small>资料</small></button>
       <span class="mg-season">${n} 胜　${r.losses} 负</span>
       </header>`;
   }
@@ -61,7 +62,7 @@
         <div><small>防守策略</small><strong>${M.defense[p.defense][0]}</strong></div>
         <button data-act="tactics"><svg aria-hidden="true" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 1h22v18H1zM5 6l5 5m0-5-5 5m11 4V6l-3 3m3-3 3 3"/></svg>布置战术</button>
       </div>
-      <div class="mg-go"><p>21 分制　·　领先 2 分获胜</p>
+      <div class="mg-go mh-start">${PH.managerStaff.summary(r)}<p>21 分制　·　领先 2 分获胜</p>
         <button class="mg-primary" data-gm-main data-act="start">${champ?'挑战传奇':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div>`;
   }
   function scoutCard(k,slot,guard) {
@@ -188,6 +189,7 @@
     </details>`;
   }
   function leave() {
+    PH.managerTalk.clear();
     PH.managerDraft.stop();
     PH.draftFigures.stop(root);
   }
@@ -197,16 +199,20 @@
     root.classList.toggle('mg-packing', !!r.pack);
     root.classList.toggle('mg-planning', !!editing);
     if (editing) { planning(r); return; }
-    root.innerHTML = header(r) + (r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) : office(r)) + history(r) +
+    const content = r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) :
+      r.coachPack ? PH.managerStaff.draft(r,face) : office(r);
+    root.innerHTML = header(r) + content + history(r) +
       `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可抽一次补强卡</i></small>
       ${confirmReset?'<span>清空本届进度？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
     portraits(root);
+    PH.managerStaff.paint(root);
+    PH.managerProfile.badge(root.querySelector('[data-act=profile]'));
     if (r.pack) {
       PH.managerDraft.mount(root,r);
       PH.draftFigures.mount(root);
-    } else PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
+    } else if (!r.coachPack) PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
   }
-  function open() { M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
+  function open() { PH.managerProfile.bind(); M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
   function closePlan(apply) {
     const conflict = apply && !M.arrange(editing.team,editing.plan,editing.reserves);
     open();
@@ -229,7 +235,7 @@
     const b = e.target.closest('button');
     if (!b || b.disabled || b.closest('.mg-tactic-host')) return;
     const {act,card,detail,out:slot,reveal} = b.dataset, r = M.get();
-    if (card && e.detail && lastSign && e.timeStamp-lastSign.t<460 &&
+    if ((card || b.hasAttribute('data-hire')) && e.detail && lastSign && e.timeStamp-lastSign.t<460 &&
         Math.hypot(e.clientX-lastSign.x,e.clientY-lastSign.y)<16) return;
     if (reveal!=null) { PH.managerDraft.reveal(b); return; }
     PH.audio.play('ui');
@@ -244,12 +250,14 @@
       PH.playerDetail.show(star(detail),side,'街区经理人',b,'返回球队',{keys,getKeys,draft:true});
       return;
     }
+    if (act==='profile') { PH.managerProfile.show(); return; }
     if (act==='back') { actions.back(); return; }
     if (act==='start') { actions.start(); return; }
     if (act==='tactics') {
       editing={team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
       render(); $('menu').scrollTop=0;
       root.querySelector('[data-slot]')?.focus({preventScroll:true});
+      PH.managerTalk.plan(PH.managerSkills.get(r.coachId));
       return;
     }
     if (act==='cancel-plan' || act==='apply') { closePlan(act==='apply'); return; }
@@ -261,7 +269,16 @@
       root.querySelector(confirmReset?'[data-act=cancel]':'[data-act=ask]').focus();
       return;
     }
+    if (b.hasAttribute('data-hire')) {
+      const hired=M.hire(+b.dataset.hire);
+      open();
+      $('menu').scrollTop=0;
+      root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
+      if (hired) PH.audio.play('draftSigned');
+      return;
+    }
     if (act==='reset') M.reset();
+    else if (act==='redraw') M.redraw();
     else if (card) {
       lastSign={x:e.clientX,y:e.clientY,t:e.timeStamp};
       M.choose(card);
@@ -280,13 +297,14 @@
     // 暂停画面展示这场实际对阵的球员，不随其他标签页的进度跳关。
     const opponent={keys:g.players.slice(3).map(p=>p.arch.key)};
     const {rotation,foe}=PH.T3.T.manager;
-    el.innerHTML = `<div class="mg-desk"><h2>临场指挥 <em>${g.score.join(' – ')}</em></h2>
+    el.innerHTML = `<div class="mg-desk">
       <div class="mg-rotation"></div>
       ${tactics(team,plan,true,opponent)}<div class="mg-go"><p id="gm-status">对手　${M.attack[foe.plan.attack][0]} · ${M.defense[foe.plan.defense][0]}</p><button class="mg-primary primary" data-act="resume">继续比赛 →</button></div></div>`;
     el.scrollTop=0;
     PH.managerBench.mount(el.querySelector('.mg-rotation'),{
       team,reserves:rotation.reserves,rotation,onSub:(slot,key)=>rotation.request(slot,key)
     });
+    PH.managerStaff.timeout(el,PH.T3.T.manager.signature);
     bindTactics(el,team,plan,true,opponent);
     el.querySelector('[data-act=resume]').focus({preventScroll:true});
   }

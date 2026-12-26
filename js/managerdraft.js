@@ -51,6 +51,7 @@
           <span class="md-position">${a.pos}</span>
           <canvas width="180" height="208" data-gm-figure="${k}" aria-hidden="true"></canvas>
           ${special?'<div class="md-prism" aria-hidden="true"></div>':''}
+          ${grade==='rating-purple'?'<i class="purple-foil" aria-hidden="true"></i>':''}
         </div>
         <div class="mg-info">
           <div class="md-name"><h3>${a.full}</h3><strong>${PH.PT.of(a).name}</strong></div>
@@ -99,8 +100,8 @@
     return `<section class="mg-deal">
       <div class="md-top">
         <div><small>${draft?'选秀　'+pad(r.team.length+1)+' / 03':'自由市场'}</small><h2>${title}</h2></div>
-        <p>${draft?'每个位置签下一人，选满三人后布阵。':r.reserves?.length===2?'阵容已满，换下的球员将离队。':'新援可直接签入替补，或顶替首发，原首发转入替补。'}</p>
-        <button data-reveal="all">全部翻开</button>
+        <p>${draft?'每个位置签下一人，选满三人后抽经理人。':r.reserves?.length===2?'阵容已满，换下的球员将离队。':'新援可直接签入替补，或顶替首发，原首发转入替补。'}</p>
+        <div class="md-draw-actions">${M.canRedraw(r)?'<button data-act="redraw" title="保留当前球队，重新抽取三位候选人">再捞一网 · 重抽</button>':''}<button data-reveal="all">全部翻开</button></div>
       </div>
       <div class="mg-cards">${r.pack.map((k,i)=>card(k,i,draft?r.team.length:i,draft,state)).join('')}</div>
       ${bench(r,draft,state)}

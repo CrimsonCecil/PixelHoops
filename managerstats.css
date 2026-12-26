@@ -91,9 +91,9 @@
 #over.t3.gm-scoreboard .b3p .b3f { width:clamp(24px,4.1vh,46px); height:auto }
 #over.t3.gm-scoreboard .b3p em { font-size:.8em }
 #over.t3.gm-scoreboard .bx :is(.g2,.g3) { text-shadow:0 1px #07111b }
-#over.t3.gm-scoreboard .bx td.g2 { background:#18463e; color:#8fffd4; box-shadow:inset 0 -2px #60c9a8 }
-#over.t3.gm-scoreboard .bx td.g3 { background:#604127; color:#ffe499 }
-#over.t3.gm-scoreboard .bx td.b2 { background:#572937; color:#ffb2bf }
+#over.t3.gm-scoreboard .bx td.g2, #gm-break .mb-live .mb-stat.g2 { background:#18463e; color:#8fffd4; box-shadow:inset 0 -2px #60c9a8 }
+#over.t3.gm-scoreboard .bx td.g3, #gm-break .mb-live .mb-stat.g3 { background:#604127; color:#ffe499 }
+#over.t3.gm-scoreboard .bx td.b2, #gm-break .mb-live .mb-stat.b2 { background:#572937; color:#ffb2bf }
 #over.t3.gm-scoreboard .actions { display:flex; gap:var(--ms-gap) }
 #over.t3.gm-scoreboard .actions button {
   color:#f6f0ff; background:#292d4b; border:1px solid #555881; box-shadow:none; font-size:var(--ms-type);
