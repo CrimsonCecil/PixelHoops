@@ -16,20 +16,25 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
   const shot=async name=>{if(process.env.PH_SHOTS)await page.screenshot({path:path.join(process.env.PH_SHOTS,'talk-'+name+'.png')})};
   const click=selector=>page.locator(selector).first().click();
-  // 气泡贴在各自比分牌下方。窄屏可以内收，但不能压住球员卡。
+  // 名牌贴在各自比分牌下方。窄屏可以内收，但不能压住球员卡。
   const checkCall=async side=>{
     const r=await page.evaluate(i=>{
       const rect=id=>document.getElementById(id).getBoundingClientRect();
       const bar=rect('scorebar'),call=rect('ml-call'),left=rect('pc0'),right=rect('pc1');
+      const canvas=document.querySelector('#ml-call canvas'),ctx=canvas.getContext('2d');
+      // 在标题与声波之间取样，确认队色和镜像方向。下方短句使用深色底。
+      const rgb=(x,y)=>Array.from(ctx.getImageData((i?136-x:x)*2,y*2,1,1).data.slice(0,3));
       const stacked=left.top>=call.bottom;
       const edge=stacked?(i?bar.right:bar.left):i?Math.min(bar.right,right.left-5):Math.max(bar.left,left.right+5);
       return {gap:call.top-bar.bottom,dx:(i?call.right:call.left)-edge,
         width:call.width,expected:Math.min(.34*bar.width,Math.max(112,(right.left-left.right-10)/2)),
         clear:stacked || (call.left>=left.right && call.right<=right.left),
-        click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
+        header:rgb(104,10),body:rgb(46,21),click:getComputedStyle(document.getElementById('ml-call')).pointerEvents};
     },side);
     assert.ok(r.gap>=0&&r.gap<=8&&Math.abs(r.dx)<4&&Math.abs(r.width-r.expected)<4&&r.clear,JSON.stringify(r));
     assert.equal(r.click,'none');
+    assert.deepEqual(r.header,side?[167,45,44]:[38,88,181]);
+    assert.deepEqual(r.body,[16,23,43]);
     assert.equal(await page.locator('#scorebar > #ml-call.ml-comic[data-side="'+side+'"]').count(),1);
   };
   const statPops=()=>page.evaluate(()=>{
@@ -187,11 +192,15 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.waitForFunction(t=>calls.includes('hot:'+t),first);
   assert.match(await page.locator('#ml-call strong').textContent(),/严主任 · 我方教练/);
   const frames=await page.locator('#ml-call canvas').evaluate(async el=>{
-    const seen=new Set();
-    for(let i=0;i<9;i++){seen.add(el.toDataURL());await new Promise(ok=>setTimeout(ok,65))}
-    return seen.size;
+    const ctx=el.getContext('2d'),mouth=new Set(),wave=new Set();
+    for(let i=0;i<9;i++){
+      mouth.add(ctx.getImageData(36,44,16,12).data.join());
+      wave.add(ctx.getImageData(216,6,36,28).data.join());
+      await new Promise(ok=>setTimeout(ok,65));
+    }
+    return {mouth:mouth.size,wave:wave.size};
   });
-  assert.ok(frames>1,'口型应随实际语音变化');
+  assert.ok(frames.mouth>1 && frames.wave>1,'口型与声波应随实际语音变化');
   await checkCall(0);
   await shot('duel-home');
   await page.waitForSelector('#ml-call[data-scene=duel][data-side="1"][data-role=comic]');

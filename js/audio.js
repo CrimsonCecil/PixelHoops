@@ -762,6 +762,7 @@
       const add = list => { for (const f of list || []) if (voIdx[f]) files.add(f); };
       for (const k of new Set(keys)) {
         for (const kind of PICK_LINES) { const it = pickLine(k, kind); if (it) files.add(it.f); }
+        if (voM[k]?.sharedHistory && voIdx[PICK_INSIDE]?.voice === 'puck') files.add(PICK_INSIDE);
         for (const [e, list] of Object.entries(askBook?.stars?.[k] || {})) if (!OUTCOME_LINES.includes(e)) add(list);
         for (const list of Object.values(askBook?.roles?.[requestRole(k)] || {})) add(list);
       }
@@ -777,13 +778,30 @@
     if (voCur === src) { voCur = null; voBusy = 0; voSeq++; sfxDuckTo(1); }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
+  // puck 原顺下录音咬字不清。同一人刚报过掩护才用已核听的「我切进去啦」，单独顺下仍用原池。
+  const PICK_INSIDE = 'curry_court_cut.mp3';
+  function historyScreen(pool, key, previous) {
+    // 只在预告本身没有匹配的主声线时选备用音色，先照顾同一人连续喊的前一句。
+    const own = pool.filter(f => voIdx[f]?.voice === voM[key].voice);
+    if (own.length) return own;
+    const prior = previous && pool.filter(f => voIdx[f]?.voice === previous);
+    if (prior?.length) return prior;
+    // 两套核听过的预告都长 912ms。按现有战术角色稳定选择，站稳和拆开沿用真正播放的声线。
+    const quick = ['runner', 'creator'].includes(requestRole(key));
+    const voice = quick && voIdx[PICK_INSIDE]?.voice === 'puck' ? 'puck' : 'umbriel';
+    const preferred = pool.filter(f => voIdx[f]?.voice === voice);
+    return preferred.length ? preferred : pool;
+  }
   function matchingReplies(pool,voice,kind) {
     if (!voice) return pool;
     const same = pool.filter(f => voIdx[f]?.voice === voice);
     if (same.length) return same;
     // 主声线筛选后的候选可能已去掉实际预告音色，保留已审核且场景相同的公共口令作接续。
     const alternate = (askBook?.shared?.[kind] || []).filter(f => voIdx[f]?.voice === voice);
-    return alternate.length ? alternate : pool;
+    if (alternate.length) return alternate;
+    if (kind === 'roll' && voice === 'schedar' && voIdx['reaves_court_cut.mp3']?.voice === voice) return ['reaves_court_cut.mp3'];
+    if (kind === 'roll' && voice === 'puck' && voIdx[PICK_INSIDE]?.voice === voice) return [PICK_INSIDE];
+    return pool;
   }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid, ctx) {
@@ -799,9 +817,11 @@
     const wait = playing && (same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' ||
       answering || kind === 'switch' && pickSpoken.kind === 'screenWarn') && pickSpoken.ended;
     // 同一次掩护的站稳、外弹与顺下可能在前句结束后才触发。仅短时接续同一席位对同一持球人的实际声音。
-    const linked = same && (kind === 'screenReady' && pickSpoken.kind === 'pickComing' || handoff) &&
-      ctx?.from === pickSpoken.from && ctx?.to === pickSpoken.to && performance.now() <= pickSpoken.until;
+    const recent = same && ctx?.from === pickSpoken.from && ctx?.to === pickSpoken.to &&
+      performance.now() <= pickSpoken.until;
+    const linked = recent && (kind === 'screenReady' && pickSpoken.kind === 'pickComing' || handoff);
     const prior = linked && pickSpoken.voice;
+    const leadIn = recent && kind === 'pickComing' && ['call','open','corner','seal','cut','catchReply'].includes(pickSpoken.kind) && pickSpoken.voice;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
     const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut', 'catchReply'].includes(pickSpoken?.kind);
     const urgent = ['screenWarn', 'getBack', 'clearBall', 'boxCall', 'switch'].includes(kind) &&
@@ -839,7 +859,10 @@
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
       const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
-      const replies = voM[key]?.sharedHistory && !own.length ? matchingReplies(shared,prior,kind) : shared;
+      let replies = shared;
+      if (voM[key]?.sharedHistory && !own.length) {
+        replies = kind === 'pickComing' ? historyScreen(shared, key, leadIn) : matchingReplies(shared,prior,kind);
+      }
       const primary = next(own.length ? own : replies);
       if (!primary) return;
       const backup = shared.find(f => f !== primary);

@@ -492,7 +492,12 @@
     // 变向收招时还在横移，急停跳投沿用原有刹车脚步，不按朝筐速度硬接上篮。
     if (!dead && d > 2.7 && d <= K.t3oPull && r.mid >= .80 && fv < 1.5 && p.speed > 1.5 && p.lastMove &&
         p.lastMove !== 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT < K.t3oDriveLead &&
-        gap(p) >= K.t3hTake && teams(1-p.tm).every(q => A.contestInfo(p,q,'shot').c < K.aiOpenC + .16)) {
+        gap(p) >= K.t3hTake && teams(1-p.tm).every(q => {
+          if (A.contestInfo(p,q,'shot').c >= K.aiOpenC + .16) return false;
+          // 仍在扑来的人可能赶在出手前形成重干扰。只影响横移补选，照常比较其他机会。
+          const {t,dx,dy} = closeoutPoint(p,q,Math.max(0,K.t3oCSLead-q.stun));
+          return !t || A.contestInfo(p,q,'shot',dx,dy).c < .65;
+        })) {
       add({kind:'shot', value:1.06, reason:'横移拉开间距，急停短跳投'});
     }
     const read = readRim(p, f), {running, planted, guard} = read;
@@ -801,6 +806,13 @@
       d < 2.7 ? 2 * (0.4 + 0.3 * Math.max(q.r.lay, q.r.dunk)) : 2 * (0.2 + 0.28 * q.r.mid);
     return value * clamp((gapSoon(q) - 0.8) / 1.4, lo, 1);
   }
+  // 统一计算防守人相对出手点的最近位置。急停时仍带四分之一的横移动量。
+  function closeoutPoint(p,d,lead,travel=0) {
+    const x = d.x + d.vx*travel - p.x, y = d.y + d.vy*travel - p.y;
+    const vx = d.vx - .25*p.vx, vy = d.vy - .25*p.vy, v2 = vx*vx + vy*vy;
+    const t = v2 ? clamp(-(x*vx+y*vy)/v2,0,lead) : 0;
+    return {x,y,t,dx:x+vx*t,dy:y+vy*t};
+  }
   // 起跳点会停下。逐个看对位和补防：现在、以及出手前沿扑防路线离这个点最近的一刻，都用投篮本身的干扰公式。
   function jumpWindow(p, { risk, offDribble, pop, early, arrival = 0, horizon = GM.K.t3oCSLead, threeFloor = 0.72, space = 0, wide = false } = {}) {
     const K = GM.K, three = arc(p.x, p.y), r = three ? p.r.three : p.r.mid, dh = GM.distHoop(p);
@@ -812,11 +824,8 @@
     const maxC = K.aiOpenC + (risk ? 0.16 : Math.min(0.18, 0.24 * shotRoom));
     for (const d of G.players) {
       if (d.tm === p.tm || d.off || d.stun > arrival + lead) continue;
-      const travel = Math.max(0, arrival - d.stun);
-      const x = d.x + d.vx*travel - p.x, y = d.y + d.vy*travel - p.y;
-      const vx = d.vx - 0.25 * p.vx, vy = d.vy - 0.25 * p.vy, v2 = vx * vx + vy * vy;
-      const t = v2 ? clamp(-(x * vx + y * vy) / v2, 0, lead) : 0;
-      const dx = x + vx * t, dy = y + vy * t, dd = Math.hypot(dx, dy);
+      const {x,y,t,dx,dy} = closeoutPoint(p,d,lead,Math.max(0,arrival-d.stun));
+      const dd = Math.hypot(dx,dy);
       // 站定的防守人看到起手还能上一步；已经在扑的时间不能再算一次，往反方向跑也来不及迈这步。
       const away = (dx * d.vx + dy * d.vy) / (dd || 1);
       const step = Math.max(0, lead - Math.max(t, d.stun - arrival)) * Math.max(0, 0.75 + 0.65 * d.r.spd - Math.max(0, away));
