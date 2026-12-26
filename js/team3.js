@@ -1731,6 +1731,12 @@
     if (cross && (o.mx || o.my)) { o.a3 = true; o.dx = o.mx; o.dy = o.my; }
     return o;
   }
+  // 绕肩点只用来转向，不能像跑到接球点那样提前收步。
+  function screenStride(p, q, fast) {
+    const o = go(p, q.x, q.y, fast);
+    if (fast && Math.hypot(o.mx, o.my) > 0.2) o.sprint = true;
+    return o;
+  }
   function manualPickHandler(P, p) {
     const R = P.manualUse, K = GM.K, s = P.planted;
     if (R.closed) return null;
@@ -1740,11 +1746,6 @@
     const lateral = (p.x - s.x) * hy - (p.y - s.y) * hx;
     const lead = K.t3oDriveLead * (0.55 + 0.65 * p.tendency.iq);
     const stop = () => { R.closed = true; return null; };
-    const move = (q, fast) => {
-      const o = go(p, q.x, q.y, fast);
-      if (fast && Math.hypot(o.mx, o.my) > 0.2) o.sprint = true;
-      return o;
-    };
     if (!R.passed) {
       const routes = [-1, 1].map(side => {
         const point = (f, w) => ({ x: clamp(s.x + hx * f + side * hy * w, -7, 7), y: clamp(s.y + hy * f - side * hx * w, 0.7, 13.25) });
@@ -1766,7 +1767,7 @@
       const route = routes.find(q => q.side === R.side);
       if (!route.past) {
         if (route.body > 0.46 || route.room < 0.35 && G.time - R.at > 0.36) return stop();
-        return move(route.gate, route.room > 0.8);
+        return screenStride(p, route.gate, route.room > 0.8);
       }
       R.passed = true; R.goAt = G.time; rememberPickEdge(P);
     }
@@ -1778,7 +1779,7 @@
     const clear = laneRoom(p, p, close, lead * 0.6) > (inside ? 0.68 : 0.85);
     // 这里只走掩护路线，框下终结由持球选择发起。
     if (!clear && (inside || lane.room < K.t3oDriveGap * 0.67)) return stop();
-    return move(clear ? close : lane, true);
+    return screenStride(p, clear ? close : lane, true);
   }
   function blocksPass(q, from, p, radius = .7) {
     const dx = p.x - from.x, dy = p.y - from.y, d2 = Math.max(0.25 ** 2, dx * dx + dy * dy);
@@ -3212,7 +3213,8 @@
     const point = (across, forward) => ({
       x:s.x + x*forward + side*y*across, y:s.y + y*forward - side*x*across
     });
-    return { x,y, spot:point(-0.51,-1.06), turn:point(1.18,-0.95), gate:point(1.12,-0.55), exit:point(1.42,2.05) };
+    return { x,y, spot:point(-0.51,-1.06), turn:point(1.18,-0.95), gate:point(1.12,-0.55),
+      exit:point(1.42,2.05), wide:point(3.15,1.8) };
   }
 
   function elbowExchange(p,S,f) {
@@ -3275,8 +3277,12 @@
 
   // 撞到掩护不代表持球人已经过肩。沿接球来向绕过站定点，再向篮筐转弯。
   function handoffStep(P,p) {
-    const {x,y,turn,exit} = P.handoff, dx = p.x-P.planted.x, dy = p.y-P.planted.y;
+    const {x,y,turn,exit,wide} = P.handoff, dx = p.x-P.planted.x, dy = p.y-P.planted.y;
     const across = (dx*y-dy*x)*P.side, forward = dx*x+dy*y;
+    // 两人围住递球人、其中一人正扑向交接点时，保留收步找顺下的节奏。
+    P.read.trapped ??= doubled(P.s) && teams(1-p.tm).some(q=>!q.off && q.stun<=.15 &&
+      Math.hypot(q.x+.2*q.vx-p.x,q.y+.2*q.vy-p.y)<.85);
+    if (P.hit) P.read.trapped = false;
     if (P.read.closed || P.read.passed) return null;
     if (across >= 0.82 && forward >= 0.4) {
       P.read.passed = true;
@@ -3284,13 +3290,18 @@
       return null;
     }
     if (across >= 0.82) P.read.turned = true;
+    // 已绕到另一肩，换防人堵住内侧时顺势走宽。被夹、边线或有队友占路时交回常规判断。
+    const late = G.time-P.read.at > 0.65;
     const target = P.read.turned ? exit : turn;
-    if (G.time-P.read.at > 0.65 || laneRoom(p,p,target,0.12) < 0.65) {
+    if (late || laneRoom(p,p,target,0.12) < 0.65) {
+      if (!late && !P.read.trapped && P.read.turned && !doubled(p) && Math.abs(wide.x)<7 && wide.y>0.7 && wide.y<13.3 &&
+          laneRoom(p,p,wide,0.16)>0.95 && !passMates(p).some(q=>segDist(q,p,wide)<0.8))
+        return screenStride(p,wide,true);
       P.read.closed = true;
       if (P.phase === 'set' && !P.hit) releasePick(P);
       return null;
     }
-    return go(p,target.x,target.y,true);
+    return P.read.trapped ? go(p,target.x,target.y,true) : screenStride(p, target, true);
   }
 
   // 持球者关注向筐推进、切入者和协防。僵持时允许交给控球更好的队友重新组织。
@@ -3871,8 +3882,10 @@
     }
     const pop = L?.pop && !p.post && !S.afterClear && e >= 0 && e <= (L.popRead?.fake ? 1.55 : 0.9) ? L.popRead : null;
     const feint = observeFeint(p,S);
-    const urgent = lastLook(), stopped = !!p.dribDead, edge = pickEdge(p), P = T.pick;
+    const urgent = lastLook(), stopped = !!p.dribDead, P = T.pick;
     const through = P?.handoff && P.h===p && !a && !p.stun && !p.post && !G.needClear && !stopped && !urgent && handoffStep(P,p);
+    // 过肩这一拍就能读到新产生的借挡优势，直接接上突破或急停。
+    const edge = pickEdge(p);
     const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
       (P?.h === p && !P.offball && (P.hit || P.manualUse || P.phase === 'roll') && P.s);
     let advantage = 0, attacking = false;
@@ -3883,11 +3896,14 @@
       return outlets.get(key);
     }
     const add = c => {
-      // 手递手只保留一条运球路线。空位接投、停稳出手、分球和已能起步的终结仍可打断。
+      // 还在绕肩且出口畅通时，按实际弧线读防守。掩护旁有人不等于已经堵住突破。
       if (through && c.kind !== 'pick' && c.kind !== 'pass' && c.kind !== 'shot' &&
           !(c.kind === 'finish' && c.o?.a2) && !c.brake) return;
       if (c.kind !== 'pass' || c.to && !c.to.off && !c.to.stun && !cornerReturn(p,c.to) &&
           (c.planned || c.pass === 'alley' || !emptyReturn(p,c.to))) {
+        // 普通横传等过肩再比。真人要球、夹击、顺下、空切和篮下机会仍按原有线路判断。
+        if (through && !P.read.trapped && c.kind === 'pass' && !c.called && c.pass !== 'alley' && !doubled(p) &&
+            GM.distHoop(c.to) > 2.7 && !(c.planned && (rollingTo(p,c.to) || c.to.cutUntil>G.time))) return;
         // 单防下真有得分手段时，贴身不等于突破被封。普通转移要和自己的机会比，保留战术切入、空接和真人要球。
         if (advantage && c.kind === 'pass' && !c.called) {
           if (c.kick) return;
