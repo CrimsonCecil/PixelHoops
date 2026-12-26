@@ -160,36 +160,37 @@ for (const mode of ['1v1', '3v3']) {
   console.log(`PASS: ${mode} long dunk prefixes retain special effects; normal, unknown and empty names retain normal effects and display text.`);
 }
 
-// 4. Rebound positive cue SFX (1V1 & 3V3)
+// 4. 一次篮板只有一个阵营提示（1V1、3V3、联机）。
 {
   const { ctx, Gm, G, played } = load();
+  const cue = (name) => assert.deepEqual(played.filter(s => /^(reboundGood|reboundBad|rebound|oreb|grab|possLost)$/.test(s)), [name]);
   Gm.newGame({ mode: 'cpu', arch0: 'lebron', arch1: 'curry' });
   G.phase = 'live';
 
-  // 1V1 human defensive rebound plays positive 'rebound' cue (without duplicating 'grab')
+  // 1V1 human defensive rebound plays positive cue (without duplicating 'grab')
   G.off = 1;
   G.ball.state = 'loose';
   G.ball.wasShot = true;
   played.length = 0;
   Gm.t5.pickup(G.players[0]);
-  assert.ok(played.includes('rebound'), 'human defensive rebound plays positive rebound cue');
+  cue('reboundGood');
   assert.ok(!played.includes('grab'), 'rebound does not duplicate grab SFX');
 
-  // 1V1 CPU defensive rebound does not play positive 'rebound' cue
+  // 1V1 CPU defensive rebound does not play positive cue
   G.off = 0;
   G.ball.state = 'loose';
   G.ball.wasShot = true;
   played.length = 0;
   Gm.t5.pickup(G.players[1]);
-  assert.ok(!played.includes('rebound'), 'CPU defensive rebound does not play positive rebound cue');
+  cue('reboundBad');
 
-  // 1V1 human offensive rebound keeps 'oreb' cue without duplicating 'grab'
+  // 1V1 human offensive rebound uses the same cue without duplicating 'grab'
   G.off = 0;
   G.ball.state = 'loose';
   G.ball.wasShot = true;
   played.length = 0;
   Gm.t5.pickup(G.players[0]);
-  assert.ok(played.includes('oreb'), 'offensive rebound plays oreb cue');
+  cue('reboundGood');
   assert.ok(!played.includes('grab'), 'offensive rebound does not duplicate grab SFX');
 
   // Non-rebound loose ball pickup by human still plays 'grab'
@@ -200,7 +201,7 @@ for (const mode of ['1v1', '3v3']) {
   Gm.t5.pickup(G.players[0]);
   assert.ok(played.includes('grab'), 'non-rebound loose ball pickup still plays grab');
 
-  // 3V3 AI teammate defensive rebound plays positive 'rebound' cue; opponent CPU does not
+  // 3V3 AI teammate defensive rebound plays positive cue; opponent CPU does not
   const slots = ['lebron', 'curry', 'jokic', 'kobe', 'shaq', 'kyrie'].map((arch, i) => ({ arch, role: i === 0 ? 'p1' : 'cpu' }));
   ctx.PH.T3.start({ slots, target: 21, clock: 14, replay: false });
   G.phase = 'live';
@@ -209,16 +210,16 @@ for (const mode of ['1v1', '3v3']) {
   G.ball.wasShot = true;
   played.length = 0;
   Gm.t5.pickup(G.players[1]); // AI teammate on team 0
-  assert.ok(played.includes('rebound'), '3V3 teammate defensive rebound plays positive rebound cue');
+  cue('reboundGood');
 
   G.off = 0;
   G.ball.state = 'loose';
   G.ball.wasShot = true;
   played.length = 0;
   Gm.t5.pickup(G.players[3]); // opponent CPU on team 1
-  assert.ok(!played.includes('rebound'), '3V3 opponent defensive rebound does not play positive rebound cue');
+  cue('reboundBad');
 
-  // Online 3V3: audioSink emits ('rebound', team) and host only plays for its own local team
+  // Online 3V3: audioSink emits ('rebound', team) and host plays from its own perspective
   const netEvents = [];
   Gm.setAudioSink((...ev) => netEvents.push(ev));
   G.players[0].ring = true; // host on team 0
@@ -226,17 +227,17 @@ for (const mode of ['1v1', '3v3']) {
   G.off = 0; G.ball.state = 'loose'; G.ball.wasShot = true;
   played.length = 0; netEvents.length = 0;
   Gm.t5.pickup(G.players[3]); // remote opponent grabs defensive rebound
-  assert.ok(!played.includes('rebound'), 'online 3V3 host does not hear positive rebound cue for remote opponent');
+  cue('reboundBad');
   assert.deepEqual(netEvents.filter((e) => e[0] === 'rebound'), [['rebound', 1]], 'online 3V3 emits team-scoped rebound event for clients');
 
   G.off = 1; G.ball.state = 'loose'; G.ball.wasShot = true;
   played.length = 0; netEvents.length = 0;
   Gm.t5.pickup(G.players[1]); // host's AI teammate grabs defensive rebound
-  assert.ok(played.includes('rebound'), 'online 3V3 host hears positive rebound cue for own team');
+  cue('reboundGood');
   assert.deepEqual(netEvents.filter((e) => e[0] === 'rebound'), [['rebound', 0]], 'online 3V3 emits team-0 rebound event for clients');
   Gm.setAudioSink(null);
 
-  console.log('PASS: rebound grabs play positive cue SFX for the player/team without firing for opponents (local and online).');
+  console.log('PASS: rebound grabs play one cue from the local team’s perspective (local and online).');
 }
 
 // 5. Voice playback trims long leading silence/room-tone (e.g. mwagner_taunt_2.mp3) while keeping normal 0.1s onset

@@ -457,7 +457,7 @@ if (window.__API_BASE__ === location.origin) {
   <div id="debug" class="hidden"></div>
 </div>
 <script>
-['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'audio', 'icons', 'roster',
+['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'net-sfx', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history-looks', 'history', 'game', 'b5', 'team5', 'team3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation',
  'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
@@ -468,6 +468,7 @@ if (window.__API_BASE__ === location.origin) {
     (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '') +
     (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
+    (['net-sfx', 'audio', 'game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

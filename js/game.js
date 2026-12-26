@@ -2563,15 +2563,11 @@
     sfx('hardLand');
   }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
-  // 与 winWord 的起跳、最大字幅对齐。用每帧的实际步长计时，不能用放慢后的 G.time。
-  const WIN_WORD_IN = 0.23, WIN_WORD_HIT = 0.51, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
+  // 字幕慢放按实际步长计时，绝杀音效在计分时和进球声同时播放。
+  const WIN_WORD_IN = 0.23, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
   function fxUpdate(dt) {
     const h = G.hero;
-    if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') {
-      const before = h.winAge;
-      h.winAge += dt;
-      if (before < WIN_WORD_HIT && h.winAge >= WIN_WORD_HIT) sfx('winImpact');
-    }
+    if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') h.winAge += dt;
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
@@ -4539,7 +4535,9 @@
     burst(o.x, o.y, o.z, T.n, cols, 2.5 + 1.2 * tier, 0.4 + 0.1 * tier, 6, tier >= 2 ? 1.2 : 1);
     if (o.led && tier >= 1) led(o.led, col, 1.6 + 0.5 * tier);
     F.cheer = Math.max(F.cheer, T.cheer);
-    if (o.sfx) sfx(o.sfx); if (tier >= 1) sfx(tier >= 2 ? 'cheer2' : 'cheer');
+    if (o.sfx) sfx(o.sfx);
+    // 绝杀已经包含重拍，保留看台声，不再叠加三声高音。
+    if (tier >= 1) sfx(tier >= 2 && !o.winCue ? 'cheer2' : 'cheer');
     if (tier >= 3 && !G.cutin && (!o.dunk || G.hero?.t0 !== G.time)) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; if (!o.dunk) F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
@@ -4550,7 +4548,7 @@
   const BIG = {
     steal: { col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff', '#7dff8a'], led: 'STEAL  抢断', takeaway: true, noCz: true },
     block: { col: '#ff6b5e', cols: ['#ffffff', '#ffe14a', '#ff6b5e'], led: 'BLOCKED  盖帽', sfx: 'bigblock', noCz: true },
-    oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板', sfx: 'oreb' },
+    oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板' },
   };
   function bigPlay(kind, pl, x, y, z, tier, hs) { const B = BIG[kind]; hype(tier == null ? 1 : tier, pl, Object.assign({ x: x, y: y, z: z, hs: hs || 0 }, B)); }
   function interceptionTeam() {
@@ -5484,6 +5482,10 @@
     if (pts === 3 && !skill && pl.arch.skill?.id === 'curry') pl.sk.streak++;
     return skill;
   }
+  function scoreSound(kind, winner) {
+    if (winner) sfx(kind === 'dunk' ? 'winDunk' : 'winSwish');
+    else sfx(kind === 'dunk' ? 'dunk' : 'swish');
+  }
   function scoreBy(id, pts, kind, name, attempt) {
     const a = attempt || G.players[id].action;
     name = alleyName(a) || name;
@@ -5503,7 +5505,7 @@
     const hot = G.streak[id] >= K.hcHotN;
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : kind === 'dunk' ? (name || '暴扣得分') : pts === 3 ? '三分' : (name && name !== '定点跳投' ? name : '两分');
     banner(title, (train ? '' : t.name + ' +' + pts) + (hot ? (train ? '' : ' · ') + '连中 ' + G.streak[id] + ' 球' : ''), t.css, train ? 0.9 : 1.4);
-    sfx(kind === 'dunk' ? 'dunk' : 'swish');
+    scoreSound(kind, buzzer);
     const hx = HOOP.x, hy = HOOP.y, hz = HOOP.z, pa = pl.action, slam = kind === 'dunk' ? dunkTier(name, attempt ?? pa) : 0;
     const afterAnkle = pl.ankleT && G.time - pl.ankleT < 3.5, clutch = isClutch() && CFG.shotClock > 0 && G.shotClock <= 2;
     let tier = slam || (pts === 3 ? 1 : 0), ledT = a?.alley ? '空接  +2' : kind === 'dunk' ? 'SLAM DUNK  ' + (name || '暴扣') + '  +2' : pts === 3 ? '3 POINTS  三分  +3' : '+2  ' + (name || '两分');
@@ -5514,7 +5516,7 @@
     if (win) { hs += 20; tier = Math.max(tier, buzzer ? 3 : 2); ledT = buzzer ? 'GAME WINNER  绝杀' : 'GAME POINT  致胜一击'; }
     if (slam) dunkImpact(slam);
     if (slam && !win) actionZoom('Dunk', hx, hy, hz, id);
-    hype(tier, pl, { dunk: !!slam, noCz: !!slam && !win, x: hx, y: hy, z: hz - (slam ? 0 : 0.3), col: slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: slam ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
+    hype(tier, pl, { dunk: !!slam, winCue: buzzer, noCz: !!slam && !win, x: hx, y: hy, z: hz - (slam ? 0 : 0.3), col: slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : t.css, cols: slam ? ['#ffd24a', '#ff8a2a', '#ffffff'] : pts === 3 ? ['#ffd24a', '#5ee0ff', '#ffffff'] : ['#ffffff', '#f6efe0'], led: ledT, hs: hs, hero: buzzer ? ['绝杀', pl.arch.name + ' · ' + (name || (pts === 3 ? '三分' : '两分'))] : null });
     if (buzzer && G.hero?.t0 === G.time && G.hero.text === '绝杀') {
       G.hero.winAge = 0;
       G.hero.T = 1.7;   // 叠加慢放后仍给庆祝动作和回放留出画面
@@ -5546,10 +5548,10 @@
     G.lastScorer = id; G.lastMakeAt = G.time; G.net = 1; G.ball.dead = true; G.streak[id]++; for (const p of G.players) if (TM(p) !== TM(pl)) G.streak[p.id] = 0;
     consumeShotSkill(pl, pts);
     tkAdd(pl, 13 + 4 * (pts - 2) + 4 * Math.min(3, G.streak[id] || 0)); tkAdd(OP(pl), -4);
-    sfx(kind === 'dunk' ? 'dunk' : 'swish');
     const hot = G.streak[id] >= K.hcHotN, pa = pl.action, andOne = G.mode === 't3' && !!(attempt ?? pa)?.shootingFoul;
     const slam = kind === 'dunk' ? dunkTier(name, attempt ?? pa) : 0;
     const win = G.mode === 't3' && !andOne && winsWith(id, pts);
+    scoreSound(kind, win);
     const tier = slam || (pts === 3 ? 1 : 0), col = slam ? '#ff8a2a' : pts === 3 ? '#ffd24a' : pl.team.css;
     if (slam) dunkImpact(slam, win);
     if (slam && !win) actionZoom('Dunk', HOOP.x, HOOP.y, HOOP.z, id);
@@ -5560,7 +5562,7 @@
       G.fx.scoreFx = null;
       G.fx.cheer = Math.max(G.fx.cheer, 4);
       led('GAME WINNER  绝杀', '#ffd24a', 2.4);
-      sfx('cheer2');
+      sfx('cheer');
     } else {
       burst(HOOP.x, HOOP.y, HOOP.z - 0.2, 8 + 8 * tier, [col, '#ffffff'], 2.5 + tier, 0.5, 6);
       triggerScoreFx(pl, pts, kind, tier);
@@ -5577,23 +5579,21 @@
     lnScore(id, pts, kind, attempt ?? pa);
     if (G.h5) G.h5.score(pl, pts, kind, name, andOne);
   }
-  function reboundPositive(pl) {
-    if (G.phase !== 'live' || G.mode === 'demo') return;
+  function reboundSound(team, localTeam) {
+    return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
+  }
+  function reboundCue(pl) {
+    if (G.phase !== 'live' || G.mode === 'demo' || G.replay || G.ball.dead || PH.tapeView?.open) return;
     const team = TM(pl);
+    // 统计篮板时只报一次归属。联机两端和经理人沿用截传的队伍视角。
     audioSink?.('rebound', team);
-    const local = audioSink
-      ? (teamPlay() ? G.players.find((p) => p.ring && p.ctrl !== 'cpu') : G.players.find((p) => p.ctrl === 'p1'))
-      : null;
-    const own = audioSink
-      ? !!(local && TM(local) === team)
-      : (pl.ctrl !== 'cpu' || (teamPlay() && G.players.some((p) => p.ctrl !== 'cpu' && TM(p) === team)));
-    if (own && PH.audio) PH.audio.play('rebound');
+    PH.audio?.play(reboundSound(team, interceptionTeam()));
   }
   // 3V3 球权转换提示：记下转换（联机同步 G.poss），丢球的一方听到提示音；标记和地面光环由 main.js / render.js 按本机队伍画
   function possCue(pl, why, takeover) {
     const tm = TM(pl);
     G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
-    if (takeover) return;   // 保留地面提示，不再叠加失球音。
+    if (takeover || why === 'reb') return;   // 抢断和篮板保留地面提示，不再叠加失球音。
     audioSink?.('poss', tm);
     const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
@@ -5686,8 +5686,9 @@
         fireSkill(pl);
       }
       G.stats[pl.id].reb++; G.stats[pl.id][change ? 'dreb' : 'oreb']++; spop(pl, 'reb'); tkAdd(pl, change ? 3 : 5);
+      reboundCue(pl);
       if (!change && !train) { const o = OP(pl), hot = !o.off && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6; float('进攻篮板', pl, '#7dff8a'); bigPlay('oreb', pl, b.x, b.y, Math.max(0.5, b.z), hot ? 1 : 0); if (G.phase === 'live' && missVoice !== 'contest') { vo(pl, 'dom', 'pri'); vic(o, 'hurt', 0.65); } }
-      else { reboundPositive(pl); if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); } }
+      else if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); }
     }
     b.wasShot = false;
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
@@ -10267,6 +10268,7 @@
     const dunk = flying || (able && dh < dkD && top > HOOP.z + K.pbDkZ), KD = dunk ? 'dunk' : 'lay';
     const guard = ctDef(p, OP(p)), c = contestOf(p, guard, 'in'), prob = clamp((dunk ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (dunk ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
     const st = G.stats[p.id]; st.reb++; st.oreb++; st.fga++; st.ina++; spop(p, 'reb'); tkAdd(p, 5);
+    reboundCue(p);
     for (const q of G.players) q.hasBall = false;
     b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
     const T = dunk ? 0.14 : 0.32, tz = HOOP.z + 0.02;
@@ -12313,7 +12315,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
-    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
+    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
   function zones(pl) {
