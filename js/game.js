@@ -298,7 +298,7 @@
     ['uuCost', 'drib', '上下步 体力系数', 0.3, 0, 1, 0.01, '倍率：基础运球消耗'],
     ['uuBonus', 'shot', '上下步 骗跳命中加成', 0.08, 0, 0.3, 0.01, '概率：最近防守人被假投骗跳或仍在落地恢复'],
     ['uuRecover', 'shot', '上下步 骗跳恢复窗口', 0.7, 0, 2, 0.05, '秒：最近防守人离地后保留的奖励窗口'],
-    ['uuCpu', 'ai', '上下步 电脑骗跳后使用概率', 0.25, 0, 1, 0.01, '概率：每次假投最多判断一次'],
+    ['uuCpu', 'ai', '上下步 电脑使用倾向', 0.25, 0, 1, 0.01, '概率：每次假投最多判断一次'],
     ['uuQMin', 'drib', '上下步 熟练度下限', 0.55, 0, 1, 0.01, '能力：内线与上篮平均值'],
     ['uuQMax', 'drib', '上下步 熟练度上限', 0.92, 0, 1, 0.01, '能力：达到此值获得完整熟练度'],
     ['uuDistLow', 'drib', '上下步 低能力位移', 0.55, 0, 2, 0.01, '倍率'],
@@ -12562,6 +12562,7 @@
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
+    hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
@@ -12617,7 +12618,7 @@
   const BLOCK_DISPLAY = {
     aiPoFake: ['电脑背打 假投概率', '越大背打出手前越容易假投；概率，梦幻舞步可提高'],
     aiLay: ['电脑上篮 选择距离基数', '越大电脑越远离筐也愿意选择上篮；米，再乘上篮距离系数'],
-    uuCpu: ['电脑上下步 骗跳后使用概率', '越大假投骗跳后越容易接上下步；概率，再按动作质量调整'],
+    uuCpu: ['电脑上下步 使用倾向', '越大假投骗跳后越容易接上下步，三对三还会根据球员风格主动跨向空侧'],
     ai_cb_p0: ['电脑连招 基础概率', '越大电脑首招后越容易继续连招；控球 0.7 时的概率基数'],
     ai_cb_pH: ['电脑连招 控球概率系数', '越大控球高于 0.7 者越易连招、低于者越少；概率系数'],
     ai_cb_n0: ['电脑连招 基础段数', '越大电脑一次连招平均越长；段，控球 0.75 为基准'],
