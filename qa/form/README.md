@@ -1,6 +1,18 @@
 # 球员近况与赛季基准
 
-2026-12-12 更新。30 支球队的 529 张现役卡来自 [ESPN 各队名单](https://www.espn.com/nba/teams)，包含名单内的双向球员。另有 50 张传奇卡，共 579 张可选卡。传奇卡不参与近况更新。原有 336 张现役卡保留游戏标识，193 张新增卡使用位置模板、实测身高体重、像素风外观预设和已有动作包。没有为每人制作定制模型、独立配音、专属技或完整生涯档案。四个号码未公布或同队冲突，暂留空，分别为小迈克尔·波特、特伦斯·曼、拉斐尔·卡斯特罗和小凯文·麦卡勒。0 与 00 分开处理。
+2026-12-26 核对 [ESPN 30 队名单](https://www.espn.com/nba/teams) 和球队公告。当前可选 581 人，30 队 528 人，离队保留 3 人，传奇 50 人。离队卡沿用原有游戏标识和比赛记录，只进入自由选人，不进入球队阵容与斗牛之王现役池。可用中英文名、球队简称、中文全名或游戏标识搜索。新秀池取赛季表经验为零且上季没有出场记录的在队球员，现有 74 人。该身份不决定总评、奖池或牌色。传奇不参加近期表现更新。
+
+- [猛龙签下泰里克·基并裁掉小凯文·麦卡勒](https://gleague.nba.com/news/raptors-sign-tyreke-key-to-two-way-contract)，[公牛裁掉德鲁·彼得森](https://www.nba.com/bulls/news/bulls-waive-drew-peterson)和[奥兰多·罗宾逊](https://www.nba.com/bulls/news/chicago-bulls-waive-orlando-robinson)。新卡彼得森和基使用位置基准、登记身高体重、双图复核的像素脸及现有共用录音。缺少完整赛季样本时，建卡不补造统计。
+- 按[掘金和快船交易](https://www.nba.com/news/nuggets-clippers-aaron-gordon-trade)、[步行者签约](https://gleague.nba.com/news/indiana-pacers-sign-blake-wesley)以及[开拓者公告](https://www.nba.com/blazers/news/trail-blazers-sign-gary-trent-jr)调整七名原有球员。小加里·特伦特的 5 号与霍勒迪冲突，齐克·纳吉的 22 号与乔丹·米勒冲突，新入队球员号码暂留空。0 与 00 分开处理。
+- 运动表现基准仍为 12 月 12 日。身高以登记英寸换算，原数值在半厘米取整误差内保留。名单生成只写开始和结束标记之间，保留人工修订的发型、五官、装备与肤色。每次发布前执行下列测试。
+
+~~~sh
+python3 qa/form/build.py --check
+node qa/roster-form.cjs
+node qa/roster-review.cjs
+node qa/roster-picker-browser.cjs
+node qa/audit-skill-curry-check.cjs
+~~~
 
 ## 数据与复核
 

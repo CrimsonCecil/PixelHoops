@@ -56,7 +56,7 @@ for (const home of homeRoster) {
 }
 for (const p of [...homeRoster, ...awayRoster]) {
   if (p.arch.num == null) {
-    assert(['mpj', 'rafaelcastro', 'terancemann', 'kevinmccullarjr'].includes(p.arch.key), 'unexpected missing jersey');
+    assert(p.arch.team === 'FA' || ['zekennaji','garytrentjr'].includes(p.arch.key), 'unexpected missing jersey');
     assert.equal(p.col.jerseyNo, null);
   } else {
     assert.match(p.col.jerseyNo, /^\d{1,2}$/);
@@ -483,7 +483,8 @@ console.log('PASS shoulders stay below the upper face for all rostered players i
 game.newGame({ mode: 'train', arch0: 'luka', arch1: 'curry' });
 for (const p of game.G.players) {
   const base = p.h, listed = p.col.body.height;
-  assert.notEqual(base, listed);
+  assert(Math.abs(base - listed) <= 0.005, p.arch.key + ' 判定与登记身高应在半厘米以内');
+  if (p.arch.key === 'luka') assert.equal(base, listed, '东契奇旧卡身高已按英寸校准');
   const heightScale = h => 1 + (h / 1.95 - 1) * 1.55;
   const headZ = () => render.drawPlayer(p).k.head[2];
   const initial = headZ();

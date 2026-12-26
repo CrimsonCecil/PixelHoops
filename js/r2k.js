@@ -839,6 +839,7 @@ Object.assign(window.PH.R2K.FT, {
   "dontedivincenzo":[76,56],
   "dorianfinneysmith":[78,52],
   "drakepowell":[78,58],
+  "drewpeterson":[77,51],
   "drewtimme":[64,54],
   "drusmith":[79,61],
   "duopreath":[67,54],
@@ -973,6 +974,7 @@ Object.assign(window.PH.R2K.FT, {
   "tristanvukcevic":[71,69],
   "tylerbilodeau":[77,51],
   "tylernickel":[77,51],
+  "tyrekekey":[77,51],
   "tyusjones":[79,53],
   "ugonnaonyenso":[64,51],
   "vitkrejci":[75,56],
@@ -984,3 +986,4 @@ Object.assign(window.PH.R2K.FT, {
   "zekennaji":[68,63],
   "zyonpullin":[78,64]
 });
+// End PH season snapshot

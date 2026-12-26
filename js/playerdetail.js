@@ -132,7 +132,7 @@
     dialog.querySelector('[data-compare]').hidden = context === '比赛中' ||
       !!compare.draft && !(compare.keys || []).some(k => k !== a.key);
     trigger = button; attr = 0; filter = '全部'; zone = bestZones[0] || GM.HZ[0]; gesture = 0;
-    const club = a.team === 'LEG' ? '传奇球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
+    const club = a.team === 'LEG' ? '传奇球员' : a.team === 'FA' ? '离队球员' : tm ? tm.city + tm.name : GM.TIERS[a.tier];
     const logo = tm && a.team !== 'LEG' ? `<img src="assets/teams/${esc(a.team)}.svg" alt="">` : svgIcon('star');
     get('pd-team').innerHTML = `<span class="pd-logo">${logo}</span><span><small>${a.team === 'LEG' ? 'LEGENDS' : esc(a.team || 'PIXEL HOOPS')}</small><strong>${esc(club)}</strong></span>`;
     get('pd-name').textContent = a.full;

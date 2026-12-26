@@ -195,7 +195,7 @@
     const el = $('pk-detail'), sc = key === pkShown ? el.scrollTop : 0; pkShown = key;
     if (key === 'random') { el.innerHTML = '<div class="pkd-h"><b>随机对手</b></div><p class="tnote">每局开赛重新抽一位（不会抽到你自己选的人，一轮之内不重复）。</p>'; return; }
     const a = GM.ARCH[key];
-    const tm = a.team && GM.NBA[a.team], tmS = tm ? (a.team === 'LEG' ? '传奇' : tm.city + tm.name) + ' · ' : a.tier === 'rook' ? '新秀 · ' : '';
+    const tm = a.team && GM.NBA[a.team], tmS = tm ? (a.team === 'LEG' ? '传奇' : tm.city + tm.name) + ' · ' : a.team === 'FA' ? '离队球员 · ' : PH.arcade.rookie(a) ? '新秀 · ' : '';
     let h = '<div class="pkd-h"><canvas class="pkf big" width="64" height="64"></canvas><div><b>' + a.full + '</b><span>' + tmS + a.pos + ' · ' + listedHeight(a) + ' 米 · ' + (a.num == null ? '号码待定' : a.num + ' 号') + '</span><span class="pkd-desc">' + a.desc + '</span></div><em class="' + vcl(a.ovr) + '">' + a.ovr + '<small>' + GM.TIERS[a.tier] + '</small></em></div>';
     const pt = PH.PT.of(a);
     h += '<p class="pkform" data-testid="ptype"><canvas width="' + PH.PT.SIZE + '" height="' + PH.PT.SIZE + '" data-ptype="' + pt.id + '" style="width:26px;height:26px;image-rendering:pixelated;vertical-align:middle"></canvas> <b>' + pt.name + '</b> · ' + (pt.desc || '') + '</p>';
@@ -254,7 +254,7 @@
     const N = GM.NBA || {};
     const chip = (v, label, icon = '') => '<button class="pkt' + (pkTeam === v ? ' on' : '') + '" data-tm="' + v + '" data-testid="pkt-' + v + '" aria-pressed="' + (pkTeam === v) + '">' + icon + '<span>' + label + '</span></button>';
     const conferences = Object.entries(PK_CONFERENCES).map(([name, teams]) => '<div class="pk-conference" role="group" aria-label="' + name + '球队"><b>' + name + '</b><div class="pk-team-row">' + teams.filter((k) => N[k]).map((k) => chip(k, N[k].name, '<img src="assets/teams/' + k + '.svg" width="36" height="36" alt="">')).join('') + '</div></div>').join('');
-    $('pk-teams').innerHTML = '<div class="pk-special">' + chip('all', '全部') + (N.LEG ? chip('LEG', '传奇', '<span class="pk-legend-star" aria-hidden="true">★</span>') : '') + chip('rook', '新秀') + '</div><div class="pk-conferences">' + conferences + '</div>';
+    $('pk-teams').innerHTML = '<div class="pk-special">' + chip('all', '全部') + (N.LEG ? chip('LEG', '传奇', '<span class="pk-legend-star" aria-hidden="true">★</span>') : '') + chip('rook', '新秀') + chip('FA', '离队') + '</div><div class="pk-conferences">' + conferences + '</div>';
     $('pk-teams').classList.add('pk-team-filters');
     $('pk-teams').classList.toggle('hidden', !Object.keys(N).length);
   }
@@ -262,7 +262,7 @@
     const roster = GM.ROSTER.filter((k) => !pkPositions.size || playerPositions(GM.ARCH[k]).some((p) => pkPositions.has(p)));
     let gh = pkSide && pkSlot === null && !pkPositions.size && opts.mode !== 'train' ? pkCard('random') : '';
     if (pkTeam === 'all') { for (const t of Object.keys(GM.TIERS)) { const ks = roster.filter((k) => GM.ARCH[k].tier === t); if (ks.length) gh += '<div class="pk-tier t' + TT[t] + '"><i>' + TT[t] + '</i>' + GM.TIERS[t] + '</div>' + ks.map(pkCard).join(''); } }
-    else gh += roster.filter((k) => pkTeam === 'rook' ? GM.ARCH[k].tier === 'rook' : GM.ARCH[k].team === pkTeam).map(pkCard).join('');
+    else gh += roster.filter((k) => pkTeam === 'rook' ? PH.arcade.rookie(GM.ARCH[k]) : GM.ARCH[k].team === pkTeam).map(pkCard).join('');
     if (!gh) gh = '<p class="tnote">没有符合条件的球员</p>';
     $('pk-grid').innerHTML = gh; $('pk-grid').scrollTop = 0;
     $('pk-grid').querySelectorAll('canvas.pkf').forEach((cv) => portrait(cv, GM.ARCH[cv.parentElement.getAttribute('data-pk')], GM.TEAMS[pkSide]));
@@ -366,7 +366,7 @@
     $('front-teams').innerHTML = $('pk-teams').innerHTML.replace(/data-testid=/g, 'data-original-testid=');
     $('front-teams').querySelectorAll('.pk-team-row').forEach((row, i) => { row.scrollLeft = conferenceScroll[i] || 0; });
     $('front-positions').innerHTML = $('pk-positions').innerHTML;
-    const keys = GM.ROSTER.filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (pkTeam === 'all' || (pkTeam === 'rook' ? a.tier === 'rook' : a.team === pkTeam)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
+    const keys = GM.ROSTER.filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (pkTeam === 'all' || (pkTeam === 'rook' ? PH.arcade.rookie(a) : a.team === pkTeam)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
     const grid = $('front-grid'), markup = ((inlineSide || dual) && inlineSlot === null && !room.role ? pkCard('random') : '') + keys.map(pkCard).join('') || '<p class="tnote">没有符合条件的球员，试试其他球队或位置。</p>';
     if (!king || kingMarkup !== markup) {
       kingObserver?.disconnect();
@@ -1701,9 +1701,9 @@
     ['掩护大师', '萨博尼斯“萨博人墙”、戈贝尔“巨闸顺下”。本人的挡拆或无球掩护撞上防守人时触发：至少挡出“好掩护”，40% 直接“挡倒”；之后 2.5 秒内，掩护人顺下 / 外弹的出手和被掩护持球人的出手，干扰减半、绿区 ×1.5'],
     ['防守指挥', '追梦格林“追梦指挥”、文班亚马“外星指挥”。本人在场防守、对方发起挡拆或战术时触发：之后 8 秒，全队被掩护撞击分数 ×0.7、干扰 ×1.15、截传范围 ×1.15']];
   const SK1_ROWS = [['哈利超远', '哈利伯顿：7.5 米外定点或急停三分。无视干扰、不可被盖，绿区 ×1.7，完美出手必进'],
-    ['冰吹深三', '特雷·杨：运球动作后 0.8 秒内，在 7.5 米外急停或后撤步三分。无视干扰、不可被盖，绿区 ×1.7，完美出手必进'],
+    ['冰吹深三', '特雷·杨：运球动作后 0.85 秒内，在 7.5 米外急停或后撤步三分。无视干扰、不可被盖，绿区 ×1.7，完美出手必进'],
     ['大胡子后撤', '哈登：三分线外后撤步跳投。无视干扰、不可被盖，绿区 ×1.7，完美出手必进'],
-    ['追梦掏球', '追梦格林：持球人在 1.4 米内时出手抢断，必定掏下（对方上篮 / 扣篮途中和护球时除外），冷却 20 秒'],
+    ['追梦掏球', '追梦格林：抢断判定时距持球人小于 1.4 米，必定掏下（对方正在上篮、扣篮或护球时除外），冷却 20 秒'],
     ['立陶宛背打', '萨博尼斯：背打累计 0.6 秒以上后出手勾手或转身跳投。无视干扰、不可被盖，绿区 ×1.7，完美出手必进'],
     ['法国巨闸', '戈贝尔：对手在篮下 3.4 米内出手、你在他 2.4 米内起跳封盖，只要手碰到球就必定盖帽'],
     ['外星封锁', '文班亚马：对手在篮下 3.4 米内出手、你在他 2.4 米内起跳封盖']];
@@ -2367,7 +2367,7 @@
   }
   // 球员下拉：按球队分组（全名单太长，按钮放不下）
   function selArch(label, cur, key) {
-    const N = GM.NBA || {}, grp = {}; GM.ROSTER.forEach((k) => { const a = GM.ARCH[k], g = a.tier === 'rook' ? '新秀' : a.team && N[a.team] ? (a.team === 'LEG' ? '传奇' : N[a.team].city + N[a.team].name) : '其他'; (grp[g] = grp[g] || []).push(k); });
+    const N = GM.NBA || {}, grp = {}; GM.ROSTER.forEach((k) => { const a = GM.ARCH[k], g = a.team === 'FA' ? '离队球员' : PH.arcade.rookie(a) ? '新秀' : a.team && N[a.team] ? (a.team === 'LEG' ? '传奇' : N[a.team].city + N[a.team].name) : '其他'; (grp[g] = grp[g] || []).push(k); });
     const o = (k) => '<option value="' + k + '"' + (k === cur ? ' selected' : '') + '>' + GM.ARCH[k].name + ' ' + GM.ARCH[k].ovr + '</option>';
     return '<div class="tl">' + label + '</div><select class="tsel" data-sel="' + key + '" data-testid="tr-' + key + '">' + Object.keys(grp).map((g) => '<optgroup label="' + g + '">' + grp[g].map(o).join('') + '</optgroup>').join('') + '</select>';
   }

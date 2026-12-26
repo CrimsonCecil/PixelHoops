@@ -10,11 +10,19 @@
     return 0;
   };
   const ratingClass = n => 'rating-' + bands[PH.ratingIndex(n)][1];
-  const normalize = s => s.normalize('NFKC').toLowerCase().replace(/[\s·.'’_-]+/g, '');
+  // 新秀是赛季身份，不改变原有能力档位、经理人抽卡或成长逻辑。
+  const rookie = a => PH.RX?.directory?.[a.key]?.[1] === 1 || (!PH.RX?.directory?.[a.key] && a.tier === 'rook');
+  const english = a => PH.RX?.directory?.[a.key]?.[0] || PH.careerData?.players?.[a.key]?.en;
+  const searchFields = a => {
+    const t = PH.game.NBA[a.team];
+    return [a.name, a.full, english(a), a.key, a.team, a.pos, t?.name, t?.city,
+      t && t.city + t.name, a.team === 'FA' ? '离队球员 自由球员' : '', rookie(a) ? '新秀' : ''];
+  };
+  const normalize = s => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[\s·.'’_-]+/g, '');
   let query = '', pool = 'all';
   function matches(a) {
-    if (pool === 'pro' && a.team === 'LEG' || pool === 'leg' && a.team !== 'LEG') return false;
-    return !query || [a.name, a.full, a.key, a.team, a.pos, PH.game.NBA[a.team]?.name].some(s => s && normalize(s).includes(query));
+    if (pool === 'pro' && (a.team === 'LEG' || a.team === 'FA') || pool === 'leg' && a.team !== 'LEG') return false;
+    return !query || searchFields(a).some(s => s && normalize(s).includes(query));
   }
   function count(n) {
     $('king-count').textContent = n + ' 人';
@@ -93,5 +101,5 @@
     }
     highlight(choices[0]);
   }
-  PH.arcade = { init, matches, count, ratingClass };
+  PH.arcade = { init, matches, count, ratingClass, rookie, english, searchFields, normalize };
 })();

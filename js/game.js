@@ -1882,7 +1882,7 @@
     lebron: A({ key: 'lebron', tier: 'star', name: '詹姆斯', full: '勒布朗·詹姆斯', pos: '小前锋', num: 23, desc: '全能怪兽，冲击篮筐与追身大帽', h: 2.06, bw: 1.38, wing: 1.04,
       three: 0.76, mid: 0.78, lay: 0.96, dunk: 0.95, spd: 0.9, acc: 0.86, hnd: 0.85, str: 0.97, def: 0.82, blk: 0.78, stl: 0.72, vert: 0.88, sta: 0.88,
       badges: ['bully', 'poster', 'clamps', 'motor'], skin: '#7a4a2e', hair: '#120c08', style: 'buzz', beard: 'full', band: '#f4f0e0',
-      skill: { id: 'lebron', name: '追身大帽', en: 'THE BLOCK', cond: '防守时对手起步上篮/扣篮那一刻你在他身后 ≥1.4 米，追上去（自动提速）并起跳封盖', eff: '手碰到球即必定盖帽，把球钉在篮板上' } }),
+      skill: { id: 'lebron', name: '追身大帽', en: 'THE BLOCK', cond: '防守时对手起步上篮/扣篮那一刻你在他身后 ≥1.4 米，追上去并起跳封盖', eff: '追赶时自动提速，触球后按双方对抗判定盖帽，成功后有机会钉板' } }),
     giannis: A({ key: 'giannis', tier: 'star', name: '字母哥', full: '扬尼斯·阿德托昆博', pos: '大前锋', num: 7, desc: '希腊怪兽，两步从三分线冲到篮下', h: 2.11, bw: 0.96, wing: 1.16,
       three: 0.5, mid: 0.62, lay: 0.93, dunk: 0.99, spd: 0.88, acc: 0.8, hnd: 0.7, str: 0.93, def: 0.85, blk: 0.88, stl: 0.65, vert: 0.9, sta: 0.85,
       badges: ['poster', 'launch', 'acrobat', 'rim'], skin: '#5e3c2a', hair: '#0f0b08', style: 'short', beard: 'stubble',
@@ -1975,6 +1975,11 @@
   }
   // 名单信息用当日公开队表。没有确认的新号码不覆盖之前的号码，旧球员 key 保持可回看。
   for (const [k, row] of Object.entries(ROSTER_REVIEW?.identity || {})) if (ARCH[k]) Object.assign(ARCH[k], row);
+  // 早期卡片按厘米取整。只有超过半厘米的旧身高才会影响比赛判定与绑定的一致性。
+  for (const [key, a] of Object.entries(ARCH)) {
+    const height = PH.measurements?.[key]?.[0] * 0.0254;
+    if (a.team !== 'LEG' && Number.isFinite(height) && height > 0 && Math.abs(height - a.h) > 0.005) a.h = height;
+  }
   const OVR = { curry: 96, kyrie: 93, kobe: 96, luka: 95, lebron: 97, giannis: 95, shaq: 95, ginobili: 90, iverson: 93, carter: 92, maxey: 86, sengun: 85, white: 84, bridges: 82, herb: 80, kessler: 79,
     dybantsa: 77, peterson: 76, gafford: 75, joe: 74, boozer: 74, dosunmu: 73, flemings: 70, mara: 68, peat: 66, karaban: 64, delarrea: 62 };
   // 投篮包（参考 2K 的 Base + Release）：sp 出手用时倍率、dip 下蹲时长、jmp 起跳、two 两段式（在出手点停顿）
@@ -2217,7 +2222,8 @@
   };
   const KIT_WHITE = '#eeeae0';
   function kitTeamOf(a) { return a.kitTeam || (a.team === 'LEG' ? 'LAL' : a.team); }
-  function homeKit(a) { return a.matchKit || ERA_KITS[a.key] || TEAMS_NBA[kitTeamOf(a)] || null; }
+  const CLUBLESS_KIT = { jersey:'#384358', shorts:'#263349', trim:'#d7e0ef', num:'#f4f0e0' };
+  function homeKit(a) { return a.matchKit || ERA_KITS[a.key] || (a.team === 'FA' ? CLUBLESS_KIT : TEAMS_NBA[kitTeamOf(a)]) || null; }
   function whiteKit(k) {
     const dark = kitLuma(k.jersey) > 150 ? k.num || k.trim : k.jersey, edge = dark === k.jersey ? k.trim : k.jersey;
     return { jersey: KIT_WHITE, shorts: '#e2ded4', trim: dark, num: dark, ol: kitDistance(edge, KIT_WHITE) > 90 && kitDistance(edge, dark) > 60 ? edge : null, white: true };
@@ -5420,6 +5426,14 @@
     for (let n = 0; n < tier - 1; n++) F.rings.push({ x: HOOP.x, y: HOOP.y, z: HOOP.z - n * 0.09, t: -0.07 * n,
       T: 0.32 + 0.08 * n, col: n ? '#ffffff' : '#ffb653', R: 1.2 + tier * 0.36 - n * 0.28 });
   }
+  // 只在有效进球入账后结算一次。单挑、三人和五人共用，库里专属命中不为自身再蓄力。
+  function consumeShotSkill(pl, pts) {
+    const last = G.ball.lastSk;
+    G.ball.lastSk = null;
+    const skill = last?.id === pl.id ? last.sk : null;
+    if (pts === 3 && !skill && pl.arch.skill?.id === 'curry') pl.sk.streak++;
+    return skill;
+  }
   function scoreBy(id, pts, kind, name, attempt) {
     const a = attempt || G.players[id].action;
     name = alleyName(a) || name;
@@ -5431,8 +5445,7 @@
     const st = G.stats[id]; st.fg++; if (pts === 3) st.tp++; if (kind === 'dunk') st.dunk++; if (kind === 'dunk' || kind === 'lay') st.inm++;
     const pl = G.players[id], t = pl.team, train = G.mode === 'train' && G.train.role === 'off';
     G.lastScorer = id; G.lastMakeAt = G.time; G.net = 1; G.ball.dead = true; G.streak[id]++; if (!teamPlay()) cold(1 - id, true);
-    const lsk = G.ball.lastSk && G.ball.lastSk.id === id ? G.ball.lastSk.sk : null; G.ball.lastSk = null;
-    if (pl.arch.skill && pl.arch.skill.id === 'curry' && pts === 3 && !lsk) pl.sk.streak++;
+    const lsk = consumeShotSkill(pl, pts);
     tkAdd(pl, 13 + 4 * (pts - 2) + 4 * Math.min(3, G.streak[id] || 0)); tkAdd(OP(G.players[id]), -4);
     const andOne = !!(attempt ?? pl.action)?.shootingFoul;
     const oppS = G.score[1 - id], win = !andOne && !train && (winsWith(id, pts) || (G.glen > 0 && G.gclock <= 0 && G.score[id] + pts > oppS)), buzzer = win && (oppS >= G.target - 2 || G.sd || (G.glen > 0 && G.gclock <= 2));
@@ -5481,7 +5494,7 @@
     if (a?.alley || /^空接/.test(name || '')) alleyMade(id, kind, a);
     const st = G.stats[id], pl = G.players[id]; st.fg++; if (pts === 3) st.tp++; if (kind === 'dunk') st.dunk++; if (kind === 'dunk' || kind === 'lay') st.inm++;
     G.lastScorer = id; G.lastMakeAt = G.time; G.net = 1; G.ball.dead = true; G.streak[id]++; for (const p of G.players) if (TM(p) !== TM(pl)) G.streak[p.id] = 0;
-    G.ball.lastSk = null;
+    consumeShotSkill(pl, pts);
     tkAdd(pl, 13 + 4 * (pts - 2) + 4 * Math.min(3, G.streak[id] || 0)); tkAdd(OP(pl), -4);
     sfx(kind === 'dunk' ? 'dunk' : 'swish');
     const hot = G.streak[id] >= K.hcHotN, pa = pl.action, andOne = G.mode === 't3' && !!(attempt ?? pa)?.shootingFoul;

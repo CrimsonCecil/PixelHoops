@@ -33,6 +33,8 @@ def keys(names):
 
 
 def paint(k):
+    if k=='drewpeterson':return dict(style='short',skin='#ebc3a7',hair='#32251f',beard='stubble')
+    if k=='tyrekekey':return dict(style='curlfade',skin='#bd815e',hair='#171214',beard='')
     style = next((s for s, names in STYLES.items() if k in keys(names)), 'short')
     tones = [
         ('#e7b58b','henri veesaar|tyler bilodeau|grant nelson|ben saraf|liam mcneeley|hannes steinbach|zach collins|tarik biberovic|johnny furphy|nick martinelli|quinten post|richie saunders|simone fontecchio|vladislav goldin|bogoljub markovic|pete nance|cormac ryan|rocco zikarsky|dalton knecht|tyler nickel|brooks barnhizer|josh dix|nikola topic|colin castleton|pat spencer|drew timme|branden carlson|vit krejci|micah potter|sean pedulla|maxime raynaud|nate bittle|kyle filipowski|svimykhailiuk|tristan vukcevic|carson cooper|lawson lovering|donte divincenzo'),
@@ -73,6 +75,7 @@ def rates(s):
 
 def position(key,p,s):
     h = p['inches']
+    if key=='tyrekekey':return '得分后卫'
     if key in ('bensimmons','tyusjones','ryannembhard','nikolatopic'): return '控球后卫'
     if p['position']=='C' or key in ('kevonlooney','markwilliams','derecklivelyii'):return '中锋'
     if p['position']=='G':return '控球后卫' if h<=74 or s['AST']*36>max(90,s['MIN'])*5.2 else '得分后卫'
@@ -132,7 +135,7 @@ def card(key,p,s):
     name=full.split('·')[-1]
     if name in ['詹姆斯','乔丹','霍华德','波特','哈里斯','威廉姆斯','琼斯','米切尔','卡特','史密斯','安德森','默里','曼','米勒','科林斯','布朗','约翰逊']:
         name=full.split('·')[0][-2:]+'·'+name
-    name={'bronnyjames':'布朗尼','deandrejordan':'小乔丹','derecklivelyii':'莱夫利','traycejacksondavis':'TJD','dorianfinneysmith':'芬尼-史密斯'}.get(key,name)
+    name={'drewpeterson':'德鲁·彼得森','bronnyjames':'布朗尼','deandrejordan':'小乔丹','derecklivelyii':'莱夫利','traycejacksondavis':'TJD','dorianfinneysmith':'芬尼-史密斯'}.get(key,name)
     out=dict(key=key,team=p['team'],name=name,full=full,pos=pos,num=p['num'],desc=desc,h=round(h*.0254,4),bw=round(max(.78,min(1.4,w/222)),3),wing=1,
              badges=badge,form='quick' if r['three']>=77 else 'high' if big else 'std',dpk='big' if pos=='中锋' else 'wing' if '前锋' in pos else 'std',
              sig=[r[f]/100 for f in ['hook','flo','fade']],ext=[r[f] for f in ACTIVE[14:20]],**paint(key))
@@ -202,7 +205,7 @@ def compile_data(window, *, fresh_totals=None):
     ids=[g for v in window['schedule'].values() for g in v]
     if (window['year']!=2027 or set(days)!=set(window['schedule']) or len(set(ids))!=len(ids)
         or not all(type(g) is str and g.isdigit() for g in ids)
-        or len(ids)<30 or window['fields']!=fields or len(source)!=529):
+        or len(ids)<30 or window['fields']!=fields or len(source)!=531):
         raise ValueError('Incomplete or wrong season')
     measurements,tags,passing,ft,identity,cards,targets,recent={},{},{},{},{},[],{},{}
     seen=set()
@@ -252,6 +255,9 @@ def compile_data(window, *, fresh_totals=None):
     generated='window.PH.RX.players.push(\n'+',\n'.join('  '+pack(c) for c in cards)+'\n);\n'
     generated+=assign('RX.review.identity',identity)
     generated+='window.PH.RX.season = {asOf:'+pack(stamp)+',fields:'+pack(FIELDS)+',targets:'+table(targets)+'};\n'
+    # Selection metadata is independent of progression tiers and weekly ratings.
+    lookup = {key:[row[0],int(row[8]==0 and not row[11] and row[3]!='FA')] for key,row in source.items()}
+    generated+='window.PH.RX.directory = '+table(lookup)+';\n'
     generated+=FORM+'\nwindow.PH.RX.recent = {end:'+pack(str(end))+',games:'+str(len(ids))+',players:'+table(recent)+'};\n'
     return {'roster':generated,'measurements':assign('measurements',measurements)+assign('buildTags',tags),
             'r5':assign('R5.P',passing),'r2k':assign('R2K.FT',ft)},recent
@@ -266,7 +272,12 @@ def run(path,apply=False,check=False):
     for file,block in parts.items():
         dst=JS/(file+'.js')
         orig=dst.read_text()
-        result=orig.split(MARK)[0].rstrip()+'\n\n'+MARK+'\n'+block
+        if orig.count(MARK)!=1:raise ValueError('Missing or duplicate generated section in '+file)
+        prefix,old=orig.split(MARK)
+        endmark='// End PH season snapshot'
+        suffix=old.partition(endmark)[2]
+        if endmark not in old:raise ValueError('Missing generated section end in '+file)
+        result=prefix+MARK+'\n'+block+endmark+suffix
         if orig!=result:changes[dst]=result
     if check and changes:raise ValueError('Outdated generated files: '+str(list(changes)))
     if apply:

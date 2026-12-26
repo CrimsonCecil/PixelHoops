@@ -38,17 +38,19 @@
       '</span><span class="fw-pair">' + s.before + ' <i>→</i> <b>' + s.after +
       '</b></span><em>' + (up ? '+' : '−') + Math.abs(s.delta) + '</em></span>';
   }
+  // 已离队的卡仍可出现在上期周报中，不能把 FA 当作一支五对五球队。
+  const club = ab => PH.game.NBA[ab] || { city:'', name:'离队球员', jersey:'#384358', trim:'#d7e0ef' };
   function render() {
     const q = all ? search.value.trim().toLowerCase() : '';
     const items = all ? report.rows.filter(r => {
-      const team = PH.game.NBA[r.team];
-      return [r.name, PH.game.ARCH[r.key].full, r.key, r.team, team.city + team.name]
+      const team = club(r.team);
+      return [r.name, PH.game.ARCH[r.key].full, PH.arcade.english(PH.game.ARCH[r.key]), r.key, r.team, team.city + team.name]
         .some(v => v && v.toLowerCase().includes(q));
     }) : report.rows.slice(0,count);
     items.sort((a,b) => Number(b.name.toLowerCase() === q)-Number(a.name.toLowerCase() === q));
     const fragment = document.createDocumentFragment();
     for (const r of items) {
-      const a = PH.game.ARCH[r.key], team = PH.game.NBA[r.team];
+      const a = PH.game.ARCH[r.key], team = club(r.team);
       const first = r.changes[0];
       const second = r.changes.find(s => first.delta*s.delta < 0) || r.changes[1];
       const extra = r.changes.filter(s => s !== first && s !== second);
