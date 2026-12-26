@@ -6,7 +6,8 @@ const vm = require('node:vm');
 function load(disk) {
   const ctx = vm.createContext({ localStorage: disk, console, performance: { now: () => 0 }, setTimeout() {} });
   ctx.window = ctx;
-  for (const n of ['tune', 'ptype', 'courts', 'render', 'roster', 'measurements', 'r5', 'r2k', 'game', 'circuit']) {
+  vm.runInContext('let seed = 17; Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)', ctx);
+  for (const n of ['tune', 'ptype', 'courts', 'render', 'roster', 'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history', 'game', 'circuit']) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', n + '.js'), 'utf8'), ctx, { filename: n + '.js' });
   }
   return ctx.PH;
@@ -163,6 +164,7 @@ assert.equal(resumed.get().picks[2], oldBig[1]);
 let tierSave = null;
 const strength = load({ getItem: () => tierSave, setItem: (_, raw) => { tierSave = raw; } }), D = strength.circuit;
 const ovr = ks => ks.reduce((n, k) => n + arch[k].ovr, 0) / ks.length;
+const teamsSeen = D.stages.map(() => new Set());
 function tier(n) {
   assert.ok(D.reset());
   strength.TUNE.set(D.strength.key, n);
@@ -175,11 +177,28 @@ function tier(n) {
   const s = D.get();
   assert.equal(s.level, n);
   assert.equal(JSON.stringify(s.rivals), JSON.stringify(scouting));
-  assert.ok(s.rivals.every((ks, i) => !i || ovr(ks) > ovr(s.rivals[i - 1])), 'station progression is preserved');
+  const id = k => arch[k].baseKey || k, club = k => arch[k].edition || arch[k].team;
+  assert.equal(new Set([...s.rivals.flat(), ...s.packs.flat()].map(id)).size, 24);
+  assert.equal(new Set(s.rivals.map(row => engine.history.logo(club(row[0])))).size, 5);
+  for (const [i, ks] of s.rivals.entries()) {
+    const team = club(ks[0]);
+    assert((i < 3 ? engine.history.current : engine.history.featured).includes(team));
+    assert(ks.every((k, j) => club(k) === team && D.roles[j].pos.test(arch[k].pos)));
+    assert(!i || ovr(ks) > ovr(s.rivals[i - 1]));
+    if (n === D.strength.base) teamsSeen[i].add(team);
+  }
   return [ovr(s.packs.flat()), ovr(s.rivals.flat())];
 }
-const low = tier(72), normal = tier(86), high = tier(94);
-assert.ok(low.every((v, i) => v + 6 < normal[i] && normal[i] + 4 < high[i]), 'one knob shifts both draft and opponents materially');
+// 同队三人组的上限受真实名单限制。多届比较调档的影响，避免拿一支球队代表整档。
+function average(n) {
+  const samples = Array.from({length: 30}, () => tier(n));
+  return [0, 1].map(i => samples.reduce((sum, v) => sum + v[i], 0) / samples.length);
+}
+const low = average(72), normal = average(86), high = average(94);
+assert.ok(low[0] + 6 < normal[0] && normal[0] + 4 < high[0], 'draft strength');
+assert.ok(low[1] + 6 < normal[1] && normal[1] + 1.5 < high[1], 'same-team opponent strength');
+assert.ok(teamsSeen.every(teams => teams.size >= 4), 'a new run draws fresh clubs at every stage');
+for (let n = 72; n <= 94; n++) tier(n);
 assert.ok(D.reset() && D.setLevel(83));
 assert.equal(strength.TUNE.get(D.strength.key), 72, 'pre-run slider does not alter the active profile');
 assert.ok(D.openPack(0));

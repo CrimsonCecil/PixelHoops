@@ -9,7 +9,7 @@ const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout: () => 
   localStorage: { getItem: (k) => saved.get(k) || null, setItem: (k, v) => saved.set(k, v) } });
 ctx.window = ctx;
 vm.runInContext('let seed = 17; Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)', ctx);
-for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'game', 'tape', 'team3', 'circuit']) {
+for (const name of ['tune', 'ptype', 'render', 'roster', 'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history', 'game', 'tape', 'team3', 'circuit']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8'), ctx, { filename: name + '.js' });
 }
 const { game, T3, circuit } = ctx.PH, G = game.G;
@@ -35,7 +35,7 @@ assert.deepEqual({ score: [...G.score], target: G.target, clock: T3.T.clock }, s
 assert.deepEqual(standard, { score: [0, 0], target: 21, clock: 24 });
 assert.equal(G.players.filter(p => p.ctrl === 'p1').length, 1);
 assert.deepEqual(Array.from(G.players.slice(0, 3), p => p.arch.key), Array.from(circuit.get().picks));
-assert.deepEqual(Array.from(G.players.slice(3), p => p.arch.key), [...circuit.stages[3].rivals]);
+assert.deepEqual(Array.from(G.players.slice(3), p => p.arch.key), [...circuit.get().rivals[3]]);
 assert.equal(G.off, 0, '普通开球流程');
 assert.equal(G.stats.reduce((n, p) => n + (p.pts || 0), 0), 0);
 

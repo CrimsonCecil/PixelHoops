@@ -30,14 +30,6 @@
     { name: '冠军球馆', team: '王座三人组', court: 'arena', rivals: ['curry', 'lebron', 'shaq'],
       style: '贴库里会让出突破，收缩又会漏射手；奥尼尔守着篮筐。', tip: '用掩护找库里的对位；詹姆斯一补，立刻找他漏掉的人。', diff: 2 },
   ];
-  // 其他档位就近换同类型球员，保留每站的首发风格和对手强度梯度。
-  const RIVAL_STYLE = [
-    [[0, 'hnd', 'spd'], [0, 'lay', 'spd'], [2, 'dreb', 'blk']],
-    [[1, 'three', 'def'], [1, 'three', 'mid'], [2, 'three', 'dreb']],
-    [[0, 'def', 'three'], [2, 'dunk', 'oreb'], [2, 'blk', 'dreb']],
-    [[0, 'hnd', 'three'], [1, 'mid', 'spd'], [2, 'dunk', 'blk']],
-    [[0, 'three', 'hnd'], [1, 'lay', 'hnd'], [2, 'str', 'post']],
-  ];
   const ALT_SCOUT = [
     '对手持球人喜欢往里冲，内线会守在篮下。', '两名外线能接球投，内线也会往外弹。',
     '对手会冲抢前场板，护筐人留在篮下等封盖。', '盯住对手的挡拆顺下，还要照看弱侧的中投。',
@@ -58,7 +50,8 @@
   }))));
 
   const arch = (k) => PH.game?.ARCH[k];
-  // 选秀、动态对手和热身共享同一份位置候选表，普通历史球员仅参与自由选人。
+  // 我方选秀和热身填空沿用原卡池。赛季卡与代表卡视为同一个人。
+  const identity = k => arch(k).baseKey || k;
   const pools = ROLES.map(role => PH.game.ROSTER.filter(k => {
     const a = arch(k);
     return (!a.historical || a.legend) && role.pos.test(a.pos);
@@ -66,34 +59,67 @@
   const pool = i => pools[i];
   let setupLevel = null; // 选秀页只调整本届；调参台的配置仍是下次默认。
   const level = (r) => r?.level ?? setupLevel ?? clamp(Math.round(PH.TUNE.get(LEVEL.key)), LEVEL.min, LEVEL.max);
-  const star = (k, f) => arch(k)[f] ?? 0.5;
+  // 先按同队最强的持球手、侧翼、内线组合给现役队分档。经典队复用选队页的精选赛季。
+  function club(id, keys) {
+    const [guards, wings, bigs] = ROLES.map(role => keys.filter(k => role.pos.test(arch(k).pos)));
+    const core = new Set(keys.slice().sort((a, b) => arch(b).ovr - arch(a).ovr).slice(0, 5));
+    const trios = [];
+    for (const g of guards) for (const w of wings) for (const b of bigs) {
+      if (g === w || w === b) continue;
+      const row = [g, w, b], total = arch(g).ovr + arch(w).ovr + arch(b).ovr;
+      // 同分优先保留队内核心，让控球更好的球员发起。
+      const star = Math.max(arch(g).ovr, arch(w).ovr, arch(b).ovr);
+      trios.push({ row, total, star, starters: row.filter(k => core.has(k)).length });
+    }
+    trios.sort((a, b) => b.total - a.total || b.star - a.star || arch(b.row[0]).hnd - arch(a.row[0]).hnd);
+    return { team: PH.history.logo(id), trios };
+  }
+  let tiers;
+  function rivalTiers() {
+    const H = PH.history;
+    const rank = clubs => clubs.filter(c => c.trios.length).sort((a, b) => a.trios[0].total - b.trios[0].total);
+    const current = rank(H.current.map(id => club(id, PH.game.ROSTER.filter(k => arch(k).team === id))));
+    const classic = rank(H.featured.map(id => club(id, H.eraRoster(id))));
+    const third = current.length / 3;
+    return [current.slice(0, third), current.slice(third, 2 * third), current.slice(2 * third),
+      classic, classic.slice(Math.floor(classic.length / 2))];
+  }
+  // 默认档围绕三人平均总评 80、83、86、89、92 抽队，低档也留出逐站成长空间。
   const rivalCache = new Map();
   function rivals(n) {
-    if (n === LEVEL.base) return stages.map((s) => s.rivals.slice());
+    // 预览和首包共用同一份赛程；重开新一届才重新抽队。
     if (!rivalCache.has(n)) {
-      const used = new Set();
-      const table = [];
-      for (const [i, s] of stages.entries()) {
-        const row = [];
-        const total = keys => keys.reduce((sum, k) => sum + arch(k).ovr, 0);
-        for (const [j, a] of s.rivals.entries()) {
-          const [role, ...traits] = RIVAL_STYLE[i][j], target = arch(a).ovr + n - LEVEL.base;
-          const rating = (k) => Math.abs(arch(k).ovr - target) + traits.reduce((e, f) => {
-            // 同总评时偏向这站战术用得到的能力，同时优先保留原本的球员特点。
-            return e + 2 * Math.abs(star(a, f) - star(k, f)) - 2 * star(k, f);
-          }, k === a ? -0.5 : 0);
-          const available = pool(role).filter(k => !used.has(k));
-          // 低档位会有很多同分球员。最后一席优先挑能让下一站略强的同位置人选。
-          const floor = i && j === SLOTS - 1 ? total(table[i - 1]) - total(row) : -Infinity;
-          const stronger = available.filter(k => arch(k).ovr > floor);
-          const k = (stronger.length ? stronger : available).reduce((best, k) => !best || rating(k) < rating(best) ? k : best, null);
-          used.add(k); row.push(k);
+      tiers ||= rivalTiers();
+      const teams = new Set(), used = new Set(), table = [];
+      let ceiling = Infinity;
+      // 从冠军站向前选，给历史强队留出核心，也保证前一站的实际总评更低。
+      for (let i = stages.length - 1; i >= 0; i--) {
+        const target = Math.min(ceiling, SLOTS * Math.max(LEVEL.min + 2 * (i + 1), n + (i - 2) * 3));
+        const choices = [];
+        for (const { team, trios } of tiers[i]) {
+          if (teams.has(team)) continue;
+          // 默认及以上至少两人来自队内前五，低档允许轮换阵容。
+          let best;
+          for (const t of trios) {
+            if (t.total > ceiling || (n >= LEVEL.base && t.starters < 2) || t.row.some(k => used.has(identity(k)))) continue;
+            if (!best || Math.abs(t.total - target) < Math.abs(best.total - target)) best = t;
+            if (t.total <= target) break;
+          }
+          if (best) choices.push({ team, ...best, gap: Math.abs(best.total - target) });
         }
-        table.push(row);
+        choices.sort((a, b) => a.gap - b.gap);
+        // 每队只有一次抽签机会。至少保留最接近的五队和并列队，避免末站固定一家。
+        const limit = Math.max(SLOTS, choices[Math.min(4, choices.length - 1)].gap);
+        const pool = choices.filter(c => c.gap <= limit);
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        table[i] = pick.row;
+        ceiling = pick.total - SLOTS;
+        teams.add(pick.team);
+        pick.row.forEach(k => used.add(identity(k)));
       }
       rivalCache.set(n, table);
     }
-    return rivalCache.get(n).map((row) => row.slice());
+    return rivalCache.get(n).map(row => row.slice());
   }
   const matchRivals = (r, i) => (r.rivals || rivals(level(r)))[i].slice();
   function scout(r, i) {
@@ -117,7 +143,7 @@
     players: r.picks.slice(),
   });
   function warmup(r, i) {
-    const away = matchRivals(r, i), used = new Set([...(r.rivals || rivals(level(r))).flat(), ...r.picks.filter(Boolean)]);
+    const away = matchRivals(r, i), used = new Set([...(r.rivals || rivals(level(r))).flat().map(identity), ...r.picks.filter(Boolean)]);
     const home = r.picks.map((k, j) => {
       if (k) return k;
       const choice = pool(j).filter((v) => !used.has(v)).reduce((a, b) =>
@@ -166,7 +192,7 @@
       const best = r.best && { ...LEGACY[r.best.crew], seals: r.best.seals, losses: r.best.losses };
       const next = fresh(best, r.titles, r.revision || 0);
       if (r.started) Object.assign(next, { started: true, level: LEVEL.base, legacy: r.crew, picks: LEGACY[r.crew].players.slice(),
-        rivals: rivals(LEVEL.base), stage: r.stage, records: r.records, losses: r.losses, last: r.last });
+        rivals: stages.map(s => s.rivals.slice()), stage: r.stage, records: r.records, losses: r.losses, last: r.last });
       return next;
     }
     if (r.version !== 2 || !Array.isArray(r.picks) || r.picks.length !== SLOTS || !Array.isArray(r.packs) || r.packs.length !== SLOTS ||
@@ -195,7 +221,7 @@
     let raw;
     try { raw = localStorage.getItem(KEY); } catch (err) { persistent = false; return false; }
     if (raw === snapshot) return false;
-    snapshot = raw; setupLevel = null;
+    snapshot = raw; setupLevel = null; rivalCache.clear();
     let saved = null;
     try { saved = JSON.parse(raw); } catch (err) { /* 损坏的旧档不挡住开赛。 */ }
     run = restore(saved) || fresh();
@@ -220,7 +246,7 @@
     if (sync() || !validSlot(i) || run.started || i !== nextSeat(run)) return false;
     if (run.packs[i]) return true;
     if (run.level == null) { run.level = level(); run.rivals = rivals(run.level); }
-    const excluded = new Set([...run.rivals.flat(), ...run.packs.flat().filter(Boolean)]);
+    const excluded = new Set([...run.rivals.flat().map(identity), ...run.packs.flat().filter(Boolean)]);
     run.packs[i] = deal(i, run.level, excluded);
     return save();
   }
@@ -230,7 +256,7 @@
   }
   function reset() {
     if (sync()) return false;
-    setupLevel = null; pending = null; run = fresh(run.best, run.titles, run.revision || 0); return save();
+    setupLevel = null; pending = null; rivalCache.clear(); run = fresh(run.best, run.titles, run.revision || 0); return save();
   }
   function begin(slot = 0) {
     if (sync()) return null;

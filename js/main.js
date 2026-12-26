@@ -1379,7 +1379,7 @@
     const used = new Set();
     return ladder.map((k) => {
       const a = GM.ARCH[k], h = [...k].reduce((n, c) => n + c.charCodeAt(0), 0);
-      let t = KING_TAG[k];
+      let t = KING_TAG[a.baseKey || k];
       if (!t || used.has(t)) {
         const cand = KING_TRAIT.map(([f, base, L]) => [(a[f] || 0) - base, L]).sort((x, y) => y[0] - x[0]);
         for (const [, L] of cand) { const c = L.map((_, i) => L[(h + i) % L.length]).find((x) => !used.has(x)); if (c) { t = c; break; } }
@@ -1398,22 +1398,42 @@
     KR = null;
   }
   function kingSaved() { return kingSave && kingSave.arch === opts.arch0 ? kingSave : null; }
-  // 按能力档各抽一人；位置尽量错开：相邻两关不同位置，同一位置（后卫 / 锋线 / 内线）最多两人
-  function kingRoll() {
-    const ov = (k) => GM.ARCH[k].ovr, grp = (k) => PH.T3.position(GM.ARCH[k]), rnd = (a) => a[(Math.random() * a.length) | 0];
-    const pools = KING_BANDS.map(([lo, hi]) => { const p = GM.featuredRoster.filter((k) => k !== opts.arch0 && ov(k) >= lo && ov(k) <= hi); return p.length ? p : GM.featuredRoster.filter((k) => k !== opts.arch0).sort((a, b) => Math.abs(ov(a) - lo) - Math.abs(ov(b) - lo)).slice(0, 6); });
-    let best = null, bestBad = 1e9;
-    for (let n = 0; n < 200 && bestBad; n++) {
-      const L = [], cnt = {}; let bad = 0;
-      for (const p of pools) {
-        const prev = L.length ? grp(L[L.length - 1]) : null, free = p.filter((k) => !L.includes(k));
-        const ok = free.filter((k) => grp(k) !== prev && (cnt[grp(k)] || 0) < 2);
-        if (!ok.length) bad++;
-        const k = rnd(ok.length ? ok : free.length ? free : p); L.push(k); cnt[grp(k)] = (cnt[grp(k)] || 0) + 1;
+  // 每档每人一张票。保留代表卡，另收录能打进更高档的最强赛季，避免球龄长的人占满卡池。
+  const kingId = k => GM.ARCH[k]?.baseKey || k;
+  let kingPools;
+  function kingPool(i) {
+    if (!kingPools) {
+      const bands = KING_BANDS.map(() => new Map());
+      const band = ovr => KING_BANDS.findIndex(([lo, hi]) => ovr >= lo && ovr <= hi);
+      for (const k of GM.ROSTER) {
+        const a = GM.ARCH[k];
+        if (a.team !== 'FA') bands[band(a.ovr)]?.set(k, a);
       }
-      if (bad < bestBad) { best = L; bestBad = bad; }
+      // 扫描轻量赛季行，抽中后才建立完整赛季卡。
+      for (const id of PH.history.clubIds) for (const row of PH.historyData.clubs[id]) {
+        const base = row[0], a = GM.ARCH[base];
+        if (a.team === 'FA' || band(row[1]) <= band(a.ovr)) continue;
+        const card = PH.history.editionPreview(GM.ARCH, id, row, 'ovr'), pool = bands[band(card.ovr)];
+        if (pool && card.ovr > (pool.get(base)?.ovr ?? a.ovr)) pool.set(base, card);
+      }
+      kingPools = bands.map(pool => Array.from(pool, ([id, a]) => ({ id, key: a.key, pos: PH.T3.position(a) })));
     }
-    kingLadder = best;
+    return kingPools[i];
+  }
+  // 相邻关不同位置，后卫、锋线、内线各不超过两人。
+  function kingRoll() {
+    const used = new Set([kingId(opts.arch0)]), counts = {};
+    let prev;
+    kingLadder = KING_BANDS.map((_, i) => {
+      const free = kingPool(i).filter(a => !used.has(a.id));
+      const fits = free.filter(a => a.pos !== prev && (counts[a.pos] || 0) < 2);
+      const pool = fits.length ? fits : free;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      used.add(pick.id);
+      prev = pick.pos;
+      counts[prev] = (counts[prev] || 0) + 1;
+      return pick.key;
+    });
   }
   function kingD(s) {
     const D = GM.DIFF, t = KING_T[s], i = Math.min(1, Math.floor(t)), f = t - i, o = { name: KING_AI[s] };
@@ -1425,7 +1445,7 @@
   function kingLadderView() {
     const sv = kingSaved();
     if (sv) kingLadder = sv.ladder.slice();
-    else if (!kingLadder || kingLadder.includes(opts.arch0)) kingRoll();
+    else if (!kingLadder || kingLadder.some(k => kingId(k) === kingId(opts.arch0))) kingRoll();
     const at = sv ? sv.stage : 0, see = (i) => sv ? sv.open || i < at || i === at && sv.retry > 0 : opts.kreveal === 'show';
     $('lk-lives').innerHTML = kingLives(sv ? sv.lives : KING_LIVES);
     show('lk-quit', !!sv);
@@ -1495,9 +1515,10 @@
     kingShow();
     const arena = panel.querySelector('.kd-stage'), [left,right] = arena.querySelectorAll('.kd-floor > canvas');
     if (draw) {
-      const pool = GM.featuredRoster.filter(k => k !== KR.arch && !KR.ladder.includes(k));
+      const used = new Set([KR.arch, ...KR.ladder].map(kingId));
+      const pool = kingPool(s).filter(a => !used.has(a.id));
       arena.querySelectorAll('.kd-pack canvas').forEach((cv,i) => {
-        const key = i === 8 ? op.key : pool[(s*47+i*61) % pool.length];
+        const key = i === 8 ? op.key : pool[(s*47+i*61) % pool.length].key;
         R.playerPreview(cv,GM.ARCH[key] || op,1);
       });
     }

@@ -23,6 +23,7 @@
   const yearOf = id => +id.slice(0,4);
   const historic = id => !!id && Object.hasOwn(raw.clubs,id);
   const clubIds = Object.keys(raw.clubs).sort((a,b)=>yearOf(b)-yearOf(a)||a.localeCompare(b));
+  const featured = ('1996CHI 2001LAL 2017GSW 2013MIA 2016CLE 2008BOS 2004DET 2011DAL 1995HOU 2014SAS 1986BOS 1987LAL 2001PHI 1998UTA 2000TOR 1996SEA 1972LAL 1965BOS 1983PHI 1995ORL 2005PHO 2019TOR 2021MIL 2023DEN 2025OKC').split(' ').filter(historic);
   const logo = id => teams[id]?.logo || id;
   function club(id) {
     const y = yearOf(id), code = id.slice(4);
@@ -179,7 +180,7 @@
   function legendGroup(a) {
     return groupsByRoute.get(a.skill?.type==='legacy' ? a.skill.route : a.key);
   }
-  PH.history={legendGroups,legendGroup,emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
+  PH.history={featured,legendGroups,legendGroup,emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
     active:a=>a.team!=='LEG'&&a.team!=='FA',
     legend:a=>!a.edition&&a.team==='LEG'&&(!a.historical||a.legend),
     describe:id=>season(yearOf(id))+' '+teams[id].city+teams[id].name,

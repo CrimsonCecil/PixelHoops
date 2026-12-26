@@ -37,9 +37,11 @@
     const v = preview = { frame, options: { slots: keys.map(arch => ({ arch, role:'cpu' })),
       local:0, replay:false, clock:PH.circuit.rules.clock, target:PH.circuit.rules.target, diff } };
     const doc = frame.contentDocument;
+    // 经典赛季和新增传奇在独立试赛窗口里也要使用抽中的那张卡。
+    const needsHistory = keys.some(k => GM.ARCH[k].edition || GM.ARCH[k].historical);
     const sources = Array.from(document.scripts, s => s.src).filter(src => {
       const m = src && new URL(src).pathname.match(/\/js\/([\w-]+)\.js$/);
-      return m && logic.has(m[1]);
+      return m && (logic.has(m[1]) || needsHistory && ['history-data', 'history-skills', 'history-looks', 'history'].includes(m[1]));
     });
     const fail = () => {
       if (preview !== v) return;
