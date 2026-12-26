@@ -743,8 +743,8 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 .bcol { bottom: auto; --bcol-top: 40%; top: max(var(--bcol-top), calc(var(--pcard-bottom, 0px) + var(--u) * 2)); }
 #stage.touch .bcol { --bcol-top: 34%; }
 #shotcard { top: auto; bottom: calc(var(--u) * 16); }
-/* 档位字母沿用属性色阶（main.js vcl）：S 金 / A 紫 / B 蓝 / C 绿 / D 灰 */
-:root { --tS: var(--rating-purple); --tA: var(--rating-gold); --tB: var(--rating-blue); --tC: var(--rating-green); --tD: var(--rating-grey); }
+/* 档位字母沿用属性色阶：S 紫 / A 橙 / B 蓝 / C 绿 / D 灰 */
+:root { --tS: var(--rating-purple); --tA: var(--rating-orange); --tB: var(--rating-blue); --tC: var(--rating-green); --tD: var(--rating-grey); }
 .tS { --tc: var(--tS); } .tA { --tc: var(--tA); } .tB { --tc: var(--tB); } .tC { --tc: var(--tC); } .tD { --tc: var(--tD); } .tX { --tc: #4a5070; }
 .pcard i.tS, .pcard i.tA, .pcard i.tB, .pcard i.tC, .pcard i.tD, .pcard em.tS, .pcard em.tA, .pcard em.tB, .pcard em.tC { color: var(--tc); }
 /* 总评与属性同一色阶（main.js vcl）：总评所在的卡、按钮、数字都取 --rating */
@@ -755,9 +755,9 @@ button.pick .pk-c { grid-row: 1 / 3; grid-column: 3; font-size: var(--fs-xs); co
 /* 选人卡：左侧色条 + 总评颜色 = 档位 */
 .pk-grid .pkc { border-left: calc(var(--u) * 2) solid var(--tc, var(--line)); }
 .pk-grid .pkc .pko { color: var(--tc); text-shadow: 0 0 calc(var(--u) * 2) color-mix(in srgb, var(--tc) 45%, transparent); }
-.pk-grid .pkc:is(.rating-purple, .rating-gold) { background: linear-gradient(90deg, color-mix(in srgb, var(--rating) 18%, transparent), transparent 62%); box-shadow: inset 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--rating) 25%, transparent); }
-.pk-grid .pkc.rating-orange { background: linear-gradient(90deg, color-mix(in srgb, var(--rating) 12%, transparent), transparent 60%); }
-.pk-grid .pkc:is(.rating-purple, .rating-gold) .pko { text-shadow: var(--rating-glow); }
+.pk-grid .pkc:is(.rating-purple, .rating-orange) { background: linear-gradient(90deg, color-mix(in srgb, var(--rating) 18%, transparent), transparent 62%); box-shadow: inset 0 0 calc(var(--u) * 3) color-mix(in srgb, var(--rating) 25%, transparent); }
+.pk-grid .pkc.rating-gold { background: linear-gradient(90deg, color-mix(in srgb, var(--rating) 12%, transparent), transparent 60%); }
+.pk-grid .pkc:is(.rating-purple, .rating-orange) .pko { text-shadow: var(--rating-glow); }
 .pcard em.tS { text-shadow: 0 0 4px rgba(93, 255, 138, 0.7); }
 .pk-grid .pkc.on { background: var(--blue); }
 .pk-grid .pkc.on .pko { color: #0b2a55; text-shadow: none; }
@@ -830,14 +830,27 @@ button.pick .pk-n small { color: var(--tc, var(--gold)); }
 @keyframes nping { 0%,100% { transform: translateX(-50%) scale(1); } 20% { transform: translateX(calc(-50% - 6px)) scale(1.12); } 40% { transform: translateX(calc(-50% + 6px)) scale(1.12); } 60% { transform: translateX(calc(-50% - 3px)) scale(1.06); } }
 
 /* V2.2：属性数值按高低配色（越高越醒目），主宰加成 */
-:root { --rating-grey: #7a8098; --rating-white: #e8ecf5; --rating-green: #3ad46a; --rating-blue: #3d9bff; --rating-purple: #f2d4ff; --purple-edge: #ce77ff; --purple-aura: #a140fc; --rating-orange: #ff893e; --rating-gold: #ffda47; }
+:root { --rating-grey: #7a8098; --rating-white: #e8ecf5; --rating-green: #3ad46a; --rating-blue: #3d9bff; --rating-gold: #e2be5d; --rating-orange: #ff963f; --rating-purple: #e391ff; --purple-edge: #ce77ff; --purple-aura: #a140fc; }
 .rating-grey { --rating: var(--rating-grey); --rating-weight: normal; --rating-glow: none; }
 .rating-white { --rating: var(--rating-white); --rating-weight: normal; --rating-glow: none; }
 .rating-green { --rating: var(--rating-green); --rating-weight: normal; --rating-glow: none; }
 .rating-blue { --rating: var(--rating-blue); --rating-weight: normal; --rating-glow: none; }
-.rating-orange { --rating: var(--rating-orange); --rating-weight: normal; --rating-glow: 0 0 3px #ff6a2038; --rank-count: 1; }
-.rating-gold { --rating: var(--rating-gold); --rating-weight: bold; --rating-glow: 0 0 5px #ffb70099; --rank-count: 2; }
-.rating-purple { --rating: var(--rating-purple); --rating-weight: bold; --rating-glow: 0 1px 1px #47196b, 0 0 4px #b83eff, 0 0 9px #af43ffbf; --rank-count: 3; }
+.rating-gold, .pd-grade-4 {
+  --rating: var(--rating-gold); --rating-weight: normal;
+  --rating-glow: none;
+}
+.rating-orange, .pd-grade-5 {
+  --rating: var(--rating-orange); --rating-weight: bold;
+  --rating-glow: 0 1px #692306, 0 0 5px #ff621ca6;
+  --meter-fill: linear-gradient(90deg, #f45718, #ff9434 90%, #ffbe64);
+  --meter-light: inset 0 1px #ffce7b91, 0 0 5px #ff641775;
+}
+.rating-purple, .pd-grade-6 {
+  --rating: var(--rating-purple); --rating-weight: bold;
+  --rating-glow: 0 1px #511575, 0 0 3px #b01bff, 0 0 8px #ac31ffed, 0 0 13px #9323ff9e;
+  --meter-fill: linear-gradient(90deg, #9130eb, #cf51ff 63%, #f094ff 94%, #fbd4ff);
+  --meter-light: inset 0 1px #f8bbffb3, 0 0 4px #c13affd9, 0 0 9px #ad31ff99;
+}
 .pcard { background: rgba(8, 10, 22, 0.92); }
 .pcard .pcg i sup { font-size: 0.7em; color: #ff9a3c; margin-left: 1px; vertical-align: 0.45em; line-height: 0; }
 .pcard .pcg i.up { text-shadow: 0 0 5px #ff8a2a; }

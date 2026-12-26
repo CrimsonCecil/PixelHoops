@@ -3,12 +3,16 @@
   const PH = window.PH, $ = id => document.getElementById(id);
   const bands = [
     [0, 'grey', '灰'], [55, 'white', '白'], [64, 'green', '绿'], [72, 'blue', '蓝'],
-    [80, 'orange', '橙'], [88, 'gold', '金'], [95, 'purple', '紫']
+    [80, 'gold', '金'], [88, 'orange', '橙'], [95, 'purple', '紫']
   ];
   PH.ratingIndex = n => {
     for (let i = bands.length - 1; i > 0; i--) if (n >= bands[i][0]) return i;
     return 0;
   };
+  const ratingName = n => bands[PH.ratingIndex(n)][2];
+  const ratingBands = bands.map(([min, key, name], i) => ({
+    key, name, min, max: (bands[i + 1]?.[0] ?? 100) - 1
+  })).reverse();
   const ratingClass = n => 'rating-' + bands[PH.ratingIndex(n)][1];
   // 新秀是赛季身份，不改变原有能力档位、经理人抽卡或成长逻辑。
   const rookie = a => PH.RX?.directory?.[a.key]?.[1] === 1 || (!PH.RX?.directory?.[a.key] && a.tier === 'rook');
@@ -31,11 +35,10 @@
   }
   function init(handlers) {
     const menu = $('menu'), guide = $('rating-guide');
-    guide.querySelector('.rating-bands').innerHTML = bands.map(([min, key, name], i) => {
-      const max = (bands[i + 1]?.[0] ?? 100) - 1;
+    guide.querySelector('.rating-bands').innerHTML = ratingBands.map(({ min, max, key, name }) => {
       return '<div class="rating-' + key + '"><span>' + name + '</span><b>' + min + '–' + max +
         '</b><i style="--pct:' + max + '%"></i></div>';
-    }).reverse().join('');
+    }).join('');
     guide.addEventListener('close', () => { PH.input.clearSys(); PH.input.flush(); });
     guide.addEventListener('click', e => {
       if (e.target !== guide) return;
@@ -118,5 +121,5 @@
     }
     highlight(choices[0]);
   }
-  PH.arcade = { init, classicTeam, matches, count, ratingClass, rookie, english, searchFields, normalize };
+  PH.arcade = { init, classicTeam, matches, count, ratingClass, ratingName, ratingBands, rookie, english, searchFields, normalize };
 })();

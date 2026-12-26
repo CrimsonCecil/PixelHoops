@@ -21,7 +21,7 @@ const opts=[['全部记录',()=>true],['本次新增',r=>r.isNew],['新秀',r=>r
 $('stats').innerHTML=[['可选球员',rows.length],['球队在册',rows.filter(r=>!['LEG','FA'].includes(r.team)).length],['传奇',rows.filter(r=>r.team==='LEG').length],['离队保留',rows.filter(r=>r.team==='FA').length],['有专属',rows.filter(r=>r.skill).length]].map(([l,n])=>'<div><b>'+n+'</b>'+l+'</div>').join('');
 for (const [key,val] of [...new Map(rows.map(r=>[r.team,r.club]))].sort()) $('team').add(new Option(key+' · '+val,key));
 opts.forEach(([name,f],i)=>$('filter').add(new Option(name+'　'+rows.filter(f).length,i)));
-for(const name of ['紫','金','橙','蓝','绿','白','灰']) if(rows.some(r=>r.grade===name)) $('grade').add(new Option(name+'卡',name));
+for(const name of ['紫','橙','金','蓝','绿','白','灰']) if(rows.some(r=>r.grade===name)) $('grade').add(new Option(name+'卡',name));
 const norm=s=>s.normalize('NFKD').toLowerCase().replace(/[\s·.'’_\u0300-\u036f-]/g,'');
 const portrait=(r,n)=>'<img alt="" class="headshot" width="'+n+'" height="'+n+'" src="'+r.photo+'">';
 let active='',visible=[];

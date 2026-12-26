@@ -2,7 +2,7 @@
 (function () {
   const PH=window.PH, S=PH.managerSkills;
   const portrait=d=>`<canvas width="40" height="40" data-coach-face="${d.id}" aria-hidden="true"></canvas>`;
-  const tier=d=>['灰','白','绿','蓝','橙','金','紫'][PH.ratingIndex(d.ovr)]+'卡';
+  const tier=d=>PH.arcade.ratingName(d.ovr)+'卡';
   const bolt='<svg aria-hidden="true" viewBox="0 0 16 18"><path fill="currentColor" d="M6 0h9L9 7h5L3 18l2-8H1z"/></svg>';
   const trigger=d=>d.when+(d.condition && d.boost?' · 持续至终场':'');
   function card(d,i,team) {
