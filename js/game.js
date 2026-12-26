@@ -2174,8 +2174,9 @@
       a.lat = Math.max(a.lat, /中锋/.test(a.pos) ? .47 : /后卫/.test(a.pos) ? .62 : .57);
       a.dcon = Math.max(.54, a.dcon, .64 - Math.max(0, a.ovr - 73) * .015);
     }
-    // 旧名单只有启动值。缺敏捷实值时沿用旧版灵活度估算，进场后两项各自可调。
-    a.agi = d(Number.isFinite(q.agi) ? q.agi : .5*a.acc + .2*a.spd + .3*a.lat);
+    // 先算原有横移和敏捷，再应用绕桩修正一次。赛季版从基础卡继承，训练和局内加成在此之后。
+    const baseAgility = d(Number.isFinite(q.agi) ? q.agi : .5*a.acc + .2*a.spd + .3*a.lat);
+    a.agi = d(baseAgility + (PH.combineAgility?.[k] ?? 0) / 100);
     const legend = R2K?.HUS?.[k];
     a.hus2k = row ? row[R2K.F.indexOf('hus')] : legend?.[0];
     a.dcon2k = row ? row[R2K.F.indexOf('dcon')] : legend?.[1];
@@ -4548,17 +4549,37 @@
     }
     return best;
   }
-  // 速度差只决定面筐时抢第一步的机会。起步和持球速度对比对方的侧滑、转身和防守阅读。
-  // 内线对抗、投篮窗口和补防由各自的实际站位判断，不按身高或位置指定输赢。
+  // 与普通移动共用跑速、启动和防守侧滑。这里仅比较从站定到抢肩的能力，
+  // 当前重心、空侧、协防在 shoulderLanes 读，急停和转身由实际脚步执行。
+  const SHOULDER_SIDE = .86;
+  const runSpeed = pace => 4.2 + 1.7 * pace;
+  const massScale = bw => clamp(1.18 - .22*(bw || 1), .78, 1);
+  const launchAccel = p => (20 + 20*p.r.acc) * massScale(p.arch.bw);
+  const slideSpeed = (p, sprint) => K.footSlide * (.56 + .44*(p.r.lat ?? p.r.def)) *
+    (sprint ? lerp(1,K.sprintSp,.25) : 1);
+  const ballStart = p => ptIs(p, 'slasher') ? 1.06 : 1;
+  const BALL_PACE = .93;
+  function launchDistance(p, speed, start) {
+    const fatigue = fat(p);
+    const top = speed * CFG.speedMul * (1 - .24*fatigue);
+    const acc = launchAccel(p) * start * (1 - .35*fatigue);
+    // 0.30 秒为半场第一步的观察窗口。先加速，再以本方向上限移动。
+    const t = .30, accelerating = Math.min(t, top / acc);
+    return acc * accelerating * accelerating / 2 + top * (t - accelerating);
+  }
+  // 刚接稳球也可能处于 gather，只有停运死球才失去第一步。
   function firstStepEdge(p, d) {
     if (!d || d.off || G.mode === 't5' || p.post || p.dribDead || p.stam < ST.act) return 0;
-    const r = p.r, q = d.r;
-    const attack = .45*(r.spdB ?? r.spd) + .35*r.acc + .2*r.hnd;
-    const contain = .35*(q.lat ?? q.def) + .25*agil(d) + .2*q.acc + .2*q.def;
-    return clamp((attack - contain - .06 + .12*(fat(d)-fat(p))) / .3, 0, 1);
+    const pace = runSpeed(p.r.spdB ?? p.r.spd) * K.sprintSp * BALL_PACE;
+    const attack = launchDistance(p, pace, ballStart(p)) * SHOULDER_SIDE;
+    const cover = launchDistance(d, slideSpeed(d, d.stam > 3), K.footStart);
+    // 横向多出约三分之一接触距离才构成优势，再多半个接触距离后封顶。
+    return clamp((attack - cover - K.bdR/3) / (K.bdR/2), 0, 1);
   }
   function defenseScheme(df, opp, plan, mix) {
-    const shoot = Math.max(opp.r.three, opp.r.mid), edge = (opp.r.spdB || opp.r.spd) - (df.r.lat || df.r.spd) + opp.r.hnd - df.r.def;
+    // 半场只在实时站位里为脚步差让距。这里保留控球威胁、外防和战术倾向。
+    const shoot = Math.max(opp.r.three, opp.r.mid);
+    const edge = opp.r.hnd - df.r.def + (G.mode === 't5' ? (opp.r.spdB || opp.r.spd) - (df.r.lat || df.r.spd) : 0);
     const weights = { tight: 0.35 + 1.5 * shoot + (plan === 'three' || plan === 'stepback' ? 2 : 0), sag: 0.5 + 1.6 * Math.max(0, edge) + (1 - shoot) + (plan === 'drive' ? 2 : 0), std: 0.5 + 1.8 * df.r.def };
     if (!mix) weights.mix = 0.65 + 0.7 * (1 - df.r.def);
     let total = 0; for (const k in weights) total += weights[k] *= rr(0.7, 1.3);
@@ -9008,13 +9029,13 @@
     if (G.mode === 't5' || G.phase !== 'live' || (G.ball.state !== 'held' && !passing3()) ||
         p.action || p.post || p.box || p.z > 0 || p.stun || p.knock || landEnd(p) > G.time) return null;
     const defend = !isO(p);
-    const load = clamp(1.18 - .22*(p.r.bw || 1), .78, 1) * (1 - .35*fat(p));
+    const load = massScale(p.r.bw) * (1 - .35*fat(p));
     const control = load * (.38 + .68*agil(p));
     const brake = K.footBrake * control;
     if (!defend) return { brake };
     const forward = amount > .1 ? clamp((inp.mx*Math.cos(p.face)+inp.my*Math.sin(p.face))/amount,-1,1) : 0;
-    const side = K.footSlide * (.56 + .44*(p.r.lat ?? p.r.def)) * (sprint ? lerp(1,K.sprintSp,.25) : 1);
-    const run = (4.2 + 1.7*p.r.spd) * (sprint ? K.sprintSp : 1);
+    const side = slideSpeed(p, sprint);
+    const run = runSpeed(p.r.spd) * (sprint ? K.sprintSp : 1);
     const speed = forward < 0 ? side * lerp(1,K.footBack,-forward) :
       lerp(side, p.stance ? Math.min(run,side*1.08) : run, forward*forward);
     const yaw = sprint && !p.stance ? Math.atan2(inp.my,inp.mx) : null;
@@ -9227,7 +9248,7 @@
     pl.box = !pl.hasBall && inp.a3 && !a && pl.z <= 0 && rebBall() && (G.phase === 'live' || ftLane(pl));
     // 移动
     const pace = pl.hasBall && G.mode !== 't5' ? pl.r.spdB ?? pl.r.spd : pl.r.spd;
-    let ms = (4.2 + 1.7 * pace) * CFG.speedMul, acc = (20 + 20 * pl.r.acc) * clamp(1.18 - 0.22 * (pl.arch.bw || 1), 0.78, 1), ctl = 1; // 体重越大起步/变向越慢
+    let ms = runSpeed(pace) * CFG.speedMul, acc = launchAccel(pl), ctl = 1; // 体重越大起步/变向越慢
     const moveAmount = Math.hypot(inp.mx, inp.my), moving = moveAmount > 0.1;
     const sprint = inp.sprint && pl.stam > 3 && moving && !a && !pl.post;
     if (playerIdentity(pl.arch) === 'rip') {
@@ -9255,9 +9276,9 @@
     if (steps?.speed != null) { ms = steps.speed; acc *= steps.start; }
     if (pl.blkR && pl.blkR.tier === 1) ms *= 0.55;   // V3.9q 轻档被盖：原地晃一下，移动减速
     if (pl.hasBall) {
-      ms *= .93;
+      ms *= BALL_PACE;
       if (G.mode === 't5') ms *= clamp((.8+.2*(pl.r.spdB || pl.r.spd))/(.8+.2*pl.r.spd),.9,1.08);
-      if (ptIs(pl, 'slasher')) acc *= 1.06;
+      acc *= ballStart(pl);
     }
     ms *= 1 - .24*fat(pl);
     acc *= 1 - .35*fat(pl);
@@ -10695,7 +10716,7 @@
       const lead = K.t3oDriveLead, sideVel = mark.vy*h.x - mark.vx*h.y;
       const IQ = 0.45*p.r.hnd + 0.55*(p.tendency || passTend(p)).iq;
       return [-1,1].map(side => {
-        const dx = 0.50*h.x - side*0.86*h.y, dy = 0.50*h.y + side*0.86*h.x;
+        const dx = 0.50*h.x - side*SHOULDER_SIDE*h.y, dy = 0.50*h.y + side*SHOULDER_SIDE*h.x;
         const spot = { x:p.x + 2.15*dx, y:p.y + 2.15*dy };
         if (Math.abs(spot.x)>7.2 || spot.y<0.55 || spot.y>13.3) return null;
         let room = 4, help = 4;
@@ -11509,7 +11530,7 @@
       if (G.time >= DM.driftAt) { DM.driftTo = rr(-1, 1) * K.aiGapDrift; DM.driftAt = G.time + rr(1.2, 2.8); }
       DM.drift = lerp(DM.drift, DM.driftTo, 1 - Math.exp(-dt));
     }
-    const dq = pl.dummy ? 1 : K.aiDfQ0 + 0.65 * pl.r.def + 0.25 * (pl.r.spd - opp.r.spd); // 防守/速度差决定跟防是否跟得上
+    const dq = pl.dummy ? 1 : K.aiDfQ0 + 0.65 * pl.r.def + (G.mode === 't5' ? 0.25 * (pl.r.spd - opp.r.spd) : 0); // 半场外防负责读人，跑速只影响实际移动
     // 读招反应（节奏博弈）：进攻人做动作后，电脑防守隔一个反应时间做出选择
     //  扑（press）：贴上来举手 → 投篮难，但重心前压，此时变向/突破更容易过；
     //  退（sag）：后撤一步防突破 → 突破难，但给出投篮空间；
