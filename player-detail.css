@@ -130,9 +130,7 @@
 .pd-grade-1 { --pd-grade: var(--rating-white); }
 .pd-grade-2 { --pd-grade: var(--rating-green); }
 .pd-grade-3 { --pd-grade: var(--rating-blue); }
-.pd-grade-4 { --pd-grade: var(--rating-orange); }
-.pd-grade-5 { --pd-grade: var(--rating-gold); }
-.pd-grade-6 { --pd-grade: var(--rating-purple); }
+.pd-grade-4, .pd-grade-5, .pd-grade-6 { --pd-grade: var(--rating); }
 
 .pd-scout { padding: 4px 10px 9px; border: 1px solid #2d3d58; background: #111c30; }
 .pd-scout .pd-section-head { margin-bottom: 3px; }

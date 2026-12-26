@@ -35,6 +35,6 @@ for (let stage = 0; stage < 5; stage++) {
   assert.equal((render().match(/<canvas/g) || []).length, stage + 1, 'retry reveals the current opponent');
 }
 saved.open = true;
-assert.match(render(), /lk-rating rating-gold">90</);
+assert.match(render(), /lk-rating rating-orange">90</);
 assert.equal((render().match(/<canvas/g) || []).length, 5, 'show-opponents setting is preserved');
 console.log('PASS: five hidden silhouettes, one current arrow, no numbered labels, progress/retry reveals and lives');
