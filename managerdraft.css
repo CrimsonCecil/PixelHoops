@@ -156,7 +156,7 @@
   .md-badge { transition:filter .18s }
   [data-state=sealed] .md-back:hover .md-badge svg { animation:md-lift 1.2s infinite alternate ease-in-out }
   @keyframes md-drop {
-    from { opacity:0; transform:translate(calc((1 - var(--slot))*42%),6%) scale(.78) rotateX(-12deg) }
+    from { opacity:0; transform:translate(calc((1 - var(--slot))*var(--md-spread,42%)),6%) scale(.78) rotateX(-12deg) }
     72% { opacity:1; transform:scale(1.015) }
   }
   @keyframes md-turn { from { transform:rotateY(0) } to { transform:rotateY(-90deg) } }
@@ -185,7 +185,7 @@
   #manager-board .md-badge { width:min(53%,40dvh) }
 }
 @media(max-width:740px) {
-  #manager-board .mg-deal { --md-unit:clamp(13px,3vw,16px); --md-pad:12px; min-height:auto; gap:10px }
+  #manager-board .mg-deal { --md-spread:0%; --md-unit:clamp(13px,3vw,16px); --md-pad:12px; min-height:auto; gap:10px }
   #manager-board .mg-cards { grid-template-columns:1fr }
   #manager-board .md-top { gap:6px }
   #manager-board .md-top>div { gap:6px; flex-wrap:wrap }
