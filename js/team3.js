@@ -2853,7 +2853,7 @@
     return m && !m.off ? go(p, m.x * 0.75 + b.x * 0.15, m.y * 0.75 + spot.y * 0.25, false) : A.zeroInp();
   }
   // 每次持球观察一次局面：候选只读，选中后才发指令或改战术状态。
-  const shotOpen3 = (p, d, L, t, dt, state, pop, beaten) => {
+  const shotOpen3 = (p, d, L, t, dt, state, pop, beaten, pull) => {
     const K = GM.K, three = arc(p.x, p.y), P = T.pick;
     const screen = pickEdge(p) || P?.h === p && !P.offball && (P.hit || P.manualUse?.passed && G.time - P.manualUse.goAt > 0.12);
     const created = screen || p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.t3oCSLead &&
@@ -2892,7 +2892,8 @@
     if (fresh && !pop && !clean && !quick && state.catchChecked && room < K.t3oCSQuickGap &&
         !(K.t3oShotRoom > 0 && room - (L.catchGap ?? room) > 0.35)) return null;
     const wide = K.t3oShotRoom > 0 && !pop && room >= K.t3oCSQuickGap && gapSoon(p) >= K.t3oCSGap;
-    const normal = jumpWindow(p, { offDribble: created, pop, horizon: lead, space, wide,
+    const normal = jumpWindow(p, { offDribble: created || !!pull, pop, horizon: lead+(pull ? Math.max(0,p.cd) : 0),
+      space:Math.max(space,K.t3oShotRoom*pull), wide,
       threeFloor: state.range > G.time && !wide ? RANGE_READ_THREE : 0.72 });
     if (beaten && !normal && !three && d>3.1 && d<=5.7 && s>=.74 && room>1.55 &&
         jumpWindow(p,{risk:true,offDribble:true,horizon:lead}))
@@ -3554,6 +3555,17 @@
     const style = GM.styOf(p);
     return style === 'chain' ? .7 : style === 'slash' ? .5 : 0;
   }
+  // 变向落地后先看向筐的两条斜线。下一步也被堵时，只在收招的短窗口内
+  // 借空侧横移，不能在同一处来回运。两条线路都沿用已有的防守和队友碰撞判断。
+  function dribbleExit(p,f,elapsed) {
+    const mark = defOf(p), route = catchLane(p,.18,mark,true);
+    if (route.room>.7 && route.help>1.1 && !passMates(p).some(q=>segDist(q,p,route)<.82))
+      return {kind:'move',spot:route,fast:true,value:1.18,reason:'变向后沿空肩加速'};
+    if (!mark || f.d<=4.6 || elapsed>=.38) return null;
+    const lane = shoulderLanes(p,f.h,mark).filter(q=>q.room>.78 && q.help>1.05)
+      .sort((a,b)=>b.value-a.value)[0];
+    return lane && {kind:'move',spot:lane.spot,fast:true,value:1.16,reason:'收招后横移一步找投篮点'};
+  }
   function shoulderOption(p, f, S, probe) {
     const K = GM.K, h = f.h;
     if (p.r.hnd < K.t3oBeatHnd || p.stam < K.ai_cb_stMin || p.gather || p.post ||
@@ -4044,7 +4056,7 @@
         choices.push(c);
       }
     };
-    let ownScreenLook = false, takingHandoff = false;
+    let ownScreenLook = false, firstAttack = false;
     if (p.stun || p.z > 0.05 && !a) return A.zeroInp();
     if (a && !G.needClear && airDish(p)) return A.zeroInp();
     if (a?.kind==='uu') return A.zeroInp();
@@ -4091,7 +4103,14 @@
       const beaten = past && (single && (usedShoulder || downhill) || handoff) &&
         !teams(1-p.tm).some(q=>!q.off && q.stun<=.15 && dist(p,q)<2.65 && cutsOffRim(p,q,f));
       if (single && beaten) advantage = .83*bias;
-      const window = !catchDisabled ? shotOpen3(p, d, L, e, dt, S, pop, beaten) : null;
+      // 刚结束自己的变向时，得分手先看能否急停或再攻空肩。只跟随本次持球，
+      // 不接管真人掩护、追防夹击、清球和教练已经选定的接球战术。
+      const lastDribble = Math.max(p.mvEndT ?? -Infinity,p.lastMoveT ?? -Infinity);
+      const afterScreen = usingPick && !through && !P.manualUse && !P.offball && P.phase==='roll' && !P.read?.trapped;
+      const pull = bias && (afterScreen || single) && !pop && !feint && d>2.9 && p.stam>=K.ai_cb_stMin &&
+        !doubled(p) && p.lastMove && lastDribble>=Math.max(p.gotT,T.acquired) && G.time-lastDribble<.5+.4*bias &&
+        p.tendency.shot>=.6 ? bias : 0;
+      const window = !catchDisabled ? shotOpen3(p, d, L, e, dt, S, pop, beaten, pull) : null;
       // 清楚的大空位沿用接投节奏；运球后的短窗口按投篮意识读一次，不逐帧抽出手概率。
       if (window) S.openSince ??= G.time;
       else S.openSince = null;
@@ -4163,25 +4182,30 @@
         add({kind:'shot', value:1.28, reason:'绕出接球，肘区中投'});
       }
       // 真有出手窗口才比较挡投与继续推进。投手愿意急停，冲筐手保留最后一步。
-      if ((automatic || handoff && !through) && trueShot && !drive?.a2) {
+      if ((automatic || handoff && !through || pull) && trueShot && !drive?.a2) {
         const touch = outside ? r.three : r.mid;
         trueShot.value += clamp(.10 + .65*(touch-.78) + .2*(p.tendency.shot-.7),0,.28);
       }
       // 同一拍的篮下脚步和突破分球共用一次接球落点判断。
       const paint = readPaint && !brake && !reading && paintOptions(p, f, S, add, trueShot, readOutlet);
+      // 只在有可投窗口且收招即将结束时收脚。下一拍重查射程和扑防。
+      const settle = pull && window && !drive && !paint && p.cd<=.12 && !p.prev.a1;
+      if (settle) window.value=Math.max(window.value,1.21+.23*pull);
       if (trueShot && !brake && !paint) add(trueShot);
-      if (brake) add({kind:'wait', value:trueShot.value, brake:true, reason:'有窗口，先稳脚'});
-      if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
+      if (brake || settle && !trueShot) add({kind:'wait', value:window.value, brake:true, reason:'有窗口，先稳脚'});
+      else if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
       const kick = !advantage && driveKick(p, f, false, readOutlet);
       // 借用同一套直攻、读防变向；绕肩没走通时只记尝试次数，不虚构掩护命中。
-      let ownPick = !through && (!kick || handoff) && !stopped && !urgent && !pop &&
+      let ownAttack = !through && (!kick || handoff) && !stopped && !urgent && !pop &&
         attackFromPick(p, f, drive, hm, edge || handoff && P.read.attack);
-      if (handoff && !through && !trueShot && !drive && !ownPick) ownPick = handoffSpace(P,p);
+      if (pull && !settle && !drive && !ownAttack && !kick && !p.gather && d>3.6)
+        ownAttack = dribbleExit(p,f,G.time-lastDribble);
+      if (handoff && !through && !trueShot && !drive && !ownAttack) ownAttack = handoffSpace(P,p);
       const drivePlayable = drive && (!recv || !outside) && (!readRange || !cleanThreeSpace(p));
-      // 变向刚收招时，留给已经打开的投篮窗口一次正常的读秒和收脚时间。
-      takingHandoff = handoff && (through || ownPick || trueShot || reading || drivePlayable);
-      ownScreenLook = !!(edge && (ownPick || trueShot || drivePlayable && drive.a2));
-      if (ownPick) add(ownPick);
+      firstAttack = handoff && (through || ownAttack || trueShot || reading || drivePlayable) ||
+        pull && (settle || !kick && (ownAttack || drivePlayable));
+      ownScreenLook = !!(edge && (ownAttack || trueShot || drivePlayable && drive.a2));
+      if (ownAttack) add(ownAttack);
       else if (drivePlayable) {
         const beat = p.lastMove && p.lastMove !== 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.cbWin + K.t3oDriveLead;
         add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, drive:true, reason:advantage && drive.a2 ? '单防错位，直接攻筐' : '攻筐线畅通'});
@@ -4296,7 +4320,7 @@
     const rollLook = edge && choices.some(c => c.kind === 'pass' && c.to === edge.s && (c.planned || c.pass === 'alley'));
     // 外弹回传及为回传调整角度都等第一攻。保留顺下、空切、空接及近筐接应。
     const attackLane = handoff && choices.some(c=>c.kind==='move' && c.fast && c.spot && GM.distHoop(c.spot)<d-.5);
-    const reads = takingHandoff || attackLane ? choices.filter(c=>!c.popAngle && (c.kind!=='pass' || insidePlay(c))) :
+    const reads = firstAttack || attackLane ? choices.filter(c=>!c.popAngle && (c.kind!=='pass' || insidePlay(c))) :
       ownScreenLook || rollLook ? choices.filter(c => c.kind !== 'pass' || c.to === edge.s || c.planned ||
       doubled(p) && scoringOutlet(c.to)) : choices;
     const coach = benchFor(p.tm);
@@ -4320,7 +4344,7 @@
           }
         }
         // 顺下已能接稳直接得分时，先于自己再运一步；只给实际跑向篮下的接应人。
-        if (handoff && c.kind==='pass' && rollingTo(p,c.to) &&
+        if ((handoff || firstAttack) && c.kind==='pass' && rollingTo(p,c.to) &&
             (c.pass==='alley' || c.planned && readOutlet(c.to,c.pass)===SCORING))
           c.value=Math.max(c.value,1.55);
         coach.weigh(p,c);

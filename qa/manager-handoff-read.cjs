@@ -1,8 +1,9 @@
-// 经理人整场模拟中波蒂斯递给格林的两个交接点。重建绕肩后的相对站位，
+// 经理人整场模拟中波蒂斯递给格林的交接点。重建绕肩后的相对站位，
 // 同一位置改变防守、接球人和进攻方向。继续跑物理，核对动作、离手和接稳。
 function trial(PH,{scene='pop',who='jgreen',mirror=1,seed=72}={}) {
   const {manager:m,game,T3}=PH,{G,t5:A}=game,{T}=T3;
-  const tick=()=>T3.tick(1/60,{}), pop=scene==='pop';
+  const tick=()=>T3.tick(1/60,{}), after=['pull','close','lane','help'].includes(scene);
+  const pop=scene==='pop' || after;
   T3.stop(); m.cancel(); m.plan({core:1,attack:'auto',defense:'auto'});
   const {config,bench}=m.begin(); game.seed(seed);
   const slots=['markkanen',who,'portis','kgeorge','jjj','nurkic'].map(arch=>({arch,role:'cpu'}));
@@ -34,14 +35,25 @@ function trial(PH,{scene='pop',who='jgreen',mirror=1,seed=72}={}) {
   tick();
   const P=T.pick;
   if (!h.hasBall || !P?.handoff) throw Error('手递手未接稳');
-  const age=pop ? .383 : .69;
+  const age=after ? 44/60 : pop ? .383 : .69;
   T.acquired=T.lastPass.at=G.time-age; T.nextPass=G.time-.5;
   Object.assign(h,{gotT:T.acquired,passCatchT:T.acquired,catchDribbled:true,gaUsed:true,gather:false,dribDead:false,catchHold:false});
   Object.assign(P,{phase:'roll',pop,spot:pop?{x:-4.3*mirror,y:6.7}:{x:0,y:12.1},
     at:G.time-(pop ? .13 : .39),until:G.time+1.5,nextLook:G.time+1,popThree:pop,popMid:pop});
   Object.assign(P.read,{at:T.acquired,closed:true,turned:true,passed:false,trapped:false});
   s.screen3=false;
-  if (pop) {
+  if (after) {
+    // #528 自动模拟种子 119076，第 16586 帧波蒂斯递球，44 帧后格林刚变向完成。
+    // 左右镜像，并固定同一收招时间分别测试沉退、扑防、空侧和夹击。
+    P.planted={x:-1.011*mirror,y:5.263};
+    place(0,5.407,7.751); place(1,2.688,6.606,4.54,3.835); place(2,-1.845,5.648,-4.293,1.982);
+    place(3,1.094,7.368,3.101,2.506); place(4,3.901,9.513); place(5,-.994,7.742,-1.956,2.564);
+    Object.assign(h,{face:mirror>0?1.368:Math.PI-1.368,cd:.081,lastMove:'cross',lastMoveT:G.time,mvEndT:G.time});
+    if (scene==='pull') place(3,1.2,11);
+    if (scene==='lane') place(3,.6,10.2);
+    if (scene==='close') place(3,1.2,8.85,3.2,-5);
+    if (scene==='help') { place(3,2,7.55); place(5,3.4,7.4); }
+  } else if (pop) {
     place(0,-5.896,11.603,-4.521,1.626); place(1,2.439,3.9,1.562,3.436); place(2,-.047,4.32,-5.41,3.326);
     place(3,1.927,5.448,5.011,-2.183); place(4,-3.645,11.726,-4.595,1.404); place(5,1.043,5.089,1.606,.982);
   } else {
@@ -59,6 +71,7 @@ function trial(PH,{scene='pop',who='jgreen',mirror=1,seed=72}={}) {
   const start=game.distHoop(h), x=h.x, r={scene,who,mirror,gain:0,width:0};
   for(let frame=1;frame<=180 && G.phase==='live';frame++){
     tick();
+    if (h.action?.type==='shot') r.jump??=frame;
     if (h.action?.type==='move') r.move=h.action.kind;
     r.gain=Math.max(r.gain,start-game.distHoop(h));
     r.width=Math.max(r.width,mirror*(h.x-x));
@@ -73,6 +86,7 @@ function trial(PH,{scene='pop',who='jgreen',mirror=1,seed=72}={}) {
       break;
     }
   }
+  r.fga=G.stats[h.id].fga;
   return r;
 }
 module.exports=trial;
@@ -96,6 +110,12 @@ if (require.main===module) {
       const roll=run('roll',who);
       assert(roll.frame===1 && roll.pass===2 && roll.caught, JSON.stringify(roll));
     }
+    const pull=run('pull'), lane=run('lane'), organizer=run('pull','nash');
+    assert(pull.fga===1 && pull.pass==null, JSON.stringify(pull));
+    assert(lane.fga===1 || lane.gain>2, JSON.stringify(lane));
+    assert(organizer.pass===2 && organizer.caught, JSON.stringify(organizer));
+    for (const pressure of [run('help'),run('close')])
+      assert(pressure.frame<=6 && pressure.caught && !pressure.fga, JSON.stringify(pressure));
     const trap=run('trap'), drop=run('drop'), blocked=run('cross');
     assert(trap.frame===1 && trap.caught, JSON.stringify(trap));
     assert(drop.ball==='shot' && drop.frame<45, JSON.stringify(drop));
