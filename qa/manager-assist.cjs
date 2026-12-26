@@ -5,11 +5,13 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 if (process.argv[2] !== '--game') {
   const count = Number(process.argv[2] || 4), first = Number(process.argv[4] || 101);
-  const plans = process.argv[3] ? [process.argv[3]] : ['auto','pick','cut'];
+  const extended=!!process.env.PH_FLOW;
+  const plans = process.argv[3] ? [process.argv[3]] : extended ? ['auto','pick','cut','iso','paint'] : ['auto','pick','cut'];
+  const lineups = extended ? [0,1,2,3] : [0,1];
   // game.seed 会将低位置 1。只用奇数，每场独立加载引擎，调换运行顺序也可复现。
   assert.ok(Number.isSafeInteger(count) && count > 0 && Number.isSafeInteger(first) &&
     first > 0 && first % 2 === 1 && first+2*(count-1) <= 0x7fffffff);
-  for (const plan of plans) for (let i=0; i<count; i++) for (const squad of [0,1]) {
+  for (const plan of plans) for (let i=0; i<count; i++) for (const squad of lineups) {
     execFileSync(process.execPath,[__filename,'--game',plan,String(first+2*i),String(squad)],{stdio:'inherit'});
   }
   return;

@@ -6,6 +6,7 @@ module.exports = function observe({game, T3:t}, row) {
   const inc = k => row[k] = (row[k] || 0) + 1;
   const now = () => +g.time.toFixed(3);
   const note = (kind,...args) => { if (path) events.push([now(),kind,...args]); };
+  let contact, release, exchange;
   let pass, last, tags=[], ast=0, trail=[], owner, episode, previous, dir=0, flips=[], shot, ho, pick;
   const rim = game.distHoop;
   if (path) T.decisionTest = e => {
@@ -24,12 +25,28 @@ module.exports = function observe({game, T3:t}, row) {
       if (T.pick.s.tm===0) inc('screen');
     }
     pick=T.pick;
+    if (pick?.handoff && pick.contact && contact!==pick) {
+      contact=pick;
+      note('hit',pick.s.id,pick.contact.d.id);
+      if (!pick.s.tm) inc('hit');
+    }
+    if (pick?.handoff && pick.phase==='roll' && release!==pick) {
+      release=pick;
+      note(pick.pop?'pop':'roll',pick.s.id);
+      if (!pick.s.tm) inc(pick.pop?'pop':'roll');
+    }
+    if (exchange && (g.phase!=='live' || g.off || g.time-exchange.t>3)) exchange=null;
     if (q && q!==pass) {
       const d = rim(q.from), inward = trail.some(([time,depth])=>g.time-time<=1.1 && depth-d>=1.15);
       const run = q.to, h=game.t5.HOOP;
       const toward = ((h.x-run.x)*run.vx+(h.y-run.y)*run.vy)/Math.max(.1,rim(run));
       tags=[];
       if (q.route?.exchange) tags.push('dho');
+      if (q.route?.handoff) tags.push('elbow');
+      if (q.to.cutUntil>g.time && toward>1 && rim(run)<5.5) tags.push('cut');
+      if (exchange && q.from===exchange.to && q.to===exchange.from && release===exchange.pick &&
+          !release.pop && toward>1 && rim(run)<5.5) tags.push('pocket');
+      exchange=null;
       if (q.kind==='alley') tags.push('lob');
       if (q.kind==='bounce' && toward>1 && rim(run)<5) tags.push('bounce');
       if (q.from===owner && inward && d<=5.5 && rim(run)>=d+1.5 && rim(run)>4.5) tags.push('kick');
@@ -39,6 +56,8 @@ module.exports = function observe({game, T3:t}, row) {
     }
     if (r && last!==r) {
       if (pass?.from!==r.from || pass?.to!==r.to) tags=[];
+      if (!r.from.tm && tags.includes('elbow') && pick?.handoff)
+        exchange={from:r.from,to:r.to,pick,t:g.time};
       if (!r.from.tm) tags.forEach(k=>inc(k+'Catch'));
       note('catch',r.to.id,tags);
       shot=false;
@@ -51,7 +70,7 @@ module.exports = function observe({game, T3:t}, row) {
     last=r;
     if (stat('ast')>ast) {
       tags.forEach(k=>inc(k+'Ast'));
-      note('assist',tags);
+      note('assist',tags,stat('alleyDunk'));
       ast=stat('ast');
     }
     const active = g.phase==='live' && !g.needClear && p && !p.tm;
