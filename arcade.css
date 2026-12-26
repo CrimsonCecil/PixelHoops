@@ -966,10 +966,96 @@
   #king.kvs-on .actions .primary {min-width:0}
 }
 @media(prefers-reduced-motion:reduce) {#king.kvs-on .kpanel,#king.kvs-on .kpanel * {animation:none}}
-#king-classic { display:none; }
-#stage #menu[data-format=king] #king-classic:not([hidden]) { display:flex; flex:none; gap:.6em; }
-#stage #menu #king-classic select { min-width:0; flex:1; padding:.45em; color:#eef4ff; background:#142538; border:1px solid var(--arc-border); font-size:var(--arc-body); }
-#stage #menu #king-classic #king-club { flex:2; }
+/* 年代、赛季、队徽和球员顺序浏览，窄屏只需上下滚动一个区域。 */
+.classic-flow { display:contents; }
+#stage #menu .classic-flow:has(> .classic-picker:not([hidden])) {
+  display:block; flex:1 1 0; min-height:0; min-width:0; overflow:hidden auto; touch-action:pan-y;
+  overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#567597 #122237;
+}
+#stage #menu[data-view=select] .classic-picker:not([hidden]) ~ :is(#front-grid,#ma-list) {
+  height:auto; max-height:none; overflow:visible; padding-top:2px;
+}
+#stage #menu[data-format=king] #front-roster:has([data-scope=classic][aria-pressed=true]) #front-teams { display:none; }
+/* 连接状态在右上角，避免底部的长手柄说明挤掉整个选队区。 */
+#stage #menu[data-view=select][data-format=king] #padtag { display:none; }
+@media(min-width:1101px) {
+  #stage #menu[data-view=select][data-format=king] .front-select-head:has(~ #padtag:not(.hidden)) .arc-options { margin-right:16em; }
+}
+@media(max-height:560px) {
+  #stage #menu[data-view=select][data-ma] #padtag { display:none; }
+}
+@media(max-width:1100px) {
+  #stage #menu[data-view=select] #padchip { display:none; }
+}
+#ma-club-name { margin-left:auto; min-width:0; color:#a5e4ff; font-size:var(--arc-sub); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.classic-picker:not([hidden]) {
+  display:grid; gap:5px; padding:2px 2px 9px; container-type:inline-size;
+  --cols:15; --logo:27px; --badge-label:13px; --year-size:15px; --year-height:31px;
+}
+.classic-picker > div:not([hidden]) { display:grid; gap:4px; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; }
+.classic-picker > .classic-club:not([hidden]) { grid-auto-flow:row; grid-template-columns:repeat(var(--cols),minmax(0,1fr)); margin-top:2px; }
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) button {
+  display:flex; justify-content:center; align-items:center; min-width:0; min-height:var(--year-height); padding:0;
+  box-shadow:none; font:var(--year-size)/1.05 var(--font); border:1px solid #3f5878; color:#c0d3e7; background:#172940;
+}
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) .classic-club button {
+  position:relative; flex-direction:column; gap:3px; padding:4px 0; font-size:var(--badge-label); color:#eef5ff;
+}
+.classic-picker > .classic-club.wide-names:not([hidden]) { grid-template-columns:repeat(auto-fit,minmax(70px,1fr)); }
+.classic-club button span { white-space:nowrap; }
+.classic-club:not(.wide-names) button .long { font-size:min(var(--badge-label), (100cqi / var(--cols) - 6px) / 4); }
+.classic-club img,.classic-club .ma-monogram {
+  display:grid; width:var(--logo); height:var(--logo); object-fit:contain; font-size:calc(var(--logo) * .4);
+}
+.classic-club small {
+  position:absolute; top:0; left:0; font:12px/1 var(--font); background:#0c1729; color:#ffcf8a; padding:1px 2px;
+}
+.classic-season b { display:none; font-weight:normal; }
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) button[aria-pressed=true] {
+  color:#101823; background:#ff9c68; border-color:#ffb889;
+}
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) .classic-club button[aria-pressed=true] {
+  box-shadow:inset 0 -2px #ff995f; border-color:#ffad7c; background:#55352c; color:#ffe0ac;
+}
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) button:is(:hover,.pf,.pf2,:focus-visible) {
+  outline:2px solid var(--arc-focus); outline-offset:-2px; color:#fffff2; background:#2a496a;
+}
+#stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) button.pf2 { outline-color:#ff98bc; }
+#stage #menu[data-ma] .ma-chips button:is([data-pool=classic],[data-conf=classic])[aria-pressed=true]:is(.pf,:hover) { color:#ffe3ba; }
+@container (max-width:805px) {
+  .classic-picker > div { --year-height:28px; --year-size:14px; --logo:24px; --badge-label:12px; }
+  .classic-picker > div:not([hidden]) { gap:3px; }
+  .classic-season span { display:none; }
+  .classic-season b { display:inline; }
+  .classic-picker > .classic-club.featured { --cols:13; }
+}
+@container (max-width:685px) {
+  .classic-picker > .classic-club { --cols:10; }
+}
+@container (max-width:580px) {
+  .classic-picker > .classic-club.featured { --cols:10; }
+}
+@container (max-width:460px) {
+  .classic-picker > div:not([hidden]) { grid-auto-flow:row; grid-template-columns:repeat(5,minmax(0,1fr)); }
+  .classic-picker > .classic-club:not([hidden]) { --cols:7; }
+}
+@container (max-width:345px) {
+  .classic-picker > .classic-club:not([hidden]) { --cols:6; }
+}
+#stage #menu[data-view=select] #ma-flow #ma-pos { margin:0 0 5px; }
+@media(min-width:731px) and (max-height:840px) {
+  #stage #menu:is([data-ma=t3],[data-ma=train]) .ma-desk:has(#ma-era-tools:not([hidden])) { gap:5px; padding:6px; }
+  #stage #menu:is([data-ma=t3],[data-ma=train]) .ma-desk:has(#ma-era-tools:not([hidden])) .ma-dhead { display:none; }
+}
+@media(min-width:731px) and (max-height:540px) {
+  #stage #menu[data-ma] .ma-desk:has(#ma-era-tools:not([hidden])) { padding:4px; gap:3px; }
+  .classic-picker:not([hidden]) { gap:3px; }
+  .classic-picker > div { --year-height:26px; --logo:21px; }
+  #stage #menu[data-view=select] :is(#ma-era-tools,#king-classic) .classic-club button { padding-block:2px; }
+}
+@media(max-width:730px) {
+  #stage #menu[data-ma] .classic-flow:has(> .classic-picker:not([hidden])) { flex:none; height:clamp(280px,44dvh,420px); }
+}
 @media (max-width:560px) {
   #stage #menu[data-format=king] .king-tools { flex-wrap:wrap; }
   #stage #menu[data-format=king] .king-tools #king-search { min-width:65px; }

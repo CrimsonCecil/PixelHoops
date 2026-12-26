@@ -375,7 +375,7 @@
     }
     const current = pickKey(inlineSide, inlineSlot), dual = inlineSlot === null && dualSelect();
     const detail = $('front-player-detail'), heading = detail.parentElement;
-    const next = $(king ? 'front-grid' : 'front-teams');
+    const next = $(king ? 'king-flow' : 'front-teams');
     if (heading.nextElementSibling !== next) next.before(heading);
     detail.hidden = !GM.ARCH[current];
     detail.textContent = '球员详情 ↗';
@@ -388,6 +388,7 @@
     $('front-teams').querySelectorAll('.pk-team-row').forEach((row, i) => { row.scrollLeft = conferenceScroll[i] || 0; });
     $('front-positions').innerHTML = $('pk-positions').innerHTML;
     const classic = king && PH.arcade.classicTeam();
+    $('king-classic').hidden = !classic || !!PH.arcade.normalize($('king-search').value);
     const scope = [opts.mode,pkTeam,classic,...pkPositions].join('|');
     if (scope !== inlineScope) { gridPage = 0; inlineScope = scope; }
     const keys = (classic ? PH.history.eraRoster(classic) : GM.ROSTER).filter((k) => { const a = GM.ARCH[k]; return (!king || PH.arcade.matches(a)) && (classic || pkMatches(a)) && (!pkPositions.size || playerPositions(a).some((p) => pkPositions.has(p))); });
@@ -3417,7 +3418,8 @@
       el.tabIndex = -1;
       el.addEventListener('blur', () => el.removeAttribute('tabindex'), { once: true });
     }
-    if (manager || ['cc-draft-dialog', 'pd-dialog', 'pc-compare', 'gm-scout'].includes(root.id)) el.focus({ preventScroll: true });
+    const classic = !s && el.closest('.classic-flow')?.offsetHeight;
+    if (manager || classic || ['cc-draft-dialog', 'pd-dialog', 'pc-compare', 'gm-scout'].includes(root.id)) el.focus({ preventScroll: true });
     if (root.id === 'tune') el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
   }
   // 面板被重建（切页签 / 选项）后，焦点落回原来的位置
@@ -3445,10 +3447,17 @@
     if (dx && (cur === table || cur.hasAttribute('data-nav-scroll-x')) && cur.scrollWidth > cur.clientWidth) { cur.scrollLeft += dx * 74; return; }
     const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
     const verticalPicker = dy !== 0 && (cur.hasAttribute('data-pk') || cur.hasAttribute('data-ma-pick'));
+    // 经典选队和名单在同一个滚动区。框外不能命中被裁掉的行，框内则先逐行走完。
+    const browser = root.id === 'menu' && root.dataset.view === 'select' &&
+      $(root.dataset.format === 'king' ? 'king-flow' : 'ma-flow');
+    const bounds = browser?.offsetHeight ? browser.getBoundingClientRect() : null;
+    const inside = bounds && browser.contains(cur);
     let best = null, bs = 1e9, bestIsPlayer = false;
     for (const b of list) {
       if (b === cur) continue;
       const r = b.getBoundingClientRect(), ex = r.left + r.width / 2 - cx, ey = r.top + r.height / 2 - cy;
+      const samePanel = bounds && browser.contains(b);
+      if (samePanel && !inside && (r.bottom <= bounds.top || r.top >= bounds.bottom)) continue;
       let sc;
       if (dy) {
         // 上下：先找最近的一行，再在该行里找横向最近的（按钮宽度不同也不会被跳过）
@@ -3459,6 +3468,7 @@
         const along = ex * dx; if (along < 4 || Math.abs(ey) > Math.max(r.height, r0.height) * 0.8) continue;
         sc = along + Math.abs(ey) * 3;
       }
+      if (inside && !samePanel) sc += 1e6;
       const isPlayer = verticalPicker && (b.hasAttribute('data-pk') || b.hasAttribute('data-ma-pick'));
       if ((isPlayer && !bestIsPlayer) || (isPlayer === bestIsPlayer && sc < bs)) {
         bs = sc; best = b; bestIsPlayer = isPlayer;
@@ -3487,7 +3497,12 @@
     if (isTextInput(b) || b.hasAttribute('data-nav-scroll-x')) { b.focus({ preventScroll: true }); return true; }
     if (b.type === 'range') return true;
     const o = dualSelect() && root.querySelector('.' + CUR[1 - s]);
-    const idx = list.indexOf(b); b.click(); navRefocus(root, list, idx, b, s);
+    const idx = list.indexOf(b);
+    b.click();
+    // A / 回车逐级进入当前赛季、球队和候选名单。另一只手柄保留自己的光标。
+    const next = root.id === 'menu' && PH.arcade.classicNext(b);
+    if (next) navSet(root, next, s);
+    else navRefocus(root, list, idx, b, s);
     // 全局 click 会让按钮失焦，键盘和手柄切换统计页后仍应停在该页签。
     if (b.matches('#over.gm-scoreboard .bx-bar .pf')) b.focus({ preventScroll: true });
     // 选人会重画卡片：另一位玩家的光标跟着丢了，就放回同一张卡；卡被筛掉就不放，下次移动再落到默认位置
