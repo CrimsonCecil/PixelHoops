@@ -136,7 +136,8 @@ function run(play, flip, speed) {
 }
 // 一次不修改输入、站位或判定的经理人回合。碰身以后两队鱼跃，原攻方救回。
 function livePassRace() {
-  game.seed(seed=86); T3.stop(); T3.start({...config,slots,local:0,replay:false},bench);
+  // 新的转身和刹车改变了旧回合的路线。873 号回合仍能自然打出双方鱼跃、原攻方救回。
+  game.seed(seed=873); T3.stop(); T3.start({...config,slots,local:0,replay:false},bench);
   let at, stats, off;
   const divers = new Set();
   for (let i=0;i<1600;i++) {
