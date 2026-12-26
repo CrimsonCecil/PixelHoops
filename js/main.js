@@ -1223,9 +1223,9 @@
     touchHudKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 经理人和球员控制分离。slot 0 只提供本队视角与录像归属，不读取操作。
-  function startManager() {
+  function startManager(exhibition=false) {
     if (screen !== 'menu' || $('menu').dataset.view !== 'manager' || room.role || room.active) return;
-    managerMatch = PH.manager.begin();
+    managerMatch = PH.manager.begin(exhibition);
     if (!managerMatch) { PH.frontend.openManager(); return; }
     playManager();
   }
@@ -1263,9 +1263,9 @@
     $('over').classList.add('circuit-result');
     $('over-title').textContent = r.conflict ? '存档已更新' : r.exhibition ? '冠军表演赛' :
       !r.lives ? '本届结束 · 第 ' + (r.i+1) + ' 站' :
-      r.win && r.i === 4 ? '霓虹联赛冠军' : '第 ' + (r.i+1) + ' 站' + (r.win ? ' 获胜' : ' 失利');
+      r.champion ? '通关 · 霓虹联赛冠军' : '第 ' + (r.i+1) + ' 站' + (r.win ? ' 获胜' : ' 失利');
     if (!r.conflict && !r.exhibition) $('over-title').insertAdjacentHTML('beforeend',PH.managerView.lives(r.lives,!r.win));
-    $('btn-again').textContent = r.conflict || r.exhibition ? '返回经理人' : !r.lives ? '查看本届战绩' : r.win ? '抽取补强卡' : '抽卡再战';
+    $('btn-again').textContent = r.champion || r.exhibition ? '查看冠军档案' : r.conflict ? '返回经理人' : !r.lives ? '查看本届战绩' : r.win ? '抽取补强卡' : '抽卡再战';
   }
   // 暂停菜单和临场战术共用确认页。取消时还原临场换人队列和未关闭的面板。
   function managerForfeit() {
@@ -3320,6 +3320,7 @@
     BX.view = 'box'; BX.teamScope = 'game'; renderBox();
     $('over-stats').parentElement.scrollLeft = 0;
     clearPf(); show('over', true); show('touch', false);
+    if (managerMatch?.result?.champion) PH.managerView.celebrate(true);
   }
 
   // ---------- 5V5 球队模式 ----------
@@ -3696,6 +3697,11 @@
     const home = screen === 'menu' && $('menu').dataset.view === 'home' && navRoot() === $('menu') &&
       $('front-quit-box').classList.contains('hidden') && $('qvol').classList.contains('hidden');
     const button = I.pollPads(cue, home), padSlot = I.pressSlot();
+    const ceremony = $('gm-ceremony');
+    if (ceremony?.open) {
+      if (['PadA','PadB','Enter','NumpadEnter','Space','Escape'].some(k=>I.sysPressed(k))) ceremony.close();
+      I.clearSys(); return;
+    }
     if (managerMatch && PH.managerCutin.active) {
       if (button || I.sysAny()) PH.managerCutin.skip();
       I.clearSys(); return;

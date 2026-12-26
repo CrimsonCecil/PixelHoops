@@ -187,6 +187,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       PH.managerView.open();
     });
     assert.equal((await state()).wins.length,5);
+    await click('[data-act=bonus]');
     await click('[data-reveal="0"]');
     await click('[data-card]');await click('[data-out="0"]');await click('[data-act=swap]');
     assert.equal(await page.locator('.mg-history[open] section').count(),5);

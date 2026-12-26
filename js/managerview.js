@@ -13,7 +13,7 @@
   const grade = k => `<b class="${PH.vcl(star(k).ovr)}">${star(k).ovr}</b>`;
   const pad = n => String(n).padStart(2,'0');
   let root, actions, selected = null, out = -1, confirmReset = false, editing = null;
-  let lastSign = null, cancelDrag;
+  let lastSign = null, cancelDrag, bonusRun = null;
   function portraits(el) {
     el.querySelectorAll('[data-gm-face]').forEach(c => {
       if (!c.closest('.mg-tactic-host')) window.__portrait(c,c.dataset.gmFace,+c.dataset.side);
@@ -56,11 +56,70 @@
         <small>霓虹联赛　/　本届结束</small>
         <h2>止步第 ${i+1} 站 · ${o.name}</h2>
         <p>${r.last?.forfeit?'本场已放弃':'本场失利'}　·　${i} 胜 ${r.losses} 负</p>
+        <p>下届选秀卡池总评 +${Math.min(2,(r.draftBoost||0)+1)}</p>
         <button class="mg-primary" data-gm-main data-act="reset">重新选秀　→</button>
       </section>`;
   }
+  // 决赛首发与比分从第五站读取，表演赛换人和赛果不能覆盖夺冠记录。
+  const cup = `<svg class="mc-cup" viewBox="0 0 64 58" shape-rendering="crispEdges" aria-hidden="true">
+    <path fill="none" stroke="#ed9821" stroke-width="5" d="M18 10H5v10h4v5h5v3h10m22-18h13v10h-4v5h-5v3H40"/>
+    <path fill="none" stroke="#ffe880" stroke-width="2" d="M18 8H3v12m43-12h11v12h-4v4h-4"/>
+    <path fill="#aa5024" d="M12 3h40v6h-3v14h-3v6h-4v4h-6v8h4v3h5v5H19v-5h5v-3h4v-8h-6v-4h-4v-6h-3V9h-3z"/>
+    <path fill="#f7981b" d="M15 7h32v15h-3v5h-4v4h-6v11h4v2H25v-2h4V31h-6v-4h-4v-5h-4z"/>
+    <path fill="#ffce32" d="M16 8h26v14h-3v5h-4v2h-9v-2h-4v-4h-3v-3h-3zM29 34h3v8h-3zM20 44h23v3H20z"/>
+    <path fill="#fff395" d="M12 3h40v3H12zM18 9h4v11h-4zM22 20h2v4h-2zM26 32h11v2H26z"/>
+    <path fill="#ffe692" d="M32 10l3 6h7l-5 5 1 7-6-3-6 3 1-7-5-5h7z"/>
+    <path fill="#bb511b" d="M32 12l2 5h5l-4 3 1 5-4-3-4 3 1-5-4-3h5z"/>
+    <path fill="#372047" d="M18 47h28v6h3v4H15v-4h3z"/><path fill="#ffbf44" d="M24 49h16v4H24zM15 55h34v2H15z"/>
+    <path fill="#fffce1" d="M13 0h2v4h4v2h-4v4h-2V6H9V4h4zM54 26h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/>
+  </svg>`;
+  function champions(r) {
+    const final=r.wins.at(-1);
+    return `<div class="mc-result">
+      <small>霓虹联赛　/　${r.wins.length} 胜 ${r.losses} 负</small>
+      <h2>恭喜通关</h2>
+      <p>决赛　我的球队 <b>${final.score.join(' – ')}</b> ${M.stages.at(-1).name}</p>
+      <div class="mc-trio">${final.team.map(k=>`<span>${face(k)}${star(k).name}</span>`).join('')}</div>
+    </div>`;
+  }
+  function celebrate(postgame=false) {
+    const r=M.get();
+    if (r.wins.length!==M.stages.length || $('gm-ceremony')) return;
+    const panel=document.createElement('dialog');
+    panel.id='gm-ceremony';
+    panel.setAttribute('aria-label','霓虹联赛通关庆典');
+    const pieces=Array.from({length:84},(_,i)=>
+      `<i style="left:${i*37%101}%;animation-delay:${.58+i*83%211/100}s"></i>`).join('');
+    panel.innerHTML=`<div class="mc-stage">
+      <div class="mc-rain" aria-hidden="true">${pieces}</div>
+      <div class="mc-prize">${cup}<strong>★　总冠军　★</strong></div>
+      ${champions(r)}
+      <button autofocus>${postgame?'查看赛后数据':'返回冠军档案'}　→</button>
+    </div>`;
+    document.body.append(panel);
+    portraits(panel);
+    panel.querySelector('button').onclick=()=>panel.close();
+    panel.onkeydown=e=>{
+      if (['Escape','Enter','NumpadEnter','Space'].includes(e.code)) e.preventDefault();
+    };
+    panel.onclose=()=>panel.remove();
+    panel.showModal();
+    PH.audio.play('win');
+  }
+  function trophy(r) {
+    const played=r.exhibitions>0;
+    return `<section class="mc-archive">
+      <div class="mc-prize">${cup}<strong>★　总冠军　★</strong></div>
+      ${champions(r)}
+      <div class="mc-actions">
+        <button data-act="celebrate" data-gm-main>重看夺冠庆典</button>
+        ${played ? `<small>传奇表演赛已结束${r.last?.exhibition?' · '+(r.last.forfeit?'已放弃':r.last.score.join(' – ')):''}</small>` :
+          `<button data-act="bonus">${r.pack?'领取冠军补强':'备战传奇表演赛'}</button><small>可选表演赛 · 仅一场，不计战绩</small>`}
+      </div>
+    </section>${route(r)}`;
+  }
   function office(r) {
-    const n = r.wins.length, champ = n===5, o = M.opponent(r), p=r.plan;
+    const n = r.wins.length, champ = n===M.stages.length, o = M.opponent(r), p=r.plan;
     const core = p.core < 0 ? '均衡发起' : star(r.team[p.core]).name;
     return `${route(r)}
       <div class="mg-office">
@@ -81,7 +140,7 @@
         <button data-act="tactics"><svg aria-hidden="true" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 1h22v18H1zM5 6l5 5m0-5-5 5m11 4V6l-3 3m3-3 3 3"/></svg>布置战术</button>
       </div>
       <div class="mg-go mh-start">${PH.managerStaff.summary(r)}<p>21 分制　·　领先 2 分获胜</p>
-        <button class="mg-primary" data-gm-main data-act="start">${champ?'挑战传奇':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div>`;
+        <button class="mg-primary" data-gm-main data-act="start">${champ?'开始表演赛':r.last&&!r.last.win?'再战本关':'开始比赛'}　→</button></div>`;
   }
   function scoutCard(k,slot,guard) {
     const a=star(k), attrs=PH.managerDraft.ratings(a,slot);
@@ -216,9 +275,9 @@
   }
   function history(r) {
     if (!r.wins.length) return '';
-    const opening = M.average(r.wins[0].team);
+    const opening = M.average(r.wins[0].team), end = r.wins.length===M.stages.length ? r.wins.at(-1).team : r.team;
     return `<details class="mg-history" ${r.wins.length===5&&!r.pack?'open':''}>
-      <summary>晋级记录　·　球队总评 ${opening} → ${M.average(r.team)}</summary>
+      <summary>晋级记录　·　球队总评 ${opening} → ${M.average(end)}</summary>
       <div>${r.wins.map((w,i)=>`<section><small>${pad(i+1)}　${M.stages[i].name}</small>
         <b>${w.score.join(' – ')}</b><span>我方 ${M.average(w.team)}　对手 ${M.average(M.stages[i].keys)}</span>
         <p>${w.team.map(k=>star(k).name).join(' / ')}</p></section>`).join('')}</div>
@@ -233,27 +292,31 @@
   function render() {
     const r = M.get();
     leave();
-    root.classList.toggle('mg-packing', !!r.pack);
+    if (bonusRun!==r) bonusRun=null;
+    const cleared=r.wins.length===M.stages.length, archive=cleared && !bonusRun;
+    root.classList.toggle('mg-packing', !archive && !!r.pack);
     root.classList.toggle('mg-planning', !!editing);
     if (editing) { planning(r); return; }
-    const content = !r.lives ? seasonEnd(r) : r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) :
+    const content = archive ? trophy(r) : !r.lives ? seasonEnd(r) : r.pack ? PH.managerDraft.html(r,{selected,out,hint,face,grade}) :
       r.coachPack ? PH.managerStaff.draft(r,face) : office(r);
-    root.innerHTML = header(r) + content + history(r) +
-      `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　每站首胜可补强。本届前两败可抽卡，第三败出局</i></small>
-      ${!r.lives?'':confirmReset?'<span>清空进度，重抽五队？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':'<button data-act="ask">重新选秀</button>'}</footer>`;
+    root.innerHTML = header(r) + (bonusRun===r?'<div><button data-act="archive">← 冠军档案</button></div>':'') + content + history(r) +
+      `<footer><small>${M.persistent?'进度已保存在本机':'进度仅在此页面保留'}<i>　·　${cleared?'已通关 · 重新选秀将开启新一届':'每站首胜可补强。前两败各提升卡池 1 分，第三败出局'}</i></small>
+      ${!r.lives?'':confirmReset?'<span>清空进度，重抽五队？ <button data-act="reset">确认重选</button> <button data-act="cancel">取消</button></span>':`<button data-act="ask" class="${archive?'mg-primary':''}">${archive?'开启新一届':'重新选秀'}</button>`}</footer>`;
     portraits(root);
     PH.managerStaff.paint(root);
     PH.managerProfile.badge(root.querySelector('[data-act=profile]'));
+    if (archive) return;
     if (r.pack) {
       PH.managerDraft.mount(root,r);
       PH.draftFigures.mount(root);
     } else if (r.lives && !r.coachPack) PH.circuitView.postcard(root.querySelector('.mg-venue canvas'),Math.min(4,r.wins.length),M.opponent(r).court);
   }
-  function open() { PH.managerProfile.bind(); M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
+  function open() { bonusRun=null; refresh(); }
+  function refresh() { PH.managerProfile.bind(); M.sync(); selected = null; out = -1; confirmReset = false; editing = null; render(); }
   function closePlan(apply) {
     const {lineup}=editing;
     const conflict = apply && !M.arrange(editing.team,editing.plan,editing.reserves);
-    open();
+    refresh();
     $('menu').scrollTop=0;
     root.querySelector(lineup?'[data-act=lineup]':'[data-act=tactics]')?.focus({preventScroll:true});
     if (conflict) {
@@ -267,9 +330,10 @@
     if (cancelDrag?.()) return true;
     if (editing) { closePlan(false); return true; }
     if (confirmReset) { confirmReset=false; render(); root.querySelector('[data-act=ask]').focus(); return true; }
+    if (!selected && bonusRun===M.get()) { open(); root.querySelector('[data-act=bonus]')?.focus(); return true; }
     if (!selected) return false;
     const previous = selected;
-    open();
+    refresh();
     root.querySelector(`[data-card="${previous}"]`)?.focus();
     return true;
   }
@@ -294,7 +358,14 @@
     }
     if (act==='profile') { PH.managerProfile.show(); return; }
     if (act==='back') { actions.back(); return; }
-    if (act==='start') { actions.start(); return; }
+    if (act==='celebrate') { celebrate(); return; }
+    if (act==='bonus' || act==='archive') {
+      bonusRun=act==='bonus'?r:null;
+      refresh(); $('menu').scrollTop=0;
+      root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
+      return;
+    }
+    if (act==='start') { actions.start(bonusRun===r); return; }
     if (act==='tactics' || act==='lineup') {
       editing={lineup:act==='lineup',undo:[],team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
       render(); $('menu').scrollTop=0;
@@ -328,13 +399,13 @@
     }
     if (b.hasAttribute('data-hire')) {
       const hired=M.hire(+b.dataset.hire);
-      open();
+      refresh();
       $('menu').scrollTop=0;
       root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
       if (hired) PH.audio.play('draftSigned');
       return;
     }
-    if (act==='reset') M.reset();
+    if (act==='reset') { bonusRun=null; M.reset(); }
     else if (act==='redraw') M.redraw();
     else if (card) {
       lastSign={x:e.clientX,y:e.clientY,t:e.timeStamp};
@@ -343,7 +414,7 @@
     else if (act==='swap') M.choose(selected,out);
     else if (act==='skip' && r.reserves.length===2) M.choose(null);
     else return;
-    open();
+    refresh();
     $('menu').scrollTop=0;
     root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
     PH.audio.play(card || act==='swap' ? 'draftSigned' : 'draftTurn');
@@ -415,5 +486,5 @@
       }
     });
   }
-  PH.managerView = { lives, mount, open, leave, back, timeout, focus, role };
+  PH.managerView = { celebrate, lives, mount, open, leave, back, timeout, focus, role };
 })();

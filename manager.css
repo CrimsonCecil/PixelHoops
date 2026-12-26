@@ -302,3 +302,89 @@
   #over-title .mg-lives { margin-top:3px }
   #over-title .mg-lives i { width:11px; height:11px }
 }
+
+/* 第五站终场庆典与冠军档案 */
+.mc-archive,#gm-ceremony {
+  --gold:#ffda70; color:#fff9ef; text-align:center;
+  background:radial-gradient(ellipse at 50% 18%,#6b3c83 0,#302254 36%,#11132e 73%);
+}
+.mc-archive {
+  display:grid; grid-template-columns:1fr 1.6fr 1fr; gap:16px; align-items:center;
+  border-block:3px solid #ca9753; padding:clamp(14px,3vh,40px) 3%;
+}
+.mc-prize,.mc-actions,.mc-result { display:grid; justify-items:center; align-content:center; gap:10px }
+.mc-prize strong { font-weight:400; color:var(--gold); font-size:clamp(16px,2vw,30px); text-shadow:2px 2px #972c4c }
+.mc-cup { width:clamp(100px,15vw,210px); filter:drop-shadow(0 6px #241638) drop-shadow(0 0 25px #ffb85c55) }
+.mc-actions button { width:100%; max-width:280px }
+#manager-board .mc-result h2,#gm-ceremony h2 {
+  color:var(--gold); font-size:clamp(36px,5vw,85px); line-height:1.15; font-weight:400;
+  letter-spacing:.08em; padding-left:.08em; text-shadow:0 .06em #bc5232,0 .12em #5b2146;
+}
+#manager-board .mc-result p,.mc-result p { color:#fff; font-size:clamp(14px,1.6vw,24px) }
+.mc-result b { color:#84ffde; font-weight:400; padding-inline:.32em }
+.mc-trio { display:flex; justify-content:center; gap:1em; font-size:clamp(13px,1.25vw,21px); max-width:100% }
+.mc-trio span { display:grid; flex:1; justify-items:center; gap:4px; overflow-wrap:anywhere }
+.mc-trio canvas { width:clamp(48px,5vw,80px); image-rendering:pixelated; background:linear-gradient(#251941,#82477b); border:2px solid #e0a863; box-shadow:0 3px #62344b }
+@media(max-width:780px) {
+  .mc-archive { grid-template-columns:1fr }
+  .mc-archive .mc-cup { width:86px }
+  .mc-actions { width:100% }
+}
+#gm-ceremony {
+  inset:0; position:fixed; padding:0; margin:0; border:none; max-width:none; max-height:none;
+  width:100%; height:100%; overflow:auto; overscroll-behavior:contain; touch-action:pan-y;
+  font-family:var(--font); font-size:clamp(15px,min(3.7vw,3vh),34px);
+}
+#gm-ceremony::backdrop { background:#0c1025 }
+.mc-stage {
+  position:relative; overflow:hidden; isolation:isolate; min-height:100%; box-sizing:border-box;
+  display:grid; justify-items:center; align-content:center; gap:2.7vh; padding:12px 6px;
+  background:linear-gradient(0deg,#100f28 2%,transparent 55%);
+}
+.mc-stage::before,.mc-stage::after {
+  content:""; position:absolute; pointer-events:none; z-index:-2;
+}
+.mc-stage::before {
+  inset:-25vmax; background:repeating-conic-gradient(from 2deg,#ffd9871f 0 8deg,transparent 8deg 20deg);
+  mask-image:radial-gradient(circle,#000 0,transparent 62vmax); animation:mc-light 5s ease-out both;
+}
+.mc-stage::after {
+  inset:70% -20% -20%; background:linear-gradient(transparent 96%,#da8eff55 96%),linear-gradient(90deg,transparent 97%,#da8eff55 97%);
+  background-size:7vh 7vh; transform:perspective(32vh) rotateX(59deg); mask-image:linear-gradient(transparent,#000);
+}
+#gm-ceremony :is(h2,p) { margin:0 }
+#gm-ceremony .mc-cup { width:min(46vw,31vh); animation:mc-lift 1.15s both }
+#gm-ceremony strong { font-size:1.25em; animation:mc-pop .55s .65s both }
+#gm-ceremony h2 { font-size:min(17vw,11vh); animation:mc-pop .55s 1s both }
+#gm-ceremony small { color:#ead5ff; font-size:.86em; letter-spacing:.14em }
+#gm-ceremony .mc-result { gap:1.5vh }
+#gm-ceremony .mc-result p { font-size:1em; animation:mc-rise .5s 1.5s both }
+#gm-ceremony .mc-trio { font-size:.87em; gap:1.5em }
+#gm-ceremony .mc-trio canvas { width:min(18vw,11vh) }
+#gm-ceremony .mc-trio span { animation:mc-rise .5s 1.85s both }
+#gm-ceremony .mc-trio span:nth-child(2) { animation-delay:2.1s }
+#gm-ceremony .mc-trio span:last-child { animation-delay:2.35s }
+#gm-ceremony button { padding:.55em 1.4em; color:#221535; font-size:.9em; background:var(--gold); border:2px solid #fff4b9; box-shadow:0 4px #b95838 }
+#gm-ceremony button:hover { background:#fff6ae }
+.mc-rain { z-index:-1; position:absolute; inset:0; pointer-events:none }
+.mc-rain i { position:absolute; top:-18px; width:7px; height:14px; background:#ffcd52; animation:mc-fall 3.8s linear both }
+.mc-rain i:nth-child(3n) { background:#73ffdf; height:8px }
+.mc-rain i:nth-child(3n+1) { background:#ff7597; width:5px }
+@keyframes mc-fall { to { transform:translate(-3vw,110vh) rotate(640deg) rotateX(510deg) } }
+@keyframes mc-light { from { transform:rotate(-26deg); opacity:0 } }
+@keyframes mc-lift {
+  0% { opacity:0; transform:translateY(28vh) scale(.35) }
+  67% { transform:translateY(-2vh) scale(1.1); filter:brightness(1.8) drop-shadow(0 0 5vh #ffb443) }
+}
+@keyframes mc-pop { from { opacity:0; transform:scale(1.6) } 70% { transform:scale(.94) } }
+@keyframes mc-rise { from { opacity:0; transform:translateY(28px) } }
+@media (max-height:510px) and (min-aspect-ratio:13/10) {
+  .mc-stage { grid-template-columns:34% 60%; gap:5vh 2vw }
+  #gm-ceremony .mc-cup { width:min(28vw,46vh) }
+  #gm-ceremony .mc-trio canvas { width:15vh }
+  #gm-ceremony button { grid-column:1/-1 }
+}
+@media (prefers-reduced-motion:reduce) {
+  #gm-ceremony *,#gm-ceremony .mc-stage::before { animation:none!important }
+  .mc-rain { display:none }
+}

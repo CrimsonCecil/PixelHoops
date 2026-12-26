@@ -83,7 +83,7 @@ for(let i=0;i<5;i++){
   const match=m.begin(), overall=m.average(match.other.keys);
   assert.ok(overall>last); last=overall;
   const r=m.finish(0,[21,15]);
-  assert.equal(r.i,i);
+  assert.equal(r.i,i); assert.equal(!!r.champion,i===4);
   assert.equal(m.get().lives,2);
   assert.ok(!m.finish(0,[21,15]));
   assert.ok(!m.begin());
@@ -108,13 +108,13 @@ for(let i=0;i<5;i++){
   }
   assert.ok(!m.choose(pack[1],0));
 }
-assert.ok(m.begin());assert.ok(m.finish(0,[25,23]).exhibition);
-assert.ok(m.begin());assert.ok(m.finish(1,[7,12],true).exhibition);
+assert.ok(!m.begin()); assert.ok(m.begin(true));assert.ok(m.finish(0,[25,23]).exhibition);
+assert.ok(!m.begin(true) && !load(32).manager.begin(true));
 assert.equal(m.get().lives,2);
 assert.equal(m.get().losses,10);
 assert.equal(m.get().pack,null);
 assert.equal(m.get().wins.length,5);
-assert.ok(m.begin());assert.ok(load(32).manager.get());
+assert.ok(m.reset());assert.equal(m.get().draftBoost,0);draft(m);assert.ok(!m.begin(true));assert.ok(m.begin());assert.ok(load(32).manager.get());
 const other=load(31).manager;
 other.get();other.reset();
 assert.ok(m.finish(0,[21,0]).conflict);
@@ -133,6 +133,18 @@ assert.equal(m.finish(1,[1,2],true).lives,0);
 assert.equal(m.get().losses,3);assert.equal(m.get().pack,null);
 assert.ok(!m.begin() && !m.finish(1,[2,3]) && !load(10).manager.begin());
 assert.ok(m.reset());assert.equal(m.get().lives,3);assert.equal(m.get().losses,0);
+assert.equal(m.get().draftBoost,1);
+assert.ok(m.reset());assert.equal(m.get().draftBoost,1);
+for (let season=1;season<=3;season++) {
+  const check=(target,range)=>assert.ok(m.get().pack.every(k=>Math.abs(game.ARCH[k].ovr-target)<=range));
+  check(78+Math.min(2,season),2);
+  draft(m);
+  for (let loss=1;loss<=3;loss++) {
+    assert.ok(m.begin()); m.finish(1,[14,21]);
+    if (loss<3) { check(82+loss,1); assert.ok(m.choose(null)); }
+  }
+  assert.ok(m.reset());assert.equal(m.get().draftBoost,2);
+}
 console.log('PASS manager draft, isolation, tactics, loss, 5 persistent packs, replace/skip, championship, stale save');
 if (process.argv.includes('--play')) {
   const {manager:M,game:g,T3:t}=load(+process.argv[3] || 76), state=g.G;
