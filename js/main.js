@@ -2755,15 +2755,17 @@
     const L = G.lastShot, el = $('shotcard');
     const winInFlight = G.ball?.state === 'shot' && G.ball.shot?.winTry;
     if (!L || winInFlight || G.mode === 'demo' || opts.fb !== 'detail' || (G.mode !== 'train' && G.time - L.time > 3.6) || G.phase === 'over' || G.phase === 'ft') { el.classList.add('hidden'); cardId = -1; return; }
-    if (L.id === cardId) return;
-    cardId = L.id;
+    // 离手后仍可能被盖，出手编号不变时也要更新结果。
+    const key = L.blocked ? L.id + '-blocked' : L.id;
+    if (key === cardId) return;
+    cardId = key;
     if (L.dropped) {
       el.innerHTML = '<div class="sc-h"><span>' + who(L.who) + '</span></div><div class="sc-res">空中对抗脱手</div>';
       el.className = 'miss'; return;
     }
     const res = L.blocked ? '被盖帽' : L.made ? '命中' : '未进', pc = Math.round(L.prob * 100);
     let h = '<div class="sc-h" style="color:' + G.players[L.who].team.css + '"><span>' + who(L.who) + ' · ' + L.name + '</span><em>' + L.pts + ' 分</em></div><div class="sc-res">' + res + '</div>';
-    if (L.e != null) {
+    if (L.e != null && !L.blocked) {
       const gw = Math.min(1, L.gw || 0.1);
       h += '<div class="sc-track"><i style="left:' + (50 - gw * 50) + '%;width:' + gw * 100 + '%"></i><u style="left:' + ((L.e + 1) * 50) + '%"></u></div><div class="sc-ends"><span>早</span><span>绿区</span><span>晚</span></div>';
       h += '<div class="sc-r"><span>时机</span><b class="' + (L.green ? 'good' : Math.abs(L.e) > 0.6 ? 'bad' : 'mid') + '">' + L.tl + '</b></div>';
@@ -2916,7 +2918,7 @@
       d.style.display = 'block';
       if (f.shot) { d.className = 'sfb'; d.style.display = 'flex'; d.innerHTML = '<b style="color:' + f.color + '">' + f.text + '</b><span style="color:' + f.subColor + '">' + f.sub + '</span>'; d.style.color = ''; }
       else { d.className = ''; d.textContent = f.text; d.style.color = f.color; }
-      d.style.left = Math.max(40, Math.min(R.W - 40, p.x)) * scale + 'px'; d.style.top = Math.max(26, p.y) * scale + 'px';
+      d.style.left = Math.max(40, Math.min(R.W - 40, p.x)) * scale + 'px'; d.style.top = Math.max(26, Math.min(R.H - 2, p.y)) * scale + 'px';
       d.style.opacity = f.t > 1 ? String(Math.max(0, 1 - (f.t - 1) / 0.3)) : '1';
     }
   }

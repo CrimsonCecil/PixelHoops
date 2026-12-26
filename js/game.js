@@ -3062,12 +3062,27 @@
   function isO(p) { return TM(p) === G.off; }
   function OP(pl) { return teamPlay() ? pl.opp || OFFP : G.players[1 - pl.id]; }
   function hoopDir(p) { let x = HOOP.x - p.x, y = HOOP.y - p.y; const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l, l: l }; }
+  // 动作提示也会入队，但局内常常不画。先淘汰这些提示，不能挤掉刚出手的时机和干扰。
+  function pushFloat(f) {
+    const list = G.floats;
+    list.push(f);
+    if (list.length <= (f.shot ? 5 : 4)) return;
+    let i = list.findIndex(x => !x.shot && !x.prominent);
+    if (i < 0) i = list.findIndex(x => !x.shot);
+    list.splice(Math.max(0, i), 1);
+  }
   // lvl：2=保留的关键提示（盖帽名称/规则），1=普通动作，0=详细反馈；普通动作不在局内显示。
   function float(text, pl, color, lvl) {
     if (G.fb !== 'detail' && !lvl) return;
     const pid = pl.id != null ? pl.id : -1;
-    if (G.fb !== 'detail' && pid >= 0) G.floats = G.floats.filter((f) => f.pid !== pid || f.t > 0.9);
-    G.floats.push({ text: text, prominent: lvl === 2, pid: pid, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.45, t: 0, color: color || '#fff' }); if (G.floats.length > 4) G.floats.shift();
+    if (G.fb !== 'detail' && pid >= 0) G.floats = G.floats.filter((f) => f.shot || f.pid !== pid || f.t > 0.9);
+    pushFloat({ text, prominent: lvl === 2, pid, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.45, t: 0, color: color || '#fff' });
+  }
+  function shotFloat(pl, text, color, sub) {
+    // 同一人连续补篮只留最新一次。有松手判定的显示时机，其余只标实际终结方式。
+    G.floats = G.floats.filter(f => !f.shot || f.pid !== pl.id);
+    pushFloat({ shot: true, pid: pl.id, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.55,
+      t: 0, text, color, sub: sub.label, subColor: sub.color });
   }
   function banner(text, sub, color, dur) { G.banner = { text: text, sub: sub || '', color: color || '#ffd24a', t: 0, dur: dur || 1.3 }; }
   // 徽章触发提示（类似 2K：屏幕下方角落弹出徽章），同一徽章 2.5 秒内不重复弹
@@ -4409,7 +4424,11 @@
       blkReact(df, sh, kind); cold(sh.id);
       if (G.lastShot === info && info.hc0 != null) sh.hc = Math.max(-3, Math.min(0, info.hc0) - 1);   // 已按命中记过手感的出手被盖：改记为不中
       Object.assign(info, { blocked: true, made: false, tl: '—', reason: '被盖帽：防守手接触到球' });
-      if (G.lastShot !== info) publishShot(info); else trainLog(info);
+      if (G.lastShot !== info) {
+        // 手中被盖还没有松手评分。离手后才被盖的球已显示过真实时机。
+        shotFloat(sh, kind === 'lay' ? '上篮' : kind === 'dunk' ? '扣篮' : '投篮', '#ffd24a', { label: '被盖帽', color: '#ff6b5e' });
+        publishShot(info);
+      } else trainLog(info);
       return true;
     }
     return false;
@@ -4939,17 +4958,13 @@
       foulRecoil(pl, G.players[a.foulDef] || df, a, kind);
       if (made) { st.fga++; if (three) st.tpa++; if (kind === 'lay') st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
     }
-    const { label: cl, color: subColor } = contestFeedback(info.effectiveContest);
+    const feedback = contestFeedback(info.effectiveContest), cl = feedback.label;
     const tl = a.alley ? '' : green ? '完美' : e < 0 ? (ae > 0.5 ? '很早' : '稍早') : (ae > 0.5 ? '很晚' : '稍晚');
     const colr = a.alley ? '#ffd24a' : green ? '#7dff8a' : ae > 0.5 ? '#ff6b5e' : '#ffd24a';
     G.floats = G.floats.filter((f) => f.pid !== pl.id);
     if (info.styleDelta < 0) float('持球投衰减', pl, '#f6efe0', 1);
     if (kind === 'shot' && a.postOrigin && !SK) float(V.name, pl, '#f6efe0', 1);
-    if (!a.alley) {
-      G.floats.push({ text: tl, sub: cl,
-        shot: true, pid: pl.id, x: pl.x, y: pl.y, z: pl.h + pl.z * 0.5 + 0.55, t: 0, color: colr, subColor });
-      if (G.floats.length > 5) G.floats.shift();
-    }
+    shotFloat(pl, a.alley ? '上篮' : tl, colr, feedback);
     if (green && !a.alley?.team3) { st.green++; sfx('green'); flash('#7dff8a', 0.1); tkAdd(pl, 5); }
     if (a.meter) { a.meter.done = true; a.meter.color = colr; }
     // 结果原因
@@ -8509,6 +8524,7 @@
             }
           } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = info.effectiveContest >= 0.3 ? info.cl : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
           if (!made && !info.dropped && !a.shootingFoul) { st.fga++; st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
+          if (!info.dropped) shotFloat(pl, '扣篮', '#ffd24a', contestFeedback(info.effectiveContest));
           publishShot(info);
           if (!made && reaches && !swatted) shotMissVoice(pl, info, a);
           if (a.shootingFoul) { foulRecoil(pl, G.players[a.foulDef] || df, a, 'dunk'); awardFreeThrows(pl.id, 2, made, a); }
@@ -10454,7 +10470,7 @@
     const nm = flying ? p.arch.skill.name + ' · 补扣' : dunk ? '补扣' : '补篮';
     b.shot = { t: 0, T: T, d: dh, made: made, pts: 2, shooter: p.id, kind: KD, air: false, winTry: winTry(p.id, 2, T), name: nm, sk: flying ? 'barkley' : null, pb: true };
     if (flying) fireSkill(p);
-    p.orebT = G.time; float(nm, p, '#7dff8a', 1); if (!managerCourt()) sfx('swoosh');
+    p.orebT = G.time; shotFloat(p, dunk ? '补扣' : '补篮', '#ffd24a', contestFeedback(c)); if (!managerCourt()) sfx('swoosh');
     const info = { who: p.id, name: nm, pts: 2, dist: dh, contest: c, src: '', e: null, zone: 'lay', stamLow: false, green: false, made: made, blocked: false, prob: prob, tl: '—', cl: contestFeedback(c).label, reason: made ? '进攻篮板直接补进' : '补篮没进' };
     if (c >= CONTEST_VOICE_MIN && !guard.off && !guard.dummy) info.contestBy = guard.id;
     b.shot.info = info; publishShot(info);
