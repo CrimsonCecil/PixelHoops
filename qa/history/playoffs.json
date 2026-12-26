@@ -1,0 +1,322 @@
+[
+  {
+    "club": "1953MNL",
+    "playerId": "schnidi01",
+    "number": "24",
+    "pos": "SF",
+    "totals": [
+      7,
+      29,
+      9,
+      4,
+      0
+    ],
+    "source": "https://www.basketball-reference.com/players/s/schnidi01.html",
+    "roster": "https://www.apbr.org/nmbr4660.html"
+  },
+  {
+    "club": "1953NYK",
+    "playerId": "fleisje01",
+    "number": "5",
+    "pos": "SG",
+    "totals": [
+      2,
+      26,
+      10,
+      5,
+      7
+    ],
+    "source": "https://www.statscrew.com/basketball/stats/t-NYK/y-1952",
+    "roster": "https://www.apbr.org/nmbr4660.html"
+  },
+  {
+    "club": "1966LAL",
+    "playerId": "hooveto01",
+    "number": null,
+    "pos": "C",
+    "totals": [
+      4,
+      11,
+      4,
+      3,
+      1
+    ],
+    "source": "https://www.statscrew.com/basketball/stats/p-hooveto01",
+    "roster": "https://www.apbr.org/nmbr6070.html",
+    "conflict": "https://www.lakerstats.com/player-stats-bio/?pname=tom_hoover"
+  },
+  {
+    "club": "1982NJN",
+    "playerId": "sheroed01",
+    "number": "15",
+    "pos": "PG",
+    "totals": [
+      2,
+      8,
+      0,
+      1,
+      1
+    ],
+    "source": "https://www.statscrew.com/basketball/stats/t-NJN/y-1981",
+    "roster": "https://www.basketball-reference.com/teams/NJN/1982.html"
+  },
+  {
+    "club": "1990SAS",
+    "playerId": "mitchmi01",
+    "number": "30",
+    "pos": "SF",
+    "totals": [
+      4,
+      15,
+      6,
+      3,
+      2
+    ],
+    "source": "https://www.statmuse.com/nba/ask/mike-mitchell-total-career-games-wins-with-spurs-including-playoffs",
+    "roster": "https://www.basketball-reference.com/teams/SAS/1990.html"
+  },
+  {
+    "club": "1991MIL",
+    "playerId": "krystla01",
+    "number": "42",
+    "pos": "PF",
+    "totals": [
+      3,
+      25,
+      2,
+      3,
+      2
+    ],
+    "source": "https://www.landofbasketball.com/nba_players_season_stats/1991/larry_krystkowiak_full.htm",
+    "roster": "https://en.wikipedia.org/wiki/1990%E2%80%9391_Milwaukee_Bucks_season"
+  },
+  {
+    "club": "1998PHO",
+    "playerId": "brownmi01",
+    "number": "52",
+    "pos": "C",
+    "totals": [
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "source": "https://www.statscrew.com/basketball/stats/t-PHO/y-1997",
+    "roster": "https://www.basketball-reference.com/teams/PHO/1998.html"
+  },
+  {
+    "club": "2013GSW",
+    "playerId": "jonesdw02",
+    "number": "27",
+    "pos": "PF",
+    "totals": [
+      2,
+      2,
+      0,
+      0,
+      0
+    ],
+    "source": "https://www.basketball-reference.com/players/j/jonesdw02.html",
+    "roster": "https://www.basketball-reference.com/teams/GSW/2013.html",
+    "gs": 0
+  },
+  {
+    "club": "2013GSW",
+    "playerId": "machasc01",
+    "number": "1",
+    "pos": "PG",
+    "totals": [
+      5,
+      8,
+      3,
+      1,
+      1
+    ],
+    "source": "https://www.basketball-reference.com/players/m/machasc01.html",
+    "roster": "https://www.basketball-reference.com/teams/GSW/2013.html",
+    "gs": 0
+  },
+  {
+    "club": "2013SAS",
+    "playerId": "mcgratr01",
+    "number": "1",
+    "pos": "SF",
+    "totals": [
+      6,
+      31,
+      0,
+      8,
+      7
+    ],
+    "source": "https://www.basketball-reference.com/players/m/mcgratr01.html",
+    "roster": "https://www.basketball-reference.com/teams/SAS/2013.html",
+    "gs": 0
+  },
+  {
+    "club": "2016BOS",
+    "playerId": "hollajo02",
+    "number": "30",
+    "pos": "SF",
+    "totals": [
+      1,
+      1,
+      0,
+      0,
+      0
+    ],
+    "source": "https://www.basketball-reference.com/players/h/hollajo02.html",
+    "roster": "https://www.basketball-reference.com/teams/BOS/2016.html",
+    "gs": 0
+  },
+  {
+    "club": "2016MIA",
+    "playerId": "wrighdo01",
+    "number": "11",
+    "pos": "SF",
+    "totals": [
+      5,
+      19,
+      16,
+      6,
+      2
+    ],
+    "source": "https://www.basketball-reference.com/players/w/wrighdo01.html",
+    "roster": "https://www.basketball-reference.com/teams/MIA/2016.html",
+    "gs": 0
+  },
+  {
+    "club": "2018WAS",
+    "playerId": "lawsoty01",
+    "number": "4",
+    "pos": "PG",
+    "totals": [
+      5,
+      96,
+      29,
+      13,
+      15
+    ],
+    "source": "https://www.basketball-reference.com/players/l/lawsoty01.html",
+    "roster": "https://www.basketball-reference.com/teams/WAS/2018.html",
+    "gs": 0
+  },
+  {
+    "club": "2020POR",
+    "playerId": "adamsja01",
+    "number": "10",
+    "pos": "PG",
+    "totals": [
+      3,
+      21,
+      6,
+      3,
+      2
+    ],
+    "source": "https://www.basketball-reference.com/players/a/adamsja01.html",
+    "roster": "https://www.basketball-reference.com/teams/POR/2020.html",
+    "gs": 0
+  },
+  {
+    "club": "2022MIL",
+    "playerId": "vildolu01",
+    "number": "6",
+    "pos": "PG",
+    "totals": [
+      7,
+      17,
+      5,
+      2,
+      4
+    ],
+    "source": "https://www.basketball-reference.com/players/v/vildolu01.html",
+    "roster": "https://statsdmz.nba.com/pdfs/20220422/20220422_MILCHI_book.pdf#page=1",
+    "gs": 0,
+    "profile": {
+      "name": "Luca Vildoza",
+      "inches": 75,
+      "pounds": 190,
+      "stats": [
+        7,
+        17,
+        5,
+        2,
+        4,
+        2,
+        0,
+        5,
+        1,
+        2,
+        6,
+        0,
+        0
+      ],
+      "nbaId": 1630492,
+      "reference": "https://www.nba.com/bucks/news/milwaukee-bucks-request-waivers-on-luca-vildoza"
+    }
+  },
+  {
+    "club": "2023LAL",
+    "playerId": "harrish01",
+    "number": "0",
+    "pos": "SG",
+    "totals": [
+      8,
+      28,
+      10,
+      3,
+      9
+    ],
+    "source": "https://www.basketball-reference.com/players/h/harrish01.html",
+    "roster": "https://www.basketball-reference.com/teams/LAL/2023.html",
+    "gs": 0
+  },
+  {
+    "club": "2023LAL",
+    "playerId": "thomptr01",
+    "number": "9",
+    "pos": "C",
+    "totals": [
+      6,
+      32,
+      11,
+      10,
+      2
+    ],
+    "source": "https://www.basketball-reference.com/players/t/thomptr01.html",
+    "roster": "https://www.basketball-reference.com/teams/LAL/2023.html",
+    "gs": 0
+  },
+  {
+    "club": "2023NYK",
+    "playerId": "jeffrda01",
+    "number": "8",
+    "pos": "SG",
+    "totals": [
+      2,
+      5,
+      0,
+      0,
+      0
+    ],
+    "source": "https://www.basketball-reference.com/players/j/jeffrda01.html",
+    "roster": "https://www.basketball-reference.com/teams/NYK/2023.html",
+    "gs": 0
+  },
+  {
+    "club": "2025LAL",
+    "playerId": "klebima01",
+    "number": "14",
+    "pos": "PF",
+    "totals": [
+      1,
+      5,
+      2,
+      0,
+      0
+    ],
+    "source": "https://www.basketball-reference.com/players/k/klebima01.html",
+    "roster": "https://www.basketball-reference.com/teams/LAL/2025.html",
+    "gs": 0
+  }
+]

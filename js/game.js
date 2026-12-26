@@ -3601,11 +3601,17 @@
     return route === 'help' && d <= 4.5 || route === 'paint' && d <= 3.6 ||
       route === 'wing' && d >= 3 || route === 'press' && d >= 3.8;
   }
+  // 勾手专属也能靠其他背身或近筐动作发动。只替换角落提示，保留技能名和统计标签。
+  function legacyPostCue(skill, a, kind) {
+    if (skill.route !== 'post' || a.V?.hook || !/[勾钩]/.test(skill.name)) return;
+    if (kind === 'dunk') return a.name || DK[a.v] || '篮下扣篮';
+    return a.V?.name || (kind === 'lay' ? '上篮' : a.V?.post ? '背身跳投' : '近筐跳投');
+  }
   function legacyChance(pl, df, a, kind, d, three, c, prob, timing, green) {
     if (a.skill || a.postSignature || a.alley || a.shootingFoul || !(prob > .05 && prob < 1)) return prob;
     if (timing < .55 && c < .65 && legacyAttack(pl, a, kind, d, three, c)) {
       prob += Math.min(.024, (1 - prob) * .08) * (1 - c);
-      fireSkill(pl);
+      fireSkill(pl, null, false, legacyPostCue(pl.arch.skill, a, kind));
     }
     if (!green && legacyStop(pl, df, d, c)) {
       prob -= Math.min(.02, prob * .1);
@@ -3613,7 +3619,7 @@
     }
     return prob;
   }
-  function fireSkill(pl, label, compact = false) {
+  function fireSkill(pl, label, compact = false, cue) {
     const S = pl.arch.skill;
     const cooldown = { shaq:22, ginobili:18, kobe:16, barkley:20, tmac:15, rodman:K.rodCd, bwallace:K.benCd,
       rallen:K.rayCd, curry:K.skCurryCd, tatum:K.jtCd };
@@ -3626,7 +3632,7 @@
     // 小加成使用独立的角落提示，保留出手反馈，不减速或覆盖主招插屏。
     if (compact || S.type === 'legacy') {
       const list = G.bpops || (G.bpops = []);
-      list.push({ pid: pl.id, key: 'signature', name: pl.sk.lastLabel, t0: G.time });
+      list.push({ pid: pl.id, key: 'signature', name: cue || pl.sk.lastLabel, t0: G.time });
       if (list.length > 6) list.shift();
       pl.skAu = G.time + 1.15;
       sfx('badge');

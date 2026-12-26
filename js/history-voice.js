@@ -15,7 +15,7 @@
     puck: ['kidd mchale karlmalone', 'brandonwilliams holland daeqwonplowden', 'brandonwilliams alvarado holland', 'tyrekekey', 'hayes_0', 'dosunmu_0', 'fox_1'],
     rasalgethi: ['kevinporterjr melo', 'sadams kennard bensimmons', 'kennard bensimmons tidjanesalaun', 'tidjanesalaun', 'conwell_0', 'markkanen_0', 'okoro_1'],
     sadachbia: ['pippen_sr mathurin kispert', 'kispert mathurin craigporterjr', 'mathurin kispert conley', 'pacomedadiet', 'wiggins_0', 'clowney_0', 'podz_0'],
-    sadaltager: ['wade wilkins dontedivincenzo', 'micahpeavy jaylinwilliams mosesmoody', 'hendricks jaylinwilliams niqueclifford', 'bassey', 'missi_0', 'franz_2', 'battle_0'],
+    sadaltager: ['wade wilkins dontedivincenzo', 'micahpeavy jaylinwilliams mosesmoody', 'hendricks jaylinwilliams niqueclifford', 'bassey', 'missi_0', 'franz_2', 'hauser_0'],
     schedar: ['dirk admiral aldama', 'aldama middleton dirk', 'aldama middleton drusmith', 'dirk', 'giddey_1', 'reaves_1', 'white_0'],
     umbriel: ['gervin stockton shaedonsharpe', 'jordanmiller grantw shaedonsharpe', 'grantw jordanmiller ljcryer', 'shaedonsharpe', 'delarrea_2', 'kyrie_1', 'delarrea_1'],
     zubenelgenubi: ['jordan oscar drakepowell', 'mohameddiawara drakepowell jalenwilson', 'jalenwilson drakepowell mohameddiawara', 'jordan', 'djenkins_2', 'merrill_0', 'traore_1'],
@@ -25,6 +25,8 @@
   const wings = ['iapetus', 'schedar', 'alnilam', 'zubenelgenubi', 'achird', 'orus', 'sadaltager', 'rasalgethi'];
   const bigs = ['algenib', 'algieba', 'enceladus', 'charon', 'alnilam', 'sadaltager', 'schedar'];
   const core = ['make','win','miss','hurt','dunk','block'];
+  // 同声线中个别胜利录音发音不清，改用已核听的同事件切片。其余五句仍来自原包。
+  const winners = { umbriel:'gervin', zubenelgenubi:'oscar' };
   function group(a) {
     if (a.h >= 2.11 || a.pos === '中锋') return bigs;
     if (a.h <= 1.90 || a.pos === '控球后卫') return guards;
@@ -44,7 +46,7 @@
       for (const [ev,keys] of Object.entries({walk,dom,taunt})) {
         result[ev] = keys.split(' ').map(k => clip(k,ev)).filter(Boolean);
       }
-      for (const ev of core) result[ev] = [clip(source,ev)].filter(Boolean);
+      for (const ev of core) result[ev] = [clip(ev === 'win' && winners[voice] || source,ev)].filter(Boolean);
       ['three','steal','ankle'].forEach((ev,i) => {
         const id = specific[i], sep = id.lastIndexOf('_');
         result[ev] = [clip(id.slice(0,sep),ev,id.slice(sep+1))].filter(Boolean);

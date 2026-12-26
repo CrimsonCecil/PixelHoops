@@ -654,6 +654,8 @@
         for (const s of [V?.pick?.s, V?.court?.s]) if (s) voFile(s, priority);
         if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
+        // 共用包的晃倒台词可能单独存放。和开场语音同时解码，避免首次下载占用回嘴间隔。
+        if (voM[k]?.sharedHistory) for (const it of voLines(k,'ankle') || []) files.add(it.f);
         const fall = dunkFallLine(k); if (fall) files.add(fall.f);
         const walk = walkClip(k); if (walk) files.add(walk.it.f);
         if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);

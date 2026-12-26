@@ -112,6 +112,26 @@ for r in totals:
  y=int(r['season']);ab=r['team'];k=r['player_id'];id=str(y)+ab
  if y>=2027:continue
  teams[id].append([identity(k),grade(r),position(r),shirts(id,k)]+[int(r[f]) if r[f]!='NA' else None for f in ('g','mp','pts','trb','ast','gs')])
+# Only add verified appearances absent from the regular-season roster for this club.
+# Totals are games, minutes, points, rebounds and assists. Keep the bench floor for tiny samples.
+for entry in json.loads((here/'playoffs.json').read_text()):
+ id,k=entry['club'],entry['playerId']
+ y,ab=int(id[:4]),id[4:]
+ key=identity(k)
+ pos=['PG','SG','SF','PF','C'].index(entry['pos'])
+ no=entry['number'];line=entry['totals']
+ assert id in teams and len(line)==5 and line[0]>0 and all(row[0]!=key for row in teams[id]),(id,k)
+ if 'profile' in entry:
+  info=entry['profile'];en=info['name'];stats=info['stats']
+  assert k not in players and not lookup.get(norm(en)) and stats[:5]==line and len(stats)==13
+  full,short,*extra=names[key]
+  allcards.append([key,en,full,short,extra,info['inches'],info['pounds'],y,ab,no,pos,stats,72,0,'po'])
+  people.append(dict(key=key,full=full,name=short,en=en,historical=True,legend=False,team='LEG',peakTeam=ab,
+                     peakYear=y,ovr=72,pos=posNames[pos],stats=stats,h=round(info['inches']*.0254,4)))
+ else:
+  assert k in players,k
+ teams[id].append([key,72,pos,no,*line,entry.get('gs'),'po'])
+assert len({p['key'] for p in people})==len(people)
 for id,roster in teams.items():
  assert len(roster)>=5 and len(set(p[0] for p in roster))==len(roster),id
  roster.sort(key=lambda x:(-(x[5] or x[4]),-x[1],x[0]))

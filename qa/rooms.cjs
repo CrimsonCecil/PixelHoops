@@ -91,7 +91,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
   c = client(); await c.open();
   c.sockets[0].opened(); c.sockets[0].receive({ type: 'relay-ready' });
   c.sockets[0].receive(null);
-  c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 3 });
+  c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 4 });
   const beforeIntro = c.sockets[0].sent.length;
   c.rooms.introDone(); assert.equal(c.sockets[0].sent.length, beforeIntro, 'no completion before a match');
   c.sockets[0].receive({ type: 'lobby', ready: true });
@@ -126,7 +126,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
     g.time(16500); g.doc.emit('visibilitychange');
     assert.equal(g.rooms.room.role, 'guest', 'a slow signaling connection does not consume the direct handshake budget');
     const ch = g.pcs[0].emitDataChannel('ctrl', { ordered: true }); ch.open();
-    g.time(17700); ch.receive({ type: 'joined', slot: 3, protocol: 3, lobby3: 2 });
+    g.time(17700); ch.receive({ type: 'joined', slot: 3, protocol: 4, lobby3: 2 });
     assert(g.events.includes('joined')); g.rooms.close();
   }
   console.log('PASS: signaling, strict ICE and the final join acknowledgement have separate deadlines.');
@@ -138,7 +138,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
   assert.deepEqual(c.events, ['房间已满、已开赛或比赛模式不同。']);
   console.log('PASS: 4404 missing room and room rejection');
 
-  for (const protocol of [undefined, 0, 1, 2, '3']) {
+  for (const protocol of [undefined, 0, 1, 2, 3, '4']) {
     const host = client(); await host.open(true); host.sockets[0].opened();
     host.sockets[0].receive({ type: 'peer-open', id: 9 });
     host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 'online', protocol } });
@@ -146,7 +146,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
     assert.deepEqual(reject, { type: 'reject', reason: 'version' });
     assert.equal(host.rooms.room.links.size, 0, 'incompatible guest cannot reserve a slot');
     const guest = client(); await guest.open(); guest.sockets[0].opened(); guest.sockets[0].receive({ type: 'relay-ready' });
-    assert.equal(guest.sockets[0].sent.find(m => m.type === 'join').protocol, 3);
+    assert.equal(guest.sockets[0].sent.find(m => m.type === 'join').protocol, 4);
     guest.sockets[0].receive(reject);
     assert.deepEqual(guest.events, ['版本不一致，请刷新页面后重试。']);
     assert.equal(guest.timers.size, 0);
@@ -166,17 +166,17 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
   t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 1, lobby3: 2 } });
   assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'reject', reason: 'version' });
   assert.equal(t3Host.rooms.room.links.size, 0, 'older roster protocol is rejected even when the lobby format matches');
-  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 3 } });
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 4 } });
   assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'reject', reason: 'version' });
   assert.equal(t3Host.rooms.room.links.size, 0);
-  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 3, lobby3: 1 } });
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 4, lobby3: 1 } });
   assert.equal(t3Host.rooms.room.links.size, 0, 'old fixed-seat peers cannot misroute control after a move');
-  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 3, lobby3: 2 } });
-  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'joined', slot: 1, protocol: 3, lobby3: 2 });
+  t3Host.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 't3', protocol: 4, lobby3: 2 } });
+  assert.deepEqual(t3Host.sockets[0].sent.at(-1).msg, { type: 'joined', slot: 1, protocol: 4, lobby3: 2 });
   const t3Guest = client(); await t3Guest.open(false, 't3'); t3Guest.sockets[0].opened();
   t3Guest.sockets[0].receive({ type: 'relay-ready' });
   assert.equal(t3Guest.sockets[0].sent.find(m => m.type === 'join').lobby3, 2);
-  t3Guest.sockets[0].receive({ type: 'joined', slot: 1, protocol: 3 });
+  t3Guest.sockets[0].receive({ type: 'joined', slot: 1, protocol: 4 });
   assert.deepEqual(t3Guest.events, ['版本不一致，请刷新页面后重试。']);
   t3Host.rooms.close();
   console.log('PASS: only 3V3 negotiates the six-seat lobby version; stale tabs get a refresh message.');
@@ -206,7 +206,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
   // 6. Host virtual links, sender slot isolation, frame size guard, input throttling, seq drop, 8KB relay backpressure
   c = client(); await c.open();
   c.sockets[0].opened(); c.sockets[0].receive({ type: 'relay-ready' });
-  c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 3 });
+  c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 4 });
   c.sockets[0].receive({ type: 'start', config: {} });
   const sentBeforeInput = c.sockets[0].sent.length;
   c.time(100); c.rooms.input({ mx: 1, my: 0 });
@@ -230,7 +230,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
 
   c = client(); await c.open(true); c.sockets[0].opened();
   c.sockets[0].receive({ type: 'peer-open', id: 9 });
-  c.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 'online', protocol: 3 } });
+  c.sockets[0].receive({ from: 9, msg: { type: 'join', mode: 'online', protocol: 4 } });
   c.sockets[0].receive({ from: 9, msg: { type: 'lobby', slot: 5, ready: true } });
   assert.equal(c.messages[0].senderSlot, 1);
   c.rooms.room.active = true;
@@ -459,7 +459,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
 
   // 8. Guest & host ping/pong RTT measurement
   c = client(); await c.open(); c.sockets[0].opened();
-  c.sockets[0].receive({ type: 'relay-ready' }); c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 3 });
+  c.sockets[0].receive({ type: 'relay-ready' }); c.sockets[0].receive({ type: 'joined', slot: 1, protocol: 4 });
   assert.equal(c.rooms.room.ping, null);
   c.time(1000); c.rooms.ping();
   assert.equal(c.sockets[0].sent.at(-1).type, 'ping');
@@ -471,7 +471,7 @@ function client({ relay = true, rtc = false, bcBus = null, direct = false, ice =
 
   c = client(); await c.open(true); c.sockets[0].opened();
   c.sockets[0].receive({ type: 'peer-open', id: 7 });
-  c.sockets[0].receive({ from: 7, msg: { type: 'join', mode: 'online', protocol: 3 } });
+  c.sockets[0].receive({ from: 7, msg: { type: 'join', mode: 'online', protocol: 4 } });
   c.time(2000); c.rooms.ping();
   assert.deepEqual(c.sockets[0].sent.at(-1), { to: 7, msg: { type: 'ping', t: 2000 } });
   c.time(2035); c.sockets[0].receive({ from: 7, msg: { type: 'pong', t: 2000 } });
