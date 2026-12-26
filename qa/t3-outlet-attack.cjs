@@ -83,7 +83,8 @@ function board(PH,{scene='run',mirror=1,seed=101,who='portis',manager=true}={}) 
   if(scene==='long'){xy[2]=[-2,11.35];xy[5]=[-2.4,12.65];}
   if(scene==='lane') xy[3]=[3.2,11.46];
   if(scene==='covered') xy[3]=[6.45,11.17];
-  if(scene==='cross') xy[3]=[3.6,9.45,0,4.6];
+  if(scene==='cross'||scene==='crossRun') xy[3]=[3.6,9.45,0,4.6];
+  if(scene==='crossRun') xy[0]=[5.84,11.5,4.4,.7];
   G.players.forEach((pl,i)=>{
     const [x,y,vx=0,vy=0,face=Math.atan2(A.HOOP.y-y,-x),stam=88]=xy[i];
     Object.assign(pl,{x:x*mirror,y,vx:vx*mirror,vy,face:mirror>0?face:Math.PI-face,stam,
@@ -98,8 +99,8 @@ function board(PH,{scene='run',mirror=1,seed=101,who='portis',manager=true}={}) 
   }
   A.pickup(p);
   G.time=40;
-  if (!air) Object.assign(p,{landT:40,landS:'two',rebLandEnd:40.22,cd:.22});
-  if (air) T.nextPass=0;
+  if (!air && scene!=='crossRun') Object.assign(p,{landT:40,landS:'two',rebLandEnd:40.22,cd:.22});
+  if (air || scene==='crossRun') T.nextPass=0;
   T.nextPick=45;
   const r={clear:G.needClear};
   for(let i=0;i<155 && G.phase==='live' && G.off===0;i++) {
@@ -111,6 +112,7 @@ function board(PH,{scene='run',mirror=1,seed=101,who='portis',manager=true}={}) 
     const target=G.players[r.to];
     if(target?.hasBall && r.outside==null) r.outside=game.isThree(target.x,target.y) && !G.needClear && !!T.lastPass;
     if(G.lastShot){r.three=G.lastShot.who===0 && G.lastShot.pts===3;r.illegal=G.needClear;break;}
+    if(scene==='crossRun' && i===42) break;
     if(i===9 && ['covered','lane','cross','steal','front'].includes(scene)) break;
   }
   return r;
@@ -142,7 +144,7 @@ if (require.main===module) {
     console.log('rebound',mirror,count(rebounds,r=>r.to===1 && r.early && r.outside),count(rebounds,r=>r.outside));
     assert(rebounds.every(r=>r.to==null || r.z<.05));
     assert(rebounds.some(r=>r.to===1 && r.early && r.outside));
-    for(const scene of ['run','long','lane','covered','cross','front','steal']) {
+    for(const scene of ['run','long','lane','covered','cross','crossRun','front','steal']) {
       const list=runs(board,{scene});
       const clean=list.filter(r=>r.to===0 && r.at<10 && r.outside);
       console.log(scene,mirror,clean.length,count(clean,r=>r.three));

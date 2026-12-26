@@ -1028,6 +1028,11 @@
           segDist(g,start,end)<(board ? .86 : .78)) return BLOCKED;
       const radius = moving ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
       // 外传时对快速横切球路的人计入送臂时间。接球人身边的追防另按到球时的间距判断。
+      if (board && g.speed>2.2 && u>.15 && u<.83) {
+        // 防守人冲进传球线会收步，不能按原速外推到远端，误判为已经穿过去。
+        const step = Math.min(cross,.23);
+        if (blocksPass({x:g.x+g.vx*step,y:g.y+g.vy*step},start,end,.86)) return BLOCKED;
+      }
       if (cut || board && g.speed>2.2 && dist(g,p)<d*.8) {
         // 转到防守人的相对坐标，检查从送臂结束到接球的整段飞行，包含横穿球路和身后追防。
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);
