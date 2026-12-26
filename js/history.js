@@ -118,6 +118,15 @@
   PH.historyLooks?.apply(added);
   RX.players.push(...added);
   const eraRoster = id => raw.clubs[id]?.map(r=>'y'+id+'_'+r[0]);
+  // 跨队搜索只读赛季行。分页前不创建几万份档案、徽章和动作包。
+  const rating = (base,year,grade) => base.peakSeason===season(year).replace('–','-') ? base.ovr : grade;
+  const adjusted = (base,item,delta) => delta ? ability(base[item]*100+delta*(item==='str'||item==='spd'?.25:.68),12,99) : base[item];
+  function editionPreview(ARCH,id,[key,grade,pos],sort) {
+    const base=ARCH[key], ovr=rating(base,yearOf(id),grade);
+    const info={key:'y'+id+'_'+key, pos:positions[pos], ovr};
+    if (sort!=='ovr') info[sort]=adjusted(base,sort,ovr-base.ovr);
+    return info;
+  }
   // 同名球员不合并。队内评分由该年出场、贡献及奖项决定，保留原来的动作、专属和体型。
   function install(ARCH, packages=[]) {
     for (const id of clubIds) for (const row of raw.clubs[id]) {
@@ -125,7 +134,7 @@
       const key='y'+id+'_'+baseKey;
       Object.defineProperty(ARCH,key,{configurable:true,get(){
         const base=ARCH[baseKey], year=yearOf(id);
-        const ovr=base.peakSeason===season(year).replace('–','-')?base.ovr:grade;
+        const ovr=rating(base,year,grade);
         const delta=ovr-base.ovr, label=season(year)+' '+teams[id].name;
         const a={...base,key,baseKey,year,team:'LEG',edition:id,ovr,num,pos:positions[pos],matchKit:teams[id],star:ovr>=90,
           tier:ovr>=90?'star':ovr>=79?'mid':'avg',recent:undefined,peakSeason:undefined,peakYear:year,peakTeam:id,
@@ -135,7 +144,7 @@
         delete a._b5;
         delete a._b5o;
         for (const item of ['three','mid','lay','dunk','spd','acc','hnd','str','def','blk','stl','vert','sta','close','sdunk','post','intD','oreb','dreb','lat']) {
-          if (delta) a[item]=ability(base[item]*100+delta*(item==='str'||item==='spd'?.25:.68),12,99);
+          if (delta) a[item]=adjusted(base,item,delta);
         }
         for (const pkg of packages) if (pkg[baseKey] != null) pkg[key]=pkg[baseKey];
         PH.measurements[key]=PH.measurements[baseKey];
@@ -154,7 +163,7 @@
       return '<span aria-hidden="true" class="ma-monogram" style="--badge:'+t.jersey+'">'+t.code+'</span>';
     return '<img src="assets/teams/'+mark+'.svg" alt="">';
   }
-  PH.history={emblem,install,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
+  PH.history={emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
     active:a=>a.team!=='LEG'&&a.team!=='FA',
     legend:a=>!a.edition&&a.team==='LEG'&&(!a.historical||a.legend),
     describe:id=>season(yearOf(id))+' '+teams[id].city+teams[id].name,

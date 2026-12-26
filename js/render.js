@@ -2630,8 +2630,8 @@
         if (g === lastJersey) drawJerseyNumber(sctx, C, numberTorso, s);
       }
     }
-    // 球衣号码色块
-    if (C.jerseyNo == null && s > 20 && Math.abs(away) > 0.3) {
+    // 仅通用球衣留装饰。球队明确传入 null 表示号码未考证，不能画得像 1 或 11 号。
+    if (C.jerseyNo === undefined && s > 20 && Math.abs(away) > 0.3) {
       const mx = Math.round((J.pelvis.x + J.chest.x) / 2), my = Math.round((J.pelvis.y * 0.35 + J.chest.y * 0.65));
       sctx.fillStyle = C.trim; sctx.fillRect(mx - 2, my, 3, Math.max(3, Math.round(0.14 * s)));
       if (pl.id === 1) sctx.fillRect(mx + 2, my, 1, Math.max(3, Math.round(0.14 * s)));

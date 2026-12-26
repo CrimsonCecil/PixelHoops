@@ -848,7 +848,11 @@
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
       const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
-      const primary = next(own.length ? own : shared);
+      // 同一球员的掩护预告还在播，站稳后优先用与预告同音色的共用答句。
+      const prior = wait && same && kind === 'screenReady' && pickSpoken?.kind === 'pickComing' &&
+        voM[key]?.sharedHistory && !own.length && voIdx[lastRequestLine.get(key + ':pickComing')]?.voice;
+      const matched = prior && shared.filter(f => voIdx[f]?.voice === prior);
+      const primary = next(own.length ? own : matched?.length ? matched : shared);
       if (!primary) return;
       const backup = shared.find(f => f !== primary);
       if (!backup) { playLine(primary, await voBuf(primary)); return; }
