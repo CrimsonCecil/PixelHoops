@@ -1,13 +1,14 @@
 // node qa/t3-faceup.cjs [调参.json]
 // 同站位换人和换防守。只布置回合初态和防守输入，动作、位移、出手和判罚全部走真实 3V3 循环。
 'use strict';
-function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true, fouls=true, late=false, help=false }) {
+function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true, fouls=true, late=false, help=false, recentStep=false }) {
   const {game, T3}=PH, {G,t5:A}=game, {T}=T3, dt=1/60;
   const slots=[player,'dosunmu','kessler','white','herb','bam'].map((arch,i)=>({arch,role:i===0?'cpu':'human'}));
   T3.stop(); game.seed(seed);
   T3.start({slots,clock:24,target:21,diff:1,replay:false,fouls,travel:true,local:1});
   A.checkStep(2);
   Object.assign(G,{phase:'live',time:30,off:0,needClear:false,clearOk:null,shotClock:late?1.25:14,intro:null,freeze:0,lastShot:null});
+  if (recentStep) Object.assign(T.steps,{count:1,last:G.time-3});
   const [p,w,s,d,a,b]=G.players;
   const place=(q,x,y,vx=0,vy=0)=>Object.assign(q,{x,y,vx,vy,speed:Math.hypot(vx,vy),z:0,vz:0,stun:0,cd:0,action:null,hasBall:false,stam:92,face:q.tm?-Math.PI/2:Math.PI/2});
   const dribble=scene==='cross', wide=scene==='arc', pop=scene==='pop';
@@ -65,7 +66,7 @@ function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true,
       }
       if(act!==last) {
         if(act?.type==='fake') {result.fake++; fakeFrame=frame; shot=null; atFake={x:p.x,y:p.y};}
-        if(act?.kind==='uu') result.steps++;
+        if(act?.kind==='uu') { result.steps++; result.fakeFrames=frame-fakeFrame; }
         if(act?.type==='shot') shot={x:p.x,y:p.y,variant:act.v,dribble:p.gaUsed && !p.gather,
           shift:atFake?Math.hypot(p.x-atFake.x,p.y-atFake.y):0};
         last=act;
@@ -73,11 +74,12 @@ function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true,
       if(T.pass?.from===p) {result.pass=true; break;}
       if(G.lastShot?.who===p.id && shot && act?.released) {
         result.shot={...shot,side:-(p.x-shot.x)*hy+(p.y-shot.y)*hx,back:-(p.x-shot.x)*hx-(p.y-shot.y)*hy,
-          foul:!!act.shootingFoul,blocked:!!G.lastShot.blocked,made:!!G.lastShot.made};
+          bonus:G.lastShot.uuBonus, foul:!!act.shootingFoul,blocked:!!G.lastShot.blocked,made:!!G.lastShot.made};
         break;
       }
       if(!p.hasBall || G.phase!=='live') break;
     }
+    result.count=T.steps.count;
   } finally { T.decisionTest=null; T3.stop(); }
   return result;
 }
@@ -93,7 +95,8 @@ if(typeof require==='function' && require.main===module) {
     count++;
     assert.equal(r.steps,r.planned,'实际脚步必须与选择一致');
     assert(!r.buffered && r.fake<=1,'上下步期间不预按投篮，不重复假投');
-    if(r.steps) assert(r.fake && r.air && r.foot>.55,'骗起防守后确实跨步');
+    if(r.steps) assert(r.fake && r.foot>.55 && (r.air || guard==='trail'),'真做假投并完成位移，地面脚步只在有空侧的对照场景使用');
+    assert.equal(r.count, r.steps+Number(!!params.recentStep),'只统计实际执行，每次上下步计一次');
     return r;
   }
   const step=run('derozan','catch','rush',18);
@@ -110,9 +113,25 @@ if(typeof require==='function' && require.main===module) {
     '弧外骗起防守后直接跨步出手，不偷走一次运球');
   assert(!run('sga','arc','rush',1,{jump:false}).steps,'弧外没骗到起跳不追加脚步');
   assert.equal(run('derozan','catch','rush',15).steps,1,'中距离专长球员更常接上下步');
+  // 防守卡住正面，另一侧能让出投篮点。没有真起跳就没有骗跳加成。
+  const ground={jump:false};
+  const pivot=run('sga','catch','trail',3,ground);
+  assert(pivot.steps===1 && pivot.fakeFrames>=4 && !pivot.air && pivot.shot?.shift>.6 && pivot.shot.bonus===0,'假投跨向空侧后正常投篮');
+  assert(!run('curry','catch','trail',3,ground).steps,'相同站位下射手保留其他打法');
+  assert(!run('sga','catch','open',3,ground).fake,'空位不强做脚步');
+  assert(!run('sga','catch','drop',3,ground).steps,'对手主动退守时不强做脚步');
+  assert(!run('sga','catch','trail',3,{...ground,recentStep:true}).steps,'避免连续主动发起');
+  assert(run('sga','arc','rush',1,{recentStep:true}).steps,'实战骗跳仍能立刻跨步');
+  assert(run('sga','catch','trail',3,{...ground,help:true}).pass,'跨步后遇到协防还能分球');
+  const required=PH.game.K.uuReq;
+  try {
+    PH.game.K.uuReq=1;
+    assert(!run('sga','catch','trail',3,ground).fake,'动作能力不足时不主动假投找脚步');
+  } finally { PH.game.K.uuReq=required; }
   const usage=PH.game.K.uuCpu;
   try {
     PH.game.K.uuCpu=0;
+    assert(!run('sga','catch','trail',3,ground).fake,'关闭上下步时也不为主动跨步做假投');
     assert(!run('sga','arc','rush',1).steps && !run('derozan','catch','rush',15).steps,'关闭电脑上下步仍然生效');
   } finally { PH.game.K.uuCpu=usage; }
   const drift=run('kyrie','cross','trail',1).shot;
