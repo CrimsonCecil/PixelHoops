@@ -45,11 +45,12 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
       };
     });
     await page.click('[data-act=start]');
-    await page.evaluate(()=>{
+    // 广州使用线上球员近况。两边选各自首球即触发回放的回合，保持同样的比分和声音断言。
+    await page.evaluate(seed=>{
       if(PH.game.G.intro)PH.game.introEnd();
-      PH.game.seed(1);
+      PH.game.seed(seed);
       window.advanceTime(200);
-    });
+    },online?4:1);
     const expectLine=async (count,name)=>{
       await page.waitForFunction(n=>spoken.length>=n,count,{timeout:8000});
       await page.waitForTimeout(200);
