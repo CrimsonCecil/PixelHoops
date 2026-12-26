@@ -486,6 +486,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['team3','game','tune'].includes(name) ? '-rebound-kick-v1' : '') +
+    (name === 'team3' ? '-pass-read-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
