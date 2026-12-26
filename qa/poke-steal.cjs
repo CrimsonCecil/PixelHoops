@@ -104,8 +104,8 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     gm.isOnline = () => true;
     const sent = [];
     if (mode === '3V3') gm.roomParticles.setSink(event => sent.push(JSON.stringify(event)));
-    assert(f.hit(d)); assert.equal(G.fx.slow, 0, 'online poke never slows simulation');
-    assert.equal(G.fx.hit, 0, 'online poke does not freeze the game');
+    assert(f.hit(d)); assert.equal(G.fx.slow, K.stlPokeSlowT, '房主统一推进慢放');
+    assert.equal(G.fx.hit, K.stlPokeHitT);
     assert(p.pose.strip && gm.pokeCue().gold, 'online players still see the recoil and loose-ball cue');
     if (mode === '3V3') {
       gm.roomParticles.setSink(null);
@@ -129,15 +129,17 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     sounds.length = 0;
     assert.equal(f.hit(d), false);
     assert(!G.fx.parts.some(q => q.pokeSlash), 'clean steal keeps its own highlight');
-    assert.equal(G.fx.slowScale, undefined, 'clean steal does not trigger poke time scale');
+    assert.equal(G.fx.slowScale, K.stlPokeSlowK, '直接抢断也有慢动作');
+    G.fx.hit = 0; G.fx.slow = 0;
     assert(p.pose.strip, 'clean steal also recoils on the victim');
     assert(!sounds.includes('poke'), 'clean audio unchanged');
     assert.equal(gm.pokeCue().gold, false);
     assert(!G.fx.actionZoom?.length, '干净抢断已记账，但球仍在滚，不放大');
     gm.t5.pickup(d);
     assert.equal(G.fx.actionZoom?.[0]?.kind, 'Steal', '防守确实收球才推镜');
+    assert(!G.fx.hit && !G.fx.slow, '收球不触发第二次停顿');
     Object.assign(K, defaults); gm.setAudioSink(null);
-    console.log(`PASS ${mode}: poke-only offline contact hold and slow motion, online recoil, sound, gold ball, and unchanged recovery rules`);
+    console.log(`PASS ${mode}: shared poke and strip slow motion, online recoil, sound, gold ball, and unchanged recovery rules`);
   }
   {
     const defaults = { stlCl0: K.stlCl0, stlClS: K.stlClS, stlClTm: K.stlClTm };

@@ -3885,6 +3885,9 @@
       }
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
     }
+    // 先缓存真人传球按键。抢断慢镜的停顿帧不重算防守、AI 或提前传走刚断下的球。
+    const paceChecked = G.fx.slowScale != null;
+    if (paceChecked && !A.teamPace(dt)) return;
     if (G.phase === 'live') {
       sampleGuard();
       defense(h);
@@ -3958,7 +3961,7 @@
       }
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt, T.pass?.to)) return;
+    }), dt, T.pass?.to, null, paceChecked)) return;
     T.manager?.rotation?.tick(dt);
     let airReleased = false;
     if (G.phase === 'live') {

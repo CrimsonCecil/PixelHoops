@@ -3863,6 +3863,17 @@
     bgTimer = setInterval(stepBg, 33);
   }
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
+  function advanceMatch(d) {
+    // 经理人快进只加速普通比赛。抢断当帧剩余预算按现实秒折回，慢镜结束后沿用原倍速。
+    const rate = managerMatch && !G.intro && G.winner < 0 && G.fx?.slowScale == null ? managerMatch.speed : 1;
+    acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
+    let n = 0;
+    while (acc >= DT && n < 5 * rate) {
+      tickMatch(); acc -= DT; n++;
+      if (rate > 1 && G.fx?.slowScale != null) { acc /= rate; break; }
+    }
+    if (n === 5 * rate) acc = 0;
+  }
   function frame(ts) {
     requestAnimationFrame(frame);
     if (PH.managerProfile.open) {
@@ -3895,10 +3906,7 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null && !bgWorker) {
-      const rate = managerMatch && !G.intro && G.winner < 0 ? managerMatch.speed : 1;
-      acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
-      while (acc >= DT && n < 5 * rate) { tickMatch(); acc -= DT; n++; }
-      if (n === 5 * rate) acc = 0;
+      advanceMatch(d);
       flushRoomState();
     }
     draw(d);
