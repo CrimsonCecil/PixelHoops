@@ -12,23 +12,32 @@
     return `<svg class="mc-speed" viewBox="0 0 640 320" preserveAspectRatio="none" aria-hidden="true"><path d="${d}"/></svg>`;
   }
   function panel(event) {
-    const red=event.side===1, pl=PH.game.ARCH[event.key];
+    const red=event.side===1;
     const section=document.createElement('section');
     section.className='mc-panel'; section.dataset.side=red?'1':'0';
     section.innerHTML=`<div class="mc-ink">${rays()}<canvas class="mc-coach" width="40" height="40" aria-hidden="true"></canvas><div class="mc-stripes"></div></div>
       <div class="mc-words"><span class="mc-tag">${red?'对手':'我方'}变阵</span><strong></strong>
-        <div class="mc-play">${pl?'<canvas width="32" height="32" aria-hidden="true"></canvas>':''}<span></span></div>
       </div>`;
-    const title=section.querySelector('strong'), sub=section.querySelector('.mc-play span');
+    const title=section.querySelector('strong');
     title.textContent=event.title;
-    sub.textContent=event.detail;
     title.style.setProperty('--mc-len',Math.max(4,Array.from(title.textContent).length));
-    sub.style.setProperty('--mc-len',Math.max(8,Array.from(sub.textContent).length));
+    for (const {key,detail} of event.plays || [event]) {
+      const play=document.createElement('div');
+      play.className='mc-play';
+      if (PH.game.ARCH[key]) {
+        play.innerHTML='<canvas width="32" height="32" aria-hidden="true"></canvas>';
+        window.__portrait(play.firstChild,key,+red);
+      }
+      const sub=document.createElement('span');
+      sub.textContent=detail;
+      sub.style.setProperty('--mc-len',Math.max(8,Array.from(sub.textContent).length));
+      play.append(sub);
+      title.parentNode.append(play);
+    }
     const signed=PH.T3?.T.manager?.signature?.info;
     const coach=signed ? {name:signed.name,avatar:signed.id} : PH.managerProfile?.current();
     PH.managerPortrait.draw(section.querySelector('.mc-coach'),coach?.avatar,red);
     if (!red && coach) section.querySelector('.mc-tag').textContent=coach.name+' · 变阵';
-    if (pl) window.__portrait(section.querySelector('.mc-play canvas'),event.key,+red);
     return section;
   }
   function stop() {

@@ -1234,9 +1234,9 @@
     m.before = null;
     PH.managerStaff.clear();
     PH.managerTalk.start(m.bench);
-    m.bench.onAdjustment = (sub,reply) => {
-      const change = sub && { side:0, title:'奇兵登场', key:sub.key,
-        detail:GM.ARCH[sub.key].name+' 换下 '+GM.ARCH[sub.out].name };
+    m.bench.onAdjustment = (subs,reply) => {
+      const change = subs && { side:0, title:subs.length>1?'双人换阵':'奇兵登场',
+        plays:subs.map(({key,out})=>({key,detail:GM.ARCH[key].name+' 换下 '+GM.ARCH[out].name})) };
       coachShow(change,reply);
     };
     m.speed = 1;

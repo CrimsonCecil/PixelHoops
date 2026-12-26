@@ -5,7 +5,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
   const {startServer} = await import('../tencent/server.mjs');
   const server = await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),
     selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
-  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  const browser = await chromium.launch({args:['--mute-audio'],executablePath:process.env.CHROME_PATH || undefined});
   try {
     const origin='http://127.0.0.1:'+server.port, errors=[];
     const page=await browser.newPage({viewport:{width:1366,height:768},hasTouch:true,serviceWorkers:'block'});
@@ -102,7 +102,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await click('[data-defender="0"]'); await click('[data-rival="'+((first+1)%3)+'"]');
       await click('[data-defender="1"]');
       const before=await state(live);
-      if(live) assert.deepEqual(before.sub,{slot:1,key:'naw'});
+      if(live) assert.deepEqual(before.sub,[{slot:1,key:'naw'}]);
       await shot(live?'timeout':'tactics');
       await ui('[data-scout]').focus(); await key('Enter'); await focus('[data-ms-return]');
       await validate(before,live); await layout(live);
