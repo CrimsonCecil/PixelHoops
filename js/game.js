@@ -4647,9 +4647,8 @@
   // 盖帽后的球路
   function blockBall(df, sh, hp, st) {
     if (st !== 'catch' && df.action && df.action.pinQ && pinBall(df, sh, hp)) return;
-    const l = Math.hypot(sh.x - df.x, sh.y - df.y) || 1, ux = (sh.x - df.x) / l, uy = (sh.y - df.y) / l;
     if (st === 'catch') {
-      looseBall({ x: df.x + ux * 0.2, y: df.y + uy * 0.2, z: df.z + df.h }, 0, 0, 0, df.id); G.ball.noPick = 0; G.ball.wasShot = false; pickup(df); sfx('ui');
+      looseBall(hp, 0, 0, 0, df.id); G.ball.noPick = 0; G.ball.wasShot = false; pickup(df); sfx('ui');
     } else if (st === 'chase') looseBall(hp, rr(-1.2, 1.2), rr(0.2, 1.2), rr(1.2, 2.4), df.id);
     else blkFly(df, sh, hp, st === 'facial');
   }
@@ -5607,6 +5606,14 @@
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
     const tookPass = reason === 'intercept' || passRecovered;
     const missVoice = b.missVoice;
+    // 只接续本次盖帽本人收回的球。普通篮板、截传、漏接空接仍走各自的接球动作。
+    pl.blockGather = null;
+    if (pl.action?.type === 'block' && pl.action.bst && !pl.action.rbS && b.state === 'loose' &&
+        b.lastTouch === pl.id && !b.wasShot && !b.dead && !b.looseAlley && !tookPass && G.phase === 'live') {
+      const air = (pl.vz + Math.sqrt(pl.vz * pl.vz + 2 * GP * pl.z)) / GP, k = PH.dishRig(pl);
+      pl.blockGather = { take: scoopLocal(pl, [b.x, b.y, b.z]), T: clamp(air, 0.16, 0.30),
+        L: scoopLocal(pl, k.handL), R: scoopLocal(pl, k.handR) };
+    }
     b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (playerIdentity(p.arch) === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
@@ -7734,9 +7741,28 @@
     const q = a.passSteal, w = sm(stridePhase(a.t, q.brake, lerp(q.brake, a.T, 0.83)));
     return strideMix(strideWorld(p, q, q.take), gatherWorld(p), w);
   }
-  function cradleHands(p, center) {
+  function cradleHands(p, center, blockHold = false) {
     const x = 0.105 * Math.sin(p.face), y = -0.105 * Math.cos(p.face), [cx, cy, cz] = center;
-    return { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true, secured: true };
+    const hands = { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true };
+    // 抓帽只借用双手护球。截传接稳时的 secured 还会固定脚步和朝向，不能带入盖帽后的攻防转换。
+    if (blockHold) hands.blockHold = true; else hands.secured = true;
+    return hands;
+  }
+  // 从触球点随身体下降，在落地前屈肘收至胸前。侧后方的回弹球绕肩收进来，避开头和躯干。
+  function carryBlockGather(p, b) {
+    const q = p.blockGather;
+    const t = G.time - p.gotT, w = sm(clamp(t / q.T, 0, 1)), facing = { f0: p.face };
+    const center = strideMix(strideWorld(p, facing, q.take), gatherWorld(p), w);
+    const forward = 4 * w * (1 - w) * Math.max(0, 0.18 - 0.5 * q.take[1]);
+    center[0] += Math.cos(p.face) * forward;
+    center[1] += Math.sin(p.face) * forward;
+    [b.x, b.y, b.z] = center; b.cT = 0;
+    // 触球手先稳住球，另一只手从原姿势合拢。渲染仍限制真实臂长。
+    const hold = cradleHands(p, center, true);
+    const close = side => toward3(strideWorld(p, facing, q[side]), hold[side], 12 * t);
+    // 沿用接稳后的双手姿势，落地站定时继续抱球，第一拍运球或传球自然解除。
+    p.pose.passHands = { ...hold, L: close('L'), R: close('R') };
+    if (w === 1 && !p.action) p.blockGather = null;
   }
   // 漏接的空接仍是活球。球照常落；只动有限臂长的手，不挪身体补距离。
   const palmGap = (h, b) => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
@@ -7799,7 +7825,8 @@
     if (last?.intercept) delete p.pose.passHands;
     const q = a?.passSteal;
     if (!q) {
-      if (last?.secured && !a && !p.stun && p.gather && !p.post && liveCarrier(p)) p.pose.passHands = cradleHands(p, gatherWorld(p));
+      if ((last?.secured || last?.blockHold) && !a && !p.stun && p.gather && !p.post && liveCarrier(p))
+        p.pose.passHands = cradleHands(p, gatherWorld(p), last.blockHold);
       return;
     }
     const rig = PH.rig(p, p.pose, false), r = passStealSettle(a);
@@ -9017,6 +9044,8 @@
         if (pl.gaT > K.gaTravelT && violation(pl, '走步')) return;
       }
     }
+    // 很晚才抓到的球落地后继续随手收稳，起步或换动作则立即交还原来的控球逻辑。
+    if (pl.blockGather && (!liveCarrier(pl) || !pl.gather || pl.stun || pl.post || a && a.type !== 'block')) pl.blockGather = null;
     if (!a && rs?.wait && rs.approach && !rs.frontRun) { pl.vx = pl.vy = 0; } // 只给静态试探刹脚；跑动前拨仍保留正常跑步直到辨清快拨／长推。
     else if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
     else if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps) || !a && dribbleStep && dribbleStep.t >= dribbleStep.T) { /* 脚本位移（含最后一步），下一帧才交还左摇杆 */ }
@@ -9551,6 +9580,10 @@
     else if (an === 'block') {
       const ba = pl.action && pl.action.type === 'block' ? pl.action : null, st = ba && ba.bst, ht = st ? ba.t - ba.hitT : -1, rel = ba && ba.rel != null ? ba.rel : 1;
       const lg = { lA: 0.04, lB: t < 0.06 ? 0.6 : 0.1, rA: 0.04, rB: t < 0.06 ? 0.6 : 0.1 };
+      if (ba && pl.blockGather && pl.hasBall) {
+        set(lg); gatherArms(T, pl.h / 1.95, gatherBall(pl));
+        return T;
+      }
       if (ba?.verticalArm) {
         const rise = st ? 1 - clamp(ht / 0.24, 0, 1) : clamp(t / 0.12, 0, 1);
         const reach = { aRp: lerp(1.2, 3.05, rise), aRe: lerp(0.75, 0.05, rise), aRq: 0.08, aLp: 0.6, aLe: 0.8, aLq: 0.4 };
@@ -9929,6 +9962,8 @@
         liftDrop(pl, b, dt);
       } else if (pl.alleyGather && alleyCarryAction(a)) {
         carryAlleyGather(pl, b);
+      } else if (pl.blockGather && liveCarrier(pl)) {
+        carryBlockGather(pl, b);
       } else if (a?.passSteal?.take) {
         const target = passStealBall(pl, a), hand = PH.dishRig(pl)[a.passSteal.side > 0 ? 'handR' : 'handL'];
         const d = Math.hypot(...target.map((v, i) => v - hand[i]));
