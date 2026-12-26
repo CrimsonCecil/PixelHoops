@@ -3565,14 +3565,14 @@
     // 贴着镜头、占了大半个画面高度的人
     const big = (O) => { if (dep(O.x, O.y) <= 0.6) return 0; const f = proj(O.x, O.y, 0), h = proj(O.x, O.y, O.z + O.h); return f.y - h.y > H * 0.42 && f.x > -0.3 * f.s && f.x < W + 0.3 * f.s ? 1 : 0; };
     offsetX3 = offsetY3 = 0;
+    // 0～1 沿用原来的平滑取景，1～2 逐渐贴近正在显示的主角，拉满也不会越过主角。
+    const fw = Math.min(1, K.rpCamFollow), lock = Math.max(0, Math.min(1, K.rpCamFollow - 1)), fm = K.rpCamMid;
+    const focus = (s) => { if (!s) return hoop; const z = s.z + s.h * 0.55; return [s.x + (HOOP.x - s.x) * fm, s.y + (HOOP.y - s.y) * fm, z + (HOOP.z - z) * fm]; };
     let C = replay.lowCam;
     if (!C || C.angle !== K.rpAngle || C.anchor !== K.rpAnchor || C.z !== K.rpHeight || C.F !== 400 * K.rpLens ||
-        C.near !== K.rpDistance || C.fw !== K.rpCamFollow || C.fm !== K.rpCamMid) {
+        C.near !== K.rpDistance || C.fw !== fw || C.fm !== fm) {
       const i0 = replay.planI != null ? replay.planI : (replay.planI = replay.fr && replay.fr.length ? Math.min(replay.i || 0, replay.fr.length - 1) : 0);
       const all = replay.fr && replay.fr.length ? replay.fr.slice(i0) : [{ t: 0, p: G.players, b: b }], n = all.length;
-      const fw = K.rpCamFollow, fm = K.rpCamMid;
-      // 画面焦点：主角胸口到篮筐连线上的一点（rpCamMid），镜头横向对准它、俯仰也对准它
-      const focus = (s) => { if (!s) return hoop; const z = s.z + s.h * 0.55; return [s.x + (HOOP.x - s.x) * fm, s.y + (HOOP.y - s.y) * fm, z + (HOOP.z - z) * fm]; };
       // 后面的画面是已知的，前后各看约 0.6 秒做平均：镜头匀速地移，不跟着人抖
       const blur = (v, r) => v.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { s += v[j]; c++; } return s / c; });
       // 0° 身后，90° 同侧，180° 反打，270° 另一侧。距离基准独立于角度，不在侧面切机位。
@@ -3590,8 +3590,23 @@
     }
     setYaw(C.a);
     const n = C.xs.length, i = Math.max(0, Math.min(n - 1, (replay.i || 0) - C.i0)), j = Math.min(n - 1, i + 1);
-    const u = j > i && C.ts[j] > C.ts[i] && replay.rt != null ? Math.max(0, Math.min(1, (replay.rt - C.ts[i]) / (C.ts[j] - C.ts[i]))) : 0, at = (v) => v[i] + (v[j] - v[i]) * u, pp = at(C.ps);
-    const l = at(C.xs), g = at(C.ys); cam.x = l * cam.ca + g * cam.sa; cam.y = -l * cam.sa + g * cam.ca; cam.z = C.z; cam.F = C.F; setPitch(Math.cos(pp), Math.sin(pp));
+    const u = j > i && C.ts[j] > C.ts[i] && replay.rt != null ? Math.max(0, Math.min(1, (replay.rt - C.ts[i]) / (C.ts[j] - C.ts[i]))) : 0, at = (v) => v[i] + (v[j] - v[i]) * u;
+    const g = at(C.ys);
+    let l = at(C.xs), pp = at(C.ps);
+    if (lock) {
+      l += (P.x * cam.ca - P.y * cam.sa - l) * lock;
+      // 纵向仍由焦点位置决定。补偿投影的竖直偏移，焦点为 0 时跳起也能对准主角躯干。
+      const [x, y, z] = focus(P), depth = x * cam.sa + y * cam.ca - g;
+      const aim = Math.atan2(z - C.z, Math.max(0.3, depth)) - Math.atan2(cam.oy, C.F);
+      pp += (aim - pp) * lock;
+    }
+    // 俯仰角是自动取景后的偏转，拖动时不必重算整段录像的轨迹。
+    if (lock || K.rpPitch) {
+      const limit = 89.9 * Math.PI / 180;  // 保持朝前，避免近距离大角度时画面倒转
+      pp += (K.rpPitch || 0) * Math.PI / 180;
+      pp = Math.max(-limit, Math.min(limit, pp));
+    }
+    cam.x = l * cam.ca + g * cam.sa; cam.y = -l * cam.sa + g * cam.ca; cam.z = C.z; cam.F = C.F; setPitch(Math.cos(pp), Math.sin(pp));
     // 还挡着主角 / 篮筐 / 球的人，或者贴着镜头的人：画成半透明
     const D = rc.did != null ? G.players[rc.did] : null, A = replay.lowA || (replay.lowA = {}), ka = 1 - Math.exp(-10 * dt);
     for (const O of G.players) {

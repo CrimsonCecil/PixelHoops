@@ -93,8 +93,9 @@
     });
     return H;
   }
-  function nameCell(r) {
-    return '<td class="nm">' + (r.me ? '<b class="b5me">★</b>' : '<b class="b5me"></b>') + '<span class="b5n">' + esc(r.name) + '</span><small class="b5p">' + r.pos + '</small>' + (r.pend ? '<em class="b5pend">待换</em>' : '') + '</td>';
+  function nameCell(r, side, final) {
+    const player = (r.me ? '<b class="b5me">★</b>' : '<b class="b5me"></b>') + '<span class="b5n">' + esc(r.name) + '</span><small class="b5p">' + r.pos + '</small>' + (r.pend ? '<em class="b5pend">待换</em>' : '');
+    return '<td class="nm">' + (final ? PH.BXH.boxPlayer(r.key, side, player) : player) + '</td>';
   }
   // 体力条：当前体力 + 右端暗红斜纹 = 长期疲劳（体力上限 100 − fat，只在板凳恢复）
   function stBar(v, wide, fat) { const c = v > 25 ? '' : ' lo', f = Math.max(0, Math.min(60, Math.round(fat || 0))); return '<span class="b5st' + c + (wide ? ' w' : '') + '"><s><b style="width:' + Math.max(0, Math.min(100, v)) + '%"></b>' + (f ? '<u style="width:' + f + '%"></u>' : '') + '</s><i>' + v + '</i></span>'; }
@@ -106,7 +107,7 @@
     const H = hlMap(R.all, cols), tc = T.tm[t].col.ui;
     const live = !opt.final;
     let h = '<table class="bx b5t" data-testid="b5-' + kind + '-' + t + '"><thead><tr><th class="nm" style="color:' + tc + '">' + esc(T.tm[t].name) + '</th>' + cols.map(c => '<th' + (c[5] ? ' title="' + esc(c[5]) + '"' : '') + '>' + c[1] + '</th>').join('') + (live && kind === 'box' ? '<th>体力</th>' : '') + '</tr></thead><tbody>';
-    const row = (r, i, first) => '<tr class="' + (r.on ? 'on' : 'bn') + (first ? ' sep' : '') + (r.me ? ' me' : '') + '">' + nameCell(r) + cols.map((c) => { const v = c[3] ? c[3](r) : c[2](r); return '<td class="' + (H[i][c[0]] || '') + '">' + v + '</td>'; }).join('') + (live && kind === 'box' ? '<td class="stc">' + stBar(r.stam, false, r.fat) + '</td>' : '') + '</tr>';
+    const row = (r, i, first) => '<tr class="' + (r.on ? 'on' : 'bn') + (first ? ' sep' : '') + (r.me ? ' me' : '') + '">' + nameCell(r, t, opt.final) + cols.map((c) => { const v = c[3] ? c[3](r) : c[2](r); return '<td class="' + (H[i][c[0]] || '') + '">' + v + '</td>'; }).join('') + (live && kind === 'box' ? '<td class="stc">' + stBar(r.stam, false, r.fat) + '</td>' : '') + '</tr>';
     const lab = (s, n) => '<tr class="grp"><td colspan="' + n + '">' + s + '</td></tr>';
     const nc = cols.length + 1 + (live && kind === 'box' ? 1 : 0);
     if (live) h += lab('在场', nc);
