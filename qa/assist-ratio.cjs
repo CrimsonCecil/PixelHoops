@@ -11,7 +11,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
     for (const mode of ['manager','t5','t3','cpu','2p','king']) {
       const page=await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block',reducedMotion:'reduce'}),errors=[];
       page.setDefaultTimeout(6500);
-      page.on('pageerror',e=>{ errors.push(e.message);console.error(e.message); });
+      page.on('pageerror',e=>{ errors.push(e.message);console.error(e.stack); });
       await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
       const shot=async tag=>{
         if(!process.env.PH_SHOTS) return;
@@ -86,18 +86,41 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
         if(trio) await page.evaluate(()=>{
           const g=PH.game.G;
           [[5,2,10],[2,0,6],[0,1,4],[1,4,7],[0,0,5],[2,1,4]].forEach(([ast,tov,pts],i)=>Object.assign(g.stats[i],{ast,tov,pts}));
+          g.stats.forEach(s=>Object.assign(s,{fg:0,fga:0,ftm:0,fta:0,tp:0,tpa:0,oreb:0,reb:0,stl:0,blk:0}));
+          Object.assign(g.stats[0],{fg:4,fga:7,ftm:1,fta:2,tp:1,tpa:3,oreb:1,reb:3,blk:1});
+          Object.assign(g.stats[1],{fg:2,fga:5,ftm:2,fta:2,oreb:2,reb:4,stl:1});
+          Object.assign(g.stats[2],{fg:2,fga:4,reb:2});
+          Object.assign(g.stats[3],{fg:3,fga:5,tp:1,tpa:2,oreb:1,reb:4,stl:1});
+          Object.assign(g.stats[4],{fg:2,fga:6,ftm:1,fta:2,reb:2,stl:1,blk:1});
+          Object.assign(g.stats[5],{fg:2,fga:5,reb:4});
           g.score[0]=20;g.score[1]=16;
         });
         const check=async live=>{
           for(const view of ['box','11cat','9cat']) {
             await page.click('[data-bv="'+view+'"]');
             const table=page.locator('#over-stats');
-            assert.equal(await table.locator('thead th').filter({hasText:'助失比'}).count(),trio?1:0);
+            const yahoo = view === '11cat';
+            assert.equal(await table.locator('thead th').filter({hasText:'助失比'}).count(),trio || yahoo ? 1 : 0);
+            if (yahoo) {
+              assert.deepEqual(await table.locator('thead th').allTextContents(),
+                ['球员','投篮%','罚球%','三分命中','得分','前板','篮板','助攻','抢断','盖帽','失误','助失比','胜项']);
+              if (trio) {
+                const total = table.locator('.b3s').first();
+                assert.deepEqual((await total.locator('td').allTextContents()).slice(1,12),
+                  ['50.0%','75.0%','1','20','3','9','7','1','1','3','2.333']);
+                assert.equal(await total.locator('[data-stat=ASTTO].cwin').count(),1);
+              } else {
+                const cells = await table.locator('tbody tr').first().locator('td').allTextContents();
+                assert.equal(cells[7],'—');
+                assert.equal(cells[11],'—');
+                await shot('end-11cat');
+              }
+            }
             if(trio) {
               const col='td[data-stat=ASTTO]';
-              assert.equal(await table.locator('[data-testid=b3-row-0] '+col).textContent(),'2.5');
+              assert.equal(await table.locator('[data-testid=b3-row-0] '+col).textContent(),yahoo?'2.500':'2.5');
               assert.equal(await table.locator('[data-testid=b3-row-1] '+col).textContent(),'∞');
-              assert.equal(await table.locator('.b3s '+col).first().textContent(),'2.3');
+              assert.equal(await table.locator('.b3s '+col).first().textContent(),yahoo?'2.333':'2.3');
               await shot((live?'live-':'end-')+view);
             }
           }

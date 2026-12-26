@@ -3028,9 +3028,9 @@
   }
   // 各队按合计的助攻和失误相除。零失误与一次失误区分开，双方都没数据时不比较。
   const assistRatio = p => p.tov > 0 ? (p.ast || 0) / p.tov : p.ast > 0 ? Infinity : null;
-  function ratioText(p) {
+  function ratioText(p, digits = 1) {
     const value = assistRatio(p);
-    return value == null ? '—' : value === Infinity ? '∞' : value.toFixed(1);
+    return value == null ? '—' : value === Infinity ? '∞' : value.toFixed(digits);
   }
   // 列：[标题, 取值, 显示, 说明, 选项]  选项 low = 越少越好；el = 精英阈值；bad = 拖后腿阈值；q = 样本门槛
   const C = {
@@ -3058,6 +3058,7 @@
     PRF: ['完美', (p) => p.green, null, '完美出手（绿区）', { el: (p) => p.green >= 4 }],
     SK: ['必杀', (p) => p.sk || 0, null, '必杀技发动', {}],
     'FG%': ['FG%', (p) => p.fgp, (p) => fp(p.fgp), '投篮命中率', { el: (p) => p.fga >= 8 && p.fgp >= 0.65, bad: (p) => p.fga >= 6 && p.fgp < 0.35 ? (p.fgp < 0.25 ? 2 : 1) : 0 }],
+    'FT%': ['FT%', (p) => p.ftp, (p) => fp(p.ftp), '罚球命中率', {}],
     '3P%': ['3P%', (p) => p.tpp, (p) => fp(p.tpp), '三分命中率', { el: (p) => p.tpa >= 4 && p.tpp >= 0.5, bad: (p) => p.tpa >= 4 && p.tpp < 0.2 ? 1 : 0 }],
     '3PM': ['3PM', (p) => p.tp, null, '三分命中数', { el: (p) => p.tp >= 5 }],
     OREB: ['OREB', (p) => p.oreb, null, '前场篮板', { el: (p) => p.oreb >= 4 }],
@@ -3076,11 +3077,27 @@
       '" aria-haspopup="dialog" aria-label="查看' + escH(a.full || a.name) + '的球员详情">' + content + '</button>';
   }
   PH.BXH = { C, renderCircuitTotals, managerRows, boxPlayer };
-  const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  // 11-Cat 与 Yahoo 联盟同序。球队命中率、助失比均由合计的原始数据计算。
+  const CAT11 = ['FG%', 'FT%', '3PM', 'PTS', 'OREB', 'REB', 'AST', 'STL', 'BLK', 'TO', 'ASTTO'];
+  const CAT11_LABELS = { 'FG%': '投篮%', 'FT%': '罚球%', '3PM': '三分命中', OREB: '前板' };
+  const boxLabel = (k, c) => (BX.view === '11cat' && CAT11_LABELS[k]) || c[0];
+  const soloAssist = k => G.mode !== 't3' && (k === 'AST' || k === 'ASTTO');
+  function boxValue(k, p, c) {
+    if (BX.view === '11cat') {
+      // 单挑没有队友，助攻及助失比均不适用。
+      if (soloAssist(k)) return '—';
+      if (k === 'ASTTO') return ratioText(p, 3);
+      if (k === 'REB') return p.reb;
+      if ((k === 'FG%' || k === 'FT%') && c[1](p) == null) return '—';
+    }
+    return c[2] ? c[2](p) : c[1](p);
+  }
+  const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': CAT11 };
   // 前板和总篮板放一起；再看助攻、投篮、防守与失误，专项靠后。
-  const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'ASTTO', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
+  const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'ASTTO', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': CAT11 };
   const ADVC = ['TS%', 'eFG%', '3PAr', 'PPP', 'GmSc'];
   function heatCls(k, P, i) {
+    if (soloAssist(k)) return '';
     const c = C[k], o = c[4], v = c[1](P[i]), w = c[1](P[1 - i]);
     if (o.bad) { const b = o.bad(P[i]); if (b) return 'b' + b; }
     if (o.el && o.el(P[i])) return 'g3';
@@ -3089,7 +3106,15 @@
     const big = o.low ? (w - v >= 3) : (w != null && w > 0 ? v >= w * 1.8 && v - w >= (v < 1.5 ? 0.15 : 2) : v >= 2);
     return big ? 'g2' : 'g1';
   }
-  function catWin(k, P) { const c = C[k], a = c[1](P[0]), b = c[1](P[1]); if (a == null && b == null) return -1; if (a == null) return 1; if (b == null) return 0; if (Math.abs(a - b) < 1e-9) return -1; return (c[4].low ? a < b : a > b) ? 0 : 1; }
+  function catWin(k, P) {
+    if (soloAssist(k)) return -1;
+    const c = C[k], a = c[1](P[0]), b = c[1](P[1]);
+    if (a === b || (a == null && b == null)) return -1; // 包括两边均为 ∞
+    if (a == null) return 1;
+    if (b == null) return 0;
+    if (Math.abs(a - b) < 1e-9) return -1;
+    return (c[4].low ? a < b : a > b) ? 0 : 1;
+  }
   // 3V3 结算：仿 NBA 赛况台 / MyLEGEND，两队各一段（头像 + 球员 + 合计），Box / 9-Cat / 11-Cat，可叠加高阶
   const ADV3 = ['OREB', 'GmSc', 'TS%', 'eFG%', '3PAr', 'USG%', 'PPP'];
   const OOP_ADV3 = ['OOPP', 'OOPC', 'OOPT', 'OOPD', 'OOPL', 'OOPA'];
@@ -3102,7 +3127,7 @@
   const col3 = (k) => COL3[k] || C[k];
   const val3 = (k, p) => { const c = col3(k); return c[2] ? c[2](p) : c[1](p); };
   const head3 = (cols, cat = false) => '<thead><tr><th class="pcol" scope="col">球员</th>' +
-    cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + (cat && k === 'ASTTO' ? '。仅供参考，不计胜项' : '') + '">' + col3(k)[0] + '</th>').join('') +
+    cols.map((k) => '<th scope="col" data-stat="' + k + '" title="' + col3(k)[3] + (BX.view === '9cat' && k === 'ASTTO' ? '。仅供参考，不计胜项' : '') + '">' + boxLabel(k, col3(k)) + '</th>').join('') +
     (cat ? '<th class="cw" scope="col">胜项</th>' : '') + '</tr></thead>';
   const boxCols3 = (fouls, alley) => VIEWS3.box.filter(k => k === 'OOP' ? alley : fouls || (k !== 'FT' && k !== 'PF'));
   const teamName3 = (t) => $('n' + t).textContent || (t ? '红队' : '蓝队');
@@ -3226,9 +3251,9 @@
     const view = VIEWS3[BX.view] ? BX.view : 'box', cat = view !== 'box';
     const D = box3Data(), alley = !cat && D.stats.some(s => s.alleyPass || s.alleyFga);
     const base = cat ? VIEWS3[view] : boxCols3(G.fouls, alley);
-    // 分类赛附带显示助失比。胜项按原始 9/11 项的名称统计，避免插列后错位。
+    // 仅 9-Cat 额外附带助失比。11-Cat 已将其列入胜项。
     const cols = [...base];
-    if (cat) cols.splice(cols.indexOf('AST') + 1, 0, 'ASTTO');
+    if (view === '9cat') cols.splice(cols.indexOf('AST') + 1, 0, 'ASTTO');
     if (BX.adv) cols.push(...ADV3.filter(k => !cols.includes(k)), ...(alley ? OOP_ADV3 : []));
     const P = D.P, n = cols.length + 1 + (cat ? 1 : 0);
     const winners = cat ? new Map(base.map(k => [k, catWin(k, D.tot)])) : null;
@@ -3242,10 +3267,10 @@
         const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
         const player = '<span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span>';
         h += '<tr class="b3r' + (p.id === localSlot && !PH.T3?.T?.manager ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol">' + (managerBox ? player : boxPlayer(p.arch.key, t, player)) + '</td>' +
-          cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val3(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
+          cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + boxValue(k, P[p.id], col3(k)) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
-      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map(k => '<td data-stat="' + k + '" class="' + (winners?.get(k) === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : val3(k, T)) + '</td>').join('');
+      h += '<tr class="b3s"><td class="pcol">合计</td>' + cols.map(k => '<td data-stat="' + k + '" class="' + (winners?.get(k) === t ? 'cwin' : '') + '">' + (k === 'USG%' || k === 'GmSc' ? '' : boxValue(k, T, col3(k))) + '</td>').join('');
       if (cat) { const cw = [...winners.values()], w = cw.filter((x) => x === t).length, e = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + w + '</b><small>-' + (cw.length - w - e) + (e ? '-' + e : '') + '</small></td>'; }
       h += '</tr></tbody>';
     }
@@ -3284,11 +3309,11 @@
     const P = G.players.map((pl, i) => Object.assign(bxStat(i), { ftAbility: A99(pl.r.ft) })), cols = VIEWS[BX.view].concat(BX.adv ? ADVC : []), cat = BX.view !== 'box';
     if (!cat && G.fouls) cols.splice(3, 0, 'FT', 'PF');
     const nm = [0, 1].map((i) => G.players[i].arch.name), cw = cat ? VIEWS[BX.view].map((k) => catWin(k, P)) : null;
-    let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead><tbody>';
+    let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th data-stat="' + k + '" title="' + C[k][3] + '">' + boxLabel(k, C[k]) + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead><tbody>';
     for (const i of [0, 1]) {
       const p = P[i];
       h += '<tr class="' + (i === G.winner ? 'win' : '') + '"><td class="pcol ' + (i ? 'r' : 'b') + '">' + boxPlayer(G.players[i].arch.key, i, escH(nm[i])) + '</td>';
-      cols.forEach((k, j) => { const c = C[k], v = c[2] ? c[2](p) : c[1](p), hc = BX.heat ? heatCls(k, P, i) : '', won = cat && j < cw.length && cw[j] === i; h += '<td class="' + hc + (won ? ' cwin' : '') + '">' + v + '</td>'; });
+      cols.forEach((k, j) => { const c = C[k], v = boxValue(k, p, c), hc = BX.heat ? heatCls(k, P, i) : '', won = cat && j < cw.length && cw[j] === i; h += '<td class="' + hc + (won ? ' cwin' : '') + '">' + v + '</td>'; });
       if (cat) { const n = cw.filter((x) => x === i).length, t = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + n + '</b><small>-' + (cw.length - n - t) + (t ? '-' + t : '') + '</small></td>'; }
       h += '</tr>';
     }

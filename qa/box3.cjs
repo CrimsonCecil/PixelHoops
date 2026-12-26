@@ -79,7 +79,10 @@ console.log('PASS: key stats first, compact cells, optional fouls/alley and inta
 
 ctx.BX.view = '11cat'; ctx.BX.adv = true; ctx.renderBox();
 h = E['over-stats'].innerHTML;
-for (const c of ['FG%', '3PM', '助攻', '晃倒', '扣篮', 'TS%', 'USG%', '评分', '胜项']) assert.ok(h.includes('>' + c + '<'), '11-Cat + 高阶 column ' + c);
+const yahoo = ['投篮%', '罚球%', '三分命中', '得分', '前板', '篮板', '助攻', '抢断', '盖帽', '失误', '助失比'];
+assert.deepEqual(headers(h).slice(1, 12), yahoo);
+assert.doesNotMatch(h, /不计胜项|>晃倒<|>扣篮<|>3P%</);
+for (const c of ['TS%', 'USG%', '评分', '胜项']) assert.ok(h.includes('>' + c + '<'), '11-Cat + 高阶 column ' + c);
 ctx.BX.view = '9cat'; ctx.BX.adv = false; ctx.renderBox();
 h = E['over-stats'].innerHTML;
 for (const c of ['FG%', '3P%', '3PM', '得分', '篮板', '助攻', '抢断', '盖帽', '失误', '胜项']) assert.ok(h.includes('>' + c + '<'), '9-Cat column ' + c);
@@ -135,14 +138,18 @@ for (const [view,n] of [['box',0],['9cat',9],['11cat',11]]) for (const advanced 
   ctx.BX.view = view; ctx.BX.adv = advanced; ctx.renderBox();
   const html = E['over-stats'].innerHTML;
   const cols = headers(html);
-  assert.equal(cols[cols.indexOf('助攻')+1], '助失比');
+  if (n === 11) {
+    assert.deepEqual(cols.slice(1, 12), yahoo);
+    assert.equal(cols.filter(k => k === '前板').length, 1);
+    if (!advanced) assert.deepEqual(cols, ['球员', ...yahoo, '胜项']);
+  } else assert.equal(cols[cols.indexOf('助攻')+1], '助失比');
   assert.equal(cols.filter(c=>c==='助失比').length, 1);
-  assert.deepEqual([0,1,2,3,4].map(i=>cellOf(rowOf(html,i),'ASTTO')), ['2.5','∞','0.0','0.3','—']);
+  assert.deepEqual([0,1,2,3,4].map(i=>cellOf(rowOf(html,i),'ASTTO')), n === 11 ? ['2.500','∞','0.000','0.250','—'] : ['2.5','∞','0.0','0.3','—']);
   const total = html.match(/<tr class="b3s">[\s\S]*?<\/tr>/)[0];
-  assert.equal(cellOf(total,'ASTTO'),'2.3');
+  assert.equal(cellOf(total,'ASTTO'),n === 11 ? '2.333' : '2.3');
   if (n) {
     assert.match(total,/data-stat="BLK" class="cwin"/);
-    assert.doesNotMatch(total,/data-stat="ASTTO" class="cwin"/);
+    assert.equal(/data-stat="ASTTO" class="cwin"/.test(total), n === 11);
     const tally = total.match(/class="cw"><b>(\d+)<\/b><small>-(\d+)(?:-(\d+))?/);
     assert.equal(tally.slice(1).reduce((sum,x)=>sum+Number(x||0),0), n);
   }
@@ -158,3 +165,26 @@ ctx.PH.circuit={team:()=>({name:'主队'}), gamesPlayed:()=>3, rules:{target:21}
 ctx.PH.BXH.renderCircuitTotals(E['over-stats'],{stage:2,teamTotals:{games:3,stats:{ast:11,tov:5}}});
 assert.match(statRow('ASTTO'),/>2\.2</);
 console.log('PASS 助失比的零失误、无数据、球队累计、分类赛胜项及高阶切换。');
+
+// 全队先合计再相除。两队均有助攻且零失误时不能把胜项判给后者。
+ctx.BX.view = '11cat';
+for (const st of G.stats) Object.assign(st, { fg:0, fga:0, ftm:0, fta:0, tp:0, tpa:0, pts:0, oreb:0, reb:0, ast:0, stl:0, blk:0, tov:0 });
+Object.assign(G.stats[0], {fg:1,fga:1,ftm:1,fta:1,tp:1,tpa:1,pts:4,oreb:1,reb:2,ast:3});
+Object.assign(G.stats[1], {fg:1,fga:4,ftm:1,fta:3,pts:3});
+Object.assign(G.stats[3], {fg:1,fga:2,ftm:1,fta:3,pts:3,reb:2,ast:1,stl:1});
+ctx.BX.adv = false;
+ctx.renderBox();
+const totalRows = () => E['over-stats'].innerHTML.match(/<tr class="b3s">[\s\S]*?<\/tr>/g);
+const [blue,red] = totalRows();
+assert.equal(cellOf(blue,'FG%'),'40.0%');
+assert.equal(cellOf(blue,'FT%'),'50.0%');
+assert.equal(cellOf(blue,'3PM'),'1');
+assert.match(blue,/data-stat="FT%" class="cwin"/);
+assert.match(blue,/data-stat="OREB" class="cwin"/);
+assert.match(red,/data-stat="FG%" class="cwin"/);
+for (const row of [blue,red]) assert.match(row,/data-stat="ASTTO" class="">∞/);
+assert.match(blue, /class="cw"><b>5<\/b><small>-2-4/);
+for (const st of G.stats) Object.assign(st, { ftm:0, fta:0, ast:0 });
+ctx.renderBox();
+for (const row of totalRows()) for (const key of ['FT%', 'ASTTO']) assert.equal(cellOf(row,key), '—');
+console.log('PASS Yahoo 11 项的命中率、合计、平局与空数据。');
