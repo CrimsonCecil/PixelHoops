@@ -46,10 +46,14 @@ const path = require('node:path');
       await click('[data-draft-card]');
       if (!seat) {
         await click('[data-draft-compare]');
-        assert.equal(await page.locator('#pc-head .pc-star').count(), 3);
-        await click('[data-ref="2"]');
-        await click('[data-count]');
-        assert.equal(await page.locator('#pc-head .pc-star').count(), 2);
+        const pack = await page.locator('[data-draft-card]').evaluateAll(ns => ns.map(n => n.dataset.draftCard));
+        const compared = () => page.locator('#pc-head canvas').evaluateAll(ns => ns.map(n => n.dataset.face));
+        assert.deepEqual(await compared(), pack.slice(0, 2));
+        assert.equal(await page.locator('#pc-head [data-count]').count(), 0);
+        await click('#pc-head [data-ref="1"]');
+        await page.locator('#pc-head [data-column="0"]').selectOption(pack[2]);
+        assert.deepEqual(await compared(), [pack[2], pack[1]]);
+        assert.equal(await page.locator('#pc-head [data-ref="1"]').getAttribute('aria-pressed'), 'true');
         await click('[data-group="2"]');
         assert.match(await page.locator('#pc-scroll').innerText(), /跑扣/);
         await page.keyboard.press('Escape');
@@ -61,6 +65,7 @@ const path = require('node:path');
     }
     assert.equal(await page.locator('#cc-draft-dialog[open]').count(), 0);
     await go('menu=train');
+    await page.waitForSelector('#ma-list [data-ma-pick]');
     const pool = code => click('#ma-pool [data-pool="' + code + '"]');
     assert.equal(await page.locator('#ma-pool [data-pool="pro"]').getAttribute('aria-pressed'),'true');
     // 分页结果必须无遗漏、无重复。逐页验证所有卡片，不能只量第一屏。

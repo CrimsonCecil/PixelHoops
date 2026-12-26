@@ -16,7 +16,7 @@ document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ +
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
-document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
 document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managerdraft.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managertactics.css?v=' + window.__V__ + '">');
@@ -469,6 +469,7 @@ if (window.__API_BASE__ === location.origin) {
     (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
+    (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');

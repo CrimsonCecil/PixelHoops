@@ -42,12 +42,6 @@
           button.setAttribute('aria-pressed', String(active));
         }
         drawRows();
-      } else if (b.hasAttribute('data-count')) {
-        if (keys.length === 3) {
-          if (ref === 2) { keys = [keys[2], keys[0]]; ref = 0; }
-          else keys.pop();
-        } else keys.push(pool.find(k => !keys.includes(k)));
-        render('[data-count]', b);
       } else if (b.hasAttribute('data-group')) {
         group = Number(b.dataset.group);
         switchGroup(b);
@@ -66,7 +60,7 @@
         return;
       }
       const i = Number(e.target.dataset.column);
-      if (!Number.isInteger(i) || !pool.includes(e.target.value) || keys.includes(e.target.value)) return;
+      if (!keys[i] || !pool.includes(e.target.value) || keys.includes(e.target.value)) return;
       keys[i] = e.target.value;
       render('[data-column="' + i + '"]', e.target);
     });
@@ -87,7 +81,7 @@
     draft = limited;
     pool = draft ? chosen : [...new Set([...chosen, ...PH.game.ROSTER])];
     if (pool.length < 2) return;
-    keys = pool.slice(0, draft ? 3 : 2);
+    keys = pool.slice(0, 2);
     periods = new Map([['常用球星',[]]]);
     selectedPeriod = '常用球星';
     query = '';
@@ -132,9 +126,7 @@
   }
   function render(focus, previous) {
     const pad = previous?.classList.contains('pf');
-    dialog.style.setProperty('--columns', keys.length);
-    const axis = pool.length < 3 ? '球星对比' : !draft ? filters() :
-      `<button type="button" data-count>${keys.length === 3 ? '只比两人' : '对比三人'}</button>`;
+    const axis = draft ? '球员' : filters();
     dialog.querySelector('#pc-head').innerHTML = `<div class="pc-axis">${axis}</div>` +
       keys.map((k, i) => {
         const a = player(k);

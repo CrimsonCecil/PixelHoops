@@ -21,7 +21,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           pack: null, coachId: 6, wins: [], losses: 0, plan: { core: -1, attack: 'auto', defense: 'auto' }, last: null, exhibitions: 0 }));
       });
       await page.goto(origin + '/?opening=0&form=0' + (mode === 'manager' ? '&mode=manager' : ''), { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => !!window.advanceTime);
+      await page.waitForSelector('#pc-compare', { state: 'attached' });
       await page.evaluate(() => { PH.game.seed(27); advanceTime(0); });
       if (mode === 'manager') await page.click('[data-act=start]');
       else {
@@ -114,6 +114,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await dialog.locator('[data-compare]').click();
         await page.locator('#pc-compare').waitFor();
         const pair = await page.locator('#pc-head canvas').evaluateAll(list => list.map(c => c.dataset.face));
+        assert.equal(pair.length, 2);
         assert.equal(pair[0], 'y2001LAL_shaq');
         assert.ok(pair[1].startsWith('y1996CHI_'));
         await page.keyboard.press('Escape');
