@@ -26,7 +26,8 @@ if (index == null) {
         return { attempts:list.length, kinds, caught:list.filter(p=>p.caught).length };
       };
       console.log(JSON.stringify({games:games.length, all:total('all'), alley:total('alley'),
-        rolls:total('rolls'), feeds:count(passes), afterHandoff:count(passes.filter(p=>p.handoff))},null,2));
+        rolls:total('rolls'), feeds:count(passes), afterHandoff:count(passes.filter(p=>p.handoff)),
+        byAbility:Object.fromEntries(['low','mid','high'].map(level=>[level,count(passes.filter(p=>p.level===level))]))},null,2));
     }).catch(e=>{console.error(e);process.exitCode=1;});
   return;
 }
@@ -63,7 +64,11 @@ function play(i) {
       pass=Q; row.all++;
       if (Q.kind==='alley') row.alley++;
       if (P?.phase==='roll' && !P.pop && P.h===Q.from && P.s===Q.to) {
-        pending={kind:Q.kind,handoff:!!P.handoff,caught:false};
+        // 按原始传球能力分组，避免按防守压力将同一传手分到不同档。
+        const {vision,accuracy,passIQ}=Q.from.tendency;
+        const grade=0.5*accuracy + 0.3*passIQ + 0.2*vision;
+        const level=grade>=.85?'high':grade<=.75?'low':'mid';
+        pending={kind:Q.kind,handoff:!!P.handoff,caught:false,level};
         row.passes.push(pending);
       }
     }

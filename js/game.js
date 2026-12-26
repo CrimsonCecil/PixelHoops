@@ -101,7 +101,8 @@
     ['t3AlleyCutRoom', 'lay', '3V3 空接切入净空', 1.7, 1, 2.2, 0.05, '越大电脑越谨慎向多人横穿的切入路线抛空接；身体碰撞半径的倍数'],
     ['t3AlleyRange', 'lay', '3V3 空接发起范围', 5.4, 2.5, 7, 0.1, '米：接球人离筐的最远发起距离；较远时需要已经往篮筐切入'],
     ['t3AlleyAiRisk', 'lay', '3V3 电脑空接容许风险', 0.48, 0.15, 0.85, 0.01, '比例：预计接球点的护框与传球路线风险上限'],
-    ['t3AlleyFeed', 'lay', '3V3 自主喂内线空接倾向', .08, 0, 1, .01, '倍率：电脑顺下与经理人空切时考虑空接的基础意愿，结合传球能力与高点机会，手动传球和指定要空接不受影响'],
+    ['t3AlleyRoll', 'lay', '3V3 顺下空接倾向', .50, 0, 1, .01, '电脑给顺下掩护人传空接的基础意愿，受传手能力、终结和防守影响，手动传球和指定要空接不受影响'],
+    ['t3AlleyFeed', 'lay', '3V3 经理人空切空接倾向', .08, 0, 1, .01, '经理人给其他空切队友传空接的意愿倍率，结合传球能力与高点机会'],
     ['t3AlleyAiFreq', 'lay', '3V3 电脑空接意愿', 1, 0, 1.5, 0.05, '倍率：每次空切机会是否考虑空接；0 关闭电脑主动抛和回应要球'],
     ['t3AlleyDunk', 'lay', '3V3 空接扣篮能力门槛', 0.68, 0.35, 0.95, 0.01, '比例：跑扣或站扣能力至少达到门槛才尝试空接扣篮，仍须有高度和空间'],
     ['t3AlleyAim', 'pass', '3V3 空接离手前重看落点', 1.15, 0, 1.35, 0.05, '越大传球人更能跟上已改变的切入方向；米，只在球尚未离手时修正，0 关闭'],
@@ -3902,11 +3903,12 @@
     return G.phase === 'live' && !p.off && isO(p) && p.hasBall && !b.dead && b.state === 'held' && b.holder === p.id;
   }
   const flowSkill = (score, full) => clamp((score - K.bdFlowSkill) / Math.max(0.01, full - K.bdFlowSkill), 0, 1);
+  const passAbility = t => 0.5 * t.accuracy + 0.3 * t.passIQ + 0.2 * t.vision;
   function passFlow(p) {
     const r = p.r5?.raw;
     if (r) return flowSkill((0.5 * r.pac + 0.3 * r.piq + 0.2 * r.vis) / 100, 0.95);
     const t = p.tendency || passTend(p);
-    return flowSkill(0.5 * t.accuracy + 0.3 * t.passIQ + 0.2 * t.vision, 0.95);
+    return flowSkill(passAbility(t), 0.95);
   }
   function passRecoveryReady(p, base = 0) {
     if (p.stun <= base) return true;
@@ -12538,7 +12540,7 @@
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
-    passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
+    passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
@@ -13282,7 +13284,8 @@
     t3AlleyLead: ['3V3 空接起跳提前量', '越大要越早在来球到手前起跳；秒'],
     t3AlleyRange: ['3V3 空接发起范围', '越大能往离筐更远的接应人送空接；米'],
     t3AlleyAiRisk: ['3V3 电脑空接容许风险', '越大电脑越愿意向有协防补位的窗口传空接；0–1'],
-    t3AlleyFeed: ['3V3 自主喂内线空接倾向', '调节电脑顺下与经理人空切的空接意愿，实际比例随传球能力和路线变化'],
+    t3AlleyRoll: ['3V3 顺下空接倾向', '电脑传给顺下掩护人的空接意愿，实际比例随传手能力、接球人和路线变化'],
+    t3AlleyFeed: ['3V3 经理人空切空接倾向', '经理人传给其他空切队友的空接意愿'],
     t3AlleyAiFreq: ['3V3 电脑空接意愿', '越大电脑越愿意考虑空接；按一次空切机会判断，0 时真人仍可主动传'],
     t3AlleyDunk: ['3V3 空接扣篮门槛', '越大需要更高的跑扣或站扣能力才能尝试空接扣篮；0–1'],
     alleyOpen: ['空接 空位窗口加成', '越大空位空接的完美窗口越宽；比例加成'],

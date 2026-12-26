@@ -1897,15 +1897,22 @@
       + 0.09 * clamp((run - 2) / 2, 0, 1) - 0.24 * seenRisk - 0.12 * heat), 0, 1);
     // 用前面同一次判断的随机数。视野和准确度决定能否把握机会，传球偏好只调选择意愿。
     // 顺下人全速摆脱、地面难送而篮下高点干净时，允许好的传手更常给空接。
+    const free = feed && !feed.ground && !read.pressure && gap(p)>2.65 && read.lane<=.15 && run>4.5;
     let rate = 1;
-    if (feed) {
+    if (feed?.roll) {
+      // 默认意愿从三成连续升到七成。传手能力决定起点，受压、终结能力和高低线路决定这球怎么给。
+      const t = feed.from.tendency, ability = A.passAbility(t);
+      const feel = .6 + .8 * Math.sqrt(clamp((ability - .75) / .06, 0, 1));
+      const target = clamp(1 + 1.4 * (finish - .92), .75, 1);
+      const route = free ? 1.35 : feed.ground ? 1 : 1.15;
+      rate = K.t3AlleyRoll * feel * target * (.5 + .5 * t.pass) * route;
+    } else if (feed) {
       const touch = skill * skill * clamp((finish - .64) / .30, 0, 1);
       const high = !feed.ground && GM.distHoop(read) < 2.35 && (read.lane > 0 || read.fronted || passRisk(feed.from,p));
       const over = high ? clamp((run-3)/3,0,1) * clamp((finish-.82)/.12,0,1) *
         clamp((skill-.60)/.24,0,1) * clamp((.32-seenRisk)/.16,0,1) : 0;
       // 低位线路被封，顺下人已甩开防守、篮下无人时，抛球是直接的得分机会。
-      const free = high && !read.pressure && gap(p)>2.65 && read.lane<=.15 && run>4.5;
-      rate = K.t3AlleyFeed * (.15 + touch + (free ? 14 * skill * finish : 5 * over)) * feed.from.tendency.pass;
+      rate = K.t3AlleyFeed * (.15 + touch + (high && free ? 14 * skill * finish : 5 * over)) * feed.from.tendency.pass;
     }
     if (look.roll >= chance * rate || read.value < (requested ? 0.79 : 0.91) + 0.14 * (1 - skill)) return 0;
     if (benchFor(p.tm) && run>1.65 && p.r.dunk>0.8 && seenRisk<0.22 && skill>0.45 && GM.distHoop(read)<2.1)
@@ -3233,10 +3240,12 @@
         const seal = lob.vision >= 0.85 && lob.fronted && depth < 2.5 && lob.finish > 0.78 && lob.into > -0.6;
         // 弱侧横切、绕前后留出的篮下和更远的提前球，都是脚下与防守造出来的窗口。
         if ((!rolling && lob.run < 1.1 && !crossing && !seal) || (depth >= 4.4 && !(lob.vision >= 0.85 && lob.run > 2.7))) continue;
-        // 静态绕前要位、横切和停球解围保留各自的传球判断。
-        const feed = auto && !stopped && (roll || lob.run >= 1.1 && !seal);
-        const score = aiAlley(S, lob, false, feed ? {ground, from:p} : null);
-        if (score && age > 0.3 && (ready || stopped || benchFor(p.tm) && lob.run>2 && lob.pressure+lob.lane<0.22)) candidate(q, score, 'alley', '空切接应，空接路线畅通');
+        // 顺下时停球仍看传手能力，其他空切保留原有的停球解围逻辑。
+        const feed = auto && (roll || !stopped && lob.run >= 1.1 && !seal);
+        const score = aiAlley(S, lob, false, feed ? {ground, from:p, roll} : null);
+        // 已经能提前给顺下人传地面球时，空接也可以在同一拍竞争。
+        const deliver = roll && ground || age > 0.3 && (ready || stopped || benchFor(p.tm) && lob.run>2 && lob.pressure+lob.lane<0.22);
+        if (score && deliver) candidate(q, score, 'alley', '空切接应，空接路线畅通');
       }
     }
     if (!ready && !stopped) return;
