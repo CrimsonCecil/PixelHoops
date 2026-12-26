@@ -1361,6 +1361,7 @@
     ['t3JpP2', 'ai', '3V3 空中分球 被包夹概率', 1, 0, 1, 0.01, '越大电脑起跳后被两人以上包夹时越常空中分给空位队友；概率基数，再乘传球能力'],
     ['t3JpOpen', 'ai', '3V3 突破分球 接球人空位要求', 1.15, 0.8, 3, 0.05, '米：接球人离最近防守人至少这么远电脑才会突破分球 / 空中分球；越小分球越多'],
     ['t3KickP', 'ai', '3V3 突破分球 吸协防落地分球概率', 0.8, 0, 1, 0.01, '越大电脑突破吸到协防时越常在起步前把球分给被放空的队友；概率基数，再乘传球能力'],
+    ['t3oMismatch', 'ai', '3V3终结 低位错位门槛', .22, .1, .6, .01, '越大越需要明显的身体和终结对抗优势，才会在单防下优先自己打'],
     ['t3oRim', 'ai', '3V3终结 近筐范围', 2.15, 1.5, 2.7, .05, '越大越远也可直接起跳上篮，缩小停步抛投的范围；米'],
     ['t3oPull', 'ai', '3V3终结 横移后急停范围', 4.2, 2.7, 5.5, .1, '越大电脑做完横向变向后越远也会考虑急停短跳投；米'],
     ['t3oFlo', 'ai', '3V3终结 抛投倾向', 1, 0, 2, .05, '越大电脑在护框人面前越愿意抛投，仍看球员抛投能力和距离'],
@@ -10621,7 +10622,9 @@
       const pick = chooseFinish(p, f, S, pool, room);
       return pick?.v === 'keep' ? null : pick;
     }
-    return {segDist, cutsOffRim, rimCutOff, driveGather, shoulderLanes, readRim,
+    // 按眼前实际封路的人评估，沿用终结结算的力量、臂展、徽章和体力，起跳后用动作记录的冲量。
+    const contactEdge = (p, mark, f, dunk) => finEdge(p, mark, p.action || {run0:f.run}, dunk, true);
+    return {segDist, cutsOffRim, rimCutOff, driveGather, shoulderLanes, readRim, contactEdge,
       floatFit, clearSteps, openFinish, guardedFinish, canFinish};
   })();
   // 只延长有冲量、前方有空间的拉杆。用当前朝筐速度反推到篮下还要多久，慢速起跳不额外加速。

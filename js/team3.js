@@ -1,7 +1,7 @@
 // PIXEL HOOPS - 3V3 半场
 (function () {
   const PH = window.PH, GM = PH.game, G = GM.G, A = GM.t5;
-  const {segDist, cutsOffRim, rimCutOff, driveGather, shoulderLanes, readRim,
+  const {segDist, cutsOffRim, rimCutOff, driveGather, shoulderLanes, readRim, contactEdge,
     floatFit, clearSteps, openFinish, guardedFinish, canFinish} = A.finishAI;
   const identity = p => p.arch.baseKey || p.arch.key;
   const T = { on: false };
@@ -432,12 +432,13 @@
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
   // 控球分：用于全队模式的第一球，以及电脑在外线转交给擅长组织的队友。
   const handle = (p) => 0.7 * p.r.hnd + 0.3 * p.tendency.pass;
-  function openDrive(p, f = A.finPlan(p)) {
+  function openDrive(p, f, low) {
     if (p.action || p.stun || p.z > 0.05 || p.post || p.dribDead || G.needClear || p.stam <= GM.ST.act ||
         f.back && !canFinish(p, f, 'back') || T.clock && G.shotClock <= 2.2) return null;
     const K = GM.K, outside = arc(p.x, p.y);
     const front = { x:p.x + f.h.x * Math.min(1.65, f.d), y:p.y + f.h.y * Math.min(1.65, f.d) };
-    if (f.d <= 2.7 && (f.lay || f.dunk) && laneRoom(p, p, front, 0.22) >= 0.76 && p.cd <= 0 && !p.prev.a2) {
+    if (f.d <= 2.7 && (f.lay || f.dunk) && p.cd <= 0 && !p.prev.a2 &&
+        (low?.mismatch && f.d <= K.t3oRim || laneRoom(p, p, front, 0.22) >= 0.76)) {
       // 还在近抛距离、脚下没有向前的速度，先迈出一步，下一拍再读护框。
       return { ...go(p, front.x, front.y, true), a2:f.d <= K.t3oRim || f.fv > 2.6 };
     }
@@ -531,6 +532,11 @@
     const help = threats.length;
     // 抛投和篮下脚步本来就用来避开单个护框人。第二人封上来才重新考虑空中分球。
     if ((a.postUnder || a.v === 'floater') && help < 2) return false;
+    // 单防能扛住就继续终结。先不消费判断次数，晚到的协防仍能触发出球。
+    if (help === 1 && f.d <= K.t3oRim) {
+      const low = postMatchup(p,f);
+      if (low.mark === threats[0] && low.mismatch) return false;
+    }
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
     const jump = !a.jpB && threats.some((q) => q.action?.type === 'block');
     if (help <= (a.jpN || 0) && !jump) return false;
@@ -3040,40 +3046,51 @@
       value:(coach && free.has(to)?1.36:1.17) + 0.13 * p.tendency.vision, reason:'突破吸引协防，分给真正空位' };
   }
 
-  function powerPostChoice(p, f, S, mode) {
-    const r = p.r, middle = 0.5 * (r.mid + (r.fade ?? r.mid)), h = f.h;
-    if (!f.inside || f.d < 0.55 || f.d > 5.25 || p.stam < 15 || r.sdunk < 0.83 ||
-        r.str < 0.84 || (r.post || 0) < 0.71 || r.sdunk - middle < 0.18) return null;
+  // 每拍按场上站位找实际对抗的人，背打、近筐终结、空中出球共用。换防后原来的盯人关系可能还没更新。
+  function postMatchup(p,f) {
+    const h = f.h, r = p.r, foes = teams(1-p.tm).filter(q => !q.off);
+    const along = q => (q.x-p.x)*h.x + (q.y-p.y)*h.y;
+    const side = q => (q.y-p.y)*h.x - (q.x-p.x)*h.y;
+    const front = foes.filter(q => q.stun <= .15 && along(q) > -.18 && Math.abs(side(q)) < 1.1 && dist(q,p) < 2.35);
+    const mark = nearest(front,p) || nearest(foes,p), near = mark ? dist(mark,p) : Infinity;
+    const route = {x:p.x+h.x*Math.max(.5,f.d-.77), y:p.y+h.y*Math.max(.5,f.d-.77)};
+    const help = laneRoom(p,p,route,.25,mark) < .82 ||
+      foes.some(q => q !== mark && q.stun <= .15 && dist(q,p)<1.65 && along(q)>-.55);
+    const body = mark ? .55*Math.log(Math.max(.1,A.powOf(p)/A.powOf(mark))) + .17*(r.str-mark.r.str) : 0;
+    const edge = mark ? body + .35*((r.post || 0)-(mark.r.intD ?? mark.r.def)) : 0;
+    const dunk = p.action ? '' : A.postDunkWindow(p,f);
+    // 能顶动和能在对方面前完成出手缺一不可。背打技术影响推进，不限制接到前板后能否直接站扣。
+    const dk = p.action ? p.action.type === 'dunk' : dunk ? r.sdunk >= r.lay : f.dunk && r.dunk >= r.lay;
+    const margin = !help && near < 2.15 && f.d <= 3.85 && (p.action || p.stam >= 15) && body > 0 ?
+      Math.min(body, contactEdge(p,mark,f,dk)) : 0;
+    const mismatch = margin >= GM.K.t3oMismatch ? Math.min(1,margin) : 0;
+    return {mark, near, along, side, help, edge, dunk, mismatch};
+  }
+
+  function postOutlet(p) {
+    if (G.time <= T.nextPass || !A.passRecoveryReady(p)) return null;
+    const open = teams(p.tm).filter(q => q!==p && !q.off && !q.stun && !q.action && scoringOutlet(q))
+      .map(q => ({q, read:passRead(p,q)}))
+      .filter(x => !x.read.risk && x.read.width >= Math.max(1.6,GM.K.t3JpOpen))
+      .sort((a,b) => look(b.q,.15)-look(a.q,.15))[0];
+    return open ? {kind:'pass',to:open.q,pass:dist(open.q,p)>8?'skip':'chest',value:1.39,planned:true,reason:'低位协防收缩，分给空位'} : null;
+  }
+
+  function powerPostChoice(p, f, S, mode, low) {
+    const r = p.r, middle = .5*(r.mid + (r.fade ?? r.mid)), h = f.h;
+    const {mark, near:gap, along, side, help, edge, dunk, mismatch} = low;
+    if (f.d < GM.K.sdMin || p.stam < 15 || r.sdunk < .83 || r.str < .84 ||
+        ((r.post || 0) < .71 && !mismatch) || r.sdunk - middle < .18) return null;
     const plan = S.powerPost || { start:G.time, progress:G.time, depth:f.d, turn:false };
     const engaged = p.post || mode === 'post' || S.powerPost;
     if (!engaged && f.d > 3.85) return null;
-
-    const foes = teams(1-p.tm).filter(q => !q.off);
-    const along = q => (q.x-p.x)*h.x + (q.y-p.y)*h.y;
-    const side = q => (q.y-p.y)*h.x - (q.x-p.x)*h.y;
-    const front = foes.filter(q => along(q) > -0.18 && Math.abs(side(q)) < 1.1 && dist(q,p) < 2.35);
-    const mark = nearest(front, p) || (foes.includes(defOf(p)) ? defOf(p) : nearest(foes,p));
-    const route = { x:p.x+h.x*Math.max(0.5,f.d-0.77), y:p.y+h.y*Math.max(0.5,f.d-0.77) };
-    const help = laneRoom(p,p,route,0.25,mark) < 0.82 ||
-      foes.some(q => q !== mark && q.stun <= 0.15 && dist(q,p)<1.65 && along(q)>-0.55);
-    if (help) {
-      if (!engaged || G.time <= T.nextPass || !A.passRecoveryReady(p)) return null;
-      const open = teams(p.tm).filter(q => q!==p && !q.off && !q.stun && !q.action && scoringOutlet(q))
-        .map(q => ({q, read:passRead(p,q)}))
-        .filter(x => !x.read.risk && x.read.width >= Math.max(1.6,GM.K.t3JpOpen))
-        .sort((a,b) => look(b.q,0.15)-look(a.q,0.15))[0];
-      return open ? {kind:'pass',to:open.q,pass:dist(open.q,p)>8?'skip':'chest',value:1.39,planned:true,reason:'低位协防收缩，分给空位'} : null;
-    }
+    if (help) return engaged ? postOutlet(p) : null;
 
     if (f.d < plan.depth - 0.18) { plan.depth = f.d; plan.progress = G.time; }
-    const gap = mark ? dist(mark,p) : Infinity;
-    const edge = mark ? 0.55*Math.log(Math.max(0.1,A.powOf(p)/A.powOf(mark))) +
-      0.35*(r.post-(mark.r.intD ?? mark.r.def)) + 0.17*(r.str-mark.r.str) : 0;
     const leverage = mark && edge >= 0.14 && along(mark) > 0.12 && gap < 2.15 && mark.z < 0.30;
     const past = !mark || along(mark) < 0.17 || mark.stun > 0.15 || mark.seal > G.time;
     const jumping = mark?.action?.type === 'block' && mark.z > 0.12 && gap < 1.4 && along(mark) > 0;
-    const dunk = A.postDunkWindow(p,f);
-    if (dunk && !jumping && (leverage || past || gap >= 1.65)) {
+    if (dunk && !jumping && (mismatch || leverage || past || gap >= 1.65)) {
       const o = { ...A.zeroInp(), post:p.post };
       if (dunk !== 'brake' && p.cd <= 0 && !p.prev.a2) {
         o.a2 = true;
@@ -3102,21 +3119,16 @@
   }
 
   const POST_MIX_NAMES = { power:'强起', dream:'梦幻脚步', turn:'转身切入', hook:'勾手', fade:'背身后仰', face:'面框进攻' };
-  function postMixRead(p,f) {
-    const h=f.h, foes=teams(1-p.tm).filter(q=>!q.off);
-    const mark=nearest(foes,p), near=mark ? dist(mark,p) : 9;
-    const ad=q=>(q.x-p.x)*h.x+(q.y-p.y)*h.y;
-    const lat=q=>(q.y-p.y)*h.x-(q.x-p.x)*h.y;
+  function postMixRead(p,f,low) {
+    const h=f.h, {mark,near,along:ad,side:lat}=low;
     const bite=!!mark && near<2.3 && mark.z>0.12 && (mark.action?.type==='block'||mark.vz<1);
-    const rim={x:p.x+h.x*Math.max(0.5,f.d-0.8),y:p.y+h.y*Math.max(0.5,f.d-0.8)};
-    const help=laneRoom(p,p,rim,0.22,mark)<0.84 || foes.some(q=>q!==mark&&q.stun<=0.15&&dist(q,p)<1.6&&ad(q)>-0.5);
     const sides=[-1,1].map(s=>{
       const x=p.x+h.x*0.80-h.y*s*0.74, y=p.y+h.y*0.80+h.x*s*0.74, foot={x,y};
       if(Math.abs(x)>7.16||y>13.3)return null;
       const clear=laneRoom(p,p,foot,0.16,bite?mark:null);
       return {s,clear,value:clear+(mark ? -Math.sign(lat(mark))*s*0.24 : 0)};
     }).filter(Boolean).sort((a,b)=>b.value-a.value);
-    return {mark,near,bite,help,side:sides[0],front:mark?ad(mark):-1};
+    return {mark,near,bite,side:sides[0],front:mark?ad(mark):-1};
   }
   function postMixWeights(p,f,R,power) {
     const r=p.r, post=r.post||0, hook=r.hook||0.4, fade=r.fade??r.mid, dq=bt(p,'dream');
@@ -3132,21 +3144,14 @@
       face: r.lay>=0.70 && (R.near>1.35||room>1.07) ? 1.25*r.hnd*r.lay*(R.front>0.3?0.8:1.24) : 0
     };
   }
-  function mixPostChoice(p,f,S,power) {
-    const K=GM.K, P=S.postMix;
+  function mixPostChoice(p,f,S,power,low) {
+    const P=S.postMix;
     if ((!p.post && !P) || p.r.post<0.72 || f.d<0.60 || f.d>4.15 || !f.inside || p.stam<14 ||
         (T.clock && G.shotClock<2.6) || (P && (P.done || G.time>P.until))) return null;
     if (power?.kind==='finish'||power?.kind==='pass') return null; // 已顶开或协防明朗，直接兑现优势。
     if (power?.kind==='backDown' && p.r.sdunk - (p.r.mid + (p.r.fade ?? p.r.mid))/2 > 0.30) return null;
-    const R=postMixRead(p,f), h=f.h;
-    if (R.help) {
-      if (G.time<=T.nextPass || !A.passRecoveryReady(p)) return null;
-      const takes=teams(p.tm).filter(q=>q!==p&&!q.off&&!q.stun&&!q.action&&scoringOutlet(q))
-        .map(q=>({q,r:passRead(p,q)})).filter(x=>!x.r.risk&&x.r.width>=Math.max(1.6,K.t3JpOpen));
-      const to=takes.sort((a,b)=>look(b.q,0.15)-look(a.q,0.15))[0]?.q;
-      if (to) return {kind:'pass',value:1.39,planned:true,to,pass:dist(p,to)>8?'skip':'chest',reason:'低位吸引协防，分给空位'};
-      return null;
-    }
+    if (low.help) return postOutlet(p);
+    const R=postMixRead(p,f,low), h=f.h;
     let set=P;
     if (!set) {
       const weights=postMixWeights(p,f,R,power), sum=Object.values(weights).reduce((a,b)=>a+b,0);
@@ -3288,9 +3293,15 @@
     const urgent = lastLook(), stopped = !!p.dribDead, edge = pickEdge(p), P = T.pick;
     const screen = edge?.s || (T.manualRoll?.h === p && T.manualRoll.s) ||
       (P?.h === p && !P.offball && (P.hit || P.manualUse || P.phase === 'roll') && P.s);
+    let advantage = 0;
     const choices = [], outlets = new Map(), add = c => {
       if (c.kind !== 'pass' || c.to && !c.to.off && !c.to.stun && !cornerReturn(p,c.to) &&
           (c.planned || c.pass === 'alley' || !emptyReturn(p,c.to))) {
+        // 单防下真有得分手段时，贴身不等于突破被封。普通转移要和自己的机会比，保留战术切入、空接和真人要球。
+        if (advantage && c.kind === 'pass' && !c.called) {
+          if (c.kick) return;
+          if (!c.planned && c.pass !== 'alley') c.value *= 1 - advantage;
+        }
         if (c.kind==='pass' && benchFor(p.tm) && !G.needClear && !stopped && !urgent && !c.called) {
           if (c.to.screen3 && !doubled(p)) return;  // 先让掩护人离开原位，不能把球塞回还在挡人的队友手里
           if (L?.from===c.to && e<2.4 && !doubled(p) && c.pass!=='alley' && !c.popOpen && !c.kick) {
@@ -3330,10 +3341,13 @@
       const readTime = !pop && !(L && catchCanJump(p, L, e)) ? 0.10 * clamp((0.87 - p.tendency.shot) / 0.45, 0, 1) : 0;
       const reading = window && G.time - S.openSince + 1e-8 < readTime;
       const trueShot = ready && !reading ? window : null;
-      const drive = !stopped && openDrive(p, f);
-      const power = !stopped && !urgent && !pop && (!edge || p.post || f.d <= 2.7) ? powerPostChoice(p,f,S,hm) : null;
-      const mix = !stopped && !urgent && !pop && !edge ? mixPostChoice(p,f,S,power) : null;
+      const low = !stopped && !urgent && !pop && f.inside && d <= 5.25 ? postMatchup(p,f) : null;
+      const drive = !stopped && openDrive(p, f, low);
+      const power = low && (!edge || p.post || d <= 2.7) ? powerPostChoice(p,f,S,hm,low) : null;
+      const mix = low && !edge ? mixPostChoice(p,f,S,power,low) : null;
       const postAction = mix || power;
+      // 只有能继续推进或已经能终结的错位才值得保留。受阻超时、死球、协防到位立刻放开出球。
+      if (low?.mismatch && (drive?.a2 || postAction && postAction.kind !== 'pass')) advantage = low.mismatch;
       if (postAction) add(postAction);
       // 低位转面框后 p.post 可能已经解除，已选的脚步、强起和分球仍归低位战术处理。
       const readPaint = !urgent && !pop && !p.post && !postAction && !drive;
@@ -3383,14 +3397,14 @@
       if (trueShot && !brake && !paint) add(trueShot);
       if (brake) add({kind:'wait', value:trueShot.value, reason:'有窗口，先稳脚'});
       if (reading) add({kind:'wait', value:0.52, reason:'读刚打开的出手窗口'});
-      const kick = driveKick(p, f);
+      const kick = !advantage && driveKick(p, f);
       const ownPick = !kick && !stopped && !urgent && !pop && attackFromPick(p, f, drive, hm, edge);
       const drivePlayable = drive && (!recv || !outside) && (!readRange || !cleanThreeSpace(p));
       ownScreenLook = !!(edge && (ownPick || trueShot || drivePlayable && drive.a2));
       if (ownPick) add(ownPick);
       else if (drivePlayable) {
         const beat = p.lastMove && p.lastMove !== 'stepback' && p.mvEndT >= p.gotT && G.time - p.mvEndT <= K.cbWin + K.t3oDriveLead;
-        add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, drive:true, reason:'攻筐线畅通'});
+        add({kind:'finish', value:drive.a2 ? 1.29 : beat ? 1.31 : 0.97 + (hm === 'rim' ? 0.12 : 0), o:drive, drive:true, reason:advantage && drive.a2 ? '单防错位，直接攻筐' : '攻筐线畅通'});
       }
       const pick = T.pick;
       if (!stopped && !urgent && !p.post && pick?.h === p && !pick.offball &&
