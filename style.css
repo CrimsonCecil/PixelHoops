@@ -905,8 +905,18 @@ table.bx { margin-bottom: 0; font-variant-numeric: tabular-nums; }
 table.bx th, table.bx td { text-align: center; padding: 5px 6px; }
 table.bx th { font-size: 11px; color: var(--muted); }
 table.bx .pcol { text-align: left; }
+table.bx .bx-player {
+  position: relative; padding: 0 13px 0 0; min-height: 0; border: 0; background: none; box-shadow: none;
+  color: inherit; font: inherit; text-align: left; white-space: nowrap;
+}
+table.bx .bx-player::before {
+  content: ''; position: absolute; right: 3px; top: 50%; width: 6px; height: 6px;
+  border: solid var(--muted); border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg);
+}
+table.bx tr:has(.bx-player) { cursor: pointer; }
+table.bx tr:is(:hover,:focus-within) .bx-player::before { border-color: var(--gold); }
 table.bx td.pcol.b { color: var(--blue); } table.bx td.pcol.r { color: var(--red); }
-table.bx tr.win td.pcol::after { content: ' W'; color: var(--gold); font-size: 10px; }
+table.bx tr.win .bx-player::after { content: ' W'; color: var(--gold); font-size: 10px; }
 table.bx td small { font-size: 10px; color: var(--muted); margin-left: 2px; }
 table.bx td.g1, #gm-break .mb-stat.g1 { background: rgba(61, 220, 132, 0.13); }
 table.bx td.g2, #gm-break .mb-stat.g2 { background: rgba(61, 220, 132, 0.30); color: #9af2bc; }
