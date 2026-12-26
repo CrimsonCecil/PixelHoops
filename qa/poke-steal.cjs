@@ -58,10 +58,9 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     const mark = marks[0];
     assert.deepEqual([mark.x, mark.y, mark.z], point);
     assert.deepEqual([mark.vx, mark.vy, mark.vz], [G.ball.vx, G.ball.vy, G.ball.vz], 'show the actual outgoing direction');
-    assert.equal(G.fx.hit, K.stlPokeHitT);
+    assert.equal(G.fx.hit, 0, '捅松时没有提前停顿');
     assert.equal(G.fx.shake, K.stlPokeShake);
-    assert.equal(G.fx.slow, K.stlPokeSlowT);
-    assert.equal(G.fx.slowScale, K.stlPokeSlowK);
+    assert.equal(G.fx.slow, 0, '争球期间不提前消费慢放');
     assert.equal(sounds.filter((s) => s === 'poke').length, 1, 'one poke sound at contact');
     assert.equal(gm.pokeCue().gold, true, 'pending poke colors ball gold');
     assert.equal(p.stunK, 'daze', 'retain loose-ball recovery rules');
@@ -74,14 +73,19 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     G.ball.noPick = 0; G.ball.x = p.x; G.ball.y = p.y; G.ball.z = 0.13;
     gm._qa.updateBall(0);
     assert.notEqual(G.ball.holder, p.id, 'stagger blocks pickup');
-    G.ball.state = 'ext';
+    const take = [];
+    gm.setAudioSink((...args) => take.push(args));
+    gm.t5.pickup(d);
+    assert.deepEqual(take.filter(([key]) => key === 'intercept'), [['intercept', 1]]);
+    assert.equal(G.fx.hit, K.stlPokeHitT);
+    assert.equal(G.fx.slowScale, K.stlPokeSlowK);
     const start = G.time;
     let stopped = 0;
     while (G.fx.hit > 0 && stopped < 30) { f.tick(); stopped++; }
     assert(Math.abs(stopped / 120 - K.stlPokeHitT) <= 1 / 120, 'contact hold stays brief');
     assert.equal(G.time, start, 'hit stop does not advance the ball or the game clock');
     assert(mark.t > 0 && G.fx.parts.includes(mark), 'the flash is visible during the hit stop');
-    assert.deepEqual([mark.x, mark.y, mark.z], point, 'the flash stays at contact instead of moving with the ball');
+    assert.deepEqual([mark.x, mark.y, mark.z], mode === '5V5' ? [-point[0], -point[1], point[2]] : point, 'the flash stays at contact instead of moving with the ball');
     assert.equal(G.fx.slow, K.stlPokeSlowT, 'slow time starts after the contact hold');
     for (let i = 0; i < Math.ceil(K.stlPokeSlowT * 120) + 1; i++) f.tick();
     assert.equal(G.fx.slow, 0, 'slow motion ends in real time');
@@ -104,8 +108,7 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     gm.isOnline = () => true;
     const sent = [];
     if (mode === '3V3') gm.roomParticles.setSink(event => sent.push(JSON.stringify(event)));
-    assert(f.hit(d)); assert.equal(G.fx.slow, 0, 'online poke never slows simulation');
-    assert.equal(G.fx.hit, 0, 'online poke does not freeze the game');
+    assert(f.hit(d)); assert.equal(G.fx.slow, 0);
     assert(p.pose.strip && gm.pokeCue().gold, 'online players still see the recoil and loose-ball cue');
     if (mode === '3V3') {
       gm.roomParticles.setSink(null);
@@ -118,26 +121,35 @@ for (const mode of ['1V1', '3V3', '5V5']) {
       assert(received && received.vx === packet[0][1].vx && received.vy === packet[0][1].vy);
       assert.equal(guest.G.fx.hit, 0);
     }
+    gm.t5.pickup(d);
+    assert.equal(G.fx.slow, K.stlPokeSlowT, '房主统一推进慢放');
+    assert.equal(G.fx.hit, K.stlPokeHitT);
     delete gm.isOnline;
     ({ p, d } = f.reset());
     G.replay = {};
-    assert(f.hit(d)); assert.equal(G.fx.slow, 0, 'replay poke does not start new slow motion');
+    assert(f.hit(d)); gm.t5.pickup(d); assert.equal(G.fx.slow, 0, 'replay poke does not start new slow motion');
     assert.equal(G.fx.hit, 0, 'replay poke does not trigger another contact hold');
     G.replay = null;
     ({ p, d } = f.reset());
     Object.assign(K, { stlCl0: 1, stlClS: 0, stlClTm: 0 });
-    sounds.length = 0;
+    sounds.length = take.length = 0;
     assert.equal(f.hit(d), false);
     assert(!G.fx.parts.some(q => q.pokeSlash), 'clean steal keeps its own highlight');
-    assert.equal(G.fx.slowScale, undefined, 'clean steal does not trigger poke time scale');
+    assert.equal(G.fx.slow, 0, '掏断仍在地上滚动');
+    assert.equal(G.fx.hit, 0);
+    assert(!take.some(([key]) => key === 'intercept'));
     assert(p.pose.strip, 'clean steal also recoils on the victim');
-    assert(!sounds.includes('poke'), 'clean audio unchanged');
+    assert(!take.some(([, name]) => ['bigsteal', 'badge', 'poke'].includes(name)));
     assert.equal(gm.pokeCue().gold, false);
     assert(!G.fx.actionZoom?.length, '干净抢断已记账，但球仍在滚，不放大');
     gm.t5.pickup(d);
     assert.equal(G.fx.actionZoom?.[0]?.kind, 'Steal', '防守确实收球才推镜');
+    assert.equal(G.fx.slowScale, K.stlPokeSlowK, '直接抢断收球才慢放');
+    assert.equal(G.fx.hit, K.stlPokeHitT);
+    assert.deepEqual(take.filter(([key]) => key === 'intercept'), [['intercept', 1]]);
+    assert(!take.some(([key, name]) => key === 'poss' || ['grab', 'bigsteal', 'badge', 'interceptSlow'].includes(name)));
     Object.assign(K, defaults); gm.setAudioSink(null);
-    console.log(`PASS ${mode}: poke-only offline contact hold and slow motion, online recoil, sound, gold ball, and unchanged recovery rules`);
+    console.log(`PASS ${mode}: shared poke and strip slow motion, online recoil, sound, gold ball, and unchanged recovery rules`);
   }
   {
     const defaults = { stlCl0: K.stlCl0, stlClS: K.stlClS, stlClTm: K.stlClTm };
@@ -205,6 +217,8 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     const zooms = (G.fx.actionZoom || []).filter(q => q.kind === 'Steal');
     assert.equal(zooms.length, credit, '捅球不预判球权，原队捡回或抢断已过期均不推镜');
     if (credit) assert.equal(zooms[0].id, G.ball.holder);
+    assert.equal(G.fx.slow, credit ? K.stlPokeSlowT : 0);
+    assert.equal(G.fx.hit, credit ? K.stlPokeHitT : 0);
     assert.equal(G.stats[d.id].stl, credit);
     assert.equal(G.stats[p.id].tov, credit);
     if (mode === '1V1') assert.equal(p.ai.pm.drive, credit ? -K.aiPlTurn : 0, 'only credited defensive recovery penalizes tactic memory');

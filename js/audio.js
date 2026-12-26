@@ -72,6 +72,26 @@
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
+  // 抢断和截传共用掌心触球和两个短音。仅对这一组做低通。
+  function possessionSound(won, level) {
+    const t = ac.currentTime, soft = ac.createBiquadFilter();
+    soft.type = 'lowpass'; soft.frequency.value = 1640; soft.Q.value = -1;
+    soft.connect(sfxGain);
+    catchSnap(t, 0.88 * level, soft);
+    const pair = won ? [[494, 559, 0.26], [806, 820, 0.245]] : [[304, 272, 0.27], [196, 148, 0.31]];
+    pair.forEach(([hz, end, vol], i) => {
+      const at = t + (i ? 0.104 : 0.028), len = i ? 0.174 : 0.079;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(hz, at);
+      o.frequency.exponentialRampToValueAtTime(end, at + len);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(vol * level, at + 0.009);
+      g.gain.exponentialRampToValueAtTime(0.001, at + len);
+      o.connect(g).connect(soft); o.start(at); o.stop(at + len);
+      noise(len * 0.7, 0.245 * level, hz * 2.6, 0.82, at + 0.008, end * 2.3, 'bandpass', soft);
+    });
+  }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
     pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
@@ -132,9 +152,9 @@
       tone(1450, 0.16, 'triangle', 0.22 * v, t + 0.04);
       tone(2200, 0.18, 'sine', 0.16 * v, t + 0.1);
     },
-    interceptGood: () => { const t = ac.currentTime; catchSnap(t, 1); tone(660, 0.09, 'triangle', 0.23, t + 0.043); tone(1047, 0.125, 'triangle', 0.22, t + 0.105); },
+    interceptGood: () => possessionSound(true, 1),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
-    interceptBad: () => { const t = ac.currentTime; catchSnap(t, 0.95); tone(330, 0.095, 'triangle', 0.25, t + 0.044, 294); tone(196, 0.132, 'triangle', 0.25, t + 0.106, 146); },
+    interceptBad: () => possessionSound(false, 1),
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
     block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },

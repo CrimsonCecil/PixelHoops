@@ -398,6 +398,9 @@
     });
     GM.applyTeamKits(players);
     const local = players[o.local], control = teamControl ? { p: local, tm: local.tm, seat: o.local, down: false } : null;
+    // 按开赛席位判定音效视角。换控、托管时 ctrl 会变，纯观战没有主队。
+    const seat = o.local == null ? players[o.slots.findIndex(s => s.role === 'p1')] : local;
+    T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
     Object.assign(T, { on: true, control, session: {}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
@@ -2328,10 +2331,10 @@
       z: A.passHeight(P.kind, P.z, end, passArc(P), u) };
   }
   function claimPass(P, d, touch) {
-    const { from } = P, local = G.players.find(p => p.ring && p.ctrl !== 'cpu');
+    const { from } = P;
     G.stats[d.id].stl++; G.stats[from.id].tov++; A.spop(d, 'stl'); A.legacyRecovery(d); learn(from, from.m3on, -GM.K.aiPlTurn);
     if (touch) Object.assign(G.ball, touch.at);
-    A.passIntercept(d, local ? local.tm : null, touch?.hand);
+    A.passIntercept(d, A.interceptionTeam(), touch?.hand);
     A.pickup(d, 'intercept');
     if (!touch) A.float('抢断传球', d, '#7dff8a', 1);
     A.vo(d, 'steal', 'pri'); if (A.vic) A.vic(from, 'stolen');
@@ -4046,6 +4049,9 @@
       }
       if (p === h || G.phase !== 'live') T.prev[p.id] = pass;
     }
+    // 先缓存真人传球按键。抢断慢镜的停顿帧不重算防守、AI 或提前传走刚断下的球。
+    const paceChecked = G.fx.slowScale != null;
+    if (paceChecked && !A.teamPace(dt)) return;
     if (G.phase === 'live') {
       sampleGuard();
       defense(h);
@@ -4119,7 +4125,7 @@
       }
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt, T.pass?.to)) return;
+    }), dt, T.pass?.to, null, paceChecked)) return;
     T.manager?.rotation?.tick(dt);
     let airReleased = false;
     if (G.phase === 'live') {
