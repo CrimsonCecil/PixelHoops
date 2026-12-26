@@ -73,7 +73,7 @@
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
   const netBuffers = new Map();
-  // 经理人分三档共用 D03，未指定档位的手控和联机保留原增益。
+  // 经理人分三档，抢断用 D03，篮板用 D02，未指定档位的手控和联机保留原增益。
   const possessionGain = level => level === 1 ? 0.68 : level === 2 ? 0.84 : 1;
   function netSound(key, dest, level = 1, finish) {
     let buffer = netBuffers.get(key);
@@ -82,7 +82,7 @@
       const [length, data] = PH.netSfx[key], bytes = atob(data);
       buffer = ac.createBuffer(1, length, 48000);
       const pcm = buffer.getChannelData(0);
-      // D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
+      // D02 和 D03 是混音前的样本。只有 J09 已经过默认总线和试听放大，需先还原。
       const pcmScale = 32767 * (key === 'winner' ? 1.9 * 0.5 * 0.85 : 1);
       for (let i = 0; i < bytes.length; i += 2) {
         const sample = bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
@@ -164,8 +164,8 @@
     },
     interceptGood: level => netSound('won', sfxGain, possessionGain(level)),
     interceptBad: level => netSound('lost', sfxGain, possessionGain(level)),
-    reboundGood: level => netSound('won', sfxGain, 0.77 * possessionGain(level)),
-    reboundBad: level => netSound('lost', sfxGain, 0.77 * possessionGain(level)),
+    reboundGood: level => netSound('reboundWon', sfxGain, 0.77 * possessionGain(level)),
+    reboundBad: level => netSound('reboundLost', sfxGain, 0.77 * possessionGain(level)),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },

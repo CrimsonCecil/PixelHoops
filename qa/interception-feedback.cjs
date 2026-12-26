@@ -289,7 +289,7 @@ for (const mode of [3, 5]) {
 }
 
 {
-  // D03 弹簧跳点，第二声我方上扬、对方下落。篮板只改变相对音量。
+  // 抢断和截传用 D03 弹簧跳点，篮板用 D02 投币叮咚。两组第二声均为我方上扬、对方下落。
   const starts = [];
   const node = () => ({ gain: {}, connect(next) { this.next = next; return next; } });
   class AudioContext {
@@ -318,21 +318,24 @@ for (const mode of [3, 5]) {
     audio.play('intercept' + side);
     audio.play('rebound' + side);
     assert.deepEqual(starts.map(s => [s.at, s.gain]), [[1, 1], [1, 0.77]]);
-    assert.equal(starts[0].buffer, starts[1].buffer);
-    assert.equal(starts[0].buffer.sampleRate, 48000);
-    const data = starts[0].buffer.getChannelData(0);
-    assert.equal(data.length, 14976); // D03 单条 312 ms
-    const peak = Math.max(...data.map(Math.abs));
-    assert.equal(Math.round(peak * 32767), side === 'Good' ? 11819 : 9526);
-    const first = brightness(data, 14), second = brightness(data, 112);
-    assert(side === 'Good' ? second > first : second < first);
+    assert.notEqual(starts[0].buffer, starts[1].buffer);
+    // 两组原声均为 312 ms，用各自的 PCM16 峰值检查音源与电平。
+    const peaks = side === 'Good' ? [11819, 9668] : [9526, 8538];
+    for (const [i, { buffer }] of starts.entries()) {
+      assert.equal(buffer.sampleRate, 48000);
+      const data = buffer.getChannelData(0);
+      assert.equal(data.length, 14976);
+      assert.equal(Math.round(Math.max(...data.map(Math.abs)) * 32767), peaks[i]);
+      const first = brightness(data, 14), second = brightness(data, 112);
+      assert(side === 'Good' ? second > first : second < first);
+    }
     for (const [level, gain] of [[1, 0.68], [2, 0.84], [3, 1]]) {
       const begin = starts.length;
       audio.play('intercept' + side, level);
       audio.play('rebound' + side, level);
       assert.deepEqual(starts.slice(begin).map(s => s.gain), [gain, 0.77 * gain]);
-      assert(starts.slice(begin).every(s => s.buffer === starts[0].buffer));
+      assert(starts.slice(begin).every((s, i) => s.buffer === starts[i].buffer));
     }
   }
-  console.log('PASS D03 只播一次，正反音色走向相反，篮板复用同一段声音。');
+  console.log('PASS 抢断和截传播 D03，篮板播 D02，各播一次，我方上扬、对方下落。');
 }
