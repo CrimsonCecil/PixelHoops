@@ -70,19 +70,22 @@
   #stage #manager-board .mg-rotation .mb-floor .mb-player b { font-size:1em }
 }
 
-/* 临场每行左侧整块打开球员属性，换人操作独立在右侧。 */
+/* 临场换人紧挨姓名，球员数据区仍可查看属性。 */
 #gm-break .mg-desk { --mg-gap:clamp(6px,.9vh,12px) }
 #gm-break .mg-desk .mt-board.mt-live { --mt-space:clamp(7px,1.06vh,15px); min-height:clamp(330px,calc(100dvh - 315px),568px) }
-#gm-break .mg-desk:has(.mb-subs) .mt-board.mt-live { min-height:clamp(330px,calc(100dvh - 390px),568px) }
+#gm-break .mg-desk:has(.mb-subs) .mt-board.mt-live { min-height:clamp(315px,calc(100dvh - 420px),568px) }
 #gm-break .mb-titlebar {
   display:flex; align-items:center; gap:1em; flex-wrap:wrap; font-size:var(--mg-small);
   min-height:32px; padding:0 .3em 4px;
 }
+@media (min-width:1001px) and (max-height:790px) {
+  #gm-break .mg-desk:has(.mb-subs) .mt-board.mt-live { --mt-space:5px }
+}
+#stage #gm-break [data-mb-stats] { display:none }
 #gm-break .mb-titlebar h2 { color:#fff4d3 }
 #gm-break .mb-titlebar em { margin-left:auto; font-size:var(--mg-title); color:#ffdf89 }
 #gm-break .mb-hint { color:#9fdfff }
-#gm-break .mb-legend,#gm-break .mb-action { display:flex; align-items:center; gap:.6em }
-#gm-break .mb-action { margin-left:auto }
+#gm-break .mb-legend { display:flex; align-items:center; gap:.6em }
 .mb-legend span { display:inline-flex; align-items:center; gap:.35em }
 .mb-legend span::before { content:""; width:.62em; height:.62em; background:#8fffd4 }
 .mb-legend span:nth-child(2)::before { background:#ffe499 }
@@ -94,7 +97,7 @@
 }
 #gm-break .mb-live :is(.mb-floor,.mb-bench) { grid-auto-flow:row; gap:3px }
 #gm-break .mb-line { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; text-align:center; --mb-tone:#93d7ff }
-#gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 4.4rem }
+#gm-break .mb-subs .mb-line { grid-template-columns:5.8em minmax(0,1fr) }
 #gm-break .mb-live .mb-reserve { --mb-tone:#d5b0ff }
 #gm-break .mb-columns { font-size:var(--mg-small); color:var(--mg-sub); padding-block:1px }
 #gm-break .mb-columns>div,#stage #gm-break .mg-rotation .mb-live .mb-player {
@@ -115,22 +118,56 @@
 #gm-break .mb-stat { display:grid; place-content:center; border-left:1px solid #a8c4fd18 }
 #gm-break .mb-stat small { display:none }
 #gm-break .mb-idle { grid-column:1/-1; align-self:center; color:#bcb3d2; font-size:var(--mg-small) }
-#stage #gm-break .mg-rotation .mb-swap { min-height:34px; font-size:var(--mb-cell); padding:3px 0; border-color:#495878; color:var(--mb-tone) }
-#stage #gm-break .mg-rotation .mb-swap[aria-pressed=true] { color:#17203b; background:#ffdc83 }
-#stage #gm-break .mg-rotation .mb-reserve .mb-swap[aria-pressed=true] { background:#82ffda }
-#stage #gm-break .mg-rotation .mb-swap:disabled[aria-pressed=false] { opacity:.48 }
+#gm-break .mb-live { --mb-down:#ffda83; --mb-up:#82ffda }
+#stage #gm-break .mg-rotation .mb-swap {
+  --ink:var(--mb-down);
+  display:flex; align-items:center; justify-content:center; gap:.25em;
+  min-height:34px; font-size:var(--mb-cell); padding:2px 0;
+  color:var(--ink); background:#362e32; border-color:#806342;
+}
+#stage #gm-break .mg-rotation .mb-reserve .mb-swap { --ink:var(--mb-up); background:#14353c; border-color:#377971 }
+#stage #gm-break .mg-rotation .mb-swap.mb-next { border-color:var(--ink); box-shadow:inset 0 0 0 1px var(--ink) }
+#stage #gm-break .mg-rotation .mb-swap[aria-pressed=true] { color:#131b31; background:var(--ink); border-color:var(--ink) }
+#stage #gm-break .mg-rotation .mb-row .mb-swap:disabled { opacity:.44 }
+#gm-break .mb-order,#gm-break .mb-pairs,#stage #gm-break .mb-pairs button {
+  display:flex; align-items:center; flex-wrap:wrap; gap:.45em;
+}
+#gm-break .mb-order {
+  margin-top:4px; padding:3px 7px; min-height:40px; font-size:var(--mg-small);
+  background:#101b30; border:1px solid #364c66; color:#d7eaff;
+}
+#gm-break .mb-order [role=status] { color:#ffedbc }
+#gm-break .mb-pairs:empty { display:none }
+#stage #gm-break .mb-pairs button { flex-wrap:nowrap; padding:3px 8px; min-height:32px; color:#d7eaff; background:#233049; border-color:#526682 }
+#gm-break :is(.mb-pairs,.mb-swap) b {
+  display:inline-grid; place-content:center; height:1.25em; width:1.25em;
+  font-weight:400; font-size:.9em; color:#e9f3ff; background:#19213a;
+}
+#gm-break .mb-pairs .mb-out { color:#ffda83 }
+#gm-break .mb-pairs .mb-in { color:#82ffda }
+#gm-break .mb-time { margin-left:auto; color:#acc8e5 }
+#stage #gm-break .mb-order button:is(:hover,:focus-visible,.pf) { outline:2px solid #fff3c0 }
 @container (max-width:1000px) {
-  #gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 3rem }
+  #gm-break .mb-subs .mb-line { grid-template-columns:5em minmax(0,1fr) }
   #gm-break .mb-live { --mb-cols:124px 56px 75px minmax(0,1fr) }
   #gm-break .mb-titlebar { gap:5px .7em }
   #gm-break .mb-role span { display:none }
 }
 @container (max-width:740px) {
-  #gm-break .mb-titlebar .mb-action { margin-left:0 }
+  #stage #gm-break [data-mb-stats] { display:block; font-size:14px; padding:6px 9px; color:#b2dfff }
+  #gm-break .mb-titlebar:has([data-mb-stats]) .mb-hint,
+  #gm-break .mb-titlebar:has([data-mb-stats][aria-expanded=false]) .mb-legend,
+  #gm-break .mb-titlebar:has([data-mb-stats][aria-expanded=false]) + .mb-live .mb-stats:not(:has(.mb-idle)) { display:none }
+  #gm-break .mb-pairs { order:3; width:100% }
+  #stage #gm-break .mb-pairs button { justify-content:space-between; min-height:36px; flex:1 0 auto }
+  #gm-break .mb-order [role=status] { flex:1 0 auto }
+  #stage #gm-break .mg-rotation .mb-swap[aria-pressed=true] { flex-direction:column; gap:1px }
+  #gm-break .mb-swap span { display:none }
+  #stage #gm-break .mg-rotation .mb-swap { min-height:44px }
   #gm-break .mb-live .mb-columns { display:none }
   #gm-break .mb-live { --mb-cell:16px; --mb-cols:minmax(0,1fr) 22% 32%; gap:6px }
   #gm-break .mb-live :is(.mb-floor,.mb-bench) { gap:6px }
-  #gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 44px }
+  #gm-break .mb-subs .mb-line { grid-template-columns:68px minmax(0,1fr) }
   #stage #gm-break .mg-rotation .mb-live .mb-player { padding:3px 4px 4px 6px; row-gap:3px }
   #gm-break .mb-stats { grid-column:1/-1; grid-template-columns:repeat(var(--mb-half),minmax(0,1fr)); border-top:1px solid #acc8fc38; row-gap:2px }
   #gm-break .mb-stat small { display:block; font-size:13px; line-height:1.32 }
@@ -143,21 +180,21 @@
 @container (max-width:580px) {
   #gm-break .mb-titlebar em { order:1 }
   #gm-break .mb-legend { order:2 }
-  #gm-break .mb-titlebar .mb-action { order:3; margin-left:auto }
-  #gm-break .mb-titlebar:has(.mb-action button:not([hidden])) .mb-legend { display:none }
+  #gm-break .mb-live .mb-bench .mb-player:has(.mb-idle) .mb-idle { font-size:12px }
+  #gm-break .mb-pairs button { width:100% }
   #gm-break .mb-live { --mb-cols:minmax(0,1fr) 54px 74px; --mb-cell:15px }
   #gm-break .mb-who { gap:3px }
-  #gm-break .mb-subs .mb-line { gap:3px; grid-template-columns:minmax(0,1fr) 40px }
+  #gm-break .mb-subs .mb-line { gap:3px; grid-template-columns:55px minmax(0,1fr) }
 }
 @container (max-width:355px) {
-  #gm-break .mb-live { --mb-cols:minmax(0,1fr) 52px 62px; --mb-cell:14px }
+  #gm-break .mb-live { --mb-cols:minmax(0,1fr) 48px 54px; --mb-cell:14px }
   #gm-break .mb-who span[aria-hidden] { display:none }
   #gm-break .mb-stat small { font-size:12px }
   #gm-break .mb-stat[data-stat=ASTTO] small { letter-spacing:-1px }
 }
 
 /* 窄屏看完属性即可继续，滚动和手柄聚焦时也给底栏留位。 */
-@media (max-width:1000px), (max-height:690px) {
+@media (max-width:1000px), (max-height:740px) {
   #stage #gm-break { scroll-padding-bottom:72px }
   #gm-break .mg-go {
     position:sticky; bottom:0; z-index:5; flex-direction:row; align-items:center;

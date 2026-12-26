@@ -54,7 +54,11 @@ function scenarios() {
   const {game,G,t,r,config,start} = match(175,2), [a,b] = r.reserves;
   const first = G.players[0], key = first.arch.key, stats = G.stats[0], jersey = first.col;
   assert.ok(!r.request(3,a) && !r.request(-1,a) && !r.request(1.5,a) && !r.request(0,key));
-  assert.ok(r.request(1,b) && r.request(0,a) && r.request(0,null));
+  assert.ok(r.request(1,b));
+  assert.ok(!r.request(1,a) && !r.request(0,b));
+  assert.ok(r.request(0,a) && r.request(0,null));
+  assert.deepEqual(Array.from(r.pending,s=>[s.slot,s.key]),[[1,b]]);
+  assert.ok(r.request(2,a) && r.request(null,null));
   assert.equal(r.pending,null);
   r.tick(5);
   assert.equal(r.energy(key),100);
@@ -130,11 +134,45 @@ function scenarios() {
   assert.equal(t.T.manager,null);
   t.stop();
 }
+function doubleChange() {
+  const {game,G,t,r,bench}=match(175,2), [a,b]=r.reserves;
+  const [left,mid,right]=G.players, [s0,,s2]=G.stats, events=[];
+  bench.onAdjustment = subs => { if (subs) events.push(Array.from(subs,s=>[s.slot,s.key,s.out])); };
+  G.phase='live'; r.tick(30);
+  const before=r.energy(left);
+  s0.pts=6; s2.ast=3;
+  const l=left.arch.key, h=right.arch.key;
+  assert.ok(r.request(0,b) && r.request(2,a));
+  assert.equal(G.players[0],left);
+  assert.equal(G.players[2],right);
+  G.h5.oob(0);
+  checkLineup(game,t);
+  assert.deepEqual(events,[[[0,b,l],[2,a,h]]]);
+  assert.equal(r.pending,null);
+  assert.deepEqual(Array.from(G.players.slice(0,3),p=>p.arch.key),[b,mid.arch.key,a]);
+  assert.deepEqual([...r.reserves],[h,l]);
+  assert.equal(r.extras().find(row=>row.arch===l).stats,s0);
+  assert.equal(r.extras().find(row=>row.arch===h).stats,s2);
+  G.phase='live'; r.tick(5);
+  assert.ok(r.energy(l)>before && r.energy(h)>before);
+  assert.ok(r.request(0,h) && r.request(2,l));
+  G.h5.oob(4);
+  checkLineup(game,t);
+  assert.equal(events.length,2);
+  assert.equal(G.players[0],right);
+  assert.equal(G.players[1],mid);
+  assert.equal(G.players[2],left);
+  assert.equal(G.stats[0],s2);
+  assert.equal(G.stats[2],s0);
+  assert.equal(s0.pts,6);
+  assert.equal(s2.ast,3);
+  t.stop();
+}
 function play(seed,count) {
   const {G,t,game,m,r,bench} = match(seed,count);
   const original = [...m.get().team,...m.get().reserves];
   const tracked = new Map(), swaps = [];
-  bench.onAdjustment = sub => { if (sub) swaps.push(sub); };
+  bench.onAdjustment = sub => { if (sub) swaps.push(...sub); };
   let checks = 0, maxReplay = 0;
   for (let frame=0;frame<60*900 && G.phase!=='over';frame++) {
     if (G.phase==='live' && !G.replay && count && !r.pending && swaps.length<8) {
@@ -184,5 +222,6 @@ function play(seed,count) {
   t.stop();
 }
 scenarios();
+doubleChange();
 if (process.argv[2]) play(+process.argv[2],Number(process.argv[3] ?? 2));
 else for (const [seed,count] of [[72,0],[18,1],[196,2]]) play(seed,count);

@@ -56,15 +56,17 @@
     }
     function request(slot, key) {
       if (!active() || G.phase === 'over' || G.winner >= 0) return false;
-      if (key === null) { pending = null; return true; }
+      if (key === null) {
+        const kept = slot === null ? [] : pending?.filter(s => s.slot !== slot);
+        pending = kept?.length ? kept : null;
+        return true;
+      }
       if (!Number.isInteger(slot) || slot < 0 || slot > 2 || !subs.includes(key)) return false;
-      pending = { slot, key }; return true;
+      if (pending?.some(s => s.slot === slot || s.key === key)) return false;
+      pending = [...(pending || []), { slot, key }];
+      return true;
     }
-    function check() {
-      if (!pending || !active() || G.winner >= 0) return null;
-      const {slot, key} = pending, i = subs.indexOf(key);
-      pending = null;
-      if (i < 0 || players[slot]?.tm !== 0) return null;
+    function replace({slot, key, i}) {
       const outgoing = players[slot], out = outgoing.arch.key, back = resting.get(key);
       const fresh = A.makePlayer(slot, key, 'cpu', GM.TEAMS[0]);
       const p = back?.p || fresh;
@@ -85,8 +87,6 @@
       p.id = slot; p.nextCut = G.time + 1 + slot;
       players[slot] = p;
       bench.signature?.enter(p);
-      PH.audio?.warmPickVoices?.([key]);
-      PH.audio?.warmOutcomeVoices?.([key]);
       G.stats[slot] = back?.stats || { ...A.newStats(), ast:0 };
       G.streak[slot] = back?.streak || 0;
       G.scout[slot] = back?.scout || {};
@@ -97,13 +97,25 @@
       for (const list of ['spops','bpops','floats']) G[list] = G[list].filter(x => x.pid !== slot);
       if (G.lastShot?.who === slot) G.lastShot = null;
       if (G.fx.actionZoom) G.fx.actionZoom = G.fx.actionZoom.filter(x => x.id !== slot);
+      return { slot, out, key };
+    }
+    function check() {
+      if (!pending || !active() || G.winner >= 0) return null;
+      // 同一次重新开球只处理一批。先在原名单上确认所有配对，再一起重建球衣和对位。
+      const batch = pending.map(s => ({ ...s, i:subs.indexOf(s.key) }));
+      pending = null;
+      if (batch.some(s => s.i < 0 || players[s.slot]?.tm !== 0)) return null;
+      const changes = batch.map(replace);
+      const keys = changes.map(s => s.key);
+      PH.audio?.warmPickVoices?.(keys);
+      PH.audio?.warmOutcomeVoices?.(keys);
       // 旧回放帧保留了 col 引用，重新配色前隔离所有人的球衣。
       for (const on of players) on.col = { ...on.col };
       GM.applyTeamKits(players);
       const T = PH.T3.T;
       T.guardFrames.length = 0;
       T.board = null;
-      return { slot, out, key };
+      return changes;
     }
     function extras() {
       return Array.from(resting, ([arch, row]) => ({arch, stats:row.stats}));
