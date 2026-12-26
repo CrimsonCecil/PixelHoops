@@ -105,10 +105,12 @@
   function html(r, state) {
     if (r.pack !== current) { current = r.pack; revealed.clear(); }
     const draft = r.team.length < 3, n = r.wins.length;
-    const title = draft ? M.positions[r.team.length] + ' · 三选一' : n===5 ? '冠军补强' : '第 '+n+' 站 · 补强';
+    const retry = !draft && r.last?.win === false;
+    const title = retry ? '第 '+(n+1)+' 站 · 再战补强' : draft ? M.positions[r.team.length] + ' · 三选一' : n===5 ? '冠军补强' : '第 '+n+' 站 · 补强';
+    const source = retry ? (r.last.forfeit?'放弃本场':'本场失利')+' · 剩 '+r.lives+' 条命' : '自由市场';
     return `<section class="mg-deal">
       <div class="md-top">
-        <div><small>${draft?'选秀　'+pad(r.team.length+1)+' / 03':'自由市场'}</small><h2>${title}</h2></div>
+        <div><small>${draft?'选秀　'+pad(r.team.length+1)+' / 03':source}</small><h2>${title}</h2></div>
         <p>${draft?'每个位置签下一人，选满三人后抽经理人。':r.reserves?.length===2?'翻牌后可选一人替换队员，也可放弃本次补强。':'翻牌后选一名新援。换下的首发会转入替补席。'}</p>
         <div class="md-draw-actions">${M.canRedraw(r)?'<button data-act="redraw" title="保留当前球队，重新抽取三位候选人">再捞一网 · 重抽</button>':''}<button data-reveal="all">全部翻开</button></div>
       </div>

@@ -280,3 +280,25 @@
   #manager-board .mg-scout p { font-size:14px }
   #gm-break .mg-box small { font-size:12px }
 }
+
+/* 霓虹联赛沿用斗牛之王的篮球命数，战绩与本届剩余机会分开显示。 */
+#manager-board .mg-head .mg-lives { order:2; flex:none }
+.klives.mg-lives i.x { filter:none; opacity:.85; background:#787995 }
+.klives.mg-lives i.x::after { background:#ff8797 }
+#manager-board .mg-route .lost { color:#ffa1ad; background:#432036; border-color:currentColor }
+#manager-board .mg-ended {
+  display:grid; justify-items:center; text-align:center; gap:1em;
+  padding:clamp(22px,7vh,88px) 12px; border:1px solid var(--mg-rule);
+  background:linear-gradient(120deg,#302040,#171b32 70%);
+}
+#manager-board .mg-ended h2 { color:#ffe083; font-size:clamp(23px,3vw,40px) }
+#manager-board .mg-ended p { color:#f4eaff; font-size:var(--mg-type) }
+#stage #manager-board .mg-ended button { margin-top:.5em; padding:.62em 1.7em; font-size:var(--mg-type) }
+#gm-forfeit,#gm-forfeit-ok,#stage #gm-break button[data-act=forfeit] { color:#ffacb8 }
+#gm-forfeit-score { color:#ffdb85; line-height:1.5; text-align:center }
+#gm-forfeit-note { margin:0 auto .55em; max-width:20em; line-height:1.65; color:#f8ecff; text-align:left }
+#over-title .mg-lives,#gm-forfeit-score .mg-lives { display:flex; justify-content:center; margin-top:7px }
+@media (max-height:540px) {
+  #over-title .mg-lives { margin-top:3px }
+  #over-title .mg-lives i { width:11px; height:11px }
+}

@@ -8,7 +8,7 @@
   function card(d,i,team) {
     const fit=S.fit(d,team);
     const match=fit ? `${fit.name}　${fit.label} <b class="${PH.vcl(fit.value)}">${fit.value}</b>` :
-      d.flavor ? '仅供娱乐' : '首胜补强　每包一次';
+      d.flavor ? '仅供娱乐' : '赛后补强　每包一次';
     const kind=i===0?'阵容推荐':d.flavor?'气氛组':d.redraw?'补强':'实战';
     return `<article class="mh-card ${PH.vcl(d.ovr)}" data-coach-card="${d.id}" style="--order:${i}">
       <div class="mh-photo">

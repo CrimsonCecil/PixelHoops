@@ -120,7 +120,7 @@
     </div>` : '<div class="mb-action"><span class="mb-title">默认首发</span><span role="status"></span></div>';
     const legend=live && box.heat ? '<span class="mb-legend"><span>领先</span><span>突出</span><span>低效</span></span>' : '';
     const toggle=active ? '<button type="button" data-mb-stats aria-expanded="false">展开数据</button>' : '';
-    const hint=active?'点球员查看属性 ↗':'暂无替补，首胜补强后可换人';
+    const hint=active?'点球员查看属性 ↗':'暂无替补，赛后补强可签入新援';
     const top=live ? `<div class="mb-titlebar"><h2>临场指挥</h2>${toggle}<span class="mb-hint">${hint}</span>${legend}<em>${PH.game.G.score.join(' – ')}</em></div>` : '';
     const head=live ? `<div class="mb-line mb-columns" aria-hidden="true">${active?'<span>换人</span>':''}<div>
       <span>我方球员</span><span>体力</span><span>场上任务</span>

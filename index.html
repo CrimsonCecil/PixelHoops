@@ -17,7 +17,7 @@ document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
-document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1">');
 document.write('<link rel="stylesheet" href="managerdraft.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managertactics.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managerstats.css?v=' + window.__V__ + '">');
@@ -325,6 +325,7 @@ if (window.__API_BASE__ === location.origin) {
         <button class="primary ingame" id="btn-resume" data-testid="btn-resume">继续比赛</button>
         <button class="hidden" id="gm-timeout">换人 / 战术</button>
         <button class="hidden" id="gm-stats-pause">全场数据</button>
+        <button class="hidden" id="gm-forfeit">放弃本场</button>
         <button class="inmenu" id="btn-rules" data-testid="btn-rules">比赛规则</button>
         <button class="ingame hidden" id="btn-box5" data-testid="btn-box5">比赛数据</button>
         <button id="btn-cam" data-testid="btn-cam">镜头</button>
@@ -338,6 +339,12 @@ if (window.__API_BASE__ === location.origin) {
         <button class="ingame" id="btn-restart" data-testid="btn-restart">重新开始</button>
         <button class="ingame" id="btn-quit" data-testid="btn-quit">返回主菜单</button>
         <button class="primary inmenu" id="btn-set-close" data-testid="btn-set-close">返回</button>
+      </div>
+      <div class="actions col hidden" id="set-forfeit" role="group" aria-labelledby="set-title" aria-describedby="gm-forfeit-note">
+        <div id="gm-forfeit-score"></div>
+        <p id="gm-forfeit-note"></p>
+        <button class="primary" id="gm-forfeit-back">取消</button>
+        <button id="gm-forfeit-ok">确认放弃</button>
       </div>
       <div class="actions col hidden" id="set-rules" data-testid="set-rules">
         <div class="set-sec">半场规则 · 1V1 / 3V3</div>
@@ -468,6 +475,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (name === 'render' ? '-manager-matchup-stamina-v1' : '') +
     (['game', 'render'].includes(name) ? '-manager-touch-dc-v1' : '') +
+    (['manager','managerview','managerdraft','managerstaff','managerbench','main','frontend'].includes(name) ? '-manager-lives-v1' : '') +
     (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio'].includes(name) ? '-net-d02-d03-j09' : '') +
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +

@@ -25,12 +25,16 @@ assert.equal(m.get().team.length,3);
 const roster=[...m.get().team];
 const oldSave=JSON.parse(store.get(m.key));
 delete oldSave.reserves;
+delete oldSave.lives;
+oldSave.losses=9;
 delete oldSave.plan.matchups;
 delete oldSave.plan.switchRule;
 store.set(m.key,JSON.stringify(oldSave));
 assert.ok(m.sync());
 assert.deepEqual([...m.get().team],roster);
 assert.equal(m.get().reserves.length,0);
+assert.equal(m.get().losses,9);
+assert.equal(m.get().lives,3,'旧战绩不追扣');
 assert.equal(m.get().plan.matchups,null);
 assert.equal(m.get().plan.switchRule,'auto');
 for(const matchups of [[-1,0,2],[0,0,2],[2,1],['0',1,2],[2,1,0,3],{},Array(3)])
@@ -65,14 +69,22 @@ settle();
 assert.equal(G.ball.holder,1);
 T3.stop();
 assert.equal(m.finish(1,[15,21]).win,false);
-assert.equal(m.get().pack,null);
 assert.equal(m.get().wins.length,0);
+assert.equal(m.get().lives,2);
+assert.equal(m.get().losses,10);
+const firstLoss=m.get().pack;
+assert.equal(new Set([...firstLoss,...roster]).size,6);
+assert.ok(firstLoss.every((k,i)=>[/后卫/,/前锋|得分后卫/,/中锋|大前锋/][i].test(game.ARCH[k].pos)));
+assert.ok(!m.begin() && !m.finish(1,[15,21]));
+assert.deepEqual([...load(7).manager.get().pack],[...firstLoss]);
+assert.ok(m.choose(null));
 let last=0;
 for(let i=0;i<5;i++){
   const match=m.begin(), overall=m.average(match.other.keys);
   assert.ok(overall>last); last=overall;
   const r=m.finish(0,[21,15]);
   assert.equal(r.i,i);
+  assert.equal(m.get().lives,2);
   assert.ok(!m.finish(0,[21,15]));
   assert.ok(!m.begin());
   const {team,pack}=m.get(), before=[...team];
@@ -97,6 +109,9 @@ for(let i=0;i<5;i++){
   assert.ok(!m.choose(pack[1],0));
 }
 assert.ok(m.begin());assert.ok(m.finish(0,[25,23]).exhibition);
+assert.ok(m.begin());assert.ok(m.finish(1,[7,12],true).exhibition);
+assert.equal(m.get().lives,2);
+assert.equal(m.get().losses,10);
 assert.equal(m.get().pack,null);
 assert.equal(m.get().wins.length,5);
 assert.ok(m.begin());assert.ok(load(32).manager.get());
@@ -105,6 +120,19 @@ other.get();other.reset();
 assert.ok(m.finish(0,[21,0]).conflict);
 assert.equal(m.get().wins.length,0);
 assert.equal(store.get('ph_street_circuit_v1'),'unchanged');
+// 弃赛、过关、正常输球、第三败。每次只结算一次，刷新也不能绕过淘汰。
+draft(m);
+assert.ok(m.begin());assert.ok(m.finish(1,[8,2],true).forfeit);
+assert.ok(m.choose(m.get().pack[0],'reserve'));assert.equal(m.get().lives,2);
+assert.ok(m.begin());m.finish(0,[21,15]);assert.ok(m.choose(m.get().pack[1],'reserve'));
+assert.equal(m.get().lives,2);assert.equal(m.get().wins.length,1);
+assert.equal(m.begin().other.name,m.stages[1].name);
+assert.equal(m.finish(1,[15,21]).lives,1);
+assert.ok(m.choose(null));assert.equal(m.begin().other.name,m.stages[1].name);
+assert.equal(m.finish(1,[1,2],true).lives,0);
+assert.equal(m.get().losses,3);assert.equal(m.get().pack,null);
+assert.ok(!m.begin() && !m.finish(1,[2,3]) && !load(10).manager.begin());
+assert.ok(m.reset());assert.equal(m.get().lives,3);assert.equal(m.get().losses,0);
 console.log('PASS manager draft, isolation, tactics, loss, 5 persistent packs, replace/skip, championship, stale save');
 if (process.argv.includes('--play')) {
   const {manager:M,game:g,T3:t}=load(+process.argv[3] || 76), state=g.G;
@@ -118,11 +146,12 @@ if (process.argv.includes('--play')) {
     const result=M.finish(state.winner,state.score);
     console.log(other.name,M.average(result.team),M.average(other.keys),state.score.join('-'),result.team.join('/'),Math.round(state.time));
     t.stop();
-    if(result.win) {
+    if (!M.get().lives) break;
+    if(M.get().pack) {
       const {team,pack}=M.get();
       const worst=team.map(k=>g.ARCH[k].ovr).indexOf(Math.min(...team.map(k=>g.ARCH[k].ovr)));
       assert.ok(M.choose(pack[worst],worst));
     }
   }
-  assert.equal(M.get().wins.length,5);
+  assert.ok(M.get().wins.length===5 || M.get().losses===3 && !M.get().lives);
 }

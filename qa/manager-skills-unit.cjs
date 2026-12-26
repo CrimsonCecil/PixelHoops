@@ -123,6 +123,11 @@ for(const d of S.staff){
   for(const q of G.players) for(const key of keys) close(q.r[key],q.arch[key]);
   t.stop();
   assert.ok(m.finish(1,[15,21]));
+  assert.equal(m.get().lives,2);
+  assert.equal(m.get().pack.length,3);
+  assert.equal(m.redraw(),!!d.redraw);
+  assert.equal(m.redraw(),false);
+  assert.ok(m.choose(null));
   assert.equal(m.get().coachId,d.id);assert.ok(!m.get().coachPack);
   assert.ok(m.begin());m.finish(0,[21,18]);
   for(let j=0;j<(d.redraw?5:1);j++){
