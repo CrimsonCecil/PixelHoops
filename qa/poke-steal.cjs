@@ -97,7 +97,8 @@ for (const mode of ['1V1', '3V3', '5V5']) {
     const range = [Math.min(...rosterAgility), Math.max(...rosterAgility)];
     for (const agility of range) {
       ({ p, d } = f.reset());
-      Object.assign(p.r, { acc: agility, spd: agility, lat: agility });
+      // 1V1 和 3V3 优先读 agi，5V5 从其余三项计算。
+      Object.assign(p.r, { agi: agility, acc: agility, spd: agility, lat: agility });
       assert(f.hit(d)); durations.push(p.stun);
     }
     assert(durations[1] < durations[0], 'agile handler staggers for less time');
