@@ -460,6 +460,45 @@ window.PH.RX.players.push(
   {"key":"hakeem","team":"LEG","kitTeam":"HOU","name":"奥拉朱旺","full":"哈基姆·奥拉朱旺","pos":"中锋","num":34,"desc":"梦幻脚步与转身中投，能补防也能断球","h":2.1336,"bw":1.18,"wing":1,"three":0.32,"mid":0.9,"lay":0.94,"dunk":0.91,"spd":0.77,"acc":0.78,"hnd":0.73,"str":0.89,"def":0.86,"blk":0.99,"stl":0.85,"vert":0.86,"sta":0.96,"ovr":98,"badges":["dream","rim","fakes"],"skin":"#724730","hair":"#20150f","style":"buzz","beard":"","face":"oval","form":"high","dpk":"skbig","sig":[0.94,0.62,0.94],"ext":[97,88,99,99,90,96],"hz":{"rim":2,"paint":2,"mLB":2,"mRB":2},"cel":["flex","wag"],"arc":"mid","matchKit":{"jersey":"#c61030","shorts":"#c61030","trim":"#ffcb42","num":"#ffffff","ol":"#ffcb42"},"tend":{"stl":0.63},"roleType":"post","peakSeason":"1993-94"}
 );
 
+// 终结习惯。相对同一机会的选择权重，1 为中性，未填项沿用球员类型与动作包推导值。
+// 这些是玩法设定，不参与总评、周更、动作解锁、命中或对抗结算。
+window.PH.RX.finish = {
+  jerome: { floater: 3.6, pull: .72, hop: .52, clutch: .32 },
+  trae: { floater: 3.2, pull: .9, hop: .55, clutch: .5 },
+  nash: { floater: 1.9, reverse: 2, pull: 1.35 },
+  garland: { floater: 2.3, pull: 1.3, reverse: 1.35 },
+  curry: { floater: 1.85, reverse: 2.3, clutch: 1.15, dunk: .18 },
+  harden: { floater: 2.3, euro: 2, hop: 1.3, spin: .6 },
+  luka: { floater: 1.8, hop: 2, pull: 1.6, spin: 1.35, dunk: .38 },
+  brunson: { floater: 1.45, spin: 2.45, pull: 2.15, hop: 1.65 },
+  ginobili: { floater: .58, euro: 3, hop: .8, reverse: 2.1, clutch: 1.3 },
+  giannis: { floater: .2, euro: 2.9, spin: 1.65, dunk: 2.8, clutch: .5 },
+  lebron: { euro: 1.7, spin: 2.25, hop: 1.65, dunk: 2, floater: .55 },
+  zion: { hop: 2.45, spin: 1.65, dunk: 2.3, floater: .28 },
+  morant: { floater: 1.6, clutch: 2, dunk: 1.7, reverse: 1.5 },
+  fox: { floater: 1.2, pull: 1.75, clutch: 1.45 },
+  maxey: { floater: 1.7, reverse: 1.65, clutch: 1.25 },
+  kyrie: { reverse: 3, clutch: 2.7, spin: 1.85, floater: 1.1, euro: 1.55 },
+  iverson: { reverse: 1.95, clutch: 2.2, floater: 1.3, pull: 1.45 },
+  wade: { clutch: 2.65, euro: 2.1, reverse: 1.75, floater: .68 },
+  jordan: { clutch: 2.55, reverse: 2.4, pull: 1.85, dunk: 1.7 },
+  erving: { clutch: 2.5, reverse: 3, dunk: 2 },
+  kobe: { pull: 2.65, reverse: 2.1, clutch: 2.05, spin: 1.5 },
+  sga: { pull: 2.6, euro: 1.6, hop: 1.6, dunk: .6 },
+  booker: { pull: 2.55, hop: 1.3, reverse: 1.35 },
+  derozan: { pull: 2.8, spin: 1.55, hop: 1.6 },
+  durant: { pull: 2.65, dunk: 1.5, floater: .55 },
+  tmac: { pull: 2.25, dunk: 1.8, clutch: 1.5 },
+  carter: { dunk: 3, clutch: 1.9, floater: .32 },
+  edwards: { dunk: 2.8, hop: 1.6, clutch: 1.6 },
+  edgecombe: { dunk: 2.2, hop: 1.4, clutch: 1.35 },
+  jokic: { floater: 2.35, hop: 1.15, pull: 1.55, dunk: .42 },
+  hartenstein: { floater: 2.55, dunk: 1.3, clutch: .3 },
+  sengun: { floater: 1.65, spin: 2.25, hop: 1.5, clutch: .5 },
+  shaq: { dunk: 3, spin: 2, floater: .08, clutch: .12 },
+  wemby: { dunk: 2.2, pull: 1.45, reverse: 1.5 },
+};
+
 window.PH.RX.review = {
   asOf: "2026-12-03",
   fields: ["ovr","three","mid","lay","dunk","spd","acc","hnd","str","def","blk","stl","vert","sta","close","sdunk","post","intD","oreb","dreb","hook","flo","fade","ft","drawFoul"],
