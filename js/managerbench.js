@@ -38,7 +38,7 @@
       ${active?`<button type="button" class="mb-swap" ${action(key,slot)} aria-label="${swap}${a.name}">${swap}</button>`:''}
     </div>`;
   }
-  function mount(el,{team,reserves,rotation,onSub}) {
+  function mount(el,{team,reserves,rotation,onSub,onPick}) {
     const active=reserves.length>0, live=!!rotation;
     el.onclick=null;
     el.hidden=!active && !live;
@@ -46,7 +46,7 @@
     const box=live && PH.BXH.managerRows();
     const list=(keys,bench)=>keys.map((k,i)=>live ? line(k,bench?-1:i,rotation,box,active) : starter(k,bench?-1:i)).join('');
     const controls=active ? `<div class="mb-action">
-      ${live?'':'<span class="mb-title">调整首发</span>'}
+      ${live?'':'<span class="mb-title">默认首发</span>'}
       <span role="status"></span><button type="button" data-mb-cancel hidden>取消换人</button>
     </div>`:'';
     const legend=live && box.heat ? '<span class="mb-legend"><span>领先</span><span>突出</span><span>低效</span></span>' : '';
@@ -68,7 +68,7 @@
       const pending=rotation?.pending;
       cancel.hidden=!pending;
       status.textContent=failed ? '操作失败，请重试' : pending ? '下次死球生效' :
-        slot>=0 ? '选择替补' : key ? (live?'选择换下谁':'选择首发') : live ? '死球时换人' : '首发 ⇄ 替补';
+        slot>=0 ? (live?'选择替补':'点替补或另一首发') : key ? (live?'选择换下谁':'点首发换下') : live ? '死球时换人' : '点替补，再点首发';
       for (const b of players) {
         const out=b.dataset.mbSlot!=null;
         const selected=out ? +b.dataset.mbSlot===(pending?.slot??slot) : b.dataset.mbReserve===(pending?.key??key);
@@ -96,6 +96,10 @@
         return;
       }
       if (pending) return;
+      if (onPick) {
+        onPick(b.dataset.mbSlot,b.dataset.mbReserve);
+        return;
+      }
       if (b.dataset.mbSlot!=null) {
         const i=+b.dataset.mbSlot;
         slot=slot===i ? -1 : i;
@@ -111,6 +115,7 @@
       if (accepted && !cancel.hidden) cancel.focus({preventScroll:true});
     };
     if (active) refresh();
+    if (onPick) return (nextSlot,nextKey)=>{ slot=nextSlot; key=nextKey; refresh(); };
   }
   PH.managerBench={mount};
 })();

@@ -55,7 +55,8 @@
         ${squad(o.keys,o.name,1)}
       </div>
       ${r.reserves.length?`<div class="mg-reserves"><small>替补席</small>${r.reserves.map(k=>
-        `<button data-detail="${k}">${face(k)} ${star(k).name} ${grade(k)}</button>`).join('')}</div>`:''}
+        `<button data-detail="${k}">${face(k)} ${star(k).name} ${grade(k)}</button>`).join('')}
+        <button data-act="lineup">调整首发 ⇄</button></div>`:''}
       <div class="mg-summary">
         <div><small>进攻核心</small><strong>${core}</strong></div>
         <div><small>进攻打法</small><strong>${M.attack[p.attack][0]}</strong></div>
@@ -128,15 +129,17 @@
     return `<div class="mg-tactic-host">${PH.managerTactics.html(team,plan,{ live,opponent:o,scout:true })}</div>`;
   }
   function bindTactics(el,team,plan,live,o) {
-    PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
-      live, opponent:o,
+    return PH.managerTactics.mount(el.querySelector('.mg-tactic-host'),team,plan,{
+      live, opponent:o, lineup:!live && editing.lineup,
+      onSelect:live ? null : (slot,key)=>editing.highlight?.(slot,key),
+      onSub:!live && editing.reserves.length ? swapStarter : null,
       onScout:(button,players,pairs,manual)=>scout(el,button,o,players,pairs,manual,live),
       onChange(nextTeam,nextPlan) {
         if (!live) {
           const moved=nextTeam.some((k,i)=>k!==editing.team[i]);
           editing.team=[...nextTeam];
           editing.plan=M.copyPlan(nextPlan);
-          if (moved) bindBench(M.get());
+          if (moved) bindBench();
           return true;
         }
         if (M.plan(nextPlan)) return true;
@@ -147,15 +150,16 @@
   }
   function planning(r) {
     const o=M.opponent(r);
-    root.innerHTML = `<header class="mg-head"><button data-act="cancel-plan">← 返回球队</button><h1>布置战术</h1>
+    root.innerHTML = `<header class="mg-head"><button data-act="cancel-plan">← 返回球队</button><h1>${editing.reserves.length?'首发与战术':'布置战术'}</h1>
       <span class="mg-brand">对阵 ${o.name}</span></header>
       <div class="mg-rotation"></div>
       ${tactics(editing.team,editing.plan,false,o)}
-      <div class="mg-go"><p role="status"></p>
+      <div class="mg-go"><p role="status">${editing.notice || ''}</p>
         <div class="mg-acts"><button data-act="cancel-plan">取消</button>
-        <button class="mg-primary" data-act="apply" data-gm-main>应用战术　✓</button></div></div>`;
-    bindTactics(root,editing.team,editing.plan,false,o);
-    bindBench(r);
+        <button class="mg-primary" data-act="apply" data-gm-main>${editing.reserves.length?'保存首发与战术':'应用战术'}　✓</button></div></div>`;
+    editing.highlight=null;
+    editing.pick=bindTactics(root,editing.team,editing.plan,false,o);
+    bindBench();
     if (editing.stale) showConflict();
   }
   function showConflict() {
@@ -164,19 +168,21 @@
     root.querySelector('[data-act=apply]').disabled=true;
     root.querySelector('[data-act=cancel-plan]').focus();
   }
-  function bindBench(r) {
-    PH.managerBench.mount(root.querySelector('.mg-rotation'),{
-      team:editing.team,reserves:editing.reserves,rotation:null,
-      onSub(slot,k) {
-        const {team,reserves,plan}=editing, i=reserves.indexOf(k);
-        if (i<0 || !team[slot]) return false;
-        [reserves[i],team[slot]]=[team[slot],reserves[i]];
-        if (plan.core===slot) plan.core=-1;
-        planning(r);
-        root.querySelector(`[data-mb-slot="${slot}"]`)?.focus({preventScroll:true});
-        return true;
-      }
+  function bindBench() {
+    editing.highlight=PH.managerBench.mount(root.querySelector('.mg-rotation'),{
+      team:editing.team,reserves:editing.reserves,rotation:null,onPick:editing.pick
     });
+  }
+  function swapStarter(slot,k) {
+    const {team,reserves,plan}=editing, i=reserves.indexOf(k);
+    if (i<0 || !team[slot] || editing.stale) return;
+    [reserves[i],team[slot]]=[team[slot],reserves[i]];
+    if (plan.core===slot) plan.core=-1;
+    PH.managerTalk.clear();
+    editing.lineup=true;
+    editing.notice=star(k).name+' 首发，'+star(reserves[i]).name+' 转替补。保存后生效。';
+    planning(M.get());
+    root.querySelector(`[data-mb-slot="${slot}"]`)?.focus();
   }
   function history(r) {
     if (!r.wins.length) return '';
@@ -229,7 +235,10 @@
     if (editing) { closePlan(false); return true; }
     if (confirmReset) { confirmReset=false; render(); root.querySelector('[data-act=ask]').focus(); return true; }
     if (!selected) return false;
-    open(); return true;
+    const previous = selected;
+    open();
+    root.querySelector(`[data-card="${previous}"]`)?.focus();
+    return true;
   }
   function click(e) {
     const b = e.target.closest('button');
@@ -253,17 +262,26 @@
     if (act==='profile') { PH.managerProfile.show(); return; }
     if (act==='back') { actions.back(); return; }
     if (act==='start') { actions.start(); return; }
-    if (act==='tactics') {
-      editing={team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
+    if (act==='tactics' || act==='lineup') {
+      editing={lineup:act==='lineup',team:[...r.team],reserves:[...r.reserves],plan:M.copyPlan(r.plan)};
       render(); $('menu').scrollTop=0;
-      root.querySelector('[data-slot]')?.focus({preventScroll:true});
-      PH.managerTalk.plan(PH.managerSkills.get(r.coachId));
+      root.querySelector(act==='lineup'?'[data-mb-reserve]':'[data-slot]')?.focus({preventScroll:true});
+      if (!editing.lineup) PH.managerTalk.plan(PH.managerSkills.get(r.coachId));
       return;
     }
     if (act==='cancel-plan' || act==='apply') { closePlan(act==='apply'); return; }
     if (card && !PH.managerDraft.opened(card)) return;
-    if (card && r.team.length===3) { selected = card; out = -1; render(); root.querySelector('.md-market')?.scrollIntoView({block:'nearest'}); return; }
-    if (slot!=null) { out = +slot; render(); root.querySelector('[data-act=swap]').scrollIntoView({block:'nearest'}); return; }
+    if (act==='reselect' && selected) { confirmReset=false; back(); return; }
+    if ((card && r.team.length===3) || slot!=null) {
+      if (card) {
+        selected = card;
+        out = r.reserves.length<2 ? 'reserve' : -1;
+      } else out = slot==='reserve' ? slot : +slot;
+      render();
+      root.querySelector('.md-market').scrollIntoView({block:'nearest'});
+      if (!e.detail) root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
+      return;
+    }
     if (act==='ask' || act==='cancel') {
       confirmReset=act==='ask'; render();
       root.querySelector(confirmReset?'[data-act=cancel]':'[data-act=ask]').focus();
@@ -283,14 +301,13 @@
       lastSign={x:e.clientX,y:e.clientY,t:e.timeStamp};
       M.choose(card);
     }
-    else if (act==='reserve') M.choose(selected,'reserve');
     else if (act==='swap') M.choose(selected,out);
-    else if (act==='skip') M.choose(null);
+    else if (act==='skip' && r.reserves.length===2) M.choose(null);
     else return;
     open();
     $('menu').scrollTop=0;
     root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
-    PH.audio.play(card || act==='swap' || act==='reserve' ? 'draftSigned' : 'draftTurn');
+    PH.audio.play(card || act==='swap' ? 'draftSigned' : 'draftTurn');
   }
   function timeout(plan) {
     const g = PH.game.G, el = $('gm-break'), team = g.players.slice(0,3).map(p=>p.arch.key);

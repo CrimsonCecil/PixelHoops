@@ -7,7 +7,7 @@
   --mb-text:clamp(14px,min(1.35cqw,2.12vh),21px);
   display:grid; grid-template-columns:minmax(0,1fr); gap:var(--mb-gap);
 }
-.mg-rotation .mb-subs { grid-template-columns:7.7em minmax(0,3.6fr) minmax(0,var(--mb-share)); font-size:var(--mb-label) }
+.mg-rotation .mb-subs { grid-template-columns:8.5em minmax(0,3.6fr) minmax(0,var(--mb-share)); font-size:var(--mb-label) }
 .mg-rotation :is(.mb-floor,.mb-bench) { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:var(--mb-gap) }
 .mg-rotation .mb-action { display:grid; align-content:center; justify-items:center; gap:2px; color:var(--mg-sub); text-align:center }
 .mg-rotation .mb-title { display:flex; align-items:center; gap:.4em; color:#ffdc83; font-size:var(--mb-text) }
@@ -165,4 +165,28 @@
   }
   #gm-break .mg-go p { font-size:14px }
   #stage #gm-break .mg-go button { min-height:40px; padding-inline:9px }
+}
+
+/* 赛前在球队页直接进入首发调整。小屏换完人就能看到保存操作。 */
+#stage #manager-board .mg-reserves [data-act=lineup] {
+  margin-left:auto; border-color:var(--mg-mint); color:var(--mg-mint); padding:7px 12px;
+}
+#stage #manager-board .mg-reserves [data-act=lineup]:is(:hover,.pf,:focus-visible) {
+  color:#13293a; background:var(--mg-mint);
+}
+@media (max-width:740px), (max-height:690px) {
+  #manager-board.mg-planning:has(.mb-subs) .mg-go {
+    position:sticky; bottom:0; z-index:5; gap:6px; box-shadow:0 -3px 0 #0d1228;
+  }
+  #manager-board.mg-planning .mg-go .mg-acts { flex-wrap:nowrap }
+  #manager-board.mg-planning .mg-go .mg-acts button { flex:0 0 auto }
+  #manager-board.mg-planning .mg-go [role=status] { font-size:14px }
+  #stage #manager-board.mg-planning .mg-go [data-act=apply] { font-size:16px; padding:8px 10px; white-space:nowrap }
+}
+
+@media (max-width:740px) {
+  #manager-board.mg-planning .mg-go .mg-acts { width:100% }
+  #manager-board.mg-planning .mg-go .mg-acts [data-act=apply] { flex:1 0 auto }
+  #manager-board.mg-planning .mg-head h1 { font-size:clamp(18px,5vw,24px); white-space:nowrap }
+  #manager-board.mg-planning .mt-grid button { scroll-margin-bottom:100px }
 }

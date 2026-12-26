@@ -18,20 +18,35 @@
 #manager-board .mg-card[data-state=sealed] .md-face { visibility:hidden }
 #manager-board .mg-card.chosen,.mg-card[data-state=open]:focus-within { outline:2px solid var(--mg-mint); outline-offset:2px }
 
-/* 卡背有三道切角、同心球场和丝网套色的联赛徽章，未开卡的三张完全同色。 */
+/* 卡背有三道切角、同心球场和丝网套色的联赛徽章，静止时三张同色。 */
 #manager-board .mg-card button { scroll-margin-block:8px }
 #stage #manager-board .mg-card button.md-back {
-  --foil:#95ebec;
+  --foil:#95ebec; --glint:var(--rating);
+  --frame:inset 0 0 0 6px #12233d,inset 0 0 0 8px #548baa80;
   position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center;
   width:100%; height:100%; overflow:hidden; isolation:isolate; color:var(--foil);
   background:linear-gradient(135deg,transparent 0 18%,#8dccff0d 18% 41%,transparent 41% 79%,#8dccff09 79%),
     repeating-linear-gradient(135deg,transparent 0 5px,#040e2436 5px 8px), radial-gradient(ellipse at 50% 45%,#285875,#1a3456 58%,#111e39);
   border:2px solid #5795ab; border-top:5px solid var(--foil); padding:var(--md-pad);
-  box-shadow:inset 0 0 0 6px #12233d,inset 0 0 0 8px #548baa80;
+  box-shadow:var(--frame); filter:none;
 }
-#stage #manager-board .mg-card button.md-back:is(:hover,:focus-visible,.pf):enabled {
-  --foil:#fff0bc; border-color:#ffdb80; outline:2px solid #ffdb80; outline-offset:1px;
+#stage #manager-board .mg-card button.md-back.rating-purple { --glint:var(--purple-edge) }
+/* 首张会自动获得导航焦点。焦点只描边，悬停才提示品质。 */
+#stage #manager-board .mg-card button.md-back:is(:focus-visible,.pf):enabled {
+  outline:2px solid var(--foil); outline-offset:1px;
 }
+.md-back::after {
+  content:''; position:absolute; inset:0; z-index:-1; pointer-events:none; opacity:0;
+  background:radial-gradient(ellipse at 50% 47%,var(--glint),transparent 62%);
+  box-shadow:inset 0 0 36px var(--glint);
+}
+#stage #manager-board .mg-card[data-state=sealed] button.md-back:hover {
+  --foil:color-mix(in srgb,var(--glint) 75%,white);
+  border-color:var(--glint); outline-color:transparent;
+  box-shadow:var(--frame),0 0 16px color-mix(in srgb,var(--glint) 48%,transparent);
+}
+[data-state=sealed] .md-back:hover::after { opacity:.36 }
+[data-state=sealed] .md-back:hover .md-badge { filter:drop-shadow(0 0 9px color-mix(in srgb,var(--glint) 55%,transparent)) }
 .md-back::before { content:''; position:absolute; inset:12px; z-index:-1;
   background:linear-gradient(90deg,var(--foil) 0 15%,transparent 15% 20%,var(--foil) 20% 23%,transparent 23%) 0 100%/100% 4px,
     linear-gradient(-90deg,var(--foil) 0 15%,transparent 15% 20%,var(--foil) 20% 23%,transparent 23%) 0 100%/100% 4px;
@@ -103,8 +118,12 @@
 #manager-board .md-market-line { display:flex; align-items:center; justify-content:space-between; gap:8px }
 #manager-board .md-market-line .md-bench-label { display:flex; flex-wrap:wrap; align-items:center; gap:4px .85em; flex-shrink:1 }
 #manager-board .md-market-line .mg-acts { flex:none }
-#stage #manager-board .md-market-line [data-act=reserve] { color:var(--mg-mint); border-color:var(--mg-mint); background:#153840 }
-#stage #manager-board .md-market-line [data-act=reserve]:enabled:is(.pf,:focus-visible,:hover) { background:#28535a }
+#stage #manager-board .md-market-line :is([data-act=skip],[data-act=reselect]):not(:hover,:focus-visible,.pf) {
+  color:var(--mg-sub); background:transparent; border-color:transparent; text-decoration:underline; text-underline-offset:4px;
+}
+#stage #manager-board .md-market .md-vacancy { justify-content:center; border:1px dashed var(--mg-mint); color:var(--mg-mint) }
+#stage #manager-board .md-market .md-vacancy[aria-pressed=true] { background:#153840 }
+#manager-board .md-vacancy[aria-pressed=true] small { color:var(--mg-mint) }
 #manager-board .mg-deal .mg-roster button>span { text-wrap:balance; overflow-wrap:anywhere }
 #manager-board .mg-deal .mg-roster button em { flex-shrink:0 }
 /* 三张卡共享行高，遇到较长的双行姓名时，球员站位和属性对比仍在同一水平线。 */
@@ -132,8 +151,14 @@
     animation:md-sweep calc(var(--flip)*.47) calc(var(--flip)*.53) both; }
   [data-state=opening] .md-prism { animation:md-burst calc(var(--flip)*.56) calc(var(--flip)*.44) both }
   [data-state=opening] .rating-purple .mg-art::after { animation:md-strobe calc(var(--flip)*.54) calc(var(--flip)*.46) both }
-  .md-back:is(:hover,.pf,:focus-visible) .md-badge svg { animation:md-lift .9s infinite alternate ease-in-out }
-  @keyframes md-drop { from { opacity:0; transform:translateY(8%) rotateX(-12deg) } }
+  .md-back { transition:border-color .16s,box-shadow .16s }
+  .md-back::after { transition:opacity .18s }
+  .md-badge { transition:filter .18s }
+  [data-state=sealed] .md-back:hover .md-badge svg { animation:md-lift 1.2s infinite alternate ease-in-out }
+  @keyframes md-drop {
+    from { opacity:0; transform:translate(calc((1 - var(--slot))*42%),6%) scale(.78) rotateX(-12deg) }
+    72% { opacity:1; transform:scale(1.015) }
+  }
   @keyframes md-turn { from { transform:rotateY(0) } to { transform:rotateY(-90deg) } }
   @keyframes md-front { from { transform:rotateY(90deg); filter:brightness(2) } to { transform:rotateY(0) } }
   @keyframes md-rise { from { opacity:0; translate:0 14% } }
@@ -184,6 +209,7 @@
   #manager-board .md-market-line .md-bench-label { justify-content:space-between }
   #manager-board .md-market-line .md-bench-label h3 { font-size:14px }
   #manager-board .md-bench-label { display:flex; align-items:center; gap:1em }
+  #manager-board .md-market-line .md-bench-label { text-align:center; gap:2px 10px }
   #manager-board .mg-roster button em { display:block }
   #stage #manager-board .mg-deal .mg-roster button { padding:5px 1px }
   #manager-board .mg-deal .mg-empty { padding:6px 0; font-size:12px }

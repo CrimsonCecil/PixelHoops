@@ -52,7 +52,39 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.deepEqual(bad,[]);
     }
     await page.goto(origin+'/?mode=manager&opening=0&form=0',{waitUntil:'domcontentloaded'});
-    await opened(1);
+    async function flipFirst() {
+      await page.waitForSelector('[data-reveal="0"]');
+      assert.equal(await page.locator('.mg-card[data-state=sealed]').count(),3);
+      await click('[data-reveal="0"]'); await opened(1);
+    }
+    async function checkPack(name) {
+      await page.waitForSelector('[data-reveal="2"]');
+      await page.mouse.move(0,0);
+      await page.waitForTimeout(900);
+      const sealed = '.mg-card[data-state=sealed]';
+      assert.equal(await page.locator(sealed).count(),3,'停留后仍应全部封卡');
+      assert.equal(await page.locator(sealed+' .md-face[inert]').count(),3);
+      const glow = () => page.locator('.md-back').evaluateAll(bs=>bs.map(b=>+getComputedStyle(b,'::after').opacity>0));
+      assert.deepEqual(await glow(),[false,false,false]);
+      await shot(name+'-sealed');
+      const second = page.locator('[data-reveal="1"]');
+      await second.hover();
+      await page.waitForTimeout(300);
+      assert.deepEqual(await glow(),[false,true,false]);
+      assert.ok(await second.evaluate(b=>{
+        const style=getComputedStyle(b), face=b.closest('.mg-card').querySelector('.md-face');
+        const grade=PH.vcl(PH.game.ARCH[face.querySelector('[data-card]').dataset.card].ovr);
+        const tint=grade==='rating-purple'?'--purple-edge':'--rating';
+        return style.getPropertyValue('--glint').trim()===getComputedStyle(face).getPropertyValue(tint).trim();
+      }));
+      await shot(name+'-hover');
+      await page.mouse.move(0,0);
+      await page.waitForTimeout(250);
+      assert.deepEqual(await glow(),[false,false,false]);
+      assert.equal(await page.locator(sealed).count(),3);
+    }
+    await checkPack('draft');
+    await flipFirst();
     const start = await state();
     await layout(1280,720);
     assert.equal(await page.locator('.mg-card[data-state=sealed] [data-card]:disabled').count(),2);
@@ -87,10 +119,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await layout(w,h); await shot(w);
     }
     await layout(1440,900);
-    await click('[data-card]'); await opened(1);
+    await click('[data-card]'); await flipFirst();
     assert.deepEqual((await state()).team,[start.pack[0]]);
     await stats();
-    await click('[data-card]'); await opened(1); await stats();
+    await click('[data-card]'); await flipFirst(); await stats();
     await click('[data-card]');
     assert.equal((await state()).pack,null);
     await click('[data-hire]');
@@ -103,7 +135,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }
       PH.managerView.open();
     });
-    await opened(1);
+    await checkPack('reward');
+    await flipFirst();
     // 翻牌中选择已有球员，换人界面重建时不应让刚刚点开的卡翻回背面。
     await page.evaluate(()=>{
       document.querySelector('[data-reveal="1"]').click();
@@ -122,7 +155,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await layout(1440,900); await shot('replace');
     await page.emulateMedia({reducedMotion:'reduce'});
     const market = await state(), signing = market.pack[0];
-    assert.match(await page.locator('[data-act=swap]').textContent(),/转替补/);
+    assert.match(await page.locator('.md-market-line h3').textContent(),/转替补/);
     await click('[data-act=swap]');
     assert.deepEqual((await state()).reserves,[market.team[2]]);
     const filler = await page.evaluate(r=>PH.game.ROSTER.filter(k=>
@@ -135,22 +168,33 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         PH.managerView.open();
         document.getElementById('menu').scrollTop=0;
       },{...market,reserves});
-      await opened(1);
+      await flipFirst();
       assert.equal(await page.locator('.md-reserves button').count(),n);
-      assert.equal(await page.locator('[data-act=reserve]:disabled').count(),+(n<2));
+      assert.equal(await page.locator('[data-act=skip]').count(),+(n===2));
+      assert.equal(await page.locator('[data-act=swap]').count(),0);
+      const before = await state();
       await click('[data-card]');
-      assert.equal(await page.locator('[data-out]').count(),n===2?5:3);
-      assert.equal(await page.locator('[data-act=reserve]:enabled').count(),+(n<2));
-      if (n) {
-        await click(n===2?'[data-out="4"]':'[data-out="1"]');
-        assert.match(await page.locator('[data-act=swap]').textContent(),n===2?/离队/:/转替补/);
+      assert.equal(await page.locator('[data-out]').count(),n===2?5:4);
+      assert.equal(await page.locator('[data-act=swap]').count(),+(n<2));
+      if (n<2) {
+        assert.equal(await page.locator('[data-out=reserve][aria-pressed=true]').count(),1);
+        await click('[data-out="1"]');
+        assert.match(await page.locator('.md-market-line h3').textContent(),/转替补/);
+        if (!n) await click('[data-out=reserve]');
+      } else {
+        await click('[data-out="4"]');
+        assert.match(await page.locator('.md-market-line h3').textContent(),/离队/);
+        await click('[data-act=reselect]'); await opened(1);
+        assert.equal(await page.locator('[data-act=skip]').count(),1);
+        await click('[data-card]'); await click('[data-out="4"]');
       }
+      assert.deepEqual(await state(),before,'确认前只预览，不修改阵容');
       for (const [w,h] of [[1366,768],[844,390],[320,600],[390,844]]) {
         await layout(w,h);
         await page.locator('.mg-bench').scrollIntoViewIfNeeded();
         if (w===1366 || w===390) await shot('bench-'+n+'-'+w);
       }
-      await click(n?'[data-act=swap]':'[data-act=reserve]');
+      await click('[data-act=swap]');
       const after = await state();
       assert.equal(after.pack,null);
       assert.deepEqual(after.team,n===1?[market.team[0],signing,market.team[2]]:market.team);
@@ -158,7 +202,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     }
     await page.setViewportSize({width:1280,height:800});
     await click('[data-act=ask]'); await click('[data-act=reset]');
-    await opened(1);
+    await flipFirst();
     // 低动态会立即移除卡背。双击卡背下方不能穿透到签约按钮。
     const cta = await page.locator('[data-card]').nth(1).boundingBox();
     await page.mouse.dblclick(cta.x+cta.width/2,cta.y+cta.height/2);
@@ -177,7 +221,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const padA = pressed=>page.evaluate(pressed=>{
       navigator.getGamepads()[0].buttons[0]={pressed,value:pressed?1:0};
     },pressed);
-    for (const n of [2,3]) {
+    for (const n of [1,2,3]) {
       await padA(true); await opened(n); await padA(false);
       await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
       assert.ok(await page.locator('#manager-board .pf').evaluate(el=>{

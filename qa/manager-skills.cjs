@@ -89,6 +89,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     await resize(390,844);await shot('redraw-mobile');
     await click('[data-act=redraw]');
     assert.equal(await page.locator('[data-act=redraw]').count(),0);
+    assert.equal(await page.locator('.mg-card[data-state=sealed]').count(),3,'重抽后须手动翻牌');
     const newer=await state();
     assert.ok(newer.pack.every(k=>!pack.includes(k)));
     await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('[data-card]',{state:'attached'});
