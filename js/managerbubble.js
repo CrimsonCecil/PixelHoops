@@ -1,8 +1,12 @@
-// 赛中场边漫画。画布跟随比分牌下方的空间等比缩放，右侧只镜像图案，文字仍然正读。
+// 赛中教练名牌。两边共用比分牌下方的布局，只镜像底板和头像，文字保持正读。
 (function(){
   const PH=window.PH, w=136, h=52;
-  const ink='#100f23',paper='#fff5d7',sun='#ffce38';
-  const colours=[['#2552cb','#47bdff','#aafaff'],['#b92e46','#ff6547','#ffc595']];
+  const ink='#090d20', navy='#10172b', white='#fff9ec';
+  const colours=[
+    {team:'#2658b5',edge:'#75bcff',base:'#1c3766',tile:'#223e70'},
+    {team:'#a72d2c',edge:'#ff8373',base:'#73303a',tile:'#80333b'}
+  ];
+  const waves=[[2,4,4,2,2],[4,8,12,6,4],[6,12,6,10,4],[8,12,8,14,6]];
 
   // 跟随实际播放时钟，每秒取 12 格口型。战术口令抢占、关语音或换人时停止重绘。
   function animate(canvas,src,paint){
@@ -29,78 +33,58 @@
     const face=document.createElement('canvas');
     face.width=face.height=40;
     PH.managerPortrait.draw(face,avatar);
-    canvas.width=w;canvas.height=h;
-    const c=canvas.getContext('2d'),[base,mid,hi]=colours[side];
+    // 名牌的布局尺寸不变，以双倍分辨率绘制像素字。
+    canvas.width=w*2;canvas.height=h*2;
+    const c=canvas.getContext('2d'),{team,edge,base,tile}=colours[side];
+    c.scale(2,2);
     c.imageSmoothingEnabled=false;
     function rect(x,y,a,b,col){
       c.fillStyle=col;c.fillRect(x,y,a,b);
     }
-    function poly(col,...xy){
-      c.fillStyle=col;c.beginPath();
-      for(let i=0;i<xy.length;i+=2)c.lineTo(xy[i],xy[i+1]);
-      c.closePath();c.fill();
-    }
-    function speaker(x,y,n,col){
-      rect(x,y-2,3,5,col);rect(x+3,y-3,1,7,col);rect(x+4,y-4,2,9,col);
-      if(n>=1){rect(x+8,y-2,1,5,col);rect(x+7,y-3,1,1,col);rect(x+7,y+3,1,1,col);}
-      if(n>=2){rect(x+11,y-3,1,7,col);rect(x+10,y-4,1,1,col);rect(x+10,y+4,1,1,col);}
-      if(n>=3){rect(x+14,y-4,1,9,col);rect(x+13,y-5,1,1,col);rect(x+13,y+5,1,1,col);}
-    }
-    function head(x,y,n,frame){
-      // 身体留在底边，头部有独立的点头帧和口型帧。
-      c.save();c.translate(x,y);
-      const up=n===3?-2:n===2?-1:0,lean=n>1?(frame%4===0?2:1):0;
-      c.drawImage(face,0,23,40,17,0,23,40,17);
-      c.translate(lean,up);
-      c.drawImage(face,0,0,40,25,0,0,40,25);
-      if(n){
-        const open=n===3?6:n===2?4:2;
-        rect(15,19,10,n===1?2:3,ink);rect(16,19,8,open,ink);
-        rect(16,19,8,1,'#fff5db');
-        if(n>1)rect(17,19+open-2,6,1,'#f7776d');
-        if(n===3)rect(18,22,4,1,'#ffb585');
-      }
-      c.restore();
-    }
-    function speed(x,y,col){
-      for(let i=0;i<3;i++){
-        const a=x+5*i;
-        poly(col,a,y,a+3,y,a-2,y+12,a-5,y+12);
-      }
-    }
-    function flash(x,y,n){
-      if(n<2)return;
-      poly(ink,x-1,y+9,x+3,y-3,x+9,y-2,x+2,y+10);
-      poly(sun,x+1,y+7,x+4,y-1,x+6,y,x+2,y+8);
-      if(n===3) {
-        poly(ink,x+3,y+10,x+13,y+3,x+15,y+8,x+5,y+12);
-        poly(paper,x+5,y+10,x+12,y+5,x+13,y+7,x+5,y+11);
-      }
-    }
-    function paint(level,frame){
-      const n=level===3 ? [3,2,1,3,1][frame%5] : level;
-      c.clearRect(0,0,w,h);
+    function text(value,x,y,size,width){
+      c.font=size+'px "Fusion Pixel 12px Proportional SC",monospace';
+      // 按字形可见边界居中，消除句末全角标点带来的偏移。
+      const m=c.measureText(value);
+      const scale=Math.min(1,width/(m.actualBoundingBoxLeft+m.actualBoundingBoxRight));
+      const left=(side?w-x:x)-(m.actualBoundingBoxRight-m.actualBoundingBoxLeft)*scale/2;
+      const baseline=y+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
       c.save();
-      if(side){c.translate(w,0);c.scale(-1,1);}
-      poly(ink,0,18,21,11,14,3,50,14,59,9,45,49,0,49);
-      poly(base,0,20,41,11,55,12,43,46,0,46);
-      poly(mid,0,21,45,12,0,38);
-      speed(6,34,hi);
-      head(5,6,n,frame);
-      rect(0,45,43,2,mid);
-      flash(33,3,n);
-      const u=w-3;
-      poly(ink,47,11,u,11,u-6,41,45,41,47,34,36,27,44,26);
-      poly(base,49,13,u-2,13,u-7,39,47,39,49,31,42,28,46,27);
-      poly(ink,49,8,u,8,u-7,38,44,38,46,33,36,26,45,25);
-      poly(paper,51,11,u-3,11,u-9,35,48,35,49,31,42,27,48,27);
-      poly(ink,u-23,1,u+1,1,u-3,15,u-26,15);
-      poly(sun,u-22,3,u-1,3,u-4,13,u-24,13);
-      speaker(u-20,8,n,ink);
+      c.translate(Math.round(left),Math.round(baseline));
+      c.scale(scale,1);
+      c.fillStyle=white;c.fillText(value,0,0);
       c.restore();
-      c.font='12px "Fusion Pixel 12px Proportional SC",monospace';
-      c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;
-      c.fillText(label,side?w-86:86,24,69);
+    }
+    function orient(){
+      if(side){c.translate(w,0);c.scale(-1,1);}
+    }
+    c.save();
+    orient();
+    rect(0,1,w,45,ink);
+    rect(2,3,132,41,navy);
+    rect(1,2,42,43,team);
+    rect(0,1,2,45,edge);
+    rect(44,2,91,17,team);
+    c.restore();
+    text(side?'对方教练':'我方教练',74,10.5,12,52);
+    text(label,89,32,16,84);
+    // 只重画头像和声波，喊声较大时抬头一格，肩膀保持原位。
+    function paint(level,frame){
+      const n=level===3?[3,2,1,3,1][frame%5]:level;
+      c.save();
+      orient();
+      rect(2,3,40,41,base);
+      for(let i=0;i<5;i++)for(let j=i%2;j<5;j+=2)rect(2+i*8,4+j*8,8,8,tile);
+      const lift=n===3?1:0;
+      c.drawImage(face,0,24,40,16,2,28,40,16);
+      c.drawImage(face,0,0,40,24+lift,2,4-lift,40,24+lift);
+      if(n){
+        rect(18,23-lift,8,n+2,'#421b22');
+        rect(19,23-lift,6,1,'#fff4d9');
+        rect(20,24+n-lift,4,1,'#f07967');
+      }
+      rect(108,3,18,14,team);
+      waves[n].forEach((height,i)=>rect(108+i*4,10-height/2,2,height,white));
+      c.restore();
     }
     paint(0,0);
     return src=>animate(canvas,src,paint);
