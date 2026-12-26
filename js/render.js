@@ -3392,31 +3392,49 @@
     const q = proj(p.x, p.y - (t3 ? 0 : 0.25), 0);
     return { x: q.x, y: q.y + 0.34 * q.s * (t3 ? 0.62 : 1) };
   }
-  function staminaOn(p, G, replay) {
+  function staminaOn(p, G, replay, selected = p.ring) {
     if (replay || G.intro || G.vopt?.stamina === false || p.off || p.dummy) return false;
-    return G.mode === 'cpu' || G.mode === '2p' ? true : !!p.ring;
+    return G.mode === 'cpu' || G.mode === '2p' || !!selected;
   }
   function playerStamina(p, y, x, G) {
-    stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, 'g' + p.id, G.time);
+    // 经理人换人会复用场上位置，体力消耗残影跟随球员。
+    const key = G.mode === 't3' && PH.T3?.T.manager ? 'm' + p.tm + ':' + p.arch.key : 'g' + p.id;
+    stamBar(ctx, x - STB.w1 / 2, y - STB.h1 - STB.gap, STB.w1, STB.h1, p.stam, key, G.time);
   }
   function teamNameTags(players, maxY, G) {
+    // 经理人没有手控圈。和球员卡共用实时对位，传球、出手后等下一个人控球。
+    const manager = G.mode === 't3' && PH.T3?.T.manager;
+    const holder = manager && G.phase === 'live' && !G.replay && !PH.tapeView?.open ? PH.T3.holder() : null;
+    const defender = holder && !holder.off && !holder.dummy ? PH.T3.matchup(holder) : null;
+    const focused = p => manager ? p === holder || p === defender : !!p.ring;
     const placed = [], stamina = STB.h1 + STB.gap;
-    for (const p of players.filter(p => !p.off && p.arch && !p.dummy).sort((a, b) => Number(b.ring) - Number(a.ring))) {
+    // 弧顶持球时，给底部的临场按钮留出位置。窄屏按钮会移到左边。
+    const controls = holder && ctx.canvas?.getBoundingClientRect && document.getElementById('gm-live')?.getBoundingClientRect();
+    if (controls?.width) {
+      const canvas = ctx.canvas.getBoundingClientRect();
+      if (canvas.width && canvas.height) placed.push({
+        x0: (controls.left - canvas.left) * W / canvas.width, x1: (controls.right - canvas.left) * W / canvas.width,
+        y0: Math.floor((controls.top - canvas.top) * H / canvas.height) - 2, y1: H
+      });
+    }
+    for (const p of players.filter(p => !p.off && p.arch && !p.dummy).sort((a, b) => Number(focused(b)) - Number(focused(a)))) {
       const q = nameFoot(p, true);
-      const bar = staminaOn(p, G, false);
-      const y = Math.max(3 + (bar ? stamina : 0), Math.min(maxY, Math.round(q.y) + 3 + (bar ? stamina : 0)));
+      const bar = staminaOn(p, G, false, focused(p)), pad = bar ? stamina : 0;
+      const y = Math.max(3 + pad, Math.min(maxY, Math.round(q.y) + 3 + pad));
       const box = nameBounds(ctx, p.arch, q.x, y, true);
       const height = box.y1 - box.y0;
-      const nearby = placed.filter(tag => tag.x0 < box.x1 + 2 && box.x0 < tag.x1 + 2);
-      const candidates = [y, ...nearby.flatMap(tag => [tag.y0 - height, tag.y1 + 3])];
+      const left = bar ? Math.min(box.x0, q.x - STB.w1 / 2) : box.x0;
+      const right = bar ? Math.max(box.x1, q.x + STB.w1 / 2) : box.x1;
+      const nearby = placed.filter(tag => tag.x0 < right + 2 && left < tag.x1 + 2);
+      const candidates = [y, ...nearby.flatMap(tag => [tag.y0 - height, tag.y1 + 3 + pad])];
       candidates.sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-      const row = candidates.find(row => row >= 3 && row <= maxY &&
-        nearby.every(tag => row - 2 - (bar ? stamina : 0) >= tag.y1 + 1 || row - 2 + height <= tag.y0 - 1)) ?? y;
+      const row = candidates.find(row => row >= 3 + pad && row <= maxY &&
+        nearby.every(tag => row - 2 - pad >= tag.y1 + 1 || row - 2 + height <= tag.y0 - 1)) ?? y;
       const tag = curName(ctx, p.arch, q.x, row, p.col.ringCol, true);
       if (bar) {
         playerStamina(p, row, q.x, G);
-        tag.x0 = Math.min(tag.x0, q.x - STB.w1 / 2);
-        tag.x1 = Math.max(tag.x1, q.x + STB.w1 / 2);
+        tag.x0 = left;
+        tag.x1 = right;
         tag.y0 = Math.min(tag.y0, row - stamina - 2);
       }
       placed.push(tag);
