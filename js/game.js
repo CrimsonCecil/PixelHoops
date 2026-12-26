@@ -9345,7 +9345,9 @@
     const b = G.ball, opp = OP(pl), hA = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     const dropReach = canScoop(pl, b), lifting = b.scoop?.id === pl.id && liveCarrier(pl);
     if (!dropReach && !lifting && pl.pose.scoopHand) delete pl.pose.scoopHand;
-    const idleRate = teamPlay() && pl.ctrl !== 'cpu' && !a && !moveAtStart && !moving && PH.TUNE?.get('teamIdleTurn');
+    // 电脑和真人共用停步开身。传球人尚在送球时，继续由传球动作控制转身。
+    const idleRate = teamPlay() && !a && !moveAtStart && !moving &&
+      !(b.state === 'pass' && b.lastTouch === pl.id) && PH.TUNE?.get('teamIdleTurn');
     const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
     if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) {
