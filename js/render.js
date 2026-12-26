@@ -2452,6 +2452,8 @@
       cut.chest*=1.05; cut.waist*=.84; cut.upper*=.98;
       cut.thigh*=.93; cut.calf*=.94; cut.hem=.735;
     }
+    // 缩窄王治郅的球衣下摆，抵消大体型下限叠加身高后产生的腰宽倒挂。
+    if (C.inkKey === 'hzhizhwa01') cut.waist *= 0.96;
     cut.head=headUnits(C,fs,cut.upper);
     cuts.set(B, cut);
     return cut;

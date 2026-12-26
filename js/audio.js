@@ -799,6 +799,11 @@
     if (voCur === src) { voCur = null; voBusy = 0; voSeq++; sfxDuckTo(1); }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
+  function matchingReplies(pool,voice) {
+    if (!voice) return pool;
+    const same = pool.filter(f => voIdx[f]?.voice === voice);
+    return same.length ? same : pool;
+  }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid, ctx) {
     key = voiceKey(key);
@@ -812,6 +817,8 @@
       ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'].includes(pickSpoken.kind);
     const wait = playing && (same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' ||
       answering || kind === 'switch' && pickSpoken.kind === 'screenWarn') && pickSpoken.ended;
+    // 只衔接当前球员尚未播完的掩护预告，记录实际播出的音色，包含慢网备用句。
+    const prior = wait && same && kind === 'screenReady' && pickSpoken.voice;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
     const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut', 'catchReply'].includes(pickSpoken?.kind);
     const urgent = ['screenWarn', 'getBack', 'clearBall', 'boxCall', 'switch'].includes(kind) &&
@@ -834,7 +841,7 @@
         };
       });
       src.start();
-      pickSpoken = { key, kind, ended, from: ctx?.from };
+      pickSpoken = { key, kind, ended, from: ctx?.from, voice: voIdx[f]?.voice };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = voOutcome = false; voBusy = performance.now() + buf.duration * 1000;
       sfxDuckTo(0.65, 0, buf.duration);
@@ -848,11 +855,8 @@
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
       const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
-      // 同一球员的掩护预告还在播，站稳后优先用与预告同音色的共用答句。
-      const prior = wait && same && kind === 'screenReady' && pickSpoken?.kind === 'pickComing' &&
-        voM[key]?.sharedHistory && !own.length && voIdx[lastRequestLine.get(key + ':pickComing')]?.voice;
-      const matched = prior && shared.filter(f => voIdx[f]?.voice === prior);
-      const primary = next(own.length ? own : matched?.length ? matched : shared);
+      const replies = voM[key]?.sharedHistory && !own.length ? matchingReplies(shared,prior) : shared;
+      const primary = next(own.length ? own : replies);
       if (!primary) return;
       const backup = shared.find(f => f !== primary);
       if (!backup) { playLine(primary, await voBuf(primary)); return; }

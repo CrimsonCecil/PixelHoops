@@ -36,7 +36,7 @@ async function verify() {
   const loadScript = name => vm.runInContext(read('js/'+name+'.js'),context,{filename:name+'.js'});
   // Probe candidate lists at the existing selection point, before random choice or playback.
   const probe=source.replace('if (busy && !pri) return null;','return L.map(it=>it.f);')
-    .replace('PH.audio = {','PH.probe={requestBook,requestPool,voiceKey,contactTake,walkClip,voIdx,PICK_LINES,get packs(){return voM;}};PH.audio = {');
+    .replace('PH.audio = {','PH.probe={requestBook,requestPool,matchingReplies,voiceKey,contactTake,walkClip,voIdx,PICK_LINES,get packs(){return voM;}};PH.audio = {');
   vm.runInContext(helper,context);
   vm.runInContext(probe,context);
   await new Promise(resolve=>PH.audio.voWhenReady(resolve));
@@ -87,6 +87,12 @@ async function verify() {
       const [exact,common]=Q.requestPool(key,kind);
       assert(exact.length || common.length,key+' '+kind);
     }
+    const [,coming]=Q.requestPool(key,'pickComing'), [,ready]=Q.requestPool(key,'screenReady');
+    for (const f of coming) {
+      const voice=Q.voIdx[f].voice, matches=ready.filter(id=>Q.voIdx[id].voice===voice);
+      assert.deepEqual(Q.matchingReplies(ready,voice),matches.length ? matches : ready,key);
+    }
+    assert.equal(Q.matchingReplies(ready,null),ready);
     rows[key]={voice:pack.voice,contact:take,positions:entries.length,first:pack.lines.walk[0].f,
       files:entries.map(i=>i.f),milestone:!!a.legend};
   }
