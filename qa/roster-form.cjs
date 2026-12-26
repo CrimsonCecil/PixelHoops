@@ -8,15 +8,18 @@ const legends = ROSTER.filter(k => ARCH[k].team === 'LEG');
 assert.equal(legends.length, 50);
 assert.equal(legends.filter(k => ARCH[k].skill).length, 50);
 assert(legends.every(k => !ARCH[k].recent));
-assert.equal(new Set(ROSTER).size, 579);
-assert.equal(ROSTER.length, 579);
-assert.equal(Object.keys(source).length, 529);
+assert.equal(new Set(ROSTER).size, 581);
+assert.equal(ROSTER.length, 581);
+assert.equal(Object.keys(source).length, 531);
 assert.equal(P.R5.F[0], 'pac');
 let newCards = 0, changed = 0;
 for (const [k, row] of Object.entries(source)) {
   const p = Object.fromEntries(columns.map((key, i) => [key, row[i]]));
   const a = ARCH[k];
   assert(ROSTER.includes(k) && a && a.team === p.team && a.num === p.num, k);
+  assert(Math.abs(a.h - p.inches * .0254) <= .005, k);
+  assert.equal(P.RX.directory[k][0], p.name);
+  assert.equal(P.RX.directory[k][1], Number(p.experience === 0 && !p.prior?.length && p.team !== 'FA'));
   assert(!espn.has(p.espn), k);
   espn.add(p.espn);
   if (!teams.has(a.team)) teams.set(a.team, []);
@@ -46,8 +49,18 @@ for (const [k, row] of Object.entries(source)) {
     assert(Number.isInteger(d) && d !== 0 && Math.abs(d) <= 2, k);
   }
 }
-assert.equal(newCards, 193);
+assert.equal(newCards, 195);
+assert.deepEqual(teams.get('FA').sort(), ['drewpeterson','kevinmccullarjr','orlandorobinson']);
+teams.delete('FA');
 assert.equal(teams.size, 30);
+assert.equal(ARCH.garytrentjr.team, 'POR');
+assert.equal(ARCH.tyrekekey.team, 'TOR');
+assert.equal(ARCH.drewpeterson.team, 'FA');
+assert.equal(P.T5.teamList().length, 30);
+assert(!P.T5.teamList().includes('FA'));
+assert.equal([...teams.values()].flat().length, 528);
+assert.equal(ARCH[P.T5.lineup('BKN').start[4]].pos, '中锋', '前八无人打中锋时也能选到中锋');
+assert.deepEqual(Array.from(P.T5.lineup('GSW').start).slice(2,4), ['butler','draymond']);
 const codes = [...teams.keys()];
 for (let i = 0; i < codes.length; i += 2) {
   P.T5.start({home:codes[i], away:codes[i+1], human:-1});

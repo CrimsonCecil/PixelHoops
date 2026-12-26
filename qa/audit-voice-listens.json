@@ -1,0 +1,1045 @@
+{
+  "iverson_intro_0.mp3": {
+    "hash": "8154c5d4a5deb78ac76753a08db259ae921bf08e5cc7f6626e76a68dd55f2407",
+    "note": "短停后接抢先起步的挑衅，语义清楚",
+    "text": "你看球？那我先走了。"
+  },
+  "tmac_dom_0.mp3": {
+    "hash": "f19783e9a20c25cb8381e91081a06fd69a1731e5ff8d3ede45124149f37de45f",
+    "note": "语速松弛，后半句停顿明显",
+    "text": "半步就行。剩下的是出手。"
+  },
+  "rodman_intro_0.mp3": {
+    "hash": "525c3ca8989b1d36dc0de34c63d5c106c01db2a41c8689f9400bc52d20dd4613",
+    "note": "短促、有回收篮板的个人意味",
+    "text": "你投吧。后半段归我。"
+  },
+  "jordan_dom_0.mp3": {
+    "hash": "fce48716302ce9a6ca9d7c7ee650e5630f00b58e88858977439fcc161c5cc40c",
+    "note": "两段节奏分明，干声清晰",
+    "text": "你先跳，我还有时间。"
+  },
+  "lebron_dom_0.mp3": {
+    "hash": "f652b93ff70bc38d2ab5dfc1c00a8cf9b76e69b690f5dd6bd740cd01e1fd3c78",
+    "note": "有笑声，低音较重，略带处理感",
+    "text": "哈哈，今天场子我包了！"
+  },
+  "yao_intro_0.mp3": {
+    "hash": "e8b2d4ce8874be3a7a7a7b67f9d575d8e790491e2bc4ea1dadc25828ddb01bb0",
+    "note": "底线中路对答分明",
+    "text": "你封底线，那我走中路。"
+  },
+  "bwallace_taunt_0.mp3": {
+    "hash": "2a03baa923159fc5ef75f9575ec40b6b46ac1d8de67291d1b20a7a440aa3ec52",
+    "note": "按播放起点听，开头可辨",
+    "text": "我不说话，你也过不去。"
+  },
+  "rallen_taunt_1.mp3": {
+    "hash": "789889b7632fe72f42e63b14f1b370988b2e569eaeff48650f2e7807c1023f58",
+    "note": "按播放起点听，开头可辨",
+    "text": "我站在这里，就有射程。"
+  },
+  "duncan_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "payton_dunk_0.mp3": {
+    "hash": "444ea30471d89506100aaba746e6197d4b5d3cf514c56a5df7ee8cf1104db305",
+    "note": "按播放起点听，开头可辨",
+    "text": "扣得漂亮！"
+  },
+  "russell_win_0.mp3": {
+    "hash": "7c046f50b910fd0e432934e8572d65104ad12eacb7d65f80dfa7cb16b63595e9",
+    "note": "按播放起点听，开头可辨",
+    "text": "打得痛快！"
+  },
+  "jerrywest_make_0.mp3": {
+    "hash": "c99b6b3f21b18e543490f4467f9e1bdf46da2346bcb4927c5f46022cd8f8c771",
+    "note": "按播放起点听，开头可辨",
+    "text": "刚刚好！"
+  },
+  "markwilliams_hurt_0.mp3": {
+    "hash": "53354593b5b77345a5a66c1c9f4bdcba7b605b2bb5331f367fdaf922d86e06e6",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，疼！"
+  },
+  "lebron-body-drive.mp3": {
+    "hash": "eb237946569528b02a0fc4a472fc44610da8e7daa6368ac7a2f6c16fba8b2739",
+    "note": "按播放起点听，开头可辨",
+    "text": "你拦不住！"
+  },
+  "bam-contest-stop.mp3": {
+    "hash": "af8d253d96d798532abd4f9664d35ef1c92c9fe9b66e90515fc196e4c97bb9b8",
+    "note": "按播放起点听，开头可辨",
+    "text": "我守住了！"
+  },
+  "giannis-contest-stop.mp3": {
+    "hash": "0f95d807d05b96122f0e4fbe564d0bb89ef79d574e863a23a06051857e85a9e0",
+    "note": "按播放起点听，开头可辨",
+    "text": "我守住了！"
+  },
+  "randle-body-hold.mp3": {
+    "hash": "b59cb6f2bd093542284260ef176d66f2900a6c0002084abf4c88d2637d4af8c2",
+    "note": "按播放起点听，开头可辨",
+    "text": "我守这一步！"
+  },
+  "drewpeterson_dom_0.mp3": {
+    "hash": "3abf55f037fb788be5bad64b32f983f119c9c38126be26083d58823fcf638352",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "球在走，机会就会来。"
+  },
+  "drewpeterson_taunt_0.mp3": {
+    "hash": "6f66c86e9615a82af35692c3bf56c9c22013879dfc2a40ab654d9d3a36140f78",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "我能投，你敢放空吗？"
+  },
+  "drewpeterson_make_0.mp3": {
+    "hash": "51e9dad23af2b9f76e0be1d9a522f0ca4d5756b559b594f0f24ce1c872226e75",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "这球进得漂亮！"
+  },
+  "drewpeterson_win_0.mp3": {
+    "hash": "d9759deb0efc5cf04b290398668bf2def3a554252d1eb76e6ca8613643722ed5",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "赢了，打得真痛快！"
+  },
+  "drewpeterson_miss_0.mp3": {
+    "hash": "88ad98efbac773550a05a1ac1fa494cf87da0ae446e2560841a205bdbfc3c894",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "哎，差了一点。"
+  },
+  "drewpeterson_hurt_0.mp3": {
+    "hash": "a45078182156337b49581f08843b39dc48610d7aef32006c2e92db7795588b51",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "哎哟，轻点啊！"
+  },
+  "drewpeterson_dunk_0.mp3": {
+    "hash": "9b3a1500f13feb756eff903af78db77446e88849f861f77d5a6a39c14d42410c",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "来个痛快的！"
+  },
+  "drewpeterson_block_0.mp3": {
+    "hash": "0c8da3b6f02cf9d42cb03577fc2da4e3142b908273c47951e8686def6a642b06",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "这球我挡了！"
+  },
+  "drewpeterson_walk_0.mp3": {
+    "hash": "087aa6dbfc9ab05d779c6e163a47efdac8214508e3347d46696b011a2035573f",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "今天状态不错。"
+  },
+  "tyrekekey_dom_0.mp3": {
+    "hash": "f839128e700bc29bb2747ce0a61173e6add6af7c73fcee1437b295ddd1e85805",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "我笑着投，你忙着追！"
+  },
+  "tyrekekey_taunt_0.mp3": {
+    "hash": "febb5f786604a443e1a98d1ae40679b89bef3b499d02dfec201364434ce424fd",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "嘿嘿，急停课要补吗？"
+  },
+  "tyrekekey_make_0.mp3": {
+    "hash": "45c618a6dd555d6efb7d4b65f2046a3026366167ea1f88e89ae6908b982e0572",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "漂亮！"
+  },
+  "tyrekekey_win_0.mp3": {
+    "hash": "091d01ae9d98d03e34b9e3d9f087bf80669fe2e2c62633be53d7e5103efaac12",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "收工，赢了！"
+  },
+  "tyrekekey_miss_0.mp3": {
+    "hash": "962b7f2f0dda2794a98580ac72ae8176b5639f28fdd3be44c2478ac9ff5372c7",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "就差一点！"
+  },
+  "tyrekekey_hurt_0.mp3": {
+    "hash": "9558e03679518aca089c108d2eca3742a826f826ad029ac58896988fff62bb03",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "哎哟，轻点啊！"
+  },
+  "tyrekekey_dunk_0.mp3": {
+    "hash": "96897cd4c9e2a5be606901756cf8ea5c7d2ff979f566a7608f78056e5e6eda5d",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "看我起飞！"
+  },
+  "tyrekekey_block_0.mp3": {
+    "hash": "7b2a2903efca226ca8067414892152227f4aff72fbfe79063fab939cfde6ed38",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "被我碰到了！"
+  },
+  "tyrekekey_walk_0.mp3": {
+    "hash": "aececf9515e98d8ac7540aa48fcede8615dc0e6507ebfe55b05d1a497c280306",
+    "note": "按播放起点听过，共用台词可辨",
+    "text": "来，过两招！"
+  },
+  "base-achird-conteststop.mp3": {
+    "hash": "847eef1d716a21edc56ef1eae318f530425649b5904726874496ed061e786aa1",
+    "note": "已听共享句",
+    "text": "出手偏了吧！"
+  },
+  "base-achird-bodyhold.mp3": {
+    "hash": "6ae2e8bfce8365ecb44caed4b9c729153954dc634bfe047d16e516870ea33cda",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 43,
+    "text": "我卡住路了！"
+  },
+  "base-achird-bodydrive.mp3": {
+    "hash": "d3a50c192daed29c420a807e4c8993d0ee393eee3d656dedc8104bfe9676b874",
+    "note": "已听共享句",
+    "text": "我从你身边过！"
+  },
+  "base-achird-miss.mp3": {
+    "hash": "e99f926d3ff04334b184a584333d59cf79258601a4b9e87a85d739d4f470e865",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 53,
+    "text": "这球偏了。"
+  },
+  "base-algenib-conteststop.mp3": {
+    "hash": "e6c9238fbb0adcd3c2f62bfc0716c01e6f873b7f033d7261cd26de40a920d11c",
+    "note": "已听共享句",
+    "text": "我守住这里！"
+  },
+  "base-algenib-bodyhold.mp3": {
+    "hash": "98cbe9b1745904cd2927013a31731949332937469c6895ed4b44436f360ce32b",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 39,
+    "text": "我站稳了！"
+  },
+  "base-algenib-bodydrive.mp3": {
+    "hash": "139242ed5d725e712e5975551f6feacb623c2e8d54767043235850f86e2d49f5",
+    "note": "已听共享句",
+    "text": "我顶着你上！"
+  },
+  "base-algenib-miss.mp3": {
+    "hash": "84a7c632330243c003236f82342ce493dfce8ca7f10ef625b9cdddebcca40bc6",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 41,
+    "text": "我投丢了。"
+  },
+  "base-algieba-conteststop.mp3": {
+    "hash": "60117a69f30978309d412c9de0e8f8616a6ec7950aaecac1b095f709bd227868",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 40,
+    "text": "我守住你！"
+  },
+  "base-algieba-bodyhold.mp3": {
+    "hash": "4b8e695ad3f73c8a205f54f6eb29c23bd75a71e8775d4e74181fa0475bd632c2",
+    "note": "已听共享句",
+    "text": "你别想过！"
+  },
+  "base-algieba-bodydrive.mp3": {
+    "hash": "7ab713a9b48b98e848e48e8141e57887b83a72133291802456752170fe9497fe",
+    "note": "已听共享句",
+    "text": "挤出空间！"
+  },
+  "base-algieba-miss.mp3": {
+    "hash": "df583113a6c4c58706875981b43716e38ea6d4b44e79b997db502838e1bb5bf6",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 68,
+    "text": "这球偏了。"
+  },
+  "base-alnilam-conteststop.mp3": {
+    "hash": "3d1e3ed353ce62dba08283974ffef070a1e1f0c64fe80ddecf0bbe84b0f5d0e2",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 44,
+    "text": "我守住了！"
+  },
+  "base-alnilam-bodyhold.mp3": {
+    "hash": "0a3018bc8fa24ba91297e06bf8e27a326f7c3627874eb93456e100792684b706",
+    "note": "已听共享句",
+    "text": "你别想过去！"
+  },
+  "base-alnilam-bodydrive.mp3": {
+    "hash": "52b789d76a85f4a10d63640d852eeda442d676341048e9db1152a9cb4077f253",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 57,
+    "text": "我顶开路线！"
+  },
+  "base-alnilam-miss.mp3": {
+    "hash": "e757f4a3c6c3ad10782562c3a1c13bf7ae8d9d5b9f9c7febf7dfa2ba9ce4eefa",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 50,
+    "text": "我这球偏了。"
+  },
+  "base-charon-conteststop.mp3": {
+    "hash": "0d56a82ede8327bd73a935cf6f1f3902ae257281faa484535778d513e1a0efe0",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 37,
+    "text": "我守住了！"
+  },
+  "base-charon-bodyhold.mp3": {
+    "hash": "7f2c6f037057d7cc1f9a35be1407f0edb7350d27f12cc5f8bd62eb2b530f0ab8",
+    "note": "已听共享句",
+    "text": "你别想过去！"
+  },
+  "base-charon-bodydrive.mp3": {
+    "hash": "d7e29d219aa3447747ba73154cfc0ce6429d99e9443f8c434a4178dbd2765614",
+    "note": "已听共享句",
+    "text": "我先走一步。"
+  },
+  "base-charon-miss.mp3": {
+    "hash": "19093087b4d707c360c50be01c149cdae3864475c4f85e45399e9e4b3ac15c8b",
+    "note": "已听共享句",
+    "text": "这球偏了。"
+  },
+  "base-enceladus-conteststop.mp3": {
+    "hash": "bc7a31f327df14b743c65b97ba8576af806790b45286d7d79a9570a90a817cba",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 41,
+    "text": "我守住了！"
+  },
+  "base-enceladus-bodyhold.mp3": {
+    "hash": "708a94c92422506f3c2ac3d02f035198678f5ccd272649ba8be568ec9fa9d138",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 50,
+    "text": "我守住这步！"
+  },
+  "base-enceladus-bodydrive.mp3": {
+    "hash": "7a13c7454d3b796afb4f033738f955be79657877d865425a16af268b21e0f995",
+    "note": "已听共享句",
+    "text": "你拦不住！"
+  },
+  "base-enceladus-miss.mp3": {
+    "hash": "ea844d48f3bd2ac54ae58ac4b5025cc6941114dd9ad2d6b745080255f6057c0d",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 56,
+    "text": "我这球偏了。"
+  },
+  "base-fenrir-conteststop.mp3": {
+    "hash": "0c420ae30a13bb1a49d4f4b699e5273ec118c6f34bd1299f4f5d31048175940e",
+    "note": "已听共享句",
+    "text": "我贴防到你只能打铁！"
+  },
+  "base-fenrir-bodyhold.mp3": {
+    "hash": "c4a7d00e7d1741851e83b0c9bad847e78b6724d3ce1c5d4f4d696a4045d27e6b",
+    "note": "已听共享句",
+    "text": "我站住了！"
+  },
+  "base-fenrir-bodydrive.mp3": {
+    "hash": "e83eeb3ceffca2e33d93103ab35b6629bc04bc808a4b2803a7a44783e40bd8de",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 41,
+    "text": "我挤出空当！"
+  },
+  "base-fenrir-miss.mp3": {
+    "hash": "f6d3eeef3f23e07b938a708b7acbf2f7cc32e677687e0b21d8184c7405303b8f",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 39,
+    "text": "这球没进。"
+  },
+  "base-iapetus-conteststop.mp3": {
+    "hash": "ac70940692443ff7814bc206305379bd4ef26d2a477f7406ce99247aa8c4c21b",
+    "note": "已听共享句",
+    "text": "你投不进！"
+  },
+  "base-iapetus-bodyhold.mp3": {
+    "hash": "fb8e5e69d58f117aeae9dbe34506ce492003c1a370f752ffc5a19bd0f805dda7",
+    "note": "已听共享句",
+    "text": "我卡住路线！"
+  },
+  "base-iapetus-bodydrive.mp3": {
+    "hash": "65e0e8c5744e1d411f6ce23efc1b95d4c218513185e285d1ed7eb7fa1b5422fa",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 42,
+    "text": "我挤进去！"
+  },
+  "base-iapetus-miss.mp3": {
+    "hash": "b99956b67883186f5e516659c8cc3df91e5f08b3dbe22cc895b16e612389eb61",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 50,
+    "text": "这球短了。"
+  },
+  "base-orus-conteststop.mp3": {
+    "hash": "4eab7f86a31bdde0513fa95e438a04ab1b6d217fca33f46ddcfb1ca1a6a8bd8b",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-orus-bodyhold.mp3": {
+    "hash": "58a94a3cefc12a6623906ebed520cb596d9387d492c06b1d32228ea7cbb5224d",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 33,
+    "text": "我站住了！"
+  },
+  "base-orus-bodydrive.mp3": {
+    "hash": "9469ebc0fdf3bd90897d9c72b49950d2bda323addec7b787838d9923e21b9b5f",
+    "note": "已听共享句",
+    "text": "我冲进去！"
+  },
+  "base-orus-miss.mp3": {
+    "hash": "2b28ab33f7be3cd6ca23cb9de47473d8c8d5a8574b505fbe937731d0bf65e02e",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 52,
+    "text": "这球偏了。"
+  },
+  "base-puck-conteststop.mp3": {
+    "hash": "dedc0943d5a7f8974875fcd29b1ae51e56c3b96301e17b706a82bd2d99003b85",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 32,
+    "text": "我守住了！"
+  },
+  "base-puck-bodyhold.mp3": {
+    "hash": "8fdaafb2112f8ab156b5030cb1b89114576cf2a031aab74b428e56889a25b526",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 47,
+    "text": "我卡住你！"
+  },
+  "base-puck-bodydrive.mp3": {
+    "hash": "d0ae2f95bd2d942051b9bba840093975b9b13e776fbd7c79fd0e161f67c8383e",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 43,
+    "text": "我冲进来！"
+  },
+  "base-puck-miss.mp3": {
+    "hash": "2f71382f04e8516c4c3cde16f99708f90328a797c3cd915020e23adeda628368",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 54,
+    "text": "这球偏了。"
+  },
+  "base-rasalgethi-conteststop.mp3": {
+    "hash": "cfab51c37fde377ad0cfe0fc40e246fb70d5bc0a821fdcdcea4c8c0882779d3e",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-rasalgethi-bodyhold.mp3": {
+    "hash": "708f43c7b6a6b6ba8e195acd5ebe508558142707409331593622a9bf0b32b929",
+    "note": "已听共享句",
+    "text": "别想过！"
+  },
+  "base-rasalgethi-bodydrive.mp3": {
+    "hash": "4b7f9d91677380a0c28c1e36919b7b0b3c1764c915dcbdc53d1ab5927c5707a0",
+    "note": "已听共享句",
+    "text": "我已经过去了！"
+  },
+  "base-rasalgethi-miss.mp3": {
+    "hash": "924658df25578fe429b28d5384d936a6084c710adf72f3b4f5e0c720f9e0bdae",
+    "note": "已听共享句",
+    "text": "这球偏了。"
+  },
+  "base-sadachbia-conteststop.mp3": {
+    "hash": "19c3ec0a3abba3f302be0e72741e04808febdd85a709d237c03006d33399a75f",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-sadachbia-bodyhold.mp3": {
+    "hash": "327c8f4aa4dc79bd2158a9f8ac38e6561482afd4aae43391c51be9952ff87a1e",
+    "note": "已听共享句",
+    "text": "你别想过！"
+  },
+  "base-sadachbia-bodydrive.mp3": {
+    "hash": "4f5152069039feb1b002b4adee16e66bc6fd9c624acfd3ff5b0961e13463adac",
+    "note": "已听共享句",
+    "text": "你还真拦不住！"
+  },
+  "base-sadachbia-miss.mp3": {
+    "hash": "4daee4dab60e24ac4a7de3d8cf9a5c31be5f201d440d1b7c967c771439afca4b",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 34,
+    "text": "这球偏了。"
+  },
+  "base-sadaltager-conteststop.mp3": {
+    "hash": "0f2c5512978791791b2e8c4ccc30067949d6a102384273f3afccf1365181941c",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-sadaltager-bodyhold.mp3": {
+    "hash": "e02bb34a751e98c5f081e8753c19efde5fc3bf0f63e3533071336c803f5c9701",
+    "note": "已听共享句",
+    "text": "我站住了！"
+  },
+  "base-sadaltager-bodydrive.mp3": {
+    "hash": "78b20594c4b3f794ee641da577551f70d201c548b012ea489d15090b3614666e",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 46,
+    "text": "我挤进来！"
+  },
+  "base-sadaltager-miss.mp3": {
+    "hash": "715f6a6ef3e5a832814f5a6fc949fa5a010ca88833b433c9160c18fc81d49944",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 33,
+    "text": "这球偏了。"
+  },
+  "base-schedar-conteststop.mp3": {
+    "hash": "d880bea069c6c87c839060b117fc315af6ea38d8a1ca98cf9f974e778019769b",
+    "note": "已听共享句",
+    "text": "我守到你出手都犹豫！"
+  },
+  "base-schedar-bodyhold.mp3": {
+    "hash": "f2ab5ca37d3a66a5cc6f75ceb0227fe991df4a9299cfef44cb5231006f4ddf21",
+    "note": "已听共享句",
+    "text": "我卡住路线！"
+  },
+  "base-schedar-bodydrive.mp3": {
+    "hash": "f19a7d17ed6527c3452bb2f35f7675e1a08979259157bd6debdeaa9a07bebf75",
+    "note": "缩短尾音并复听，未再听见下句残音",
+    "frames": 40,
+    "text": "我挤进来！"
+  },
+  "base-schedar-miss.mp3": {
+    "hash": "145d572c510810247af422dc07004992b4fdcfe93c47aa785cfff14c91bc7e59",
+    "note": "已听共享句",
+    "text": "这球偏了。"
+  },
+  "base-umbriel-conteststop.mp3": {
+    "hash": "b9e9677d95869805855086121a0f85c932bedda15db1015a27bf617c475dadd8",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-umbriel-bodyhold.mp3": {
+    "hash": "d6342a7f0567d12b3b0c5f737a04aee6fbdcd9ceecbebb9833090a9f884461c7",
+    "note": "已听共享句",
+    "text": "你别想过！"
+  },
+  "base-umbriel-bodydrive.mp3": {
+    "hash": "3371d6487c09b60f896a99f86a8c10da6584d56ba391e347aa34a20c03debd6a",
+    "note": "已听共享句",
+    "text": "我先过你了！"
+  },
+  "base-umbriel-miss.mp3": {
+    "hash": "4b85d24ed9b444b9a37d85de5047c24d80e740084165c58c5cba1566efaba77b",
+    "note": "已听共享句",
+    "text": "这球偏了。"
+  },
+  "base-zubenelgenubi-conteststop.mp3": {
+    "hash": "e4d04bac300032ec6fc8b1f91b807dad087afd82c9e9054301b362ef157a3d49",
+    "note": "已听共享句",
+    "text": "我守住了！"
+  },
+  "base-zubenelgenubi-bodyhold.mp3": {
+    "hash": "4832f7c750db48703623d90309fef88263ec2b64318df0e837435abf9b98c379",
+    "note": "已听共享句",
+    "text": "我站住这步！"
+  },
+  "base-zubenelgenubi-bodydrive.mp3": {
+    "hash": "3978f78fd601315f3b9cbc6ff10ef7a80e022b5b9e12218977965c4ba30fe578",
+    "note": "已听共享句",
+    "text": "我已经过去啦！"
+  },
+  "base-zubenelgenubi-miss.mp3": {
+    "hash": "c12dffb5a50cb2d20eca3311d981b9cf889c0d5188d57c3e02eb52eb3b11bb0c",
+    "note": "已听共享句",
+    "text": "这球没进。"
+  },
+  "kgeorge_three_1.mp3": {
+    "hash": "1c380110410a5b59a2eb1cc4197066fcd656e3f2d2bf6fdd9951d521f9ad17d0",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "嘿，三分线外也归我！"
+  },
+  "dort_three_1.mp3": {
+    "hash": "674d7f551e7cfd5bbb2517fe645dfd1f927059e2b4714e6fa3e98e73d62a23d1",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "嘿，放我投就得认！"
+  },
+  "pwilliams_three_1.mp3": {
+    "hash": "7c1cd7e334fba174959b71ce116f73c243c8d8609f46a588275f7f65465c796a",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "诶嘿，这颗三分送你了！"
+  },
+  "burries_three_1.mp3": {
+    "hash": "9b68ac13cb85ccafcc38861c55ef8f763a4d99131416f4d45fd5d4af180a4ca9",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "三分练习，拿你验收！"
+  },
+  "zubac_three_2.mp3": {
+    "hash": "877ec9e5a212abfc026a63d0eb2861397e3d1f9adb8a91749b9226c1cd1f5085",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "我这三分，别眨眼啊！"
+  },
+  "blopez_three_2.mp3": {
+    "hash": "8b75ec87f6c455117376572879a7e29cf70bf80b85505f614d0af6082c31be8c",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "我把三分当片尾彩蛋！"
+  },
+  "clayton_three_0.mp3": {
+    "hash": "055fcff4e939a13df6393a94fbefce6882df91d92db0d70382e93781e375ad51",
+    "note": "已听，情境较窄，不选为通用句",
+    "text": "大心脏三分，接好了！"
+  },
+  "bridges_three_1.mp3": {
+    "hash": "873b5a07d64dda88ad2859531c2da184b41d4edf91a09e251d60d76c36b3d97a",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "你放一步？我投三分！"
+  },
+  "tyson_three_1.mp3": {
+    "hash": "ca68af5eb72f7f32d2f1224bb1bbfc321f5f4c1953a1dac87c1f3b595d5b4e25",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "三分威胁，记得抬头！"
+  },
+  "hayes_three_0.mp3": {
+    "hash": "2ee09a61444baa948b9784ce51e398288d83aaeaaa71b62abb20710de8394f67",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "我三分也进，你防谁呢？"
+  },
+  "conwell_three_0.mp3": {
+    "hash": "e20a779218e8322ff15717e9a42a2cdaa66a85a8142c1f9a1436f8c5229721ad",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "闷头练的三分，收好！"
+  },
+  "wiggins_three_0.mp3": {
+    "hash": "435726f32128bae9c82682a118a159fd17e1adffe4042a6a64f8054bc4436dc8",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "别眨眼，三分给你上课！"
+  },
+  "missi_three_0.mp3": {
+    "hash": "5ee7a54ae71095ffac23020bde8ed5c8352763d01ee0fbce52d0b5c49a499ee1",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "哇，我三分也能开张！"
+  },
+  "clarkson_three_0.mp3": {
+    "hash": "f098dcd52c6d7eee4ce5f5a1ad12716d510d8a24871983c9cb4da06674f4ec60",
+    "note": "已听，情境较窄，不选为通用句",
+    "text": "不犹豫就出手，接着看！"
+  },
+  "delarrea_three_2.mp3": {
+    "hash": "6530089c9d45899017923489b2cce036c7678d43d62d5402ae566e0566f70001",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "嘿，三分线外给你上课！"
+  },
+  "djenkins_three_2.mp3": {
+    "hash": "56b769882b4962e557982c7b7112a8a71e7c72dc1d31e87320bd97dd6c3e2d6a",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "我这远投，给你上强度！"
+  },
+  "ament_steal_2.mp3": {
+    "hash": "b404c27a323db483e2bc0313f38e4aa1cabc6404f7d27793d8628b31ebe1f216",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我先替你保管一下！"
+  },
+  "mrobinson_steal_0.mp3": {
+    "hash": "c35e9db27469e722823576a529c0ca25657569bfd7887296375d83da584f5497",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "球我拿了，谢啦。"
+  },
+  "kyshawn_steal_0.mp3": {
+    "hash": "da89902d1565bfadcc7c3619af6b0fcae0233baebbb3476be6d4526172894784",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "嘿，你的球我先收了！"
+  },
+  "burries_steal_0.mp3": {
+    "hash": "fa9b74308a024f2b3e3d1b15e9fe44bc33d6805e771e222cb1be7282b3b04037",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "你的球，我先拿走！"
+  },
+  "strus_steal_1.mp3": {
+    "hash": "f84c03ca65df41b52009dfefb8f5002382ce4a609c2d14afd66b1ef03d0dca08",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "盯着球呢？我先拿了！"
+  },
+  "wcj_steal_0.mp3": {
+    "hash": "1938a24ce9a60b03b9b82bea546952b183f11a552958cdf522f84061163b11af",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我先拿球，你慢慢找！"
+  },
+  "sexton_steal_0.mp3": {
+    "hash": "362df8ca7ef4128f9b80f9477b8b5daed86eeed48e1668aa02be440ea81cacd2",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我咬住了，球归我！"
+  },
+  "coward_steal_0.mp3": {
+    "hash": "4e8e51f7633f42e401f312d826cc609200151063af1fbc46080a479148410f03",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我伸手，你的球归我！"
+  },
+  "kobe_steal_2.mp3": {
+    "hash": "2fbd9ca5666f8024547febe359b22a61a025e8a27883eebab0984356f6283a7e",
+    "note": "已听，情境较窄，不选为通用句",
+    "text": "嘿，球递太慢，我先拿了！"
+  },
+  "dosunmu_steal_0.mp3": {
+    "hash": "f3b26203ecec640c146358cf7bea264aef6b1b70e12e91cacb977e8e8eba0e82",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "球给我，快攻你慢慢追！"
+  },
+  "markkanen_steal_0.mp3": {
+    "hash": "26913be13139d3c4a3c307bc24ba7fa992280bcfb586e07a8209387b3af41770",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "球我拿走，你继续找"
+  },
+  "clowney_steal_0.mp3": {
+    "hash": "d69ffdac575f65790ce5e42266588da5f0751bf208f836201d8446112a814545",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "球给我，你还没反应"
+  },
+  "franz_steal_2.mp3": {
+    "hash": "23bf6a30961c3f690156c05cb5605a0db310be7216224b15569608bcf0bf026d",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "嘿，球我先借走了！"
+  },
+  "reaves_steal_1.mp3": {
+    "hash": "f5a0d85ec86d4a6a968328a9785e29d55dcc487df1e2e207d3bb1e6279ab9654",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我先替你保管这球啦！"
+  },
+  "kyrie_steal_1.mp3": {
+    "hash": "5bbb41079a9167939570f48d415b3637c28d85ecab7bf144bd949878b8b610eb",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "球给我吧，你护不住它！"
+  },
+  "merrill_steal_0.mp3": {
+    "hash": "7805299c2c19c9a20117288a270c97fca08070cb1ea69dbf3085c5d8e3f6f127",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我先替你保管球！"
+  },
+  "trejohnson_ankle_0.mp3": {
+    "hash": "95b0042d5b6592e9ed32d1b8ebf63d3ff0d0597b17e6af18364d1fa2cf6189a7",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "嘿，你脚步跟丢了吧？"
+  },
+  "diabate_ankle_0.mp3": {
+    "hash": "ad644966e930227446e5ea75cf690fba68b86b455b2ed138e833abd17f0db759",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "我一晃，你脚步打结！"
+  },
+  "pjw_ankle_0.mp3": {
+    "hash": "a38aaf9932815e7439d978cba7be70f09d00933428bdaf16e4e89c4acd82a5eb",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "我一晃，你先坐会儿！"
+  },
+  "burries_ankle_0.mp3": {
+    "hash": "9c002194117cb5d68184af8d46be1f66b3a22223369a960793fd3af0d7acf30c",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "嘿，你脚步跟丢我了！"
+  },
+  "mwagner_ankle_0.mp3": {
+    "hash": "3a554ecceef250296252c82e1505936be23b6516a30d06d2c199d346e6f7e0e9",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "我一晃，你坐好看戏！"
+  },
+  "queta_ankle_0.mp3": {
+    "hash": "3e14ba7d01b5016346af80edbdab79660443d2b81a9e08673e65768e0aee12e4",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "哎，你脚步跟丢了吧？"
+  },
+  "bogdan_ankle_0.mp3": {
+    "hash": "85d131ddfbb11c07466350a3f1e0aa9e57d7c3f6275b60acc56917818f24006a",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "哎，我一晃你就迷路？"
+  },
+  "spencerj_ankle_1.mp3": {
+    "hash": "9585d4d5dd7fe3e5466692be4e9d866c35e3ddbbcc8f003b734652750d047442",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "我一变向，你就跟丢。"
+  },
+  "vassell_ankle_2.mp3": {
+    "hash": "36d1502e2cba4cf0653f7b85397d777306172ad46fb8471c60f6053eb95261aa",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "一步晃开，别眨眼！"
+  },
+  "fox_ankle_1.mp3": {
+    "hash": "8fdedaf838da4de2ae915dd53dd6ae1cd72d5791185d0228a0617fd5ebda8ccd",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "嘿，脚步打结了吧？"
+  },
+  "okoro_ankle_1.mp3": {
+    "hash": "707bbe0ad3de845230274b44189b439ab62bc76674ea9735ac5a4f6b556f8ea1",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "哎，你追错方向啦！"
+  },
+  "podz_ankle_0.mp3": {
+    "hash": "f7f524820b37c18fa6f04cb0044d5c0d3262334e14936cf678a667482d72c16f",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "嘿，你脚步加载慢了！"
+  },
+  "battle_ankle_0.mp3": {
+    "hash": "a82580b5bc46c75e5284e3ea0610c7b05c8a2657a530fee80cc013ddebd51255",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "哈哈，你脚步跟丢啦！"
+  },
+  "white_ankle_0.mp3": {
+    "hash": "8a26e9a2d19fc844905bfb5f949db22e7bb4734bc260e731a90e886c67978618",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "你猜错方向，我先走了"
+  },
+  "delarrea_ankle_1.mp3": {
+    "hash": "86d4c01ca2d390b80debec213a710ee77b5072716cf8896bfbbad9caa1762640",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "你脚步先乱，别怪节奏！"
+  },
+  "traore_ankle_1.mp3": {
+    "hash": "85313f0dd9e871ee39dab35985c732a91451a825232c1e11b6bcb80289d6038e",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "ankle",
+    "text": "我一晃，你防到空气！"
+  },
+  "oubre_steal_2.mp3": {
+    "hash": "e2758966a4e4391c707917621062e6d70d9908ffe24314600bb4c28923e828ff",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "steal",
+    "text": "我抢得干净，你别眨眼！"
+  },
+  "sexton_three_0.mp3": {
+    "hash": "88e24bb580b80c4628adee97ad9ad328b373b23e14b7f6718ae4271407e878b6",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "我这三分，你追得上吗？"
+  },
+  "giddey_three_1.mp3": {
+    "hash": "a65f85eeafad9c8178cf066703555895eeb9613005cdd799349287c524395657",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "three",
+    "text": "嘿，我这记外线也进了！"
+  },
+  "sensabaugh_dunk_0.mp3": {
+    "hash": "32255d690359453d198bafbb7ae30764fba6888c45ee1680ef875bc6aa5f6d00",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dunk",
+    "text": "看我起飞！"
+  },
+  "sensabaugh_block_0.mp3": {
+    "hash": "1040df166c6352e37187179f9a4dd9ba47847cc2943b68b69d2364111316db1f",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "block",
+    "text": "别想过去！"
+  },
+  "ernestudehjr_dunk_0.mp3": {
+    "hash": "9b3a1500f13feb756eff903af78db77446e88849f861f77d5a6a39c14d42410c",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dunk",
+    "text": "来个痛快的！"
+  },
+  "ernestudehjr_block_0.mp3": {
+    "hash": "0c8da3b6f02cf9d42cb03577fc2da4e3142b908273c47951e8686def6a642b06",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "block",
+    "text": "这球我挡了！"
+  },
+  "cason_dunk_0.mp3": {
+    "hash": "9012f2621ad693be9339ce67719ebfc63999517efe27df8a5edd59e73c56a36f",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dunk",
+    "text": "飞起来了！"
+  },
+  "cardwell_block_0.mp3": {
+    "hash": "b9db505c371fb8e492d2368abd59bbb45618d991e2e1bc7b85321497d17d103f",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "block",
+    "text": "我盖到了！"
+  },
+  "istewart_dom_1.mp3": {
+    "hash": "8940880c5af3b0ea4166dcc65b708945c0f753e4894d7897355044d65b95d669",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dom",
+    "text": "我守到你找不到门！"
+  },
+  "shaq_taunt_0.mp3": {
+    "hash": "102b52aded96d9799865348e47f223af6649cef3a81c813c0266f0253bf13428",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "taunt",
+    "text": "这就把我防住了？"
+  },
+  "hield_dom_0.mp3": {
+    "hash": "c502298c2549628fab8e9939706d8a4e4004e386c189d3690f7a346896f015ed",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dom",
+    "text": "你跑你的，我防我的！"
+  },
+  "kessler_taunt_2.mp3": {
+    "hash": "a144743b58c1d55cb4e1cd27ffe47cc4368fbd320230abbf796a95d11d2e4db9",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "taunt",
+    "text": "哎，下一位还要试试吗？"
+  },
+  "kyshawn_dom_2.mp3": {
+    "hash": "bdc362c038d952b57c8d396f9d03f9aa3e9316e3ae5b747c18a89d4bd09072f0",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "dom",
+    "text": "攻防两端都亮灯，追吧！"
+  },
+  "markwilliams_taunt_0.mp3": {
+    "hash": "a191b8694017d02f6b0441479b503155cec3a94b10a6fafb96f2e5318d212230",
+    "note": "已听，候选中性句，尚未接入通用事件",
+    "candidate": "taunt",
+    "text": "那你得绕远点。"
+  },
+  "dirk_dom_0.mp3": {
+    "hash": "789889b7632fe72f42e63b14f1b370988b2e569eaeff48650f2e7807c1023f58",
+    "note": "按播放起点听，开头可辨",
+    "text": "我站在这里，就有射程。"
+  },
+  "mcconnell_hurt_0.mp3": {
+    "hash": "53354593b5b77345a5a66c1c9f4bdcba7b605b2bb5331f367fdaf922d86e06e6",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，疼！"
+  },
+  "drusmith_dom_0.mp3": {
+    "hash": "789889b7632fe72f42e63b14f1b370988b2e569eaeff48650f2e7807c1023f58",
+    "note": "按播放起点听，开头可辨",
+    "text": "我站在这里，就有射程。"
+  },
+  "jordanhawkins_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "joshminott_make_0.mp3": {
+    "hash": "c99b6b3f21b18e543490f4467f9e1bdf46da2346bcb4927c5f46022cd8f8c771",
+    "note": "按播放起点听，开头可辨",
+    "text": "刚刚好！"
+  },
+  "terancemann_win_0.mp3": {
+    "hash": "7c046f50b910fd0e432934e8572d65104ad12eacb7d65f80dfa7cb16b63595e9",
+    "note": "按播放起点听，开头可辨",
+    "text": "打得痛快！"
+  },
+  "anthonygill_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "devincarter_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "johnnyfurphy_win_0.mp3": {
+    "hash": "7c046f50b910fd0e432934e8572d65104ad12eacb7d65f80dfa7cb16b63595e9",
+    "note": "按播放起点听，开头可辨",
+    "text": "打得痛快！"
+  },
+  "petenance_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "zekennaji_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "grahamike_hurt_0.mp3": {
+    "hash": "c110baf3231927441962120ea7ae67dd417a3d4712edb08fc83be246936f07c1",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，轻点！"
+  },
+  "jaronpierrejr_dunk_0.mp3": {
+    "hash": "444ea30471d89506100aaba746e6197d4b5d3cf514c56a5df7ee8cf1104db305",
+    "note": "按播放起点听，开头可辨",
+    "text": "扣得漂亮！"
+  },
+  "norchadomier_hurt_0.mp3": {
+    "hash": "53354593b5b77345a5a66c1c9f4bdcba7b605b2bb5331f367fdaf922d86e06e6",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，疼！"
+  },
+  "norchadomier_dunk_0.mp3": {
+    "hash": "444ea30471d89506100aaba746e6197d4b5d3cf514c56a5df7ee8cf1104db305",
+    "note": "按播放起点听，开头可辨",
+    "text": "扣得漂亮！"
+  },
+  "davidjonesgarcia_win_0.mp3": {
+    "hash": "7c046f50b910fd0e432934e8572d65104ad12eacb7d65f80dfa7cb16b63595e9",
+    "note": "按播放起点听，开头可辨",
+    "text": "打得痛快！"
+  },
+  "tobeawaka_make_0.mp3": {
+    "hash": "c99b6b3f21b18e543490f4467f9e1bdf46da2346bcb4927c5f46022cd8f8c771",
+    "note": "按播放起点听，开头可辨",
+    "text": "刚刚好！"
+  },
+  "felixokpara_dom_0.mp3": {
+    "hash": "789889b7632fe72f42e63b14f1b370988b2e569eaeff48650f2e7807c1023f58",
+    "note": "按播放起点听，开头可辨",
+    "text": "我站在这里，就有射程。"
+  },
+  "johnukomadu_make_0.mp3": {
+    "hash": "c99b6b3f21b18e543490f4467f9e1bdf46da2346bcb4927c5f46022cd8f8c771",
+    "note": "按播放起点听，开头可辨",
+    "text": "刚刚好！"
+  },
+  "ugonnaonyenso_hurt_0.mp3": {
+    "hash": "53354593b5b77345a5a66c1c9f4bdcba7b605b2bb5331f367fdaf922d86e06e6",
+    "note": "按播放起点听，开头可辨",
+    "text": "哎哟，疼！"
+  },
+  "q_boozer.mp3": {
+    "hash": "509723f5515a80212e7547d5bc3384277c60aa5a2ff9ee6a5f35eb56ad0e36aa",
+    "note": "按原起点听，口令可辨",
+    "text": "我在这儿！"
+  },
+  "jarace-switch.mp3": {
+    "hash": "0739c221aea6c6d7babfb52485e8a90600060c164f5dbc07c421f91c4d456097",
+    "note": "按原起点听，口令可辨",
+    "text": "我换防到位！"
+  },
+  "knueppel-cut.mp3": {
+    "hash": "7b7788dd28e5e14b77828369d73623df715923fddfd68a01b0a78666a5167489",
+    "note": "按原起点听，口令可辨",
+    "text": "我切篮下！"
+  },
+  "trae-pass-reply.mp3": {
+    "hash": "4e791133ec7e3b46371a5e590dcdb38e9b8ba985288f3515657f8d7b4d2c61b7",
+    "note": "按原起点听，口令可辨",
+    "text": "你接好了！"
+  },
+  "durant-clear-ball.mp3": {
+    "hash": "187c1e7adfbe902d9bc6e312c237e2483b43f1bb403642fda0675039ea14ff89",
+    "note": "按原起点听，口令可辨",
+    "text": "拉到外线。"
+  },
+  "goodwin-box-call.mp3": {
+    "hash": "cf25d8cd063c8ebd1df1031abd69036b855a23896be4f8b082fe064ad45b4b93",
+    "note": "按原起点听，口令可辨",
+    "text": "我卡好位！"
+  },
+  "contact/kessler.mp3": {
+    "hash": "281cc2e3ea8799e2e14dfc7eb753b70157beff3b310ab11a418c1c958f3485b5",
+    "note": "短促气声，有明显音量差异"
+  },
+  "contact/light.mp3": {
+    "hash": "1235421519f9b8d989fe25d8713124c38cf3fc16c7a0c4e51fb3d4a561555cc3",
+    "note": "短促气声，有明显音量差异"
+  },
+  "contact/mid.mp3": {
+    "hash": "9b18c6762968cdc27d54cdda2560507a7ee8c5649c4388ed8ea3b1b666f2fb58",
+    "note": "短促气声，有明显音量差异"
+  },
+  "contact/low.mp3": {
+    "hash": "f5d2457466ac6a9b86cf84dc34b067cbbb6acb9bfe11cc054eae756522fe80d0",
+    "note": "短促气声，有明显音量差异"
+  }
+}

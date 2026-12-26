@@ -15,7 +15,7 @@ assert.equal(new Set(all).size, all.length);
 assert.equal(new Set(all.map(k => ARCH[k].full)).size, all.length);
 for (const k of all) {
   const a = ARCH[k];
-  assert(ctx.PH.RX.teams[a.team], k + ' team');
+  assert(a.team === 'FA' ? !T5.teamList().includes(a.team) && a.num == null : ctx.PH.RX.teams[a.team], k + ' team');
   assert(measurements[k] && measurements[k][0] > 65 && measurements[k][1] >= 145, k + ' NBA measurements');
   assert(PT.of(a).id);
   assert.equal(R5.P[k].length, 8, k + ' has no pass/shot IQ fallback');

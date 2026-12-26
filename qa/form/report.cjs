@@ -10,7 +10,7 @@ const totals = ROSTER.map(k=>ARCH[k].ovr);
 const report = form.apply(PH,input);
 assert.deepEqual(ROSTER.map(k=>ARCH[k].ovr), totals);
 assert.deepEqual(ROSTER.filter(k=>ARCH[k].team==='LEG').map(k=>JSON.stringify(ARCH[k])), fixed);
-assert.equal(ROSTER.length-fixed.length,529);
+assert.equal(ROSTER.length-fixed.length,531);
 for (const { key, changes } of report.rows) {
   for (const {field,before,after,delta} of changes) {
     const value = field === 'pac' ? PH.R5.P[key][0] : Math.round(ARCH[key][field]*99);

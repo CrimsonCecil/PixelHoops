@@ -612,6 +612,7 @@ Object.assign(window.PH.measurements, {
   "dontedivincenzo":[76,203],
   "dorianfinneysmith":[79,220],
   "drakepowell":[77,195],
+  "drewpeterson":[80,205],
   "drewtimme":[82,235],
   "drusmith":[74,200],
   "duopreath":[81,245],
@@ -746,6 +747,7 @@ Object.assign(window.PH.measurements, {
   "tristanvukcevic":[84,220],
   "tylerbilodeau":[80,228],
   "tylernickel":[80,217],
+  "tyrekekey":[74,207],
   "tyusjones":[72,196],
   "ugonnaonyenso":[84,236],
   "vitkrejci":[80,195],
@@ -807,6 +809,7 @@ Object.assign(window.PH.buildTags, {
   "dontedivincenzo":"balanced",
   "dorianfinneysmith":"balanced",
   "drakepowell":"balanced",
+  "drewpeterson":"lean",
   "drewtimme":"balanced",
   "drusmith":"muscular",
   "duopreath":"muscular",
@@ -941,6 +944,7 @@ Object.assign(window.PH.buildTags, {
   "tristanvukcevic":"lean",
   "tylerbilodeau":"balanced",
   "tylernickel":"balanced",
+  "tyrekekey":"muscular",
   "tyusjones":"muscular",
   "ugonnaonyenso":"balanced",
   "vitkrejci":"lean",
@@ -952,3 +956,4 @@ Object.assign(window.PH.buildTags, {
   "zekennaji":"balanced",
   "zyonpullin":"balanced"
 });
+// End PH season snapshot

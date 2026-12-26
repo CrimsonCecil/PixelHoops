@@ -5,7 +5,7 @@ const { ARCH, ROSTER } = require('./replay-record.cjs').load().game;
 const voices = require('../vo/manifest.json').voices;
 const casts = require('../vo/requests/catalog.json').outcomes;
 const packs = ROSTER.filter(k => voices[k]?.lines.walk?.length);
-assert.equal(packs.length, 268);
+assert.equal(packs.length, 270);
 assert(ROSTER.every(k => Object.keys(voices[k]?.lines || {}).length));
 const ids = new Set(), pairs = new Set();
 for (const k of packs) {

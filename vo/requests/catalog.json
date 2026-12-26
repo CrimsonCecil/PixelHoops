@@ -437,7 +437,7 @@
     "base-achird-bodyhold.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 41,
-      "n": 48,
+      "n": 43,
       "t": "我卡住路了！",
       "voice": "achird"
     },
@@ -451,7 +451,7 @@
     "base-achird-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 139,
-      "n": 57,
+      "n": 53,
       "t": "这球偏了。",
       "voice": "achird"
     },
@@ -465,7 +465,7 @@
     "base-algenib-bodyhold.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 233,
-      "n": 44,
+      "n": 39,
       "t": "我站稳了！",
       "voice": "algenib"
     },
@@ -479,14 +479,14 @@
     "base-algenib-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 315,
-      "n": 45,
+      "n": 41,
       "t": "我投丢了。",
       "voice": "algenib"
     },
     "base-algieba-conteststop.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 360,
-      "n": 46,
+      "n": 40,
       "t": "我守住你！",
       "voice": "algieba"
     },
@@ -507,14 +507,14 @@
     "base-algieba-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 484,
-      "n": 76,
+      "n": 68,
       "t": "这球偏了。",
       "voice": "algieba"
     },
     "base-alnilam-conteststop.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 560,
-      "n": 47,
+      "n": 44,
       "t": "我守住了！",
       "voice": "alnilam"
     },
@@ -528,21 +528,21 @@
     "base-alnilam-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 659,
-      "n": 62,
+      "n": 57,
       "t": "我顶开路线！",
       "voice": "alnilam"
     },
     "base-alnilam-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 721,
-      "n": 54,
+      "n": 50,
       "t": "我这球偏了。",
       "voice": "alnilam"
     },
     "base-charon-conteststop.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 775,
-      "n": 42,
+      "n": 37,
       "t": "我守住了！",
       "voice": "charon"
     },
@@ -570,14 +570,14 @@
     "base-enceladus-conteststop.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 932,
-      "n": 46,
+      "n": 41,
       "t": "我守住了！",
       "voice": "enceladus"
     },
     "base-enceladus-bodyhold.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 978,
-      "n": 55,
+      "n": 50,
       "t": "我守住这步！",
       "voice": "enceladus"
     },
@@ -591,7 +591,7 @@
     "base-enceladus-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1075,
-      "n": 67,
+      "n": 56,
       "t": "我这球偏了。",
       "voice": "enceladus"
     },
@@ -612,14 +612,14 @@
     "base-fenrir-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1260,
-      "n": 44,
+      "n": 41,
       "t": "我挤出空当！",
       "voice": "fenrir"
     },
     "base-fenrir-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1304,
-      "n": 43,
+      "n": 39,
       "t": "这球没进。",
       "voice": "fenrir"
     },
@@ -640,14 +640,14 @@
     "base-iapetus-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1416,
-      "n": 46,
+      "n": 42,
       "t": "我挤进去！",
       "voice": "iapetus"
     },
     "base-iapetus-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1462,
-      "n": 57,
+      "n": 50,
       "t": "这球短了。",
       "voice": "iapetus"
     },
@@ -661,7 +661,7 @@
     "base-orus-bodyhold.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1548,
-      "n": 37,
+      "n": 33,
       "t": "我站住了！",
       "voice": "orus"
     },
@@ -675,35 +675,35 @@
     "base-orus-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1632,
-      "n": 57,
+      "n": 52,
       "t": "这球偏了。",
       "voice": "orus"
     },
     "base-puck-conteststop.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1689,
-      "n": 36,
+      "n": 32,
       "t": "我守住了！",
       "voice": "puck"
     },
     "base-puck-bodyhold.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1725,
-      "n": 51,
+      "n": 47,
       "t": "我卡住你！",
       "voice": "puck"
     },
     "base-puck-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1776,
-      "n": 49,
+      "n": 43,
       "t": "我冲进来！",
       "voice": "puck"
     },
     "base-puck-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 1825,
-      "n": 64,
+      "n": 54,
       "t": "这球偏了。",
       "voice": "puck"
     },
@@ -759,7 +759,7 @@
     "base-sadachbia-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 2152,
-      "n": 40,
+      "n": 34,
       "t": "这球偏了。",
       "voice": "sadachbia"
     },
@@ -780,14 +780,14 @@
     "base-sadaltager-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 2249,
-      "n": 50,
+      "n": 46,
       "t": "我挤进来！",
       "voice": "sadaltager"
     },
     "base-sadaltager-miss.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 2299,
-      "n": 45,
+      "n": 33,
       "t": "这球偏了。",
       "voice": "sadaltager"
     },
@@ -808,7 +808,7 @@
     "base-schedar-bodydrive.mp3": {
       "s": "requests/outcomes-217efac9f31e5667.mp3",
       "o": 2464,
-      "n": 44,
+      "n": 40,
       "t": "我挤进来！",
       "voice": "schedar"
     },
