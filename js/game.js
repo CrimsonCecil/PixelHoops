@@ -3247,8 +3247,9 @@
     return true;
   }
   function shootingFoul(pl, df, a, ci, kind, cls = kind === 'shot' ? 'shot' : 'in') {
-    if (!foulsOn(pl, true) || a.thru === 'fall') return false;
+    if (!foulsOn(pl, true) || a.thru === 'fall' && G.mode !== 't3') return false;
     if (a.airBody?.blocking) { a.foulDef = a.airBody.id; return true; }
+    if (a.thru === 'fall') return false;
     const inside = kind !== 'shot';
     const contact = inside && (a.cHit || a.cAir) && !a.thru;
     const weight = (d, c, touch) => {
@@ -4387,6 +4388,8 @@
     // 吨位压制：内线终结时进攻人比防守人壮得多，防守人很难把球扇下来；被背打顶开（失位）的防守人更难起跳封盖
     let pk = 1;
     if (kind !== 'shot' || (sh.action && sh.action.V && sh.action.V.hook)) pk = clamp(1 - K.bkPowK * (powOf(sh) / powOf(df) - K.bkPow0), K.bkPowLo, K.bkPowHi);
+    // 已经跳到球上的护框人主要靠手位和臂展，身体优势在对抗差值里算过了。
+    if (kind === 'dunk' && pk < 1) pk = lerp(pk, 1, rimWall(sh, df));
     if (df.seal > G.time) pk *= K.bkSeal;
     if (tkIs(sh, 'finish') && kind !== 'shot') pk *= K.bkTkFin;
     if (tkIs(df, 'def')) pk *= K.bkTkDef;
@@ -4395,7 +4398,7 @@
     const escape = kind !== 'shot' && edge > 0 ? Math.min(K.ctEscMax, edge * K.ctEsc) : 0;
     const dx_ = dg && { ch: chance, roll, q, dd, rr: reachOf(df) / reachOf(sh), posK, pk, mul: mul == null ? 1 : mul };
     if (roll < chance && roll >= chance * (1 - escape)) {
-      if (kind === 'dunk') attempt.esc = true;
+      if (kind === 'dunk') { attempt.esc = true; attempt.escId = df.id; }
       else attempt.blockEscape = true;
       return dgAt(dg, 'esc', df, ballPos, dx_);
     }
@@ -4836,7 +4839,8 @@
   }
   const CONTEST_VOICE_MIN = 0.45;
   function releaseShot(pl, e, kind) {
-    const df = OP(pl), b = G.ball, a = pl.action, V = a.V;
+    const b = G.ball, a = pl.action, V = a.V;
+    const df = kind === 'lay' ? finishGuard(pl, a) : OP(pl);
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
     if (a.softSkill && a.skill === 'tmac') a.rise = tmacRise(pl, df);
     if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : a.alley.grade === 'save' ? 0.46 : 1;
@@ -4927,7 +4931,7 @@
         float('硬挤出手', pl, '#ffd24a', 1);
       }
     }
-    if (a.thru && kind === 'lay' && !SK) prob = thruProb(pl, a, prob, false);   // V4.5 顶翻
+    if (a.thru && kind === 'lay' && !SK) prob = thruProb(pl, a, prob, false, df, releaseC);   // V4.5 顶翻
     if (LAYC) {
       const cd = ctDef(pl, df), cc = cd === df ? ci.c : contestOf(pl, cd, 'in');
       const w = clamp((cc - K.ctLayCapStart) / Math.max(0.05, K.ctLayCapSpan), 0, 1);
@@ -6385,6 +6389,7 @@
     // 三人赛电脑的反篮只来自已验过的过筐路线。低位转面筐、空接等入口不能凭站位临时改招。
     const autoReverse = baseline && !(G.mode === 't3' && pl.ctrl === 'cpu');
     const fromDunk = want === 'dunk2lay', under = want === 'postUnder';
+    if (fromDunk && G.mode === 't3' && !aerial && !P.lay) return false;
     let eS = 0;
     const plan = want === 'planned' && inp.finishPick;
     if (plan) {
@@ -6476,20 +6481,42 @@
   function dunkAtk(p, dR) { return 0.55 * dR + 0.15 * p.r.vert + 0.15 * p.r.str + 0.15 * clamp((p.h - 1.85) / 0.35, 0, 1.2) + ba(p, 'poster', K.bgPoster); }
   function rimDef(p) { return 0.4 * p.r.intD + 0.3 * p.r.blk + 0.1 * p.r.vert + 0.1 * p.r.str + 0.1 * clamp((p.h - 1.85) / 0.35, 0, 1.2) + ba(p, 'rim', K.bgRimD); }
   // V4.3 封堵对抗：进攻对抗分 − 防守对抗分（权重见调参台「封堵对抗」）。dk = 扣篮（用扣篮能力 + 隔人暴扣徽章），否则上篮（上篮能力 + 杂耍终结）
-  // 5V5：对抗按干扰最大的防守人算（对位人不一定在篮下，补防的大个子才是封堵的人）
-  function ctDef(pl, df) {
-    if (G.mode !== 't5') return df;
+  // 五人场沿用原对位容差，三人场只在终结时寻找补防者。
+  function ctDef(pl, df, help = false) {
+    if (!help && G.mode !== 't5') return df;
     let best = df, bc = df && !df.off ? contestInfo(pl, df, 'in').c : -1;
-    for (const q of G.players) if (q !== pl && !q.off && TM(q) !== TM(pl) && Math.hypot(q.x - pl.x, q.y - pl.y) < 2.7) { const c = contestInfo(pl, q, 'in').c; if (c > bc + 0.05) { bc = c; best = q; } }
+    for (const q of G.players) if (q !== pl && !q.off && TM(q) !== TM(pl) && Math.hypot(q.x - pl.x, q.y - pl.y) < 2.7) { const c = contestInfo(pl, q, 'in').c; if (c > bc + (help ? 0 : .05)) { bc = c; best = q; } }
     return best;
   }
   function thruQuality(pl, dk) {
     const r = pl.r, q = (0.4 * (dk ? r.dunk : r.lay) + K.ctThruHnd * r.hnd + 0.2 * r.spd + 0.15 * r.str) / (0.75 + K.ctThruHnd);
     return clamp((q - K.ctThruQ0) / Math.max(0.05, K.ctThruQ1 - K.ctThruQ0), 0, 1);
   }
-  function thruProb(pl, a, prob, dk) {
+  // 三人场接力护框。最近的人可能已被撞倒，按实际干扰选一人结算，不累计多人干扰。
+  function finishGuard(pl, a) {
+    const mark = OP(pl);
+    if (G.mode !== 't3' || a.skill || a.alley) return mark;
+    return ctDef(pl, mark, true);
+  }
+  // 正面站稳或已经起跳封堵才抵消吨位收益。贴筐时两人容易重叠，沿用起跳时的相对站位。
+  function rimWall(pl, d) {
+    if (G.mode !== 't3' || d.off || defenseStunned(d) || pl.action?.skill || pl.action?.alley || pl.action?.type === 'alleyReach') return 0;
+    const b = d.action, jumping = b?.type === 'block' && !b.reb;
+    if (!jumping && (!d.stance || b || d.seal > G.time || Math.hypot(d.vx, d.vy) > 1)) return 0;
+    // 已被顶开的人须真正跳回出手线上。保留原有 seal 干扰、盖帽折损。
+    if (d.seal > G.time && jumpQ(d) < K.bkRiseQ) return 0;
+    const gap = Math.hypot(d.x - pl.x, d.y - pl.y);
+    const pos = jumping && b.rel != null ? b.rel : relPos(d, pl);
+    if (!jumping && (pl.x - d.x) * Math.cos(d.face) + (pl.y - d.y) * Math.sin(d.face) < .5 * gap) return 0;
+    const front = clamp((pos - K.bkRelS) / Math.max(.01, K.bkRelF - K.bkRelS), 0, 1);
+    return front * clamp((1.6 - gap) / .7, 0, 1) * clamp((rimDef(d) - .6) / .3, 0, 1);
+  }
+  function thruProb(pl, a, prob, dk, guard, pressure) {
     const k = lerp(K.ctThruMake, 1, thruQuality(pl, dk));
-    return clamp(a.thru === 'fall' ? Math.max(prob, dk ? K.ctThruDk : K.ctThruLay) : prob * (1 - K.ctThruPen), 0, 1) * k;
+    // 顶翻保底仅针对被撞倒的人。补防形成干扰后仍保留动作质量折损。
+    const help = G.mode === 't3' && !a.alley && guard.id !== a.thruId && pressure >= .04;
+    const floor = help ? 0 : dk ? K.ctThruDk : K.ctThruLay;
+    return clamp(a.thru === 'fall' ? Math.max(prob, floor) : prob * (1 - K.ctThruPen), 0, 1) * k;
   }
   function finEdge(pl, df, a, dk, fix) {
     if (!fix) df = ctDef(pl, df);
@@ -6499,7 +6526,11 @@
       + (dk ? ba(pl, 'poster', K.ctBdg) : 0) + ba(pl, 'acrobat', K.ctBdg) + ba(pl, 'bully', K.ctBdg) + ba(pl, 'launch', K.ctBdg * 0.5) + (ptIs(pl, 'slasher') ? 0.05 : 0) - K.ctFat * fat(pl);
     const rp = relPos(df, pl), pk = rp > 0.35 ? 1 : rp > -0.3 ? 0.5 : 0, set = df.stance || (df.action && df.action.type === 'block') ? 1 : 0.5;
     const dfs = K.dfBlk * df.r.blk + K.dfInt * (df.r.intD || 0.5) + K.dfReach * clamp((reachOf(df) - reachOf(pl)) / 0.25, -1.5, 2) + K.dfVert * df.r.vert + K.dfStr * df.r.str + ba(df, 'rim', K.dfRim) + K.dfTop * clamp((df.r.blk - 0.85) / 0.15, 0, 1) + K.dfPos * pk * set;
-    return atk - dfs - K.ctBase;
+    const edge = atk - dfs - K.ctBase;
+    // 正面护框时体宽、推土机已在实体碰撞中生效，避免再叠加到躲帽与命中。
+    if (!dk || G.mode !== 't3') return edge;
+    const bulk = K.ctBw * clamp((pl.r.bw || 1) - 1, 0, .7) + ba(pl, 'bully', K.ctBdg);
+    return edge - bulk * rimWall(pl, df);
   }
   // V4.3 被封堵时的上篮变体：a.cv（动作表现由 render 按这个字段做姿势），c = 干扰倍率、blk = 被盖倍率、p = 命中倍率（再按 cvCm / cvBm 缩放）
   const CVX = { hang: { c: 0.85, blk: 0.6, p: 0.97 }, bump: { c: 0.8, blk: 0.8, p: 0.97 }, scoop: { c: 0.86, blk: 0.62, p: 0.95 }, revAvoid: { c: 0.84, blk: 0.66, p: 0.95 }, dunk2lay: { c: 0.9, blk: 0.8, p: 0.97 } };
@@ -6535,6 +6566,10 @@
     const ok = startFinish(f, { mx: 0, my: 0 }, 'dunk2lay', btn, false, !!a.alley);
     if (!ok || !f.action || f.action.type !== 'layup') { f.action = a; return false; }
     const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.airBody = a.airBody; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
+    // 改上篮仍是同一次起跳，已经判过的封盖和出球机会不能重掷。
+    if (G.mode === 't3' && !a.alley) {
+      for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN']) na[key] = a[key];
+    }
     if (now) { na.wp.length = 0; layMeter(na); }
     if (!held && f.ctrl !== 'cpu') na.rearm = true;
     if (cvOk(f, true)) cvSet(f, na, 'dunk2lay'); else { na.cv = 'dunk2lay'; na.cvT = 0; na.cvR = na.ideal; na.lsv = ''; }
@@ -6616,9 +6651,18 @@
   }
   function dunkTakeoff(pl, a) {
     // V4.3 起跳那一刻发现扣不过去（正面严重封堵、对抗吃亏）：能力强的人改成上篮（a.cv = 'dunk2lay'），投篮条从这里开始
-    if (!a.skill && !a.stand) { const df = OP(pl);
-      if (cvOk(pl, true) && !df.off) { const c0 = contestOf(pl, df, 'in'), e0 = finEdge(pl, df, a, true);
-        if (c0 >= 0.45 && e0 < -0.02 && rnd() < K.cvD2L * clamp(-e0 * 4, 0.3, 1) && d2l(pl, a, 0, true)) { if (!a.alley) float('扣篮改上篮', pl, '#f6efe0', 1); return; } } }
+    if (!a.skill && !a.stand && cvOk(pl, true)) {
+      const df = finishGuard(pl, a);
+      if (!df.off) {
+        const c = contestOf(pl, df, 'in'), edge = finEdge(pl, df, a, true);
+        const change = edge < -.02 ? clamp(-edge * 4, .3, 1) : 0;
+        const wall = rimWall(pl, df) * pl.r.lay * clamp(.5 - edge, 0, 1);
+        if (c >= .45 && (change || wall) && rnd() < K.cvD2L * Math.max(change, wall) && d2l(pl, a, 0, true)) {
+          if (!a.alley) float('扣篮改上篮', pl, '#f6efe0', 1);
+          return;
+        }
+      }
+    }
     a.inSteps = false; a.t = 0; a.sx = pl.x; a.sy = pl.y;
     if (!a.skill && !a.stand && !a.alley) a.dkLaunch = dunkLaunchRead(pl);
     if (!a.skill) { a.v = G.forceDunk || pickDunk(pl, a); a.name = a.seal && (a.v === 'two' || a.v === 'one') ? '沉底暴扣' : DK[a.v]; if (a.v === '360') { a.spD = pl.x >= HOOP.x ? 1 : -1; } if (a.v === 'reverse') a.hand = pl.x >= HOOP.x ? -1 : 1; }
@@ -7004,9 +7048,14 @@
     else aim(lx >= -0.05 ? 1 : -1, 0);
     for (const k of K) T[k] = lerp(T[k], T2[k], w);
   }
-  function heldLayTarget(pl) {
+  function heldFinishTarget(pl, dunk = false) {
     const b = G.ball, sh = b.state === 'held' ? G.players[b.holder] : null, a = sh?.action;
-    return sh && TM(sh) !== TM(pl) && a?.type === 'layup' && !a.inSteps && !a.released && !a.V.floater ? b : null;
+    if (!a || TM(sh) === TM(pl) || a.inSteps || a.released) return null;
+    if (a.type === 'layup' && !a.V.floater) return b;
+    // 扣篮只调整朝向和手臂，沿原起跳轨迹飞行，不额外向球移动。
+    const block = pl.action;
+    return dunk && G.mode === 't3' && a.type === 'dunk' && !a.done && !a.skill && !a.alley &&
+      !block?.verticalArm && !block?.reb && (block?.risen || jumpQ(pl) >= K.bkRiseQ) ? b : null;
   }
   function armTo(T, side, bx, by, bz, Hh) {
     const sx = side * 0.21 * Hh, sy = Math.sin(T.lean) * 0.48 * Hh, sz = 0.76 * Hh + Math.cos(T.lean) * 0.48 * Hh - 0.03;
@@ -7643,8 +7692,8 @@
     const dx = df.x - at.x, dy = df.y - at.y, dd = Math.hypot(dx, dy) || 1;
     return (dx * ux + dy * uy) / dd;
   }
-  function blockAim(pl, reb) {
-    const o = OP(pl), b = G.ball, oa = o.action;
+  function blockAim(pl, reb, o) {
+    const b = G.ball, oa = o.action;
     let tx, ty, stop = 0;
     if (reb || b.state === 'loose' && b.looseAlley) {
       if (b.state === 'loose') { const zr = pl.h * 1.3 + 0.5, disc = b.vz * b.vz + 2 * GB * Math.max(0, b.z - zr), t = clamp((b.vz + Math.sqrt(Math.max(0, disc))) / GB, 0.12, 0.55); tx = b.x + b.vx * t; ty = b.y + b.vy * t; }
@@ -7670,7 +7719,7 @@
       pl.action.verticalArm = Math.sin(pl.face) * (hp.x - pl.x) - Math.cos(pl.face) * (hp.y - pl.y) >= 0 ? 1 : -1;
       pl.vx = pl.vy = 0;
     } else if (!chase || rimB) {
-      const A = blockAim(pl, reb), mx = inp ? inp.mx : 0, my = inp ? inp.my : 0;
+      const A = blockAim(pl, reb, G.mode === 't3' ? o : OP(pl)), mx = inp ? inp.mx : 0, my = inp ? inp.my : 0;
       let vx = A.vx + mx * K.bkAimM + pl.vx * K.bkAimV, vy = A.vy + my * K.bkAimM + pl.vy * K.bkAimV; const l = Math.hypot(vx, vy); if (l > K.bkAimMax) { vx *= K.bkAimMax / l; vy *= K.bkAimMax / l; }
       pl.vx = vx; pl.vy = vy;
     }
@@ -8466,6 +8515,7 @@
           pl.z = (1.68 + (2.08 - pl.h) * 0.6 + (a.long ? 0.08 : 0)) * Math.sin(u * Math.PI / 2) + (a.ikz || 0); pl.vz = 0; pl.vx = pl.vy = 0;
         }
         if (u >= 1) {
+          const df = finishGuard(pl, a);
           const ci = contestInfo(pl, df, 'in');
           a.shootingFoul = shootingFoul(pl, df, a, ci, 'dunk');
           updateGrip(pl, a, dt);
@@ -8480,22 +8530,24 @@
           const flashy = a.v === 'windmill' || a.v === '360' || a.v === 'cock' || a.v === 'cradle' || a.v === 'pump' || a.v === 'scissor', vk = flashy ? K.dkFlyK : a.v === 'two' || a.v === 'rimpull' || a.v === 'shaq' ? K.dkPowK : 1;
           const dunkPressure = (c + K.dkCWeak * lowHnd(dR) * Math.max(0, c - K.dkCWeakC)) * vk * clamp(K.dkC0 - K.dkCE * edge, Math.min(1.3, lerp(0.05, K.dkCLo, lowHnd(dR))), 1.3);
           const prob0 = SK ? 1 : clamp(K.dkP0 + K.dkPR * dR - (flashy ? K.dkPFly : 0) - K.ctDkP * dunkPressure - heavyD - (a.bodyPen ? a.bodyPen + K.dkBodyD * clamp(distHoop(pl) - 1, 0, 1.5) : 0) - (pl.stam < ST.layLow ? K.dkLowSt : 0), K.dkMin, K.dkMax);
-          let prob = reaches ? alleyProb(a, SK || !a.thru ? prob0 : thruProb(pl, a, prob0, true)) : 0;
-          if (G.mode === 't3' && reaches && !a.esc && !a.skill && !a.alley && !a.stand &&
+          let prob = reaches ? alleyProb(a, SK || !a.thru ? prob0 : thruProb(pl, a, prob0, true, df, c)) : 0;
+          const escaped = a.esc && (G.mode !== 't3' || a.alley || c < .04 ||
+            df.id === a.escId && !G.players.some(q => q !== df && !q.off && TM(q) !== TM(pl) && contestOf(pl, q, 'in') >= .04));
+          if (G.mode === 't3' && reaches && !escaped && !a.skill && !a.alley && !a.stand &&
               (a.vcRunway || a.run0 >= .58) &&
               skOf(pl, 'carter') && c >= .08 && c < .65 && prob > .05 && prob < 1) {
             prob += Math.min(.02, (1 - prob) * .08) * (1 - c);
             fireSkill(pl, '卡特 · 对抗起飞', true);
           }
-          if (reaches && !a.esc) prob = legacyChance(pl, df, a, 'dunk', distHoop(pl), false, c, prob, 0, false);
+          if (reaches && !escaped) prob = legacyChance(pl, df, a, 'dunk', distHoop(pl), false, c, prob, 0, false);
           a.edge = edge; if (a.v === 'poster') bpop(pl, 'poster');
           const info = { who: pl.id, name: alleyName(a) || a.name, pts: 2, dist: distHoop(pl), contest: c, src: c > 0.04 ? ci.src : '', e: null, zone: 'lay', stamLow: pl.stam < ST.layLow, green: false, made: false, blocked: false, prob: prob, tl: a.alley ? '' : '—', effectiveContest: clamp(dunkPressure, 0, 1), cl: contestFeedback(dunkPressure).label, reason: '' };
           if (a.alley?.team3) info.alley = alleyInfo(a);
           if (c >= CONTEST_VOICE_MIN && !df.off && !df.dummy) info.contestBy = df.id;
           let swatted = false;
-          const made = reaches && ((!a.alley && a.esc && rnd() < 0.85) || rnd() < prob);
+          const made = reaches && ((!a.alley && escaped && rnd() < 0.85) || rnd() < prob);
           if (made) {
-            if (a.esc && !df.off && relPos(df, pl) > 0.2 && dunkPkg(pl.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk')) a.posterFinish = true;
+            if (escaped && !df.off && relPos(df, pl) > 0.2 && dunkPkg(pl.arch).S.poster && (a.v === 'one' || a.v === 'two' || a.v === 'tomahawk')) a.posterFinish = true;
             looseBall(grip, 0, -0.4, -5, pl.id); G.ball.slam = { x, y, z, rimY: HOOP.y, t: 0 };
             if (a.v === 'two' || a.v === 'cock' || a.v === 'poster' || a.v === 'rimpull' || a.v === 'shaq' || SK) { a.hang = a.oopAir ? 0.12 : SK ? 0.5 : a.v === 'shaq' ? 0.7 : a.v === 'rimpull' ? 0.55 : 0.36; a.hz = pl.z - (a.ikz || 0); a.hx = pl.x - (a.ikx || 0); a.hy = pl.y - (a.iky || 0); }
             // 奥尼尔彩蛋：双手类暴扣有小概率直接把篮板扣碎（对抗越强概率越高）
@@ -8644,7 +8696,7 @@
     } else if (a.type === 'block') {
       // 跳到位后空中探身：身子朝上篮托着的球 / 刚出手往上走的球靠过去，手真正够到球再扇
       if (pl.z > 0 && !a.bst && !a.reb && !a.verticalArm && K.bkHighR > 0 && (a.risen || jumpQ(pl) >= K.bkRiseQ)) {
-        const b = G.ball, tg = heldLayTarget(pl) || (b.state === 'shot' && b.vz > 0 && b.shot && b.shot.kind !== 'ft' && TM(G.players[b.shot.shooter]) !== TM(pl) ? b : null);
+        const b = G.ball, tg = heldFinishTarget(pl) || (b.state === 'shot' && b.vz > 0 && b.shot && b.shot.kind !== 'ft' && TM(G.players[b.shot.shooter]) !== TM(pl) ? b : null);
         if (tg) { const dx = tg.x - pl.x, dy = tg.y - pl.y, d = Math.hypot(dx, dy), want = clamp(d - 0.3, 0, 1.2); if (d > 0.01 && d < 1.6) { const sp = Math.min(K.bkHighR, want / Math.max(dt, 0.05)); pl.vx = lerp(pl.vx, dx / d * sp, 1 - Math.exp(-14 * dt)); pl.vy = lerp(pl.vy, dy / d * sp, 1 - Math.exp(-14 * dt)); } }
       }
       if (pl.z <= 0 && a.t > 0.1) {
@@ -9423,7 +9475,7 @@
       if (Math.hypot(b.x - pl.x, b.y - pl.y) > 0.15) tf = Math.atan2(b.y - pl.y, b.x - pl.x);
     }
     else if (a && (a.type === 'block' || a.type === 'steal')) {
-      const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldLayTarget(pl) : null;
+      const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldFinishTarget(pl, true) : null;
       const target = lay || (opp.hasBall ? opp : b);
       if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || opp.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
     }
@@ -9879,7 +9931,7 @@
       else { const rise = clamp((ba ? ba.t : t) / 0.12, 0, 1); set(Object.assign(lg, { lean: 0, aRp: lerp(1.2, 3.0, rise), aRe: lerp(0.8, 0.05, rise), aRq: 0.05, aLp: lerp(1.2, 2.6, rise), aLe: lerp(0.8, 0.2, rise), aLq: 0.15 })); }
       // 盖帽 / 抢板：手伸向球（IK），离球越近越贴
       const bb = G.ball;
-      if (ba && !st && heldLayTarget(pl)) ikBall(pl, T, 1);
+      if (ba && !st && heldFinishTarget(pl, true)) ikBall(pl, T, 1);
       if (ba && !pl.hasBall && (bb.state === 'loose' || bb.state === 'shot') && !(st === 'swat' && ht > 0.12) && !(st === 'facial' && ht > 0.15)) ikBall(pl, T, ba.rodSecond ? 1 : ba.reb || st === 'catch' || (!st && bb.state === 'loose') ? 2 : 1);
       if (ba && ba.ikB && G.time - ba.ikB.t < 0.3) { const Q = ba.ikB, Hh = pl.h / 1.95, fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = Q.x - pl.x, dy = Q.y - pl.y, lx = (dx * fy - dy * fx) / Hh; armTo(T, lx >= -0.05 ? 1 : -1, lx, (dx * fx + dy * fy) / Hh, (Q.z - pl.z) / Hh, Hh); }
     }
@@ -10876,8 +10928,10 @@
   }
   // 只有对手的真实起跳才值得躲帽。长路线被占时可提前伸手，队友和防守人都不能穿过。
   function readClutch(pl, a, dt, error) {
-    if (a.cpuClutch === false || a.inSteps || a.reverseFlight || a.alley || a.skill || a.sigMove || a.v === 'power' ||
-        a.cv === 'dunk2lay' || a.relAt >= 0 || a.t < .1 || a.t >= a.ideal - .05 || pl.z <= 0) return 0;
+    // 起跳前改上篮仍可读后来的封盖。空中已经改过动作则不再接第二次拉杆。
+    const switched = a.cv === 'dunk2lay';
+    if (a.cpuClutch === false || a.inSteps || a.reverseFlight || a.alley || a.skill || a.sigMove ||
+        (switched ? G.mode !== 't3' || a.cAir : a.v === 'power') || a.relAt >= 0 || a.t < .1 || a.t >= a.ideal - .05 || pl.z <= 0) return 0;
     if (!G.players.some(q => !q.off && TM(q) !== TM(pl) && q.stun <= 0 &&
         q.action?.type === 'block' && q.z > .1 && contestOf(pl, q, 'in') >= .3)) return 0;
     const skill = .65 * pl.r.lay + .35 * (pl.r.hang ?? pl.r.vert);

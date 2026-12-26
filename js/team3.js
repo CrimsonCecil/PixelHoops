@@ -556,7 +556,7 @@
   }
   function airDish(p) {
     const a = p.action, K = GM.K;
-    if (a.type !== 'layup' && a.type !== 'dunk' || a.alley || G.needClear || PH.AirPass.timing(p) !== 1) return false;
+    if (a.type !== 'layup' && a.type !== 'dunk' || a.alley || a.airBody?.blocking || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p);
     // 收球步仍可合法分球。只在补防已经封路、外面能接投时提前读，单人跟防沿用起跳后的判断。
     if (a.inSteps && (a.postUnder || a.v === 'floater')) return false;
@@ -577,7 +577,9 @@
     // 单防能扛住就继续终结。先不消费判断次数，晚到的协防仍能触发出球。
     if (help === 1 && f.d <= K.t3oRim) {
       const low = postMatchup(p,f);
-      if (low.mismatch && (!threats.length || low.mark === threats[0])) return false;
+      // 顶开第一人不能替补防人判错位。护框人正面封住时仍由原有视野、倾向和传球窗口决定。
+      const guard = threats[0];
+      if (low.mismatch && (!guard || low.mark === guard && a.thruId == null)) return false;
     }
     // 每多来一个封堵人重判一次；封堵人起跳盖帽那一下再给一次机会
     const jump = !a.jpB && threats.some((q) => q.action?.type === 'block');
@@ -4330,7 +4332,7 @@
       // 扣篮飞行极快，等飞到自己身边再跳只能跟在后面；按持球人离篮筐的距离提前起跳，他飞到时手正好升起来
       const air = fin && ['dunk', 'layup'].includes(fin.type) && !fin.released && (C.h.z > 0.25 || !fin.inSteps && fin.type === 'layup');
       // 起跳时机：没到补防点就先不出手（从侧面老远起跳够不到球），等快到位、或持球人已经飞到面前不得不起跳时再跳
-      const dunkJ = fin?.type === 'dunk' && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
+      const dunkJ = fin?.type === 'dunk' && dist(p, C.h) < GM.K.aiJmpD && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
       const jump = air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
       if (!C.took && !jump) {
         const o = go(p, C.spot.x, C.spot.y, true);
