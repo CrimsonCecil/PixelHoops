@@ -79,6 +79,9 @@ function networkPerspectives(host, room, hostTeam, stealing, by, compact) {
     const F = guest.G.fx;
     assert.equal(F.actionZoom?.filter(q => q.kind === 'Steal' && q.id === by).length, 1, '客机获得同一处确权触点');
     assert.deepEqual(guest.sounds.filter(s => contactSounds.includes(s)), [expected.sound]);
+    assert.equal(F.slow, host.G.fx.slow);
+    assert.equal(F.hit, host.G.fx.hit);
+    assert.equal(F.slowScale, host.G.fx.slowScale);
     assert.equal(F.possession, undefined); assert.equal(F.flash, 0); assert.equal(F.shake, 0);
     const contacts = F.parts.filter(q => q.interceptTeam === stealing);
     assert.equal(contacts.length, 1, 'one network anchor; no cluster of particles over the ball');
@@ -142,6 +145,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   }
   if (result !== 'int') {
     assert(!G.fx.actionZoom?.length, '漏接和只拨出去的传球不推镜');
+    assert(!G.fx.hit && !G.fx.slow, '没拿稳的球不能触发慢镜');
     assert.equal(G.fx.possession, undefined);
     assert(!G.fx.parts.some(q => q.interceptTeam != null));
     assert(!sounds.some(s => s.startsWith('intercept')));
@@ -174,11 +178,11 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   assert(fromHand(mark) < 1e-8, 'accent originates at the hand, including the 5V5 possession flip');
   assert.equal(G.floats.filter(x => x.text === (mode === 3 ? '抢断传球' : '抢断')).length, 1, 'Only the original mode-specific float remains');
   const expected = local < 0 ? 'steal' : local === stealing ? 'interceptGood' : 'interceptBad';
-  const beat = mode === 3 && local === stealing && !room;
-  assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), beat ? [expected, 'interceptSlow'] : [expected]);
-  assert.equal(G.fx.hit, beat ? game.K.stlPokeHitT : 0);
-  assert.equal(G.fx.slow, beat ? game.K.stlPokeSlowT : 0);
-  if (beat) assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
+  const ownSound = mode === 3 && local === stealing && !room;
+  assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), ownSound ? [expected, 'interceptSlow'] : [expected]);
+  assert.equal(G.fx.hit, game.K.stlPassHitT);
+  assert.equal(G.fx.slow, game.K.stlPokeSlowT);
+  assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
   if (network) networkPerspectives(f, room, local, stealing, d.id, compact);
 
   for (const camera of mode === 3 ? ['half-court'] : ['broadcast', '2k']) {
@@ -205,7 +209,7 @@ function interception(mode, local, stealing, result = 'int', network = '') {
   for (let i = 0; i < 6; i++) game.t5.qaFx(1 / 60);
   assert(!G.fx.parts.some(q => q.interceptTeam != null), 'no lingering catch highlight');
   assert.equal(PH.render.drawPossession, undefined);
-  console.log(`PASS ${mode}V${mode}: local=${local}, interceptor=${stealing}; one hand accent, ${expected}, ${beat ? 'one solo beat' : 'normal clocks'}, one steal/turnover.`);
+  console.log(`PASS ${mode}V${mode}: local=${local}, interceptor=${stealing}; one hand accent, ${expected}, one shared beat, one steal/turnover.`);
 }
 
 for (const mode of [3, 5]) {
@@ -242,12 +246,12 @@ function missedPassRecovery(result, online) {
   assert.equal(G.ball.holder, taker.id); assert.equal(G.off, taker.tm); assert.equal(T.missedPass, null);
   assert.equal(G.stats[from.id].tov, +!same, 'Missed-pass turnover credit does not change');
   assert.equal(G.stats[taker.id].stl, 0, 'Recovering a missed pass is not an additional steal in the box score');
-  const beat = result === 'ours' && !room;
-  assert.equal(G.fx.hit, beat ? game.K.stlPokeHitT : 0);
+  const beat = !same;
+  assert.equal(G.fx.hit, beat ? game.K.stlPassHitT : 0);
   assert.equal(G.fx.slow, beat ? game.K.stlPokeSlowT : 0);
   if (beat) assert.equal(G.fx.slowScale, game.K.stlPokeSlowK);
   const expected = same ? [] : [result === 'ours' ? 'interceptGood' : 'interceptBad'];
-  if (beat) expected.push('interceptSlow');
+  if (result === 'ours' && !room) expected.push('interceptSlow');
   assert.deepEqual(sounds.filter(s => contactSounds.includes(s)), expected);
   const contacts = G.fx.parts.filter(q => q.interceptSnap);
   assert.equal(contacts.length, +!same);
@@ -261,7 +265,7 @@ function missedPassRecovery(result, online) {
 }
 for (const result of ['ours', 'theirs', 'same']) missedPassRecovery(result, false);
 for (const result of ['ours', 'theirs']) missedPassRecovery(result, true);
-console.log('PASS 3V3 missed pass: local CPU teammate pickup gives one success cue and solo slow motion; opposing, same team and online cases stay in real time.');
+console.log('PASS 3V3 missed pass: both teams get a single beat on takeover, never for same-team pickup.');
 
 for (const mode of [3, 5]) {
   for (const ctrl of ['p1', 'cpu']) {

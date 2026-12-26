@@ -2922,6 +2922,8 @@
     // V3.9h 必杀技插画：和 1V1 一样冻结比赛约 1 秒（插画由 main.js 的 cutin() 显示），结束后 t5step 进入慢动作
     // V3.9o 专属插屏不再冻结 5V5：计时由 game.js t5step 推进
     camTurn(dt);
+    const paceChecked = G.fx.slowScale != null;
+    if (paceChecked && !A5.teamPace(dt)) return;
     T.time += dt; T.phaseT += dt;
     if (T.banner) { T.banner.age += dt; if (T.banner.age > T.banner.d) T.banner = null; }
     if (T.phase === 'qbreak' && T.phaseT > 2.2) { T.q++; subs(true); for (const tm of T.tm) for (const r of tm.ros) { r.fat = Math.max(0, (r.fat || 0) - TV.t5_fat_qb); r.stam = 100 - r.fat; if (r.p) r.p.stam = r.stam; } setupQuarter(); }
@@ -2949,7 +2951,7 @@
     // V3.9h 死球 / 发球阶段不瞬移：身体碰撞的分离推挤也限制在跑速以内（每帧位移 ≤ 9.5 米/秒 × dt）
     const dz = T.phase === 'dead' || T.phase === 'inb', p0 = dz ? ps().map((p) => [p.x, p.y]) : null;
     if (T.phase === 'live') dblC();
-    const ok = A5.step(inps, dt, T.ps?.to, T.phase === 'inb' ? T.inb?.by : null);
+    const ok = A5.step(inps, dt, T.ps?.to, T.phase === 'inb' ? T.inb?.by : null, paceChecked);
     if (T.phase !== 'over') dblPost();
     lineGuard();
     if (p0) { const cap = 9.5 * dt; ps().forEach((p, i) => { const dx = p.x - p0[i][0], dy = p.y - p0[i][1], l = hyp(dx, dy); if (l > cap) { p.x = p0[i][0] + dx / l * cap; p.y = p0[i][1] + dy / l * cap; } }); }
