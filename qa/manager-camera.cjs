@@ -153,14 +153,15 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       },prefix);
       assert(offsets.every(x=>Math.abs(x)<1e-6),title+' 横向跟随和起跳居中');
       // 预览一直在播放，同一帧内拖动滑块，避免把自动跟随产生的角度差算入调节量。
-      const [up,down,auto]=await key(prefix+'rpPitch').evaluate(input=>{
+      const [up,down,high,low,auto]=await key(prefix+'rpPitch').evaluate(input=>{
         const {render:R,game:{G}}=PH;
-        return [4.5,-4.5,0].map(n=>{
+        return [4.5,-4.5,90,-90,0].map(n=>{
           input.value=n;input.dispatchEvent(new Event('input',{bubbles:true}));R.render(G,0);
           return Math.atan2(R.cam.fz,R.cam.fy)*180/Math.PI;
         });
       });
       assert(Math.abs(up-auto-4.5)<1e-6&&Math.abs(down-auto+4.5)<1e-6,title+' 预览即时俯仰');
+      assert(Math.abs(high-Math.min(89.9,auto+90))<1e-6&&Math.abs(low-Math.max(-89.9,auto-90))<1e-6,title+' 俯仰角可调至两端且镜头不倒转');
       await shot(title+'居中');await click('cam-close');assert(await btn('btn-resume').isVisible());
       if(manager){
         const checks=await page.evaluate(()=>{

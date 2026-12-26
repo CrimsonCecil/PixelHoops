@@ -1555,7 +1555,7 @@
   // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
   const orbitRows = [
     ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1'), '越大越沿主角所在侧绕场一周，0° 从身后看，180° 从对面看'],
-    ['rpPitch', '俯仰角', 30, 0.5, () => 0, '越大镜头越向上仰，越小越向下俯，0° 沿用自动取景', -30],
+    ['rpPitch', '俯仰角', 90, 0.5, () => 0, '越大镜头越向上仰，越小越向下俯，0° 沿用自动取景', -90],
     ['rpAnchor', '距离基准', 1, 1, (get, base) => +base, '开：以篮筐为距离基准，关：跟随主角'],
     ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift'), '越大机位离地越高（米）'],
     ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1')), '越大机位离所选基准越远（米）'],

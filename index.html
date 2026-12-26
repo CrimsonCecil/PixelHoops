@@ -463,7 +463,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'audio', 'b5', 'team3', 'team5', 'main'].includes(name) ? '-steal-control-v1' : '') +
     (['cfgstore', 'tuneui', 'main'].includes(name) ? '-config-reconnect' : '') +
     (['game', 'team3', 'circuit'].includes(name) ? '-alley-route-assist' : '') +
-    (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v1' : '') +
+    (['game', 'render', 'main', 'tune'].includes(name) ? '-replay-framing-v2' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
