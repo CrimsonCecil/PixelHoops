@@ -1005,7 +1005,7 @@
       const [type, name, voice, mode] = event;
       if (type === 'play') PH.audio.play(name);
       else if (type === 'intercept') PH.audio.play(GM.t5.interceptionStyle(name, localTeam).sfx);
-      else if (type === 'rebound') { if (name === localTeam) PH.audio.play('rebound'); }
+      else if (type === 'rebound') PH.audio.play(GM.t5.reboundSound(name, localTeam));
       else if (type === 'poss') { if (localTeam != null && name !== localTeam) PH.audio.play('possLost'); }
       else if (type === 'vo') PH.audio.vo(name, voice, mode);
     }

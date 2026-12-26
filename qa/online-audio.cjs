@@ -55,3 +55,20 @@ for (const attempt of [{v:'one'}, {v:'tomahawk'}, {posterFinish:true}, {brk:true
   }
 }
 console.log('PASS: online guests hear batched bounce, basket, voice, whistle and live clock cues once without simulating.');
+
+// 绝杀只转发一个组合音效。客机无需靠自己的字幕计时再播第二段。
+for (const [kind, cue] of [['shot','winSwish'],['dunk','winDunk']]) {
+  Object.assign(G, { score: [20, 20], target: 21, needClear: false, phase: 'live', off: 0 });
+  host.heard.length = guest.heard.length = 0;
+  host.game.t5.scoreBy(0, 2, kind);
+  for (let i=0; i<2; i++) {
+    guest.ctx.snapshot = relaySnapshot();
+    vm.runInContext('roomState(snapshot)', guest.ctx);
+  }
+  for (const side of [host, guest]) {
+    const cues = side.heard.filter(([type, name]) => type === 'play' &&
+      ['winImpact','winSwish','winDunk','swish','dunk','cheer','cheer2'].includes(name));
+    assert.deepEqual(cues, [['play',cue], ['play','cheer']]);
+  }
+}
+console.log('PASS 联机绝杀进球声和重拍只转发一次。');

@@ -289,31 +289,40 @@ for (const mode of [3, 5]) {
 }
 
 {
-  const notes = [], filters = [], attacks = [];
-  const parameter = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime(v, at) { attacks.push({ v, at }); }, exponentialRampToValueAtTime() {} });
-  const node = () => ({ gain: parameter(), frequency: parameter(), Q: parameter(), connect() { return this; }, start() {}, stop() {} });
+  // N05 的两簇擦网声，得球从暗到亮，丢球相反。篮板只改变相对音量。
+  const starts = [];
+  const node = () => ({ gain: {}, connect(next) { this.next = next; return next; } });
   class AudioContext {
-    constructor() { this.currentTime = 1; this.sampleRate = 48000; this.destination = node(); }
+    constructor() { this.currentTime = 1; this.sampleRate = 44100; this.destination = node(); }
     createGain() { return node(); }
-    createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; }
-    createBufferSource() { return node(); }
-    createBiquadFilter() { const n = node(); filters.push(n); return n; }
-    createOscillator() { const n = node(); n.frequency.setValueAtTime = (hz, at) => notes.push({ hz, at, type: n.type }); return n; }
+    createBuffer(ch, n, rate) {
+      const data = new Float32Array(n);
+      return { sampleRate: rate, getChannelData: () => data };
+    }
+    createBufferSource() { return { ...node(), start(at) { starts.push({ buffer: this.buffer, at, gain: this.next.gain.value }); } }; }
   }
-  const ctx = vm.createContext({ window: { AudioContext }, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
-  vm.runInContext(source('audio'), ctx);
+  const ctx = vm.createContext({ window: { AudioContext }, atob, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
+  for (const name of ['net-sfx', 'audio']) vm.runInContext(source(name), ctx);
   const audio = ctx.window.PH.audio;
-  for (const name of ['interceptGood', 'interceptBad']) {
-    filters.length = notes.length = attacks.length = 0;
-    audio.play(name);
-    assert.equal(notes.length, 3, name + ' 保留掌心触球和双响');
-    const [palm, a, b] = notes;
-    assert(palm.at < a.at && a.at < b.at && b.at - palm.at < 0.15);
-    assert(a.hz < 900 && b.hz < 900 && a.type === 'triangle' && b.type === 'triangle');
-    assert(name.endsWith('Good') ? b.hz > a.hz : b.hz < a.hz, name);
-    assert(filters.some(f => f.type === 'lowpass' && f.frequency.value > 900 && f.frequency.value < 2000));
-    assert.equal(attacks.length, 2);
-    assert(attacks[0].at - a.at > 0.005 && attacks[1].at - b.at > 0.005);
+  function brightness(data, ms) {
+    let sum = 0, diff = 0;
+    for (let i = 48*ms; i < 48*(ms+40); i++) {
+      sum += data[i]**2;
+      diff += (data[i] - data[i+1])**2;
+    }
+    assert(sum > 0);
+    return diff / sum;
   }
-  console.log('PASS audio: one low-pass double chime with opposite contours for winning and losing possession.');
+  for (const side of ['Good', 'Bad']) {
+    starts.length = 0;
+    audio.play('intercept' + side);
+    audio.play('rebound' + side);
+    assert.deepEqual(starts.map(s => [s.at, s.gain]), [[1, 1], [1, 0.77]]);
+    assert.equal(starts[0].buffer, starts[1].buffer);
+    assert.equal(starts[0].buffer.sampleRate, 48000);
+    const data = starts[0].buffer.getChannelData(0);
+    const first = brightness(data, 0), second = brightness(data, 112);
+    assert(side === 'Good' ? second > first : second < first);
+  }
+  console.log('PASS N05 只播一次，正反音色走向相反，篮板复用同一段声音。');
 }

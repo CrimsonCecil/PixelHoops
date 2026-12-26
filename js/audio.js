@@ -72,25 +72,29 @@
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
-  // 抢断和截传共用掌心触球和两个短音。仅对这一组做低通。
-  function possessionSound(won, level) {
-    const t = ac.currentTime, soft = ac.createBiquadFilter();
-    soft.type = 'lowpass'; soft.frequency.value = 1640; soft.Q.value = -1;
-    soft.connect(sfxGain);
-    catchSnap(t, 0.88 * level, soft);
-    const pair = won ? [[494, 559, 0.26], [806, 820, 0.245]] : [[304, 272, 0.27], [196, 148, 0.31]];
-    pair.forEach(([hz, end, vol], i) => {
-      const at = t + (i ? 0.104 : 0.028), len = i ? 0.174 : 0.079;
-      const o = ac.createOscillator(), g = ac.createGain();
-      o.type = 'triangle';
-      o.frequency.setValueAtTime(hz, at);
-      o.frequency.exponentialRampToValueAtTime(end, at + len);
-      g.gain.setValueAtTime(0, at);
-      g.gain.linearRampToValueAtTime(vol * level, at + 0.009);
-      g.gain.exponentialRampToValueAtTime(0.001, at + len);
-      o.connect(g).connect(soft); o.start(at); o.stop(at + len);
-      noise(len * 0.7, 0.245 * level, hz * 2.6, 0.82, at + 0.008, end * 2.3, 'bandpass', soft);
-    });
+  // 试听文件统一放大了 1.9 倍，且已经过默认总线 (0.5 × 0.85)。还原后再走玩家当前的混音。
+  const netBuffers = new Map();
+  function netSound(key, dest, level = 1, finish) {
+    let buffer = netBuffers.get(key);
+    if (!buffer) {
+      if (!PH.netSfx?.[key]) return finish ? finish() : catchSnap(ac.currentTime, level, dest);
+      const [length, data] = PH.netSfx[key], bytes = atob(data);
+      buffer = ac.createBuffer(1, length, 48000);
+      const pcm = buffer.getChannelData(0);
+      for (let i = 0; i < bytes.length; i += 2) {
+        const sample = bytes.charCodeAt(i) | bytes.charCodeAt(i + 1) << 8;
+        pcm[i / 2] = (sample >= 32768 ? sample - 65536 : sample) / (32767 * 1.9 * 0.5 * 0.85);
+      }
+      netBuffers.set(key, buffer);
+    }
+    const source = ac.createBufferSource(), gain = ac.createGain();
+    source.buffer = buffer;
+    // 绝杀两层共用增益和起点，解说不会单独压低其中一层。只在高音量时给合声留出余量。
+    gain.gain.value = key === 'winner' ? Math.min(1, 0.68 / (master.gain.value * dest.gain.value)) : level;
+    source.connect(gain).connect(dest);
+    const t = ac.currentTime;
+    if (finish) finish(t, gain);
+    source.start(t);
   }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
@@ -118,10 +122,13 @@
     gasp: () => { const t = ac.currentTime; noise(0.28, 0.16, 1300, 0.8, t, 600); tone(170, 0.2, 'sine', 0.1, t, 120); },
     bounce: () => { tone(150, 0.09, 'sine', 0.35, 0, 60, ballGain); noise(0.03, 0.08, 900, 1, 0, 0, 'bandpass', ballGain); },
     swoosh: () => { const t = ac.currentTime; noise(0.35, 0.22, 900, 0.7, t, 4200); tone(330, 0.08, 'square', 0.08, t + 0.28); tone(660, 0.12, 'square', 0.08, t + 0.36); },
-    swish: () => { noise(0.32, 0.3, 5200, 0.8, 0, 1400, 'highpass'); },
+    swish: (t = ac.currentTime, dest = sfxGain) => { noise(0.32, 0.3, 5200, 0.8, t, 1400, 'highpass', dest); },
     rim: () => { tone(310, 0.18, 'square', 0.14); tone(467, 0.22, 'triangle', 0.18); noise(0.05, 0.12, 2500, 3); },
     board: () => { tone(120, 0.1, 'square', 0.16, 0, 70); },
-    dunk: () => { tone(55, 0.34, 'sine', 0.52, 0, 28); tone(90, 0.35, 'sawtooth', 0.3, 0, 40); noise(0.3, 0.3, 700, 0.7); tone(300, 0.2, 'square', 0.12); },
+    dunk: (t = ac.currentTime, dest = sfxGain) => {
+      tone(55, 0.34, 'sine', 0.52, t, 28, dest); tone(90, 0.35, 'sawtooth', 0.3, t, 40, dest);
+      noise(0.3, 0.3, 700, 0.7, t, 0, 'bandpass', dest); tone(300, 0.2, 'square', 0.12, t, 0, dest);
+    },
     buzzer: () => { const t = ac.currentTime; tone(196, 0.7, 'sawtooth', 0.22, t, 0, clockGain); tone(198, 0.7, 'square', 0.12, t, 0, clockGain); },
     whistle: () => { tone(2300, 0.22, 'square', 0.1); tone(2350, 0.22, 'sine', 0.1); },
     foulWhistle: () => {
@@ -152,9 +159,11 @@
       tone(1450, 0.16, 'triangle', 0.22 * v, t + 0.04);
       tone(2200, 0.18, 'sine', 0.16 * v, t + 0.1);
     },
-    interceptGood: () => possessionSound(true, 1),
+    interceptGood: () => netSound('won', sfxGain),
+    interceptBad: () => netSound('lost', sfxGain),
+    reboundGood: () => netSound('won', sfxGain, 0.77),
+    reboundBad: () => netSound('lost', sfxGain, 0.77),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
-    interceptBad: () => possessionSound(false, 1),
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
     block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },
@@ -199,44 +208,10 @@
     gtick2: () => { const t = ac.currentTime; tone(480, 0.22, 'triangle', 0.32, t, 0, clockGain); tone(690, 0.21, 'triangle', 0.28, t + 0.15, 0, clockGain); tone(960, 0.11, 'sine', 0.10, t, 0, clockGain); },
     clockHorn: () => { const t = ac.currentTime; tone(392, 0.92, 'square', 0.19, t, 0, clockGain); tone(587, 0.88, 'triangle', 0.19, t + 0.04, 0, clockGain); },
     horn: () => { tone(220, 1.3, 'sawtooth', 0.22); tone(277, 1.3, 'square', 0.09); tone(110, 1.3, 'triangle', 0.25); },
-    // 出字的两次碎裂和短琶音走提示音通道。仍遵循静音和音量设置，解说不压低它。
-    winImpact: () => {
-      const sr = ac.sampleRate, buffer = ac.createBuffer(1, Math.ceil(sr * .62), sr);
-      const pcm = buffer.getChannelData(0);
-      // 短脉冲配降采样噪声，独立的移位寄存器不消耗比赛随机数。
-      let bits = 0x4ad5;
-      function crack(at, length, rate, level) {
-        let phase = 1, sample = 0;
-        for (let i = 0; i < sr * length; i++) {
-          const u = i / (sr * length);
-          if (phase >= 1) {
-            bits = (bits >> 1) | (((bits ^ (bits >> 1)) & 1) << 14);
-            sample = (bits & 1) ? 1 : -1;
-            phase--;
-          }
-          pcm[Math.round(at * sr) + i] += sample * level * (1-u)**2;
-          phase += rate * (1 - .7*u) / sr;
-        }
-      }
-      function pulse(at, length, hz, level, duty = .5) {
-        const offset = Math.round(at * sr);
-        for (let i = 0; i < sr * length; i++) {
-          const u = i / (sr * length);
-          const square = (i * hz / sr) % 1 < duty ? 1-duty : -duty;
-          pcm[offset+i] += 2 * square * level * Math.min(1,i/(sr*.002)) * (1-u)**1.4;
-        }
-      }
-      crack(0,.078,12500,.52); crack(.041,.046,6500,.26);
-      crack(.092,.142,9600,.44); crack(.164,.09,14400,.21);
-      [784,523,392,262,196].forEach((hz,i) => pulse(.016*i,.025,hz,.31));
-      [659,988,1319,1568].forEach((hz,i) => pulse(.096+.049*i,.14,hz,.20,.25));
-      pulse(.098,.2,165,.22); pulse(.348,.25,1319,.085,.25);
-      const source = ac.createBufferSource(), gain = ac.createGain();
-      gain.gain.value = Math.min(1, .85 / (master.gain.value * clockGain.gain.value));
-      source.buffer = buffer;
-      source.connect(gain).connect(clockGain);
-      source.start();
-    },
+      // 比赛与联机只发一条进球事件。winImpact 保留给混音台单听。
+    winSwish: () => netSound('winner', clockGain, 1, SFX.swish),
+    winDunk: () => netSound('winner', clockGain, 1, SFX.dunk),
+    winImpact: () => netSound('winner', clockGain),
     drawImpact: () => {
       const t = ac.currentTime;
       // 短促的金属起音和下沉的低鼓，保留原来的入网声与解说。
