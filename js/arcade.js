@@ -89,7 +89,6 @@
     for (const b of choices) {
       b.insertAdjacentHTML('afterbegin', icon(paths[b.dataset.icon]));
       b.insertAdjacentHTML('beforeend', icon('M4 12h16m-7-7 7 7-7 7'));
-      b.addEventListener('pointerenter', () => highlight(b));
       b.addEventListener('focus', () => highlight(b));
     }
     highlight(choices[0]);

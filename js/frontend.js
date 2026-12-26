@@ -45,6 +45,34 @@
       quitBox(true, true);
     }, 150);
   }
+  // 首页三个模式沿纵向循环。工具栏另成一行，焦点和确认共用同一个按钮。
+  const homeMode = () => $('menu').querySelector('.arc-main button.active') || $('front-solo');
+  function homeKeys({ up, dn, lf, rt, lb, rb, back, confirm }) {
+    if (!(up || dn || lf || rt || lb || rb || back || confirm)) return;
+    const mode = homeMode(), home = $('menu');
+    const focused = home.querySelector('button.pf');
+    const cur = focused?.offsetParent ? focused : mode;
+    const step = (row, delta) => row[(row.indexOf(cur) + delta + row.length) % row.length];
+    const modes = Array.from(mode.parentElement.children);
+    const main = modes.includes(cur);
+    let next = cur;
+    if (back) next = mode;
+    else if (lb || rb) next = lb ? home.querySelector('[data-tool="set"]') : $('home-place');
+    else if (up || dn) next = main ? step(modes, up ? -1 : 1) : mode;
+    else if (lf || rt) {
+      if (main) next = lf ? home.querySelector('[data-tool="set"]') : $('home-place');
+      else {
+        const row = cur.closest('.arc-bottom') ? Array.from(home.querySelectorAll('.arc-bottom button')) :
+          [$('front-quit'), ...home.querySelectorAll('.arc-tools button, #menutop > button')];
+        next = step(row.filter(b => b.offsetParent && !b.disabled), lf ? -1 : 1);
+      }
+    }
+    if (next !== cur) {
+      next.focus({ preventScroll: true });
+      PH.audio.play('ui');
+    }
+    if (confirm && !back) next.click();
+  }
   function go(next) {
     if (quitOpen()) quitBox(false, false, false);
     const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
@@ -53,7 +81,7 @@
     $('front-breadcrumb').textContent = { home: '你的球场，随时开场。', solo: '单机游玩', lobby: '在线大厅', select: '选择阵容', circuit: '街区之王', manager: '街区经理人' }[next];
     if (next === 'lobby') { ctx.rooms.prepareIce?.(); loadRooms(); listTimer = setInterval(() => loadRooms(true), 10000); }
     refresh();
-    const first = next === 'manager' ? $('manager-board').querySelector('[data-gm-main]') : next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
+    const first = next === 'home' ? homeMode() : next === 'manager' ? $('manager-board').querySelector('[data-gm-main]') : next === 'circuit' ? $('circuit-board').querySelector('[data-cc-main]') : $('menu').querySelector('[data-view-panel="' + next + '"] button, .menu-panel button:not(.hidden)');
     if (first && first.offsetParent && (next !== 'home' || restoreFocus)) first.focus({ preventScroll: true });
     else if (next === 'home') { $('menu').tabIndex = -1; $('menu').focus({ preventScroll: true }); }
   }
@@ -332,11 +360,11 @@
           <nav aria-label="游玩模式">
             <button id="front-solo" data-testid="home-solo" data-icon="local"><b>本地开打</b></button>
             <button id="front-online" data-testid="home-online" data-icon="online"><b>在线对战</b></button>
-            <button class="front-home-train" data-home-format="train" data-testid="home-train" data-icon="practice"><b>自由训练</b></button>
+            <button data-home-format="train" data-testid="home-train" data-icon="practice"><b>自由训练</b></button>
           </nav>
         </div>
         <div class="arc-tools"><strong>像素斗牛</strong><button data-tool="help">操作说明</button><button data-tool="set">设置</button></div>
-        <div class="arc-bottom"><span>↑ ↓ 选择　　回车 确认</span>
+        <div class="arc-bottom"><span id="home-hint">↑ ↓ 选择　　回车 确认</span>
           <button id="home-place" title="切换主页球场">落日天台</button><button id="home-lens" title="切换主页镜头">近景</button>
           <button id="home-motion">暂停背景</button>
         </div>
@@ -430,14 +458,11 @@
       e.preventDefault(); bs[(i + (e.shiftKey ? bs.length - 1 : 1)) % bs.length].focus();
     });
     // Hovering an action transfers selection; moving over empty court must not cancel it.
-    $('menu').querySelector('.front-home').addEventListener('pointermove', (e) => {
+    $('menu').addEventListener('pointermove', (e) => {
+      if (view !== 'home' || e.pointerType === 'touch' || quitOpen()) return;
       const button = e.target.closest('button');
-      if (e.pointerType === 'touch' || !button) return;
-      if (e.currentTarget.querySelector('button.pf,button:focus-visible')) {
-        e.currentTarget.querySelectorAll('.pf').forEach((b) => b.classList.remove('pf'));
-        button.classList.add('pf');
-        if (e.currentTarget.contains(document.activeElement)) document.activeElement.blur();
-      }
+      if (!button || button === document.activeElement || !button.closest('.arc-main, .arc-tools, .arc-bottom, #menutop')) return;
+      if (button.closest('.arc-main') || e.currentTarget.querySelector('button.pf')) button.focus({ preventScroll: true });
     });
     $('front-create-open').onclick = () => { $('front-create').classList.remove('hidden'); $('front-room-name').focus(); };
     $('front-create-cancel').onclick = () => $('front-create').classList.add('hidden');
@@ -453,7 +478,7 @@
     });
     go('home');
   }
-  PH.frontend = { mount, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit, openManager, reserve3, mySeat, validSeats,
+  PH.frontend = { mount, homeKeys, refresh, changed, selectionChanged, message, allowed, canStart, seat, resetRoom, openCircuit, openManager, reserve3, mySeat, validSeats,
     seats: () => seats.slice(), moveAction, requestSeat, moving: () => !!pending,
     openLocal: (page) => { if (page === 'solo') go('solo'); else if (['king', 'duel', 't3', 't5', 'train'].includes(page)) choose(page); },
     reset: () => { if (ctx) leave('home'); }, started: () => { PH.directory.stop(); published = ''; },

@@ -226,23 +226,35 @@
   // split.on：手柄 2 的菜单键单独记为 P2PadUp / P2PadA …（本地双人选人时两个手柄各有一个光标）
   const split = { on: false, was: false };
   const navPre = (slot) => split.on && slot === 1 ? 'P2' : '';
-  function padNav(gp, cur, pre = '') {
+  function padNav(gp, cur, pre = '', home = false) {
     const B = (i) => gp.buttons[i]?.pressed, ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, rx = gp.axes[2] || 0;
     const on = (k) => { cur[pre + k] = true; };
-    if (B(12) || ay < -0.6) on('PadUp'); if (B(13) || ay > 0.6) on('PadDown'); if (B(14) || ax < -0.6) on('PadLeft'); if (B(15) || ax > 0.6) on('PadRight');
+    if (home) {
+      // 十字键优先。摇杆越过触发点后要明显回中才算松手，斜推只走一个方向。
+      const tilt = (key, value) => value > (navPrev[pre + key] ? 0.32 : 0.56);
+      if (B(12) || B(13) || B(14) || B(15)) on(B(12) ? 'PadUp' : B(13) ? 'PadDown' : B(14) ? 'PadLeft' : 'PadRight');
+      else if (tilt('PadUp', -ay)) on('PadUp');
+      else if (tilt('PadDown', ay)) on('PadDown');
+      else if (tilt('PadLeft', -ax)) on('PadLeft');
+      else if (tilt('PadRight', ax)) on('PadRight');
+    } else {
+      if (B(12) || ay < -0.6) on('PadUp'); if (B(13) || ay > 0.6) on('PadDown');
+      if (B(14) || ax < -0.6) on('PadLeft'); if (B(15) || ax > 0.6) on('PadRight');
+    }
     if (B(0)) on('PadA'); if (B(1)) on('PadB'); if (B(9)) on('PadStart'); if (B(8)) on('PadBack');
     if (B(2)) on('PadX'); if (B(3)) on('PadY'); if (B(4)) on('PadLB'); if (B(5)) on('PadRB');
     if (rx < -0.6) on('PadRLeft'); if (rx > 0.6) on('PadRRight');
   }
-  function pollPads(oopCue) {
+  function pollPads(oopCue, home = false) {
+    const delay = home ? 320 : 380, interval = home ? 170 : 85;
     const cur = {}, nextButtons = {}, now = performance.now();
     let pressed = false;
     pressSlot = -1;
     // 分不分 P2 菜单键切换时，还按着的键记成已按下，不在新名字下再触发一次
     if (split.on !== split.was) {
       split.was = split.on; const held = {};
-      pads().forEach((gp, slot) => padNav(gp, held, navPre(slot)));
-      for (const k in held) { navPrev[k] = true; navRep[k] = now + 380; }
+      pads().forEach((gp, slot) => padNav(gp, held, navPre(slot), home));
+      for (const k in held) { navPrev[k] = true; navRep[k] = now + delay; }
     }
     pads().forEach((gp, slot) => {
       const blk = blockedPad[gp.index];
@@ -251,13 +263,13 @@
       // 子弹时间的两个固定步之间也会绘制；保留这两帧之间短暂的手柄 X。
       if (slot === 0 && oopCue?.manual && !oopCue.used && oopCue.id != null && !prev[2] && padBtn(gp, 2)) catchId = oopCue.id;
       if (buttons.some((b, i) => b && !prev[i])) { pressed = true; pressSlot = slot; }
-      padNav(gp, cur, navPre(slot));
+      padNav(gp, cur, navPre(slot), home);
     });
     for (const pre of ['', 'P2']) for (const n of NAV_KEYS) {
       const k = pre + n;
       if (!cur[k]) delete blockedNav[k];
-      if (cur[k] && !navPrev[k]) { sys[k] = true; if (!blockedNav[k]) sysEdge[k] = true; navRep[k] = now + 380; }
-      else if (cur[k] && REPEAT[n] && now >= navRep[k]) { sys[k] = true; navRep[k] = now + 85; }
+      if (cur[k] && !navPrev[k]) { sys[k] = true; if (!blockedNav[k]) sysEdge[k] = true; navRep[k] = now + delay; }
+      else if (cur[k] && REPEAT[n] && now >= navRep[k]) { sys[k] = true; navRep[k] = now + interval; }
       navPrev[k] = !!cur[k];
     }
     padPrev = nextButtons;
