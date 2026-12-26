@@ -3635,7 +3635,7 @@
     const route = legacyRoute(pl, true);
     if (route === 'press' || route === 'wing' || route === 'help' || route === 'paint') {
       pl.stam = Math.min(100, pl.stam + 5);
-      fireSkill(pl, pl.arch.skill.name + ' · 反击');
+      fireSkill(pl, pl.arch.skill.name + ' · 反击', false, '反击');
     }
   }
   function legacyStop(pl, df, d, c) {
@@ -3644,7 +3644,7 @@
     return route === 'help' && d <= 4.5 || route === 'paint' && d <= 3.6 ||
       route === 'wing' && d >= 3 || route === 'press' && d >= 3.8;
   }
-  // 勾手专属也能靠其他背身或近筐动作发动。只替换角落提示，保留技能名和统计标签。
+  // 勾手专属也能靠其他背身或近筐动作发动。在插屏副标题注明实际动作，保留技能名和统计标签。
   function legacyPostCue(skill, a, kind) {
     if (skill.route !== 'post' || a.V?.hook || !/[勾钩]/.test(skill.name)) return;
     if (kind === 'dunk') return a.name || DK[a.v] || '篮下扣篮';
@@ -3673,8 +3673,9 @@
     pl.sk.cdMax = pl.sk.cd; pl.sk.n++; pl.sk.ready = false; pl.sk.streak = 0; pl.sk.postT = 0; pl.sk.win = -9;
     G.stats[pl.id].sk++;
     pl.sk.lastLabel = label || S.name;
-    // 小加成使用独立的角落提示，保留出手反馈，不减速或覆盖主招插屏。
-    if (compact || S.type === 'legacy') {
+    // 传奇专属也走主招演出，包括跑空接应。攻防同帧触发时，第二条保留提示，避免覆盖第一条或叠加闪光。
+    const legacy = S.type === 'legacy';
+    if (legacy ? G.cutin?.t === 0 : compact) {
       const list = G.bpops || (G.bpops = []);
       list.push({ pid: pl.id, key: 'signature', name: cue || pl.sk.lastLabel, t0: G.time });
       if (list.length > 6) list.shift();
@@ -3682,12 +3683,16 @@
       sfx('badge');
       return;
     }
-    G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill: label || S.name, en: S.en, col: pl.team.css, seq: ++cutSeq };
+    const skill = legacy ? S.name : pl.sk.lastLabel;
+    G.cutin = { t: 0, T: 1.05, pid: pl.id, name: pl.arch.name, full: pl.arch.full, skill, en: cue || S.en, col: pl.team.css, seq: ++cutSeq };
     sfx('combo'); sfx('cheer2'); sfx('badge'); G.fx.cheer = 3.5; flash('#ffd24a', 0.12); shake(4);   // V3.9o 半屏插屏：全屏闪光 / 震屏减弱，不挡投篮条
     led(S.en + '  ' + (label || S.name), '#ffd24a', 3.6);
     pl.skAu = G.time + 2.6; G.skSlow = 1.1;
     G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.6, col: '#ffffff', R: 3.6 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.12, T: 0.7, col: '#ffd24a', R: 2.6 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.25, T: 0.8, col: pl.team.css, R: 1.8 });
+    // 传奇专属可能在命中判定前触发。新增粒子不能推进投篮、传球等使用的随机序列。
+    const beforeBurst = seed;
     burst(pl.x, pl.y, pl.h, 46, ['#ffd24a', '#ffffff', pl.team.css], 5.5, 0.9, 5, 1.5);
+    if (legacy) seed = beforeBurst;
   }
   // 大鲨鱼：背打（或刚松开背打 0.6 秒内）累计 0.6 秒，离篮筐 4.2 米内、防守人贴身 2.4 米内，按终结键
   function shaqReady(pl) {

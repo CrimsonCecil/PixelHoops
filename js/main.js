@@ -2806,65 +2806,26 @@
   const bHex = (k, t) => '<i class="bhex tr' + (t || 3) + '">' + (IC.has(k) ? IC.svg(k) : String((GM.BADGES[k] || {}).name || k)[0]) + '</i>';
   // 徽章触发：每条约 1.8 秒，P1 左下 / P2 右下
   const bEls = new Map();
-  // 小插屏沿用专属提示的时间和实际动作文案。只在 HUD 层播放，不占主招插屏和镜头状态。
-  const miniDuration = 1.25;
-  function miniCutin(el, pl, cue) {
-    el.className = 'mini-cutin';
-    el.style.setProperty('--team', pl.team.css);
-    el.style.setProperty('--life', miniDuration + 's');
-    el.innerHTML = '<canvas width="128" height="128"></canvas><div><small>★ 专属 · ' +
-      escH(pl.arch.name) + '</small><strong>' + escH(cue) + '</strong></div>';
-    portrait(el.firstChild, pl.arch, pl.team, pl);
-    // 插屏始终在徽章列顶端。用未平移的边界检测，避免滑入时漏掉投篮条。
-    const col = el.parentNode, w = stage.clientWidth, h = stage.clientHeight;
-    const x = (col.offsetLeft + el.offsetLeft) / w, y = (col.offsetTop + el.offsetTop) / h;
-    el.miniBox = [x, y, x + el.offsetWidth / w, y + el.offsetHeight / h];
-  }
-  function badgeChip(el, pl, x) {
-    const special = x.key === 'signature', badge = special ? { t: 3, n: x.name } : bTier(x);
-    el.className = 'bchip tr' + badge.t;
-    const player = G.mode === 't3' ? '<em class="btab">' + pl.arch.name + '</em>' : '';
-    const icon = special ? '<small>★ 专属</small>' : bHex(x.key, badge.t);
-    el.innerHTML = player + icon + '<span>' + (special ? escH(badge.n) : badge.n) + '</span>';
-  }
   function bpops() {
-    const live = new Set(), latest = [], t3 = G.mode === 't3';
-    // 每侧只放大最新一次，攻防同时触发可分列展示。
-    const L = (G.bpops || []).filter(x => {
-      const p = G.players[x.pid], age = G.time - x.t0;
-      if (!p || age < 0 || age >= 1.8) return false;
-      if (x.key === 'signature' && p.arch.skill?.type === 'legacy') {
-        if (age >= miniDuration) return false;
-        latest[t3 ? p.tm : x.pid] = x;
-      }
-      return true;
-    });
-    let avoid;
+    const L = (G.bpops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
     for (const x of L) {
-      const pl = G.players[x.pid], side = t3 ? pl.tm : x.pid, col = $('bcol' + side);
+      const pl = G.players[x.pid], t3 = G.mode === 't3';
+      const col = $('bcol' + (t3 ? pl?.tm : x.pid));
       if (!col) continue;
-      const mini = latest[side] === x && !G.cutin, age = G.time - x.t0;
       const id = x.pid + x.key + x.t0.toFixed(3); live.add(id);
       let el = bEls.get(id);
       if (!el) {
         el = document.createElement('div');
-        if (x.key === 'signature') el.dataset.testid = 'skill-cue';
+        const special = x.key === 'signature';
+        const badge = special ? { t: 3, n: x.name } : bTier(x);
+        el.className = 'bchip tr' + badge.t;
+        const player = t3 ? '<em class="btab">' + pl.arch.name + '</em>' : '';
+        const icon = special ? '<small>★ 专属</small>' : bHex(x.key, badge.t);
+        if (special) el.dataset.testid = 'skill-cue';
+        el.innerHTML = player + icon + '<span>' + (special ? escH(badge.n) : badge.n) + '</span>';
         col.appendChild(el); bEls.set(id, el);
-        if (mini) miniCutin(el, pl, x.name);
-        else badgeChip(el, pl, x);
       }
-      if (el.miniBox) {
-        const [l, t, r, b] = el.miniBox;
-        avoid ??= PH.ci.pts(G, 'play');
-        if (mini && !avoid.some(q => q[0] < r && q[2] > l && q[1] < b && q[3] > t)) {
-          el.style.setProperty('--elapsed', -age + 's');
-          continue;
-        }
-        // 主招抢占、同侧连发或镜头移入时收回成原提示，本次不再重复入场。
-        el.miniBox = null;
-        badgeChip(el, pl, x);
-      }
-      el.classList.toggle('out', age > 1.5);
+      el.classList.toggle('out', G.time - x.t0 > 1.5);
     }
     for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }
   }

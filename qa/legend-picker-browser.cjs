@@ -67,10 +67,10 @@ const assert = require('node:assert/strict'), path = require('node:path');
         if (p.arch.key!=='jordan') throw Error(p.arch.key);
         PH.game.t5.fireSkill(p);
       });
-      const cue=page.getByTestId('skill-cue');
+      const cue=page.getByTestId('cutin');
       await cue.waitFor({timeout:3000});
       assert((await cue.innerText()).includes('飞人滞空'));
-      await shot('skill-cue');
+      await shot('skill-cutin');
       await cue.waitFor({state:'hidden',timeout:4500});
     }
     assert.deepEqual(errors,[]);

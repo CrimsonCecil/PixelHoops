@@ -41,56 +41,73 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await tick(400);
     await page.keyboard.up('j');
     await tick(50);
-    const mini = page.locator('.mini-cutin');
-    const left = () => mini.evaluate(el=>el.getBoundingClientRect().left);
+    const panel = page.locator('#cutin.ci2');
+    const left = () => panel.evaluate(el=>el.getBoundingClientRect().left);
     const entry = await left();
     await tick(450);
     assert(entry < await left());
-    assert.match(await mini.innerText(),/阿里纳斯[\s\S]*零号远投/);
-    assert(await mini.locator('canvas').evaluate(c=>c.getContext('2d').getImageData(0,0,128,128).data.some(v=>v>0)));
-    assert(await page.evaluate(()=>{const {G}=PH.game;return G.stats[0].sk===1 && G.players[0].sk.cd>23 && !G.cutin;}));
-    await shot('arenas');
-    if (!online) {
-      // 模拟投篮条进入插屏区。退回文字后即使腾出空间也不会二次滑入。
-      await page.evaluate(()=>{
-        const pts=PH.ci.pts;
-        try { PH.ci.pts=()=>[[0,0,1,1]]; advanceTime(30); } finally { PH.ci.pts=pts; }
-        advanceTime(30);
-      });
-      assert.equal(await mini.count(),0);
-      assert.match(await page.getByTestId('skill-cue').innerText(),/零号远投/);
+    assert.match(await panel.innerText(),/阿里纳斯[\s\S]*零号远投/);
+    const dimensions = () => panel.evaluate(el=>{
+      const st=document.getElementById('stage');
+      return [el.offsetWidth/st.clientWidth,el.offsetHeight/st.clientHeight];
+    });
+    const size=await dimensions();
+    assert(size[0]>.35 && size[1]>.21);
+    for (const id of ['ci-face','ci-eyes']) {
+      assert(await page.locator('#'+id).evaluate(c=>c.getContext('2d').getImageData(0,0,c.width,c.height).data.some(v=>v>0)));
     }
-    await tick(800);
-    assert.equal(await mini.count(),0);
-    console.log('PASS',origin,'Arenas three, slide, portrait, skill count, cooldown and exit');
+    assert(await page.evaluate(()=>{
+      const {G}=PH.game;
+      return G.stats[0].sk===1 && G.players[0].sk.cd>23 && G.cutin.pid===0 &&
+        G.fx.rings.length>=3 && G.fx.parts.length>0 && +document.getElementById('cifx').style.opacity>0;
+    }));
+    assert.equal(await page.getByTestId('skill-cue').count(),0);
+    await shot('arenas');
+    const duration=await page.evaluate(()=>PH.ci.dur(PH.game.G.cutin));
+    await tick((duration-.65)*1000);
+    assert(await panel.isVisible());
+    await tick(300);
+    assert(!await panel.isVisible());
+    console.log('PASS',origin,'Arenas three, full cut-in, eyes, portrait, rings, glow, cooldown, exit',size,duration);
     if (!online) {
-      // 仅本地构造同帧攻防和主招冲突。线上只用正常输入。
+      // 仅本地构造同站位的库里与新传奇专属对照，同一组技能触发前后不改变球权。
       await page.setViewportSize({width:812,height:375});
       await page.goto(origin+'/?form=0&opening=0',{waitUntil:'domcontentloaded'});
       await page.getByTestId('home-solo').click();
       await page.getByTestId('solo-t3').click();
       await page.getByTestId('btn-start').click();
-      await page.evaluate(()=>{
+      const trigger = key=>page.evaluate(key=>{
         const {game:g,T3}=PH;
         g.seed(23);
         T3.start({target:11,diff:1,clock:24,replay:false,local:0,
-          slots:['curry','jordan','hpaulch01','booker','sga','hmikange01'].map((arch,i)=>({arch,role:i?'cpu':'human'}))});
-        g.introEnd(); advanceTime(3500);
+          slots:['jordan','reggiemiller',key,'booker','sga','hmikange01'].map((arch,i)=>({arch,role:i?'cpu':'human'}))});
+        g.introEnd(); advanceTime(1600);
         const p=g.G.players;
-        g.t5.fireSkill(p[2]);g.t5.fireSkill(p[5],null,false,'转身后仰');
-        advanceTime(520);
+        g.t5.fireSkill(p[2]); advanceTime(510);
+        return [g.G.cutin.skill,PH.ci.dur(g.G.cutin)];
+      },key);
+      const ref=await trigger('curry'), oldSize=await dimensions();
+      await shot('curry');
+      const actual=await trigger('hpaulch01');
+      assert.equal(actual[0],'蜂群穿针');
+      assert.equal(actual[1],ref[1]);
+      assert.deepEqual(await dimensions(),oldSize);
+      await shot('paul');
+      await page.evaluate(()=>{
+        const g=PH.game;
+        g.t5.fireSkill(g.G.players[5],null,false,'转身后仰');
+        g.t5.fireSkill(g.G.players[0]);
+        advanceTime(450);
       });
-      await shot('duo');
-      assert.match(await page.locator('#bcol0 .mini-cutin').innerText(),/蜂群穿针/);
-      assert.match(await page.locator('#bcol1 .mini-cutin').innerText(),/转身后仰/);
-      await page.evaluate(()=>{const g=PH.game;g.t5.fireSkill(g.G.players[1]);advanceTime(200);});
-      assert.equal(await mini.count(),2);
-      assert.match(await page.locator('#bcol0 .mini-cutin').innerText(),/飞人滞空/);
-      await page.evaluate(()=>{const g=PH.game;g.t5.fireSkill(g.G.players[0]);advanceTime(150);});
-      assert.equal(await mini.count(),0);
-      assert(await page.locator('#cutin').isVisible());
-      assert.equal(await page.getByTestId('skill-cue').count(),3);
-      console.log('PASS dual sides, action cue, same-side priority, full cut-in precedence');
+      assert.match(await panel.innerText(),/麦肯勾手[\s\S]*转身后仰/);
+      assert.match(await page.getByTestId('skill-cue').innerText(),/飞人滞空/);
+      await shot('mikan');
+      await page.evaluate(()=>{
+        const g=PH.game;
+        g.t5.fireSkill(g.G.players[1],'米勒时刻 · 跑空',true,'接应质量↑'); advanceTime(470);
+      });
+      assert.match(await panel.innerText(),/米勒时刻[\s\S]*接应质量↑/);
+      console.log('PASS mobile 3V3 Curry vs Paul',oldSize,ref,actual,'post cue, simultaneous defense and catch');
     }
     assert.deepEqual(errors,[]);
   } finally { await browser?.close(); await server?.close(); }
