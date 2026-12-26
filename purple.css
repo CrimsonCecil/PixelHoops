@@ -1,4 +1,4 @@
-/* 紫档亮字、饱和边框。小号数据只提亮，动效限定在卡面装饰上。 */
+/* 紫档属性使用静态光晕，签约和选秀的卡面动效仅用于经理人模式。 */
 #stage #manager-board :is(.mh-card,.md-face).rating-purple {
   border-color:var(--purple-edge);
   box-shadow:inset 0 0 0 1px #f9e5ff8a,0 0 0 1px #9839ed,0 0 19px #9914ff63,0 5px #0a0e21;
@@ -26,28 +26,23 @@
 #stage .pd-dialog.rating-purple .pd-ovr,
 #stage .cc-draft-cell.rating-purple .cc-draft-card { border-color:var(--purple-edge); box-shadow:0 0 11px #ae48ff75 }
 #stage .rating-purple .pd-ovr strong { text-shadow:var(--rating-glow) }
-#stage .pcard .pcg i.rating-purple:not(.up,.dn),
-#manager-board .mg-stats .rating-purple b,.pd-grade-6 { text-shadow:0 0 4px #9e3bea99 }
 #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil {
   position:absolute; inset:0; pointer-events:none;
   background:linear-gradient(116deg,transparent 39%,#fdf5ff2e 43%,#fff5 45%,transparent 47% 49%,#ffcaff38 49% 50%,transparent 50%) 150% 0 / 300% 100% no-repeat;
 }
 #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::before,
-#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after,
-#stage #menu :is(.pkc,.ma-tile).rating-purple::after {
+#manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after {
   content:""; position:absolute; top:47%; right:13%; width:clamp(11px,1.45vw,25px); aspect-ratio:1;
   background:#fff; pointer-events:none;
   clip-path:polygon(42% 0,58% 0,58% 26%,74% 26%,74% 42%,100% 42%,100% 58%,74% 58%,74% 74%,58% 74%,58% 100%,42% 100%,42% 74%,26% 74%,26% 58%,0 58%,0 42%,26% 42%,26% 26%,42% 26%);
 }
 #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after { top:61%; left:12%; width:clamp(8px,1vw,18px) }
-#stage #menu :is(.pkc,.ma-tile).rating-purple::after { top:3px; right:3px; width:8px; background:var(--rating-purple) }
+
 @media (prefers-reduced-motion:no-preference) {
   #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil { animation:purpleFoil 5.6s ease-in-out infinite }
   #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::before,
-  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after,
-  #stage #menu :is(.pkc,.ma-tile).rating-purple::after { animation:purpleStar 3.7s steps(6,end) infinite }
+  #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after { animation:purpleStar 3.7s steps(6,end) infinite }
   #manager-board .rating-purple :is(.mh-photo,.mg-art) .purple-foil::after { animation-delay:-1.8s }
-  #stage #menu :is(.pkc,.ma-tile).rating-purple:nth-child(odd)::after { animation-delay:-1.2s }
 }
 @keyframes purpleStar { 0%,52%,100% { opacity:.52; transform:scale(.7) } 68% { opacity:1; transform:scale(1.08) } }
 @keyframes purpleFoil { 0%,55% { background-position:125% 0 } 86%,100% { background-position:-25% 0 } }

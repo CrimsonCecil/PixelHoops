@@ -36,7 +36,7 @@ async function verify() {
   const loadScript = name => vm.runInContext(read('js/'+name+'.js'),context,{filename:name+'.js'});
   // Probe candidate lists at the existing selection point, before random choice or playback.
   const probe=source.replace('if (busy && !pri) return null;','return L.map(it=>it.f);')
-    .replace('PH.audio = {','PH.probe={requestBook,requestPool,voiceKey,contactTake,walkClip,voIdx,PICK_LINES,get packs(){return voM;}};PH.audio = {');
+    .replace('PH.audio = {','PH.probe={requestBook,requestPool,matchingReplies,voiceKey,contactTake,walkClip,voIdx,PICK_LINES,get packs(){return voM;}};PH.audio = {');
   vm.runInContext(helper,context);
   vm.runInContext(probe,context);
   await new Promise(resolve=>PH.audio.voWhenReady(resolve));
@@ -87,6 +87,12 @@ async function verify() {
       const [exact,common]=Q.requestPool(key,kind);
       assert(exact.length || common.length,key+' '+kind);
     }
+    const [,coming]=Q.requestPool(key,'pickComing'), [,ready]=Q.requestPool(key,'screenReady');
+    for (const f of coming) {
+      const voice=Q.voIdx[f].voice, matches=ready.filter(id=>Q.voIdx[id].voice===voice);
+      assert.deepEqual(Q.matchingReplies(ready,voice),matches.length ? matches : ready,key);
+    }
+    assert.equal(Q.matchingReplies(ready,null),ready);
     rows[key]={voice:pack.voice,contact:take,positions:entries.length,first:pack.lines.walk[0].f,
       files:entries.map(i=>i.f),milestone:!!a.legend};
   }
@@ -106,6 +112,21 @@ async function verify() {
   assert.equal(used.size,Object.keys(accepted).length);
   assert.equal(Object.keys(Q.packs).length,Object.keys(manifest.voices).length);
   for (const [key,v] of Object.entries(manifest.voices)) assert.equal(Q.packs[key],v,'existing pack '+key);
+  // 仅季后赛出场及新注册球员可能没有常规赛数据。主包只跟随身份和身形，赛季版应始终回到原卡。
+  const testKey = '__postseason_only__', seasonKey = 'y2009SAS_' + testKey;
+  assert(!A[testKey] && !A[seasonKey] && !Q.packs[testKey]);
+  A[testKey] = {key:testKey,historical:true,h:1.89,pos:'控球后卫'};
+  Object.defineProperty(A,seasonKey,{value:{key:seasonKey,baseKey:testKey},configurable:true});
+  const pack = Q.packs[testKey];
+  assert(pack?.sharedHistory && Q.walkClip(testKey)?.it?.f);
+  assert.equal(Q.walkClip(seasonKey)?.it.f,Q.walkClip(testKey).it.f);
+  for(const ev of events) {
+    const original=audio.vo(testKey,ev);
+    assert(original?.length && original.every(f=>accepted[f]?.[0]===pack.voice),ev);
+    assert.deepEqual(audio.vo(seasonKey,ev),original,ev);
+  }
+  delete A[seasonKey]; delete A[testKey];
+  assert(!Q.packs[testKey]);
   let variants=0;
   for (const [club,players] of Object.entries(clubs)) for (const [baseKey] of players) {
     const key='y'+club+'_'+baseKey;
@@ -145,7 +166,7 @@ async function browserTest(cards) {
     });
     await page.goto('http://127.0.0.1/');
     await page.addScriptTag({content:helper});
-    await page.addScriptTag({content:source.replace('PH.audio = {','PH.readClip=voBuf; PH.audio = {')});
+    await page.addScriptTag({content:source.replace('PH.audio = {','PH.readClip=voBuf; PH.isWarm=f=>!!voCache[f]; PH.audio = {')});
     await page.evaluate(()=>new Promise(resolve=>PH.audio.voWhenReady(resolve)));
     await page.mouse.click(4,4);
     return await page.evaluate(async ({cards,files,positions})=>{
@@ -155,7 +176,9 @@ async function browserTest(cards) {
       const A=PH.audio,first=cards[0][0],version='y2024TEST_'+first;
       ARCH[version]={key:version,baseKey:first};
       if(!A.ensure() || !await A.voPrepareWalk([first,version]).ready) throw Error('walk unavailable');
-      if(!await A.voPreload([first,version],true)) throw Error('warmup unavailable');
+      if(!await A.voPreload([first,version,'hewingpa01'],true)) throw Error('warmup unavailable');
+      const ankle=A.voLine('hewingpa01','ankle',0);
+      if(!ankle || !PH.isWarm(ankle.f)) throw Error('ankle reply may cut off a cold voice clip');
       if(A.voLine(first,'dom',0)?.f!==A.voLine(version,'dom',0)?.f) throw Error('year key mismatch');
       let count=0;
       async function worker(){

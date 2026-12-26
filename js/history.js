@@ -32,6 +32,7 @@
       city:city || base.city, logo:modern, year:y, code };
     if (jersey) Object.assign(team,{jersey,shorts:jersey,trim,num:'#ffffff'});
     if (code==='CHA') Object.assign(team,{jersey:'#e35521',shorts:'#e35521',trim:'#143b63',num:'#ffffff'});
+    if (code==='CLE' && y>=1984 && y<=1994) Object.assign(team,{jersey:'#144b9f',shorts:'#144b9f',trim:'#ee7027',num:'#ffffff'});
     if (code==='DET' && y>=1997 && y<=2001) Object.assign(team,{jersey:'#007c81',shorts:'#007c81',trim:'#ec703a',num:'#ffffff'});
     if (code==='UTA' && y<=2004) Object.assign(team,{jersey:'#57318b',shorts:'#57318b',trim:'#f5c44b',num:'#ffffff'});
     if (code==='TOR' && y<=2005) Object.assign(team,{jersey:'#53348a',shorts:'#53348a',trim:'#ce1141',num:'#ffffff'});
@@ -52,7 +53,7 @@
   const cap = (n,a=1,b=97) => Math.min(b,Math.max(a,Math.round(n)));
   const ability = (n,a=25,b=96) => cap(n,a,b)/100;
   function build(row) {
-    const [key,en,full,name,extra,inches,pounds,y,ab,num,i,s,ovr,flags] = row;
+    const [key,en,full,name,extra,inches,pounds,y,ab,num,i,s,ovr,flags,phase] = row;
     const [g,mp,pts,trb,ast,stl,blk,tpa,tpm,fg,fga,ft,fta]=s;
     const guard=i<2, big=i>2, height=inches*.0254, mass=pounds||Math.round(24.5*height*height/.45359237);
     const minutes=mp??g*22, prior=160, per=(value,mean)=>value==null?mean:(36*value+prior*mean)/(Math.max(0,minutes)+prior);
@@ -67,10 +68,10 @@
     const offensive=cap(28+boards*3.4+(big?9:0),28,95), defensive=cap(37+boards*3.65+(big?6:0),42,96);
     const close=cap(61+score*.66+(big?5:1)+extraSkill*.38,63,97);
     const id=y+ab, label=teams[id]?.name || teams[ab]?.name || ab;
-    const player={key,en,full,name,team:'LEG',historical:true,legend:!!(flags&1),hall:!!(flags&4),peakYear:y,
+    const player={key,en,full,name,team:'LEG',historical:true,playoffs:phase==='po',legend:!!(flags&1),hall:!!(flags&4),peakYear:y,
       peakTeam:id,pos:positions[i],num,ovr,stats:s,h:height,bw:Math.max(.78,Math.min(1.4,mass/222)),wing:1,
       matchKit:teams[id]||teams[ab]||club(id),badges:[],form:big?'high':outside>=78?'quick':'std',dpk:big?'big':guard?'std':'wing',
-      desc:season(y)+' '+label+' · '+g+' 场 · 场均 '+(pts/Math.max(g,1)).toFixed(1)+' 分',
+      desc:season(y)+' '+label+' · '+(phase==='po'?'季后赛 ':'')+g+' 场 · 场均 '+(pts/Math.max(g,1)).toFixed(1)+' 分',
       three:ability(outside+.14*extraSkill,29),mid:ability(55+(touch-.55)*55+score*.42+extraSkill*.45),
       lay:ability(62+score*.62+extraSkill*.48+(guard?4:0)),dunk:ability(48+reach*2.4+extraSkill*.8+(big?8:2),27),
       spd:ability(78-reach*1.65+extraSkill*.46,50),acc:ability(77-reach*1.75+extraSkill*.56,48),
@@ -117,24 +118,33 @@
   PH.historyLooks?.apply(added);
   RX.players.push(...added);
   const eraRoster = id => raw.clubs[id]?.map(r=>'y'+id+'_'+r[0]);
+  // 跨队搜索只读赛季行。分页前不创建几万份档案、徽章和动作包。
+  const rating = (base,year,grade) => base.peakSeason===season(year).replace('–','-') ? base.ovr : grade;
+  const adjusted = (base,item,delta) => delta ? ability(base[item]*100+delta*(item==='str'||item==='spd'?.25:.68),12,99) : base[item];
+  function editionPreview(ARCH,id,[key,grade,pos],sort) {
+    const base=ARCH[key], ovr=rating(base,yearOf(id),grade);
+    const info={key:'y'+id+'_'+key, pos:positions[pos], ovr};
+    if (sort!=='ovr') info[sort]=adjusted(base,sort,ovr-base.ovr);
+    return info;
+  }
   // 同名球员不合并。队内评分由该年出场、贡献及奖项决定，保留原来的动作、专属和体型。
   function install(ARCH, packages=[]) {
     for (const id of clubIds) for (const row of raw.clubs[id]) {
-      const [baseKey,grade,pos,num,g,mp,pts,trb,ast,gs] = row;
+      const [baseKey,grade,pos,num,g,mp,pts,trb,ast,gs,phase] = row;
       const key='y'+id+'_'+baseKey;
       Object.defineProperty(ARCH,key,{configurable:true,get(){
         const base=ARCH[baseKey], year=yearOf(id);
-        const ovr=base.peakSeason===season(year).replace('–','-')?base.ovr:grade;
+        const ovr=rating(base,year,grade);
         const delta=ovr-base.ovr, label=season(year)+' '+teams[id].name;
         const a={...base,key,baseKey,year,team:'LEG',edition:id,ovr,num,pos:positions[pos],matchKit:teams[id],star:ovr>=90,
           tier:ovr>=90?'star':ovr>=79?'mid':'avg',recent:undefined,peakSeason:undefined,peakYear:year,peakTeam:id,
-          desc:label+' · '+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast,gs}};
+          playoffs:phase==='po',desc:label+' · '+(phase==='po'?'季后赛 ':'')+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast,gs}};
         // 基础卡可能被详情页或对局访问过。徽章必须按本赛季能力重新计算。
         delete a._bt;
         delete a._b5;
         delete a._b5o;
         for (const item of ['three','mid','lay','dunk','spd','acc','hnd','str','def','blk','stl','vert','sta','close','sdunk','post','intD','oreb','dreb','lat']) {
-          if (delta) a[item]=ability(base[item]*100+delta*(item==='str'||item==='spd'?.25:.68),12,99);
+          if (delta) a[item]=adjusted(base,item,delta);
         }
         for (const pkg of packages) if (pkg[baseKey] != null) pkg[key]=pkg[baseKey];
         PH.measurements[key]=PH.measurements[baseKey];
@@ -153,10 +163,10 @@
       return '<span aria-hidden="true" class="ma-monogram" style="--badge:'+t.jersey+'">'+t.code+'</span>';
     return '<img src="assets/teams/'+mark+'.svg" alt="">';
   }
-  PH.history={emblem,install,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
+  PH.history={emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
     active:a=>a.team!=='LEG'&&a.team!=='FA',
     legend:a=>!a.edition&&a.team==='LEG'&&(!a.historical||a.legend),
     describe:id=>season(yearOf(id))+' '+teams[id].city+teams[id].name,
-    title:a=>a.edition?season(a.year)+' '+teams[a.edition].name:a.historical?(a.legend?'传奇':'历史')+' · '+(teams[a.peakTeam]?.name||''):''
+    title:a=>a.playoffs?season(a.peakYear)+' '+teams[a.peakTeam].name+' · 季后赛':a.edition?season(a.year)+' '+teams[a.edition].name:a.historical?(a.legend?'传奇':'历史')+' · '+(teams[a.peakTeam]?.name||''):''
   };
 })(window.PH);

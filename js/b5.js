@@ -151,7 +151,11 @@
     if (!on5() || !C || !first || B.dry) return;
     let k = passChanceK(C);
     const t = tier(first.d, 'intercept');
-    if (t) { k *= ef('intercept', 'ch', t); first.b5i = 1; rec('intercept').n++; bpop(first.d, 'intercept'); }
+    if (t) {
+      k *= ef('intercept', 'ch', t); first.b5i = 1; rec('intercept').n++;
+      // 此时还没判定是否拿稳。徽章照常显示，截传声留给球权确定的那一帧。
+      pop(first.d, 'intercept', PH.game.BADGES.intercept.name, t);
+    }
     first.ch = Math.max(first.ch * k, first.ch * tv('t5_b5_chMin', 0.35));
   }
   // 自由训练截传训练（不在 3V3 / 5V5 比赛里）用同一张徽章表：防守人的截传、传球人的穿针引线

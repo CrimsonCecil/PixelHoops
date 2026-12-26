@@ -84,8 +84,14 @@ function effect(key, enabled) {
   if (key === 'needle' || key === 'intercept') {
     Object.assign(d, { x: (P.x + P.tx) / 2 + 0.05, y: (P.y + P.ty) / 2 });
     A.rnd = () => 0.999;
+    const sounds = [];
+    f.c.PH.audio = { play: name => sounds.push(name) };
     T3.passStep(P.duration / 2);
     assert(P.int, 'defender must reach the pass');
+    if (key === 'intercept' && enabled) {
+      assert(G.bpops.some(q => q.pid === d.id && q.key === key), '截传徽章仍显示');
+      assert(!sounds.some(name => name === 'badge' || name.startsWith('intercept')), '未拿稳的截传尝试不响徽章音或截传音');
+    }
     return [B.reachK(d, p), P.int.ch];
   }
   if (key === 'bailout' || key === 'breaker') return [P.error, P.duration, value];

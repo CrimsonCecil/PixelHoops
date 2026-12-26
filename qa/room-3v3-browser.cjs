@@ -113,6 +113,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     // 当前默认是现役。红队要先进入传奇名单，才能在房间选择艾弗森和科比。
     await reds.locator('#front-teams [data-tm=LEG]').click();
     await blues.locator('#front-teams [data-tm=OKC]').click();
+    await reds.locator('#front-teams [data-tm=LEG]').click();
     await Promise.all([pick(reds, 'iverson'), pick(blues, 'sga')]);
     for (const p of [host, blues, reds]) await p.waitForFunction(() =>
       document.querySelector('#pick3-3')?.dataset.k === 'iverson:1' && document.querySelector('#pick3-1')?.dataset.k === 'sga:0');

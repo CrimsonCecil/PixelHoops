@@ -26,8 +26,9 @@ function scene(mode, local) {
   const b = G.ball, sounds = [];
   Object.assign(b, { state: 'held', holder: from.id, x: from.x, y: from.y, z: 1.2, dead: false, wasShot: false });
   c.PH.audio = { play: s => sounds.push(s), vo() {}, voPreload() {} };
-  const markers = () => G.fx.parts.filter(q => q.interceptSnap === 'recover');
-  const cues = () => sounds.filter(x => x === 'interceptRecover');
+  // 3V3 漏传接管与直接截传共用接球效果，5V5 保留轻档。
+  const markers = () => G.fx.parts.filter(q => q.interceptSnap === (mode === 3 ? 'catch' : 'recover'));
+  const cues = () => sounds.filter(x => ['interceptGood', 'interceptBad', 'steal', 'interceptRecover', 'interceptSlow'].includes(x));
   function missed(tip) {
     if (tip) { Object.assign(tipper, { x: 0, y: 6 }); Object.assign(T5.TV, { t5_int_grab: 0, t5_int_defl: 1, t5_int_deflD: 10 }); }
     assert(mode === 3 ? T3.send(from, to) : T5.doPass(from, to, 'chest'));
@@ -58,15 +59,17 @@ function scene(mode, local) {
     assert.equal(b.state, 'held'); assert.equal(b.holder, q.id);
     for (let i = 0; i < 4; i++) stepBall();
   }
-  return { G, A, T, from, to, tipper, picker, sounds, cues, markers, missed, rebound, recover };
+  return { local, G, A, T, from, to, tipper, picker, sounds, cues, markers, missed, rebound, recover };
 }
 function feedback(f, q, yes) {
   const markers = f.markers();
   assert.equal(markers.length, Number(yes), '仅对手接管丢失的传球产生一个轻档触球标记');
   assert.equal(f.cues().length, Number(yes), '拿稳后只响一次，普通捡球和篮板不响');
+  assert.equal(f.G.fx.slow > 0, yes, '双方仅在活球接管时慢放');
   if (!yes) return;
   assert(markers.every(p => p.interceptTeam === q.tm && p.interceptBy === q.id), '轻档属于拿到球的人，不跟失误人或碰球人');
-  assert(!f.sounds.some(s => ['possLost', 'grab', 'interceptGood', 'interceptBad'].includes(s)), '轻档不叠普通拾球、失权或直接截传音');
+  assert(!f.sounds.some(s => ['possLost', 'grab'].includes(s)), '不叠普通拾球或失权音');
+  assert.deepEqual(f.cues(), [f.local < 0 ? 'steal' : f.local === q.tm ? 'interceptGood' : 'interceptBad']);
 }
 for (const mode of [3, 5]) {
   for (const tip of mode === 5 ? [false, true] : [false]) {

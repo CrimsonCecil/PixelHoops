@@ -245,8 +245,8 @@
   background:linear-gradient(110deg,var(--tint),#142136 85%); border:1px solid color-mix(in srgb,var(--rating) 38%,#273653);
   border-left:3px solid var(--rating); box-shadow:none; overflow:hidden; color:#f7f8ff;
 }
-#stage #menu #front-grid .pkc.rating-gold,#stage #menu .ma-list .ma-tile.rating-gold {
-  background:linear-gradient(120deg,transparent 33%,#ffdb5610 33% 37%,transparent 37% 39%,#ffdb560b 39% 48%,transparent 48%),linear-gradient(108deg,#423d2a,#152134 84%);
+#stage #menu #front-grid .pkc.rating-orange,#stage #menu .ma-list .ma-tile.rating-orange {
+  background:linear-gradient(108deg,#512e23,#152134 84%);
 }
 #stage #menu[data-format=king] #front-grid .pkc:is(.on,.pf,:hover),#stage #menu .ma-list .ma-tile:is([aria-pressed=true],:hover,.pf) {
   border-color:var(--arc-focus); border-left-color:var(--rating); box-shadow:inset 0 0 0 1px var(--arc-focus);
@@ -309,8 +309,8 @@
   background:linear-gradient(115deg,color-mix(in srgb,var(--rating) 14%,#142036),#122136 80%);
   box-shadow:none; color:#f6f8ff;
 }
-#stage #menu[data-view=select] .duel-lineup .fighter-pick.rating-gold:not(.fighter-random) {
-  background:linear-gradient(120deg,transparent 33%,#ffdb5610 33% 37%,transparent 37% 39%,#ffdb560d 39% 48%,transparent 48%),linear-gradient(108deg,#3e3b2b,#152134 85%);
+#stage #menu[data-view=select] .duel-lineup .fighter-pick.rating-orange:not(.fighter-random) {
+  background:linear-gradient(108deg,#512e23,#152134 85%);
 }
 #stage #menu[data-view=select] .duel-lineup .fighter-pick:not(.fighter-random):is(.ma-editing,.on,:hover) { border-color:var(--arc-focus); box-shadow:inset 0 0 0 1px var(--arc-focus); }
 #stage #menu[data-view=select] .duel-lineup .fighter-pick:not(.fighter-random) :is(.fighter-info,.fighter-name) { display:contents; }
@@ -350,7 +350,15 @@
 #stage #menu .duel-lineup .fighter-stats>span { display:grid; grid-template-columns:1fr auto; gap:.18em; align-items:center; color:#e6edff; font-size:var(--arc-body); }
 #stage #menu :is(.fighter-stats,.l3c-stats) span b { color:var(--rating); text-shadow:var(--rating-glow); font-size:1.2em; line-height:1.06; }
 #stage #menu .duel-lineup .fighter-stats i { grid-column:1/-1; height:6px; background:#384661; }
-#stage #menu .duel-lineup .fighter-stats i::before { background:var(--rating); box-shadow:none; }
+/* 高档属性仅用颜色和静态光晕区分，进度条的光晕跟随实际填充长度。 */
+#stage #menu .fighter-stats > :is(.rating-orange,.rating-purple) i::before,
+.pd-dialog :is(.pd-grade-5,.pd-grade-6) > i::before {
+  background:var(--meter-fill); box-shadow:var(--meter-light);
+}
+.pd-dialog :is(.pd-key-stat,.pd-stat):is(.pd-grade-5,.pd-grade-6) {
+  border-color:color-mix(in srgb,var(--rating) 48%,#273653);
+  background:linear-gradient(112deg,#141e32 28%,color-mix(in srgb,var(--rating) 17%,#141e32));
+}
 #stage #menu[data-ma=train] .duel-lineup .fighter-stats>span:nth-child(n+5) { display:none; }
 @media(max-width:1150px),(max-height:660px) {
   #stage #menu .duel-lineup .fighter-pick:not(.fighter-random) .fighter-stats { gap:6px; }
@@ -383,7 +391,7 @@
 .pd-dialog .pd-ovr strong{text-shadow:var(--rating-glow);letter-spacing:0}
 .pd-dialog .pd-art{background:radial-gradient(ellipse at 55% 43%,color-mix(in srgb,var(--rating) 36%,#112038),#1b2c43 47%,transparent 73%),linear-gradient(142deg,#152643,#0c1527)}
 .pd-dialog .pd-art:before{background:repeating-linear-gradient(132deg,#b5cef113 0 2px, transparent 2px 32px)}
-.pd-dialog :is(.pd-grade-5,.pd-grade-6)>b{ text-shadow:0 0 6px color-mix(in srgb,var(--pd-grade) 68%,transparent) }
+.pd-dialog :is(.pd-grade-5,.pd-grade-6)>b, .pd-dialog b:is(.pd-grade-5,.pd-grade-6) { text-shadow:var(--rating-glow) }
 .pd-stat>b{font-size:1.24em}
 .pd-dialog .pd-stat>i,.pd-dialog .pd-key-stat>i{height:5px}
 .pd-dialog .pd-stat{background:#0d182b}
@@ -857,33 +865,13 @@
   border-left:3px solid var(--rating);
   background:linear-gradient(100deg,color-mix(in srgb,var(--rating) 16%,#10152a),#0b1628);
 }
-.rating-bands > :is(.rating-purple,.rating-gold,.rating-orange) span::before {
-  width:calc(.64em * var(--rank-count)); margin-right:.4em; height:.86em;
-  transform:skew(-18deg); background:repeating-linear-gradient(90deg,var(--rating) 0 .46em, transparent .46em .64em);
-  filter:drop-shadow(0 0 3px color-mix(in srgb,var(--rating) 50%, transparent));
-}
 .rating-bands i { box-shadow:var(--rating-glow); }
 .rating-bands b { text-shadow:var(--rating-glow); }
 #stage #menu[data-format=king] #front-grid .pkc.rating-purple:not(.on,.pf,:hover),
 #stage #menu .ma-list .ma-tile.rating-purple:not([aria-pressed=true],:hover,.pf),
 #stage #menu[data-view=select] .duel-lineup .fighter-pick.rating-purple:not(.fighter-random) {
-  background:linear-gradient(118deg,transparent 34%,#edc0ff17 34% 37%,transparent 37% 39%,#c774ff18 39% 48%,transparent 48%),linear-gradient(110deg,#4e286e,#171f37 83%);
+  background:linear-gradient(110deg,#4e286e,#171f37 83%);
 }
-#stage #menu :is(#front-grid .pkc,.ma-tile):is(.rating-orange,.rating-gold,.rating-purple)::before {
-  content:''; position:absolute; bottom:4px; right:9px; width:calc(8px * var(--rank-count)); height:5px;
-  background:repeating-linear-gradient(90deg,var(--rating) 0 6px, transparent 6px 8px);
-  transform:skew(-20deg); pointer-events:none; filter:drop-shadow(0 0 2px var(--rating));
-}
-@media (prefers-reduced-motion:no-preference) {
-  .rating-bands .rating-purple i, #stage #menu .fighter-pick.rating-purple .fighter-figure::after {
-    background:linear-gradient(110deg,transparent 38%,#fff9 50%,transparent 62%) 150% 0 / 300% 100% no-repeat, var(--rating-purple);
-    animation:ratingSheen 3.6s ease-in-out infinite;
-  }
-  #stage #menu .fighter-pick.rating-purple .fighter-figure::after {
-    content:''; position:absolute; inset:0; background-color:transparent; opacity:.28; pointer-events:none;
-  }
-}
-@keyframes ratingSheen { 0%,35% {background-position:150% 0} 80%,100% {background-position:-50% 0} }
 
 /* 斗牛之王 · 赛前抽签 */
 #king.kvs-on {background:#060d1bef; padding:0}
@@ -985,4 +973,24 @@
 @media (max-width:560px) {
   #stage #menu[data-format=king] .king-tools { flex-wrap:wrap; }
   #stage #menu[data-format=king] .king-tools #king-search { min-width:65px; }
+}
+
+/* 多张同名赛季卡必须能分清年份和球队，含紧凑布局。 */
+#stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name { gap:1px; }
+#stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name :is(b,small) {
+  display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-wrap:nowrap;
+}
+#stage #menu[data-view=select] #ma-list.ma-classic .ma-tile-name small { color:#bccfe2; }
+@media (min-width:731px) and (max-height:500px) {
+  #stage #menu[data-view=select][data-ma] .ma-desk { gap:3px; padding:4px; overflow-y:auto; }
+  #stage #menu[data-view=select][data-ma] .ma-dhead { display:none; }
+  #stage #menu[data-view=select][data-ma] #ma-pos { margin-top:3px; }
+  #stage #menu[data-view=select][data-ma] .ma-desk :is(.ma-chips button,select,.ma-targets button,.ma-find input,.ma-dfoot button) {
+    padding:0 5px; min-height:27px; height:27px; font-size:14px;
+  }
+  #stage #menu[data-view=select][data-ma] .ma-dfoot { padding-top:3px; }
+  #stage #menu[data-view=select][data-ma] #ma-list { min-height:54px; }
+  #stage #menu[data-view=select] #ma-list.ma-classic {
+    grid-template-columns:repeat(auto-fill,minmax(min(100%,180px),1fr));
+  }
 }

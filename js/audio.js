@@ -72,6 +72,26 @@
     s.connect(f).connect(g).connect(dest || sfxGain); s.start(t); s.stop(t + dur + 0.02);
   }
   function catchSnap(t, vol, dest) { noise(0.075, 0.30 * vol, 2600, 1.2, t, 750, 'bandpass', dest); tone(174, 0.085, 'sine', 0.34 * vol, t, 76, dest); }
+  // 抢断和截传共用掌心触球和两个短音。仅对这一组做低通。
+  function possessionSound(won, level) {
+    const t = ac.currentTime, soft = ac.createBiquadFilter();
+    soft.type = 'lowpass'; soft.frequency.value = 1640; soft.Q.value = -1;
+    soft.connect(sfxGain);
+    catchSnap(t, 0.88 * level, soft);
+    const pair = won ? [[494, 559, 0.26], [806, 820, 0.245]] : [[304, 272, 0.27], [196, 148, 0.31]];
+    pair.forEach(([hz, end, vol], i) => {
+      const at = t + (i ? 0.104 : 0.028), len = i ? 0.174 : 0.079;
+      const o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(hz, at);
+      o.frequency.exponentialRampToValueAtTime(end, at + len);
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(vol * level, at + 0.009);
+      g.gain.exponentialRampToValueAtTime(0.001, at + len);
+      o.connect(g).connect(soft); o.start(at); o.stop(at + len);
+      noise(len * 0.7, 0.245 * level, hz * 2.6, 0.82, at + 0.008, end * 2.3, 'bandpass', soft);
+    });
+  }
   const FOUL_WHISTLE_DUR = 0.46;
   const SFX = {
     pass: () => { const t = ac.currentTime; noise(0.05, 0.26, 1800, 1.05, t, 900, 'bandpass', ballGain); tone(210, 0.05, 'sine', 0.14, t, 125, ballGain); },   // 离手：短而薄的一拍
@@ -132,9 +152,9 @@
       tone(1450, 0.16, 'triangle', 0.22 * v, t + 0.04);
       tone(2200, 0.18, 'sine', 0.16 * v, t + 0.1);
     },
-    interceptGood: () => { const t = ac.currentTime; catchSnap(t, 1); tone(660, 0.09, 'triangle', 0.23, t + 0.043); tone(1047, 0.125, 'triangle', 0.22, t + 0.105); },
+    interceptGood: () => possessionSound(true, 1),
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
-    interceptBad: () => { const t = ac.currentTime; catchSnap(t, 0.95); tone(330, 0.095, 'triangle', 0.25, t + 0.044, 294); tone(196, 0.132, 'triangle', 0.25, t + 0.106, 146); },
+    interceptBad: () => possessionSound(false, 1),
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
     block: () => { noise(0.12, 0.35, 500, 0.8); tone(110, 0.12, 'square', 0.2, 0, 60); },
@@ -634,6 +654,8 @@
         for (const s of [V?.pick?.s, V?.court?.s]) if (s) voFile(s, priority);
         if (alias?.s) voFile(alias.s, priority);
         for (const ev of ['intro', 'reply', 'taunt', 'dom', 'win']) for (const it of voLines(k, ev) || []) files.add(it.f);
+        // 共用包的晃倒台词可能单独存放。和开场语音同时解码，避免首次下载占用回嘴间隔。
+        if (voM[k]?.sharedHistory) for (const it of voLines(k,'ankle') || []) files.add(it.f);
         const fall = dunkFallLine(k); if (fall) files.add(fall.f);
         const walk = walkClip(k); if (walk) files.add(walk.it.f);
         if (!voM[k]?.lines?.intro?.length) for (const f of VO_INTRO[k]?.flat() || []) if (voIdx[f]) files.add(f);
@@ -777,6 +799,11 @@
     if (voCur === src) { voCur = null; voBusy = 0; voSeq++; sfxDuckTo(1); }
     try { src.stop(); } catch (e) { /* 已停 */ }
   }
+  function matchingReplies(pool,voice) {
+    if (!voice) return pool;
+    const same = pool.filter(f => voIdx[f]?.voice === voice);
+    return same.length ? same : pool;
+  }
   // 战术短句要赶在接球窗口里播，可以接替赛中闲话；入场、犯规和终场语音仍优先。
   function pickVoice(key, kind, stillValid, ctx) {
     key = voiceKey(key);
@@ -790,6 +817,8 @@
       ['call', 'open', 'corner', 'seal', 'cut', 'roll', 'pop'].includes(pickSpoken.kind);
     const wait = playing && (same && kind === 'screenReady' && pickSpoken.kind === 'pickComing' ||
       answering || kind === 'switch' && pickSpoken.kind === 'screenWarn') && pickSpoken.ended;
+    // 只衔接当前球员尚未播完的掩护预告，记录实际播出的音色，包含慢网备用句。
+    const prior = wait && same && kind === 'screenReady' && pickSpoken.voice;
     const manual = kind === 'call' && pickSpoken?.kind !== 'call';
     const screen = ['pickComing', 'roll', 'pop'].includes(kind) && ['open', 'corner', 'seal', 'cut', 'catchReply'].includes(pickSpoken?.kind);
     const urgent = ['screenWarn', 'getBack', 'clearBall', 'boxCall', 'switch'].includes(kind) &&
@@ -812,7 +841,7 @@
         };
       });
       src.start();
-      pickSpoken = { key, kind, ended, from: ctx?.from };
+      pickSpoken = { key, kind, ended, from: ctx?.from, voice: voIdx[f]?.voice };
       lastRequestLine.set(key + ':' + kind, f);
       pickSrc = voCur = src; voSeq++; voLocked = voOutcome = false; voBusy = performance.now() + buf.duration * 1000;
       sfxDuckTo(0.65, 0, buf.duration);
@@ -826,7 +855,8 @@
       if (!here()) return;
       const [own, shared] = requestPool(key, kind, ctx), last = lastRequestLine.get(key + ':' + kind);
       const next = pool => pool[(pool.indexOf(last) + 1) % pool.length];
-      const primary = next(own.length ? own : shared);
+      const replies = voM[key]?.sharedHistory && !own.length ? matchingReplies(shared,prior) : shared;
+      const primary = next(own.length ? own : replies);
       if (!primary) return;
       const backup = shared.find(f => f !== primary);
       if (!backup) { playLine(primary, await voBuf(primary)); return; }

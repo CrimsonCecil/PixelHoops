@@ -121,7 +121,7 @@
     return { eyeY };
   }
   const IC = PH.icons, TT = { star: 'S', mid: 'A', avg: 'B', rook: 'C' };
-  // 装备品质属性档位：灰 <55、白 55+、绿 64+、蓝 72+、紫 80+、橙 88+、金 95+
+  // 属性、总评及帮助页共用 arcade.js 的评分色阶。
   const vcl = PH.arcade.ratingClass;
   const tg = (v01) => GM.grade(v01)[0];
   // V4.5 选人能力卡徽章：和比赛中同一套六边形图标，按档位配色（铜 / 银 / 金 / 名人堂，不写档位字）
@@ -1881,7 +1881,7 @@
         g('动作包（看属性，选人页可查）', [['运球', '胯下、内外晃需要控球 50；背后运球控球 60；后撤步控球 50 或中投 70；转身控球 45 或力量 80。不会的动作按了会自动换成体前变向或犹豫步'], ['上篮', '反篮需要突破上篮 70；跳步突破上篮 70 + 控球 50；欧洲步突破上篮 78 + 控球 60 + 速度 70；转身上篮突破上篮 80 + 控球 70。不会的改成普通上篮或强起'], ['招牌动作', '字母哥欧洲步 / 跳步、詹姆斯欧洲步 / 跳步 / 转身、奥尼尔转身，不受属性限制'], ['体重', '越重起步、变向越慢，运球动作也更沉'], ['怎么看', '选人详情页“运球 / 上篮”一栏，划线的是不会的，鼠标移上去显示需要多少属性；属性汇总条移上去显示由哪些细项组成']]) +
         g('主宰（信息卡下方的橙色条）', [['怎么攒', '进球、完美出手、晃倒/晃晕、盖帽、抢断、强干扰逼铁、抢篮板都会涨；被打进、失误、被盖、被晃会掉；不打球时缓慢回落'], ['以弱胜强', '总评越低攒得越快（最多 1.5 倍），球星攒得慢'], ['满了自动进入', '持续 24 秒（参考 2K 的主宰）：全部属性 +5，自己最强那一类再 +20（封顶 99），体力消耗 -30%。左上角信息卡会变橙并列出加成，属性数字旁边的 +N 就是加了多少'], ['五种主宰', '按球员最强的一项自动决定：投篮（绿区 +40%、被干扰影响 -40%）/ 终结（上篮扣篮被盖 -50%、内线被干扰 -30%）/ 内线（每次顶人都能顶开、背打出手被干扰 -50%）/ 运球（晃人成功率 ×1.6、运球动作体力 -60%）/ 防守（盖帽抢断成功率 ×1.4、干扰 +30%）'], ['提前结束', '主宰中被对手得分、失误会缩短时间'], ['攻防都算', '防守端的盖帽、抢断、逼铁同样能攒满']]) +
         g('庆祝与配音', [['进球庆祝', '扣篮、三分、晃倒后得分、关键球一定会庆祝，其它进球随机；镜头拉近，进攻方按自己性格做动作，防守方抱头 / 叉腰 / 摊手'], ['球员配音', '扣篮、三分、晃人、盖帽、抢断、打铁、主宰、获胜都有台词，每人每类多条随机，风格按球员性格；设置里可以关'], ['声音说明', '配音是 AI 合成的不同声线，不是球员本人原声']]) +
-        g('属性颜色', [['亮绿 90+', '顶级，带发光'], ['黄绿 80+', '优秀'], ['金黄 70+', '合格'], ['暗橙 60+', '偏弱'], ['暗红 60 以下', '短板']]) +
+        g('属性颜色', PH.arcade.ratingBands.map(({name, min, max}) => [name + '色', min + '–' + max + ' 分'])) +
         g('比赛规则', [['目标分', '11 / 21 / 33 / 50 分，默认 21；必须领先 2 分才算赢，没拉开就一直打下去'], ['赛点', '某一方这一回合进一个三分就能赢时进入赛点：广告屏打出 MATCH POINT，观众起立，广告带上下沿按该队颜色闪，比分牌下方显示“赛点”'], ['比赛时间', '限时 1V1 和 5V5 每节最后 10 秒每秒响一声，最后 3 秒加急，归零鸣笛。球已经出手就等它落地（压哨球算）。限时 1V1 平分时进入加时，下一球定胜负'], ['进攻时间', '最后 5 秒每秒提示，最后 3 秒响两下，违例时响蜂鸣。两只表都在读秒时，先到期的那只优先'], ['三分线外清球', '球权转换后要先把球带出三分线，1V1 用红线提示，出线时闪一下绿色；3V3 用文字提示，三分线不变色。3V3 被抢断、被抢到篮板时会响一声提示，新持球人脚下出现光环，并标出“球权转换”（显示 → 球权提示 可换样式或关闭）。没出线也可以投篮、突破，但进了不算，判违例，球权交给对方']]) +
         g('3V3 罚球', [['投篮犯规', '出手没进，按原本的两分或三分罚两球或三球；打进则加罚一球。每罚进一球得 1 分，罚球期间进攻表停走'], ['罚球操作', '和投篮一样，按住投篮键，在绿区松手。最后一罚打铁才有活球篮板，罚进则由对方弧顶洗球']]) +
         g('声音（设置 → 声音）', [['音量', '总音量、音乐、音效、语音四个滑条，50 是默认；默认值按离线测出来的响度配平，语音和普通音效差不多响，音乐垫在下面，球员说话时音乐自动压低'], ['动作演示', '选人界面右侧的运球、上篮动作和必杀技都能点，用这名球员本人演示']]) +
@@ -2249,7 +2249,9 @@
     t3: [['camIn3Far','远景停留'],['camIn3Pull','推近速度'],['camIn3Z','机位高度'],['camIn3Dist','机位距离'],['camIn3Pitch','仰俯角'],['camIn3TalkAng','对话侧角']]
   };
   const REPLAY_ROWS = [['0° 身后 · 90° 同侧 · 180° 反打 · 270° 对侧', [['rpAngle','环绕角度']]],
-    ['距离基准', [['rpAnchor','距离基准'],['rpDistance','距离（米）'],['rpHeight','高度（米）'],['rpLens','焦距'],['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
+    ['负值下俯 · 正值上仰 · 0° 自动', [['rpPitch','俯仰角']]],
+    ['焦点 0 主角、1 篮筐 · 跟随 2 横向居中', [['rpCamMid','焦点位置'],['rpCamFollow','横向跟随']]],
+    ['距离基准', [['rpAnchor','距离基准'],['rpDistance','距离（米）'],['rpHeight','高度（米）'],['rpLens','焦距']]],
     ['时长与慢放', [['rpPre','高光前长度'],['rpPost','高光后长度'],['rpSpN','平时速度'],['rpSpH','高光速度'],['rpSpM','顶翻速度']]]];
   const FIVE_PLAY = [['2K 镜头',[['t5_cam2kZ','远近'],['t5_cam2kH','高度']]],['转播镜头',[['t5_camBcZ','远近'],['t5_camBcH','高度']]]];
   const prefixRows = (rows, prefix) => rows.map(([key, label]) => [prefix + key, label]).filter(([key]) => PH.TUNE.has(key));
@@ -2287,7 +2289,11 @@
   }
   const camButtons = (attr, names, active) => '<div class="cam-tabs">' + Object.entries(names).map(([id,label]) =>
     '<button type="button" class="cam-tab' + (id === active ? ' on' : '') + '" aria-pressed="' + (id === active) + '" data-' + attr + '="' + id + '" data-testid="cam-' + attr + '-' + id + '">' + label + '</button>').join('') + '</div>';
-  const camValue = key => (+PH.TUNE.get(key)).toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
+  function camValue(key) {
+    const v = +PH.TUNE.get(key);
+    if (key.endsWith('_rpPitch')) return (v > 0 ? '+' : '') + (+v.toFixed(1)) + '°';
+    return v.toFixed(PH.TUNE.meta(key).step >= 1 ? 0 : 2) + (key.endsWith('_rpAngle') ? '°' : '');
+  }
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
     if (key === 'camTrackBall') {
@@ -2308,9 +2314,14 @@
     const tabs = Object.fromEntries(camTabs(camMode).map(k => [k,names[k]]));
     let body = (screen === 'menu' ? camButtons('mode',CAM_NAMES,camMode) : '') + camButtons('tab',tabs,camTab);
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
-    for (const [title,rows] of camGroups(camMode,camTab)) body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
-    const L = GM.rpPreview.last();
-    if (camTab === 'rp' && canPreview(L)) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
+    for (const [title,rows] of camGroups(camMode,camTab)) {
+      body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
+      if (rows.some(([k]) => k.endsWith('_rpCamFollow'))) {
+        body += '<div class="cam-tabs"><button type="button" class="cam-push" data-center data-testid="cam-rp-center" title="跟随主角，焦点归零，横向跟随拉满，俯仰角恢复自动">主角居中</button>';
+        if (canPreview(GM.rpPreview.last())) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
+        body += '</div>';
+      }
+    }
     $('cam-body').innerHTML = body;
     camCloud();
   }
@@ -2376,6 +2387,10 @@
     else if (preset) PH.T5.setCam({preset});
     else if (target) PH.TUNE.set('camTrackBall', +(target === 'ball'));
     else if (anchor) PH.TUNE.set(GM.cameraPrefix(camMode) + 'rpAnchor', +(anchor === 'rim'));
+    else if (b.hasAttribute('data-center')) {
+      const prefix = GM.cameraPrefix(camMode);
+      for (const [k,v] of Object.entries({rpAnchor:0, rpCamMid:0, rpCamFollow:2, rpPitch:0})) PH.TUNE.set(prefix + k, v);
+    }
     else if (impact) {
       const prefix = GM.cameraPrefix(camMode);
       PH.TUNE.set(prefix + 'camImpactOn', +(impact !== 'off'));
@@ -2950,7 +2965,14 @@
     'USG%': ['USG%', (p) => p.usg, (p) => fp(p.usg), '球权使用率 (FGA + TO) / 全队 (FGA + TO)', { neutral: true }],
     GmSc: ['GmSc', (p) => p.gms, (p) => p.gms.toFixed(1), 'Hollinger 单场综合表现分（含 0.7×助攻）', { el: (p) => p.gms >= 20 }],
   };
-  PH.BXH = { C, renderCircuitTotals, managerRows };
+  // 结算行按参赛卡的完整键打开详情，排名、换人和同名的历史赛季都不影响定位。
+  function boxPlayer(key, side, content) {
+    const a = GM.ARCH[key];
+    if (!a) return content;
+    return '<button type="button" class="bx-player" data-nonav data-bx-player="' + escH(key) + '" data-side="' + side +
+      '" aria-haspopup="dialog" aria-label="查看' + escH(a.full || a.name) + '的球员详情">' + content + '</button>';
+  }
+  PH.BXH = { C, renderCircuitTotals, managerRows, boxPlayer };
   const VIEWS = { box: ['PTS', 'FG', '3P', 'IN', 'REB', 'STL', 'BLK', 'TO', 'DNK', 'ANK', 'PRF', 'SK'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'STL', 'BLK', 'TO', 'DNK'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'OREB', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
   // 前板和总篮板放一起；再看助攻、投篮、防守与失误，专项靠后。
   const VIEWS3 = { box: ['PTS', 'REB', 'OREB', 'AST', 'ASTTO', 'FG', '3P', 'FT', 'STL', 'BLK', 'TO', 'PF', 'OOP'], '9cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO'], '11cat': ['FG%', '3P%', '3PM', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'DNK', 'ANK'] };
@@ -3115,7 +3137,8 @@
       h += '<tbody class="b3t" data-testid="b3-team-' + t + '" style="--tc:' + GM.TEAMS[t].css + '"><tr class="b3h"><th class="pcol" colspan="' + n + '"><span class="b3-team"><i></i>' + escH(team) + ' <b>' + G.score[t] + '</b>' + (D.win === t ? '<em>胜</em>' : '') + '</span></th></tr>';
       for (const p of L) {
         const role = BX.adv ? '<small>' + escH(p.arch.pos || '') + (p.arch.ovr ? ' · ' + p.arch.ovr : '') + '</small>' : '';
-        h += '<tr class="b3r' + (p.id === localSlot && !PH.T3?.T?.manager ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol"><span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span></td>' +
+        const player = '<span class="b3p">' + face(p, 'b3f') + '<span><b>' + escH(p.arch.name) + (p === D.mvp ? '<em data-testid="b3-mvp" aria-label="全场最佳">MVP</em>' : '') + '</b>' + role + '</span></span>';
+        h += '<tr class="b3r' + (p.id === localSlot && !PH.T3?.T?.manager ? ' me' : '') + '" data-testid="b3-row-' + p.id + '"><td class="pcol">' + (managerBox ? player : boxPlayer(p.arch.key, t, player)) + '</td>' +
           cols.map((k) => '<td data-stat="' + k + '" class="' + (BX.heat ? heat3(k, P, p.id) : '') + '">' + val3(k, P[p.id]) + '</td>').join('') + (cat ? '<td class="cw"></td>' : '') + '</tr>';
       }
       const T = D.tot[t];
@@ -3161,7 +3184,7 @@
     let h = '<thead><tr><th class="pcol">球员</th>' + cols.map((k) => '<th title="' + C[k][3] + '">' + C[k][0] + '</th>').join('') + (cat ? '<th class="cw">胜项</th>' : '') + '</tr></thead><tbody>';
     for (const i of [0, 1]) {
       const p = P[i];
-      h += '<tr class="' + (i === G.winner ? 'win' : '') + '"><td class="pcol ' + (i ? 'r' : 'b') + '">' + escH(nm[i]) + '</td>';
+      h += '<tr class="' + (i === G.winner ? 'win' : '') + '"><td class="pcol ' + (i ? 'r' : 'b') + '">' + boxPlayer(G.players[i].arch.key, i, escH(nm[i])) + '</td>';
       cols.forEach((k, j) => { const c = C[k], v = c[2] ? c[2](p) : c[1](p), hc = BX.heat ? heatCls(k, P, i) : '', won = cat && j < cw.length && cw[j] === i; h += '<td class="' + hc + (won ? ' cwin' : '') + '">' + v + '</td>'; });
       if (cat) { const n = cw.filter((x) => x === i).length, t = cw.filter((x) => x === -1).length; h += '<td class="cw"><b>' + n + '</b><small>-' + (cw.length - n - t) + (t ? '-' + t : '') + '</small></td>'; }
       h += '</tr>';
@@ -3297,6 +3320,19 @@
     PH.box5.S.otab = T.hum === 1 ? 'box1' : 'box0'; PH.box5.renderOver($('o5-box'), $('o5-tabs'));
     clearPf(); show('over5', true); show('touch', false);
   }
+  for (const table of [$('over-stats'), $('o5-box')]) {
+    table.addEventListener('click', e => {
+      const button = e.target.closest('tr')?.querySelector('[data-bx-player]');
+      if (!button || PD.root()) return;
+      const keys = table === $('o5-box') ? T5.T.tm.flatMap(tm => tm.ros.map(r => r.key)) :
+        [...table.querySelectorAll('[data-bx-player]')].map(b => b.dataset.bxPlayer);
+      PD.show(GM.ARCH[button.dataset.bxPlayer], Number(button.dataset.side), '赛后数据', button, '返回赛后数据', { keys });
+    });
+    // 保留按钮的原生激活行为，避免回车同时触发再来一局。
+    table.addEventListener('keydown', e => {
+      if (e.target.matches('[data-bx-player]') && (e.key === 'Enter' || e.key === ' ')) e.stopPropagation();
+    });
+  }
   $('o5-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-o5]'); if (!b) return; const id = b.getAttribute('data-o5'), f = b.classList.contains('pf'); PH.box5.overTab(id, $('o5-box'), $('o5-tabs')); PH.audio.play('ui'); const nb = $('o5-tabs').querySelector('[data-o5="' + id + '"]'); if (nb && f) nb.classList.add('pf'); });
   // V3.9h 5V5 数据面板：比赛中打开即暂停；从暂停菜单打开的，关闭后回到暂停菜单
   let b5Pause = false, d13 = false;
@@ -3425,8 +3461,8 @@
     // 保存后按钮会在光标下变为禁用；再次确认不应误触默认的「继续比赛」。
     const cur = root.querySelector('.' + CUR[s]); if (cur?.disabled && cur.offsetParent !== null) return true;
     if (cur && cur === managerTable(root)) return true;
-    // 图上头像不参与方向导航。确认应操作当前头像，重绘丢焦时也不能默认应用或继续比赛。
-    if (cur?.matches('.mg-tactic-host [data-nonav]')) { cur.click(); return true; }
+    // 战术图头像和赛后球员行不打断方向导航。已有焦点时，确认键仍应操作当前球员。
+    if (cur?.matches('.mg-tactic-host [data-nonav], [data-bx-player]')) { cur.click(); return true; }
     if (!cur && (root.id === 'gm-break' || root.id === 'menu' && root.dataset.view === 'manager')) {
       const tab = root.querySelector('[data-mt-tab][aria-pressed=true]');
       if (tab) { navSet(root, tab); return true; }
@@ -3929,6 +3965,17 @@
     bgTimer = setInterval(stepBg, 33);
   }
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
+  function advanceMatch(d) {
+    // 经理人快进只加速普通比赛。抢断当帧剩余预算按现实秒折回，慢镜结束后沿用原倍速。
+    const rate = managerMatch && !G.intro && G.winner < 0 && G.fx?.slowScale == null ? managerMatch.speed : 1;
+    acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
+    let n = 0;
+    while (acc >= DT && n < 5 * rate) {
+      tickMatch(); acc -= DT; n++;
+      if (rate > 1 && G.fx?.slowScale != null) { acc /= rate; break; }
+    }
+    if (n === 5 * rate) acc = 0;
+  }
   function frame(ts) {
     requestAnimationFrame(frame);
     if (PH.managerProfile.open) {
@@ -3961,10 +4008,7 @@
     { const nr = navRoot(); PH.input.lock.on = !!nr && (nr.id === 'tune' || nr.id === 'campanel' || nr.id === 'train'); }
     // 联机菜单只暂停本机操作；房主必须继续推进比赛。隐藏时由唯一的后台时钟接管。
     if (!manual && (!paused || room.active) && bgTimer == null && !bgWorker) {
-      const rate = managerMatch && !G.intro && G.winner < 0 ? managerMatch.speed : 1;
-      acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1); let n = 0;
-      while (acc >= DT && n < 5 * rate) { tickMatch(); acc -= DT; n++; }
-      if (n === 5 * rate) acc = 0;
+      advanceMatch(d);
       flushRoomState();
     }
     draw(d);

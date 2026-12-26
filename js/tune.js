@@ -129,6 +129,7 @@
     const camera = /^(t3_cv|l1_camIn3)/.test(k) ? '3v3' : /^(t5_cam|t5_rp)/.test(k) ? '5v5' :
       /^(cam(Zoom|Height|Dist|Follow|Push|Pin|Plow)$|l1_cam(Rim|FolK|In))/.test(k) ? '1v1' : null;
     if (camera) { d.gm = camera; d.home = 'cam'; }
+    if (k.endsWith('_rpCamFollow')) d.wide = false;   // 2 已经完全居中，不再按默认值扩大上限
     if (k === 'l1_layAimDeg') Object.assign(d, { cat: 'fin', sub: '上篮', wide: false, fmt: '°' });
     if (/^l1_(foul|ft|bdFlow|bdGuard|stlPass|stlPoke(HitT|Shake|SlowK|FxT|FxRange)$|fxWinSlowK?$)/.test(k) || bare === 'poTurnIn') d.wide = false;   // 沿用各自的上下限
     if (t5) { const m = T5SUB[d.cat + '|' + d.sub]; if (m) { d.cat = m.split('|')[0]; d.sub = m.split('|')[1]; } for (const [re, c, s] of T5RE) if (re.test(k)) { d.cat = c; d.sub = s; } }

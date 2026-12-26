@@ -27,14 +27,82 @@
     $('ma-club').innerHTML = ids.map(id => option(id, H.describe(id))).join('');
     $('ma-club').value = club;
   }
-  function seasonsFor(query) {
-    if (!query) return eraTeams();
-    const matches = H.clubIds.filter(id => {
-      const t=GM.NBA[id];
-      return [id, t.city, t.name, t.city+t.name, t.year+t.name, t.year+t.city+t.name, H.describe(id)]
-        .some(x=>normal(x).includes(query));
-    });
-    return matches.length ? matches : eraTeams().filter(id => teamInfo(id).fields.some(x=>x.includes(query)));
+  // 赛季从实际出场名单检索，不把代表卡的巅峰球队当成该年球队。
+  let scope = 'auto', editionNames, clubTerms;
+  const fullNames = new Map();
+  function findEditions(query) {
+    if (!editionNames) {
+      editionNames = new Map(GM.ROSTER.map(k => [k, PH.arcade.nameFields(GM.ARCH[k]).map(normal).filter(Boolean)]));
+      for (const [k, fields] of editionNames) for (const n of fields) {
+        if (!fullNames.has(n)) fullNames.set(n, new Set());
+        fullNames.get(n).add(k);
+      }
+      clubTerms = new Map(H.clubIds.map(id => {
+        const {city,name,code} = GM.NBA[id];
+        return [id, [city,name,city+name,code].map(normal)];
+      }));
+    }
+    // 年份可放在人名或球队前后。两位数使用赛季结束年。
+    // 保留 76 人队名、括号里的同名区分年份，以及球员索引后缀。
+    const masked = query.replace(/76人|ak47|地表最强175|\(\d{4}\)/g, part => '·'.repeat(part.length));
+    const date = !fullNames.has(query) && !editionNames.has(query) && masked.match(/(\d{8}|\d{6}|\d{4}|\d{2})(?:赛季|年)?/);
+    const term = date ? query.slice(0,date.index)+query.slice(date.index+date[0].length) : query;
+    const exactTeams = new Set();
+    for (const [id, terms] of clubTerms) if (terms.includes(term)) exactTeams.add(id);
+    // 完整队码 SAS 和人名 Dee Brown 优先，避免把别人的名字片段当成命中。
+    const matches = new Map();
+    function names(q) {
+      if (fullNames.has(q)) return fullNames.get(q);
+      if (!matches.has(q)) {
+        const partial = new Set();
+        for (const [k, fields] of editionNames) {
+          if (k === q || fields.some(n => n.includes(q))) partial.add(k);
+        }
+        matches.set(q, partial);
+      }
+      return matches.get(q);
+    }
+    const found = new Map();
+    for (const [id, terms] of clubTerms) {
+      const year = H.yearOf(id);
+      if (date && ![String(year), id.slice(2,4), normal(H.season(year)), String(year-1)+year].includes(date[1])) continue;
+      const roster = PH.historyData.clubs[id];
+      if (!term || exactTeams.has(id)) { found.set(id, roster); continue; }
+      // 铁人、喷气机既是历史队名也是绰号，两类结果都保留。
+      if (fullNames.has(term)) {
+        const rows = roster.filter(([k]) => fullNames.get(term).has(k));
+        if (rows.length) found.set(id, rows);
+        continue;
+      }
+      if (exactTeams.size) continue;
+      const candidates = [names(term)];
+      for (const t of terms) {
+        if (term.startsWith(t)) candidates.push(names(term.slice(t.length)));
+        if (term.endsWith(t)) candidates.push(names(term.slice(0,-t.length)));
+      }
+      if (!players() && terms.some(t => t.includes(term))) found.set(id, roster);
+      else {
+        const rows = roster.filter(([k]) => candidates.some(set => set.has(k)));
+        if (rows.length) found.set(id, rows);
+      }
+    }
+    return found;
+  }
+  function classicResults(query) {
+    const found = findEditions(query);
+    const matches = [], local = [];
+    for (const [id, rows] of found) for (const row of rows) {
+      const info = H.editionPreview(GM.ARCH,id,row,sort);
+      if (positions.size && !ctx.playerPositions(info).some(p => positions.has(p))) continue;
+      matches.push(info);
+      if (id === club) local.push(info);
+    }
+    const here = scope === 'local' || (scope === 'auto' && local.length > 0);
+    put('ma-local', H.yearOf(club) + GM.NBA[club].name + ' · ' + local.length);
+    put('ma-archive', '所有赛季 · ' + matches.length);
+    $('ma-local').setAttribute('aria-pressed', String(here));
+    $('ma-archive').setAttribute('aria-pressed', String(!here));
+    return (here ? local : matches).sort((a,b) => metric(b,sort)-metric(a,sort) || b.ovr-a.ovr).map(x=>x.key);
   }
   function member(a) {
     switch (pool) {
@@ -70,12 +138,13 @@
   }
   function results() {
     const query = normal(players() ? playerQ : teamQ);
+    if (players() && classic() && query) return classicResults(query);
     if (players()) return (classic() ? H.eraRoster(club) : GM.ROSTER).filter(k => {
       const a = GM.ARCH[k];
       return member(a) &&
         (!positions.size || ctx.playerPositions(a).some(p => positions.has(p))) && (!query || playerIndex.get(a.baseKey || k).some(f => f.includes(query)));
     }).sort((a, b) => metric(GM.ARCH[b], sort) - metric(GM.ARCH[a], sort) || GM.ARCH[b].ovr - GM.ARCH[a].ovr);
-    if (classic()) return seasonsFor(query);
+    if (classic()) return query ? [...findEditions(query).keys()] : eraTeams();
     const teams = conf === 'all' ? PH.T5.teamList() : ctx.conferences[conf === 'east' ? '东部' : '西部'];
     return teams.filter(k => !query || teamInfo(k).fields.some(f => f.includes(query)));
   }
@@ -122,10 +191,13 @@
     press('ma-pool', 'button', b => b.dataset.pool === (pool === '75' ? 'LEG' : pool in GM.NBA && pool !== 'LEG' || pool === 'rook' ? 'pro' : pool));
     press('ma-pos', 'button', b => b.dataset.position ? positions.has(b.dataset.position) : !positions.size);
     press('ma-team-filters', 'button', b => b.dataset.conf === conf);
-    $('ma-era-tools').hidden = !classic();
+    const searching = classic() && players() && !!normal(playerQ);
+    $('ma-edition-scope').hidden = !searching;
+    $('ma-era-tools').hidden = !classic() || searching;
     $('ma-team-filter').hidden = classic();
     $('ma-team-filter').value = (pool in GM.NBA && pool !== 'LEG') || ['FA','rook','75'].includes(pool) ? pool : '';
-    $('ma-search').placeholder = classic() ? (players() ? '在这支球队中找球员' : '跨年代搜球队，如 96公牛') : players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
+    $('ma-search').placeholder = classic() ? (players() ? '搜球员、年份或球队，如 麦迪 马刺' : '跨年代搜球员或球队，如 96公牛') : players() ? '搜中英文名、球队或简称' : '搜球队、城市、简称或首发球员';
+    $('ma-search').setAttribute('aria-label', $('ma-search').placeholder);
     $('ma-sort').value = sort;
     $('ma-clear').hidden = !(players() ? playerQ : teamQ);
     $('ma-compare').hidden = !players();
@@ -142,10 +214,12 @@
     if (!kind) return;
     const q = players() ? playerQ : teamQ;
     if ($('ma-search').value !== q) $('ma-search').value = q;
-    const key = JSON.stringify([kind,q,pool,[...positions],sort,conf,era,season,club]);
+    if (!classic() || !normal(q)) scope = 'auto';
+    const key = JSON.stringify([kind,q,pool,[...positions],sort,conf,era,season,club,scope]);
     if (key !== lastList) page = 0;
     if (key !== lastList || page !== +$('ma-list').dataset.page) {
       const list = $('ma-list'), items = results();
+      list.classList.toggle('ma-classic',classic());
       list.classList.toggle('ma-featured', players() && pool === 'LEG' && !normal(q) && !positions.size);
       const focused = document.activeElement?.closest('#ma-list [data-ma-pick]')?.dataset.maPick;
       const cursors = ['pf','pf2'].map(c => list.querySelector('.' + c)?.dataset.maPick);
@@ -159,7 +233,7 @@
       lastList = key;
       for (let i = 0; i < 2; i++) if (cursors[i]) list.querySelector('[data-ma-pick="' + cursors[i] + '"]')?.classList.add(i ? 'pf2' : 'pf');
       if (focused) list.querySelector('[data-ma-pick="' + focused + '"]')?.focus({ preventScroll: true });
-      put('ma-count', String(items.length).padStart(2, '0') + (players() ? ' 名球员' : ' 支球队'));
+      put('ma-count', String(items.length).padStart(2, '0') + (!players() ? ' 支球队' : classic() && normal(q) ? ' 张赛季卡' : ' 名球员'));
     }
     mark();
   }
@@ -210,6 +284,7 @@
       if (players()) {
         if (!classic() && !playerQ.trim() && value.trim()) { beforeSearch = pool; pool = 'all'; }
         if (playerQ.trim() && !value.trim() && beforeSearch !== null) { pool = beforeSearch; beforeSearch = null; }
+        if (playerQ !== value) scope = 'auto';
         playerQ = value;
       } else teamQ = value;
       draw();
@@ -237,6 +312,7 @@
         $('ma-search').value = ''; $('ma-search').dispatchEvent(new Event('input')); $('ma-search').focus(); return;
       }
       if (b.hasAttribute('data-pool')) { pool = b.dataset.pool; playerQ = ''; beforeSearch = null; setEra(); }
+      else if (b.hasAttribute('data-edition-scope')) scope = b.dataset.editionScope;
       else if (b.hasAttribute('data-position')) { const p = b.dataset.position; if (!p) positions.clear(); else if (positions.has(p)) positions.delete(p); else positions.add(p); }
       else if (b.hasAttribute('data-conf')) { conf = b.dataset.conf; teamQ = ''; setEra(); }
       else if (b.hasAttribute('data-ma-reset')) { playerQ = teamQ = ''; pool = 'pro'; beforeSearch = null; positions.clear(); conf = 'all'; $('ma-search').focus(); }

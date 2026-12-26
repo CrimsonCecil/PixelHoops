@@ -626,6 +626,7 @@
     ['stlPassWindow', 'def', '主动截传 触球窗口', 0.065, 0.02, 0.14, 0.005, '越大伸手前后越多时间能截到球；秒'],
     ['stlPassHand', 'def', '主动截传 手部判定半径', 0.25, 0.12, 0.35, 0.01, '越大球越容易擦到截传的手；从手到球心的距离，米'],
     ['stlPassGrip', 'def', '主动截传 抓稳概率', 0.88, 0, 1, 0.01, '越大对准球路伸手后越容易抓住；仍受能力、球种与触球位置影响'],
+    ['stlPassHitT', 'def', '截传 拿稳球时停顿', 0.09, 0, 0.2, 0.01, '越大双方截下传球时停顿越久；秒，0 关闭，不影响掏球和捅球'],
     ['stlPassMiss', 'def', '主动截传 扑空恢复', 0.50, 0.15, 0.95, 0.01, '越大扑空后补步、刹住重心的时间越长；秒'],
     ['stlSqv', 'def', '抢断 挤位扣分', 4, 0, 10, 0.1, '点：每次伸手扣掉的卡位值（sqv）'],
     ['stlR', 'def', '抢断 够得着距离', 1.4, 0.5, 3, 0.05, '米：离持球人超过这个距离直接落空'],
@@ -708,10 +709,10 @@
     ['stlPokeVol', 'def', '抢断 捅球音效音量', 1, 0, 2, 0.05, '倍率：捅球拍击与亮音，0 关闭；仍受设置中的音效和总音量控制'],
     ['stlPokeFxT', 'def', '抢断 捅球切痕时长', 0.30, 0, 0.6, 0.01, '秒：白芯切痕在脱手点停留的现实时间，0 关闭切痕'],
     ['stlPokeFxRange', 'def', '抢断 捅球切痕范围', 1.35, 0.6, 2, 0.05, '倍率：只调切痕的前伸和侧向展开，不改抢断距离'],
-    ['stlPokeHitT', 'def', '抢断 捅球命中顿帧', 0.06, 0, 0.2, 0.01, '秒：散球脱手瞬间的停顿；联机和回放不触发'],
+    ['stlPokeHitT', 'def', '抢断 捅球命中顿帧', 0.06, 0, 0.2, 0.01, '秒：掏球或捅球后防守方拿稳球时的停顿；回放不重复触发'],
     ['stlPokeShake', 'def', '抢断 捅球命中震屏', 4, 0, 12, 0.5, '像素：只在切成散球的瞬间轻震'],
-    ['stlPokeSlowT', 'def', '抢断 捅球慢动作时长', 0.36, 0, 2, 0.01, '秒：顿帧后的短慢放；联机和回放不触发'],
-    ['stlPokeSlowK', 'def', '抢断 捅球慢动作速度', 0.45, 0.05, 1, 0.05, '倍率：仅捅球触发的慢动作'],
+    ['stlPokeSlowT', 'def', '抢断 捅球慢动作时长', 0.36, 0, 2, 0.01, '秒：双方抢断顿帧后的慢放；回放不重复触发'],
+    ['stlPokeSlowK', 'def', '抢断 捅球慢动作速度', 0.45, 0.05, 1, 0.05, '倍率：捅球、直接抢断和拦截传球的慢动作'],
     ['stlPokeHz', 'def', '抢断 捅球闪光频率', 3, 0, 8, 0.1, '次/秒：只影响散球提示'],
     ['stlPokeFlash', 'def', '抢断 捅球闪光强度', 0.8, 0, 1, 0.05, '透明度：0 关闭闪光，不影响比赛'],
     ['stlPokeCredT', 'def', '抢断 捅球记账窗口', 3, 0, 10, 0.1, '秒：防守方在窗口内捡球才记抢断和失误'],
@@ -1258,7 +1259,7 @@
     // 旧机位的两套值留在原键上供读档与导出；新机位只共用原来的横向跟随和焦点位置。
     ['rpCamZ', 'pace', '回放 机位高度', 0.9, 0.3, 8, 0.1, '米：进球回放的机位高度，越低越仰视'],
     ['rpCamLift', 'pace', '回放 机位抬高', 2.5, 0, 6, 0.1, '米：在机位高度上再抬高多少，越大越俯视'],
-    ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 1, 0.05, '比例：回放机位横向跟主角多少；0 对着篮筐不动，1 始终正对主角'],
+    ['rpCamFollow', 'pace', '回放 横向跟随', 0.85, 0, 2, 0.05, '越大主角越靠近画面中央，0 固定篮筐，1 平滑跟随焦点，2 主角横向居中'],
     ['rpCamMid', 'pace', '回放 焦点位置', 0.5, 0, 1, 0.05, '比例：画面中心放在主角到篮筐连线上的哪一点；0 主角，1 篮筐'],
     ['rpCamLens', 'pace', '回放 镜头焦距', 1.6, 0.6, 3, 0.05, '倍数：回放用多长的镜头；越长主角越大、主角和篮筐的远近差越小'],
     ['rpCamNear', 'pace', '回放 最近距离', 14, 0, 40, 0.1, '米：回放镜头离主角多远（1V1 再乘 1V1 距离倍数）'],
@@ -1555,6 +1556,7 @@
   // 角度以主角所在半边为正方向，旧底线斜角为负时也能绕到另一边。
   const orbitRows = [
     ['rpAngle', '环绕角度', 360, 1, (get, base, three) => base ? 180 - get('rpBaseAng') : three ? 0 : get('rpSide1'), '越大越沿主角所在侧绕场一周，0° 从身后看，180° 从对面看'],
+    ['rpPitch', '俯仰角', 90, 0.5, () => 0, '越大镜头越向上仰，越小越向下俯，0° 沿用自动取景', -90],
     ['rpAnchor', '距离基准', 1, 1, (get, base) => +base, '开：以篮筐为距离基准，关：跟随主角'],
     ['rpHeight', '机位高度', 14, 0.1, (get, base) => base ? get('rpBaseZ') : get('rpCamZ') + get('rpCamLift'), '越大机位离地越高（米）'],
     ['rpDistance', '机位距离', 128, 0.1, (get, base, three) => base ? get('rpBaseNear') : get('rpCamNear') * (three ? 1 : get('rpNear1')), '越大机位离所选基准越远（米）'],
@@ -3061,7 +3063,7 @@
     if (!pl || !BADGES[key] || !hasB(pl, key) || G.mode === 'demo') return;
     const L = G.bpops || (G.bpops = []), now = G.time;
     if (L.some((x) => x.pid === pl.id && x.key === key && now - x.t0 < 2.5)) return;
-    L.push({ pid: pl.id, key: key, name: BADGES[key].name, t0: now }); if (L.length > 6) L.shift(); sfx('badge');
+    L.push({ pid: pl.id, key: key, name: BADGES[key].name, t0: now }); if (L.length > 6) L.shift(); if (key !== 'pick') sfx('badge');
   }
   // 数据大字反馈：得分/篮板/助攻/抢断/盖帽增加时记一条，main.js 负责显示（1V1 / 3V3）
   function spop(pl, k, n) {
@@ -3603,11 +3605,17 @@
     return route === 'help' && d <= 4.5 || route === 'paint' && d <= 3.6 ||
       route === 'wing' && d >= 3 || route === 'press' && d >= 3.8;
   }
+  // 勾手专属也能靠其他背身或近筐动作发动。只替换角落提示，保留技能名和统计标签。
+  function legacyPostCue(skill, a, kind) {
+    if (skill.route !== 'post' || a.V?.hook || !/[勾钩]/.test(skill.name)) return;
+    if (kind === 'dunk') return a.name || DK[a.v] || '篮下扣篮';
+    return a.V?.name || (kind === 'lay' ? '上篮' : a.V?.post ? '背身跳投' : '近筐跳投');
+  }
   function legacyChance(pl, df, a, kind, d, three, c, prob, timing, green) {
     if (a.skill || a.postSignature || a.alley || a.shootingFoul || !(prob > .05 && prob < 1)) return prob;
     if (timing < .55 && c < .65 && legacyAttack(pl, a, kind, d, three, c)) {
       prob += Math.min(.024, (1 - prob) * .08) * (1 - c);
-      fireSkill(pl);
+      fireSkill(pl, null, false, legacyPostCue(pl.arch.skill, a, kind));
     }
     if (!green && legacyStop(pl, df, d, c)) {
       prob -= Math.min(.02, prob * .1);
@@ -3615,7 +3623,7 @@
     }
     return prob;
   }
-  function fireSkill(pl, label, compact = false) {
+  function fireSkill(pl, label, compact = false, cue) {
     const S = pl.arch.skill;
     const cooldown = { shaq:22, ginobili:18, kobe:16, barkley:20, tmac:15, rodman:K.rodCd, bwallace:K.benCd,
       rallen:K.rayCd, curry:K.skCurryCd, tatum:K.jtCd };
@@ -3628,7 +3636,7 @@
     // 小加成使用独立的角落提示，保留出手反馈，不减速或覆盖主招插屏。
     if (compact || S.type === 'legacy') {
       const list = G.bpops || (G.bpops = []);
-      list.push({ pid: pl.id, key: 'signature', name: pl.sk.lastLabel, t0: G.time });
+      list.push({ pid: pl.id, key: 'signature', name: cue || pl.sk.lastLabel, t0: G.time });
       if (list.length > 6) list.shift();
       pl.skAu = G.time + 1.15;
       sfx('badge');
@@ -4519,7 +4527,11 @@
   // o: { x,y,z, col, cols, led, sfx, hero:[大标题, 副标题] }
   function hype(tier, pl, o) {
     const T = TIER[tier], F = G.fx, col = o.col || '#ffd24a', cols = o.cols || [col, '#ffffff'];
-    if (T.hit) F.hit = Math.max(F.hit, T.hit); if (T.slow) F.slow = Math.max(F.slow, T.slow);
+    // 抢断的粒子、欢呼和精彩度仍按动作档位计算。球权确认时再统一控制节奏。
+    if (!o.takeaway) {
+      if (T.hit) F.hit = Math.max(F.hit, T.hit);
+      if (T.slow) F.slow = Math.max(F.slow, T.slow);
+    }
     if (!o.dunk) { if (T.sh) shake(T.sh); if (T.fl) flash(tier >= 3 ? '#ffffff' : col, T.fl); }
     if (pl && tier >= 1) pl.flash = 0.15 + 0.08 * tier;
     if (T.ring && !o.dunk) { F.rings.push({ x: o.x, y: o.y, z: o.z, t: 0, T: 0.4 + 0.05 * tier, col: col, R: 1.4 + 0.5 * tier }); if (T.ring > 1) F.rings.push({ x: o.x, y: o.y, z: o.z, t: -0.1, T: 0.5, col: '#ffffff', R: 1.0 + 0.4 * tier }); }
@@ -4535,11 +4547,17 @@
   }
   const HS = [0, 20, 48, 85];
   const BIG = {
-    steal: { col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff', '#7dff8a'], led: 'STEAL  抢断', sfx: 'bigsteal', noCz: true },
+    steal: { col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff', '#7dff8a'], led: 'STEAL  抢断', takeaway: true, noCz: true },
     block: { col: '#ff6b5e', cols: ['#ffffff', '#ffe14a', '#ff6b5e'], led: 'BLOCKED  盖帽', sfx: 'bigblock', noCz: true },
     oreb: { col: '#7dff8a', cols: ['#7dff8a', '#ffffff', '#ffe14a'], led: 'OFFENSIVE REBOUND  进攻篮板', sfx: 'oreb' },
   };
   function bigPlay(kind, pl, x, y, z, tier, hs) { const B = BIG[kind]; hype(tier == null ? 1 : tier, pl, Object.assign({ x: x, y: y, z: z, hs: hs || 0 }, B)); }
+  function interceptionTeam() {
+    // 经理人执教第 0 队，六名球员均由电脑控制。普通观战仍使用中性提示。
+    if (G.mode === 't3') return PH.T3?.T?.manager ? 0 : PH.T3?.T?.localTeam ?? null;
+    if (G.mode === 't5') return PH.T5?.T?.hum >= 0 ? PH.T5.T.hum : null;
+    return G.mode === '2p' && !audioSink ? null : 0;
+  }
   function interceptionStyle(team, localTeam) {
     return localTeam == null ? { col: '#5ee0ff', sfx: 'steal' } : team === localTeam ? { col: '#7dff8a', sfx: 'interceptGood' } : { col: '#ff6b5e', sfx: 'interceptBad' };
   }
@@ -4555,11 +4573,6 @@
     // 一次触球只同步一个标记。像素尾迹在投影后展开，避免远景下叠在球心上。
     emitPart({ ...makePart(x, y, z, ux * 0.55, uy * 0.55, 0, style.col, life, 0, 4),
       interceptSnap: snap, interceptBy: pl.id, interceptTeam: team });
-    if (recovered) sfx('interceptRecover');
-    else {
-      audioSink?.('intercept', team);
-      if (PH.audio) PH.audio.play(style.sfx);
-    }
   }
   function passIntercept(pl, localTeam, touchHand) {
     const b = G.ball;
@@ -4637,9 +4650,8 @@
   // 盖帽后的球路
   function blockBall(df, sh, hp, st) {
     if (st !== 'catch' && df.action && df.action.pinQ && pinBall(df, sh, hp)) return;
-    const l = Math.hypot(sh.x - df.x, sh.y - df.y) || 1, ux = (sh.x - df.x) / l, uy = (sh.y - df.y) / l;
     if (st === 'catch') {
-      looseBall({ x: df.x + ux * 0.2, y: df.y + uy * 0.2, z: df.z + df.h }, 0, 0, 0, df.id); G.ball.noPick = 0; G.ball.wasShot = false; pickup(df); sfx('ui');
+      looseBall(hp, 0, 0, 0, df.id); G.ball.noPick = 0; G.ball.wasShot = false; pickup(df); sfx('ui');
     } else if (st === 'chase') looseBall(hp, rr(-1.2, 1.2), rr(0.2, 1.2), rr(1.2, 2.4), df.id);
     else blkFly(df, sh, hp, st === 'facial');
   }
@@ -5577,10 +5589,10 @@
     if (own && PH.audio) PH.audio.play('rebound');
   }
   // 3V3 球权转换提示：记下转换（联机同步 G.poss），丢球的一方听到提示音；标记和地面光环由 main.js / render.js 按本机队伍画
-  function possCue(pl, why) {
+  function possCue(pl, why, takeover) {
     const tm = TM(pl);
     G.poss = { tm: tm, id: pl.id, why: why, t: G.time };
-    if (why === 'int' || why === 'recover') return;   // 截传及漏传后的接管已有触球声。
+    if (takeover) return;   // 保留地面提示，不再叠加失球音。
     audioSink?.('poss', tm);
     const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
@@ -5596,8 +5608,15 @@
     const passRecovered = reason !== 'intercept' && !dropFrom && b.state === 'loose' && !b.wasShot && !b.dead &&
       G.phase === 'live' && !G.replay && !isO(pl) && !!G.h5?.passRecovery?.(pl);
     const tookPass = reason === 'intercept' || passRecovered;
-    const local = tookPass && G.players.find(p => p.ring && !p.off && p.ctrl !== 'cpu');
     const missVoice = b.missVoice;
+    // 只接续本次盖帽本人收回的球。普通篮板、截传、漏接空接仍走各自的接球动作。
+    pl.blockGather = null;
+    if (pl.action?.type === 'block' && pl.action.bst && !pl.action.rbS && b.state === 'loose' &&
+        b.lastTouch === pl.id && !b.wasShot && !b.dead && !b.looseAlley && !tookPass && G.phase === 'live') {
+      const air = (pl.vz + Math.sqrt(pl.vz * pl.vz + 2 * GP * pl.z)) / GP, k = PH.dishRig(pl);
+      pl.blockGather = { take: scoopLocal(pl, [b.x, b.y, b.z]), T: clamp(air, 0.16, 0.30),
+        L: scoopLocal(pl, k.handL), R: scoopLocal(pl, k.handR) };
+    }
     b.dishFrom = null; b.missVoice = null;
     for (const p of G.players) comboEnd(p);
     for (const p of G.players) if (playerIdentity(p.arch) === 'rodman') { p.sk.rodUntil = -Infinity; if (p.action) p.action.rodClaimed = true; }
@@ -5611,6 +5630,9 @@
       playLoss(pokeFrom); G.stats[pokeFrom.id].tov++;
     }
     const creditedPoke = pokeBy && pokeFrom && G.phase === 'live' && G.time - poke.t <= K.stlPokeCredT && TM(pl) === TM(pokeBy);
+    const change = !isO(pl);
+    const takeover = change && !b.wasShot && !b.dead && G.phase === 'live' &&
+      (tookPass || creditedPoke || cleanStrip);
     if (creditedPoke) {
       playLoss(pokeFrom);
       G.stats[pokeBy.id].stl++; G.stats[pokeFrom.id].tov++; spop(pokeBy, 'stl'); legacyRecovery(pokeBy);
@@ -5622,13 +5644,18 @@
     b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z;
     if (passRecovered) {
       // 3V3 的漏传由对方拿稳，也是一次完整的传球接管。
-      passTakeEffect(pl, local?.tm, [b.x, b.y, Math.max(b.z, 0.10)], G.mode === 't3' ? 'catch' : 'recover');
-    } else if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
+      passTakeEffect(pl, interceptionTeam(), [b.x, b.y, Math.max(b.z, 0.10)], G.mode === 't3' ? 'catch' : 'recover');
+    } else if (reason !== 'intercept' && b.state === 'loose' && pl.ctrl !== 'cpu' && G.phase === 'live') { b.fl = 0.5; pl.grabT = G.time; if (!b.wasShot && !takeover) sfx('grab'); G.fx.rings.push({ x: pl.x, y: pl.y, z: 0.1, t: 0, T: 0.42, col: '#ffffff', R: 1.5 }, { x: pl.x, y: pl.y, z: 0.1, t: -0.08, T: 0.4, col: pl.team.css || '#5ee0ff', R: 1.0 }); burst(b.x, b.y, b.z, 8, ['#ffffff', '#fff6c8', '#ffd24a'], 2.2, 0.3, 8); }
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
     pl.drib = 0; pl.handLead = 0; pl.handSwap = null; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
-    const change = !isO(pl), keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
-    if (change && !wasShot && !b.dead && (tookPass || creditedPoke || cleanStrip)) actionZoom('Steal', b.x, b.y, b.z, pl.id);
+    const keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
+    if (takeover) {
+      actionZoom('Steal', b.x, b.y, b.z, pl.id);
+      // 同一次抢断只在防守方拿稳时发一个球权事件。联机接收方按自己的队伍选择声音。
+      if (pl.action?.type === 'dive') pl.action.takeover = true;
+      stealBeat(TM(pl), tookPass ? K.stlPassHitT : K.stlPokeHitT);
+    }
     if (change) { if (playCPU(pl)) { pl.ai.call = null; pl.ai.su = null; } G.illId = -1; G.off = TM(pl); G.needClear = !train && G.mode !== 't5' && !isThree(pl.x, pl.y); if (!train && G.mode !== 't5') float(G.needClear ? '球权转换 · 先出三分线' : '球权转换', pl, '#5ee0ff', 0); }
     if (wasShot) {
       pl.ib = pl.buf = pl.finQ = null; pl.jbuf = 0;
@@ -5641,8 +5668,7 @@
       }
     }
     if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) {
-      possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl');
-      if (tookPass && !wasShot && !b.dead && local && TM(local) === TM(pl) && stealBeat()) sfx('interceptSlow');
+      possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl', takeover);
     }
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
@@ -7759,9 +7785,28 @@
     const q = a.passSteal, w = sm(stridePhase(a.t, q.brake, lerp(q.brake, a.T, 0.83)));
     return strideMix(strideWorld(p, q, q.take), gatherWorld(p), w);
   }
-  function cradleHands(p, center) {
+  function cradleHands(p, center, blockHold = false) {
     const x = 0.105 * Math.sin(p.face), y = -0.105 * Math.cos(p.face), [cx, cy, cz] = center;
-    return { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true, secured: true };
+    const hands = { L: [cx - x, cy - y, cz - 0.025], R: [cx + x, cy + y, cz - 0.025], follow: 0, intercept: true };
+    // 抓帽只借用双手护球。截传接稳时的 secured 还会固定脚步和朝向，不能带入盖帽后的攻防转换。
+    if (blockHold) hands.blockHold = true; else hands.secured = true;
+    return hands;
+  }
+  // 从触球点随身体下降，在落地前屈肘收至胸前。侧后方的回弹球绕肩收进来，避开头和躯干。
+  function carryBlockGather(p, b) {
+    const q = p.blockGather;
+    const t = G.time - p.gotT, w = sm(clamp(t / q.T, 0, 1)), facing = { f0: p.face };
+    const center = strideMix(strideWorld(p, facing, q.take), gatherWorld(p), w);
+    const forward = 4 * w * (1 - w) * Math.max(0, 0.18 - 0.5 * q.take[1]);
+    center[0] += Math.cos(p.face) * forward;
+    center[1] += Math.sin(p.face) * forward;
+    [b.x, b.y, b.z] = center; b.cT = 0;
+    // 触球手先稳住球，另一只手从原姿势合拢。渲染仍限制真实臂长。
+    const hold = cradleHands(p, center, true);
+    const close = side => toward3(strideWorld(p, facing, q[side]), hold[side], 12 * t);
+    // 沿用接稳后的双手姿势，落地站定时继续抱球，第一拍运球或传球自然解除。
+    p.pose.passHands = { ...hold, L: close('L'), R: close('R') };
+    if (w === 1 && !p.action) p.blockGather = null;
   }
   // 漏接的空接仍是活球。球照常落；只动有限臂长的手，不挪身体补距离。
   const palmGap = (h, b) => Math.hypot(h[0] - b.x, h[1] - b.y, h[2] - b.z);
@@ -7824,7 +7869,8 @@
     if (last?.intercept) delete p.pose.passHands;
     const q = a?.passSteal;
     if (!q) {
-      if (last?.secured && !a && !p.stun && p.gather && !p.post && liveCarrier(p)) p.pose.passHands = cradleHands(p, gatherWorld(p));
+      if ((last?.secured || last?.blockHold) && !a && !p.stun && p.gather && !p.post && liveCarrier(p))
+        p.pose.passHands = cradleHands(p, gatherWorld(p), last.blockHold);
       return;
     }
     const rig = PH.rig(p, p.pose, false), r = passStealSettle(a);
@@ -7956,13 +8002,18 @@
       [hand + 'p']: 0.33 + 0.48 * recoil + 0.25 * brace, [hand + 'q']: 0.24 + 0.14 * brace, [hand + 'e']: 0.60 + 0.87 * recoil,
       [other + 'p']: 0.32 + 0.54 * recoil + 0.33 * brace, [other + 'q']: 0.30 + 0.86 * recoil + 0.82 * brace, [other + 'e']: 0.35 + 0.14 * brace };
   }
-  function stealBeat() {
-    if (PH.game.isOnline?.() || G.replay) return false;
+  function stealBeat(team, hitT) {
+    // 联机由房主统一推进比赛钟，客机只接收快照，不二次减速。
+    if (G.phase !== 'live' || G.replay || G.mode === 'demo' || PH.tapeView?.open) return;
+    audioSink?.('intercept', team);
+    PH.audio?.play(interceptionStyle(team, interceptionTeam()).sfx);
     const F = G.fx;
-    F.hit = Math.max(F.hit, K.stlPokeHitT);
-    if (K.stlPokeSlowT <= 0 || (F.slow > 0 && F.slowScale == null)) return false;
-    F.slow = Math.max(F.slow, K.stlPokeSlowT); F.slowScale = K.stlPokeSlowK; F.slowC = 0;
-    return true;
+    F.hit = Math.max(F.hit, hitT);
+    // 关掉慢动作、仅留顿帧时也保护这几帧。fxSlowSkip 在两段均结束时清除倍率。
+    if (K.stlPokeSlowT <= 0 && hitT <= 0) return;
+    F.slow = Math.max(F.slow, K.stlPokeSlowT);
+    F.slowScale = K.stlPokeSlowK;
+    F.slowC = 0;
   }
   function pokeImpact(x, y, z, a) {
     const b = G.ball;
@@ -7973,7 +8024,6 @@
       part(x + c * 0.17, y + s * 0.17, z + (i - 1) * 0.095, c * v, s * v, 0.36 + i * 0.21, i === 1 ? '#fff9de' : '#ffd34e', 0.14, 5, 1);
     }
     shake(K.stlPokeShake);
-    stealBeat();
   }
   // 飞身扑球（参考 2K 的 Hustle / Dive for loose ball）：散球时按抢断键，朝球扑出去。
   // 拼劲（速度/爆发/篮板/抢断）决定扑多远、多快；体重大的人扑得短、起来慢；扑空要趴在地上一会儿
@@ -8033,7 +8083,7 @@
     if (e >= a.air + a.slide + a.rec) { pl.action = null; pl.recT = G.time + 0.18; pl.landT = G.time; }
   }
   function finishDiveGrab(pl, a) {
-    a.got = true; float('扑到了', pl, '#7dff8a'); tkAdd(pl, 5); G.fx.cheer = Math.max(G.fx.cheer, 1.2); sfx('steal');
+    a.got = true; float('扑到了', pl, '#7dff8a'); tkAdd(pl, 5); G.fx.cheer = Math.max(G.fx.cheer, 1.2); if (!a.takeover) sfx('steal');
   }
 
   function hesitationInput(pl, inp, q) {
@@ -9048,6 +9098,8 @@
         if (pl.gaT > K.gaTravelT && violation(pl, '走步')) return;
       }
     }
+    // 很晚才抓到的球落地后继续随手收稳，起步或换动作则立即交还原来的控球逻辑。
+    if (pl.blockGather && (!liveCarrier(pl) || !pl.gather || pl.stun || pl.post || a && a.type !== 'block')) pl.blockGather = null;
     if (!a && rs?.wait && rs.approach && !rs.frontRun) { pl.vx = pl.vy = 0; } // 只给静态试探刹脚；跑动前拨仍保留正常跑步直到辨清快拨／长推。
     else if (a?.passSteal && !pl.stun) passStealMove(pl, a, dt);
     else if (a && (a.type === 'move' || a.type === 'dive' || a.type === 'shot' && a.stride && a.stride.moving || (a.type === 'dunk' && !a.done) || a.inSteps) || !a && dribbleStep && dribbleStep.t >= dribbleStep.T) { /* 脚本位移（含最后一步），下一帧才交还左摇杆 */ }
@@ -9583,6 +9635,10 @@
     else if (an === 'block') {
       const ba = pl.action && pl.action.type === 'block' ? pl.action : null, st = ba && ba.bst, ht = st ? ba.t - ba.hitT : -1, rel = ba && ba.rel != null ? ba.rel : 1;
       const lg = { lA: 0.04, lB: t < 0.06 ? 0.6 : 0.1, rA: 0.04, rB: t < 0.06 ? 0.6 : 0.1 };
+      if (ba && pl.blockGather && pl.hasBall) {
+        set(lg); gatherArms(T, pl.h / 1.95, gatherBall(pl));
+        return T;
+      }
       if (ba?.verticalArm) {
         const rise = st ? 1 - clamp(ht / 0.24, 0, 1) : clamp(t / 0.12, 0, 1);
         const reach = { aRp: lerp(1.2, 3.05, rise), aRe: lerp(0.75, 0.05, rise), aRq: 0.08, aLp: 0.6, aLe: 0.8, aLq: 0.4 };
@@ -9961,6 +10017,8 @@
         liftDrop(pl, b, dt);
       } else if (pl.alleyGather && alleyCarryAction(a)) {
         carryAlleyGather(pl, b);
+      } else if (pl.blockGather && liveCarrier(pl)) {
+        carryBlockGather(pl, b);
       } else if (a?.passSteal?.take) {
         const target = passStealBall(pl, a), hand = PH.dishRig(pl)[a.passSteal.side > 0 ? 'handR' : 'handL'];
         const d = Math.hypot(...target.map((v, i) => v - hand[i]));
@@ -11773,13 +11831,17 @@
   }
   function t5end() { if (t5Saved) { CFG.shotClock = t5Saved.shotClock; t5Saved = null; } G.h5 = null; if (teamPlay()) { G.mode = 'cpu'; G.state = 'menu'; } }
   // 推进一帧；返回 false 表示处于命中停顿 / 慢动作的跳帧（team5 这一帧也不推进时钟）
-  function t5step(inps, dt, receiver, inbounder) {
-    const F = G.fx, ps = G.players;
+  function teamPace(dt) {
+    const F = G.fx;
     if (G.cutin) { G.cutin.t += dt; G.skSlow = 0; if (G.cutin.t >= Math.max(G.cutin.T, PH.ci ? PH.ci.dur(G.cutin) : 0)) G.cutin = null; }   // V3.9o 同 1V1：不冻结
     fxUpdate(dt); hzView();
     if ((F.hit > 0 || F.slow > 0) && finLive()) { F.hit = 0; F.slow = 0; }   // V4.3 同 1V1
     if (F.hit > 0) { F.hit -= dt; return false; }
-    if (slowSkip(dt)) return false;
+    return !slowSkip(dt);
+  }
+  function t5step(inps, dt, receiver, inbounder, paceChecked) {
+    const F = G.fx, ps = G.players;
+    if (!paceChecked && !teamPace(dt)) return false;
     G.time += dt;
     if (G.phase === 'ft') freeThrowInput(dt, inps[G.ft.id]);
     stepPlayers(ps, inps, dt, ps.length);
@@ -12241,14 +12303,14 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { begin: t5begin, end: t5end, step: t5step, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
     CSB: CSB, csBadge: csBadge, jumpLead3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
-    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
+    knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
   function zones(pl) {
@@ -12564,7 +12626,7 @@
     rpCamLift: ['回放 机位抬高', '越大回放机位越高、越偏俯视；米，和回放镜头高度相加'],
     rpCamMid: ['回放 焦点位置', '越大画面中心越靠篮筐，越小越靠主角；0.5 是主角和篮筐连线的中点'],
     rpCamLens: ['回放 镜头焦距', '越大回放里主角越大、越像长焦转播镜头；倍数'],
-    rpCamFollow: ['回放 横向跟随', '越大回放机位横向越跟着主角走、主角越靠画面中间；比例，0–1'],
+    rpCamFollow: ['回放 横向跟随', '越大主角越靠近画面中央，0 固定篮筐，1 平滑跟随焦点，2 主角横向居中'],
     rpCamNear: ['回放 镜头最近距离', '越大回放镜头离主角越远；米'],
     rpCamPad: ['回放 取景留边', '已停用：回放机位不再自动取景'],
     rpSide1: ['1V1 回放 侧向角度', '越大 1V1 回放机位越偏向主角那一侧边线、越能看到侧身；度，0 = 正后方'],
@@ -12809,10 +12871,10 @@
     stlPokeVol: ['捅球 音效音量倍数', '越大捅球拍击与亮音越响；0 = 静音，仍受全局音量控制'],
     stlPokeFxT: ['捅球 切痕时长', '越大切痕越晚散去；现实秒数，0 = 关闭切痕'],
     stlPokeFxRange: ['捅球 切痕范围', '越大切痕沿球路伸得越远、两侧张得越开；只影响画面'],
-    stlPokeHitT: ['捅球 命中顿帧时间', '越大捅球脱手或 3V3 我方接管传球时停得越久；联机不顿帧，0 = 关闭'],
+    stlPokeHitT: ['捅球 命中顿帧时间', '越大掏球或捅球后拿稳球时停顿越久；秒，0 关闭'],
     stlPokeShake: ['捅球 命中震屏幅度', '越大切成散球时画面轻震越明显；像素，0 = 关闭'],
-    stlPokeSlowT: ['捅球 慢动作时间', '越大捅球和 3V3 我方接管传球后的慢动作持续越久；现实秒数，联机与回放不触发'],
-    stlPokeSlowK: ['捅球 慢动作速度倍数', '越大捅球和 3V3 我方接管传球时的慢动作播放越快；1 = 正常速度'],
+    stlPokeSlowT: ['捅球 慢动作时间', '越大双方捅球、抢断或截传后慢放越久；现实秒数，0 关闭，联机由房主同步'],
+    stlPokeSlowK: ['捅球 慢动作速度倍数', '越大双方捅球、抢断或截传后播放越快；1 = 正常速度'],
     stlPokeHz: ['捅球 提示闪光频率', '越大散球提示闪得越快；次/秒'],
     stlPokeFlash: ['捅球 提示闪光强度', '越大散球提示越亮；透明度，0 = 关闭闪光'],
     stlPokeCredT: ['捅球 抢断记账窗口', '越大防守方越晚捡回捅球仍计抢断与失误；秒'],
@@ -13682,9 +13744,9 @@
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';
-      TU.reg(orbitRows.map(([key, label, max, step, read, note]) => ({
+      TU.reg(orbitRows.map(([key, label, max, step, read, note, min = 0]) => ({
         k: prefix + key, gm, note, label: gm.toUpperCase() + ' 回放 ' + label, cat: 'pace', sub: three ? '3V3 回放' : '回放', home: 'cam',
-        v: target[key], min: 0, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
+        v: target[key], min, max: three && key === 'rpDistance' ? 72 : max, step, wide: false, mode: key === 'rpAnchor' ? 'bool' : 'num',
         fromLegacy(data) {
           const get = k => Number.isFinite(+data[prefix + k]) ? +data[prefix + k] : TU.def(prefix + k);
           return read(get, get('rpView') >= 1, three);
@@ -13695,7 +13757,7 @@
     // 复用 3V3 的参数定义和出厂值，不继承其云档覆盖、旧回放别名或「跟随自己」。
     const managerRows = TU.list().filter(d => d.home === 'cam' &&
       (/^l1_camIn3/.test(d.k) || /^t3_(cv|cam)/.test(d.k) && d.k !== 't3_cvMe' ||
-        /^t3_rp(Pre|Post|SpN|SpH|SpM|CamMid|CamFollow|Angle|Anchor|Distance|Height|Lens)$/.test(d.k)));
+        /^t3_rp(Pre|Post|SpN|SpH|SpM|CamMid|CamFollow|Angle|Pitch|Anchor|Distance|Height|Lens)$/.test(d.k)));
     // 调参台放宽过速度的下限。零倍速会卡住回放，零焦距会让所有投影重合。
     const managerDefs = managerRows.map(({fromLegacy, ...d}) => ({
       ...d, k:'manager_' + d.k.slice(3), gm:'manager', wide:false, label:d.label.replace('3V3','经理人'),
