@@ -2252,8 +2252,11 @@
       // 继续露球的代价随次数增加。体力、出手余量和能否顶开对手都会改变取舍。
       const appetite = (0.08 + 0.26 * threat + 0.17 * craft) * foot.retry *
         clamp((clock - 2) / 2) * clamp((p.stam - 18) / 30) * (power ? 0.68 : 1) / probe.count;
+      // 只提高同一人守住首晃后的二晃意愿。接近上限时留出差别，三晃仍按原本的收势代价判断。
+      const ceiling = 0.72, base = Math.min(ceiling, appetite);
+      const second = probe.count === 1 ? Math.min(base, 0.9 * (ceiling - base)) : 0;
       probe.roll ??= view.sample();
-      const value = attempt.value + 0.32 * (Math.min(0.72, appetite) - probe.roll);
+      const value = attempt.value + 0.32 * (base + second - probe.roll);
       add('fake', value, '对手守在出手线上，再晃一次', { route:'pump', mark:mark.id });
       return;
     }
