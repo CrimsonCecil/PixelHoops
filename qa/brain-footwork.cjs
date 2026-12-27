@@ -164,39 +164,52 @@ try { assert.equal(trial(site).command,undefined,'关闭脚步后不得偷偷触
 finally { game.K.uuCpu=usage; }
 
 // 完整 auto 比赛不摆站位、不叫战术、不替换决策，无论何时都统计真实动作而非候选次数。
-begin(['kobe','sga','curry','kawhi','luka','jokic'],606814);
-let pumps=0, steps=0, landed=0, plays=0;
-const br=T.brain, step=br.step;
-br.step=p=>{
-  const input=step(p);
-  if(!p || !p.hasBall || T.pass)return input;
-  const c=br.last[p.id], cmd=input[p.id];
-  if(p.action?.kind==='uu') assert(!cmd.a3&&!cmd.a1&&!cmd.a2);
-  if(p.uuShot && !p.action){
-    assert(!['move','handle','fake'].includes(c.kind),'跨步落地不能再变向');
-    if(c.kind==='wait') assert(cmd.plannedStep && !cmd.mx && !cmd.my,'空输入收脚，防止边线纠偏替人运球');
-  }
-  if(c.kind==='upstep')assert(A.canUpStep(p)&&p.gather&&cmd.a3&&cmd.plannedStep);
-  if(c.kind==='handle')plays++;
-  return input;
-};
-for(let f=0;f<72000&&G.phase!=='over';f++){
-  const prev=G.players.map(p=>p.action);
-  T3.tick(1/60,{});
-  for(const p of G.players){
-    const a=p.action, b=prev[p.id];
-    if(a===b)continue;
-    if(a?.type==='fake')pumps++;
-    if(a?.kind==='uu'){
-      assert(b?.type==='fake' && !b.postFake && b.t>=.08);
-      steps++;
+function autoGame(n) {
+  begin(['kobe','sga','curry','kawhi','luka','jokic'],n);
+  let pumps=0, commands=0, steps=0, landed=0, plays=0, changes=0;
+  const br=T.brain, step=br.step;
+  br.step=p=>{
+    const input=step(p);
+    if(!p || !p.hasBall || T.pass)return input;
+    const c=br.last[p.id], cmd=input[p.id];
+    if(p.action?.kind==='uu') assert(!cmd.a3&&!cmd.a1&&!cmd.a2);
+    if(p.uuShot && !p.action){
+      assert(!['move','handle','fake'].includes(c.kind),'跨步落地不能再变向');
+      if(c.kind==='wait') assert(cmd.plannedStep && !cmd.mx && !cmd.my,'空输入收脚，防止边线纠偏替人运球');
     }
-    if(b?.kind==='uu' && b.t>=b.T && p.hasBall && p.uuShot){
-      assert(p.gather,'落脚收住球，不自动下球');
-      landed++;
+    if(c.kind==='upstep') {
+      assert(A.canUpStep(p)&&p.gather&&cmd.a3&&cmd.plannedStep);
+      commands++;
+    }
+    if(c.kind==='handle')plays++;
+    return input;
+  };
+  for(let f=0;f<72000&&G.phase!=='over';f++){
+    const prev=G.players.map(p=>p.action);
+    T3.tick(1/60,{});
+    for(const p of G.players){
+      const a=p.action, b=prev[p.id];
+      if(a===b)continue;
+      if(a?.type==='fake')pumps++;
+      if(a?.type==='move' && a.kind!=='uu')changes++;
+      if(a?.kind==='uu'){
+        assert(b?.type==='fake' && !b.postFake && b.t>=.08);
+        steps++;
+      }
+      if(b?.kind==='uu' && b.t>=b.T && p.hasBall && p.uuShot){
+        assert(p.gather,'落脚收住球，不自动下球');
+        landed++;
+      }
     }
   }
+  assert.equal(G.phase,'over');
+  assert.equal(steps,commands,'每场上下步指令都应执行，不能被其他动作覆盖');
+  assert(pumps>=steps && steps>=landed && plays>0 && changes>0,'每场都应实际运招，跨步次数不能超过假投次数');
+  return {n,pumps,steps,landed,plays,changes,score:G.score.slice()};
 }
-assert.equal(G.phase,'over');
-assert(pumps>=steps && steps>0 && landed>0 && plays>0,'实战中应同时保留脚步与变向');
-console.log('经理人假投与上下步通过',{dx:[left.dx,right.dx],dy:[forward.dy,back.dy],pumps,steps,landed,plays,score:G.score});
+// 洗球后首传的空间会改变整场攻防，原来的单场未必再出现跨步机会。
+// 保留原种子，加入相邻三组不同的随机序列。每个合格样本都要在同一场内完成整套动作。
+const games=[606814,606816,606818,606820].map(autoGame);
+assert(games.filter(g=>g.steps>0 && g.landed>0 && g.plays>0 && g.changes>0).length>=2,
+  '至少两场实战中应同时保留上下步、持球落地与变向');
+console.log('经理人假投与上下步通过',{dx:[left.dx,right.dx],dy:[forward.dy,back.dy],games});
