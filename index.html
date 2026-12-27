@@ -501,6 +501,7 @@ if (window.__API_BASE__ === location.origin) {
     (['team3','main'].includes(name) ? '-manager-clear-v1' : '') +
     (['ptype','game','team5','brain3'].includes(name) ? '-paint-retry-v1' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
+    (['game','brain3'].includes(name) ? '-step-read-v1' : '') +
     (['team3','game','tune'].includes(name) ? '-rebound-kick-v1' : '') +
     (name === 'team3' ? '-pass-read-v1-flow-v1-pick-exit-v1-rim-read-v1-handoff-read-v2-paint-read-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
