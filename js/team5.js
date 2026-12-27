@@ -1194,7 +1194,7 @@
     // 击地传球球在膝盖高度、线路低，防守人够得到的范围和截下概率都打折（同条件被断率不高于普通传球的 1.3 倍）
     let first = null, lane = 9; const cutP = cutNow(m);
     const blind = P.blind;
-    const chK = (P.pointC ? 0.85 : 1) * TV.t5_int_chK * TV.l1_stealMul * (0.7 + TV.t5_int_long * Math.min(d0, 14)) * (blind ? TV.t5_int_blind : 1) * (kind === 'bounce' ? TV.t5_int_bnc : kind === 'lob' || kind === 'alley' ? TV.t5_int_lob : 1) * (P.playPass ? TV.t5_int_play : 1);  // C2 战术设计好的传球路线更安全
+    const chK = A5.passRisk(P) * TV.t5_int_chK * TV.l1_stealMul * (0.7 + TV.t5_int_long * Math.min(d0, 14)) * (blind ? TV.t5_int_blind : 1) * (kind === 'bounce' ? TV.t5_int_bnc : kind === 'lob' || kind === 'alley' ? TV.t5_int_lob : 1) * (P.playPass ? TV.t5_int_play : 1);  // C2 战术设计好的传球路线更安全
     for (const d of defs()) {
       const s = segD(d.x, d.y, P.x0, P.y0, tx, ty); if (s.k < 0.12 || s.k > 0.97) continue;
       lane = Math.min(lane, s.d);
@@ -1272,7 +1272,7 @@
     T.ps.playPass = playPass;
     if (pocket) { T.ps.skill = 'nash'; A5.fireSkill(p); }
     T.ps.blind = blind;
-    T.ps.pointC = ptIs5(p, 'pointC') && dHoop(p) > 3.5 && dHoop(p) < 7.5;
+    T.ps.pointC = A5.highPostPass(p, dHoop(p));
     if (PH.B5) T.ps.badgeState = cmd ? cmd.badges : PH.B5.passState(p, m, kind);
     const first = windup > 0 ? null : releasePass(T.ps);
     // V3.9h 传球记录（统计被断率用）：类型、距离、线路上最近防守人距离、是否图标传球、结果
@@ -1515,7 +1515,7 @@
       const gt = G.time; if (!L.some((y) => y.pid === p.id && y.key === 'cs' && gt - y.t0 < 2.5)) { L.push({ pid: p.id, key: 'cs', name: '接球投篮', tier: k, t0: gt }); if (L.length > 6) L.shift(); if (PH.audio) PH.audio.play('badge'); }   // V3.9r 档位不写字，tier 交给飘字按徽章颜色区分
     }
   }
-  function csTick() {
+  function csTick(inputTime) {
     for (const p of ps()) {
       const a = p.action; if (!a || a.type !== 'shot' || a.released || a.csK) continue;
       a.csK = 1; const ct = T.time - (p.catchT ?? -9); if (ct < 0 || ct > 0.6 || !p.hasBall || !a.catchShot || p.catchDribbled) continue;
@@ -1530,7 +1530,7 @@
       }
       csBadge(p, a);
     }
-    for (const p of ps()) { const a = p.action; if (a && a.V && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk') && !a.pmD && p.pmT != null && T.time - p.pmT < 1) { a.pmD = 1; a.V = Object.assign({}, a.V, { p: (a.V.p || 1) * 1.03 }); } }
+    if (T.lastPass) A5.playmakerShot(T.lastPass, inputTime);
   }
   // V3.9k 5V5 命中修正（只走 5V5，不碰 1V1 的公式）：1V1 的干扰 / 盖帽是按“永远一对一贴身”调的，5V5 里每次出手几乎都有人在 1 米内，
   // 结果整体命中只有 34%。按区域缩放这次出手的干扰系数 c、命中系数 p、被盖系数 blk（都是乘法，射手 / 非射手、强弱防守的差距保留）
@@ -1595,7 +1595,6 @@
     for (const p of ps()) { p.ai.t = 0.25; p.ai.hold = false; if (p.tm !== G.off) p.ai.dm = null; }
     r.ai.om = null; T.holdT = 0; r.f5.hold = 0; r.f5.dec = T.time + rr(0.35, 0.8);
     T.lastPass = { from: P.from, to: r, t: T.time, prev: T.lastPass && T.lastPass.to === P.from ? Object.assign({}, T.lastPass, { prev: null }) : null, pa: false, rec: P.rec };
-    r.pmT = P.from && ptIs5(P.from, 'playmaker') ? T.time : null;
     let od = 9; for (const d of defs()) od = Math.min(od, dist(d, r));
     if (P.rec) P.rec.open = +od.toFixed(2);
     // V4.2 传球质量（0~1）：落点准、球快 → 高；偏球 / 失手的高难度传球 → 低。接球投篮按它加减成（csTick）
@@ -1676,7 +1675,8 @@
   function hScore(pl, pts, kind) {
     const tm = T.tm[pl.tm]; tm.score += pts; if (T.q <= 4) tm.qs[T.q - 1] += pts; pl.rk.st.pts += pts;
     if (T.endPend && T.bzOn) { flt('压哨', pl, '#ffd24a'); A5.sfx('combo'); A5.sfx('cheer2'); T.cnt.bzb = (T.cnt.bzb || 0) + 1; }   // V3.9q 压哨进球（复用 1V1 的欢呼音效）
-    const L = T.lastPass; if (L && L.to === pl && L.pa && L.rec) L.rec.mk = 1;
+    const L = G.ball.shot?.pb ? null : T.lastPass;
+    if (L && L.to === pl && L.pa && L.rec) L.rec.mk = 1;
     if (L && L.to === pl && T.time - L.t < 4 && L.from.rk && aOk(L)) { L.from.rk.st.ast++; const L2 = L.prev; if (L2 && L2.to === L.from && L.t - L2.t < 3 && L2.from.rk && L2.from !== pl) L2.from.rk.st.sAst++; }
     for (const t of T.tm) for (const q of t.on) q.rk.st.pm += q.tm === pl.tm ? pts : -pts;
     T.lastPass = null;
@@ -2928,6 +2928,7 @@
     camTurn(dt);
     const paceChecked = G.fx.slowScale != null;
     if (paceChecked && !A5.teamPace(dt)) return;
+    const inputTime = T.time;
     T.time += dt; T.phaseT += dt;
     if (T.banner) { T.banner.age += dt; if (T.banner.age > T.banner.d) T.banner = null; }
     if (T.phase === 'qbreak' && T.phaseT > 2.2) { T.q++; subs(true); for (const tm of T.tm) for (const r of tm.ros) { r.fat = Math.max(0, (r.fat || 0) - TV.t5_fat_qb); r.stam = 100 - r.fat; if (r.p) r.p.stam = r.stam; } setupQuarter(); }
@@ -2962,7 +2963,7 @@
     if (!ok) return;
     passUpdate(dt);
     if (PH.scr && PH.scr.step) PH.scr.step(T, dt);   // 无球掩护检测 / 掩护统计（render.js）
-    csTick(); if (PH.B5) PH.B5.tick(T, dt); shotAdj(); preCatch(); catchPose();
+    csTick(inputTime); if (PH.B5) PH.B5.tick(T, dt); shotAdj(); preCatch(); catchPose();
     { const L = T.lastPass; if (L && !L.pa && T.time - L.t < 4 && shooting(L.to) && L.from.rk && aOk(L)) { L.pa = true; L.from.rk.st.pAst++; if (L.rec) { L.rec.sh = 1; L.rec.sh3 = three(L.to.x, L.to.y) ? 1 : 0; let od = 9; for (const d of defs()) od = Math.min(od, dist(d, L.to)); L.rec.shOpen = +od.toFixed(2); } } }
     rules(dt);
   }

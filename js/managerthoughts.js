@@ -42,6 +42,7 @@
       if (c?.kind === 'shot') return '投篮';
       if (c?.kind === 'finish') return '攻筐';
       if (c?.kind === 'fake') return '假投';
+      if (c?.route === 'pumpRead') return '等下落';
       if (c?.kind === 'upstep') return '上下步';
       if (p.dribDead || p.uuShot) return '护球';
       if (p.post) return '背打';
@@ -87,7 +88,7 @@
     if (T.brain && a?.type === 'move' && a.mv === 'hang') return a.dragStep ? '拖拽步' : '悬停';
     if (a?.type === 'move') return MOVES[a.kind] || (T.brain && HANDLES[a.kind]) || '单打';
     if (board && !p.hasBall) {
-      if (p === board.attack || p === board.defend) return '抢板';
+      if (p === board.attack || p === board.defend || board.follow?.includes(p)) return '抢板';
       if (p === board.seal?.p || p.box) return '卡位';
       return p.tm === G.off ? '拉开' : '盯人';
     }
