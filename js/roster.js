@@ -499,6 +499,12 @@ window.PH.RX.finish = {
   wemby: { dunk: 2.2, pull: 1.45, reverse: 1.5 },
 };
 
+// 个人防守选择，缺省按角色估计。只影响是否尝试，不改变动作、触球范围和结算。
+window.PH.RX.defense = {
+  harden: { finishSwipe: .91 },
+  peterson: { finishSwipe: .83 },
+};
+
 window.PH.RX.review = {
   asOf: "2026-12-03",
   fields: ["ovr","three","mid","lay","dunk","spd","acc","hnd","str","def","blk","stl","vert","sta","close","sdunk","post","intD","oreb","dreb","hook","flo","fade","ft","drawFoul"],

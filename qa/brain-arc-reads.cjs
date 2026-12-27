@@ -13,6 +13,19 @@ for (const arch of ['holiday','luka','clingan']) {
 }
 const two = trial({...base,y:3.2,vy:1.6,depth:5.6});
 assert(arc(two.moves[0]),'放出的长两分，专属射手可以退到弧线外');
+// 防守沉到篮下。长两分不能在确认自己仍有空间时就跳过更合算的跨线出手。
+const deepDrop = {depth:5.6,y:4.15};
+const pull = trial({...base,...deepDrop});
+assert.equal(G.stats[0].tpa,1,'核对实际三分出手记账');
+const mid = trial({...deepDrop,arch:'booker'});
+assert.equal(G.stats[0].tpa,0,'核对实际三分出手记账');
+assert(arc(pull.moves[0]) && pull.acts[0]?.v==='stepback' && pull.fga===1,'长两分空位可先撤出线再实际投三分');
+assert(!mid.moves.length && mid.acts[0]?.t==='shot' && mid.fga===1,'同站位的中距离射手保留空位跳投');
+const readyThree = trial({...base,depth:7.35,y:4.15});
+assert.equal(G.stats[0].tpa,1,'核对实际三分出手记账');
+assert(!readyThree.moves.length && readyThree.fga===1,'已经在线外且被放空时不再后撤');
+const probe = trial({...base,depth:7.05,y:2.8,pace:3.4});
+assert(arc(probe.moves[0]) && probe.moves[0].f>0,'有向内的速度，探过三分线再撤出');
 const past = trial({...base,y:-.8,depth:5.85});
 assert(!past.moves.some(m=>m.k==='stepback') && past.result==='layup','已经过肩且没有人补防，直接上篮');
 for (const option of [{clock:1.2},{dead:true},{tired:true},{trap:true}]) {

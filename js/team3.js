@@ -210,12 +210,40 @@
     return dist(p, spot) <= 0.65 || front && nearer && dist(p, h) < GM.K.t3hTake || shooting(h) && dist(p, spot) < 1.2;
   }
   // 无掩护和换防时由原对位处理斜突。预判滑步只用于外线，能否追防由相对速度决定。
-  function containDrive(d, h) {
+  function containDrive(d, h, allowHandle = false) {
     return T.brain && !G.needClear && T.marks.get(d) === h && !T.pick && !T.handoff && !T.show &&
-      !h.action && !h.post && !h.dribDead && !d.stun && d.screenSlow3 <= G.time;
+      (!h.action || allowHandle && h.action.type === 'move' && h.action.kind !== 'uu' &&
+        !h.action.kind?.startsWith('post')) && !h.post && !h.dribDead && !d.stun && d.screenSlow3 <= G.time;
+  }
+  // 大脑领防只记已经结束的持球。外投按实际离手记，突破分球或丢球也能暴露突破偏好。
+  // 同一持球至多一条。接球在篮下、清球、假投、原地运招都不算从外突破。
+  function watchAttack(h) {
+    const brain = T.brain, prev = brain.guardTouch;
+    if (prev && (prev.h !== h || prev.at !== T.acquired || G.lastShot !== prev.before || G.needClear)) {
+      const p = prev.h, shot = G.lastShot;
+      const fired = shot && shot !== prev.before && !shot.dropped && shot.who === p.id;
+      const outside = fired && (shot.zone === 'three' || shot.zone === 'mid' && shot.dist >= 3.5);
+      const choice = outside ? -1 : prev.drove ? 1 : 0;
+      if (choice && GM.K.aiLnOn) {
+        // 每次试探只带来部分信心，最近几次转向能覆盖旧印象。
+        const keep = GM.K.aiLnDecay ** 4;
+        p.attackTrend = clamp(keep * (p.attackTrend || 0) + .4 * choice, -1, 1);
+      }
+      brain.guardTouch = null;
+    }
+    if (!h || G.needClear || !GM.K.aiLnOn) return;
+    const depth = GM.distHoop(h);
+    const touch = brain.guardTouch ||= { h, at:T.acquired, before:G.lastShot, start:depth, since:G.time };
+    // 双方仍在调整跑位时，先看球员的实际运动。掩护人正冲着持球侧过来也不预先改变站距。
+    if (h.action || h.speed > 2.6 || T.pick || T.handoff || T.show ||
+        G.players.some(q=>q !== h && q.tm === h.tm && !q.off && dist(q,h)<5 &&
+          (q.vx*(h.x-q.x) + q.vy*(h.y-q.y)) > 2*dist(q,h))) touch.since = G.time;
+    if (h.post || h.action?.kind === 'uu' || h.action?.kind?.startsWith('post')) touch.low = true;
+    if (!touch.low && touch.start >= 5.1 && depth <= 4.45 && touch.start-depth >= 1.75)
+      touch.drove = true;
   }
   function defense(h) {
-    if (T.brain) T.brain.coverage = null;
+    if (T.brain) { T.brain.coverage = null; watchAttack(h); }
     if (T.defTeam !== 1 - G.off) matchups();
     if (T.swap && (h !== T.swap.h || G.needClear || G.time >= T.switchAt)) T.swap = null;
     // 分球后扑防：球传出去那一下，离接球人明显更近的防守人去扑他，原来盯他的人换去盯那个人放掉的对手
@@ -298,7 +326,9 @@
     if (opening) h = T.control?.tm === team ?
       off.reduce((a, b) => handle(b) > handle(a) ? b : a) : off.find((p) => p.ctrl !== 'cpu') || off[0];
     if (coach) h = off[coach.inbound(off.indexOf(h))];
+    // 轮换按原槽推进。临时让后卫替终结者开球不能占掉下一人的回合。
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
+    if (T.brain && coach?.plan.core < 0) h = T.brain.startGuard(h, off);
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
@@ -433,7 +463,7 @@
     // 经理人战术与电脑决策分开。三对三默认大脑，独立加载原版引擎的工具也能运行。
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
-      G, T, A, GM, go, send, airDish, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
+      G, T, A, GM, go, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
       benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
       postMixWeights, postMixStep
     }) : null;
@@ -604,7 +634,14 @@
     const w = passWindow(p,q);
     return w.seen && w.choice < .35 + .64*p.tendency.passIQ;
   }
-  function airDish(p, sees) {
+  // 收步与起跳用真实送臂、接应及传线限制。如何比较自己终结与接应，由大脑决定。
+  function airOutlet(p, id, kind) {
+    const q = G.players[id];
+    if (!q || q.off || q.stun || q.z >= .1 || q.action || q.screen3 || cornerReturn(p,q)) return false;
+    return outletRead(p,q,kind,null,true,{air:true}) !== BLOCKED;
+  }
+  // 旧版三人场继续使用自己的持球决策。
+  function airDish(p) {
     const a = p.action, K = GM.K;
     if (a.type !== 'layup' && a.type !== 'dunk' || a.alley || a.airBody?.blocking || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p);
@@ -619,7 +656,7 @@
     const threats = teams(1 - p.tm).filter(q => !q.off && q.stun <= .15 &&
       dist(q,p) < K.t3DblR && cutsOffRim(p,q,f));
     // 传球有转身送臂时间。仅补防人正在封路时提前读，尚未贴身的两人不能算作包夹。
-    const early = a.inSteps && driveKick(p,f,true,null,sees);
+    const early = a.inSteps && driveKick(p,f,true,null);
     if (a.inSteps && !early) return false;
     const help = threats.length || (early ? 1 : 0);
     // 抛投和篮下脚步本来就用来避开单个护框人。第二人封上来才重新考虑空中分球。
@@ -656,7 +693,7 @@
     const to = best.p;
     const t = p.tendency, hm = mOf(p);
     // 大脑已经按当帧视野筛过接应人。一次收球只抽一次，不消耗对抗和投篮的随机数。
-    const choice = sees ? (a.dishRoll ??= A.choiceSample()) : passWindow(p,to).choice;
+    const choice = passWindow(p,to).choice;
     const skill = clamp((t.passIQ - .45) / .28, .06, 1.5) * (1 + .25 * bt(p, 'bailout') + .15 * bt(p, 'dimer'));
     const open = clamp((best.width - 1) / 1.5, 0.5, 1.2) * (arc(to.x, to.y) ? 0.55 + 0.6 * to.r.three : 1);
     const chance = (help >= 2 ? K.t3JpP2 : K.t3JpP1) * skill * open * (jump ? 0.7 : 1) * (hm === 'lone' ? 0.75 : hm === 'org' ? 1.25 : 1);
@@ -1096,6 +1133,9 @@
       // 清球时对手常贴在传球人身前。也检查前一米内的拦截，别漏掉长传起点。
       if (G.needClear && !g.stun && u>0 && u<.25 && dist(g,start)>.55 &&
           segDist(g,start,end)<(board ? .86 : .78)) return BLOCKED;
+      // 收球后改传时，球先从夹缝中离手。沿用传线的全场碰撞检查，补上靠近离手点的伸手范围。
+      if (air && kick && T.brain && !g.stun && u>0 && u<.34 && dist(g,start)>.5 &&
+          segDist(g,start,end) < Math.max(.72,A.passReach(g,p,kind)*PASS_ROLE[kind].reach)) return BLOCKED;
       const radius = moving ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
       if (seal && g.stun<=windup && u>0 && u<1) {
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);
@@ -4017,7 +4057,7 @@
   }
 
   // 已向篮筐推进、第二名防守人真封到路线时，优先读被补防放掉的接应点。
-  function driveKick(p, f, gathering, readOutlet, sees) {
+  function driveKick(p, f, gathering, readOutlet) {
     const K = GM.K, cover = T.cover?.h === p ? T.cover : null;
     const coach = benchFor(p.tm);
     if (p.post || f.d > K.t3hMax || !A.passRecoveryReady(p) || T.clock && G.shotClock <= 2.2) return null;
@@ -4030,7 +4070,7 @@
       if (gathering && !p.action.si && (p.action.entryGuard & (1 << d.id))) continue;
       const mark = markOf(d);
       if (mark && mark !== p && !d.off && d.stun <= 0.15 && dist(d, p) <= reach &&
-          cutsOffRim(p, d, f) && (!sees || sees(d))) free.add(mark);
+          cutsOffRim(p, d, f)) free.add(mark);
     }
     if (!gathering && coach && cover?.helper && !cover.helper.off && f.d<6.2 && f.fv>1.5) {
       const d=cover.helper, q=markOf(d);
@@ -4047,7 +4087,7 @@
       (!gathering || arc(q.x,q.y) && q.r.three >= .72 && GM.distHoop(q) > f.d + 1.35) &&
       gapSoon(q) >= (gathering ? 1.95 : K.t3JpOpen + .25) && (coach || gathering ?
         scoring(q) : !passRisk(p,q) && scoringOutlet(q)) &&
-      (gathering ? (sees ? sees(q) : passWindow(p,q).seen) : !arc(q.x,q.y) || seesKick(p,q)));
+      (gathering ? passWindow(p,q).seen : !arc(q.x,q.y) || seesKick(p,q)));
     const rank = q => look(q, .15) + (free.has(q) ? .24 : 0) - .035 * dist(q,p);
     const to = choices.reduce((a, b) => !a || rank(b) > rank(a) ? b : a, null);
     return to && { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, kick:true,
@@ -5018,13 +5058,21 @@
       // 协防尚未正式换人就起跳时，本次封盖的对手与跟踪点必须一致。
       const o = T.brain && jump && p.opp !== h ? guardBall(p, h, dt) :
         A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
-      if (jump && !o.a1 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
+      if (jump && !o.a1 && !o.a2 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }
-    if (p.opp === h || !h) return A.aiInput(p, dt, h ? {
-      track: guardRead(p,h),
-      contain: containDrive(p, h) && GM.distHoop(h) > 4.7
-    } : undefined);
+    if (p.opp === h || !h) {
+      if (!h) return A.aiInput(p, dt);
+      // 只调正常领防。扑接球、掩护、递手和已经出招的追防沿用各自的反应。
+      const lead = containDrive(p, h);
+      // 已经观察到对手投突选择时，跟着持球人的连续运球保持取舍。
+      // 试探和普通变向并不会抹去记忆。失位、收球、扑防和掩护后的换人交回原逻辑。
+      const known = GM.K.aiLnOn && h.attackTrend && containDrive(p, h, true);
+      const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
+        (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
+      return A.aiInput(p, dt, { track:guardRead(p,h), contain:lead && GM.distHoop(h)>4.7,
+        cutLayup:!!T.brain, attackTrend:square ? h.attackTrend || 0 : null });
+    }
     const m = p.opp;
     const order = T.brain?.coverage?.orders[p.id];
     if (order && order.mark === m.id && !T.show && !T.cover)

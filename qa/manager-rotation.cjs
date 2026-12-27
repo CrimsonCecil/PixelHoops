@@ -2,6 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const dt = 1 / 60;
+const args = process.argv.slice(2), profile = args.indexOf('--profile');
+const tune = profile < 0 ? null : JSON.parse(fs.readFileSync(args.splice(profile,2)[1], 'utf8'));
 function match(seed, count) {
   const store = new Map();
   const ctx = vm.createContext({performance:{now:()=>0}, setTimeout(){}, localStorage:{
@@ -14,6 +16,7 @@ function match(seed, count) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),ctx,{filename:n});
   }
   const {game, T3:t, manager:m} = ctx.PH;
+  if (tune) ctx.PH.TUNE.load(tune);
   game.seed(seed);
   m.sync();
   for (const i of [1,0,2]) assert.ok(m.choose(m.get().pack[i]));
@@ -67,7 +70,7 @@ function scenarios() {
   assert.ok(G.players.every(p=>r.energy(p)<100 && p.stam===r.cap(p)));
   const before = r.energy(key);
   Object.assign(stats,{pts:8,fg:3,reb:2,ast:3});
-  G.streak[0] = 3; G.hz[0].z = 2; G.learn[0] = {fake:1}; G.scout[0].n = 2;
+  G.streak[0] = 3; G.hz[0].z = 2; G.learn[0] = {fake:1}; G.scout[0].n = 2; first.attackTrend = -.72;
   G.spops.push({pid:0},{pid:4}); G.bpops.push({pid:0}); G.floats.push({pid:0});
   G.fx.actionZoom = [{id:0},{id:1}]; G.lastShot = {who:0};
   first.stam = 4; first.ghosts = [{t:0}]; first.anim = 'dunk'; first.sq = 1.4;
@@ -83,6 +86,7 @@ function scenarios() {
   assert.equal(G.stats[0].reb,0);
   assert.equal(G.streak[0],0);
   assert.equal(G.learn[0],undefined);
+  assert.equal(G.players[0].attackTrend, undefined, "上场者不继承前一位的投突倾向");
   assert.equal(G.hz[0].z,undefined);
   assert.equal(G.scout[0].n,undefined);
   assert.equal(G.spops.length,1);
@@ -109,6 +113,7 @@ function scenarios() {
   assert.equal(G.streak[2],3);
   assert.equal(G.hz[2].z,2);
   assert.equal(G.learn[2].fake,1);
+  assert.equal(G.players[2].attackTrend, -.72, "换位置回场仍保留本人被观察到的打法");
   assert.equal(G.scout[2].n,2);
   assert.ok(r.request(0,b));
   G.phase='live';
@@ -118,6 +123,7 @@ function scenarios() {
   assert.ok(G.players.every(p=>r.energy(p)===0 && r.cap(p)>=45));
   start();
   assert.deepEqual([...r.reserves],[a,b]);
+  assert.ok(G.players.every(p=>p.attackTrend==null), "下一场不沿用上场的判断");
   assert.equal(r.pending,null);
   assert.equal(r.extras().length,0);
   assert.ok(G.players.every((p,i)=>r.energy(p)===100 && p.stam===100 && p.arch.key===config.slots[i].arch && !G.stats[i].pts));
@@ -223,5 +229,5 @@ function play(seed,count) {
 }
 scenarios();
 doubleChange();
-if (process.argv[2]) play(+process.argv[2],Number(process.argv[3] ?? 2));
+if (args.length) play(+args[0],Number(args[1] ?? 2));
 else for (const [seed,count] of [[72,0],[18,1],[196,2]]) play(seed,count);
