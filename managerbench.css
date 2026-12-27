@@ -1,25 +1,3 @@
-/* 调整首发。卡片一直在原位置，选完第一人只改变状态和下一步操作。 */
-#stage #menu[data-view=manager] #manager-board:has(.mb-lineup) { width:min(96%,1260px) }
-.mb-lineup { display:grid; gap:var(--mg-gap); --pad:clamp(6px,1.2vh,14px) }
-.mb-lineup .mb-guide,.mb-lineup .mb-position { display:flex; align-items:center; justify-content:space-between; gap:6px }
-.mb-lineup .mb-guide { padding:var(--pad) 1em; background:#191f36; border-left:4px solid var(--mg-mint); font-size:var(--mg-type); color:#e9f4ff }
-.mb-lineup .mb-guide small { white-space:nowrap; flex-shrink:0 }
-.mb-guide b { color:#ffdd7b; font-size:1.25em }
-.mb-lineup section { --tone:#93d5ff; display:grid; gap:var(--pad); padding:var(--pad); background:#121d34; border:1px solid #394d6c }
-.mb-lineup .mb-spares { --tone:#dcb2ff; background:#201c36; border-color:#54426d }
-#manager-board .mb-lineup h2 { color:var(--tone); font-size:var(--mg-type); padding-left:.65em; border-left:5px solid }
-.mb-lineup section>div { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:var(--pad) }
-#stage #manager-board .mb-lineup button {
-  display:grid; grid-template-columns:auto 1fr; grid-template-areas:'face pos' 'face name' 'face action';
-  align-items:center; gap:.25em 6%; padding:clamp(8px,4.2vh,48px) 5%; text-align:left;
-  border:2px solid #456387; background:linear-gradient(110deg,#243e60,#192640); box-shadow:inset 0 -4px #101d33;
-}
-#stage #manager-board .mb-lineup .mb-spares button { border-color:#635380; background:linear-gradient(110deg,#393054,#27213f) }
-.mb-lineup canvas { grid-area:face; width:clamp(48px,min(8vw,14vh),128px); image-rendering:pixelated; filter:drop-shadow(0 5px #09142677) }
-.mb-lineup .mb-position { grid-area:pos; color:var(--tone); font-size:var(--mg-small) }
-.mb-lineup .mb-position b { font-size:1.4em }
-.mb-lineup .mb-name { grid-area:name; color:#fff5dd; font-size:clamp(18px,1.76vw,30px) }
-.mb-lineup .mb-intent { grid-area:action; width:max-content; background:#0f162c; padding:.22em .85em; color:var(--tone); font-size:var(--mg-type) }
 #stage #manager-board .mb-lineup button[aria-pressed=true]:enabled { filter:none; outline:none; background:#181e31; color:#b8c1d4; border-color:#515c75; box-shadow:none }
 .mb-lineup [aria-pressed=true] canvas { opacity:.65 }
 .mb-lineup [aria-pressed=true] .mb-intent { color:#ffda84; background:#39303a }
@@ -27,46 +5,6 @@
 .mb-lineup .mb-next .mb-intent { color:#0d2534; background:#83ffda }
 #stage #manager-board .mb-lineup button:enabled:not([aria-pressed=true]):is(:focus-visible,.pf,:hover) { outline:2px solid #fff2ac; outline-offset:1px }
 #stage #manager-board .mb-lineup button[aria-pressed=true]:enabled:is(:focus-visible,.pf) { outline:1px dashed #778599; outline-offset:1px }
-#manager-board.mg-planning .mg-go [role=status] { color:#ffedbc; font-size:var(--mg-type) }
-#manager-board.mg-planning .mg-go [role=status]:empty { display:none }
-#manager-board.mg-planning .mg-go .mg-acts { margin-left:auto; flex-shrink:0 }
-#manager-board.mg-planning .mg-go { position:sticky; bottom:0; z-index:5 }
-@media (max-width:950px) {
-  #stage #manager-board .mb-lineup button { gap:3px 4%; padding:6px 4% }
-  .mb-lineup .mb-name { font-size:16px }
-}
-@media (max-width:740px) {
-  #manager-board.mg-planning .mg-go .mg-acts { width:100% }
-  #manager-board.mg-planning .mg-go .mg-acts [data-act=apply] { flex:1 0 auto }
-  #manager-board.mg-planning .mg-head h1 { font-size:clamp(18px,5vw,24px); white-space:nowrap }
-  #manager-board.mg-planning .mt-grid button { scroll-margin-bottom:100px }
-  .mb-lineup .mb-guide { padding:6px; font-size:14px }
-  .mb-lineup .mb-guide small { display:none }
-  #manager-board.mg-planning .mg-go [role=status] { font-size:14px }
-}
-@media (max-width:740px) and (orientation:portrait) {
-  .mb-lineup { --pad:5px }
-  #stage #manager-board .mb-lineup button { grid-template-columns:1fr; grid-template-areas:'pos' 'face' 'name' 'action'; justify-items:center; text-align:center; padding:6px 2px }
-  .mb-lineup .mb-position { width:100%; font-size:12px; padding-inline:3px; gap:1px }
-  .mb-lineup .mb-position b { font-size:15px }
-  .mb-lineup canvas { width:clamp(42px,9vh,78px) }
-  .mb-lineup .mb-name { font-size:14px; min-height:2.6em; display:grid; place-items:center; overflow-wrap:anywhere }
-  .mb-lineup .mb-intent { font-size:14px; padding:3px .6em }
-}
-@media (max-height:540px) and (orientation:landscape) {
-  #stage #menu[data-view=manager] #manager-board:has(.mb-lineup) { gap:4px; padding-block:4px; --mg-gap:4px }
-  .mb-lineup { --pad:4px }
-  .mb-lineup section { grid-template-columns:1.5em 1fr; align-items:center }
-  #manager-board .mb-lineup h2 { padding:0 2px; font-size:14px; border-width:3px }
-  #stage #manager-board .mb-lineup button { grid-template-areas:'face pos' 'face name' 'face action'; padding:3px 5px; gap:1px 4px }
-  .mb-lineup .mb-position,.mb-lineup .mb-intent { font-size:12px }
-  .mb-lineup .mb-name,.mb-lineup .mb-position b { font-size:14px }
-  .mb-lineup canvas { width:clamp(30px,6.5vw,52px) }
-  #manager-board.mg-planning:has(.mb-lineup) .mg-go { flex-direction:row; align-items:center; padding:4px }
-  #manager-board.mg-planning:has(.mb-lineup) .mg-acts { width:auto }
-  #manager-board.mg-planning:has(.mb-lineup) .mg-go [role=status] { font-size:13px }
-}
-
 /* 临场指挥 */
 .mg-rotation { container-type:inline-size; width:100% }
 #stage #gm-break .mg-desk [hidden] { display:none }
@@ -81,48 +19,15 @@
 .mg-rotation .mb-energy[data-level=low] { color:#ff9b91 }
 .mg-rotation .mb-energy svg { fill:currentColor; width:.75em; height:1em }
 #gm-break .mg-desk { --mg-gap:clamp(6px,.9vh,12px) }
-#gm-break .mg-desk .mt-board.mt-live { min-height:clamp(355px,calc(100dvh - 235px),680px) }
-#gm-break .mb-titlebar,#gm-break .mb-tabs,#gm-break .mb-options { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:var(--mg-small) }
+#gm-break .mb-titlebar,#gm-break .mb-options { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:var(--mg-small) }
 #gm-break .mb-options { margin-bottom:6px; justify-content:space-between }
-#stage #gm-break .mb-tabs button { font-size:var(--mg-type); padding:.48em 1.5em }
-#stage #gm-break .mb-tabs button[aria-pressed=true]:enabled { background:var(--mg-mint); border-color:var(--mg-mint); color:#0c2430 }
 #gm-break .mb-titlebar>em { margin-left:auto; color:#ffdf89; font-size:var(--mg-title); white-space:nowrap }
-#stage #gm-break [data-mb-stats] { display:none }
 #gm-break .mb-hint { color:#9fdfff }
 #gm-break .mb-legend { display:flex; align-items:center; gap:.6em }
 .mb-legend span { display:inline-flex; align-items:center; gap:.35em }
 .mb-legend span::before { content:""; width:.62em; height:.62em; background:#8fffd4 }
 .mb-legend span:nth-child(2)::before { background:#ffe499 }
 .mb-legend span:nth-child(3)::before { background:#ff98af }
-#gm-break .mb-live {
-  --mb-cell:clamp(14px,min(1.4cqw,2.2vh),20px);
-  --mb-cols:minmax(136px,16%) minmax(56px,6%) minmax(78px,10%) minmax(0,1fr);
-  grid-template-columns:minmax(0,1fr); gap:3px; font-size:var(--mb-cell);
-}
-#gm-break .mb-live :is(.mb-floor,.mb-bench) { grid-auto-flow:row; gap:3px }
-#gm-break .mb-line { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; text-align:center; --mb-tone:#93d7ff }
-#gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 4em; --start:5em }
-#gm-break .mb-live .mb-reserve { --mb-tone:#d5b0ff }
-#gm-break .mb-columns { font-size:var(--mg-small); color:var(--mg-sub); padding-block:1px }
-#gm-break .mb-columns>div,#stage #gm-break .mg-rotation .mb-live .mb-player {
-  display:grid; grid-template-columns:var(--start,) var(--mb-cols); align-items:center; gap:0;
-  padding:1px 3px 1px 7px; border:1px solid transparent;
-}
-#gm-break .mb-columns>div>span:first-child { text-align:left; padding-left:.45em }
-#stage #gm-break .mg-rotation .mb-live .mb-player {
-  text-align:center; background:linear-gradient(100deg,#203954,#1b2841 31%,#1c233c);
-  border-color:#3a5071; box-shadow:inset 3px 0 var(--mb-tone); font-size:var(--mb-cell); min-height:clamp(48px,8vh,82px);
-}
-#stage #gm-break .mg-rotation .mb-reserve .mb-player { background:linear-gradient(100deg,#382c50,#28223e 45%); border-color:#554568 }
-#gm-break .mb-who { display:flex; align-items:center; color:var(--mb-tone); gap:.36em }
-#gm-break .mb-live canvas { width:clamp(30px,5vh,56px); image-rendering:pixelated }
-#gm-break .mb-energy,#gm-break .mb-role,#gm-break .mg-task { justify-content:center; font-size:var(--mg-small) }
-#gm-break .mb-role { color:var(--mb-tone) }
-#gm-break .mb-stats { display:grid; grid-template-columns:repeat(var(--mb-count),minmax(0,1fr)); align-self:stretch; white-space:nowrap }
-#gm-break .mb-stat { display:grid; place-content:center; border-left:1px solid #a8c4fd18 }
-#gm-break .mb-stat small { display:none }
-#gm-break .mb-idle { grid-column:1/-1; align-self:center; color:#bcb3d2; font-size:var(--mg-small) }
-#stage #gm-break .mb-line .mb-detail { padding:2px; color:#bbceea }
 #gm-break .mb-verb { white-space:nowrap; color:#ffda83; padding:.3em .15em; margin-right:6px; background:#382f37 }
 #gm-break .mb-reserve .mb-verb { color:#89ffde; background:#14353c }
 #stage #gm-break .mg-rotation .mb-row .mb-swap.mb-next { background:#15414b; border-color:#81ffda; box-shadow:inset 0 0 0 1px #81ffda }
@@ -150,118 +55,15 @@
 #gm-break .mb-pairs .mb-in { color:#82ffda }
 #gm-break .mb-time { margin-left:auto; color:#acc8e5 }
 #stage #gm-break .mb-order button:is(:hover,:focus-visible,.pf) { outline:2px solid #fff3c0 }
-@container (max-width:1000px) {
-  #gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 3em; --start:4em }
-  #gm-break .mb-live { --mb-cols:118px 50px 68px minmax(0,1fr) }
-  #gm-break .mb-role span { display:none }
-}
-@container (max-width:740px) {
-  #stage #gm-break [data-mb-stats] { display:block; font-size:14px; padding:6px 9px; color:#b2dfff }
-  #gm-break .mb-options:has([data-mb-stats][aria-expanded=false]) .mb-legend,
-  #gm-break .mb-options:has([data-mb-stats][aria-expanded=false]) + .mb-live .mb-stats:not(:has(.mb-idle)) { display:none }
-  #gm-break .mb-pairs { order:3; width:100% }
-  #stage #gm-break .mb-pairs button { justify-content:space-between; min-height:36px; flex:1 0 auto }
-  #gm-break .mb-order [role=status] { flex:1 0 auto }
-  #gm-break .mb-live .mb-columns { display:none }
-  #gm-break .mb-live { --mb-cell:16px; --mb-cols:minmax(0,1fr) 22% 32%; gap:6px }
-  #gm-break .mb-live :is(.mb-floor,.mb-bench) { gap:6px }
-  #gm-break .mb-subs .mb-line { grid-template-columns:minmax(0,1fr) 42px; --start:58px }
-  #stage #gm-break .mg-rotation .mb-live .mb-player { padding:3px 4px 4px 6px; row-gap:3px }
-  #gm-break .mb-stats { grid-column:1/-1; grid-template-columns:repeat(var(--mb-half),minmax(0,1fr)); border-top:1px solid #acc8fc38; row-gap:2px }
-  #gm-break .mb-stat small { display:block; font-size:13px; line-height:1.32 }
-  #gm-break .mb-stat { line-height:1.15; padding:2px 0 }
-  #gm-break .mb-role:has(+ .mb-stats .mb-idle) { display:none }
-  #gm-break .mb-stats:has(.mb-idle) { grid-column:-2; border:0 }
-  #gm-break .mb-idle { color:var(--mb-tone) }
-  #stage #gm-break .mg-rotation .mb-live .mb-player:has(.mb-idle) { min-height:44px }
-}
-@container (max-width:580px) {
-  #gm-break .mb-verb { margin-right:3px; font-size:13px }
-  #gm-break .mb-legend { order:2 }
-  #gm-break .mb-live .mb-player .mb-role { font-size:12px }
-  #gm-break .mb-live .mb-bench .mb-player:has(.mb-idle) .mb-idle { font-size:12px }
-  #gm-break .mb-live .mb-name { white-space:normal; font-size:13px }
-  #gm-break .mb-pairs button { width:100% }
-  #gm-break .mb-live { --mb-cols:minmax(0,1fr) 50px 56px; --mb-cell:15px }
-  #gm-break .mb-who { gap:3px }
-  #gm-break .mb-subs .mb-line { gap:3px; grid-template-columns:minmax(0,1fr) 36px; --start:49px }
-}
-@container (max-width:355px) {
-  #gm-break .mb-live { --mb-cols:minmax(0,1fr) 48px 54px; --mb-cell:14px }
-  #gm-break .mb-live canvas { width:24px }
-  #gm-break .mb-stat small { font-size:12px }
-  #gm-break .mb-stat[data-stat=ASTTO] small { letter-spacing:-1px }
-}
-
-@media (max-width:620px) {
-  #stage #gm-break .mb-tabs button { padding:.35em .65em }
-}
-/* 手机横屏优先把可换的五人放在同屏，详细数据仍可展开。 */
-@media (orientation:landscape) and (max-height:510px) {
-  #gm-break .mg-desk { --mg-gap:4px; width:98% }
-  #gm-break .mb-titlebar,#gm-break .mb-tabs { gap:6px }
-  #stage #gm-break .mb-tabs button,#stage #gm-break .mg-go button { padding:3px 9px; min-height:32px; font-size:14px }
-  #gm-break .mb-titlebar .mh-live { order:0; font-size:13px }
-  #gm-break .mb-titlebar .mh-live canvas { width:22px }
-  #gm-break .mg-go { padding:3px }
-  #gm-break .mb-live,#gm-break .mb-live :is(.mb-floor,.mb-bench) { gap:2px }
-  #stage #gm-break .mg-rotation .mb-live .mb-player,
-  #stage #gm-break .mg-rotation .mb-live .mb-player:has(.mb-idle) { min-height:clamp(32px,10vh,44px); padding-block:1px }
-  #gm-break .mb-live canvas { width:26px }
-  #gm-break .mb-verb { font-size:13px }
-  #gm-break .mb-live .mb-name { white-space:normal; font-size:13px }
-  #gm-break .mb-options { margin-bottom:2px }
-  #gm-break .mb-order { padding:2px 4px; min-height:32px; font-size:13px; gap:4px }
-  #gm-break .mb-order:has(.mb-pairs:not(:empty)) .mb-time { display:none }
-  #gm-break .mb-pairs { order:0; width:auto; gap:4px }
-  #stage #gm-break .mb-pairs button { width:auto; min-height:28px; padding:2px 5px; font-size:12px; gap:4px }
-  #stage #gm-break [data-mb-stats] { min-height:26px; padding:2px 6px }
-  @container (min-width:741px) {
-    #gm-break .mb-options { display:none }
-  }
-  @container (max-width:740px) {
-    #gm-break .mb-live { --mb-cols:minmax(0,1fr) 20% 24% }
-  }
-}
-
-@media (orientation:landscape) and (max-height:350px) {
-  #gm-break .mg-desk:has(.mb-subs) { --mg-gap:2px }
-  #gm-break .mg-rotation { position:relative }
-  #gm-break .mb-options:has([aria-expanded=false]) { position:absolute; bottom:-36px; left:30%; z-index:6 }
-  #gm-break .mb-options:has([aria-expanded=false]) .mb-hint { display:none }
-  #gm-break .mb-order { margin-top:2px }
-  #gm-break .mb-order:has(.mb-pairs:not(:empty)) [role=status] { flex:0 1 auto }
-  #stage #gm-break .mb-order button { font-size:12px; min-height:26px; padding:2px 3px }
-  #gm-break .mb-live .mb-verb { padding:2px 0 }
-  #stage #gm-break .mb-line .mb-detail { min-height:30px }
-  #stage #gm-break .mg-rotation .mb-live .mb-player,
-  #stage #gm-break .mg-rotation .mb-live .mb-player:has(.mb-idle) { min-height:31px; padding-block:0 }
-}
-/* 窄屏看完属性即可继续，滚动和手柄聚焦时也给底栏留位。 */
-@media (max-width:1000px), (max-height:740px) {
-  #stage #gm-break { scroll-padding-bottom:72px }
-  #gm-break .mg-go {
-    position:sticky; bottom:0; z-index:5; flex-direction:row; align-items:center;
-    border-color:#645c8b; box-shadow:0 -3px 0 #0d1228;
-  }
-  #gm-break .mg-go p { font-size:14px }
-  #stage #gm-break .mg-go button { min-height:clamp(32px,9vh,40px); padding-inline:9px }
-}
-
-#stage #manager-board .mg-reserves [data-act=lineup] {
-  margin-left:auto; border-color:var(--mg-mint); color:var(--mg-mint); padding:7px 12px;
-}
-#stage #manager-board .mg-reserves [data-act=lineup]:is(:hover,.pf,:focus-visible) {
-  color:#13293a; background:var(--mg-mint);
-}
-/* 指针拖动只在赛前球员卡上接管手势，面板空白和战术区仍可滚动。 */
-#stage #manager-board.mg-planning button:is([data-mb-reserve],[data-slot]) {
+/* 拖动只在球员卡片接管手势，周围空白、对手和战术区域仍可滚动。 */
+#stage :is(#manager-board,#gm-break) button:is([data-slot],[data-mb-slot],[data-mb-reserve]) {
   cursor:grab; touch-action:none; user-select:none; -webkit-touch-callout:none;
 }
-#stage #manager-board.mdr-active, #stage #manager-board.mdr-active button { cursor:grabbing }
-#stage #manager-board .mdr-source { opacity:.48 }
-#stage #manager-board.mdr-active button.mdr-eligible:is([data-mb-reserve],[data-slot]) { outline:2px dashed #75e8cd99; outline-offset:-3px }
-#stage #manager-board.mdr-active button.mdr-over:is([data-mb-reserve],[data-slot]) {
+#stage :is(#manager-board,#gm-break).mdr-active,
+#stage :is(#manager-board,#gm-break).mdr-active button { cursor:grabbing }
+#stage :is(#manager-board,#gm-break) .mdr-source { opacity:.48 }
+#stage :is(#manager-board,#gm-break).mdr-active button.mdr-eligible { outline:2px dashed #75e8cd99; outline-offset:-3px }
+#stage :is(#manager-board,#gm-break).mdr-active button.mdr-over:is([data-mb-reserve],[data-mb-slot],[data-slot]) {
   outline:3px solid #87ffda; outline-offset:1px; filter:brightness(1.2);
   box-shadow:inset 0 0 28px #60ffd63d,0 0 14px #60ffd644;
 }
@@ -274,3 +76,215 @@
 .mdr-ghost canvas { width:44px; image-rendering:pixelated }
 .mdr-ghost b { color:var(--rating) }
 .mdr-ghost small { display:block; color:#a5ffdf; font-size:14px }
+/* 主页保留完整的球员信息。拖动立即保存，就地提供撤销。 */
+#manager-board .mb-direct {
+  display:flex; align-items:center; gap:8px; color:#a7c6dd; font-size:var(--mg-small);
+}
+#manager-board .mb-direct:has(button) { color:var(--mg-mint) }
+#stage #manager-board .mb-direct [data-act=undo-office] { padding:4px 10px; border-color:#6acdb5; color:#96ffe3 }
+@media(min-width:1051px) {
+  #stage #manager-board .mg-squad [data-slot] { grid-template-columns:auto 1fr auto 9px; gap:.8em }
+  #manager-board .mg-squad [data-slot]::after, #manager-board .mg-reserves [data-mb-reserve]::after {
+    content:""; width:9px; height:17px; background:radial-gradient(circle,#a7bbd2 1px,transparent 1.5px) 0 0/5px 6px;
+  }
+}
+.mb-person { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px }
+#stage #manager-board .mg-squad h2 [data-act=lineup] {
+  display:flex; align-items:center; justify-content:center; border-color:#458583;
+  background:#153540; color:var(--mg-mint); padding:4px 10px; min-height:32px; gap:0;
+}
+#stage #manager-board .mg-squad [data-act=lineup] { background:#8af6dc; color:#102839 }
+@media(max-width:1050px) {
+  #manager-board .mg-squad h2 { gap:4px; font-size:17px }
+  #stage #manager-board .mg-squad [data-act=lineup] { padding:4px; font-size:13px }
+}
+@media(max-width:740px) {
+  #manager-board .mg-squad:not(.mg-opponent) h2 em { display:none }
+  #manager-board .mg-squad:not(.mg-opponent) h2 { flex-wrap:wrap; font-size:14px }
+}
+
+/* 共用球员、预演、战术三块区域，预演随屏宽换行。 */
+.mb-desk {
+  display:grid; gap:var(--mg-gap); grid-template-columns:31fr 34fr 35fr;
+  grid-template-areas:'roster pitch plans'; min-height:clamp(460px,calc(100dvh - 172px),780px);
+}
+.mb-desk .mg-tactic-host,.mb-desk .mt-board { display:contents }
+.mb-desk .mt-board { --mt-space:clamp(6px,.85vw,12px); --mt-type:clamp(14px,1.18vw,20px) }
+.mb-desk .mt-panel { grid-area:plans }
+.mb-desk .mt-preview { grid-area:pitch; position:static }
+.mb-desk :is(.mb-lineup,.mg-rotation) { grid-area:roster; display:grid; gap:6px }
+.mb-desk .mb-lineup { grid-template-rows:auto 1fr }
+.mb-desk .mb-lineup:has(.mb-spares) { grid-template-rows:auto 3fr 2fr }
+.mb-lineup :is(.mb-guide,.mb-position) { display:flex; align-items:center; gap:5px; justify-content:space-between }
+.mb-lineup .mb-guide { background:#202940; padding:8px; color:#c6eaff; border-left:4px solid var(--mg-mint); font-size:var(--mg-small) }
+.mb-lineup .mb-guide small { white-space:nowrap; flex-shrink:0 }
+.mb-lineup .mb-guide b { color:#ffda81 }
+.mb-lineup section { --tone:#89dbff; display:grid; gap:6px; grid-template-rows:auto 1fr; background:#101e34; border:1px solid #374d68; padding:7px }
+.mb-lineup .mb-spares { --tone:#dcb2ff; background:#211c38; border-color:#56406e }
+#manager-board .mb-lineup h2 { font-size:var(--mg-small); color:var(--tone); border-left:4px solid; padding-left:.5em }
+.mb-lineup section>div { display:grid; grid-auto-rows:1fr; gap:5px }
+#stage #manager-board .mb-lineup :is([data-slot],[data-mb-reserve]) {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; grid-template-areas:'face pos action' 'face name action';
+  align-items:center; align-content:center; padding:4px 7px; gap:0 9px; text-align:left; background:linear-gradient(105deg,#273e5d,#1f2743); border-color:#40597e;
+}
+#stage #manager-board .mb-lineup [data-mb-reserve] { background:linear-gradient(105deg,#392c53,#252441); border-color:#604f75 }
+.mb-lineup canvas { grid-area:face; image-rendering:pixelated; width:clamp(34px,min(4.6vw,8vh),78px) }
+.mb-lineup .mb-position { grid-area:pos; font-size:var(--mg-small); color:var(--tone); justify-content:flex-start; gap:1em }
+.mb-lineup .mb-position b { font-size:1.15em }
+.mb-lineup .mb-name { grid-area:name; font-size:clamp(16px,1.45vw,23px); color:#fff5dd; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.mb-lineup .mb-intent { grid-area:action; color:var(--tone); background:#141b30; padding:5px .45em; font-size:var(--mg-small) }
+#gm-break .mb-titlebar h2 { color:#95f8e1 }
+#gm-break .mg-rotation { grid-template-rows:auto 1fr auto; align-content:start }
+#gm-break .mb-live,#gm-break .mb-live :is(.mb-floor,.mb-bench) { gap:5px; grid-auto-rows:1fr }
+#gm-break .mb-live:has(.mb-bench) { grid-template-rows:3fr 2fr }
+#gm-break .mb-live .mb-line { display:grid; grid-template-columns:minmax(0,1fr); grid-auto-flow:column; gap:4px }
+#gm-break .mb-live .mb-columns { display:none }
+#stage #gm-break .mg-rotation .mb-live .mb-player {
+  display:grid; grid-template-columns:minmax(0,1fr) auto auto; grid-template-areas:'who task verb' 'who energy verb';
+  gap:2px 7px; align-items:center; align-content:center; padding:5px; background:linear-gradient(105deg,#273e5d,#1f2743); border-color:#40597e;
+}
+#stage #gm-break .mg-rotation .mb-reserve .mb-player { background:linear-gradient(105deg,#392c53,#252441); border-color:#604f75 }
+#stage #gm-break .mb-line .mb-detail,#stage #gm-break [data-mb-stats] { padding:4px 7px; color:#b6daff }
+#gm-break .mb-live canvas { width:clamp(31px,3.6vw,65px); image-rendering:pixelated; flex:none }
+#gm-break .mb-who { display:flex; align-items:center; gap:4px; grid-area:who }
+#gm-break .mb-energy { grid-area:energy; justify-content:center }
+#gm-break .mb-verb { grid-area:verb; margin:0; padding:4px }
+#gm-break :is(.mg-task,.mb-role) { grid-area:task; font-size:13px; max-width:6em }
+#gm-break .mb-role { color:#dcb5ff }
+#gm-break .mb-role span { display:none }
+#gm-break .mb-stats { display:grid; grid-column:1/-1; gap:2px; grid-template-columns:repeat(var(--mb-half),minmax(0,1fr)); border-top:1px solid #747393 }
+#gm-break .mb-options:has([aria-expanded=false]) .mb-legend,
+#gm-break .mb-options:has([aria-expanded=false]) + .mb-live .mb-stats { display:none }
+#gm-break .mb-stat small { display:block; font-size:12px }
+#gm-break .mb-idle { grid-column:1/-1; color:#d4c5ef }
+#gm-break .mb-pairs { order:3; flex-basis:100% }
+#gm-break .mb-order:has([data-mb-undo]) [role=status] { display:none }
+#stage #gm-break .mb-pairs button { flex:1; justify-content:center; font-size:13px; padding:3px }
+#stage #gm-break .mb-pairs button span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+#gm-break .mg-go,#manager-board.mg-planning .mg-go { position:sticky; bottom:0; z-index:5 }
+#stage #gm-break,#stage #menu[data-view=manager] { scroll-padding-bottom:80px }
+@media(max-width:1120px),(max-height:530px) {
+  .mb-desk { grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-template-areas:'roster plans' 'pitch pitch'; min-height:0 }
+  .mb-desk .mt-preview { min-height:345px }
+  .mb-desk .mt-board { --mt-space:6px; --mt-type:14px }
+  .mb-desk .mt-grid { gap:4px }
+  .mb-desk .mt-icon,.mb-desk .mt-grid canvas { height:24px }
+}
+@media(max-width:549px) {
+  .mb-desk { grid-template-columns:minmax(0,1fr); grid-template-areas:'roster' 'plans' 'pitch' }
+  .mb-desk .mt-preview { min-height:290px }
+  .mb-desk .mt-grid button { min-height:55px }
+  #stage :is(#gm-break,#manager-board) .mb-desk .mt-grid button { font-size:13px }
+  .mb-desk .mb-lineup { gap:4px }
+  #stage #manager-board.mg-planning .mg-go,#gm-break .mg-go { padding:5px; flex-direction:row; gap:4px; flex-wrap:wrap }
+  #stage #manager-board.mg-planning .mg-go [role=status]:empty { display:none }
+  #stage #manager-board.mg-planning .mg-go .mg-acts { width:100%; justify-content:flex-end }
+  #stage #manager-board.mg-planning .mg-go button,#stage #gm-break .mg-go button { font-size:14px; padding:5px 8px }
+  #gm-break .mg-go p { flex-basis:100%; text-align:left }
+}
+@media(min-width:550px) and (max-height:530px) {
+  #stage #menu[data-view=manager] #manager-board:has(.mb-lineup),#gm-break .mg-desk { --mg-gap:4px; padding-block:4px; --mg-small:12px; --mg-type:13px; gap:4px }
+  .mb-desk { gap:5px }
+  .mb-desk .mt-board { --mt-space:4px; --mt-type:12px }
+  #stage :is(#gm-break,#manager-board) .mb-desk .mt-grid button { min-height:28px; padding:2px 0; font-size:12px; gap:1px }
+  .mb-desk .mt-icon,.mb-desk .mt-grid canvas { height:19px }
+  .mb-desk .mt-controls,.mb-desk .mt-group { gap:3px }
+  .mb-desk .mt-group { padding:3px }
+  .mb-desk .mt-group h3 { font-size:12px }
+  .mb-desk .mb-lineup,.mb-desk .mg-rotation,.mb-lineup section>div { gap:3px }
+  .mb-lineup section,.mb-lineup .mb-guide { gap:3px; padding:3px }
+  .mb-lineup .mb-guide small,.mb-lineup h2 { display:none }
+  .mb-lineup section { grid-template-rows:1fr }
+  .mb-lineup .mb-name,.mb-lineup .mb-position b { font-size:13px }
+  .mb-lineup .mb-intent { padding:2px 4px }
+  #stage #manager-board .mb-lineup :is([data-slot],[data-mb-reserve]) { padding:1px 4px; gap:0 4px; min-height:32px }
+  .mb-lineup canvas,#gm-break .mb-live canvas { width:30px }
+  #stage #manager-board.mg-planning .mg-go,#gm-break .mg-go { padding:3px; flex-direction:row; align-items:center; gap:4px }
+  #stage #manager-board.mg-planning .mg-go button,#stage #gm-break .mg-go button { font-size:13px; min-height:30px; padding:3px 6px }
+  #manager-board.mg-planning .mg-go [role=status] { font-size:12px }
+  #manager-board.mg-planning .mg-go .mg-acts { width:auto }
+  #stage #gm-break .mg-rotation .mb-live .mb-player { padding:1px 4px; gap:1px 3px }
+  #gm-break .mb-live,#gm-break .mb-live :is(.mb-floor,.mb-bench) { gap:2px }
+  #gm-break .mb-order,#gm-break .mb-options { padding:0; margin:0; min-height:25px; font-size:12px }
+  #stage #gm-break .mb-options button,#stage #gm-break .mb-order button { min-height:24px; padding:1px 4px; font-size:12px }
+  #gm-break .mb-titlebar h2 { font-size:16px }
+  #gm-break .mb-titlebar { flex-wrap:nowrap }
+}
+#stage #manager-board .mg-summary[data-act=tactics] {
+  display:grid; grid-template-columns:auto repeat(3,minmax(0,1fr)); gap:var(--mg-gap); padding:var(--mg-gap);
+  background:linear-gradient(110deg,#292443,#1a203b); border:1px solid var(--mg-rule); text-align:left;
+}
+#stage #manager-board .mg-summary[data-act=tactics]:is(:hover,.pf,:focus-visible) { border-color:var(--mg-mint); outline-color:var(--mg-mint) }
+.mg-summary>span:first-child { display:flex; gap:8px; align-items:center; padding:8px; background:#14333f; color:var(--mg-mint); border:1px solid }
+.mg-summary>span+span { border-left:3px solid #73629a; padding-left:1em; display:grid }
+@media(max-width:740px) {
+  #stage #manager-board .mg-summary[data-act=tactics] { grid-template-columns:repeat(3,minmax(0,1fr)) }
+  .mg-summary>span:first-child { grid-column:1/-1; justify-content:center; padding:4px }
+  .mg-summary>span+span { padding-left:4px }
+}
+@media(min-width:550px) and (max-height:530px) {
+  #gm-break .mb-live .mb-line .mb-player :is(.mg-task,.mb-role) { display:none }
+  #gm-break .mb-live .mb-verb { padding:1px }
+  #gm-break .mb-pairs { flex-basis:auto; flex:1; order:0 }
+  #gm-break .mb-order:has([data-mb-undo]) .mb-time { display:none }
+  #gm-break .mb-titlebar .mh-live { order:0 }
+  .mb-desk .mt-grid .mt-name { font-size:12px }
+  #gm-break .mg-desk { width:98% }
+}
+
+#stage #manager-board.mg-planning .mg-go .mg-acts button { white-space:nowrap }
+#stage #manager-board .mg-squad h2 [data-act=lineup]:is(:focus-visible,.pf,:hover) { background:#bbfff0; border-color:white }
+#stage #gm-break .mb-desk .mb-player .mb-who { min-width:0 }
+#gm-break .mb-order:has(.mb-pairs:not(:empty)) .mb-time { color:#88f9de }
+#gm-break .mg-go #gm-status { margin-right:auto }
+@media(min-width:550px) and (max-height:530px) {
+  #stage #manager-board.mg-planning .mg-go .mg-acts { flex-shrink:0 }
+  #stage #manager-board.mg-planning .mg-go .mg-acts button { width:auto; flex:none }
+}
+#stage #gm-break .mb-order .mb-pairs button { white-space:nowrap }
+@media(min-width:550px) and (max-height:530px) {
+  #stage #gm-break .mb-desk .mg-rotation .mb-live .mb-player { grid-template-areas:'who energy verb'; grid-template-columns:minmax(0,1fr) auto auto; min-height:30px }
+  #stage #gm-break .mb-desk .mg-rotation .mb-player canvas { width:24px }
+  #stage #gm-break .mb-desk .mg-rotation .mb-line button { font-size:12px; min-height:30px }
+  #stage #gm-break .mb-desk .mg-rotation .mb-line .mb-detail { padding:1px 3px }
+  #stage #gm-break .mb-order .mb-pairs button { padding:1px; gap:1px; min-height:23px; font-size:11px }
+  #stage #gm-break .mb-order .mb-pairs button b { flex-shrink:0 }
+  #stage #gm-break .mb-order { gap:2px }
+  #stage #gm-break .mb-pairs { gap:2px }
+  #stage #gm-break .mb-order:has([data-mb-undo]) [data-mb-cancel] { padding:1px; font-size:11px }
+}
+@media(min-width:550px) and (max-height:359px) {
+  .mb-desk .mt-controls { grid-template-rows:auto auto }
+  #stage :is(#gm-break,#manager-board) .mt-controls .mt-grid button { font-size:11px; letter-spacing:-.04em; padding:1px 0 }
+  .mb-desk .mt-controls .mt-grid :is(.mt-icon,canvas) { height:16px }
+  .mb-desk .mt-controls .mt-group { padding:2px }
+  #stage #gm-break .mb-desk .mb-line [data-lead] span { display:none }
+  #stage #gm-break .mb-desk .mb-line [data-lead] { padding:1px }
+  .mb-desk .mt-controls .mt-grid { gap:2px }
+  .mb-desk .mt-group h3 { line-height:1.1 }
+}
+
+/* 发起人跟随同一行，切换核心无需跨过预演区。 */
+#stage :is(#gm-break,#manager-board) .mb-desk button[data-lead]:not([hidden]) {
+  display:grid; place-content:center; gap:1px; color:#f1d396; background:#312d40; border-color:#655373; padding:3px 8px;
+}
+#stage :is(#gm-break,#manager-board) .mb-desk button[data-lead][aria-pressed=true] {
+  color:#231f2e; background:#ffda77; border-color:#ffe9a0;
+}
+@media(max-width:830px) {
+  #stage :is(#gm-break,#manager-board) .mb-desk button[data-lead]:not([hidden]) { padding:2px 5px }
+}
+
+@media(min-width:1121px) and (min-height:531px) {
+  #gm-break .mb-order:has([data-mb-undo="1"]) .mb-pairs { display:grid; grid-template-columns:1fr; gap:3px }
+  #gm-break .mb-order:has([data-mb-undo="1"]) .mb-pairs button { justify-content:space-between; min-height:26px }
+}
+@media(min-width:550px) and (max-height:530px) {
+  .mb-desk .mt-stops,.mb-desk .mt-duels { gap:3px }
+  #stage :is(#manager-board,#gm-break) .mb-desk .mt-stops .mt-pair button { min-height:32px; padding:1px 4px; font-size:12px }
+  #stage :is(#manager-board,#gm-break) .mb-desk .mt-stops .mt-pair canvas { width:26px }
+  #stage :is(#manager-board,#gm-break) .mb-desk .mt-stops [data-match-auto] { min-height:24px; font-size:12px; padding:2px 5px }
+  #stage :is(#manager-board,#gm-break) .mb-desk .mt-stops .mt-grid button { flex-direction:row; min-height:25px }
+  .mb-desk .mt-stops .mt-icon,.mb-desk .mt-stops .mt-pair small { display:none }
+  .mb-desk .mt-pairs { gap:2px }
+}
