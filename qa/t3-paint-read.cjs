@@ -112,8 +112,9 @@ function play(brain, arch='hart', scene='match', seed=721) {
 if (require.main !== module) { module.exports = play; return; }
 const cases = {};
 for (const [id,scene,seed,arch,brain] of [
-  ['original','match',22,'hart',false], ['rise','match',22], ['stay','single',1],
-  ['switch','switch',22], ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
+  ['original','match',22,'hart',false], ['held','match',22], ['helpHeld','switch',22],
+  ['rise','match',75], ['stay','single',1], ['switch','switch',75],
+  ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
   ['behind','behind',1], ['late','clock',1], ['help','trap',1], ['big','match',22,'gobert'],
   ['guard','match',22,'morant'], ['strong','match',22,'dort'], ['slash','match',22,'fox'],
   ['second','single',165], ['third','single',667], ['resist','single',89], ['short','short',667],
@@ -125,7 +126,16 @@ for (const [id,scene,seed,arch,brain] of [
 if(process.argv.includes('--report')) return;
 const {rise,stay,used,direct,clear,behind,late,help,big}=cases;
 const kinds=r=>r.events.map(e=>e[1]);
+// 领防交接更新后，主线这两次 22 都守在地面。保留相同六人站位的实防，并用 75 对照第一下就跳。
+assert.deepEqual(kinds(cases.held),['shot','fake','layup']);
+assert(!cases.held.bite && cases.held.again>cases.held.pump && cases.held.release>cases.held.again);
+assert.equal(cases.held.out[0],1);
+assert.equal(cases.helpHeld.pumps,1);
+assert(!cases.helpHeld.bite && cases.helpHeld.pass>cases.helpHeld.pump);
+assert.deepEqual(cases.helpHeld.out,[0,2,'live',2],'原防守人站住，协防堵住出手后找到队友');
 assert.deepEqual(kinds(rise),['shot','fake','layup']);
+assert.equal(rise.biteStep,1);
+assert.deepEqual(rise.blocks.slice(0,1),[rise.bite]);
 assert(rise.bite>rise.pump && rise.again>rise.bite && rise.release>rise.again);
 assert(rise.guardZ>.4 && rise.releaseZ<.08,'持球人提前起步，球离手时封盖已落下');
 assert.deepEqual(rise.out.slice(0,2),[1,4],'假投不记出手，实际终结只记一次');
@@ -133,6 +143,9 @@ assert.deepEqual(kinds(stay),['shot','fake','layup']);
 assert(!stay.bite && stay.events[2][2]==='power' && stay.again<rise.again && stay.out[0]===1);
 assert.deepEqual(kinds(cases.switch),['shot','fake','shot','fake','layup'],'新补防到位可再次试探');
 assert.deepEqual(cases.switch.probes.map(p=>p.id),[3,5]);
+assert(cases.switch.probes.every(q=>!q.buffer && q.z===0));
+assert.equal(cases.switch.biteStep,1);
+assert.equal(cases.switch.out[0],1);
 assert(cases.switch.bite<cases.switch.again && cases.switch.release>cases.switch.events.at(-1)[0]);
 assert.deepEqual(kinds(used),['shot','fake','shot'],'真停球只允许原地出手或传球');
 assert.equal(used.dead,used.pump);
