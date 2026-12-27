@@ -529,7 +529,9 @@
       const start = clamp(closing, 0, top);
       const accel = Math.min((top - start) / 28, pursuit);
       const inertia = air ? view.physics.airTravel(air) : Math.min(reaction, 0.15);
-      const travel = closing * inertia + start * accel + 14 * accel * accel + top * (pursuit - accel);
+      // 接球时刚在退的防守人会刹停。转向耗时已计入 reaction，不能再让他以原速度倒退一整拍。
+      const coast = p.receiving && !air && closing < 0 ? Math.min(inertia, -closing / 56) : inertia;
+      const travel = closing * coast + start * accel + 14 * accel * accel + top * (pursuit - accel);
       const separation = len(Math.max(0, dist(q, forward) - travel), across * 0.14);
       const front = (q.x - p.x) * h.x + (q.y - p.y) * h.y;
       const gap = dist(q, p);
@@ -550,6 +552,33 @@
       (defs.length === 3 && defs.every((q) => q.age < (dist(q, p) < 3.8 ? 7 : 15)));
     const likelyGap = Math.min(gapShot, releaseGap + 0.26 * Math.max(0, gapShot - releaseGap));
     return { releaseTime, releaseGap, likelyGap, crowded, checked, displaced };
+  }
+
+  // 第一步能过去，不等于收球后能出手。比较双方到同一落点的时间，只用眼前的移动和短时记忆。
+  function driveCover(p, h, d, defs, read, lead) {
+    const foot = read?.steps?.wp.at(-1);
+    const distance = Math.min(2.45, d - 1.05);
+    const target = foot || offset(p, h, distance);
+    const time = foot ? read.steps.wp.reduce((n, w) => n + w.T, 0) : Math.max(
+      distance / clamp(scalar(p, h), 5.9, 7), p.finishPick ? lead : 0
+    );
+    let cover = 0;
+    for (const q of defs) {
+      if (q.age > 10) continue;
+      const front = (q.x - p.x) * h.x + (q.y - p.y) * h.y;
+      const delay = Math.max(q.stun, q.screened, q.flight || 0) - q.age / 60;
+      if (delay > time || front < -0.65) continue;
+      // 先沿当前惯性走，再按看得见的速度估计能回到哪里。已过肩的追兵得绕过持球人。
+      const turn = Math.min(time, Math.max(0.19, delay));
+      const start = project(q, turn);
+      const toward = scalar(q, axis(start, target));
+      const chase = time - turn;
+      const close = clamp(toward + 10 * chase, 0, 3.7 + 3.2 * q.r.spd) * chase;
+      const gap = dist(start, target) - close + 0.68 * clamp((0.38 - front) / 0.92);
+      const threat = clamp((1.64 - gap) / 0.94) * q.certainty * (0.63 + 0.37 * q.r.blk);
+      cover = Math.max(cover, threat);
+    }
+    return cover;
   }
 
   // 球侧发起人只用自己看见的队友挑一个配合对象。选中的呼叫到下一拍才公开。
@@ -1192,6 +1221,9 @@
       const rush = clock > 0 && clock <= 0.85;
       const scan = !checked && !urgency && d > 2.65 && !p.dead;
       // 刚接到传球，若双脚已稳、身前仍有缓冲且防守来不及扑过第一步，可以利用接球准备时间。
+      // 空侧接球后若再横移仍留足一整步，可利用已准备好的投篮；短空档还得看本人出手速度。
+      const catchWindow = Math.max(clamp((0.57 - releaseTime) / 0.1), clamp((releaseGap - 1.2) / 0.6),
+        clamp((gap - 2.14) / 0.33) * clamp((gapShot - 1.35) / 0.38));
       const readyCatch =
         checked &&
         p.receiving &&
@@ -1204,7 +1236,7 @@
         !crowded &&
         gap > 2.12 &&
         gapShot > 1.52 &&
-        likelyGap > 0.64;
+        likelyGap > 0.64 && catchWindow > 0;
       const smothered = !urgency && d > 2.65 && (crowded || (likelyGap < 0.85 && !readyCatch));
       // 收步后仍要读防守。若不能继续下球，优先找安全的出口，队友都被锁住才保留难投。
       const pinned = smothered && p.dead;
@@ -1289,7 +1321,7 @@
       const catchRoom = clamp((gap - view.physics.catchGap + 0.42 + 0.38 * skillEdge) / 0.61);
       const catchValue =
         p.receiving && view.physics.catchShot && d > 3.5 && d < 7.85 && gap > 1.2 && speed(p) < 3.6
-          ? Math.max(
+          ? catchWindow * Math.max(
               0.56 * skillEdge * catchRoom * clamp((likelyGap - 0.54) / 0.94),
               readyCatch ? (0.46 + 0.37 * skillEdge) * clamp((gapShot - 1.46) / 0.81) : 0
             )
@@ -1318,7 +1350,7 @@
           : 0;
       const spot =
         shootingLane && outsideArc && (p.receiving || created)
-          ? (p.receiving ? 0.32 : 0.35) * pullSkill * clamp((likelyGap - 0.92) / 0.58)
+          ? (p.receiving ? 0.32 * catchWindow : 0.35) * pullSkill * clamp((likelyGap - 0.92) / 0.58)
           : 0;
       // 后撤和横拨只有甩开对位才有投篮价值。对方停在撤步落点时仍可继续运或传。
       const separation =
@@ -1408,6 +1440,12 @@
         }
       }
       const behind = !!around && (around.x - p.x) * h.x + (around.y - p.y) * h.y < -0.1;
+      const read = p.finishPlan && !pressured && !urgency && d <= 4.25 &&
+        view.physics.finishLane(p.finishPlan, defs, mates);
+      const usingScreen = following || view.manualWall || link || view.pick || fromAction;
+      const budget = !p.dead && d > 1.88 && d < 6.65 && !(usingScreen && d > 4.25)
+        ? clamp((clock - 2) / 1.8) * (1 - stalled) * clamp((p.stam - 12) / 15) : 0;
+      const cover = budget ? driveCover(p, h, d, defs, read, view.physics.layTime) * budget : 0;
       const clear = toRim > 1.04 || (behind && room(defs, offset(p, h, Math.min(1.1, d)), 0.13) > 1.18);
       // 有人包夹、收缩到突破线上，才把突破变成分球机会。过肩以后，不能因掩护刚撤就丢掉这次优势。
       const downhill = scalar(p, h);
@@ -1431,8 +1469,6 @@
       const driving = primary && !pressured && scalar(p, h) > 1.5 && mem.startDepth - d > 0.8 && d > 2.2 && d < 5.25;
       const advantage = driving ? clamp((explosive - 0.7) / 0.22) * (p.style === 'slash' ? 0.19 : 0.085) : 0;
       const reach = 1.58 + 0.55 * explosive + 0.17 * clamp(scalar(p, h), 0, 4);
-      const read = p.finishPlan && !pressured && !urgency && d <= 4.25 &&
-        view.physics.finishLane(p.finishPlan, defs, mates);
       if (read?.approach) add('move', read.value, read.why, {target:xy(H), sprint:true, route:'runner'});
       // 真挡住后，顺下人刚离开视野一两帧时保留运球，再读一次线路。不能对着记忆位置送球。
       const pendingRoll = read && paired && screen.hit != null && !p.dead && timeToPass &&
@@ -1440,9 +1476,11 @@
           dist(q, H) < d + 1 && scalar(q, axis(q, H)) > 2);
       const gatherRead = read?.approach || pendingRoll ? null : read;
       const gather = gatherRead || p.finishPick;
+      const finishCost = cover * clamp((d - 1.88) / 0.35) * (0.74 + 0.26 * iq) *
+        (gatherRead ? (gatherRead.v === 'floater' || gatherRead.v === 'reverse' ? 0 : 0.17 * clamp((d - 3.45) / .55)) : 0.5 - 0.09 * r.str);
       const rim = add(
         'finish',
-        gatherRead ? gatherRead.value :
+        (gatherRead ? gatherRead.value :
         0.6 +
           0.45 * explosive +
           0.37 * clamp(toRim / 1.45) +
@@ -1450,7 +1488,7 @@
           0.21 * clamp((d - 1.55) / 1.2) +
           0.4 * urgency -
           (!clear && help.some((q) => q.r.blk > 0.72 && dist(q, H) < 2.2) && !urgency ? 0.19 : 0) -
-          lowTrap * (0.39 + 0.18 * t.pass - 0.13 * r.str),
+          lowTrap * (0.39 + 0.18 * t.pass - 0.13 * r.str)) - finishCost,
         gatherRead ? gatherRead.why : clear ? '前面无人封筐，直接终结' : '近筐尝试对抗终结',
         { target: xy(H), sprint: true, finishPick: gather },
         !gather ? '暂不能起步终结' : !gatherRead && d > reach ? '还差一步到终结距离' : ''
@@ -1648,14 +1686,17 @@
       }
       // 退运的落点按受阻那一步固定，不跟着球员每帧后移。再向篮筐推进后才重开这一选择。
       const reset = mem.progress.reset;
+      // 正面有补防时，仍能沿已经拉开的外肩冲过去；先看当前方向，再考虑退运。
+      const edge = cover && speed(p) > 2 && offset(p, axis(p, project(p, 0.25)), 1.62);
+      const escapeSide = edge && dist(edge, H) < d - 0.23 && lane(p, edge, defs, 0.25) > 0.81 &&
+        room(defs, edge, 0.26) > 1.24 && room(mates, edge, 0.24) > 1.2;
+      const met = cover > 0.55 && !escapeSide && !read && d > 3.08 && !usingScreen &&
+        !pressured && (madeSpace || mem.startDepth - d > 0.86 || downhill > 2.6);
+      const changing = reset && old?.route === 'reset' && !clear && budget > 0 && !pressured;
       if (
         !p.dead &&
         !urgency &&
-        stalled > 0.22 &&
-        !clear &&
-        gap < 1.55 &&
-        bestValue < 0.38 &&
-        d > 3.2 &&
+        (met || changing || (stalled > 0.22 && !clear && gap < 1.55 && bestValue < 0.38 && d > 3.2)) &&
         d < 8.45 &&
         (!reset || f - reset.start < 26)
       ) {
@@ -1670,7 +1711,9 @@
           )
             continue;
           const angle = Math.max(0, ...fresh.map((q) => lane(next, q, defs, 0.34)));
-          const escape = 0.33 + 0.16 * clamp(angle / 1.15) + 0.1 * clamp(space / 1.9);
+          const regroup = met || changing ? Math.max(cover, changing ? 0.63 : 0) *
+            (0.11 + 0.23 * handler + 0.13 * iq) : 0;
+          const escape = 0.33 + 0.16 * clamp(angle / 1.15) + 0.1 * clamp(space / 1.9) + regroup;
           add('move', escape + hold(next, 'reset') - (0.06 * dist(next, H)) / 8, '持球受阻，侧后退运换传球角度', {
             target: next,
             route: 'reset',
@@ -1733,7 +1776,8 @@
             : 0;
         const exit = stuck * retreat * (sign === 0 ? 0.18 : -0.22) + (d > 8.2 && advance > 0.35 ? 0.38 * advance : 0);
         const value =
-          burstEdge +
+          burstEdge -
+          cover * (sign || usingScreen ? 0 : clear ? 0.36 : 0.16) +
           (exploit && laneSpace > 0.7 ? 0.16 * advance * clamp(exitSpeed / 3.5, 0.3, 1) : 0) +
           exit +
           bonus(dist(next, H)) * 0.65 +
