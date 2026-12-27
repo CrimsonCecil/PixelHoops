@@ -9,6 +9,8 @@
   const MANUAL_CALL_LIFE = 1.45;
   const DEF_CALL_RANGE = 5, DEF_CALL_CD = 2.4;
   const arc = GM.isThree, hoop = A.HOOP;
+  // 短顺下和短角接应共用半场坐标，各引擎按自己的观察判断能否到位、能否接球。
+  const shortSpots = [[3.35,10.9],[4.35,9.46],[4.85,11.65],[4.9,8.72]];
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   const teams = (tm) => G.players.filter((p) => p.tm === tm);
   // 图标和实际接球人共用阵容顺序，交叉跑位时不交换按键。
@@ -258,7 +260,7 @@
   }
   function check(team, message, opening = false) {
     T.brain?.reset();
-    if (T.brain) T.guardFrames.length = 0;
+    if (T.manager) T.guardFrames.length = 0;
     T.lastExchange = null;
     if (T.manager && !opening) {
       const sub = T.manager.rotation?.check();
@@ -404,8 +406,8 @@
     T.manager = !o.teamControl && o.slots.every(s => s.role === 'cpu') ? manager : null;
     // 只有本地全电脑经理人可显式选择。重开时新建，旧存档、普通比赛和联机不读取该选项。
     T.brain = T.manager && o.brain === true ? PH.Brain3.create({
-      G, T, A, GM, go, send, plant, canScreen, screenHit, clearPick, pressJumpShot,
-      benchFor, guardRead, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ
+      G, T, A, GM, go, send, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
+      benchFor, guardRead, readCut, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
     const players = o.slots.map((s, i) => {
@@ -1120,9 +1122,16 @@
   const cleanThreeSpace = p => gapSoon(p) >= Math.max(GM.K.t3oCSQuickGap, GM.CFG.contestRange, GM.K.t3oCSGap);
   // 在线外接球当拍就完成清球，只有接稳后自己运出线才失去接投窗口（与出手结算一致）。
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk <= L.at);
+  // tryStart 允许合球收步后直接起投。此时剩余运招冷却管的是下一招，
+  // 不清除 cd、不预按投篮，也不跳过动作、落地、持球和按键边沿限制。
+  function jumperDelay(p) {
+    if (T.brain && p.hasBall && !p.action && p.lastMove === 'uu' && p.uuShot && G.time <= p.uuShot.until)
+      return 0;
+    return Math.max(0, p.cd);
+  }
   function pressJumpShot(p) {
     const o = A.zeroInp();
-    if (!p.prev.a1 && p.cd <= 0) { p.ai.fakeNext = false; o.plannedJumper = o.a1 = true; }
+    if (!p.prev.a1 && jumperDelay(p) <= 0) { p.ai.fakeNext = false; o.plannedJumper = o.a1 = true; }
     return o;
   }
   // 射手的外围接球重组：先刹车读出手点，只走一次能留在线外的短调整。
@@ -1243,8 +1252,41 @@
     if (!G.needClear && !T.pass && !h.action && !p.action && !p.stun && h.hasBall &&
         G.time - (G.teamAsk?.at ?? -9) > GM.K.t3oCallCd && gapSoon(p) > 1.3 && !passRead(h, p).risk) teamAsk('cut', p, h);
   }
+  // 低位有人抢先站住时，在防守外侧给持球人一条短传线。背后追防不妨碍继续切入。
+  function insideSupport(p, h, side, mates) {
+    const coach = benchFor(p.tm);
+    if (!coach || !h.hasBall || T.pick || T.handoff || T.pass || h.post ||
+        shooter(p) || p.cutUntil>G.time || coach.plan.attack==='paint' || coach.plan.attack==='iso' || GM.distHoop(p)<2.9 ||
+        GM.distHoop(h)<3.6 || lastLook()) return null;
+    const rim = { x:side*1.25, y:11.6 }, other = mates.find(q=>q!==p);
+    const defenders = teams(1-p.tm).filter(q=>!q.off && q.stun<0.14);
+    const inside = Math.min(4.65,GM.distHoop(p)-0.85);
+    const covered = defenders.some(q=>GM.distHoop(q)<inside && segDist(q,p,rim)<1.16);
+    const old = p.m3.short;
+    const staying = old && old.h===h.id && old.until>G.time;
+    if (!covered && (!staying || laneRoom(p,p,rim,0.21)>1.5)) return null;
+    let best, score=-Infinity;
+    for (const [x,y] of shortSpots) {
+      const spot = {x:side*x,y}, room=Math.min(...defenders.map(q=>dist(q,spot)));
+      // 启动前找能接球的位置。途中贴防人短暂封住出球线，先跑到原来的空侧再等传，不来回折返。
+      const same = staying && old.x===spot.x && old.y===y;
+      if (room<(same ? 1.08 : 1.45) || dist(h,spot)<2.6 || segDist(spot,h,hoop)<1.85 ||
+          other && (dist(spot,other)<2.25 || segDist(other,p,spot)<0.85) ||
+          laneRoom(p,p,spot,0.28)<0.78 || !same && !centerOutletLane(h,spot)) continue;
+      const value = Math.min(room,2.5)*0.32 - 0.12*dist(p,spot) - 0.24*GM.distHoop(spot) +
+        (same ? 0.56 : 0);
+      if (value>score) { best=spot; score=value; }
+    }
+    if (!best) return null;
+    if (covered) p.m3.short = {...best,h:h.id,until:G.time+0.64};
+    return go(p,best.x,best.y,dist(p,best)>1.8);
+  }
   function modeMove(p, h, m, side, t, mates) {   // 无球模式跑位；返回 null 走默认站位
     const S = p.m3;
+    if (m === 'seal' || m === 'cut') {
+      const short = insideSupport(p,h,side,mates);
+      if (short) return short;
+    }
     if (m === 'cut') {
       const d = defOf(p), deny = d && dist(d, p) < 1.2 && GM.distHoop(p) > 4;
       // 射手被贴到外侧、篮下又空时才反跑；其余时候宁可留在外线接分球。
@@ -4675,6 +4717,44 @@
     const drift = clamp((lerp(q.x,n.x,t)-mark.x)*sx + (lerp(q.y,n.y,t)-mark.y)*sy + oldV*delay*0.7,-1,1)*w;
     return { x:mark.x+drift*sx,y:mark.y+drift*sy,vx:mark.vx+sx*side*w,vy:mark.vy+sy*side*w };
   }
+  // 转为护筐或轮换到另一侧时，原对位可能还在身旁切入。
+  // 内侧这一步能接近新目标才顺势绕开，紧急封盖、近处接手仍直奔目标。
+  function rotationTarget(p, h, target) {
+    const prior = T.manager && markOf(p);
+    if (!h || !prior || prior === h || dist(p, prior) > 1.45 || dist(p, target) < 2.4 || shooting(h)) return target;
+    // 看下一步直奔新目标是否真的会相撞。能平行退到筐前时，不为身后的顺下人刻意减速。
+    const track = guardRead(p, prior);
+    const stride = Math.max(4.5, Math.hypot(p.vx, p.vy)) / dist(p, target);
+    const dx = (target.x-p.x)*stride - track.vx, dy = (target.y-p.y)*stride - track.vy;
+    const x = track.x-p.x, y = track.y-p.y;
+    const t = clamp((x*dx + y*dy)/(dx*dx + dy*dy || 1), 0, .18);
+    if (Math.hypot(x-dx*t, y-dy*t) > .85) return target;
+    const via = readCut(p, prior, track, guardRead(p, h), benchFor(p.tm)?.plan.defense);
+    return via && dist(via, target) < dist(p, target) - .3 ? via : target;
+  }
+  // 盯无球切入先抢到篮筐与人之间的下一步。两套经理人共用可见运动信息，
+  // 不看对手的战术指令、传球目标或下一帧。横移拉开时交回原来的外线跟防。
+  function readCut(p, m, track, ball, policy) {
+    if (!T.manager || G.needClear || m.off || m.hasBall || m.stun || m.screen3 || m.z > .1) return;
+    const x = hoop.x - track.x, y = hoop.y - track.y, depth = Math.hypot(x,y);
+    if (depth < 2.1 || depth > 8.4 || dist(track,ball) < 2.65) return;
+    const ux = x/depth, uy = y/depth, run = track.vx*ux + track.vy*uy;
+    const r = p.r, t = p.tendency;
+    const skill = clamp((.42*t.read + .28*r.dcon + .2*r.intD + .1*t.help - .46) / .44, 0, 1);
+    // 先有朝筐的跑速才预判。射手横跑和靠近持球人的掩护不触发抢内侧。
+    const drift = track.vx*uy - track.vy*ux;
+    if (run < 3.42 - 2.8*skill || Math.abs(drift) > run*(.55 + .28*skill)) return;
+    const shooter = clamp((m.r.three - .64) / .24, 0, 1);
+    const slack = (policy === 'rim' ? .24 : policy === 'arc' ? -.23 : 0) - .25*shooter;
+    const time = .055 + .28*skill + .13*(1-r.lat);
+    const lead = Math.min(depth-.82, .85 + .79*skill + slack + run*time);
+    // 已掌握内线两个身位时，按常规收缩迎上，不再继续提前退到篮下。
+    if (dist(p,hoop) < Math.min(2.45, depth - 2*GM.K.bdR)) return;
+    // 身处底线的一侧沿内线平行退防，避免斜冲对方肩膀而被撞停。接近篮下后收回到人球之间。
+    const side = clamp((p.x-track.x)*uy - (p.y-track.y)*ux, -.62, .62) * clamp((depth-2.1)/2.6,0,1);
+    const shift = side + drift * Math.min(.16,time);
+    return { x:track.x + ux*lead + uy*shift, y:track.y + uy*lead - ux*shift };
+  }
   function cpu(p, h, dt) {
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
     const airPass = T.pass;
@@ -4845,7 +4925,8 @@
       const dunkJ = fin?.type === 'dunk' && dist(p, C.h) < GM.K.aiJmpD && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
       const jump = air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
       if (!C.took && !jump) {
-        const o = go(p, C.spot.x, C.spot.y, true);
+        const target = rotationTarget(p, h, C.spot);
+        const o = go(p, target.x, target.y, true);
         const effort = 0.68 + 0.32 * t.help;
         o.mx *= effort; o.my *= effort;
         return o;
@@ -4868,13 +4949,16 @@
       if (coach.plan.defense === 'rim') sag = Math.min(.63, sag + .17);
     }
     const track = T.pass?.to === m ? m : guardRead(p,m);
+    const inside = !C && !T.show && readCut(p,m,track,h,coach?.plan.defense);
+    if (inside) return go(p,inside.x,inside.y,true);
     // 看见对位者往篮下跑时，要及早转身守住内侧。只使用读到的位置和速度，不读对手的切入指令。
     const dx = hoop.x-track.x, dy = hoop.y-track.y, left = Math.hypot(dx,dy);
     const inward = (dx*track.vx + dy*track.vy) / Math.max(.1,left);
     const chase = inward > 2.4 && left > 1 && dist(p,hoop) > left-.8;
     const lead = chase ? Math.min(.15, (left-1)/inward) : 0;
-    return go(p, track.x + dx*sag + track.vx*lead, track.y + dy*sag + .5 + track.vy*lead,
-      chase || C?.next === p && t.help > 0.66);
+    const home = { x:track.x + dx*sag + track.vx*lead, y:track.y + dy*sag + .5 + track.vy*lead };
+    const target = C?.next === p ? rotationTarget(p, h, home) : home;
+    return go(p, target.x, target.y, chase || C?.next === p && t.help > 0.66);
   }
   // 持球 A 传球（同方向有远近人才辨别按键时长），普通传出后继续按 A 是传切；B 击地，Y 高吊，RB 图标传球。
   // 无球 A 要球，按住 B 做掩护，Y 要空接，X 叫队友投篮，LB 叫队友来掩护，右摇杆 空切；防守 按住 B 造进攻犯规，LB 包夹

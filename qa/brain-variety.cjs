@@ -1,4 +1,4 @@
-// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--json]
+// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay] [--plan auto|pick|iso|paint] [--json]
 // 经理人 3v3，逐次拿球到真实离手。只观察动作、位置和记账，不用候选或 AI 文案计数。
 'use strict';
 const assert = require('node:assert/strict');
@@ -10,6 +10,8 @@ function opt(key, fallback) {
   assert(args[i+1] && !args[i+1].startsWith('--'), '缺少参数 '+key);
   return args[i+1];
 }
+const sample=opt('lineup','mixed'), plan=opt('plan','auto');
+assert(['mixed','ajay'].includes(sample),'阵容应为 mixed 或 ajay');
 const start=+opt('start',0), count=+opt('games',10), offset=+opt('seed',431207);
 assert([start,count,offset].every(Number.isSafeInteger) && start>=0 && count>0);
 const root=path.resolve(opt('root',path.join(__dirname,'..')));
@@ -40,11 +42,11 @@ PH.gait.tick=function(p,dt,sprint){
 
 function run(i){
   T3.stop(); m.cancel();
-  const gameSeed=offset+193*i, keys=i%5===4
+  const gameSeed=offset+193*i, keys=sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:i%5===4
     ? ['harper','holiday','robwilliams','giddey','cwilson','jalensmith']
     : [...teams[i%5],...teams[4+(Math.floor(i/5)%2)]];
   game.seed(seed=gameSeed);
-  assert(m.plan({core:-1,attack:'auto',defense:'auto',switchRule:'auto'}));
+  assert(m.plan({core:-1,attack:plan,defense:'auto',switchRule:'auto'}));
   const {config,bench}=m.begin();
   T3.start({...config,brain:true,clock:24,target:21,replay:false,slots:keys.map(arch=>({arch,role:'cpu'}))},bench);
   const M=G.players, touches=[], shots=[], hits=new Set(), attempts=new Map();
@@ -88,6 +90,20 @@ function run(i){
     T3.tick(1/60,{});
     if(G.time===time)continue;
     if(h){
+      // 记录实际位移和发生时间。仅有指令不算顺下或外弹，核对后续是否接稳、是否实际记出手。
+      for(const m of track.mates) {
+        const q=m.p, route=T.brain.last?.[q.id]?.route;
+        if(!['pop','roll','relocate'].includes(route)){m.path=null;continue;}
+        if(m.path?.route!==route)m.path={route,at:cur.held,x:q.x,y:q.y,d:hoop(q)};
+        const length=dist(q,m.path), gain=m.path.d-hoop(q);
+        if(length>=.8 && (route!=='roll'||gain>=.65) && (route!=='pop'||gain<=-.34)) {
+          (cur.routes??={})[route]={id:q.id,start:m.path.at,end:cur.held,run:round(length),gain:round(gain)};
+        }
+      }
+      if(old?.kind==='uu'&&!h.action){
+        const ds=M.filter(q=>q.tm!==h.tm).sort((a,b)=>dist(a,h)-dist(b,h));
+        cur.land=[cur.held,round(dist(h,ds[0])),round(ds[0].z),round(dist(h,ds[1])),round(hoop(h)),ds[0].id];
+      }
       cur.held++;
       if(running.has(h)){
         cur.sprint++;cur.burst=Math.max(cur.burst,++lastSprint);
@@ -97,7 +113,7 @@ function run(i){
       if(a&&a!==old){
         if(a.type==='move'){
           if(a.kind==='uu')cur.uu++;
-          else cur.moves.push([cur.held,a.kind,h.combo]);
+          else cur.moves.push([cur.held,a.kind,h.combo,a.mv,round(h.x),round(h.y),!!a.dragStep]);
         }
         if(a.type==='fake'){cur.fake++;delete cur.kind;delete cur.start;delete cur.variant;}
         if(['shot','layup','dunk'].includes(a.type)){
@@ -115,6 +131,7 @@ function run(i){
     // 起传时 G.ball 已改为 pass，P.t<0 的收球动画仍算持球，飞行时间不算。
     if(cur && T.pass && T.pass!==pass && T.pass.from.id===cur.id){
       flight=cur;cur=null;
+      flight.pass=T.pass.kind; if (T.pass.oop) flight.oop=true;
       Object.assign(flight,{end:'pass',released:T.pass.t>=0,start:flight.held,to:T.pass.to.id,exchange:!!T.pass.route?.handoff,
         kick:flight.d>=4.5&&flight.min<=3.8&&flight.d-flight.min>=1.5&&hoop(T.pass.to)>flight.min+1.5});
     }
@@ -155,7 +172,8 @@ function run(i){
   assert.equal(sum(shots,'made'),sum(G.stats,'fg'));
   assert.equal(shots.filter(s=>s.assist!=null).length,sum(G.stats,'ast'));
   assert.equal(shots.filter(s=>s.zone==='three').length,sum(G.stats,'tpa'));
-  const box=G.stats.map((s,j)=>({key:keys[j],fg:s.fg,fga:s.fga,ast:s.ast||0,tov:s.tov}));
+  const box=G.stats.map((s,j)=>({key:keys[j],fg:s.fg,fga:s.fga,ast:s.ast||0,tov:s.tov,
+    alleyPass:s.alleyPass||0,alleyCatch:s.alleyCatch||0,alleyFga:s.alleyFga||0,alleyDunk:s.alleyDunk||0,alleyLay:s.alleyLay||0}));
   return {i,seed:gameSeed,keys,score:G.score.slice(),box,touches,shots,offHits};
 }
 
@@ -181,9 +199,12 @@ function continuation(touches, handoff) {
 function describe(ts){
   const pass=ts.filter(t=>t.end==='pass'), attacks=ts.filter(t=>t.moves.length), beaten=ts.filter(t=>t.beat);
   const shots=a=>fg(a.filter(t=>t.shot).map(t=>t.shot));
+  const moves=ts.flatMap(t=>t.moves), landed=ts.filter(t=>t.land && t.land[2]>.05 && t.land[1]>=1.5 && t.land[3]>=1.95);
   return {touches:ts.length,held:times(ts.map(t=>t.held)),over3:ts.filter(t=>t.held>=180).length,
     over7:ts.filter(t=>t.held>420).length,passes:pass.length,caught:sum(pass,'caught'),
-    moves:attacks.reduce((n,t)=>n+t.moves.length,0),moveTouches:attacks.length,
+    moves:moves.length,moveTouches:attacks.length,drag:moves.filter(m=>m[6]).length,
+    basicCross:moves.filter(m=>m[1]==='cross'&&!m[3]).length,
+    landedWithSpace:{n:landed.length,...shots(landed),pass:landed.filter(t=>t.end==='pass').length},
     twoMoves:ts.filter(t=>t.moves.length>=2).length,threeMoves:ts.filter(t=>t.moves.length>=3).length,
     combo2:ts.filter(t=>t.moves.some(m=>m[2]>=2)).length,combo3:ts.filter(t=>t.moves.some(m=>m[2]>=3)).length,
     fake:sum(ts,'fake'),step:sum(ts,'uu'),stepPass:pass.filter(t=>t.uu).length,
@@ -212,6 +233,7 @@ function summary(games){
   return {games:games.length,phases:games.reduce((a,g)=>a+new Set(g.touches.map(t=>t.phase)).size,0),
     ...fg(ss),three:fg(ss.filter(s=>s.zone==='three')),ast:sum(box,'ast'),tov:sum(box,'tov'),...describe(ts),sources,
     ...shooting(ss),
+    alley:{pass:sum(box,'alleyPass'),catch:sum(box,'alleyCatch'),fga:sum(box,'alleyFga'),fg:sum(box,'alleyDunk')+sum(box,'alleyLay')},
     offScreen:sum(games,'offHits'),contacts:ts.flatMap(t=>t.screens).filter(e=>!e.dho).length,
     handoffHits:ts.filter(t=>t.dho&&t.screens.some(e=>e.dho)).length,
     cuts:ts.reduce((n,t)=>n+t.cuts.length,0),cutCatch:ts.filter(t=>t.caught&&t.cuts.includes(t.to)).length,

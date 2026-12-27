@@ -29,13 +29,14 @@ function begin(keys, n, attack) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='holiday', attack='iso', x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
-  begin([arch,'robwilliams','strus','kgeorge','jjj','nurkic'],721,attack);
+function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baseline=0, help=0, x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
+  begin([arch,big,'strus','kgeorge','jjj','nurkic'],721,attack);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
     needClear:false,clearOk:null});
   const P=G.players, h=P[0], line=A.HOOP.y-depth;
   const at=[[side,line],[-5.6,9.1],[5.6,9.1],[side+x,line+y,vy],[-5.12,9.6],trap?[-.8,line+1.1]:[5.12,9.6]];
+  if (help) at[5]=[help,line+1.53];
   const marks=new Map();
   P.forEach((p,i)=>{
     const [x,y,vy=0]=at[i], opp=P[(i+3)%6];
@@ -49,13 +50,14 @@ function trial({arch='holiday', attack='iso', x=0, y=1.52, vx=0, vy=0, clock=14,
   Object.assign(T,{marks,acquired:30,defTeam:1,nextPass:29.7,nextPick:29.5,cover:null,swap:null,lastPass:null,
     pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null});
   Object.assign(h,{gotT:30,catchDribbled:true,gaUsed:true,gather:dead,dribDead:dead,stam:tired?8:82});
+  Object.assign(h,{vx:baseline,vy:pace,speed:Math.hypot(baseline,pace)});
   Object.assign(P[3],{vx,speed:Math.hypot(vx,vy)});
   for(const p of P){
     const gaze=p===h?A.HOOP:p.tm===0?h:p.opp;
     p.face=Math.atan2(gaze.y-p.y,gaze.x-p.x);
   }
   game.seed(seed=721);
-  const r={arch,attack,x,y,vx,vy,depth,side,moves:[],commands:0}, br=T.brain, step=br.step;
+  const r={arch,attack,x,y,vx,vy,depth,side,moves:[],commands:0,frames:[],acts:[]}, br=T.brain, step=br.step;
   let f=0, last=null;
   const ring=()=>Math.hypot(h.x-A.HOOP.x,h.y-A.HOOP.y);
   br.step=p=>{
@@ -63,6 +65,7 @@ function trial({arch='holiday', attack='iso', x=0, y=1.52, vx=0, vy=0, clock=14,
     if(p!==h)return input;
     const c=br.last[p.id],cmd=input[p.id];
     r.first??=c.kind;
+    r.frames.push({f,x:h.x, y:h.y, v:h.speed, z:G.ball.z, dir:cmd.a3?[cmd.dx,cmd.dy]:null});
     if(c.kind==='handle'){
       assert(cmd.a3 && cmd.rsNoFin && !cmd.a1&&!cmd.a2&&!h.dribDead&&!h.gather);
       r.commands++;
@@ -74,6 +77,7 @@ function trial({arch='holiday', attack='iso', x=0, y=1.52, vx=0, vy=0, clock=14,
     const a=h.action;
     T3.tick(1/60,{});
     const b=h.action;
+    if(b!==a&&b&&b.type!=='move')r.acts.push({f,t:b.type,v:b.v,steps:b.wp?.length,sx:b.wp?.map(w=>+w.x.toFixed(2))});
     if(last && b!==a){
       last.dx=+(h.x-last.x).toFixed(2);
       last.dy=+(h.y-last.y).toFixed(2);
@@ -81,21 +85,28 @@ function trial({arch='holiday', attack='iso', x=0, y=1.52, vx=0, vy=0, clock=14,
       last=null;
     }
     if(b!==a && b?.type==='move' && b.kind!=='uu'){
-      last={f,k:b.kind,m:b.mv||b.kind,s:Math.sign(b.ix||0),x:+h.x.toFixed(2),y:+h.y.toFixed(2),h:b.h0,z:b.h1,combo:b.cb};
+      last={f,k:b.kind,m:b.mv||b.kind,s:Math.sign(b.ix||0),x:+h.x.toFixed(2),y:+h.y.toFixed(2),h:b.h0,z:b.h1,combo:b.cb,drag:!!b.dragStep};
       r.moves.push(last);
     }
     if(b?.type==='fake')r.fake=true;
-    if(T.pass?.from===h)r.result='pass';
+    if(T.pass?.from===h){r.result='pass';r.to=T.pass.to.id;}
     if(b?.released)r.result=b.type;
     assert(Math.abs(h.x)<=7.5 && h.y>=0 && h.y<=14);
   }
   if(!r.result)r.result=h.hasBall?'held':'loose';
   r.time=f;
+  if (r.result==='pass' && help){
+    for(let t=0;t<65 && T.pass && G.phase==='live';t++)T3.tick(1/60,{});
+    r.caught=P[r.to]?.hasBall;
+  }
   r.d=+ring().toFixed(2);
   r.fga=G.stats[0].fga;
   r.tov=G.stats[0].tov;
   return r;
 }
+
+module.exports={trial,begin};
+if(require.main!==module)return;
 
 // 初始站位和面向一致。让领防横移，检查实际人物位置，而非向左向右的文字。
 const guards=['harper','holiday','kyrie','curry','luka'];

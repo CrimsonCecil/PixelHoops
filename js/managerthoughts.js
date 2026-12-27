@@ -6,12 +6,13 @@
     postspin: '转身', postdrop: '转身', postface: '面框', postshim: '晃肩', hesi: '试探'
   };
   // 已经起招才区分具体动作。候选中的后撤、假投和跳投仍然可能被防守改写。
-  const HANDLES = { cross: '变向', behind: '背后', legs: '胯下', inout: '内外晃', hang: '悬停' };
+  const HANDLES = { cross: '变向', behind: '背后', legs: '胯下', inout: '内外晃' };
+  const FINISHES = { hop: '跳步', euro: '欧洲步', reverse: '反篮', spin: '转身', floater: '抛投', power: '强起', back: '背筐' };
   const SHOTS = { drift: '漂移投', stepback: '后撤投', pullup: '急停投' };
   const ROUTES = {
-    cross: '换侧', outlet: '接应', pocket: '找中投',
+    cross: '换侧', relocate: '换位', outlet: '接应', pocket: '找中投',
     offer: '手递手', take: '手递手', handoff: '手递手', showPick: '借挡', turn: '借挡', wide: '绕挡',
-    ballScreen: '掩护', offScreen: '掩护', roll: '顺下', pop: '外弹', relief: '接应', cut: '空切',
+    ballScreen: '掩护', offScreen: '掩护', roll: '顺下', pop: '外弹', short: '短接应', relief: '接应', cut: '空切',
     seal: '要位', curl: '绕切', corner: '拉开', wing: '拉开', slot: '拉开', reset: '退运', circle: '护球'
   };
   const DEFENSE = { cut: '防切', shooter: '盯射手', tag: '协防', front: '绕前', track: '跟防' };
@@ -56,7 +57,7 @@
       }
     } else {
       if (T.handoff?.to === p) return '手递手';
-      if (c?.kind === 'wait') return c.route === 'relief' ? '接应' : '等球';
+      if (c?.kind === 'wait') return ROUTES[c.route] || '等球';
       if (c?.route && ROUTES[c.route]) return ROUTES[c.route];
       if (pick?.s === p) return pick.phase === 'roll' ? (pick.pop ? '外弹' : '顺下') : '掩护';
       if (p.cutUntil > now) return '空切';
@@ -75,7 +76,7 @@
     if (pass?.from === p) return pass.route?.handoff ? '手递手' : pass.oop ? '传空接' : '传球';
     if (pass?.to === p) return pass.oop ? '空接' : '接球';
     if (a?.type === 'airPass') return '传球';
-    if (a?.type === 'layup') return '上篮';
+    if (a?.type === 'layup') return (T.brain && FINISHES[a.v]) || '上篮';
     if (a?.type === 'dunk') return '扣篮';
     if (a?.type === 'fake') return '假投';
     if (a?.type === 'shot') {
@@ -83,6 +84,7 @@
       if (T.brain) return SHOTS[a.v] || (a.catchShot ? '接投' : '投篮');
       return '投篮';
     }
+    if (T.brain && a?.type === 'move' && a.mv === 'hang') return a.dragStep ? '拖拽步' : '悬停';
     if (a?.type === 'move') return MOVES[a.kind] || (T.brain && HANDLES[a.kind]) || '单打';
     if (board && !p.hasBall) {
       if (p === board.attack || p === board.defend) return '抢板';
