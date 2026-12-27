@@ -4204,6 +4204,7 @@
     // 只改变每秒走多少个固定步。收球、高光和近框慢镜保留原时长，精彩回放不叠加手动慢放。
     const slow = () => G.fx?.slowScale != null || G.fx?.slow > 0 || GM.rimSlowActive(G);
     const speed = managerMatch?.speed ?? 1;
+    const stealSlow = G.fx?.slowScale != null;
     const rate = speed !== 1 && !G.intro && G.winner < 0 && !slow() && !(G.replay && speed < 1) ? speed : 1;
     const limit = 5 * Math.max(1, rate);
     acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
@@ -4212,6 +4213,8 @@
       // 快进时只给动作镜头分摊真实时间，不改变物理步长。手动慢放仍可逐帧看完整动作。
       tickMatch(DT / Math.max(1,rate)); acc -= DT; n++;
       if (rate > 1 && (G.winner >= 0 || slow())) { acc /= rate; break; }
+      // 30 帧或偶发卡顿时，一帧会走多步。经理人截传、掏球第一次停顿先画出来，余下时间留给下一帧。
+      if (managerMatch && !stealSlow && G.fx?.slowScale != null) break;
     }
     if (n === limit) acc = 0;
   }
