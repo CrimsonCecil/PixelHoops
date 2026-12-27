@@ -72,10 +72,12 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,'lineup-'+name+'.png'),animations:'disabled'});
     };
     await shot('team');
-    // 主界面从球员本人进入。取消后回到原来的按钮，战术和换人按操作顺序撤销。
-    const row=page.locator('.mg-squad [data-player="1"]');
+    // 主页球员卡保留属性入口，换人、战术从同一按钮进入。
+    assert.equal(await page.locator('.mg-squad [data-act=adjust]').count(),0);
+    assert.equal(await page.locator('.mg-squad [data-detail][data-slot]').count(),3);
+    const row=page.locator('[data-act=lineup]');
     await row.click();
-    assert.equal(await page.locator('[data-slot="1"]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('[data-slot="1"]').getAttribute('aria-pressed'),'false');
     await page.locator('[data-act=cancel-plan]').first().click();
     assert.ok(await row.evaluate(b=>document.activeElement===b));
     await page.locator('[data-act=lineup]').click();

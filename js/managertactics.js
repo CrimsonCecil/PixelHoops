@@ -61,8 +61,7 @@
   const glyph = value => `<svg class="mt-icon" viewBox="0 0 32 26" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="${symbols[value]}"/></svg>`;
   function group(team,plan,g) {
     const entries = g==='core' ? [-1,0,1,2] : Object.keys(M[g]);
-    const extra=g==='defense'?'<button type="button" data-mt-tab="matchups" aria-pressed="false">盯人 / 挡拆防守 →</button>':
-      g==='attack'?'<small data-paint-target aria-live="polite"></small>':'';
+    const extra=g==='attack'?'<small data-paint-target aria-live="polite"></small>':'';
     return `<section class="mt-group mt-${g}"><h3>${groups[g]}${extra}</h3><div class="mt-grid">
       ${entries.map(v => `<button type="button" data-plan="${g}" data-choice="${v}" aria-pressed="${plan[g]===v}">
         ${g==='core' ? v===-1 ? glyph('balance')+'均衡发起' : face(team[v])+label(team[v]) : glyph(v)+M[g][v][0]}</button>`).join('')}
@@ -81,7 +80,7 @@
     return `${face(k,side)}<span>${label(k)}<small>${a.pos} <b class="${PH.vcl(a.ovr)}">${a.ovr}</b></small></span>`;
   }
   function assignments() {
-    return `<div class="mt-duels" hidden>
+    return `<div class="mt-duels">
       <section class="mt-group mt-assign">
         <div><h3>盯人分配</h3><button type="button" data-match-auto>自动对位</button></div>
         <div class="mt-pairs">${marks.map((_,i)=>`<div class="mt-pair" style="--pair:${linkColors[i]}">
@@ -105,15 +104,18 @@
       </section>
       <div class="mt-panel">
         <div class="mt-tabs mt-grid" role="group" aria-label="战术分类">
-          <button type="button" data-mt-tab="tactics" aria-pressed="true">进攻布置</button>
-          ${scout?`<button type="button" data-scout aria-haspopup="dialog">
+          <button type="button" data-mt-tab="tactics" aria-pressed="true">进攻</button>
+          <button type="button" data-mt-tab="matchups" aria-pressed="false">防守</button>
+          ${scout?`<button type="button" data-scout aria-label="对手属性" title="查看对手属性" aria-haspopup="dialog">
             <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="8" cy="8" r="6"/><path d="M12 12L19 19M5 10V8M8 10V5M11 10V7"/></svg>对手属性</button>`:''}
         </div>
         <div class="mt-controls" role="group" aria-label="进攻">
           ${group(team,plan,'core')}${group(team,plan,'attack')}
         </div>
-        ${group(team,plan,'defense')}${assignments()}
+        <div class="mt-stops" role="group" aria-label="防守" hidden>
+          ${group(team,plan,'defense')}${assignments()}
+        </div>
       </div></div>`;
   }
   const xy = ([x,y]) => `left:${x/6}%;top:${y/4}%`;
@@ -121,7 +123,7 @@
     const selectedText=pending?'下次开球预演':'战术预演';
     let plan = {...initial}, active = 'attack', last = '';
     const root = container.querySelector('.mt-board'), el = sel=>root.querySelector(sel);
-    const buttons = [...root.querySelectorAll('.mt-panel > .mt-controls .mt-grid button,.mt-panel > .mt-defense .mt-grid button')];
+    const buttons = [...root.querySelectorAll('.mt-controls [data-plan],.mt-defense [data-plan]')];
     const tokens = new Map(team.map((k,i)=>[k,el(`[data-token="${i}"]`)]));
     const id = live?'mt-pause':'mt-before';
     let defender=-1, rival=-1;
@@ -198,14 +200,13 @@
       refreshPairs(); previewPairs();
     }
     function setTab(matches) {
-      matching=matches; defender=rival=-1; last='';
+      matching=matches; last='';
       for (const tab of root.querySelectorAll('[data-mt-tab]')) tab.setAttribute('aria-pressed',(tab.dataset.mtTab==='matchups')===matches);
-      el('[data-mt-tab=tactics]').textContent=matches?'← 返回进攻':'进攻布置';
-      el('[data-mt-tab=matchups]').textContent=matches?'收起对位 ↑':'盯人 / 挡拆防守 →';
-      el('.mt-controls').hidden=el('.mt-traces').hidden=matches;
-      el('.mt-duels').hidden=el('.mt-links').hidden=!matches;
-      if (matching) { refreshPairs(); previewPairs(); }
-      else { active='attack'; update(); show(); }
+      el('.mt-controls').hidden=matches;
+      el('.mt-stops').hidden=!matches;
+      if (matching) refreshPairs();
+      else active='attack';
+      update(); show();
     }
     function update() {
       for (const b of buttons) {
@@ -214,7 +215,11 @@
       }
     }
     function show(b) {
-      if (matching) { previewPairs(b); return; }
+      // 防守方案聚焦时画协防路线，移开回到对位连线，保留点到一半的对位。
+      const pairs=matching && b?.dataset.plan!=='defense';
+      el('.mt-traces').hidden=pairs;
+      el('.mt-links').hidden=!pairs;
+      if (pairs) { previewPairs(b); return; }
       const {plan:g,choice} = b?.dataset || {};
       const group = g || active, defend = group==='defense';
       const p = g ? {...plan,[g]:g==='core'?+choice:choice} : plan;
@@ -262,7 +267,7 @@
       const next = {...plan,[g]:g==='core'?+choice:choice};
       if (onChange([...team],next)===false) return;
       plan = next; active = g; last = '';
-      update(); show();
+      update(); show(matching?b:null);
     }
     root.onclick = e=>{
       e.stopPropagation();
@@ -270,7 +275,10 @@
       if (!b) return;
       PH.audio.play('ui');
       if (b.hasAttribute('data-scout')) onScout(b,team,owners(),!!plan.matchups);
-      else if (b.dataset.mtTab) setTab(b.dataset.mtTab==='matchups' && !matching);
+      else if (b.dataset.mtTab) {
+        const matches=b.dataset.mtTab==='matchups';
+        if (matching!==matches) setTab(matches);
+      }
       else if (matching && b.dataset.plan!=='defense') chooseMatch(b);
       else choose(b);
     };
@@ -280,9 +288,7 @@
       b.addEventListener('focusin',()=>show(b));
       b.onblur = ()=>show();
     }
-    drawFaces(root); update();
-    if (matching) setTab(true);
-    else show();
+    drawFaces(root); setTab(matching);
   }
   PH.managerTactics = { html, mount };
 })();

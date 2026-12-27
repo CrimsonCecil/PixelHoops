@@ -57,12 +57,19 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await scheme(),'pick');
     assert.equal(await ui('.mt-head em').textContent(),'战术预演');
     assert.equal(await ui('.mt-controls [data-plan=defense]').count(),0);
+    const tab=name=>ui('[data-mt-tab='+name+']');
+    assert.equal(await ui('.mt-defense [data-plan=defense]:visible').count(),0);
+    assert.equal((await tab('tactics').boundingBox()).width,(await tab('matchups').boundingBox()).width);
+    await tab('matchups').click();
+    await tab('matchups').click();
     assert.equal(await ui('.mt-defense [data-plan=defense]:visible').count(),3);
+    assert.equal(await ui('[data-plan=attack]:visible').count(),0);
     await ui('[data-choice="rim"]').hover();
     assert.equal(await scheme(),'rim');
     assert.equal(await ui('.mt-opp').count(),3);
     assert.deepEqual(await record(),[]);
     await page.mouse.move(0,0);
+    await tab('tactics').click();
     assert.equal(await scheme(),'pick');
     // 只验证战术板如何使用引擎结果，不在 UI 中另算低位能力。
     await page.evaluate(()=>{ window.savedTarget=PH.manager.paintTarget; PH.manager.paintTarget=(keys,core)=>core===1?0:2; });
@@ -89,6 +96,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await mount(true);
     assert.equal(await ui('[data-slot]').count(),0);
     for (const [group,options] of Object.entries({core:[0,1,2,-1],attack:['iso','paint','auto','pick','cut'],defense:['auto','arc','rim']})) {
+      if (group==='defense') await tab('matchups').click();
       for (const choice of options) {
         const b=ui('[data-plan="'+group+'"][data-choice="'+choice+'"]');
         const n = (await record()).length; await b.focus(); await page.keyboard.press('Enter'); await page.waitForFunction(n=>window.changes.length>n,n);

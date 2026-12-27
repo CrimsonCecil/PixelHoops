@@ -3828,7 +3828,7 @@
       else if (root?.id === 'pause' && setV === 'forfeit') {
         if (esc || pb || ps) cancelForfeit(); else if (pa || ok) navClick();
       }
-      else if (root?.id === 'gm-break') { if (esc || pb) managerResume(); else if (pa || ok) navClick(); }
+      else if (root?.id === 'gm-break') { if (esc || pb) { if (!PH.managerView.cancelLiveDrag()) managerResume(); } else if (pa || ok) navClick(); }
       else if (managerMatch && (!root || root.id === 'pause' && setV === 'main') && (I.sysPressed('Digit4') || I.sysPressed('PadY'))) openManagerBox();
       else if (managerMatch && !paused && !root && tab) managerTimeout();
       else if (managerMatch && !paused && !root && px) $('gm-speed').click();

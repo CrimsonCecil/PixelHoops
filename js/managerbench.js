@@ -41,7 +41,7 @@
       const source=waiting && position(waiting);
       const name=source && star(source.key || team[source.slot]).name;
       el.querySelector('[role=status]').textContent=!source ?
-        (reserves.length?'点首发和替补换人，点两名首发换位。':'依次点两名首发，互换位置。') :
+        (reserves.length?'拖动或依次点两人换人、换位。':'拖动或点两名首发换位。') :
         source.key ? name+' 待上场，点一名亮起的首发。' :
         reserves.length ? name+' 待下场，点一名亮起的替补。' : name+' 待换位，再点另一名首发。';
       for (const b of buttons) {
@@ -71,7 +71,7 @@
       refresh();
     };
     refresh();
-    return {drop,refresh};
+    return {refresh};
   }
   function line(key,slot,rotation,box,active) {
     const a=star(key), bench=slot<0, stats=box.rows.get(key);
@@ -110,7 +110,7 @@
       status.textContent=failed ? '换人未成功，请重试' :
         waiting.length ? (needBench?'点亮起的替补换上':'点亮起的场上球员换下') :
         count ? (full?'已选好 '+count+' 组':'可再换 1 人') :
-        '点场上球员，再点替补';
+        '拖动或点选两人换人';
       cancel.hidden=!list.length;
       cancel.textContent=list.length>1?'全部撤销':'取消换人';
       if (resume) resume.textContent=count ? (waiting.length?'仅换 ':'换 ')+count+' 人并继续 →' :
@@ -138,7 +138,7 @@
       }
     }
     refresh();
-    return b=>{
+    function select(b) {
       const list=selected(), count=rotation.pending?.length || 0;
       if (b===cancel) {
         if (count && !onSub(null,null)) return refresh(true);
@@ -164,7 +164,20 @@
         waiting.shift();
       } else waiting.push(next);
       refresh();
-    };
+    }
+    // 拖动明确指定一组，不消耗排在前面的其他待选球员。
+    function available({slot,key}) {
+      return !rotation.pending?.some(s=>s.slot===slot || s.key===key);
+    }
+    function drop(from,to) {
+      if (!available(from) || !available(to)) return;
+      const {slot,key}={...from,...to};
+      if (!onSub(slot,key)) return refresh(true);
+      const i=waiting.findIndex(s=>s.slot===slot || s.key===key);
+      if (i>=0) waiting.splice(i,1);
+      refresh();
+    }
+    return {team,select,available,drop};
   }
   function mount(el,{team,reserves,rotation,onSub}) {
     const active=reserves.length>0, box=PH.BXH.managerRows();
@@ -204,8 +217,9 @@
         b.textContent=expand?'收起数据':'展开数据';
         return;
       }
-      if (swap) swap(b);
+      if (swap) swap.select(b);
     };
+    return swap;
   }
   PH.managerBench={lineup,mount};
 })();

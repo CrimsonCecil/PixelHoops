@@ -1,20 +1,25 @@
-// 赛前换人页支持直接拖动球员卡。
+// 球队、赛前战术板和暂停共用一套拖动手势，具体换人规则由各自的名单决定。
 (function () {
   const PH=window.PH, M=PH.manager;
-  const selector='button[data-mb-reserve],button[data-slot]';
+  const selector='button[data-mb-reserve],button[data-slot],button[data-mb-slot]';
   const player=k=>PH.game.ARCH[k];
   function position(button) {
     const d=button.dataset;
-    return d.mbReserve ? {key:d.mbReserve} : {slot:+d.slot};
+    return d.mbReserve ? {key:d.mbReserve} : {slot:+(d.slot ?? d.mbSlot)};
   }
-  function mount(root,getDraft) {
-    const menu=root.closest('#menu');
+  function mount(root,getDraft,drop) {
+    const menu=root.closest('#menu') || root;
+    const live=root.id==='gm-break';
+    function eligible(button) {
+      if (!button || button.disabled || !root.contains(button) || button===drag.button) return false;
+      const to=position(button);
+      if (live) return !!to.key!==!!drag.from.key && drag.draft.available(to);
+      return drag.from.slot!==to.slot;
+    }
     let drag, suppressClick=false, scrollFrame;
     function targetAt(x,y) {
       const b=document.elementFromPoint(x,y)?.closest(selector);
-      if (!b || !root.contains(b)) return null;
-      const to=position(b), from=drag.from;
-      return from.slot===to.slot ? null : b; // 同一名球员或两张替补卡均不可交换。
+      return eligible(b)?b:null;
     }
     function preview(x,y) {
       const {ghost,from,draft,who}=drag, target=targetAt(x,y);
@@ -23,10 +28,12 @@
         drag.target=target;
         target?.classList.add('mdr-over');
         const text=ghost.querySelector('small');
-        if (!target) text.textContent='拖到另一名球员上';
+        if (!target) text.textContent=live?'拖动场上球员和替补配对':'拖到另一名球员上';
         else {
           const to=position(target), sub=from.key || to.key, slot=from.slot ?? to.slot;
-          if (sub) {
+          if (live) {
+            text.textContent=`下次开球 · ${player(sub).name} 换下 ${player(draft.team[slot]).name}`;
+          } else if (sub) {
             const next=draft.team.map((k,i)=>i===slot?sub:k);
             text.textContent=`${player(sub).name} 换下 ${player(draft.team[slot]).name} · 总评 ${M.average(draft.team)} → ${M.average(next)}`;
           } else text.textContent=player(who).name+' ⇄ '+player(draft.team[to.slot]).name+' · 互换位置';
@@ -65,11 +72,14 @@
       return true;
     }
     root.addEventListener('pointerdown',e=>{
-      const draft=getDraft(), button=e.target.closest(selector);
+      const button=e.target.closest(selector);
       if (!e.isPrimary || e.button!==0) return;
       suppressClick=false;
-      if (!button || !draft || draft.stale) return;
+      if (!button || button.disabled) return;
+      const draft=getDraft();
+      if (!draft || draft.stale) return;
       const from=position(button), who=from.key || draft.team[from.slot];
+      if (!who || (live && !draft.available(from))) return;
       drag={button,from,who,draft,id:e.pointerId,x:e.clientX,y:e.clientY};
       button.setPointerCapture(e.pointerId);
     });
@@ -88,9 +98,8 @@
         drag.ghost=ghost;
         root.classList.add('mdr-active');
         for (const b of root.querySelectorAll(selector)) {
-          const pos=position(b);
-          if (pos.slot!==drag.from.slot) b.classList.add('mdr-eligible');
-          else if (pos.key===drag.from.key) b.classList.add('mdr-source');
+          if (eligible(b)) b.classList.add('mdr-eligible');
+          else if (b===drag.button) b.classList.add('mdr-source');
         }
       }
       drag.x=x; drag.y=y;
@@ -104,7 +113,7 @@
       cancel();
       if (target && draft===getDraft() && !draft.stale) {
         PH.audio.play('ui');
-        draft.panel.drop(from,position(target));
+        drop(from,position(target));
       }
     });
     for (const type of ['lostpointercapture','pointercancel']) root.addEventListener(type,e=>{

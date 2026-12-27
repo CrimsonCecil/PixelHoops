@@ -71,7 +71,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForFunction(()=>PH.game.G.phase==='live');
 
     await key('Tab'); await focus('[data-act=resume]'); await key('ArrowUp');
-    await focus('#gm-break [data-plan=defense]');
+    await focus('#gm-break [data-plan=attack]');
     await tap('#gm-break [data-mt-tab=matchups]'); await tap('#gm-break [data-mark="0"]');
     await pad('A'); await focus('#gm-break [data-mark="0"]');
     await tap('#gm-break [data-mark="0"]'); await tap('#gm-break [data-threat="1"]');
