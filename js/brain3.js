@@ -69,6 +69,9 @@
           foot: p.hasBall
             ? {
                 willing: !p.post && !p.dribDead && p.stam > GM.ST.act && GM.K.aiFake0 > 0,
+                // 停球仍能原地举球，不能恢复运球或接上篮脚步。
+                retry: !p.post && !p.uuShot && p.stam > GM.ST.act && GM.K.aiFake0 > 0
+                  ? GM.styK(p, 'mP') * Math.sqrt(GM.K.aiFake0 / 0.06) : 0,
                 bias:
                   limit(0.08 * Math.log(Math.max(0.001, (GM.K.aiFake0 * GM.K.uuCpu) / 0.015)), -0.35, 0.15) -
                   0.2 * limit(1 - (G.time - (p.fakeT ?? -60)) / 40, 0, 1),
@@ -990,7 +993,11 @@
       }
     }
     const paintProbe = mem.feint?.paint;
-    if (paintProbe && p.busy === 'fake') paintProbe.seen = true;
+    if (paintProbe && p.busy === 'fake' && !paintProbe.seen) {
+      // 松键真正收成假投才计数，候选、按下投篮和收势的后续帧都不算。
+      paintProbe.count++;
+      paintProbe.seen = true;
+    }
     // 近筐举球只观察对手，绝不把它自动接成外线的上下步。
     if (p.busy && (!p.foot?.pivot || paintProbe) && !p.chain) {
       add('wait', 1, '当前动作尚未结束');
@@ -1796,10 +1803,10 @@
       if (out.route === 'reset') mem.progress.reset ??= { start: f, target: out.target };
       if (out.kind === 'handle') out.look = mem.focus = xy(around);
       if (out.kind === 'fake') {
-        const paint = out.route === 'pump' ? { count: (paintProbe?.count || 0) + 1, seen: false } : null;
+        const paint = out.route === 'pump' ? { count: paintProbe?.count || 0, seen: false } : null;
         mem.feint = { mark: out.mark, paint };
         out.look = mem.focus = xy(defs.find(q => q.id === out.mark) || around);
-      }
+      } else if (paintProbe && out.route !== 'pumpRead') paintProbe.closed = true;
       out.passRead = fresh.length
         ? '看见 ' + fresh.length + ' 名队友'
         : mates.length
@@ -2208,9 +2215,10 @@
     });
     const mark = nearest(guards.filter(q => q.z <= 0.05), p);
     const flight = Math.max(0, ...guards.map(q => q.flight));
-    const freshHelp = probe?.seen && mark && probe.count === 1 &&
+    const retry = probe?.seen && !probe.closed && probe.count < 3;
+    const freshHelp = retry && mark && mark.id !== mem.feint.mark &&
       guards.some(q => q.id === mem.feint.mark && q.flight > 0);
-    // 多人合围先找出口。只有先前的封盖已离地、补防刚冲上来时才考虑再晃一次。
+    // 多人合围先找出口。封盖已离地、另一人刚补到位时，仍按新对手读防。
     if (pressured && !freshHelp && (mark || !flight)) return;
     if (flight && !mark) {
       // 防守人下落时即可起手，让球在他够不到时离手。补防仍在地面时不把跳起算成空篮。
@@ -2227,7 +2235,7 @@
     if (!mark) return;
     const gap = dist(p, mark), contact = r.str - mark.r.str;
     const power = p.canPower && contact > 0.08 && r.str >= 0.65;
-    if (probe && !freshHelp) {
+    if (probe?.seen && !probe.closed && !freshHelp) {
       const attempt = !rim.blocked ? rim : jumper;
       if (!attempt.blocked) {
         if (attempt === rim && power && rim.finishPick.v === 'normal') rim.finishPick = { v:'power' };
@@ -2235,8 +2243,21 @@
         attempt.why = attempt === jumper ? '已经收球，迎着单防近投' :
           rim.finishPick?.v === 'power' ? '对手站住，顶住身体双脚强起' : '对手没跳，寻找上篮角度';
       }
+      // 同一人守住了，举球、顶开、传给队友仍同拍比较。只在一次收势后取一个偏好样本。
+      if (!retry || flight || mark.id !== mem.feint.mark || !mark.ready || !foot.retry || !p.canShoot ||
+          attempt.blocked || clock < 2.55 || p.stam < 22 || gap > 1.42 || speed(p) > 1.6 ||
+          ['stand','dunk'].includes(rim.finishPick?.v)) return;
+      const threat = clamp((1.48 - gap) / 0.72 + 0.35 * (mark.r.blk - 0.5) + (mark.h - p.h));
+      const craft = 0.42 * r.close + 0.28 * r.post + 0.18 * p.t.iq + 0.12 * foot.badge;
+      // 继续露球的代价随次数增加。体力、出手余量和能否顶开对手都会改变取舍。
+      const appetite = (0.08 + 0.26 * threat + 0.17 * craft) * foot.retry *
+        clamp((clock - 2) / 2) * clamp((p.stam - 18) / 30) * (power ? 0.68 : 1) / probe.count;
+      probe.roll ??= view.sample();
+      const value = attempt.value + 0.32 * (Math.min(0.72, appetite) - probe.roll);
+      add('fake', value, '对手守在出手线上，再晃一次', { route:'pump', mark:mark.id });
       return;
     }
+    if (probe && !freshHelp) return;
     if (rim.blocked || !foot.willing || !p.canShoot || clock < 2.55 || gap > 1.42 ||
         scalar(p,h) > 1.6 || speed(p) > 4.1 || p.stam < 22 || p.dead) return;
     const danger = clamp((1.54-gap)/0.76) + 0.24 * clamp((mark.h-p.h)*4 + mark.r.blk);
@@ -2635,6 +2656,7 @@
             ...view,
             physics,
             random,
+            sample: A.choiceSample,
             command: p === h ? api.playerCall(p) : null,
             requested: T.request?.h === p ? T.request.p.id : undefined,
             manualWall: !!wall,

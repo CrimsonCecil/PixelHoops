@@ -1882,11 +1882,17 @@
     const d = nearestTo(c, h.x, h.y); if (d) { T.dbl = { p: d, until: T.time + 4 }; T.cnt.dbl++; }
   }
   function callPick(h, hum) {
-    if (T.pick && T.pick.h === h) { if (T.pick.ph !== 'roll') { T.pick.ph = 'roll'; T.pick.t0 = T.time; } return; }   // 再按一次 LB：顺下（slip）
+    if (T.pick && T.pick.h === h) {
+      if (T.pick.ph !== 'roll') {
+        if (hum) T.pick.pop = false; // 再按一次 LB 明确叫顺下，覆盖此前的外弹意向。
+        T.pick.ph = 'roll';
+        T.pick.t0 = T.time;
+      }
+      return;
+    }
     const c = T.tm[h.tm].on.filter((m) => m !== h && m.slot >= 3);
     const s = nearestTo(c.length ? c : T.tm[h.tm].on.filter((m) => m !== h), h.x, h.y); if (!s) return;
-    T.pick = { s: s, h: h, ph: 'go', t0: T.time, side: h.x > 0 ? -1 : 1, hum: !!hum, pop: !ptIs5(s, 'lob') && (ptIs5(s, 'stretch') || (s.r.three > 0.62 && rnd() < TV.t5_pick_pop)), sw: false };
-    T.cnt.picks++;
+    pickS(h, s, { hum });
   }
 
   // ---------- 电脑：进攻 ----------
@@ -2211,7 +2217,9 @@
     if (c && T.time - c.t < 0.35 && c.h === h) return c;
     const S = STY[teamStyle(tm)], drive = dHoop(h) < 6.8 && h.speed > 2.2 && (h.vx * -h.x + h.vy * (HY - h.y)) > 0;
     const O = tm.on.filter((m) => m !== h && !(T.pick && T.pick.s === m) && !m.f5.cut);
-    const bigs = O.filter((m) => m.slot >= 3).sort((a, b) => b.slot - a.slot).slice(0, S.bigIn);
+    // 五外不新增内线落位，持球人正在突破仍先让路。低位球员在已有的内线名额里优先。
+    const bigs = O.filter((m) => m.slot >= 3).sort((a, b) =>
+      (!drive && ptIs5(b, 'post') - ptIs5(a, 'post')) || b.slot - a.slot).slice(0, S.bigIn);
     const sideH = h.x >= 0 ? 'R' : 'L', weak = sideH === 'R' ? 'L' : 'R';
     let pool = S.spots.filter((k) => { const q = SP[k]; return hyp(q[0] - h.x, q[1] - h.y) > (drive ? 4.2 : 3.6); });
     const map = new Map(), used = new Set();
@@ -2223,7 +2231,15 @@
     }
     // 外线：贪心匹配（离自己最近的空落位点），只用三分线外的点
     const per = O.filter((m) => !map.has(m)), out = pool.filter((k) => !used.has(k) && k[0] !== 'd' && k[0] !== 'b' && k[0] !== 'e');
-    const pairs = []; for (const m of per) for (const k of out) pairs.push([hyp(SP[k][0] - m.x, SP[k][1] - m.y) - (k[0] === 'c' && drive ? 1.5 : 0), m, k]);
+    const pairs = [];
+    for (const k of out) {
+      const [x,y] = SP[k];
+      const space = openOf({ tm:tm.t, x, y });
+      for (const m of per) {
+        const free = ptIs5(m, 'sniper') ? 0.85 * space : 0;
+        pairs.push([hyp(x - m.x, y - m.y) - (k[0] === 'c' && drive ? 1.5 : 0) - free, m, k]);
+      }
+    }
     pairs.sort((a, b) => a[0] - b[0]);
     for (const [, m, k] of pairs) { if (map.has(m) || used.has(k)) continue; used.add(k); map.set(m, SP[k]); }
     for (const m of per) if (!map.has(m)) { const k = pool.find((k2) => !used.has(k2)); if (k) { used.add(k); map.set(m, SP[k]); } }
@@ -2323,7 +2339,7 @@
     // 牛角：两个内线站两肘，两个射手在底角，持球人在弧顶；靠近球的内线上提挡拆，另一个内线投得准就外弹、投不准就下顺到篮下
     horns: { steps: [
       { d: 3.2, go: (P) => ({ b1: [-2.4, 7.3], b2: [2.4, 7.3], s1: [P.sd * 6.8, 12.4], s2: [-P.sd * 6.8, 12.4], h: [0, 4.7] }), next: (P) => near(P.R.h, 0, 4.7, 1.6) && near(P.R.b1, -2.4, 7.3, 1.3) && near(P.R.b2, 2.4, 7.3, 1.3) },
-      { d: 4.5, on: (P) => { const h = P.R.h, sc = Math.abs(P.R.b1.x - h.x) < Math.abs(P.R.b2.x - h.x) ? P.R.b1 : P.R.b2; P.o = sc === P.R.b1 ? P.R.b2 : P.R.b1; pickS(h, sc, { pop: sc.r.three > 0.72 && rnd() < 0.6 }); },
+      { d: 4.5, on: (P) => { const h = P.R.h, sc = Math.abs(P.R.b1.x - h.x) < Math.abs(P.R.b2.x - h.x) ? P.R.b1 : P.R.b2; P.o = sc === P.R.b1 ? P.R.b2 : P.R.b1; pickS(h, sc, { popRate: 0.6 }); },
         go: (P) => ({ [P.o === P.R.b1 ? 'b1' : 'b2']: P.o.r.three > 0.7 ? [-Math.sign(P.R.h.x || 1) * 5.6, 7.4] : [-Math.sign(P.R.h.x || 1) * 3.0, 13.2], s1: [P.sd * 6.8, 12.4], s2: [-P.sd * 6.8, 12.4] }), next: (P) => !T.pick && T.time - P.stT > 0.6 },
     ] },
     // 西班牙挡拆：中锋给持球人挡拆后下顺，射手从罚球线给下顺人的防守人做背掩护（back screen），然后外弹到弧顶接球
@@ -2354,7 +2370,12 @@
       { d: 1.6, go: (P) => ({ s1: [P.ex * 5.9, 8.4] }), pass: 's1', pw: 0.05, force: (P, m) => openOf(m) > 0.1, next: (P) => holder() === P.R.s1 },
     ] },
     // 低位单打：低位最强的人卡到强侧低位，其余三人拉到弱侧（底角 / 弱侧 45° / 弧顶），持球人在强侧 45° 喂球；接球后其他人不动、不空切
-    post: { init: (P) => { const c = T.tm[P.tm].on.filter((m) => m !== P.R.h); c.sort((a, b) => (Math.max(b.r.post || 0, b.r.hook || 0) + 0.3 * b.r.str) - (Math.max(a.r.post || 0, a.r.hook || 0) + 0.3 * a.r.str)); P.R.pk = c[0]; const o = c.slice(1); P.R.c1 = o[0]; P.R.c2 = o[1]; P.R.c3 = o[2]; delete P.R.b1; delete P.R.b2; delete P.R.s1; delete P.R.s2; delete P.R.s3; P.noCut = 1; },
+    post: { init: (P) => {
+        const fit = m => Math.max(m.r.post || 0, m.r.hook || 0) + 0.3 * m.r.str + (ptIs5(m, 'post') ? 0.08 : 0);
+        const c = T.tm[P.tm].on.filter(m => m !== P.R.h).sort((a,b) => fit(b) - fit(a));
+        [P.R.pk, P.R.c1, P.R.c2, P.R.c3] = c;
+        delete P.R.b1; delete P.R.b2; delete P.R.s1; delete P.R.s2; delete P.R.s3; P.noCut = 1;
+      },
       steps: [
         { d: 3.6, go: (P) => ({ pk: [P.sd * 2.3, 10.8], h: [P.sd * 5.6, 8.0], c1: [-P.sd * 6.8, 12.4], c2: [-P.sd * 5.8, 7.2], c3: [-P.sd * 1.2, 4.9] }), pass: 'pk', pw: 0.9, force: (P, m) => near(m, P.sd * 2.3, 10.8, 1.4) && openOf(m) > 0.05, next: (P) => holder() === P.R.pk },
         { d: 4.5, go: (P) => ({ h: [P.sd * 6.2, 7.6], c1: [-P.sd * 6.8, 12.4], c2: [-P.sd * 5.8, 7.2], c3: [-P.sd * 1.2, 4.9] }), next: (P) => holder() !== P.R.pk },
@@ -2363,7 +2384,7 @@
     pistol: { steps: [
       { d: 2.8, go: (P) => ({ h: [P.sd * 4.6, 4.6], s1: [P.sd * 6.8, 11.6], b1: [P.sd * 1.4, 5.0], s2: [-P.sd * 6.8, 12.2], b2: [-P.sd * 3.0, 13.2] }), next: (P) => P.R.h.y > 3.0 },
       { d: 2.4, go: (P) => ({ h: { hold: 1 }, s1: { x: P.R.h.x, y: P.R.h.y + 0.7, spr: 1 }, b1: [P.sd * 1.4, 5.0], s2: [-P.sd * 6.8, 12.2], b2: [-P.sd * 3.0, 13.2] }), pass: 's1', pw: 0.2, force: (P, m) => dist(m, P.R.h) < 2.3 || openOf(m) > 0.5, next: (P) => holder() === P.R.s1 },
-      { d: 4.0, on: (P) => pickS(P.R.s1, P.R.b1, { pop: P.R.b1.r.three > 0.72 && rnd() < 0.5 }), go: (P) => ({ h: [-P.sd * 5.8, 6.4], s2: [-P.sd * 6.8, 12.2] }), next: (P) => !T.pick && T.time - P.stT > 0.6 },
+      { d: 4.0, on: (P) => pickS(P.R.s1, P.R.b1, { popRate: 0.5 }), go: (P) => ({ h: [-P.sd * 5.8, 6.4], s2: [-P.sd * 6.8, 12.2] }), next: (P) => !T.pick && T.time - P.stT > 0.6 },
     ] },
     // 无球掩护（十字键 → 叫的）：内线在强侧低位给射手做下掩护，射手从底线绕出到侧翼接球
     scr: { steps: [
@@ -2391,14 +2412,18 @@
   };
   const PIST = { five: 0.4, pnr: 0.5, post: 0.2, motion: 0.4, iso: 0.25 };
   function plRoles(tm, h) {
-    const O = tm.on.filter((m) => m !== h), bigs = O.filter((m) => m.slot >= 3).sort((a, b) => b.slot - a.slot), sh = O.filter((m) => bigs.indexOf(m) < 0).sort((a, b) => b.r.three - a.r.three);
+    const fit = m => m.r.three + (ptIs5(m, 'sniper') ? 0.05 : 0);
+    const O = tm.on.filter((m) => m !== h), bigs = O.filter((m) => m.slot >= 3).sort((a, b) => b.slot - a.slot), sh = O.filter((m) => bigs.indexOf(m) < 0).sort((a, b) => fit(b) - fit(a));
     while (bigs.length < 2 && sh.length > 2) bigs.push(sh.pop());
     while (bigs.length > 2) sh.push(bigs.pop());
     return { h: h, b1: bigs[0], b2: bigs[1], s1: sh[0], s2: sh[1], s3: sh[2] };
   }
   function pickS(h, s, o) {
     if (!h || !s || holder() !== h) return;
-    T.pick = { s: s, h: h, ph: 'go', t0: T.time, side: h.x > 0 ? -1 : 1, hum: !!(o && o.hum), pop: o && o.pop != null ? o.pop : s.r.three > 0.62 && rnd() < TV.t5_pick_pop, sw: false, pl: T.play ? T.play.k : null };
+    // 自由叫挡、牛角与手枪都看掩护人的打法。战术明确要求顺下时保留该跑位。
+    const pop = o?.pop ?? (!ptIs5(s, 'lob') && (ptIs5(s, 'stretch') ||
+      s.r.three > (o?.popRate == null ? 0.62 : 0.72) && rnd() < (o?.popRate ?? TV.t5_pick_pop)));
+    T.pick = { s, h, ph: 'go', t0: T.time, side: h.x > 0 ? -1 : 1, hum: !!o?.hum, pop, sw: false, pl: T.play ? T.play.k : null };
     T.cnt.picks++;
   }
   function plStart(k, t, hum) {
@@ -2700,10 +2725,14 @@
   function accLim(p, o, dt) {
     if (!o || DBG.noAcc || p.ctrl !== 'cpu' || !(dt > 0)) return o;
     const ml = hyp(o.mx, o.my); if (ml < 0.05) return o;
-    let ms = 4.2 + 1.7 * p.r.spd; if (o.sprint && p.stam > 2) ms *= 1.3; if (o.a3 && G.ball.state === 'held') ms *= 0.78 + 0.16 * p.r.def;
+    const stance = o.a3 && G.ball.state === 'held' && !p.action;
+    // 用与物理层相同的速度换算方向键幅度。两处限制取较小值，不能让指令层先吃掉加速收益。
+    let ms = (4.2 + 1.7 * p.r.spd) * A5.defenseSpeed(p, stance);
+    if (o.sprint && p.stam > 2) ms *= 1.3;
+    if (stance) ms *= 0.78 + 0.16 * (p.r.lat || p.r.def);
     const dx = o.mx * ms - p.vx, dy = o.my * ms - p.vy, dl = hyp(dx, dy); if (dl < 1e-3) return o;
     const up = ml * ms > (p.speed || 0) + 0.05;   // 在加速（目标速度比现在快）
-    const A = (up ? ACC5.up + ACC5.upA * (p.r.acc - 0.5) : ACC5.dn) * clamp(1.15 - 0.15 * ((p.arch && p.arch.bw) || 1), 0.85, 1.05), lim = A * dt;
+    const A = (up ? (ACC5.up + ACC5.upA * (p.r.acc - 0.5)) * A5.defenseAccel(p, stance) : ACC5.dn) * clamp(1.15 - 0.15 * ((p.arch && p.arch.bw) || 1), 0.85, 1.05), lim = A * dt;
     if (dl <= lim) return o;
     const vx = p.vx + dx / dl * lim, vy = p.vy + dy / dl * lim;
     o.mx = vx / ms; o.my = vy / ms; const l2 = hyp(o.mx, o.my); if (l2 > 1) { o.mx /= l2; o.my /= l2; }
