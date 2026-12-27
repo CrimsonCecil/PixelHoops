@@ -8430,6 +8430,9 @@
       if (target?.hasBall && holdingFinish(target) && target.action.type === 'layup') {
         const gap = Math.hypot(pl.x-b.x,pl.y-b.y);
         a.swipeT = K.stlHitT * lerp(.62,1,clamp((gap-.7)/.7,0,1));
+        // 对手高举前可以选择短促下切。真人和电脑同一条件，手臂动画与判定同步，没赶上不再补判。
+        if (target.action.lowWindow === G.time && b.z<pl.h*.8 && gap<1.23 && target.h-pl.h>.055)
+          a.swipeT = Math.max(.045, .52*a.swipeT);
       }
       return;
     }
@@ -9092,16 +9095,23 @@
   function readLayupSwipe(d, p, a, difficulty, roll) {
     if (d.ai.cutRead === a || a.alley || a.airBody?.blocking || a.shootingFoul ||
         p.chinT > G.time || K.stlFinCpu <= 0 || d.stam < 12 || d.prev.a2) return false;
+    const wall = clamp((d.r.blk-.55)/.33,0,1);
+    // 近筐错位时，小个子等对手举高再起跳往往已经来不及。随身高差逐渐提前到收球步。
+    // 这个读法只改变出手时机和意愿。仍须面对球侧且实际够球，不能穿身、追身或与跳封同时按下。
+    const mismatch = clamp((p.h-d.h-.055)/.155,0,1) * clamp((3.95-distHoop(p))/1.1,0,1) * (1-.8*wall);
     if (a.inSteps) {
-      if (a.si !== a.wp.length-1 || a.wp[a.si].T-a.st > K.stlHitT*.58) return false;
+      // 原地强起可没有跨步，等切到真实的举球动作再判断。
+      if (!a.wp?.[a.si]) return false;
+      const left = a.wp[a.si].T-a.st + (a.si===a.wp.length-2 ? a.wp[a.si+1].T : 0);
+      if (a.si<a.wp.length-2 || left>K.stlHitT*(.58+.66*mismatch)) return false;
     } else if (a.t > .065 || p.z > .32) return false;
     const b = G.ball, gap = Math.hypot(d.x-b.x,d.y-b.y);
     if (gap > 1.23 || gap > Math.hypot(d.x-p.x,d.y-p.y)+.06 ||
         (b.x-d.x)*Math.cos(d.face)+(b.y-d.y)*Math.sin(d.face) < .08) return false;
     d.ai.cutRead = a;
-    const hands = clamp((d.r.stl-.43)/.43,0,1), wall = clamp((d.r.blk-.55)/.33,0,1);
-    const preference = d.arch.tend?.finishSwipe ?? (.17 + .59*hands + .13*d.r.str);
-    const chance = preference * stlTend(d) * (1-.85*wall) * (.65+.35*finishProtection(p)) *
+    const preference = playProfile(d.arch).finishSwipe;
+    const intent = preference * (1 + .58*mismatch);
+    const chance = intent * stlTend(d) * (1-.85*wall) * (.65+.35*finishProtection(p)) *
       clamp((1.38-gap)/.58,.25,1) * K.stlFinCpu * difficulty;
     return roll < clamp(chance,0,.85);
   }
@@ -11733,11 +11743,15 @@
     pl.sty = { a: a, s: s }; return s;
   }
   // 选择偏好与临场体力和可用脚步分开。换人时直接跟随球员卡。
+  const finishScale = {dunk:3, floater:3.6, euro:3};
+  function playOverrides(a) {
+    return {...RX?.play?.[a.baseKey], ...RX?.play?.[a.key], ...a.tend?.play};
+  }
   function finishTend(pl) {
     const a = pl.arch, style = styOf(pl), type = ptOf(pl);
     const big = /中锋|大前/.test(a.pos), agile = style === 'chain', downhill = style === 'slash';
     const acrobat = a.badges.includes('acrobat'), strong = a.badges.includes('bully');
-    return {
+    const weights = {
       floater: type === 'playmaker' ? 1.55 : agile ? 1.2 : big ? .6 : downhill ? .7 : 1,
       euro: downhill ? 1.55 : agile ? 1.25 : big ? .65 : 1,
       hop: strong || downhill ? 1.4 : agile ? .8 : 1,
@@ -11748,6 +11762,48 @@
       clutch: acrobat ? 1.7 : agile ? 1.25 : big ? .45 : .85,
       ...a.tend?.finish
     };
+    const custom = playOverrides(a);
+    for (const key in finishScale) if (Number.isFinite(custom[key]))
+      weights[key] = finishScale[key]*clamp(custom[key],0,1);
+    return weights;
+  }
+  // 球员卡上的意愿与比赛中实时的执行能力分开。旧卡按原始配置补全，临场加成、疲劳和当前比分不改变卡面。
+  const playGroups = [
+    ['组织与传球', [['initiate','持球发起'],['create','外线自创'],['relay','接球转移'],['kick','突破分球']]],
+    ['持球进攻', [['drive','面筐突破'],['pull','急停跳投'],['post','背身单打'],['pump','内线假投']]],
+    ['无球配合', [['screen','主动掩护'],['roll','挡拆顺下'],['cut','空切接应'],['spot','外线落位']]],
+    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮']]]
+  ];
+  const playFields = playGroups.flatMap(([,items]) => items.map(([key]) => key));
+  function playProfile(a) {
+    const card = {arch:a, r:a}, type = ptOf(card), style = styOf(card);
+    const big = /中锋|大前/.test(a.pos), guard = /后卫/.test(a.pos);
+    const role = (...types) => +types.includes(type);
+    const hub = role('pointC','playmaker'), shooter = role('stretch','sniper','threeD');
+    const unit = x => clamp(x,0,1);
+    const handle = unit(((a.hnd ?? .65)-.45)/.45), range = unit(((a.three ?? .6)-.5)/.36);
+    const inside = unit(((a.post ?? .48)-.46)/.43), attack = role('slasher') || +(style==='slash');
+    const roller = role('lob') || (big && role('rim','glass') ? .9 : 0);
+    const tendency = finishTend(card);
+    const values = {
+      initiate: .1 + .54*handle + .13*guard + .28*hub - .14*shooter - .12*roller,
+      create: .09 + .63*handle + .16*attack + .14*role('creator') - .08*shooter - .08*roller,
+      relay: .41 + .24*hub + .28*roller + .15*shooter - .13*attack + .13*(1-handle),
+      kick: .37 + .18*handle + .26*hub - .09*role('creator') + .08*shooter,
+      drive: .08 + .48*handle + .31*attack + .13*(a.lay ?? .6) - .11*shooter - .1*roller,
+      pull: .08 + .32*handle + .24*range + .18*role('creator') + .19*(style==='pull'),
+      post: .07 + .56*inside + .12*big + .21*role('post'),
+      pump: .45 + .23*inside + .08*(a.close ?? .65) + .13*role('post') - .1*attack,
+      screen: .12 + .38*big + .27*(a.str ?? .6) + .21*roller - .13*guard,
+      roll: .28 + .37*(a.dunk ?? .55) + .26*roller + .11*big - .19*range - .18*shooter,
+      cut: .19 + .34*(a.lay ?? .65) + .18*roller + .17*attack - .09*hub,
+      spot: .12 + .58*range + .2*shooter - .14*roller,
+      // 复用动作池的相对权重。仅在这里将其映射到与其他偏好相同的量纲。
+      dunk: tendency.dunk / finishScale.dunk, floater: tendency.floater / finishScale.floater, euro: tendency.euro / finishScale.euro,
+      finishSwipe: a.tend?.finishSwipe ?? (.17 + .59*unit(((a.stl ?? .55)-.43)/.43) + .13*(a.str ?? .6)),
+      ...playOverrides(a)
+    };
+    return Object.freeze(Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5])));
   }
   // 半场电脑终结。使用本场实际对手和队友，不依赖经理人、房间或闯关状态。
   const finishAI = (() => {
@@ -13017,6 +13073,12 @@
     return Math.abs(p.x) > b.x + b.tol || p.y < b.low - b.tol || p.y > b.high + b.tol;
   }
   function stepPlayers(ps, inps, dt, count) {
+    // 两队先后更新，起手时统一按帧初的步点判断能否在举高前下切。触球阶段仍看全员更新后的实际位置。
+    if (G.mode==='t3' && PH.T3?.T?.brain && G.ball.state==='held') {
+      const p=G.players[G.ball.holder], a=p?.action;
+      if (a?.type==='layup' && a.inSteps && a.si===a.wp.length-1 && a.wp[a.si].T-a.st<=.11 &&
+          distHoop(p)<3.95 && !(p.chinT>G.time)) a.lowWindow=G.time;
+    }
     // 在任何人移动或被推挤前记下起点：只拦从场内往外的一步，已在界外的人要自己跑回来。
     for (let i = 0; i < count; i++) {
       const p = ps[i];
@@ -15203,7 +15265,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
+  PH.game = { playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });

@@ -14,7 +14,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '-brain-choice-v1">');
-document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
+document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v1">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
 document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1">');
@@ -515,6 +515,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'game' ? '-chase-share-v1' : '') +
     (['brain3','team3','game','roster'].includes(name) ? '-adaptive-reads-v1' : '') +
     (['game','brain3'].includes(name) ? '-step-read-v1' : '') +
+    (['game','team3','brain3','roster','playerdetail'].includes(name) ? '-play-profile-v1' : '') +
     (name === 'team3' ? '-check-track-v1' : '') +
     (['team3','game','tune'].includes(name) ? '-rebound-kick-v1' : '') +
     (name === 'team3' ? '-pass-read-v1-flow-v1-pick-exit-v1-rim-read-v1-handoff-read-v2-paint-read-v1' : '') +

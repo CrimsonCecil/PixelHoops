@@ -143,8 +143,10 @@ const path = require('node:path');
       await click('.pd-back');
     }
     await resize(1440,810);await click('#pick0');
-    assert.equal(await page.locator('#pd-dialog [role=tab]').count(),5);
+    assert.deepEqual(await page.locator('#pd-dialog [role=tab]').evaluateAll(tabs=>tabs.map(t=>t.dataset.tab)),
+      ['overview','attributes','tendencies','badges','moves','career']);
     await click('#pd-tab-attributes'); await shot('04-属性');
+    await click('#pd-tab-tendencies'); await shot('04-倾向');
     await click('#pd-tab-badges'); await click('#pd-tab-moves'); await click('#pd-tab-career');
     await page.waitForSelector('.pd-season-scroll table'); await click('.pd-back');
     await click('#front-back'); await click('[data-testid=solo-1v1]');
@@ -179,6 +181,6 @@ const path = require('node:path');
       await page.waitForFunction(old => PH.game.G.time>old,t);
     }
     assert.deepEqual(errors,[]);
-    console.log('PASS',origin,version.slice(0,41),'日落、镜头隔离、选人、五页签、七档、对局双卡和暂停返回');
+    console.log('PASS',origin,version.slice(0,41),'日落、镜头隔离、选人、六页签、七档、对局双卡和暂停返回');
   } finally { await browser.close(); await server?.close(); }
 })().catch(e => { console.error(e); process.exitCode=1; });

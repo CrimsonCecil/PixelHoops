@@ -328,7 +328,7 @@
     if (coach) h = off[coach.inbound(off.indexOf(h))];
     // 轮换按原槽推进。临时让后卫替终结者开球不能占掉下一人的回合。
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
-    if (T.brain && coach?.plan.core < 0) h = T.brain.startGuard(h, off);
+    if (T.brain) h = T.brain.startGuard(h, off, off[coach?.plan.core]);
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
@@ -925,7 +925,8 @@
         if (!w.seen || w.choice >= (open ? .84 + .15*p.tendency.passIQ : .6 + .39*p.tendency.passIQ)) continue;
       }
       if (!shot && !escape && atCorner(q) && !board) continue;
-      const value = (shot ? 3 : 0) - .07*d + (board ? .18*Math.min(4,room) + q.r.three + (outside ? .32 : 0) : 0);
+      const visible = (q.x-p.x)*Math.cos(p.face)+(q.y-p.y)*Math.sin(p.face) > -.15*d;
+      const value = (shot ? 3 : T.brain && visible ? .35*T.brain.lead(q) : 0) - .07*d + (board ? .18*Math.min(4,room) + q.r.three + (outside ? .32 : 0) : 0);
       if (value>top) {
         top=value;
         best={kind:'pass',value:1,to:q,pass:kind,reason:outside?'交给已在线外的队友':'提前给到正在出线的队友'};

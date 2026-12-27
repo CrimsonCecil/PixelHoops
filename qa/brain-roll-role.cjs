@@ -87,7 +87,21 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
 assert.equal(start('gafford'),'demin','低控球终结者轮到自动开球时让组织者发起');
 assert.equal(start('hakeem'),'hakeem','有自主进攻能力的中锋保留自动开球机会');
 assert.equal(start('gafford',0),'gafford','点名核心时遵从教练安排');
-const turns=[start('harden',-1,['gafford','klay'])];
+const fields=game.playGroups.flatMap(([,items])=>items.map(([key])=>key));
+assert.equal(new Set(fields).size,16);
+for(const card of Object.values(game.ARCH)){
+  const play=game.playProfile(card);
+  assert(Object.isFrozen(play));
+  assert.deepEqual(play,game.playProfile(card));
+  assert(fields.every(k=>Number.isFinite(play[k])&&play[k]>=0&&play[k]<=1),card.key);
+}
+assert(game.playProfile(game.ARCH.gafford).create < game.playProfile(game.ARCH.jokic).create);
+const same={...game.ARCH.gafford,tend:{...game.ARCH.gafford.tend,play:{create:1,initiate:1}}};
+assert.equal(game.playProfile(same).create,1);
+assert.equal(game.playProfile(same).initiate,1);
+assert.equal(game.playProfile(same).dunk,game.playProfile(game.ARCH.gafford).dunk);
+for (const core of [-1,0]) {
+const turns=[start('harden',core,['gafford','klay'])];
 for (let i=1;i<6;i++) {
   Object.assign(G,{phase:'dead',phaseT:0,intro:null,banner:null,winner:-1});
   T.next=0;
@@ -96,6 +110,7 @@ for (let i=1;i<6;i++) {
   turns.push(T3.holder().arch.key);
 }
 assert.deepEqual(turns,['harden','harden','klay','harden','harden','klay'],'替内线开球不能吞掉其他队友的轮换');
+}
 const drop=play('gafford'), creator=play('harden');
 const free=play('gafford',{x:-3,y:-1}), low=play('gafford',{depth:3,y:.95,clear:false});
 // 主防再往篮下退一步，另测两翼让出直接传球线以及读秒时的选择。

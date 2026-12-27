@@ -110,7 +110,8 @@ const assert = require('node:assert/strict'), path = require('node:path');
         return [link.left-title.right, Math.abs(title.top+title.height/2-link.top-link.height/2)];
       });
       assert(gap>=0 && gap<=14 && offset<3, JSON.stringify({gap,offset}));
-      assert(await page.locator('#front-grid').evaluate(el=>el.previousElementSibling.classList.contains('front-target')));
+      // 经典队选择器包裹了名单。收起时，详情入口仍须紧挨名单上方。
+      assert(await page.locator('#front-roster > .front-target + #king-flow > #king-classic[hidden] + #front-grid').isVisible());
       await page.locator(target).click();
       await detail.waitFor();
       assert.equal(await detail.locator('#pd-name').innerText(),await page.evaluate(k=>PH.game.ARCH[k].full,who));
