@@ -61,7 +61,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await tap('[data-choice=pick]');
     await key('Enter');
     assert.equal(await page.getAttribute('[data-choice=pick]','aria-pressed'),'true');
-    assert.equal(await page.locator('[data-slot],button[data-token]').count(),0);
+    assert.equal(await page.locator('.mb-lineup [data-slot]:visible').count(),3);
     assert.equal(await page.evaluate(()=>PH.manager.get().plan.attack),'auto');
     await pad('B'); await focus('[data-act=tactics]'); await key('Enter');
     await tap('[data-choice=pick]'); await tap('[data-act=apply]');

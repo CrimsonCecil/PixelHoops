@@ -97,7 +97,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.evaluate(()=>{ if(PH.game.G.intro) PH.game.introEnd(); });
         await page.waitForFunction(()=>PH.game.G.phase==='live');
         await click('#gm-change');
-        await click('[data-mb-slot="1"]'); await click('[data-mb-reserve=naw]'); await click('[data-desk=plan]');
+        await click('[data-mb-slot="1"]'); await click('[data-mb-reserve=naw]');
+        assert.deepEqual((await state(true)).team,['giannis','naw','yao']);
       }
       await click('[data-mt-tab=matchups]');
       const first=(await state(live)).pairs[0];
