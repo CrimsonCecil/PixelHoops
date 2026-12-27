@@ -48,7 +48,7 @@ function setup(play, flip = false) {
   sounds.length = 0;
   return {p,from,kind};
 }
-// 下面的反馈测试只验证已经成功的确权。飞行判定另用 t3-pass-contact 和本文件的整场争抢测试。
+// 下面的反馈测试只验证已经成功的确权。飞行判定另用 t3-pass-contact 和本文件的实战争抢测试。
 function claim({p, from, kind}) {
   if (kind === 'pass') { T3.T.pass = {from}; T3.claimPass(T3.T.pass, p); }
   else A.pickup(p);
@@ -153,31 +153,51 @@ function run(play, flip, speed) {
   assert.equal(ticks-count,speed);
   return [hold,slow,frames];
 }
-// 一次不修改输入、站位或判定的经理人回合。碰身以后两队鱼跃，原攻方救回。
+// #531 经理人种子 901，第 271 帧前。弗拉格胸传杜伦，锡安横穿球路。
+// 固定传球离手后的现场。碰身、反弹、双方鱼跃与接球全部交给比赛循环处理。
 function livePassRace() {
-  // 新的转身和刹车改变了旧回合的路线。873 号回合仍能自然打出双方鱼跃、原攻方救回。
-  game.seed(seed=873); T3.stop(); T3.start({...config,slots,local:0,replay:false},bench);
-  let at, stats, off;
+  const players = [  // x、y、z、朝向、vx、vy、体力、对位、动画、动画时间、跑步相位
+    [4.56965,12.08546,0,-1.40185,1.0701,-4.4771,91.47419,5,'run',0.11667,18.18342],
+    [-5.36474,7.63672,0,0.65896,0,0,99.70318,3,'idle',0.88333,9.197],
+    [-0.80501,10.85123,0,-3.63789,-4.76496,2.57662,92.44446,4,'run',0.6,14.76534],
+    [-3.80401,8.22933,0,5.47447,4.54582,-0.63883,99.64087,1,'run',0.25,10.23855],
+    [0.47332,12.04645,0,3.04775,-5.58613,0.52577,99.65002,2,'run',0.3,13.13107],
+    [2.34434,9.95145,0,-5.62585,0.16588,0.74081,99.29824,0,'idle',0.05,10.73773]
+  ];
+  T3.stop();
+  const {from, p:to} = setup([4.51667,'pass',2,0,[0.52032,11.60528,1.29134,-19.64496,-2.78371],players]);
+  const {T}=T3, off=G.off, stats=G.stats.map(s=>[s.stl,s.tov]);
+  G.shotClock=20.41667;
+  G.players.forEach((q,i)=>{
+    const [,,,,vx,vy,stam,opp,anim,animT,runPh]=players[i];
+    Object.assign(q,{vx,vy,stam,anim,animT,runPh,stance:i===3,speed:Math.hypot(vx,vy),opp:G.players[opp]});
+  });
+  T.pass={from,to,kind:'chest',faced:true,closed:true,
+    x:4.05221, y:12.54561, z:1.10902, t:0.18333, duration:0.28905,
+    tx:-1.06142, ty:11.18415, tz:1.152, ap:0.1671};
+  game.seed(seed=1);  // 仅固定碰身这一拍开始的随机数，不依赖此前的进攻决策。
   const divers = new Set();
-  for (let i=0;i<1600;i++) {
-    const before=G.stats.map(s=>[s.stl,s.tov]), team=G.off;
+  for (let i=0;i<120;i++) {
     T3.tick(DT,{});
     const b=G.ball;
-    if (at==null && b.passTip) {at=i; stats=before; off=team;}
-    if (at==null) continue;
-    for (const q of G.players) if(q.action?.type==='dive') divers.add(q.tm);
+    if (!i) {
+      assert(b.passTip && b.lastTouch===4 && b.noPick>0 && !b.wasShot);
+      assert(T.pass===null && T.missedPass===from);
+    }
     assert.deepEqual(G.stats.map(s=>[s.stl,s.tov]),stats);
     if (b.passTip) {
       assert.equal(b.state,'loose'); assert.equal(b.holder,-1);
       assert(!G.players.some(p=>p.hasBall)); assert.equal(G.off,off);
+      for (const q of G.players) if(q.action?.type==='dive' && q.action.lift) divers.add(q.tm);
       continue;
     }
     const p=G.players[b.holder];
-    assert(i-at>=13 && divers.size===2 && p?.tm===off);
+    assert(i>=13 && divers.size===2 && p?.tm===off);
+    assert(b.state==='held' && p.hasBall && G.off===off && G.players.filter(q=>q.hasBall).length===1);
     assert(p.action?.type==='dive' && p.action.got && b.scoop?.id===p.id);
     const hand=PH.dishRig(p)['hand'+b.scoop.side];
     assert(Math.hypot(hand[0]-b.x,hand[1]-b.y,hand[2]-b.z)<=PH.render.BALL_R);
-    console.log('PASS 经理人实战，散球',i-at,'帧，双方鱼跃，',p.arch.name,'扑到球');
+    console.log('PASS 经理人实战，散球',i,'帧，双方鱼跃，',p.arch.name,'扑到球');
     T3.stop(); return;
   }
   assert.fail('没有发生完整的散球争抢');

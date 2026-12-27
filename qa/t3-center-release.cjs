@@ -28,6 +28,8 @@
       Object.assign(M[1], { x: h.x + 0.45 * mirror, y: h.y - 1.0, vx: 0, vy: 0 });
       Object.assign(M[2], { x: h.x - 0.25 * mirror, y: h.y + 0.95, vx: 0, vy: 0 });
     }
+    // 与原单防同一落点。只让弱侧防守人收缩，怀特获得真实空位。
+    if (scenario==='low' && opt.help) Object.assign(M[1], {x:0, y:9});
     Object.assign(G.ball, { state: 'loose', holder: -1, x: h.x, y: h.y, z: 1.15, wasShot: false, dead: false });
     A.pickup(h);
     if (scenario !== 'low') Object.assign(G.ball, { x: 4.306 * mirror, y: 7.431, z: 0.259, vx: -11.301 * mirror, vy: 5.292, spin: 60.435, cT: 0 });
@@ -50,7 +52,7 @@
       const stance = { ...A.zeroInp(), a3: true }, inputs = { 1: stance, 2: stance };
       if (opt.scenario === 'low' && h.hasBall) {
         inputs[0] = guard(A, s.M[0], h.x - 0.35, h.y + 0.92);
-        inputs[1] = guard(A, s.M[1], white.x + 0.25, white.y + 0.62);
+        if (!opt.help) inputs[1] = guard(A, s.M[1], white.x + 0.25, white.y + 0.62);
         inputs[2] = guard(A, s.M[2], zion.x - 0.3, zion.y + 0.72);
       }
       T3.tick(dt, inputs); const age = G.time - start;
@@ -97,7 +99,10 @@ if (typeof require === 'function' && require.main === module) {
   check(safe.called == null && safe.pass && !safe.pass.exchange && safe.caught?.who === safe.pass.to && safe.caught.at < 2.5,
     '队友原本就有安全传线，直接传到手，不额外叫手递手');
   const low = trial({ scenario: 'low' });
-  check(!low.called && low.pass && low.caught?.who === low.pass.to, '单防时保留原有低位分球');
+  check(!low.called && !low.pass && low.shot?.at < 2.5, '两个队友都被贴住，单防不按包夹处理，低位自行出手');
+  const help = trial({ scenario:'low', help:true });
+  check(!help.called && help.pass?.to===3 && help.caught?.who===3 && help.caught.at<1.5,
+    '同一站位协防收进来时，球实际交到被放空的怀特手中');
   const post = trial({ scenario: 'low', center: 'shaq' });
   check(post.post >= 0.15, '单防低位错位时真正按下背打、持续护球');
   const clock = trial({ scenario: 'wing', short: true });

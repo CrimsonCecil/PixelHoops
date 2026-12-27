@@ -44,7 +44,7 @@
       ${team.map((k,i)=>`<button data-detail="${k}">
         <span class="mg-photo">${face(k,side)}</span>
         <span class="mg-player"><small>${M.positions[i]}　${type(k).name}</small>
-          <strong>${star(k).name}</strong>${i===core?'<em>核心</em>':''}</span>
+          <strong>${star(k).name}</strong>${i===core?'<em>发起</em>':''}</span>
         ${grade(k)}
       </button>`).join('')}
     </section>`;
@@ -134,7 +134,7 @@
         `<button data-detail="${k}">${face(k)} ${star(k).name} ${grade(k)}</button>`).join('')}
         <button data-act="lineup">${r.reserves.length?'换人':'换位'} / 调整首发</button></div>
       <div class="mg-summary">
-        <div><small>进攻核心</small><strong>${core}</strong></div>
+        <div><small>优先发起人</small><strong>${core}</strong></div>
         <div><small>进攻打法</small><strong>${M.attack[p.attack][0]}</strong></div>
         <div><small>防守策略</small><strong>${M.defense[p.defense][0]}</strong></div>
         <button data-act="tactics"><svg aria-hidden="true" viewBox="0 0 24 20" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 1h22v18H1zM5 6l5 5m0-5-5 5m11 4V6l-3 3m3-3 3 3"/></svg>布置战术</button>
