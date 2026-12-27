@@ -124,21 +124,37 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.evaluate(() => PH.game.seed(27));
     await page.keyboard.down('e');
     await step(page);
-    const icons = await passIcons(page);
+    // 开场构图随所选镜头变化。屏内跟人，越过画面边缘时键帽留在同侧。
+    const opening = await passIcons(page);
+    assert.equal(opening.length, 2);
+    assert(opening.every(q => q.anchored), '开场指定传球键应跟随队友或指向屏外');
+    await shot(page, 'pass-icons-opening');
+    const placeMates = async (x, y) => {
+      await page.evaluate(([x, y]) => {
+        const g = PH.game.G, h = g.players[g.ball.holder];
+        const mates = g.players.filter(p => p.tm === h.tm && p !== h);
+        mates.forEach((p, i) => Object.assign(p, { x: i ? -x : x, y, vx: 0, vy: 0 }));
+      }, [x, y]);
+      await step(page);
+      return passIcons(page);
+    };
+    // 两人仍在场内，靠近镜头跑到画面左右两侧之外。再进屏，交叉换边。
+    const edges = await placeMates(-7, 3);
+    assert.deepEqual(edges.map(q => q.outside), [-1, 1], '分别跑出左右画面');
+    assert(edges.every(q => q.anchored), '两侧键帽应各自停在距边缘 12 像素、对应队友头顶的高度');
+    await shot(page, 'pass-icons-edges');
+    const icons = await placeMates(-4, 7);
+    assert.equal(icons.length, 2);
     assert(icons.every(q => q.onHead), '指定传球键出现在两个队友头顶');
     await shot(page, 'pass-icons');
     await step(page, 1550);
-    // 交叉换边后再读画布，避免随机跑位让测试偶尔只测到静止的队友。
-    await page.evaluate(sign => {
-      const g = PH.game.G, h = g.players[g.ball.holder];
-      const mates = g.players.filter(p => p.tm === h.tm && p !== h);
-      mates.forEach((p, i) => Object.assign(p, { x: (i ? -4 : 4) * sign, y: 7, vx: 0, vy: 0 }));
-    }, icons[0].x < icons[1].x ? 1 : -1);
-    await step(page);
-    const moved = await passIcons(page);
+    const moved = await placeMates(4, 7);
+    assert.equal(moved.length, 2);
     assert(moved.every(q => q.onHead), '长按超过旧浮字寿命后仍跟随球员');
     assert.notEqual(moved[0].x < moved[1].x, icons[0].x < icons[1].x, '队友换边，键帽跟人');
     await shot(page, 'pass-icons-moved');
+    if (process.env.PH_CONTROL_SHOTS) fs.writeFileSync(path.join(process.env.PH_CONTROL_SHOTS, 'pass-icons.json'),
+      JSON.stringify({ opening, edges, icons, moved }, null, 2));
     await page.keyboard.up('e'); await step(page);
     assert((await passIcons(page)).every(q => !q.visible), '松开立即消失');
     await visit('?menu=t3'); await start();
@@ -237,7 +253,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.notDeepEqual((await state(mobile)).ring, before.ring, '触屏切人按钮跟手柄行为一致');
     await shot(mobile, 'touch-defense');
     assert.deepEqual(errors, []);
-    console.log('PASS: 街区之王第三位主控、重开与存档；全队直接开赛、接球换控、录像跟人、键盘/手柄/触屏防守切人、持键隔离。');
+    console.log('PASS: 街区之王第三位主控、重开与存档；全队直接开赛、屏内外传球键与换边、接球换控、录像跟人、键盘/手柄/触屏防守切人、持键隔离。');
   } finally { await browser?.close(); await server?.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
@@ -253,7 +269,12 @@ function passIcons(page) {
         if ((rgba[j] << 16 | rgba[j + 1] << 8 | rgba[j + 2]) !== color) continue;
         count++; sx += j / 4 % R.W; sy += Math.floor(j / 4 / R.W);
       }
-      return { x, y, visible: count > 40, onHead: count > 40 && count < 80 && Math.abs(sx / count - x) < 3 && Math.abs(sy / count - (y - s * .31 - 11)) < 4 };
+      // passIcons3 的 12×12 键帽留出指向箭头的空间。核对画布上的实际颜色重心。
+      const tx = Math.round(x), outside = tx < 0 ? -1 : tx >= R.W ? 1 : 0;
+      const ok = count > 40 && count < 80 && Math.abs(sy / count - (y - s * .31 - 11)) < 4;
+      const onHead = !outside && ok && Math.abs(sx / count - x) < 3;
+      const anchored = tx >= 12 && tx <= R.W - 12 ? onHead : ok && Math.abs(sx / count - (tx < 12 ? 12 : R.W - 12)) < 3;
+      return { x, y, outside, visible: count > 40, onHead, anchored, cx: sx / count, cy: sy / count, count };
     });
   });
 }
