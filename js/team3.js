@@ -463,7 +463,7 @@
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
       G, T, A, GM, go, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
-      benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
+      benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, handoffAim, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
       postMixWeights, postMixStep
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
@@ -2416,6 +2416,13 @@
     if (kind === 'lob') duration = Math.max(duration, Math.sqrt(8 * ap / PASS_G));
     return { duration, ap };
   }
+  // 交球前的防守判断和实际传球都按接应人绕向另一肩的速度算提前量。
+  function handoffAim(t, to, turn, duration) {
+    const wind = Math.min(.12, groundWindup(t.accuracy));
+    const lead = (duration+wind)*(.55+.4*t.vision);
+    const w = Math.min(1,lead*Math.hypot(to.vx,to.vy)/(dist(to,turn)||1));
+    return {wind,x:to.x+(turn.x-to.x)*w,y:to.y+(turn.y-to.y)*w};
+  }
   function launchPass(from, to, kind, pocket, dish, read, exchange, delivery) {
     const air = dish ? dish.air : 0, LK = GM.K;
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
@@ -2447,7 +2454,8 @@
     const angle = A.rnd() * Math.PI * 2;
     // 地面传球先收至胸前；空中传球已完成自己的送臂动作，不再叠普通传球前摇。
     const prepare = groundWindup(t.accuracy) * (FR ? FR.windup : 1);
-    const windup = air || from.z > 0.05 ? 0 : exchange ? Math.min(0.12, prepare) : prepare;
+    const meet = exchange && handoffAim(t,to,exchange.turn||exchange.spot,duration);
+    const windup = air || from.z > 0.05 ? 0 : meet ? meet.wind : prepare;
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to);
     const badgeState = dish ? dish.badgeState : PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
@@ -2459,7 +2467,9 @@
     const lv = Math.hypot(to.vx || 0, to.vy || 0) * lead, lk = sp && lv > dist(to, sp) ? dist(to, sp) / lv : 1;
     let dx = (to.vx || 0) * lead * lk, dy = (to.vy || 0) * lead * lk;
     if (delivery) { dx = delivery.target.x - to.x; dy = delivery.target.y - to.y; }
-    if (route) {
+    if (meet) {
+      dx = meet.x-to.x; dy = meet.y-to.y;
+    } else if (route) {
       const n = dist(to, route.spot), speed = route.clear ? clearSpeed(to) : Math.max(0, Math.hypot(to.vx, to.vy));
       const w = clamp(lead * speed / (n || 1), 0, 1);
       dx = (route.spot.x - to.x) * w; dy = (route.spot.y - to.y) * w;
