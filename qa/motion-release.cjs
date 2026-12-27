@@ -69,6 +69,37 @@
       throw Error(JSON.stringify({key,high,start,peak,first}));
     return {key,high,start,peak,first};
   }
+  function miss(PH,stage,hz,long,deg=0,range=6.825) {
+    const gm=PH.game,dt=1/hz,{G,p,d,tick}=stage(PH,'shaq',{dt,gap:6,angle:0}),b=G.ball;
+    const H=PH.render.HOOP,ang=Math.PI*deg/180;
+    gm.seed(11);d.off=true;
+    Object.assign(p,{x:range*Math.sin(ang),y:H.y-range*Math.cos(ang),face:Math.PI/2+ang});
+    Object.assign(b,{x:p.x+.2,y:p.y+.3,z:1});
+    gm._dbg.startShot(p,{...gm.t5.zeroInp(),a1:true},'a1','set');
+    const a=p.action;
+    for(let i=0;i<hz*2&&!a.released;i++)tick(false,0,{a1:a.t+dt<a.ideal+(long ? .2 : -.2)});
+    if(!a.released||!b.shot?.air||b.shot.made)throw Error('测试需要一次真实大偏差投篮');
+    // 穿框也可能出现在打板后已经变成散球的几帧。一直追到篮筐下方。
+    for(let i=0;i<hz*2;i++){
+      const prev=[b.x,b.y,b.z],vel=[b.vx,b.vy,b.vz],inFlight=b.state==='shot';
+      tick(false);
+      if(inFlight&&b.state==='loose'){
+        const board=!!G.fx.board;
+        if(!b.wasShot||G.fx.rim>0||(deg===0&&board!==long)||b.vx!==vel[0]||
+           b.vy!==vel[1]*(board ? -.6 : 1)||Math.abs(b.vz-vel[2]+12.5*dt)>1e-6)
+          throw Error('真实碰板才能反弹，三不沾应继续下落 '+hz+' '+long);
+      }
+      const end=[b.x,b.y,b.z];
+      for(let j=1;j<=16;j++){
+        const [x,y,z]=prev.map((n,k)=>n+(end[k]-n)*j/16);
+        const r=Math.hypot(x-H.x,y-H.y);
+        if(Math.hypot(r-.23,z-H.z)<PH.render.BALL_R||Math.abs(z-H.z)<.016&&r<.23)
+          throw Error('偏投不应穿过框沿或落入网内 '+JSON.stringify({hz,long,deg,range,r,z}));
+      }
+      if(b.state==='loose'&&b.z<2.8)return;
+    }
+    throw Error('偏投没有落到篮筐下方');
+  }
   function run(PH,stage) {
     const check=(x,msg)=>{if(!x)throw Error(msg)}, rows=[];
     for(const hz of [30,60,120])for(const key of ['curry','durant','shaq','brunson','jokic','wemby','kyrie','harden','sga','yao','klay','tatum','giannis']) {
@@ -94,11 +125,18 @@
     const defended=trial(PH,stage,'kyrie','lay',120,1.8);
     check(defended.style!=='wrap'&&defended.released,JSON.stringify(defended));
     const pickups=['curry','yao','zion','harden','durant'].flatMap(k=>[pickup(PH,k,false),pickup(PH,k,true)]);
+    for(const hz of [30,60,120])for(const long of [false,true])for(const deg of [0,-30,90])miss(PH,stage,hz,long,deg);
     return {trials:rows.length,frames:rows.reduce((s,r)=>s+r.frames,0),max:Math.max(...rows.map(r=>r.max)),min:Math.min(...rows.map(r=>r.min)),pickups,layups,guard,open,defended};
   }
-  if(typeof module==='object')module.exports={run,trial};else root.MotionRelease={run,trial};
+  if(typeof module==='object')module.exports={run,trial,miss};else root.MotionRelease={run,trial};
 })(typeof window==='object'?window:globalThis);
 if(typeof module==='object'&&require.main===module){
   const P=require('./replay-record.cjs').load(null,()=>.36,true);
-  console.log(module.exports.run(P,require('./spin-footwork.cjs').stage));
+  const {stage}=require('./spin-footwork.cjs');
+  console.log(module.exports.run(P,stage));
+  if(process.argv.includes('--angles')){
+    for(const hz of [30,60,120])for(const long of [false,true])for(let deg=-90;deg<=90;deg+=15)
+      for(const range of [2.4,4.75,6.825])module.exports.miss(P,stage,hz,long,deg,range);
+    console.log('PASS 234 次偏投轨迹');
+  }
 }
