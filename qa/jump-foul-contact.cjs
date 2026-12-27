@@ -42,7 +42,7 @@ function take(mode, { x = 0, y = 2.1, lead = .12, seed = 87192, drought = 0, fou
   for (let i = 0; i < 180; i++) {
     if (!G.lastShot && p.action?.type === 'shot') {
       action = p.action;
-      const s = PH.rig(p), f = PH.rig(d), b = [G.ball.x, G.ball.y, G.ball.z];
+      const s = PH.dishRig(p), f = PH.dishRig(d), b = [G.ball.x, G.ball.y, G.ball.z];
       const palms = [f.handL, f.handR];
       hand = Math.min(...palms.map(h => pointArm(h, s.elR, s.handR)));
       ball = Math.min(...palms.map(h => Math.hypot(...h.map((v, j) => v - b[j]))));
@@ -63,14 +63,19 @@ for (const mode of [1, 3]) {
   assert(!far.foul && !far.trip && !far.pf && far.points === 3, '远扑不送加罚');
   assert(!dry.foul && dry.drought === 7, '无接触不累计罚球荒');
 
-  const touch = take(mode, { y: .95, lead: .10 });
+  // 以最终可见手位复现。固定纵向距离，只改变起跳侧和时机。
+  const strike = { x: -.15, y: .9, lead: .10 };
+  const touch = take(mode, strike);
   assert(touch.hand < .09 && touch.ball > PH.render.BALL_R + .12, '防守手碰到投篮前臂、没碰球');
   assert(touch.foul && touch.by === touch.defender && touch.pf === 1 && touch.points === 3 &&
     touch.and === 3 && touch.trip === 1 && !touch.blocked, '真实打手保留一次加罚');
-  const off = take(mode, { y: .95, lead: .10, fouls: false });
+  const off = take(mode, { ...strike, fouls: false });
   assert(!off.foul && !off.pf && !off.trip, '关闭犯规时不送罚球');
 
-  const clean = take(mode, { x: .58, y: 1 });
+  const short = take(mode, { x: .58, y: 1 });
+  assert(short.ball > PH.render.BALL_R + .12 && !short.blocked && !short.foul, '没够到球或手臂不能判封盖或打手');
+  const clean = take(mode, { x: .25, y: .9, lead: .14 });
+  assert(clean.ball <= PH.render.BALL_R + .12 && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
   assert(clean.blocked && !clean.foul && !clean.pf && !clean.trip, '手先碰球仍可完成干净封盖');
 }
 const contest = take(1, { lead: 0, seed: 2494568, y: 1.85 });

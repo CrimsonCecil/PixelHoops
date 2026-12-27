@@ -15,7 +15,7 @@ function load(baseline = false) {
   ctx.credits = [];
   ctx.blockMultipliers = [];
   ctx.credit = (df, hp) => {
-    const rig = ctx.PH.rig(df), p = hp || ctx.PH.game.G.ball;
+    const rig = ctx.PH.dishRig(df), p = hp || ctx.PH.game.G.ball;
     const distance = Math.min(...[rig.handL, rig.handR].map(h => Math.hypot(h[0] - p.x, h[1] - p.y, h[2] - p.z)));
     ctx.credits.push(distance);
     if (!baseline) {
@@ -59,7 +59,7 @@ function fixture() {
   assert.equal(qa.tryBlock(sh, df, 'dunk', 100, null, high, {}), false);
   assert.deepEqual([df.x, df.y, df.z], before);
   df.z = 1; df.vz = 0; df.action.t = 0.25;
-  const hand = ctx.PH.rig(df).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
+  const hand = ctx.PH.dishRig(df).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
   assert(qa.blockContact(df, ball));
   gm.CFG.blockMul = 100;
   assert(qa.tryBlock(sh, df, 'shot', 100, null, ball, {}));
@@ -77,12 +77,12 @@ function fixture() {
 {
   const { ctx, gm, sh, df, qa } = fixture();
   df.z = 1; df.vz = 0; df.action.t = 0.25; df.sk.cd = 0;
-  const hand = ctx.PH.rig(df).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
+  const hand = ctx.PH.dishRig(df).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
   gm.CFG.blockMul = 0;
   assert(qa.tryBlock(sh, df, 'shot', 100, null, ball, {}));
   assert(df.action.chase && df.action.rimB);
   Object.assign(sh, { y: 5 }); Object.assign(df, { y: 5.3 }); df.action = { type: 'block', t: 0.25, zmax: 1, rel: 1 };
-  const far = ctx.PH.rig(df).handR;
+  const far = ctx.PH.dishRig(df).handR;
   assert.equal(qa.tryBlock(sh, df, 'shot', 100, null, { x: far[0], y: far[1], z: far[2] }, {}), false);
   gm.CFG.blockMul = 1;
   console.log('PASS rim block skill: judged at hand contact inside the zone, normal roll outside it');
@@ -95,7 +95,7 @@ function fixture() {
   Object.assign(helper, { id: 2, x: df.x, y: df.y, z: 1, tm: 0, face: df.face, stun: 0, action: { type: 'block', t: 0.3, zmax: 1, rel: 1 } });
   Object.assign(helper.pose, df.pose);
   gm.G.players.push(helper); gm.G.stats.push(gm.t5.newStats());
-  const hand = ctx.PH.rig(helper).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
+  const hand = ctx.PH.dishRig(helper).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
   const attempt = { type: 'layup', t: 0.3, V: { blk: 100, name: 'test' } }, info = { who: sh.id };
   assert.equal(qa.contactBlock(sh, attempt, ball, 'lay', info), false);
   helper.tm = 1; gm.CFG.blockMul = 100;
@@ -110,7 +110,7 @@ function fixture() {
 for (const rising of [false, true]) {
   const { ctx, gm, sh, df, qa } = fixture();
   df.z = 1; gm.CFG.blockMul = 100;
-  const hand = ctx.PH.rig(df).handR;
+  const hand = ctx.PH.dishRig(df).handR;
   const attempt = { type: 'shot', t: 0.5, V: { blk: 100, name: 'test' } };
   const info = { who: sh.id, made: true }; gm.G.lastShot = info;
   Object.assign(gm.G.ball, { state: 'shot', x: hand[0], y: hand[1], z: hand[2], vx: 0, vy: 0, vz: rising ? 1 : -1,
@@ -135,7 +135,7 @@ for (const outcome of ['block', 'make', 'miss']) {
   assert.equal(sh.icy, true); assert.equal(sh.mk, 2);
   if (outcome === 'block') {
     df.off = false; df.z = 1; gm.CFG.blockMul = 100;
-    const hand = ctx.PH.rig(df).handR;
+    const hand = ctx.PH.dishRig(df).handR;
     Object.assign(gm.G.ball, { x: hand[0], y: hand[1], z: hand[2], vz: 1 });
     qa.updateBall(1 / 60);
     assert.equal(s.info.blocked, true);
@@ -165,7 +165,7 @@ for (const outcome of ['make', 'miss', 'cleared', 'no-stats']) {
   if (outcome === 'cleared') gm.G.train.stats = gm.newTrainStats();
   if (outcome === 'no-stats') gm.G.train.stats = null;
   ctx.Math.random = () => 0; df.off = false; df.z = 1; gm.CFG.blockMul = 100;
-  const hand = ctx.PH.rig(df).handR;
+  const hand = ctx.PH.dishRig(df).handR;
   Object.assign(gm.G.ball, { x: hand[0], y: hand[1], z: hand[2], vz: 1 });
   qa.updateBall(1 / 60);
   assert.equal(s.info.blocked, true);

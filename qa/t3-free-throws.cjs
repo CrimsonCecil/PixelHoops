@@ -39,7 +39,8 @@
     const prev = Object.keys(keys).map(k => [k, TUNE.get(k)]);
     try {
       Object.entries(keys).forEach(([k, v]) => TUNE.set(k, v));
-      contestedJump(PH, p, helper, { side: -.15, jump: 6, before: 5 });
+      // 杜兰特的辅助手贴球后，从投篮手一侧起跳才能实打前臂。
+      contestedJump(PH, p, helper, { side: .1, jump: 6, before: 5 });
       game.seed(made ? 9999 : 1730);
       game._dbg.releaseShot(p, made ? 0 : 1, 'shot');
     } finally { prev.forEach(([k, v]) => TUNE.set(k, v)); }

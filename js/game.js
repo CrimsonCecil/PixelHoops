@@ -2826,7 +2826,7 @@
     if (!g) return false;
     g.t1 = G.time;
     if (df.action && df.action.type === 'block' && bp) {
-      const k = PH.rig(df), arm = df.action.verticalArm, al = PH.render.BALL_R + 0.12;
+      const k = PH.dishRig(df), arm = df.action.verticalArm, al = PH.render.BALL_R + 0.12;
       const gap = Math.min(...(arm ? [arm < 0 ? k.handL : k.handR] : [k.handL, k.handR]).map((h) => Math.hypot(h[0] - bp.x, h[1] - bp.y, h[2] - bp.z))) - al;
       if (gap < g.gap) g.gap = gap;
     }
@@ -3344,9 +3344,10 @@
           b.targetId != null && b.targetId !== pl.id || Math.hypot(d.x-pl.x,d.y-pl.y) > 2.2) continue;
       if (a.shotTouches?.[d.id]) continue;
       const touches = a.shotTouches || (a.shotTouches = {});
-      if (a.blockRolls?.[d.id] || blockContact(d, ball)) { touches[d.id] = {ball:true}; continue; }
-      sh ||= PH.rig(pl);
-      const guard = PH.rig(d);
+      // 进攻方收球与防守方伸手都取最终可见骨架。先碰球和打手共用同一防守手位。
+      const guard = PH.dishRig(d);
+      if (a.blockRolls?.[d.id] || blockContact(d, ball, guard)) { touches[d.id] = {ball:true}; continue; }
+      sh ||= PH.dishRig(pl);
       for (const hand of ['R','L']) {
         if (b.verticalArm && (b.verticalArm < 0) !== (hand === 'L')) continue;
         const h = guard['hand'+hand], e = guard['el'+hand];
@@ -4496,8 +4497,8 @@
   const agil = (p) => G.mode !== 't5' && p.r.agi != null ? p.r.agi :
     clamp(.5*p.r.acc + .2*p.r.spd + .3*(p.r.lat || p.r.def), 0, 1);
   const heavy = (p) => clamp(((p.r.bw || 1) - 0.85) / 0.95, 0, 1);
-  function blockContact(df, ballPos) {
-    const k = PH.rig(df), allowance = PH.render.BALL_R + 0.12;
+  function blockContact(df, ballPos, k = PH.dishRig(df)) {
+    const allowance = PH.render.BALL_R + 0.12;
     const arm = df.action?.verticalArm;
     return (arm ? [arm < 0 ? k.handL : k.handR] : [k.handL, k.handR]).some((h) => Math.hypot(h[0] - ballPos.x, h[1] - ballPos.y, h[2] - ballPos.z) <= allowance);
   }
@@ -4857,7 +4858,7 @@
   const BOARD_Y = 12.7;
   // 钉板点：盖帽人拍到球的那只手（手臂可伸展，同 reachTo）往篮板推 ≤ 0.7 米；避开篮筐（离筐中心横向 ≥ 0.42）；够不到就不判钉板
   function pinPt(df, hp) {
-    const k = PH.rig(df), hd = Math.hypot(k.handL[0] - hp.x, k.handL[1] - hp.y, k.handL[2] - hp.z) < Math.hypot(k.handR[0] - hp.x, k.handR[1] - hp.y, k.handR[2] - hp.z) ? k.handL : k.handR, y = BOARD_Y - 0.13;
+    const k = PH.dishRig(df), hd = Math.hypot(k.handL[0] - hp.x, k.handL[1] - hp.y, k.handL[2] - hp.z) < Math.hypot(k.handR[0] - hp.x, k.handR[1] - hp.y, k.handR[2] - hp.z) ? k.handL : k.handR, y = BOARD_Y - 0.13;
     if (hd[1] < y - K.pinReach || Math.hypot(hd[0] - hp.x, hd[1] - hp.y, hd[2] - hp.z) > K.pinHand) return null;
     let x = hd[0]; if (Math.abs(x - HOOP.x) < K.pinRimX) x = HOOP.x + (Math.abs(x - HOOP.x) > 0.02 ? Math.sign(x - HOOP.x) : df.x >= HOOP.x ? 1 : -1) * K.pinRimX;
     if (Math.abs(x - hd[0]) > 0.45) return null;
@@ -9024,7 +9025,7 @@
             // 被内线大闸正面挡住：球被打掉，扣篮的人被弹开
             const l = Math.hypot(pl.x - df.x, pl.y - df.y) || 1;
             const behind = relPos(df, pl) < -0.3;
-            const k = PH.rig(df), stopped = !a.shootingFoul && !df.stun && df.action?.type === 'block' && df.z > 0.18 &&
+            const k = PH.dishRig(df), stopped = !a.shootingFoul && !df.stun && df.action?.type === 'block' && df.z > 0.18 &&
               [k.handL, k.handR].some(h => Math.hypot(h[0] - grip.x, h[1] - grip.y, h[2] - grip.z) <= K.bStopDist);
             G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id);
             if (!stopped) { float('干扰扣篮不进', pl, '#ff6b5e'); sfx('rim'); }
