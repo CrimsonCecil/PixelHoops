@@ -1072,7 +1072,7 @@
       const S = [hd[0] + sd * (0.07 + 0.03 * k) * H, hd[1] + (push ? 0.3 : 0.17 + 0.03 * (1 - k)) * H, hd[2] + (-0.1 + 0.2 * k) * H + 0.2];   // 高低差收窄：各投篮包出手球高（相对起跳）均值与旧版持平 ≈2.18m，盖帽平衡不变
       const chestB = [sd * 0.06 * H, 0.3 * H, 0.5 * H], dipB = [sd * 0.09 * H, 0.27 * H, (0.28 - 0.1 * ((F.dip || 1) - 0.8)) * H];
       const gSide = [-sd * (BRAD + 0.035), -0.01, 0.02];   // 辅助手：贴在球的外侧
-      if (!a.ft && !a.released) T.shotSupport = sd;
+      if (!a.released && (!a.ft || a.ftCatch?.done)) T.shotSupport = sd;
       if (an === 'fake') { const u = sm((a.t || 0) / 0.14); const B = [lp(chestB[0], S[0], u), lp(chestB[1], S[1], u), lp(chestB[2], S[2] - 0.08 * H, u)]; hands(T, D, sd, B, gSide, 1, 1); return; }
       const strideT = a.stride ? a.stride.T : 0;
       const jT = (a.jT || K.shotJump || 0.12) - strideT, TI = (a.ideal || 0.5) - strideT, t = (a.t || 0) - strideT, rel = !!a.released;
@@ -1092,7 +1092,7 @@
           if (!F.two) B[2] += 0.05 * H * Math.sin(Math.PI * u);   // 一段式：举球路径稍弧
         }
         hands(T, D, sd, B, gSide, 1, 1);
-        // 罚球保留原本的收球和压腕时钟。跳投由最终体型骨架统一约束双手。
+        // 罚球保留原本的收球和压腕时钟。接稳后与跳投一样，由最终体型骨架约束双手。
         const pe = sm(cl((t - (TI - 0.2)) / 0.12, 0, 1));
         if (a.ft && pe > 0) for (const n of AS) T[n] = lp(T[n], A0[n], pe);
         if (sd > 0) T.flR = 0; else T.flL = 0;
@@ -1104,8 +1104,8 @@
       const el = push ? 0.85 : lp(1.1, 1.4, k), fx = [sd * 0.03, Math.cos(el), Math.sin(el)];
       const T2 = Object.assign({}, T); ik(T2, sd, fx.map((c) => c * L), D.ua, D.fa);
       for (const n of AS) T2[n] = lp(A0[n], T2[n], v);   // 从投篮包出手点伸到压腕
-      const drop = a.ft ? 0 : sm((t - relT.get(a)) / .16);
-      if (!a.ft) T.shotSupport = sd * (1 - v);
+      const drop = sm((t - relT.get(a)) / .16);
+      T.shotSupport = sd * (1 - v);
       const g0 = D.sh(-sd), HG = [S[0] - sd * (BRAD + 0.035 + 0.07 * v + .12 * drop), S[1] - 0.03 * v, S[2] - 0.03 * v - .32 * drop * H];
       ik(T2, -sd, [HG[0] - g0[0], HG[1] - g0[1], HG[2] - g0[2]], D.ua, D.fa);
       for (const n of ['aRp', 'aRq', 'aRe', 'aLp', 'aLq', 'aLe']) T[n] = T2[n];
