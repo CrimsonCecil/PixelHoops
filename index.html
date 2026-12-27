@@ -486,7 +486,8 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (['main','game','render'].includes(name) ? '-legacy-cutin-v1' : '') +
     (['manager','managerdraft','managerview','main'].includes(name) ? '-street-title-v1' : '') +
-    (['managerthoughts','render','main'].includes(name) ? '-player-thoughts-v1' : '') +
+    (['render','main'].includes(name) ? '-player-thoughts-v1' : '') +
+    (name === 'managerthoughts' ? '-player-thoughts-v2' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (['team3','manager','managerview','managertactics'].includes(name) ? '-command-v1' : '') +

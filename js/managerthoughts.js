@@ -116,24 +116,26 @@
   }
 
   // 同一屏幕坐标系下避开头、球、脚标和投篮反馈。先试正上方，拥挤时向两侧错开。
+  const boxH = 12, tipH = 2, stride = boxH + tipH + 1;
   function position(cx, top, w, busy, W, H) {
     // 首选最靠近本人的空位，人物重叠时沿旁边的标签边缘排开。
     let best, cost = Infinity;
-    for (const dy of [0, -9, 9, -20, 17, -30, 26, 35, 44]) {
+    for (const dy of [0, -7, 7, -stride, boxH + 1, -23, 20, 26, 33]) {
       const y = top + dy;
-      if (y < 1 || y + 20 > H || Math.abs(dy) >= cost) continue;
-      const row = busy.filter(r => y + 20 > r.y0 && y - 1 < r.y1);
-      const xs = [Math.max(w + 1, Math.min(W - w - 1, cx))];
-      if (dy >= 17) xs.push(cx - w - 10, cx + w + 10);
-      for (const r of row) xs.push(Math.floor(r.x0 - w - 1), Math.ceil(r.x1 + w + 1));
+      if (y < 1 || y + stride > H || Math.abs(dy) >= cost) continue;
+      const side = dy > boxH, margin = w + 1 + (side ? tipH : 0);
+      const row = busy.filter(r => y + stride > r.y0 && y - 1 < r.y1);
+      const xs = [Math.max(margin, Math.min(W - margin, cx))];
+      if (side) xs.push(cx - w - 10, cx + w + 10);
+      for (const r of row) xs.push(Math.floor(r.x0 - margin), Math.ceil(r.x1 + margin));
       for (const x of xs) {
         const delta = Math.abs(x - cx);
         const distance = Math.abs(dy) * 1.35 + delta + (dy > 0 ? 6 : 0);
         // 信息卡占满头顶时才改放肩侧，不能压在球员正中。
-        if (dy >= 17 && delta < w + 5) continue;
-        if (distance >= cost || delta > w + 21 || x < w + 1 || x > W - w - 1) continue;
-        if (row.some(r => x + w + 1 > r.x0 && x - w - 1 < r.x1)) continue;
-        best = { x, y, side: dy >= 17 };
+        if (side && delta < w + 5) continue;
+        if (distance >= cost || delta > w + 21 || x < margin || x > W - margin) continue;
+        if (row.some(r => x + margin > r.x0 && x - margin < r.x1)) continue;
+        best = { x, y, side };
         cost = distance;
       }
     }
@@ -159,7 +161,8 @@
       }
     }
     ctx.save();
-    ctx.font = "12px 'Fusion Pixel 12px Proportional SC', monospace";
+    // 标签宽高取原来的 75%，用原生 10px 字形和更窄的留白，避免缩放像素字造成笔画模糊。
+    ctx.font = "10px 'Fusion Pixel 10px Proportional SC', 'Fusion Pixel 12px Proportional SC', monospace";
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const p of visible) {
@@ -167,25 +170,28 @@
       if (h.x < 0 || h.x > W || h.y < 0 || h.y > H) continue;
       const text = label(p, G, T);
       if (G.floats.some(f => f.shot && f.pid === p.id && f.text === text)) continue;
-      const w = Math.ceil(ctx.measureText(text).width / 2) + 4;
-      const cx = Math.round(h.x), top = Math.round(h.y - Math.max(7, h.s * .42)) - 20;
+      const width = Math.max(9 * text.length + 6, Math.ceil(ctx.measureText(text).width) + 3);
+      const w = Math.ceil(width / 2);
+      const cx = Math.round(h.x), top = Math.round(h.y - Math.max(7, h.s * .42)) - stride;
       const spot = position(cx, top, w, busy, W, H);
       if (!spot) continue;
       const { x, y, side } = spot;
-      busy.push({ x0: x - w, x1: x + w, y0: y, y1: y + 19 });
+      const left = x - w, right = left + width;
+      busy.push({ x0: left - (side && cx < x ? tipH : 0), x1: right + (side && cx > x ? tipH : 0),
+        y0: y, y1: y + boxH + (side ? 0 : tipH) });
       const ink = p.tm === G.off ? '#ffda70' : '#86e2ff';
       ctx.fillStyle = '#0b1027eb';
-      ctx.fillRect(x - w, y + 1, w * 2, 14);
-      ctx.fillRect(x - w + 1, y, w * 2 - 2, 16);
+      ctx.fillRect(left, y + 1, width, boxH - 2);
+      ctx.fillRect(left + 1, y, width - 2, boxH);
       ctx.fillStyle = ink;
       if (side) {
-        const dir = Math.sign(cx - x);
-        for (let i = 0; i < 3; i++) ctx.fillRect(x + dir * (w + i), y + 5 + i, 1, 5 - 2 * i);
+        const toRight = cx > x;
+        for (let i = 0; i < tipH; i++) ctx.fillRect(toRight ? right + i : left - 1 - i, y + 4 + i, 1, 3 - 2 * i);
       } else {
-        const tip = Math.max(x - w + 4, Math.min(x + w - 4, cx));
-        for (let i = 0; i < 3; i++) ctx.fillRect(tip - 2 + i, y + 16 + i, 5 - 2 * i, 1);
+        const tip = Math.max(left + 3, Math.min(right - 3, cx));
+        for (let i = 0; i < tipH; i++) ctx.fillRect(tip - 1 + i, y + boxH + i, 3 - 2 * i, 1);
       }
-      ctx.fillText(text, x, y + 10);
+      ctx.fillText(text, x, y + 7);
     }
     ctx.restore();
   }
