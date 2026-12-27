@@ -649,7 +649,7 @@
       return false;
     }
     const threats = teams(1 - p.tm).filter(q => !q.off && q.stun <= .15 &&
-      dist(q,p) < K.t3DblR && cutsOffRim(p,q,f) && (!sees || a.inSteps || sees(q)));
+      dist(q,p) < K.t3DblR && cutsOffRim(p,q,f) && (!sees || sees(q)));
     // 传球有转身送臂时间。仅补防人正在封路时提前读，尚未贴身的两人不能算作包夹。
     const early = a.inSteps && driveKick(p,f,true,null,sees);
     if (a.inSteps && !early) return false;
@@ -674,9 +674,10 @@
       .filter((r) => !r.risk && r.width >= K.t3JpOpen && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > K.t3JpOpen + 0.7))
       // 单防时看接稳后有没有机会。封盖已经起跳可转给无人接管的接应点，双人封堵保留脱困出口。
       .filter(r => {
-        if (help >= 2) return true;
+        if (!sees && help >= 2) return true;
         const read = outletRead(p,r.p,dist(p,r.p)>8 ? 'skip' : 'chest',null,true,{air:true});
-        return read === SCORING || read === SWING && jump && gapSoon(r.p) >= K.t3hTake;
+        // 被包夹可先转移给能护住球的队友，不能绕过对落点和回防的判断。
+        return read === SCORING || read === SWING && (help >= 2 || jump && gapSoon(r.p) >= K.t3hTake);
       })
       .filter(r => sees ? sees(r.p) && GM.distHoop(r.p)>f.d+1.4 : passWindow(p,r.p).seen)
       .reduce((m, r) => !m || r.value > m.value ? r : m, null);
@@ -1130,6 +1131,9 @@
       // 清球时对手常贴在传球人身前。也检查前一米内的拦截，别漏掉长传起点。
       if (G.needClear && !g.stun && u>0 && u<.25 && dist(g,start)>.55 &&
           segDist(g,start,end)<(board ? .86 : .78)) return BLOCKED;
+      // 收球后改传时，球先从夹缝中离手。沿用传线的全场碰撞检查，补上靠近离手点的伸手范围。
+      if (air && kick && T.brain && !g.stun && u>0 && u<.34 && dist(g,start)>.5 &&
+          segDist(g,start,end) < Math.max(.72,A.passReach(g,p,kind)*PASS_ROLE[kind].reach)) return BLOCKED;
       const radius = moving ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
       if (seal && g.stun<=windup && u>0 && u<1) {
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);

@@ -1772,9 +1772,14 @@
       const gather = gatherRead || p.finishPick;
       const finishCost = cover * clamp((d - 1.88) / 0.35) * (0.74 + 0.26 * iq) *
         (gatherRead ? (gatherRead.v === 'floater' || gatherRead.v === 'reverse' ? 0 : 0.17 * clamp((d - 3.45) / .55)) : 0.5 - 0.09 * r.str);
+      // 空篮还差一步时，用同一条路线的终结机会比较外传。脚步一旦可用，只给终结本身这份价值。
+      // 已经有人能补到起跳点、队友占道或必须停球时不预支这一步。下一帧按新站位重读。
+      const openRun = !action && !pressured && !help.length && !p.dead && !p.post && !urgency && !read && d < 3.85 &&
+        downhill > 1.5 && p.stam > 18 && toRim > 1.16 && cover < .18 && lane(p,H,mates,.3) > .88
+        ? .23 * clamp((explosive-.58)/.24) * clamp((toRim-1.16)/.44) * clamp((3.85-d)/.64) : 0;
       const rim = add(
         'finish',
-        (gatherRead ? gatherRead.value :
+        openRun + (gatherRead ? gatherRead.value :
         0.6 +
           0.45 * explosive +
           0.37 * clamp(toRim / 1.45) +
@@ -2115,7 +2120,7 @@
             : 0;
         const exit = stuck * retreat * (sign === 0 ? 0.18 : -0.22) + (d > outer && advance > 0.35 ? 0.38 * advance : 0);
         const value =
-          burstEdge -
+          (direct && rim.blocked ? openRun : 0) + burstEdge -
           cover * (sign || usingScreen ? 0 : clear ? 0.36 : 0.16) +
           (exploit && laneSpace > 0.7 ? 0.16 * advance * clamp(exitSpeed / 3.5, 0.3, 1) : 0) +
           exit +

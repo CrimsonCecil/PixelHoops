@@ -17,11 +17,13 @@ function start(arch,core=-1,mates=['demin','kyshawn']) {
 }
 
 // 站在三分线外时由比赛本身完成清球。对位沉退 3.3 米，两翼传球线均有防守人。
-function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1}={}) {
-  start(arch);
+function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=false}={}) {
+  start(arch,-1,driving?['curry','klay']:undefined);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,clearOk:null});
   const P=G.players,h=P[0],line=H.y-depth,marks=new Map();
-  const at=[[0,line],[-3.6,6.2],[3.6,6.2],[x,line+y],[-3.35,wingMark],[3.35,wingMark]];
+  // 冲筐组只换协防人的位置。库里一直站在左底角，领防已经被过。
+  const at=driving ? [[0,line],[-6.65,11.7],[6.65,11.7],[1.35,line-1.26],[x,line+y],[5.92,11.85]] :
+    [[0,line],[-3.6,6.2],[3.6,6.2],[x,line+y],[-3.35,wingMark],[3.35,wingMark]];
   P.forEach((p,i)=>{
     const [x,y]=at[i],opp=P[(i+3)%6];
     Object.assign(p,{x,y,vx:0,vy:0,speed:0,stam:82,stun:0,cd:0,z:0,vz:0,action:null,hasBall:false,
@@ -39,6 +41,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1}={}) {
     p.face=Math.atan2(gaze.y-p.y,gaze.x-p.x);
   }
   game.seed(721);
+  if (driving) h.speed=h.vy=3.6;
   const r={arch,actions:[],min:depth};
   for(let i=0;i<clock*60+90&&G.phase==='live'&&G.off===0;i++){
     const a=h.action,pass=T.pass;
@@ -61,6 +64,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1}={}) {
     }
     if(G.lastShot){
       r.shot=G.lastShot.who===h.id;
+      r.fga=G.stats[h.id].fga;
       break;
     }
   }
@@ -92,3 +96,15 @@ assert(low.post&&low.shot,'近筐受阻应保留背身进攻和终结');
 assert(live.caught&&!live.handoff&&live.min>4&&!live.handle,'正常高位持球也能在深入禁区前交球');
 assert(late.shot&&!late.pass,'读秒时不要再等队友跑来交接');
 console.log('经理人中锋开球、出线后交接与低位角色回归通过');
+
+// 即使外线接应人是顶级射手，空篮还差一步也应继续推进。在正面真补防时保留分球。
+for (const arch of ['nash','lebron']) {
+  const attack={driving:true,clear:false,x:-3.8,y:-1.3};
+  for (const depth of [2.15,2.85,3.5]) {
+    const lane=play(arch,{...attack,depth});
+    assert(!lane.pass && lane.shot && lane.fga===1 && lane.actions.some(k=>k==='layup'||k==='dunk'),
+      '篮下通道畅通，要完成进攻 '+JSON.stringify(lane));
+  }
+  const stop=play(arch,{...attack,depth:2.15,x:-.35,y:1.12});
+  assert(stop.pass==='curry' && stop.caught && !stop.shot,'补防到正面，球应送至空位底角 '+JSON.stringify(stop));
+}

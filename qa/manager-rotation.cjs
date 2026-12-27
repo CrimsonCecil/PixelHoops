@@ -2,6 +2,8 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const dt = 1 / 60;
+const args = process.argv.slice(2), profile = args.indexOf('--profile');
+const tune = profile < 0 ? null : JSON.parse(fs.readFileSync(args.splice(profile,2)[1], 'utf8'));
 function match(seed, count) {
   const store = new Map();
   const ctx = vm.createContext({performance:{now:()=>0}, setTimeout(){}, localStorage:{
@@ -14,6 +16,7 @@ function match(seed, count) {
     vm.runInContext(fs.readFileSync(path.join(__dirname,'../js/'+n+'.js'),'utf8'),ctx,{filename:n});
   }
   const {game, T3:t, manager:m} = ctx.PH;
+  if (tune) ctx.PH.TUNE.load(tune);
   game.seed(seed);
   m.sync();
   for (const i of [1,0,2]) assert.ok(m.choose(m.get().pack[i]));
@@ -226,5 +229,5 @@ function play(seed,count) {
 }
 scenarios();
 doubleChange();
-if (process.argv[2]) play(+process.argv[2],Number(process.argv[3] ?? 2));
+if (args.length) play(+args[0],Number(args[1] ?? 2));
 else for (const [seed,count] of [[72,0],[18,1],[196,2]]) play(seed,count);
