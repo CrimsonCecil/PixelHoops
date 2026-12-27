@@ -226,6 +226,10 @@
   // split.on：手柄 2 的菜单键单独记为 P2PadUp / P2PadA …（本地双人选人时两个手柄各有一个光标）
   const split = { on: false, was: false };
   const navPre = (slot) => split.on && slot === 1 ? 'P2' : '';
+  // 指针接管滑条时，停掉当前这次长按的连发。下一次按下由 pollPads 重新计时。
+  function stopNavRepeat() {
+    for (const k in REPEAT) if (navPrev[k]) navRep[k] = Infinity;
+  }
   function padNav(gp, cur, pre = '', home = false) {
     const B = (i) => gp.buttons[i]?.pressed, ax = gp.axes[0] || 0, ay = gp.axes[1] || 0, rx = gp.axes[2] || 0;
     const on = (k) => { cur[pre + k] = true; };
@@ -340,5 +344,5 @@
     });
   }
 
-  PH.input = { read: read, read3: read3, read5: read5, passKeys3, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
+  PH.input = { read: read, read3: read3, read5: read5, passKeys3, samplePad: o => samplePads.get(o), endTick: endTick, flush: flush, rearm3, blockRebound: blockRebound, sysPressed: sysPressed, sysAny: sysAny, introPressed: introPressed, clearSys: clearSys, initTouch: initTouch, pollPads: pollPads, stopNavRepeat, pressSlot: () => pressSlot, rstick: rstick, lock: lock, split: split, pads: pads, keys: keys, touch: touch };
 })();

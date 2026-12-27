@@ -59,6 +59,23 @@ Object.assign(base,{x:0,y:0,z:4.84,F:652,oy:10,fy:Math.cos(.36),fz:-Math.sin(.36
 const high={...hit,x:0,y:11.3,z:3.55};Object.assign(G.ball,high);Object.assign(G.players[0],{x:0,y:11,z:1.1});
 const recover=shot([high],{x0:130,x1:350,y1:16});
 assert(recover.before[0].y<0 && recover.distance>1 && recover.after[0].y>16,'实际抬升机位，让原本出画的触点回到比分牌下方');
+// 街区实战扣篮被盖，主控还在空中。旧构图在这组近景参数下把不同的推进行程都截在不到半米。
+G.mode='t3';R.resize(480,300);
+const pitch=21.5*Math.PI/180;
+Object.assign(base,{x:-.163,y:-7.58,z:9.2,F:400*2.62,oy:10,fy:Math.cos(pitch),fz:-Math.sin(pitch),uy:Math.sin(pitch),uz:Math.cos(pitch)});
+const block={kind:'Block',x:-.503,y:11.968,z:2.43,id:1,t:.12};
+Object.assign(G.ball,block,{state:'loose',holder:-1});
+Object.assign(G.players[0],{x:.126,y:12.045,z:2.496,h:1.753,ring:true});
+Object.assign(G.players[1],{x:-1.091,y:11.694,z:1.227,h:2.108,off:false,ring:false});
+for(const meters of [0,1,3,4.5,6]){
+  T.set('t3_camDollyBlock',meters);
+  const frame=shot([block],{x0:154,x1:326,y1:16});
+  near(frame.distance,meters,.01);
+  for(const p of G.players) for(const z of [p.z,p.z+p.h]){
+    const at=R.proj(p.x,p.y,z);
+    assert(at.x>=0 && at.x<=R.W && at.y>=16 && at.y<=R.H,'主控与盖帽人应留在画内');
+  }
+}
 T.load({l1_camImpactOn:0,t3_camDollyOn:0,t5_camDollyDunk:2.75});
 assert.equal(T.get('t3_camImpactOn'),1);assert.equal(T.get('l1_camImpactOn'),0);assert.equal(T.get('t3_camDollyOn'),0);
 assert.equal(T.get('t5_camDollyOn'),1);near(T.get('t5_camDollyDunk'),2.75);near(T.get('t3_camDollyDunk'),3.9);

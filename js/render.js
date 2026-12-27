@@ -530,7 +530,7 @@
 
   function actionDolly(G, hits, prefix, xy, hud, visualLead) {
     const T = PH.TUNE, spec = PH.CAM_IMPACT, pace = Math.max(0.5, Math.min(spec.maxDollyPace, T.get(prefix + 'camDollyPace')));
-    const manager = prefix === 'manager_';
+    const halfCourt = G.mode === 't3';
     const bx = cam.x, by = cam.y, bz = cam.z, unit = Math.min(W,H), actors = [], hoops = new Set();
     const screen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
     const ease = u => { u = Math.max(0, Math.min(1,u)); return u * u * (3 - 2 * u); };
@@ -543,7 +543,7 @@
       const age = q.t + visualLead, t = Math.min(age, q.releaseAt ?? age) / pace;
       const up = t < s.push ? ease(t / s.push) : 1 - ease((t - s.push - s.hold) / s.back);
       let w = up * (q.releaseAt == null ? 1 : 1 - ease((age - q.releaseAt) / 0.12));
-      if (!manager && G.mode === 't3' && cam.F > 400 * CLOSE3_LENS && q.kind === 'Steal') {
+      if (prefix === 't3_' && cam.F > 400 * CLOSE3_LENS && q.kind === 'Steal') {
         // 贴边抢断时，球会随运球动作反复越过推镜的安全边界。先按剩余空间渐退。
         const b = G.ball, p = proj(b.x, b.y, b.z);
         const room = Math.min(p.x, W - p.x) - BALL_R * p.s;
@@ -553,14 +553,13 @@
       const x = q.ax ?? q.x, y = q.ay ?? q.y, z = q.az ?? q.z, [cx,cy] = xy ? xy(x,y) : [x,y];
       const target = proj(cx,cy,z), soloRim = prefix === 'l1_' && q.kind !== 'Steal';
       const above = hud && target.x >= hud.x0 && target.x <= hud.x1 ? hud.y1 : 0;
-      const frameHigh = soloRim || (!manager && G.mode === 't3' && q.kind !== 'Steal' && above > 0);
-      if (manager ? target.d <= 1 : !screen(target) && !(frameHigh && nearTop(target))) continue;
+      if (halfCourt ? target.d <= 1 : !screen(target) && !(soloRim && nearTop(target))) continue;
       let ex = cx - bx, ey = cy - by, ez = z - bz;
-      // 经理人没有操控圈，按球和动作人实际可容纳的范围取景。极近机位仍不过分贴脸。
-      const len = Math.hypot(ex,ey,ez), rail = Math.min(meters, len*(manager ? .55 : s.near)), d = w*rail;
-      if (frameHigh) {
-        // 近身单挑或触点贴着比分条时，让同一段推轨稍微升高，给手和球留白；不动焦距和俯角。
-        const gap = Math.max(0, above + unit*(soloRim ? .085 : .045) + BALL_R*target.s - target.y);
+      // 半场共用构图，普通 3V3 另外保护主控球员。极近机位仍不过分贴脸。
+      const len = Math.hypot(ex,ey,ez), rail = Math.min(meters, len*(halfCourt ? .55 : s.near)), d = w*rail;
+      if (soloRim) {
+        // 近身单挑让同一段推轨稍微升高，给手和球留白；不动焦距和俯角。
+        const gap = Math.max(0, above + unit*.085 + BALL_R*target.s - target.y);
         if (gap > 0) {
           const lift = Math.min(len*.8, gap/target.s*(len/rail-1));
           ex += cam.sa*cam.uy*lift; ey += cam.ca*cam.uy*lift; ez += cam.uz*lift; lifting = true;
@@ -575,9 +574,11 @@
     if (!sum) return false;
     const scale = max / sum; dx *= scale; dy *= scale; dz *= scale;
     const guards = [], b = G.ball;
-    function keep(x,y,z,r,pad,required) {
+    function keep(x,y,z,r,pad,required,controlled) {
       const [cx,cy] = xy ? xy(x,y) : [x,y], p = proj(cx,cy,z);
-      if (manager ? p.d <= 1 : !screen(p) && !(lifting && nearTop(p))) return !required;
+      // 主控有时远离触点。保护原本入画的身体，不让画外的脚抢走球的构图。
+      if (controlled && halfCourt && !screen(p)) return true;
+      if (halfCourt ? p.d <= 1 : !screen(p) && !(lifting && nearTop(p))) return !required;
       const rad = r*p.s, underHud = hud && p.x+rad >= hud.x0 && p.x-rad <= hud.x1;
       guards.push({cx,cy,z,r,pad, left:Math.min(pad,p.x-rad), right:Math.min(pad,W-p.x-rad),
         top:Math.min(pad,p.y-rad), bottom:Math.min(pad,H-p.y-rad),
@@ -586,7 +587,7 @@
     }
     if (!keep(b.x,b.y,b.z,BALL_R,unit*.04,!b.dead)) return false;
     for (const p of G.players) if (!p.off && (p.ring || actors.includes(p.id))) {
-      keep(p.x,p.y,p.z,0,3); keep(p.x,p.y,p.z+p.h,.1,4);
+      keep(p.x,p.y,p.z,0,3,false,p.ring); keep(p.x,p.y,p.z+p.h,.1,4,false,p.ring);
       if (hits.some(q => q.kind === 'Steal' && q.id === p.id) && b.state === 'held' && b.holder === p.id) {
         const v = Math.hypot(p.vx,p.vy);
         if (v > 1) keep(p.x+1.4*p.vx/v,p.y+1.4*p.vy/v,p.z+p.h*.55,0,8);
@@ -596,8 +597,8 @@
     function place(k) { cam.x = bx + dx*k; cam.y = by + dy*k; cam.z = bz + dz*k; }
     function fits(k) {
       place(k);
-      if (manager) {
-        // 经理人正对底线。沿相机的右、上轴平移不改变景深，每个保护点都给出一个可行区间。
+      if (halfCourt) {
+        // 半场机位正对底线。沿相机的右、上轴平移不改变景深，每个保护点都给出一个可行区间。
         // 先让球、动作人和篮筐一起入画，空间不足才缩短推进。横移和升降也计入最大行程。
         // 球原本在画外时，边界跟着本次试走的行程收紧。k=0 必须能留在原机位。
         const recover = Math.min(1,1.5*k)*ease(max/2), margin = (start, goal) => start + (goal-start)*recover;
@@ -630,12 +631,12 @@
     }
     let lo = 0, hi = 1;
     if (fits(1)) {
-      if (!manager || Math.hypot(cam.x-bx,cam.y-by,cam.z-bz) >= max-1e-6) return true;
+      if (!halfCourt || Math.hypot(cam.x-bx,cam.y-by,cam.z-bz) >= max-1e-6) return true;
       // 构图调整抵消了部分升降时，补足剩余行程。前向分量达到 max 即为上界。
       lo = 1; hi = max / (dy*cam.fy + dz*cam.fz);
     }
     for (let i=0; i<12; i++) { const mid = (lo+hi)/2; if (fits(mid)) lo=mid; else hi=mid; }
-    if (manager && lo > 0) fits(lo); else place(lo);
+    if (halfCourt && lo > 0) fits(lo); else place(lo);
     return lo > 0;
   }
 

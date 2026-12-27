@@ -227,8 +227,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.keyboard.down(key);
         const sample=await page.evaluate(()=>{
           const g=PH.game.G,r=PH.render;
-          let frames=0, margin=Infinity, arc=0;
-          for(let i=0;i<56;i++){
+          // 带球横移的第一步可能触发贴防碰撞，硬直时同样逐帧查边界，再跑足 56 帧可控移动。
+          let frames=0, margin=Infinity, arc=0, active=0;
+          for(let i=0;i<116 && active<56;i++){
             advanceTime(1000/60);
             const p=g.players[0],b=g.ball;
             if(g.phase!=='live'||b.holder!==0||b.state!=='held')break;
@@ -237,13 +238,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
             margin=Math.min(margin,edge(feet)-.45*feet.s,edge(head)-.45*head.s,head.y,r.H-feet.y,
               Math.min(edge(ball),ball.y,r.H-ball.y)-ball.s*r.BALL_R);
             if(PH.game.t5.isThree(p.x,p.y))arc++;
+            if(g.mode!=='t3'||!(p.stun>0))active++;
             frames++;
           }
-          return {mode:g.mode,frames,margin,arc,x:g.players[0].x,y:g.players[0].y};
+          return {mode:g.mode,frames,active,margin,arc,x:g.players[0].x,y:g.players[0].y};
         });
         await page.keyboard.up(key);
         assert(sample.arc>0 && sample.frames>=40 && sample.margin>0, key+' '+JSON.stringify(sample));
-        if (key!=='s') assert(Math.abs(sample.x)>3, '实际横移至侧翼');
+        if (sample.mode==='t3')assert.equal(sample.active,56,'全程保持球权并完成侧翼路线 '+JSON.stringify(sample));
+        if (key!=='s') assert(Math.abs(sample.x)>3, '实际横移至侧翼 '+JSON.stringify(sample));
         await shot(sample.mode+'-edge-'+key);
       }
       await page.keyboard.up('Shift');

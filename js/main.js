@@ -2401,7 +2401,7 @@
   }
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
-    if (key.startsWith('manager_camDolly')) label = label.replace('最大行程','').replace('推进时长倍率','时长倍率');
+    if (/^(manager|t3)_camDolly/.test(key)) label = label.replace('最大行程','').replace('推进时长倍率','时长倍率');
     if (key === 'camTrackBall') {
       if (screen === 'play' && G.mode === 'train') return '';
       return '<small class="cam-note">' + label + ' · 跟人时优先跟随自己</small>' +
@@ -2413,17 +2413,21 @@
     if (m.mode === 'bool' || m.min === 0 && m.max === 1 && m.step === 1) return '<button class="cam-push" data-toggle="' + key + '" aria-pressed="' + !!val + '" data-testid="cam-' + key + '">' + label + ' ' + (val ? '开' : '关') + '</button>';
     return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + camValue(key) + '</b></label>';
   }
-  function managerDollyTimes() {
-    const times = $('manager-dolly-times');
+  function dollyTimes() {
+    const times = $(camMode + '-dolly-times');
     if (!times) return;
-    const pace = PH.TUNE.get('manager_camDollyPace');
+    const prefix = GM.cameraPrefix(camMode) + 'camDolly';
+    const pace = Math.max(.5,Math.min(PH.CAM_IMPACT.maxDollyPace,PH.TUNE.get(prefix+'Pace')));
     times.textContent = '推近到回稳　' + [['Dunk','扣篮'],['Block','盖帽'],['Steal','抢断']].map(([key,label]) => {
       const {push,hold,back} = PH.CAM_IMPACT.dolly[key];
-      return label + (PH.TUNE.get('manager_camDolly'+key) ? ' ' + ((push+hold+back)*pace).toFixed(2)+' 秒' : ' 关');
+      return label + (PH.TUNE.get(prefix+key) ? ' ' + ((push+hold+back)*pace).toFixed(2)+' 秒' : ' 关');
     }).join(' · ');
   }
+  let camDrag = null, camRefreshPending = false;
   function camBody() {
     if (!camOpen) return;
+    // 保存完成会重载整份配置，拖动中替换 input 会让浏览器丢失正在进行的拖动。
+    if (camDrag != null) { camRefreshPending = true; return; }
     $('campanel').querySelector('.thead b').textContent = '镜头 · ' + CAM_NAMES[camMode];
     const names = {play:'比赛',intro:'入场',rp:'精彩回放'};
     const tabs = Object.fromEntries(camTabs(camMode).map(k => [k,names[k]]));
@@ -2431,7 +2435,7 @@
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
     for (const [title,rows] of camGroups(camMode,camTab)) {
       body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
-      if (rows.some(([k]) => k === 'manager_camDollyPace')) body += '<small class="cam-note" id="manager-dolly-times"></small>';
+      if (rows.some(([k]) => /^(manager|t3)_camDollyPace$/.test(k))) body += '<small class="cam-note" id="'+camMode+'-dolly-times"></small>';
       if (rows.some(([k]) => k.endsWith('_rpCamFollow'))) {
         body += '<div class="cam-tabs"><button type="button" class="cam-push" data-center data-testid="cam-rp-center" title="跟随主角，焦点归零，横向跟随拉满，俯仰角恢复自动">主角居中</button>';
         if (canPreview(GM.rpPreview.last())) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
@@ -2439,7 +2443,7 @@
       }
     }
     $('cam-body').innerHTML = body;
-    managerDollyTimes();
+    dollyTimes();
     camCloud();
   }
   function toggleCam(on) {
@@ -2489,12 +2493,26 @@
     if (!ks) camBody(); else camCloud();
   });
   $('cam-reset').addEventListener('click', () => { for (const k of camKeys(camMode,[camTab])) PH.TUNE.reset(k); camBody(); });
+  // 鼠标或触屏接手滑条时，手柄上未松开的方向不能继续改写选中的值。
+  $('cam-body').addEventListener('pointerdown', e => {
+    if (e.target.type !== 'range' || !e.isPrimary || e.button !== 0) return;
+    camDrag = e.pointerId;
+    if (adj.el === e.target) { clearTimeout(adj.timer); adj.el = null; }
+    PH.input.stopNavRepeat();
+  });
+  function endCamDrag(e) {
+    if (camDrag == null || e.pointerId != null && camDrag !== e.pointerId) return;
+    camDrag = null;
+    if (camRefreshPending) { camRefreshPending = false; requestAnimationFrame(camBody); }
+  }
+  for (const event of ['pointerup','pointercancel']) window.addEventListener(event,endCamDrag,true);
+  window.addEventListener('blur',endCamDrag);
   $('cam-body').addEventListener('input', e => {
     const k = e.target.dataset.key;
     if (!k) return;
     PH.TUNE.set(k,+e.target.value);
     e.target.nextElementSibling.textContent = camValue(k);
-    if (k.startsWith('manager_camDolly')) managerDollyTimes();
+    if (k.includes('_camDolly')) dollyTimes();
   });
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
@@ -3777,6 +3795,7 @@
     const home = screen === 'menu' && $('menu').dataset.view === 'home' && navRoot() === $('menu') &&
       $('front-quit-box').classList.contains('hidden') && $('qvol').classList.contains('hidden');
     const button = I.pollPads(cue, home), padSlot = I.pressSlot();
+    if (camOpen && camDrag != null) { I.stopNavRepeat(); I.clearSys(); return; }
     const ceremony = $('gm-ceremony');
     if (ceremony?.open) {
       if (['PadA','PadB','Enter','NumpadEnter','Space','Escape'].some(k=>I.sysPressed(k))) ceremony.close();
@@ -3852,7 +3871,7 @@
         if (a) navClick(1); else if (st) startMatch(false);
       }
     }
-    if (root && (root.id === 'pause' || root.id === 'gm-break' || managerTable(root) || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
+    if (root && (root.id === 'pause' || root.id === 'campanel' || root.id === 'gm-break' || managerTable(root) || screen === 'menu' && (root.id === 'menu' || root.id === 'picker' || root.id === 'cc-draft-dialog'))) {
       up = I.sysPressed('ArrowUp') || up; dn = I.sysPressed('ArrowDown') || dn; lf = I.sysPressed('ArrowLeft') || lf; rt = I.sysPressed('ArrowRight') || rt;
       if (home) {
         PH.frontend.homeKeys({ up, dn, lf, rt, lb, rb, back: pb || (esc && !ps), confirm: pa || ok || ps });
