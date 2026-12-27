@@ -434,7 +434,8 @@
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
       G, T, A, GM, go, send, airDish, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
-      benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler
+      benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
+      postMixWeights, postMixStep
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
     const players = o.slots.map((s, i) => {
@@ -581,17 +582,20 @@
   // 电脑空中分球：上篮 / 扣篮起跳后面前有人封堵（一人补防或被包夹）、又有空位队友，按传球能力概率把球分出去。
   // 每多来一个封堵人重新判断一次；传球能力低的很少这么做，传出去也更容易偏、更容易被断（见 send 的 air）
   // 同一持球人的同一接应窗口只观察一次。地面、收球和起跳共用，路线安全仍逐帧检查。
-  function passWindow(p, q, clear = false) {
+  function passWindow(p, q, clear = false, open = false) {
     const S = p.ai.ballRead, t = p.tendency;
     const windows = S.windows ||= [];
     let w = windows[q.id];
-    if (!w || w.clear !== clear || G.time - w.last > .45) {
+    const fresh = !w || w.clear !== clear || G.time - w.last > .45;
+    if (fresh) w = windows[q.id] = { clear, sight:A.rnd(), choice:A.rnd() };
+    // 抢板落地时常背对场内。转过身或接近目标后用同一次观察的样本重估，不逐帧重抽。
+    if (fresh || clear && p.ai.boardOut && !w.seen) {
       const turn = Math.atan2(q.y-p.y,q.x-p.x) - p.face;
       const blind = (1-Math.cos(turn)) * .5, long = clamp((dist(p,q)-4)/5,0,1);
       // 正面、无遮挡的短传容易发现。收球转身找弱侧和横跨半场更考验视野。
-      const obvious = !clear && gap(q)>3 && dist(p,q)<7;
+      const obvious = clear ? open && blind<.25 : gap(q)>3 && dist(p,q)<7;
       const difficulty = (clear ? .08 : .18) + .36*blind + .22*long;
-      w = windows[q.id] = { clear, seen:A.rnd() < 1-(1-t.vision)*difficulty*(obvious ? .55 : 1), choice:A.rnd() };
+      w.seen = w.sight < 1-(1-t.vision)*difficulty*(obvious ? .55 : 1);
     }
     w.last = G.time;
     return w;
@@ -877,11 +881,12 @@
       // 落地后优先传出直接得分机会。长传和高速横传给普通接应点要多留一步空间。
       if (board && read===SWING && !p.dribDead &&
           (p.rebLandEnd>G.time || room<1.65 && (d>6 || p.speed>4.2 && d>3.2))) continue;
-      if (!escape && q.ctrl==='cpu' && q.r.three>=.72) {
-        const w = passWindow(p,q,true);
-        if (!w.seen || w.choice >= .6 + .39*p.tendency.passIQ) continue;
-      }
       const shot = read===SCORING && q.ctrl==='cpu' && q.r.three>=.72 && (!outside || room>=GM.K.t3oCSGap);
+      if (!escape && q.ctrl==='cpu' && q.r.three>=.72) {
+        const open = board && shot && outside && room>=GM.K.t3oCSGap+.65;
+        const w = passWindow(p,q,true,open);
+        if (!w.seen || w.choice >= (open ? .84 + .15*p.tendency.passIQ : .6 + .39*p.tendency.passIQ)) continue;
+      }
       if (!shot && !escape && atCorner(q) && !board) continue;
       const value = (shot ? 3 : 0) - .07*d + (board ? .18*Math.min(4,room) + q.r.three + (outside ? .32 : 0) : 0);
       if (value>top) {
@@ -4194,7 +4199,7 @@
     if (power?.kind==='finish'||power?.kind==='pass') return null; // 已顶开或协防明朗，直接兑现优势。
     if (power?.kind==='backDown' && p.r.sdunk - (p.r.mid + (p.r.fade ?? p.r.mid))/2 > 0.30) return null;
     if (low.help) return postOutlet(p);
-    const R=postMixRead(p,f,low), h=f.h;
+    const R=postMixRead(p,f,low);
     let set=P;
     if (!set) {
       const weights=postMixWeights(p,f,R,power), sum=Object.values(weights).reduce((a,b)=>a+b,0);
@@ -4204,6 +4209,11 @@
       set=S.postMix={kind,start:G.time,until:G.time+2.25,moved:false,fakes:p.postFakeN||0,side:-Math.sign((R.mark && R.side?.s) || -1),weights};
     }
     if (set.kind==='power') return power || null;
+    return postMixStep(p,f,R,set);
+  }
+  // 只把本人的低位脚步翻译成按键。由各自的观察层提供对位和空侧，动作层仍校验脚步与冷却。
+  function postMixStep(p,f,R,set) {
+    const h=f.h;
     const s=R.side?.s||set.side;
     const move=(mx,my,reason)=>({kind:'postMix',value:1.20,set,moved:true,o:{...A.zeroInp(),post:true,a3:true,dx:mx,dy:my},reason});
     const wait=()=>({kind:'postMix',value:1.06,set,o:{...A.zeroInp(),post:p.post},reason:'低位收脚等下一拍'});

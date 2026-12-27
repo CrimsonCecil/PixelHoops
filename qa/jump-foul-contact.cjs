@@ -13,14 +13,14 @@ function pointArm(h, a, b) {
   return Math.hypot(...w.map((x, i) => x - v[i] * t));
 }
 
-function take(mode, { x = 0, y = 2.1, lead = .12, seed = 87192, drought = 0, fouls = true } = {}) {
+function take(mode, { x = 0, y = 2.1, lead = .12, guard = 'mcdaniels', seed = 87192, drought = 0, fouls = true } = {}) {
   T3.stop(); game.seed(seed);
   if (mode === 3) {
-    const slots = ['chazlanier', 'tatum', 'queta', 'edwards', 'mcdaniels', 'gobert'].map(arch => ({ arch, role: 'human' }));
+    const slots = ['chazlanier', 'tatum', 'queta', 'edwards', guard, 'gobert'].map(arch => ({ arch, role: 'human' }));
     T3.start({ slots, local: 0, replay: false, target: 999, fouls });
     Object.assign(T3.T, { acquired: 9, nextPick: Infinity, defTeam: 1, switchAt: Infinity });
   } else {
-    game.newGame({ mode: '2p', arch0: 'chazlanier', arch1: 'mcdaniels', target: 999, fouls });
+    game.newGame({ mode: '2p', arch0: 'chazlanier', arch1: guard, target: 999, fouls });
     A.checkStep(9);
   }
   const p = G.players[0], d = G.players[mode === 3 ? 4 : 1];
@@ -63,8 +63,8 @@ for (const mode of [1, 3]) {
   assert(!far.foul && !far.trip && !far.pf && far.points === 3, '远扑不送加罚');
   assert(!dry.foul && dry.drought === 7, '无接触不累计罚球荒');
 
-  // 以最终可见手位复现。固定纵向距离，只改变起跳侧和时机。
-  const strike = { x: -.15, y: .9, lead: .10 };
+  // 以最终可见手位复现。两套参数里，布克打到前臂，麦克丹尼尔斯能先碰球。
+  const strike = { guard: 'booker', x: -.05, y: .9, lead: .10 };
   const touch = take(mode, strike);
   assert(touch.hand < .09 && touch.ball > PH.render.BALL_R + .12, '防守手碰到投篮前臂、没碰球');
   assert(touch.foul && touch.by === touch.defender && touch.pf === 1 && touch.points === 3 &&
@@ -74,7 +74,7 @@ for (const mode of [1, 3]) {
 
   const short = take(mode, { x: .58, y: 1 });
   assert(short.ball > PH.render.BALL_R + .12 && !short.blocked && !short.foul, '没够到球或手臂不能判封盖或打手');
-  const clean = take(mode, { x: .25, y: .9, lead: .14 });
+  const clean = take(mode, { x: -.25, y: 1.05, lead: .12 });
   assert(clean.ball <= PH.render.BALL_R + .12 && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
   assert(clean.blocked && !clean.foul && !clean.pf && !clean.trip, '手先碰球仍可完成干净封盖');
 }

@@ -5,7 +5,7 @@ const {trial:drill}=require('./brain-handles.cjs');
 const trial=o=>drill({big:'portis',...o});
 
 // 同一处球场，领防向不同方向滑步。首招必须真向反侧移动，不能只看 AI 给出的文案。
-const gaps=[], lateral=[];
+const gaps=[], lateral=[], forward=[];
 for (const arch of ['ajay','holiday','harper']) {
   for (const vx of [2.2,-2.2]) {
     const r=trial({arch,vx,y:1.92,pace:3.4,depth:6.5});
@@ -38,11 +38,14 @@ for (const arch of ['ajay','holiday','harper']) {
     for(let i=1;i<r.moves.length;i++){
       const a=r.moves[i-1], b=r.moves[i];
       assert(a.duration>0 && b.f>=a.f+a.duration,'必须按顺序完成实际动作');
-      if(a.dx*b.dx<-.1)gaps.push(b.f-a.f-a.duration);
+      const gap=b.f-a.f-a.duration;
+      if(a.dx*b.dx<-.1)gaps.push(gap);
+      if(a.dx*b.dx>.1)forward.push(gap);
     }
   }
 }
-assert(gaps.some(n=>n===0) && gaps.some(n=>n>=5),'连续过人既能抢拍反向，也能收招重新观察');
+assert(gaps.length && gaps.every(n=>n>=8),'反向换手必须先收住前一招，再看防守重心');
+assert(forward.some(n=>n===0),'顺着原方向的连招仍能抢拍衔接');
 
 // 基础动作也给侧翼和内线。速度已提起，才需要改变冲筐路线。
 for(const arch of ['strus','kuminga','portis','robwilliams','shaq','porzingis']) {
@@ -92,7 +95,16 @@ for(const side of [-1,1]){
   const free=paint({...drop,depth:3.15,chase},'trae');
   const chased=paint({...drop,depth:3.15,chase:{...chase,vx:-side*1.8,vy:5.4}},'trae');
   assert(free.float?.style==='runner' && free.fga===1 && free.result==='layup');
-  assert(!chased.float && ((chased.acts[0]?.v==='hop' && chased.fga===1 && chased.result==='layup') ||
+  // 投篮犯规且未进时，离手不计 FGA，须跟到同一次出手正式登记两罚。
+  const {G} = PH.game;
+  if (chased.result==='layup' && !chased.fga) {
+    const shot=G.players[0].action;
+    assert(shot?.released && shot.shootingFoul && !G.lastShot.made && G.lastShot.who===0);
+    for (let i=0;i<120 && !G.ft;i++) PH.T3.tick(1/60,{});
+    assert(G.ft?.id===0 && G.ft.total===2 && !G.ft.and && G.stats[0].fga===0 && G.stats[shot.foulDef].pf===1,
+      '漏记投篮只允许是同一次未中被犯规、两次罚球已登记');
+  }
+  assert(!chased.float && ((chased.acts[0]?.v==='hop' && chased.result==='layup' && (chased.fga===1 || G.ft?.total===2)) ||
     (chased.result==='pass' && chased.caught)),'追防能赶到减速后的出手点，需换脚步或传给队友接稳');
 }
 // 同一条突破路线只改全队打法。站位已经形成，脚步仍须看眼前的防守和个人倾向。

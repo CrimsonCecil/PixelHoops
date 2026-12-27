@@ -25,12 +25,16 @@ function phase(brain,side,seed,big,inside,screen=false,lowSide) {
   const start=game.distHoop(s);
   let turn, closest=start, pull=0;
   let contact=false,short=false,arc=false,depth,x,first;
-  let hit,rollDepth,interrupted=false;
+  let hit,rollDepth,attackAt,attackAction,interrupted=false;
   for(let f=0;f<(screen?220:140);f++){
     const pass=T.pass;
     T3.tick(1/60,{});
     contact ||= !!T.pick?.contact;
     if(screen){
+      if(attackAt==null && s.action && ['dunk','layup','shot'].includes(s.action.type)) {
+        attackAt=f;
+        attackAction=s.action;
+      }
       const P=T.pick;
       if(!hit && P?.contact?.target===p[0] && P.s===s && !P.offball && !P.handoff && P.contact.d.scrHit?.from===s.id)
         hit={f,depth:game.distHoop(s)};
@@ -53,6 +57,13 @@ function phase(brain,side,seed,big,inside,screen=false,lowSide) {
       arc=game.isThree(s.x,s.y);
     }
     if(G.phase!=='live'||G.off!==0||G.stats.some(a=>a.fga||a.tov))break;
+  }
+  // 高位实挡增加顺下路程。仍须在原来的 220 帧内接球并起跳，只跟完正在进行的同一次终结。
+  if (screen && first?.catch!=null && !G.stats[2].fga) {
+    const finish=s.action;
+    assert(attackAt>=first.catch && attackAt-first.catch<=12 && finish && finish===attackAction,
+      '顺下人接球后应立即终结，不能用延长等待换一次新进攻');
+    for (let i=0;i<30 && s.action===finish && G.phase==='live' && !G.stats[2].fga;i++) T3.tick(1/60,{});
   }
   return {seed,side,start,turn,closest,pull,contact,hit,rollDepth,interrupted,short,x,depth,arc,first,fga:G.stats[2].fga,tpa:G.stats[2].tpa};
 }
