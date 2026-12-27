@@ -19,11 +19,22 @@
     return (!a.historical || a.legend) && test.test(a.pos);
   }));
   const average = team => team.length ? Math.round(team.reduce((v,k) => v + G.ARCH[k].ovr, 0) / team.length) : 0;
+  // 预演与比赛共用阵容下标。优先发起人负责送球；均衡发起时三人都可成为低位目标。
+  function paintTarget(team,core=-1) {
+    let best=-1, score=-Infinity;
+    team.forEach((key,i)=>{
+      const r=G.ARCH[key];
+      if (!r || i===core) return;
+      const fit=.30*r.post+.22*r.str+.20*r.sdunk+.14*r.lay+.14*r.oreb+.35*(r.h-2);
+      if (fit>score) { best=i; score=fit; }
+    });
+    return best;
+  }
   const attack = {
     auto:['自由发挥','按球员特长寻找机会。'],
     pick:['挡拆','提前叫掩护，持球人借挡突破，掩护人顺下或外弹。'],
-    iso:['拉开单打','队友让出突破路线，核心优先自己创造出手机会。'],
-    paint:['主攻内线','大个子往低位要球，外线优先找篮下队友。'],
+    iso:['拉开单打','队友让出突破路线，发起人优先自己创造出手机会。'],
+    paint:['主攻内线','先找卡住身位的低位队友，绕前换角度，夹击分空位。'],
     cut:['传切','鼓励空手切入和传球，利用防守换位找空位。']
   };
   const defense = {
@@ -224,9 +235,13 @@
     if (!validPlan(next) || sync() || run.pack || run.coachPack || pending && pending.raw !== raw) return false;
     run.plan = copyPlan(next); save();
     if (pending) {
-      if (pending.bench.plan.core !== next.core) pending.bench.starts = 0;
+      const old = pending.bench.plan;
+      if (old.core !== next.core) pending.bench.starts = 0;
       pending.raw = raw; pending.bench.plan = run.plan;
-      if (PH.T3?.T.manager === pending.bench) PH.T3.refreshManagerDefense();
+      if (PH.T3?.T.manager === pending.bench) {
+        if (G.G.off===0 && (old.attack !== next.attack || old.core !== next.core)) PH.T3.refreshManagerOffense();
+        PH.T3.refreshManagerDefense();
+      }
     }
     return true;
   }
@@ -271,7 +286,7 @@
     save(); return result;
   }
 
-  // 两队各有自己的教练，核心位置按本队下标记录。战术只改变选择权重。
+  // 两队各有自己的教练，发起人按本队下标记录。先分配接应任务，再按球员特长选打法。
   function coach(plan) {
     return {
       plan, starts:0,
@@ -281,32 +296,42 @@
         // 每三次弧顶开球留一次给队友，核心仍可通过切入接球。
         return ++this.starts % 3 === 0 ? (core + (this.starts / 3 % 2 ? 1 : 2)) % 3 : core;
       },
+      target(tm) {
+        return paintTarget(G.G.players.filter(q=>q.tm===tm).map(q=>q.arch.key),this.plan.core);
+      },
       modes(p,on,w) {
         const {core,attack:a} = this.plan, lead = core < 0 || p.id % 3 === core;
         if (on) {
           if (!lead) w.org *= 2;
           if (a === 'pick') w.pnr *= 8;
           if (a === 'iso' && lead) w.lone *= 7;
-          if (a === 'paint') { w.post *= 5; w.rim *= 2; w.three *= .55; }
+          if (a === 'paint') {
+            if (this.target(p.tm)===p.id%3) { w.post *= 5; w.rim *= 2; w.three *= .55; }
+            else w.org *= 2;
+          }
           if (a === 'cut') w.org *= 5;
         } else {
           if (p.id % 3 === core) { w.cut *= 1.6; w.seal *= 2; w.move *= 1.6; }
           if (a === 'pick') w.screen *= 5;
           if (a === 'iso') { w.spot *= 4; w.screen *= .3; }
-          if (a === 'paint') { w.seal *= 5; w.cut *= 1.5; }
+          if (a === 'paint') {
+            // 有且只有一个低位接应人。另一名队友保留外线接球和弱侧换位。
+            if (this.target(p.tm)===p.id%3) return 'seal';
+            delete w.seal; delete w.cut; delete w.screen;
+          }
           if (a === 'cut') { w.cut *= 5; w.move *= 2; }
         }
       },
       weigh(p,c) {
         const {core,attack:a} = this.plan;
         if (c.kind === 'pass') {
-          if (c.to.id % 3 === core) c.value += .22;
+          if (c.to.id % 3 === core && a!=='paint') c.value += .22;
           if (a === 'paint' && G.distHoop(c.to) < 4) c.value += .2;
           if (a === 'cut') c.value += .13;
         }
         if (c.kind === 'screen' && a === 'pick') c.value += .29;
         if (c.kind === 'shot' || c.kind === 'finish' || c.kind === 'postMix') {
-          if (p.id === core) c.value += .12;
+          if (a==='iso' && p.id%3===core) c.value += .12;
           if (a === 'paint' && G.distHoop(p) < 4) c.value += .14;
         }
       }
@@ -317,6 +342,6 @@
       if (!run && PH.circuit) sync();
       return original.map((_,i) => stage(run,i));
     },
-    positions, attack, defense, average, opponent, sync, choose, hire, canRedraw, redraw, reset, arrange, plan, copyPlan, begin, finish,
+    positions, attack, defense, paintTarget, average, opponent, sync, choose, hire, canRedraw, redraw, reset, arrange, plan, copyPlan, begin, finish,
     cancel() { pending = null; }, get persistent() { return persistent; }, get() { if (!run) sync(); return run; } };
 })();

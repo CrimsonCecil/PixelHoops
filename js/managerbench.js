@@ -10,6 +10,13 @@
     if (g.off === 0) return p.m3 ? PH.T3.M_NAME[p.m3.m] : '';
     return p.opp?.arch.name || '';
   }
+  // 暂停调战术可即时重排攻防分工。只更新当前在场者，避免清空待配对的换人。
+  function refreshTasks(el) {
+    el.querySelectorAll('.mb-floor .mg-task').forEach((node,i)=>{
+      const p=PH.game.G.players[i];
+      node.title=node.textContent=assignment(p) || PH.PT.of(p.arch).name;
+    });
+  }
   // 赛前直接在球员卡片上配对。待机卡只做标记，动词和亮色留给第二次点击。
   function shortcut(el,button) {
     const slot=button.dataset.lead, desk=el.closest('.mb-desk');
@@ -221,5 +228,5 @@
     };
     return swap;
   }
-  PH.managerBench={lineup,mount};
+  PH.managerBench={lineup,mount,refreshTasks};
 })();

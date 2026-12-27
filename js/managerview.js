@@ -230,7 +230,11 @@
           showLead(nextPlan);
           return true;
         }
-        if (M.plan(nextPlan)) { showLead(nextPlan); return true; }
+        if (M.plan(nextPlan)) {
+          showLead(nextPlan);
+          PH.managerBench.refreshTasks(el);
+          return true;
+        }
         $('gm-status').textContent='其他窗口更新了存档，请退出本场后重新进入。';
         return false;
       }

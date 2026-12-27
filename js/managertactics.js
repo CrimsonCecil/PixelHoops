@@ -235,9 +235,9 @@
       const scheme = defend ? guards[p.defense] : moves[p.attack];
       const title = defend ? M.defense[p.defense][0] : M.attack[p.attack][0];
       const core = p.core<0?'均衡发起':star(team[p.core]).name;
-      const tip = group==='core' ? p.core<0?'三人轮流发起进攻，按场上机会分配球权。':
-        core+' 优先发起，遇夹击可分球。' :
-        group==='attack' && p.attack==='paint' ? '先找卡住身位的低位队友，绕前换角度，夹击分空位。' : M[group][p[group]][1];
+      const tip = group==='core' ? p.core<0?'三人轮流开球，按场上机会分配球权。':
+        core+' 优先开球和接应，谁有机会谁出手。' :
+        M[group][p[group]][1];
       const preview = !!g && p[g]!==plan[g];
       const board = el('.mt-preview');
       board.dataset.preview = group; board.dataset.scheme = defend?p.defense:p.attack;

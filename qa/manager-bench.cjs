@@ -187,6 +187,11 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await ui('.mb-next[data-mb-reserve]').count(),2);
     await page.locator('#gm-break [data-plan=attack][data-choice=pick]').click();
     assert.equal(await ui('.mb-player:visible').count(),5);
+    // 调整打法后若比赛已重排任务，名单和悬浮文字也必须立即更新，待换选择保留。
+    const tasks=await page.evaluate(()=>PH.game.G.players.slice(0,3).map(p=>
+      (PH.game.G.off===0 ? PH.T3.M_NAME[p.m3?.m] : p.opp?.arch.name) || PH.PT.of(p.arch).name));
+    assert.deepEqual(await ui('.mg-task').allTextContents(),tasks);
+    assert.deepEqual(await ui('.mg-task').evaluateAll(nodes=>nodes.map(n=>n.title)),tasks);
     assert.equal(await page.locator('#gm-break [data-plan=attack][data-choice=pick]').getAttribute('aria-pressed'),'true');
     assert.equal(await ui('.mb-next[data-mb-reserve]').count(),2);
     await subs.last().locator('canvas').click();

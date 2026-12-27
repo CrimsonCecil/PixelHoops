@@ -103,6 +103,11 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await b.getAttribute('aria-pressed'),'true');
         assert.equal(await ui('.mt-preview').getAttribute('data-preview'),group);
         if (group!=='core') assert.equal(await scheme(),choice);
+        if (group==='attack') {
+          const expected=await page.evaluate(({team,choice})=>choice==='paint'?
+            '优先接应 · '+PH.game.ARCH[team[PH.manager.paintTarget(team,-1)]].name:'',{team:seed.team,choice});
+          assert.equal(await ui('[data-paint-target]').textContent(),expected);
+        }
         assert.equal((await record()).at(-1).plan[group],choice);
       }
     }
