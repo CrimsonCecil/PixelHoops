@@ -1254,7 +1254,7 @@
         plays:subs.map(({key,out})=>({key,detail:GM.ARCH[key].name+' 换下 '+GM.ARCH[out].name})) };
       coachShow(change,reply);
     };
-    m.speed = 1;
+    setManagerSpeed(1);
     m.bench.starts = 0;
     launchRoomMatch({ ...m.config, intro:opts.intro, fb:opts.fb, travel:opts.travel === 'on' },0);
     scoreboardName(0,'我的球队'); scoreboardName(1,m.other.name);
@@ -1262,7 +1262,6 @@
     show('gm-forfeit',true);
     if (PH.T3.T.brain) $('gm-live').dataset.brain = 'AI 大脑';
     else delete $('gm-live').dataset.brain;
-    $('gm-speed').textContent = '1×';
     $('btn-restart').textContent = '本场重新开球';
   }
   function settleManager(forfeit = false) {
@@ -1372,10 +1371,17 @@
   }
   $('gm-stats').onclick = $('gm-stats-pause').onclick = openManagerBox;
   $('gm-stats-close').onclick = closeManagerBox;
+  const managerSpeeds = [1, 2, 4, 0.25, 0.5];
+  function setManagerSpeed(speed) {
+    managerMatch.speed = speed;
+    const button = $('gm-speed');
+    button.textContent = speed + '×';
+    button.setAttribute('aria-label', '切换比赛速度，当前 ' + speed + ' 倍');
+  }
+  $('gm-speed').title = '切换比赛速度（手柄 X）\n' + managerSpeeds.join('× → ') + '×';
   $('gm-speed').onclick = () => {
     if (!managerMatch) return;
-    managerMatch.speed = managerMatch.speed === 4 ? 1 : managerMatch.speed * 2;
-    $('gm-speed').textContent = managerMatch.speed + '×';
+    setManagerSpeed(managerSpeeds[(managerSpeeds.indexOf(managerMatch.speed) + 1) % managerSpeeds.length]);
   };
   // 三人巡回赛：保留自由比赛的选人和规则，实际控球、回放和统计仍走 3V3。
   function startCircuit() {
@@ -4144,16 +4150,18 @@
   }
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function advanceMatch(d) {
-    // 经理人快进只加速常规比赛。收球、通用高光和制胜球近框慢镜都按现实时间播放。
+    // 只改变每秒走多少个固定步。收球、高光和近框慢镜保留原时长，精彩回放不叠加手动慢放。
     const slow = () => G.fx?.slowScale != null || G.fx?.slow > 0 || GM.rimSlowActive(G);
-    const rate = managerMatch && !G.intro && G.winner < 0 && !slow() ? managerMatch.speed : 1;
+    const speed = managerMatch?.speed ?? 1;
+    const rate = speed !== 1 && !G.intro && G.winner < 0 && !slow() && !(G.replay && speed < 1) ? speed : 1;
+    const limit = 5 * Math.max(1, rate);
     acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
     let n = 0;
-    while (acc >= DT && n < 5 * rate) {
+    while (acc >= DT && n < limit) {
       tickMatch(); acc -= DT; n++;
       if (rate > 1 && (G.winner >= 0 || slow())) { acc /= rate; break; }
     }
-    if (n === 5 * rate) acc = 0;
+    if (n === limit) acc = 0;
   }
   function frame(ts) {
     requestAnimationFrame(frame);

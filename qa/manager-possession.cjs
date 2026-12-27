@@ -4,6 +4,34 @@ const read = name => fs.readFileSync(__dirname + '/../js/' + name + '.js', 'utf8
 const main = read('main');
 const loop = main.slice(main.indexOf('  function advanceMatch('), main.indexOf('  function frame(ts)'));
 const DT = 1 / 60, sounds = [];
+const speeds = [0.25,0.5,1,2,4];
+// 普通比赛每个物理步仍是 1/60 秒，画面刷新率不应改变比赛速度。
+for (const speed of speeds) for (const fps of [24,30,60,90,120,144]) {
+  let ticks = 0;
+  const managerMatch = { speed }, G = { winner:-1 };
+  const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
+    DT, G, GM:{rimSlowActive:()=>false}, managerMatch, acc:0,
+    localAlleyPace:()=>false, tickMatch(){ ticks++; }
+  });
+  for (let i=0; i<fps*4; i++) frame(1/fps);
+  assert(Math.abs(ticks-240*speed)<=1, speed+'× '+fps+'fps 实际步数 '+ticks);
+  if (speed<1) {
+    for (const extra of [{intro:{}},{replay:{}},{winner:0}]) {
+      const before=ticks;
+      Object.assign(G,extra);
+      for(let i=0;i<60;i++)frame(DT);
+      assert.equal(ticks-before,60,'入场、精彩回放和结算不叠加手动慢放');
+      Object.assign(G,{intro:null,replay:null,winner:-1});
+    }
+    const before=ticks;
+    managerMatch.speed=1;
+    frame(DT);
+    assert.equal(ticks-before,1,'退出慢放不补跑');
+  }
+}
+function framesToStep(frame, speed) {
+  for(let i=0;i<Math.max(1,1/speed);i++)frame(DT);
+}
 let saved, seed = 83;
 const c = vm.createContext({ setTimeout() {}, clearTimeout() {}, Math:Object.create(Math),
   localStorage: { getItem: () => saved ?? null, setItem: (k, v) => { saved = v; } } });
@@ -126,7 +154,7 @@ function run(play, flip, speed) {
     DT, G, GM:game, managerMatch:{speed}, acc:0, localAlleyPace:()=>false,
     tickMatch() { if (++ticks === 1) claim(event); else T3.tick(DT,{}); }
   });
-  frame(DT);
+  framesToStep(frame,speed);
   assert.equal(ticks,1);
   assert.equal(G.ball.holder,p.id);
   assert.equal(G.off,p.tm);
@@ -151,8 +179,8 @@ function run(play, flip, speed) {
   assert(Math.abs(frames * DT - hold - slow) <= 2 * DT);
   assert.equal(G.fx.slowScale,null);
   assert.equal(sounds.filter(([,level])=>level).length,1);
-  const count = ticks; frame(DT);
-  assert.equal(ticks-count,speed);
+  const count = ticks; framesToStep(frame,speed);
+  assert.equal(ticks-count,Math.max(1,speed));
   return [hold,slow,frames];
 }
 // #531 经理人种子 901，第 271 帧前。弗拉格胸传杜伦，锡安横穿球路。
@@ -207,7 +235,7 @@ function livePassRace() {
 livePassRace();
 for (const play of plays) {
   const timing = run(play,false,1);
-  for (const flip of [false,true]) for (const speed of [1,2,4]) assert.deepEqual(run(play,flip,speed),timing);
+  for (const flip of [false,true]) for (const speed of speeds) assert.deepEqual(run(play,flip,speed),timing);
   console.log(play[0],play[1],timing[2],'帧');
 }
 for (const flip of [false,true]) {
@@ -295,7 +323,7 @@ for (const flip of [false,true]) {
   assert.equal(T3.clearCueFor(G),null,'已经在弧外拿到球无需提示');
 }
 // 通用高光没有 slowScale。另有制胜球近框慢放，只存在这次投篮上。
-for (const kind of ['block','rim']) for (const speed of [1,2,4]) {
+for (const kind of ['block','rim']) for (const speed of speeds) {
   const {p,from} = setup(plays[1]);
   let ticks = 0;
   const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
@@ -306,7 +334,7 @@ for (const kind of ['block','rim']) for (const speed of [1,2,4]) {
       else Object.assign(G.ball,{state:'shot',shot:{rimSlow:0.4,rimSlowC:0}});
     }
   });
-  frame(DT);
+  framesToStep(frame,speed);
   assert.equal(ticks,1);
   const duration = kind === 'block' ? G.fx.hit + G.fx.slow : G.ball.shot.rimSlow;
   assert(duration > 0);
@@ -314,6 +342,6 @@ for (const kind of ['block','rim']) for (const speed of [1,2,4]) {
   while ((G.fx.slow > 0 || game.rimSlowActive(G)) && n < 120) { frame(DT); n++; }
   assert.equal(ticks,n+1);
   assert(Math.abs(n * DT - duration) <= 2 * DT);
-  frame(DT); assert.equal(ticks,n+1+speed);
+  framesToStep(frame,speed); assert.equal(ticks,n+1+Math.max(1,speed));
 }
-console.log('PASS 经理人 7 次收球，双方互换、1/2/4 倍速、三档触点、球心留白、仅闪一次、存盘重绘、漏传、捅球、补篮、盖帽、近框慢放与回放隔离。');
+console.log('PASS 经理人 7 次收球，双方互换、0.25/0.5/1/2/4 倍速、三档触点、球心留白、仅闪一次、存盘重绘、漏传、捅球、补篮、盖帽、近框慢放与回放隔离。');

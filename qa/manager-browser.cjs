@@ -66,7 +66,8 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(setup.plan.matchups[0],2);
     assert.equal(setup.plan.switchRule,'stay');
     assert.deepEqual(setup.team,[original.team[1],original.team[0],original.team[2]]);
-    await page.goto(origin+'/?mode=manager',{waitUntil:'domcontentloaded'});
+    // 下方按原版持球角色 m3 核对面板。两套经理人的倍速另有 manager-brain-browser 覆盖。
+    await page.goto(origin+'/?mode=manager&brain=0',{waitUntil:'domcontentloaded'});
     await page.waitForSelector('[data-act=start]');
     assert.deepEqual(await state(),setup);
     assert.deepEqual(await page.locator('.mg-opponent [data-detail]').evaluateAll(bs=>bs.map(b=>b.dataset.detail)),setup.rivals[0]);

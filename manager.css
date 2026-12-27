@@ -212,6 +212,7 @@
 #gm-live { position:absolute; bottom:max(5px,calc(4 * var(--u))); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:5px; pointer-events:auto; white-space:nowrap }
 #gm-live button { min-height:32px; font:clamp(13px,1.18vw,20px)/1.2 var(--font); padding:7px 11px; background:#19172bef; color:#fff; border:1px solid #9276a8 }
 #gm-live #gm-change { background:#d8adff; color:#1f1834 }
+#gm-live #gm-speed { min-width:calc(3.1em + 24px); white-space:nowrap }
 #gm-live #gm-stats { color:#91ffe1; border-color:#649c9d }
 #gm-live #gm-stats kbd { font:inherit; font-size:.85em; background:#304e5e; padding:.08em .3em }
 #over.gm-score-live .actions > :not(#gm-stats-close) { display:none!important }
