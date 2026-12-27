@@ -260,7 +260,8 @@ function rebounding(mode) {
     ['ighodaro', 1.2, ['摘板', '摘板'], .26]
   ]) {
     const outcomes = pair(mode, 'lob', ({ p, b, step }) => {
-      Object.assign(p, { hasBall: false, x, y: A.HOOP.y, z, vz: -.2 });
+      // 顺着起跳惯性扑向篮筐。低板反例仍在下落，不能重新起飞。
+      Object.assign(p, { hasBall: false, x, y: A.HOOP.y, z, face: Math.PI, vx: z > .3 ? -5 : 0, vz: z > .3 ? 5 : -.2 });
       Object.assign(b, { state: 'loose', wasShot: true, dead: false, x, y: A.HOOP.y, z: 2.83,
         vx: 0, vy: 0, vz: -.4, lk: null, noPick: 0, holder: -1, lastTouch: p.id });
       step({}, {}, 1 / 120);

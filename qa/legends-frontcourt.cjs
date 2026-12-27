@@ -87,10 +87,10 @@ function drive({ key = 'barkley', shade = false, cooldown = 0, speed = 3, stamin
   assert.equal(dbg.finPlan(drive().p, 0, true).flying, false, 'not an alley-oop advantage');
 }
 
-function board({ defense = false, cooldown = 0, z = 0.7, distance = 1.45, wasShot = true, contested = false } = {}) {
+function board({ defense = false, cooldown = 0, z = 0.7, distance = 1.45, wasShot = true, contested = false, falling = false } = {}) {
   const { p, d } = drive();
   G.off = +defense; G.needClear = true;
-  Object.assign(p, { x: 0, y: HOOP.y - distance, z, vx: 0, vy: 0, hasBall: false });
+  Object.assign(p, { x: 0, y: HOOP.y - distance, z, vx: 0, vy: z && !falling ? 5 : 0, vz: falling ? -.2 : z ? 5 : 0, hasBall: false });
   Object.assign(d, { x: contested ? 0 : 3, y: p.y + 0.8, face: -Math.PI / 2, hasBall: false });
   p.sk.cd = cooldown;
   Object.assign(G.ball, { state: 'loose', wasShot, dead: false, noPick: 0, x: p.x, y: p.y, z: z ? 3 : 1.7, vx: 0, vy: 0, vz: 0 });
@@ -110,7 +110,7 @@ function board({ defense = false, cooldown = 0, z = 0.7, distance = 1.45, wasSho
   board({ contested: true });
   assert.equal(G.ball.shot?.sk, 'barkley');
   assert.ok(G.lastShot.prob < openProb && openProb < 1);
-  for (const state of [{ defense: true }, { z: 0 }, { cooldown: 5 }, { distance: 2 }, { wasShot: false }]) {
+  for (const state of [{ defense: true }, { z: 0 }, { cooldown: 5 }, { distance: 2 }, { wasShot: false }, { falling: true }]) {
     board(state);
     assert.notEqual(G.ball.shot?.sk, 'barkley');
     assert.equal(G.stats[0].sk, 0);

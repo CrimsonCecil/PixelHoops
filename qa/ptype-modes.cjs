@@ -204,7 +204,7 @@ function putback(home, away, tm, x, defense = false, seed = 10) {
   G.players.forEach((q, i) => Object.assign(q, {
     hasBall: false, x: -5 + i, y: 4, z: 0, vz: 0, vx: 0, vy: 0, off: false, stun: 0, action: null
   }));
-  Object.assign(p, { x, y: A.HOOP.y, z: .58, vz: -.2 });
+  Object.assign(p, { x, y: A.HOOP.y, z: .58, vx: -5, vz: 5, face: Math.PI });
   Object.assign(b, { state: 'loose', wasShot: true, dead: false, x, y: A.HOOP.y,
     z: 2.83, vx: 0, vy: 0, vz: -.4, lk: null, noPick: 0, holder: -1, lastTouch: off * 5 });
   const from=G.players[tm*5], rec={};
@@ -228,6 +228,7 @@ function putback(home, away, tm, x, defense = false, seed = 10) {
     assert(b.shot?.pb && b.shot.shooter === p.id);
     assert.equal(b.shot.name, x === 1.2 || x === 1.48 && lob ? '补扣' : '补篮');
     for (let i = 0; i < 50; i++) T5.tick(1 / 120);
+    assert.equal(G.lastShot.name, x === 1.2 || x === 1.48 && lob ? '补扣' : '补篮');
     assert.equal(T.tm[tm].score, 2);
     assert.equal(T.tm[1 - tm].score, 0);
     assert.equal(from.rk.st.ast,0,'5V5 补篮不继承上次助攻');

@@ -234,7 +234,8 @@ for (const five of [false, true]) {
     Object.assign(T5.T, { phase: 'live', time: 5, R: {}, E: {}, qPass: null });
     T5.setCtl(from, 'manual'); assert(T5.doPass(from, p, 'alley'));
     P = T5.T.ps; P.int = null; P.er = P.leadEr = 0; P.kf = false;
-    step = () => { T5.qaHumanInp(p); T5.qaPassUpdate(1 / 120); };
+    // 接球人在传球尚未到达时起跳，需要像 T5.tick 一样同步推进人体与球的物理。
+    step = () => { T5.qaHumanInp(p); api.step(G.players.map(() => api.zeroInp()), 1 / 120, p); T5.qaPassUpdate(1 / 120); };
   } else {
     Object.assign(from.tendency, { accuracy: 1, pass: 1, vision: 1 });
     const tick = () => T3.tick(1 / 120, { [from.id]: { ...input.read3(true), mx: 0.7, my: 0.7 } });
@@ -250,6 +251,7 @@ for (const five of [false, true]) {
   }
   for (let i = 0; i < 400 && G.ball.state === 'pass'; i++) step();
   assert.equal(G.ball.holder, p.id); assert.equal(p.action?.type, 'dunk');
+  assert(p.z > .2 && p.action.oopAir, '空中触球后接续同次起跳');
   assert(p.action.alley && P.finish.grade !== 'bad');
   assert(P.t <= (P.duration || P.T) + 1 / 120, 'catch resolves immediately, without waiting for input');
   assert(!p.ib && !p.cq && !G.floats.some(f => f.alleyPrompt));
