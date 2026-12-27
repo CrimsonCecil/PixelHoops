@@ -7,7 +7,7 @@ const pad = { connected: true, index: 0, axes: [0, 0, 0, 0], buttons: Array.from
 let seed = 1;
 const PH = load(pad, () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32);
 const { game, T3, T5, TUNE } = PH, { G, t5: A, K } = game;
-function stage(mode, { side = 1, wide = false, high = false, early = false, late = false, own = false, miss = false, kind = 'chest', rng = 11, hz = 60, defender = 'daniels' } = {}) {
+function stage(mode, { side = 1, wide = false, high = false, early = false, late = false, own = false, miss = false, kind = 'chest', rng = 11, hz = 60, defender = 'daniels', natural = false } = {}) {
   const dt = 1 / hz;
   pad.buttons.forEach(b => b.pressed = false); PH.input.endTick();
   TUNE.load(profile);
@@ -23,7 +23,8 @@ function stage(mode, { side = 1, wide = false, high = false, early = false, late
   G.players.forEach((p, i) => Object.assign(p, { x: i % 2 ? -6 : 6, y: 1 + 2 * i % 10, z: 0, vx: 0, vy: 0, vz: 0,
     speed: 0, action: null, stun: p === d || p === to ? 0 : 2, hasBall: false, cd: 0, stam: 100, face: Math.PI / 2 }));
   const x = side * (wide ? 4.5 : 0.79), y = 6, z = high ? 2.6 : 1.2;
-  Object.assign(d, { x: 0, y, r: { ...d.r, stl: 0.95 } });
+  Object.assign(d, { x: 0, y });
+  if (!natural) d.r = { ...d.r, stl: 0.95 };
   Object.assign(from, { x, y: 3 }); Object.assign(to, { x, y: 10 });
   const passAge = mode === 't3' ? (late ? 0.34 : 0.20) : (late ? 0.39 : 0.24);
   const P = { from, to, kind, t: early ? -0.12 : passAge, windup: 0.15, faced: true,
@@ -92,7 +93,39 @@ function emptyReach(mode, ballLeaves) {
   assert.equal(G.stats[d.id].stl, 0, label);
   assert.equal(G.fx.slow, 0, label);
 }
+// 回合 105.33 秒，协防人伸手时对位切走，原持球人仍在 1.15 米内。每步走真实输入、碰撞和判定。
+function switchedReach(mode, defender, event) {
+  const { d, from, to } = stage(mode, { defender, natural:true });
+  if (mode === 't3') T3.T.pass = null; else T5.T.ps = null;
+  const hold = p => {
+    from.hasBall = false;
+    Object.assign(p, { x:0, y:7.15, face:-Math.PI/2, hasBall:true, stun:0, gather:true });
+    Object.assign(G.ball, { state:'held', holder:p.id, x:0, y:6.9, z:1.1, dead:false });
+  };
+  hold(from);
+  d.opp = event === 'help' ? to : from;
+  const step = () => A.step(G.players.map(p => ({ ...A.zeroInp(), a2:p === d })), 1/60);
+  step();
+  const a = d.action;
+  assert.equal(a?.type, 'steal');
+  assert.equal(a.targetId, from.id);
+  if (event !== 'stay') d.opp = to;
+  if (event === 'pass') { from.x = -4; hold(to); }
+  if (event === 'far') from.x = 4;
+  for (let i = 0; i < 15 && !a.done; i++) step();
+  assert(a.done);
+  assert.equal(G.stats[to.id].tov, 0, '不能改判给新接球人');
+  const result = [!!a.reach, !!a.poked, a.T, G.stats[d.id].stl, G.stats[from.id].tov];
+  if (event === 'pass' || event === 'far') assert.deepEqual(result, [false,false,K.stlT,0,0]);
+  else assert(a.reach, '原持球人仍在范围内要结算这次伸手');
+  return result;
+}
 for (const mode of ['t3','t5']) {
+  for (const defender of mode === 't3' ? ['daniels', 'robwilliams'] : ['team']) {
+    const ordinary = switchedReach(mode, defender, 'stay');
+    for (const e of ['help', 'switch']) assert.deepEqual(switchedReach(mode, defender, e), ordinary, mode + ' ' + e);
+    for (const e of ['pass', 'far']) switchedReach(mode, defender, e);
+  }
   for (const side of [-1, 1]) {
     const f = attempt(mode, { side });
     assert(f.first && f.first.side === side && f.first.x * side > 0, mode + ': 选择来球侧的手');

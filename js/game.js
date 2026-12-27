@@ -8169,12 +8169,21 @@
   const STEAL_STEP = { poke: [1, 0], scoop: [1, 0], swipe: [0.85, 0.45], chop: [0.6, 0], stab: [1, 0] };   // 跨步占 stlLungeStep 的比例、朝伸手侧偏转角
   // 用同一个抢断动作和体力消耗。飞行中的传球引用不放进球员动作，避免联机快照循环。
   const stealPassSource = new WeakMap();
+  // 起手时认准实际持球人。协防换防只改变盯人分工，不把已挥出去的手改判给另一人。
+  function stealTarget(pl, a) {
+    if (a.targetId == null) return OP(pl);
+    const p = G.players[a.targetId], b = G.ball;
+    return p && !p.off && TM(p) !== TM(pl) && p.hasBall && b.state === 'held' && b.holder === p.id ? p : OFFP;
+  }
   function startSteal(pl, passing = false) {
     pl.sqv = (pl.sqv || 0) - K.stlSqv;
     const b = G.ball, swipe = (b.x - pl.x) * Math.sin(pl.face) - (b.y - pl.y) * Math.cos(pl.face) < 0 ? -1 : 1;
     const a = pl.action = { type: 'steal', t: 0, T: K.stlT, done: false, swipe, sv: stealVariant(pl) };
     pl.animT = 0; spendStamina(pl, K.stlCost * ST.cost);
-    if (!passing) return;
+    if (!passing) {
+      if (teamPlay()) a.targetId = b.state === 'held' ? b.holder : -1;
+      return;
+    }
     const M = G.mode === 't3' ? PH.T3 : PH.T5, P = G.mode === 't3' ? M?.T?.pass : M?.T?.ps;
     const reach = !b.dead && P?.t >= 0 && M.passPoint && P.from.tm !== TM(pl) && !P.activeSteals?.has(pl.id) && pl.z <= 0.05 && planPassSteal(pl, P, M.passPoint);
     if (!reach) {
@@ -8791,8 +8800,8 @@
     blendHeldBall();
     return true;
   }
-  function stealRead(pl, df, ahead = 0) {
-    const a = df.action, moving = a && a.type === 'move';
+  function stealRead(pl, df, ahead = 0, reading = false) {
+    const a = reading ? null : df.action, moving = a && a.type === 'move';
     const m = moving && (a.mv ? MVX[a.mv] : MV[a.kind]);
     const safe = !!(m && m.safe);
     let timed = false, windowStart = 0, windowEnd = 0;
@@ -8842,7 +8851,7 @@
     return plant * (1 + tail) * 0.5 * (1 - sm(clamp((u - plant) / (0.88 - plant), 0, 1)));
   }
   function updateAction(pl, inp, dt, shootPress) {
-    const a = pl.action, df = OP(pl), t0 = a.t;
+    const a = pl.action, df = a.type === 'steal' ? stealTarget(pl, a) : OP(pl), t0 = a.t;
     if (a.type === 'airPass') return;   // 队伍在碰撞结算后推进动作，离手点与这一帧画出的手一致
     if (a.sigMove === 'ginobili' && !a.inSteps) for (const d of G.players) {
       const early = a.manuEarly[d.id];
@@ -9197,7 +9206,7 @@
         return;
       }
       if (a.passSwipe) { if (a.t >= a.T) pl.action = null; return; }
-      if (!a.done && a.t >= K.stlHitT) {
+      if (!a.done && a.t + 1e-9 >= K.stlHitT) {
         a.done = true;
         const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
         const read = df.hasBall ? stealRead(pl, df) : null, sg = stlDg(pl);
@@ -9962,8 +9971,9 @@
     }
     else if (a && (a.type === 'block' || a.type === 'steal')) {
       const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldFinishTarget(pl, true) : null;
-      const target = lay || (opp.hasBall ? opp : b);
-      if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || opp.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
+      const mark = a.type === 'steal' ? stealTarget(pl, a) : opp;
+      const target = lay || (mark.hasBall ? mark : b);
+      if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || mark.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
     }
     else if (dropReach && !a && Math.hypot(b.x - pl.x, b.y - pl.y) > PH.render.BALL_R) tf = Math.atan2(b.y - pl.y, b.x - pl.x);
     else if ((lifting || pl.alleyGather) && !a) tf = pl.face;   // 收球到胸前的这一拍不先拧向对面。
@@ -10067,8 +10077,11 @@
     }
     if (an === 'steal' && pl.stun > 0) a.footDone = true;
     if (an === 'steal' && !a.passSteal && !a.passSwipe && !a.footDone && (!pl.stealFoot || pl.stealFoot.action !== a)) {
-      const side = a.swipe < 0 ? 'L' : 'R', start = PH.rig(pl)['foot' + side].slice(), sv = STEAL_STEP[a.sv] || STEAL_STEP.poke, length = K.stlLungeStep * sv[0] * pl.h / 1.95, ang = pl.face - a.swipe * sv[1];
-      const stance = Object.assign(Object.create(pl), { anim: 'def', action: null, stealFoot: null, slide: null, sq: 1, speed: 0 });
+      const side = a.swipe < 0 ? 'L' : 'R', start = PH.rig(pl)['foot' + side].slice(), sv = STEAL_STEP[a.sv] || STEAL_STEP.poke, length = K.stlLungeStep * sv[0] * pl.h / 1.95;
+      // 连续伸手时身体还可能在转向上一颗散球，按本次持球人的方向取防守站姿和落脚点。
+      const mark = stealTarget(pl, a), face = mark.hasBall && Math.hypot(mark.x-pl.x, mark.y-pl.y) > .45
+        ? Math.atan2(mark.y-pl.y, mark.x-pl.x) : pl.face, ang = face - a.swipe * sv[1];
+      const stance = Object.assign(Object.create(pl), { anim: 'def', action: null, stealFoot: null, slide: null, sq: 1, speed: 0, face });
       const home = PH.rig(stance, poseTarget(stance), false)['foot' + side], floor = pl.z + 0.06 * (1 + (pl.h / 1.95 - 1) * 1.7);
       pl.stealFoot = { action: a, side, start, end: [home[0] + Math.cos(ang) * length, home[1] + Math.sin(ang) * length, floor], pos: start.slice(), t: 0 };
     }
@@ -10152,14 +10165,26 @@
       const home = PH.footTarget(pl, f.side);
       f.sampling = false;
       const travel = returning ? sm(phase) : sm(clamp((phase - 0.2) / 0.6, 0, 1)), from = returning ? f.end : f.start, to = returning ? home : f.end;
+      const previous = f.pos;
       f.pos = from.map((v, i) => lerp(v, to[i], travel));
-      f.pos[2] = Math.max(f.pos[2], (returning ? home[2] : Math.min(from[2], to[2])) + (f.cancelled ? 0.08 : 0.16) * Math.sin(Math.PI * phase));
+      // 抬脚弧线从地面起算，换手时不叠加上一次尚未落下的脚高。
+      const floor = pl.z + .06 * (1 + (pl.h / 1.95 - 1) * 1.7);
+      f.pos[2] = Math.max(f.pos[2], (returning ? Math.min(floor, home[2]) : Math.min(from[2], to[2])) + (f.cancelled ? 0.08 : 0.16) * Math.sin(Math.PI * phase));
       const foot = PH.footTarget(pl, f.side);
       if (!returning && Math.hypot(...foot.map((v, i) => v - f.pos[i])) > 0.001) {
         f.pos = foot; f.end = foot.slice();
         if (!f.released) { f.back = f.t; f.released = true; }
       }
-      if (returning && phase >= 1) { f.pos = home.slice(); if (f.action) f.action.footDone = true; pl.stealFoot = null; }
+      if (returning && phase >= .85) {
+        // 原地急转去够散球时，脚随转向在空中找落点，转稳后才落地。起跑、被撞或接新动作立即让出。
+        const speed = Math.hypot(f.pos[0] - previous[0], f.pos[1] - previous[1]) / Math.max(dt, .001);
+        if (!f.cancelled && !a && !moving && speed > .85 && f.returnT < .36) {
+          f.pos[2] = Math.max(f.pos[2], floor + Math.min(.05, speed * .015));
+        } else if (phase >= 1) {
+          if (f.action) f.action.footDone = true;
+          pl.stealFoot = null;
+        }
+      }
     }
     updateGrip(pl, a, dt);
     if (P.board) delete P.board;
@@ -12394,23 +12419,27 @@
         }
       }
     } else { ai.jumpAt = -1; if (!oa) ai.seenAct = null; }
-    const sr = stealRead(pl, opp, K.stlHitT), awareness = clamp(G.diff / 2, 0, 1);
+    // 和防守脚步共用这次读招的反应时间。认出变向前还能按持球侧赌抢，不能提前瞄准露球窗口。
+    const reading = oa?.type === 'move' && RX.seen === oa && G.time < RX.t;
+    // 起手这一步不推进抢断计时。到判定步时，排在防守人前面的持球人已经更新了这一拍。
+    const contact = dt > 0 ? (Math.ceil((K.stlHitT - 1e-9) / dt) + (opp.id < pl.id ? 1 : 0)) * dt : K.stlHitT;
+    const sr = stealRead(pl, opp, contact, reading), awareness = clamp(G.diff / 2, 0, 1);
     const seek = 1 + awareness * (sr.timed ? K.stlAiWindow : -K.stlAiBad * (sr.moving ? 1 : sr.across));
     const angle = (1 + awareness * (sr.ballSide - sr.across * K.stlAiBad)) * lerp(K.stlAiPosFloor, 1, sr.pf);
-    const ready = D.steal > 0 && dd < K.aiStlD && ai.stealCd <= 0 && !pl.action && pl.stun <= 0 && pl.cd <= 0 && pl.z <= 0;
+    const ready = opp.hasBall && (pl.dummy || !(DM.lapse > 0)) && D.steal > 0 && dd < K.aiStlD && ai.stealCd <= 0 && !pl.action && pl.stun <= 0 && pl.cd <= 0 && pl.z <= 0;
     if (ready && dd < K.stlR && holdingFinish(opp) && rnd() < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp)) {
       o.a1 = false; o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); return o;
     }
-    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > (ai.stealPlan.end ?? sr.windowEnd))) ai.stealPlan = null;
-    if (ready && awareness > 0 && sr.moving && !sr.safe && ai.stealSeen !== oa && oa.t + K.stlHitT <= sr.windowEnd) {
+    if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + contact > (ai.stealPlan.end ?? sr.windowEnd))) ai.stealPlan = null;
+    if (ready && awareness > 0 && sr.moving && !sr.safe && ai.stealSeen !== oa && oa.t + contact <= sr.windowEnd) {
       ai.stealSeen = oa;
-      if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * stlTend(pl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - K.stlHitT) };
+      if (rnd() < K.stlAiReact * awareness * (0.6 + 0.8 * pl.r.stl) * stlTend(pl) * angle) ai.stealPlan = { move: oa, at: Math.max(oa.t, sr.windowStart - contact) };
     }
-    // 读假投伸手：接触帧（判定时刻 + 一帧）能落进时机窗口就瞄窗口，落不进（短假投）就趁假投没做完掏
-    const fkWin = oa && oa.type === 'fake' && oa.t + K.stlHitT + dt <= sr.windowEnd, fkEnd = oa && oa.type === 'fake' ? (fkWin ? sr.windowEnd : oa.T) - dt : 0;
-    if (ready && !o.a1 && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + K.stlHitT <= fkEnd) {
+    // 读假投伸手：接触帧能落进时机窗口就瞄窗口，落不进（短假投）就趁假投没做完掏
+    const fkWin = oa && oa.type === 'fake' && oa.t + contact <= sr.windowEnd, fkEnd = oa && oa.type === 'fake' ? (fkWin ? sr.windowEnd : oa.T) : 0;
+    if (ready && !o.a1 && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + contact <= fkEnd) {
       ai.stealSeen = oa;
-      if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: fkWin ? Math.max(oa.t, sr.windowStart - K.stlHitT) : oa.t, end: fkEnd }; ai.jumpAt = -1; ai.willJump = false; }
+      if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: fkWin ? Math.max(oa.t, sr.windowStart - contact) : oa.t, end: fkEnd }; ai.jumpAt = -1; ai.willJump = false; }
     }
     if (ready && !o.a1 && ai.stealPlan && oa.t >= ai.stealPlan.at) {
       o.a2 = true; ai.stealPlan = null; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1);

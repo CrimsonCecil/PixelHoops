@@ -6,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 
 // Optional baseline source: STEAL_BASELINE=/path/to/original-game.js node qa/steal-timing.cjs
 function fixture(source) {
-  const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
+  const ctx = vm.createContext({ Math, performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
   ctx.window = ctx;
   ctx.PH = { input: { endTick() {}, read: () => ({}) } };
   ctx.reachAudit = { judged: 0, successful: 0, inRange: 0, moving: 0, timed: 0, timedHits: 0,
@@ -16,22 +16,21 @@ function fixture(source) {
     let code = name === 'game' && source ? source : fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
     if (name === 'game') {
       code = code.replace('_qa: {', '_qa: { startSteal, poseTarget, stealRead: typeof stealRead === "function" ? stealRead : null, movePath, updatePlayer, updateBall, updateAction,');
-      code = code.replace(/ai.stealPlan = (\{ move: oa, at: Math.max\([^;]+);/, '{ reachAudit.scheduled++; ai.stealPlan = $1; }');
-      code = code.replace(
-        "if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > sr.windowEnd)) ai.stealPlan = null;",
-        "if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + K.stlHitT > sr.windowEnd)) { if (ai.stealPlan.move !== oa) reachAudit.cancelledMove++; else reachAudit.cancelledWindow++; if (dd >= K.aiStlD) reachAudit.cancelledOutOfRange++; ai.stealPlan = null; }"
-      );
-      code = code.replace(
-        'o.a2 = true; ai.stealPlan = null;',
-        'reachAudit.fired++; pl.qaReachMove = oa; o.a2 = true; ai.stealPlan = null;'
-      );
-      code = code.replace(
-        "T: K.stlT, done: false }; pl.animT",
-        "T: K.stlT, done: false, qaMove: pl.qaReachMove }; if (pl.qaReachMove) { reachAudit.started++; pl.qaReachMove = null; } pl.animT"
-      );
+      // 同时跟踪变向和假投预判。当前版本的探针必须命中，旧版仅用于对照。
+      function instrument(pattern, replacement, expected) {
+        if (!source) assert.equal((code.match(pattern) || []).length, expected, '抢断探针失效 ' + pattern);
+        code = code.replace(pattern, replacement);
+      }
+      instrument(/ai\.stealPlan = \{ move: oa,[^;]+;/g, '{ reachAudit.scheduled++; $& }', 2);
+      instrument(/(if \(ai\.stealPlan && \(ai\.stealPlan\.move !== oa \|\| [^\n]+?\)\) )ai\.stealPlan = null;/g,
+        '$1{ if (ai.stealPlan.move !== oa) reachAudit.cancelledMove++; else reachAudit.cancelledWindow++; if (dd >= K.aiStlD) reachAudit.cancelledOutOfRange++; ai.stealPlan = null; }', 1);
+      instrument(/o\.a2 = true; ai\.stealPlan = null;/g,
+        'reachAudit.fired++; pl.qaReachMove = oa; $&', 1);
+      instrument(/pl\.action = \{ type: 'steal', t: 0, T: K\.stlT,[^;]+;/g,
+        '$& if (pl.qaReachMove) { pl.action.qaMove = pl.qaReachMove; reachAudit.started++; pl.qaReachMove = null; }', 1);
       code = code.replace('function updateAction(pl, inp, dt, shootPress) {', `function updateAction(pl, inp, dt, shootPress) {
-        const df = OP(pl), a = pl.action;
-        const judge = a.type === 'steal' && !a.done && a.t + dt >= K.stlHitT;
+        const a = pl.action, df = a.type === 'steal' && typeof stealTarget === 'function' ? stealTarget(pl, a) : OP(pl);
+        const judge = a.type === 'steal' && !a.done && a.t + dt + 1e-9 >= K.stlHitT;
         const inRange = judge && df.hasBall && Math.hypot(df.x - pl.x, df.y - pl.y) < K.stlR;
         const timed = inRange && typeof stealRead === 'function' && stealRead(pl, df).timed;
         const before = G.stats[pl.id].stl;
@@ -189,8 +188,11 @@ for (const hand of [-1, 1]) {
     const cells = ranges.map(([, fraction]) => {
       const opts = { type: null, range: fraction * current.K.stlR };
       const before = sample(old, opts).recovery, after = sample(current, opts).recovery;
-      const team = sample(current, { ...opts, mode: 't5' }).recovery;
-      assert.equal(after, team, '1V1 and 5V5 share miss recovery');
+      for (const mode of ['t3', 't5']) {
+        const team = sample(current, { ...opts, mode }).recovery;
+        assert.equal(team, fraction < 1 ? after : current.K.stlT, mode + ' 持球人在范围内共用扑空公式，够不到只挥手');
+        if (fraction >= 1) assert(after > team, '单挑保留远距离扑空代价');
+      }
       return { before, after };
     });
     for (let i = 1; i < cells.length; i++) assert(cells[i].after > cells[i - 1].after, 'farther reaches recover more slowly, including out of range');
@@ -207,7 +209,12 @@ for (const hand of [-1, 1]) {
     current.G.players[1].r.stl = rating;
     let previous = 0;
     for (const fraction of [0, 0.25, 0.6, 0.99, 1, 1.01, 1.3, 2, 10]) {
-      const value = sample(current, { type: null, range: fraction * current.K.stlR }).recovery;
+      // 沿单轴摆放，避免恰好在半径边界时浮点误差改变内外判定。
+      const opts = { type: null, range: fraction * current.K.stlR, lateral: 1, forward: 0 };
+      const value = sample(current, opts).recovery;
+      for (const mode of ['t3', 't5']) {
+        assert.equal(sample(current, { ...opts, mode }).recovery, fraction < 1 ? value : current.K.stlT, mode + ' range=' + fraction);
+      }
       assert(Number.isFinite(value) && value >= current.K.stlHitT);
       assert(value >= previous, 'recovery stays monotonic across the range boundary and caps safely');
       previous = value;
@@ -217,7 +224,7 @@ for (const hand of [-1, 1]) {
   current.G.players[1].action = { type: 'steal', t: current.K.stlHitT, T: current.K.stlT };
   current._qa.updateAction(current.G.players[1], current.t5.zeroInp(), 0);
   assert(Number.isFinite(current.G.players[1].action.T), 'missing ball handler still produces finite recovery');
-  console.log('PASS distance/rating recovery scaling, shorter average, range boundary, absent ball, and shared 5V5 recovery');
+  console.log('PASS distance/rating recovery scaling, shorter average, range boundary, absent ball, and 3V3/5V5 empty swipes');
 }
 
 for (const mode of ['2p', 't5', 't3']) for (const outcome of ['hit', 'miss', 'out-of-range', 'no-handler']) for (const hand of [-1, 1]) {
@@ -230,7 +237,8 @@ for (const mode of ['2p', 't5', 't3']) for (const outcome of ['hit', 'miss', 'ou
   d.action = null; d.grip = null;
   p.hasBall = outcome !== 'no-handler';
   const read = p.hasBall ? _qa.stealRead(d, p) : null, ratio = Math.min(K.stlMissDistMax, Math.hypot(p.x - d.x, p.y - d.y) / K.stlR);
-  const duration = outcome === 'hit' ? K.stlRecT : Math.max(K.stlHitT, K.stlMissT + K.stlMissDistT * ratio * ratio + K.stlMissWeakT * (1 - d.r.stl)
+  const emptySwipe = mode !== '2p' && (outcome === 'out-of-range' || outcome === 'no-handler');
+  const duration = outcome === 'hit' ? K.stlRecT : emptySwipe ? K.stlT : Math.max(K.stlHitT, K.stlMissT + K.stlMissDistT * ratio * ratio + K.stlMissWeakT * (1 - d.r.stl)
     + K.stlFarT * Math.max(0, ratio - 1) + K.stlRiskT * (read ? read.risk : 0));
   if (outcome !== 'no-handler') assert.equal(expected.recovery, duration, 'judgement retains the original recovery formula');
   // Reset the sampled possession before running the real frame-by-frame animation.
@@ -292,12 +300,12 @@ for (const mode of ['2p', 't5', 't3']) for (const fps of [60, 120]) for (const h
     let previousFoot = stanceRig[leadName], landed = false, liftedBack = false;
     let previous = joints(), duration = null, raised = false;
     for (let i = 1; i <= Math.ceil(0.9 * fps); i++) {
-      if (!action.done && action.t + dt >= K.stlHitT) {
+      if (!action.done && action.t + dt + 1e-9 >= K.stlHitT) {
         const read = _qa.stealRead(d, p), ratio = Math.min(K.stlMissDistMax, Math.hypot(p.x - d.x, p.y - d.y) / K.stlR);
         duration = hit ? K.stlRecT : Math.max(action.t + dt, K.stlHitT, K.stlMissT + K.stlMissDistT * ratio * ratio
           + K.stlMissWeakT * (1 - d.r.stl) + K.stlFarT * Math.max(0, ratio - 1) + K.stlRiskT * read.risk);
       }
-      const contact = !action.done && action.t + dt >= K.stlHitT;
+      const contact = !action.done && action.t + dt + 1e-9 >= K.stlHitT;
       const stepping = !!d.stealFoot || d.action === action;
       step();
       const current = joints();
@@ -517,31 +525,102 @@ for (const type of ['layup', 'dunk']) {
   Object.assign(d, { action: null, stun: 0, cd: 0, z: 0 });
   d.ai.stealCd = 0;
   p.hasBall = true; p.action = { type: 'move', kind: 'cross', h0: 1, h1: 1, t: 0, T: 1 };
-  ai.t5.aiInput(d, 0);
+  function readMove() {
+    const start = G.time, action = p.action, t = action.t;
+    assert(!ai.t5.aiInput(d, 0).a2 && !d.ai.stealPlan, '第一眼还没有认出变向');
+    const reaction = d.ai.rx.t - start;
+    assert(reaction > 0 && d.ai.rx.seen === action);
+    G.time = start + reaction / 2; action.t = t + reaction / 2;
+    assert(!ai.t5.aiInput(d, 0).a2 && !d.ai.stealPlan, '脚步还在反应时不能抢先读到未来露球侧');
+    G.time = d.ai.rx.t; action.t = t + reaction;
+    return ai.t5.aiInput(d, 0);
+  }
+  assert(!readMove().a2 && d.ai.dm.lapse > 0 && !d.ai.stealPlan, '走神期间不读招');
+  // 同一站位、同一招，只有注意力恢复。
+  d.ai.dm.lapse = 0;
+  p.action = { ...p.action, t: 0 };
+  readMove();
+  assert(d.ai.stealPlan, '读到仍有时间的变向后安排一次抢断');
   assert.equal(d.ai.stealPlan.move, p.action, 'hard CPU recognizes an exposed move once');
   assert(d.ai.stealPlan.at + K.stlHitT >= K.stlWin0);
   assert(d.ai.stealPlan.at + K.stlHitT <= K.stlWin1);
   assert.equal(d.ai.stealPlan.at + K.stlHitT, K.stlWin0, 'reach targets the window opening before combo cancels and separation');
-  p.action.t = d.ai.stealPlan.at;
+  G.time += d.ai.stealPlan.at - p.action.t; p.action.t = d.ai.stealPlan.at;
   assert(ai.t5.aiInput(d, 0).a2, 'scheduled reach fires at its target frame');
   assert.equal(d.ai.stealPlan, null);
   assert(d.ai.stealCd > 0);
   for (const [diff, kind, t] of [[0, 'cross', 0], [2, 'behind', 0], [2, 'cross', 0.95]]) {
     G.diff = diff; d.ai.stealCd = 0;
     p.action = { type: 'move', kind, h0: 1, h1: 1, t, T: 1 };
-    ai.t5.aiInput(d, 0);
+    assert(!readMove().a2);
     assert.equal(d.ai.stealPlan, null, 'easy CPU, safe moves and expired windows do not schedule reaches');
   }
   G.diff = 2; d.ai.stealCd = 0;
   p.action = { type: 'move', kind: 'cross', h0: 1, h1: 1, t: 0, T: 1 };
-  ai.t5.aiInput(d, 0);
+  readMove();
   assert(d.ai.stealPlan);
   p.action = null;
   ai.t5.aiInput(d, 0);
   assert.equal(d.ai.stealPlan, null, 'possession/action changes discard pending reactions');
+  assert.equal(ai.reachAudit.cancelledMove, 1);
+  assert.equal(ai.reachAudit.fired, 1);
+  assert.equal(ai.reachAudit.scheduled, 2);
+}
+// 整帧的自定义触球时刻不应因小数累加多等一帧。
+for (const fps of [60, 120]) for (const delay of [.1, .12, .2, .25, .4]) {
+  const ai = fixture(), { G, K, _qa, t5 } = ai, d = G.players[1], dt = 1/fps;
+  sample(ai, { type:null });
+  K.stlHitT = delay;
+  d.action = null;
+  _qa.startSteal(d);
+  const a = d.action, n = Math.ceil(delay * fps);
+  for (let i = 1; i <= n; i++) {
+    _qa.updateAction(d, t5.zeroInp(), dt);
+    assert.equal(a.done, i === n, fps + 'fps ' + delay + 's 判定步 ' + i);
+  }
+}
+// 半秒变向固定站位。让实际防守输入走到判定步，单独记录读招和普通赌抢。
+{
+  const ai = fixture(), { G, _qa, t5, reachAudit: audit } = ai, dt = 1/60;
+  const counts = [];
+  for (const arch of ['joe', 'holiday', 'robwilliams']) {
+    let gamble = 0, read = 0;
+    for (const side of [-1, 1]) for (let seed = 1; seed <= 64; seed++) {
+      ai.seed(seed);
+      ai.newGame({ mode:'2p', arch0:'luka', arch1:arch, target:999, diff:1 });
+      const [p,d] = G.players;
+      assert.equal(d.arch.key, arch);
+      Object.assign(G, { time:0, phase:'live', needClear:false, off:0, diff:1 });
+      Object.assign(G.ball, { state:'held', holder:p.id, dead:false, x:0, y:5, z:1 });
+      Object.assign(p, { x:0, y:5, face:Math.PI/2, hand:1, handX:.33, hasBall:true,
+        action:{ type:'move', kind:'cross', h0:1, h1:-1, t:0, T:.5 } });
+      Object.assign(d, { x:side*.84, y:5.63, face:-Math.PI/2, hasBall:false, ctrl:'cpu', action:null });
+      d.ai.stealCd = 0;
+      for (let i=0; i<30; i++, G.time+=dt, p.action.t+=dt) {
+        const fired = audit.fired, input = t5.aiInput(d, dt);
+        if (!input.a2) continue;
+        if (audit.fired === fired) { gamble++; break; }
+        read++;
+        assert(G.time >= d.ai.rx.t, '未认出变向就瞄准了露球窗口');
+        const judged = audit.scheduledTimedInRange;
+        for (let n=0; n<12 && !d.action?.done; n++) {
+          G.time += dt; p.action.t += dt;
+          _qa.updatePlayer(d, n ? t5.zeroInp() : input, dt);
+        }
+        assert.equal(audit.scheduledTimedInRange, judged + 1, '瞄准的伸手在实际露球窗口内判定一次');
+        break;
+      }
+    }
+    counts.push({ arch, read, gamble });
+  }
+  console.log('固定变向 128 次/人', counts);
+  assert(counts.every(c => c.read > 0 && c.gamble > 0));
+  assert(new Set(counts.map(c => c.read)).size > 1, '同一站位保留不同防守人的读招差异');
+  assert.equal(audit.started, audit.scheduledJudged);
 }
 const simulation = fixture();
 const steals = possessions(simulation, 'after');
 assert(steals >= 6 && steals <= 38, 'CPU steals remain possible without exceeding the old elevated rate');
 assert(simulation.reachAudit.judged > 0, 'possession audit instruments the shared judgment');
+assert(simulation.reachAudit.scheduledJudged <= simulation.reachAudit.started && simulation.reachAudit.started <= simulation.reachAudit.fired, '每次读招至多发起和判定一次');
 console.log('PASS steal timing, geometry, recovery, exclusions and shared 5V5 judgement');

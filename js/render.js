@@ -1726,8 +1726,9 @@
     if (d0 < 0.001) return;
     const v = axis.map((x) => x / d0), upper = diff(el, sh);
     let ua = Math.hypot(...upper), fa = Math.hypot(...diff(hand, el));
-    const d = bounded ? Math.min(d0, (ua + fa) * (atContact ? 1 : 0.99)) : gathering ? Math.min(d0, (ua + fa) * 1.04) : d0;
-    if (d < d0) end = sh.map((x, i) => x + v[i] * d);
+    // 横移抢散球时手可能收回到肩内。两段手臂折到极限仍相差一截，不能靠拉长前臂去贴球。
+    const d = bounded ? Math.max(Math.abs(ua - fa), Math.min(d0, (ua + fa) * (atContact ? 1 : 0.99))) : gathering ? Math.min(d0, (ua + fa) * 1.04) : d0;
+    if (d !== d0) end = sh.map((x, i) => x + v[i] * d);
     const reach = atContact ? 1 : Math.max(1, d / ((ua + fa) * 0.99)); ua *= reach; fa *= reach;
     const along = Math.max(-ua, Math.min(ua, (d * d + ua * ua - fa * fa) / (2 * d)));
     const perp = (a) => { const t = dot(a, v); return a.map((x, i) => x - t * v[i]); };

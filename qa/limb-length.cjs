@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const { execFileSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..'), ref = process.env.LIMB_REF;
-const read = name => ref ? execFileSync('git', ['show', `${ref}:js/${name}.js`], { cwd: root, encoding: 'utf8' }) : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
+const read = name => ref ? execFileSync('git', ['show', `${ref}:js/${name}.js`], { cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 }) : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
 const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
 ctx.window = ctx;
 ctx.PH = { input: { endTick() {}, read: () => ({}) } };
@@ -93,7 +93,8 @@ for (const mode of ['2p', 't3', 't5']) for (const fps of [60, 120]) {
       if (i === Math.round(fps * 0.1) && /^(fall|daze)-after-steal$/.test(scenario)) {
         const old = K.akT2;
         if (scenario.startsWith('daze')) K.akT2 = 999;
-        qa.moveDefense(p, 'cross', 1, 0);
+        // 本项验证晃倒或踉跄时的脚步交接。沿用上方 fall 样本的确定性晃人入口，避免普通变向随机未骗到人。
+        qa.moveDefense(p, 'cross', 1, 0, { kySk: true });
         K.akT2 = old;
         assert.equal(d.stunK, scenario.startsWith('fall') ? 'fall' : 'daze', 'crossover interrupts steal');
       }

@@ -161,6 +161,26 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     const from = (await state(page)).holder;
     await page.evaluate(() => PH.game.seed(17));
     await page.keyboard.down('o');
+    const tip = await page.evaluate(() => {
+      const G = PH.game.G;
+      for (let i = 0; i < 55; i++) {
+        advanceTime(1000 / 60);
+        if (G.ball.state === 'loose' && G.ball.passTip) return [G.ball.holder, G.tape.passes.length,
+          G.players.filter(p => p.hasBall).length, G.players[G.ball.lastTouch].tm, G.stats.reduce((n, s) => n + s.stl, 0)];
+      }
+    });
+    assert.deepEqual(tip, [-1, 1, 0, 1, 0], '传球碰到防守人落地，未接稳不能给接球人确权或直接计抢断');
+    await page.keyboard.up('o');
+    // 同一个传球键和随机序列，腾出传球路线，单独核对接稳后的换控和持键隔离。
+    await visit('?menu=t3'); await start();
+    assert.equal((await state(page)).holder, from);
+    await page.evaluate(() => {
+      PH.game.seed(17);
+      const G = PH.game.G, h = G.players[G.ball.holder];
+      G.players.filter(p => p.tm !== h.tm).forEach((p,i) => Object.assign(p, { x:(i-1)*3, y:12, vx:0, vy:0 }));
+      G.players.filter(p => p.tm === h.tm && p !== h).forEach((p,i) => Object.assign(p, { x:i ? 3 : -3, y:5, vx:0, vy:0 }));
+    });
+    await page.keyboard.down('o');
     await step(page, 1080);
     s = await state(page);
     assert.notEqual(s.holder, from);
