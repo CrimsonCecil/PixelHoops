@@ -100,6 +100,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await shot(page, 'circuit-team');
     await start('circuit-go', false);
     await page.keyboard.press('Escape');
+    await page.locator('#set-title').waitFor({state:'visible'});
     assert.match(await page.locator('#set-title').textContent(), /原版/);
     await start('btn-restart', false);
     s = await state(page);
