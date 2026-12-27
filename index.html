@@ -371,6 +371,7 @@ if (window.__API_BASE__ === location.origin) {
       </div>
       <div class="actions col hidden" id="set-disp">
         <button id="btn-info" data-testid="btn-info">球员信息 显示</button>
+        <button id="btn-thoughts" data-testid="btn-thoughts" aria-pressed="false" title="在街区经理人比赛中显示双方球员的当前意图">球员想法 关</button>
         <button id="btn-intro" data-testid="btn-intro">入场动画 开</button>
         <button id="btn-fb" data-testid="btn-fb">投篮反馈 精简</button>
         <button id="btn-hz" data-testid="btn-hz">热区显示 开</button>
@@ -462,7 +463,7 @@ if (window.__API_BASE__ === location.origin) {
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'net-sfx', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history-looks', 'history', 'game', 'b5', 'team5', 'team3', 'brain3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation',
- 'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
+ 'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerthoughts', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
   const version = window.__V__ + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (name === 'game' ? '-and-one-whistle-v1' : '') +
@@ -485,6 +486,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'main'].includes(name) ? '-net-n05-j09' : '') +
     (['main','game','render'].includes(name) ? '-legacy-cutin-v1' : '') +
     (['manager','managerdraft','managerview','main'].includes(name) ? '-street-title-v1' : '') +
+    (['managerthoughts','render','main'].includes(name) ? '-player-thoughts-v1' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (['team3','manager','managerview','managertactics'].includes(name) ? '-command-v1' : '') +
