@@ -5375,13 +5375,16 @@
     if (G.replay) return;
     if (G.phase === 'check' || G.phase === 'dead') {
       G.phaseT -= dt;
-      const checking = G.chk;
       if (G.phase === 'check' ? A.checkStep(dt) : G.phaseT <= 0) {
         if (G.phase === 'check') {
           G.phase = 'live';
-          // 刚传完洗球，领防人此刻看得到接球位置。不要从场地原点或上一攻追过来。
-          const h = holder(), d = checking && G.players[checking.d];
-          if (T.brain && h && d?.opp === h) { d.ai.hx = h.x; d.ai.hy = h.y; }
+          // 第一传在途就会用到两翼的跟踪点，等接稳才更新会先追向上一攻的底角。
+          // 原版持球领防仍由 game.js 起步，大脑领防沿用洗球结束时的观察。
+          for (const [d, mark] of T.marks) {
+            if (!T.brain && mark.hasBall) continue;
+            d.ai.hx = mark.x; d.ai.hy = mark.y;
+            d.ai.rx = d.ai.stealPlan = null;
+          }
         } else if (G.winner >= 0) { G.phase = 'over'; G.phaseT = 0; A.sfx('win'); }
         else check(T.next);
       }

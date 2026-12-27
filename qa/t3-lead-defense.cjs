@@ -20,6 +20,10 @@ function release(h) {
   for(let i=0;i<160 && G.phase==='check';i++) tick();
   assert.equal(G.phase,'live');
   assert(h.hasBall);
+  for(const [d,mark] of T.marks) {
+    if(mark!==h || T.brain)
+      assert.deepEqual([d.ai.hx,d.ai.hy],[mark.x,mark.y],'洗球结束时两翼和大脑领防人应看清各自对位');
+  }
 }
 function start(brain,offense,defense,old,flight=false) {
   T3.stop();
@@ -105,4 +109,52 @@ for(const brain of [false,true]) {
     trials++;
   }
 }
+// 洗球后威尔肯斯第一传找左翼。上一攻的位置只用真实防守输入形成，
+// 不指定传球对象、进攻动作、球员倾向、回扑输入或出手结果。
+function wing(receiver,defender,side,help=false) {
+  T3.stop(); m.cancel();
+  game.seed(random=1);
+  assert(m.plan({core:0,attack:'auto',defense:'auto',switchRule:'auto'}));
+  const {config,bench}=m.begin();
+  const slots=['hwilkele01',receiver,'duren','magicjohnson',defender,'shaq'].map(arch=>({arch,role:'cpu'}));
+  T3.start({...config,slots,brain:true,replay:false,clock:24,target:21},bench);
+  const [h,q,,,d]=G.players;
+  release(h);
+  put(q,side*6.92,11.98);
+  put(d,side*5.74,12.43);
+  h.hasBall=false;
+  Object.assign(G.ball,{state:'pass',holder:-1});
+  for(let i=0;i<30;i++) A.aiInput(d,dt);
+  assert(d.ai.hx*side>5);
+  G.h5.turnover(0,'重新洗球',G.players[5]);
+  release(h);
+  assert.equal(d.opp,q);
+  if(help) put(d,2.55,11.9); // 真正在另一侧协防，给接投留下窗口
+  game.seed(random=22);
+  const rows=[];
+  let target,catchGap,first,shot,handlerMove=false;
+  for(let i=0;i<130 && G.phase==='live';i++) {
+    tick();
+    target??=T.pass?.to.id;
+    if(target==null && h.hasBall && h.action?.type==='move') handlerMove=true;
+    if(q.hasBall) catchGap??=Math.hypot(d.x-q.x,d.y-q.y);
+    if(catchGap!=null && q.action) first??=q.action.type;
+    if(G.lastShot?.who===q.id) shot??={at:i,cl:G.lastShot.cl,pts:G.lastShot.pts,made:G.lastShot.made};
+    rows.push([d.x,d.y,d.vx,d.ai.hx,q.x,q.y,q.action?.type,G.ball.state,G.score[0]]);
+  }
+  return {target,catchGap,first,shot,handlerMove,rows};
+}
+for(const [receiver,defender] of [['edwards','jordan'],['kobe','jordan'],['edwards','kawhi'],['edwards','white']]) {
+  const left=wing(receiver,defender,-1),right=wing(receiver,defender,1);
+  assert.deepEqual(left,right,'上一攻底角在左或右，不应改变本次侧翼跟人、接球和后续出手');
+  assert(left.target===1 && left.catchGap<1.6,'正常洗球接传时防守人应守住左翼');
+  if(receiver==='edwards' && defender==='jordan') assert.equal(left.first,'move');
+  trials+=2;
+}
+const open=wing('edwards','jordan',1,true);
+assert(open.catchGap>4 && open.first==='shot' && open.shot?.pts===3 && open.shot.cl==='空位',
+  '真实协防失位仍允许接球直接投空位三分');
+const self=wing('hart','jordan',1);
+assert(self.target!==1 && self.handlerMove,'换成另一种打法，保留持球人自己运招发起的选择');
+trials+=2;
 console.log('3V3 洗球领防、重读、镜像与球员差异通过',{trials});
