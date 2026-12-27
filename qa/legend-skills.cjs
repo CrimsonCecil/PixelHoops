@@ -164,7 +164,7 @@ for (const key of ['tmac', 'rip']) {
   Object.assign(d, { off: false, x: 0, y: 10.3, z: 1, stun: 0, face: -Math.PI / 2,
     action: { type: 'block', t: 0.25, zmax: 1, rel: 1 } });
   Object.assign(d.pose, { aRp: Math.PI, aRe: 0, aRq: 0, reachR: 1, reachL: 1 });
-  const hand = PH.rig(d).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
+  const hand = PH.dishRig(d).handR, ball = { x: hand[0], y: hand[1], z: hand[2] };
   const a = { type: 'shot', skill: key, softSkill: true, t: 0.3, V: { blk: 100, name: 'pullup' } };
   const before = [p.x, p.y, d.x, d.y];
   gm.CFG.blockMul = 100;
@@ -244,11 +244,12 @@ for (const mode of ['t3', 't5']) {
   let intercepted = false;
   if (mode === 't3') {
     const step = P.duration / 60;
-    for (let n = 0; n < 60 && G.ball.state === 'pass'; n++) {
-      const u = Math.min(1, (P.t + step) / P.duration);
-      Object.assign(D[0], { x: P.x + (P.tx - P.x) * u, y: P.y + (P.ty - P.y) * u, stun: 0 });
-      PH.pickQA.passStep(step);
-    }
+    // 正面截传，用实际站位和完整的传球准备时间。跟球瞬移会先撞身体，无法验证截传。
+    Object.assign(D[0], { x: 0, y: 7.5, face: -Math.PI / 2, vx: 0, vy: 0, stun: 0 });
+    gm.seed(1);
+    const frames = Math.ceil((P.windup + P.duration) / step) + 1;
+    for (let n = 0; n < frames && G.ball.state === 'pass'; n++) PH.pickQA.passStep(step);
+    assert(P.int?.d === D[0] && P.int.ch > 0 && G.stats[D[0].id].stl === 1);
     intercepted = G.stats[p.id].tov > 0;
   } else {
     Object.assign(D[0], { x: (P.x0 + P.tx) / 2, y: (P.y0 + P.ty) / 2, stun: 0, r: { ...D[0].r, stl: 1 } });
