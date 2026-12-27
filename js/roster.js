@@ -505,6 +505,33 @@ window.PH.RX.defense = {
   peterson: { finishSwipe: .83 },
 };
 
+// 个人比赛偏好（0–1），只覆盖与角色模板不同的部分。教练可以点名，动作仍需满足实际出手和传球条件。
+window.PH.RX.play = {
+  gafford: { dunk:.94, initiate:.04, create:.03, relay:.94, drive:.05, roll:.98, cut:.86, screen:.93, post:.31, pump:.44 },
+  clingan: { dunk:.77, initiate:.07, create:.05, relay:.86, drive:.06, roll:.83, screen:.95, post:.49, pump:.62 },
+  mrobinson: { dunk:.92, initiate:.03, create:.02, relay:.89, drive:.04, roll:.94, post:.24 },
+  capela: { initiate:.05, create:.04, relay:.89, drive:.07, roll:.95, screen:.94 },
+  derecklivelyii: { initiate:.09, create:.08, relay:.91, kick:.76, screen:.9, roll:.96 },
+  robwilliams: { initiate:.06, create:.07, relay:.88, kick:.65, roll:.94 },
+  gobert: { initiate:.05, create:.03, relay:.87, drive:.05, roll:.93, screen:.98 },
+  shaq: { initiate:.16, create:.12, relay:.65, drive:.17, post:.99, pump:.54, roll:.88 },
+  hakeem: { initiate:.36, create:.43, post:.99, pump:.95, roll:.59 },
+  jokic: { initiate:.89, create:.61, relay:.88, kick:.95, post:.92, screen:.87, pump:.91, roll:.52 },
+  sabonis: { initiate:.72, create:.39, relay:.89, kick:.85, post:.77, screen:.94 },
+  sengun: { initiate:.71, create:.57, kick:.83, post:.94, pump:.92 },
+  draymond: { initiate:.77, create:.29, relay:.94, kick:.96, screen:.97, roll:.72 },
+  porzingis: { initiate:.24, create:.25, relay:.61, post:.71, roll:.31, spot:.89 },
+  kat: { initiate:.34, create:.5, post:.72, roll:.38, spot:.87 },
+  wemby: { initiate:.58, create:.7, post:.8, pull:.7, spot:.69, roll:.59 },
+  zion: { initiate:.72, create:.86, drive:.99, kick:.58, post:.68 },
+  giannis: { initiate:.91, create:.92, drive:1, kick:.74, post:.68 },
+  curry: { initiate:.91, create:.96, relay:.65, kick:.81, pull:.99, cut:.88, spot:.97, screen:.59 },
+  harden: { initiate:.98, create:.99, relay:.36, kick:.91, pull:.93, cut:.19, spot:.56 },
+  nash: { initiate:.99, create:.85, relay:.74, kick:.99, pull:.66 },
+  kyrie: { initiate:.89, create:.98, relay:.29, kick:.57, drive:.92, pull:.87 },
+  klay: { initiate:.23, create:.34, relay:.58, cut:.69, spot:.99, pull:.52 }
+};
+
 window.PH.RX.review = {
   asOf: "2026-12-03",
   fields: ["ovr","three","mid","lay","dunk","spd","acc","hnd","str","def","blk","stl","vert","sta","close","sdunk","post","intD","oreb","dreb","hook","flo","fade","ft","drawFoul"],

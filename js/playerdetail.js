@@ -1,7 +1,7 @@
 // PIXEL HOOPS - 只读球员详情：查看选中的人，关闭回到原选人位置。
 (() => {
   'use strict';
-  const TABS = [['overview', '概览'], ['attributes', '属性'], ['badges', '徽章'], ['moves', '动作 · 热区', '动作热区'], ['career', '生涯数据', '生涯']];
+  const TABS = [['overview', '概览'], ['attributes', '属性'], ['tendencies', '倾向'], ['badges', '徽章'], ['moves', '动作 · 热区', '动作热区'], ['career', '生涯数据', '生涯']];
   const TIER = ['', '铜', '银', '金', '名人堂'];
   const HEAT = { '-1': '冷', 0: '普通', 1: '热', 2: '致命' };
   const KEY_RATINGS = new Set('close mid three lay dunk sdunk hnd spd vert str def intD stl blk dreb oreb'.split(' '));
@@ -10,6 +10,7 @@
     ball: '<circle cx="8" cy="8" r="6"/><path d="M2 8h12M8 2v12M3.8 3.8c5.2 3.4 5.2 5 0 8.4m8.4-8.4c-5.2 3.4-5.2 5 0 8.4"/>',
     overview: '<rect x="2.5" y="3" width="11" height="10"/><path d="M5 6h6M5 10h4"/>',
     attributes: '<path d="M3.5 13V9h2v4m1.5 0V6h2v7m1.5 0V3h2v10"/>',
+    tendencies: '<path d="M2 3.5h3m3 0h6M2 8h7m3 0h2M2 12.5h2m3 0h7M5 2h3v3H5zM9 6.5h3v3H9zM4 11h3v3H4z"/>',
     badges: '<path d="m8 2 5 3v6l-5 3-5-3V5Z"/><path d="m5.7 8 1.5 1.5L10.5 6"/>',
     moves: '<path d="M2 3h12v10H2zm0 3h12M6 3v4h4V3m-6 9a4 4 0 0 1 8 0"/>',
     career: '<path d="M2 13h12M3 10l3-3 3 2 4-5m-3 0h3v3"/><path d="M3 13v-1m3 1v-3m3 3v-1m3 1V9"/>',
@@ -229,6 +230,16 @@
         `<p class="pd-note">${name}评分取本组平均值。${teamStats.length ? teamStats.join('、') + '仅用于全场比赛。' : ''}</p>`}
       ${recentLine(model.a)}`;
   }
+  function tendencies() {
+    const profile = GM.playProfile(model.a);
+    return `<div class="pd-section-head pd-tendency-head"><h3>打法倾向 <b>0–100</b></h3><span>权重越高，偏好越强。数值不代表命中率。</span></div>
+      <div class="pd-tendencies">${GM.playGroups.map(([name, items]) =>
+        `<section><h4>${esc(name)}</h4><dl>${items.map(([key, label]) => {
+          const value = Number.isFinite(profile[key]) ? Math.round(profile[key] * 100) : null;
+          return `<dt>${esc(label)}</dt><dd data-tendency="${esc(key)}"><i aria-hidden="true" style="--value:${value ?? 0}%"></i><span>${value ?? '—'}</span></dd>`;
+        }).join('')}</dl></section>`
+      ).join('')}</div>`;
+  }
   function badges() {
     const all = model.badges;
     const cats = source.BCAT.map(([label]) => label);
@@ -292,7 +303,7 @@
   function render(keepScroll = false) {
     const scroll = body.scrollTop;
     const slide = keepScroll && body.querySelector('.pd-season-scroll')?.scrollLeft;
-    body.innerHTML = tab === 'career' ? PH.playerCareer.render(model.career) : ({ overview, attributes, badges, moves }[tab])();
+    body.innerHTML = tab === 'career' ? PH.playerCareer.render(model.career) : ({ overview, attributes, tendencies, badges, moves }[tab])();
     if (tab === 'overview') PH.PT.draw(get('pd-role-icon').getContext('2d'), PH.PT.of(model.a).id, 0, 0);
     const table = body.querySelector('.pd-season-scroll');
     if (table && slide) table.scrollLeft = slide;

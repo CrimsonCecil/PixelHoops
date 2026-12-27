@@ -48,9 +48,10 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
     }
     T3.tick(dt,ins);
     if(!a&&h.action){r.start=f;a=h.action;r.kind=a.type;r.v=a.v;r.hand=a.hand}
+    if(a&&d.ai.cutRead===a) r.legal??=f;
     if(a?.inSteps===false)r.plant??=f;
     if(h.z>.05)r.air??=f;
-    if(d.action?.type==='steal')r.try??=f;
+    if(d.action?.type==='steal'){ r.try??=f; r.swipeT??=d.action.swipeT; }
     if(d.action?.type==='block'&&!d.action.reb)r.jump??=f;
     if(d.action?.type==='steal'&&act!==d.action) r.attempts=(r.attempts||0)+1;
     if(act?.type==='steal'&&act.done&&r.hit==null){r.hit=f;r.pre=pre;r.step=!!a?.inSteps;r.lift=act.cutShooter===h.id&&act.cutAt===G.time;r.inAct=a?.type;r.struck=!!act.poked;r.chinAt=G.time<h.chinT}
@@ -70,6 +71,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
   Object.assign(r,{reb:stat('reb'),fga:stat('fga'),fg:stat('fg'),stl:stat('stl'),tov:stat('tov'),blk:stat('blk'),pf:stat('pf'),state:G.ball.state,holder:G.ball.holder,retained:M[G.ball.holder]?.tm===h.tm,phase:G.phase});
   return r;
 }
+if(require.main!==module){module.exports={run,gm,arg};return}
 if(trace) console.log(run({reverse:process.argv.includes('--reverse'),off:arg('off','peterson'),def:arg('def','caruso'),mode:arg('mode','manual'),depth:+arg('depth',3.1),pace:+arg('pace',3.8),chin:process.argv.includes('--chin'),side:+arg('side',1),at:arg('at')==='rise'?'rise':+arg('at',7),delay:+arg('delay',0),dx:+arg('dx',.8),dy:+arg('dy',1.15),sd:+arg('sd',7152),detail:true}));
 if(!trace){
   const rows=[], examples={}, group=(label,opts)=>{
@@ -131,7 +133,12 @@ if(!trace){
   const timing=early?{dx:.17,dy:1.38,delay:3,at:0}:{dx:.17,dy:1.7,delay:0,at:13};
   const edge=[];
   for(const reverse of [false,true]) for(const off of ['peterson','gafford']){
-    edge.push(group('early '+off+' vs caruso '+(reverse?'B':'A'),{off,mode:'manual',reverse,...timing}));
+    // 短促下切只需三帧。两种身高差都要让实际触球帧对齐举球首帧。
+    const opts={off,mode:'manual',reverse,...timing};
+    if(!early && off==='gafford' && verify) opts.at=15;
+    const edgeRun=run(opts);
+    if(verify) assert(edgeRun.hit!=null&&edgeRun.hit===edgeRun.plant,JSON.stringify(edgeRun));
+    edge.push(group('early '+off+' vs caruso '+(reverse?'B':'A'),opts));
   }
   for(const def of ['harden','peterson','gobert'])group('early peterson vs '+def,{mode:'manual',def,...timing});
   for(const off of ['peterson','gafford'])group('auto front '+off+' vs caruso',{off,dx:.17,dy:1.45});
@@ -141,6 +148,15 @@ if(!trace){
     assert(get('dribble gafford vs caruso').stl>0,'运球过程应能真实抢断');
     assert(get('manual gafford vs caruso 0').poke>0&&get('manual chin peterson vs caruso 0').poke===0,'低控球收步可捅球，护球时不应被掏');
     assert(get('manual behind peterson vs caruso 17').swat===0,'身后未够到球不能盖帽');
+    if(!early){
+      for(const at of [12,13]){
+        const pair=[false,true].map(reverse=>run({off:'gafford',def:'caruso',mode:'manual',reverse,dx:.17,dy:1.9,at}));
+        const result=r=>[r.swipeT,r.hit,r.poke,r.stl,r.tov,r.fga,r.blk,r.reb];
+        assert.deepEqual(result(pair[0]),result(pair[1]),'交换更新顺序不能改变下切时长和结算');
+        if(at===12)assert(pair.every(r=>r.hit===18&&r.blk===1&&r.fga===1&&r.reb===1&&!r.tov&&!r.stl));
+        else assert(pair.every(r=>r.hit<18 && r.step),'再晚一帧已进入低球快切窗口');
+      }
+    }
     assert(edge.every(r=>!r.poke),'同一举球帧反转更新顺序不能记作抢断 '+JSON.stringify(edge));
     assert(rows.some(r=>r.label.startsWith('auto')&&r.jump>0&&r.blk>0&&r.reb>0),'跳起封盖仍可争抢篮板');
     assert(examples.stolen&&examples.swat,'同一套输入对照必须同时命中收球抢断和举球盖帽');

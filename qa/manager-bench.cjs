@@ -242,7 +242,9 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     async function inspect(player,part) {
       await (part?player.locator(part):player).click();
       await page.waitForSelector('#pd-tab-attributes[aria-selected=true]');
-      assert.equal(await page.locator('.pd-tabs [role=tab]').count(),5);
+      assert.equal(await page.locator('.pd-tabs [role=tab]').count(),6);
+      await page.locator('#pd-tab-tendencies').click();
+      await page.waitForSelector('#pd-page [data-tendency]');
       assert.equal(await page.locator('#pd-back-label').textContent(),'返回指挥');
       await page.locator('.pd-back').click();
       await page.waitForSelector('#pd-tab-attributes',{state:'hidden'});
