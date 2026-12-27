@@ -71,9 +71,34 @@ for(const dir of [-1,1]){
 const help=paint({x:.12,y:1.75,vx:2.65,vy:.9,help:-.75});
 assert(help.result==='pass' && help.to===2 && help.caught,'协防踩住第二步时，空侧队友必须接到球');
 for(const [options,v] of [[{x:.65,y:1.4},'spin'],[{x:0,y:2.35,vy:.8},'floater'],
-  [{x:-4,y:3},'normal'],[{side:-3,baseline:4.7,pace:0,x:-1,y:-.4,depth:.45},'reverse']]){
+  [{x:-4,y:3},'normal'],[{side:-3,baseline:4.7,pace:0,x:-1,y:-.3,depth:.45},'reverse']]){
   const r=paint(options);
   assert(r.acts[0]?.v===v && r.result==='layup','站位与速度改变后，真实终结动作应为 '+v);
+}
+// 保持反篮起点，领防沿纵向再后移 10、20 厘米，分别检验两人追跳和实际追帽。
+// 临界站位允许真实触球后未能封盖。两人追同一球也只给最后拍到球的人记帽。
+for(const y of [-.4,-.5]){
+  const r=paint({side:-3,baseline:4.7,pace:0,x:-1,y,depth:.45});
+  const {G}=PH.game;
+  assert.equal(r.acts[0]?.v,'reverse');
+  assert.equal(r.fga,1);
+  const chasers=G.players.filter(p=>p.tm!==G.players[0].tm && p.action?.type==='block' &&
+    p.action.targetId===0 && p.action.pursuit);
+  assert.equal(chasers.length,2);
+  assert.equal(G.lastShot?.who,0);
+  const blocks=G.stats.reduce((n,q)=>n+(q.blk||0),0);
+  if(y===-.4 && !G.lastShot.blocked){
+    const shot=G.players[0].action;
+    assert(r.result==='layup' && shot?.released && G.ball.state==='shot');
+    assert(chasers.every(p=>shot.blockRolls?.[p.id]));
+    assert.equal(blocks,0);
+    continue;
+  }
+  const d=G.players[G.ball.lastTouch];
+  assert(G.lastShot.blocked && chasers.includes(d) && d.action.bst==='chase');
+  assert(G.stats[d.id].blk===1 && !G.stats[d.id].pf);
+  assert.equal(blocks,1);
+  assert(r.result==='loose' && G.ball.state==='loose');
 }
 // 同一沉退站位，特雷·杨有抛投手感，字母哥可走双脚跳步。比较真实收球、离手和记账。
 const drop={x:0,y:1.88,vy:.8};

@@ -4540,7 +4540,7 @@
     const rearK = K.bkPosB0 + K.bkPosBK * df.r.blk;
     const posK = kind === 'shot' ? 1 : pursue ? lerp(rearK, K.bkPosF, 0.12 + 0.47 * df.r.blk + 0.22 * df.r.vert) :
       rel > K.bkRelF ? K.bkPosF : rel > K.bkRelS ? K.bkPosS : rearK;
-    const distanceK = K.bkDist - (pursue ? dd * 0.72 : dd);
+    const distanceK = K.bkDist - (pursue ? dd * .50 : dd);
     const ch = tq * (kind === 'shot' ? K.bShot : kind === 'lay' ? K.bLay : K.bDunk) * (K.bkR0 + K.bkR1 * df.r.blk) * (distHoop(df) < K.bkRimD ? bk(df, 'rim', K.bkBdRim) : 1) * (kind === 'shot' ? bk(sh, 'quick', K.bkBdQuick) : 1) * distanceK * Math.pow(reachOf(df) / reachOf(sh), K.bkReachE) * (mul == null ? 1 : mul) * CFG.blockMul * posK * (G.mode === 't3' ? K.t3BlkK : 1);
     // 吨位压制：内线终结时进攻人比防守人壮得多，防守人很难把球扇下来；被背打顶开（失位）的防守人更难起跳封盖
     let pk = 1;
@@ -4551,7 +4551,10 @@
     if (tkIs(sh, 'finish') && kind !== 'shot') pk *= K.bkTkFin;
     if (tkIs(df, 'def')) pk *= K.bkTkDef;
     if (kind === 'lay' && attempt.type === 'layup' && !attempt.released) pk *= K.bkLayHandK;   // 手真正够到托着的球之后接触更稳，单次成功率按比例收回，整体盖帽率与之前持平
-    const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.54 ? 1.15 : 1), 0, 1) * crossK, roll = rnd();
+    // 保留动作难度、技能、调参倍率和零概率。只对从后方起跳且实际摸到球的追防人减轻折损，
+    // 用盖帽和弹跳决定上限。仍然和普通封盖共用一次抽样、一次躲帽结算。
+    const normal = clamp(ch * pk * (df.action.verticalArm && q > 0.54 ? 1.15 : 1), 0, 1) * crossK;
+    const chance = pursue ? Math.max(normal, Math.min(.82, .12 + .64 * df.r.blk + .20 * df.r.vert, normal * 2)) : normal, roll = rnd();
     const escape = kind !== 'shot' && edge > 0 ? Math.min(K.ctEscMax, edge * K.ctEsc) : 0;
     const dx_ = dg && { ch: chance, roll, q, dd, rr: reachOf(df) / reachOf(sh), posK, pk, mul: mul == null ? 1 : mul };
     if (roll < chance && roll >= chance * (1 - escape)) {
@@ -7366,7 +7369,7 @@
   }
   function ikBall(pl, T, n) {
     const b = G.ball, Hh = pl.h / 1.95, d3 = Math.hypot(b.x - pl.x, b.y - pl.y, b.z - (pl.z + pl.h * 0.95));
-    const w = clamp((pl.h * 0.85 - d3) / (pl.h * (pl.action?.pursuit ? 0.24 : 0.35)), 0, 1); if (w <= 0) return;
+    const w = clamp((pl.h * 0.85 - d3) / (pl.h * (pl.action?.pursuit ? 0.12 : 0.35)), 0, 1); if (w <= 0) return;
     const fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = b.x - pl.x, dy = b.y - pl.y;
     const lx = (dx * fy - dy * fx) / Hh, ly = (dx * fx + dy * fy) / Hh, lz = (b.z - pl.z) / Hh, T2 = Object.assign({}, T), K = ['aRp', 'aRq', 'aRe', 'aLp', 'aLq', 'aLe'];
     // armTo 按标准身材算肩膀和臂长；高个子 / 长臂的真实骨骼肩更高、手更长，按真实肩膀到球的方向和臂长比例换算，手才会真正伸到球上（不再举过头顶）
@@ -8053,6 +8056,7 @@
     const dx = df.x - at.x, dy = df.y - at.y, dd = Math.hypot(dx, dy) || 1;
     return (dx * ux + dy * uy) / dd;
   }
+  const dunkEnd = a => ({ x: HOOP.x + clamp(a.sx - HOOP.x, -0.4, 0.4) * 0.5, y: HOOP.y - 0.5 });
   // 合球时从后肩落后。沿对手的真实起步方向跑向侧肩，在举球前看能否追上。
   function chaseRead3(df, sh) {
     const a = sh?.action;
@@ -8060,29 +8064,46 @@
         df.stun > 0 || df.screenSlow3 > G.time || df.seal > G.time || df.stam <= ST.act) return;
     const h = hoopDir(sh), dx = sh.x - df.x, dy = sh.y - df.y, distance = Math.hypot(dx, dy);
     if (distance < 0.08 || distance > 4.3 || h.l < 0.35 || (dx * h.x + dy * h.y) < -0.2) return;
-    const left = a.inSteps ? 0.45 : Math.max(0, (a.type === 'dunk' ? a.T : a.ideal) - a.t);
+    const dunk = a.type === 'dunk';
+    const left = a.inSteps ? 0.45 : Math.max(0, (dunk ? a.T * 0.8 : a.ideal) - a.t);
     const read = 0.44 * df.r.blk + 0.25 * df.r.vert + 0.18 * df.r.def + 0.13 * (df.r.dcon ?? df.r.def);
     const reach = 0.57 + 0.42 * clamp(reachOf(df) - 1.8, 0, 0.6) + 0.33 * read;
-    const flight = !a.inSteps && a.type === 'layup', t = airTravel(left);
+    const flight = !a.inSteps;
     const lateral = dy * h.x - dx * h.y;
     // 斜后方贴最近一肩；跟在正后方才往举球侧绕。目标点不改变触球半径。
     const side = Math.abs(lateral) < .40 ? a.chaseM.rear.ids[df.id] : Math.sign(lateral);
     // 直追容易撞上背部。贴近时先绕出一个身位，在腾空后再由伸手侧向球合拢。
     const detour = a.inSteps && distance < 1.90 && Math.abs(lateral) < K.bdR;
-    const shoulder = detour ? K.bdR + .20 : clamp(.68 - Math.abs(lateral) * .25, .36, .68);
-    const run = Math.min(detour ? .35 : 1.6, Math.max(0, h.l - 0.65));
-    const x = sh.x + (flight ? sh.vx * t : h.x * run) + h.y * shoulder * side;
-    const y = sh.y + (flight ? sh.vy * t : h.y * run) - h.x * shoulder * side;
+    let x, y;
+    if (!flight) {
+      const shoulder = detour ? K.bdR + .18 : .72;
+      const run = Math.min(detour ? .9 : 1.8, Math.max(0, h.l - 0.45));
+      x = sh.x + h.x * run + h.y * shoulder * side;
+      y = sh.y + h.y * run - h.x * shoulder * side;
+    } else if (dunk) {
+      // 扣篮轨迹由动作插值，腾空后 vx/vy 为零，真正的触筐时刻在 0.8T。
+      const end = a.stall || dunkEnd(a);
+      x = end.x + h.y * side * .04 + h.x * .40;
+      y = end.y - h.x * side * .04 + h.y * .40;
+    } else {
+      // 上篮按惯性估算举球点，从最近一肩斜向前追。
+      const t = airTravel(left);
+      x = sh.x + sh.vx * t + h.x * .58 + h.y * side * .75;
+      y = sh.y + sh.vy * t + h.y * .58 - h.x * side * .75;
+    }
     const path = Math.hypot(x - df.x, y - df.y) || .01;
     const speed = (df.vx * (x - df.x) + df.vy * (y - df.y)) / path;
     const start = a.chaseM.rear.axis, lag = dx * start.x + dy * start.y;
     const behind = lag > 0.13 && relPos(df, sh) < -0.15;
-    // 地面还可加速；一旦离地，只能靠当前朝向目标的速度及举球后的短暂上升段。
-    const canReach = path <= reach + Math.max(0, speed + .30) * airTravel(left + .025) && lag < reach + .69;
-    const pursue = canReach && behind && speed > 0.65;
-    const effort = detour ? clamp(path / 1.9, .52, 1) : Math.abs(lateral) > 0.85 && lag < 1.35 ? clamp(path / (Math.max(.18, left) * 6.8), 0.46, 1) : 1;
+    // 末步蹬地的水平初速同时受当前朝向的动量和体力下的冲刺能力约束。
+    const sprint = runSpeed(df.r.spd) * K.sprintSp * CFG.speedMul * (1 - .24 * fat(df));
+    const launch = Math.min(sprint * (1 + .20 * read), Math.max(0, speed + 3.3 + 3 * read));
+    const canReach = path <= reach + launch * airTravel(left + .03) && lag < reach + 1.24;
+    const pursue = flight && canReach && behind && speed > .16;
+    const effort = a.inSteps && !detour && Math.abs(lateral) > .85 && lag < 1.15 ? clamp(path / 3, .52, 1) : 1;
     const possible = path <= reach + left * clamp(speed + 14 * left, 0, 4.6 + 3.4 * df.r.spd);
-    return { read, left, x, y, effort, possible, canReach, pursue };
+    const jumpChance = lerp(.62, .99, sm(clamp((read - .49) / .14, 0, 1)));
+    return { read, left, x, y, effort, possible, canReach, pursue, jumpChance, launch, behind };
   }
   function blockAim(pl, reb, o) {
     const b = G.ball, oa = o.action;
@@ -8102,7 +8123,9 @@
     const GB_ = gsk(pl, 'block'), vertical = GB_?.trig === 'vertical';
     const rimB = !!(rimSkill(pl) && oa && (oa.type === 'layup' || oa.type === 'dunk' || oa.type === 'shot') && !oa.released && !oa.done && distHoop(o) < K.skRimD && Math.hypot(o.x - pl.x, o.y - pl.y) < 2.4);
     const chase = rimB || !!(chaseSkill(pl) && oa && (oa.type === 'layup' || oa.type === 'dunk') && !oa.released && !oa.done && chaseGap(oa, pl) >= K.skChaseD && Math.hypot(o.x - pl.x, o.y - pl.y) < 2.8);
-    const vz = (K.bkVz0 + K.bkVzJ * pl.r.vert + (chase ? K.bkVzCh : 0)) * (1 - K.bkVzFat * fat(pl)) * (second ? Math.sqrt(K.rodJump) : 1);
+    // 追身和技能取较高值，避免叠加两次起跳收益。
+    const riseK = rear?.pursue ? K.bkVzCh * (rear.read + .86) : 0;
+    const vz = (K.bkVz0 + K.bkVzJ * pl.r.vert + Math.max(riseK, chase ? K.bkVzCh : 0)) * (1 - K.bkVzFat * fat(pl)) * (second ? Math.sqrt(K.rodJump) : 1);
     pl.action = { type: 'block', t: 0, chase: chase, rimB: rimB, reb: reb, targetId: o.id, zmax: vz * vz / (2 * GP), rel: relPos(pl, o) }; pl.vz = vz; pl.z = 0.01; spendStamina(pl, K.bkCost * ST.cost); pl.animT = 0; sfx('jump');
     if (oa?.chaseM?.rear) pl.action.pursuit = false;
     if (second) { pl.action.rodSecond = true; pl.action.rodStick = { x: inp?.mx || 0, y: inp?.my || 0 }; pl.sk.rodUntil = -Infinity; pl.cd = 0; }
@@ -8114,10 +8137,10 @@
       pl.vx = pl.vy = 0;
     } else if (rear?.pursue) {
       pl.action.pursuit = true;
-      // 从地面冲刺带入腾空，保留朝封盖点的速度。空中不能凭空加速或掉头。
+      // 在最后蹬地时一次确定初速度，给前探手臂留出时间。离地后只走原有惯性。
       const dx = rear.x - pl.x, dy = rear.y - pl.y, len = Math.hypot(dx, dy) || 1;
-      const v = Math.min(Math.hypot(pl.vx, pl.vy), len / airTravel(Math.max(.12, rear.left)));
-      const guide = 0.50 + 0.46 * rear.read;
+      const v = Math.min(rear.launch, len / airTravel(Math.max(.12, rear.left - .125)));
+      const guide = .90 + .10 * rear.read;
       pl.vx = lerp(pl.vx, dx / len * v, guide);
       pl.vy = lerp(pl.vy, dy / len * v, guide);
     } else if (!chase || rimB) {
@@ -8941,7 +8964,7 @@
       if (a.inSteps) { stepUpdate(pl, a, inp, dt); return; }
       const u = clamp(a.t / (a.T * 0.8), 0, 1), e = u * u * (3 - 2 * u);
       if (!a.done) {
-        const tx = HOOP.x + clamp(a.sx - HOOP.x, -0.4, 0.4) * 0.5, ty = HOOP.y - 0.5;
+        const {x:tx, y:ty} = dunkEnd(a);
         if (a.oopAir) {
           const q = a.oopAir, t = Math.min(a.t, q.T);
           pl.x = (a.stall?.x ?? (a.sx + q.vx * t)) + (a.ikx || 0);
@@ -9988,7 +10011,7 @@
     }
     else {
       let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
-      const tr = pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
+      const tr = a?.pursuit ? 40 : pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
       // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
       const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
       pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
@@ -10079,12 +10102,13 @@
     // 肩部转角按最短路径插值（风车扣篮手臂转一整圈后，不会再倒着从最下面绕回去）
     for (const n of ['aLf', 'aRf']) if (T[n] == null && P[n]) T[n] = 0;
     for (const n of ['reachL', 'reachR']) if (T[n] == null && P[n] != null && P[n] !== 1) T[n] = 1;
+    const armBlend = a?.pursuit ? Math.min(1, dt * 45) : kq;
     for (const n in T) {
       // 争板中触球封盖会留下整帧姿势。手与球的相对坐标由下方逐帧重算，不能当成关节角度插值。
       if (n === 'board') continue;
       if (n.startsWith('foot') || pl.stance && pl.anim === 'def' && T.crab && /^(crab|lA|lB|lS|rA|rB|rS|bob)$/.test(n)) P[n] = T[n];
       else if (postBlend) { let delta = T[n] - (P[n] || 0); if ((n === 'aLp' || n === 'aRp') && !shHuman(T[n], P[n] || 0)) delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
-      else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], kq); }
+      else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], n.startsWith('a') ? armBlend : kq); }
     }
     dunkIK(pl);
     squash(pl, a, dt);
@@ -10415,7 +10439,7 @@
       if (st === 'swat' && ht < 0.35) { const k = clamp(ht / 0.1, 0, 1); set(Object.assign(lg, { lean: 0.1 + 0.15 * k, aRp: 3.0 - 1.6 * k, aRe: 0.05, aRq: 0.05, aLp: 2.7, aLe: 0.25, aLq: 0.2 })); }
       else if (st === 'catch') { const k = clamp((ht - 0.3) / 0.25, 0, 1); set(Object.assign(lg, { lean: 0.05, aRp: 2.8 - 1.3 * k, aRe: 0.45 + 0.8 * k, aRq: 0.0, aLp: 2.8 - 1.3 * k, aLe: 0.45 + 0.8 * k, aLq: 0.0 })); }
       else if (st === 'facial' && ht < 0.4) { const k = clamp(ht / 0.12, 0, 1); set(Object.assign(lg, { lean: 0.2 + 0.15 * k, aRp: 2.4 - 0.8 * k, aRe: 0.05, aRq: 0.12, aLp: 2.4 - 0.8 * k, aLe: 0.05, aLq: 0.12 })); }
-      else if (st === 'chase' || (!st && !ba?.reb && !ba?.rbS && (ba?.pursuit ?? (rel < -0.3)))) set({ lean: ba?.pursuit ? .60 : .38, lA: 0.7, lB: 0.9, rA: -0.3, rB: 0.3, aRp: st && ht < 0.3 ? 2.0 : 2.7, aRe: 0.05, aRq: 0.05, aLp: -0.4, aLe: 0.5, aLq: 0.2 });
+      else if (st === 'chase' || (!st && !ba?.reb && !ba?.rbS && (ba?.pursuit ?? (rel < -0.3)))) set({ lean: ba?.pursuit ? .73 : .38, lA: 0.7, lB: 0.9, rA: -0.3, rB: 0.3, aRp: st && ht < 0.3 ? 2.0 : 2.7, aRe: 0.05, aRq: 0.05, aLp: -0.4, aLe: 0.5, aLq: 0.2 });
       else if (ba && ba.rbS && pl.hasBall) { const e = clamp((ba.t - ba.rbT) / (pl.boardGather?.T || 0.22), 0, 1), S = ba.rbS;
         if (S === 'one') {
           const reach = Object.assign(lg, { lean: -0.05, tilt: 0.13 * (1-e), aRp: 3.05 - 1.4 * e, aRe: 0.1 + 1.2 * e, aRq: 0.1, aLp: 1.5, aLe: 0.5, aLq: 0.6, lA: 0.3, lB: 0.6 });
@@ -10428,7 +10452,7 @@
       else { const rise = clamp((ba ? ba.t : t) / 0.12, 0, 1); set(Object.assign(lg, { lean: 0, aRp: lerp(1.2, 3.0, rise), aRe: lerp(0.8, 0.05, rise), aRq: 0.05, aLp: lerp(1.2, 2.6, rise), aLe: lerp(0.8, 0.2, rise), aLq: 0.15 })); }
       // 盖帽 / 抢板：手伸向球（IK），离球越近越贴
       const bb = G.ball;
-      if (ba && !st && heldFinishTarget(pl, true)) ikBall(pl, T, 1);
+      if (ba && !st && (heldFinishTarget(pl, true) || ba.pursuit && bb.state === 'held' && bb.holder === ba.targetId)) ikBall(pl, T, 1);
       if (ba && !pl.hasBall && (bb.state === 'loose' || bb.state === 'shot') && !(st === 'swat' && ht > 0.12) && !(st === 'facial' && ht > 0.15)) ikBall(pl, T, ba.rodSecond ? 1 : ba.reb || st === 'catch' || (!st && bb.state === 'loose') ? 2 : 1);
       if (ba && ba.ikB && G.time - ba.ikB.t < 0.3) { const Q = ba.ikB, Hh = pl.h / 1.95, fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = Q.x - pl.x, dy = Q.y - pl.y, lx = (dx * fy - dy * fx) / Hh; armTo(T, lx >= -0.05 ? 1 : -1, lx, (dx * fx + dy * fy) / Hh, (Q.z - pl.z) / Hh, Hh); }
     }
@@ -12327,11 +12351,11 @@
           const vz = K.bkVz0 + K.bkVzJ * pl.r.vert;
           const rise = vz / GP * (1 - Math.sqrt(1 - clamp(K.bkRiseQ, 0, 0.99)));
           ai.jumpAt = pursuit
-            ? G.time + Math.max(rc * (0.80 - 0.54 * pursuit.read), pursuit.left - rise - 0.215)
+            ? G.time + Math.max(rc * (0.18 - 0.15 * pursuit.read), pursuit.left - rise - .34)
             : Math.max(ai.jumpAt, G.time + Math.max(0, oa.ideal * K.aiJmpLay - (oa.inSteps ? 0 : oa.t)) - rise);
         }
         ai.willJump = pl.dummy ? true : oa.type === 'shot' ? rnd() < K.aiJmpS + 0.15 * G.diff :
-          pursuit ? rnd() < (chaseSkill(pl) ? .97 : .06 + .89 * pursuit.read) :
+          pursuit ? rnd() < (chaseSkill(pl) ? .99 : pursuit.jumpChance) :
           relPos(pl, opp) > -0.3 || chaseSkill(pl) || rnd() < 0.15;
       }
       if (pursuit) {
@@ -12344,7 +12368,7 @@
       }
       if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
       // 到了预定时刻仍差半步，保留本次选择继续追。太晚或离手后不再起跳。
-      const closing = pursuit && (!pursuit.canReach || pursuit.left < .18 || dd > K.aiJmpD);
+      const closing = pursuit && (!pursuit.canReach || pursuit.left < .10 || dd > K.aiJmpD || pursuit.behind && !pursuit.pursue);
       if (ai.jumpAt > 0 && G.time >= ai.jumpAt && !closing) {
         ai.jumpAt = -1;
         if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && !(ai.stealPlan && ai.stealPlan.move === oa) && !oa.released) {

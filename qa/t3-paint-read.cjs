@@ -99,9 +99,15 @@ function play(brain, arch='hart', scene='match', seed=721) {
       lastBlock=mark.action;
       r.blocks.push(f);
     }
-    if (a?.released && !r.release)r.releaseZ=finalGuard.z;
+    // 追帽可能在这一帧清掉投手的动作。沿用本次出手真实写入的 released 标志。
+    const release = a?.released ? a : prev?.blocked && prev.released ? prev : null;
+    if (release?.blocked) {
+      assert(G.lastShot?.blocked && G.lastShot.who===p.id && G.stats[p.id].fga===1);
+      assert.equal(G.stats.reduce((n,q)=>n+(q.blk||0),0),1);
+    }
+    if (release && !r.release)r.releaseZ=finalGuard.z;
     if(T.pass?.from===p)r.pass??=f;
-    if(a?.released)r.release??=f;
+    if(release)r.release??=f;
   }
   r.end=f;
   for(let i=0;i<130&&G.phase==='live'&&['shot','pass'].includes(G.ball.state);i++)tick();
