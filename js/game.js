@@ -6356,9 +6356,11 @@
     const base = K.shotJump * form.dip;
     if (variant !== 'set' && variant !== 'pullup') return clamp(base, .18, ideal - .12);
     // 起跳须赶在有效松手之前，给蹬伸留一帧。快投技能的提前量仍来自自身的 dip。
-    const latest = Math.max(.18, K.fkMin - 1/60);
+    const latest = clamp(K.fkMin - 1/60, .18, .20);
     const prep = lerp(.18, latest, form.motion.wait / 100);
-    return clamp(Math.max(prep, base), .18, Math.min(latest, ideal - .12));
+    // 调慢全局起跳时仍保留个人预备节奏，不能所有人同时撞上限。
+    const pacing = clamp((base - .18) / Math.max(.001, latest - .18), 0, 1);
+    return Math.min(lerp(prep, latest, pacing * .75), ideal - .12);
   }
   const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
   function catchPrep3(pl) {

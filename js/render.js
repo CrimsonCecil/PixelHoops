@@ -1092,7 +1092,8 @@
           const end = jT + (TI - jT) * motion.top;
           const load = sm(t / start) * (1 - sm((t - start) / (jT - start))) * (a.pocketDip ?? 1);
           // 先在离地前把球还到胸前，再沿各自的弧线到达投篮兜，偏早松手也不能从腰部放球。
-          const rise = jT * (.56 + .44 * motion.lift);
+          // 提前备好的连贯式起手，沉球结束就顺势抬起。慢起手仍在蹬伸后段接上。
+          const rise = jT * Math.min(1.45 * motion.lift, .56 + .44 * motion.lift);
           const u = cl((t - rise) / Math.max(.05, end - rise), 0, 1), up = sm(u);
           B = chestB.map((x,i) => lp(lp(x, dipB[i], load), S[i], up));
           const arc = 4 * up * (1 - up);
@@ -2019,12 +2020,25 @@
     const hands = [[main,m],[guide,g]];
     let center = k['hand'+main].map((x,i) => lerpN(x,k['hand'+guide][i],.14) + (i === 2 ? .12 : 0));
     if (pl.pose.shotFloor) center[2] = Math.max(center[2], pl.z + pl.pose.shotFloor);
-    // 宽肩或短臂够不到时，把球收近，不能把肘腕拉长。两肩交替限制同一球心。
-    for (let pass = 0; pass < 2; pass++) for (const [side,offset] of hands) {
-      const sh = k['sh'+side], el = k['el'+side], h = k['hand'+side];
-      const reach = .99 * (distance3(sh,el) + distance3(el,h));
-      const axis = center.map((v,i) => v + offset[i] - sh[i]), d = Math.hypot(...axis);
-      if (d > reach) center = axis.map((x,i) => sh[i] + x*reach/d - offset[i]);
+    function clearFace() {
+      // 头侧上举时给球和辅助手各留出净空。整组向胸前推出，再由肩腕的可达范围限位。
+      const dx = Math.cos(f), dy = Math.sin(f);
+      const x = center[0]-k.head[0], y = center[1]-k.head[1], z = center[2]-k.head[2];
+      const side = x*dy - y*dx;
+      const clear = Math.max(0, .25**2 - side**2 - z**2, .20**2 - (side-sd*.12)**2 - (z-.05)**2);
+      const push = Math.max(0, Math.sqrt(clear) - (x*dx + y*dy));
+      center[0] += push*dx;
+      center[1] += push*dy;
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass && pl.pose.shotElbow != null) clearFace();
+      // 宽肩或短臂够不到时，把球收近，不能把肘腕拉长。两肩交替限制同一球心。
+      for (const [side,offset] of hands) {
+        const sh = k['sh'+side], el = k['el'+side], h = k['hand'+side];
+        const reach = .99 * (distance3(sh,el) + distance3(el,h));
+        const axis = center.map((v,i) => v + offset[i] - sh[i]), d = Math.hypot(...axis);
+        if (d > reach) center = axis.map((x,i) => sh[i] + x*reach/d - offset[i]);
+      }
     }
     if (pl.pose.shotGather) {
       const {from:[x,y,z],mix} = pl.pose.shotGather, s = Math.sin(pl.face), c = Math.cos(pl.face);

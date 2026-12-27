@@ -29,7 +29,7 @@ function load(baseline = false) {
       ? execFileSync('git', ['show', `${process.env.BLOCK_BASE || 'HEAD'}:js/game.js`], { cwd: root, encoding: 'utf8' })
       : fs.readFileSync(path.join(root, 'js', name + '.js'), 'utf8');
     if (name === 'game') {
-      source = source.replace('if (!tryBlock(sh, df, kind, mul,', 'window.blockMultipliers.push(mul); if (!tryBlock(sh, df, kind, mul,');
+      source = source.replace('function tryBlock(sh, df, kind, mul, chM, ballPos, attempt, edge) {', '$& window.blockMultipliers.push(mul);');
       source = source.replace('function blockFx(df, hp, sh, kind) {', 'function blockFx(df, hp, sh, kind) { window.credit(df, hp);');
       source = source.replace('function chaseFx(df) {', 'function chaseFx(df) { window.credit(df);');
       const names = baseline ? 'tryBlock, updateBall' : 'blockContact, tryBlock, contactBlock, heldShotPos, updateBall, updateAction';

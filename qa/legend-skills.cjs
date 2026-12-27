@@ -12,7 +12,7 @@ function load() {
   ctx.PH = { input: { endTick() {}, read: () => ({}), read5: () => ({}) }, blkMul: [] };
   for (const name of ['tune', 'render', 'roster', 'measurements', 'r5', 'game', 'b5', 'team3', 'team5']) {
     let source = fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
-    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake, tmacRise }; PH.game = {').replace('if (!tryBlock(sh, df, kind, mul,', 'PH.blkMul.push([df, mul]); if (!tryBlock(sh, df, kind, mul,').replace('const green = ae <= gw;', 'const green = ae <= gw; PH.relGw = gw;');
+    if (name === 'game') source = source.replace('PH.game = {', 'PH.legendQA = { startShot, releaseShot, startMove, updatePlayer, skTick, contactBlock, tipsInput, updateAction, pumpFake, tmacRise }; PH.game = {').replace('function tryBlock(sh, df, kind, mul, chM, ballPos, attempt, edge) {', '$& PH.blkMul.push([df, mul]);').replace('const green = ae <= gw;', 'const green = ae <= gw; PH.relGw = gw;');
     if (name === 'team3') source = source.replace('PH.T3 = {', 'PH.pickQA = { startPick, pickTick, send, passStep }; PH.T3 = {');
     if (name === 'team5') source = source.replace('PH.T5 = {', 'PH.passQA = { catchBall, passUpdate, screenInp }; PH.T5 = {');
     vm.runInContext(source, ctx, { filename: name + '.js' });
