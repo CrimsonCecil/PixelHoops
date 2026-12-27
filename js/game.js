@@ -2050,7 +2050,7 @@
     big:     { name: '中锋推射', sp: 1.12, dip: 1.1, jmp: 0.85, two: true, setP: 2.55, setE: 1.35, q: 0.25, lean: 0.03, kick: 0, blk: 1.1, ct: 1.03 },
     harden:  { name: '左手额前推射', sp: 0.94, dip: 1.05, jmp: 0.92, two: true, setP: 2.7, setE: 1.32, q: 0.14, lean: -0.1, kick: 0.22, blk: 0.92, ct: 0.94 },
     kd:      { name: '长臂高点', sp: 0.9, dip: 0.92, jmp: 1.12, two: false, setP: 3.05, setE: 1.12, q: 0.04, lean: -0.03, kick: 0, blk: 0.72, ct: 0.88 },
-    jokic:   { name: '单腿金鸡', sp: 1.08, dip: 1.0, jmp: 0.78, two: true, setP: 2.9, setE: 1.2, q: 0.12, lean: -0.14, kick: 0.65, blk: 0.8, ct: 0.94 },
+    jokic:   { name: '后坐高放', sp: 1.08, dip: 1.0, jmp: 0.78, two: true, setP: 2.9, setE: 1.2, q: 0.12, lean: -0.14, kick: 0.65, blk: 0.8, ct: 0.94 },
     sga:     { name: '急停高点', sp: 0.88, dip: 0.95, jmp: 1.02, two: false, setP: 2.88, setE: 1.18, q: 0.06, lean: -0.03, kick: 0.05, blk: 0.86, ct: 0.94 },
     dame:    { name: '超远快射', sp: 0.84, dip: 0.88, jmp: 0.86, two: false, setP: 2.6, setE: 1.3, q: 0.06, lean: 0.02, kick: 0, blk: 0.95, ct: 0.96 },
     trae:    { name: '小个快弹', sp: 0.82, dip: 0.8, jmp: 0.82, two: false, setP: 2.55, setE: 1.32, q: 0.08, lean: 0, kick: 0.08, blk: 1.02, ct: 0.97 },
@@ -2062,6 +2062,85 @@
     brunson: { name: '左手低平急停', sp: 0.92, dip: 0.95, jmp: 0.92, two: false, setP: 2.62, setE: 1.3, q: 0.1, lean: -0.06, kick: 0.1, blk: 1.0, ct: 0.95 },
     shaq:    { name: '胸前推射', sp: 1.25, dip: 1.15, jmp: 0.7, two: true, setP: 2.1, setE: 1.6, q: 0.45, lean: 0.06, kick: 0, push: true, blk: 1.25, ct: 1.08 },
   };
+  // 节奏只用于分配既有出手时间。wait 是额外预备幅度（0–100），lift 是开始上举的蹬地进度，
+  // top 表示离地到理想点之间何时到达投篮兜。球位相对头部的偏移用米，关节用弧度，收手时间用毫秒。
+  function style(id, options, parent, name) {
+    if (parent) SF[id] = { ...SF[parent], family: parent, name };
+    const f = SF[id];
+    f.motion = {
+      wait: 30, lift: .7, top: f.two ? .6 : 1, depth: 1, turn: 1, stride: 1, sweep: 1,
+      side: 0, forward: 0, height: 0, bend: 0, lean: 0, flare: 0, keep: 0,
+      snap: 90, guide: 145, hold: 130, ...f.motion, ...options
+    };
+  }
+  // 基础动作。腿部压低和球的下沉可以分开，高接球时不必把球再拉回腰间。
+  style('quick',   { wait:12, lift:.52, depth:.84, forward:.035, guide:112, snap:76 });
+  style('std',     { wait:38, lift:.84, top:.77, height:-.025, forward:.05, bend:.025, guide:143 });
+  style('high',    { wait:19, lift:.56, top:.36, height:.05, forward:-.055, side:.025, guide:182, hold:190 });
+  style('big',     { wait:74, lift:.9, top:.65, height:-.045, forward:.105, depth:1.16, turn:.4, sweep:.36, snap:110 });
+  style('ray',     { wait:16, lift:.32, depth:1.13, stride:.3, turn:.4, sweep:.3, height:.05, keep:.8, snap:65, hold:215 });
+  style('curry',   { wait:0, lift:.39, depth:.77, stride:.56, sweep:1.48, forward:.065, flare:-.09, snap:60, guide:108, hold:196 });
+  style('kobe',    { wait:25, lift:.78, top:.49, depth:1.06, side:.055, turn:1.24, sweep:1.25, snap:80, hold:175 });
+  style('luka',    { wait:62, lift:.82, top:.59, depth:1.22, bend:.08, stride:1.48, lean:-.07, snap:106, guide:170 });
+  style('lebron',  { wait:46, lift:.66, top:.54, depth:1.2, turn:1.14, stride:1.48, side:.06, forward:.03, hold:94 });
+  style('giannis', { wait:88, lift:.91, top:.79, depth:1.25, forward:.11, bend:.075, height:-.05, snap:118, guide:148 });
+  style('harden',  { wait:40, lift:.62, top:.68, turn:1.21, stride:1.6, bend:.065, forward:.07, lean:-.075, snap:72, guide:127 });
+  style('kd',      { wait:9, lift:.5, height:.072, bend:-.085, side:.048, turn:.55, sweep:.46, snap:82, guide:174, hold:225 });
+  style('jokic',   { wait:78, lift:.64, top:.41, turn:1.25, sweep:.34, height:.045, forward:-.078, lean:-.1, snap:113, hold:186 });
+  style('sga',     { wait:30, lift:.67, stride:1.45, depth:1.08, side:.04, height:.05, lean:-.07, snap:67, guide:126 });
+  style('dame',    { wait:21, lift:.69, depth:1.28, turn:1.42, stride:1.2, sweep:1.65, bend:.04, snap:67, guide:120, hold:96 });
+  style('trae',    { wait:5, lift:.34, depth:.7, turn:1.32, sweep:.75, forward:.1, height:-.06, bend:-.035, snap:57, guide:93 });
+  style('wemby',   { wait:34, lift:.44, top:.45, height:.09, side:.06, sweep:.2, turn:.37, flare:-.15, guide:195, hold:235 });
+  style('booker',  { wait:18, lift:.43, stride:.73, turn:.63, sweep:.4, height:.04, side:-.025, snap:93, guide:157, hold:205 });
+  style('kawhi',   { wait:52, lift:.68, top:.34, depth:1.14, turn:.66, sweep:.46, side:.05, forward:-.045, snap:103 });
+  style('tatum',   { wait:32, lift:.7, top:.61, stride:1.65, sweep:1.57, bend:-.09, side:.04, lean:-.065, hold:178 });
+  style('embiid',  { wait:64, lift:.72, top:.56, stride:1.25, depth:1.15, forward:-.04, height:.06, guide:167, hold:155 });
+  style('brunson', { wait:42, lift:.71, depth:1.3, turn:1.4, stride:1.48, height:-.038, forward:.093, snap:70, guide:115 });
+  style('shaq',    { wait:96, lift:.96, top:.8, depth:1.2, turn:.36, stride:.35, sweep:.2, height:-.072, forward:.055, snap:123, guide:145 });
+  // 变体继承原包的 sp、jmp、blk、ct 等数值。个人动作只定义姿态，不决定是否选招。
+  style('jordan',   { wait:3, lift:.48, top:.34, side:.012, height:.04, sweep:.38, turn:1.03, stride:.56, lean:.05, hold:212 }, 'kobe', '腾空悬停');
+  style('dirk',     { sameKnee:true, wait:36, lift:.48, top:.48, turn:.67, sweep:.14, side:.065, height:.069, forward:-.03, flare:-.25, lean:.07, hold:236 }, 'jokic', '侧髋高举');
+  style('klay',     { wait:22, lift:.46, depth:1.18, stride:.16, sweep:.12, turn:.22, height:.06, forward:-.018, keep:.86, snap:82, hold:224 }, 'quick', '并脚直升');
+  style('bird',     { wait:44, lift:.54, top:.39, side:.115, forward:-.102, flare:.22, bend:.1, turn:1.53, lean:-.075, hold:222 }, 'high', '头侧高架');
+  style('tmac',     { wait:8, lift:.5, top:.53, side:.046, height:.076, stride:.2, sweep:.11, turn:.28, guide:137, snap:68 }, 'high', '直臂高拔');
+  style('knueppel', { wait:10, lift:.28, depth:.86, height:.026, side:.038, forward:.02, turn:.54, sweep:.33, keep:1, snap:61, guide:99 }, 'quick', '高接快放');
+  SF.jordan.kick = .09;
+  SF.dirk.kick = .055;
+  // 同类投手按原有技术取向细分。
+  style('hop',      { wait:4, lift:.41, depth:1.14, stride:.29, turn:.69, bend:.035, keep:.64, hold:180 }, 'quick', '跳步快提');
+  style('runner',   { wait:27, lift:.58, stride:1.62, turn:1.3, sweep:1.49, side:.057, height:-.04, guide:104 }, 'quick', '跨步推投');
+  style('zip',      { wait:17, lift:.33, depth:.72, turn:.63, forward:.095, height:-.028, snap:64, guide:96 }, 'quick', '胸前快送');
+  style('brake',    { wait:54, lift:.8, top:.5, stride:1.59, turn:1.25, depth:1.18, bend:.078, lean:-.071 }, 'std', '错步急拔');
+  style('square',   { wait:23, lift:.58, top:.69, stride:.46, sweep:.37, turn:.35, height:.012, keep:.56, hold:192 }, 'std', '正肩接投');
+  style('rocker',   { wait:69, lift:.82, top:.51, depth:1.27, lean:-.1, side:.066, sweep:1.27, snap:107 }, 'std', '沉髋拔起');
+  style('glide',    { wait:19, lift:.66, top:.74, stride:1.17, sweep:1.5, forward:.087, bend:-.073, height:-.045 }, 'std', '前摆跳投');
+  style('tower',    { wait:63, lift:.75, top:.57, depth:1.2, turn:.44, side:.055, forward:.018, guide:148 }, 'high', '宽架高投');
+  style('faceup',   { wait:47, lift:.79, top:.53, depth:1.13, turn:1.41, stride:1.24, lean:-.08, bend:.066 }, 'high', '转肩高投');
+  style('stretch',  { wait:32, lift:.37, top:.63, turn:.38, sweep:.12, forward:.023, keep:.71, snap:79, hold:218 }, 'high', '伸展接投');
+  style('push',     { wait:45, lift:.53, top:.74, depth:.91, stride:.69, turn:1, height:.024, forward:.06, keep:.45 }, 'big', '肩上推射');
+  const SIGNATURE_FORM = { jordan:'jordan', dirk:'dirk', klay:'klay', bird:'bird', tmac:'tmac', knueppel:'knueppel' };
+  function assignShotForm(a) {
+    const personal = SIGNATURE_FORM[playerIdentity(a)];
+    if (personal) return personal;
+    const base = a.form;
+    if (!['quick','std','high','big'].includes(base)) return base;
+    const { load } = motionProfile(a), role = ptOf({arch:a});
+    if (base === 'quick') {
+      if (role === 'sniper') return 'hop';
+      if (load === 'stop' || role === 'slasher') return 'runner';
+      if (role === 'playmaker' || role === 'pointC') return 'zip';
+    } else if (base === 'std') {
+      if (load === 'stop') return 'brake';
+      if (load === 'rock') return 'rocker';
+      if (load === 'spring' || role === 'sniper') return 'square';
+      if (role === 'slasher') return 'glide';
+    } else if (base === 'high') {
+      if (load === 'rock' || role === 'post') return 'faceup';
+      if (role === 'stretch' || role === 'sniper') return 'stretch';
+      if (load === 'base' && (role === 'glass' || role === 'rim')) return 'tower';
+    } else if (load !== 'base' || role === 'lob') return 'push';
+    return base;
+  }
   const FORM_OF = { tmac: 'high', nash: 'std', rip: 'quick', curry: 'curry', kyrie: 'quick', kobe: 'kobe', luka: 'luka', lebron: 'lebron', giannis: 'giannis', shaq: 'shaq', maxey: 'quick', white: 'std', bridges: 'high', herb: 'std', sengun: 'big', kessler: 'shaq', gafford: 'big', joe: 'quick', dosunmu: 'std', dybantsa: 'high', peterson: 'quick', boozer: 'big', flemings: 'quick', mara: 'big', peat: 'big', karaban: 'high', delarrea: 'quick' };
   for (const p of RXP) { OVR[p.key] = p.ovr; if (p.form) FORM_OF[p.key] = p.form; }
   // 招牌投篮姿势。
@@ -2132,7 +2211,7 @@
   };
   const LAY_TOUCH = { wrap:'绕臂挑篮', extend:'长臂探篮', tuck:'抱球强起', lift:'高举轻放', stride:'跨步托篮' };
   function motionProfile(a) {
-    const id = playerIdentity(a), f = a.form, t = a.tend?.finish || {}, role = ptOf({arch:a});
+    const id = playerIdentity(a), f = SF[a.form]?.family || a.form, t = a.tend?.finish || {}, role = ptOf({arch:a});
     const rim = /中锋|大前/.test(a.pos);
     // 早期赛季常缺臂展和个人偏好。以身材、脚步和常用技术组合补足，不按综合分或卡片编号轮换。
     const long = a.h >= 2.05 && (a.wing >= 1.06 || a.h >= 2.105 && a.bw <= 1.12);
@@ -6272,6 +6351,15 @@
     a.csB = k;
   }
   const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
+  // 普通跳投把预备节奏加在假投保护下限之上。漂移和背身的位移窗口沿用原值。
+  function shotTakeoff(form, ideal, variant) {
+    const base = K.shotJump * form.dip;
+    if (variant !== 'set' && variant !== 'pullup') return clamp(base, .18, ideal - .12);
+    // 起跳须赶在有效松手之前，给蹬伸留一帧。快投技能的提前量仍来自自身的 dip。
+    const latest = Math.max(.18, K.fkMin - 1/60);
+    const prep = lerp(.18, latest, form.motion.wait / 100);
+    return clamp(Math.max(prep, base), .18, Math.min(latest, ideal - .12));
+  }
   const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
   function catchPrep3(pl) {
     const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, ctDef(pl, OP(pl), 'shot'), 'shot') < 0.35;
@@ -6286,7 +6374,7 @@
   // 电脑漂移出手在起跳之后才横移。起手前按本人投篮节奏估计横移距离。
   function driftSpan3(pl) {
     const form = formOf(pl), ideal = jumpIdealTime(pl, form);
-    const takeoff = clamp(K.shotJump * form.dip, 0.18, ideal - 0.12);
+    const takeoff = shotTakeoff(form, ideal, 'drift');
     return SV.drift.lat * (ideal - takeoff);
   }
   function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time, shotDir, inputTime = G.time) {
@@ -6329,7 +6417,7 @@
       jmp: formOf(pl).jmp * (softSkill === 'tmac' ? K.lgTmacJump : 1) }) : relo ? Object.assign({}, baseF, { sp: baseF.sp * K.raySp, dip: baseF.dip * K.rayDip, blk: baseF.blk * K.rayBlock }) : baseF;
     const TI = jumpIdealTime(pl, F) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
-    const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : clamp(K.shotJump * F.dip, 0.18, TI - 0.12), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
+    const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : shotTakeoff(F, TI, relo ? 'relocation' : v), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
     // 摇杆选方向，已有的同向横移才会增加幅度；站着能蹬一步，瞬间反推不会借到反方向的速度。
     if ((v === 'drift' || v === 'fade') && aim.l > 0.35 && (V.lat || V.back)) {
       const carry = manualDrift ? lerp(K.shotDriftSlow, 1, clamp(driftRun(pl, aim) / K.shotDriftRun, 0, 1)) : 1;
@@ -6358,7 +6446,16 @@
     if (!V.hook && !V.post && !a.postOrigin && !softSkill) {
       a.load = motionProfile(pl.arch).load;
       a.plant = cs ? 'catch' : v === 'pullup' || v === 'stepback' ? 'brake' : 'set';
-      a.pocketDip = SHOT_LOAD[a.load].dip * (cs ? .4 : a.plant === 'brake' ? 1.18 : 1);
+      const motion = F.motion;
+      a.pocketDip = SHOT_LOAD[a.load].dip * motion.depth * (cs ? .4 : a.plant === 'brake' ? 1.18 : 1);
+      // 高接才在原高度附近直接上举。低传、运球仍走实际来球到投篮兜的收球段。
+      if (cs && motion.keep && a.shotPickup) {
+        const height = Math.min(a.shotPickup.from[2], pl.h * .96);
+        if (height > pl.h * .72) {
+          a.highCatch = lerp(pl.h * .72, height, motion.keep);
+          a.pocketDip *= 1 - motion.keep;
+        }
+      }
     }
     if (softSkill) { a.skill = softSkill; a.softSkill = true; if (softSkill === 'tmac') a.rise = tmacRise(pl, df); }
     if (V.post) a.postSide = q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : postSide || 1;
@@ -7699,7 +7796,7 @@
       }
       float('背身假投', pl, '#f6efe0', 1); return;
     }
-    pl.action = { type: 'fake', t: 0, T, jf: !!jumped };
+    pl.action = { type: 'fake', t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl) };
     pl.animT = 0;
     if (pl.hasBall) {
       // 松键时可能还没从弱侧运球收稳。接着当前球位举起，不重置到投篮手。
@@ -10364,6 +10461,13 @@
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
     if (T.shotSupport) P.shotSupport = T.shotSupport;
     else if (P.shotSupport) delete P.shotSupport;
+    if (T.shotSupport && a?.F?.motion && !a.ft) {
+      // 贴球后再绕肩腕轴调整肘部。姿势自带角度，回放不依赖当前 action。
+      const f = a.F;
+      P.shotElbow = clamp(f.motion.flare + (f.q - .1) * 1.1 + (f.setE - 1.25) * .55, -.28, .42);
+    } else if (P.shotElbow != null) delete P.shotElbow;
+    if (a?.highCatch && !a.released && T.shotSupport) P.shotFloor = a.highCatch;
+    else if (P.shotFloor) delete P.shotFloor;
     const pickup = a?.shotPickup;
     if (pickup && !a.released && T.shotSupport && (a.vt || 0) < pickup.span) {
       const u = (a.vt || 0) / pickup.span;
@@ -10511,7 +10615,9 @@
     } else if (an === 'shoot') {
       const V = a && a.V ? a.V : SV.set, fd = V.back > 1;
       const driftSide = a?.v === 'drift' && a.jumpVX != null ? -a.latS : 0;
-      const strideT = a && a.stride ? a.stride.T : 0, t = Math.max(0, pl.animT - strideT);
+      // 接球投有准备提前量。上下肢与离地共用动作钟，收球与松键仍看真实经过时间。
+      const strideT = a && a.stride ? a.stride.T : 0;
+      const t = Math.max(0, (a?.load ? a.t : pl.animT) - strideT);
       if (a && a.stride && pl.animT < strideT) {
         const s = a.stride, u = clamp(pl.animT / s.T, 0, 1), pose = kf(MKF[s.kind === 'Spin' ? 'postspin' : s.kind === 'Front' ? 'postdrop' : 'stepback'], u);
         set(s.side > 0 ? pose : mir(pose));
@@ -10524,26 +10630,41 @@
         const F = (a && a.F) || SF.std, jT = a ? a.jT - strideT : K.shotJump, TI = a ? a.ideal - strideT : 0.5, rel = a && a.released;
         const P = (o) => {
           if (a?.load) {
-            const style = SHOT_LOAD[a.load], brake = a.plant === 'brake', catchBall = a.plant === 'catch';
+            const style = SHOT_LOAD[a.load], motion = F.motion, brake = a.plant === 'brake', catchBall = a.plant === 'catch';
             const plant = sm(clamp(t / jT, 0, 1)), up = sm(clamp((t - jT) / Math.max(.05, TI - jT), 0, 1));
             const press = sm(clamp(t / (.7 * jT), 0, 1)) * (1 - up);
-            const split = (brake ? .28 : catchBall ? .17 : .08) * press;
+            const split = (brake ? .28 : catchBall ? .17 : .08) * motion.stride * press;
             // 先后踩稳，蹬地腿压低。接球顺势并脚，运后急停重心先留在后脚。
             o.lS = o.rS = .06 + (style.width + (brake ? .12 : 0)) * press;
-            o.yaw = (style.turn + (brake ? .16 : 0)) * press;
+            o.yaw = (style.turn * motion.turn + (brake ? .16 : 0)) * press;
             o.lean += (brake ? .17 : catchBall ? -.04 : .06) * press;
             if (t < jT) {
+              // 预压后蹬伸，接投已提前屈膝。膝髋不在离地时一步切到直腿。
+              const drive = sm(clamp((plant - .64) / .36, 0, 1));
+              const depth = motion.depth * (catchBall ? .82 : 1) * (1 - .48 * drive);
+              o.lA *= depth; o.lB *= depth; o.rA *= depth; o.rB *= depth;
               o.rA += split; o.lA -= split * .6;
               o.lB += split * .58; o.rB -= split * .22;
               o.tilt = -split * (1 - plant * .68);
             } else if (!fd && !driftSide) {
-              o.rA += style.sweep * up;
-              o.lB += (style.tuck + (brake ? .2 : 0)) * up;
-              o.rS += style.width * .42 * up;
+              const open = up * motion.sweep;
+              o.rA += style.sweep * open;
+              o.lB += (style.tuck + (brake ? .2 : 0)) * open;
+              o.rS += style.width * .42 * open;
+              o.lean += motion.lean * up;
             }
           }
           if (a && a.softSkill && a.skill === 'rip') o.yaw = (Math.sign(pl.x - HOOP.x) || 1) * K.lgRipShoulder * (1 - sm(clamp(t / jT, 0, 1)));
-          if (a && a.v === 'postfade1') { const lift = sm(clamp((t - jT * 0.5) / Math.max(0.05, jT), 0, 1)); o.lA = lerp(o.lA, 1.1, lift); o.lB = lerp(o.lB, 1.6, lift); o.rA = lerp(o.rA, 0.05, lift); o.rB = lerp(o.rB, 0.12, lift); o.tilt = 0.12 * a.postSide * lift; }
+          if (a && a.v === 'postfade1') {
+            const lift = sm(clamp((t - jT * .5) / Math.max(.05, jT), 0, 1));
+            // 单腿后仰才启用同侧抬膝，左右手在下方随整套动作镜像。
+            const same = F.motion?.sameKnee, knee = same ? 'r' : 'l', leg = same ? 'l' : 'r';
+            o[knee+'A'] = lerp(o[knee+'A'], same ? 1.28 : 1.1, lift);
+            o[knee+'B'] = lerp(o[knee+'B'], 1.6, lift);
+            o[leg+'A'] = lerp(o[leg+'A'], .05, lift);
+            o[leg+'B'] = lerp(o[leg+'B'], .12, lift);
+            o.tilt = .12 * a.postSide * lift;
+          }
           if (a && a.v === 'shimshot') { const fake = Math.sin(Math.PI * clamp(t / jT, 0, 1)); o.tilt = 0.2 * a.postSide * fake; o.lean += 0.15 * fake; o.aLq += 0.5 * fake; o.aRq += 0.5 * fake; }
           if (F.push) { o.aLp = o.aRp - 0.05; o.aLe = o.aRe; o.aLq = o.aRq; }
           if (a && a.lefty) o = mir(o);
@@ -15113,6 +15234,8 @@
       else if (type === 'part' && a[0] && typeof a[0].col === 'string' && ['x','y','z','vx','vy','vz','g','s','t','life'].every(k => Number.isFinite(a[0][k]))) addPart(a[0]);
     }
   };
+  // 角色、体型及技术倾向落定后分配一次。赛季卡继承球员动作，实战与选人页共用同一版本。
+  for (const a of Object.values(ARCH)) a.form = assignShotForm(a);
   PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();
