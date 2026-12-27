@@ -4433,10 +4433,11 @@
   }
   function hzSet(pl, a) { if (G.mode === 'demo') return; a.hzZ = zoneOf(pl.x, pl.y); a.hzL = hzLvl(pl, a.hzZ); }
   function ratingOf(pl, a) { const v = ratingRaw(pl, a) + (a.hzL ? hzR(a.hzL) * (a.type === 'layup' ? 0.5 : 1) : 0); return a.type === 'layup' ? clamp(v, 0.05, 0.99) : clamp(v + hcMod(pl), 0.05, 0.99); }
+  function closeLayup(a) { return a.v === 'power' || (a.tk != null && a.tk < 1.4); }
   function ratingRaw(pl, a) {
     if (a.v === 'drophook') return 0.55 * sigOf(pl, 'hook') + 0.45 * pl.r.close;
     if (a.V.post && !a.V.hook) return Math.min(pl.r.mid, 0.45 * pl.r.mid + 0.55 * sigOf(pl, 'fade'));
-    if (a.type === 'layup') return a.V.floater ? Math.min(pl.r.lay, sigOf(pl, 'flo')) : a.v === 'power' || (a.tk != null && a.tk < 1.4) ? pl.r.close : pl.r.lay * 0.75 + pl.r.close * 0.25;
+    if (a.type === 'layup') return a.V.floater ? Math.min(pl.r.lay, sigOf(pl, 'flo')) : closeLayup(a) ? pl.r.close : pl.r.lay * 0.75 + pl.r.close * 0.25;
     if (a.V.hook) return sigOf(pl, 'hook');
     if (a.v === 'fade' || a.v === 'postfade' || a.v === 'turn') return Math.min(pl.r.mid, 0.45 * pl.r.mid + 0.55 * sigOf(pl, 'fade'));
     return a.pts === 3 ? pl.r.three : pl.r.mid;
@@ -5056,10 +5057,15 @@
       }
     }
     if (a.thru && kind === 'lay' && !SK) prob = thruProb(pl, a, prob, false, df, releaseC);   // V4.5 顶翻
+    // 强起和贴筐动作的基础手感看近投。对抗越强，越需要在空中护住球。
+    // 用同一项受压终结能力计算两个原有上限，不给空篮或命中率额外乘系数。
+    const controlWeight = G.mode === 't3' && PH.T3?.T?.brain && LAYC && !a.alley && !V.floater &&
+      closeLayup(a) ? 0.75 * clamp((shotContest - 0.35) / 0.55, 0, 1) : 0;
+    const finishControl = controlWeight ? lerp(r, Math.min(r, pl.r.lay), controlWeight) : r;
     if (LAYC) {
       const cc = cd === df ? ci.c : contestOf(pl, cd, 'in');
       const w = clamp((cc - K.ctLayCapStart) / Math.max(0.05, K.ctLayCapSpan), 0, 1);
-      const cap = clamp(K.ctLayCap + K.ctLayCapR * (r - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6), K.smMin, 1);
+      const cap = clamp(K.ctLayCap + K.ctLayCapR * (finishControl - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6), K.smMin, 1);
       prob = Math.min(prob, 1 - w * (1 - cap) - (heavyLay && !green ? K.ctLayLate * Math.min(1, ae) + K.ctLayVLate * clamp((ae - 0.5) / 0.5, 0, 1) : 0));
     }
     if (kind === 'shot' && !V.hook && !SK) {
@@ -5075,7 +5081,7 @@
     const movePenalty = SK && green ? 0 : a.stride ? K.poStrideMiss * (1 - postQuality(pl)) : uu ? K.uuMiss * (1 - uuQuality(pl)) : 0;
     prob = alleyProb(a, clamp((prob + info.uuBonus) * (1 - movePenalty), K.smMin, 1)); pl.uuShot = null; pl.postFakeCount = 0;
     if (heavyLay) {
-      const cap = K.ctLayCap + K.ctLayCapR * (r - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6) - K.ctLayCapB * (cd.r.blk - 0.6);
+      const cap = K.ctLayCap + K.ctLayCapR * (finishControl - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6) - K.ctLayCapB * (cd.r.blk - 0.6);
       prob = Math.min(prob, clamp(cap + (green ? K.ctLayGreen : -K.ctLayLate * Math.min(1, ae) - K.ctLayVLate * clamp((ae - 0.5) / 0.5, 0, 1)), K.smMin, 1));
     }
     if (a.softSkill) prob = Math.min(K.lgCap, prob + (a.skill === 'rip' ? K.lgRipBonus * (1 - c) : 0));
@@ -8814,7 +8820,10 @@
             if (guardBodyLoss(pl)) {
               pl.vx += (pl.x - df.x) / l * 2.2; pl.vy += (pl.y - df.y) / l * 2.2; impactFx(df.x, df.y, powOf(df) > 1.3, 1.6);
             }
-            if (stopped) {
+            if (stopped && G.mode === 't3' && PH.T3?.T?.brain) {
+              // 这里只是靠近举球手，技术统计无盖帽。不能触发追身封盖或钉板的反馈。
+              float('强干扰', df, '#7fd0ff', 1); sfx('rim');
+            } else if (stopped) {
               swatted = true;
               blkReact(df, pl, 'dunk');
               const st = behind ? 'chase' : blockStyle(df, pl, 'dunk');

@@ -11,6 +11,7 @@ const winding=p=>['layup','dunk','shot'].includes(p.type);
 function measure(i,run){
   const {game:{G},T3,render:{HOOP}}=PH;
   const frames=[],actors=[],blks=[],fouls=[],attempts=[],jumps=[],actions=[],prev=[],air=new WeakMap();
+  const seenLabels=new WeakSet();
   let last,ft;
   const g=run(i,f=>{
     const info=G.lastShot,t=G.time;let fouler;
@@ -20,6 +21,13 @@ function measure(i,run){
       if(b?.type==='block'&&b!==actions[id]){
         const jump={id,f,reb:!!b.reb};
         jumps.push(jump);air.set(b,jump);
+      }
+      // 实战中只允许实记 BLK 的同一帧出现追帽文字，压迫扣篮失手不能冒领。
+      if(PH.game.t5.chaseRead3)for(const v of G.floats){
+        if(v.pid!==id||!v.prominent||!['追身大帽','追身钉板'].includes(v.text)||seenLabels.has(v))continue;
+        seenLabels.add(v);
+        assert(s.blk>(prev[id]?.blk||0),'追身提示没有对应技术统计 '+i+'/'+f);
+        if(v.text==='追身钉板')assert(b?.pinQ,'提示钉板时须有真实钉板轨迹');
       }
       if(s.blk>(prev[id]?.blk||0)){
         // 离手同帧，后更新的防守人起跳时已看到空中球，动作会带 reb。只有同一跳升空并实记 BLK 才纳入。

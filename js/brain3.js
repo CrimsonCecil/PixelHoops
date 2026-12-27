@@ -352,6 +352,8 @@
       const depthAt = dist(foot, H),
         inside = depthAt < 3.2,
         arc = F.isThree(foot.x, foot.y);
+      // 远距离平传要收球。先检查出球前方与接应人身前的低球段，不能仅按对手一直远离来推算。
+      const exposure = lob || oop || bounce ? 0 : clamp((wind - .085) / .085) * clamp((length - 4.4) / 1.6);
       const horizon = eta * (0.48 + 0.43 * read);
       const space = Math.min(room(defs, foot, horizon), room(defs, q) + 0.18 + clamp(speed(q) / 3) + 0.5 * lob);
       const clear = room(defs, foot);
@@ -372,12 +374,26 @@
         tz: oop ? F.alleyEndZ(q.jump, F.alleyLead(q.jump)) : q.h * 0.67,
         oop
       };
+      const ends = exposure ? [.10, .84, .95].map(u => ({
+        point:F.passPoint(path, u * duration), time:wind + u * duration
+      })) : null;
       // 峰值能越人，起点和落点仍可能被碰。击地球弹起前也不能穿过防守人的身体。
       for (const g of defs) {
         if (g !== front) help = Math.min(help, dist(g, foot), dist(project(g, horizon), foot) + 0.1);
         const line = axis(p, foot);
         const along = ((g.x - p.x) * line.x + (g.y - p.y) * line.y) / Math.max(0.1, dist(p, foot));
         if (along < -0.45 || along > 1.5) continue;
+        if (ends) {
+          const stop = project(g, .1);
+          for (const {point,time} of ends) {
+            if (point.z > g.h + g.z + .25 || Math.max(g.stun, g.screened) > time) continue;
+            const gap = dist(stop, point);
+            const reach = clamp(time - .23, 0, .32) * (1.9 + 1.5 * g.r.spd);
+            recoveryRoom = Math.min(recoveryRoom, gap - reach * exposure);
+            // 可以继续运球时，别把已经站在传线上的人当成必然失位。停球时仍保留紧急出球。
+            if (!p.dead && clock > 2) separation = Math.min(separation, gap + .55 * (1 - exposure));
+          }
+        }
         const u = clamp(along, 0, 1);
         const travel = clamp(u - 0.17 * u * (1 - u), 0.03, 0.98);
         const interceptTime = Math.min(0.65, wind + travel * duration);
@@ -489,6 +505,7 @@
         passLine: Math.max(0, separation),
         passLimit: limit,
         receiveSpace: Math.max(0, space),
+        canRecover: exposure > 0 && recoveryRoom < 0.95,
         inside
       });
     }
@@ -1518,7 +1535,7 @@
           if (needsOutlet && q.visible && q.ready && !route.alley && speed(q) > 0.9 &&
               route.passLine > route.passLimit - 0.18 && (space > currentSpace + 0.12 || scalar(q, axis(q, p)) > 1.15))
             mem.gather.showing = f;
-          const cleanLook = (inside && space > 1.35) || (space > 3.1 && currentSpace > 2.3 && skill(q.r, dist(foot, H)) >= 0.71);
+          const cleanLook = (inside && space > 1.35 && (!route.canRecover || currentSpace > 1.07)) || (space > 3.1 && currentSpace > 2.3 && skill(q.r, dist(foot, H)) >= 0.71);
           const roll = inside && space > 1.27 && (currentSpace > 1.07 || route.alley);
           const kick =
             !inside &&
