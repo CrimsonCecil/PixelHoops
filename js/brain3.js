@@ -2790,6 +2790,9 @@
           a = p.action;
         st.eye.look = c.look;
         const o = (out[i] = A.zeroInp());
+        // 上篮和扣篮的收球步只读本帧看见的补防与接应。送臂成立后不再提交投篮输入。
+        if (p === h && c.kind === 'wait' && a?.inSteps && !p.stun &&
+            api.airDish(p, q => st.eye.seen.get(q.id)?.f === frame - 1)) continue;
         // 收脚的最后一拍还带横向速度，此时不能让边线纠偏替接球人启动运球。
         if (p.hasBall && (p.uuShot || p.dribDead) && c.kind === 'wait') o.plannedStep = true;
         if (p.hasBall && (a?.type === 'shot' || a?.type === 'layup')) {

@@ -89,6 +89,14 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 
 用 `node qa/t3-paint-read.cjs --distribution --profile C1.json` 复测哈特单防站位，取 1 到 1999 的 1000 个奇数种子。分别统计恰好晃一次、两次、三次的回合。种子 5 在一晃后强起，种子 1 在两晃后强起。二晃增多后，进入第三次判断的回合也会增加。这个分布只描述该站位。
 
+### 补防到位后如何分球和结算
+
+持球人已经迈出上篮或扣篮的收球步时，三人场大脑只在原动作等待输入时重看补防。新收进来的防守人要封住突破路线，持球人还要同时看到防守人和能接投的外线队友。接球点、传球线路、剩余时间、传球判断和球员倾向仍由 `driveKick` 与 `airDish` 检查。观察同一次收球只取一次选择随机值。送臂成功就跳过本拍投篮按键。若无人补防、传球线被封且没有别的出口、已经腾空或读秒，则保留大脑原有终结。旧版三人场仍沿用自己的观察窗口。
+
+投篮条、电脑松手与实际出手按当前动作比较在场防守人的干扰。三人场只取最强一人，防守分工不随之改变。补防人站在投手身前时，后方较近的对位人不能让接投提前，也不能把正面举手变成空位。五人场沿用分区和球队防守系数，近距离的第二、第三名防守人按原权重参与，合成后保留更强的单防。重干扰跳投的非完美时机不能超过同条件完美出手的命中率。
+
+普通扣篮近筐交叉时，防守人须正面起跳防守同一人，且手已触球。两人相距 0.30 到 0.55 米时，原本会被方向检查排除的封盖机会随距离衰减至零。反扣、空接、背后追身和失位不享受此修正。扣篮转上篮沿用该次收球已经做过的分球判断。
+
 ### 怎么读出手、传导和配合
 
 此前，持球人把突破和转移看作随时可以重新选的动作。真实掩护刚挡住人，进攻判断却仍把他计入夹击。运招结束后，脚下的冷却时间会让传球抢在投篮之前。无球人又要等推进受阻一段时间才来接应。这样既会在过人后过早分球，也会在已经停球时面对两条堵死的传球线。
@@ -207,6 +215,8 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 | 卡住、重复运球、谁来出手 | `attackRead`、`ballInput`、`developAttack`、`shortFinish`、`runBallChoice` | `qa/manager-paint-roles.cjs`、`qa/t3-center-release.cjs`、`qa/t3-attack-window.cjs` |
 | 手递手、顺下、外弹、传球飞行 | `pickTick`、`attackFromPick`、`passOptions`、`outletRead`、`send`、`passDeparture`、`catchPass` | `qa/manager-handoff-read.cjs`、`qa/manager-pick-exit.cjs`、`qa/t3-pass-contact.cjs` |
 | 清球、协防、空位、急停和脚步 | `clearReceiver`、`defense`、`shotOpen3`、`faceOptions`、`driveKick` | `qa/t3-board-kick.cjs`、`qa/t3-pullup-closeout.cjs`、`qa/t3-faceup.cjs`、`qa/t3-openman.cjs` |
+| 收球后才到的补防、封线与二次判定 | `js/brain3.js` 的 `step`、`airDish`、`driveKick`、`d2l` 和五人场的 `handlerInp0` | `qa/gather-kick.cjs`、`qa/t5-gather-kick.cjs` |
+| 正面与身后、多人干扰、触球交叉 | `finishGuard`、`releaseShot`、`tryBlock`、`shotAdj`、`dblC` | `qa/shot-guard.cjs`、`qa/t3-three-quality.cjs`、`qa/rim-crossing.cjs` |
 | 动作结果与攻防转换 | `js/game.js` 处理动作、碰撞和投篮，`js/team3.js` 处理三人制球权、配合和比分 | `qa/manager-possession.cjs`、`qa/t3-air-dish.cjs`、`qa/t3-win-by-2.cjs` |
 
 复测先固定同一站位只换球员，再固定持球人只改防守，检查选择、按键、位移、接球、出手和失误。最后按同种子打完整比赛。短局先达到目标分就会结束，必须同时看每场总出手、每分钟出手、命中率和失误。

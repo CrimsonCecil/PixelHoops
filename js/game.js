@@ -4418,7 +4418,16 @@
     if (df.action.chase && dd < K.bChase) { dgAt(dg, 'chase', df, ballPos); return chM == null || df.action.rimB || rnd() < chM; }
     if (dd > K.bRange) return dgAt(dg, 'range', df, ballPos, { dd });
     const h = hoopDir(sh);
-    if (dd > 0.3 && (dx * h.x + dy * h.y) / dd < K.bFront) return dgAt(dg, 'front', df, ballPos, { dd });
+    let crossK = 1;
+    if (dd > 0.3 && (dx * h.x + dy * h.y) / dd < K.bFront) {
+      // 近筐扣篮两人脚下刚交叉时，仍可能是正面起跳的同一只手先碰到了球。
+      // 保留接触、起跳高度和单次投骰限制。重叠区外及真正的追身仍走方向门槛。
+      const b = df.action;
+      if (kind !== 'dunk' || attempt.alley || attempt.skill || attempt.v === 'reverse' || b.reb ||
+          b.targetId !== sh.id || !(b.rel > K.bkRelF) || df.seal > G.time || distHoop(sh) >= .9 || dd >= .55)
+        return dgAt(dg, 'front', df, ballPos, { dd });
+      crossK = (.55 - dd) / .25;
+    }
     const q = jumpQ(df), tq = K.bkQ0 + K.bkQ1 * q; df.action.q = q;
     // 上篮/扣篮：看起跳那一刻的站位。挡在路线上才是正常封盖；侧面减半；从背后追着跳基本盖不到（追身大帽技能除外）
     const rel = df.action.rel == null ? 1 : df.action.rel;
@@ -4433,7 +4442,7 @@
     if (tkIs(sh, 'finish') && kind !== 'shot') pk *= K.bkTkFin;
     if (tkIs(df, 'def')) pk *= K.bkTkDef;
     if (kind === 'lay' && attempt.type === 'layup' && !attempt.released) pk *= K.bkLayHandK;   // 手真正够到托着的球之后接触更稳，单次成功率按比例收回，整体盖帽率与之前持平
-    const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.54 ? 1.15 : 1), 0, 1), roll = rnd();
+    const chance = clamp(ch * pk * (df.action.verticalArm && q > 0.54 ? 1.15 : 1), 0, 1) * crossK, roll = rnd();
     const escape = kind !== 'shot' && edge > 0 ? Math.min(K.ctEscMax, edge * K.ctEsc) : 0;
     const dx_ = dg && { ch: chance, roll, q, dd, rr: reachOf(df) / reachOf(sh), posK, pk, mul: mul == null ? 1 : mul };
     if (roll < chance && roll >= chance * (1 - escape)) {
@@ -4884,11 +4893,11 @@
   const CONTEST_VOICE_MIN = 0.45;
   function releaseShot(pl, e, kind) {
     const b = G.ball, a = pl.action, V = a.V;
-    const df = kind === 'lay' ? finishGuard(pl, a) : OP(pl);
+    const df = finishGuard(pl, a);
     if (a.softSkill && a.skill === 'rip' && legendClose(pl)) { a.skill = null; a.softSkill = false; }
     if (a.softSkill && a.skill === 'tmac') a.rise = tmacRise(pl, df);
     if (a.alley) e = a.alley.grade === 'green' ? 0 : a.alley.grade === 'ok' ? 0.3 : a.alley.grade === 'save' ? 0.46 : 1;
-    const sk = shotKind(a), inCls = sk === 'lay' || sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
+    const sk = shotKind(a), inCls = shotClass(a);
     const d = distHoop(pl), ci = contestInfo(pl, df, inCls), three = a.pts === 3, SK = a.softSkill || a.skill === 'rallen' ? null : a.skill, deep = three ? deepExcess(pl) : 0;
     const cm = ctMul(pl, a, kind) * (a.rise || 1);
     const releaseC = (kind === 'lay' ? ci.c * V.c : vcOf(ci, V)) * cm * (a.ky ? K.smKy : 1);
@@ -4903,7 +4912,7 @@
       Math.hypot(pl.x - df.x, pl.y - df.y) < 1.85 && releaseC > .08 && releaseC < .9;
     const shotContest = clamp(releaseC + bodyC + (wall ? .06 : protect ? .025 : 0), 0, 1);
     const c = SK ? 0 : shotContest;
-    const cd = kind === 'lay' ? ctDef(pl, df) : df;
+    const cd = kind === 'lay' && (a.alley || SK) ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
     const st = G.stats[pl.id];
     a.shootingFoul = shootingFoul(pl, df, a, ci, kind, inCls);
@@ -4927,11 +4936,11 @@
     const info = { who: pl.id, name: alleyName(a) || V.name, pts: a.pts, dist: d, contest: c, src: c > 0.04 ? ci.src : '', e: a.alley ? null : e, zone: zone, stamLow: pl.stam < ST.low, green: false, made: false, blocked: false, prob: 0, tl: '', reason: '' };
     if (a.alley?.team3) info.alley = alleyInfo(a);
     if (c >= CONTEST_VOICE_MIN) {
-      const guard = bodyC > releaseC && a.bodyBy != null ? G.players[a.bodyBy] : ci.c > 0 ? G.players[a.dBy] || df : null;
+      const guard = bodyC > releaseC && a.bodyBy != null ? G.players[a.bodyBy] : ci.c > 0 ? df : null;
       if (guard && !guard.off && !guard.dummy && TM(guard) !== TM(pl)) info.contestBy = guard.id;
     }
     // V4.3 封堵对抗（上篮 / 抛投）：差值 edge 决定被盖率和命中惩罚；本来要被盖时，差值占优有机会化解（拉杆躲开 / 硬挤出手）
-    const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, df, a, false) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
+    const LAYC = kind === 'lay' && !SK && !df.off, edge = LAYC ? finEdge(pl, cd, a, false, true) : 0, ek = clamp(1 - K.ctLayE * edge, K.ctLo, K.ctHi);
     if (contactBlock(pl, a, hp, kind, info)) return;
     if (wall && !a.shootingFoul && !a.skill) fireSkill(df, '禁区威慑');
     else if (protect && !a.shootingFoul) fireSkill(df, '穆指 · 护筐', true);
@@ -4959,12 +4968,21 @@
     // V4.5 上篮的时机系数放在封顶之后乘：5V5 命中校准把 V.p 调到 1.7+，以前 base×V.p 超过 1、很早 / 很晚也被 clamp 成 100%（时机完全不起作用）
     if (kind === 'lay' && !green && pl.ctrl !== 'cpu') { const raw = base * contestF * stamF * V.p; if (raw > 1) ng = timingF; }
     // 内线终结（上篮/抛投/勾手）绿区很宽，完美出手不能无视干扰：干扰超过 25% 就开始掉，78% 的正面封盖约剩四成
-    let prob = green ? (SK ? 1 : kind === 'lay' || V.hook ? Math.max(ng, clamp(1 - K.smGInK * Math.max(0, cE - K.smGIn), K.smGInLo, 1)) : Math.max(ng, Math.min(1 - (1 - CFG.greenHeavy) * 2 * Math.max(0, c - 0.5), clamp(1 - K.smGJK * Math.max(0, c - K.smGJ), K.smGJLo, 1)))) : ng;
-    if (green && !SK && kind !== 'lay' && !V.hook && c >= 0.5) prob *= 1 - K.smGHvy * hvyAmt(c) * hvyRes(pl);   // 严重干扰下的完美跳投：再打折，不再大概率进
-    if (green && deep > 0 && !SK) {
-      const t = K.smDeepGRamp > 0 ? Math.min(1, deep / K.smDeepGRamp) : 1;
-      const rate = lerp(Math.min(K.smDeepGNear, K.smDeepG), K.smDeepG, sm(t));
-      prob *= clamp(1 - deep * rate, K.smDeepGLo, 1);
+    let prob = ng;
+    if (SK && green) prob = 1;
+    else if (kind === 'lay' || V.hook) {
+      if (green) prob = Math.max(ng, clamp(1 - K.smGInK * Math.max(0, cE - K.smGIn), K.smGInLo, 1));
+    } else if (!SK && (green || c >= .5)) {
+      // 同一站位的完美跳投是时机上限。先算完重扰和远距离折扣，再约束非完美，避免故意晚放更准。
+      let ceiling = Math.max(base * contestF * stamF * V.p, Math.min(1 - (1 - CFG.greenHeavy) * 2 * Math.max(0, c - .5),
+        clamp(1 - K.smGJK * Math.max(0, c - K.smGJ), K.smGJLo, 1)));
+      if (c >= .5) ceiling *= 1 - K.smGHvy * hvyAmt(c) * hvyRes(pl);
+      if (deep > 0) {
+        const t = K.smDeepGRamp > 0 ? Math.min(1, deep / K.smDeepGRamp) : 1;
+        const rate = lerp(Math.min(K.smDeepGNear, K.smDeepG), K.smDeepG, sm(t));
+        ceiling *= clamp(1 - deep * rate, K.smDeepGLo, 1);
+      }
+      prob = green ? ceiling : Math.min(ng, ceiling);
     }
     if (SK && !green) prob = Math.max(prob, Math.min(K.smSkMax, base * K.smSkK * timingF));
     if (LAYC && c >= (K.ctOwn > 0 ? 0.12 : 0.2)) { const gk = green ? K.ctGreen : 1; let f = 1 - layPressure * K.ctLayP * gk; if (c >= 0.5) f *= 1 - K.ctHvy * ek * gk; if (a.dbl) f *= 1 - K.ctDbl * ek * gk; prob *= clamp(f, 0.08, 1); }
@@ -4977,7 +4995,7 @@
     }
     if (a.thru && kind === 'lay' && !SK) prob = thruProb(pl, a, prob, false, df, releaseC);   // V4.5 顶翻
     if (LAYC) {
-      const cd = ctDef(pl, df), cc = cd === df ? ci.c : contestOf(pl, cd, 'in');
+      const cc = cd === df ? ci.c : contestOf(pl, cd, 'in');
       const w = clamp((cc - K.ctLayCapStart) / Math.max(0.05, K.ctLayCapSpan), 0, 1);
       const cap = clamp(K.ctLayCap + K.ctLayCapR * (r - 0.7) - K.ctLayCapD * (cd.r.intD - 0.6), K.smMin, 1);
       prob = Math.min(prob, 1 - w * (1 - cap) - (heavyLay && !green ? K.ctLayLate * Math.min(1, ae) + K.ctLayVLate * clamp((ae - 0.5) / 0.5, 0, 1) : 0));
@@ -5977,14 +5995,14 @@
   }
   const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
   const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
-  function catchPrep3(pl, defender) {
-    const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, defender) < 0.35;
+  function catchPrep3(pl) {
+    const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, ctDef(pl, OP(pl), 'shot'), 'shot') < 0.35;
     return { q, ready, t: Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q) };
   }
   function jumpLead3(pl, dt, onCatch, delay = pl.cd) {
     // 用普通跳投的准备时间。专属动作若能更快，不把那段额外提速算进判定。
     if (postFollow(pl) || backTurn(pl) && distHoop(pl) < 6.5) return K.t3oCSLead;
-    const prepared = onCatch ? catchPrep3(pl, OP(pl)).t + CSB.t[catchTier3(pl)] : 0;
+    const prepared = onCatch ? catchPrep3(pl).t + CSB.t[catchTier3(pl)] : 0;
     return Math.max(0, jumpIdealTime(pl, formOf(pl)) - prepared) + 2 * dt + Math.max(0, delay || 0);
   }
   // 电脑漂移出手在起跳之后才横移。起手前按本人投篮节奏估计横移距离。
@@ -6082,7 +6100,7 @@
     // 假投按真实的按键时长收球；别用接球快投的提前量把这下松手算成出手。
     if (G.mode === 't3' && a.catchShot && !V.hook && !catchFeint) {
       if (G.time - pl.passCatchT <= 0.5) {
-        const { q, ready, t } = catchPrep3(pl, df);
+        const { q, ready, t } = catchPrep3(pl);
         a.t += t;
         const p = ready ? 1.03 + 0.04 * clamp((pl.r.three - 0.7) / 0.25, 0, 1) : 0.96;
         a.V = Object.assign({}, V, { p: V.p * p * (1 + 0.15 * q), g: V.g * (ready ? 1.08 : 1) * (1 + q) });
@@ -6110,7 +6128,7 @@
     // 背打跨步投篮：投篮条在按下 / 转投那一刻就出现，跨步时间算进条里（poMeterEarly = 0 还原成跨步完才出条）
     const early = !!a.stride && K.poMeterEarly > 0, mT0 = a.stride ? (early ? a.t : a.stride.T) : 0, mTI = early ? a.ideal - a.t : TI, mSp = mTI + 0.12;
     const clearSkill = a.skill && !relo && !a.softSkill;
-    const meterContest = clearSkill ? 0 : vcOf(contestInfo(pl, df, V.post || V.hook || v === 'postfade' ? 'in' : 'shot'), V) * (a.rise || 1);
+    const meterContest = clearSkill ? 0 : vcOf(contestInfo(pl, finishGuard(pl, a), shotClass(a)), V) * (a.rise || 1);
     // 原有初始窗照常估算；额外收窄按徽章等折减后的实际干扰分档。
     const effectiveContest = clamp(meterContest * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
     a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), meterContest * (a.ky ? 0.5 : 1), shotKind(a), a, effectiveContest) * a.V.g * (clearSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
@@ -6531,7 +6549,7 @@
     }
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     { const S = gsk(pl, 'lay'); if (S && gTrig(pl, S, df)) { a.skill = S.id; G.ball.lastSk = { id: pl.id, sk: S.id }; } }
-    const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, df, 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
+    const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, finishGuard(pl, a), 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
     a.meter = { v: 0, gwE: gwE, done: false, color: '#fff', label: a.V.name };
     layMeter(a);
     spendStamina(pl, (v === 'spin' ? 9 : v === 'euro' || v === 'hop' ? 8 : 5) * ST.cost);
@@ -6543,22 +6561,36 @@
   function dunkAtk(p, dR) { return 0.55 * dR + 0.15 * p.r.vert + 0.15 * p.r.str + 0.15 * clamp((p.h - 1.85) / 0.35, 0, 1.2) + ba(p, 'poster', K.bgPoster); }
   function rimDef(p) { return 0.4 * p.r.intD + 0.3 * p.r.blk + 0.1 * p.r.vert + 0.1 * p.r.str + 0.1 * clamp((p.h - 1.85) / 0.35, 0, 1.2) + ba(p, 'rim', K.bgRimD); }
   // V4.3 封堵对抗：进攻对抗分 − 防守对抗分（权重见调参台「封堵对抗」）。dk = 扣篮（用扣篮能力 + 隔人暴扣徽章），否则上篮（上篮能力 + 杂耍终结）
-  // 五人场沿用原对位容差，三人场只在终结时寻找补防者。
-  function ctDef(pl, df, help = false) {
-    if (!help && G.mode !== 't5') return df;
-    let best = df, bc = df && !df.off ? contestInfo(pl, df, 'in').c : -1;
-    for (const q of G.players) if (q !== pl && !q.off && TM(q) !== TM(pl) && Math.hypot(q.x - pl.x, q.y - pl.y) < 2.7) { const c = contestInfo(pl, q, 'in').c; if (c > bc + (help ? 0 : .05)) { bc = c; best = q; } }
+  // 非出手的五人场对位保留原容差。出手时按本次动作比较实际干扰，不改盯人关系。
+  function ctDef(pl, df, cls, a) {
+    if (!cls && G.mode !== 't5') return df;
+    const range = cls ? CFG.contestRange : 2.7;
+    const strength = d => {
+      const ci = contestInfo(pl, d, cls || 'in'), k = a?.def5?.[d.id] ?? 1;
+      // 后仰等动作先折减再封顶。只看 100% 会把两名实际干扰不同的防守人判成相同。
+      if (a?.type === 'shot') return vcOf(ci, { c: a.V.c / (a.dR || 1) * k });
+      return ci.c * k;
+    };
+    let best = df, bc = df && !df.off ? strength(df) : -1;
+    for (const q of G.players) {
+      if (q === df || q.off || TM(q) === TM(pl) || Math.hypot(q.x - pl.x, q.y - pl.y) >= range) continue;
+      const c = strength(q);
+      if (c > bc + (cls ? 0 : .05)) { bc = c; best = q; }
+    }
     return best;
   }
   function thruQuality(pl, dk) {
     const r = pl.r, q = (0.4 * (dk ? r.dunk : r.lay) + K.ctThruHnd * r.hnd + 0.2 * r.spd + 0.15 * r.str) / (0.75 + K.ctThruHnd);
     return clamp((q - K.ctThruQ0) / Math.max(0.05, K.ctThruQ1 - K.ctThruQ0), 0, 1);
   }
-  // 三人场接力护框。最近的人可能已被撞倒，按实际干扰选一人结算，不累计多人干扰。
+  function shotClass(a) {
+    return a.type === 'layup' || a.type === 'dunk' || a.V.hook || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
+  }
+  // 最近的人可能已落后。投篮条、电脑时机、离手结算共用一个选人规则，五人场另算第二人的增量。
   function finishGuard(pl, a) {
     const mark = OP(pl);
-    if (G.mode !== 't3' || a.skill || a.alley) return mark;
-    return ctDef(pl, mark, true);
+    if (!teamPlay() || a.alley || (a.skill && a.skill !== 'rallen' && !a.softSkill)) return mark;
+    return ctDef(pl, mark, shotClass(a), a);
   }
   // 正面站稳或已经起跳封堵才抵消吨位收益。贴筐时两人容易重叠，沿用起跳时的相对站位。
   function rimWall(pl, d) {
@@ -6630,8 +6662,8 @@
     const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.airBody = a.airBody; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
     // 改上篮仍是同一次起跳，已经判过的封盖和出球机会不能重掷。
     if (G.mode === 't3' && !a.alley) {
-      for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN']) na[key] = a[key];
-    }
+      for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN', 'dishRoll']) na[key] = a[key];
+    } else if (G.mode === 't5' && a.jpChk) na.jpChk = true;
     if (now) { na.wp.length = 0; layMeter(na); }
     if (!held && f.ctrl !== 'cpu') na.rearm = true;
     if (cvOk(f, true)) cvSet(f, na, 'dunk2lay'); else { na.cv = 'dunk2lay'; na.cvT = 0; na.cvR = na.ideal; na.lsv = ''; }
@@ -7258,7 +7290,7 @@
       if (G.ball.lastSk?.id === pl.id && G.ball.lastSk.sk === a.skill) G.ball.lastSk = null;
       a.skill = null; a.meter.label = a.V.name; a.meter.color = '#fff';
     }
-    a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, OP(pl), 'in') * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
+    a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, finishGuard(pl, a), shotClass(a)) * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
   }
   function pumpFake(pl, T, jumped) {
     pl.fakeRun = G.time - (pl.fakeT == null ? -99 : pl.fakeT) <= K.stlFakeRepT ? (pl.fakeRun || 0) + 1 : 1; pl.fakeT = G.time; lnPump(pl);
@@ -7795,7 +7827,7 @@
     const rimB = !!(rimSkill(pl) && oa && (oa.type === 'layup' || oa.type === 'dunk' || oa.type === 'shot') && !oa.released && !oa.done && distHoop(o) < K.skRimD && Math.hypot(o.x - pl.x, o.y - pl.y) < 2.4);
     const chase = rimB || !!(chaseSkill(pl) && oa && (oa.type === 'layup' || oa.type === 'dunk') && !oa.released && !oa.done && chaseGap(oa, pl) >= K.skChaseD && Math.hypot(o.x - pl.x, o.y - pl.y) < 2.8);
     const vz = (K.bkVz0 + K.bkVzJ * pl.r.vert + (chase ? K.bkVzCh : 0)) * (1 - K.bkVzFat * fat(pl)) * (second ? Math.sqrt(K.rodJump) : 1);
-    pl.action = { type: 'block', t: 0, chase: chase, rimB: rimB, reb: reb, zmax: vz * vz / (2 * GP), rel: relPos(pl, o) }; pl.vz = vz; pl.z = 0.01; spendStamina(pl, K.bkCost * ST.cost); pl.animT = 0; sfx('jump');
+    pl.action = { type: 'block', t: 0, chase: chase, rimB: rimB, reb: reb, targetId: o.id, zmax: vz * vz / (2 * GP), rel: relPos(pl, o) }; pl.vz = vz; pl.z = 0.01; spendStamina(pl, K.bkCost * ST.cost); pl.animT = 0; sfx('jump');
     if (second) { pl.action.rodSecond = true; pl.action.rodStick = { x: inp?.mx || 0, y: inp?.my || 0 }; pl.sk.rodUntil = -Infinity; pl.cd = 0; }
     if (sealed) pl.action.benTarget = pl.sk.benTarget;
     pl.armS = null; pl.armSv = null; pl.pose.reachL = pl.pose.reachR = 1;
@@ -8510,8 +8542,8 @@
         a.meter.v = Math.max(0, (a.t - a.meter.t0) / a.meter.span);
         // 投篮条绿区跟着实时干扰变：防守人扑上来 / 起跳封盖时绿区当场收窄，和出手结算用同一个干扰值
         if (K.gwLive > 0 && (!a.skill || a.rise) && !a.released && !a.alley && a.meter.span > 0) {
-          const sk = shotKind(a), ic = sk === 'float' || sk === 'hook' || a.V.post || a.v === 'postfade' ? 'in' : 'shot';
-          const cNow = clamp(vcOf(contestInfo(pl, OP(pl), ic), a.V) * ctMul(pl, a, 'shot') * (a.skill === 'tmac' && a.rise ? tmacRise(pl, OP(pl)) : (a.rise || 1)) * (a.ky ? K.smKy : 1), 0, 1);
+          const sk = shotKind(a), df = finishGuard(pl, a);
+          const cNow = clamp(vcOf(contestInfo(pl, df, shotClass(a)), a.V) * ctMul(pl, a, 'shot') * (a.skill === 'tmac' && a.rise ? tmacRise(pl, df) : (a.rise || 1)) * (a.ky ? K.smKy : 1), 0, 1);
           const tgt = greenWidth(pl, ratingOf(pl, a), cNow, sk, a) * a.V.g * 0.2 / a.meter.span;
           a.meter.gw += (tgt - a.meter.gw) * Math.min(1, dt * K.gwLive);
         }
@@ -11248,7 +11280,7 @@
     return o;
   }
   // 动作已经确定后只抽一次松键误差。不同进攻策略共用同一套时机和干扰计算。
-  function cpuRelease(pl, a, D = diffOf(pl), c0 = contestOf(pl, OP(pl), a.type === 'layup' ? 'in' : 'shot')) {
+  function cpuRelease(pl, a, D = diffOf(pl), c0 = contestOf(pl, finishGuard(pl, a), shotClass(a))) {
     const lay = a.type === 'layup';
     return a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
   }
@@ -11285,8 +11317,8 @@
       if (a && a.type === 'move' && a.kind === 'uu') { if (a.t >= a.T * 0.7) o.a1 = true; return o; }
       if (a && (a.type === 'shot' || a.type === 'layup')) {
         if (ai.relFor !== a) {
-          ai.relFor = a; const lay = a.type === 'layup', c0 = contestOf(pl, opp, lay ? 'in' : 'shot');
-          ai.releaseAt = ai.fakeNext && (!a.postOrigin || postFakeAllowed(pl)) ? 0.08 : cpuRelease(pl, a, D, c0);
+          ai.relFor = a;
+          ai.releaseAt = ai.fakeNext && (!a.postOrigin || postFakeAllowed(pl)) ? 0.08 : cpuRelease(pl, a, D);
           ai.fakeNext = false;
         }
         const clutchLay = a.type === 'layup' && cpuLay(pl, a) && !a.V.floater && !a.postUnder && pl.r.lay >= 0.75;
@@ -12777,7 +12809,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,

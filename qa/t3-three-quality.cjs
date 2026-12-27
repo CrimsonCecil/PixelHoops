@@ -15,8 +15,8 @@
     Object.assign(p, { x: 0, y: A.HOOP.y - (opts.range || 7.0), face: Math.PI / 2, hasBall: true, opp: d, cd: 0 });
     if (opts.catch) Object.assign(p, { passCatchT: G.time - 0.08, passQuality: 0.76, catchDribbled: false });
     if (opts.mark) Object.assign(d, { x: 0, y: p.y + 1.2, face: -Math.PI / 2, stance: true, off: false });
-    if (opts.help) {
-      Object.assign(d, { off: false, x: 0, y: p.y - 0.95, stance: false });
+    if (opts.help || opts.rear) Object.assign(d, { off: false, x: 0, y: p.y - 0.95, stance: false });
+    if (opts.help || opts.frontOnly) {
       Object.assign(help, { x: 0, y: p.y + 1.2, face: -Math.PI / 2, stance: true, off: false });
       T3.T.marks = new Map([[d, p], [help, G.players[1]]]);
     }
@@ -66,7 +66,8 @@
       close: {}, early: { early: true }, catch: { catch: true },
       average: { key: 'fox' }, poor: { key: 'gobert' },
       late: { error: 0.9 }, perfect: { error: 0 },
-      deep: { range: 8.8 }, mark: { mark: true, error: 0.18 }, help: { help: true, error: 0.18 }, drift: { drift: true }, mid: { range: 5.4 }
+      deep: { range: 8.8 }, mark: { mark: true, error: 0.18 }, help: { help: true, error: 0.18 },
+      rear: { rear: true, error: 0.18 }, frontOnly: { frontOnly: true, error: 0.18 }, drift: { drift: true }, mid: { range: 5.4 }
     };
     const pairs = {};
     for (const [k, opts] of Object.entries(cases)) {
@@ -96,9 +97,11 @@ if (typeof require === 'function' && require.main === module) {
     }
     assert(pairs.early.on.e < 0 && pairs.close.on.e > 0, 'near-green helps both sides of the timing window');
     assert(pairs.average.delta > 0 && pairs.average.delta < pairs.close.delta, 'attribute advantage for the better shooter');
-    for (const k of ['poor', 'late', 'perfect', 'deep', 'mark', 'help', 'drift', 'mid']) assert.equal(pairs[k].delta, 0, k + ': no boost outside intended quality');
-    assert(!pairs.mark.on.green && !pairs.help.on.green && pairs.mark.on.c >= .2 && pairs.help.on.c < .2 && pairs.help.on.helpC >= .2,
+    for (const k of ['poor', 'late', 'perfect', 'deep', 'mark', 'help', 'frontOnly', 'drift', 'mid']) assert.equal(pairs[k].delta, 0, k + ': no boost outside intended quality');
+    assert(!pairs.mark.on.green && !pairs.help.on.green && pairs.mark.on.c >= .2 && pairs.help.on.c >= .2 && pairs.help.on.helpC >= .2,
       'real front help and direct contests both close the bonus on near-green releases');
+    assert(pairs.rear.on.c < .2 && pairs.frontOnly.on.c >= .2);
+    assert.equal(pairs.help.on.c, pairs.frontOnly.on.c, 'a nearer trailing defender cannot erase or duplicate the real closeout');
     assert.equal(pairs.drift.on.v, 'drift');
     assert.deepEqual(fake, { read: true, action: 'fake', held: true, attempts: 0 }, 'fast catch prep cannot turn the AI fake into a shot');
   }
