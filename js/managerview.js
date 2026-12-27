@@ -14,6 +14,13 @@
   const pad = n => String(n).padStart(2,'0');
   let root, actions, selected = null, out = -1, confirmReset = false, editing = null;
   let lastSign = null, cancelDrag, cancelLiveDrag, liveRoster, officeUndo, bonusRun = null;
+  // 只属于这次经理人选择，不写入赛季存档。切换时不要重绘已翻开的选秀卡。
+  let brain = false;
+  function setBrain(on) {
+    brain = on;
+    root.querySelectorAll('[data-gm-brain]').forEach(b =>
+      b.setAttribute('aria-pressed', (b.dataset.gmBrain === '1') === brain));
+  }
   function portraits(el) {
     el.querySelectorAll('[data-gm-face]').forEach(c => {
       if (!c.closest('.mg-tactic-host')) window.__portrait(c,c.dataset.gmFace,+c.dataset.side);
@@ -27,9 +34,15 @@
   }
   function header(r) {
     const n = r.wins.length;
-    return `<header class="mg-head">
+    return `<header class="mg-head mg-entry">
       <button data-act="back">← 本地开打</button><span class="mg-brand">街区经理人　/　霓虹联赛</span>
       <button data-act="profile" aria-haspopup="dialog"><canvas width="40" height="40" aria-hidden="true"></canvas><span></span><small>资料</small></button>
+      <div class="mg-brain" role="group" aria-label="两队半场攻防 AI">
+        <span>攻防 AI</span>
+        <button data-gm-brain="0" aria-pressed="${!brain}" title="两队半场攻防沿用原版判断">原版</button>
+        <button data-gm-brain="1" aria-pressed="${brain}" title="进攻看视野和接球威胁，防守按对位、预判和回防能力选择协防">AI 大脑</button>
+        <small>两队半场攻防${n<M.stages.length&&r.lives?'<span>计入战绩</span>':''}</small>
+      </div>
       <span class="mg-season">${n} 胜　${r.losses} 负</span>
       ${n<M.stages.length?lives(r.lives):''}
       </header>`;
@@ -319,7 +332,8 @@
         <p>${w.team.map(k=>star(k).name).join(' / ')}</p></section>`).join('')}</div>
     </details>`;
   }
-  function leave() {
+  function leave() { brain=false; clearBoard(); }
+  function clearBoard() {
     officeUndo=null;
     cancelDrag?.();
     cancelLiveDrag?.();
@@ -329,7 +343,7 @@
   }
   function render() {
     const r = M.get();
-    leave();
+    clearBoard();
     if (bonusRun!==r) bonusRun=null;
     const cleared=r.wins.length===M.stages.length, archive=cleared && !bonusRun;
     root.classList.toggle('mg-packing', !archive && !!r.pack);
@@ -394,6 +408,7 @@
       PH.playerDetail.show(star(detail),side,'街区经理人',b,'返回球队',{keys,getKeys,draft:true});
       return;
     }
+    if (b.hasAttribute('data-gm-brain')) { setBrain(b.dataset.gmBrain==='1'); return; }
     if (act==='profile') { PH.managerProfile.show(); return; }
     if (act==='back') { actions.back(); return; }
     if (act==='celebrate') { celebrate(); return; }
@@ -403,7 +418,7 @@
       root.querySelector('[data-gm-main]')?.focus({preventScroll:true});
       return;
     }
-    if (act==='start') { actions.start(bonusRun===r); return; }
+    if (act==='start') { actions.start(bonusRun===r,brain); return; }
     if (act==='undo-office' && officeUndo) { applyDirect(officeUndo); return; }
     if (act==='tactics' || act==='lineup') {
       editing={origin:`[data-act="${act}"]`,undo:[],...snapshot(r)};
@@ -518,5 +533,5 @@
       }
     });
   }
-  PH.managerView = { cancelLiveDrag:()=>cancelLiveDrag?.(), celebrate, lives, mount, open, leave, back, timeout, focus, role };
+  PH.managerView = { cancelLiveDrag:()=>cancelLiveDrag?.(), celebrate, lives, mount, open, leave, setBrain, back, timeout, focus, role };
 })();
