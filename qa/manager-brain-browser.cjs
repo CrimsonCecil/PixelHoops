@@ -120,7 +120,29 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await click('[data-act=apply]'); await choice(true);
       const ready=await saved();
       await click('[data-act=start]'); await live(true);
-      await shot('live'); await click('#gm-speed');
+      // 检查实际画到球场上的两队文字，并确认开关不写入球队存档。
+      await page.evaluate(()=>{
+        const c=PH.render.getCtx(), paint=c.fillText;
+        window.thoughts=new Set();
+        c.fillText=function(...args) {
+          if(this.fillStyle==='#ffda70'||this.fillStyle==='#86e2ff') window.thoughts.add(this.fillStyle);
+          return paint.apply(this,args);
+        };
+      });
+      const toggle=async on=>{
+        await click('#btn-pause'); await click('#btn-disp');
+        assert.equal(await page.getAttribute('#btn-thoughts','aria-pressed'),String(!on));
+        await click('#btn-thoughts');
+        assert.equal(await page.textContent('#btn-thoughts'),on?'球员想法 开':'球员想法 关');
+        if(on)await shot('thoughts-setting');
+        await click('[data-testid=set-back-disp]'); await click('#btn-resume');
+      };
+      await shot('live');
+      assert.equal(await page.evaluate(()=>thoughts.size),0);
+      await toggle(true);
+      await page.waitForFunction(()=>thoughts.size===2);
+      await shot('thoughts');
+      await click('#gm-speed');
       assert.equal(await page.textContent('#gm-speed'),'2×');
       await click('#gm-change'); await click('#gm-break [data-act=resume]');
       await click('#btn-pause'); await click('#btn-restart'); await live(true);
@@ -130,10 +152,22 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await click('#front-solo'); await click('#front-manager');
       if(await page.locator('#gm-profile[open]').count())await click('#gm-profile [data-cancel]');
       await menu(); await choice(false);
-      await click('[data-act=start]'); await live(false); await shot('original'); await quit();
+      await page.evaluate(()=>thoughts.clear());
+      await click('[data-act=start]'); await live(false);
+      await page.waitForFunction(()=>thoughts.size===2);
+      await toggle(false);
+      await page.evaluate(()=>thoughts.clear());
+      await shot('original');
+      assert.equal(await page.evaluate(()=>thoughts.size),0);
+      await quit();
       await click('#front-solo'); await click('[data-testid=solo-t3]'); await click('[data-testid=btn-start]');
       await page.waitForFunction(()=>PH.T3.T.on);
       assert.equal(await page.evaluate(()=>!!(PH.T3.T.manager||PH.T3.T.brain)),false,'普通 3V3 不启用经理人 AI');
+      await page.evaluate(()=>{ if(PH.game.G.intro)PH.game.introEnd() });
+      // 普通三对三的触控摇杆区在设置键前面，用 Esc 打开菜单检查选项隔离。
+      await page.keyboard.press('Escape'); await click('#btn-disp');
+      await page.waitForSelector('#set-disp:visible');
+      assert.equal(await page.isVisible('#btn-thoughts'),false);
       await page.goto(origin+'/?mode=manager&brain=1',{waitUntil:'domcontentloaded'});
       await menu(); await choice(true); await page.waitForSelector('[data-act=start]');
       assert.equal(await saved(),ready);

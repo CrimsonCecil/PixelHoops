@@ -26,6 +26,7 @@
   const localTeamSide = () => team3Side ?? Number(localControlSlot() >= 3);
   const team3Name = (side) => side ? '红队' : '蓝队';
   try {
+    G.vopt.thoughts = localStorage.getItem('ph_manager_thoughts') === 'on';
     if (localStorage.getItem('ph_control3') === 'team') control3 = 'team';
     const savedSlot = Number(localStorage.getItem('ph_circuit_control_slot'));
     if (Number.isInteger(savedSlot) && savedSlot >= 0 && savedSlot < 3) circuitSlot = savedSlot;
@@ -1738,6 +1739,7 @@
     setV = v; for (const k of ['main', 'rules', 'sound', 'disp', 'forfeit']) show('set-' + k, k === v);
     $('pause').classList.toggle('inmenu', screen === 'menu');
     $('pause').querySelector('.panel').classList.toggle('wide-sub', v === 'rules');
+    show('btn-thoughts', screen === 'menu' || screen === 'play' && !!managerMatch);
     // 5V5 的显示设置只有球员信息（入场动画/投篮反馈/回放/特写/热区是 1V1/3V3 的）
     for (const id of ['btn-intro', 'btn-fb', 'btn-hz', 'btn-stamina', 'btn-arrow', 'btn-poss']) show(id, screen !== 'play5');
     $('set-title').textContent = v === 'forfeit' ? '放弃本场？' : v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : '设置'; setLabels(); clearPf();
@@ -1746,6 +1748,8 @@
     $('btn-music').textContent = '音乐 ' + (PH.audio.musicOn ? '开' : '关');
     $('btn-sfx').textContent = '音效 ' + (PH.audio.sfxOn ? '开' : '关');
     $('btn-info').textContent = '球员信息 ' + (opts.info === 'show' ? '显示' : '隐藏');
+    $('btn-thoughts').textContent = (screen === 'menu' ? '经理人 · ' : '') + '球员想法 ' + (G.vopt.thoughts ? '开' : '关');
+    $('btn-thoughts').setAttribute('aria-pressed', String(!!G.vopt.thoughts));
     $('btn-intro').textContent = '入场动画 ' + (opts.intro !== 'off' ? '开' : '关');
     $('btn-fb').textContent = '投篮反馈 ' + (opts.fb === 'detail' ? '详细' : '精简');
     $('btn-hz').textContent = '热区显示 ' + (G.vopt.hz !== false ? '开' : '关');
@@ -2033,6 +2037,11 @@
   $('btn-info').addEventListener('click', () => { toggleInfo(); setLabels(); });
   $('btn-intro').addEventListener('click', () => { opts.intro = opts.intro === 'off' ? 'on' : 'off'; setLabels(); refreshMenu(); });
   const saveV = () => setLabels();
+  $('btn-thoughts').addEventListener('click', () => {
+    G.vopt.thoughts = !G.vopt.thoughts;
+    try { localStorage.setItem('ph_manager_thoughts', G.vopt.thoughts ? 'on' : 'off'); } catch (e) { /* 仅本次生效 */ }
+    saveV();
+  });
   $('btn-hz').addEventListener('click', () => { G.vopt.hz = G.vopt.hz === false; saveV(); });
   $('btn-stamina').addEventListener('click', () => { G.vopt.stamina = G.vopt.stamina === false; saveV(); });
   $('btn-arrow').addEventListener('click', () => { G.vopt.arrow = G.vopt.arrow === false; saveV(); });
@@ -2898,6 +2907,21 @@
       d.style.opacity = f.t > 1 ? String(Math.max(0, 1 - (f.t - 1) / 0.3)) : '1';
     }
   }
+
+  // 手机横屏时球员卡会移到比分牌下方。球员想法最后排版，给现有界面和投篮反馈让位。
+  const thoughtObstacles = ['scorebar', 'pc0', 'pc1', 'notice', 'bcol0', 'bcol1', 'scol0', 'scol1'].map($).concat(fpool);
+  function drawThoughts(courtTags) {
+    const bounds = stage.getBoundingClientRect();
+    for (const el of thoughtObstacles) {
+      if (el.style.display === 'none') continue;
+      const r = el.getBoundingClientRect();
+      if (r.width && r.height) courtTags.push({
+        x0: (r.left - bounds.left) / scale, x1: (r.right - bounds.left) / scale,
+        y0: (r.top - bounds.top) / scale, y1: (r.bottom - bounds.top) / scale
+      });
+    }
+    PH.managerThoughts.draw(G, PH.T3.T, courtTags);
+  }
   // 同一组粒子反复使用。两轮爆点分别跟随出字和碎裂尾音，不影响比赛随机数。
   function winShards(layer) {
     if (FIG_REDUCED.matches || layer.querySelector('.win-shard')) return;
@@ -2913,7 +2937,7 @@
     }
     layer.append(pieces);
   }
-  function hud(foulWipe) {
+  function hud(foulWipe, courtTags) {
     frameN++;
     stage.classList.toggle('replay', !!(G.replay?.view && screen === 'play'));
     if (frameN % 30 === 0) padScan();
@@ -2961,6 +2985,8 @@
       }
     }
     drawFloats();
+    if (managerMatch && G.vopt.thoughts && courtTags && !foulWipe && G.phase === 'live' && !G.intro && !PH.tapeView.open)
+      drawThoughts(courtTags);
     const b = !foulWipe && G.banner, be = $('banner');
     if (b) { if (be.classList.contains('hidden') || be.firstElementChild.textContent !== b.text) { be.classList.remove('hidden'); be.style.animation = 'none'; void be.offsetWidth; be.style.animation = ''; } be.firstElementChild.textContent = b.text; be.firstElementChild.style.color = b.color; be.lastElementChild.textContent = /^入场/.test(b.sub || '') ? '' : b.sub; be.lastElementChild.style.display = !b.sub || /^入场/.test(b.sub) ? 'none' : ''; be.style.borderLeftColor = b.color; be.classList.toggle('top', !!b.top); }
     else be.classList.add('hidden');
@@ -4293,9 +4319,9 @@
     const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
     const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;
     const oopFocus = !courtside && localAlleyPace() && GM.alleyPace(true) < 1;
-    R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0, passHud3());
+    const courtTags = R.render(courtside ? PH.courtside.scene(dt) : G, dt, courtside ? PH.courtside.frameCamera : null, scoreY, oopLead, oopFocus, impactHud, impactLead, matchConfig ? localSlot : 0, passHud3());
     if (courtside) PH.courtside.paint(canvas, dt);
-    hud(!!foulLabel); cutin(); talkBox();
+    hud(!!foulLabel, courtTags); cutin(); talkBox();
     const dbg = $('debug');
     if (debug) { dbg.classList.remove('hidden'); dbg.textContent = 'FPS ' + fps.toFixed(0) + ' · ' + G.phase + ' · 进攻 ' + G.off + ' · 球 ' + G.ball.state + (G.mode === 't3' && PH.T3?.T.on ? ' · 模式 ' + PH.T3.modes().map((x) => x.name + ' ' + x.label + ' ' + Math.round(x.P[x.m] * 100) + '%').join(' / ') : ''); } else dbg.classList.add('hidden');
   }

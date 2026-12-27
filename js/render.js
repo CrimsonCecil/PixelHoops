@@ -3490,6 +3490,7 @@
       }
       placed.push(tag);
     }
+    return placed;
   }
   // 3V3 比赛镜头（参考 2K 街球 / 公园的跟随机位）：机位在跟随点正后方，朝向篮筐，
   // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、投篮飞行、抢板时跟球。
@@ -4157,7 +4158,8 @@
     }
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
-    if (teamTags) { if (!intro3 || RP) teamNameTags(G.players, H - 13, G, ball); }
+    let courtTags;
+    if (teamTags) { if (!intro3 || RP) courtTags = teamNameTags(G.players, H - 13, G, ball); }
     else { const tags = [];
       for (const p of G.players) {
         if (!(p.ring || curOn(p, G)) || p.off || !p.arch || RP || p.dummy) continue;
@@ -4226,6 +4228,7 @@
     }
     if (fade) { const t = replay.returnT; ctx.globalAlpha = 1 - t * t * (3 - 2 * t); ctx.drawImage(rpcv, 0, 0); ctx.globalAlpha = 1; }
     if (warmCam) Object.assign(cam, warmCam);
+    if (!courtside && !replay) return courtTags;
   }
 
   PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, courtShake, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
