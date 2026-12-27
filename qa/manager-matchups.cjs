@@ -14,7 +14,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await page.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
     await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>!!window.advanceTime);
+    await page.waitForFunction(()=>!!window.advanceTime && !!document.querySelector('#manager-board'));
     const team=['curry','giannis','sengun'], plan={core:0,attack:'pick',defense:'rim',matchups:[2,0,1],switchRule:'stay'};
     const mount = live=>page.evaluate(({team,plan,live})=>{
       const root=document.querySelector(live?'#gm-break':'#manager-board'), menu=document.querySelector('#menu');
