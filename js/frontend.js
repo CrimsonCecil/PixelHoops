@@ -73,7 +73,13 @@
     }
     if (confirm && !back) next.click();
   }
+  function brainSwitch() {
+    return '<div class="t3-control-switch t3-brain" role="group" aria-label="电脑球员攻防 AI">' +
+      '<button type="button" data-brain3="0" aria-pressed="' + !ctx.opts.brain + '" title="电脑球员使用原版攻防">原版</button>' +
+      '<button type="button" data-brain3="1" aria-pressed="' + ctx.opts.brain + '" title="电脑球员根据视野、能力和站位判断攻防">AI 大脑</button></div>';
+  }
   function go(next) {
+    if (['home','solo','lobby'].includes(next)) ctx.opts.brain = true;
     if (quitOpen()) quitBox(false, false, false);
     const restoreFocus = document.activeElement !== $('menu') && $('menu').contains(document.activeElement);
     generation++; clearInterval(listTimer); listTimer = null; listBusy = false;
@@ -111,6 +117,7 @@
     go('circuit');
     if (pad) $('circuit-board').querySelector('[data-cc-main]')?.classList.add('pf');
     $('menu').scrollTop = 0;
+    $('circuit-board').querySelector('.cc-crew-controls .t3-brain')?.scrollIntoView({ block: 'nearest' });
   }
   function leaveCircuit() {
     const pad = !!$('circuit-board').querySelector('.pf');
@@ -433,7 +440,9 @@
     };
     $('front-solo').onclick = () => go('solo'); $('front-online').onclick = () => { previous = 'lobby'; go('lobby'); };
     $('front-back').onclick = () => leave(previous);
+    $('ma-t3-control').insertAdjacentHTML('beforebegin', brainSwitch());
     PH.circuitView.mount($('circuit-board'), { start: () => ctx.circuitStart(), back: leaveCircuit,
+      brainSwitch, brain:() => ctx.opts.brain, setBrain:on => { ctx.opts.brain = on; },
       control3: ctx.control3, setControl3: ctx.setControl3, circuitSlot: ctx.circuitSlot, setCircuitSlot: ctx.setCircuitSlot });
     $('front-circuit').onclick = openCircuit;
     PH.managerView.mount($('manager-board'), { start:ctx.managerStart, back:leaveManager, resume:ctx.managerResume, forfeit:ctx.managerForfeit });
@@ -442,6 +451,10 @@
       const b = e.target.closest('button, a[data-home]'); if (!b) return;
       if (b.matches('a')) e.preventDefault();
       if (b.hasAttribute('data-home')) leave('home');
+      if (b.hasAttribute('data-brain3') && view === 'select' && fmt() === 't3' && ctx.room.role !== 'guest') {
+        ctx.opts.brain = b.dataset.brain3 === '1';
+        PH.audio.play('ui'); ctx.redraw();
+      }
       if (b.dataset.homeFormat) choose(b.dataset.homeFormat, false, 'home');
       if (b.dataset.format) choose(b.dataset.format);
       if (b.dataset.tool) $('btn-' + b.dataset.tool).click();

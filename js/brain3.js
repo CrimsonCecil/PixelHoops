@@ -1,4 +1,4 @@
-// PIXEL HOOPS - 经理人 3V3 实验攻防。每人独立观察、比较机会，再提交一份输入。
+// PIXEL HOOPS - 3V3 电脑球员攻防。每人独立观察、比较机会，再提交一份输入。
 (function () {
   'use strict';
   const PH = window.PH;
@@ -53,6 +53,7 @@
           stun: p.stun || 0,
           screened: Math.max(0, (p.screenSlow3 || 0) - G.time),
           hasBall: p.hasBall,
+          human: p.ctrl !== 'cpu',
           gathered: p.hasBall && (!!p.dribDead || !!p.uuShot) && !p.action,
           // 按本人投篮动作和接球准备估算起手时间，不能把所有运球和接球都算成同一拍。
           driftSpan: canAct && p.speed > 3 ? A.driftSpan3(p) : 0,
@@ -172,7 +173,7 @@
         E.seen.delete(q.id);
         continue;
       }
-      others.push(Object.freeze({ ...last.data, age, sight: age ? 'memory' : center ? 'focus' : 'edge' }));
+      others.push(Object.freeze({ ...last.data, human: q.human, age, sight: age ? 'memory' : center ? 'focus' : 'edge' }));
     }
     const facingRim = Math.abs(wrap(Math.atan2(H.y - self.y, H.x - self.x) - E.gaze)) < half;
     return { self, f, clock, signal, hoop: H, others, facingRim };
@@ -289,7 +290,8 @@
 
   // 按到球时刻比较接球价值和线路。读取的坐标都来自传球人当前的观察与短期记忆。
   // 飞行时间、球高来自比赛的无误差弹道，预判不会抽走真实传球或防守用的随机数。
-  function deliveries(view, q, defs) {
+  const rimGuarded = (defs, foot) => defs.some((g) => dist(g, H) < 1.45 && dist(g, foot) < 2.5 && g.r.blk > 0.73);
+  function deliveries(view, q, defs, requested) {
     const { self: p, hoop: H, physics: F, clock } = view;
     const t = p.t,
       length = dist(p, q),
@@ -395,7 +397,7 @@
       );
       const pressure = clamp(1 - Math.min(clear, space) / 2.14),
         laneRisk = 0.3 * clamp((1.06 - separation) / 0.65);
-      const guarded = defs.some((g) => dist(g, H) < 1.45 && dist(g, foot) < 2.5 && g.r.blk > 0.73);
+      const guarded = rimGuarded(defs, foot);
       const alley = oop
         ? { ...foot, quality, vision: read, finish, duration, pressure, lane: laneRisk, heat, run, into: run, planted: guarded }
         : null;
@@ -474,6 +476,10 @@
         inside
       });
     }
+    if (requested) {
+      route(requested);
+      return options;
+    }
     route('chest');
     if (length > 5.4) route('skip');
     if (length > 1.55 && (cut || ground < 1.3) && length < 8.7) route('bounce');
@@ -546,6 +552,7 @@
     let best;
     for (const q of mates) {
       if (
+        q.human ||
         !q.visible ||
         !q.ready ||
         q.tired ||
@@ -948,7 +955,7 @@
         mem.intent = { ...win, start: cont ? old.start : f };
       } else mem.intent = null;
       const out = { kind: win.kind, why: win.why, options };
-      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick'])
+      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command'])
         if (win[k] !== undefined) out[k] = win[k];
       if (look) out.look = xy(look);
       return out;
@@ -1063,6 +1070,28 @@
     const shooter = r.three >= 0.73 && (r.three + 0.06 >= explosive || handler > 0.55);
     const strength = 0.57 * r.str + 0.2 * r.oreb + 0.23 * (r.post || 0);
     if (own) {
+      // 真人叫球、叫投、站定掩护只提供合法候选。已起手的动作仍按同一套规则完成。
+      const action = view.command;
+      if (action && (action.kind === 'shot' ? p.canShoot : action.kind !== 'pass' || p.canPass)) {
+        if (action.pass && action.pass !== 'alley') {
+          // 站位能传不代表提前量能穿过防线。用同一个接球点判断拦截和执行传球。
+          const mate = fresh.find((q) => q.id === action.to);
+          const line = mate && deliveries(view, mate, defs, action.pass)[0];
+          if (line) add('pass', action.value, action.why, { ...action, target: line.target, command: true }, line.blocked);
+        } else {
+          const covered = action.pass === 'alley' && rimGuarded(defs, action.target);
+          add(action.kind, action.value, action.why, { ...action, command: true }, covered ? '护筐人仍在空接点' : '');
+        }
+      }
+      // 真人松开 B 后，别迎着刚放开的掩护人换手。受压且两人还挤在一起时先从外肩让出顺下路线。
+      const partner = view.released != null && mates.find(q => q.id === view.released && q.age < 8);
+      const separate = partner && d > 4 && !p.dead && !urgency && gap < 1.9 && dist(p, partner) < 1.8;
+      if (separate) {
+        const side = Math.sign(h.y * (p.x - partner.x) - h.x * (p.y - partner.y)) || 1;
+        const target = offset(p, h, -0.5, -side * 1.1);
+        if (dist(target, partner) > dist(p, partner) && room(defs, target, 0.18) > 0.9)
+          add('move', 1.1, '给顺下队友让出切入路线', { route: 'spaceRoll', target });
+      }
       const { releaseTime, releaseGap, likelyGap, crowded, checked, displaced } = shotWindow(view, defs, forward, gapShot);
       const shotValue = rangeValue(r, outsideArc ? Math.max(d, 6.76) : Math.min(d, 6.72), likelyGap, true);
       // 连续换目标不清零，只有真正缩短到篮筐的距离才算推进。
@@ -1126,6 +1155,7 @@
         );
       if (
         !link &&
+        !view.manualWall &&
         !view.pick &&
         !paired &&
         signal !== 'iso' &&
@@ -1141,7 +1171,7 @@
         const side = Math.sign(h.x * (nearPick.y - p.y) - h.y * (nearPick.x - p.x));
         if (side) mem.pick = { id: nearPick.id, side, start: f };
       }
-      if (signal === 'pick' || signal === 'iso' || signal === 'paint') mem.pick = null;
+      if (view.manualWall || signal === 'pick' || signal === 'iso' || signal === 'paint') mem.pick = null;
       const pick = mem.pick,
         using = pick && mates.find((q) => q.id === pick.id && q.age <= 8);
       const phase = using ? (f - pick.start) / 60 : Infinity;
@@ -1340,6 +1370,8 @@
         bestValue = -Infinity,
         deniedOutlet;
       for (const q of mates) {
+        // 有人主动要球时只按该指令的线路判断，不再由普通传球候选绕过拦截检查。
+        if (q.id === view.requested || q.id === action?.to || q.id === view.planted) continue;
         const setting = nearPick === q && d > 4 && gap < 2;
         for (const route of deliveries(view, q, defs)) {
           const { to, target: foot, receiveSpace: space, inside } = route;
@@ -1472,6 +1504,7 @@
         else if (path > 0.55) add('move', 1.03, '沿递球队友外肩加速攻筐', { route: 'turn', target, sprint: true });
       } else if ((signal === 'auto' || signal === 'pick') && !p.dead && !urgency && !view.pick?.roll) {
         const begin =
+          !view.manualWall &&
           !view.pick &&
           !mem.pick &&
           !pressured &&
@@ -1631,6 +1664,8 @@
       }
       const inTurn = paired && exploit && screen.hit != null && f - screen.hit < 36 && !pressured;
       const dribble =
+        action?.kind !== 'useScreen' &&
+        !separate &&
         !inTurn &&
         around &&
         p.canHandle &&
@@ -2296,7 +2331,7 @@
       const leave = danger * (0.58 + 0.3 * sense) + (perimeter && arc ? 0.31 : 0) - 0.18 * rim;
       const hold = previous?.h === h && previous.helper === p;
       const help = cost + leave - (hold ? 0.19 + 0.17 * p.r.dcon : 0);
-      const available = (!p.action && !p.stun && p.z < 0.1) || (hold && !p.stun && p.action?.type === 'block');
+      const available = p.ctrl === 'cpu' && ((!p.action && !p.stun && p.z < 0.1) || (hold && !p.stun && p.action?.type === 'block'));
       const front =
         depth < 3.55 &&
         dist(ball, mark) > 3.0 &&
@@ -2347,7 +2382,7 @@
     const eligible = reads.filter((a) => a.available).sort((a, b) => a.help - b.help);
     const best = eligible[0];
     if (best && beaten && emergency) {
-      const left = reads.find((a) => a !== best);
+      const left = reads.find((a) => a !== best && a.p.ctrl === 'cpu');
       const helper = best.p,
         next = left?.p;
       // 比较两种回位的总耗时，优先让危险接应人有防守，避免两名防守人都去堵球。
@@ -2365,7 +2400,7 @@
     // 只保留这一帧的位置目标。已接手持球和轮转的人按真实新对位执行。
     const orders = [];
     for (const a of reads)
-      if (a.kind !== 'help' && a.kind !== 'recover')
+      if (a.p.ctrl === 'cpu' && a.kind !== 'help' && a.kind !== 'recover')
         orders[a.p.id] = { mark: a.m.id, spot: a.home, sprint: a.sprint, kind: a.kind };
     return { orders, reads: reads.map((a) => ({ id: a.p.id, mark: a.m.id, kind: a.kind, danger: a.danger, cost: a.help })) };
   }
@@ -2405,10 +2440,14 @@
     let roll, active;
     function step(h) {
       const out = [];
-      const off = G.players.filter((p) => p.tm === G.off);
+      // 每一拍按实际控制权选人。所有人都出现在观察中，真人和正在执行指定配合的人不领自主输入。
+      const wall = T.pick?.command ? T.pick : null;
+      const off = G.players.filter((p) => p.tm === G.off && p.ctrl === 'cpu' && !p.off &&
+        p !== wall?.s && !(wall?.offball && wall.h === p && p !== h) &&
+        p !== T.handoff?.to && !(T.pass && !T.pass.delivery && p === T.pass.to));
       if (T.pass) {
         roll = active = null;
-        clearPick();
+        if (!wall) clearPick();
         const pass = T.pass;
         // 球飞行时仍在观察。接球人先转头看向篮筐；不能把没看到的领防人当成空位。
         if (states && team === G.off) {
@@ -2468,10 +2507,11 @@
         alleyRisk: GM.K.t3AlleyAiRisk,
         alleyEnabled: GM.K.t3AlleyAiFreq > 0
       };
-      const link = active?.owner === h && active.acquired === T.acquired && active.call.signal === signal ? active.call : null;
+      const link = !wall && active?.owner === h && h.ctrl === 'cpu' && active.acquired === T.acquired &&
+        active.call.signal === signal && G.players[active.call.mate].ctrl === 'cpu' ? active.call : null;
       // 只广播真实站定和接触，不把队友本帧尚未执行的动作当信号。
       const P = T.pick;
-      if (roll && (roll.h !== h.id || frame > roll.until || dist(G.players[roll.s], H) < 2.1)) roll = null;
+      if (roll && (wall || roll.h !== h.id || frame > roll.until || dist(G.players[roll.s], H) < 2.1)) roll = null;
       let pick = roll;
       if (P && !P.offball && P.h === h) {
         const elapsed = G.time - P.at;
@@ -2486,7 +2526,7 @@
           exit: P.handoff?.exit,
           wide: P.handoff?.wide
         };
-        if (P.contact ? G.time >= P.release : elapsed > (P.handoff?.turn ? 0.46 : 0.68)) {
+        if (!wall && (P.contact ? G.time >= P.release : elapsed > (P.handoff?.turn ? 0.46 : 0.68))) {
           roll = pick = { ...pick, exchange: false, roll: true, until: frame + 50 };
         }
       }
@@ -2499,6 +2539,11 @@
           {
             ...view,
             physics,
+            command: p === h ? api.playerCall(p) : null,
+            requested: T.request?.h === p ? T.request.p.id : undefined,
+            manualWall: !!wall,
+            planted: wall?.s.screen3 ? wall.s.id : undefined,
+            released: T.manualRoll?.h === p && T.manualRoll.until > G.time ? T.manualRoll.s.id : undefined,
             shortSpots: api.shortSpots,
             link,
             pick,
@@ -2529,6 +2574,8 @@
           }
           if (st.pump) o.plannedJumper = true;
           o[a.btn || 'a1'] = a.t < st.release;
+        } else if (c.kind === 'useScreen') {
+          out[i] = api.pickHandler(p) || o;
         } else if (c.kind === 'move' || c.kind === 'handle' || c.kind === 'finish') {
           const cmd = (out[i] = go(p, c.target.x, c.target.y, c.sprint, c.route === 'cut' ? 'cut' : null));
           if (p.hasBall && c.route === 'turn' && c.sprint && dist(p, c.target) > 0.7) cmd.sprint = true;
@@ -2548,6 +2595,7 @@
           Object.assign(o, { plannedStep: true, a3: true, dx: u.x, dy: u.y });
         } else if (c.kind === 'shot') {
           const cmd = (out[i] = pressJumpShot(p));
+          if (c.command && cmd.a1) T.shootCall = null;
           if (c.route === 'drift') {
             const dir = axis(p, c.target);
             cmd.mx = dir.x;
@@ -2555,10 +2603,10 @@
           }
         }
       }
-      applyScreen(api, h, choices, out, off);
+      if (!wall && !T.handoff) applyScreen(api, h, choices, out, off);
       const c = choices[h.id];
-      active = c.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
-      if (c.kind === 'pass') send(h, G.players[c.to], c.pass, c.exchange || null, c);
+      active = c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
+      if (c?.kind === 'pass') send(h, G.players[c.to], c.pass, c.exchange || null, c.command && c.pass === 'alley' ? null : c);
       return out;
     }
     return session;

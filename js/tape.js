@@ -49,8 +49,8 @@
     G.tape = G.mode === 'demo' ? null : { v: 2, meta: { mode: G.mode, title: '', players: G.players.map(p => (p.arch || p.a || {}).name || p.key || String(p.id)), date: new Date().toISOString(), dur: 0, dt: G.mode === 't5' ? 1 / 15 : 1 / 30 }, frames: [], inputs: [], passes: [] };
     if (G.tape && local != null && local >= 0) G.tape.meta.localSeat = local;
     // 按开赛时实际启用的引擎留存，不从战术、队名或播放时的开关推断。
-    if (G.mode === 't3' && PH.T3?.T?.manager) {
-      G.tape.meta.camera = 'manager';
+    if (G.mode === 't3' && PH.T3?.T) {
+      if (PH.T3.T.manager) G.tape.meta.camera = 'manager';
       G.tape.meta.brain = !!PH.T3.T.brain;
     }
     if (G.tape && G.mode === 't5') G.tape.meta.teams = PH.T5.T.tm.map(t => t.ab || t.key);
