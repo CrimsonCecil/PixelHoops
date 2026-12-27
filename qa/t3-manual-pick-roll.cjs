@@ -33,7 +33,8 @@ function run(decision) {
   // 凯斯勒扑向球，怀特被留在原掩护点。封线对照另用锡安从弱侧缩进来护住口袋传球。
   Object.assign(big, { x: h.x + 0.7, y: h.y + 0.9, vx: 0, vy: 0 });
   Object.assign(d, { ctrl: 'p1', x: s.x - 0.29, y: s.y - 0.83, vx: 0, vy: 0 });
-  if (decision === 'deny') Object.assign(help, { x: s.x - 0.65, y: s.y + 1.5, vx: 0, vy: 0 });
+  // 空篮对照先由弱侧保护口袋线，避免顺下人刚启动就已接球。
+  if (decision === 'deny' || decision === 'rim') Object.assign(help, { x: s.x - 0.65, y: s.y + 1.5, vx: 0, vy: 0 });
   T.nextPass = G.time + 1.15;   // 隔离普通空位传球：这一秒只观察挡拆制造的短传窗口
   h.m3 = { on: true, m: 'pnr' };
   const start = game.distHoop(s);
@@ -45,6 +46,7 @@ function run(decision) {
       Object.assign(G.ball, { x: h.x, y: h.y, z: 1 });
       Object.assign(d, { x: h.x + 0.48, y: h.y - 0.79, vx: 0, vy: 0 });
       Object.assign(big, { x: 5, y: 8, vx: 0, vy: 0 });
+      Object.assign(help, { x: -5.8, y: 9.4, vx: 0, vy: 0 });
       const front = q => (q.x - h.x) * (A.HOOP.x - h.x) + (q.y - h.y) * (A.HOOP.y - h.y);
       assert(dist(h, d) < 1.2 && [d, big, help].every(q => front(q) < 0 || laneDistance(h, A.HOOP, q) > 2));
       assert(dist(h, s) > 1.5 && game.distHoop(s) < 4.7 && s.vy > 1.35 && laneDistance(h, s, d) > 0.7,
@@ -55,7 +57,7 @@ function run(decision) {
     const dx = (h.x + s.x) / 2 - help.x, dy = (h.y + s.y) / 2 - help.y, len = Math.max(0.75, Math.hypot(dx, dy));
     const pressure = Math.min(...[d, big, help].map(q => dist(h, q)));
     const lane = Math.min(...[d, big, help].map(q => laneDistance(h, s, q)));
-    tick(move, decision === 'deny' ? { mx: dx / len, my: dy / len, sprint: true } : {});
+    tick(move, decision === 'deny' || (decision === 'rim' && !rimWindow) ? { mx: dx / len, my: dy / len, sprint: true } : {});
     tagged ||= T.manualRoll?.s === s && T.manualRoll?.h === h;
     madeRoom = Math.max(madeRoom, start - game.distHoop(s));
     if (lane < 0.67 && dist(h, s) > 1.15) sealed = true;
