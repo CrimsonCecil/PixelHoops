@@ -4406,7 +4406,7 @@
     if (G.mode === 't3' && !RP) possEdge(G);
     if (!RP && !courtside) drawScreenFx(G, { heads, ball: proj(b.x, b.y, b.z) });
     if (!courtside && F.flash > 0) { ctx.globalAlpha = Math.min(0.5, F.flash * 3.2); ctx.fillStyle = F.flashCol; ctx.fillRect(0, 0, W, H); ctx.globalAlpha = 1; }
-    if (!courtside && (rimSlow || F.slow > 0 && F.slowScale == null)) {
+    if (!courtside && (rimSlow || (!RP && PH.game.winCueActive(G)) || F.slow > 0 && F.slowScale == null)) {
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, 0, W, SLOW_BARS); ctx.fillRect(0, H - SLOW_BARS, W, SLOW_BARS);
     }
     if (RP) {
