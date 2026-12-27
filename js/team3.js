@@ -2421,6 +2421,9 @@
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (delivery) T.pass.delivery = { ...delivery.target };
+    // 收球途中改传也把接应路线交还给大脑。跟随传出时选择的落点，不偷看球的随机偏差。
+    else if (T.brain && dish && from.ctrl === 'cpu' && to.ctrl === 'cpu')
+      T.pass.delivery = route ? { ...route.spot } : { x:to.x + dx, y:to.y + dy };
     if (T.brain || benchFor(from.tm)) {
       if (exchange?.side) { route.handoff=exchange.side; route.meet=exchange.spot; }
       // 已经收进禁区的协防人要看清球离手才转身回扑，其他人照常轮转、抢断。
@@ -4823,6 +4826,13 @@
     const shift = side + drift * Math.min(.16,time);
     return { x:track.x + ux*lead + uy*shift, y:track.y + uy*lead - ux*shift };
   }
+  // 延误、协防、后追共同使用当前终结人计算这一次输入，不改后续的对位分配。
+  function guardBall(p, h, dt, pursuit) {
+    const track = guardRead(p, h), mark = p.opp;
+    p.opp = h;
+    try { return A.aiInput(p, dt, {track, pursuit}); }
+    finally { p.opp = mark; }
+  }
   function cpu(p, h, dt) {
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
     const airPass = T.pass;
@@ -4960,22 +4970,23 @@
     if (help?.d===p && T.pass.t<help.read && available(p) && dist(p,G.ball)>1.2) {
       return go(p,help.x,help.y,false);
     }
-    if (T.show?.d === p && T.show.h === h && !p.action) {
+    const C = T.cover;
+    const show = T.show?.d === p && T.show.h === h && !p.action;
+    // 持球人已收球，领防人或参与这次补位的人才能追。弱侧射手的防守人继续原任务。
+    const chasing = T.brain && h && (p.opp === h || C?.helper === p || (C && markOf(p) === h) || show) &&
+      A.chaseRead3(p, h);
+    if (chasing && (chasing.possible || p.opp === h || C?.took && C.helper === p))
+      return guardBall(p, h, dt, chasing);
+    if (show) {
       const l = GM.distHoop(h) || 1, lead = GM.K.t3oDriveLead * 0.55;
       const x = h.x + (hoop.x - h.x) / l * 0.6 + h.vx * lead;
       const y = h.y + (hoop.y - h.y) / l * 0.6 + h.vy * lead;
       if (dist(p, h) <= GM.K.t3hTake || shooting(h)) {
-        const track = guardRead(p,h);
-        if (p.opp === h || (!managerPlan() && !T.brain)) return A.aiInput(p, dt, {track});
-        // 延误时只在计算这一次封盖/跟防输入时读持球人，场上对位仍一人一个。
-        const mark = p.opp;
-        p.opp = h;
-        try { return A.aiInput(p, dt, {track}); }
-        finally { p.opp = mark; }
+        if (p.opp === h || (!managerPlan() && !T.brain)) return A.aiInput(p, dt, {track:guardRead(p,h)});
+        return guardBall(p, h, dt, chasing);
       }
       return go(p, x, y, true);
     }
-    const C = T.cover;
     // 补防人先抢到筐前；到位、或明显比持球人更靠近篮筐且贴近、或持球人已起步而补防人快到补防点时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
     // 只是平行不接手，否则只会跟在扣篮人屁股后面追
     if (!T.brain && C?.helper === p && !C.took && canTakeBall(p, C.h, C.spot)) C.took = true;
@@ -4986,7 +4997,7 @@
       const air = fin && ['dunk', 'layup'].includes(fin.type) && !fin.released && (C.h.z > 0.25 || !fin.inSteps && fin.type === 'layup');
       // 起跳时机：没到补防点就先不出手（从侧面老远起跳够不到球），等快到位、或持球人已经飞到面前不得不起跳时再跳
       const dunkJ = fin?.type === 'dunk' && dist(p, C.h) < GM.K.aiJmpD && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
-      const jump = air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
+      const jump = !chasing && air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
       if (!C.took && !jump) {
         const target = rotationTarget(p, h, C.spot);
         const o = go(p, target.x, target.y, true);
@@ -4995,14 +5006,8 @@
         return o;
       }
       // 协防尚未正式换人就起跳时，本次封盖的对手与跟踪点必须一致。
-      const track = h ? {track:guardRead(p,h)} : undefined;
-      let o;
-      if (T.brain && jump && p.opp !== h) {
-        const mark = p.opp;
-        p.opp = h;
-        try { o = A.aiInput(p, dt, track); }
-        finally { p.opp = mark; }
-      } else o = A.aiInput(p, dt, track);
+      const o = T.brain && jump && p.opp !== h ? guardBall(p, h, dt) :
+        A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
       if (jump && !o.a1 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }

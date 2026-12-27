@@ -14,6 +14,11 @@ function fixture(mode) {
       if (mode==='weak') Object.assign(c,{x:-6.92,y:12,vx:0,vy:0,speed:0});
     }
     PH.T3.tick(dt,input);
+    const pass=PH.T3.T.pass;
+    if(pass?.air && pass.from===h && pass.to.ctrl==='cpu'){
+      assert(Number.isFinite(pass.delivery?.x+pass.delivery?.y),'收球分出后必须有明确的电脑接应点');
+      if(pass.route) assert.deepEqual(pass.delivery,pass.route.spot,'接应人应沿分球时选定的路线接球');
+    }
   }}};
 }
 function runs(key, mode) {

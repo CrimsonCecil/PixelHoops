@@ -43,7 +43,7 @@ PH.gait.tick=function(p,dt,sprint){
   return gait.apply(this,arguments);
 };
 
-function run(i){
+function run(i,observe){
   T3.stop(); m.cancel();
   const gameSeed=offset+193*i, keys=sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:
     sample==='stars'?[...teams[i%5],...teams[5+(Math.floor(i/5)%2)]]:i%5===4
@@ -84,6 +84,7 @@ function run(i){
       if(q.d>=5 && depth>=5 && dist(q,q.p)>=2 && gap(q.p)>q.gap+0.6 && !cur.spaces.includes(q.p.id))cur.spaces.push(q.p.id);
     }
   }
+  observe?.(0,0);
   for(frame=0;frame<72000&&G.phase!=='over';frame++){
     const live=G.phase==='live'&&!G.needClear, h=live?T3.holder():null, time=G.time;
     const pass=T.pass, pick=T.pick, old=h?.action, last=G.lastShot;
@@ -92,6 +93,7 @@ function run(i){
     running.clear(); calls=0;
     if(h && (!cur || cur.id!==h.id))begin(h);
     T3.tick(1/60,{});
+    observe?.(frame+1,calls);
     if(G.time===time)continue;
     if(h){
       // 记录实际位移和发生时间。仅有指令不算顺下或外弹，核对后续是否接稳、是否实际记出手。
@@ -246,6 +248,7 @@ function summary(games){
     cuts:ts.reduce((n,t)=>n+t.cuts.length,0),cutCatch:ts.filter(t=>t.caught&&t.cuts.includes(t.to)).length,
     relocations:ts.reduce((n,t)=>n+t.spaces.length,0),relocationCatch:ts.filter(t=>t.caught&&t.spaces.includes(t.to)).length};
 }
+if(require.main!==module){module.exports={run,start,count};return;}
 const games=Array.from({length:count},(_,i)=>run(start+i)), total=summary(games);
 const players=Object.fromEntries([...new Set(games.flatMap(g=>g.keys))].map(key=>{
   const box=games.flatMap(g=>g.box).filter(s=>s.key===key);
