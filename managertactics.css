@@ -73,9 +73,9 @@
 .mt-legend .mt-other { color:#ff99aa }
 .mt-board .mt-caption p { font-size:var(--mt-type); color:#eef5ff; min-height:2.6em; line-height:1.3 }
 
-.mt-panel { display:grid; grid-template-rows:auto 1fr; gap:var(--mt-space); min-width:0 }
+.mt-panel { display:grid; grid-template-rows:auto 2fr 1.08fr; gap:var(--mt-space); min-width:0 }
 .mt-board [hidden], #stage :is(#manager-board,#gm-break) .mt-board [data-preview=matchups] [data-token] { display:none }
-.mt-controls { display:grid; min-width:0; gap:var(--mt-space); grid-template-rows:repeat(3,1fr) }
+.mt-controls { display:grid; min-width:0; gap:var(--mt-space); grid-template-rows:repeat(2,1fr) }
 .mt-group {
   display:grid; grid-template-rows:auto 1fr; padding:var(--mt-space) calc(var(--mt-space) * 1.15);
   min-width:0; background:linear-gradient(115deg,#20233f,#191c34); border:1px solid var(--mt-line); gap:calc(.75 * var(--mt-space));
@@ -108,7 +108,20 @@
 [aria-pressed=true] .mt-icon { color:inherit }
 
 /* 一排一组对位，蓝方在左，红方在右。卡片间的短线跟随半场上的三种连线色。 */
-.mt-board .mt-tabs { --mt-on:var(--mt-gold); --mt-bg:#423143 }
+.mt-board .mt-tabs { --mt-on:var(--mt-mint); --mt-bg:#18393d }
+.mt-panel:has(.mt-duels:not([hidden])) { grid-template-rows:auto auto 1fr }
+.mt-board .mt-defense { border-color:#66537d; background:linear-gradient(120deg,#302646,#211f39) }
+#stage :is(#manager-board,#gm-break) .mt-defense h3 [data-mt-tab] {
+  min-height:29px; padding:3px 9px; margin-left:auto; font-size:var(--mt-sub); color:#e9cfff; background:#392f55; border-color:#936fb7;
+}
+#stage :is(#manager-board,#gm-break) .mt-defense h3 [aria-pressed=true] { background:#dfbaff; color:#241d37 }
+#stage :is(#manager-board,#gm-break) .mt-panel:has(.mt-duels:not([hidden])) .mt-defense .mt-grid button {
+  flex-direction:row; min-height:32px;
+}
+.mt-panel:has(.mt-duels:not([hidden])) .mt-defense .mt-icon { display:none }
+@media(max-width:740px) {
+  .mt-panel { grid-template-rows:auto auto auto }
+}
 #stage :is(#manager-board,#gm-break) .mt-board .mt-grid button[data-scout] {
   flex-direction:row; gap:.4em; background:#39263e; color:#ffadbd; border-color:#8a516f;
 }
@@ -196,3 +209,9 @@
   .mt-board { --mt-space:7px }
   .mt-board .mt-map { min-height:165px }
 }
+/* 主攻内线的接应人随阵容、发起人和预演同步。 */
+.mt-board .mt-attack h3 [data-paint-target] {
+  margin-left:auto; color:var(--mt-gold); font-size:var(--mt-sub); line-height:1.2;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.mt-board [data-paint-target]:empty { display:none }
