@@ -27,7 +27,7 @@ function play(brain, arch='hart', scene='match', seed=721) {
   T3.start({...config,clock:24,target:21,replay:false,brain,slots},bench);
   assert.equal(!!T.brain,brain);
   A.checkStep(2);
-  Object.assign(G,{phase:'live',chk:null,intro:null,off:0,time:22.7,shotClock:scene==='clock'?1.35:20,score:[2,0],
+  Object.assign(G,{phase:'live',chk:null,intro:null,off:0,time:22.7,shotClock:scene==='clock'?1.35:scene==='short'?2.7:20,score:[2,0],
     needClear:false,banner:null,clearOk:null});
   const P=G.players, p=P[0], mark=P[3];
   P.forEach((q,i)=>{
@@ -36,7 +36,7 @@ function play(brain, arch='hart', scene='match', seed=721) {
       opp:P[(i+3)%6],post:false,prev:A.zeroInp(),dribDead:false,gather:false,off:false});
   });
   const at=(q,x,y)=>Object.assign(q,{x,y,vx:0,vy:0,speed:0});
-  if(scene==='single' || scene==='used'){
+  if(scene==='single' || scene==='used' || scene==='short'){
     at(P[5],5,8); at(P[2],5.7,7);
   }
   if(scene==='open')at(mark,-4,8);
@@ -60,24 +60,46 @@ function play(brain, arch='hart', scene='match', seed=721) {
   }
   gm.seed(seed);
   const canDunk=A.canFinish3(p,A.finPlan(p),'stand') || A.canFinish3(p,A.finPlan(p),'dunk');
-  const r={brain,arch,scene,seed,canDunk,events:[],decisions:[]};
-  let f=0;
+  const r={brain,arch,scene,seed,canDunk,events:[],decisions:[],probes:[],blocks:[]};
+  let f=0, planned, watching, lastBlock, finalGuard=mark;
   function note(s){if(r.decisions.at(-1)?.[1]!==s) r.decisions.push([f,s]);}
   T.decisionTest=q=>{if(q.player===0)note(q.reason)};
   for(;f<180&&G.phase==='live'&&p.hasBall;f++){
     const prev=p.action;
     tick();
-    const a=p.action;
-    if(brain)note(T.brain.last?.[0]?.why);
+    const a=p.action, c=brain && T.brain.last?.[0];
+    if(brain)note(c?.why);
+    // 看举球所针对的那名防守人，而非固定的首发领防。真投启动后才跳不算吃晃。
+    if (c?.kind==='fake') {
+      const q=P[c.mark];
+      planned={start:f,id:c.mark,buffer:!!q.jbuf || q.action?.type==='block',z:q.z};
+    }
     if(a && prev!==a)r.events.push([f,a.type,a.v,+(gm.distHoop(p)).toFixed(3)]);
-    if(a?.type==='fake'&&a!==prev){r.pumps=(r.pumps||0)+1;r.pump??=f;assert.equal(G.stats[0].fga,0);assert(!prev.released&&!prev.jumped)}
+    if(a?.type==='fake'&&a!==prev){
+      r.pumps=(r.pumps||0)+1;r.pump??=f;assert.equal(G.stats[0].fga,0);assert(!prev.released&&!prev.jumped);
+      watching={...planned,at:f};
+      r.probes.push(watching);
+    }
     if (p.dribDead && r.pump!=null) r.dead??=f;
     if (r.dead!=null && p.hasBall && !a) assert(p.dribDead,'不能获得第二次运球');
-    if (r.pump!=null && !r.again && a!==prev && ['shot','layup','dunk'].includes(a?.type)) {
-      r.again=f; r.guardZ=mark.z;
+    if (r.pump!=null && a!==prev && ['shot','layup','dunk'].includes(a?.type)) {
+      watching=null;
+      if (c?.kind!=='fake') {
+        finalGuard=P[r.probes.at(-1)?.id] || mark;
+        r.again=f; r.guardZ=finalGuard.z;
+      }
     }
-    if (r.pump!=null && !r.again && mark.z>.08 && mark.action?.type==='block') r.bite??=f;
-    if (a?.released && !r.release)r.releaseZ=mark.z;
+    const df=watching && P[watching.id];
+    if(df && df.z>.08 && df.action?.type==='block' && watching.bite==null){
+      watching.bite=f;
+      r.bite??=f;
+      r.biteStep??=r.pumps;
+    }
+    if (mark.action?.type==='block' && mark.z>.08 && lastBlock!==mark.action) {
+      lastBlock=mark.action;
+      r.blocks.push(f);
+    }
+    if (a?.released && !r.release)r.releaseZ=finalGuard.z;
     if(T.pass?.from===p)r.pass??=f;
     if(a?.released)r.release??=f;
   }
@@ -90,10 +112,13 @@ function play(brain, arch='hart', scene='match', seed=721) {
 if (require.main !== module) { module.exports = play; return; }
 const cases = {};
 for (const [id,scene,seed,arch,brain] of [
-  ['original','match',22,'hart',false], ['rise','match',22], ['stay','single',1],
-  ['switch','switch',22], ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
+  ['original','match',22,'hart',false], ['held','match',22], ['helpHeld','switch',22],
+  ['rise','match',75], ['stay','single',1], ['switch','switch',75],
+  ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
   ['behind','behind',1], ['late','clock',1], ['help','trap',1], ['big','match',22,'gobert'],
-  ['guard','match',22,'morant'], ['strong','match',22,'dort'], ['slash','match',22,'fox']
+  ['guard','match',22,'morant'], ['strong','match',22,'dort'], ['slash','match',22,'fox'],
+  ['second','single',165], ['third','single',667], ['resist','single',89], ['short','short',667],
+  ['deadShot','used',131], ['deadPass','used',53]
 ]) {
   const r=cases[id]=play(brain ?? true,arch,scene,seed);
   console.log(id, JSON.stringify(r));
@@ -101,13 +126,26 @@ for (const [id,scene,seed,arch,brain] of [
 if(process.argv.includes('--report')) return;
 const {rise,stay,used,direct,clear,behind,late,help,big}=cases;
 const kinds=r=>r.events.map(e=>e[1]);
+// 领防交接更新后，主线这两次 22 都守在地面。保留相同六人站位的实防，并用 75 对照第一下就跳。
+assert.deepEqual(kinds(cases.held),['shot','fake','layup']);
+assert(!cases.held.bite && cases.held.again>cases.held.pump && cases.held.release>cases.held.again);
+assert.equal(cases.held.out[0],1);
+assert.equal(cases.helpHeld.pumps,1);
+assert(!cases.helpHeld.bite && cases.helpHeld.pass>cases.helpHeld.pump);
+assert.deepEqual(cases.helpHeld.out,[0,2,'live',2],'原防守人站住，协防堵住出手后找到队友');
 assert.deepEqual(kinds(rise),['shot','fake','layup']);
+assert.equal(rise.biteStep,1);
+assert.deepEqual(rise.blocks.slice(0,1),[rise.bite]);
 assert(rise.bite>rise.pump && rise.again>rise.bite && rise.release>rise.again);
 assert(rise.guardZ>.4 && rise.releaseZ<.08,'持球人提前起步，球离手时封盖已落下');
 assert.deepEqual(rise.out.slice(0,2),[1,4],'假投不记出手，实际终结只记一次');
 assert.deepEqual(kinds(stay),['shot','fake','layup']);
 assert(!stay.bite && stay.events[2][2]==='power' && stay.again<rise.again && stay.out[0]===1);
-assert.deepEqual(kinds(cases.switch),['shot','fake','shot','fake','layup'],'新补防到位才可再次试探');
+assert.deepEqual(kinds(cases.switch),['shot','fake','shot','fake','layup'],'新补防到位可再次试探');
+assert.deepEqual(cases.switch.probes.map(p=>p.id),[3,5]);
+assert(cases.switch.probes.every(q=>!q.buffer && q.z===0));
+assert.equal(cases.switch.biteStep,1);
+assert.equal(cases.switch.out[0],1);
 assert(cases.switch.bite<cases.switch.again && cases.switch.release>cases.switch.events.at(-1)[0]);
 assert.deepEqual(kinds(used),['shot','fake','shot'],'真停球只允许原地出手或传球');
 assert.equal(used.dead,used.pump);
@@ -132,4 +170,33 @@ assert.deepEqual(kinds(big),['dunk'],'同站位可直接扣篮的大个不必假
 assert.equal(big.out[0],1);
 assert.equal(help.pass,0);
 assert.equal(help.out[3],2,'包夹下的安全出口必须真实接稳');
+// 固定哈特和同一名防守人。不能把上一轮积压的跳跃、另一名补防或真投时的封盖认作假投骗跳。
+for (const [round, r] of [[2,cases.second],[3,cases.third]]) {
+  assert.equal(r.pumps,round);
+  assert.deepEqual(kinds(r),[...Array(round).fill(['shot','fake']).flat(),'layup']);
+  assert(r.probes.every(q=>q.id===3 && !q.buffer && q.z===0));
+  assert.equal(r.biteStep,round);
+  assert.equal(r.blocks[0],r.bite);
+  assert(r.probes.at(-1).at<r.bite && r.bite<r.again && r.again<r.release);
+  assert(r.guardZ>.4 && r.releaseZ<.08 && r.out[0]===1);
+}
+const {resist, short, deadShot, deadPass}=cases;
+assert.equal(resist.pumps,3);
+assert(resist.probes.every(q=>q.id===3 && q.bite==null));
+assert.equal(resist.events.at(-1)[2],'power');
+assert(resist.blocks.every(f=>f>resist.again));
+assert.deepEqual(resist.out.slice(0,2),[1,4]);
+assert.deepEqual(kinds(short),['shot','fake','layup'],'时间只够一晃，不能照搬相同种子的三晃');
+assert(short.release<2.7*60);
+for(const r of [deadShot,deadPass]){
+  assert.equal(r.pumps,3);
+  assert.equal(r.pump,r.dead);
+  assert(r.probes.every(q=>q.id===5));
+  assert(r.events.every(([,type,v])=>type==='fake'||type==='shot'&&v==='set'));
+}
+assert.equal(deadShot.biteStep,3);
+assert(deadShot.again>deadShot.bite && deadShot.release>deadShot.again && deadShot.out[0]===1);
+assert(deadPass.bite==null && deadPass.pass>deadPass.probes.at(-1).at);
+assert.deepEqual(deadPass.out,[0,2,'live',1],'对手一直没跳，收球后出球给队友接稳');
+console.log('PASS 同人二次和三次骗起、三晃未跳强起或转移、停球后投传与时间变化');
 console.log('PASS 近筐普通假投、错峰、对抗强起、换人补防、停球、空篮、读秒和夹击分球');

@@ -8,7 +8,7 @@ ctx.window = ctx;
 vm.runInContext('let seed = 7; Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)', ctx);
 for (const name of ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'game', 'b5']) {
   let code = fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
-  if (name === 'game') code = code.replace('_qa: {', '_qa: { updateAction, aiInputCore, pumpFake, pumpRead, lnOf,');
+  if (name === 'game') code = code.replace('_qa: {', '_qa: { updatePlayer, updateAction, aiInputCore, pumpFake, pumpRead, lnOf,');
   vm.runInContext(code, ctx, { filename: name + '.js' });
 }
 const gm = ctx.PH.game, { G, K } = gm, Q = gm._qa, K0 = Object.assign({}, K), dt = 1 / 60;
@@ -136,6 +136,28 @@ function jumpRate(fakes, Kx = {}) {
   return j / n;
 }
 const jFresh = jumpRate(1), jSpam = jumpRate(8), jSpamOff = jumpRate(8, { aiPumpRead: 0 });
+// 刚才的封盖还在空中，又看见下一次举球。不能排第二次跳，也不能多记一次吃晃。
+let grounded = 0;
+for (let seed=1;seed<65;seed+=2) for (const airborne of [false,true]) {
+  const { p,d }=reset(seed);
+  Q.pumpFake(p,0.26,false);
+  if (airborne) {
+    gm._dbg.startBlock(d,gm.t5.zeroInp());
+    Q.updatePlayer(d,gm.t5.zeroInp(),dt);
+    assert(d.action?.type==='block' && d.z>0.05);
+  }
+  G.time+=0.12;
+  Q.pumpFake(p,0.26,false);
+  Object.assign(d.ai,{willJump:true,jumpAt:G.time-0.001,stealCd:9});
+  const before=Q.lnOf(p.id).fake;
+  const jump=Q.aiInputCore(d,dt).a1;
+  if (!airborne) grounded+=Number(!!jump);
+  else {
+    assert(!jump);
+    assert.equal(Q.lnOf(p.id).fake,before);
+  }
+}
+assert(grounded>0,'相同位置已落地的防守人有机会吃第二次假投');
 const f = (x) => `jump ${(x.jump * 100).toFixed(0)}% reach ${(x.reach * 100).toFixed(0)}% (n=${x.n})`;
 console.log('smart CPU  fakes 1-2:', f(now.early), '| fakes 7+:', f(now.late), '| steals', now.stl);
 console.log('no read    fakes 1-2:', f(off.early), '| fakes 7+:', f(off.late), '| steals', off.stl);
