@@ -129,7 +129,7 @@
     return info;
   }
   // 同名球员不合并。队内评分由该年出场、贡献及奖项决定，保留原来的动作、专属和体型。
-  function install(ARCH, packages=[]) {
+  function install(ARCH, packages=[], shootsLeft) {
     for (const id of clubIds) for (const row of raw.clubs[id]) {
       const [baseKey,grade,pos,num,g,mp,pts,trb,ast,gs,phase] = row;
       const key='y'+id+'_'+baseKey;
@@ -140,6 +140,7 @@
         const a={...base,key,baseKey,year,team:'LEG',edition:id,ovr,num,pos:positions[pos],matchKit:teams[id],star:ovr>=90,
           tier:ovr>=90?'star':ovr>=79?'mid':'avg',recent:undefined,peakSeason:undefined,peakYear:year,peakTeam:id,
           playoffs:phase==='po',desc:label+' · '+(phase==='po'?'季后赛 ':'')+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast,gs}};
+        if (shootsLeft) a.lefty=shootsLeft(baseKey,year);
         // 基础卡可能被详情页或对局访问过。徽章必须按本赛季能力重新计算。
         delete a._bt;
         delete a._b5;

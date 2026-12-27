@@ -1,3 +1,20 @@
+# 2026-12-28 投篮手复核
+
+投篮包标明球员自身的左、右手，按比赛中跳投的出手手别记录。镜头正对球员时，屏幕左右与球员左右相反。开局控球、跳投、假投和常规罚篮从同一份球员资料取手向。临场变向、近筐换手和勾手仍按动作与防守空间选手。
+
+## 资料与口径
+
+- 5,184 名独立球员中，4,891 人匹配到 [Basketball Reference 球员资料整理表](https://github.com/atousat/basketball-reference-players-scraper/blob/fc8d69c8597e34b34ec87635d073d6538f3fd2ae/Dataset/Players_info.xlsx) 的单一 Shoots 记录。用[生涯索引](https://www.kaggle.com/datasets/sumitrodatta/nba-aba-baa-stats)还原英文名和编号，再按名字和生日或首季核对。例子包括同名的 [1999 年出生的 Nate Williams](https://www.basketball-reference.com/players/w/willije02.html) 与 [1950 年出生的 Nate Williams](https://www.basketball-reference.com/players/w/willina01.html)，两人出手方向相反。
+- 补查 271 人的 Basketball Reference 球员页或逐场记录。另有 20 人用 SalarySwish 球员资料补充，例如 [Luca Vildoza](https://www.salaryswish.com/players/luca-vildoza) 和 [Ernest Udeh Jr.](https://www.salaryswish.com/players/ernest-udeh-jr)。剩余两人曾更换投篮手。
+- [特里斯坦·汤普森](https://www.nbcsports.com/nba/news/tristan-thompson-talks-switch-from-left-to-right-handed-shooter)从 2013–14 赛季开始投右手，2012–13 代表卡仍为左手。[梅森·普拉姆利](https://www.si.com/college/duke/nba-blue-devils/duke-basketball-mason-plumlee-making-changes)在 2022 年 3 月换用左手罚球，[后来也用左手跳投](https://abc7.com/post/the-nba-vet-and-rookie-whove-embraced-their-unusual-shooting-forms/12657144/)。卡片精度为整季，2021–22 按该季主要用手保留右手，2022–23 起用左手。
+- [克努佩尔](https://www.basketball-reference.com/players/k/knuepko01.html)保留右手。[阿夫迪亚](https://www.basketball-reference.com/players/a/avdijde01.html)改为右手。[大卫·罗宾逊](https://www.basketball-reference.com/players/r/robinda01.html)、[比尔·拉塞尔](https://www.basketball-reference.com/players/r/russebi01.html)等 347 人补为左手。共 378 人用左手，4,806 人用右手。
+
+## 规则与复测
+
+旧名单有分散的标记，后加入的历史卡大多默认右手。现在由 `shootsLeft` 按基础球员标识和赛季结束年统一解析，赛季版沿用同一入口。投篮包负责起手姿态与时钟，投篮手决定主辅手和出球侧。罚篮接稳后由画面中的双手共同定位球心，假投从当前球位开始，落回原持球侧的三威胁位置。命中判定、能力和 AI 选招规则保留原值。
+
+运行 `node qa/shooting-hands.cjs --all`。逐一用非投篮侧控球启动跳投，比较实际可见的掌心、球心和离手坐标，另查 28,845 张赛季卡，以及 30、60、120 Hz 的罚篮和假投。用 `node qa/lefty-shooters.cjs` 检查肩部朝向，用 `node qa/motion-release.cjs` 核对空位与贴防的时钟和干扰。新增球员时要查证 Shoots 并按球员唯一标识更新，遇到换手再核对相应赛季。
+
 # 2026-12-12 名单与平衡
 
 30 支球队共 529 名现役和 28 名传奇。本次加入 193 名现役球员。名单来源、基准与近况算法、缺号说明、复算步骤见[赛季与近况](qa/form/README.md)。专属触发、胜场、能力分布和极端对局见[平衡测试](BALANCE-2026-12-12.md)。下方保留过去版本的记录。
