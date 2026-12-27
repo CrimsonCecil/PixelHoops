@@ -529,6 +529,7 @@ window.PH.RX.play = {
   harden: { initiate:.98, create:.99, relay:.36, kick:.91, pull:.93, cut:.19, spot:.56 },
   nash: { initiate:.99, create:.85, relay:.74, kick:.99, pull:.66 },
   kyrie: { initiate:.89, create:.98, relay:.29, kick:.57, drive:.92, pull:.87 },
+  hrosede01: { kick:.5 },
   klay: { initiate:.23, create:.34, relay:.58, cut:.69, spot:.99, pull:.52 }
 };
 
