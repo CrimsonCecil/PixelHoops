@@ -2786,7 +2786,9 @@
   }
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   // 字幕慢放按实际步长计时，绝杀音效在计分时和进球声同时播放。
-  const WIN_WORD_IN = 0.23, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
+  // 真正计分后低速保持 2.1 秒，略长于近筐悬念的默认上限 1.8 秒，再用半秒恢复。
+  const WIN_WORD_IN = 0.23, WIN_HOLD = WIN_WORD_IN + 2.1, WIN_RELEASE = WIN_HOLD + 0.5;
+  const winCueActive = view => view.phase === 'dead' && view.hero?.winAge != null && view.hero.winAge < WIN_RELEASE;
   function advanceActionCamera(cameraDt) {
     const F = G.fx;
     if (!F.actionZoom) return;
@@ -2804,7 +2806,7 @@
   }
   function fxUpdate(dt, cameraDt = dt) {
     const h = G.hero;
-    if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') h.winAge += dt;
+    if (winCueActive(G)) h.winAge += dt;
     for (const p of G.players) comboTick(p);
     const F = G.fx;
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
@@ -13131,7 +13133,7 @@
   function slowSkip(dt) {
     const fxSkip = fxSlowSkip(dt), s = rimSlowSource(G);
     const h = G.hero;
-    if (G.phase === 'dead' && h?.winAge >= WIN_WORD_IN && h.winAge < WIN_RELEASE) {
+    if (winCueActive(G) && h.winAge >= WIN_WORD_IN) {
       // 取代普通高光的跳帧，避免两段慢放相乘。文字回弹后维持 0.16 倍速，最后半秒平滑恢复。
       const u = Math.max(0, (h.winAge - WIN_HOLD) / (WIN_RELEASE - WIN_HOLD));
       const rate = 0.16 + 0.84 * u * u * (3 - 2 * u);
@@ -15284,6 +15286,7 @@
   };
   PH.game.setAudioSink = (sink) => { audioSink = sink; };
   PH.game.rimSlowActive = rimSlowActive;
+  PH.game.winCueActive = winCueActive;
   PH.game.alleyPace = alleyPace;
   // 只播放画面，不在客机调用进球判定、播放声音或改变比分。
   PH.game.roomParticles = {
