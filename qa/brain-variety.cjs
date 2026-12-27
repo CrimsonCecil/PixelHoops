@@ -1,4 +1,4 @@
-// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay|stars] [--plan auto|pick|iso|paint] [--json]
+// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay|stars|swipe] [--plan auto|pick|iso|paint] [--json]
 // 经理人 3v3，逐次拿球到真实离手。只观察动作、位置和记账，不用候选或 AI 文案计数。
 'use strict';
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ function opt(key, fallback) {
   return args[i+1];
 }
 const sample=opt('lineup','mixed'), plan=opt('plan','auto');
-assert(['mixed','ajay','stars'].includes(sample),'阵容应为 mixed、ajay 或 stars');
+assert(['mixed','ajay','stars','swipe'].includes(sample),'阵容应为 mixed、ajay、stars 或 swipe');
 const start=+opt('start',0), count=+opt('games',10), offset=+opt('seed',431207);
 assert([start,count,offset].every(Number.isSafeInteger) && start>=0 && count>0);
 const root=path.resolve(opt('root',path.join(__dirname,'..')));
@@ -45,7 +45,9 @@ PH.gait.tick=function(p,dt,sprint){
 
 function run(i,observe){
   T3.stop(); m.cancel();
-  const gameSeed=offset+193*i, keys=sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:
+  const gameSeed=offset+193*i, keys=sample==='swipe'?
+    (i%2 ? ['harden','peterson','jjj','curry','markkanen','gafford'] : ['harden','klay','clingan','peterson','holiday','gafford']):
+    sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:
     sample==='stars'?[...teams[i%5],...teams[5+(Math.floor(i/5)%2)]]:i%5===4
     ? ['harper','holiday','robwilliams','giddey','cwilson','jalensmith']
     : [...teams[i%5],...teams[4+(Math.floor(i/5)%2)]];

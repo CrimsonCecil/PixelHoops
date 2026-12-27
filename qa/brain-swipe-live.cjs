@@ -29,7 +29,7 @@ function match(i){
       const swipe=p.action;
       if(swipe?.type==='steal'&&swipe.targetId===h.id&&h.action===a&&!tries.has(swipe)){
         assert(row.try==null,'同一人对同一次上篮连续出手');
-        row.try=f;tries.set(swipe,row);
+        row.try=f;row.arm=swipe.swipe;tries.set(swipe,row);
       }
     }
     const info=G.lastShot;
@@ -37,7 +37,9 @@ function match(i){
     for(const [swipe,row] of tries){
       if(row.hit!=null||!swipe.done)continue;
       row.hit=f;
+      if(swipe.touched)row.touched=true;
       if(!swipe.poked)continue;
+      if(swipe.touched)assert.equal(swipe.reach.arm?1:-1,row.arm,'触球时换手');
       const src=reads.get(row),b=G.ball.poke;
       assert.equal(swipe.cutShooter,src.shooter);
       if(b?.by===row.id&&b.from===src.shooter&&b.t===G.time)row.poke=true;
@@ -46,12 +48,13 @@ function match(i){
     }
     last=info;
   });
-  return {i,seed:g.seed,score:g.score,starts:actions.size,looks:[...actions.values()].filter(s=>s.defenders.length)};
+  const box=Object.fromEntries(['fga','fg','stl','blk','tov','pf'].map(key=>[key,G.stats.reduce((n,p)=>n+(p[key]||0),0)]));
+  return {i,seed:g.seed,score:g.score,box,starts:actions.size,looks:[...actions.values()].filter(s=>s.defenders.length)};
 }
 const games=Array.from({length:count},(_,j)=>match(start+j));
 const looks=games.flatMap(g=>g.looks),rows=looks.flatMap(s=>s.defenders);
 const rates=rs=>({reads:rs.length,tries:rs.filter(r=>r.try!=null).length,hitFrame:rs.filter(r=>r.hit!=null).length,
-  poke:rs.filter(r=>r.poke).length,cutBlock:rs.filter(r=>r.cutBlock).length});
+  touched:rs.filter(r=>r.touched).length,poke:rs.filter(r=>r.poke).length,cutBlock:rs.filter(r=>r.cutBlock).length});
 const total={games:games.length,starts:games.reduce((n,g)=>n+g.starts,0),seen:looks.length,
   attempted:looks.filter(s=>s.defenders.some(r=>r.try!=null)).length,all:rates(rows),small:rates(rows.filter(r=>r.small)),other:rates(rows.filter(r=>!r.small))};
 if(process.argv.includes('--json'))console.log(JSON.stringify({games,total}));
