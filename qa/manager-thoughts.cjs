@@ -43,6 +43,23 @@ team.pass = team.cover = null;
 h.action = { type: 'layup' }; d.action = { type: 'block' };
 assert.deepEqual([h,d].map(read), ['上篮','封盖']);
 
+for (const [kind, word] of [['cross','变向'],['behind','背后'],['legs','胯下'],['inout','内外晃']]) {
+  h.action={type:'move',kind};
+  assert.equal(read(h),word);
+  assert.equal(managerThoughts.label(h,sample,{}),'单打');
+}
+for (const [v, word] of [['stepback','后撤投'],['drift','漂移投'],['pullup','急停投'],['set','接投']]) {
+  h.action={type:'shot',v,catchShot:v==='set'};
+  assert.equal(read(h),'起手');
+  h.action.jumped=true;
+  assert.equal(read(h),word);
+  assert.equal(managerThoughts.label(h,sample,{}),'投篮');
+}
+for (const [route,word] of [['outlet','接应'],['cross','换侧'],['pocket','找中投']]) {
+  team.brain.last[1]={kind:'move',route};
+  assert.equal(read(s),word);
+}
+
 function play(brain, enabled, baseline) {
   const { game, T3, manager: m, managerThoughts: { label } } = load(), { G } = game, { T } = T3;
   for (let i = 0; i < 3; i++) m.choose(m.get().pack[0]);
