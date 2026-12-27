@@ -4536,11 +4536,14 @@
     clearTimeout(padToastT); padToastT = setTimeout(() => show('padtoast', false), 2600);
   }
   function padScan() {
+    // 浏览器可能先报告手柄连接，再挂载选人菜单。等提示栏就绪后一起更新连接状态。
+    const hint = $('home-hint');
+    if (!hint) return;
     const ps = PH.input.pads(), ids = ps.map((gp) => gp.index + ':' + gp.id);
     if (ids.join('|') === padIds.join('|')) return;
     const prev = padIds; padIds = ids; padN = ps.length;
     hasPad = padN > 0;
-    $('home-hint').textContent = hasPad ? '↑↓ 选择　A 确认　B 返回　LB 设置　RB 球场' : '↑ ↓ 选择　　回车 确认';
+    hint.textContent = hasPad ? '↑↓ 选择　A 确认　B 返回　LB 设置　RB 球场' : '↑ ↓ 选择　　回车 确认';
     const gained = ids.findIndex((id) => !prev.includes(id)), lost = prev.length > ids.length;
     if (gained >= 0) padToast('<b>手柄 ' + (gained + 1) + '</b> 已连接 · 控制玩家 ' + (gained + 1) + (padN === 1 ? '　第 2 个手柄按任意键即可加入' : ''));
     else if (lost) padToast('手柄已断开 · 当前 <b>' + padN + '</b> 个手柄');

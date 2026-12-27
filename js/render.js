@@ -1069,6 +1069,7 @@
       const S = [hd[0] + sd * (0.07 + 0.03 * k) * H, hd[1] + (push ? 0.3 : 0.17 + 0.03 * (1 - k)) * H, hd[2] + (-0.1 + 0.2 * k) * H + 0.2];   // 高低差收窄：各投篮包出手球高（相对起跳）均值与旧版持平 ≈2.18m，盖帽平衡不变
       const chestB = [sd * 0.06 * H, 0.3 * H, 0.5 * H], dipB = [sd * 0.09 * H, 0.27 * H, (0.28 - 0.1 * ((F.dip || 1) - 0.8)) * H];
       const gSide = [-sd * (BRAD + 0.035), -0.01, 0.02];   // 辅助手：贴在球的外侧
+      if (!a.ft && !a.released) T.shotSupport = sd;
       if (an === 'fake') { const u = sm((a.t || 0) / 0.14); const B = [lp(chestB[0], S[0], u), lp(chestB[1], S[1], u), lp(chestB[2], S[2] - 0.08 * H, u)]; hands(T, D, sd, B, gSide, 1, 1); return; }
       const strideT = a.stride ? a.stride.T : 0;
       const jT = (a.jT || K.shotJump || 0.12) - strideT, TI = (a.ideal || 0.5) - strideT, t = (a.t || 0) - strideT, rel = !!a.released;
@@ -1076,8 +1077,11 @@
       if (!rel) {
         let B;
         if (t < jT) {
-          // 合球下沉：前 55% 球随屈膝落到腰前，后 45% 跟着起跳回到胸前
-          const u = t / jT; B = u < 0.55 ? chestB.map((c, i) => lp(c, dipB[i], sm(u / 0.55))) : dipB.map((c, i) => lp(c, chestB[i], sm((u - 0.55) / 0.45)));
+          // 接球顺势举球，急停先压住运球侧。都在原起跳帧回到胸前。
+          const u = t / jT, low = a.plant === 'catch' ? .31 : a.plant === 'brake' ? .61 : .55;
+          const w = (a.pocketDip ?? 1) * (u < low ? sm(u / low) : 1 - sm((u - low) / (1 - low)));
+          B = chestB.map((c, i) => lp(c, dipB[i], w));
+          if (a.plant === 'brake') B[0] += sd * .065 * H * w;
         } else {
           // 举球：两段式先到投篮兜停住，一段式一路连到出手
           const u = cl((t - jT) / Math.max(0.05, TI - jT), 0, 1), w = F.two ? sm(u / 0.5) : sm(u);
@@ -1085,10 +1089,9 @@
           if (!F.two) B[2] += 0.05 * H * Math.sin(Math.PI * u);   // 一段式：举球路径稍弧
         }
         hands(T, D, sd, B, gSide, 1, 1);
-        // 出手前最后 0.2s：投篮手伸回投篮包原本的出手点（setP / setE，各人高低出手点和旧版一致 → 出手高度、盖帽平衡不变），
-        // 辅助手留在球侧不动 → 自然离球
+        // 罚球保留原本的收球和压腕时钟。跳投由最终体型骨架统一约束双手。
         const pe = sm(cl((t - (TI - 0.2)) / 0.12, 0, 1));
-        if (pe > 0) for (const n of AS) T[n] = lp(T[n], A0[n], pe);
+        if (a.ft && pe > 0) for (const n of AS) T[n] = lp(T[n], A0[n], pe);
         if (sd > 0) T.flR = 0; else T.flL = 0;
         return;
       }
@@ -1098,7 +1101,9 @@
       const el = push ? 0.85 : lp(1.1, 1.4, k), fx = [sd * 0.03, Math.cos(el), Math.sin(el)];
       const T2 = Object.assign({}, T); ik(T2, sd, fx.map((c) => c * L), D.ua, D.fa);
       for (const n of AS) T2[n] = lp(A0[n], T2[n], v);   // 从投篮包出手点伸到压腕
-      const g0 = D.sh(-sd), HG = [S[0] - sd * (BRAD + 0.035 + 0.07 * v), S[1] - 0.03 * v, S[2] - 0.03 * v];
+      const drop = a.ft ? 0 : sm((t - relT.get(a)) / .16);
+      if (!a.ft) T.shotSupport = sd * (1 - v);
+      const g0 = D.sh(-sd), HG = [S[0] - sd * (BRAD + 0.035 + 0.07 * v + .12 * drop), S[1] - 0.03 * v, S[2] - 0.03 * v - .32 * drop * H];
       ik(T2, -sd, [HG[0] - g0[0], HG[1] - g0[1], HG[2] - g0[2]], D.ua, D.fa);
       for (const n of ['aRp', 'aRq', 'aRe', 'aLp', 'aLq', 'aLe']) T[n] = T2[n];
       if (sd > 0) T.flR = v; else T.flL = v;
@@ -1729,7 +1734,7 @@
     k['el' + side] = sh.map((x, i) => x + v[i] * along + bend[i] * h / n);
     k['hand' + side] = end; k['fg' + side] = end.map((x, i) => x + fg[i]);
   }
-  function finishGrip(k, pl) {
+  function finishGrip(k, pl, fitted = false) {
     const g = pl.grip, fwd = pl.face + (pl.pose.yaw || 0);
     const w = g.right, both = 4 * w * (1 - w), L = k.handL, R = k.handR;
     const across = R.map((x, i) => x - L[i]), d = Math.hypot(...across);
@@ -1746,10 +1751,13 @@
       center = center.map((x, i) => lerpN(start[i], x, a.mix));
     }
     const hands = [['L', L, -1, 1 - w], ['R', R, 1, w]];
-    const offset = sign => palm.map((x, i) => 0.108 * (sign * both * axis[i] - (1 - both) * x / n));
-    // 扣篮的球位也受持球手臂长约束，防止先吸球进筐、再把手臂硬拉到球上。
-    if (g.dunk && g.rim > 0 && !a) {
-      for (let pass = 0; pass < 2; pass++) for (const [s, hd, sign, weight] of hands) {
+    const offset = sign => g.pb ? [sign * 0.084 * Math.sin(fwd), -sign * 0.084 * Math.cos(fwd), -0.072] :
+      palm.map((x, i) => 0.108 * (sign * both * axis[i] - (1 - both) * x / n));
+    // 先按球员的真实肩位和臂长限制球心，再反解肘腕。双手持球要同时够到球的两侧。
+    // 低拍尚未弹起时手可以先迎球，不把地上的球一帧吸到腰间。
+    const bounce = fitted && a && a.z < pl.h * 0.38 && a.mix < 0.65;
+    if (fitted && !bounce || g.dunk && g.rim > 0 && !a) {
+      for (let pass = 0; pass < (fitted ? 4 : 2); pass++) for (const [s, hd, sign, weight] of hands) {
         if (weight < 0.4) continue;
         const sh = k['sh' + s], elbow = k['el' + s], off = offset(sign);
         const reach = 0.99 * (Math.hypot(...elbow.map((x, i) => x - sh[i])) + Math.hypot(...hd.map((x, i) => x - elbow[i])));
@@ -1760,9 +1768,9 @@
     for (const [s, hd, sign, weight] of hands) {
       const f = Math.min(1, weight * 2) * g.fade;
       if (f === 0 || (!g.rim && !both && !a)) continue;
-      const wArm = a ? f * (0.4 + 0.6 * a.mix) : f;
+      const wArm = a && !fitted ? f * (0.4 + 0.6 * a.mix) : f;
       const off = offset(sign), end = center.map((x, i) => lerpN(hd[i], x + off[i], wArm));
-      gripArm(k, s, end, !!a, !!g.oop || g.dunk && g.rim > 0 && !a);
+      gripArm(k, s, end, !!a, fitted || !!g.oop || g.dunk && g.rim > 0 && !a, fitted);
     }
     k.ball = center;
   }
@@ -1795,6 +1803,8 @@
   function distance3(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
 
   function rig(pl, P = pl.pose, grip = true, body) {
+    // 跳投时判定、持球与画面采同一副手。传入预测姿势或明确关闭持球约束时，仍用原比赛骨架。
+    if (grip && !body && P === pl.pose && P.shotSupport) return visualRig(pl);
     // 卡通化体型：身高差放大 1.7 倍，宽度/臂展按球员体型
     const C = pl.col || {}, bw = C.bw || 1, wg = C.wing || 1;
     const height = body ? body.height * (pl.h / body.baseHeight) : pl.h;
@@ -1946,11 +1956,78 @@
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
+  function supportShot(k, pl) {
+    const w = Math.abs(pl.pose.shotSupport), sd = Math.sign(pl.pose.shotSupport);
+    const main = sd > 0 ? 'R' : 'L', guide = sd > 0 ? 'L' : 'R', f = torsoYaw(pl);
+    // 主手托底，辅助手在球侧略低处。反解 heldShotPos 的 86/14 权重，让重建球心不漂。
+    const g = [-sd * .12 * Math.sin(f), sd * .12 * Math.cos(f), -.05];
+    const m = g.map((x,i) => -(.14*x + (i === 2 ? .12 : 0)) / .86);
+    const hands = [[main,m],[guide,g]];
+    let center = k['hand'+main].map((x,i) => lerpN(x,k['hand'+guide][i],.14) + (i === 2 ? .12 : 0));
+    // 宽肩或短臂够不到时，把球收近，不能把肘腕拉长。两肩交替限制同一球心。
+    for (let pass = 0; pass < 2; pass++) for (const [side,offset] of hands) {
+      const sh = k['sh'+side], el = k['el'+side], h = k['hand'+side];
+      const reach = .99 * (distance3(sh,el) + distance3(el,h));
+      const axis = center.map((v,i) => v + offset[i] - sh[i]), d = Math.hypot(...axis);
+      if (d > reach) center = axis.map((x,i) => sh[i] + x*reach/d - offset[i]);
+    }
+    if (pl.pose.shotGather) {
+      const {from:[x,y,z],mix} = pl.pose.shotGather, s = Math.sin(pl.face), c = Math.cos(pl.face);
+      const start = [pl.x+s*x+c*y, pl.y-c*x+s*y, pl.z+z];
+      // 球还在上升时让手去迎球，不能提前把球提到掌心。
+      k.ball = center = center.map((v,i) => lerpN(start[i],v,mix));
+    }
+    for (const [side,offset] of hands) {
+      const end = center.map((x,i) => lerpN(k['hand'+side][i],x+offset[i],w));
+      gripArm(k,side,end,false,true,true);
+      const hand = k['hand'+side], finger = k['fg'+side], len = distance3(hand,finger);
+      const dir = side === guide ? [.6*Math.cos(f),.6*Math.sin(f),.8] : [Math.cos(f),Math.sin(f),0];
+      k['fg'+side] = finger.map((x,i) => lerpN(x,hand[i]+dir[i]*len,w));
+    }
+  }
+
+  // 争板以画面骨架为准。先向来球探手，够到以后沿球面滑到两侧；不拉长手臂补距离。
+  function boardGrip(k, pl, board) {
+    const [x,y,z] = board.center, c = Math.cos(pl.face), s = Math.sin(pl.face);
+    const ball = [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z];
+    for (const side of ['L','R']) {
+      const sign = side === 'R' ? 1 : -1, guide = sign !== board.side ? board.trail : 0;
+      const sh = k['sh'+side], el = k['el'+side], hd = k['hand'+side];
+      const length = distance3(sh, el) + distance3(el, hd), d = distance3(sh, ball);
+      if (d < 0.001) continue;
+      const radius = BALL_R * 0.96;
+      const toward = sh.map((v,i) => (v - ball[i]) / d);
+      const outside = [sign*s, -sign*c, 0];
+      const dot = outside[0]*toward[0] + outside[1]*toward[1];
+      // 球面与可及范围的交线。高球刚好够到时只能用掌底托住，下降后才能真正从左右夹住。
+      const along = Math.min(1, Math.max(dot, (d*d + radius*radius - length*length) / (2*d*radius)));
+      const lateral = Math.sqrt((1 - along*along) / Math.max(1e-6, 1 - dot*dot));
+      const end = ball.map((v,i) => v + radius * (along*toward[i] + lateral*(outside[i] - dot*toward[i])));
+      // 随真实距离而不是起跳时间合手，早跳等球时也能维持准备姿势。
+      const spread = Math.min(0.14, 0.48 * Math.max(0, d - length - radius));
+      end[0] += outside[0]*spread; end[1] += outside[1]*spread;
+      if (guide > 0) {
+        // 远侧手留在肩前平衡，摘下后才从下方迎上来护住球。
+        const low = [sh[0] + c*0.34 + s*sign*0.12, sh[1] + s*0.34 - c*sign*0.12, sh[2] + 0.08];
+        for (let i=0; i<3; i++) end[i] = lerpN(end[i], low[i], guide);
+      }
+      gripArm(k, side, end, false, true, true);
+      // 接触后指节顺球面弯向前上方，不保留原先直指天空的手指方向。
+      const palm = k['hand'+side], gap = distance3(palm, ball);
+      if (gap > BALL_R || gap < 0.001) continue;
+      const len = distance3(palm, k['fg'+side]), normal = palm.map((v,i) => (v-ball[i])/gap);
+      const dotF = normal[0]*c + normal[1]*s + 0.55*normal[2];
+      const tangent = [c,s,0.55].map((v,i) => v - dotF*normal[i]);
+      const bend = Math.min(1, len / (2*gap));
+      const scale = Math.sqrt(1-bend*bend) / (Math.hypot(...tangent) || 1);
+      k['fg'+side] = palm.map((v,i) => v + len*(scale*tangent[i] - bend*normal[i]));
+    }
+  }
   function visualRig(pl, ftHand = pl.pose.ftHand) {
     const body = pl.col.body, oop = pl.grip?.oop;
-    const k = rig(pl, pl.pose, !body && !oop && !pl.pose.ftHand, body);
+    const k = rig(pl, pl.pose, !body && !pl.grip && !pl.pose.ftHand && !pl.pose.shotSupport, body);
     // 用比赛骨架的手部落点，保持持球、触球和盖帽动作对齐。
-    if (body && !oop && (pl.grip || pl.hasBall || pl.anim === 'block' || pl.anim === 'steal' || pl.armS || pl.pose.passHands)) {
+    if (body && !pl.grip && !pl.pose.shotSupport && (pl.hasBall || pl.anim === 'block' || pl.anim === 'steal' || pl.armS || pl.pose.passHands)) {
       const live = rig(pl, pl.pose, !pl.pose.ftHand);
       for (const side of ['L', 'R']) gripArm(k, side, live['hand' + side], false, true);
     }
@@ -1968,6 +2045,7 @@
         k['fg' + side] = finger.map((v, i) => lerpN(v, hand[i] + aim[i] * len, w));
       }
     }
+    if (pl.grip && !oop) finishGrip(k, pl, true);
     if (oop?.mix === 0) {
       // 交接帧沿用刚够到球面时的真实手位，不先做上篮再把手缩回一遍。
       const c = Math.cos(pl.face), s = Math.sin(pl.face);
@@ -1976,7 +2054,7 @@
       k.ball = take(oop.ball);
     } else if (oop) {
       // 最后一级骨架才有球员实际的臂长。用这只手接住、带球、出手，渲染和判定共用球心。
-      finishGrip(k, pl);
+      finishGrip(k, pl, true);
       const c = Math.cos(pl.face), s = Math.sin(pl.face);
       const carry = ([x,y,z], end) => [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z].map((v,i) => lerpN(v, end[i], oop.mix));
       if (!pl.grip.dunk && oop.roll != null) {
@@ -2002,6 +2080,8 @@
         k['fg' + oop.side] = tip.map((v, i) => lerpN(v, hand[i] + n[i] * size, pl.grip.fade));
       }
     }
+    if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
+    if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     const scoop = pl.pose.scoopHand;
     if (scoop) {

@@ -1323,7 +1323,10 @@
         }, (from, to, a) => !!a.pass5 && to.stun <= 0 && openOf(to) > 0.4 && laneRisk(from, to, a.pass5.kind) < 0.35);
         continue;
       }
+      // 空接每帧重新对准当前球位。让传球人收手的逻辑不应在抢断后留下接球姿势。
+      if (p.pose?.passHands?.oop) delete p.pose.passHands;
       const Q = p.pose && p.pose.passHands;
+      if (Q?.loose) continue;
       if (!Q || Q.intercept || (b.state === 'pass' && P && P.from === p && P.t < 0)) continue;
       const k = PH.rig(p, p.pose, false); let done = Q.follow <= dt;
       for (const side of ['L', 'R']) {
@@ -1373,7 +1376,7 @@
     // V3.9m 球的终点 P.ex / ey / ez 对准接球人的手（双手中点），一直跟到最后；后 35% 跟得更快，保证到达那一刻球就在手上
     if (P.ex == null) { P.ex = P.tx; P.ey = P.ty; P.ez = K.tz; }
     if (r && !P.lin) {
-      const H = handPt(r, b), u0 = P.t / P.T, cap = (u0 < 0.65 ? 3 : 9) * dt * clamp(1 - (P.er || 0) / TV.t5_pass_trk, 0.12 * Math.min(1, TV.t5_pass_trk / 0.8), 1);   // V4.2 偏球修正不回来：真的偏到身后 / 脚下
+      const H = handPt(r, b, !P.jumped), u0 = P.t / P.T, cap = (u0 < 0.65 ? 3 : 9) * dt * clamp(1 - (P.er || 0) / TV.t5_pass_trk, 0.12 * Math.min(1, TV.t5_pass_trk / 0.8), 1);   // V4.2 偏球修正不回来：真的偏到身后 / 脚下
       const dx = H[0] - P.ex, dy = H[1] - P.ey, l = hyp(dx, dy), mv = Math.min(l, cap); if (l > 0.01) { P.ex += dx / l * mv; P.ey += dy / l * mv; }
       if (P.kind === 'alley') P.ez = Math.min(K.tz, r.h + 0.5);
       else if (u0 > 0.4) P.ez += clamp((P.feet ? Math.max(0.35, H[2] - 0.75) : H[2]) - P.ez, -4 * dt, 4 * dt);
@@ -1394,6 +1397,26 @@
         T.ps = null; b.state = 'loose'; b.vx = -b.vx * 0.3 + rr(-2, 2); b.vy = -b.vy * 0.3 + rr(-2, 2); b.vz = 1.5; b.lastTouch = d.id; b.noPick = 0.15;
         A5.sfx('poke'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
         T.lostPass = { t: T.time, from: P.from, to: P.to, by: d, rec: P.rec, shown: true }; return;
+      }
+    }
+    // 空接沿原传球曲线起跳迎球，触球帧保留真实手位，来球偏出臂展时继续作为散球。
+    if (P.kind === 'alley' && r && !r.off && (P.jumped || dHoop(r) < 4.2)) {
+      const left = P.T - P.t;
+      if (left < 0.18 && left > 0 && !P.jumped) {
+        P.run = r.speed;
+        P.jumped = A5.startAlleyReach(r, { x: P.tx, y: P.ty }, left, true);
+      }
+      const gap = r.action?.type === 'alleyReach' ? A5.alleyHands(r, b, clamp(1 - left / 0.16, 0, 1)) : Infinity;
+      if (u >= 1) {
+        if (gap <= PH.render.BALL_R) P.oopTouch = PH.dishRig(r);
+        if (r.pose.passHands?.oop) delete r.pose.passHands;
+        if (!P.oopTouch) {
+          T.ps = null;
+          A5.looseBall(b, b.vx, b.vy, (b.z - old.z) / dt, P.from.id, 'alley');
+          if (P.rec) P.rec.res = 'miss';
+          T.lostPass = { t: T.time, from: P.from, to: r, by: null, rec: P.rec };
+          return;
+        }
       }
     }
     if (P.kind !== 'alley' && u >= 1 && r && !r.hasBall && r.stun <= 0.3 && G.players[r.id] === r && (P.ext || 0) < 2) {
@@ -1619,7 +1642,7 @@
       if (!CATCH[k].rdy) r.f5.dec = Math.max(r.f5.dec, T.time + 0.2);
       if (r.ctrl === 'cpu' && catchEr > 0.25) r.f5.dec = Math.max(r.f5.dec, T.time + 0.2 + TV.t5_pass_ckD * clamp((catchEr - 0.25) / 0.5, 0, 1)); }   // V4.2 偏球：接球人要停顿、调整
     if (r.rk) r.rk.st.catch++;
-    if (P.kind === 'alley' && dHoop(r) < 4.2) {
+    if (P.kind === 'alley' && (P.oopTouch || dHoop(r) < 4.2)) {
       r.f5.csW = false; A5.alleyFinish(P, r.f5.pq);
       if (!r.hasBall) { T.cnt.fumble++; T.cnt.tov++; if (r.rk) r.rk.st.drop++; if (P.rec) P.rec.res = 'fum'; }
     }

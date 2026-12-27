@@ -7,7 +7,7 @@ const source = n => fs.readFileSync(path.join(__dirname, '../js', n + '.js'), 'u
 const ctx = vm.createContext({ performance: { now: () => 0 }, setTimeout() {}, clearTimeout() {} });
 ctx.window = ctx;
 for (const n of ['tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','team5','manager','managercoach','managerrotation']) {
-  const code = n === 'game' ? source(n).replace('PH.game = {', 'PH.tryPutback = tryPutback; PH.game = {') : source(n);
+  const code = n === 'game' ? source(n).replace('PH.game = {', 'PH.updateBall = updateBall; PH.game = {') : source(n);
   vm.runInContext(code, ctx, { filename: n + '.js' });
 }
 const { PH } = ctx, { game, T3, manager } = PH, { G, t5: api } = game;
@@ -29,7 +29,11 @@ function board(p, offense, local, putback = false) {
   if (putback) {
     p.r.oreb = p.r.rej = 1;
     game.K.pbPHi = game.K.pbPLo = 1;
-    assert(PH.tryPutback(p));
+    // 走实际抢板判定。未到手的球不能由测试直接触发补扣和播报。
+    Object.assign(p,{x:1.1,y:api.HOOP.y,z:1.05,vx:-4.6,vy:0,vz:3.2,face:Math.PI,action:null});
+    Object.assign(G.ball,{x:p.x,y:p.y,z:3.05,vx:0,vy:0,vz:-.4,lk:null,noPick:0,shot:null});
+    PH.updateBall(1/120);
+    assert(G.ball.shot?.pb && G.ball.shot.shooter===p.id);
   } else api.pickup(p);
   assert.equal(G.stats[p.id].reb, before + 1);
   assert.deepEqual(cues(), [fromTeam(team, local)], JSON.stringify({ team, offense, local, putback, heard }));

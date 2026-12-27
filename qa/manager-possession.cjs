@@ -41,7 +41,7 @@ for (const name of ['tape','tune','ptype','render','roster','measurements','r5',
   let code = read(name);
   if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { claimPass,');
   if (name === 'render') code = code.replace('PH.render = {', 'PH.render = { camera3, drawPossessionTouch, useCanvas(c) { ctx = c; },');
-  if (name === 'game') code = code.replace('_qa: {', '_qa: { tryPutback, blockFx, scoreT5, blockPresentation, bigPlay, managerTouch,');
+  if (name === 'game') code = code.replace('_qa: {', '_qa: { blockFx, scoreT5, blockPresentation, bigPlay, managerTouch,');
   vm.runInContext(code, c, { filename: name + '.js' });
 }
 const { PH } = c, { game, T3, manager: m } = PH, { G, K, t5: A } = game;
@@ -286,7 +286,13 @@ for (const flip of [false,true]) {
   const {p} = setup(plays[4]);
   const prev = [K.pbReq,K.pbPLo,K.pbPHi];
   [K.pbReq,K.pbPLo,K.pbPHi] = [0,1,1];
-  assert(game._qa.tryPutback(p));
+  // 原回放没有记录竖直速度。复原球正在下落，球员仍在上升的抢板过程。
+  p.vz = 5.7;
+  G.ball.vz = -1.5;
+  T3.tick(DT,{});
+  assert(!G.stats[p.id].reb && !G.fx.rings.some(r=>r.possession) && !sounds.some(([s])=>s.startsWith('rebound')));
+  for (let i=0; i<12 && G.ball.state==='loose'; i++) T3.tick(DT,{});
+  assert(G.ball.shot?.pb && G.ball.shot.shooter===p.id);
   [K.pbReq,K.pbPLo,K.pbPHi] = prev;
   cue(p,'oreb',2);
   assert.equal(G.stats[p.id].oreb,1);

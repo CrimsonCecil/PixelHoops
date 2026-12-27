@@ -44,7 +44,8 @@ function releaseJumper(y, made, fouls) {
   const [p, d] = duel({ fouls, glen: 180 });
   p.y = y;
   gm.seed(3);
-  require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d);
+  // 从辅助手侧起跳，开关犯规共用同一站位，不能在关闭犯规时先击中球。
+  require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d, { side: -.1 });
   gm.seed(made ? 9999 : 1730);
   dbg.releaseShot(p, made ? 0 : 1, 'shot');
   assert.equal(G.lastShot.made, made);

@@ -219,10 +219,18 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 
 每个球权先分配基础对位。发生掩护时先看是否实际接触、延误、绕防或换防。领防被过后，防守根据持球人冲向篮筐的速度、到起跳点的时间和协防距离决定谁去补、谁去轮转。传球在途还会重新看谁能更快扑向接球人。贴身不等于夹击，空位也要看球飞到时是否还在。防守队会按自己的计划行动，双方发起人均用本队位置编号。
 
+## 动作和球权怎么衔接
+
+防守读取决定传球或投篮、终结路线和用手。确定路线后，`motionProfile` 提供起手脚步和普通上篮的合球方式，动作包和身体条件决定实际姿势。接球、持球急停和原地投篮共用已有出手时钟。正面贴防时内外晃收回髋侧，已选定的转身、绕防或空中分球不重选。
+
+普通篮板先按篮板范围、对抗和卡位判归属，`rebStyle` 决定摘板或拨球。补扣另查双手能否碰球，再检查当前起跳惯性能否带到筐上。下落时可改成补篮，扑空者不记篮板和出手。投短未碰筐的球沿原轨迹下落，投长碰板才反弹。
+
 ## 复盘入口和回归
 
 | 要追的现象 | 负责的代码 | 对照用例 |
 | --- | --- | --- |
+| 运球接投、急停和普通上篮的个人差异 | `motionProfile`、`startShot`、`layFlow`、`supportShot` | `qa/motion-roster.cjs`、`qa/motion-handles.cjs`、`qa/motion-release.cjs` |
+| 摘板、拨球、补扣、空接时手球是否分开 | `updateBall`、`putbackRead`、`carryPutback`、`visualRig` | `qa/motion-rebound.cjs`、`qa/motion-contact.cjs`、`qa/t3-alley-palm.cjs` |
 | 选了进攻战术，谁发起、谁要位 | `js/manager.js` 的 `coach`、`paintTarget`，`js/team3.js` 的 `planModes`、`refreshManagerOffense` | `qa/manager-attack-policy.cjs`、`qa/manager-gameplans.cjs` |
 | 战术图与分区、盯人、换人 | `js/managertactics.js`、`js/managerview.js`、`js/managerrotation.js` | `qa/manager-tactics.cjs`、`qa/manager-matchups.cjs`、`qa/manager-bench.cjs` |
 | 外线首招、连续过人、换防 | `canFaceUp`、`shoulderOption`、`screenCounter`、`cbStart`、`cbNext` | `qa/manager-paint-roles.cjs`、`qa/t3-openman.cjs`、`qa/t3-screen-reads.cjs` |
@@ -236,6 +244,8 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 复测先固定同一站位只换球员，再固定持球人只改防守，检查选择、按键、位移、接球、出手和失误。最后按同种子打完整比赛。短局先达到目标分就会结束，必须同时看每场总出手、每分钟出手、命中率和失误。
 
 ### 出手接触与罚球
+
+判断谁先碰球时，投篮人和封盖人都取 `PH.dishRig` 的最终手腕和手肘。体型修正和收球会改变它们的位置，不能把修正前的手臂与修正后的球心一起检查。用 `qa/block-contact.cjs` 对照真实手球距离，再检查同一回合的盖帽、犯规和加罚是否一致。
 
 1. 干扰负责改变出手难度。跳起、靠近或投篮反馈显示严重干扰都不能单独触发投篮犯规。1v1 和 3v3 共用同一个出手判罚入口。5v5 沿用本模式原有规则。
 2. 起跳封盖按人记录首次触球与打到举球手臂的先后。同一帧先检查球，先碰球保留封盖。同一次起跳中按首次真实打手时的干扰判罚，后续触球不改写先后，动作回弹跟随受碰手臂。内线沿用收球或起跳时实际碰撞的防守人，扣转上保留碰撞记录，单独的检查标记不算接触。
