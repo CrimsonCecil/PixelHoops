@@ -99,7 +99,11 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 
 ### 补防到位后如何分球和结算
 
-持球人已经迈出上篮或扣篮的收球步时，三人场大脑只在原动作等待输入时重看补防。新收进来的防守人要封住突破路线，持球人还要同时看到防守人和能接投的外线队友。接球点、传球线路、剩余时间、传球判断和球员倾向仍由 `driveKick` 与 `airDish` 检查。观察同一次收球只取一次选择随机值。送臂成功就跳过本拍投篮按键。若无人补防、传球线被封且没有别的出口、已经腾空或读秒，则保留大脑原有终结。旧版三人场仍沿用自己的观察窗口。
+突破时先读防守，再比较球队能留下什么机会，最后才发动作。旧版三人场的 `airDish` 和 `driveKick` 不再替 AI 大脑做第二次选择。
+
+1. `readAttack` 在同一次持球里记住领防人和过肩时间。继续看谁真正能挡到下一步，有没有让开，队友是否占住篮下。只剩一名防守人也可能是补防，身后两名追兵也不等于正面包夹。运招和收球期间仍更新观察。
+2. 继续推进、直接上篮、内线晃动和传出共用这一判断。空篮还差一步时保留继续攻筐的价值。真有人封路时，`outletAdvantage` 比较外侧接球后的空间、投射或再组织能力与传线余量。传球能力影响能看见什么、愿不愿意送出和能否送到。球队战术提供选择，未设置每回合的传球次数指标。
+3. 合球后 `readGather` 只比较继续原动作和仍来得及的分球。同一次收球只用一次意愿样本，新补防者或新的接球窗口可以改变选择。起跳后跨场传球代价更大。传线、时钟、真实送臂时机和原有输入限制照旧。开始送臂后仍能被切球，只有队友真正拿到球才算接稳。
 
 投篮条、电脑松手与实际出手按当前动作比较在场防守人的干扰。三人场只取最强一人，防守分工不随之改变。补防人站在投手身前时，后方较近的对位人不能让接投提前，也不能把正面举手变成空位。五人场沿用分区和球队防守系数，近距离的第二、第三名防守人按原权重参与，合成后保留更强的单防。重干扰跳投的非完美时机不能超过同条件完美出手的命中率。
 
@@ -269,7 +273,7 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 | 卡住、重复运球、谁来出手 | `attackRead`、`ballInput`、`developAttack`、`shortFinish`、`runBallChoice` | `qa/manager-paint-roles.cjs`、`qa/t3-center-release.cjs`、`qa/t3-attack-window.cjs` |
 | 手递手、顺下、外弹、传球飞行 | `pickTick`、`attackFromPick`、`passOptions`、`outletRead`、`send`、`passDeparture`、`catchPass` | `qa/manager-handoff-read.cjs`、`qa/manager-pick-exit.cjs`、`qa/t3-pass-contact.cjs` |
 | 清球、协防、空位、急停和脚步 | `clearReceiver`、`defense`、`shotOpen3`、`faceOptions`、`driveKick` | `qa/t3-board-kick.cjs`、`qa/t3-pullup-closeout.cjs`、`qa/t3-faceup.cjs`、`qa/t3-openman.cjs` |
-| 收球后才到的补防、封线与二次判定 | `js/brain3.js` 的 `step`、`airDish`、`driveKick`、`d2l` 和五人场的 `handlerInp0` | `qa/gather-kick.cjs`、`qa/t5-gather-kick.cjs` |
+| 收球后才到的补防、封线与二次判定 | `readAttack`、`outletAdvantage`、`readGather`、`airOutlet`、`d2l` 和五人场的 `handlerInp0` | `qa/gather-kick.cjs`、`qa/t5-gather-kick.cjs` |
 | 正面与身后、多人干扰、触球交叉 | `finishGuard`、`releaseShot`、`tryBlock`、`shotAdj`、`dblC` | `qa/shot-guard.cjs`、`qa/t3-three-quality.cjs`、`qa/rim-crossing.cjs` |
 | 动作结果与攻防转换 | `js/game.js` 处理动作、碰撞和投篮，`js/team3.js` 处理三人制球权、配合和比分 | `qa/manager-possession.cjs`、`qa/t3-air-dish.cjs`、`qa/t3-win-by-2.cjs` |
 

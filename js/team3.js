@@ -463,7 +463,7 @@
     // 经理人战术与电脑决策分开。三对三默认大脑，独立加载原版引擎的工具也能运行。
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
-      G, T, A, GM, go, send, airDish, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
+      G, T, A, GM, go, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
       benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
       postMixWeights, postMixStep
     }) : null;
@@ -634,13 +634,18 @@
     const w = passWindow(p,q);
     return w.seen && w.choice < .35 + .64*p.tendency.passIQ;
   }
-  function airDish(p, sees) {
+  // 收步与起跳用真实送臂、接应及传线限制。如何比较自己终结与接应，由大脑决定。
+  function airOutlet(p, id, kind) {
+    const q = G.players[id];
+    if (!q || q.off || q.stun || q.z >= .1 || q.action || q.screen3 || cornerReturn(p,q)) return false;
+    return outletRead(p,q,kind,null,true,{air:true}) !== BLOCKED;
+  }
+  // 旧版三人场继续使用自己的持球决策。
+  function airDish(p) {
     const a = p.action, K = GM.K;
     if (a.type !== 'layup' && a.type !== 'dunk' || a.alley || a.airBody?.blocking || G.needClear || PH.AirPass.timing(p) !== 1) return false;
     const f = A.finPlan(p);
     // 收球步仍可合法分球。只在补防已经封路、外面能接投时提前读，单人跟防沿用起跳后的判断。
-    if (sees && !a.inSteps && (a.type !== 'layup' || a.postUnder || a.v === 'floater' || a.v === 'stand' ||
-        T.clock && G.shotClock <= 2.2)) return false;
     if (a.inSteps && (a.postUnder || a.v === 'floater')) return false;
     if (a.inSteps && a.entryGuard == null) {
       // 收球前已经看过站在路上的人。只为新收进来的协防改变第一步，起跳后仍按实际封堵重读。
@@ -649,15 +654,13 @@
       return false;
     }
     const threats = teams(1 - p.tm).filter(q => !q.off && q.stun <= .15 &&
-      dist(q,p) < K.t3DblR && cutsOffRim(p,q,f) && (!sees || sees(q)));
+      dist(q,p) < K.t3DblR && cutsOffRim(p,q,f));
     // 传球有转身送臂时间。仅补防人正在封路时提前读，尚未贴身的两人不能算作包夹。
-    const early = a.inSteps && driveKick(p,f,true,null,sees);
+    const early = a.inSteps && driveKick(p,f,true,null);
     if (a.inSteps && !early) return false;
     const help = threats.length || (early ? 1 : 0);
     // 抛投和篮下脚步本来就用来避开单个护框人。第二人封上来才重新考虑空中分球。
     if ((a.postUnder || a.v === 'floater') && help < 2) return false;
-    // 升空后只有新补防到位才改传，防止一对一上篮刚起跳又无故回传。
-    if (sees && !a.inSteps && !threats.some(q => markOf(q) && markOf(q)!==p)) return false;
     // 单防能扛住就继续终结。先不消费判断次数，晚到的协防仍能触发出球。
     if (help === 1 && f.d <= K.t3oRim) {
       const low = postMatchup(p,f);
@@ -674,12 +677,11 @@
       .filter((r) => !r.risk && r.width >= K.t3JpOpen && (arc(r.p.x, r.p.y) || GM.distHoop(r.p) < 3 || r.width > K.t3JpOpen + 0.7))
       // 单防时看接稳后有没有机会。封盖已经起跳可转给无人接管的接应点，双人封堵保留脱困出口。
       .filter(r => {
-        if (!sees && help >= 2) return true;
+        if (help >= 2) return true;
         const read = outletRead(p,r.p,dist(p,r.p)>8 ? 'skip' : 'chest',null,true,{air:true});
-        // 被包夹可先转移给能护住球的队友，不能绕过对落点和回防的判断。
-        return read === SCORING || read === SWING && (help >= 2 || jump && gapSoon(r.p) >= K.t3hTake);
+        return read === SCORING || read === SWING && jump && gapSoon(r.p) >= K.t3hTake;
       })
-      .filter(r => sees ? sees(r.p) && GM.distHoop(r.p)>f.d+1.4 : passWindow(p,r.p).seen)
+      .filter(r => passWindow(p,r.p).seen)
       .reduce((m, r) => !m || r.value > m.value ? r : m, null);
     if (!best) {
       // 已用抛投或上下步避让时沿用原判断，不在出手最后一刻重复找人。
@@ -691,7 +693,7 @@
     const to = best.p;
     const t = p.tendency, hm = mOf(p);
     // 大脑已经按当帧视野筛过接应人。一次收球只抽一次，不消耗对抗和投篮的随机数。
-    const choice = sees ? (a.dishRoll ??= A.choiceSample()) : passWindow(p,to).choice;
+    const choice = passWindow(p,to).choice;
     const skill = clamp((t.passIQ - .45) / .28, .06, 1.5) * (1 + .25 * bt(p, 'bailout') + .15 * bt(p, 'dimer'));
     const open = clamp((best.width - 1) / 1.5, 0.5, 1.2) * (arc(to.x, to.y) ? 0.55 + 0.6 * to.r.three : 1);
     const chance = (help >= 2 ? K.t3JpP2 : K.t3JpP1) * skill * open * (jump ? 0.7 : 1) * (hm === 'lone' ? 0.75 : hm === 'org' ? 1.25 : 1);
@@ -4055,7 +4057,7 @@
   }
 
   // 已向篮筐推进、第二名防守人真封到路线时，优先读被补防放掉的接应点。
-  function driveKick(p, f, gathering, readOutlet, sees) {
+  function driveKick(p, f, gathering, readOutlet) {
     const K = GM.K, cover = T.cover?.h === p ? T.cover : null;
     const coach = benchFor(p.tm);
     if (p.post || f.d > K.t3hMax || !A.passRecoveryReady(p) || T.clock && G.shotClock <= 2.2) return null;
@@ -4068,7 +4070,7 @@
       if (gathering && !p.action.si && (p.action.entryGuard & (1 << d.id))) continue;
       const mark = markOf(d);
       if (mark && mark !== p && !d.off && d.stun <= 0.15 && dist(d, p) <= reach &&
-          cutsOffRim(p, d, f) && (!sees || sees(d))) free.add(mark);
+          cutsOffRim(p, d, f)) free.add(mark);
     }
     if (!gathering && coach && cover?.helper && !cover.helper.off && f.d<6.2 && f.fv>1.5) {
       const d=cover.helper, q=markOf(d);
@@ -4085,7 +4087,7 @@
       (!gathering || arc(q.x,q.y) && q.r.three >= .72 && GM.distHoop(q) > f.d + 1.35) &&
       gapSoon(q) >= (gathering ? 1.95 : K.t3JpOpen + .25) && (coach || gathering ?
         scoring(q) : !passRisk(p,q) && scoringOutlet(q)) &&
-      (gathering ? (sees ? sees(q) : passWindow(p,q).seen) : !arc(q.x,q.y) || seesKick(p,q)));
+      (gathering ? passWindow(p,q).seen : !arc(q.x,q.y) || seesKick(p,q)));
     const rank = q => look(q, .15) + (free.has(q) ? .24 : 0) - .035 * dist(q,p);
     const to = choices.reduce((a, b) => !a || rank(b) > rank(a) ? b : a, null);
     return to && { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, kick:true,

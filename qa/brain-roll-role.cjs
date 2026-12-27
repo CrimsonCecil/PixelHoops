@@ -4,11 +4,11 @@
 const assert=require('node:assert/strict');
 require('./brain-patience.cjs'); // 共用经理人初始化、种子和 --root / --profile 加载
 const {manager:m,game,T3}=PH,{G,t5:A}=game,{T}=T3,H=A.HOOP;
-function start(arch,core=-1,mates=['demin','kyshawn']) {
+function start(arch,core=-1,mates=['demin','kyshawn'],guards=['cardwell','lavine','kmurray']) {
   T3.stop();m.cancel();game.seed(721);
   assert(m.plan({core,attack:'auto',defense:'auto',switchRule:'auto'}));
   const {config,bench}=m.begin();
-  const slots=[arch,...mates,'cardwell','lavine','kmurray'].map(arch=>({arch,role:'cpu'}));
+  const slots=[arch,...mates,...guards].map(arch=>({arch,role:'cpu'}));
   T3.start({...config,slots,brain:true,replay:false},bench);
   assert(T.manager&&T.brain);
   assert.deepEqual(G.players.map(p=>p.arch.key),slots.map(q=>q.arch));
@@ -17,13 +17,21 @@ function start(arch,core=-1,mates=['demin','kyshawn']) {
 }
 
 // 站在三分线外时由比赛本身完成清球。对位沉退 3.3 米，两翼传球线均有防守人。
-function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=false}={}) {
-  start(arch,-1,driving?['curry','klay']:undefined);
+function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=false,second}={}) {
+  if (second) start(arch,-1,['markkanen','portis'],['kgeorge','jjj','nurkic']);
+  else start(arch,-1,driving?['curry','klay']:undefined);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,clearOk:null});
   const P=G.players,h=P[0],line=H.y-depth,marks=new Map();
   // 冲筐组只换协防人的位置。库里一直站在左底角，领防已经被过。
-  const at=driving ? [[0,line],[-6.65,11.7],[6.65,11.7],[1.35,line-1.26],[x,line+y],[5.92,11.85]] :
+  // 取 #562 混合阵容种子 431207 第 10877 帧的位置与速度。领防已落后，努尔基奇从另一侧上前。
+  // 重建站位后让比赛接管，不把原局的运球记忆、战术或结果塞给替换的持球人。
+  const at=second ? [
+    [3.418,9.933,-3.683,-.868],[3.145,10.685,.979,1.111],[-6.81,11.56,0,0],
+    [4.69,10.447,-.229,.118],[-4.966,12.232,1.011,.61],[1.248,11.549,2.259,.329]
+  ] : driving ? [[0,line],[-6.65,11.7],[6.65,11.7],[1.35,line-1.26],[x,line+y],[5.92,11.85]] :
     [[0,line],[-3.6,6.2],[3.6,6.2],[x,line+y],[-3.35,wingMark],[3.35,wingMark]];
+  if(second==='free') at[5]=[-2.94,11.8,-1.4,0];
+  if(second==='deny') at[4]=[-2.15,10.81,0,0];
   P.forEach((p,i)=>{
     const [x,y]=at[i],opp=P[(i+3)%6];
     Object.assign(p,{x,y,vx:0,vy:0,speed:0,stam:82,stun:0,cd:0,z:0,vz:0,action:null,hasBall:false,
@@ -32,7 +40,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
   });
   Object.assign(G.ball,{x:h.x,y:h.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false});
   A.pickup(h);G.needClear=clear;
-  Object.assign(T,{marks,acquired:30,defTeam:1,nextPass:29.7,nextPick:29.5,cover:null,swap:null,lastPass:null,
+  Object.assign(T,{marks,acquired:30,defTeam:1,nextPass:29.7,nextPick:second?35:29.5,cover:null,swap:null,lastPass:null,
     pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null});
   Object.assign(h,{gotT:30,catchDribbled:true,gaUsed:true,gather:false,dribDead:false});
   for(const p of P){
@@ -41,6 +49,10 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
     p.face=Math.atan2(gaze.y-p.y,gaze.x-p.x);
   }
   game.seed(721);
+  if (second) P.forEach((p,i)=>{
+    const [,,vx,vy]=at[i];
+    Object.assign(p,{vx,vy,speed:Math.hypot(vx,vy)});
+  });
   if (driving) h.speed=h.vy=3.6;
   const r={arch,actions:[],min:depth};
   for(let i=0;i<clock*60+90&&G.phase==='live'&&G.off===0;i++){
@@ -55,6 +67,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
       if(['layup','shot','dunk'].includes(h.action.type))r.release=true;
     }
     if(T.pass?.from===h&&!r.pass){
+      r.frame=i;
       r.pass=T.pass.to.arch.key;
       r.handoff=!!T.pass.route?.handoff;
     }
@@ -107,4 +120,14 @@ for (const arch of ['nash','lebron']) {
   }
   const stop=play(arch,{...attack,depth:2.15,x:-.35,y:1.12});
   assert(stop.pass==='curry' && stop.caught && !stop.shot,'补防到正面，球应送至空位底角 '+JSON.stringify(stop));
+}
+
+// 同一过肩位置只改第二人或截球人的落位。人空但传线被占时允许在重新打开后出球。
+for(const arch of ['nash','lebron']) {
+  const read=second=>play(arch,{second,clock:21.217,clear:false,depth:4});
+  const take=read('free'), give=read('help'), wait=read('deny');
+  assert(take.shot && !take.pass && take.fga===1 && take.actions.some(k=>k==='dunk'||k==='layup'),JSON.stringify(take));
+  assert(give.pass==='portis' && give.caught && give.frame<6 && !give.release,JSON.stringify(give));
+  assert(wait.frame>give.frame && wait.pass==='portis' && wait.caught,JSON.stringify(wait));
+  console.log(arch,'补防与传线对照',take.actions,give.frame,wait.frame);
 }

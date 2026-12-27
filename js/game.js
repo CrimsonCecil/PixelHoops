@@ -8327,8 +8327,8 @@
     pl.animT = 0; spendStamina(pl, K.stlCost * ST.cost);
     if (!passing) {
       if (teamPlay()) a.targetId = b.state === 'held' ? b.holder : -1;
-      if (G.mode === 't3' && PH.T3?.T?.brain && OP(pl) && holdingFinish(OP(pl)) && OP(pl).action.type === 'layup') {
-        a.cutTarget = OP(pl).id;
+      const target = G.mode === 't3' && PH.T3?.T?.brain && stealTarget(pl,a);
+      if (target?.hasBall && holdingFinish(target) && target.action.type === 'layup') {
         const gap = Math.hypot(pl.x-b.x,pl.y-b.y);
         a.swipeT = K.stlHitT * lerp(.62,1,clamp((gap-.7)/.7,0,1));
       }
@@ -9377,7 +9377,7 @@
         a.done = true;
         const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
         const read = df.hasBall ? stealRead(pl, df) : null, sg = stlDg(pl);
-        if (df.hasBall && (a.cutTarget == null || df.id === a.cutTarget) && dd < K.stlR && G.phase === 'live') {
+        if (df.hasBall && dd < K.stlR && G.phase === 'live') {
           let ch = (K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd) * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
           const da = df.action;
           if (read.moving) ch += read.safe ? -K.stlSafe : read.timed ? K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove) : 0;
