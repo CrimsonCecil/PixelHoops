@@ -11149,6 +11149,11 @@
     }
     return o;
   }
+  // 动作已经确定后只抽一次松键误差。不同进攻策略共用同一套时机和干扰计算。
+  function cpuRelease(pl, a, D = diffOf(pl), c0 = contestOf(pl, OP(pl), a.type === 'layup' ? 'in' : 'shot')) {
+    const lay = a.type === 'layup';
+    return a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
+  }
   function aiInputCore(pl, dt, opt) {
     const o = zeroInp();
     const ai = pl.ai, opp = OP(pl), b = G.ball, D = diffOf(pl);
@@ -11183,7 +11188,7 @@
       if (a && (a.type === 'shot' || a.type === 'layup')) {
         if (ai.relFor !== a) {
           ai.relFor = a; const lay = a.type === 'layup', c0 = contestOf(pl, opp, lay ? 'in' : 'shot');
-          ai.releaseAt = ai.fakeNext && (!a.postOrigin || postFakeAllowed(pl)) ? 0.08 : a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
+          ai.releaseAt = ai.fakeNext && (!a.postOrigin || postFakeAllowed(pl)) ? 0.08 : cpuRelease(pl, a, D, c0);
           ai.fakeNext = false;
         }
         const clutchLay = a.type === 'layup' && cpuLay(pl, a) && !a.V.floater && !a.postUnder && pl.r.lay >= 0.75;
@@ -12653,7 +12658,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
@@ -13402,8 +13407,8 @@
     t3AlleyLead: ['3V3 空接起跳提前量', '越大要越早在来球到手前起跳；秒'],
     t3AlleyRange: ['3V3 空接发起范围', '越大能往离筐更远的接应人送空接；米'],
     t3AlleyAiRisk: ['3V3 电脑空接容许风险', '越大电脑越愿意向有协防补位的窗口传空接；0–1'],
-    t3AlleyRoll: ['3V3 顺下空接倾向', '电脑传给顺下掩护人的空接意愿，实际比例随传手能力、接球人和路线变化'],
-    t3AlleyFeed: ['3V3 经理人空切空接倾向', '经理人传给其他空切队友的空接意愿'],
+    t3AlleyRoll: ['3V3 顺下空接倾向', '越大原版电脑越愿意给顺下的掩护人传空接，实际选择还看传手、接球人和路线'],
+    t3AlleyFeed: ['3V3 经理人空切空接倾向', '越大原版经理人越愿意给其他空切队友传空接，实验版独立判断路线'],
     t3AlleyAiFreq: ['3V3 电脑空接意愿', '越大电脑越愿意考虑空接；按一次空切机会判断，0 时真人仍可主动传'],
     t3AlleyDunk: ['3V3 空接扣篮门槛', '越大需要更高的跑扣或站扣能力才能尝试空接扣篮；0–1'],
     alleyOpen: ['空接 空位窗口加成', '越大空位空接的完美窗口越宽；比例加成'],

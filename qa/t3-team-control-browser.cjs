@@ -160,9 +160,14 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.keyboard.up('j');
 
     const card = page.locator('#pc0'), visible = await card.isVisible();
-    await page.keyboard.press('i'); await step(page);
+    // advanceTime 只推进比赛，切换信息的 sysKeys 在浏览器动画帧中读取。两个按键都等真实帧处理完再断言。
+    const infoKey = async key => {
+      await page.keyboard.press(key); await step(page);
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    };
+    await infoKey('i');
     assert.equal(await card.isVisible(), visible, '高吊键不会切换球员信息');
-    await page.keyboard.press('b'); await step(page);
+    await infoKey('b');
     assert.notEqual(await card.isVisible(), visible, 'B 单独切换球员信息');
     await page.getByTestId('btn-pause').click();
     await page.getByTestId('btn-help2').click();

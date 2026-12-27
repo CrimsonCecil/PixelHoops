@@ -1176,6 +1176,8 @@
       PH.managerTalk.stop();
       PH.managerStaff.clear();
       settleManager(); PH.manager.cancel(); managerMatch = null;
+      PH.managerView.setBrain(false);
+      delete $('gm-live').dataset.brain;
       for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-forfeit','gm-stats-close','gm-stars']) show(id,false);
       managerBox = null;
       $('over').classList.remove('gm-scoreboard','gm-score-live');
@@ -1223,10 +1225,11 @@
     touchHudKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 经理人和球员控制分离。slot 0 只提供本队视角与录像归属，不读取操作。
-  function startManager(exhibition=false) {
+  function startManager(exhibition=false, brain=false) {
     if (screen !== 'menu' || $('menu').dataset.view !== 'manager' || room.role || room.active) return;
     managerMatch = PH.manager.begin(exhibition);
     if (!managerMatch) { PH.frontend.openManager(); return; }
+    if (brain) managerMatch.config.brain = true;
     playManager();
   }
   function playManager() {
@@ -1246,6 +1249,8 @@
     scoreboardName(0,'我的球队'); scoreboardName(1,m.other.name);
     show('touch',false); show('gm-live',true); show('gm-timeout',true); show('gm-stats-pause',true);
     show('gm-forfeit',true);
+    if (PH.T3.T.brain) $('gm-live').dataset.brain = 'AI 大脑';
+    else delete $('gm-live').dataset.brain;
     $('gm-speed').textContent = '1×';
     $('btn-restart').textContent = '本场重新开球';
   }
@@ -1293,8 +1298,14 @@
     // 保留实际比分，不向比赛引擎或录像写入虚构的得分。
     settleManager(true);
     setView('main');
-    toMenu(); PH.frontend.openManager();
+    continueManager();
   };
+  // 赛后补强仍属同一次经理人会话。真正退到主菜单后再进入则默认原版。
+  function continueManager() {
+    const brain = managerMatch.config.brain;
+    toMenu(); PH.frontend.openManager();
+    if (brain) PH.managerView.setBrain(true);
+  }
   function managerTimeout() {
     if (!managerMatch || PH.managerCutin.active || G.winner >= 0 || G.intro || G.replay || camOpen) return;
     paused = true; clearPf(); show('pause',false); show('gm-break',true);
@@ -1648,7 +1659,7 @@
   function startMatch(same, go) {
     if (screen === 'menu' && $('menu').dataset.view === 'manager') { $('manager-board').querySelector('[data-gm-main]')?.click(); return; }
     if (same && managerMatch && screen === 'play') {
-      if (G.winner >= 0) { toMenu(); PH.frontend.openManager(); } else playManager();
+      if (G.winner >= 0) continueManager(); else playManager();
       return;
     }
     if (screen === 'menu' && $('menu').dataset.view === 'circuit') { PH.circuitView.primary(); return; }
@@ -4643,7 +4654,10 @@
     PH.tapeView.leave = toMenu;
     const query = new URLSearchParams(location.search);
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
-    else if (query.get('mode') === 'manager') PH.frontend.openManager();
+    else if (query.get('mode') === 'manager' || (query.get('brain') === '1' && !query.has('mode') && !query.has('menu'))) {
+      PH.frontend.openManager();
+      if (query.get('brain') === '1') PH.managerView.setBrain(true);
+    }
     else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
     else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));
     else {
