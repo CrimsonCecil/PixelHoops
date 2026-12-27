@@ -58,9 +58,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         const state=await page.evaluate(()=>{
           const hud=document.getElementById('gm-live');
           return [!!PH.T3.T.brain,!!PH.T3.T.control,PH.game.G.players.filter(p=>p.ctrl==='cpu').length,
-            hud.dataset.brain||'',getComputedStyle(hud,'::before').content.includes('AI 大脑')];
+            PH.TAPE.current().meta.brain,hud.dataset.brain||'',getComputedStyle(hud,'::before').content.includes('AI 大脑')];
         });
-        assert.deepEqual(state,[on,false,6,on?'AI 大脑':'',on]);
+        assert.deepEqual(state,[on,false,6,on,on?'AI 大脑':'',on]);
         await page.waitForSelector('#gm-speed:visible');
       };
       const quit=async()=>{
@@ -145,6 +145,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await page.evaluate(()=>PH.manager.get().losses),1);
         await click('[data-act=back]'); await click('#front-manager'); await menu(); await choice(false);
       }
+      // 浏览器内构造三种录像摘要，避免动到云端记录。旧录像不能从当前开关猜测模式。
+      await page.route('**/api/replays', route=>route.fulfill({json:{
+        replays:[true,false,undefined].map((brain,i)=>({
+          id:'fixture'+i,name:'复盘'+i,meta:{mode:'t3',camera:'manager',brain,dur:1,score:[1,0],date:'2026-01-01'}
+        }))
+      }}));
+      await page.evaluate(()=>PH.tapeView.list());
+      const labels=await page.locator('#tape-rows .tn-name span').allTextContents();
+      assert.deepEqual(labels.map(s=>s.split(' · ').slice(1,-3).join(' · ')),['经理人 · AI 大脑','经理人 · 原版','经理人']);
       await context.close();
       console.log('PASS',device,'manager brain, draft, tactics, restart, original, local 3V3');
     }
