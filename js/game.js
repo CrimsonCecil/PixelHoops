@@ -1795,7 +1795,13 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const lerp = (a, b, t) => a + (b - a) * t;
   let seed = (Date.now() & 0xffffff) | 1;
-  function rnd() { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; }
+  const nextSeed = value => (Math.imul(value, 1664525) + 1013904223) >>> 0;
+  function rnd() { seed = nextSeed(seed); return seed / 4294967296; }
+  // 同分选路独立消耗自己的序列，不改变下一次防守反应、对抗或投篮抽样。
+  function routeRandom() {
+    let value = seed ^ 0x9e3779b9;
+    return () => (value = nextSeed(value)) / 4294967296;
+  }
   const rr = (a, b) => a + (b - a) * rnd();
 
   // 属性 0~1（界面显示 ×99）。每项都接到具体玩法上，见 ATTRS 说明
@@ -11696,7 +11702,21 @@
       }
       DM.liveGap = DM.liveGap == null ? gap : lerp(DM.liveGap, gap, 1 - Math.exp(-K.aiGapSmooth * dt)); gap = DM.liveGap;
     }
-    const l = go(ai.hx + hx * Math.min(gap, hl * 0.8), ai.hy + hy * Math.min(gap, hl * 0.8), 1);
+    // 持球人正面斜冲时，先在他前方横移封路线，不能只追向这一拍的球。
+    // 只用领防人读到的速度，转向或收球就结束预判，不替代抢投与掩护轮转。
+    let slide = 0;
+    if (opt?.contain && leading && DM.lapse <= 0 && RX.m !== 'press') {
+      const run = track.vx * hx + track.vy * hy;
+      const ahead = (pl.x - ai.hx) * hx + (pl.y - ai.hy) * hy;
+      if (run > K.t3hAtk && ahead > 0) {
+        const read = 0.5 * pl.r.def + 0.3 * (pl.r.dcon ?? pl.r.def) + 0.2 * (pl.r.lat ?? pl.r.spd);
+        const eta = clamp(ahead / run, 0, 0.06 + 0.15 * read);
+        const across = track.vx * hy - track.vy * hx;
+        slide = clamp(across * eta, -0.75, 0.75) * clamp((run - K.t3hAtk) / 2, 0, 1);
+      }
+    }
+    const depth = Math.min(gap, hl * 0.8);
+    const l = go(ai.hx + hx * depth + hy * slide, ai.hy + hy * depth - hx * slide, 1);
     o.sprint = (l > 1.6 || RX.m === 'press') && pl.stam > 15; o.a3 = ((l < 0.7 && !far) || (opp.post && l < 1.2) || RX.m === 'press') && RX.m !== 'sag';
     pl.rx = RX.m;
     const dd = Math.hypot(opp.x - pl.x, opp.y - pl.y), oa = opp.action;
@@ -12724,7 +12744,7 @@
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
-    passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd,
+    passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom,
     hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
