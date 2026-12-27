@@ -83,6 +83,8 @@ function fixture(options = {}) {
   R.render(clearFrame);
   assert(!strokes.includes('#ff354c'), 'an opponent does not see your clear warning');
   clearFrame.off = 0;
+  const spectators = clearFrame.players.map(q => ({...q, ctrl: 'cpu', ring: false}));
+  assert.equal(T3.clearCueFor({...clearFrame, players: spectators}), null, 'ordinary CPU spectators do not get manager prompts');
   Object.assign(clearFrame, { needClear: false, clearOk: clearFrame.time });
   strokes.length = 0;
   R.render(clearFrame);
@@ -228,7 +230,7 @@ function fixture(options = {}) {
   };
   const ctx = vm.createContext({
     G, GM: Gm, PH: { T3 }, CFG: Gm.CFG, portrait: noop, room: { active: true }, document: { querySelectorAll: () => [] }, $, stage: $('stage'), screen: 'play',
-    matchConfig: { mode: 't3' }, localSlot: 2, opts: { info: 'show' }, TR: {}, hasPad: true, padN: 1, isTouch: true,
+    matchConfig: { mode: 't3' }, managerMatch: null, localSlot: 2, opts: { info: 'show' }, TR: {}, hasPad: true, padN: 1, isTouch: true,
     frameN: 9, touchHudKey: '', lastClock: '', lastTB2: '', lastS0: -1, lastS1: -1,
     TT: {}, pcRatings: noop, bList: () => [], fitBadgePops: noop, pcards5: noop, bpops: noop, spops: noop, drawFloats: noop,
     show: noop, shotCard: noop
@@ -839,7 +841,7 @@ function waitAlley(T3, run, id, takeoff = true) {
   console.log('PASS: a 3V3 three-pointer waits, wipes in, and returns to the live camera when skipped.');
 }
 
-for (const human of [0, -1]) {
+for (const [human, block] of [[0, false], [-1, false], [-1, true]]) {
   const slots = ['kyrie', 'edwards', 'jokic', 'lebron', 'durant', 'giannis'].map((arch, id) => ({
     arch, role: id < 3 && human < 0 ? 'cpu' : 'human'
   }));
@@ -849,18 +851,25 @@ for (const human of [0, -1]) {
   for (const q of G.players) Object.assign(q, { x: q.id % 2 ? -6 : 6, y: 2 + q.id });
   Object.assign(p, { x: 0.5, y: api.HOOP.y - 2.5, face: Math.PI / 2, vx: 0, vy: 4, speed: 4 });
   if (human < 0) {
-    Object.assign(d, { x: 0.95, y: p.y + 1.4 });
-    Gm.K.cvP = 1; Gm.K.cvC = 0; Gm.K.cvA = 0; Gm.K.cvA2 = 0;
+    // 电脑要读到真实起跳并留有前冲路线。只改变防守人是否起跳，保留站防对照。
+    Object.assign(d, { x: p.x + 0.9, y: p.y + 1.4, face: -Math.PI / 2 });
     Gm.K.t3JpP1 = 0;   // 这里只测拉杆出手，不让电脑空中分球
   }
   assert.equal(T3.holder(), p);
   assert(Gm._dbg.startFinish(p, api.zeroInp(), 'lay', 'a1'));
   const a = p.action;
-  for (let i = 0; i < 70 && (a.inSteps || a.t < 0.1); i++) run(1);
+  for (let i = 0; i < 70 && a.inSteps; i++) run(1);
+  if (block) Gm._dbg.startBlock(d, api.zeroInp());
+  for (let i = 0; i < 30 && a.t < 0.1; i++) run(1);
   if (human >= 0) run(1, { 0: { ...api.zeroInp(), a1: true } });
   for (let i = 0; i < 60 && !a.released; i++) {
     const hold = human >= 0 && a.t + 1 / 60 < a.ideal;
     run(1, { 0: { ...api.zeroInp(), a1: hold } });
+  }
+  if (human < 0 && !block) {
+    assert(a.clutchT == null && a.released);
+    assert.notEqual(G.lastShot.name, '拉杆上篮');
+    continue;
   }
   assert(a.clutchT != null && a.released, 'Timed double clutch should release for ' + (human < 0 ? 'CPU' : 'human'));
   assert.equal(G.lastShot.name, '拉杆上篮');

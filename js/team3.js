@@ -1243,10 +1243,13 @@
     return me === a || me === b || Math.min(dist(me, a), dist(me, b)) < DEF_CALL_RANGE ? c : null;
   }
   function clearCueFor(view) {
-    if (view.mode !== 't3' || view.phase !== 'live' || view.intro || view.replay ||
-        !view.players.some(p => p.ring && !p.off && p.ctrl !== 'cpu' && p.tm === view.off)) return null;
+    if (view.mode !== 't3' || view.phase !== 'live' || view.intro || view.replay || view.ball.dead || PH.tapeView?.open) return null;
+    // 经理人看双方清球，场上没有真人操作圈。其他三对三只提醒本机操控的进攻方。
+    if (!T.manager && !view.players.some(p => p.ring && !p.off && p.ctrl !== 'cpu' && p.tm === view.off)) return null;
     if (view.needClear) return view.ball.state === 'held' || view.ball.state === 'pass' ? 'pending' : null;
-    const age = view.time - (view.clearOk ?? -9);
+    // 刚出线又被对手在线外断走，不沿用上一队的绿闪。
+    if (view.clearOk == null || view.poss?.t > view.clearOk) return null;
+    const age = view.time - view.clearOk;
     return age >= 0 && age < CLEAR_ACK ? 1 - age / CLEAR_ACK : null;
   }
   // 电脑要球：站在好位置、身边没人、传球路线干净，就举手；持球人看得到才会加分（见 passRead）。
