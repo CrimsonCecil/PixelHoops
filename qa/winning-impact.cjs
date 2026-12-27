@@ -73,6 +73,21 @@ const { chromium } = require('playwright');
       assert.equal(fx.api,origin);
       assert.equal(fx.count,96);
       if (process.env.PH_SHOTS) await pg.screenshot({path:path.join(process.env.PH_SHOTS,'impact-'+m+'.png')});
+      const timing = await pg.evaluate(() => {
+        const { G, winCueActive } = PH.game;
+        const score = G.score.join();
+        const at = frame => {
+          const steps = frame - Math.round(G.hero.winAge * 60);
+          advanceTime(steps * 1000 / 60);
+          return { active: winCueActive(G), t:G.time, same:score === G.score.join() && !G.replay };
+        };
+        return [91,139,170,182].map(at);
+      });
+      console.log(m, timing);
+      assert.deepEqual(timing.map(t=>t.active), [true,true,false,false]);
+      assert(timing.every(t=>t.same));
+      assert(Math.abs(timing[1].t - timing[0].t - .128) < 1/60);
+      assert(Math.abs(timing[3].t - timing[2].t - .2) < 1e-6);
       if (m === 'duel') {
         const mix = await pg.evaluate(async () => {
           const audio = PH.audio;

@@ -30,6 +30,7 @@ for (const [sample, dunk] of [['duel'], ['t3'], ['horn'], ['duel', true], ['t3',
     return G.time;
   };
   assert.deepEqual(hits, [[dunk ? 'winDunk' : 'winSwish', hero.t0, 1, true]], '进球时只发一次组合音效');
+  assert(game.winCueActive(G));
   through(30);
   const peak = through(31);
   assert.equal(hits.length, 1);
@@ -37,7 +38,12 @@ for (const [sample, dunk] of [['duel'], ['t3'], ['horn'], ['duel', true], ['t3',
   assert(Math.abs(hold - peak - .16) < dt);
   assert(G.time - hero.t0 < hero.T - .4);
   assert(!game.replayFlow.ready());
-  through(131);
+  const extended = through(139);
+  assert(game.winCueActive(G) && !game.replayFlow.ready());
+  assert(Math.abs(extended - hold - 48 * dt * .16) < dt, '绝杀在原恢复点之后仍保持低速');
+  assert(139 * dt - .23 > game.K.fxWinSlow, '低速段长于普通近筐慢放上限');
+  through(170);
+  assert(!game.winCueActive(G));
   const release = G.time;
   for (let i = 0; i < 12; i++) tick();
   assert(Math.abs(G.time - release - .2) < 1e-6);
@@ -51,6 +57,7 @@ for (const sample of ['ordinary', 'tie', 't3-one-ahead', 't3']) {
   const miss = sample === 't3';
   assert.equal(shots.play(PH, sample, miss ? 140 : 2058).made, !miss);
   assert.equal(G.hero?.winAge, undefined);
+  assert(!game.winCueActive(G));
   for (let i = 0; i < 40; i++) tick();
 }
 assert.deepEqual(hits.map(h => h[0]), ['swish', 'swish', 'swish'], '普通进球和追平不播绝杀，打铁不播入网');
