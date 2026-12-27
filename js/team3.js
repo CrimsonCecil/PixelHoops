@@ -202,6 +202,18 @@
     if (!cover.swap && !managerPlan() && !T.brain) cover.d.opp = h;
     return true;  // 这一拍先执行挡拆轮转，别同时触发通用护筐补防而把两个人叫走
   }
+  // 轮转决定与脚步执行共用同一个接管条件。快到位只能提前补，不能凭空换掉领防人。
+  function canTakeBall(p, h, spot) {
+    const lx = hoop.x - h.x, ly = hoop.y - h.y, ll = Math.hypot(lx, ly) || 1;
+    const front = ((p.x - h.x) * lx + (p.y - h.y) * ly) / ll > 0.3;
+    const nearer = dist(p, hoop) < ll - 0.5;
+    return dist(p, spot) <= 0.65 || front && nearer && dist(p, h) < GM.K.t3hTake || shooting(h) && dist(p, spot) < 1.2;
+  }
+  // 无掩护和换防时由原对位处理斜突。预判滑步只用于外线，能否追防由相对速度决定。
+  function containDrive(d, h) {
+    return T.brain && !G.needClear && T.marks.get(d) === h && !T.pick && !T.handoff && !T.show &&
+      !h.action && !h.post && !h.dribDead && !d.stun && d.screenSlow3 <= G.time;
+  }
   function defense(h) {
     if (T.brain) T.brain.coverage = null;
     if (T.defTeam !== 1 - G.off) matchups();
@@ -249,7 +261,10 @@
     const depth = Math.min(K.t3hRim, lane * 0.5);
     const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
     if (T.brain?.defend) {
-      T.brain.coverage = T.brain.defend(h, d, previous, beaten, emergency, spot);
+      // 已在退防且下一拍仍能贴住肩侧，继续追防。横移惯性已把人带远时应尽早轮转。
+      const closing = attack - (d.vx * dx + d.vy * dy) / lane;
+      const shoulder = clearLane && ahead >= 0 && ahead - closing * 0.12 > -0.12 && containDrive(d, h);
+      T.brain.coverage = T.brain.defend(h, d, previous, beaten, emergency, spot, shoulder);
       if (!beaten || emergency) return;
     } else if (emergency) {
       // Cut off the rim before accounting for the helper's original assignment.
@@ -419,7 +434,7 @@
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
       G, T, A, GM, go, send, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
-      benchFor, guardRead, readCut, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler
+      benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
     const players = o.slots.map((s, i) => {
@@ -4959,12 +4974,7 @@
     const C = T.cover;
     // 补防人先抢到筐前；到位、或明显比持球人更靠近篮筐且贴近、或持球人已起步而补防人快到补防点时，交给和 1V1 一样的持球防守（站位、封盖），之后不再退回补防点
     // 只是平行不接手，否则只会跟在扣篮人屁股后面追
-    if (C?.helper === p && !C.took) {
-      const lx = hoop.x - C.h.x, ly = hoop.y - C.h.y, ll = Math.hypot(lx, ly) || 1;
-      const front = ((p.x - C.h.x) * lx + (p.y - C.h.y) * ly) / ll > 0.3;
-      const nearer = dist(p, hoop) < ll - 0.5;
-      if (dist(p, C.spot) <= 0.65 || front && nearer && dist(p, C.h) < GM.K.t3hTake || shooting(C.h) && dist(p, C.spot) < 1.2) C.took = true;
-    }
+    if (!T.brain && C?.helper === p && !C.took && canTakeBall(p, C.h, C.spot)) C.took = true;
     if (C?.helper === p) {
       const fin = h?.action;
       // 补防封盖：持球防守 AI 要等收球脚步走完才"看见"终结动作，再起跳已经晚了；升空（上篮看到起步）且够近就直接跳。
@@ -4980,11 +4990,22 @@
         o.mx *= effort; o.my *= effort;
         return o;
       }
-      const o = A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
+      // 协防尚未正式换人就起跳时，本次封盖的对手与跟踪点必须一致。
+      const track = h ? {track:guardRead(p,h)} : undefined;
+      let o;
+      if (T.brain && jump && p.opp !== h) {
+        const mark = p.opp;
+        p.opp = h;
+        try { o = A.aiInput(p, dt, track); }
+        finally { p.opp = mark; }
+      } else o = A.aiInput(p, dt, track);
       if (jump && !o.a1 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }
-    if (p.opp === h || !h) return A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
+    if (p.opp === h || !h) return A.aiInput(p, dt, h ? {
+      track: guardRead(p,h),
+      contain: containDrive(p, h) && GM.distHoop(h) > 4.7
+    } : undefined);
     const m = p.opp;
     const order = T.brain?.coverage?.orders[p.id];
     if (order && order.mark === m.id && !T.show && !T.cover)
@@ -5313,6 +5334,8 @@
         if (o.a1 || o.a3 || o.post) T.handoff = null;
         else o = { ...o, mx: 0, my: 0, sprint: false };
       }
+      // 硬直时的封盖指令会被动作层缓存。电脑恢复后需要重读对位，不能把上一次的跳封带给另一个人。
+      if (T.brain && !human && p.tm !== G.off && p.stun > 0 && o.a1) o = { ...o, a1: false };
       if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = keepIn(p, o);
       if (p.ctrl !== 'cpu') {
         o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
@@ -5349,9 +5372,14 @@
     if (G.replay) return;
     if (G.phase === 'check' || G.phase === 'dead') {
       G.phaseT -= dt;
+      const checking = G.chk;
       if (G.phase === 'check' ? A.checkStep(dt) : G.phaseT <= 0) {
-        if (G.phase === 'check') G.phase = 'live';
-        else if (G.winner >= 0) { G.phase = 'over'; G.phaseT = 0; A.sfx('win'); }
+        if (G.phase === 'check') {
+          G.phase = 'live';
+          // 刚传完洗球，领防人此刻看得到接球位置。不要从场地原点或上一攻追过来。
+          const h = holder(), d = checking && G.players[checking.d];
+          if (T.brain && h && d?.opp === h) { d.ai.hx = h.x; d.ai.hy = h.y; }
+        } else if (G.winner >= 0) { G.phase = 'over'; G.phaseT = 0; A.sfx('win'); }
         else check(T.next);
       }
       return;

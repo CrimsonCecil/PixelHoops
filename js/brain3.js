@@ -923,6 +923,7 @@
       mem.lastMove = null;
       mem.primary = null;
       mem.startDepth = d;
+      mem.flipAngle = null;
       mem.onCatch = p.receiving;
       mem.screen = mem.gather = null;
       mem.progress = { d, f };
@@ -947,7 +948,12 @@
       return item;
     };
     const finish = (look) => {
-      const win = options.reduce((best, o) => (!o.blocked && (!best || o.value > best.value) ? o : best), null);
+      let win = options.reduce((best, o) => (!o.blocked && (!best || o.value > best.value) ? o : best), null);
+      // 同分的两侧突破口只在本次持球首次遇到时选一次，避免总往先枚举的一侧走。
+      if (win.route === 'angle') {
+        const other = options.find(o => o !== win && o.route === 'angle' && !o.blocked && o.value === win.value);
+        if (other && (mem.flipAngle ??= view.random() < 0.5)) win = other;
+      }
 
       // 外弹和短接应到位后仍记着同一落点，不因从跑动变成等球就当作一次新顺下。
       const settled = win.kind === 'wait' && (win.route === 'short' || win.route === 'pop');
@@ -2358,7 +2364,7 @@
   }
   // 防守人用已有跟防反应估计横移，读持球人、自己对位和弱侧。绝不读取进攻候选、出球对象或投篮结果。
   // 先各自报出协防成本，再统一指派一人。过掩护、换防和原有封盖按键由 team3 处理。
-  function defend(api, h, d, previous, beaten, emergency, spot) {
+  function defend(api, h, d, previous, beaten, emergency, spot, shoulder) {
     const { G, T, GM, benchFor, guardRead, readCut } = api;
     const plan = benchFor(d.tm)?.plan.defense;
     const rim = plan === 'rim',
@@ -2438,8 +2444,12 @@
         sprint: cut || dist(p, home) > 2.6
       });
     }
+    // 同一次终结中，领防追回半步不应撤走已经接手或正在封盖的队友。
+    // 离手、传球、被撞开或转为真人操作时，立即按当前可用人选重读。
+    const finishing = emergency && !h.action?.released && ['layup', 'dunk'].includes(h.action?.type);
+    const contest = finishing && reads.find((a) => a.hold && a.available && (previous.took || a.p.action?.type === 'block'));
     const behind = reads.find((a) => a.front);
-    if (behind && !(beaten && emergency)) {
+    if (behind && !contest && !(beaten && emergency)) {
       const guard = reads.find((a) => a !== behind && a.available);
       const target = offset(behind.mark, axis(behind.mark, H), 0.77);
       if (guard) {
@@ -2459,22 +2469,26 @@
       }
     }
     const eligible = reads.filter((a) => a.available).sort((a, b) => a.help - b.help);
-    const best = eligible[0];
-    if (best && beaten && emergency) {
+    const best = contest || eligible[0];
+    if (best && (contest || beaten && emergency)) {
       const left = reads.find((a) => a !== best && a.p.ctrl === 'cpu');
       const helper = best.p,
         next = left?.p;
+      const took = !!best.hold && previous.took || api.canTakeBall(helper, h, spot);
+      // 扑过来和已经接得住是两回事。领防还贴在肩侧时继续追球，别先去守远端人。
+      const chase = finishing && !d.stun && d.screenSlow3 <= G.time;
+      const trail = (shoulder || chase) && !took && dist(d, h) < GM.K.t3hTake;
       // 比较两种回位的总耗时，优先让危险接应人有防守，避免两名防守人都去堵球。
-      if (next) {
+      if (!trail && next) {
         const eta = (a, b) => (dist(a, b.mark) * (1 + 0.85 * b.danger)) / (3.6 + 3 * a.r.lat);
         const swap = eta(next, best) + eta(d, left) + 0.13 < eta(next, left) + eta(d, best);
         next.opp = swap ? best.m : left.m;
         d.opp = swap ? left.m : best.m;
         left.kind = 'recover';
-      } else d.opp = best.m;
-      helper.opp = h;
+      } else if (!trail) d.opp = best.m;
+      if (!trail) helper.opp = h;
       best.kind = 'help';
-      T.cover = { h, helper, spot, next, took: !!best.hold && previous.took };
+      T.cover = { h, helper, spot, next, took };
     }
     // 只保留这一帧的位置目标。已接手持球和轮转的人按真实新对位执行。
     const orders = [];
@@ -2507,6 +2521,7 @@
       profiles,
       frame = 0,
       team;
+    const random = A.routeRandom();
     const session = { reset, step, last: null, coverage: null, defend: (...args) => defend(api, ...args) };
     function reset() {
       session.coverage = null;
@@ -2619,6 +2634,7 @@
           {
             ...view,
             physics,
+            random,
             command: p === h ? api.playerCall(p) : null,
             requested: T.request?.h === p ? T.request.p.id : undefined,
             manualWall: !!wall,
