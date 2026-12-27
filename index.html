@@ -17,7 +17,7 @@ document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
-document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1">');
+document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1">');
 document.write('<link rel="stylesheet" href="managerdraft.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managertactics.css?v=' + window.__V__ + '-bench-focus-v1-command-v1-pick-v1">');
 document.write('<link rel="stylesheet" href="managerstats.css?v=' + window.__V__ + '">');
@@ -489,6 +489,7 @@ if (window.__API_BASE__ === location.origin) {
     (['render','main'].includes(name) ? '-player-thoughts-v1' : '') +
     (name === 'managerthoughts' ? '-player-thoughts-v2' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
+    (name === 'main' ? '-manager-speed-v1' : '') +
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (['team3','manager','managerview','managertactics'].includes(name) ? '-command-v1' : '') +
     (name === 'managertactics' ? '-pick-v1' : '') +

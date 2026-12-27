@@ -1,4 +1,4 @@
-// 经理人真实抢断走主循环计时，保证 2× / 4× 不吞掉顿帧、慢放或补跑掉的时间。
+// 经理人真实抢断走主循环计时，保证快进不吞掉顿帧，慢放不叠乘，恢复后不补跑。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -6,7 +6,7 @@ const main = fs.readFileSync(__dirname + '/../js/main.js', 'utf8');
 const loop = main.slice(main.indexOf('  function advanceMatch('), main.indexOf('  function frame(ts)'));
 const DT = 1 / 60;
 // 每个倍速从同一份新赛局开始，不继承上场的经理人轮换、战术记忆等状态。
-function run(speed, fps, matchSeed = 1607, play) {
+function run(speed, fps, matchSeed, play) {
   let seed = 83, saved;
   const ctx = vm.createContext({ setTimeout() {}, clearTimeout() {}, Math: Object.create(Math), localStorage: {
     getItem: () => saved ?? null, setItem: (k, v) => { saved = v; }
@@ -103,9 +103,9 @@ const duren = [
   {"t":129,"score":[11,2],"fromId":5,"ball":[4.86,7.788,1.225,-14.25,-7.676],"players":[[-0.023,7.732,-1.647],[-1.504,9.95,3.774],[4.62,7.992,-0.357],[-3.248,8.393,3.472],[-0.026,5.414,-1.35],[5.285,7.546,-3.363]]},
   {"t":110.133,"score":[9,2],"fromId":4,"ball":[4.89,8.999,1.461,-18.984,-1.952],"players":[[4.639,9.805,8.029],[-4.145,8.929,-2.066],[4.035,9.09,-1.442],[-5.279,7.587,-3.791],[6.393,9.293,-4.352],[5.425,7.786,-1.304]]}
 ];
-for (const play of duren) for (const speed of [1, 2, 4]) assert.equal(run(speed, 60, 7, play).team, 0);
-// 当前跑位下，1607 首次截传为对方，1605 为我方。
-const first = run(1, 60);
-for (const fps of [30, 60, 120]) for (const speed of [2, 4]) assert.deepEqual(run(speed, fps), first);
+for (const play of duren) for (const speed of [0.25, 0.5, 1, 2, 4]) assert.equal(run(speed, 60, 7, play).team, 0);
+// 旧样本 1607 已打不到截传，1605 的首次截传变为对方。选用两队开场 20 秒内真实截传的回合。
+const first = run(1, 60, 23);
+for (const fps of [30, 60, 120]) for (const speed of [0.25, 0.5, 2, 4]) assert.deepEqual(run(speed, fps, 23), first);
 assert.equal(first.team, 1, '对方截传');
-assert.equal(run(1, 60, 1605).team, 0, '我方截传');
+assert.equal(run(1, 60, 59).team, 0, '我方截传');

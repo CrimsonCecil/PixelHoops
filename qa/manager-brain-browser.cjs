@@ -40,6 +40,34 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       page.setDefaultTimeout(server?16000:90000);
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
       const click=s=>page.locator(s).first()[touch?'tap':'click']();
+      const pressPad=buttons=>page.evaluate(async sequence=>{
+        const pad={index:0,id:'QA controller',connected:true,mapping:'standard',axes:[0,0,0,0],
+          buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
+        Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
+        const frame=()=>new Promise(requestAnimationFrame);
+        const results=[];
+        try {
+          await frame();
+          for(const i of sequence) {
+            pad.buttons[i].pressed=true; await frame();
+            pad.buttons[i].pressed=false; await frame();
+            if(i===0)results.push(document.querySelector('.mg-brain .pf[aria-pressed=true]')?.dataset.gmBrain);
+            if(i===2)results.push(document.querySelector('#gm-speed').textContent);
+          }
+        } finally { Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]}); }
+        return results;
+      },buttons);
+      const speed=async value=>{
+        const button=page.locator('#gm-speed');
+        assert.equal(await button.textContent(),value+'×');
+        assert.equal(await button.getAttribute('aria-label'),'切换比赛速度，当前 '+value+' 倍');
+        const rect=await button.evaluate(b=>{
+          const r=b.getBoundingClientRect();
+          return [r.left,r.right,r.height,r.left>=0 && r.right<=innerWidth && b.scrollWidth<=b.clientWidth];
+        });
+        assert(rect[3],'倍速键文字完整且在屏内');
+        return rect;
+      };
       const shot=async name=>{
         if(shots)await page.screenshot({path:path.join(shots,device+'-'+name+'.png'),animations:'disabled'});
       };
@@ -87,22 +115,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await key('Enter','[data-gm-brain="0"][aria-pressed=true]');
         await key('ArrowRight','[data-gm-brain="1"]');
         await key('Enter','[data-gm-brain="1"][aria-pressed=true]');
-        const padChoices=await page.evaluate(async()=>{
-          const pad={index:0,id:'QA controller',connected:true,mapping:'standard',axes:[0,0,0,0],
-            buttons:Array.from({length:17},()=>({pressed:false,value:0}))};
-          Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[pad]});
-          const frame=()=>new Promise(requestAnimationFrame);
-          const results=[];
-          try {
-            await frame();
-            for(const i of [14,0,15,0]) {
-              pad.buttons[i].pressed=true; await frame();
-              pad.buttons[i].pressed=false; await frame();
-              if(i===0)results.push(document.querySelector('.mg-brain .pf[aria-pressed=true]')?.dataset.gmBrain);
-            }
-          } finally { Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]}); }
-          return results;
-        });
+        const padChoices=await pressPad([14,0,15,0]);
         assert.deepEqual(padChoices,['0','1']);
       }
       await click('[data-gm-brain="0"]'); await choice(false);
@@ -146,11 +159,19 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await toggle(true);
       await page.waitForFunction(()=>thoughts.size===2);
       await shot('thoughts');
-      await click('#gm-speed');
-      assert.equal(await page.textContent('#gm-speed'),'2×');
+      const atOne=await speed(1);
+      for(const value of [2,4,0.25]){
+        await click('#gm-speed');
+        assert.deepEqual(await speed(value),atOne,'切换倍速时按钮不移位');
+      }
+      await shot('quarter');
       await click('#gm-change'); await click('#gm-break [data-act=resume]');
+      await speed(0.25);
+      await click('#gm-speed'); assert.deepEqual(await speed(0.5),atOne);
+      await click('#gm-speed'); await speed(1);
+      await click('#gm-speed'); await speed(2);
       await click('#btn-pause'); await click('#btn-restart'); await live(true);
-      assert.equal(await page.textContent('#gm-speed'),'1×');
+      await speed(1);
       await quit();
       assert.equal(await saved(),ready,'重开和退出不改变赛季记录');
       await click('#front-solo'); await click('#front-manager');
@@ -159,11 +180,20 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await click('[data-gm-brain="0"]'); await choice(false);
       await page.evaluate(()=>thoughts.clear());
       await click('[data-act=start]'); await live(false);
+      await speed(1);
+      if(touch){
+        for(const value of [2,4,0.25,0.5]){ await click('#gm-speed'); await speed(value); }
+      } else {
+        const speeds=await pressPad([2,2,2,2]);
+        assert.deepEqual(speeds,['2×','4×','0.25×','0.5×']);
+      }
+      await speed(0.5);
       await page.waitForFunction(()=>thoughts.size===2);
       await toggle(false);
       await page.evaluate(()=>thoughts.clear());
       await shot('original');
       await click('#btn-pause'); await click('#btn-restart'); await live(false);
+      await speed(1);
       assert.equal(await page.evaluate(()=>thoughts.size),0);
       await quit();
       await click('#front-solo'); await click('[data-testid=solo-t3]'); await click('[data-testid=btn-start]');
