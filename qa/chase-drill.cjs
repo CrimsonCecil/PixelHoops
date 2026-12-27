@@ -98,7 +98,7 @@ if(require.main===module){
   // 正面迎击对照。相同球员、同一组左右侧和种子，不给防守人预置封盖动作。
   // 沿直线迎上去产生身体接触，侧移半步则可能在封盖时碰到举球手臂。
   for(const [scene,lag,lat,speed] of [['front',-1.8,.05,-2.4],['swipe',-1.45,.48,-1.4],['crowd',-1.15,.35,-1.7]])
-    for(const key of ['lebron','kgeorge'])for(const side of [-1,1])for(let i=0;i<count;i++)
+    for(const key of ['lebron','kgeorge','holiday'])for(const side of [-1,1])for(let i=0;i<count;i++)
       rows.push({scene,...trial({key,lag,lat,speed,side,sd:82131+971*i})});
   // 同人同速度仅换人控起跳按键帧，区分决策与物理。攻方第4帧按键，通常第30或35帧离手，外部参数会影响球员起步和步幅。
   for(const delay of [8,20,25,44])for(const side of [-1,1])for(let i=0;i<Math.min(count,3);i++)
