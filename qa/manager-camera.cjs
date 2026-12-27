@@ -46,7 +46,17 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await set('manager_cvLens',1.23);await set('manager_cvHeight',7.6);
     await click('cam-impact-off');assert.equal(await read('manager_camImpactOn'),0);
     await click('cam-impact-dolly');assert.equal(await read('manager_camDollyOn'),1);
+    const duration=page.locator('#manager-dolly-times');
+    await set('manager_camDollyPace',.5);
+    assert.match(await duration.innerText(),/扣篮 0.32 秒.*盖帽 0.24 秒.*抢断 0.17 秒/);
+    await set('manager_camDollyPace',1.5);
+    await set('manager_camDollySteal',0);
+    assert.match(await duration.innerText(),/扣篮 0.96 秒.*盖帽 0.72 秒.*抢断 关/);
+    await set('manager_camDollySteal',6);
+    assert.match(await duration.innerText(),/抢断 0.51 秒/);
+    await shot('dolly');
     await click('cam-impact-zoom');await set('manager_camImpactDunk',16);await shot('play');
+    assert.equal(await duration.count(),0);
     await tab('intro');await set('manager_camIn3Z',3.5);
     await tab('rp');await set('manager_rpAngle',149);await click('cam-anchor-rim');
     assert.equal(await read('manager_rpPitch'),0,'旧档默认自动取景');
@@ -57,7 +67,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     // 模拟另一窗口同时写入非镜头参数，保存时不能回滚这项更改。
     base.l1_stLow=24;await api('profiles/'+id,'PUT',{name,data:base});await save();
     const expected={manager_cvLens:1.23,manager_cvHeight:7.6,manager_camImpactOn:1,manager_camDollyOn:0,
-      manager_camImpactDunk:16,manager_camIn3Z:3.5,manager_camReplayOn:0,
+      manager_camImpactDunk:16,manager_camDollyPace:1.5,manager_camDollySteal:6,manager_camIn3Z:3.5,manager_camReplayOn:0,
       manager_rpAngle:149,manager_rpAnchor:1,manager_rpHeight:4.2,manager_rpDistance:16,manager_rpLens:1.75,
       manager_rpPitch:-3.5,manager_rpCamFollow:1.65};
     const saved=await data();unchanged(saved);

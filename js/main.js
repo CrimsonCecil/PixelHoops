@@ -2401,6 +2401,7 @@
   }
   function camRow([key,label]) {
     const T = PH.TUNE, m = T.meta(key), val = +T.get(key);
+    if (key.startsWith('manager_camDolly')) label = label.replace('最大行程','').replace('推进时长倍率','时长倍率');
     if (key === 'camTrackBall') {
       if (screen === 'play' && G.mode === 'train') return '';
       return '<small class="cam-note">' + label + ' · 跟人时优先跟随自己</small>' +
@@ -2412,6 +2413,15 @@
     if (m.mode === 'bool' || m.min === 0 && m.max === 1 && m.step === 1) return '<button class="cam-push" data-toggle="' + key + '" aria-pressed="' + !!val + '" data-testid="cam-' + key + '">' + label + ' ' + (val ? '开' : '关') + '</button>';
     return '<label class="crow"><span>' + label + '</span><input type="range" data-key="' + key + '" min="' + Math.min(m.min,val) + '" max="' + Math.max(m.max,val) + '" step="' + m.step + '" value="' + val + '" data-testid="cam-' + key + '"><b>' + camValue(key) + '</b></label>';
   }
+  function managerDollyTimes() {
+    const times = $('manager-dolly-times');
+    if (!times) return;
+    const pace = PH.TUNE.get('manager_camDollyPace');
+    times.textContent = '推近到回稳　' + [['Dunk','扣篮'],['Block','盖帽'],['Steal','抢断']].map(([key,label]) => {
+      const {push,hold,back} = PH.CAM_IMPACT.dolly[key];
+      return label + (PH.TUNE.get('manager_camDolly'+key) ? ' ' + ((push+hold+back)*pace).toFixed(2)+' 秒' : ' 关');
+    }).join(' · ');
+  }
   function camBody() {
     if (!camOpen) return;
     $('campanel').querySelector('.thead b').textContent = '镜头 · ' + CAM_NAMES[camMode];
@@ -2421,6 +2431,7 @@
     if (camMode === 't5' && camTab === 'play') body += camButtons('preset',{'2k':'2K 镜头',broadcast:'转播'},PH.TUNE.get('t5_camBc') ? 'broadcast' : '2k');
     for (const [title,rows] of camGroups(camMode,camTab)) {
       body += (title ? '<small class="cam-note">' + title + '</small>' : '') + rows.map(camRow).join('');
+      if (rows.some(([k]) => k === 'manager_camDollyPace')) body += '<small class="cam-note" id="manager-dolly-times"></small>';
       if (rows.some(([k]) => k.endsWith('_rpCamFollow'))) {
         body += '<div class="cam-tabs"><button type="button" class="cam-push" data-center data-testid="cam-rp-center" title="跟随主角，焦点归零，横向跟随拉满，俯仰角恢复自动">主角居中</button>';
         if (canPreview(GM.rpPreview.last())) body += '<button class="cam-push" data-preview data-testid="cam-rp-preview">' + (camPv ? '停止预览' : '预览上一次回放') + '</button>';
@@ -2428,6 +2439,7 @@
       }
     }
     $('cam-body').innerHTML = body;
+    managerDollyTimes();
     camCloud();
   }
   function toggleCam(on) {
@@ -2482,6 +2494,7 @@
     if (!k) return;
     PH.TUNE.set(k,+e.target.value);
     e.target.nextElementSibling.textContent = camValue(k);
+    if (k.startsWith('manager_camDolly')) managerDollyTimes();
   });
   $('cam-body').addEventListener('change', e => e.target.blur?.());
   $('cam-body').addEventListener('click', e => {
@@ -4005,7 +4018,7 @@
     const onBall = p.hasBall || ['shot', 'layup', 'dunk', 'fake'].includes(p.action?.type);
     return t3 ? PH.input.read3(onBall, p.tm === G.off, p.oopCue) : PH.input.read(0, onBall, true);
   }
-  function tickMatch() {
+  function tickMatch(cameraDt = DT) {
     if (PH.tapeView.open || managerMatch && PH.managerCutin.active) return;
     if (screen === 'play5') { if (!paused) tick5(DT); return; }
     skipTick();
@@ -4017,7 +4030,7 @@
     }
     if (!room.active && managerMatch) {
       if (!paused) {
-        PH.T3.tick(DT,{});
+        PH.T3.tick(DT,{},cameraDt);
         const focus = PH.managerView.focus(G,G.players[localSlot]);
         if (focus?.tm === 0) localSlot = focus.id;
         settleManager();
@@ -4158,7 +4171,8 @@
     acc += d * rate * (localAlleyPace() ? GM.alleyPace() : 1);
     let n = 0;
     while (acc >= DT && n < limit) {
-      tickMatch(); acc -= DT; n++;
+      // 快进时只给动作镜头分摊真实时间，不改变物理步长。手动慢放仍可逐帧看完整动作。
+      tickMatch(DT / Math.max(1,rate)); acc -= DT; n++;
       if (rate > 1 && (G.winner >= 0 || slow())) { acc /= rate; break; }
     }
     if (n === limit) acc = 0;
