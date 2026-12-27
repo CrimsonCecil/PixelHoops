@@ -33,8 +33,10 @@ function replay(g,shot,row,decline){
       if(d.action?.type==='block'&&!d.action.reb)result.jump=1;
       const u=tally(),b=G.ball;
       if(b.poke?.from===h.id&&b.poke?.by===d.id&&b.poke.t===G.time)result.poke=1;
+      // 慢放期间仿真会跳帧。超时必须明示失败，不能把还在空中的球当作投丢。
+      assert(f-row.try<=600,'等待原动作结果超时 '+JSON.stringify({i:g.i,f,row}));
       if(result.poke||u.blk>base.blk||u.fg>base.fg||u.tov>base.tov||G.phase!=='live'||
-         (h.action!==a&&b.state!=='shot'&&!h.hasBall)||f-row.try>160){
+         (h.action!==a&&b.state!=='shot'&&!h.hasBall)){
         for(const k in u)result[k]=u[k]-base[k];
         result.t=f-row.try;
         throw stop;
