@@ -7,7 +7,7 @@
   const wipeTitle = replayWipe.querySelector('strong');
   const replayTitle = wipeTitle.textContent;
   const activeRoster = GM.ROSTER.filter(k => PH.history.active(GM.ARCH[k]));
-  const opts = { format: 'duel', opponent: 'cpu', get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: activeRoster[(Math.random() * activeRoster.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
+  const opts = { format: 'duel', opponent: 'cpu', brain: true, get mode() { return this.format === 'duel' ? this.opponent : this.format; }, diff: 1, target: 21, clock: 24, glen: 0, fouls: 'on', travel: 'on', arch0: activeRoster[(Math.random() * activeRoster.length) | 0], arch1: 'random', fb: 'simple', info: 'show', intro: 'on', netstat: 'off', home: 'LAL', away: 'BOS', qlen: 300, side: 0, ktarget: 21, kreveal: 'hide' };
   const practiceRoster = [];
   function practicePicks() {
     if (!practiceRoster.length) practiceRoster.push(opts.arch0, GM.ARCH[opts.arch1] ? opts.arch1 : opts.arch0 === 'bridges' ? 'herb' : 'bridges');
@@ -1099,6 +1099,16 @@
     const matchup = !room.role && opts.opponent !== 'online' && ({ t5: 'teams', cpu: 'duel', '2p': 'duel', t3: 't3', train: 'train' })[opts.mode];
     if (matchup) $('menu').dataset.ma = matchup; else delete $('menu').dataset.ma;
     show('ma-t3-control', matchup === 't3');
+    const brainToggle = $('menu').querySelector('.menu-panel .t3-brain');
+    // 房间的开赛键在阵容内，原来的操作栏在名单下方。把房主的开关和难度放在一起。
+    const controls = opts.mode === 't3' && !matchup ? $('row-diff') : $('ma-t3-control').parentElement;
+    if (brainToggle.parentElement !== controls) {
+      if (controls === $('row-diff')) controls.append(brainToggle);
+      else $('ma-t3-control').before(brainToggle);
+    }
+    brainToggle.classList.toggle('hidden', opts.mode !== 't3' || room.role === 'guest');
+    for (const b of brainToggle.querySelectorAll('button'))
+      b.setAttribute('aria-pressed', String(opts.brain === (b.dataset.brain3 === '1')));
     if (matchup === 't3') {
       $('ma-t3-control').querySelectorAll('[data-control3]').forEach(b => b.setAttribute('aria-pressed', String(control3 === b.dataset.control3)));
       const side = $('ma-t3-side'), tm = localTeamSide();
@@ -1177,7 +1187,7 @@
       PH.managerTalk.stop();
       PH.managerStaff.clear();
       settleManager(); PH.manager.cancel(); managerMatch = null;
-      PH.managerView.setBrain(false);
+      PH.managerView.setBrain(true);
       delete $('gm-live').dataset.brain;
       for (const id of ['gm-break','gm-live','gm-timeout','gm-stats-pause','gm-forfeit','gm-stats-close','gm-stars']) show(id,false);
       managerBox = null;
@@ -1226,11 +1236,11 @@
     touchHudKey = ''; cardId = -1; lastClock = null; lastS0 = lastS1 = -1; pcards();
   }
   // 经理人和球员控制分离。slot 0 只提供本队视角与录像归属，不读取操作。
-  function startManager(exhibition=false, brain=false) {
+  function startManager(exhibition=false, brain=true) {
     if (screen !== 'menu' || $('menu').dataset.view !== 'manager' || room.role || room.active) return;
     managerMatch = PH.manager.begin(exhibition);
     if (!managerMatch) { PH.frontend.openManager(); return; }
-    if (brain) managerMatch.config.brain = true;
+    managerMatch.config.brain = brain;
     playManager();
   }
   function playManager() {
@@ -1301,11 +1311,11 @@
     setView('main');
     continueManager();
   };
-  // 赛后补强仍属同一次经理人会话。真正退到主菜单后再进入则默认原版。
+  // 赛后补强仍属同一次经理人会话。真正退到主菜单后再进入则默认 AI 大脑。
   function continueManager() {
     const brain = managerMatch.config.brain;
     toMenu(); PH.frontend.openManager();
-    if (brain) PH.managerView.setBrain(true);
+    PH.managerView.setBrain(brain);
   }
   function managerTimeout() {
     if (!managerMatch || PH.managerCutin.active || G.winner >= 0 || G.intro || G.replay || camOpen) return;
@@ -1374,7 +1384,7 @@
     const cfg = C.begin(slot);
     if (!cfg) { PH.frontend.openCircuit(); return; }
     const crew = C.team(run);
-    circuitMatch = { config: { ...cfg, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, slot, teamControl, stage: run.stage, team: crew.name, result: null };
+    circuitMatch = { config: { ...cfg, brain:opts.brain, fb: opts.fb, travel: opts.travel === 'on', intro: opts.intro }, slot, teamControl, stage: run.stage, team: crew.name, result: null };
     playCircuit();
   }
   function playCircuit() {
@@ -1388,7 +1398,10 @@
     if (m && !m.result && G.mode === 't3' && G.winner >= 0) m.result = PH.circuit.finish(G.winner, G.score, G.stats);
     return m && m.result;
   }
-  function circuitRoute() { toMenu(); PH.frontend.openCircuit(); }
+  function circuitRoute() {
+    const brain = circuitMatch.config.brain;
+    toMenu(); opts.brain = brain; PH.frontend.openCircuit();
+  }
   function circuitOver() {
     const C = PH.circuit, m = circuitMatch, r = settleCircuit();
     if (!r) return;
@@ -1673,7 +1686,7 @@
       if (!t3 && !room.links.has(1)) return;
       const seats = t3 && room.role === 'host' ? PH.frontend.seats() : null;
       const config = same && !t3 && matchConfig ? { ...matchConfig, intro: opts.intro, court: pickCourt() } : { mode: opts.mode, court: pickCourt(), clock: opts.clock, target: opts.target, diff: opts.diff, fb: opts.fb, glen: opts.glen, travel: opts.travel === 'on', fouls: opts.fouls === 'on',
-        ...(t3 ? { ...(seats ? { seats, introRound: ++nextIntroRound, intro: opts.intro } : {}),
+        ...(t3 ? { brain:opts.brain, ...(seats ? { seats, introRound: ++nextIntroRound, intro: opts.intro } : {}),
           slots: lobby3.map((s, i) => ({ arch: s.arch, role: seats && room.links.has(seats.indexOf(i)) ? 'remote' : s.role === 'waiting' ? 'cpu' : s.role })) }
           : { arch0: opts.arch0, arch1: pickArch(opts.arch1, opts.arch0), intro: opts.intro }) };
       if (room.role === 'host') {
@@ -1742,7 +1755,10 @@
     show('btn-thoughts', screen === 'menu' || screen === 'play' && !!managerMatch);
     // 5V5 的显示设置只有球员信息（入场动画/投篮反馈/回放/特写/热区是 1V1/3V3 的）
     for (const id of ['btn-intro', 'btn-fb', 'btn-hz', 'btn-stamina', 'btn-arrow', 'btn-poss']) show(id, screen !== 'play5');
-    $('set-title').textContent = v === 'forfeit' ? '放弃本场？' : v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : '设置'; setLabels(); clearPf();
+    $('set-title').textContent = v === 'forfeit' ? '放弃本场？' : v === 'rules' ? '比赛规则' : v === 'sound' ? '声音' : v === 'disp' ? '显示' : '设置';
+    if (v === 'main' && screen === 'play' && G.mode === 't3')
+      $('set-title').textContent += PH.T3.T.brain ? ' · AI 大脑' : ' · 原版';
+    setLabels(); clearPf();
   }
   function setLabels() {
     $('btn-music').textContent = '音乐 ' + (PH.audio.musicOn ? '开' : '关');
@@ -4679,10 +4695,11 @@
     PH.tapeView.enter = () => { screen = 'tape'; paused = true; for (const id of ['menu', 'hud', 'hud5', 'pause', 'over', 'over5', 'touch', 'banner', 'train', 'talk', 'cutin']) show(id, false); };
     PH.tapeView.leave = toMenu;
     const query = new URLSearchParams(location.search);
+    if ((query.get('menu') === 't3' || query.get('mode') === 'street-circuit') && query.get('brain') === '0') opts.brain = false;
     if (query.has('replay')) PH.tapeView.load(query.get('replay'), Number(query.get('t')) || 0, false);
-    else if (query.get('mode') === 'manager' || (query.get('brain') === '1' && !query.has('mode') && !query.has('menu'))) {
+    else if (query.get('mode') === 'manager' || (['1','0'].includes(query.get('brain')) && !query.has('mode') && !query.has('menu'))) {
       PH.frontend.openManager();
-      if (query.get('brain') === '1') PH.managerView.setBrain(true);
+      if (query.get('brain') === '0') PH.managerView.setBrain(false);
     }
     else if (query.get('mode') === 'street-circuit') PH.frontend.openCircuit();
     else if (query.has('menu')) PH.frontend.openLocal(query.get('menu'));

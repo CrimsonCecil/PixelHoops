@@ -4,8 +4,9 @@
   const V = { open: false, row: null, t: 0, playing: false, speed: 1, enter: null, leave: null, hl: null, hls: [] };
   let request = 0;
   const managerTape = m => m.mode === 't3' && m.camera === 'manager';
-  const mode = m => managerTape(m) ?
-    (m.brain === true ? '经理人 · AI 大脑' : m.brain === false ? '经理人 · 原版' : '经理人') : ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode);
+  const mode = m => m.mode === 't3' ?
+    (managerTape(m) ? '经理人' : '3V3') + (m.brain === true ? ' · AI 大脑' : m.brain === false ? ' · 原版' : '') :
+    ({ cpu:'1V1', '2p':'1V1', train:'训练', t5:'5V5' }[m.mode] || m.mode);
   const clock = t => { t = Math.max(0, Number(t) || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
   const duration = () => { const f = V.row.tape.frames; return f.length ? f[f.length - 1].t - f[0].t : 0; };
   const frame = () => V.row && V.row.tape.frames[V.index];
@@ -165,7 +166,7 @@
     const audio = PH.audio; PH.audio = new Proxy({}, { get: () => () => {} });
     try {
       if (m.mode === 't5') PH.T5.start({ home: m.teams && m.teams[0] || 'BOS', away: m.teams && m.teams[1] || 'DEN', human: -1 });
-      else if (m.mode === 't3') PH.T3.start({ slots: keys.map(arch => ({ arch, role: 'cpu' })), replay: false });
+      else if (m.mode === 't3') PH.T3.start({ slots: keys.map(arch => ({ arch, role: 'cpu' })), replay:false, brain:false });
       else gm.newGame({ mode: m.mode, arch0: keys[0], arch1: keys[1] });
     } finally { PH.audio = audio; }
     G.intro = null; G.replay = null; G.banner = null; G.floats = []; G.cutin = null;

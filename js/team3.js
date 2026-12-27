@@ -198,7 +198,7 @@
     }
     const cover = T.show;
     if (!cover) return false;
-    // 实验模式两队都保留原对位，临时延误只借用跟防输入，不覆盖下一拍的盯人。
+    // 大脑模式两队都保留原对位，临时延误只借用跟防输入，不覆盖下一拍的盯人。
     if (!cover.swap && !managerPlan() && !T.brain) cover.d.opp = h;
     return true;  // 这一拍先执行挡拆轮转，别同时触发通用护筐补防而把两个人叫走
   }
@@ -220,6 +220,11 @@
     const previous = T.cover;
     T.cover = null;
     if (!h || G.needClear) { T.show = null; return; }
+    // 真人点名包夹已经占用协防人，不再同时派一人换防。
+    if (T.brain && T.dbl?.h === h && T.dbl.until > G.time && T.dbl.p.ctrl === 'cpu') {
+      T.show = null;
+      return;
+    }
     const d = [...T.marks.keys()].find((p) => p.opp === h);
     if (!d) return;
     if (screenDefense(h, d)) return;
@@ -265,7 +270,7 @@
   }
   function check(team, message, opening = false) {
     T.brain?.reset();
-    if (T.manager) T.guardFrames.length = 0;
+    if (T.manager || T.brain) T.guardFrames.length = 0;
     T.lastExchange = null;
     if (T.manager && !opening) {
       const sub = T.manager.rotation?.check();
@@ -410,10 +415,11 @@
   function start(o, manager = null) {
     // 战术对象只由本地经理人入口单独传入。房间、通常比赛和录像配置不能启用。
     T.manager = !o.teamControl && o.slots.every(s => s.role === 'cpu') ? manager : null;
-    // 只有本地全电脑经理人可显式选择。重开时新建，旧存档、普通比赛和联机不读取该选项。
-    T.brain = T.manager && o.brain === true ? PH.Brain3.create({
+    // 经理人战术与电脑决策分开。三对三默认大脑，独立加载原版引擎的工具也能运行。
+    const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
+    T.brain = brain ? PH.Brain3.create({
       G, T, A, GM, go, send, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
-      benchFor, guardRead, readCut, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ
+      benchFor, guardRead, readCut, shortSpots, passFlight, groundWindup, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
     const players = o.slots.map((s, i) => {
@@ -709,7 +715,7 @@
   }
   // 暂停只重排接下来要做的事，保留已启动的动作和本次持球的进展。
   function refreshManagerOffense() {
-    if (T.brain) return;  // 实验版在下一次自主判断读取最新战术。
+    if (T.brain) return;  // 大脑在下一次自主判断读取最新战术。
     if (!T.on || G.replay || !T.manager || G.phase!=='live' && G.phase!=='check') return;
     const coach=benchFor(G.off);
     if (!coach || !changedOffense(coach.plan)) return;
@@ -1356,6 +1362,8 @@
   }
   function startPick(s, h, d) {   // 电脑掩护人先跑位；玩家按住 B 是原地站定（2K）
     const P = T.pick = { s, h, d, offball: !h.hasBall, phase: s.ctrl === 'cpu' ? 'approach' : 'set', at: G.time, side: s.x < d.x ? -1 : 1, pop: shooter(s) };
+    // 真人站定或叫挡由原有的掩护阶段处理，其他人仍可各自选跑位。
+    if (T.brain && (s.ctrl !== 'cpu' || h.ctrl !== 'cpu')) P.command = s.ctrl !== 'cpu' ? s : h;
     s.cutUntil = 0;
     if (P.phase === 'set') { plant(s); P.planted = { x: s.x, y: s.y }; }
     else if (!P.offball) teamAsk('pickComing', s, h);
@@ -2394,7 +2402,7 @@
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (delivery) T.pass.delivery = { ...delivery.target };
-    if (benchFor(from.tm)) {
+    if (T.brain || benchFor(from.tm)) {
       if (exchange?.side) { route.handoff=exchange.side; route.meet=exchange.spot; }
       // 已经收进禁区的协防人要看清球离手才转身回扑，其他人照常轮转、抢断。
       if (!G.needClear && !exchange && !alley && GM.distHoop(from)<5.8 &&
@@ -2931,7 +2939,7 @@
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
-    if (P.route?.handoff && benchFor(to.tm)) {
+    if (P.route?.handoff && (T.brain || benchFor(to.tm))) {
       if (T.brain) T.lastPass.exchange = true;
       screenAfterExchange(from,to,P.route.handoff);
     }
@@ -3491,6 +3499,7 @@
     return G.time-H.at>0.48 || teams(1-H.h.tm).some(d=>!d.off && !d.stun && dist(d,H.spot)<0.85);
   }
   function screenAfterExchange(s,h,side) {
+    if (T.brain && s.ctrl !== 'cpu') return;
     const d = defOf(h);
     if (!d || !h.hasBall || G.needClear || dist(s,h)>2.1 || T.clock && G.shotClock<2.3) return;
     if (!canScreen(s)) {
@@ -3652,6 +3661,36 @@
     if (G.needClear && !arc(to.x, to.y) || !G.needClear && !stopped && T.clock && G.shotClock <= 2.2 ||
         gap(to) < callSpace(p) || passRisk(p, to) || cornerReturn(p, to)) return null;
     return { kind:'pass', to, pass:dist(p,to)>8 ? 'skip' : 'chest', planned:true, called:true, value:1.72, reason:'回应真人要球，线路畅通' };
+  }
+  // 真人发出的指令共用既有的操作限制和传球风险判定。候选交回大脑比较，不在这里传球或出手。
+  function playerCall(p) {
+    const req = T.request, roll = T.manualRoll?.h === p, wall = T.pick?.manualUse;
+    if (!req && !roll && !wall && !T.shootCall || p.action || p.stun || p.z > .05) return;
+    if (T.shootCall?.h === p && p.cd <= 0 && !p.prev.a1)
+      return { kind:'shot', value:2.3, why:'队友叫投' };
+    const feed = (q, pass, value, why) => ({ kind:'pass', to:q.id, target:{ x:q.x, y:q.y }, pass, value, why });
+    if (A.passRecoveryReady(p)) {
+      const call = manualCallChoice(p, p.dribDead);
+      if (call) return feed(call.to, call.pass, call.value, call.reason);
+      if (req?.h === p && req.p.ctrl !== 'cpu' && !req.p.off && !req.p.stun && !req.p.action) {
+        if (req.kind === 'alley') {
+          const lob = alleyRead(p, req.p);
+          const value = aiAlley(req, lob, true);
+          if (value) return { ...feed(req.p, 'alley', value, '回应空接'), target:{ x:lob.x, y:lob.y } };
+        } else if (req.go && !passRisk(p,req.p) && !cornerReturn(p,req.p)) {
+          return feed(req.p, 'chest', 1.19, '传切回传');
+        }
+      }
+      if (roll) {
+        const q = manualRollRead(p);
+        if (q) return feed(q, dist(p,q)<4.5 ? 'bounce' : 'chest', 1.19, '真人掩护后顺下');
+        const pop = popRead(p);
+        if (pop && !pop.blocked) return feed(pop.s, dist(p,pop.s)>8 ? 'skip' : 'chest', 1.25, '真人掩护后外弹');
+      }
+    }
+    if (wall?.h === p && !wall.closed && !p.dribDead && !p.post && !lastLook()) {
+      return { kind:'useScreen', value:1.15, why:'借队友站定的掩护' };
+    }
   }
   // 同一接应人只生成一条提前量传球。短距离或有人追时，准确的传手可打快一拍的击地。
   function groundFeed(p,q,roll,read) {
@@ -4730,7 +4769,7 @@
   // 转为护筐或轮换到另一侧时，原对位可能还在身旁切入。
   // 内侧这一步能接近新目标才顺势绕开，紧急封盖、近处接手仍直奔目标。
   function rotationTarget(p, h, target) {
-    const prior = T.manager && markOf(p);
+    const prior = (T.manager || T.brain) && markOf(p);
     if (!h || !prior || prior === h || dist(p, prior) > 1.45 || dist(p, target) < 2.4 || shooting(h)) return target;
     // 看下一步直奔新目标是否真的会相撞。能平行退到筐前时，不为身后的顺下人刻意减速。
     const track = guardRead(p, prior);
@@ -4745,7 +4784,7 @@
   // 盯无球切入先抢到篮筐与人之间的下一步。两套经理人共用可见运动信息，
   // 不看对手的战术指令、传球目标或下一帧。横移拉开时交回原来的外线跟防。
   function readCut(p, m, track, ball, policy) {
-    if (!T.manager || G.needClear || m.off || m.hasBall || m.stun || m.screen3 || m.z > .1) return;
+    if ((!T.manager && !T.brain) || G.needClear || m.off || m.hasBall || m.stun || m.screen3 || m.z > .1) return;
     const x = hoop.x - track.x, y = hoop.y - track.y, depth = Math.hypot(x,y);
     if (depth < 2.1 || depth > 8.4 || dist(track,ball) < 2.65) return;
     const ux = x/depth, uy = y/depth, run = track.vx*ux + track.vy*uy;
@@ -5129,10 +5168,10 @@
   }
   function callScreen(p, h) {
     const d = teams(1 - p.tm).find((q) => q.opp === p);
-    if (!d || G.needClear || T.pick) return;
+    if (!d || G.needClear || T.pick && (!T.brain || T.pick.command || T.pick.contact)) return;
     const s = teams(p.tm).find((q) => q !== p && q !== h && q.ctrl === 'cpu' && !q.off && canScreen(q));
     if (!s) return;
-    startPick(s, p, d);
+    clearPick(); startPick(s, p, d);
     A.float('来掩护', s, '#9ef0ff', 2);
   }
   function toggleDouble(p, h) {
@@ -5205,7 +5244,8 @@
         const screen = !!(inp && inp.screen && p.ctrl !== 'cpu');
         // 2K：无球按住 B = 原地站定做掩护（双手护裆），按住期间不动，谁的防守人撞上来就挡谁
         if (screen && !T.screenPrev[p.id] && h && p.tm === h.tm && !p.hasBall && !G.needClear && canScreen(p) &&
-            (!T.pick || T.pick.s.ctrl === 'cpu' && (T.pick.phase === 'approach' || T.pick.phase === 'roll' && !T.pass))) {
+            (!T.pick || T.pick.s.ctrl === 'cpu' && (T.pick.phase === 'approach' || T.pick.phase === 'roll' && !T.pass ||
+              T.brain && !T.pick.command && !T.pick.contact))) {
           const d = nearest(teams(1 - h.tm).filter((r) => r.opp && r.opp !== p && r.opp.tm === h.tm), p);
           if (d) { clearPick(); startPick(p, d.opp, d); A.float('掩护', p, '#9ef0ff', 2); T.screenPrev[p.id] = true; }
         }
@@ -5245,9 +5285,18 @@
     // 清球、散球、篮板和罚球仍由原有专项处理。在途球继续启动时的选择，不重复分配进攻任务。
     let plans = null;
     if (T.brain) {
-      if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass?.delivery)) {
+      // 换控和结束托管后，不允许继承上一个电脑的站定动作。
+      if (T.pick && (T.pick.command?.ctrl === 'cpu' || T.pick.s.ctrl !== 'cpu' && T.pick.command !== T.pick.s)) clearPick();
+      if (G.phase === 'live' && T.pick?.command) pickTick(current);
+      if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass)) {
         if (current) recoverHandoffScreen(current);
         plans = T.brain.step(current);
+        if (current && current.ctrl !== 'cpu') {
+          for (const p of teams(current.tm)) if (plans[p.id] && !p.screen3) {
+            if (T.brain.last?.[p.id]?.route === 'cut') callCut(p, current);
+            else callBall(p, current);
+          }
+        }
       } else { clearPick(); T.brain.reset(); }
     } else if (G.phase === 'live') pickTick(current);
     else clearPick();
@@ -5256,7 +5305,9 @@
         current !== roll.h && !(T.pass?.from === roll.h && T.pass.to === roll.s))) T.manualRoll = null;
     const inputTime = G.time;
     if (!A.step(G.players.map((p) => {
-      let o = plans?.[p.id] || (p.ctrl !== 'cpu' || !T.board && p !== current ? pickInput(p) : null) || (p.ctrl === 'cpu' ? cpu(p, current, dt) : T.inputs[p.id] || A.zeroInp());
+      const human = p.ctrl !== 'cpu';
+      let o = human ? pickInput(p) || T.inputs[p.id] || A.zeroInp() :
+        plans?.[p.id] || (!T.board && p !== current && pickInput(p)) || cpu(p, current, dt);
       if (T.pass?.oop && T.pass.to === p) return alleyInput(T.pass, T.inputs[p.id] || o);
       if (T.handoff?.h === p && p.ctrl !== 'cpu') {
         if (o.a1 || o.a3 || o.post) T.handoff = null;

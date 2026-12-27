@@ -25,9 +25,12 @@ function start(manager,brain) {
   PH.managerRotation.attach(bench,['nash','gobert']);
   const slots=['lebron','curry','jokic','kgeorge','jjj','nurkic'].map(arch=>({arch,role:'cpu'}));
   T3.start({...config,clock:24,replay:false,target:21,brain,slots},manager?bench:null);
-  assert.equal(!!T.brain,manager&&brain===true);
+  assert.equal(!!T.brain,brain!==false);
+  assert.equal(!!T.manager,manager,'AI 的选择不改变经理人身份');
   return bench.rotation;
 }
+start(false,undefined);
+start(false,false);
 start(false,true);
 start(true,undefined);
 // 模拟前场板落地后保护球的时段。摘板保护已过，身体仍在恢复，原决策曾交替空按上篮和投篮。

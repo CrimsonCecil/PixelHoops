@@ -1,20 +1,32 @@
-// 单机 3V3 的选人、传接球换控、防守切人和按键交接；在本地浏览器跑真实界面及比赛。
+// 单机 3V3 的选人、AI 切换、传接球换控、防守切人和按键交接。BASE_URL 可指定线上只读验收。
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
 
 (async () => {
-  const { startServer } = await import('../tencent/server.mjs');
-  const server = await startServer({ port: 0, host: '127.0.0.1', dbFile: ':memory:', staticDir: path.resolve(__dirname, '..'),
-    selfApi: true, turnSecret: '', turnHost: '' });
-  const origin = 'http://127.0.0.1:' + server.port, errors = [];
+  let server;
+  if (!process.env.BASE_URL) {
+    const { startServer } = await import('../tencent/server.mjs');
+    server = await startServer({ port: 0, host: '127.0.0.1', dbFile: ':memory:', staticDir: path.resolve(__dirname, '..'),
+      selfApi: true, turnSecret: '', turnHost: '' });
+  }
+  const origin = new URL(process.env.BASE_URL || 'http://127.0.0.1:' + server.port).origin, errors = [];
+  const safe = { serviceWorkers: 'block', ignoreHTTPSErrors: process.env.PH_IGNORE_HTTPS === '1' };
+  async function readOnly(ctx) {
+    ctx.setDefaultTimeout(server ? 18000 : 90000);
+    await ctx.route('**/*', route => {
+      const req = route.request();
+      return new URL(req.url()).origin === origin && ['GET','HEAD'].includes(req.method()) ? route.continue() : route.abort();
+    });
+    await ctx.routeWebSocket(/.*/, ws => ws.close());
+  }
   let browser;
   try {
     browser = await chromium.launch({ headless: true,
       ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}) });
-    const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
-    await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    const context = await browser.newContext({ ...safe, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    await readOnly(context);
     await context.addInitScript(() => {
       localStorage.setItem('ph_autofs', 'off');
       const pad = window.qaPad = { id: 'QA Xbox', mapping: 'standard', index: 0, connected: false,
@@ -34,7 +46,21 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await step(page, 1040);
       assert.equal((await state(page)).phase, 'live');
     };
-    const start = async (id = 'btn-start') => { await page.getByTestId(id).click(); await finishIntro(); };
+    const ai = on => page.locator('[data-brain3="' + Number(on) + '"]:visible');
+    const checkAI = async (p, on) => {
+      assert.deepEqual(await p.evaluate(() => [!!PH.T3.T.brain, !!PH.T3.T.manager, PH.game.G.tape.meta.brain,
+        !!PH.game.G.tape.meta.camera, PH.game.G.players.filter(v => v.ctrl !== 'cpu').length]), [on,false,on,false,1]);
+    };
+    const start = async (id = 'btn-start', on = true) => {
+      await page.getByTestId(id).click(); await finishIntro(); await checkAI(page, on);
+    };
+    const preview = async on => {
+      assert.equal(await ai(on).getAttribute('aria-pressed'), 'true');
+      await page.waitForFunction(on => [...document.querySelectorAll('iframe')].some(el => {
+        const t = el.contentWindow?.PH?.T3?.T;
+        return t?.on && !!t.brain === on && !t.manager;
+      }), on);
+    };
     const save = () => page.evaluate(() => localStorage.getItem(PH.circuit.storageKey));
 
     await visit('?mode=street-circuit');
@@ -47,6 +73,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.locator('[data-cc-player="2"]').click();
     assert.equal(await page.locator('[data-cc-player="2"]').getAttribute('aria-pressed'), 'true');
     assert.equal(await save(), circuitSave, '选主控不写赛程存档');
+    await preview(true);
     await shot(page, 'circuit-role');
     await start('circuit-go');
     let s = await state(page);
@@ -68,8 +95,14 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await mode('team').click();
     assert.equal(await page.locator('[data-cc-player]').count(), 0, '全队不要求配置主控');
     assert.equal(await save(), beforeMode, '模式偏好不写赛程存档');
+    await ai(false).click(); await preview(false);
+    assert.equal(await save(), beforeMode, '切换电脑策略不改变赛程');
     await shot(page, 'circuit-team');
-    await start('circuit-go');
+    await start('circuit-go', false);
+    await page.keyboard.press('Escape');
+    await page.locator('#set-title').waitFor({state:'visible'});
+    assert.match(await page.locator('#set-title').textContent(), /原版/);
+    await start('btn-restart', false);
     s = await state(page);
     assert.deepEqual(s.ring, s.human);
     assert.deepEqual(s.ring, [s.holder]);
@@ -77,6 +110,14 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await visit('?menu=t3');
     assert.equal(await mode('team').getAttribute('aria-pressed'), 'true');
     assert.equal(await page.locator('.lobby3-role:visible').count(), 0);
+    assert.equal(await ai(true).getAttribute('aria-pressed'), 'true');
+    await ai(false).click();
+    assert.equal(await mode('team').getAttribute('aria-pressed'), 'true');
+    await start('btn-start', false);
+    await page.keyboard.press('Escape'); await start('btn-restart', false);
+    await visit('?menu=t3&brain=0');
+    assert.equal(await ai(false).getAttribute('aria-pressed'), 'true');
+    await ai(true).click();
     await shot(page, 'local-team');
     await start();
     await shot(page, 'pass-before');
@@ -170,20 +211,24 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await infoKey('b');
     assert.notEqual(await card.isVisible(), visible, 'B 单独切换球员信息');
     await page.getByTestId('btn-pause').click();
+    assert.match(await page.locator('#set-title').textContent(), /AI 大脑/);
     await page.getByTestId('btn-help2').click();
     assert(await page.locator('#help-tabs [data-h=t3].on').isVisible());
     assert.match(await page.locator('#help-body').innerText(), /传球.*要球.*防守切人/);
     await shot(page, 'team-keyboard');
 
-    const mobile = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const mobile = await browser.newPage({ ...safe, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
     mobile.on('pageerror', e => errors.push(e.message));
-    await mobile.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
-    await mobile.addInitScript(() => { localStorage.setItem('ph_autofs', 'off'); localStorage.setItem('ph_control3', 'team'); });
+    await readOnly(mobile.context());
+    await mobile.addInitScript(() => {
+      Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
+      localStorage.setItem('ph_autofs', 'off'); localStorage.setItem('ph_control3', 'team');
+    });
     await mobile.goto(origin + '/?menu=t3');
     await mobile.locator('#ma-t3-side').tap();
     await mobile.getByTestId('btn-start').tap();
     await mobile.evaluate(() => PH.game.introEnd());
-    await step(mobile, 1040);
+    await step(mobile, 1040); await checkAI(mobile, true);
     const touch = mobile.locator('#tbpass'), before = await state(mobile);
     assert.equal(await touch.textContent(), '切人');
     await touch.dispatchEvent('touchstart');
@@ -193,7 +238,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await shot(mobile, 'touch-defense');
     assert.deepEqual(errors, []);
     console.log('PASS: 街区之王第三位主控、重开与存档；全队直接开赛、接球换控、录像跟人、键盘/手柄/触屏防守切人、持键隔离。');
-  } finally { await browser?.close(); await server.close(); }
+  } finally { await browser?.close(); await server?.close(); }
 })().catch(e => { console.error(e); process.exitCode = 1; });
 
 function step(page, ms = 17) { return page.evaluate(ms => window.advanceTime(ms), ms); }

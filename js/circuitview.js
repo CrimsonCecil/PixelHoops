@@ -133,7 +133,7 @@
   // 未签满时空位由试阵球员补齐；签下的队员与实际对手都会进入六人试赛。
   function warmup(s, n) {
     const C = data(), st = C.stages[n], { home, away } = C.warmup(s, n);
-    return '<div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><canvas class="cs-live" data-cs-live data-cs-format="3v3" data-cs-diff="' + st.diff + '" aria-hidden="true" data-cs-court="' + esc(st.court) + '" data-cs-home="' + esc(home.join(',')) + '" data-cs-away="' + esc(away.join(',')) + '"></canvas><div class="cc-print"><i aria-hidden="true"></i>3V3 ' + (C.complete(s) ? '试赛' : '试阵') + ' <span data-trial-score></span></div><span class="cc-camera" aria-hidden="true">COURT ' + num(n) + ' / 05</span></div>';
+    return '<div class="cc-postcard"><canvas class="cc-art" aria-hidden="true"></canvas><canvas class="cs-live" data-cs-live data-cs-format="3v3" data-cs-brain="' + Number(actions.brain()) + '" data-cs-diff="' + st.diff + '" aria-hidden="true" data-cs-court="' + esc(st.court) + '" data-cs-home="' + esc(home.join(',')) + '" data-cs-away="' + esc(away.join(',')) + '"></canvas><div class="cc-print"><i aria-hidden="true"></i>3V3 ' + (C.complete(s) ? '试赛' : '试阵') + ' <span data-trial-score></span></div><span class="cc-camera" aria-hidden="true">COURT ' + num(n) + ' / 05</span></div>';
   }
   // 半场战术简图：圈是队友、叉是对手，实线为跑位、虚线为传球。
   function chalkboard(n) {
@@ -191,7 +191,7 @@
       '<button type="button" data-control3="team" aria-pressed="' + (mode === 'team') + '" title="控制己方全队">全队</button></div>' : '';
     return '<section class="cc-crew" aria-label="我的阵容"><div class="cc-crew-title"><small class="cc-kicker"><i></i> YOUR THREE <span>/</span> 我的阵容</small><h3>' + esc(t.name) +
       '</h3></div><div class="cc-own-players"' + (control === null ? '' : ' role="group" aria-label="选择主控球员"') + '>' + players(t.players, false, control) +
-      '</div><div class="cc-crew-controls">' + toggle + '<span class="cc-lock-label">平均总评 <b>' + average(t.players) + '</b></span></div>' +
+      '</div><div class="cc-crew-controls">' + (mode ? actions.brainSwitch() : '') + toggle + '<span class="cc-lock-label">平均总评 <b>' + average(t.players) + '</b></span></div>' +
       '<details class="cc-totals"><summary data-testid="circuit-team-totals">球队总览</summary>' +
       '<div class="bx-wrap" role="region" aria-label="球队总览表"><table class="bx"></table></div></details></section>';
   }
@@ -332,6 +332,7 @@
     choice = null;
     const reveal = pack >= 0 && !s.packs[pack] && !reduced();
     render('[data-cc-main]', fromPad, reveal);
+    if (pack < 0) root.querySelector('.cc-crew-controls .t3-brain')?.scrollIntoView({ block: 'nearest' });
   }
   // 先保存签约，再播入队动画。直到动画结束或手动跳过才打开下一包。
   function announcePick(dialog, pad) {
@@ -407,6 +408,10 @@
       const C = data(), pad = b.classList.contains('pf'), s = C.get(); let focus;
       if (b.hasAttribute('data-cc-back')) return actions.back();
       if (b.hasAttribute('data-stop')) { index = Number(b.dataset.stop); archive = false; confirmReset = false; focus = '[data-stop="' + index + '"]'; }
+      else if (b.hasAttribute('data-brain3')) {
+        actions.setBrain(b.dataset.brain3 === '1');
+        PH.audio.play('ui'); focus = '[data-brain3="' + b.dataset.brain3 + '"]';
+      }
       else if (b.hasAttribute('data-control3') && actions.setControl3(b.dataset.control3)) {
         PH.audio.play('ui'); focus = '[data-control3="' + b.dataset.control3 + '"]';
       }

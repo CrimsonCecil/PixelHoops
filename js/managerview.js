@@ -15,7 +15,7 @@
   let root, actions, selected = null, out = -1, confirmReset = false, editing = null;
   let lastSign = null, cancelDrag, cancelLiveDrag, liveRoster, officeUndo, bonusRun = null;
   // 只属于这次经理人选择，不写入赛季存档。切换时不要重绘已翻开的选秀卡。
-  let brain = false;
+  let brain = true;
   function setBrain(on) {
     brain = on;
     root.querySelectorAll('[data-gm-brain]').forEach(b =>
@@ -332,7 +332,7 @@
         <p>${w.team.map(k=>star(k).name).join(' / ')}</p></section>`).join('')}</div>
     </details>`;
   }
-  function leave() { brain=false; clearBoard(); }
+  function leave() { brain=true; clearBoard(); }
   function clearBoard() {
     officeUndo=null;
     cancelDrag?.();

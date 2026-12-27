@@ -31,7 +31,11 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         return route.abort('blockedbyclient');
       });
       await context.routeWebSocket(/.*/, ws=>ws.close());
-      await context.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
+      await context.addInitScript(()=>{
+        localStorage.setItem('ph_autofs','off');
+        // 每个测试窗口仅接收自己的手柄输入。
+        Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]});
+      });
       const page=await context.newPage();
       page.setDefaultTimeout(server?16000:90000);
       page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack)});
@@ -67,8 +71,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await click('#btn-pause'); await click('#btn-quit'); await page.waitForSelector('#front-solo:visible');
         assert.equal(await page.evaluate(()=>!!(PH.T3.T.manager||PH.T3.T.brain||document.querySelector('#gm-live[data-brain]'))),false);
       };
-      await page.goto(origin+(touch?'/?mode=manager':'/?brain=1'),{waitUntil:'domcontentloaded'});
-      await menu(); await choice(!touch); await layout();
+      await page.goto(origin+(touch?'/?brain=1':'/?mode=manager'),{waitUntil:'domcontentloaded'});
+      await menu(); await choice(true); await layout();
       await page.waitForSelector('[data-reveal="0"]');
       const before=await saved();
       if(!touch) {
@@ -96,7 +100,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
               pad.buttons[i].pressed=false; await frame();
               if(i===0)results.push(document.querySelector('.mg-brain .pf[aria-pressed=true]')?.dataset.gmBrain);
             }
-          } finally { delete navigator.getGamepads; }
+          } finally { Object.defineProperty(navigator,'getGamepads',{configurable:true,value:()=>[]}); }
           return results;
         });
         assert.deepEqual(padChoices,['0','1']);
@@ -151,43 +155,46 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.equal(await saved(),ready,'重开和退出不改变赛季记录');
       await click('#front-solo'); await click('#front-manager');
       if(await page.locator('#gm-profile[open]').count())await click('#gm-profile [data-cancel]');
-      await menu(); await choice(false);
+      await menu(); await choice(true);
+      await click('[data-gm-brain="0"]'); await choice(false);
       await page.evaluate(()=>thoughts.clear());
       await click('[data-act=start]'); await live(false);
       await page.waitForFunction(()=>thoughts.size===2);
       await toggle(false);
       await page.evaluate(()=>thoughts.clear());
       await shot('original');
+      await click('#btn-pause'); await click('#btn-restart'); await live(false);
       assert.equal(await page.evaluate(()=>thoughts.size),0);
       await quit();
       await click('#front-solo'); await click('[data-testid=solo-t3]'); await click('[data-testid=btn-start]');
       await page.waitForFunction(()=>PH.T3.T.on);
-      assert.equal(await page.evaluate(()=>!!(PH.T3.T.manager||PH.T3.T.brain)),false,'普通 3V3 不启用经理人 AI');
+      assert.deepEqual(await page.evaluate(()=>[!!PH.T3.T.manager,!!PH.T3.T.brain,PH.TAPE.current().meta.brain,
+        !!PH.TAPE.current().meta.camera]),[false,true,true,false],'普通 3V3 默认使用大脑，仍由玩家操作');
       await page.evaluate(()=>{ if(PH.game.G.intro)PH.game.introEnd() });
       // 普通三对三的触控摇杆区在设置键前面，用 Esc 打开菜单检查选项隔离。
       await page.keyboard.press('Escape'); await click('#btn-disp');
       await page.waitForSelector('#set-disp:visible');
       assert.equal(await page.isVisible('#btn-thoughts'),false);
-      await page.goto(origin+'/?mode=manager&brain=1',{waitUntil:'domcontentloaded'});
-      await menu(); await choice(true); await page.waitForSelector('[data-act=start]');
+      await page.goto(origin+'/?mode=manager&brain=0',{waitUntil:'domcontentloaded'});
+      await menu(); await choice(false); await page.waitForSelector('[data-act=start]');
       assert.equal(await saved(),ready);
       // 只在隔离的内存服存档中验证失利后补强和退回本地菜单的选择边界。
       if(server) {
-        await click('[data-act=start]'); await live(true);
+        await click('[data-act=start]'); await live(false);
         await click('#btn-pause'); await click('#gm-forfeit'); await click('#gm-forfeit-ok');
-        await menu(); await choice(true);
+        await menu(); await choice(false);
         assert.equal(await page.evaluate(()=>PH.manager.get().losses),1);
-        await click('[data-act=back]'); await click('#front-manager'); await menu(); await choice(false);
+        await click('[data-act=back]'); await click('#front-manager'); await menu(); await choice(true);
       }
-      // 浏览器内构造三种录像摘要，避免动到云端记录。旧录像不能从当前开关猜测模式。
+      // 浏览器内构造两种比赛各三种录像摘要，避免动到云端记录。旧录像不能从当前开关猜测模式。
       await page.route('**/api/replays', route=>route.fulfill({json:{
-        replays:[true,false,undefined].map((brain,i)=>({
-          id:'fixture'+i,name:'复盘'+i,meta:{mode:'t3',camera:'manager',brain,dur:1,score:[1,0],date:'2026-01-01'}
-        }))
+        replays:['manager',undefined].flatMap(camera=>[true,false,undefined].map((brain,i)=>({
+          id:'fixture'+camera+i,name:'复盘'+i,meta:{mode:'t3',camera,brain,dur:1,score:[1,0],date:'2026-01-01'}
+        })))
       }}));
       await page.evaluate(()=>PH.tapeView.list());
       const labels=await page.locator('#tape-rows .tn-name span').allTextContents();
-      assert.deepEqual(labels.map(s=>s.split(' · ').slice(1,-3).join(' · ')),['经理人 · AI 大脑','经理人 · 原版','经理人']);
+      assert.deepEqual(labels.map(s=>s.split(' · ').slice(1,-3).join(' · ')),['经理人 · AI 大脑','经理人 · 原版','经理人','3V3 · AI 大脑','3V3 · 原版','3V3']);
       await context.close();
       console.log('PASS',device,'manager brain, draft, tactics, restart, original, local 3V3');
     }

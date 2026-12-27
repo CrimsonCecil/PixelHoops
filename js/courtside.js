@@ -15,7 +15,7 @@
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
   // 比赛引擎持有单例 G/T，试赛在独立的窗口中加载同版本的物理、徽章和 AI。
   // 只从菜单的帧循环推进，不加载网络、存档、输入、音频或录像模块。
-  const logic = new Set(['tune','ptype','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team3']);
+  const logic = new Set(['tune','ptype','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team3','brain3']);
   function stopPreview() {
     preview?.frame.remove();
     preview = null; lineup = '';
@@ -28,14 +28,14 @@
     v.elapsed = v.over = 0;
     first = true;
   }
-  function startPreview(keys, diff) {
+  function startPreview(keys, diff, brain) {
     const frame = document.createElement('iframe');
     frame.hidden = true;
     frame.setAttribute('aria-hidden', 'true');
     frame.tabIndex = -1;
     document.body.append(frame);
     const v = preview = { frame, options: { slots: keys.map(arch => ({ arch, role:'cpu' })),
-      local:0, replay:false, clock:PH.circuit.rules.clock, target:PH.circuit.rules.target, diff } };
+      local:0, replay:false, brain, clock:PH.circuit.rules.clock, target:PH.circuit.rules.target, diff } };
     const doc = frame.contentDocument;
     // 经典赛季和新增传奇在独立试赛窗口里也要使用抽中的那张卡。
     const needsHistory = keys.some(k => GM.ARCH[k].edition || GM.ARCH[k].historical);
@@ -89,7 +89,7 @@
     // 只在导航、替换球探卡或换人时找画布；比赛渲染不扫描名单或启动第二个动画循环。
     const changes = new MutationObserver(() => { dirty = true; });
     changes.observe(menu, { subtree: true, childList: true, attributes: true,
-      attributeFilter: ['data-view', 'data-format', 'data-ma', 'data-cs-home', 'data-cs-away', 'data-cs-court', 'data-cs-format'] });
+      attributeFilter: ['data-view', 'data-format', 'data-ma', 'data-cs-home', 'data-cs-away', 'data-cs-court', 'data-cs-format', 'data-cs-brain'] });
     sizes = new ResizeObserver(entries => { for (const e of entries) if (e.target === active) measure(e.contentRect.width, e.contentRect.height); });
     hero = menu.querySelector('#home-live');
     const power = menu.querySelector('#home-motion');
@@ -143,11 +143,12 @@
         const hs = playerKeys(cv.dataset.csHome), as = playerKeys(cv.dataset.csAway);
         const keys = hs.concat(as), variant = cv.dataset.csFormat === '3v3' && hs.length === 3 && as.length === 3;
         const diff = Number(cv.dataset.csDiff || 1);
-        const next = variant ? keys.join(',') + ':' + diff : '';
+        const brain = cv.dataset.csBrain !== '0';
+        const next = variant ? keys.join(',') + ':' + diff + ':' + brain : '';
         if (next !== lineup) {
           stopPreview();
           lineup = next;
-          if (variant) startPreview(keys, diff);
+          if (variant) startPreview(keys, diff, brain);
           first = true;
         }
         cv.style.visibility = preview && !preview.state ? 'hidden' : '';

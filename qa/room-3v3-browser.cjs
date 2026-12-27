@@ -21,6 +21,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       page.on('pageerror', e => errors.push(e.message));
       await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
       await page.addInitScript(() => {
+        Object.defineProperty(navigator, 'getGamepads', { value: () => [] });
         localStorage.setItem('ph_autofs', 'off');
         localStorage.setItem('ph_control3', 'team');
       });
@@ -52,6 +53,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       if (dir) { fs.mkdirSync(dir, { recursive: true }); await p.screenshot({ path: path.join(dir, name + '.png') }); }
     };
     await waitDirectory(1, 6);
+    const brainChoice = (page, on) => page.locator('.menu-panel [data-brain3="' + Number(on) + '"]');
+    assert(await brainChoice(host, true).isVisible());
+    assert.equal(await brainChoice(host, true).getAttribute('aria-pressed'), 'true');
     assert.equal(await host.locator('#ma-t3-control').isVisible(), false, '本地全队偏好不显示在联机房间');
     assert.equal(await host.locator('.lobby3-role[data-role=waiting]').count(), 5);
     assert.equal(await role(host, 0).textContent(), '你 · 房主');
@@ -81,6 +85,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await p.locator('#state3-3').textContent(), '选人中');
         assert.equal(await start.isDisabled(), true);
         await Promise.all([shot(host, 'two-host'), shot(p, 'two-guest')]);
+        assert.equal(await brainChoice(p, true).isVisible(), false, '客机不重复选择电脑策略');
         // 房主锁电脑的位置不能被客机抢占；换队带走自己的球星并取消准备。
         await role(host, 2).click();
         await p.waitForFunction(() => document.querySelector('#sit3-2').disabled);
@@ -151,11 +156,14 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await Promise.all([...guests.values()].map(ready));
     await host.waitForFunction(() => !document.querySelector('#btn-start').disabled);
     await Promise.all([shot(host, 'six-host'), shot(reds, 'six-red-guest'), shot(blues, 'six-blue-guest')]);
+    await brainChoice(host, false).click();
+    assert.equal(await brainChoice(host, false).getAttribute('aria-pressed'), 'true');
     await start.click();
     const clients = [[0, host], ...guests];
     for (const [i, p] of clients) {
       await p.waitForFunction(i => PH.rooms.room.active && PH.game.G.mode === 't3' &&
         PH.game.G.players.length === 6 && PH.game.G.players.find(q => q.ring)?.id === i, i);
+      assert.equal(await p.evaluate(() => !!PH.T3.T.brain), false, '各方采用房主选择的原版');
       const roster = await p.evaluate(() => PH.game.G.players.map(q => [q.arch.key, q.tm, q.ctrl]));
       assert.deepEqual(roster.map(q => q[1]), [0, 0, 0, 1, 1, 1]);
       assert.equal(roster[1][0], 'sga');
@@ -256,6 +264,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await step(page);
       assert.equal(await page.evaluate(() => PH.game.G.players.find(q => q.ring)?.id), i);
       assert.equal(await voteText(page), '0/1');
+      assert.equal(await page.evaluate(() => !!PH.T3.T.brain && !PH.T3.T.manager), true, '双人房默认大脑');
     }
     await duoGuest.bringToFront(); await duoGuest.keyboard.press('Escape'); await step(duoGuest);
     for (const p of [duoHost, duoGuest]) await p.waitForFunction(() => !PH.game.G.intro);
@@ -265,6 +274,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await duoHost.waitForFunction(() => PH.rooms.inputs(PH.frontend.seats())[4]?.mx > .8);
     const x = await duoHost.evaluate(() => PH.game.G.players[4].x);
     await step(duoHost, 210);
+    assert(await duoHost.evaluate(() => {
+      const plans = PH.T3.T.brain.last;
+      return plans?.some(Boolean) && plans.every((c, i) => !c || PH.game.G.players[i].ctrl === 'cpu');
+    }), '房主只为电脑球员分配自主跑位');
     assert(await duoHost.evaluate(() => PH.T3.T.inputs[4]?.mx > .8 && !PH.T3.T.inputs[3]?.mx), '真实比赛输入路由到目标位而非连接编号');
     assert(await duoHost.evaluate(x => PH.game.G.players[4].x > x, x), '换队客机控制的是红队二号位');
     await duoGuest.keyboard.up('d'); await step(duoGuest);
