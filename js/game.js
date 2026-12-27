@@ -2020,6 +2020,9 @@
     delete a.sig; delete a.ext; delete a.hz; delete a.cel; delete a.form; delete a.dpk; delete a.face; delete a.ovr;
     ARCH[p.key] = A(a);
   }
+  for (const [key, defense] of Object.entries(RX?.defense || {})) {
+    if (ARCH[key]) ARCH[key].tend = { ...ARCH[key].tend, ...defense };
+  }
   for (const [key, finish] of Object.entries(RX?.finish || {})) {
     if (ARCH[key]) ARCH[key].tend = { ...ARCH[key].tend, finish };
   }
@@ -4625,6 +4628,64 @@
     dgAt(dg, roll < chance * (1 - escape) ? 'ok' : 'roll', df, ballPos, dx_);
     return roll < chance * (1 - escape);
   }
+  function pokeLoose(pl, df, bx, by, ux, uy, finishing) {
+    df.stunK = 'daze'; df.vx = df.vy = 0;
+    const an = Math.atan2(-uy, -ux) + rr(-K.stlPokeA, K.stlPokeA) * Math.PI / 180, v = Math.max(0, K.stlPokeV + rr(-K.stlPokeVR, K.stlPokeVR)), z = G.ball.z;
+    looseBall({ x: bx, y: by, z }, Math.cos(an) * v, Math.sin(an) * v, K.stlPokeZ, pl.id, 'handle');
+    G.ball.noPick = K.stlPokeNP; G.ball.poke = { by: pl.id, from: df.id, t: G.time };
+    stripReaction(df, bx, by, true);
+    if (!managerCourt()) pokeImpact(bx, by, z, an);
+    sfx('poke');
+    float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
+  }
+  function gatherSwipe(p, a, b) {
+    for (const d of G.players) {
+      if (d.tm === p.tm || !touchSwipe(d,p,a,b)) continue;
+      const l = Math.hypot(d.x-p.x,d.y-p.y) || 1;
+      if (managerCourt()) managerTouch(d, 'poke', 2);
+      p.action = null; p.post = false;
+      p.stun = p.stunT0 = Math.max(0, K.stlPokeStun-K.stlPokeAg*agil(p));
+      pokeLoose(d,p,b.x,b.y,(d.x-p.x)/l,(d.y-p.y)/l,true);
+      return true;
+    }
+    return false;
+  }
+  // 判断手能不能到达这次持球点。投篮已经开始向上才走盖帽，最后一步以前只可能捅球。
+  function canSwipeLayup(d, p, a, b) {
+    if (a.alley || a.airBody?.blocking || a.shootingFoul || a.blocked || a.skill || a.sk ||
+        d.z > .05 || d.stun > 0 || p.chinT > G.time || d.off || b.z > d.h + .28) return false;
+    const x = b.x - d.x, y = b.y - d.y;
+    if (x * Math.cos(d.face) + y * Math.sin(d.face) < -.04 ||
+        Math.hypot(x, y) > Math.hypot(p.x-d.x,p.y-d.y) + .10) return false;
+    const k = PH.rig(d), shoulder = x*Math.sin(d.face)-y*Math.cos(d.face) < 0 ? k.shL : k.shR;
+    const reach = d.h * (d.col.body?.arm || 1) * .43;
+    return Math.hypot(b.x-shoulder[0], b.y-shoulder[1], b.z-shoulder[2]) <= reach + PH.render.BALL_R;
+  }
+  function touchSwipe(d, p, a, hp) {
+    const swipe = d.action;
+    if (swipe?.type !== 'steal' || swipe.cutShooter !== p.id || swipe.cutAt !== G.time ||
+        !p.hasBall || a.released || a.done || !canSwipeLayup(d,p,a,hp)) return false;
+    // 只摆出本次伸手的那条手臂。用这帧实际骨架再次核验，球已举过手就算掏空。
+    reachTo(d,hp,1,K.stlReachT);
+    const {pose,arm} = swipe.reach;
+    const k = PH.rig(d,pose,false), side = arm ? 'aR' : 'aL';
+    const misses = hand => Math.hypot(hand[0]-hp.x,hand[1]-hp.y,hand[2]-hp.z) > PH.render.BALL_R + .12;
+    if (misses(arm ? k.handR : k.handL)) {
+      // 普通掏运球用估算肩位。举球瞬间要按躯干实际偏转和俯身后的肩位伸臂，仍用同一只手验触球。
+      const sh = arm ? k.shR : k.shL, phi = d.face + (pose.yaw || 0);
+      const x = hp.x-sh[0], y = hp.y-sh[1], z = hp.z-sh[2];
+      const f = x*Math.cos(phi)+y*Math.sin(phi), r = x*Math.sin(phi)-y*Math.cos(phi);
+      const pitch = Math.atan2(f,-z);
+      pose[side+'p'] = clamp(pitch < -Math.PI/2 ? pitch+2*Math.PI : pitch,-.9,3.15);
+      pose[side+'q'] = clamp(Math.atan2(arm ? r : -r,Math.hypot(f,z)),-.55,1.2);
+      pose[side+'e'] = .05;
+      const reach = PH.rig(d,pose,false);
+      if (misses(arm ? reach.handR : reach.handL)) return false;
+    }
+    for (const part of ['p','q','e']) d.pose[side+part] = pose[side+part];
+    swipe.poked = true; swipe.T = K.stlRecT;
+    return true;
+  }
   function contactBlock(sh, a, hp, kind, info) {
     if (a.airBody?.blocking && G.mode === 't3' && PH.T3?.T?.brain) return false;
     if (a.skill && a.skill !== 'rallen' && !a.softSkill || a.sk || a.blocked || a.shootingFoul) { const g = !a.blocked && blkDg(OP(sh)); if (g) g.immune = true; return false; }
@@ -4634,7 +4695,8 @@
       const c = contestInfo(sh, df, inside ? 'in' : 'shot').c;
       const bm = inside ? K.ctBlkS * clamp(1 - K.ctBlkE * edge, K.ctBlkLo, K.ctBlkHi) * (kind === 'lay' && c >= 0.5 ? K.ctBlkH : 1) * (kind === 'lay' && a.dbl ? K.ctBlkD : 1) : 1;
       const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1) * (a.skill === 'tmac' && a.rise ? tmacRise(sh, df) : 1);
-      if (!tryBlock(sh, df, kind, mul, inside ? Math.min(1, bm * K.ctChase) : null, hp, a, edge)) continue;
+      const cut = kind === 'lay' && !a.inSteps && touchSwipe(df, sh, a, hp);
+      if (!cut && !tryBlock(sh, df, kind, mul, inside ? Math.min(1, bm * K.ctChase) : null, hp, a, edge)) continue;
       a.blocked = true;
       df.action.contactPose = Object.assign({}, df.pose);
       G.ball.x = hp.x; G.ball.y = hp.y; G.ball.z = hp.z;
@@ -4646,12 +4708,15 @@
         info = { who: sh.id, name: alleyName(a) || a.name || a.V.name, pts: 2, dist: distHoop(sh), contest: c, zone: 'lay', green: false, prob: 0 };
       }
       if (a.alley?.team3) info.alley = alleyInfo(a);
+      // 手中被盖也已有一次出手，落到地板后沿用投丢争板的归属；抓帽仍由 blockBall 直接接稳。
+      if (G.mode === 't3' && PH.T3?.T?.brain) G.ball.wasShot = true;
+      if (cut) info.stripBlock = true;
       blockBall(df, sh, hp, blockFx(df, hp, sh, kind));
       if (vertical && G.ball.state === 'loose') G.ball.blockWag = df.id;
       sh.hasBall = false;
       a.released = true; a.done = true; a.doneT = a.t;
       if (a.meter) { a.meter.done = true; a.meter.color = '#ff5a4a'; }
-      blkReact(df, sh, kind); cold(sh.id);
+      blkReact(df, sh, kind, cut ? 1 : undefined); cold(sh.id);
       if (G.lastShot === info && info.hc0 != null) sh.hc = Math.max(-3, Math.min(0, info.hc0) - 1);   // 已按命中记过手感的出手被盖：改记为不中
       Object.assign(info, { blocked: true, made: false, tl: '—', reason: '被盖帽：防守手接触到球' });
       if (G.lastShot !== info) {
@@ -4916,6 +4981,7 @@
   // 盖帽四种：单手大帽（默认，球被扇飞）/ 抓帽（直接把球摘下来，球权转换）/ 双手呼脸（正面压制，球砸回对手脸上）/ 追身封盖（从身后追上）
   function blockStyle(df, sh, kind) {
     const a = df.action, rel = a && a.rel != null ? a.rel : 1, q = a ? a.q || 0 : 0;
+    if (a?.type === 'steal') return 'strip';
     if (a?.verticalArm) return 'swat';
     if (a?.pursuit ?? (rel < -0.3)) return 'chase';
     if (df.r.blk >= 0.78 && q > 0.6 && rnd() < (kind === 'shot' ? 0.4 : 0.22) * (0.5 + df.r.blk)) return 'catch';
@@ -4968,7 +5034,7 @@
     }
     if (df.action && df.action.q > 0.85 && df.action.type === 'block') float('完美时机', df, '#ffe14d', 0);
     const perfect = df.action && df.action.q > 0.85;
-    float(pin ? '钉板大帽' : { swat: '大帽', catch: '抓帽', facial: '呼脸大帽', chase: '追身封盖' }[st], df, st === 'catch' ? '#5ee0ff' : '#ff6b5e', 2);
+    float(pin ? '钉板大帽' : { strip: '切球盖帽', swat: '大帽', catch: '抓帽', facial: '呼脸大帽', chase: '追身封盖' }[st], df, st === 'catch' ? '#5ee0ff' : '#ff6b5e', 2);
     const tier = perfect || pin || st === 'facial' || st === 'chase' ? 2 : 1;
     bigPlay('block', df, hp.x, hp.y, hp.z, tier, (pin ? 15 : 0) + (perfect ? 8 : 0) + (st === 'facial' ? 12 : st === 'chase' ? 10 : st === 'catch' ? 6 : 0));
     if (st === 'facial') { shake(9); impactFx(sh.x, sh.y, true, 1.4); }
@@ -5789,6 +5855,20 @@
     // 先跳的队友不能替后处理的防守人识破眼前这一次假投。
     const L = G.learn[opp.id];
     return 1 / (1 + K.aiLnFakeK * (opp.action?.type === 'fake' ? L.beforePump ?? L.fake : L.fake));
+  }
+  function shotBias(opp) { return opp.r.three > .82 ? -.12 : opp.r.three < .5 ? .3 : 0; }
+  // 只改大脑三人场的持球领防。按观察到的位置连续过渡中投和三分，避免跨线那一帧忽近忽远。
+  function onBallGap(df, opp, gap, trend, depth) {
+    const outer = clamp((depth - 5.65) / 1.1, 0, 1);
+    const shot = lerp(opp.r.mid, opp.r.three, outer);
+    const ability = clamp(1.45 * (.76 - shot), -.24, .32);
+    const iq = clamp(.55 * df.r.def + .45 * (df.r.dcon ?? df.r.def), 0, 1);
+    const read = (.62 + .46 * iq) * (1 - .35 * fat(df));
+    const prior = K.aiGap * (ability - shotBias(opp)) * read;
+    const choice = K.aiLnOn ? K.aiLnGapK * Math.min(1.5, lnSpd(df)) * trend : 0;
+    const learned = clamp(.8 * choice + .2 * lnGap(opp, df), -K.aiLnGapMax, K.aiLnGapMax);
+    const time = G.shotClock > 0 ? clamp((G.shotClock - 1.5) / 2, 0, 1) : 1;
+    return gap + (prior + learned * read) * clamp((depth - 3) / 1.6, 0, 1) * time;
   }
   function lnGap(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
@@ -8247,6 +8327,11 @@
     pl.animT = 0; spendStamina(pl, K.stlCost * ST.cost);
     if (!passing) {
       if (teamPlay()) a.targetId = b.state === 'held' ? b.holder : -1;
+      if (G.mode === 't3' && PH.T3?.T?.brain && OP(pl) && holdingFinish(OP(pl)) && OP(pl).action.type === 'layup') {
+        a.cutTarget = OP(pl).id;
+        const gap = Math.hypot(pl.x-b.x,pl.y-b.y);
+        a.swipeT = K.stlHitT * lerp(.62,1,clamp((gap-.7)/.7,0,1));
+      }
       return;
     }
     const M = G.mode === 't3' ? PH.T3 : PH.T5, P = G.mode === 't3' ? M?.T?.pass : M?.T?.ps;
@@ -8904,6 +8989,23 @@
   }
 
   const holdingFinish = (p) => p.hasBall && p.action && (p.action.type === 'layup' || p.action.type === 'dunk') && !p.action.released && !p.action.done;
+  // 看最后一步的落脚和球侧预判举球。只看一次，不知道对方会不会改传或拉杆。
+  function readLayupSwipe(d, p, a, difficulty, roll) {
+    if (d.ai.cutRead === a || a.alley || a.airBody?.blocking || a.shootingFoul ||
+        p.chinT > G.time || K.stlFinCpu <= 0 || d.stam < 12 || d.prev.a2) return false;
+    if (a.inSteps) {
+      if (a.si !== a.wp.length-1 || a.wp[a.si].T-a.st > K.stlHitT*.58) return false;
+    } else if (a.t > .065 || p.z > .32) return false;
+    const b = G.ball, gap = Math.hypot(d.x-b.x,d.y-b.y);
+    if (gap > 1.23 || gap > Math.hypot(d.x-p.x,d.y-p.y)+.06 ||
+        (b.x-d.x)*Math.cos(d.face)+(b.y-d.y)*Math.sin(d.face) < .08) return false;
+    d.ai.cutRead = a;
+    const hands = clamp((d.r.stl-.43)/.43,0,1), wall = clamp((d.r.blk-.55)/.33,0,1);
+    const preference = d.arch.tend?.finishSwipe ?? (.17 + .59*hands + .13*d.r.str);
+    const chance = preference * stlTend(d) * (1-.85*wall) * (.65+.35*finishProtection(p)) *
+      clamp((1.38-gap)/.58,.25,1) * K.stlFinCpu * difficulty;
+    return roll < clamp(chance,0,.85);
+  }
   function finishProtection(p) { return lerp(1, K.stlFinFloor, clamp((p.r.hnd - K.stlFinLo) / Math.max(0.001, K.stlFinHi - K.stlFinLo), 0, 1)); }
   const stealChinMul = (p) => p.chinT > G.time ? K.stlChin : 1;
   // 脚下的小弧线只借位：起手和收步的横向偏移都为零。按相邻进度之差走，不校正世界坐标，
@@ -9271,11 +9373,11 @@
         return;
       }
       if (a.passSwipe) { if (a.t >= a.T) pl.action = null; return; }
-      if (!a.done && a.t + 1e-9 >= K.stlHitT) {
+      if (!a.done && a.t + 1e-9 >= (a.swipeT ?? K.stlHitT)) {
         a.done = true;
         const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
         const read = df.hasBall ? stealRead(pl, df) : null, sg = stlDg(pl);
-        if (df.hasBall && dd < K.stlR && G.phase === 'live') {
+        if (df.hasBall && (a.cutTarget == null || df.id === a.cutTarget) && dd < K.stlR && G.phase === 'live') {
           let ch = (K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd) * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
           const da = df.action;
           if (read.moving) ch += read.safe ? -K.stlSafe : read.timed ? K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove) : 0;
@@ -9304,7 +9406,12 @@
           if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
           const chance = ch * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1), cap = ch === 99 ? chance : clamp(chance, 0, finishing ? K.stlFinMax : K.stlMax), roll = rnd();
           if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), fakeB, u: da && da.T ? da.t / da.T : 0 });
-          if (roll < cap) {
+          const strip = finishing && da.type === 'layup' && G.mode === 't3' && PH.T3?.T?.brain;
+          if (strip && roll < cap) {
+            // 动作更新先于球位。留到本帧举球位置确定后，和起跳封盖共用一个结算入口。
+            a.cutShooter = df.id; a.cutAt = da.swipeAt = G.time;
+            a.T = Math.max(a.t, stealMissTime(pl, dd, read));
+          } else if (roll < cap) {
             a.poked = true;
             const stTier = da && da.type === 'move' ? 2 : 1;
             reachTo(pl, { x: G.ball.x, y: G.ball.y, z: Math.max(0.3, G.ball.z) }, K.stlReach, K.stlReachT);
@@ -9323,14 +9430,7 @@
               G.ball.noPick = K.stlNoPick; G.stats[pl.id].stl++; G.stats[df.id].tov++; spop(pl, 'stl'); legacyRecovery(pl); vo(pl, 'steal', 'pri'); vic(df, 'stolen');
               float(fakeB ? '断掉假投' : read.timed ? '时机抢断' : '掏球', pl, '#7dff8a', 1); tkAdd(pl, 14); tkAdd(df, -10); bigPlay('steal', pl, bx, by, 0.7, stTier); bpop(pl, 'pick');
             } else {
-              df.stunK = 'daze'; df.vx = df.vy = 0;
-              const an = Math.atan2(-uy, -ux) + rr(-K.stlPokeA, K.stlPokeA) * Math.PI / 180, v = Math.max(0, K.stlPokeV + rr(-K.stlPokeVR, K.stlPokeVR)), z = G.ball.z;
-              looseBall({ x: bx, y: by, z }, Math.cos(an) * v, Math.sin(an) * v, K.stlPokeZ, pl.id, 'handle');
-              G.ball.noPick = K.stlPokeNP; G.ball.poke = { by: pl.id, from: df.id, t: G.time };
-              stripReaction(df, bx, by, true);
-              if (!managerCourt()) pokeImpact(bx, by, z, an);
-              sfx('poke');
-              float(finishing ? '掏掉' : '捅掉', pl, '#7dff8a', 1);
+              pokeLoose(pl, df, bx, by, ux, uy, finishing);
             }
           } else { reachTo(pl, { x: G.ball.x, y: G.ball.y, z: Math.max(0.3, G.ball.z) }, K.stlMissReach, K.stlMissReachT); a.T = Math.max(a.t, stealMissTime(pl, dd, read)); float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight'); }
         } else {
@@ -10321,7 +10421,7 @@
     pl.sqv = v; pl.sq = x;
     if (pl.armS) { // 拉长的胳膊：定住一小会儿，再像橡皮筋一样弹回去
       if (G.time > (pl.armHold || 0)) for (let i = 0; i < 2; i++) {
-        const reach = a && a.type === 'steal' && a.reach, w = reach ? 1 - clamp((a.t - K.stlHitT) / K.stlRecoilT, 0, 1) : 0;
+        const reach = a && a.type === 'steal' && a.reach, w = reach ? 1 - clamp((a.t - (a.swipeT ?? K.stlHitT)) / K.stlRecoilT, 0, 1) : 0;
         const target = reach && reach.arm === i ? 1 + (reach.stretch - 1) * w : 1;
         pl.armSv[i] += (260 * (target - pl.armS[i]) - 11 * pl.armSv[i]) * dt; pl.armS[i] = clamp(pl.armS[i] + pl.armSv[i] * dt, 0.9, 1.6);
       }
@@ -10587,7 +10687,7 @@
       T[arm + 'p'] += 0.77 * u; T[arm + 'q'] += 0.74 * u; T[arm + 'e'] -= 0.46 * u;
     }
     else if (an === 'steal') {
-      const hit = Math.max(0.02, K.stlHitT), u = 1 - Math.pow(1 - clamp(t / hit, 0, 1), 3), after = Math.max(0, t - hit);
+      const hit = Math.max(0.02, a?.swipeT ?? K.stlHitT), u = 1 - Math.pow(1 - clamp(t / hit, 0, 1), 3), after = Math.max(0, t - hit);
       const r = clamp(after / Math.max(0.02, (a ? a.T : K.stlT) - hit), 0, 1), settle = sm(r), weight = u * Math.pow(1 - r, 2);
       const q = clamp(after / (K.stlRecoilT * (a && a.sv === 'scoop' ? 1.4 : 1)), 0, 1) - 1, recoil = 1 + 1.8 * q * q * q + 0.8 * q * q;   // 上掏顺势上撩，收手稍慢
       const side = a && a.swipe < 0 ? -1 : 1, miss = a && a.done && !a.poked ? K.stlMissStumble : 1, v = a && a.sv || 'poke';
@@ -10979,6 +11079,7 @@
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
       if (a && !a.done && !a.released && (a.type === 'shot' || a.type === 'dunk' || a.type === 'layup')) trackShotContact(pl, a, b);
+      if (a?.inSteps && a.type === 'layup' && a.swipeAt === G.time && gatherSwipe(pl,a,b)) return;
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {
         if (contactBlock(pl, a, { x: b.x, y: b.y, z: b.z }, a.type === 'dunk' ? 'dunk' : 'lay')) return;
         if (a.type === 'dunk') startDunkRimSlow(b, pl, a, dt);
@@ -12364,7 +12465,7 @@
       ai.hx = track.x; ai.hy = track.y;
     }
     if (!ai.dm || switched) {
-      const sd = K.aiDfSd0 - 0.5 * pl.r.def; ai.dm = { mark:opp.id, gap: 1 + rr(-0.22, 0.28) * sd + (opp.r.three > 0.82 ? -0.12 : opp.r.three < 0.5 ? 0.3 : 0), react: 1 + rr(-0.2, 0.35) * sd, bite: clamp(1 + rr(-0.4, 0.5) * sd, 0.4, 1.6), lapse: rnd() < K.aiDfLapse * sd * (1.6 - (pl.r.dcon || 0.6)) ? rr(0.6, 1.2) : 0, gamble: rnd() < K.aiDfGamble ? 1.8 : 1, plan: scoutPlan(pl, opp) };
+      const sd = K.aiDfSd0 - 0.5 * pl.r.def; ai.dm = { mark:opp.id, gap: 1 + rr(-0.22, 0.28) * sd + shotBias(opp), react: 1 + rr(-0.2, 0.35) * sd, bite: clamp(1 + rr(-0.4, 0.5) * sd, 0.4, 1.6), lapse: rnd() < K.aiDfLapse * sd * (1.6 - (pl.r.dcon || 0.6)) ? rr(0.6, 1.2) : 0, gamble: rnd() < K.aiDfGamble ? 1.8 : 1, plan: scoutPlan(pl, opp) };
       if (ai.dm.plan) ai.dm.lapse = 0;
     }
     // 球在空中也会连续跟踪对位。接稳不等于丢失目标，按最后一次真实观察判断断档。
@@ -12405,8 +12506,10 @@
     const far = hl > 8.2;
     let gap = G.needClear ? 1.5 : far ? 2.0 : hl < 3 ? 0.8 : K.aiGap;
     if (!pl.dummy) gap *= DM.gap;
-    if (!pl.dummy && DM.plan && !opp.post) { if (DM.plan === 'drive' && hl > 3) gap += 0.55; else if ((DM.plan === 'three' || DM.plan === 'stepback') && hl > 6) gap = Math.min(gap, 0.7); else if (DM.plan === 'mid' && hl > 3.5 && hl < 6.8) gap = Math.min(gap, 0.85); }
-    if (!pl.dummy && !opp.post && hl > 3) gap += lnGap(opp, pl);
+    const adjust = opt?.attackTrend != null && !pl.dummy && leading && DM.lapse <= 0 && RX.m !== 'press' && hl > 3 && !far;
+    if (adjust) gap = onBallGap(pl, opp, gap, opt.attackTrend, hl);
+    else if (!pl.dummy && DM.plan && !opp.post) { if (DM.plan === 'drive' && hl > 3) gap += 0.55; else if ((DM.plan === 'three' || DM.plan === 'stepback') && hl > 6) gap = Math.min(gap, 0.7); else if (DM.plan === 'mid' && hl > 3.5 && hl < 6.8) gap = Math.min(gap, 0.85); }
+    if (!adjust && !pl.dummy && !opp.post && hl > 3) gap += lnGap(opp, pl);
     if (pl.dummy) gap = G.train.gap; else if (opp.post) gap = DM.plan === 'postspin' ? 1.05 : DM.plan === 'post' ? 0.55 : 0.75;
     else if (RX.m === 'press') gap = Math.min(gap, K.aiGapPress); else if (RX.m === 'sag') gap += K.aiGapSag;
     if (!pl.dummy) {
@@ -12495,7 +12598,13 @@
     const seek = 1 + awareness * (sr.timed ? K.stlAiWindow : -K.stlAiBad * (sr.moving ? 1 : sr.across));
     const angle = (1 + awareness * (sr.ballSide - sr.across * K.stlAiBad)) * lerp(K.stlAiPosFloor, 1, sr.pf);
     const ready = opp.hasBall && (pl.dummy || !(DM.lapse > 0)) && D.steal > 0 && dd < K.aiStlD && ai.stealCd <= 0 && !pl.action && pl.stun <= 0 && pl.cd <= 0 && pl.z <= 0;
-    if (ready && dd < K.stlR && holdingFinish(opp) && rnd() < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp)) {
+    const readLift = G.mode === 't3' && PH.T3?.T?.brain && oa?.type === 'layup';
+    // 沿用终结防守的抽样节奏，是否选择切球只在举球那一拍判断一次。
+    const finishRoll = ready && dd < K.stlR && holdingFinish(opp) ? rnd() : null;
+    if (finishRoll != null && (readLift
+      ? opt?.cutLayup && !o.a1 && !opt.pursuit && readLayupSwipe(pl,opp,oa,D.steal,finishRoll)
+      : finishRoll < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp))) {
+      if (readLift) { ai.jumpAt = -1; ai.seenAct = oa; ai.willJump = false; }
       o.a1 = false; o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); return o;
     }
     if (ai.stealPlan && (ai.stealPlan.move !== oa || oa.t + contact > (ai.stealPlan.end ?? sr.windowEnd))) ai.stealPlan = null;
