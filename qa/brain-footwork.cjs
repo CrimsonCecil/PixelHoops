@@ -29,7 +29,7 @@ function begin(keys, n) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump}={}) {
+function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, onLand}={}) {
   begin([arch,'robwilliams','strus','kgeorge','jjj','nurkic'],721);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
@@ -92,12 +92,21 @@ function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump}=
     if(a?.kind==='uu' && prev!==a){
       assert.equal(f,r.command);
       r.step=f;
+      r.variant=a.mv;
+      assert(h.dribDead,'接球后迈出上下步即已停球，不能因碰撞丢失约束');
     }
     if(prev?.kind==='uu' && prev!==a){
       r.land=f;
       r.dx=+(h.x-pivot.x).toFixed(2);
+      r.dy=+(h.y-pivot.y).toFixed(2);
+      r.stride=A.upStepSpan(h,prev.mv);
       r.span=Math.hypot(h.x-pivot.x,h.y-pivot.y);
       r.expected=A.upStepSpan(h,'uuLeft');
+      if(onLand) onLand(h);
+    }
+    if(r.land && f>r.land && h.hasBall && !h.uuShot && !a){
+      assert(h.gather && h.dribDead,'碰撞清空骗跳奖励后，仍须保留停球');
+      if(!h.stun) r.recovered=f;
     }
     if(a?.type==='shot' && a.released)r.release=f;
     if(T.pass?.from===h)r.pass=f;
@@ -117,6 +126,26 @@ for(const r of [natural,left,right]){
   assert(Math.abs(r.span-r.expected)<.1,'真实位置变化应符合球员步幅');
   assert(r.release>r.land || r.pass>r.land,'落脚以后应实际出手或传球');
 }
+// 假投起手前站位一致。只改防守人的实际位置，方向由大脑重新判断。
+const back=trial({...site,onPump:P=>place(P,3,0,1.78)});
+const forward=trial({...site,onPump:P=>place(P,3,1.20,.50)});
+for(const [r,move,sign] of [[back,'uuBack',-1],[forward,'uuForward',1]]){
+  assert.equal(r.variant,move);
+  assert(r.dy*sign>1 && Math.abs(r.dx)<.1 && Math.abs(r.span-r.stride)<.1,'前后跨步必须沿篮筐轴线走完真实步幅');
+  assert(r.press===0 && r.step>r.pump && r.land>r.step);
+  assert(r.release>r.land || r.pass>r.land,'收稳后才投传');
+}
+for(const side of [-1,1]){
+  const r=trial({...site,onPump:P=>place(P,3,side*.6,.8)});
+  assert.equal(r.variant,'uuForward');
+  assert(r.dx*side<-.6 && r.dy>Math.abs(r.dx) && Math.abs(r.span-r.stride)<.1,'斜前过肩，镜像换侧且不增加步幅');
+  assert(r.release>r.land || r.pass>r.land);
+}
+const bump=trial({...site,onPump:P=>place(P,3,1.20,.50),onLand:h=>{h.stun=.18}});
+assert(bump.recovered>bump.land && (bump.release>bump.recovered || bump.pass>bump.recovered),
+  '硬直结束后重新读投传，不能恢复运球');
+const cutOff=trial({...site,onPump:P=>{place(P,3,1.2,.5);place(P,4,0,2.25)}});
+assert.notEqual(cutOff.variant,'uuForward','向筐落点有补位，不得穿人');
 for(const arch of ['curry','gobert']){
   const r=trial({...site,arch});
   assert.notEqual(r.first,'fake','同点位的持球打法应有差异');
@@ -170,4 +199,4 @@ for(let f=0;f<72000&&G.phase!=='over';f++){
 }
 assert.equal(G.phase,'over');
 assert(pumps>=steps && steps>0 && landed>0 && plays>0,'实战中应同时保留脚步与变向');
-console.log('经理人假投与上下步通过',{dx:[left.dx,right.dx],pumps,steps,landed,plays,score:G.score});
+console.log('经理人假投与上下步通过',{dx:[left.dx,right.dx],dy:[forward.dy,back.dy],pumps,steps,landed,plays,score:G.score});

@@ -7486,6 +7486,12 @@
       const side = force === 'uuLeft' ? 1 : -1;
       dx = force === 'uuForward' ? hx : force === 'uuBack' ? -hx : -hy * side;
       dy = force === 'uuForward' ? hy : force === 'uuBack' ? -hy : hx * side;
+      // AI 大脑已验过斜前落点，保留同一条单位方向。普通按键和原版仍吸附到四向。
+      if (G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedStep && inp.aimStep) {
+        if (force === 'uuForward' && q.fwd > 0.71) { dx = q.x / q.l; dy = q.y / q.l; }
+        // 接球还没运过也已迈出上下步。碰撞会清除骗跳奖励，但不能恢复运球权。
+        gatherOn(pl, true);
+      }
     } else if (force === 'hesi' || l < 0.3) { kind = 'hesi'; dx = hx; dy = hy; }
     else {
       dx /= l; dy /= l;
