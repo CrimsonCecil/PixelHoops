@@ -3272,27 +3272,61 @@
     stopForFoul({ id: df.id, charge: true, offender: pl.id });
     return true;
   }
+  // 手掌和前臂分别与举球手臂相交。沿两段骨骼取最近点，半径按手臂宽度，单位米。
+  function armOverlap(h, e, a, b) {
+    const ux=e[0]-h[0], uy=e[1]-h[1], uz=e[2]-h[2], vx=b[0]-a[0], vy=b[1]-a[1], vz=b[2]-a[2];
+    const x=h[0]-a[0], y=h[1]-a[1], z=h[2]-a[2];
+    const uu=ux*ux+uy*uy+uz*uz, uv=ux*vx+uy*vy+uz*vz, vv=vx*vx+vy*vy+vz*vz;
+    const u=ux*x+uy*y+uz*z, v=vx*x+vy*y+vz*z, det=uu*vv-uv*uv;
+    let t=det>1e-10 ? clamp((uv*v-vv*u)/det,0,1) : 0;
+    const w=clamp((uv*t+v)/(vv||1),0,1);
+    t=clamp((uv*w-u)/(uu||1),0,1);
+    const r=t<.2 ? .126 : .106;
+    return (x+t*ux-w*vx)**2+(y+t*uy-w*vy)**2+(z+t*uz-w*vz)**2 <= r*r;
+  }
+  // 每个防守人只记第一次碰球或碰手的顺序。这里只采样，出手统一判罚，不逐帧抽签。
+  function trackShotContact(pl, a, ball) {
+    if (!foulsOn(pl, true) || a.ft || a.inSteps || a.airBody?.blocking || pl.z < .04) return;
+    let sh;
+    for (const d of G.players) {
+      const b = d.action;
+      if (d.off || TM(d) === TM(pl) || b?.type !== 'block' || b.reb || d.z < .1 || defenseStunned(d) ||
+          b.targetId != null && b.targetId !== pl.id || Math.hypot(d.x-pl.x,d.y-pl.y) > 2.2) continue;
+      if (a.shotTouches?.[d.id]) continue;
+      const touches = a.shotTouches || (a.shotTouches = {});
+      if (a.blockRolls?.[d.id] || blockContact(d, ball)) { touches[d.id] = {ball:true}; continue; }
+      sh ||= PH.rig(pl);
+      const guard = PH.rig(d);
+      for (const hand of ['R','L']) {
+        if (b.verticalArm && (b.verticalArm < 0) !== (hand === 'L')) continue;
+        const h = guard['hand'+hand], e = guard['el'+hand];
+        for (const side of ['R','L']) {
+          const wrist = sh['hand'+side], elbow = sh['el'+side];
+          if (wrist[2] < sh.chest[2] || !armOverlap(h,e,wrist,elbow) && !armOverlap(h,e,elbow,sh['sh'+side])) continue;
+          touches[d.id] = { side, c: contestInfo(pl, d, a.type === 'shot' ? 'shot' : 'in').c };
+          break;
+        }
+        if (touches[d.id]) break;
+      }
+    }
+  }
   function shootingFoul(pl, df, a, ci, kind, cls = kind === 'shot' ? 'shot' : 'in') {
     if (!foulsOn(pl, true) || a.thru === 'fall' && G.mode !== 't3') return false;
     if (a.airBody?.blocking) { a.foulDef = a.airBody.id; return true; }
     if (a.thru === 'fall') return false;
     const inside = kind !== 'shot';
-    const contact = inside && (a.cHit || a.cAir) && !a.thru;
-    const weight = (d, c, touch) => {
-      if (d.id === a.airBody?.id) return 0;   // 同一次身体碰撞已经读过；不在出手帧补掷一次。
-      const pressure = Math.max(c - K.foulContestMin, 0) * (d.action?.type === 'block' ? K.foulBlock : 1) + (touch ? K.foulBody : 0);
-      return pressure * Math.max(0.2, 1 + K.foulRating * (pl.r.drawFoul - 65 / 99) + 65 / 99 - d.r.dcon);
-    };
-    let fouler = df, danger = 0;
-    if (G.mode === 't3') {
-      // 补防也可能犯规。只对真正伸手封盖或发生身体接触的人判一次，不把三个防守人的概率相加。
-      for (const d of G.players) {
-        const touch = contact && a.foulContact === d.id;
-        if (d.off || TM(d) === TM(pl) || !touch && d.action?.type !== 'block') continue;
-        const v = weight(d, d === df ? ci.c : contestInfo(pl, d, cls).c, touch);
-        if (v > danger) { danger = v; fouler = d; }
-      }
-    } else if (!df.off) danger = weight(df, ci.c, contact);
+    let fouler, danger = 0;
+    // cHit/cAir 仅表示已检查过。身体接触必须由 finContact 记录到人，扣转上时继续沿用。
+    for (const d of G.players) {
+      if (d.off || TM(d) === TM(pl) || d.id === a.airBody?.id) continue;
+      const body = inside && !a.thru && (a.cHit || a.cAir) && a.foulContact === d.id;
+      const arm = a.shotTouches?.[d.id]?.side ? a.shotTouches[d.id] : null;
+      if (!body && !arm) continue;
+      const c = arm ? arm.c : d === df ? ci.c : contestInfo(pl, d, cls).c;
+      const pressure = Math.max(c - K.foulContestMin, 0) * (arm ? K.foulBlock : 1) + (body ? K.foulBody : 0);
+      const v = pressure * Math.max(0.2, 1 + K.foulRating * (pl.r.drawFoul - 65 / 99) + 65 / 99 - d.r.dcon);
+      if (v > danger) { danger = v; fouler = d; }
+    }
     const pace = G.ftTrips < 2 ? 1 + K.foulPace * clamp(G.foulDrought - 1, 0, 6)
       : 1 / (1 + K.foulPace * Math.max(0, G.ftTrips - 3));
     const p = clamp((inside ? K.foulInside * (kind === 'dunk' ? K.foulDunk : 1) : K.foulJump) * danger * pace, 0, 1);
@@ -3312,7 +3346,8 @@
     // 加罚哨跟着现场接触走，回放结束或跳过时只接罚球流程。
     if (made) sfx('foulWhistle');
     pl.foulRecoil = { at: G.time, side: Math.abs(side) > 0.08 ? Math.sign(side) : pl.arch.lefty ? -1 : 1, fwd: fwd > 0.15 ? 1 : -1,
-      fall: kind !== 'shot' && !a.thru && (a.cHit || a.cAir) };
+      arm: a.shotTouches?.[df.id]?.side,
+      fall: kind !== 'shot' && !a.thru && a.foulContact === df.id };
     if (pl.foulRecoil.fall) hardRimContact(pl, df, 'foul');
   }
   function awardFreeThrows(id, pts, made, attempt) {
@@ -4915,9 +4950,10 @@
     const cd = kind === 'lay' && (a.alley || SK) ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
     const st = G.stats[pl.id];
+    const hp = heldShotPos(pl);
+    trackShotContact(pl, a, hp);
     a.shootingFoul = shootingFoul(pl, df, a, ci, kind, inCls);
     if (!a.shootingFoul) { st.fga++; if (three) st.tpa++; if (kind === 'lay') st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
-    const hp = heldShotPos(pl);
     a.released = true; pl.hasBall = false;
     if (a.skill && a.skill !== 'rallen' || a.postSignature) { pl.sk.cd = 0; fireSkill(pl); if (a.skill) b.lastSk = { id: pl.id, sk: a.skill }; }
     if (!SK) {
@@ -6659,7 +6695,7 @@
     const btn = a.btn || 'a2', held = !a.rel; f.action = null;
     const ok = startFinish(f, { mx: 0, my: 0 }, 'dunk2lay', btn, false, !!a.alley);
     if (!ok || !f.action || f.action.type !== 'layup') { f.action = a; return false; }
-    const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.airBody = a.airBody; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
+    const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.shotTouches = a.shotTouches; na.airBody = a.airBody; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
     // 改上篮仍是同一次起跳，已经判过的封盖和出球机会不能重掷。
     if (G.mode === 't3' && !a.alley) {
       for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN', 'dishRoll']) na[key] = a[key];
@@ -8634,9 +8670,10 @@
         if (u >= 1) {
           const df = finishGuard(pl, a);
           const ci = contestInfo(pl, df, 'in');
-          a.shootingFoul = shootingFoul(pl, df, a, ci, 'dunk');
           updateGrip(pl, a, dt);
           const { x, y, z, reaches } = dunkGrip(pl, a), grip = { x, y, z };
+          trackShotContact(pl, a, grip);
+          a.shootingFoul = shootingFoul(pl, df, a, ci, 'dunk');
           if (contactBlock(pl, a, grip, 'dunk')) return;
           a.done = true; a.doneT = a.t; pl.hasBall = false;
           const st = G.stats[pl.id], SK = a.skill, c = SK ? 0 : ci.c;
@@ -8672,11 +8709,10 @@
             const poster = !df.off && (a.posterFinish || a.v === 'poster' || (ci.c > 0.55 && relPos(df, pl) > 0.35 && dunkPkg(pl.arch).S.poster)); info.made = true; info.reason = SK ? pl.arch.skill.name : poster ? '隔人扣进' : '命中率 ' + Math.round(prob * 100) + '%';
             if (SK) skDunkFx(pl, df, SK);
             else if (a.brk) shaqBreak(pl);
-            else if (poster && !df.off && powOf(pl) > powOf(df) * 1.1 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.6) {
+            else if (poster && !a.shootingFoul && !df.off && powOf(pl) > powOf(df) * 1.1 && Math.hypot(df.x - pl.x, df.y - pl.y) < 1.6) {
               // 隔扣吨位更大：把防守人撞倒在地
               if (charge(pl, df, a, pl.r.dunk)) return;
               if (guardBodyLoss(df)) {
-                if (G.mode !== 't3' || a.foulDef === df.id) a.shootingFoul = false;
                 const l = Math.hypot(df.x - pl.x, df.y - pl.y) || 1; df.action = null; df.z = 0;
                 bpop(pl, 'poster'); knock(df, (df.x - pl.x) / l, (df.y - pl.y) / l, 2.5 + 2 * (powOf(pl) - powOf(df)), 1.0, 'fall'); impactFx(df.x, df.y, true, 2.4);
               }
@@ -10254,7 +10290,7 @@
       T.tilt += F.side * 0.55 * w;
       T.lean += F.fwd * 0.34 * w;
       T.lB += 0.5 * w; T.rB += 0.5 * w;
-      const arm = F.side > 0 ? 'aL' : 'aR';
+      const arm = F.arm ? 'a' + F.arm : F.side > 0 ? 'aL' : 'aR';
       T[arm + 'p'] = lerp(T[arm + 'p'], 0.75, w);
       T[arm + 'q'] = lerp(T[arm + 'q'], 1.4, w);
       T[arm + 'e'] = lerp(T[arm + 'e'], 1.25, w);
@@ -10475,6 +10511,7 @@
         }
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
+      if (a && !a.done && !a.released && (a.type === 'shot' || a.type === 'dunk' || a.type === 'layup')) trackShotContact(pl, a, b);
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {
         if (contactBlock(pl, a, { x: b.x, y: b.y, z: b.z }, a.type === 'dunk' ? 'dunk' : 'lay')) return;
         if (a.type === 'dunk') startDunkRimSlow(b, pl, a, dt);

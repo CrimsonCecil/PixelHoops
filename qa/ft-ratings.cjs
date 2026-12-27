@@ -7,7 +7,10 @@ const ctx = vm.createContext({ console, performance: { now: () => 0 }, setTimeou
 ctx.window = ctx;
 for (const name of ['tune', 'ptype', 'render', 'roster', 'r5', 'r2k', 'game']) {
   let code = fs.readFileSync(path.join(__dirname, '..', 'js', name + '.js'), 'utf8');
-  if (name === 'game') code = code.replace('PH.game = {', 'PH.ftQA = { shootingFoul, beginFreeThrow, freeThrowInput, tkStart }; PH.game = {');
+  if (name === 'game') code = code
+    .replace('PH.game = {', 'PH.ftQA = { finContact, shootingFoul, beginFreeThrow, freeThrowInput, tkStart }; PH.game = {')
+    .replace('if (rnd() < p) { a.foulDef = fouler.id;', 'PH.auditRisk?.(p,a,fouler.id); if (rnd() < p) { a.foulDef = fouler.id;')
+    .replace('function awardFreeThrows(id, pts, made, attempt) {', '$& PH.auditTrip?.(attempt);');
   vm.runInContext(code, ctx, { filename: name + '.js' });
 }
 const { game: gm, ftQA: qa, TUNE: tune, R2K } = ctx.PH;
@@ -104,11 +107,24 @@ function whistleRate(draw, discipline, { contest = 0.65, contact = false, drough
   G.phase = 'live';
   const [p, d] = G.players;
   p.r.drawFoul = draw; d.r.dcon = discipline;
+  Object.assign(p, { x: 0, y: contact ? 10 : 7, face: Math.PI / 2, vx: 0, vy: contact ? 5 : 0 });
+  if (contact) {
+    Object.assign(p, { z: .3 });
+    Object.assign(d, { x: 0, y: 10.35, face: -Math.PI / 2, stance: true });
+    assert(gm._dbg.startFinish(p, zero, 'lay'));
+    p.action.inSteps = false;
+    gm.seed(1);
+    qa.finContact(p, d);
+    assert(p.action.cAir && p.action.foulContact === d.id, '实际冲筐碰撞');
+  } else {
+    require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d, { side: -.35, gap: contest ? .8 : 4, before: 5 });
+  }
+  const ci = gm.contestInfo(p, d, contact ? 'in' : 'shot');
   let whistles = 0;
   for (let i = 0; i < 1500; i++) {
     seed(i);
     G.foulDrought = drought; G.ftTrips = trips;
-    if (qa.shootingFoul(p, d, { cHit: contact }, { c: contest }, contact ? 'lay' : 'shot')) whistles++;
+    if (qa.shootingFoul(p, d, { ...p.action }, ci, contact ? 'lay' : 'shot')) whistles++;
   }
   return whistles / 1500;
 }
@@ -134,14 +150,33 @@ if (process.env.FT_PROFILE) {
   checkAutoRates('loaded profile');
 }
 const pairs = [['bridges', 'white'], ['luka', 'lebron'], ['kyrie', 'curry'], ['sga', 'embiid'], ['harden', 'gobert'], ['lebron', 'giannis'], ['tatum', 'booker'], ['gobert', 'shaq'], ['maxey', 'kyrie'], ['embiid', 'wemby'], ['harden', 'bridges'], ['reaves', 'butler']];
+// 21 分对局没有保底哨。每一趟罚球都要回到真实接触，样本总量与合格动作的概率核对。
+let expected = 0, variance = 0, confirmed = 0;
+const coverage = new Set(), sources = new Set();
+let matchup;
+ctx.PH.auditRisk = (p, a, id) => {
+  assert(p > 0 && p <= 1);
+  if (a.foulContact === id) sources.add('body');
+  if (a.shotTouches?.[id]?.side) sources.add('arm');
+  assert(a.foulContact === id || a.shotTouches?.[id]?.side, '无真实接触不能参与投篮犯规抽签');
+  coverage.add(matchup);
+  expected += p; variance += p * (1 - p);
+};
+ctx.PH.auditTrip = a => {
+  const id = a.foulDef;
+  assert(Number.isInteger(id) && (a.foulContact === id || a.shotTouches?.[id]?.side), '每趟罚球都要有对应防守人的接触');
+  if (a.airBody?.blocking) expected++;
+  confirmed++;
+};
 const games = pairs.map(([arch0, arch1], i) => {
+  matchup = i;
   gm.seed(i + 1);
   gm.newGame({ mode: 'cpu', arch0, arch1, target: 21, diff: 1 });
   G.players[0].ctrl = 'cpu';
   G.vopt.replay = false;
   let trips = 0;
   // 长时间的拉锯也要打到目标分；此上限仅用于防止测试挂住。
-  for (let f = 0; f < 36000 && G.phase !== 'over'; f++) {
+  for (let f = 0; f < 108000 && G.phase !== 'over'; f++) {
     const phase = G.phase;
     gm.tick(dt);
     if (phase !== 'ft' && G.phase === 'ft') trips++;
@@ -151,5 +186,8 @@ const games = pairs.map(([arch0, arch1], i) => {
   return trips;
 });
 const mean = games.reduce((sum, trips) => sum + trips, 0) / games.length;
-assert(mean >= 2.5 && mean <= 5 && games.filter((n) => n >= 2).length >= 8, 'ordinary 21-point games: ' + games);
+assert.equal(confirmed, games.reduce((a, b) => a + b, 0));
+assert(coverage.size >= 8 && sources.has('body') && sources.has('arm'), '合格机会覆盖 ' + coverage.size + ' 组对位，含 ' + [...sources]);
+assert(expected > 0 && confirmed > 0 && mean <= 5, 'ordinary 21-point games: ' + games);
+assert(Math.abs(confirmed - expected) <= 3 * Math.sqrt(variance), '实际与接触后期望罚球趟数 ' + confirmed + ' / ' + expected);
 console.log('PASS 21-point pacing: ' + mean.toFixed(2) + ' FT trips per game (' + games.join(', ') + ')');

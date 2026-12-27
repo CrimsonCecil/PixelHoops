@@ -7,7 +7,7 @@ const ctx = vm.createContext({ console, performance: { now: () => 0 }, setTimeou
 ctx.window = ctx;
 for (const name of ['tune', 'ptype', 'render', 'roster', 'r5', 'r2k', 'game']) {
   let code = fs.readFileSync(path.join(__dirname, '..', 'js', name + '.js'), 'utf8');
-  if (name === 'game') code = code.replace('PH.game = {', 'PH.dkQA = { shootingFoul, d2lAir, updateAction }; PH.game = {');
+  if (name === 'game') code = code.replace('PH.game = {', 'PH.dkQA = { finContact, shootingFoul, d2lAir, updateAction }; PH.game = {');
   vm.runInContext(code, ctx, { filename: name + '.js' });
 }
 const { game: gm, TUNE: tune, dkQA: qa, render: { HOOP } } = ctx.PH;
@@ -15,8 +15,8 @@ const { G, _dbg: dbg, t5: t } = gm;
 G.vopt.replay = false;
 gm.setAudioSink(() => {});
 const set = (key, value) => tune.set('l1_' + key, value);
-function duel() {
-  gm.newGame({ mode: '2p', arch0: 'lebron', arch1: 'curry' });
+function duel(arch1 = 'curry') {
+  gm.newGame({ mode: '2p', arch0: 'lebron', arch1 });
   t.checkStep(9); G.phase = 'live';
   const [p, d] = G.players;
   Object.assign(p, { face: Math.PI / 2, x: 0, y: 8.6, vx: 0, vy: 4, z: 0 });
@@ -27,13 +27,28 @@ function duel() {
 
 // 扣篮犯规倍率：只乘扣篮，上篮、跳投不变
 function foulRate(kind) {
+  // 相同防守人能正面接住冲撞，也能跳封触及投篮手臂。固定碰撞后只重抽判罚。
+  const [p, d] = duel('gobert');
+  if (kind === 'shot') require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d);
+  else {
+    Object.assign(p, { y: 10, z: .3, vy: .55 });
+    Object.assign(d, { y: 10.35 });
+    if (kind === 'lay') assert(dbg.startFinish(p, t.zeroInp(), 'lay'));
+    else dbg.startDunk(p, dbg.finPlan(p), 'a2', 'one');
+    const a = p.action;
+    a.inSteps = false;
+    gm.seed(1);
+    qa.finContact(p, d);
+    assert(p.action === a && a.cAir && a.foulContact === d.id, '碰撞成立且保留原动作');
+  }
+  const ci = gm.contestInfo(p, d, kind === 'shot' ? 'shot' : 'in');
   let n = 0;
   for (let i = 0; i < 2000; i++) {
-    const [p, d] = duel();
     G.ftTrips = 0; G.foulDrought = 1;
     gm.seed(i * 7919 + 1);
-    if (qa.shootingFoul(p, d, { type: kind === 'shot' ? 'jump' : kind, cHit: kind !== 'shot' }, { c: 0.6 }, kind)) n++;
+    if (qa.shootingFoul(p, d, { ...p.action }, ci, kind)) n++;
   }
+  assert(n > 0, kind + ' 有效接触可获罚球');
   return n / 2000;
 }
 const base = {};
