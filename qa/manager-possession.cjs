@@ -130,6 +130,8 @@ function run(play, flip, speed) {
   assert.equal(ticks,1);
   assert.equal(G.ball.holder,p.id);
   assert.equal(G.off,p.tm);
+  assert.equal(T3.clearCueFor(G),kind === 'oreb' ? null : 'pending',
+    '经理人双方在弧内换球权时都要提示，前场篮板除外');
   const name = kind === 'pass' ? 'intercept' : kind === 'strip' ? 'steal' : kind;
   cue(p,name,board ? 2 : 3);
   if (board) {
@@ -268,7 +270,29 @@ for (const flag of ['replay','dead','intro','tape']) {
   else if (flag === 'tape') PH.tapeView = {open:true};
   else G[flag] = {};
   claim(e); assert(!G.fx.rings.length && !G.fx.slow && !sounds.length,flag);
+  assert.equal(T3.clearCueFor(G),null,flag);
   PH.tapeView = null;
+}
+// 重跑双方后场篮板。出球时继续提示，持球人到弧外或队友在弧外接稳才闪绿。
+for (const flip of [false,true]) {
+  const e = setup(plays[1],flip);
+  claim(e);
+  const flight = {...G,ball:{...G.ball,state:'pass',holder:-1}};
+  assert.equal(T3.clearCueFor(flight),'pending','传球在途保留提示');
+  assert.equal(T3.clearCueFor({...flight,ball:{...flight.ball,state:'loose'}}),null,'散球尚未确权');
+  for (let i=0;i<300 && G.needClear;i++) {
+    assert.equal(T3.clearCueFor(G),'pending');
+    T3.tick(DT,{});
+  }
+  assert.equal(G.off,e.p.tm);
+  assert(!G.needClear && T3.holder() && game.isThree(T3.holder().x,T3.holder().y));
+  assert.equal(T3.clearCueFor(G),1,'出线时红弧立即切换为绿色');
+  assert.equal(T3.clearCueFor({...G,time:G.time+0.4}),null,'短暂确认后恢复普通三分线');
+  assert.equal(T3.clearCueFor({...G,off:1-G.off,time:G.time+0.1,poss:{t:G.time+0.1}}),null,'下一次球权不保留绿闪');
+  const outside = setup(plays[1],flip);
+  for (const obj of [outside.p,G.ball]) Object.assign(obj,{x:0,y:4.5});
+  claim(outside);
+  assert.equal(T3.clearCueFor(G),null,'已经在弧外拿到球无需提示');
 }
 // 通用高光没有 slowScale。另有制胜球近框慢放，只存在这次投篮上。
 for (const kind of ['block','rim']) for (const speed of [1,2,4]) {
