@@ -28,6 +28,13 @@ const team = { brain: { last: [{ kind: 'wait' }, { kind: 'move', route: 'relief'
 const { managerThoughts } = load();
 const read = p => managerThoughts.label(p, sample, team);
 assert.deepEqual([h,s,w,d].map(read), ['观察','接应','空切','领防']);
+team.board = { attack:s, follow:[w] };
+assert.deepEqual([s,w].map(read), ['抢板','抢板']);
+team.board = null;
+team.brain.last[0] = { kind: 'wait', route:'pumpRead' };
+assert.equal(read(h), '等下落');
+team.brain.last[0] = { kind: 'wait' };
+assert.equal(read(h), '观察');
 team.brain.last[0] = { kind: 'move', sprint: true };
 sample.time = .02;
 assert.equal(read(h), '观察');

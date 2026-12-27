@@ -54,17 +54,22 @@
   const checkSpots = [[0, 4.65], [-6.8, 9.0], [6.8, 9.0]];
   function matchupOrder(def, off) {
     const pairs = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-    let order, bestGroup = -1, bestExact = -1, min = Infinity;
+    let order, bestGroup = -1, bestLock = -1, bestExact = -1, min = Infinity;
     for (const pair of pairs) {
-      let group = 0, exact = 0, cost = 0;
+      let group = 0, lock = 0, exact = 0, cost = 0;
       pair.forEach((j, i) => {
         const d = def[i], o = off[j];
-        group += Number(position(d.arch) === position(o.arch));
+        // 保留各组防守人数，在同组里让大闸优先接管高总评持球点。手动对位不走这里。
+        if (position(d.arch) === position(o.arch)) {
+          group++;
+          if (GM.ptIs(d, 'lockdown')) lock += o.arch.ovr || 0;
+        }
         exact += Number(d.arch.pos === o.arch.pos);
         cost += dist(d, o);
       });
-      if (group > bestGroup || group === bestGroup && (exact > bestExact || exact === bestExact && cost < min)) {
-        bestGroup = group; bestExact = exact; min = cost; order = pair;
+      if (group > bestGroup || group === bestGroup && (lock > bestLock ||
+          lock === bestLock && (exact > bestExact || exact === bestExact && cost < min))) {
+        bestGroup = group; bestLock = lock; bestExact = exact; min = cost; order = pair;
       }
     }
     return order;
@@ -326,7 +331,8 @@
     const tm = p.tm;
     G.score[tm] += pts;
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
-    const pass = T.lastPass, gain = GM.K.aiPlMake * pts / 2;
+    // 空中补篮直接出手，不经 pickup，上一球的传球到前板为止。
+    const pass = G.ball.shot?.pb ? null : T.lastPass, gain = GM.K.aiPlMake * pts / 2;
     learn(p, p.m3on, gain);
     const assisted = pass?.to === p && astOk(pass, p);
     if (assisted) {
@@ -1520,7 +1526,7 @@
     s.screen3 = false;
     if (P.offball) { if (P.hit) { P.phase = 'curl'; P.at = G.time; } else clearPick(); return; }
     const held = P.wantPop || P.called && !!T.inputs[h.id]?.k3?.LB;
-    P.popThree = s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
+    P.popThree = GM.ptIs(s, 'stretch') && s.r.three >= 0.73 || s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
     P.popMid = s.r.mid >= 0.79 && s.tendency.shot >= 0.56;
     const ahead = pickBallPath(h), exit = popExit(P, ahead), roll = rollExit(P, ahead);
     const outside = exit && !exit.jam && exit.room >= 1.5 && exit.crowd < 0.9;
@@ -1531,6 +1537,7 @@
     else if (exit.jam !== roll.jam) P.pop = !exit.jam;
     else if (pickOpen(exit) && pickClosed(roll)) P.pop = true;
     else if (pickOpen(roll) && pickClosed(exit)) P.pop = false;
+    else if (!held && GM.ptIs(s, 'lob') && pickOpen(roll)) P.pop = false;
     else P.pop = A.rnd() < popChance(P, exit, roll.spot);
     P.phase = 'roll'; P.at = G.time; P.spot = (P.pop ? exit : roll).spot;
     P.until = G.time + (P.pop ? clamp(1.05 + dist(s, P.spot) / (4.3 + s.r.spd), 2.10, 2.85) : 2);
@@ -2391,7 +2398,7 @@
     }
     const outside = !air && !alley && T.manualRoll?.s === to && popRead(from);
     const manualPop = !!outside && outside.s === to && !outside.blocked;
-    T.pass = { from, to, kind, flash, air, route, manualPop, fromSpot: { x: from.x, y: from.y },
+    T.pass = { from, to, kind, flash, air, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (delivery) T.pass.delivery = { ...delivery.target };
@@ -2758,7 +2765,7 @@
         (P.tried || (P.tried = new Set())).add(d.id);
         const first = A.passCatchCh(P, d, reach);
         if (PH.B5) PH.B5.passChance(P.badgeState, first);
-        first.ch *= sight;
+        first.ch *= sight * A.passRisk(P);
         P.int = first;
         if (A.rnd() < first.ch) {
           Object.assign(b, at);
@@ -2982,13 +2989,16 @@
         if (dist(p, { x, y }) < 3.5 && cost < min) { min = cost; seal = { p, x, y }; foe = o; }
       }
     }
-    return { spot, pivot, attack, defend, seal, foe };
+    // 主抢人照常分配。篮板怪和近筐卡位人可以跟进，不重复叠加抢板范围。
+    const follow = offP.filter(p => p !== attack && p.ctrl === 'cpu' &&
+      (GM.ptIs(p, 'glass') || mOf(p) === 'seal' && dist(p, spot) < 2.2));
+    return { spot, pivot, attack, defend, seal, foe, follow };
   }
   function reboundInput(p, dt) {
     const { spot, pivot, attack, defend, seal, foe } = T.board, b = G.ball;
     if (identity(p) === 'bwallace' && (p === defend || seal?.p === p) && dist(p, spot) < 2.5) return A.aiInput(p, dt);
     if (identity(p) === 'rodman' && p.sk.hint === 'ready') return A.aiInput(p, dt);
-    if (p === attack || p === defend || p.tm === G.off && mOf(p) === 'seal' && dist(p, spot) < 2.2) return A.aiInput(p, dt, { noBox: true });
+    if (p === attack || p === defend || T.board.follow.includes(p)) return A.aiInput(p, dt, { noBox: true });
     if (seal?.p === p) {
       const o = go(p, seal.x, seal.y, true);
       if (dist(p, pivot) < dist(foe, pivot) && A.aiBox(p, foe, pivot.x, pivot.y)) { o.a3 = true; o.sprint = false; }
@@ -5293,6 +5303,7 @@
     const roll = T.manualRoll;
     if (roll && (G.phase !== 'live' || G.needClear || roll.s.hasBall || roll.s.tm !== G.off || G.time >= roll.until ||
         current !== roll.h && !(T.pass?.from === roll.h && T.pass.to === roll.s))) T.manualRoll = null;
+    const inputTime = G.time;
     if (!A.step(G.players.map((p) => {
       const human = p.ctrl !== 'cpu';
       let o = human ? pickInput(p) || T.inputs[p.id] || A.zeroInp() :
@@ -5313,6 +5324,7 @@
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     }), dt, T.pass?.to, null, paceChecked)) return;
+    if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);
     let airReleased = false;
     if (G.phase === 'live') {
