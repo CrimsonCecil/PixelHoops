@@ -1,0 +1,26 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>街区经理人 · 界面对照</title><style>
+body{background:#0b1122;color:#f4f1f0;font:15px/1.6 system-ui;margin:2vh auto;width:min(95vw,1460px)}header,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+button{background:#232f49;color:white;padding:8px 14px;font:inherit;border:1px solid #42587a;cursor:pointer}button[aria-pressed=true]{background:#84f0d1;color:#0d2236}p{color:#c8d7ef}img{width:100%;height:auto}h1{font-size:20px}#scenes{margin:14px auto}
+</style><header><h1>街区经理人 · 界面对照</h1><nav id=options></nav></header><nav id=scenes></nav><p></p><img alt="界面实测截图">
+<script>
+const modes={before:'原版',inline:'A 球员行',court:'B 半场点人',grid:'C 直接换人'};
+const scenes={office:'球队',pre:'赛前换人',plan:'原版布阵',live:'暂停',lt:'原版临场战术',paired:'两组换人',defense:'防守对位',pre667:'手机横屏',paint:'接应人联调'};
+let v='inline',s='pre';
+function choose(container,names,cur,act){
+ container.replaceChildren();
+ for(const [id,text] of Object.entries(names)){
+  const b=document.createElement('button');b.textContent=text;b.setAttribute('aria-pressed',id===cur);
+  b.onclick=()=>{act(id);render()};container.append(b);
+ }
+}
+function render(){
+ const allowed=v==='before'?['office','pre','plan','live','lt']:['office','pre','live','paired','defense','pre667','paint'];
+ if(!allowed.includes(s))s='pre';
+ choose(document.querySelector('#options'),modes,v,id=>v=id);
+ choose(document.querySelector('#scenes'),Object.fromEntries(allowed.map(i=>[i,scenes[i]])),s,id=>s=id);
+ document.querySelector('p').textContent=s==='paint'?'接应人联调使用进攻框架开发版的选人接口。':({before:'原版在独立页面或标签间切换。',inline:'点球员旁的发起按钮切换优先发起人，再点一次恢复均衡。',court:'点球场头像后点替补，也可在下方点选球员卡。',grid:'在首发同一行点想换上的人，赛前看总评差，暂停看体力。'})[v];
+ document.querySelector('img').src=v+'-'+s+'.png';
+}
+render();
+</script>
