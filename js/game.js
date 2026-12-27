@@ -2061,10 +2061,63 @@
   };
   const FORM_OF = { tmac: 'high', nash: 'std', rip: 'quick', curry: 'curry', kyrie: 'quick', kobe: 'kobe', luka: 'luka', lebron: 'lebron', giannis: 'giannis', shaq: 'shaq', maxey: 'quick', white: 'std', bridges: 'high', herb: 'std', sengun: 'big', kessler: 'shaq', gafford: 'big', joe: 'quick', dosunmu: 'std', dybantsa: 'high', peterson: 'quick', boozer: 'big', flemings: 'quick', mara: 'big', peat: 'big', karaban: 'high', delarrea: 'quick' };
   for (const p of RXP) { OVR[p.key] = p.ovr; if (p.form) FORM_OF[p.key] = p.form; }
-  // V3.3：招牌投篮姿势 + 左手球员（Fadeaway World 现役最佳左手榜等）
+  // 招牌投篮姿势。
   Object.assign(FORM_OF, { harden: 'harden', durant: 'kd', jokic: 'jokic', sga: 'sga', lillard: 'dame', trae: 'trae', wemby: 'wemby', booker: 'booker', kawhi: 'kawhi', tatum: 'tatum', embiid: 'embiid', brunson: 'brunson' });
-  for (const k of ['ginobili', 'harden', 'brunson', 'avdija', 'zion', 'fox', 'randle', 'barrett', 'mbridges', 'sabonis', 'podz', 'oubre', 'vanderbilt', 'bagley', 'scheierman', 'kolek', 'tshannon', 'ajay', 'hartenstein', 'lmiller', 'battle', 'claxton', 'djj', 'harper', 'mamu', 'conwell', 'camara', 'cmb', 'jase', 'herb']) if (ARCH[k]) ARCH[k].lefty = true;
-  for (const k in ARCH) ARCH[k].form = FORM_OF[k] || 'std';
+  // 投篮手取球员资料的 Shoots，按身份绑定，不能由投篮包、持球侧或中文同名推断。来源见 ROSTER-SOURCES.md。
+  const LEFT_SHOOTERS = new Set(`
+    admiral ajay amariwilliams arielhukporti asanewell bagley barrett battle bensaraf bensimmons brunson
+    camara claxton cmb conley conwell davidjonesgarcia deandrejordan dillonmitchell djj fox ginobili gp2
+    grahamike harden harper hartenstein herb jadenakins jaeseantate jameswiseman jase jaylinsellers
+    johnibroome jordanmiller julianreese justinedwards kamjones kennard kevinporterjr kobebufkin kolek
+    krismurray lmiller mamu mbridges nickmartinelli oubre podz randle roccozikarsky russell sabonis scheierman
+    traycejacksondavis tshannon vanderbilt zion
+    handerju01 handerke01 hanthogr01 hanthojo01 harchiti01 harmstbr01 haugmost01 haugusja01 haveribi01
+    hbabbilu01 hbaileam01 hbarnedi01 hbarrmi01 hbasseti01 hbatises01 hbattlke01 hbaumhfr01 hbazemke01
+    hbazleda01 hbeaslmi01 hbenneto01 hbernaju01 hberrywa01 hbesttr01 hbiasaha01 hbiedran01 hblackna01
+    hbooketr01 hboothca01 hboshch01 hboydfr01 hbrazdig01 hbremejr01 hbristal01 hbrockiz01 hbrownde04
+    hbrownle02 hbrunsri01 hburkepa01 hburtode02 hbyrnema01 hcagemi01 hcaldwad01 hcareyve01 hcarpebo01
+    hcartema01 hcartodj01 hcatchha01 hcazalma01 hcheanca01 hclarkke01 hcleamji01 hclosske01 hcoffeam01
+    hcolemde01 hcollija02 hconnoch01 hcottoja02 hcowenda01 hcrottjo01 hcunnibi01 hdahleed01 hdanieer01
+    hdavised01 hdaviste01 hdawkijo01 hdelebi01 hdennibl01 hdickihu01 hdonalja01 hdragigo01 hdragizo01
+    hdrollra01 heatonma01 heavesje01 hellebcj01 heskrija01 hevansbr01 hfarmede01 hfeldeka01 hfinkeha01
+    hfishede01 hfishma01 hfleisje01 hfortsco01 hfrazime01 hfulleto02 hfundela01 hgarcial01 hgatlich01
+    hgilmoar01 hgivenja01 hgoodrga01 hgraceri01 hgrayde01 hgreenjo01 hgreerly01 hgreveke01 hgriffad01
+    hgudurma01 hhalimsh01 hhallde01 hhamilst01 hhamilze01 hharknje01 hharriot01 hharrish01 hharvedo01
+    hhawkiju01 hhawkiro01 hhayeski01 hhendrma01 hhenryaa01 hhenryal01 hhenryxa01 hhillida01 hhillst01
+    hhitero01 hhobsoda01 hholcora01 hhollawi01 hhollili01 hholliro01 hholtaw01 hholtomi01 hhoodro01 hhowarst01
+    hhudgitr01 hhugheki01 hhustoge01 himhofda01 hinglejo01 hjackslu01 hjackslu02 hjacksph01 hjamesbe01
+    hjennibr01 hjentch01 hjohnsar02 hjohnsav01 hjohnsbj01 hjohnsda03 hjohnsty01 hjoneste01 hjordare01
+    hkarasse01 hkennedj01 hkingst01 hknighto01 hkomivho01 hkrauthe01 hkukocto01 hlafrera01 hlangfke01
+    hlaniebo01 hlaudepr01 hlaureri01 hlawac01 hlaytomo01 hlearha01 hleeda02 hleero01 hlemonwa01 hloftoke01
+    hlohaubr01 hlorthry01 hlucasjo01 hluckete01 hlumppra01 hmagetjo01 hmarcisa01 hmarinja01 hmarshke01
+    hmartida01 hmartije02 hmasonan01 hmaydo01 hmccanbo01 hmccreer01 hmcgarmi01 hmckinbi01 hmcmilto01
+    hmcnamma01 hmcneibo01 hmcqueco01 hmcrobjo01 hmelchga01 hmensana01 hmilescj01 hmilicda01 hmillebo01
+    hminayju01 hminerha01 hmixst01 hmoblecu01 hmoisoje01 hmonrogr01 hmooreta02 hmorelja01 hmotiedo01
+    hmuhamsh01 hmullich01 hmurphtr01 hnailole01 hnichoja01 hnicksca01 hnorrimo01 hnorveza01 hnunnke01
+    hobanned01 hodomla01 hogdenbu01 hokoboel01 holivede01 hothicma01 hpaigema01 hpapanko01 hpaspaza01
+    hpayneca01 hpayneke01 hpeelean01 hpelkija01 hperkisa01 hperryel01 hpetermo01 hpetruri01 hpondssh01
+    hponsyv01 hportejo01 hpoulajo01 hprincta01 hrandoan01 hrandoza01 hrautile01 hreavejo02 hreddmi01 hreedwi01
+    hrehfedo01 hreynoca01 hriordmi01 hrobinbe01 hrobinbi01 hrobinju01 hrobisda01 hrodgegu01 hrogerro01
+    hromarlo01 hroseja01 hrothsc01 hrulebo01 hrushka01 hrusseda01 hsanchpe01 hschefst01 hscrubja01 hsearsma01
+    hsesayan01 hsirvyde01 hskinnal01 hslokaur01 hsmithjo03 hsmithke03 hsmithty02 hsmithwi02 hspencel01
+    hsprigla01 hstoudda01 hstoudsa01 hstricer01 htaylote01 hthomais02 hthompbr01 hthompst01 hthorjt01
+    htisdawa01 htrepaje01 hturneje01 hudrihbe01 hvanexni01 hvezenal01 hwadema01 hwalkne01 hwallake01
+    hwallaty01 hwaltere01 hwalthpa01 hwatanyu01 hweissbo01 hwelpch01 hwestde01 hwheelty01 hwilkele01
+    hwilliaa01 hwillibo01 hwilliel01 hwillije02 hwillijo04 hwillimi03 hwillire01 hwillire02 hwillisl01
+    hwillitr01 hwillivi01 hwindldy01 hwinslju01 hwittelu01 hwohlda01 hwrighbr03 hwrighju02 hwroteto01
+    hyonakri01 hyoungja01 hyoungja05 hyoungmi01 hyoungth01 hyuesu01 hzhizhwa01 hzimmest01
+  `.trim().split(/\s+/));
+  // 赛季按结束年。基础卡用代表赛季，整季换手以首次完整使用新手的赛季为界。
+  const HAND_CHANGES = { hplumlma01: { from: 2023, left: true }, hthomptr01: { from: 2014, left: false } };
+  function shootsLeft(key, year) {
+    const change = HAND_CHANGES[key];
+    if (change) return year < change.from ? !change.left : change.left;
+    return LEFT_SHOOTERS.has(key);
+  }
+  for (const k in ARCH) {
+    ARCH[k].lefty = shootsLeft(k, ARCH[k].peakYear);
+    ARCH[k].form = FORM_OF[k] || 'std';
+  }
   const formOf = (pl) => SF[(pl.arch && pl.arch.form) || 'std'] || SF.std;
   // 这里只分配动作表现。出手时钟、跳高、命中和动作资格仍取原投篮包与选招结果。
   const SHOT_LOAD = {
@@ -4639,7 +4692,11 @@
   }
 
   function updateFreeThrowCatch(pl, b, dt) {
-    const a = pl.action, c = a.ftCatch, k = PH.rig(pl, pl.pose, false), end = shotHandBall(k, a.lefty);
+    const a = pl.action, c = a.ftCatch, sd = a.lefty ? -1 : 1;
+    // 拍球时仍追实际弹起的球，接触后以最终可见的双手为收球终点。
+    const k = c.contactT == null ? PH.rig(pl, pl.pose, false)
+      : PH.dishRig({ ...pl, pose: { ...pl.pose, shotSupport: sd } }, null);
+    const end = shotHandBall(k, a.lefty);
     const side = a.lefty ? 'L' : 'R', endPos = [end.x, end.y, end.z];
     const offset = k['hand' + side].map((v, i) => v - endPos[i]);
     const maxStep = 6 * dt;
@@ -4668,6 +4725,7 @@
     else {
       c.done = true;
       delete pl.pose.ftHand;
+      pl.pose.shotSupport = sd;
     }
   }
 
@@ -7561,7 +7619,14 @@
       }
       float('背身假投', pl, '#f6efe0', 1); return;
     }
-    pl.action = { type: 'fake', t: 0, T: T, jf: !!jumped }; pl.animT = 0; if (pl.hasBall) gatherOn(pl, pl.catchDribbled || pl.gaUsed);
+    pl.action = { type: 'fake', t: 0, T, jf: !!jumped };
+    pl.animT = 0;
+    if (pl.hasBall) {
+      // 松键时可能还没从弱侧运球收稳。接着当前球位举起，不重置到投篮手。
+      const b = G.ball;
+      pl.action.shotPickup = { from:scoopLocal(pl,[b.x,b.y,b.z]), span:T * .45 };
+      gatherOn(pl, pl.catchDribbled || pl.gaUsed);
+    }
     pl.uuFake = { until: G.time + T + K.uuWin, def: -1, bitUntil: -1 };
     pl.uuShot = null;
     float('假动作', pl, '#f6efe0');
@@ -10178,6 +10243,9 @@
     if (pickup && !a.released && T.shotSupport && (a.vt || 0) < pickup.span) {
       const u = (a.vt || 0) / pickup.span;
       P.shotGather = { from:pickup.from, mix:u*(1.4-.4*u) };
+    } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .5) {
+      // 收回到原控球侧的三威胁位置，下一帧由 gatherWorld 接管。
+      P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:sm(clamp(2 - 2*a.t/a.T, 0, 1)) };
     } else if (P.shotGather) delete P.shotGather;
     if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a);
     if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
@@ -14907,6 +14975,6 @@
       else if (type === 'part' && a[0] && typeof a[0].col === 'string' && ['x','y','z','vx','vy','vz','g','s','t','life'].every(k => Number.isFinite(a[0][k]))) addPart(a[0]);
     }
   };
-  PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG]);
+  PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();
