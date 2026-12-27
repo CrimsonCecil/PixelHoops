@@ -5,7 +5,11 @@
     uu: '上下步', jab: '试探', jabgo: '突破', stepback: '后撤', spin: '转身',
     postspin: '转身', postdrop: '转身', postface: '面框', postshim: '晃肩', hesi: '试探'
   };
+  // 已经起招才区分具体动作。候选中的后撤、假投和跳投仍然可能被防守改写。
+  const HANDLES = { cross: '变向', behind: '背后', legs: '胯下', inout: '内外晃', hang: '悬停' };
+  const SHOTS = { drift: '漂移投', stepback: '后撤投', pullup: '急停投' };
   const ROUTES = {
+    cross: '换侧', outlet: '接应', pocket: '找中投',
     offer: '手递手', take: '手递手', handoff: '手递手', showPick: '借挡', turn: '借挡', wide: '绕挡',
     ballScreen: '掩护', offScreen: '掩护', roll: '顺下', pop: '外弹', relief: '接应', cut: '空切',
     seal: '要位', curl: '绕切', corner: '拉开', wing: '拉开', slot: '拉开', reset: '退运', circle: '护球'
@@ -74,8 +78,12 @@
     if (a?.type === 'layup') return '上篮';
     if (a?.type === 'dunk') return '扣篮';
     if (a?.type === 'fake') return '假投';
-    if (a?.type === 'shot') return a.jumped || a.released ? '投篮' : '起手';
-    if (a?.type === 'move') return MOVES[a.kind] || '单打';
+    if (a?.type === 'shot') {
+      if (!a.jumped && !a.released) return '起手';
+      if (T.brain) return SHOTS[a.v] || (a.catchShot ? '接投' : '投篮');
+      return '投篮';
+    }
+    if (a?.type === 'move') return MOVES[a.kind] || (T.brain && HANDLES[a.kind]) || '单打';
     if (board && !p.hasBall) {
       if (p === board.attack || p === board.defend) return '抢板';
       if (p === board.seal?.p || p.box) return '卡位';

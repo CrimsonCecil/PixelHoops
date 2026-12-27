@@ -4,7 +4,8 @@
   const V = { open: false, row: null, t: 0, playing: false, speed: 1, enter: null, leave: null, hl: null, hls: [] };
   let request = 0;
   const managerTape = m => m.mode === 't3' && m.camera === 'manager';
-  const mode = m => managerTape(m) ? '经理人' : ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode);
+  const mode = m => managerTape(m) ?
+    (m.brain === true ? '经理人 · AI 大脑' : m.brain === false ? '经理人 · 原版' : '经理人') : ({ cpu: '1V1', '2p': '1V1', train: '训练', t3: '3V3', t5: '5V5' }[m.mode] || m.mode);
   const clock = t => { t = Math.max(0, Number(t) || 0); return String(Math.floor(t / 60)).padStart(2, '0') + ':' + (t % 60).toFixed(1).padStart(4, '0'); };
   const duration = () => { const f = V.row.tape.frames; return f.length ? f[f.length - 1].t - f[0].t : 0; };
   const frame = () => V.row && V.row.tape.frames[V.index];
