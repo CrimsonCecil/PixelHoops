@@ -489,11 +489,11 @@
     if (!tune.get(prefix + 'camImpactOn') || (prefix === 'l1_' && (G.cz || G.vopt?.close === false || !tune.get('l1_camCloseOn')))) return false;
     if (tune.get(prefix + 'camDollyOn')) return actionDolly(G, hits, prefix, xy, hud, visualLead);
     // 触点缩放仅改焦距与主点；不与机位推进叠加。
-    const time = tune.get(prefix + 'camImpactTime'), onScreen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
+    const onScreen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
     let x = 0, y = 0, sum = 0, peak = 0;
     const actors = [];
     for (const q of hits) {
-      const u = q.t / (time * spec.pace[q.kind]);
+      const u = (q.t + visualLead) / spec.duration(prefix,q.kind,false);
       if (!(u > 0 && u < 1)) continue;
       const t = u < 0.24 ? u / 0.24 : (1 - u) / 0.76;
       const w = tune.get(prefix + 'camImpact' + q.kind) * 0.01 * t * t * (3 - 2 * t);
@@ -529,7 +529,7 @@
   }
 
   function actionDolly(G, hits, prefix, xy, hud, visualLead) {
-    const T = PH.TUNE, spec = PH.CAM_IMPACT, pace = Math.max(0.5, Math.min(spec.maxDollyPace, T.get(prefix + 'camDollyPace')));
+    const T = PH.TUNE, spec = PH.CAM_IMPACT, pace = spec.multiplier(prefix,true);
     const halfCourt = G.mode === 't3';
     const bx = cam.x, by = cam.y, bz = cam.z, unit = Math.min(W,H), actors = [], hoops = new Set();
     const screen = p => p.d > 1 && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
@@ -555,8 +555,11 @@
       const above = hud && target.x >= hud.x0 && target.x <= hud.x1 ? hud.y1 : 0;
       if (halfCourt ? target.d <= 1 : !screen(target) && !(soloRim && nearTop(target))) continue;
       let ex = cx - bx, ey = cy - by, ez = z - bz;
-      // 半场共用构图，普通 3V3 另外保护主控球员。极近机位仍不过分贴脸。
-      const len = Math.hypot(ex,ey,ez), rail = Math.min(meters, len*(halfCourt ? .55 : s.near)), d = w*rail;
+      // 旧档 0–6 米的近景手感不变。超过 6 米后连续放开比例限制，实际可用空间由下方构图判定。
+      const len = Math.hypot(ex,ey,ez), old = Math.min(6,len*(halfCourt ? .55 : s.near));
+      const extension = Math.max(0,Math.min(meters,spec.maxTravel)-6)/(spec.maxTravel-6);
+      const rail = Math.min(meters,old + (spec.maxTravel-old)*extension,Math.max(old,len-1)), d = w*rail;
+      if (!(d > 0)) continue;
       if (soloRim) {
         // 近身单挑让同一段推轨稍微升高，给手和球留白；不动焦距和俯角。
         const gap = Math.max(0, above + unit*.085 + BALL_R*target.s - target.y);

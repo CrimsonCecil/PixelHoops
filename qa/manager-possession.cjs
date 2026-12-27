@@ -372,6 +372,18 @@ for (const [kind,peak,duration] of [['Steal',.1,.34],['Block',.12,.48],['Dunk',.
   assert.equal(q.kind,kind); assert.equal(q.id,p.id);
   R.camera3(G,DT);
   const base={...R.cam};
+  for(const pace of [3,6]){
+    U.set('manager_camDollyPace',pace);
+    U.set('manager_camDolly'+kind,18);
+    const far={...base,y:base.y-20};
+    assert(Math.abs(sample(far,q,peak*pace)-18)<.01,'远景可以走满 18 米');
+    const d=sample(base,q,peak*pace);
+    assert(d>6 && d<=18.001,kind+' 近景行程 '+d);
+    const b=R.proj(G.ball.x,G.ball.y,G.ball.z), r=b.s*R.BALL_R;
+    assert(b.y-r>=hud.y1+3-.01 && b.y+r<=R.H && b.x-r>=0 && b.x+r<=R.W);
+    assert(sample(base,q,(duration-.05)*pace)>.01);
+    assert(sample(base,q,duration*pace+1e-5)<1e-6);
+  }
   for (const pace of [.5,1,1.5]) {
     U.set('manager_camDollyPace',pace);
     for (const meters of [0,1,3,4.5,6]) {
@@ -425,4 +437,35 @@ for (const speed of speeds) {
   assert(Math.abs(G.time-start-4*DT*speed)<1e-6);
   assert(Math.abs(q.t-4*DT*Math.min(1,speed))<1e-6);
 }
-console.log('PASS 经理人三种动作独立行程、时长、快进和慢放、贴边出画、记分牌留白。');
+// 真正扣篮计分后走到下一次洗球。加长镜头应延长展示，不增加比赛逻辑步或改变结算。
+const cameraStep=vm.runInNewContext(main.slice(main.indexOf('  function dunkCameraStep('),main.indexOf('  function tickMatch('))+'\ndunkCameraStep',
+  {G,GM:game,PH,DT});
+function afterDunk(pace,move,speed,enabled=true){
+  const {p}=setup(plays[1]);
+  U.set('manager_camImpactOn',+enabled); U.set('manager_camDollyOn',+move);
+  U.set('manager_camDollyPace',pace); U.set('manager_camImpactPace',pace);
+  game._qa.scoreT5(p.id,2,'dunk','双手暴扣');
+  const q=G.fx.actionZoom[0], trace=[];
+  assert.equal(G.phase,'dead');
+  const frame=vm.runInNewContext(loop+'\nadvanceMatch',{DT,G,GM:game,managerMatch:{speed},acc:0,localAlleyPace:()=>false,
+    tickMatch:cameraDt=>{
+      if(cameraStep(cameraDt))return;
+      T3.tick(DT,{},cameraDt);
+      if(G.phase==='dead')trace.push([G.time,G.phaseT,G.score[p.tm],G.stats[p.id].dunk,G.shotClock]);
+    }});
+  for(let n=0;n<350 && G.phase==='dead';n++)frame(DT);
+  assert.equal(G.phase,'check');
+  frame(DT);
+  assert(!G.fx.actionZoom?.length,'洗球后不能重播上一球');
+  return {trace,age:q.t};
+}
+for(const speed of [1,4]){
+  const base=afterDunk(1,true,speed);
+  assert.deepEqual(afterDunk(6,true,speed,false),base,'关闭时不得延长展示');
+  for(const [pace,move,seconds] of [[3,true,1.92],[6,true,3.84],[6,false,2.4]]){
+    const run=afterDunk(pace,move,speed);
+    assert.deepEqual(run.trace,base.trace);
+    assert(Math.abs(run.age-seconds)<DT*2,'扣篮展示实际 '+run.age+' 秒，目标 '+seconds);
+  }
+}
+console.log('PASS 经理人三种动作独立行程、时长、快进和慢放、贴边出画、记分牌留白、长镜头洗球衔接。');
