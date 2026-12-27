@@ -3529,6 +3529,8 @@
     if (dx && cur.type === 'range') { navAdjust(cur, dx); return; }
     if (dx && (cur === table || cur.hasAttribute('data-nav-scroll-x')) && cur.scrollWidth > cur.clientWidth) { cur.scrollLeft += dx * 74; return; }
     const r0 = cur.getBoundingClientRect(), cx = r0.left + r0.width / 2, cy = r0.top + r0.height / 2;
+    // 经理人上下键沿当前列移动，左右键仍可跨到球员、预演和战术。
+    const column = dy && cur.closest('.mb-desk :is(.mt-panel,.mg-rotation,.mb-lineup)');
     const verticalPicker = dy !== 0 && (cur.hasAttribute('data-pk') || cur.hasAttribute('data-ma-pick'));
     // 经典选队和名单在同一个滚动区。框外不能命中被裁掉的行，框内则先逐行走完。
     const browser = root.id === 'menu' && root.dataset.view === 'select' &&
@@ -3551,6 +3553,7 @@
         const along = ex * dx; if (along < 4 || Math.abs(ey) > Math.max(r.height, r0.height) * 0.8) continue;
         sc = along + Math.abs(ey) * 3;
       }
+      if (column && !column.contains(b) && b.closest('.mb-desk')) sc += 1e5;
       if (inside && !samePanel) sc += 1e6;
       const isPlayer = verticalPicker && (b.hasAttribute('data-pk') || b.hasAttribute('data-ma-pick'));
       if ((isPlayer && !bestIsPlayer) || (isPlayer === bestIsPlayer && sc < bs)) {

@@ -10,7 +10,16 @@
     if (g.off === 0) return p.m3 ? PH.T3.M_NAME[p.m3.m] : '';
     return p.opp?.arch.name || '';
   }
-  // 赛前直接在两排卡片上配对。待机卡只做标记，动词和亮色留给第二次点击。
+  // 赛前直接在球员卡片上配对。待机卡只做标记，动词和亮色留给第二次点击。
+  function shortcut(el,button) {
+    const slot=button.dataset.lead, desk=el.closest('.mb-desk');
+    const selected=button.getAttribute('aria-pressed')==='true';
+    desk.querySelector('[data-mt-tab=tactics][aria-pressed=false]')?.click();
+    desk.querySelector(`[data-plan=core][data-choice="${selected?-1:slot}"]`).click();
+  }
+  function lead(i,name) {
+    return `<button type="button" data-lead="${i}" aria-label="${name}优先发起" title="优先发起，再点恢复均衡"><span>★</span>发起</button>`;
+  }
   function lineup(el,draft,drop) {
     const {team,reserves}=draft;
     const card=(key,i)=>{
@@ -21,10 +30,10 @@
         <span class="mb-intent"></span></button>`;
     };
     el.innerHTML=`<div class="mb-guide"><span role="status"></span><small>首发总评 <b>${PH.manager.average(team)}</b></small></div>
-      <section><h2>首发</h2><div>${team.map(card).join('')}</div></section>
+      <section><h2>首发</h2><div>${team.map((k,i)=>`<div class="mb-person">${card(k,i)}${lead(i,star(k).name)}</div>`).join('')}</div></section>
       ${reserves.length?`<section class="mb-spares"><h2>替补</h2><div>${reserves.map(k=>card(k,-1)).join('')}</div></section>`:''}`;
-    const buttons=[...el.querySelectorAll('button')];
-    const save=el.parentElement.querySelector('[data-act=apply]');
+    const buttons=[...el.querySelectorAll('[data-slot],[data-mb-reserve]')];
+    const save=el.closest('#manager-board').querySelector('[data-act=apply]');
     const position=b=>b.dataset.mbReserve?{key:b.dataset.mbReserve}:{slot:+b.dataset.slot};
     let waiting=null;
     function refresh() {
@@ -32,7 +41,7 @@
       const source=waiting && position(waiting);
       const name=source && star(source.key || team[source.slot]).name;
       el.querySelector('[role=status]').textContent=!source ?
-        (reserves.length?'点一名首发和一名替补换人，两名首发可换位。':'依次点两名首发，互换位置。') :
+        (reserves.length?'点首发和替补换人，点两名首发换位。':'依次点两名首发，互换位置。') :
         source.key ? name+' 待上场，点一名亮起的首发。' :
         reserves.length ? name+' 待下场，点一名亮起的替补。' : name+' 待换位，再点另一名首发。';
       for (const b of buttons) {
@@ -52,6 +61,7 @@
       const b=e.target.closest('button');
       if (!b || draft.stale) return;
       e.stopPropagation();
+      if (b.dataset.lead!=null) return shortcut(el,b);
       PH.audio.play('ui');
       if (waiting && b!==waiting && !(b.dataset.mbReserve && waiting.dataset.mbReserve)) {
         drop(position(waiting),position(b));
@@ -61,7 +71,7 @@
       refresh();
     };
     refresh();
-    return {drop};
+    return {drop,refresh};
   }
   function line(key,slot,rotation,box,active) {
     const a=star(key), bench=slot<0, stats=box.rows.get(key);
@@ -80,6 +90,7 @@
         <span class="${bench?'mb-role':'mg-task'}" title="${task}">${bench?'替补<span>·'+task+'</span>':task}</span>
         <span class="mb-stats">${values}</span>
       </button>
+      ${bench?'':lead(slot,a.name)}
       ${active?`<button class="mb-detail" type="button" data-mb-detail="${key}" aria-haspopup="dialog" aria-label="查看${a.full}的属性">属性</button>`:''}
     </div>`;
   }
@@ -99,7 +110,7 @@
       status.textContent=failed ? '换人未成功，请重试' :
         waiting.length ? (needBench?'点亮起的替补换上':'点亮起的场上球员换下') :
         count ? (full?'已选好 '+count+' 组':'可再换 1 人') :
-        '点一名场上球员，再点一名替补';
+        '点场上球员，再点替补';
       cancel.hidden=!list.length;
       cancel.textContent=list.length>1?'全部撤销':'取消换人';
       if (resume) resume.textContent=count ? (waiting.length?'仅换 ':'换 ')+count+' 人并继续 →' :
@@ -160,10 +171,10 @@
     const list=(keys,bench)=>keys.map((k,i)=>line(k,bench?-1:i,rotation,box,active)).join('');
     const controls=active ? `<div class="mb-order">
       <span role="status"></span><div class="mb-pairs"></div>
-      <button type="button" data-mb-cancel hidden>取消换人</button><span class="mb-time">下次开球时生效</span>
+      <button type="button" data-mb-cancel hidden>取消换人</button><span class="mb-time">下次开球换人</span>
     </div>` : '';
     const legend=box.heat ? '<span class="mb-legend"><span>领先</span><span>突出</span><span>低效</span></span>' : '';
-    const hint=active?'点球员换人':'暂无替补，赛后补强可签入新援';
+    const hint=active?'场上 / 替补':'暂无替补，赛后补强可签入新援';
     el.innerHTML=`<div class="mb-options"><span class="mb-hint">${hint}</span>${legend}
         <button type="button" data-mb-stats aria-expanded="false">展开数据</button></div>
       <div class="mb-row mb-live${active?' mb-subs':''}" style="--mb-count:${box.columns.length};--mb-half:${Math.ceil(box.columns.length/2)}">
@@ -185,6 +196,7 @@
         PH.playerDetail.show(star(b.dataset.mbDetail),0,'临场指挥',b,'返回指挥',{keys,draft:true},'attributes');
         return;
       }
+      if (b.dataset.lead!=null) return shortcut(el,b);
       PH.audio.play('ui');
       if (b.hasAttribute('data-mb-stats')) {
         const expand=b.getAttribute('aria-expanded')!=='true';
