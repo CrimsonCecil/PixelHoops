@@ -5971,7 +5971,7 @@
     const V = signature ? Object.assign({}, SV[v], { name: postS.name, g: SV[v].g * 1.10 })
       : softSkill ? Object.assign({}, SV[v], { back: 0, lat: 0 }) : SV[v];
     const cs = !manualDrift && catchShot(pl);
-    const catchFeint = G.mode === 't3' && cs && pl.ctrl === 'cpu' && pl.ai.fakeNext && !pl.post && !follow;
+    const catchFeint = G.mode === 't3' && cs && pl.ctrl === 'cpu' && (pl.ai.fakeNext || inp.plannedFake) && !pl.post && !follow;
     const relo = !catchFeint && v === 'set' && q.l <= 0.35 && rayReady(pl), baseF = formOf(pl);
     const three = !V.hook && !signature && isThree(pl.x, pl.y);
     const F = softSkill ? Object.assign({}, formOf(pl), { lean: 0, kick: 0,

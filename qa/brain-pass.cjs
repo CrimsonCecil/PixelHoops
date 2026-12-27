@@ -90,6 +90,13 @@ function overMark(p) {
     last={along,lateral,bz,f,top};
   }
 }
+// 步态接收的是体能和动作限制处理后的实际冲刺标志。运招动画本身不算冲刺。
+const gait = PH.gait.tick;
+let runner, sprint;
+PH.gait.tick = function(p,dt,fast,...rest) {
+  if(p===runner)sprint=!!fast;
+  return gait.call(this,p,dt,fast,...rest);
+};
 function trial(name,seed,tm,mirror){
   const test=cases[name], {at}=test, clock=14, base=tm*3;
   const keys=tm?[...test.keys.slice(3),...test.keys.slice(0,3)]:test.keys;
@@ -122,10 +129,23 @@ function trial(name,seed,tm,mirror){
   const passes=[],actions=[],stats=O.map(p=>G.stats[p.id]);
   const row={name,seed,tm,mirror,passes,actions,attributes:{vision:rd(h.tendency.vision),accuracy:rd(h.tendency.accuracy),
     passIQ:rd(h.tendency.passIQ),three:rd(O[test.target].r.three)},result:'cap'};
-  let current,record;
+  let current,record,run=0;
+  row.sprintFrames=0;
+  row.sprintTop=0;
   for(let f=0;f<1080;f++){
     const prev=O.map(p=>p.action),owner=T3.holder();
+    const receiver=passes[0]?.catch!=null && passes.length===1 && O[passes[0].to];
+    runner=receiver && owner===receiver && !receiver.action ? receiver : null;
+    sprint=false;
+    const space=runner&&gap(runner,D);
     T3.tick(1/60,{});
+    const play=runner&&T.brain?.last?.[runner.id];
+    const jumper=play?.options?.find(o=>o.kind==='shot');
+    if(jumper&&!row.read)row.read={space,frame:f,kind:play.kind,blocked:jumper.blocked,estimate:rd(jumper.likelyGap)};
+    if(sprint && runner.hasBall && !runner.action && actions.some(a=>a.i===passes[0].to&&a.type==='move')){
+      row.sprintFrames=Math.max(row.sprintFrames,++run);
+      row.sprintTop=Math.max(row.sprintTop,rd(runner.speed));
+    }else run=0;
     const ps=T3.badges.ps,ball=G.ball,read=T.brain?.last?.[h.id];
     if(read&&!row.initial) row.initial=view(read,base);
     if(owner===h && read?.kind==='pass'&&!row.want) row.want={f,...view(read,base)};
@@ -278,6 +298,16 @@ if(!old&&!pick&&!flag('report')){
       '迎着扑防接球后应实际运招');
     assert(r.actions.some(a=>a.i===1 && a.f>catchFrame && a.d<5 && ['shot','layup','dunk'].includes(a.type)),
       '实际向内突破并启动出手，不能只记一次运球意图');
+  }
+  // 同一射手，领防已经扑到时要重新选择，仍留出空间时要真投。
+  for(const r of group('wing')){
+    assert(r.read && r.read.space<1.7 && r.read.blocked && r.read.kind!=='shot',
+      '翼侧接球时领防已到，不能把未观察到的防守当成空位');
+    assert(!r.release || r.release.i!==1 || r.release.f-r.read.frame>30,
+      '不能绕过接球决策直接顶着领防离手');
+  }
+  for(const r of group('attackCatch')){
+    assert(r.sprintFrames>=6 && r.sprintTop>=4,'过人后应有连续的实际冲刺，不计运招动画或方向输入');
   }
   for(const r of group('wide')){
     const p=direct(r,'chest');
