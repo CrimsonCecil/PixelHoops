@@ -2204,6 +2204,20 @@
   // V4.6 球员类型（js/ptype.js）：ptIs 判断主类型；TAI = 电脑进攻倾向倍率 [投, 突, 单打, 背打]
   const ptOf = (p) => { const a = p && p.arch, t = a && PH.PT && PH.PT.of(a); return t ? t.id : ''; };
   const ptIs = (p, id) => ptOf(p) === id;
+  // 传球出手时定高位，接稳之后才开始算助攻窗口。不同模式共用同一倍率。
+  const highPostPass = (p, d) => ptIs(p, 'pointC') && d > 3.5 && d < 7.5;
+  const passRisk = P => P.pointC ? 0.85 : 1;
+  const playmakerValue = V => ({ ...V, p: (V.p ?? 1) * 1.03 });
+  function playmakerShot(pass, inputTime) {
+    const { from, to } = pass;
+    const a = to.action, age = inputTime - (pass.at ?? pass.t);
+    // 用本拍按键时刻。60Hz 累加到整秒有浮点尾差，不能多送一帧。
+    if (!(age >= 0 && age < 1 - 1e-9) || !a?.V || a.pmD || a.released ||
+        !to.hasBall || to.passCatchT == null || !ptIs(from, 'playmaker') ||
+        (a.type !== 'shot' && a.type !== 'layup' && a.type !== 'dunk')) return;
+    a.pmD = 1;
+    a.V = playmakerValue(a.V);
+  }
   const TAI0 = [1, 1, 1, 1], TAI = { sniper: [1.25, 0.85, 0.9, 0.8], creator: [1.1, 0.9, 1.25, 0.8], slasher: [0.8, 1.35, 1, 0.8], playmaker: [0.9, 1, 1.2, 0.8], post: [0.9, 0.9, 0.8, 1.5],
     pointC: [1.05, 0.9, 1, 1.2], rim: [0.8, 1.1, 0.8, 1.2], threeD: [1.15, 0.95, 0.85, 0.8], stretch: [1.3, 0.85, 0.8, 0.8], glass: [0.8, 1.1, 0.8, 1.2], lob: [0.7, 1.4, 0.8, 1], twoway: [1, 1.05, 1.05, 1] };
   const rejK = (p) => clamp(1 + 2.4 * (0.85 - (p.r.rej || 0.85)), 0.7, 2.6);
@@ -5515,11 +5529,15 @@
   }
   function lnBit(opp, df) {
     if (!K.aiLnOn || G.mode === 'demo' || G.mode === 'train' || df.ctrl !== 'cpu' || df.dummy) return;
-    const L = lnOf(opp.id); L.fake = Math.min(K.aiLnFakeMax, L.fake + K.aiLnFakeBit * lnSpd(df)); L.pend = { t: G.time, df: df.id };
+    const L = lnOf(opp.id);
+    // 同一次举球只记一次经验。几名防守人都上当时，取最强的学习量，与遍历次序无关。
+    const gain = K.aiLnFakeBit * lnSpd(df);
+    L.fake = Math.min(K.aiLnFakeMax, Math.max(L.fake, (L.beforePump ?? L.fake) + gain));
+    L.pend = { t: G.time, df: df.id };
   }
   // 假投次数：持球人每假投一次记一次，按半衰期遗忘；电脑读假投的准度看防守意识（学习速度）和抢断能力，假动作徽章更难读
   function lnPumpOf(L) { if (L.pumpT != null) L.pump = (L.pump || 0) * Math.pow(0.5, (G.time - L.pumpT) / Math.max(0.1, K.aiLnPumpHalf)); L.pumpT = G.time; return L.pump || 0; }
-  function lnPump(pl) { if (!K.aiLnOn || G.mode === 'demo') return; const L = lnOf(pl.id); L.pump = lnPumpOf(L) + 1; }
+  function lnPump(pl) { if (!K.aiLnOn || G.mode === 'demo') return; const L = lnOf(pl.id); L.beforePump = L.fake; L.pump = lnPumpOf(L) + 1; }
   function pumpRead(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
     const n = Math.max(0, lnPumpOf(G.learn[opp.id]) - K.aiPumpFree);
@@ -5527,7 +5545,9 @@
   }
   function lnBite(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 1;
-    return 1 / (1 + K.aiLnFakeK * G.learn[opp.id].fake);
+    // 先跳的队友不能替后处理的防守人识破眼前这一次假投。
+    const L = G.learn[opp.id];
+    return 1 / (1 + K.aiLnFakeK * (opp.action?.type === 'fake' ? L.beforePump ?? L.fake : L.fake));
   }
   function lnGap(opp, df) {
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 0;
@@ -6268,9 +6288,14 @@
     a.wp.push({ fx: w0.x, fy: w0.y, x: clamp(w0.x + hx * f - hy * os * 0.85, -8.4, 8.4), y: clamp(w0.y + hy * f + hx * os * 0.85, -0.8, 14.6), T: 0.32, z: 0.08, lead: a.hand > 0 ? 'L' : 'R' });
     a.spD = os;
   }
+  // 转身或反篮被挡后要换一份基础动作数据，起手时获得的传球效果仍属于这次出手。
+  function changedLayValue(a, base) {
+    const V = a.b5Mul ? PH.B5.shotValue(base, a.b5Mul) : base;
+    return a.pmD ? playmakerValue(V) : V;
+  }
   function spinLay(pl, a) {
     spinStep(pl, a);
-    a.v = 'spin'; a.sty = 'spin'; a.V = a.b5Mul ? PH.B5.shotValue(LVR.spin, a.b5Mul) : LVR.spin; a.tap = false; a.tapAt = null; a.tapV = null; a.meter.label = a.V.name;
+    a.v = 'spin'; a.sty = 'spin'; a.V = changedLayValue(a, LVR.spin); a.tap = false; a.tapAt = null; a.tapV = null; a.meter.label = a.V.name;
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
   const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
@@ -8505,7 +8530,7 @@
           // 身体先过筐时，等球也过中线再伸手。被补防截在同侧就按普通上篮承受干扰。
           if (a.reverseFlight && (reverseLayTurn(pl, a) < 1 || (HOOP.x - heldShotPos(pl).x) * a.reverseSide <= 0)) {
             if (a.t < a.ideal && !landing) return;
-            a.v = 'normal'; a.sty = 'tip'; a.V = a.b5Mul ? PH.B5.shotValue(LVR.normal, a.b5Mul) : LVR.normal; a.lsv = ''; a.layFace = pl.face;
+            a.v = 'normal'; a.sty = 'tip'; a.V = changedLayValue(a, LVR.normal); a.lsv = ''; a.layFace = pl.face;
             a.meter.label = a.V.name;
           }
           a.relT = a.t; releaseShot(pl, e, 'lay');
@@ -10572,7 +10597,8 @@
     const top = p.z + p.h * 1.3 + 0.12, lob = ptIs(p, 'lob');
     const able = p.r.sdunk >= K.pbDkR - (lob ? 0.1 : 0), dkD = K.pbDkD + (lob ? 0.3 : 0);
     const flying = able && skOf(p, 'barkley') && dh < dkD + K.bkPbDist && top > HOOP.z + Math.max(0, K.pbDkZ - K.bkPbZ);
-    if (!flying && ((G.mode === 't5' && p.id !== G.off) || rnd() > (ob >= K.pbHiR ? K.pbPHi : K.pbPLo))) return false;
+    // 调用处已按 isO 判定进攻方，团队模式的 G.off 是球队编号。
+    if (!flying && rnd() > (ob >= K.pbHiR ? K.pbPHi : K.pbPLo)) return false;
     const dunk = flying || (able && dh < dkD && top > HOOP.z + K.pbDkZ), KD = dunk ? 'dunk' : 'lay';
     const guard = ctDef(p, OP(p)), c = contestOf(p, guard, 'in'), prob = clamp((dunk ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (dunk ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
     const st = G.stats[p.id]; st.reb++; st.oreb++; st.fga++; st.ina++; spop(p, 'reb'); tkAdd(p, 5);
@@ -12694,7 +12720,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
