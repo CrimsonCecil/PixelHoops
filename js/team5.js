@@ -1548,32 +1548,42 @@
       const z = zoneOf(p), fin = a.type === 'layup' || a.V.hook;
       const k = K5[fin ? (a.type === 'layup' && !a.V.floater && dHoop(p) < 3.2 ? 'ra' : 'lay') : z === 'ra' ? 'paint' : z];
       // 防守强弱差距在 5V5 再放大一点：对位人的外线防守（终结看内线防守）比联盟平均（def 0.69 / intD 0.58）越好，干扰越实
-      // V3.9k 用出手瞬间最近的防守人（多半是补防 / 换防的人，不一定是原对位）+ 场上五人整体防守
+      // 先按每名防守人自己的防守能力校准，再比较干扰，避免新来一人反而冲淡原来的防守。
       const ik = fin || z === 'ra', rk = (q) => ik ? q.r.intD - 0.58 : q.r.def - 0.69, dl = defs();
-      let o = p.opp, od = o ? dist(o, p) : 9; for (const d of dl) { const dd = dist(d, p); if (dd < od - 0.3) { o = d; od = dd; } }
       let tk = 0; for (const d of dl) tk += rk(d); tk /= dl.length || 1;
-      const dk = clamp(1 + (o && od < 2.5 ? 1.6 * rk(o) : 0) + 1.4 * tk, 0.7, 1.4);
-      a.k5 = z; a.V = Object.assign({}, a.V, { c: (a.V.c || 1) * k.c * dk, p: (a.V.p || 1) * k.p, blk: (a.V.blk == null ? 1 : a.V.blk) * k.blk });
+      a.def5 = {};
+      for (const d of dl) a.def5[d.id] = clamp(1 + (dist(d, p) < 2.5 ? 1.6 * rk(d) : 0) + 1.4 * tk, .7, 1.4);
+      const o = PH.game.t5.finishGuard?.(p, a) || p.opp;
+      a.k5 = z; a.dR = a.def5[o?.id] ?? 1;
+      a.V = Object.assign({}, a.V, { c: (a.V.c || 1) * k.c * a.dR, p: (a.V.p || 1) * k.p, blk: (a.V.blk == null ? 1 : a.V.blk) * k.blk });
     }
   }
-  // V3.9r 双人封堵：出手时 2.7 米内所有防守人都算干扰（game.js contestInfo），按 c 从大到小合成 c1 + 0.4·c2 + 0.15·c3（上限 1，c2 < 0.1 忽略）。
-  // game.js 只用对位人 OP 的 contestInfo，这里按比例改 a.V.c（每帧在出手前更新）；盖帽仍按各自起跳的人判定，不叠加
+  // 全范围的单防与近处的多人封堵取更强者。每个人只计一次，第二、第三人沿用原权重。
   function dblC() {
     for (const p of ps()) {
       const a = p.action; if (!a || (a.type !== 'shot' && a.type !== 'layup') || a.released || !a.k5 || !a.V || a.skill && a.skill !== 'rallen' && !a.softSkill) continue;
-      const cls = a.type === 'layup' || a.V.hook || a.V.post || a.v === 'postfade' ? 'in' : 'shot', L = [];
-      let top = null, strongest = 0;
+      const cls = A5.shotClass(a), primary = A5.finishGuard(p, a), L = [];
+      const c = A5.contestInfo(p, primary, cls).c, k = a.def5[primary.id] ?? 1;
       for (const d of defs()) if (dist(d, p) < TV.t5_dbl_r) {
-        const c = A5.contestInfo(p, d, cls).c;
-        if (c > 0) L.push(c);
-        if (c > strongest) { strongest = c; top = d; }
+        const v = d === primary ? c : A5.contestInfo(p, d, cls).c;
+        if (v > 0) L.push({ c: v, k: a.def5[d.id] ?? 1 });
       }
-      L.sort((x, y) => y - x);
-      const o = p.opp, co = o ? A5.contestInfo(p, o, cls).c : 0, base = a.V.c / (a.dR || 1);
-      let r = 1, dbl = false;
-      if (L.length && co >= 0.03) { const c2 = L[1] >= TV.t5_dbl_min ? L[1] : 0, c3 = c2 && L[2] ? L[2] : 0; dbl = c2 > 0; r = clamp(Math.min(1, L[0] + TV.t5_dbl_w2 * c2 + TV.t5_dbl_w3 * c3) / co, 1, 4 * Math.max(1, (TV.t5_dbl_w2 + TV.t5_dbl_w3) / 0.55)); }   // V4.4 比值上限跟着第二 / 第三人权重放大
-      a.dBy = r > 1 ? top?.id : null;
-      a.dR = r; a.dbl = dbl; a.V = Object.assign({}, a.V, { c: base * r });
+      L.sort((x, y) => y.c - x.c);
+      let pressure = c * k;
+      a.dbl = L.length >= 2 && L[1].c >= TV.t5_dbl_min;
+      if (a.dbl) {
+        // 对每位有资格主防的人算一次组合。补防贡献不超过主防，第三人进入也不会覆盖已有双防。
+        for (const first of L) {
+          if (first.c < TV.t5_dbl_min) continue;
+          const rest = L.filter(v => v !== first);
+          const sum = first.c + TV.t5_dbl_w2 * Math.min(first.c, rest[0].c) +
+            TV.t5_dbl_w3 * Math.min(first.c, rest[1]?.c || 0);
+          pressure = Math.max(pressure, Math.min(1, sum) * first.k);
+        }
+      }
+      const base = a.V.c / a.dR;
+      a.dR = c > 0 ? pressure / c : k;
+      a.V = Object.assign({}, a.V, { c: base * a.dR });
     }
   }
   // 双人封堵只记来源和统计，出手提示仍显示合成后的干扰程度。
@@ -1954,14 +1964,21 @@
   }
   function handlerInp0(h, dt) {
     if (h.action && h.action.type !== 'move') {
-      // V3.9i 电脑突破分球：上篮 / 扣篮起步时协防人已经补到面前、外线有空位队友 → 按视野 / 传球意识概率空中传出
+      // 收球时没有人封路，允许在脚步完成前继续看补防。第一次真实压力只判断一次，不每帧重掷。
       const a = h.action;
-      if (!a.jpChk && PH.AirPass.timing(h) === 1 && (a.type === 'layup' || a.type === 'dunk')) {
-        a.jpChk = true;
-        const hd = defs().filter((d) => dist(d, h) < 1.6 && dHoop(d) < dHoop(h) + 0.6).length;
-        if (hd >= 1) {
-          let best = null, bv = 0.55; for (const m of T.tm[h.tm].on) { if (m === h || !sees(h, m)) continue; const v = openOf(m) + (three(m.x, m.y) ? 0.15 : 0) + (dHoop(m) < 2.5 ? 0.2 : 0); if (v > bv) { bv = v; best = m; } }
-          if (best && rnd() < (hd >= 2 ? TV.t5_jp_p2 : TV.t5_jp_p1) * (1 + 0.8 * U(h, 'vis') + 0.5 * U(h, 'piq'))) { if (doPass(h, best, dHoop(best) < 2.5 ? 'bounce' : 'chest')) return A5.zeroInp(); }
+      if (!a.jpChk && (a.type === 'layup' || a.type === 'dunk') && !a.alley &&
+          left5() > TV.t5_clk_force && PH.AirPass.timing(h) === 1) {
+        const hd = defs().filter(d => !d.off && d.stun <= .15 && dist(d, h) < 1.6 && dHoop(d) < dHoop(h) + .6).length;
+        if (hd || !a.inSteps) a.jpChk = true;
+        if (hd) {
+          let best = null, bv = .55;
+          for (const m of T.tm[h.tm].on) {
+            if (m === h || m.off || m.stun > 0 || !sees(h, m)) continue;
+            const rim = dHoop(m) < 2.5, v = openOf(m) + (three(m.x, m.y) ? .15 : 0) + (rim ? .2 : 0);
+            if (v > bv && laneRisk(h, m, rim ? 'bounce' : 'chest') < .45) { bv = v; best = m; }
+          }
+          const chance = (hd >= 2 ? TV.t5_jp_p2 : TV.t5_jp_p1) * (1 + .8 * U(h, 'vis') + .5 * U(h, 'piq'));
+          if (best && rnd() < chance && doPass(h, best, dHoop(best) < 2.5 ? 'bounce' : 'chest')) return A5.zeroInp();
         }
       }
       const o = aiH(h, dt);
