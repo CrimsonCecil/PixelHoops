@@ -8,7 +8,10 @@
   // 箭头按战术含义区分。球随虚线移动，实线表示球员移动。
   const moves = {
     auto:   { pass:'M263 292 L120 198', run:'M426 98 Q375 72 338 80' },
-    pick:   { ball:'M281 274 Q251 193 367 145', run:'M433 126 Q390 176 335 204', screen:'M329 190 L342 218' },
+    // 右侧高位挡拆。黄线从白杠右端外侧绕出，绿线在白杠停稳，等持球人过肩再切向篮筐。
+    pick:   { spots:[[300,308],[92,182],[425,70]], screen:'M326 203 L366 233',
+      run:'M392 80 C355 96 339 149 344 197 M328 224 C256 210 246 152 285 98',
+      ball:'M328 284 C374 257 403 222 406 187 Q410 145 373 121' },
     iso:    { ball:'M299 273 Q240 164 302 97', run:'M94 146 L74 71 M486 95 L546 64' },
     paint:  { pass:'M327 277 L419 142', run:'M421 94 Q374 104 337 80' },
     cut:    { pass:'M269 281 L118 195', run:'M324 277 Q257 207 224 101 M422 114 Q385 144 389 217' }
@@ -30,6 +33,26 @@
     <circle cx="300" cy="63" r="10" stroke="#ffb05c" stroke-width="4"/>
   </svg>`;
   const ink = {run:'#86ffdf',pass:'#ffcf65',ball:'#ffcf65'};
+  function shuttle(kind,d) {
+    const pick=kind==='lift'||kind==='turn';
+    const times=kind==='lift'?'0;.04;.30;.62;.93;1':kind==='turn'?'0;.32;.84;1':'0;.1;.8;1';
+    // 绿线全程约 46% 处是白杠。留出持球人绕过外肩的时间。
+    const points=kind==='lift'?'0;0;.456;.456;1;1':'0;0;1;1';
+    const ball=kind==='turn'||kind==='ball'||kind==='pass';
+    return `<circle class="mt-shuttle" r="${pick?10:ball?8:5}" fill="${ball?ink.ball:ink.run}" stroke="#122537" stroke-width="2">
+      <animateMotion dur="${pick?4:2.4}s" path="${d}" repeatCount="indefinite" keyPoints="${points}" keyTimes="${times}" calcMode="linear"/>
+    </circle>`;
+  }
+  function pickSteps(scheme) {
+    const screen=`<path stroke="#fff9dc" stroke-width="9" stroke-linecap="round" d="${scheme.screen}"/>`;
+    const steps=[[308,140],[450,220],[219,172]].map(([x,y],i)=>`
+      <g transform="translate(${x} ${y})">
+        <circle r="18" fill="${i===1?ink.ball:ink.run}" stroke="#122537" stroke-width="2"/>
+        <text text-anchor="middle" y="9" font-family="sans-serif" font-size="26" font-weight="bold" fill="#122537">${i+1}</text>
+      </g>`).join('');
+    const [up,roll]=scheme.run.split(' M');
+    return screen+steps+shuttle('lift',up+' L346 218 L'+roll)+shuttle('turn',scheme.ball);
+  }
   function route(id,scheme) {
     return `<svg class="mt-routes" viewBox="0 0 600 400" fill="none" aria-hidden="true">${Object.keys(ink).map(kind => {
       const color = ink[kind], arrow = id+'-'+kind;
@@ -39,10 +62,8 @@
         <path d="M0 0 L10 5 0 10 2 5Z" fill="${color}"/></marker></defs>
         ${paths.map(d=>`
         <path d="${d}" stroke="${color}" stroke-width="4.5" stroke-linecap="round" ${kind==='pass'?'stroke-dasharray="9 10"':''} marker-end="url(#${arrow})"/>
-        <circle class="mt-shuttle" r="${kind==='run'?5:8}" fill="${color}" stroke="#122537" stroke-width="2">
-          <animateMotion dur="2.4s" path="${d}" repeatCount="indefinite" keyPoints="0;0;1;1" keyTimes="0;0.1;0.8;1" calcMode="linear"/>
-        </circle>`).join('')}`;
-    }).join('')}${scheme.screen?'<path stroke="#fff9dc" stroke-width="7" d="'+scheme.screen+'"/>':''}</svg>`;
+        ${scheme.screen?'':shuttle(kind,d)}`).join('')}`;
+    }).join('')}${scheme.screen?pickSteps(scheme):''}</svg>`;
   }
 
   // 小战术符号与大图一一对应。
@@ -231,13 +252,17 @@
       const target=Number.isInteger(receiver) && team[receiver] && receiver!==p.core ? receiver : null;
       el('[data-paint-target]').textContent=target==null?'':'优先接应 · '+star(team[target]).name;
       const lead=p.core<0?(target===0?1:0):p.core;
-      const wing=target==null?(lead===0?1:0):3-lead-target, big=3-lead-wing;
+      // 对齐大脑指定挡拆时的基础力量和前板排序。只用于示意，实际人选以场上持球和阵容为准。
+      const pick=!defend && p.attack==='pick';
+      const fit=i=>star(team[i]).str + .4*star(team[i]).oreb;
+      const big=pick?[0,1,2].filter(i=>i!==lead).sort((a,b)=>fit(b)-fit(a))[0]:target??(lead===2?1:2);
+      const wing=3-lead-big;
       const scheme = defend ? guards[p.defense] : moves[p.attack];
       const title = defend ? M.defense[p.defense][0] : M.attack[p.attack][0];
       const core = p.core<0?'均衡发起':star(team[p.core]).name;
       const tip = group==='core' ? p.core<0?'三人轮流开球，按场上机会分配球权。':
         core+' 优先开球和接应，谁有机会谁出手。' :
-        M[group][p[group]][1];
+        pick?'持球人向右贴外肩绕过掩护，再转向篮筐。掩护人随后顺下，也可外弹。':M[group][p[group]][1];
       const preview = !!g && p[g]!==plan[g];
       const board = el('.mt-preview');
       board.dataset.preview = group; board.dataset.scheme = defend?p.defense:p.attack;
@@ -247,6 +272,7 @@
       el('.mt-caption p').textContent = tip;
       el('.mt-legend').innerHTML =
         defend ? '<span class="mt-other">对手</span> <span>协防路线</span>' :
+        pick?'<span>1 上提</span><span class="mt-wall">站定</span><span class="mt-handle">2 借挡</span><span>3 顺下</span>':
         '<span class="mt-handle">'+(scheme.pass?'传球':'持球突破')+'</span> <span>无球跑动</span>';
       el('.mt-traces').innerHTML = route(id,scheme) + (defend ? rivals.map((pos,i)=>{
         const a=star(opponent.keys[i]);
@@ -257,7 +283,8 @@
         const token = tokens.get(k);
         token.dataset.token = i;
         token.dataset.role = M.positions[i];
-        token.style.cssText = xy(defend?scheme.spots[assignmentsNow[i]]:attackSpots[[lead,wing,big].indexOf(i)]);
+        token.style.cssText = xy(defend?scheme.spots[assignmentsNow[i]]:(scheme.spots||attackSpots)[[lead,wing,big].indexOf(i)]);
+        token.classList.toggle('mt-screener',pick && i===big);
         token.classList.toggle('mt-lead',!defend && i===lead);
       });
     }

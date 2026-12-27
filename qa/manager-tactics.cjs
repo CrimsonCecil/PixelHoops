@@ -13,11 +13,14 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     page.setDefaultTimeout(6000);
     page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-    await page.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
+    await page.addInitScript(()=>{
+      localStorage.setItem('ph_autofs','off');
+      Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
+    });
     await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>!!window.advanceTime && !!document.querySelector('#manager-board'));
     const seed = {team:['curry','giannis','sengun'],plan:{core:1,attack:'pick',defense:'auto'}};
-    const mount = live => page.evaluate(({live,seed})=>{
+    const mount = (live,fixture=seed) => page.evaluate(({live,seed})=>{
       const wrap = document.querySelector(live?'#gm-break':'#manager-board');
       document.querySelector('#menu').dataset.view = 'manager'; document.querySelector('#menu').classList.toggle('hidden',live);
       wrap.classList.toggle('mg-planning',!live);
@@ -31,7 +34,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
       wrap.innerHTML=live ? '<div class="mg-desk">'+panel+'</div>' : panel;
       PH.managerTactics.mount(wrap.querySelector('.mg-tactic-host'),seed.team,seed.plan,options);
       window.source = seed;
-    },{live,seed});
+    },{live,seed:fixture});
     const ui = sel=>page.locator('.mt-board:visible '+sel);
     const record = ()=>page.evaluate(()=>window.changes);
     const scheme = ()=>ui('.mt-preview').getAttribute('data-scheme');
@@ -51,6 +54,47 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
         await page.locator('.mt-board:visible').screenshot({animations:'disabled',path:path.join(process.env.PH_SHOTS,'mt-'+tag+'-'+width+'.png')});
       }
     };
+    // 先测外肩和时序。以球场坐标采样，避免截图中两条线看似正确但动画同时启动。
+    const hart={team:['hart','siakam','duren'],plan:{core:0,attack:'pick',defense:'auto'}};
+    await mount(false,hart);
+    const pick=ui('[data-scheme=pick] .mt-traces svg');
+    assert.equal(await ui('.mt-screener canvas').getAttribute('data-gm-face'),'duren');
+    assert.match(await ui('.mt-caption p').textContent(),/外肩.*篮筐.*顺下.*外弹/);
+    const motion=await pick.evaluate(svg=>{
+      svg.pauseAnimations();
+      return [.2,1.25,2.3,2.53,3.88].map(t=>{
+        svg.setCurrentTime(t);
+        return [...svg.querySelectorAll('.mt-shuttle')].map(e=>{
+          const {e:x,f:y}=svg.getCTM().inverse().multiply(e.getCTM());
+          return {x,y};
+        });
+      });
+    });
+    const [[lift,start],[set,waiting],[hold,around],[roll,turn],[rim,drive]]=motion;
+    const gap=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+    const [inside,outside]=await pick.locator('path[stroke="#fff9dc"]').evaluate(e=>
+      [0,e.getTotalLength()].map(z=>{const {x,y}=e.getPointAtLength(z);return {x,y}}));
+    const center={x:(inside.x+outside.x)/2,y:(inside.y+outside.y)/2};
+    assert(lift.y<set.y-90 && gap(set,center)<4 && gap(start,waiting)<1,'掩护人先上提到白杠，持球人等他站定');
+    assert(gap(hold,set)<1 && around.x>outside.x && around.y<outside.y && turn.x>around.x,
+      '掩护站稳，持球人从右肩外侧借挡');
+    assert(roll.x<hold.x && rim.x<inside.x && rim.y<inside.y && drive.x<turn.x && drive.y<turn.y,
+      '持球人转向篮筐，掩护人沿内侧顺下');
+    assert(inside.x<outside.x && gap(around,outside)<50,'绕肩不能离掩护过远');
+    assert.equal(await ui('.mt-lead canvas').getAttribute('data-gm-face'),'hart');
+    await page.emulateMedia({reducedMotion:'reduce'});
+    for (const [w,h] of [[1366,768],[844,390],[390,844],[320,680]]) {
+      await checkSize(w,h,'pick');
+      assert.equal(await ui('.mt-shuttle:visible').count(),0);
+      assert(await ui('.mt-legend').isVisible());
+      assert.equal(await pick.locator('path[marker-end]').count(),3);
+      assert.deepEqual(await pick.locator('text').allTextContents(),['1','2','3']);
+      assert(await ui('.mt-legend').evaluate(e=>e.scrollWidth<=e.clientWidth+1),'步骤图例不能溢出');
+    }
+    await mount(true,{...hart,team:['hart','duren','siakam']});
+    assert.equal(await ui('.mt-screener canvas').getAttribute('data-gm-face'),'duren');
+    await checkSize(1280,720,'pick-live');
+    await page.emulateMedia({reducedMotion:'no-preference'});
     await mount(false);
     assert.equal(await ui('[data-slot],[data-mb-reserve],button[data-token]').count(),0);
     assert.equal(await ui('[data-token] canvas').count(),3);

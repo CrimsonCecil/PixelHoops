@@ -20,9 +20,6 @@
   --mt-theme:#d7b2ff; --mt-paint:#abc0ff; --mt-wood:#282e58;
   background:#1c1c3c; border-color:#70739d;
 }
-  --mt-theme:var(--mt-gold); --mt-paint:#dfb487; --mt-wood:#433045;
-  background:#261e36; border-color:#876854;
-}
 .mt-board .mt-head, .mt-board .mt-caption { padding:var(--mt-space) calc(1.35 * var(--mt-space)) }
 .mt-head { display:flex; gap:var(--mt-space); align-items:center; border-bottom:1px solid #9ad1dd47 }
 .mt-board .mt-head span { background:var(--mt-theme); color:#121a31; padding:3px 8px; flex:none; font-size:var(--mt-type) }
@@ -217,7 +214,7 @@
 }
 @media(max-height:520px) {
   .mt-board .mt-preview { position:static }
-  .mt-board { --mt-space:7px }
+  .mt-board { --mt-space:7px; min-height:min(360px,95dvh) }
   .mt-board .mt-map { min-height:165px }
 }
 /* 主攻内线的接应人随阵容、发起人和预演同步。 */
@@ -234,3 +231,8 @@
   #stage :is(#manager-board,#gm-break) .mt-board .mt-cover button { flex-direction:row; min-height:36px }
   .mt-board .mt-cover .mt-icon { height:1.4em }
 }
+/* 挡拆上提与顺下共用绿色，白杠只标站位。窄屏保留步骤，名字让开绕肩路线。 */
+.mt-board .mt-preview[data-scheme=pick] .mt-legend { display:flex; gap:.9em; white-space:nowrap }
+.mt-legend .mt-wall { color:#fff9dc }
+.mt-legend .mt-wall::before { height:.25em; width:.95em; vertical-align:.2em; transform:rotate(34deg) }
+.mt-board [data-token].mt-screener .mt-name { left:110%; top:50%; transform:translateY(-50%); max-width:21cqw }
