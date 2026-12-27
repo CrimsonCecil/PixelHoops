@@ -1651,13 +1651,16 @@
       else end();   // 松开后看玩家实际往哪里跑；被撞开也沿用这次已生效的掩护。
     }
   }
-  function pickTick(h) {
+  function recoverHandoffScreen(h) {
     // 交球瞬间若中锋正被挤开，等他重新站稳才能挡人。换人持球或错过窗口就作废。
     const pass = T.lastPass;
     if (pass?.screenSide && !T.pick && h === pass.to && G.time-pass.at <= 0.15 && canScreen(pass.from)) {
       screenAfterExchange(pass.from,h,pass.screenSide);
       delete pass.screenSide;
     }
+  }
+  function pickTick(h) {
+    recoverHandoffScreen(h);
     const P = T.pick;
     if (P && P.s.ctrl !== 'cpu' && P.phase === 'set') { holdTick(P, h); return; }
     if (T.handoff?.spot) return;
@@ -2879,7 +2882,10 @@
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
-    if (P.route?.handoff && benchFor(to.tm)) screenAfterExchange(from,to,P.route.handoff);
+    if (P.route?.handoff && benchFor(to.tm)) {
+      if (T.brain) T.lastPass.exchange = true;
+      screenAfterExchange(from,to,P.route.handoff);
+    }
     if (P.oop) {
       A.alleyStat(to.id, 'alleyCatch');
       to.passQuality = P.oop.caught;
@@ -5145,9 +5151,10 @@
     // 清球、散球、篮板和罚球仍由原有专项处理。在途球继续启动时的选择，不重复分配进攻任务。
     let plans = null;
     if (T.brain) {
-      if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass?.delivery))
+      if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass?.delivery)) {
+        if (current) recoverHandoffScreen(current);
         plans = T.brain.step(current);
-      else { clearPick(); T.brain.reset(); }
+      } else { clearPick(); T.brain.reset(); }
     } else if (G.phase === 'live') pickTick(current);
     else clearPick();
     const roll = T.manualRoll;

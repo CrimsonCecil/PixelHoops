@@ -489,6 +489,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'playercompare' ? '-compare-pair-v1' : '') +
     (['team3','manager','managerview','managertactics'].includes(name) ? '-command-v1' : '') +
     (['game','team3','brain3','main','managerview'].includes(name) ? '-brain3-v1' : '') +
+    (['game','team3','brain3'].includes(name) ? '-brain3-flow-v2' : '') +
     (name === 'team3' ? '-handoff-turn-v1' : '') +
     (['team3','game','tune'].includes(name) ? '-rebound-kick-v1' : '') +
     (name === 'team3' ? '-pass-read-v1-flow-v1-pick-exit-v1-rim-read-v1-handoff-read-v2-paint-read-v1' : '') +
