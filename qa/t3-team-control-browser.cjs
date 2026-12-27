@@ -281,7 +281,9 @@ function step(page, ms = 17) { return page.evaluate(ms => window.advanceTime(ms)
 function passIcons(page) {
   return page.evaluate(() => {
     const R = PH.render, G = PH.game.G, me = G.players[G.ball.holder];
-    const rgba = R.getCtx().getImageData(0, 0, R.W, R.H).data;
+    const ctx = R.getCtx(), rgba = ctx.getImageData(0, 0, R.W, R.H).data;
+    const canvas = ctx.canvas.getBoundingClientRect(), scale = canvas.width / R.W;
+    const cards = ['pc0', 'pc1', 'scorebar'].map(id => document.getElementById(id).getBoundingClientRect());
     return G.players.filter(p => p.tm === me.tm && p !== me).map((p, i) => {
       const { x, y, s } = p.headScreen, color = i ? 0xff7973 : 0x64ffa1;
       let count = 0, sx = 0, sy = 0;
@@ -291,7 +293,15 @@ function passIcons(page) {
       }
       // passIcons3 的 12×12 键帽留出指向箭头的空间。核对画布上的实际颜色重心。
       const tx = Math.round(x), outside = tx < 0 ? -1 : tx >= R.W ? 1 : 0;
-      const ok = count > 40 && count < 80 && Math.abs(sy / count - (y - s * .31 - 11)) < 4;
+      // 近镜头时队友可能出屏，边缘键帽还要避开信息卡。按实测的遮挡底边核对纵坐标。
+      const px = Math.max(12, Math.min(R.W - 12, tx));
+      let top = 7;
+      for (const r of cards) {
+        if (r.width && r.height && canvas.left + (px + 6) * scale > r.left && canvas.left + (px - 6) * scale < r.right)
+          top = Math.max(top, Math.ceil((r.bottom - canvas.top) / scale) + 7);
+      }
+      const expectedY = Math.max(top, Math.min(R.H - 12, Math.round(y - s * .31) - 11));
+      const ok = count > 40 && count < 80 && Math.abs(sy / count - expectedY) < 4;
       const onHead = !outside && ok && Math.abs(sx / count - x) < 3;
       const anchored = tx >= 12 && tx <= R.W - 12 ? onHead : ok && Math.abs(sx / count - (tx < 12 ? 12 : R.W - 12)) < 3;
       return { x, y, outside, visible: count > 40, onHead, anchored, cx: sx / count, cy: sy / count, count };
