@@ -29,13 +29,14 @@ function begin(keys, n, attack) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baseline=0, help=0, x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
+function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baseline=0, help=0, chase=null, x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
   begin([arch,big,'strus','kgeorge','jjj','nurkic'],721,attack);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
     needClear:false,clearOk:null});
   const P=G.players, h=P[0], line=A.HOOP.y-depth;
   const at=[[side,line],[-5.6,9.1],[5.6,9.1],[side+x,line+y,vy],[-5.12,9.6],trap?[-.8,line+1.1]:[5.12,9.6]];
+  if (chase) at[5]=[side+chase.x,line+chase.y,chase.vy];
   if (help) at[5]=[help,line+1.53];
   const marks=new Map();
   P.forEach((p,i)=>{
@@ -51,6 +52,7 @@ function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baselin
     pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null});
   Object.assign(h,{gotT:30,catchDribbled:true,gaUsed:true,gather:dead,dribDead:dead,stam:tired?8:82});
   Object.assign(h,{vx:baseline,vy:pace,speed:Math.hypot(baseline,pace)});
+  if (chase) Object.assign(P[5],{vx:chase.vx,speed:Math.hypot(chase.vx,chase.vy)});
   Object.assign(P[3],{vx,speed:Math.hypot(vx,vy)});
   for(const p of P){
     const gaze=p===h?A.HOOP:p.tm===0?h:p.opp;
@@ -65,6 +67,10 @@ function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baselin
     if(p!==h)return input;
     const c=br.last[p.id],cmd=input[p.id];
     r.first??=c.kind;
+    if(c.kind==='finish'){
+      assert(cmd.a2 && cmd.finishPick===c.finishPick,'终结指令沿用获选脚步');
+      r.pick={f,v:cmd.finishPick.v};
+    }
     r.frames.push({f,x:h.x, y:h.y, v:h.speed, z:G.ball.z, dir:cmd.a3?[cmd.dx,cmd.dy]:null});
     if(c.kind==='handle'){
       assert(cmd.a3 && cmd.rsNoFin && !cmd.a1&&!cmd.a2&&!h.dribDead&&!h.gather);
@@ -77,6 +83,11 @@ function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baselin
     const a=h.action;
     T3.tick(1/60,{});
     const b=h.action;
+    if(b!==a && b?.type==='layup' && b.v==='floater'){
+      assert.equal(r.pick?.v,b.v);
+      assert.equal(r.pick.f,f);
+      r.float={style:b.sty,travel:Math.hypot(b.wp[0].x-b.wp[0].fx,b.wp[0].y-b.wp[0].fy),tk:b.tk};
+    }
     if(b!==a&&b&&b.type!=='move')r.acts.push({f,t:b.type,v:b.v,steps:b.wp?.length,sx:b.wp?.map(w=>+w.x.toFixed(2))});
     if(last && b!==a){
       last.dx=+(h.x-last.x).toFixed(2);
@@ -95,7 +106,7 @@ function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baselin
   }
   if(!r.result)r.result=h.hasBall?'held':'loose';
   r.time=f;
-  if (r.result==='pass' && help){
+  if (r.result==='pass' && (help || chase)){
     for(let t=0;t<65 && T.pass && G.phase==='live';t++)T3.tick(1/60,{});
     r.caught=P[r.to]?.hasBall;
   }

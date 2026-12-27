@@ -1,4 +1,4 @@
-// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay] [--plan auto|pick|iso|paint] [--json]
+// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay|stars] [--plan auto|pick|iso|paint] [--json]
 // 经理人 3v3，逐次拿球到真实离手。只观察动作、位置和记账，不用候选或 AI 文案计数。
 'use strict';
 const assert = require('node:assert/strict');
@@ -11,7 +11,7 @@ function opt(key, fallback) {
   return args[i+1];
 }
 const sample=opt('lineup','mixed'), plan=opt('plan','auto');
-assert(['mixed','ajay'].includes(sample),'阵容应为 mixed 或 ajay');
+assert(['mixed','ajay','stars'].includes(sample),'阵容应为 mixed、ajay 或 stars');
 const start=+opt('start',0), count=+opt('games',10), offset=+opt('seed',431207);
 assert([start,count,offset].every(Number.isSafeInteger) && start>=0 && count>0);
 const root=path.resolve(opt('root',path.join(__dirname,'..')));
@@ -26,7 +26,10 @@ const {manager:m,game,T3}=PH, {G}=game, {T}=T3;
 const profile=opt('profile');
 if(profile) PH.TUNE.load(JSON.parse(fs.readFileSync(profile,'utf8')));
 for(let i=0;i<3;i++) m.choose(m.get().pack[0]);
-const teams=[
+const teams=sample==='stars'?[
+  ['kobe','sga','curry'],['trae','brunson','jokic'],['iverson','klay','shaq'],['lebron','curry','jokic'],
+  ['sga','iverson','shaq'],['kawhi','luka','wemby'],['holiday','jgreen','giannis']
+]:[
   ['jgreen','markkanen','portis'],['holiday','strus','robwilliams'],['iverson','klay','shaq'],['lebron','curry','jokic'],
   ['kgeorge','jjj','nurkic'],['kawhi','klay','wemby']
 ];
@@ -42,7 +45,8 @@ PH.gait.tick=function(p,dt,sprint){
 
 function run(i){
   T3.stop(); m.cancel();
-  const gameSeed=offset+193*i, keys=sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:i%5===4
+  const gameSeed=offset+193*i, keys=sample==='ajay'?['ajay','kuminga','porzingis','mccollum','daniels','ejiofor']:
+    sample==='stars'?[...teams[i%5],...teams[5+(Math.floor(i/5)%2)]]:i%5===4
     ? ['harper','holiday','robwilliams','giddey','cwilson','jalensmith']
     : [...teams[i%5],...teams[4+(Math.floor(i/5)%2)]];
   game.seed(seed=gameSeed);
@@ -112,7 +116,7 @@ function run(i){
       const a=h.action;
       if(a&&a!==old){
         if(a.type==='move'){
-          if(a.kind==='uu')cur.uu++;
+          if(a.kind==='uu'){cur.uu++;cur.step=a.mv;cur.stepDepth=round(hoop(h));}
           else cur.moves.push([cur.held,a.kind,h.combo,a.mv,round(h.x),round(h.y),!!a.dragStep]);
         }
         if(a.type==='fake'){cur.fake++;delete cur.kind;delete cur.start;delete cur.variant;}
@@ -207,6 +211,9 @@ function describe(ts){
     landedWithSpace:{n:landed.length,...shots(landed),pass:landed.filter(t=>t.end==='pass').length},
     twoMoves:ts.filter(t=>t.moves.length>=2).length,threeMoves:ts.filter(t=>t.moves.length>=3).length,
     combo2:ts.filter(t=>t.moves.some(m=>m[2]>=2)).length,combo3:ts.filter(t=>t.moves.some(m=>m[2]>=3)).length,
+    stepDirections:Object.fromEntries(['uuForward','uuBack','uuLeft','uuRight'].map(v=>[v,ts.filter(t=>t.step===v).length])),
+    layups:Object.fromEntries(['normal','power','euro','hop','spin','floater','reverse','back'].map(v=>
+      [v,shots(ts.filter(t=>t.kind==='layup' && t.variant===v))])),
     fake:sum(ts,'fake'),step:sum(ts,'uu'),stepPass:pass.filter(t=>t.uu).length,
     stepCatch:pass.filter(t=>t.uu&&t.caught).length,stepShot:shots(ts.filter(t=>t.uu)),afterMove:shots(attacks),moveRim:shots(attacks.filter(t=>t.shot?.zone==='lay')),
     beaten:beaten.length,beatRim:shots(beaten.filter(t=>t.shot?.zone==='lay')),beatPass:beaten.filter(t=>t.end==='pass').length,

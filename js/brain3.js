@@ -32,7 +32,9 @@
         // 摘板后脚已落地也可能还在恢复。与 tryStart 共用落地限制，此时仍能按传球规则出球。
         const canAct = ready && !A.landLocked(p);
         const shotDelay = jumperDelay(p);
-        const finishPick = canAct && p.cd <= 0 && !p.prev.a2 ? legalFinish(A, p, profiles[p.id].r) : null;
+        const plan = canAct && p.cd <= 0 && !p.prev.a2 ? A.finPlan(p) : null;
+        const finishPick = plan && legalFinish(A, p, profiles[p.id].r, plan);
+        const step = p.hasBall && GM.K.uuCpu > 0 && A.hasUpStep(p);
         const a = p.action,
           dribble = p.hasBall && a?.type === 'move' && !p.post && !p.gather && !p.dribDead;
         const chain =
@@ -81,8 +83,11 @@
                 badge: GM.btier(p, 'fakes') / 4,
                 quality: A.uuQuality(p),
                 duration: A.upStepTime(p),
-                span: GM.K.uuCpu > 0 && A.hasUpStep(p) ? A.upStepSpan(p, 'uuLeft') : 0,
+                span: step ? A.upStepSpan(p, 'uuLeft') : 0,
+                forward: step ? A.upStepSpan(p, 'uuForward') : 0,
+                back: step ? A.upStepSpan(p, 'uuBack') : 0,
                 edge: GM.K.mvEdge,
+                radius: GM.K.bdR,
                 pivot:
                   a?.type === 'fake' && a.t >= 0.08 && !a.postFake && p.gather && !p.prev.a3 && A.canUpStep(p, G.time + 1 / 60)
               }
@@ -124,7 +129,8 @@
           canShoot: canAct && !p.prev.a1 && shotDelay <= 0 && !G.needClear,
           canHandle: canAct && p.cd <= 0 && !p.gather && !p.dribDead && !p.prev.a3 && p.stam > GM.ST.act,
           // 低位顶着人起跳也得有合法脚步。已运球再合球时不能借试探重获运球权。
-          canPower: !!finishPick && A.canFinish3(p, A.finPlan(p), 'power'),
+          canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
+          finishPlan: plan,
           finishPick
         });
       })
@@ -659,11 +665,12 @@
     return shotWindow({ ...view, self }, guards, target, gap);
   }
   // 持球人只能用自己的技能与看见的防守。先预判空侧，虚晃后按真实站位重算，不锁定方向或出手。
-  function sideStep(view, mates, defs, mark) {
+  function stepLane(view, mates, defs, mark) {
     const p = view.self,
       foot = p.foot,
       h = axis(p, H);
     const gap = dist(mark, p),
+      closing = scalar(mark, axis(mark, p)),
       jumped = mark.z > 0.08;
     if (
       !foot.span ||
@@ -671,14 +678,25 @@
       mark.stun > 0 ||
       mark.screened > 0 ||
       gap > 2.65 ||
-      (!jumped && scalar(mark, axis(mark, p)) < -1.25) ||
+      // 从侧面扑向持球人时，速度也可能带有向筐分量。只有确实在退防才放弃试探。
+      (!jumped && closing <= 0 && scalar(mark, h) > 1.25) ||
       defs.some((q) => q !== mark && dist(q, p) < 1.95)
     )
       return;
+    const retreat = !jumped && closing < -1.25;
+    const depth = dist(p, H);
+    const paths = [[0, -foot.span], [0, foot.span]];
+    if (depth >= 2.75 && depth < 6.75) {
+      // 向前过肩时允许对准斜前方空隙，沿用向筐步幅，不能凭横向分量多走一步。
+      const stride = foot.forward, forward = 0.9 * stride, side = Math.sqrt(stride * stride - forward * forward);
+      paths.push([-foot.back, 0], [stride, 0], [forward, side], [forward, -side]);
+    }
     let best;
-    for (const sign of [-1, 1]) {
-      const x = p.x - h.y * sign * foot.span,
-        y = p.y + h.x * sign * foot.span;
+    for (const [along, across] of paths) {
+      if (retreat && along <= 0) continue;
+      if (along > 0 && across && best?.straight) continue;
+      const x = p.x + h.x * along - h.y * across,
+        y = p.y + h.y * along + h.x * across;
       if (Math.abs(x) > 7.5 - foot.edge || y < foot.edge || y > 14 - foot.edge) continue;
       const target = { x, y },
         arc = view.physics.isThree(x, y);
@@ -690,31 +708,43 @@
           : p.r.mid < 0.67
       )
         continue;
-      const space = Math.min(room(defs, target), room(defs, target, Math.min(foot.duration, 0.18)));
-      if (
-        space < (jumped ? 1.35 : 1.65) ||
-        space < gap + (jumped ? 0.08 : 0.22) ||
-        lane(p, target, defs, Math.min(foot.duration, 0.24), 0) < 0.78 ||
-        lane(p, target, mates, Math.min(foot.duration, 0.24), 0) < 0.72
-      )
-        continue;
+      const travel = Math.min(foot.duration, 0.24);
+      if (lane(p, target, defs, travel, 0) < Math.max(0.78, foot.radius) || lane(p, target, mates, travel, 0) < 0.72) continue;
+      const early = Math.min(travel, 0.18);
+      const space = Math.min(room(defs, target), room(defs, target, early));
+      let adjustment = 0;
+      if (along > 0) {
+        // 向筐须先过肩，不能靠斜跨挤过补位。离手时能否追回仍由同一个 stepWindow 判断。
+        const guard = project(mark, early);
+        const lead = (x - guard.x) * h.x + (y - guard.y) * h.y;
+        if (lead < (across ? 0.6 : 0.38) || depth - along < 1.35 || space < 1.08 ||
+            room(defs, target, travel) < 1.34 || lane(target, H, defs, travel) < 1.02) continue;
+        adjustment = 0.26 * clamp(lead) + 0.26 * (depth - dist(target, H)) - (across ? 0.12 : 0);
+      } else {
+        if (space < (jumped ? 1.35 : 1.65) || space < gap + (jumped ? 0.08 : 0.22)) continue;
+        // 后撤通常净空最大，扣掉变远的代价。正面扑防可退，守一侧时优先绕开。
+        if (along < 0) {
+          const lateral = Math.abs((mark.x - p.x) * h.y - (mark.y - p.y) * h.x);
+          adjustment = -0.14 * foot.back - 0.3 * clamp(lateral / 0.65) - (arc ? 0.22 : 0);
+        }
+      }
       const window = stepWindow(view, defs, target);
       // 中距离脚步与远距离持球创造看不同能力。领防已扑向原点时可以借他的惯性，
       // 但协防或追向新位置的人仍会封住出手。没看到人起跳也能利用真错位。
-      const depth = dist(target, H);
-      const long = clamp((depth - 4.6) / 1.45);
+      const distance = dist(target, H);
+      const long = clamp((distance - 4.6) / 1.45);
       const control = 0.56 * p.r.hnd + 0.44 * (arc ? p.r.three : p.r.mid);
       const overrun = clamp((scalar(mark, axis(mark, p)) - 1.6) / 2.4) *
         clamp((1.8 - scalar(mark, axis(mark, target))) / 1.2);
       const need = 0.81 + long * (0.38 + 0.6 * clamp((0.94 - control) / 0.26)) - 0.24 * overrun;
       const margin = window.likelyGap - need;
-      if (depth > p.range || window.crowded || (margin < 0 && window.displaced < 0.32)) continue;
-      const score = margin + 0.16 * space + 0.34 * window.displaced;
-      if (!best || score > best.score) best = { target, space, mark: mark.id, score };
+      if (distance > p.range || window.crowded || (margin < 0 && window.displaced < 0.32)) continue;
+      const score = margin + 0.16 * space + 0.34 * window.displaced + adjustment;
+      if (!best || score > best.score) best = {target, space, mark:mark.id, score, along, straight:along > 0 && !across};
     }
     return best;
   }
-  function offerFake(view, mem, mates, defs, mark, age, add) {
+  function offerFake(view, mem, mates, defs, mark, age, add, clear) {
     const p = view.self,
       foot = p.foot,
       d = dist(p, H);
@@ -734,24 +764,26 @@
       closing = scalar(mark, axis(mark, p)),
       h = axis(p, H);
     const touch = view.physics.isThree(p.x, p.y) ? p.r.three : p.r.mid;
-    const counter = sideStep(view, mates, defs, mark);
+    const counter = stepLane(view, mates, defs, mark);
     if (
       (p.r.hnd < 0.67 && touch < 0.78) ||
       gap < 0.76 ||
       gap > (closing > 1.3 ? 2.58 : 2.05) ||
       touch < 0.71 ||
-      (mark.x - p.x) * h.x + (mark.y - p.y) * h.y < gap * 0.35 ||
-      !counter
+      !counter ||
+      (mark.x - p.x) * h.x + (mark.y - p.y) * h.y < (counter.along > 0 ? 0 : gap * 0.35) ||
+      (clear && counter.along <= 0)
     )
       return;
     const craft =
       0.34 * foot.quality + 0.28 * clamp((touch - 0.68) / 0.24) + 0.18 * clamp((p.r.hnd - 0.65) / 0.27) + 0.2 * foot.badge;
     // 连招后防守仍向前追，急停可以用掉对方的前冲惯性。只有确实能绕开的空侧才有这项收益。
     const brake = mem.handles >= 2 && closing > 1.3 && !p.receiving ? 0.17 * craft : 0;
-    // 领防封筐时比较跨步前后的空间。中投点有明确横移余地，才值得在推进中收住球。
+    // 走向筐侧能把封盖人留在身后，按已经验过的离手空间和接近篮筐的收益考虑收球。
+    const benefit = counter.along > 0 ? counter.score : (counter.space - gap - 0.32) / 0.84;
     const gain =
       dist(counter.target, H) < 6.65 && !p.receiving && (mem.handles || age > 0.48)
-        ? 0.28 * clamp((counter.space - gap - 0.32) / 0.84) * clamp((touch - 0.67) / 0.17)
+        ? 0.28 * clamp(benefit) * clamp((touch - 0.67) / 0.17)
         : 0;
     const value =
       0.53 +
@@ -1098,8 +1130,11 @@
     }
     if (p.foot?.pivot) {
       const mark = defs.find((q) => q.id === mem.feint?.mark);
-      const step = mark && clock > 1.5 && sideStep(view, mates, defs, mark);
-      if (step) add('upstep', 0.9, mark.z > 0.08 ? '对方起跳，绕开封盖' : '领防仍在身前，跨向空侧', step);
+      const step = mark && clock > 1.5 && stepLane(view, mates, defs, mark);
+      if (step) {
+        const why = step.along > 0 ? '守将让出正面，向筐跨步' : step.along < 0 ? '正面封堵，后撤拉开' : '绕向空侧，避开封盖';
+        add('upstep', 0.9, why, {target:step.target, mark:step.mark});
+      }
       add('wait', 0.5, '收住假投，等下一个出球窗口');
       return finish(mark || mem.focus || H);
     }
@@ -1396,7 +1431,14 @@
       const driving = primary && !pressured && scalar(p, h) > 1.5 && mem.startDepth - d > 0.8 && d > 2.2 && d < 5.25;
       const advantage = driving ? clamp((explosive - 0.7) / 0.22) * (p.style === 'slash' ? 0.19 : 0.085) : 0;
       const reach = 1.58 + 0.55 * explosive + 0.17 * clamp(scalar(p, h), 0, 4);
-      const gatherRead = p.finishPick && !pressured && !urgency && d < 4.26 && view.physics.finishLane(defs, mates);
+      const read = p.finishPlan && !pressured && !urgency && d <= 4.25 &&
+        view.physics.finishLane(p.finishPlan, defs, mates);
+      if (read?.approach) add('move', read.value, read.why, {target:xy(H), sprint:true, route:'runner'});
+      // 真挡住后，顺下人刚离开视野一两帧时保留运球，再读一次线路。不能对着记忆位置送球。
+      const pendingRoll = read && paired && screen.hit != null && !p.dead && timeToPass &&
+        mates.some((q) => q.id === screen.s && !q.visible && q.age <= 2 &&
+          dist(q, H) < d + 1 && scalar(q, axis(q, H)) > 2);
+      const gatherRead = read?.approach || pendingRoll ? null : read;
       const gather = gatherRead || p.finishPick;
       const rim = add(
         'finish',
@@ -1409,7 +1451,7 @@
           0.4 * urgency -
           (!clear && help.some((q) => q.r.blk > 0.72 && dist(q, H) < 2.2) && !urgency ? 0.19 : 0) -
           lowTrap * (0.39 + 0.18 * t.pass - 0.13 * r.str),
-        gatherRead ? '看护框站位选收球脚步' : clear ? '前面无人封筐，直接终结' : '近筐尝试对抗终结',
+        gatherRead ? gatherRead.why : clear ? '前面无人封筐，直接终结' : '近筐尝试对抗终结',
         { target: xy(H), sprint: true, finishPick: gather },
         !gather ? '暂不能起步终结' : !gatherRead && d > reach ? '还差一步到终结距离' : ''
       );
@@ -1501,7 +1543,7 @@
             0.14 * stalled * clamp((space - 0.92) / 1.1) +
             0.16 * (pressured && space > 1.75) +
             (p.dead ? 0.22 * (1 - stepShot) + (needsOutlet ? 0.26 * laneMargin : 0) : 0) +
-            (shortRoll ? 0.26 * clamp((space - 1.3) / 0.64) : 0) +
+            (shortRoll ? (0.26 + (gatherRead && screen.hit != null ? 0.07 * laneMargin : 0)) * clamp((space - 1.3) / 0.64) : 0) +
             (movedOpen ? (0.11 + 0.14 * t.passIQ) * clamp((q.r.three - 0.68) / 0.15) : 0) +
             (kick && drawHelp && timeToPass ? 0.19 * clamp((space - 1.95) / 0.95) : 0) +
             (pinned ? 0.13 * clamp((space - 1.1) / 0.8) : 0) -
@@ -1803,8 +1845,10 @@
       if (canReset && !jumper.blocked) jumper.blocked = '收球被封，仍有时间找接应';
       const protect = canReset ? 0.36 - 0.2 * clamp(held) : p.dead ? 0.05 : probing ? 0.4 : 0.12;
       if (!needsOutlet || jumper.blocked) add('wait', protect, p.dead ? '停球护球，寻找接应角度' : '护球观察队友');
-      if (!open && !clear && !link && !following && !inTurn && !view.pick?.exchange && !pressured)
-        offerFake(view, mem, mates, defs, around, age, add);
+      // 肩侧来人封投篮时，未启动的中距离持球人也能虚晃向前。已过人或正顺势冲筐就继续攻。
+      const shoulder = d < 6.75 && gap < 2.05 && !behind && !driving && speed(p) < 1.5 && !fromAction;
+      if (!open && (!clear || shoulder) && !link && !following && !inTurn && !view.pick?.exchange && !pressured)
+        offerFake(view, mem, mates, defs, around, age, add, clear);
       const scanMate = mates.find((q) => !q.visible);
       const look = rollMan
         ? rollMan
@@ -2325,52 +2369,73 @@
   }
 
   // 只读对手的可见位置、速度和短时记忆。使用共用脚步规划和避碰，不调用另一套持球决策。
-  function finishLane(A, p, defs, mates) {
-    const f = A.finPlan(p);
-    if (f.d < 1.6 || f.d > 4.25 || p.dribDead || p.gather || f.fv <= 2.6 || !f.inside) return;
+  function finishLane(A, K, p, f, defs, mates) {
+    if (f.d < 1.6 || !f.inside || p.uuShot || p.uuFake) return;
+    const running = !p.dribDead && !p.gather && f.fv > 2.6;
+    const planted = p.speed < 1.25 && f.d > K.t3oRim;
+    if (!running && !planted) return;
     const F = A.finishAI, traffic = [...defs, ...mates], tend = A.finishTend(p);
     const toward = (q) => (q.x - p.x) * f.h.x + (q.y - p.y) * f.h.y;
     const live = defs.filter((q) => q.visible && q.stun < 0.15 && q.screened < 0.1);
     const mark = nearest(live.filter((q) => toward(q) > 0 && F.cutsOffRim(p, q, f)), p);
     const gap = mark ? dist(mark, p) : Infinity;
-    const offer = (v, side, value) => {
-      if (!A.canFinish3(p, f, v)) return;
+    let best;
+    const offer = (v, side, value, why) => {
+      if ((best && value <= best.value) || !A.canFinish3(p, f, v)) return;
       const steps = A.finishSteps3(p, f, v, side, gap);
       if (!steps || steps.approach || !F.clearSteps(p, steps.wp, null, steps.reverseFlight, traffic)) return;
-      return { v, side, steps, value };
+      // 普通上篮可用两步，抛投只有一步减速或原地起跳，按实际起跳点复核射程。
+      if (v === 'floater') {
+        // 减速起抛会给追兵时间。除正面护筐人外，检查谁能在球离手前追上滑行中的出手点。
+        const plant = steps.wp[0], release = offset(plant, f.h, steps.floatSpeed * A.airTravel(K.floTi));
+        if (room(live, release, plant.T + K.floTi) < K.bdR + 0.18) return;
+        const extra = steps.tk - K.floMax * K.layK * K.floK;
+        if (extra > 0) {
+          // 还差一小步时只给这一拍的运球，不提前合球或锁定下一帧的出手。
+          if (!running || extra > Math.min(0.72, f.fv * 0.14)) return;
+          const end = offset(p, f.h, extra);
+          if (lane(p, end, traffic, extra / f.fv, 0) < K.bdR || room(defs, end, extra / f.fv) < 1.2) return;
+          const advance = value - 0.16 * extra;
+          if (!best || advance > best.value) best = {approach:true, value:advance, why:'运近一步，再看抛投空间'};
+          return;
+        }
+      }
+      best = { v, side, steps, value, why };
     };
-    if (live.some((q) => dist(q, p) < 2.15) && Math.abs(p.vx) > 2.6) {
-      const reverse = offer('reverse', 0, 1.01 + 0.12 * tend.reverse);
-      if (reverse) return reverse;
-    }
-    if (!mark || f.d < 2.72 || f.fv < p.speed * 0.65 || gap < 0.96 ||
-        live.filter((q) => dist(p, q) < 1.83).length > 1) return;
+    if (running && live.some((q) => dist(q, p) < 2.15) && Math.abs(p.vx) > 2.6)
+      offer('reverse', 0, 1.01 + 0.12 * tend.reverse, '沿底线过筐反篮');
+    if (!mark || f.d <= K.t3oRim || gap < 0.96 || (running && f.fv < p.speed * 0.65)) return best;
     const dx = (mark.y - p.y) * f.h.x - (mark.x - p.x) * f.h.y;
     const slide = mark.vy * f.h.x - mark.vx * f.h.y;
     const side = -Math.sign(dx + 0.25 * slide) || p.hand;
     const lateral = Math.abs(dx), drift = Math.abs(slide);
-    if (gap > 1.15 && gap < f.L + 0.8 && f.lay) {
-      const skill = 0.91 + 0.15 * p.r.lay;
-      const options = [
-        ['euro', -slide * side > 1.15, 0.28 * tend.euro],
-        ['spin', lateral > 0.4 && gap < 2 && drift < 1.35, 0.18 * tend.spin + 0.1 * p.r.hnd],
-        ['hop', drift < 1.35 && gap <= 1.94, 0.16 * tend.hop + 0.09 * p.r.str]
-      ].filter(([, fit]) => fit).sort((a, b) => b[2] - a[2]);
-      for (const [v, , fit] of options) {
-        const choice = offer(v, side, skill + Math.min(0.23, fit));
-        if (choice) return choice;
-      }
-    }
-    // 护框者留出起手空间时才提前抛。真空道保留原先的冲筐。
-    const drop = gap + scalar(mark, f.h) * 0.21;
+    // 沉退看正面余量，防守人横切则看他能否回到起手点。空道、贴身和包夹不强抛。
+    const front = toward(mark), drop = front + scalar(mark, f.h) * 0.21;
+    const closing = dx * slide < 0;
+    const cross = Math.abs(dx + 0.21 * slide);
     const touch = F.floatFit(p.r) * tend.floater;
-    if (drop > 1.7 && touch > 0.52 && lateral < 1.02 && drift < 1.85)
-      return offer('floater', 0, 0.76 + 0.2 * Math.min(1.65, touch) + 0.11 * clamp(drop - 1.7));
+    if (touch > 0.52 && gap >= 1.16 && front > 0.68 && front <= f.d && drop > 1.32 &&
+        cross < 1.06 && (closing || drift < 2.35) && mark.z < 0.1) {
+      const value = 0.84 + 0.23 * Math.min(1.85, touch) + 0.14 * clamp(drop - 1.32) -
+        0.07 * cross - 0.08 * planted;
+      offer('floater', 0, value, running ? '护筐即将到位，提前一步抛投' : '守将留出空间，原地抛投');
+    }
+    if (running && gap > 1.15 && gap < f.L + 0.8 && f.lay) {
+      const skill = 0.91 + 0.15 * p.r.lay;
+      // 对手正从一肩横切且即将封住中路时，也可护球转身或跳到空侧。
+      const pin = closing && lateral > 0.55 && cross < 0.72 && drift < 4.6;
+      if (-slide * side > 1.15)
+        offer('euro', side, skill + Math.min(0.23, 0.22 * tend.euro), '领防横移，欧洲步绕开');
+      if (lateral > 0.4 && gap < 2.1 && (drift < 1.95 || pin))
+        offer('spin', -Math.sign(dx), skill + 0.12 * tend.spin + 0.08 * p.r.hnd + 0.06 * Math.min(1,lateral), '防守压向一肩，转身护球');
+      if ((drift < 1.55 || (pin && drift < 3.2)) && gap <= 1.94)
+        offer('hop', pin ? -Math.sign(dx) : side, skill + 0.12 * tend.hop + 0.08 * p.r.str, '侧面有落点，双脚跳步');
+    }
+    return best;
   }
 
-  function legalFinish(A, p, r) {
-    const f = A.finPlan(p),
-      can = (v) => A.canFinish3(p, f, v);
+  function legalFinish(A, p, r, f) {
+    const can = (v) => A.canFinish3(p, f, v);
     if (f.back && can('back')) return { v: 'back' };
     const dunk = can('stand') ? 'stand' : can('dunk') ? 'dunk' : null;
     const touch = can('normal'),
@@ -2651,7 +2716,7 @@
           : -1;
       const physics = {
         layTime: GM.K.layTi,
-        finishLane: (defs, mates) => finishLane(A, h, defs, mates),
+        finishLane: (plan, defs, mates) => finishLane(A, GM.K, h, plan, defs, mates),
         groundWindup,
         passFlight,
         passPoint,
@@ -2753,7 +2818,7 @@
           }
         } else if (c.kind === 'upstep') {
           const u = axis(p, c.target);
-          Object.assign(o, { plannedStep: true, a3: true, dx: u.x, dy: u.y });
+          Object.assign(o, { plannedStep: true, aimStep: true, a3: true, dx: u.x, dy: u.y });
         } else if (c.kind === 'shot') {
           const cmd = (out[i] = pressJumpShot(p));
           if (c.command && cmd.a1) T.shootCall = null;

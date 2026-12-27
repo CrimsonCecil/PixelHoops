@@ -72,4 +72,48 @@ for(const [options,v] of [[{x:.65,y:1.4},'spin'],[{x:0,y:2.35,vy:.8},'floater'],
   const r=paint(options);
   assert(r.acts[0]?.v===v && r.result==='layup','站位与速度改变后，真实终结动作应为 '+v);
 }
+// 同一沉退站位，特雷·杨有抛投手感，字母哥可走双脚跳步。比较真实收球、离手和记账。
+const drop={x:0,y:1.88,vy:.8};
+const runner=paint(drop,'trae'), strong=paint(drop,'giannis');
+const set=paint({...drop,dead:true,depth:2.8,pace:0},'trae');
+const {K}=PH.game;
+for(const r of [runner,set]){
+  assert.equal(r.acts[0]?.v,'floater');
+  assert.equal(r.result,'layup');
+  assert.equal(r.fga,1);
+  assert(r.float.tk<=K.floMax*K.layK*K.floK && r.float.tk>=K.floMin,'实际抛投起跳点应在射程内');
+}
+assert(runner.float.style==='runner' && runner.float.travel>.2,'行进抛投有减速步');
+assert(set.float.style==='setFloat' && set.float.travel===0 && !set.moves.length,'停球只可原地抛');
+assert(strong.acts[0]?.v==='hop' && strong.acts[0].steps===2 && strong.result==='layup' && strong.fga===1);
+// 左右各测一组。正面仍是同一沉退，只把身后的第二人从站住改成追回抛投离手点。
+for(const side of [-1,1]){
+  const chase={x:side*.8,y:-1.5,vx:0,vy:0};
+  const free=paint({...drop,depth:3.15,chase},'trae');
+  const chased=paint({...drop,depth:3.15,chase:{...chase,vx:-side*1.8,vy:5.4}},'trae');
+  assert(free.float?.style==='runner' && free.fga===1 && free.result==='layup');
+  assert(!chased.float && ((chased.acts[0]?.v==='hop' && chased.fga===1 && chased.result==='layup') ||
+    (chased.result==='pass' && chased.caught)),'追防能赶到减速后的出手点，需换脚步或传给队友接稳');
+}
+// 同一条突破路线只改全队打法。站位已经形成，脚步仍须看眼前的防守和个人倾向。
+for (const attack of ['auto','iso','pick','paint']) {
+  for (const [arch,v] of [['trae','floater'],['curry','floater'],['giannis','hop']]) {
+    const r=paint({...drop,attack,big:'portis'},arch);
+    assert.equal(r.acts[0]?.v,v,arch+' '+attack);
+    assert(r.result==='layup' && r.fga===1);
+  }
+}
+const far=paint({...drop,dead:true,pace:0,depth:3.62},'trae');
+assert(far.result==='shot' && !far.float && !far.moves.length,'停球不能借两步预算超远起抛');
+for(const [defense,v] of [[{x:.12,y:1.75,vx:2.65,vy:.9},'euro'],[{x:.65,y:1.4},'spin'],[{y:-1.5},'normal']]){
+  const r=paint(defense,'trae');
+  assert.equal(r.acts[0]?.v,v);
+  assert.equal(r.fga,1);
+  // 封盖能在离手前生效，此时引擎记出手和盖帽，球落地成为活球。
+  if (PH.game.G.stats[3].blk) {
+    assert.equal(v,'spin');
+    assert.equal(r.result,'loose');
+    assert.equal(PH.game.G.ball.state,'loose');
+  } else assert.equal(r.result,'layup');
+}
 console.log('经理人攻肩、节奏和上篮结算通过',{lateral,gaps});
