@@ -34,7 +34,7 @@ function start(keys, brain, matchups) {
   }
   const slots = keys.map(arch => ({ arch, role: bench ? 'cpu' : 'p1' }));
   T3.start({ clock: 24, replay: false, brain, local: 0, slots }, bench);
-  assert.equal(!!T.brain, !!brain);
+  assert.equal(!!T.brain, brain !== false, '真人局省略选项也应默认启用大脑');
   assert.equal(!!T.manager, brain != null);
 }
 function live() {
