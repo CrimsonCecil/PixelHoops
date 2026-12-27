@@ -289,9 +289,8 @@
     const depth = Math.min(K.t3hRim, lane * 0.5);
     const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
     if (T.brain?.defend) {
-      // 已在退防且下一拍仍能贴住肩侧，继续追防。横移惯性已把人带远时应尽早轮转。
-      const closing = attack - (d.vx * dx + d.vy * dy) / lane;
-      const shoulder = clearLane && ahead >= 0 && ahead - closing * 0.12 > -0.12 && containDrive(d, h);
+      // 并肩被过须叫协防，但原领防仍能追。掩护、手递手的交接走原有规则。
+      const shoulder = ahead >= -.5 && attack > K.t3hAtk && containDrive(d, h, true);
       T.brain.coverage = T.brain.defend(h, d, previous, beaten, emergency, spot, shoulder);
       if (!beaten || emergency) return;
     } else if (emergency) {
@@ -1107,7 +1106,8 @@
     if (q.action || q.screen3 || (!moving && !board && passRisk(p, q))) return BLOCKED;
     // 顺下人已接近篮下，不能按他会匀速跑过篮筐来绕过传球线上的防守人。
     if (pocket && T.pick.handoff && GM.distHoop(q)<2.5 && passRisk(p,q)) return BLOCKED;
-    const K = GM.K, d = dist(p, q), windup = air ? 0 : groundWindup(p.tendency.accuracy);
+    const K = GM.K, d = dist(p, q);
+    const windup = air ? T.brain ? PH.AirPass.prep(p,q).windup : 0 : groundWindup(p.tendency.accuracy);
     const flight = A.passTime(p, d, kind) / PASS_ROLE[kind].v;
     const arrival = Math.min(board ? 1 : .55, (moving || board ? Math.max(.2, flight) : flight) + windup);
     const route = receiveRoute(p, q, kind);
@@ -1129,7 +1129,7 @@
     for (const g of teams(1-q.tm)) {
       if (g.off || g.stun > arrival + 0.12) continue;
       const u = clamp(((g.x-start.x)*ux + (g.y-start.y)*uy) / length2,0,1);
-      const cross = Math.max(0,arrival*u + (moving ? windup*(1-u) : 0) - g.stun);
+      const cross = Math.max(0,arrival*u + (moving || air ? windup*(1-u) : 0) - g.stun);
       // 击地仍要避开身体，伸手范围和实际截传共用。起点与预计擦身时都检查。
       // 清球时对手常贴在传球人身前。也检查前一米内的拦截，别漏掉长传起点。
       if (G.needClear && !g.stun && u>0 && u<.25 && dist(g,start)>.55 &&
@@ -1137,7 +1137,10 @@
       // 收球后改传时，球先从夹缝中离手。沿用传线的全场碰撞检查，补上靠近离手点的伸手范围。
       if (air && kick && T.brain && !g.stun && u>0 && u<.34 && dist(g,start)>.5 &&
           segDist(g,start,end) < Math.max(.72,A.passReach(g,p,kind)*PASS_ROLE[kind].reach)) return BLOCKED;
-      const radius = moving ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
+      // 起跳扑向传球人的防守人按滞空轨迹检查整条传线，不再同时假定他能原地紧贴接应人。
+      const committed = air && T.brain && g.z > .05 && A.airTimeLeft(g) > arrival &&
+        g.vx*(p.x-g.x)+g.vy*(p.y-g.y) > dist(g,p);
+      const radius = moving || committed ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
       if (seal && g.stun<=windup && u>0 && u<1) {
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);
         const launch = {x:delivery.x-g.vx*t0,y:delivery.y-g.vy*t0};
@@ -1153,7 +1156,7 @@
         const step = Math.min(cross,.23);
         if (blocksPass({x:g.x+g.vx*step,y:g.y+g.vy*step},start,end,.86)) return BLOCKED;
       }
-      if (cut || board && g.speed>2.2 && dist(g,p)<d*.8) {
+      if (cut || committed || board && g.speed>2.2 && dist(g,p)<d*.8) {
         // 转到防守人的相对坐标，检查从送臂结束到接球的整段飞行，包含横穿球路和身后追防。
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);
         const launch = {x:start.x-g.vx*t0,y:start.y-g.vy*t0};
@@ -1171,7 +1174,7 @@
       }
       // 对位者在贴着接球人跑时，不把接球人的位移单独算成空位。
       const pullingAway = moving && (q.x-g.x)*(q.vx-g.vx) + (q.y-g.y)*(q.vy-g.vy) > 1.8 * dist(g,q);
-      if (!pullingAway && g.opp === q && g.stun <= 0 && g.z < 0.16 && (g.x-q.x)*g.vx + (g.y-q.y)*g.vy < 1.8)
+      if (!pullingAway && !committed && g.opp === q && g.stun <= 0 && g.z < 0.16 && (g.x-q.x)*g.vx + (g.y-q.y)*g.vy < 1.8)
         room = Math.min(room, dist(g,q) + Math.hypot(g.vx-q.vx,g.vy-q.vy)*arrival*0.12);
     }
     const depth = GM.distHoop(foot), pop = screener === q && (route?.pop || popShot(q, foot));

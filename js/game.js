@@ -13590,13 +13590,19 @@
     if (a.type === 'dunk') return a.inSteps || a.t < (a.T || 0.52) * 0.45 ? 1 : 2;
     return 0;
   }
-  function beginDish(p, to, original) {
-    if (!to || p.action !== original || !dishTiming(p)) return null;
+  // 选线和送臂共用转肩时间。预估只读场上姿态，不启动动作也不抽取传球误差。
+  function dishPrep(p, to) {
     const r = p.r5?.raw, tend = p.tendency || passTend(p), acc = r ? r.pac / 100 : tend.accuracy, vis = r ? r.vis / 100 : tend.vision;
     const tier = PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'bailout') : 0;
     const quality = clamp((0.5 * acc + 0.28 * vis + 0.22 * p.r.hnd - 0.45) / 0.53
       + 0.035 * tier * (PH.T5?.TV?.t5_b5k_bailout ?? 1), 0, 1);
     const face0 = p.face + (p.pose.yaw || 0), angle = Math.atan2(to.y - p.y, to.x - p.x), turn = dishAngle(angle - face0);
+    const windup = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
+    return { tier, quality, face0, turn, windup };
+  }
+  function beginDish(p, to, original) {
+    if (!to || p.action !== original || !dishTiming(p)) return null;
+    const { tier, quality, face0, turn, windup } = dishPrep(p, to);
     const shot = original.type === 'shot', left = shot ? (original.lefty ?? p.arch.lefty) : (original.hand || p.hand) < 0;
     const side = left ? 'L' : 'R';
     const style = shot ? 'high' : quality >= 0.65 && Math.abs(turn) > 0.45 ? 'wrap' : 'push';
@@ -13612,7 +13618,7 @@
       }
       p.vz = Math.min(peak * Math.PI / (2 * span) * Math.cos(u * Math.PI / 2), Math.sqrt(2 * GP * Math.max(0, peak - p.z)));
     }
-    let releaseAt = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
+    let releaseAt = windup;
     const fromAir = !original.inSteps && (p.z > 0 || !!original.jumped);
     if (fromAir) {   // 按剩余腾空时间缩短收球，离手后的送腕仍然完整
       releaseAt = Math.min(releaseAt, Math.max(1 / 60, airTimeLeft(p) - 1 / 60));
@@ -13732,7 +13738,7 @@
     if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  PH.AirPass = { timing: dishTiming, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
+  PH.AirPass = { timing: dishTiming, prep: dishPrep, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   // 真人选接球人：方向取画面 / 场地的轴，和球员身体朝向、空位评分无关。
   const PASS_AIM = [
     { k: 'passAimDead', v: 0.21, min: 0.2, max: 0.55, step: 0.01, label: '选人 摇杆死区', note: '越大越需要推实摇杆才算指定方向；0 到 1 的比例' },
