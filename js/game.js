@@ -2602,7 +2602,7 @@
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   // 字幕慢放按实际步长计时，绝杀音效在计分时和进球声同时播放。
   const WIN_WORD_IN = 0.23, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
-  function fxUpdate(dt) {
+  function fxUpdate(dt, cameraDt = dt) {
     const h = G.hero;
     if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') h.winAge += dt;
     for (const p of G.players) comboTick(p);
@@ -2615,7 +2615,7 @@
       for (let i = F.actionZoom.length - 1; i >= 0; i--) {
         const q = F.actionZoom[i];
         if (q.kind === 'Steal' && q.releaseAt == null && (G.ball.state !== 'held' || G.ball.holder !== q.id)) q.releaseAt = q.t;
-        if ((q.t += dt) >= PH.CAM_IMPACT.maxTime || interrupted) F.actionZoom.splice(i, 1);
+        if ((q.t += cameraDt) >= PH.CAM_IMPACT.maxTime || interrupted) F.actionZoom.splice(i, 1);
       }
       if (!F.actionZoom.length) F.actionZoom = null;
     }
@@ -12337,17 +12337,17 @@
   }
   function t5end() { if (t5Saved) { CFG.shotClock = t5Saved.shotClock; t5Saved = null; } G.h5 = null; if (teamPlay()) { G.mode = 'cpu'; G.state = 'menu'; } }
   // 推进一帧；返回 false 表示处于命中停顿 / 慢动作的跳帧（team5 这一帧也不推进时钟）
-  function teamPace(dt) {
+  function teamPace(dt, cameraDt) {
     const F = G.fx;
     if (G.cutin) { G.cutin.t += dt; G.skSlow = 0; if (G.cutin.t >= Math.max(G.cutin.T, PH.ci ? PH.ci.dur(G.cutin) : 0)) G.cutin = null; }   // V3.9o 同 1V1：不冻结
-    fxUpdate(dt); hzView();
+    fxUpdate(dt,cameraDt); hzView();
     if ((F.hit > 0 || F.slow > 0) && finLive()) { F.hit = 0; F.slow = 0; }   // V4.3 同 1V1
     if (F.hit > 0) { F.hit -= dt; return false; }
     return !slowSkip(dt);
   }
-  function t5step(inps, dt, receiver, inbounder, paceChecked) {
+  function t5step(inps, dt, receiver, inbounder, paceChecked, cameraDt) {
     const F = G.fx, ps = G.players;
-    if (!paceChecked && !teamPace(dt)) return false;
+    if (!paceChecked && !teamPace(dt,cameraDt)) return false;
     G.time += dt;
     if (G.phase === 'ft') freeThrowInput(dt, inps[G.ft.id]);
     stepPlayers(ps, inps, dt, ps.length);

@@ -5206,7 +5206,7 @@
     const d = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
     if (d) { T.dbl = { p: d, h, until: G.time + 4 }; A.float('包夹', d, '#ff9a5a', 2); }
   }
-  function tick(dt, inputs) {
+  function tick(dt, inputs, cameraDt = dt) {
     if (!T.on) return;
     if (G.replay) { A.replayTick(dt); return; }
     if (T.manager) {
@@ -5234,7 +5234,7 @@
     if (G.phase === 'foul' || G.phase === 'ft') {
       T.board = reboundPlan();
       const o = G.players.map(p => p.ctrl === 'cpu' ? T.board && A.ftLane(p) ? reboundInput(p, dt) : A.zeroInp() : T.inputs[p.id] || A.zeroInp());
-      const stepped=A.step(o, dt);
+      const stepped=A.step(o, dt, null, null, false, cameraDt);
       T.manager?.rotation?.tick(dt);
       if (stepped && !G.replay) A.trackReplay();
       return;
@@ -5254,7 +5254,7 @@
     }
     // 先缓存真人传球按键。抢断慢镜的停顿帧不重算防守、AI 或提前传走刚断下的球。
     const paceChecked = !!T.brain || G.fx.slowScale != null;
-    if (paceChecked && !A.teamPace(dt)) return;
+    if (paceChecked && !A.teamPace(dt,cameraDt)) return;
     if (G.phase === 'live') {
       sampleGuard();
       defense(h);
@@ -5350,7 +5350,7 @@
       }
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt, T.pass?.to, null, paceChecked)) return;
+    }), dt, T.pass?.to, null, paceChecked, cameraDt)) return;
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);
     let airReleased = false;

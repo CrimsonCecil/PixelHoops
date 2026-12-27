@@ -40,8 +40,8 @@ c.Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2
 for (const name of ['tape','tune','ptype','render','roster','measurements','r5','r2k','game','b5','team3','manager','managercoach','managerrotation']) {
   let code = read(name);
   if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { claimPass,');
-  if (name === 'render') code = code.replace('PH.render = {', 'PH.render = { drawPossessionTouch, useCanvas(c) { ctx = c; },');
-  if (name === 'game') code = code.replace('_qa: {', '_qa: { tryPutback, blockPresentation, bigPlay, managerTouch,');
+  if (name === 'render') code = code.replace('PH.render = {', 'PH.render = { camera3, drawPossessionTouch, useCanvas(c) { ctx = c; },');
+  if (name === 'game') code = code.replace('_qa: {', '_qa: { tryPutback, blockFx, scoreT5, blockPresentation, bigPlay, managerTouch,');
   vm.runInContext(code, c, { filename: name + '.js' });
 }
 const { PH } = c, { game, T3, manager: m } = PH, { G, K, t5: A } = game;
@@ -345,3 +345,78 @@ for (const kind of ['block','rim']) for (const speed of speeds) {
   framesToStep(frame,speed); assert.equal(ticks,n+1+Math.max(1,speed));
 }
 console.log('PASS 经理人 7 次收球，双方互换、0.25/0.5/1/2/4 倍速、三档触点、球心留白、仅闪一次、存盘重绘、漏传、捅球、补篮、盖帽、近框慢放与回放隔离。');
+
+// 经理人近机位。对照相同触点、相同基础跟随，测相机真实行程，不能只看事件有没有写入。
+const R=PH.render, U=PH.TUNE, hud={x0:149.47,x1:330.53,y1:17.23}; // 1366×768 浏览器实测
+U.load({manager_cvLens:1.52,manager_cvHeight:5.4,manager_cvDist:10.2,manager_cvPitch:18.5,
+  manager_cvSide:.4,manager_cvDepth:.45,manager_cvLag:.25,t3_camImpactOn:0});
+function sample(base,q,t) {
+  q.t=t; Object.assign(R.cam,base);
+  R.actionCamera(G,null,hud);
+  const c=R.cam;
+  assert.equal(c.F,base.F);
+  return Math.hypot(c.x-base.x,c.y-base.y,c.z-base.z);
+}
+for (const [kind,peak,duration] of [['Steal',.1,.34],['Block',.12,.48],['Dunk',.18,.64]]) {
+  const ev=setup(plays[kind==='Steal'?0:1]), {p,from}=ev;
+  if (kind==='Steal') claim(ev);
+  else if (kind==='Block') game._qa.blockFx(p,G.ball,from,'lay');
+  else game._qa.scoreT5(p.id,2,'dunk','双手暴扣');
+  const q=G.fx.actionZoom[0];
+  assert.equal(q.kind,kind); assert.equal(q.id,p.id);
+  R.camera3(G,DT);
+  const base={...R.cam};
+  for (const pace of [.5,1,1.5]) {
+    U.set('manager_camDollyPace',pace);
+    for (const meters of [0,1,3,4.5,6]) {
+      U.set('manager_camDolly'+kind,meters);
+      const d=sample(base,q,peak*pace);
+      assert(Math.abs(d-meters)<.01,kind+' '+meters+' 米，实测 '+d);
+      const b=R.proj(G.ball.x,G.ball.y,G.ball.z), r=b.s*R.BALL_R;
+      assert(b.y-r>=hud.y1+3-.01 && b.y+r<=R.H && b.x-r>=0 && b.x+r<=R.W);
+      assert(sample(base,q,duration*pace+1e-5)<1e-6);
+    }
+    assert(sample(base,q,(duration-.05)*pace)>.01);
+  }
+  U.set('manager_camImpactOn',0);assert.equal(sample(base,q,peak),0);
+  U.set('manager_camImpactOn',1);
+  if (kind!=='Steal') {
+    const top=hud.y1; hud.y1=26;
+    const limited=sample(base,q,peak*1.5);
+    const feet=R.proj(p.x,p.y,p.z), hoop=R.proj(0,12.425,3.05);
+    assert(limited<6 && limited>5.95 && Math.abs(feet.y-(R.H-3))<.05);
+    assert(Math.abs(hoop.y-.23*hoop.s-(hud.y1+3))<.05,'上下同时贴边才缩短行程');
+    hud.y1=top;
+  }
+}
+// 追球途中，侧翼封盖和底线抢断的触点可以先落在屏幕外。不能推到一半又退回零。
+Object.assign(hud,{x0:140,x1:340,y1:26});
+for (const kind of ['Block','Steal']) {
+  const {p}=setup(plays[1]), block=kind==='Block';
+  Object.assign(p,{x:7,y:block?6:1,z:block ? .75 : 0,h:2,vx:0,vy:0});
+  Object.assign(G.ball,{x:7,y:block?6.45:1,z:block?3.2:1,state:block?'loose':'held',holder:block?-1:p.id});
+  const q={kind,id:p.id,x:G.ball.x,y:G.ball.y,z:G.ball.z,az:block?undefined:1.34};
+  G.fx.actionZoom=[q]; R.camera3(G,DT);
+  const base={...R.cam,x:block?1.2:.4,y:block?-4.37875:-9.2};
+  U.set('manager_camDollyPace',.5);
+  const peak=PH.CAM_IMPACT.dolly[kind].push*.5;
+  let prev=0;
+  for (let i=0;i<=20;i++) {
+    const d=sample(base,q,peak*i/20);
+    assert(d>=prev-.005 && d-prev<.55,kind+' 贴边跳切 '+prev+' → '+d);prev=d;
+  }
+  const ball=R.proj(q.x,q.y,q.z);
+  assert(prev>3 && ball.x+R.BALL_R*ball.s<=R.W,'画外触点带回场内');
+}
+// 快进只分摊镜头用时。测试停止顿帧后的正常固定步，AI 和物理仍按倍速推进。
+for (const speed of speeds) {
+  const ev=setup(plays[0]); claim(ev);
+  Object.assign(G.fx,{hit:0,slow:0,slowScale:null});
+  const q=G.fx.actionZoom[0], start=G.time;
+  const frame=vm.runInNewContext(loop+'\nadvanceMatch',{DT,G,GM:game,managerMatch:{speed},acc:0,
+    localAlleyPace:()=>false,tickMatch:cameraDt=>T3.tick(DT,{},cameraDt)});
+  for(let i=0;i<4;i++)frame(DT);
+  assert(Math.abs(G.time-start-4*DT*speed)<1e-6);
+  assert(Math.abs(q.t-4*DT*Math.min(1,speed))<1e-6);
+}
+console.log('PASS 经理人三种动作独立行程、时长、快进和慢放、贴边出画、记分牌留白。');
