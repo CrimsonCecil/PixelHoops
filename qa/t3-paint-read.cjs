@@ -1,4 +1,4 @@
-// node qa/t3-paint-read.cjs [--profile C1.json] [--report --root 旧版目录]
+// node qa/t3-paint-read.cjs [--profile C1.json] [--distribution] [--report --root 旧版目录]
 // 哈特等 12-27 19:28。录像 15.400 秒接传球（帧时钟 22.700），没有随机种子和决策内存。
 // 六人位置、速度、面向、体力取自录像。两套经理人从此处各自接管，不复写防守动作或命中结果。
 'use strict';
@@ -110,10 +110,27 @@ function play(brain, arch='hart', scene='match', seed=721) {
   return r;
 }
 if (require.main !== module) { module.exports = play; return; }
+if (process.argv.includes('--distribution')) {
+  // 比较相同站位的实际收势次数。比赛初始化会把种子转成奇数，避免相邻两场重复。
+  const counts = [0,0,0,0], bites = [0,0,0,0];
+  for (let seed=1; seed<2000; seed+=2) {
+    const r = play(true,'hart','single',seed), n = r.pumps || 0;
+    assert(n<=3 && r.probes.length===n && r.probes.every(p=>p.id===3));
+    counts[n]++;
+    if (r.biteStep) bites[r.biteStep]++;
+  }
+  console.log('哈特单防 1000 回合，按零至三次实际假投统计', {counts,bites});
+  // 本站位的旧值为 132 次。此范围只校验这一批固定回合，不参与比赛决策。
+  if (!process.argv.includes('--report')) {
+    assert(counts[2]>=220 && counts[2]<=310, '同人二晃的实测频率应接近旧版的两倍');
+    assert(counts[3]>0 && counts[3]<80, '三晃仍是少数情况');
+  }
+  return;
+}
 const cases = {};
 for (const [id,scene,seed,arch,brain] of [
   ['original','match',22,'hart',false], ['held','match',22], ['helpHeld','switch',22],
-  ['rise','match',75], ['stay','single',1], ['switch','switch',75],
+  ['rise','match',75], ['stay','single',5], ['twiceHeld','single',1], ['switch','switch',75],
   ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
   ['behind','behind',1], ['late','clock',1], ['help','trap',1], ['big','match',22,'gobert'],
   ['guard','match',22,'morant'], ['strong','match',22,'dort'], ['slash','match',22,'fox'],
@@ -141,6 +158,14 @@ assert(rise.guardZ>.4 && rise.releaseZ<.08,'持球人提前起步，球离手时
 assert.deepEqual(rise.out.slice(0,2),[1,4],'假投不记出手，实际终结只记一次');
 assert.deepEqual(kinds(stay),['shot','fake','layup']);
 assert(!stay.bite && stay.events[2][2]==='power' && stay.again<rise.again && stay.out[0]===1);
+// 同站位的种子 1 原本一晃强起。两次都没骗起同一个人后，仍能顶住对抗出手。
+const twice = cases.twiceHeld;
+assert.deepEqual(kinds(twice),['shot','fake','shot','fake','layup']);
+assert.equal(twice.pumps,2);
+assert(twice.probes.every(q=>q.id===3 && !q.buffer && q.z===0 && q.bite==null));
+assert(twice.again>twice.probes[1].at && twice.release>twice.again && twice.blocks.every(f=>f>twice.again));
+assert.equal(twice.events.at(-1)[2],'power');
+assert.equal(twice.out[0],1);
 assert.deepEqual(kinds(cases.switch),['shot','fake','shot','fake','layup'],'新补防到位可再次试探');
 assert.deepEqual(cases.switch.probes.map(p=>p.id),[3,5]);
 assert(cases.switch.probes.every(q=>!q.buffer && q.z===0));
