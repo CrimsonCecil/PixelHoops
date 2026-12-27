@@ -112,7 +112,13 @@ if(typeof require==='function' && require.main===module) {
   assert(arcStep.steps===1 && arcStep.shot && !arcStep.shot.dribble && arcStep.shot.shift>.6,
     '弧外骗起防守后直接跨步出手，不偷走一次运球');
   assert(!run('sga','arc','rush',1,{jump:false}).steps,'弧外没骗到起跳不追加脚步');
-  assert.equal(run('derozan','catch','rush',15).steps,1,'中距离专长球员更常接上下步');
+  // 攻击路线会改变随机序列。用相同的连续样本比较球员，而非要求某一回合必走上下步。
+  const series=player=>Array.from({length:24},(_,i)=>run(player,'catch','rush',i+1));
+  const mid=series('derozan'), spot=series('klay');
+  const used=rows=>rows.filter(r=>r.steps).length;
+  assert(used(mid)>=12 && used(mid)>=used(spot)+5 && used(spot)>0,'同一扑防下中距离专长球员更常接上下步');
+  assert(mid.filter(r=>r.steps && r.shot && !r.shot.dribble && r.shot.shift>.6).length>=12,
+    '跨步从真实落脚点直接出手');
   // 防守卡住正面，另一侧能让出投篮点。没有真起跳就没有骗跳加成。
   const ground={jump:false};
   const pivot=run('sga','catch','trail',3,ground);
@@ -132,7 +138,7 @@ if(typeof require==='function' && require.main===module) {
   try {
     PH.game.K.uuCpu=0;
     assert(!run('sga','catch','trail',3,ground).fake,'关闭上下步时也不为主动跨步做假投');
-    assert(!run('sga','arc','rush',1).steps && !run('derozan','catch','rush',15).steps,'关闭电脑上下步仍然生效');
+    assert(!run('sga','arc','rush',1).steps && !run('derozan','catch','rush',15).steps && !run('derozan','catch','rush',18).steps,'关闭电脑上下步仍然生效');
   } finally { PH.game.K.uuCpu=usage; }
   const drift=run('kyrie','cross','trail',1).shot;
   const pull=run('kyrie','cross','open',1).shot;

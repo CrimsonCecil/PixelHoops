@@ -22,6 +22,8 @@ function first(key, scene) {
   // 前三组只改变正前方 2.53 米处的护框人速度，横移者和另外四人不动。
   const spots = [[0,y,3.6,.2], [6.63,9.25], [-5.60,10.8], [-2.2,y-.9], [6.24,9.8], [0,y+2.53]];
   if (scene === 'front') spots[5] = [0,y+2.53,0,-4.2];
+  // 同一近身站位只改变来向，单防站定不能等同于迎面飞扑。
+  if (scene === 'close' || scene === 'charge') spots[5] = [0,y+1.65,0,scene==='charge'?-4.2:0];
   if (scene === 'sink') spots[5] = [0,y+2.53,0,4.2];
   if (scene === 'side') { spots[3] = [1.76,y+.82,-4.2,-1.9]; spots[5] = [0,y+2.05]; }
   if (scene === 'rim') spots[5] = [-5.12,11.34];
@@ -43,7 +45,7 @@ function first(key, scene) {
   }
   return 'held';
 }
-const cases = { still:'shot', sink:'shot', front:'kessler', side:'kessler', rim:'rim', wing:'dosunmu' };
+const cases = { still:'shot', sink:'shot', front:'kessler', side:'kessler', rim:'rim', wing:'dosunmu', close:'shot', charge:'kessler' };
 const stars = ['hwalkeke02', 'hroybr01', 'hcrawfja01', 'hwillilo02'];
 for (const key of stars) for (const [scene,expected] of Object.entries(cases))
   assert.equal(first(key, scene), expected, key + ' ' + scene);

@@ -33,7 +33,8 @@ function possession({ clear = false, covered = false, mode = 'three', side = 1 }
       const move = covered ? 0 : Math.min(1.25, Math.max(0, t - 0.14) * 3.9);
       put(close, 5.07 - move, 11.96, !covered && move > 0 && move < 1.25 ? -3.9 : 0);
     }
-    T3.tick(dt, {});
+    // 守在原位时按住防守键，移开时松手。只设置初始 stance 会在下一拍失效。
+    T3.tick(dt, { [close.id]: { ...A.zeroInp(), a3: !clear && (covered || t <= 0.14) } });
     if (G.needClear) assert.notEqual(p.action?.type, 'shot', '还没清球不能起手');
     else if (!wasClear) { wasClear = true; feet = GM.isThree(p.x, p.y); }
     maxMove = Math.max(maxMove, Math.hypot(p.x - start.x, p.y - start.y));

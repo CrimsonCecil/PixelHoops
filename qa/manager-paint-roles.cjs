@@ -1,6 +1,6 @@
 // 经理人录像 12-27 02:49 和 00:02，30fps。复位站位、速度、体力和硬直，
 // 重新指定战术与防守，之后逐帧跑真实输入、碰撞、接球和出手统计。
-function trial(PH,{scene='seal',mirror=1,who,seed=72}={}) {
+function trial(PH,{scene='seal',mirror=1,who,seed=72,defense,slide}={}) {
   const {manager:m,game,T3}=PH,{G,t5:A}=game,{T}=T3;
   // 依次为罗威第 4290 帧、斯特鲁斯第 5270 帧、霍勒迪第 6060 帧和琼斯第 9068 帧。
   const frames={
@@ -59,28 +59,40 @@ function trial(PH,{scene='seal',mirror=1,who,seed=72}={}) {
   });
   if (scene==='front') place(5,2.68,10.47);
   if (scene==='guard') { place(0,3.8,5); place(3,3.45,6.48,1.4,0); }
+  if (slide!=null) {
+    M[3].ctrl='p1';
+    place(3,3.45,6.48,slide*2.7,slide*1.37);
+  }
+  if (defense==='trap') place(4,3,5.4);
+  if (defense==='trail') place(3,4.5,4.1,-1.15,1.4);
   if (scene==='tired') h.stam=0;
   if (scene==='help') place(4,-1.42,11.58);
   if (scene==='close') { place(4,-3.45,10.1,0,-4); M[4].stun=0; }
   Object.assign(G.ball,{x:h.x,y:h.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false});
   A.pickup(h); G.needClear=false;
-  Object.assign(h,{gather:false,dribDead:false,gotT:G.time-2,gaUsed:true,catchDribbled:true,m3:{m:'org',on:true}});
+  Object.assign(h,{gather:false,dribDead:false,gotT:slide!=null?G.time:G.time-2,gaUsed:true,catchDribbled:true,m3:{m:'org',on:true}});
   if (shot) Object.assign(h,{lastMove:'spin',lastMoveT:G.time-.35,mvEndT:G.time-.03,cd:.075});
   h.ai.ballRead={at:h.gotT,since:h.gotT};
-  if (feed) M[2].m3={m:'seal',on:false};
+  if (feed && M[2].m3?.m!=='seal') throw Error('主攻内线必须由场上战术实际分配要位人');
   const marks=new Map((shot?[2,0,1]:[0,1,2]).map((n,j)=>[M[j+3],M[n]]));
   marks.forEach((p,q)=>{q.opp=p;p.opp=q;});
   Object.assign(T,{marks,acquired:h.gotT,defTeam:1,nextPass:G.time-.1,nextPick:G.time+3,cover:null,swap:null});
-  const out={scene,mirror,who:keys[id],path:[],moves:0};
+  const out={scene,mirror,who:keys[id],path:[],moves:0,dribbles:[],linked:false};
   let frame,last;
   T.decisionTest=v=>{
     if(v.player===id && out.path.at(-1)?.[1]!==v.reason)out.path.push([frame,v.reason]);
   };
   try {
     for(frame=1;frame<=240;frame++){
-      T3.tick(1/60,{});
+      T3.tick(1/60,slide==null?{}:{3:{...A.zeroInp(),mx:slide*mirror*.89,my:slide*.45}});
       const a=h.action;
-      if(a!==last && a?.type==='move'){out.moves++;out.moveAt??=frame;}
+      if(a!==last && a?.type==='move'){
+        out.moves++;out.moveAt??=frame;
+        if (!a.postOrigin && !['uu','jab','jabgo'].includes(a.kind)) {
+          out.dribbles.push(a.kind);
+          if(h.dcn>0)out.linked=true;
+        }
+      }
       last=a;
       if(['layup','dunk','shot'].includes(a?.type)){out.action??=a.type;out.at??=frame;}
       if(T.pass?.from===h){out.pass=T.pass.to.id;out.sent??=frame;}
@@ -116,11 +128,33 @@ if (require.main===module) {
     const seal=run('seal'), front=run('front');
     assert(seal.pass===2 && seal.sent<10 && seal.caught,JSON.stringify(seal));
     assert(!(front.pass===2 && front.sent<15),JSON.stringify(front));
+    assert(front.moves>0 && (front.caught || front.fga),'绕前后要换角度找到接应或自己打完');
     const guard=run('guard'), big=run('guard','robwilliams');
     assert(guard.moveAt===1 && !(big.moveAt<=30),JSON.stringify({guard,big}));
     const open=run('open'), close=run('close'), nonShooter=run('open','robwilliams');
     assert(open.at<15 && open.fga && open.zone==='mid',JSON.stringify(open));
     for(const r of [close,nonShooter]) assert(!(r.at<15 && r.zone==='mid'),JSON.stringify(r));
   }
+  // 同一位置、同一组织任务。按动作系统实际接上的连段比较，不把上下步计成过人。
+  const samples=(who,defense)=>[1,-1].flatMap(mirror=>Array.from({length:12},(_,i)=>
+    trial(PH,{scene:'guard',who,mirror,seed:i?777+i*598:72,defense})));
+  const guards=samples('holiday'), creator=samples('kyrie'), rim=samples('robwilliams');
+  const links=r=>r.filter(x=>x.linked).length;
+  assert(guards.every(x=>x.moveAt===1) && links(guards)>0 && links(guards)<links(creator),
+    JSON.stringify({guard:links(guards),creator:links(creator)}));
+  assert(rim.every(x=>x.moveAt!==1) && !links(rim));
+  for (const defense of ['trap','trail']) {
+    const r=samples('holiday',defense);
+    assert(r.every(x=>x.moveAt!==1) && r.some(x=>x.caught),defense);
+  }
+  for (const mirror of [1,-1]) {
+    // 领防退开直接给了三分时，收球投篮优先。两侧横移都要比对手站稳时更快抓住机会。
+    const play=slide=>trial(PH,{scene:'guard',mirror,slide});
+    const set=play(0),left=play(-1),right=play(1);
+    assert(set.fga && left.fga && right.fga && left.moveAt<set.moveAt,JSON.stringify({mirror,set,left,right}));
+    if (right.moveAt==null) assert(right.zone==='three' && right.at<set.moveAt,JSON.stringify(right));
+    else assert(right.moveAt<set.moveAt && left.moveAt!==right.moveAt,JSON.stringify(right));
+  }
+  console.log('组织任务下的实际连招', {holiday:links(guards),kyrie:links(creator),robwilliams:links(rim)});
   console.log('PASS 低位终结、协防出球、要位与绕前、外线变向和大空位急停');
 }

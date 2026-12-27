@@ -46,6 +46,8 @@
     if (T.lastPass?.from !== from || T.lastPass.to !== p || !p.hasBall) throw Error('Fixture: intended player did not receive the pass');
 
     G.players.forEach((q, i) => put(q, ...(edge ? wingFrame : frame)[i]));
+    // 用琼斯的赛季基准和内置近况快照固定三分值，避免后续周更改变这两组射程边界。
+    if (!edge && scene !== 'weak') p.r = { ...p.r, three: scene === 'below' ? 0.67 : 0.68 };
     if (scene === 'coveredWing') put(close, p.x - 0.85, p.y + 0.3);
     if (scene === 'closeout') {
       const dx = p.x - close.x, dy = p.y - close.y, d = Math.hypot(dx, dy);
@@ -79,7 +81,7 @@
 
   function check(PH, samples = 16) {
     const rows = {};
-    for (const scene of ['open', 'closeout', 'lateCloseout', 'weak', 'idle', 'manual', 'wingEdge', 'coveredWing']) {
+    for (const scene of ['open', 'closeout', 'lateCloseout', 'weak', 'idle', 'manual', 'wingEdge', 'coveredWing', 'below']) {
       rows[scene] = Array.from({ length: samples }, (_, i) => trial(PH, scene, i + 1));
     }
     PH.T3.stop();
@@ -114,6 +116,7 @@ if (typeof require === 'function' && require.main === module) {
     assert(rows.closeout.some(r => r.minGap < 2.9) && rows.closeout.every(r => r.shot?.pts !== 3), 'closing defender: no forced three');
     assert(rows.lateCloseout.every(r => r.minRange < r.start - 0.25 && !r.lift && r.shot?.pts !== 3),
       'late closeout: a defender sprinting after the approach starts can still take away the shot');
+    assert(rows.below.every(r => !r.early && r.shot?.pts !== 3), '同一接球位置，能力低于调整射程的门槛时不强投三分');
     assert(rows.weak.every(r => r.shot?.pts !== 3), 'non-shooter: no automatic three');
     assert(rows.idle.every(r => !r.lift && !r.shot), 'manual player without input never shoots');
     assert(rows.manual.every(r => r.early && r.shot?.pts === 3), 'manual player can still elect to shoot deep');

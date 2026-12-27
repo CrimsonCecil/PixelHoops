@@ -15,7 +15,7 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.route('**/*',r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
     await page.addInitScript(()=>localStorage.setItem('ph_autofs','off'));
     await page.goto(origin+'/?opening=0&form=0',{waitUntil:'domcontentloaded'});
-    await page.waitForFunction(()=>!!window.advanceTime);
+    await page.waitForFunction(()=>!!window.advanceTime && !!document.querySelector('#manager-board'));
     const seed = {team:['curry','giannis','sengun'],plan:{core:1,attack:'pick',defense:'auto'}};
     const mount = live => page.evaluate(({live,seed})=>{
       const wrap = document.querySelector(live?'#gm-break':'#manager-board');
@@ -55,12 +55,29 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     assert.equal(await ui('[data-slot],[data-mb-reserve],button[data-token]').count(),0);
     assert.equal(await ui('[data-token] canvas').count(),3);
     assert.equal(await scheme(),'pick');
+    assert.equal(await ui('.mt-head em').textContent(),'战术预演');
+    assert.equal(await ui('.mt-controls [data-plan=defense]').count(),0);
+    const tab=name=>ui('[data-mt-tab='+name+']');
+    assert.equal(await ui('.mt-defense [data-plan=defense]:visible').count(),0);
+    assert.equal((await tab('tactics').boundingBox()).width,(await tab('matchups').boundingBox()).width);
+    await tab('matchups').click();
+    await tab('matchups').click();
+    assert.equal(await ui('.mt-defense [data-plan=defense]:visible').count(),3);
+    assert.equal(await ui('[data-plan=attack]:visible').count(),0);
     await ui('[data-choice="rim"]').hover();
     assert.equal(await scheme(),'rim');
     assert.equal(await ui('.mt-opp').count(),3);
     assert.deepEqual(await record(),[]);
     await page.mouse.move(0,0);
+    await tab('tactics').click();
     assert.equal(await scheme(),'pick');
+    // 只验证战术板如何使用引擎结果，不在 UI 中另算低位能力。
+    await page.evaluate(()=>{ window.savedTarget=PH.manager.paintTarget; PH.manager.paintTarget=(keys,core)=>core===1?0:2; });
+    await ui('[data-choice="paint"]').hover();
+    assert.match(await ui('[data-paint-target]').textContent(),/优先接应 · 库里/);
+    assert.match(await ui('.mt-caption p').textContent(),/绕前换角度/);
+    await page.mouse.move(0,0);
+    await page.evaluate(()=>{PH.manager.paintTarget=window.savedTarget;});
     await ui('[data-choice="cut"]').dispatchEvent('focusin');
     assert.equal(await scheme(),'cut');
     assert.deepEqual(await record(),[]);
@@ -79,12 +96,18 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await mount(true);
     assert.equal(await ui('[data-slot]').count(),0);
     for (const [group,options] of Object.entries({core:[0,1,2,-1],attack:['iso','paint','auto','pick','cut'],defense:['auto','arc','rim']})) {
+      if (group==='defense') await tab('matchups').click();
       for (const choice of options) {
         const b=ui('[data-plan="'+group+'"][data-choice="'+choice+'"]');
         const n = (await record()).length; await b.focus(); await page.keyboard.press('Enter'); await page.waitForFunction(n=>window.changes.length>n,n);
         assert.equal(await b.getAttribute('aria-pressed'),'true');
         assert.equal(await ui('.mt-preview').getAttribute('data-preview'),group);
         if (group!=='core') assert.equal(await scheme(),choice);
+        if (group==='attack') {
+          const expected=await page.evaluate(({team,choice})=>choice==='paint'?
+            '优先接应 · '+PH.game.ARCH[team[PH.manager.paintTarget(team,-1)]].name:'',{team:seed.team,choice});
+          assert.equal(await ui('[data-paint-target]').textContent(),expected);
+        }
         assert.equal((await record()).at(-1).plan[group],choice);
       }
     }
@@ -92,6 +115,6 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(await ui('.mt-shuttle:visible').count(),0);
     assert.deepEqual(errors,[]);
-    console.log('PASS: 战术板预览与换人分离、跨窗口拒绝、键盘、十二项策略、临场限制、减弱动效和六档屏幕。');
+    console.log('PASS: 独立战术预演、跨窗口拒绝、键盘、十二项策略、临场限制、减弱动效和六档屏幕。');
   } finally { await browser.close();await server.close(); }
 })().catch(e=>{console.error(e);process.exitCode=1});

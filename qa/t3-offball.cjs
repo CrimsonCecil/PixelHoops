@@ -50,7 +50,7 @@ const OFF = { t3oSpot: 0, t3oCall: 0, t3oCallV: 0, t3oPassEV: 0, t3dClose: 0 };
 }
 {
   // 射手在底角被彻底放空：电脑举手要球，持球人把球传给他；设 0 后不举手
-  const open = (set) => {
+  const open = (set, recover = false) => {
     const { G, T3, P, put, marker, run } = stage(7, set);
     const h = T3.holder(), mates = P.filter((p) => p.tm === h.tm && p !== h);
     const sh = mates.reduce((a, b) => (b.r.three > a.r.three ? b : a)), other = mates.find((p) => p !== sh);
@@ -61,12 +61,23 @@ const OFF = { t3oSpot: 0, t3oCall: 0, t3oCallV: 0, t3oPassEV: 0, t3dClose: 0 };
     G.ball.x = h.x; G.ball.y = h.y;
     T3.T.nextPass = G.time + 0.6; T3.T.acquired = G.time;   // 先给他举手的时间
     let called = false, to = null;
-    for (let i = 0; i < 180 && !to && T3.holder() === h; i++) { run(1 / 60); if (sh.callT != null && G.time - sh.callT < 0.9) called = true; if (T3.T.pass) to = T3.T.pass.to; }
-    return { called, toShooter: to === sh };
+    for (let i = 0; i < 180 && !to && T3.holder() === h; i++) {
+      run(1 / 60);
+      if (!called && sh.callT != null && G.time - sh.callT < 0.9) {
+        called = true;
+        if (recover) put(d.id, sh.x - 0.25, sh.y - 0.3);   // 要球后传球前，防守人已贴回射手
+      }
+      if (T3.T.pass) to = T3.T.pass.to;
+    }
+    for (let i = 0; i < 120 && T3.T.pass; i++) run(1 / 60);
+    return { called, toShooter: to === sh, caught: T3.holder() === sh && sh.hasBall };
   };
   const on = open(), off = open({ ...OFF, t3oSpot: 1 });
   assert(on.called, '被放空的射手举手要球');
   assert(on.toShooter, '持球人把球传给举手的空位射手');
+  assert(on.caught, '空位射手实际接到球');
+  const covered = open({}, true);
+  assert(covered.called && !covered.toShooter, '要球后退防已到，不照旧把球塞给被贴住的队友');
   assert(!off.called, 't3oCall = 0 时电脑不举手');
   console.log('PASS: 电脑射手被放空会举手要球，持球人传给他；t3oCall = 0 时不举手。');
 }
