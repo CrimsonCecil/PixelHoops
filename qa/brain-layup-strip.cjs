@@ -12,7 +12,9 @@ const store=new Map();global.localStorage={getItem:k=>store.get(k)??null,setItem
 for(const name of ['tune','ptype','bound-defaults','render','roster','measurements','r5','r2k','history-data','history-skills','history-looks','history','game','b5','team3','brain3'])require(path.join(root,'js',name+'.js'));
 const {game:gm,T3}=PH,{G,t5:A}=gm,{T}=T3,H=A.HOOP,rd=x=>Math.round(x*1000)/1000;
 if(arg('profile'))PH.TUNE.load(JSON.parse(fs.readFileSync(arg('profile'))));
-const dt=1/60;
+// #567 的换队组在设置防守朝向时，进攻人尚未搬到测试位置。保留原始输入复核 157 次机会。
+// 正常换队固定为面向实际持球点，两个更新顺序必须从同一姿态起步。
+const legacyFacing=process.argv.includes('--legacy-facing'),dt=1/60;
 function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,dy=1.15,pace=3.8,chin=false,at=-1,sd=7152,mode='auto',delay=0,detail=false}={}){
   T3.stop();gm.seed(seed=sd);
   const slots=[off,'klay','markkanen',def,'holiday','jjj'].map((arch,i)=>({arch,role:i===3&&mode==='auto'?'cpu':'human'}));
@@ -25,7 +27,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
     const i=reverse?(j+3)%6:j;
     const [x,y,vy=0]=spots[i],opp=M[(j+3)%6];
     Object.assign(p,{x,y,vx:0,vy,speed:Math.abs(vy),stam:90,stun:0,cd:0,z:0,vz:0,action:null,hasBall:false,
-      opp,post:false,prev:A.zeroInp(),dribDead:false,gather:false,cutUntil:0,screen3:false,off:false,face:i===3?Math.atan2(h.y-y,h.x-x):i<3?Math.PI/2:-Math.PI/2});
+      opp,post:false,prev:A.zeroInp(),dribDead:false,gather:false,cutUntil:0,screen3:false,off:false,face:i===3?(legacyFacing?Math.atan2(h.y-y,h.x-x):Math.atan2(spots[0][1]-y,spots[0][0]-x)):i<3?Math.PI/2:-Math.PI/2});
     if(i>=3)marks.set(p,opp);
   });
   assert.equal(h.arch.key,off);assert.equal(d.arch.key,def);assert.equal(d.ctrl==='cpu',mode==='auto');
@@ -51,12 +53,13 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
     if(a&&d.ai.cutRead===a) r.legal??=f;
     if(a?.inSteps===false)r.plant??=f;
     if(h.z>.05)r.air??=f;
-    if(d.action?.type==='steal'){ r.try??=f; r.swipeT??=d.action.swipeT; }
+    if(d.action?.type==='steal'){ r.try??=f; r.arm??=d.action.swipe; r.swipeT??=d.action.swipeT; }
     if(d.action?.type==='block'&&!d.action.reb)r.jump??=f;
     if(d.action?.type==='steal'&&act!==d.action) r.attempts=(r.attempts||0)+1;
-    if(act?.type==='steal'&&act.done&&r.hit==null){r.hit=f;r.pre=pre;r.step=!!a?.inSteps;r.lift=act.cutShooter===h.id&&act.cutAt===G.time;r.inAct=a?.type;r.struck=!!act.poked;r.chinAt=G.time<h.chinT}
+    if(act?.type==='steal'&&act.done&&r.hit==null){r.hit=f;r.pre=pre;r.step=!!a?.inSteps;r.lift=act.cutShooter===h.id&&act.cutAt===G.time;r.inAct=a?.type;r.touched=!!act.touched;r.struck=!!act.poked;r.chinAt=G.time<h.chinT}
     if(act?.type==='steal'&&!act.done&&!d.action&&d.stun>0)r.bump=f;
-    if(act?.poked&&act.reach&&r.hit===f){
+    if((act?.poked||act?.touched)&&act.reach&&r.hit===f){
+      if(verify&&a?.type==='layup')assert.equal(act.reach.arm?1:-1,r.arm,'切上篮不能中途换手');
       const u=act.reach,rig=PH.rig(d,u.pose,false),pt=rig[u.arm?'handR':'handL'];
       r.handGap=Math.hypot(pt[0]-G.ball.x,pt[1]-G.ball.y,pt[2]-G.ball.z);
       r.hz=rd(G.ball.z);
@@ -125,6 +128,8 @@ if(!trace){
   for(const off of ['gafford','peterson'])group('manual front '+off+' vs caruso rise',{mode:'manual',at:'rise',off,dx:.17,dy:2.05});
   group('manual behind peterson vs caruso 17',{mode:'manual',at:17,dx:.1,dy:-1.1});
   group("auto nowell vs daniels",{off:"hnowelma01",def:"daniels",dx:.33,dy:1.18});
+  // 两套参数的收步时长不同，远一步跟上后防守人才刚好赶上举球。
+  group('auto late nowell vs daniels',{off:'hnowelma01',def:'daniels',dx:.05,dy:2.95});
   group('auto tight gp2 vs daniels',{off:'gp2',def:'daniels',dx:.05,dy:.95});
   group('auto gp2 vs daniels',{off:'gp2',def:'daniels',dx:.17,dy:.95});
   group('dribble gafford vs caruso',{off:'gafford',mode:'manual',at:0,delay:14,dribble:true});
@@ -135,7 +140,7 @@ if(!trace){
   for(const reverse of [false,true]) for(const off of ['peterson','gafford']){
     // 短促下切只需三帧。两种身高差都要让实际触球帧对齐举球首帧。
     const opts={off,mode:'manual',reverse,...timing};
-    if(!early && off==='gafford' && verify) opts.at=15;
+    if(!early && verify) opts.at=15;
     const edgeRun=run(opts);
     if(verify) assert(edgeRun.hit!=null&&edgeRun.hit===edgeRun.plant,JSON.stringify(edgeRun));
     edge.push(group('early '+off+' vs caruso '+(reverse?'B':'A'),opts));
@@ -149,12 +154,23 @@ if(!trace){
     assert(get('manual gafford vs caruso 0').poke>0&&get('manual chin peterson vs caruso 0').poke===0,'低控球收步可捅球，护球时不应被掏');
     assert(get('manual behind peterson vs caruso 17').swat===0,'身后未够到球不能盖帽');
     if(!early){
-      for(const at of [12,13]){
+      // 同帧按上篮和抢断时不能预读。临界距离按双方都移动完的结果量，整段用同侧手。
+      for(const [dx,dy,at,hit] of [[.17,1.52,0,8],[.17,1.95,12,15],[.05,1.9,12,15]]){
+        for(const reverse of [false,true]){
+          const r=run({off:'gafford',def:'caruso',mode:'manual',reverse,dx,dy,at});
+          assert(r.hit===hit && r.poke===hit && r.touched && r.stl===1 && r.tov===1 && !r.fga && !r.blk,JSON.stringify(r));
+        }
+      }
+      for(const reverse of [false,true]){
+        const r=run({off:'gafford',def:'caruso',mode:'manual',reverse,dx:.17,dy:1.52,at:0,delay:8});
+        assert(r.hit===8 && r.start===8 && r.lift && !r.touched && !r.stl && !r.tov && r.fg===1,JSON.stringify(r));
+      }
+      for(const at of [12,13,14,15]){
         const pair=[false,true].map(reverse=>run({off:'gafford',def:'caruso',mode:'manual',reverse,dx:.17,dy:1.9,at}));
         const result=r=>[r.swipeT,r.hit,r.poke,r.stl,r.tov,r.fga,r.blk,r.reb];
         assert.deepEqual(result(pair[0]),result(pair[1]),'交换更新顺序不能改变下切时长和结算');
-        if(at===12)assert(pair.every(r=>r.hit===18&&r.blk===1&&r.fga===1&&r.reb===1&&!r.tov&&!r.stl));
-        else assert(pair.every(r=>r.hit<18 && r.step),'再晚一帧已进入低球快切窗口');
+        if(at===15)assert(pair.every(r=>r.hit===18&&r.blk===1&&r.fga===1&&r.reb===1&&!r.tov&&!r.stl));
+        else assert(pair.every(r=>r.hit===at+3 && r.step && r.stl===1 && !r.blk),'连续四个起手点都应依次晚一帧到球，收步捅球不可算帽');
       }
     }
     assert(edge.every(r=>!r.poke),'同一举球帧反转更新顺序不能记作抢断 '+JSON.stringify(edge));

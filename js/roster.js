@@ -499,10 +499,10 @@ window.PH.RX.finish = {
   wemby: { dunk: 2.2, pull: 1.45, reverse: 1.5 },
 };
 
-// 个人防守选择，缺省按角色估计。只影响是否尝试，不改变动作、触球范围和结算。
+// 切上篮的意愿和专项手法分开。未指定技术时由本场抢断能力和摘球徽章估计。
 window.PH.RX.defense = {
-  harden: { finishSwipe: .91 },
-  peterson: { finishSwipe: .83 },
+  harden: { finishSwipe: .91, stripSkill: .96 },
+  peterson: { finishSwipe: .83, stripSkill: .88 },
 };
 
 // 个人比赛偏好（0–1），只覆盖与角色模板不同的部分。教练可以点名，动作仍需满足实际出手和传球条件。

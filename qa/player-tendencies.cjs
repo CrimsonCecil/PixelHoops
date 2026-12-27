@@ -31,7 +31,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       await click('[data-testid=home-train]');
       const panel = page.locator('#pd-page');
       let previous;
-      for (const key of ['curry','jokic','y1996CHI_jordan']) {
+      for (const key of ['curry','harden','peterson','jokic','y1996CHI_jordan']) {
         await page.locator('#ma-search').fill(key === 'y1996CHI_jordan' ? '' : key);
         if (key === 'y1996CHI_jordan') await click('#ma-pool [data-pool=classic]');
         await click('[data-ma-pick="' + key + '"]');
@@ -41,9 +41,9 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         else await page.keyboard.press('ArrowRight');
         assert.equal(await panel.getAttribute('aria-labelledby'), 'pd-tab-tendencies');
         assert.equal(await page.locator('#pd-tab-tendencies').getAttribute('aria-selected'), 'true');
-        const { name, groups } = await page.evaluate(k => {
+        const { name, groups, skill } = await page.evaluate(k => {
           const g = PH.game, a = g.ARCH[k], p = g.playProfile(a);
-          return {name:a.full, groups:g.playGroups.map(([group,rows]) => [group,rows.map(([id,label]) => [id,label,Math.round(p[id]*100)])])};
+          return {name:a.full, skill:Math.round(100*g.stripSkill({arch:a,r:a})), groups:g.playGroups.map(([group,rows]) => [group,rows.map(([id,label]) => [id,label,Math.round(p[id]*100)])])};
         }, key);
         assert.equal(await page.locator('#pd-name').innerText(), name);
         assert.match(await panel.innerText(), /权重.*不代表命中率/);
@@ -52,6 +52,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           [s.querySelector('h4').textContent, [...s.querySelectorAll('dd')].map(d => [d.dataset.tendency,d.previousElementSibling.textContent,Number(d.textContent)])]));
         assert.ok(shown.length && shown.every(([,rows]) => rows.length && rows.every(([,,v]) => v>=0 && v<=100)));
         assert.deepEqual(shown, groups);
+        assert.equal(Number(await panel.locator('[data-strip-skill]').textContent()),skill);
+        if(key==='harden'||key==='peterson')assert.equal(skill,key==='harden'?96:88);
         assert.notDeepEqual(shown, previous, '换人后倾向应更新');
         previous = shown;
         if (key === 'curry') for (const [width,height] of sizes) {
@@ -62,7 +64,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           assert.deepEqual(bad, [], '横向溢出或权重条不可见，窗口宽度 ' + width);
           if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,'tendencies-'+width+'.png')});
         }
-        await panel.locator('dd').last().scrollIntoViewIfNeeded();
+        await panel.locator('[data-strip-skill]').scrollIntoViewIfNeeded();
+        if (key==='harden' && process.env.PH_SHOTS) {
+          await page.screenshot({path:path.join(process.env.PH_SHOTS,'swipe-harden-'+(hasTouch?'touch':'desktop')+'.png')});
+        }
         if (hasTouch) await click('#pd-tab-badges');
         else await page.evaluate(async () => {
           const rb = navigator.getGamepads()[0].buttons[5];

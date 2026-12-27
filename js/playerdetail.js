@@ -232,13 +232,15 @@
   }
   function tendencies() {
     const profile = GM.playProfile(model.a);
+    const skill = Math.round(100 * GM.stripSkill({arch:model.a, r:model.a}));
     return `<div class="pd-section-head pd-tendency-head"><h3>打法倾向 <b>0–100</b></h3><span>权重越高，偏好越强。数值不代表命中率。</span></div>
       <div class="pd-tendencies">${GM.playGroups.map(([name, items]) =>
         `<section><h4>${esc(name)}</h4><dl>${items.map(([key, label]) => {
           const value = Number.isFinite(profile[key]) ? Math.round(profile[key] * 100) : null;
           return `<dt>${esc(label)}</dt><dd data-tendency="${esc(key)}"><i aria-hidden="true" style="--value:${value ?? 0}%"></i><span>${value ?? '—'}</span></dd>`;
         }).join('')}</dl></section>`
-      ).join('')}</div>`;
+      ).join('')}</div>
+      <p class="pd-note">切上篮技术 <b data-strip-skill>${skill}</b> / 100　倾向决定是否伸手，技术影响手速和碰球后能否切掉。</p>`;
   }
   function badges() {
     const all = model.badges;
