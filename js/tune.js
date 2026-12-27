@@ -272,22 +272,33 @@
     },
   };
   // 与基础机位一样分赛制保存；力度按触点处物体的屏幕尺寸计。
-  const maxImpactTime = 0.70, maxDollyPace = 1.5;
+  const maxImpactTime = 0.70, maxDollyPace = 6, maxTravel = 18, maxZoom = 60;
   const dolly = { Dunk: { push: 0.18, hold: 0.06, back: 0.40, near: 0.27 },
     Block: { push: 0.12, hold: 0.04, back: 0.32, near: 0.27 }, Steal: { push: 0.10, hold: 0, back: 0.24, near: 0.18 } };
-  const impact = PH.CAM_IMPACT = { dolly, maxDollyPace, maxTime: Math.max(maxImpactTime, ...Object.values(dolly).map(s => (s.push + s.hold + s.back) * maxDollyPace)),
+  const impact = PH.CAM_IMPACT = { dolly, maxDollyPace, maxTravel,
+    maxTime: Math.max(maxImpactTime, ...Object.values(dolly).map(s => s.push + s.hold + s.back)) * maxDollyPace,
+    multiplier(prefix, move) {
+      return Math.max(.5, Math.min(maxDollyPace, T.get(prefix + (move ? 'camDollyPace' : 'camImpactPace'))));
+    },
+    // 面板、实际投影和扣篮后的展示共用时长。两种镜头各自记忆倍率。
+    duration(prefix, kind, move) {
+      const s = dolly[kind];
+      const base = move ? s.push + s.hold + s.back : Math.min(maxImpactTime,T.get(prefix+'camImpactTime')) * impact.pace[kind];
+      return base * impact.multiplier(prefix,move);
+    },
     pace: { Dunk: 1, Block: 0.8, Steal: 0.6 }, rows: [
     ['camImpactOn', '启用动作缩放', 1, 0, 1, 1, '开：动作成立时使用本赛制选择的机位推进或触点缩放；关则两者都关闭。'],
-    ['camImpactDunk', '扣篮放大（%）', 10, 0, 20, 1, '越大扣篮入筐时篮筐和手的放大幅度越大；0 关闭扣篮缩放。'],
-    ['camImpactBlock', '盖帽放大（%）', 14, 0, 20, 1, '越大封盖触球时的放大幅度越大；0 关闭盖帽缩放。'],
-    ['camImpactSteal', '抢断放大（%）', 8, 0, 20, 1, '越大抢断拿稳后的放大幅度越大；0 关闭抢断缩放。'],
+    ['camImpactDunk', '扣篮放大（%）', 10, 0, maxZoom, 1, '越大扣篮入筐时篮筐和手的放大幅度越大。0 关闭扣篮缩放。'],
+    ['camImpactBlock', '盖帽放大（%）', 14, 0, maxZoom, 1, '越大封盖触球时的放大幅度越大。0 关闭盖帽缩放。'],
+    ['camImpactSteal', '抢断放大（%）', 8, 0, maxZoom, 1, '越大抢断拿稳后的放大幅度越大。0 关闭抢断缩放。'],
     ['camImpactTime', '基准时长（秒）', 0.40, 0.15, maxImpactTime, 0.01, '越大画面从放大到恢复原大小的时间越长；扣篮用全长、盖帽用八成、抢断用六成。'],
+    ['camImpactPace', '缩放时长倍率', 1, 0.5, maxDollyPace, 0.05, '越大放大和恢复原大小的时间越长。6 倍时，默认的 0.40 秒扣篮缩放延长至 2.40 秒。'],
   ], dollyRows: [
     ['camDollyOn', '机位推进', 1, 0, 1, 1, '开：镜头保持焦距向动作发生处移动；关则使用触点缩放。'],
-    ['camDollyDunk', '扣篮最大行程（米）', 3.90, 0, 6, 0.05, '越大扣篮入筐后向筐口走得越近；0 关闭扣篮推进。'],
-    ['camDollyBlock', '盖帽最大行程（米）', 4.50, 0, 6, 0.05, '越大实际盖到球时向空中触点走得越近；0 关闭盖帽推进。'],
-    ['camDollySteal', '抢断最大行程（米）', 1.35, 0, 6, 0.05, '越大防守方拿稳球时向持球人走得越近；0 关闭抢断推进。'],
-    ['camDollyPace', '推进时长倍率', 1, 0.5, maxDollyPace, 0.05, '越大推进和退回越慢；1 倍时扣篮、盖帽、抢断分别用 0.64、0.48、0.34 秒。'],
+    ['camDollyDunk', '扣篮最大行程（米）', 3.90, 0, maxTravel, 0.05, '越大扣篮后镜头越靠近篮筐。镜头会给球员和篮筐留出空间。0 关闭。'],
+    ['camDollyBlock', '盖帽最大行程（米）', 4.50, 0, maxTravel, 0.05, '越大盖到球时镜头越靠近空中触点。0 关闭。'],
+    ['camDollySteal', '抢断最大行程（米）', 1.35, 0, maxTravel, 0.05, '越大抢断后镜头越靠近持球人。出球后提前退镜。0 关闭。'],
+    ['camDollyPace', '推进时长倍率', 1, 0.5, maxDollyPace, 0.05, '越大推进和退回越慢。1 倍时扣篮、盖帽、抢断分别用 0.64、0.48、0.34 秒。'],
   ] };
   T.reg([
     ...[['l1_', '1v1'], ['t3_', '3v3'], ['t5_', '5v5']].flatMap(([prefix, gm]) => [...impact.rows, ...impact.dollyRows].map(([key, label, v, min, max, step, note]) => ({

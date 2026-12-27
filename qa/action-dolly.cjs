@@ -27,6 +27,16 @@ for(const [mode,prefix] of [['2p','l1_'],['t3','t3_'],['t5','t5_']]){
     assert(peak.after[1].s/peak.before[1].s>peak.after[2].s/peak.before[2].s,'近地面与远地面有真实视差');
     near(shot([{...a,t:inT+hold+back/2}]).distance,d/2);
     near(shot([{...a,t:inT+hold+back}]).distance,0);
+    // 远景留足机位空间，实际走满新行程，再按选择的倍率退回。
+    const savedY=base.y; base.y=-25;
+    for (const pace of [3,6]) {
+      T.set(prefix+'camDollyPace',pace);
+      T.set(prefix+'camDolly'+kind,18);
+      near(shot([{...a,t:inT*pace}]).distance,18);
+      near(shot([{...a,t:(inT+hold+back/2)*pace}]).distance,9);
+      near(shot([{...a,t:(inT+hold+back)*pace}]).distance,0);
+    }
+    base.y=savedY;T.reset(prefix+'camDollyPace');
     T.set(prefix+'camDolly'+kind,0);near(shot([a]).distance,0);T.reset(prefix+'camDolly'+kind);
   }
 }
@@ -67,15 +77,19 @@ const block={kind:'Block',x:-.503,y:11.968,z:2.43,id:1,t:.12};
 Object.assign(G.ball,block,{state:'loose',holder:-1});
 Object.assign(G.players[0],{x:.126,y:12.045,z:2.496,h:1.753,ring:true});
 Object.assign(G.players[1],{x:-1.091,y:11.694,z:1.227,h:2.108,off:false,ring:false});
-for(const meters of [0,1,3,4.5,6]){
+let previous=0;
+for(const meters of [0,1,3,4.5,6,9,12,18]){
   T.set('t3_camDollyBlock',meters);
   const frame=shot([block],{x0:154,x1:326,y1:16});
-  near(frame.distance,meters,.01);
+  if(meters<=6)near(frame.distance,meters,.01);
+  assert(frame.distance>=previous-.01 && frame.distance<=meters+.001);
+  previous=frame.distance;
   for(const p of G.players) for(const z of [p.z,p.z+p.h]){
     const at=R.proj(p.x,p.y,z);
     assert(at.x>=0 && at.x<=R.W && at.y>=16 && at.y<=R.H,'主控与盖帽人应留在画内');
   }
 }
+assert(previous>6 && previous<18,'近景推进应越过旧上限，构图不足时仍须收住');
 T.load({l1_camImpactOn:0,t3_camDollyOn:0,t5_camDollyDunk:2.75});
 assert.equal(T.get('t3_camImpactOn'),1);assert.equal(T.get('l1_camImpactOn'),0);assert.equal(T.get('t3_camDollyOn'),0);
 assert.equal(T.get('t5_camDollyOn'),1);near(T.get('t5_camDollyDunk'),2.75);near(T.get('t3_camDollyDunk'),3.9);

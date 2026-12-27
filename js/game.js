@@ -2652,6 +2652,21 @@
   function flash(col, v) { G.fx.flash = v; G.fx.flashCol = col; }
   // 字幕慢放按实际步长计时，绝杀音效在计分时和进球声同时播放。
   const WIN_WORD_IN = 0.23, WIN_HOLD = 1.68, WIN_RELEASE = 2.18;
+  function advanceActionCamera(cameraDt) {
+    const F = G.fx;
+    if (!F.actionZoom) return;
+    // 长镜头不能跨过洗球、罚球或回放，在下一攻重新出现。
+    if (G.phase !== 'live' && G.phase !== 'dead' || G.intro || G.cutin || G.hero?.winCue || rimSlowActive(G)) {
+      F.actionZoom = null;
+      return;
+    }
+    for (let i = F.actionZoom.length - 1; i >= 0; i--) {
+      const q = F.actionZoom[i];
+      if (q.kind === 'Steal' && q.releaseAt == null && (G.ball.state !== 'held' || G.ball.holder !== q.id)) q.releaseAt = q.t;
+      if ((q.t += cameraDt) >= PH.CAM_IMPACT.maxTime - 1e-9) F.actionZoom.splice(i, 1);
+    }
+    if (!F.actionZoom.length) F.actionZoom = null;
+  }
   function fxUpdate(dt, cameraDt = dt) {
     const h = G.hero;
     if (h?.winAge != null && h.winAge < WIN_RELEASE && G.phase === 'dead') h.winAge += dt;
@@ -2660,15 +2675,7 @@
     if (G.cz) { G.cz.t += dt; if (G.cz.t > G.cz.T) G.cz = null; }
     F.shake = Math.max(0, F.shake - dt * 22); F.flash = Math.max(0, F.flash - dt); F.cheer = Math.max(0, F.cheer - dt); F.board = Math.max(0, F.board - dt); F.shatter = Math.max(0, F.shatter - dt);
     if (F.contactKick && (F.contactKick.t += dt) >= F.contactKick.T) F.contactKick = null;
-    if (F.actionZoom) {
-      const interrupted = G.intro || G.cutin || G.hero?.winCue || rimSlowActive(G);
-      for (let i = F.actionZoom.length - 1; i >= 0; i--) {
-        const q = F.actionZoom[i];
-        if (q.kind === 'Steal' && q.releaseAt == null && (G.ball.state !== 'held' || G.ball.holder !== q.id)) q.releaseAt = q.t;
-        if ((q.t += cameraDt) >= PH.CAM_IMPACT.maxTime || interrupted) F.actionZoom.splice(i, 1);
-      }
-      if (!F.actionZoom.length) F.actionZoom = null;
-    }
+    advanceActionCamera(cameraDt);
     if (F.rimImpact && (F.rimImpact.t += dt) >= F.rimImpact.T) F.rimImpact = null;
     if (F.led) { F.led.t += dt; if (F.led.t > F.led.dur) F.led = null; }
     if (F.scoreFx) { F.scoreFx.t += dt; if (F.scoreFx.t > F.scoreFx.dur) F.scoreFx = null; }
@@ -14876,6 +14883,7 @@
   PH.game.rpK = rpK;
   PH.game.cameraMode = cameraMode;
   PH.game.cameraPrefix = cameraPrefix;
+  PH.game.advanceActionCamera = advanceActionCamera;
   // 调参预览：用给定的画面帧（录像 / 最近一次回放）立刻播一段精彩回放，跳过转场；tick 推进一帧，结束返回 false
   PH.game.rpPreview = {
     start(fr, q) { const rec = G.rec, hq = G.hlQ, log = G.replayLog; G.rec = fr; G.hlQ = q; G.replay = null; G.rpPv = true; try { startReplay(); } finally { G.rpPv = false; G.rec = rec; G.hlQ = hq; G.replayLog = log; } if (G.replay) { G.replay.wipeIn = 1; G.replay.preview = true; } return !!G.replay; },

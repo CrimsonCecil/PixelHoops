@@ -51,6 +51,14 @@ for(const [mode,prefix] of [['cpu','l1_'],['t3','t3_'],['t5','t5_']]) {
     nearly(camera([{...q,t:duration}]).scale,1);
     T.set(key,0);nearly(camera([q]).scale,1);T.set(key,pct);
     T.set(prefix+'camImpactOn',0);nearly(camera([q]).scale,1);T.set(prefix+'camImpactOn',1);
+    T.set(key,60); T.set(prefix+'camImpactPace',6);
+    const close=camera([{...q,t:duration*6*.24}]).scale;
+    assert(close>1.2 && close<1.6,'近景先保护脚下空间');
+    base.y=-6; // 把相机移远，留出 60% 放大的空间。
+    nearly(camera([{...q,t:duration*6*.24}]).scale,1.6);
+    nearly(camera([{...q,t:duration*6}]).scale,1);
+    base.y=0;
+    T.reset(prefix+'camImpactPace'); T.reset(key);
   }
 }
 G.mode='t3';
