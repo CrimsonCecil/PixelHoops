@@ -48,6 +48,16 @@ for (const [kind, word] of [['cross','变向'],['behind','背后'],['legs','胯�
   assert.equal(read(h),word);
   assert.equal(managerThoughts.label(h,sample,{}),'单打');
 }
+for (const [v, word] of [['euro','欧洲步'],['hop','跳步'],['reverse','反篮'],['spin','转身'],['floater','抛投']]) {
+  h.action={type:'layup',v};
+  assert.equal(read(h),word);
+  assert.equal(managerThoughts.label(h,sample,{}),'上篮');
+}
+for (const dragStep of [true,false]) {
+  h.action={type:'move',kind:'hesi',mv:'hang',dragStep};
+  assert.equal(read(h),dragStep?'拖拽步':'悬停');
+  assert.equal(managerThoughts.label(h,sample,{}),'试探');
+}
 for (const [v, word] of [['stepback','后撤投'],['drift','漂移投'],['pullup','急停投'],['set','接投']]) {
   h.action={type:'shot',v,catchShot:v==='set'};
   assert.equal(read(h),'起手');
@@ -55,7 +65,7 @@ for (const [v, word] of [['stepback','后撤投'],['drift','漂移投'],['pullup
   assert.equal(read(h),word);
   assert.equal(managerThoughts.label(h,sample,{}),'投篮');
 }
-for (const [route,word] of [['outlet','接应'],['cross','换侧'],['pocket','找中投']]) {
+for (const [route,word] of [['short','短接应'],['pop','外弹'],['relocate','换位'],['outlet','接应'],['cross','换侧'],['pocket','找中投']]) {
   team.brain.last[1]={kind:'move',route};
   assert.equal(read(s),word);
 }
