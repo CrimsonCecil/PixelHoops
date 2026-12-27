@@ -97,7 +97,7 @@ assert(compact.prob < 1); assert(contested.contest > compact.contest); assert(co
   const { p, df } = fixture(); relocate(p); const a = shoot(p);
   Object.assign(df, { off: false, x: p.x, y: p.y + 0.3, z: 1, face: -Math.PI / 2, action: { type: 'block', t: 0.25, zmax: 1, rel: 1 } });
   Object.assign(df.pose, { aRp: Math.PI, aRe: 0, aRq: 0, reachR: 1, reachL: 1 });
-  const hand = ctx.PH.rig(df).handR, hp = { x: hand[0], y: hand[1], z: hand[2] }, info = { who: p.id };
+  const hand = ctx.PH.dishRig(df).handR, hp = { x: hand[0], y: hand[1], z: hand[2] }, info = { who: p.id };
   gm.CFG.blockMul = 100;
   assert(qa.contactBlock(p, a, hp, 'shot', info)); assert(info.blocked); gm.CFG.blockMul = 1;
 }
