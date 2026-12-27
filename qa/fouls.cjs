@@ -42,9 +42,9 @@ function duel(o = {}) {
 }
 function releaseJumper(y, made, fouls) {
   const [p, d] = duel({ fouls, glen: 180 });
-  p.y = y; d.y = y + 0.4;
+  p.y = y;
   gm.seed(3);
-  dbg.startShot(p, t.zeroInp());
+  require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d);
   gm.seed(made ? 9999 : 1730);
   dbg.releaseShot(p, made ? 0 : 1, 'shot');
   assert.equal(G.lastShot.made, made);
@@ -226,16 +226,17 @@ for (const kind of ['lay', 'dunk']) {
   Object.assign(p, { x: 0, y: 10, z: 0.3, vy: 5 });
   Object.assign(d, { x: 0, y: 10.35, z: 0, stance: true });
   Object.assign(p.r, { close: 0.99, lay: 0.99, dunk: 0.99 });
-  if (kind === 'lay') {
-    assert(dbg.startFinish(p, t.zeroInp(), 'lay'));
-    Object.assign(p.action, { cHit: true, inSteps: false });
-    gm.seed(7);
-    dbg.releaseShot(p, 0, 'lay');
-  } else {
-    dbg.startDunk(p, dbg.finPlan(p), 'a2', 'one');
-    const a = p.action;
-    Object.assign(a, { cHit: true, inSteps: false, t: a.T * 0.8, sx: p.x, sy: p.y });
-    gm.seed(7);
+  if (kind === 'lay') assert(dbg.startFinish(p, t.zeroInp(), 'lay'));
+  else dbg.startDunk(p, dbg.finPlan(p), 'a2', 'one');
+  const a = p.action;
+  a.inSteps = false;
+  gm.seed(1);
+  qa.finContact(p, d);
+  assert(a.cAir && a.foulContact === d.id && p.action === a, '内线碰撞记录实际接触人');
+  gm.seed(7);
+  if (kind === 'lay') dbg.releaseShot(p, 0, 'lay');
+  else {
+    Object.assign(a, { t: a.T * 0.8, sx: p.x, sy: p.y });
     qa.updateAction(p, t.zeroInp(), 0);
   }
   assert(p.z > 0, 'the contact occurs while the shooter is still airborne');

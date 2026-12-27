@@ -1,6 +1,23 @@
 // Repeatable 3V3 possessions. The preview uses the same shot positions and the same match engine.
 (() => {
   const DT = 1 / 60;
+  // 罚球流程与造犯规概率共用这次起跳。双方按住投篮键和封盖键，接触只由引擎记录。
+  function contestedJump(PH, p, d, { side = 0, gap = .8, jump = 5, before = 3 } = {}) {
+    const { game } = PH, { G, t5: A } = game;
+    Object.assign(p, { vx: 0, vy: 0, speed: 0 });
+    Object.assign(d, { x: p.x + side, y: p.y + gap, face: Math.atan2(-gap, -side), opp: p, stance: true });
+    game._dbg.startShot(p, { ...A.zeroInp(), a1: true }, 'a1');
+    const a = p.action, frames = Math.round(a.ideal / DT) - before;
+    for (let i = 0; i < frames; i++) {
+      const inputs = G.players.map(() => A.zeroInp());
+      inputs[p.id].a1 = true;
+      inputs[d.id].a1 = i >= frames - jump;
+      inputs[d.id].a3 = !inputs[d.id].a1;
+      A.step(inputs, DT);
+    }
+    if (G.fouls && gap < 1 && !a.shotTouches?.[d.id]?.side) throw Error('未接触举球手臂');
+    return a;
+  }
   function stage(PH, { three = false, made = false, fouls = true, shooter = 4, opening = [0, 0], replay = false, teamControl = false, cpu = false, assist = false } = {}) {
     const { game, T3, TUNE } = PH, G = game.G, A = game.t5, tm = Number(shooter >= 3);
     T3.stop();
@@ -14,7 +31,6 @@
     G.players.forEach((q, i) => Object.assign(q, { x: i % 2 ? -5.9 : 5.9, y: 4 + i, z: 0, vz: 0, vx: 0, vy: 0, hasBall: i === shooter, stun: 0, action: null }));
     Object.assign(p, { x: 0, y: three ? 5.15 : 7, face: Math.PI / 2, opp: d });
     p.r.drawFoul = 1;
-    Object.assign(helper, { x: p.x, y: p.y + 0.58, z: 0.3, action: { type: 'block' }, face: -Math.PI / 2 });
     helper.r.dcon = 0.05;
     Object.assign(G.ball, { state: 'held', holder: p.id, lastTouch: p.id, dead: false, x: p.x, y: p.y, z: 1.25 });
     const passer = G.players.find(q => q !== p && q.tm === tm);
@@ -23,16 +39,16 @@
     const prev = Object.keys(keys).map(k => [k, TUNE.get(k)]);
     try {
       Object.entries(keys).forEach(([k, v]) => TUNE.set(k, v));
-      game._dbg.startShot(p, A.zeroInp()); game.seed(made ? 9999 : 1730);
+      contestedJump(PH, p, helper, { side: -.15, jump: 6, before: 5 });
+      game.seed(made ? 9999 : 1730);
       game._dbg.releaseShot(p, made ? 0 : 1, 'shot');
     } finally { prev.forEach(([k, v]) => TUNE.set(k, v)); }
     const called = p.action?.foulDef;
-    helper.action = null; helper.z = 0;
     const tick = (hold = false, inputs = {}) => T3.tick(DT, { [p.id]: { ...A.zeroInp(), a1: hold }, ...inputs });
     const until = (test, hold = false, limit = 720) => { for (let i = 0; i < limit && !test(); i++) tick(hold); return !!test(); };
     return { PH, game, T3, A, G, p, helper, passer, called, tm, tick, until };
   }
-  const api = { stage };
+  const api = { stage, contestedJump };
   if (typeof module === 'object') module.exports = api;
   else window.FreeThrowReview = api;
 })();
