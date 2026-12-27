@@ -7233,6 +7233,9 @@
       pl.hasBall && G.phase === 'live' && !G.ball.dead && pl.stun <= 0 &&
       (pl.z <= .05 || pl.vz < 0) && pl.stam > ST.act && canMv(pl, 'uu');
   }
+  function upStepTime(pl) {
+    return Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, uuQuality(pl)));
+  }
   function upStepSpan(pl, mv) {
     const base = mv === 'uuForward' ? K.uuForward : mv === 'uuBack' ? K.uuBack : K.uuSide;
     return base * lerp(K.uuDistLow, K.uuDistHigh, uuQuality(pl)) * bk(pl, 'fakes', K.bgFakesStep);
@@ -7577,8 +7580,7 @@
     if (answer) { pl.action.sigMove = 'iverson'; pl.action.hesiDrive = true;
       pl.action.name = splitTrap ? '答案 · 破夹击' : pl.arch.skill.name; fireSkill(pl, pl.action.name); }
     if (kind === 'uu') {
-      const quality = uuQuality(pl);
-      pl.action.T = Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, quality));
+      pl.action.T = upStepTime(pl);
       pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
       pl.action.cw = 1; pl.action.v0x = pl.action.v0y = 0;
       pl.uuShot = Object.assign({}, pl.uuFake, { mv: mvx, until: G.time + pl.action.T + K.uuWin });
@@ -12775,7 +12777,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     hasUpStep: pl=>canMv(pl,'uu'),
-    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；

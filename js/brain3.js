@@ -58,9 +58,9 @@
           gathered: p.hasBall && (!!p.dribDead || !!p.uuShot) && !p.action,
           // 按本人投篮动作和接球准备估算起手时间，不能把所有运球和接球都算成同一拍。
           driftSpan: canAct && p.speed > 3 ? A.driftSpan3(p) : 0,
-          jumpLead: ready ? A.jumpLead3(p, 1 / 60, false, shotDelay) : 0,
+          jumpLead: ready || a?.type === 'fake' ? A.jumpLead3(p, 1 / 60, false, ready ? shotDelay : 0) : 0,
           catchLead: ready && !p.catchDribbled && p.passCatchT != null ? A.jumpLead3(p, 1 / 60, true) : 0,
-          range: ready ? A.deepStart(p) : 0,
+          range: ready || a?.type === 'fake' ? A.deepStart(p) : 0,
           stam: p.stam,
           z: p.z,
           // 滞空中的人不能立即再次蹬地，只把可见的高度和速度换算成预计落地时间。
@@ -80,6 +80,7 @@
                 usedDribble: p.catchDribbled || p.gaUsed,
                 badge: GM.btier(p, 'fakes') / 4,
                 quality: A.uuQuality(p),
+                duration: A.upStepTime(p),
                 span: GM.K.uuCpu > 0 && A.hasUpStep(p) ? A.upStepSpan(p, 'uuLeft') : 0,
                 edge: GM.K.mvEdge,
                 pivot:
@@ -533,7 +534,10 @@
           : 0;
       displaced = Math.max(displaced, miss);
       if (front >= -0.28 && gap < 1.72 && recovery < 0.2 && miss < 0.32) crowded = true;
-      releaseGap = Math.min(releaseGap, separation + (front < -0.45 ? 0.62 : 0));
+      // 身后防守得绕到出手侧。地面起步和加速已计入追防，绕行最多计一步，追上来的对手还能封盖。
+      const trail = front < -0.45 ? 0.62 : 0;
+      const detour = p.stepped && trail ? clamp(-front - Math.max(0, scalar(q, h)) * releaseTime, trail, 1) : trail;
+      releaseGap = Math.min(releaseGap, separation + detour);
     }
     const checked =
       (view.facingRim && defs.some((q) => q.age < 7)) ||
@@ -638,6 +642,22 @@
     }
   }
 
+  // 从假投开始到真正起投，共用一套追防判断。试探时不能预支对方起跳，
+  // 也不能把收球后横跨的距离直接当成离手时的空间。
+  function stepWindow(view, defs, target) {
+    const p = view.self, dt = p.foot.duration;
+    const guards = defs.map(q => {
+      const air = q.visible ? Math.min(dt, q.flight) : 0;
+      // 只外推已经发生的移动。地面允许刹车，空中按球场实际惯性飞行。
+      const travel = air ? view.physics.airTravel(air) : Math.min(dt, 0.18);
+      const flight = Math.max(0, q.flight - dt);
+      return { ...q, ...project(q, travel), flight, z: flight ? q.z : 0,
+        stun: Math.max(0, q.stun - dt), screened: Math.max(0, q.screened - dt) };
+    });
+    const self = { ...p, ...target, stepped: true, receiving: false };
+    const gap = Math.min(room(guards, target), room(guards, target, 0.12 + 0.15 * p.t.iq));
+    return shotWindow({ ...view, self }, guards, target, gap);
+  }
   // 持球人只能用自己的技能与看见的防守。先预判空侧，虚晃后按真实站位重算，不锁定方向或出手。
   function sideStep(view, mates, defs, mark) {
     const p = view.self,
@@ -670,15 +690,27 @@
           : p.r.mid < 0.67
       )
         continue;
-      const space = Math.min(room(defs, target), room(defs, target, 0.18));
+      const space = Math.min(room(defs, target), room(defs, target, Math.min(foot.duration, 0.18)));
       if (
         space < (jumped ? 1.35 : 1.65) ||
         space < gap + (jumped ? 0.08 : 0.22) ||
-        lane(p, target, defs, 0.24, 0) < 0.78 ||
-        lane(p, target, mates, 0.24, 0) < 0.72
+        lane(p, target, defs, Math.min(foot.duration, 0.24), 0) < 0.78 ||
+        lane(p, target, mates, Math.min(foot.duration, 0.24), 0) < 0.72
       )
         continue;
-      if (!best || space > best.space) best = { target, space, mark: mark.id };
+      const window = stepWindow(view, defs, target);
+      // 中距离脚步与远距离持球创造看不同能力。领防已扑向原点时可以借他的惯性，
+      // 但协防或追向新位置的人仍会封住出手。没看到人起跳也能利用真错位。
+      const depth = dist(target, H);
+      const long = clamp((depth - 4.6) / 1.45);
+      const control = 0.56 * p.r.hnd + 0.44 * (arc ? p.r.three : p.r.mid);
+      const overrun = clamp((scalar(mark, axis(mark, p)) - 1.6) / 2.4) *
+        clamp((1.8 - scalar(mark, axis(mark, target))) / 1.2);
+      const need = 0.81 + long * (0.38 + 0.6 * clamp((0.94 - control) / 0.26)) - 0.24 * overrun;
+      const margin = window.likelyGap - need;
+      if (depth > p.range || window.crowded || (margin < 0 && window.displaced < 0.32)) continue;
+      const score = margin + 0.16 * space + 0.34 * window.displaced;
+      if (!best || score > best.score) best = { target, space, mark: mark.id, score };
     }
     return best;
   }
@@ -1149,16 +1181,17 @@
       const stepRoom =
         p.stepped && checked && !crowded && likelyGap > 0.72 && d <= Math.min(p.range, outsideArc ? 7.08 : 6.75)
           ? Math.max(
-              gap > 2.18 && gapShot > 1.78 ? clamp((gapShot - 1.26) / 0.92) : 0,
+              gap > 2.18 && gapShot > 1.78 ? clamp((releaseGap - 0.68) / 0.64) * clamp((gapShot - 1.26) / 0.92) : 0,
               displaced * clamp((likelyGap - 0.81) / 0.48)
             ) *
             clamp((shotSkill - 0.62) / 0.21) *
             (0.62 + 0.38 * p.foot.quality)
           : 0;
-      const needsOutlet = p.dead && d > 2.65 && (crowded || (likelyGap < 1.25 && !stepRoom) || !checked || d > p.range);
-      if (p.dead) mem.gather ??= f;
-      const held = p.dead ? (f - mem.gather) / 60 : 0;
-      const canReset = needsOutlet && clock > releaseTime + 0.8 && held < 0.82 + 0.52 * t.passIQ;
+      const weakSpot = d > 4.5 && shotSkill < 0.58;
+      const needsOutlet = p.dead && d > 2.65 &&
+        (crowded || (likelyGap < 1.25 && stepRoom < 0.24) || !checked || d > p.range || weakSpot);
+      if (p.dead) mem.gather ??= { start: f, showing: -Infinity };
+      const held = p.dead ? (f - mem.gather.start) / 60 : 0;
       const timeToPass = clock > releaseTime + 0.6;
       const open = likelyGap > 1.95;
       const margin = clamp((likelyGap - 1.94) / 0.67) * clamp((shotSkill - 0.52) / 0.26);
@@ -1290,15 +1323,13 @@
         { releaseGap, likelyGap, releaseTime, shotSkill },
         !p.canShoot
           ? '暂不能投篮'
-          : canReset
-            ? '收球被封，仍有时间找接应'
-            : scan
-              ? '还在确认防守'
-              : smothered && !p.dead
-                ? '预计防守能封住出手'
-                : d > Math.min(8.5, p.range + 0.48) && !urgency && !p.dead
-                  ? '距离过远'
-                  : ''
+          : scan
+            ? '还在确认防守'
+            : smothered && !p.dead
+              ? '预计防守能封住出手'
+              : d > Math.min(8.5, p.range + 0.48) && !urgency && !p.dead
+                ? '距离过远'
+                : ''
       );
       // 左右横向运球已经带出空侧时才考虑漂移。保留当前横向动量，落点必须在场内且能避开补位。
       if (
@@ -1403,6 +1434,10 @@
           // 已经开始单打的外线，不能因为刚完成一次运招就忘掉来球人。
           // 受夹、停球、空切或对方确实放空接应人时，回传仍是现成解法。
           const currentSpace = room(defs, q);
+          // 只根据亲眼看到的跑动和预计接球点续等。能看到队友在摆脱，不代表已经可以传。
+          if (needsOutlet && q.visible && q.ready && !route.alley && speed(q) > 0.9 &&
+              route.passLine > route.passLimit - 0.18 && (space > currentSpace + 0.12 || scalar(q, axis(q, p)) > 1.15))
+            mem.gather.showing = f;
           const cleanLook = (inside && space > 1.35) || (space > 3.1 && currentSpace > 2.3 && skill(q.r, dist(foot, H)) >= 0.71);
           const roll = inside && space > 1.27 && (currentSpace > 1.07 || route.alley);
           const kick =
@@ -1760,9 +1795,14 @@
       // 后撤运球还在收脚时，给即将出现的出手留一拍。上下步已经合球，直接比较投传。
       if (retreatShot && p.cooldown > 0 && p.cooldown <= 0.16 && !urgency && shootingLane && shot > 0.65)
         add('wait', shot - 0.04, '后撤收稳，再读投篮窗口');
-      // 两线均被堵时看向接应人，安全线路出现就送出。留出真实出手时间，不把停球拖到压哨。
+      // 两线都被封时，给正在跑出的队友留一拍。即使余光隔帧采样也不会突然改为强投。
+      // 没有进展时收回等待选项，让合法投传竞争，不让固定等待分把弱投手困到读秒。
+      const showing = needsOutlet && f - mem.gather.showing < 14;
+      const patience = 0.82 + 0.52 * t.passIQ + 0.32 * clamp(1.05 - likelyGap) + (showing ? 0.52 : 0);
+      const canReset = needsOutlet && clock > releaseTime + 0.8 && held < patience;
+      if (canReset && !jumper.blocked) jumper.blocked = '收球被封，仍有时间找接应';
       const protect = canReset ? 0.36 - 0.2 * clamp(held) : p.dead ? 0.05 : probing ? 0.4 : 0.12;
-      add('wait', protect, p.dead ? '停球护球，寻找接应角度' : '护球观察队友');
+      if (!needsOutlet || jumper.blocked) add('wait', protect, p.dead ? '停球护球，寻找接应角度' : '护球观察队友');
       if (!open && !clear && !link && !following && !inTurn && !view.pick?.exchange && !pressured)
         offerFake(view, mem, mates, defs, around, age, add);
       const scanMate = mates.find((q) => !q.visible);
