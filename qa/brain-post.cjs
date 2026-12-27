@@ -1,0 +1,121 @@
+// 经理人 12-27 23:13，录像帧 584、641、862。只重建可见初态，之后由比赛真实输入驱动。
+'use strict';
+const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
+const atRoot=process.argv.indexOf('--root');
+const root=atRoot>=0?path.resolve(process.argv[atRoot+1]):path.join(__dirname,'..');
+global.window=global;
+let seed=83;
+Math.random=()=> (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32;
+const store=new Map();
+global.localStorage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+for(const name of ['tune','ptype','bound-defaults','render','roster','measurements','r5','r2k','history-data','history-skills','history-looks','history','game','b5','team3','brain3','manager','managercoach','managerrotation']){
+  require(path.join(root,'js',name+'.js'));
+}
+const {game,manager:m,T3}=PH, {G,t5:A}=game,{T}=T3;
+const profile=process.argv.indexOf('--profile');
+if(profile>=0)PH.TUNE.load(JSON.parse(fs.readFileSync(process.argv[profile+1],'utf8')));
+for(let i=0;i<3;i++)m.choose(m.get().pack[0]);
+if(m.get().coachPack)m.hire(m.get().coachPack[0]);
+const beat='hbeatyze01', cl='clingan';
+const keys=['dmitchell','mccollum',beat,'scoot','avdija',cl];
+// x、y、速度、朝向和体力
+const tape={
+  clear:{time:26.25,at:[
+    [0.097,12.18,0.952,-1.081,-0.956,66.328],
+    [-2.845,8.965,0.086,-0.874,5.19,97.923],
+    [1.679,8.722,-4.353,0.051,16.138,98.425],
+    [0.793,10.859,4.107,-3.042,-0.638,44.94],
+    [-5.696,7.182,-0.26,-0.08,3.126,98.371],
+    [2.378,6.111,2.505,-2.194,-0.805,96.756]
+  ]},
+  hit:{time:28.15,at:[
+    [4.468,8.038,1.864,2.068,0.782,87.373],
+    [-4.388,7.997,3.378,-3.588,5.468,98.085],
+    [0.051,10.896,0,0,17.367,95.836],
+    [5.342,7.681,-0.12,0.422,0.952,46.688],
+    [-3.828,6.534,3.802,-3.182,-0.698,98.04],
+    [0.257,8.92,1.717,1.386,0.796,76.461]
+  ]},
+  over:{time:35.533,at:[
+    [-5.644,7.919,-1.294,3.993,1.833,96.705],
+    [6.13,9.241,2.014,6.734,1.274,95.486],
+    [-2.468,8.564,-1.596,5.967,1.883,95.1],
+    [-4.961,8.656,-1.434,-3.23,-1.989,97.973],
+    [4.998,8.442,0.996,1.922,-2.74,97.962],
+    [-1.465,8.235,-1.964,5.797,-4.263,96.613]
+  ]},
+};
+function play(scene,key,def,i){
+  const f=tape[scene], tm=+(scene==='clear'||scene==='hit'), id=3*tm+2, mark=5-3*tm;
+  const n=721+i*4729;
+  T3.stop();m.cancel();game.seed(seed=n);
+  m.plan({core:-1,attack:'auto',defense:'auto',switchRule:'auto'});
+  const {config,bench}=m.begin();bench.signature=null;
+  const slots=keys.map((arch,j)=>({arch:j===id?key:j===mark?def:arch,role:'cpu'}));
+  T3.start({...config,slots,clock:24,target:21,replay:false,brain:true},bench);
+  A.checkStep(2);
+  Object.assign(G,{time:f?.time??34.667,phase:'live',off:tm,score:[0,tm?2:5],shotClock:scene==='clock'?1.4:scene==='hit'?21:23,chk:null,tape:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
+  const M=G.players,h=M[id],marks=new Map(),open=scene==='open', help=scene==='help';
+  const low=[[-5.9,8],[5.9,8],[.24,A.HOOP.y-(scene==='close'?1.35:2.85)],[-5.36,8.75],help?[1.24,10.25]:[5.36,8.75],open?[3.8,9.7]:[.26,A.HOOP.y-(scene==='close'?.42:1.88)]];
+  M.forEach((p,j)=>{
+    const q=M[(j+3)%6], [x,y,vx=0,vy=0,face=j<3?Math.PI/2:-Math.PI/2,stam=90]=f?f.at[j]:low[j];
+    Object.assign(p,{x,y,vx,vy,face,stam,action:null,speed:Math.hypot(vx,vy),z:0,vz:0,stun:0,cd:0,hasBall:false,prev:A.zeroInp(),post:false,dribDead:false,gather:false,cutUntil:0,screen3:false,off:false,opp:q});
+    if(p.tm!==tm)marks.set(p,q);
+  });
+  Object.assign(G.ball,{x:h.x,y:h.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false});
+  A.pickup(h);G.needClear=scene==='clear'&&!game.isThree(h.x,h.y);
+  const used=scene==='hit'||scene==='over',from=M[3*tm];
+  Object.assign(h,{gotT:G.time-(used?scene==='hit'?1.9:26/30:0),passCatchT:used?null:G.time,gaCatch:G.time,gather:!used,gaUsed:used,passQuality:.85,dribDead:false,catchDribbled:used});
+  Object.assign(T,{marks,defTeam:1-tm,nextPass:G.time+(used?-.3:.35),acquired:h.gotT,nextPick:G.time+1,cover:null,swap:null,pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null,lastPass:used?null:{from,to:h,at:G.time,catchGap:Math.min(...Array.from(marks.keys()).map(q=>Math.hypot(q.x-h.x,q.y-h.y))),fromSpot:{x:from.x,y:from.y}}});
+  game.seed(seed=n);
+  const b=T.brain,step=b.step;
+  if(!T.brain || h.arch.key!==key || M[mark].arch.key!==def || !h.hasBall)throw Error('Fixture setup');
+
+  const r={post:0,drive:0}, d0=game.distHoop(h);
+  b.step=p=>{
+    const inputs=step(p);
+    if(p===h){
+      const c=b.last[id];
+      assert(c.options.filter(k=>k.kind==='post').length<=1);
+      if(c.kind==='post') assert(!G.needClear && !h.dribDead && !h.action);
+      if(c.kind==='handle') r.handle=true;
+    }
+    return inputs;
+  };
+  for(let j=0;j<240;j++){
+    T3.tick(1/60,{});
+    const a=h.action;
+    if(h.post){r.post++;r.drive=Math.max(r.drive,d0-game.distHoop(h))}
+    if(a?.type==='move'){
+      if(a.kind.startsWith('post')) r.step=a.kind;
+      else if(a.kind!=='uu') r.cross=a.kind;
+    }
+    if(a?.postFake)r.fake=true;
+    if(a?.type==='dunk')r.dunk=true;
+    if(a?.type==='layup')r.lay=true;
+    if(a?.type==='shot'&&a.released){r.hook=!!a.V?.hook;r.fade=a.v.includes('fade');}
+    if(T.pass?.from===h||T.dish?.from===h){r.pass=true;break}
+    if(G.phase!=='live'||(!h.hasBall&&G.ball.state!=='shot'))break;
+  }
+  r.made=G.stats[id].fg;
+  return r;
+}
+function run(scene,key,def='gobert',count=12){
+  const list=Array.from({length:count},(_,j)=>play(scene,key,def,j));
+  const n=pred=>list.filter(pred).length;
+  console.log(scene,key,def,...['post','hook','step','fake','fade','dunk','lay','pass','made'].map(k=>k+'='+n(r=>r[k])));
+  return list;
+}
+const clear=run('clear',cl,beat),hit=run('hit',cl,beat);
+assert(clear.every(r=>!r.handle&&!r.cross),'清球后的低控球中锋不强行变向');
+assert(hit.filter(r=>r.post>=6 && r.drive>.18).length>=6 && hit.some(r=>r.step),'撞停后有真实背身推进和沉底');
+assert(hit.some(r=>r.hook)&&hit.some(r=>r.lay||r.dunk));
+const beaty=run('low',beat),clingan=run('low',cl),dream=run('low','hakeem'),guard=run('low','curry',undefined,4);
+assert(beaty.some(r=>r.post>=6&&r.hook)&&clingan.some(r=>r.dunk||r.lay));
+assert(dream.some(r=>r.fake)&&dream.some(r=>r.fade),'技术内线有背身晃动和实际后仰');
+assert(guard.every(r=>!r.post&&!r.hook&&!r.step));
+assert(run('low',beat,'scoot',6).some(r=>r.post&&r.dunk&&r.made));
+for(const [scene,key,def] of [['open',beat],['over',beat,cl],['close',cl,'scoot']])
+  assert(run(scene,key,def,4).every(r=>!r.post&&(r.lay||r.dunk)),'空篮、过肩和近篮起跳优先');
+assert(run('help',beat,undefined,4).some(r=>r.pass&&!r.post),'协防留出的空位可直接传');
+assert(run('clock',beat,undefined,4).every(r=>!r.post),'读秒不拖慢出手');

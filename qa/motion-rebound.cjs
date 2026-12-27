@@ -28,7 +28,19 @@ function board(hz, arch, side, near, expected, options = {}) {
   let got, previous, touched, single = false, landed = false, closed = false, stretch;
   const label = [hz,arch,side,near,expected].join(' ');
   for (let i=0; i*dt<0.62; i++) {
+    // 克林根在抢断收脚时起跳争板，触球封盖保留了包括球心在内的接触姿势。
+    if (options.contact && i===1) {
+      assert(p.action?.reb && p.pose.board?.center?.every(Number.isFinite));
+      const pos=PH.footTarget(p,lead);
+      p.stealFoot={side:lead, start:pos.slice(), end:pos.slice(), pos, t:0, back:0, cancelled:true, returnDuration:.09};
+      p.action.contactPose={...p.pose};
+      p.action.hitT=p.action.t;
+    }
     T3.tick(dt, inputs);
+    if (options.contact && i===1) {
+      assert(p.stealFoot && PH.footTarget(p,lead).every(Number.isFinite));
+      assert(p.pose.board?.center?.every(Number.isFinite));
+    }
     const k = PH.dishRig(p), ball = point(b), gap = s => dist(k['hand'+s], ball);
     const len = s => dist(k['hand'+s], k['el'+s]) + dist(k['el'+s], k['sh'+s]);
     stretch ??= len(lead);
@@ -101,6 +113,7 @@ function board(hz, arch, side, near, expected, options = {}) {
 for (const hz of [30,60,120]) for (const side of [-1,1]) {
   board(hz,'giannis',side,false,'one');
   board(hz,'turner',side,false,'two');
+  board(hz,'clingan',side,false,'two',{contact:true});
   board(hz,'giannis',side,true,'rip');
   board(hz,'hart',side,true,'chin');
   board(hz,'turner',side,false,'two',{dx:0.1,height:2.11*1.27});

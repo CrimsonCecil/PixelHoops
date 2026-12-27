@@ -10080,6 +10080,8 @@
     for (const n of ['aLf', 'aRf']) if (T[n] == null && P[n]) T[n] = 0;
     for (const n of ['reachL', 'reachR']) if (T[n] == null && P[n] != null && P[n] !== 1) T[n] = 1;
     for (const n in T) {
+      // 争板中触球封盖会留下整帧姿势。手与球的相对坐标由下方逐帧重算，不能当成关节角度插值。
+      if (n === 'board') continue;
       if (n.startsWith('foot') || pl.stance && pl.anim === 'def' && T.crab && /^(crab|lA|lB|lS|rA|rB|rS|bob)$/.test(n)) P[n] = T[n];
       else if (postBlend) { let delta = T[n] - (P[n] || 0); if ((n === 'aLp' || n === 'aRp') && !shHuman(T[n], P[n] || 0)) delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
       else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], kq); }

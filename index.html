@@ -509,6 +509,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','team3','brain3','team5'].includes(name) ? '-shot-guard-v1' : '') +
     (name === 'game' ? '-shooting-contact-v1' : '') +
     (['brain3','team3','game'].includes(name) ? '-pace-chasedown-v1' : '') +
+    (['brain3','team3','game'].includes(name) ? '-live-reads-v1' : '') +
     (['game','brain3'].includes(name) ? '-step-read-v1' : '') +
     (name === 'team3' ? '-check-track-v1' : '') +
     (['team3','game','tune'].includes(name) ? '-rebound-kick-v1' : '') +
