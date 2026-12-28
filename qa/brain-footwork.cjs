@@ -29,7 +29,7 @@ function begin(keys, n) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, onLand}={}) {
+function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, onLand, onFrame}={}) {
   begin([arch,'robwilliams','strus','kgeorge','jjj','nurkic'],721);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
@@ -82,6 +82,7 @@ function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, 
     const prev=h.action;
     T3.tick(1/60,{});
     const a=h.action;
+    if(onFrame) onFrame(P,f);
     if(a?.type==='fake'&&prev!==a){
       assert.equal(prev?.type,'shot');
       assert(!prev.released && !prev.jumped,'假投不消耗出手');
@@ -113,6 +114,9 @@ function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, 
   }
   return r;
 }
+
+module.exports = {trial};
+if (require.main !== module) return;
 
 const site={x:.4,y:1.62};
 const place=(P,i,x,y)=>Object.assign(P[i],{x:P[0].x+x,y:P[0].y+y,vx:0,vy:0});

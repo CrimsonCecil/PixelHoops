@@ -79,7 +79,7 @@
     if (a?.type === 'airPass') return '传球';
     if (a?.type === 'layup') return (T.brain && FINISHES[a.v]) || '上篮';
     if (a?.type === 'dunk') return '扣篮';
-    if (a?.type === 'fake') return '假投';
+    if (a?.type === 'fake') return a.stepFake ? '虚步' : '假投';
     if (a?.type === 'shot') {
       if (!a.jumped && !a.released) return '起手';
       if (T.brain) return SHOTS[a.v] || (a.catchShot ? '接投' : '投篮');
