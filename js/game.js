@@ -1722,6 +1722,10 @@
     legCross:  { name: '胯下接体前', base: 'cross', T: 1.83, sp: .70, bite: 1.12, stun: 1.08, req: .68, seq: '后 → 前 → 右', keys: 'BFR', plant: .33 },
     probePull: { name: '探步双拍回拉', base: 'cross', T: 1.88, sp: .63, bite: 1.06, stun: 1.04, req: .58, seq: '前 → 右 → 后', keys: 'FRB', plant: .42 },
     wrapLeg:   { name: '背后穿胯撤步', base: 'cross', T: 2.00, sp: .62, bite: 1.14, stun: 1.09, req: .82, seq: '后 → 右 → 后', keys: 'BRB', plant: .35 },
+    braceOut:  { name: '靠肩退运', base: 'cross', T: 1.86, sp: .47, bite: 1, stun: 1, req: 0, seq: '右 → 前 → 后', keys: 'RFB', plant: .31 },
+    hipShift:  { name: '护髋横移', base: 'cross', T: 1.76, sp: .52, bite: 1, stun: 1, req: 0, seq: '前 → 右 → 左', keys: 'FRL', plant: .44 },
+    rockSwitch:{ name: '退探双切', base: 'cross', T: 1.97, sp: .57, bite: 1.09, stun: 1.06, req: .52, seq: '后 → 右 → 左', keys: 'BRL', plant: .32 },
+    gatePull:  { name: '横摆双胯撤步', base: 'legs', T: 2.22, sp: .84, bite: 1.12, stun: 1.07, req: .66, seq: '右 → 左 → 后', keys: 'RLB', plant: .47 },
   };
   const comboKeys = new Map();
   for (const [id, c] of Object.entries(CB)) if (c.keys) {
@@ -6404,6 +6408,92 @@
     bow: { name:'拉弓急停', beats:[.57,.22,.69],
       path:[[.045,.385,-.085],[.39,.34,.19],[.235,.10,.335],[.165,.095,.535]] }
   };
+  // 侧漂、面框后仰和撤步的定球路径。坐标相对胸口，用惯用手侧、朝筐、向上三个分量。
+  // 按收球、过渡点、定球、离手分拍。前两拍影响举球，不延长起跳和最佳松手时间。
+  const MOVING_ARCS = {
+    zip:   { beats:[.20,.39,.39], path:[[.15,.32,-.12],[.04,.49,.03],[.13,.28,.22],[.18,.34,.39]] },
+    high:  { beats:[.12,.36,.69], path:[[.05,.29,.08],[.26,.28,.42],[.09,.17,.43],[.07,.12,.56]] },
+    scoop: { beats:[.48,.46,.46], path:[[-.20,.29,-.17],[.31,.44,-.05],[.21,.25,.24],[.13,.26,.49]] },
+    bow:   { beats:[.28,.31,.62], path:[[.25,.28,-.04],[.36,.20,.29],[.18,.12,.36],[.12,.33,.47]] },
+    wrap:  { beats:[.39,.44,.63], path:[[.27,.23,-.18],[.43,.28,.10],[.13,.24,.29],[.09,.20,.52]] },
+    rise:  { beats:[.09,.26,.55], path:[[-.07,.30,.03],[-.12,.45,.34],[.045,.25,.36],[.04,.29,.50]] },
+    flick: { beats:[.23,.52,.52], path:[[.19,.32,.09],[.04,.50,.26],[.19,.32,.25],[.26,.29,.44]] },
+    chest: { beats:[.52,.43,.43], path:[[.04,.23,-.21],[-.09,.35,.05],[.08,.37,.17],[.06,.40,.38]] },
+    tuck:  { beats:[.33,.38,.70], path:[[.15,.20,-.13],[.28,.17,.00],[.25,.18,.33],[.18,.19,.51]] },
+    roll:  { beats:[.16,.43,.60], path:[[-.22,.25,.02],[-.13,.29,.26],[.14,.28,.30],[.08,.22,.54]] },
+    sling: { beats:[.44,.56,.56], path:[[.32,.21,-.09],[.21,.42,.16],[.09,.35,.22],[.12,.39,.42]] },
+    arch:  { beats:[.29,.29,.56], path:[[.08,.38,-.02],[.00,.36,.35],[.11,.11,.41],[.16,.09,.53]] }
+  };
+  // 每行对应一种蓄力方式。后八个量依次为制动时转肩和开步、空中领腿和另一腿的髋膝、侧开与前倾。
+  // 同一套脚步有两条实际球路。漂移看领腿与投篮手，后仰与撤步看起跳点是否在三分线外。
+  const MOVING_FORMS = {};
+  function movingForm(v, style, near, far, first, second, yaw, wide, hip, knee, trail, curl, gap, lean) {
+    for (const alt of [0,1]) {
+      const id = v + '-' + style + '-' + alt, arc = alt ? second : first;
+      MOVING_FORMS[id] = {id, v, name:alt ? far : near, ...MOVING_ARCS[arc], yaw, wide, hip, knee, trail, curl, gap, lean};
+    }
+  }
+  movingForm('drift','spring','并步快送','并步兜球', 'zip','scoop', .08,.08, .29,.51, .14,.56,.14,.06);
+  movingForm('drift','stop','跨步侧拔','跨步拉弓', 'wrap','bow', .35,.32, .92,1.08,-.28,.74,.42,.11);
+  movingForm('drift','rise','滑步高举','滑步翻腕', 'high','roll',-.12,.17, .12,.21,-.11,.33,.34,-.08);
+  movingForm('drift','rock','压肩贴耳','压肩回摆', 'tuck','rise', .47,.26, .46,.39, .39,.82,.26,-.18);
+  movingForm('drift','base','宽步肩推','宽步推胸', 'sling','chest', .12,.41, .60,.85, .06,.42,.51,.16);
+  movingForm('drift','glide','探腿外拨','探腿过顶', 'flick','arch',-.29,.21, .63,.36,-.32,.64,.24,-.02);
+  movingForm('fade','spring','屈膝快仰','收脚远投', 'flick','chest', .04,.12,.34,.67,.22,.55,.12,-.20);
+  movingForm('fade','stop','蹬腿后仰','剪步前送', 'bow','sling', .29,.27,1.03,.63,-.15,.62,.23,-.38);
+  movingForm('fade','rise','仰身高放','直腿托送', 'arch','rise', .09,.14,.25,.14,.04,.18,.05,-.31);
+  movingForm('fade','rock','提膝挂腕','提膝兜射', 'tuck','scoop', .53,.19,1.27,1.54,.22,.30,.17,-.44);
+  movingForm('fade','base','分腿后坐','分腿高推', 'wrap','zip', .16,.43,.68,.91,.45,.77,.38,-.28);
+  movingForm('fade','glide','钩腿翻肩','摆腿高仰', 'roll','high', -.26,.25,.75,.43,-.29,.90,.14,-.36);
+  movingForm('stepback','spring','收踵急拔','收踵快推', 'rise','zip',-.14,.12,-.06,.45,.02,.58,.05,.02);
+  movingForm('stepback','stop','弓步立肘','弓步远甩', 'tuck','flick', .44,.26,.79,1.02,-.28,.73,.26,.08);
+  movingForm('stepback','rise','垫步高放','垫步拉弓', 'high','bow', .07,.18,.24,.34,.02,.16,.14,-.14);
+  movingForm('stepback','rock','压腿绕肩','撤髋肩推', 'roll','sling', .32,.34,.48,.53,.20,.93,.29,-.22);
+  movingForm('stepback','base','沉髋过顶','沉髋胸推', 'arch','chest',-.02,.40,.35,.64,.44,.68,.39,.12);
+  movingForm('stepback','glide','错脚提球','错脚横兜', 'wrap','scoop',-.31,.16,-.20,.56,.57,.81,.18,-.06);
+  function movingStyle(arch) {
+    const {load} = motionProfile(arch);
+    return (load === 'rise' || load === 'stop') && arch.hnd >= .76 && arch.acc >= .73 ? 'glide' : load;
+  }
+  function movingShots(arch) {
+    const style = movingStyle(arch), list = [], pl = {arch,r:arch};
+    const step = arch.hnd >= CB.snatch.req || ['B','BD','BX'].some(slot => {
+      const id = dribbleSlot(pl,slot);
+      return (MVX[id]?.kind || id) === 'stepback';
+    });
+    for (const v of ['drift','fade','stepback']) for (const alt of [0,1]) {
+      if (v === 'stepback' && !step) continue;
+      const {id,name} = MOVING_FORMS[v+'-'+style+'-'+alt];
+      const trigger = v === 'drift' ? (alt ? '向辅助手侧漂移' : '向投篮手侧漂移') :
+        (alt ? '三分线外' : '三分线内') + (v === 'fade' ? '面框后仰' : '后撤接投');
+      list.push({id,name,trigger});
+    }
+    return list;
+  }
+  function chooseMovingForm(pl, a) {
+    if (!a.load || a.skill || a.postOrigin || a.catchShot || pl.uuShot && G.time <= pl.uuShot.until ||
+        (a.v !== 'fade' && a.v !== 'drift' && a.v !== 'stepback')) return;
+    const alt = a.v === 'drift' ? -a.latS !== (a.lefty ? -1 : 1) : a.pts === 3;
+    return a.v+'-'+movingStyle(pl.arch)+'-'+Number(alt);
+  }
+  function movingLegs(o, a, t, jump, ideal, driftSide) {
+    const m = MOVING_FORMS[a.movingForm];
+    const settle = a.released ? 1-sm(clamp((a.t-a.relT-.035)/.18,0,1)) : 1;
+    const rise = sm(clamp((t-.68*jump)/Math.max(.06,.83*ideal-.68*jump),0,1))*settle;
+    const plant = sm(clamp(t/Math.max(.05,jump),0,1))*(1-rise)*settle;
+    const side = driftSide || (a.lefty ? -1 : 1);
+    const lead = side > 0 ? 'r' : 'l', back = side > 0 ? 'l' : 'r';
+    o.yaw = lerp(o.yaw || 0, side*m.yaw, plant+.55*rise);
+    o.lean = lerp(o.lean, m.lean, rise);
+    o[lead+'S'] = lerp(o[lead+'S'] || 0, m.wide, plant);
+    o[back+'S'] = lerp(o[back+'S'] || 0, m.wide*.78, plant);
+    for (const leg of [lead,back]) {
+      const front = leg === lead;
+      o[leg+'A'] = lerp(o[leg+'A'], front ? m.hip : m.trail, rise);
+      o[leg+'B'] = lerp(o[leg+'B'], front ? m.knee : m.curl, rise);
+      o[leg+'S'] = lerp(o[leg+'S'], front ? m.gap : m.gap*.48, rise);
+    }
+  }
   function shotVariant(pl, a) {
     if (!a.load || a.skill || !a.shotPickup || (a.v !== 'set' && a.v !== 'pullup')) return;
     if (a.catchShot) {
@@ -6415,8 +6505,9 @@
     } else if (a.v === 'pullup' && pl.speed >= 3.8) return a.F.two ? 'bow' : 'stride';
   }
   function shotRoute(pl, a, line) {
-    if (!a.shotVariant) return line;
-    const [from,via,top,out] = SHOT_ROUTES[a.shotVariant].path;
+    const route = MOVING_FORMS[a.movingForm] || SHOT_ROUTES[a.shotVariant];
+    if (!route) return line;
+    const [from,via,top,out] = route.path;
     const {up,send} = PH.shotP.progress(a.meter.beats, a.ideal, a.relT ?? a.t);
     const H = 1 + (pl.h/1.95 - 1)*1.55;
     // 收球至定球走二次曲线，送球另走伸臂段。保留个人出手偏移，松手重建和持球骨架取同一路径。
@@ -6438,8 +6529,8 @@
       + (brake ? .04 : 0) + size * .04 + cross*.08, .1, .62);
     // 连送不停球。两段式先立肘定球，留出独立的伸臂段。长臂与胸推需要较长的送球行程。
     const air = a.ideal - jump;
-    if (a.shotVariant) {
-      const [load,top,send] = SHOT_ROUTES[a.shotVariant].beats;
+    if (a.shotVariant || a.movingForm) {
+      const [load,top,send] = (MOVING_FORMS[a.movingForm] || SHOT_ROUTES[a.shotVariant]).beats;
       return { start, lift:jump*load, jump, set:jump+air*top, push:jump+air*send, cross, left:a.lefty };
     }
     const stroke = clamp(m.snap * .001 + .008 + size * .012 + (F.push ? .025 : 0), air * .21, air * .47);
@@ -6621,6 +6712,13 @@
     a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), meterContest * (a.ky ? 0.5 : 1), shotKind(a), a, effectiveContest) * a.V.g * (clearSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
     if (!V.hook && F.motion) {
       const route = !catchFeint && shotVariant(pl, a);
+      const moving = !route && !catchFeint && chooseMovingForm(pl,a);
+      if (moving) {
+        const {name,beats} = MOVING_FORMS[moving];
+        a.movingForm = moving;
+        a.F = {...F, name, two:beats[1] < beats[2]};
+        a.meter.label = name;
+      }
       if (route) {
         const {name,beats} = SHOT_ROUTES[route];
         a.shotVariant = route;
@@ -7810,6 +7908,19 @@
   pairLine('wrapLeg',
     [.13,.42,-.14,.70,'seal'], [.27,0,-.42,0,'wrap'], [.49,-.49,.12,.73,'brake'],
     [.57,-.41,.29,.64,'split'], [.74,0,.01,0,'gate'], [.91,.46,-.14,.66,'recoil']);
+  // 持球侧护身两招不用非持球手接管。先在膝外落球，靠肩后退或把重心移到外脚。
+  pairLine('braceOut',
+    [.14,.39,.24,.73,'seal'], [.29,.51,-.05,0,'sink'], [.46,.44,-.12,.68,'recoil'],
+    [.56,.32,.16,.61,'wide'], [.77,.34,.43,0,'brake'], [.93,.28,.35,.80,'land']);
+  pairLine('hipShift',
+    [.10,.25,.33,.64,'split'], [.22,.27,.35,0,'wide'], [.45,.48,.18,.71,'jab'],
+    [.58,.53,.11,.67,'seal'], [.76,.65,.01,0,'gate'], [.93,.47,.07,.72,'run']);
+  pairLine('rockSwitch',
+    [.11,.43,.29,.65,'brake'], [.23,0,.28,0,'wide'], [.43,-.45,.13,.58,'seal'],
+    [.60,-.55,.38,.91,'show'], [.79,0,.68,0,'sweep'], [.95,.33,.42,.73,'run']);
+  pairLine('gatePull',
+    [.15,.37,-.19,.64,'gate'], [.33,0,-.08,0,'gate'], [.52,-.42,.41,.67,'split'],
+    [.61,-.52,.29,.74,'brake'], [.79,0,.11,0,'wide'], [.94,.52,-.16,.64,'recoil']);
   function handleChoice(pl, a, slot, tight) {
     if (a.cb) return a.cb === 'dbl' ? 'twice' : a.cb === 'hgo' ? 'go' : a.cb;
     switch (a.mv) {
@@ -8823,6 +8934,11 @@
     pl.action = { type: 'move', kind: kind, cb: cb, t: 0, T: MT, cw: clamp(0.95 - 0.55 * hnd, 0.4, 0.9), dx: dx, dy: dy, sp: sp * (CBk ? CBk.sp : 1), name: CBk ? CBk.name : M.name, mv: mvx, bp: X ? X.bp : null, f0: pl.face, sd: h1, hx: hx, hy: hy, os: openS, h0: spH0, h1, v0x: pl.vx, v0y: pl.vy };
     if (CBk?.keys) {
       pl.action.probeSide = (q.lat < 0 ? 1 : -1) * (CBk.keys.endsWith('L') ? -1 : 1);
+      if (CBk.keys[0] === 'R' && CBk.keys.endsWith('B')) {
+        // 末拨正后没有横向分量。试步跟随起手横拨，忽略短暂的斜向过渡。
+        const axis = (pl.dh || []).filter(([k,t])=>t<=inputAt && inputAt-t<=pairWindow()+1e-9 && k!=='N' && k.length===1);
+        pl.action.probeSide = axis[axis.length-3]?.[0] === 'R' ? 1 : -1;
+      }
     }
     if (isPostMove(kind)) startPostFeet(pl, pl.action, h1, h0, df);
     if (mvx === 'hang' && inp.dragStep) {
@@ -11601,6 +11717,7 @@
         P.yaw = lerp(clamp(-d,-1.15,1.15),P.yaw || 0,mix);
       }
       P.shotGather = { from, mix };
+      if (a.movingForm) P.shotGather.recover = true;
     } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .5) {
       // 收回到原控球侧的三威胁位置，下一帧由 gatherWorld 接管。
       P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:sm(clamp(2 - 2*a.t/a.T, 0, 1)) };
@@ -11887,6 +12004,7 @@
             o.tilt = driftSide * 0.23 * w; o[lead + 'S'] = 0.31 * w;
             o[lead + 'A'] += 0.18 * w; o[push + 'B'] += 0.26 * w;
           }
+          if (a?.movingForm) movingLegs(o,a,t,jT,TI,driftSide);
           set(o);
         };
         if (t < jT) { const u = t / jT, dp = F.dip; P({ lean: (fd ? -0.05 : 0.1) + F.lean * 0.5, lA: 0.5 * u * dp, lB: 1.0 * u * dp, rA: 0.5 * u * dp, rB: 1.0 * u * dp, aLp: 0.9 + 0.6 * u, aLe: 1.7, aRp: 0.9 + 0.7 * u, aRe: 1.75, aLq: 0.1 + F.q * 0.5, aRq: 0.1 + F.q * 0.5 }); }
@@ -12228,6 +12346,7 @@
       T.lA += c * 0.6; T.rA += c * 0.6; T.lB += c * 1.3; T.rB += c * 1.3; T.lean += c * 0.45;
     }
     if (PH.gait) PH.gait.post(pl, T, an, a);
+    if (a?.movingForm && T.shotLine) shotRoute(pl, a, T.shotLine);
     if (a?.shotVariant) {
       if (T.shotLine) shotRoute(pl, a, T.shotLine);
       if (a.released) {
@@ -16679,7 +16798,7 @@
   }
   PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
-  Object.assign(PH.game, { handleCatalog, handleId, pairWindow });
+  Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots });
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
   PH.game.hzCells = hzCells;

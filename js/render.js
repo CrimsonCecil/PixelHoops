@@ -2158,6 +2158,14 @@
       const start = [pl.x+s*x+c*y, pl.y-c*x+s*y, pl.z+z];
       // 球还在上升时让手去迎球，不能提前把球提到掌心。
       k.ball = center = center.map((v,i) => lerpN(start[i],v,mix));
+      // 低帧率撤步离球很远时，按来球侧臂长收回上一拍的残余位移。另一只手继续迎球。
+      if (pl.pose.shotGather.recover) {
+        const side = x < 0 ? 'L' : 'R', offset = side === main ? m : g;
+        const sh = k['sh'+side], el = k['el'+side];
+        const reach = .99 * (distance3(sh,el)+distance3(el,k['hand'+side]));
+        const axis = center.map((v,i)=>v+offset[i]-sh[i]), d = Math.hypot(...axis);
+        if (d > reach) k.ball = center = axis.map((v,i)=>sh[i]+v*reach/d-offset[i]);
+      }
     }
     for (const [side,offset] of hands) {
       const hold = side === guide && path ? Math.min(w, path.guide) : w;

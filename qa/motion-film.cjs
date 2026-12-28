@@ -45,7 +45,7 @@ async function main(){
         if(process.argv.includes('--new')){
           const pairs=page.locator('#pd-pairs'),extra=page.locator('#pd-situations');
           await pairs.locator('summary').click();
-          assert.equal(await pairs.locator('p').count(),9);
+          assert.equal(await pairs.locator('p').count(),13);
           const windowMs = await page.evaluate(()=>Math.round(PH.game.pairWindow()*1000));
           assert(windowMs>=350 && (await pairs.innerText()).includes(windowMs + ' 毫秒'));
           assert((await pairs.innerText()).includes('右 → 前 → 左'));
@@ -86,7 +86,7 @@ async function main(){
         }
         return log;
       });
-      assert.equal(checked.length,15);
+      assert.equal(checked.length,19);
       console.log('PASS',checked.join(' '));
     }
     const result=await page.evaluate(data=>{
