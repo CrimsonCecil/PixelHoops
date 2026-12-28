@@ -8367,7 +8367,7 @@
     if ((pl.vx*h.y-pl.vy*h.x)*pl.hand > .65*pl.speed) return 'slide';
     return PH.gait?.spW(pl) > .55 ? 'lead' : 'probe';
   }
-  function carryPose(pl,T) {
+  function dribbleCyclePose(pl,T) {
     const id = pl.carryId, line = CARRY_LINES[id];
     const [, , , , p,q,e,lean,tilt,yaw,bend,step] = line;
     const side = pl.hand, arm = side > 0 ? 'aR' : 'aL', other = side > 0 ? 'aL' : 'aR';
@@ -11817,7 +11817,7 @@
     }
     if (an === 'block' && a && !a.reb && !a.rbS && !pl.hasBall && !G.ball.looseAlley && !G.ball.pin && pl.vz <= 0)
       blockRecovery(pl, T, sm(stridePhase(1 - jumpQ(pl), .16, .9)));
-    if (pl.carryId && !a && pl.hasBall && !pl.gather && (an === 'idle' || an === 'run')) carryPose(pl,T);
+    if (pl.carryId && !a && pl.hasBall && !pl.gather && (an === 'idle' || an === 'run')) dribbleCyclePose(pl,T);
     if (plainLay(a) && !a.inSteps) {
       // 留住起跳时的护球侧身，伸手前让肩线收正；避免上一次动作的 yaw 残留。
       const u = a.t / Math.max(0.13, a.ideal);
