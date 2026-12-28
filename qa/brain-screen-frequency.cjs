@@ -1,4 +1,4 @@
-// node qa/brain-screen-frequency.cjs --profile C1.json --verify [--root <checkout>] [--detail]
+// node qa/brain-screen-frequency.cjs --profile C1.json --verify [--root <checkout>] [--detail] [--compare base.json]
 // 固定阵容、开局种子与目标分数。每场使用独立进程，避免上场的教练和轮换残留。
 'use strict';
 const assert = require('node:assert/strict');
@@ -29,23 +29,39 @@ function test(index) {
   start(keys,attack,seed,21);
   const r={index,attack,calls:0,approach:0,near:0,contact:0,dho:0,early:0,roll:0,pop:0,caught:0,visible:0,
     home:0,away:0,open:0};
-  const seen=new Set(), hits=new Set(), paths=new Map(), moves=[];
+  const seen=new Set(), hits=new Set(), paths=new Map(), moves=[], screens=[], invitations=[], losses=[];
+  const totals=keys.map(()=>0);
+  const plan=tm=>(tm?T.manager.foe:T.manager).plan.attack;
   let last;
   for(let f=0;f<60*640&&G.phase!=='over';f++){
     const h=T3.holder(),time=G.time,at=T.acquired,wasLive=G.phase==='live'&&!G.needClear;
     T3.tick(1/60,{});
     if(G.time===time)continue;
+    for(let i=0;i<totals.length;i++){
+      const n=G.stats[i].tov;
+      if(n>totals[i]){
+        const prev=invitations.at(-1);
+        losses.push({f,who:keys[i],lag:prev?.who===keys[i]?f-prev.f:null,
+          action:T.brain.last?.[i]?.route||T.brain.last?.[i]?.kind,clock:G.shotClock});
+      }
+      totals[i]=n;
+    }
     const P=T.pick;
     if(P?.contact&&!hits.has(P)){
       hits.add(P);
       if(!P.offball&&P.contact.target===h)r[P.handoff?'dho':'contact']++;
+      if(!P.offball&&!P.handoff&&P.contact.target===h)
+        screens.push({f,x:P.s.x,y:P.s.y,depth:dist(P.s,H),owner:dist(h,H),who:keys[h.id],mate:keys[P.s.id],plan:plan(h.tm)});
     }
     const c=T.brain.last;
     // 叫挡、上前做挡、身体接触各自计数。跨球权的战术帧号可能重复。
     if(wasLive&&h&&c&&c!==last){
       const handler=c[h.id],link=handler?.link;
       const id=link&&[h.id,at,link.start].join('/');
-      if(link&&!link.exchange&&!seen.has(id)){seen.add(id);r.calls++}
+      if(link&&!link.exchange&&!seen.has(id)){
+        seen.add(id);r.calls++;
+        invitations.push({f,who:keys[h.id],mate:keys[link.mate],x:h.x,y:h.y,depth:dist(h,H),spot:link.spot,high:link.high});
+      }
       for(const p of G.players){
         const s=c[p.id];
         if(s?.forPlayer!==h.id||p.tm!==h.tm)continue;
@@ -91,7 +107,40 @@ function test(index) {
   }
   if(G.phase!=='over')throw Error('比赛未完场 '+index);
   r.score=G.score.join('-');r.events=moves;
+  r.screens=screens;r.invitations=invitations;r.lineup=keys.join('/');r.seed=seed;r.losses=losses;
+  r.arc=screens.filter(s=>s.depth>=6.75).length;
+  r.deep=screens.filter(s=>s.depth>=8.5).length;
+  r.wide=screens.filter(s=>Math.abs(s.x)>=3.5 && s.depth>=6.75).length;
+  r.time=G.time;r.tov=G.stats.reduce((n,s)=>n+s.tov,0);
   return r;
+}
+
+// 比较同一套起始阵容与种子。以实撞为准，不能只让意向点更多，也不能靠删掉普通挡拆提高深挡占比。
+function compareOrigins(games,baseline){
+  const setup=g=>[g.index,g.attack,g.seed,g.lineup];
+  assert.deepEqual(games.map(setup),baseline.map(setup),'对照场次、种子、阵容必须一致');
+  assert(games.length>=24&&games.length%12===0,'至少两轮完整对照');
+  const measures=rows=>{
+    const sum=k=>rows.reduce((n,g)=>n+g[k],0);
+    const outside=rows.flatMap(g=>g.screens).filter(s=>s.depth>=6.75);
+    const spread=fn=>{
+      const values=outside.map(fn),avg=values.reduce((n,x)=>n+x,0)/values.length;
+      return Math.sqrt(values.reduce((n,x)=>n+(x-avg)**2,0)/values.length);
+    };
+    return {arc:outside.length,contact:sum('contact'),deep:sum('deep'),wide:sum('wide'),
+      depthSpread:spread(s=>s.depth),sideSpread:spread(s=>Math.abs(s.x)),tov:sum('tov'),time:sum('time')};
+  };
+  const a=measures(baseline),b=measures(games);
+  console.table({baseline:a,candidate:b});
+  assert(b.deep>=games.length/4 && b.deep>a.deep && b.wide>=games.length/3 && b.wide>a.wide,
+    '每四场至少一次深挡、每三场至少一次宽侧翼挡拆，且都要超过基线');
+  assert(b.depthSpread>=a.depthSpread*1.2 && b.sideSpread>=a.sideSpread*1.1,'纵深与横向位置要同时拉开');
+  assert(b.contact>=a.contact*.9 && b.arc>=a.arc*.9,'保留至少九成实挡和线外实挡');
+  assert(b.tov<=a.tov+games.length*.25 && b.time<=a.time*1.1,'整场失误或比赛时长超出容许范围');
+  for(const plan of ['auto','pick']){
+    const contacts=games.flatMap(g=>g.screens).filter(s=>s.plan===plan && s.depth>=6.75);
+    assert(contacts.some(s=>s.depth>=8.5)&&contacts.some(s=>Math.abs(s.x)>=3.5),plan+' 必须有深挡及宽侧翼挡拆');
+  }
 }
 if (process.argv.includes('--one')) console.log(JSON.stringify(test(+get('--one'))));
 else {
@@ -108,7 +157,7 @@ else {
       const data=await new Promise((resolve,reject)=>execFile(process.execPath,[__filename,...process.argv.slice(2),'--one',String(i)],
         (err,out)=>err?reject(err):resolve(JSON.parse(out))));
       games.push(data);
-      const {events,...brief}=data;
+      const {events,screens,invitations,losses,...brief}=data;
       console.log(JSON.stringify(brief));
       if(process.argv.includes('--detail'))console.log('events',i,events.map(e=>[e.who,e.kind,+e.approach.toFixed(2),+e.progress.toFixed(2),e.why]));
     }
@@ -117,6 +166,8 @@ else {
     assert.equal(games.length,count);
     games.sort((a,b)=>a.index-b.index);
     const out=get('--out');if(out)require('node:fs').writeFileSync(out,JSON.stringify(games));
+    const base=get('--compare');
+    if(base)compareOrigins(games,JSON.parse(require('node:fs').readFileSync(base,'utf8')));
     for(const k of ['auto','pick','all']){
       const part=games.filter(q=>k==='all'||q.attack===k);
       if(!part.length)continue;

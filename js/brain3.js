@@ -1064,12 +1064,13 @@
       const arc = meeting + 0.51 * reach + 0.22 * shade - 0.32 * clamp(4 - gap) - 0.24 * wing;
       const stride = clamp(0.23 * scalar(p,h), -.65, .75);
       const local = d - stride - .12 * clamp(gap - 6);
-      // 有时间且领防能跟出来，持球人可以多退一步引出空间；同一呼叫只选一次节奏。
-      const room = clamp((clock-5)/3) * clamp((2.75-dist(p,mark))/1.1) * clamp((d-6.65)/1.1);
-      const lift = clamp((.55-rhythm)/.48) * room * (1.4 + touch + .6*mobile + .5*pull);
+      // 时间充足、有人跟出来时可提到更高处，或沿弧多运几步迎向搭档。已到边线就不再向外绕。
+      const freedom = clamp((clock-5)/3) * clamp((2.85-dist(p,mark))/.95) * clamp((d-6.65)/1.1);
+      const lift = clamp((.34-rhythm)/.24) * freedom * (1.65 + touch + .65*mobile + .6*pull);
+      const alongArc = clamp((rhythm-.75)/.2) * freedom * (1-wing) * clamp((gap-3)/4) * clamp(1-shade);
       const baseDepth = Math.max(local, Math.min(d+1.6, Math.max(7.65,arc)));
       depth = baseDepth + Math.min(lift, Math.max(0,11.5-baseDepth));
-      across *= 1 - .14*lift;
+      across = across * (1 - .14*(depth-baseDepth)) + alongArc * (2 + burst);
     }
     return offset(p, h, d - Math.sqrt(depth ** 2 - across ** 2), -side * across);
   }
@@ -1110,16 +1111,17 @@
       // 普通侧翼也能就近给挡。远距离叫挡仍优先找能站住身位、愿意掩护的队友。
       const fit = .48*q.r.str + .27*q.r.oreb + .25*q.screen;
       if (!designated && !exchange && (p.r.hnd < .56 || fit + .16*p.r.hnd - .03*dist(p,q) < .38)) continue;
+      // 战术只指定搭档优先级，不给固定坐标。首选不在视野内时不把弱侧射手临时叫回来。
+      if (designated && q.id !== view.screener) continue;
+      const high = !exchange && d >= 6.5 && (dist(q,H)>=6.2 || d>8.45 && dist(q,H)>4.5);
       let side = Math.sign((q.x - p.x) * h.y - (q.y - p.y) * h.x);
-      if (exchange && (!side || Math.abs(p.x)>5.05 || dist(p,q)>8.35 || d>Math.max(8.45,Math.min(9.5,p.range)))) continue;
+      if (!high && (!side || Math.abs(p.x)>5.05 || dist(p,q)>8.35 ||
+          !returnBall && d>Math.max(8.45,Math.min(9.5,p.range)))) continue;
       // 掩护人的起点决定先试哪一肩，边线不够绕就让出内侧。正对着的搭档按持球手选边。
       if (!side) side = p.hand;
-      if (!exchange && side*p.x>5.25) side = -side;
+      if (high && side*p.x>5.25) side = -side;
       const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : fit) - .024*dist(p,q);
-      // 点名只在首选搭档看不到、无法接应或赶不到时换人。
-      if (!best || (designated ? q.id===view.screener : merit > best.merit)) {
-        // 弧顶和掩护人刚踩进线时也可向外拉到高位。已经落位的内线仍就近给肩。
-        const high = !exchange && d >= 6.5 && (dist(q, H) >= 6.2 || d>8.45 && dist(q,H)>4.5);
+      if (!best || merit > best.merit) {
         const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, rhythm);
         if (high && dist(q,spot) > .8 + (4.4 + 2.7*q.r.spd)*Math.min(1.7,view.clock-3)) continue;
         best = {
@@ -1191,7 +1193,8 @@
           before > 0.26 && across < 0.91 ? offset(q, h, -0.52, -link.side * 1.07) : offset(q, h, 1.28, -link.side * 1.12);
         if (dist(target, p) > 0.64 && lane(p, target, defs, 0.2) > 0.43)
           add('move', 1.03, '贴掩护人外肩攻向篮筐', { route: 'turn', target, sprint: true, link: { ...link, using: true } });
-      } else if (gap > 0.76) add('move', value, '运向掩护侧，给队友留出站位', { route: 'showPick', target: link.spot, link });
+      } else if (gap > .76)
+        add('move', value, '运向掩护侧，给队友留出站位', { route: 'showPick', target: link.spot, link });
     }
   }
 
@@ -1754,6 +1757,7 @@
       mem.startDepth = d;
       mem.offered = false;
       mem.screenRhythm = null;
+      mem.lastCall = -Infinity;
       mem.showBall = null;
       mem.flipAngle = null;
       mem.onCatch = p.receiving;
@@ -1831,6 +1835,7 @@
       if (win.kickChoice) out.kickChoice=win.kickChoice;
       if (win.route === 'showBall') mem.showBall = win.target;
       if (win.link?.regroup) mem.progress.regrouped=true;
+      if (win.link?.high) mem.lastCall = f;
       if (win.route === 'offer' && win.link?.returnBall) mem.offered = true;
       if (win.kind === 'post') out.post = win.post;
       for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command'])
@@ -2556,6 +2561,7 @@
         const begin =
           !view.manualWall &&
           !view.pick &&
+          (returnBall || f - mem.lastCall > 60) &&
           (!mem.pick || regroup) &&
           !mem.offered &&
           !pressured &&
@@ -2571,8 +2577,9 @@
               dist(o.target, H) < 7.8 &&
               mates.find((q) => q.id === o.to)?.r.three >= 0.73
           );
+        // 取决策样本的低 16 位，让提挡节奏与同一拍用整个样本比较的传球意愿错开，不挪动碰撞或命中随机序列。
         const call = link || (begin && askForHelp(view, mates, around, gap, age, handler, returnBall,regroup,
-          mem.screenRhythm ??= view.sample()));
+          mem.screenRhythm ??= (view.sample()*65536)%1));
         if (call && (!pressured || call.exchange))
           useLink(
             view,
@@ -3629,7 +3636,7 @@
     return null;
   }
   // 执行层。只兑现胜出的动作，接触和结果一律由比赛引擎结算。
-  function applyScreen({ G, T, canScreen, clearPick, plant, screenHit }, h, cs, out, off) {
+  function applyScreen({ G, T, canScreen, clearPick, plant, screenHit }, h, cs, out, off, call) {
     const candidates = off.filter(
       (p) => cs[p.id].kind === 'screen' && canScreen(p) && !G.needClear && Math.hypot(p.vx, p.vy) < 0.85
     );
@@ -3653,7 +3660,8 @@
         phase: 'set',
         offball: d.opp !== h,
         side: s.x < d.x ? -1 : 1,
-        highSide: cs[h.id]?.link?.mate === s.id ? cs[h.id].link.highSide : 0,
+        // 掩护人响应的是上一拍收到的呼叫。持球人在站定当拍已转肩，仍须保留约定的球侧。
+        highSide: call?.mate === s.id && call.h === h.id && d.opp === h ? call.highSide : 0,
         planted: { x: s.x, y: s.y }
       };
     }
@@ -4089,9 +4097,9 @@
         const side = Math.sign(G.players[mark].x - early.x) || -1;
         roll = { h:h.id, s:early.id, mark, side, roll:true, early:true, until:frame+50 };
       }
-      if (!wall && !T.handoff && !early) applyScreen(api, h, choices, out, off);
+      if (!wall && !T.handoff && !early) applyScreen(api, h, choices, out, off, link);
       // 实挡后掩护人可能因碰撞暂时失去站立资格。只保留已发生接触的接应，不延长掩护或减速。
-      if (!wall && P?.highSide && P.h===h && P.contact && !P.offball && T.pick!==P && !pick?.roll)
+      if (!wall && P?.highSide && P.h===h && P.contact && !P.offball && !T.pick && !pick?.roll)
         roll = { ...pick, roll:true, until:frame+50 };
       const c = choices[h.id];
       active = !early && c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
