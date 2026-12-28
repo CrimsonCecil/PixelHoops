@@ -5237,6 +5237,8 @@
     dx /= l; dy /= l;
     const P = tier === 3 ? { dur: K.br3Dur, d: K.br3D, mT: 0.45, st: K.br3St, k: 'fall' } : tier === 2 ? { dur: K.br2Dur, d: K.br2D, mT: 0.6, st: K.br2St, k: 'off' } : { dur: K.br1Dur, d: 0, mT: 0, st: 0, k: '' };
     sh.blkR = { tier: tier, t: G.time, dur: P.dur, dx: dx, dy: dy, d: P.d, mT: P.mT };
+    // 被盖后会清空出手动作，保留空中跳投的身份供双脚落地时交接。
+    if (tier === 2 && kind === 'shot' && sh.z > 0) sh.blkR.airShot = true;
     const heavy = tier === 3 && kind !== 'shot' && sh.z > 0.15 && P.st > 0 && hardRimContact(sh, df, 'block');
     if (tier >= 2 && (!heavy || K.fxHardContact <= 0)) shake(tier === 3 ? 5 : 3);
     if (P.st > 0) {
@@ -10757,8 +10759,10 @@
     const q=a.stopFeet, P=p.pose;
     q.lead ??= Math.max(0,dt-a.t);
     const phase=clamp((a.t+q.lead)/(a.jT+q.lead),0,1);
-    const f=p.face+P.shotTurn, c=Math.cos(f), s=Math.sin(f), scale=p.h/1.95;
-    const spread=q.halfHip+P.shotWidth*scale, split=P.shotStep*scale;
+    const body=p.col.body, h=body ? body.height*p.h/body.baseHeight : p.h;
+    const stance=PH.jumpStance(P,1+(h/1.95-1)*(body ? 1.55 : 1.7),q.halfHip);
+    const f=p.face+stance.turn, c=Math.cos(f), s=Math.sin(f);
+    const spread=q.halfHip+stance.gap, split=stance.step;
     const weight=1-sm(stridePhase(phase,.63,.99));
     P.shotPlant = { weight,start:weight };
     for (let i=0;i<2;i++) {
@@ -10766,7 +10770,7 @@
       const t=first ? stridePhase(phase,0,.31) : stridePhase(phase,.31,.70);
       // 从原脚印依次收脚。落下后锁住场地坐标，碰撞挪人时由真实腿长限位。
       const lead=first ? .045 : .009;
-      const mark=q.marks[i] || [p.x+p.vx*lead+sign*(s*spread+c*split),p.y+p.vy*lead+sign*(-c*spread+s*split),0];
+      const mark=q.marks[i] || [p.x+p.vx*lead+c*stance.offset+sign*(s*spread+c*split),p.y+p.vy*lead+s*stance.offset+sign*(-c*spread+s*split),0];
       if (t===1) q.marks[i]=mark;
       const foot=strideMix(q.feet[i],mark,sm(t));
       const lift=(first ? .16 : .125)*q.leg*Math.sin(Math.PI*t);
@@ -12873,7 +12877,15 @@
       P.shotLegs = !a.load || a.ft ? 'keep' : a.shotVariant || (a.v === 'pullup' ? 'brake' :
         a.movingForm ? 'moving' : 'keep');
     } else if (a?.type === 'airPass' && a.shotLegs && pl.z > 0) P.shotLegs = a.shotLegs;
-    else if (P.shotLegs) delete P.shotLegs;
+    else if (P.shotLegs && !(pl.blkR?.airShot && P.shotPhase != null)) delete P.shotLegs;
+    // 两脚背身后仰和转身后仰在跨步结束后才收脚。改传或中档封盖不打断腾空段。
+    if (pl.anim==='shoot' && a?.type==='shot' && (a.v==='postfade' || a.v==='spinfade') && a.jumped && !a.load) {
+      P.postFadeFeet = 1;
+    } else if (P.postFadeFeet) {
+      const carry = a?.type==='airPass' && a.source==='shot' || !a && (!pl.stun || pl.blkR?.airShot);
+      if (!carry || P.postFadeFeet<=dt/.16) delete P.postFadeFeet;
+      else if (!pl.z) P.postFadeFeet -= dt/.16;
+    }
     if (T.shotLine) P.shotLine = T.shotLine;
     else if (P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
@@ -12969,7 +12981,12 @@
         p.shotBend = .38;
       }
     } else if (p.shotPhase != null) {
-      if ((a?.type==='airPass' && a.source==='shot' || a?.type==='fake' && !a.postFake) && a.t < .12) {
+      if (!a && pl.blkR?.airShot && pl.anim === 'stun' && p.shotPhase < 1.5) {
+        // 封盖只打断出手。沿用上一帧的起跳方式，落地后用约 0.13 秒交还给踉跄步。
+        p.shotPhase = pl.z > 0 ? flightPhase(pl) : Math.max(1,p.shotPhase) + dt/.26;
+        p.shotFree = 1;
+        p.shotFade = 1-sm(stridePhase(p.shotPhase,1,1.5));
+      } else if ((a?.type==='airPass' && a.source==='shot' || a?.type==='fake' && !a.postFake) && a.t < .12) {
         // 假投真传时沿用起跳足形，再交还给传球收势。肩、腕仍由传球控制。
         if (a.fromAir || a.jf) p.shotPhase = pl.z>0 ? flightPhase(pl) : 1;
         if (a.pose0) p.shotTurn = a.pose0.shotTurn - (a.pose0.yaw || 0);
