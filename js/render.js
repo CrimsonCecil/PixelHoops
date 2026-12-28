@@ -1525,13 +1525,24 @@
         // 手臂交给 poseTarget（含伸向球的 IK，盖帽判定用手的位置），这里只改躯干 / 腿：越接近最高点身体越舒展、小腿越收
         const k = up ? sm(zr) : 1;
         T.lean = lp(0.1, -0.06, k); T.lB = lp(0.25, 0.8, zr); T.rB = lp(0.25, 0.5, zr); T.lA = 0.08 + 0.3 * zr; T.rA = 0.02 - 0.05 * zr; T.bob = (T.bob || 0) + 0.02 * zr;
+        if (a.challenge && !a.rbS) {
+          // 急扑时送同侧肩，异侧膝抬起配平；贴身起跳维持直立。
+          const { hand, rush } = a.challenge, drive = rush * sm(zr);
+          T.lean += .29 * drive;
+          T.tilt = -.13 * hand * drive;
+          T.lA += .37 * drive; T.lB += .29 * drive; T.rA -= .21 * drive;
+          if (hand < 0) { [T.lA, T.rA] = [T.rA, T.lA]; [T.lB, T.rB] = [T.rB, T.lB]; }
+        }
         return;
       }
-      const e = G.time - P.t, hold = P.hold != null ? P.hold : 0.12, SL = 0.07;
+      const e = G.time - P.t, hold = P.hold != null ? P.hold : 0.12, SL = P.T || 0.07;
       if (e < 0) return;
-      // 0~0.07 拍击：手从拍到球的点（ikB）跟着球砸到板上的 pin 点 / hold 贴板停顿（手钉在板上、膝收起）/ 之后 0.28s 收手下落
-      const B0 = a.ikB || P, k = sm(e / SL), Lp = loc(pl, P.x, P.y, P.z), sd = Lp.x >= 0 ? 1 : -1, L = loc(pl, lp(B0.x, P.x, k), lp(B0.y, P.y, k), lp(B0.z, P.z, k), 0.18 * sd);
+      // 触球手随钉板球路走同一段水平线和上抬弧，贴板时不再因转身换手。
+      const B0 = P.from || a.ikB || P, k = P.from ? cl(e / SL, 0, 1) : sm(e / SL);
+      const sd = a.hitArm || (loc(pl, P.x, P.y, P.z).x >= 0 ? 1 : -1);
+      const L = loc(pl, lp(B0.x, P.x, k), lp(B0.y, P.y, k), lp(B0.z, P.z, P.from ? Math.sqrt(k) : k), 0.18 * sd);
       const ik = arm(T, sd, L.x, L.y, L.z, L.Hh), O = sd > 0 ? 'aL' : 'aR';
+      if (P.from && ik.p < -Math.PI / 2) ik.p = Math.min(3.15, ik.p + Math.PI * 2);
       let w; if (e < SL + hold) w = 1; else w = 1 - sm((e - SL - hold) / 0.28);
       if (w <= 0) return;
       // 拍击那一下肘先弯一点再打直（甩腕感）
