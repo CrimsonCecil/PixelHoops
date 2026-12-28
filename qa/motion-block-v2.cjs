@@ -78,7 +78,11 @@ for (const [i,s] of sides.entries()) {
     assert(dist(g[2][foot],r[foot])<.001,'站定举手不拖脚');
   assert(g.slice(0,20).every(r=>r.z===0 && !r.blk && r.an==='def'),'站防不冒领盖帽');
   assert(run[12].an==='run' && run[12][hand]-run[12][other]>.65 && run[12].y<run[0].y-1,'快扑举手');
-  const hit=play({x:s*.5,y:.84,press:12,seed:21}), first=hit.find(r=>r.blk);
+  // 库里的个人举球使右侧提前一帧接触。保留原回合查触球与计数，另用两侧都能盖成的同一种子查挥臂。
+  const original=play({x:s*.5,y:.84,press:12,seed:21});
+  assert(original.some(r=>r.roll) && original.every(r=>r.blk<=1));
+  assert.equal(original.some(r=>r.blk),s===-1,'原站位左侧盖成、右侧提前触球未盖成');
+  const hit=play({x:s*.5,y:.84,press:12,seed:12}), first=hit.find(r=>r.blk);
   assert(first && first.style==='swat' && first.hit===s && first.lead===s && first.roll && first.state==='loose');
   assert(first['gap'+hand]<=limit && first['gap'+other]>limit,'实记触球手');
   const freeze=hit.find(r=>r.ht>.02), down=hit.find(r=>r.ht>=.18);

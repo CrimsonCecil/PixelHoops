@@ -275,11 +275,16 @@
   }
   function moves() {
     const { a, heat } = model, f = GM.SF[a.form] || GM.SF.std, d = GM.dunkPkg(a), m = GM.moveSet({ r: a, arch: a });
+    const shot = GM.personalShot(a), handles = GM.personalHandles(a), finishes = GM.personalFinishes(a);
+    const gallery = (id,title,list,hint) => list.length ? `<details id="pd-${id}" class="pd-move-list pd-routes">
+      <summary>${title}<small>${list.length} 种</small></summary>
+      <div><p class="pd-input">${hint}</p>${list.map(item => `<p data-route="${esc(item.id)}"><span>${esc(item.name)}</span><b>${esc(item.trigger)}</b></p>`).join('')}</div>
+    </details>` : '';
     const pairs = Object.values(GM.CB).filter(c => c.keys);
     const speed = f.sp <= 0.85 ? '极快' : f.sp <= 0.92 ? '快' : f.sp <= 1.04 ? '中等' : f.sp <= 1.15 ? '偏慢' : '慢';
     const height = f.blk <= 0.85 ? '高' : f.blk >= 1.1 ? '低' : '中';
     const cards = [
-      ['投篮包', f.name, `${m.pk.shot} · 出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'} · ${a.lefty ? '左手' : '右手'}` +
+      ['投篮节奏', f.name, `${m.pk.shot} · 出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'} · ${a.lefty ? '左手' : '右手'}` +
         (f.motion ? `。${f.two ? '先定球再伸臂' : '举球连着伸臂'}。短刻度起跳，长刻度送球，到顶松手。` : '')],
       ['上篮包', m.pk.lay, '普通上篮时的惯用动作。遇到封堵时可改用远端手或拉杆。'],
       ['扣篮包', d.name, Object.keys(DUNKS).filter(k => d.S[k]).map(k => DUNKS[k]).join(' / ') || '以上篮为主'],
@@ -292,13 +297,21 @@
         <label class="pd-zone-label"><span>查看区域</span><select id="pd-zone">${GM.HZ.map(z => `<option value="${z}"${z === zone ? ' selected' : ''}>${esc(GM.HZN[z])}</option>`).join('')}</select><strong class="pd-heat-text-${heat[zone] || 0}" id="pd-zone-level" aria-live="polite">${HEAT[heat[zone] || 0]}</strong></label>
       </section>
       <section class="pd-packages"><div class="pd-section-head"><h3>球员动作包</h3></div>
+        <article class="pd-personal" data-shot="${esc(shot.id)}">
+          <strong>个人跳投</strong><b>${esc(shot.baseName)}</b>
+          <p><span>举球</span>${esc(shot.upperName)}<span>随挥</span>${esc(shot.finishName)}</p>
+        </article>
+        ${gallery('moving','移动跳投',GM.movingShots(a),'侧推方向投篮可漂移，向后推可后仰。后撤步后立即投篮可衔接撤步跳投。')}
+        ${gallery('handles','个人运球',handles,'同手指持球一侧，反手指另一侧。单挑和 3v3 用方向配 L，5v5 用方向键。单独快拨右杆前要先运一拍。')}
+        ${gallery('lays','收步上篮',finishes.filter(x=>x.type==='layup'),'朝筐按投篮，收步后再拨新方向，保持到起跳。按住至少 65 毫秒。')}
+        ${gallery('dunks','收步跑扣',finishes.filter(x=>x.type==='dunk'),'空道冲刺，轻点投篮。收步后横斜拨或后拨至起跳，至少 65 毫秒。需先满足跑扣条件，单手或双手由原扣篮包决定。')}
         ${cards.map(([name, pack, desc]) => `<article class="pd-pack"><span>${name}</span><b>${esc(pack)}</b><p>${esc(desc)}</p></article>`).join('')}
         <details class="pd-move-list" id="pd-control"><summary>移动与换手<small>${m.pk.control.length} 种自动变化</small></summary>
           <div>${m.pk.control.map(x => `<p><span>${esc(x.name)}</span><b>${esc(x.trigger)}</b></p>`).join('')}</div>
         </details>
         <details class="pd-move-list" id="pd-pairs"><summary>双拍连招<small>${pairs.filter(c => a.hnd >= c.req).length} / ${pairs.length} 可用</small></summary>
           <div><p>以篮筐为前，${Math.round(GM.pairWindow() * 1000)} 毫秒内依次拨三个方向，左右可对调。键盘用 WASD，单挑和 3v3 最后一下同时按 L，5v5 最后一下点方向键。手柄前两下用左杆，最后快拨右杆。</p>
-            ${pairs.map(c => `<p><span>${esc(c.name)}</span><b>${esc(c.seq)}${a.hnd >= c.req ? '' : ' · 需控球 ' + Math.round(c.req * 99)}</b></p>`).join('')}
+            ${pairs.map(c => `<p><span>${esc(c.name)}</span><b>${esc(c.seq)}${!c.req ? ' · 基础' : a.hnd >= c.req ? '' : ' · 需控球 ' + Math.round(c.req * 99)}</b></p>`).join('')}
           </div>
         </details>
         <details class="pd-move-list" id="pd-situations"><summary>接投与终结<small>触发方式</small></summary>

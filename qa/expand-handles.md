@@ -12,11 +12,11 @@ const additions = PH.game.handleCatalog.filter(row => row.added === true)
 const liveId = PH.game.handleId(player)
 ```
 
-新增是既有操作的可触发球路。独立按键连招仍用 `PH.game.CB`，与球路数分开统计。不会改动原 8 套双拍的手势和时窗。演示、UI 接入及独立复核交给汇总窗口。
+新增是既有操作的可触发球路。独立按键连招仍用 `PH.game.CB`，与球路数分开统计。不会改动原 8 套双拍的手势和时窗。详情「动作·热区」按卡展示。
 
 ## 本轮范围
 
-基线 `1cec278`，保留目录前 62 条。新增 **360 条单拍球路**，合计 **422 条**。卡片可用量为 24、32 或 36 条。每张卡 6 至 9 个常用方向，每个方向 4 个情境。相同输入跨球员会复用路线。本轮独立按键连招新增 0 套，原 12 套含 8 套双拍维持原判定。单纯姿势变体、左右镜像、能力差导致的快慢和不同身高均计 0 条。无额外随机数、存档字段、录像输入或 AI 出招规则。
+基线 `1cec278`，保留目录前 62 条。新增 **360 条单拍球路**，另有 **4 套新双拍**，合计 **426 条**。卡片可用量为 24、32 或 36 条。每张卡 6 至 9 个常用方向，每个方向 4 个情境。相同输入跨球员会复用路线。独立连招由 12 套增至 16 套，双拍由 8 套增至 12 套。新增的靠肩退运、护髋横移全员可用。单纯姿势变体、左右镜像、能力差导致的快慢和不同身高均计 0 条。无额外随机数、存档字段、录像输入或 AI 出招规则。
 
 | 槽位 | Hs 站定同手 | Hm 跑动同手 | Ss 站定反手 | S 跑动反手 | FX 反手斜前 | FD 同手斜前 | BX 反手斜后 | B 正后 | BD 同手斜后 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -35,7 +35,7 @@ const liveId = PH.game.handleId(player)
 
 ## 全卡扫描和可复现验收
 
-在本目录运行 `node qa/expand-handles.cjs`。也可运行 `node qa/motion-handles-v2.cjs`，先实打原 62 条，再实打全部新增，最后对照 422 条目录严格全等。测试读 `PH.game.ARCH` 和 `PH.history.eraRoster`，无须启动浏览器。
+在本目录运行 `node qa/expand-handles.cjs`。也可运行 `node qa/motion-handles-v2.cjs`，先实打原 62 条和 4 套新双拍，再实打 360 条个人球路，最后对照 426 条目录严格全等。测试读 `PH.game.ARCH` 和 `PH.history.eraRoster`，无须启动浏览器。
 
 | 检查项 | 本地结果 |
 | --- | --- |
@@ -62,4 +62,4 @@ const liveId = PH.game.handleId(player)
 
 - `motion-handles`、`brain-handles`、`dribble-hands`、`dribble-stick-exit`、`dribble-combo`、`dribble-drill`、`combo-window`、`gather-dribble`、`sprint-dribble-tiers`、`t3-dribble-rebound`、`t3-handle-finish`、`motion-roster`。
 - `new-moves` 包含 3V3、训练、5V5、24 组不触发、旧横拨组合和 120 毫秒连招窗下仍为 350 毫秒的双拍窗。`replay-record`、`replay-inputs`、`replay-step` 验证录像。旧输入可以重放，相同方向可能呈现新增球路。
-- `node qa/motion-film.cjs --new` 在本地 Chrome 核对球员详情、8 套双拍、4 套投篮、3 套终结与原 30 帧演示。运行前用 `npm ci --prefix tencent --ignore-scripts` 安装项目锁定的服务器依赖，设置 `PH_PLAYWRIGHT` 与 `CHROME_PATH` 指向本地安装。
+- `node qa/motion-film.cjs --new` 在本地 Chrome 核对球员详情、12 套双拍、4 套投篮、3 套终结与原 30 帧演示。运行前用 `npm ci --prefix tencent --ignore-scripts` 安装项目锁定的服务器依赖，设置 `PH_PLAYWRIGHT` 与 `CHROME_PATH` 指向本地安装。

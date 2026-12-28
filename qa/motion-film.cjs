@@ -54,7 +54,33 @@ async function main(){
           assert((await extra.innerText()).includes('空中换手挑篮'));
           console.log('出招表',await pairs.locator('summary').innerText());
         }
-        await (process.argv.includes('--new')?page.locator('#pd-pairs'):guide).evaluate(el=>el.scrollIntoView({block:'center'}));
+        if(process.argv.includes('--expanded')){
+          for(const key of ['curry','giannis','maxey','y2026PHI_maxey']){
+            if(key!=='curry'){
+              await page.keyboard.press('Escape');
+              await page.evaluate(k=>PH.playerDetail.show(PH.game.ARCH[k],0,'选人',document.getElementById('front-solo')),key);
+              await page.locator('#pd-tab-moves').click();
+            }
+            const expected=await page.evaluate(k=>{
+              const g=PH.game,a=g.ARCH[k],r=g.personalFinishes(a);
+              return {shot:g.personalShot(a).id,moving:g.movingShots(a),handles:g.personalHandles(a),
+                lays:r.filter(x=>x.type==='layup'),dunks:r.filter(x=>x.type==='dunk')};
+            },key);
+            assert.equal(await page.locator('.pd-personal').getAttribute('data-shot'),expected.shot);
+            for(const id of ['moving','handles','lays','dunks']){
+              const ui=page.locator('#pd-'+id);
+              const rows=expected[id];
+              if(!rows.length){assert.equal(await ui.count(),0);continue;}
+              await ui.locator('summary').click();
+              assert.deepEqual(await ui.locator('[data-route]').evaluateAll(ns=>ns.map(n=>n.dataset.route)),rows.map(x=>x.id));
+              assert((await ui.innerText()).includes(rows.at(-1).trigger));
+              await ui.locator('summary').click();
+            }
+            console.log('PASS 个人动作',key,expected.shot,expected.moving.length,expected.handles.length,expected.lays.length,expected.dunks.length);
+          }
+          await page.locator('#pd-moving summary').click();
+          await page.locator('.pd-personal').evaluate(el=>el.scrollIntoView({block:'start'}));
+        }else await (process.argv.includes('--new')?page.locator('#pd-pairs'):guide).evaluate(el=>el.scrollIntoView({block:'center'}));
       }
       if(arg('--detail'))await page.screenshot({path:arg('--detail'),animations:'disabled'});
       await page.keyboard.press('Escape');
