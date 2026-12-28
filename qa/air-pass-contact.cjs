@@ -4,20 +4,23 @@ const { load } = require('./replay-record.cjs');
 const dt = 1 / 60;
 let seed = 1;
 const P = load(null, () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296));
+// 离手后五人场切到接球人，空摇杆也要给出完整轴值。
+P.input.read5 = () => ({ lx: 0, ly: 0, rx: 0, ry: 0 });
 const { game, T3, T5 } = P, G = game.G, A = game.t5;
 const profile = process.argv[2] ? JSON.parse(fs.readFileSync(process.argv[2], 'utf8').replace(/^\uFEFF/, '')) : {};
 const observe = process.env.PH_DISH_OBSERVE === '1';
 const check = (v, msg) => { if (!observe) assert(v, msg); };
-function scene({ mode = 't3', n = 7, rating, spill, light = false, space = true, policy = true, ground = false } = {}) {
+function scene({ mode = 't3', n = 7, rating, spill, light = false, space = true, policy = true, ground = false, twice = false } = {}) {
   seed = n; game.seed(n);
   P.TUNE.load(profile);
   if (spill != null) P.TUNE.set('l1_dishSpillP', spill);
   if (light) P.TUNE.set('l1_bdT1', 1);
   const full = mode === 't5', pos = full ? T5.T : T3.T;
   if (full) T5.start({ home: 'LAL', away: 'BOS', human: 0, travel: policy });
-  else T3.start({ slots: ['booker', 'jjj', 'bwallace', 'curry', 'lebron', 'shaq'].map(arch => ({ arch, role: 'human' })),
+  else T3.start({ slots: (twice ? ['wemby', 'jjj', 'klay', 'jgreen', 'curry', 'markkanen'] :
+    ['booker', 'jjj', 'bwallace', 'curry', 'lebron', 'shaq']).map(arch => ({ arch, role: 'human' })),
     local: 3, replay: false, clock: 24, travel: policy });
-  const p = G.players[full ? 0 : 3], d = G.players[full ? 9 : 2], r = G.players[full ? 1 : 4];
+  const p = G.players[full ? 0 : 3], d = G.players[full ? 9 : twice ? 0 : 2], r = G.players[full ? 1 : 4];
   if (full) { T5.setCtl(p, 'manual'); Object.assign(pos, { phase: 'live', sclock: 20, gclock: 220 }); }
   else Object.assign(pos, { nextPick: 99, nextPass: 0 });
   Object.assign(G, { phase: 'live', time: 10, bumpT: -9, pushT: -9, off: p.tm, needClear: false, chk: null, intro: null, shotClock: 20 });
@@ -29,6 +32,12 @@ function scene({ mode = 't3', n = 7, rating, spill, light = false, space = true,
   Object.assign(r, { x: -3.43, y: 6.022 });
   if (full) { p.r.bw = 0.82; p.r.str = 0.4; d.r.bw = 1.23; d.r.str = 0.93; }
   if (light) { d.r.bw = p.r.bw; d.r.str = p.r.str; d.h = p.h; }
+  if (twice) {
+    // 让默认和 C1 两种身体半径都能在第一帧轻碰。
+    d.y = 9.90;
+    p.vx = 2.8;
+    Object.assign(G.players[1], { x: 1.4, y: 9.02, face: Math.PI });
+  }
   if (!space) Object.assign(G.players.find(q => q.tm !== p.tm && q !== d), { x: r.x + 0.2, y: r.y + 0.35 });
   if (rating != null) {
     p.r.hnd = rating;
@@ -69,9 +78,40 @@ for (const mode of ['t3', 't5']) {
   check(w.hit && w.release === 'travel' && w.tov === 1 && w.passes === 0, mode + ': 持球落地只吹一次走步');
   check(mode === 't3' ? G.banner?.text === '走步' : travel.pos.cnt.viol === 1 && travel.pos.cnt.tov === 1, mode + ': 判罚和失误正确入账');
 
+  // 原开放站位仍由同样的重撞触发，验证同一个目标确实收到定向传球。
+  const elite = scene({ mode, n: 7, rating: 0.98, spill: 1 }), saved = run(elite);
+  const flight = mode === 't3' ? elite.pos.pass : elite.pos.ps;
+  console.log('Recovered:', saved);
+  check(saved.hit >= 0.4 && saved.release === 'pass' && saved.z > 0 && saved.passes === 1 &&
+    !saved.tov && flight.from === elite.p && flight.to === elite.r, mode + ': 传控高手受重撞后仍能向原队友传出');
+  for (let n = 0; n < 60 && G.ball.state === 'pass'; n++) elite.tick();
+  check(Number.isFinite(elite.r.x + elite.r.y) && elite.r.hasBall && !G.stats[elite.p.id].tov, mode + ': 受撞后队友接稳');
+  const cutoff = scene({ mode, n: 7, rating: 0.98, spill: 1 });
+  const a = cutoff.p.action;
+  for (let n = 0; n < 30 && a.releaseAt - a.t > dt; n++) cutoff.tick();
+  check(a.recovery === 'pass' && a.releaseAt > a.t && a.releaseAt - a.t <= dt, mode + ': 已稳住、尚差一帧离手');
+  G.shotClock = (a.releaseAt - a.t) / 2;
+  cutoff.tick();
+  check(!a.released && !cutoff.pos.cnt.jp && G.stats[cutoff.p.id].tov === 1, mode + ': 帧内先响计时器只记一次违例');
+
+  const sealed = scene({ mode, n: 7, rating: 0.98, spill: 0 });
+  const act = sealed.p.action;
+  for (let n = 0; n < 5 && !act.recovery; n++) sealed.tick();
+  check(act.recovery === 'pass', mode + ': 最初有安全线路');
+  const guard = G.players.find(q => q.tm !== sealed.off && q !== sealed.d);
+  Object.assign(guard, { x: sealed.r.x + .2, y: sealed.r.y + .35 });
+  // 撞击会短暂停帧，等到下一个实际推进的动作帧再检查。
+  const last = act.t;
+  for (let i = 0; i < 10 && act.t === last; i++) sealed.tick();
+  check(act.t > last && act.recovery === 'hold', mode + ': 接应人被封立即丢失线路');
+  Object.assign(guard, { x: 6, y: 2 });
+  const stopped = run(sealed);
+  check(stopped.release === 'travel' && stopped.tov === 1 && !stopped.passes, mode + ': 失线后不能反复重试');
+
+  // 同样的满级传控、撞击和种子，封住传线才能检验失衡抛球与后续球权。
   let f, kick;
   for (const n of [7, 8, 9, 10, 11]) {
-    f = scene({ mode, n, rating: 0.98, spill: 1 }); kick = run(f);
+    f = scene({ mode, n, rating: 0.98, spill: 1, space: false }); kick = run(f);
     if (kick.release === 'loose') break;
   }
   console.log('Spill:', kick);
@@ -96,7 +136,7 @@ for (const mode of ['t3', 't5']) {
 for (const who of ['receiving team', 'self']) {
   let f, o;
   for (const n of [7, 8, 9, 10]) {
-    f = scene({ n, rating: 0.98, spill: 1 }); o = run(f); if (o.release === 'loose') break;
+    f = scene({ n, rating: 0.98, spill: 1, space: false }); o = run(f); if (o.release === 'loose') break;
   }
   if (o.release !== 'loose') { check(false, '场景需先抛成活球'); continue; }
   if (who === 'self') {
@@ -104,6 +144,15 @@ for (const who of ['receiving team', 'self']) {
   } else {
     check(catchLive(f, f.r) === 0 && G.off === f.off && f.r.hasBall && !G.ball.dishFrom, '同队捡回不记失误，结束这次散球');
   }
+}
+{
+  // 同一送球动作先遭轻碰，再被第二名防守人顶回。不能沿用第一次的零偏差。
+  const f = scene({ twice: true, n: 87126 }), a = f.p.action;
+  check(a.bump && a.bump.t <= game.K.bdK1T && a.recovery === 'pass', '应先遇到轻碰');
+  const first = a.balanceError, target = a.targetId;
+  const o = run(f);
+  check(a.bump.t >= game.K.bdK2T && a.balanceError > first && o.release === 'pass' &&
+    o.passes === 1 && T3.T.pass.to.id === target && !o.tov, '二次受撞沿用同一目标，收紧控球把握，只离手一次');
 }
 const rates = [0.45, 0.94].map(rating => {
   let toss = 0;
