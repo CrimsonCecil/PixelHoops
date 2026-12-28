@@ -414,13 +414,26 @@
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : /^空接/.test(name || '') ? name : pts === 3 ? '三分' : '两分';
     A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
-  // 助攻（NBA 记录习惯）：接球后几秒内开始出手（起跳 / 收球那一刻，不算球飞行时间）、出手前拍球次数有限、没有背身要位。
-  // 接球直接突破得分算助攻，运球动作本身不取消助攻；持球拖太久、拍球太多或转入背身单打的不算。
+  // 接球时短暂背身护球也可能是传球直接创造的篮下机会。只给转向篮筐后立即上篮或扣篮保留资格。
+  // 记录起手时刻和拍球数，扣改上、球在空中或颠筐都不重新计时。
   function astMark(L, p) {
-    if (p.post) L.post = true;
-    if (L.shotAt == null && (shooting(p) || !p.hasBall)) { L.shotAt = G.time; L.b = Math.floor((p.drib || 0) / Math.PI); }
+    const a = p.action, elapsed = G.time - L.at;
+    const move = a?.type === 'move' ? a.kind : null;
+    if (p.post || a?.postOrigin || move?.startsWith('post')) L.post = true;
+    if ((p.post && elapsed > .3 + 1e-8) || a?.type === 'fake' || (move && move !== 'postface')) {
+      L.rimFeed = false;
+    }
+    if (L.shotAt == null && (shooting(p) || !p.hasBall)) {
+      L.shotAt = G.time;
+      L.b = Math.floor((p.drib || 0) / Math.PI);
+      L.rimFeed = L.rimFeed && elapsed <= .8 + 1e-8 && GM.distHoop(p) < 2.7 &&
+        (a?.type === 'layup' || a?.type === 'dunk');
+    }
   }
-  function astOk(L, p) { astMark(L, p); return L.shotAt - L.at <= tv('t3astT', 3) && L.b <= tv('t3astDrib', 3) && !L.post; }
+  function astOk(L, p) {
+    astMark(L, p);
+    return L.shotAt - L.at <= tv('t3astT', 3) && L.b <= tv('t3astDrib', 3) && (!L.post || L.rimFeed);
+  }
   function takeControl(p) {
     const c = T.control, prev = c.p;
     if (!p || p.off || p.tm !== c.tm || p === prev) return false;
@@ -3121,6 +3134,7 @@
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
+    T.lastPass.rimFeed = GM.distHoop(to) < 2.7;
     if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
