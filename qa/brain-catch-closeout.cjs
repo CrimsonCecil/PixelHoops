@@ -29,6 +29,13 @@ function run(scene,{key='gordon',side=1,quality=.7,mode='tape',seed=721,clock=18
     if(i>=3)marks.set(p,opp);
   });
   const still=(p,x,y)=>Object.assign(p,{x:x*side,y,vx:0,vy:0,speed:0});
+  if(mode==='mid' || mode==='midOpen'){
+    // 两人一起平移到弧内，远侧协防退回弱侧。只在空位组再撤掉领防。
+    h.x-=1.45*side;
+    d.x-=1.45*side;
+    still(P[5],-.5,10);
+    if(mode==='midOpen')still(d,1.3,11.7);
+  }
   if(mode==='drop') still(d,1.3,11.7);
   if(mode==='down') Object.assign(d,{stun:1.2,stunK:'fall'});
   if(mode==='tight')still(d,h.x*side-.85,h.y+.5);
@@ -65,7 +72,7 @@ function run(scene,{key='gordon',side=1,quality=.7,mode='tape',seed=721,clock=18
     if(G.lastShot || G.ball.state==='shot'){
       const q=G.lastShot;
       r.release=i;r.gap=+Math.min(...P.slice(3).map(p=>dist(h,p))).toFixed(2);
-      r.contest=+(q?.effectiveContest??q?.contest??-1).toFixed(2);r.pts=q?.pts;break;
+      r.contest=+(q?.effectiveContest??q?.contest??NaN).toFixed(2);r.pts=q?.pts;break;
     }
   }
   r.shift=+r.shift.toFixed(2);
@@ -94,6 +101,12 @@ for(const scene of [5573,5914])for(const side of [1,-1]){
   assert(tight.first!=='shot' && tight.shift>1,'贴身时避开正面防守');
   assert(help.first!=='shot' && help.risk>=rows[2].risk && (help.shift>1 || help.contest<.3 && help.release>10),
     '换人补位仍要读防守，离开后可以重选 '+JSON.stringify(help));
+  if(scene===5914) {
+    const mid=sample({mode:'mid'}), open=sample({mode:'midOpen'});
+    assert(mid.first!=='shot' && mid.shift>1 && mid.risk>open.risk,'中距离面对回扑要换角度');
+    assert(open.first==='shot' && open.pts===2 && open.tpa===0 && open.release<45 && open.contest<.3,
+      '撤走领防时保留中距离空位接投 '+JSON.stringify(open));
+  }
   console.log(scene,side,'扑防下先运开',rows.length,'接稳再传',rows.filter(r=>r.caught).length,
     '空位/快投手/抢钟离手帧',clear.release,fast.release,late.release);
 }
