@@ -529,6 +529,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'game' ? '-bank-angle-1' : '') +
     (['game','render','team3','brain3'].includes(name) ? '-meet-pass-1' : '') +
     (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
+    (name === 'brain3' ? '-catch-closeout-v1' : '') +
     (['game','team3','brain3','team5'].includes(name) ? '-offball-read-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
