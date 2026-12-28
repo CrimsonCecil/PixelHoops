@@ -55,7 +55,8 @@ async function main(){
           console.log('出招表',await pairs.locator('summary').innerText());
         }
         if(process.argv.includes('--expanded')){
-          for(const key of ['curry','giannis','maxey','y2026PHI_maxey']){
+          const passStyles = new Set();
+          for(const key of ['curry','giannis','maxey','y2026PHI_maxey','shaq','kyrie']){
             if(key!=='curry'){
               await page.keyboard.press('Escape');
               await page.evaluate(k=>PH.playerDetail.show(PH.game.ARCH[k],0,'选人',document.getElementById('front-solo')),key);
@@ -64,9 +65,16 @@ async function main(){
             const expected=await page.evaluate(k=>{
               const g=PH.game,a=g.ARCH[k],r=g.personalFinishes(a);
               return {shot:g.personalShot(a).id,moving:g.movingShots(a),handles:g.personalHandles(a),
+                grace:Math.round(PH.AirPass.profile(a).grace*1000),
                 lays:r.filter(x=>x.type==='layup'),dunks:r.filter(x=>x.type==='dunk')};
             },key);
             assert.equal(await page.locator('.pd-personal').getAttribute('data-shot'),expected.shot);
+            const pack=page.locator('.pd-pack').filter({hasText:'假投真传'});
+            assert.equal(await pack.locator('span').innerText(),'传球包');
+            const style=await pack.locator('b').innerText();
+            assert.match(style,/^[\u4e00-\u9fff]{2,6}$/);
+            passStyles.add(style);
+            assert((await pack.locator('p').innerText()).includes(expected.grace+' 毫秒'));
             for(const id of ['moving','handles','lays','dunks']){
               const ui=page.locator('#pd-'+id);
               const rows=expected[id];
@@ -78,6 +86,7 @@ async function main(){
             }
             console.log('PASS 个人动作',key,expected.shot,expected.moving.length,expected.handles.length,expected.lays.length,expected.dunks.length);
           }
+          assert(passStyles.size>1,'传球包名称随出球节奏变化');
           await page.locator('#pd-moving summary').click();
           await page.locator('.pd-personal').evaluate(el=>el.scrollIntoView({block:'start'}));
         }else await (process.argv.includes('--new')?page.locator('#pd-pairs'):guide).evaluate(el=>el.scrollIntoView({block:'center'}));
