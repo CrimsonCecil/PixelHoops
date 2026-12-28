@@ -461,7 +461,7 @@
 
   // ---------- 地板 ----------
   function hash(n) { n = (n ^ 61) ^ (n >>> 16); n = (n + (n << 3)) | 0; n ^= n >>> 4; n = Math.imul(n, 0x27d4eb2d); n ^= n >>> 15; return n >>> 0; }
-  function courtShake(c, F, time, project) {
+  function courtShake(c, F, time, project, gain = 1) {
     const q = F.contactKick;
     if (q && q.t < q.T) {
       const here = project(q.x, q.y, q.z);
@@ -475,9 +475,10 @@
         return;
       }
     }
-    if (F.shake > 0.3) {
+    const strength = F.shake * gain;
+    if (strength > .3) {
       const h = hash((time * 60) | 0);
-      c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * F.shake), Math.round((((h >>> 8) & 255) / 255 - 0.5) * F.shake));
+      c.setTransform(1, 0, 0, 1, Math.round(((h & 255) / 255 - 0.5) * strength), Math.round((((h >>> 8) & 255) / 255 - 0.5) * strength));
     }
   }
   // xy 把比赛坐标转到当前转播或 2K 机位的坐标；叠加只对本次绘制有效，不写基础跟随器。
@@ -4490,11 +4491,20 @@
   // 不回写 G.focus、配置或回放帧。按持球人的活动范围留出换手空间，避免跟着每次运球左右晃。
   let duelFrame = null;
   function frameDuel(G, dt, slot) {
-    const b = G.ball, p = b.state === 'held' ? G.players[b.holder] : null;
+    const b = G.ball, checking = G.phase === 'check';
+    const p = checking ? G.players[G.off] : b.state === 'held' ? G.players[b.holder] : null;
     const me = G.players[slot] || G.players[0], opp = G.players[me === G.players[0] ? 1 : 0];
-    if (duelFrame?.players !== G.players) duelFrame = { players: G.players, back: 0, dx: 0, dy: 0, lead: 0, biasX: 0, biasY: 0,
-      x: G.focus.cx, y: G.focus.cy, self: CAMV.trackBall ? 0 : 1 };
+    if (duelFrame?.players !== G.players || (checking && !duelFrame.checking)) {
+      duelFrame = { players: G.players, back: 0, dx: 0, dy: 0, lead: 0, biasX: 0, biasY: 0,
+        x: checking ? me.x * CAMV.follow : G.focus.cx, y: checking ? me.y - CAMV.dist : G.focus.cy,
+        self: CAMV.trackBall ? 0 : 1, checkX: 0, checkY: 0 };
+    }
     const prev = duelFrame, decay = Math.exp(-7 * dt), side = (W / 2 - 12) / cam.F;
+    prev.checking = checking;
+    // 跟球模式洗球时对准接球人，不追击地传球。接稳后逐渐交还给本场的跟球焦点。
+    const followDecay = Math.exp(-PH.game.K.camFolK * dt);
+    prev.checkX = checking ? p.x * CAMV.follow - G.focus.cx : prev.checkX * followDecay;
+    prev.checkY = checking ? p.y - CAMV.dist - G.focus.cy : prev.checkY * followDecay;
     // 联机双方共用房主发来的跟球焦点。仅在本机合成跟人机位，换球权时不换人。
     const weight = CAMV.trackBall ? 0 : 1;
     prev.self += (weight - prev.self) * (1 - decay);
@@ -4503,7 +4513,7 @@
       const limit = 3.4 + Math.max(0, CAMV.zoom - 1) * 6;
       const tx = Math.max(-limit, Math.min(limit, me.x * CAMV.follow));
       const ty = Math.max(2, Math.min(9, me.y)) - CAMV.dist;
-      const k = 1 - Math.exp(-PH.game.K.camFolK * dt);
+      const k = 1 - followDecay;
       prev.x += (tx - prev.x) * k;
       prev.y += (ty - prev.y) * k;
       cam.x += (prev.x - G.focus.cx) * prev.self;
@@ -4525,6 +4535,8 @@
       prev.x = G.focus.cx; prev.y = G.focus.cy;
       prev.biasX = prev.biasY = 0;
     }
+    cam.x += prev.checkX * (1 - prev.self);
+    cam.y += prev.checkY * (1 - prev.self);
     let left = -Infinity, right = Infinity;
     const bounds = [];
     function include(x, y, z, width, radius, pad) {
@@ -4536,8 +4548,9 @@
     include(HOOP.x, HOOP.y, HOOP.z, .35, 0, 19);
     if (p) {
       // 后撤运球时给下一拍落地预留空间，不让镜头随球弹跳。
-      prev.lead = Math.max(prev.lead * decay, Math.min(.8, -(p.vy || 0) * .12));
-      include(p.x, p.y - prev.lead, 0, .72, 0, 23);
+      const lead = Math.max(0, Math.min(.45, -(p.vy || 0) * .07));
+      prev.lead += (lead - prev.lead) * (1 - Math.exp(-9 * dt));
+      include(p.x, p.y - .25 - prev.lead, 0, .72, 0, 23);
       include(p.x, p.y, p.z + p.h, 1.18, .13, 8);
     } else prev.lead = 0;
     if (weight) {
@@ -4578,6 +4591,24 @@
     prev.dy = Math.max(top - cy, Math.min(bottom - cy, prev.dy * decay));
     cam.x += prev.dx; cam.y -= back * cam.fy; cam.z -= back * cam.fz;
     cam.oy += prev.dy;
+  }
+  // 机位交接时从上一帧的实际投影过渡，正常跟随不再额外延迟。
+  let duelView = null;
+  function blendDuel(G, dt, framing) {
+    const pose = { x: cam.x, y: cam.y, z: cam.z, oy: cam.oy };
+    const last = duelView?.players === G.players ? duelView : null;
+    const check = G.phase === 'check';
+    if (last && (framing !== last.framing || check && !last.check)) {
+      last.from = last.pose; last.age = 0; last.duration = check ? .48 : .28;
+    }
+    if (last?.from) {
+      last.age += dt;
+      const t = Math.min(1, last.age / last.duration), k = t * t * (3 - 2 * t);
+      for (const key of Object.keys(pose)) cam[key] = pose[key] = last.from[key] + (pose[key] - last.from[key]) * k;
+      if (t === 1) last.from = null;
+    }
+    duelView = last || { players: G.players };
+    Object.assign(duelView, { pose, check, framing });
   }
   function camera1(G, RP) {
     cam.x = G.focus.cx + (G.camShift || 0); cam.y = G.focus.cy; cam.z = CAMV.height; cam.F = 400 * CAMV.zoom;
@@ -4637,9 +4668,12 @@
     const warmCam = courtside && G.mode === 't3' ? { ...cam } : null;
     if (courtside) frameDemo(dt, G);
     const rimSlow = !courtside && !RP && PH.game.rimSlowActive(G);
-    if ((G.mode === 'cpu' || G.mode === '2p') && G.phase === 'live' && !G.intro && !G.cz && !G.cutin &&
-        !replay && !courtside && !rimSlow && !PH.tapeView?.open) frameDuel(G, dt, duelSlot);
+    const duel = (G.mode === 'cpu' || G.mode === '2p') && !G.intro && !replay && !courtside && !PH.tapeView?.open;
+    const framing = duel && (G.phase === 'live' || G.phase === 'check') && !G.cz;
+    if (framing) frameDuel(G, dt, duelSlot);
     else duelFrame = null;
+    if (duel) blendDuel(G, dt, framing);
+    else duelView = null;
     if (courtside || RP || G.intro || rimFrameOf !== G.players) { rimFrameOf = G.players; rimFrameY = 0; }
     if (rimSlow) {
       // 慢放开始时让球露在黑边和比分牌下面；保持取景到结果揭晓，再回到比赛机位。
@@ -4659,7 +4693,10 @@
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = SKY; ctx.fillRect(0, 0, W, H);
-    courtShake(ctx, F, G.time, proj);
+    // 单挑贴防和运球期间不让普通身体接触反复抖动球场。重撞的定向反馈、扣篮落筐和盖帽保留。
+    const dribbling = duel && G.phase === 'live' && b.state === 'held' && !b.dead &&
+      !['shot', 'layup', 'dunk'].includes(G.players[b.holder]?.action?.type);
+    courtShake(ctx, F, G.time, proj, dribbling ? .16 : 1);
     const first = drawFloor();
     // 回放可转满一圈，侧拍经过 90° / 270° 时不能让看台因 tan 的奇点跳到另一端。
     const pan = (RP?.rc || G.mode === 'cinema') ? cam.sa : Math.tan(cam.yaw);
