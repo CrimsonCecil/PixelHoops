@@ -1300,6 +1300,32 @@
     return { u, x: lerp(P.x0, P.ex ?? P.tx, u), y: lerp(P.y0, P.ey ?? P.ty, u),
       z: P.lin ? lerp(P.z0, P.ez, u) : A5.passHeight(P.kind, P.z0, P.ez ?? k.tz, P.ap ?? k.ap, u) };
   }
+  // 被动截传只预判一次。迎球手先伸向交点，另一手只在胸前球才跟进；用真实掌心验收，不能用人距代替。
+  function readPassHand(P, I, old, dt) {
+    const d = I.d, b = G.ball, left = P.T * I.u - P.t;
+    if (left > .11 || d.off || d.stun > 0 || d.action || d.hasBall || A5.passStealBlocked(d,P)) return;
+    const u = clamp(1 + left / dt, 0, 1);
+    const at = left > 0 ? passPoint(P, left) : {
+      x: lerp(old.x,b.x,u), y: lerp(old.y,b.y,u), z: lerp(old.z,b.z,u)
+    };
+    if (!at || at.z > d.z + d.h + .12 || dist(at,d) > Math.max(TV.t5_int_grab,TV.t5_int_deflD)) return;
+    const c = Math.cos(d.face), s = Math.sin(d.face);
+    const side = (at.x-d.x)*s - (at.y-d.y)*c, high = at.z-d.z > d.h*.78;
+    const k = PH.rig(d,d.pose,false), hands = { follow:.12, lane5:true };
+    const w = clamp(1 - left / .11, 0, 1);
+    for (const arm of ['L','R']) {
+      const sign = arm === 'L' ? -1 : 1;
+      const lead = (I.side ??= Math.sign(side) || 1) === sign;
+      const close = lead ? w : Math.abs(side) < .32 && !high ? w*w : .22*w;
+      const target = [at.x + sign*.075*s, at.y - sign*.075*c, at.z + (high ? -.045 : .025)];
+      hands[arm] = k['hand'+arm].map((v,i) => lerp(v,target[i],close));
+    }
+    d.pose.passHands = hands;
+    if (left > 0) return;
+    const rig = PH.dishRig(d), gap = h => hyp(h[0]-at.x,h[1]-at.y,h[2]-at.z);
+    const hand = gap(rig.handL) < gap(rig.handR) ? rig.handL : rig.handR;
+    if (gap(hand) <= PH.render.BALL_R) return { hand, at, read:true };
+  }
   function claimPass(P, d, touch) {
     const b = G.ball, r = P.to;
     G.stats[P.from.id].tov++; if (r?.rk) r.rk.st.drop++;
@@ -1307,7 +1333,10 @@
     if (touch) Object.assign(b, touch.at);
     A5.passIntercept(d, T.hum >= 0 ? T.hum : null, touch?.hand);
     T.ps = null; b.state = 'loose'; b.vz = b.vx = b.vy = 0;
-    if (!touch) { b.x = d.x; b.y = d.y; b.z = 1; fltS('抢断', d); }
+    if (touch?.read) {
+      Object.assign(d.pose.passHands, { intercept:true, secured:true });
+      fltS('抢断', d);
+    }
     G.stats[d.id].stl++; A5.vo(d, 'steal', 'pri'); if (A5.vic) A5.vic(P.from, 'stolen');
     if (P.rec) P.rec.res = 'int';
     A5.pickup(d, 'intercept');
@@ -1418,12 +1447,12 @@
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     const hit = A5.passStealHit(P, old, dt);
     if (hit) { claimPass(P, hit.p, hit); return; }
-    const I = P.int;
+    const I = P.int, read = I && !I.done && readPassHand(P,I,old,dt);
     if (I && !I.done && u >= I.u) {
       I.done = true; const d = I.d;
-      const free = !d.off && d.stun <= 0 && !A5.passStealBlocked(d, P);
-      if (free && dist(d, b) < TV.t5_int_grab && rnd() < I.ch) { claimPass(P, d); return; }
-      if (free && dist(d, b) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
+      if (read && dist(d, read.at) < TV.t5_int_grab && rnd() < I.ch) { claimPass(P, d, read); return; }
+      if (read && dist(d, read.at) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
+        Object.assign(b, read.at);
         T.ps = null; b.state = 'loose'; b.vx = -b.vx * 0.3 + rr(-2, 2); b.vy = -b.vy * 0.3 + rr(-2, 2); b.vz = 1.5; b.lastTouch = d.id; b.noPick = 0.15;
         A5.sfx('poke'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
         T.lostPass = { t: T.time, from: P.from, to: P.to, by: d, rec: P.rec, shown: true }; return;

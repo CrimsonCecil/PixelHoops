@@ -1848,7 +1848,7 @@
     T[arm + 'e'] = lerpN(T[arm + 'e'], 0.08, w);
   }
 
-  function gripArm(k, side, end, gathering, bounded = false, atContact = false) {
+  function gripArm(k, side, end, gathering, bounded = false, atContact = false, elbowGuide) {
     const sh = k['sh' + side], el = k['el' + side], hand = k['hand' + side];
     const diff = (a, b) => a.map((x, i) => x - b[i]), dot = (a, b) => a.reduce((s, x, i) => s + x * b[i], 0);
     const axis = diff(end, sh), d0 = Math.hypot(...axis);
@@ -1861,7 +1861,7 @@
     const reach = atContact ? 1 : Math.max(1, d / ((ua + fa) * 0.99)); ua *= reach; fa *= reach;
     const along = Math.max(-ua, Math.min(ua, (d * d + ua * ua - fa * fa) / (2 * d)));
     const perp = (a) => { const t = dot(a, v); return a.map((x, i) => x - t * v[i]); };
-    let bend = perp(upper), n = Math.hypot(...bend);
+    let bend = perp(elbowGuide || upper), n = Math.hypot(...bend);
     if (n < 0.001) { bend = perp(Math.abs(v[2]) < 0.9 ? [0, 0, -1] : [0, -1, 0]); n = Math.hypot(...bend); }
     const h = Math.sqrt(Math.max(0, ua * ua - along * along)), fg = diff(k['fg' + side], hand);
     k['el' + side] = sh.map((x, i) => x + v[i] * along + bend[i] * h / n);
@@ -2051,15 +2051,16 @@
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
     // 捞两鞋之间的低球要先屈髋坐后，不把球员根节点或脚底拉去球位。
-    if (P.scoopBack > 0.001) {
-      const back = P.scoopBack * Hh;
+    if (P.scoopBack > 0.001 || P.stealDrive) {
+      // 抢断向跨出的脚转移重心，鞋和碰撞位置不随手移动。
+      const back = ((P.scoopBack || 0) - (P.stealDrive || 0)) * Hh;
       for (const n of ['hipL', 'hipR', 'pelvis', 'chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
         k[n][0] -= fx * back; k[n][1] -= fy * back;
       }
       for (const s of ['L', 'R']) k['knee' + s] = bendKnee(k['hip' + s], k['knee' + s], k['foot' + s], th, sh);
     }
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist;
+    const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist;
     if (torsoTurn) {
       const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
@@ -2084,13 +2085,14 @@
     }
     if (grip && P === pl.pose && pl.grip) finishGrip(k, pl);
     if (grip && P === pl.pose && P.passHands) {
-      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!(P.passHands.intercept || P.passHands.oop || P.passHands.loose || P.passHands.secured));
+      for (const side of ['L', 'R']) gripArm(k, side, P.passHands[side], false, !!(P.passHands.intercept || P.passHands.lane5 || P.passHands.oop || P.passHands.loose || P.passHands.secured));
     }
+    if (P.stealHand) stealArm(k, pl, P.stealHand);
     if (grip && P === pl.pose && P.ftHand) gripArm(k, P.ftHand.side, P.ftHand.target, false, true);
     return k;
   }
   PH.rig = rig;
-  const torsoYaw = p => p.face + (p.pose.yaw || 0) + (p.pose.dishTwist || p.pose.laneTwist || p.pose.stripTwist || 0);
+  const torsoYaw = p => p.face + (p.pose.yaw || 0) + (p.pose.dishTwist || p.pose.laneTwist || p.pose.stripTwist || p.pose.stealTwist || 0);
   PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook || p.pose.stripLook || 0);
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
@@ -2240,6 +2242,18 @@
       gripArm(k, side, target.map((v,i) => lerpN(k['hand'+side][i], v, w)), false, true, true);
     }
   }
+  // 坐标随人转向。两种骨架各按肩肘腕长度求解，伸到极限也不能把前臂拉长。
+  function stealArm(k, p, { side, local, elbow }) {
+    const [x,y,z] = local, c = Math.cos(p.face), s = Math.sin(p.face);
+    // 沿上一拍的肘位屈伸，避免手掌穿过原上臂方向时肘尖翻边。
+    const sh = k['sh'+side];
+    const guide = elbow && [p.x + s*elbow[0] + c*elbow[1] - sh[0],
+      p.y - c*elbow[0] + s*elbow[1] - sh[1], p.z + elbow[2] - sh[2]];
+    gripArm(k, side, [p.x + s*x + c*y, p.y - c*x + s*y, p.z + z], false, true, true, guide);
+    const palm = k['hand'+side], joint = k['el'+side];
+    const length = distance3(k['fg'+side],palm) / (distance3(palm,joint) || 1);
+    k['fg'+side] = palm.map((v,i) => v + (v-joint[i])*length);
+  }
   function visualRig(pl, ftHand = pl.pose.ftHand) {
     const body = pl.col.body, oop = pl.grip?.oop;
     const k = rig(pl, pl.pose, !body && !pl.grip && !pl.pose.ftHand && !pl.pose.shotSupport, body);
@@ -2302,6 +2316,7 @@
     if (hold && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport) postGrip(k, pl, hold);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
+    if (pl.pose.stealHand) stealArm(k, pl, pl.pose.stealHand);
     const scoop = pl.pose.scoopHand;
     if (scoop) {
       const [x, y, z] = scoop.local, c = Math.cos(pl.face), s = Math.sin(pl.face);
