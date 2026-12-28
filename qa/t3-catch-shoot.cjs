@@ -38,11 +38,15 @@ const OFF = { t3oCS: 0, t3oCutV: 0 };
     let pass = null;
     for (let i = 0; i < 40 && !pass; i++) { run(1 / 60, { 0: { ...A.zeroInp(), mx: i > 2 ? 0.71 : 0, my: i > 2 ? 0.7 : 0, pass: i > 2 && i < 6 } }); pass = T3.T.pass; }
     assert(pass && pass.to === sh, '球传向底角的射手');
-    let caught = null, shotAt = null;
+    let caught = null, shotAt = null, attempt, started;
     for (let i = 0; i < 150 && shotAt == null; i++) {
       run(1 / 60);
       if (caught == null && sh.hasBall) caught = G.time;
-      if (caught != null && sh.action && sh.action.type === 'shot') shotAt = G.time - caught;
+      // 假投也会先出现 shot。用离地或离手确认真投，保留从接球到起手的原计时。
+      if (caught != null && sh.action?.type === 'shot') {
+        if (sh.action !== attempt) { attempt = sh.action; started = G.time; }
+        if (sh.z > .01 || sh.action.released) shotAt = started - caught;
+      }
       if (caught != null && G.time - caught > 0.6) break;
     }
     assert(caught != null, '射手接到球');

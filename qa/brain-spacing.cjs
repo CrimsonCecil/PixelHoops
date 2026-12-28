@@ -23,7 +23,8 @@ function probe(at,side,wing='klay',stopped=false){
       trace.corner=corner(p);
       trace.depth=dist(p,A.HOOP);
     }
-    if(after!==before&&after?.[1]&&h.hasBall){
+    // 早传后仍在跑向落点，计到接球为止。不能把出球后的站稳、反切和横移全截掉。
+    if(after!==before&&after?.[1]&&h.hasBall || pass?.to===p && (T3.T.pass===pass || p.hasBall)){
       if(corner(p)&&p.speed<1)trace.still++;
       trace.advance=Math.max(trace.advance,dist(start[1],A.HOOP)-dist(p,A.HOOP));
       trace.cross=Math.max(trace.cross,p.x*side);

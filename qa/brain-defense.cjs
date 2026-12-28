@@ -90,7 +90,9 @@ function run(name,tm,side,legacy) {
   Object.assign(h,{gotT:30,catchDribbled:true,gaUsed:true,gather:false,dribDead:false});
   for (const p of P) {
     const q=p.tm!==tm?p.opp:p===h?H:h;
-    p.face=Math.atan2(q.y-p.y,q.x-p.x);
+    // 首帧比的是两位都看到球时谁来帮忙。完全背球的转身延迟由 brain-guard-turn 单测。
+    const look=p.tm!==tm && ['drive','swap','late','stun','contain'].includes(name) ? h : q;
+    p.face=Math.atan2(look.y-p.y,look.x-p.x);
   }
   game.seed(random=seed);
   const row={name,tm,side,legacy,keys,policy,help:null,reads:[],steps:[],front:0,tag:0,passes:[],catches:[],actions:[]};

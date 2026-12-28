@@ -31,7 +31,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
   ] : driving ? [[0,line],[-6.65,11.7],[6.65,11.7],[1.35,line-1.26],[x,line+y],[5.92,11.85]] :
     [[0,line],[-3.6,6.2],[3.6,6.2],[x,line+y],[-3.35,wingMark],[3.35,wingMark]];
   if(second==='free') at[5]=[-2.94,11.8,-1.4,0];
-  if(second==='deny') at[4]=[-2.15,10.81,0,0];
+  if(second==='deny' || second==='recover') at[4]=[second==='deny' ? -2.15 : -1.8,10.81,0,0];
   P.forEach((p,i)=>{
     const [x,y]=at[i],opp=P[(i+3)%6];
     Object.assign(p,{x,y,vx:0,vy:0,speed:0,stam:82,stun:0,cd:0,z:0,vz:0,action:null,hasBall:false,
@@ -67,6 +67,8 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
       if(['layup','shot','dunk'].includes(h.action.type))r.release=true;
     }
     if(T.pass?.from===h&&!r.pass){
+      const pick=T.brain.last?.[h.id]?.options?.find(o=>o.kind==='pass' && !o.blocked && o.to===T.pass.to.id);
+      if(pick) r.lane={gap:pick.receiveSpace,margin:pick.passLine-pick.passLimit,recover:pick.canRecover};
       r.frame=i;
       r.pass=T.pass.to.arch.key;
       r.handoff=!!T.pass.route?.handoff;
@@ -112,13 +114,21 @@ for (let i=1;i<6;i++) {
 assert.deepEqual(turns,['harden','harden','klay','harden','harden','klay'],'替内线开球不能吞掉其他队友的轮换');
 }
 const drop=play('gafford'), creator=play('harden');
+// 同一位主攻手面对接应人被贴住、接应人跑出空位两档防守。严格自投对照只留给没有传球优势的场景。
+const guarded={wingMark:6.25}, solo=play('harden',guarded), short=play('gafford',guarded);
 const free=play('gafford',{x:-3,y:-1}), low=play('gafford',{depth:3,y:.95,clear:false});
 // 主防再往篮下退一步，另测两翼让出直接传球线以及读秒时的选择。
 const deep=play('gafford',{y:3.8}), live=play('gafford',{clear:false,wingMark:8.6}), late=play('gafford',{clock:1.65});
 console.table({drop,deep,creator,free,low,live,late});
 assert(drop.handoff&&drop.caught&&drop.min>4&&!drop.handle,'清球后正面沉退，应在外围递手给接应人并接稳');
 assert(deep.caught&&deep.min>4&&!deep.handle,'沉退更深但仍能护筐，不能当作空篮一路直冲');
-assert(creator.handle&&creator.shot,'同样站位的主攻手应保留运招和自主出手');
+assert(solo.handle && solo.shot && solo.fga===1,'传球线被贴住，主攻手应保留运招和自主出手');
+assert(short.handoff && short.caught && short.min>4 && !short.handle,'同站位终结型内线应在外围完成交接');
+assert(creator.handle && !creator.handoff,'主攻手必须先运招创造机会');
+if (creator.pass) {
+  assert(creator.caught && creator.lane?.gap>2.5 && creator.lane.margin>.5 && !creator.lane.recover,
+    '打出机会后只有能接稳的大空位才值得放弃自主出手 '+JSON.stringify(creator));
+} else assert(creator.shot && creator.fga===1);
 assert(free.shot&&free.actions.some(k=>k==='dunk'||k==='layup'),'主防已落后，空篮可以自己上扣');
 assert(low.post&&low.shot,'近筐受阻应保留背身进攻和终结');
 assert(live.caught&&!live.handoff&&live.min>4&&!live.handle,'正常高位持球也能在深入禁区前交球');
@@ -143,6 +153,10 @@ for(const arch of ['nash','lebron']) {
   const take=read('free'), give=read('help'), wait=read('deny');
   assert(take.shot && !take.pass && take.fga===1 && take.actions.some(k=>k==='dunk'||k==='layup'),JSON.stringify(take));
   assert(give.pass==='portis' && give.caught && give.frame<6 && !give.release,JSON.stringify(give));
-  assert(wait.frame>give.frame && wait.pass==='portis' && wait.caught,JSON.stringify(wait));
+  // 同样先封线。防守能追到传球路线上时，持球人须等到可靠的新接应点。
+  const recover=read('recover');
+  assert(recover.frame>give.frame && recover.pass==='portis' && recover.caught,JSON.stringify(recover));
+  assert(wait.frame>give.frame && wait.caught && (wait.pass==='portis' ||
+    wait.pass==='markkanen' && wait.lane?.gap>1.6 && wait.lane.margin>.5 && !wait.lane.recover),JSON.stringify(wait));
   console.log(arch,'补防与传线对照',take.actions,give.frame,wait.frame);
 }
