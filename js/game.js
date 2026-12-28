@@ -6784,6 +6784,23 @@
     const takeoff = shotTakeoff(form, ideal, 'drift');
     return SV.drift.lat * (ideal - takeoff);
   }
+  // 背身脚步走完后再看当前距离。背身按投篮键不一定能做出勾手。
+  function postShotVariant(pl, q, d, postD, follow) {
+    const away = q.l > 0.35 && q.fwd < -0.35;
+    if (away) return Math.abs(q.lat) > K.poOneLat ? 'postfade1' : 'postfade';
+    if (follow) {
+      if (follow.kind === 'postdrop' && d < 3.8) return 'drophook';
+      if (follow.kind === 'postshim' && follow.bite) return 'shimshot';
+      if (follow.kind === 'postspin') return 'spinfade';
+    }
+    if ((pl.post || follow) && q.l > 0.35 && Math.abs(q.lat) > Math.abs(q.fwd)) return 'poSpinShot';
+    if (postD < Math.min(4.8, hookRng(pl)) && sigOf(pl, 'hook') >= 0.5) return 'hook';
+    return q.l > 0.35 && q.fwd > 0.35 ? 'postfront' : 'turn';
+  }
+  function postHookReady(pl, at) {
+    const d = distHoop(pl), follow = postFollow(pl, at) ? pl.postMove : null;
+    return (!pl.postFaceLock || !!follow) && !!SV[postShotVariant(pl, { l: 0 }, d, d, follow)].hook;
+  }
   function startShot(pl, inp, btn, cancelVariant, postAt = inp.rsHold && pl.rsGesture ? pl.rsGesture.t : G.time, shotDir, inputTime = G.time) {
     const follow = postFollow(pl, postAt) ? pl.postMove : null;
     const d = distHoop(pl), q = inDir(pl, inp), df = OP(pl), postSide = follow ? follow.side : null;
@@ -6793,13 +6810,7 @@
     if (cancelVariant) v = cancelVariant;
     else if (pl.uuShot && G.time <= pl.uuShot.until && pl.uuShot.mv === 'uuBack') v = 'stepback';
     else if (pl.post || follow || (backTurn(pl) && d < 6.5)) {
-      const away = q.l > 0.35 && q.fwd < -0.35;
-      v = away ? Math.abs(q.lat) > K.poOneLat ? 'postfade1' : 'postfade' : (pl.post || follow) && q.l > 0.35 && Math.abs(q.lat) > Math.abs(q.fwd) ? 'poSpinShot' : postD < Math.min(4.8, hookRng(pl)) && sigOf(pl, 'hook') >= 0.5 ? 'hook' : q.l > 0.35 && q.fwd > 0.35 ? 'postfront' : 'turn';
-      if (follow && !away) {
-        if (follow.kind === 'postdrop' && d < 3.8) v = 'drophook';
-        else if (follow.kind === 'postshim' && follow.bite) v = 'shimshot';
-        else if (follow.kind === 'postspin') v = 'spinfade';
-      }
+      v = postShotVariant(pl, q, d, postD, follow);
     }
     else {
       const dir = movingShot(pl, aim, leftStick);
@@ -16416,7 +16427,7 @@
     rimRun, cbStart, passRecoveryReady, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
-    hasUpStep: pl=>canMv(pl,'uu'),
+    postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
