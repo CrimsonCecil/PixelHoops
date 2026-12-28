@@ -1133,7 +1133,8 @@
       if (high && side*p.x>5.25) side = -side;
       const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : fit) - .024*dist(p,q);
       if (!best || merit > best.merit) {
-        const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, rhythm);
+        // 只为交还发起权的就近递手不额外拉远，防止临时越过接应人准备冲刺的分界。
+        const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, returnBall ? .5 : rhythm);
         if (high && dist(q,spot) > .8 + (4.4 + 2.7*q.r.spd)*Math.min(1.7,view.clock-3)) continue;
         best = {
           signal: view.signal,
@@ -3047,7 +3048,8 @@
       if (mark) earlyScreen(p,holder,mark,defs,mates,old,add,signal);
     }
     // 已经顺下或高速切入时保持路线，不能突然改跑短角，让持球人的提前量落空。
-    const committed = old?.route === 'roll' || (d < 5.8 && scalar(p,h) > 3.2);
+    const turningOut = rolling && play.afterExchange && elapsed<.16 && speed(p)<2.5;
+    const committed = (old?.route === 'roll' && !turningOut) || (d < 5.8 && scalar(p,h) > 3.2);
     if (holder && !holder.gathered && !shooter && !urgency && !committed &&
         (rolling || (!call && !play && (signal === 'cut' || signal === 'auto'))) &&
         d > (rolling ? 3.8 : 2.9) && dist(holder,H) > 3.6) {
@@ -3092,9 +3094,9 @@
           const pop = perimeterLane(p, ball, mates, defs, old, 'pop', play.early, radius);
           if (!pop) continue;
           // 搭档已经沿这一侧突破，不和他挤同一条跑道。跑开后也不为新落点急转掉头。
-          if (dist(p,ball)<1.3 && ball.hasBall && scalar(ball,axis(p,pop.target))>1.65 &&
+          if (!play.early && dist(p,ball)<1.3 && ball.hasBall && scalar(ball,axis(p,pop.target))>1.65 &&
               dist(project(ball,.25),pop.target)<dist(p,pop.target)-.45) continue;
-          if (staying && speed(p)>3 && scalar(p,axis(p,pop.target))<-.5) continue;
+          if (!play.early && staying && speed(p)>3 && scalar(p,axis(p,pop.target))<-.5) continue;
           const same = staying && dist(old.target,pop.target)<.65;
           const arrived = three === outsideArc && dist(pop.target,p)<.54;
           const fit = .24*clamp((shot-.7)/.2) + (three ? .17*p.play.spot : .08*p.play.pull)
@@ -3149,6 +3151,8 @@
       for (const q of support) {
         // 已指定空切时，不额外发起有球掩护，仍可帮无球队友挡追防。
         if (q.hasBall && (signal === 'cut' || view.approaching != null && view.approaching !== p.id)) continue;
+        // 接应型内线在底线深侧控球时，留出转移球的出口，避免自发上挡把跟防人也带进来。
+        if (q.hasBall && q.support>.35 && q.y>10.5 && dist(q,H)>4.85) continue;
         const continuing =
           old?.forPlayer === q.id &&
           old.mark !== undefined &&
@@ -3389,7 +3393,8 @@
         (!driving || lane(p, target, [holder], time) > 1.4);
       const value =
         (farCorner ? 0.4 : 0) +
-        (openCorner ? stretch * (driving || linked ? 0.4 : 0.24) : 0) +
+        // 单打也要及早让出后撤一侧，避免先带着跟防人上提，等持球人收脚时才跑回底角。
+        (openCorner ? stretch * (driving || linked || signal==='iso' && clear>.48 ? 0.4 : 0.24) : 0) +
         (route === 'cut' && slip && clear > 0.55 ? 0.53 + 0.12 * t.move : 0) +
         (continuingCut ? 0.54 : keep ? 0.21 : 0) -
         (arcSpot && target.x * p.x < 0 && route !== 'cross' ? 0.21 : 0) +
