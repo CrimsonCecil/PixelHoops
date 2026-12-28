@@ -41,12 +41,51 @@ async function main(){
         assert.equal(n,await page.evaluate(()=>{const a=PH.game.ARCH.curry;return PH.game.moveSet({arch:a,r:a}).pk.control.length;}));
         assert((await guide.innerText()).includes('行进胯下'));
         assert((await page.locator('.pd-pack').first().innerText()).includes('长刻度送球'));
-        await guide.evaluate(el=>el.scrollIntoView({block:'center'}));
+        if(process.argv.includes('--new')){
+          const pairs=page.locator('#pd-pairs'),extra=page.locator('#pd-situations');
+          await pairs.locator('summary').click();
+          assert.equal(await pairs.locator('p').count(),9);
+          assert((await pairs.innerText()).includes('右 → 前 → 左'));
+          await extra.locator('summary').click();
+          assert((await extra.innerText()).includes('提膝前送'));
+          assert((await extra.innerText()).includes('空中换手挑篮'));
+          console.log('出招表',await pairs.locator('summary').innerText());
+        }
+        await (process.argv.includes('--new')?page.locator('#pd-pairs'):guide).evaluate(el=>el.scrollIntoView({block:'center'}));
       }
       if(arg('--detail'))await page.screenshot({path:arg('--detail'),animations:'disabled'});
       await page.keyboard.press('Escape');
     }
     for(const f of ['spin-footwork','motion-release']) await page.addScriptTag({path:path.join(__dirname,f+'.cjs')});
+    if (process.argv.includes('--new')) {
+      for(const f of ['new-moves','new-shots','new-finishes']) await page.addScriptTag({path:path.join(__dirname,f+'.cjs')});
+      const checked=await page.evaluate(()=>{
+        const log=[];
+        for(const [id,keys] of Object.entries(PairReview.rows)){
+          const {p,tick}=PairReview.trial(PH,keys);
+          const a=p.action;
+          for(let i=0;i<130 && a && p.action===a;i++) tick(false);
+          if(a?.cb!==id || a.handleHits!==2 || p.hand!==a.h0) throw Error(id+' 连招或收手失败');
+          log.push(id);
+        }
+        for(const key of Object.keys(NewShots.cases)){
+          const {a,done}=NewShots.play(PH,key);
+          if(a?.shotVariant!==key || done<0)throw Error(key+' 接投或急停失败');
+          log.push(key);
+        }
+        PH.T3.stop();
+        for(const key of ['switch','halo','behind']){
+          const {step}=NewFinishes.scene(PH,key);
+          let f;
+          while((f=step()) && !f.done) {}
+          if(f?.a.finishMove!==key)throw Error(key+' 篮下出手失败');
+          log.push(key);
+        }
+        return log;
+      });
+      assert.equal(checked.length,15);
+      console.log('PASS',checked.join(' '));
+    }
     const result=await page.evaluate(({data})=>{
       if(data) PH.TUNE.load(data);
       const r=PH.render,g=PH.game,G=g.G,dt=1/120;

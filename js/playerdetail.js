@@ -301,6 +301,16 @@
             ${pairs.map(c => `<p><span>${esc(c.name)}</span><b>${esc(c.seq)}${a.hnd >= c.req ? '' : ' · 需控球 ' + Math.round(c.req * 99)}</b></p>`).join('')}
           </div>
         </details>
+        <details class="pd-move-list" id="pd-situations"><summary>接投与终结<small>触发方式</small></summary>
+          <div>
+            ${f.motion ? `<p><span>高接翻腕</span><b>接高吊后 0.18 秒内投篮</b></p>
+            <p><span>低接横兜</span><b>接击地后 0.18 秒内投篮</b></p>
+            <p><span>${f.two ? '拉弓急停' : '提膝前送'}</span><b>快速推进后回中急停跳投</b></p>` : ''}
+            <p><span>空中换手挑篮</span><b>正面上篮收步时横推到反手侧</b></p>
+            <p><span>绕肩托篮</span><b>正面上篮收步时横推到持球侧</b></p>
+            ${d.S.one || d.S.tomahawk || d.S.glide ? '<p><span>背后换手扣篮</span><b>空道单手跑扣，收步时横推到反手侧</b></p>' : ''}
+          </div>
+        </details>
         ${group('运球动作', m.mv)}${group('上篮动作', m.lay)}
       </section>
     </div><p class="pd-note">这里显示开赛时的基础热区，局内同一区域连中或连失会改变热度。</p>`;
