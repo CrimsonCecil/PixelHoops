@@ -39,8 +39,9 @@
     const prev = Object.keys(keys).map(k => [k, TUNE.get(k)]);
     try {
       Object.entries(keys).forEach(([k, v]) => TUNE.set(k, v));
-      // 杜兰特的辅助手贴球后，从投篮手一侧起跳才能实打前臂。
-      contestedJump(PH, p, helper, { side: .1, jump: 6, before: 5 });
+      // 旧站位横偏 +.10 米时，约基奇封两分会先碰球。沿用相同起跳帧，从另一侧扑到右臂。
+      const attempt = contestedJump(PH, p, helper, { side: -.3, jump: 6, before: 5 });
+      if (fouls && attempt.shotTouches?.[helper.id]?.side !== 'R') throw Error('协防者未先碰投篮右臂');
       game.seed(made ? 9999 : 1730);
       game._dbg.releaseShot(p, made ? 0 : 1, 'shot');
     } finally { prev.forEach(([k, v]) => TUNE.set(k, v)); }

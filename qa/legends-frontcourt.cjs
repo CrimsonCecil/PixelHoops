@@ -134,7 +134,8 @@ for (const behind of [false, true]) {
   Object.assign(d.pose, QA.poseTarget(d));
   assert.equal(QA.contactBlock(s, s.action, { x: 5, y: 5, z: 3 }, 'shot'), false);
   const arm = d.action.verticalArm < 0 ? 'handL' : 'handR';
-  const [x, y, z] = ctx.PH.rig(d)[arm];
+  // 封盖使用按体型校正后的手位，测试也从同一条手臂取样。
+  const [x, y, z] = ctx.PH.dishRig(d)[arm];
   GM.seed(7);
   assert.ok(QA.contactBlock(s, s.action, { x, y, z }, 'shot', { who: 0 }));
   assert.equal(G.stats[1].blk, 1); assert.equal(G.stats[1].sk, 1);

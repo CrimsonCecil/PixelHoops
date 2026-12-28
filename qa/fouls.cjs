@@ -45,7 +45,9 @@ function releaseJumper(y, made, fouls) {
   p.y = y;
   gm.seed(3);
   // 从辅助手侧起跳，开关犯规共用同一站位，不能在关闭犯规时先击中球。
-  require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d, { side: -.1 });
+  // 新封盖手型提前五帧跳会在关哨后挡球。晚两帧从同侧碰辅助手，隔离犯规开关。
+  const a = require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d, { side: -.1, jump: 3 });
+  if (G.fouls) assert.equal(a.shotTouches[d.id].side, 'L');
   gm.seed(made ? 9999 : 1730);
   dbg.releaseShot(p, made ? 0 : 1, 'shot');
   assert.equal(G.lastShot.made, made);

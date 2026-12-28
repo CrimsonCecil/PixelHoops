@@ -117,7 +117,10 @@ function whistleRate(draw, discipline, { contest = 0.65, contact = false, drough
     qa.finContact(p, d);
     assert(p.action.cAir && p.action.foulContact === d.id, '实际冲筐碰撞');
   } else {
-    require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d, { side: -.35, gap: contest ? .8 : 4, before: 5 });
+    // 哈登左手投篮。旧站位横偏 -.35 米先碰球，布里奇斯向内挪 10 厘米才碰到投篮臂。
+    const a = require('./t3-free-throws.cjs').contestedJump(ctx.PH, p, d,
+      { side: contest ? -.25 : -.35, gap: contest ? .8 : 4, before: 5 });
+    if (fouls) assert.equal(a.shotTouches?.[d.id]?.side, contest ? 'L' : undefined, '左臂打手与远扑无接触');
   }
   const ci = gm.contestInfo(p, d, contact ? 'in' : 'shot');
   let whistles = 0;
