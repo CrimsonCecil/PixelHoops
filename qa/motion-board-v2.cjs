@@ -23,6 +23,18 @@ function loose(p, x, y, z, wait = 0, vz = 0) {
     holder:-1,lastTouch:1,noPick:wait,lk:null,shot:null });
   return G.ball;
 }
+for (const key of ['luka','trae','wemby','jokic','shaq']) {
+  const p = solo(key), b = loose(p,.10,.13,p.h*.69);
+  for (let i=0;i<22;i++) gm.tick(1/60,()=>A.zeroInp());
+  assert(p.hasBall && p.gather,key);
+  let low = b.z;
+  for (let i=0;i<35;i++) {
+    gm.tick(1/60,q=>({...A.zeroInp(),my:q===p?1:0}));
+    if (b.z>low+.01) break;
+    low = Math.min(low,b.z);
+  }
+  assert(low<.25,key+' 摘板后第一拍应落地 '+low);
+}
 function roster() {
   const result = { players:0, highWait:0, highCaught:0, chestCaught:0, early:0, maxFirstGap:0 };
   for (const key of Object.keys(gm.ARCH)) {

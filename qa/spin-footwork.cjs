@@ -41,6 +41,21 @@
 if (typeof require === 'function' && require.main === module) {
   const assert = require('node:assert/strict'), PH = require('./replay-record.cjs').load(), gm = PH.game, { stage } = module.exports;
   if (process.argv[2]) PH.TUNE.load(JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8')));
+  // 不同起拍相位都从最后一次护球连回常规运球，不能一帧跳回地板。
+  for (const key of ['kyrie','luka','shaq','joe']) for (const phase of [0,Math.PI/2]) {
+    const {p,d,G,tick,spin}=stage(PH,key,{angle:28,hand:1,dt:1/120});
+    p.drib=phase;
+    const a=spin(-45); d.x=6; d.y=12;
+    const pos=()=>[G.ball.x,G.ball.y,G.ball.z];
+    let prev=pos();
+    for(let i=0;i<210 && p.action===a;i++){ prev=pos(); tick(false); }
+    assert(!p.action && p.hasBall,key);
+    for(let i=0;i<12;i++){
+      const now=pos();
+      assert(Math.hypot(...now.map((v,j)=>v-prev[j]))<.16,key+' 转身收球跳位');
+      prev=now;tick(false);
+    }
+  }
   const result = {};
   for (const [key, style] of [['kyrie','quick'],['luka','pause'],['shaq','power'],['joe',undefined]]) {
     const shots = [];

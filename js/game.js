@@ -6487,6 +6487,7 @@
       const from = scoopLocal(pl,[held.x,held.y,held.z]);
       const travel = Math.hypot(from[0],from[1]-.38,from[2]-pl.h*.7);
       a.shotPickup = { from, span:clamp(travel/9,.06,.155) };
+      if (pl.pose.passHands?.receive && !a.postOrigin) a.shotPickup.face = pl.face;
     }
     if (!V.hook && !V.post && !a.postOrigin && !softSkill) {
       a.load = motionProfile(pl.arch).load;
@@ -10153,7 +10154,7 @@
       if (a.t >= a.T) {
         if (kd === 'spin') pl.spinExit = { t: G.time, x: pl.x, y: pl.y };
         // 收招球刚弹回手边。若套用起招前冻结的节拍，球可能一帧从腰部跳到地面。
-        if ((a.inout || a.handle) && pl.hasBall) {
+        if ((a.inout || a.handle || kd === 'spin') && pl.hasBall) {
           pl.drib = Math.PI * (Math.floor(pl.drib / Math.PI) + .5);
           pl.handX = pl.hand * .33;
         }
@@ -10163,7 +10164,8 @@
           if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
           if (kd === 'postface' || kd === 'postdrop') pl.vx = pl.vy = 0;
         }
-        if (kd === 'hesi' && !a.handle) blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
+        if (kd === 'hesi' && !a.handle || kd === 'spin' && pl.hasBall) blendHeldBall();
+        pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
         if (kd === 'uu' && a.uuHold && btnHeld(pl, a, inp, 'a1')) {
           const si = Object.assign({}, inp, { mx: a.dx, my: a.dy });
           if (a.mv === 'uuForward') tryStart(pl, si, { a1: true }, null, null, G.time - dt);
@@ -10837,7 +10839,13 @@
     else if (pl.passCatchT != null && pl.gaCatch !== pl.passCatchT) { pl.gaCatch = pl.passCatchT; pl.gaUsed = false; pl.dribDead = false; if (!a) gatherOn(pl, false); }   // 传球接住（5V5 接球不走 pickup）
     else if (pl.gather && !a && !pl.alleyGather && G.ball.scoop?.id !== pl.id && G.phase === 'live') {
       if (!moving) { pl.gaT = 0; if (pl.dribDead) ctl = 0; }
-      else if (!pl.dribDead) { gatherOff(pl); pl.gaUsed = true; const b = G.ball; if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; } }   // 合球后起步运球：从手上过渡到第一下运球，不瞬移到地板
+      else if (!pl.dribDead) {
+        // 接球起运从掌下压球，不能从地板相位向上弹。全场仍在收臂时等接球结束再开拍。
+        if (!pl.f5?.ck && !pl.post) pl.drib = Math.PI / 2;
+        gatherOff(pl); pl.gaUsed = true;
+        const b = G.ball;
+        if (b.state === 'held' && b.holder === pl.id && !(b.cT > 0)) { b.cT = 0.1; b.cx = b.x; b.cy = b.y; b.cz = b.z; }
+      }
       else {
         // 已停球时始终锁住脚步，轻推只转身。松开或回到阈值内就重新计时。
         ctl = 0; pl.face = Math.atan2(inp.my, inp.mx);
@@ -11070,7 +11078,7 @@
         if (pl.ctrl !== 'cpu' && pl.stam < 20 && G.phase === 'live') { pl.paT = (pl.paT || 0) + 1; if (pl.paT % 2 === 0) sfx('pant'); }
       }
     }
-    const phase0 = pl.drib, bounce = pl.hasBall && !a && an !== 'ftPrep' && !pl.gather;
+    const phase0 = pl.drib, bounce = pl.hasBall && !a && an !== 'ftPrep' && !pl.gather && !pl.f5?.ck?.take;
     if (bounce) {
       pl.drib += dt * (PH.gait ? PH.gait.drib(pl) : 6.2 + pl.speed * 0.45);
       if (Math.sin(phase0) * Math.sin(pl.drib) < 0) {
@@ -11102,6 +11110,11 @@
     }
     const board = !a && !pl.stun && pl.z <= 0.05 && b.wasShot && b.state === 'loose' && !b.dead && Math.hypot(pl.x-b.x,pl.y-b.y) < 1.15;
     // 地板篮板的深蹲按时间平滑，低帧率时也先降重心再触球。
+    // 接球后首拍投、突或背打时，算球位前先交还双手，避免继续约束到上一帧来球的位置。
+    if (pl.pose.passHands?.receive && (a || pl.post || pl.stun)) {
+      delete pl.pose.passHands;
+      pl.catchHold = false; pl.catchW = pl.catchIn = 0;
+    }
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) :
       board && b.z < pl.h * 0.52 ? 1 - Math.exp(-22 * dt) : Math.min(1, dt * 22);
     if (a?.reb && !a.rbS && !pl.hasBall && b.wasShot && b.state === 'loose' && !b.dead) {
@@ -11224,6 +11237,7 @@
       }
     }
     updateGrip(pl, a, dt);
+    if (P.gatherGrip) delete P.gatherGrip;
     if (P.board) delete P.board;
     if (a?.reb && !pl.hasBall && !a.rbS && b.state === 'shot' && !b.shot?.pb && !b.dead) reachBoard(pl, b);
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
@@ -11241,7 +11255,15 @@
     const pickup = a?.shotPickup;
     if (pickup && !a.released && T.shotSupport && (a.vt || 0) < pickup.span) {
       const u = (a.vt || 0) / pickup.span;
-      P.shotGather = { from:pickup.from, mix:u*(1.4-.4*u) };
+      const mix = u*(1.4-.4*u);
+      let from = pickup.from;
+      if (pickup.face != null) {
+        // 接球即投时下身先转向篮筐，球从实际来球侧收起。转换回本地坐标，录像不依赖 action。
+        const d = yawDelta(pickup.face,pl.face), s = Math.sin(d), c = Math.cos(d), [x,y,z] = from;
+        from = [x*c+y*s,y*c-x*s,z];
+        P.yaw = lerp(clamp(-d,-1.15,1.15),P.yaw || 0,mix);
+      }
+      P.shotGather = { from, mix };
     } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .5) {
       // 收回到原控球侧的三威胁位置，下一帧由 gatherWorld 接管。
       P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:sm(clamp(2 - 2*a.t/a.T, 0, 1)) };
@@ -12085,6 +12107,9 @@
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
       if (pl.pose.postGrip && !a?.postStep) postBallOut(pl, b, dt);
+      // 合球最终球位决定双手。只供显示骨架使用，不反过来影响背打时的持球中点。
+      if (!a && pl.gather && !pl.stun && !pl.grip && !pl.pose.postGrip && !pl.pose.board && !pl.pose.scoopHand && !pl.pose.passHands)
+        pl.pose.gatherGrip = {center:scoopLocal(pl,[b.x,b.y,b.z]),hand:0,weight:1};
       if (a && !a.done && !a.released && (a.type === 'shot' || a.type === 'dunk' || a.type === 'layup')) trackShotContact(pl, a, b);
       if (a?.inSteps && a.type === 'layup' && a.swipeAt === G.time && gatherSwipe(pl,a,b)) return;
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {

@@ -82,7 +82,7 @@ for(const key of ['trae','herb','wemby']) for(const hz of [30,60,120]){
 if(!report) {
   const p=court('herb');
   Object.assign(p,{anim:'def',vx:2,vy:0,speed:2});
-  for(const special of [{action:{type:'steal'}},{hasBall:true},{z:.2},{catchIn:G.time+1},{anim:'box'},{stance:true},{stun:.2}]){
+  for(const special of [{action:{type:'steal'}},{hasBall:true},{z:.2},{catchIn:G.time+1},{pose:{passHands:{send:'lob'}}},{anim:'box'},{stance:true},{stun:.2}]){
     const q={...p};
     gait.slide(q,1/60); assert(q.trackStep);
     Object.assign(q,special); gait.slide(q,1/60); assert(!q.trackStep);

@@ -1346,7 +1346,14 @@
       if (Q?.loose) continue;
       if (!Q || Q.intercept || (b.state === 'pass' && P && P.from === p && P.t < 0)) continue;
       if (Q.send) { PH.PassMotion.follow(p,dt); continue; }
-      if (Q.receive) { delete p.pose.passHands; continue; }
+      if (Q.receive) {
+        // 接球动画收完后，原地三威胁仍需双掌跟随球心。起运、投传或换人时立即交还。
+        if (!p.f5?.ck && !p.action && !p.stun && !p.post && p.gather && p.hasBall &&
+            b.state === 'held' && b.holder === p.id && T.phase === 'live')
+          p.pose.passHands = PH.PassMotion.receive(p,Q.receive,[b.x,b.y,b.z],1);
+        else delete p.pose.passHands;
+        continue;
+      }
       const k = PH.rig(p, p.pose, false); let done = Q.follow <= dt;
       for (const side of ['L', 'R']) {
         const delta = k['hand' + side].map((v, i) => v - Q[side][i]), d = Math.hypot(...delta);
@@ -1537,9 +1544,15 @@
     for (const p of ps()) {
       const c = p.f5 && p.f5.ck; if (!c) continue;
       const C = CATCH[c.k], u = (T.time - c.t) / C.dur;
-      if (u > 1 || !p.hasBall || (p.action && p.action.type !== 'fake') || T.phase !== 'live') {
+      if (u > 1 || !p.hasBall || (p.action && (c.take || p.action.type !== 'fake')) || T.phase !== 'live') {
         p.f5.ck = null; const b = G.ball;
-        if (u > 1 && c.bx != null && p.hasBall && !p.action && b.holder === p.id) { b.cT = 0.1; b.cx = c.bx; b.cy = c.by; b.cz = c.bz; b.x = c.bx; b.y = c.by; b.z = c.bz; }   // 收球结束：从手上平滑过渡到运球
+        if (u > 1 && c.bx != null && p.hasBall && !p.action && b.holder === p.id) {
+          b.cT = 0.1; b.cx = b.x = c.bx; b.cy = b.y = c.by; b.cz = b.z = c.bz;
+          if (c.take && !p.post && !p.stun) {
+            if (p.gather) p.pose.passHands = PH.PassMotion.receive(p,c.kind,[b.x,b.y,b.z],1,c.aim);
+            else p.drib = Math.PI / 2;
+          }
+        }
         continue;
       }
       const w = Math.min(u < 0.7 ? 1 : (1 - u) / 0.3, c.pre ? clamp((T.time - c.t) / 0.1, 0.25, 1) : 1), P = p.pose; if (!P) continue;   // V3.9m 有迎球预备动作时，接球姿势 0.1 秒内渐入，手不瞬移

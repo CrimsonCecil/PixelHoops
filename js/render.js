@@ -868,7 +868,7 @@
       let c = pl.trackStep;
       if (game.phase !== 'live' || game.intro || pl.hasBall || pl.action || pl.stance || pl.stun ||
           pl.z > 0.01 || (!def && !run && pl.anim !== 'idle') || pl.catchIn > game.time ||
-          pl.stealFoot || pl.alleyGather || game.ball?.state === 'loose') {
+          pl.stealFoot || pl.alleyGather || pl.pose?.passHands || game.ball?.state === 'loose') {
         pl.trackStep = null; return;
       }
       if (!(dt > 0)) return;
@@ -2123,7 +2123,9 @@
     const path = pl.pose.shotLine, roll = path?.roll || 0, dx = Math.cos(f), dy = Math.sin(f);
     // 主手托底，辅助手在球侧略低处。反解 heldShotPos 的 86/14 权重，让重建球心不漂。
     // 伸臂时辅手沿球侧向下滑，手掌始终贴在同一球面，直到真实松手才分开。
-    const low = .05 + .026*roll, across = sd * Math.sqrt(.13**2-low**2);
+    // 接低球即投，辅手先贴近球心再向外展开，给还没直起的身体留出臂长。
+    const span = .13 - .015*(1 - (pl.pose.shotGather?.mix ?? 1));
+    const low = .05 + .026*roll, across = sd * Math.sqrt(span**2-low**2);
     const g = [-across*dy, across*dx, -low];
     const m = g.map((x,i) => -(.14*x + (i === 2 ? .12 : 0)) / .86);
     const hands = [[main,m],[guide,g]];
@@ -2296,7 +2298,8 @@
       }
     }
     if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
-    if (pl.pose.postGrip && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport) postGrip(k, pl, pl.pose.postGrip);
+    const hold = pl.pose.postGrip || pl.pose.gatherGrip;
+    if (hold && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport) postGrip(k, pl, hold);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     const scoop = pl.pose.scoopHand;

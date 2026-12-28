@@ -71,7 +71,7 @@ function run(n, kind, { hz = 60, reverse = false, d = 6, run = 0, deny = false, 
     const hands = dishRig(p), receive = dishRig(r);
     const pos = xyz(b);
     if (b.holder===r.id && caught<0) caught = i;
-    const f = {i,t:P.t,rem:(P.duration??P.T)-P.t, pos, step:distance(pos,before), hand:mid(hands), target:mid(receive),
+    const f = {i,soundCount:sounds.length,t:P.t,rem:(P.duration??P.T)-P.t, pos, step:distance(pos,before), hand:mid(hands), target:mid(receive),
       release:gap(hands,pos), catch:gap(receive,pos), from:xyz(p), to:xyz(r), follow:!!p.pose.passHands,
       ready:!!r.pose.passHands?.receive, yaw:p.pose.yaw, hold:b.holder, state:b.state};
     frames.push(f);
@@ -106,7 +106,11 @@ function check(row,hz,moving = false) {
   assert(F[i+1].step>.01 && F[i+1].t>0,'离手下一帧就开始飞行 '+label);
   assert(sent.release<=BALL_R && contact.catch<=BALL_R,label);
   assert(F[j-1].ready && F[j-1].hold===-1 && F[j-1].state==='pass','先伸手，后接稳 '+label);
-  assert.deepEqual(sounds,k==='bounce'?['pass','bounce','catch']:['pass','catch'],label);
+  assert.deepEqual(sounds.slice(0,contact.soundCount),k==='bounce'?['pass','bounce','catch']:['pass','catch'],label);
+  // 起运从压腕开始，移动接球者会在观察期内真正落第一拍。只容许该拍在地面响一次。
+  const carry = F.slice(j+1).filter((f,i)=>f.soundCount>F[j+i].soundCount);
+  assert.deepEqual(sounds.slice(contact.soundCount),carry.map(()=> 'bounce'),label);
+  assert(carry.length<=1 && carry.every(f=>moving && f.pos[2]<.30),label);
   const flight = F.slice(i+1,j+1), held = F.slice(j,j+Math.ceil(hz*.1));
   const floor = Math.min(...flight.map(f=>f.pos[2]));
   assert(k==='bounce' ? floor<.29 && floor>.125 : floor>.70,label);
@@ -151,6 +155,31 @@ for(const n of [3,5]) {
       assert(near.P.windup<far.P.windup && near.contact && far.contact,'短传缩小蓄力 '+far.line);
     }
   }
+  // 接球动作的最后一拍、合球等球和第一拍直接投必须连续，特别是背向篮筐接偏球。
+  for (const reverse of [false,true]) for (const kind of kinds) {
+    const next = (p,r,shoot) => {
+      if(n===3) T3.tick(1/60,{[p.id]:A.zeroInp(),[r.id]:{...A.zeroInp(),a1:shoot}});
+      else {
+        const old=PH.input.read5;
+        PH.input.read5=()=>({X:shoot,lx:0,ly:0,rx:0,ry:0});
+        try { T5.tick(1/60); } finally { PH.input.read5=old; }
+      }
+    };
+    for(const shoot of [false,true]) {
+      const {r,p}=run(n,kind,{reverse,stopAtCatch:true});
+      for(let i=0;i<(shoot?1:42);i++){
+        const before=xyz(G.ball),label=[n,r.arch.key,kind,i,shoot].join('/');
+        next(p,r,shoot);
+        const pos=xyz(G.ball);
+        assert.equal(G.ball.holder,r.id,label);
+        assert(gap(dishRig(r),pos)<=BALL_R+1e-6,'接后双掌脱球 '+label);
+        if(shoot){
+          assert(r.action?.type==='shot' && !r.pose.passHands?.receive,'新动作接管 '+label);
+          assert(distance(pos,before)<.09,'接投首拍不跳位 '+label);
+        }
+      }
+    }
+  }
   const {r,p,contact} = run(n,'lob',{stopAtCatch:true});
   assert(contact && r.hasBall);
   if (n===3) T3.tick(1/60,{[r.id]:{...A.zeroInp(),pass:true,to:p,passKind:'chest'}});
@@ -161,6 +190,16 @@ for(const n of [3,5]) {
     if (n===3) T3.tick(1/60,{}); else T5.tick(1/60);
   }
   assert.equal(G.ball.holder,p.id,'回传应真正到手');
+}
+for(const reverse of [true,false]) for(const kind of kinds){
+  const {p,r}=run(3,kind,{reverse,stopAtCatch:true});
+  for(let i=0;i<40;i++) T3.tick(1/60,{[p.id]:A.zeroInp(),[r.id]:{...A.zeroInp(),post:true}});
+  assert(r.post && r.gather && gap(dishRig(r),xyz(G.ball))<=BALL_R,'接球后背身合球 '+r.arch.key);
+}
+for(const key of ['shaq','luka','trae','wemby']){
+  const {p,tick}=require('./spin-footwork.cjs').stage(PH,key,{train:true,dt:1/60,angle:0,gap:6});
+  for(let i=0;i<55;i++) tick(false,0,{a1:i<2});
+  assert(p.gather && gap(dishRig(p),xyz(G.ball))<=BALL_R,'假投后三威胁 '+key);
 }
 const blocked=run(3,'bounce',{wall:true}), over=run(3,'lob',{wall:true});
 assert(!blocked.contact && blocked.frames.at(-1).state==='loose' && !blocked.sounds.includes('catch'));
