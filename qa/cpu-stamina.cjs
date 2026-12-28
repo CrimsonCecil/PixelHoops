@@ -25,7 +25,8 @@ function fixture(mode, options = {}) {
     }
     if (name === 'game') source = source.replace('PH.game = {', 'PH.cpuQA = { updatePlayer, collide, fat, bodyPow }; PH.game = {')
       .replace('function spendStamina(pl, cost) {', 'function spendStamina(pl, cost) { window.charges.push({ t: G.time, id: pl.id, ctrl: pl.ctrl, cost, before: pl.stam, action: pl.action?.type, kind: pl.action?.kind });')
-      .replace('spendStamina(pl, CFG.moveCost', 'window.moveCharges.push({ t: G.time, id: pl.id, kind, index: window.charges.length }); spendStamina(pl, CFG.moveCost')
+      // 在 startMove 的实际扣费点采样，新旧公式都能追踪，后续同帧碰撞另计。
+      .replace(/(function startMove\([\s\S]*?)spendStamina\(pl, /, '$1window.moveCharges.push({ t: G.time, id: pl.id, kind, index: window.charges.length }); spendStamina(pl, ')
       .replace('function updatePlayer(pl, inp, dt) {', 'function updatePlayer(pl, inp, dt) { window.inputFrames.push({ t: G.time, id: pl.id, action: pl.action?.type, kind: pl.action?.kind, moving: Math.hypot(inp.mx, inp.my) > 0.1, speed: pl.speed, stam: pl.stam, ctT: pl.ctT });');
     vm.runInContext(source, ctx, { filename: name + '.js' });
   }

@@ -109,9 +109,9 @@ for(const brain of [false,true]) {
     trials++;
   }
 }
-// 洗球后威尔肯斯第一传找左翼。上一攻的位置只用真实防守输入形成，
+// 常规站位先读防。弧顶受压传到左翼时，盯人仍要留在接球侧。上一攻的位置只用真实防守输入形成，
 // 不指定传球对象、进攻动作、球员倾向、回扑输入或出手结果。
-function wing(receiver,defender,side,help=false) {
+function wing(receiver,defender,side,mode='neutral') {
   T3.stop(); m.cancel();
   game.seed(random=1);
   assert(m.plan({core:0,attack:'auto',defense:'auto',switchRule:'auto'}));
@@ -129,32 +129,51 @@ function wing(receiver,defender,side,help=false) {
   G.h5.turnover(0,'重新洗球',G.players[5]);
   release(h);
   assert.equal(d.opp,q);
-  if(help) put(d,2.55,11.9); // 真正在另一侧协防，给接投留下窗口
+  if(mode==='press') put(h.opp,h.x+.5,h.y+1);
+  if(mode==='help') put(d,2.55,11.9); // 真正在另一侧协防，给接投留下窗口
   game.seed(random=22);
   const rows=[];
-  let target,catchGap,first,shot,handlerMove=false;
-  for(let i=0;i<130 && G.phase==='live';i++) {
+  const moves=[];
+  let target,catchGap,first,shot,handlerMove=false,sent,held,lastMove;
+  const until=mode==='neutral'?160:130; // 自己先运开再交球，需要跟到接应人接稳后的第一招。
+  for(let i=0;i<until && G.phase==='live';i++) {
     tick();
     target??=T.pass?.to.id;
-    if(target==null && h.hasBall && h.action?.type==='move') handlerMove=true;
+    if (T.pass?.from===h) sent??=i;
+    if(target==null && h.hasBall && h.action?.type==='move'){
+      handlerMove=true;
+      if(h.action!==lastMove) moves.push([i,h.action.kind]);
+      lastMove=h.action;
+    }
+    if(q.hasBall && held==null)
+      held=T.lastPass?.from===h && T.lastPass?.to===q && T.lastPass.at===q.passCatchT;
     if(q.hasBall) catchGap??=Math.hypot(d.x-q.x,d.y-q.y);
     if(catchGap!=null && q.action) first??=q.action.type;
     if(G.lastShot?.who===q.id) shot??={at:i,cl:G.lastShot.cl,pts:G.lastShot.pts,made:G.lastShot.made};
     rows.push([d.x,d.y,d.vx,d.ai.hx,q.x,q.y,q.action?.type,G.ball.state,G.score[0]]);
   }
-  return {target,catchGap,first,shot,handlerMove,rows};
+  return {target,catchGap,first,shot,handlerMove,rows,sent,held,moves};
 }
 for(const [receiver,defender] of [['edwards','jordan'],['kobe','jordan'],['edwards','kawhi'],['edwards','white']]) {
-  const left=wing(receiver,defender,-1),right=wing(receiver,defender,1);
+  const natural=wing(receiver,defender,-1);
+  assert.deepEqual(natural,wing(receiver,defender,1),'原站位不受上一回合左右侧影响');
+  assert(natural.sent!==0 && natural.handlerMove,'正常洗球先发起，不能直接横传给被盯防的左翼');
+  if(receiver==='edwards' && defender==='jordan'){
+    assert(natural.target===1 && natural.held);
+    assert.equal(natural.first,'move');
+  }
+  const left=wing(receiver,defender,-1,'press'),right=wing(receiver,defender,1,'press');
   assert.deepEqual(left,right,'上一攻底角在左或右，不应改变本次侧翼跟人、接球和后续出手');
-  assert(left.target===1 && left.catchGap<1.6,'正常洗球接传时防守人应守住左翼');
-  if(receiver==='edwards' && defender==='jordan') assert.equal(left.first,'move');
-  trials+=2;
+  assert(left.sent===0 && left.held,'主防贴身时首拍传出，左翼须实际接稳');
+  assert(left.target===1 && left.catchGap<1.6,'洗球接传时防守人应守住左翼');
+  trials+=4;
 }
-const open=wing('edwards','jordan',1,true);
+const open=wing('edwards','jordan',1,'help');
 assert(open.catchGap>4 && open.first==='shot' && open.shot?.pts===3 && open.shot.cl==='空位',
   '真实协防失位仍允许接球直接投空位三分');
-const self=wing('hart','jordan',1);
+const regular=wing('hart','jordan',1);
+assert(regular.sent!==0 && regular.moves.length>=2,'常规对位能继续运招，守方收缩后可再传');
+const self=wing('hart','jordan',1,'press');
 assert(self.target!==1 && self.handlerMove,'换成另一种打法，保留持球人自己运招发起的选择');
-trials+=2;
+trials+=3;
 console.log('3V3 洗球领防、重读、镜像与球员差异通过',{trials});
