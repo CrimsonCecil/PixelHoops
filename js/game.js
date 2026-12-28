@@ -14204,6 +14204,7 @@
     const d = distHoop(p), hd = distHoop(h), side = Math.sign(p.x) || -Math.sign(h.x) || 1;
     const range = dist(p,h), threat = p.r.three >= .69, outside = isThree(p.x,p.y);
     const activity = .58*move + .42*play.cut;
+    const cutter = !threat || play.cut>.55 && play.cut>play.spot;
     const others = mates.filter(q => q.id!==p.id && q.id!==h.id);
     const lead = .12+.19*iq;
     const room = (group,z,t) => {
@@ -14226,13 +14227,26 @@
     const block=hd>2 && lane(h,HOOP,[p])<(driving?2.15:1.4);
     const free=!crowd && !block && range<10 && gap>1.95 && line>.8;
     const corner=outside && Math.abs(p.x)>6.55 && p.y>10.6;
+    if (threat && !outside && p.y>10.65 && Math.abs(p.x)>6.12 && !crowd && gap>1.06 && line>.48)
+      return {motion:'drift',target:{x:side*6.91,y:11.85},value:1.36,why:'踩线时先退到底角线外接球'};
     const settle=free && (d<2.8 || threat && outside && d<7.65 || d<5.5 && p.r.mid>.74 && !threat);
     const old=previous?.motion, next=previous?.target;
     if(settle) return {motion:'hold',target:{x:p.x,y:p.y},value:1.2+.11*play.spot,
       why:corner?'守住空底角，等突破分球':'跑出可接球的空位，停住等球'};
     const movingIn = q => ((HOOP.y-q.y)*q.vy-q.x*q.vx)/Math.max(.1,distHoop(q));
-    const busy=others.some(q=>distHoop(q)<3.2 || distHoop(q)<6.1 && movingIn(q)>1.45);
-    const denied=defs.some(q=>dist(q,p)<2.45 && distHoop(q)>d-.66 && (line<1.35 || movingIn(q)<-1.25));
+    // 两人都已起速时只让一个继续。先比距篮，再比终结能力和传球距离，完全对称时按站位序号破平。
+    // 只比较上帧可见的跑动，既不读队友的新指令，也不要求两个人同时停步。
+    const dive=old==='backdoor' || previous?.route==='cut';
+    const priority=q=>Math.round(distHoop(q)*2)-Math.max(q.r.lay,q.r.dunk)+.03*dist(q,h);
+    const busy=others.some(q=>{
+      if(distHoop(q)<3.2)return true;
+      if(distHoop(q)>=6.1 || movingIn(q)<=1.45)return false;
+      if(!dive || movingIn(p)<=1.45)return true;
+      const diff=priority(q)-priority(p);
+      return diff<0 || diff===0 && q.id<p.id;
+    });
+    const denied=defs.some(q=>dist(q,p)<2.45 && distHoop(q)>d-.66 &&
+      (lane(h,p,[q],Math.min(.48,range/14))<1.35 || movingIn(q)<-1.25));
     const close=gap<1.45+.65*activity || line<.55+.35*activity;
     const exiting=old==='exit' || d<3.2 && !free && (close || driving || busy || block);
     let best;
@@ -14242,14 +14256,14 @@
       if(!best || value>best.value) best={motion,target,value,why};
     }
     // 被绕前或防守追向高侧时向其身后切。补防先到、顺下抢占或持球人下坡时立即放弃。
-    const dive=old==='backdoor' || previous?.route==='cut';
     if(canCut && !busy && !driving && hd>4.2 && range>2.25 && d>1.85 && d<8.1 &&
-        (dive || d>3.9 && (denied || old==='plant' || !threat && activity>.49 && gap>1.9))){
+        (dive || d>3.9 && (denied || old==='plant' || (cutter || opt.loose && !outside) && activity>.41 && gap>1.9))){
       const rim=dive ? next : {x:side*1.26,y:11.68};
       const run=lane(p,rim,defs,.46), feed=lane(h,rim,defs,.43);
       if(run>(dive ? .55 : .7) && feed>(dive ? .4 : .62) && room(defs,rim,lead)>1.35 &&
           room(others,rim,.42)>2.5 && lane(p,rim,[h,...others],.44)>1.2)
-        offer('backdoor',rim,1.18+.29*activity+.17*denied-.09*play.spot,'防守扑向接球侧，从身后反切');
+        offer('backdoor',rim,1.18+.29*activity+.17*denied-.09*play.spot,
+          denied?'防守扑向接球侧，从身后反切':'追防落后，趁中路放空切到篮下');
     }
     // 从篮下穿出、突破同侧后撤补位、弱侧沉底或沿弧上提。以当前极角为中心找可传空隙。
     const escape=crowd || block || exiting || close || dive || old && old!=='hold';
@@ -14278,6 +14292,8 @@
         const a=angle+side*delta;
         if(Math.abs(a)<1.43)fill({x:7.08*Math.sin(a),y:HOOP.y-7.08*Math.cos(a)});
       }
+      // 底角被内侧绕前时，先沿边线上提，避免斜穿防守人。转弯后再按新角度选弧上落点。
+      if(p.y>9.9 && Math.abs(p.x)>5.7)fill({x:side*6.88,y:7.95});
       fill({x:side*6.91,y:11.95});
       if(exiting || crowd)fill({x:-side*6.91,y:11.95});
     } else {

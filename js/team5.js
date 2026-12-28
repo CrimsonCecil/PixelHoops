@@ -2423,8 +2423,8 @@
       const active=f.cut || T.time>f.cutNext && p.slot!==0;
       const canCut=active && !team.some(m=>m!==h && m!==p && (inPaint(m.x,m.y) || m.f5.cut?.until>T.time));
       const driving=dHoop(h)<6.8 && (-h.x*h.vx+(HY-h.y)*h.vy)>1.55*dHoop(h);
-      const read=PH.game.offBallRead(p,h,team,defenders,{previous,play:f.play,move:clamp(.5+ui,0,1),
-        iq:clamp(.5+ui,0,1),driving,canCut});
+      const read=PH.game.offBallRead(p,h,team,defenders,{previous,play:f.play,move:p.r5.raw.iq/100,
+        iq:clamp(.5+ui,0,1),driving,canCut,loose:watch || dist(d,p)>1.6});
       if (read?.motion==='backdoor' && !f.cut) {
         f.cutNext=T.time+rr(3,7)*TV.t5_cut_int*(1-.6*ui)/style;
         if (rnd()<(watch?TV.t5_cut_pW:TV.t5_cut_p)*(1+1.2*ui)*style)
@@ -2435,27 +2435,32 @@
         tx=read.target.x; ty=read.target.y;
       }
     } else f.cut=null;
-    if (!f.read && h && h !== p) {
-      const dx = tx - h.x, dy = ty - h.y, l = hyp(dx, dy);
-      if (l < 3.4) { const k = 3.6 / (l || 1); tx = clamp(h.x + dx * k, -7.1, 7.1); ty = clamp(h.y + dy * k, -12, 13.4); }
-    }
-    // V3.9c 球商 iq：不切的时候往防守人的反方向挪，找空位（中位数 0.45 米，球商高最多 0.9 米）
-    if (!f.read && h && h !== p) { const ui2 = U(p, 'iq'), dn = nearestTo(defs(), tx, ty); if (dn) { const ex = tx - dn.x, ey = ty - dn.y, el = hyp(ex, ey) || 1, k = 0.9 * (0.5 + ui2) * clamp((2.6 - el) / 2.6, 0, 1); tx = clamp(tx + ex / el * k * 1.6, -7.1, 7.1); ty = clamp(ty + ey / el * k * 1.6, -12, 13.4); } }
-    const sp = TV.t5_spc_d * clamp(0.9 + 0.4 * U(p, 'iq'), 0.7, 1.1);   // V3.9i 队友最小间距 ~3.5 米（跑位智商低的人会挤得更近）
-    for (const m of offs()) { if (m === p || m === h) continue; const mq = SPc && SPc.map.get(m), mx = mq ? mq[0] : m.x, my = mq ? mq[1] : m.y, dx = tx - mx, dy = ty - my, l = hyp(dx, dy); if (l < sp && l > 0.01) { tx += dx / l * (sp - l) * 0.5; ty += dy / l * (sp - l) * 0.5; } }
-    // 走位途中也别贴着队友：当前位置 2.8 米内的队友，目标往远离他的方向推（跑位智商高推得更多）
-    if (!f.cut) for (const m of offs()) { if (m === p || m === h) continue; const dx = p.x - m.x, dy = p.y - m.y, l = hyp(dx, dy); if (l < 2.8 && l > 0.01) { const k = (2.8 - l) * (0.8 + 0.8 * U(p, 'iq')); tx += dx / l * k; ty += dy / l * k; } }
     // 已经检验了实际队友的位置和速度，不再被旧落位表推离接球窗口。
-    if (f.read) { tx=f.read.target.x; ty=f.read.target.y; }
+    if (!f.read) {
+      if (h && h !== p) {
+        const dx = tx - h.x, dy = ty - h.y, l = hyp(dx, dy);
+        if (l < 3.4) { const k = 3.6 / (l || 1); tx = clamp(h.x + dx * k, -7.1, 7.1); ty = clamp(h.y + dy * k, -12, 13.4); }
+      }
+      // V3.9c 球商 iq：不切的时候往防守人的反方向挪，找空位（中位数 0.45 米，球商高最多 0.9 米）
+      if (h && h !== p) { const ui2 = U(p, 'iq'), dn = nearestTo(defs(), tx, ty); if (dn) { const ex = tx - dn.x, ey = ty - dn.y, el = hyp(ex, ey) || 1, k = 0.9 * (0.5 + ui2) * clamp((2.6 - el) / 2.6, 0, 1); tx = clamp(tx + ex / el * k * 1.6, -7.1, 7.1); ty = clamp(ty + ey / el * k * 1.6, -12, 13.4); } }
+      const sp = TV.t5_spc_d * clamp(0.9 + 0.4 * U(p, 'iq'), 0.7, 1.1);   // V3.9i 队友最小间距 ~3.5 米（跑位智商低的人会挤得更近）
+      for (const m of offs()) { if (m === p || m === h) continue; const mq = SPc && SPc.map.get(m), mx = mq ? mq[0] : m.x, my = mq ? mq[1] : m.y, dx = tx - mx, dy = ty - my, l = hyp(dx, dy); if (l < sp && l > 0.01) { tx += dx / l * (sp - l) * 0.5; ty += dy / l * (sp - l) * 0.5; } }
+      // 走位途中也别贴着队友：当前位置 2.8 米内的队友，目标往远离他的方向推（跑位智商高推得更多）
+      for (const m of offs()) { if (m === p || m === h) continue; const dx = p.x - m.x, dy = p.y - m.y, l = hyp(dx, dy); if (l < 2.8 && l > 0.01) { const k = (2.8 - l) * (0.8 + 0.8 * U(p, 'iq')); tx += dx / l * k; ty += dy / l * k; } }
+    }
     tx = clamp(tx, -7.1, 7.1); ty = clamp(ty, -12, 13.5);
     // 3 秒区：无球队员在油漆区待满 2.2 秒就出来（站到油漆区外侧）
     if (inPaint(p.x, p.y)) f.paintT = (f.paintT || 0) + dt; else f.paintT = 0;
     // 持球人已经杀进油漆区：油漆区里只留一个队友（位置号最大的内线 / 顺下的人），其他人马上让出来
     if (h && h !== p && inPaint(h.x, h.y) && inPaint(p.x, p.y)) {
       const inn = offs().filter((m) => m !== h && inPaint(m.x, m.y)).sort((a, b) => (T.pick && T.pick.s === b ? 9 : b.slot) - (T.pick && T.pick.s === a ? 9 : a.slot));
-      if (inn.length > 1 && inn[0] !== p) { f.cut = null; const q = sq || SP[p.x >= 0 ? 'cR' : 'cL']; tx = q[0]; ty = q[1]; if (inPaint(tx, ty)) { tx = (p.x >= 0 ? 1 : -1) * 3.2; ty = 13.0; } }
+      if (inn.length > 1 && inn[0] !== p) { f.cut = f.read = null; const q = sq || SP[p.x >= 0 ? 'cR' : 'cL']; tx = q[0]; ty = q[1]; if (inPaint(tx, ty)) { tx = (p.x >= 0 ? 1 : -1) * 3.2; ty = 13.0; } }
     }
-    if ((f.paintT > TV.t5_paint_t || (!f.cut && inPaint(tx, ty))) && !(f.cut && f.paintT < TV.t5_paint_t)) { tx = (p.x >= 0 ? 1 : -1) * 3.0; ty = Math.max(ty, 11.6); f.cut = null; }
+    const receiving=f.read?.motion==='hold' && f.paintT<.78 && dHoop(p)<2.8;
+    if (f.paintT>=TV.t5_paint_t || !f.cut && !receiving && inPaint(tx,ty)) {
+      tx=(p.x>=0 ? 1 : -1)*3; ty=Math.max(ty,11.6);
+      f.cut=f.read=null;
+    }
     const o = goInp(p, tx, ty, dist(p, { x: tx, y: ty }) > 3 || !!f.cut);
     if (f.cut) o.contactRun = 'cut';
     return o;

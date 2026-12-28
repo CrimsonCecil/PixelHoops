@@ -2944,11 +2944,15 @@
     const blockedLeader = holder && mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48;
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
-      (!linked || shooter && d>4.2 && !stationed && !play?.offball && !call?.exchange) &&
+      !(stationed && !pinned && (showLane>.48 || driving) && (gapShot>1.9 || !readyArc || driving)) &&
+      dist(holder,H)>3.6 &&
+      (!linked || shooter && d>4.2 && !stationed && !call?.exchange && !play?.exchange && !play?.roll) &&
+      (age>.24 || pinned || filling || d<3.2 || holder.human || old?.motion) &&
       !urgency && (signal==='auto' || signal==='cut') && old?.route!=='roll' && old?.route!=='short' &&
       old?.route!=='pop' && p.stam>10;
     const read = reading && PH.game.offBallRead(p,holder,mates,defs,{
-      play:p.play, move:t.move, iq, previous:old, driving, canCut
+      play:p.play, move:t.move, iq, previous:old, driving,
+      canCut:canCut || !linked && !driving && old?.motion==='backdoor'
     });
     if (read && (!linked || dist(read.target,holder)>3.4 && (!wing || dist(read.target,wing)>3.1))) {
       const {motion,target,why,value} = read;
@@ -3163,7 +3167,7 @@
     if (holder && dist(holder, H) > 3.6 && dist(p, holder) > 2.0) {
       const top = around && dist(around, H) > d - 0.22 && gap < 2.3;
       const end = { x: side * 1.25, y: 11.68 };
-      if (!reading || !old?.motion && !read && canCut && lane(p,end,defs,.44)>.64 && room(defs,end,.28)>1.24)
+      if (!reading || !old?.motion && !read && canCut && !stationed && lane(p,end,defs,.44)>.64 && room(defs,end,.28)>1.24)
         run(end, 'cut', '趁追防在外侧反切篮下', 0.14 * explosive + 0.14 * !!top - 0.065 - 0.085 * shooter, true);
       if (congest && wing && speed(wing) < 1.35 && dist(p, wing) < 4.4 && dist(p, wing) > 1.1) {
         const u = axis(p, wing);
@@ -3434,7 +3438,8 @@
       const cut = !!inside || (run > 1.35 && depth < 6.25);
       const lead = clamp((p.tendency.read - 0.42) * 0.34 + 0.04, 0, 0.22);
       // 对手外弹/横移后才按实测速度追半步，不预读目标，向篮下的第一步仍走原有守内线判断。
-      const relocate = depth>4.6 && run<.8 && speed(mark)>2.4 && m.r.three>=.69;
+      const relocate = !T.pick && !T.handoff && dist(ball,H)>3.6 && depth>4.6 && run<-.75 &&
+        speed(mark)>2.4 && m.r.three>=.69;
       const aim = project(mark, cut ? lead : .06*sense + (relocate ? .11*sense*feet : 0));
       const arc = GM.isThree(aim.x, aim.y);
       // 如果自己离开，其他人何时能补到这个接应点？队友正在被掩护或倒地时不能指望他。

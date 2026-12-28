@@ -4978,6 +4978,12 @@
     finally { p.opp = mark; }
   }
   function cpu(p, h, dt) {
+    // 自由反切与战术空切共用接球标记。同一路线保持稳定的截止时间，任何改道先让出名额。
+    const lastRead=p.ai.offRead;
+    if (T.pass?.to!==p) {
+      if (lastRead?.cutEnd && p.cutUntil===lastRead.cutEnd) p.cutUntil=0;
+      p.ai.offRead=null;
+    }
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
     const airPass = T.pass;
     if (airPass?.oop && p.tm !== airPass.to.tm && !p.action && !p.stun) {
@@ -5101,11 +5107,11 @@
         const corner = mates.reduce((best, m) => m.r.three > best.r.three ? m : best, mates[0]);
         return spotGo(p, h, mates, { like: p === corner ? 'corner' : 'wing', weak }) || (p === corner ? go(p, weak * 7, 12, false) : go(p, weak * 5.6, 5.9, false));
       }
-      if (h && !G.needClear && !T.pick && !T.handoff && !T.manualRoll && !T.request && !support &&
-          !h.dribDead && !h.gather && !h.action && !h.post && !a?.stuck && available(p) &&
+      if (h && GM.K.t3oSpot && !G.needClear && !T.pick && !T.handoff && !T.manualRoll && !T.request && !support &&
+          !h.dribDead && !h.uuShot && (!h.gather || h.ctrl!=='cpu' && mates.every(q=>q===p || dist(p,q)>3.4)) &&
+          !h.action && !h.post && !a?.stuck && available(p) &&
           (!om || om==='move' || om==='spot' || om==='cut') && !(p.cutUntil>G.time) && G.shotClock>2) {
-        const last=p.ai.offRead;
-        const previous=last?.owner===h.id && G.time-last.time<.05 ? last : null;
+        const previous=lastRead?.owner===h.id && G.time-lastRead.time<.05 ? lastRead : null;
         const driving=GM.distHoop(h)<7.7 && (-h.x*h.vx+(hoop.y-h.y)*h.vy)>1.55*GM.distHoop(h);
         const read=GM.offBallRead(p,h,mates,teams(1-p.tm).filter(q=>!q.off),{
           play:p.ai.offPlay??=GM.playProfile(p.arch), move:t.move, iq:t.iq, previous, driving,
@@ -5115,7 +5121,10 @@
           p.ai.offRead={...read,time:G.time,owner:h.id};
           if (read.motion==='hold') return A.zeroInp();
           const cut=read.motion==='backdoor';
-          if (cut && previous?.motion!=='backdoor') callCut(p,h);
+          if (cut) {
+            p.ai.offRead.cutEnd=p.cutUntil=previous?.cutEnd>G.time ? previous.cutEnd : G.time+1.6;
+            if (previous?.motion!=='backdoor') callCut(p,h);
+          }
           return go(p,read.target.x,read.target.y,cut || dist(p,read.target)>1.75,cut?'cut':null);
         }
       }
