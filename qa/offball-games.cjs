@@ -1,4 +1,4 @@
-// node qa/offball-games.cjs [--root 旧引擎目录] [--profile C1.json] [--compare baseline.json]
+// node qa/offball-games.cjs [--root 旧引擎目录] [--profile C1.json] [--seed 19201] [--compare baseline.json]
 'use strict';
 const assert = require('node:assert/strict'), path = require('node:path'), fs = require('node:fs');
 const arg = k => process.argv.includes(k) ? process.argv[process.argv.indexOf(k)+1] : null;
@@ -56,7 +56,11 @@ function game(keys,seed){
 }
 const sets=[['rsheppard','draymond','gobert','mccollum','daniels','ejiofor'],...lineups];
 const seed=Number(arg('--seed')??19201);
-const games=Array.from({length:8},(_,i)=>game(sets[i%4],seed+i*799));
+// 两批各自在新进程重建场次。也可用 --join 合并两份独立报告，复验同一组阈值。
+const games=arg('--join') ? arg('--join').split(',').flatMap(file=>
+  JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')).games
+) : Array.from({length:8},(_,i)=>game(sets[i%4],seed+i*799));
+assert(games.length && new Set(games.map(g=>g.seed)).size===games.length,'不能重复计入同一场');
 const total=games.reduce((a,{r})=>{for(const k in r)a[k]=(a[k]||0)+r[k];return a;},{});
 const byMin=k=>total[k]*3600/total.live, pct=k=>100*total[k]/total.frames;
 const metrics={created:byMin('created'),open:pct('open'),crowd:pct('crowd'),clog:pct('clog'),
