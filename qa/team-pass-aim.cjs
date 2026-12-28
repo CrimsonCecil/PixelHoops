@@ -186,3 +186,66 @@ for (const [btn, name] of [[1,'B 击地'],[0,'A 胸前']]) {
   assert.equal(f.dest()?.id, f.m.id, '进攻表来不及等待时，立即传给按下时选定的队友');
 }
 console.log('PASS: 复现录像快扫错传；稳定推杆、短按、丢球和压哨。');
+
+for (const five of [false, true]) {
+  const game = () => setup(five, [[3,5],[4,8]], { face: Math.PI/2 });
+  const hold = (f,n) => { f.fire(true,2); for(let i=0;i<n;i++) f.tick(); };
+  const name = five?'5v5':'3v3';
+  for(const key of [0,1,3]) {
+    const f = game();
+    hold(f, 5);
+    f.fire(false,2); f.tick();
+    assert.equal(f.p.action?.type,'fake', name);
+    f.fire(true,key); f.tick();
+    assert.equal(f.p.action?.source,'fake', name+' 假动作中就接传球');
+    assert(!f.p.uuFake && f.p.hasBall && !f.dest());
+    assert(f.untilPass(),name+' 真正传出');
+    assert.equal(f.G.stats[f.p.id].fga,0);
+    assert.equal(f.T.cnt.jp || 0,0,'地面假投不算跳传');
+    assert.equal((five?f.T.ps:f.T.pass).kind,({0:'chest',1:'bounce',3:'lob'})[key]);
+  }
+  for(const mode of ['center','turn','expired','keep','released','icon','override','cancel','switch']) {
+    const f=game();
+    hold(f,15);
+    assert.equal(f.p.action?.type,'shot');
+    if (mode==='icon') {
+      f.fire(true,5); f.tick(); f.tick();
+      assert(f.p.hasBall && f.p.action?.type==='shot',name+' 按住投篮开图标不提前出手');
+      f.fire(true,1); f.fire(false,2); f.tick();
+      assert.equal(f.p.action?.type,'airPass');
+      assert(f.untilPass());
+      continue;
+    }
+    f.point(-1,0); f.fire(true); f.tick(); f.fire(false);
+    assert.equal(f.p.action?.type,'shot');
+    assert(f.p.action.dishAim,name+' 保留尚未瞄准的按键');
+    if (mode==='switch') {
+      f.point(0,0); f.fire(true,1); f.tick();
+      assert(f.untilPass());
+      assert.equal((five?f.T.ps:f.T.pass).kind,'bounce',name+' 后按击地覆盖落空平传');
+      continue;
+    }
+    if (mode==='override' || mode==='cancel') {
+      f.point(0,0); f.fire(true,5); f.fire(mode==='override',1); f.tick();
+      if(mode==='override') assert.equal(f.untilPass()?.id, (five ? f.m : f.n).id, name+' 图标优先于上一帧未选中目标的传球');
+      else assert(f.p.action?.type==='shot' && !f.p.action.dishAim,name+' 开图标时取消旧瞄准');
+      continue;
+    }
+    if (mode==='released') { f.fire(false,2); f.tick(); }
+    if (mode==='expired') for(let i=0;i<8;i++) f.tick();
+    if (mode!=='keep') f.point(mode==='turn'?1:0,0);
+    f.tick(); f.fire(false,2); f.tick();
+    if (mode==='center' || mode==='turn') {
+      assert.equal(f.p.action?.type,'airPass',name+' '+mode);
+      const selected=f.p.action.targetId;
+      f.point(-1,0); f.fire(true,3);
+      assert.equal(f.untilPass()?.id,selected,name+' 锁人后不改目标');
+      if(mode==='turn') assert.equal(selected,f.m.id);
+      assert.equal(f.G.stats[f.p.id].fga,0);
+    } else {
+      assert.equal(f.G.stats[f.p.id].fga,1,name+' '+mode);
+      assert(!f.dest() && !f.T.qPass && !f.T.passQueue);
+    }
+  }
+  console.log('PASS', name, '假投接平传/击地/高吊、图标、修正方向、回中、超时、保持空指向、出手优先级');
+}

@@ -1998,7 +1998,7 @@
         l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
       }
     }
-    if (pl.z > 0 && !stride && !post && !P.spinW && pl.anim === 'shoot' && P.shotLegs && P.shotLegs !== 'keep') {
+    if (pl.z > 0 && !stride && !post && !P.spinW && (pl.anim === 'shoot' || P.passHands?.dish) && P.shotLegs && P.shotLegs !== 'keep') {
       const left = P.lA - P.lB*.5, right = P.rA - P.rB*.5;
       const pull = P.shotLegs === 'stride' || P.shotLegs === 'bow' || P.shotLegs === 'brake';
       const move = P.shotLegs === 'moving';
