@@ -1156,6 +1156,9 @@
       if (a.postFake) return;  // 背身晃肩与高举各自控球，不能被普通假投持续举球覆盖。
       if (an === 'shoot' && (a.type !== 'shot' || !a.V || a.V.hook)) return;
       if (a.stride && a.t < a.stride.T) return;
+      // 高速急停和高低接球有独立的提膝动作，不经过个人脚步。收脚权重随姿势存入录像。
+      if (a.shotVariant && an==='shoot')
+        T.footShot=sm(a.t/.075)*(a.released ? 1-sm((a.t-a.relT-.08)/.17) : 1);
       if (an === 'fake' && a.type !== 'fake') return;
       const GM = PH.game || {}, K = GM.K || {}, F = (a.F) || (GM.SF && GM.SF.std) || { setP: 2.7, dip: 1, two: true };
       const sd = (an === 'fake' ? pl.arch && pl.arch.lefty : a.lefty) ? -1 : 1, D = dims(pl, T), H = D.Hh, hd = D.head;
@@ -1984,6 +1987,44 @@
       pelZ = lerpN(pelZ, floor + height, stride);
     }
     const post = !stride && pl.anim === 'post' && P.footPost > 0.001 ? P.footPost : 0;
+    // 收步只在有支撑时锁脚。腾空后保留原来的髋高和出手点，允许脚踝随膝盖伸展下落。
+    if ((P.shotPhase == null || P.passHands?.dish) && P.footShot>0 && !stride) {
+      const center=(R[2][1]+L[2][1])*.5, span=.13*Hh;
+      for (const l of [L,R]) {
+        const foot=l[2], half=foot[1]-center;
+        foot[0]=lerpN(foot[0],l[0][0],.47*P.footShot);
+        foot[1]=lerpN(foot[1],center+span*Math.tanh(half/span),P.footShot);
+        // 收步压短踝间距后，膝尖仍在髋踝连线前方，避免改传落地时反向折膝。
+        l[1][1]=Math.max(l[1][1], .5*foot[1]+.08*Hh);
+        l[1]=bendKnee(l[0],l[1],foot,th,sh);
+        l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
+      }
+    }
+    if (pl.z > 0 && !stride && !post && !P.spinW && ((pl.anim === 'shoot' && P.shotPhase == null) || P.passHands?.dish) && P.shotLegs && P.shotLegs !== 'keep') {
+      const left = P.lA - P.lB*.5, right = P.rA - P.rB*.5;
+      const pull = P.shotLegs === 'stride' || P.shotLegs === 'bow' || P.shotLegs === 'brake';
+      const move = P.shotLegs === 'moving';
+      // 以实际离地高度控制伸膝与落地回收，防止提前/延迟出手把空中动作截断。
+      const u = Math.min(1, pl.z / (.32*Hh));
+      const w = u*u*(3-2*u);
+      const center = (left+right)*.5;
+      const sweep = (pull ? .095 : 0) + (move ? .29 : pull ? .08 : .19)*Math.tanh(center/.24);
+      const split = (move ? .24 : pull ? .092 : .105)*Math.tanh((right-left)/.26);
+      for (const l of [L,R]) {
+        const side = l === R ? 1 : -1, bend = side > 0 ? P.rB : P.lB, spread = side > 0 ? P.rS : P.lS;
+        // 运后顺势送脚，前脚略领先。两个膝盖顺脚尖向前，不再绕着固定脚踝向外翻。
+        const flex = pull ? .115 + .19*Math.tanh(bend/.87) : move ? .12 + .48*Math.tanh(bend/1.1) :
+          bend < .32 ? bend : .32 + .13*Math.tanh((bend-.32)/.13);
+        const gap = pull ? .035*Math.tanh(spread/.11) : move ? .115*Math.tanh(spread/.19) : .13*Math.tanh(spread/.14);
+        const mid = sweep + side*split, target = leg(side,mid+.5*flex,flex,gap);
+        const foot = l[2].map((v,i)=>lerpN(v,target[2][i],w));
+        const knee = l[1].map((v,i)=>lerpN(v,target[1][i],w));
+        l[1] = bendKnee(l[0],knee,foot,th,sh);
+        l[2] = foot;
+        const pitch = Math.min(w*(.23-.075*Math.tanh(mid*6)), Math.max(0,(pelZ+foot[2]*sy-.055*Hh)/(.2*Hh)));
+        l[3] = [foot[0],foot[1]+Math.cos(pitch)*.2*Hh,foot[2]-Math.sin(pitch)*.2*Hh/sy];
+      }
+    }
     const glide = !stride && !post && !pl.hasBall && (pl.anim === 'def' || pl.anim === 'run' || pl.anim === 'idle') ? P.footGlide || 0 : 0;
     if (stride > 0 || P.crab > 0.001 || post > 0 || glide > 0) {
       for (const [side, leg] of [['L', L], ['R', R]]) {
@@ -2262,6 +2303,100 @@
     const length = distance3(k['fg'+side],palm) / (distance3(palm,joint) || 1);
     k['fg'+side] = palm.map((v,i) => v + (v-joint[i])*length);
   }
+  // 在最终体型上先定脚和髋，再让 fitLimb 按实际骨长解膝。不能让全身拉伸把膝盖拉到锁死。
+  function jumperFeet(k, pl, H, leg) {
+    const p = pl.pose, t = p.shotPhase, length = leg*2;
+    const ramp = (x,a,b) => { const u = Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); };
+    const mix = ramp(t,-1,-.70)*(1-ramp(t,1.33,2))*(p.shotFade ?? 1);
+    const air = ramp(t,0,.20)*(1-ramp(t,.72,1));
+    const reach = ramp(t,.64,1), settle = ramp(t,1,1.34);
+    const pull = p.shotLegs==='stride' || p.shotLegs==='bow' || p.shotLegs==='brake';
+    const moving = p.shotLegs==='moving';
+    const pitch = .15*ramp(t,-.28,0) + .11*air - .09*reach - .06*ramp(t,1,1.18);
+    const toe = .2*H, heel = Math.sin(pitch)*toe;
+    const bend = p.shotBend + .044*reach + .52*settle;
+    const back = .09*H*Math.max(0,bend-.38);
+    const f = pl.face+lerpN(p.shotTurn,p.yaw||0,ramp(t,0,.21)), fx = Math.cos(f), fy = Math.sin(f);
+    const hw = .5*distance3(k.hipL,k.hipR);
+    const gap = Math.min(.404-hw,lerpN(p.shotWidth,.083,reach)*H);
+    const split = lerpN(p.shotStep,.46*p.shotStep,reach)*H;
+    const base = .06*H + pl.z + heel;
+    // 后撤等动作可能以压缩姿势接入。余下的压缩由腿吸收，不能先把髋弹回站姿再下蹲。
+    const spring = (pl.sq || 1)-1;
+    const preload = Math.max(0,-spring-.035)*H*.75*(1-ramp(t,-.3,0));
+    const vertical = Math.sqrt(Math.max(0,(length*Math.cos(bend*.5))**2-gap*gap-(back+Math.abs(split))**2))-preload;
+    const drop = p.shotDrop*ramp(t,0,.36)*(1-ramp(t,.60,.94));
+    const z = base+vertical - H*(.065*air+drop);
+    const dz = (z-k.pelvis[2])*mix;
+    k.pelvis[0] -= fx*back*mix; k.pelvis[1] -= fy*back*mix; k.pelvis[2] += dz;
+    // 脚向前送和双脚剪开分开算。保留两边的共同前摆，只收住过大的前后差。
+    const arc = moving ? .32 : pull ? .073 : .37;
+    const sway = (a,b) => length*((pull ? .084 : 0) + arc*Math.tanh((a-.5*b)/(moving || pull ? .27 : .22)));
+    const left = sway(p.lA,p.lB), right = sway(p.rA,p.rB);
+    const lead = .5*(right-left)+p.shotLead*H*(1-ramp(t,.17,.39));
+    const stride = moving || pull ? lead : Math.max(-.089,Math.min(.089,lead));
+    // 超出站距时，让另一只脚顺着先行脚跟进，保留蹬地腿的惯性。
+    const center = .5*(right+left) - Math.sign(p.shotStep)*(lead-stride);
+    for (const s of ['L','R']) {
+      const side = s==='R' ? 1 : -1, hip = k['hip'+s], foot = k['foot'+s];
+      hip[0] = lerpN(hip[0],pl.x+side*fy*hw-fx*back,mix);
+      hip[1] = lerpN(hip[1],pl.y-side*fx*hw-fy*back,mix);
+      hip[2] += dz;
+      const b = side > 0 ? p.rB : p.lB, spread = side > 0 ? p.rS : p.lS;
+      // 沿用各投篮包的前摆、错步与抬腿方向，制动急停的双脚更靠拢，漂移可保留更大摆幅。
+      const flex = .17 + (moving ? .44 : pull ? .17 : .29)*Math.tanh(Math.max(0,b)/.86);
+      const lateral = pull ? .084*Math.tanh(spread/.20) : .30*Math.tanh(spread/.34);
+      const dx = lerpN(gap,Math.min(.404-hw,length*lateral),air);
+      const dy = lerpN(back+side*split,center+side*stride,air);
+      const span2 = lerpN(vertical**2+gap**2+(back+side*split)**2,(length*Math.cos(flex*.5))**2,air);
+      const down = Math.sqrt(Math.max(0,span2-dx*dx-dy*dy));
+      const target = [pl.x+side*fy*(hw+dx)+fx*(dy-back), pl.y-side*fx*(hw+dx)+fy*(dy-back), z-down];
+      const tip = k['toe'+s], knee = k['knee'+s];
+      for (let i=0;i<3;i++) {
+        const dir = i===0 ? fx : i===1 ? fy : 0;
+        foot[i] = lerpN(foot[i],target[i],mix);
+        tip[i] = lerpN(tip[i],target[i]+(i===2 ? -heel : dir*toe*Math.cos(pitch)),mix);
+        knee[i] = lerpN(knee[i],.5*(hip[i]+target[i])+dir*leg*.35,mix);
+      }
+      const pickup = Math.max(0,side*p.shotLift)*H*(p.shotFade ?? 1);
+      foot[2] += pickup;
+      tip[2] += pickup;
+      fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
+    }
+    // 躯干一起升降。持球时以原来的手掌为端点反解两肘，保证真实出手点不变。
+    const free = p.shotFree;
+    let lift = dz - Math.max(0,spring-.035)*.48*H*mix*(1-ramp(t,0,.14));
+    if (free<1) for (const s of ['L','R']) {
+      const sh=k['sh'+s], el=k['el'+s], hand=k['hand'+s];
+      const span = distance3(sh,el)+distance3(el,hand);
+      const room = Math.sqrt(Math.max(0,span*span-(hand[0]-sh[0])**2-(hand[1]-sh[1])**2));
+      const height = hand[2]-sh[2];
+      lift = Math.max(height-room,Math.min(height+room,lift));
+    }
+    const rise = lerpN(lift,dz,free);
+    k.chest[2] += rise;
+    let nod = rise;
+    if (p.shotSupport && free<1) {
+      // 端球掠过面前时留出净空，不能为了抬头把球或辅助手顶开。
+      const main = k[p.shotSupport>0?'handR':'handL'], guide = k[p.shotSupport>0?'handL':'handR'];
+      const center = main.map((x,i)=>.86*x+.14*guide[i]+(i===2?.12:0));
+      const limit = (point,r) => {
+        const radius = r*r-(point[0]-k.head[0])**2-(point[1]-k.head[1])**2;
+        if (radius <= 0) return;
+        const gap = point[2]-k.head[2], room = Math.max(0,Math.abs(gap)-Math.sqrt(radius));
+        if (gap*nod>0) nod = Math.sign(nod)*Math.min(Math.abs(nod),room);
+      };
+      limit(center,.23); limit(guide,.18);
+      nod = lerpN(nod,rise,free);
+    }
+    k.head[2] += nod;
+    for (const s of ['L','R']) {
+      const target = k['hand'+s].slice();
+      target[2] += free*dz;
+      for (const n of ['sh','el','hand','fg']) k[n+s][2] += rise;
+      if (free<1) gripArm(k,s,target,false,false,true);
+    }
+  }
   function visualRig(pl, ftHand = pl.pose.ftHand) {
     const body = pl.col.body, oop = pl.grip?.oop;
     const k = rig(pl, pl.pose, !body && !pl.grip && !pl.pose.ftHand && !pl.pose.shotSupport, body);
@@ -2273,8 +2408,10 @@
     const height = body ? body.height * pl.h / body.baseHeight : pl.h;
     const Hh = 1 + (height / 1.95 - 1) * (body ? 1.55 : 1.7), arm = body ? 0.94 * body.arm : pl.col.wing || 1;
     const leg = 0.41 * Hh * (body ? 0.95 * body.legs : 1);
+    const jump = pl.pose.shotPhase != null && (pl.anim==='shoot' ? pl.pose.shotLegs :
+      pl.pose.shotFade!=null ? pl.pose.passHands?.dish || pl.anim==='fake' : pl.pose.shotPhase>=1);
     for (const side of ['L', 'R']) {
-      fitLimb(k, 'hip' + side, 'knee' + side, 'foot' + side, 'toe' + side, leg, leg);
+      if (!jump) fitLimb(k, 'hip' + side, 'knee' + side, 'foot' + side, 'toe' + side, leg, leg);
       fitLimb(k, 'sh' + side, 'el' + side, 'hand' + side, 'fg' + side, 0.28 * Hh * arm, 0.26 * Hh * arm);
       const w = pl.pose.passHands?.dish && pl.pose['fl' + side];
       if (w > 0) {   // 屈腕后指尖仍向出球方向，反侧分球时不能随胸口指回篮筐
@@ -2320,6 +2457,7 @@
       }
     }
     if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
+    if (jump) jumperFeet(k,pl,Hh,leg);
     const hold = pl.pose.postGrip || pl.pose.gatherGrip;
     if (hold && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport) postGrip(k, pl, hold);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);

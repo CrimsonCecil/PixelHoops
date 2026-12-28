@@ -116,7 +116,7 @@ const lineups=[
   ['holiday','strus','robwilliams','lebron','curry','jokic'],
   ['haliburton','gobert','strus','jgreen','markkanen','portis']
 ];
-function stage({keys=['portis','jgreen','markkanen','nurkic','kgeorge','jjj'],attack='auto',seed0=19201,side=1,at}){
+function stage({keys=['portis','jgreen','markkanen','nurkic','kgeorge','jjj'],attack='auto',seed0=19201,side=1,at,run}){
   start(keys,attack,seed0);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:14,tape:null,chk:null,intro:null,banner:null,needClear:false,clearOk:null});
@@ -137,7 +137,7 @@ function stage({keys=['portis','jgreen','markkanen','nurkic','kgeorge','jjj'],at
     p.face=Math.atan2(gaze.y-p.y,gaze.x-p.x);
   }
   game.seed(seed=seed0);
-  return play(1080,true);
+  return run ? run() : play(1080,true);
 }
 
 module.exports={stage,play,start,lineups,stats,complete};
