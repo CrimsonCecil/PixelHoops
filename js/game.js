@@ -12552,6 +12552,7 @@
       else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], n.startsWith('a') ? armBlend : kq); }
     }
     dunkIK(pl);
+    jumperStep(pl, a, dt);
     squash(pl, a, dt);
     // 只给姿势存本地坐标：客机、旋转机位和没有 action 的录像帧都能复原同一只轴脚。
     const spin = pl.hasBall && (pl.action?.spin || pl.action?.runSpin) && pl.action, plant = spin && (SPIN_STYLES[spin.spin]?.plant || .30);
@@ -12684,6 +12685,65 @@
 
   // V3.5 美式卡通弹簧（squash & stretch）：起跳拉长、落地压扁、运球/跑步/滑步每一拍都往下一沉再弹回来
   function massF(pl) { const A = pl.arch || {}; return clamp((A.bw || 1) * Math.pow((A.h || 1.98) / 1.98, 1.5), 0.7, 2.1); }
+  // 双脚先制动，再从鞋底往上蹬。动作钟已包含接球提前量，不用松手时刻推算落地。
+  // phase 的三个区间分别是地面 [-1,0)、腾空 [0,1)、触地回稳 [1,2]。
+  // 回放没有 action、vz，网络插值也只需这些随姿势传递的标量。
+  function jumperStep(pl, a, dt) {
+    const p = pl.pose;
+    if (pl.anim === 'shoot' && a?.type === 'shot' && a.load && !a.ft && !a.stride && !a.V.post && !a.V.hook) {
+      const m = a.F.motion, style = SHOT_LOAD[a.load], stop = a.plant === 'brake', ready = a.plant === 'catch';
+      const step = a.personalShot && SHOT_PLANT[a.personalShot.plant];
+      const drive = a.personalShot && SHOT_DRIVE[a.personalShot.drive];
+      const width = step ? .5*(step[3]+step[6]) : style.width;
+      const split = step ? step[4]-step[1]-.5*(step[5]-step[2]) : 0;
+      const side = a.lefty ? -1 : 1;
+      p.shotWidth = ready ? .04+.16*width : .026 + .4*width + (stop ? .018 : 0);
+      p.shotStep = side * ((stop ? .083 : ready ? .048 : .025)*m.stride + .15*split);
+      // 起跳时保留个人蹬伸的先后脚。脚还在地面时不打滑，腾空后才送出。
+      p.shotLead = drive && !stop ? side*.22*(drive[4]-drive[1]-.5*(drive[5]-drive[2])) : 0;
+      // 脚尖朝向由落脚动作决定。发力时肩已朝筐转，脚不能跟着旋转。
+      p.shotTurn = side * (step ? step[8]*.68 : style.turn*m.turn*.5);
+      // 提膝急停的原出手点较低，双腿舒展时脚自然多下垂，避免头追上球。
+      p.shotDrop = a.shotVariant==='stride' ? .126 : a.shotVariant==='bow' || a.shotVariant==='crown' ? .033 : 0;
+      p.shotFree = a.released ? sm(stridePhase(a.t-a.relT,.02,.145)) : 0;
+      // 运球急停的前脚在收步中越过支撑脚，鞋尖先离地再踩稳。
+      const plant = stridePhase(a.t/a.jT,0,.39);
+      p.shotLift = stop ? side*.046*Math.sin(Math.PI*plant) : 0;
+      delete p.shotFade;
+      if (!a.jumped) {
+        const u = clamp(a.t / a.jT,0,1);
+        const low = clamp(a.meter.beats.lift / a.jT, .43, stop ? .59 : .53);
+        const load = sm(stridePhase(u,0,low)), push = sm(stridePhase(u,low,1));
+        const bend = .55 + .33*m.depth + .16*(style.dip-.7) + (stop ? .07 : ready ? -.12 : 0)
+          + (step ? .16*(step[2]+step[5]-1.6) : 0);
+        p.shotPhase = u-1;
+        a.startBend ??= clamp((p.lB+p.rB)*.5,.36,bend);
+        p.shotBend = lerp(lerp(a.startBend,bend,load),.38,push);
+      } else {
+        // 同一高度在上升和下降时对应不同的脚形。以真实竖直速度判段，起跳和出手逻辑不变。
+        p.shotPhase = flightPhase(pl);
+        p.shotBend = .38;
+      }
+    } else if (p.shotPhase != null) {
+      if ((a?.type==='airPass' && a.source==='shot' || a?.type==='fake' && !a.postFake) && a.t < .12) {
+        // 假投真传时沿用起跳足形，再交还给传球收势。肩、腕仍由传球控制。
+        if (a.fromAir || a.jf) p.shotPhase = pl.z>0 ? flightPhase(pl) : 1;
+        if (a.pose0) p.shotTurn = a.pose0.shotTurn - (a.pose0.yaw || 0);
+        p.shotFade = 1-sm(stridePhase(a.t,0,.12));
+      } else if (!a && !pl.hasBall && !pl.stun && !pl.z && p.shotPhase >= .5 && p.shotPhase < 2 &&
+          G.phase === 'live' && ['idle','run','def'].includes(pl.anim)) {
+        p.shotPhase = Math.max(1,p.shotPhase) + dt/.26;
+        p.shotFree = 1;
+      } else {
+        delete p.shotPhase; delete p.shotBend; delete p.shotWidth; delete p.shotStep;
+        delete p.shotTurn; delete p.shotDrop; delete p.shotFree; delete p.shotLead; delete p.shotFade; delete p.shotLift;
+      }
+    }
+  }
+  function flightPhase(pl) {
+    const speed = Math.sqrt(pl.vz*pl.vz + 2*GP*pl.z);
+    return speed ? .5*(1-pl.vz/speed) : 1;
+  }
   function squash(pl, a, dt) {
     if (dt <= 0) return;
     const pz = pl.pzS == null ? pl.z : pl.pzS, vz = (pl.z - pz) / dt; pl.pzS = pl.z;
@@ -12692,7 +12752,8 @@
     // 跳投只保留轻微的卡通拉伸。强弹簧在顶点回缩会把已举起的双手往下拉。
     const stretch = a?.meter?.beats ? .12 : 1;
     if (pz <= 0.01 && pl.z > 0.01) v += 4.6 * stretch;
-    if (pz > 0.01 && pl.z <= 0.01) v -= clamp(3 + 0.5 * Math.abs(pl.lvz || 0), 3, 6.5);
+    // 跳投落地由髋膝吸收冲击，不能再用整个人物的压缩弹簧叠加一次。
+    if (pz > 0.01 && pl.z <= 0.01 && pl.pose.shotPhase == null) v -= clamp(3 + 0.5 * Math.abs(pl.lvz || 0), 3, 6.5);
     pl.lvz = vz;
     if (!stance && pl.z <= 0.01 && (pl.anim === 'run' || pl.anim === 'def')) {
       const f = pl.anim === 'def' ? 1.4 : 1, s1 = Math.sin(pl.runPh * f);

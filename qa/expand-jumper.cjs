@@ -125,7 +125,7 @@ const pixels=[];
 for (const P of [PH,prev]) P.render.init({getContext:()=>({fillRect(x,y,w,h){pixels.push([this.fillStyle,y,h]);}})});
 function sample(P,key,opts={}) {
   const {a,p,tick,G}=prep(P,key,{hz:120,...opts}),dt=1/120;
-  const pose=[],meter=[];
+  const pose=[],meter=[],upper=[];
   for(let n=0;n<130;n++){
     tick(false,0,{a1:a.t+dt<a.ideal+(opts.error||0)});
     pixels.length=0;
@@ -135,11 +135,25 @@ function sample(P,key,opts={}) {
       const {prob,made,green:hit,gw,e,contest}=G.lastShot;
       assert.equal(hit,tip[1]<green[1]+green[2],key+' 表针与判定');
       const {ideal,jT,relT}=a;
-      return {a,pose,meter,result:{prob,made,hit,gw,e,contest,ideal,jT,relT,n}};
+      return {a,pose,meter,upper,result:{prob,made,hit,gw,e,contest,ideal,jT,relT,n}};
     }
     meter.push(tip?.[1]||0);
     const k=P.dishRig(p);
     pose.push([k.footL,k.footR,k.head,k.handR,k.handL]);
+    if(a.shotVariant && P===PH) {
+      // 同一输入的未校正姿势仍须保留原头和手。最终头部只许随躯干垂直移动。
+      const raw=P.dishRig({...p,pose:{...p.pose,shotPhase:undefined}});
+      upper.push([raw.head,raw.handR,raw.handL]);
+      const z=n=>k[n][2]-raw[n][2];
+      const follows=(top,bottom)=>z(top)*z(bottom)>=-1e-12 && Math.abs(z(top))<=Math.abs(z(bottom))+1e-9;
+      assert(follows('head','chest') && follows('chest','pelvis'),key+' 躯干与髋反向或过冲');
+      const ratio=distance(k.chest,k.pelvis)/distance(raw.chest,raw.pelvis);
+      assert(ratio>.88 && ratio<1.12,key+' 躯干比例 '+ratio);
+      if(!p.pose.shotGather) {
+        const ball=[G.ball.x,G.ball.y,G.ball.z], guide=a.lefty?k.handR:k.handL;
+        assert(distance(k.head,ball)>.21 && distance(k.head,guide)>.165,key+' 急停头部净空');
+      }
+    }
   }
   throw Error(key+' 未离手');
 }
@@ -151,9 +165,14 @@ function paired(key,opts={}) {
   const move=delta(a,b), meter=needle(a,b);
   if(b.a.shotVariant) {
     assert.equal(a.a.shotVariant,b.a.shotVariant);
-    // 急停的腿型已改，逐帧核对头、手、投篮条完全相同，另测实际脚踝位移。
-    for(let i=0;i<a.pose.length;i++)for(const j of [2,3,4])assert.equal(distance(b.pose[i][j],a.pose[i][j]),0,key+' 头和双手');
-    assert(move>.05,key+' 急停空中脚步应与旧版有差异');
+    let feet=0;
+    for(let i=0;i<a.pose.length;i++){
+      for(const j of [2,3,4])assert.equal(distance(b.upper[i][j-2],a.pose[i][j]),0,key+' 原始头和双手');
+      for(const axis of [0,1])assert.equal(b.pose[i][2][axis],a.pose[i][2][axis],key+' 头部水平位置');
+      for(const j of [3,4])assert.equal(distance(b.pose[i][j],a.pose[i][j]),0,key+' 最终双手');
+      for(const j of [0,1])feet=Math.max(feet,distance(b.pose[i][j],a.pose[i][j]));
+    }
+    assert(feet>.05,key+' 急停脚步应与旧版有差异');
     assert.equal(meter,0);
   } else {
     assert.equal(b.a.personalShot?.id,personalShot(ARCH[key]).id);
