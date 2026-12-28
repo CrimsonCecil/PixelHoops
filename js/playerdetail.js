@@ -275,6 +275,7 @@
   }
   function moves() {
     const { a, heat } = model, f = GM.SF[a.form] || GM.SF.std, d = GM.dunkPkg(a), m = GM.moveSet({ r: a, arch: a });
+    const pairs = Object.values(GM.CB).filter(c => c.keys);
     const speed = f.sp <= 0.85 ? '极快' : f.sp <= 0.92 ? '快' : f.sp <= 1.04 ? '中等' : f.sp <= 1.15 ? '偏慢' : '慢';
     const height = f.blk <= 0.85 ? '高' : f.blk >= 1.1 ? '低' : '中';
     const cards = [
@@ -294,6 +295,21 @@
         ${cards.map(([name, pack, desc]) => `<article class="pd-pack"><span>${name}</span><b>${esc(pack)}</b><p>${esc(desc)}</p></article>`).join('')}
         <details class="pd-move-list" id="pd-control"><summary>移动与换手<small>${m.pk.control.length} 种自动变化</small></summary>
           <div>${m.pk.control.map(x => `<p><span>${esc(x.name)}</span><b>${esc(x.trigger)}</b></p>`).join('')}</div>
+        </details>
+        <details class="pd-move-list" id="pd-pairs"><summary>双拍连招<small>${pairs.filter(c => a.hnd >= c.req).length} / ${pairs.length} 可用</small></summary>
+          <div><p>以篮筐为前，${Math.round(GM.K.cbWin * 1000)} 毫秒内依次拨三个方向，左右可对调。键盘用 WASD，单挑和 3v3 最后一下同时按 L，5v5 最后一下点方向键。手柄前两下用左杆，最后快拨右杆。</p>
+            ${pairs.map(c => `<p><span>${esc(c.name)}</span><b>${esc(c.seq)}${a.hnd >= c.req ? '' : ' · 需控球 ' + Math.round(c.req * 99)}</b></p>`).join('')}
+          </div>
+        </details>
+        <details class="pd-move-list" id="pd-situations"><summary>接投与终结<small>触发方式</small></summary>
+          <div>
+            ${f.motion ? `<p><span>高接翻腕</span><b>接高吊后 0.18 秒内投篮</b></p>
+            <p><span>低接横兜</span><b>接击地后 0.18 秒内投篮</b></p>
+            <p><span>${f.two ? '拉弓急停' : '提膝前送'}</span><b>快速推进后回中急停跳投</b></p>` : ''}
+            <p><span>空中换手挑篮</span><b>正面上篮收步时横推到反手侧</b></p>
+            <p><span>绕肩托篮</span><b>正面上篮收步时横推到持球侧</b></p>
+            ${d.S.one || d.S.tomahawk || d.S.glide ? '<p><span>背后换手扣篮</span><b>空道单手跑扣，收步时横推到反手侧</b></p>' : ''}
+          </div>
         </details>
         ${group('运球动作', m.mv)}${group('上篮动作', m.lay)}
       </section>

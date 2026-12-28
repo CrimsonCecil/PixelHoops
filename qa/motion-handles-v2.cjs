@@ -29,6 +29,10 @@ const scripted = [
   ['sideHop','joe',135], ['pull','kobe',135], ['backHop','curry',-135],
   ['snatch','kyrie',135,0,5,'combo'], ['twice','kyrie',-90,0,5,'combo'],
   ['throughBack','curry',90], ['sham','kyrie',45,0,5,'combo'], ['go','kyrie',45,0,5,'go'],
+  ['twinLeg','kyrie',90,0,5,'RF'], ['crossWrap','kyrie',-90,0,5,'RF'],
+  ['twinWrap','kyrie',90,0,5,'RB'], ['wrapCross','kyrie',-90,0,5,'RB'],
+  ['crossLeg','kyrie',90,0,5,'FB'], ['legCross','kyrie',90,0,5,'BF'],
+  ['probePull','kyrie',180,0,5,'FR'], ['wrapLeg','kyrie',180,0,5,'BR'],
 ];
 const paths = {};
 function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
@@ -37,7 +41,9 @@ function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
   Object.assign(p,{vy:speed,speed,handX:.33*h,drib:phase});
   Object.assign(b,{x:p.x+.34*h,y:p.y+.33,z:.13+.65*Math.sin(phase)});
   d.stun = 0;
-  if (pre==='combo') {
+  if (pre?.length===2 && pre!=='go') {
+    for (const k of pre) for (let i=0;i<Math.ceil(.055*hz);i++) tick(false,0,{mx:k==='R'?h:0,my:k==='F'?1:k==='B'?-1:0});
+  } else if (pre==='combo') {
     for (const side of [-h,h]) for(let i=0;i<Math.ceil(.03*hz);i++) tick(false,0,{mx:side});
   } else if (pre==='go') {
     tick(true,90*h); for(let i=0;i<Math.ceil(.11*hz);i++)tick(false);
@@ -80,7 +86,13 @@ function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
   const exit=gap(last,pos(b)), travel=gap(start,[p.x,p.y]);
   assert(frame<hz && !p.action && p.hasBall && p.hand===a.h1,label+' 收招交还');
   assert.equal(sounds.length,spec.hits.length,label+' 拍数');
-  assert.equal(change,spec.hits.length===2 ? 2 : Number(h!==a.h1),label+' 换手数');
+  assert.equal(change,id==='probePull'?0:spec.hits.length===2 ? 2 : Number(h!==a.h1),label+' 换手数');
+  if (id==='probePull') assert(trace.every(f=>f.sample[0]>0), label+' 探步回拉始终走持球侧');
+  const lanes={twinLeg:'LL',crossWrap:'FB',twinWrap:'BB',wrapCross:'BF',crossLeg:'FL',legCross:'LF',probePull:'FB',wrapLeg:'BL'};
+  if (lanes[id]) {
+    assert.equal(floor.map(([,y])=>y>.2?'F':y<-.16?'B':'L').join(''),lanes[id],label+' 两拍通道');
+    assert.equal(a.cb,id,label+' 独立连招');
+  }
   for (let i=0;i<sounds.length;i++) {
     assert.equal(sounds[i].z,.13,label+' 声画同步');
     assert(Math.abs(sounds[i].u-spec.hits[i])*a.T<=.5/hz+1e-6,label+' 最近触地帧');
