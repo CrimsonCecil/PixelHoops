@@ -31,6 +31,21 @@ async function main(){
         console.log('MATCH',f,body.length);
       }
     }
+    if(arg('--detail') || !arg('--root')){
+      await page.evaluate(()=>PH.playerDetail.show(PH.game.ARCH.curry,0,'选人',document.getElementById('front-solo')));
+      await page.locator('#pd-tab-moves').click();
+      const guide=page.locator('#pd-control');
+      if(!arg('--root')){
+        await guide.locator('summary').click();
+        const n=await guide.locator('p').count();
+        assert.equal(n,await page.evaluate(()=>{const a=PH.game.ARCH.curry;return PH.game.moveSet({arch:a,r:a}).pk.control.length;}));
+        assert((await guide.innerText()).includes('行进胯下'));
+        assert((await page.locator('.pd-pack').first().innerText()).includes('长刻度送球'));
+        await guide.evaluate(el=>el.scrollIntoView({block:'center'}));
+      }
+      if(arg('--detail'))await page.screenshot({path:arg('--detail'),animations:'disabled'});
+      await page.keyboard.press('Escape');
+    }
     for(const f of ['spin-footwork','motion-release']) await page.addScriptTag({path:path.join(__dirname,f+'.cjs')});
     const result=await page.evaluate(({data})=>{
       if(data) PH.TUNE.load(data);

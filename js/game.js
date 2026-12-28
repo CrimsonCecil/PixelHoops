@@ -1641,6 +1641,7 @@
     const motion = motionProfile(pl.arch);
     o.pk.shot = SHOT_LOAD[motion.load].name;
     o.pk.lay = LAY_TOUCH[motion.touch];
+    o.pk.control = carryGuide(pl);
     for (const sl of DSLOT) {
       const id = slotId(pl, sl[0]);
       const X = MVX[id], ok = canDribbleId(pl, id);
@@ -8109,22 +8110,32 @@
     escape:   ['侧拉退运','后退重新组织', .46,-.19, -.39,.22,-.23, -.04,.09,.29,.14,-.23],
     fend:     ['隔人推进','移动遇正面逼抢', .52,.02, -.34,.25,-.25, .15,.08,-.38,.24,.18],
     carryX:   ['行进交叉','持续向反手侧横移', 0,.46, -.04,.04,.03, .1,.13,.14,.12,.12],
-    carryLeg: ['行进胯下','正面贴防向反手侧横移，能做胯下', 0,0, -.18,.18,-.13, .18,.1,-.16,.26,.33],
-    carryBack:['撤步绕背','边退边向反手侧横移，能做背运', 0,-.4, -.46,.17,-.18, .13,.08,.25,.18,-.14],
+    carryLeg: ['行进胯下','正面贴防时向反手侧横移', 0,0, -.18,.18,-.13, .18,.1,-.16,.26,.33],
+    carryBack:['撤步绕背','边退边向反手侧横移', 0,-.4, -.46,.17,-.18, .13,.08,.25,.18,-.14],
   };
+  function stationaryCarry(pl) {
+    const style = inoutStyle(pl);
+    return style === 'snap' ? 'sideV' : style === 'lift' ? 'rocker' : 'pound';
+  }
+  function carrySwap(pl, tight, retreat) {
+    if (retreat && canMv(pl,'behind')) return 'carryBack';
+    return tight && canMv(pl,'legs') ? 'carryLeg' : 'carryX';
+  }
+  // 球员页与比赛共用惯用拍法和换手门槛，未掌握胯下、背运时只列实际可做的动作。
+  function carryGuide(pl) {
+    const ids = [stationaryCarry(pl), 'pocket', 'probe', 'lead', 'slide', 'fend', 'escape',
+      carrySwap(pl,false,false), carrySwap(pl,true,false), carrySwap(pl,false,true)];
+    return [...new Set(ids)].map(id => {
+      const [name, trigger] = CARRY_LINES[id];
+      return { id, name, trigger: id === ids[0] ? '空位原地控球' : trigger };
+    });
+  }
   function carryChoice(pl, swap) {
     const d = OP(pl), h = hoopDir(pl), fwd = pl.vx*h.x+pl.vy*h.y;
     const x = d.x-pl.x, y = d.y-pl.y, gap = Math.hypot(x,y);
     const tight = !d.off && d.stun <= .15 && d.z <= .05 && tightFront(gap,(x*h.x+y*h.y)/(gap || 1));
-    if (swap) {
-      if (fwd < -.65 && canMv(pl,'behind')) return 'carryBack';
-      return tight && canMv(pl,'legs') ? 'carryLeg' : 'carryX';
-    }
-    if (pl.speed < .9) {
-      if (tight) return 'pocket';
-      const style = inoutStyle(pl);
-      return style === 'snap' ? 'sideV' : style === 'lift' ? 'rocker' : 'pound';
-    }
+    if (swap) return carrySwap(pl,tight,fwd < -.65);
+    if (pl.speed < .9) return tight ? 'pocket' : stationaryCarry(pl);
     if (fwd < -.55*pl.speed) return 'escape';
     if (tight) return 'fend';
     if ((pl.vx*h.y-pl.vy*h.x)*pl.hand > .65*pl.speed) return 'slide';
