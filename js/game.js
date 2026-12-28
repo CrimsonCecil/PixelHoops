@@ -4218,7 +4218,7 @@
             ibuf.push(p, 'a1', B.t, { shotDir:B.shotDir, hd:B.dropTap, moveBump:true });
         }
         if (a?.type === 'airPass' && a.fromAir && !a.released && liveCarrier(p)) {
-          if (!a.bump) a.bump = { nx, ny, t };   // 打断出手，但保留离地持球状态，直到球离手或落地判罚
+          if (!a.bump || t > a.bump.t) a.bump = { nx, ny, t };   // 打断出手，但保留离地持球状态，直到球离手或落地判罚
         } else p.action = p.hasBall ? null : a?.type === 'block' ? a : null;
         p.stun = t; p.stunK = k; p.stunT0 = t; p.spinD = rnd() < 0.5 ? 1 : -1; p.spinF0 = p.face; p.spinA = Math.PI * 0.6; p.spinW = 0.45;
       }
@@ -16723,11 +16723,28 @@
   function recoverDish(p, a, to, dt, canSave) {
     const left = airTimeLeft(p), hit = a.bump, stun = hit?.t ?? p.stun;
     const need = lerp(0.15, 0.065, a.quality);
-    // 轻撞后必须仍有线路和时间送向原目标；被撞开时只能抛出活球，或抱球落地。
-    if (!a.recovery && stun <= K.bdK1T && left > need + dt &&
-        a.quality > 0.54 && canSave?.(p, to, a)) {
+    // 撞到身体时只判一次能否稳住原来的送球动作。quality 已含传准、视野、控球和空中分球徽章。
+    let control = 0;
+    if (left > need + dt && canSave?.(p, to, a)) {
+      if (hit) {
+        const heavy = dishEase((stun - K.bdK1T) / Math.max(.01, K.bdK2T - K.bdK1T));
+        const fall = dishEase((stun - K.bdK2T) / Math.max(.01, K.bdK3T - K.bdK2T));
+        const remaining = 1 - clamp(a.t / a.releaseAt, 0, 1);
+        // 收臂时撞开比送到指尖时更难。控球代表失衡时仍能控制球的能力，脚下硬直照常。
+        const skill = .65 * a.quality + .35 * p.r.hnd;
+        const load = .23 + heavy * (.21 + .08 * remaining) + fall * (.04 + .07 * remaining);
+        control = dishEase((skill - load) / .38);
+      } else if (stun <= K.bdK1T && a.quality > .54) control = 1;
+    }
+    // 同一次送球若先踉跄、后撞开，只能收紧把握，共用第一次判定的随机数。
+    control = Math.min(control, a.balanceControl ?? 1);
+    if (control >= 1 || control > 0 && (a.balanceRoll ??= rnd()) < control) {
       a.recovery = 'pass';
-      a.releaseAt = Math.min(Math.max(a.releaseAt, a.t + need), a.t + left - dt);
+      a.balanceControl = control;
+      a.recoveredStun = stun;
+      a.balanceError = 1.2 * (1 - control);  // 米，交给原传球误差与徽章结算
+      // 已送到手腕的球不倒带重做收臂，也不能借碰撞延长腾空时间。
+      a.releaseAt = Math.min(a.releaseAt, a.t + left - dt);
     } else {
       const toss = !travelRule() || left > need + dt && rnd() < K.dishSpillP * lerp(0.28, 1, a.quality);
       a.recovery = toss ? 'spill' : 'hold';
@@ -16738,16 +16755,19 @@
     }
     a.T = a.releaseAt + K.dishFollow;
   }
-  function stepDish(p, dt, releaseFn, canSave) {
+  function stepDish(p, dt, releaseFn, canSave, clock = Infinity) {
     const a = p.action; if (a?.type !== 'airPass' || !(dt > 0)) return;
     const b = G.ball, to = G.players[a.targetId], P = p.pose;
     const valid = to && !to.off && TM(to) === TM(p), landed = p.z <= 0 && p.vz <= 0;
     if (!a.released) {
       if (!liveCarrier(p)) { cancelDish(p); return; }
-      const lostLine = a.recovery === 'pass' && !(valid && canSave?.(p, to, a));
-      if ((!a.recovery && (a.bump || p.stun > 0 || !valid)) || lostLine) {
+      // 本帧先响终场或进攻计时器时，交给正常计时判罚，不补记出球。
+      if (clock <= dt && (a.recovery === 'hold' || clock <= a.releaseAt - a.t)) return;
+      const stronger = a.recovery === 'pass' && a.bump?.t > a.recoveredStun;
+      const lostLine = a.recovery === 'pass' && !stronger && !(valid && canSave?.(p, to, a));
+      if ((!a.recovery && (a.bump || p.stun > 0 || !valid)) || stronger || lostLine) {
         if (!a.fromAir) { cancelDish(p); return; }   // 脚还在地上，正常硬直，不追加走步
-        recoverDish(p, a, to, dt, valid ? canSave : null);
+        recoverDish(p, a, to, dt, valid && !lostLine ? canSave : null);
       }
       if (a.recovery && landed) {
         if (violation(p, '走步', true)) return;
@@ -16795,7 +16815,7 @@
     const pocket = [sh[0] + h * (0.14 * cx + sd * elbow * cy), sh[1] + h * (0.14 * cy - sd * elbow * cx), sh[2] + high * h];
     const reach = (0.45 + 0.055 * dishEase(follow / 0.25)) * h;
     const out = [sh[0] + fx * reach, sh[1] + fy * reach, sh[2] + h * (shot ? 0.15 : wrap ? -0.13 : 0.02)];
-    if (a.wrapSide && !a.recovery) {
+    if (a.wrapSide && !hold && !spill) {
       out[0]=sh[0]+fx*reach*.64+fy*a.wrapSide*reach*.78;
       out[1]=sh[1]+fy*reach*.64-fx*a.wrapSide*reach*.78;
     }

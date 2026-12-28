@@ -2597,6 +2597,21 @@
     const w = Math.min(1,lead*Math.hypot(to.vx,to.vy)/(dist(to,turn)||1));
     return {wind,x:to.x+(turn.x-to.x)*w,y:to.y+(turn.y-to.y)*w};
   }
+  function canRecoverDish(from, to, action) {
+    const dish = T.dish;
+    if (!dish || dish.action !== action || to.stun) return false;
+    const spot = dish.delivery?.target;
+    if (!spot) return gapSoon(to) >= GM.K.t3JpOpen && !passRisk(from, to);
+    // 领传已经选定跑动终点。检查能否跑到和接住，不能拿脚下位置的接投空位要求否决这条线。
+    const flight = passFlight(from.tendency, dist(from, to), dish.kind);
+    const eta = Math.max(0, action.releaseAt - action.t) + flight.duration;
+    if (dist(to, spot) > .75 + clearSpeed(to) * eta || passRisk(from, spot)) return false;
+    return !teams(1 - to.tm).some(d => {
+      if (d.off || d.stun > eta) return false;
+      const reach = A.passReach(d, from, dish.kind) * PASS_ROLE[dish.kind].reach + PH.render.BALL_R;
+      return dist(d, spot) <= reach || Math.hypot(d.x + d.vx * eta - spot.x, d.y + d.vy * eta - spot.y) <= reach;
+    });
+  }
   function launchPass(from, to, kind, pocket, dish, read, exchange, delivery) {
     const air = dish ? dish.air : 0, LK = GM.K;
     const b = G.ball, t = from.tendency, d = dist(from, to), R = PASS_ROLE[kind];
@@ -2619,10 +2634,12 @@
       if (!air && !exchange && kind !== 'alley') error *= .85;
       from.sk.outletUntil = null;
     }
+    let drift = 0;
     if (dish?.jump) {
       // 空中分球准度：传球准确和视野越低越偏；身边贴着人、出手偏晚再加
-      const dn = gap(from);
-      error += LK.t3JpErr * (0.2 + 2.2 * Math.max(0, 0.85 - t.accuracy) + (dn < 1.2 ? 0.3 : dn < 2 ? 0.12 : 0) + 0.4 * dish.action.late) * (1.35 - 0.7 * t.vision) * Math.sqrt(A.rnd());
+      const dn = gap(from), spread = Math.sqrt(A.rnd());
+      drift = LK.t3JpErr * (dish.action.balanceError || 0) * spread;
+      error += LK.t3JpErr * (0.2 + 2.2 * Math.max(0, 0.85 - t.accuracy) + (dn < 1.2 ? 0.3 : dn < 2 ? 0.12 : 0) + 0.4 * dish.action.late) * (1.35 - 0.7 * t.vision) * spread + drift;
       T.cnt.jp = (T.cnt.jp || 0) + 1;
     }
     const angle = A.rnd() * Math.PI * 2;
@@ -2694,6 +2711,11 @@
       Object.assign(T.pass, { badgeState, T: duration, er: error });
       PH.B5.pass(from, to, kind, T.pass, duration, null);
       T.pass.duration = T.pass.T; T.pass.error = T.pass.er;
+    }
+    if (drift > 0) {
+      // 跟随跑动仍对准队友，撞偏的部分按徽章结算后的比例保留。能否伸手够回由接球判定负责。
+      const miss = drift * T.pass.error / error;
+      T.pass.drift = { x: Math.cos(angle) * miss, y: Math.sin(angle) * miss };
     }
     if (kind !== 'alley') T.pass.ap = Math.min(T.pass.ap, PASS_G * T.pass.duration * T.pass.duration / 8);   // 徽章提速后弧线同样不超过飞行时间允许的高度
     if (alley) {
@@ -3137,7 +3159,7 @@
       aim.x+=(P.delivery.x-to.x)*lead;
       aim.y+=(P.delivery.y-to.y)*lead;
     }
-    const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + (P.air && !P.groundFake ? 0.3 : 1) * (2 + 5 * from.tendency.accuracy)) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
+    const dx = aim.x + (P.drift?.x || 0) - P.tx, dy = aim.y + (P.drift?.y || 0) - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + (P.air && !P.groundFake ? 0.3 : 1) * (2 + 5 * from.tendency.accuracy)) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
     if (!P.oop) { P.tx += dx * correction; P.ty += dy * correction; }
     if (P.sx != null && to.ctrl === 'cpu') {   // 高吊传给电脑：落点最多跟人挪 t3LobDrift 米，球路不在空中拐弯
       const ox = P.tx - P.sx, oy = P.ty - P.sy, o = Math.hypot(ox, oy), r = GM.K.t3LobDrift;
@@ -5837,7 +5859,7 @@
           Object.assign(G.ball, origin);
           airReleased = launchPass(p, dish.to, dish.kind, dish.pocket, dish, null, null, dish.delivery);
           if (airReleased && dish.record) PH.TAPE?.pass?.(G, p, dish.to, dish.kind, dish.record.via, dish.record);
-        }, (from, to) => !to.stun && gapSoon(to) >= GM.K.t3JpOpen && !passRisk(from, to));
+        }, canRecoverDish, T.clock ? G.shotClock : Infinity);
         if (T.dish?.from === p && p.action !== T.dish.action) T.dish = null;   // 硬直、接球人离场等中断
         if (T.dish?.from === p && G.ball.state !== 'held') T.dish = null;     // 抛成活球没有接球人，不登记成传球
       }

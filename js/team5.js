@@ -1245,7 +1245,9 @@
     const lead = lerp(TV.t5_pass_leadLow + rr(-TV.t5_pass_leadRnd, TV.t5_pass_leadRnd), 1, skill);
     let tx = m.x + (m.vx || 0) * (Tt + windup) * lead, ty = m.y + (m.vy || 0) * (Tt + windup) * lead;
     // V4.2 落点误差：传球准确越低越偏（失手的高难度传球再偏 0.9~1.8 米）；接球人在跑动时多半偏到身后，偏得多的有时偏到脚下
-    const er = (TV.t5_pass_er * Math.max(0, TV.t5_pass_er0 - ua) * (0.5 + d0 / 14) * (kind === 'skip' || kind === 'lob' || kind === 'alley' ? 1.4 : 1) * Math.sqrt(rnd()) + (kf ? rr(0.9, 1.8) : 0)) * (pocket?.error ?? 1);
+    // 离手才知道本次受撞的残余偏差。和基础偏差共用一次抽样、飞行修正与徽章；已传失手不重复加罚。
+    const spread = Math.sqrt(rnd());
+    const er = (TV.t5_pass_er * Math.max(0, TV.t5_pass_er0 - ua) * (0.5 + d0 / 14) * (kind === 'skip' || kind === 'lob' || kind === 'alley' ? 1.4 : 1) * spread + (kf ? rr(0.9, 1.8) : (cmd?.balanceError || 0) * spread)) * (pocket?.error ?? 1);
     let ea = rnd() * 6.2832; if ((m.speed || 0) > 1.2 && rnd() < TV.t5_pass_bh) ea = Math.atan2(-(m.vy || 0), -(m.vx || 0)) + rr(-0.7, 0.7);
     if (jp) {
       // 跳传准度：传球准确 pac、视野 vis；离防守人越近、出手越晚越偏
@@ -1375,8 +1377,9 @@
           const m = G.players[a.targetId], cmd = a.pass5;
           if (!cmd || T.phase !== 'live' || G.phase !== 'live' || !p.hasBall || b.state !== 'held' || b.holder !== p.id || !m || m.off || m.tm !== p.tm) return;
           Object.assign(b, origin);
+          cmd.balanceError = a.balanceError;
           launchPass(p, m, cmd.kind, cmd.icon, cmd);
-        }, (from, to, a) => !!a.pass5 && to.stun <= 0 && openOf(to) > 0.4 && laneRisk(from, to, a.pass5.kind) < 0.35);
+        }, (from, to, a) => !!a.pass5 && to.stun <= 0 && openOf(to) > 0.4 && laneRisk(from, to, a.pass5.kind) < 0.35, left5());
         continue;
       }
       // 空接每帧重新对准当前球位。让传球人收手的逻辑不应在抢断后留下接球姿势。
