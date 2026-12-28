@@ -1213,10 +1213,14 @@
     if (w) {
       // 摇杆、图标、战术与电脑都在按下时锁接球人和盲侧风险；到手臂送出才判线路、切人和记账。
       const pocket = A5.legendPass(p, m, kind), dx = m.x - p.x, dy = m.y - p.y;
-      const cmd = { kind, w, pocket, icon, play: !!T.plPassing,
+      const action = PH.AirPass.begin(p, m, p.action);
+      const jump = action.source !== 'fake' || action.fromAir;
+      const cmd = { kind, w: jump ? w : 0, late: action.late, shot: action.source === 'shot' || action.source === 'fake', pocket, icon, play: !!T.plPassing,
         blind: (dx * Math.cos(p.face) + dy * Math.sin(p.face)) / (hyp(dx, dy) || 1) < -0.2,
-        badges: PH.B5?.passState(p, m, pocket?.roll ? 'bounce' : kind, true) };
-      PH.AirPass.begin(p, m, p.action).pass5 = cmd;
+        badges: PH.B5?.passState(p, m, pocket?.roll ? 'bounce' : kind, jump) };
+      action.pass5 = cmd;
+      // 原投手的长按不能让接球人自己起投。松开即重置，飞行中重新按仍可接球即投。
+      if (cmd.shot && p === T.ctl && T.R?.X) T.reboundX = true;
       return true;
     }
     p.action = null;
@@ -1236,7 +1240,7 @@
     if (kf) T.cnt.ps_kf = (T.cnt.ps_kf || 0) + 1;
     const skill = clamp(ua + 0.5, 0, 1), base = lerp(TV.t5_pass_wSlow, TV.t5_pass_wFast, skill);
     // 高吊近传也给双手留出实际抬球的时间，零前摇配置和空中已完成送臂者除外。
-    const windup = T.phase === 'inb' || jp || !base ? 0 : Math.max(kind==='lob' ? .10 : 0,PH.PassMotion.prep(base,kind,d00));
+    const windup = T.phase === 'inb' || cmd || !base ? 0 : Math.max(kind==='lob' ? .10 : 0,PH.PassMotion.prep(base,kind,d00));
     const d0 = dist(p, m), Tt = Math.max(0.22, d0 / (K.v * (1 + TV.t5_pass_spd * ua + 0.06 * (U(p, 'vis') + U(p, 'iq'))) * (jp ? TV.t5_pass_jpV : 1) * (kf ? 0.85 : 1))) * (kind === 'lob' || kind === 'alley' ? TV.t5_pass_lobT : 1);   // V3.9q 跳传更慢；球商高的人出球更快
     const lead = lerp(TV.t5_pass_leadLow + rr(-TV.t5_pass_leadRnd, TV.t5_pass_leadRnd), 1, skill);
     let tx = m.x + (m.vx || 0) * (Tt + windup) * lead, ty = m.y + (m.vy || 0) * (Tt + windup) * lead;
@@ -1246,7 +1250,7 @@
     if (jp) {
       // 跳传准度：传球准确 pac、视野 vis；离防守人越近、出手越晚越偏
       let dn = 9; for (const d of defs()) dn = Math.min(dn, dist(d, p));
-      const je = (TV.t5_jp_er0 + 0.45 * Math.max(0, 0.2 - ua) + (dn < 1.2 ? TV.t5_jp_crowd : dn < 2 ? 0.15 : 0) + (jp === 2 ? TV.t5_jp_late : 0)) * (1 - 0.6 * U(p, 'vis')) * Math.sqrt(rnd()), ja = rnd() * 6.2832;
+      const je = (TV.t5_jp_er0 + 0.45 * Math.max(0, 0.2 - ua) + (dn < 1.2 ? TV.t5_jp_crowd : dn < 2 ? 0.15 : 0) + cmd.late * TV.t5_jp_late) * (1 - 0.6 * U(p, 'vis')) * Math.sqrt(rnd()), ja = rnd() * 6.2832;
       tx += Math.cos(ja) * je; ty += Math.sin(ja) * je;
     }
     tx += Math.cos(ea) * er; ty += Math.sin(ea) * er;
@@ -1291,7 +1295,8 @@
     if (icon) T.cnt.iconP++;
     T.pick = T.pick && T.pick.h === p ? null : T.pick; T.dbl = null; T.help = null; T.hedge = null;
     if (T.hum === p.tm && T.phase !== 'inb') setCtl(m, 'auto');   // 2K：传球后立刻切到接球人
-    A5.sfx(jp ? 'dish' : 'squeak');
+    if (cmd?.shot) flt('假投真传', p, '#9ef0ff');
+    A5.sfx(cmd ? 'dish' : 'squeak');
     return true;
   }
   function passPoint(P, ahead = 0) {
@@ -1886,6 +1891,8 @@
     }
     if (T.icon) {
       const ks = ['A', 'B', 'X', 'Y', 'LT'];
+      if (p.action?.dishAim) delete p.action.dishAim;
+      if (p.action?.type === 'shot') o.a1 = !!R.X && !T.reboundX;
       for (let i = 0; i < 5; i++) if (E[ks[i]]) {
         const m = T.tm[p.tm].on[i]; if (m === p) continue;
         if (p.hasBall) qPass(p, m, 'chest', true);
@@ -1902,8 +1909,13 @@
     if (p.hasBall && p.uuFake && (G.time <= p.uuFake.until || p.action && p.action.type === 'fake') && R.B && hyp(L.x, L.y) > 0.3) {
       o.a3 = o.dribble = true; o.dx = L.x; o.dy = L.y; return o;
     }
-    if ((E.A || E.B || E.Y) && PH.AirPass.timing(p)) {
-      if (doPass(p, to, E.B ? 'bounce' : E.Y ? 'lob' : 'chest')) { T.aDown = T.yPass = T.passRange = null; return o; }
+    const direct = E.A || E.B || E.Y;
+    const tryDish = (direct || p.action?.dishAim) && PH.AirPass.timing(p);
+    if (tryDish) {
+      const cmd = direct ? { kind: E.B ? 'bounce' : E.Y ? 'lob' : 'chest' } : null;
+      const retry = PH.AirPass.aim(p, cmd, to);
+      T.aDown = T.yPass = T.passRange = null;
+      if (to && (cmd || retry) && doPass(p, to, (cmd || retry).kind)) return o;
     }
     if (p.hasBall) {
       const X = R.X && !T.reboundX;
@@ -1927,7 +1939,7 @@
       onBallStick(p, o, R, RS, rsM);
       if (R.hesi) o.a3 = o.hesi = true;
       o.post = R.LT;
-      passKeys(p, aim, to);
+      if (!tryDish) passKeys(p, aim, to);
       if (T.ho && T.ho.h === p) {
         if (T.time > T.ho.until || o.a1 || o.a3 || o.post) T.ho = null;
         else {
@@ -2103,6 +2115,38 @@
     if (h.action && h.action.type !== 'move') {
       // 收球时没有人封路，允许在脚步完成前继续看补防。第一次真实压力只判断一次，不每帧重掷。
       const a = h.action;
+      // 跳投起手记住原来的对位。只有第二人真正离开队友、向投手合围，才考虑改传。
+      if (h.ctrl==='cpu' && a.type==='shot' && (a.v==='set'||a.v==='pullup') && !a.ft &&
+          !a.skill && !a.postOrigin && !a.stride && !a.shootingFoul && !a.jpChk &&
+          left5()>Math.max(2.2,TV.t5_clk_force) && PH.AirPass.timing(h)===1) {
+        const start=a.jpStart ??= defs().filter(d=>!d.off).map(d=>({id:d.id,x:d.x,y:d.y,gap:dist(d,h)}))
+          .sort((u,v)=>u.gap-v.gap);
+        if(a.t>=.1 && a.t<.72*a.ideal) {
+          const help=start.slice(1).filter(u=>{
+            const d=G.players[u.id], gap=dist(d,h);
+            return !d.off && d.stun<=.08 && gap<2.1 && u.gap-gap>.48 && dHoop(d)<dHoop(h)+.2 &&
+              (h.x-d.x)*d.vx+(h.y-d.y)*d.vy>1.65*gap;
+          });
+          if(help.length){
+            let best,score=0;
+            for(const m of T.tm[h.tm].on){
+              if(m===h || m.off || m.stun>0 || m.action || m.z>.1 || dist(h,m)>8.5)continue;
+              const rim=dHoop(m)<2.85;
+              if(!rim && !(three(m.x,m.y) && dHoop(m)<7.8 && m.r.three>.68))continue;
+              const open=openOf(m);
+              if(open<.6 || !help.some(u=>dist(u,m)<2.75 && dist(G.players[u.id],m)>dist(u,m)+.46) ||
+                  !sees(h,m) || laneRisk(h,m,'chest')>=.35)continue;
+              const value=open*shotQ(m);
+              if(value>score){best=m;score=value;}
+            }
+            if(best){
+              a.jpChk=true;
+              const chance=(help.length>1?TV.t5_jp_p2:TV.t5_jp_p1)*(1+.8*U(h,'vis')+.5*U(h,'piq')+.4*U(h,'pac'));
+              if(rnd()<chance && doPass(h,best,'chest'))return A5.zeroInp();
+            }
+          }
+        }
+      }
       if (!a.jpChk && (a.type === 'layup' || a.type === 'dunk') && !a.alley &&
           left5() > TV.t5_clk_force && PH.AirPass.timing(h) === 1) {
         const hd = defs().filter(d => !d.off && d.stun <= .15 && dist(d, h) < 1.6 && dHoop(d) < dHoop(h) + .6).length;
