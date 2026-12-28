@@ -120,11 +120,19 @@ if(!trace){
   };
   for(const def of ['harden','peterson','caruso','gobert'])group('auto peterson vs '+def,{def});
   for(const off of ['harden','gafford'])group('auto '+off+' vs caruso',{off});
+  // C1 的收步更短。保留原距离处的未触球样本，再用同一距离对照低收球和护球。
+  const early=gm.K.stepT<.14;
+  const stepGap=early ? 1.38 : 1.15;
+  if(early){
+    const short=group('manual gafford near step',{off:'gafford',mode:'manual',at:0,delay:6,dy:1.15});
+    const chin=group('manual chin peterson near step',{off:'peterson',mode:'manual',at:0,delay:6,dy:1.15,chin:true});
+    if(verify)assert(!short.poke&&!short.swat&&!chin.poke&&!chin.swat,'错过球位不能记抢断或切帽');
+  }
   for(const off of ['peterson','harden','gafford'])for(const at of [0,'rise']){
-    group('manual '+off+' vs caruso '+at,{off,mode:'manual',at,delay:at===0?6:0});
+    group('manual '+off+' vs caruso '+at,{off,mode:'manual',at,delay:at===0?6:0,dy:at===0?stepGap:1.15});
   }
   for(const def of ['harden','peterson','gobert'])group('manual peterson vs '+def+' rise',{mode:'manual',def,at:'rise'});
-  group('manual chin peterson vs caruso 0',{mode:'manual',at:0,delay:6,chin:true});
+  group('manual chin peterson vs caruso 0',{mode:'manual',at:0,delay:6,dy:stepGap,chin:true});
   for(const off of ['gafford','peterson'])group('manual front '+off+' vs caruso rise',{mode:'manual',at:'rise',off,dx:.17,dy:2.05});
   group('manual behind peterson vs caruso 17',{mode:'manual',at:17,dx:.1,dy:-1.1});
   group("auto nowell vs daniels",{off:"hnowelma01",def:"daniels",dx:.33,dy:1.18});
@@ -134,7 +142,6 @@ if(!trace){
   group('auto gp2 vs daniels',{off:'gp2',def:'daniels',dx:.17,dy:.95});
   group('dribble gafford vs caruso',{off:'gafford',mode:'manual',at:0,delay:14,dribble:true});
   // 普通上篮的收步时长取决于参数。两套输入都使切球抵达收步结束那一帧。
-  const early=gm.K.stepT<.14;
   const timing=early?{dx:.17,dy:1.38,delay:3,at:0}:{dx:.17,dy:1.7,delay:0,at:13};
   const edge=[];
   for(const reverse of [false,true]) for(const off of ['peterson','gafford']){

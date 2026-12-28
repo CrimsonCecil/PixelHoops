@@ -53,6 +53,16 @@ function high(r) {
 const rim = watch(front), wing = watch(rear);
 const chase = watch({ ...rear, key:'lebron', lat:.88, side:1, sd:84073 });
 high(rim); high(wing); high(chase);
+// 侧前和侧后各从左右两侧起跳。60 Hz 下 4 帧只有 66.7 ms，须等到第 5 帧才超过 70 ms。
+// 只验证能截到高点的这些站位，不约束切球、已在筐口的扣篮或错过高点的最后一次伸手。
+const flight=[];
+for (const scene of [front,rear]) for (const side of [-1,1]) {
+  const r=watch({ ...scene, lat:1.3, side });
+  high(r);
+  assert.equal(!!r.pursuit,scene===rear);
+  assert(r.hit-r.released>=5 && r.z>=2.9, '从侧面起跳应在上升段真正摸到离手后的球');
+  flight.push([r.lag,side,r.hit-r.released,+r.z.toFixed(3)]);
+}
 assert(rim.z > 3 && rim.hit - rim.released >= 5);
 assert(!rim.pursuit && wing.pursuit);
 assert.equal(watch({ ...front,key:'kgeorge' }).blk, 0);
@@ -68,6 +78,6 @@ assert(!after.legal && !after.changed && !after.sent && !after.caught);
 high(after);
 assert.equal(after.hit, rim.hit);
 console.log('PASS 三对三升空触球、真实臂长、接触顺序和上篮改传边界', {
-  blocks:[rim,wing,chase].map(r => [r.key,r.released,r.hit,+r.z.toFixed(3)]),
+  flight, blocks:[rim,wing,chase].map(r => [r.key,r.released,r.hit,+r.z.toFixed(3)]),
   pass:[before.changed,before.sent,before.caught], late:after.hit
 });

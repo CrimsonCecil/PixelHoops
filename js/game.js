@@ -8760,11 +8760,21 @@
     // 被假动作骗起后已在回收，或反篮正换到篮筐另一侧，按实际球位伸手。
     if ((pl.vz < 0 && b.state === 'held') || G.players[a.targetId]?.action?.v === 'reverse') return b;
     if (b.state === 'shot' && b.vz > 0 && b.shot?.attempt) {
-      // 跳投出手速度快，手先到前方一掌。上篮封筐口下沿。只看到上升末端或触板前。
-      const lay = b.shot.kind === 'lay';
-      const t = Math.min(lay ? .055 : .035, b.vz / GB, Math.max(0, b.shot.T - b.shot.t));
-      const z = b.z + t * (b.vz - .5 * GB * t);
-      return { x: b.x + t * b.vx, y: b.y + t * b.vy, z: lay ? Math.max(HOOP.z - .07, z) : z };
+      // 球离手后由高举过渡到前探。球将碰板或到顶时提前完成挥臂，只瞄准仍在上升的一段。
+      const s = b.shot, left = Math.min(b.vz / GB, Math.max(0, s.T - s.t));
+      const t = Math.min(.035, left);
+      let advance = 0, extend = 0;
+      if (a.pursuit) {
+        // 冲过出球点要回手。若球正远离、到预期截点时将超出臂展，则趁现在还能碰到先探手。
+        const ahead = ((pl.x - b.x) * pl.vx + (pl.y - b.y) * pl.vy) / Math.max(.05, Math.hypot(pl.vx, pl.vy));
+        advance = sm(stridePhase(ahead, .05, .35));
+        const dt = Math.min(Math.max(0, .08 - s.t), left), drift = airTravel(dt);
+        const dx = b.x + dt * b.vx - pl.x - pl.vx * drift, dy = b.y + dt * b.vy - pl.y - pl.vy * drift;
+        extend = sm(stridePhase(Math.hypot(dx, dy) / reachOf(pl), .43, .50)) * sm(stridePhase(dx * (b.vx - pl.vx) + dy * (b.vy - pl.vy), 0, 1));
+      }
+      const high = (s.kind === 'lay' || s.kind === 'shot') ?
+        (1 - sm(stridePhase(s.t + advance * .018, .05, .115))) * sm(stridePhase(left, 0, .10)) * (1 - extend) : 0;
+      return { x: b.x + t * b.vx, y: b.y + t * b.vy, z: b.z + t * (b.vz - .5 * GB * t), high };
     }
     if (b.state !== 'held' || b.holder !== a.targetId) return b;
     const sh = G.players[b.holder], shot = sh?.action;
@@ -8778,9 +8788,9 @@
       const drift = airTravel(Math.max(0, shot.ideal - shot.t) + .08);
       const dx = b.x + h.x * forward + (sh.vx - pl.vx) * drift;
       const dy = b.y + h.y * forward + (sh.vy - pl.vy) * drift;
-      if (Math.hypot(dx - pl.x, dy - pl.y) > reachOf(pl) * 0.49) return b;
+      if (Math.hypot(dx - pl.x, dy - pl.y) > reachOf(pl) * .64) return b;
     }
-    return { x: b.x + h.x * forward, y: b.y + h.y * forward, z: Math.max(HOOP.z + .05, b.z + .4) };
+    return { x: b.x + h.x * forward, y: b.y + h.y * forward, z: Math.max(HOOP.z + .05, b.z + .4), high: 1 - sm(stridePhase(b.z, HOOP.z - .06, HOOP.z)) };
   }
   function ikBall(pl, T, n) {
     const b = blockReachPoint(pl), Hh = pl.h / 1.95, d3 = Math.hypot(b.x - pl.x, b.y - pl.y, b.z - (pl.z + pl.h * 0.95));
@@ -8797,9 +8807,18 @@
       const sm = [side * 0.21 * Hh, Math.sin(T.lean) * 0.48 * Hh, 0.76 * Hh + Math.cos(T.lean) * 0.48 * Hh - 0.03];
       armTo(T2, side, (sm[0] + vl[0] * r) / Hh, (sm[1] + vl[1] * r) / Hh, (sm[2] + vl[2] * r) / Hh, Hh);
     };
+    const hand = !pl.action?.rbS && pl.action?.challenge?.hand || (lx >= -0.05 ? 1 : -1);
     if (n === 2) { aim(1, 0.09); aim(-1, -0.09); }
-    else aim(!pl.action?.rbS && pl.action?.challenge?.hand || (lx >= -0.05 ? 1 : -1), 0);
+    else aim(hand, 0);
     for (const k of K) T[k] = lerp(T[k], T2[k], w);
+    // 蹬地初段仍从现有手位起臂，晚跳贴身时也可能先打手。立稳封盖臂后再向出球线挥下。
+    if (n === 1 && b.high) {
+      const arm = hand > 0 ? 'aR' : 'aL', up = b.high * sm(stridePhase(pl.action.t, .05, .09));
+      T[arm+'p'] = lerp(T[arm+'p'], 2.95, up);
+      T[arm+'q'] = lerp(T[arm+'q'], .30, up);
+      T[arm+'e'] = lerp(T[arm+'e'], .30, up);
+      T.lean = lerp(T.lean, G.ball.state === 'shot' && G.ball.shot.kind === 'shot' ? -.06 : .20, up);
+    }
   }
   function heldFinishTarget(pl, dunk = false) {
     const b = G.ball, sh = b.state === 'held' ? G.players[b.holder] : null, a = sh?.action;
