@@ -1024,10 +1024,12 @@
         // 普通抬肘护球；冲刺前伸，在腰胯高度接球
         const p = (0.36 + 0.34 * u) * (1 - sp) + (0.52 + 0.12 * u) * sp, e = (0.3 + 0.78 * u) * (1 - sp) + (0.5 + 0.55 * u) * sp;
         const R = pl.handX > 0;
-        if (R) { T.aRp = p; T.aRe = e; T.aRq = 0.22 - 0.06 * sp; } else { T.aLp = p; T.aLe = e; T.aLq = 0.22 - 0.06 * sp; }
-        // 非运球手：走/慢跑时护球半抬，冲刺时跟着摆但幅度减半
-        const o = R ? 'aL' : 'aR', s = Math.sin(pl.runPh || 0) * (R ? -1 : 1);
-        if (an === 'run') { T[o + 'p'] = 0.35 * (1 - sp) + sp * 0.45 * s * (0.6 + 0.4 * k); T[o + 'e'] = 0.7 * (1 - sp) + Math.PI / 2 * sp; T[o + 'q'] = 0.3 - 0.18 * sp; }
+        // 合球时保留已对准胸前球心的双臂，仅让下肢接续减速。
+        if (!pl.gather) {
+          if (R) { T.aRp = p; T.aRe = e; T.aRq = 0.22 - 0.06 * sp; } else { T.aLp = p; T.aLe = e; T.aLq = 0.22 - 0.06 * sp; }
+          const o = R ? 'aL' : 'aR', s = Math.sin(pl.runPh || 0) * (R ? -1 : 1);
+          if (an === 'run') { T[o + 'p'] = 0.35 * (1 - sp) + sp * 0.45 * s * (0.6 + 0.4 * k); T[o + 'e'] = 0.7 * (1 - sp) + Math.PI / 2 * sp; T[o + 'q'] = 0.3 - 0.18 * sp; }
+        }
         const lo = 0.06 + tune('drCrouch', 0.32) * cl(kW(pl) / 1.35, 0, 1);
         T.lA += lo * 0.6; T.rA += lo * 0.6; T.lB += lo * 1.3; T.rB += lo * 1.3; T.lean += lo * 0.3;
         if (sp > 0) {
@@ -1144,7 +1146,8 @@
       return {
         x:sd * H * (lp(side, (F.two ? .105 : .17 - .03*high) + .68*m.side, send) - .12*cross),
         y:H * (lp(front, (F.two ? .37 - .19*high : .16 - .01*high) + .52*m.forward, send) + .045*cross),
-        z:H * lp(height, (F.two ? .305 + .175*high : .45 + .045*high) + .46*m.height, send),
+        // 背身转投在肩上完成伸展。沿同一送球曲线提肘，避免压到落地时退回低位推射。
+        z:H * lp(height, (F.two ? .305 + .175*high : .45 + .045*high) + .46*m.height + (a.postOrigin ? .05 : 0), send),
         roll:send, guide:1
       };
     }

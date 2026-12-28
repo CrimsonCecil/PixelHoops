@@ -9306,7 +9306,10 @@
     const a = p.action, d = Math.hypot(b.x-p.x, b.y-p.y);
     if (d > 1.65 || b.z < p.z || a?.bst || a?.rbS === 'tip' && b.noPick > 0) return;
     const center = scoopLocal(p, [b.x, b.y, b.z]), [x, y, z] = center;
-    if (y < -0.25) return;
+    // 起跳争板时上升球可能刚越过头顶，仍应伸手。只保留这一段封盖姿势，
+    // 下降球和地面背后球照常过滤，是否封盖仍交给同一次手球检测。
+    const overhead = a?.reb && b.state === 'shot' && b.vz > 0 && z > .9*p.h && p.z > 0;
+    if (y < -0.25 && !overhead) return;
     const side = Math.abs(x) > 0.04 ? Math.sign(x) : p.hand || 1;
     const low = z < 0.52 * p.h;
     const trail = a?.rodSecond ? 1 : sm(clamp((Math.abs(x) / p.h - 0.06) / (low ? 0.09 : 0.19), 0, 1));
