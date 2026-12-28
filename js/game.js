@@ -8015,13 +8015,14 @@
       const side = shot.fakeSide, n = pl.postFakeN = (pl.postFakeN || 0) + 1;
       pl.postFakeSide = side;
       pl.action = { type: 'fake', postFake: true, canBite, fakeId: (side > 0 ? 'left' : 'right') + (n % 2 ? 'Shoulder' : 'High'), side, t: 0, T: K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
+      const df = nearestDefender(pl);
+      startPostFeet(pl, pl.action, side, pl.hand, df);
       if (shot.stride) pl.vx = pl.vy = 0;
       pl.animT = 0; pl.post = true; pl.postFaceLock = false;
       pl.postMove = shot.postFollow && G.time - shot.postFollow.t < K.poFollow ? shot.postFollow : null;
       pl.uuFake = pl.uuShot = null;
       if (pl.ctrl === 'cpu') pl.ai.postChain = postFakeAllowed(pl) && rnd() < K.aiPoFakeChain * bk(pl, 'dream', 1.4) ? -side : 0;
       spendStamina(pl, K.poFakeCost * ST.cost);
-      const df = nearestDefender(pl);
       if (canBite && df && Math.hypot(df.x - pl.x, df.y - pl.y) < K.aiJmpD && rnd() < K.poFakeBite * (0.5 + pl.r.post) * bk(pl, 'dream', 1.5) * lerp(K.poFakeBiteLow, K.poFakeBiteHigh, postQuality(pl)) * bk(pl, 'fakes', K.bgFakesBite)) {
         df.ai.seenAct = pl.action; df.ai.willJump = true; df.ai.jumpAt = G.time + diffOf(df).react * 0.3;
         bpop(pl, 'dream'); bpop(pl, 'fakes');
@@ -8046,6 +8047,119 @@
   // 背身合球（护球到下巴前）：球在身体正前方、远离背后的防守人，手肘外撑更高
   const POST_BALL = [0, 0.3, 1.2], POST_Q = 1.05, POST_P = 0.75;
   function postHold(kind) { return kind === 'postshim' || kind === 'postface' || kind === 'postdrop'; }
+
+  // 只记录背身动作的起步脚印。球员根节点、选边、碰撞和接招时机仍由原来的招式控制。
+  function startPostFeet(p, a, side, hand, d) {
+    const k = PH.dishRig(p), b = G.ball;
+    const leg = 2 * Math.hypot(...k.kneeL.map((x, i) => x - k.hipL[i]));
+    const spin = a.kind === 'postspin', drop = a.kind === 'postdrop', face = a.kind === 'postface';
+    const tight = !d || d.off ? 0 : 1 - sm(stridePhase(Math.hypot(d.x - p.x, d.y - p.y), .75, 1.65));
+    const load = .45 * heavy(p) + .35 * postQuality(p) + .20 * tight;
+    // 已选定的转身正对防守人的肩时，先向反侧虚晃。空侧直接转髋，路线、耗时及过人判定都不变。
+    const counter = spin && tight > .25 && side * ((d.x - p.x) * a.hy - (d.y - p.y) * a.hx) > .14;
+    // 横向转出时，靠出口的脚先承重。原地虚晃只挪试探脚，连续高举时不再多迈一步。
+    const pivot = spin || drop ? -side : side;
+    const feet = [k.footL, k.footR].map(v => [v[0], v[1], 0]);
+    a.postStep = { leg, feet, pivot, hand, side, load, tight, counter, hip:(k.pelvis[2] - Math.min(k.footL[2], k.footR[2])) / leg,
+      high: a.fakeId?.endsWith('High'),
+      take: scoopLocal(p, [b.x, b.y, b.z]), bounce: (spin || drop) && !p.dribDead,
+      steps: spin ? [.19, .49, .79, 1] : drop ? [.34, .66, 1] : face ? [.45, 1] : null };
+  }
+  function postFeet(p, a) {
+    const q = a.postStep, P = p.pose, u = clamp(a.t / a.T, 0, 1), f = p.face + (P.yaw || 0);
+    const s = Math.sin(f), c = Math.cos(f), len = q.leg, turn = q.steps;
+    const sell = sm(stridePhase(u, .03, .36)) * (1 - sm(stridePhase(u, .46, a.kind === 'postshim' ? .74 : .92)));
+    const lift = Math.sin(Math.PI * stridePhase(u, .02, .85)) ** 2;
+    const drive = a.kind === 'postspin', drop = a.kind === 'postdrop';
+    // 胯先沉再蹬，肩先于髋试探，收脚时回正。沿用已有双腿 IK 和录像里的局部落点。
+    P.laneW = 1;
+    const sit = turn ? .81 - .10 * q.load - .09 * Math.sin(Math.PI * stridePhase(u, 0, .45)) + .09 * sell
+      : .74 - .06 * q.load + (q.high ? .18 : .075) * sell;
+    P.laneHip = lerp(lerp(q.hip, sit, sm(stridePhase(u, 0, .18))), turn ? .88 : .81, sm(stridePhase(u, .74, 1)));
+    P.laneTwist = q.side * (turn ? (drive ? .36 : -.34) * Math.sin(2 * Math.PI * u)
+      : (q.high ? .13 : .43 + .16 * q.tight) * sell - (a.postFake ? 0 : .34 * Math.sin(Math.PI * stridePhase(u, .48, .98)) ** 2));
+    if (q.counter) P.laneTwist -= q.side * .70 * Math.sin(Math.PI * stridePhase(u, 0, .39)) ** 2;
+    let phase = 0, step = 0;
+    if (turn) {
+      while (step < turn.length - 1 && u > turn[step]) step++;
+      phase = stridePhase(u, step ? turn[step - 1] : 0, turn[step]);
+      if (q.step !== step && q.land) q.feet[q.land.index] = q.land.at;
+    }
+    for (const sign of [-1, 1]) {
+      const i = sign > 0 ? 1 : 0, side = i ? 'R' : 'L', mark = q.feet[i];
+      const moving = sign === (step % 2 ? q.pivot : -q.pivot);
+      let x = mark[0] - p.x, y = mark[1] - p.y, z = 0, toe = 0;
+      if (turn && moving) {
+        // 落脚在推进方向稍前方。下一拍换脚承重，支点留在球场上，不跟着髋旋转。
+        const w = sm(phase), arc = Math.sin(Math.PI * phase) ** 2;
+        const width = sign * len * (.24 + .055 * q.load + .12 * arc);
+        // 落步后原轴脚收在身后，给已落地的前脚留出转身空间。
+        const advance = drop && step === 1 ? -.04 : .14;
+        const lead = clamp(a.sp * a.T * Math.min(1 - u, advance + (turn[step] - u) * .7), -len * .15, len * .40);
+        const open = !drive && !step ? -q.side * (drop ? 1.56 : 1.10) : 0;
+        x = lerp(x, Math.sin(f + open) * width + a.dx * lead, w);
+        y = lerp(y, -Math.cos(f + open) * width + a.dy * lead, w);
+        z = len * (drop && !step ? .21 : drive ? .16 : .12) * arc;
+        toe = sign * .38 * arc - open * .5 * w;
+        q.land = { index:i, at:[p.x + x, p.y + y] };
+      } else if (!turn && moving && !q.high) {
+        const reach = len * (a.postFake ? .13 : .24) * lift;
+        x += (sign * s * .32 - c) * reach; y += (-sign * c * .32 - s) * reach;
+        z = .09 * len * Math.sin(2 * Math.PI * stridePhase(u, .02, .85)) ** 2;
+        toe = sign * .46 * lift;
+      }
+      const lx = x * s - y * c, ly = x * c + y * s;
+      // 被撞离原脚印或极端调参时允许松脚，不把髋拖到地面。
+      const reach = Math.min(1, len * .65 / (Math.hypot(lx - sign * len * .15, ly) || 1));
+      P['foot' + side + 'X'] = lerp(sign * len * .15, lx, reach);
+      P['foot' + side + 'Y'] = ly * reach;
+      P['foot' + side + 'Z'] = z;
+      P['laneToe' + side] = toe;
+    }
+    q.step = step;
+  }
+  // 从实际球位接入。球心随肩线绕身，低拍的高度单独落到地板，避免两手把球一路带到脚下。
+  function postBall(p, a, b) {
+    const q = a.postStep, u = clamp(a.t / a.T, 0, 1), h = p.h / 1.95;
+    const spin = a.kind === 'postspin', face = a.kind === 'postface';
+    const f = p.face + (p.pose.yaw || 0) + (p.pose.laneTwist || 0);
+    const k = PH.dishRig(p), sell = sm(stridePhase(u, 0, .42)) * (1 - sm(stridePhase(u, .56, 1)));
+    const rock = a.kind === 'postshim' ? Math.sin(2 * Math.PI * u) : sell;
+    const x = q.side * (spin ? .28 : face ? .15 * sm(u) : q.high ? .045 : (.13 - .05 * q.tight) * rock);
+    const y = spin ? .19 : q.high ? .31 : .29 - .05 * q.tight;
+    const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .36 : a.postFake ? .16 : .12 * rock) * sell;
+    const pocket = strideWorld({ x:k.chest[0], y:k.chest[1], z:k.chest[2] }, { f0:f }, [x*h, y*h, z*h]);
+    const take = strideWorld(p, { f0:p.face }, q.take);
+    let center, hand = spin ? q.side : 0;
+    if (q.bounce) {
+      const hit = spin ? .19 : .30, floor = strideWorld(p, { f0:p.face }, [q.hand*.18*h, .46*h, BALL_FLOOR]);
+      if (u >= hit && !q.hit) { q.hit = u; sfx('bounce'); }
+      const down = !q.hit, t = down ? u / hit : stridePhase(u, q.hit, spin ? .67 : .80);
+      center = down ? strideMix(take, floor, t) : strideMix(floor, pocket, t * (1.3 - .3 * t));
+      hand = down ? q.hand : spin ? q.side : q.side * (1 - sm(t));
+    } else {
+      const t = stridePhase(u, 0, a.postFake ? .50 : .38);
+      center = strideMix(take, pocket, t * (1.3 - .3 * t));
+    }
+    b.cT = 0;
+    [b.x, b.y, b.z] = center;
+    p.pose.postGrip = { center:scoopLocal(p, center), hand, weight:1 };
+  }
+  function postBallOut(p, b, dt) {
+    const grip = p.pose.postGrip, t = (grip.t || 0) + dt, span = p.action ? .145 : .12;
+    if (t >= span) { delete p.pose.postGrip; return; }
+    const from = grip.from || grip.center, w = 1 - sm(t / span);
+    const center = strideMix(scoopLocal(p, [b.x, b.y, b.z]), from, w);
+    [b.x,b.y,b.z] = strideWorld(p, { f0:p.face }, center);
+    // 跨步中从出口手收向常用手，两掌在胸前交接。恢复普通运球则直接放开。
+    const start = grip.start ?? grip.hand;
+    const hand = p.action ? lerp(p.arch.lefty ? -1 : 1, start, w) : start;
+    p.pose.postGrip = { center, from, t, start, hand, weight:p.action ? 1-sm(stridePhase(t/span,.72,1)) : w };
+  }
+  function resumePostDribble(p) {
+    // 上一拍停在起招前。背身动作结束球已回手，从腰侧开始下一拍，避免收势首帧在空中响起触地声。
+    if (p.hasBall && !p.gather) p.drib = Math.PI * (Math.floor(p.drib / Math.PI) + .5);
+  }
   function travelRule() { return G.travel !== false && G.mode !== 'train' && G.mode !== 'demo'; }
   // 接球点 = 接住后合球时球所在的位置（与 updateBall 的合球分支一致），传球瞄准这里，接球时不吸球
   function catchPt(pl) {
@@ -8401,6 +8515,7 @@
     let spH0 = h0; if (kind === 'spin' || kind === 'postspin') spH0 = -h1;
     pl.hand = FACE_DRIBBLES.has(kind) ? h0 : h1; // 目的手留在动作里，过中线时才记为实持手。
     pl.action = { type: 'move', kind: kind, cb: cb, t: 0, T: MT, cw: clamp(0.95 - 0.55 * hnd, 0.4, 0.9), dx: dx, dy: dy, sp: sp * (CBk ? CBk.sp : 1), name: CBk ? CBk.name : M.name, mv: mvx, bp: X ? X.bp : null, f0: pl.face, sd: h1, hx: hx, hy: hy, os: openS, h0: spH0, h1, v0x: pl.vx, v0y: pl.vy };
+    if (isPostMove(kind)) startPostFeet(pl, pl.action, h1, h0, df);
     if (mvx === 'hang' && inp.dragStep) {
       // 拖拽的低拍在全程六成处触地，回到原手才可接下一招。
       pl.action.cw = Math.max(pl.action.cw, .82);
@@ -9671,6 +9786,7 @@
     } else if (a.type === 'fake') {
       if (a.jf && pl.z > 0) pl.vz = Math.min(pl.vz, -1.5); // 起跳假投：压着落地，0.12–0.18 秒收势
       if (pl.uuFake) pl.uuFake.until = G.time + K.uuWin;
+      if (a.postFake && a.t >= a.T && pl.z <= 0) resumePostDribble(pl);
       if (a.t >= a.T && pl.z <= 0) pl.action = null;
     } else if (a.type === 'layup') {
       if (a.inSteps) { stepUpdate(pl, a, inp, dt); return; }
@@ -9917,7 +10033,12 @@
           pl.drib = Math.PI * (Math.floor(pl.drib / Math.PI) + .5);
           pl.handX = pl.hand * .33;
         }
-        if (isPostMove(kd)) { if (pl.postMove) pl.postMove.t = G.time; if (kd === 'postface' || kd === 'postdrop') { if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x); pl.vx = pl.vy = 0; } }
+        if (isPostMove(kd)) {
+          resumePostDribble(pl);
+          if (pl.postMove) pl.postMove.t = G.time;
+          if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
+          if (kd === 'postface' || kd === 'postdrop') pl.vx = pl.vy = 0;
+        }
         if (kd === 'hesi' && !a.handle) blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
         if (kd === 'uu' && a.uuHold && btnHeld(pl, a, inp, 'a1')) {
           const si = Object.assign({}, inp, { mx: a.dx, my: a.dy });
@@ -10676,7 +10797,14 @@
       tf = a.f0 + spinRot(a) * (a.spin ? spinPhase(SPIN_STYLES[a.spin].turn, u) : sm(u)); snap = true;
     }
     else if (a?.mv === 'prep') { tf = a.f0; snap = true; }
-    else if (a && a.type === 'move' && isPostMove(a.kind)) { const u = sm(clamp(a.t / a.T, 0, 1)), turn = Math.atan2(Math.sin(hA - a.f0), Math.cos(hA - a.f0)); tf = a.kind === 'postshim' ? a.f0 + 0.35 * Math.sin(u * Math.PI * 2) : a.f0 + turn * u; snap = true; }
+    else if (a && a.type === 'move' && isPostMove(a.kind)) {
+      const u = sm(clamp(a.t / a.T, 0, 1));
+      let turn = yawDelta(a.f0, hA);
+      // 背筐正好差半圈时，避免对抗中从另一侧绕回来。晃肩跟防守人让出的方向镜像。
+      if (Math.abs(turn) > 2.4 && turn * a.h1 > 0) turn -= a.h1 * 2 * Math.PI;
+      tf = a.kind === 'postshim' ? a.f0 + a.h1 * .20 * Math.sin(u * Math.PI * 2) : a.f0 + turn * u;
+      snap = true;
+    }
     else if (a && a.type === 'move' && a.kind !== 'postspin') { let dv = (pl.speed > 1 ? Math.atan2(pl.vy, pl.vx) : hA) - hA; while (dv > Math.PI) dv -= Math.PI * 2; while (dv < -Math.PI) dv += Math.PI * 2; tf = hA + clamp(dv, -1.2, 1.2) * (a.kind === 'stepback' ? 0 : 0.3); }
     else if (a && a.type === 'airPass') { tf = pl.face; snap = true; }
     else if (a?.type === 'alleyReach' || a?.type === 'putback') tf = a.face;
@@ -10759,7 +10887,7 @@
       if (a.pfS > 0 && d < -0.5) d += Math.PI * 2; else if (a.pfS < 0 && d > 0.5) d -= Math.PI * 2;
       tf = a.pf0 + d * sm(clamp((a.t - turnT0) / Math.max(0.01, Math.min(a.jT - turnT0, Math.max(0.12, (a.jT - turnT0) * K.poTurnIn))), 0, 1)); snap = true;
     }
-    const postMotion = a && (a.postFake || a.stride || a.type === 'move' && (a.kind === 'postspin' || a.kind === 'postdrop'));
+    const postMotion = a && (a.postFake || a.stride || a.type === 'move' && isPostMove(a.kind));
     if (pl.postBlendAction && (!postMotion || a.postFake && !pl.postBlendFake)) pl.postReturnUntil = G.time + K.poReturnT * 4;
     pl.postBlendAction = !!postMotion;
     pl.postBlendFake = !!(a && a.postFake);
@@ -10920,7 +11048,18 @@
       }
       P.spinW = (spin.pivotSide || spin.h0) * w;
     } else if (P.spinW != null) { delete P.spinW; delete P.spinX; delete P.spinY; }
-    if (a?.prep) prepFeet(pl, a);
+    if (P.postGrip) {
+      // 右摇杆长推把同一次转身接成背打跨步，手球也接着走。仅保留到地面跨步结束。
+      const carry = a?.postOrigin && !a.postButton && a.stride && a.t < a.stride.T && !a.jumped && !T.shotSupport;
+      if (a && !carry || !pl.hasBall || pl.stun || b.dead || G.phase !== 'live') delete P.postGrip;
+    }
+    if (a?.postStep && pl.hasBall && !pl.stun && pl.z <= .01 && !b.dead && G.phase === 'live') postFeet(pl, a);
+    else if (!a && P.postGrip && P.laneW != null) {
+      // 活球恢复原步态，接新动作则直接让出双腿。
+      P.laneW = 1 - sm(stridePhase((P.postGrip.t || 0) + dt, 0, .09));
+      P.laneTwist *= P.laneW;
+    }
+    else if (a?.prep) prepFeet(pl, a);
     else if (a?.passSteal) passStrideFeet(pl, a);
     else if (P.laneW != null) {
       delete P.laneW; delete P.laneHip; delete P.laneToeL; delete P.laneToeR; delete P.laneTwist;
@@ -11165,6 +11304,19 @@
     } else if (an === 'post') {
       const s = Math.sin(ph * 1.6) * Math.min(1, pl.speed / 1.5);
       set({ lean: 0.24, lA: 0.5, lB: 0.95, rA: 0.5, rB: 0.95, lS: 0.4 + 0.12 * s, rS: 0.4 - 0.12 * s, aLp: 0.9, aLq: 1.0, aLe: 0.9, aRp: 0.9, aRq: 1.0, aRe: 0.9 });
+      // 贴背时用无球侧前臂护住，低拍沉髋、回弹顶肩。远离、防守人在面前或背身键已松开时保留原碎步。
+      const d = pl.post && pl.hasBall && OP(pl);
+      if (d && !d.off && !pl.gather) {
+        const dx = d.x - pl.x, dy = d.y - pl.y, gap = Math.hypot(dx, dy);
+        const back = -(dx * Math.cos(pl.face) + dy * Math.sin(pl.face)) / (gap || 1);
+        const pressure = (1 - sm(stridePhase(gap, .72, 1.48))) * sm(stridePhase(back, .25, .85));
+        const side = pl.hand || 1, beat = Math.abs(Math.sin(pl.drib)), brace = pressure * (.72 + .28 * heavy(pl));
+        T.lean -= (.12 + .19 * beat) * brace;
+        T.tilt = side * (.08 + .12 * beat) * brace;
+        T.lB += .24 * brace * (1 - beat); T.rB += .24 * brace * (1 - beat);
+        const arm = side > 0 ? 'aL' : 'aR';
+        T[arm + 'p'] -= .64 * brace; T[arm + 'q'] += .32 * brace; T[arm + 'e'] += .43 * brace;
+      }
     } else if (an === 'shoot') {
       const V = a && a.V ? a.V : SV.set, fd = V.back > 1;
       const driftSide = a?.v === 'drift' && a.jumpVX != null ? -a.latS : 0;
@@ -11247,8 +11399,8 @@
         set(R);
       }
       if (a && a.postFake) {
-        const u = Math.sin(Math.PI * clamp(t / a.T, 0, 1)), high = a.fakeId.endsWith('High');
-        set({ lean: 0.24, lA: 0.5, lB: 0.95, rA: 0.5, rB: 0.95, lS: 0.4, rS: 0.4, yaw: a.side * (high ? 0.2 : 0.65) * u, tilt: a.side * (high ? 0.08 : 0.2) * u,
+        const u = Math.sin(Math.PI * clamp(a.t / a.T, 0, 1)), high = a.fakeId.endsWith('High');
+        set({ lean: 0.24 - (high ? .19 : .04) * u, lA: 0.5, lB: 0.95, rA: 0.5, rB: 0.95, lS: 0.4, rS: 0.4, yaw: 0, tilt: a.side * (high ? 0.08 : 0.2) * u,
           aLp: 0.9 + (high ? 1.6 : a.side > 0 ? 1.2 : 0.35) * u, aRp: 0.9 + (high ? 1.6 : a.side < 0 ? 1.2 : 0.35) * u, aLe: 0.9, aRe: 0.9, aLq: 0.7, aRq: 0.7 });
       }
     }
@@ -11454,6 +11606,13 @@
       const left = kd === 'cross' || kd === 'legs' || kd === 'behind' ? (Math.abs(latM) > 0.05 ? (tbb1 ? latM < 0 : latM > 0) : hh1 < 0) : (a ? (kd === 'stepback' && a.h1 != null ? a.h1 : a.h0) : 1) > 0;   // 后撤类按收招后的持球手（背后后撤 / 拉回变向已换到摇杆那一侧）
       if (a) a.pL = left;
       const o = kf(fr, u); set({ aLp: 0.6, aLq: 0.6, aLe: 0.5, aRp: 0.6, aRq: 0.6, aRe: 0.5 }); set(left ? o : mir(o));
+      if (a?.postStep) {
+        const q = a.postStep, rock = Math.sin(Math.PI * u), turn = Math.sin(Math.PI * 2 * u);
+        T.yaw = 0;  // 脚尖、胯与肩各自转动，不再让晃肩带着整副骨架转。
+        T.lean = .24 + (kd === 'postface' ? -.29 : kd === 'postdrop' ? .20 : .12) * rock;
+        T.tilt = q.side * (kd === 'postshim' ? .22 * turn : (kd === 'postdrop' ? -.19 : .15) * rock);
+        T.lS = T.rS = .30 + .08 * q.load;
+      }
     }
     else if (an === 'win') { const w = Math.sin(G.time * 9); set({ lean: -0.05, aLp: 2.8 + 0.2 * w, aLe: 0.2, aRp: 2.8 - 0.2 * w, aRe: 0.2, aLq: 0.3, aRq: 0.3, lB: 0.3 + 0.2 * w, rB: 0.3 - 0.2 * w }); }
     else if (an === 'cel') {
@@ -11724,6 +11883,8 @@
         Object.assign(b, h, { z: lerp(h.z, BALL_FLOOR, freeThrowDip(G.ft)) });
       } else if (a?.ft && !a.ftCatch.done) {
         updateFreeThrowCatch(pl, b, dt);
+      } else if (a?.postStep && pl.pose.laneW != null) {
+        postBall(pl, a, b);
       } else if (a && a.type === 'move' && a.kind === 'hesi' && !a.handle) {
         const k = PH.rig(pl), hand = a.h0 < 0 ? k.handL : k.handR;
         b.x = hand[0]; b.y = hand[1]; b.z = hand[2] + PH.render.BALL_R;
@@ -11774,6 +11935,7 @@
         }
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
+      if (pl.pose.postGrip && !a?.postStep) postBallOut(pl, b, dt);
       if (a && !a.done && !a.released && (a.type === 'shot' || a.type === 'dunk' || a.type === 'layup')) trackShotContact(pl, a, b);
       if (a?.inSteps && a.type === 'layup' && a.swipeAt === G.time && gatherSwipe(pl,a,b)) return;
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {

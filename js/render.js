@@ -1150,6 +1150,7 @@
     }
     function pose(pl, T, an, a) {
       if (!a || !(an === 'shoot' || an === 'fake')) return;
+      if (a.postFake) return;  // 背身晃肩与高举各自控球，不能被普通假投持续举球覆盖。
       if (an === 'shoot' && (a.type !== 'shot' || !a.V || a.V.hook)) return;
       if (a.stride && a.t < a.stride.T) return;
       if (an === 'fake' && a.type !== 'fake') return;
@@ -2220,6 +2221,20 @@
       k['fg'+side] = palm.map((v,i) => v + len*(scale*tangent[i] - bend*normal[i]));
     }
   }
+  // 背身动作按当前球心夹球或单手下压。低拍时手腕先停住，任球离手再弹回。
+  function postGrip(k, p, g) {
+    const [x,y,z] = g.center, f = p.face, c = Math.cos(f), s = Math.sin(f);
+    const ball = [p.x + s*x + c*y, p.y - c*x + s*y, p.z + z];
+    const turn = f + (p.pose.yaw || 0) + (p.pose.laneTwist || 0), one = Math.abs(g.hand);
+    for (const side of ['L','R']) {
+      const sign = side === 'R' ? 1 : -1;
+      const w = g.weight * (g.hand * sign < 0 ? 1 - one : 1);
+      if (!w) continue;
+      const angle = 1.76 * (1 - one), r = sign * .128 * Math.sin(angle), up = .128 * Math.cos(angle);
+      const target = [ball[0] + r*Math.sin(turn), ball[1] - r*Math.cos(turn), Math.max(ball[2] + up, k.chest[2] - .39)];
+      gripArm(k, side, target.map((v,i) => lerpN(k['hand'+side][i], v, w)), false, true, true);
+    }
+  }
   function visualRig(pl, ftHand = pl.pose.ftHand) {
     const body = pl.col.body, oop = pl.grip?.oop;
     const k = rig(pl, pl.pose, !body && !pl.grip && !pl.pose.ftHand && !pl.pose.shotSupport, body);
@@ -2278,6 +2293,7 @@
       }
     }
     if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
+    if (pl.pose.postGrip && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport) postGrip(k, pl, pl.pose.postGrip);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
     if (ftHand) gripArm(k, ftHand.side, ftHand.target, false, true);
     const scoop = pl.pose.scoopHand;
