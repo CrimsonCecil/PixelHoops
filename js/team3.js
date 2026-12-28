@@ -633,11 +633,10 @@
     const w = passWindow(p,q);
     return w.seen && w.choice < .35 + .64*p.tendency.passIQ;
   }
-  // 收步与起跳用真实送臂、接应及传线限制。如何比较自己终结与接应，由大脑决定。
-  function airOutlet(p, id, kind) {
+  // 只校验接应资格。传线由大脑用自己的观察判断，不能再按全场真实站位否决一次。
+  function airOutlet(p, id) {
     const q = G.players[id];
-    if (!q || q.off || q.stun || q.z >= .1 || q.action || q.screen3 || cornerReturn(p,q)) return false;
-    return outletRead(p,q,kind,null,true,{air:true}) !== BLOCKED;
+    return !!q && !q.off && !q.stun && q.z < .1 && !q.action && !q.screen3 && !cornerReturn(p,q);
   }
   // 旧版三人场继续使用自己的持球决策。
   function airDish(p) {
@@ -2327,7 +2326,9 @@
   }
   function send(from, to, kind = 'chest', exchange = null, delivery = null) {
     const air = PH.AirPass.timing(from);
-    if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || (!delivery && cornerReturn(from, to))) return false;
+    const interrupt = delivery?.route === 'movePass' && T.brain && from.ctrl === 'cpu' &&
+      !G.needClear && !T.pass && !T.dish && !exchange && kind !== 'alley' && A.canPassFromMove(from);
+    if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air && !interrupt || !A.passRecoveryReady(from) || G.phase !== 'live' || (!delivery && cornerReturn(from, to))) return false;
     const alley = kind === 'alley' ? delivery?.alley || alleyRead(from, to) : null;
     if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
     const pocket = !delivery && !exchange && A.legendPass(from, to, kind);
@@ -2336,11 +2337,17 @@
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
       const badgeState = PH.B5 ? PH.B5.passState(from, to, kind, true) : null;
       const source = from.action.type, action = PH.AirPass.begin(from, to, from.action);
-      T.dish = { from, to, kind, pocket, air, source, action, badgeState };
+      T.dish = { from, to, kind, pocket, air, source, action, badgeState, delivery };
       from.finQ = null;
       return true;
     }
-    return launchPass(from, to, kind, pocket, null, alley, exchange, delivery);
+    const sent = launchPass(from, to, kind, pocket, null, alley, exchange, delivery);
+    if (sent && interrupt) {
+      // 已按实持手、当前球位和姿势启动传球。不能再执行上一个动作缓存的连招。
+      from.action = from.buf = from.ib = from.finQ = null;
+      from.lastMoveT = from.mvEndT = G.time;
+    }
+    return sent;
   }
   // 合球且暂时传不出去时，一人斜向迎球。接应人跑动和传球提前量共用一个落点。
   const reliefRoute = h => h?.dribDead && !G.needClear && !T.pick && !T.handoff && !T.request &&
@@ -5490,7 +5497,7 @@
           if (!dish || dish.action !== action || holder() !== p) return;
           T.dish = null;
           Object.assign(G.ball, origin);
-          airReleased = launchPass(p, dish.to, dish.kind, dish.pocket, dish);
+          airReleased = launchPass(p, dish.to, dish.kind, dish.pocket, dish, null, null, dish.delivery);
           if (airReleased && dish.record) PH.TAPE?.pass?.(G, p, dish.to, dish.kind, dish.record.via, dish.record);
         }, (from, to) => !to.stun && gapSoon(to) >= GM.K.t3JpOpen && !passRisk(from, to));
         if (T.dish?.from === p && p.action !== T.dish.action) T.dish = null;   // 硬直、接球人离场等中断
