@@ -659,6 +659,7 @@
       h = axis(p, H);
     const releaseTime = shotLead(p);
     let releaseGap = 8,
+      closeRisk = 0,
       crowded = false,
       displaced = 0;
     for (const q of defs) {
@@ -694,13 +695,22 @@
       // 身后防守得绕到出手侧。地面起步和加速已计入追防，绕行最多计一步，追上来的对手还能封盖。
       const trail = front < -0.45 ? 0.62 : 0;
       const detour = p.stepped && trail ? clamp(-front - Math.max(0, scalar(q, h)) * releaseTime, trail, 1) : trail;
-      releaseGap = Math.min(releaseGap, separation + detour);
+      const atRelease = separation + detour;
+      releaseGap = Math.min(releaseGap, atRelease);
+      if (p.receiving && !p.dead && !p.stepped && view.clock > 2.5) {
+        // 每个防守人分别算。近处只要转身就能干扰，远处全速直扑才赶得上，给快投保留短空档。
+        // 即使起手很快，已经朝出手点冲来的防守人也可能贴到身前。
+        const nearby = clamp(1 - (gap - view.physics.contestRange) / 2);
+        const exposed = clamp((releaseTime - .35) / .15) * nearby;
+        const risk = Math.max(clamp((1.8 - atRelease) / .75) * exposed, clamp((.95 - atRelease) / .55));
+        closeRisk = Math.max(closeRisk, risk);
+      }
     }
     const checked =
       (view.facingRim && defs.some((q) => q.age < 7)) ||
       (defs.length === 3 && defs.every((q) => q.age < (dist(q, p) < 3.8 ? 7 : 15)));
     const likelyGap = Math.min(gapShot, releaseGap + 0.26 * Math.max(0, gapShot - releaseGap));
-    return { releaseTime, releaseGap, likelyGap, crowded, checked, displaced };
+    return { releaseTime, releaseGap, likelyGap, crowded, checked, displaced, closeRisk };
   }
 
   // 第一步能过去，不等于收球后能出手。比较双方到同一落点的时间，只用眼前的移动和短时记忆。
@@ -1838,7 +1848,7 @@
         if (dist(target, partner) > dist(p, partner) && room(defs, target, 0.18) > 0.9)
           add('move', 1.1, '给顺下队友让出切入路线', { route: 'spaceRoll', target });
       }
-      const { releaseTime, releaseGap, likelyGap, crowded, checked, displaced } = shotWindow(view, defs, forward, gapShot);
+      const { releaseTime, releaseGap, likelyGap, crowded, checked, displaced, closeRisk } = shotWindow(view, defs, forward, gapShot);
       const shotValue = rangeValue(r, outsideArc ? Math.max(d, 6.76) : Math.min(d, 6.72), likelyGap, true);
       // 连续换目标不清零，只有真正缩短到篮筐的距离才算推进。
       if (mem.progress.d - d >= 0.65) mem.progress = { d, f };
@@ -1848,14 +1858,10 @@
       const retreat = clamp((d - mem.progress.d - 0.15) / 1.15);
       const rush = clock > 0 && clock <= 0.85;
       const scan = !checked && !urgency && d > 2.65 && !p.dead;
-      // 刚接到传球，若双脚已稳、身前仍有缓冲且防守来不及扑过第一步，可以利用接球准备时间。
-      // 空侧接球后若再横移仍留足一整步，可利用已准备好的投篮；短空档还得看本人出手速度。
-      // 慢起手和短距离的接球，若起球时不够一步且防守能赶回，优先攻扑防。
-      const closeRisk = outsideArc && p.receiving && !p.dead && !urgency && !p.stepped && clock > 2.5
-        ? Math.max(clamp((2.38-gap)/.26)*clamp((1.36-releaseGap)/.72),clamp((1-releaseGap)/.42)) *
-          clamp((releaseTime-.36)/.13) : 0;
-      const catchWindow = (1-.82*closeRisk) * Math.max(clamp((0.57 - releaseTime) / 0.1), clamp((releaseGap - 1.2) / 0.6),
+      // 接球时站稳只说明准备好了。离手前可能被封时，接投和定点奖励共用同一上限。
+      const prepared = Math.max(clamp((0.57 - releaseTime) / 0.1), clamp((releaseGap - 1.2) / 0.6),
         clamp((gap - 2.14) / 0.33) * clamp((gapShot - 1.35) / 0.38));
+      const catchWindow = Math.min(prepared, 1 - closeRisk);
       const readyCatch =
         checked &&
         p.receiving &&
@@ -2051,7 +2057,7 @@
         shot,
         stopThree > 0 && stopThree > offDribble ? '领防失衡，趁补防到达前急停投三分' :
           stepRoom && displaced ? '跨出封盖范围，趁防守人落地出手' : open ? '预计出手时仍有空间' : gap > 2.05 ? '出手前对手可能扑到' : '比较贴防下的跳投',
-        { releaseGap, likelyGap, releaseTime, shotSkill },
+        { releaseGap, likelyGap, releaseTime, shotSkill, closeRisk },
         !p.canShoot
           ? '暂不能投篮'
           : scan
@@ -3670,6 +3676,7 @@
         isThree: GM.isThree,
         airTravel: A.airTravel,
         catchShot: GM.K.t3oCS,
+        contestRange: GM.CFG.contestRange,
         catchGap: GM.K.t3oCSGap,
         retreat: (dx, dy) => A.retreatSpot(h, { dx, dy }),
         alleyRange: GM.K.t3AlleyRange,
