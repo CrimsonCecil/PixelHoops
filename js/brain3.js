@@ -1136,8 +1136,7 @@
       if (high && side*p.x>5.25) side = -side;
       const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : fit) - .024*dist(p,q);
       if (!best || merit > best.merit) {
-        // 只为交还发起权的就近递手不额外拉远，防止临时越过接应人准备冲刺的分界。
-        const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, returnBall ? .5 : rhythm);
+        const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, rhythm);
         if (high && dist(q,spot) > .8 + (4.4 + 2.7*q.r.spd)*Math.min(1.7,view.clock-3)) continue;
         best = {
           signal: view.signal,
@@ -3489,7 +3488,8 @@
     const outside = shooter ? 0.15 : 0.025;
     const showOutside = holder && dist(holder, H) > 3.2 && signal === 'auto' ? 0.115 * handler : 0;
     // 已经应约去接递手，先走向真实持球人。避免同一拍的常规侧翼站位让接球人先跑远。
-    const taking = call?.exchange && call.mate === p.id && dist(call.spot, H) > 6.75 &&
+    // 清球后交还发起权要留着侧向接应，不能因会合点刚过三分线便放弃原有出口。
+    const taking = call?.exchange && !call.returnBall && call.mate === p.id && dist(call.spot, H) > 6.75 &&
       options.some((o) => o.route === 'take' && !o.blocked);
     for (const flank of taking ? [] : [side, -side]) {
       run({ x: flank * 6.91, y: 11.85 }, 'corner', '拉开到底角接应', outside);

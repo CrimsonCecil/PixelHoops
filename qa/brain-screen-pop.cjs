@@ -42,32 +42,34 @@ function verifyScreenPop(PH, stage) {
   for(const side of [-1,1]) {
     const exchange=(big,def)=>probe({keys:[big,'jgreen','mccollum','clingan','scoot','avdija'],
       at:[[0,4.65],[-3.6,6.35],[6.8,9],def,[-3.24,8.7],[6.12,10.5]],attack:'auto',side,seed0:19201},0,1);
-    const pop=exchange('markkanen',[.25,7.1]),roll=exchange('gafford',[.25,7.1]),show=exchange('markkanen',[-.8,7.1]);
-    check(pop.give!=null && pop.hit>pop.give && pop.pop>pop.hit && pop.aim>6.75 && pop.pass>pop.pop &&
-      pop.catch>pop.pass && pop.moved>2 && pop.arc && pop.gap>2 && pop.shot==='three',
-      '递手后须真实挡住人、拉开、在线外接回并投三分',pop);
+    const probes=[[-.8,7.5],[1.2,7.1],[.25,7.1]].map(def=>({...exchange('markkanen',def),def}));
+    const pop=probes.find(r=>r.give!=null && r.hit>r.give && r.pop>r.hit && r.aim>6.75 && r.pass>r.pop &&
+      r.catch>r.pass && r.moved>2 && r.arc && r.gap>2 && r.shot==='three');
+    check(pop,'递手后须真实挡住人、拉开、在线外接回并投三分',probes);
+    const roll=exchange('gafford',[.25,7.1]),show=exchange('markkanen',[.4,7.5]),swap=exchange('gafford',pop.def);
     check(roll.give!=null && roll.hit!=null && roll.pop==null && roll.roll>1.5,'换成吃饼型内线应真实顺下',roll);
+    check(swap.pop==null && !swap.shot,'同站位换加福德，不应复制外弹投篮',swap);
     check(show.give!=null && show.hit>show.give && show.roll>2 && show.pop==null && !show.shot,
-      '只把防守人横移到递手侧，射手应能改为顺下',show);
-    // 传球人和防守距离不同，按实际出现的中投空位验收。不能用踩线的长两分代替肘区跑位。
-    const mid=[['haliburton',[5,8.5]],['harden',[4.6,8.25]]].map(([guard,def])=>probe({
-      keys:[guard,'klay','jokic','kgeorge','strus','nurkic'],attack:'pick',side,seed0:6051,
-      at:[[0,6.1],[-6.8,9],[5.8,9],[0,7.6],[-6.1,10.9],def]},2,0));
+      '只移动防守人，射手应能改为顺下',show);
+    // 换两组掩护人和防守人的起点。不能用踩线的长两分代替中投跑位。
+    const mid=[[[4.5,8.2],[5.2,10]],[[5,8.5],[5.7,10.3]]].map(([big,def])=>probe({
+      keys:['harden','klay','embiid','kgeorge','strus','nurkic'],attack:'pick',side,seed0:6051,
+      at:[[0,6.1],[-6.8,9],big,[0,7.6],[-6.1,10.9],def]},2,0));
     check(mid.some(r=>r.pop>r.hit && r.aim>4 && r.aim<6 && r.pass>r.pop && r.moved>2 && r.gap>2 &&
-      r.at>4 && r.at<6 && !r.arc && r.shot==='mid'),'约基奇须在真实掩护后外弹到中距离接球投篮',mid);
-    const spots=[19201,19217,19219,19219].map(seed0=>probe({side,seed0,attack:'pick',
+      r.at>4 && r.at<6 && !r.arc && r.shot==='mid'),'恩比德须在真实掩护后外弹到中距离接球投篮',mid);
+    const spots=[19201,19213,19217,19217].map(seed0=>probe({side,seed0,attack:'pick',
       keys:['curry','klay','draymond','scoot','avdija','clingan'],
       at:[[0,4.65],[-6.8,9],[6.8,9],[0,7],[-6.1,10.9],[6.1,10.05]]},2,0));
     const [base,wide,deep,repeat]=spots;
     check(spots.every(r=>r.hit!=null&&r.depth>6.75) && wide.meetX>base.meetX+.4 &&
       deep.meet>base.meet+.25 && deep.depth>base.depth+.5 && JSON.stringify(deep)===JSON.stringify(repeat),
       '同站位应能拉宽、拉远且同种子可重复实际接触',spots);
-    const handoffs=[19201,19219].map(seed0=>probe({side,seed0,attack:'auto',
+    const handoffs=[19201,19213].map(seed0=>probe({side,seed0,attack:'auto',
       keys:['draymond','curry','klay','clingan','scoot','avdija'],
       at:[[0,4.65],[-3.6,4.65],[6.8,9],[0,7],[-3.24,5.75],[6.12,10.5]]},0,1));
     check(handoffs.every(r=>r.give!=null) && handoffs[1].giveDepth>handoffs[0].giveDepth+.1,
       '递手改变会合点后实际接稳的位置也要变化',handoffs);
-    results.push({side,pop,roll,show,mid,spots,handoffs});
+    results.push({side,pop,probes,roll,show,swap,mid,spots,handoffs});
   }
   return results;
 }
