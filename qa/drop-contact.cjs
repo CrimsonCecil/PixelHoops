@@ -31,7 +31,8 @@
       if (scene === 'out') Object.assign(B,{x:7.68,vx:3});
     }
     let contact = null, early = null, last = [B.x,B.y,B.z], peak = 0, holdGap = 0, finished = false;
-    for (let i=1; i<=65; i++) {
+    // 抢断命中有定格和慢放。完整检查原来的 16 / 23 个比赛帧，不能用展示帧提前截断。
+    for (let i=1; i<=180 && G.time-start<65*dt; i++) {
       if (scene === 'race') T3.tick(dt, {2:A.zeroInp()});
       else A.step(P.map(p => {
         const inp = A.zeroInp();
@@ -43,13 +44,14 @@
       const now = [B.x,B.y,B.z], moved = Math.hypot(...now.map((v,j) => v-last[j]));
       if (i === 2) early = { state:B.state, holder:B.holder, x:B.x, gap };
       if (!contact && held) contact = { frame:i,id:p.id,t:G.time-start,gap,body:Math.hypot(p.x-B.x,p.y-B.y),x:B.x };
-      if (held && contact && i <= contact.frame+16 && p.id === contact.id) {
+      const elapsed = contact ? G.time-start-contact.t : 0;
+      if (held && contact && elapsed <= 16*dt+1e-8 && p.id === contact.id) {
         peak = Math.max(peak,moved);
         if (B.scoop) holdGap = Math.max(holdGap,gap);
       }
       if (held && contact && !B.scoop) finished = true;
       draw({ G, i, gap, contact });
-      if (G.phase !== 'live' || contact && i >= contact.frame+23) break;
+      if (G.phase !== 'live' || contact && elapsed >= 23*dt-1e-8) break;
       last = now;
     }
     return { early,contact,peak,holdGap,finished,phase:G.phase,off:G.off,stl:G.stats[z.id].stl,tov:G.stats[m.id].tov };
