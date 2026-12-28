@@ -16122,13 +16122,26 @@
       return false;
     };
     const team3 = !P.self && !P.oopTouch;
-    if (p.action?.type !== 'alleyReach' || (team3 && grade === 'bad') || grade === 'gather' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return land();
+    if (p.action?.type !== 'alleyReach' || grade === 'gather' || p.z < 0.22 || G.needClear || p.y >= HOOP.y + 0.22) return land();
     const q = alleyProfile(p), left = airTimeLeft(p), d = distHoop(p), h = hoopDir(p);
     if (left < 0.16 || d > 3) return land();
     const power = Math.max(p.r.dunk, p.r.sdunk * 0.94), pack = dunkPkg(p.arch), run = p.vx * h.x + p.vy * h.y;
     const df = OP(p), shade = df.off ? 0 : contestOf(p, df, 'in'), around = P.oop.pressure, clean = grade === 'green' && quality > 0.66;
     const approach = Math.max(run, P.oop.run * 0.82);
     const reach = 1.15 + 0.84 * q.lift + 0.33 * clamp(q.reach - 1.65, 0, 1) + 0.41 * p.r.str;
+    if (team3 && grade === 'bad') {
+      // 自动起跳的误差已经影响了腾空和触球。实际在高处接稳后，按剩余空间补救，不重抽时机。
+      // 保留原来的落地保护，低球、追落球、倒飞和强干扰都不硬接着攻。
+      if (P.oop.manual || p.ctrl !== 'cpu' || !P.oop.jumped || P.oop.drop || p.stun ||
+          quality < .5 || G.ball.z < HOOP.z - .42 || p.z < .45 || left < .26 ||
+          run < -.5 || d > Math.min(1.95, reach)) return land();
+      for (const defender of G.players) {
+        if (defender.off || TM(defender) === TM(p) || defenseStunned(defender)) continue;
+        if (contestOf(p, defender, 'in') >= .355 ||
+            defender.action?.type === 'block' && Math.hypot(defender.x - p.x, defender.y - p.y) < 1.45) return land();
+      }
+      grade = 'save';
+    }
     const canDunk = grade !== 'bad' && (!P.oop.manual || grade === 'green') && p.stam > ST.dunk && power >= K.t3AlleyDunk && d < reach && left > 0.23 &&
       p.z + p.vz * 0.19 - 0.5 * GP * 0.19 ** 2 + q.reach >= HOOP.z - 0.05;
     const mark = { team3, manual: P.oop.manual && P.finish.error != null, from: P.from.id, grade, quality, pressure: around, error: P.finish.error, tier: 0,
