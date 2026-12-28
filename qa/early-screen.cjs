@@ -8,11 +8,11 @@ const profile = process.argv.indexOf('--profile');
 const tune = profile >= 0 && JSON.parse(require('node:fs').readFileSync(process.argv[profile+1], 'utf8'));
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
 const dt = 1/60;
-function run3(side, big, loc, guard, manual, swapped = false) {
+function run3(side, big, loc, guard, manual, swapped = false, attack='pick', seed0=6051) {
   const {T3, game} = PH, {G,t5:A} = game, {T} = T3;
   const keys = ['haliburton','klay',big,'kgeorge','strus','nurkic'];
   const at = [[0,6.1],[-6.8,9],loc,[0,7.6],[-6.1,10.9],guard];
-  return stage({ keys, at, side, attack:'pick', seed0:6051, run() {
+  return stage({ keys, at, side, attack, seed0, run() {
     const [h,w,s,d,a,b] = G.players, r = {room:0};
     if (manual) h.ctrl = 'p1';
     if (swapped) { T.screenMarks.set(b,w); T.screenMarks.set(a,s); }
@@ -30,6 +30,7 @@ function run3(side, big, loc, guard, manual, swapped = false) {
       if (!first && h.hasBall && (manual ? p?.early : c?.early)) {
         first = {x:s.x,y:s.y};
         r.early = f;
+        r.second = dist(h,b);
         r.route = manual ? (p.pop ? 'pop' : 'roll') : c.route;
         r.start = dist(s,A.HOOP);
         assert(!p?.contact && !p?.planted && !s.screen3 && r.hit == null);
@@ -52,7 +53,39 @@ function run3(side, big, loc, guard, manual, swapped = false) {
   }});
 }
 
+// 真人持球不叫挡，两人同时上来时下一拍必须分开。对调球员编号再跑一次。
+function simultaneous(side, swap) {
+  const keys = ['haliburton','gobert','robwilliams','kgeorge','strus','nurkic'];
+  const at = [[0,5.9],[3.1,6.3,-2,0],[-3.1,6.3,2,0],[0,7.6],[4.3,7.1],[-4.3,7.1]];
+  if (swap) {
+    [at[1],at[2]] = [at[2],at[1]];
+    [at[4],at[5]] = [at[5],at[4]];
+    [keys[1],keys[2]] = [keys[2],keys[1]];
+  }
+  return stage({keys,at,side,seed0:6051,run() {
+    const {T3,game} = PH;
+    game.G.players[0].ctrl = 'p1';
+    let chosen;
+    for (let f=0; f<24; f++) {
+      T3.tick(dt,{0:game.t5.zeroInp()});
+      const c = T3.T.brain.last;
+      const n = [1,2].filter(i=>c[i]?.route==='ballScreen' || c[i]?.early).length;
+      if (!f) assert.equal(n,2);
+      else assert(n<=1,'两人不能持续抢同一个掩护');
+      for (const i of [1,2]) if (c[i]?.early) chosen = keys[i];
+    }
+    assert(chosen,'真人持球也可由电脑主动假挡');
+    return chosen;
+  }});
+}
 function check3(side) {
+  assert.equal(simultaneous(side,false),simultaneous(side,true));
+  // 同站位、普通后卫掩护。第二人尚离球三米多就能拆开，另一次选择实挡。
+  const auto = seed => run3(side,'jgreen',[4.2,7.5],[4.4,8.7],null,false,'auto',seed);
+  const slip = auto(77), solid = auto(6051);
+  assert(slip.early && slip.second>3 && !slip.show && slip.route==='roll' &&
+    slip.start-slip.rim>2 && !slip.hit,JSON.stringify(slip));
+  assert(solid.hit && !solid.early,JSON.stringify(solid));
   const roll = run3(side,'gobert',[4.4,8.5],[4.2,7.3]);
   assert(roll.show < roll.early && roll.route === 'roll' && roll.rim < roll.start-1 &&
     roll.room > 1.25 && roll.caught > roll.early && roll.finish === 'dunk', JSON.stringify(roll));
@@ -74,7 +107,7 @@ function check3(side) {
       outside.finish === 'shot' && outside.arc, JSON.stringify(outside));
     console.log('C1 同站位', side, inside, outside);
   }
-  console.log('3V3',side,roll,pop);
+  console.log('3V3',side,roll,pop,slip,solid);
 }
 
 function run5(side, home, cv, {manual, pass, edge, zone, contact} = {}) {
