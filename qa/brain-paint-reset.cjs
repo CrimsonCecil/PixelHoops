@@ -118,11 +118,17 @@ function verifyPaint(PH) {
   check(swing,swing.reset===0 && swing.away>1.1 && swing.caught && swing.depth>5 &&
     swing.sent>24 && swing.sent<200 && swing.shot && !swing.tov &&
     (swing.shot[4]<600 || swing.catches?.filter(k=>k<600).length>=2),'退出禁区后安全转移，继续组织并出手');
-  for(const o of [{mode:'open'},{clock:1.5},{dead:true}]){
+  for(const o of [{mode:'open'},{clock:1.5}]){
     const hold=run(643,o);
     check(hold,hold.reset==null && hold.shot?.[0]===0 && (o.mode!=='open'||hold.shot[2]<.2),
-      '空路、读秒或已经停球不退运');
+      '空路或读秒不退运，自己出手');
   }
+  // 停球后两侧都受压，转头可看到 2 号队友迎球。检查传出、接稳和后续投篮。
+  const dead=run(643,{dead:true});
+  check(dead,dead.reset==null && dead.decisions.every(([,key])=>key==='wait') &&
+    dead.sent>0 && dead.sent<90 && dead.to===2 && dead.caught && dead.gap>1.5 && !dead.tov &&
+    dead.catches[0]>dead.sent && dead.shot?.[4]>dead.catches[0],
+    '被夹停时不退运，护球等队友接应，安全转出后完成进攻');
   const create=run(1429);
   check(create,create.reset==null && create.shot?.[0]===0 && create.shot[2]<.25,
     '第一拍可以摆脱时不提前回撤');
