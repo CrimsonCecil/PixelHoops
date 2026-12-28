@@ -48,6 +48,11 @@ function play(brain, arch='hart', scene='match', seed=721) {
     at(P[2],2.7,8.34);
     at(P[5],-1.85,10);
   }
+  // 杜伦从弱侧改到球的另一边，祖巴茨从正侧补到焦点。仍由引擎决定是否换人、起跳、传球。
+  if(scene==='switchFinish'){
+    at(P[2],-5,9.5);
+    at(P[5],1.6,8.95);
+  }
   if(scene==='trap')at(P[5],1.42,11.8);
   Object.assign(G.ball,{x:p.x,y:p.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false});
   A.pickup(p); G.needClear=false;
@@ -62,6 +67,20 @@ function play(brain, arch='hart', scene='match', seed=721) {
   const canDunk=A.canFinish3(p,A.finPlan(p),'stand') || A.canFinish3(p,A.finPlan(p),'dunk');
   const r={brain,arch,scene,seed,canDunk,events:[],decisions:[],probes:[],blocks:[]};
   let f=0, planned, watching, lastBlock, finalGuard=mark;
+  let delivery;
+  function recordBall(i){
+    const pass=T.pass;
+    if(pass?.from===p){
+      if(!delivery){delivery=pass;r.pass=i;r.to=pass.to.id;}
+      assert.equal(pass,delivery,'同次传球不能更换传球对象');
+      if(pass.t>0 && G.ball.state==='pass')r.sent??=i;
+    }
+    if(delivery && delivery!==pass && r.caught==null){
+      const target=delivery.to, last=T.lastPass;
+      if(T3.holder()===target && target.hasBall && last?.from===p && last.to===target &&
+          target.passCatchT===last.at)r.caught=i;
+    }
+  }
   function note(s){if(r.decisions.at(-1)?.[1]!==s) r.decisions.push([f,s]);}
   T.decisionTest=q=>{if(q.player===0)note(q.reason)};
   for(;f<180&&G.phase==='live'&&p.hasBall;f++){
@@ -100,17 +119,19 @@ function play(brain, arch='hart', scene='match', seed=721) {
       r.blocks.push(f);
     }
     // 追帽可能在这一帧清掉投手的动作。沿用本次出手真实写入的 released 标志。
-    const release = a?.released ? a : prev?.blocked && prev.released ? prev : null;
+    const released = a?.released ? a : prev?.blocked && prev.released ? prev : null;
+    // 空中改传也会标 released。真投只认出手动作，传球另跟到接球人实际持球。
+    const release = ['shot','layup','dunk'].includes(released?.type) ? released : null;
     if (release?.blocked) {
       assert(G.lastShot?.blocked && G.lastShot.who===p.id && G.stats[p.id].fga===1);
       assert.equal(G.stats.reduce((n,q)=>n+(q.blk||0),0),1);
     }
     if (release && !r.release)r.releaseZ=finalGuard.z;
-    if(T.pass?.from===p)r.pass??=f;
+    recordBall(f);
     if(release)r.release??=f;
   }
   r.end=f;
-  for(let i=0;i<130&&G.phase==='live'&&['shot','pass'].includes(G.ball.state);i++)tick();
+  for(let i=0;i<130&&G.phase==='live'&&['shot','pass'].includes(G.ball.state);i++){ tick(); recordBall(f+i); }
   r.out=[G.stats[0].fga,G.score[0],G.phase,G.ball.holder];
   T.decisionTest=null;
   return r;
@@ -135,12 +156,12 @@ if (process.argv.includes('--distribution')) {
 }
 const cases = {};
 for (const [id,scene,seed,arch,brain] of [
-  ['original','match',22,'hart',false], ['held','match',22], ['helpHeld','switch',22],
-  ['rise','match',75], ['stay','single',5], ['twiceHeld','single',1], ['switch','switch',75],
+  ['original','match',22,'hart',false], ['held','single',53], ['matchHeld','match',22], ['helpHeld','switch',22],
+  ['rise','single',353], ['rise75','single',75], ['matchRise','match',75], ['stay','single',5], ['twiceHeld','single',1], ['switch','switchFinish',75], ['switchOutlet','switch',75],
   ['used','used',1], ['direct','dribbled',1], ['clear','open',1],
   ['behind','behind',1], ['late','clock',1], ['help','trap',1], ['big','match',22,'gobert'],
   ['guard','match',22,'morant'], ['strong','match',22,'dort'], ['slash','match',22,'fox'],
-  ['second','single',165], ['third','single',667], ['resist','single',89], ['short','short',667],
+  ['second','single',165], ['third','single',667], ['resist','single',157], ['resist89','single',89], ['short','short',667],
   ['deadShot','used',131], ['deadPass','used',53]
 ]) {
   const r=cases[id]=play(brain ?? true,arch,scene,seed);
@@ -149,7 +170,50 @@ for (const [id,scene,seed,arch,brain] of [
 if(process.argv.includes('--report')) return;
 const {rise,stay,used,direct,clear,behind,late,help,big}=cases;
 const kinds=r=>r.events.map(e=>e[1]);
-// 领防交接更新后，主线这两次 22 都守在地面。保留相同六人站位的实防，并用 75 对照第一下就跳。
+// 原录像站位仍保留。只有实际出球并由目标接稳才算分球成功。
+let catches=0;
+function caught(r,to){
+  assert.equal(r.to,to,r.scene+' 的目标应与接球队员一致');
+  assert(r.pass>=0 && r.sent>=r.pass && r.caught>r.sent,JSON.stringify(r));
+  assert.equal(r.release,undefined,'传球不能计为真投');
+  assert.deepEqual(r.out,[0,2,'live',to]);
+  ++catches;
+}
+const {matchHeld,matchRise,rise75,switchOutlet,resist89}=cases;
+assert.deepEqual(kinds(matchHeld),['shot','fake']);
+assert.equal(matchHeld.pumps,1);
+assert(!matchHeld.bite && matchHeld.pass>matchHeld.pump);
+caught(matchHeld,1);
+caught(cases.helpHeld,2);
+// 75 同一持球人、同一领防、同一种子。第二人赶到则空中改传，离开则完成原定上篮。
+assert.deepEqual(kinds(matchRise),['shot','fake','layup','airPass']);
+assert.equal(matchRise.biteStep,1);
+assert.equal(matchRise.blocks[0],matchRise.bite);
+assert(matchRise.pump<matchRise.bite && matchRise.bite<matchRise.again && matchRise.again<matchRise.events.at(-1)[0]);
+assert(matchRise.events.at(-1)[0]<matchRise.sent);
+caught(matchRise,1);
+assert.deepEqual(kinds(rise75),['shot','fake','layup']);
+assert.equal(rise75.biteStep,1);
+assert.equal(rise75.blocks[0],rise75.bite);
+assert(rise75.pump<rise75.bite && rise75.bite<rise75.again && rise75.again<rise75.release);
+assert(rise75.guardZ>.4 && rise75.releaseZ<.08 && rise75.out[0]===1);
+assert.deepEqual(kinds(switchOutlet),['shot','fake','shot','fake']);
+assert.deepEqual(switchOutlet.probes.map(p=>p.id),[3,5]);
+assert(switchOutlet.probes.every(q=>!q.buffer && q.z===0));
+assert.equal(switchOutlet.biteStep,1);
+assert(switchOutlet.bite<switchOutlet.probes[1].at && switchOutlet.probes[1].at<switchOutlet.pass);
+caught(switchOutlet,2);
+caught(help,2);
+caught(cases.deadPass,1);
+assert.equal(catches,6);
+assert.equal(Object.values(cases).filter(r=>r.pass!=null).length,catches);
+// 原三次不吃晃样本保留，另用同站位 157 复核实际得分。
+assert.equal(resist89.pumps,3);
+assert(resist89.probes.every(q=>q.id===3 && q.bite==null));
+assert.equal(resist89.events.at(-1)[2],'power');
+assert(resist89.blocks.every(f=>f>resist89.again));
+assert(resist89.release>resist89.again && resist89.out[0]===1);
+// 保留单防一晃后实投、真命中以及补防换人后实投的逐帧断言。
 assert.deepEqual(kinds(cases.held),['shot','fake','layup']);
 assert(!cases.held.bite && cases.held.again>cases.held.pump && cases.held.release>cases.held.again);
 assert.equal(cases.held.out[0],1);
@@ -229,5 +293,6 @@ assert.equal(deadShot.biteStep,3);
 assert(deadShot.again>deadShot.bite && deadShot.release>deadShot.again && deadShot.out[0]===1);
 assert(deadPass.bite==null && deadPass.pass>deadPass.probes.at(-1).at);
 assert.deepEqual(deadPass.out,[0,2,'live',1],'对手一直没跳，收球后出球给队友接稳');
+console.log('PASS',Object.keys(cases).length,'组，实际离手并接稳',catches,'次');
 console.log('PASS 同人二次和三次骗起、三晃未跳强起或转移、停球后投传与时间变化');
 console.log('PASS 近筐普通假投、错峰、对抗强起、换人补防、停球、空篮、读秒和夹击分球');

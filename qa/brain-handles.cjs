@@ -29,7 +29,7 @@ function begin(keys, n, attack) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baseline=0, help=0, chase=null, x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
+function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baseline=0, help=0, chase=null, shoulder=0, x=0, y=1.52, vx=0, vy=0, clock=14, trap=false, depth=5.85, side=0, tired=false, dead=false}={}) {
   begin([arch,big,'strus','kgeorge','jjj','nurkic'],721,attack);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
@@ -57,12 +57,14 @@ function trial({arch='holiday', attack='iso', big='robwilliams', pace=0, baselin
   for(const p of P){
     const gaze=p===h?A.HOOP:p.tm===0?h:p.opp;
     p.face=Math.atan2(gaze.y-p.y,gaze.x-p.x);
+    if (p===P[4]) p.face+=shoulder;
   }
   game.seed(seed=721);
   const r={arch,attack,x,y,vx,vy,depth,side,moves:[],commands:0,frames:[],acts:[]}, br=T.brain, step=br.step;
   let f=0, last=null;
   const ring=()=>Math.hypot(h.x-A.HOOP.x,h.y-A.HOOP.y);
   br.step=p=>{
+    if (baseline && br.guardEyes?.[4]?.seen[h.id]) r.saw??=f;
     const input=step(p);
     if(p!==h)return input;
     const c=br.last[p.id],cmd=input[p.id];

@@ -1,0 +1,93 @@
+// node qa/brain-advantage.cjs [0..29] [--profile C1] [--form 当期近况.json]
+// 每局独立进程。只观察比赛执行与记账，不改决策与随机序列。
+'use strict';
+const {start}=require('./brain-teamwork.cjs'),{game,T3}=PH,{G}=game,{T}=T3;
+const form=process.argv.indexOf('--form');
+if(form>=0)require('../js/form.js').apply(PH,JSON.parse(require('fs').readFileSync(process.argv[form+1],'utf8')));
+const idx=Number(process.argv[2]||0), group=idx<6?0:idx<18?1:2,n=idx-[0,6,18][group];
+const keys=[
+ [['harden','klay','markkanen','haliburton','strus','porzingis'],['jgreen','mccollum','portis','harden','klay','jokic'],['harden','klay','gafford','haliburton','strus','embiid']],
+ [['jgreen','mccollum','markkanen','harden','klay','portis'],['haliburton','klay','jokic','curry','strus','embiid'],['harden','markkanen','porzingis','haliburton','mccollum','jokic']],
+ [['markkanen','jgreen','mccollum','portis','harden','klay'],['jokic','haliburton','klay','embiid','curry','strus'],['porzingis','harden','markkanen','jokic','haliburton','mccollum']]
+][group][n%3];
+const plan=group||n%2?'auto':'pick',seed=[19201,26391,44767][group]+799*n;
+const d=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y),rnd=n=>+n.toFixed(2),depth=p=>rnd(game.distHoop(p));
+const guards=p=>G.players.filter(q=>q.tm!==p.tm&&!q.off);
+const gap=p=>Math.min(...guards(p).map(q=>d(q,p)));
+start(keys,plan,seed,15);T.manager.foe.plan.attack=plan;
+const report={idx,plan,seed,events:[],drives:[]};
+let prev,ev,src,prior,drive,attacker,finish;
+for(let i=0;i<56000&&G.phase!=='over';i++){
+ const pass=T.pass,tm=G.time,h=T3.holder(),prevShot=G.lastShot,a=h?.action;
+ const gather=h&&a&&!a.alley&&['layup','dunk'].includes(a.type)&&PH.AirPass.timing(h)>0;
+ if(gather&&a!==finish){
+   finish=a;attacker=h;
+   drive={f:i,key:h.arch.key,kind:a.type,at:depth(h),kick:rnd(game.playProfile(h.arch).kick)};
+   report.drives.push(drive);
+ }
+ if(gather&&drive){
+   const count=guards(h).filter(q=>!q.stun&&d(h,q)<2.25).length;
+   if(count>=2)drive.two=true;
+   if(count>=2&&G.players.some(q=>q.tm===h.tm&&q!==h&&!q.off&&gap(q)>2&&depth(q)>depth(h)+1.35&&depth(q)<8.2))drive.open=true;
+ }
+ T3.tick(1/60,{});
+ if(G.time===tm)continue;
+ const W=T.pick,c=T.brain?.last;
+ if(drive){
+   if(attacker.action?.type==='airPass')drive.commit??=i;
+   if(drive.commit&&T.pass?.from===attacker&&!drive.sent){
+     const q=T.pass.to;drive.to=q.arch.key;drive.sent=i;drive.out=depth(q)>drive.at+1.35;
+   }
+   if(drive.sent&&pass?.from===attacker&&pass!==T.pass){
+     drive.ok=pass.to.hasBall&&T.lastPass?.from===attacker&&T.lastPass?.to===pass.to;drive=null;
+   }else if((prevShot!==G.lastShot&&G.lastShot)||G.phase!=='live'||i-drive.f>130||(!gather&&!drive.commit&&attacker.action!==finish)){
+     if(G.lastShot?.who===attacker.id&&prevShot!==G.lastShot)drive.shot=G.lastShot.zone;
+     drive=null;
+   }
+ }
+ if(W&&!W.offball&&(W.contact||W.handoff)&&W!==prev){
+   prev=src=W;const s=W.s;
+   ev={f:i,k:W.handoff?'dho':'pnr',s:s.arch.key,h:W.h.arch.key,px:s.x,py:s.y,hit:!!W.contact,
+     range:rnd(Math.max(s.r.three,s.r.mid)),route:[],eligible:s.r.three>=.73||s.r.mid>=.76};
+   report.events.push(ev);
+ }
+ if(!ev)continue;
+ const s=src.s,b=src.h;
+ if(src.contact&&!ev.hit){ev.hit=true;ev.px=s.x;ev.py=s.y;}
+ const phase=i-ev.f;
+ if(G.off!==s.tm||phase>182||G.phase!=='live'){ev=null;continue}
+ if(ev.sent==null){
+   if(b.hasBall&&c?.[s.id]&&prior!==c){
+     const cs=c[s.id],cb=c[b.id];
+     if(cs.options?.some(q=>q.route==='pop'&&!q.blocked))ev.offered=true;
+     if(ev.route.at(-1)?.[1]!==(cs.route||cs.kind))ev.route.push([phase,cs.route||cs.kind,depth(s)]);
+     if(cs.route==='pop'){
+       ev.pop??=phase;
+       const moved=Math.hypot(s.x-ev.px,s.y-ev.py);
+       ev.max=Math.max(ev.max||0,rnd(moved));
+       const options=cb?.options?.filter(q=>q.to===s.id&&q.kind==='pass')||[];
+       if(options.some(q=>!q.blocked))ev.seen=true;
+       if(moved>1.5&&depth(s)>=4){
+         ev.out=true;
+         if(gap(s)>2&&d(b,s)>2){
+           ev.open??=phase;
+           if(options.some(q=>!q.blocked))ev.safe=true;
+           ev.stop=[cb?.route||cb?.kind,options[0]?.blocked||(!options.length?'no offer':'lower')];
+         }
+       }
+     }
+   }
+   if(T.pass?.from===b){ev.to=T.pass.to.arch.key;ev.sent=phase;ev.back=T.pass.to===s;if(!ev.back)ev=null;}
+   else if(!b.hasBall||G.lastShot!==prevShot)ev=null;
+ }else if(pass?.to===s&&pass!==T.pass){
+   ev.ok=!!(s.hasBall&&T.lastPass?.from===b&&T.lastPass?.to===s&&s.passCatchT===T.lastPass.at);
+   if(ev.ok){ev.caught=phase;ev.at=depth(s);ev.moved=rnd(Math.hypot(s.x-ev.px,s.y-ev.py));ev.gap=rnd(gap(s));ev.speed=rnd(Math.hypot(s.vx,s.vy));}else ev=null;
+ }else if(ev.ok){
+   ev.next??=c?.[s.id]?.why;
+   if(G.lastShot&&G.lastShot!==prevShot&&G.lastShot.who===s.id){ev.end=phase;ev.shot=G.lastShot.zone;ev.ct=G.lastShot.effectiveContest??G.lastShot.contest;ev.made=G.lastShot.made;ev=null}
+   else if(!s.hasBall||phase-ev.caught>68)ev=null;
+ }
+ prior=c;
+}
+report.score=G.score;report.tov=G.stats.reduce((s,a)=>s+(a.tov||0),0);
+console.log(JSON.stringify(report));

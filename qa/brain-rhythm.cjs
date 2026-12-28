@@ -78,7 +78,14 @@ for(const [options,v] of [[{x:.65,y:1.4},'spin'],[{x:0,y:2.35,vy:.8},'floater'],
 // 保持反篮起点，领防沿纵向再后移 10、20 厘米，分别检验两人追跳和实际追帽。
 // 临界站位允许真实触球后未能封盖。两人追同一球也只给最后拍到球的人记帽。
 for(const y of [-.4,-.5]){
-  const r=paint({side:-3,baseline:4.7,pace:0,x:-1,y,depth:.45});
+  const initial={side:-3,baseline:4.7,pace:0,x:-1,y,depth:.45};
+  // 背对底线时先找球。保持原点位和速度，只朝弱侧转肩再测真实双追跳。
+  const blind=paint(initial);
+  assert(blind.saw>0 && blind.acts[0]?.v==='reverse' && blind.fga===1 && blind.result==='layup');
+  assert(!PH.game.G.lastShot.blocked && PH.game.G.players[0].action?.released && PH.game.G.ball.state==='shot');
+  assert.equal(PH.game.G.stats.reduce((n,q)=>n+(q.blk||0),0),0);
+  const r=paint({...initial,shoulder:-Math.PI/3});
+  assert.equal(r.saw,0);
   const {G}=PH.game;
   assert.equal(r.acts[0]?.v,'reverse');
   assert.equal(r.fga,1);

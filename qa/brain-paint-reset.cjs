@@ -63,7 +63,9 @@ function paintTrial(PH) {
       if(mode==='deny')put(4,1,12);
       if(mode==='ground'){P[5].vz=0;P[5].z=0}
     }
-    for(let k=0;k<600&&G.phase==='live'&&G.off===tm;k++){
+    // 继续跟到本回合结束。多次分球后不能在进攻钟还剩四秒时截断。
+    const until=Math.ceil(clock*60);
+    for(let k=0;k<until&&G.phase==='live'&&G.off===tm;k++){
       const old=T.pass;
       T3.tick(1/60,{});
       const c=T.brain.last?.[0],a=T.brain.last?.[2];
@@ -85,6 +87,8 @@ function paintTrial(PH) {
         r.gap=T.lastPass?.catchGap;
         r.depth=game.distHoop(old.to);
       }
+      if (old && T.pass!==old && T3.holder()===old.to && T.lastPass?.from===old.from &&
+          T.lastPass.to===old.to && old.to.passCatchT===T.lastPass.at) (r.catches??=[]).push(k);
       if(G.lastShot){const s=G.lastShot;r.shot=[s.who,s.name,s.effectiveContest??s.contest,s.made,k];break}
     }
     r.tov=G.stats[0].tov;
@@ -112,7 +116,8 @@ function verifyPaint(PH) {
   }
   const swing=run(643,{seed:16});
   check(swing,swing.reset===0 && swing.away>1.1 && swing.caught && swing.depth>5 &&
-    swing.sent>24 && swing.sent<200 && swing.shot,'退出禁区后安全转移，继续组织并出手');
+    swing.sent>24 && swing.sent<200 && swing.shot && !swing.tov &&
+    (swing.shot[4]<600 || swing.catches?.filter(k=>k<600).length>=2),'退出禁区后安全转移，继续组织并出手');
   for(const o of [{mode:'open'},{clock:1.5},{dead:true}]){
     const hold=run(643,o);
     check(hold,hold.reset==null && hold.shot?.[0]===0 && (o.mode!=='open'||hold.shot[2]<.2),

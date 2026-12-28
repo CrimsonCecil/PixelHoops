@@ -4396,7 +4396,9 @@
     const mxp = (f.x + o.x) / 2, myp = (f.y + o.y) / 2;
     // 防守人被顶的方向：沿接触法线，略往终结路线外侧偏
     const side = (nx * -my + ny * mx) >= 0 ? 1 : -1, px = nx + (-my / ml) * side * 0.6, py = ny + (mx / ml) * side * 0.6, pl2 = Math.hypot(px, py) || 1;
-    if (adv >= 0.35) {
+    // 原地和侧向上篮不能凭空中名义速度把站稳的防守人撞到硬直。
+    const push = G.mode === 't3' && !dk ? clamp((f.vx*nx + f.vy*ny)/2.4, .35, 1) : 1;
+    if (adv*push >= 0.35) {
       const big = adv > 0.95 && powOf(f) > powOf(o) * 1.2;
       if (big && charge(f, o, a, dk ? f.r.dunk : f.r.lay)) return;
       if (!guardBodyLoss(o)) return;
@@ -7220,6 +7222,14 @@
   const airTravelTime = (d, speed) => d * AIR_DRAG >= speed ? Infinity : -Math.log1p(-d * AIR_DRAG / speed) / AIR_DRAG;
   // 延展动作只用跳起高度的上方区间。按竖直速度推算回落到八成高度还剩多久。
   const highReleaseTime = vz => (vz + LAY_VZ * Math.sqrt(.2)) / GP;
+  // 横跳收球保留末步的侧向惯性。判断落点和实际起跳共用同一个方向，跳速不变。
+  function stepLiftDir(p,v,wp) {
+    const h = hoopDir(p);
+    if (v !== 'hop' || G.mode !== 't3' || !(wp?.length >= 2)) return h;
+    const last = wp[wp.length-2];
+    const delta = .22*clamp((p.y-last.y)*h.x-(p.x-last.x)*h.y,-1,1);
+    return {x:h.x*Math.cos(delta)-h.y*Math.sin(delta),y:h.y*Math.cos(delta)+h.x*Math.sin(delta)};
+  }
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
     if (!a.postUnder && !a.reverseFlight) pickCv(pl, a);   // 上下步和过筐反篮已选定手和脚步，不再抽其他姿势。
@@ -7233,7 +7243,11 @@
       pl.vx = h.x * speed; pl.vy = h.y * speed; pl.vz = LAY_VZ; pl.z = .01;
       sfx('jump'); return;
     }
-    if (v === 'power' || v === 'hop') { const h = hoopDir(pl), dd = Math.max(0, distHoop(pl) - 0.7); pl.vx = h.x * dd / 0.5; pl.vy = h.y * dd / 0.5; pl.vz = 5.3; pl.z = 0.01; sfx('jump'); return; }
+    if (v === 'power' || v === 'hop') {
+      const h = stepLiftDir(pl,v,a.wp), dd = Math.max(0, distHoop(pl) - 0.7);
+      pl.vx = h.x*dd/.5; pl.vy = h.y*dd/.5;
+      pl.vz = 5.3; pl.z = 0.01; sfx('jump'); return;
+    }
     if (v === 'reverse') {
       a.reverseSide = pl.x >= HOOP.x ? 1 : -1;
       if (a.reverseFlight) {
@@ -14591,7 +14605,7 @@
     // 两人都已起速时只让一个继续。先比距篮，再比终结能力和传球距离，完全对称时按站位序号破平。
     // 只比较上帧可见的跑动，既不读队友的新指令，也不要求两个人同时停步。
     const dive=old==='backdoor' || previous?.route==='cut';
-    const priority=q=>Math.round(distHoop(q)*2)-Math.max(q.r.lay,q.r.dunk)+.03*dist(q,h);
+    const priority=q=>distHoop(q)*2-Math.max(q.r.lay,q.r.dunk)+.03*dist(q,h);
     const busy=others.some(q=>{
       if(distHoop(q)<3.2)return true;
       if(distHoop(q)>=6.1 || movingIn(q)<=1.45)return false;
@@ -16814,7 +16828,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepFakeReach, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
