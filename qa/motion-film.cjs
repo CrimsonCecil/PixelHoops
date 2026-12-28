@@ -120,13 +120,13 @@ async function main(){
         row(i,name,kind==='lay'?'篮下终结':'原地跳投');
         let j=0;
         const result=MotionRelease.trial(PH,SpinReview.stage,key,kind,120,5,({p,b,u,a,n,done})=>{
-          if((j<4 && u>=[.1,.4,.68,.9][j]) || j===4 && done!=null || j===5 && done!=null && n-done>=12)
+          if((j<4 && u>=[.1,.4,.68,.9][j]) || j===4 && done!=null || j===5 && done!=null && n-done>=10)
             snap(i,j++,p,b,n*1000*dt,.88);
         });
         if(!result.released)throw Error('missing release '+key);
         shots.push([key,result.style,result.ideal,result.height,result.max]);
       }
-      return {trace,shots,profile:PH.CS.cur().name,url:sheet.toDataURL()};
+      return {trace,shots,profile:data ? 'C1' : PH.CS.cur().name,url:sheet.toDataURL()};
     },{data:profile && !live?JSON.parse(fs.readFileSync(profile,'utf8')):null});
     if(out)fs.writeFileSync(out,Buffer.from(result.url.split(',')[1],'base64'));
     console.log(result.profile,result.shots,result.trace.filter(t=>t[1]===1));

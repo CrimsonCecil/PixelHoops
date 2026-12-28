@@ -43,7 +43,7 @@ function onBall(opts) {
   const {p,d,a,s,step,dt}=setup(opts);
   const origin=[d.x,d.y,d.z], shots=G.stats[p.id].fga;
   const hand=()=>PH.dishRig(d)['hand'+s], palm0=hand(), poses=[];
-  let at, before, hit, maxWrist=0, maxElbow=0, peak=0;
+  let at, before, hit, maxWrist=0, maxElbow=0, peak=0, early=0, throughPickup=0;
   for(let f=1;f<opts.hz;f++){
     const wrist=hand(), elbow=PH.dishRig(d)['el'+s], b=xyz();
     step();
@@ -71,9 +71,14 @@ function onBall(opts) {
     }
     if (at && f>at) peak=Math.max(peak,palm[2]);
     // 额外观察触球后 190 毫秒，散球拾取接管的手位由拾球动作负责。
-    if ((!at || f<=at+.19*opts.hz) && !d.pose.scoopHand && !d.hasBall && !d.grip) {
-      maxWrist=Math.max(maxWrist,dist(palm,wrist));
-      maxElbow=Math.max(maxElbow,dist(rig['el'+s],elbow));
+    if (!at || f<=at+.19*opts.hz) {
+      const delta=dist(palm,wrist);
+      throughPickup=Math.max(throughPickup,delta);
+      if(!at || f<=at+.09*opts.hz) early=Math.max(early,delta);
+      if(!d.pose.scoopHand && !d.hasBall && !d.grip) {
+        maxWrist=Math.max(maxWrist,delta);
+        maxElbow=Math.max(maxElbow,dist(rig['el'+s],elbow));
+      }
     }
     if (at && f>at+.28*opts.hz && !d.action && !d.stealFoot) break;
   }
@@ -81,7 +86,7 @@ function onBall(opts) {
   assert.equal(at,Math.ceil((K.stlHitT-1e-9)/dt));
   check(peak>.45*d.h,JSON.stringify({opts,peak}));
   assert(!d.action && !d.pose.stealHand && !d.stealFoot);
-  return {...hit,peak,maxWrist,maxElbow,z:before[2],hz:opts.hz};
+  return {...hit,peak,maxWrist,maxElbow,early,throughPickup,z:before[2],hz:opts.hz};
 }
 const results=[];
 for (const hz of [30,60,120]) for(const side of [-1,1]) for(const force of ['clean','poke','miss']) {
@@ -96,7 +101,18 @@ for(const hz of [30,60,120]) {
   const rows=results.filter(r=>r.hz===hz);
   const wrist=Math.max(...rows.map(r=>r.maxWrist)),elbow=Math.max(...rows.map(r=>r.maxElbow));
   console.log(hz,'Hz  peak wrist / elbow step',round(wrist),round(elbow));
+  console.log(hz,'Hz  wrist incl. pickup at +90 / +190 ms',round(Math.max(...rows.map(r=>r.early))),round(Math.max(...rows.map(r=>r.throughPickup))));
+  check(Math.max(...rows.map(r=>r.throughPickup)) < 11.2/hz,'转身拾球时手腕跳帧');
   check(wrist<11/hz && elbow<({30:.36,60:.21,120:.16})[hz],'手肘或手腕跳帧');
+}
+
+// 一样的人距，近侧碰球触发技能，隔身挥空既不消耗冷却也不记抢断。
+if (!baseline) for (const lateral of [-.95,.6]) {
+  const {p,d,a,step}=setup({def:'draymond',lateral,range:1.15,phase:1});
+  gm.CFG.stealMul=1;
+  for(let i=0;i<30&&!a.done;i++)step();
+  const hit=+(lateral>0);
+  assert.deepEqual([+a.touched,G.stats[d.id].sk,G.stats[d.id].stl,G.stats[p.id].tov,+!!d.sk.cd],[hit,hit,hit,hit,hit]);
 }
 
 // 同一套按键，固定站位和手球起点。极端概率仅用于隔离接触门槛。
@@ -220,10 +236,31 @@ function lane5(side,hz,kind) {
   } else assert.equal(G.ball.state,'pass',JSON.stringify(result));
   assert.equal(G.stats[d.id].stl,+(kind==='catch'));
   assert.equal(G.stats[from.id].tov,G.stats[d.id].stl);
+  if(kind==='tip'||kind==='catch'){
+    PH.input={read5:()=>({lx:0,ly:0,rx:0,ry:0}),endTick(){}};
+    if(kind==='catch'){T.hum=1;T5.setCtl(d,'manual');}
+    let held=0,peak=0;
+    for(let i=0;i<Math.ceil(hz*(kind==='tip'?1.5:.32));i++){
+      T5.tick(dt);
+      if(G.ball.state!=='held')continue;
+      const carrier=G.players[G.ball.holder],body=PH.dishRig(carrier);
+      if(kind==='catch')assert.equal(carrier,d);
+      const h=Math.min(dist(xyz(),body.handL),dist(xyz(),body.handR));
+      assert(h<=radius+1e-6,JSON.stringify({kind,hz,side,i,h}));
+      held++;peak=Math.max(peak,h);
+      if(kind==='tip')break;
+    }
+    assert(held>0,JSON.stringify(result));
+    if(kind==='catch')assert(held>=hz*.3);
+    assert.equal(G.stats[d.id].stl,G.stats[from.id].tov);
+    assert.equal(G.stats[d.id].stl,+(G.players[G.ball.holder].tm===d.tm));
+    result.hold=round(peak);
+  }
   return result;
 }
 const lanes=[];
 for (const hz of [30,60,120]) for (const side of [-1,1]) for (const kind of ['catch','tip','far','lob','stun']) lanes.push(lane5(side,hz,kind));
+if(!baseline)console.log('5v5 max palm gap, settle / tip pickup',...['catch','tip'].map(k=>Math.max(...lanes.filter(r=>r.kind===k).map(r=>r.hold))));
 console.log('5v5',lanes.length,'unreachable steals',lanes.filter(r=>['far','lob','stun'].includes(r.kind)&&r.stl).length,
   'max catch/tip gap',Math.max(...lanes.filter(r=>['catch','tip'].includes(r.kind)).map(r=>r.gap)));
 
@@ -261,10 +298,16 @@ console.log('active sweeps L/R at 8cm and 20cm',[-1,1].map(side=>[sweep(side,.08
 if(!baseline) {
   const {run}=require('./brain-layup-strip.cjs');
   const live=global.PH, tick=live.T3.tick, game=live.game.G, measured=[];
+  let lastHand,peak=0;
   live.T3.tick=function(...args) {
     const value=tick.apply(this,args);
     for (const p of game.players) {
       const a=p.action;
+      if(a?.type==='steal' && p.arch.key==='caruso' && a.t < .16){
+        const k=live.dishRig(p), hand=k[a.swipe<0?'handL':'handR'];
+        if(lastHand)peak=Math.max(peak,dist(hand,lastHand));
+        lastHand=hand;
+      }
       if (a?.type==='steal' && a.poked && a.cutAt===game.time && a.release?.at===game.time) {
         const k=live.dishRig(p), ball=game.ball;
         const gap=dist(k[a.swipe<0?'handL':'handR'],[ball.x,ball.y,ball.z]);
@@ -274,17 +317,22 @@ if(!baseline) {
     }
     return value;
   };
-  for(const reverse of [false,true]) for(const at of [12,13,14,15]) {
+  for(const reverse of [false,true]) for(const at of [10,12,13,14,15,16]) {
+    lastHand=null;
     const r=run({off:'gafford',def:'caruso',mode:'manual',reverse,dx:.17,dy:1.9,at});
     assert.equal(r.hit,at+3);
+    if(at===10 || at===16){assert(!r.touched && !r.struck && !r.stl && !r.blk);continue;}
     assert(r.touched && r.struck && r.handGap<=PH.render.BALL_R+1e-6,JSON.stringify(r));
     assert.deepEqual([r.stl,r.tov,r.fga,r.blk],at<15?[1,1,0,0]:[0,0,1,1]);
   }
   for(const reverse of [false,true]){
+    lastHand=null;
     const r=run({off:'gafford',def:'caruso',mode:'manual',reverse,dx:.17,dy:1.52,at:0,delay:8});
     assert(!r.touched&&!r.stl&&!r.blk&&r.fg===1);
   }
   live.T3.tick=tick;
   assert.equal(measured.length,8);
-  console.log('layup gather / lift',8,'negative',2,'max gap',round(Math.max(...measured)));
+  console.log('60 Hz cut wrist step',round(peak));
+  assert(peak<=.2,'换队、切中、切空均不能跳腕');
+  console.log('layup gather / lift',8,'negative',6,'max gap',round(Math.max(...measured)));
 }

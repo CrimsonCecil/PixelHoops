@@ -1311,8 +1311,13 @@
     if (!at || at.z > d.z + d.h + .12 || dist(at,d) > Math.max(TV.t5_int_grab,TV.t5_int_deflD)) return;
     const c = Math.cos(d.face), s = Math.sin(d.face);
     const side = (at.x-d.x)*s - (at.y-d.y)*c, high = at.z-d.z > d.h*.78;
-    const k = PH.rig(d,d.pose,false), hands = { follow:.12, lane5:true };
     const w = clamp(1 - left / .11, 0, 1);
+    // 高球先起身迎向交点，保留原本的臂展限制。
+    if (high) {
+      const forward = (at.x-d.x)*c + (at.y-d.y)*s;
+      d.pose.lean = lerp(d.pose.lean || 0, clamp(forward / (d.h*.35), -.15, .2), w);
+    }
+    const k = PH.rig(d,d.pose,false), hands = { follow:.12, lane5:true };
     for (const arm of ['L','R']) {
       const sign = arm === 'L' ? -1 : 1;
       const lead = (I.side ??= Math.sign(side) || 1) === sign;
@@ -1452,7 +1457,7 @@
       I.done = true; const d = I.d;
       if (read && dist(d, read.at) < TV.t5_int_grab && rnd() < I.ch) { claimPass(P, d, read); return; }
       if (read && dist(d, read.at) < TV.t5_int_deflD && rnd() < I.ch * TV.t5_int_defl) {   // 碰到球：挡出
-        Object.assign(b, read.at);
+        Object.assign(b, read.at, { passTip:true });
         T.ps = null; b.state = 'loose'; b.vx = -b.vx * 0.3 + rr(-2, 2); b.vy = -b.vy * 0.3 + rr(-2, 2); b.vz = 1.5; b.lastTouch = d.id; b.noPick = 0.15;
         A5.sfx('poke'); fltS('断球', d); if (P.rec) P.rec.res = 'defl';
         T.lostPass = { t: T.time, from: P.from, to: P.to, by: d, rec: P.rec, shown: true }; return;

@@ -3114,9 +3114,14 @@
         if (g.noBall) return out('time', '球已经离手', '判定时球已经不在他手里（出手或传出），要更早伸手');
         return out('phys', '够不着 ' + g.dd.toFixed(2) + ' 米', '判定时你离持球人 ' + g.dd.toFixed(2) + ' 米，超过抢断够得着距离 ' + K.stlR + ' 米直接落空');
       }
-      if (g.missed) return out('phys', '手没碰到球', '相距 ' + g.dd.toFixed(2) + ' 米，球在手掌外或被身体挡住。移动到运球侧再伸手。');
       if (g.sk) return out('ok', '技能掏球', me.arch.skill.name + '：必定掏下');
       const win = mv && rd.windowEnd > 0 ? '招式进行到 ' + pc(g.u) + '，露球窗口 ' + pc(rd.windowStart / mv.T) + '–' + pc(rd.windowEnd / mv.T) : '';
+      if (g.missed) {
+        const miss = '相距 ' + g.dd.toFixed(2) + ' 米，手没碰到球。';
+        if (rd.safe) return out('time', '安全招式护球', miss + '等「' + name + '」结束后再伸手。');
+        if (win && !rd.timed) return out('time', '没在露球窗口', miss + win + '。靠近运球侧，趁球露出来时伸手。');
+        return out('phys', '手没碰到球', miss + '球在手掌外或被身体挡住。移动到运球侧再伸手。');
+      }
       const fac = '抢断 ' + Math.round(me.r.stl * 99) + ' · 控球 ' + Math.round(sh.r.hnd * 99) + (g.finishing ? ' · 上篮护球公式' : ' · 基础 ' + pc(g.base))
         + (Math.abs(g.pick - 1) > 0.005 ? ' · 扒窃 ×' + g.pick.toFixed(2) : '') + (Math.abs(g.tight - 1) > 0.005 ? ' · 紧密运球 ×' + g.tight.toFixed(2) : '')
         + (rd.safe ? ' · 安全招式 −' + pc(K.stlSafe) : rd.timed ? ' · 露球时机 +' + pc(da.type === 'fake' ? K.stlTimed : K.stlTimed + (da.mv === 'tbb' ? K.stlTbb : K.stlMove)) : '')
@@ -4754,7 +4759,8 @@
     const side = swipe.swipe < 0 ? 'L' : 'R', rig = PH.dishRig(d);
     const target = toward3([hp.x,hp.y,hp.z],rig['sh'+side],.086);
     // 已挥向运球的手赶上了收步，仍只有本拍的剩余行程，不能瞬间换轨去捞另一侧。
-    const hand = swipeSource.has(swipe) ? target : toward3(rig['hand'+side],target,8*swipe.cutDt);
+    const speed = swipe.cutSpeed || 6;
+    const hand = toward3(rig['hand'+side],target,speed * swipe.cutDt);
     d.pose.stealHand = {side, local:scoopLocal(d,hand), elbow:scoopLocal(d,rig['el'+side])};
     const palm = PH.dishRig(d)['hand'+side];
     finishStealReach(d,swipe,palm);
@@ -9044,7 +9050,7 @@
     const across = path === 'rake' ? -.24 : path === 'dig' ? -.11 : 0;
     let goal = rest;
     if (!a.done || impact) {
-      const w = sm(stridePhase(t, 0, hit * .94));
+      const w = sm(stridePhase(t, a.cutSpeed ? -.95*hit : 0, hit * .94));
       // 远侧球被躯干挡住时收在近侧髋前，起手脚不跟着球绕到人后。
       const close = path === 'jab' ? 0 : sm(clamp((.42-palmGap(sh,b))/.22,0,1));
       const target = stealShield(p,holder,b) ? toward3([holder.x,holder.y,b.z],sh,.20)
@@ -9052,7 +9058,7 @@
       const arc = Math.sin(Math.PI * w), local = scoopLocal(p, target);
       local[0] -= a.swipe * across * arc;
       local[1] -= (path === 'jab' ? .16 : .06) * arc;
-      local[2] -= up * arc;
+      local[2] += a.rising ? .24 * w : a.cutSpeed ? -.035 * arc : -up * arc;
       if (impact || b.state === 'held' && (a.targetId == null || a.targetId === b.holder))
         goal = strideMix(rest, strideWorld(p, {f0:p.face}, local), w);
     } else if (a.release) {
@@ -9066,7 +9072,9 @@
       const guard = a.poked ? strideWorld(p, {f0:p.face}, [.38 * a.swipe,.54,p.h*.59]) : rest;
       goal = strideMix(strideWorld(p, {f0:p.face}, v), guard, sm(r));
     }
-    const hand = toward3(prior, goal, 10.4 * dt);
+    // 断获后手腕折回护球侧，低帧率下分两拍屈肘，避免一帧横跨躯干。
+    const step = (a.cutSpeed && !a.done ? a.cutSpeed : 10.4) * dt;
+    const hand = toward3(prior, goal, a.done && a.clean && !impact ? Math.min(.255, step) : step);
     if (!impact && a.done && Math.hypot(...rest.map((v,i) => v-hand[i])) < .001) return;
     P.stealHand = {side, local:scoopLocal(p, hand), elbow:old?.side === side ? old.elbow : null};
     // 解锁前把屈肘方向交还给防守架势，避免手腕已收回，肘尖仍停在外侧。
@@ -9137,6 +9145,9 @@
         // 持球动作变了就收手。挥向上篮的手不能在对方改传后变成普通掏球。
         swipeSource.set(a,swipeLift);
         a.swipeT = stripTime(pl,target,b,gap,swipeLeft);
+        // 最后一步快落地时先向上拦，不能等举球已完成才把手瞬移到球上。
+        a.cutSpeed = 10.4 + 1.2 * stripSkill(pl);
+        a.rising = !swipeLift.inSteps || swipeLeft <= a.swipeT + .04;
       }
       return;
     }
@@ -9598,12 +9609,15 @@
     return b.z <= p.z + 0.4 && Math.hypot(dx, dy) <= PH.render.BALL_R ||
       dx * Math.cos(f) + dy * Math.sin(f) > 0;
   }
-  function reachDrop(p, b, dt) {
+  function reachDrop(p, b, dt, prior) {
     if (!seeDrop(p, b)) { delete p.pose.scoopHand; return; }
     const k = PH.dishRig(p), side = p.pose.scoopHand?.side || (palmGap(k.handL, b) < palmGap(k.handR, b) ? 'L' : 'R');
     const palm = k['hand' + side], sh = k['sh' + side];
     const surface = toward3([b.x, b.y, b.z], sh, PH.render.BALL_R * 0.75);
-    p.pose.scoopHand = { side, local: scoopLocal(p, toward3(palm, surface, K.rbScoopV * dt)) };
+    let hand = toward3(palm, surface, K.rbScoopV * dt);
+    // 断球后转身找散球，手腕的移动量包含转肩扫过的弧度，避免收手和捡球叠加成一帧跳变。
+    if (prior?.side === side) hand = toward3(prior.hand, hand, 10.4 * dt);
+    p.pose.scoopHand = { side, local: scoopLocal(p, hand) };
   }
   function pickDrop(b) {
     let best = null, gap = PH.render.BALL_R;
@@ -10327,8 +10341,8 @@
           }
           ch *= stealChinMul(df);
           if (pl.ctrl === 'cpu') ch *= K.stlCpu0 + K.stlCpuD * G.diff;
-          if (!finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }   // V3.9o 追梦掏球：必定掏下（护球 chin 中除外）
           const touched = !strip && touchDribble(pl, a, df, dt);
+          if (touched && !finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }
           const craft = strip ? stripSkill(pl) : 0;
           const ceiling = finishing ? Math.min(1,K.stlFinMax*(1+.54*craft*craft)) : K.stlMax;
           const chance = ch * (1+1.85*craft) * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1);
@@ -11021,6 +11035,8 @@
     // 朝向
     const b = G.ball, opp = OP(pl), hA = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     const dropReach = canScoop(pl, b), lifting = b.scoop?.id === pl.id && liveCarrier(pl);
+    const oldReach = dropReach && b.handleDrop && (pl.pose.scoopHand || pl.pose.stealHand);
+    const priorReach = oldReach && {side:oldReach.side, hand:strideWorld(pl,{f0:pl.face},oldReach.local)};
     if (!dropReach && !lifting && pl.pose.scoopHand) delete pl.pose.scoopHand;
     // 电脑和真人共用停步开身。传球人尚在送球时，继续由传球动作控制转身。
     const idleRate = teamPlay() && !a && !moveAtStart && !moving &&
@@ -11377,7 +11393,7 @@
       P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:sm(clamp(2 - 2*a.t/a.T, 0, 1)) };
     } else if (P.shotGather) delete P.shotGather;
     if (swing && pl.action === swing) updateAction(pl, inp, dt, shootPress);
-    else if (a?.type === 'steal' && a.path && (!a.done || a.release || !a.cutShooter)) stealPalm(pl,a,dt);
+    else if (a?.type === 'steal' && a.path) stealPalm(pl,a,dt);
     else if (P.stealHand) {
       // 成功时动作先解锁，手臂继续卸力。拾球手接管时让出该侧，不能抢占下一招。
       const { side, local, elbow } = P.stealHand;
@@ -11390,7 +11406,7 @@
     }
     if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a);
     if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
-    if (dropReach) reachDrop(pl, b, dt);
+    if (dropReach) reachDrop(pl, b, dt, priorReach);
     // 残影
     const gs = pl.ghosts || (pl.ghosts = []);
     for (const g of gs) g.t += dt; while (gs.length && gs[0].t > 0.22) gs.shift();
@@ -11826,7 +11842,7 @@
         // 切收步球时蹬地送肩，手臂跟上即将抬起的球，避免掏到膝下。
         T.stealDrive = .15 * lunge;
         T.bob += .12 * lunge;
-      } else if (a?.path && !a.cutShooter) {
+      } else if (a?.path && a.cutShooter == null) {
         const b = G.ball, span = Math.hypot(b.x-pl.x, b.y-pl.y) / pl.h;
         const near = sm(clamp((.36-span)/.27,0,1)), high = sm(clamp((b.z/pl.h-.36)/.25,0,1));
         // 贴身时屈肘坐髋，远球向前腿送髋。高位抽球先竖前臂，反侧臂张开护住传线。
@@ -12239,6 +12255,8 @@
         }
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
+      // 被动截下的第一拍从真实交点收回，双手跟球一起移动。
+      if (!a && pl.pose.passHands?.secured && pl.gather) pl.pose.passHands = cradleHands(pl, [b.x,b.y,b.z]);
       if (pl.pose.postGrip && !a?.postStep) postBallOut(pl, b, dt);
       // 合球最终球位决定双手。只供显示骨架使用，不反过来影响背打时的持球中点。
       if (!a && pl.gather && !pl.stun && !pl.grip && !pl.pose.postGrip && !pl.pose.board && !pl.pose.scoopHand && !pl.pose.passHands)
