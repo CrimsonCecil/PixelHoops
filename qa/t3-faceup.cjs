@@ -1,9 +1,10 @@
 // node qa/t3-faceup.cjs [调参.json]
 // 同站位换人和换防守。只布置回合初态和防守输入，动作、位移、出手和判罚全部走真实 3V3 循环。
 'use strict';
-function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true, fouls=true, late=false, help=false, recentStep=false }) {
+function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true, fouls=true, late=false, help=false, recentStep=false,
+  helpGap=0, helpJump=true }) {
   const {game, T3}=PH, {G,t5:A}=game, {T}=T3, dt=1/60;
-  const slots=[player,'dosunmu','kessler','white','herb','bam'].map((arch,i)=>({arch,role:i===0?'cpu':'human'}));
+  const slots=[player,'dosunmu','kessler','white',helpGap?'kyrie':'herb','bam'].map((arch,i)=>({arch,role:i===0?'cpu':'human'}));
   T3.stop(); game.seed(seed);
   T3.start({slots,clock:24,target:21,diff:1,replay:false,fouls,travel:true,local:1});
   A.checkStep(2);
@@ -18,6 +19,7 @@ function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true,
   const at=(q,f,l,v=0,t=0)=>place(q,p.x+hx*f-hy*l,p.y+hy*f+hx*l,hx*v-hy*t,hy*v+hx*t);
   const lines={rush:[2.6,.92,-4.8,.48],deep:[3.18,0,-5.5,0],open:[4,.1],body:[1.52,.08],trail:[2.2,.95],drop:[2.42,.05,3]};
   place(w,-5.3,6.75); place(s,-5.8,11.25); place(a,-6.06,7.95); place(b,-5.7,12.65); at(d,...lines[guard]);
+  if(helpGap) at(a,.8,helpGap);
   if(body) {
     place(w,-6.38,7.8); place(s,6.16,10.9); place(a,-5.81,7.98); place(b,5.66,11.3);
   }
@@ -53,10 +55,17 @@ function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true,
       if(help && !switched && p.action?.kind==='uu' && p.action.t>=p.action.T*.75) {
         at(a,0,-.96); at(b,1.16,0); switched=true;
       }
-      T3.tick(dt,{[d.id]:key});
+      const inputs={[d.id]:key};
+      if(helpGap && result.fake && frame-fakeFrame>=12) {
+        // 协防者从弱侧正常跑来，假投后 32 帧按封盖。只给输入，不指定落点和接触。
+        const x=p.x-a.x,y=p.y-a.y,dist=Math.hypot(x,y)||1;
+        inputs[a.id]={...A.zeroInp(),mx:x/dist,my:y/dist,sprint:true,a1:helpJump&&frame-fakeFrame===32};
+      }
+      T3.tick(dt,inputs);
       const act=p.action;
       if(!Number.isFinite(p.x+p.y+G.ball.z)) throw Error('无效位置');
       if(d.action?.type==='block' && d.z>.08) result.air=true;
+      if(a.action?.type==='block' && a.z>.08) result.helpAir=true;
       const side=p.ai.ballRead?.feint?.counter;
       if(atFake && side?.spot && G.time-side.at<.48)
         result.side=Math.max(result.side||0,Math.abs((p.y-atFake.y)*hx-(p.x-atFake.x)*hy));
@@ -73,6 +82,9 @@ function faceupTrial(PH, { player, seed, scene='catch', guard='rush', jump=true,
       }
       if(T.pass?.from===p) {result.pass=true; break;}
       if(G.lastShot?.who===p.id && shot && act?.released) {
+        result.touch=act.shotTouches?.[d.id];
+        result.helpTouch=act.shotTouches?.[a.id];
+        result.foulDef=act.foulDef;
         result.shot={...shot,side:-(p.x-shot.x)*hy+(p.y-shot.y)*hx,back:-(p.x-shot.x)*hx-(p.y-shot.y)*hy,
           bonus:G.lastShot.uuBonus, foul:!!act.shootingFoul,blocked:!!G.lastShot.blocked,made:!!G.lastShot.made};
         break;
@@ -150,8 +162,27 @@ if(typeof require==='function' && require.main===module) {
   assert(attack.air && attack.steps===1,'有空间跨步时不优先迎着封盖造犯规');
   try {
     PH.game.K.uuCpu=0; // 无法跨步时依然允许迎扑出手和转移
-    const contact=run('harden','pop','deep',1);
+    // 怀特吃晃先起跳，哈登再拔起时两臂已经错开。保留这一回合，不能靠干扰值凭空吹罚。
+    const clear=run('harden','pop','deep',1);
+    assert(clear.fake && clear.air && !clear.steps && !clear.touch && clear.shot?.foul===false,'扑空不应送罚球');
+    // 同一补防者、相同冲刺和起跳帧。横距 2.30 米先碰左臂，2.55 米先碰球，2.80 米两者都够不到。
+    const help=(gap,params={})=>run('harden','pop','deep',7,{helpGap:gap,...params});
+    const contact=help(2.3);
     assert(contact.fake && contact.air && !contact.steps && contact.shot?.foul,'真实前扑封盖可自然造成投篮犯规');
+    assert(!contact.touch && contact.helpAir && contact.helpTouch?.side==='L' && contact.foulDef===4,
+      '补防者先碰左臂，犯规应记到补防者');
+    const clean=help(2.55);
+    assert(clean.helpAir && clean.helpTouch?.ball && clean.shot?.foul===false,'先触球不能倒记打手');
+    const short=help(2.8);
+    assert(short.helpAir && !short.helpTouch && short.shot?.foul===false,'同样起跳，差半步没够到手就不吹');
+    const grounded=help(2.3,{helpJump:false});
+    assert(!grounded.helpAir && !grounded.helpTouch && grounded.shot?.foul===false,'协防到位但没跳不能制造打手');
+    const disabled=help(2.3,{fouls:false});
+    // 关闭哨声也会关闭 CPU 迎扑搏罚球的选择，这个回合实际转移给队友。
+    assert(disabled.fake && disabled.air && disabled.helpAir && disabled.pass && !disabled.shot && disabled.foulDef==null,
+      '关闭犯规时改为传球，不能把没有执行的投篮当作无哨出手');
+    const noCall=run('harden','pop','deep',1,{helpGap:2.3});
+    assert(noCall.helpTouch?.side==='L' && noCall.shot?.foul===false,'相同接触仍由比赛判罚，并非每次必吹');
     assert(!run('harden','pop','deep',1,{fouls:false}).shot?.foul,'关闭犯规仍生效');
     assert(!run('harden','pop','deep',1,{jump:false}).shot?.foul,'不跳不制造投篮犯规');
     assert(run('klay','pop','deep',1).pass,'同一防守下换接应投手，保留转移');

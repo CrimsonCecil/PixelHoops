@@ -160,9 +160,27 @@ for (const [mode, flipped, camera] of [['1v1', false, '2k'], ['5v5', false, '2k'
     h.step(26);
     if (recentFake) assert.equal(h.p.action?.mv, mv, 'right-stick hold selects a directional UU');
     else {
+      // 第 26 帧已识别长推。球还在下落时人先停，球触地后的下一帧必须进入投篮。
+      const pending=h.p.buf, conversion=h.G.time;
+      if (pending?.stickPullup) {
+        assert(pending.a1 && pending.cancelV==='pullup' && pending.dropWait>0 && pending.dropWait<.04);
+        assert.strictEqual(h.p.action,heldMove);
+        const hits=heldMove.handleHits || 0, x=h.p.x, y=h.p.y;
+        while ((heldMove.handleHits || 0)===hits) {
+          assert(heldMove.dropping && h.G.time-pending.t<.065);
+          const z=h.b.z;
+          h.step();
+          assert(h.b.z<z && Math.hypot(h.p.x-x,h.p.y-y)<1e-6, '等落球时不得继续前冲或反弹');
+        }
+        assert.equal(heldMove.handleHits,hits+1);
+        assert.equal(h.b.z,.13);
+        h.step();
+        assert(Math.abs(h.p.action.t-(h.G.time-pending.t+1/120))<1e-6,'投篮条沿用真实长推时刻');
+      }
       assert.equal(h.p.action?.type, 'shot', 'holding interrupts the dribble into a shot');
       assert.notStrictEqual(h.p.action, heldMove);
-      assert(h.p.action.t < 0.04, 'shot meter starts at conversion, not initial deflection');
+      const meterAtConversion = h.p.action.t - (h.G.time-conversion);
+      assert(meterAtConversion >= 0 && meterAtConversion < 0.04, 'shot meter starts at conversion, not initial deflection');
       assert.equal(h.p.ib, null); assert.equal(h.p.buf, null);
     }
     while (h.p.action?.kind === 'uu') h.step();
@@ -380,6 +398,10 @@ console.log('PASS CPU fake-follow-up chance uses the shared directional move inp
   const f = fixture('5v5'); f.fake();
   f.key('KeyK'); f.step(); f.key('KeyK', false); f.step();
   assert.notEqual(f.p.action?.kind, 'uu');
-  assert(f.team.T.cnt.passes > 0 || f.team.T.qPass, 'A remains a pass');
+  // 假投真传先启动送臂，实际离手时才计传球。确认同一按键只出一次球。
+  assert.equal(f.p.action?.type, 'airPass');
+  for(let i=0;i<60 && !f.team.T.cnt.passes;i++) f.step();
+  assert.equal(f.team.T.cnt.passes, 1, 'A remains a pass');
+  assert.equal(f.b.state, 'pass');
 }
 console.log('PASS 5V5 A remains pass');
