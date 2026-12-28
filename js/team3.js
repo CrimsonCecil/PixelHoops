@@ -236,6 +236,10 @@
       (!h.action || allowHandle && h.action.type === 'move' && h.action.kind !== 'uu' &&
         !h.action.kind?.startsWith('post')) && !h.post && !h.dribDead && !d.stun && d.screenSlow3 <= G.time;
   }
+  function approachingScreen(h) {
+    return T.pick || T.handoff || T.show || G.players.some(q=>q !== h && q.tm === h.tm && !q.off && dist(q,h)<5 &&
+      (q.vx*(h.x-q.x) + q.vy*(h.y-q.y)) > 2*dist(q,h));
+  }
   // 大脑领防只记已经结束的持球。外投按实际离手记，突破分球或丢球也能暴露突破偏好。
   // 同一持球至多一条。接球在篮下、清球、假投、原地运招都不算从外突破。
   function watchAttack(h) {
@@ -256,12 +260,13 @@
     const depth = GM.distHoop(h);
     const touch = brain.guardTouch ||= { h, at:T.acquired, before:G.lastShot, start:depth, since:G.time };
     // 双方仍在调整跑位时，先看球员的实际运动。掩护人正冲着持球侧过来也不预先改变站距。
-    if (h.action || h.speed > 2.6 || T.pick || T.handoff || T.show ||
-        G.players.some(q=>q !== h && q.tm === h.tm && !q.off && dist(q,h)<5 &&
-          (q.vx*(h.x-q.x) + q.vy*(h.y-q.y)) > 2*dist(q,h))) touch.since = G.time;
+    if (h.action || h.speed > 2.6 || approachingScreen(h)) touch.since = G.time;
     if (h.post || h.action?.kind === 'uu' || h.action?.kind?.startsWith('post')) touch.low = true;
     if (!touch.low && touch.start >= 5.1 && depth <= 4.45 && touch.start-depth >= 1.75)
       touch.drove = true;
+  }
+  function doubleTeamActive(h) {
+    return !!T.dbl && T.dbl.h === h && T.dbl.until > G.time && T.dbl.p.ctrl === 'cpu';
   }
   function defense(h) {
     if (T.brain) { T.brain.coverage = null; watchAttack(h); }
@@ -282,7 +287,7 @@
     T.cover = null;
     if (!h || G.needClear) { T.show = null; return; }
     // 真人点名包夹已经占用协防人，不再同时派一人换防。
-    if (T.brain && T.dbl?.h === h && T.dbl.until > G.time && T.dbl.p.ctrl === 'cpu') {
+    if (T.brain && doubleTeamActive(h)) {
       T.show = null;
       return;
     }
@@ -333,7 +338,8 @@
   }
   function check(team, message, opening = false) {
     T.brain?.reset();
-    if (T.manager || T.brain) T.guardFrames.length = 0;
+    T.guardFrames.length = 0;
+    T.guardPads.length = 0;
     T.lastExchange = null;
     if (T.manager && !opening) {
       const sub = T.manager.rotation?.check();
@@ -456,6 +462,7 @@
     for (const q of [prev, p]) {
       delete T.k3[q.id]; delete T.prev[q.id]; delete T.screenPrev[q.id];
       if (T.padX) delete T.padX[q.id];
+      delete T.guardPads[q.id];
       q.ib = q.buf = q.finQ = q.rsGesture = null; q.jbuf = 0;
       Object.assign(q.prev, { a1: false, a2: false, a3: false, any: false });
     }
@@ -525,7 +532,7 @@
     // 按开赛席位判定音效视角。换控、托管时 ctrl 会变，纯观战没有主队。
     const seat = o.local == null ? players[o.slots.findIndex(s => s.role === 'p1')] : local;
     T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
-    Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
+    Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[], guardPads:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
@@ -4953,18 +4960,75 @@
     return o;
   }
 
-  function sampleGuard() {
-    if (!GM.K.t3dTurnRead) { T.guardFrames.length = 0; return; }
+  function sampleGuard(h) {
+    if (!GM.K.t3dTurnRead) { T.guardFrames.length = T.guardPads.length = 0; return; }
     const frames = T.guardFrames, at = G.time, last = frames.at(-1);
-    if (last && (at < last.at || at - last.at > 0.20)) frames.length = 0;
+    if (last && (at < last.at || at - last.at > 0.20)) frames.length = T.guardPads.length = 0;
     while (frames.length && at - frames[0].at > 0.43) frames.shift();
-    frames.push({at, spots:G.players.map(q=>({x:q.x,y:q.y,vx:q.vx,vy:q.vy}))});
+    const spots = G.players.map(q=>({x:q.x,y:q.y,vx:q.vx,vy:q.vy}));
+    frames.push({at,spots});
+    observeDribbler(h,spots,at);
+  }
+  function guardDelay(p) {
+    const r = p.r, skill = clamp((.50*r.def + .30*(r.dcon ?? r.def) + .20*(r.lat ?? r.spd) - .42)/.50,0,1);
+    return GM.K.t3dTurnRead*lerp(1.55,.52,skill)*lerp(1.12,.84,clamp((G.diff ?? 1)/2,0,1));
+  }
+  // 外线单防时按个人反应周期看一次对手。换防、抵近和收球等阶段有自己的跟踪时机。
+  // 只记已经发生的位移和速度，不看对手本拍的按键、招式目的地或下一帧位置。
+  function observeDribbler(h,spots,at) {
+    const frames = T.guardPads;
+    if (!h || G.needClear || shooting(h) || T.pass || T.board) { frames.length = 0; return; }
+    // 运招已有动作反应，协防与掩护也有交接时机。仅在正面一对一稳定后接管预测。
+    const single = !T.cover && !doubleTeamActive(h) && !h.post && !h.dribDead &&
+      GM.distHoop(h)>4.7 && !approachingScreen(h);
+    for (const p of G.players) {
+      if (p.tm === h.tm || p.ctrl !== 'cpu' || p.off || p.stun > 0 || p.screenSlow3 > at) {
+        delete frames[p.id];
+        continue;
+      }
+      const old = frames[p.id];
+      const continuous = old && old.h === h && old.at <= at &&
+        dist(old.spots[h.id],h)<=1.6 && dist(old.spots[p.id],p)<=1.6;
+      const facing = single && p.opp === h && dist(p,h)<=2.7;
+      // 刚起的变向不能让防守人提前刷新视线。到下一拍再交还已有的运招反应。
+      const between = continuous && at + 1e-8 < old.next;
+      const reacting = h.action && !(between && old.since != null && h.action.type === 'move');
+      const since = facing && !reacting ? (continuous ? old.since ?? at : at) : null;
+      if (between) {
+        old.since = since;
+        if (since == null) old.ready = false;
+        continue;
+      }
+      const delay = guardDelay(p);
+      const ready = since != null && at-since+1e-8 >= delay;
+      const spot = spots[h.id];
+      let vx = spot.vx, vy = spot.vy;
+      if (ready && old) {
+        // 连续两拍已看见速度变化。急停时还会押一点上次的冲势，反应快的人更早收回重心。
+        const before = old.spots[h.id], speed = Math.hypot(before.vx,before.vy);
+        if (speed>1) {
+          const brake = speed-(before.vx*vx+before.vy*vy)/speed;
+          const lean = clamp(brake/speed,0,1)*clamp(2*delay,0,.4);
+          vx = lerp(vx,before.vx,lean);
+          vy = lerp(vy,before.vy,lean);
+        }
+      }
+      frames[p.id] = {h,at,since,next:at+delay,spots,ready,vx,vy,pad:continuous ? old.pad : null};
+    }
   }
   function guardRead(p, mark) {
+    const frame = T.guardPads[p.id];
+    if (!frame?.ready || frame.h !== mark || p.opp !== mark || dist(p,mark)>2.7) return watchCut(p, mark);
+    const q = frame.spots[mark.id], age = G.time-frame.at;
+    // 把视线内最后看见的速度沿左右和突退两个方向延续到现在。急停、反向后会先押错，
+    // 下一拍才纠正。领防的截线和无球的切入提前量仍由各自已有的判断给出。
+    return {x:q.x+age*frame.vx,y:q.y+age*frame.vy,vx:frame.vx,vy:frame.vy};
+  }
+  // 反切、绕掩护、追防继续使用原有横向惯性，不重复叠加一对一的观察周期。
+  function watchCut(p, mark) {
     const frames = T.guardFrames, base = GM.K.t3dTurnRead;
     if (!base || frames.length < 2 || mark.off) return mark;
-    const r = p.r, skill = clamp((0.50*r.def + 0.30*(r.dcon ?? r.def) + 0.20*(r.lat ?? r.spd) - 0.42) / 0.50,0,1);
-    const delay = base*lerp(1.55,0.52,skill)*lerp(1.12,0.84,clamp((G.diff ?? 1)/2,0,1));
+    const delay = guardDelay(p);
     const at = G.time - delay;
     let i = frames.length - 1;
     while (i>0 && frames[i].at>at) i--;
@@ -4981,6 +5045,33 @@
     if (!w) return mark;
     const drift = clamp((lerp(q.x,n.x,t)-mark.x)*sx + (lerp(q.y,n.y,t)-mark.y)*sy + oldV*delay*0.7,-1,1)*w;
     return { x:mark.x+drift*sx,y:mark.y+drift*sy,vx:mark.vx+sx*side*w,vy:mark.vy+sy*side*w };
+  }
+  function cpuPad(p, h, o) {
+    // 回避边线等修正可能让两轴合起来超过满杆。所有电脑走同一个摇杆圆盘。
+    const length = Math.hypot(o.mx,o.my);
+    if (length>1+1e-9) o = {...o,mx:o.mx/length,my:o.my/length};
+    const f = T.guardPads[p.id];
+    if (!f) return o;
+    // 传球、起跳、伸手和掩护接触已有各自的执行时机。绝不缓存动作按键。
+    if (G.phase !== 'live' || f.h !== h || T.pass || T.board || shooting(h) || p.action ||
+        p.z>.05 || p.stun>0 || p.screenSlow3>G.time || o.a1 || o.a2) {
+      f.pad = null;
+      return o;
+    }
+    // 改任务只换目标。已拨出去的杆还在原处，不能因协防或换防跳到另一侧。
+    const pad = f.pad || (f.pad = {x:o.mx,y:o.my,at:G.time});
+    const dx = o.mx-pad.x, dy = o.my-pad.y, change = Math.hypot(dx,dy);
+    // 每秒最多跨过 16 次摇杆直径，60Hz 满杆反打约 4 帧。比赛暂停时不累计行程。
+    const travel = 32*Math.max(0,G.time-pad.at);
+    // 普通跟防限制超过直角的反打。对位明确时，斜向推进中的单轴反打也受限。
+    const crossing = pad.turn || pad.x*o.mx+pad.y*o.my < 0 || f.ready && (pad.x*o.mx<0 || pad.y*o.my<0);
+    pad.at = G.time;
+    pad.turn = crossing && length>.2 && change>travel;
+    if (!pad.turn) { pad.x=o.mx; pad.y=o.my; return o; }
+    const k = travel/change;
+    pad.x += dx*k; pad.y += dy*k;
+    const center = Math.hypot(pad.x,pad.y) <= .2;
+    return {...o,mx:center ? 0 : pad.x,my:center ? 0 : pad.y};
   }
   // 转为护筐或轮换到另一侧时，原对位可能还在身旁切入。
   // 内侧这一步能接近新目标才顺势绕开，紧急封盖、近处接手仍直奔目标。
@@ -5065,8 +5156,11 @@
       return o;
     }
     if (T.dbl?.p === p) {
-      if (G.time > T.dbl.until || T.dbl.h !== h || !h) T.dbl = null;
-      else return go(p, h.x + (hoop.x - h.x) * 0.15, h.y + (hoop.y - h.y) * 0.15 + 0.35, true);
+      if (!doubleTeamActive(h)) T.dbl = null;
+      else {
+        const q = guardRead(p,h);
+        return go(p, q.x + (hoop.x - q.x) * 0.15, q.y + (hoop.y - q.y) * 0.15 + 0.35, true);
+      }
     }
     if (T.pick?.offball && T.pick.h === p && !p.hasBall) {   // 接到球就按正常持球思路打
       const P = T.pick, side = Math.sign(p.x) || 1;
@@ -5510,7 +5604,7 @@
     const paceChecked = !!T.brain || G.fx.slowScale != null;
     if (paceChecked && !A.teamPace(dt,cameraDt)) return;
     if (G.phase === 'live') {
-      sampleGuard();
+      sampleGuard(h);
       defense(h);
       const request = T.request;
       if (request?.manual && request.h === h && !request.p.off && request.p.ctrl !== 'cpu') {
@@ -5599,7 +5693,10 @@
       }
       // 硬直时的封盖指令会被动作层缓存。电脑恢复后需要重读对位，不能把上一次的跳封带给另一个人。
       if (T.brain && !human && p.tm !== G.off && p.stun > 0 && o.a1) o = { ...o, a1: false };
-      if (p.ctrl === 'cpu' && p.hasBall && G.phase === 'live') o = keepIn(p, o);
+      if (!human) {
+        if (p.hasBall && G.phase === 'live') o = keepIn(p, o);
+        o = cpuPad(p, current, o);
+      }
       if (p.ctrl !== 'cpu') {
         o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
         if (!p.hasBall && !o.screen && T.pick?.s !== p && A.rimRun(p, o)) {
