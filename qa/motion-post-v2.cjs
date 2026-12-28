@@ -193,6 +193,24 @@ for (const mode of ['lost','stun','dead','shot','ordinary']) {
 }
 console.log('PASS 贴防与空侧、左右封肩反晃、实扣体力与位移、失球/眩晕/死球/转投、面框反例');
 
+// 换向从外圈稳定起算。摇杆只扫过一帧，尚未确认下一招，假投次数也不能清零。
+for (const hz of [30,60,120]) {
+  const {p,tick}=stage('luka',hz);
+  p.postFakeCount=1;
+  const stick=dx=>tick({rs:true,rsPad:true,a3:true,dx});
+  stick(1);
+  const first=p.rsGesture;
+  assert(first?.post && first.move && p.postFakeCount===1);
+  const wait=Math.ceil(gm.K.rsSettle*hz);
+  for(let i=0;i<wait;i++){
+    stick(-1);assert.equal(p.rsGesture,first);assert.equal(p.postFakeCount,1);
+  }
+  stick(-1);
+  assert(p.rsGesture?.redirected && p.rsGesture!==first);
+  assert.equal(p.postFakeCount,0);
+}
+console.log('PASS 背身假投次数在右杆换向确认时清零');
+
 let feeds=0, cross=0, gather=0;
 for (const arch of ['curry','luka','harden','shaq','wemby']) for (const hz of [60,120]) {
   for (const [dx,dy] of [[1,0],[-1,0],[.7,.7],[0,-1]]) {
