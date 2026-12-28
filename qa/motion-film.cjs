@@ -1,0 +1,122 @@
+// node qa/motion-film.cjs [--root 旧版目录] [--profile C1.json] [--out 对照.png]
+// node qa/motion-film.cjs --live origin/main --out 广州.png js/game.js js/render.js ...
+// 只发同源 GET / HEAD。分镜从真实比赛逐拍取样，在游戏的像素画布上固定机位，未重绘骨骼。
+const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
+const arg=k=>process.argv.includes(k) && process.argv[process.argv.indexOf(k)+1];
+async function main(){
+  const live=arg('--live'), profile=arg('--profile'), out=arg('--out'), errors=[], assets=new Map();
+  const {startServer}=await import('../tencent/server.mjs');
+  const server=!live && await startServer({host:'127.0.0.1',port:0,staticDir:path.resolve(arg('--root')||path.join(__dirname,'..')),selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
+  const origin=live?'https://106.52.182.254':'http://127.0.0.1:'+server.port;
+  const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+  try {
+    const page=await browser.newPage({viewport:{width:1440,height:900},ignoreHTTPSErrors:true,serviceWorkers:'block'});
+    await page.route('**/*',route=>{
+      const r=route.request();
+      return new URL(r.url()).origin===origin && ['GET','HEAD'].includes(r.method())?route.continue():route.abort();
+    });
+    await page.routeWebSocket('**/*',ws=>ws.close());
+    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
+    page.on('response',r=>assets.set(new URL(r.url()).pathname.slice(1),r));
+    await page.goto(origin+'/?form=0&opening=0&motion='+Date.now(),{waitUntil:'domcontentloaded'});
+    await page.waitForFunction(()=>window.PH?.game?.t5 && PH.CS.S.ready);
+    await page.locator('#front-solo').waitFor({state:'visible'});
+    if(live){
+      assert.equal(await page.evaluate(()=>new URL(PH.CS.api('/api/health'),location.href).origin),origin);
+      for(const f of process.argv.filter(x=>/^js\/.+\.js$/.test(x))){
+        const body=await assets.get(f)?.body();
+        assert(body && body.equals(execFileSync('git',['show',live+':'+f],{maxBuffer:16*1024*1024})),f);
+        console.log('MATCH',f,body.length);
+      }
+    }
+    for(const f of ['spin-footwork','motion-release']) await page.addScriptTag({path:path.join(__dirname,f+'.cjs')});
+    const result=await page.evaluate(({data})=>{
+      if(data) PH.TUNE.load(data);
+      const r=PH.render,g=PH.game,G=g.G,dt=1/120;
+      const sheet=document.createElement('canvas'), w=168,h=255, x0=166, top=61;
+      sheet.width=x0+w*6+14; sheet.height=top+h*5+10;
+      const ctx=sheet.getContext('2d');
+      const fill=(x,y,W,H,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,W,H);};
+      const label=(text,x,y,size=14,color='#9badc1',bold=500)=>{
+        ctx.fillStyle=color;ctx.font=bold+' '+size+'px "Microsoft YaHei",sans-serif';ctx.fillText(text,x,y);
+      };
+      fill(0,0,sheet.width,sheet.height,'#0c1522');
+      label('PIXEL HOOPS',19,37,19,'#60dfc5',800);
+      label('动作逐帧对照',x0+7,37,20,'#f3f8ff',700);
+      label('120 Hz     /     '+(data?'C1':PH.CS.cur().name),sheet.width-148,36,14);
+      const row=(i,name,what)=>{
+        const y=top+h*i;
+        fill(0,y,x0,h-6,i%2?'#172638':'#121e2e');
+        fill(x0,y,sheet.width-x0-14,h-6,i%2?'#c6d3df':'#dce6ec');
+        label('0'+(i+1),20,y+37,15,'#60dfc5',700);
+        label(name,20,y+96,18,'#f3f8ff',700);
+        label(what,20,y+124,14);
+      };
+      r.resize(520,460);
+      const trace=[];
+      function snap(i,j,p,b,ms,view){
+        const c=r.getCtx(),cam=r.cam;
+        c.clearRect(0,0,r.W,r.H);
+        r.setCam({height:1.05,dist:6,zoom:.74,push:0});
+        const theta=-Math.PI/2-p.face+view;
+        cam.yaw=theta;cam.ca=Math.cos(theta);cam.sa=Math.sin(theta);
+        cam.x=p.x-5.6*cam.sa;cam.y=p.y-5.6*cam.ca;cam.oy=0;
+        const base=r.proj(p.x,p.y,0),behind=b && r.proj(b.x,b.y,b.z).d>base.d;
+        if(behind)r.drawBall(b);
+        const {head,k}=r.drawPlayer(p,{});
+        if(b && !behind)r.drawBall(b);
+        r.drawMeter(p,head);
+        const dx=x0+j*w,dy=top+i*h;
+        const floor=i<2?158:208;
+        fill(dx,dy+floor,w-5,1,'#96abbc');
+        ctx.drawImage(c.canvas,Math.round(base.x)-w/2,Math.round(base.y)-floor,w-5,floor+13,dx,dy,w-5,floor+13);
+        label(Math.round(ms)+' ms',dx+57,dy+235,13,'#334a61');
+        const z=Object.values(k).flat().filter(v=>typeof v==='number');
+        if(!z.length || !z.every(Number.isFinite))throw Error('invalid rig '+i+'/'+j);
+        trace.push([i,j,p.anim,p.action?.kind||p.action?.load||'',Math.round(ms),Math.round((b?.z||0)*100)]);
+      }
+      row(0,'赫伯·琼斯','右移与急停');
+      g.newGame({mode:'2p',arch0:'curry',arch1:'herb',replay:false});g.introEnd();g.t5.checkStep(2);
+      Object.assign(G,{phase:'live',off:0,time:30,shotClock:20,needClear:false,chk:null,freeze:0});
+      const [a,d]=G.players;
+      for(const p of [a,d])Object.assign(p,{x:0,y:p===a?8.5:6,z:0,face:p===a?-Math.PI/2:Math.PI/2,hasBall:p===a,vx:0,vy:0,vz:0,speed:0,stam:100,stun:0,action:null,gotT:28});
+      Object.assign(G.ball,{state:'held',holder:a.id,x:.1,y:8.5,z:1,dead:false,noPick:0,wasShot:false,cT:0});
+      for(let n=1;n<=102;n++){
+        d.x=0;d.y=6;d.face=Math.PI/2;
+        g.tick(dt,q=>({...g.t5.zeroInp(),mx:q===d && n<64?.55:0}));
+        const j=[1,16,31,48,70,102].indexOf(n);
+        if(j>=0){
+          if(d.pose.passHands)throw Error('check ball retained');
+          snap(0,j,d,null,n*1000*dt,.20);
+        }
+      }
+      row(1,'库里','胯下换手');
+      const {p,start,tick}=SpinReview.stage(PH,'curry',{dt,hand:1,stick:-90,gap:4,angle:0});
+      const move=start();
+      let j=0;
+      for(let n=0;n<180 && p.action===move;n++){
+        if(move.t/move.T>=[0,.18,.36,.52,.72,.95][j])snap(1,j++,p,G.ball,move.t*1000,.32);
+        tick(false);
+      }
+      const shots=[];
+      for(const [i,key,name,kind] of [[2,'curry','库里','set'],[3,'durant','杜兰特','set'],[4,'giannis','字母哥','lay']]){
+        row(i,name,kind==='lay'?'篮下终结':'原地跳投');
+        let j=0;
+        const result=MotionRelease.trial(PH,SpinReview.stage,key,kind,120,5,({p,b,u,a,n,done})=>{
+          if((j<4 && u>=[.1,.4,.68,.9][j]) || j===4 && done!=null || j===5 && done!=null && n-done>=12)
+            snap(i,j++,p,b,n*1000*dt,.88);
+        });
+        if(!result.released)throw Error('missing release '+key);
+        shots.push([key,result.style,result.ideal,result.height,result.max]);
+      }
+      return {trace,shots,profile:PH.CS.cur().name,url:sheet.toDataURL()};
+    },{data:profile && !live?JSON.parse(fs.readFileSync(profile,'utf8')):null});
+    if(out)fs.writeFileSync(out,Buffer.from(result.url.split(',')[1],'base64'));
+    console.log(result.profile,result.shots,result.trace.filter(t=>t[1]===1));
+    assert.equal(result.trace.length,30);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();if(server)await server.close();}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

@@ -861,9 +861,66 @@
       let d = ((pl.runPh || 0) * scale - Math.PI / 2) - (pl.drib || 0); d = d - Math.round(d / Math.PI) * Math.PI;
       return base + (cad(pl) * scale - base) * s + 5 * s * d;
     }
+    // 常规跟防和无球侧跑。根据本帧实际速度选领步脚，不改防守意图、运动速度或持球步频。
+    // 与按住防守的深蹲分开：这里还需要处理普通跑转身、扑近、倒退和松杆收步。
+    function trackSteps(pl, dt) {
+      const game = G0(), def = pl.anim === 'def', run = pl.anim === 'run';
+      let c = pl.trackStep;
+      if (game.phase !== 'live' || game.intro || pl.hasBall || pl.action || pl.stance || pl.stun ||
+          pl.z > 0.01 || (!def && !run && pl.anim !== 'idle') || pl.catchIn > game.time ||
+          pl.stealFoot || pl.alleyGather || game.ball?.state === 'loose') {
+        pl.trackStep = null; return;
+      }
+      if (!(dt > 0)) return;
+      const fx = Math.cos(pl.face), fy = Math.sin(pl.face);
+      const x = pl.vx * fy - pl.vy * fx, y = pl.vx * fx + pl.vy * fy, speed = Math.hypot(x, y);
+      const sideRun = 1 - ss(0.42, 0.90, y / (speed || 1));
+      const want = def ? 1 : run ? sideRun : 0;
+      if (!c) {
+        if (speed < 0.16 || !want) return;
+        // 从静止开始侧跑时直接选对支撑腿，避免先混入半拍朝前跑的抬膝。
+        c = pl.trackStep = { ph: x < 0 ? 0.5 : 0, x: 0, y: 0, peak: 0, mix: run && speed < 1.9 ? want : 0 };
+      }
+      const ease = 1 - Math.exp(-20 * dt), hh = 1 + (height(pl) / 1.95 - 1) * 1.55;
+      c.x += (x - c.x) * ease; c.y += (y - c.y) * ease;
+      const v = Math.hypot(c.x, c.y);
+      c.peak = Math.max(speed, c.peak * Math.exp(-5 * dt));
+      c.stop = ss(0.08, 1.1, c.peak - speed);
+      c.mix += (Math.max(want * ss(0.05, 0.85, speed), c.stop * c.mix) - c.mix) * ease;
+      if (c.mix < 0.003 && (!want || speed < 0.05)) { pl.trackStep = null; return; }
+      // 每周期两次落脚。矮个多倒一步，后退与减速时缩短步幅，折返先减速再蹬出。
+      const back = ss(0.1, 0.85, -c.y / (v || 1)), short = 1 - 0.18 * back - 0.24 * c.stop;
+      const stride = hh * short * Math.max(0.1, tune('stSlideStride', 0.7));
+      const hz = cl(v / stride, 1.25, Math.max(1.25, tune('stSlideHz', 2.6)) * (1 + 0.12 * back) / Math.sqrt(hh));
+      c.ph = (c.ph + dt * hz) % 1;
+      const scale = Math.min(stride, v / hz) / (v || 1);
+      c.dx = c.x * scale; c.dy = c.y * scale; c.hh = hh;
+      c.lift = hh * (0.084 + 0.024 * back) * ss(0, 1.1, v);
+    }
+    function trackPose(c, T) {
+      const w = c.mix, hh = c.hh, side = c.dx / hh, forward = c.dy / hh;
+      const sink = 0.19 * c.stop + 0.055 * Math.cos(4 * Math.PI * c.ph);
+      T.footGlide = w;
+      T.tilt += w * 0.15 * side;
+      T.lean += w * (0.14 + 0.14 * forward - T.lean * 0.45 - 0.10 * c.stop);
+      T.bob = (T.bob || 0) * (1 - w);
+      for (const sign of [-1, 1]) {
+        const s = sign > 0 ? 'R' : 'L', leg = sign > 0 ? 'r' : 'l';
+        const f = slideFoot(c, sign > 0 ? c.ph : (c.ph + 0.5) % 1);
+        // 领步开髋，跟步只收到肩宽附近。退步时脚尖略抬，脚跟先找地。
+        T['foot' + s + 'X'] = sign * hh * (0.32 + 0.105 * Math.abs(side) + 0.045 * c.stop) + f[0];
+        T['foot' + s + 'Y'] = f[1] + sign * 0.045 * hh * forward;
+        T['foot' + s + 'Z'] = f[2];
+        T['footToe' + s] = sign * 0.14 + 0.35 * side;
+        T[leg + 'A'] += w * (0.54 + sink * 0.55 - T[leg + 'A']);
+        T[leg + 'B'] += w * (1.04 + sink - T[leg + 'B']);
+        T[leg + 'S'] += w * (0.4 - T[leg + 'S']);
+      }
+    }
     // 螃蟹步与背打碎步：共用循环动画（不在地面钉脚）。只记一个相位和平滑后的身体局部速度；
     // 两脚相差半个周期，一只脚抬起沿移动方向迈出时另一只脚贴地往后划，前后左右与斜向共用同一套循环
     function slide(pl, dt) {
+      trackSteps(pl, dt);
       const guarding = pl.stance && pl.anim === 'def';
       const backing = pl.post && pl.anim === 'post' && pl.hasBall && !pl.gather;
       if ((!guarding && !backing) || pl.z > 0.01) { pl.slide = null; return; }
@@ -871,6 +928,8 @@
       const fx = Math.cos(pl.face), fy = Math.sin(pl.face), Hh = 1 + (height(pl) / 1.95 - 1) * 1.55;
       const lx = (pl.vx || 0) * fy - (pl.vy || 0) * fx, ly = (pl.vx || 0) * fx + (pl.vy || 0) * fy;
       const c = pl.slide || (pl.slide = { ph: 0, vx: 0, vy: 0 }), k = 1 - Math.exp(-12 * dt);
+      // 双脚都收稳再选领步脚。折返途中速度也会过零，但上一脚仍在外侧。
+      if (guarding && Math.abs(lx) > 0.05 && Math.hypot(c.dx || 0, c.dy || 0) < 0.01 && (c.lift || 0) < 0.004) c.ph = lx < 0 ? 0.5 : 0;
       c.vx += (lx - c.vx) * k; c.vy += (ly - c.vy) * k;
       const v = Math.hypot(c.vx, c.vy), stride = Math.max(0.1, tune('stSlideStride', 0.7)) * Hh, hz = cl(v / stride, 1.2, Math.max(1.2, tune('stSlideHz', 2.6)));
       const D = Math.min(stride, v / hz) / (v || 1);
@@ -926,6 +985,8 @@
     // poseTarget 末尾：运球手形、冲刺重心与呼吸叠加
     function post(pl, T, an, a) {
       T.crab = an === 'steal' ? T.crab || 0 : pl.slide && an === 'def' ? 1 : 0;
+      if (pl.trackStep && !a && !pl.hasBall && !pl.stance && (an === 'run' || an === 'def' || an === 'idle')) trackPose(pl.trackStep, T);
+      else if (pl.pose?.footGlide) T.footGlide = 0;
       // 正面看前后步容易被透视压扁。抬脚时略收踝、翘鞋尖，落地恢复原站宽。只存局部量供回放。
       if (pl.slide && (an === 'post' || an === 'def')) {
         const c = pl.slide, depth = ss(0.25, 0.95, Math.abs(c.dy) / (Math.hypot(c.dx, c.dy) || 1));
@@ -1884,22 +1945,28 @@
       pelZ = lerpN(pelZ, floor + height, stride);
     }
     const post = !stride && pl.anim === 'post' && P.footPost > 0.001 ? P.footPost : 0;
-    if (stride > 0 || P.crab > 0.001 || post > 0) {
+    const glide = !stride && !post && !pl.hasBall && (pl.anim === 'def' || pl.anim === 'run' || pl.anim === 'idle') ? P.footGlide || 0 : 0;
+    if (stride > 0 || P.crab > 0.001 || post > 0 || glide > 0) {
       for (const [side, leg] of [['L', L], ['R', R]]) {
         const sign = side === 'R' ? 1 : -1;
         const swing = !stride && (post || pl.anim === 'def') ? Math.max(0, sign * (P.footSwing || 0)) : 0;
         // 背打沿用本人的胯宽、蹲姿和横移开合，只补短迈和落地，不挪髋或持球手。
         const target = post ? [leg[2][0], leg[2][1] + sign * P.footStep, (swing + pl.z + 0.06 * Hh - pelZ) / sy]
           : [(P['foot' + side + 'X'] || 0) / sxk, P['foot' + side + 'Y'] || 0, ((P['foot' + side + 'Z'] || 0) + pl.z + 0.06 * Hh - pelZ) / sy];
-        const weight = stride || post || P.crab;
+        const weight = stride || post || glide || P.crab;
         const foot = leg[2].map((v, i) => lerpN(v, target[i], weight));
         foot[0] -= sign * swing * 0.72 * weight / sxk;
-        const toe = stride * (P['laneToe' + side] || 0), dx = Math.sin(toe), dy = Math.cos(toe);
+        const toe = stride * (P['laneToe' + side] || 0) + glide * (P['footToe' + side] || 0), dx = Math.sin(toe), dy = Math.cos(toe);
         // 膝盖朝鞋尖屈伸。不能直接沿侧向扳开膝关节。
         const knee = stride ? [leg[0][0] + dx * th, dy * th, -0.5 * th] : leg[1];
+        if (glide) {
+          knee[0] = lerpN(knee[0], leg[0][0] + dx * th, glide);
+          knee[1] = lerpN(knee[1], dy * th, glide);
+          knee[2] = lerpN(knee[2], -0.5 * th, glide);
+        }
         leg[1] = bendKnee(leg[0], knee, foot, th, sh);
         leg[2] = foot;
-        const pitch = swing * weight * 2 / Hh;
+        const pitch = (swing * weight + glide * (P['foot' + side + 'Z'] || 0)) * 2 / Hh;
         leg[3] = [foot[0] + dx * 0.2 * Hh, foot[1] + dy * Math.cos(pitch) * 0.2 * Hh, foot[2] + Math.sin(pitch) * 0.2 * Hh / sy];
       }
     }
