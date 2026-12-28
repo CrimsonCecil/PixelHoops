@@ -791,7 +791,7 @@
   }
 
   // 呼叫时确定一次会合点。沿持球人到篮筐的方向量纵深，侧移朝向搭档，不预支队友的下一拍。
-  function linkSpot(p, q, mark, h, side, exchange, high) {
+  function linkSpot(p, q, mark, h, side, exchange, high, draw) {
     const d = dist(p, H), other = dist(q, H), gap = dist(p, q);
     const next = mark?.visible ? project(mark, 0.16) : p;
     // 中锋从外围发起递手时，最近的防守人也可能远在接应人身边，不能把侧翼跟防算成贴身堵肩。
@@ -826,11 +826,20 @@
       depth = meeting + 0.51 * reach + 0.22 * shade - 0.32 * clamp(4 - gap) - 0.24 * clamp(Math.abs(p.x) - 1.4);
       depth = clamp(depth, 7.65, Math.min(d + 1.6, 9.5));
     }
+    // 一次呼叫只在能及时会合的范围里选一次角度。拉高要有射程和上提距离，拉宽须给边线留余量。
+    const height = clamp((draw-.67)/.33), width = clamp((.33-draw)/.33);
+    const threat = exchange ? q.r.three : p.r.three;
+    const reach = clamp((Math.min(d,other)-6.25)/1.4)*clamp((gap-2.5)/2.2);
+    const lift = height*reach*(.45+.65*clamp((threat-.68)/.2));
+    const flank = width*clamp((4.8-Math.abs(p.x))/2)*clamp((gap-2.6)/2.6);
+    const scale = exchange ? .44 : 1;
+    depth += scale*Math.min(lift,Math.max(0,Math.min(d+1.65,9.55)-depth));
+    across += scale*(.92*flank-.33*lift);
     return offset(p, h, d - Math.sqrt(depth ** 2 - across ** 2), -side * across);
   }
 
   // 球侧发起人只用自己看见的队友挑一个配合对象。选中的呼叫到下一拍才公开。
-  function askForHelp(view, mates, mark, gap, age, handler, returnBall) {
+  function askForHelp(view, mates, mark, gap, age, handler, returnBall, mem) {
     const p = view.self,
       designated = view.signal === 'pick';
     // 点名挡拆可以让刚传完球的大个回头掩护。已有顺下威胁时保留直接喂球的路线。
@@ -881,7 +890,7 @@
           mate: q.id,
           start: view.f,
           high,
-          spot: linkSpot(p, q, mark, h, side, exchange, high)
+          spot: linkSpot(p, q, mark, h, side, exchange, high, mem.meeting ??= view.sample())
         };
       }
     }
@@ -1094,25 +1103,28 @@
   }
   // 掩护后外弹和传后再接都要重新找一条能接、能投的线路。用持球人最近的
   // 位置避让他的突破方向。站到点后只在传球线仍开着时保留落点。
-  function perimeterLane(p, ball, mates, defs, old, route) {
+  function perimeterLane(p, ball, mates, defs, old, route, radius = 7.03) {
     const angle = Math.atan2(p.x, H.y - p.y);
-    const previous = old?.route === route ? old.target : null;
+    const previous = old?.route === route && Math.abs(dist(old.target,H)-radius)<.4 ? old.target : null;
     const spots = previous ? [previous] : [];
-    for (const turn of [0, 0.33, -0.33, 0.61, -0.61]) {
+    const pop = route === 'pop';
+    for (const turn of pop ? [0,.33,-.33,.61,-.61,.86,-.86] : [0,.33,-.33,.61,-.61]) {
       const a = clamp(angle + turn, -1.32, 1.32);
-      spots.push({ x: 7.03 * Math.sin(a), y: H.y - 7.03 * Math.cos(a) });
+      spots.push({ x: radius * Math.sin(a), y: H.y - radius * Math.cos(a) });
     }
     let best;
     for (const target of spots) {
       const run = dist(p, target), time = clamp(run / 5, 0.16, 0.58);
       const range = dist(ball, target);
-      if (range < 2.65 || range > 8.65 || run > 4.2 ||
+      const spread = pop && !previous && dist(ball,p)<3.2 && scalar(ball,axis(ball,H))>1;
+      if ((range < 2.65 && !(spread && range>1.6 && dist(project(ball,.32),target)>2.95)) || range > 8.65 || run > 4.2 ||
           (route === 'relocate' && dist(p.fromSpot, target) < 1.58) ||
           room(mates, target, 0.19) < 2.2 || lane(p, target, mates, time) < 0.72) continue;
       const space = room(defs, target, time);
       const line = lane(ball, target, defs, clamp(range / 14, 0.18, 0.51));
       if (space < 1.86 || room(defs, target) < 1.36 || line < 0.74 || lane(p, target, defs, time) < 0.52) continue;
-      const value = 0.17 * Math.min(space, 3.6) + 0.16 * Math.min(line, 1.55) - 0.094 * run + 0.27 * (target === previous);
+      const value = 0.17 * Math.min(space, 3.6) + 0.16 * Math.min(line, 1.55) - 0.094 * run + 0.27 * (target === previous) +
+        (pop ? .13*clamp((range-2.5)/1.5) + .16*clamp((room(defs,target,time+.24)-1.6)/1.5) : 0);
       if (!best || value > best.value) best = { target, value, space };
     }
     // 追防绕过掩护时可以短暂挡住出球线。只要落点和跑动路线仍安全，就继续跑向原接应点。
@@ -1455,7 +1467,7 @@
       mem.screen = mem.gather = null;
       mem.progress = { d, f };
       mem.trap = false;
-      mem.pick = null;
+      mem.pick = mem.meeting = null;
       mem.intent = null;
       mem.since = f;
       mem.handles = 0;
@@ -1532,6 +1544,7 @@
     if (own && view.pick?.h === p.id && (view.pick.contact || view.pick.exchange || view.pick.roll)) {
       const pick = view.pick;
       if (mem.screen?.s !== pick.s) mem.screen = { s: pick.s, mark: pick.mark, start: f, d };
+      if (pick.roll) mem.screen.split ??= f;
       if (pick.contact && mem.screen.hit == null) {
         mem.screen.hit = f;
         // 刚制造的窗口从实际接触起算，不能把等队友站定的时间算成持球人突破受阻。
@@ -1720,6 +1733,10 @@
       const pinned = smothered && p.dead;
       const screen = mem.screen;
       const paired = screen && f - (screen.hit ?? screen.start) < 96 && d < screen.d + 0.95;
+      // 只记自己观察过的挡点和跑动。递手后要先过肩拉开距离，避免刚拿球就原地递回。
+      const partnerRead = paired && mates.find(q=>q.id===screen.s);
+      if (partnerRead?.visible && !screen.spot) screen.spot = xy(partnerRead);
+      const split = paired && screen.split != null && f-screen.split<72;
       const fromAction = !!(paired || p.exchange);
       const madeSpace = mem.handles && f - mem.lastHandle < 62;
       // 真实跨步落地后，盯防人需要转身再追。与站定收球被贴住区分，仍检查扑防和另一侧补位。
@@ -2030,10 +2047,17 @@
           // 不预读掩护人本帧的选择。只有见到他撤开、接球点仍在射程，才把回传看成新机会。
           const perimeter = !inside && q.visible && q.r.three >= 0.73 && view.physics.isThree(foot.x, foot.y) &&
             dist(foot, H) <= 7.62 && currentSpace > 1.88 && space > 2.15 && route.passLine > route.passLimit + 0.19;
-          const pop = perimeter && paired && screen.s === to && dist(q, H) > 5.85 &&
+          const arc = view.physics.isThree(foot.x,foot.y);
+          const shotFit = arc ? q.r.three : q.r.mid;
+          const popped = split && screen.s === to && screen.spot && q.visible && q.ready && !route.blocked &&
+            dist(q,screen.spot)>.7 && dist(q,p)>2.5 && dist(q,H)>4 && dist(foot,H)>4 &&
+            dist(foot,H)<(arc?7.55:6.15) && shotFit >= (arc?.73:.76) && scalar(q,axis(q,H))<1.15 &&
+            space>2.13 && currentSpace>1.85 && !route.canRecover && route.passLine>route.passLimit+.17;
+          const pop = popped || perimeter && paired && screen.s === to && dist(q, H) > 5.85 &&
             (scalar(q, axis(H, q)) > 0.65 || (speed(q) < 1.8 && dist(p, q) > 3.4));
           const relocate = perimeter && p.lastFrom === to && p.fromSpot && dist(p.fromSpot, q) > 1.48;
-          const movedOpen = (pop || relocate) && !open && (pressured || !clear || stalled > 0.35 || drawHelp);
+          const popRead = popped && !open && (!clear || drawHelp || cover>.32) && !urgency && timeToPass;
+          const movedOpen = popRead || (pop || relocate) && !open && (pressured || !clear || stalled > 0.35 || drawHelp);
           const attackFirst = turning && !roll && !kick && !movedOpen && !(cleanLook && !exploit);
           const recycle = p.lastFrom === to && p.returns && !movedOpen && !cleanLook && !pressured && !p.dead && !urgency;
           const resetOnly = !inside && !pressured && !p.dead && mem.handles > 0 && space < 2.4;
@@ -2089,7 +2113,8 @@
             0.11 * (t.passIQ - 0.5) +
             0.14 * stalled * clamp((space - 0.92) / 1.1) +
             Math.max(escape, 0.16 * (pressured && space > 1.75),
-              movedOpen ? (0.11 + 0.14 * t.passIQ) * clamp((q.r.three - 0.68) / 0.15) : 0,
+              popRead ? (.16+.31*t.passIQ+.10*p.play.kick)*clamp((shotFit-.65)/.18)*clamp((space-1.75)/1.1) :
+                movedOpen ? (0.11 + 0.14 * t.passIQ) * clamp((q.r.three - 0.68) / 0.15) : 0,
               shortRoll ? (0.26 + (gatherRead && screen.hit != null ? 0.07 * laneMargin : 0)) * clamp((space - 1.3) / 0.64) : 0) +
             (p.dead ? 0.22 * (1 - stepShot) + (needsOutlet ? 0.26 * laneMargin : 0) : 0) +
             (pinned ? 0.13 * clamp((space - 1.1) / 0.8) : 0) -
@@ -2187,7 +2212,7 @@
               dist(o.target, H) < 7.8 &&
               mates.find((q) => q.id === o.to)?.r.three >= 0.73
           );
-        const call = link || (begin && askForHelp(view, mates, around, gap, age, handler, returnBall));
+        const call = link || (begin && askForHelp(view, mates, around, gap, age, handler, returnBall, mem));
         if (call && (!pressured || call.exchange))
           useLink(
             view,
@@ -2513,6 +2538,11 @@
         }
       }
       mem.focus = xy(receiver || (scan && !pressured && !seekOutlet ? H : look));
+      // 出挡后短暂回看射手最后出现的方向。没有重新看到人时，传球仍由 deliveries 挡掉。
+      if (split && partnerRead && f-screen.split<32 && !receiver && !urgency && !open &&
+          (partnerRead.r.three>=.73 || partnerRead.r.mid>=.76) && dist(partnerRead,H)>4.2 &&
+          scalar(partnerRead,axis(partnerRead,H))<1.2 && (!clear || drawHelp || cover>.25))
+        mem.focus = xy(partnerRead);
       if (!pressured && !urgency && !p.dead && !p.stepped && !mem.feint && !link && !following &&
           !view.manualWall && !view.pick?.exchange && !p.exchange && !pendingRoll)
         postOption(view, mem, defs, mates, h, d, add);
@@ -2600,15 +2630,24 @@
         const seal = room(defs, target, 0.23) < 2.05 || lane(p, target, defs, 0.48) < 0.91 ||
           room(mates, target, 0.35) < 2.16;
         const staying = old?.route === 'pop';
-        // 顺下已有身位就继续冲。防守收进篮下或两人堵持球人，能投的大个再考虑外弹。
-        const canPop = (holder || last) && p.stam > 12 && !urgency && d > 4.1 && r.three >= 0.73 &&
-          (staying || (old?.route !== 'roll' && (seal || room(defs, ball) < 1.23)));
-        const pop = canPop && perimeterLane(p, ball, mates, defs, old, 'pop');
-        if (pop) {
-          const arrived = readyArc && dist(pop.target, p) < 0.54;
-          const fit = 0.07 * (p.type === 'stretch') + 0.19 * clamp((r.three - 0.72) / 0.14) - 0.12 * clamp((explosive - r.three) / 0.18);
-          add(arrived ? 'wait' : 'move', 1.025 + fit + 0.096 * seal + 0.14 * staying + 0.087 * clamp(pop.value),
-            arrived ? '三分线外站稳接应' : '内线收缩，掩护后外弹', { route: 'pop', target: pop.target, sprint: !arrived });
+        // 侧翼接投、肘区中投与顺下同拍比较。掩护后已冲出身位就不倒跑，搭档往里切则让开突破线。
+        const downhill = holder && scalar(holder,axis(holder,H))>2 && dist(holder,H)<d+.75;
+        const canPop = (holder || last) && p.stam > 12 && !urgency && d > 4.1 && !committed &&
+          (staying || seal || downhill || room(defs,ball)<1.23);
+        if (canPop) for (const three of [true,false]) {
+          const shot = three ? r.three : r.mid;
+          if (shot < (three ? .73 : .76)) continue;
+          const radius = three ? 7.03 : 5.08;
+          const pop = perimeterLane(p, ball, mates, defs, old, 'pop', radius);
+          if (!pop) continue;
+          const same = staying && dist(old.target,pop.target)<.65;
+          const arrived = three === readyArc && dist(pop.target,p)<.54;
+          const fit = .24*clamp((shot-.7)/.2) + (three ? .17*p.play.spot : .08*p.play.pull)
+            - .11*clamp((explosive-shot)/.16) - .12*p.play.roll;
+          const value = .97 + fit + .09*seal + .06*!!downhill + .11*clamp(pop.value) + .16*same;
+          add(arrived ? 'wait' : 'move', value, three ?
+            (arrived ? '三分线外站稳接应' : '掩护后外弹到三分线') :
+            (arrived ? '中距离站稳接应' : '掩护后拉开到中投空位'), {route:'pop',target:pop.target,sprint:!arrived});
         }
         add('move', 1.23 + .14*(p.play.roll-.5)*!!canPop + .07*(p.type === 'lob' && !seal), '掩护后转身顺下', { route: 'roll', target, sprint: true });
       } else add('screen', 1.24, '稳住掩护，等待队友绕肩', { route: 'ballScreen', mark: play.mark, forPlayer: play.h });
@@ -3475,7 +3514,7 @@
           wide: P.handoff?.wide
         };
         if (!wall && (P.contact ? G.time >= P.release : elapsed > (P.handoff?.turn ? 0.46 : 0.68))) {
-          roll = pick = { ...pick, exchange: false, roll: true, until: frame + 50 };
+          roll = pick = { ...pick, exchange: false, roll: true, until: frame + 70 };
         }
       }
       const snapshot = makeSnapshot(api, profiles);
