@@ -12702,7 +12702,7 @@
       // 起跳时保留个人蹬伸的先后脚。脚还在地面时不打滑，腾空后才送出。
       p.shotLead = drive && !stop ? side*.22*(drive[4]-drive[1]-.5*(drive[5]-drive[2])) : 0;
       // 脚尖朝向由落脚动作决定。发力时肩已朝筐转，脚不能跟着旋转。
-      p.shotTurn = side * (step ? step[8]*.58 : style.turn*m.turn*.5);
+      p.shotTurn = side * (step ? step[8]*.68 : style.turn*m.turn*.5);
       // 提膝急停的原出手点较低，双腿舒展时脚自然多下垂，避免头追上球。
       p.shotDrop = a.shotVariant==='stride' ? .126 : a.shotVariant==='bow' || a.shotVariant==='crown' ? .033 : 0;
       p.shotFree = a.released ? sm(stridePhase(a.t-a.relT,.02,.145)) : 0;
