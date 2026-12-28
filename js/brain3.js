@@ -3015,12 +3015,12 @@
     const blockedLeader = holder && (squeezed || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
-    const protectCorner = stationed && !pinned && (driving || showLane>.48 && (gapShot>1.9 || !readyArc));
+    const protectCorner = stationed && !pinned && (driving || showLane>.48);
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
       !protectCorner && dist(holder,H)>3.6 &&
       (!linked || shooter && d>4.2 && !stationed && !call?.exchange && !play?.exchange && !play?.roll) &&
       // 接球后的第一拍先保留原先的出球点，避免持球人刚决定传球时队友突然折返。
-      (age>.24 || pinned || filling || d<3.2 || holder.human || old?.motion) &&
+      (age>.35 || pinned && readyArc || d<3.2 || holder.human || old?.motion) &&
       !urgency && (signal==='auto' || signal==='cut') && old?.route!=='roll' && old?.route!=='short' &&
       old?.route!=='pop' && p.stam>10;
     const read = reading && PH.game.offBallRead(p,holder,mates,defs,{

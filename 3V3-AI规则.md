@@ -70,7 +70,7 @@
 3. 落点空还要检查能否跑到、能否传到、是否挡突破。补防到位就中断，篮下有人则补外围。两翼都已起跑时，按看到的距离、终结能力和接球距离让一人继续。空切、穿出、再切都由新机会触发。
 4. 三对三防守按观察到的速度补外弹，切入仍先守内侧。五对五盯人防守只在背对正在切入的人时有转身延迟。区域防守保留区域职责，进攻方无法给防守人写入减速。
 
-战术依据见 [FIBA WABC 教练手册的传切补位练习](https://assets.fiba.basketball/image/upload/documents-corporate-wabc-start-coaching-eng-facilitator-handbook.pdf#page=102)、[外线接球与反跑](https://www.coachesclipboard.net/OutsideMoves.html) 和 [空切错过接球后穿出禁区](https://www.coachesclipboard.net/OffBall.html)。游戏距离、帧数和权重是本项目的实现参数。
+战术依据见 [FIBA WABC 教练手册的传切补位练习](https://assets.fiba.basketball/image/upload/documents-corporate-wabc-start-coaching-eng-facilitator-handbook.pdf#page=102)、[外线接球与反跑](https://www.coachesclipboard.net/OutsideMoves.html)、[空切错过接球后穿出禁区](https://www.coachesclipboard.net/OffBall.html) 和 [人盯人的封线与协防回位](https://www.coachesclipboard.net/BasicDefense.html)。游戏距离、帧数和权重是本项目的实现参数。
 
 验收看真实连续位移与接球空间。见 [无球跑位复测](qa/offball-reads.md)。
 
