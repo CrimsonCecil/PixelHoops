@@ -1,8 +1,9 @@
-// node qa/brain-catch-closeout.cjs [--profile file]
+// node qa/brain-catch-closeout.cjs [--profile file] [--form file]
 // 经理人「斯隆等 12-28 19:47 (2)」接球，帧 5573 / 5914。录像未存传球质量和输入种子，分组对照。
 'use strict';
 const assert = require('node:assert/strict');
 const {begin} = require('./brain-handles.cjs');
+require('../js/managerskills.js');
 const {game,T3}=PH, {G,t5:A}=game, {T}=T3;
 const scenes = {
   5573: [[-2.054,8.008,-6.115,-.816,-2.952,84.988],[3.72,6.573,0,0,-3.163,85.264],
@@ -13,13 +14,23 @@ const scenes = {
     [3.946,10.318,-1.032,-1.712,11.928,84.169],[1.741,9.324,0,0,5.39,84.156]]
 };
 const dist=(p,q)=>Math.hypot(p.x-q.x,p.y-q.y);
-function run(scene,{key='gordon',side=1,quality=.7,mode='tape',seed=721,clock=18}={}){
+function run(scene,{key='gordon',side=1,quality=.7,mode='tape',seed=721,clock=18,coach=null}={}){
   const keys=['hsloanje01',key,'gobert','castle','hbarnes','wemby'];
   begin(keys,seed,'auto');
   A.checkStep(2);
   const time=scene===5914?205.183:193.817;
   Object.assign(G,{phase:'live',off:0,score:[13,11],time,shotClock:clock,chk:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
   const P=G.players,h=P[1],d=P[4],from=P[scene===5914?2:0],marks=new Map();
+  if(coach){
+    // 录像不记录经理人技能。用真实教练和触发条件补测接球提速，不直接改球员属性。
+    const staff=PH.managerSkills.staff.find(s=>s.condition===coach && s.boost?.three);
+    const before=h.r.three, skill=T.manager.signature=PH.managerSkills.create(staff.id);
+    skill.start();
+    if(coach==='assist')G.stats[0].ast=2;
+    if(coach==='triple')G.stats[0].tp=1;
+    skill.tick(0);
+    assert(skill.active && h.r.three>before,'必须真实触发投射加成');
+  }
   P.forEach((p,i)=>{
     const [x,y,vx,vy,face,stam]=scenes[scene][i],opp=P[(i+3)%6];
     Object.assign(p,{x:x*side,y,vx:vx*side,vy,face:side>0?face:Math.PI-face,stam,opp,speed:Math.hypot(vx,vy),
@@ -83,15 +94,27 @@ function run(scene,{key='gordon',side=1,quality=.7,mode='tape',seed=721,clock=18
 function direct(r) {
   return r.events[0]?.[1]==='shot' && r.events[0][0]<=3 && r.release<45 && r.tpa===1 && r.pts===3;
 }
-for(const scene of [5573,5914])for(const side of [1,-1]){
+function verify(scene,side,withForm=false){
   const sample=opts=>run(scene,{side,...opts});
   const rows=[.45,.55,.7,.85].map(quality=>sample({quality}));
   for(const r of rows){
     assert(r.first!=='shot' && r.events[0]?.[1]==='move' && r.shift>1 && !r.tpa,
       '扑防能赶上离手，要实际运开，不能晚一帧再抢投 '+JSON.stringify(r));
-    if(scene===5573)assert(r.sent>0 && r.caught,'推进后弱侧队友接稳');
+    if(scene===5573){
+      // 固定阵容仍须传到弱侧。12 月 27 日近况的镜像回合得到另一条低干扰上篮路线。
+      if(withForm && side===-1 && !r.sent){
+        assert(r.events[1]?.[1]==='layup' && r.pts===2 && r.contest<.3,'镜像突破后应低干扰终结 '+JSON.stringify(r));
+      }else assert(r.sent>0 && r.caught,'推进后弱侧队友接稳');
+    }
   }
   const fast=sample({key:'curry'}), late=sample({clock:1.2});
+  for(const coach of ['assist','triple']){
+    const hot=sample({coach,quality:.85});
+    assert(hot.first!=='shot' && hot.events[0]?.[1]==='move' && hot.shift>1 && !hot.tpa,
+      '好传球与投射加成不能让接球队员第二拍改成顶投 '+coach+' '+JSON.stringify(hot));
+    const free=sample({coach,quality:.85,mode:'drop'});
+    assert(direct(free) && free.contest<.3,'同一加成下放空要能直接出手 '+JSON.stringify(free));
+  }
   const clear=sample({mode:'drop'}), down=sample({mode:'down'});
   const tight=sample({mode:'tight'}), help=sample({mode:'help'});
   assert(fast.lead<rows[2].lead && fast.risk<rows[2].risk && direct(fast) && fast.contest<.45,
@@ -109,4 +132,12 @@ for(const scene of [5573,5914])for(const side of [1,-1]){
   }
   console.log(scene,side,'扑防下先运开',rows.length,'接稳再传',rows.filter(r=>r.caught).length,
     '空位/快投手/抢钟离手帧',clear.release,fast.release,late.release);
+}
+for(const scene of [5573,5914])for(const side of [1,-1])verify(scene,side);
+const formArg=process.argv.indexOf('--form');
+if(formArg>=0){
+  const form=JSON.parse(require('node:fs').readFileSync(process.argv[formArg+1],'utf8'));
+  require('../js/form.js').apply(PH,form);
+  console.log('追加球员近况对照',form.end);
+  for(const scene of [5573,5914])for(const side of [1,-1])verify(scene,side,true);
 }

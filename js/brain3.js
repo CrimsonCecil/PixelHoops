@@ -714,7 +714,8 @@
         // 即使起手很快，已经朝出手点冲来的防守人也可能贴到身前。
         const nearby = clamp(1 - (gap - view.physics.contestRange) / 2);
         const exposed = clamp((releaseTime - .35) / .15) * nearby;
-        const risk = Math.max(clamp((1.8 - atRelease) / .75) * exposed, clamp((.95 - atRelease) / .55));
+        // 预计追到 1.45 米内时，按完整威胁评估。离手仍有 1.8 米时保留接投机会。
+        const risk = Math.max(clamp((1.8 - atRelease) / .35) * exposed, clamp((.95 - atRelease) / .55));
         closeRisk = Math.max(closeRisk, risk);
       }
     }
