@@ -528,6 +528,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','render'].includes(name) ? '-shot-motion-1' : '') +
     (name === 'game' ? '-bank-angle-1' : '') +
     (['game','render','team3','brain3'].includes(name) ? '-meet-pass-1' : '') +
+    (name === 'brain3' ? '-paint-reset-1' : '') +
     (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
     (name === 'brain3' ? '-catch-closeout-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
