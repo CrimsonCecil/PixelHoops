@@ -536,6 +536,7 @@ if (window.__API_BASE__ === location.origin) {
     (['brain3','game'].includes(name) ? '-shot-choice-1' : '') +
     (['game','team3','brain3','team5'].includes(name) ? '-offball-read-v1' : '') +
     (['team3','brain3','team5','main'].includes(name) ? '-early-screen-v1' : '') +
+    (name === 'brain3' ? '-early-screen-reads-v2' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

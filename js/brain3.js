@@ -1074,11 +1074,11 @@
     if (!returnBall && (
       !mark?.visible ||
       gap > (designated ? 3.05 : 2.65) ||
-      (!regroup && age > (designated ? 1.38 : 0.85)) ||
-      speed(p) > (designated ? 4.65 : 3.2) ||
+      (!regroup && age > (designated ? 1.38 : 1.15)) ||
+      speed(p) > (designated ? 4.65 : 3.9) ||
       dist(p, H) < (regroup ? 4.55 : 5.2) ||
       dist(p, H) > Math.max(8.45, Math.min(9.5, p.range)) ||
-      (!designated && mates.some((q) => dist(q, H) < 3.65))
+      (!designated && mates.some((q) => dist(q, H) < 2.9))
     ))
       return;
     const h = axis(p, H);
@@ -1089,10 +1089,10 @@
         !q.visible ||
         !q.ready ||
         q.tired ||
-        dist(q, H) < (designated ? 3.1 : 4) ||
+        dist(q, H) < (designated ? 3.1 : 3.55) ||
         dist(p, q) > 8.35 ||
-        scalar(q, axis(q, H)) > (designated ? 2.3 : 1.6) ||
-        (!designated && q.id === p.lastFrom && (!returnBall || p.returns))
+        scalar(q, axis(q, H)) > (designated ? 2.3 : 2) ||
+        (!designated && q.id === p.lastFrom && (p.returns || !returnBall && age < .3))
       )
         continue;
       const gain = creator(q.r) - handler;
@@ -1100,10 +1100,12 @@
       // 终结者在高位无安全传球线，仍用同一次交接呼叫，不临时改成另一套挡拆。
       if (returnBall && (!organizer(q) || q.lead < p.lead+.14 || dist(p,q)>6.6)) continue;
       const exchange = returnBall || (!designated && p.r.str >= 0.6 && gain > (regroup && organizer(q) ? .18 : .34));
-      if (!designated && !exchange && (p.r.hnd < 0.72 || q.r.str < 0.68 || q.r.str + 0.38 * q.r.oreb < 0.92)) continue;
+      // 普通侧翼也能就近给挡。远距离叫挡仍优先找能站住身位、愿意掩护的队友。
+      const fit = .48*q.r.str + .27*q.r.oreb + .25*q.screen;
+      if (!designated && !exchange && (p.r.hnd < .56 || fit + .16*p.r.hnd - .03*dist(p,q) < .38)) continue;
       const side = Math.sign((q.x - p.x) * h.y - (q.y - p.y) * h.x);
       if (!side || Math.abs(p.x) > 5.05) continue;
-      const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : .48*q.r.str + .27*q.r.oreb + .25*q.screen) - .024*dist(p,q);
+      const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : fit) - .024*dist(p,q);
       if (!best || merit > best.merit) {
         // 弧顶和掩护人刚踩进线时也可向外拉到高位。已经落位的内线仍就近给肩。
         const high = !exchange && dist(p, H) >= 6.5 && dist(q, H) >= 6.2;
@@ -1363,16 +1365,29 @@
     return best;
   }
 
-  // 只在赶向有球掩护的最后几步读防守。看见第二人扑球后，比一比抢身后与撤到弧外。
-  function earlyScreen(p, owner, mark, defs, mates, old, add) {
+  // 叫挡和自主掩护共用最后几步的观察。防守人还没合围，也可以利用他抢上沿或跟在身后的空隙。
+  function earlyScreen(p, owner, mark, defs, mates, old, add, signal) {
     const gap = dist(p, mark);
-    if (gap < 1 || gap > 2.42 || dist(owner,p) > 2.9 || dist(mark,owner) > 1.85 ||
+    if (gap < 1 || gap > 2.75 || dist(owner,p) > 3.35 || dist(mark,owner) > 2.12 ||
         !owner.visible || owner.gathered || !mark.visible || mark.stun || mark.screened ||
-        p.stam < 15 || dist(p,H) < 4.5 || scalar(p,axis(p,mark)) < 1.2) return;
-    const show = defs.find(q => q !== mark && q.visible && !q.stun && !q.screened &&
+        p.stam < 15 || dist(p,H) < 3.95 || dist(owner,H) < 4.55 || scalar(p,axis(p,mark)) < 1.2) return;
+    const show = gap <= 2.42 && dist(owner,p) <= 2.9 && dist(mark,owner) <= 1.85 && dist(p,H) >= 4.5 &&
+      defs.find(q => q !== mark && q.visible && !q.stun && !q.screened &&
       dist(q,p) < 2.6 && dist(q,owner) < 2.55 && scalar(q,axis(q,owner)) > 1.25 &&
       dist(project(q,.22),project(owner,.18)) < 1.94);
-    if (!show) return;
+    if (!show) {
+      if (dist(p,old.from) < .65 || gap < 1.22) return;
+      const help = nearest(defs.filter(q => q !== mark),p);
+      const near = help && dist(help,p) < 3.2;
+      const depth = near && dist(p,H) - dist(help,H);
+      const fresh = near && help.age <= 8;
+      const rising = fresh && scalar(help,axis(help,owner)) > 1.25 && depth < 1.1;
+      // 贴身交错、对方已经沉退时优先站实。起步时看到的站位只影响意愿，不当成实时扑防。
+      if (near && (dist(p,help)<1.02 || depth > .9 && !rising)) return;
+      const hold = .61 + .12*p.play.screen + .08*old.from.drop + .06*(signal === 'pick') -
+        .16*Math.max(p.play.roll,p.play.spot) - .14*rising;
+      if (old.from.read < hold) return;
+    }
     const side = Math.sign(p.x - mark.x) || 1;
     const target = safe(side * 1.22, 11.7);
     const run = lane(p,target,defs,.5);
@@ -1381,9 +1396,9 @@
     const pop = p.r.three >= .73 && perimeterLane(p,owner,mates,defs,old,'pop',true);
     const link = { early:true, forPlayer:owner.id, mark:mark.id, sprint:true };
     if (clear) add('move', 1.06 + .15*p.play.roll + .07*Math.max(p.r.lay,p.r.dunk) + .04*Math.min(1,run),
-      '两人扑球，假挡抢身后', { ...link, route:'roll', target });
+      show ? '两人扑球，假挡抢身后' : '防守还在外侧，假挡抢先顺下', { ...link, route:'roll', target });
     if (pop) add('move', 1.04 + .17*p.play.spot + .13*p.r.three + .07*(p.type==='stretch') + .04*pop.value,
-      '两人扑球，假挡外弹', { ...link, route:'pop', target:pop.target });
+      show ? '两人扑球，假挡外弹' : '防守跟向内侧，假挡拉开接应', { ...link, route:'pop', target:pop.target });
   }
 
   // 普通跑位看篮筐，运招手势按球场八向。估计会用到的动作包，真正的换手、衔接和位移仍由引擎执行。
@@ -1784,6 +1799,14 @@
           old.route === win.route &&
           (win.kind === 'screen' ? old.mark === win.mark : dist(old.target, win.target) < 1.2);
         mem.intent = { ...win, start: cont ? old.start : f };
+        if (win.route === 'ballScreen' && win.kind === 'move') {
+          if (old?.route === win.route && old.forPlayer === win.forPlayer && old.from) mem.intent.from = old.from;
+          else {
+            const guard = nearest(defs.filter(q => q.id !== win.mark && q.age < 6 && dist(p,q)<3.2),p);
+            const drop = !!guard && dist(guard,H) < d-1;
+            mem.intent.from = { ...xy(p), drop, read:view.sample() };
+          }
+        }
       } else mem.intent = null;
       const out = { kind: win.kind, why: win.why, options };
       if (own && !p.busy) mem.calledShot=win.kind==='shot' && !!win.command;
@@ -2521,7 +2544,7 @@
           !pressured &&
           (returnBall || ((!p.receiving || signal === 'pick') && !clear && !open)) &&
           (returnBall || !behind) &&
-          bestValue < (returnBall ? 1 : signal === 'pick' ? 0.94 : 0.82) &&
+          bestValue < (returnBall ? 1 : signal === 'pick' ? 0.94 : 0.9) &&
           (clock > 3.8 || !clock) &&
           !options.some(
             (o) =>
@@ -2906,6 +2929,10 @@
           ? '只记得队友之前的位置'
           : '视野中未发现队友';
       if (out.link && (out.link.returnBall || !scan || gap < 2.65)) out.look = xy(mates.find((q) => q.id === out.link.mate) || H);
+      if (view.pick?.early && !open && !clear && (out.kind === 'move' || out.kind === 'wait')) {
+        const slipping = mates.find(q => q.id === view.pick.s && q.age < 10);
+        if (slipping) out.look = xy(slipping);
+      }
       if (out.kind === 'pass') out.look = xy(out.target);
       return out;
     }
@@ -2938,6 +2965,11 @@
     const call = view.link;
     // 只用自己看到的防线。对手提前护筐时非射手留在短传距离，射手仍可选外弹。
     const rolling = play?.s === p.id && play.roll;
+    if (view.approaching === p.id && holder && old?.from && old.forPlayer === holder.id && !urgency &&
+        (signal === 'auto' || signal === 'pick')) {
+      const mark = nearest(defs,holder);
+      if (mark) earlyScreen(p,holder,mark,defs,mates,old,add,signal);
+    }
     // 已经顺下或高速切入时保持路线，不能突然改跑短角，让持球人的提前量落空。
     const committed = old?.route === 'roll' || (d < 5.8 && scalar(p,h) > 3.2);
     if (holder && !holder.gathered && !shooter && !urgency && !committed &&
@@ -2994,8 +3026,6 @@
         } else {
           const mark = nearest(defs, owner);
           if (mark) {
-            if (!urgency && !view.manualWall && old?.route === 'ballScreen' && old.forPlayer === owner.id)
-              earlyScreen(p, owner, mark, defs, mates, old, add);
             // 高位掩护贴近领防人的外肩，向持球人一侧多走半步，等其站稳再绕肩。
             const depth = dist(mark, H);
             // 防守人沉退就绕向他的前肩，保持一臂内能挡到。对手收得更深时仍可就地接应。
@@ -3018,7 +3048,7 @@
       // 跑动者已越过掩护点时，仍给追防人留下撞到掩护的时间。
       for (const q of support) {
         // 已指定空切时，不额外发起有球掩护，仍可帮无球队友挡追防。
-        if (signal === 'cut' && q.hasBall) continue;
+        if (q.hasBall && (signal === 'cut' || view.approaching != null && view.approaching !== p.id)) continue;
         const continuing =
           old?.forPlayer === q.id &&
           old.mark !== undefined &&
@@ -3932,6 +3962,16 @@
           roll = pick = { ...pick, exchange: false, roll: true, until: frame + 50 };
         }
       }
+      // 只接续上一拍实际赶向领防人的跑位。已有站定、递手或手动指令时不再分配第二人。
+      let approaching, remaining = Infinity;
+      if (!P && !pick && !T.handoff && !link?.exchange) for (const p of off) {
+        const mem = states[p.id].mem, last = mem.intent;
+        if (mem.frame !== frame-1 || last?.route !== 'ballScreen' || !last.from ||
+            last.forPlayer !== h.id || link && link.mate !== p.id) continue;
+        // 两侧同时赶来，优先让快到肩位、已经在跑的队友继续，另一人重新找接应点。
+        const left = dist(project(p,.15),last.target) - .04*Math.min(8,frame-last.start) - .1*profiles[p.id].play.screen;
+        if (left < remaining) { remaining = left; approaching = p; }
+      }
       const snapshot = makeSnapshot(api, profiles);
       const choices = [];
       for (const p of off) {
@@ -3946,6 +3986,7 @@
             command: p === h ? api.playerCall(p) : null,
             requested: T.request?.h === p ? T.request.p.id : undefined,
             manualWall: !!wall,
+            approaching: approaching?.id,
             planted: wall?.s.screen3 ? wall.s.id : undefined,
             released: T.manualRoll?.h === p && T.manualRoll.until > G.time ? T.manualRoll.s.id : undefined,
             shortSpots: api.shortSpots,
@@ -4018,12 +4059,13 @@
         }
       }
       // 跑位真正胜出后再结束呼叫。沿用普通顺下的接应窗口，不创建站定、接触或掩护加成。
-      const early = link && choices[link.mate]?.early && choices[link.mate];
+      const early = approaching && choices[approaching.id]?.early && approaching;
       if (early) {
-        const side = Math.sign(G.players[early.mark].x - G.players[link.mate].x) || -1;
-        roll = { h:h.id, s:link.mate, mark:early.mark, side, roll:true, early:true, until:frame+50 };
+        const mark = choices[early.id].mark;
+        const side = Math.sign(G.players[mark].x - early.x) || -1;
+        roll = { h:h.id, s:early.id, mark, side, roll:true, early:true, until:frame+50 };
       }
-      if (!wall && !T.handoff) applyScreen(api, h, choices, out, off);
+      if (!wall && !T.handoff && !early) applyScreen(api, h, choices, out, off);
       const c = choices[h.id];
       active = !early && c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
       if (c?.kind === 'pass' && c.route !== 'dish') send(h, G.players[c.to], c.pass, c.exchange || null, c.command && c.pass === 'alley' ? null : c);
