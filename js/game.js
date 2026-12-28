@@ -5452,7 +5452,7 @@
     const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / Math.max(1, K.layVh))) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
     let tx = HOOP.x, ty = HOOP.y, tz = HOOP.z + 0.02;
     const glass = kind === 'lay' && a.v === 'normal' && a.sty === 'glass' && !a.cv;
-    const MK = made ? makeStyle(pl, kind, V, green, d, c, glass) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass) : null;
+    const MK = made ? makeStyle(pl, kind, V, green, d, c, glass, hp) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass, hp) : null;
     if (MK) { tx = MK.p0[0]; ty = MK.p0[1]; tz = MK.p0[2]; }
     if (air) {
       // 已判投失，偏差沿出手方向和横向分别取值。投短留出下落空间，投长瞄向篮板侧面，
@@ -13303,19 +13303,37 @@
   function rimPt(an, dz) { return [HOOP.x + Math.cos(an) * RIM, HOOP.y + Math.sin(an) * RIM * 0.95, HOOP.z + 0.12 + (dz || 0)]; }
   const ARC0 = { tmac: 'mid', nash: 'high', rip: 'mid', curry: 'high', luka: 'high', joe: 'high', karaban: 'high', kobe: 'mid', kyrie: 'mid', lebron: 'low', giannis: 'low', shaq: 'low', kessler: 'low', gafford: 'low', sengun: 'mid', maxey: 'mid', bridges: 'mid' };
   function arcOf(pl) { const a = pl.arch || pl; return a.arc || ARC0[a.key] || 'mid'; }
-  function bankStyle(pl, made, ang) {
-    const side = pl.x >= HOOP.x ? 1 : -1;
-    const p0 = [HOOP.x + side * rr(0.18, 0.38), PH.render.BOARD_Y - PH.render.BALL_R, HOOP.z + rr(0.46, 0.62)];
-    if (made) return { ty: 'bank', p0: p0, seg: [[[HOOP.x, HOOP.y, HOOP.z - 0.1], 0.2, 0, 'board']], txt: '打板' };
-    const rim = rimPt(ang + Math.PI + side * 0.6, 0);
-    return { ty: 'bank', miss: true, p0: p0, seg: [[rim, 0.18, 0, 'board']], out: { an: ang - side * rr(0.3, 0.9), hs: rr(0.9, 1.6), vz: rr(1.4, 2.2) }, txt: '打板没进' };
+  const GLASS_Y = PH.render.BOARD_Y - PH.render.BALL_R, GLASS_HALF = 0.9;
+  // 俯视时把目标镜像到球心触板平面的另一侧，从实际离手点连过去求交点。
+  function glassX(from, tx, ty) {
+    if (GLASS_Y - from.y <= 1e-6) return null;
+    const depth = GLASS_Y - ty;
+    return tx + (from.x - tx) * depth / (GLASS_Y - from.y + depth);
+  }
+  function bankStyle(hp, made) {
+    // 打铁沿反射方向磕远端筐沿，正面出手不会因左右手切换被强行拨向侧板。
+    const angle = Math.atan2(hp.y + HOOP.y - 2 * GLASS_Y, HOOP.x - hp.x);
+    const end = made ? [HOOP.x, HOOP.y, HOOP.z - 0.1] : rimPt(angle, 0);
+    const x = glassX(hp, end[0], end[1]);
+    const valid = x != null && Math.abs(x - HOOP.x) <= GLASS_HALF;
+    // 沿用原来两次采样，变化放在反弹弧度和高度。侧板回程更长，需越过近端筐沿。
+    const T = made ? 0.2 : 0.18, arc = rr(0.92, 1.08) * GB * T * T / 8;
+    const z = HOOP.z + rr(0.46, 0.62);
+    const an = valid ? angle : Math.atan2(hp.y - HOOP.y, hp.x - HOOP.x);
+    const out = made ? null : { an: an + rr(-0.6, 0.6), hs: rr(0.9, 1.6), vz: rr(1.4, 2.2) };
+    // 底线绕到板后或交点超出板宽，保留原命中判定，改走直接入筐或磕框。
+    if (!valid) return made ? null : { ty: 'front', miss: true, p0: rimPt(an, 0), seg: [], out, txt: '磕前框' };
+    const p0 = [x, GLASS_Y, z], reach = Math.hypot(x - HOOP.x, GLASS_Y - HOOP.y);
+    const seg = [[end, T, arc + Math.max(0, reach - 3 * PH.render.BALL_R) * 0.5, 'board']];
+    if (made) return { ty: 'bank', p0, seg, txt: '打板' };
+    return { ty: 'bank', miss: true, p0, seg, out, txt: '打板没进' };
   }
   // V3.2：没进的球也分几种：磕前框短弹、砸后框长弹、转一圈吐出来、框里颠两下弹出、打板弹框
-  function missStyle(pl, kind, V, d, glass) {
+  function missStyle(pl, kind, V, d, glass, hp) {
     const hx = HOOP.x, hy = HOOP.y, ang = Math.atan2(pl.y - hy, pl.x - hx), lay = kind === 'lay', arc = arcOf(pl);
     const W = { brick: 3, front: arc === 'low' ? 2.6 : 1.6, back: 1.6 + 0.12 * Math.min(d, 8), lip: 1.1, rattle: 1.0, board: lay || (d < 6 && Math.abs(pl.x - hx) > 1.2) ? 1.2 : 0.25 };
     let sum = 0; for (const k in W) sum += W[k]; let x = rnd() * sum, ty = 'brick'; for (const k in W) if ((x -= W[k]) < 0) { ty = k; break; }
-    if (glass || ty === 'board') return bankStyle(pl, false, ang);
+    if (glass || ty === 'board') return bankStyle(hp, false);
     if (ty === 'brick') return null;
     const out = (a, hs, vz) => ({ an: a, hs: hs, vz: vz });
     if (ty === 'front') return { ty: ty, miss: true, p0: rimPt(ang, 0), seg: [], out: out(ang + rr(-0.5, 0.5), rr(0.5, 1.1), rr(1.4, 2.4)), txt: rnd() < 0.5 ? '短了' : '磕前框' };
@@ -13324,7 +13342,7 @@
     if (ty === 'rattle') { const a2 = ang + Math.PI + rr(-0.5, 0.5); return { ty: ty, miss: true, p0: rimPt(ang, 0), seg: [[rimPt(a2, 0), 0.2, 0.22, 'rim'], [rimPt(ang + rr(-0.5, 0.5), 0), 0.17, 0.12, 'rim']], out: out(ang + rr(-0.8, 0.8), rr(0.8, 1.5), rr(1.6, 2.4)), txt: '颠了两下还是出来了' }; }
     return null;
   }
-  function makeStyle(pl, kind, V, green, d, c, glass) {
+  function makeStyle(pl, kind, V, green, d, c, glass, hp) {
     const hx = HOOP.x, hy = HOOP.y, hz = HOOP.z, bk = Math.PI / 2;
     const ang = Math.atan2(pl.y - hy, pl.x - hx), front = rimPt(ang, 0), back = rimPt(ang + Math.PI, 0);
     const lay = kind === 'lay', W = {};
@@ -13341,7 +13359,7 @@
     if (arc === 'low') { W.swish *= green ? 0.75 : 0.6; W.front *= 1.4; W.rattle *= 1.3; }
     else if (arc === 'high' && jump) { W.swish *= 1.3; W.high *= 1.5; W.top *= 1.4; }
     let sum = 0; for (const k in W) sum += W[k]; let x = rnd() * sum, ty = 'swish'; for (const k in W) if ((x -= W[k]) < 0) { ty = k; break; }
-    if (glass || ty === 'bank') return bankStyle(pl, true, ang);
+    if (glass || ty === 'bank') return bankStyle(hp, true);
     const C = [hx, hy, hz - 0.15];
     const P = (a) => [a[0], a[1], a[2]];
     if (ty === 'swish') return null;
@@ -13369,6 +13387,10 @@
       if (to.roll) { const an = lerp(to.a0, to.a1, u), r0 = RIM * (1 - (M.miss ? 0 : 0.25) * u); b.x = HOOP.x + Math.cos(an) * r0; b.y = HOOP.y + Math.sin(an) * r0 * 0.95; b.z = HOOP.z + 0.12 - 0.04 * u; }
       else if (to.sit) { const w = Math.sin((M.t - M.t0) * 9) * 0.015; b.x = to.at[0] + w; b.y = to.at[1]; b.z = to.at[2] + Math.abs(w) * 0.5; }
       else { b.x = lerp(M.from[0], to[0], u); b.y = lerp(M.from[1], to[1], u); b.z = lerp(M.from[2], to[2], u) + S[2] * 4 * u * (1 - u); }
+      if (M.ty === 'bank') {
+        b.vx = (to[0] - M.from[0]) / S[1]; b.vy = (to[1] - M.from[1]) / S[1];
+        b.vz = (to[2] - M.from[2] + S[2] * 4 * (1 - 2 * u)) / S[1];
+      }
       if (u < 1) return false;
       M.t0 += S[1]; M.from = [b.x, b.y, b.z]; M.i++;
     }
@@ -13426,9 +13448,13 @@
     if (CFG.shotClock > 0 && G.shotClock <= contactTime + 1e-9 || !winTry(pl.id, 2, contactTime, a.shootingFoul)) return;
     beginRimSlow(a);
   }
-  function hitBackboard(b) {
-    if (b.y <= 12.7 || b.z <= 2.8 || b.z >= 4 || Math.abs(b.x) >= .95 || b.vy <= 0) return false;
-    b.vy *= -.6; b.y = 12.7; sfx('board'); G.fx.board = .15;
+  function hitBackboard(b, dt) {
+    // 只检查这一帧从正面穿过接触平面的球。已从边上飞过的散球不能再被拉回板上。
+    if (b.vy <= 0 || b.y < GLASS_Y || b.y - b.vy * dt > GLASS_Y) return false;
+    const over = (b.y - GLASS_Y) / b.vy;
+    const x = b.x - b.vx * over, z = b.z - (b.vz + GB * (b.state === 'shot' ? over * .5 : dt)) * over;
+    if (z <= 2.8 || z >= 4 || Math.abs(x - HOOP.x) >= .95) return false;
+    b.vy *= -.6; b.x = x; b.y = GLASS_Y; b.z = z; sfx('board'); G.fx.board = .15;
     return true;
   }
   function updateBall(dt) {
@@ -13547,7 +13573,7 @@
     b.spin += dt * 9;
     if (b.state === 'shot') {
       const s = b.shot, bank = s.mk && s.mk.ty === 'bank';
-      // 打板后由分段轨迹驱动，旧 vz 仍可能为正。触板起不再接受封盖。
+      // 打板后由分段轨迹驱动，即便反弹时仍在上升，触板起也不再接受封盖。
       if (b.vz > 0 && (!bank || s.t < s.T) && s.attempt && contactBlock(G.players[s.shooter], s.attempt, { x: b.x, y: b.y, z: b.z }, s.kind, s.info)) return;
       const flight = bank ? Math.min(dt, Math.max(0, s.T - s.t)) : dt;
       s.t += dt;
@@ -13561,7 +13587,7 @@
       const left = s.T - s.t;
       if (!bank && left <= s.T * 0.45) startRimSlow(b, s, left, b.x + b.vx * left, b.y + b.vy * left);
       // 大偏差投篮不走碰筐脚本。投长碰板时立即反弹，投短则沿原来的抛物线下落。
-      const offGlass = s.air && hitBackboard(b);
+      const offGlass = s.air && hitBackboard(b, flight);
       if (s.t >= s.T || offGlass) {
         b.trail = null;
         if (s.kind === 'ft') { settleFreeThrow(s); return; }
@@ -13638,7 +13664,7 @@
       if (b.vz < -1.2) { b.vz = -b.vz * 0.62; sfx('bounce'); } else b.vz = 0;
       b.vx *= 0.86; b.vy *= 0.86; b.under = false;
     }
-    hitBackboard(b);
+    hitBackboard(b, dt);
     if (b.dead || G.phase !== 'live') return;
     const trainOff = G.mode === 'train' && G.train.role === 'off';
     if (G.mode === 't5') { if (b.z < 0.4 && (Math.abs(b.x) > 7.7 || Math.abs(b.y) > 14.2)) { if (G.h5) G.h5.oob(b.lastTouch); return; } }
@@ -15693,12 +15719,15 @@
   }
   function startSelfAlley(p) {
     if (!selfAlleyReady(p)) return false;
-    const b = G.ball, d = distHoop(p), glass = d > K.selfAlleyGlass || Math.abs(p.x - HOOP.x) / d > K.selfAlleyAngle;
+    const b = G.ball, d = distHoop(p);
     const tx = HOOP.x + (p.x - HOOP.x) * 0.15, ty = HOOP.y - K.selfAlleyCatch;
+    // 自抛的反弹目标是接球点。保留斜切打板，极斜时只用到板沿。
+    const gx = glassX(b, tx, ty);
+    const glass = gx != null && (d > K.selfAlleyGlass || Math.abs(p.x - HOOP.x) / d > K.selfAlleyAngle);
     const distance = Math.hypot(tx - p.x, ty - p.y), speed = (4.2 + 1.7 * p.r.spd) * CFG.speedMul * K.sprintSp;
     const duration = Math.max(0.65, distance / Math.max(2, speed * 0.8) + 0.2, d / PASS.alley.v);
     b.selfAlley = { kind: 'alley', self: true, glass, from: { id: p.id, x: p.x + (p.hand || 1) * 0.15, y: p.y }, to: p, x: b.x, y: b.y, z: Math.max(1, b.z), tx, ty, t: 0, duration,
-      gx: clamp(p.x * 0.15, -0.5, 0.5), gy: PH.render.BOARD_Y - PH.render.BALL_R, gz: HOOP.z + 0.5 };
+      gx: glass ? clamp(gx, HOOP.x - GLASS_HALF, HOOP.x + GLASS_HALF) : tx, gy: GLASS_Y, gz: HOOP.z + 0.5 };
     p.hasBall = false; p.ib = p.buf = p.finQ = null; p.post = false;
     b.state = 'pass'; b.holder = -1; b.lastTouch = p.id; b.shot = null; b.wasShot = false; b.trail = null;
     G.stats[p.id].selfAlley = (G.stats[p.id].selfAlley || 0) + 1;
@@ -15709,11 +15738,11 @@
     P.t += dt;
     const u = clamp(P.t / P.duration, 0, 1), end = Math.min(PASS.alley.tz, p.h + 0.5);
     if (P.glass) {
-      const first = u < 0.65, v = first ? u / 0.65 : (u - 0.65) / 0.35;
+      const first = !P.bounced, v = first ? Math.min(1, u / 0.65) : (u - 0.65) / 0.35;
       b.x = lerp(first ? P.x : P.gx, first ? P.gx : P.tx, v);
       b.y = lerp(first ? P.y : P.gy, first ? P.gy : P.ty, v);
       b.z = passHeight('alley', first ? P.z : P.gz, first ? P.gz : end, PASS.alley.ap * (first ? 0.65 : 0.2), v);
-      if (!first && !P.bounced) { P.bounced = true; sfx('rim'); G.fx.board = Math.max(G.fx.board, 0.3); }
+      if (first && u >= 0.65) { P.bounced = true; sfx('board'); G.fx.board = Math.max(G.fx.board, 0.3); }
     } else {
       b.x = lerp(P.x, P.tx, u); b.y = lerp(P.y, P.ty, u);
       b.z = passHeight('alley', P.z, end, PASS.alley.ap, u);
