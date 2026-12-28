@@ -7528,8 +7528,194 @@
   MKF.postdrop = [[0, { lean: 0.28, lA: 0.6, lB: 0.9, rA: 0.2, rB: 0.7, yaw: -0.3 }], [0.45, { lean: 0.32, lA: 1.0, lB: 0.7, rA: -0.4, rB: 1.0, yaw: 0.3, aRp: 0.8, aRq: 1.1 }], [1, { lean: 0.12, lA: 0.35, lB: 0.6, rA: 0.1, rB: 0.5, yaw: 0 }]];
   MKF.postface = [[0, { lean: 0.2, lB: 0.7, rB: 0.7, aLp: 0.8, aRp: 0.8 }], [0.5, { lean: -0.1, lA: 0.5, rA: -0.25, lB: 0.8, rB: 0.6, aLp: 1.0, aRp: 1.0 }], [1, { lean: 0.12, lA: 0.2, rA: 0.2, lB: 0.5, rB: 0.5, aLp: 0.7, aRp: 0.7 }]];
   MKF.postshim = [[0, { lean: 0.2, yaw: 0, tilt: 0, lB: 0.7, rB: 0.7 }], [0.35, { lean: 0.1, yaw: 0.55, tilt: 0.16, aLp: 1.4, aRp: 1.7, lB: 0.9, rB: 0.5 }], [0.7, { lean: 0.2, yaw: -0.2, tilt: -0.08, aLp: 0.8, aRp: 1.0 }], [1, { lean: 0.2, yaw: 0, tilt: 0, lB: 0.7, rB: 0.7 }]];
+  // 面框运球。选招仍归 mvPick / comboOf，下面只给已成立的动作排球路与步法。
+  // 每帧 [进度，持球手方向，前，高，步法]，米数按 1.95 m 标定。负横坐标表示另一只手。
+  // 高为零是独立触地事件，手掌留在膝旁。双拍中间先接回，再从这只手送出第二拍。
+  const HANDLE_STANCE = {
+    set: HESI_READY,
+    jab:    { lean:.33, tilt:.21, yaw:-.22, lA:.23,lB:.88,lS:.13, rA:.68,rB:.93,rS:.56 },
+    sink:   { lean:.51, tilt:.11, yaw:-.08, lA:.51,lB:1.23,lS:.38, rA:.58,rB:1.34,rS:.42 },
+    show:   { lean:.06, tilt:.12, yaw:-.12, lA:.31,lB:.58,lS:.15, rA:.16,rB:.42,rS:.27 },
+    cut:    { lean:.43, tilt:-.24,yaw:.26,  lA:.76,lB:.96,lS:.51, rA:-.23,rB:.67,rS:.19 },
+    run:    { lean:.38, tilt:.12, yaw:-.13, lA:-.26,lB:.73,lS:.14, rA:.88,rB:1.09,rS:.19 },
+    sweep:  { lean:.29, tilt:-.18,yaw:.34,  lA:.41,lB:.76,lS:.59, rA:.27,rB:.93,rS:.24 },
+    split:  { lean:.39, tilt:-.06,yaw:.13,  lA:.88,lB:.83,lS:.37, rA:-.22,rB:.77,rS:.35 },
+    gate:   { lean:.48, tilt:.09, yaw:-.21, lA:-.17,lB:.72,lS:.42, rA:.89,rB:.82,rS:.4 },
+    wide:   { lean:.34, tilt:-.12,yaw:-.06, lA:.53,lB:1.14,lS:.55, rA:.55,rB:1.06,rS:.55 },
+    seal:   { lean:.39, tilt:.10, yaw:-.49, lA:.77,lB:1.03,lS:.29, rA:.06,rB:.85,rS:.28 },
+    wrap:   { lean:.46, tilt:-.17,yaw:.37,  lA:.21,lB:.99,lS:.26, rA:.72,rB:.68,rS:.32 },
+    brake:  { lean:.21, tilt:.04, yaw:.21,  lA:.92,lB:1.13,lS:.23, rA:.15,rB:1.15,rS:.24 },
+    recoil: { lean:-.09,tilt:.11, yaw:-.25, lA:.31,lB:1.07,lS:.20, rA:.54,rB:1.25,rS:.39 },
+    land:   { lean:.12, tilt:.01, yaw:.03,  lA:.53,lB:1.26,lS:.34, rA:.49,rB:1.19,rS:.32 },
+  };
+  const HANDLE_BOOK = {};
+  function handleLine(id, family, name, trigger, ...keys) {
+    const ball = [[0,.34,.34,.78,'set'], ...keys];
+    const tail = keys[keys.length - 1];
+    if (tail[0] < 1) ball.push([1, Math.sign(tail[1])*.34, .37, .79, 'set']);
+    const pose = id === 'drag' || id === 'hang' ? MKF[id] : ball.map(([t,x,,,step]) => {
+      const body = { ...HESI_READY, ...HANDLE_STANCE[step] };
+      return [t, x < 0 ? mir(body) : body];
+    });
+    HANDLE_BOOK[id] = { family, name, trigger, pose, ball, hits: keys.filter(k => !k[3]).map(k => k[0]) };
+  }
+  // 体前。先亮球、压肩或向外试步；出球时机与封堵方向共同决定过线点。
+  handleLine('front','体前','蹬地横切','跑动反手横拨',
+    [.21,.43,.31,.73,'jab'], [.49,0,.43,0,'cut'], [.84,-.44,.35,.73,'run']);
+  handleLine('pushCross','体前','推前交叉步','反手斜前，前方有空间',
+    [.2,.32,.49,.77,'split'], [.46,0,.68,0,'cut'], [.82,-.31,.52,.71,'run']);
+  handleLine('scissor','体前','剪步低切','反手斜前，防守封正面',
+    [.21,.31,.22,.58,'gate'], [.48,0,.30,0,'wide'], [.8,-.47,.19,.62,'seal']);
+  handleLine('rockCross','体前','悬球大幅横扫','节奏型反手斜前',
+    [.32,.53,.29,.95,'show'], [.59,0,.49,0,'sweep'], [.88,-.55,.32,.75,'jab']);
+  handleLine('killer','体前','外踏杀手变向','跑动反手横拨，杀手变向包',
+    [.26,.59,.25,.64,'jab'], [.51,0,.36,0,'sink'], [.8,-.45,.46,.62,'run']);
+  handleLine('counter','体前','犹豫后贴膝穿切','犹豫松手切向反侧',
+    [.18,.47,.14,.82,'show'], [.43,0,.32,0,'split'], [.76,-.32,.51,.64,'run']);
+  handleLine('rockBack','体前','反手拉球退切','反手斜后，无背运时回退体前',
+    [.22,.38,.48,.73,'brake'], [.52,0,.32,0,'recoil'], [.82,-.44,.04,.73,'seal']);
+  handleLine('powerCross','体前','宽架护球换边','中锋包站定反手横拨',
+    [.2,.44,.12,.79,'seal'], [.52,0,.42,0,'wide'], [.81,-.43,.16,.72,'seal']);
+  // 胯下。正剪、倒剪与横开对应不同的前脚和球的纵向通道。
+  handleLine('split','胯下','前后剪步穿裆','站定反手横拨',
+    [.21,.36,.4,.71,'split'], [.5,0,.02,0,'split'], [.79,-.4,-.12,.62,'seal']);
+  handleLine('reverseLeg','胯下','倒剪胯下','站定反手横拨，防守逼近',
+    [.23,.42,-.12,.65,'gate'], [.51,0,-.02,0,'gate'], [.82,-.33,.43,.69,'run']);
+  handleLine('boxLeg','胯下','横开胯下','射手包站定反手横拨',
+    [.22,.5,.28,.81,'show'], [.53,0,.07,0,'wide'], [.82,-.52,.16,.73,'jab']);
+  handleLine('strideLeg','胯下','穿裆跨步走','移动中胯下变向',
+    [.17,.3,.42,.64,'run'], [.42,0,.03,0,'split'], [.74,-.44,.08,.59,'gate']);
+  handleLine('dragLeg','胯下','拉腿回摆','魔术师或速度包站定反手横拨',
+    [.27,.51,.4,.68,'jab'], [.55,0,-.07,0,'split'], [.84,-.45,-.17,.65,'recoil']);
+  // 背后。护髋时先把手送到身体侧后，再从另一侧兜回；不穿过腰部。
+  handleLine('wrap','背后','跨步绕背','反手斜前背运突破',
+    [.21,.39,-.08,.74,'seal'], [.47,0,-.34,0,'wrap'], [.79,-.46,.06,.62,'run']);
+  handleLine('hipWrap','背后','贴髋绕背切入','斜前背运突破遇正面贴防',
+    [.22,.35,-.22,.64,'seal'], [.48,0,-.39,0,'gate'], [.8,-.38,-.19,.66,'seal']);
+  handleLine('shieldBack','背后','侧滑背运','跑动反手横拨遇正面贴防',
+    [.19,.49,.06,.74,'jab'], [.49,0,-.44,0,'wide'], [.81,-.51,-.04,.7,'jab']);
+  handleLine('escapeBack','背后','反向背运撤出','反手斜后背运',
+    [.23,.44,-.12,.67,'brake'], [.5,0,-.49,0,'recoil'], [.84,-.39,-.11,.76,'land']);
+  // 同手突破和横移。
+  handleLine('shoulder','同手','压肩挤步','力量包同手斜前',
+    [.22,.4,.24,.71,'seal'], [.48,.49,.28,0,'split'], [.82,.39,.47,.73,'run']);
+  handleLine('shield','同手','侧身隔人低拍','力量包斜前遭遇贴防',
+    [.24,.41,.07,.67,'seal'], [.51,.53,-.12,0,'seal'], [.83,.43,.19,.64,'gate']);
+  handleLine('bump','同手','横跨扛肩','力量包移动同手横拨',
+    [.22,.28,.37,.72,'sink'], [.49,.64,.16,0,'jab'], [.82,.49,.07,.72,'seal']);
+  handleLine('hang','同手','挂球侧蹬','同手横拨悬停',
+    [.38,.51,.31,.94,'show'], [.65,.58,.35,0,'jab'], [.9,.42,.32,.73,'run']);
+  handleLine('drag','同手','拖拽步','三人局顺势拖拽',
+    [.29,.34,.52,.73,'brake'], [.6,.61,.04,0,'jab'], [.88,.49,-.04,.71,'recoil']);
+  // 退运全程贴地，后撤步则在离地前下球，起跳后回到手上，不在半空凭空多拍。
+  handleLine('retreat','退运','护髋退运','内线包正后',
+    [.23,.35,.39,.75,'brake'], [.5,.4,-.17,0,'seal'], [.84,.44,.14,.69,'split']);
+  handleLine('sideRetreat','退运','开门斜退','内线包同手斜后',
+    [.19,.29,.33,.71,'wide'], [.47,.64,-.08,0,'recoil'], [.79,.46,-.07,.77,'gate']);
+  handleLine('hop','后撤','正后跳步','正后拉',
+    [.1,.32,.38,.7,'brake'], [.21,.32,.47,0,'brake'], [.5,.26,.41,.89,'recoil'], [.79,.21,.42,1,'land']);
+  handleLine('sideHop','后撤','横垫步后撤','同手斜后',
+    [.1,.43,.25,.74,'jab'], [.21,.57,.17,0,'wide'], [.5,.4,.23,.77,'gate'], [.8,.29,.36,.92,'land']);
+  handleLine('pull','后撤','同手拉回','侧翼包同手斜后',
+    [.1,.31,.53,.77,'run'], [.21,.37,.25,0,'brake'], [.49,.45,-.03,.72,'seal'], [.8,.36,.24,.78,'gate']);
+  handleLine('backHop','后撤','背运后撤','反手斜后背后后撤步',
+    [.1,.38,-.06,.69,'seal'], [.22,0,-.36,0,'wrap'], [.49,-.42,.03,.76,'recoil'], [.79,-.23,.41,.96,'land']);
+  handleLine('snatch','后撤','伸探拽回','横向来回再同侧斜后',
+    [.1,.22,.58,.69,'cut'], [.21,.25,.54,0,'split'], [.46,.41,.08,.82,'recoil'], [.8,.28,.42,.97,'show']);
+  // 连招用两段不同的接触路线；第二次换手前的方向仍按第一拍接球手判。
+  handleLine('twice','连招','体前双变向','横→反横→横',
+    [.12,.4,.31,.68,'jab'], [.27,0,.4,0,'cut'], [.51,-.46,.28,.66,'jab'], [.73,0,.46,0,'sink'], [.91,.41,.42,.67,'run']);
+  handleLine('throughBack','连招','胯下接背后','射手包站定同手横拨',
+    [.12,.36,.34,.68,'split'], [.25,0,.02,0,'split'], [.49,-.38,-.1,.63,'seal'], [.74,0,-.39,0,'wrap'], [.92,.43,.16,.68,'run']);
+  handleLine('sham','连招','假交叉回拨','横→反横→反横斜前',
+    [.18,.48,.22,.75,'jab'], [.39,.09,.52,.72,'cut'], [.64,.53,.54,0,'gate'], [.88,.42,.42,.76,'run']);
+  handleLine('go','连招','犹豫压步再起','犹豫后快速斜前',
+    [.19,.36,.14,.62,'sink'], [.43,.32,.74,0,'split'], [.77,.32,.5,.67,'run']);
+  function handleChoice(pl, a, slot, tight) {
+    if (a.cb) return a.cb === 'dbl' ? 'twice' : a.cb === 'hgo' ? 'go' : a.cb;
+    switch (a.mv) {
+      case 'hang': return a.dragStep ? 'drag' : 'hang';
+      case 'shoulder': return tight ? 'shield' : slot === 'Hm' ? 'bump' : 'shoulder';
+      case 'retreat': return slot === 'BD' ? 'sideRetreat' : 'retreat';
+      case 'btbx': return tight ? 'hipWrap' : 'wrap';
+      case 'btbsb': return 'backHop';
+      case 'pullback': return 'pull';
+      case 'tbb': return 'throughBack';
+      case 'killer': return 'killer';
+      case 'legsx': return tight ? 'reverseLeg' : slot === 'Ss' ? 'dragLeg' : 'strideLeg';
+    }
+    const pack = DPK_OF[pl.arch.key];
+    switch (a.kind) {
+      case 'cross':
+        if (a.hesiBurst) return 'counter';
+        if (slot === 'BX') return 'rockBack';
+        if (tight) return 'scissor';
+        if (slot === 'Ss') return 'powerCross';
+        if (slot === 'FX') return pack === 'tempo' ? 'rockCross' : 'pushCross';
+        return 'front';
+      case 'legs': return tight ? 'reverseLeg' : pack === 'chef' ? 'boxLeg' : 'split';
+      case 'behind': return slot === 'St' ? 'shieldBack' : 'escapeBack';
+      case 'stepback': return slot === 'BD' ? 'sideHop' : 'hop';
+    }
+  }
+  function beginHandle(pl, slot, tight) {
+    const a = pl.action, b = G.ball, id = handleChoice(pl, a, slot, tight);
+    if (!id) return;
+    a.handle = id;
+    // 允许从上一招任意合法取消帧衔接。同一个起点只过渡一次，不能再套接传球的 0.1 秒插值。
+    if (b.state === 'held' && b.holder === pl.id) {
+      a.handleFrom = [b.x - pl.x, b.y - pl.y, b.z]; b.cT = 0;
+    }
+  }
+  function handlePoint(a, u) {
+    const keys = HANDLE_BOOK[a.handle].ball, i = spinSegment(keys,u), l = keys[i], r = keys[i+1];
+    const t = clamp((u-l[0])/(r[0]-l[0]),0,1), w = !l[3] || !r[3] ? t : sm(t);
+    // 脱手后横向匀速，竖直抛物线。触地换向而非在地板上减速停顿。
+    const h = !l[3] ? 1-(1-t)**2 : !r[3] ? t*t : w;
+    return [a.h0 * lerp(l[1],r[1],w), lerp(l[2],r[2],w), lerp(l[3] || BALL_FLOOR,r[3] || BALL_FLOOR,h)];
+  }
+  function handleArms(T, a, u, Hh) {
+    const line = HANDLE_BOOK[a.handle], bp = handlePoint(a,u);
+    const h = Math.sign(bp[0]) || a.h0;
+    // 触地前两只手同时准备，球出手后不把手拉到地板。护球臂随下一次接球打开。
+    const i = spinSegment(line.ball,u), l = line.ball[i], r = line.ball[i+1];
+    const t = (u-l[0])/(r[0]-l[0]), airborne = !l[3] ? 1-t : !r[3] ? t : 0;
+    const waiting = !r[3] ? line.ball[i+2] : !l[3] ? line.ball[i-1] : null;
+    const off = h === 1 ? 'aL' : 'aR';
+    T[off+'p'] = .74; T[off+'q'] = .36; T[off+'e'] = 1.14;
+    if (waiting && waiting[1]*h*a.h0 < 0) {
+      const w = sm(airborne);
+      T[off+'p'] -= w*.53; T[off+'q'] -= w*.26; T[off+'e'] -= w*.77;
+    }
+    const x = lerp(bp[0],h*.29,airborne*.7), y = lerp(bp[1],clamp(bp[1],-.12,.41),airborne);
+    const c = Math.cos(T.yaw), s = Math.sin(T.yaw);
+    armTo(T,h,x*c+y*s,y*c-x*s,Math.max(.45,bp[2])+.12,Hh);
+  }
+  function handleBall(pl, a, b, dt) {
+    const line = HANDLE_BOOK[a.handle], u = a.t/a.T, i = spinSegment(line.ball,u);
+    const l = line.ball[i], r = line.ball[i+1], w = clamp((u-l[0])/(r[0]-l[0]),0,1);
+    const next = line.hits[a.handleHits || 0];
+    if (next != null && u + dt/(2*a.T) >= next) {
+      b.z = BALL_FLOOR; a.handleHits = (a.handleHits || 0) + 1; sfx('bounce');
+      return;
+    }
+    // 双拍的中间接球也贴实际体型的掌心，收招预留最后一小段随手回位。
+    const grip = sm(clamp(((!l[3] ? w : !r[3] ? 1-w : 1)-.4)/.52,0,1));
+    if (grip > 0) {
+      const hand = PH.dishRig(pl)[pl.hand > 0 ? 'handR' : 'handL'];
+      b.x = lerp(b.x,hand[0],grip); b.y = lerp(b.y,hand[1],grip);
+      b.z = lerp(b.z,Math.max(BALL_FLOOR,hand[2]-PH.render.BALL_R),grip);
+    }
+    if (a.handleFrom && u < line.hits[0]) {
+      // 低拍起招时按实际秒数给前臂回收留时间，短后撤在离地前完成过渡。
+      const lead = Math.min(line.hits[0], Math.max(line.ball[1][0], .072/a.T));
+      const from = a.handleFrom, k = sm(Math.min(1,u/lead));
+      b.x = lerp(pl.x+from[0],b.x,k); b.y = lerp(pl.y+from[1],b.y,k); b.z = lerp(from[2],b.z,k);
+    }
+  }
   // 球在身体局部坐标的路径 [右, 前, 高]（以 1.95 米身高为基准）
   function movePath(a, u) {
+    if (a.handle) return handlePoint(a,u);
     const s = sm(u), h0 = a.h0, h1 = a.h1, ab = Math.abs, cs = Math.cos, PI = Math.PI;
     if (a.spin) {
       const keys = SPIN_STYLES[a.spin].ball, i = spinSegment(keys, u), l = keys[i], r = keys[i+1], w = clamp((u - l[0]) / (r[0] - l[0]), 0, 1);
@@ -7910,12 +8096,100 @@
     float(M.name, pl, '#f6efe0');
     if (df) moveDefense(pl, 'hesi', dx, dy, { M, MT: T });
   }
+  // 普通拍球不出招、不计连招。落点相对身体，持球手为正；抬腕位置与负重脚取同一拍。
+  // [名称，触发，落点横/纵，手臂前摆/外展/屈肘修正，俯身/压肩/转髋，屈膝，跨步]
+  const CARRY_LINES = {
+    pound:    ['膝旁定点拍','原地控球', .36,.32, -.09, .05,-.1, .04,.04,0, .08,0],
+    pocket:   ['收髋护球','停步遇正面逼抢', .45,.13, -.23,.19,-.12, .11,.08,-.24,.23,.16],
+    sideV:    ['单手横向 V 字','灵巧型空位原地', .33,.44, .03,.14,-.09, .09,.08,.03,.15,.08],
+    rocker:   ['单手前后拉球','节奏型空位原地', .43,.19, -.14,.22,-.14, .02,.1,-.13,.1,.17],
+    probe:    ['侧前探运','正常向前推进', .42,.43, -.05,.16,-.13, .05,.06,0,0,0],
+    lead:     ['推远追球','加速直线推进', .29,.46, .05,-.05,-.12, 0,0,0,0,0],
+    slide:    ['横滑外拨','横移到持球侧', .61,.22, -.19,.39,-.04, .07,.2,-.15,.17,.16],
+    escape:   ['侧拉退运','后退重新组织', .46,-.19, -.39,.22,-.23, -.04,.09,.29,.14,-.23],
+    fend:     ['隔人推进','移动遇正面逼抢', .52,.02, -.34,.25,-.25, .15,.08,-.38,.24,.18],
+    carryX:   ['行进交叉','持续向反手侧横移', 0,.46, -.04,.04,.03, .1,.13,.14,.12,.12],
+    carryLeg: ['行进胯下','正面贴防向反手侧横移，能做胯下', 0,0, -.18,.18,-.13, .18,.1,-.16,.26,.33],
+    carryBack:['撤步绕背','边退边向反手侧横移，能做背运', 0,-.4, -.46,.17,-.18, .13,.08,.25,.18,-.14],
+  };
+  function carryChoice(pl, swap) {
+    const d = OP(pl), h = hoopDir(pl), fwd = pl.vx*h.x+pl.vy*h.y;
+    const x = d.x-pl.x, y = d.y-pl.y, gap = Math.hypot(x,y);
+    const tight = !d.off && d.stun <= .15 && d.z <= .05 && tightFront(gap,(x*h.x+y*h.y)/(gap || 1));
+    if (swap) {
+      if (fwd < -.65 && canMv(pl,'behind')) return 'carryBack';
+      return tight && canMv(pl,'legs') ? 'carryLeg' : 'carryX';
+    }
+    if (pl.speed < .9) {
+      if (tight) return 'pocket';
+      const style = inoutStyle(pl);
+      return style === 'snap' ? 'sideV' : style === 'lift' ? 'rocker' : 'pound';
+    }
+    if (fwd < -.55*pl.speed) return 'escape';
+    if (tight) return 'fend';
+    if ((pl.vx*h.y-pl.vy*h.x)*pl.hand > .65*pl.speed) return 'slide';
+    return PH.gait?.spW(pl) > .55 ? 'lead' : 'probe';
+  }
+  function carryPose(pl,T) {
+    const id = pl.carryId, line = CARRY_LINES[id];
+    const [, , , , p,q,e,lean,tilt,yaw,bend,step] = line;
+    const side = pl.hand, arm = side > 0 ? 'aR' : 'aL', other = side > 0 ? 'aL' : 'aR';
+    const wave = Math.sin(pl.drib), low = 1-Math.abs(wave), support = pl.handSwap?.from || side;
+    const lead = support > 0 ? 'l' : 'r', rear = support > 0 ? 'r' : 'l';
+    T.lean += lean; T.tilt += side*tilt*(.6+.4*low); T.yaw += support*yaw;
+    T[lead+'A'] += step + bend*.5; T[rear+'A'] += bend*.5 - step;
+    T.lB += bend; T.rB += bend;
+    T[arm+'p'] += p; T[arm+'q'] += q; T[arm+'e'] += e;
+    if (id === 'sideV') {
+      T[arm+'q'] += wave*.48; T.tilt += side*wave*.13; T[rear+'S'] += .22*(1+wave);
+    } else if (id === 'rocker') {
+      T[arm+'p'] += wave*.49; T.yaw += side*wave*.22; T[lead+'A'] += wave*.18;
+    } else if (id === 'pocket' || id === 'fend') {
+      T[other+'p'] = .86; T[other+'q'] = .31; T[other+'e'] = 1.28;
+    } else if (pl.handSwap) {
+      T[other+'p'] = .42; T[other+'q'] = .31; T[other+'e'] = .73;
+      T.lS += .21*low; T.rS += .21*low;
+    }
+  }
+  function carryBall(pl,b) {
+    const line = CARRY_LINES[pl.carryId], rig = PH.dishRig(pl), hand = rig[pl.hand > 0 ? 'handR' : 'handL'];
+    const height = pl.carryHit ? 0 : Math.abs(Math.sin(pl.drib)), H = pl.h/1.95;
+    // 高点跟掌，下落以后按出球方向远离手，避免把换手时抬起的护球臂当成球的落点。
+    const f = pl.face, fx = Math.cos(f), fy = Math.sin(f);
+    const side = line[2]*H*pl.hand, forward = line[3]*H;
+    const reach = pl.carryId === 'lead' || pl.carryId === 'probe' ? PH.gait?.ballFwd(pl) || 0 : 0;
+    const w = pl.handSwap ? Math.abs(pl.handX)/.33 : height;
+    b.x = lerp(pl.x+fy*side+fx*forward,hand[0],w) + fx*reach;
+    b.y = lerp(pl.y-fx*side+fy*forward,hand[1],w) + fy*reach;
+    b.z = lerp(BALL_FLOOR,Math.max(.4,hand[2]-PH.render.BALL_R),height);
+  }
+  // 只公布可读目录和当前动作编号。录像与逻辑仍用原本的 kind / mv / cb。
+  const handleCatalog = [
+    ...Object.entries(HANDLE_BOOK).map(([id,{family,name,trigger,hits}]) => ({id,family,name,trigger,hits:hits.slice()})),
+    ...Object.entries(CARRY_LINES).map(([id,[name,trigger]]) => ({id,family:'普通控球',name,trigger})),
+    ...Object.entries(INOUT_STYLES).map(([id,f]) => ({id,family:'内外晃',name:f.note,trigger:'同手斜前',hits:[f.hit]})),
+    ...Object.entries(SPIN_STYLES).map(([id,f]) => ({id,family:'转身',name:f.name,trigger:'跑动正前或试探回中斜前',hits:f.bounces.slice()})),
+    {id:'prep',family:'犹豫',name:'撤脚试探',trigger:'站定正前快拨'},
+    {id:'hesi',family:'犹豫',name:'侧展悬球',trigger:'回中按运球键'}
+  ];
+  function handleId(pl) {
+    if (!pl.hasBall) return null;
+    const a = pl.action;
+    if (!a) return pl.carryId || null;
+    if (a.type !== 'move') return null;
+    return a.handle || a.inout || a.spin || (a.kind === 'hesi' ? a.mv || 'hesi' : null);
+  }
   // 普通行进运球只改变球路，不创建招式或连招。
   function updateCarryHand(pl, inp, dt, phase0, free) {
     const side = Math.sign(inp.mx), ball = G.ball;
-    if (free && G.phase === 'live' && !ball.dead && ball.state === 'held' && ball.holder === pl.id &&
+    const active = free && G.phase === 'live' && !ball.dead && ball.state === 'held' && ball.holder === pl.id &&
         !pl.post && !pl.dribDead && !pl.knock && pl.z <= 0.01 && pl.stun <= 0 &&
-        !pl.rsGesture && !inp.rs && !inp.a1 && !inp.a2 && !inp.a3 && !pl.buf && !pl.ib) {
+        !pl.rsGesture && !inp.rs && !inp.a1 && !inp.a2 && !inp.a3 && !pl.buf && !pl.ib;
+    if (active && (pl.anim === 'run' || pl.anim === 'idle')) {
+      // 每次压腕时再决定下一拍，已离手的球不追着防守人横跳。
+      const apex = t => Math.floor(t/Math.PI + .5);
+      if (!pl.carryId || !pl.handSwap && apex(phase0) !== apex(pl.drib)) pl.carryId = carryChoice(pl,false);
+      pl.carryHit = Math.floor(phase0/Math.PI) < Math.floor(pl.drib/Math.PI);
       if (!pl.handSwap) {
         // 摇杆和实际脚步都往反侧才准备换。只在球开始往下拍时送出，不在回升途中横移球。
         const lead = side === -pl.hand && Math.abs(inp.mx) >= K.handLeadX &&
@@ -7923,6 +8197,7 @@
         pl.handLead = lead ? side * (Math.max(0, (pl.handLead || 0) * side) + dt) : 0;
         const pi = Math.PI, floor = (Math.floor(phase0 / pi) + 1) * pi;
         if (lead && Math.abs(pl.handLead) >= K.handLeadT && pl.drib >= floor - pi / 2 && phase0 <= floor - pi / 4) {
+          pl.carryId = carryChoice(pl,true);
           pl.handSwap = { from: pl.hand, start: Math.max(phase0, floor - pi / 2), floor }; pl.handLead = 0;
         }
       }
@@ -7931,10 +8206,10 @@
         const u = pl.drib < sw.floor ? 0.5 * (pl.drib - sw.start) / (sw.floor - sw.start) : 0.5 + (pl.drib - sw.floor) / Math.PI;
         pl.handX = sw.from * 0.33 * (1 - 2 * sm(clamp(u, 0, 1)));
         pl.hand = u < 0.5 ? sw.from : -sw.from; // 球从两手之间触地，过中线才记到另一手。
-        if (u >= 1) pl.handSwap = null;
+        if (u >= 1) { pl.handSwap = null; pl.carryId = carryChoice(pl,false); }
         return;
       }
-    } else { pl.handLead = 0; pl.handSwap = null; }
+    } else { pl.handLead = 0; pl.handSwap = null; pl.carryId = null; }
     pl.handX = lerp(pl.handX, pl.hand * 0.33, Math.min(1, dt * 16));
   }
   function prepReady(pl, at = G.time) {
@@ -8169,9 +8444,10 @@
     if (kind === 'hesi') blendHeldBall();
     if (hesiBurst) pl.action.hesiBurst = true;
     if (force === 'inout' || (hesiBurst && kind === 'inout')) { pl.action.hesiDrive = true; pl.action.name = '同侧突破'; }
-    if (kind === 'inout') {
+    const guard = tightFront(dd, front) && df.stun <= .15 && df.z <= .05;
+    beginHandle(pl,slot,guard);
+    if (kind === 'inout' && !pl.action.handle) {
       // 只给已经选中的招式定一次姿态。犹豫后直接蹬出，避免又停一次。
-      const guard = tightFront(dd, front) && df.stun <= .15 && df.z <= .05;
       pl.action.inout = guard ? 'guard' : pl.action.hesiDrive ? 'snap' : inoutStyle(pl);
       const b = G.ball;
       if (b.state === 'held' && b.holder === pl.id && !b.cT) pl.action.inoutFrom = [b.x - pl.x, b.y - pl.y, b.z];
@@ -9142,7 +9418,7 @@
     pl.lastMoveT = G.time;
     pl.vx = pl.vy = 0;
     startMove(pl, { mx: q.x, my: q.y }, kind);
-    blendHeldBall();
+    if (!pl.action?.handle) blendHeldBall();
     return true;
   }
   function stealRead(pl, df, ahead = 0, reading = false) {
@@ -9567,9 +9843,12 @@
       if (a.t >= a.T) {
         if (kd === 'spin') pl.spinExit = { t: G.time, x: pl.x, y: pl.y };
         // 收招球刚弹回手边。若套用起招前冻结的节拍，球可能一帧从腰部跳到地面。
-        if (a.inout && pl.hasBall) pl.drib = Math.PI * (Math.floor(pl.drib / Math.PI) + .5);
+        if ((a.inout || a.handle) && pl.hasBall) {
+          pl.drib = Math.PI * (Math.floor(pl.drib / Math.PI) + .5);
+          pl.handX = pl.hand * .33;
+        }
         if (isPostMove(kd)) { if (pl.postMove) pl.postMove.t = G.time; if (kd === 'postface' || kd === 'postdrop') { if (kd === 'postface') pl.face = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x); pl.vx = pl.vy = 0; } }
-        if (kd === 'hesi') blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
+        if (kd === 'hesi' && !a.handle) blendHeldBall(); pl.action = null; pl.lastMoveT = G.time; pl.mvEndT = G.time; pl.z = 0; pl.vz = 0;
         if (kd === 'uu' && a.uuHold && btnHeld(pl, a, inp, 'a1')) {
           const si = Object.assign({}, inp, { mx: a.dx, my: a.dy });
           if (a.mv === 'uuForward') tryStart(pl, si, { a1: true }, null, null, G.time - dt);
@@ -10386,6 +10665,8 @@
     else if (pl.post) tf = hA + Math.PI;
     else if (pl.postExitUntil) tf = pl.face;   // 左杆还在回中：留住靠打的朝向，选边后才绕肩，不先面框再反拧。
     else if (!a && pl.hasBall && pl.gather && !moving && pl.pose.passHands?.secured) tf = pl.face;   // 接稳站住时不在钉住的双脚上自动拧向另一端。
+    // 退运最后一帧仍是脚本步，不能拿残留的后退速度当成转身跑的输入。
+    else if (!a && pl.hasBall && dribbleStep?.handle && dribbleStep.t >= dribbleStep.T) tf = pl.face;
     else if (pl.hasBall) tf = pl.speed > 1.2 ? Math.atan2(pl.vy, pl.vx) : hA;
     else if (steps?.yaw != null) tf = steps.yaw;
     else if (steps && pl.stance && !opp.off && b.state === 'pass') tf = Math.atan2(opp.y-pl.y,opp.x-pl.x);
@@ -10472,7 +10753,7 @@
         sfx('bounce'); if (pl.z <= 0.01) pl.sqv = (pl.sqv || 0) - 3.0;
       }
     }
-    updateCarryHand(pl, inp, dt, phase0, bounce && !moveAtStart);
+    updateCarryHand(pl, inp, dt, phase0, bounce && (!moveAtStart || moveAtStart.handle));
     if (pl.stealFoot && !pl.stealFoot.cancelled && (pl.stun > 0 || a && a.type !== 'steal' || G.phase !== 'live')) {
       const f = pl.stealFoot, foot = PH.footTarget(pl, f.side);
       Object.assign(f, { action: null, cancelled: true, end: foot, pos: foot.slice(), returnT: 0, returnDuration: 0.09 });
@@ -11070,6 +11351,10 @@
         lA: 0.85 * w, lB: 0.65, rA: -0.35 * w, rB: 0.95, lS: 0.25, rS: 0.25,
         aLp: 1.4 - 0.6 * w, aLq: 0.3, aLe: 1.45, aRp: 1.6 - 0.65 * w, aRq: 0.3, aRe: 1.5 });
     }
+    else if (an === 'move' && a?.handle) {
+      const o = kf(HANDLE_BOOK[a.handle].pose,clamp(a.t/a.T,0,1));
+      set(a.h0 > 0 ? o : mir(o));
+    }
     else if (an === 'move') {
       let kd = a ? a.kind : 'cross', u = a ? clamp(a.t / a.T, 0, 1) : 1;
       if (a && a.bp === 'btbsb' && u < 0.45) { kd = 'behind'; u = u / 0.45; }
@@ -11111,7 +11396,8 @@
       if (an === 'idle' && !pl.hasBall && (pl.stam < 15 || pl.gasp > 0)) set({ lean: 0.62 + 0.05 * br, lA: 0.35, lB: 0.6, rA: 0.35, rB: 0.6, lS: 0.16, rS: 0.16, aLp: 0.75, aLq: 0.25, aLe: 0.15, aRp: 0.75, aRq: 0.25, aRe: 0.15 });
       else if (an === 'idle' && pl.hasBall && pl.gasp > 0) set({ lean: 0.4 + 0.05 * br, lA: 0.3, lB: 0.55, rA: 0.3, rB: 0.55 });
     }
-    if (pl.hasBall && an === 'move' && a && a.kind !== 'hesi') {
+    if (pl.hasBall && an === 'move' && a?.handle) handleArms(T,a,clamp(a.t/a.T,0,1),pl.h/1.95);
+    else if (pl.hasBall && an === 'move' && a && a.kind !== 'hesi') {
       const bp = movePath(a, clamp(a.t / a.T, 0, 1)), Hh = pl.h / 1.95;
       if (a.kind === 'jab' || a.kind === 'jabgo' && a.t / a.T < 0.3) gatherArms(T, Hh, bp);
       else if (postHold(a.kind)) { const w = a.kind === 'postface' ? sm(clamp(a.t / a.T, 0, 1)) : 0; gatherArms(T, Hh, bp, lerp(POST_Q, 0.8, w), lerp(POST_P, 0.45, w)); }
@@ -11147,6 +11433,7 @@
     }
     if (an === 'block' && a && !a.reb && !a.rbS && !pl.hasBall && !G.ball.looseAlley && !G.ball.pin && pl.vz <= 0)
       blockRecovery(pl, T, sm(stridePhase(1 - jumpQ(pl), .16, .9)));
+    if (pl.carryId && !a && pl.hasBall && !pl.gather && (an === 'idle' || an === 'run')) carryPose(pl,T);
     if (plainLay(a) && !a.inSteps) {
       // 留住起跳时的护球侧身，伸手前让肩线收正；避免上一次动作的 yaw 残留。
       const u = a.t / Math.max(0.13, a.ideal);
@@ -11349,7 +11636,7 @@
         Object.assign(b, h, { z: lerp(h.z, BALL_FLOOR, freeThrowDip(G.ft)) });
       } else if (a?.ft && !a.ftCatch.done) {
         updateFreeThrowCatch(pl, b, dt);
-      } else if (a && a.type === 'move' && a.kind === 'hesi') {
+      } else if (a && a.type === 'move' && a.kind === 'hesi' && !a.handle) {
         const k = PH.rig(pl), hand = a.h0 < 0 ? k.handL : k.handR;
         b.x = hand[0]; b.y = hand[1]; b.z = hand[2] + PH.render.BALL_R;
         if (a.mv === 'hang') {
@@ -11372,7 +11659,8 @@
           b.x = pl.x + fy * lx + fx * ly; b.y = pl.y - fx * lx + fy * ly; b.z = Math.max(0.13, bp[2] * Hh + (a.kind === 'stepback' && a.t / a.T > 0.45 ? pl.z : 0));
           const J = a.kind === 'jab' && PH.render.jabPose ? PH.render.jabPose(pl) : null;
           if (J) { b.x += J.mx + J.dx * J.ux; b.y += J.my + J.dy * J.ux; b.z = Math.max(0.13, b.z - J.sink * Hh); }
-          if (a.inout) inoutBall(pl, a, b, style, dt);
+          if (a.handle) handleBall(pl,a,b,dt);
+          else if (a.inout) inoutBall(pl, a, b, style, dt);
           else if (a.spin) {
             const u = a.t / a.T;
             // 低拍时篮球独立触地；回到手边时用实际画出的手收球，避免高壮或瘦长球员手球脱节。
@@ -11388,6 +11676,8 @@
           } else { const ph = Math.cos(Math.PI * a.t / a.T); if (a.lastPh != null && a.lastPh * ph < 0 && b.z < 0.4) sfx('bounce'); a.lastPh = ph; }
         } else if (pl.gather) {
           [b.x, b.y, b.z] = gatherWorld(pl);
+        } else if (pl.carryId && !pl.post) {
+          carryBall(pl,b);
         } else {
           // 原地 / 跑动运球：球的水平位置跟着运球那只手（骨骼手的位置），换手时在两手之间过渡；被身体挡住就挡住
           const k = PH.rig(pl), w = clamp((pl.handX / 0.33 + 1) / 2, 0, 1), fw = pl.post ? 0.02 : 0.06;
@@ -15478,6 +15768,7 @@
   }
   PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
+  Object.assign(PH.game, { handleCatalog, handleId });
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
   PH.game.hzCells = hzCells;
