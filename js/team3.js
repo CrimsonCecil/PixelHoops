@@ -5442,7 +5442,12 @@
             else callBall(p, current);
           }
         }
-      } else { clearPick(); T.brain.reset(); }
+      } else {
+        clearPick();
+        const clearing = current || T.pass?.to;
+        if (G.phase === 'live' && G.needClear && clearing && !T.board) T.brain.clearStep(clearing, dt);
+        else T.brain.reset();
+      }
     } else if (G.phase === 'live') pickTick(current);
     else clearPick();
     const roll = T.manualRoll;

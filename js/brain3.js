@@ -32,6 +32,11 @@
   function eyes() {
     return { gaze: undefined, look: null, seen: new Map() };
   }
+  function turnGaze(p, gaze, target, vision, dt) {
+    const aim = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face;
+    const turn = (3.6 + 2.4 * vision) * dt;
+    return wrap(gaze + limit(wrap(aim - gaze), -turn, turn));
+  }
   function makeSnapshot({ G, A, GM, T, jumperDelay }, profiles) {
     return Object.freeze(
       G.players.map((p) => {
@@ -166,10 +171,7 @@
       up = t.vision;
     const half = ((48 + up * 26) * Math.PI) / 180,
       wide = ((89 + up * 37) * Math.PI) / 180;
-    E.gaze ??= self.face;
-    const aim = E.look ? Math.atan2(E.look.y - self.y, E.look.x - self.x) : self.face;
-    const turn = (3.6 + 2.4 * up) / 60;
-    E.gaze = wrap(E.gaze + limit(wrap(aim - E.gaze), -turn, turn));
+    E.gaze = turnGaze(self, E.gaze ?? self.face, E.look, up, 1 / 60);
     const others = [];
     for (const q of world) {
       if (q.id === id) continue;
@@ -1943,7 +1945,16 @@
       const budget = !p.dead && d > 1.88 && d < 6.65 && !(usingScreen && d > 4.25)
         ? clamp((clock - 2) / 1.8) * (1 - stalled) * clamp((p.stam - 12) / 15) : 0;
       const cover = budget ? driveCover(p, h, d, defs, read, view.physics.layTime) * budget : 0;
-      const clear = toRim > 1.04 || (behind && room(defs, offset(p, h, Math.min(1.1, d)), 0.13) > 1.18);
+      // 清球最后一两步才拿到球时，可能还没转过头。没看见人不能算空道。
+      // 在线外有把握的投手可以先收脚，队友机会和迎面扑防仍按每一拍的观察比较。
+      const readClear = p.afterClear && outsideArc && age < .4 && scan && shooter && inRange &&
+        !crowded && !pressured && gap > 1.85 && likelyGap > .94 && !usingScreen && !rollMan;
+      if (readClear) {
+        const prefer = Math.max(p.play.spot, p.play.pull) - p.play.drive;
+        add('wait', .74 + .16 * skillEdge + .16 * prefer, '清球收脚，转头看外线防守', {route:'clearLook'});
+      }
+      const clear = !readClear &&
+        (toRim > 1.04 || (behind && room(defs, offset(p, h, Math.min(1.1, d)), 0.13) > 1.18));
       // 有人包夹、收缩到突破线上，才把突破变成分球机会。过肩以后，不能因掩护刚撤就丢掉这次优势。
       const downhill = scalar(p, h);
       const turning = fromAction && !p.dead && !urgency && !pressured;
@@ -3355,7 +3366,7 @@
       frame = 0,
       team;
     const random = A.routeRandom();
-    const session = { reset, step,
+    const session = { reset, step, clearStep,
       // 保留点名核心、全内线阵容和正常轮换，只把不擅长带过半场的终结者交给队友带动。
       lead(p) { return leadRating(p.r,api.GM.playProfile(p.arch)); },
       startGuard(h, team, core) {
@@ -3365,7 +3376,18 @@
         return guard.r.hnd>=.62 && score(guard)>score(h)+.14 ? guard : h;
       },
       last: null, coverage: null, defend: (...args) => defend(api, ...args) };
+    // 自带清球和接清球传球都在接近外线时提前转头。过线仅沿用本人视线角度，
+    // 不继承上个球权的站位记忆、进攻意图，也不在清球时读取防守或提交投篮。
+    let clearing = null;
+    function clearStep(p, dt) {
+      session.coverage = null;
+      if (states) reset();
+      if (p.ctrl !== 'cpu' || GM.distHoop(p) < 4.5) { clearing = null; return; }
+      if (clearing?.player !== p) clearing = { player: p, gaze: p.face };
+      clearing.gaze = turnGaze(p, clearing.gaze, H, clamp(p.tendency.vision), dt);
+    }
     function reset() {
+      clearing = null;
       session.coverage = null;
       if (!states) return;
       states = roll = active = null;
@@ -3410,6 +3432,11 @@
         team = G.off;
         roll = active = null;
         states = G.players.map((p) => ({ player: p, arch: p.arch, ratings: p.r, eye: eyes(), mem: {} }));
+        if (clearing && clearing.player === h && h.ctrl === 'cpu' && G.clearOk != null && G.clearOk >= h.gotT) {
+          states[h.id].eye.gaze = clearing.gaze;
+          states[h.id].eye.look = H;
+        }
+        clearing = null;
         profiles = G.players.map((p) => profile(p, GM));
       }
       for (const p of G.players) {
