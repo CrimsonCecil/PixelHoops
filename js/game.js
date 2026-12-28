@@ -6989,11 +6989,14 @@
     if (fl && !aerial && a.runnerSpace == null) a.sty = P.fv > 2.6 && !pl.dribDead ? 'runner' : 'setFloat';
     hzSet(pl, a); if (pl.sk.ky > G.time) { a.ky = true; pl.sk.ky = 0; }
     { const S = gsk(pl, 'lay'); if (S && gTrig(pl, S, df)) { a.skill = S.id; G.ball.lastSk = { id: pl.id, sk: S.id }; } }
-    const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, finishGuard(pl, a), 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
+    const guard = finishGuard(pl, a);
+    const gwE = greenWidth(pl, ratingOf(pl, a), contestOf(pl, guard, 'in') * V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * V.g;
     a.meter = { v: 0, gwE: gwE, done: false, color: '#fff', label: a.V.name };
     layMeter(a);
     spendStamina(pl, (v === 'spin' ? 9 : v === 'euro' || v === 'hop' ? 8 : 5) * ST.cost);
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
+    if (!aerial && !fromDunk && !under && !a.uu && (v === 'normal' || v === 'power' || v === 'hop' || v === 'reverse'))
+      finishCarry(pl, a, P, guard);
     pl.action = a; pl.post = false; pl.animT = 0;
     if (!aerial) float(a.V.name, pl, '#f6efe0', 1);
     return true;
@@ -7151,6 +7154,7 @@
     if (stick === 'stand') a.stand = true;
     if (P.flying && !a.stand) a.flyingFrom = P.reach0 + 0.1;
     a.wp = buildSteps(pl, a, P, a.stand ? 'stand' : a.flyingFrom ? 'normal' : v === 'two' && P.d - 0.75 <= Math.max(P.reach, K.dkTgtMin) ? 'power' : v === 'reverse' ? 'reverse' : 'normal', 0);
+    finishCarry(pl, a, P, finishGuard(pl, a));
     pl.action = a; spendStamina(pl, 9 * ST.cost); pl.animT = 0; pl.post = false;
     return true;
   }
@@ -7347,6 +7351,24 @@
   };
   const LAY_LAND = { lean: 0.13, tilt: 0, lA: 0.2, lB: 0.48, rA: 0.28, rB: 0.54, aRp: 0.79, aRq: 0.26, aRe: 0.61, aLp: 0.44, aLq: 0.24, aLe: 0.52 };
   const SCOOP_STYLES = new Set(['tip', 'roll', 'scoop', 'glide']);
+  const rimPhase = (u, lo, hi) => sm(clamp((u - lo) / (hi - lo), 0, 1));
+  const jumpStopLay = a => a.rimLoad && !a.alley && !a.cv && !a.side && a.clutchT == null && (a.v === 'power' || a.v === 'hop');
+  // 双脚制动后的举球与分手共用同一条时钟。护球时先用双手托到肩高，起身后辅助手才撤向防守侧。
+  function stopLift(a) {
+    const u = (a.relT ?? a.t) / a.ideal;
+    const high = a.rimLoad === 'high' || a.rimLoad === 'chin', hop = a.v === 'hop';
+    return { rise:rimPhase(u, 0, high ? .46 : .6), send:rimPhase(u, hop ? .3 : .4, .91),
+      split:rimPhase(u, hop ? .23 : .34, high ? .59 : .68) };
+  }
+  function stopLayPose(a) {
+    const {rise, send, split} = stopLift(a), shield = a.rimLoad === 'shield', dip = a.rimLoad === 'dip';
+    const lean = lerp(dip ? .4 : .24, .06, rise), knee = lerp(dip ? 1.38 : 1.16, .39, rise);
+    const lift = lerp(dip ? .96 : 1.45, 1.9, rise), bend = lerp(1.28, .83, rise);
+    return { lean, yaw:-(shield ? .38 : .12)*(1-send), tilt:(shield ? .17 : .05)*(1-send),
+      lA:knee*.5, lB:knee, rA:knee*.5 + .16*send, rB:knee + .12*send, lS:.24, rS:.24,
+      aRp:lerp(lift, 2.85, send), aRe:lerp(bend, .12, send), aRq:lerp(shield ? .42 : .16, .05, send),
+      aLp:lerp(lift, shield ? 1.26 : .87, split), aLe:lerp(bend, .82, split), aLq:lerp(shield ? -.24 : -.09, shield ? .87 : .49, split) };
+  }
   function layFlow(a) {
     const release = a.released ? (a.relT ?? a.ideal) : a.t;
     const lift = a.v === 'euro' || a.sty === 'glide' ? 0.82 : 1;
@@ -7761,6 +7783,60 @@
   // 让一只手伸向局部点（简易两节臂 IK）
   // 扣篮 IK：手对准篮筐前沿（参考 2K 的手部 IK），身体跟着手修正位置
   const TWOH = { two: 1, poster: 1, rimpull: 1, shaq: 1 };
+  // 普通跑扣走肩外弧，站扣从胸前直举。花式沿用各自绕球轨迹；压筐仍由同一套真实手位判定。
+  function dunkRise(o, a, u) {
+    if (!a.rimLoad || a.alley || (a.v !== 'one' && a.v !== 'two')) return;
+    const two = a.v === 'two', plant = a.wp[a.wp.length - 1]?.lead === 'B';
+    const shield = a.rimLoad === 'shield', dip = a.rimLoad === 'dip', high = a.rimLoad === 'high' || a.rimLoad === 'chin';
+    const up = rimPhase(u, dip ? .08 : 0, high ? .36 : .48), drive = 1 - rimPhase(u, .42, .69);
+    const load = lerp(high ? 1.56 : dip ? .98 : 1.21, two ? 2.35 : 3.08, up);
+    const elbow = lerp(1.18, two ? .38 : .21, up);
+    o.lean = lerp(o.lean, lerp(dip ? .39 : .22, two ? -.04 : plant ? .01 : .13, up), drive);
+    o.yaw = -(shield ? .32 : two ? .05 : .2) * drive;
+    o.tilt = (two ? 0 : -.13) * up * drive;
+    o.aRp = lerp(o.aRp, load, drive);
+    o.aRe = lerp(o.aRe, elbow, drive);
+    o.aRq = lerp(o.aRq, (shield ? .44 : .2) * (1-up) + (two ? .02 : .19)*up, drive);
+    o.aLp = lerp(o.aLp, two ? load : lerp(1.3, shield ? 1.19 : .58, up), drive);
+    o.aLe = lerp(o.aLe, two ? elbow : .84, drive);
+    o.aLq = lerp(o.aLq, lerp(shield ? -.24 : -.06, two ? .02 : .92, up), drive);
+    if (plant) {
+      // 原地单手拔起保持躯干直立，肘在肩上方，避免借用跑扣侧摆而把前臂推向防守人的手。
+      if (!two) { o.lean = .11; o.aRq = .15; o.yaw = o.tilt = 0; }
+      o.lA = o.rA = lerp(.66, .12, up);
+      o.lB = o.rB = lerp(1.28, .43, up);
+      o.lS = o.rS = lerp(.31, .15, up);
+    } else {
+      o.rA = lerp(.45, 1.13, up); o.rB = lerp(.88, 1.36, up);
+      o.lA = lerp(-.13, -.42, up); o.lB = lerp(.52, .88, up);
+    }
+  }
+  function finishFollow(pl, T, a, dunk) {
+    const side = a.hand < 0 ? 'L' : 'R', both = dunk && TWOH[a.v];
+    const t = a.t - (dunk ? a.doneT : a.relT);
+    const down = t - (a.hang || 0);
+    const scoop = !dunk && (a.v === 'euro' || a.v === 'reverse' || a.side || SCOOP_STYLES.has(a.sty));
+    // 手离开球后才压腕；空中受阻掉球不做成功砸筐的动作。挂筐先保持原有摆动，再松手。
+    const press = dunk ? (a.hang || G.ball.slam ? 1 : 0) : scoop ? .38 : .82;
+    const wrist = press * rimPhase(t, 0, .045) * (1 - rimPhase(down, .085, .21));
+    T['fl'+side] = wrist;
+    if (both) T[side === 'L' ? 'flR' : 'flL'] = wrist;
+    if (down < 0) return;
+    const lower = rimPhase(down, dunk ? .04 : .065, dunk ? .32 : .25);
+    const settle = pl.vz > 0 ? 0 : 1 - rimPhase(airTimeLeft(pl), .015, .16);
+    const wide = dunk || a.v === 'power' || a.v === 'hop';
+    for (const s of ['L','R']) {
+      const arm = 'a'+s, leg = s.toLowerCase(), lead = s === side, active = lead || both;
+      T[arm+'p'] = lerp(T[arm+'p'], active ? .61 : .41, lower);
+      T[arm+'q'] = lerp(T[arm+'q'], dunk ? .65 : .33, lower);
+      T[arm+'e'] = lerp(T[arm+'e'], .66, lower);
+      T[leg+'A'] = lerp(T[leg+'A'], .12 + (lead && !wide ? .2 : 0) + .33*settle, lower);
+      T[leg+'B'] = lerp(T[leg+'B'], .32 + (wide ? .68 : .5)*settle, lower);
+      T[leg+'S'] = lerp(T[leg+'S'], wide ? .29 : .15, lower);
+    }
+    T.lean = lerp(T.lean, .08 + (wide ? .23 : .13)*settle, lower);
+    T.tilt *= 1-lower; T.yaw = (T.yaw || 0)*(1-lower);
+  }
   function updateGrip(pl, a, dt) {
     if (!a && pl.grip?.pb && G.ball.state === 'shot') {
       const s = G.ball.shot;
@@ -7786,7 +7862,8 @@
       if (TWOH[a.v]) w = 0.5;
       else if (a.v === '360' || a.v === 'reverse' || a.v === 'pump') w = lerp(0.5, w, sm(clamp((u - 0.5) / 0.24, 0, 1)));
       rim = sm(clamp((u - 0.75) / 0.21, 0, 1));
-    } else if (a.v === 'power') w = a.clutchT == null ? 0.5 : lerp(0.5, w, sm(clamp((a.t - a.clutchT) / 0.12, 0, 1)));
+    } else if (jumpStopLay(a)) w = lerp(.5, w, stopLift(a).split);
+    else if (a.v === 'power') w = a.clutchT == null ? 0.5 : lerp(0.5, w, sm(clamp((a.t - a.clutchT) / 0.12, 0, 1)));
     let gather = pl.grip && pl.grip.gather;
     const b = G.ball;
     if (rim >= 1) gather = null;
@@ -7889,11 +7966,46 @@
       T['a' + S + 'p'] = p; T['a' + S + 'q'] = q; T['a' + S + 'e'] = p2 - p; T['a' + S + 'f'] = q2 - 0.4 * q;
     }
   }
+  // 只在收球时读一次防守侧。单脚起跳、摇杆指定手和反篮沿用既定手脚，双脚强起才可按来人换手。
+  function finishCarry(pl, a, P, guard) {
+    const dx = guard.x - pl.x, dy = guard.y - pl.y, h = P.h;
+    const front = dx*h.x + dy*h.y, side = dx*h.y - dy*h.x;
+    const close = !guard.off && !defenseStunned(guard) && front > -.15 && front < 1.85 && Math.abs(side) < 1.05;
+    if (close && a.v === 'power' && Math.abs(side) > .18) a.hand = -Math.sign(side);
+    // 行进中控球越弱，越要先在腰前稳住球，不能人人都能在迈步中提到下巴。
+    if (a.v === 'normal') a.rimControl = rimPhase(pl.r.hnd, .5, .78);
+    // 迎面或持球侧被封时把球收到下巴前，另一侧来人则以肩护球。空路按身材、脚步分高收、沉髋和顺步。
+    a.rimLoad = close ? side * a.hand < -.18 ? 'shield' : 'chin' :
+      pl.r.bw >= 1.18 || a.touch === 'tuck' ? 'dip' :
+      reachOf(pl) >= 2.13 || a.touch === 'lift' ? 'high' :
+      a.wp[a.wp.length - 1]?.lead === 'B' ? 'dip' : 'stride';
+  }
+  function carryPose(a, o, u, last) {
+    if (!a.rimLoad || a.alley || a.v === 'spin' || a.cv) return o;
+    const shield = a.rimLoad === 'shield', chin = a.rimLoad === 'chin', high = a.rimLoad === 'high', dip = a.rimLoad === 'dip';
+    const side = a.hand, pull = sm(clamp((a.si + u) * 1.7, 0, 1)), up = last ? sm(clamp((u - .48) / .52, 0, 1)) : 0;
+    const lift = high || chin ? .54 : dip ? .03 : .24;
+    const pocket = side * (shield ? .32 : chin ? 0 : .11) * pull;
+    const control = a.rimControl ?? 1;
+    o.yaw = -side * (shield ? .32 : chin ? .02 : .09) * pull * control;
+    o.lean += (dip ? .09 : high || chin ? -.12 : -.03) * pull * control;
+    for (const s of [1, -1]) {
+      const arm = s > 0 ? 'aR' : 'aL';
+      o[arm+'p'] = lerp(o[arm+'p'], .52 + lift * pull + (.35 + lift * .35) * up, control);
+      o[arm+'q'] = lerp(.18, .1 + pocket * s, control);
+      o[arm+'e'] = lerp(o[arm+'e'], 1.25 + (chin ? .44 : dip ? .24 : .08) * pull - .14 * up, control);
+    }
+    return o;
+  }
   function stepPose(a) {
     const w = (a.wp && (a.wp[a.si] || a.wp[a.wp.length - 1])), o = { aLp: 0.5, aLq: 0.28, aLe: 1.05, aRp: 0.5, aRq: 0.28, aRe: 1.05 };
     if (!w) return Object.assign(o, { lean: 0.3, lA: 0.2, lB: 0.6, rA: 0.2, rB: 0.6 });   // 扣篮改上篮当帧还没排步点（下一帧直接起跳）
     const u = clamp(a.st / (w.T - (w.hold || 0)), 0, 1), last = a.si >= a.wp.length - 1;
-    if (w.lead === 'B') return Object.assign(o, { lean: 0.32, lA: 0.45 + 0.25 * u, lB: 0.85 + 0.45 * u, rA: 0.45 + 0.25 * u, rB: 0.85 + 0.45 * u, lS: 0.25, rS: 0.25 });
+    if (w.lead === 'B') {
+      const dip = a.rimLoad === 'dip' && !a.alley ? .12 * u : 0;
+      Object.assign(o, { lean:.32, lA:.45 + .25*u + dip, lB:.85 + .45*u + dip, rA:.45 + .25*u + dip, rB:.85 + .45*u + dip, lS:.25+dip, rS:.25+dip });
+      return carryPose(a, o, u, last);
+    }
     const sk = clamp(Math.hypot(w.x - w.fx, w.y - w.fy) / 1.1, 0.7, 1.6);
     const A = lerp(-0.3 * sk, 0.95 * sk, u), B = 0.3 + 0.6 * Math.sin(Math.PI * u) + (last ? 0.35 * u : 0), tA = lerp(0.6 * sk, -0.65 * sk, u), tB = 0.55 + 0.3 * Math.sin(Math.PI * u);
     if (w.lead === 'L') Object.assign(o, { lA: A, lB: B, rA: tA, rB: tB }); else Object.assign(o, { rA: A, rB: B, lA: tA, lB: tB });
@@ -7908,7 +8020,7 @@
       o.aRp = 0.78; o.aRe = 1.14 - 0.06 * carry; o.aRq = -0.33 + 0.19 * carry;
       o.aLp = 0.78; o.aLe = 1.14 + 0.06 * carry; o.aLq = -0.33 - 0.19 * carry;
     }
-    return o;
+    return carryPose(a, o, u, last);
   }
   function latS(t) { return !t ? 0 : t.indexOf('L') >= 0 ? 1 : t.indexOf('R') >= 0 ? -1 : 0; }
   function dseq(pl, inputAt) { const o = []; for (const e of pl.dh || []) if (e[1] <= inputAt && inputAt - e[1] <= K.cbWin && e[0] !== 'N' && o[o.length - 1] !== e[0]) o.push(e[0]); return o; }
@@ -11414,6 +11526,7 @@
       if (v === 'floater' && (a.sty === 'runner' || a.sty === 'setFloat')) M(layFlow(a));
       else if (v === 'floater') M({ lean: 0.06, lA: 0.3, lB: 0.7, rA: 0.6, rB: 0.9, aRp: rel ? 2.7 : 2.3, aRe: rel ? 0.15 : 0.8, aRq: 0.05, aLp: 0.9, aLe: 0.9 });
       else if (clutch) M(clutchPose(a));
+      else if (a && jumpStopLay(a)) M(stopLayPose(a));
       else if (v === 'power') set({ lean: 0.04, lA: 0.45, lB: 0.85, rA: 0.45, rB: 0.85, lS: 0.12, rS: 0.12, aRp: rel ? 2.85 : 2.6, aRe: rel ? 0.1 : 0.4, aRq: 0.1, aLp: rel ? 2.3 : 2.5, aLe: 0.4, aLq: 0.1 });
       else if (a && a.sigMove === 'ginobili') M(kf(LKF[a.sty], rel ? 1 : clamp(a.t / a.ideal, 0, 1)));
       else if (flow) M(layFlow(a));
@@ -11427,22 +11540,46 @@
       }
       else { const fr = LKF[a ? a.sty : 'tip'] || LKF.tip; M(kf(fr, rel ? 1 : clamp((a ? a.t : 1) / layTime, 0, 1))); }
       // 出手 IK：出手那一下，持球手伸向篮筐
-      if (a && !flow && !clutch && !a.inSteps && v !== 'floater' && reverse < 1) {
+      if (a && !flow && !clutch && !jumpStopLay(a) && !a.inSteps && v !== 'floater' && reverse < 1) {
         const w = (1 - reverse) * 0.85 * (a.t < layTime ? clamp((a.t - (layTime - 0.15)) / 0.15, 0, 1) : clamp(1 - (a.t - layTime) / 0.25, 0, 1));
         if (w > 0) { const Hh = pl.h / 1.95, fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = HOOP.x - pl.x, dy = HOOP.y - 0.1 - pl.y, T2 = Object.assign({}, T), sd = a.hand < 0 ? -1 : 1;
           armTo(T2, sd, (dx * fy - dy * fx) / Hh, (dx * fx + dy * fy) / Hh, (HOOP.z + 0.25 - pl.z) / Hh, Hh);
           for (const k of sd > 0 ? ['aRp', 'aRq', 'aRe'] : ['aLp', 'aLq', 'aLe']) T[k] = lerp(T[k], T2[k], w); }
       }
+      if (a && !clutch && !a.cv && !a.alley && !a.postUnder && !a.uu && !a.sigMove) {
+        const guide = a.hand > 0 ? 'aL' : 'aR';
+        if (v === 'normal' && !a.side && (a.rimLoad === 'shield' || a.rimLoad === 'chin')) {
+          const cover = 1 - rimPhase(a.t / a.ideal, .46, .86);
+          T[guide+'p'] = lerp(T[guide+'p'], 1.23, cover);
+          T[guide+'q'] = lerp(T[guide+'q'], a.rimLoad === 'shield' ? .82 : .38, cover);
+          T[guide+'e'] = lerp(T[guide+'e'], .94, cover);
+        }
+        if (rel && a.relT != null) finishFollow(pl, T, a, false);
+      }
     } else if (an === 'dunk') {
       const dn = a && a.done, v = a ? a.v : 'two', u = a ? clamp(a.t / (a.T * 0.8), 0, 1) : 1, M = a && a.hand < 0 ? (o) => set(mir(o)) : set;
       const fr = DKF[v] || DKF.one, o = kf(fr, u);
+      if (a) dunkRise(o, a, u);
       if (dn) {
         const hang = a.hang && a.t - a.doneT < a.hang, sw = Math.sin((a.t - a.doneT) * 14) * 0.25;
-        if (hang) Object.assign(o, { lean: 0.05 + sw * 0.3, lA: 0.35 + sw, lB: 0.7, rA: 0.25 - sw, rB: 0.6, aRp: 3.05, aRe: 0.05, aRq: 0.1, aLp: v === 'two' || v === 'poster' || v === 'rimpull' || v === 'shaq' ? 3.05 : 1.2, aLe: 0.1, aLq: 0.15 }); if (hang && (v === 'shaq' || v === 'rimpull')) Object.assign(o, { lA: 1.0 + sw, lB: 0.4, rA: 1.0 - sw, rB: 0.4, lS: 0.4, rS: 0.4 });
-        else Object.assign(o, { lean: 0.15, aRp: 2.0, aRe: 0.3, aLp: v === 'two' ? 2.0 : 1.0, aLe: 0.4, aLq: 0.4 });
+        if (hang) {
+          Object.assign(o, { lean: 0.05 + sw * 0.3, lA: 0.35 + sw, lB: 0.7, rA: 0.25 - sw, rB: 0.6, aRp: 3.05, aRe: 0.05, aRq: 0.1, aLp: TWOH[v] ? 3.05 : 1.2, aLe: 0.1, aLq: 0.15 });
+          if (v === 'shaq' || v === 'rimpull') Object.assign(o, { lA: 1.0 + sw, lB: 0.4, rA: 1.0 - sw, rB: 0.4, lS: 0.4, rS: 0.4 });
+        } else Object.assign(o, { lean: 0.15, aRp: 2.0, aRe: 0.3, aLp: TWOH[v] ? 2.0 : 1.0, aLe: 0.4, aLq: 0.4 });
       }
       M(o);
       { const w = dunkIKw(pl, a); if (w > 0) aimArms(pl, T, a, w); }
+      if (a && !dn && (v === 'two' || v === 'one' || v === 'tomahawk') && !a.alley) {
+        // 双手合拢后球心在两腕之间。按前臂占比限制仰角，球从额前过，单手则从肩外稍晚压向筐口。
+        const two = v === 'two', press = two ? 1 : v === 'tomahawk' ? rimPhase(u, .58, .83) : rimPhase(u, .52, .82);
+        T.lean -= .17 * (two ? rimPhase(u, .43, .69) : press);
+        for (const arm of ['aR','aL']) {
+          if (!two && (arm === 'aR') !== (a.hand > 0)) continue;
+          const limit = (two ? 2.45 : 2.56) - .48*T[arm+'e'];
+          T[arm+'p'] = lerp(T[arm+'p'], Math.min(T[arm+'p'], limit), press);
+        }
+      }
+      if (dn && !a.alley && !pl.contactFall) finishFollow(pl, T, a, true);
     }
     else if (an === 'alleyReach') {
       const u = sm(clamp(a.t / 0.14, 0, 1));
