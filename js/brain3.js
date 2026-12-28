@@ -1067,10 +1067,11 @@
       // 时间充足、有人跟出来时可提到更高处，或沿弧多运几步迎向搭档。已到边线就不再向外绕。
       const freedom = clamp((clock-5)/3) * clamp((2.85-dist(p,mark))/.95) * clamp((d-6.65)/1.1);
       const lift = clamp((.34-rhythm)/.24) * freedom * (1.65 + touch + .65*mobile + .6*pull);
-      const alongArc = clamp((rhythm-.75)/.2) * freedom * (1-wing) * clamp((gap-3)/4) * clamp(1-shade);
+      // 横移中领防人会落后。按双方到位时间留一小步纵深，避免持球人绕到掩护人背后。
+      const alongArc = clamp((rhythm-.66)/.3) * freedom * (1-wing) * clamp((gap-3)/4) * clamp(1-shade);
       const baseDepth = Math.max(local, Math.min(d+1.6, Math.max(7.65,arc)));
-      depth = baseDepth + Math.min(lift, Math.max(0,11.5-baseDepth));
-      across = across * (1 - .14*(depth-baseDepth)) + alongArc * (2 + burst);
+      depth = baseDepth + Math.min(lift + .75*alongArc, Math.max(0,11.5-baseDepth));
+      across = across * (1 - .14*lift) + alongArc * (1.3 + .7*burst);
     }
     return offset(p, h, d - Math.sqrt(depth ** 2 - across ** 2), -side * across);
   }

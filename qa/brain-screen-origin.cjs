@@ -50,6 +50,8 @@ function test({x=0,y=4.65,qx=6.8,qy=9,side=1,attack='auto',gap=1.95,clock=14,see
 const pinned=[
   {y:1},{y:2.2},{x:1.7,y:2.1,qx:5.8,qy:7.1},{x:3.5},
   {x:5.8,y:6.7,qx:0,qy:4.5,attack:'pick'},{x:5.5,y:6.6,attack:'pick'},
+  // 持球人可在搭档站定当拍改走突破角度，掩护人仍按收到的呼叫保留强侧。
+  {x:5.7,y:5.5,qx:6.7,qy:8.3,attack:'pick'},
   {y:1,key:'holiday',big:'robwilliams'},{y:1.4,qx:4,qy:6,key:'curry',big:'robwilliams'}
 ];
 function verifySide(side){
