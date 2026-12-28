@@ -2169,9 +2169,22 @@
   function boardGrip(k, pl, board) {
     const [x,y,z] = board.center, c = Math.cos(pl.face), s = Math.sin(pl.face);
     const ball = [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z];
+    // 高板耸肩，肩带向上转，锁骨和两段手臂保持原长。收球时随高度放下肩膀。
+    const lift = Math.max(0, Math.min(1, (z / pl.h - 0.83) / 0.22));
+    const down = Math.max(0, Math.min(1, (0.56 - z / pl.h) / 0.24));
+    // 地板球先屈髋再探掌；球还很远时双臂留在准备位置，不隔人追着球心跑。
+    const bend = pl.z <= 0.05 ? Math.max(0, Math.min(1, (0.32 - z / pl.h) / 0.19)) : 0;
+    const ready = board.held ? 1 : Math.max(0, Math.min(1, (1.65-Math.hypot(x,y))/0.5,
+      (1.65-z/pl.h)/0.28, 1-bend*Math.max(0, 1-pl.pose.lean/0.9)));
     for (const side of ['L','R']) {
       const sign = side === 'R' ? 1 : -1, guide = sign !== board.side ? board.trail : 0;
       const sh = k['sh'+side], el = k['el'+side], hd = k['hand'+side];
+      if (lift > 0) {
+        const a = lift * (1-guide) * 0.48, x = sh[0]-k.chest[0], y = sh[1]-k.chest[1], z = sh[2]-k.chest[2];
+        const r = Math.hypot(x,y) || 1, scale = Math.cos(a) - z/r*Math.sin(a) - 1;
+        const dz = r*Math.sin(a) + z*(Math.cos(a)-1);
+        for (const v of [sh, el, hd, k['fg'+side]]) { v[0] += scale*x; v[1] += scale*y; v[2] += dz; }
+      }
       const length = distance3(sh, el) + distance3(el, hd), d = distance3(sh, ball);
       if (d < 0.001) continue;
       const radius = BALL_R * 0.96;
@@ -2190,13 +2203,18 @@
         const low = [sh[0] + c*0.34 + s*sign*0.12, sh[1] + s*0.34 - c*sign*0.12, sh[2] + 0.08];
         for (let i=0; i<3; i++) end[i] = lerpN(end[i], low[i], guide);
       }
+      if (ready < 1) {
+        const factor = Math.min(1, length / (distance3(sh,end) || 1));
+        for (let i=0; i<3; i++) end[i] = lerpN(hd[i], sh[i]+factor*(end[i]-sh[i]), ready);
+      }
       gripArm(k, side, end, false, true, true);
       // 接触后指节顺球面弯向前上方，不保留原先直指天空的手指方向。
       const palm = k['hand'+side], gap = distance3(palm, ball);
       if (gap > BALL_R || gap < 0.001) continue;
       const len = distance3(palm, k['fg'+side]), normal = palm.map((v,i) => (v-ball[i])/gap);
-      const dotF = normal[0]*c + normal[1]*s + 0.55*normal[2];
-      const tangent = [c,s,0.55].map((v,i) => v - dotF*normal[i]);
+      const up = lerpN(0.55, -0.78, down);
+      const dotF = normal[0]*c + normal[1]*s + up*normal[2];
+      const tangent = [c,s,up].map((v,i) => v - dotF*normal[i]);
       const bend = Math.min(1, len / (2*gap));
       const scale = Math.sqrt(1-bend*bend) / (Math.hypot(...tangent) || 1);
       k['fg'+side] = palm.map((v,i) => v + len*(scale*tangent[i] - bend*normal[i]));
