@@ -38,7 +38,8 @@ function loadVersion(old=false) {
   if (!old) return load(null,()=>.36,true);
   const fs=require('node:fs'), path=require('node:path'), {execFileSync}=require('node:child_process');
   const read=fs.readFileSync;
-  const src=execFileSync('git',['show','699544c:js/game.js'],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
+  const rev=old==='1cec278'?'1cec278':'699544c';
+  const src=execFileSync('git',['show',rev+':js/game.js'],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
   try {
     fs.readFileSync=function(file,...args){
       return path.basename(file)==='game.js' ? src : read.call(this,file,...args);
@@ -51,11 +52,11 @@ if (typeof module!=='object') { root.NewShots={play,cases}; return; }
 module.exports={play,cases,loadVersion};
 if(require.main!==module) return;
 const assert=require('node:assert/strict');
-const prev=loadVersion(true), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
+const prev=loadVersion(true), scene=loadVersion('1cec278'), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
 const stat={runs:0,forms:0,positive:0,negative:0,roster:{crown:0,sweep:0,stride:0,bow:0},
   minFace:1,maxPalm:0,maxStep:0,maxOrigin:0,minSplit:1};
 const frames=[];
-for(const PH of [prev,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
+for(const PH of [prev,scene,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
 
 function trial(PH,id,options) {
   const label=id+' '+JSON.stringify(options), trace=[], poses=[];
@@ -125,10 +126,19 @@ function compare(id,options={},expected=id) {
   assert.equal(left.a.shotVariant,undefined);
   assert.equal(right.a.shotVariant,expected||undefined,label+' 触发');
   assert.deepEqual(right.result,left.result,label+' 计时、干扰与结果');
+  // 三版同输入。四套情境版的普通投篮仍须与最初版本逐帧一致；个人包版只许更换普通动作。
+  const prior=trial(scene,id,options), same=expected?right:left;
+  assert.equal(prior.a.shotVariant,expected||undefined,label+' 情境版触发');
+  assert.deepEqual(prior.result,left.result,label+' 情境版时钟与结果');
+  assert.deepEqual(prior.trace,same.trace,label+' 原球路与条');
+  assert.deepEqual(prior.poses,same.poses,label+' 原姿势');
+  assert.equal(dist(prior.launch,same.launch),0,label+' 原离手点');
   if(!expected){
-    assert.deepEqual(right.trace,left.trace,label+' 原球路与条');
-    assert.deepEqual(right.poses,left.poses,label+' 原姿势');
-    assert.equal(dist(right.launch,left.launch),0,label+' 原离手点');
+    const key=options.key||cases[id].key;
+    assert.equal(right.a.personalShot?.id,next.game.personalShot(next.game.ARCH[key]).id,label+' 个人包');
+    assert.notDeepEqual(right.trace,left.trace,label+' 新举球路径');
+    assert.notDeepEqual(right.poses,left.poses,label+' 新脚步');
+    assert(dist(right.launch,left.launch)>.001,label+' 新离手点');
     stat.negative++;
     return;
   }

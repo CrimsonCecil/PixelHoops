@@ -6396,6 +6396,198 @@
     a.csB = k;
   }
   const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
+  // 个人基础动作的三个实姿关键帧。每行依次为左右髋屈、膝屈、腿外展，再是前倾、肩转、侧倾（弧度）。
+  // 均按右手描述，下游统一镜像。分开保留落脚、发力、空中姿态，避免只换一条出手线。
+  const SHOT_PLANT = {
+    narrow: ['窄立', .32,.61,.04, .32,.61,.04, .14,0,0],
+    probe:  ['探步', .19,.72,.12, .51,.54,.06, .22,.28,-.13],
+    angle:  ['斜插', .47,.59,.20, .18,.68,.04, .14,-.32,.12],
+    hop:    ['并步', .54,.96,.03, .56,.98,.02, .34,.11,-.04],
+    pivot:  ['拧脚', .34,.67,.08, .45,.65,.28, .06,.51,.14],
+    trail:  ['拖步', .08,.71,.17, .52,.76,.11, .35,.14,.17],
+    heel:   ['跟步', .48,.92,.24, .15,.50,.03, .25,-.11,-.17],
+    check:  ['截步', .51,.63,.04, .24,.97,.27, .09,.39,.04],
+    level:  ['平蹲', .53,1.06,.23, .53,1.06,.23, .32,0,0],
+    open:   ['开步', .34,.75,.41, .46,.82,.05, .12,.32,-.23],
+    rock:   ['后坐', .26,.84,.22, .34,1.02,.17, .04,-.16,.04],
+    switch: ['换步', .69,.89,.18, .19,.87,.11, .38,-.29,.07],
+    strut:  ['撑步', .37,.72,.36, .36,.68,.36, .08,.10,0],
+    press:  ['侧压', .51,1.13,.13, .23,.52,.39, .25,.08,.23],
+    brace:  ['踏稳', .20,.61,.38, .64,1.02,.24, .36,.40,-.06],
+    pull:   ['抽步', .53,.73,.29, .09,.66,.31, .28,.18,-.14],
+    wide:   ['宽蹲', .57,1.12,.43, .57,1.12,.43, .39,.01,0],
+    wedge:  ['岔步', .13,.86,.28, .58,.62,.31, .11,.34,.10],
+    sink:   ['沉髋', .75,1.31,.32, .49,1.18,.16, .41,-.22,-.12],
+    stamp:  ['顿步', .25,.66,.20, .70,1.17,.38, .15,-.13,.24]
+  };
+  const SHOT_DRIVE = {
+    rise:   ['直蹬', .11,.24,.08, .11,.24,.08, .04,0,0],
+    tilt:   ['倾身', .26,.55,.18, .36,.41,.06, .35,.12,-.17],
+    edge:   ['侧蹬', .08,.35,.31, .39,.54,.06, .12,-.29,.13],
+    spring: ['弹起', .34,.71,.04, .34,.71,.04, .27,.19,.02],
+    seat:   ['坐起', .29,.77,.26, .21,.73,.18, .01,.17,.03],
+    tuck:   ['收步', .39,.52,.04, .12,.48,.09, .19,-.36,.08],
+    drive:  ['抢蹬', .04,.59,.13, .49,.47,.15, .25,.32,-.07],
+    snap:   ['拧起', .19,.43,.10, .22,.31,.28, .02,.54,.19],
+    stack:  ['并膝', .44,.83,.08, .27,.62,.13, .31,-.10,-.11],
+    load:   ['压蹬', .14,.38,.35, .44,.78,.17, .19,.15,.25],
+    sweep:  ['横蹬', .31,.49,.39, .14,.29,.14, .03,.32,-.17],
+    quick:  ['快拔', .03,.19,.12, .31,.32,.09, -.10,.15,.13],
+    square: ['正拔', .19,.41,.29, .19,.41,.29, .24,-.18,.02],
+    spin:   ['转肩', .42,.51,.23, .18,.65,.14, .10,.46,-.16],
+    push:   ['推髋', .02,.36,.23, .29,.67,.30, -.12,-.08,-.06],
+    chase:  ['追步', .49,.63,.21, .06,.51,.04, .36,.02,.19],
+    power:  ['强起', .39,.81,.35, .39,.81,.35, .34,.04,-.05],
+    split:  ['分腿', .31,.43,.18, .08,.72,.40, .18,-.26,-.17],
+    lean:   ['展胸', .29,.48,.14, .32,.42,.37, -.09,.22,-.17],
+    whip:   ['甩肩', .05,.45,.36, .34,.59,.16, .30,-.44,.02]
+  };
+  const SHOT_AIR = {
+    hang:   ['悬腿', .04,.13,.04, .04,.13,.04, .03,0,0],
+    curl:   ['卷腿', -.13,.51,.09, -.14,.50,.07, .16,.16,-.04],
+    skim:   ['前摆', .35,.18,.09, .32,.18,.11, -.12,.03,.03],
+    heel:   ['勾踵', -.05,.67,.22, .18,.29,.07, .06,.34,.14],
+    shear:  ['剪步', .37,.22,.12, -.22,.40,.20, -.02,-.19,.16],
+    spear:  ['探足', -.16,.25,.17, .47,.26,.05, -.12,.26,-.11],
+    knee:   ['提膝', .08,.34,.07, .69,.83,.19, .11,.16,.15],
+    tuck:   ['屈膝', .45,.72,.05, .41,.69,.05, .17,-.05,-.06],
+    still:  ['平展', .13,.23,.31, .13,.23,.31, -.02,.07,-.02],
+    scull:  ['摆膝', .57,.66,.30, -.08,.29,.12, .00,.30,-.10],
+    turn:   ['转体', .06,.35,.30, .24,.19,.03, -.03,.49,.17],
+    arch:   ['展腰', -.13,.22,.12, .02,.37,.21, -.21,-.12,.05],
+    fold:   ['收胫', .23,.72,.25, .05,.51,.15, .04,-.29,.09],
+    toe:    ['垂足', -.12,.08,.14, .12,.11,.07, .17,-.23,-.15],
+    sail:   ['偏摆', .21,.17,.40, .08,.31,.12, -.06,-.27,-.20],
+    reach:  ['侧伸', .31,.38,.08, -.09,.12,.34, .13,.38,-.19],
+    fan:    ['开膝', .34,.58,.35, .35,.59,.35, .11,-.05,.02],
+    back:   ['收跟', .25,.25,.09, -.07,.68,.26, -.15,.20,.08],
+    float:  ['挺身', .18,.15,.17, .15,.16,.15, -.18,.34,-.07],
+    tall:   ['高悬', -.17,.22,.31, -.13,.31,.25, .04,.01,.18]
+  };
+  // 胸前局部坐标，米。起球、引球控制点、举到投篮兜、肘外展和提球拍差。
+  const SHOT_UPPER = {
+    cradle: ['腰前托起', .00,.32,-.21, .23,.42,-.10, .10,.29,.17, .24, .06],
+    rack:   ['肩侧架球', .21,.25,-.10, .36,.21,.19, .19,.20,.27, .30,-.04],
+    chest:  ['胸口直推', .01,.28,.00, .00,.47,.05, .04,.35,.12,-.21,-.07],
+    pocket: ['贴身上提', .11,.21,-.19, .07,.25,.12, .10,.18,.28,-.18, .02],
+    scoop:  ['侧腰翻举', .26,.23,-.18, .22,.51,-.04, .04,.29,.20, .28, .04],
+    chin:   ['颌下环举',-.15,.26,-.07,-.08,.40,.24, .08,.26,.23,-.18,-.02],
+    shelf:  ['平肩横移',-.16,.35,.01, .31,.40,.04, .18,.26,.18, .18,-.06],
+    cap:    ['额前上翻', .01,.32,-.06, .01,.42,.34, .04,.14,.33,-.13,-.10],
+    basket: ['抱球外送', .05,.20,-.18,-.10,.38,-.08, .13,.38,.15, .24, .09],
+    circle: ['绕肘提球', .03,.32,-.13, .44,.31,.07, .13,.19,.25, .36, .02],
+    window: ['举过眉心',-.09,.30,-.13,-.13,.34,.21, .01,.19,.31, .06,-.02],
+    point:  ['推举前探', .16,.25,-.03, .09,.55,.19, .12,.33,.24,-.22,-.08],
+    cross:  ['斜兜上提',-.20,.31,-.15, .12,.36,.01, .20,.18,.27,-.08, .07],
+    reel:   ['回拉贴肩', .25,.34,-.08, .28,.39,.29, .12,.15,.29, .12, .04],
+    hook:   ['勾转引球', .19,.26,-.17,-.18,.40,.03, .04,.25,.21, .19, .03],
+    zip:    ['短程快举', .17,.29,.03, .19,.24,.20, .16,.15,.32,-.23,-.11],
+    loop:   ['反向兜球', .20,.24,-.07, .05,.47,-.12,-.04,.26,.22, .16, .08],
+    fan:    ['展肘外举',-.04,.36,-.06, .32,.52,.04, .23,.25,.21, .35, .04],
+    bridge: ['过顶移球',-.10,.30,.01,-.15,.24,.33, .11,.14,.34, .23,-.05],
+    bow:    ['弓步引球', .04,.37,-.10, .39,.24,.20, .18,.12,.28,-.12,-.01]
+  };
+  // 离手点、主手肩屈/外展、辅手肩屈/外展/屈肘、留手毫秒、送球拍差。
+  const SHOT_FINISH = {
+    push:  ['平腕前推', .10,.40,.365,-.33,.04,-.32,.14,.38, 119,-.065],
+    arc:   ['展开双臂', .22,.30,.405,-.09,.30,-.24,.68,-.11,172,-.035],
+    tuck:  ['收肘压腕', .04,.28,.430,-.14,-.07,-.65,-.13,.67,126, .02],
+    trail: ['斜向跟球', .23,.24,.460, .03,.25,-.35,.31,.28,186, .05],
+    drop:  ['沉肩卸手', .13,.33,.420,-.25,.03,-.69,.29,-.13,96,-.055],
+    high:  ['高伸撤掌', .18,.10,.530, .16,.07,-.42,.48,.44,195, .06],
+    open:  ['向外拨球', .26,.26,.380,-.19,.35,-.27,.64,.25,134,-.02],
+    flick: ['直腕留手', .09,.15,.520, .12,.01,-.32,.09,.15,228, .04],
+    hook:  ['向内扣腕', .01,.23,.465,-.06,-.12,-.26,.48,.53,147, .065],
+    sweep: ['平伸侧撤', .05,.36,.405,-.27,.00,-.38,.77,-.09,201,-.045],
+    sky:   ['高架外翻', .22,.16,.500, .08,.24,-.61,.32,.34,180, .03],
+    float: ['指尖长随', .12,.26,.475, .00,.06,-.16,.37,.02,235,-.015]
+  };
+  const shotStages = { plant:SHOT_PLANT, drive:SHOT_DRIVE, air:SHOT_AIR, upper:SHOT_UPPER, finish:SHOT_FINISH };
+  const shotKeys = {}, personalShotCatalog = { base:{} }, personalShots = new WeakMap();
+  for (const [stage,table] of Object.entries(shotStages)) {
+    shotKeys[stage] = Object.keys(table);
+    personalShotCatalog[stage] = Object.freeze(Object.fromEntries(Object.entries(table).map(([k,v])=>[k,v[0]])));
+  }
+  function personalShot(arch) {
+    // 用同一人的基础卡做锚，跨赛季不因短期状态换动作，也不按编号或总评分轮换。
+    const a = arch.baseKey ? ARCH[arch.baseKey] || arch : arch;
+    const cached = personalShots.get(a);
+    if (cached) return cached;
+    const form = a.form || 'std', f = SF[form] || SF.std, m = f.motion;
+    // 以同身高的常见体重与速度为基准，结合原动作里的步幅、转肩和单双段。
+    // 分界按球员库分布定标。每行由身体条件选择，行内按技术特点选择，分档不写回能力。
+    const band = (x,...cuts) => cuts.reduce((i,c)=>i+(x>c),0);
+    const h = a.h - 1.98;
+    const frame = a.bw-.95 - 1.05*h + .12*(a.str-.63);
+    const pace = a.spd-.735 + .40*h + .20*(a.hnd-.65) + .035*(m.stride-1);
+    const spring = a.vert-.665 + .25*(a.dunk-.55) - .12*h;
+    const brake = a.acc-a.spd + .4*(a.agi-a.spd) + .12*(a.fade-.48) - .24*(a.vert-.665) + .018*(m.turn-1);
+    const reach = h + .25*(a.wing-1);
+    const pull = a.mid-.68 + .2*(a.three-.63) - .35*(a.lay-.69) + .40*h - (f.two ? 0 : .03);
+    const control = a.hnd-.65 + .6*h - .3*(a.spd-.73) + .15*(m.lift-.63) - .25*m.side;
+    const range = a.three-.63 - .8*(a.mid-.68) + .55*m.forward - .20*m.height;
+    const touch = a.ft-.74 - .5*(a.mid-.68);
+    const extension = a.fade-.48 + .22*(a.post-.5) - .35*(a.dunk-.55);
+    const plant = shotKeys.plant[4*band(frame,-.062,-.025,.009,.052)+band(pace,-.038,.002,.047)];
+    const drive = shotKeys.drive[4*band(spring,-.037,-.013,.01,.056)+band(brake,-.029,-.018,-.008)];
+    const air = shotKeys.air[4*band(reach,-.075,-.024,.027,.077)+band(pull,-.049,-.012,.036)];
+    const upper = shotKeys.upper[4*band(control,-.069,-.024,.009,.05)+band(range,-.19,-.012,.042)];
+    const finish = shotKeys.finish[3*band(touch,-.048,-.008,.029)+band(extension,-.031,.024)];
+    const base = plant+'-'+drive+'-'+air, baseName = SHOT_PLANT[plant][0]+SHOT_DRIVE[drive][0]+SHOT_AIR[air][0];
+    const upperName = SHOT_UPPER[upper][0], finishName = SHOT_FINISH[finish][0];
+    const value = Object.freeze({id:base+'/'+upper+'/'+finish, name:baseName+'·'+upperName+'·'+finishName,
+      base,baseName,plant,drive,air,upper,upperName,finish,finishName,form,rhythm:f.two?'两段':'连送'});
+    personalShots.set(a,value);
+    return value;
+  }
+  const shotJoints = ['lA','lB','lS','rA','rB','rS','lean','yaw','tilt'];
+  function personalBase(o,a,t,jT,ideal) {
+    const s = a.personalShot, step = SHOT_PLANT[s.plant], drive = SHOT_DRIVE[s.drive], air = SHOT_AIR[s.air];
+    const ground = t/jT, flight = (t-jT)/Math.max(.05,ideal-jT);
+    // 接稳时已预压，运后多留一拍制动。只在原时钟内移重心，不额外移动人物或延迟离手。
+    const stop = a.plant==='brake', ready = a.plant==='catch';
+    const land = sm(clamp(ground/(ready?.38:.51),0,1));
+    const rise = sm(clamp((ground-(stop?.6:.50))/(stop?.38:.42),0,1));
+    const open = sm(clamp((flight+.02)/.57,0,1));
+    const stay = a.released ? 1-sm(clamp((a.t-a.relT-.05)/.18,0,1)) : 1;
+    const mix = land*stay*(ready?.56:.72);
+    for (let i=0; i<shotJoints.length; i++) {
+      const key = shotJoints[i], j = i+1;
+      const target = lerp(lerp(step[j],drive[j],rise),air[j],open);
+      o[key] = lerp(o[key] || 0,target,mix);
+    }
+    if (stop) {
+      o.rA += .18*land*(1-open); o.lA -= .08*land*(1-open);
+      o.yaw += .14*land*(1-open);
+    }
+  }
+  function personalBeats(a) {
+    const s = a.personalShot, b = a.meter.beats, air = a.ideal-b.jump;
+    const lift = 1.8*SHOT_UPPER[s.upper][11], stroke = 2*SHOT_FINISH[s.finish][10];
+    b.lift = clamp(b.lift+b.jump*lift,.11*b.jump,.64*b.jump);
+    // 送球段至少留全程的 14%，让远景短条的送球刻度与绿窗分开；贴防不能改变动作节奏。
+    b.push = clamp(b.push+stroke*air,b.jump+.46*air,Math.min(b.jump+.81*air,a.ideal*.86));
+    b.set = a.F.two ? clamp(b.set+lift*air,b.jump+.24*air,b.push-.055*air) : b.push;
+  }
+  function personalLine(pl,a,line) {
+    const s = a.personalShot, u = SHOT_UPPER[s.upper], f = SHOT_FINISH[s.finish];
+    const b = a.meter.beats, t = a.relT ?? a.t, {up,send} = PH.shotP.progress(b,a.ideal,t);
+    const H = 1+(pl.h/1.95-1)*1.55, side = a.lefty ? -1 : 1;
+    // 保留原包的出手高低。低运球从实际持球侧横收，胸传减少下沉，急停向前捞再拉回投篮肩。
+    const early = 1-sm(clamp(up*1.7,0,1)), dip = sm(clamp(t/b.lift,0,1))*early;
+    const pos = i => H*lerp(lerp(lerp(u[i],u[i+3],up),lerp(u[i+3],u[i+6],up),up),f[i],send);
+    line.x = lerp(line.x,side*(pos(1)-.15*b.cross*early),.59);
+    line.y = lerp(line.y,pos(2)+(a.plant==='brake'?.10:.035*b.cross)*dip,.59);
+    line.z = lerp(line.z,pos(3)+(a.plant==='catch'?.09:-.035)*dip,.59);
+    return line;
+  }
+  function personalFollow(T,a) {
+    const f = SHOT_FINISH[a.personalShot.finish], ms = (a.t-a.relT)*1000;
+    const hold = sm(clamp(ms/90,0,1))*(1-sm(clamp((ms-f[9])/135,0,1)));
+    const guide = a.lefty?'aR':'aL', main = a.lefty?'aL':'aR';
+    T[main+'p'] += f[4]*hold; T[main+'q'] += f[5]*hold;
+    T[guide+'p'] += f[6]*hold; T[guide+'q'] += f[7]*hold; T[guide+'e'] += f[8]*hold;
+  }
   // 场景动作叠在个人投篮包上。起势、弧线控制点、定球、离手均为胸前局部坐标（投篮手侧、前、高）。
   // 分拍依次是地面提球、腾空后定球和送球的比例，不动原包的起跳、最佳松手和判定窗。
   const SHOT_ROUTES = {
@@ -6505,6 +6697,7 @@
     } else if (a.v === 'pullup' && pl.speed >= 3.8) return a.F.two ? 'bow' : 'stride';
   }
   function shotRoute(pl, a, line) {
+    if (a.personalShot) return personalLine(pl,a,line);
     const route = MOVING_FORMS[a.movingForm] || SHOT_ROUTES[a.shotVariant];
     if (!route) return line;
     const [from,via,top,out] = route.path;
@@ -6726,6 +6919,10 @@
         a.meter.label = name;
       }
       a.meter.beats = shotBeats(pl, a);
+      if (a.load && !route && !a.skill && !catchFeint && (v === 'set' || v === 'pullup')) {
+        a.personalShot = personalShot(pl.arch);
+        personalBeats(a);
+      }
     }
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = a.carry || 0;
@@ -11911,6 +12108,7 @@
       // 贴球后再绕肩腕轴调整肘部。姿势自带角度，回放不依赖当前 action。
       const f = a.F;
       P.shotElbow = clamp(f.motion.flare + (f.q - .1) * 1.1 + (f.setE - 1.25) * .55, -.28, .42);
+      if (a.personalShot) P.shotElbow = lerp(P.shotElbow,SHOT_UPPER[a.personalShot.upper][10],.72);
     } else if (P.shotElbow != null) delete P.shotElbow;
     if (a?.highCatch && !a.released && T.shotSupport) P.shotFloor = a.highCatch;
     else if (P.shotFloor) delete P.shotFloor;
@@ -12163,6 +12361,7 @@
               o.rS += style.width * .42 * open;
               o.lean += motion.lean * up;
             }
+            if (a.personalShot) personalBase(o,a,t,jT,TI);
             if (a.shotVariant) {
               // 单脚提膝、双脚蹬伸和空中剪腿分别收回，跟随原来的落地时钟。惯用手在下方统一镜像。
               const stay = rel ? 1-sm(clamp((a.t-a.relT-.04)/.17,0,1)) : 1;
@@ -12561,9 +12760,9 @@
       T.lA += c * 0.6; T.rA += c * 0.6; T.lB += c * 1.3; T.rB += c * 1.3; T.lean += c * 0.45;
     }
     if (PH.gait) PH.gait.post(pl, T, an, a);
-    if (a?.movingForm && T.shotLine) shotRoute(pl, a, T.shotLine);
+    if (T.shotLine && (a?.personalShot || a?.movingForm || a?.shotVariant)) shotRoute(pl,a,T.shotLine);
+    if (a?.personalShot && a.released) personalFollow(T,a);
     if (a?.shotVariant) {
-      if (T.shotLine) shotRoute(pl, a, T.shotLine);
       if (a.released) {
         const guide = a.lefty ? 'aR' : 'aL', main = a.lefty ? 'aL' : 'aR';
         const ms = (a.t-a.relT)*1000, hold = sm(clamp(ms/95,0,1))*(1-sm(clamp((ms-160)/115,0,1)));
@@ -17049,6 +17248,12 @@
   };
   // 角色、体型及技术倾向落定后分配一次。赛季卡继承球员动作，实战与选人页共用同一版本。
   for (const a of Object.values(ARCH)) a.form = assignShotForm(a);
+  for (const a of Object.values(ARCH)) {
+    const s = personalShot(a);
+    personalShotCatalog.base[s.base] = s.baseName;
+  }
+  Object.freeze(personalShotCatalog.base);
+  Object.assign(PH.game,{personalShot,personalShotCatalog:Object.freeze(personalShotCatalog)});
   PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();
