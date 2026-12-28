@@ -1027,7 +1027,7 @@
   }
 
   // 呼叫时确定一次会合点。沿持球人到篮筐的方向量纵深，侧移朝向搭档，不预支队友的下一拍。
-  function linkSpot(p, q, mark, h, side, exchange, high) {
+  function linkSpot(p, q, mark, h, side, exchange, high, clock, rhythm) {
     const d = dist(p, H), other = dist(q, H), gap = dist(p, q);
     const next = mark?.visible ? project(mark, 0.16) : p;
     // 中锋从外围发起递手时，最近的防守人也可能远在接应人身边，不能把侧翼跟防算成贴身堵肩。
@@ -1054,20 +1054,29 @@
       const burst = clamp((p.r.spd - 0.6) / 0.3);
       const rim = clamp((q.r.oreb - 0.54) / 0.3);
       const base = 7.82 + 0.68 * touch - 0.42 * burst + 0.22 * relay - 0.1 * rim + 0.2 * pull;
-      // 接近弧线时多横移，给领防人和掩护人留出纵深。慢内线按能赶到的距离封顶。
+      // 弧边起手需要向外留出半步。已在更高处的呼叫，以本人预计落脚处为准，不能按射程拉回弧顶。
       const cushion = Math.max(0, 8.1 - base);
       const meeting = Math.min(base + 0.42 * cushion, 8.2 + 0.45 * mobile);
-      const width = 2.1 - 0.45 * side * p.x - 0.4 * shade + 0.36 * reach + 0.55 * cushion;
-      across = Math.min(gap * 0.34, clamp(width, 0.48, 2.4));
-      depth = meeting + 0.51 * reach + 0.22 * shade - 0.32 * clamp(4 - gap) - 0.24 * clamp(Math.abs(p.x) - 1.4);
-      depth = clamp(depth, 7.65, Math.min(d + 1.6, 9.5));
+      const wing = clamp((Math.abs(p.x) - 1.4) / 3);
+      const drift = side * (p.vx*h.y - p.vy*h.x);
+      const width = 2.1 - 0.45 * side * p.x - 0.4 * shade + 0.36 * reach + 0.55 * cushion + 0.24 * drift;
+      across = Math.min(gap * 0.34, clamp(width, 0.48, 2.4 - 1.45*wing));
+      const arc = meeting + 0.51 * reach + 0.22 * shade - 0.32 * clamp(4 - gap) - 0.24 * wing;
+      const stride = clamp(0.23 * scalar(p,h), -.65, .75);
+      const local = d - stride - .12 * clamp(gap - 6);
+      // 有时间且领防能跟出来，持球人可以多退一步引出空间；同一呼叫只选一次节奏。
+      const room = clamp((clock-5)/3) * clamp((2.75-dist(p,mark))/1.1) * clamp((d-6.65)/1.1);
+      const lift = clamp((.55-rhythm)/.48) * room * (1.4 + touch + .6*mobile + .5*pull);
+      const baseDepth = Math.max(local, Math.min(d+1.6, Math.max(7.65,arc)));
+      depth = baseDepth + Math.min(lift, Math.max(0,11.5-baseDepth));
+      across *= 1 - .14*lift;
     }
     return offset(p, h, d - Math.sqrt(depth ** 2 - across ** 2), -side * across);
   }
 
   // 球侧发起人只用自己看见的队友挑一个配合对象。选中的呼叫到下一拍才公开。
-  function askForHelp(view, mates, mark, gap, age, handler, returnBall, regroup) {
-    const p = view.self,
+  function askForHelp(view, mates, mark, gap, age, handler, returnBall, regroup, rhythm) {
+    const p = view.self, d = dist(p,H),
       designated = view.signal === 'pick';
     // 点名挡拆可以让刚传完球的大个回头掩护。已有顺下威胁时保留直接喂球的路线。
     if (returnBall && age > 2.8) return;
@@ -1076,8 +1085,7 @@
       gap > (designated ? 3.05 : 2.65) ||
       (!regroup && age > (designated ? 1.38 : 1.15)) ||
       speed(p) > (designated ? 4.65 : 3.9) ||
-      dist(p, H) < (regroup ? 4.55 : 5.2) ||
-      dist(p, H) > Math.max(8.45, Math.min(9.5, p.range)) ||
+      d < (regroup ? 4.55 : 5.2) ||
       (!designated && mates.some((q) => dist(q, H) < 2.9))
     ))
       return;
@@ -1090,25 +1098,30 @@
         !q.ready ||
         q.tired ||
         dist(q, H) < (designated ? 3.1 : 3.55) ||
-        dist(p, q) > 8.35 ||
+        dist(p, q) > (d>8.45 && view.clock>6 ? 10.8 : 8.35) ||
         scalar(q, axis(q, H)) > (designated ? 2.3 : 2) ||
         (!designated && q.id === p.lastFrom && (p.returns || !returnBall && age < .3))
       )
         continue;
       const gain = creator(q.r) - handler;
-      if (designated && q.id !== view.screener) continue;
       // 终结者在高位无安全传球线，仍用同一次交接呼叫，不临时改成另一套挡拆。
       if (returnBall && (!organizer(q) || q.lead < p.lead+.14 || dist(p,q)>6.6)) continue;
       const exchange = returnBall || (!designated && p.r.str >= 0.6 && gain > (regroup && organizer(q) ? .18 : .34));
       // 普通侧翼也能就近给挡。远距离叫挡仍优先找能站住身位、愿意掩护的队友。
       const fit = .48*q.r.str + .27*q.r.oreb + .25*q.screen;
       if (!designated && !exchange && (p.r.hnd < .56 || fit + .16*p.r.hnd - .03*dist(p,q) < .38)) continue;
-      const side = Math.sign((q.x - p.x) * h.y - (q.y - p.y) * h.x);
-      if (!side || Math.abs(p.x) > 5.05) continue;
+      let side = Math.sign((q.x - p.x) * h.y - (q.y - p.y) * h.x);
+      if (exchange && (!side || Math.abs(p.x)>5.05 || dist(p,q)>8.35 || d>Math.max(8.45,Math.min(9.5,p.range)))) continue;
+      // 掩护人的起点决定先试哪一肩，边线不够绕就让出内侧。正对着的搭档按持球手选边。
+      if (!side) side = p.hand;
+      if (!exchange && side*p.x>5.25) side = -side;
       const merit = (returnBall ? .36*gain + .34*p.r.str + .3*q.lead : exchange ? .55*gain+.45*p.r.str : fit) - .024*dist(p,q);
-      if (!best || merit > best.merit) {
+      // 点名只在首选搭档看不到、无法接应或赶不到时换人。
+      if (!best || (designated ? q.id===view.screener : merit > best.merit)) {
         // 弧顶和掩护人刚踩进线时也可向外拉到高位。已经落位的内线仍就近给肩。
-        const high = !exchange && dist(p, H) >= 6.5 && dist(q, H) >= 6.2;
+        const high = !exchange && d >= 6.5 && (dist(q, H) >= 6.2 || d>8.45 && dist(q,H)>4.5);
+        const spot = linkSpot(p, q, mark, h, side, exchange, high, view.clock, rhythm);
+        if (high && dist(q,spot) > .8 + (4.4 + 2.7*q.r.spd)*Math.min(1.7,view.clock-3)) continue;
         best = {
           signal: view.signal,
           exchange,
@@ -1120,7 +1133,8 @@
           regroup,
           start: view.f,
           high,
-          spot: linkSpot(p, q, mark, h, side, exchange, high)
+          highSide: high ? Math.sign(spot.x) || side : 0,
+          spot
         };
       }
     }
@@ -1133,7 +1147,8 @@
       h = axis(p, H),
       age = (view.f - link.start) / 60;
     if (!q || q.age > 12 || q.tired || age > 1.87 || (age > 0.7 && dist(p, q) > 3 && scalar(q, axis(q, p)) < 0.45)) return;
-    const value = 0.87 + 0.15 * link.merit + 0.065 * (age > 0) + 0.06 * (link.signal === 'pick');
+    const value = 0.87 + 0.15 * link.merit + 0.065 * (age > 0) + 0.06 * (link.signal === 'pick') +
+      (link.high ? .21 * clamp((dist(p,H)-8.1)/.9) * clamp((2.75-gap)/.8) : 0);
     if (link.exchange) {
       const side = link.side,
         spot = offset(p, h, -0.97, -side * 0.48);
@@ -1166,7 +1181,8 @@
         add('move', value, '高位接近持球侧，护球等队友绕肩', { route: 'offer', target, link });
       }
     } else {
-      const ready = dist(q, p) < 2.95 && speed(q) < 1.05;
+      const ready = dist(q, p) < 2.95 && speed(q) < 1.05 &&
+        (!link.high || view.pick?.s===q.id || defs.some(g=>dist(g,q)<1.1 && dist(g,p)<3));
       if (ready || link.using) {
         // 起步先到掩护人外肩，越肩后再内切。直接瞄准掩护身后会先撞上自己人。
         const across = ((p.x - q.x) * h.y - (p.y - q.y) * h.x) * link.side;
@@ -1737,6 +1753,7 @@
       mem.runwayAt = -Infinity;
       mem.startDepth = d;
       mem.offered = false;
+      mem.screenRhythm = null;
       mem.showBall = null;
       mem.flipAngle = null;
       mem.onCatch = p.receiving;
@@ -2554,7 +2571,8 @@
               dist(o.target, H) < 7.8 &&
               mates.find((q) => q.id === o.to)?.r.three >= 0.73
           );
-        const call = link || (begin && askForHelp(view, mates, around, gap, age, handler, returnBall,regroup));
+        const call = link || (begin && askForHelp(view, mates, around, gap, age, handler, returnBall,regroup,
+          mem.screenRhythm ??= view.sample()));
         if (call && (!pressured || call.exchange))
           useLink(
             view,
@@ -3030,8 +3048,14 @@
             const depth = dist(mark, H);
             // 防守人沉退就绕向他的前肩，保持一臂内能挡到。对手收得更深时仍可就地接应。
             const front = call.high && depth < 6.4 && dist(p, mark) < 3;
-            const target = !call.high ? offset(mark, u, -0.2, -call.side * 0.78)
+            let target = !call.high ? offset(mark, u, -0.2, -call.side * 0.78)
               : front ? offset(mark, axis(mark, H), -0.74, -call.side * 0.4) : offset(mark, u, -0.54, -call.side * 0.62);
+            // 远处先跑向约好的外肩，接近后按眼前的领防人微调。站定和撞挡仍看真实身体位置。
+            if (call.high && dist(p,mark)>3 && dist(owner,call.spot)>.6 && (dist(call.spot,H)>9.4 || Math.abs(call.spot.x)>3)) {
+              const shoulder = offset(call.spot,axis(call.spot,H),1,-call.side*.45);
+              const lead = clamp((dist(p,mark)-3)/3)*clamp((dist(owner,call.spot)-.6)/1.3);
+              target = safe(target.x+(shoulder.x-target.x)*lead,target.y+(shoulder.y-target.y)*lead);
+            }
             const edge = call.high ? Math.min(6.8, depth + 0.52) : 0;
             // 点名高位挡拆时持球人主动贴肩，已挨近也可以刹停，避免两人反复让位。
             const space = call.high && call.signal === 'pick' ? 0.78 : 0.85;
@@ -3130,7 +3154,7 @@
     }
     const stretch = clamp((r.three - 0.7) / 0.16) * (1 - 0.36 * handler);
     const deep = p.y > 10.95 && Math.abs(p.x) > 6.55 && readyArc;
-    const highSide = call?.high ? call.side : play?.highSide || 0;
+    const highSide = call?.highSide || play?.highSide || 0;
     const stationed =
       p.y > 10.65 &&
       Math.abs(p.x) > 6.12 &&
@@ -3629,7 +3653,7 @@
         phase: 'set',
         offball: d.opp !== h,
         side: s.x < d.x ? -1 : 1,
-        highSide: cs[h.id]?.link?.high && cs[h.id].link.mate === s.id ? cs[h.id].link.side : 0,
+        highSide: cs[h.id]?.link?.mate === s.id ? cs[h.id].link.highSide : 0,
         planted: { x: s.x, y: s.y }
       };
     }
@@ -4066,6 +4090,9 @@
         roll = { h:h.id, s:early.id, mark, side, roll:true, early:true, until:frame+50 };
       }
       if (!wall && !T.handoff && !early) applyScreen(api, h, choices, out, off);
+      // 实挡后掩护人可能因碰撞暂时失去站立资格。只保留已发生接触的接应，不延长掩护或减速。
+      if (!wall && P?.highSide && P.h===h && P.contact && !P.offball && T.pick!==P && !pick?.roll)
+        roll = { ...pick, roll:true, until:frame+50 };
       const c = choices[h.id];
       active = !early && c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
       if (c?.kind === 'pass' && c.route !== 'dish') send(h, G.players[c.to], c.pass, c.exchange || null, c.command && c.pass === 'alley' ? null : c);
