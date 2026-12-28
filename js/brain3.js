@@ -1263,7 +1263,7 @@
   }
   // 掩护后外弹和传后再接都要重新找一条能接、能投的线路。用持球人最近的
   // 位置避让他的突破方向。站到点后只在传球线仍开着时保留落点。
-  function perimeterLane(p, ball, mates, defs, old, route) {
+  function perimeterLane(p, ball, mates, defs, old, route, early = false) {
     const angle = Math.atan2(p.x, H.y - p.y);
     const previous = old?.route === route ? old.target : null;
     const spots = previous ? [previous] : [];
@@ -1280,7 +1280,9 @@
           room(mates, target, 0.19) < 2.2 || lane(p, target, mates, time) < 0.72) continue;
       const space = room(defs, target, time);
       const line = lane(ball, target, defs, clamp(range / 14, 0.18, 0.51));
-      if (space < 1.86 || room(defs, target) < 1.36 || line < 0.74 || lane(p, target, defs, time) < 0.52) continue;
+      // 假挡外弹要先刹住赶向领防人的速度。按转身后的相遇时刻检查跑道，传球线仍单独判断。
+      const turn = early ? clamp(-scalar(p, axis(p,target)) / 23, 0, .3) : 0;
+      if (space < 1.86 || room(defs, target) < 1.36 || line < 0.74 || lane(p, target, defs, time, .06 + turn) < 0.52) continue;
       const value = 0.17 * Math.min(space, 3.6) + 0.16 * Math.min(line, 1.55) - 0.094 * run + 0.27 * (target === previous);
       if (!best || value > best.value) best = { target, value, space };
     }
@@ -1291,6 +1293,29 @@
         lane(p, previous, mates, 0.32) > 0.52 && lane(p, previous, defs, 0.32) > 0.42)
       return { target: previous, value: 1 };
     return best;
+  }
+
+  // 只在赶向有球掩护的最后几步读防守。看见第二人扑球后，比一比抢身后与撤到弧外。
+  function earlyScreen(p, owner, mark, defs, mates, old, add) {
+    const gap = dist(p, mark);
+    if (gap < 1 || gap > 2.42 || dist(owner,p) > 2.9 || dist(mark,owner) > 1.85 ||
+        !owner.visible || owner.gathered || !mark.visible || mark.stun || mark.screened ||
+        p.stam < 15 || dist(p,H) < 4.5 || scalar(p,axis(p,mark)) < 1.2) return;
+    const show = defs.find(q => q !== mark && q.visible && !q.stun && !q.screened &&
+      dist(q,p) < 2.6 && dist(q,owner) < 2.55 && scalar(q,axis(q,owner)) > 1.25 &&
+      dist(project(q,.22),project(owner,.18)) < 1.94);
+    if (!show) return;
+    const side = Math.sign(p.x - mark.x) || 1;
+    const target = safe(side * 1.22, 11.7);
+    const run = lane(p,target,defs,.5);
+    const clear = run > .62 && room(defs,target,.35) > 1.7 &&
+      room(mates,target,.35) > 2.15 && lane(p,target,mates,.38) > .78;
+    const pop = p.r.three >= .73 && perimeterLane(p,owner,mates,defs,old,'pop',true);
+    const link = { early:true, forPlayer:owner.id, mark:mark.id, sprint:true };
+    if (clear) add('move', 1.06 + .15*p.play.roll + .07*Math.max(p.r.lay,p.r.dunk) + .04*Math.min(1,run),
+      '两人扑球，假挡抢身后', { ...link, route:'roll', target });
+    if (pop) add('move', 1.04 + .17*p.play.spot + .13*p.r.three + .07*(p.type==='stretch') + .04*pop.value,
+      '两人扑球，假挡外弹', { ...link, route:'pop', target:pop.target });
   }
 
   // 普通跑位看篮筐，运招手势按球场八向。估计会用到的动作包，真正的换手、衔接和位移仍由引擎执行。
@@ -1700,6 +1725,7 @@
       if (win.kind === 'post') out.post = win.post;
       for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command'])
         if (win[k] !== undefined) out[k] = win[k];
+      if (win.early) out.early = true;
       if (look) out.look = xy(look);
       return out;
     };
@@ -2860,7 +2886,7 @@
         // 顺下已有身位就继续冲。防守收进篮下或两人堵持球人，能投的大个再考虑外弹。
         const canPop = (holder || last) && p.stam > 12 && !urgency && d > 4.1 && r.three >= 0.73 &&
           (staying || (old?.route !== 'roll' && (seal || room(defs, ball) < 1.23)));
-        const pop = canPop && perimeterLane(p, ball, mates, defs, old, 'pop');
+        const pop = canPop && perimeterLane(p, ball, mates, defs, old, 'pop', play.early);
         if (pop) {
           const arrived = readyArc && dist(pop.target, p) < 0.54;
           const fit = 0.07 * (p.type === 'stretch') + 0.19 * clamp((r.three - 0.72) / 0.14) - 0.12 * clamp((explosive - r.three) / 0.18);
@@ -2879,6 +2905,8 @@
         } else {
           const mark = nearest(defs, owner);
           if (mark) {
+            if (!urgency && !view.manualWall && old?.route === 'ballScreen' && old.forPlayer === owner.id)
+              earlyScreen(p, owner, mark, defs, mates, old, add);
             // 高位掩护贴近领防人的外肩，向持球人一侧多走半步，等其站稳再绕肩。
             const depth = dist(mark, H);
             // 防守人沉退就绕向他的前肩，保持一臂内能挡到。对手收得更深时仍可就地接应。
@@ -3254,7 +3282,9 @@
       }
     }
     const look = holder || last || nearest(mates, p) || ball;
-    return finish(look);
+    // 临近掩护点时朝领防人的肩膀看，兼顾上提的内线。仍须自己看见队友和防守人。
+    const shoulder = call?.mate === p.id && !call.exchange && holder && dist(holder,p) < 3.35 && nearest(defs,holder);
+    return finish(shoulder || look);
   }
   // 单防封住近筐出手时，抬球也是一个得分手段。只认亲眼看见的离地和落地，
   // 不预判防守人的按钮，不指定他起跳。新协防、队友接应和真正的空篮每拍重新比较。
@@ -3892,9 +3922,15 @@
           }
         }
       }
+      // 跑位真正胜出后再结束呼叫。沿用普通顺下的接应窗口，不创建站定、接触或掩护加成。
+      const early = link && choices[link.mate]?.early && choices[link.mate];
+      if (early) {
+        const side = Math.sign(G.players[early.mark].x - G.players[link.mate].x) || -1;
+        roll = { h:h.id, s:link.mate, mark:early.mark, side, roll:true, early:true, until:frame+50 };
+      }
       if (!wall && !T.handoff) applyScreen(api, h, choices, out, off);
       const c = choices[h.id];
-      active = c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
+      active = !early && c?.link ? { owner: h, acquired: T.acquired, call: c.link } : null;
       if (c?.kind === 'pass' && c.route !== 'dish') send(h, G.players[c.to], c.pass, c.exchange || null, c.command && c.pass === 'alley' ? null : c);
       return out;
     }
