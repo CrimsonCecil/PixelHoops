@@ -1156,6 +1156,9 @@
       if (a.postFake) return;  // 背身晃肩与高举各自控球，不能被普通假投持续举球覆盖。
       if (an === 'shoot' && (a.type !== 'shot' || !a.V || a.V.hook)) return;
       if (a.stride && a.t < a.stride.T) return;
+      // 高速急停和高低接球有独立的提膝动作，不经过个人脚步。收脚权重随姿势存入录像。
+      if (a.shotVariant && an==='shoot')
+        T.footShot=sm(a.t/.075)*(a.released ? 1-sm((a.t-a.relT-.08)/.17) : 1);
       if (an === 'fake' && a.type !== 'fake') return;
       const GM = PH.game || {}, K = GM.K || {}, F = (a.F) || (GM.SF && GM.SF.std) || { setP: 2.7, dip: 1, two: true };
       const sd = (an === 'fake' ? pl.arch && pl.arch.lefty : a.lefty) ? -1 : 1, D = dims(pl, T), H = D.Hh, hd = D.head;
@@ -1984,6 +1987,18 @@
       pelZ = lerpN(pelZ, floor + height, stride);
     }
     const post = !stride && pl.anim === 'post' && P.footPost > 0.001 ? P.footPost : 0;
+    // 高速急停保留提膝、接球保留压肩。只调整脚尖的水平落点，由原来的膝关节解算回推，
+    // 髋高、出手手位与起跳时钟都沿用动作本身。
+    if (P.footShot>0 && !stride) {
+      const center=(R[2][1]+L[2][1])*.5, span=.13*Hh;
+      for (const l of [L,R]) {
+        const foot=l[2], half=foot[1]-center;
+        foot[0]=lerpN(foot[0],l[0][0],.47*P.footShot);
+        foot[1]=lerpN(foot[1],center+span*Math.tanh(half/span),P.footShot);
+        l[1]=bendKnee(l[0],l[1],foot,th,sh);
+        l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
+      }
+    }
     const glide = !stride && !post && !pl.hasBall && (pl.anim === 'def' || pl.anim === 'run' || pl.anim === 'idle') ? P.footGlide || 0 : 0;
     if (stride > 0 || P.crab > 0.001 || post > 0 || glide > 0) {
       for (const [side, leg] of [['L', L], ['R', R]]) {

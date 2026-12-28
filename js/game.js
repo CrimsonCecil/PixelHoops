@@ -6556,10 +6556,28 @@
       const target = lerp(lerp(step[j],drive[j],rise),air[j],open);
       o[key] = lerp(o[key] || 0,target,mix);
     }
-    if (stop) {
-      o.rA += .18*land*(1-open); o.lA -= .08*land*(1-open);
-      o.yaw += .14*land*(1-open);
+    if (stop) o.yaw += .14*land*(1-open);
+    // 普通跳投先合成个人脚步，再约束双脚前后差。用髋角减去一半膝角表示腿的
+    // 整体偏转，保留屈膝深浅和共同前摆。制动只在起跳前多留半步，落地前自然收回。
+    const lead = o.rA-o.lA-.5*(o.rB-o.lB);
+    const span = .18+(stop?.105:ready?.025:.045)*(1-open);
+    const rest = .06+(span-.06)*stay;
+    const split = .5*(lead-rest*Math.tanh(lead/span));
+    const scale=lerp(stop?.65:.78,.64,open);
+    const sink=Math.max(0,o.lS+o.rS-.38)*.63;
+    // 与 rig 的大腿和小腿垂直投影一致。收窄脚步后用屈膝消化多出的腿长，
+    // 保留原本的髋高，不能因换站姿提高出手点或改变对方能否封到球。
+    function balance(hip,knee,width,delta) {
+      const a=o[hip], b=o[knee], s=o[width], mid=a-b*.5+delta;
+      const height=Math.cos(a)*Math.cos(s)+Math.cos(a-b);
+      const c=Math.cos(s*scale), x=(1+c)*Math.cos(mid), y=(1-c)*Math.sin(mid);
+      const air=Math.max(0,Math.atan2(y,x)+Math.acos(clamp(height/Math.hypot(x,y),-1,1)));
+      // 蓄力时宽站姿多沉髋，蹬地时回到同一高度。
+      const half=lerp(b*.5+sink,air,rise);
+      o[hip]=mid+half; o[knee]=2*half; o[width]=s*scale;
     }
+    balance('lA','lB','lS',split);
+    balance('rA','rB','rS',-split);
   }
   function personalBeats(a) {
     const s = a.personalShot, b = a.meter.beats, air = a.ideal-b.jump;
@@ -12589,6 +12607,7 @@
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
     if (T.shotSupport) P.shotSupport = T.shotSupport;
     else if (P.shotSupport) delete P.shotSupport;
+    if (T.footShot==null && P.footShot!=null) delete P.footShot;
     if (T.shotLine) P.shotLine = T.shotLine;
     else if (P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
@@ -16053,6 +16072,13 @@
     const windup = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
     return { tier, quality, face0, turn, windup };
   }
+  // 弱侧短传沿底线一侧伸臂。观察时只估计惯性和伸臂范围，实际出球始终以手掌为准。
+  function wrapStart(p, to, wind) {
+    const angle=Math.atan2(to.y-p.y,to.x-p.x), side=Math.sign(p.x-to.x), scale=p.h/1.95;
+    const along=.3*scale, across=side*.54*scale;
+    return {x:p.x+.52*p.vx*wind+along*Math.cos(angle)+across*Math.sin(angle),
+      y:p.y+.52*p.vy*wind+along*Math.sin(angle)-across*Math.cos(angle)};
+  }
   function beginDish(p, to, original) {
     if (!to || p.action !== original || !dishTiming(p)) return null;
     const { tier, quality, face0, turn, windup } = dishPrep(p, to);
@@ -16156,6 +16182,10 @@
     const pocket = [sh[0] + h * (0.14 * cx + sd * elbow * cy), sh[1] + h * (0.14 * cy - sd * elbow * cx), sh[2] + high * h];
     const reach = (0.45 + 0.055 * dishEase(follow / 0.25)) * h;
     const out = [sh[0] + fx * reach, sh[1] + fy * reach, sh[2] + h * (shot ? 0.15 : wrap ? -0.13 : 0.02)];
+    if (a.wrapSide && !a.recovery) {
+      out[0]=sh[0]+fx*reach*.64+fy*a.wrapSide*reach*.78;
+      out[1]=sh[1]+fy*reach*.64-fx*a.wrapSide*reach*.78;
+    }
     const center = dishMix(dishMix(world(a.start), pocket, load), out, push);
     const palm = [-0.085 * fx, -0.085 * fy, -0.038], Q = { dish: true, follow: 0 };
     for (const s of ['L', 'R']) {
@@ -16191,7 +16221,7 @@
     if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  PH.AirPass = { timing: dishTiming, prep: dishPrep, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
+  PH.AirPass = { timing: dishTiming, prep: dishPrep, wrapStart, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   // 真人选接球人：方向取画面 / 场地的轴，和球员身体朝向、空位评分无关。
   const PASS_AIM = [
     { k: 'passAimDead', v: 0.21, min: 0.2, max: 0.55, step: 0.01, label: '选人 摇杆死区', note: '越大越需要推实摇杆才算指定方向；0 到 1 的比例' },
