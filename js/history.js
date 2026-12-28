@@ -145,6 +145,9 @@
         delete a._bt;
         delete a._b5;
         delete a._b5o;
+        // 扣篮资格取本赛季的能力。先打开基础卡也不能沿用它的单手、双手和花式扣篮包。
+        delete a._dpk;
+        delete a._dpkG;
         for (const item of ['three','mid','lay','dunk','spd','acc','hnd','str','def','blk','stl','vert','sta','close','sdunk','post','intD','oreb','dreb','lat']) {
           if (delta) a[item]=adjusted(base,item,delta);
         }

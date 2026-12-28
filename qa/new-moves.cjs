@@ -2,7 +2,8 @@
 (function (root) {
   const rows = {
     twinLeg: 'RFR', crossWrap: 'RFL', twinWrap: 'RBR', wrapCross: 'RBL',
-    crossLeg: 'FBR', legCross: 'BFR', probePull: 'FRB', wrapLeg: 'BRB'
+    crossLeg: 'FBR', legCross: 'BFR', probePull: 'FRB', wrapLeg: 'BRB',
+    braceOut:'RFB', hipShift:'FRL', rockSwitch:'BRL', gatePull:'RLB'
   };
   function game5(PH,key,dt,hand) {
     const {T5,game:gm}=PH, G=gm.G, A=gm.t5;
@@ -33,6 +34,8 @@
       if (!/FB|BF/.test(keys[k]+keys[k+1])) for(let i=0;i<overlap;i++) move(keys[k]+keys[k+1]);
     }
     move(keys.at(-1),press);
+    // 快拨只有松开才能与长推终结分流。底角前冲再反拨会进入这个等待状态。
+    if (press && stick && !s.p.action && s.p.rsGesture?.wait) s.tick(false);
     return s;
   }
   if (typeof module==='object') module.exports={rows,trial};
@@ -42,7 +45,7 @@
 if (typeof module==='object' && require.main===module) {
   const assert=require('node:assert/strict'), PH=require('./replay-record.cjs').load(null,()=>.36,true);
   const {rows,trial}=module.exports, gm=PH.game;
-  assert.equal(Object.keys(gm.CB).length,12);
+  assert.equal(Object.keys(gm.CB).length,16);
   let cases=0;
   for (const [id,keys] of Object.entries(rows)) {
     const c=gm.CB[id];
@@ -66,7 +69,8 @@ if (typeof module==='object' && require.main===module) {
     }
     for (const opts of [{press:false},{key:'shaq'},{hold:.56}]) {
       const {p}=trial(PH,keys,opts);
-      assert(!p.action?.cb,id+' 不应触发 '+JSON.stringify(opts));
+      if (opts.key==='shaq' && c.req===0) assert.equal(p.action?.cb,id,'低控球也可用');
+      else assert(!p.action?.cb,id+' 不应触发 '+JSON.stringify(opts));
     }
   }
   for(const [keys,cb] of [['RLR','dbl'],[['R','L','FL'],'sham'],[['R','L','BL'],'snatch']]){
@@ -88,5 +92,5 @@ if (typeof module==='object' && require.main===module) {
     assert.equal(gm.pairWindow(),.52);
     assert.equal(trial(PH,'RFR',{hz:60,hold:.21}).p.action?.cb,'twinLeg');
   } finally { gm.K.cbWin=old; }
-  console.log('PASS',cases,'3v3 / 训练 / 5v5，24 组不触发，旧横拨组合保留，120 和 520 毫秒配置');
+  console.log('PASS',cases,'3v3 / 训练 / 5v5，低控球基础双拍，旧横拨组合保留，120 和 520 毫秒配置');
 }

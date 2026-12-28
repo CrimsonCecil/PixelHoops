@@ -33,6 +33,8 @@ const scripted = [
   ['twinWrap','kyrie',90,0,5,'RB'], ['wrapCross','kyrie',-90,0,5,'RB'],
   ['crossLeg','kyrie',90,0,5,'FB'], ['legCross','kyrie',90,0,5,'BF'],
   ['probePull','kyrie',180,0,5,'FR'], ['wrapLeg','kyrie',180,0,5,'BR'],
+  ['braceOut','kyrie',180,0,5,'RF'], ['hipShift','kyrie',-90,0,5,'FR'],
+  ['rockSwitch','kyrie',-90,0,5,'BR'], ['gatePull','kyrie',180,0,5,'RL'],
 ];
 const paths = {};
 function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
@@ -42,7 +44,7 @@ function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
   Object.assign(b,{x:p.x+.34*h,y:p.y+.33,z:.13+.65*Math.sin(phase)});
   d.stun = 0;
   if (pre?.length===2 && pre!=='go') {
-    for (const k of pre) for (let i=0;i<Math.ceil(.055*hz);i++) tick(false,0,{mx:k==='R'?h:0,my:k==='F'?1:k==='B'?-1:0});
+    for (const k of pre) for (let i=0;i<Math.ceil(.055*hz);i++) tick(false,0,{mx:k==='R'?h:k==='L'?-h:0,my:k==='F'?1:k==='B'?-1:0});
   } else if (pre==='combo') {
     for (const side of [-h,h]) for(let i=0;i<Math.ceil(.03*hz);i++) tick(false,0,{mx:side});
   } else if (pre==='go') {
@@ -86,9 +88,11 @@ function play([id,key,angle,speed=0,dist=5,pre], h, hz, phase=0, facing=0) {
   const exit=gap(last,pos(b)), travel=gap(start,[p.x,p.y]);
   assert(frame<hz && !p.action && p.hasBall && p.hand===a.h1,label+' 收招交还');
   assert.equal(sounds.length,spec.hits.length,label+' 拍数');
-  assert.equal(change,id==='probePull'?0:spec.hits.length===2 ? 2 : Number(h!==a.h1),label+' 换手数');
-  if (id==='probePull') assert(trace.every(f=>f.sample[0]>0), label+' 探步回拉始终走持球侧');
-  const lanes={twinLeg:'LL',crossWrap:'FB',twinWrap:'BB',wrapCross:'BF',crossLeg:'FL',legCross:'LF',probePull:'FB',wrapLeg:'BL'};
+  const oneHand = ['probePull','braceOut','hipShift'].includes(id);
+  assert.equal(change,oneHand?0:spec.hits.length===2 ? 2 : Number(h!==a.h1),label+' 换手数');
+  if (oneHand) assert(trace.every(f=>f.sample[0]>0), label+' 同手两拍始终走持球侧');
+  const lanes={twinLeg:'LL',crossWrap:'FB',twinWrap:'BB',wrapCross:'BF',crossLeg:'FL',legCross:'LF',probePull:'FB',wrapLeg:'BL',
+    braceOut:'LF',hipShift:'FL',rockSwitch:'FF',gatePull:'LL'};
   if (lanes[id]) {
     assert.equal(floor.map(([,y])=>y>.2?'F':y<-.16?'B':'L').join(''),lanes[id],label+' 两拍通道');
     assert.equal(a.cb,id,label+' 独立连招');
@@ -210,6 +214,9 @@ for (const [id,key,deg,dist,speed] of [
   if(deg==null) tick(false,0,{a3:true,hesi:true});else start();
   assert.equal(gm.handleId(p),id);seen.add(id);
 }
+// 旧 62 条与新 4 条连招独立覆盖，另查 360 条单拍的实际触发和目录集合。
+assert.equal(seen.size,66);
+for (const id of require('./expand-handles.cjs').run(PH)) seen.add(id);
 assert.deepEqual([...seen].sort(),[...catalog.keys()].sort());
 assert.equal(catalog.size,gm.handleCatalog.length);
 

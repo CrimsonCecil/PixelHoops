@@ -229,6 +229,15 @@
 .pd-pack > span { color: #c3cfeb; margin-right: 6px; }
 .pd-pack > b { color: #ffdea0; font-weight: 400; }
 .pd-pack > p { color: #acbede; margin-top: 2px; }
+.pd-personal { padding: 8px; margin-bottom: 6px; background: #172a41; border-left: 3px solid #74e0ce; color: #e4f6ff; }
+.pd-personal strong, .pd-personal span { color: #9dd9d5; font-weight: 400; margin-right: 7px; }
+.pd-personal b { color: #ffdea0; font-weight: 400; }
+.pd-personal p { margin-top: 4px; }
+.pd-personal span + span { margin-left: 12px; }
+.pd-routes + .pd-pack { margin-top: 6px; }
+.pd-routes .pd-input { color: #9dd9d5; }
+.pd-routes p[data-route] > span { flex: 0 0 40%; align-self: center; }
+.pd-routes p[data-route] > b { align-self: center; }
 .pd-move-list { border-top: 1px solid #3c4d6c; }
 .pd-move-list summary { padding: 0 2px; min-height: 33px; }
 .pd-move-list summary > small { margin-left: auto; font: inherit; color: #a5bbdf; }
