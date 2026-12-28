@@ -643,11 +643,10 @@
     const w = passWindow(p,q);
     return w.seen && w.choice < .35 + .64*p.tendency.passIQ;
   }
-  // 收步与起跳用真实送臂、接应及传线限制。如何比较自己终结与接应，由大脑决定。
-  function airOutlet(p, id, kind, target, observed, release) {
+  // 只校验接应资格。传线由大脑用自己的观察判断，不能再按全场真实站位否决一次。
+  function airOutlet(p, id) {
     const q = G.players[id];
-    if (!q || q.off || q.stun || q.z >= .1 || q.action || q.screen3) return false;
-    return outletRead(p,q,kind,null,true,{air:true,target,observed,release}) !== BLOCKED;
+    return !!q && !q.off && !q.stun && q.z < .1 && !q.action && !q.screen3 && !cornerReturn(p,q);
   }
   // 旧版三人场继续使用自己的持球决策。
   function airDish(p) {
@@ -1106,55 +1105,51 @@
   // 普通转移和挡拆共用同一套落点、扑防与第一步预测。挡拆仍只接受能直接进攻的机会。
   const BLOCKED = -1, SWING = 0, SCORING = 1;
   const rollingTo = (p, q) => T.pick?.phase === 'roll' && !T.pick.pop && T.pick.h === p && T.pick.s === q;
-  function outletRead(p, q, kind, screener, kick, {air=false, seal=false, target, observed, release} = {}) {
+  function outletRead(p, q, kind, screener, kick, {air=false, seal=false} = {}) {
     // 顺下击地和空切按预计交球手位检查。传球人站在外围，不等于接球人也在外围。
     const pocket = !air && kind === 'bounce' && rollingTo(p,q) && q.ctrl === 'cpu';
     const cut = !air && !G.needClear && q.ctrl === 'cpu' && q.cutUntil > G.time && GM.distHoop(q)<5.5 &&
       (kind==='chest' || kind==='bounce') && (hoop.x-q.x)*q.vx + (hoop.y-q.y)*q.vy > GM.distHoop(q);
     const board = G.needClear && p.ai.boardOut && q.ctrl==='cpu';
     const moving = pocket || cut;
-    if (q.action || q.screen3 || (!moving && !board && !target && passRisk(p, q))) return BLOCKED;
+    if (q.action || q.screen3 || (!moving && !board && passRisk(p, q))) return BLOCKED;
     // 顺下人已接近篮下，不能按他会匀速跑过篮筐来绕过传球线上的防守人。
     if (pocket && T.pick.handoff && GM.distHoop(q)<2.5 && passRisk(p,q)) return BLOCKED;
     const K = GM.K, d = dist(p, q);
     const windup = air ? T.brain ? PH.AirPass.prep(p,q).windup : 0 : groundWindup(p.tendency.accuracy,kind,d);
     const flight = A.passTime(p, d, kind) / PASS_ROLE[kind].v;
-    const arrival = target ? flight+windup : Math.min(board ? 1 : .55, (moving || board ? Math.max(.2, flight) : flight) + windup);
-    const route = target ? null : receiveRoute(p, q, kind);
+    const arrival = Math.min(board ? 1 : .55, (moving || board ? Math.max(.2, flight) : flight) + windup);
+    const route = receiveRoute(p, q, kind);
     const dx = route ? route.spot.x - q.x : q.vx, dy = route ? route.spot.y - q.y : q.vy;
     const ahead = arrival * (0.55 + 0.4 * p.tendency.vision);
     const lead = route ? Math.min(1, (board && route.clear ? clearSpeed(q) : q.speed) * ahead / (Math.hypot(dx,dy) || 1)) : Math.min(ahead, 0.4);
     const foot = Object.assign(Object.create(q), { x:clamp(q.x+dx*lead,-7.35,7.35), y:clamp(q.y+dy*lead,0.5,13.35), vx:0, vy:0 });
-    if (target) { foot.x=target.x; foot.y=target.y; }
     if (board) {
       if (!arc(foot.x,foot.y) || passRisk(p,foot)) return BLOCKED;
       if (!arc(q.x,q.y) && (q.vx*dx+q.vy*dy < 1.6*dist(q,route.spot) || dist(q,foot)>q.speed*arrival+.25)) return BLOCKED;
     }
-    const start = release || (moving ? A.catchPt(Object.assign(Object.create(p), {face:Math.atan2(q.y-p.y,q.x-p.x)})) : p);
+    const start = moving ? A.catchPt(Object.assign(Object.create(p), {face:Math.atan2(q.y-p.y,q.x-p.x)})) : p;
     const end = moving ? A.catchPt(foot) : foot;
     const ux = end.x-start.x, uy = end.y-start.y, length2 = ux*ux+uy*uy || 1;
     // 喂低位时，防守者可能从中间上提，在球离手之后截到球。卡在身后的人仍看接球点的身位。
     const delivery = seal && A.catchPt(Object.assign(Object.create(p), {face:Math.atan2(q.y-p.y,q.x-p.x)}));
     const hands = seal && A.catchPt(foot);
     let room = 9, bodies = 0;
-    for (const g of observed || teams(1-q.tm)) {
+    for (const g of teams(1-q.tm)) {
       if (g.off || g.stun > arrival + 0.12) continue;
       const u = clamp(((g.x-start.x)*ux + (g.y-start.y)*uy) / length2,0,1);
       const cross = Math.max(0,arrival*u + (moving || air ? windup*(1-u) : 0) - g.stun);
-      if (target && !g.stun && blocksPass(g,start,end)) return BLOCKED;
       // 击地仍要避开身体，伸手范围和实际截传共用。起点与预计擦身时都检查。
       // 清球时对手常贴在传球人身前。也检查前一米内的拦截，别漏掉长传起点。
       if (G.needClear && !g.stun && u>0 && u<.25 && dist(g,start)>.55 &&
           segDist(g,start,end)<(board ? .86 : .78)) return BLOCKED;
       // 收球后改传时，球先从夹缝中离手。沿用传线的全场碰撞检查，补上靠近离手点的伸手范围。
-      // 大脑传入自己见过的人，实时球员对象仅用于获取静态抢断能力。
-      const reacher=observed ? G.players[g.id] : g;
       if (air && kick && T.brain && !g.stun && u>0 && u<.34 && dist(g,start)>.5 &&
-          segDist(g,start,end) < Math.max(.72,A.passReach(reacher,p,kind)*PASS_ROLE[kind].reach)) return BLOCKED;
+          segDist(g,start,end) < Math.max(.72,A.passReach(g,p,kind)*PASS_ROLE[kind].reach)) return BLOCKED;
       // 起跳扑向传球人的防守人按滞空轨迹检查整条传线，不再同时假定他能原地紧贴接应人。
-      const committed = air && T.brain && g.z > .05 && (observed ? g.flight : A.airTimeLeft(g)) > arrival &&
+      const committed = air && T.brain && g.z > .05 && A.airTimeLeft(g) > arrival &&
         g.vx*(p.x-g.x)+g.vy*(p.y-g.y) > dist(g,p);
-      const radius = moving || committed ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(reacher,p,kind)) : .7;
+      const radius = moving || committed ? Math.max(K.bdR/2 + PH.render.BALL_R, A.passReach(g,p,kind)) : .7;
       if (seal && g.stun<=windup && u>0 && u<1) {
         const t0 = Math.max(0,windup-g.stun), t1 = Math.max(0,arrival-g.stun);
         const launch = {x:delivery.x-g.vx*t0,y:delivery.y-g.vy*t0};
@@ -1182,7 +1177,6 @@
       const x = g.x + g.vx*t - foot.x, y = g.y + g.vy*t - foot.y;
       room = Math.min(room, Math.hypot(x,y));
       // 低位已经卡住单防，贴在身后也能接球。绕前、夹击和飞行中补到身前都不能硬塞。
-      if (observed) continue;
       if (seal && Math.min(dist(g,q),Math.hypot(x,y))<1.45) {
         const behind = Math.min((g.x-q.x)*ux+(g.y-q.y)*uy,x*ux+y*uy);
         if (++bodies>1 || behind < .12*Math.sqrt(length2)) return BLOCKED;
@@ -1192,7 +1186,6 @@
       if (!pullingAway && !committed && g.opp === q && g.stun <= 0 && g.z < 0.16 && (g.x-q.x)*g.vx + (g.y-q.y)*g.vy < 1.8)
         room = Math.min(room, dist(g,q) + Math.hypot(g.vx-q.vx,g.vy-q.vy)*arrival*0.12);
     }
-    if (observed) return room < 1.25 ? BLOCKED : SWING;
     const depth = GM.distHoop(foot), pop = screener === q && (route?.pop || popShot(q, foot));
     if (depth <= 3.05 && room >= Math.max(K.t3JpOpen, K.t3oDriveGap) &&
         laneRoom(q,foot,hoop,arrival) >= K.t3oDriveGap * 0.8) return SCORING;
@@ -2343,7 +2336,9 @@
   }
   function send(from, to, kind = 'chest', exchange = null, delivery = null) {
     const air = PH.AirPass.timing(from);
-    if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air || !A.passRecoveryReady(from) || G.phase !== 'live' || (!delivery && cornerReturn(from, to))) return false;
+    const interrupt = delivery?.route === 'movePass' && T.brain && from.ctrl === 'cpu' &&
+      !G.needClear && !T.pass && !T.dish && !exchange && kind !== 'alley' && A.canPassFromMove(from);
+    if (!to || to.off || to.tm !== from.tm || from === to || !from.hasBall || from.action && !air && !interrupt || !A.passRecoveryReady(from) || G.phase !== 'live' || (!delivery && cornerReturn(from, to))) return false;
     const alley = kind === 'alley' ? delivery?.alley || alleyRead(from, to) : null;
     if (kind === 'alley' && (!alley || alley.outletClosed || alley.cutClosed)) return false;
     const pocket = !delivery && !exchange && A.legendPass(from, to, kind);
@@ -2362,7 +2357,13 @@
       from.finQ = null;
       return true;
     }
-    return launchPass(from, to, kind, pocket, null, alley, exchange, delivery);
+    const sent = launchPass(from, to, kind, pocket, null, alley, exchange, delivery);
+    if (sent && interrupt) {
+      // 已按实持手、当前球位和姿势启动传球。不能再执行上一个动作缓存的连招。
+      from.action = from.buf = from.ib = from.finQ = null;
+      from.lastMoveT = from.mvEndT = G.time;
+    }
+    return sent;
   }
   // 合球且暂时传不出去时，一人斜向迎球。接应人跑动和传球提前量共用一个落点。
   const reliefRoute = h => h?.dribDead && !G.needClear && !T.pick && !T.handoff && !T.request &&
@@ -5478,7 +5479,12 @@
             else callBall(p, current);
           }
         }
-      } else { clearPick(); T.brain.reset(); }
+      } else {
+        clearPick();
+        const clearing = current || T.pass?.to;
+        if (G.phase === 'live' && G.needClear && clearing && !T.board) T.brain.clearStep(clearing, dt);
+        else T.brain.reset();
+      }
     } else if (G.phase === 'live') pickTick(current);
     else clearPick();
     const roll = T.manualRoll;

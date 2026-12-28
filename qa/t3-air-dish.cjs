@@ -83,11 +83,11 @@ for (const [source, tap] of [['shot'], ['layup'], ['dunk'], ['layup', true]]) {
   }
   console.log(`PASS: 3V3 ${tap ? '点按 ' : ''}${source} 第 ${frame} 帧自然离手；该帧按 A/B/Y/RB+B 改传成功，离手后无法撤回。`);
 }
-function commit(source, lvl, withTape = false, lift = 0.12) {
+function commit(source, lvl, withTape = false) {
   const f = stage(5, true, lvl, source, withTape), { G, T3, A, h } = f;
   const hold = { ...A.zeroInp(), [source === 'dunk' ? 'a2' : 'a1']: true };
-  for (let i = 0; i < 90 && h.z < lift; i++) T3.tick(1 / 60, { 0: hold });
-  assert(h.z >= lift && h.action.type === source, source + ' 起跳');
+  for (let i = 0; i < 90 && h.z < 0.12; i++) T3.tick(1 / 60, { 0: hold });
+  assert(h.z >= 0.12 && h.action.type === source, source + ' 起跳');
   T3.tick(1 / 60, { 0: { ...hold, mx: 1, pass: true } });
   assert.equal(h.action.type, 'airPass');
   assert.equal(T3.holder(), h, '先认准右侧队友，动作可见后才真正离手');
@@ -163,22 +163,29 @@ for (const source of ['shot', 'layup', 'dunk']) {
   assert.equal(T3.T.dish, null);
   assert.equal(G.tape.passes.length, 0, '出手前 24 秒违例，录像只保留按键，不记传球');
 }
-// 原站位的三帧挥手够不到已经举高的球。保持距离，另测刚起跳球还在腰侧时的完整挥臂。
-for (const high of [true,false]) {
-  const { PH, G, T3, A, h } = commit('layup', 0.45, false, high ? .12 : .02);
+// 上篮收步就传和起跳后再传各做一次。即使概率拉满，也只有实际碰到球的挥臂能抢断。
+for (const airborne of [true,false]) {
+  const { PH, G, T3, A, h } = airborne ? commit('layup', 0.45) : stage(5,true,.45);
+  if (!airborne) T3.tick(1/60,{0:{...A.zeroInp(),a1:true,mx:1,pass:true}});
+  assert.equal(h.action?.type,'airPass');
+  assert.equal(h.action.inGather,!airborne);
   const d = [...T3.T.marks].find(([, mate]) => mate === h)[0];
   Object.assign(d, { x: h.x + 1.05, y: h.y, vx: 0, vy: 0, stun: 0, action: null });
-  if (!high) d.face=Math.PI;
-  assert(h.z>0 && (high ? G.ball.z>1.7 : G.ball.z<1.3));
-  // 让这次真实抢断判定确定命中，检查球权 / 传球统计 / 残留姿态，而不靠挑随机种子。
-  for (const [key, value] of Object.entries({ stlHitT: high ? .03 : .08, stlMax: 1, stlB0: 0.3, stlCl0: 1, stealMul: 10 })) PH.TUNE.set('l1_' + key, value);
-  for (let i = 0; i < 12 && !G.stats[d.id].stl; i++) T3.tick(1 / 60, { [d.id]: { ...A.zeroInp(), a2: true } });
-  if (high) {
-    assert.equal(G.stats[d.id].stl,0,'球已举高，挥空不能抢断');
+  // 用正常伸手时间。原来的 0.03 秒只够挥两帧，手还没到球边就已经判定。
+  for (const [key, value] of Object.entries({ stlMax: 1, stlB0: 0.3, stlCl0: 1, stealMul: 10 })) PH.TUNE.set('l1_' + key, value);
+  let swipe;
+  for (let i = 0; i < 12 && !G.stats[d.id].stl; i++) {
+    T3.tick(1 / 60, { [d.id]: { ...A.zeroInp(), a2: true } });
+    if (d.action?.type==='steal') swipe=d.action;
+  }
+  assert.equal(swipe?.touched,!airborne,'核对手掌与球是否实际相交');
+  if (airborne) {
+    assert.equal(G.stats[d.id].stl,0);
     assert.equal(G.stats[h.id].tov,0);
+    for (let i=0;i<12 && !T3.T.pass;i++) T3.tick(1/60,{});
+    assert.equal(T3.T.pass?.from,h,'球已举过伸手范围，挥空不能取消改传');
     continue;
   }
-  assert(d.action?.touched, '防守手确实碰到球');
   assert.equal(G.stats[d.id].stl, 1, '防守人离手前仍然可以真正抢断');
   assert.equal(G.stats[h.id].tov, 1);
   assert.equal(T3.T.dish, null);
