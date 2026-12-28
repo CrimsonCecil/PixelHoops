@@ -364,7 +364,7 @@
         lob = kind === 'lob',
         bounce = kind === 'bounce',
         skip = kind === 'skip';
-      const wind = F.groundWindup(t.accuracy);
+      const wind = F.groundWindup(t.accuracy, kind, length);
       let { duration, ap } = F.passFlight(t, length, kind);
       if (oop) {
         duration = Math.max(duration, 0.44);
