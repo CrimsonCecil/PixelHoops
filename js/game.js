@@ -14216,7 +14216,7 @@
     function lane(a,b,group,time=0) {
       let gap=10;
       for(const q of group){
-        const x=q.x-a.x,y=q.y-a.y,dx=b.x-a.x-time*q.vx,dy=b.y-a.y-time*q.vy;
+        const x=q.x-a.x,y=q.y-a.y,dx=b.x-a.x-time*(q.vx??0),dy=b.y-a.y-time*(q.vy??0);
         const f=clamp((x*dx+y*dy)/(dx*dx+dy*dy||1),0,1);
         gap=Math.min(gap,Math.hypot(x-f*dx,y-f*dy)-.28*(1-(q.certainty??1)));
       }
@@ -14257,7 +14257,7 @@
     }
     // 被绕前或防守追向高侧时向其身后切。补防先到、顺下抢占或持球人下坡时立即放弃。
     if(canCut && !busy && !driving && hd>4.2 && range>2.25 && d>1.85 && d<8.1 &&
-        (dive || d>3.9 && (denied || old==='plant' || (cutter || opt.loose && !outside) && activity>.41 && gap>1.9))){
+        (dive || d>3.9 && (denied || old==='plant' && dist(p,next)<.55 || (cutter || opt.loose && !outside) && activity>.41 && gap>1.9))){
       const rim=dive ? next : {x:side*1.26,y:11.68};
       const run=lane(p,rim,defs,.46), feed=lane(h,rim,defs,.43);
       if(run>(dive ? .55 : .7) && feed>(dive ? .4 : .62) && room(defs,rim,lead)>1.35 &&
@@ -14272,8 +14272,10 @@
     const angle=Math.atan2(p.x,HOOP.y-p.y);
     function fill(target,repeat=false) {
       const length=dist(p,target), pass=dist(h,target);
+      // 只有持球人已经突破才清空整条走廊。高位持球时可短暂横穿，但不能堵在篮下或停在正中。
+      const width=lane(h,HOOP,[target]);
       if(length<(repeat ? .44 : 1.25) || length>7.4 || pass<2.85 || pass>10.2 ||
-          room(others,target,.35)<2.55 || lane(h,HOOP,[target])<(driving?2.6:1.85))return;
+          room(others,target,.35)<2.55 || (driving ? width<2.6 : width<1.25 && distHoop(target)<3))return;
       const time=Math.min(.52,length/5);
       if(lane(p,target,[h,...others],time)<Math.min(1.16,range-.08,room(others,p,0)-.08))return;
       const space=room(defs,target,Math.min(lead+.12,time)), feed=lane(h,target,defs,Math.min(.54,pass/14));
@@ -14283,7 +14285,8 @@
       const why=motion==='exit'?'切入窗口关闭，穿出禁区补空位':motion==='drift'?'沿底线拉到底角接应':
         motion==='lift'?'移到追防上方补接球角度':'顺着防守外侧绕出接球';
       const value=.86+.11*move+.16*(threat?play.spot:play.cut)+.08*Math.min(space,3.2)+.06*Math.min(feed,1.6)
-        +.14*(crowd || block || exiting)+.055*(target.y>10.85 && driving)-.032*length;
+        +.14*(crowd || block || exiting)+.055*(target.y>10.85 && driving)-.032*length
+        -.16*clamp((1.65-width)/1.65,0,1);
       offer(motion,target,value,why);
     }
     if(['drift','lift','flare','exit'].includes(old))fill(next,true);
@@ -14303,8 +14306,11 @@
       }
     }
     // 外侧被堵时先向内压一步。只有防守跟进才向外折返，否则继续寻找篮下接球线。
-    if(canCut && !busy && !driving && !denied && (old==='plant' && dist(p,next)>.45 ||
-        close && outside && d>6.8 && activity>.45 && !old)){
+    // 追防压到外肩且持球人站稳组织时才先下压骗重心。双方已在跑动时保持原来节奏。
+    const startFake=close && outside && d>6.8 && gap<1.75 && activity>.45 && !old &&
+      Math.hypot(p.vx,p.vy)<1.55 && Math.hypot(h.vx,h.vy)<1.1 && Math.abs(p.x)<6.55 && !crowd && hd>5 &&
+      defs.some(q=>dist(q,p)<1.75 && distHoop(q)>d+.3);
+    if(canCut && !busy && !driving && !denied && (old==='plant' && dist(p,next)>.55 || startFake)){
       const target=old==='plant' ? next : {x:p.x*.75,y:p.y+.25*(HOOP.y-p.y)};
       if(lane(p,target,defs,.3)>.87 && lane(p,target,[h,...others],.3)>1.7 && lane(h,HOOP,[target])>2)
         offer('plant',target,1.21+.23*activity,'接球侧被封，先向内压一步再读追防');

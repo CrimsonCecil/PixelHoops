@@ -55,7 +55,8 @@ function game(keys,seed){
   return {keys,seed,score:[...G.score],r};
 }
 const sets=[['rsheppard','draymond','gobert','mccollum','daniels','ejiofor'],...lineups];
-const games=Array.from({length:8},(_,i)=>game(sets[i%4],19201+i*799));
+const seed=Number(arg('--seed')??19201);
+const games=Array.from({length:8},(_,i)=>game(sets[i%4],seed+i*799));
 const total=games.reduce((a,{r})=>{for(const k in r)a[k]=(a[k]||0)+r[k];return a;},{});
 const byMin=k=>total[k]*3600/total.live, pct=k=>100*total[k]/total.frames;
 const metrics={created:byMin('created'),open:pct('open'),crowd:pct('crowd'),clog:pct('clog'),

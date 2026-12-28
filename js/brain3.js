@@ -2949,11 +2949,13 @@
     // 停球后不等常规上提时机。两人按自己看见的传球线和移动距离选近端接应，远端保留牵制。
     const blockedLeader = holder && mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48;
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
+    const protectCorner = shooter && Math.abs(p.x)>6.12 && p.y>10.65 && !pinned && dist(p,ball)>3.2 &&
+      room(mates,p,.23)>2.25 && (driving || gapShot>1.06 && showLane>.48);
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
-      !(stationed && !pinned && (showLane>.48 || driving) && (gapShot>1.9 || !readyArc || driving)) &&
-      dist(holder,H)>3.6 &&
+      !protectCorner && dist(holder,H)>3.6 &&
       (!linked || shooter && d>4.2 && !stationed && !call?.exchange && !play?.exchange && !play?.roll) &&
-      (age>.24 || pinned || filling || d<3.2 || holder.human || old?.motion) &&
+      // 接球后的第一拍先保留原先的出球点，避免持球人刚决定传球时队友突然折返。
+      (age>.35 || d<3.2 || holder.human || old?.motion) &&
       !urgency && (signal==='auto' || signal==='cut') && old?.route!=='roll' && old?.route!=='short' &&
       old?.route!=='pop' && p.stam>10;
     const read = reading && PH.game.offBallRead(p,holder,mates,defs,{
