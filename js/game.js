@@ -8127,6 +8127,11 @@
       [1, { ...HESI_READY, lean: .29, lA: .53, lB: .78, rA: -.22, rB: .67 }]];
   }
   const moveStyle = a => a?.spin ? SPIN_STYLES[a.spin] : a?.inout ? INOUT_STYLES[a.inout] : null;
+  // 独立运球动作有自己的触地时刻，不走普通行进运球的 drib 相位。双拍各上报一次。
+  function moveBounce(pl) {
+    G.h5?.moveBounce?.(pl);
+    sfx('bounce');
+  }
   function inoutBall(pl, a, b, style, dt) {
     const u = a.t / a.T;
     // 先沿用上一拍实际球位。内收与收招贴掌，脱手后球自由下落，不能让手追到地面。
@@ -8142,7 +8147,7 @@
     }
     // 低帧率也让声画落在离理论触地点最近的一帧，防止整拍跳过地面。
     if (!a.bounced && u + dt / (2 * a.T) >= style.hit) {
-      b.z = BALL_FLOOR; a.bounced = true; sfx('bounce');
+      b.z = BALL_FLOOR; a.bounced = true; moveBounce(pl);
     }
   }
   // 运球动作关键帧：cross/legs/behind 按“向左变向（球到左手）”写；其余按“球在右手”写
@@ -8440,7 +8445,7 @@
         b.x = pl.x + (s*x+c*y)*pl.h/1.95;
         b.y = pl.y + (s*y-c*x)*pl.h/1.95;
       }
-      b.z = BALL_FLOOR; a.handleHits = (a.handleHits || 0) + 1; sfx('bounce');
+      b.z = BALL_FLOOR; a.handleHits = (a.handleHits || 0) + 1; moveBounce(pl);
       return;
     }
     // 双拍的中间接球也贴实际体型的掌心，收招预留最后一小段随手回位。
@@ -8996,7 +9001,7 @@
     let center, hand = spin ? q.side : 0;
     if (q.bounce) {
       const hit = spin ? .19 : .30, floor = strideWorld(p, { f0:p.face }, [q.hand*.18*h, .46*h, BALL_FLOOR]);
-      if (u >= hit && !q.hit) { q.hit = u; sfx('bounce'); }
+      if (u >= hit && !q.hit) { q.hit = u; moveBounce(p); }
       const down = !q.hit, t = down ? u / hit : stridePhase(u, q.hit, spin ? .67 : .80);
       center = down ? strideMix(take, floor, t) : strideMix(floor, pocket, t * (1.3 - .3 * t));
       hand = down ? q.hand : spin ? q.side : q.side * (1 - sm(t));
@@ -13616,7 +13621,7 @@
           const plant = a.dragStep ? .2 : .3;
           const push = clamp((a.t / a.T - plant) / (1 - plant), 0, 1); // 与脚下的起蹬同步，球只在原手一侧弹一次。
           b.z = lerp(BALL_FLOOR, b.z, Math.abs(Math.cos(Math.PI * push)));
-          if (push >= 0.5 && !a.bounced) { a.bounced = true; sfx('bounce'); }
+          if (push >= 0.5 && !a.bounced) { a.bounced = true; moveBounce(pl); }
         }
       } else if (a && a.type !== 'move') {
         const hp = heldShotPos(pl); b.x = hp.x; b.y = hp.y; b.z = hp.z;
@@ -13644,9 +13649,9 @@
               const pull = hold * Math.max(0, 1 - PH.render.BALL_R / (reach || 1));
               b.x = lerp(b.x, hand[0], pull); b.y = lerp(b.y, hand[1], pull); b.z = lerp(b.z, hand[2], pull);
             }
-            for (const hit of style.bounces) if ((a.lastBounceU || 0) < hit && hit <= u) sfx('bounce');
+            for (const hit of style.bounces) if ((a.lastBounceU || 0) < hit && hit <= u) moveBounce(pl);
             a.lastBounceU = u;
-          } else { const ph = Math.cos(Math.PI * a.t / a.T); if (a.lastPh != null && a.lastPh * ph < 0 && b.z < 0.4) sfx('bounce'); a.lastPh = ph; }
+          } else { const ph = Math.cos(Math.PI * a.t / a.T); if (a.lastPh != null && a.lastPh * ph < 0 && b.z < 0.4) moveBounce(pl); a.lastPh = ph; }
         } else if (pl.gather) {
           [b.x, b.y, b.z] = gatherWorld(pl);
         } else if (pl.carryId && !pl.post) {
