@@ -162,11 +162,32 @@
     P.switched = true; restoreMarks();
     defCall(big, d);
   }
+  // 守掩护人的球员只看来人是否冲向领防的肩膀。提前上提会短暂留出身后，读得快就早回位。
+  function anticipatePick(h, d) {
+    if (T.switchRule === 'stay' || T.swap || T.handoff || T.pick?.offball || T.pick?.handoff ||
+        T.pick && T.pick.phase !== 'approach' || d.stun || d.screenSlow3 > G.time || h.dribDead || shooting(h) ||
+        GM.distHoop(h) < 4.7 || dist(d,h) > 1.9 || h.ai.showAt === T.acquired) return;
+    for (const big of T.marks.keys()) {
+      const s = markOf(big);
+      if (big === d || !available(big) || !s || !canScreen(s) || dist(big,h) > 2.75 || dist(big,s) > 2.55 ||
+          T.switchRule !== 'switch' && (big.tendency.help < .52 || h.r.three < .76)) continue;
+      const q = guardRead(big,s), gap = dist(q,d);
+      const depth = ((big.x-h.x)*(hoop.x-h.x)+(big.y-h.y)*(hoop.y-h.y))/GM.distHoop(h);
+      if (gap < 1.4 || gap > 2.65 || dist(q,h) > 2.8 || GM.distHoop(q) < 4.6 ||
+          ((d.x-q.x)*q.vx+(d.y-q.y)*q.vy)/gap < 2.1 ||
+          depth > 1.65 || GM.distHoop(q) < GM.distHoop(d)-.95) continue;
+      h.ai.showAt = T.acquired;
+      T.show = { h, d:big, original:d, swap:false, early:true, until:G.time+.68-.4*big.tendency.read };
+      break;
+    }
+  }
   // 自动模式要挡实且接手更近，积极换防在持球人借挡转向时就接手。两者都要能跟上顺下。
   function screenDefense(h, d) {
     const P = T.pick, S = T.show, K = GM.K;
-    if (S && (S.h !== h || G.time >= S.until || S.d.off || S.d.stun > 0 || !S.swap && d !== S.original)) T.show = null;
-    if (P && P.h === h && !P.offball && !P.switched && P.planted && (P.phase === 'set' || P.phase === 'roll') &&
+    if (S && (S.h !== h || G.time >= S.until || S.d.off || S.d.stun > 0 || !S.swap && d !== S.original ||
+        S.early && (S.d.ctrl !== 'cpu' || T.switchRule === 'stay'))) T.show = null;
+    if (T.brain && !T.show) anticipatePick(h,d);
+    if (P && P.h === h && !P.offball && !P.early && !P.switched && P.planted && (P.phase === 'set' || P.phase === 'roll') &&
         !T.swap && markOf(d) === h) {
       const big = [...T.marks.keys()].find(q => markOf(q) === P.s);
       if (big && !P.warned && !P.hit && P.phase === 'set' && dist(big, P.planted) < 5 &&
@@ -1598,18 +1619,20 @@
   }
   const pickOpen = R => !R.jam && R.room >= 1.65 && !R.blocked && R.crowd < 0.75;
   const pickClosed = R => R.room < 1.15 || R.crowd > 1.2 || R.blocked && R.room < 1.65;
-  function releasePick(P, slip = false) {
+  function releasePick(P, mode) {
     const { s, h } = P;
+    const slip = mode === 'abort', early = mode === 'roll' || mode === 'pop';
     s.screen3 = false;
     if (P.offball) { if (P.hit) { P.phase = 'curl'; P.at = G.time; } else clearPick(); return; }
-    const held = P.wantPop || P.called && !!T.inputs[h.id]?.k3?.LB;
+    const held = mode === 'pop' || P.wantPop || P.called && !!T.inputs[h.id]?.k3?.LB;
     P.popThree = GM.ptIs(s, 'stretch') && s.r.three >= 0.73 || s.r.three > 0.77 || s.r.three >= 0.73 && s.r.three + 0.03 >= Math.max(s.r.mid, s.r.lay) || held && s.r.three >= 0.70;
     P.popMid = s.r.mid >= 0.79 && s.tendency.shot >= 0.56;
     const ahead = pickBallPath(h), exit = popExit(P, ahead), roll = rollExit(P, ahead);
     const outside = exit && !exit.jam && exit.room >= 1.5 && exit.crowd < 0.9;
     if (slip && !outside) { clearPick(); return; }
     // 一边明显被占就走畅通的一边；两边都能走时仍按球员特点选。
-    if (!exit) P.pop = false;
+    if (early) P.pop = mode === 'pop' && !!exit;
+    else if (!exit) P.pop = false;
     else if (slip || outside && (stretchPick(s) || held) && (!exit.blocked || !pickOpen(roll))) P.pop = true;
     else if (exit.jam !== roll.jam) P.pop = !exit.jam;
     else if (pickOpen(exit) && pickClosed(roll)) P.pop = true;
@@ -1819,13 +1842,13 @@
       const drive = pickDrive(P), stretch = !P.offball && stretchPick(s);
       if (dist(P.h, P.d) > 4) {
         if (P.phase === 'set' && !P.offball) leftScreen = true;
-        else if (P.phase === 'approach' && stretch && drive) { releasePick(P, true); return; }
+        else if (P.phase === 'approach' && stretch && drive) { releasePick(P, 'abort'); return; }
         else { clearPick(); return; }
       }
       if (P.phase === 'approach') {
         const read = drive && approachRead(P, drive);
         if (drive && (read.jam || pickPassed(P, drive) || stretch && P.turned && dist(s, read.spot) > 1.8)) {
-          if (stretch) releasePick(P, true); else clearPick();
+          if (stretch) releasePick(P, 'abort'); else clearPick();
           return;
         }
         if (dist(s, read ? read.spot : pickSpot(P)) < 0.36) {
@@ -4473,7 +4496,7 @@
         }
         if (win.reject) {
           S.rejectedUntil = G.time+.42;
-          if (stretchPick(T.pick.s)) releasePick(T.pick,true);
+          if (stretchPick(T.pick.s)) releasePick(T.pick, 'abort');
           else clearPick();
         }
         if (win.attackClose) S.attackClose = true;
@@ -5329,7 +5352,7 @@
         if (s.yPass.to) fire('lob', s.yPass);
         s.yPass = s.aT = null;
       }
-      if (press('LB')) callPick(p);
+      if (press('LB')) callPick(p, inp.sprint);
       const wall = T.pick;
       if (wall?.h === p && !wall.offball && wall.s.ctrl === 'cpu' && (wall.phase === 'approach' || wall.phase === 'set')) {
         // 真人持球时，长按 LB 记住想打外弹；不用掐在分拆的那一帧还按着。
@@ -5372,9 +5395,18 @@
     if (press('LB')) toggleDouble(p, h);
     return o;
   }
-  function callPick(h) {
+  function callPick(h, pop) {
     const d = teams(1 - h.tm).find((q) => q.opp === h);
-    if (!d || G.needClear || T.pick && T.pick.h === h) return;
+    if (!d || G.needClear) return;
+    const P = T.pick;
+    if (P?.h === h) {
+      if (P.called && !P.contact && !P.hit && !P.offball && P.phase !== 'roll' && P.s.ctrl === 'cpu' && canScreen(P.s)) {
+        P.early = true;
+        releasePick(P, pop ? 'pop' : 'roll');
+        A.float(P.pop ? '假挡外弹' : '假挡顺下', P.s, '#9ef0ff', 2);
+      }
+      return;
+    }
     const c = teams(h.tm).filter((q) => q !== h && q.ctrl === 'cpu' && !q.off && canScreen(q));
     const s = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
     if (!s) return;

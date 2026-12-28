@@ -1291,7 +1291,7 @@
     p.passT = G.time; p.f5.hold = 0; T.cnt.passes++; if (p.rk) p.rk.st.pass++; if (T.cnt[kind] != null) T.cnt[kind]++;
     if (jp) T.cnt.jp = (T.cnt.jp || 0) + 1;
     if (icon) T.cnt.iconP++;
-    T.pick = T.pick && T.pick.h === p ? null : T.pick; T.dbl = null; T.help = null;
+    T.pick = T.pick && T.pick.h === p ? null : T.pick; T.dbl = null; T.help = null; T.hedge = null;
     if (T.hum === p.tm && T.phase !== 'inb') setCtl(m, 'auto');   // 2K：传球后立刻切到接球人
     if (cmd?.shot) flt('假投真传', p, '#9ef0ff');
     A5.sfx(cmd ? 'dish' : 'squeak');
@@ -1630,7 +1630,7 @@
   function csBadge(p, a) {
     const k = p.csT || 0; if (!k) return;
     const now = T.time, play = (p.f5.playT || -9) > now - 3;
-    const scr = (T.pick && T.pick.s === p) || !!p.f5.scrSet || (p.f5.setT || -9) > now - 2 || defs().some((d) => (d.opp === p || d.mark === p) && d.f5.scr > now - 1.5);
+    const scr = (T.pick && !T.pick.early && T.pick.s === p) || !!p.f5.scrSet || (p.f5.setT || -9) > now - 2 || defs().some((d) => (d.opp === p || d.mark === p) && d.f5.scr > now - 1.5);
     let nd = 9; for (const d of defs()) nd = Math.min(nd, dist(d, p));
     const x = scr || nd > 1.8;
     PH.game.t5.csBadge(p, a, k, x, play, TV.t5_csb_xg);
@@ -1845,6 +1845,8 @@
   function shooting(p) { const a = p.action; return a && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk'); }
   function assignOpps() {
     const h = holder(), D = defs(), O = offs();
+    const show = T.hedge;
+    if (show && (show.h !== h || T.time >= show.until || show.p === T.ctl || T.dbl || zoneOn())) T.hedge = null;
     for (const d of D) {
       let o = d.mark;
       if (h && (d.mark === h || (T.dbl && T.dbl.p === d) || (T.help && T.help.p === d && T.time >= T.help.t0) || (T.hedge && T.hedge.p === d && T.time < T.hedge.until) || (shooting(h) && dist(d, h) < TV.l1_contestRange * TV.t5_opp_shK))) o = h;
@@ -2034,9 +2036,14 @@
   function callPick(h, hum) {
     if (T.pick && T.pick.h === h) {
       if (T.pick.ph !== 'roll') {
-        if (hum) T.pick.pop = false; // 再按一次 LB 明确叫顺下，覆盖此前的外弹意向。
-        T.pick.ph = 'roll';
-        T.pick.t0 = T.time;
+        const P = T.pick;
+        if (hum && !P.contact) {
+          breakPick(P, !!T.R?.RT && P.pl !== 'spain');
+          flt(P.pop ? '假挡外弹' : '假挡顺下', P.s, '#9ef0ff');
+        } else {
+          if (hum) P.pop = false;
+          P.ph = 'roll'; P.t0 = T.time;
+        }
       }
       return;
     }
@@ -2273,9 +2280,62 @@
     if (pass.contactRun && pass.runUntil > T.time && A5.rimRun(p, o)) o.contactRun = pass.contactRun;
     return o;
   }
+  // 上提前与挡实后共用一次对策选择，未接触不记掩护、换防或减速。
+  function pickCoverage(P) {
+    if (!P.cv) {
+      const S = T.dfS?.S, ks = Object.keys(PNR_CN);
+      P.cv = T.uPnr?.[1 - G.off] || (S ? (rnd() < TV.t5_pnr_fix ? S.pnr : ks[Math.floor(rnd() * ks.length)]) : 'over');
+      if (zoneOn() && P.cv === 'switch') P.cv = 'drop';
+      T.cnt['pnr_' + P.cv] = (T.cnt['pnr_' + P.cv] || 0) + 1;
+    }
+    return P.cv;
+  }
+  function earlyExit({s,h,side}, pop) {
+    const dir = Math.sign(s.x - h.x) || side;
+    if (!pop) return { x:dir*1.18, y:11.55 };
+    const arc = sign => {
+      const x = clamp(h.x + 3.65 * sign, -6.45, 6.45);
+      return { x, y: HY - Math.sqrt(7.1 ** 2 - x * x) };
+    };
+    const near = arc(dir);
+    return dist(near,h) < 2.65 ? arc(-dir) : near;
+  }
+  function breakPick(P, pop, exit = earlyExit(P,pop)) {
+    P.early = true; P.ph = 'roll'; P.t0 = T.time; P.pop = pop; P.exit = exit;
+  }
+  function readApproach(P, d) {
+    const { h, s } = P, gap = dist(s,d);
+    if (P.pl === 'spain' || zoneOn() || T.help || T.dbl || shooting(h) || h.dribDead || d.stun || d.mark !== h ||
+        gap < 1 || gap > 2.8 || dist(d,h) > 2 || dist(s,h) > 3.35 || dHoop(h) < 4.7 ||
+        ((d.x-s.x)*s.vx+(d.y-s.y)*s.vy)/gap < 1.4) return;
+    const big = defs().find(q => q.mark === s);
+    if (!big || big.action || big.stun || dist(big,s) > 3.1 || dist(big,h) > 3.4 ||
+        dHoop(big) < dHoop(h)-1.85) return;
+    if (!P.leadDef && big !== T.ctl && !T.hedge) {
+      const cv = pickCoverage(P);
+      if (cv === 'hedge' || cv === 'trap' || cv === 'switch' && h.r.three >= .76) {
+        P.leadDef = d;
+        const span = Math.min(TV.t5_pnr_hdT, .52 - .28 * U(big,'hlp'));
+        T.hedge = { p:big, h, until:T.time+span, side:P.side, early:true };
+      }
+    }
+    // 掩护人只读实际扑球的位置与速度，不读对策。掩护者已选好的打法决定出口。
+    const r = dist(big,h);
+    if (P.hum || r < .1 || r > 2.5 || dist(big,s) > 2.55 ||
+        (h.x-big.x)*big.vx+(h.y-big.y)*big.vy < 1.45*r ||
+        hyp(big.x+.2*big.vx-h.x, big.y+.2*big.vy-h.y) > 1.94) return;
+    const exit = earlyExit(P,P.pop);
+    const blocks = q => segD(q.x, q.y, s.x, s.y, exit.x, exit.y).d < .68;
+    if (P.pop && (s.r.three < .70 || dist(s,exit) > 4.5) ||
+        offs().some(q => q !== s && q !== h && (dist(q,exit) < 2.1 || blocks(q))) ||
+        defs().some(q => dist(q,exit) < 1.75 || blocks(q))) return;
+    breakPick(P, P.pop, exit);
+    h.f5.dec = Math.min(h.f5.dec, T.time + .32 - .2*U(h,'piq'));
+  }
   function screenInp(s, dt) {
-    const P = T.pick, h = P.h, d = h.opp || nearestTo(defs(), h.x, h.y);
+    const P = T.pick, h = P.h, d = (T.hedge?.early && defs().find(q => q.mark === h)) || h.opp || nearestTo(defs(), h.x, h.y);
     if (!holder() || holder() !== h) { T.pick = null; return offBall(s, dt); }
+    if (P.ph === 'go') readApproach(P,d);
     if (P.ph === 'go') {
       const hx = 0 - h.x, hy = HY - h.y, l = hyp(hx, hy) || 1, sx = d.x + (-hy / l) * P.side * 0.75 * -1, sy = d.y + (hx / l) * 0.2;
       const o = goInp(s, sx, sy, true);
@@ -2295,15 +2355,18 @@
       // 掩护效果：防守人撞上掩护人 → 被卡 0.6 秒；电脑有机会换防
       // 掩护质量（沿用 1V1 力量 str / 体重 bw）：卡人范围、卡人时长；防守人协防意识 hlp 越高越快绕过，换防判断也更积极
       const sr = TV.t5_pnr_sr * (1 + 0.3 * (s.r.str - 0.7)) * (0.9 + 0.1 * (s.r.bw || 1));
-      for (const dd of defs()) if (dd.opp === h && dist(dd, s) < sr && dd.f5.scr < T.time - 0.8) {
+      // 提前上提后仍可能挡实。即使延误结束或已换防，这次站定也只结算一次领防人碰撞。
+      for (const dd of defs()) if (dd.opp === h && (!P.leadDef || !P.contact && dd === P.leadDef) &&
+          dist(dd, s) < sr && dd.f5.scr < T.time - 0.8) {
+        P.contact = true;
         A5.legendScreen(s, dd, h);
         s.f5.setT = T.time; if (PH.scr) { PH.scr.hit(s, dd, 'pnr', T.time, h); dd.f5.scrK = Math.min(dd.f5.scrK || 0.35, TV.t5_scr_pnrK); } else { dd.f5.scr = T.time; dd.f5.scrD = 0.6 * (0.8 + 0.4 * s.r.str) * (1 - 0.8 * U(dd, 'hlp')); dd.f5.scrK = 0.35; }   // V3.9n 被挡分档（render.js PH.scr）
         const sd0 = defs().find((q) => q.mark === s), hv = (U(dd, 'hlp') + U(sd0, 'hlp')) / 2;
         // V3.9m C1 挡拆对策（按球队设置，25% 的时候临场变化）：换防 / 挤过 / 绕过 / 延误 / 下沉 / 夹击
-        if (!P.cv) { const S = T.dfS && T.dfS.S, ks = Object.keys(PNR_CN); const uP = T.uPnr && T.uPnr[1 - G.off]; P.cv = uP || (S ? (rnd() < TV.t5_pnr_fix ? S.pnr : ks[Math.floor(rnd() * ks.length)]) : 'over'); if (zoneOn() && P.cv === 'switch') P.cv = 'drop'; T.cnt['pnr_' + P.cv] = (T.cnt['pnr_' + P.cv] || 0) + 1; }
-        const cv = P.cv, sd = sd0;
+        const cv = pickCoverage(P), sd = sd0;
+        if (T.hedge?.early) T.hedge = null;
         if (cv === 'under') { dd.f5.scrD *= 0.5; dd.f5.scrK = 0.6; }
-        else if (cv === 'hedge' && sd && sd !== T.ctl && !P.sw) { dd.f5.scrD *= 0.6; T.hedge = { p: sd, until: T.time + TV.t5_pnr_hdT, side: P.side }; P.sw = true; }
+        else if (cv === 'hedge' && sd && sd !== T.ctl && !P.sw) { dd.f5.scrD *= 0.6; T.hedge = { p: sd, h, until: T.time + TV.t5_pnr_hdT, side: P.side }; P.sw = true; }
         else if (cv === 'drop' && sd && sd !== T.ctl && !P.sw) { T.drop = { p: sd, until: T.time + TV.t5_pnr_dpT }; P.sw = true; }
         else if (cv === 'trap' && sd && sd !== T.ctl && !P.sw) { dd.f5.scrD *= 0.5; T.dbl = { p: sd, until: T.time + TV.t5_pnr_trT }; T.cnt.dbl++; P.sw = true; }
         const swP = cv === 'switch' ? TV.t5_pnr_sw : cv === 'over' ? TV.t5_pnr_ovSw * (1 + 1.2 * hv) * 0.35 : 0;
@@ -2316,9 +2379,9 @@
       if (T.time - P.t0 > 1.2) { P.ph = 'roll'; P.t0 = T.time; if (P.hum) P.pop = !!T.R.LB; }   // 叫的挡拆：按住 LB 到掩护结束 = 外弹，松开 = 顺下
       return o;
     }
-    const tx = P.pop ? P.side * -5.4 : P.side * -0.9, ty = P.pop ? 7.6 : 11.2;
+    const tx = P.exit?.x ?? (P.pop ? P.side * -5.4 : P.side * -0.9), ty = P.exit?.y ?? (P.pop ? 7.6 : 11.2);
     if (T.time - P.t0 > ROLL_T) T.pick = null;
-    const o = goInp(s, tx, ty, !P.pop);
+    const o = goInp(s, tx, ty, !P.pop || P.early && dist(s,P.exit) > 1);
     if (!P.pop && T.pick === P) o.contactRun = 'roll';
     return o;
   }
@@ -2719,7 +2782,7 @@
     if (T.play || T.phase !== 'live' || !h || h.tm !== G.off || h.f5.isoT > T.time) return;
     const tm = T.tm[G.off], cpu = T.hum !== tm.t || (T.coach && T.coach[tm.t]);
     if (T.plQ && T.plQ.t === tm.t && T.time - T.plQ.at < 12 && h.y > -1.5) { const q = T.plQ; T.plQ = null; plStart(q.k, q.t, true); return; }
-    if (!cpu) return;
+    if (!cpu || T.pick?.h === h) return;
     if (left5() < TV.t5_clk_late) { if (!T.plIsoD) { T.plIsoD = true; if (rnd() < TV.t5_clk_pick && h.slot <= 2 && left5() > TV.t5_clk_force + 2) callPick(h, false); else plIso(); } return; }
     T.plIsoD = false;
     const sty = teamStyle(tm);
@@ -3103,7 +3166,7 @@
       if (T.trans && (T.time - T.transT > 7 || (h && h.y > 7))) T.trans = false;
       if (T.dbl && (T.time > T.dbl.until || !h)) T.dbl = null;
       // 协防：持球人杀进禁区、防守人被甩在身后 → 离得最近的内线补防
-      if (h && dHoop(h) < TV.t5_help_d && !T.help) {
+      if (h && dHoop(h) < TV.t5_help_d && !T.help && !T.hedge && !T.dbl) {
         const md = defs().find((d) => d.mark === h);
         if (md && (dHoop(md) > dHoop(h) + 0.4 || md.stun > 0.1 || md.f5.scr > T.time - md.f5.scrD)) {
           const c = defs().filter((d) => d !== md && d !== T.ctl && d !== (T.dbl && T.dbl.p));
