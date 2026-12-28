@@ -351,7 +351,8 @@
     ['cbFat', 'drib', '连续过人 疲劳衰减', 0.8, 0, 1, 0.01, '比例：疲劳度 1（体力 0）时 combo 加成 × (1 − 这个)；疲劳度 = (疲劳线 − 体力) ÷ 疲劳线'],
     ['cbCost', 'drib', '连续过人 体力递增', 0.2, 0, 1, 0.01, '比例：第 n 段体力消耗 × (1 + 这个 × n)，在每招递增之上'],
     ['mvHndSt', 'drib', '低控球 运球招式耗体加成', 1, 0, 3, 0.05, '比例：控球 0.70 以下运球招式耗体 +这个 × 单招基础耗体（和连招递增相加，不连乘），至 0.90 线性归零'],
-    ['cbStep', 'drib', '连续过人 每招体力递增', 0.5, 0, 2, 0.01, '比例：衔接窗口内换招接上的第 n 招体力消耗 × (1 + 这个 × (n − 1))，不封顶；运球如丝 / 脚踝终结者 按 bgChainSt 放缓'],
+    ['cbStaminaMax', 'drib', '过人 单招耗体上限', 16, 1, 100, 1, '点：过人首招与续招都在连招加成、控球和球员减免结算后封顶。背身、上下步、跑动与碰撞另计'],
+    ['cbStep', 'drib', '连续过人 每招体力递增', 0.5, 0, 2, 0.01, '比例：衔接窗口内换招接上的第 n 招体力消耗 × (1 + 这个 × (n − 1))，受单招上限约束；运球如丝 / 脚踝终结者 按 bgChainSt 放缓'],
     ['mvFat', 'drib', '疲劳 位移衰减', 0.4, 0, 0.8, 0.01, '比例：疲劳度 1 时动作速度 × (1 − 这个)，动作时长另外 +25%，合起来位移 ≈ × (1 − 这个) × 1.25（原来 0.3 → 位移只少 12%，0.4 → 少 25%）；疲劳度 = (疲劳线 − 体力) ÷ 疲劳线'],
     // —— V4.2 AI 连续过人（ai 组）：电脑用同一套 combo（pl.dcn / cbWin），当前招还在做时按下一段走缓冲接上 ——
     ['ai_cb_p0', 'ai', 'AI 连招 基础概率', 0.42, 0, 1, 0.01, '概率：控球 70 的电脑出招后接成连招（≥2 段）的概率'],
@@ -10093,7 +10094,11 @@
     } else { pl.uuShot = null; pl.uuFake = null; }
     // 连续过人越往后越累：每多一招、每接上一段都加价；运球如丝 / 脚踝终结者 只让加出来的那部分放缓
     const chainX = (1 + K.cbStep * (pl.combo - 1)) * (1 + K.cbCost * pl.dcn) - 1, chainBg = Math.max(0, Math.min(bk(pl, 'tight', K.bgChainSt), bk(pl, 'ankle', K.bgChainSt)));
-    spendStamina(pl, CFG.moveCost * M.cost * (CBk ? 1.3 : 1) * (1 + chainX * chainBg + (isPostMove(kind) ? 0 : K.mvHndSt * lowHnd(hnd))) * bk(pl, 'tight', K.bgTightSt) * (tkIs(pl, 'hnd') ? 0.4 : 1) * stamK(pl)); pl.animT = 0; pl.cd = (MT + lerp(0.2, 0.02, clamp((hnd - 0.4) / 0.55, 0, 1))) * (ptIs(pl, 'playmaker') ? 0.9 : 1); pl.boost = kind === 'hesi' ? MT + 0.7 : 0.75;
+    const moveSpend = CFG.moveCost * M.cost * (CBk ? 1.3 : 1) * (1 + chainX * chainBg + (isPostMove(kind) ? 0 : K.mvHndSt * lowHnd(hnd))) * bk(pl, 'tight', K.bgTightSt) * (tkIs(pl, 'hnd') ? 0.4 : 1) * stamK(pl);
+    // 只对过人招式的最终扣费限幅。读档可绕过滑条下限，极端徽章倍率也不能让出招反加体力。
+    const moveCost = isPostMove(kind) || kind === 'uu' ? moveSpend : clamp(moveSpend, 0, Math.max(1, K.cbStaminaMax));
+    spendStamina(pl, moveCost);
+    pl.animT = 0; pl.cd = (MT + lerp(0.2, 0.02, clamp((hnd - 0.4) / 0.55, 0, 1))) * (ptIs(pl, 'playmaker') ? 0.9 : 1); pl.boost = kind === 'hesi' ? MT + 0.7 : 0.75;
     pl.lastMove = kind; pl.lastMv = moveId; pl.lastMoveT = G.time; pl.post = false;
     pl.postMove = isPostMove(kind) ? { kind: kind, t: G.time + MT, bite: false, side: Math.sign(dx * -hy + dy * hx) || openS } : null;
     if (postSig) pl.postMove.signature = true;
@@ -17867,8 +17872,9 @@
     cbMax: ['连续过人 增益段数上限', '越大连续换招可叠加的位移与耗体增益段数越多；段'],
     cbWin: ['', '越大越容易提前接招和输入方向组合，单位为秒'],
     cbLate: ['', '越大手动收招后越有时间接下一招，设为 0 跟随衔接窗口，单位为秒'],
-    cbCost: ['', '越大连招按增益段数增加的耗体越多；比例加成'],
-    cbStep: ['', '越大连招按连续招数增加的耗体越多；比例加成，不封顶'],
+    cbCost: ['', '越大连招按增益段数增加的耗体越多，过人动作受单招上限约束'],
+    cbStep: ['', '越大连招按连续招数增加的耗体越多，过人动作受单招上限约束'],
+    cbStaminaMax: ['', '越大每招过人最多能扣的体力越多，单位为点。首招和续招都在加成与减免后封顶。背身、上下步、跑动与碰撞另计'],
     mvEdge: ['运球招式 边界留白', '越大持球招式越早在边界前停止外移；米，0 = 关闭留白'],
     akRng: ['', '越大普通招式能晃到越远的防守人；米'],
     akRngCb: ['', '越大组合招式能晃到越远的防守人；米'],
@@ -18308,7 +18314,7 @@
     // home: 'cam' = 只在镜头设置的精彩回放页改，调参台不列（值仍在同一份调参配置里保存 / 同步）
     const RP_LBL = {};
     for (const k of RP3) { const s = BLOCK_DISPLAY[k]; RP_LBL[k] = s[0]; BLOCK_DISPLAY[k] = ['1V1 ' + s[0], s[1]]; }
-    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'gaTravelPush' || d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
+    TU.reg(TDEF.map((d) => ({ k: 'l1_' + d[0], g: d[1], label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], display: BLOCK_DISPLAY[d[0]], mode: d[8] || 'num', tmp: !!d[9], ...(d[0] === 'cbStaminaMax' || d[0] === 'gaTravelPush' || d[0] === 'spinNear' || d[0] === 'spinRunV' || d[0] === 'stLift' || d[0] === 'stReach' || d[0] === 'stlAnim' || /^(euroTempo|euroBeat|euroStep1|manu|aiCommit|aiProbeRange|aiBurst|aiChain|vc)/.test(d[0]) ? { wide: false } : {}), ...(/^dish/.test(d[0]) ? { cat: 'pass', sub: '传球', wide: false } : {}), ...(/^manu/.test(d[0]) ? { cat: 'fin', sub: '上篮变体', gm: 'both' } : {}), ...(/^vc/.test(d[0]) ? { cat: 'fin', sub: '扣篮', gm: 'both' } : {}), ...(/^ai(Commit|ProbeRange|Burst|Chain)/.test(d[0]) ? { cat: 'drib', sub: '连招', gm: 'both' } : {}), ...(/^(alley|selfAlley)/.test(d[0]) ? { cat: 'fin', sub: '上篮', gm: 'both' } : {}), ...(RP_LBL[d[0]] ? { syn: [RP_LBL[d[0]]] } : {}), ...(RP_LBL[d[0]] || d[0] === 'rpSide1' || d[0] === 'rpNear1' ? { home: 'cam' } : {}) })));
     TU.reg(RP3.map((k) => { const d = TDEF.find((x) => x[0] === k); return { k: 't3_' + k, g: d[1], cat: 'pace', sub: '3V3 回放', gm: '3v3', label: d[2], v: d[3], min: d[4], max: d[5], step: d[6], note: d[7], mode: d[8] || 'num', display: ['3V3 ' + RP_LBL[k], BLOCK_DISPLAY[k][1]], syn: ['精彩回放', '回放'], home: 'cam' }; }));
     for (const [prefix, gm, target] of [['l1_', '1v1', K], ['t3_', '3v3', K3]]) {
       const three = gm === '3v3';

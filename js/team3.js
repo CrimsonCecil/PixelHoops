@@ -5849,6 +5849,7 @@
       if (G.phase === 'check' ? A.checkStep(dt) : G.phaseT <= 0) {
         if (G.phase === 'check') {
           G.phase = 'live';
+          T.brain?.receiveCheck(holder());
           // 第一传在途就会用到两翼的跟踪点，等接稳才更新会先追向上一攻的底角。
           // 原版持球领防仍由 game.js 起步，大脑领防沿用洗球结束时的观察。
           for (const [d, mark] of T.marks) {
