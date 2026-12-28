@@ -4206,6 +4206,8 @@
       if (p.hasBall && k === 'fall') k = 'off';
       if (p.stun < t) {
         const a = p.action;
+        // 碰撞在姿势更新后结算。虚点被打断时，当前帧的脚印和待跨步资格一起撤销。
+        if (a?.stepFake) { delete p.pose.stepFake; p.uuFake = null; }
         if (a?.type === 'airPass' && a.fromAir && !a.released && liveCarrier(p)) {
           if (!a.bump) a.bump = { nx, ny, t };   // 打断出手，但保留离地持球状态，直到球离手或落地判罚
         } else p.action = p.hasBall ? null : a?.type === 'block' ? a : null;
@@ -6836,6 +6838,8 @@
     const TI = jumpIdealTime(pl, F) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
     const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : shotTakeoff(F, TI, relo ? 'relocation' : v), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
+    if (G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedFake && inp.stepFake && !pl.post && !follow)
+      a.stepFake = {at:G.time, T:Math.min(.18, K.gaJabT * .55)};
     // 摇杆选方向，已有的同向横移才会增加幅度；站着能蹬一步，瞬间反推不会借到反方向的速度。
     if ((v === 'drift' || v === 'fade') && aim.l > 0.35 && (V.lat || V.back)) {
       const carry = manualDrift ? lerp(K.shotDriftSlow, 1, clamp(driftRun(pl, aim) / K.shotDriftRun, 0, 1)) : 1;
@@ -8898,6 +8902,11 @@
       float('背身假投', pl, '#f6efe0', 1); return;
     }
     pl.action = { type: 'fake', t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl) };
+    if (shot?.stepFake && !jumped && pl.hasBall) {
+      // 同一次合球内虚点再收脚。没有第二个运招、晃人抽签或额外移动距离。
+      pl.action.stepFake = shot.stepFake;
+      pl.vx = pl.vy = 0;
+    }
     pl.animT = 0;
     if (pl.hasBall) {
       // 松键时可能还没从弱侧运球收稳。接着当前球位举起，不重置到投篮手。
@@ -9058,6 +9067,30 @@
     turnover(to.id, msg, 'foulWhistle', dish ? pl : null);
     if (G.banner && G.banner.text === msg) G.banner.foul = true;
     return true;
+  }
+  function jabSpan(pl, step) {
+    return Math.min(step * K.gaJabReach, K.gaJabMax * (pl.h / 1.95));
+  }
+  const PIVOT_SLACK = .14;
+  function stepFakeReach(pl) {
+    // 按原有制动估算第一帧落脚后还会滑多远。急冲时只能做普通收球，不能拖着轴心脚虚点。
+    const brake = launchAccel(pl) * ballStart(pl) * (1 - .35 * fat(pl));
+    const v = Math.max(0, Math.hypot(pl.vx, pl.vy) - 1.5 * brake / 60);
+    return v * v <= 2 * brake * PIVOT_SLACK ? stepFakeSpan(pl) : 0;
+  }
+  function stepFakeSpan(pl) {
+    return .72 * jabSpan(pl, K.gaJabStep * pl.h / 1.95);
+  }
+  function jabAnchor(pl, dx, dy, side, L, back = false) {
+    const r = PH.rig(pl, pl.pose, false), f = pl.face, c = Math.cos(f), s = Math.sin(f);
+    const loc = (w) => { const x = w[0] - pl.x, y = w[1] - pl.y; return [x * c + y * s, -x * s + y * c]; };
+    // 向后探离后侧最近的那只脚，另一脚留作支点。后探比向前弓步短。
+    const reach = (r.footL[0] - r.footR[0]) * dx + (r.footL[1] - r.footR[1]) * dy;
+    const ss = (back && Math.abs(reach) > .03 ? reach : side || pl.hand || 1) > 0 ? 'L' : 'R';
+    const ps = ss === 'L' ? 'R' : 'L', h = loc(r['foot' + ss]);
+    const ex = (dx * c + dy * s) * L, ey = (-dx * s + dy * c) * L;
+    return { f, ss, ps, pv:loc(r['foot' + ps]), h, e:[h[0]+ex,h[1]+ey], sh:K.gaJabShift,
+      o:K.gaJabOut, i:K.gaJabIn, ln:K.gaJabLean, sk:K.gaJabSink, lf:K.gaJabLift };
   }
   function startJab(pl, inp, inputAt) {
     const a = pl.action, q = inDir(pl, inp, true), h = q.h;
@@ -9911,6 +9944,7 @@
     if (answer) { pl.action.sigMove = 'iverson'; pl.action.hesiDrive = true;
       pl.action.name = splitTrap ? '答案 · 破夹击' : pl.arch.skill.name; fireSkill(pl, pl.action.name); }
     if (kind === 'uu') {
+      if (mvx === 'uuForward' && pl.pose?.stepFake) pl.action.leadFoot = pl.pose.stepFake.ss;
       pl.action.T = upStepTime(pl);
       pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
       pl.action.cw = 1; pl.action.v0x = pl.action.v0y = 0;
@@ -12484,12 +12518,6 @@
       pl.stealFoot = { action: a, side, start, end: [home[0] + Math.cos(ang) * length, home[1] + Math.sin(ang) * length, floor], pos: start.slice(), t: 0 };
     }
     if (pl.jabFoot && pl.jabFoot.a !== a) pl.jabFoot = null;
-    if (an === 'move' && a && a.kind === 'jab' && !pl.jabFoot && PH.rig) {
-      const ss = (a.side || pl.hand || 1) > 0 ? 'L' : 'R', ps = ss === 'L' ? 'R' : 'L', r = PH.rig(pl, pl.pose, false), f = pl.face, c = Math.cos(f), s = Math.sin(f);
-      const loc = (w) => { const dx = w[0] - pl.x, dy = w[1] - pl.y; return [dx * c + dy * s, -dx * s + dy * c]; };
-      const h = loc(r['foot' + ss]), L = Math.min(a.step * K.gaJabReach, K.gaJabMax * (pl.h / 1.95)), ex = (a.dx * c + a.dy * s) * L, ey = (-a.dx * s + a.dy * c) * L;
-      pl.jabFoot = { a, f, ss, ps, pv: loc(r['foot' + ps]), h, e: [h[0] + ex, h[1] + ey], sh: K.gaJabShift, o: K.gaJabOut, i: K.gaJabIn, ln: K.gaJabLean, sk: K.gaJabSink, lf: K.gaJabLift };
-    }
     const board = !a && !pl.stun && pl.z <= 0.05 && b.wasShot && b.state === 'loose' && !b.dead && Math.hypot(pl.x-b.x,pl.y-b.y) < 1.15;
     // 地板篮板的深蹲按时间平滑，低帧率时也先降重心再触球。
     // 接球后首拍投、突或背打时，算球位前先交还双手，避免继续约束到上一帧来球的位置。
@@ -12497,6 +12525,25 @@
       delete pl.pose.passHands;
       pl.catchHold = false; pl.catchW = pl.catchIn = 0;
     }
+    if (an === 'move' && a && a.kind === 'jab' && !pl.jabFoot && PH.rig)
+      pl.jabFoot = { a, ...jabAnchor(pl, a.dx, a.dy, a.side, jabSpan(pl, a.step)) };
+    // 虚脚随举球探出，松键收成假投时沿用同一只轴脚和同一段进度。
+    const feint = a?.stepFake;
+    if (feint && pl.hasBall && !a.jumped && !a.released && !pl.stun && PH.rig) {
+      if (!feint.foot) {
+        const h = hoopDir(pl);
+        feint.foot = jabAnchor(pl, -h.x, -h.y, 0, stepFakeSpan(pl), true);
+        feint.x = pl.x; feint.y = pl.y;
+      }
+      // 碰撞仍由引擎处理，细微挤动时把脚印留在原地。只将本帧局部坐标送进录像。
+      const J = feint.foot, dx = feint.x - pl.x, dy = feint.y - pl.y;
+      const c = Math.cos(J.f), s = Math.sin(J.f), w = Math.min(1, PIVOT_SLACK / (Math.hypot(dx,dy) || 1));
+      const ox = w * (dx * c + dy * s), oy = w * (-dx * s + dy * c);
+      const pv = [J.pv[0] + ox, J.pv[1] + oy];
+      // 身体刹车时仍在移动，虚脚的落点和支撑脚共用起手位置。收回时回到当前站姿。
+      const e = [J.e[0] + ox, J.e[1] + oy];
+      pl.pose.stepFake = { ...J, pv, e, f: J.f - pl.face, u: clamp((G.time - feint.at) / feint.T, 0, 1) };
+    } else if (pl.pose.stepFake) delete pl.pose.stepFake;
     const T = poseTarget(pl), P = pl.pose, kq = postBlend ? 1 - Math.exp(-2 * dt / blendT) :
       board && b.z < pl.h * 0.52 ? 1 - Math.exp(-22 * dt) : Math.min(1, dt * 22);
     if (a?.reb && !a.rbS && !pl.hasBall && b.wasShot && b.state === 'loose' && !b.dead) {
@@ -12695,7 +12742,8 @@
   // 回放没有 action、vz，网络插值也只需这些随姿势传递的标量。
   function jumperStep(pl, a, dt) {
     const p = pl.pose;
-    if (pl.anim === 'shoot' && a?.type === 'shot' && a.load && !a.ft && !a.stride && !a.V.post && !a.V.hook) {
+    // 虚点已有支撑脚和试探脚，普通跳投的双脚预备姿势不能覆盖它。
+    if (pl.anim === 'shoot' && a?.type === 'shot' && a.load && !p.stepFake && !a.ft && !a.stride && !a.V.post && !a.V.hook) {
       const m = a.F.motion, style = SHOT_LOAD[a.load], stop = a.plant === 'brake', ready = a.plant === 'catch';
       const step = a.personalShot && SHOT_PLANT[a.personalShot.plant];
       const drive = a.personalShot && SHOT_DRIVE[a.personalShot.drive];
@@ -13276,6 +13324,11 @@
       set({ lean: (back ? -0.32 : 0.38) * w, yaw: side * 0.8 * w, tilt: side * 0.16 * w,
         lA: 0.85 * w, lB: 0.65, rA: -0.35 * w, rB: 0.95, lS: 0.25, rS: 0.25,
         aLp: 1.4 - 0.6 * w, aLq: 0.3, aLe: 1.45, aRp: 1.6 - 0.65 * w, aRq: 0.3, aRe: 1.5 });
+      // 收回的虚脚接着朝前跨，不能换成刚才钉在地上的中枢脚先迈。
+      if (a.leadFoot === 'R') {
+        [T.lA, T.rA] = [T.rA, T.lA];
+        [T.lB, T.rB] = [T.rB, T.lB];
+      }
     }
     else if (an === 'move' && a?.handle) {
       const o = kf(HANDLE_BOOK[a.handle].pose,clamp(a.t/a.T,0,1));
@@ -15270,8 +15323,10 @@
     if (RX.pend && G.time >= RX.t) { RX.m = RX.pend; RX.pend = ''; RX.until = G.time + (RX.m === 'press' ? K.aiRxPress : RX.m === 'sag' ? K.aiRxSag : K.aiRxHoldT); }
     if (G.time > RX.until) RX.m = '';
     const kl = Math.min(1, D.lag * clamp(dq, 0.45, 1.35) * (DM.lapse > 0 ? 0.35 : 1) * (RX.m === 'press' ? 0.55 : 1) * dt);
-    ai.hx = lerp(ai.hx, track.x + track.vx * (track.lead ?? 0.12), kl);
-    ai.hy = lerp(ai.hy, track.y + track.vy * (track.lead ?? 0.12), kl);
+    // 领防只跟上帧已显露的重心。沿用原有跟防反应与封盖时机，不读尚未选择的跨步。
+    const jab = leading && opt?.track && opp.pose?.stepFake && PH.jabPose?.(opp);
+    ai.hx = lerp(ai.hx, track.x + (jab?.mx || 0) + track.vx * (track.lead ?? 0.12), kl);
+    ai.hy = lerp(ai.hy, track.y + (jab?.my || 0) + track.vy * (track.lead ?? 0.12), kl);
     let hx = HOOP.x - ai.hx, hy = HOOP.y - ai.hy; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
     const far = hl > 8.2;
     let gap = G.needClear ? 1.5 : far ? 2.0 : hl < 3 ? 0.8 : K.aiGap;
@@ -16535,7 +16590,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
-    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepFakeReach, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；

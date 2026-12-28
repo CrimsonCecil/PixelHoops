@@ -115,8 +115,11 @@
                 back: step ? A.upStepSpan(p, 'uuBack') : 0,
                 edge: GM.K.mvEdge,
                 radius: GM.K.bdR,
+                probe: step ? A.stepFakeReach(p) : 0,
+                stepFake: a?.type === 'fake' && !!a.stepFake,
                 pivot:
-                  a?.type === 'fake' && a.t >= 0.08 && !a.postFake && p.gather && !p.prev.a3 && A.canUpStep(p, G.time + 1 / 60)
+                  a?.type === 'fake' && a.t >= 0.08 && !a.postFake && p.gather && !p.prev.a3 &&
+                  (!a.stepFake || G.time + 1 / 60 >= a.stepFake.at + a.stepFake.T) && A.canUpStep(p, G.time + 1 / 60)
               }
             : null,
           afterClear: p.hasBall && G.clearOk != null && G.clearOk >= p.gotT,
@@ -1223,10 +1226,12 @@
     const gap = dist(mark, p),
       closing = scalar(mark, axis(mark, p)),
       jumped = mark.z > 0.08;
+    // 领防在虚点后扑过头并失衡，仍要检查向筐的路。不能再迎着他横跨或后退。
+    const past = foot.stepFake && mark.stun > 0 && (mark.x - p.x) * h.x + (mark.y - p.y) * h.y < 0;
     if (
       !foot.span ||
       !mark.visible ||
-      mark.stun > 0 ||
+      (mark.stun > 0 && !past) ||
       mark.screened > 0 ||
       gap > 2.65 ||
       // 从侧面扑向持球人时，速度也可能带有向筐分量。只有确实在退防才放弃试探。
@@ -1234,13 +1239,18 @@
       defs.some((q) => q !== mark && dist(q, p) < 1.95)
     )
       return;
-    const retreat = !jumped && closing < -1.25;
+    const retreat = past || (!jumped && closing < -1.25);
     const depth = dist(p, H);
     const paths = [[0, -foot.span], [0, foot.span]];
     if (depth >= 2.75 && depth < 6.75) {
       // 向前过肩时允许对准斜前方空隙，沿用向筐步幅，不能凭横向分量多走一步。
       const stride = foot.forward, forward = 0.9 * stride, side = Math.sqrt(stride * stride - forward * forward);
       paths.push([-foot.back, 0], [stride, 0], [forward, side], [forward, -side]);
+      // 虚步收回时可沿领防外肩多绕一点，仍是同一次向筐步幅，不把左右跨步算成向前。
+      if (foot.stepFake) {
+        const around = .8 * stride, wide = .6 * stride;
+        paths.push([around, wide], [around, -wide]);
+      }
     }
     let best;
     for (const [along, across] of paths) {
@@ -1349,7 +1359,17 @@
       // 刚从同一个人手里接回球，原防守没被移动时，优先换一条路。
       (p.returns && closing < 1.3 ? 0.24 * clamp(1.2 - (counter.space - gap)) : 0);
     if (value < (p.receiving && closing < 1.3 ? 0.83 : 0.72)) return;
-    add('fake', value, '领防封正面，假投试探空侧', { mark: mark.id });
+    // 先有合法出路才考虑往后虚点。只挑举球方式，不预订第二步或等对方一定起跳。
+    const skill = .5 * craft + .3 * p.play.pump + .2 * foot.quality;
+    const shoulder = Math.abs((mark.x - p.x) * h.y - (mark.y - p.y) * h.x);
+    const reach = foot.probe + 0.22;
+    const rear = { x: p.x - reach * h.x, y: p.y - reach * h.y };
+    const showBack = foot.probe > 0 && d < 6.75 && view.clock > 3.1 && p.stam > 26 && skill > .62 &&
+      (counter.along > 0 || shoulder > .48 && closing > .5 || closing > 1.6 && gap < 1.85) &&
+      Math.abs(rear.x) < 7.5 - foot.edge && rear.y > foot.edge && rear.y < 14 - foot.edge &&
+      room(mates, rear, .14) > foot.radius && room(defs, rear, .14) > foot.radius;
+    add('fake', value, showBack ? '向后虚点，观察领防重心' : '领防封正面，假投试探空侧',
+      { mark: mark.id, ...(showBack ? {route:'stepFake'} : {}) });
   }
   // 掩护后外弹和传后再接都要重新找一条能接、能投的线路。用持球人最近的
   // 位置避让他的突破方向。站到点后只在传球线仍开着时保留落点。
@@ -1966,9 +1986,10 @@
     }
     if (p.foot?.pivot) {
       const mark = defs.find((q) => q.id === mem.feint?.mark);
+      // 虚点收脚后只读取现在的肩线和补防。原来的方向一旦被封，仍可换侧或收住。
       const step = mark && clock > 1.5 && stepLane(view, mates, defs, mark);
       if (step) {
-        const why = step.along > 0 ? '守将让出正面，向筐跨步' : step.along < 0 ? '正面封堵，后撤拉开' : '绕向空侧，避开封盖';
+        const why = step.along > 0 ? (p.foot.stepFake ? '收回虚步，向筐过肩' : '守将让出正面，向筐跨步') : step.along < 0 ? '正面封堵，后撤拉开' : '绕向空侧，避开封盖';
         add('upstep', 0.9, why, {target:step.target, mark:step.mark});
       }
       add('wait', 0.5, '收住假投，等下一个出球窗口');
@@ -4076,6 +4097,7 @@
           const cmd = (out[i] = pressJumpShot(p));
           if (cmd.a1) {
             cmd.plannedFake = true;
+            if (c.route === 'stepFake') cmd.stepFake = true;
             st.fakeAt = frame;
           }
         } else if (c.kind === 'upstep') {
