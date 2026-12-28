@@ -73,5 +73,20 @@ if (typeof module==='object' && require.main===module) {
     const {p}=trial(PH,keys);
     assert.equal(p.action?.cb,cb);
   }
-  console.log('PASS',cases,'3v3 / 训练 / 5v5，24 组不触发，旧横拨组合保留');
+  // 广州现用 120 毫秒衔接。两次各 5 帧需要 167 毫秒，正常按键必须能完成双拍。
+  const old=gm.K.cbWin;
+  try {
+    gm.K.cbWin=.12;
+    assert.equal(gm.pairWindow(),.35);
+    for(const [id,keys] of Object.entries(rows)){
+      assert.equal(trial(PH,keys,{hz:60,hold:.08}).p.action?.cb,id,'短接招配置 '+id);
+      assert(!trial(PH,keys,{hz:60,hold:.19}).p.action?.cb,'双拍不能超时 '+id);
+    }
+    assert(!trial(PH,'RLR',{hz:60,hold:.08}).p.action?.cb,'原双变向保持短窗口');
+    assert.equal(trial(PH,'RLR',{hz:60,hold:.03}).p.action?.cb,'dbl');
+    gm.K.cbWin=.52;
+    assert.equal(gm.pairWindow(),.52);
+    assert.equal(trial(PH,'RFR',{hz:60,hold:.21}).p.action?.cb,'twinLeg');
+  } finally { gm.K.cbWin=old; }
+  console.log('PASS',cases,'3v3 / 训练 / 5v5，24 组不触发，旧横拨组合保留，120 和 520 毫秒配置');
 }

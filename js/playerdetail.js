@@ -297,7 +297,7 @@
           <div>${m.pk.control.map(x => `<p><span>${esc(x.name)}</span><b>${esc(x.trigger)}</b></p>`).join('')}</div>
         </details>
         <details class="pd-move-list" id="pd-pairs"><summary>双拍连招<small>${pairs.filter(c => a.hnd >= c.req).length} / ${pairs.length} 可用</small></summary>
-          <div><p>以篮筐为前，${Math.round(GM.K.cbWin * 1000)} 毫秒内依次拨三个方向，左右可对调。键盘用 WASD，单挑和 3v3 最后一下同时按 L，5v5 最后一下点方向键。手柄前两下用左杆，最后快拨右杆。</p>
+          <div><p>以篮筐为前，${Math.round(GM.pairWindow() * 1000)} 毫秒内依次拨三个方向，左右可对调。键盘用 WASD，单挑和 3v3 最后一下同时按 L，5v5 最后一下点方向键。手柄前两下用左杆，最后快拨右杆。</p>
             ${pairs.map(c => `<p><span>${esc(c.name)}</span><b>${esc(c.seq)}${a.hnd >= c.req ? '' : ' · 需控球 ' + Math.round(c.req * 99)}</b></p>`).join('')}
           </div>
         </details>
