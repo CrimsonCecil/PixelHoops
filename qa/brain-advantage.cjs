@@ -16,17 +16,18 @@ const guards=p=>G.players.filter(q=>q.tm!==p.tm&&!q.off);
 const gap=p=>Math.min(...guards(p).map(q=>d(q,p)));
 start(keys,plan,seed,15);T.manager.foe.plan.attack=plan;
 const report={idx,plan,seed,events:[],drives:[]};
-let prev,ev,src,prior,drive,attacker,finish;
+const nearby=p=>guards(p).filter(q=>!q.stun&&d(p,q)<2.25).length;
+let prev,ev,src,prior,drive,attacker,finish,dish,flight,watch;
 for(let i=0;i<56000&&G.phase!=='over';i++){
  const pass=T.pass,tm=G.time,h=T3.holder(),prevShot=G.lastShot,a=h?.action;
  const gather=h&&a&&!a.alley&&['layup','dunk'].includes(a.type)&&PH.AirPass.timing(h)>0;
  if(gather&&a!==finish){
-   finish=a;attacker=h;
+   finish=a;attacker=h;dish=flight=null;
    drive={f:i,key:h.arch.key,kind:a.type,at:depth(h),kick:rnd(game.playProfile(h.arch).kick)};
    report.drives.push(drive);
  }
  if(gather&&drive){
-   const count=guards(h).filter(q=>!q.stun&&d(h,q)<2.25).length;
+   const count=nearby(h);
    if(count>=2)drive.two=true;
    if(count>=2&&G.players.some(q=>q.tm===h.tm&&q!==h&&!q.off&&gap(q)>2&&depth(q)>depth(h)+1.35&&depth(q)<8.2))drive.open=true;
  }
@@ -34,15 +35,31 @@ for(let i=0;i<56000&&G.phase!=='over';i++){
  if(G.time===tm)continue;
  const W=T.pick,c=T.brain?.last;
  if(drive){
-   if(attacker.action?.type==='airPass')drive.commit??=i;
-   if(drive.commit&&T.pass?.from===attacker&&!drive.sent){
-     const q=T.pass.to;drive.to=q.arch.key;drive.sent=i;drive.out=depth(q)>drive.at+1.35;
+   const action=attacker.action;
+   if(!dish&&action?.type==='airPass'&&action.source===drive.kind){
+     dish=action;drive.commit=i;
    }
-   if(drive.sent&&pass?.from===attacker&&pass!==T.pass){
-     drive.ok=pass.to.hasBall&&T.lastPass?.from===attacker&&T.lastPass?.to===pass.to;drive=null;
-   }else if((prevShot!==G.lastShot&&G.lastShot)||G.phase!=='live'||i-drive.f>130||(!gather&&!drive.commit&&attacker.action!==finish)){
+   // 同一动作送出并生成传球，不能把中断后重新得球的普通传球算进来。
+   if(!flight&&dish&&action===dish&&dish.released&&T.pass?.air&&T.pass.from===attacker){
+     flight=T.pass;
+     const q=flight.to;drive.to=q.arch.key;drive.sent=i;drive.out=depth(q)>drive.at+1.35;
+     drive.fromAir=dish.fromAir;drive.height=attacker.z;drive.atPass=nearby(attacker);
+   }
+   if(flight&&pass===flight&&flight!==T.pass){
+     drive.ok=pass.to.hasBall&&T.lastPass?.from===attacker&&T.lastPass?.to===pass.to;
+     if(drive.ok)watch={p:pass.to,at:i,record:drive};
+     drive=null;
+   }else if((dish&&!flight&&action!==dish)||(prevShot!==G.lastShot&&G.lastShot)||G.phase!=='live'||i-drive.f>130||(!gather&&!dish&&action!==finish)){
      if(G.lastShot?.who===attacker.id&&prevShot!==G.lastShot)drive.shot=G.lastShot.zone;
      drive=null;
+   }
+ }
+ if(watch){
+   const {p,at,record}=watch;
+   if(!p.hasBall||G.phase!=='live'||i-at>50)watch=null;
+   else {
+     const n=nearby(p);
+     record.catchGuards??=n;record.maxGuards=Math.max(n,record.maxGuards||0);
    }
  }
  if(W&&!W.offball&&(W.contact||W.handoff)&&W!==prev){
