@@ -1987,8 +1987,7 @@
       pelZ = lerpN(pelZ, floor + height, stride);
     }
     const post = !stride && pl.anim === 'post' && P.footPost > 0.001 ? P.footPost : 0;
-    // 高速急停保留提膝、接球保留压肩。只调整脚尖的水平落点，由原来的膝关节解算回推，
-    // 髋高、出手手位与起跳时钟都沿用动作本身。
+    // 收步只在有支撑时锁脚。腾空后保留原来的髋高和出手点，允许脚踝随膝盖伸展下落。
     if (P.footShot>0 && !stride) {
       const center=(R[2][1]+L[2][1])*.5, span=.13*Hh;
       for (const l of [L,R]) {
@@ -1997,6 +1996,31 @@
         foot[1]=lerpN(foot[1],center+span*Math.tanh(half/span),P.footShot);
         l[1]=bendKnee(l[0],l[1],foot,th,sh);
         l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
+      }
+    }
+    if (pl.z > 0 && !stride && !post && !P.spinW && pl.anim === 'shoot' && P.shotLegs && P.shotLegs !== 'keep') {
+      const left = P.lA - P.lB*.5, right = P.rA - P.rB*.5;
+      const pull = P.shotLegs === 'stride' || P.shotLegs === 'bow' || P.shotLegs === 'brake';
+      const move = P.shotLegs === 'moving';
+      // 以实际离地高度控制伸膝与落地回收，防止提前/延迟出手把空中动作截断。
+      const u = Math.min(1, pl.z / (.32*Hh));
+      const w = u*u*(3-2*u);
+      const center = (left+right)*.5;
+      const sweep = (pull ? .095 : 0) + (move ? .29 : pull ? .08 : .19)*Math.tanh(center/.24);
+      const split = (move ? .24 : pull ? .092 : .105)*Math.tanh((right-left)/.26);
+      for (const l of [L,R]) {
+        const side = l === R ? 1 : -1, bend = side > 0 ? P.rB : P.lB, spread = side > 0 ? P.rS : P.lS;
+        // 运后顺势送脚，前脚略领先。两个膝盖顺脚尖向前，不再绕着固定脚踝向外翻。
+        const flex = pull ? .115 + .19*Math.tanh(bend/.87) : move ? .12 + .48*Math.tanh(bend/1.1) :
+          bend < .32 ? bend : .32 + .13*Math.tanh((bend-.32)/.13);
+        const gap = pull ? .035*Math.tanh(spread/.11) : move ? .115*Math.tanh(spread/.19) : .13*Math.tanh(spread/.14);
+        const mid = sweep + side*split, target = leg(side,mid+.5*flex,flex,gap);
+        const foot = l[2].map((v,i)=>lerpN(v,target[2][i],w));
+        const knee = l[1].map((v,i)=>lerpN(v,target[1][i],w));
+        l[1] = bendKnee(l[0],knee,foot,th,sh);
+        l[2] = foot;
+        const pitch = Math.min(w*(.23-.075*Math.tanh(mid*6)), Math.max(0,(pelZ+foot[2]*sy-.055*Hh)/(.2*Hh)));
+        l[3] = [foot[0],foot[1]+Math.cos(pitch)*.2*Hh,foot[2]-Math.sin(pitch)*.2*Hh/sy];
       }
     }
     const glide = !stride && !post && !pl.hasBall && (pl.anim === 'def' || pl.anim === 'run' || pl.anim === 'idle') ? P.footGlide || 0 : 0;

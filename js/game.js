@@ -12615,6 +12615,11 @@
     if (T.shotSupport) P.shotSupport = T.shotSupport;
     else if (P.shotSupport) delete P.shotSupport;
     if (T.footShot==null && P.footShot!=null) delete P.footShot;
+    // 回放只带姿势，空中松手后也要知道起跳方式。背身、勾手和罚球沿用自己的脚步。
+    if (pl.anim === 'shoot' && a?.type === 'shot') {
+      P.shotLegs = !a.load || a.ft ? 'keep' : a.shotVariant || (a.v === 'pullup' ? 'brake' :
+        a.movingForm ? 'moving' : 'keep');
+    } else if (P.shotLegs) delete P.shotLegs;
     if (T.shotLine) P.shotLine = T.shotLine;
     else if (P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
@@ -12876,7 +12881,8 @@
             }
             if (a.personalShot) personalBase(o,a,t,jT,TI);
             if (a.shotVariant) {
-              // 单脚提膝、双脚蹬伸和空中剪腿分别收回，跟随原来的落地时钟。惯用手在下方统一镜像。
+              // 这里的起跳曲线决定髋高、持球和释放点。渲染骨架以相同的髋为支点做空中蹬伸。
+              // 惯用手在下方统一镜像。
               const stay = rel ? 1-sm(clamp((a.t-a.relT-.04)/.17,0,1)) : 1;
               const lift = sm(clamp((t-jT*.78)/(TI*.74-jT*.62),0,1))*stay;
               switch (a.shotVariant) {

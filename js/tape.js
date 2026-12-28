@@ -116,9 +116,33 @@
     tape.meta.dur = frames.length ? frames[frames.length - 1].t - frames[0].t : 0;
     return tape;
   }
-  const TAPE = { quantize, encode, decode, at, summary, start, record, input, pass, current, finish,
+  // 旧存档没有记录急停分支。只在本次播放的解码副本上，按整段收球、刹停、腾空识别一次，
+  // 避免后仰或漂移在某一帧摆出相似腿型就突然切换。没有完整证据的回合按原样播放。
+  function restoreShotLegs(tape) {
+    const frames=tape.frames || [];
+    for(let i=0;i<frames.length;i++){
+      const players=frames[i].p || [];
+      for(let j=0;j<players.length;j++){
+        const p=players[j], prev=frames[i-1]?.p?.[j];
+        if(p?.anim!=='shoot' || !p.pose || p.pose.shotLegs || p.z>0 || !p.hasBall ||
+            prev?.anim==='shoot' || Math.hypot(p.vx,p.vy)<2.2 || Math.max(Math.hypot(prev?.vx||0,prev?.vy||0),Math.hypot(p.vx,p.vy))<3.8) continue;
+        let end=i, brake=false, moving=false;
+        for(;end<frames.length;end++){
+          const s=frames[end].p?.[j];
+          if(s?.anim!=='shoot'||s.id!==p.id||!s.pose||s.pose.shotLegs)break;
+          if(!(s.z>.15))continue;
+          if(Math.hypot(s.vx,s.vy)>.3)moving=true;
+          const {shotLine,lA,lB,rA,rB}=s.pose;
+          if(shotLine && Math.abs((rA-lA)-.5*(rB-lB))>.65 && Math.min(lA,rA)<-.12)brake=true;
+        }
+        if(brake&&!moving)for(let f=i;f<end;f++)frames[f].p[j].pose.shotLegs='brake';
+      }
+    }
+    return tape;
+  }
+  const TAPE = { quantize, encode, decode, at, summary, start, record, input, pass, current, finish, restoreShotLegs,
     async list() { return (await req('GET')).replays; },
-    async get(key) { const row = await req('GET', key); return { ...row, tape: await decode(row.data) }; },
+    async get(key) { const row = await req('GET', key); return { ...row, tape: restoreShotLegs(await decode(row.data)) }; },
     async save(name, tape) {
       name = String(name || '').trim(); if (!name || Array.from(name).length > 40) throw new Error('bad name');
       const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), data = await encode(tape);
