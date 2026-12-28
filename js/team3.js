@@ -5101,6 +5101,24 @@
         const corner = mates.reduce((best, m) => m.r.three > best.r.three ? m : best, mates[0]);
         return spotGo(p, h, mates, { like: p === corner ? 'corner' : 'wing', weak }) || (p === corner ? go(p, weak * 7, 12, false) : go(p, weak * 5.6, 5.9, false));
       }
+      if (h && !G.needClear && !T.pick && !T.handoff && !T.manualRoll && !T.request && !support &&
+          !h.dribDead && !h.gather && !h.action && !h.post && !a?.stuck && available(p) &&
+          (!om || om==='move' || om==='spot' || om==='cut') && !(p.cutUntil>G.time) && G.shotClock>2) {
+        const last=p.ai.offRead;
+        const previous=last?.owner===h.id && G.time-last.time<.05 ? last : null;
+        const driving=GM.distHoop(h)<7.7 && (-h.x*h.vx+(hoop.y-h.y)*h.vy)>1.55*GM.distHoop(h);
+        const read=GM.offBallRead(p,h,mates,teams(1-p.tm).filter(q=>!q.off),{
+          play:p.ai.offPlay??=GM.playProfile(p.arch), move:t.move, iq:t.iq, previous, driving,
+          canCut:mates.every(q=>q===p || q.cutUntil<=G.time) && benchFor(h.tm)?.plan.attack!=='paint'
+        });
+        if (read) {
+          p.ai.offRead={...read,time:G.time,owner:h.id};
+          if (read.motion==='hold') return A.zeroInp();
+          const cut=read.motion==='backdoor';
+          if (cut && previous?.motion!=='backdoor') callCut(p,h);
+          return go(p,read.target.x,read.target.y,cut || dist(p,read.target)>1.75,cut?'cut':null);
+        }
+      }
       if (om && h && !G.needClear) { const o = modeMove(p, h, om, side, t, mates); if (o) return o; }
       if (cutter && h && !G.needClear && G.time > p.nextCut && h.y < 8 && gap(p) > 1.05 && mates.every((m) => m === p || m.cutUntil <= G.time)) {
         p.nextCut = G.time + 4.2 - t.move * 1.4; p.cutUntil = G.time + 1.05 + t.move * 0.55;
@@ -5186,7 +5204,8 @@
     const dx = hoop.x-track.x, dy = hoop.y-track.y, left = Math.hypot(dx,dy);
     const inward = (dx*track.vx + dy*track.vy) / Math.max(.1,left);
     const chase = inward > 2.4 && left > 1 && dist(p,hoop) > left-.8;
-    const lead = chase ? Math.min(.15, (left-1)/inward) : 0;
+    const lead = chase ? Math.min(.15, (left-1)/inward) :
+      left>4.6 && inward<.8 && m.r.three>=.69 && Math.hypot(track.vx,track.vy)>2.4 ? .12*t.read : 0;
     const home = { x:track.x + dx*sag + track.vx*lead, y:track.y + dy*sag + .5 + track.vy*lead };
     const target = C?.next === p ? rotationTarget(p, h, home) : home;
     return go(p, target.x, target.y, chase || C?.next === p && t.help > 0.66);
