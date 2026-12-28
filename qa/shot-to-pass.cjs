@@ -21,7 +21,7 @@ function check(PH, play) {
   const timing=[];
   for (const key of ['kyrie','curry','jokic','shaq']) {
     for(const lag of [0,.075,.16]) {
-      let prev,original,action,launch,step=0;
+      let prev,original,action,launch,step=0,legs;
       const dt=1/60, diff=(u,v)=>u.map((x,i)=>x-v[i]);
       const feet=k=>['L','R'].map(s=>diff(k['foot'+s],k['hip'+s]));
       // 在真实出手帧按传球，观察腾空脚步、送臂、离手与出手统计。
@@ -38,6 +38,11 @@ function check(PH, play) {
             step=Math.max(...feet(k).map((v,i)=>Math.hypot(...diff(v,prev[i]))));
             ok(step<.14,key+' 改传瞬移 '+step);
           }
+        }
+        if(action && p.action===action) {
+          const current=['L','R'].flatMap(s=>['knee','foot'].map(part=>diff(k[part+s],k['hip'+s])));
+          if(legs) ok(current.every((v,i)=>Math.hypot(...diff(v,legs[i]))<.18),key+' 收势时反折 '+n);
+          legs=current;
         }
         if (action?.released && !launch) launch={n,state:b.state};
       });

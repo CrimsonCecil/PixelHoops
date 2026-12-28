@@ -1219,6 +1219,8 @@
         blind: (dx * Math.cos(p.face) + dy * Math.sin(p.face)) / (hyp(dx, dy) || 1) < -0.2,
         badges: PH.B5?.passState(p, m, pocket?.roll ? 'bounce' : kind, jump) };
       action.pass5 = cmd;
+      // 原投手的长按不能让接球人自己起投。松开即重置，飞行中重新按仍可接球即投。
+      if (cmd.shot && p === T.ctl && T.R?.X) T.reboundX = true;
       return true;
     }
     p.action = null;

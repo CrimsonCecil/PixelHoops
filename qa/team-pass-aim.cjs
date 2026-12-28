@@ -249,3 +249,20 @@ for (const five of [false, true]) {
   }
   console.log('PASS', name, '假投接平传/击地/高吊、图标、修正方向、回中、超时、保持空指向、出手优先级');
 }
+
+for (const again of [false,true]) {
+  const f=setup(true,[[3,5],[4,8]],{face:Math.PI/2});
+  f.fire(true,2);
+  for(let n=0;n<17;n++) f.tick();
+  f.point(1,0); f.fire(true); f.tick(); f.fire(false); f.point(0,0);
+  const receiver=f.untilPass();
+  assert(receiver);
+  receiver.stun=0;
+  if(again){f.fire(false,2); f.tick(); f.fire(true,2);}
+  for(let n=0;n<60 && !receiver.hasBall;n++) f.tick();
+  assert(receiver.hasBall);
+  for(let n=0;n<4;n++) f.tick();
+  assert.equal(receiver.action?.type==='shot',again,'5v5 须重新按投篮，接球人不继承原投手长按');
+  assert.equal(f.G.stats[f.p.id].fga,0);
+}
+console.log('PASS 5v5 改传后的按住、松开和重新按投篮');
