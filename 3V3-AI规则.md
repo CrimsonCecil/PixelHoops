@@ -416,6 +416,7 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 | 收球后才到的补防、封线与二次判定 | `readAttack`、`outletAdvantage`、`readGather`、`airOutlet`、`d2l` 和五人场的 `handlerInp0` | `qa/gather-kick.cjs`、`qa/t5-gather-kick.cjs` |
 | 正面与身后、多人干扰、触球交叉 | `finishGuard`、`releaseShot`、`tryBlock`、`shotAdj`、`dblC` | `qa/shot-guard.cjs`、`qa/t3-three-quality.cjs`、`qa/rim-crossing.cjs` |
 | 动作结果与攻防转换 | `js/game.js` 处理动作、碰撞和投篮，`js/team3.js` 处理三人制球权、配合和比分 | `qa/manager-possession.cjs`、`qa/t3-air-dish.cjs`、`qa/t3-win-by-2.cjs` |
+| 跳投发力 | 读投篮和腾空时钟，在最终体型上协调鞋尖、膝、髋和上身，保留原持球轨迹 | [跳投动作与验收标准](qa/jumper-rhythm.md)、`qa/jumper-rhythm.cjs`、`qa/jumper-rhythm-film.cjs` |
 
 复测先固定同一站位只换球员，再固定持球人只改防守，检查选择、按键、位移、接球、出手和失误。最后按同种子打完整比赛。短局先达到目标分就会结束，必须同时看每场总出手、每分钟出手、命中率和失误。
 

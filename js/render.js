@@ -1988,7 +1988,7 @@
     }
     const post = !stride && pl.anim === 'post' && P.footPost > 0.001 ? P.footPost : 0;
     // 收步只在有支撑时锁脚。腾空后保留原来的髋高和出手点，允许脚踝随膝盖伸展下落。
-    if (P.shotPhase == null && P.footShot>0 && !stride) {
+    if ((P.shotPhase == null || P.passHands?.dish) && P.footShot>0 && !stride) {
       const center=(R[2][1]+L[2][1])*.5, span=.13*Hh;
       for (const l of [L,R]) {
         const foot=l[2], half=foot[1]-center;
@@ -2000,7 +2000,7 @@
         l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
       }
     }
-    if (P.shotPhase == null && pl.z > 0 && !stride && !post && !P.spinW && (pl.anim === 'shoot' || P.passHands?.dish) && P.shotLegs && P.shotLegs !== 'keep') {
+    if (pl.z > 0 && !stride && !post && !P.spinW && ((pl.anim === 'shoot' && P.shotPhase == null) || P.passHands?.dish) && P.shotLegs && P.shotLegs !== 'keep') {
       const left = P.lA - P.lB*.5, right = P.rA - P.rB*.5;
       const pull = P.shotLegs === 'stride' || P.shotLegs === 'bow' || P.shotLegs === 'brake';
       const move = P.shotLegs === 'moving';
@@ -2307,7 +2307,7 @@
   function jumperFeet(k, pl, H, leg) {
     const p = pl.pose, t = p.shotPhase, length = leg*2;
     const ramp = (x,a,b) => { const u = Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); };
-    const mix = ramp(t,-1,-.70)*(1-ramp(t,1.33,2));
+    const mix = ramp(t,-1,-.70)*(1-ramp(t,1.33,2))*(p.shotFade ?? 1);
     const air = ramp(t,0,.20)*(1-ramp(t,.72,1));
     const reach = ramp(t,.64,1), settle = ramp(t,1,1.34);
     const pull = p.shotLegs==='stride' || p.shotLegs==='bow' || p.shotLegs==='brake';
@@ -2315,30 +2315,39 @@
     const pitch = .15*ramp(t,-.28,0) + .11*air - .09*reach - .06*ramp(t,1,1.18);
     const toe = .2*H, heel = Math.sin(pitch)*toe;
     const bend = p.shotBend + .044*reach + .52*settle;
-    const gap = lerpN(p.shotWidth,.083,reach)*H;
-    const split = lerpN(p.shotStep,.46*p.shotStep,reach)*H;
     const back = .09*H*Math.max(0,bend-.38);
     const f = pl.face+lerpN(p.shotTurn,p.yaw||0,ramp(t,0,.21)), fx = Math.cos(f), fy = Math.sin(f);
     const hw = .5*distance3(k.hipL,k.hipR);
+    const gap = Math.min(.404-hw,lerpN(p.shotWidth,.083,reach)*H);
+    const split = lerpN(p.shotStep,.46*p.shotStep,reach)*H;
     const base = .06*H + pl.z + heel;
-    const vertical = Math.sqrt(Math.max(0,(length*Math.cos(bend*.5))**2-gap*gap-(back+Math.abs(split))**2));
+    // 后撤等动作可能以压缩姿势接入。余下的压缩由腿吸收，不能先把髋弹回站姿再下蹲。
+    const spring = (pl.sq || 1)-1;
+    const preload = Math.max(0,-spring-.035)*H*.75*(1-ramp(t,-.3,0));
+    const vertical = Math.sqrt(Math.max(0,(length*Math.cos(bend*.5))**2-gap*gap-(back+Math.abs(split))**2))-preload;
     const drop = p.shotDrop*ramp(t,0,.36)*(1-ramp(t,.60,.94));
     const z = base+vertical - H*(.065*air+drop);
     const dz = (z-k.pelvis[2])*mix;
     k.pelvis[0] -= fx*back*mix; k.pelvis[1] -= fy*back*mix; k.pelvis[2] += dz;
+    // 脚向前送和双脚剪开分开算。保留两边的共同前摆，只收住过大的前后差。
+    const arc = moving ? .32 : pull ? .073 : .37;
+    const sway = (a,b) => length*((pull ? .084 : 0) + arc*Math.tanh((a-.5*b)/(moving || pull ? .27 : .22)));
+    const left = sway(p.lA,p.lB), right = sway(p.rA,p.rB);
+    const lead = .5*(right-left)+p.shotLead*H*(1-ramp(t,.17,.39));
+    const stride = moving || pull ? lead : Math.max(-.089,Math.min(.089,lead));
+    // 超出站距时，让另一只脚顺着先行脚跟进，保留蹬地腿的惯性。
+    const center = .5*(right+left) - Math.sign(p.shotStep)*(lead-stride);
     for (const s of ['L','R']) {
       const side = s==='R' ? 1 : -1, hip = k['hip'+s], foot = k['foot'+s];
       hip[0] = lerpN(hip[0],pl.x+side*fy*hw-fx*back,mix);
       hip[1] = lerpN(hip[1],pl.y-side*fx*hw-fy*back,mix);
       hip[2] += dz;
-      const a = side > 0 ? p.rA : p.lA, b = side > 0 ? p.rB : p.lB, spread = side > 0 ? p.rS : p.lS;
+      const b = side > 0 ? p.rB : p.lB, spread = side > 0 ? p.rS : p.lS;
       // 沿用各投篮包的前摆、错步与抬腿方向，制动急停的双脚更靠拢，漂移可保留更大摆幅。
-      const arc = moving ? .32 : pull ? .073 : .37;
-      const sway = (pull ? .084 : 0) + arc*Math.tanh((a-.5*b)/(moving || pull ? .27 : .22));
       const flex = .17 + (moving ? .44 : pull ? .17 : .29)*Math.tanh(Math.max(0,b)/.86);
       const lateral = pull ? .084*Math.tanh(spread/.20) : .30*Math.tanh(spread/.34);
-      const dx = lerpN(gap,length*lateral,air);
-      const dy = lerpN(back+side*split,length*sway,air);
+      const dx = lerpN(gap,Math.min(.404-hw,length*lateral),air);
+      const dy = lerpN(back+side*split,center+side*stride,air);
       const span2 = lerpN(vertical**2+gap**2+(back+side*split)**2,(length*Math.cos(flex*.5))**2,air);
       const down = Math.sqrt(Math.max(0,span2-dx*dx-dy*dy));
       const target = [pl.x+side*fy*(hw+dx)+fx*(dy-back), pl.y-side*fx*(hw+dx)+fy*(dy-back), z-down];
@@ -2349,11 +2358,14 @@
         tip[i] = lerpN(tip[i],target[i]+(i===2 ? -heel : dir*toe*Math.cos(pitch)),mix);
         knee[i] = lerpN(knee[i],.5*(hip[i]+target[i])+dir*leg*.35,mix);
       }
+      const pickup = Math.max(0,side*p.shotLift)*H*(p.shotFade ?? 1);
+      foot[2] += pickup;
+      tip[2] += pickup;
       fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
     }
     // 躯干一起升降。持球时以原来的手掌为端点反解两肘，保证真实出手点不变。
     const free = p.shotFree;
-    let lift = dz;
+    let lift = dz - Math.max(0,spring-.035)*.48*H*mix*(1-ramp(t,0,.14));
     if (free<1) for (const s of ['L','R']) {
       const sh=k['sh'+s], el=k['el'+s], hand=k['hand'+s];
       const span = distance3(sh,el)+distance3(el,hand);
@@ -2396,7 +2408,8 @@
     const height = body ? body.height * pl.h / body.baseHeight : pl.h;
     const Hh = 1 + (height / 1.95 - 1) * (body ? 1.55 : 1.7), arm = body ? 0.94 * body.arm : pl.col.wing || 1;
     const leg = 0.41 * Hh * (body ? 0.95 * body.legs : 1);
-    const jump = pl.pose.shotPhase != null && (pl.anim==='shoot' ? pl.pose.shotLegs : pl.pose.shotPhase>=1);
+    const jump = pl.pose.shotPhase != null && (pl.anim==='shoot' ? pl.pose.shotLegs :
+      pl.pose.shotFade!=null ? pl.pose.passHands?.dish || pl.anim==='fake' : pl.pose.shotPhase>=1);
     for (const side of ['L', 'R']) {
       if (!jump) fitLimb(k, 'hip' + side, 'knee' + side, 'foot' + side, 'toe' + side, leg, leg);
       fitLimb(k, 'sh' + side, 'el' + side, 'hand' + side, 'fg' + side, 0.28 * Hh * arm, 0.26 * Hh * arm);

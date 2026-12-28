@@ -12694,17 +12694,22 @@
       const m = a.F.motion, style = SHOT_LOAD[a.load], stop = a.plant === 'brake', ready = a.plant === 'catch';
       const step = a.personalShot && SHOT_PLANT[a.personalShot.plant];
       const drive = a.personalShot && SHOT_DRIVE[a.personalShot.drive];
-      const width = step ? .36*(step[3]+step[6]) + .14*(drive[3]+drive[6]) : style.width;
-      const lead = row => row[4]-row[1]-.5*(row[5]-row[2]);
-      const split = step ? .15*lead(step)+.12*lead(drive) : 0;
+      const width = step ? .5*(step[3]+step[6]) : style.width;
+      const split = step ? step[4]-step[1]-.5*(step[5]-step[2]) : 0;
       const side = a.lefty ? -1 : 1;
-      p.shotWidth = .026 + .4*width + (stop ? .018 : 0);
-      p.shotStep = side * ((stop ? .083 : ready ? .048 : .025)*m.stride + split);
+      p.shotWidth = ready ? .04+.16*width : .026 + .4*width + (stop ? .018 : 0);
+      p.shotStep = side * ((stop ? .083 : ready ? .048 : .025)*m.stride + .15*split);
+      // 起跳时保留个人蹬伸的先后脚。脚还在地面时不打滑，腾空后才送出。
+      p.shotLead = drive && !stop ? side*.22*(drive[4]-drive[1]-.5*(drive[5]-drive[2])) : 0;
       // 脚尖朝向由落脚动作决定。发力时肩已朝筐转，脚不能跟着旋转。
-      p.shotTurn = side * (step ? step[8]*.58 + drive[8]*.32 : style.turn*m.turn*.5);
+      p.shotTurn = side * (step ? step[8]*.58 : style.turn*m.turn*.5);
       // 提膝急停的原出手点较低，双腿舒展时脚自然多下垂，避免头追上球。
-      p.shotDrop = a.shotVariant==='stride' ? .126 : a.shotVariant==='bow' ? .033 : 0;
+      p.shotDrop = a.shotVariant==='stride' ? .126 : a.shotVariant==='bow' || a.shotVariant==='crown' ? .033 : 0;
       p.shotFree = a.released ? sm(stridePhase(a.t-a.relT,.02,.145)) : 0;
+      // 运球急停的前脚在收步中越过支撑脚，鞋尖先离地再踩稳。
+      const plant = stridePhase(a.t/a.jT,0,.39);
+      p.shotLift = stop ? side*.046*Math.sin(Math.PI*plant) : 0;
+      delete p.shotFade;
       if (!a.jumped) {
         const u = clamp(a.t / a.jT,0,1);
         const low = clamp(a.meter.beats.lift / a.jT, .43, stop ? .59 : .53);
@@ -12716,20 +12721,28 @@
         p.shotBend = lerp(lerp(a.startBend,bend,load),.38,push);
       } else {
         // 同一高度在上升和下降时对应不同的脚形。以真实竖直速度判段，起跳和出手逻辑不变。
-        const speed = Math.sqrt(pl.vz*pl.vz + 2*GP*pl.z);
-        p.shotPhase = speed ? .5*(1-pl.vz/speed) : 1;
+        p.shotPhase = flightPhase(pl);
         p.shotBend = .38;
       }
     } else if (p.shotPhase != null) {
-      if (!a && !pl.hasBall && !pl.stun && !pl.z && p.shotPhase >= .5 && p.shotPhase < 2 &&
+      if ((a?.type==='airPass' && a.source==='shot' || a?.type==='fake' && !a.postFake) && a.t < .12) {
+        // 假投真传时沿用起跳足形，再交还给传球收势。肩、腕仍由传球控制。
+        if (a.fromAir || a.jf) p.shotPhase = pl.z>0 ? flightPhase(pl) : 1;
+        if (a.pose0) p.shotTurn = a.pose0.shotTurn - (a.pose0.yaw || 0);
+        p.shotFade = 1-sm(stridePhase(a.t,0,.12));
+      } else if (!a && !pl.hasBall && !pl.stun && !pl.z && p.shotPhase >= .5 && p.shotPhase < 2 &&
           G.phase === 'live' && ['idle','run','def'].includes(pl.anim)) {
         p.shotPhase = Math.max(1,p.shotPhase) + dt/.26;
         p.shotFree = 1;
       } else {
         delete p.shotPhase; delete p.shotBend; delete p.shotWidth; delete p.shotStep;
-        delete p.shotTurn; delete p.shotDrop; delete p.shotFree;
+        delete p.shotTurn; delete p.shotDrop; delete p.shotFree; delete p.shotLead; delete p.shotFade; delete p.shotLift;
       }
     }
+  }
+  function flightPhase(pl) {
+    const speed = Math.sqrt(pl.vz*pl.vz + 2*GP*pl.z);
+    return speed ? .5*(1-pl.vz/speed) : 1;
   }
   function squash(pl, a, dt) {
     if (dt <= 0) return;
