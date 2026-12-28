@@ -5257,6 +5257,13 @@
     const cd = kind === 'lay' && (a.alley || SK) ? ctDef(pl, df) : df;
     const heavyLay = kind === 'lay' && !cd.off && shotContest >= 0.5;
     const st = G.stats[pl.id];
+    if (kind === 'shot' && a.meter?.beats) {
+      // 输入先于本帧骨架更新。按这一刻的伸臂进度取离手点，不能从上一帧的手位发射。
+      // 长按缓冲预定在理想点自动出手，低帧率跨过该点时也按预约时间冻结。
+      a.relT = a.vh > 1 && e === 0 ? a.ideal : a.t;
+      a.meter.v = Math.max(0, (a.relT - a.meter.t0) / a.meter.span);
+      if (pl.pose.shotLine) pl.pose.shotLine = PH.shotP.line(pl, a);
+    }
     const hp = heldShotPos(pl);
     trackShotContact(pl, a, hp);
     a.shootingFoul = shootingFoul(pl, df, a, ci, kind, inCls);
@@ -5288,6 +5295,8 @@
     if (wall && !a.shootingFoul && !a.skill) fireSkill(df, '禁区威慑');
     else if (protect && !a.shootingFoul) fireSkill(df, '穆指 · 护筐', true);
     const r = ratingOf(pl, a), gw = greenWidth(pl, r, c, sk, a) * V.g * (SK ? K.gwSkill : 1), ae = Math.abs(e);
+    // 扑防或技能切换可能发生在最后一帧，冻结时用实际判定窗，不能留下延迟的预估宽度。
+    if (kind === 'shot' && a.meter?.beats) a.meter.gw = gw * .2 / a.meter.span;
     let base;
     // 参考 2K：空位上篮主要看能力和干扰，时机只是加成（时机差最多扣 18%，抛投 35%）
     // 能力只决定"基础命中"的一部分，上下限收窄：顶级射手空位非完美出手约 45%，弱射手约 25%
@@ -6367,6 +6376,23 @@
     a.csB = k;
   }
   const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
+  // 只在已有起跳、出手两点之间分拍。接球提前量已在 a.t 中，不能再从最佳时刻扣一次。
+  function shotBeats(pl, a) {
+    const F = a.F, m = F.motion, start = a.stride?.T || 0, jump = a.jT;
+    const size = clamp((pl.h - 1.95) / .35, -1, 1), brake = a.plant === 'brake';
+    // 弱侧低球先从胸前横收再提至投篮肩。看实际球位，头顶接球不向下绕。
+    const from = a.shotPickup?.from;
+    const cross = from && a.load && from[2] < pl.h*.72 ? clamp(((a.lefty ? 1 : -1)*from[0] - .15) / .22, 0, 1) : 0;
+    // 深蹲也要给从腰到胸的行程留足时间，不能把整段挤到起跳的最后一帧。
+    const lift = start + (jump - start) * clamp((.06 + .52*m.lift) * (a.highCatch ? .36 : a.catchShot ? .63 : 1)
+      + (brake ? .04 : 0) + size * .04 + cross*.08, .1, .62);
+    // 连送不停球。两段式先立肘定球，留出独立的伸臂段。长臂与胸推需要较长的送球行程。
+    const air = a.ideal - jump;
+    const stroke = clamp(m.snap * .001 + .008 + size * .012 + (F.push ? .025 : 0), air * .21, air * .47);
+    const push = a.ideal - stroke;
+    const set = F.two ? Math.min(jump + air * m.top, push - air * .055) : push;
+    return { start, lift, jump, set, push, cross, left:a.lefty };
+  }
   // 普通跳投把预备节奏加在假投保护下限之上。漂移和背身的位移窗口沿用原值。
   function shotTakeoff(form, ideal, variant) {
     const base = K.shotJump * form.dip;
@@ -6538,6 +6564,7 @@
     // 原有初始窗照常估算；额外收窄按徽章等折减后的实际干扰分档。
     const effectiveContest = clamp(meterContest * ctMul(pl, a, 'shot') * (a.ky ? K.smKy : 1), 0, 1);
     a.meter = { v: 0, t0: mT0, span: mSp, ideal: mTI / mSp, gw: greenWidth(pl, ratingOf(pl, a), meterContest * (a.ky ? 0.5 : 1), shotKind(a), a, effectiveContest) * a.V.g * (clearSkill ? K.gwSkill : 1) * 0.2 / mSp, done: false, color: a.skill || signature ? '#ffd24a' : '#fff', label: a.skill ? pl.arch.skill.name : V.name };
+    if (!V.hook && F.motion) a.meter.beats = shotBeats(pl, a);
     a.uu = pl.uuShot && G.time <= pl.uuShot.until ? pl.uuShot : null;
     pl.action = a; pl.post = false; pl.animT = a.carry || 0;
     if (!a.postOrigin && !a.skill && v !== 'set' && v !== 'pullup') float(V.name, pl, '#f6efe0', 1);
@@ -10500,8 +10527,9 @@
     const armBlend = a?.pursuit ? Math.min(1, dt * 45) : kq;
     for (const n in T) {
       // 争板中触球封盖会留下整帧姿势。手与球的相对坐标由下方逐帧重算，不能当成关节角度插值。
-      if (n === 'board') continue;
-      if (n.startsWith('foot') || pl.stance && pl.anim === 'def' && T.crab && /^(crab|lA|lB|lS|rA|rB|rS|bob)$/.test(n)) P[n] = T[n];
+      if (n === 'board' || n === 'shotLine') continue;
+      if (a?.meter?.beats && (n === 'flR' || n === 'flL')) P[n] = T[n];  // 压腕曲线已经平滑，不再延迟一拍
+      else if (n.startsWith('foot') || pl.stance && pl.anim === 'def' && T.crab && /^(crab|lA|lB|lS|rA|rB|rS|bob)$/.test(n)) P[n] = T[n];
       else if (postBlend) { let delta = T[n] - (P[n] || 0); if ((n === 'aLp' || n === 'aRp') && !shHuman(T[n], P[n] || 0)) delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
       else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], n.startsWith('a') ? armBlend : kq); }
     }
@@ -10574,6 +10602,8 @@
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
     if (T.shotSupport) P.shotSupport = T.shotSupport;
     else if (P.shotSupport) delete P.shotSupport;
+    if (T.shotLine) P.shotLine = T.shotLine;
+    else if (P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
       // 贴球后再绕肩腕轴调整肘部。姿势自带角度，回放不依赖当前 action。
       const f = a.F;
@@ -10623,7 +10653,9 @@
     const pz = pl.pzS == null ? pl.z : pl.pzS, vz = (pl.z - pz) / dt; pl.pzS = pl.z;
     const stance = pl.stance && pl.anim === 'def' && pl.z <= 0.01;
     let v = stance ? 0 : pl.sqv || 0, x = stance ? 1 : pl.sq || 1;
-    if (pz <= 0.01 && pl.z > 0.01) v += 4.6;
+    // 跳投只保留轻微的卡通拉伸。强弹簧在顶点回缩会把已举起的双手往下拉。
+    const stretch = a?.meter?.beats ? .12 : 1;
+    if (pz <= 0.01 && pl.z > 0.01) v += 4.6 * stretch;
     if (pz > 0.01 && pl.z <= 0.01) v -= clamp(3 + 0.5 * Math.abs(pl.lvz || 0), 3, 6.5);
     pl.lvz = vz;
     if (!stance && pl.z <= 0.01 && (pl.anim === 'run' || pl.anim === 'def')) {
@@ -10631,7 +10663,7 @@
       if ((pl.sqS || 0) * s1 < 0) v -= (pl.anim === 'def' ? 2.2 : 1.8) * Math.min(1, pl.speed / 4);
       pl.sqS = s1;
     }
-    const tg = 1 + (pl.z > 0.01 ? clamp(Math.abs(vz) * 0.03, 0, 0.14) : 0);
+    const tg = 1 + (pl.z > 0.01 ? clamp(Math.abs(vz) * 0.03, 0, 0.14) * stretch : 0);
     // 体重越大弹簧越软越慢（频率低、晃得更久），越轻越瘦弹得越快
     const mf = massF(pl), stiffness = 300 / Math.pow(mf, 1.3), C = 10 * Math.sqrt(stiffness / 300) * Math.pow(mf, 0.15);
     v += (stiffness * (tg - x) - C * v) * dt; x = clamp(x + v * dt, 0.74, 1.26);
