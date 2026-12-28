@@ -3107,7 +3107,7 @@
     PF: ['犯规', (p) => p.pf, null, '个人犯规', { low: true }],
     IN: ['内线', (p) => p.inp, (p) => p.inm + '/' + p.ina, '上篮 / 扣篮 / 补篮 命中 / 出手', { el: (p) => p.ina >= 5 && p.inp >= 0.75 }],
     REB: ['篮板', (p) => p.reb, (p) => p.reb + '<small>' + p.oreb + '前</small>', '篮板（其中前场板）', { el: (p) => p.reb >= 10 }],
-    AST: ['助攻', (p) => p.ast || 0, null, '助攻（队友接球后及时出手命中，默认限 3 秒、3 次运球。篮下短暂护球后直接上篮或扣篮也算，背身单打和补篮不算）', { el: (p) => p.ast >= 3 }],
+    AST: ['助攻', (p) => p.ast || 0, null, '助攻（直接促成队友进球的最后一传。默认接球后 3 秒内起手、最多运球 3 拍，含变向。低位短暂护球后直接得分也算，背身单打和补篮不算）', { el: (p) => p.ast >= 3 }],
     ASTTO: ['助失比', assistRatio, ratioText, '助攻 ÷ 失误。∞ 表示有助攻且零失误，— 表示两项均为零', { q: p => (p.ast || 0) + (p.tov || 0) >= 2 }],
     OOP: ['空接', (p) => p.alley || 0, (p) => p.alleyFga ? (p.alley || 0) + '/' + p.alleyFga : '—', '空接命中 / 出手', { neutral: true }],
     OOPP: ['送空接', (p) => p.alleyPass || 0, null, '发出空接传球的次数，包括被断和没接到', { neutral: true }],

@@ -139,3 +139,75 @@ rimPlay({ wait: 42, expected: 0 });
 rimPlay({ timeLimit: .1, expected: 0 });
 rimPlay({ putback: true, expected: 0 });
 console.log('PASS: back-down, spin, delayed finish, short tuned window and putback remain unassisted.');
+
+// 低位接稳后直接起手。分别覆盖短暂护球后的勾手、翻身投篮，以及接球后先收脚再护球。
+function quickPost(arch, x, y, kind, settle, protect, expected) {
+  const { G, Gm, api, r, run, T3 } = tactics({ arch, x, y });
+  const pass = T3.T.lastPass;
+  run(settle);
+  run(protect, { 1: { post: true, my: 1 } });
+  assert.ok(r.post);
+  if (kind === 'dunk') Gm._dbg.startFinish(r, api.zeroInp(), 'auto', 'a2', true);
+  else Gm._dbg.startShot(r, { ...api.zeroInp(), post: true }, 'a1', kind);
+  assert.equal(kind === 'dunk' ? r.action.type : r.action.v, kind);
+  run(1, { 1: { post: true, a1: kind !== 'dunk', a2: kind === 'dunk' } });
+  assert.ok(pass.shotAt > pass.at);
+  api.scoreBy(1, 2, kind === 'dunk' ? 'dunk' : 'shot');
+  assert.equal(G.stats[0].ast, expected, arch + ' ' + kind);
+}
+quickPost('wemby', 2.2, 10, 'hook', 0, 12, 1);
+quickPost('jokic', -2, 10.1, 'postfade', 0, 12, 1);
+quickPost('shaq', 1, 10.35, 'dunk', 5, 15, 1);
+quickPost('jokic', -2, 10.1, 'postfade', 0, 21, 0);
+quickPost('wemby', 2.2, 10, 'hook', 40, 12, 0);
+console.log('PASS: quick post catches use actual protection time, with the original finish deadline.');
+
+for (const [delay, expected] of [[25, 1], [195, 0]]) {
+  const c = tactics();
+  const pass = c.T3.T.lastPass;
+  c.Gm._dbg.startShot(c.r, c.api.zeroInp(), 'a1');
+  c.run(3, { 1: { a1: true } });
+  assert.ok(pass.shotAt > pass.at);
+  c.run(2);
+  assert.equal(c.r.action.type, 'fake');
+  c.run(delay);
+  assert.equal(shoot(c), expected, 'a pump fake cannot freeze the assist window');
+  assert.ok(Math.abs(pass.shotAt - c.G.time) < 1e-8);
+}
+console.log('PASS: the real shot after a pump fake determines the assist deadline.');
+
+function handles(n, limit, expected) {
+  const c = tactics(), pass = c.T3.T.lastPass;
+  if (limit != null) c.ctx.PH.TUNE.set('t3astDrib', limit);
+  c.run(3, { 1: { my: 1 } });
+  for (let i = 0; i < n; i++) {
+    c.Gm._dbg.startMove(c.r, { ...c.api.zeroInp(), mx: -1 }, i % 2 ? 'inout' : 'cross');
+    assert.equal(c.r.action.type, 'move');
+    for (let j = 0; j < 60 && c.r.action; j++) c.run(1);
+    assert.equal(c.r.action, null);
+  }
+  assert.equal(Math.floor(c.r.drib / Math.PI), 0, 'no ordinary floor contact');
+  assert.equal(shoot(c), expected);
+  assert.equal(pass.b, n, 'count actual move bounces once');
+}
+handles(3, null, 1);
+handles(4, null, 0);
+handles(4, 4, 1);
+console.log('PASS: move bounces follow the same tunable limit as ordinary dribbles.');
+
+{
+  const c = tactics({ x: 0, y: 6, arch: 'curry' }), pass = c.T3.T.lastPass;
+  c.run(4, { 1: { mx: 1 } });
+  c.run(4, { 1: { my: 1 } });
+  c.run(1, { 1: { mx: 1, a3: true } });
+  const action = c.r.action;
+  assert.equal(action.cb, 'twinLeg');
+  for (let i = 0; i < 80 && c.r.action === action; i++) {
+    c.run(1);
+    assert.equal(pass.moveBounces || 0, action.handleHits || 0, 'count only contacts already made');
+  }
+  assert.equal(action.handleHits, 2);
+  assert.equal(shoot(c), 1);
+  assert.equal(pass.b, 2);
+  console.log('PASS: a two-bounce combo contributes exactly two contacts to the passer’s assist window.');
+}

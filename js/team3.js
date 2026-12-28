@@ -414,25 +414,37 @@
     const title = andOne ? (pts === 3 ? '三加一' : '二加一') : /^空接/.test(name || '') ? name : pts === 3 ? '三分' : '两分';
     A.banner(title, p.arch.name + ' · ' + GM.TEAMS[tm].name + ' +' + pts, p.team.css, beat);
   }
-  // 接球时短暂背身护球也可能是传球直接创造的篮下机会。只给转向篮筐后立即上篮或扣篮保留资格。
-  // 记录起手时刻和拍球数，扣改上、球在空中或颠筐都不重新计时。
-  function astMark(L, p) {
-    const a = p.action, elapsed = G.time - L.at;
-    const move = a?.type === 'move' ? a.kind : null;
+  function moveBounce(p) {
+    const L = T.lastPass;
+    if (L?.to === p && p.hasBall) L.moveBounces = (L.moveBounces || 0) + 1;
+  }
+  // 接球到起手的总时限和实际背身护球时长分开算。收脚等待也占总时限。
+  function astMark(L, p, dt = 0) {
+    const a = p.action, move = a?.type === 'move' ? a.kind : null;
     if (p.post || a?.postOrigin || move?.startsWith('post')) L.post = true;
-    if ((p.post && elapsed > .3 + 1e-8) || a?.type === 'fake' || (move && move !== 'postface')) {
-      L.rimFeed = false;
+    if (p.post) L.postTime = (L.postTime || 0) + dt;
+    if (a?.type === 'fake' || (move && move !== 'postface')) L.postBreak = true;
+
+    // 假投或取消起手后仍在持球，下一次起手重新取时间和拍数。扣改上与离手后均沿用原快照。
+    if (p.hasBall && !shooting(p)) {
+      L.shotAt = null;
+      return;
     }
-    if (L.shotAt == null && (shooting(p) || !p.hasBall)) {
-      L.shotAt = G.time;
-      L.b = Math.floor((p.drib || 0) / Math.PI);
-      L.rimFeed = L.rimFeed && elapsed <= .8 + 1e-8 && GM.distHoop(p) < 2.7 &&
-        (a?.type === 'layup' || a?.type === 'dunk');
-    }
+    if (L.shotAt != null) return;
+    L.shotAt = G.time;
+    L.b = Math.floor((p.drib || 0) / Math.PI) + (L.moveBounces || 0);
+    if (!L.post) return;
+
+    // 低位零运球直接投篮（含勾手、翻身投篮）与篮下直接攻筐都可能来自最后一传。
+    const d = GM.distHoop(p);
+    const direct = a?.type === 'shot' ? !L.b && L.catchDist < 3.5 && d < 3.5 :
+      (a?.type === 'layup' || a?.type === 'dunk') && L.catchDist < 2.7 && d < 2.7;
+    L.rimFeed = direct && !L.postBreak && (L.postTime || 0) <= .3 + 1e-8 && G.time - L.at <= .8 + 1e-8;
   }
   function astOk(L, p) {
     astMark(L, p);
-    return L.shotAt - L.at <= tv('t3astT', 3) && L.b <= tv('t3astDrib', 3) && (!L.post || L.rimFeed);
+    return L.shotAt != null && L.shotAt - L.at <= tv('t3astT', 3) + 1e-8 &&
+      L.b <= tv('t3astDrib', 3) && (!L.post || L.rimFeed);
   }
   function takeControl(p) {
     const c = T.control, prev = c.p;
@@ -515,7 +527,7 @@
     T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
     Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
-      pickup: gotBall, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
+      pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
       oob: (id) => {
@@ -3134,7 +3146,7 @@
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
-    T.lastPass.rimFeed = GM.distHoop(to) < 2.7;
+    T.lastPass.catchDist = GM.distHoop(to);
     if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
@@ -5644,7 +5656,7 @@
     if (T.pass?.oop) updateAlleyCue(T.pass);   // 画面显示刚走完的弹道进度，正好对应下一次输入判定。
     catchHands(dt);
     const ballCarrier = holder();
-    if (T.lastPass && ballCarrier === T.lastPass.to) astMark(T.lastPass, ballCarrier);
+    if (T.lastPass && ballCarrier === T.lastPass.to) astMark(T.lastPass, ballCarrier, dt);
     // 被撞开 / 硬直中的持球人和电脑持球人停在线内：不是自己走出去的不吹踩线
     if (ballCarrier && !shooting(ballCarrier) && (ballCarrier.ctrl === 'cpu' || ballCarrier.stun)) {
       const c = ballCarrier, x = clamp(c.x, -7.4, 7.4), y = clamp(c.y, 0.1, 13.9);
