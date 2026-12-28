@@ -1994,11 +1994,13 @@
         const foot=l[2], half=foot[1]-center;
         foot[0]=lerpN(foot[0],l[0][0],.47*P.footShot);
         foot[1]=lerpN(foot[1],center+span*Math.tanh(half/span),P.footShot);
+        // 收步压短踝间距后，膝尖仍在髋踝连线前方，避免改传落地时反向折膝。
+        l[1][1]=Math.max(l[1][1], .5*foot[1]+.08*Hh);
         l[1]=bendKnee(l[0],l[1],foot,th,sh);
         l[3]=[foot[0],foot[1]+.2*Hh,foot[2]];
       }
     }
-    if (pl.z > 0 && !stride && !post && !P.spinW && pl.anim === 'shoot' && P.shotLegs && P.shotLegs !== 'keep') {
+    if (pl.z > 0 && !stride && !post && !P.spinW && (pl.anim === 'shoot' || P.passHands?.dish) && P.shotLegs && P.shotLegs !== 'keep') {
       const left = P.lA - P.lB*.5, right = P.rA - P.rB*.5;
       const pull = P.shotLegs === 'stride' || P.shotLegs === 'bow' || P.shotLegs === 'brake';
       const move = P.shotLegs === 'moving';

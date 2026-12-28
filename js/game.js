@@ -12625,12 +12625,13 @@
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
     if (T.shotSupport) P.shotSupport = T.shotSupport;
     else if (P.shotSupport) delete P.shotSupport;
-    if (T.footShot==null && P.footShot!=null) delete P.footShot;
+    if (T.footShot==null && P.footShot!=null && !a?.footShot) delete P.footShot;
     // 回放只带姿势，空中松手后也要知道起跳方式。背身、勾手和罚球沿用自己的脚步。
     if (pl.anim === 'shoot' && a?.type === 'shot') {
       P.shotLegs = !a.load || a.ft ? 'keep' : a.shotVariant || (a.v === 'pullup' ? 'brake' :
         a.movingForm ? 'moving' : 'keep');
-    } else if (P.shotLegs) delete P.shotLegs;
+    } else if (a?.type === 'airPass' && a.shotLegs && pl.z > 0) P.shotLegs = a.shotLegs;
+    else if (P.shotLegs) delete P.shotLegs;
     if (T.shotLine) P.shotLine = T.shotLine;
     else if (P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
@@ -16189,32 +16190,51 @@
   const dishEase = u => sm(clamp(u, 0, 1));
   const dishMix = (a, b, w) => a.map((v, i) => lerp(v, b[i], w));
   function clearDishPose(p) {
-    if (p.pose.passHands?.dish) delete p.pose.passHands;
+    if (p.pose.passHands?.dish) { delete p.pose.passHands; delete p.pose.shotLegs; delete p.pose.footShot; }
     delete p.pose.dishLook; delete p.pose.dishTwist;
   }
   function cancelDish(p) {
     if (p.action?.type === 'airPass') { clearDishPose(p); p.action = null; }
     else if (p.pose?.passHands?.dish || p.pose?.dishLook != null) clearDishPose(p);   // 同一帧被掏走；只清旧手势，保留新动作
   }
+  // 动作页和实战共用。按本次投篮的最佳出手点计算宽限，不给快投或慢投套固定秒数。
+  function dishSkill(p) {
+    const r = p.r5?.raw, tend = p.tendency || passTend(p), acc = r ? r.pac / 100 : tend.accuracy, vis = r ? r.vis / 100 : tend.vision;
+    const tier = PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'bailout') : 0;
+    const quality = clamp((0.5 * acc + 0.28 * vis + 0.22 * p.r.hnd - 0.45) / 0.53
+      + 0.035 * tier * (PH.T5?.TV?.t5_b5k_bailout ?? 1), 0, 1);
+    return { tier, quality, grace: (20 + Math.round(80 * quality)) / 1000 };
+  }
+  function dishLate(a, skill) {
+    return dishEase((a.t - (a.ideal || .30) - skill.grace) / .12);
+  }
   // 3V3 / 5V5 共用：球离手才关窗。1 = 正常，2 = 偏晚，只影响传球质量。
   function dishTiming(p) {
     const a = p.action, b = G.ball;
     if (!a || !p.hasBall || a.released || a.done || a.airBody?.blocking || G.phase !== 'live' ||
         b.dead || b.state !== 'held' || b.holder !== p.id) return 0;
-    if (a.type === 'shot') return a.t < 0.3 ? 1 : 2;
+    if (a.type === 'fake' && !a.postFake) return 1;
+    if (a.type === 'shot' && !a.ft) return dishLate(a, dishSkill(p)) > 0 ? 2 : 1;
     if (a.type === 'layup') return a.inSteps || a.t < (a.ideal || 0.34) - 0.1 ? 1 : 2;
     if (a.type === 'dunk') return a.inSteps || a.t < (a.T || 0.52) * 0.45 ? 1 : 2;
     return 0;
   }
+  // 摇杆尚未指到人时，只在这一段投篮/假投内等 100ms。不会延长投篮或跨到下一次持球。
+  function dishAim(p, command, target) {
+    const a = p.action;
+    if (!(a?.type === 'shot' || a?.type === 'fake') || !dishTiming(p)) return null;
+    if (command) a.dishAim = { ...command, until: a.t + .10 };
+    const saved = a.dishAim;
+    if (!saved) return null;
+    if (target || a.t > saved.until + 1e-8) delete a.dishAim;
+    return target && a.t <= saved.until + 1e-8 ? saved : null;
+  }
   // 选线和送臂共用转肩时间。预估只读场上姿态，不启动动作也不抽取传球误差。
   function dishPrep(p, to) {
-    const r = p.r5?.raw, tend = p.tendency || passTend(p), acc = r ? r.pac / 100 : tend.accuracy, vis = r ? r.vis / 100 : tend.vision;
-    const tier = PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'bailout') : 0;
-    const quality = clamp((0.5 * acc + 0.28 * vis + 0.22 * p.r.hnd - 0.45) / 0.53
-      + 0.035 * tier * (PH.T5?.TV?.t5_b5k_bailout ?? 1), 0, 1);
+    const skill = dishSkill(p), { quality } = skill;
     const face0 = p.face + (p.pose.yaw || 0), angle = Math.atan2(to.y - p.y, to.x - p.x), turn = dishAngle(angle - face0);
     const windup = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
-    return { tier, quality, face0, turn, windup };
+    return { ...skill, face0, turn, windup };
   }
   // 弱侧短传沿底线一侧伸臂。观察时只估计惯性和伸臂范围，实际出球始终以手掌为准。
   function wrapStart(p, to, wind) {
@@ -16224,9 +16244,10 @@
       y:p.y+.52*p.vy*wind+along*Math.sin(angle)-across*Math.cos(angle)};
   }
   function beginDish(p, to, original) {
-    if (!to || p.action !== original || !dishTiming(p)) return null;
-    const { tier, quality, face0, turn, windup } = dishPrep(p, to);
-    const shot = original.type === 'shot', left = shot ? (original.lefty ?? p.arch.lefty) : (original.hand || p.hand) < 0;
+    const timing = dishTiming(p);
+    if (!to || p.action !== original || !timing) return null;
+    const prep = dishPrep(p, to), { tier, quality, face0, turn, windup } = prep;
+    const shot = original.type === 'shot' || original.type === 'fake', left = shot ? (original.lefty ?? p.arch.lefty) : (original.hand || p.hand) < 0;
     const side = left ? 'L' : 'R';
     const style = shot ? 'high' : quality >= 0.65 && Math.abs(turn) > 0.45 ? 'wrap' : 'push';
     const b = G.ball, k = PH.dishRig(p), relative = q => [q[0] - p.x, q[1] - p.y, q[2] - p.z];
@@ -16247,9 +16268,12 @@
       releaseAt = Math.min(releaseAt, Math.max(1 / 60, airTimeLeft(p) - 1 / 60));
     }
     const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, fromAir, side, style, quality, tier,
+      late: original.type === 'shot' ? dishLate(original, prep) : Number(timing === 2),
+      shotLegs: fromAir && shot ? p.pose.shotLegs : null, footShot: shot && p.pose.footShot,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
       start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR) };
     p.action = a; p.face = face0; p.pose.yaw = 0; p.grip = null; p.finQ = null; p.post = false;
+    if (shot) p.uuFake = p.uuShot = p.buf = p.ib = null;
     p.vx *= 0.72; p.vy *= 0.72; b.cT = 0;
     p.pose.passHands = { L: k.handL.slice(), R: k.handR.slice(), dish: true, follow: 0 };
     return a;
@@ -16295,12 +16319,15 @@
     const u = hold ? a.holdU : clamp(a.t / a.releaseAt, 0, 1);
     const follow = hold ? 0 : clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
     const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / 0.57), push = Math.pow(clamp((u - 0.47) / 0.53, 0, 1), 1.35);
-    const shot = a.source === 'shot', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
+    const shot = a.source === 'shot' || a.source === 'fake', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
     if (!a.released && spill) a.turn += dishAngle(a.spillDir - a.face0 - a.turn) * Math.min(1, 18 * dt);
     else if (!a.released && !hold && to) a.turn += dishAngle(Math.atan2(to.y - p.y, to.x - p.x) - a.face0 - a.turn);
     const turn = a.turn, aim = a.face0 + turn, fx = Math.cos(aim), fy = Math.sin(aim);
     // 头先找到队友，髋后转，肩再把球送出去；完全背向时需要更多髋部转动，脖子始终在正常范围内。
-    const hip = turn * (shot ? 0.46 : 0.37) * dishEase((u - 0.18) / 0.82);
+    // 临落地才改传时，手要赶在落地前送出。髋和双脚仍用原收势时间跟上，不能一帧转完。
+    if (a.footShot) P.footShot = a.footShot * (1 - settle);
+    const pivot = shot ? Math.min(u, a.t / .11) : u;
+    const hip = turn * (shot ? 0.46 : 0.37) * dishEase((pivot - 0.18) / 0.82);
     p.face = a.face0 + hip;
     P.dishTwist = clamp(turn - hip, -0.95, 0.95) * dishEase((u - 0.07) / 0.73) * (1 - settle);
     P.dishLook = clamp(turn * dishEase(u / 0.60) - hip - P.dishTwist, -1.36, 1.36) * (1 - settle);
@@ -16365,7 +16392,8 @@
     if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  PH.AirPass = { timing: dishTiming, prep: dishPrep, wrapStart, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
+  PH.AirPass = { timing: dishTiming, aim: dishAim, profile: arch => dishSkill({ arch, r: arch }),
+    prep: dishPrep, wrapStart, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   // 真人选接球人：方向取画面 / 场地的轴，和球员身体朝向、空位评分无关。
   const PASS_AIM = [
     { k: 'passAimDead', v: 0.21, min: 0.2, max: 0.55, step: 0.01, label: '选人 摇杆死区', note: '越大越需要推实摇杆才算指定方向；0 到 1 的比例' },

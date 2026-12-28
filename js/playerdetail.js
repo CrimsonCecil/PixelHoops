@@ -276,6 +276,7 @@
   function moves() {
     const { a, heat } = model, f = GM.SF[a.form] || GM.SF.std, d = GM.dunkPkg(a), m = GM.moveSet({ r: a, arch: a });
     const shot = GM.personalShot(a), handles = GM.personalHandles(a), finishes = GM.personalFinishes(a);
+    const dish = PH.AirPass.profile(a);
     const gallery = (id,title,list,hint) => list.length ? `<details id="pd-${id}" class="pd-move-list pd-routes">
       <summary>${title}<small>${list.length} 种</small></summary>
       <div><p class="pd-input">${hint}</p>${list.map(item => `<p data-route="${esc(item.id)}"><span>${esc(item.name)}</span><b>${esc(item.trigger)}</b></p>`).join('')}</div>
@@ -286,6 +287,7 @@
     const cards = [
       ['投篮节奏', f.name, `${m.pk.shot} · 出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'} · ${a.lefty ? '左手' : '右手'}` +
         (f.motion ? `。${f.two ? '先定球再伸臂' : '举球连着伸臂'}。短刻度起跳，长刻度送球，到顶松手。` : '')],
+      ['假投真传', `晚传宽限 ${Math.round(dish.grace * 1000)} 毫秒`, '轻点假投或跳投中，球离手前按传球。超过最佳出手点且仍持球时，宽限内不额外增加晚传误差。'],
       ['上篮包', m.pk.lay, '普通上篮时的惯用动作。遇到封堵时可改用远端手或拉杆。'],
       ['扣篮包', d.name, Object.keys(DUNKS).filter(k => d.S[k]).map(k => DUNKS[k]).join(' / ') || '以上篮为主'],
       ['运球包', m.pk.name, [m.pk.desc + '。', m.pk.spin, m.mv.find(x => x[3] === 'inout' && x[1])?.[6]].filter(Boolean).join(' ')]

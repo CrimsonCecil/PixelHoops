@@ -24,7 +24,8 @@ function play(PH,kind,options={},sample) {
     if(options.guard && n===when)
       Object.assign(G.players[3],{x:.22,y:p.y+1.1,face:-Math.PI/2,stun:.85,stance:true});
     const down=when>=0 && (!a || a.t+dt<a.ideal+(options.error||0));
-    T3.tick(dt,{0:{...z,...(pass&&n===0?{pass:true,to:p,passKind:pass}:{})},1:{...z,my:run&&when<0?1:0,a1:down}});
+    const dish=options.dish && a && !down && p.action===a ? {pass:true,to:q} : {};
+    T3.tick(dt,{0:{...z,...(pass&&n===0?{pass:true,to:p,passKind:pass}:{})},1:{...z,my:run&&when<0?1:0,a1:down,...dish}});
     if(!a&&p.action?.type==='shot')a=p.action;
     if(a?.released&&done<0)done=n;
     if(sample)sample({n,hz,when,done,G,p,b,a,k:PH.dishRig(p)});
