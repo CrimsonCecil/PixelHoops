@@ -2013,10 +2013,21 @@
       const chased = creating ? clamp((1.75-releaseGap)/.85)*timeRisk : 0;
       const stepRisk = retreatShot && timeToPass && !urgency && !p.dead ?
         clamp((1.45-releaseGap)/.43)*clamp((releaseTime-.35)/.15) : 0;
+      // 变向把领防晃停后，下一步可能已经踩线。先看收脚落点和所有补防的离手距离。
+      // 原有追防折价把尚未恢复的人当作已经扑上来，再扣一次运球速度，容易错过唯一的线外窗口。
+      // 原 forward 仅用于估防守距离。高速冲线时多留一拍滑步余量，分值仍由实际起跳落点决定。
+      const plantThree = !view.command && outsideArc && p.handleEnd < .36 && !p.dead ? project(p,.085) : null;
+      const stopThree = plantThree && shootingLane && !p.receiving && !p.stepped &&
+        !retreatShot && !urgency && p.stam > 20 && d <= p.range &&
+        around?.visible && around.stun > .12 && view.physics.isThree(plantThree.x,plantThree.y)
+          ? clamp((around.stun-.12)/.11)*clamp((releaseGap-.90)/.25)*
+            clamp((r.three-.70)/.10)*clamp((r.hnd-.65)/.18)*(.4+.56*p.play.pull+.35*margin)
+          : 0;
+      const offDribble = (0.48 * pullup + pocket + Math.max(spot, separation))*(1-stepRisk) -
+        chased*(.36 + Math.min(pocket,Math.max(spot,separation)));
       const shot =
         0.71 * stepShot +
-        (0.48 * pullup + pocket + Math.max(spot, separation))*(1-stepRisk) -
-        chased*(.36 + Math.min(pocket,Math.max(spot,separation))) +
+        (stopThree > 0 ? Math.max(stopThree,offDribble) : offDribble) +
         catchValue +
         shotValue -
         resetRole * clamp((.6-shotSkill)/.28) * .51 +
@@ -2038,7 +2049,8 @@
       const jumper = add(
         'shot',
         shot,
-        stepRoom && displaced ? '跨出封盖范围，趁防守人落地出手' : open ? '预计出手时仍有空间' : gap > 2.05 ? '出手前对手可能扑到' : '比较贴防下的跳投',
+        stopThree > 0 && stopThree > offDribble ? '领防失衡，趁补防到达前急停投三分' :
+          stepRoom && displaced ? '跨出封盖范围，趁防守人落地出手' : open ? '预计出手时仍有空间' : gap > 2.05 ? '出手前对手可能扑到' : '比较贴防下的跳投',
         { releaseGap, likelyGap, releaseTime, shotSkill },
         !p.canShoot
           ? '暂不能投篮'

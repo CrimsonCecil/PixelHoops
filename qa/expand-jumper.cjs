@@ -151,7 +151,10 @@ function paired(key,opts={}) {
   const move=delta(a,b), meter=needle(a,b);
   if(b.a.shotVariant) {
     assert.equal(a.a.shotVariant,b.a.shotVariant);
-    assert.equal(move,0);assert.equal(meter,0);
+    // 急停的腿型已改，逐帧核对头、手、投篮条完全相同，另测实际脚踝位移。
+    for(let i=0;i<a.pose.length;i++)for(const j of [2,3,4])assert.equal(distance(b.pose[i][j],a.pose[i][j]),0,key+' 头和双手');
+    assert(move>.05,key+' 急停空中脚步应与旧版有差异');
+    assert.equal(meter,0);
   } else {
     assert.equal(b.a.personalShot?.id,personalShot(ARCH[key]).id);
     assert(move>.05,key+' 新旧关节差 '+move);
