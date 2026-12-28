@@ -1911,12 +1911,13 @@
     k.ball = center;
   }
   // 试探步当前这一帧的脚位与重心偏移（世界坐标；位置按起步朝向的局部坐标存，5V5 换视角也对）
-  function jabPose(pl) {
-    const JF = pl.jabFoot;
-    if (!JF || !pl.action || pl.action !== JF.a) return null;
-    const u = Math.max(0, Math.min(1, JF.a.t / JF.a.T)), sm = (x) => x * x * (3 - 2 * x);
+  function jabPose(pl, pose = pl.pose) {
+    const back = pose?.stepFake, JF = back || pl.jabFoot;
+    if (!JF || !back && (!pl.action || pl.action !== JF.a)) return null;
+    const u = back ? back.u : Math.max(0, Math.min(1, JF.a.t / JF.a.T)), sm = (x) => x * x * (3 - 2 * x);
     const e = u < JF.o ? sm(u / JF.o) : u > 1 - JF.i ? sm((1 - u) / JF.i) : 1;
-    const c = Math.cos(JF.f), s = Math.sin(JF.f), W = (v) => [pl.x + v[0] * c - v[1] * s, pl.y + v[0] * s + v[1] * c];
+    const f = back ? pl.face + JF.f : JF.f;
+    const c = Math.cos(f), s = Math.sin(f), W = (v) => [pl.x + v[0] * c - v[1] * s, pl.y + v[0] * s + v[1] * c];
     const pv = W(JF.pv), h0 = W(JF.h), h1 = W(JF.e), vx = h1[0] - h0[0], vy = h1[1] - h0[1], L = Math.hypot(vx, vy) || 1;
     return { e, ps: JF.ps, ss: JF.ss, pv, st: [h0[0] + vx * e, h0[1] + vy * e], mx: vx * JF.sh * e, my: vy * JF.sh * e, dx: vx / L, dy: vy / L,
       ux: (JF.ln || 0) * e, sink: (JF.sk || 0) * e, lift: (JF.lf || 0) * 4 * e * (1 - e) };
@@ -2115,7 +2116,7 @@
       k['foot' + side] = planted.slice();
     }
     // 试探步：中枢脚钉在原地，另一只脚朝摇杆方向大步迈出再收回，上身跟着压过去（位置存成相对起步朝向的局部坐标，5V5 换视角也对）
-    const J = jabPose(pl);
+    const J = jabPose(pl, P);
     if (J) {
       // 试探步：中枢脚钉住，迈出去那只脚贴着地面滑出去、踩实；胯往下沉、往迈步方向压，上身再多压一点，重心明显落到迈出去那只脚上
       for (const n in k) if (!/^(foot|toe)/.test(n)) { const up = /^(chest|head|sh|el|hand|fg|ball)/.test(n) ? J.ux : 0; k[n][0] += J.mx + J.dx * up; k[n][1] += J.my + J.dy * up; k[n][2] -= J.sink * Hh; }
