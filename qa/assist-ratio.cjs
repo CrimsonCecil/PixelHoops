@@ -131,7 +131,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT || 'playwright');
         };
         if(manager) {
           await page.click('#gm-change');
-          const cell=page.locator('[data-mb-detail=curry] [data-stat=ASTTO]');
+          const cell=page.locator('.mb-line:has([data-mb-detail=curry]) [data-stat=ASTTO]');
           assert.match(await cell.textContent(),/2\.5$/);
           await shot('command');
           for (const width of [320,390,844]) {
