@@ -50,7 +50,8 @@ for(const gap of [1.59,1.6,1.61]){
 for(const [gap,guard] of [[1.39,''],[1.4,''],[1.35,'chin'],[1.35,'dunk'],[1.35,'layup']]) {
   const [p,d]=init('draymond');
   assert(p.arch.skill.cond.includes('小于 '+K.stlR+' 米')&&p.arch.skill.cond.includes('护球'));
-  d.x=gap;d.y=p.y;d.hasBall=true;p.hasBall=false;
+  d.x=gap;d.y=p.y;d.hasBall=true;p.hasBall=false;p.face=0;
+  Object.assign(G.ball,{x:d.x-.47,y:d.y,z:1.12,holder:d.id,state:'held'});
   if(guard==='chin')d.chinT=G.time+1;
   else if(guard)d.action={type:guard,t:0,vt:0,T:.4,inSteps:true};
   p.action={type:'steal',t:K.stlHitT,T:.6};

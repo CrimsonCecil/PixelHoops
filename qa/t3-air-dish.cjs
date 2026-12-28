@@ -163,13 +163,29 @@ for (const source of ['shot', 'layup', 'dunk']) {
   assert.equal(T3.T.dish, null);
   assert.equal(G.tape.passes.length, 0, '出手前 24 秒违例，录像只保留按键，不记传球');
 }
-{
-  const { PH, G, T3, A, h } = commit('layup', 0.45);
+// 上篮收步就传和起跳后再传各做一次。即使概率拉满，也只有实际碰到球的挥臂能抢断。
+for (const airborne of [true,false]) {
+  const { PH, G, T3, A, h } = airborne ? commit('layup', 0.45) : stage(5,true,.45);
+  if (!airborne) T3.tick(1/60,{0:{...A.zeroInp(),a1:true,mx:1,pass:true}});
+  assert.equal(h.action?.type,'airPass');
+  assert.equal(h.action.inGather,!airborne);
   const d = [...T3.T.marks].find(([, mate]) => mate === h)[0];
   Object.assign(d, { x: h.x + 1.05, y: h.y, vx: 0, vy: 0, stun: 0, action: null });
-  // 让这次真实抢断判定确定命中，检查球权 / 传球统计 / 残留姿态，而不靠挑随机种子。
-  for (const [key, value] of Object.entries({ stlHitT: 0.03, stlMax: 1, stlB0: 0.3, stlCl0: 1, stealMul: 10 })) PH.TUNE.set('l1_' + key, value);
-  for (let i = 0; i < 12 && !G.stats[d.id].stl; i++) T3.tick(1 / 60, { [d.id]: { ...A.zeroInp(), a2: true } });
+  // 用正常伸手时间。原来的 0.03 秒只够挥两帧，手还没到球边就已经判定。
+  for (const [key, value] of Object.entries({ stlMax: 1, stlB0: 0.3, stlCl0: 1, stealMul: 10 })) PH.TUNE.set('l1_' + key, value);
+  let swipe;
+  for (let i = 0; i < 12 && !G.stats[d.id].stl; i++) {
+    T3.tick(1 / 60, { [d.id]: { ...A.zeroInp(), a2: true } });
+    if (d.action?.type==='steal') swipe=d.action;
+  }
+  assert.equal(swipe?.touched,!airborne,'核对手掌与球是否实际相交');
+  if (airborne) {
+    assert.equal(G.stats[d.id].stl,0);
+    assert.equal(G.stats[h.id].tov,0);
+    for (let i=0;i<12 && !T3.T.pass;i++) T3.tick(1/60,{});
+    assert.equal(T3.T.pass?.from,h,'球已举过伸手范围，挥空不能取消改传');
+    continue;
+  }
   assert.equal(G.stats[d.id].stl, 1, '防守人离手前仍然可以真正抢断');
   assert.equal(G.stats[h.id].tov, 1);
   assert.equal(T3.T.dish, null);

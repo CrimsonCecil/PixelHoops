@@ -22,7 +22,8 @@ function stage({ mode = 't3', key, role, on = true, headOn = false, heavy = fals
     [h, p, to, d] = G.players;
     Object.assign(T3.T, { acquired: 9.5, nextPick: Infinity, callAt: 10, defTeam: 0, switchAt: Infinity });
   } else {
-    T5.start({ home: 'DEN', away: 'GSW', human: 0 });
+    // 随名单更新使用受测球员的现队，保留同一位球员、同一组攻防输入。
+    T5.start({ home: game.ARCH[key].team, away: 'GSW', human: 0 });
     p = T5.T.tm[0].on.find(q => q.arch.key === key);
     assert(p, key + ': 5V5 starter');
     [h, to] = T5.T.tm[0].on.filter(q => q !== p);
@@ -105,10 +106,11 @@ for (const [mode, key, role, promoted] of [
     console.log(tag + ': 恢复 ' + base.resume + ' → ' + next.resume + ' 帧');
   } else assert.deepEqual(next, base, tag + ': 没有该项减免');
 }
-for (const edge of [{ headOn: true, seed: 1 }, { heavy: true, seed: 1 }, { heavy: true }]) {
+// 球员库调整后 1 和 7 都命中撞倒。两组都保留，再用同一站位的种子 10 覆盖撞开。
+for (const [edge,tier] of [[{ headOn: true, seed: 1 },0], [{ heavy: true, seed: 1 },3], [{ heavy: true },3], [{ heavy: true, seed: 10 },2]]) {
   const args = { key: 'amen', role: 'cut', ...edge };
   const base = runner({ ...args, on: false });
-  near(base.stun, edge.headOn ? K.bdK0T : edge.seed ? K.bdK2T : K.bdK3T, '命中指定的对抗档位');
+  near(base.stun, K['bdK'+tier+'T'], '命中指定的对抗档位');
   assert.deepEqual(runner(args), base, '正面卡位、撞开和撞倒不变');
 }
 

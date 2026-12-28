@@ -7,7 +7,7 @@ function scene(mode, local) {
   c.window = c;
   for (const name of ['tune', 'ptype', 'render', 'input', 'roster', 'measurements', 'r5', 'game', 'b5', 'team3', 'team5']) {
     let src = fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
-    if (name === 'game') src = src.replace('_qa: {', '_qa: { updateBall,');
+    if (name === 'game') src = src.replace('_qa: {', '_qa: { updateBall, updatePlayer,');
     if (name === 'team3') src = src.replace('PH.T3 = {', 'PH.T3 = { send, passStep,');
     if (name === 'team5') src = src.replace('doPass: doPass,', 'passStep: passUpdate, doPass: doPass,');
     vm.runInContext(src, c, { filename: name + '.js' });
@@ -55,7 +55,21 @@ function scene(mode, local) {
     for (const p of G.players) Object.assign(p, { x: -6.4, y: 2, action: null, stun: 0, noGrabT: 0 });
     q.ctrl = 'p1';   // 普通真人捡球会发 grab；轻档接管不能再叠它。
     sounds.length = 0;
-    for (let i = 0; i < 240 && b.state === 'loose'; i++) { q.x = b.x; q.y = b.y; stepBall(); }
+    const tipped = b.passTip;
+    for (let i = 0; i < 240 && b.state === 'loose'; i++) {
+      q.x = b.x; q.y = b.y;
+      if (tipped) {
+        // 挡出后必须面球伸手。只推进球、不更新拾球人的手，不能获得球权。
+        q.y -= .36; q.face = Math.PI/2;
+        game._qa.updatePlayer(q, A.zeroInp(), dt);
+      }
+      stepBall();
+    }
+    if (tipped) {
+      const rig = c.PH.dishRig(q);
+      const gap = h => Math.hypot(h[0]-b.x,h[1]-b.y,h[2]-b.z);
+      assert(Math.min(gap(rig.handL),gap(rig.handR)) <= c.PH.render.BALL_R,'实际触球后才接管挡出球');
+    }
     assert.equal(b.state, 'held'); assert.equal(b.holder, q.id);
     for (let i = 0; i < 4; i++) stepBall();
   }

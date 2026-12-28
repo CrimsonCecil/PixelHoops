@@ -296,11 +296,16 @@ for (const mode of ['2p', 'train']) {
 
 {
   const { G, api, reset, step } = soloFixture();
-  for (const [x, distance] of [[0, 5.5], [2.5, 3.5]]) {
+  for (const [x, distance] of [[0, 5.5], [2.5, 3.5], [-2.5, 3.5]]) {
     reset(7, x, distance); step({ selfAlley: true });
     const P = G.ball.selfAlley; assert(P?.glass);
     for (let i = 0; i < 300 && G.ball.selfAlley && !P.bounced; i++) step();
     assert(P.bounced, 'glass trajectory must actually hit the backboard');
+    const gx = P.tx + (P.x - P.tx) * (P.gy - P.ty) / (2 * P.gy - P.y - P.ty);
+    assert(Math.abs(P.gx - Math.max(-.9, Math.min(.9, gx))) < 1e-7, 'self toss reflects toward the catch, within board width');
+    assert(Math.hypot(G.ball.x - P.gx, G.ball.y - P.gy, G.ball.z - P.gz) < 1e-7, 'preserve the contact frame');
+    step();
+    assert(G.ball.vy < 0 && G.ball.y < P.gy, 'self toss leaves the board after contact');
   }
   for (const distance of [1, 8]) {
     reset(7, 0, distance); step({ selfAlley: true });

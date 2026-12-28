@@ -525,7 +525,10 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'team3' ? '-pass-read-v1-flow-v1-pick-exit-v1-rim-read-v1-handoff-read-v2-paint-read-v1' : '') +
     (['game','render','playerdetail','team5','main'].includes(name) ? '-motion-palm-2' : '') +
     (['roster','history','game','render','playerdetail','main'].includes(name) ? '-shooting-hand-v1' : '') +
+    (['game','render','playerdetail','team3','team5','brain3','main','roster'].includes(name) ? '-motion-batch-1' : '') +
     (['game','render'].includes(name) ? '-shot-motion-1' : '') +
+    (name === 'game' ? '-bank-angle-1' : '') +
+    (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

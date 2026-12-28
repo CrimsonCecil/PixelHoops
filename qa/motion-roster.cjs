@@ -2,6 +2,8 @@
 const assert = require('node:assert/strict');
 const PH = require('./replay-record.cjs').load(null, () => .36, true);
 const { ARCH, moveSet } = PH.game;
+const carry = new Set(PH.game.handleCatalog.filter(x=>x.family==='普通控球').map(x=>x.id));
+const shown = new Set();
 const output = process.argv.includes('--tsv');
 // 赛季卡为不可枚举的惰性 getter。在测试中显式加载，比赛启动仍按需取用。
 const seasonKeys = PH.history.clubIds.flatMap(PH.history.eraRoster);
@@ -9,6 +11,14 @@ const cards = Object.keys(ARCH).concat(seasonKeys).map(key => {
   const a = ARCH[key];
   assert(a && a.key === key, key);
   const m = moveSet({ arch:a, r:a });
+  const ids = m.pk.control.map(x=>x.id);
+  assert.equal(new Set(ids).size,ids.length,key);
+  assert.equal(ids.filter(id=>['sideV','rocker','pound'].includes(id)).length,1,key);
+  assert(ids.includes('carryX') && ids.includes('escape') && ids.includes('pocket'),key);
+  for(const x of m.pk.control){
+    assert(x.name && x.trigger && carry.has(x.id),key);
+    shown.add(x.id);
+  }
   const inout = m.mv.find(x=>x[3]==='inout' && x[1]);
   assert(m.pk.shot && m.pk.lay && m.pk.name && (!inout || inout[6]), a.key);
   return {
@@ -19,6 +29,7 @@ const cards = Object.keys(ARCH).concat(seasonKeys).map(key => {
 });
 const counts = (list,k) => list.reduce((o,c)=>{ o[c[k]]=(o[c[k]]||0)+1; return o; },{});
 assert.equal(new Set(cards.map(c=>c.key)).size, Object.getOwnPropertyNames(ARCH).length);
+assert.deepEqual(shown,carry);
 for (const group of ['基础卡','在队','历史','其他','赛季版']) {
   const groupCards = cards.filter(c=>group==='基础卡'?c.group!=='赛季版':c.group===group);
   if (!groupCards.length) continue;
