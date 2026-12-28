@@ -1691,6 +1691,7 @@
         mem.intent = { ...win, start: cont ? old.start : f };
       } else mem.intent = null;
       const out = { kind: win.kind, why: win.why, options };
+      if (win.motion) out.motion = win.motion;
       if (win.kickChoice) out.kickChoice=win.kickChoice;
       if (win.route === 'showBall') mem.showBall = win.target;
       if (win.link?.regroup) mem.progress.regrouped=true;
@@ -3013,6 +3014,26 @@
       defs.filter(g=>g.visible && g.stun<.1 && g.screened<.1 && dist(g,holder)<1.83).length>1;
     const blockedLeader = holder && (squeezed || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
+    // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
+    const protectCorner = stationed && !pinned && (driving || showLane>.48);
+    const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
+      !protectCorner && dist(holder,H)>3.6 &&
+      (!linked || shooter && d>4.2 && !stationed && !call?.exchange && !play?.exchange && !play?.roll) &&
+      // 接球后的第一拍先保留原先的出球点，避免持球人刚决定传球时队友突然折返。
+      (age>.35 || pinned && readyArc || d<3.2 || holder.human || old?.motion) &&
+      !urgency && (signal==='auto' || signal==='cut') && old?.route!=='roll' && old?.route!=='short' &&
+      old?.route!=='pop' && p.stam>10;
+    const read = reading && PH.game.offBallRead(p,holder,mates,defs,{
+      play:p.play, move:t.move, iq, previous:old, driving,
+      canCut:canCut || !linked && !driving && old?.motion==='backdoor'
+    });
+    if (read && (!linked || dist(read.target,holder)>3.4 && (!wing || dist(read.target,wing)>3.1))) {
+      const {motion,target,why,value} = read;
+      const route = motion==='backdoor' ? 'cut' : motion==='hold' && deep ? 'corner' : motion;
+      add(motion==='hold' ? 'wait' : 'move', value, why, {
+        route, motion, target, sprint: motion!=='hold' && p.stam>14 && (dist(p,target)>1.75 || motion==='backdoor')
+      });
+    }
     if ((holder?.gathered || blockedLeader) && !linked && !(free && d < 2.8)) {
       const outlet = (q) => {
         const a = axis(q, holder),
@@ -3223,7 +3244,8 @@
     if (holder && dist(holder, H) > 3.6 && dist(p, holder) > 2.0) {
       const top = around && dist(around, H) > d - 0.22 && gap < 2.3;
       const end = { x: side * 1.25, y: 11.68 };
-      run(end, 'cut', '趁追防在外侧反切篮下', 0.14 * explosive + 0.14 * !!top - 0.065 - 0.085 * shooter, true);
+      if (!reading || !old?.motion && !read && canCut && !stationed && lane(p,end,defs,.44)>.64 && room(defs,end,.28)>1.24)
+        run(end, 'cut', '趁追防在外侧反切篮下', 0.14 * explosive + 0.14 * !!top - 0.065 - 0.085 * shooter, true);
       if (congest && wing && speed(wing) < 1.35 && dist(p, wing) < 4.4 && dist(p, wing) > 1.1) {
         const u = axis(p, wing);
         const dir = around && (around.x - p.x) * u.y - (around.y - p.y) * u.x < 0 ? -1 : 1;
@@ -3495,7 +3517,10 @@
       const inside = readCut(p, m, mark, ball, plan);
       const cut = !!inside || (run > 1.35 && depth < 6.25);
       const lead = clamp((p.tendency.read - 0.42) * 0.34 + 0.04, 0, 0.22);
-      const aim = project(mark, cut ? lead : 0.06 * sense);
+      // 对手外弹/横移后才按实测速度追半步，不预读目标，向篮下的第一步仍走原有守内线判断。
+      const relocate = !T.pick && !T.handoff && dist(ball,H)>3.6 && depth>4.6 && run<-.75 &&
+        speed(mark)>2.4 && m.r.three>=.69;
+      const aim = project(mark, cut ? lead : .06*sense + (relocate ? .11*sense*feet : 0));
       const arc = GM.isThree(aim.x, aim.y);
       // 如果自己离开，其他人何时能补到这个接应点？队友正在被掩护或倒地时不能指望他。
       const eta = clamp(dist(ball, aim) / 14 + 0.1, 0.2, 0.63);

@@ -116,6 +116,29 @@ for (const blocked of [false, true]) {
   assert.equal(cues.size, blocked ? 0 : 1, '只报线路畅通的空切，每次切入至多一句');
   assert.equal(G.ball.holder, h.id, '空切喊话不替玩家传球');
 }
+// 固定外线防守，保留出球线。补防没到时要能在篮下停步接球，补防赶到则中断切入。
+for (const help of [false,true]) {
+  const {T,G,h,others:[m],tick}=scene(0,.18);
+  h.x=G.ball.x=-3;
+  Object.assign(m,{x:1.5,y:10.025,vy:4,speed:4});
+  const rim={x:1.26,y:11.68},def=T.tm[1].on[0];
+  m.f5.read={owner:h.id,time:T.time,motion:'backdoor',target:rim};
+  m.f5.cut={until:T.time+1.9,tx:rim.x,ty:rim.y};
+  const depth=()=>Math.hypot(m.x,12.425-m.y);
+  const initial=depth();
+  let still=0,longest=0;
+  for(let i=0;i<38;i++){
+    for(const q of T.tm[1].on)Object.assign(q,{x:-6.8+q.slot*.6,y:3,vx:0,vy:0});
+    if(help)Object.assign(def,{x:1,y:11.55,vx:0,vy:0});
+    tick();
+    still=m.speed<.75 && depth()<2.7 ? still+1 : 0;
+    longest=Math.max(longest,still);
+    if(help)assert(!m.f5.cut,'护筐人到位后取消空切标记');
+    assert.equal(G.ball.holder,h.id);
+  }
+  if(help)assert(depth()>initial+.25,'护筐人已经占位，要从禁区让出接应路线');
+  else assert(longest>=18,'切出空篮后留出至少 0.3 秒接球时间');
+}
 function defend() {
   const sc = scene(), { T, G, T5, h: me } = sc, [d, o] = T.tm.map(tm => tm.on), carrier = o[1];
   Object.assign(G, { off: 1 });

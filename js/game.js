@@ -14208,6 +14208,126 @@
     };
     return Object.freeze(Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5])));
   }
+  // 半场无球观察。只接收调用方看见的人和上次实际执行的路线，既不取全场状态，也不替持球人决定传球。
+  function offBallRead(p, h, mates, defs, opt) {
+    const {play, move, iq, previous, driving, canCut} = opt;
+    const dist = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+    const d = distHoop(p), hd = distHoop(h), side = Math.sign(p.x) || -Math.sign(h.x) || 1;
+    const range = dist(p,h), threat = p.r.three >= .69, outside = isThree(p.x,p.y);
+    const activity = .58*move + .42*play.cut;
+    const cutter = !threat || play.cut>.55 && play.cut>play.spot;
+    const others = mates.filter(q => q.id!==p.id && q.id!==h.id);
+    const lead = .12+.19*iq;
+    const room = (group,z,t) => {
+      let space=10;
+      for (const q of group) space=Math.min(space, Math.hypot(q.x+t*q.vx-z.x,q.y+t*q.vy-z.y)-.4*(1-(q.certainty??1)));
+      return space;
+    };
+    // 按两人相对运动算路上最近距离。传球线、跑动线、突破线分开看。
+    function lane(a,b,group,time=0) {
+      let gap=10;
+      for(const q of group){
+        const x=q.x-a.x,y=q.y-a.y,dx=b.x-a.x-time*(q.vx??0),dy=b.y-a.y-time*(q.vy??0);
+        const f=clamp((x*dx+y*dy)/(dx*dx+dy*dy||1),0,1);
+        gap=Math.min(gap,Math.hypot(x-f*dx,y-f*dy)-.28*(1-(q.certainty??1)));
+      }
+      return gap;
+    }
+    const gap=room(defs,p,0), line=lane(h,p,defs,Math.min(.48,range/14));
+    const crowd=room(others,p,lead)<2.15 || range<2.5;
+    const block=hd>2 && lane(h,HOOP,[p])<(driving?2.15:1.4);
+    const free=!crowd && !block && range<10 && gap>1.95 && line>.8;
+    const corner=outside && Math.abs(p.x)>6.55 && p.y>10.6;
+    if (threat && !outside && p.y>10.65 && Math.abs(p.x)>6.12 && !crowd && gap>1.06 && line>.48)
+      return {motion:'drift',target:{x:side*6.91,y:11.85},value:1.36,why:'踩线时先退到底角线外接球'};
+    const settle=free && (d<2.8 || threat && outside && d<7.65 || d<5.5 && p.r.mid>.74 && !threat);
+    const old=previous?.motion, next=previous?.target;
+    if(settle) return {motion:'hold',target:{x:p.x,y:p.y},value:1.2+.11*play.spot,
+      why:corner?'守住空底角，等突破分球':'跑出可接球的空位，停住等球'};
+    const movingIn = q => ((HOOP.y-q.y)*q.vy-q.x*q.vx)/Math.max(.1,distHoop(q));
+    // 两人都已起速时只让一个继续。先比距篮，再比终结能力和传球距离，完全对称时按站位序号破平。
+    // 只比较上帧可见的跑动，既不读队友的新指令，也不要求两个人同时停步。
+    const dive=old==='backdoor' || previous?.route==='cut';
+    const priority=q=>Math.round(distHoop(q)*2)-Math.max(q.r.lay,q.r.dunk)+.03*dist(q,h);
+    const busy=others.some(q=>{
+      if(distHoop(q)<3.2)return true;
+      if(distHoop(q)>=6.1 || movingIn(q)<=1.45)return false;
+      if(!dive || movingIn(p)<=1.45)return true;
+      const diff=priority(q)-priority(p);
+      return diff<0 || diff===0 && q.id<p.id;
+    });
+    const denied=defs.some(q=>dist(q,p)<2.45 && distHoop(q)>d-.66 &&
+      (lane(h,p,[q],Math.min(.48,range/14))<1.35 || movingIn(q)<-1.25));
+    const close=gap<1.45+.65*activity || line<.55+.35*activity;
+    const exiting=old==='exit' || d<3.2 && !free && (close || driving || busy || block);
+    let best;
+    function offer(motion,target,value,why) {
+      const keep=old===motion && dist(next,target)<.65;
+      if(keep) value+=.16;
+      if(!best || value>best.value) best={motion,target,value,why};
+    }
+    // 被绕前或防守追向高侧时向其身后切。补防先到、顺下抢占或持球人下坡时立即放弃。
+    if(canCut && !busy && !driving && hd>4.2 && range>2.25 && d>1.85 && d<8.1 &&
+        (dive || d>3.9 && (denied || old==='plant' && dist(p,next)<.55 || (cutter || opt.loose && !outside) && activity>.41 && gap>1.9))){
+      const rim=dive ? next : {x:side*1.26,y:11.68};
+      const run=lane(p,rim,defs,.46), feed=lane(h,rim,defs,.43);
+      if(run>(dive ? .55 : .7) && feed>(dive ? .4 : .62) && room(defs,rim,lead)>1.35 &&
+          room(others,rim,.42)>2.5 && lane(p,rim,[h,...others],.44)>1.2)
+        offer('backdoor',rim,1.18+.29*activity+.17*denied-.09*play.spot,
+          denied?'防守扑向接球侧，从身后反切':'追防落后，趁中路放空切到篮下');
+    }
+    // 从篮下穿出、突破同侧后撤补位、弱侧沉底或沿弧上提。以当前极角为中心找可传空隙。
+    const escape=crowd || block || exiting || close || dive || old && old!=='hold';
+    if(!escape && (!threat || outside || d<4.25))return best;
+    if(!threat && d>5.8 && !crowd && !block && !dive && !old)return best;
+    const angle=Math.atan2(p.x,HOOP.y-p.y);
+    function fill(target,repeat=false) {
+      const length=dist(p,target), pass=dist(h,target);
+      // 只有持球人已经突破才清空整条走廊。高位持球时可短暂横穿，但不能堵在篮下或停在正中。
+      const width=lane(h,HOOP,[target]);
+      if(length<(repeat ? .44 : 1.25) || length>7.4 || pass<2.85 || pass>10.2 ||
+          room(others,target,.35)<2.55 || (driving ? width<2.6 : width<1.25 && distHoop(target)<3))return;
+      const time=Math.min(.52,length/5);
+      if(lane(p,target,[h,...others],time)<Math.min(1.16,range-.08,room(others,p,0)-.08))return;
+      const space=room(defs,target,Math.min(lead+.12,time)), feed=lane(h,target,defs,Math.min(.54,pass/14));
+      const path=lane(p,target,defs,time);
+      if(space<(repeat ? 1.24 : 1.86) || feed<(repeat ? .54 : .86) || path<Math.min(.75,gap-.1))return;
+      const motion=repeat ? old : exiting || dive ? 'exit' : target.y>10.85 ? 'drift' : target.y<p.y ? 'lift' : 'flare';
+      const why=motion==='exit'?'切入窗口关闭，穿出禁区补空位':motion==='drift'?'沿底线拉到底角接应':
+        motion==='lift'?'移到追防上方补接球角度':'顺着防守外侧绕出接球';
+      const value=.86+.11*move+.16*(threat?play.spot:play.cut)+.08*Math.min(space,3.2)+.06*Math.min(feed,1.6)
+        +.14*(crowd || block || exiting)+.055*(target.y>10.85 && driving)-.032*length
+        -.16*clamp((1.65-width)/1.65,0,1);
+      offer(motion,target,value,why);
+    }
+    if(['drift','lift','flare','exit'].includes(old))fill(next,true);
+    if(threat){
+      for(const delta of [0,.42,-.42,.82,-.82]){
+        const a=angle+side*delta;
+        if(Math.abs(a)<1.43)fill({x:7.08*Math.sin(a),y:HOOP.y-7.08*Math.cos(a)});
+      }
+      // 底角被内侧绕前时，先沿边线上提，避免斜穿防守人。转弯后再按新角度选弧上落点。
+      if(p.y>9.9 && Math.abs(p.x)>5.7)fill({x:side*6.88,y:7.95});
+      fill({x:side*6.91,y:11.95});
+      if(exiting || crowd)fill({x:-side*6.91,y:11.95});
+    } else {
+      for(const s of [side,-side]){
+        fill({x:s*3.65,y:12.15});
+        fill({x:s*3.15,y:8.18});
+      }
+    }
+    // 外侧被堵时先向内压一步。只有防守跟进才向外折返，否则继续寻找篮下接球线。
+    // 追防压到外肩且持球人站稳组织时才先下压骗重心。双方已在跑动时保持原来节奏。
+    const startFake=close && outside && d>6.8 && gap<1.75 && activity>.45 && !old &&
+      Math.hypot(p.vx,p.vy)<1.55 && Math.hypot(h.vx,h.vy)<1.1 && Math.abs(p.x)<6.55 && !crowd && hd>5 &&
+      defs.some(q=>dist(q,p)<1.75 && distHoop(q)>d+.3);
+    if(canCut && !busy && !driving && !denied && (old==='plant' && dist(p,next)>.55 || startFake)){
+      const target=old==='plant' ? next : {x:p.x*.75,y:p.y+.25*(HOOP.y-p.y)};
+      if(lane(p,target,defs,.3)>.87 && lane(p,target,[h,...others],.3)>1.7 && lane(h,HOOP,[target])>2)
+        offer('plant',target,1.21+.23*activity,'接球侧被封，先向内压一步再读追防');
+    }
+    return best;
+  }
   // 半场电脑终结。使用本场实际对手和队友，不依赖经理人、房间或闯关状态。
   const finishAI = (() => {
     const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
@@ -17782,7 +17902,7 @@
   }
   PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
-  Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles });
+  Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles, offBallRead });
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
   PH.game.hzCells = hzCells;
