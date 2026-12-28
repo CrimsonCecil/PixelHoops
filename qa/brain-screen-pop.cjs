@@ -40,15 +40,20 @@ function verifyScreenPop(PH, stage) {
   }
   const results=[];
   for(const side of [-1,1]) {
-    const exchange=(big,def)=>probe({keys:[big,'jgreen','mccollum','clingan','scoot','avdija'],
-      at:[[0,4.65],[-3.6,6.35],[6.8,9],def,[-3.24,8.7],[6.12,10.5]],attack:'auto',side,seed0:19201},0,1);
+    const exchange=(big,def,markY=8.7)=>probe({keys:[big,'jgreen','mccollum','clingan','scoot','avdija'],
+      at:[[0,4.65],[-3.6,6.35],[6.8,9],def,[-3.24,markY],[6.12,10.5]],attack:'auto',side,seed0:19201},0,1);
     const probes=[[-.8,7.5],[1.2,7.1],[.25,7.1]].map(def=>({...exchange('markkanen',def),def}));
-    const pop=probes.find(r=>r.give!=null && r.hit>r.give && r.pop>r.hit && r.aim>6.75 && r.pass>r.pop &&
-      r.catch>r.pass && r.moved>2 && r.arc && r.gap>2 && r.shot==='three');
+    const outside=r=>r.give!=null && r.hit>r.give && r.pop>r.hit && r.aim>6.75 && r.pass>r.pop &&
+      r.catch>r.pass && r.moved>2 && r.arc && r.gap>2 && r.shot==='three';
+    const pop=probes.find(outside);
     check(pop,'递手后须真实挡住人、拉开、在线外接回并投三分',probes);
     const roll=exchange('gafford',[.25,7.1]),show=exchange('markkanen',[.4,7.5]),swap=exchange('gafford',pop.def);
     check(roll.give!=null && roll.hit!=null && roll.pop==null && roll.roll>1.5,'换成吃饼型内线应真实顺下',roll);
     check(swap.pop==null && !swap.shot,'同站位换加福德，不应复制外弹投篮',swap);
+    // 同一防守、同一种子，只换递手人。两组都要先交接成功并发生真实接触。
+    const shooter=exchange('markkanen',[.5,6.65],8.85),runner=exchange('gafford',[.5,6.65],8.85);
+    check(outside(shooter) && runner.give!=null && runner.hit>runner.give && runner.pop==null && runner.roll>2,
+      '换人后仍要完成交接和掩护，再比较三分出手与顺下位移',[shooter,runner]);
     check(show.give!=null && show.hit>show.give && show.roll>2 && show.pop==null && !show.shot,
       '只移动防守人，射手应能改为顺下',show);
     // 换两组掩护人和防守人的起点。不能用踩线的长两分代替中投跑位。
@@ -69,7 +74,7 @@ function verifyScreenPop(PH, stage) {
       at:[[0,4.65],[-3.6,4.65],[6.8,9],[0,7],[-3.24,5.75],[6.12,10.5]]},0,1));
     check(handoffs.every(r=>r.give!=null) && handoffs[1].giveDepth>handoffs[0].giveDepth+.1,
       '递手改变会合点后实际接稳的位置也要变化',handoffs);
-    results.push({side,pop,probes,roll,show,swap,mid,spots,handoffs});
+    results.push({side,pop,probes,roll,show,swap,shooter,runner,mid,spots,handoffs});
   }
   return results;
 }

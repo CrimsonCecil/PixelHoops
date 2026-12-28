@@ -3137,7 +3137,10 @@
       if (owner) {
         const u = axis(owner, H);
         if (call.exchange) {
-          const target = offset(owner, u, -0.97, -call.side * 0.48);
+          // 外围交还球权时，从外肩稍远处绕入。让跟防先落在身后，再由持球人检查真实交接点和传线。
+          const target = call.returnBall
+            ? offset(owner, u, -1.12, -call.side * .68)
+            : offset(owner, u, -.97, -call.side * .48);
           add('move', 1.06, '从持球人背侧绕肩接球', { route: 'take', target, sprint: true });
         } else {
           const mark = nearest(defs, owner);
