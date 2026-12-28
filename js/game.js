@@ -8352,8 +8352,16 @@
       case 'stepback': return slot === 'BD' ? 'sideHop' : 'hop';
     }
   }
-  function beginHandle(pl, slot, tight) {
-    const a = pl.action, b = G.ball, id = handleChoice(pl, a, slot, tight);
+  function beginHandle(pl, slot, tight, inp, marked) {
+    const a = pl.action, b = G.ball, base = handleChoice(pl,a,slot,tight);
+    let id = base;
+    // 先判定旧招。保留贴防、连招和技能，起手后锁定路线，不因距离逐帧跳变。
+    if (slot && !tight && !a.cb && !a.dragStep && !a.hesiBurst && !a.hesiDrive && !a.sigMove &&
+        (Math.hypot(inp.mx,inp.my) > .35 || pl.drib >= Math.PI)) {
+      const vertical = inp.rs && Math.abs(inp.mx) < .4 && Math.abs(inp.my) > .6;
+      const context = vertical ? (inp.my > 0 ? 'drive' : 'back') : (marked ? 'mark' : 'open');
+      id = routeFor(pl,slot,base || a.kind,context) || base;
+    }
     if (!id) return;
     a.handle = id;
     // 允许从上一招任意合法取消帧衔接。同一个起点只过渡一次，不能再套接传球的 0.1 秒插值。
@@ -8390,6 +8398,12 @@
     const l = line.ball[i], r = line.ball[i+1], w = clamp((u-l[0])/(r[0]-l[0]),0,1);
     const next = line.hits[a.handleHits || 0];
     if (next != null && u + dt/(2*a.T) >= next) {
+      // 低帧率也让球落在选中的通道里，尤其避免胯下拍到前脚以外。
+      if (ROUTE_INFO[a.handle]) {
+        const [x,y] = handlePoint(a,next), c = Math.cos(pl.face), s = Math.sin(pl.face);
+        b.x = pl.x + (s*x+c*y)*pl.h/1.95;
+        b.y = pl.y + (s*y-c*x)*pl.h/1.95;
+      }
       b.z = BALL_FLOOR; a.handleHits = (a.handleHits || 0) + 1; sfx('bounce');
       return;
     }
@@ -9119,6 +9133,478 @@
     {id:'prep',family:'犹豫',name:'撤脚试探',trigger:'站定正前快拨'},
     {id:'hesi',family:'犹豫',name:'侧展悬球',trigger:'回中按运球键'}
   ];
+  // 球员个人球路。方向、资格、招式及是否换手均已由原动作包决定。
+  // 这里只编排一拍的出球、落地和接回。手位 [横, 前, 高, 步法]，单位米。
+  const HANDLE_TOUCH = {
+    jab:   [.57,.24,.72,'jab'],    low:  [.31,.24,.55,'sink'],
+    reach: [.30,.60,.78,'run'],    hook: [.45,-.11,.69,'seal'],
+    high:  [.39,.39,.98,'show'],   in:   [.11,.47,.74,'cut'],
+    wing:  [.53,.41,.85,'wide'],   hip:  [.36,.08,.64,'gate'],
+    split: [.35,.37,.65,'split'],  pull: [.47,.15,.86,'recoil'],
+    stop:  [.20,.53,.87,'brake'],  skim: [.54,.02,.59,'sweep'],
+    wrap:  [.39,-.19,.58,'wrap'],  rise: [.23,.36,1,'land'],
+  };
+  // 方向配运球键，或左杆前压、后退时配右杆。普通运球一拍后裸拨也可选到常用球路。
+  const ROUTE_CUES = {
+    Hs:'同手横拨', Hm:'同手横拨', Ss:'反手横拨', S:'反手横拨',
+    FD:'同手斜前', FX:'反手斜前', BX:'反手斜后', BD:'同手斜后', B:'正后',
+  };
+  const ROUTE_GROUPS = {}, ROUTE_INFO = {};
+  function routeGroup(slot, base, family, context, rows) {
+    const key = slot + '/' + base, lanes = ROUTE_GROUPS[key] ||= {};
+    const cue = ROUTE_CUES[slot];
+    const stance = slot === 'Ss' || slot === 'Hs' ? '站定，' : slot === 'S' || slot === 'Hm' ? '跑动，' : '';
+    const trigger = context === 'drive' || context === 'back'
+      ? stance + (context === 'drive' ? '左杆向前，右杆' : '左杆向后，右杆') + cue
+      : (context === 'mark' ? '正面领防 1.35–2.25 米，' : '空位，') + stance + cue + '配运球键';
+    lanes[context] = rows.map(([name,from,x,y,plant,to,extra],i) => {
+      const id = 'ph_' + slot + '_' + base + '_' + context + '_' + i;
+      const [sx,sy,sz,load] = HANDLE_TOUCH[from], [ex,ey,ez,step] = HANDLE_TOUCH[to];
+      // 维持原招的换手点，落点为中线才换手。跳步在离地前送出球。
+      const hit = HANDLE_BOOK[base]?.hits[0] ?? .54;
+      const hop = family === '后撤', lowCatch = family === '胯下' && ey < .10;
+      // 短促的胯下横切在脚外侧接球后还要把球送至身前，给这段多留一帧。
+      const end = hop ? .49 : hit + (1-hit)*(lowCatch ? .55 : .69);
+      const sign = x === 0 ? -1 : 1;
+      const keys = [[hit*.49,sx,sy,sz,load],[hit,x/100,y/100,0,plant],[end,sign*ex,ey,ez,step]];
+      if (extra) {
+        const [lx,ly,lz,pivot] = HANDLE_TOUCH[extra];
+        if (hop) keys.push([.65,sign*lx,ly,lz,pivot]);
+        else {
+          keys[0][0] = hit*.62;
+          keys.unshift([hit*.32,lx,ly,lz,pivot]);
+        }
+      }
+      if (hop) keys.push([.79,sign*(ex*.56+.06),.37,.97,'land']);
+      // 30 Hz 的最后一帧常落在进度 0.9 附近，提前把侧后方接回的球带到身前。
+      keys.push([.94,sign*.34,.37,.79,'set']);
+      handleLine(id,family,name,trigger,...keys);
+      const line = HANDLE_BOOK[id];
+      ROUTE_INFO[id] = {id,name,family,trigger,slot,base,context,added:true,hits:line.hits.slice()};
+      return id;
+    });
+  }
+  // 每行是一条出球到接球的路径，地面横纵用厘米，0 横向落点穿过中线。
+  // 原地横拨。先外探再收、贴髋出球、提腕变向，最后一列为低控球的宽步护球。
+  routeGroup('Hs','hang','悬停','open',[
+    ['点膝外弹','low',67,36,'run','wing'], ['内绕抬腕','in',50,50,'sweep','high'],
+    ['悬肩拉边','high',70,8,'jab','hip'], ['背髋横送','hook',62,31,'wide','reach'],
+    ['展臂收膝','wing',30,24,'split','pull'], ['护肘横撑','hip',49,6,'seal','jab']
+  ]);
+  routeGroup('Hs','hang','悬停','mark',[
+    ['侧压掠髋','skim',52,-13,'gate','low'], ['探肩藏球','stop',47,2,'seal','hook'],
+    ['假交叉外撤','in',68,11,'recoil','wing'], ['顶肩贴腿','jab',39,1,'sink','hip'],
+    ['宽弧收肘','pull',71,25,'cut','in'], ['抱侧低拍','low',40,15,'brake','hip']
+  ]);
+  routeGroup('Hs','hang','悬停','back',[
+    ['拖脚回弹','reach',55,-19,'recoil','pull'], ['亮球后挂','high',37,-14,'split','hook'],
+    ['探步横拉','stop',73,22,'gate','skim'], ['开门卸力','hook',54,-22,'wide','jab'],
+    ['外摆错步','wing',61,-11,'brake','low'], ['退半步稳拍','split',35,8,'land','low']
+  ]);
+  routeGroup('Hm','hang','横移','open',[
+    ['领脚前挂','split',53,67,'run','reach'], ['探中拉宽','in',72,40,'jab','skim'],
+    ['提膝追球','pull',38,69,'gate','high'], ['顶髋开路','hip',64,48,'split','wing'],
+    ['长臂外推','wing',76,51,'cut','reach'], ['横移短送','low',43,42,'wide','split']
+  ]);
+  routeGroup('Hm','hang','横移','mark',[
+    ['引步压边','reach',69,19,'cut','low'], ['低身藏肘','low',58,-4,'sweep','hook'],
+    ['急停拉腕','high',56,28,'brake','skim'], ['侧肩绕髋','hook',68,4,'seal','pull'],
+    ['横展垫步','jab',76,32,'split','hip'], ['踏宽挡球','hip',54,18,'wide','low']
+  ]);
+  routeGroup('Hm','hang','横移','back',[
+    ['刹步横带','jab',47,-18,'brake','reach'], ['弓步带回','in',62,-11,'seal','hip'],
+    ['抬球错脚','rise',68,-2,'gate','jab'], ['外顶滑步','skim',73,10,'recoil','hook'],
+    ['斜摆减速','wing',36,-6,'wide','hip'], ['折膝短拖','split',47,4,'sink','high']
+  ]);
+  // 站定基础体前，只从身前换手，不会把能力回退偷换成胯下。
+  routeGroup('Ss','powerCross','基础换边','open',[
+    ['前压推切','split',0,61,'run','wing'], ['膝上短交','low',0,33,'brake','hip'],
+    ['撑步换边','hip',0,50,'wide','jab'], ['摆臂前送','wing',0,73,'gate','split']
+  ]);
+  routeGroup('Ss','powerCross','基础换边','mark',[
+    ['横架挡切','jab',0,37,'seal','low'], ['并步短切','hip',0,28,'split','split'],
+    ['沉肘换侧','low',0,46,'gate','hook'], ['高摆低收','high',0,38,'wide','hip']
+  ]);
+  routeGroup('Ss','powerCross','基础换边','back',[
+    ['蹬步后收','reach',0,45,'recoil','pull'], ['护膝回切','split',0,31,'land','hook'],
+    ['卡肩退拨','hook',0,39,'brake','hip'], ['长步拉边','jab',0,56,'sweep','skim']
+  ]);
+  // 同一胯下通道也有前送、倒穿、前后脚轮换与横向开门。
+  routeGroup('Ss','split','胯下','open',[
+    ['碎步反穿','hook',0,9,'gate','reach'], ['错脚提球','in',0,-8,'split','pull'],
+    ['剪步回兜','high',0,3,'gate','hook'], ['落肩穿步','hip',0,-10,'wide','wing'],
+    ['长拉踏出','wing',0,12,'split','skim'], ['横开短穿','low',0,4,'wide','split']
+  ]);
+  routeGroup('Ss','split','胯下','mark',[
+    ['低剪接外脚','skim',0,-9,'split','jab'], ['背髋反弹','wrap',0,4,'gate','stop'],
+    ['提肩插步','rise',0,11,'wide','reach'], ['扣腕藏腿','jab',0,-13,'gate','hook'],
+    ['探膝倒切','reach',0,1,'split','pull'], ['蹲步护腿','split',0,-12,'wide','low']
+  ]);
+  routeGroup('Ss','split','胯下','back',[
+    ['弓腿退剪','stop',0,2,'split','skim'], ['退步反绕','hook',0,-13,'gate','high'],
+    ['开胯回提','wing',0,-10,'wide','rise'], ['反弓撑肩','hip',0,11,'gate','hook'],
+    ['跨腿垫退','pull',0,7,'split','reach'], ['侧腿慢收','low',0,-11,'gate','wing']
+  ]);
+
+  // 行进体前和迎面推进。前探、压膝、小幅贴身与大横扫各有自己的收球侧和支撑脚。
+  routeGroup('S','front','体前横切','open',[
+    ['外踩交叉','skim',0,64,'cut','reach'], ['悬腕切膝','high',0,42,'sink','low'],
+    ['迎步提拉','stop',0,72,'run','pull'], ['并肩开道','hook',0,53,'seal','wing'],
+    ['长摆滑出','wing',0,56,'sweep','hook'], ['直臂小换','split',0,38,'wide','hip']
+  ]);
+  routeGroup('S','front','体前横切','mark',[
+    ['压肩窄换','low',0,27,'cut','jab'], ['大摆插膝','jab',0,47,'gate','in'],
+    ['刹车反推','pull',0,59,'brake','reach'], ['架臂横过','hip',0,35,'seal','pull'],
+    ['提臂带开','high',0,31,'split','skim'], ['屈膝横传','low',0,41,'wide','low']
+  ]);
+  routeGroup('S','front','体前横切','back',[
+    ['反蹬兜回','split',0,49,'recoil','hook'], ['探肘回摆','in',0,40,'land','wing'],
+    ['前挂回侧','reach',0,65,'gate','hip'], ['后髋换位','hook',0,31,'split','skim'],
+    ['外腿停摆','wing',0,37,'brake','pull'], ['垫退横拨','hip',0,54,'sink','in']
+  ]);
+  routeGroup('FX','pushCross','交叉步','open',[
+    ['弹步抢肩','low',0,80,'run','split'], ['佯探贴前','in',0,57,'gate','jab'],
+    ['前引上提','stop',0,53,'wide','rise'], ['外推肩切','jab',0,74,'seal','hip'],
+    ['跨步迎球','wing',0,82,'split','reach'], ['蹬脚前送','hip',0,66,'cut','low']
+  ]);
+  routeGroup('FX','pushCross','交叉步','mark',[
+    ['抢脚短穿','skim',0,35,'run','stop'], ['诱步反拉','high',0,57,'cut','hook'],
+    ['悬肩绕膝','rise',0,44,'sweep','reach'], ['挡肘错动','hook',0,46,'wide','low'],
+    ['探腕错脚','reach',0,33,'brake','wing'], ['重心下压','split',0,58,'sink','high']
+  ]);
+  routeGroup('FX','pushCross','交叉步','back',[
+    ['前捅后收','reach',0,78,'brake','hook'], ['弧顶回弹','in',0,68,'recoil','low'],
+    ['顿肩长切','high',0,78,'gate','pull'], ['斜挡换边','pull',0,43,'seal','skim'],
+    ['直臂反牵','jab',0,64,'land','high'], ['收脚前交','low',0,56,'split','split']
+  ]);
+  // 同侧假晃和力量突破。球在原手这一侧压地，非持球手不参与换手。
+  routeGroup('FD','inout','内外晃','open',[
+    ['低探直冲','low',35,79,'run','reach'], ['前勾外放','in',64,62,'cut','jab'],
+    ['平举外挑','high',56,74,'gate','pull'], ['压腕挤出','hip',59,56,'wide','low'],
+    ['侧展内送','wing',22,58,'sweep','split'], ['原手推带','split',40,55,'run','hip']
+  ]);
+  routeGroup('FD','inout','内外晃','mark',[
+    ['沉肩收髋','in',46,18,'split','hook'], ['平摆穿侧','skim',54,45,'gate','reach'],
+    ['引球压肩','rise',66,29,'sink','jab'], ['隔肩外晃','hook',47,33,'seal','hip'],
+    ['拉臂还腕','reach',62,34,'sweep','wing'], ['正步压球','low',33,32,'brake','pull']
+  ]);
+  routeGroup('FD','inout','内外晃','back',[
+    ['急拉再探','split',27,13,'recoil','reach'], ['停腕假切','in',61,4,'wide','pull'],
+    ['提球刹停','high',34,29,'land','low'], ['护侧再走','hip',46,-11,'cut','wing'],
+    ['斜伸抹回','wing',59,18,'brake','hook'], ['后压送前','low',43,-6,'gate','split']
+  ]);
+  routeGroup('FD','shoulder','肩扛','open',[
+    ['开肘领跑','jab',45,63,'split','reach'], ['屈身顶肩','hook',51,49,'gate','low'],
+    ['宽步前顶','wing',67,39,'run','hip'], ['护膝强推','low',38,59,'seal','jab']
+  ]);
+  routeGroup('FD','shoulder','肩扛','mark',[
+    ['压肘绕肩','stop',55,22,'seal','skim'], ['卡位挤步','hip',65,-7,'wide','hook'],
+    ['踏肩隔人','high',43,-8,'gate','split'], ['沉肩侧带','split',53,14,'brake','jab']
+  ]);
+  routeGroup('FD','shoulder','肩扛','back',[
+    ['回身送髋','reach',49,1,'recoil','hip'], ['侧翼扛拉','skim',57,-19,'split','wing'],
+    ['长摆外挡','jab',69,-5,'land','pull'], ['并腿收步','hip',34,-13,'seal','low']
+  ]);
+  // 斜后换手。能力回退者从正面拉球，能背运才在身体后方走球。
+  routeGroup('BX','escapeBack','背运','open',[
+    ['低腕背送','skim',0,-56,'wrap','reach'], ['髋后外弹','hook',0,-34,'split','wing'],
+    ['挂腕背拉','pull',0,-46,'gate','hip'], ['肩后横移','hip',0,-53,'wide','jab'],
+    ['长弧兜腰','jab',0,-61,'seal','hook'], ['收步过背','wrap',0,-32,'brake','low']
+  ]);
+  routeGroup('BX','escapeBack','背运','mark',[
+    ['背拨伏身','wrap',0,-48,'sink','skim'], ['拉腰护腕','jab',0,-35,'seal','hip'],
+    ['回髋顿步','hip',0,-30,'recoil','pull'], ['背转压肘','hook',0,-57,'gate','low'],
+    ['绕腿外接','skim',0,-38,'wide','rise'], ['侧手藏背','low',0,-44,'split','hook']
+  ]);
+  routeGroup('BX','escapeBack','背运','back',[
+    ['背运刹脚','low',0,-62,'brake','rise'], ['绕背开肩','pull',0,-59,'sweep','jab'],
+    ['展腕收侧','jab',0,-48,'land','high'], ['背后宽撤','wrap',0,-62,'recoil','pull'],
+    ['回拉托步','wing',0,-41,'split','hook'], ['挡肩小退','hook',0,-28,'seal','split']
+  ]);
+  routeGroup('BX','rockBack','撤步体前','open',[
+    ['换膝回拉','low',0,64,'recoil','rise'], ['摆步斜撤','split',0,68,'wide','pull'],
+    ['夹肘退切','hook',0,60,'gate','hip'], ['展肩滑退','wing',0,31,'land','low']
+  ]);
+  routeGroup('BX','rockBack','撤步体前','mark',[
+    ['收肩外推','hip',0,29,'sweep','wing'], ['回腕压地','pull',0,29,'sink','stop'],
+    ['宽步换髋','jab',0,43,'brake','hook'], ['沉肘夹步','low',0,36,'seal','rise']
+  ]);
+  routeGroup('BX','rockBack','撤步体前','back',[
+    ['低身探退','reach',0,39,'split','low'], ['退脚抬腕','high',0,49,'land','split'],
+    ['并肘拉切','hip',0,43,'gate','rise'], ['侧摆反收','skim',0,57,'recoil','high']
+  ]);
+
+  // 压低落点、退回护球与后撤跳步。两种不同脚步共用后撤键，触地和离地的顺序不变。
+  routeGroup('B','retreat','退运','open',[
+    ['提膝短拖','in',35,-8,'gate','wing'], ['低拍转髋','low',59,7,'seal','hook'],
+    ['抵肩缓退','jab',51,-14,'wide','hip'], ['展臂拖球','pull',62,-20,'split','skim']
+  ]);
+  routeGroup('B','retreat','退运','mark',[
+    ['退脚藏腕','hip',33,-23,'seal','pull'], ['探手收胯','reach',47,-18,'gate','low'],
+    ['蹲身后护','hook',59,-29,'brake','hip'], ['长臂扫后','skim',66,-19,'wide','jab']
+  ]);
+  routeGroup('B','retreat','退运','back',[
+    ['后点垫步','split',33,-29,'land','jab'], ['后腿回兜','wrap',38,-19,'sink','split'],
+    ['宽步刹肩','wing',51,-29,'seal','low'], ['撤髋斜挂','high',58,-24,'recoil','wing']
+  ]);
+  routeGroup('BD','sideRetreat','退运','open',[
+    ['横撤压步','stop',76,24,'brake','hip'], ['内扣外退','in',64,-3,'gate','low'],
+    ['沉腕开路','low',72,7,'seal','wing'], ['举臂侧放','high',77,16,'wide','pull']
+  ]);
+  routeGroup('BD','sideRetreat','退运','mark',[
+    ['短撤换脚','split',51,-13,'gate','in'], ['侧臂回藏','jab',42,-16,'seal','hook'],
+    ['低肘顶退','hook',73,-4,'wide','low'], ['长步隔人','wing',67,-26,'split','hip']
+  ]);
+  routeGroup('BD','sideRetreat','退运','back',[
+    ['小跳回腕','hip',54,-26,'land','reach'], ['侧髋回拨','skim',46,-25,'gate','high'],
+    ['架肩拉步','pull',71,-18,'recoil','hook'], ['拖腿侧收','jab',61,-26,'brake','split']
+  ]);
+  routeGroup('B','hop','后撤','open',[
+    ['探步急拔','reach',29,68,'run','hip'], ['内晃退跳','in',23,41,'split','wing'],
+    ['抬腕弹退','high',46,60,'brake','stop'], ['护肩跳收','hip',51,32,'seal','jab']
+  ]);
+  routeGroup('B','hop','后撤','mark',[
+    ['低探侧跳','low',31,24,'sink','pull'], ['挂腕提步','pull',44,16,'gate','in'],
+    ['高低撤脚','stop',55,29,'recoil','low'], ['侧身缩步','skim',53,-3,'wide','hip']
+  ]);
+  routeGroup('B','hop','后撤','back',[
+    ['前送后提','split',19,61,'brake','high'], ['护髋腾步','hip',40,9,'gate','reach'],
+    ['摆臂急收','wing',28,26,'land','hook'], ['压膝后垫','low',60,11,'wide','split']
+  ]);
+  routeGroup('BD','sideHop','后撤','open',[
+    ['刺步横拔','jab',68,36,'cut','stop'], ['探手错垫','in',49,55,'split','pull'],
+    ['横跨上提','wing',74,17,'wide','high'], ['肩侧举球','hook',56,31,'seal','rise']
+  ]);
+  routeGroup('BD','sideHop','后撤','mark',[
+    ['侧弹收腿','split',53,8,'gate','hook'], ['拨髋垫退','skim',71,1,'seal','split'],
+    ['顿步转肩','high',48,-8,'brake','jab'], ['背髋拉开','hip',66,-13,'recoil','wing']
+  ]);
+  routeGroup('BD','sideHop','后撤','back',[
+    ['脚跟反跳','low',55,-9,'split','stop'], ['收肩短跳','pull',42,-9,'recoil','hip'],
+    ['高举外退','rise',58,15,'brake','reach'], ['长弧退压','jab',76,-8,'wide','low']
+  ]);
+  routeGroup('BD','pull','后撤','open',[
+    ['点地收膝','low',38,47,'run','hook'], ['拉球换步','reach',51,52,'sink','skim'],
+    ['顿腕侧刹','high',64,33,'brake','hip'], ['撑肩斜拔','wing',68,24,'wide','in']
+  ]);
+  routeGroup('BD','pull','后撤','mark',[
+    ['虚晃拖回','in',38,18,'gate','jab'], ['伏肩斜提','hook',47,-9,'seal','stop'],
+    ['刹脚收腰','stop',66,11,'brake','hook'], ['低手曲臂','skim',63,-6,'recoil','pull']
+  ]);
+  routeGroup('BD','pull','后撤','back',[
+    ['跨脚收球','split',61,41,'recoil','hip'], ['内探撤肘','in',32,8,'gate','low'],
+    ['晃肩兜侧','wing',37,2,'land','high'], ['外脚大拉','jab',71,-13,'seal','reach']
+  ]);
+
+
+  // 招牌包保留旧入口。杀手变向和拉腿分别给魔术师、速度包安排回勾和直线出球。
+  routeGroup('S','killer','杀手变向','open',[
+    ['外吊急切','jab',0,29,'cut','rise'], ['短跨突前','low',0,75,'run','in']
+  ]);
+  routeGroup('S','killer','杀手变向','mark',[
+    ['膝外反勾','skim',0,25,'sink','pull'], ['刺肩切出','split',0,44,'gate','jab']
+  ]);
+  routeGroup('S','killer','杀手变向','back',[
+    ['腕后拉回','wrap',0,41,'sweep','wing'], ['大跨急收','reach',0,69,'brake','wing']
+  ]);
+  routeGroup('Ss','dragLeg','胯下','open',[
+    ['反剪勾步','wrap',0,10,'split','wing'], ['蹬腿前穿','low',0,-7,'gate','reach']
+  ]);
+  routeGroup('Ss','dragLeg','胯下','mark',[
+    ['压膝倒带','jab',0,-9,'seal','skim'], ['肩侧低穿','hip',0,13,'wide','skim']
+  ]);
+  routeGroup('Ss','dragLeg','胯下','back',[
+    ['悬肘退剪','high',0,-13,'recoil','jab'], ['急拖后脚','split',0,13,'brake','high']
+  ]);
+  routeGroup('Hm','inout','横向内外晃','open',[
+    ['扣腕大探','in',75,61,'sweep','hip'], ['跨膝长送','low',43,71,'run','wing']
+  ]);
+  routeGroup('Hm','inout','横向内外晃','mark',[
+    ['回身挑腕','hook',64,23,'gate','in'], ['伏步反领','split',57,32,'seal','reach']
+  ]);
+  routeGroup('Hm','inout','横向内外晃','back',[
+    ['摇肩回勾','rise',69,-8,'recoil','skim'], ['侧向急拉','jab',38,4,'land','low']
+  ]);
+  routeGroup('Hm','bump','横移扛肩','open',[
+    ['并步挤入','hip',71,30,'seal','high'], ['架肘横跨','wing',62,58,'split','hip']
+  ]);
+  routeGroup('Hm','bump','横移扛肩','mark',[
+    ['侧肘护肩','skim',59,-13,'gate','pull'], ['长步侧抵','jab',68,-2,'wide','low']
+  ]);
+  routeGroup('Hm','bump','横移扛肩','back',[
+    ['蹬肩后引','hook',52,15,'brake','wing'], ['压步侧牵','pull',74,-17,'recoil','hip']
+  ]);
+  routeGroup('FX','wrap','背运','open',[
+    ['反手贴腰','wrap',0,-39,'wrap','reach'], ['绕肩前切','hip',0,-53,'gate','stop']
+  ]);
+  routeGroup('FX','wrap','背运','mark',[
+    ['背髋反切','hook',0,-31,'seal','skim'], ['急踩背换','pull',0,-57,'wide','reach']
+  ]);
+  routeGroup('FX','wrap','背运','back',[
+    ['跨背退接','skim',0,-63,'recoil','hook'], ['外拖绕腰','jab',0,-42,'brake','pull']
+  ]);
+  routeGroup('BX','backHop','后撤','open',[
+    ['收腰后跳','hook',0,-49,'wrap','wing'], ['侧架跳撤','jab',0,-55,'wide','hip'],
+    ['提球倒步','pull',0,-29,'brake','high']
+  ]);
+  routeGroup('BX','backHop','后撤','mark',[
+    ['低身绕后','wrap',0,-60,'gate','jab'], ['沉腰急垫','skim',0,-35,'seal','stop'],
+    ['背后停腕','hip',0,-44,'split','reach']
+  ]);
+  routeGroup('BX','backHop','后撤','back',[
+    ['腰后折返','skim',0,-47,'recoil','low'], ['拧身架步','hip',0,-63,'wide','hook'],
+    ['大摆退拔','jab',0,-39,'land','rise']
+  ]);
+  routeGroup('Ss','boxLeg','胯下','open',[['抬肘剪切','rise',0,-8,'split','wing']]);
+  routeGroup('Ss','boxLeg','胯下','mark',[['侧膝兜起','skim',0,9,'gate','high']]);
+  routeGroup('Ss','boxLeg','胯下','back',[['跳脚穿回','pull',0,-11,'recoil','reach']]);
+  routeGroup('S','strideLeg','胯下','open',[['低穿顺步','hip',0,12,'run','reach']]);
+  routeGroup('S','strideLeg','胯下','mark',[['曲臂跨腿','hook',0,2,'split','low']]);
+  routeGroup('S','strideLeg','胯下','back',[['跨膝后带','reach',0,-12,'gate','rise']]);
+  routeGroup('FX','rockCross','交叉步','open',[['高摆探路','high',0,69,'sweep','wing']]);
+  routeGroup('FX','rockCross','交叉步','mark',[['沉髋斜切','skim',0,42,'seal','high']]);
+  routeGroup('FX','rockCross','交叉步','back',[['前后钟摆','pull',0,65,'recoil','hook']]);
+
+
+  // 左杆前压时先横移球的支撑点，再送向地面。后撤用外脚刹住，回球后才横收。
+  // 最后一列是额外的第一手位，后撤则为腾空之后的第二手位。
+  routeGroup('Hs','hang','悬停','drive',[
+    ['推膝晃肩','jab',52,60,'run','low','in'], ['摇腕回探','in',39,68,'sweep','wing','jab'],
+    ['沉膝挑前','high',34,55,'gate','skim','low'], ['护臂开门','hip',75,41,'seal','split','stop'],
+    ['展臂探路','wing',61,71,'wide','hip','hip'], ['收肘推进','low',42,52,'brake','pull','wing']
+  ]);
+  routeGroup('Hm','hang','横移','drive',[
+    ['碎步抹出','low',66,63,'gate','in','high'], ['扣腕前引','reach',29,46,'cut','jab','hip'],
+    ['平拉错肩','wing',57,54,'split','hook','in'], ['兜髋送步','hook',54,42,'seal','stop','split'],
+    ['摆臂领跑','jab',71,70,'run','reach','high'], ['沉腕短推','hip',37,39,'wide','wing','reach']
+  ]);
+  routeGroup('Ss','powerCross','基础换边','drive',[
+    ['小跨前切','low',0,74,'split','reach','jab'], ['护髋推前','hip',0,57,'gate','wing','in'],
+    ['展肩压切','jab',0,47,'seal','pull','low'], ['压腕大摆','wing',0,78,'wide','low','hip']
+  ]);
+  routeGroup('Ss','split','胯下','drive',[
+    ['倒剪踏前','skim',0,13,'split','reach','in'], ['内探低穿','in',0,-13,'gate','hook','wing'],
+    ['提腕错步','rise',0,1,'split','jab','low'], ['低肩剪出','low',0,6,'wide','high','pull'],
+    ['扑肩跨腿','wing',0,-6,'gate','stop','hip'], ['侧压提膝','hip',0,-9,'seal','in','stop']
+  ]);
+  routeGroup('S','front','体前横切','drive',[
+    ['刺步前掠','low',0,74,'run','pull','jab'], ['内勾横击','in',0,46,'sweep','hip','high'],
+    ['晃腕提速','high',0,68,'cut','reach','low'], ['隔肩换膝','hook',0,57,'seal','in','jab'],
+    ['展臂外引','wing',0,79,'wide','jab','in'], ['短推换边','hip',0,52,'split','skim','wing']
+  ]);
+  routeGroup('FX','pushCross','交叉步','drive',[
+    ['扣膝长推','skim',0,71,'cut','stop','split'], ['前探回勾','reach',0,61,'gate','high','pull'],
+    ['拉腕长甩','pull',0,83,'sweep','jab','in'], ['低身抢道','hip',0,72,'seal','wing','high'],
+    ['长摆挑肩','jab',0,76,'run','pull','low'], ['短切推膝','split',0,62,'wide','low','jab']
+  ]);
+  routeGroup('FD','inout','内外晃','drive',[
+    ['试肩前摆','reach',65,57,'cut','hook','jab'], ['扣腕拨前','in',41,73,'gate','pull','skim'],
+    ['高举低送','rise',67,47,'sweep','low','hip'], ['推肘侧击','hip',55,66,'wide','in','jab'],
+    ['领脚拉外','wing',73,56,'split','stop','low'], ['正脚推膝','low',31,49,'run','reach','high']
+  ]);
+  routeGroup('FD','shoulder','肩扛','drive',[
+    ['顶肘前推','hip',60,41,'seal','pull','reach'], ['拨腿切肩','low',53,61,'split','hip','jab'],
+    ['侧顶斜探','jab',73,51,'wide','stop','in'], ['举臂抵肩','pull',43,74,'run','wing','split']
+  ]);
+  routeGroup('BX','escapeBack','背运','drive',[
+    ['急跨腰后','wrap',0,-43,'wrap','in','split'], ['抹腰抢前','hook',0,-60,'gate','reach','jab'],
+    ['高低背拨','pull',0,-37,'split','skim','low'], ['肩后领脚','hip',0,-51,'seal','high','wing'],
+    ['长摆绕髋','skim',0,-59,'wide','pull','high'], ['侧肘绕步','jab',0,-41,'brake','low','hip']
+  ]);
+  routeGroup('BX','rockBack','撤步体前','drive',[
+    ['探腕刹肩','reach',0,53,'brake','jab','low'], ['内掩外送','in',0,58,'seal','skim','wing'],
+    ['顶肩回勾','hip',0,64,'wide','hook','high'], ['大弧退摆','wing',0,72,'recoil','high','low']
+  ]);
+
+  routeGroup('B','retreat','退运','drive',[
+    ['探脚拖髋','hip',48,-14,'gate','jab','high'], ['点步斜送','low',40,2,'wide','in','wing'],
+    ['扣腕藏后','hook',62,-8,'seal','stop','low'], ['长臂带回','jab',58,-22,'recoil','high','in']
+  ]);
+  routeGroup('BD','sideRetreat','退运','drive',[
+    ['侧退试膝','split',66,6,'gate','rise','pull'], ['收腕横推','pull',52,-18,'recoil','jab','low'],
+    ['护髋大跨','hip',76,11,'seal','in','reach'], ['外撑退送','wing',71,-15,'wide','reach','low']
+  ]);
+  routeGroup('B','hop','后撤','drive',[
+    ['抢步反弹','split',33,73,'run','low','wing'], ['护腕后带','hip',57,45,'split','jab','in'],
+    ['举球撤肩','high',53,64,'brake','skim','rise'], ['抵肘急停','jab',43,28,'seal','hook','stop']
+  ]);
+  routeGroup('BD','sideHop','后撤','drive',[
+    ['试膝急弹','low',61,45,'cut','reach','hip'], ['搭步反提','in',56,12,'gate','wing','rise'],
+    ['转肩外摆','wing',73,45,'wide','jab','stop'], ['护肩腾步','hip',71,21,'seal','high','skim']
+  ]);
+  routeGroup('BD','pull','后撤','drive',[
+    ['刺膝拉腕','skim',38,57,'run','in','pull'], ['内拨外收','in',50,38,'gate','hook','high'],
+    ['提腕横摆','high',68,52,'brake','reach','jab'], ['开肩缩步','jab',66,2,'recoil','hip','wing']
+  ]);
+  routeGroup('S','killer','杀手变向','drive',[
+    ['刺腕压切','jab',0,61,'cut','low','in'], ['低扫直抢','skim',0,78,'run','wing','high']
+  ]);
+  routeGroup('Ss','dragLeg','胯下','drive',[
+    ['腕后挑膝','hook',0,4,'split','pull','high'], ['抬步斜穿','split',0,-12,'gate','wing','jab']
+  ]);
+  routeGroup('Hm','inout','横向内外晃','drive',[
+    ['前探横甩','in',75,32,'sweep','stop','hip'], ['奔步急引','low',54,74,'run','jab','wing']
+  ]);
+  routeGroup('Hm','bump','横移扛肩','drive',[
+    ['顶髋撑腿','hook',68,34,'seal','in','jab'], ['长步顶出','wing',73,62,'split','low','in']
+  ]);
+  routeGroup('FX','wrap','背运','drive',[
+    ['背腰抢步','wrap',0,-49,'wrap','high','jab'], ['提速绕腿','skim',0,-36,'gate','stop','in']
+  ]);
+  routeGroup('BX','backHop','后撤','drive',[
+    ['反兜急拔','hook',0,-58,'wrap','low','reach'], ['急抽转腰','hip',0,-34,'gate','jab','in'],
+    ['横送背跃','jab',0,-45,'wide','hip','high']
+  ]);
+  routeGroup('Ss','boxLeg','胯下','drive',[['引腕勾腿','high',0,13,'split','stop','skim']]);
+  routeGroup('S','strideLeg','胯下','drive',[['抢步穿膝','low',0,10,'run','in','wing']]);
+  routeGroup('FX','rockCross','交叉步','drive',[['横摇外引','wing',0,64,'sweep','pull','hip']]);
+  handleCatalog.push(...Object.values(ROUTE_INFO));
+  // 低控球的基础换边、肩扛、贴地退运按体格选。跳步和常规球路按突破、组织、
+  // 投射、对抗分流，常规球路再区分长臂和护球。赛季卡读取当季能力和主打法。
+  function routeStyle(pl, slot, base, context, n) {
+    const a = pl.arch, pack = DPK_OF[playerIdentity(a)], role = ptOf(pl);
+    if (n === 1) return 0;
+    if (n === 2 && base === 'bump') return a.h >= 2.1 ? 1 : 0;
+    if (n === 2) return pack === 'magic' ? 0 : 1;
+    if (n === 3) return pack === 'magic' ? 0 : pack === 'chef' ? 1 : 2;
+    if (n === 4 && base !== 'hop' && base !== 'sideHop' && base !== 'pull') {
+      if (a.h >= 2.14 || a.wing >= 1.09) return 3;
+      if (a.str >= .83 || role === 'post') return 2;
+      return a.h >= 2.03 ? 1 : 0;
+    }
+    if (n === 6) {
+      if (a.hnd < .55 || role === 'lockdown' || role === 'rim' || role === 'glass') return 5;
+      if (a.wing >= 1.065 || a.h >= 2.11 || context === 'back' && a.h >= 2.06) return 4;
+    }
+    if (pack === 'magic' || pack === 'burst') return 0;
+    if (pack === 'tempo' || pack === 'skbig') return 1;
+    if (pack === 'chef' || pack === 'mamba') return 2;
+    if (pack === 'bully' || pack === 'bruiser' || context === 'mark' && a.str >= .75) return 3;
+    if (role === 'playmaker' || role === 'creator' || role === 'pointC') return 1;
+    if (role === 'sniper' || role === 'threeD' || role === 'stretch') return 2;
+    if (role === 'slasher' || a.acc >= .82) return 0;
+    if (a.str >= .7 || a.h >= 2.04) return 3;
+    if (slot === 'B' || slot === 'BD') return a.three >= .72 ? 2 : 0;
+    return a.hnd >= .72 ? 1 : n === 6 ? 5 : 3;
+  }
+  function routeFor(pl, slot, base, context) {
+    const routes = ROUTE_GROUPS[slot + '/' + base]?.[context];
+    if (routes) return routes[routeStyle(pl, slot, base, context, routes.length)];
+  }
+  // 与出招共用 dribbleSlot，详情只列常态可用的球路，临时接管不写进卡面。
+  function personalHandles(arch) {
+    if (!arch) return [];
+    const pl = {arch,r:arch}, result = [];
+    for (const slot of Object.keys(ROUTE_CUES)) {
+      const mv = dribbleSlot(pl,slot), kind = MVX[mv]?.kind || mv;
+      const base = handleChoice(pl,{mv,kind},slot,false) || kind;
+      for (const context of ['open','mark','back','drive']) {
+        const id = routeFor(pl,slot,base,context);
+        if (id) result.push(ROUTE_INFO[id]);
+      }
+    }
+    return result;
+  }
   function handleId(pl) {
     if (!pl.hasBall) return null;
     const a = pl.action;
@@ -9402,7 +9888,8 @@
     if (hesiBurst) pl.action.hesiBurst = true;
     if (force === 'inout' || (hesiBurst && kind === 'inout')) { pl.action.hesiDrive = true; pl.action.name = '同侧突破'; }
     const guard = tightFront(dd, front) && df.stun <= .15 && df.z <= .05;
-    beginHandle(pl,slot,guard);
+    const marked = !df.off && dd >= 1.35 && dd <= 2.25 && front > .3 && df.stun <= .15 && df.z <= .05;
+    beginHandle(pl,slot,guard,inp,marked);
     if (kind === 'inout' && !pl.action.handle) {
       // 只给已经选中的招式定一次姿态。犹豫后直接蹬出，避免又停一次。
       pl.action.inout = guard ? 'guard' : pl.action.hesiDrive ? 'snap' : inoutStyle(pl);
@@ -17212,7 +17699,7 @@
   }
   PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
-  Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots });
+  Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles });
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
   PH.game.hzCells = hzCells;

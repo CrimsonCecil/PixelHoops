@@ -214,6 +214,9 @@ for (const [id,key,deg,dist,speed] of [
   if(deg==null) tick(false,0,{a3:true,hesi:true});else start();
   assert.equal(gm.handleId(p),id);seen.add(id);
 }
+// 旧 62 条与新 4 条连招独立覆盖，另查 360 条单拍的实际触发和目录集合。
+assert.equal(seen.size,66);
+for (const id of require('./expand-handles.cjs').run(PH)) seen.add(id);
 assert.deepEqual([...seen].sort(),[...catalog.keys()].sort());
 assert.equal(catalog.size,gm.handleCatalog.length);
 
