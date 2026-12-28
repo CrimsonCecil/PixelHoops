@@ -84,14 +84,26 @@ function trial({arch='robwilliams',depth=4.45,pace=4,x=0,y=1.45,spread=true,atta
   const s=G.lastShot!==baseline&&G.lastShot;
   if(s)Object.assign(r,{ft:G.ft?.id===s.who?G.ft.total:0,who:s.who,name:s.name,made:G.score[0]>2,blocked:s.blocked,contest:s.effectiveContest??s.contest,
     fga:G.stats[s.who].fga,completed:G.ball.state!=='shot'});
+  if (s?.dropped) {
+    assert.equal(s.reason,'空中对抗脱手');
+    assert(G.ball.state==='loose' && !G.ball.wasShot && !s.blocked && !r.ft && !r.made);
+    assert.equal(G.stats[s.who].tov,0,'未决定球权的脱手不能先记失误');
+    assert.equal(r.fga,0,'脱手不能增加出手次数');
+    r.dropped=true;
+  }
   return r;
 }
 module.exports={trial};
 if(require.main!==module)return;
 
+// 固定站位、阵容和起步，另跑相邻种子。脱手与正常离手两支都须真实出现并核对记账。
+const attacks=[721,722].map(sd=>trial({arch:'jgreen',sd}));
+const lost=attacks.find(r=>r.dropped);
+assert(lost && lost.resolved<300 && lost.idle<24 && lost.actions[0].k==='move' &&
+  lost.actions.some(a=>a.k==='dunk') && lost.retreat<.5 && lost.width>1.5 && lost.who===0 && lost.contest<.4);
 const rows={
   open:trial({x:-2.4,y:-1.8}),
-  big:trial(),guard:trial({arch:'jgreen'}),
+  big:trial(),guard:attacks.find(r=>!r.dropped),
   give:trial({spread:false}),urgent:trial({clock:1.65}),
   free:trial({arch:'curry',depth:7.4,pace:0,y:4,attack:'iso',spread:false}),
   close:trial({arch:'curry',depth:7.4,pace:0,y:1.4,attack:'iso',spread:false}),
@@ -106,7 +118,11 @@ console.table(Object.fromEntries(Object.entries(rows).map(([name,r])=>[name,{
 for(const [name,r] of Object.entries(rows)){
   // 被追防侵犯而未中，技术统计不计 FGA，必须已结算为这名出手人的两次罚球。
   const settled=r.ft ? r.ft===(r.made?1:2)&&r.fga===+r.made&&!r.blocked : r.fga===1;
-  assert(r.completed&&settled&&r.resolved&&r.resolved<300,name+' 应在一次短进攻内结算出手或罚球');
+  // 出球后球在飞行时双方仍在移动，接球人还不能执行下一招。分别核对实接和实际持球时间。
+  const flight=r.passes.reduce((frames,p)=>frames+(p.caught ? p.caught-p.f : 0),0);
+  assert(r.completed && settled && r.resolved && r.resolved-flight<300 &&
+    r.actions.some(a=>a.id===r.who && ['shot','layup','dunk'].includes(a.k) && a.f<300),
+    name+' 要在五秒内启动实际终结，扣除球在途时间后还须结算出手或罚球');
   assert(r.idle<24,name+' 活球时不可原地停等');
 }
 const {open,big,guard,give,urgent,free,close}=rows;

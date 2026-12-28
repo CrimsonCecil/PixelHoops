@@ -139,6 +139,8 @@ function trial(name,seed,tm,mirror){
     sprint=false;
     const space=runner&&gap(runner,D);
     T3.tick(1/60,{});
+    if (receiver && receiver===owner && receiver===O[1])
+      row.inside=Math.min(row.inside??Infinity,game.distHoop(receiver));
     const play=runner&&T.brain?.last?.[runner.id];
     const jumper=play?.options?.find(o=>o.kind==='shot');
     if(jumper&&!row.read)row.read={space,frame:f,kind:play.kind,blocked:jumper.blocked,estimate:rd(jumper.likelyGap)};
@@ -296,9 +298,18 @@ if(!old&&!pick&&!flag('report')){
     const catchFrame=r.passes[0]?.catch;
     assert(catchFrame!=null && r.after.i===1 && r.after.type==='move' && r.after.delay<=12,
       '迎着扑防接球后应实际运招');
-    assert(r.actions.some(a=>a.i===1 && a.f>catchFrame && a.d<5 && ['shot','layup','dunk'].includes(a.type)),
-      '实际向内突破并启动出手，不能只记一次运球意图');
+    // 仍按实际深入五米内验收。若突分，则须由空位接应人接稳并在同一回合直接出手。
+    assert(r.inside<5,'接到球后须带球实际深入五米内');
+    const shot=r.actions.some(a=>a.i===1 && a.f>catchFrame && a.d<5 && ['shot','layup','dunk'].includes(a.type));
+    if (!shot) {
+      const kick=r.passes[1];
+      assert(kick?.from===1 && kick.start>catchFrame && kick.catch>kick.start && kick.gap>2 &&
+        r.release?.i===kick.to && r.release.f>kick.catch && r.release.f-kick.catch<50 && r.release.pts===3,
+        '突分必须由外线队友在空位接稳并实际离手');
+    }
   }
+  assert(group('attackCatch').filter(r=>r.actions.some(a=>a.i===1 && a.d<5 &&
+    ['shot','layup','dunk'].includes(a.type))).length>group('attackCatch').length/2,'同一扑防下仍应保留主攻');
   // 同一射手，领防已经扑到时要重新选择，仍留出空间时要真投。
   for(const r of group('wing')){
     assert(r.read && r.read.space<1.7 && r.read.blocked && r.read.kind!=='shot',

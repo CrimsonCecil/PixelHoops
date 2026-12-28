@@ -74,6 +74,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
       r.handoff=!!T.pass.route?.handoff;
     }
     if(pass?.from===h&&T.pass!==pass){
+      r.gap=T.lastPass?.catchGap;
       r.caught=T3.holder()===pass.to && T.lastPass?.from===h && T.lastPass?.to===pass.to;
       break;
     }
@@ -122,13 +123,13 @@ const deep=play('gafford',{y:3.8}), live=play('gafford',{clear:false,wingMark:8.
 console.table({drop,deep,creator,free,low,live,late});
 assert(drop.handoff&&drop.caught&&drop.min>4&&!drop.handle,'清球后正面沉退，应在外围递手给接应人并接稳');
 assert(deep.caught&&deep.min>4&&!deep.handle,'沉退更深但仍能护筐，不能当作空篮一路直冲');
-assert(solo.handle && solo.shot && solo.fga===1,'传球线被贴住，主攻手应保留运招和自主出手');
+assert(solo.handle && !solo.handoff,'主攻手先自己运招，不能照搬终结型内线交球');
+if (solo.pass) {
+  assert(solo.caught && solo.frame>60 && solo.lane?.gap>1.8 && solo.lane.margin>.5 && solo.gap>2,
+    '运招后找到真实空位才可转移 '+JSON.stringify(solo));
+} else assert(solo.shot && solo.fga===1);
 assert(short.handoff && short.caught && short.min>4 && !short.handle,'同站位终结型内线应在外围完成交接');
-assert(creator.handle && !creator.handoff,'主攻手必须先运招创造机会');
-if (creator.pass) {
-  assert(creator.caught && creator.lane?.gap>2.5 && creator.lane.margin>.5 && !creator.lane.recover,
-    '打出机会后只有能接稳的大空位才值得放弃自主出手 '+JSON.stringify(creator));
-} else assert(creator.shot && creator.fga===1);
+assert(creator.handle && creator.shot && creator.fga===1 && !creator.pass,'同样站位的主攻手应保留运招和自主出手');
 assert(free.shot&&free.actions.some(k=>k==='dunk'||k==='layup'),'主防已落后，空篮可以自己上扣');
 assert(low.post&&low.shot,'近筐受阻应保留背身进攻和终结');
 assert(live.caught&&!live.handoff&&live.min>4&&!live.handle,'正常高位持球也能在深入禁区前交球');

@@ -259,9 +259,15 @@
     }
     return best;
   }
-  function room(ps, point, t = 0) {
+  function room(ps, point, t = 0, lobArrival = 0) {
     let gap = 8;
-    for (const p of ps) gap = Math.min(gap, dist(project(p, t), point) - 0.42 * (1 - p.certainty));
+    for (const p of ps) {
+      const at = project(p,t);
+      // 空接时，已经高速冲过起跳点的人按到球时刻判断。其余人各自保留原来的观察提前量。
+      const crossing = lobArrival && p.visible && speed(p)>3.5 && dist(at,point)<1.4 &&
+        scalar(p,axis(point,at))>1.2;
+      gap = Math.min(gap,dist(crossing ? project(p,lobArrival) : at,point) - .42*(1-p.certainty));
+    }
     return gap;
   }
   function lane(a, b, ps, flight, wind = 0.06) {
@@ -464,7 +470,7 @@
       // 远距离平传要收球。先检查出球前方与接应人身前的低球段，不能仅按对手一直远离来推算。
       const exposure = lob || oop || bounce ? 0 : clamp((wind - .085) / .085) * clamp((length - 4.4) / 1.6);
       const horizon = eta * (0.48 + 0.43 * read);
-      const space = Math.min(room(defs, foot, horizon), room(defs, q) + 0.18 + clamp(speed(q) / 3) + 0.5 * lob);
+      const space = Math.min(room(defs, foot, horizon, oop ? eta : 0), room(defs, q) + 0.18 + clamp(speed(q) / 3) + 0.5 * lob);
       const clear = room(defs, foot);
       let separation = 8,
         recoveryRoom = 8,
@@ -2327,6 +2333,12 @@
           : 0;
       const offDribble = (0.48 * pullup + pocket + Math.max(spot, separation))*(1-stepRisk) -
         chased*(.36 + Math.min(pocket,Math.max(spot,separation)));
+      // 向外跑接到球时，急停仍可能踩线。按实际刹步落点、追防到达时间和接投习惯比较。
+      const flare = mem.spacingCatch && p.receiving && view.physics.catchShot && !p.stepped &&
+        shootingLane && outsideArc && plantArc && scalar(p,h)<-1.5 &&
+        dist(plant,H)<Math.min(7.9,p.range+.12) && gap>2.85 && likelyGap>1.4 && releaseGap>1;
+      const runningCatch = flare ? (.31+.34*p.play.spot+.18*p.play.pull)*clamp((shotSkill-.7)/.14)*
+        clamp((likelyGap-1.22)/.39)*clamp((gap-2.6)/.78) : 0;
       const settledLook = mem.spacingCatch && p.receiving && checked && !crowded && !p.stepped &&
         view.physics.catchShot && inRange && speed(p)<3.6 && gap>2.32 && likelyGap>1.16 && releaseGap>.74;
       const spotFit = outsideArc ? p.play.spot : p.play.pull;
@@ -2335,7 +2347,7 @@
       const shot =
         0.71 * stepShot +
         (stopThree > 0 ? Math.max(stopThree,offDribble) : offDribble) +
-        Math.max(catchValue,setFeet) +
+        Math.max(catchValue,setFeet,runningCatch) +
         shotValue -
         resetRole * clamp((.6-shotSkill)/.28) * .51 +
         shotEdge -
@@ -2865,7 +2877,8 @@
         const laneSpace = lane(p, next, defs, 0.31);
         const space = room(defs, next, 0.26);
         const advance = clamp((d - dist(next, H)) / 1.8);
-        const direct = sign === 0 && clear;
+        // 过掉第一人不等于直冲仍有优势。另一人已堵住下一步时，去掉额外的直线加成。
+        const direct = sign === 0 && clear && !(attack.driving && kickWindow && attack.wall.length && space<1.55);
         const route = direct ? 'clear' : sign ? 'angle' : 'forward';
         const why = direct ? '篮下有路，继续攻筐' : sign ? '从防守侧面找突破口' : '向篮筐推进';
         let keepEdge = 0;
