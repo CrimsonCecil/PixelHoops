@@ -462,7 +462,7 @@
     // 经理人战术与电脑决策分开。三对三默认大脑，独立加载原版引擎的工具也能运行。
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
-      G, T, A, GM, go, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
+      G, T, A, GM, go, meetInput, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
       benchFor, guardRead, readCut, canTakeBall, shortSpots, passFlight, groundWindup, handoffAim, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
       postMixWeights, postMixStep
     }) : null;
@@ -507,6 +507,16 @@
       o.mx = dx / Math.max(d, 0.7); o.my = dy / Math.max(d, 0.7); o.sprint = !!sprint && d > 1.3;
       if (contactRun) o.contactRun = contactRun;
     }
+    return o;
+  }
+  // 用剩余时间分配步幅。只给摇杆输入，转身、加减速、碰撞和实际能否够到球由引擎处理。
+  function meetInput(p,spot,left) {
+    const o=A.zeroInp(), dx=spot.x-p.x, dy=spot.y-p.y, d=Math.hypot(dx,dy);
+    if (d<.06 || left<=0) return o;
+    const pace=(4.2+1.7*p.r.spd)*GM.CFG.speedMul, need=d/Math.max(.04,left);
+    o.sprint=need>pace;
+    const gain=Math.min(1,need/(pace*(o.sprint?GM.K.sprintSp:1)))/d;
+    o.mx=dx*gain; o.my=dy*gain; o.contactRun='cut';
     return o;
   }
   const gap = (p) => dist(nearest(teams(1 - p.tm), p), p);
@@ -2337,7 +2347,13 @@
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
       const badgeState = PH.B5 ? PH.B5.passState(from, to, kind, true) : null;
       const source = from.action.type, action = PH.AirPass.begin(from, to, from.action);
-      T.dish = { from, to, kind, pocket, air, source, action, badgeState, delivery };
+      if (delivery?.wrap) {
+        action.wrapSide = Math.sign(from.x-delivery.target.x);
+        action.side = action.wrapSide>0 ? 'R' : 'L';
+        action.style = 'wrap';
+      }
+      T.dish = { from, to, kind, pocket, air, source, action, badgeState,
+        delivery:delivery && {target:delivery.target,inStride:delivery.inStride} };
       from.finQ = null;
       return true;
     }
@@ -2492,7 +2508,10 @@
       Object.assign(T.pass,{pose0:{...from.pose},face0:from.face, L:k.handL, R:k.handR});
       from.catchW = 0; from.catchHold = false;
     }
-    if (delivery) T.pass.delivery = { ...delivery.target };
+    if (delivery) {
+      T.pass.delivery = { ...delivery.target };
+      T.pass.inStride = !!delivery.inStride;
+    }
     // 收球途中改传也把接应路线交还给大脑。跟随传出时选择的落点，不偷看球的随机偏差。
     else if (T.brain && dish && from.ctrl === 'cpu' && to.ctrl === 'cpu')
       T.pass.delivery = route ? { ...route.spot } : { x:to.x + dx, y:to.y + dy };
@@ -2681,7 +2700,12 @@
     }
     if (p.ctrl === 'cpu' && !p.action) {
       const point = { x: P.tx, y: P.ty }, d = dist(p, point);
-      o = d < 0.23 ? A.zeroInp() : go(p, point.x, point.y, d > 2 || d > Math.max(0.1, left) * 4);
+      // 空接要在球到前起跳，只在会过早跑到时收小步幅，留出空中的最后一段。
+      const early = T.brain && P.delivery && S.run>1.25 && left>S.lead &&
+        dist(p,P.delivery)<(left-S.lead)*p.speed;
+      o = early
+        ? meetInput(p,P.delivery,left-S.lead*.55)
+        : d < 0.23 ? A.zeroInp() : go(p, point.x, point.y, d > 2 || d > Math.max(0.1, left) * 4);
     }
     return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0, screen: false, padFin: false };
   }
@@ -2955,7 +2979,13 @@
       return;
     }
     const u = Math.min(1, P.t / P.duration);
-    // 落点按传球准确追向接球人的接球点（手上）
+    // 领传先对准移动中的接球手位。越接近到球时刻越以实际手位为准，保留原有误差修正速度上限。
+    if (P.inStride && P.kind!=='bounce' && !P.oop && to.ctrl==='cpu' && !to.stun) {
+      const left=Math.max(0,P.duration-P.t), d=dist(to,P.delivery);
+      const lead=Math.min(1,Math.hypot(to.vx,to.vy)*left/(d||1));
+      aim.x+=(P.delivery.x-to.x)*lead;
+      aim.y+=(P.delivery.y-to.y)*lead;
+    }
     const dx = aim.x - P.tx, dy = aim.y - P.ty, correction = Math.min(1, (Math.hypot(to.vx || 0, to.vy || 0) + (P.air ? 0.3 : 1) * (2 + 5 * from.tendency.accuracy)) * dt / (Math.hypot(dx, dy) || 1));   // 追得上跑动中的接球人，准确度只决定收回偏差的快慢
     if (!P.oop) { P.tx += dx * correction; P.ty += dy * correction; }
     if (P.sx != null && to.ctrl === 'cpu') {   // 高吊传给电脑：落点最多跟人挪 t3LobDrift 米，球路不在空中拐弯
