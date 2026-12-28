@@ -1234,7 +1234,9 @@
     const kd = (kind === 'bounce' ? TV.t5_pass_kdB : kind === 'skip' ? TV.t5_pass_kdS : kind === 'lob' ? TV.t5_pass_kdL : kind === 'alley' ? TV.t5_pass_kdA : 0) + (blind && d00 > 0.5 ? TV.t5_pass_kdN : 0) + (jp ? TV.t5_pass_kdJ : 0);
     const kf = !playPass && T.phase !== 'inb' && kd > 0 && rnd() < TV.t5_pass_kf * kd * clamp(TV.t5_pass_kfS - ua - 0.5 * uh, 0, 1);
     if (kf) T.cnt.ps_kf = (T.cnt.ps_kf || 0) + 1;
-    const skill = clamp(ua + 0.5, 0, 1), windup = T.phase === 'inb' || jp ? 0 : lerp(TV.t5_pass_wSlow, TV.t5_pass_wFast, skill);
+    const skill = clamp(ua + 0.5, 0, 1), base = lerp(TV.t5_pass_wSlow, TV.t5_pass_wFast, skill);
+    // 高吊近传也给双手留出实际抬球的时间，零前摇配置和空中已完成送臂者除外。
+    const windup = T.phase === 'inb' || jp || !base ? 0 : Math.max(kind==='lob' ? .10 : 0,PH.PassMotion.prep(base,kind,d00));
     const d0 = dist(p, m), Tt = Math.max(0.22, d0 / (K.v * (1 + TV.t5_pass_spd * ua + 0.06 * (U(p, 'vis') + U(p, 'iq'))) * (jp ? TV.t5_pass_jpV : 1) * (kf ? 0.85 : 1))) * (kind === 'lob' || kind === 'alley' ? TV.t5_pass_lobT : 1);   // V3.9q 跳传更慢；球商高的人出球更快
     const lead = lerp(TV.t5_pass_leadLow + rr(-TV.t5_pass_leadRnd, TV.t5_pass_leadRnd), 1, skill);
     let tx = m.x + (m.vx || 0) * (Tt + windup) * lead, ty = m.y + (m.vy || 0) * (Tt + windup) * lead;
@@ -1310,6 +1312,21 @@
     if (P.rec) P.rec.res = 'int';
     A5.pickup(d, 'intercept');
   }
+  // 从最短合手点尽量往当前传法的出球点送。球和两手都必须能在剩余时间内赶到，
+  // 同一个权重同时移动球心和握球轴，极短前摇仍只用原有的最小可行速度。
+  function guideGather(P,b,rem,w) {
+    const p = P.from, Q = p.pose.passHands, H = PH.PassMotion.send(P,w);
+    const axis = [.104*Math.sin(p.face),-.104*Math.cos(p.face),0], limit = P.gatherSpeed*rem;
+    let mix = 1;
+    for (const s of [-1,0,1]) {
+      const x = s ? Q[s<0 ? 'L':'R'] : [b.x,b.y,b.z];
+      const start = Math.hypot(...x.map((v,i)=>P.gather[i]+s*P.handAxis[i]-v));
+      const end = Math.hypot(...x.map((v,i)=>H[i]+s*axis[i]-v));
+      if (end>limit && end>start) mix = Math.min(mix,Math.max(0,(limit-start)/(end-start)));
+    }
+    P.gather = P.gather.map((v,i)=>lerp(v,H[i],mix));
+    P.handAxis = P.handAxis.map((v,i)=>lerp(v,axis[i],mix));
+  }
   function passUpdate(dt) {
     if (dt <= 0) return;
     const b = G.ball, P = T.ps;
@@ -1328,6 +1345,8 @@
       const Q = p.pose && p.pose.passHands;
       if (Q?.loose) continue;
       if (!Q || Q.intercept || (b.state === 'pass' && P && P.from === p && P.t < 0)) continue;
+      if (Q.send) { PH.PassMotion.follow(p,dt); continue; }
+      if (Q.receive) { delete p.pose.passHands; continue; }
       const k = PH.rig(p, p.pose, false); let done = Q.follow <= dt;
       for (const side of ['L', 'R']) {
         const delta = k['hand' + side].map((v, i) => v - Q[side][i]), d = Math.hypot(...delta);
@@ -1347,7 +1366,9 @@
       const p = P.from, w = clamp(1 + P.t / P.windup, 0, 1);
       const face = Math.atan2(P.ty - p.y, P.tx - p.x), turn = Math.atan2(Math.sin(face - P.face0), Math.cos(face - P.face0));
       p.face = P.face0 + turn * w;
-      if (p.pose) {
+      const style = P.pose0 && PH.PassMotion.styles[P.kind];
+      if (style) guideGather(P,b,-prevT,w);
+      else if (p.pose) {
         const lift = clamp((b.z - p.z - p.h * 0.4) / (p.h * 0.35), 0, 1);
         const pose = { aLp: 0.2 + 1.1 * lift, aRp: 0.2 + 1.1 * lift, aLe: 0.6, aRe: 0.6, aLq: 0.18, aRq: 0.18, yaw: 0, lean: 0.08, tilt: 0 }, blend = w * w * (3 - 2 * w);
         for (const k in pose) p.pose[k] = lerp((P.pose0 && P.pose0[k]) || 0, pose[k], blend);
@@ -1356,13 +1377,15 @@
       const dx = H[0] - b.x, dy = H[1] - b.y, dz = H[2] - b.z, d = Math.hypot(dx, dy, dz), move = Math.min(step / rem, cap / (d || 1));
       b.x += dx * move; b.y += dy * move; b.z += dz * move;
       if (p.pose) {
-        const Q = p.pose.passHands, axis = P.handAxis;
+        const Q = {...p.pose.passHands}, axis = P.handAxis;
         for (const side of ['L', 'R']) {
           const target = H.map((v, i) => v + (side === 'L' ? -axis[i] : axis[i])), delta = target.map((v, i) => v - Q[side][i]);
           const move = Math.min(step / rem, cap / (Math.hypot(...delta) || 1));
           Q[side] = Q[side].map((v, i) => v + delta[i] * move);
         }
-        Q.follow = 0.14;
+        Q.follow = 0.14 + (style?.follow || 0);
+        if (style) Q.send = P.kind;
+        p.pose.passHands = Q;
       }
       P.x0 = b.x; P.y0 = b.y; P.z0 = b.z; b.vx = b.vy = b.vz = 0;
       P.t = Math.min(P.t, 0);
@@ -1376,14 +1399,14 @@
     // V3.9m 球的终点 P.ex / ey / ez 对准接球人的手（双手中点），一直跟到最后；后 35% 跟得更快，保证到达那一刻球就在手上
     if (P.ex == null) { P.ex = P.tx; P.ey = P.ty; P.ez = K.tz; }
     if (r && !P.lin) {
-      const H = handPt(r, b, !P.jumped), u0 = P.t / P.T, cap = (u0 < 0.65 ? 3 : 9) * dt * clamp(1 - (P.er || 0) / TV.t5_pass_trk, 0.12 * Math.min(1, TV.t5_pass_trk / 0.8), 1);   // V4.2 偏球修正不回来：真的偏到身后 / 脚下
+      const H = receivePoint(P,b), u0 = P.t / P.T, cap = (u0 < 0.65 ? 3 : 9) * dt * clamp(1 - (P.er || 0) / TV.t5_pass_trk, 0.12 * Math.min(1, TV.t5_pass_trk / 0.8), 1);   // V4.2 偏球修正不回来：真的偏到身后 / 脚下
       const dx = H[0] - P.ex, dy = H[1] - P.ey, l = hyp(dx, dy), mv = Math.min(l, cap); if (l > 0.01) { P.ex += dx / l * mv; P.ey += dy / l * mv; }
       if (P.kind === 'alley') P.ez = Math.min(K.tz, r.h + 0.5);
       else if (u0 > 0.4) P.ez += clamp((P.feet ? Math.max(0.35, H[2] - 0.75) : H[2]) - P.ez, -4 * dt, 4 * dt);
     }
     const px = b.x, py = b.y, old = { x: px, y: py, z: b.z }, point = passPoint(P), u = point.u;
     b.x = point.x; b.y = point.y; b.z = point.z;
-    if (P.lin && r && u < 1) { const H = handPt(r, b); P.ex = H[0]; P.ey = H[1]; P.ez = H[2]; }
+    if (P.lin && r && u < 1) { const H = receivePoint(P,b); P.ex = H[0]; P.ey = H[1]; P.ez = H[2]; }
     if (!P.lin && P.kind === 'bounce' && u >= 0.55 && !P.bnc) { P.bnc = true; A5.sfx('bounce'); }
     b.vx = (b.x - px) / dt; b.vy = (b.y - py) / dt; b.spin += dt * 10;
     const hit = A5.passStealHit(P, old, dt);
@@ -1421,7 +1444,7 @@
     }
     if (P.kind !== 'alley' && u >= 1 && r && !r.hasBall && r.stun <= 0.3 && G.players[r.id] === r && (P.ext || 0) < 2) {
       // V3.9m 到达时球离手还有距离：不瞬间吸过去，按球速再飞一小段到手上（离得远就是伸手够球）
-      const H = handPt(r, b), d = Math.hypot(H[0] - b.x, H[1] - b.y, H[2] - b.z);
+      const H = receivePoint(P,b), d = Math.hypot(H[0] - b.x, H[1] - b.y, H[2] - b.z);
       if (d > 0.12 && hyp(r.x - b.x, r.y - b.y) < TV.t5_ck_reachD) {
         P.ext = (P.ext || 0) + 1; P.lin = true; P.x0 = b.x; P.y0 = b.y; P.z0 = b.z; P.ex = H[0]; P.ey = H[1]; P.ez = H[2];
         P.t = 0; P.T = clamp(d / Math.max(P.v || 8, 6), 1 / 60, 0.22); if (d > 0.75) r.reachC = T.time;
@@ -1474,6 +1497,12 @@
     if (r.pose && PH.rig) { const k = PH.rig(r, r.pose, grip); return [(k.handL[0] + k.handR[0]) / 2, (k.handL[1] + k.handR[1]) / 2, (k.handL[2] + k.handR[2]) / 2]; }
     const dx = b.x - r.x, dy = b.y - r.y, l = hyp(dx, dy) || 1; return [r.x + dx / l * 0.35, r.y + dy / l * 0.35, r.z + r.h * 0.6];
   }
+  function receivePoint(P,b) {
+    const r = P.to;
+    if (!P.pose0 || !PH.PassMotion.styles[P.kind] || !r.pose || r.action || r.post) return handPt(r,b,!P.jumped);
+    const a = A5.catchPt(r,P.kind);
+    return [a.x,a.y,a.z];
+  }
   // 接球前 0.25 秒双手迎球。真人站稳接准球时保留侧身；其他接球仍由迎球动作转身。
   function preCatch() {
     const P = T.ps, b = G.ball; if (!P || !P.to || b.state !== 'pass') return;
@@ -1497,6 +1526,11 @@
       Q[k2] = lerp(Q[k2] || 0, v, w * 0.85);
     }
     r.f5.pre = { k: k, t: T.time };
+    const style = P.pose0 && PH.PassMotion.styles[P.kind];
+    if (style && !r.post && !r.stun) {
+      const show = P.lin ? 1 : clamp(1-rem/style.show,0,1);
+      Q.passHands = PH.PassMotion.receive(r,P.kind,receivePoint(P,b),show*show*(3-2*show));
+    }
   }
   // 每帧在 A5.step 之后把接球姿势叠到 pose 上（开始投篮 / 运球招式后让位）
   function catchPose() {
@@ -1513,6 +1547,25 @@
       for (const k in C.pose) { if (C.legs === false && (k[0] === 'l' || k[0] === 'r') && k !== 'lean') continue; let v = C.pose[k]; if (C.one && c.side < 0) { const k2 = k[1] === 'R' ? 'aL' + k.slice(2) : k[1] === 'L' ? 'aR' + k.slice(2) : k; if (k2 !== k) { P[k2] = lerp(P[k2], v, w); continue; } if (k === 'tilt') v = -v; } P[k] = lerp(P[k], v, w); }
       // V3.9m 接球动作期间球在手上（双手中点；单手够球时在够球那只手）
       if (!p.action && G.ball.holder === p.id && PH.rig) {
+        // 先保留触球帧，再屈肘卸力。偏球的来向相对身体保存，转身、起步时球跟着人走。
+        if (c.take) {
+          const b = G.ball, q = clamp((T.time-c.t)/.14,0,1), t = q*q*(3-2*q);
+          // 接偏后下身会立即转向篮筐。上身和球稍后跟上，避免第一帧绕身甩走半米。
+          const turn = Math.atan2(Math.sin(p.face-c.aim),Math.cos(p.face-c.aim));
+          const step = u>0 ? 14*T.dt : 0;
+          const twist = clamp(turn,-step,step)-turn;
+          c.aim = p.face+twist;
+          P.yaw = clamp(twist,-1.15,1.15);
+          const f = Math.cos(c.aim), g = Math.sin(c.aim), h = p.h/1.95;
+          const out = lerp(c.take[0],.30*h,t), side = lerp(c.take[1],(p.hand||1)*.07*h,t);
+          if (u>0) {
+            b.x = p.x + f*out + g*side; b.y = p.y + g*out - f*side;
+            b.z = p.z + lerp(c.take[2],1.09*h,t);
+          }
+          c.bx = b.x; c.by = b.y; c.bz = b.z; b.cT = 0;
+          P.passHands = PH.PassMotion.receive(p,c.kind,[b.x,b.y,b.z],1,c.aim);
+          continue;
+        }
         const k = PH.rig(p), b = G.ball, hd = C.one ? (c.side < 0 ? k.handL : k.handR) : null;
         const hx = hd ? hd[0] : (k.handL[0] + k.handR[0]) / 2, hy = hd ? hd[1] : (k.handL[1] + k.handR[1]) / 2, hz = hd ? hd[2] : (k.handL[2] + k.handR[2]) / 2;
         b.x = hx; b.y = hy; b.z = hz; b.cT = 0; c.bx = hx; c.by = hy; c.bz = hz;
@@ -1638,6 +1691,10 @@
       const csW = r.ctrl === 'cpu' ? (catchEr <= TV.t5_pass_csEr || left5() <= TV.t5_clk_force) && cpuCS(r, od) : !!((r.cq && r.cq.k === 'shot') || (r.ib && r.ib.k === 'a1' && r.ib.wc));
       const k = csW && od > 1.0 ? 'cs' : P.kind === 'lob' || P.kind === 'alley' || b.z > r.h * 0.95 ? 'high' : P.kind === 'bounce' ? 'low' : P.feet && P.er > 0.3 ? 'low' : r.reachC > T.time - 0.3 || catchEr > CATCH_REACH_ERROR ? 'reach' : (P.rsp || 0) > 1.3 && od >= 0.8 ? 'move' : od < 1.0 ? 'protect' : fh < -0.3 && dHoop(r) < 5.5 ? 'post' : 'stand';
       r.f5.ck = { k: k, t: T.time, side: (Math.cos(r.face) * (b.y - r.y) - Math.sin(r.face) * (b.x - r.x)) > 0 ? -1 : 1, rdy: CATCH[k].rdy && fh > 0.2, pre: !!(r.f5.pre && T.time - r.f5.pre.t < 0.1) };
+      if (P.pose0 && PH.PassMotion.styles[P.kind] && !r.post && !r.action) {
+        const f = Math.cos(r.face), g = Math.sin(r.face), dx = b.x-r.x, dy = b.y-r.y;
+        Object.assign(r.f5.ck,{kind:P.kind,aim:r.face,take:[f*dx+g*dy,g*dx-f*dy,b.z-r.z]});
+      }
       r.f5.csW = csW && k === 'cs'; T.catchN[k] = (T.catchN[k] || 0) + 1; if (P.rec) P.rec.ck = k;
       if (!CATCH[k].rdy) r.f5.dec = Math.max(r.f5.dec, T.time + 0.2);
       if (r.ctrl === 'cpu' && catchEr > 0.25) r.f5.dec = Math.max(r.f5.dec, T.time + 0.2 + TV.t5_pass_ckD * clamp((catchEr - 0.25) / 0.5, 0, 1)); }   // V4.2 偏球：接球人要停顿、调整
@@ -2885,6 +2942,8 @@
   function downB(p) { const B = p.blkR; return !!(B && B.tier >= 2 && p.stun > 0 && G.time - B.t < B.dur); }
   function cpuInp(p, dt) {
     if (p.action?.type === 'airPass') return A5.zeroInp();
+    // 切人已完成，但球尚未送出。传球人先收住原有脚步，离手后再开始无球跑位。
+    if (T.ps?.from === p && T.ps.t<0 && PH.PassMotion.styles[T.ps.kind]) return A5.zeroInp();
     const ph = T.phase;
     if (ph === 'tip') { const o = A5.zeroInp(); if (p.slot === 4 && T.phaseT > 0.45 && T.phaseT < 0.55) o.a1 = true; return o; }
     if (ph === 'over' || ph === 'qbreak') return A5.zeroInp();

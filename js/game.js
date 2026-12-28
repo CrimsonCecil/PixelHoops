@@ -8273,10 +8273,19 @@
     if (p.hasBall && !p.gather) p.drib = Math.PI * (Math.floor(p.drib / Math.PI) + .5);
   }
   function travelRule() { return G.travel !== false && G.mode !== 'train' && G.mode !== 'demo'; }
-  // 接球点 = 接住后合球时球所在的位置（与 updateBall 的合球分支一致），传球瞄准这里，接球时不吸球
-  function catchPt(pl) {
+  // 默认是三威胁合球点。指定传法时先在身前迎球，接稳后沿双掌退回合球点。
+  function catchPt(pl, kind) {
     const fx = Math.cos(pl.face), fy = Math.sin(pl.face), Hh = pl.h / 1.95;
     if (pl.post && PH.rig) { const k = PH.rig(pl), fo = 0.05 * Hh; return { x: (k.handL[0] + k.handR[0]) / 2 + fx * fo, y: (k.handL[1] + k.handR[1]) / 2 + fy * fo, z: Math.max(pl.z + 0.4, (k.handL[2] + k.handR[2]) / 2) }; }
+    const style = PASS_MOTION[kind], hands = pl.pose?.passHands;
+    if (style) {
+      const f = Hh * style.front * passExtension(pl), side = (pl.hand || 1) * (kind === 'skip' ? .09 : .035) * Hh;
+      return { x:pl.x + fx*f + fy*side, y:pl.y + fy*f - fx*side, z:pl.z + Hh*style.height };
+    }
+    if (hands?.receive && pl.hasBall && pl.gather && !pl.action) {
+      const [x,y,z] = strideMix(hands.L, hands.R, .5);
+      return {x,y,z};
+    }
     const g = gatherBall(pl), lx = g[0] * Hh, ly = g[1] * Hh;
     return { x: pl.x + fy * lx + fx * ly, y: pl.y - fx * lx + fy * ly, z: pl.z + g[2] * Hh };
   }
@@ -14452,6 +14461,77 @@
     const v = (u - 0.55) / 0.45;
     return u < 0.55 ? lerp(z, 0.13, u / 0.55) : lerp(0.13, end, v) + 0.3 * Math.sin(Math.PI * v);
   }
+  // 普通地面传球。load 为收臂占比，out / up 相对双肩，front / height 是接球人亮手的位置。
+  // AI 预估和实际出球读同一段抬球时间。空接、跳传和花式出球有自己的动作时钟。
+  const PASS_MOTION = {
+    chest:  { extra:0,   load:.36, out:.41, up:-.04, lean:.15, pitch:1.30, follow:.055, front:.46, height:1.19, show:.19 },
+    bounce: { extra:0,   load:.26, out:.32, up:-.23, lean:.31, pitch:.79,  follow:.045, front:.39, height:.98, show:.16 },
+    skip:   { extra:.04, load:.57, out:.37, up:.15,  lean:.18, pitch:1.68, follow:.085, front:.41, height:1.32, show:.22 },
+    lob:    { extra:.07, load:.67, out:.24, up:.35,  lean:.01, pitch:2.18, follow:.10,  front:.28, height:1.56, show:.26 }
+  };
+  // 宽肩球员双掌夹住同一颗球时，手臂要多向内收，向前和向上的余量更小。
+  const passExtension = p => 1-.16*clamp((p.col.body?.shoulder || 1)-1,0,1);
+  // 近筐越过绕前者只需短促挑送。跨侧长传才完整引肩，不能让近距离吊传也等满蓄力。
+  function passPrep(time,kind,d) {
+    if (!time || !PASS_MOTION[kind]?.extra) return time;
+    const range = kind === 'lob' ? d-5 : (d-2)/4;
+    return time + PASS_MOTION[kind].extra*clamp(range,0,1);
+  }
+  function passSend(P, w) {
+    const p = P.from, S = PASS_MOTION[P.kind], pose = p.pose, base = P.pose0;
+    const lift = sm(Math.min(1,w/S.load)), push = sm(Math.max(0,(w-S.load)/(1-S.load)));
+    const side = p.arch.lefty ? -1 : 1, long = P.kind === 'skip', load = lift*(1-push);
+    const range = clamp((Math.hypot(P.to.x-p.x,P.to.y-p.y)-2)/4,0,1);
+    const blend = (key,v) => pose[key] = lerp(base[key] || 0,v,lift);
+    blend('lean',S.lean - .09*(1-push));
+    blend('yaw',long ? side*(.16+.30*range)*(1-push) : 0);
+    blend('tilt',long ? -side*.12*(1-push) : 0);
+    for (const s of ['L','R']) {
+      const arm = 'a'+s, lead = long && s === (side>0 ? 'R':'L');
+      blend(arm+'p',S.pitch - (lead ? .58 : .28)*(1-push));
+      blend(arm+'e',lerp(lead ? 1.7 : 1.25,.26,push));
+      blend(arm+'q',lerp(lead ? .74 : .38,.11,push));
+      blend('fl'+s,push*.64);
+    }
+    const k = PH.rig(p,pose,false), h = p.h/1.95 * passExtension(p);
+    const f = Math.cos(p.face), g = Math.sin(p.face);
+    const reach = S.out - .17*load, lat = long ? side*(.07+.14*load) : 0;
+    // 全场的限速汇合点要提前瞄向低位，半场可先把球提到胸前再压腕。
+    const liftZ = P.kind==='bounce' ? (P.gather ? -.10 : .22) : long ? .09 : .045;
+    const up = S.up + liftZ*load - (long ? .24*(1-range) : 0);
+    return [k.chest[0]+h*(f*reach+g*lat), k.chest[1]+h*(g*reach-f*lat), k.chest[2]+h*up];
+  }
+  // 离手后继续沿出球方向送腕，再回到当帧跑姿。只保存本帧手位，避免回写录像。
+  function passFollow(p, dt) {
+    const Q = p.pose.passHands, S = PASS_MOTION[Q.send];
+    if (p.action || p.hasBall || p.stun || p.off) { delete p.pose.passHands; return; }
+    const hold = Math.min(dt,Math.max(0,Q.follow-.14)), next = {send:Q.send,follow:Math.max(0,Q.follow-dt)};
+    const f = Math.cos(p.face), g = Math.sin(p.face), k = PH.rig(p,p.pose,false);
+    const mix = clamp((dt-hold)/Math.max(.001,Q.follow-hold),0,1), travel = [p.vx*dt,p.vy*dt,0];
+    let done = true;
+    for (const s of ['L','R']) {
+      const lead = Q.send !== 'skip' || s === (p.arch.lefty ? 'L':'R');
+      const d = (s==='R' ? 1:-1)*.065, x = lead ? .095 : -.09, z = Q.send==='lob' ? .085 : Q.send==='bounce' ? -.105 : -.025;
+      const dir = [x*f+d*g,x*g-d*f,z], rest = k['hand'+s];
+      const hand = Q[s].map((v,i)=>v+travel[i]);
+      const start = hand.map((v,i)=>v+dir[i]*hold/S.follow);
+      next[s] = toward3(hand,strideMix(start,rest,mix),7.2*dt);
+      if (Math.hypot(...rest.map((v,i)=>v-next[s][i]))>.001) done = false;
+    }
+    if (done && !next.follow) delete p.pose.passHands;
+    else p.pose.passHands = next;
+  }
+  function receiveHands(p,kind,c,w,face = p.face) {
+    const f = Math.cos(face), g = Math.sin(face), b = G.ball;
+    // 侧向来球先亮近球手，另一手随后合拢。只看眼前球位，正面来球双手同时伸。
+    const lateral = clamp((b.x-p.x)*g-(b.y-p.y)*f,-1,1);
+    const spread = lateral*w*(1-w);
+    p.pose.yaw = lerp(p.pose.yaw || 0,-.20*lateral,4*w*(1-w));
+    const k = PH.rig(p,p.pose,false), span = .104 + .064*(1-w);
+    const aim = (hand,side) => strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],w+side*.92*spread);
+    return { L:aim(k.handL,-1), R:aim(k.handR,1), receive:kind, follow:0 };
+  }
+  PH.PassMotion = { styles:PASS_MOTION, prep:passPrep, send:passSend, follow:passFollow, receive:receiveHands };
   function r5Raw(p, k, fb) {
     const R = PH.R5, row = R && R.P[p.arch.key];
     return row?.[R.F.indexOf(k)] || fb;

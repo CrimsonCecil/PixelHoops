@@ -1107,7 +1107,7 @@
     // 顺下人已接近篮下，不能按他会匀速跑过篮筐来绕过传球线上的防守人。
     if (pocket && T.pick.handoff && GM.distHoop(q)<2.5 && passRisk(p,q)) return BLOCKED;
     const K = GM.K, d = dist(p, q);
-    const windup = air ? T.brain ? PH.AirPass.prep(p,q).windup : 0 : groundWindup(p.tendency.accuracy);
+    const windup = air ? T.brain ? PH.AirPass.prep(p,q).windup : 0 : groundWindup(p.tendency.accuracy,kind,d);
     const flight = A.passTime(p, d, kind) / PASS_ROLE[kind].v;
     const arrival = Math.min(board ? 1 : .55, (moving || board ? Math.max(.2, flight) : flight) + windup);
     const route = receiveRoute(p, q, kind);
@@ -2139,7 +2139,7 @@
   const alleyLead = q => GM.K.t3AlleyLead + 0.025 * (0.78 - q.lift);
   const alleyEndZ = (q, lead) => clamp(q.reach + 0.62 * q.vz * lead, 2.28, 3.16);
   const alleyArc = (ap, t) => Math.min(ap, Math.max(0.26, 0.64 * t * t * PASS_G / 8));
-  const groundWindup = accuracy => lerp(PH.T5?.TV?.t5_pass_wSlow ?? 0.2, PH.T5?.TV?.t5_pass_wFast ?? 0.06, clamp((accuracy * 100 - 69) / 40 + 0.5, 0, 1));
+  const groundWindup = (accuracy,kind,d) => PH.PassMotion.prep(lerp(PH.T5?.TV?.t5_pass_wSlow ?? 0.2, PH.T5?.TV?.t5_pass_wFast ?? 0.06, clamp((accuracy * 100 - 69) / 40 + 0.5, 0, 1)),kind,d);
   const passLowEnough = (b, d) => b.z <= d.z + d.h + 0.35;
   // 看吊球刚离手的低段。守方现在封住球路、按他的惯性到时也仍够得到，才算封死出口。
   // 使用未抽误差的计划弧线；不代抽真实截传，也不为持球人预知防守人之后的输入。
@@ -2452,11 +2452,12 @@
       T.cnt.jp = (T.cnt.jp || 0) + 1;
     }
     const angle = A.rnd() * Math.PI * 2;
-    // 地面传球先收至胸前；空中传球已完成自己的送臂动作，不再叠普通传球前摇。
-    const prepare = groundWindup(t.accuracy) * (FR ? FR.windup : 1);
+    // 空中分球已完成送臂，不再叠地面传球前摇。
+    const prepare = groundWindup(t.accuracy,kind,d) * (FR ? FR.windup : 1);
     const meet = exchange && handoffAim(t,to,exchange.turn||exchange.spot,duration);
     const windup = air || from.z > 0.05 ? 0 : meet ? meet.wind : prepare;
-    const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to);
+    const motion = windup && !alley && !exchange && !flash && PH.PassMotion.styles[kind];
+    const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to,motion && kind);
     const badgeState = dish ? dish.badgeState : PH.B5 ? PH.B5.passState(from, to, kind) : null;
     from.hasBall = false; from.post = false;
     if (!windup && !flash && !air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
@@ -2479,6 +2480,11 @@
     T.pass = { from, to, kind, flash, air, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
+    if (motion) {
+      const k = PH.dishRig(from);
+      Object.assign(T.pass,{pose0:{...from.pose},face0:from.face, L:k.handL, R:k.handR});
+      from.catchW = 0; from.catchHold = false;
+    }
     if (delivery) T.pass.delivery = { ...delivery.target };
     // 收球途中改传也把接应路线交还给大脑。跟随传出时选择的落点，不偷看球的随机偏差。
     else if (T.brain && dish && from.ctrl === 'cpu' && to.ctrl === 'cpu')
@@ -2712,7 +2718,7 @@
     if (P.ext) {
       const E = P.ext, t = E.t + ahead;
       if (ahead > 0 && t > E.T) return null;
-      const a = A.catchPt(P.to), w = clamp(t / E.T, 0, 1);
+      const a = A.catchPt(P.to,P.pose0 && P.kind), w = clamp(t / E.T, 0, 1);
       return { x: lerp(E.x, a.x, w), y: lerp(E.y, a.y, w), z: lerp(E.z, a.z, w) };
     }
     if (ahead > 0 && P.t + ahead > P.duration) return null;
@@ -2873,6 +2879,21 @@
       alleyCatchStep(P, P.duration - P.t);
       return;
     }
+    if (P.pose0 && !P.faced) {
+      // 保留真正的离手帧。前摇最后不足一帧的部分平摊到收臂各帧，避免球顿一下。
+      if (dt<=0) return;
+      P.prepSpan ??= dt*Math.ceil(P.windup/dt - 1e-8);
+      const w = P.t >= -1e-9 ? 1 : clamp((P.windup+P.t)/P.prepSpan,0,1);
+      const turn = Math.atan2(to.y-from.y,to.x-from.x)-P.face0;
+      from.face = P.face0 + Math.atan2(Math.sin(turn),Math.cos(turn))*w;
+      const H = PH.PassMotion.send(P,w), S = PH.PassMotion.styles[kind];
+      P.x = b.x = lerp(P.x0,H[0],w); P.y = b.y = lerp(P.y0,H[1],w); P.z = b.z = lerp(P.z0,H[2],w);
+      const hand = (start,s) => [lerp(start[0],H[0]+s*.104*Math.sin(from.face),w),
+        lerp(start[1],H[1]-s*.104*Math.cos(from.face),w),lerp(start[2],H[2],w)];
+      from.pose.passHands = { L:hand(P.L,-1),R:hand(P.R,1),send:kind,follow:.14+S.follow };
+      if (w===1) { P.t = 0; P.faced = true; passDeparture(P); }
+      return;
+    }
     if (P.t < 0) {
       // 出手准备：球从运球手平滑收到传球人胸前，再从这里出手
       const g = A.catchPt(from), w = clamp(1 + P.t / P.windup, 0, 1), bk = P.flash === 'btb' ? 0.35 * Math.sin(Math.PI * w) : 0;
@@ -2906,7 +2927,7 @@
         A.alleyHands(from, { x: P.x + Math.cos(from.face) * 0.27, y: P.y + Math.sin(from.face) * 0.27, z: P.z + 0.23 }, u);
       } else if (from.pose.passHands?.oop) delete from.pose.passHands;
     }
-    const aim = A.catchPt(to);
+    const aim = A.catchPt(to,P.pose0 && kind);
     // 传球最后一段先看扑防；换防、接偏或临时封路仍以接到时为准。
     if (!P.scan && !P.oop && !G.needClear && benchFor(to.tm) && to.ctrl==='cpu' &&
         P.duration-P.t <= .18 && arc(to.x,to.y)) {
@@ -2982,10 +3003,31 @@
     const b = G.ball;
     for (const p of G.players) {
       const Q = p.pose && p.pose.passHands;
+      if (Q?.send) {
+        if (T.pass?.from !== p || T.pass.t > 0) PH.PassMotion.follow(p,dt);
+        continue;
+      }
       if (!p.pose || Q && !Q.t3) continue;
       // 背身单打时球本来就由骨骼双手夹住（updateBall 按手的位置摆球），这里不再扣手，否则手和球互相跟随会让球漂走
       if (p.catchHold && (p.post || !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held'))) p.catchHold = false;
+      if (Q?.receive && (p.action || p.post || p.stun || p.off)) {
+        delete p.pose.passHands; p.catchW = 0; p.catchIn = 0; continue;
+      }
       const read = T.pass?.readHand?.d === p && !p.action && !p.hasBall ? T.pass.readHand : null;
+      const pass = T.pass?.to === p && T.pass.pose0 && T.pass;
+      const kind = pass ? pass.kind : p.catchHold && T.lastPass?.to === p && T.lastPass.receive;
+      if (kind && !read && !p.action && !p.stun && !p.post) {
+        const S = PH.PassMotion.styles[kind], left = pass && !pass.ext ? pass.duration-pass.t : 0;
+        const w = clamp(1-left/S.show,0,1);
+        p.catchW = w;
+        if (w>0) {
+          const a = pass ? A.catchPt(p,kind) : b;
+          const load = pass ? w : clamp(1-(G.time-p.passCatchT)/.12,0,1);
+          p.pose.lean = lerp(p.pose.lean,S.lean,load);
+          p.pose.passHands = {...PH.PassMotion.receive(p,kind,[a.x,a.y,a.z],w*w*(3-2*w)),t3:true};
+        } else if (Q) delete p.pose.passHands;
+        continue;
+      }
       const on = !p.post && (p.catchHold || !p.hasBall && p.catchIn > G.time && !p.action);
       p.catchW = read ? Math.min(1 - read.lead / 0.11, (p.catchW || 0) + dt / 0.08)
         : clamp((p.catchW || 0) + (on ? dt / 0.15 : -dt / 0.1), 0, 1);
@@ -3018,6 +3060,7 @@
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
+    if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
     if (P.route?.handoff && (T.brain || benchFor(to.tm))) {
