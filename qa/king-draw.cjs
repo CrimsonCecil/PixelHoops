@@ -55,6 +55,55 @@ const path = require('node:path');
     }
     await click('#kv-go');
     await page.waitForFunction(()=>PH.game.G.state==='play');
+    // 从击地传球推进到实际接球，比较两个固定场地点，不把球员移动算成镜头抖动。
+    const camera = await page.evaluate(() => {
+      const {game,render:r}=PH, G=game.G;
+      if (!G.king) throw Error('未进入斗牛之王');
+      if (G.intro) game.introEnd();
+      const mark=()=>[r.proj(0,12.425,3.05),r.proj(0,5,0)].flatMap(q=>[q.x,q.y]);
+      const gap=(a,b)=>Math.max(...a.map((v,i)=>Math.abs(v-b[i])));
+      const starts=[], returns=[], retreats=[];
+      function check() {
+        let prev, wash=0;
+        for(let n=0;n<90 && G.phase==='check';n++) {
+          advanceTime(1000/60);
+          const next=mark();
+          if(G.phase==='live' && prev) {
+            starts.push({off:G.off,follow:r.CAMV.trackBall,wash,catch:gap(next,prev)});
+            return;
+          }
+          if(n>35 && prev) wash=Math.max(wash,gap(next,prev));
+          prev=next;
+        }
+        throw Error('洗球没有进入活球');
+      }
+      check();
+      const live={...r.CAMV};
+      // 再从篮下死球回到弧顶。上次进攻结束时的跟球焦点有明显横向偏移。
+      for(const trackBall of [0,1]) {
+        r.setCam({zoom:1.69,dist:10,height:4.7,follow:.5,trackBall});
+        Object.assign(G,{phase:'dead',phaseT:1/60,lastScorer:0,cel:null,cz:null});
+        G.focus={cx:2.4,cy:-1};
+        G.ball.dead=true;
+        r.render(G,.3);
+        const dead=mark();
+        advanceTime(1000/60);
+        returns.push(gap(dead,mark()));
+        check();
+        // 固定站位，速度从零突变为后撤，给运球留空间时也不能一帧拉远。
+        const p=G.players[G.off], before=mark();
+        p.vy=-8;
+        r.render(G,1/60);
+        retreats.push(gap(before,mark()));
+      }
+      return {api:window.__API_BASE__,live,starts,returns,retreats};
+    });
+    console.log('king camera',camera);
+    assert.equal(camera.api,origin);
+    assert.deepEqual(camera.starts.map(q=>q.off),[0,1,1]);
+    assert(camera.starts.every(q=>q.wash<1 && q.catch<1),'击地、接稳都不应切换机位');
+    assert(camera.returns.every(d=>d<3),'从上次进攻平滑转回弧顶');
+    assert(camera.retreats.every(d=>d<5),'后撤预留逐帧变化');
     assert.deepEqual(errors,[]);
     console.log('PASS king reveal, five stages, taunt, full bodies, start');
   } finally { await browser.close(); await server?.close(); }
