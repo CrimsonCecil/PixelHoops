@@ -8751,8 +8751,38 @@
     a.ikx = clamp((a.ikx || 0) + (R.x - hd[0]) * g, -lim, lim); a.iky = clamp((a.iky || 0) + (R.y - hd[1]) * g, -lim, lim);
     a.ikz = clamp((a.ikz || 0) + (R.z - hd[2]) * g, a.oopAir ? -0.16 : -0.3, a.oopAir ? 0.16 : 0.7);
   }
+  // 三人场起跳后，封盖手去截出手线，避免一路俯身去捞托球手。
+  // 预测只指导肩肘。实际触球、犯规和每人一次的结算仍取当帧可见手位。
+  function blockReachPoint(pl) {
+    const b = G.ball, a = pl.action;
+    if (G.mode !== 't3' || !a || a.type !== 'block' || a.bst || a.reb || a.rbS || a.verticalArm) return b;
+    // 被假动作骗起后已在回收，或反篮正换到篮筐另一侧，按实际球位伸手。
+    if ((pl.vz < 0 && b.state === 'held') || G.players[a.targetId]?.action?.v === 'reverse') return b;
+    if (b.state === 'shot' && b.vz > 0 && b.shot?.attempt) {
+      // 跳投出手速度快，手先到前方一掌。上篮封筐口下沿。只看到上升末端或触板前。
+      const lay = b.shot.kind === 'lay';
+      const t = Math.min(lay ? .055 : .035, b.vz / GB, Math.max(0, b.shot.T - b.shot.t));
+      const z = b.z + t * (b.vz - .5 * GB * t);
+      return { x: b.x + t * b.vx, y: b.y + t * b.vy, z: lay ? Math.max(HOOP.z - .07, z) : z };
+    }
+    if (b.state !== 'held' || b.holder !== a.targetId) return b;
+    const sh = G.players[b.holder], shot = sh?.action;
+    if (!shot || shot.inSteps || shot.released || shot.alley) return b;
+    // 扣篮并不提前脱手。封举球的一侧，球举过筐口后再对球。
+    if (shot.type === 'dunk') return b.z >= HOOP.z ? b : { x: b.x, y: b.y, z: HOOP.z };
+    if (shot.type !== 'layup' || shot.V.floater) return b;
+    const h = hoopDir(sh), forward = Math.min(.26, distHoop(sh) * .18);
+    // 后肩追防先看自己的惯性是否能把手带到高点。只来得及碰托球点时就近截球。
+    if (a.pursuit) {
+      const drift = airTravel(Math.max(0, shot.ideal - shot.t) + .08);
+      const dx = b.x + h.x * forward + (sh.vx - pl.vx) * drift;
+      const dy = b.y + h.y * forward + (sh.vy - pl.vy) * drift;
+      if (Math.hypot(dx - pl.x, dy - pl.y) > reachOf(pl) * 0.49) return b;
+    }
+    return { x: b.x + h.x * forward, y: b.y + h.y * forward, z: Math.max(HOOP.z + .05, b.z + .4) };
+  }
   function ikBall(pl, T, n) {
-    const b = G.ball, Hh = pl.h / 1.95, d3 = Math.hypot(b.x - pl.x, b.y - pl.y, b.z - (pl.z + pl.h * 0.95));
+    const b = blockReachPoint(pl), Hh = pl.h / 1.95, d3 = Math.hypot(b.x - pl.x, b.y - pl.y, b.z - (pl.z + pl.h * 0.95));
     const w = clamp((pl.h * 0.85 - d3) / (pl.h * (pl.action?.pursuit ? 0.12 : 0.35)), 0, 1); if (w <= 0) return;
     const fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = b.x - pl.x, dy = b.y - pl.y;
     const lx = (dx * fy - dy * fx) / Hh, ly = (dx * fx + dy * fy) / Hh, lz = (b.z - pl.z) / Hh, T2 = Object.assign({}, T), K = ['aRp', 'aRq', 'aRe', 'aLp', 'aLq', 'aLe'];
