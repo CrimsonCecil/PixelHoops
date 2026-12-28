@@ -23,6 +23,7 @@ async function main(){
     await page.goto(origin+'/?form=0&opening=0&motion='+Date.now(),{waitUntil:'domcontentloaded'});
     await page.waitForFunction(()=>window.PH?.game?.t5 && PH.CS.S.ready);
     await page.locator('#front-solo').waitFor({state:'visible'});
+    if(profile && !live) await page.evaluate(data=>PH.TUNE.load(data),JSON.parse(fs.readFileSync(profile,'utf8')));
     if(live){
       assert.equal(await page.evaluate(()=>new URL(PH.CS.api('/api/health'),location.href).origin),origin);
       for(const f of process.argv.filter(x=>/^js\/.+\.js$/.test(x))){
@@ -45,6 +46,8 @@ async function main(){
           const pairs=page.locator('#pd-pairs'),extra=page.locator('#pd-situations');
           await pairs.locator('summary').click();
           assert.equal(await pairs.locator('p').count(),9);
+          const windowMs = await page.evaluate(()=>Math.round(PH.game.pairWindow()*1000));
+          assert(windowMs>=350 && (await pairs.innerText()).includes(windowMs + ' 毫秒'));
           assert((await pairs.innerText()).includes('右 → 前 → 左'));
           await extra.locator('summary').click();
           assert((await extra.innerText()).includes('提膝前送'));
@@ -86,8 +89,7 @@ async function main(){
       assert.equal(checked.length,15);
       console.log('PASS',checked.join(' '));
     }
-    const result=await page.evaluate(({data})=>{
-      if(data) PH.TUNE.load(data);
+    const result=await page.evaluate(data=>{
       const r=PH.render,g=PH.game,G=g.G,dt=1/120;
       const sheet=document.createElement('canvas'), w=168,h=255, x0=166, top=61;
       sheet.width=x0+w*6+14; sheet.height=top+h*5+10;
@@ -166,7 +168,7 @@ async function main(){
         shots.push([key,result.style,result.ideal,result.height,result.max]);
       }
       return {trace,shots,profile:data ? 'C1' : PH.CS.cur().name,url:sheet.toDataURL()};
-    },{data:profile && !live?JSON.parse(fs.readFileSync(profile,'utf8')):null});
+    },Boolean(profile && !live));
     if(out)fs.writeFileSync(out,Buffer.from(result.url.split(',')[1],'base64'));
     console.log(result.profile,result.shots,result.trace.filter(t=>t[1]===1));
     assert.equal(result.trace.length,30);

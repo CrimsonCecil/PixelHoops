@@ -8188,26 +8188,28 @@
   function dseq(pl, inputAt) { const o = []; for (const e of pl.dh || []) if (e[1] <= inputAt && inputAt - e[1] <= K.cbWin && e[0] !== 'N' && o[o.length - 1] !== e[0]) o.push(e[0]); return o; }
   function cbOk(pl, id) { return pl.r.hnd >= CB[id].req || tkIs(pl, 'hnd'); }
   // 摇杆划过直角或两键短暂重叠时会多一帧斜向。只在新动作里消除两正向夹住的短过渡。
-  function pairOf(pl, q, seq, inputAt) {
-    const last = seq[seq.length-1];
-    if (!last || last.length !== 1 || moveToken(q) !== last) return null;
+  // 双拍需要三次主动拨向。短接招配置只作用于旧指令和取消窗口。
+  const pairWindow = () => Math.max(.35, K.cbWin);
+  function pairOf(pl, q, inputAt) {
+    const last = moveToken(q), span = pairWindow();
+    if (last === 'N' || last.length !== 1) return null;
     const recent = [];
     for (const [token, at] of pl.dh || []) {
-      if (at > inputAt || inputAt - at > K.cbWin || token === 'N') continue;
+      if (at > inputAt || inputAt - at > span + 1e-9 || token === 'N') continue;
       const mid = recent[recent.length-1], first = recent[recent.length-2];
       if (mid?.token.length === 2 && first?.token.length === 1 && token.length === 1 &&
           first.token !== token && mid.token.includes(first.token) && mid.token.includes(token) &&
           at - mid.at <= .064) recent.pop();
       if (recent[recent.length-1]?.token !== token) recent.push({token,at});
     }
-    if (recent.length < 3) return null;
+    if (recent.length < 3 || recent[recent.length-1].token !== last) return null;
     const id = comboKeys.get(recent.slice(-3).map(o => o.token).join(''));
     return id && cbOk(pl, id) ? id : null;
   }
   function comboOf(pl, kind, q, linked, seq, inputAt, staged) {
     if (pl.post || isPostMove(kind)) return null;
     // 方向历史以篮筐为前，底角的相对横拨可能碰巧是球场正前。只接受完整双拍指令。
-    if (staged) return pl.ctrl === 'cpu' ? null : pairOf(pl, q, seq, inputAt);
+    if (staged) return pl.ctrl === 'cpu' ? null : pairOf(pl, q, inputAt);
     if (pl.ctrl === 'cpu') {
       if (!linked) return null;
       const w = 0.35 * clamp((pl.r.hnd - 0.6) / 0.35, 0, 1) * (0.6 + 0.4 * G.diff);
@@ -8216,14 +8218,14 @@
       return null;
     }
     if (linked && pl.lastMove === 'hesi' && q.l > 0.3 && q.fwd > 0.6 && cbOk(pl, 'hgo')) return 'hgo';
-    const n = seq.length; if (n < 3) return null;
+    const n = seq.length;
     const a = latS(seq[n - 3]), b = latS(seq[n - 2]), c = seq[n - 1], lc = latS(c);
-    if (a && b === -a) {
+    if (n >= 3 && a && b === -a) {
       if (c[0] === 'F' && lc === b && cbOk(pl, 'sham')) return 'sham';
       if (c[0] === 'B' && lc === b && cbOk(pl, 'snatch')) return 'snatch';
       if (lc === a && c[0] !== 'B' && cbOk(pl, 'dbl')) return 'dbl';
     }
-    return pairOf(pl, q, seq, inputAt);
+    return pairOf(pl, q, inputAt);
   }
   // 转身总角度：按转身方向转到最终的移动方向，只转一圈以内（运球转身 180°~360°，背身转身 120°~270°），收招后不再额外补转
   // 背身转身：脚步（背打+加速+控球+力量）决定转身蹬多远、能不能转过人；梦幻舞步再加一档
@@ -11018,7 +11020,7 @@
           const P = finPlan(pl);
           // 冲框区内，明确按出双拍的运球键与快拨右杆一致。长推右杆和冲刺仍可正常终结。
           const pair = (P.inside || P.back) && P.fv > 2 && can && !pl.gather && pl.ctrl !== 'cpu' &&
-            !inp.sprint && !inp.rs && pairOf(pl, q, dseq(pl, ibAt), ibAt);
+            !inp.sprint && !inp.rs && pairOf(pl, q, ibAt);
           if (inp.rsNoFin || pair) {
             if (can) startMove(pl, inp, null, ibAt);
           } else if (inp.sprint && P.dunk && P.fv > 2) {
@@ -16677,7 +16679,7 @@
   }
   PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
-  Object.assign(PH.game, { handleCatalog, handleId });
+  Object.assign(PH.game, { handleCatalog, handleId, pairWindow });
   PH.game.pokeCue = pokeCue;
   Object.assign(PH.game, { spinHelp, spinCue, spinRead });
   PH.game.hzCells = hzCells;
