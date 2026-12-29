@@ -1284,6 +1284,8 @@
           if (three && touch>=.75 && cover.pressure<.32 && depth>2.55) continue;
           const protect=three && touch>=.75 && cover.pressure<.61;
           if (!cover.pressure && (!threatUp || attack.d<2.6)) continue;
+          // 中投手起手后没有被扑防时，比较起手时看见的盯防与队友预计接球空间。
+          if (!three && !cover.pressure && touch>=.8 && (!from || from.space>=2 || space<2)) continue;
           if (protect && (space<1.9 || threat<.8)) continue;
           // 两分改传给三分线外的空位射手时，计入多一分的收益。
           const extra=!three && arc && ability>=.7 ? open*read : 0;
@@ -2180,6 +2182,7 @@
       // 只记得自己真的跑过的路线，接回时仍须重新判断脚下射程和扑防。
       mem.spacingCatch = own && p.receiving && (mem.intent?.route==='pop' || mem.intent?.route==='spread');
       mem.onCatch = p.receiving;
+      mem.arcCatch = own && p.receiving && view.physics.isThree(p.x,p.y);
       mem.screen = mem.gather = null;
       mem.progress = { d, f };
       mem.trap = false;
@@ -3272,6 +3275,15 @@
       // 正在走向既定的高位掩护时，按本次会合点判断是否过远，避免走到半途又被普通回撤判断拉回。
       const highMeet = link?.high && !link.using && options.some((o) => !o.blocked && o.route === 'showPick');
       const outer = highMeet ? Math.max(8.2, dist(link.spot, H) + 0.12) : 8.2;
+      // 接球后跨进线只需一次起运。低控球的长途持球折价不应挡住这一步。
+      // 空篮沿原路线继续冲筐。遇到协防则按当前脚下位置重新比较投传。
+      const openDrive = runway && explosive>=.72 && d>2.75;
+      const entryTouch = openDrive ? explosive : r.mid;
+      const stepInside = mem.arcCatch && (outsideArc || openDrive) && age < (openDrive ? 1.2 : .7) && !action && !urgency &&
+        !p.dead && !p.stepped && !p.post && !p.afterClear && (p.canHandle || p.canStartDribble) &&
+        checked && !pressured && !crowded && !usingScreen && gap>2 && entryTouch>=.68 &&
+        (p.receiving || old?.route==='forward' || old?.route==='clear')
+          ? clamp((.77-r.three)/.04)*clamp((entryTouch-r.three-.035)/.085) : 0;
       const probing = age < 0.45 && gap > 1.25;
       for (const sign of [0, 1, -1]) {
         const next = offset(p, h, Math.min(d, sign ? 1.36 : 1.94), sign * 1.44);
@@ -3281,7 +3293,12 @@
         // 过掉第一人不等于直冲仍有优势。另一人已堵住下一步时，去掉额外的直线加成。
         const direct = sign === 0 && clear && !(attack.driving && kickWindow && attack.wall.length && space<1.55);
         const route = direct ? 'clear' : sign ? 'angle' : 'forward';
-        const why = direct ? '篮下有路，继续攻筐' : sign ? '从防守侧面找突破口' : '向篮筐推进';
+        // 只走到线内的急停点，追防能挡住后面的长突破，未必赶得上这一步。
+        const foot = !sign && stepInside && (openDrive ? next : offset(p,h,Math.min(1.4,Math.max(.72,d-6.05))));
+        const entry = foot && !view.physics.isThree(foot.x,foot.y) && room(mates,foot,.24)>1.2 &&
+          lane(p,foot,defs,.23)>1.12 && room(defs,foot,.24)>1.3 ? stepInside : 0;
+        const why = entry ? (openDrive ? '接球后篮下畅通，直接冲筐' : '接球后往里运一步，进入擅长的中距离') :
+          direct ? '篮下有路，继续攻筐' : sign ? '从防守侧面找突破口' : '向篮筐推进';
         let keepEdge = 0;
         if (advantage) {
           const u = axis(p, next);
@@ -3320,7 +3337,8 @@
           0.31 * stalled * !direct -
           0.24 * stuck * !direct * clamp((1.23 - gap) / 0.44) +
           0.18 * explosive -
-          .92 * longCarry +
+          .92 * longCarry * (1-entry) +
+          entry * (.44+.14*(openDrive ? p.play.drive : p.play.pull)+.16*(1-p.play.spot)) +
           driveBias -
           // 低控球球员不该把带球绕过面前防守人当成和后卫一样可靠的选择。
           0.28 * clamp((0.78 - r.hnd) / 0.22) * clamp((2.4 - gap) / 0.9) * (d > 3.4 && !clear) +
@@ -3340,7 +3358,7 @@
           'move',
           value,
           keepEdge > 0.062 ? '已过领防，从补防空隙继续攻筐' : why,
-          { route, target: next, sprint: !!burst },
+          { route, target: entry ? foot : next, sprint: !!burst },
           dist(p, next) < 0.24 ? '已经到位' : ''
         );
       }
