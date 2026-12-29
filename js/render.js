@@ -1231,7 +1231,8 @@
       const g0 = D.sh(-sd), HG = [S[0] - sd * (BRAD + 0.035 + 0.07 * v + .12 * drop), S[1] - 0.03 * v, S[2] - 0.03 * v - .32 * drop * H];
       if (a.meter?.beats) {
         // 从实际松手高度向外撤，偏早出手也不能跳回理想出手点再落下。
-        const path = line(pl, a), open = sm(ms / (motion.guide * .54));
+        const path = line(pl, a), open = a.meter.beats.stages ?
+          1-(1-cl(ms/(motion.guide*.50),0,1))**2 : sm(ms / (motion.guide * .54));
         if (v < 1) { T.shotLine = path; path.guide = 1 - open; }
         HG[0] = D.chest[0] + path.x - sd*(.13 + .11*open + .09*drop);
         HG[1] = D.chest[1] + Math.max(.22, path.y - .04 - .09*drop);
@@ -2161,7 +2162,7 @@
   PH.rig = rig;
   const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || P.lookTwist || 0;
   const torsoYaw = PH.torsoYaw = p => p.face + (p.pose.yaw || 0) + upperTurn(p.pose);
-  PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook ?? p.pose.stripLook ?? p.pose.neckYaw ?? 0);
+  PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook ?? p.pose.stripLook ?? p.pose.shotLook ?? p.pose.neckYaw ?? 0);
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
@@ -2249,8 +2250,11 @@
     // 伸臂时辅手沿球侧向下滑，手掌始终贴在同一球面，直到真实松手才分开。
     // 接低球即投，辅手先贴近球心再向外展开，给还没直起的身体留出臂长。
     const span = .13 - .015*(1 - (pl.pose.shotGather?.mix ?? 1));
-    const low = .05 + (path?.rise != null ? .045 : .026)*roll, across = sd * Math.sqrt(span**2-low**2);
-    const g = [-across*dy, across*dx, -low];
+    const low = .05 + (path?.rise != null ? .045 : .026)*roll;
+    // 伸腕前辅手从球侧滑向近侧，手指朝上松开，掌根保持接触到松键。
+    const back = Math.sqrt(span**2-low**2)*(path?.peel || 0);
+    const across = sd*Math.sqrt(span**2-low**2-back**2);
+    const g = [-across*dy-back*dx, across*dx-back*dy, -low];
     const m = g.map((x,i) => -(.14*x + (i === 2 ? .12 : 0)) / .86);
     const hands = [[main,m],[guide,g]];
     let center = path ? [k.chest[0]+path.x*dy+path.y*dx, k.chest[1]-path.x*dx+path.y*dy, k.chest[2]+path.z]
@@ -2273,8 +2277,9 @@
       // 头侧上举时给球和辅助手各留出净空。整组向胸前推出，再由肩腕的可达范围限位。
       const x = center[0]-k.head[0], y = center[1]-k.head[1], z = center[2]-k.head[2];
       const side = x*dy - y*dx;
-      const clear = Math.max(0, .25**2 - side**2 - z**2, .20**2 - (side-across)**2 - (z-low)**2);
-      const push = Math.max(0, Math.sqrt(clear) - (x*dx + y*dy));
+      const guideGap = Math.sqrt(Math.max(0,.20**2-(side-across)**2-(z-low)**2));
+      const clear = Math.max(Math.sqrt(Math.max(0,.25**2-side**2-z**2)), guideGap+back);
+      const push = Math.max(0,clear-(x*dx+y*dy));
       center[0] += push*dx;
       center[1] += push*dy;
     }
@@ -2322,11 +2327,12 @@
       }
       gripArm(k,side,end,false,true,true);
       if (pl.pose.shotElbow) {
-        const turn = Math.max(-.28, Math.min(.42, pl.pose.shotElbow)) * hold * (pl.pose.shotGather?.mix ?? 1) * (1 - roll*.65);
+        const turn = (path?.peel!=null ? Math.max(-.48,Math.min(.65,pl.pose.shotElbow)) : Math.max(-.28, Math.min(.42, pl.pose.shotElbow))) * hold * (pl.pose.shotGather?.mix ?? 1) * (1 - roll*.65);
         turnShotElbow(k, side, f, side === guide ? turn*.6 : turn);
       }
       const hand = k['hand'+side], finger = k['fg'+side], len = distance3(hand,finger);
-      const dir = side === guide ? [.6*dx,.6*dy,.8] : [dx,dy,0];
+      const curl = path?.peel || 0, tip=.6-1.55*curl;
+      const dir = side === guide ? [tip*dx,tip*dy,Math.sqrt(1-tip*tip)] : [dx,dy,0];
       k['fg'+side] = finger.map((x,i) => lerpN(x,hand[i]+dir[i]*len,hold));
     }
   }

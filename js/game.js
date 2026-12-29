@@ -6462,7 +6462,22 @@
     a.V = Object.assign({}, a.V, { p: (a.V.p || 1) * (1 + CSB.p[k] + xp), g: (a.V.g || 1) * (1 + CSB.g[k] + (open ? xg : 0)) });
     a.csB = k;
   }
-  const jumpIdealTime = (pl, form) => CFG.shotIdeal * form.sp * bk(pl, 'quick', K.bgQuickT);
+  // 标准和高举家族过去全都乘 1。合球绕得越远、屈膝越深，留给起势的时间越多。
+  // 用实际动作参数确定本人节奏，赛季共用。原有快慢包、专属倍率、背身和罚球保留各自时钟。
+  function shotTempo(form, step, drive, upper, finish) {
+    const f = SF[form] || SF.std, family = f.family || form;
+    if (family !== 'std' && family !== 'high') return 1;
+    const m=f.motion, knee=.5*(step[2]+step[5]), load=.5*(drive[2]+drive[5]);
+    const sweep=Math.hypot(upper[4]-upper[1],upper[5]-upper[2],upper[6]-upper[3]) +
+      Math.hypot(upper[7]-upper[4],upper[8]-upper[5],upper[9]-upper[6]);
+    const ground=.55*(knee-.84)+.37*(load-.50)+.0027*(m.wait-39);
+    const hands=.46*(sweep-.59)+.58*upper[11]-.76*finish[10]+.0018*(m.snap-88);
+    return 1+.145*Math.tanh((ground+hands)*4.3);
+  }
+  function jumpIdealTime(pl,form,standard=true) {
+    const tempo=standard ? personalShot(pl.arch).tempo : 1;
+    return CFG.shotIdeal * form.sp * tempo * bk(pl, 'quick', K.bgQuickT);
+  }
   // 段式由原动作的定球偏好决定。连续上举、眉前短顿和额前悬停共用同一条判定时钟。
   const shotParts = f => !f.two ? 1 : f.motion.top >= .59 ? 1.5 : 2;
   const shotRhythm = f => shotParts(f) === 1 ? '一段式' : shotParts(f) === 2 ? '二段式' : '1.5 段式';
@@ -6470,6 +6485,10 @@
   function standingShotMs(arch) {
     const pl={arch,r:arch};
     return Math.round(1000*jumpIdealTime(pl,formOf(pl)));
+  }
+  function shotSpeedLabel(arch) {
+    const ms=standingShotMs(arch);
+    return ms<=442 ? '极快' : ms<=478 ? '快' : ms<=541 ? '中等' : ms<=598 ? '偏慢' : '慢';
   }
   // 个人基础动作的三个实姿关键帧。每行依次为左右髋屈、膝屈、腿外展，再是前倾、肩转、侧倾（弧度）。
   // 均按右手描述，下游统一镜像。分开保留落脚、发力、空中姿态，避免只换一条出手线。
@@ -6611,7 +6630,8 @@
     const base = plant+'-'+drive+'-'+air, baseName = SHOT_PLANT[plant][0]+SHOT_DRIVE[drive][0]+SHOT_AIR[air][0];
     const upperName = SHOT_UPPER[upper][0], finishName = SHOT_FINISH[finish][0];
     const value = Object.freeze({id:base+'/'+upper+'/'+finish, name:baseName+'·'+upperName+'·'+finishName,
-      base,baseName,plant,drive,air,upper,upperName,finish,finishName,form,rhythm:shotRhythm(f),parts:shotParts(f)});
+      base,baseName,plant,drive,air,upper,upperName,finish,finishName,form,
+      tempo:shotTempo(form,SHOT_PLANT[plant],SHOT_DRIVE[drive],SHOT_UPPER[upper],SHOT_FINISH[finish]),rhythm:shotRhythm(f),parts:shotParts(f)});
     personalShots.set(a,value);
     return value;
   }
@@ -6666,8 +6686,9 @@
     const release = SHOT_FINISH[s.finish][10];
     const stroke = clamp(m.snap*.00076 + .036 - .19*release, Math.min(.15*a.ideal,.62*air), .70*air);
     b.lift = .095*Math.tanh(b.lift*8.8);
-    b.push = a.ideal - stroke;
     const pause = parts===1 ? 0 : parts===1.5 ? .029+.052*(.83-m.top) : .086+.16*(.59-m.top);
+    // 起跳延后时先留出定球这一拍。急停、接球和定点共用个人手速。
+    b.push = a.ideal - Math.min(stroke,Math.max(.042,air-pause-.012));
     b.set = Math.max(b.jump+.012, b.push-pause);
     b.push = Math.max(b.set,b.push);
     return b;
@@ -6679,8 +6700,15 @@
     // 低运球从实际持球侧横收，胸传减少下沉，急停向前捞再拉回投篮肩。
     const early = 1-sm(clamp(up*1.7,0,1)), dip = sm(clamp(t/b.lift,0,1))*early;
     const pos = i => H*lerp(lerp(lerp(u[i],u[i+3],up),lerp(u[i+3],u[i+6],up),up),f[i],send);
-    line.x = lerp(line.x,side*(pos(1)-.19*b.cross*early),.78);
-    line.y = lerp(line.y,pos(2)+(a.plant==='brake'?.10:.035*b.cross)*dip,.74);
+    // 移重心带动投篮兜横收，蹬地后的球沿投篮肩回正。窄站贴身，宽站从髋外侧兜起。
+    const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive], air=SHOT_AIR[s.air];
+    const tuck=sm(clamp(t/.095,0,1))*(1-send), turn=4*up*(1-up);
+    const hip=.48*step[9] + .20*(step[3]+step[6]-.36);
+    const arc=lerp(hip,.32*drive[8],up)+turn*.19*(drive[9]-step[9]);
+    const lane=arc*(1-up)+up*(.20*air[8]+.35*(f[1]-.14));
+    line.x = lerp(line.x,side*(pos(1)-.19*b.cross*early),.84)+side*H*lane*tuck;
+    const depth=.35*(step[7]-.22)*(1-up)+.22*(drive[7]-.14)*turn;
+    line.y = lerp(line.y,pos(2)+(a.plant==='brake'?.10:.035*b.cross)*dip,.74)+H*depth*tuck;
     line.z = lerp(line.z,pos(3)+(a.plant==='catch'?.09:-.035)*dip,.59);
     return line;
   }
@@ -6826,6 +6854,7 @@
     const set = .421 + .28*(u[9]-.22) + .13*m.height + (b.stages-1.5)*.025;
     const end = .595 + .42*(f[3]-.45) + .24*m.height;
     line.rise = ready;
+    line.peel = .66*send;
     if (a.releaseReach != null) line.reach = a.releaseReach;
     line.finish = f[2] + .44*m.forward;
     // 低接和急停也保留球员的引球侧与跟随手，脚下情境不覆盖个人动作。
@@ -6834,10 +6863,16 @@
       line.y += H*flare*.4*(u[5]-.34);
     }
     // 胸口是过渡点。慢投提前带到脸侧，在定球前保留上提速度，避免慢动作在腰间等候。
-    const t = a.relT ?? a.t, eye = Math.min(.211,b.set-.032);
-    const prep = sm(clamp((t-.052)/(eye-.052),0,1));
+    const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive];
+    const t = a.relT ?? a.t;
+    // 动程与蹬伸分开。低收深屈先合球，短程提球提前上举；高接球不再向下压。
+    const delay=clamp(.13*(step[2]+step[5]-1.65) + .42*u[11] + .08*(drive[7]-.15),-.055,.072);
+    const blend=a.personalShot ? 1 : .42;
+    const eye=Math.min(.209+delay*blend,b.set-.032);
+    const start=.055+delay*.60*blend;
+    const prep = sm(clamp((t-start)/Math.max(.08,eye-start),0,1));
     const rise = clamp((t-eye)/(b.set-eye),0,1);
-    const z = set - (.082+.12*(set-.42))*(1-rise);
+    const z = set + blend*(.14*drive[9]+.15*(f[3]-.46)) - (.082+.12*(set-.42))*(1-rise);
     line.z = lerp(line.z,H*lerp(z,end,send),prep);
     // 低位弱侧接球的横收持续到起跳，进入定球后回到与同侧相同的出手线。
     if (a.personalShot && b.cross) line.x -= side*.115*b.cross*(1-sm(clamp((t/b.jump-.68)/.34,0,1)));
@@ -6874,10 +6909,10 @@
     // 全局起跳参数仅影响地面预备的下限。
     const pacing = clamp((base - .18) / Math.max(.001, latest - .18), 0, 1);
     const ground = lerp(prep, latest, pacing * .75);
-    // 慢投把多出的时间用在脚下。GP=17、初速约 5 m/s，起跳后约 0.30 秒到顶。
+    // 连送型把球举到脸侧才离地，短顿型在上升中定球，高举型先腾空再送球。
     const m = form.motion, parts = shotParts(form);
-    const air = parts===1 ? .137+.070*m.lift : parts===1.5 ? .242-.074*(m.top-.59) : .282-.126*(m.top-.34);
-    return Math.min(Math.max(ground,ideal-air),ideal-.12);
+    const air = parts===1 ? .056+.067*m.lift : parts===1.5 ? .153+.050*m.lift : .250-.105*(m.top-.34);
+    return Math.min(Math.max(ground,ideal-air),ideal-Math.min(.12,air));
   }
   const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
   function catchPrep3(pl) {
@@ -6945,7 +6980,7 @@
     const F = softSkill ? Object.assign({}, formOf(pl), { lean: 0, kick: 0,
       setP: Math.min(3.05, formOf(pl).setP + (softSkill === 'tmac' ? K.lgTmacHeight : 0)),
       jmp: formOf(pl).jmp * (softSkill === 'tmac' ? K.lgTmacJump : 1) }) : relo ? Object.assign({}, baseF, { sp: baseF.sp * K.raySp, dip: baseF.dip * K.rayDip, blk: baseF.blk * K.rayBlock }) : baseF;
-    const TI = jumpIdealTime(pl, F) * (v === 'postfront' ? K.poFrontT : 1) *
+    const TI = jumpIdealTime(pl, F, !V.post && !V.hook && !softSkill && !relo && !signature) * (v === 'postfront' ? K.poFrontT : 1) *
       (softSkill === 'tmac' ? K.lgTmacTime : softSkill === 'rip' ? K.lgRipTime : 1);
     const a = { type: 'shot', lefty: !V.hook && !!pl.arch.lefty, v: v, V: V, F: F, jT: V.hook ? K.shotJump : shotTakeoff(F, TI, relo ? 'relocation' : v), t: 0, pts: three ? 3 : 2, released: false, jumped: false, latS: (v === 'drift' ? aim : q).lat >= 0 ? 1 : -1, ideal: TI, meter: null, skill: null, d0: d, btn: btn || 'a1' };
     if (G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedFake && inp.stepFake && !pl.post && !follow)
@@ -11752,7 +11787,11 @@
         if (!a.jumped && (a.t >= (a.jT || K.shotJump) || a.meter?.beats?.stages && releaseNow && hT >= a.fkT)) {
           lockShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
-          pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp); pl.z = 0.01; sfx('jump');
+          pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp);
+          // 短跳时同时降低蹬地初速，避免球已飞出人还继续窜高。移动投保留原位移预算。
+          if (a.meter?.beats?.stages && (a.v==='set' || a.v==='pullup'))
+            pl.vz *= a.meter.beats.stages===1 ? .69 : a.meter.beats.stages===1.5 ? .84 : .95;
+          pl.z = 0.01; sfx('jump');
           if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
           else if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
         }
@@ -13229,7 +13268,13 @@
       const f = a.F;
       P.shotElbow = clamp(f.motion.flare + (f.q - .1) * 1.1 + (f.setE - 1.25) * .55, -.28, .42);
       const style = a.personalShot || a.routeStyle;
-      if (style) P.shotElbow = lerp(P.shotElbow,SHOT_UPPER[style.upper][10],.86);
+      if (style) {
+        // 低位收肘随站姿，立肘随肩线，最后收回投篮手下方。
+        const step=SHOT_PLANT[style.plant], drive=SHOT_DRIVE[style.drive], out=SHOT_FINISH[style.finish];
+        const b=a.meter.beats, up=PH.shotP.progress(b,a.ideal,a.relT ?? a.t).up;
+        const open=lerp(.62*step[8]-.4*step[9], .55*drive[8]+.8*out[5]-.08,up);
+        P.shotElbow = .14*P.shotElbow + .86*SHOT_UPPER[style.upper][10] + open;
+      }
     } else if (!release && P.shotElbow != null) delete P.shotElbow;
     if (a?.highCatch && !a.released && T.shotSupport) P.shotFloor = a.highCatch;
     else if (P.shotFloor) delete P.shotFloor;
@@ -13252,6 +13297,13 @@
       // 收回到原控球侧的三威胁位置，下一帧由 gatherWorld 接管。
       P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:1-sm(stridePhase(a.t/a.T,.5,.94)), hold:true };
     } else if (P.shotGather) delete P.shotGather;
+    // 起投后目光转向当前篮筐。保存相对颈角，换边和录像都不依赖摄像机方向。
+    if (a?.type==='shot' && !a.ft && an==='shoot' && !a.blocked && !a.stride) {
+      const aim=yawDelta(PH.torsoYaw(pl),Math.atan2(HOOP.y-pl.y,HOOP.x-pl.x));
+      const cap=PH.Brain3?.neckLimit ?? 1.36;
+      const from=P.shotLook ?? P.neckYaw ?? 0;
+      P.shotLook = clamp(from+clamp(aim-from,-13*dt,13*dt),-cap,cap);
+    } else if (P.shotLook!=null) delete P.shotLook;
     if (swing && pl.action === swing) updateAction(pl, inp, dt, shootPress);
     else if (a?.type === 'steal' && a.path) stealPalm(pl,a,dt);
     else if (P.stealHand) {
@@ -19106,7 +19158,7 @@
     personalShotCatalog.base[s.base] = s.baseName;
   }
   Object.freeze(personalShotCatalog.base);
-  Object.assign(PH.game,{standingShotMs,personalShot,personalShotCatalog:Object.freeze(personalShotCatalog)});
+  Object.assign(PH.game,{standingShotMs,shotSpeedLabel,personalShot,personalShotCatalog:Object.freeze(personalShotCatalog)});
   PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();

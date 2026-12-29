@@ -95,7 +95,7 @@
           face: p.face,
           torso: PH.torsoYaw(p),
           canTurn: canTurn(p),
-          fixedLook: p.pose.dishLook!=null || p.pose.stripLook!=null ? PH.headYaw(p) : null,
+          fixedLook: p.pose.dishLook!=null || p.pose.stripLook!=null || p.pose.shotLook!=null ? PH.headYaw(p) : null,
           body: A.powOf(p),
           stance: !!p.stance,
           post: !!p.post,
