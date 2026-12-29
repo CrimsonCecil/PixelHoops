@@ -18,7 +18,7 @@ function run(i) {
     T5.stop(); game.seed(seed); T5.start({home,away,human:-1,qlen:300,diff:1});
   }else start(keys,'auto',seed,21);
   const T=five?T5.T:T3.T;
-  const v={i,starts:0,arm:0,shown:0,sent:0,caught:0,three:0,tov:0,shots:0,by:[],type:{}};
+  const v={i,starts:0,arm:0,shown:0,sent:0,caught:0,three:0,tp:0,tov:0,shots:0,fg:0,by:[],type:{}};
   const shots=new Set(),passes=new Set(),arms=new Set();
   for(let n=0;n<150000&&!(five?T.over:G.phase==='over');n++){
     const old=five?T.ps:T.pass;
@@ -40,7 +40,7 @@ function run(i) {
   }
   if(!(five?T.over:G.phase==='over'))throw Error('unfinished '+i);
   const stats=five ? G.stats.concat(T.tm.flatMap(m=>m.ros.map(r=>r.st))) : G.stats;
-  for(const s of stats){v.three+=s.tpa; v.tov+=s.tov;v.shots+=s.fga;}
+  for(const s of stats){v.three+=s.tpa; v.tp+=s.tp; v.tov+=s.tov; v.shots+=s.fga; v.fg+=s.fg;}
   v.time=Math.round(five?T.time:G.time);
   if(v.shown!==v.sent || v.caught>v.sent)throw Error('invalid pass count '+JSON.stringify(v));
   console.log(JSON.stringify(v));

@@ -1200,7 +1200,7 @@
           const protect=three && touch>=.75 && cover.pressure<.61;
           if (!cover.pressure && (!threatUp || attack.d<2.6)) continue;
           if (protect && (space<1.9 || threat<.8)) continue;
-          // 受压的长两分换成射手的空位三分时，计入多一分的收益。
+          // 两分改传给三分线外的空位射手时，计入多一分的收益。
           const extra=!three && arc && ability>=.7 ? open*read : 0;
           const {edge,chance}=PH.AirPass.shotRead(t,cover.pressure,touch,open,threat+.16*extra,cost);
           if (edge>(cover.pressure ? .01 : .04)) {
