@@ -2756,6 +2756,7 @@
     T.pass = { from, to, kind, flash, air, groundFake: !!dish && !dish.jump, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
+    if (dish?.source==='layup'||dish?.source==='dunk') T.pass.finishFeed=true;
     if (motion) {
       const k = PH.dishRig(from);
       Object.assign(T.pass,{pose0:{...from.pose},face0:from.face, L:k.handL, R:k.handR});
@@ -3362,6 +3363,7 @@
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
+    if (P.finishFeed) T.lastPass.finishFeed=true;
     T.lastPass.catchDist = GM.distHoop(to);
     if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;

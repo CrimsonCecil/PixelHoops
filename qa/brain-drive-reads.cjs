@@ -72,7 +72,7 @@ function driveReads(PH) {
     if(mode==='help')still(P[4],h.x+.25,h.y-1.05);
     const r={i,mode,owner:h.arch.key,events:[],choices:[],follow:[]},step=A.step;
     game.seed(seed);
-    let tick=0;
+    let tick=0,change;
     A.step=function(o,...rest) {
       if(!tick)r.input=[o[0].mx,o[0].my];
       if(i===102&&tick===8&&mode!=='stay')o[3]={...A.zeroInp(),mx:.33,my:-.946,a1:true};
@@ -101,7 +101,16 @@ function driveReads(PH) {
         if(h.action&&h.action!==a)r.events.push([tick,h.action.type,h.action.v||h.action.kind]);
         if(tick===9)r.x=P[0].x;
         if(tick<15&&T3.holder()===h)r.follow.push([tick,P[0].opp.id,T.cover?.helper?.id,!!T.cover?.took]);
-        if(T.pass?.from===h&&r.pass==null){r.pass=T.pass.to.id;r.sent=tick;}
+        // 第一次改传若被碰撞取消，后续重新组织的普通传球不能算它成功。
+        if(!change && h.action?.type==='airPass'){
+          change=h.action;
+          r.change={f:tick,to:change.targetId,source:change.source};
+        }
+        if(T.pass?.from===h&&r.pass==null){
+          r.pass=T.pass.to.id;r.sent=tick;
+          if(change)r.change.released=!!(change===h.action && change.released && T.pass.air &&
+            T.pass.finishFeed && change.targetId===r.pass && G.ball.state==='pass');
+        }
         if(pass?.from===h&&T.pass!==pass&&r.caught==null)r.caught=T3.holder()===pass.to&&
           T.lastPass?.from===h&&T.lastPass.to===pass.to&&T.lastPass.at===pass.to.passCatchT;
         if(G.lastShot){
