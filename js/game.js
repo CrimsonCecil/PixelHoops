@@ -6862,7 +6862,8 @@
   function shotPocket(pl,a,line,s,H,up) {
     const b=a.meter.beats, t=a.relT ?? a.t;
     if (a.catchShot || a.movingForm || a.v!=='pullup') return;
-    if (t<.066) line.reachBall=1-sm(clamp((t-.025)/.041,0,1));
+    // 按下的当拍仍沿运球方向，只给少量迎球肩差。在接下来 22 毫秒补足，合球前卸掉。
+    if (t<.066) line.reachBall=(.16+.84*sm(clamp(t/.022,0,1)))*(1-sm(clamp((t-.025)/.041,0,1)));
     const settle=b.push+Math.min(.043,(a.ideal-b.push)*.41);
     if (t>=settle) return;
     const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive], air=SHOT_AIR[s.air];
