@@ -17120,7 +17120,34 @@
     if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  PH.AirPass = { timing: dishTiming, aim: dishAim, profile: arch => dishSkill({ arch, r: arch }),
+  // 只给电脑在举球时重新读防守。最后送腕、罚球和强制动作不再改主意。
+  function readingShot(a) {
+    return a?.type === 'shot' && !a.ft && !a.uu && !a.postOrigin && !a.skill && !a.stride && !a.shootingFoul &&
+      (a.v === 'set' || a.v === 'pullup' || a.v === 'stepback' || a.v === 'drift') &&
+      a.t >= .095 && a.t < a.ideal - .06;
+  }
+  // 只用这一拍所见的逼近、腾空和预计离手距离。相同的空间里，原地站着与起跳封盖不同。
+  function shotDanger(gap, initial, closing, flight, releaseGap, miss) {
+    if (gap > 2.65 || (gap > 2.35 && closing < 3.8) || releaseGap > 1.65) return 0;
+    const jump = flight > .09 && gap < 2.15;
+    const rush = closing > 1.2 && miss < 1.06 && (initial-gap > .14 || closing > 2.55);
+    // 贴防不动时也可能没有起跳空间；侧向擦过、即将离开出手侧的追兵不算。
+    const tight = gap < 1.58 && releaseGap < 1.4 && (initial < 1.85 || miss < .95 || gap < 1.1);
+    if (!jump && !rush && !tight) return 0;
+    return clamp((1.89-releaseGap)/1.35 + (jump ? .28 : 0),0,1);
+  }
+  // 投篮选择、预判空位和能否把球送到是三个判断。威胁上升时才值得付出改传的代价。
+  function shotRead(t, pressure, touch, open, threat, risk) {
+    const read = .42*t.shot + .32*t.vision + .26*t.iq;
+    const pass = .54*t.passIQ + .46*t.accuracy;
+    const release = .26 + .68*touch - pressure*(.33+.32*read);
+    const receive = .75*threat + open*(.12+.18*read) - risk*(1.21-.52*pass);
+    const edge = receive-release;
+    const chance = clamp((.44*read+.56*pass-.36)*2.15 + .2*pressure + .2*edge,0,1)
+      * clamp(.12+1.45*t.vision+.65*(pass-.64),.25,1);
+    return { edge, chance };
+  }
+  PH.AirPass = { readingShot, shotDanger, shotRead, timing: dishTiming, aim: dishAim, profile: arch => dishSkill({ arch, r: arch }),
     prep: dishPrep, wrapStart, begin: beginDish, step: stepDish, flip: flipDish, cancel: cancelDish };
   // 真人选接球人：方向取画面 / 场地的轴，和球员身体朝向、空位评分无关。
   const PASS_AIM = [
