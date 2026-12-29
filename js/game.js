@@ -9368,7 +9368,8 @@
     for (const s of ['L','R']) from[s]={
       shoulder:k['sh'+s].map((x,i)=>x-k.pelvis[i]),
       palm:k['hand'+s].map((x,i)=>x-b[i]),
-      arm:k['el'+s].map((x,i)=>x-k['sh'+s][i])
+      // 保留肘尖相对肩掌中点的弯曲方向。整条上臂几乎平行于下一拍的肩腕轴时会翻肘。
+      arm:k['el'+s].map((x,i)=>x-.5*(k['sh'+s][i]+k['hand'+s][i]))
     };
     return from;
   }

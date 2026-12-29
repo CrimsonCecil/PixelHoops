@@ -43,18 +43,22 @@ function run(PH,shots) {
     check(spread.every(d=>d>=.15),'同位置急停球路、手或肘过于相似 '+JSON.stringify(spread));
     out.push({guard,spread});
   }
-  // 同一急停改成假投和跳传。只量各自接管的第一步，按骨盆去掉移动与腾空。
-  for(const key of ['booker','harden','giannis'])for(const dish of [false,true]){
+  // 同一急停改成假投和跳传。检查接管首步和完整的假投过渡，按骨盆去掉移动与腾空。
+  for(const key of ['booker','harden','giannis','jordan'])for(const dish of [false,true]){
     const opts={key,hz:120,dish,follow:.1};
     let previous, first;
     shots.play(PH,'stride',opts,({p,b,k,a,n,when})=>{
-      if(!a || first)return;
+      if(!a || first && (dish || n-first.n>10))return;
       if(n===when)opts.error=(dish?a.jT+.008:.15)-a.ideal;
       const frame=['handL','handR','elL','elR'].map(j=>k[j].map((x,i)=>x-k.pelvis[i]));
-      if(previous && p.action!==a){
+      if(previous && !first && p.action!==a){
         const step=frame.map((pt,i)=>gap(pt,previous[i])), ball=[b.x,b.y,b.z];
-        first={key,next:p.action?.type,palm:Math.max(...step.slice(0,2)),elbow:Math.max(...step.slice(2)),
+        first={key,n,next:p.action?.type,maxElbow:0,palm:Math.max(...step.slice(0,2)),elbow:Math.max(...step.slice(2)),
           contact:Math.min(gap(k.handL,ball),gap(k.handR,ball))};
+      }
+      if(first && !dish) {
+        for(const i of [2,3]) first.maxElbow=Math.max(first.maxElbow,gap(frame[i],previous[i]));
+        check(first.maxElbow<=.11,key+' 假投过渡翻肘 '+first.maxElbow);
       }
       previous=frame;
     });

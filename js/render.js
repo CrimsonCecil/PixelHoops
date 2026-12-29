@@ -2772,12 +2772,11 @@
     const prior=pl.pose.shotHandoff;
     if (prior && (pl.anim==='fake' || pl.pose.passHands?.dish)) {
       for (const s of ['L','R']) {
-        if (pl.pose.passHands?.dish) {
-          // 屈膝与抬肩交接完再锁传球手位，否则肩膀的升高会叠加到双掌上。
-          const delta=k['sh'+s].map((x,i)=>(k.pelvis[i]+prior[s].shoulder[i]-x)*prior.weight);
-          for (const part of ['sh','el','hand','fg']) k[part+s]=k[part+s].map((v,i)=>v+delta[i]);
-          gripArm(k,s,pl.pose.passHands[s],false,true,true);
-        }
+        // 屈膝与抬肩交接完再锁掌，防止肩膀升高叠加到腕上。假投沿用收回位置，跳传取传球手位。
+        const target=pl.pose.passHands?.dish ? pl.pose.passHands[s] : k['hand'+s];
+        const delta=k['sh'+s].map((x,i)=>(k.pelvis[i]+prior[s].shoulder[i]-x)*prior.weight);
+        for (const part of ['sh','el','hand','fg']) k[part+s]=k[part+s].map((v,i)=>v+delta[i]);
+        gripArm(k,s,target,false,true,true);
         turnShotElbow(k,s,pl.face,0,prior.weight,false,prior[s].arm);
       }
     }
