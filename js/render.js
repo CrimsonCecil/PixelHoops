@@ -2690,9 +2690,10 @@
     const earY = h * 0.49, earW = Math.max(1, Math.round(w * 0.09));
     const oblique = fs.points && w >= 10 ? clampR((Math.abs(side) - .42) / .58, 0, 1) : 0;
     // 最远景头部只剩五六格。耳朵收进脸缘，避免两格耳廓和两格描边盖过肩膀。
+    const glance=tracking && !away && w<=12 && Math.abs(side)>.13;
     if (oblique < .35 && (!fs.points || w>=7)) {
-      if (!profile || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
-      if (!profile || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
+      if (!(profile || glance) || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
+      if (!(profile || glance) || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
     }
     if (st === 'twists') {
       // 短发束从发际向外散开。即使远景一束只剩一格也保留不等长的轮廓。
@@ -2915,7 +2916,7 @@
       if (!bound&&h >= 15) px(0, h * 0.22, w, 1, shade(headBand, 1.16));
     }
     if(bound){
-      PH.boundInk.features(c,C,bound,left,top,w,h,facing);
+      PH.boundInk.features(c,C,bound,left,top,w,h,facing,glance);
       c.restore();
       if(!away && C.beard==='long'){px(w*.16,h*.89,w*.68,h*.19,hr);px(w*.24,h,w*.52,h*.19,hr);}
       return top+h*.49;

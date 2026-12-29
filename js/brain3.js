@@ -37,6 +37,7 @@
   }
   // 扭头到极限后还可以斜眼看。无球跑位能侧开肩回看，带球时要给运球手留空间。
   const neckLimit = 1.36, eyeLimit = .5;
+  const peripheralAngle = vision => ((89 + vision * 37) * Math.PI) / 180;
   const shoulderLimit = p => p.hasBall ? .76 : .98;
   const canTurn = p => !p.stun && !p.action && !p.post && !p.screen3 && !p.pose.passHands &&
     !p.pose.laneTwist && !p.pose.stealTwist && p.z<.05;
@@ -197,7 +198,7 @@
       t = self.t,
       up = t.vision;
     const half = ((48 + up * 26) * Math.PI) / 180,
-      wide = ((89 + up * 37) * Math.PI) / 180;
+      wide = peripheralAngle(up);
     // 跑动中切换支撑脚时不要丢掉原本想看的点。只用肩颈实际上能到达的方向更新记忆。
     E.goal = trackPoint(self, (self.hasBall ? E.gaze : E.goal) ?? E.gaze ?? self.face, E.look, up, 1 / 60);
     // 上身有专属动作时按实际肩向观察。其余时候只允许本拍已打开的角度再加一帧转肩行程。
@@ -4639,5 +4640,5 @@
     return session;
   }
 
-  PH.Brain3 = { create, turnGaze, sight, neckLimit, shoulderLimit, canTurn };
+  PH.Brain3 = { create, turnGaze, sight, neckLimit, shoulderLimit, canTurn, peripheralAngle };
 })();
