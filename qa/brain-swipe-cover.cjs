@@ -34,6 +34,25 @@ for(const help of [false,true]){
     assert(protectedBall.try!=null&&!protectedBall.touched&&protectedBall.fg===1,JSON.stringify(protectedBall));
   }
 }
+// 原站位手掌在预计时点前已经碰到球。固定双方并交换更新顺序，触球失败不能再补抽一次。
+for (const reverse of [false,true]) {
+  const fast=gm.K.stepT<.14;
+  const pick=(sd,dx,dy)=>play('peterson','caruso',false,{sd,dx,dy,reverse});
+  const hit=fast?pick(17464,.5,1.2):pick(8441,.8,1.15);
+  const kept=pick(fast?7152:17464,.5,1.2);
+  for(const r of [hit,kept]){
+    assert(r.early&&r.touched&&r.handGap<=PH.render.BALL_R+1e-6,JSON.stringify(r));
+    assert((r.hit-r.try)/60<r.swipeT && !r.blk,JSON.stringify(r));
+  }
+  assert(hit.hit===hit.poke && hit.stl===1 && hit.tov===1 && !hit.fga,JSON.stringify(hit));
+  assert(!kept.struck&&!kept.stl&&!kept.tov&&kept.fg===1,JSON.stringify(kept));
+  if(!fast){
+    assert.equal(kept.hit,kept.try,'起手即触球要以起手当帧量球距');
+    const up=pick(17464,.8,1.15);
+    assert(up.brush?.gap>.086&&up.brush.gap<=PH.render.BALL_R&&up.brush.z<=up.brush.threshold&&up.brush.f<up.hit,JSON.stringify(up));
+    assert(!up.early&&up.blockState?.cut&&up.fga===1&&up.blk===1&&!up.stl,JSON.stringify(up));
+  }
+}
 const chin=run({...setup,off:'gafford',def:'harden',help:true,chin:true});
 assert(chin.took!=null&&chin.try==null&&!chin.struck,JSON.stringify(chin));
 trials.push({...chin,help:true});
