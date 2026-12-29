@@ -356,6 +356,11 @@
     for (const g of defs) {
       if (g.stun > 0.12 || g.screened > 0.12 || g.age > 8) continue;
       const x = g.x - q.x, y = g.y - q.y;
+      // 弱侧空接的起跳点在护筐人身前。人还在篮下、收一步仍能干扰时，不能按全程匀速预测他已离开。
+      if (oop && p.x*q.x<0 && dist(p,H)<5.5 && dist(q,H)>2.6 && dist(g,H)<1.65 && !g.flight) {
+        const reach = 1.45+.4*g.r.blk+.36*clamp((g.h-1.9)/.24);
+        if (dist(g,foot)<reach && dist(project(g,Math.min(time,.14)),foot)<reach) return true;
+      }
       // 近身交叉时，切入人可能在起跳前先撞上防守人，不能只看空接落点。
       if (oop && len(x, y) < 1.5) {
         const gap = dist(project(g, 0.08), project(q, 0.08));
@@ -521,7 +526,12 @@
       }
       if (!slip && (cut || lob)) {
         const remain = oop ? 0.98 : 0.7;
-        if ((H.x - foot.x) * towards.x + (H.y - foot.y) * towards.y < remain) foot = offset(H, towards, -remain);
+        if ((H.x - foot.x) * towards.x + (H.y - foot.y) * towards.y < remain) {
+          // 斜切弱侧的空接只收回越过篮架的纵深，保留横向提前量，避免接球人折返到护筐人手边。
+          const lateral = oop && !requested && !q.human && p.x*q.x<0 && q.x*q.vx>0
+            ? clamp((foot.y-H.y)*towards.x-(foot.x-H.x)*towards.y,-1.55,1.55) : 0;
+          foot = offset(H,towards,-remain,lateral);
+        }
       }
       if (lob) foot.y = Math.min(12.8, foot.y);
       const depthAt = dist(foot, H),
@@ -2220,7 +2230,7 @@
       }
 
       // 外弹和短接应到位后仍记着同一落点，不因从跑动变成等球就当作一次新顺下。
-      const settled = win.kind === 'wait' && (win.route === 'short' || win.route === 'pop');
+      const settled = win.kind === 'wait' && (win.route === 'short' || win.route === 'pop' || win.route === 'low');
       if (win.kind === 'move' || win.kind === 'screen' || settled) {
         const old = mem.intent;
         const cont =
@@ -3818,6 +3828,35 @@
       !linked && clock>2.2 && dist(holder,H)>2.65;
     const blockedLeader = holder && (squeezed || tiredLeader || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
+    // 没有外线威胁、主要靠接球终结的内线，拉开的是突破通道。弱侧低位和正面顺下分开看。
+    const finisher = signal==='auto' && r.three<.62 && r.mid<.68 && skill(r,1)>.68 &&
+      p.play.roll>.6 && p.play.roll>p.play.spot+.2 && !organizer(p);
+    // 余光采样间隙只延续刚才的接应，不用旧位置发起新的跑位。
+    const tracking = old?.route==='low' && elapsed<.55;
+    const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
+    const weakLow = finisher && !linked && !reserved && !view.manualWall && !blockedLeader &&
+      !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
+      p.x*driver.x<0 && dist(driver,H)<6.2;
+    const trail = weakLow && !set && p.stam>10 &&
+      d<7.35 && d>1.32 && Math.abs(driver.x)>.65 &&
+      old?.route!=='roll' && !(old?.route==='cut' && committed) && !options.some(o=>o.route==='slip') &&
+      (dist(driver,H)<3.85 || dist(driver,H)<6 && (driving || tracking && old.forPlayer===driver.id));
+    if (trail) {
+      // 先绕到护筐人的外肩，不穿越队友。补防离开后，由原有的弱侧滑切再往筐边走。
+      for (const x of [2.12,3.15]) {
+        const target = {x:side*x,y:11.6};
+        const length = dist(p,target), time = clamp(length/5,.12,.54);
+        const open = room(defs,target,time), feed = lane(driver,target,defs,dist(driver,target)/14);
+        if (dist(driver,target)<2.35 || room(mates,target,.28)<1.95 || open<1.12 ||
+            lane(p,target,mates,time)<.92 || lane(p,target,defs,time)<.66) continue;
+        const stay = tracking && old.forPlayer===driver.id && dist(old.target,target)<.25;
+        if (!holder && !stay) continue;
+        const value = .92+.18*p.play.roll+.09*t.move+.1*clamp(feed)+.1*clamp(open-1.2)+
+          .11*stay-.08*(x-2.12)-.026*length;
+        add(length<.4?'wait':'move',value,'让开突破路线，在弱侧低位等短传',
+          {route:'low',target,forPlayer:driver.id,sprint:length>1.4});
+      }
+    }
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
     const protectCorner = stationed && !pinned && (driving || showLane>.48);
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
@@ -3964,7 +4003,8 @@
           ? .09*(arcSpot ? p.play.spot-.5 : route==='cut' ? p.play.cut-.5 : 0) : 0) +
         planBias +
         0.19 +
-        0.24 * skill(r, depth) +
+        0.24 * skill(r, depth) -
+        (weakLow && arcSpot && d<6.4 && free ? .38 : 0) +
         0.17 * clamp(open / 2.7) +
         0.16 * clamp(space / 3.7) +
         0.11 * clamp(passLine / 1.15) -
