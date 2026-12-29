@@ -2360,6 +2360,14 @@
         const old=part=>local(take.arm[part+side]);
         const meet=part=>old(part).map((v,i)=>lerpN(k[part+side][i],k.chest[i]+v,take.blend));
         const palm=meet('hand'), shoulder=meet('sh'), el=old('el'), h=old('hand'), sh=old('sh');
+        // 运球手要从球顶绕外侧托到底，不能从球心抄近路。辅手继续由护球侧迎上来。
+        if (side===main) {
+          const arc=4*take.blend*(1-take.blend);
+          const outside=[sd*s*.8-c*.6,-sd*c*.8-s*.6];
+          const back=(palm[0]-center[0])*outside[0]+(palm[1]-center[1])*outside[1];
+          const swing=arc*Math.max(0,.128-back);
+          for (let i=0;i<2;i++) palm[i]+=outside[i]*swing;
+        }
         const move=shoulder.map((v,i)=>v-k['sh'+side][i]);
         for (const part of ['sh','el','hand','fg']) k[part+side]=k[part+side].map((v,i)=>v+move[i]);
         gripArm(k,side,palm,false,true,true);
