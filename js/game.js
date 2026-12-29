@@ -3364,12 +3364,12 @@
     (replaySounds ||= []).push(name);
   }
   let audioSink = null;
-  function sfx(n) {
+  function sfx(n, ...args) {
     if (G.mode === 'demo') return;
     if (COURT_SOUNDS.has(n)) recordSound(n);
     else if (COURT_CUES[n]) recordSound(COURT_CUES[n]);
     audioSink?.('play', n);
-    if (PH.audio) PH.audio.play(n);
+    if (PH.audio) PH.audio.play(n, ...args);
   }
   // 只看这一帧真正走过的比赛时间。两只表同时进入读秒时，先到期的那只优先，同秒归零优先比赛表。
   function clockCue(shotBefore, shot, gameBefore = 0, game = 0) {
@@ -6182,10 +6182,11 @@
   function reboundSound(team, localTeam) {
     return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
   }
-  function reboundTipCue() {
+  function reboundTipCue(pl) {
     // 仍是活球，双方听同一个平调提示。联机走普通音效通道，不发篮板归属事件。
     if (G.phase !== 'live' || G.intro || G.replay || G.ball.dead || PH.tapeView?.open) return;
-    sfx('reboundTip');
+    if (managerCourt()) sfx('reboundTip', managerBoardLevel(pl, TM(pl) === G.off));
+    else sfx('reboundTip');
   }
   function reboundCue(pl, level) {
     if (G.phase !== 'live' || G.mode === 'demo' || G.replay || G.ball.dead || PH.tapeView?.open) return;
@@ -11286,13 +11287,17 @@
       side: b.vx > 0 ? -1 : 1, col: interceptionStyle(team, interceptionTeam()).col,
       possession: kind, level, pid: pl.id });
   }
+  function managerBoardLevel(pl, offensive) {
+    // 点板与同位置摘板用相同音量档位。只看实际争抢者，不要求对位人恰好在身边。
+    const team = TM(pl);
+    const crowded = G.players.some(o => !o.off && TM(o) !== team && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6);
+    return (offensive ? 2 : 1) + Number(crowded);
+  }
   function managerPossession(pl, kind, hold = K.stlPokeHitT) {
     if (G.phase !== 'live' || G.intro || G.replay || PH.tapeView?.open || G.ball.dead) return;
     const team = TM(pl), local = interceptionTeam();
     const board = kind === 'dreb' || kind === 'oreb';
-    // 只看实际争抢者，不要求对位人恰好在身边，也不依赖真人操作圈。
-    const crowded = board && G.players.some(o => !o.off && TM(o) !== team && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6);
-    const level = board ? (kind === 'oreb' ? 2 : 1) + Number(crowded)
+    const level = board ? managerBoardLevel(pl, kind === 'oreb')
       : kind === 'loose' ? 1 : kind === 'recover' ? 2 : 3;
     const style = interceptionStyle(team, local);
     if (kind !== 'steal') managerTouch(pl, kind, level);
@@ -14618,7 +14623,7 @@
     p.action.rbS = 'tip'; p.action.rbT = p.action.t; p.action.tipSide = board.side;
     p.action.tipReason = reason; p.action.tipFinger = board.finger;
     if (p.action.rodSecond && skOf(p, 'rodman')) fireSkill(p);
-    reboundTipCue(); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
+    reboundTipCue(p); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
   }
   function rodTip(p, board) {
     const b = G.ball, a = p.action, h = hoopDir(p);
@@ -14636,7 +14641,7 @@
       p.pose.board = { ...board, trail: 1 }; a.tipSide = board.side; a.tipReason = 'skill';
       b.boardTip = p.id; b.boardTips = 1;
     }
-    fireSkill(p); reboundTipCue(); float('单手拨球', p, '#ffd24a');
+    fireSkill(p); reboundTipCue(p); float('单手拨球', p, '#ffd24a');
   }
   // 篮板动作（参考 2K 的篮板包）：单手摘板 / 双手抓板 / 护球落地 / 强抢 / 拍球。按弹跳、篮板、力量解锁，落地后摇不同
   function rebStyle(p) {
@@ -14655,7 +14660,7 @@
     if (st === 'tip') {
       // 够不稳：手指拨一下，球弹向自己身前，再落地去捡
       const h = hoopDir(p); b.vx = -h.x * K.rbTipV + rr(-0.5, 0.5); b.vy = -h.y * K.rbTipV + rr(-0.3, 0.3); b.vz = rr(1.2, 2); b.noPick = K.rbTipNP; b.lastTouch = p.id;
-      reboundTipCue(); float('拨球', p, '#cfd8f0'); return true;
+      reboundTipCue(p); float('拨球', p, '#cfd8f0'); return true;
     }
     if (st === 'rip') { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1; o.vx += dx / d * K.rbRipPush; o.vy += dy / d * K.rbRipPush; sfx('bump'); float('强抢', p, '#ffd24a'); }
     if (st === 'chin') p.chinT = G.time + K.rbChinT;
