@@ -227,7 +227,7 @@
             ...point(q),
             hasBall: q.hasBall,
             gathered: q.gathered,
-            ...(q.tm === self.tm && {lead:q.lead, support:q.support, screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom}),
+            ...(q.tm === self.tm && {lead:q.lead, support:q.support, rimFinisher:rimFinisher(q), screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom}),
             r: q.r,
             h: q.h,
             body: q.body,
@@ -313,6 +313,8 @@
   // 靠近底线的长两分和底角共用同一个判断，左右场镜像。
   const deepSide = p => Math.abs(p.x) > 4.35 && p.y > H.y - 1.35;
   const skill = (r, d) => (d < 2.45 ? Math.max(r.lay, r.dunk, r.sdunk || 0) : d >= 6.73 ? r.three : r.mid);
+  const rimFinisher = q => q.r.three<.62 && q.r.mid<.68 && skill(q.r,1)>.68 &&
+    q.play.roll>.6 && q.play.roll>q.play.spot+.2 && !organizer(q);
   // 分开看中投和三分。空位不能补出射程，勉强能投时还要和本人更擅长的得分方式比较。
   const jumpTouch = (r, arc) => arc ? r.three : r.mid;
   const canJumpShoot = touch => touch >= .58;
@@ -577,14 +579,17 @@
         point:F.passPoint(path, u * duration), time:wind + u * duration
       })) : null;
       // 传球越过第一人，接球侧的防守人仍可能横切最后一段。按落球高度和他刹车后能碰到的位置验线。
-      const tail = opening && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
+      // 给接球终结型内线送到篮下时，也要给协防人留一次刹车回扑的时间。已起跳分球和空接另按原来的窗口判断。
+      const feedLow = inside && q.rimFinisher && q.visible && !q.human && !requested && view.signal==='auto' &&
+        !p.gathering && !p.dead && !view.pick && !view.link && !oop && !lob && clock>2.5;
+      const tail = (opening || feedLow) && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
       const restart = view.checkWing && !cut && depthAt > 5 && speed(q) < 2.5;
       let catchRoom = space;
       // 峰值能越人，起点和落点仍可能被碰。击地球弹起前也不能穿过防守人的身体。
       for (const g of defs) {
         // 刚洗完球时，按零速度外推会把侧翼当成空位。先沿当前惯性走，再估计能回扑多远。
         // 只影响接稳后的投、突、传价值，不改传线、弹道或接球判定。
-        if (restart && g.visible && !g.down && dist(g,H) <= depthAt + .2) {
+        if ((restart || feedLow) && g.visible && !g.down && dist(g,H) <= depthAt + .2) {
           const turn = Math.max(.14, g.stun, g.screened, g.flight);
           if (turn < arrival) {
             const at = project(g, turn);
@@ -769,8 +774,9 @@
         arrival,
         passLine: Math.max(0, separation),
         passLimit: limit,
-        receiveSpace: Math.max(0, space),
-        canRecover: exposure > 0 && recoveryRoom < 0.95,
+        // 低位接应的空位和顺下判断与接球威胁共用同一份回扑后空间。
+        receiveSpace: Math.max(0, feedLow ? catchRoom : space),
+        canRecover: (exposure > 0 || feedLow) && recoveryRoom < 0.95,
         inside
       });
     }
@@ -3829,8 +3835,7 @@
     const blockedLeader = holder && (squeezed || tiredLeader || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
     // 没有外线威胁、主要靠接球终结的内线，拉开的是突破通道。弱侧低位和正面顺下分开看。
-    const finisher = signal==='auto' && r.three<.62 && r.mid<.68 && skill(r,1)>.68 &&
-      p.play.roll>.6 && p.play.roll>p.play.spot+.2 && !organizer(p);
+    const finisher = signal==='auto' && rimFinisher(p);
     // 余光采样间隙只延续刚才的接应，不用旧位置发起新的跑位。
     const tracking = old?.route==='low' && elapsed<.55;
     const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
