@@ -20,7 +20,9 @@ const scenes=[
   ['curry','front',{wall:true,control:true}],['curry','right',{reverse:true,control:true}],
   ['curry','front',{error:0}],['curry','right',{hold:true}],['curry','front',{fga:3}],
   ['curry','set',{range:8.8}],['curry','set',{range:7.7,control:true}],
-  ['sga','front',{fga:3}],['kyrie','contact',{fga:6}]
+  ['sga','front',{fga:3}],['kyrie','contact',{fga:6}],
+  // 原站位在高采样率下还会碰到已离手的球。正对位另验碰臂后的踉跄、撑地和吹罚。
+  ['kyrie','contact',{guardX:0}],['kyrie','contact',{guardX:0,fga:6}],['kyrie','contact',{guardX:0,foul:true}]
 ];
 
 function load(old) {
@@ -38,7 +40,7 @@ function load(old) {
 }
 
 // 沿用 jump-foul-contact 的欧文对布克。始终打开判罚采样，两个种子分别覆盖碰臂未吹和吹罚。
-function contact(PH,foul) {
+function contact(PH,foul,guardX=-.05) {
   const {T3,game}=PH,{G}=game;
   T3.stop(); game.seed(foul?87192:13);
   const slots=['kyrie','tatum','queta','edwards','booker','gobert'].map(arch=>({arch,role:'human'}));
@@ -49,7 +51,7 @@ function contact(PH,foul) {
   for(const q of G.players) Object.assign(q,{x:q.id%2?6:-6,y:3+2*Math.floor(q.id/2),hasBall:p===q,stam:100,
     action:null,vx:0,vy:0,vz:0,z:0,speed:0,stun:0,cd:0,stance:false});
   Object.assign(p,{x:0,y:PH.render.HOOP.y-7.1,face:Math.PI/2,gotT:8});
-  Object.assign(d,{x:-.05,y:p.y+.9,face:Math.atan2(-.9,.05),stance:true});
+  Object.assign(d,{x:guardX,y:p.y+.9,face:Math.atan2(-.9,-guardX),stance:true});
   Object.assign(G.ball,{state:'held',holder:p.id,lastTouch:p.id,x:0,y:p.y,z:1.05,dead:false});
   return p;
 }
@@ -61,7 +63,7 @@ function play(PH,hz,key,dir,opt={}) {
   const hit=dir==='contact',commands=[],prior=[],frames=[];
   let p;
   if(hit) {
-    p=contact(PH,opt.foul);
+    p=contact(PH,opt.foul,opt.guardX);
     if(opt.fga!=null) G.stats[p.id].fga=opt.fga;
   }
   else {
@@ -123,6 +125,12 @@ function play(PH,hz,key,dir,opt={}) {
   }
   const {follow,extra}=frames[0].saved.pose.shotLand||{};
   const m=measure(frames,hz,dx,dir==='set'?1:dy,bend(pre));
+  const blocked=hit && !!a.blocked;
+  if(blocked) {
+    // 仍跑原来的防守位置和种子。封盖后已经换球权，落地不得继续本次投篮的无人收步。
+    assert(hz===120 && opt.guardX==null && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
+    assert(G.stats[4].blk===1 && G.ball.holder===4 && frames[0].physics[12]==='held',label+' 封盖未记账或未完成球权交接');
+  }
   if(opt.jump) assert(frames[delay].pos>0 && frames[delay].reb,label+' 按下争板时未立即起跳');
   if(opt.run) assert(frames[delay+ceil(.2*hz)].anim==='run',label+' 接跑未接管');
   if(opt.jump||opt.run) assert(frames.slice(delay+ceil(.20*hz)).every(f=>!f.saved.pose.shotLand),label+' 接管后有后摇残留');
@@ -135,7 +143,7 @@ function play(PH,hz,key,dir,opt={}) {
   };
   const state={commands,prior,release,events};
   if(opt.control) state.after=frames.map(f=>f.physics);
-  return {label,group,key,dir,opt,hz,delay,entry,follow,extra,m,state};
+  return {label,group,key,dir,opt,hz,delay,entry,follow,extra,blocked,m,state};
 }
 
 // 由实绘大腿和小腿夹角得屈膝角，完全伸直为 0 度。
@@ -261,16 +269,20 @@ function check(rows) {
       if(opt.edge) assert(m.endX<=7.36,'侧漂越界 '+detail);
       continue;
     }
-    assert(follow,label+' 缺少惯性动作');
+    if(!r.blocked) assert(follow,label+' 缺少惯性动作');
     if(opt.run||opt.jump) {
       assert(m.ms<=1000*r.delay/hz+160,'动作未及时交还控制 '+detail);
       if(opt.run) assert(m.endX<-1 && m.peak<200,'推杆接跑受阻 '+detail);
       else assert(m.head<340 && m.knee<310 && m.foot<270 && m.hand<850,'追板接管关节跳变 '+detail);
       continue;
     }
-    assert(m.peak-m.advance<35 && m.advance>540 && m.advance<1650 && m.turn<65,'收步方向或场地位移异常 '+detail);
     assert(m.air<10 && m.skid<45 && m.snap<50,'支撑脚离地或贴地滑移 '+detail);
     assert(m.flex<35 && m.hip<125 && m.head<160 && m.knee<130 && m.foot<145 && m.hand<440,'关节跳变 '+detail);
+    if(r.blocked) {
+      assert(!follow && m.peak<1 && m.turn<1 && m.glide===0,'被盖后继续收步 '+detail);
+      continue;
+    }
+    assert(m.peak-m.advance<35 && m.advance>540 && m.advance<1650 && m.turn<65,'收步方向或场地位移异常 '+detail);
     if(dir==='contact') {
       if(opt.foul || opt.fga===6) assert(follow==='fall' && m.low<220 && m.support<95 && m.ms>780,'未下沉撑地 '+detail);
       else assert(follow==='stagger' && m.low>270 && m.low<550 && m.ms>825,'碰臂后失衡程度异常 '+detail);

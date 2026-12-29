@@ -108,11 +108,12 @@ function trial(mode,kind) {
 // 欧文碰臂后撑地，分别在最低点、起身、出球进筐或判罚即将切换时按抢板。
 // 头部要量完整三维距离，只看高度会漏掉刚起身又突然向后仰的情况。
 function floorTrial(hz,frame,finish) {
-  const reset=finish==='ft', foul=finish==='foul'||reset;
+  const reset=finish==='ft', foul=finish==='foul'||reset, blocked=finish==='blocked';
   const label=reset ? '倒地转罚球/'+hz : '倒地追板/'+hz+'/'+frame+'/'+finish;
   T5.stop();
   const p=contact(P,foul), idle=A.zeroInp(), dt=1/hz;
-  if (finish==='dead') game.seed(20);
+  // 同一站位、同一触地后第 41 帧。原种子 20 现被封盖，另用 14 复现倒地起跳后进球。
+  if (blocked || finish==='dead') game.seed(blocked ? 20 : 14);
   G.stats[p.id].fga=foul ? 0 : 6;
   let shot,air=false,land,prev,peakHead=0,peakHip=0,plannedEnd,earlyWhistle=false;
   for (let n=0; n<3*hz; n++) {
@@ -125,10 +126,26 @@ function floorTrial(hz,frame,finish) {
     if (air && land==null && !p.z) {
       land=n;
       assert(shot.shotTouches?.[4]?.side && !!shot.shootingFoul===foul,label+' 碰臂判罚不符');
+      if (blocked) {
+        assert(shot.blocked && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 未复现原回合封盖');
+        assert(G.stats[4].blk===1 && G.ball.state==='loose' && G.ball.holder===-1,label+' 封盖未记账或未形成散球');
+        // 普通屈膝缓冲要保留，不能携带倒地追板的平移或禁捡距离。
+        const landing=p.pose.shotLand;
+        assert(landing && !landing.follow && landing.dx===0 && landing.dy===0 && !p.followOffset,
+          label+' 被盖落地未原地缓冲');
+        continue;
+      }
       assert.equal(p.pose.shotLand?.follow,'fall',label+' 未触发倒地');
       plannedEnd=n+p.pose.shotLand.duration*hz;
     }
     if (land==null) continue;
+    if (blocked) {
+      assert(!p.pose.shotLand?.follow && !p.followOffset,label+' 被盖后残留倒地动作');
+      if (!jump) continue;
+      assert(!p.pose.shotLand && G.phase==='live' && G.ball.state==='loose' && p.z>0 && p.action?.type==='block' && !p.action.reb,
+        label+' 封盖散球未立即起跳或误作弹框篮板');
+      return;
+    }
     if (reset) {
       // 这次早哨重摆比完整起身更早。必须检查换到罚球线的第一帧，下一拍旧脚印已被普通更新清掉。
       if (G.phase==='foul' && p.pose.shotLand) earlyWhistle=true;
@@ -165,6 +182,6 @@ function floorTrial(hz,frame,finish) {
 }
 
 for (const mode of [1,3,5]) for (const kind of ['still','tap','move','jump','score']) trial(mode,kind);
-for (const args of [[30,11,'live'],[60,22,'live'],[60,45,'loose'],[60,41,'dead'],[120,84,'foul'],[120,null,'ft']])
+for (const args of [[30,11,'live'],[60,22,'live'],[60,45,'loose'],[60,41,'blocked'],[60,41,'dead'],[120,84,'foul'],[120,null,'ft']])
   floorTrial(...args);
-console.log('PASS 1v1、3v3、5v5 冲刺后争板 15 场、倒地追板 5 场、提前转罚球 1 场，覆盖被动捡板、主动接管、进球、罚球和后续球权');
+console.log('PASS 1v1、3v3、5v5 冲刺后争板 15 场、倒地追板 5 场、封盖散球 1 场、提前转罚球 1 场，覆盖被动捡板、主动接管、进球、罚球和后续球权');

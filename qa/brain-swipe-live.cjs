@@ -63,6 +63,10 @@ function match(i){
       tries.delete(swipe);delete row.sample;
       if(!swipe.done||swipe.cutAt!==G.time){row.interrupted=f;continue}
       row.hit=f;
+      if(swipe.cutDt===0){
+        assert(swipe.liveSwipe&&swipe.touched&&row.visible!=null,'提前截球必须有主动预判、同侧挥臂与本帧触球');
+        row.early=true;
+      }
       if(swipe.cutChance!=null)row.chance=+swipe.cutChance.toFixed(3);
       if(swipe.touched)row.touched=true;
       if(!swipe.poked)continue;

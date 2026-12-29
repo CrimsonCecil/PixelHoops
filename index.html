@@ -14,7 +14,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '-brain-choice-v1">');
-document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v1">');
+document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v2">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
 document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1-era-v1">');
@@ -540,6 +540,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','team3','main'].includes(name) ? '-assist-touch-2' : '') +
     (['game','render'].includes(name) ? '-jumper-push-1' : '') +
     (['game','render','playerdetail','main'].includes(name) ? '-rise-release-1' : '') +
+    (['game','render','playerdetail','main','team3','brain3'].includes(name) ? '-shot-prep-1' : '') +
     (['game','render','team5','render5'].includes(name) ? '-landing-3' : '') +
     (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
     (name === 'brain3' ? '-catch-closeout-v2' : '') +
@@ -555,10 +556,14 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'brain3' ? '-trapped-shot-v1' : '') +
     (['brain3','team3'].includes(name) ? '-rim-cover-1229' : '') +
     (name === 'game' || name === 'team3' ? '-swipe-help-v1' : '') +
+    (name === 'game' ? '-swipe-lift-v1' : '') +
     (['brain3','team3'].includes(name) ? '-threat-read-v2' : '') +
+    (['brain3','team3','game'].includes(name) ? '-drive-dish-1230' : '') +
     (name === 'team3' ? '-guard-stick-v1' : '') +
     (['team3','brain3'].includes(name) ? '-manager-check-rotate-v1' : '') +
     (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
+    (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
+    (['game','team3','brain3'].includes(name) ? '-finish-chain-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

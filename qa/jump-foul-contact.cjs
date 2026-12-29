@@ -2,9 +2,9 @@
 // 弧顶按投篮键，防守人保持举手或按封盖。用同一随机种子对照远扑、打手和干净封盖。
 'use strict';
 const assert = require('node:assert/strict');
-const PH = require('./replay-record.cjs').load();
-if (process.argv[2]) PH.TUNE.load(JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8')));
-const { game, T3 } = PH, { G, t5: A } = game, dt = 1 / 60;
+const { loadVersion } = require('./new-shots.cjs');
+const profile = process.argv[2] && JSON.parse(require('node:fs').readFileSync(process.argv[2], 'utf8'));
+const dt = 1 / 60;
 
 function pointArm(h, a, b) {
   const v = b.map((x, i) => x - a[i]), w = h.map((x, i) => x - a[i]);
@@ -13,7 +13,24 @@ function pointArm(h, a, b) {
   return Math.hypot(...w.map((x, i) => x - v[i] * t));
 }
 
-function take(mode, { x = 0, y = 2.1, lead = .12, guard = 'mcdaniels', shooter = 'chazlanier', seed = 87192, drought = 0, fouls = true } = {}) {
+// 独立找出实际相交的点。手掌至前臂前 20% 用 12.6 cm，其余前臂用 10.6 cm。
+// 只在首次打手记录时沿防守前臂取样，不给半径加容差。投篮侧上臂也能被碰到。
+function armHit(f, s, side, hands) {
+  if (s['hand'+side][2] < s.chest[2]) return false;
+  for (const hand of hands) {
+    const h = f['hand'+hand], e = f['el'+hand];
+    for (let n = 0; n <= 100; n++) {
+      const q = h.map((v, i) => v + (e[i] - v) * n / 100);
+      const r = n < 20 ? .126 : .106;
+      if (pointArm(q, s['hand'+side], s['el'+side]) <= r ||
+          pointArm(q, s['el'+side], s['sh'+side]) <= r) return true;
+    }
+  }
+  return false;
+}
+
+function shoot(PH, mode, { x = 0, y = 2.1, lead = .12, guard = 'mcdaniels', shooter = 'chazlanier', seed = 87192, drought = 0, fouls = true } = {}) {
+  const { game, T3 } = PH, { G, t5: A } = game;
   T3.stop(); game.seed(seed);
   if (mode === 3) {
     const slots = [shooter, 'tatum', 'queta', 'edwards', guard, 'gobert'].map(arch => ({ arch, role: 'human' }));
@@ -38,27 +55,44 @@ function take(mode, { x = 0, y = 2.1, lead = .12, guard = 'mcdaniels', shooter =
     if (q === d) { o.a1 = !!a && !a.released && a.ideal - a.t < lead; o.a3 = !o.a1; }
     return o;
   };
-  // 分别测量最后持球帧与本次松键。两者之间仍在蹬地、伸臂，也可能刚好被盖。
-  function gaps(s, b) {
-    const f = PH.dishRig(d), palms = [f.handL, f.handR];
-    return { hand: Math.min(...palms.map(h => pointArm(h, s.elR, s.handR))),
-      ball: Math.min(...palms.map(h => Math.hypot(...h.map((v, j) => v - b[j])))) };
+  // 持球帧直接读场上球心。松键时引擎已更新伸臂姿势，球还没进入弹道，
+  // 按 heldShotPos 的右手定点跳投分支重建这一瞬的球心。
+  function gaps(releasing, touch) {
+    const s = PH.dishRig(p), f = PH.dishRig(d), arm = d.action?.verticalArm;
+    const hands = arm ? [arm < 0 ? 'L' : 'R'] : ['L', 'R'], palms = hands.map(h => f['hand'+h]);
+    const b = !releasing ? [G.ball.x, G.ball.y, G.ball.z] : s.ball && p.pose.shotGather ? s.ball :
+      s.handR.map((x, i) => .86*x + .14*s.handL[i] + (i === 2 ? .12 : 0));
+    const hand = Math.min(...palms.map(h => pointArm(h, s.elR, s.handR)));
+    const ball = Math.min(...palms.map(h => Math.hypot(...h.map((v, j) => v - b[j]))));
+    if (touch) {
+      assert.equal(!!touch.ball, ball <= PH.render.BALL_R + .12, '首次碰球按该拍的手球距离判定');
+      if (!touch.ball) assert(armHit(f, s, touch.side, hands), '首次打手时可见手臂必须相交');
+    }
+    return { hand, ball, t: action.t };
   }
-  let action, hand, ball, release;
+  let action, hand, ball, release, firstAt;
   for (let i = 0; i < 180; i++) {
     if (!G.lastShot && p.action?.type === 'shot') {
       if (!action) {
         action = p.action;
+        // 每名防守人只记最先碰到的部位。松键时双方手位可能已经分离或交错。
+        assert(!action.shotTouches?.[d.id]);
+        action.shotTouches = new Proxy(action.shotTouches || {}, {
+          set(log, id, touch) {
+            if (id === String(d.id)) {
+              assert(!firstAt && !action.released, '接触只登记一次且在球离手前');
+              firstAt = gaps(action.relT != null, touch);
+            }
+            return Reflect.set(log, id, touch);
+          }
+        });
         let old = action.released;
         Object.defineProperty(action, 'released', { configurable: true, get() { return old; }, set(v) {
-          if (v && !old) {
-            const s = PH.dishRig(p);
-            release = gaps(s, s.handR.map((x,i) => .86*x + .14*s.handL[i] + (i === 2 ? .12 : 0)));
-          }
+          if (v && !old) release = gaps(true);
           old = v;
         } });
       }
-      ({ hand, ball } = gaps(PH.dishRig(p), [G.ball.x, G.ball.y, G.ball.z]));
+      ({ hand, ball } = gaps(false));
     }
     if (mode === 1) game.tick(dt, button);
     else T3.tick(dt, Object.fromEntries(G.players.map(q => [q.id, button(q)])));
@@ -67,21 +101,25 @@ function take(mode, { x = 0, y = 2.1, lead = .12, guard = 'mcdaniels', shooter =
   assert(action && G.lastShot?.who === p.id && action.pts === 3 && action.v === 'set');
   assert(!action.lefty, '此组量右侧投篮前臂');
   const st = G.stats[p.id];
-  return { hand, ball, release, foul: !!action.shootingFoul, by: action.foulDef, defender: d.id, pf: G.stats[d.id].pf || 0,
+  assert.equal(!!firstAt, !!action.shotTouches?.[d.id]);
+  return { hand, ball, release, firstAt, foul: !!action.shootingFoul, by: action.foulDef, defender: d.id, pf: G.stats[d.id].pf || 0,
     first: action.shotTouches?.[d.id], attempts: [st.fga, st.tpa, st.fg, st.tp], blocks: G.stats[d.id].blk,
     last: G.ball.lastTouch, holder: G.ball.holder, dead: G.ball.dead, phase: G.phase, free: G.ft?.id,
     trip: G.ft?.total || 0, and: G.ft?.and || 0, points: G.score[0], blocked: !!G.lastShot.blocked,
     contest: G.lastShot.contest, drought: G.foulDrought };
 }
 
-function madeThree(r, andOne) {
+function checkThree(PH, r, andOne, tipped = false) {
+  const { game, T3 } = PH, { G, t5: A } = game;
   assert.deepEqual(r.attempts, [1,1,1,1]);
   assert(r.dead && r.holder === -1 && r.last === 0 && !r.blocks && !r.blocked && r.points === 3);
   if (andOne) {
     assert(r.first?.side === 'R' && !r.first.ball && r.foul && r.by === r.defender && r.pf === 1);
     assert(r.phase === 'foul' && r.free === 0 && r.and === 3 && r.trip === 1, '投手获得一次加罚');
   } else {
-    assert(!r.first && !r.foul && !r.pf && !r.trip && r.phase === 'dead', '无接触三分入账');
+    if (tipped) assert(r.first?.ball && !r.first.side, '球曾被触及，未形成封盖');
+    else assert(!r.first, '无接触三分');
+    assert(!r.foul && !r.pf && !r.trip && r.phase === 'dead', '三分入账，无犯规');
     // 继续走到发球，不从最后触球人猜下一回合的球权。
     for (let i=0; i<600 && G.phase==='dead'; i++) {
       if (G.mode==='t3') T3.tick(dt,{}); else game.tick(dt,A.zeroInp);
@@ -90,43 +128,16 @@ function madeThree(r, andOne) {
   }
 }
 
-for (const mode of [1, 3]) {
-  const far = take(mode), dry = take(mode, { seed: 61, drought: 7 });
-  assert(far.hand > .65 && far.ball > .65 && far.contest > .3, '远扑真实干扰但没接触');
-  assert(!far.foul && !far.trip && !far.pf && far.points === 3, '远扑不送加罚');
-  assert(!dry.foul && dry.drought === 7, '无接触不累计罚球荒');
-
-  // 保留拉尼尔原回合。新举球线下原站位已不是深打手。C1 的 3V3 仍在手掌接触半径内擦到右臂。
+function run(PH, legacy) {
+  if (profile) PH.TUNE.load(profile);
+  const { game } = PH, radius = PH.render.BALL_R + .12;
+  assert.equal(radius, .255, '跳投封盖使用 13.5 cm 球半径和 12 cm 触球余量');
+  const c1 = game.K.shotJump === .15 && game.K.foulJump === .08;
+  const take = shoot.bind(null, PH), madeThree = checkThree.bind(null, PH);
   const oldStrike = { guard: 'booker', x: -.05, y: .9, lead: .10 };
-  const edge = take(mode, oldStrike);
-  assert(edge.ball > .35 && edge.hand > .11 && edge.hand < .16);
-  const graze = edge.hand <= .126; // armOverlap 的手掌半径，只用于复核原站位的边缘接触
-  if (!process.argv[2]) assert(!graze, '默认参数下两种模式均未碰到前臂');
-  if (game.K.shotJump === .15 && game.K.foulJump === .08)
-    assert.equal(graze, mode === 3, 'C1 只有 3V3 擦到前臂');
-  madeThree(edge, graze);
-  const oldOff = take(mode, { ...oldStrike, fouls:false });
-  assert(!oldOff.foul && !oldOff.pf && !oldOff.trip);
-
-  // 布克站位、按键和随机种子不变。换成欧文的个人包，右前臂确实进入深接触范围。
-  const original = { ...oldStrike, shooter: 'kyrie' };
-  const grazeArm = take(mode, original);
-  assert(grazeArm.hand < .126 && grazeArm.release.hand < .126 && grazeArm.ball > PH.render.BALL_R + .12);
-  madeThree(grazeArm, true);
-  // 保留深打手阈值。向投篮侧横移六厘米，持球末帧和松键瞬间都要在九厘米内。
-  const strike = { ...original, x: -.11 };
-  const touch = take(mode, strike);
-  for (const f of [touch, touch.release])
-    assert(f.hand < .09 && f.ball > PH.render.BALL_R + .12, '防守手碰到投篮前臂、没碰球');
-  madeThree(touch, true);
-  for (const pos of [original, strike]) {
-    const off = take(mode, { ...pos, fouls: false });
-    assert(!off.foul && !off.pf && !off.trip, '关闭犯规时不送罚球');
-  }
-
-  const short = take(mode, { x: .58, y: 1 });
-  assert(short.ball > PH.render.BALL_R + .12 && !short.blocked && !short.foul, '没够到球或手臂不能判封盖或打手');
+  const framesBeforeRelease = r => Math.round((r.release.t - r.firstAt.t) / dt);
   const oldBlock = { x: -.25, y: 1.05, lead: .12 };
+  const gaps = r => [r.hand.toFixed(4), r.ball.toFixed(4)];
   function cleanBlock(clean) {
     assert(clean.release.ball <= PH.render.BALL_R + .12 && clean.release.hand > .126);
     assert(clean.blocked && !clean.foul && !clean.pf && !clean.trip, '手先碰球仍可完成干净封盖');
@@ -134,26 +145,137 @@ for (const mode of [1, 3]) {
     assert(!clean.dead && clean.phase === 'live' && clean.holder === -1, '封盖后活球待争抢');
     assert.deepEqual(clean.attempts, [1,1,0,0]);
   }
-  // 原 1.05 米边界在松手帧跨过碰撞半径，分别锁定两种模式和两套参数的实际结果。
-  const boundary = take(mode, oldBlock);
-  assert(boundary.ball > PH.render.BALL_R + .12, '最后持球帧还没碰球');
-  const hit = boundary.release.ball <= PH.render.BALL_R + .12;
-  if (!process.argv[2]) assert.equal(hit, mode === 1);
-  if (game.K.shotJump === .15 && game.K.foulJump === .08) assert.equal(hit, mode === 3);
-  if (hit) cleanBlock(boundary); else madeThree(boundary, false);
-  cleanBlock(take(mode, { ...oldBlock, y: .95 }));
-  const miss = take(mode, { ...oldBlock, y: 1.15 });
-  for (const f of [miss, miss.release])
-    assert(f.ball > .30 && f.hand > .31, '出手前后既未碰球也没碰手臂');
-  madeThree(miss, false);
-  const clean = take(mode, { ...oldBlock, x: -.27, y: 1 });
-  assert(clean.ball <= PH.render.BALL_R + .12 && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
-  cleanBlock(clean);
-  const gaps = r => [r.hand.toFixed(4),r.ball.toFixed(4)];
-  console.log(mode+'v'+mode, '前臂 / 球心距离 (m)', {
-    oldStrike:gaps(edge), strike:gaps(touch), boundary:gaps(boundary.release), miss:gaps(miss), block:gaps(clean)
-  });
+
+  // 先回放 306fd33 原站位、原阈值、原计分和球权断言。
+  function previous(mode) {
+    // 306fd33 的拉尼尔原站位只在 C1 的 3V3 擦到右臂。
+    const edge = take(mode, oldStrike);
+    assert(edge.ball > .35 && edge.hand > .11 && edge.hand < .16);
+    const graze = edge.hand <= .126; // armOverlap 的手掌半径，只用于复核原站位的边缘接触
+    if (!profile) assert(!graze, '默认参数下两种模式均未碰到前臂');
+    if (c1)
+      assert.equal(graze, mode === 3, 'C1 只有 3V3 擦到前臂');
+    madeThree(edge, graze);
+    const oldOff = take(mode, { ...oldStrike, fouls:false });
+    assert(!oldOff.foul && !oldOff.pf && !oldOff.trip);
+
+    // 布克站位、按键和随机种子不变。换成欧文的个人包，右前臂确实进入深接触范围。
+    const original = { ...oldStrike, shooter: 'kyrie' };
+    const grazeArm = take(mode, original);
+    assert(grazeArm.hand < .126 && grazeArm.release.hand < .126 && grazeArm.ball > PH.render.BALL_R + .12);
+    madeThree(grazeArm, true);
+    // 保留深打手阈值。向投篮侧横移六厘米，持球末帧和松键瞬间都要在九厘米内。
+    const strike = { ...original, x: -.11 };
+    const touch = take(mode, strike);
+    for (const f of [touch, touch.release])
+      assert(f.hand < .09 && f.ball > PH.render.BALL_R + .12, '防守手碰到投篮前臂、没碰球');
+    madeThree(touch, true);
+    for (const pos of [original, strike]) {
+      const off = take(mode, { ...pos, fouls: false });
+      assert(!off.foul && !off.pf && !off.trip, '关闭犯规时不送罚球');
+    }
+
+    // 原 1.05 米边界在松手帧跨过碰撞半径，分别锁定两种模式和两套参数的实际结果。
+    const boundary = take(mode, oldBlock);
+    assert(boundary.ball > PH.render.BALL_R + .12, '最后持球帧还没碰球');
+    const hit = boundary.release.ball <= PH.render.BALL_R + .12;
+    if (!profile) assert.equal(hit, mode === 1);
+    if (c1) assert.equal(hit, mode === 3);
+    if (hit) cleanBlock(boundary); else madeThree(boundary, false);
+    cleanBlock(take(mode, { ...oldBlock, y: .95 }));
+    const miss = take(mode, { ...oldBlock, y: 1.15 });
+    for (const f of [miss, miss.release])
+      assert(f.ball > .30 && f.hand > .31, '出手前后既未碰球也没碰手臂');
+    madeThree(miss, false);
+    const clean = take(mode, { ...oldBlock, x: -.27, y: 1 });
+    assert(clean.ball <= PH.render.BALL_R + .12 && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
+    cleanBlock(clean);
+    console.log('306fd33', mode+'v'+mode, '前臂 / 球心距离 (m)', {
+      oldStrike:gaps(edge), strike:gaps(touch), boundary:gaps(boundary.release), miss:gaps(miss), block:gaps(clean)
+    });
+  }
+
+  function current(mode) {
+    // 原回合仍跑一遍。拉尼尔、欧文先有接触，松键时手臂已离开原位。
+    const kyrie = { ...oldStrike, shooter: 'kyrie' };
+    const oldArm = [oldStrike, kyrie, { ...kyrie, x: -.11 }];
+    const oldTimes = [];
+    for (const pos of oldArm) {
+      const r = take(mode, pos);
+      assert(r.firstAt.t < r.release.t && r.release.ball <= radius, '先发生接触，松键时防守手也够到球');
+      const ballFirst = c1 && mode === 1 && pos === kyrie;
+      assert.equal(framesBeforeRelease(r), ballFirst ? 2 : 3, '旧打手站位首触距松键帧数');
+      madeThree(r, !ballFirst, ballFirst);
+      oldTimes.push([r.first.side || 'ball', framesBeforeRelease(r), ...gaps(r.firstAt)]);
+    }
+    for (const pos of [oldBlock, { ...oldBlock, y: .95 }, { ...oldBlock, y: 1.15 }, { ...oldBlock, x: -.27, y: 1 }]) {
+      const r = take(mode, pos);
+      assert(r.firstAt.t < r.release.t && r.firstAt.ball <= radius, '原封盖位在上升时先碰球');
+      for (const f of [r, r.release]) assert(f.ball > .30 && f.hand > .31, '松键前双方已经分离');
+      assert.equal(framesBeforeRelease(r), mode === 1 && pos.y !== 1.15 ? 4 : 3, '旧封盖站位首触距松键帧数');
+      madeThree(r, false, true);
+      oldTimes.push(['ball', framesBeforeRelease(r), ...gaps(r.firstAt)]);
+    }
+
+    // 同一对位、同一按键时机，依次测边缘、擦臂、深打手。每次均核实接触、末帧和松键。
+    const pair = { shooter: 'durant', guard: 'giannis', x: .22, y: 1.13, lead: .08 };
+    const edge = take(mode, pair);
+    assert(edge.ball > .35 && edge.hand > .11 && edge.hand < .16);
+    const graze = edge.hand <= .126;
+    assert.equal(graze, !c1 && mode === 1, '只有默认单挑在末帧擦到前臂');
+    madeThree(edge, graze);
+    const light = { ...pair, y: 1.08 }, deep = { ...pair, x: .09, y: 1 };
+    const grazeArm = take(mode, light);
+    for (const f of [grazeArm.firstAt, grazeArm, grazeArm.release])
+      assert(f.hand > .09 && f.hand < .126 && f.ball > radius, '擦臂，手掌未碰球');
+    madeThree(grazeArm, true);
+    const strike = take(mode, deep);
+    for (const f of [strike.firstAt, strike, strike.release])
+      assert(f.hand < .09 && f.ball > radius, '深打手，手掌未碰球');
+    madeThree(strike, true);
+    for (const pos of [...oldArm, pair, light, deep]) {
+      const off = take(mode, { ...pos, fouls: false });
+      assert(!off.first && !off.foul && !off.pf && !off.trip, '关闭犯规后不登记打手和罚球');
+    }
+
+    const block = { shooter: 'lebron', x: .15, y: 1.11, lead: .14 };
+    const clean = take(mode, block);
+    assert(clean.firstAt.ball <= radius && clean.firstAt.hand > .126, '首次触球时手掌与投篮前臂也分开');
+    assert(clean.ball <= radius && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
+    cleanBlock(clean);
+    const miss = take(mode, { ...block, y: 1.31 });
+    for (const f of [miss, miss.release])
+      assert(f.ball > .30 && f.hand > .31, '出手前后既未碰球也没碰手臂');
+    madeThree(miss, false);
+
+    // 两套参数、两种模式均要跨过碰撞半径，并与同一人后退一厘米的未触球回合对照。
+    const pos = { shooter: 'banchero', x: .16, y: c1 ? 1.12 : mode === 1 ? 1.063 : 1.045, lead: .13 };
+    const boundary = take(mode, pos);
+    assert(boundary.ball > radius && boundary.firstAt.t === boundary.release.t, '松手这一拍首次碰球');
+    cleanBlock(boundary);
+    const outside = take(mode, { ...pos, y: pos.y + .01 });
+    assert(outside.ball > radius && outside.release.ball > radius, '后退一厘米始终够不到球');
+    madeThree(outside, false);
+    console.log('当前版', mode+'v'+mode, '首触部位 / 提前帧 / 掌心距投篮前臂和球心 (m)', oldTimes, {
+      edge: gaps(edge), graze: gaps(grazeArm), deep: gaps(strike), clean: gaps(clean),
+      boundary: [gaps(boundary), gaps(boundary.release)], outside: gaps(outside.release), miss: gaps(miss)
+    });
+  }
+
+  for (const mode of [1, 3]) {
+    const far = take(mode), dry = take(mode, { seed: 61, drought: 7 });
+    assert(far.hand > .65 && far.ball > .65 && far.contest > .3, '远扑真实干扰但没接触');
+    assert(!far.first && !far.foul && !far.trip && !far.pf && far.points === 3, '远扑不送加罚');
+    assert(!dry.first && !dry.foul && dry.drought === 7, '无接触不累计罚球荒');
+
+    const short = take(mode, { x: .58, y: 1 });
+    assert(!short.first && short.ball > PH.render.BALL_R + .12 && !short.blocked && !short.foul, '没够到球或手臂不能判封盖或打手');
+    if (legacy) previous(mode); else current(mode);
+  }
+  const contest = take(1, { lead: 0, seed: 2494568, y: 1.85 });
+  assert(!contest.first && contest.contest > .2 && !contest.foul && !contest.trip, '一对一原地举手不会隔空犯规');
 }
-const contest = take(1, { lead: 0, seed: 2494568, y: 1.85 });
-assert(contest.contest > .2 && !contest.foul && !contest.trip, '一对一原地举手不会隔空犯规');
+
+run(loadVersion('306fd33'), true);
+run(require('./replay-record.cjs').load(), false);
 console.log('PASS 1v1 and 3v3 jump-shot contact, legal block and and-one');

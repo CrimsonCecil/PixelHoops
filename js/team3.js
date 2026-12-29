@@ -593,6 +593,7 @@
     if (!p || p.off || p.tm !== c.tm || p === prev) return false;
     prev.ctrl = 'cpu'; prev.ring = false; prev.charge = false;
     p.ctrl = 'p1'; p.ring = true; p.ai.om = p.m3 = null;
+    if (T.board) T.board.nextLook=0;
     // 已出手的球和已发起的战术继续，只清掉旧控制位的未执行输入。
     if (T.passQueue?.p === prev) T.passQueue = null;
     for (const q of [prev, p]) {
@@ -639,6 +640,7 @@
     }
     p.ai.hold = false; p.ai.cb = null; p.ai.comboAt = -1; p.ai.su = null; p.ai.ballRead = null; p.ai.pickEdge = null;
     p.ai.boardOut = !!(change && wasShot && G.needClear);
+    p.ai.boardLanes = p.ai.boardOut ? T.board?.lanes : null;
     p.ai.lift3 = route?.clear ? { spot: route.spot, until: G.time + 0.65 } : null;
     p.rebBoxHeld = !!(wasShot && p.ctrl !== 'cpu' && T.inputs[p.id]?.k3?.LT);
     if (change || from?.tm === p.tm || !p.m3?.on) planModes(p, change ? null : from && from.tm === p.tm ? from : null);
@@ -1089,7 +1091,22 @@
   // 防板第一传。站稳的空位留在原点，向弧线外弹的人沿自己的方向接球。
   // 无球跑位、预计落点、实际送球共用此路线，最终仍须持球人在场上实际出线。
   function boardRoute(p,q) {
-    if (arc(q.x,q.y) && gap(q)>1.35) return {spot:{x:q.x,y:q.y}};
+    // 摘板人还在空中时就要看追防。沿弧移动只改变接应位置，传球仍须通过落点、传线和清球检查。
+    const outside=arc(q.x,q.y), lane=p.ai.boardLanes?.[q.id];
+    if (T.brain && q.ctrl==='cpu' && (lane || outside && shooter(q)) && G.time-T.acquired<1.65) {
+      if (outside) {
+        let look=q.ai.boardLook;
+        if (look?.since!==T.acquired || G.time>=look.until) {
+          // 长传时身侧的追兵可能先于球到达。只在有人回扑时扩大沿弧寻找空位的距离。
+          const soon=gapSoon(q);
+          const closing=dist(p,q)>6 && soon<4 && soon<gap(q)-.35;
+          const spot=soon<3 || closing || passRisk(p,q) ? freeBoardWing(p,q) : null;
+          look=q.ai.boardLook={since:T.acquired,until:G.time+(spot?.46:.14),spot};
+        }
+        if (look.spot && dist(q,look.spot)>.2) return {spot:look.spot,clear:true};
+      } else if (gap({...lane,tm:q.tm})>1.45 && laneRoom(q,q,lane,.2)>.8) return {spot:lane,clear:true};
+    }
+    if (outside && gap(q)>1.35) return {spot:{x:q.x,y:q.y}};
     const d = GM.distHoop(q), radius = 7.05;
     if (d>3 && (q.y<hoop.y || Math.abs(q.x)>3)) {
       const spot = {x:q.x*radius/d, y:clamp(hoop.y+(q.y-hoop.y)*radius/d,.5,13.3)};
@@ -1316,6 +1333,9 @@
     const foot = Object.assign(Object.create(q), { x:clamp(q.x+dx*lead,-7.35,7.35), y:clamp(q.y+dy*lead,0.5,13.35), vx:0, vy:0 });
     if (board) {
       if (!arc(foot.x,foot.y) || passRisk(p,foot)) return BLOCKED;
+      // 原传线仍被挡住时，接应人要先迈出实际的一步，不能按尚未跑出的空位送长传。
+      if (T.brain && route.clear && arc(q.x,q.y) && passRisk(p,q) &&
+          q.vx*dx+q.vy*dy < 1.6*dist(q,route.spot)) return BLOCKED;
       if (!arc(q.x,q.y) && (q.vx*dx+q.vy*dy < 1.6*dist(q,route.spot) || dist(q,foot)>q.speed*arrival+.25)) return BLOCKED;
     }
     const start = moving ? A.catchPt(Object.assign(Object.create(p), {face:Math.atan2(q.y-p.y,q.x-p.x)})) : p;
@@ -1612,7 +1632,8 @@
     o = { ...o };
     // 站着不动（定点、假动作）不改；往外走、往外滑或已经贴线才往回带
     const fix = (m, v, out, edge) => m * out > 0 || (!m && v * out > 0.3) || edge ? -out * (edge ? 1 : 0.5) : m;
-    if (ox) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
+    // 已沿边线向场内斜运时保留切向输入。仍往外跑或滑出时照常纠偏。
+    if (ox && !(o.alongLine && o.mx*ox>=0 && p.vx*ox>=-.3)) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
     if (oy) o.my = fix(o.my, p.vy || 0, -oy, (p.y > 13.6 || p.y < 0.4) && !o.a1);
     if (o.a3) { if (ox && o.dx * ox < 0) o.dx = -o.dx; if (oy && o.dy * oy < 0) o.dy = -o.dy; }
     return o;
@@ -1748,7 +1769,7 @@
       0.7 * traffic - (blocked ? 1.25 : 0) + (q.x * P.side > 0 ? 0.12 : 0) :
       0.32 * (q.y - 9.55) - 0.21 * steps - 1.6 * crowd - 1.1 * pressure - 1.25 * traffic - (blocked ? 1.1 : 0);
     const value = look - ballCost - 0.68 * rimLane;
-    return { spot: q, value, room, blocked, jam, crowd };
+    return { spot: q, value, room, blocked, jam, crowd, lead };
   }
   const betterPickSpot = (read, best) => !best || (read.jam === best.jam ? read.value > best.value : !read.jam);
   function popExit(P, ahead) {
@@ -1766,6 +1787,12 @@
     for (const q of spots) {
       if (!popShot(P.s, q) || dist(P.s, q) > 8.5) continue;
       const read = pickSpotScore(P, q, ahead, true);
+      // 双方已约好外弹，受阻后重选三分点也要能接投。与持球人 popRead 共用收脚后的扑防判断。
+      if (P.pop && P.phase==='roll' && P.h.ctrl==='cpu' && P.s.ctrl==='cpu' &&
+          !P.handoff && !P.offball && !P.manualUse && arc(q.x,q.y)) {
+        const foot=Object.assign(Object.create(P.s),{x:q.x,y:q.y,vx:0,vy:0});
+        if (!jumpWindow(foot,{pop:true,arrival:read.lead})) continue;
+      }
       if (closePop && arc(q.x, q.y)) read.value += 0.4 - 0.19 * dist(P.s, q);
       if (betterPickSpot(read, best)) best = read;
     }
@@ -2540,7 +2567,7 @@
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
       const jump = from.action.type !== 'fake' || from.z > 0;
       const badgeState = PH.B5 ? PH.B5.passState(from, to, kind, jump) : null;
-      const source = from.action.type, action = PH.AirPass.begin(from, to, from.action);
+      const source = from.action.type, action = PH.AirPass.begin(from, to, from.action, delivery?.target);
       if (delivery?.wrap) {
         action.wrapSide = Math.sign(from.x-delivery.target.x);
         action.side = action.wrapSide>0 ? 'R' : 'L';
@@ -2664,9 +2691,21 @@
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
     const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
     // 为转向横跑的接应人配步时，临时改成出手更快的花传会让球赶在人前面。
-    const flash = kind === 'chest' && !exchange && !pocket && !air && from.z < 0.05 &&
+    let flash = kind === 'chest' && !exchange && !pocket && !air && from.z < 0.05 &&
       A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) &&
       !delivery?.turnLead ? (off > 1.6 ? 'btb' : 'nolook') : null;
+    // 外分给定点接应人时，换成不转身的花传会改变出手位置。原路线安全而新路线能被截就保留胸传。
+    if (flash && T.brain && from.ctrl==='cpu' && delivery?.target && !delivery.inStride && !dish && !G.needClear) {
+      const start=A.catchPt(from), end=A.catchPt(to);
+      for (const g of teams(1-from.tm)) {
+        if (g.off || g.stun || g.action) continue;
+        const reach=A.passReach(g,from,kind);
+        if (segDist(g,start,end)<reach*PASS_ROLE.flash.reach && segDist(g,from,delivery.target)>=reach*R.reach) {
+          flash=null;
+          break;
+        }
+      }
+    }
     const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
     const { duration, ap } = passFlight(t, d, kind, fk);
@@ -2718,6 +2757,7 @@
     T.pass = { from, to, kind, flash, air, groundFake: !!dish && !dish.jump, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
+    if (dish?.source==='layup'||dish?.source==='dunk') T.pass.finishFeed=true;
     if (motion) {
       const k = PH.dishRig(from);
       Object.assign(T.pass,{pose0:{...from.pose},face0:from.face, L:k.handL, R:k.handR});
@@ -3324,6 +3364,7 @@
       }
     }
     T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
+    if (P.finishFeed) T.lastPass.finishFeed=true;
     T.lastPass.catchDist = GM.distHoop(to);
     if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
@@ -3353,6 +3394,74 @@
     }
   }
 
+  // 只比较当前能看出的移动方向。沿弧左右各试近、中、远一步，仍有空位时原地接球。
+  function freeBoardWing(p,q) {
+    const mates=teams(q.tm).filter(o=>o!==q && o!==p && !o.off), opp=teams(1-q.tm).filter(o=>!o.off);
+    const angle=Math.atan2(q.x,hoop.y-q.y);
+    let best=null, top=-Infinity;
+    for (const step of [0,-.22,.22,-.38,.38,-.55,.55]) {
+      const a=clamp(angle+step,-1.65,1.65);
+      const s=step ? {x:clamp(7.03*Math.sin(a),-6.97,6.97),y:hoop.y-7.03*Math.cos(a)} : q;
+      const travel=dist(q,s), pass=dist(p,s);
+      if (step && (travel>4.4 || pass>10.8 || mates.some(m=>{
+        const target=m.ai.boardLook;
+        return dist(m,s)<2.65 || target?.since===T.acquired && target.until>G.time &&
+          target.spot && dist(target.spot,s)<2.65;
+      }) || laneRoom(q,q,s,.23)<.53)) continue;
+      const eta=clamp(.4+travel*.1,.4,.68);
+      let room=4.25, line=1.6;
+      for (const d of opp) {
+        const u=clamp(((d.x-p.x)*(s.x-p.x)+(d.y-p.y)*(s.y-p.y))/(pass*pass||1),0,1);
+        room=Math.min(room,dist(s,d)+.65,Math.hypot(s.x-d.x-eta*d.vx,s.y-d.y-eta*d.vy));
+        line=Math.min(line,segDist({x:d.x+eta*u*d.vx,y:d.y+eta*u*d.vy},p,s));
+      }
+      const value=1.1*room+.65*line-.3*travel-.12*pass+(step ? 0 : .25);
+      if (value>top) { top=value; best=step?s:null; }
+    }
+    return best;
+  }
+  // 沿底角、两翼和弧顶找可达的接应点。一起外弹时优先保留已经站住的空位，第二人让开。
+  function boardLanes(plan, list, opponents, primary, old) {
+    const outlets = list.filter(p => p.ctrl==='cpu' && p!==primary && p!==plan.seal?.p &&
+      !plan.follow.includes(p) && (plan.prefs[p.id].outlet>.54 || p.tm===G.off && shooter(p)));
+    if (!outlets.length) return;
+    const priority = p => plan.prefs[p.id].outlet + .48*arc(p.x,p.y) + .08*!!old?.lanes?.[p.id];
+    const reserved = list.filter(p => p.ctrl!=='cpu');
+    for (const p of outlets.sort((a,b) => priority(b)-priority(a))) {
+      const prev = old?.lanes?.[p.id];
+      let best, top = -Infinity;
+      const consider = s => {
+        let room = p.tm===G.off ? 3.8 : 5.6, line = 2.2, track = 6.4;
+        const escape=p.tm!==G.off, backLine=atCorner(s);
+        const chase=p.opp && !p.opp.off && Math.sign(p.opp.x)===Math.sign(p.x);
+        for (const q of opponents) {
+          const x = q.x+.22*q.vx, y = q.y+.22*q.vy;
+          room = Math.min(room, Math.hypot(x-s.x,y-s.y));
+          if (escape) {
+            const ahead=Math.hypot(s.x-x-.22*q.vx,s.y-y-.22*q.vy);
+            track = Math.min(track,Math.min(ahead,dist(q,s)+1.2)+(q===p.opp?0:.85));
+          }
+          line = Math.min(line, segDist({x,y},plan.spot,s));
+        }
+        let value = .68*room + .46*line - .63*dist(p,s) + (prev && dist(prev,s)<.6 ? .72 : 0);
+        if (escape) {
+          // 追防已在这侧时，底角的横移余量比弧顶少。先选还有两条接应路线的一侧。
+          value += .44*track - (backLine && chase ? 2.4 : 0) - .09*dist(plan.spot,s);
+        }
+        for (const mate of reserved) {
+          value -= 2.3*Math.max(0,3.55-dist(mate,s));
+          // 接应终点分开也可能从队友身前穿过。给已经占住的投篮点留出跑动通道。
+          if (dist(p,mate)>1.45) value -= 2.4*Math.max(0,1.55-segDist(mate,p,s));
+        }
+        if (value>top) { best=s; top=value; }
+      };
+      // 弧外已经空了就稳住等球，踩线或过远则调整到正常接投距离。
+      if (arc(p.x,p.y) && GM.distHoop(p)<7.45 && Math.abs(p.x)<7.18) consider({x:p.x,y:p.y});
+      for (let i=0;i<7;i++) consider(ARC_SPOTS[i]);
+      plan.lanes[p.id] = best;
+      reserved.push(best);
+    }
+  }
   // 投篮后每队有一个主抢点的人。近侧主抢、弱侧最多一人跟进，余下的人留接应和回防空间。
   function reboundPlan() {
     const b = G.ball, lane = G.phase === 'ft' && G.ft?.lane;
@@ -3360,6 +3469,8 @@
     const flight = b.state === 'shot', spot = A.rebSpot(b), pivot = flight ? hoop : b;
     const available = p => !p.off && (!lane || A.ftLane(p));
     const old = T.board, off = G.off, offP = teams(off).filter(available), defP = teams(1 - off).filter(available);
+    const prefs = T.brain && !lane && (flight || old?.prefs) ? old?.prefs ?? G.players.map(p => GM.playProfile(p.arch)) : null;
+    const intent = (p,atk) => atk ? prefs[p.id].crash : prefs[p.id].protect;
     const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
     const tip = !lane && b.state === 'loose' && b.z > 1.6 ? b.boardTip : null;
     const rank = (p, atk, last) => {
@@ -3367,39 +3478,81 @@
       // 弹出、改向后按新来球重新分工。原点球人若能追到自己点出的球，优先沿原路线跟进。
       const keep = tip != null ? (tip === p.id && d < 2.2 ? .15 * read : 0) :
         (p === last && (lane || old?.flight === flight) ? .12 : 0);
-      return d / (4.2 + 1.7 * p.r.spd) - .2 * (atk ? p.r.oreb : p.r.dreb) - (d < 4.2 ? .19 * read * read : 0) - keep;
+      // 只在球还在飞时让意愿拉开相近的起点。弹框改向后，实际能赶到的人优先。
+      const eager = prefs && flight ? .29*(intent(p,atk) - .32*prefs[p.id].outlet) : 0;
+      return d / (4.2 + 1.7 * p.r.spd) - .2 * (atk ? p.r.oreb : p.r.dreb) - (d < 4.2 ? .19 * read * read : 0) - keep - eager;
     };
-    const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
-      !best || rank(p, atk, last) < rank(best, atk, last) ? p : best, null);
+    const chaser = (list, atk, last) => {
+      const next = list.filter(ready).reduce((best,p) =>
+        !best || rank(p,atk,last)<rank(best,atk,last) ? p : best, null);
+      // 内侧人短暂碰撞、在空中或落地时仍比远端队友先够到球，保持原有分工。点远后立即重选。
+      if (prefs && next) {
+        const close = list.find(q=>q.ctrl==='cpu' && (
+          q.action?.reb && dist(q,spot)<1.85 && dist(next,spot)>3.25 ||
+          q===last && flight && q.stun>0 && q.stun<.3 && dist(q,hoop)<1.8 &&
+            dist(q,hoop)<dist(next,hoop) && b.shot?.T-b.shot?.t>q.stun+.12));
+        if (close) return close;
+      }
+      return next;
+    };
     const attack = chaser(offP, true, old?.attack), defend = chaser(defP, false, old?.defend);
     let seal, foe, min = Infinity;
     if (defend && (b.state === 'shot' || b.z > 1.1 || b.vz > 0.3)) for (const o of offP) {
       const len = dist(o, pivot);
       if (len < 0.6 || dist(o, spot) > 4.5) continue;
+      // 还在外围等球的人不构成眼下的冲板威胁，只有向筐移动才需要提前卡位。
+      if (prefs && flight && len>3.45 && (pivot.x-o.x)*o.vx+(pivot.y-o.y)*o.vy<len) continue;
       // 主抢人已经挡在这名冲板人身前时，另一人留给其他对手。
       if (!lane && flight && defend.box && dist(defend, o) < GM.K.rbBoxR && dist(defend, pivot) < len) continue;
       const x = o.x + (pivot.x - o.x) * 0.7 / len, y = o.y + (pivot.y - o.y) * 0.7 / len;
       for (const p of defP) {
         if (p === defend || !ready(p) || p.z > 0.05) continue;
-        const cost = dist(p, { x, y }) + 0.4 * len - 0.65 * o.r.oreb - 0.4 * p.r.str - (old?.seal?.p === p && old.foe === o ? 0.5 : 0);
+        // 近身卡位优先。队友已经占住内线时，留在外围的接应人不跨区去重复卡同一人。
+        if (prefs && dist(p,{x,y})>1.85 && prefs[p.id].outlet>prefs[p.id].protect &&
+            dist(defend,spot)<2.6 && (dist(o,defend)<1.65 || len>3.45 && dist(o,p)>1.6)) continue;
+        const cost = dist(p, { x, y }) + 0.4 * len - 0.65 * o.r.oreb - 0.4 * p.r.str - (old?.seal?.p === p && old.foe === o ? 0.5 : 0)
+          - (prefs ? .95*prefs[p.id].protect : 0);
         if (dist(p, { x, y }) < 3.5 && cost < min) { min = cost; seal = { p, x, y }; foe = o; }
       }
     }
-    const helpers = offP.filter(p => {
-      if (p === attack || p.ctrl !== 'cpu') return false;
+    const helper = (p,atk) => {
+      if (p === (atk ? attack : defend) || p.ctrl !== 'cpu') return false;
       const d = dist(p, spot), glass = GM.ptIs(p, 'glass');
       if (lane) return glass || mOf(p) === 'seal' && d < 2.2;
       // 从出手起就能读球的冲板人，允许从更远处起步。改向后只留附近的人跟进。
       const read = A.boardRead(p), range = flight ? 4.2 + Math.max(0, read - .8) * 4.5 : 4.2;
-      return ready(p) && ((glass || read >= .8) && d < range || (mOf(p) === 'seal' || tip === p.id) && d < 2.2);
-    });
-    const follow = lane ? helpers : helpers.sort((a, b) => rank(a, true) - rank(b, true)).slice(0, 1);
-    return { spot, pivot, attack, defend, seal, foe, follow, flight };
+      if (!ready(p)) return false;
+      if (prefs) {
+        const will = intent(p,atk) - .16*prefs[p.id].outlet + .12*read + (old?.follow.includes(p) ? .08 : 0);
+        return tip===p.id && d<2.2 || d<Math.max(range,flight ? 4.85 : 0) && will>.38+.1*Math.max(0,d-2.4);
+      }
+      return (glass || read >= .8) && d < range || (mOf(p) === 'seal' || tip === p.id) && d < 2.2;
+    };
+    const helpers = offP.filter(p=>helper(p,true));
+    const follow = lane ? helpers : helpers.sort((a,b)=>rank(a,true)-rank(b,true)).slice(0,1);
+    if (prefs && !seal && defend) {
+      const guard = defP.filter(p=>helper(p,false)).sort((a,b)=>rank(a,false)-rank(b,false))[0];
+      if (guard) follow.push(guard);
+    }
+    const plan = { spot, pivot, attack, defend, seal, foe, follow, flight, prefs };
+    if (prefs) {
+      // 角色变化、弹框或观察间隔结束时才重选接应点；不每帧改变方向。
+      if (old?.lanes && G.time<old.nextLook && old.flight===flight && attack===old.attack && defend===old.defend &&
+          seal?.p===old.seal?.p && follow.length===old.follow.length && follow.every((p,i)=>p===old.follow[i])) {
+        plan.lanes=old.lanes; plan.nextLook=old.nextLook;
+      } else {
+        plan.lanes=[]; plan.nextLook=G.time+.2;
+        boardLanes(plan,offP,defP,attack,old);
+        boardLanes(plan,defP,offP,defend,old);
+      }
+    }
+    return plan;
   }
   // 出手后只看出手方向和已占据的空间。主抢人守住内侧，冲板者绕到空肩，跟进人分守另一边。
   function boardPosition(p, spot, help) {
     if (help) {
-      const side = Math.sign(p.x - T.board.attack.x) || -Math.sign(spot.x) || 1;
+      const primary = p.tm===G.off ? T.board.attack : T.board.defend;
+      const side = Math.sign(p.x - primary.x) || -Math.sign(spot.x) || 1;
       return go(p, spot.x * .35 + side * 1.2, spot.y, true);
     }
     const read = A.boardRead(p);
@@ -3444,6 +3597,8 @@
       if (dist(p, pivot) < dist(foe, pivot) && A.aiBox(p, foe, pivot.x, pivot.y)) { o.a3 = true; o.sprint = false; }
       return o;
     }
+    const lane = T.board.lanes?.[p.id];
+    if (lane) return go(p,lane.x,lane.y,p.stam>15);
     if (p.tm === G.off) return go(p, (p.x < 0 || !p.x && p.id % 2 ? -1 : 1) * (shooter(p) ? 6.2 : 4.5), shooter(p) ? 8.2 : 6.2, false);
     const m = p.opp;
     // 弱侧兜长篮板，同时保留和外线对位人的距离。
@@ -6065,7 +6220,7 @@
     // 脚步和动作会在物理步内转身。用同一次观察抵消随体转动，不再向目标多走一拍。
     if (angles) for (const p of G.players) if (angles[p.id]!=null && p.pose.neckYaw!=null) {
       const cap=PH.Brain3.neckLimit;
-      p.pose.neckYaw=clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
+      p.pose.neckYaw=p.pose.shotLook ?? clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
     }
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);
