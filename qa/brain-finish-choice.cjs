@@ -18,7 +18,8 @@ function verifyFinishChoice(PH,run) {
       if (r.pass!=null || r.result?.[0]!==3) throw Error('只剩追防或来不及传时直接完成 '+JSON.stringify(r));
     }
     if (wall.events[1]?.[1]!=='airPass' || wall.events[1][0]<4 || wall.sent<=wall.events[1][0] ||
-        !wall.caught || (wall.pass!==4 && wall.pass!==5))
+        !wall.change?.released || wall.change.source!==kind || wall.change.f!==wall.events[1][0] ||
+        wall.change.to!==wall.pass || !wall.caught || (wall.pass!==4 && wall.pass!==5))
       throw Error('收步后第二人补到，改传并接稳 '+JSON.stringify(wall));
     checks.push({key,kind,open:open.result[1],commit:wall.events[1][0],sent:wall.sent,to:wall.pass,
       caught:wall.caught,late:late.result[1]});

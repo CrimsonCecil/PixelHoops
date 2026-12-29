@@ -7174,8 +7174,27 @@
       }
       if (a.runnerSpace != null) {
         // 运球中用最后一步减速，留出出手前的滑行距离。停球则保留中枢脚，双脚垂直起跳。
-        const T = GATHER_T + .08, v0 = moving ? Math.min(P.fv, P.L / T) : 0;
+        // 跑动抛投还差半步才到射程时，用同一步减速，起跳距离和最大步幅保持不变。
+        const need = d0 - K.floMax*K.layK*K.floK;
         const room = Math.min(a.runnerSpace - K.bdR - .07, d0 - K.floMin);
+        // 高速面对沉退时，前脚接近、后脚制动。两段首尾速度连续，末步只保留出手点允许的惯性。
+        if (a.twoStep && moving && K.stepN>=2 && need>.83 && need+.02<room && need<1.5*P.L) {
+          const travel=need+.015, first=travel*.56;
+          const t1=Math.max(.12, 2*first/(1.78*P.fv)), mid=2*first/t1-P.fv;
+          const end=clamp((room-travel)/a.ideal,0,1.55);
+          const t2=2*(travel-first)/(mid+end);
+          if (mid>end && t2>=.12 && t1+t2<=.46) {
+            push(x+h.x*first,y+h.y*first,t1,.055,hd);
+            wp[0].brake=(P.fv-mid)/(P.fv+mid);
+            push(x+h.x*(travel-first),y+h.y*(travel-first),t2,.05,ft);
+            wp[1].brake=(mid-end)/(mid+end);
+            a.tk=d0-travel; a.floatSpeed=end;
+            return wp;
+          }
+        }
+        const brake = moving && need + Math.min(2.4, P.fv)*a.ideal < room ?
+          Math.min(.26, P.L/P.fv, 2*(need+.015)/(P.fv+2.4)) : 0;
+        const T = Math.max(GATHER_T + .08, brake), v0 = moving ? Math.min(P.fv, P.L / T) : 0;
         const v = a.floatSpeed = clamp((room - v0*T/2) / (T/2 + a.ideal), 0, Math.min(2.4, v0));
         const s = (v0 + v)*T/2;
         push(x + h.x*s, y + h.y*s, T, moving ? .05 : 0, moving ? ft : 'B');
@@ -7229,7 +7248,7 @@
       : clamp(P.tko, K.layTgtA + 0.7 * P.run + 0.3 * pl.r.lay, K.layTgtB + 0.9 * pl.r.lay + 0.6 * P.run) * K.layK + (a.sty === 'glide' ? K.layGlide * K.layK : 0);
     // 电脑顺步上篮有真实助跑才延长起跳点。即使进入直接起跳范围也带着速度收球。
     // 腾空能走多远取决于助跑速度、滞空和空气阻力。快攻允许从更远处起跳。
-    const takeoff = a.strideSpeed ? Math.min(tgt, .85 + P.fv * airTravel(2 * LAY_VZ / GP)) : tgt;
+    const takeoff = a.plantAt ?? (a.strideSpeed ? Math.min(tgt, .85 + P.fv * airTravel(2 * LAY_VZ / GP)) : tgt);
     const need = d0 - takeoff;
     if (a.strideSpeed && kind === 'normal' && need < K.step0) {
       const T = GATHER_T + .08, s = Math.min(P.L, P.fv*T, Math.max(0, d0 - .85));
@@ -7259,13 +7278,16 @@
       push(x + h2.x / l2 * f - h2.y / l2 * eS * 0.95, y + h2.y / l2 * f + h2.x / l2 * eS * 0.95, 0.27, 0.2, 'B');
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
     }
-    if (kind !== 'euro' && need < P.L * K.step1K) {
+    // 计划好了起跳脚就不能让一步上限缩短路线。大步超过实际单步距离时分给两脚。
+    const single = a.plantAt ? Math.min(K.step1K,K.step1Max) : K.step1K;
+    if (kind !== 'euro' && need < P.L * single) {
       // 近距离：收球一大步就起
       const s1 = clamp(need, K.step1Min, P.L * K.step1Max);
       push(x + h.x * s1, y + h.y * s1, sT(s1) + GATHER_T, 0.09, ft);
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
     }
-    const s = clamp(Math.max(need / 2, P.L * K.step2K), K.step2A, P.L);
+    const first = a.plantAt ? need / (1+Math.min(1,K.step2Max)) : need / 2;
+    const s = clamp(Math.max(first, P.L * K.step2K), K.step2A, P.L);
     if (kind === 'euro') {
       const tempo = K.euroTempo * lerp(1.1, 0.95, clamp((pl.r.spd + pl.r.acc) / 2, 0, 1));
       const beat = K.euroBeat * tempo, euroT = (len) => sT(len) * tempo;
@@ -7405,10 +7427,17 @@
     if (a.v !== 'reverse') { const M = LSV[lsv]; a.V = Object.assign({}, a.V, { name: M.name, blk: a.V.blk * M.blk, p: a.V.p * (lsv === 'far' ? 1 : M.p), c: a.V.c * M.c }); }
   }
   // 只规划一次。AI 检查落脚点后将同一组脚步交给动作系统，方向指最后的空侧。
-  function finishSteps(pl, P, v, side, room) {
+  function finishSteps(pl, P, v, side, room, stride) {
     const first = v === 'euro' ? -side : side;
     const a = { hand:handSide(pl, v === 'euro' ? first : 0) };
-    if (v === 'floater') { a.runnerSpace = room; a.ideal = K.floTi; }
+    if (stride && v!=='floater') {
+      // 冲筐两步的落脚点。优先用实际步幅接近篮筐，不把整段助跑都折算成空中滑行。
+      const dunk=v==='dunk', run=clamp((P.fv-2.6)/4,0,1);
+      a.type=dunk?'dunk':'layup';
+      a.strideSpeed=P.fv;
+      a.plantAt=dunk ? Math.min(P.reach,K.dkTgt+run*K.dkTgtRun*.65) :
+        Math.min(K.layMax*K.layK, .85+P.fv*airTravel(2*LAY_VZ/GP), 1.48+.48*run+.22*pl.r.lay);
+    } else if (v === 'floater') { a.twoStep=!!stride; a.runnerSpace = room; a.ideal = K.floTi; }
     else if (v === 'reverse') {
       a.hand = -Math.sign(pl.x - HOOP.x);
       a.strideSpeed = Math.min(P.fv, a.hand * pl.vx, 7.5);
@@ -7421,6 +7450,7 @@
     if (!wp.length) return null;
     if (v === 'spin') spinStep(pl, a, side);
     const steps = { wp, tk:distHoop(wp[wp.length - 1]) };
+    if (stride && v==='normal') steps.strideSpeed=a.strideSpeed;
     if (a.reverseFlight) Object.assign(steps, { reverseFlight:a.reverseFlight, ideal:a.reverseFlight.T, approach:a.approach });
     if (v === 'spin') steps.spD = a.spD;
     if (v === 'floater') Object.assign(steps, {runnerSpace:room, sty:a.sty, floatSpeed:a.floatSpeed});
@@ -7470,7 +7500,7 @@
       v = plan.v;
       if (!canFinish(pl, P, v)) return false;
       if (scoop) v = 'normal';
-      if (v === 'stand' || v === 'dunk') { startDunk(pl, P, btn, v === 'stand' ? 'stand' : undefined); return true; }
+      if (v === 'stand' || v === 'dunk') { startDunk(pl, P, btn, v === 'stand' ? 'stand' : undefined, 0, plan.steps); return true; }
       // 方向统一指最后的空侧；欧洲步第一步向另一边诱导防守。
       eS = v === 'euro' ? -plan.side : plan.side || 0;
     }
@@ -7698,7 +7728,7 @@
 
   // 有人上篮 / 扣篮还没出手：撞人顿帧、慢动作不冻结（投篮条不停）
   function finLive() { if (!(K.layNoStop > 0)) return false; for (const p of G.players) { const a = p.action; if (a && ((a.type === 'layup' && !a.released) || (a.type === 'dunk' && !a.done))) return true; } return false; }
-  function startDunk(pl, P, btn, stick, sd) {
+  function startDunk(pl, P, btn, stick, sd, steps) {
     P = P || finPlan(pl);
     const df = OP(pl), c = contestOf(pl, df);
     const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.7;
@@ -7718,7 +7748,7 @@
     if (pl.ctrl === 'cpu') { const u = rnd(), dR = dunkR(pl, P.run); const K = dunkPkg(pl.arch); a.aiMode = u < 0.25 ? 'two' : u < 0.25 + (K.cls === 'ath' && dR > 0.85 ? 0.3 : K.cls === 'power' ? 0.15 : 0.08) ? 'flashy' : 'auto'; }
     if (stick === 'stand') a.stand = true;
     if (P.flying && !a.stand) a.flyingFrom = P.reach0 + 0.1;
-    a.wp = buildSteps(pl, a, P, a.stand ? 'stand' : a.flyingFrom ? 'normal' : v === 'two' && P.d - 0.75 <= Math.max(P.reach, K.dkTgtMin) ? 'power' : v === 'reverse' ? 'reverse' : 'normal', 0);
+    a.wp = steps?.wp || buildSteps(pl, a, P, a.stand ? 'stand' : a.flyingFrom ? 'normal' : v === 'two' && P.d - 0.75 <= Math.max(P.reach, K.dkTgtMin) ? 'power' : v === 'reverse' ? 'reverse' : 'normal', 0);
     finishCarry(pl, a, P, finishGuard(pl, a));
     pl.action = a; spendStamina(pl, 9 * ST.cost); pl.animT = 0; pl.post = false;
     return true;

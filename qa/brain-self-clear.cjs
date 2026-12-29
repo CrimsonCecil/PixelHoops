@@ -70,16 +70,18 @@ function selfClear(PH,frame,{key='mrobinson',mode='',attack='auto',core=-1,seed=
   const r={frame,key,mode,attack,core,side,seed,clock,min:g.distHoop(p),idle:0,events:[]};
   let last,idle=0;
   for(let f=0;f<clock*60+90&&G.phase==='live'&&G.off===0;f++){
-    const pass=T.pass,a=p.action,x=p.x,y=p.y;
+    const pass=T.pass,a=p.action,stepping=a?.inSteps,x=p.x,y=p.y;
     t.tick(1/60,{});
     const c=T.brain.last?.[2],act=c?.route||c?.kind;
     if(act!==last)r.events.push([f,act,c?.why,+g.distHoop(p).toFixed(2)]);
     last=act;
-    if(p.hasBall&&r.rise==null)r.min=Math.min(r.min,g.distHoop(p));
+    // 动作起手和真正起跳可以相隔两步。记录到最后一脚落地，不能把远处收球当作离地。
+    if(p.hasBall && (r.rise==null || stepping && a===p.action)) r.min=Math.min(r.min,g.distHoop(p));
+    if(stepping && a===p.action && !a.inSteps)r.plant=g.distHoop(p);
     idle=p.hasBall&&!p.action&&!pass&&Math.hypot(p.x-x,p.y-y)<.005?idle+1:0;
     r.idle=Math.max(r.idle,idle);
     if(p.action&&p.action!==a&&['layup','shot','dunk'].includes(p.action.type)){
-      r.rise=f;r.action=p.action.type;
+      r.rise=f;r.action=p.action.type;r.startDepth=g.distHoop(p);
     }
     if(T.pass?.from===p){
       r.start??=f;r.to=T.pass.to.arch.key;r.exchange=!!T.pass.route?.handoff;r.kind=T.pass.kind;
