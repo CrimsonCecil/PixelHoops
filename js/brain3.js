@@ -1732,7 +1732,8 @@
     return best;
   }
   function probeSpace(p, h, mates, defs) {
-    const foot = p.foot, rear = offset(p,h,-foot.probe-.22);
+    const foot = p.foot, reach = foot.probe + .22;
+    const rear = {x:p.x-h.x*reach, y:p.y-h.y*reach};
     return foot.probe > 0 && p.stam > 26 && Math.abs(rear.x) < 7.5 - foot.edge &&
       rear.y > foot.edge && rear.y < 14 - foot.edge &&
       room(mates,rear,.14)>foot.radius && room(defs,rear,.14)>foot.radius;
