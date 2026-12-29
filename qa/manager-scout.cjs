@@ -54,6 +54,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         if(cards.length!==3) errors.push('缺少对手');
         cards.forEach((card,i)=>{
           const a=PH.game.ARCH[rivals[i]], stats=PH.managerDraft.ratings(a,i);
+          if(card.querySelector('.mg-era')?.textContent!==(a.edition?String(a.year):'现役')) errors.push('对手赛季不符');
           if(card.dataset.scoutKey!==rivals[i] || card.querySelector('.ms-mark canvas').dataset.gmFace!==team[marks.indexOf(i)]) errors.push('对位不符');
           if(card.querySelectorAll('[data-ms-attr]').length!==9) errors.push('九宫格缺项');
           for(const {key,value} of stats) {

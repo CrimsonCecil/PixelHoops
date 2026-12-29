@@ -71,6 +71,11 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
     await page.waitForSelector('[data-act=start]');
     assert.deepEqual(await state(),setup);
     assert.deepEqual(await page.locator('.mg-opponent [data-detail]').evaluateAll(bs=>bs.map(b=>b.dataset.detail)),setup.rivals[0]);
+    const eras=await page.evaluate(()=>PH.manager.get().rivals[0].map(k=>{
+      const a=PH.game.ARCH[k];
+      return a.edition ? String(a.year) : '现役';
+    }));
+    assert.deepEqual(await page.locator('.mg-opponent .mg-era').allTextContents(),eras);
     await resize(844,390); await shot('wide');
     await resize(1366,768);
     await click('[data-act=start]');
