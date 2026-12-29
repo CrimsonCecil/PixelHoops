@@ -40,7 +40,11 @@ function run(i) {
   }
   if(!(five?T.over:G.phase==='over'))throw Error('unfinished '+i);
   const stats=five ? G.stats.concat(T.tm.flatMap(m=>m.ros.map(r=>r.st))) : G.stats;
-  for(const s of stats){v.three+=s.tpa; v.tp+=s.tp; v.tov+=s.tov; v.shots+=s.fga; v.fg+=s.fg;}
+  // 五人制轮换后累积到球员名单的命中数用 fgm、tpm，在场本段用 fg、tp。
+  for(const s of stats){
+    v.three+=s.tpa; v.tp+=s.tp??s.tpm; v.tov+=s.tov; v.shots+=s.fga; v.fg+=s.fg??s.fgm;
+  }
+  if(!Number.isFinite(v.tp+v.fg) || v.tp>v.three || v.fg>v.shots)throw Error('invalid shot count '+JSON.stringify(v));
   v.time=Math.round(five?T.time:G.time);
   if(v.shown!==v.sent || v.caught>v.sent)throw Error('invalid pass count '+JSON.stringify(v));
   console.log(JSON.stringify(v));
