@@ -39,7 +39,7 @@ function check(options={},record=()=>{}) {
     if(PH.jabPose(h)?.e>.35)obs.probe??=f;
     if(q.action?.type==='block'&&q.z>.08)obs.jump??=f;
     if(a?.kind==='uu' || from && !reached) {
-      if(a?.arc)obs.arc=a.arc.side;
+      if(a?.arc){obs.arc=a.arc.side;obs.wide=!!a.arc.wide;}
       if(Math.abs(h.pose.yaw)>Math.abs(yaw))yaw=h.pose.yaw;
       nearest=Math.min(nearest,Math.hypot(q.x-h.x,q.y-h.y));
       if(from)distance+=Math.hypot(h.x-from.x,h.y-from.y);
@@ -48,6 +48,8 @@ function check(options={},record=()=>{}) {
     }
     if(a?.stepScoop) {
       obs.start??=f;
+      obs.side=a.scoopSide;
+      obs.hand=a.hand;
       assert.equal(a.type,'layup');
       assert(a.uu?.mv==='uuForward' && a.sty==='scoop' && !a.postUnder && !a.cv);
       assert.deepEqual(a.wp,[],'收球跨步后不能另加上篮步');
@@ -113,6 +115,23 @@ if(require.main===module){
   results.runner={...runner,first,fga:G.stats[0].fga,fg:G.stats[0].fg};
   const cover=results.close=check({onPump:P=>position(P[4],P[0],0,1.53)});
   assert(!cover.step && cover.pass && cover.obs.caught);
+  // 两个追防都在身后，不能光数人数就否掉合法的直接起跳。反例为下方同人正面补防。
+  const trail=results.trail=check({onPump:block(),onLand:h=>{
+    position(G.players[3],h,1.2,-.8);
+    position(G.players[4],h,-1.2,-.8);
+  }});
+  scoop(trail);
+  assert(trail.obs.jump<trail.step);
+  // 直线擦到补防人，仍有空间从另一侧起跳。实际起跳方向、持球手随补防位置一起变。
+  for (const side of [-1,1]) {
+    const r=results['reach'+side]=check({x:-side*1.2,onPump:block(),onLand:h=>position(G.players[side>0?5:4],h,.69*side,.87)});
+    assert(r.obs.side===-side && r.obs.hand===-side && r.obs.start===r.land+1 && r.obs.lift>r.obs.start);
+    scoop(r);
+  }
+  // 同一落点让对侧防守横跨补位，弱侧被放空；保留起手后改传，不能计作挑篮离手。
+  const cross=results.cross=check({onPump:block(),onLand:h=>position(G.players[4],h,.69,.87)});
+  assert(cross.obs.side===-1 && cross.obs.hand===-1 && cross.obs.start===cross.land+1);
+  assert(cross.pass && cross.obs.caught && !cross.obs.release && cross.fga===0);
   const late=results.help=check({onLand:h=>position(G.players[4],h,0,1.16)});
   assert(late.variant==='uuForward' && !late.obs.lift && (late.pass ? late.obs.caught : late.finish==='shot'));
   if(process.argv.includes('--json'))console.log(JSON.stringify(results));
