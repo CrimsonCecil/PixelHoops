@@ -81,3 +81,25 @@ console.log('PASS 三对三升空触球、真实臂长、接触顺序和上篮�
   flight, blocks:[rim,wing,chase].map(r => [r.key,r.released,r.hit,+r.z.toFixed(3)]),
   pass:[before.changed,before.sent,before.caught], late:after.hit
 });
+
+// 真实离手追帽后钉板。球向侧翼弹出，由落点附近的队友拿到，盖帽人不能直接获得球权。
+{
+  const r = trial({ ...rear, wings:['nurkic','portis'] });
+  const b = G.ball;
+  assert(r.pin && r.pursuit && r.blk === 1 && b.pin && b.wasShot && b.state === 'loose');
+  assert.equal(b.holder, -1);
+  const start = G.time, x = b.pin.p.x;
+  for (let f = 0; f < 240 && b.state === 'loose'; f++) {
+    assert.equal(G.off, 0);
+    T3.tick(1 / 60, {});
+  }
+  assert(G.phase === 'live' && b.state === 'held' && G.time - start > .4 && Math.abs(b.x - x) > 1.2);
+  assert.equal(b.holder, 5);
+  assert.equal(G.stats[5].dreb, 1);
+  assert.equal(G.stats[3].blk, 1);
+  assert.equal(G.stats.reduce((n, s) => n + s.reb, 0), 1);
+  assert.equal(G.stats.reduce((n, s) => n + s.stl + s.tov, 0), 0);
+  assert.equal(G.off, 1);
+  assert(G.needClear);
+  console.log('PASS 追身钉板后侧弹、队友争到唯一防守篮板、弧内需清球');
+}
