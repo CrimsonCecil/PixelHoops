@@ -299,7 +299,11 @@ for (const mode of [3, 5]) {
       const data = new Float32Array(n);
       return { sampleRate: rate, getChannelData: () => data };
     }
-    createBufferSource() { return { ...node(), start(at) { starts.push({ buffer: this.buffer, at, gain: this.next.gain.value }); } }; }
+    createBufferSource() {
+      return { ...node(), playbackRate: { value: 1 }, start(at, offset, duration) {
+        starts.push({ buffer: this.buffer, at, offset, duration, rate: this.playbackRate.value, gain: this.next.gain.value });
+      } };
+    }
   }
   const ctx = vm.createContext({ window: { AudioContext }, atob, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
   for (const name of ['net-sfx', 'audio']) vm.runInContext(source(name), ctx);
@@ -313,10 +317,12 @@ for (const mode of [3, 5]) {
     assert(sum > 0);
     return diff / sum;
   }
+  const rebound = [];
   for (const side of ['Good', 'Bad']) {
     starts.length = 0;
     audio.play('intercept' + side);
     audio.play('rebound' + side);
+    rebound.push(starts[1].buffer);
     assert.deepEqual(starts.map(s => [s.at, s.gain]), [[1, 1], [1, 0.77]]);
     assert.notEqual(starts[0].buffer, starts[1].buffer);
     // 两组原声均为 312 ms，用各自的 PCM16 峰值检查音源与电平。
@@ -337,5 +343,19 @@ for (const mode of [3, 5]) {
       assert(starts.slice(begin).every((s, i) => s.buffer === starts[i].buffer));
     }
   }
-  console.log('PASS 抢断和截传播 D03，篮板播 D02，各播一次，我方上扬、对方下落。');
+  starts.length = 0;
+  audio.play('reboundTip');
+  assert.equal(starts.length, 2);
+  for (const [i, s] of starts.entries()) {
+    assert.equal(s.buffer, rebound[i]);
+    assert.equal(s.offset, 0);
+    assert.equal(s.at, 1 + .088 * i);
+    assert.equal(s.duration, .088);
+    assert(Math.abs(s.rate * [648, 563][i] - 604) < 1, '点板两拍平调');
+  }
+  assert(starts[0].gain < .77 && starts[1].gain < starts[0].gain);
+  audio.setSfx(false);
+  audio.play('reboundTip');
+  assert.equal(starts.length, 2);
+  console.log('PASS 抢断和截传播 D03，篮板播 D02，我方上扬、对方下落，点板平调轻收。');
 }

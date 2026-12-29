@@ -79,7 +79,7 @@
   const netBuffers = new Map();
   // 经理人分三档，抢断用 D03，篮板用 D02，未指定档位的手控和联机保留原增益。
   const possessionGain = level => level === 1 ? 0.68 : level === 2 ? 0.84 : 1;
-  function netSound(key, dest, level = 1) {
+  function netSound(key, dest, level = 1, clip) {
     let buffer = netBuffers.get(key);
     if (!buffer) {
       if (!PH.netSfx?.[key]) return catchSnap(ac.currentTime, level, dest);
@@ -96,7 +96,18 @@
     source.buffer = buffer;
     gain.gain.value = level;
     source.connect(gain).connect(dest);
-    source.start(ac.currentTime);
+    if (clip) {
+      source.playbackRate.value = clip.rate;
+      source.start(clip.at, 0, clip.duration);
+    } else source.start(ac.currentTime);
+  }
+  function reboundTip() {
+    // D02 两种归属音的首拍约为 648 和 563 Hz。只截取各自首拍，在静音处切开。
+    // 两拍都落在中间的 604 Hz，第二拍轻收，给随后的摘板提示留出空间。
+    const at = ac.currentTime, level = .68, pitch = 604;
+    if (!PH.netSfx?.reboundWon || !PH.netSfx?.reboundLost) return catchSnap(at, level, sfxGain);
+    netSound('reboundWon', sfxGain, level, { at, rate: pitch / 648, duration: .088 });
+    netSound('reboundLost', sfxGain, level * .82, { at: at + .088, rate: pitch / 563, duration: .088 });
   }
   // 大帽原声由拍球和低频重击组成。绝杀只放大这两层，入网和扣筐保留各自的声音。
   const WIN_BOOST = 1.8;
@@ -199,6 +210,7 @@
     interceptBad: level => netSound('lost', sfxGain, possessionGain(level)),
     reboundGood: level => netSound('reboundWon', sfxGain, 0.77 * possessionGain(level)),
     reboundBad: level => netSound('reboundLost', sfxGain, 0.77 * possessionGain(level)),
+    reboundTip,
     possLost: () => { const t = ac.currentTime; tone(988, 0.1, 'square', 0.13, t, 740); tone(587, 0.16, 'square', 0.13, t + 0.1, 440); tone(294, 0.22, 'triangle', 0.16, t + 0.2, 220); noise(0.12, 0.1, 700, 1, t + 0.18); },
     interceptRecover: () => { catchSnap(ac.currentTime, 0.63); },
     interceptSlow: () => { const t = ac.currentTime + 0.018; noise(0.18, 0.12, 780, 0.85, t, 310); tone(114, 0.19, 'sine', 0.18, t, 56); },
