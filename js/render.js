@@ -2328,6 +2328,19 @@
         const reach=lerpN(distance3(sh,k['hand'+side]),path.reach,hold);
         if (d>.001) for (let i=0;i<3;i++) end[i]=sh[i]+(end[i]-sh[i])*reach/d;
       }
+      // 起手先由肩带迎球，让肘略弯。保留原本能触到的掌位和真实臂长，合球前收回额外肩差。
+      if (path?.reachBall && pl.pose.shotGather) {
+        const sh=k['sh'+side], el=k['el'+side], d=distance3(sh,end);
+        const arm=distance3(sh,el)+distance3(el,k['hand'+side]);
+        if (d>.76*arm) {
+          const reach=Math.min(d,arm);
+          const bend=reach-arm*(.76+.16*Math.tanh((reach/arm-.76)/.16));
+          const advance=bend*path.reachBall*(1-pl.pose.shotGather.mix**3);
+          const delta=end.map((x,i)=>(x-sh[i])/d);
+          for (let i=0;i<3;i++) end[i]=sh[i]+reach*delta[i];
+          for (const part of ['sh','el','hand','fg']) k[part+side]=k[part+side].map((v,i)=>v+advance*delta[i]);
+        }
+      }
       gripArm(k,side,end,false,true,true);
       if (pl.pose.shotElbow) {
         const elbow = path?.peel!=null ? clampR(pl.pose.shotElbow+(path.armTurn || 0),-.48,.65) : clampR(pl.pose.shotElbow,-.28,.42);

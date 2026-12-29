@@ -6862,6 +6862,7 @@
   function shotPocket(pl,a,line,s,H,up) {
     const b=a.meter.beats, t=a.relT ?? a.t;
     if (a.catchShot || a.movingForm || a.v!=='pullup') return;
+    if (t<.066) line.reachBall=1-sm(clamp((t-.025)/.041,0,1));
     const settle=b.push+Math.min(.043,(a.ideal-b.push)*.41);
     if (t>=settle) return;
     const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive], air=SHOT_AIR[s.air];
