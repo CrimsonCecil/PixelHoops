@@ -7,12 +7,12 @@ const {game,T3}=PH, {G,t5:A}=game;
 const spot={arch:'sga',x:1.2,y:.65,vy:-2.3};
 const guardSpot={arch:'kobe',distance:3.5,x:.4,y:1.62,vy:0};
 const round=n=>Math.round(n*1000)/1000;
-function block(side) {
+function block(side,front=.8) {
   let started=false;
   return ([h,,,q])=>{
     if(started)return;
     started=true;
-    if(side)Object.assign(q,{x:h.x+side*.32,y:h.y+.8,vx:0,vy:0});
+    if(side)Object.assign(q,{x:h.x+side*.32,y:h.y+front,vx:0,vy:0});
     game._dbg.startBlock(q,A.zeroInp());
   };
 }
@@ -102,6 +102,15 @@ if(require.main===module){
     const g=results['recover'+side]=check({...guardSpot,onPump:P=>position(P[3],P[0],side*.32,.8)});
     assert(g.obs.arc===side && !g.obs.lift && !g.obs.jump && g.finish==='shot');
   }
+  // 内线原地举球也可借用同一套跨步。防守只退十厘米时应保留第一拍抛投。
+  const near={...guardSpot,distance:2.4,y:1.25};
+  const under=results.inside=check({...near,onPump:block(1,.95)});
+  scoop(under);
+  assert(under.obs.arc && under.obs.jump<under.step);
+  let first;
+  const runner=trial({...near,y:1.35,onFrame:([p])=>{if(p.action)first??=p.action.v}});
+  assert(first==='floater' && !runner.pump && !runner.step);
+  results.runner={...runner,first,fga:G.stats[0].fga,fg:G.stats[0].fg};
   const cover=results.close=check({onPump:P=>position(P[4],P[0],0,1.53)});
   assert(!cover.step && cover.pass && cover.obs.caught);
   const late=results.help=check({onLand:h=>position(G.players[4],h,0,1.16)});
