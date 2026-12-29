@@ -465,7 +465,7 @@ if (window.__API_BASE__ === location.origin) {
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation',
  'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerthoughts', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
-  const version = window.__V__ + (['court-atlas','main','render'].includes(name) ? '-court-atlas-v1' : '') + (['render','court-lights','court-atlas'].includes(name) ? '-court-lights-v2' : '') + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
+  const version = window.__V__ + (['court-atlas','main','render'].includes(name) ? '-court-atlas-v1' : '') + (['render','court-lights','court-atlas'].includes(name) ? '-court-lights-v3' : '') + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (name === 'game' ? '-and-one-whistle-v1' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio', 'b5', 'team3', 'team5', 'main'].includes(name) ? '-steal-control-v1' : '') +
@@ -550,6 +550,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','team3','brain3','team5'].includes(name) ? '-offball-read-v1' : '') +
     (name === 'game' ? '-alley-finish-1' : '') +
     (name === 'game' ? '-block-rise-1' : '') +
+    (['game','team3'].includes(name) ? '-block-swat-1' : '') +
     (['game','team3','team5'].includes(name) ? '-air-balance-1' : '') +
     (['team3','brain3','team5','main'].includes(name) ? '-early-screen-v1' : '') +
     (name === 'brain3' || name === 'game' ? '-rim-read-1229' : '') +
@@ -566,6 +567,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','brain3'].includes(name) ? '-scoop-lane-1230-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-finish-chain-v1' : '') +
+    (name === 'brain3' ? '-runner-kick-1230-v1' : '') +
     (['game','brain3'].includes(name) ? '-arc-closeout-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');

@@ -678,8 +678,9 @@
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
       oob: (id) => {
         const last = G.players[id];
-        // 传球撞在防守人身上出界，原攻方发球，防守人没有获得过球权。
-        lost(G.ball.passTip ? null : last, '球出界', 1 - (last?.tm ?? G.off));
+        // 防守人碰出传球或把投篮扇出界，原攻方发球。防守人从未控制球，不记失误。
+        const deflected = G.ball.passTip || G.ball.wasShot && last?.tm !== G.off;
+        lost(deflected ? null : last, '球出界', 1 - (last?.tm ?? G.off));
       }
     } });
     // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
