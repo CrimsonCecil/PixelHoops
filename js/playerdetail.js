@@ -288,8 +288,8 @@
     const height = f.blk <= 0.85 ? '高' : f.blk >= 1.1 ? '低' : '中';
     const finishNames = [m.pk.floater, m.pk.hook].filter(Boolean).join(' · ');
     const cards = [
-      ['投篮节奏', f.name, `${m.pk.shot} · 出手${speed} · 出手点${height} · ${f.two ? '两段式' : '一段式'} · ${a.lefty ? '左手' : '右手'}` +
-        (f.motion ? `。${f.two ? '先定球再伸臂' : '举球连着伸臂'}。短刻度起跳，长刻度送球，到顶松手。` : '')],
+      ['投篮节奏', f.name, `${m.pk.shot} · 出手${speed} · 出手点${height} · ${shot.rhythm} · ${a.lefty ? '左手' : '右手'}` +
+        (f.motion ? `。${shot.parts===1 ? '蹬地连着举球，上升中顺势伸臂' : shot.parts===1.5 ? '眉前短顿，接着伸臂' : '额前定球，接近跳跃顶点时伸臂'}。定点约 ${GM.standingShotMs(a)} 毫秒。短刻度起跳，长刻度送球，指针到顶松手。` : '')],
       ['传球包', passStyle, `假投真传 · 起投后、球离手前按传球。超过最佳出手点 ${Math.round(dish.grace * 1000)} 毫秒，改传准度才会逐渐下降。`],
       ['上篮包', m.pk.lay, (finishNames ? finishNames + '。' : '') + '遇到封堵时可改用远端手或拉杆。'],
       ['扣篮包', d.name, Object.keys(DUNKS).filter(k => d.S[k]).map(k => DUNKS[k]).join(' / ') || '以上篮为主'],

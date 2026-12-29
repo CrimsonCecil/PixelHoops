@@ -74,7 +74,7 @@ function trial(PH,key,kind,hz,error=0) {
       rows.push(measure(player,PH.dishRig(player)));
     }
   } else {
-    const {a}=shots.play(PH,kind==='set'?'stride':kind,{key,hz,run:kind==='stride'||kind==='bow',guard:!!error,error,follow:.87-min(error,0)},take);
+    const {a}=shots.play(PH,kind==='set'?'stride':kind,{key,hz,run:kind==='stride'||kind==='bow',guard:!!error,error,follow:1.13-min(error,0)},take);
     if(kind==='set') assert.equal(a.v,'set',label);
     else assert.equal(a.shotVariant,kind,label);
   }
