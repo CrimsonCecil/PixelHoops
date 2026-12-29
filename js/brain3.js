@@ -4649,13 +4649,12 @@
     let check;
     const session = { reset, step, clearStep,
       receiveCheck(h) { check = h && { owner: h, ...xy(h) }; },
-      // 保留点名核心、全内线阵容和正常轮换，只把不擅长带过半场的终结者交给队友带动。
       lead(p) { return leadRating(p.r,api.GM.playProfile(p.arch)); },
-      startGuard(h, team, core) {
-        if (h.ctrl!=='cpu' || h===core || support(api.GM.playProfile(h.arch))<.55) return h;
-        const score = q => q===core ? -Infinity : this.lead(q);
-        const guard = team.reduce((a,b) => score(a)>=score(b) ? a : b);
-        return guard.r.hnd>=.62 && score(guard)>score(h)+.14 ? guard : h;
+      // 仅用于非经理人场次，组织能力足够的电脑队友可以代替终结者接开球。
+      startGuard(h, team) {
+        if (h.ctrl!=='cpu' || support(api.GM.playProfile(h.arch))<.55) return h;
+        const guard = team.reduce((a,b) => this.lead(a)>=this.lead(b) ? a : b);
+        return guard.r.hnd>=.62 && this.lead(guard)>this.lead(h)+.14 ? guard : h;
       },
       last: null, coverage: null, defend: (...args) => defend(api, ...args) };
     // 自带清球和接清球传球都在接近外线时提前转头。过线仅沿用本人视线角度，

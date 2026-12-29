@@ -87,7 +87,7 @@ function play(arch,{depth=7,x=0,y=3.3,clock=18,clear=true,wingMark=7.1,driving=f
   if(clear)assert(r.cleared,'出线后进入正常进攻');
   return r;
 }
-assert.equal(start('gafford'),'demin','低控球终结者轮到自动开球时让组织者发起');
+assert.equal(start('gafford'),'gafford','均衡发起时低控球终结者也亲自接开球');
 assert.equal(start('hakeem'),'hakeem','有自主进攻能力的中锋保留自动开球机会');
 assert.equal(start('gafford',0),'gafford','点名核心时遵从教练安排');
 const fields=game.playGroups.flatMap(([,items])=>items.map(([key])=>key));
@@ -112,7 +112,8 @@ for (let i=1;i<6;i++) {
   A.checkStep(2);
   turns.push(T3.holder().arch.key);
 }
-assert.deepEqual(turns,['harden','harden','klay','harden','harden','klay'],'替内线开球不能吞掉其他队友的轮换');
+assert.deepEqual(turns,core<0 ? ['harden','gafford','klay','harden','gafford','klay'] :
+  ['harden','harden','gafford','harden','harden','klay'],'均衡按槽轮转，点名时两个队友轮流接第三球');
 }
 const drop=play('gafford'), creator=play('harden');
 // 同一位主攻手面对接应人被贴住、接应人跑出空位两档防守。严格自投对照只留给没有传球优势的场景。
