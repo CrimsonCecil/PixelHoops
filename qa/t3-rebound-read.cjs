@@ -38,6 +38,11 @@ function run(trace=false,hz=60) {
   const p = G.players[5], b = G.ball, out = {jump:null,tap:null,won:null,tips:[],jumps:[]};
   const seen = new WeakSet(), waiting = new Set();
   const off = G.off, x = p.x, y = p.y;
+  let tipsHeard=0, resultsHeard=0;
+  if (!report) gm.setAudioSink((type,name)=>{
+    if (type==='play' && name==='reboundTip') tipsHeard++;
+    if (type==='rebound') resultsHeard++;
+  });
   for (let i=0;i<hz*4;i++) {
     const ball = [b.x,b.y,b.z,b.vx,b.vy,b.vz], startTime = G.time;
     T3.tick(1/hz,{});
@@ -95,6 +100,10 @@ function run(trace=false,hz=60) {
     if (trace && !(i%3)) console.log(i,b.state,[b.x,b.y,b.z,p.x,p.y,p.z,p.cd,G.players[1].z].map(v=>v.toFixed(2)).join(' '),
       T3.T.board?.defend?.id,T3.T.board?.attack?.id,p.action?.rbS);
     const winner = G.stats.findIndex(s=>s.reb>0);
+    if (!report) {
+      assert.equal(tipsHeard,out.tips.length,'每次点板仅在触球帧发一次中性音，包括连续点板');
+      assert.equal(resultsHeard,+(winner>=0),'收板记账时才发一次归属音');
+    }
     if (winner>=0) {
       out.won=winner; out.frame=i;
       const stat = G.stats[winner];
@@ -107,6 +116,7 @@ function run(trace=false,hz=60) {
     }
     if (G.phase!=='live') break;
   }
+  if (!report) gm.setAudioSink(null);
   return out;
 }
 function replay(side,brain) {
