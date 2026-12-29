@@ -45,7 +45,7 @@ const tape={
     [-1.465,8.235,-1.964,5.797,-4.263,96.613]
   ]},
 };
-function play(scene,key,def,i){
+function setup(scene,key,def,i){
   const f=tape[scene], tm=+(scene==='clear'||scene==='hit'), id=3*tm+2, mark=5-3*tm;
   const n=721+i*4729;
   T3.stop();m.cancel();game.seed(seed=n);
@@ -56,7 +56,8 @@ function play(scene,key,def,i){
   A.checkStep(2);
   Object.assign(G,{time:f?.time??34.667,phase:'live',off:tm,score:[0,tm?2:5],shotClock:scene==='clock'?1.4:scene==='hit'?21:23,chk:null,tape:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
   const M=G.players,h=M[id],marks=new Map(),open=scene==='open', help=scene==='help';
-  const low=[[-5.9,8],[5.9,8],[.24,A.HOOP.y-(scene==='close'?1.35:2.85)],[-5.36,8.75],help?[1.24,10.25]:[5.36,8.75],open?[3.8,9.7]:[.26,A.HOOP.y-(scene==='close'?.42:1.88)]];
+  const depth=scene==='close'?1.35:scene==='elbow'||scene==='push'?4.3:2.85;
+  const low=[[-5.9,8],[5.9,8],[.24,A.HOOP.y-depth,0,scene==='push'?3.4:0],[-5.36,8.75],help?[1.24,10.25]:[5.36,8.75],open?[3.8,9.7]:[.26,A.HOOP.y-depth+(scene==='close'?.93:scene==='push'?1.63:.97)]];
   M.forEach((p,j)=>{
     const q=M[(j+3)%6], [x,y,vx=0,vy=0,face=j<3?Math.PI/2:-Math.PI/2,stam=90]=f?f.at[j]:low[j];
     Object.assign(p,{x,y,vx,vy,face,stam,action:null,speed:Math.hypot(vx,vy),z:0,vz:0,stun:0,cd:0,hasBall:false,prev:A.zeroInp(),post:false,dribDead:false,gather:false,cutUntil:0,screen3:false,off:false,opp:q});
@@ -68,6 +69,16 @@ function play(scene,key,def,i){
   Object.assign(h,{gotT:G.time-(used?scene==='hit'?1.9:26/30:0),passCatchT:used?null:G.time,gaCatch:G.time,gather:!used,gaUsed:used,passQuality:.85,dribDead:false,catchDribbled:used});
   Object.assign(T,{marks,defTeam:1-tm,nextPass:G.time+(used?-.3:.35),acquired:h.gotT,nextPick:G.time+1,cover:null,swap:null,pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null,lastPass:used?null:{from,to:h,at:G.time,catchGap:Math.min(...Array.from(marks.keys()).map(q=>Math.hypot(q.x-h.x,q.y-h.y))),fromSpot:{x:from.x,y:from.y}}});
   game.seed(seed=n);
+  // 仅一次放入迟到的协防人。持球人、接应人、传球方式、出手和比赛结果由引擎决定。
+  function tick(j){
+    if(scene==='late' && j===9 || scene==='push' && j===14)
+      Object.assign(M[4],{x:h.x+1.12,y:h.y+.22,vx:-1.5,vy:0,stun:0});
+    T3.tick(1/60,{});
+  }
+  return {h,id,mark,M,tick};
+}
+function play(scene,key,def,i){
+  const {h,id,mark,M,tick}=setup(scene,key,def,i);
   const b=T.brain,step=b.step;
   if(!T.brain || h.arch.key!==key || M[mark].arch.key!==def || !h.hasBall)throw Error('Fixture setup');
 
@@ -83,7 +94,7 @@ function play(scene,key,def,i){
     return inputs;
   };
   for(let j=0;j<240;j++){
-    T3.tick(1/60,{});
+    tick(j);
     const a=h.action;
     if(h.post){r.post++;r.drive=Math.max(r.drive,d0-game.distHoop(h))}
     if(a?.type==='move'){
@@ -94,7 +105,7 @@ function play(scene,key,def,i){
     if(a?.type==='dunk')r.dunk=true;
     if(a?.type==='layup')r.lay=true;
     if(a?.type==='shot'&&a.released){r.hook=!!a.V?.hook;r.fade=a.v.includes('fade');}
-    if(T.pass?.from===h||T.dish?.from===h){r.pass=true;break}
+    if(T.pass?.from===h||T.dish?.from===h){r.pass=true;r.pm=T.pass?.badgeState?.postpm||0;r.to=T.pass?.to?.arch.key;break}
     if(G.phase!=='live'||(!h.hasBall&&G.ball.state!=='shot'))break;
   }
   r.made=G.stats[id].fg;
@@ -119,3 +130,20 @@ for(const [scene,key,def] of [['open',beat],['over',beat,cl],['close',cl,'scoot'
   assert(run(scene,key,def,4).every(r=>!r.post&&(r.lay||r.dunk)),'空篮、过肩和近篮起跳优先');
 assert(run('help',beat,undefined,4).some(r=>r.pass&&!r.post),'协防留出的空位可直接传');
 assert(run('clock',beat,undefined,4).every(r=>!r.post),'读秒不拖慢出手');
+
+// 新增低位策应回归。按真实传球帧读取徽章，持球人的背身标志在出球后已经清空。
+for (const [key,tier] of [['jokic',4],['lebron',4],['kawhi',3],['sengun',3]]) {
+  const late=play('late',key,'gobert',0), push=play('push',key,'gobert',0);
+  if (key==='lebron') assert(late.pass && !late.post && !late.pm,'保留向篮筐直接起步后分球，不蹭背身徽章');
+  else assert(late.post>=6 && late.pass && late.pm===tier && late.to==='dmitchell',key+' 夹击到达后保留低位策应');
+  assert(push.post>=12 && push.drive>.35 && push.pass && push.pm===tier,key+' 背身推进再分球');
+  for(const scene of ['open','help','clock']) {
+    const easy=play(scene,key,'gobert',0);
+    assert(!easy.post && !easy.pm && (scene!=='help' || easy.pass),key+' 空篮、已有夹击、读秒不强行落背身');
+  }
+}
+for(const key of ['kawhi','lebron']) {
+  const iso=play('elbow',key,'holiday',0);
+  assert(iso.post>=6 && iso.fade && !iso.pass,key+' 单防时可背身后仰');
+}
+assert(!play('push','curry','gobert',0).post,'普通后卫不硬套背身');
