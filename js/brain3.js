@@ -3171,7 +3171,8 @@
       }
       const committed = mem.kickRead && attack.beat && mem.kickRead.roll>=p.play.kick &&
         attack.wall.every(q=>mem.kickRead.wall.includes(q.id));
-      const assess = pick => finishPressure(view,defs,pick,committed && f-mem.kickRead.f<30 ? mem.kickRead : null,
+      const keepDrive = committed && f-mem.kickRead.f<30;
+      const assess = pick => finishPressure(view,defs,pick,keepDrive ? mem.kickRead : null,
         attack.driving && mem.startDepth-d>.65 && !mem.progress.reset && !paintProbe)*(.54+.23*iq);
       // 落脚后，先前起跳或已经追到背侧的人仍计入传线和出手压力，不再直接否决挑篮。
       const crossed = p.stepped && crowd.some(q=>q.flight>.06 || dist(q,H)>d+.22);
@@ -3932,8 +3933,10 @@
       if (!needsOutlet || jumper.blocked) add('wait', protect, p.dead ? '停球护球，寻找接应角度' : '护球观察队友');
       // 肩侧来人封投篮时，未启动的中距离持球人也能虚晃向前。已过人或正顺势冲筐就继续攻。
       const shoulder = d < 6.75 && gap < 2.05 && !behind && !driving && speed(p) < 1.5 && !fromAction;
-      if (!open && !link && !following && !inTurn && !view.pick?.exchange && !pressured) {
-        const near = canStepInside(p.foot,d) && !behind && !read && !paintProbe && !view.manualWall &&
+      // 突破刚选择自己攻时，原防线未变就继续。高速推进时身侧的追兵也不能触发额外收球。
+      if (!keepDrive && !open && !link && !following && !inTurn && !view.pick?.exchange && !pressured) {
+        const near = canStepInside(p.foot,d) && (attack.wall.length || speed(p)<=5.2) &&
+          !behind && !read && !paintProbe && !view.manualWall &&
           (!fromAction || d<4) && (!clear || !driving && gap<1.85 && !p.finishPlan?.lay) &&
           (d>=2.75 || !options.some(o=>o.kind==='fake' || o.kind==='finish' && !o.blocked && o.value>1.08));
         const ordinary = (!clear || shoulder) && !carryDir;
