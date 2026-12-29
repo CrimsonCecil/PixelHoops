@@ -14,9 +14,14 @@
   const support = play => clamp((.54-play.create)/.4)*clamp((.65-play.initiate)/.4)*
     clamp((play.relay-.46)/.28)*clamp((.85-play.spot)/.3);
   const organizer = q => q.r.hnd >= .62 && q.lead >= .49;
-  // 自动战术沿用原来的分工。其他战术接清球或转移后也可交回发起权，点名核心和已启动的配合除外。
+  // 与普通场开球代接共用控球和发起优势。终结者自己清球或轮到接开球时，第二持球点也可以接手。
+  const leadEdge = (q,base,lead=q.lead) => q.r.hnd>=.62 && lead>base+.14;
+  const relayTarget = (p,q) => leadEdge(q,p.lead) && (organizer(q) || p.restart && p.lastFrom==null);
+  // 自行清球、接开球都没有本方来球人，不虚构回传或接投状态。
+  const resetTouch = p => p.lastFrom!=null || p.restart;
+  // 自动战术沿用原来的分工。其他战术保留点名核心和已启动的配合。
   const relayRole = (view,p) => p.support>.35 && (view.signal==='auto' ||
-    p.lastFrom!=null && p.id!==view.core && !view.pick && (!view.link || view.link.returnBall));
+    resetTouch(p) && p.id!==view.core && !view.pick && (!view.link || view.link.returnBall));
   function profile(p, GM) {
     const play = GM.playProfile(p.arch);
     return Object.freeze({
@@ -54,9 +59,10 @@
   function turnGaze(p, gaze, target, vision, dt) {
     return sight(PH.torsoYaw(p),trackPoint(p,gaze,target,vision,dt));
   }
-  function makeSnapshot({ G, A, GM, T, jumperDelay }, profiles) {
+  function makeSnapshot({ G, A, GM, T, jumperDelay }, profiles, checkOwner) {
     return Object.freeze(
       G.players.map((p) => {
+        const afterClear = p.hasBall && G.clearOk != null && G.clearOk >= p.gotT;
         const ready = !!(!T.pass && p.hasBall && !p.action && !p.off && p.stun <= 0 && p.z <= 0.05);
         // 摘板后脚已落地也可能还在恢复。与 tryStart 共用落地限制，此时仍能按传球规则出球。
         const canAct = ready && !A.landLocked(p);
@@ -143,7 +149,8 @@
                   (!a.stepFake || G.time + 1 / 60 >= a.stepFake.at + a.stepFake.T) && A.canUpStep(p, G.time + 1 / 60)
               }
             : null,
-          afterClear: p.hasBall && G.clearOk != null && G.clearOk >= p.gotT,
+          afterClear,
+          restart: afterClear || p===checkOwner && profiles[p.id].support>.35,
           lastFrom: T.lastPass?.to === p ? T.lastPass.from.id : null,
           // 传球的两人记得出球位置。空中改手、球权变化或下一次接稳后不沿用旧位置。
           fromSpot: T.lastPass && (T.lastPass.to === p || T.lastPass.from === p) && G.time - T.lastPass.at < 2.4
@@ -228,7 +235,7 @@
             ...point(q),
             hasBall: q.hasBall,
             gathered: q.gathered,
-            ...(q.tm === self.tm && {lead:q.lead, support:q.support, rimFinisher:rimFinisher(q), screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom}),
+            ...(q.tm === self.tm && {lead:q.lead, support:q.support, rimFinisher:rimFinisher(q), screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom, restart:q.restart}),
             r: q.r,
             h: q.h,
             body: q.body,
@@ -1487,7 +1494,7 @@
         continue;
       const gain = creator(q.r) - handler;
       // 终结者在高位无安全传球线，仍用同一次交接呼叫，不临时改成另一套挡拆。
-      if (returnBall && (!organizer(q) || q.lead < p.lead+.14 || dist(p,q)>6.6)) continue;
+      if (returnBall && (!relayTarget(p,q) || dist(p,q)>6.6)) continue;
       const exchange = returnBall || (!designated && p.r.str >= 0.6 && gain > (regroup && organizer(q) ? .18 : .34));
       // 普通侧翼也能就近给挡。远距离叫挡仍优先找能站住身位、愿意掩护的队友。
       const fit = .48*q.r.str + .27*q.r.oreb + .25*q.screen;
@@ -3090,7 +3097,7 @@
             ? .41 + .62*route.threat + (attack.driving ? 1.09 : .92)*escape - route.cost - .2*route.arrival - skipRisk : -Infinity;
           // 发起交接和投篮助攻分开比较。接应人可继续组织，但不能穿过防守、连续原地互传或压过空篮。
           const give = returnRole && (!scan || !mem.onCatch) && !route.blocked && !inside && !recycle && !repeat && !route.alley &&
-            q.visible && q.ready && organizer(q) && q.lead>p.lead+.14 && dist(foot,H)<8.6 &&
+            q.visible && q.ready && relayTarget(p,q) && dist(foot,H)<8.6 &&
             currentSpace>1.08 && space>1.14 && route.passLine>route.passLimit+.12 && !route.canRecover;
           const organize = give ? resetRole*(.42 + .29*p.play.relay + .23*q.lead + .12*laneMargin)
             - route.cost - skipRisk - .14*route.arrival : -Infinity;
@@ -3202,7 +3209,7 @@
           mem.screenRhythm ??= (view.sample()*65536)%1));
         // 已经能攻空篮，或绕肩人还远但直传已打开，免去等待交接。
         const mate = call && mates.find(q=>q.id===call.mate);
-        const release = call?.returnBall && p.lastFrom!=null &&
+        const release = call?.returnBall && resetTouch(p) &&
           (!returnRole || guardOutlet && bestValue>.5 && mate && dist(p,mate)>2.4);
         if (call && !release && (!pressured || call.exchange))
           useLink(view, add, call, mate, defs, gap, pressured, firstStep * (mem.screenRhythm ?? 0)**2);
@@ -3315,7 +3322,7 @@
       // 只评价需要自己打开的路线，不重复扣已过肩、空篮或刚借掩护冲出的优势。
       const isolate = !usingScreen && !created && !clear && !p.receiving && !p.stepped && !urgency &&
         d>4.5 && speed(p)<2 && gap<2.15 && age>.4 && !behind;
-      const faceUp = p.lastFrom!=null && (highReset || outsideArc) && !usingScreen && !created && !p.stepped && !urgency &&
+      const faceUp = resetTouch(p) && (highReset || outsideArc) && !usingScreen && !created && !p.stepped && !urgency &&
         !runway && !attacking && !p.dead && !view.manualWall && !view.pick && d>4.5;
       const driveBias = (p.play.drive-.5) * (faceUp ? .32*clamp((d-4.5)/1.25) : isolate ? .16 : 0);
       // 接应始终没出现时，逐渐放开持球移动，但仍积极比较可见的安全接应，不能站到读秒才处理。
@@ -3326,7 +3333,7 @@
         const options = mem.showBall ? [mem.showBall] : [-1,1].map(side => offset(p,h,.12,1.14*side));
         for (const target of options) {
           if (Math.abs(target.x)>6.96 || room(mates,target)<1.45 || room(defs,target,.21)<1.12 || dist(p,target)<.38) continue;
-          const line = Math.max(0,...fresh.filter(organizer).map(q=>lane(target,q,defs,.25)));
+          const line = Math.max(0,...fresh.filter(q=>relayTarget(p,q)).map(q=>lane(target,q,defs,.25)));
           add('move', longCarry*(.49+.21*clamp(line)), '侧移护球，找外线接应', {route:'showBall',target,sprint:false});
         }
       }
@@ -3784,10 +3791,10 @@
       }
     }
     const driving = holder && dist(holder, H) < 7.7 && scalar(holder, axis(holder, H)) > 1.55;
-    // 外线刚由终结者接稳时，先让组织者接球。避免一边上提，一边把接应人留在远侧做掩护。
+    // 终结者刚在外线接稳或清完球时，先让组织者接球。避免一边上提，一边把接应人留在远侧做掩护。
     const early = holder && relayRole(view,holder) && clock > 4 && !play && !call && dist(holder,H)>=4.85 &&
-      (!driving || holder.lastFrom!=null && lane(holder,H,defs,.24)<1.25);
-    if (!p.dead && p.stam > 8 && !call && !play && !(early && holder.lastFrom!=null && organizer(p)) &&
+      (!driving || resetTouch(holder) && lane(holder,H,defs,.24)<1.25);
+    if (!p.dead && p.stam > 8 && !call && !play && !(early && resetTouch(holder) && relayTarget(holder,p)) &&
         signal !== 'iso' && signal !== 'paint' && signal !== 'pick') {
       const support = mates.filter((q) => q.visible || (q.id === old?.forPlayer && q.age <= 6));
       // 跑动者已越过掩护点时，仍给追防人留下撞到掩护的时间。
@@ -4146,7 +4153,7 @@
       );
     }
     // 只由球侧有控球能力的队友提前上提，已启动的顺下、空切、手递手不重选。
-    const readyLead = q => organizer(q) && q.ready && !q.human && dist(q,H)>4 && dist(q,holder)>2.25;
+    const readyLead = q => relayTarget(holder,q) && q.ready && !q.human && dist(q,H)>4 && dist(q,holder)>2.25;
     const rank = q => q.lead-.035*dist(q,holder);
     const showEarly = early && !set && !committed && readyLead(p) && (!wing || !readyLead(wing) ||
       rank(p)>rank(wing) || rank(p)===rank(wing) && p.id<wing.id);
@@ -4162,7 +4169,7 @@
       const radial = axis(holder, H),
         side = holder.x > 0 ? 1 : -1;
       const help = offset(holder, radial, Math.max(1.25, dist(holder, H) - 6.35), side * 3.45);
-      run(help, 'relief', '持球人推进受阻，移到球侧接应', showEarly && (age>.4 || holder.lastFrom!=null) ? .72 : .5);
+      run(help, 'relief', '持球人推进受阻，移到球侧接应', showEarly && (age>.4 || resetTouch(holder)) ? .72 : .5);
       if (f - mem.leader.at > 128 && showLane < 1.05) {
         const cut = offset(holder, radial, 3.45, -side * 1.85);
         run(cut, 'cut', '防守站在传球线上，反切接应', 0.67, true);
@@ -4654,7 +4661,7 @@
       startGuard(h, team) {
         if (h.ctrl!=='cpu' || support(api.GM.playProfile(h.arch))<.55) return h;
         const guard = team.reduce((a,b) => this.lead(a)>=this.lead(b) ? a : b);
-        return guard.r.hnd>=.62 && this.lead(guard)>this.lead(h)+.14 ? guard : h;
+        return leadEdge(guard,this.lead(h),this.lead(guard)) ? guard : h;
       },
       last: null, coverage: null, defend: (...args) => defend(api, ...args) };
     // 自带清球和接清球传球都在接近外线时提前转头。过线仅沿用本人视线角度，
@@ -4824,7 +4831,7 @@
         const left = dist(project(p,.15),last.target) - .04*Math.min(8,frame-last.start) - .1*profiles[p.id].play.screen;
         if (left < remaining) { remaining = left; approaching = p; }
       }
-      const snapshot = makeSnapshot(api, profiles);
+      const snapshot = makeSnapshot(api, profiles, T.manager && check?.owner);
       const choices = [];
       for (const p of off) {
         const st = states[p.id];
