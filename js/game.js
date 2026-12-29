@@ -17128,13 +17128,14 @@
   }
   // 只用这一拍所见的逼近、腾空和预计离手距离。相同的空间里，原地站着与起跳封盖不同。
   function shotDanger(gap, initial, closing, flight, releaseGap, miss) {
-    if (gap > 2.65 || (gap > 2.35 && closing < 3.8) || releaseGap > 1.65) return 0;
+    if (gap > 2.65 || releaseGap > 1.65) return 0;
     const jump = flight > .09 && gap < 2.15;
     const rush = closing > 1.2 && miss < 1.06 && (initial-gap > .14 || closing > 2.55);
     // 贴防不动时也可能没有起跳空间；侧向擦过、即将离开出手侧的追兵不算。
     const tight = gap < 1.58 && releaseGap < 1.4 && (initial < 1.85 || miss < .95 || gap < 1.1);
     if (!jump && !rush && !tight) return 0;
-    return clamp((1.89-releaseGap)/1.35 + (jump ? .28 : 0),0,1);
+    const scale = jump || rush ? 1 : clamp((1.58-gap)/.55,0,1);
+    return scale*clamp((1.89-releaseGap)/1.35 + (jump ? .28 : 0),0,1);
   }
   // 投篮选择、预判空位和能否把球送到是三个判断。威胁上升时才值得付出改传的代价。
   function shotRead(t, pressure, touch, open, threat, risk) {

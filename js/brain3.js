@@ -167,7 +167,8 @@
           // 低位顶着人起跳也得有合法脚步。已运球再合球时不能借试探重获运球权。
           canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
           // 只把本人已经选定的脚步、合法出球窗口带入观察，不读取对方的战术或按键。
-          gathering: timing && (!pull || timing === 1) ? { pull, remaining:pull ? a.ideal-a.t : 0, step:a.v, airborne:!a.inSteps && p.z>0, set:pull && a.v==='set', late:timing === 2, foot:a.inSteps && a.wp?.at(-1) } : null,
+          gathering: timing && (!pull || timing === 1) ? { pull, three:pull && a.jumped ? a.pts===3 : null,
+            remaining:pull ? a.ideal-a.t : 0, step:a.v, airborne:!a.inSteps && p.z>0, set:pull && a.v==='set', late:timing === 2, foot:a.inSteps && a.wp?.at(-1) } : null,
           finishPlan: plan,
           finishPick
         });
@@ -1120,10 +1121,9 @@
     if (p.gathering.pull) {
       if (mem.calledShot) return;
       // 近筐急停已经有专门的起跳封堵和顺下判断，保留原内传路线。
-      if (!p.gathering.set && attack.d<5) {
-        if (!jumpers.length) return;
-        attack.contest={pressure:0};
-      } else attack.contest={pressure:jumperPressure(view,defs,lift)};
+      const insidePull=!p.gathering.set && attack.d<5;
+      if (insidePull && !jumpers.length && attack.d<4.15) return;
+      attack.contest={pressure:jumpers.length ? 0 : jumperPressure(view,defs,lift)};
       // 对手没扑到面前也可能放掉了空切或射手。只有新的接应优势才改变原定出手。
       if (!mates.length) return;
     }
@@ -1182,22 +1182,30 @@
       if (p.gathering.pull && !jumpers.length &&
           length<10 && !(p.lastFrom===q.id && p.returns) &&
           clock>arrival+.68 && space>Math.max(1.25,F.airOpen) && line.passLine>line.passLimit &&
-          (!line.canRecover || line.passLine>line.passLimit+.22 && space>1.95 && cost<.27)) {
+          (!line.canRecover || line.passLine>line.passLimit+.14 && space>1.8 && cost<.3)) {
         const depth=dist(foot,H), arc=F.isThree(foot.x,foot.y);
         const ability=depth<2.65 ? Math.max(q.r.dunk,q.r.lay) : jumpTouch(q.r,arc);
         if (depth<8.45 && ability>=.56 && threat>.49) {
-          const open=clamp((space-1.2)/1.12), three=F.isThree(p.x,p.y), touch=jumpTouch(p.r,three);
+          const open=clamp((space-1.2)/1.12), three=p.gathering.three ?? F.isThree(p.x,p.y), touch=jumpTouch(p.r,three);
           const from=lift.spaces?.find(m=>m.id===q.id);
-          const gained=from && (space>from.space+.42 || line.cut && depth<from.depth-.65);
+          const gained=!from || space>from.space+.28 || line.cut && depth<from.depth-.5;
           const read=.45*t.vision+.3*t.passIQ+.25*t.shot;
-          const threatUp=gained && read>.54 && space>1.85 && threat>.79 && cost<.22;
-          const protect=three && touch>=.75 && cover.pressure<.67;
-          if (!cover.pressure && (!threatUp || protect || attack.d<2.6)) continue;
-          if (protect && (space<2 || threat<.83)) continue;
-          const {edge,chance}=PH.AirPass.shotRead(t,cover.pressure,touch,open,threat,cost);
-          if (edge>(cover.pressure ? .012 : .105)) {
-            const prob=(crowd?F.double:F.single)*F.bail()*chance*(1.18+.66*p.play.kick);
-            offer(1+edge+cost,'扑防压缩出手空间，改传给空位队友',prob,cover.pressure);
+          const upgrade = depth<2.55 || arc && ability>.7 || ability>touch+.08;
+          const threatUp=read>.54 && space>1.6 && threat>.71 && cost<.32 &&
+            (gained || upgrade && (touch<.7 || room(defs,p,.12)<1.94));
+          // 分到底角后的接投，防守还离得远时不把球再回给外线传球人。
+          if (three && p.lastFrom===q.id && depth>2.55 && cover.pressure<.61) continue;
+          // 出手点仍有余量的射手只为真正空出的篮下让出三分。
+          if (three && touch>=.75 && cover.pressure<.32 && depth>2.55) continue;
+          const protect=three && touch>=.75 && cover.pressure<.61;
+          if (!cover.pressure && (!threatUp || attack.d<2.6)) continue;
+          if (protect && (space<1.9 || threat<.8)) continue;
+          // 受压的长两分换成射手的空位三分时，计入多一分的收益。
+          const extra=!three && arc && ability>=.7 ? open*read : 0;
+          const {edge,chance}=PH.AirPass.shotRead(t,cover.pressure,touch,open,threat+.16*extra,cost);
+          if (edge>(cover.pressure ? .01 : .04)) {
+            const prob=(crowd?F.double:F.single)*F.bail()*chance*(1.18+.66*p.play.kick+.7*extra);
+            offer(1+edge+cost,cover.pressure ? '扑防压缩出手空间，改传给空位队友' : '举球时队友跑出更好的机会',prob,cover.pressure);
             continue;
           }
         }
@@ -2245,7 +2253,7 @@
       lift.mark=nearest(lift.before,p)?.id;
       lift.spaces=mates.filter(q=>q.visible).map(q=>({id:q.id,space:room(defs,q),depth:dist(q,H)}));
     }
-    if (own && p.busy==='shot' && d>=5 && !mem.calledShot && clock>2.2 && room(defs,p,.18)<2.3)
+    if (own && p.busy==='shot' && d>=4.15 && !mem.calledShot && clock>2.2 && room(defs,p,.18)<2.65)
       mem.focus=outletLook() || H;
     if (own && !p.busy) {
       if (d>=5) mem.kickRead=null;

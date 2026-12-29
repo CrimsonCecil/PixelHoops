@@ -42,6 +42,7 @@ function run(i) {
   const stats=five ? G.stats.concat(T.tm.flatMap(m=>m.ros.map(r=>r.st))) : G.stats;
   for(const s of stats){v.three+=s.tpa; v.tov+=s.tov;v.shots+=s.fga;}
   v.time=Math.round(five?T.time:G.time);
+  if(v.shown!==v.sent || v.caught>v.sent)throw Error('invalid pass count '+JSON.stringify(v));
   console.log(JSON.stringify(v));
 }
 for(let i=offset;i<offset+size;i++)run(i);

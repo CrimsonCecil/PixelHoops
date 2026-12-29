@@ -2137,7 +2137,7 @@
     }
     if(!pressure)return false;
     const r=h.r5.raw, t={shot:r.siq/100,vision:r.vis/100,iq:r.iq/100,passIQ:r.piq/100,accuracy:r.pac/100};
-    const touch=three(h.x,h.y)?h.r.three:h.r.mid;
+    const touch=(a.jumped ? a.pts===3 : three(h.x,h.y)) ? h.r.three : h.r.mid;
     let best,score=0,chance=0;
     for(const m of T.tm[h.tm].on){
       if(m===h || m.off || m.stun>0 || m.action || m.z>.1 || m.y<1)continue;
