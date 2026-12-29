@@ -2398,20 +2398,29 @@
   function jumperFeet(k, pl, H, leg) {
     const p = pl.pose, t = p.shotPhase, length = leg*2;
     const ramp = (x,a,b) => { const u = Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); };
-    const mix = ramp(t,-1,-.70)*(1-ramp(t,1.33,2))*(p.shotFade ?? 1);
+    // 只接管正常跳投的触地段。旧录像、封盖和改传仍从原脚形淡出。
+    const land = t>1 && p.shotFade==null && p.shotLand;
+    const u=t-1, standing = 1-ramp(p.shotExit||0,0,1);
+    const recover = ramp(u,.67,1);
+    const mix = land ? (1-recover)*standing :
+      ramp(t,-1,-.70)*(1-ramp(t,1.33,2))*(p.shotFade ?? 1);
     const air = ramp(t,0,.20)*(1-ramp(t,.72,1));
     const reach = ramp(t,.64,1), settle = ramp(t,1,1.34);
     const pull = p.shotLegs==='stride' || p.shotLegs==='bow' || p.shotLegs==='brake';
     const moving = p.shotLegs==='moving';
-    const pitch = .15*ramp(t,-.28,0) + .11*air - .09*reach - .06*ramp(t,1,1.18);
+    // 回升时重心滚向前掌。鞋尖仍承重，只提起一点鞋跟。
+    const roll = land ? .096*ramp(u,.22,.48)*(1-ramp(u,.48,.69)) : 0;
+    const pitch = .15*ramp(t,-.28,0) + .11*air - .09*reach - .06*ramp(t,1,land ? 1.11 : 1.18) + roll;
     const toe = .2*H, heel = Math.sin(pitch)*toe;
     // 离地后踝关节放松，脚尖略向下。蹬地高度和触地支撑沿用原曲线。
     const footPitch = pitch + (pull ? .17 : .10)*air;
-    const bend = p.shotBend + .044*reach + .52*settle;
+    // 屈膝承重、回升、轻沉回稳。回升留有膝角，不能靠把整个人拉长制造二次起跳。
+    const bend = land ? .424+(land.bend-.424)*ramp(u,0,.20)-(land.bend-.29)*ramp(u,.20,.50)
+      +.37*ramp(u,.50,.73) : p.shotBend + .044*reach + .52*settle;
     const back = .09*H*Math.max(0,bend-.38);
     const hw = .5*distance3(k.hipL,k.hipR), stance = jumpStance(p,H,hw);
     const turn = lerpN(stance.turn,.065*Math.tanh((p.yaw||0)/.26),air);
-    const f = pl.face+turn, fx = Math.cos(f), fy = Math.sin(f);
+    const f = (land ? land.face : pl.face)+turn, fx = Math.cos(f), fy = Math.sin(f);
     // 原蓄力幅度仍决定下蹲深度与出手高度。缩短实际脚距后，多余的腿长由膝盖吸收。
     const gap = Math.min(.404-hw,lerpN(p.shotWidth,.083,reach)*H);
     const split = lerpN(p.shotStep,.46*p.shotStep,reach)*H;
@@ -2421,9 +2430,13 @@
     const preload = Math.max(0,-spring-.035)*H*.75*(1-ramp(t,-.3,0));
     const vertical = Math.sqrt(Math.max(0,(length*Math.cos(bend*.5))**2-gap*gap-(back+Math.abs(split))**2))-preload;
     const drop = p.shotDrop*ramp(t,0,.36)*(1-ramp(t,.60,.94));
+    // 先把重量交给支撑脚，另一脚顺来势迈出，再收回到下一动作的落点。
+    const advance=land ? ramp(u,.11,.45) : 0, follow=land ? ramp(u,.45,.67) : 0;
+    const travel=land ? .44*ramp(u,.03,.43) : 0;
+    const sx=travel ? land.dx*travel : 0, sy=travel ? land.dy*travel : 0;
     const z = base+vertical - H*(.065*air+drop);
-    const dz = (z-k.pelvis[2])*mix;
-    k.pelvis[0] -= fx*back*mix; k.pelvis[1] -= fy*back*mix; k.pelvis[2] += dz;
+    let dz = (z-k.pelvis[2])*mix, lower=0;
+    k.pelvis[0] += (sx-fx*back)*mix; k.pelvis[1] += (sy-fy*back)*mix; k.pelvis[2] += dz;
     // 脚向前送和双脚剪开分开算。保留两边的共同前摆，只收住过大的前后差。
     const arc = moving ? .32 : pull ? .073 : .37;
     const sway = (a,b) => length*((pull ? .084 : 0) + arc*Math.tanh((a-.5*b)/(moving || pull ? .27 : .22)));
@@ -2440,8 +2453,8 @@
     const extend = air + .42*air*(1-air)*reach;
     for (const s of ['L','R']) {
       const side = s==='R' ? 1 : -1, hip = k['hip'+s], foot = k['foot'+s];
-      hip[0] = lerpN(hip[0],pl.x+side*fy*hw-fx*back,mix);
-      hip[1] = lerpN(hip[1],pl.y-side*fx*hw-fy*back,mix);
+      hip[0] = lerpN(hip[0],pl.x+side*fy*hw-fx*back+sx,mix);
+      hip[1] = lerpN(hip[1],pl.y-side*fx*hw-fy*back+sy,mix);
       hip[2] += dz;
       const b = side > 0 ? p.rB : p.lB, spread = side > 0 ? p.rS : p.lS;
       // 沿用各投篮包的前摆、错步与抬腿方向，制动急停的双脚更靠拢，漂移可保留更大摆幅。
@@ -2453,16 +2466,33 @@
       const span2 = lerpN(vertical**2+plantGap**2+(back+transfer+side*plantStep)**2,(length*Math.cos(flex*.5))**2,extend);
       const down = Math.sqrt(Math.max(0,span2-dx*dx-dy*dy));
       const target = [pl.x+side*fy*(hw+dx)+fx*(dy-back), pl.y-side*fx*(hw+dx)+fy*(dy-back), z-down];
+      let pickup = Math.max(0,side*p.shotLift)*H*(p.shotFade ?? 1), shoeMix=mix;
+      if (land) {
+        // 后仰和横漂在触地后还有几厘米真位移。迈出脚踩实后，支撑脚才提起跟进。
+        const swing=side===land.lead, step=swing ? advance : follow;
+        const x=land.x-pl.x, y=land.y-pl.y;
+        target[0] += swing ? lerpN(x,land.dx,step) : x;
+        target[1] += swing ? lerpN(y,land.dy,step) : y;
+        const stride=Math.hypot(land.dx,land.dy);
+        const span=swing ? stride : Math.min(.10,Math.hypot(x,y)+.25*stride);
+        if (!swing && span>0) shoeMix*=1-follow;
+        pickup += span*standing*(.37*Math.sin(Math.PI*step)+(swing ? .22*Math.sin(Math.PI*recover) : 0));
+      }
       const tip = k['toe'+s], knee = k['knee'+s];
       for (let i=0;i<3;i++) {
         const dir = i===0 ? fx : i===1 ? fy : 0;
-        foot[i] = lerpN(foot[i],target[i],mix);
-        tip[i] = lerpN(tip[i],target[i]+toe*(i===2 ? -Math.sin(footPitch) : dir*Math.cos(footPitch)),mix);
+        const weight=i===2 ? mix : shoeMix;
+        foot[i] = lerpN(foot[i],target[i],weight);
+        tip[i] = lerpN(tip[i],target[i]+toe*(i===2 ? -Math.sin(footPitch) : dir*Math.cos(footPitch)),weight);
         knee[i] = lerpN(knee[i],.5*(hip[i]+target[i])+dir*leg*.35,mix);
       }
-      const pickup = Math.max(0,side*p.shotLift)*H*(p.shotFade ?? 1);
       foot[2] += pickup;
       tip[2] += pickup;
+      if (land) {
+        // 横向步幅大时由髋让出距离。不能把较远的支撑脚拉离地面或让膝盖突然锁死。
+        const span=(foot[0]-hip[0])**2+(foot[1]-hip[1])**2;
+        lower=Math.max(lower,hip[2]-foot[2]-Math.sqrt(Math.max(0,(length*.993)**2-span)));
+      }
       // 只校正收步落点。鞋跟滚动、蹬伸、空中摆腿与落地仍共用个人跳投的时间轴。
       if (p.shotPlant) {
         const [x,y,lift] = p.shotPlant[s], weight = p.shotPlant.weight;
@@ -2472,8 +2502,13 @@
           foot[i] += d; tip[i] += d; knee[i] += d*.5;
         }
       }
-      fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
     }
+    if (lower>0) {
+      lower*=mix;
+      dz-=lower; k.pelvis[2]-=lower;
+      for (const s of ['L','R']) { k['hip'+s][2]-=lower; k['knee'+s][2]-=.5*lower; }
+    }
+    for (const s of ['L','R']) fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
     // 躯干一起升降。持球时以原来的手掌为端点反解两肘，保证真实出手点不变。
     const free = p.shotFree;
     let lift = dz - Math.max(0,spring-.035)*.48*H*mix*(1-ramp(t,0,.14));
@@ -2485,6 +2520,9 @@
       lift = Math.max(height-room,Math.min(height+room,lift));
     }
     const rise = lerpN(lift,dz,free);
+    if (land) for (const n of ['chest','head','shL','shR','elL','elR','handL','handR','fgL','fgR']) {
+      k[n][0]+=sx*mix; k[n][1]+=sy*mix;
+    }
     k.chest[2] += rise;
     let nod = rise;
     if (p.shotSupport && free<1) {

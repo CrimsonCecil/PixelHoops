@@ -10880,7 +10880,7 @@
     const {halfHip,leg,feet}=plantStart(p);
     const dx=p.vx/speed, dy=p.vy/speed, swing = feet.map(([x,y,z])=>z*1.4 - (x-p.x)*dx - (y-p.y)*dy);
     const first = Math.abs(swing[0]-swing[1]) < .025 ? (a.lefty ? 0 : 1) : +(swing[1]>swing[0]);
-    a.stopFeet = { feet, first, leg, halfHip, marks:[] };
+    a.stopFeet = { feet, first, leg, halfHip, marks:[], vx:p.vx, vy:p.vy };
   }
   function jumpStopFeet(p, a, dt) {
     const q=a.stopFeet, P=p.pose;
@@ -12913,7 +12913,10 @@
     // 肩部转角按最短路径插值（风车扣篮手臂转一整圈后，不会再倒着从最下面绕回去）
     for (const n of ['aLf', 'aRf']) if (T[n] == null && P[n]) T[n] = 0;
     for (const n of ['reachL', 'reachR']) if (T[n] == null && P[n] != null && P[n] !== 1) T[n] = 1;
-    const armBlend = a?.pursuit ? Math.min(1, dt * 45) : kq;
+    // 投篮随挥随重心回正再收手，避免脚跟还没放稳，手臂就已甩回跑姿。
+    const landing = P.shotLand && !P.shotExit && settlingJumper(pl,a);
+    const armBlend = a?.pursuit ? Math.min(1, dt * 45) :
+      landing ? lerp(1-Math.exp(-7*dt),kq,sm(stridePhase(P.shotPhase,1,1.35))) : kq;
     for (const n in T) {
       // 争板中触球封盖会留下整帧姿势。手与球的相对坐标由下方逐帧重算，不能当成关节角度插值。
       if (n === 'board' || n === 'shotLine') continue;
@@ -12923,7 +12926,7 @@
       else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], n.startsWith('a') ? armBlend : kq); }
     }
     dunkIK(pl);
-    jumperStep(pl, a, dt);
+    jumperStep(pl, a, dt, inp, T);
     if (a?.stopFeet && P.shotPhase != null && !P.stepFake && !a.jumped) jumpStopFeet(pl, a, dt);
     else if (P.shotPlant && P.shotFade != null) {
       // 假投或改传沿用尚未落定的脚印，随同一条收势曲线退出。
@@ -13075,10 +13078,30 @@
 
   // V3.5 美式卡通弹簧（squash & stretch）：起跳拉长、落地压扁、运球/跑步/滑步每一拍都往下一沉再弹回来
   function massF(pl) { const A = pl.arch || {}; return clamp((A.bw || 1) * Math.pow((A.h || 1.98) / 1.98, 1.5), 0.7, 2.1); }
+  // 踩地时固定脚印和余势。急停已卸掉跑速，只保留制动前的一小部分来向。
+  // 录像浅拷贝 pose，这组触地数据不可原地更新。步幅只作用于骨架，不再推一次球员。
+  function jumperLanding(pl, a) {
+    const m=a.F.motion, style=SHOT_LOAD[a.load], mass=massF(pl), brake=a.stopFeet;
+    const vx=pl.vx+(brake ? .16*brake.vx : 0), vy=pl.vy+(brake ? .16*brake.vy : 0);
+    const speed=Math.hypot(vx,vy), side=vx*Math.sin(pl.face)-vy*Math.cos(pl.face);
+    const stride=clamp(.82+.2*m.stride+.28*style.sweep*m.sweep,.84,1.19);
+    const reach=.18*Math.tanh(speed/1.06)*stride;
+    const reverse=vx*Math.cos(pl.face)+vy*Math.sin(pl.face)<0;
+    const lead=Math.abs(side)>.45*speed ? Math.sign(side) : (a.lefty ? -1 : 1)*(reverse ? -1 : 1);
+    const weight=clamp(.68*(mass-.7)+.28*(m.depth-.75)+.18*(style.dip-.55),0,1);
+    return { x:pl.x, y:pl.y, face:pl.face, lean:pl.pose.lean, tilt:pl.pose.tilt||0,
+      dx:speed ? reach*vx/speed : 0, dy:speed ? reach*vy/speed : 0, lead,
+      duration:.447+.213*weight+.026*reach/.18, bend:1.12+.15*weight+.08*reach/.18 };
+  }
+  function settlingJumper(pl,a) {
+    const phase=pl.pose.shotPhase;
+    return !a && !pl.hasBall && !pl.stun && !pl.z && phase>=.5 && phase<2 &&
+      G.phase==='live' && ['idle','run','def'].includes(pl.anim);
+  }
   // 双脚先制动，再从鞋底往上蹬。动作钟已包含接球提前量，不用松手时刻推算落地。
   // phase 的三个区间分别是地面 [-1,0)、腾空 [0,1)、触地回稳 [1,2]。
   // 回放没有 action、vz，网络插值也只需这些随姿势传递的标量。
-  function jumperStep(pl, a, dt) {
+  function jumperStep(pl, a, dt, inp, target) {
     const p = pl.pose;
     // 虚点已有支撑脚和试探脚，普通跳投的双脚预备姿势不能覆盖它。
     if (pl.anim === 'shoot' && a?.type === 'shot' && a.load && !p.stepFake && !a.ft && !a.stride && !a.V.post && !a.V.hook) {
@@ -13101,6 +13124,7 @@
       const plant = stridePhase(a.t/a.jT,0,.39);
       p.shotLift = stop ? side*.046*Math.sin(Math.PI*plant) : 0;
       delete p.shotFade;
+      delete p.shotLand; delete p.shotExit;
       if (!a.jumped) {
         const u = clamp(a.t / a.jT,0,1);
         const low = clamp(a.meter.beats.lift / a.jT, .43, stop ? .59 : .53);
@@ -13114,6 +13138,7 @@
         // 同一高度在上升和下降时对应不同的脚形。以真实竖直速度判段，起跳和出手逻辑不变。
         p.shotPhase = flightPhase(pl);
         p.shotBend = .38;
+        if (!pl.z && a.released && G.phase==='live' && !pl.stun) p.shotLand=jumperLanding(pl,a);
       }
     } else if (p.shotPhase != null) {
       if (!a && pl.blkR?.airShot && pl.anim === 'stun' && p.shotPhase < 1.5) {
@@ -13126,12 +13151,30 @@
         if (a.fromAir || a.jf) p.shotPhase = pl.z>0 ? flightPhase(pl) : 1;
         if (a.pose0) p.shotTurn = a.pose0.shotTurn - (a.pose0.yaw || 0);
         p.shotFade = 1-sm(stridePhase(a.t,0,.12));
-      } else if (!a && !pl.hasBall && !pl.stun && !pl.z && p.shotPhase >= .5 && p.shotPhase < 2 &&
-          G.phase === 'live' && ['idle','run','def'].includes(pl.anim)) {
-        p.shotPhase = Math.max(1,p.shotPhase) + dt/.26;
+      } else if (a?.type==='block' && a.reb && !pl.stun && !pl.hasBall && p.shotLand && p.shotPhase>1 &&
+          G.phase==='live' && G.ball.state==='shot' && G.ball.shot?.shooter===pl.id && a.t<.09 &&
+          Math.hypot(G.ball.x-pl.x,G.ball.y-pl.y)>1.65) {
+        // 远投后立即起跳追板，沿用触地膝角向上蹬。真实起跳照常执行，接近球时由争板接管。
+        p.shotExit=Math.min(1,Math.sqrt((p.shotExit||0)**2+dt/.09));
+      } else if (settlingJumper(pl,a)) {
+        const q=p.shotLand;
+        p.shotPhase = Math.max(1,p.shotPhase) + dt/(q?.duration || .26);
         p.shotFree = 1;
+        if (q) {
+          // 输入接跑时立刻交还控制，不能把鞋留在半秒前的脚印上。无输入的后仰残速不算接跑。
+          if (p.shotExit || Math.hypot(inp.mx,inp.my)>.1 || Math.hypot(pl.x-q.x,pl.y-q.y)>.13)
+            p.shotExit=Math.min(1,(p.shotExit||0)+dt/.11);
+          const u=p.shotPhase-1, w=1-sm(p.shotExit||0);
+          const absorb=sm(stridePhase(u,0,.23))*(1-sm(stridePhase(u,.23,.5)));
+          const bank=(q.dx*Math.sin(q.face)-q.dy*Math.cos(q.face))*.48;
+          const hold=(1-sm(stridePhase(u,0,.42)))*(1-sm((p.shotExit||0)*.8));
+          p.lean=lerp(target.lean??p.lean,q.lean,hold)+.085*absorb*w;
+          p.tilt=lerp(target.tilt||0,q.tilt,hold)+bank*absorb*w;
+          if (p.shotExit===1) p.shotPhase=2;
+        }
       } else {
         delete p.shotPhase; delete p.shotBend; delete p.shotWidth; delete p.shotStep;
+        delete p.shotLand; delete p.shotExit;
         delete p.shotTurn; delete p.shotDrop; delete p.shotFree; delete p.shotLead; delete p.shotFade; delete p.shotLift;
       }
     }
