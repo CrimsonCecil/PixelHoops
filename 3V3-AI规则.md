@@ -557,7 +557,7 @@ AI 大脑把普通假投放在持球人的近筐终结判断里。空篮、追�
 | 动作结果与攻防转换 | `js/game.js` 处理动作、碰撞和投篮，`js/team3.js` 处理三人制球权、配合和比分 | `qa/manager-possession.cjs`、`qa/t3-air-dish.cjs`、`qa/t3-win-by-2.cjs` |
 | 跳投发力 | 读投篮和腾空时钟，在最终体型上协调鞋尖、膝、髋和上身，保留原持球轨迹 | [跳投动作与验收标准](qa/jumper-rhythm.md)、`qa/jumper-rhythm.cjs`、`qa/jumper-rhythm-film.cjs` |
 | 跳投落地 | 触地后按体型、个人蓄力和来势屈膝回升。普通跳投保留原来的重心起伏和小收步 | [落地动作与验收标准](qa/jumper-landing.md)、`qa/jumper-landing.cjs` |
-| 跳投后摇 | 高速急停、顺势漂移及部分远投可跟一步或连续跨步，受接触可失衡。按场地和身前空间限距，不能借自动跟步扩大捡板范围、延迟二跳或改变原判 | [后摇动作与验收标准](qa/jumper-follow.md)、`qa/jumper-follow.cjs`、`qa/jumper-follow-board.cjs`、`qa/jumper-landing-camera.cjs` |
+| 跳投后摇 | 高速急停、顺势漂移及部分远投按惯性和腿长跟一步或连续跨步，受接触可失衡。有空间时最长 1.59 米，命中或打铁可接完余步。不能借自动跟步扩大捡板范围、延迟二跳或改变原判 | [后摇动作与验收标准](qa/jumper-follow.md)、[对抗和空中动作盘点](qa/motion-audit.md)、`qa/jumper-follow.cjs`、`qa/jumper-follow-board.cjs`、`qa/jumper-landing-camera.cjs` |
 
 复测先固定同一站位只换球员，再固定持球人只改防守，检查选择、按键、位移、接球、出手和失误。最后按同种子打完整比赛。短局先达到目标分就会结束，必须同时看每场总出手、每分钟出手、命中率和失误。
 

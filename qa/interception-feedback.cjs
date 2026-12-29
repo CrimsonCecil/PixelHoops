@@ -299,11 +299,7 @@ for (const mode of [3, 5]) {
       const data = new Float32Array(n);
       return { sampleRate: rate, getChannelData: () => data };
     }
-    createBufferSource() {
-      return { ...node(), playbackRate: { value: 1 }, start(at, offset, duration) {
-        starts.push({ buffer: this.buffer, at, offset, duration, rate: this.playbackRate.value, gain: this.next.gain.value });
-      } };
-    }
+    createBufferSource() { return { ...node(), start(at) { starts.push({ buffer: this.buffer, at, gain: this.next.gain.value }); } }; }
   }
   const ctx = vm.createContext({ window: { AudioContext }, atob, performance: { now: () => 0 }, fetch: async () => ({ ok: false }) });
   for (const name of ['net-sfx', 'audio']) vm.runInContext(source(name), ctx);
@@ -344,18 +340,21 @@ for (const mode of [3, 5]) {
     }
   }
   starts.length = 0;
-  audio.play('reboundTip');
-  assert.equal(starts.length, 2);
-  for (const [i, s] of starts.entries()) {
-    assert.equal(s.buffer, rebound[i]);
-    assert.equal(s.offset, 0);
-    assert.equal(s.at, 1 + .088 * i);
-    assert.equal(s.duration, .088);
-    assert(Math.abs(s.rate * [648, 563][i] - 604) < 1, '点板两拍平调');
+  for (const level of [undefined, 1, 2, 3]) audio.play('reboundTip', level);
+  assert.deepEqual(starts.map(s => s.gain), [1, .68, .84, 1].map(g => .77 * g));
+  const tip = starts[0].buffer;
+  assert(!rebound.includes(tip) && starts.every(s => s.buffer === tip && s.at === 1));
+  // 统一时间窗内比较总能量，避免较短的点板按自身时长计算而显得偏响。
+  const energy = b => b.getChannelData(0).reduce((sum, x) => sum + x*x, 0);
+  for (const original of rebound) assert(Math.abs(10*Math.log10(energy(tip)/energy(original))) < .5);
+  const data = tip.getChannelData(0);
+  for (const ms of [25, 113]) {
+    let cycles = 0;
+    for (let i = 48*ms; i < 48*(ms+40); i++) if (data[i] <= 0 && data[i+1] > 0) cycles++;
+    assert(Math.abs(cycles - 24) <= 1, '点板两拍都在 600 Hz 附近');
   }
-  assert(starts[0].gain < .77 && starts[1].gain < starts[0].gain);
   audio.setSfx(false);
   audio.play('reboundTip');
-  assert.equal(starts.length, 2);
-  console.log('PASS 抢断和截传播 D03，篮板播 D02，我方上扬、对方下落，点板平调轻收。');
+  assert.equal(starts.length, 4);
+  console.log('PASS 抢断和截传播 D03，篮板播 D02，我方上扬、对方下落，点板独立平调且同档等响。');
 }

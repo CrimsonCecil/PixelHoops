@@ -3364,12 +3364,12 @@
     (replaySounds ||= []).push(name);
   }
   let audioSink = null;
-  function sfx(n) {
+  function sfx(n, ...args) {
     if (G.mode === 'demo') return;
     if (COURT_SOUNDS.has(n)) recordSound(n);
     else if (COURT_CUES[n]) recordSound(COURT_CUES[n]);
     audioSink?.('play', n);
-    if (PH.audio) PH.audio.play(n);
+    if (PH.audio) PH.audio.play(n, ...args);
   }
   // 只看这一帧真正走过的比赛时间。两只表同时进入读秒时，先到期的那只优先，同秒归零优先比赛表。
   function clockCue(shotBefore, shot, gameBefore = 0, game = 0) {
@@ -3644,6 +3644,9 @@
       Object.assign(p, { vx: 0, vy: 0, vz: 0, z: 0, speed: 0, action: null, stun: 0, knock: null, blkR: null, stance: false, box: false, post: false, jbuf: 0, ib: null, buf: null, finQ: null, rsGesture: null, hasBall: p === pl, anim: 'idle', animT: 0 });
       delete p.pose.passHands;
       delete p.pose.ftHand;
+      // 罚球会直接重新布阵。先撤销旧脚印，再按罚球线的新站位计算掌中球心。
+      if (p.pose.shotLand) clearJumper(p.pose);
+      delete p.followOffset;
       p.foulRecoil = null;
     }
     Object.assign(pl, { x: HOOP.x, y: HOOP.y - 4.225, face: Math.PI / 2 });
@@ -6179,10 +6182,11 @@
   function reboundSound(team, localTeam) {
     return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
   }
-  function reboundTipCue() {
+  function reboundTipCue(pl) {
     // 仍是活球，双方听同一个平调提示。联机走普通音效通道，不发篮板归属事件。
     if (G.phase !== 'live' || G.intro || G.replay || G.ball.dead || PH.tapeView?.open) return;
-    sfx('reboundTip');
+    if (managerCourt()) sfx('reboundTip', managerBoardLevel(pl, TM(pl) === G.off));
+    else sfx('reboundTip');
   }
   function reboundCue(pl, level) {
     if (G.phase !== 'live' || G.mode === 'demo' || G.replay || G.ball.dead || PH.tapeView?.open) return;
@@ -11283,13 +11287,17 @@
       side: b.vx > 0 ? -1 : 1, col: interceptionStyle(team, interceptionTeam()).col,
       possession: kind, level, pid: pl.id });
   }
+  function managerBoardLevel(pl, offensive) {
+    // 点板与同位置摘板用相同音量档位。只看实际争抢者，不要求对位人恰好在身边。
+    const team = TM(pl);
+    const crowded = G.players.some(o => !o.off && TM(o) !== team && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6);
+    return (offensive ? 2 : 1) + Number(crowded);
+  }
   function managerPossession(pl, kind, hold = K.stlPokeHitT) {
     if (G.phase !== 'live' || G.intro || G.replay || PH.tapeView?.open || G.ball.dead) return;
     const team = TM(pl), local = interceptionTeam();
     const board = kind === 'dreb' || kind === 'oreb';
-    // 只看实际争抢者，不要求对位人恰好在身边，也不依赖真人操作圈。
-    const crowded = board && G.players.some(o => !o.off && TM(o) !== team && Math.hypot(o.x - pl.x, o.y - pl.y) < 1.6);
-    const level = board ? (kind === 'oreb' ? 2 : 1) + Number(crowded)
+    const level = board ? managerBoardLevel(pl, kind === 'oreb')
       : kind === 'loose' ? 1 : kind === 'recover' ? 2 : 3;
     const style = interceptionStyle(team, local);
     if (kind !== 'steal') managerTouch(pl, kind, level);
@@ -13127,13 +13135,17 @@
     const power=clamp((run-3.4)/3.4,0,1);
     const twice=roll<clamp(.35+.43*power+.35*(stride-1)-.22*weight,.16,.88);
     const span=lost ? .48 : (twice ? .72+.22*power : .43+.13*power)*stride*(lateral ? .88 : back ? .94 : 1);
-    const room=followSpace(pl,nx,ny,Math.min(span,1.06));
+    const room=followSpace(pl,nx,ny,1.5*Math.min(span,1.06));
     if (!lost && (room<.38 || distHoop(pl)<3.5)) return;
     // 只有真实手臂接触或碰撞才可能失衡。造犯规倾向只改变收势，不参与哨声和判罚。
-    const fall=hard && room>.32 && roll<clamp(sell+.15-.17*weight,.38,.97);
-    const big=twice && room>.61;
-    q.follow=lost ? (fall ? 'fall' : 'stagger') : big ? 'stride' : 'step';
-    q.duration=lost ? (fall ? .92 : .69) : (big ? .69 : .57)+.085*weight+.045*roll;
+    const fall=hard && room>.48 && roll<clamp(sell+.15-.17*weight,.38,.97);
+    // 来势决定原有的行程和时长。长腿偶尔一步收住，短腿或大幅惯性要再换支撑脚。
+    const big=twice && room>.915;
+    const unit=clamp(pl.h/1.95,.76,1.13);
+    const split=big || room>.92*unit || room>.78*unit && roll<.82;
+    q.follow=lost ? (fall ? 'fall' : 'stagger') : split ? 'stride' : 'step';
+    q.extra=!lost && split && room>1.14*unit;
+    q.duration=1.5*(lost ? (fall ? .92 : .69) : (big ? .69 : .57)+.085*weight+.045*roll);
     q.dx=nx*room; q.dy=ny*room;
     q.lead=lateral ? Math.sign(fy*nx-fx*ny) : (a.lefty ? -1 : 1)*(back ? -1 : 1);
     q.sideStep=lateral;
@@ -13145,24 +13157,25 @@
     const catchUp=ramp(.04,.29)*(1-ramp(.43,.84))*w;
     if (fall || stagger) {
       const drop=ramp(.045,fall ? .36 : .31)*(1-ramp(fall ? .54 : .34,.84))*w;
-      p.lean=lerp(p.lean,fall ? -.86 : -.36,drop)+.32*ramp(.56,.78)*(1-ramp(.78,1))*w;
-      p.tilt=lerp(p.tilt,q.lead*(fall ? .43 : .31),drop);
+      p.lean=lerp(p.lean,fall ? -.97 : -.49,drop)+.4*ramp(.56,.78)*(1-ramp(.78,1))*w;
+      p.tilt=lerp(p.tilt,q.lead*(fall ? .48 : .38),drop);
       for (const side of ['L','R']) {
         const brace=(side==='R' ? 1 : -1)===q.lead;
         const arm='a'+side;
         p[arm+'p']=lerp(p[arm+'p'],brace && fall ? -.44 : 1.07,drop);
-        p[arm+'q']=lerp(p[arm+'q'],brace && fall ? .38 : 1.04,drop);
+        p[arm+'q']=lerp(p[arm+'q'],brace && fall ? .38 : 1.26,drop);
         p[arm+'e']=lerp(p[arm+'e'],.25,drop);
       }
     } else {
       // 手臂与对侧脚配合。从本帧目标角度混入，不能逐帧叠加摆臂幅度。
       const forward=q.dx*Math.cos(q.face)+q.dy*Math.sin(q.face);
-      const swing=q.lead*forward*.46*Math.sin((u-.104)*Math.PI*(q.follow==='stride' ? 2.55 : 1.78));
-      p.lean+=forward*.16*catchUp;
+      const swing=q.lead*forward*.54*Math.sin((u-.075)*Math.PI*(q.extra ? 3.78 : q.follow==='stride' ? 2.55 : 1.78));
+      p.lean+=forward*.19*catchUp;
+      if (q.sideStep) p.tilt+=q.lead*.18*catchUp;
       for (const s of ['L','R']) {
         const arm='a'+s;
         p[arm+'p']=lerp(p[arm+'p'],target[arm+'p']+(s==='L' ? swing : -swing),catchUp);
-        p[arm+'q']=lerp(p[arm+'q'],target[arm+'q']+(q.sideStep ? .34 : .16),catchUp);
+        p[arm+'q']=lerp(p[arm+'q'],target[arm+'q']+(q.sideStep ? .56 : .23),catchUp);
       }
     }
   }
@@ -13178,12 +13191,21 @@
       else if (moving) {
         const cost=Math.hypot(pl.vx,pl.vy)*dt;
         const keep=1-cost/Math.hypot(carry.x,carry.y);
-        if (keep>0) { carry.x*=keep; carry.y*=keep; }
+        // 大步可能越过落点。这时往回追球会和自动位移反向，按实际朝球走出的距离认定主动追板。
+        if (b.state==='loose') {
+          const dx=b.x-pl.x,dy=b.y-pl.y;
+          const toward=(dx*pl.vx+dy*pl.vy)*dt/Math.max(.01,Math.hypot(dx,dy));
+          carry.pursuit=Math.max(0,(carry.pursuit||0)+toward);
+        }
+        if (keep>0 && (carry.pursuit||0)<.12) { carry.x*=keep; carry.y*=keep; }
         else delete pl.followOffset;
       }
     }
+    // 球到篮筐常早于最后一拍。只在本次弹框或本人得分时把已经迈出的步子走完。
+    const live=G.phase==='live' && !b.dead && (shooting || b.state==='loose' && b.wasShot);
+    const scored=G.phase==='dead' && ownShotStop(pl,q);
     if (!q?.follow || a || p.shotExit || pl.stun || pl.hasBall || pl.box || pl.knock || pl.z ||
-        G.phase!=='live' || moving || !shooting) return;
+        moving || !(live || scored)) return;
     const span=Math.hypot(q.dx,q.dy);
     if (!span) return;
     const nx=q.dx/span,ny=q.dy/span,u=p.shotPhase-1;
@@ -13195,8 +13217,10 @@
     if (step<=0) return;
     if (followSpace(pl,nx,ny,step)<step) { p.shotExit=.001; return; }
     pl.x+=nx*step; pl.y+=ny*step;
-    const offset=pl.followOffset ||= {x:0,y:0};
-    offset.x+=nx*step; offset.y+=ny*step;
+    if (live) {
+      const offset=pl.followOffset ||= {x:0,y:0};
+      offset.x+=nx*step; offset.y+=ny*step;
+    }
   }
   // 踩地时固定脚印和余势。录像浅拷贝 pose，之后仅推进时钟。
   function jumperLanding(pl, a) {
@@ -13221,9 +13245,14 @@
   function settlingJumper(pl,a) {
     const phase=pl.pose.shotPhase;
     const q=pl.pose.shotLand;
-    const finish=ownShotStop(pl,q) && (G.phase==='foul' || pl.anim==='win');
+    const finish=ownShotStop(pl,q) && (G.phase==='foul' || pl.anim==='win' || pl.anim==='idle');
     return !a && !pl.hasBall && !pl.stun && !pl.z && phase>=.5 && phase<2 &&
       (finish || G.phase==='live' && ['idle','run','def'].includes(pl.anim));
+  }
+  function clearJumper(p) {
+    delete p.shotPhase; delete p.shotBend; delete p.shotWidth; delete p.shotStep;
+    delete p.shotLand; delete p.shotExit;
+    delete p.shotTurn; delete p.shotDrop; delete p.shotFree; delete p.shotLead; delete p.shotFade; delete p.shotLift;
   }
   // 双脚先制动，再从鞋底往上蹬。动作钟已包含接球提前量，不用松手时刻推算落地。
   // phase 的三个区间分别是地面 [-1,0)、腾空 [0,1)、触地回稳 [1,2]。
@@ -13311,9 +13340,7 @@
           if (p.shotExit===1) p.shotPhase=2;
         }
       } else {
-        delete p.shotPhase; delete p.shotBend; delete p.shotWidth; delete p.shotStep;
-        delete p.shotLand; delete p.shotExit;
-        delete p.shotTurn; delete p.shotDrop; delete p.shotFree; delete p.shotLead; delete p.shotFade; delete p.shotLift;
+        clearJumper(p);
       }
     }
   }
@@ -13930,7 +13957,12 @@
         T.lS = T.rS = .30 + .08 * q.load;
       }
     }
-    else if (an === 'win') { const w = Math.sin(G.time * 9); set({ lean: -0.05, aLp: 2.8 + 0.2 * w, aLe: 0.2, aRp: 2.8 - 0.2 * w, aRe: 0.2, aLq: 0.3, aRq: 0.3, lB: 0.3 + 0.2 * w, rB: 0.3 - 0.2 * w }); }
+    else if (an === 'win') {
+      // 进球时可能刚换完支撑脚，先完成摆臂，再把手举过头顶。
+      const w=Math.sin(G.time*9), up=pl.pose.shotLand?.follow ? sm(stridePhase(t,0,.22)) : 1;
+      const win={lean:-.05,aLp:2.8+.2*w,aLe:.2,aRp:2.8-.2*w,aRe:.2,aLq:.3,aRq:.3,lB:.3+.2*w,rB:.3-.2*w};
+      for (const n in win) T[n]=up===1 ? win[n] : lerp(T[n],win[n],up);
+    }
     else if (an === 'cel') {
       const CC = (G.intro && introSig(pl)) || G.cel, e = G.time - CC.t0, k = clamp(e / 0.18, 0, 1);
       const L0 = { lA: 0.12, lB: 0.25, rA: 0.12, rB: 0.25, lS: 0.18, rS: 0.18 };
@@ -14591,7 +14623,7 @@
     p.action.rbS = 'tip'; p.action.rbT = p.action.t; p.action.tipSide = board.side;
     p.action.tipReason = reason; p.action.tipFinger = board.finger;
     if (p.action.rodSecond && skOf(p, 'rodman')) fireSkill(p);
-    reboundTipCue(); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
+    reboundTipCue(p); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
   }
   function rodTip(p, board) {
     const b = G.ball, a = p.action, h = hoopDir(p);
@@ -14609,7 +14641,7 @@
       p.pose.board = { ...board, trail: 1 }; a.tipSide = board.side; a.tipReason = 'skill';
       b.boardTip = p.id; b.boardTips = 1;
     }
-    fireSkill(p); reboundTipCue(); float('单手拨球', p, '#ffd24a');
+    fireSkill(p); reboundTipCue(p); float('单手拨球', p, '#ffd24a');
   }
   // 篮板动作（参考 2K 的篮板包）：单手摘板 / 双手抓板 / 护球落地 / 强抢 / 拍球。按弹跳、篮板、力量解锁，落地后摇不同
   function rebStyle(p) {
@@ -14628,7 +14660,7 @@
     if (st === 'tip') {
       // 够不稳：手指拨一下，球弹向自己身前，再落地去捡
       const h = hoopDir(p); b.vx = -h.x * K.rbTipV + rr(-0.5, 0.5); b.vy = -h.y * K.rbTipV + rr(-0.3, 0.3); b.vz = rr(1.2, 2); b.noPick = K.rbTipNP; b.lastTouch = p.id;
-      reboundTipCue(); float('拨球', p, '#cfd8f0'); return true;
+      reboundTipCue(p); float('拨球', p, '#cfd8f0'); return true;
     }
     if (st === 'rip') { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1; o.vx += dx / d * K.rbRipPush; o.vy += dy / d * K.rbRipPush; sfx('bump'); float('强抢', p, '#ffd24a'); }
     if (st === 'chin') p.chinT = G.time + K.rbChinT;

@@ -53,7 +53,7 @@ function trial(mode,kind) {
     if (air && !p.z) break;
   }
   assert(air && !p.z && shot.released && p.pose.shotLand?.follow==='stride',label+' 未完成急停大步起手');
-  const y=p.y;
+  const y=p.y, q=p.pose.shotLand;
   for (let i=1; i<=125; i++) {
     const jump=kind==='jump' && i===21;
     const mx=kind==='move' && i>=21 ? -1 : kind==='tap' && i===50 ? .12 : 0;
@@ -66,8 +66,15 @@ function trial(mode,kind) {
     if (kind==='score') {
       if (!b.dead) continue;
       assert.equal(G.lastScorer,p.id,label+' 未复现得分');
-      tick(); tick();
-      assert(!p.followOffset && !p.pose.shotLand,label+' 得分后遗留争板限制或脚印');
+      // 进球在收步中间，五人场此时已换边。松杆走完这一步，不能继续限制下一球的争板。
+      const end=Math.ceil(q.duration/dt);
+      assert(i<end && Math.abs(p.y)-y<q.dy-.1,label+' 得分时没有剩余步幅');
+      for (let j=i+1; j<=end+2; j++) {
+        tick();
+        assert(!p.followOffset && b.dead,label+' 得分后遗留争板限制或进入下一球权');
+        if(j<end-1) assert(p.pose.shotLand,label+' 得分或转镜截断收步');
+      }
+      assert(Math.abs(Math.abs(p.y)-y-q.dy)<.015 && !p.pose.shotLand,label+' 未走完计划距离或脚印残留');
       return;
     }
     if (b.state!=='loose' || !b.wasShot || b.dead || b.noPick>0) continue;
@@ -100,13 +107,14 @@ function trial(mode,kind) {
 
 // 欧文碰臂后撑地，分别在最低点、起身、出球进筐或判罚即将切换时按抢板。
 // 头部要量完整三维距离，只看高度会漏掉刚起身又突然向后仰的情况。
-function jumpFromFloor(hz,frame,finish) {
-  const foul=finish==='foul', label='倒地追板/'+hz+'/'+frame+'/'+finish;
+function floorTrial(hz,frame,finish) {
+  const reset=finish==='ft', foul=finish==='foul'||reset;
+  const label=reset ? '倒地转罚球/'+hz : '倒地追板/'+hz+'/'+frame+'/'+finish;
   T5.stop();
   const p=contact(P,foul), idle=A.zeroInp(), dt=1/hz;
   if (finish==='dead') game.seed(20);
   G.stats[p.id].fga=foul ? 0 : 6;
-  let shot,air=false,land,prev,peakHead=0,peakHip=0;
+  let shot,air=false,land,prev,peakHead=0,peakHip=0,plannedEnd,earlyWhistle=false;
   for (let n=0; n<3*hz; n++) {
     const since=n-land, jump=since===frame;
     const a1=jump || !shot || !shot.released && shot.t+1.5*dt<shot.ideal;
@@ -118,8 +126,22 @@ function jumpFromFloor(hz,frame,finish) {
       land=n;
       assert(shot.shotTouches?.[4]?.side && !!shot.shootingFoul===foul,label+' 碰臂判罚不符');
       assert.equal(p.pose.shotLand?.follow,'fall',label+' 未触发倒地');
+      plannedEnd=n+p.pose.shotLand.duration*hz;
     }
     if (land==null) continue;
+    if (reset) {
+      // 这次早哨重摆比完整起身更早。必须检查换到罚球线的第一帧，下一拍旧脚印已被普通更新清掉。
+      if (G.phase==='foul' && p.pose.shotLand) earlyWhistle=true;
+      if (G.phase!=='ft') continue;
+      assert(earlyWhistle && n<plannedEnd,label+' 未覆盖后摇中途重摆');
+      assert(G.ft.id===p.id && G.ball.holder===p.id && p.anim==='ftPrep',label+' 未重新持球准备罚球');
+      assert(!p.followOffset && !p.pose.shotLand && p.pose.shotPhase==null && p.pose.shotExit==null,
+        label+' 罚球首帧保留上一回合脚印或后摇时钟');
+      const rig=P.dishRig(p);
+      assert(rig.pelvis[2]>.65 && ['footL','footR'].every(s=>Math.hypot(rig[s][0]-p.x,rig[s][1]-p.y)<.45),
+        label+' 罚球首帧仍在撑地或双脚没有随人重摆');
+      return;
+    }
     if (jump) {
       assert(p.z>0 && p.action?.reb && !p.followOffset,label+' 未立即起跳或残留争板限制');
       assert.equal(G.phase,'live',label+' 应在活球时起跳');
@@ -143,6 +165,6 @@ function jumpFromFloor(hz,frame,finish) {
 }
 
 for (const mode of [1,3,5]) for (const kind of ['still','tap','move','jump','score']) trial(mode,kind);
-for (const args of [[30,11,'live'],[60,22,'live'],[60,45,'loose'],[60,41,'dead'],[120,84,'foul']])
-  jumpFromFloor(...args);
-console.log('PASS 1v1、3v3、5v5 冲刺后争板 15 场及倒地追板 5 场，覆盖被动捡板、主动接管、进球、罚球和后续球权');
+for (const args of [[30,11,'live'],[60,22,'live'],[60,45,'loose'],[60,41,'dead'],[120,84,'foul'],[120,null,'ft']])
+  floorTrial(...args);
+console.log('PASS 1v1、3v3、5v5 冲刺后争板 15 场、倒地追板 5 场、提前转罚球 1 场，覆盖被动捡板、主动接管、进球、罚球和后续球权');

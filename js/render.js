@@ -2403,7 +2403,18 @@
       along+=distance*v;
       lift+=height*Math.sin(Math.PI*v);
     }
-    if (q.follow==='fall') {
+    if (q.extra && q.sideStep) {
+      // 外脚开、内脚并。中间一拍跟上横向速度最大的一段，避免两脚留在身体两端。
+      if (lead) { step(.055,.25,.31,.082); step(.38,.52,.38,.085); step(.65,.79,.31,.082); }
+      else { step(.25,.38,.36,.071); step(.52,.65,.38,.074); step(.79,.97,.26,.068); }
+    } else if (q.extra) {
+      if (lead) { step(.045,.262,.30,.111); step(.497,.738,.70,.126); }
+      else { step(.262,.497,.69,.133); step(.738,.96,.31,.088); }
+    } else if (q.extra===false && q.follow==='fall') {
+      // 先撤一脚卸力，再让髋从两腿之间坐下，避免小腿被钉在最初的落点。
+      if (lead) { step(.035,.22,.62,.080); step(.58,.77,.38,.080); }
+      else { step(.22,.38,.34,.066); step(.77,.98,.66,.096); }
+    } else if (q.follow==='fall') {
       if (lead) { step(.04,.29,.28,.064); step(.58,.77,.72,.073); }
       else { step(.29,.47,-.25,.048); step(.77,.98,1.25,.088); }
     } else if (q.follow==='stagger') {
@@ -2429,8 +2440,11 @@
     const face=q.face+stance.turn, fx=Math.cos(face),fy=Math.sin(face);
     const fall=q.follow==='fall',stagger=q.follow==='stagger';
     const low=fall || stagger ? ease(.10,.37)*(1-ease(fall ? .53 : .36,.85)) : 0;
-    const dip=Math.max(.15,.11/q.duration);
-    const bend=.424+(q.bend-.424)*ease(0,dip)-(q.bend-.38)*ease(dip,.375)
+    const dip=Math.max(q.extra==null ? .15 : .105,.11/q.duration);
+    const bend=q.extra ?
+      .424+(q.bend-.424)*ease(0,dip)-(q.bend-.37)*ease(dip,.235)
+      +.46*ease(.235,.342)-.43*ease(.342,.47)+.40*ease(.47,.586)-.38*ease(.586,.707)+.29*ease(.707,.836) :
+      .424+(q.bend-.424)*ease(0,dip)-(q.bend-.38)*ease(dip,.375)
       +.34*ease(.355,.52)-.31*ease(.52,.70)+.22*ease(.70,.84);
     const back=.09*H*Math.max(0,bend-.38);
     const roll=.06*(1-ease(0,.08)),floor=pl.z+.06*H;
