@@ -3356,7 +3356,7 @@
   // 精彩回放只收场上声音。绝杀、重帽还原为球声，读秒、判罚、解说和奖励只播现场一次。
   const COURT_SOUNDS = new Set(['pass', 'catch', 'dish', 'fumble', 'bounce', 'dunkDrop', 'squeak', 'jump',
     'bump', 'bump2', 'hardBody', 'hardLand', 'block', 'rim', 'board', 'swish', 'dunk']);
-  const COURT_CUES = { winSwish: 'swish', winDunk: 'dunk', bigblock: 'block' };
+  const COURT_CUES = { winSwish: 'swish', winDunk: 'dunk', bigblock: 'block', reboundTip: 'bounce' };
   let replaySounds = null;
   function recordSound(name) {
     if (!PH.audio || audioSink || G.intro || G.replay || G.mode === 'demo' || G.mode === 'train' ||
@@ -6178,6 +6178,11 @@
   }
   function reboundSound(team, localTeam) {
     return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
+  }
+  function reboundTipCue() {
+    // 仍是活球，双方听同一个平调提示。联机走普通音效通道，不发篮板归属事件。
+    if (G.phase !== 'live' || G.intro || G.replay || G.ball.dead || PH.tapeView?.open) return;
+    sfx('reboundTip');
   }
   function reboundCue(pl, level) {
     if (G.phase !== 'live' || G.mode === 'demo' || G.replay || G.ball.dead || PH.tapeView?.open) return;
@@ -14586,7 +14591,7 @@
     p.action.rbS = 'tip'; p.action.rbT = p.action.t; p.action.tipSide = board.side;
     p.action.tipReason = reason; p.action.tipFinger = board.finger;
     if (p.action.rodSecond && skOf(p, 'rodman')) fireSkill(p);
-    sfx('bounce'); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
+    reboundTipCue(); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
   }
   function rodTip(p, board) {
     const b = G.ball, a = p.action, h = hoopDir(p);
@@ -14604,7 +14609,7 @@
       p.pose.board = { ...board, trail: 1 }; a.tipSide = board.side; a.tipReason = 'skill';
       b.boardTip = p.id; b.boardTips = 1;
     }
-    fireSkill(p); sfx('bounce'); float('单手拨球', p, '#ffd24a');
+    fireSkill(p); reboundTipCue(); float('单手拨球', p, '#ffd24a');
   }
   // 篮板动作（参考 2K 的篮板包）：单手摘板 / 双手抓板 / 护球落地 / 强抢 / 拍球。按弹跳、篮板、力量解锁，落地后摇不同
   function rebStyle(p) {
@@ -14623,7 +14628,7 @@
     if (st === 'tip') {
       // 够不稳：手指拨一下，球弹向自己身前，再落地去捡
       const h = hoopDir(p); b.vx = -h.x * K.rbTipV + rr(-0.5, 0.5); b.vy = -h.y * K.rbTipV + rr(-0.3, 0.3); b.vz = rr(1.2, 2); b.noPick = K.rbTipNP; b.lastTouch = p.id;
-      sfx('bounce'); float('拨球', p, '#cfd8f0'); return true;
+      reboundTipCue(); float('拨球', p, '#cfd8f0'); return true;
     }
     if (st === 'rip') { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1; o.vx += dx / d * K.rbRipPush; o.vy += dy / d * K.rbRipPush; sfx('bump'); float('强抢', p, '#ffd24a'); }
     if (st === 'chin') p.chinT = G.time + K.rbChinT;

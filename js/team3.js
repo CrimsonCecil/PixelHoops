@@ -270,7 +270,30 @@
   function doubleTeamActive(h) {
     return !!T.dbl && T.dbl.h === h && T.dbl.until > G.time && T.dbl.p.ctrl === 'cpu';
   }
-  // 半场电脑防守也要转头。持球时在球和自己的人之间分配注意力；
+  // 无球防守的扁三角。分别从当前视线量两条边的角度，近端对位不会被远处的球淹没。
+  // 两人近乎在一条直线上时沿已打开的这侧观察，方向跨过 ±π 不会突然掉头。
+  function wingLook(eye, p, h, mark, skill, wide) {
+    const ball=yawGap(bearing(p,h)-eye.angle), man=yawGap(bearing(p,mark)-eye.angle);
+    // 贴身触觉不等于看清身后的移动。
+    if (Math.max(Math.abs(ball),Math.abs(man))>=wide) return null;
+    const gap=ball-man, span=Math.abs(gap);
+    const middle=eye.angle+(ball+man)*.5;
+    if (span<.55) { eye.watch=null; return middle; }
+    let w=eye.watch;
+    if (!w || w.h!==h || w.mark!==mark)
+      w=eye.watch={h,mark,next:G.time+.24+.24*(1-skill)+.06*dist(p,mark),side:0,until:0};
+    // 空切先确认人，突破先确认球。两边都落位时才轮流复看。
+    const motion=mark.speed>2 && mark.speed+.6>h.speed ? -1 : h.speed>1.9 ? 1 : 0;
+    if ((motion && motion!==w.motion) || G.time>=w.next) {
+      w.side=motion || (w.side ? -w.side : 1);
+      w.until=G.time+.16+.07*(1-skill);
+      w.next=w.until+.37+.25*(1-skill)+.18*(Math.PI-span);
+    }
+    w.motion=motion;
+    const tilt=Math.min(.27, .24*(span-.55), Math.max(0,wide-span*.5-.09));
+    return middle+(G.time<w.until ? Math.sign(gap)*tilt*w.side : 0);
+  }
+  // 半场防守在球和自己的人之间分配注意力。真人转头不触发电脑的防守任务。
   // 一旦扑向球，背后的对位只保留最后一次目测，不能从传球目标直接获得新坐标。
   function sampleHelp(h) {
     const brain=T.brain;
@@ -282,22 +305,23 @@
     }
     const eyes=brain.guardEyes ||= [];
     for (const p of T.marks.keys()) {
-      if (p.ctrl!=='cpu' || p.off) continue;
-      const mark=markOf(p);
+      if (p.off) continue;
+      const cpu=p.ctrl==='cpu', mark=markOf(p);
       if (!mark) continue;
       const skill=clamp(.45*p.tendency.read+.35*p.r.dcon+.2*p.tendency.vision,0,1);
       let eye=eyes[p.id];
-      if (!eye || eye.player!==p || eye.at>G.time || G.time-eye.at>.2)
-        eye=eyes[p.id]={player:p,angle:p.face,at:G.time,seen:[]};
+      if (!eye || eye.player!==p || eye.ctrl!==p.ctrl || eye.at>G.time || G.time-eye.at>.2)
+        eye=eyes[p.id]={player:p,ctrl:p.ctrl,angle:PH.headYaw(p),at:G.time,seen:[]};
       const dt=clamp(G.time-eye.at,0,.05);
       eye.at=G.time;
       const focus=T.cover?.helper===p || T.show?.d===p || T.dbl?.p===p;
-      if (h && (focus || mark!==h && dist(p,h)<1.92 && dist(p,mark)>2.3)) {
+      if (cpu && h && (focus || mark!==h && dist(p,h)<1.92 && dist(p,mark)>2.3)) {
         eye.help=h; eye.helpAt=G.time;
       }
       const angle=q=>Math.atan2(q.y-p.y,q.x-p.x);
       const diff=a=>Math.atan2(Math.sin(a),Math.cos(a));
-      const sees=q=>dist(p,q)<1.3 || Math.abs(diff(angle(q)-eye.angle)) < 1.73+.64*skill;
+      const wide=1.73+.64*skill;
+      const sees=q=>dist(p,q)<1.3 || Math.abs(diff(angle(q)-eye.angle))<wide;
       const ball=h || G.ball;
       const moving=T.pass && T.pass.t>0;
       const ballSeen=sees(ball);
@@ -308,6 +332,8 @@
       } else eye.blindAt ??= G.time;
       for (const q of teams(G.off)) if (sees(q))
         eye.seen[q.id]={x:q.x,y:q.y,vx:q.vx,vy:q.vy,at:G.time};
+      // 领防在同一次扫视里确认支援，不能用稍后转头后的角度补读。
+      eye.support=cpu && mark===h ? teams(p.tm).filter(q=>q!==p && !q.off && sees(q)) : null;
       // 先看到出球，再识别球的去向。手递手、未离手的假动作不触发远端回追。
       const involved=eye.help && G.time-eye.helpAt<.4;
       if (involved && moving && T.pass?.from===eye.help && !T.pass.route?.handoff && eye.pass!==T.pass && !sees(mark)) {
@@ -336,20 +362,29 @@
           else eye.seek={x:p.x+p.vx*.065,y:p.y+p.vy*.065,search:false};
         }
       }
-      const aim=eye.seek?.search ? eye.seek : !focus && h && mark!==h && sees(h) && sees(mark)
-        ? {x:.52*h.x+.48*mark.x,y:.52*h.y+.48*mark.y} : eye.lastBall;
+      const aim=eye.seek?.search ? eye.seek : eye.lastBall;
+      const assigned=T.swap && (T.swap.a===p || T.swap.b===p) ? p.opp : mark;
+      const both=!focus && !eye.seek && h && assigned && assigned!==h
+        ? wingLook(eye,p,h,assigned,skill,wide) : null;
+      if (both==null) eye.watch=null;
       // 丢失球路后沿上次看到的方向扫视，转动速度只受本人观察能力影响。
       const turn=dt*(4.3+3.1*skill);
-      // 丢球超过一拍就向场心扫视，不能始终盯着同一名无球队员。
-      const toward=aim && (aim.at==null || G.time-aim.at<.12) ? angle(aim) : angle({x:0,y:7.5});
+      // 背对球且正开肩时，先沿看得见的对位人一侧回头。直接取场心可能和转身方向相反。
+      const anchor=!focus && !eye.seek && h && assigned && assigned!==h &&
+        Math.abs(diff(angle(assigned)-eye.angle))<wide ? assigned : {x:0,y:7.5};
+      const toward=both ?? (aim && (aim.at==null || G.time-aim.at<.12) ? angle(aim) : angle(anchor));
+      // 快速转身时保留搜索方向，但本拍观察仍受肩颈限制。
+      let goal=eye.goal ?? eye.angle;
       if (eye.blindAt!=null && G.time-eye.blindAt>.18+.12*(1-skill) && !eye.seek?.search) {
         // 转向场心仍未看到球时继续扫视，不能一直背对持球人。
-        eye.sweep ??= diff(toward-eye.angle)<0 ? -1 : 1;
-        eye.angle+=eye.sweep*turn;
+        eye.sweep ??= diff(toward-goal)<0 ? -1 : 1;
+        goal+=eye.sweep*turn;
       } else {
         eye.sweep=null;
-        eye.angle+=clamp(diff(toward-eye.angle),-turn,turn);
+        goal+=clamp(diff(toward-goal),-turn,turn);
       }
+      eye.goal=goal;
+      eye.angle=PH.Brain3.sight(PH.torsoYaw(p),goal);
     }
   }
   function canReadHelp(p,h) {
@@ -626,6 +661,7 @@
     // 按开赛席位判定音效视角。换控、托管时 ctrl 会变，纯观战没有主队。
     const seat = o.local == null ? players[o.slots.findIndex(s => s.role === 'p1')] : local;
     T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
+    T.callAt = null; // 新对局从零计时，上一场的要球冷却不能盖住本场的第一次呼应。
     Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[], guardPads:[] });
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
@@ -2215,8 +2251,8 @@
     const fit = m === 'seal' && GM.distHoop(p) < 3.2 ? 0.6 * (p.r.post || 0) + clamp(2 * (p.h - (dH ? dH.h : p.h)), 0, 0.6) :
       m === 'cut' && p.cutUntil > G.time ? 0.5 : m === 'move' && T.pick?.offball && T.pick.h === p && T.pick.phase === 'curl' && three ? 0.5 : 0;   // 按队友本回合想要的球：要位、空切、绕掩护出来
     const dblOpen = from.hasBall && width > 2.5 && doubled(from) ? GM.K.t3DblV * (0.4 + 0.6 * from.tendency.vision) : 0;   // 被包夹时被放空的队友更值钱
-    // 队友举手要球：1 秒内加分，越久越淡；视野越好看得越广，独狼少看
-    const cE = p.callT != null ? G.time - p.callT : 9, turn = Math.atan2(p.y - from.y, p.x - from.x) - from.face;
+    // 队友举手要球。三对三大脑按实际头向判断，旧版仍按身体方向。
+    const cE = p.callT != null ? G.time - p.callT : 9, turn = bearing(from,p) - (T.brain ? PH.headYaw(from) : from.face);
     const call = GM.K.t3oCallV > 0 && cE >= 0 && cE < 1 && Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) < 0.7 + 2.5 * from.tendency.vision ?
       GM.K.t3oCallV * (1 - cE) * (0.4 + 0.6 * from.tendency.vision) * (mOf(from) === 'lone' ? 0.5 : 1) : 0;
     const value = call + dblOpen + fit + Math.min(3, width) * (0.31 + 0.24 * from.tendency.vision) + (three ? p.r.three * 0.8 : close ? p.r.lay * 0.8 : p.r.mid * 0.25) - 0.06 * d - (risk ? 1.5 : 0) + (G.needClear && three ? 3 : 0) + (rolling ? 1.3 : 0) + (PH.B5 ? PH.B5.passV(from, p, d) : 0);
@@ -2946,15 +2982,19 @@
   }
   // 与场上头部绘制使用同一个朝向。触球前的位置和当前球位都要可见，
   // 避免从背后飞过肩膀的球刚出现在眼前就被吸住。侧视只减弱自动截传。
-  function passSight(P, d, old, dt, u) {
+  function passSight(P, d, old, dt, u, automatic=false) {
     if (d.stun || d.ctrl === 'cpu' && (d.ai?.dm?.lapse > 0 || P.help?.d === d && P.t < P.help.read)) return 0;
     const f = PH.headYaw(d);
     const b = G.ball, dx = b.x - old.x - d.vx * dt, dy = b.y - old.y - d.vy * dt;
     const x = b.x - d.x - (1 - u) * dx, y = b.y - d.y - (1 - u) * dy;
-    const fx = Math.cos(f), fy = Math.sin(f);
-    const cosine = (x, y) => (x * fx + y * fy) / (Math.hypot(x, y) || 1);
-    const view = Math.min(cosine(x, y), cosine(x - dx * 0.06 / dt, y - dy * 0.06 / dt));
-    return clamp(view / 0.55, 0, 1);
+    const alignment = angle => {
+      const fx = Math.cos(angle), fy = Math.sin(angle);
+      const cosine = (x, y) => (x * fx + y * fy) / (Math.hypot(x, y) || 1);
+      return Math.min(cosine(x, y), cosine(x - dx * 0.06 / dt, y - dy * 0.06 / dt));
+    };
+    // 眼睛已追上球时，脚和髋也得来得及迎向球路。转头本身不扩大自动截传范围。
+    const view = alignment(f);
+    return clamp((!automatic || d.pose.neckYaw==null ? view : Math.min(view,alignment(PH.torsoYaw(d)))) / 0.55, 0, 1);
   }
   // 用相对位移扫过骨架上的实体，保留最先碰到的球面。伸手距离不算身体厚度。
   function passBody(P, old, dt) {
@@ -3046,7 +3086,7 @@
         if (!passive || pick && u >= pick.u) continue;
         const at = { x: lerp(old.x, b.x, u), y: lerp(old.y, b.y, u), z: lerp(old.z, b.z, u) };
         if (!passLowEnough(at, d)) continue;
-        const sight = passSight(P, d, old, dt, u);
+        const sight = passSight(P, d, old, dt, u, true);
         if (!sight) continue;
         // 够球半径只负责筛选。用有限臂长试摆接球姿势，至少一只手碰到球面才可接稳。
         const hands = catchGrip(d, [at.x, at.y, at.z], 1, true);
@@ -5295,6 +5335,45 @@
     try { return A.aiInput(p, dt, {track, pursuit}); }
     finally { p.opp = mark; }
   }
+  const yawGap = a => Math.atan2(Math.sin(a),Math.cos(a));
+  const bearing = (p,q) => Math.atan2(q.y-p.y,q.x-p.x);
+  // 领防只读已经画出来的上一拍。近身感知足以防撞，但看不清脸或没看到接应人时不能猜传线。
+  function followGlance(p,h,o) {
+    const eye=T.brain.guardEyes?.[p.id], dm=p.ai.dm;
+    if (!eye || eye.player!==p || p.action || p.z>.05 || o.a1 || o.a2 || dm?.lapse>0 ||
+        h.gather || T.cover || T.dbl || T.swap || T.pass || T.board || dist(h,p)>2.55) return o;
+    const now=G.time;
+    let r=eye.glance;
+    if (!r || r.owner!==h || r.got!==T.acquired)
+      r=eye.glance={ owner:h, got:T.acquired, until:-1, last:-Infinity };
+    const read=clamp(.58*p.tendency.read+.42*p.r.dcon,0,1);
+    const shoulder=h.pose.lookTwist || 0;
+    if (Math.abs(shoulder)<.09) r.committed=false;
+    if (!r.committed && now>=r.until && now-r.last>1.1 && Math.abs(shoulder)>.18 && eye.seen[h.id]?.at===now &&
+        Math.abs(yawGap(bearing(p,h)-PH.headYaw(p)))<1.04 && Math.abs(yawGap(bearing(h,p)-h.face))<1.08) {
+      const face=PH.headYaw(h);
+      const q=passMates(h).find(w=>eye.seen[w.id]?.at===now && dist(h,w)>2.7 &&
+        Math.abs(yawGap(bearing(h,w)-face))<.27 && yawGap(bearing(h,w)-bearing(h,hoop))*Math.sign(shoulder)>.55);
+      // 只检查自己能看见的同伴。已有人贴住接应人或横在传线上，继续守突破。
+      if (q && eye.support && !eye.support.some(d=>dist(d,q)<1.75 || segDist(d,h,q)<.86)) {
+        if (r.to!==q || now-r.seen>.04) { r.to=q; r.start=now; }
+        r.seen=now;
+        const gamble=(p.arch.tend?.stl ?? 1)*(dm?.gamble ?? 1);
+        const trust=clamp((now-r.last-1.1)/4,0,1);
+        const bite=(.54+.32*gamble+.14*clamp(Math.abs(shoulder)/.32,0,1)-.5*read)*trust;
+        if (bite>.6 && now-r.start>=.045+.045*read) {
+          // 只多迈一小步。真传可以提前占线，假传后的反打完全交给原有摇杆、加速和制动。
+          const across=bearing(h,p)+Math.sign(shoulder)*Math.PI/2;
+          r.x=Math.cos(across); r.y=Math.sin(across);
+          r.weight=clamp(bite,.52,.92);
+          r.committed=true; r.last=now; r.until=now+.065+.105*r.weight;
+        }
+      }
+    }
+    if (now>=r.until) return o;
+    const w=r.weight;
+    return {...o,mx:o.mx*(1-w)+w*r.x,my:o.my*(1-w)+w*r.y};
+  }
   function cpu(p, h, dt) {
     // 自由反切与战术空切共用接球标记。同一路线保持稳定的截止时间，任何改道先让出名额。
     const lastRead=p.ai.offRead;
@@ -5525,8 +5604,9 @@
       const known = GM.K.aiLnOn && h.attackTrend && containDrive(p, h, true);
       const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
         (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
-      return A.aiInput(p, dt, { track:guardRead(p,h), contain:lead && GM.distHoop(h)>4.7,
+      const o=A.aiInput(p, dt, { track:guardRead(p,h), contain:lead && GM.distHoop(h)>4.7,
         cutLayup:!!T.brain, attackTrend:square ? h.attackTrend || 0 : null });
+      return lead ? followGlance(p,h,o) : o;
     }
     const m = p.opp;
     const order = T.brain?.coverage?.orders[p.id];
@@ -5738,6 +5818,74 @@
     const d = c.sort((a, b) => dist(a, h) - dist(b, h))[0];
     if (d) { T.dbl = { p: d, h, until: G.time + 4 }; A.float('包夹', d, '#ff9a5a', 2); }
   }
+  // 真人从容运球时会看一眼余光里的要球队友。只响应本次球权的新呼应，突破中仍看筐。
+  function handlerLook(p) {
+    const c=G.teamAsk;
+    if (!c || c.to!==p.id || c.at<T.acquired || G.time<c.at || G.time-c.at>.24 ||
+        G.needClear || T.pass || p.speed>1.9 || p.gather || p.dribDead) return hoop;
+    const q=G.players[c.from];
+    if (!q || q.off || q===p || q.tm!==p.tm ||
+        Math.abs(yawGap(bearing(p,q)-PH.headYaw(p)))>PH.Brain3.peripheralAngle(p.tendency.vision)) return hoop;
+    const rim=bearing(p,hoop), turn=clamp(yawGap(bearing(p,q)-rim),-.63,.63);
+    return {x:p.x+Math.cos(rim+turn),y:p.y+Math.sin(rim+turn)};
+  }
+  // 进攻用实际观察角，防守用协防观察的同一条视线。真人图标传球只借用瞄准方向，
+  // 回中不自动选人，摇杆照常移动。出球前后、掉球、换控都不能沿用旧的送肩。
+  function lookStep(dt) {
+    const brain=T.brain, live=G.phase==='live';
+    const {neckLimit,turnGaze}=PH.Brain3;
+    const angles=[];
+    const glance=brain.iconLook;
+    brain.iconLook=null;
+    for (const p of G.players) {
+      const P=p.pose;
+      if (!live || p.off || P.dishLook!=null || P.stripLook!=null) {
+        // 球进或出界后有一拍死球。刚追着高球转到极限的头不能瞬间弹回肩线。
+        const step=6*dt;
+        if (G.phase==='dead' && !p.off && P.dishLook==null && P.stripLook==null && Math.abs(P.neckYaw)>step)
+          P.neckYaw-=Math.sign(P.neckYaw)*step;
+        else delete P.neckYaw;
+        delete P.lookTwist;
+        continue;
+      }
+      const guard=brain.guardEyes?.[p.id];
+      // 出手后球还在飞。卡位、起跳、点板只让颈部追球，肩膀留给篮板动作。
+      const free=!T.board && PH.Brain3.canTurn(p);
+      const view=p.tm===G.off ? p.ctrl==='cpu' && brain.sight?.[p.id] : guard?.player===p && guard;
+      let aim=view?.angle, show=view?.show;
+      if (aim==null) {
+        const inp=p.ctrl!=='cpu' && T.inputs[p.id];
+        const icon=free && p.hasBall && inp?.k3?.RB && !inp.pass && !T.pass && !G.needClear;
+        const pointing=icon && PH.PassAim.directed(inp.mx,inp.my);
+        const pick=pointing && target(p,inp);
+        // 点一次方向后松杆可以站住再送肩。只记这一眼的位置，不追踪看不见的跑动，也不锁定传球。
+        if (pick?.via==='stick' && pick.off<.53 && pick.p) {
+          brain.iconLook={ owner:p, got:T.acquired, x:pick.p.x, y:pick.p.y, until:G.time+.32 };
+        } else if (icon && !pointing && glance?.owner===p && glance.got===T.acquired && G.time<glance.until) {
+          brain.iconLook=glance;
+        }
+        show=icon && !!brain.iconLook;
+        const focus=T.board?.flight && T.shotBy===p ? hoop :
+          show ? brain.iconLook : pointing ? {x:p.x+inp.mx,y:p.y+inp.my} :
+          !p.hasBall ? holder() || G.ball : free && !icon && p.ctrl!=='cpu' ? handlerLook(p) : hoop;
+        aim=turnGaze(p,PH.headYaw(p),focus,p.tendency.vision,dt);
+      }
+      if (free) {
+        const angle=yawGap((view?.aim??aim)-p.face-(P.yaw||0));
+        const offer=show && p.hasBall && !p.dribDead && !p.gather && !G.needClear && !T.pass;
+        const away=yawGap(aim-bearing(p,hoop));
+        const targetTurn=offer && Math.abs(away)>.45 && Math.abs(away)<1.85
+          ? Math.sign(away)*clamp(Math.abs(away)-.4,0,.33)
+          : Math.sign(angle)*clamp(Math.abs(angle)-(p.hasBall ? 1.18 : .75),0,PH.Brain3.shoulderLimit(p));
+        const turn=P.lookTwist || 0;
+        const rate=offer ? 3.6 : p.hasBall ? 6 : 10;
+        P.lookTwist=turn+clamp(targetTurn-turn,-rate*dt,rate*dt);
+      } else delete P.lookTwist;
+      P.neckYaw=clamp(yawGap(aim-PH.torsoYaw(p)),-neckLimit,neckLimit);
+      angles[p.id]=aim;
+    }
+    return angles;
+  }
   function tick(dt, inputs, cameraDt = dt) {
     if (!T.on) return;
     if (G.replay) { A.replayTick(dt); return; }
@@ -5765,6 +5913,7 @@
     }
     if (G.phase === 'foul' || G.phase === 'ft') {
       T.board = reboundPlan();
+      if (T.brain) lookStep(dt);
       const o = G.players.map(p => p.ctrl === 'cpu' ? T.board && A.ftLane(p) ? reboundInput(p, dt) : A.zeroInp() : T.inputs[p.id] || A.zeroInp());
       const stepped=A.step(o, dt, null, null, false, cameraDt);
       T.manager?.rotation?.tick(dt);
@@ -5872,7 +6021,7 @@
     if (roll && (G.phase !== 'live' || G.needClear || roll.s.hasBall || roll.s.tm !== G.off || G.time >= roll.until ||
         current !== roll.h && !(T.pass?.from === roll.h && T.pass.to === roll.s))) T.manualRoll = null;
     const inputTime = G.time;
-    if (!A.step(G.players.map((p) => {
+    const commands=G.players.map((p) => {
       const human = p.ctrl !== 'cpu';
       let o = human ? pickInput(p) || T.inputs[p.id] || A.zeroInp() :
         plans?.[p.id] || (!T.board && p !== current && pickInput(p)) || cpu(p, current, dt);
@@ -5896,7 +6045,14 @@
       }
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
-    }), dt, T.pass?.to, null, paceChecked, cameraDt)) return;
+    });
+    const angles=T.brain && lookStep(dt);
+    if (!A.step(commands, dt, T.pass?.to, null, paceChecked, cameraDt)) return;
+    // 脚步和动作会在物理步内转身。用同一次观察抵消随体转动，不再向目标多走一拍。
+    if (angles) for (const p of G.players) if (angles[p.id]!=null && p.pose.neckYaw!=null) {
+      const cap=PH.Brain3.neckLimit;
+      p.pose.neckYaw=clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
+    }
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);
     let airReleased = false;

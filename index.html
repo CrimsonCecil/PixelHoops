@@ -551,6 +551,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'brain3' ? '-early-screen-reads-v2' : '') +
     (name === 'brain3' ? '-trapped-shot-v1' : '') +
     (name === 'team3' ? '-guard-stick-v1' : '') +
+    (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
