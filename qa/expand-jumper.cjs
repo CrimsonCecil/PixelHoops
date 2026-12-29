@@ -33,19 +33,25 @@ function prep(P,key,opts={}) {
 }
 
 // 固定一个中性右手骨架。只替换待检层，轨迹中不含球员标识、外观、动作编号或时钟。
+const brake=process.argv[2]==='--brake';
 let clock;
 function isolate(layer,source,screen=false) {
-  const {p,tick,a,G}=prep(PH,'white'), s=personalShot(source);
+  const init=brake?{type:'pullup',speed:4.8}:{};
+  const {p,tick,a,G}=prep(PH,'white',init), s=personalShot(source);
   // 复用原先中性人的整套旧时钟，避免因本人换速而让离手后帧混入举球样本。
   if(!clock) {
-    const {a:b}=prep(cadence,'white');
+    const {a:b}=prep(cadence,'white',init);
     clock={ideal:b.ideal,jT:b.jT,t:b.t,meter:b.meter};
     assert.equal(clock.ideal,.520);
   }
   Object.assign(a,clock,{meter:{...clock.meter,beats:{...clock.meter.beats}}});
   const body=['base','plant','drive','air'];
   const keys=layer==='base'?body:layer==='id'?[...body,'upper','finish']:layer==='upperPair'?['upper','finish']:[layer];
-  a.personalShot={...a.personalShot,...Object.fromEntries(keys.map(k=>[k,s[k]]))};
+  if(brake) {
+    // 高速制动保留同一套脚步，只换实际送入举球线的个人动作包。
+    assert(a.shotVariant && a.routeStyle && !a.personalShot && layer==='id');
+    a.routeStyle=s;
+  } else a.personalShot={...a.personalShot,...Object.fromEntries(keys.map(k=>[k,s[k]]))};
   const out=[];
   for(let n=1;n<=(screen?23:20);n++) {
     tick(false,0,{a1:a.t+1/30+1e-9<a.ideal});
@@ -79,7 +85,7 @@ function separate(layer) {
 }
 
 // --screen C1.json 另测经理人固定机位。体型、服装、时钟和左右手都不参与区分。
-if (process.argv[2]==='--screen') {
+if (process.argv[2]==='--screen' || brake) {
   const profile=JSON.parse(require('node:fs').readFileSync(process.argv[3],'utf8'));
   for(const P of [PH,cadence]) P.TUNE.load(profile.tune || profile,profile.cur);
   const R=PH.render, c=Object.fromEntries(PH.MANAGER_CAM.map(d=>[d.f,PH.TUNE.get(d.k)]));
@@ -121,6 +127,11 @@ if (process.argv[2]==='--screen') {
   }
   const handsAndElbows=compare(order.slice(0,4),14,4), hands=compare(order.slice(0,2),14,4);
   console.log('同体型 30Hz 连续三帧',R.W,R.H,c,tracks.length,{all,pre,upper:arm,handsAndElbows,hands});
+  if(brake) {
+    const strict=[5,6].map(px=>compare(order.slice(0,4),14,px));
+    console.log('急停双掌和双肘，5 与 6 像素',strict);
+    assert(handsAndElbows>=2000 && hands>=600 && strict[0]>=800,'高速急停的双手和立肘差异不足');
+  }
   assert(all>=2000,'4 像素持续差异不足 2000 组');
   assert(pre[4]>=2000 && arm[4]>=2000,'离手前全身与上身单独计数均应超过 2000 组');
   return;

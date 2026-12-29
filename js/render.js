@@ -2192,11 +2192,17 @@
     return [r*Math.sin(f),-r*Math.cos(f),.128*Math.cos(1.76)];
   }
   // 宽肩或短臂够不到时，把球收近。两肩交替限制同一球心，保持真实臂长。
-  function fitCenter(k,hands,center) {
+  function fitCenter(k,hands,center,soft=0) {
     for (const [side,offset] of hands) {
       const sh = k['sh'+side], el = k['el'+side], h = k['hand'+side];
-      const reach = .99 * (distance3(sh,el) + distance3(el,h));
+      const arm = distance3(sh,el) + distance3(el,h);
+      let reach=.99*arm;
       const axis = center.map((v,i) => v + offset[i] - sh[i]), d = Math.hypot(...axis);
+      // 接球期留一点屈肘余量，避免手臂绷直时几厘米的球位差放大成手肘突跳。
+      if (soft && d>.78*arm) {
+        const rest=.78+.18*Math.tanh((d/arm-.78)/.18);
+        reach=lerpN(Math.min(reach,d),rest*arm,soft);
+      }
       if (d > reach) center = axis.map((x,i) => sh[i] + x*reach/d - offset[i]);
     }
     return center;
@@ -2241,6 +2247,7 @@
       : k['hand'+main].map((x,i) => lerpN(x,k['hand'+guide][i],.14) + (i === 2 ? .12 : 0));
     if (path?.rise != null) {
       // 双臂共同举球，辅手肩略向上跟随。伸臂在掌心还托住球时完成，离手后只压腕。
+      // 弱侧前臂提到脸旁时，辅肩需一起向前送，主肩不能把辅臂拉直横在眼前。
       const lead=path.leadShoulder || 0;
       rotateCollar(k,main,w*(.15*path.rise+.14*roll+lead),sd*w*.16*path.rise);
       rotateCollar(k,guide,w*(.32*path.rise+.50*roll-lead),-sd*w*(.27*path.rise+.45*roll));
@@ -2271,7 +2278,7 @@
       center[0] += push*dx;
       center[1] += push*dy;
     }
-    center = fitCenter(k,hands,center);
+    center = fitCenter(k,hands,center,path?.soft);
     if (pl.pose.shotElbow != null) clearFace();
     center = fitCenter(k,hands,center);
     // 宽肩或斜身时，手臂可达范围可能把球拉回脸侧，交替满足掌距和净空。
@@ -2311,9 +2318,9 @@
       const separation=side===guide && path?.reach!=null ? 1+.07*(1-roll) : 1;
       const end = center.map((x,i) => lerpN(k['hand'+side][i],x+offset[i]*separation,hold));
       if (side===guide && path?.earlyGuide && path.withdraw<1) {
-        const off=.029;
-        const from=[pl.x-sd*dy*off-dx*.012, pl.y+sd*dx*off-dy*.012, pl.z-.018];
-        for (let i=0;i<3;i++) end[i]=lerpN(end[i],from[i]+path.earlyGuide[i],(i===2 ? .45 : .82)*(1-path.withdraw));
+        const off=.031;
+        const from=[pl.x-sd*dy*off-dx*.012, pl.y+sd*dx*off-dy*.012, pl.z-.032];
+        for (let i=0;i<3;i++) end[i]=lerpN(end[i],from[i]+path.earlyGuide[i],(i===2 ? .66 : .84)*(1-path.withdraw));
       }
       // 肩到手掌沿圆弧转向篮筐。直线插值会先缩短半径，导致松手时肘部突然回折。
       if (side===main && path?.reach!=null && hold<1) {
@@ -2324,7 +2331,8 @@
       gripArm(k,side,end,false,true,true);
       if (pl.pose.shotElbow) {
         const elbow = path?.peel!=null ? clampR(pl.pose.shotElbow+(path.armTurn || 0),-.48,.65) : clampR(pl.pose.shotElbow,-.28,.42);
-        const turn = side===guide ? clampR(elbow*.6+(path?.guideElbow || 0),-.48,.65) : elbow;
+        const minGuide=path?.soft ? -.48+.50*path.soft*path.rise : -.48;
+        const turn = side===guide ? clampR(elbow*.6+(path?.guideElbow || 0),minGuide,.65) : elbow;
         const gather=pl.pose.shotGather?.mix ?? 1;
         // 提前松球时肘部还在弯曲。手腕伸向随挥点的过程中保持同一弯肘方向，
         // 避免两套手臂姿势的投影反向时在相邻帧翻转。
@@ -2659,7 +2667,7 @@
     }
     for (const s of ['L','R']) fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
     // 躯干一起升降。持球时以原来的手掌为端点反解两肘，保证真实出手点不变。
-    const free = p.shotLine?.rise != null ? 1 : p.shotFree;
+    const free = p.shotLine?.rise != null || p.shotHandoff ? 1 : p.shotFree;
     let lift = dz - Math.max(0,spring-.035)*.48*H*mix*(1-ramp(t,0,.14));
     if (free<1) for (const s of ['L','R']) {
       const sh=k['sh'+s], el=k['el'+s], hand=k['hand'+s];
@@ -2755,15 +2763,24 @@
       }
     }
     // 新跳投先解出伸膝后的躯干高度，再从肩到球求手肘。老录像沿用锁手后升髋的顺序。
-    const synced = pl.pose.shotLine?.rise != null;
+    const synced = pl.pose.shotLine?.rise != null || !!pl.pose.shotHandoff || !!(pl.pose.shotSupport && pl.pose.shotFade!=null);
     if (jump && synced) jumperFeet(k,pl,Hh,leg);
     if (pl.pose.hookGrip && !pl.grip && !pl.pose.passHands) supportHook(k,pl,pl.pose.hookGrip);
     else if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
     if (jump && !synced) jumperFeet(k,pl,Hh,leg);
     // 投篮转假投或改传，手腕由新动作定位。肘沿肩腕轴走最短弧，保持两段臂长。
     const prior=pl.pose.shotHandoff;
-    if (prior && (pl.anim==='fake' || pl.pose.passHands?.dish))
-      for (const s of ['L','R']) turnShotElbow(k,s,pl.face,0,prior.weight,false,prior[s].arm);
+    if (prior && (pl.anim==='fake' || pl.pose.passHands?.dish)) {
+      for (const s of ['L','R']) {
+        if (pl.pose.passHands?.dish) {
+          // 屈膝与抬肩交接完再锁传球手位，否则肩膀的升高会叠加到双掌上。
+          const delta=k['sh'+s].map((x,i)=>(k.pelvis[i]+prior[s].shoulder[i]-x)*prior.weight);
+          for (const part of ['sh','el','hand','fg']) k[part+s]=k[part+s].map((v,i)=>v+delta[i]);
+          gripArm(k,s,pl.pose.passHands[s],false,true,true);
+        }
+        turnShotElbow(k,s,pl.face,0,prior.weight,false,prior[s].arm);
+      }
+    }
     const hold = pl.pose.postGrip || pl.pose.gatherGrip;
     if (hold && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport && !pl.pose.hookGrip) postGrip(k, pl, hold);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
