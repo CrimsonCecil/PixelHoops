@@ -4895,7 +4895,7 @@
   }
   function heldShotPos(pl, k = pl.grip ? PH.dishRig(pl) : PH.rig(pl)) {
     const a = pl.action;
-    if (k.ball && (a.type === 'layup' || a.type === 'dunk' || pl.pose.shotGather || pl.pose.hookGrip)) return { x: k.ball[0], y: k.ball[1], z: k.ball[2] };
+    if (k.ball && (a.type === 'layup' || a.type === 'dunk' || pl.pose.shotGather || pl.pose.shotLine?.cradle || pl.pose.hookGrip)) return { x: k.ball[0], y: k.ball[1], z: k.ball[2] };
     if (a.ft) return shotHandBall(k, a.lefty);
     const mid = k.handR.map((v, i) => (v + k.handL[i]) / 2);
     let hd;
@@ -5351,7 +5351,9 @@
       // 在蹬地前强行松键，胸口还在向上走。辅手从实际离球位置撤出，不能让上升中的肩膀把它再次推过球心。
       if (a.relT<a.jT && pl.pose.shotLine) {
         const hand=releaseRig[a.lefty ? 'handR' : 'handL'];
-        a.earlyGuide=[hand[0]-pl.x,hand[1]-pl.y,hand[2]-pl.z];
+        // 先沿实际掌球法线松开，再随身体撤手。不同侧握角不能共用水平偏移。
+        const ball=[hp.x,hp.y,hp.z], root=[pl.x,pl.y,pl.z];
+        a.earlyGuide=hand.map((v,i)=>v-root[i]+.12*(v-ball[i]));
       }
     }
     trackShotContact(pl, a, hp);
@@ -6855,6 +6857,85 @@
     line.z = lerp(line.z, coord(2), .84);
     return raisedShot(pl,a,line);
   }
+  // 手从最后一次运球接住球，制动姿势决定收在哪边，蹬伸带动立肘，最后回到原有送球线。
+  // 只改持球曲线。脚步、动作选择和出手时钟仍由对应场景决定。
+  function shotPocket(a,line,s,H,up) {
+    const b=a.meter.beats, t=a.relT ?? a.t;
+    if (a.catchShot || a.movingForm || (a.v!=='pullup' && a.v!=='set')) return;
+    const settle=b.push+Math.min(.028,(a.ideal-b.push)*.28);
+    if (t>=settle) return;
+    const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive], air=SHOT_AIR[s.air];
+    const u=SHOT_UPPER[s.upper], out=SHOT_FINISH[s.finish], side=a.lefty?-1:1;
+    const brake=a.v==='pullup', fast=!!a.shotVariant;
+    const load=step[2]+step[5]-1.64, reach=step[1]-step[4], lean=step[7]-.22;
+    const wrap=clamp(1.65*step[9]+.56*reach+.41*(step[3]-step[6]),-.49,.49);
+    const cross=b.cross || 0, carry=clamp(side*(a.shotPickup?.from[0] || 0),-.36,.36);
+    // 合球的时候有贴腰、胸前、髋外三种倾向。最后一次落球在弱侧时，先顺势横收。
+    const x0=clamp(1.14*u[1]+.50*wrap+.18*carry-.16*cross,-.27,.37);
+    const y0=clamp(u[2]+.63*lean+(brake ? .062 : .012),.22,.50);
+    const z0=clamp(u[3]-.21*load-.12*step[8]+.06,-.18,.095);
+    // 低收随屈膝多停一拍。把侧移和举球分拍，肘先在身前让出收球空间，再转到腕下。
+    const delay=clamp(.13*load+.38*u[11]+.115*(drive[7]-.15),-.055,.055);
+    const start=.042+delay*.47, end=Math.min(b.set,.209+delay*.62);
+    const lift=sm(clamp((t-start)/(end-start),0,1));
+    // 接球没有横向初速度，约 80 毫秒内逐渐提速，避免快速穿过身体时肘部突然打直。
+    const entry=clamp(t/.084,0,1);
+    const u0=clamp((t-.042*entry*(2-entry))/(Math.min(b.set,.34)-.042),0,1);
+    const bend=u0+u0*(1-u0)*clamp(.64*step[8]-.78*drive[9]-.83*load,-.69,.69);
+    const mid=4*bend*(1-bend);
+    const turn=drive[8]-.55*drive[9], dip=drive[2]-drive[5];
+    const x1=clamp(u[4]+.69*turn+.42*(drive[3]-drive[6]),-.38,.55);
+    const x2=clamp(u[7]+.37*air[8]+.70*(out[1]-.14)-.33*air[9],-.1,.34);
+    const arc=lerp(x0,x2,bend)+.86*mid*(x1-.5*(x0+x2));
+    const x=clamp(arc,-.28,.385);
+    const y=lerp(y0,.29+.45*(out[2]-.26),bend)+mid*(.70*(u[5]-.33)+.33*drive[9]);
+    const z=.365+.24*(u[9]-.21)+.17*drive[9]-.23*air[7]+.063*up;
+    const weight=(fast ? 1 : .78)*(1-sm(clamp((t-.56*b.set)/(settle-.56*b.set),0,1)));
+    line.x=lerp(line.x,side*H*x,weight);
+    line.y=lerp(line.y,H*y,weight);
+    // 压球只在合球前段出现，不能挤占出手前的蹬伸。
+    const floor=line.z-.085*H*(1-sm(clamp((t-.07)/.095,0,1)));
+    line.z=lerp(line.z,Math.max(floor,H*lerp(z0,z,lift)),weight);
+    // 立肘后有的投手把球回收到眉侧，有的保持在身前，手掌随后沿同一送球线发力。
+    const finish=sm(clamp((t-settle+.116)/.116,0,1));
+    const rack=sm(clamp((t-.158)/.124,0,1))*(1-finish);
+    const tall=clamp((air[2]+air[5]-.68)*.21+.29*(out[3]-.44),-.068,.085);
+    const reachOut=clamp(.58*(out[2]-.25)+.30*air[7]+.22*(air[3]-air[6]),-.08,.14);
+    line.x+=side*H*rack*clamp(.54*air[8]-.33*air[9]+.80*(out[1]-.13),-.16,.15);
+    line.y+=H*rack*reachOut;
+    if (fast) {
+      // 制动是快停或拉弓，腕下的球仍可贴肩或前探。回到定球点前，肘随蹬伸内收。
+      const press=sm(clamp((t-.044)/.114,0,1))*(1-sm(clamp((t-.18)/.11,0,1)))*weight;
+      line.x+=side*H*press*clamp(.54*(drive[1]-drive[4]),-.15,.15);
+      line.y+=H*press*clamp(.35*dip+.24*lean,-.11,.11);
+      line.z+=H*press*clamp(.31*(drive[3]+drive[6]-.39),-.03,.076);
+      line.armTurn=press*clamp(2.4*dip,-.63,.63);
+      line.guideElbow+=press*clamp(1.9*(drive[7]-.13)+1.1*(drive[3]-drive[6]),-.51,.51);
+    }
+    line.z+=H*rack*tall;
+    // 球上举经过脸侧前就预留前臂空间，不等净空约束撞到额头再突然推远。
+    const front=sm(clamp((t-.075)/.075,0,1))*(1-finish);
+    line.y+=front*Math.max(0,.295*H-line.y);
+    // 肩带随制动脚承重，起跳后换成发力侧领肩。足底与朝筐视线仍走各自的约束。
+    const plant=sm(clamp(t/.108,0,1)), driveUp=sm(clamp((t/b.jump-.46)/.50,0,1));
+    const high=sm(clamp((t-b.push+.114)/.114,0,1));
+    const loadBody=plant*(1-high)*(fast ? 1 : .36);
+    const flight=sm(clamp((t/b.jump-.74)/.40,0,1));
+    line.turn=side*loadBody*lerp(lerp(step[8]-.085,drive[8]*.90,driveUp),air[8]*.87,flight);
+    line.sway=side*loadBody*lerp(lerp(step[9],drive[9],driveUp),air[9],flight);
+    line.lean=loadBody*lerp(lerp(lean,drive[7]-.145,driveUp),air[7]-.075,flight);
+    line.leadShoulder=clamp(line.leadShoulder+weight*clamp(lerp(.71*reach,.61*(air[1]-air[4]),bend),-.24,.24)*plant
+      +rack*(.40*(air[2]-air[5])+.52*(out[4]+.08)),-.38,.38);
+    // 辅掌可早贴侧面、晚从斜后方托稳。主手、辅手的肘尖分别随肩线和掌位移动。
+    const swivel=lerp(wrap,.62*air[8]+.65*(out[7]-.28),bend);
+    // 主掌先从球的外下侧接住，随举球从侧后方转到底面。辅手留在另一侧。
+    line.cradle=(1-sm(clamp((t-.07)/.13,0,1)))*clamp(.55+.74*lean+.58*reach-.62*u[10],.1,1);
+    line.gripTurn=clamp((1.02*swivel+.82*u[10]+.46*mid*turn)*weight+1.32*rack*(out[7]-.30),-.65,.64);
+    line.gripDrop=clamp(.083*dip+.092*lean+.06*step[8],-.011,.038)*weight;
+    line.armTurn=(line.armTurn || 0)+weight*lerp(1.1*wrap-.64*step[8],1.32*air[9]-.74*turn,bend)
+      +rack*(.82*air[7]+1.04*(out[8]-.22)+.80*(air[1]-air[4]));
+    line.guideElbow+=weight*(lerp(-.83*step[8]+.52*reach,.87*air[8]-.51*dip,bend)+.54*mid*drive[9])+rack*(1.45*(air[3]-air[6])-.90*air[8]-.84*(out[8]-.18));
+  }
   // 球从原收球点随蹬地上提。定球时先在脸侧立肘，送球才向前伸展。
   // 所有坐标留在持球线里，发球、回放与画面直接共用最后的手掌解。
   function raisedShot(pl,a,line) {
@@ -6904,6 +6985,7 @@
     // 低位弱侧接球的横收持续到起跳，进入定球后回到与同侧相同的出手线。
     if (a.personalShot && b.cross) line.x -= side*.133*b.cross*(1-sm(clamp((t/b.jump-.68)/.34,0,1)));
     line.y = lerp(line.y,H*lerp(.212+.53*(u[8]-.25),.228+.66*(f[2]-.26),send),.76*ready);
+    shotPocket(a,line,s,H,up);
     return line;
   }
   // 场景和个人动作共用起跳、出手两点。接球提前量已在 a.t 中，不能再从最佳时刻扣一次。
@@ -9250,6 +9332,17 @@
     }
     a.meter.gw = greenWidth(pl, ratingOf(pl, a), a.skill ? 0 : contestOf(pl, finishGuard(pl, a), shotClass(a)) * a.V.c * (a.ky ? 0.5 : 1), shotKind(a), a) * a.V.g * (a.skill ? K.gwSkill : 1) * 0.2 / a.meter.span;
   }
+  // 中止跳投时保留当拍两掌相对球的位置和弯肘方向，接续动作只接管一次。
+  function shotHandoff(pl, k) {
+    if (pl.pose.shotLine?.rise == null) return;
+    k ||= PH.dishRig(pl);
+    const b=[G.ball.x,G.ball.y,G.ball.z], from={};
+    for (const s of ['L','R']) from[s]={
+      palm:k['hand'+s].map((x,i)=>x-b[i]),
+      arm:k['el'+s].map((x,i)=>x-k['sh'+s][i])
+    };
+    return from;
+  }
   function pumpFake(pl, T, jumped) {
     pl.fakeRun = G.time - (pl.fakeT == null ? -99 : pl.fakeT) <= K.stlFakeRepT ? (pl.fakeRun || 0) + 1 : 1; pl.fakeT = G.time; lnPump(pl);
     const shot = pl.action;
@@ -9273,7 +9366,7 @@
       }
       float('背身假投', pl, '#f6efe0', 1); return;
     }
-    pl.action = { type: 'fake', t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl) };
+    pl.action = { type: 'fake', t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl), handoff:shotHandoff(pl) };
     if (shot?.stepFake && !jumped && pl.hasBall) {
       // 同一次合球内虚点再收脚。没有第二个运招、晃人抽签或额外移动距离。
       pl.action.stepFake = shot.stepFake;
@@ -13290,6 +13383,20 @@
     }
     if (T.shotLine) P.shotLine = T.shotLine;
     else if (!release && P.shotLine) delete P.shotLine;
+    // 改传、假投、封盖会中止持球线。保留最后一拍的肩部偏转并在接续动作里平滑卸掉。
+    const body=T.shotLine;
+    if (a?.handoff && a.t<.085 && (a.type==='fake' || a.type==='airPass'))
+      P.shotHandoff={...a.handoff,weight:1-sm(a.t/.085)};
+    else if (P.shotHandoff) delete P.shotHandoff;
+    if (body && !a?.released && (body.turn!=null || P.pocketTurn!=null)) {
+      P.pocketTurn=body.turn || 0; P.pocketSway=body.sway || 0; P.pocketLean=body.lean || 0;
+    } else if (P.pocketTurn!=null) {
+      const w=Math.max(0,1-dt/.043);
+      P.pocketTurn*=w; P.pocketSway*=w; P.pocketLean*=w;
+      if (Math.abs(P.pocketTurn)+Math.abs(P.pocketSway)+Math.abs(P.pocketLean)<.001) {
+        delete P.pocketTurn; delete P.pocketSway; delete P.pocketLean;
+      }
+    }
     if (T.shotSupport && a?.F?.motion && !a.ft) {
       // 贴球后再绕肩腕轴调整肘部。姿势自带角度，回放不依赖当前 action。
       const f = a.F;
@@ -17457,7 +17564,7 @@
       late: original.type === 'shot' ? dishLate(original, prep) : Number(timing === 2),
       shotLegs: fromAir && shot ? p.pose.shotLegs : null, footShot: shot && p.pose.footShot,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
-      start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR) };
+      start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR), handoff:shotHandoff(p,k) };
     // 领传时抬头看跑动路线，手指向同一落点。直接选择最短的转动方向，避免反向过肩时中途绕一圈。
     if (target) {
       a.aim = { x:target.x, y:target.y };
