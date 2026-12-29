@@ -3299,24 +3299,31 @@
     }
   }
 
-  // 投篮后每队有一个主抢点的人。防守队另派一人卡最可能冲板的对手；
-  // 进攻队另外两人留接应和回防空间，只有已在内线要位的球员才跟进短板。
+  // 投篮后每队有一个主抢点的人。近侧主抢、弱侧最多一人跟进，余下的人留接应和回防空间。
   function reboundPlan() {
     const b = G.ball, lane = G.phase === 'ft' && G.ft?.lane;
     if (!lane && (G.phase !== 'live' || b.dead) || !(b.state === 'shot' || b.state === 'loose' && b.wasShot)) return null;
-    const spot = A.rebSpot(b), pivot = b.state === 'shot' ? hoop : b;
+    const flight = b.state === 'shot', spot = A.rebSpot(b), pivot = flight ? hoop : b;
     const available = p => !p.off && (!lane || A.ftLane(p));
     const old = T.board, off = G.off, offP = teams(off).filter(available), defP = teams(1 - off).filter(available);
     const ready = (p) => p.ctrl === 'cpu' && !p.stun && (!p.action || p.action.type === 'block');
-    const rank = (p, atk) => dist(p, spot) / (4.2 + 1.7 * p.r.spd) - 0.2 * (atk ? p.r.oreb : p.r.dreb)
-      - (identity(p) === 'rodman' && dist(p, spot) < 4.2 ? .19 : 0);
+    const tip = !lane && b.state === 'loose' && b.z > 1.6 ? b.boardTip : null;
+    const rank = (p, atk, last) => {
+      const d = dist(p, spot), read = A.boardRead(p);
+      // 弹出、改向后按新来球重新分工。原点球人若能追到自己点出的球，优先沿原路线跟进。
+      const keep = tip != null ? (tip === p.id && d < 2.2 ? .15 * read : 0) :
+        (p === last && (lane || old?.flight === flight) ? .12 : 0);
+      return d / (4.2 + 1.7 * p.r.spd) - .2 * (atk ? p.r.oreb : p.r.dreb) - (d < 4.2 ? .19 * read * read : 0) - keep;
+    };
     const chaser = (list, atk, last) => list.filter(ready).reduce((best, p) =>
-      !best || rank(p, atk) - (p === last ? 0.12 : 0) < rank(best, atk) - (best === last ? 0.12 : 0) ? p : best, null);
+      !best || rank(p, atk, last) < rank(best, atk, last) ? p : best, null);
     const attack = chaser(offP, true, old?.attack), defend = chaser(defP, false, old?.defend);
     let seal, foe, min = Infinity;
     if (defend && (b.state === 'shot' || b.z > 1.1 || b.vz > 0.3)) for (const o of offP) {
       const len = dist(o, pivot);
       if (len < 0.6 || dist(o, spot) > 4.5) continue;
+      // 主抢人已经挡在这名冲板人身前时，另一人留给其他对手。
+      if (!lane && flight && defend.box && dist(defend, o) < GM.K.rbBoxR && dist(defend, pivot) < len) continue;
       const x = o.x + (pivot.x - o.x) * 0.7 / len, y = o.y + (pivot.y - o.y) * 0.7 / len;
       for (const p of defP) {
         if (p === defend || !ready(p) || p.z > 0.05) continue;
@@ -3324,16 +3331,60 @@
         if (dist(p, { x, y }) < 3.5 && cost < min) { min = cost; seal = { p, x, y }; foe = o; }
       }
     }
-    // 主抢人照常分配。篮板怪和近筐卡位人可以跟进，不重复叠加抢板范围。
-    const follow = offP.filter(p => p !== attack && p.ctrl === 'cpu' &&
-      (GM.ptIs(p, 'glass') || mOf(p) === 'seal' && dist(p, spot) < 2.2));
-    return { spot, pivot, attack, defend, seal, foe, follow };
+    const helpers = offP.filter(p => {
+      if (p === attack || p.ctrl !== 'cpu') return false;
+      const d = dist(p, spot), glass = GM.ptIs(p, 'glass');
+      if (lane) return glass || mOf(p) === 'seal' && d < 2.2;
+      // 从出手起就能读球的冲板人，允许从更远处起步。改向后只留附近的人跟进。
+      const read = A.boardRead(p), range = flight ? 4.2 + Math.max(0, read - .8) * 4.5 : 4.2;
+      return ready(p) && ((glass || read >= .8) && d < range || (mOf(p) === 'seal' || tip === p.id) && d < 2.2);
+    });
+    const follow = lane ? helpers : helpers.sort((a, b) => rank(a, true) - rank(b, true)).slice(0, 1);
+    return { spot, pivot, attack, defend, seal, foe, follow, flight };
+  }
+  // 出手后只看出手方向和已占据的空间。主抢人守住内侧，冲板者绕到空肩，跟进人分守另一边。
+  function boardPosition(p, spot, help) {
+    if (help) {
+      const side = Math.sign(p.x - T.board.attack.x) || -Math.sign(spot.x) || 1;
+      return go(p, spot.x * .35 + side * 1.2, spot.y, true);
+    }
+    const read = A.boardRead(p);
+    if (read < .6) return;
+    const lead = (read - .6) / .4, rim = dist(p, hoop);
+    let x = lerp(spot.x, hoop.x, lead * .65), y = lerp(spot.y, hoop.y - .5, lead * .6);
+    const q = nearest(teams(1 - p.tm).filter(o => !o.off && !o.stun && !o.action && o.z <= .05), p);
+    if (q && rim > .1 && dist(p, q) < 1.85) {
+      const dx = q.x - p.x, dy = q.y - p.y, gap = Math.hypot(dx, dy);
+      const fx = (hoop.x - p.x) / rim, fy = (hoop.y - p.y) / rim;
+      const along = dx * fx + dy * fy, across = dx * fy - dy * fx;
+      if (gap < GM.K.rbBoxR && along < -.25 * gap && rim < 2.25) {
+        const hold = go(p, lerp(p.x, x, .25), lerp(p.y, y, .25));
+        hold.a3 = true;
+        return hold;
+      }
+      if (along > .1 && Math.abs(across) < GM.K.bdR && dist(q, hoop) > .45) {
+        const side = -Math.sign(across) || Math.sign((x - q.x) * fy - (y - q.y) * fx) || 1;
+        // 先横移让开接触半径，再从肩侧往前追。直接斜冲会先撞上卡位人的后背。
+        const offset = side * (GM.K.bdR + .12);
+        const advance = .18 - Math.sqrt(offset * offset - across * across);
+        x = lerp(x, q.x + fy * offset + fx * advance, lead);
+        y = lerp(y, q.y - fx * offset + fy * advance, lead);
+      }
+    }
+    return go(p, x, y, p.stam > 12);
   }
   function reboundInput(p, dt) {
     const { spot, pivot, attack, defend, seal, foe } = T.board, b = G.ball;
     if (identity(p) === 'bwallace' && (p === defend || seal?.p === p) && dist(p, spot) < 2.5) return A.aiInput(p, dt);
-    if (identity(p) === 'rodman' && p.sk.hint === 'ready') return A.aiInput(p, dt);
-    if (p === attack || p === defend || T.board.follow.includes(p)) return A.aiInput(p, dt, { noBox: true });
+    if (p.sk.rodUntil > G.time && p.sk.hint === 'ready') return A.aiInput(p, dt);
+    const help = T.board.follow.includes(p);
+    if (p === attack || p === defend || help) {
+      if (G.phase === 'live' && b.state === 'shot' && !p.action && p.z <= .05) {
+        const input = boardPosition(p, spot, help);
+        if (input) return input;
+      }
+      return A.aiInput(p, dt, { noBox: true });
+    }
     if (seal?.p === p) {
       const o = go(p, seal.x, seal.y, true);
       if (dist(p, pivot) < dist(foe, pivot) && A.aiBox(p, foe, pivot.x, pivot.y)) { o.a3 = true; o.sprint = false; }

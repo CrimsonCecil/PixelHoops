@@ -46,17 +46,20 @@ function live() {
 }
 
 // 詹姆斯离球更近，观察第二名内线的前 15 帧和最终篮板归属。
-function rebound(brain, big, backing) {
+function rebound(brain, big, defense) {
   start(['curry', 'lebron', big, 'booker', 'durant', 'giannis'], brain);
   live();
-  const spots = [[-5,6], [.3,9.6], [2.8,10.1], [-4,8], [-1.8,8.7], backing ? [1.86,10.3] : [.5,12.65]];
+  const spots = [[-5,6], [.3,9.6], [2.8,10.1], [-4,8], [-1.8,8.7], defense];
   G.players.forEach((p, i) => Object.assign(p, { x: spots[i][0], y: spots[i][1] }));
   const p = G.players[2], b = G.ball;
   Object.assign(b, { state: 'loose', wasShot: true, shot: null, holder: -1, dead: false,
     x: .1, y: 11.5, z: 3.45, vx: .1, vy: 0, vz: 1.1, noPick: .05, lk: null, lastTouch: 0 });
   const gap = () => Math.hypot(p.x - b.x, p.y - b.y), before = gap();
-  for (let i = 0; i < 15; i++) T3.tick(dt, {});
-  assert.equal(T.board.attack.id, 1, '保持第一追板人');
+  for (let i = 0; i < 15; i++) {
+    T3.tick(dt, {});
+    assert.equal(b.state, 'loose', '完整观察 15 帧无主球移动');
+    assert.equal(T.board.attack.id, 1, '保持第一追板人');
+  }
   const gain = before - gap();
   for (let i = 0; i < 90 && b.state === 'loose'; i++) T3.tick(dt, {});
   assert.equal(b.state, 'held');
@@ -71,11 +74,12 @@ function matchup(brain, guard, expected, manual) {
   assert.deepEqual(G.players.slice(0, 3).map(p => p.opp.id - 3), manual || expected, '手动覆盖自动');
 }
 for (const brain of [false, true]) {
-  for (const backing of [false, true]) {
-    const glass = rebound(brain, 'duren', backing);
-    const rim = rebound(brain, 'gobert', backing);
+  // 同一投失保留原两条防守路线，再向底线偏移。分别验证防守人、主抢人和跟进人拿球。
+  for (const [defense,winner] of [[[.5,12.65],5],[[1.1,13.25],1],[[1.86,10.3],2]]) {
+    const glass = rebound(brain, 'duren', defense);
+    const rim = rebound(brain, 'gobert', defense);
     assert(glass.gain > .6 && rim.gain < -.4, '篮板怪跟进，其他人留接应空间');
-    assert.equal(glass.winner, backing ? 1 : 5, '跟进不保证前场板');
+    assert.equal(glass.winner, winner, '跟进不保证前场板');
   }
   matchup(brain, 'white', [1,0,2]);
   matchup(brain, 'castle', [0,1,2]);
@@ -245,7 +249,8 @@ for (const [home, away] of [['CLE','BOS'], ['BOS','CLE']]) {
 }
 console.log('PASS 5V5 主客互换、空接终结者补扣范围、补篮计分与后场板');
 
-for (const tm of [0,1]) {
+// 相同来球、两种真实选择。补篮独立记分，选择控制球时只记一次前场板。
+for (const tm of [0,1]) for (const seed of [10, 1234]) {
   start(['curry','lebron','jallen','booker','durant','zubac'], true);
   live();
   const b=G.ball, p=G.players[tm*3+2], from=G.players[tm*3];
@@ -256,8 +261,15 @@ for (const tm of [0,1]) {
   Object.assign(b,{state:'loose',wasShot:true,dead:false,x:p.x,y:p.y,z:2.83,vx:0,vy:0,vz:-.4,
     lk:null,noPick:0,holder:-1,lastTouch:p.id});
   T.lastPass={from,to:p,at:19.3,shotAt:19.4,b:0};
-  game.seed(1234);
+  game.seed(seed);
   T3.tick(dt,{});
+  if (seed === 1234) {
+    assert.equal(b.holder, p.id);
+    assert.equal(G.stats[p.id].oreb, 1);
+    assert.equal(G.stats[p.id].fga, 0);
+    assert.equal(G.score[tm], 0);
+    continue;
+  }
   assert(b.shot?.pb && b.shot.shooter===p.id);
   for(let i=0;i<35;i++) T3.tick(dt,{});
   assert.equal(G.score[tm],2);

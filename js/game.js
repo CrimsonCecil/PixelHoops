@@ -792,6 +792,11 @@
     ['bkLkDf', 'def', '被盖球 盖帽人不可拾取', 0.35, 0, 3, 0.05, '秒'],
     // V4.5 篮板 / 卡位 / 地板球范围 / 篮板动作 / 补篮（原写死，默认值不变）
     ['rbReachA', 'reb', '篮板 空中够高系数', 1.3, 0.8, 2, 0.01, '倍：空中能抓到的高度 = 离地高度 + 身高 × 系数 + 0.12'],
+    ['t3RebLead', 'reb', '预判抢板 提前量', 0.24, 0, 0.36, 0.01, '越大读板能力强的电脑越早预判球和手的交会点；秒，仍需实际跳到。'],
+    ['t3RebTip', 'reb', '预判抢板 点板余量', 0.42, 0, 0.6, 0.01, '越大越愿意伸手点起抓不稳的争抢球；米，手掌或指尖必须触球，0 关闭通用点板。'],
+    ['t3RebLift', 'reb', '预判抢板 点板上抛速度', 3.4, 1, 4.5, 0.1, '越大点起的球留空越久，落地后越有时间再争；米/秒。'],
+    ['t3RebPlant', 'reb', '预判抢板 蹬地差异', .125, 0, .25, .005, '越大读板、二次起跳和弹跳对争板蹬地速度的影响越明显；只影响活球争板。'],
+    ['t3RebChain', 'reb', '预判抢板 连点上限', 3, 1, 3, 1, '越大同一投失能连续点起的次数越多；每次都须重新触球。'],
     ['rodWindow', 'reb', '大虫二跳 落地窗口', 0.68, 0.1, 1, 0.01, '秒：第一跳没抓到球后可再次起跳的时间'],
     ['rodRange', 'reb', '大虫二跳 可追距离', 2.3, 0.5, 3, 0.05, '米：落地时球的最大水平距离'],
     ['rodPredict', 'reb', '大虫二跳 预判时间', 0.6, 0.1, 1, 0.01, '秒：第二跳内球仍能被够到才开放窗口'],
@@ -1894,8 +1899,8 @@
     dodger: { name: '挤过掩护', five: true, desc: '被掩护撞到时影响更轻、被挡时间更短' },
     intercept: { name: '截传', five: true, desc: '截传够球范围更大、截下概率更高' },
     anchor: { name: '禁区之锚', five: true, desc: '离筐 3 米内的终结，你在出手人 2.5 米内（协防也算）时干扰更强、更容易盖帽' },
-    pogo: { name: '弹簧腿', desc: '跳投、盖帽、抢板落地后恢复更快，能马上冲进内线抢板或再次起跳。档位由二次起跳和篮板决定' },
-    chaser: { name: '篮板猎手', five: true, desc: '投篮篮板抓取范围更大' },
+    pogo: { name: '弹簧腿', desc: '跳投、盖帽、抢板落地后恢复更快。三人局配合高档篮板猎手，读准球路可落地再跳、连续点板。' },
+    chaser: { name: '篮板猎手', five: true, desc: '投篮篮板抓取范围更大。三人局提前冲板、指尖救球和拨向空位的能力更强。按篮板键争抢，够不稳时自动点板。' },
     boxout: { name: '卡位野兽', five: true, desc: '抢篮板时，贴住对手并站得比他更靠近篮筐，可缩小他的抢板范围' },
   };
   // V3.9o 分档：0 = 没有，1 铜 / 2 银 / 3 金 / 4 名人堂（HOF）。cs 按三分自动分配；
@@ -4924,6 +4929,7 @@
 
   function looseBall(from, vx, vy, vz, last, source) {
     const b = G.ball;
+    clearBoardTips(b);
     b.looseAlley = source === 'alley';
     b.handleDrop = source === 'handle'; b.passTip = source === 'passTip'; b.scoop = null;
     b.poke = null; b.dishFrom = null; b.missVoice = null; b.dunkDropFrom = source === 'dunkDrop' ? last : null;
@@ -6296,7 +6302,7 @@
         if (!missVoice && !train && G.phase === 'live') { vo(pl, 'stop'); const sh = G.lastShot && G.players[G.lastShot.who]; if (sh && TM(sh) !== TM(pl)) vic(sh, 'miss', 0.55); else vic(OP(pl), 'hurt', 0.55); }
       }
     }
-    b.wasShot = false;
+    b.wasShot = false; clearBoardTips(b);
     G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
     if (keepClk) G.shotClock = clk0;
     for (const p of G.players) { p.ai.t = 0.25; p.ai.hold = false; }
@@ -10261,10 +10267,41 @@
     const rx = p.x - target.x, ry = p.y - target.y, rp = Math.hypot(rx, ry);
     return d > 0.05 && d < range && rp > 0.05 && dx * rx + dy * ry > 0.25 * d * rp;
   }
-  function rebSpot(b) {
-    if (b.state === 'shot') return { x: b.shot ? clamp(b.vx * 0.3, -1, 1) : 0, y: HOOP.y - 1.7 };
+  // 只看当前一侧的篮板、二次起跳、拼抢。肩高和臂长由实际骨架判断。
+  function boardRead(p) {
+    const r = p.r, skill = isO(p) ? r.oreb : r.dreb;
+    return clamp((.66 * skill + .22 * (r.rej ?? .75) + .12 * (r.hus ?? .8) - .46) / .51, 0, 1);
+  }
+  // 篮板猎手沿用原档位。准备越充分，争板才越接近全力跳。普通封盖、原有的技能二跳独立计算。
+  function boardPlant(p, read) {
+    const load = .5 * read + .3 * (p.r.rej ?? .75) + .2 * p.r.vert;
+    return sm(clamp((load - .60) / .36, 0, 1));
+  }
+  const boardHunter = p => PH.B5 && !PH.B5.dry ? PH.B5.tier(p, 'chaser') : 0;
+  function clearBoardTips(b) {
+    b.boardTip = null;
+    b.boardTips = 0;
+  }
+  function boardVelocityZ(p, plant) {
+    return (K.bkVz0 + K.bkVzJ * p.r.vert) * (1 - K.bkVzFat * fat(p)) * (1 + K.t3RebPlant * (plant - .56));
+  }
+  function liveBoard3(b) {
+    return G.mode === 't3' && G.phase === 'live' && !b.dead && !b.looseAlley && b.state === 'loose' && b.wasShot;
+  }
+  function grabAfter(p, b) {
+    const lk = b.lk;
+    return Math.max(p.noGrabT || 0, lk?.id === p.id ? lk.t : 0, lk?.id2 === p.id ? lk.t2 : 0);
+  }
+  function rebSpot(b, p) {
+    if (b.state === 'shot') {
+      // 出手时只看投篮距离，不提前读命中和弹框脚本。近筐封堵落地后守住短板。
+      const short = G.mode === 't3' && G.phase === 'live' && b.shot ?
+        (b.shot.kind === 'lay' ? 1 : clamp((5 - (b.shot.d ?? 5)) / 3, 0, 1)) : 0;
+      return { x: b.shot ? clamp(b.vx * .3, -1, 1) * (1 - .65 * short) : 0, y: HOOP.y - 1.7 + 1.08 * short };
+    }
     let t = 0.3;
-    if (b.z > 0.5 || b.vz > 0) t = clamp((b.vz + Math.sqrt(b.vz * b.vz + 2 * GB * Math.max(0, b.z - 1.9))) / GB, 0, 1.2);
+    const height = liveBoard3(b) && b.z >= 2.65 ? (p ? lerp(1.9, p.h * 1.1 + .94, boardRead(p)) : 2.65) : 1.9;
+    if (b.z > 0.5 || b.vz > 0) t = clamp((b.vz + Math.sqrt(b.vz * b.vz + 2 * GB * Math.max(0, b.z - height))) / GB, 0, 1.2);
     return { x: clamp(b.x + b.vx * t, -7.3, 7.3), y: clamp(b.y + b.vy * t, G.mode === 't5' ? -13.8 : 0.2, 13.8) };
   }
   // 篮板球：投篮出手后在空中 / 打框弹出后的无主球
@@ -10411,6 +10448,42 @@
     const dx = tx - pl.x, dy = ty - pl.y, d = Math.hypot(dx, dy) || 1, sp = clamp(Math.max(0, d - stop) / 0.4, 0, 3.2);
     return { vx: dx / d * sp, vy: dy / d * sp };
   }
+  function blockVelocity(pl, reb, o, inp) {
+    const A = blockAim(pl, reb, o), mx = inp ? inp.mx : 0, my = inp ? inp.my : 0;
+    let vx = A.vx + mx * K.bkAimM + pl.vx * K.bkAimV, vy = A.vy + my * K.bkAimM + pl.vy * K.bkAimV;
+    if (reb && liveBoard3(G.ball) && pl.ctrl === 'cpu') {
+      // 估计球到达举手高度的时刻，以空中阻力修正蹬地方向，保留原有的惯性和限速。
+      const read = boardRead(pl), b = G.ball, vz = boardVelocityZ(pl, boardPlant(pl, read));
+      const t = clamp((b.z - pl.h * 1.1) / Math.max(1, vz - b.vz - .6), .12, .42);
+      const travel = airTravel(t), aim = .38 * sm(clamp((read - .74) / .26, 0, 1));
+      vx = lerp(vx, (b.x + b.vx * t - pl.x) / travel, aim);
+      vy = lerp(vy, (b.y + b.vy * t - pl.y) / travel, aim);
+    }
+    const l = Math.hypot(vx, vy);
+    if (l > K.bkAimMax) { vx *= K.bkAimMax / l; vy *= K.bkAimMax / l; }
+    return { vx, vy };
+  }
+  // 弹框后按真实蹬地速度和惯性找下落交点。允许上升段起跳，不能在禁抢期拿球。
+  function boardJump3(p, b, inp) {
+    if (p.action || p.stun || p.z > .05 || p.cd > 0 || p.prev.a1 || p.stam <= ST.jump || b.pin ||
+        b.z < p.h && b.vz <= 0 || inp.a3) return false;
+    const read = boardRead(p), plant = boardPlant(p, read);
+    const lead = K.t3RebLead * read * (.72 + .07 * boardHunter(p)) * (.46 + .54 * sm(Math.min(1, plant / .7)));
+    // 球还在上升或刚刚弹框时，读准方向才提前起跳。落下后人人都能争。
+    const wait = Math.max(b.noPick || 0, b.vz / GB);
+    const start = Math.max(.06, wait, grabAfter(p, b) - G.time), end = .26 + .55 * K.t3RebLead * read;
+    if (wait > lead || start > end || Math.hypot(b.x - p.x, b.y - p.y) > 1 + (K.bkAimMax + Math.hypot(b.vx, b.vy)) * end) return false;
+    const { vx, vy } = blockVelocity(p, true, skFoe(p), inp);
+    const vz = boardVelocityZ(p, plant);
+    for (let i = 0; i <= 6; i++) {
+      const t = lerp(start, end, i / 6), z = b.z + b.vz * t - GB * t * t / 2;
+      if (z < p.h * K.rbReachG) break;
+      if (z > Math.min(p.h * K.rbReachA + .12, p.h * 1.11) + vz * t - GP * t * t / 2) continue;
+      const travel = airTravel(t);
+      if (Math.hypot(b.x + b.vx * t - p.x - vx * travel, b.y + b.vy * t - p.y - vy * travel) < .49 + .23 * read) return true;
+    }
+    return false;
+  }
   function startBlock(pl, inp) {
     const o = skFoe(pl), oa = o.action, reb = !o.hasBall && rebBall();
     const second = reb && rodReady(pl), sealed = benSealed(pl);
@@ -10420,7 +10493,8 @@
     const chase = rimB || !!(chaseSkill(pl) && oa && (oa.type === 'layup' || oa.type === 'dunk') && !oa.released && !oa.done && chaseGap(oa, pl) >= K.skChaseD && Math.hypot(o.x - pl.x, o.y - pl.y) < 2.8);
     // 追身和技能取较高值，避免叠加两次起跳收益。
     const riseK = rear?.pursue ? K.bkVzCh * (rear.read + .86) : 0;
-    const vz = (K.bkVz0 + K.bkVzJ * pl.r.vert + Math.max(riseK, chase ? K.bkVzCh : 0)) * (1 - K.bkVzFat * fat(pl)) * (second ? Math.sqrt(K.rodJump) : 1);
+    const vz = reb && !second && liveBoard3(G.ball) ? boardVelocityZ(pl, boardPlant(pl, boardRead(pl))) :
+      (K.bkVz0 + K.bkVzJ * pl.r.vert + Math.max(riseK, chase ? K.bkVzCh : 0)) * (1 - K.bkVzFat * fat(pl)) * (second ? Math.sqrt(K.rodJump) : 1);
     pl.action = { type: 'block', t: 0, chase: chase, rimB: rimB, reb: reb, targetId: o.id, zmax: vz * vz / (2 * GP), rel: relPos(pl, o) }; pl.vz = vz; pl.z = 0.01; spendStamina(pl, K.bkCost * ST.cost); pl.animT = 0; sfx('jump');
     if (oa?.chaseM?.rear) pl.action.pursuit = false;
     if (!reb && !vertical && o.hasBall && oa?.type === 'shot' && !oa.ft && !oa.released && pl.action.rel >= -.3) {
@@ -10445,8 +10519,7 @@
       pl.vx = lerp(pl.vx, dx / len * v, guide);
       pl.vy = lerp(pl.vy, dy / len * v, guide);
     } else if (!chase || rimB) {
-      const A = blockAim(pl, reb, G.mode === 't3' ? o : OP(pl)), mx = inp ? inp.mx : 0, my = inp ? inp.my : 0;
-      let vx = A.vx + mx * K.bkAimM + pl.vx * K.bkAimV, vy = A.vy + my * K.bkAimM + pl.vy * K.bkAimV; const l = Math.hypot(vx, vy); if (l > K.bkAimMax) { vx *= K.bkAimMax / l; vy *= K.bkAimMax / l; }
+      const { vx, vy } = blockVelocity(pl, reb, G.mode === 't3' ? o : OP(pl), inp);
       pl.vx = vx; pl.vy = vy;
     }
   }
@@ -10901,13 +10974,21 @@
     if (y < -0.25 && !overhead) return;
     const side = Math.abs(x) > 0.04 ? Math.sign(x) : p.hand || 1;
     const low = z < 0.52 * p.h;
-    const trail = a?.rodSecond ? 1 : sm(clamp((Math.abs(x) / p.h - 0.06) / (low ? 0.09 : 0.19), 0, 1));
+    // 二跳先尝试合手，身前能稳接的高板不要留一只手在身后。
+    const board3 = a?.reb && liveBoard3(b) && !low;
+    const gather = board3 && (a.rodSecond || b.boardTip != null);
+    const lateral = board3 ? (gather ? 1 : sm(clamp((d / p.h - .17) / .055, 0, 1))) : 0;
+    const span = gather ? .16 : .06 + .05 * lateral;
+    const trail = a?.rodSecond && !gather ? 1 :
+      sm(clamp((Math.abs(x) / p.h - span) / (low ? .09 : .19 - .03 * lateral), 0, 1));
     // 空中挺身在原有弹簧范围内完成。地面不垫高，手臂段长完全由可见体型决定。
     if ((!a || a.reb) && z > 0.975 * p.h && p.z > 0.05) {
       const rise = sm(clamp((p.z - 0.05) / 0.2, 0, 1)) * sm(clamp((z / p.h - 0.975) / 0.225, 0, 1)) *
         sm(clamp((1.65 - d) / 0.5, 0, 1));
-      if (1 + 0.26 * rise > (p.sq || 1)) {
-        p.sq = 1 + 0.26 * rise;
+      // 正面仍按原姿势挺身。横向探出、二跳追球时要留出侧倾空间，不能同时全力拔高。
+      const stretch = 1 + (.26 - .18 * lateral) * rise;
+      if (stretch > (p.sq || 1)) {
+        p.sq = stretch;
         p.sqv = Math.max(0, p.sqv || 0);
       }
     }
@@ -11793,7 +11874,7 @@
       if (pl.z <= 0 && a.t > 0.1) {
         pl.action = null; const rk = rebK(pl); pl.cd = (a.rbS && pl.hasBall ? a.rcv : K.bkLandCd * Math.max(0.7, 1 + 2.4 * (0.85 - K.rebJ0))) * rk; if (a.zmax) landRecover(pl, rk - 1);
         if (!a.reb && !a.rbS && !pl.hasBall) pl.blockLand = { at: G.time, T: Math.min(.19, pl.cd) };
-        if (a.reb && !a.rodSecond && !a.rodClaimed && !a.rbS && rodReach(pl)) { pl.sk.rodUntil = G.time + K.rodWindow; pl.sk.rodLandCd = pl.cd; }
+        if (a.reb && !a.rodSecond && !a.rodClaimed && (!a.rbS || a.tipSide) && rodReach(pl)) { pl.sk.rodUntil = G.time + K.rodWindow; pl.sk.rodLandCd = pl.cd; }
         if (a.rbS && pl.hasBall) {
           if (G.mode === 't3') pl.rebLandEnd = G.time + pl.cd; else pl.recT = G.time + pl.cd;
           pl.landS = a.rbS; pl.landT = G.time;
@@ -13492,13 +13573,23 @@
         else if (S === 'scoop') set(Object.assign(lg, { lean: 0.46 - 0.31 * e, aRp: 0.3 + e, aRe: 0.4 + e, aLp: 0.3 + e, aLe: 0.4 + e, lA: 0.55, lB: 1.1, rA: 0.55, rB: 1.1 }));
         else if (S === 'chin' || S === 'rip') set(Object.assign(lg, { lean: 0.1, aRp: 2.7 - 1.4 * e, aRe: 0.3 + 1.9 * e, aRq: 0.2 + 1.2 * e, aLp: 2.7 - 1.4 * e, aLe: 0.3 + 1.9 * e, aLq: 0.2 + 1.2 * e, lA: 0.35, lB: 0.7, rA: 0.35, rB: 0.7 }));
         else set(Object.assign(lg, { lean: 0, aRp: 2.9 - 1.2 * e, aRe: 0.15 + 0.9 * e, aRq: 0.1, aLp: 2.9 - 1.2 * e, aLe: 0.15 + 0.9 * e, aLq: 0.1 })); }
-      else if (ba && ba.rodSecond) set(Object.assign(lg, { lean: 0.08, aRp: 3.05, aRe: 0.1, aRq: 0.15, aLp: 1.3, aLe: 0.7, aLq: 0.5 }));
+      else if (ba && (ba.rodSecond || ba.tipSide)) {
+        const tip = Object.assign(lg, { lean: 0.08, aRp: 3.05, aRe: 0.1, aRq: 0.15, aLp: 1.3, aLe: 0.7, aLq: 0.5 });
+        set(ba.tipSide < 0 ? mir(tip) : tip);
+      }
       else if (ba && ba.reb) set(Object.assign(lg, { lean: 0, aRp: 2.9, aRe: 0.15, aRq: 0.1, aLp: 2.9, aLe: 0.15, aLq: 0.1 }));
       else { const rise = clamp((ba ? ba.t : t) / 0.12, 0, 1); set(Object.assign(lg, { lean: 0, aRp: lerp(1.2, 3.0, rise), aRe: lerp(0.8, 0.05, rise), aRq: 0.05, aLp: lerp(1.2, 2.6, rise), aLe: lerp(0.8, 0.2, rise), aLq: 0.15 })); }
       // 盖帽 / 抢板：手伸向球（IK），离球越近越贴
       const bb = G.ball;
+      if (ba?.reb && !ba.rbS && liveBoard3(bb)) {
+        // 身子跟着来球侧倾。骨架和抓板使用同一个肩位，不额外延长手臂。
+        const flex = sm(clamp((boardRead(pl) - .7) / .3, 0, 1));
+        const [dx, dy] = scoopLocal(pl, [bb.x, bb.y, bb.z]);
+        T.lean = flex * clamp(dy * .4, -.16, .23);
+        T.tilt = flex * clamp(dx * .38, -.19, .19);
+      }
       if (ba && !st && (heldFinishTarget(pl, true) || ba.pursuit && bb.state === 'held' && bb.holder === ba.targetId)) ikBall(pl, T, 1);
-      if (ba && (!ba.hitArm || ba.rbS) && !pl.hasBall && (bb.state === 'loose' || bb.state === 'shot') && !(st === 'swat' && ht > 0.12) && !(st === 'facial' && ht > 0.15)) ikBall(pl, T, ba.rodSecond ? 1 : ba.reb || st === 'catch' || (!st && bb.state === 'loose') ? 2 : 1);
+      if (ba && !ba.tipSide && (!ba.hitArm || ba.rbS) && !pl.hasBall && (bb.state === 'loose' || bb.state === 'shot') && !(st === 'swat' && ht > 0.12) && !(st === 'facial' && ht > 0.15)) ikBall(pl, T, ba.rodSecond ? 1 : ba.reb || st === 'catch' || (!st && bb.state === 'loose') ? 2 : 1);
       if (ba && ba.ikB && G.time - ba.ikB.t < 0.3) { const Q = ba.ikB, Hh = pl.h / 1.95, fx = Math.cos(pl.face), fy = Math.sin(pl.face), dx = Q.x - pl.x, dy = Q.y - pl.y, lx = (dx * fy - dy * fx) / Hh; armTo(T, lx >= -0.05 ? 1 : -1, lx, (dx * fx + dy * fy) / Hh, (Q.z - pl.z) / Hh, Hh); }
     }
     else if (an === 'dive') {
@@ -13928,6 +14019,7 @@
   function updateBall(dt) {
     if (G.ball.fl > 0) G.ball.fl -= dt;
     const b = G.ball;
+    if (b.boardTip != null && !liveBoard3(b)) clearBoardTips(b);
     if (needsHand(b) && (b.state !== 'loose' || b.dead || G.phase !== 'live')) b.handleDrop = b.passTip = false;
     // 本拍已在手掌处切离。和收步切球一样，散球从下一拍才飞离触点。
     if (b.handleDrop && dt > 0) {
@@ -14160,24 +14252,27 @@
       pickDrop(b);
       if (b.state !== 'loose') return;
     }
-    let best = null, bd = 9, contact = null, putback = null;
+    let best = null, bd = 9, contact = null, putback = null, tip = null, tapPose = null;
+    const board3 = liveBoard3(b);
+    const canTip = board3 && (b.boardTips || 0) < K.t3RebChain && b.vz + GB * dt < 0 && K.t3RebTip > 0;
     const contest = b.wasShot && G.mode === 't3' && G.h5?.rebK ? { chase: new Set(), box: new Set() } : null;
     for (const p of G.players) {
       if (p.off || (p.dummy && G.train.dummy !== 'ai')) continue;
-      if (p.stun > 0 || (p.action && p.action.type !== 'block') || p.noGrabT > G.time) continue;
-      if (b.lk && ((b.lk.id === p.id && G.time < b.lk.t) || (b.lk.id2 === p.id && G.time < b.lk.t2))) continue;
+      if (p.stun > 0 || (p.action && p.action.type !== 'block') || grabAfter(p, b) > G.time) continue;
+      if (board3 && p.action?.rbS === 'tip') continue; // 这一跳已经点过球，换人触球也须先落地
       const air = p.z > 0.05, d = Math.hypot(p.x - b.x, p.y - b.y), reach = p.z + (air ? p.h * K.rbReachA + 0.12 : p.h * K.rbReachG);
       // 篮板：身高/弹跳/力量决定抢球范围；防守方有卡位优势，进攻篮板更难
       const rs = clamp(K.rbH * (p.h - 1.85) / 0.35 + K.rbV * p.r.vert + K.rbS * p.r.str + K.rbR * (isO(p) ? p.r.oreb : p.r.dreb) - K.rbOff, 0, K.rbMax);
       // 地板球：手长 / 控球 / 拼抢积极性决定能捞到多远（约 0.8~1.15 米），篮板范围也整体放宽一点
       let rg = b.wasShot ? (K.rbG0 + K.rbG1 * rs) * (isO(p) ? lerp(K.rbO0, K.rbO1, clamp((p.r.oreb - 0.4) / 0.55, 0, 1)) : K.rbD) : floorRange(p);
       if (b.wasShot && ptIs(p, 'glass')) rg += 0.3;
+      let blocked = false;
       if (b.wasShot) {
         if (p.z > 0.05) rg *= 1 + K.rbJmp * jumpQ(p);
         const boxed = G.players.some((q) => q.box && !q.off && q.z <= 0.05 && boxBehind(q, p, b, K.rbBoxR));
-        if (boxed) rg *= K.rbBox;
+        if (boxed) { rg *= K.rbBox; blocked = true; }
         if (!contest && teamPlay() && G.h5?.rebK) rg *= G.h5.rebK(p);
-        for (const w of G.players) if (benSealed(w, p)) rg *= K.benRadius;
+        for (const w of G.players) if (benSealed(w, p)) { rg *= K.benRadius; blocked = true; }
         // 防"吸球"：没起跳时手够不到头顶上方远处的球——球越高，能抓的水平范围越小（手臂是举直的，不是伸长的）
         const hz = b.z - p.z - p.h * 0.95;
         if (hz > 0) rg *= lerp(1, air ? K.rbHiA : K.rbHiG, clamp(hz / (reach - p.z - p.h * 0.95), 0, 1));
@@ -14187,19 +14282,43 @@
         const range = b.z < reach && b.z > p.z - 0.2 ? d / rg : Infinity;
         rg *= G.h5.rebK(p, contest, range);
       }
-      if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) {
+      let grab = false;
+      if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) grab = true;
+      else if (!canTip || best || blocked || d >= rg + K.t3RebTip || b.z >= reach) continue;
+      let pb = grab && b.wasShot && isO(p) && p.z > .12 && !p.action?.rodSecond && putbackRead(p);
+      const high = p.z > .12 && b.z >= p.z + p.h * .9;
+      let hand = null;
+      if (board3 && (!pb || pb.unreachable) && p.action?.reb && !p.action.rbS &&
+          (b.boardTip != null || high || p.action.rodSecond)) {
+        const manualTip = p.action.rodSecond && b.boardTip == null;
+        const touch = boardTouch3(p, b, d, rg, canTip && !blocked && !manualTip);
+        if (touch?.tip && (!tip || touch.score > tip.score)) tip = touch;
+        if (touch?.miss || touch?.tip) continue;
+        if (touch.caught) hand = touch;
+        // 补扣握法够不着时仍可能单手摘板，必须有普通争板手势的实际接触。
+        if (touch?.caught) pb = null;
+      }
+      if (grab && !pb?.unreachable) {
         if (b.looseAlley) {
           const touch = alleyTouch(p, b);
           if (!touch) continue;
           contact = touch;
         }
-        const pb = b.wasShot && isO(p) && p.z > 0.12 && !p.action?.rodSecond && putbackRead(p);
-        if (pb?.unreachable || b.wasShot && !pb && !b.looseAlley && !boardTouch(p, b)) continue;
-        putback = pb; bd = d / rg; best = p;
+        if (b.wasShot && !pb && !b.looseAlley && !hand && !boardTouch(p, b)) continue;
+        putback = pb; bd = d / rg; best = p; tapPose = hand;
       }
     }
+    // 有人能抓稳就不点。只在整轮争抢结束后提交一次触球，点起时不记板、不换权。
+    if (!best && tip) { tipBoard(tip, b); return; }
+    if (best && best.action?.rodSecond && !best.action.rodTapped && skOf(best, 'rodman')) {
+      if (b.boardTip == null && !tapPose?.secure) { rodTip(best, tapPose?.board); return; }
+      fireSkill(best);
+    }
     if (best && contest) PH.B5.rebound(contest);
-    if (best && best.action?.rodSecond && !best.action.rodTapped && skOf(best, 'rodman')) { rodTip(best); return; }
+    if (best && tapPose) {
+      best.pose.board = tapPose.board;
+      if (tapPose.secure) best.action.braced = true;
+    }
     const sealed = best && b.wasShot && benSealed(best);
     if (best && putback) {
       if (!sealed && tryPutback(best, putback)) { G.needClear = false; G.illId = -1; return; }
@@ -14214,7 +14333,83 @@
       if (sealed) fireSkill(best);
     }
   }
-  function rodTip(p) {
+  function boardTouch3(p, b, d, rg, canTip) {
+    const pose = p.pose.board;
+    if (!pose) return { miss: true };
+    const n = b.boardTips || 0, read = boardRead(p), hunter = boardHunter(p);
+    const bump = p.action.bumpUntil > G.time;
+    let foe, near = K.rbStNear, danger = false;
+    for (const q of G.players) if (!q.off && q.tm !== p.tm && !q.stun && !q.hasBall &&
+        (!q.action || q.action.type === 'block' && q.action.rbS !== 'tip') && grabAfter(q, b) <= G.time) {
+      if (q.z <= .05 && (q.cd > 0 || q.stam <= ST.jump) && b.z > q.h * K.rbReachG) continue;
+      const gap = Math.hypot(q.x - b.x, q.y - b.y);
+      if (gap >= Math.min(K.rbStNear, .62 * q.h)) continue;
+      if (gap < near) { foe = q; near = gap; }
+      // 判断另一只手合拢前会不会有人先摸到。仍在地面、够不到高球的对手不能单凭站位逼人连点。
+      if (gap < .51 * q.h && b.z < q.z + q.h * 1.19 + .055 * (q.vz - b.vz)) danger = true;
+    }
+    const wide = d > .32 * p.h || d >= rg;
+    const { center, side } = pose;
+    const board = { ...pose, finger: true };
+    const k = PH.dishRig({ ...p, pose: { ...p.pose, board } }), r = PH.render.BALL_R;
+    const hand = side > 0 ? 'R' : 'L', far = side > 0 ? 'L' : 'R';
+    const lead = palmGap(k['hand' + hand], b) <= r, gap = palmGap(k['hand' + far], b);
+    const other = gap <= r, two = lead && other;
+    const caught = { caught: true, board: lead ? pose : { ...pose, side: -side, trail: 0 }, secure: two };
+    const miss = { miss: true };
+    if (other && !lead && palmGap(PH.dishRig({ ...p, pose: { ...p.pose, board: caught.board } })['hand' + far], b) > r) return miss;
+    // 连点要求只限制拨球。即使没有连点徽章，仍能正常接住前一次点出的球。
+    if (!canTip || n && (hunter < 3 || btier(p, 'pogo') < n + 1 || read < .8)) return lead || other ? caught : miss;
+    // 两掌能从两面夹住就优先收板。同一侧托住球底时，即便双掌碰球也未必夹稳。
+    const spread = two ? Math.hypot(...k.handR.map((v,i) => v - k.handL[i])) : 0;
+    if (other && (!lead || !bump || spread >= 1.36 * r || d < .14 * p.h)) return caught;
+    const finger = !lead && !other;
+    // 首次救球人人可尝试。读板和徽章影响能控制的距离与方向，不能改变实际指长。
+    const control = (.12 + .88 * sm(clamp((read - .30) / .68, 0, 1))) * (.68 + .08 * hunter);
+    const margin = K.t3RebTip * control;
+    if (finger && (palmGap(k['fg' + hand], b) > r + 1e-7 || palmGap(k['hand' + hand], b) > r + margin * (.06 + .18 * control))) return miss;
+    // 等球落入双手只等本次交会，下一帧仍和所有球员重新争。没有预约球权。
+    if (lead && !bump && d < .19 * p.h && center[2] <= p.h) return caught;
+    // 正常落在肩宽内的来球仍以收板为先。只有被撞歪时才需要在近处点高自保。
+    const inside = n ? (danger ? .205 : .31) : bump ? .14 : .225;
+    if (!two && d < inside * p.h) {
+      if (gap < r + .15 && p.vz > b.vz + 1 && center[2] > p.h) return miss;
+      return lead ? caught : miss;
+    }
+    const stretch = wide || d > .19 * p.h && Math.abs(center[0]) > .115 * p.h;
+    const reason = bump && (foe || wide) ? 'bump' : wide || finger && d > .21 * p.h ? 'reach' :
+      foe && (stretch || danger && !two) ? 'contest' : null;
+    if (!reason) return finger ? miss : caught;
+    if (!margin || d >= rg + margin) return miss;
+    return { tip: true, p, foe, reason, control, board: { ...board, finger, trail: 1 }, score: rg + margin - d };
+  }
+  function tipBoard({ p, foe, board, reason, control }, b) {
+    // 点向落脚点远离对手的一侧。只改球速，不挪球心，也不预定下一位拿球人。
+    const left = airTimeLeft(p), t = airTravel(left);
+    const dx = p.x - (foe || b).x, dy = p.y - (foe || b).y, d = Math.hypot(dx, dy) || 1;
+    // 起跳初段摸到球时，点得高一些给脚落地的时间。再点时逐步把球送到身侧。
+    const n = (b.boardTips || 0) + 1, early = sm(clamp((left - .32) / .27, 0, 1));
+    const flight = .54 + .21 * early;
+    // 两人迎面抢同一球时，碰撞会抵消法向速度。不能把球点到对方身后再靠穿人追赶。
+    const closing = foe ? -((p.vx - foe.vx) * dx + (p.vy - foe.vy) * dy) / d : 0;
+    const brace = clamp((.78 - d + closing * t) * .5, 0, .62);
+    const drift = .65 - .54 * early + (n - 1) * .2 + brace * control;
+    const x = clamp(p.x + p.vx * t + drift * dx / d, -7.1, 7.1);
+    // 从篮板正面救球时给落脚侧留出空间，别把高球主动送到篮板背后。
+    const limit = b.y < GLASS_Y && Math.abs(x) < GLASS_HALF ? GLASS_Y - .28 : 13.4;
+    const y = clamp(p.y + p.vy * t + drift * dy / d, .5, limit);
+    const span = Math.max(flight, Math.hypot(x - b.x, y - b.y) / 2.8);
+    const aim = .65 + .35 * control;
+    b.vx = lerp(b.vx, (x - b.x) / span, aim); b.vy = lerp(b.vy, (y - b.y) / span, aim);
+    b.vz = K.t3RebLift * flight / .54;
+    b.lastTouch = b.boardTip = p.id; b.boardTips = n; b.noPick = .12;
+    p.pose.board = board;
+    p.action.rbS = 'tip'; p.action.rbT = p.action.t; p.action.tipSide = board.side;
+    p.action.tipReason = reason; p.action.tipFinger = board.finger;
+    if (p.action.rodSecond && skOf(p, 'rodman')) fireSkill(p);
+    sfx('bounce'); float(n === 1 ? '点板' : '连续点板 ×' + n, p, '#ffd24a');
+  }
+  function rodTip(p, board) {
     const b = G.ball, a = p.action, h = hoopDir(p);
     let nearest = null, nd = Infinity;
     for (const o of G.players) if (o !== p && !o.off && TM(o) !== TM(p)) { const d = Math.hypot(o.x - p.x, o.y - p.y); if (d < nd) { nearest = o; nd = d; } }
@@ -14226,6 +14421,10 @@
     const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
     looseBall({ x: b.x, y: b.y, z: b.z }, dx * K.rodTipV, dy * K.rodTipV, K.rodTipZ, p.id);
     b.wasShot = true; b.noPick = K.rodNoPick; a.rodTapped = true; a.rbS = 'tip'; a.rbT = a.t;
+    if (board) {
+      p.pose.board = { ...board, trail: 1 }; a.tipSide = board.side; a.tipReason = 'skill';
+      b.boardTip = p.id; b.boardTips = 1;
+    }
     fireSkill(p); sfx('bounce'); float('单手拨球', p, '#ffd24a');
   }
   // 篮板动作（参考 2K 的篮板包）：单手摘板 / 双手抓板 / 护球落地 / 强抢 / 拍球。按弹跳、篮板、力量解锁，落地后摇不同
@@ -14234,12 +14433,12 @@
     const near = !!o, reach = p.pose.board;
     let st = 'two';
     if (benSealed(p)) st = 'two';
-    else if (near && R < K.rbTipR && rnd() < K.rbTipP) st = 'tip';
+    else if (!a.braced && near && R < K.rbTipR && rnd() < K.rbTipP) st = 'tip';
     else if (near && p.r.str >= K.rbRipS && R >= K.rbRipR) st = 'rip';
     else if (near && p.r.str >= K.rbChinS) st = 'chin';
     else if (reach?.low) st = 'scoop';
-    else if (reach?.trail > 0.65 || Math.abs(reach?.center[0]) > p.h * 0.06 &&
-        p.r.vert >= K.rbOneV && R >= K.rbOneR && b.z > p.z + p.h * K.rbOneZ) st = 'one';
+    else if (!a.braced && (reach?.trail > 0.65 || Math.abs(reach?.center[0]) > p.h * 0.06 &&
+        p.r.vert >= K.rbOneV && R >= K.rbOneR && b.z > p.z + p.h * K.rbOneZ)) st = 'one';
     a.rbS = st; a.rbT = a.t;
     a.rcv = { one: K.rbCvOne, two: K.rbCvTwo, scoop: K.rbCvTwo, chin: K.rbCvChin, rip: K.rbCvRip, tip: K.rbCvTip }[st];
     if (st === 'tip') {
@@ -14375,7 +14574,7 @@
     if (managerCourt()) managerPossession(p, 'oreb');
     else reboundCue(p);
     for (const q of G.players) q.hasBall = false;
-    b.wasShot = false; b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
+    b.wasShot = false; clearBoardTips(b); b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
     if (!dunk) recordSound('release');
     const T = span || 0.32, tz = HOOP.z + 0.02;
     let tx = HOOP.x, ty = HOOP.y;
@@ -15117,7 +15316,7 @@
   function aiInput(pl, dt, opt) {
     const o = aiInputCore(pl, dt, opt);
     if (!pl.action && !pl.hasBall && !opt?.noLoose && rebBall() && (playerIdentity(pl.arch) === 'rodman' || playerIdentity(pl.arch) === 'bwallace')) {
-      if (skOf(pl, 'rodman') && G.ball.state === 'loose' && G.ball.z > pl.h && G.ball.vz < 0 &&
+      if (!liveBoard3(G.ball) && skOf(pl, 'rodman') && G.ball.state === 'loose' && G.ball.z > pl.h && G.ball.vz < 0 &&
           Math.hypot(G.ball.x - pl.x, G.ball.y - pl.y) < 1.45 && !pl.prev.a1) o.a1 = true;
       if (rodReady(pl)) { o.a1 = true; o.a2 = false; }
       if (!opt?.noBox && skOf(pl, 'bwallace') && G.players.some(q => benBehind(pl, q))) {
@@ -15568,10 +15767,11 @@
     // 无球
     if (b.state === 'loose') {
       if (opt && opt.noLoose) return o;
-      const B = rebSpot(b), l = go(B.x, B.y); o.sprint = l > 1.5 && pl.stam > 10;
+      const B = rebSpot(b, pl), l = go(B.x, B.y); o.sprint = l > 1.5 && pl.stam > 10;
       const d = Math.hypot(b.x - pl.x, b.y - pl.y);
       if (b.wasShot && !opt?.noBox && aiBox(pl, opp, b.x, b.y) && b.z > 1.6) { go(pl.x + (b.x - opp.x) * 0.3, pl.y + (b.y - opp.y) * 0.3, 0.5); o.a3 = true; o.sprint = false; }
-      if (d < 1.0 && b.z > pl.h * 1.25 && b.z < pl.h * 1.25 + 1.0 && b.vz < 0 && rnd() < K.aiTipP + G.diff * 0.25 &&
+      if (liveBoard3(b)) o.a1 = boardJump3(pl, b, o);
+      else if (d < 1.0 && b.z > pl.h * 1.25 && b.z < pl.h * 1.25 + 1.0 && b.vz < 0 && rnd() < K.aiTipP + G.diff * 0.25 &&
           (!b.wasShot || pl.z <= 0.05)) o.a1 = true;
       // 散球落地滚动、对手也在抢：有徽章的人会飞身去扑
       const tier = btier(pl, 'hustle');
@@ -15918,7 +16118,12 @@
       const screenPair = (a.scrHit && a.scrHit.from === c.id && G.time < a.scrHit.t + a.scrHit.dur ||
         c.scrHit && c.scrHit.from === a.id && G.time < c.scrHit.t + c.scrHit.dur);
       const impact = hd?.action?.impact, resolved = impact?.id === df?.id && impact?.at === G.time;
-      if (!resolved && !dvr && !screenPair && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
+      // 争板蹬地后即按空中接触处理。地面卡位仍保留原有的身体和卡位权重。
+      const airBoard = (a.action?.reb && a.z > .05 || c.action?.reb && c.z > .05) && liveBoard3(G.ball);
+      if (airBoard && !a.box && !c.box && !a.stun && !c.stun) {
+        wa = lerp(wa, .5, .55) + .08 * (boardPlant(c, boardRead(c)) - boardPlant(a, boardRead(a)));
+      }
+      if (!resolved && !dvr && !screenPair && !airBoard && vn > K.bdVn && G.phase === 'live' && TM(a) !== TM(c) && a.stun <= 0 && c.stun <= 0 && !bodyProtected(a) && !bodyProtected(c) && G.time - G.bumpT > K.bdCd && !(c.dummy && (T.dummy === 'stand' || T.dummy === 'hands'))) {
         G.bumpT = G.time;
         bumped = true;
         const va0 = a.vx * nx + a.vy * ny, vc0 = -(c.vx * nx + c.vy * ny), mv = va0 >= vc0 ? a : c, ot = mv === a ? c : a, s = mv === a ? 1 : -1;
@@ -16014,10 +16219,28 @@
       if (G.phase === 'ft') wa = !ftLane(a) ? 0 : !ftLane(c) ? 1 : wa;
       const wc = 1 - wa;
       a.x -= nx * pen * wa; a.y -= ny * pen * wa; c.x += nx * pen * wc; c.y += ny * pen * wc;
+      // 空中没有地面支撑。只消除相向的法向速度，按同一对抗权重分摊冲量，保留侧向惯性。
+      if (airBoard) {
+        if (vn > 0) {
+          // 只有起跳后被对手实际撞偏才短暂失衡，记录本跳承受的法向速度变化。
+          if (TM(a) !== TM(c) && a.z > .05 && c.z > .05) {
+            boardImpact(a, vn * wa);
+            boardImpact(c, vn * wc);
+          }
+          a.vx -= nx * vn * wa; a.vy -= ny * vn * wa;
+          c.vx += nx * vn * wc; c.vy += ny * vn * wc;
+        }
+        return;
+      }
       // 已由 finContact 算过冲量，仍做实体分离，不重复扣除持球人的法向速度。
       const va = a.vx * nx + a.vy * ny; if (va > 0 && !(resolved && hd === a)) { a.vx -= nx * va * 0.8; a.vy -= ny * va * 0.8; }
       const vc = c.vx * nx + c.vy * ny; if (vc < 0 && !(resolved && hd === c)) { c.vx -= nx * vc * 0.8; c.vy -= ny * vc * 0.8; }
     }
+  }
+  function boardImpact(p, impulse) {
+    if (!p.action?.reb || p.z <= .12) return;
+    const brace = 1 + 3 * Math.max(0, p.r.str - .86) + Math.max(0, (p.r.bw ?? 1) - 1);
+    if (impulse > brace) p.action.bumpUntil = G.time + .16;
   }
   // 空气墙从画出来的线往内量；5V5 原有的 0.1 米判罚余量只用于吹哨。
   const HALF_LINES = { x: 7.5, low: 0, high: 14, tol: 0 }, FULL_LINES = { ...HALF_LINES, low: -14, tol: 0.1 };
@@ -16912,7 +17135,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
