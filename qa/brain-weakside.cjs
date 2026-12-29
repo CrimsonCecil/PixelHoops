@@ -30,6 +30,8 @@ function insideTrial(PH) {
     if(mode==='filled'){place(P[1],-1.5,11.6);q.face=Math.atan2(3,side*1.3)}
     if(mode==='stay')place(P[5],-1.5,11.3);
     if(mode==='same')place(q,2.6,9.5);
+    if(mode==='outside' || mode==='denied'){place(q,-5.45,7.74);q.face=side===1?.4:Math.PI-.4}
+    if(mode==='denied')place(P[5],-4.25,11.6);
     P.forEach(p=>{p.ai.hx=p.opp.x;p.ai.hy=p.opp.y});
     Object.assign(G.ball,{state:'loose',holder:-1,dead:false,wasShot:false});
     A.pickup(h);G.needClear=false;
@@ -84,6 +86,11 @@ function verifyInside(PH) {
       check(r,!r.seq.some(([f,a])=>f<6&&a==='low'),'有人占位、同侧、读秒或点名单打时不占弱侧低位');
     }
     if(!c1)continue;
+    const outside=run(2223,{side,mode:'outside'});
+    check(outside,outside.start>7 && outside.seq[0]?.[1]==='low' && outside.depth<6.4 && outside.sep>2 && outside.min<3,
+      '从侧翼三分线外先到短角再跟进，留出突破通道');
+    const denied=run(2223,{side,mode:'denied'});
+    check(denied,!denied.seq.some(([f,a])=>f<6&&a==='low'),'短角被守住时不能直接冲进防守人');
     const early=run(2218,{side});
     check(early,early.type!=='alley' && early.caught && early.to===2 && early.catchDepth<3,'护筐者没让开时保留地面接球');
     const clean=run(2223,{side});

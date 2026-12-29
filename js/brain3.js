@@ -3860,14 +3860,17 @@
     const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
     const weakLow = finisher && !linked && !reserved && !view.manualWall && !blockedLeader &&
       !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
-      p.x*driver.x<0 && dist(driver,H)<5.8;
+      p.x*driver.x<0 && dist(driver,H)<6.5;
     const trail = weakLow && !set && p.stam>10 &&
-      d<5.8 && d>1.32 && Math.abs(driver.x)>.65 &&
+      d<8.1 && d>1.32 && Math.abs(driver.x)>.65 &&
       old?.route!=='roll' && !(old?.route==='cut' && committed) && !options.some(o=>o.route==='slip') &&
       (tracking && old.forPlayer===driver.id || driving || driver.z>.05 && dist(driver,H)<3.2);
     if (trail) {
       // 先绕到护筐人的外肩，不穿越队友。补防离开后，由原有的弱侧滑切再往筐边走。
-      for (const x of [2.12,3.15]) {
+      // 从三分线附近开始跟进时，先到短角。低位还没有传线时也能在这里保持宽度。
+      for (const x of [2.12,3.15,4.25]) {
+        const shortCorner = x>4;
+        if (shortCorner ? d<3.8 : d>5.8) continue;
         const target = {x:side*x,y:11.6};
         const length = dist(p,target), time = clamp(length/5,.12,.54);
         const stay = tracking && old.forPlayer===driver.id && dist(old.target,target)<.25;
@@ -3878,10 +3881,10 @@
         const leaving = defs.some(g=>g.visible && dist(g,target)<2.6 && scalar(g,axis(g,driver))>1.6 &&
           dist(project(g,.25),target)>dist(g,target)+.4);
         if (dist(driver,target)<2.55 || room(mates,target,.28)<2.2 || open<(stay || leaving ? 1.18 : 1.6) ||
-            !stay && !leaving && feed<.65 || lane(p,target,mates,time)<1.05 || lane(p,target,defs,time)<.7) continue;
+            !shortCorner && !stay && !leaving && feed<.65 || lane(p,target,mates,time)<1.05 || lane(p,target,defs,time)<.7) continue;
         const value = .92+.18*p.play.roll+.09*t.move+.1*clamp(feed)+.1*clamp(open-1.2)+
           .11*stay-.08*(x-2.12)-.026*length;
-        add(length<.4?'wait':'move',value,'让开突破路线，在弱侧低位等短传',
+        add(length<.4?'wait':'move',value,shortCorner ? '在弱侧短角留出下一步跟进的空间' : '让开突破路线，在弱侧低位等短传',
           {route:'low',target,forPlayer:driver.id,sprint:length>1.4});
       }
     }
@@ -4032,7 +4035,7 @@
         planBias +
         0.19 +
         0.24 * skill(r, depth) -
-        (trail && arcSpot && free ? .38 : 0) +
+        (trail && arcSpot && (free || d>5.8) ? .38 : 0) +
         0.17 * clamp(open / 2.7) +
         0.16 * clamp(space / 3.7) +
         0.11 * clamp(passLine / 1.15) -
