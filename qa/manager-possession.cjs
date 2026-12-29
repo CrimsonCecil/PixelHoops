@@ -41,7 +41,7 @@ for (const name of ['tape','tune','ptype','render','roster','measurements','r5',
   let code = read(name);
   if (name === 'team3') code = code.replace('PH.T3 = {', 'PH.T3 = { claimPass,');
   if (name === 'render') code = code.replace('PH.render = {', 'PH.render = { camera3, drawPossessionTouch, useCanvas(c) { ctx = c; },');
-  if (name === 'game') code = code.replace('_qa: {', '_qa: { blockFx, scoreT5, blockPresentation, bigPlay, managerTouch,');
+  if (name === 'game') code = code.replace('_qa: {', '_qa: { blockFx, scoreT5, blockPresentation, bigPlay, managerTouch, reboundTipCue,');
   vm.runInContext(code, c, { filename: name + '.js' });
 }
 const { PH } = c, { game, T3, manager: m } = PH, { G, K, t5: A } = game;
@@ -75,6 +75,11 @@ function setup(play, flip = false) {
     wasShot:kind.endsWith('reb'), handleDrop:kind === 'strip', lastTouch:kind === 'strip' ? p.id : from.id});
   sounds.length = 0;
   return {p,from,kind};
+}
+function checkTip(p, level) {
+  game._qa.reboundTipCue(p);
+  assert.deepEqual(sounds.splice(0), [['reboundTip', level]], '点板按相同站位的收板音量播放');
+  assert.equal(G.stats[p.id].reb, 0);
 }
 // 下面的反馈测试只验证已经成功的确权。飞行判定另用 t3-pass-contact 和本文件的实战争抢测试。
 function claim({p, from, kind}) {
@@ -149,6 +154,7 @@ function cue(p, kind, level, previous = null) {
 }
 function run(play, flip, speed) {
   const event = setup(play,flip), {p,kind} = event, board = kind.endsWith('reb');
+  if (board) checkTip(p, 2);
   let ticks = 0;
   const frame = vm.runInNewContext(loop + '\nadvanceMatch', {
     DT, G, GM:game, managerMatch:{speed}, acc:0, localAlleyPace:()=>false,
@@ -255,10 +261,12 @@ for (const flip of [false,true]) {
   claim(strip); cue(strip.p,'steal',3,spot);
   const free = setup(plays[1],flip);
   for (const q of G.players) if (q.tm !== free.p.tm) q.y = 4;
+  checkTip(free.p, 1);
   claim(free); cue(free.p,'dreb',1);
   const fight = setup(plays[4],flip);
   const opponent = G.players.find(q=>q.tm !== fight.p.tm && q !== fight.p.opp);
   Object.assign(opponent,{x:fight.p.x+0.8,y:fight.p.y});
+  checkTip(fight.p, 3);
   claim(fight); cue(fight.p,'oreb',3);
   const poke = setup(plays[5],flip);
   G.ball.poke = { from:poke.from.id, by:poke.p.id, t:G.time };
