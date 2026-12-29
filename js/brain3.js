@@ -227,7 +227,7 @@
             ...point(q),
             hasBall: q.hasBall,
             gathered: q.gathered,
-            ...(q.tm === self.tm && {lead:q.lead, support:q.support, screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom}),
+            ...(q.tm === self.tm && {lead:q.lead, support:q.support, rimFinisher:rimFinisher(q), screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom}),
             r: q.r,
             h: q.h,
             body: q.body,
@@ -313,6 +313,8 @@
   // 靠近底线的长两分和底角共用同一个判断，左右场镜像。
   const deepSide = p => Math.abs(p.x) > 4.35 && p.y > H.y - 1.35;
   const skill = (r, d) => (d < 2.45 ? Math.max(r.lay, r.dunk, r.sdunk || 0) : d >= 6.73 ? r.three : r.mid);
+  const rimFinisher = q => q.r.three<.62 && q.r.mid<.68 && skill(q.r,1)>.68 &&
+    q.play.roll>.6 && q.play.roll>q.play.spot+.2 && !organizer(q);
   // 分开看中投和三分。空位不能补出射程，勉强能投时还要和本人更擅长的得分方式比较。
   const jumpTouch = (r, arc) => arc ? r.three : r.mid;
   const canJumpShoot = touch => touch >= .58;
@@ -356,6 +358,11 @@
     for (const g of defs) {
       if (g.stun > 0.12 || g.screened > 0.12 || g.age > 8) continue;
       const x = g.x - q.x, y = g.y - q.y;
+      // 弱侧空接的起跳点在护筐人身前。人还在篮下、收一步仍能干扰时，不能按全程匀速预测他已离开。
+      if (oop && p.x*q.x<0 && dist(p,H)<5.5 && dist(q,H)>2.6 && dist(g,H)<1.65 && !g.flight) {
+        const reach = 1.45+.4*g.r.blk+.36*clamp((g.h-1.9)/.24);
+        if (dist(g,foot)<reach && dist(project(g,Math.min(time,.14)),foot)<reach) return true;
+      }
       // 近身交叉时，切入人可能在起跳前先撞上防守人，不能只看空接落点。
       if (oop && len(x, y) < 1.5) {
         const gap = dist(project(g, 0.08), project(q, 0.08));
@@ -521,7 +528,12 @@
       }
       if (!slip && (cut || lob)) {
         const remain = oop ? 0.98 : 0.7;
-        if ((H.x - foot.x) * towards.x + (H.y - foot.y) * towards.y < remain) foot = offset(H, towards, -remain);
+        if ((H.x - foot.x) * towards.x + (H.y - foot.y) * towards.y < remain) {
+          // 斜切弱侧的空接只收回越过篮架的纵深，保留横向提前量，避免接球人折返到护筐人手边。
+          const lateral = oop && !requested && !q.human && p.x*q.x<0 && dist(p,H)<5.5 && q.x*q.vx>0
+            ? clamp((foot.y-H.y)*towards.x-(foot.x-H.x)*towards.y,-1.55,1.55) : 0;
+          foot = offset(H,towards,-remain,lateral);
+        }
       }
       if (lob) foot.y = Math.min(12.8, foot.y);
       const depthAt = dist(foot, H),
@@ -567,14 +579,18 @@
         point:F.passPoint(path, u * duration), time:wind + u * duration
       })) : null;
       // 传球越过第一人，接球侧的防守人仍可能横切最后一段。按落球高度和他刹车后能碰到的位置验线。
-      const tail = opening && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
+      // 给接球终结型内线送到篮下时，也要给协防人留一次刹车回扑的时间。已起跳分球和空接另按原来的窗口判断。
+      const feedLow = inside && p.x*q.x<0 && dist(p,H)<5.5 && q.rimFinisher && q.visible && !q.human &&
+        !requested && view.signal==='auto' &&
+        !p.gathering && !p.dead && !view.pick && !view.link && !oop && !lob && clock>2.5;
+      const tail = (opening || feedLow) && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
       const restart = view.checkWing && !cut && depthAt > 5 && speed(q) < 2.5;
       let catchRoom = space;
       // 峰值能越人，起点和落点仍可能被碰。击地球弹起前也不能穿过防守人的身体。
       for (const g of defs) {
         // 刚洗完球时，按零速度外推会把侧翼当成空位。先沿当前惯性走，再估计能回扑多远。
         // 只影响接稳后的投、突、传价值，不改传线、弹道或接球判定。
-        if (restart && g.visible && !g.down && dist(g,H) <= depthAt + .2) {
+        if ((restart || feedLow) && g.visible && !g.down && dist(g,H) <= depthAt + .2) {
           const turn = Math.max(.14, g.stun, g.screened, g.flight);
           if (turn < arrival) {
             const at = project(g, turn);
@@ -759,8 +775,9 @@
         arrival,
         passLine: Math.max(0, separation),
         passLimit: limit,
-        receiveSpace: Math.max(0, space),
-        canRecover: exposure > 0 && recoveryRoom < 0.95,
+        // 低位接应的空位和顺下判断与接球威胁共用同一份回扑后空间。
+        receiveSpace: Math.max(0, feedLow ? catchRoom : space),
+        canRecover: (exposure > 0 || feedLow) && recoveryRoom < 0.95,
         inside
       });
     }
@@ -2223,7 +2240,7 @@
       }
 
       // 外弹和短接应到位后仍记着同一落点，不因从跑动变成等球就当作一次新顺下。
-      const settled = win.kind === 'wait' && (win.route === 'short' || win.route === 'pop');
+      const settled = win.kind === 'wait' && (win.route === 'short' || win.route === 'pop' || win.route === 'low');
       if (win.kind === 'move' || win.kind === 'screen' || settled) {
         const old = mem.intent;
         const cont =
@@ -3836,6 +3853,41 @@
       !linked && clock>2.2 && dist(holder,H)>2.65;
     const blockedLeader = holder && (squeezed || tiredLeader || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
+    // 没有外线威胁、主要靠接球终结的内线，拉开的是突破通道。弱侧低位和正面顺下分开看。
+    const finisher = signal==='auto' && rimFinisher(p);
+    // 余光采样间隙只延续刚才的接应，不用旧位置发起新的跑位。
+    const tracking = old?.route==='low' && elapsed<.55;
+    const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
+    const weakLow = finisher && !linked && !reserved && !view.manualWall && !blockedLeader &&
+      !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
+      p.x*driver.x<0 && dist(driver,H)<6.5;
+    const trail = weakLow && !set && p.stam>10 &&
+      d<8.1 && d>1.32 && Math.abs(driver.x)>.65 &&
+      old?.route!=='roll' && !(old?.route==='cut' && committed) && !options.some(o=>o.route==='slip') &&
+      (tracking && old.forPlayer===driver.id || driving || driver.z>.05 && dist(driver,H)<3.2);
+    if (trail) {
+      // 先绕到护筐人的外肩，不穿越队友。补防离开后，由原有的弱侧滑切再往筐边走。
+      // 从三分线附近开始跟进时，先到短角。低位还没有传线时也能在这里保持宽度。
+      for (const x of [2.12,3.15,4.25]) {
+        const shortCorner = x>4;
+        if (shortCorner ? d<3.8 : d>5.8) continue;
+        const target = {x:side*x,y:11.6};
+        const length = dist(p,target), time = clamp(length/5,.12,.54);
+        const stay = tracking && old.forPlayer===driver.id && dist(old.target,target)<.25;
+        if (!holder && !stay) continue;
+        // 对手只要收住脚还能守住接球点，就先留在短角。延续跑位可容许传线短暂关闭。
+        const open = Math.min(room(defs,target,time),room(defs,target,.18));
+        const feed = lane(driver,target,defs,dist(driver,target)/14);
+        const leaving = defs.some(g=>g.visible && dist(g,target)<2.6 && scalar(g,axis(g,driver))>1.6 &&
+          dist(project(g,.25),target)>dist(g,target)+.4);
+        if (dist(driver,target)<2.55 || room(mates,target,.28)<2.2 || open<(stay || leaving ? 1.18 : 1.6) ||
+            !shortCorner && !stay && !leaving && feed<.65 || lane(p,target,mates,time)<1.05 || lane(p,target,defs,time)<.7) continue;
+        const value = .92+.18*p.play.roll+.09*t.move+.1*clamp(feed)+.1*clamp(open-1.2)+
+          .11*stay-.08*(x-2.12)-.026*length;
+        add(length<.4?'wait':'move',value,shortCorner ? '在弱侧短角留出下一步跟进的空间' : '让开突破路线，在弱侧低位等短传',
+          {route:'low',target,forPlayer:driver.id,sprint:length>1.4});
+      }
+    }
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
     const protectCorner = stationed && !pinned && (driving || showLane>.48);
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
@@ -3982,7 +4034,8 @@
           ? .09*(arcSpot ? p.play.spot-.5 : route==='cut' ? p.play.cut-.5 : 0) : 0) +
         planBias +
         0.19 +
-        0.24 * skill(r, depth) +
+        0.24 * skill(r, depth) -
+        (trail && arcSpot && (free || d>5.8) ? .38 : 0) +
         0.17 * clamp(open / 2.7) +
         0.16 * clamp(space / 3.7) +
         0.11 * clamp(passLine / 1.15) -
