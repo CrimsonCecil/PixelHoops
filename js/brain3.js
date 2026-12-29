@@ -844,7 +844,7 @@
   }
 
   // 落脚能绕开人，球离手时仍可能撞上同一名护筐者。每套可走的脚步分别读一次。
-  function finishPressure(view, defs, pick, commitment) {
+  function finishPressure(view, defs, pick, commitment, driving) {
     const p = view.self, F = view.physics, { v } = pick;
     if (v==='reverse' || v==='dunk' || v==='stand' || p.post || view.clock<=2) return 0;
     const steps = pick.steps || (v==='power' || v==='normal' && p.finishPlan.fv>2.6 ?
@@ -885,6 +885,15 @@
       const face = v==='normal' && scalar(p,path)>3 && (across>1.32 || front<0) ? clamp((lead+.16)/.68) : 1;
       const close = floater ? clamp((1.46-gap)/.62)*clamp((toward+2.2)/1.4) : clamp((1.65-gap)/.94);
       risk = Math.max(risk, q.certainty*danger*help*plantRisk*face*(known ? .12 : 1)*close);
+      // 直线上篮还要过守将的身体。即使不擅长盖帽，已经站在正面的人也能封住举球点。
+      // 只看眼前已经到位的防守。错位、绕开正面和从身后追赶，仍按原来的封盖风险判断。
+      if (v==='normal' && driving && !known && scalar(p,path)>2.15 && q.visible && delay<.1 &&
+          front>0 && across<1.32 && dist(p,q)<2.1) {
+        const body = clamp(.62+.8*(q.r.str-p.r.str)+1.35*(q.h-p.h)+.44*(q.r.intD-.6));
+        const square = clamp((1.35-across)/.68)*clamp((front+.1)/.58);
+        const contact = clamp((1.65-dist(from,release))/.84)*square;
+        risk = Math.max(risk,body*contact*q.certainty);
+      }
     }
     return risk*clamp((view.clock-2)/1.6);
   }
@@ -2741,7 +2750,8 @@
       }
       const committed = mem.kickRead && attack.beat && mem.kickRead.roll>=p.play.kick &&
         attack.wall.every(q=>mem.kickRead.wall.includes(q.id));
-      const assess = pick => finishPressure(view,defs,pick,committed && f-mem.kickRead.f<30 ? mem.kickRead : null)*(.54+.23*iq);
+      const assess = pick => finishPressure(view,defs,pick,committed && f-mem.kickRead.f<30 ? mem.kickRead : null,
+        attack.driving && mem.startDepth-d>.65 && !mem.progress.reset && !paintProbe)*(.54+.23*iq);
       const read = p.finishPlan && !pressured && !urgency && d <= 4.25 &&
         view.physics.finishLane(p.finishPlan, defs, mates, assess);
       // 真挡住后，顺下人刚离开视野一两帧时保留运球，再读一次线路。不能对着记忆位置送球。
