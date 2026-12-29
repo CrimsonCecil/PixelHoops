@@ -1456,6 +1456,9 @@
         continue;
       }
       if (!attack.collapse) continue;
+      // 抛投要越过沉退的防守人。正面只占着篮下，够不到减速后的抛投点时保留原动作。
+      if (p.gathering.step==='floater' && p.gathering.foot && !attack.pinched && !cover.pressure &&
+          !attack.wall.some(g=>g.flight>.1 || dist(g,p)<1.38 || dist(project(g,.18),p.gathering.foot)<1.12)) continue;
       // 直冲上扣且仍有出球余地时，让防守人多靠近一拍。横移避让遇新补防时保留眼前的传线。
       if (p.gathering.starting && !attack.pinched && !cover.pressure && !jumpers.length &&
           (!outside || p.gathering.twoSteps && (p.busy==='dunk' || p.gathering.step==='normal') &&
