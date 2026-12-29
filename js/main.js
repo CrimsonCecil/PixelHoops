@@ -2680,7 +2680,10 @@
   // 训练专用。切换只更新渲染缓存，站位、练习统计和下一场比赛的随机池互不干扰。
   let practiceCourt = 'gym';
   function initPractice() {
-    const choices = [...PH.COURTS.list, {id:'arena', name:'主场球馆'}];
+    const courts = PH.COURTS.list;
+    // 保持训练馆默认和首尾循环，新增室外场紧接默认场地。
+    const choices = [courts.find(c => c.id === 'gym'), ...courts.filter(c => c.category),
+      ...courts.filter(c => !c.category && c.id !== 'gym'), {id:'arena', name:'主场球馆'}];
     const menu = $('ma-court'), panel = $('tr-court');
     function choose(id) {
       if (!choices.some(c => c.id === id)) return;
@@ -2688,7 +2691,16 @@
       if (screen === 'play' && G.mode === 'train') R.setScene(id);
     }
     for (const select of [menu,panel]) {
-      for (const {id,name} of choices) select.add(new Option(name,id));
+      let group;
+      for (const {id,name,category='经典球场'} of choices) {
+        if (id === 'gym') { select.add(new Option(name,id)); continue; }
+        if (group?.label !== category) {
+          group = document.createElement('optgroup');
+          group.label = category;
+          select.append(group);
+        }
+        group.append(new Option(name,id));
+      }
       select.value = practiceCourt;
       select.addEventListener('change', () => choose(select.value));
     }

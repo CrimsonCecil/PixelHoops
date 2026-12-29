@@ -3,12 +3,14 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
 const assert = require('node:assert/strict');
 const path = require('node:path');
 (async () => {
-  const browser = await chromium.launch({headless:true, executablePath:process.env.PH_CHROME || process.env.CHROME_PATH || undefined});
+  // 连续读数百帧时 Chromium 会中途切换栅格后端，半透明篮板和灯光会有舍入差。
+  // 固定同一后端，换回主场仍要求逐像素相同。正常 GPU 路径另由训练切场用例覆盖。
+  const browser = await chromium.launch({headless:true,args:['--disable-accelerated-2d-canvas'], executablePath:process.env.PH_CHROME || process.env.CHROME_PATH || undefined});
   try {
     const page = await browser.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setContent('<canvas id="court"></canvas>');
-    for (const n of ['tune','ptype','courts','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3','render5'])
+    for (const n of ['tune','ptype','courts','court-atlas','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3','brain3','render5'])
       await page.addScriptTag({path:path.resolve(__dirname, '../js/'+n+'.js')});
     const result = await page.evaluate(() => {
       const R=PH.render, game=PH.game;
@@ -34,6 +36,9 @@ const path = require('node:path');
         views++;
         return hash;
       }
+      const added=PH.COURTS.list.filter(c=>c.category);
+      const ids=PH.COURTS.list.map(c=>c.id);
+      if (new Set(ids).size!==ids.length || ids.includes('arena') || ids.includes('sunset')) throw Error('duplicate or reserved court');
       const returned=[];
       for (const h of [270,360]) {
         R.resize(480,h);
@@ -49,6 +54,25 @@ const path = require('node:path');
         R.setTheme(null);
         if (frame(.12)!==hashes[0]) throw Error('stale court after theme reset');
       }
+      // 同一组 3V3 球员，逐场确认画面与地面印花均能正确切换。
+      game.seed(337);
+      PH.T3.start({local:0,brain:true,clock:24,replay:false,target:21,diff:1,
+        slots:['curry','klay','draymond','lebron','ad','kyrie'].map(arch=>({arch,role:'cpu'}))});
+      for(let i=0;i<80;i++) PH.T3.tick(1/60,{});
+      R.resize(480,270);
+      const teamFrames=new Set(), floorPatterns=new Set();
+      const digest=bytes=>bytes.reduce((hash,n)=>Math.imul(hash^n,16777619),17);
+      for(const c of added) {
+        R.setScene(c.id);
+        R.render(game.G,0);
+        teamFrames.add(digest(R.getCtx().getImageData(0,0,R.W,R.H).data));
+        const ink=new Uint8Array(256*272);
+        c.finish.bake(ink);
+        if (ink.some(i=>i>c.finish.colors.length) || !ink.includes(3)) throw Error('invalid stencil '+c.id);
+        floorPatterns.add(digest(ink));
+        views++;
+      }
+      PH.T3.stop();
       R.setScene(null);
       for (const home of ['BOS','LAL']) {
         PH.T5.start({home,away:'GSW',human:-1});
@@ -63,10 +87,15 @@ const path = require('node:path');
           PH.render5.restore();
         }
       }
-      return {returned,views};
+      return {returned,views,indoor:added.filter(c=>c.indoor).length,outdoor:added.filter(c=>!c.indoor).length,
+        teamFrames:teamFrames.size,floorPatterns:floorPatterns.size};
     });
     assert.deepEqual(errors,[]);
-    assert.deepEqual(result.returned,[[10,true],[10,true]]);
+    assert.deepEqual(result.returned,[[62,true],[62,true]]);
+    assert.equal(result.indoor,12);
+    assert.equal(result.outdoor,40);
+    assert.equal(result.teamFrames,52);
+    assert.equal(result.floorPatterns,52);
     console.log('PASS',result.views,'court views, backboard coverage, scene and theme reset');
   } finally {await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

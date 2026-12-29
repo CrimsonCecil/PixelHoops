@@ -241,12 +241,14 @@
       }
     }
   };
-  let finish, pigment;
+  let finish, pigment, stencilStart;
   const stencil = new Uint8Array(256*272);
   function bakeFinish(id) {
-    finish = finishes[id];
+    finish = finishes[id] || (id && SCN?.finish);
     if (!finish) return;
+    stencilStart = finish.bake ? 0 : 8.1;
     pigment = finish.colors.map(color => LV.slice(0,4).map(shade => courtHex(color, shade)));
+    if (finish.bake) return finish.bake(stencil);
     for (let j=0; j<272; j++) for (let i=0; i<256; i++) {
       const x = (i-127.5)/16;
       stencil[j*256+i] = finish.mark(x, (j+.5)/16, Math.abs(x));
@@ -254,11 +256,12 @@
   }
   function bakeLights(id) {
     bakeFinish(id);
-    lightStage = !!courtLights[id];
+    const lights = courtLights[id] || (id && SCN?.lights);
+    lightStage = !!lights;
     if (!lightStage) return;
     const clamp = a => Math.max(0, Math.min(1, a));
     const sun = id === 'rooftop', neon = id === 'park';
-    const [cool, warm, strength] = courtLights[id];
+    const [cool, warm, strength] = lights;
     // 两种色温各四档。提前扩展木地板和油漆区色表，场线永远用原来的明度。
     for (let band = 1; band <= 8; band++) {
       const rgb = hexToRgb(band <= 4 ? cool : warm), level = (band-1)%4+1;
@@ -276,7 +279,10 @@
     for (let j = 0; j < 240; j++) for (let i = 0; i < 256; i++) {
       const x = (i-128)/16, y = (j-8)/16;
       let intensity;
-      if (sun) {
+      if (SCN?.lights && !SCN.indoor) {
+        const u = x + (y-10)*.57;
+        intensity = .78 - .044*(u-1.8)**2 - .012*(y-10)**2;
+      } else if (sun) {
         const d = x + (y-9)*.62;
         intensity = clamp(1.4 - Math.abs(d+1.73)*.28) - .87*clamp((d-1.7)*.5) - .57*clamp(-d-4.8);
         if (Math.abs(d-1.1)<.12 || Math.abs(d+3.7)<.15) intensity -= .24;
@@ -329,7 +335,7 @@
     const sky = courtHex(SCN ? SCN.sky : '#070a16');
     SKY = 'rgb(' + (sky & 255) + ',' + ((sky >>> 8) & 255) + ',' + ((sky >>> 16) & 255) + ')';
     WORDS = th ? th.words : SCN ? SCN.words : WORDS_DEF;
-    if (back) { back = buildBackdrop(false); backB = buildBackdrop(true); back3 = null; }
+    if (back) rebuildBackdrop();
   }
   function setScene(id) {
     const sc = (id && PH.COURTS && PH.COURTS.byId(id)) || null;
@@ -366,7 +372,13 @@
     cv = canvas; bufs();
     spr = document.createElement('canvas'); spr.width = spr.height = SZ; sctx = spr.getContext('2d');
     sil = document.createElement('canvas'); sil.width = sil.height = SZ; silx = sil.getContext('2d');
-    back = buildBackdrop(false); backB = buildBackdrop(true);
+    rebuildBackdrop();
+  }
+  function rebuildBackdrop() {
+    back = buildBackdrop(false);
+    backB = SCN && !SCN.crowd && !activeTheme ? back : buildBackdrop(true);
+    // 图鉴的环屏与风景不随比赛人数改变。
+    back3 = SCN?.finish && !activeTheme ? back : null;
   }
 
   // ---------- 看台背景 ----------
@@ -701,7 +713,7 @@
         const yEdge = wy < lwy || wy > 14 - lwy;
         const ax = wx < 0 ? -wx : wx;
         let col;
-        const motif = finish && ax<=7.5 && wy>=8.1 && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
+        const motif = finish && ax<=7.5 && wy>=stencilStart && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
         if (!yIn || ax > 7.5 + lw) {
           col = motif ? pigment[motif-1][1] : wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
           fbuf[row + sx] = col; continue;
