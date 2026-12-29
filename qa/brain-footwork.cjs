@@ -29,12 +29,12 @@ function begin(keys, n) {
 }
 
 // 同一点位只换持球人，或只换防守落点。两名接应人各带一名防守。
-function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, onLand, onFrame}={}) {
+function trial({arch='kobe', x=.53, y=1.38, vy=0, distance=4.85, clock=14, trap=false, onPump, onLand, onFrame}={}) {
   begin([arch,'robwilliams','strus','kgeorge','jjj','nurkic'],721);
   A.checkStep(2);
   Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:clock,chk:null,intro:null,banner:null,
     needClear:false,clearOk:null});
-  const P=G.players, h=P[0], depth=A.HOOP.y-4.85;
+  const P=G.players, h=P[0], depth=A.HOOP.y-distance;
   const at=[[0,depth],[-5.6,9.1],[5.6,9.1],[x,depth+y,vy],[-5.12,9.6],trap?[-.7,depth+1.1]:[5.12,9.6]];
   const marks=new Map();
   P.forEach((p,i)=>{
@@ -109,7 +109,7 @@ function trial({arch='kobe', x=.53, y=1.38, vy=0, clock=14, trap=false, onPump, 
       assert(h.gather && h.dribDead,'碰撞清空骗跳奖励后，仍须保留停球');
       if(!h.stun) r.recovered=f;
     }
-    if(a?.type==='shot' && a.released)r.release=f;
+    if((a?.type==='shot' || a?.type==='layup' && a.stepScoop) && a.released){r.release=f; r.finish=a.stepScoop?'stepScoop':'shot';}
     if(T.pass?.from===h)r.pass=f;
   }
   return r;

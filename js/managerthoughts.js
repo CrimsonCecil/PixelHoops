@@ -77,6 +77,7 @@
     if (pass?.from === p) return pass.route?.handoff ? '手递手' : pass.oop ? '传空接' : '传球';
     if (pass?.to === p) return pass.oop ? '空接' : '接球';
     if (a?.type === 'airPass') return '传球';
+    if (a?.stepScoop) return '上下步挑篮';
     if (a?.type === 'layup') return (T.brain && FINISHES[a.v]) || '上篮';
     if (a?.type === 'dunk') return '扣篮';
     if (a?.type === 'fake') return a.stepFake ? '虚步' : '假投';
