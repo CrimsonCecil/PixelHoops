@@ -17417,7 +17417,16 @@
     return {x:p.x+.52*p.vx*wind+along*Math.cos(angle)+across*Math.sin(angle),
       y:p.y+.52*p.vy*wind+along*Math.sin(angle)-across*Math.cos(angle)};
   }
-  function beginDish(p, to, original) {
+  // 沿球路连续转体。起始姿态决定收球高度和发力顺序，左右手共用一条镜像曲线。
+  // 高手更晚收臂也能赶上送腕。总时长由同一个 dishPrep 决定，不能另加读人或等待帧。
+  const dishForm = {
+    shot:   { high:.20, elbow:.07, hip:.46, lean:-.07, lift:.15 },
+    fake:   { high:.12, elbow:.03, hip:.42, lean:-.02, lift:.10 },
+    gather: { high:-.18, elbow:.06, hip:.38, lean:.13, lift:-.03 },
+    layup:  { high:-.12, elbow:-.04, hip:.37, lean:.15, lift:.02 },
+    dunk:   { high:.08, elbow:.11, hip:.43, lean:.06, lift:.08 }
+  };
+  function beginDish(p, to, original, target) {
     const timing = dishTiming(p);
     if (!to || p.action !== original || !timing) return null;
     const prep = dishPrep(p, to), { tier, quality, face0, turn, windup } = prep;
@@ -17446,6 +17455,11 @@
       shotLegs: fromAir && shot ? p.pose.shotLegs : null, footShot: shot && p.pose.footShot,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
       start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR) };
+    // 领传时抬头看跑动路线，手指向同一落点。直接选择最短的转动方向，避免反向过肩时中途绕一圈。
+    if (target) {
+      a.aim = { x:target.x, y:target.y };
+      a.turn = dishAngle(Math.atan2(target.y-p.y,target.x-p.x)-face0);
+    }
     p.action = a; p.face = face0; p.pose.yaw = 0; p.grip = null; p.finQ = null; p.post = false;
     if (shot) p.uuFake = p.uuShot = p.buf = p.ib = null;
     p.vx *= 0.72; p.vy *= 0.72; b.cT = 0;
@@ -17512,21 +17526,32 @@
     if (hold) a.holdU = lerp(a.holdU, 0.46, Math.min(1, 16 * dt));
     const u = hold ? a.holdU : clamp(a.t / a.releaseAt, 0, 1);
     const follow = hold ? 0 : clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
-    const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / 0.57), push = Math.pow(clamp((u - 0.47) / 0.53, 0, 1), 1.35);
+    const form = dishForm[a.inGather ? 'gather' : a.source];
+    const draw = .51+.085*a.quality;
+    const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / draw);
+    const push = Math.pow(clamp((u - draw + .10) / (1.10-draw),0,1),1.35);
     const shot = a.source === 'shot' || a.source === 'fake', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
     if (!a.released && spill) a.turn += dishAngle(a.spillDir - a.face0 - a.turn) * Math.min(1, 18 * dt);
-    else if (!a.released && !hold && to) a.turn += dishAngle(Math.atan2(to.y - p.y, to.x - p.x) - a.face0 - a.turn);
+    else if (!a.released && !hold && to) {
+      const point=a.aim || to;
+      a.turn += dishAngle(Math.atan2(point.y-p.y,point.x-p.x)-a.face0-a.turn);
+    }
     const turn = a.turn, aim = a.face0 + turn, fx = Math.cos(aim), fy = Math.sin(aim);
     // 头先找到队友，髋后转，肩再把球送出去；完全背向时需要更多髋部转动，脖子始终在正常范围内。
     // 临落地才改传时，手要赶在落地前送出。髋和双脚仍用原收势时间跟上，不能一帧转完。
     if (a.footShot) P.footShot = a.footShot * (1 - settle);
-    const pivot = shot ? Math.min(u, a.t / .11) : u;
-    const hip = turn * (shot ? 0.46 : 0.37) * dishEase((pivot - 0.18) / 0.82);
+    // 侧后方传球靠髋带动，不靠脖子补足剩余角度。跨肩越多，躯干准备越早。
+    const across = Math.abs(Math.sin(turn)), back = Math.max(0,-Math.cos(turn));
+    const pivot = Math.min(u,a.t/.115);
+    const leg = turn*form.hip;
+    const rotate = leg + .94*(turn-leg-clamp(turn-leg,-.90,.90));
+    const onset = .18-.09*back;
+    const hip = rotate*dishEase((pivot-onset)/(1-onset));
     p.face = a.face0 + hip;
     P.dishTwist = clamp(turn - hip, -0.95, 0.95) * dishEase((u - 0.07) / 0.73) * (1 - settle);
     P.dishLook = clamp(turn * dishEase(u / 0.60) - hip - P.dishTwist, -1.36, 1.36) * (1 - settle);
     const pose = a.pose0, air = p.z > 0.07;
-    P.lean = lerp(lerp(pose.lean || 0, shot ? -0.07 : 0.15, load) + (shot ? 0.15 : 0.1) * push, 0.10, settle);
+    P.lean = lerp(lerp(pose.lean || 0, form.lean, load) + (shot ? 0.15 : 0.1) * push, 0.10, settle);
     P.tilt = lerp(pose.tilt || 0, sd * (wrap ? 0.20 : 0.07), load) * (1 - settle);
     P.bob = (pose.bob || 0) * (1 - settle);
     for (const s of ['L', 'R']) {
@@ -17543,10 +17568,11 @@
     delete P.passHands;
     const k = PH.dishRig(p), world = v => [p.x + v[0], p.y + v[1], p.z + v[2]], h = p.h / 1.95;
     const sh = k['sh' + a.side], facing = p.face + P.dishTwist, cx = Math.cos(facing), cy = Math.sin(facing);
-    const high = shot ? 0.20 : wrap ? -0.23 : -0.12, elbow = shot ? 0.07 : wrap ? 0.14 : -0.04;
+    const high = form.high + .07*back - (wrap ? .11 : 0);
+    const elbow = form.elbow + (wrap ? .18 : 0) + .055*across;
     const pocket = [sh[0] + h * (0.14 * cx + sd * elbow * cy), sh[1] + h * (0.14 * cy - sd * elbow * cx), sh[2] + high * h];
     const reach = (0.45 + 0.055 * dishEase(follow / 0.25)) * h;
-    const out = [sh[0] + fx * reach, sh[1] + fy * reach, sh[2] + h * (shot ? 0.15 : wrap ? -0.13 : 0.02)];
+    const out = [sh[0] + fx * reach, sh[1] + fy * reach, sh[2] + h * (form.lift - (wrap ? .15 : 0))];
     if (a.wrapSide && !hold && !spill) {
       out[0]=sh[0]+fx*reach*.64+fy*a.wrapSide*reach*.78;
       out[1]=sh[1]+fy*reach*.64-fx*a.wrapSide*reach*.78;
@@ -17582,6 +17608,7 @@
   function flipDish(p) {
     const a = p.action; if (a?.type !== 'airPass') return;
     a.face0 += Math.PI;
+    if (a.aim) { a.aim.x = -a.aim.x; a.aim.y = -a.aim.y; }
     if (a.spillDir != null) a.spillDir += Math.PI;
     if (a.bump) { a.bump.nx = -a.bump.nx; a.bump.ny = -a.bump.ny; }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }

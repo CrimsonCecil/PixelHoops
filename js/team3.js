@@ -1632,7 +1632,8 @@
     o = { ...o };
     // 站着不动（定点、假动作）不改；往外走、往外滑或已经贴线才往回带
     const fix = (m, v, out, edge) => m * out > 0 || (!m && v * out > 0.3) || edge ? -out * (edge ? 1 : 0.5) : m;
-    if (ox) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
+    // 已沿边线向场内斜运时保留切向输入。仍往外跑或滑出时照常纠偏。
+    if (ox && !(o.alongLine && o.mx*ox>=0 && p.vx*ox>=-.3)) o.mx = fix(o.mx, p.vx || 0, -ox, Math.abs(p.x) > 7.1 && !o.a1);
     if (oy) o.my = fix(o.my, p.vy || 0, -oy, (p.y > 13.6 || p.y < 0.4) && !o.a1);
     if (o.a3) { if (ox && o.dx * ox < 0) o.dx = -o.dx; if (oy && o.dy * oy < 0) o.dy = -o.dy; }
     return o;
@@ -2566,7 +2567,7 @@
       // 输入这帧就认准队友和早 / 晚窗口；球仍在手上，等转肩送臂结束时才传。
       const jump = from.action.type !== 'fake' || from.z > 0;
       const badgeState = PH.B5 ? PH.B5.passState(from, to, kind, jump) : null;
-      const source = from.action.type, action = PH.AirPass.begin(from, to, from.action);
+      const source = from.action.type, action = PH.AirPass.begin(from, to, from.action, delivery?.target);
       if (delivery?.wrap) {
         action.wrapSide = Math.sign(from.x-delivery.target.x);
         action.side = action.wrapSide>0 ? 'R' : 'L';

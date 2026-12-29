@@ -563,6 +563,7 @@ if (window.__API_BASE__ === location.origin) {
     (['team3','brain3'].includes(name) ? '-manager-check-rotate-v1' : '') +
     (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
     (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
+    (['game','team3','brain3'].includes(name) ? '-finish-chain-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

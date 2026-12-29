@@ -95,6 +95,11 @@ function replay(PH) {
         if(best)r.comparison={self:shot?.selfThreat,room:shot?.selfRoom,net:best.net,margin:best.threshold,extra:best.extra};
       }
       last=act;
+      if(i===3145 && mode==='rush' && P[5].action?.type==='shot' && P[5].hasBall) {
+        const room=Math.hypot(P[5].x-h.x,P[5].y-h.y);
+        r.minSpacing=Math.min(r.minSpacing??Infinity,+room.toFixed(3));
+        if(c?.route==='balance')r.balance=(r.balance||0)+1;
+      }
       if(draw)draw(f,G,r);
       if(T.pass!==pass && T.pass?.from===h&&r.sent==null){
         r.sent=f;r.to=T.pass.to.id;r.sendWhy=c?.why;r.airPass=!!T.pass.air;
@@ -149,6 +154,7 @@ function checkThreat(PH){
     const rush=trial(3145,side,'rush');
     check(rush,rush.first==='pass' && rush.sent===0 && rush.leave<=10 && rush.catch?.[0]<30);
     check(rush,rush.turnLead>0 && rush.turnLead<=.06 && !rush.flash);
+    check(rush,rush.minSpacing>3 && rush.balance>0);
     check(rush,rush.caught && rush.to===5 && rush.shot?.[4]===5 && rush.shot[3]===3 && rush.shot[1]===0);
     for(const mode of ['guard','line']){
       const r=trial(3145,side,mode);
