@@ -69,12 +69,22 @@ function replay(PH) {
     Object.assign(G.ball,{x:h.x,y:h.y,z:1});
     g.seed(seed);
     if(T.pass || t.holder()!==h || !h.hasBall)throw Error('预热已丢失持球权 '+i+' '+key+' '+mode);
-    const before=G.score[1],r={i,mode,key,seed,side,events:[]};
-    let last;
+    const before=G.score[1],ast=G.stats[id].ast,r={i,mode,key,seed,side,clock,events:[]};
+    let last,turn;
     for(let f=0;f<Math.ceil(clock*60)+60&&G.phase==='live' && G.off===1;f++){
       const pass=T.pass;
       t.tick(1/60,{});
       const c=T.brain.last?.[id],act=h.action?.type||c?.route||c?.kind;
+      if(r.sent==null && h.action?.type==='layup' && !r.gather)
+        r.gather={f,kind:h.action.v,depth:+g.distHoop(h).toFixed(2)};
+      if(r.sent==null && h.action?.type==='airPass' && h.action!==turn){
+        turn=h.action;
+        (r.changes??=[]).push({f,source:turn.source,steps:!!turn.inGather,air:!!turn.fromAir,depth:+g.distHoop(h).toFixed(2)});
+      }
+      if(r.sent==null && turn && turn!==h.action && !turn.released){
+        r.changes.at(-1).cancelled=f;
+        turn=null;
+      }
       if(act!==last)r.events.push([f,act,c?.why,+Math.hypot(h.x,h.y-12.425).toFixed(2)]);
       if(f===0)r.first=c?.route||c?.kind;
       if(f===0)r.initial=c?.options?.filter(o=>o.route==='clear'||o.kind==='pass'&&!o.blocked).map(o=>[o.route||o.kind,o.to,+o.value.toFixed(2),o.blocked]);
@@ -86,7 +96,14 @@ function replay(PH) {
       }
       last=act;
       if(draw)draw(f,G,r);
-      if(T.pass!==pass && T.pass?.from===h&&r.sent==null){r.sent=f;r.to=T.pass.to.id;r.sendWhy=c?.why}
+      if(T.pass!==pass && T.pass?.from===h&&r.sent==null){
+        r.sent=f;r.to=T.pass.to.id;r.sendWhy=c?.why;r.airPass=!!T.pass.air;
+        r.turnLead=c?.turnLead||0;r.flash=T.pass.flash;r.target=T.pass.delivery;
+        if(r.airPass && turn && h.action===turn && turn.released)r.dish=r.changes.at(-1);
+      }
+      if (T.pass?.from===h && T.pass.t>=0 && r.leave==null){
+        r.leave=f;r.depth=+g.distHoop(h).toFixed(2);
+      }
       if(T.pass && pass!==T.pass){r.passes??=[];r.passes.push([f,T.pass.from.id,T.pass.to.id]);}
       if(pass?.from===h&&T.pass!==pass&&r.caught==null){
         r.caught=t.holder()===pass.to&&T.lastPass?.to===pass.to;
@@ -108,6 +125,7 @@ function replay(PH) {
         break;
       }
     }
+    r.ast=G.stats[id].ast-ast;
     return r;
   }
   return run;
@@ -129,6 +147,8 @@ function checkThreat(PH){
     for(const r of [drop,curry])check(r,r.sent==null && r.shot?.[4]===3 && r.shot[3]===3 && r.shot[1]<.3);
     check(curry,curry.comparison && !curry.comparison.extra && curry.comparison.self>m.comparison.self);
     const rush=trial(3145,side,'rush');
+    check(rush,rush.first==='pass' && rush.sent===0 && rush.leave<=10 && rush.catch?.[0]<30);
+    check(rush,rush.turnLead>0 && rush.turnLead<=.06 && !rush.flash);
     check(rush,rush.caught && rush.to===5 && rush.shot?.[4]===5 && rush.shot[3]===3 && rush.shot[1]===0);
     for(const mode of ['guard','line']){
       const r=trial(3145,side,mode);
@@ -136,6 +156,29 @@ function checkThreat(PH){
     }
     const c=trial(4032,side), free=trial(4029,side,'stay'), help=trial(4032,side,'help');
     check(c,c.first==='clear' && c.sent>10 && c.caught && c.events.some(e=>e[3]<5.6));
+    check(c,c.gather?.f<c.dish?.f && c.dish.source==='layup' && c.dish.depth<3.4 && c.airPass &&
+      c.leave>c.dish.f && c.depth<3.1 && c.to===5 && c.catch[0]>c.leave);
+    if(c.gather.kind==='euro')check(c,c.dish.f-c.gather.f>=10 && c.depth<2.5);
+    // 关闭突破倾向时只看评分，不能借单补记忆压下已经明显占优的传球。
+    const K=PH.game.K,prior={t3oKickGap:K.t3oKickGap,t3JpP1:K.t3JpP1,t3JpP2:K.t3JpP2};
+    try {
+      K.t3oKickGap=0;
+      const direct=run(4032,{side});
+      direct.gap=0;rows.push(direct);
+      check(direct,!direct.gather && direct.sent===18 && direct.to===5 && direct.depth>4 && direct.caught);
+      Object.assign(K,prior,{t3JpP1:0,t3JpP2:0});
+      const ground=run(4032,{side});
+      ground.noDish=true;rows.push(ground);
+      check(ground,!ground.gather && ground.sent===18 && ground.to===5 && ground.depth>4 && ground.caught);
+    } finally { Object.assign(K,prior); }
+    const late=run(4032,{clock:3,side});
+    rows.push(late);
+    check(late,late.caught && !late.gather && late.sent<c.sent && late.depth>4);
+    const strong=trial(4032,side,'','lebron');
+    const retry=strong.changes?.find(x=>x.cancelled<strong.sent);
+    check(strong,strong.gather && (strong.caught && (strong.airPass ? strong.dish?.source==='layup' :
+      retry && !strong.dish && strong.leave>=strong.sent) ||
+      strong.sent==null && strong.shot?.[4]===3 && strong.shot[0].includes('上篮')));
     check(free,free.first==='clear' && free.sent==null && free.shot?.[4]===3 && free.shot[0].includes('上篮'));
     check(help,help.to===4 && help.first==='angle' && help.sent===2 && help.passes[0].join(',')==='2,3,4' && help.caught && help.catch[0]===38);
   }

@@ -509,19 +509,35 @@
         lob = kind === 'lob',
         bounce = kind === 'bounce',
         skip = kind === 'skip';
-      const wind = p.gathering ? F.dishWind(q) : F.groundWindup(t.accuracy, kind, length);
+      let wind = p.gathering ? F.dishWind(q) : F.groundWindup(t.accuracy, kind, length);
       let { duration, ap } = F.passFlight(t, length, kind);
       if (oop) {
         duration = Math.max(duration, 0.44);
         ap = F.alleyArc(ap, duration);
       }
-      const arrival = wind + duration,
-        eta = Math.min(arrival, 0.78);
+      let arrival = wind + duration, eta = Math.min(arrival, 0.78), turnLead = 0;
       // 强传手能更早读出切入的方向。接球点不能从跑动者身后穿过篮架。
       const lead = p.gathering ? Math.min(.4, eta*(.55+.4*t.vision)) :
         Math.min(eta * (0.51 + 0.43 * leading), 2.85 / Math.max(1, speed(q)));
       const beyond = !cut && !lob && arcMeet(q,arrival,t.vision,F);
       let foot = beyond || offset(project(q, lead), towards, oop ? 0.17 : lob ? 0.43 : 0);
+      // 侧翼接投不能只顺着外撤速度把人领出射程。落点能沿弧线接上，且避开回扑才用外侧。
+      if (p.receiving && !cut && !lob && !oop && !p.gathering && !requested && !q.human && q.visible && q.r.three>=.67 &&
+          dist(foot,H)>7.55 && depth<7.5 && q.vx*Math.sign(q.x)>2 && q.y<H.y && !F.isThree(q.x,q.y)) {
+        const x = clamp(q.x+Math.sign(q.x)*speed(q)*Math.min(eta*(.82+.18*t.vision),.46),-7.14,7.14);
+        const wing = {x,y:H.y-Math.sqrt(7.5**2-x*x)};
+        // 外撤转横跑时，来速不能全部用在沿线移动上。按回追估算同样的转向加速度，
+        // 算出转向损失的路程，最多在送臂里多留一小步。转得太慢就用原落点。
+        const v = speed(q), along = scalar(q,axis(q,wing));
+        const turn = Math.sqrt(Math.max(0,2*v*(v-along)))/28;
+        const extra = Math.max(0,(dist(q,wing)+.5*turn*(v-along))/v-eta);
+        if (turn<=eta && extra<=.06 && along>1.4 && F.isThree(wing.x,wing.y) &&
+            room(defs,wing,eta+extra)>Math.max(2,room(defs,foot,eta)+.2) && lane(p,wing,defs,duration,wind+extra)>.92) {
+          foot=wing;
+          turnLead=extra;
+          wind+=extra; arrival+=extra; eta=Math.min(arrival,.78);
+        }
+      }
       // 斜向外撤或沿线横移也可以领传。落点看得到、跑道畅通、传线比短传安全时才多给一步。
       let stride = false;
       if (opening && !beyond && !lob && !oop && !F.isThree(foot.x,foot.y)) {
@@ -789,7 +805,7 @@
         pass: kind,
         to: q.id,
         target: foot,
-        wrap, slip:slip ? helper.id : null, beyond:!!beyond,
+        turnLead, wrap, slip:slip ? helper.id : null, beyond:!!beyond,
         // 过线领传和顺下按时间配步。空中分给沿弧线横移的射手时，保留原来的加速摆脱。
         inStride: stride || !!beyond || !!slip && !waiting ||
           (!lob && !oop && !q.human && speed(q)>2.1 && (cut || !p.gathering && arc) && dist(q,foot)>.8),
@@ -1057,6 +1073,9 @@
     // 起步时还没见过最近的护筐人，第一脚后才补到正面。不能把新出现的人当作一直在场的领防。
     const arrived = p.gathering?.foot && !p.gathering.pull && d>1.8 && mem.lift?.entry.length===0 &&
       wall.find(g=>g.id===mem.primary && lead(g)>1 && dist(g,H)<1.6 && dist(p,g)<2.1);
+    // 单补还在往里收，持球人仍能从侧面进一步逼近。夹停、已无前路和读秒不等。
+    const absorb = d<5 && d>2.6 && beat && driving && pressure>.3 && forward>2.5 &&
+      !p.dead && !p.gathering && !pinched && wall.length===1 && room(defs,p)>1.22 && p.stam>18 && view.clock>3.5;
     const collapse = trapped ? 1 : arrived ? rimThreat(arrived,p) : d<5 && driving ? pressure : 0;
     // 剩下一个小个子且自己有力量和身高优势，能顶开的单防不能按同等护筐威胁处理。
     const mark = wall.length === 1 && wall[0];
@@ -1069,7 +1088,7 @@
       ? clamp((path-1.16)/.44)*clamp((3.85-d)/.64) : 0;
     const power = Math.max(p.r.lay,p.r.dunk);
     const finish = .24*free*clamp((power-.58)/.24) - .22*driving*danger*(.6+.4*t.iq)*(1-.6*p.r.str);
-    return { d, primary, beat, driving, front, wall, crowd, contest, collapse:danger, finish, trapped, mismatch, pinched };
+    return { d, primary, beat, driving, front, wall, crowd, contest, absorb, collapse:danger, finish, trapped, mismatch, pinched };
   }
 
   const rimThreat = (g,p) => .48+.27*g.r.blk+.17*g.r.intD+.08*clamp((g.h-p.h+.08)/.24);
@@ -1137,6 +1156,23 @@
           o.receiveSpace>F.airOpen && o.passLine>o.passLimit+.12 && (!pass || pass.value<o.value)) pass=o;
       if ((o.kind==='finish' || o.route==='angle' || o.route==='clear' || o.route==='runner') &&
           (!self || self.value<o.value)) self=o;
+    }
+    // 单补还在侧面，传球明显占优但下一步也能安全逼近时，记住接应人。
+    // 已经夹住、读秒或出现更好目标仍即时出球。接近的机会仍由原来的突破倾向决定。
+    if (F.kickGap>0 && (F.single>0 || F.double>0) && attack.absorb && !mem.kickRead && !view.command) {
+      const next=options.reduce((best,o)=>o.continueDrive && !o.blocked && (!best || o.value>best.value) ? o : best,null);
+      if (!mem.drawRead && win===pass && next && self && pass.value>self.value+F.kickGap &&
+          pass.receiveSpace>2.2 && !pass.cut && pass.threat<.86 && dist(pass.target,H)>attack.d+1.35 &&
+          lane(p,H,attack.wall,.29)>1 && pass.passLine>pass.passLimit+.26) {
+        mem.drawRead={id:pass.to,mark:attack.wall[0].id,until:view.f+48};
+      }
+      if (mem.drawRead && view.f<=mem.drawRead.until && attack.wall[0].id===mem.drawRead.mark && next) {
+        const same = win.kind==='pass' && win.to===mem.drawRead.id && !win.cut &&
+          win.passLine>win.passLimit+.17 && !win.canRecover && win.threat<.86;
+        if (!same && win.kind!=='fake' && win.route!=='reset') return win;
+        // 收球后由 readGather 重新验线，空篮可以直接终结。没有合法脚步就继续运球。
+        return options.find(o=>o.kind==='finish' && !o.blocked && o.value>.38) || (self?.route==='runner'?self:next);
+      }
     }
     if (!self || !pass || win!==self && win!==pass || Math.min(pass.value,self.value)<.45) return win;
     // 同一拨补防不因队友跑动、传法切换而立刻推翻刚做的选择。新防守到场仍按新局面判。
@@ -1263,6 +1299,16 @@
       const offer = (value, why, prob, risk=0) => {
         if (!(prob>0)) return;
         const roll = lift.roll ??= view.sample();
+        // 已经读过的单补仍在侧肩，收第二步还能看见同一个接应人。起跳封盖、夹停、
+        // 篮下短传或读秒不能等。沿用本次意愿，到下一步重新看人和传线。
+        const draw = mem.drawRead;
+        if (draw?.id===q.id && view.f<=draw.until && !p.gathering.pull && p.gathering.foot &&
+            !attack.pinched && attack.wall.length===1 && attack.wall[0].id===draw.mark &&
+            cover.pressure<.36 && !jumpers.length && line.slip==null && clock>3.5) {
+          // 单补已贴到身前或传线即将收窄，趁安全时出球。被追得上的线路仍等下一拍复查。
+          const sealed = dist(attack.wall[0],p)<1.32 && lane(p,H,attack.wall,.15)<.65;
+          if (line.canRecover || !sealed && line.passLine>line.passLimit+.15) return;
+        }
         // 突破阶段已权衡过传攻时，不能靠下一阶段更换概率推翻本人的分球意愿。
         const urgency = !p.gathering.pull && (stopped || attack.trapped) && !line.canRecover &&
           space>2.1 && line.passLine>line.passLimit+.17 ? attack.collapse*clamp((t.passIQ-.48)/.42) : 0;
@@ -2269,6 +2315,7 @@
       mem.lift = null;
       mem.calledShot = false;
       mem.kickRead = null;
+      mem.drawRead = null;
       mem.passRoll = own ? view.sample() : null;
       mem.runwayAt = -Infinity;
       mem.startDepth = d;
@@ -2370,7 +2417,7 @@
       if (win.link?.high) mem.lastCall = f;
       if (win.route === 'offer' && win.link?.returnBall) mem.offered = true;
       if (win.kind === 'post') out.post = win.post;
-      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command', 'stepProbe'])
+      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'turnLead', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command', 'stepProbe'])
         if (win[k] !== undefined) out[k] = win[k];
       if (win.early) out.early = true;
       if (look) out.look = xy(look);
@@ -2450,7 +2497,7 @@
     if (own && p.busy==='shot' && d>=4.15 && !mem.calledShot && clock>2.2 && room(defs,p,.18)<2.65)
       mem.focus=outletLook() || H;
     if (own && !p.busy) {
-      if (d>=5) mem.kickRead=null;
+      if (d>=5) mem.kickRead=mem.drawRead=null;
       mem.lift = {entry:attack.wall.map(q=>q.id)};
     }
     // 双脚落地后先能传球，稍后才能再起。把这段有限的等待与当下外传一起比较。
@@ -3172,14 +3219,18 @@
             ? .29 + .58*route.threat + (.4*cost + .33)*t.passIQ - route.cost - skipRisk - .19*route.arrival : -Infinity;
           // 终结点比投篮，传到手的代价只扣一次。不让接球手的站稳奖励盖过明显更好的空位。
           const targetThreat = shotThreat(q.r,dist(foot,H),route.arc,route.shotRoom,view.physics.contestRange);
-          const net = targetThreat - route.cost - .12*route.arrival;
           const threshold = readMargin(view);
+          // 接应人还要跑很远才到线外时，位置和出手点都可能改变，远端预判更依赖持球人的阅读。
+          const forecast = p.receiving && route.arc && !view.physics.isThree(q.x,q.y) ? clamp((dist(q,foot)-1.5)/1.5) : 0;
+          const net = targetThreat - route.cost - .12*route.arrival - forecast*threshold;
           const extra = !route.blocked && !urgency && !p.post && !p.stepped && !p.dead &&
             !inside && !repeat && !recycle && !route.canRecover && route.passLine>route.passLimit &&
             canJumpShoot(jumpTouch(q.r,route.arc)) && route.shotRoom>2 && clock>route.arrival+.65 &&
             (p.receiving || !attack.driving) && !jumper.blocked && d>4.25 && selfRoom<2 &&
             net-selfThreat>threshold;
-          const redirectShot = extra ? Math.min(net,shot) : -Infinity;
+          // 接应价值已经扣过传球代价，再用受干扰的自投分封顶会让无关的横移反超。
+          // 限于接球第一拍。已在运球组织时保留原来的比较，避免挤掉手递手和掩护。
+          const redirectShot = extra ? (p.receiving ? net : Math.min(net,shot)) : -Infinity;
           const worth = Math.max(safety, value-.29*stranded, transfer, organize, rest, kickOut, redirectShot);
           if (transfer>.86) kickWindow=true;
           const why = redirectShot === worth ? '扑防会赶到，转给出手空间更大的队友' : rest === worth ? '体力不足，交给有空间的队友' : organize === worth ? '外线接应到位，交给队友发起' : kickOut === worth || transfer === worth || escape > .15 ? '补防封到起步点，分给外侧接应人' : movedOpen && !route.blocked ? (pop ? '防守收缩，传给外弹的掩护人' : '队友已换位，回传到空侧') : route.why;
@@ -3460,6 +3511,7 @@
           const drive = (.22+.52*p.play.drive+.34*explosive)*roomAhead;
           keepEdge = Math.max(keepEdge,drive-burstEdge);
         }
+        const continueDrive = attack.absorb && exitSpeed>3 && advance>.36 && space>.98 && laneSpace>.82;
         const exit = stuck * retreat * (sign === 0 ? 0.18 : -0.22) + (d > outer && advance > 0.35 ? 0.38 * advance : 0);
         // 退运换角度后仍没有可用的接应，已经提速就保持空侧推进，不为低收益转移再次停住。
         const resume = reset && !guardOutlet && !pressured ? .2*clamp((downhill-2.5)/2)*clamp(laneSpace-.5) : 0;
@@ -3497,7 +3549,7 @@
           'move',
           value,
           keepEdge > 0.062 ? '已过领防，从补防空隙继续攻筐' : why,
-          { route, target: entry ? foot : next, sprint: !!burst, curl:!entry && !sign && curling },
+          { route, continueDrive, target: entry ? foot : next, sprint: !!burst, curl:!entry && !sign && curling },
           dist(p, next) < 0.24 ? '已经到位' : ''
         );
       }

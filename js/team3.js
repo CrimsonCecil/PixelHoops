@@ -2663,7 +2663,10 @@
     // 花式传球：传球能力高、接球人在身侧/身后或突破中时按概率抽到背后传球 / 不看人传球（前摇短、更难读、能力越高越快）
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(to.y - from.y, to.x - from.x) - from.face), Math.cos(Math.atan2(to.y - from.y, to.x - from.x) - from.face)));
     const drive = GM.distHoop(from) < 5 && GM.distHoop({ x: from.x + (from.vx || 0) * 0.1, y: from.y + (from.vy || 0) * 0.1 }) < GM.distHoop(from) - 0.15;   // 正在冲向篮筐
-    const flash = kind === 'chest' && !exchange && !pocket && !air && from.z < 0.05 && A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) ? (off > 1.6 ? 'btb' : 'nolook') : null;
+    // 为转向横跑的接应人配步时，临时改成出手更快的花传会让球赶在人前面。
+    const flash = kind === 'chest' && !exchange && !pocket && !air && from.z < 0.05 &&
+      A.rnd() < clamp((t.pass - 0.7) * 2.5, 0, 0.6) * (off > 1 ? 1 : drive ? 0.7 : 0.25) &&
+      !delivery?.turnLead ? (off > 1.6 ? 'btb' : 'nolook') : null;
     const FR = flash ? PASS_ROLE.flash : null, fk = FR ? 1 + FR.vPass * clamp((t.pass - 0.7) / 0.3, 0, 1) : 1;
     // 弧线跟距离走：近距离高吊 / 空接不再拉满固定高度；吊球的飞行时间由弧线高度按重力定（最慢、最飘），平传弧线不超过飞行时间允许的高度
     const { duration, ap } = passFlight(t, d, kind, fk);
@@ -2687,7 +2690,8 @@
     }
     const angle = A.rnd() * Math.PI * 2;
     // 空中分球已完成送臂，不再叠地面传球前摇。
-    const prepare = groundWindup(t.accuracy,kind,d) * (FR ? FR.windup : 1);
+    // 侧翼改向领传的短暂配步已经计入传线预估，直接衔接送臂，不另留运球帧。
+    const prepare = groundWindup(t.accuracy,kind,d) * (FR ? FR.windup : 1) + (delivery?.turnLead || 0);
     const meet = exchange && handoffAim(t,to,exchange.turn||exchange.spot,duration);
     const windup = air || from.z > 0.05 ? 0 : meet ? meet.wind : prepare;
     const motion = windup && !alley && !exchange && !flash && PH.PassMotion.styles[kind];
