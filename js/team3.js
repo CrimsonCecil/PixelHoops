@@ -395,6 +395,8 @@
     if (T.brain) { T.brain.coverage = null; watchAttack(h); }
     if (T.defTeam !== 1 - G.off) matchups();
     sampleHelp(h);
+    // 临时换防计时到点先记住仍在防球的人。是否能交回原对位，由同一次护筐判断负责。
+    const returning = T.brain && h && T.swap?.h === h && G.time >= T.switchAt && T.swap.b;
     if (T.swap && (h !== T.swap.h || G.needClear || G.time >= T.switchAt)) T.swap = null;
     // 分球后扑防：球传出去那一下，离接球人明显更近的防守人去扑他，原来盯他的人换去盯那个人放掉的对手
     const P = T.pass;
@@ -439,15 +441,20 @@
     const policy = benchFor(1-h.tm)?.plan.defense;
     const reach = policy === 'arc' ? -0.85 : policy === 'rim' ? 0.9 : 0;
     const soon = attack > K.t3hAtk && lane < K.t3hMax && lane < gather + attack * K.t3hLead + reach;
-    const emergency = soon || attack > 0.45 && lane < 4.7 + reach || lane < 3.25 + reach || lane < K.t3hMax && shooting(h);
+    const rimRange = 3.25 + reach;
+    const emergency = soon || attack > 0.45 && lane < 4.7 + reach || lane < rimRange || lane < K.t3hMax && shooting(h);
     const depth = Math.min(K.t3hRim, lane * 0.5);
     const spot = { x: hoop.x - dx / lane * depth, y: hoop.y - dy / lane * depth };
     if (T.brain?.defend) {
       // 并肩被过须叫协防，但原领防仍能追。掩护、手递手的交接走原有规则。
       const shoulder = (ahead >= -.5 || dist(d,h)<1.55 && ahead>-.9 && sideGap>.6) &&
         attack > K.t3hAtk && containDrive(d, h, true);
-      T.brain.coverage = T.brain.defend(h, d, previous, beaten, emergency, spot, shoulder);
-      if (!beaten || emergency) return;
+      const prior = previous || (returning && lane < rimRange && dist(returning,h) <= K.t3hTake ?
+        { h, helper:returning, took:true, trail:false } : null);
+      // 贴防跨过启动协防的边界时，防球者还在内侧就继续交接，不重启协防。
+      const atRim = lane < rimRange || prior?.h === h && prior.took && dist(prior.helper,hoop) < rimRange;
+      T.brain.coverage = T.brain.defend(h, d, prior, beaten, emergency, spot, shoulder, atRim);
+      if (T.cover || !beaten || emergency) return;
     } else if (emergency) {
       // Cut off the rim before accounting for the helper's original assignment.
       const closest = nearest(help, spot);

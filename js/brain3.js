@@ -4386,11 +4386,17 @@
   }
   // 防守人用已有跟防反应估计横移，读持球人、自己对位和弱侧。绝不读取进攻候选、出球对象或投篮结果。
   // 先各自报出协防成本，再统一指派一人。过掩护、换防和原有封盖按键由 team3 处理。
-  function defend(api, h, d, previous, beaten, emergency, spot, shoulder) {
+  function defend(api, h, d, previous, beaten, emergency, spot, shoulder, atRim) {
     const { G, T, GM, benchFor, guardRead, readCut } = api;
     const plan = benchFor(d.tm)?.plan.defense;
     const rim = plan === 'rim',
       perimeter = plan === 'arc';
+    const take = GM.K.t3hTake;
+    // 对球伸手或封盖仍在执行防球任务，起跳抢板、切别人的球不能算接防到位。
+    const blocking = p => p.action?.type === 'block' && !p.action.reb &&
+      (p.action.targetId == null || p.action.targetId === h.id);
+    const swiping = p => p.action?.type === 'steal' && p.action.targetId === h.id;
+    const free = p => !p.action && p.z < .1;
     const defenders = G.players.filter((p) => p.tm === d.tm && p !== d && p.opp && !p.off);
     const reads = [];
     for (const p of defenders) {
@@ -4441,7 +4447,9 @@
       const leave = danger * (0.58 + 0.3 * sense) + (perimeter && arc ? 0.31 : 0) - 0.18 * rim;
       const hold = previous?.h === h && previous.helper === p;
       const help = cost + leave - (hold ? 0.19 + 0.17 * p.r.dcon : 0);
-      const available = p.ctrl === 'cpu' && api.canReadHelp(p,h) && ((!p.action && !p.stun && p.z < 0.1) || (hold && !p.stun && p.action?.type === 'block'));
+      const guarding = hold && !previous.trail && dist(p,h) <= take;
+      const available = p.ctrl === 'cpu' && !p.stun && api.canReadHelp(p,h) &&
+        (free(p) || hold && blocking(p) || atRim && guarding && swiping(p));
       const front =
         depth < 3.55 &&
         dist(ball, mark) > 3.0 &&
@@ -4465,6 +4473,7 @@
         sense,
         available,
         hold,
+        guarding,
         kind: cut ? 'cut' : arc && stay > 0.54 ? 'shooter' : 'track',
         sprint: cut || dist(p, home) > 2.6
       });
@@ -4472,7 +4481,14 @@
     // 同一次终结中，领防追回半步不应撤走已经接手或正在封盖的队友。
     // 离手、传球、被撞开或转为真人操作时，立即按当前可用人选重读。
     const finishing = emergency && !h.action?.released && ['layup', 'dunk'].includes(h.action?.type);
-    const contest = finishing && reads.find((a) => a.hold && a.available && (previous.took || a.p.action?.type === 'block'));
+    // 交回对位也要有人真正赶到。已在篮下贴住的补防人守完这一拍，包括抢板落地、假投和再起。
+    const close = dist(d,h) <= take;
+    const recovered = close && !beaten && !d.stun && d.screenSlow3 <= G.time &&
+      (free(d) || blocking(d) || swiping(d)) && api.canTakeBall(d,h,spot);
+    const contest = reads.find(a => a.hold && a.available && (
+      finishing && (blocking(a.p) || previous.took && (!atRim || a.guarding)) ||
+      atRim && a.guarding && !recovered && (previous.took || !finishing)
+    ));
     const behind = reads.find((a) => a.front);
     if (behind && !contest && !(beaten && emergency)) {
       const guard = reads.find((a) => a !== behind && a.available);
@@ -4494,19 +4510,23 @@
       }
     }
     const eligible = reads.filter((a) => a.available).sort((a, b) => a.help - b.help);
-    const best = contest || eligible[0];
-    if (best && (contest || beaten && emergency)) {
+    // 旧补防人已被带离，不能凭上一帧的接手标记挤走已在出手线上的队友。
+    const arrived = atRim && previous?.h === h && previous.took && dist(previous.helper,h) > take &&
+      eligible.find(a => dist(a.p,h) <= take && api.canTakeBall(a.p,h,spot));
+    // 领防还在空中争板时，位置投影不能代表他已落地。近处队友先补这一拍，到位前不必交换对位。
+    const support = atRim && d.action?.reb && eligible.find(a => dist(a.p,h) <= take);
+    const best = contest || arrived || support || eligible[0];
+    if (best && (contest || support || arrived && !recovered || beaten && emergency)) {
       const left = reads.find((a) => a !== best && a.p.ctrl === 'cpu');
       const helper = best.p,
         next = left?.p;
-      const took = !!best.hold && previous.took || api.canTakeBall(helper, h, spot);
+      const took = best.hold && previous.took && (!atRim || best.guarding) || api.canTakeBall(helper, h, spot);
       // 叫补防不等于已经换防。领防仍能先赶到球侧就继续追，帮手按 cover 同时抢身前。
-      const close = dist(d,h) < GM.K.t3hTake;
       const tracking = previous?.h === h && previous.trail && !T.pick && !T.handoff &&
         (finishing || (!h.action || h.action.type === 'move') && scalar(h,axis(h,H)) > GM.K.t3hAtk) &&
         dist(d,spot) < dist(helper,spot) + GM.K.t3hTake;
       const trail = !took && !d.stun && d.screenSlow3 <= G.time &&
-        (tracking || close && (finishing || shoulder && previous?.h !== h));
+        (tracking || close && (atRim && !contest || finishing || shoulder && previous?.h !== h));
       // 比较两种回位的总耗时，优先让危险接应人有防守，避免两名防守人都去堵球。
       if (!trail && next) {
         const eta = (a, b) => (dist(a, b.mark) * (1 + 0.85 * b.danger)) / (3.6 + 3 * a.r.lat);
