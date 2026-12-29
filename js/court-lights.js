@@ -510,12 +510,17 @@
     }
   }
 
+  // 统一收弱人物内侧的一像素高光。两侧霓虹共用这个系数，不动球衣底色和外框。
+  for (const scene of Object.values(SCENES)) scene.edge *= .75;
+
   // 色表的第 0 行保留原色。两组 31 档各有四个基础明度，索引可放进一个字节。
   function bake(scene, map, register) {
     const mask=occlusion(scene);
     const ramps=scene.leftRamp ? [scene.ramp,scene.leftRamp] : [scene.ramp];
     for(let r=0;r<ramps.length;r++) for(let i=0;i<31;i++) {
-      const t=i*4/30, p=min(3,floor(t)), f=t-p, ramp=ramps[r];
+      // 只压缩亮部的色阶，暗部和遮挡图保持原样，人物受光取样仍用原来的档位。
+      const level=i*4/30, t=level-.09*max(0,level-1);
+      const p=min(3,floor(t)), f=t-p, ramp=ramps[r];
       const rgb=ramp[p].map((v,k)=>v+(ramp[p+1][k]-v)*f);
       register((1+i+r*31)*4,rgb);
     }
@@ -545,7 +550,7 @@
     function halo(x,y,rx,ry,color,alpha) {
       b.save();
       b.translate(x,y); b.scale(rx,ry);
-      b.globalAlpha=alpha;
+      b.globalAlpha=alpha*.86;
       const grad=b.createRadialGradient(0,0,0,0,0,1);
       grad.addColorStop(0,color); grad.addColorStop(.42,color+'88'); grad.addColorStop(1,color+'00');
       b.fillStyle=grad; b.fillRect(-1,-1,2,2);
