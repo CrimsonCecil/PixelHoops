@@ -749,6 +749,7 @@
     const neg = (o, ks) => { for (const k of ks) if (typeof o[k] === 'number') o[k] = -o[k]; };
     for (const p of ps()) {
       neg(p, ['x', 'y', 'vx', 'vy']); p.face += Math.PI;
+      if (p.followOffset) neg(p.followOffset,['x','y']);
       if (p.pose?.shotLand) {
         const q=p.pose.shotLand;
         p.pose.shotLand={...q,x:-q.x,y:-q.y,dx:-q.dx,dy:-q.dy,face:q.face+Math.PI};

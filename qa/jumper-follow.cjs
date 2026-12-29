@@ -4,6 +4,7 @@
 const assert=require('node:assert/strict'), fs=require('node:fs'), path=require('node:path');
 const {loadVersion}=require('./new-shots.cjs'), {stage}=require('./spin-footwork.cjs');
 const compare=process.argv.includes('--compare'), report=process.argv.includes('--report');
+const baseline='e5d3b53';
 const at=process.argv.indexOf('--profile'), profile=at<0||require.main!==module?null:fs.readFileSync(process.argv[at+1],'utf8');
 const {round,max,min,hypot,abs,ceil}=Math;
 const joints=['pelvis','head','chest','kneeL','kneeR','footL','footR','toeL','toeR','handL','handR'];
@@ -18,7 +19,8 @@ const scenes=[
   ['kyrie','contact'],['kyrie','contact',{foul:true}],
   ['curry','front',{wall:true,control:true}],['curry','right',{reverse:true,control:true}],
   ['curry','front',{error:0}],['curry','right',{hold:true}],['curry','front',{fga:3}],
-  ['curry','set',{range:8.8}],['curry','set',{range:7.7,control:true}]
+  ['curry','set',{range:8.8}],['curry','set',{range:7.7,control:true}],
+  ['sga','front',{fga:3}],['kyrie','contact',{fga:6}]
 ];
 
 function load(old) {
@@ -27,7 +29,7 @@ function load(old) {
     if(old) fs.readFileSync=function(file,...args) {
       const name=path.basename(file);
       if(!['game.js','render.js'].includes(name)) return read.call(this,file,...args);
-      return require('node:child_process').execFileSync('git',['show','9e3f808:js/'+name],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
+      return require('node:child_process').execFileSync('git',['show',baseline+':js/'+name],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
     };
     const PH=loadVersion();
     if(profile) PH.TUNE.load(JSON.parse(profile));
@@ -58,7 +60,10 @@ function play(PH,hz,key,dir,opt={}) {
   const dx=dir==='right'?1:dir==='left'?-1:0,dy=dir==='back'||dir==='contact'?-1:dir==='front'?1:0;
   const hit=dir==='contact',commands=[],prior=[],frames=[];
   let p;
-  if(hit) p=contact(PH,opt.foul);
+  if(hit) {
+    p=contact(PH,opt.foul);
+    if(opt.fga!=null) G.stats[p.id].fga=opt.fga;
+  }
   else {
     const setup=stage(PH,key,{dt,gap:5,angle:0});
     p=setup.p; setup.d.x=dx?-dx*5:5;
@@ -116,14 +121,21 @@ function play(PH,hz,key,dir,opt={}) {
       joints.forEach((j,i)=>assert(distance(f.points[i],k[j])<1e-8,label+' 回放关节偏离 '+j));
     }
   }
-  const follow=frames[0].saved.pose.shotLand?.follow;
+  const {follow,extra}=frames[0].saved.pose.shotLand||{};
   const m=measure(frames,hz,dx,dir==='set'?1:dy,bend(pre));
   if(opt.jump) assert(frames[delay].pos>0 && frames[delay].reb,label+' 按下争板时未立即起跳');
   if(opt.run) assert(frames[delay+ceil(.2*hz)].anim==='run',label+' 接跑未接管');
   if(opt.jump||opt.run) assert(frames.slice(delay+ceil(.20*hz)).every(f=>!f.saved.pose.shotLand),label+' 接管后有后摇残留');
-  const state={commands,prior,release};
+  // 延长动作不能推迟进球、弹框或站上罚球线。时间均从实际触地帧开始。
+  const events={
+    dead:frames.findIndex(f=>f.phase==='dead'),
+    loose:frames.findIndex(f=>f.physics[12]==='loose'),
+    foul:frames.findIndex(f=>f.phase==='foul'),
+    ft:frames.findIndex(f=>f.phase==='ft')
+  };
+  const state={commands,prior,release,events};
   if(opt.control) state.after=frames.map(f=>f.physics);
-  return {label,group,key,dir,opt,hz,delay,entry,follow,m,state};
+  return {label,group,key,dir,opt,hz,delay,entry,follow,extra,m,state};
 }
 
 // 由实绘大腿和小腿夹角得屈膝角，完全伸直为 0 度。
@@ -137,6 +149,8 @@ function bend(k) {
 function measure(frames,hz,dx,dy,pre) {
   // 罚球站位重置及收步完成后的庆祝不计入后摇，但仍要能回放。
   const stop=frames.findIndex(f=>f.phase==='ft' || f.anim==='win' && !f.saved.pose.shotLand);
+  // 最后一步在转入庆祝时可能正好离地数毫米。只允许上一拍的鞋在下一帧落地。
+  const next=stop>0 && frames[stop].anim==='win' && frames[stop].phase==='dead' ? frames[stop] : null;
   if(stop>=0) frames=frames.slice(0,stop);
   const start=frames[0],last=frames.at(-1),relative=f=>f.root.map((v,i)=>v-start.root[i]);
   const along=v=>(dx*v[0]+dy*v[1])*1000;
@@ -153,11 +167,22 @@ function measure(frames,hz,dx,dy,pre) {
       steps.push({i,lift,down:j,travel});
       lift=-1;
     }
+    if(lift>=0 && next && next.feet[i].sole<=6) {
+      const from=frames[max(0,lift-1)].feet[i].pos;
+      steps.push({i,lift,down:stop,travel:along(next.feet[i].pos.map((v,k)=>v-from[k]))});
+    }
   }
   steps.sort((a,b)=>a.lift-b.lift);
   const peak=max(...path),advance=along(relative(last));
   const turn=max(...frames.map(f=>abs(relative(f)[0]*dy-relative(f)[1]*dx)*1000));
   const lastLand=frames.findLastIndex(f=>f.saved.pose.shotLand);
+  // 同时记录沿来向走完九成九所需的帧数。单纯延后删除动作字段不能拉长实际惯性。
+  const glide=path.findIndex(v=>v>=.99*advance);
+  const tilt=max(...frames.slice(round(hz*.15),lastLand+1).map(f=>{
+    const [hip,,chest]=f.points;
+    return Math.atan2(hypot(chest[0]-hip[0],chest[1]-hip[1]),chest[2]-hip[2])*180/Math.PI;
+  }),0);
+  const lift=max(...frames.flatMap(f=>f.feet.map(s=>s.sole)));
   const delta=(f,g)=>max(...f.bend.map((v,i)=>abs(v-g[i])));
   const impact=max(...frames.slice(0,ceil(.1*hz)+1).map((f,j)=>delta(f,j?frames[j-1].bend:pre)));
   const flex=max(...frames.slice(1).map((f,j)=>delta(f,frames[j].bend)))*hz/60;
@@ -170,16 +195,16 @@ function measure(frames,hz,dx,dy,pre) {
     const p=frames[i].feet[j];
     return max(p.sole,s.sole)<6?distance(p.pos,s.pos)*1000*hz/60:0;
   })));
-  return {advance,peak,turn,ms:1000*lastLand/hz,snap,air,low,support,steps,skid,impact,flex,
+  return {advance,peak,turn,ms:1000*lastLand/hz,lastLand,glide,tilt,lift,snap,air,low,support,steps,skid,impact,flex,
     hip:speed(0),head:speed(1),knee:speed(3,4),foot:speed(5,6),hand:speed(9,10),
     endX:last.root[0],endY:last.root[1],end:last.anim,phase:last.phase};
 }
 
-// 无人操作时，用固定落点隔离篮板半径。前移约一米后，不能原地吸入原本够不到的球。
+// 无人操作时，用固定落点隔离篮板半径。前移超过一米后，不能原地吸入原本够不到的球。
 // 固定球位发生在完整比赛轨迹及回放采样之后，避免影响原出手或干预命中判定。
-function checkBoard(PH,row) {
+function checkBoard(PH,row,away=false) {
   const {hz,label,m}=row,{G,t5}=PH.game,p=G.players[0],b=G.ball;
-  assert(G.phase==='live' && !p.hasBall && m.advance>760,label+' 篮板场景缺少足够位移');
+  assert(G.phase==='live' && !p.hasBall && m.advance>1140,label+' 篮板场景缺少足够位移');
   Object.assign(b,{state:'loose',wasShot:true,dead:false,noPick:0,holder:-1,vx:0,vy:0,vz:0,shot:null,
     x:p.x,y:p.y-m.advance/1000+1.12,z:.9});
   const tick=my=>PH.T3.tick(1/hz,{0:{...t5.zeroInp(),my}});
@@ -187,8 +212,19 @@ function checkBoard(PH,row) {
     tick(0);
     assert.equal(b.holder,-1,label+' 自动收步扩大了捡球范围');
   }
-  for(let i=0;i<.55*hz && !p.hasBall;i++) tick(i<.17*hz ? .55 : 0);
-  assert.equal(b.holder,p.id,label+' 主动前移后仍未拿到篮板');
+  // 旧版落点在身前，放大后会在身后。对照朝球与背离球两种主动输入。
+  const start=p.y, toward=Math.sign(b.y-p.y);
+  if(away) {
+    for(let i=0;i<.1*hz;i++) {
+      tick(-toward*.55);
+      assert.equal(b.holder,-1,label+' 远离球也解除了捡板限制');
+    }
+    assert((start-p.y)*toward>.12,label+' 缺少真实的反向移动');
+    return;
+  }
+  for(let i=0;i<.55*hz && !p.hasBall;i++) tick(i<.17*hz ? toward*.55 : 0);
+  assert.equal(b.holder,p.id,label+' 主动追到球后仍未拿到篮板');
+  assert((p.y-start)*toward>=.12,label+' 尚未主动追球 12 厘米就捡到球');
   tick(0);
   assert(!p.followOffset,label+' 拿球后还保留收步距离');
 }
@@ -197,7 +233,10 @@ function run(PH,current=false) {
   const rows=[];
   for(const hz of [30,60,120]) for(const args of scenes) {
     const row=play(PH,hz,...args);
-    if(current && row.group==='curry/front') checkBoard(PH,row);
+    if(current && row.group==='curry/front') {
+      checkBoard(PH,row);
+      checkBoard(PH,play(PH,hz,...args),true);
+    }
     rows.push(row);
   }
   for(let i=1;i<7;i++) if(i!==3) rows.push(play(PH,60,'curry','front',{fga:i}));
@@ -229,18 +268,18 @@ function check(rows) {
       else assert(m.head<340 && m.knee<310 && m.foot<270 && m.hand<850,'追板接管关节跳变 '+detail);
       continue;
     }
-    assert(m.peak-m.advance<35 && m.advance>360 && m.advance<1100 && m.turn<65,'收步方向或场地位移异常 '+detail);
+    assert(m.peak-m.advance<35 && m.advance>540 && m.advance<1650 && m.turn<65,'收步方向或场地位移异常 '+detail);
     assert(m.air<10 && m.skid<45 && m.snap<50,'支撑脚离地或贴地滑移 '+detail);
     assert(m.flex<35 && m.hip<125 && m.head<160 && m.knee<130 && m.foot<145 && m.hand<440,'关节跳变 '+detail);
     if(dir==='contact') {
-      if(opt.foul) assert(follow==='fall' && m.low<220 && m.support<95 && m.ms>780,'未下沉撑地 '+detail);
-      else assert(follow==='stagger' && m.low>270 && m.low<550 && m.ms>550,'碰臂后失衡程度异常 '+detail);
+      if(opt.foul || opt.fga===6) assert(follow==='fall' && m.low<220 && m.support<95 && m.ms>780,'未下沉撑地 '+detail);
+      else assert(follow==='stagger' && m.low>270 && m.low<550 && m.ms>825,'碰臂后失衡程度异常 '+detail);
       continue;
     }
-    assert((follow==='step'||follow==='stride') && m.low>550 && m.ms>=500 && m.ms<=930,'无接触时失衡 '+detail);
-    // 一大步也有后脚收拢。连续跨步时纵向三枚脚印，横向由外脚先开再并，左右各两枚。
+    assert((follow==='step'||follow==='stride') && m.low>550 && m.ms>=750 && m.ms<=1395,'无接触时失衡 '+detail);
+    // 一大步也有后脚收拢。连续跨步可有更多脚印，横向每次都要外脚先开、内脚跟进。
     const marks=m.steps.filter(s=>s.travel>130);
-    assert(marks.length===(follow==='step'?2:lateral?4:3),'脚印数不符 '+detail);
+    assert(marks.length===(follow==='step'?2:lateral?(r.extra?6:4):(r.extra?4:3)),'脚印数不符 '+detail);
     if(lateral) assert(marks[0].i===Number(dir==='right'),'横漂内侧脚抢先 '+detail);
     assert(marks.every((s,i)=>!i || s.i!==marks[i-1].i && s.lift>=marks[i-1].down),'双脚未交替承重 '+detail);
     for(const side of [0,1]) {
@@ -260,14 +299,45 @@ function check(rows) {
   const sequence=rows.filter(r=>r.hz===60 && (r.group==='curry/front' || r.group.startsWith('curry/front/fga')));
   assert(new Set(sequence.map(r=>r.follow)).size>=2,'多次出手没有出现单步和连续跨步的变化');
 }
+function compareStride(now,old) {
+  let count=0,promoted=0,held=0;
+  const shifts=[];
+  for(const [i,r] of now.entries()) {
+    const prev=old[i],{m,opt,state,label,hz}=r,base=prev.m;
+    assert.equal(prev.label,label);
+    assert.deepEqual(state,prev.state,label+' 输入、离手、判定时刻或物理轨迹与 '+baseline+' 不一致');
+    if(opt.control||opt.jump||opt.run) continue;
+    count++;
+    // 到罚球线时全员重摆，不能把重摆的位移或时长算作后摇。
+    const limit=state.events.ft<0 ? Infinity : state.events.ft-1;
+    const expected=min(1.5*base.lastLand,limit);
+    const line=[label,prev.follow+'→'+r.follow,'位移mm '+round(base.advance)+'→'+round(m.advance),
+      '收势帧 '+base.lastLand+'→'+m.lastLand,'惯性帧 '+base.glide+'→'+m.glide,
+      '躯干角° '+round(base.tilt)+'→'+round(m.tilt),'抬脚mm '+round(base.lift)+'→'+round(m.lift)].join(' ');
+    if(report) console.log(line);
+    assert(abs(m.advance-1.5*base.advance)<15,'位移没有放大到 1.5 倍 '+line);
+    assert(abs(m.lastLand-expected)<=2,'收势时长不符 '+line);
+    assert(abs(m.glide-1.5*base.glide)<=3,'实际运动帧数不符 '+line);
+    const marks=data=>data.steps.filter(s=>s.travel>130).length;
+    if(prev.follow==='step') {
+      if(r.follow==='stride') {
+        assert(marks(m)>marks(base),'单步转连续步缺少脚印 '+line);
+        promoted++;
+      } else held++;
+    }
+    if(prev.follow==='stride') assert(r.follow==='stride' && marks(m)>=marks(base),'连续跨步减少 '+line);
+    if(hz===60 && r.dir!=='contact') shifts.push(m.tilt-base.tilt);
+  }
+  assert(promoted && held,'原本一步的场景需要保留一步和改为连续步两种结果');
+  const gain=shifts.reduce((a,b)=>a+b,0)/shifts.length;
+  assert(gain>3,'非接触样本躯干倾角未明显加强 '+gain);
+  console.log(baseline+' 同输入自然收步 '+count+' 次，单步变连续 '+promoted+' 次，保留单步 '+held+' 次，60Hz 非接触躯干倾角平均变化 '+gain.toFixed(1)+'°');
+}
 module.exports={contact};
 if(require.main===module) {
   const now=run(load(),true);
   if(report) now.forEach(show);
   check(now);
-  if(compare) {
-    const old=run(load(true));
-    now.forEach((r,i)=>assert.deepEqual(r.state,old[i].state,r.label+' 输入、离手或物理轨迹与 9e3f808 不一致'));
-  }
+  if(compare) compareStride(now,run(load(true)));
   console.log('3V3 后摇与回放通过',now.length,'次');
 }
