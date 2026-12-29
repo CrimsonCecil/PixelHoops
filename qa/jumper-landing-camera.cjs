@@ -54,8 +54,8 @@ function cameras(p, label) {
   return rig;
 }
 
-function trial(kind, lx, ly) {
-  const label = kind+'/'+lx+'/'+ly;
+function trial(kind, lx, ly, sprint=false) {
+  const label = kind+'/'+lx+'/'+ly+(sprint ? '/冲刺' : '');
   let input = {}, shot, recorded;
   T5.stop();
   game.seed(7);
@@ -71,7 +71,14 @@ function trial(kind, lx, ly) {
     stun:q===p ? 0 : 30, cd:0, action:null, post:false, hasBall:q===p, gather:false
   });
   Object.assign(p, {x:0,y:P.render.HOOP.y-6,face:Math.PI/2,hand:p.arch.lefty ? -1 : 1});
+  const forward = kind==='pullup';
+  if (sprint) Object.assign(p,{x:-lx*2.1,y:P.render.HOOP.y-(forward ? 9.7 : ly<0 ? 4.3 : 6.4)});
   Object.assign(G.ball, A.catchPt(p), {holder:p.id,state:'held',dead:false,cT:0,lastTouch:p.id});
+  if (sprint) {
+    // 急停在出手时松杆，横漂和后仰则在起手时保留原方向。
+    input={lx,ly:forward ? 1 : ly,rx:0,ry:0,RT:true};
+    for (let i=0; i<30; i++) T5.tick(dt);
+  }
   let count = 0, flipped = false;
   for (let i=0; i<120; i++) {
     input = {lx:shot ? 0 : lx, ly:shot ? 0 : ly, rx:0, ry:0, X:!shot || shot.t+dt<shot.ideal};
@@ -85,6 +92,8 @@ function trial(kind, lx, ly) {
     if (!count) {
       assert(shot?.released && shot.v===kind, label+' 未打出目标投篮');
       if (lx || ly) assert(land.dx*lx+land.dy*ly>.08, label+' 缺少实际方向步幅');
+      if (sprint) assert(['step','stride'].includes(land.follow) && Math.hypot(land.dx,land.dy)>.38,
+        label+' 未触发大步收势');
     }
     count++; frames++;
     const rig = cameras(p,label+' 帧'+i);
@@ -107,4 +116,5 @@ function trial(kind, lx, ly) {
 }
 
 for (const args of [['set',0,0],['drift',1,0],['drift',-1,0],['fade',0,-1]]) trial(...args);
-console.log('PASS 5V5 定点、双向横漂、后仰 | '+frames+' 帧，'+views+' 次机位、换边与录像检查，最大偏差 '+(worst*1000).toFixed(4)+' mm');
+for (const args of [['pullup',0,0],['drift',1,0],['drift',-1,0],['fade',0,-1]]) trial(...args,true);
+console.log('PASS 5V5 定点、双向横漂、后仰及冲刺四向 | '+frames+' 帧，'+views+' 次机位、换边与录像检查，最大偏差 '+(worst*1000).toFixed(4)+' mm');
