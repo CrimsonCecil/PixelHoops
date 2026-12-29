@@ -1871,6 +1871,7 @@
         row('击地 / 手递手', '贴近队友时手递手。无球按住掩护，防守按住站定', ['N']) +
         row('高吊 / 空接', '单击高吊，双击抛空接。无球切入时单击要空接', ['I']) +
         row('指定传球', '按住 E，再按队友头顶的 O 或 N。手柄按住 RB，再按 A 或 B', ['E + O', 'E + N']) +
+        row('看人假传', '开启 AI 大脑时，按住 E，朝队友点一下方向。手柄按住 RB 轻拨左摇杆。看到转头送肩后松开，往另一侧突破。方向仍会带动脚步', ['E + 方向', 'RB + 左杆']) +
         row('叫挡拆 / 包夹', '持球叫挡后，接触前再按 R / LB 提前顺下，加按左 Shift / RT 让射手提前外弹。无球叫掩护，防守包夹', ['R']) +
         row('叫投 / 接空接', '无球叫队友投篮。接空接时跑向金圈，等头顶双圈变绿后轻点', ['J', '空格']) +
         row('空切', '无球时拨动右摇杆', ['右 Shift + 方向键']) +
@@ -4085,7 +4086,7 @@
       local = matchInput(p, true);
     }
     const hadBall = p?.hasBall;
-    if (t3 && p?.hasBall && (local.k3?.A || local.k3?.B || local.k3?.Y || local.pass)) {
+    if (t3 && p?.hasBall && (local.k3?.A || local.k3?.B || local.k3?.Y || local.k3?.RB || local.pass)) {
       const view = R.passView3(p);
       if (view) local.passView = view;
     }
