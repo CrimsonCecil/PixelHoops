@@ -21,9 +21,10 @@ function play(PH,kind,options={},sample) {
   let a,when=-1,done=-1;
   for(let n=0;n<hz*3;n++){
     if(!a && when<0 && p.hasBall && (!pass || G.time-p.passCatchT>=(options.delay||0)) && (!run || p.speed>(options.speed||4.1))) when=n;
+    if(n===when && options.neck!=null) p.pose.neckYaw=options.neck;
     if(options.guard && n===when)
       Object.assign(G.players[3],{x:.22,y:p.y+1.1,face:-Math.PI/2,stun:.85,stance:true});
-    const down=when>=0 && (!a || a.t+dt<a.ideal+(options.error||0));
+    const down=when>=0 && (!a || a.t+dt+1e-9<a.ideal+(options.error||0));
     const dish=options.dish && a && !down && p.action===a ? {pass:true,to:q} : {};
     T3.tick(dt,{0:{...z,...(pass&&n===0?{pass:true,to:p,passKind:pass}:{})},1:{...z,my:run&&when<0?1:0,a1:down,...dish}});
     if(!a&&p.action?.type==='shot')a=p.action;
@@ -41,7 +42,7 @@ function loadVersion(old=false) {
   const read=fs.readFileSync;
   const rev=old===true?'699544c':old;
   const version=name=>execFileSync('git',['show',rev+':js/'+name],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
-  const src=version('game.js'), render=rev==='944a624' && version('render.js');
+  const src=version('game.js'), render=['944a624','306fd33'].includes(rev) && version('render.js');
   try {
     fs.readFileSync=function(file,...args){
       if(render && path.basename(file)==='render.js') return render;
@@ -59,14 +60,32 @@ function sameRelease(before,after,label) {
   assert.deepEqual(current,base,label+' 松手、干扰与结果');
   assert(jT>=prior-1e-9 && current.ideal-jT>=.12-1e-9 && current.ideal-jT<=.283,label+' 起跳没有对准上升段');
 }
-module.exports={play,cases,loadVersion,sameRelease};
+// 先锁定上一版的历史回归。新时钟另按动作包、起跳、输入采样和真实放球拍逐项验证。
+function tempoRelease(before,after,a,style,hz,error=0) {
+  const assert=require('node:assert/strict'), air=after.ideal-after.jT, m=a.F.motion;
+  const span=style.parts===1 ? .056+.067*m.lift : style.parts===1.5 ? .153+.050*m.lift : .250-.105*(m.top-.34);
+  const expected=style.tempo===1 ? before.ideal : Math.round(before.ideal*style.tempo*60)/60;
+  assert(Math.abs(after.ideal-expected)<1e-8,style.id+' 个人时钟');
+  assert(air>0 && air<=span+1e-8 && after.jT>=.18,style.id+' 上升段');
+  assert.equal(after.when,before.when,style.id+' 输入拍');
+  const change=(after.ideal-before.ideal)*hz;
+  const delta=(after.n??after.done)-(before.n??before.done);
+  assert(Math.abs(delta-change)<1+1e-7,style.id+' 放球帧');
+  assert(Math.abs(after.relT-after.ideal-error)<=1/hz+1e-7,style.id+' 松键');
+  assert.equal(after.hit,Math.abs(after.relT-after.ideal)<=after.gw*.2,style.id+' 真实绿区');
+  if(style.tempo===1) {
+    const {jT:old,...was}=before, {jT:now,...actual}=after;
+    assert.deepEqual(actual,was,style.id+' 原时钟的出手与判定');
+  }
+}
+module.exports={play,cases,loadVersion,sameRelease,tempoRelease};
 if(require.main!==module) return;
 const assert=require('node:assert/strict');
-const prev=loadVersion(true), scene=loadVersion('1cec278'), planted=loadVersion('944a624'), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
+const prev=loadVersion(true), scene=loadVersion('1cec278'), planted=loadVersion('944a624'), cadence=loadVersion('306fd33'), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
 const stat={runs:0,forms:0,positive:0,negative:0,roster:{crown:0,sweep:0,stride:0,bow:0},
   minFace:1,maxPalm:0,maxStep:0,maxOrigin:0,minSplit:1};
 const frames=[];
-for(const PH of [prev,scene,planted,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
+for(const PH of [prev,scene,planted,cadence,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
 
 function trial(PH,id,options) {
   const label=id+' '+JSON.stringify(options), trace=[], poses=[];
@@ -137,7 +156,10 @@ function compare(id,options={},expected=id) {
   assert.equal(right.a.shotVariant,expected||undefined,label+' 触发');
   const original=trial(planted,id,options);
   assert.deepEqual(original.result,left.result,label+' 计时、干扰与结果');
-  sameRelease(original.result,right.result,label);
+  const priorClock=trial(cadence,id,options);
+  sameRelease(original.result,priorClock.result,label);
+  const style=next.game.personalShot(next.game.ARCH[options.key||cases[id].key]);
+  tempoRelease(priorClock.result,right.result,right.a,style,options.hz||120,options.error);
   assert(right.a.meter.beats.stages===next.game.personalShot(next.game.ARCH[options.key||cases[id].key]).parts,label+' 场景继承段式');
   assert.notDeepEqual(right.trace,original.trace,label+' 实际举球路径必须变化');
   // 保留此前三版逐帧不变的检查。新节奏按真实离手点、掌距与球路检查。
@@ -158,9 +180,9 @@ function compare(id,options={},expected=id) {
   }
   stat.positive++;
   assert.equal(right.result.hit,!options.error,label+' 早晚判定');
-  const path=Math.max(...right.trace.map((f,i)=>dist(f.pos,left.trace[i].pos)));
-  const meter=Math.max(...right.trace.map((f,i)=>Math.abs(f.tip-left.trace[i].tip)));
-  const body=Math.max(...right.poses.map((f,i)=>dist(f,left.poses[i])));
+  const path=Math.max(...right.trace.slice(0,left.trace.length).map((f,i)=>dist(f.pos,left.trace[i].pos)));
+  const meter=Math.max(...right.trace.slice(0,left.trace.length).map((f,i)=>Math.abs(f.tip-left.trace[i].tip)));
+  const body=Math.max(...right.poses.slice(0,left.poses.length).map((f,i)=>dist(f,left.poses[i])));
   const release=dist(right.launch,left.launch);
   if(!options.error){
     if(!options.guard && !options.delay)

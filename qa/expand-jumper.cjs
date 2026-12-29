@@ -2,8 +2,9 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {stage} = require('./spin-footwork.cjs');
-const {loadVersion,sameRelease} = require('./new-shots.cjs');
+const {loadVersion,sameRelease,tempoRelease} = require('./new-shots.cjs');
 const PH = loadVersion(), gm = PH.game, {ARCH, SF, personalShot, personalShotCatalog:C} = gm;
+const cadence=loadVersion('306fd33');
 const players = Object.values(ARCH), groups = {};
 for (const field of ['base','plant','drive','air','upper','finish','id','form']) {
   const map = groups[field] = new Map();
@@ -32,14 +33,24 @@ function prep(P,key,opts={}) {
 }
 
 // 固定一个中性右手骨架。只替换待检层，轨迹中不含球员标识、外观、动作编号或时钟。
+let clock;
 function isolate(layer,source,screen=false) {
-  const {p,tick,a}=prep(PH,'white'), s=personalShot(source);
+  const {p,tick,a,G}=prep(PH,'white'), s=personalShot(source);
+  // 复用原先中性人的整套旧时钟，避免因本人换速而让离手后帧混入举球样本。
+  if(!clock) {
+    const {a:b}=prep(cadence,'white');
+    clock={ideal:b.ideal,jT:b.jT,t:b.t,meter:b.meter};
+    assert.equal(clock.ideal,.520);
+  }
+  Object.assign(a,clock,{meter:{...clock.meter,beats:{...clock.meter.beats}}});
   const body=['base','plant','drive','air'];
   const keys=layer==='base'?body:layer==='id'?[...body,'upper','finish']:layer==='upperPair'?['upper','finish']:[layer];
   a.personalShot={...a.personalShot,...Object.fromEntries(keys.map(k=>[k,s[k]]))};
   const out=[];
   for(let n=1;n<=(screen?23:20);n++) {
-    tick(false,0,{a1:a.t+1/30<a.ideal});
+    tick(false,0,{a1:a.t+1/30+1e-9<a.ideal});
+    if(screen && n<=15)assert(p.hasBall && !a.released && G.ball.state==='held','离手前样本混入飞行帧');
+    if(screen && n===16)assert(!p.hasBall && a.released && G.ball.state==='shot','第16帧应已出手');
     if(screen ? n<2 : ![4,6,8,10,12,15,18,20].includes(n)) continue;
     const k=PH.dishRig(p);
     const legs=['footL','footR','kneeL','kneeR','head','shR','shL'], arms=['handR','handL','elR','elL'];
@@ -70,7 +81,7 @@ function separate(layer) {
 // --screen C1.json 另测经理人固定机位。体型、服装、时钟和左右手都不参与区分。
 if (process.argv[2]==='--screen') {
   const profile=JSON.parse(require('node:fs').readFileSync(process.argv[3],'utf8'));
-  PH.TUNE.load(profile.tune || profile,profile.cur);
+  for(const P of [PH,cadence]) P.TUNE.load(profile.tune || profile,profile.cur);
   const R=PH.render, c=Object.fromEntries(PH.MANAGER_CAM.map(d=>[d.f,PH.TUNE.get(d.k)]));
   const a=c.pitch*Math.PI/180, top=R.HOOP.y-6.75, py=R.HOOP.y-5.6;
   const poses=[...groups.id.values()].map(card=>Float32Array.from(isolate('id',card,true)));
@@ -86,10 +97,10 @@ if (process.argv[2]==='--screen') {
     return clip;
   });
   const order=[7,8,9,10,5,6,4,0,1,2,3];
-  function differs(p,q,min2) {
-    for(const j of order) {
+  function differs(p,q,min2,joints,n) {
+    for(const j of joints) {
       let frames=0;
-      for(let i=2*j;i<p.length;i+=22){
+      for(let i=2*j;i<n*22;i+=22){
         const dx=p[i]-q[i],dy=p[i+1]-q[i+1];
         frames=dx*dx+dy*dy>=min2 ? frames+1 : 0;
         if(frames>=3)return true;
@@ -98,14 +109,20 @@ if (process.argv[2]==='--screen') {
     return false;
   }
   // 依原名单顺序贪心保留。每个新增样本都要和此前所有保留样本有一处持续差异。
-  const counts={};
-  for(const px of [3,4,5,6]){
+  function compare(joints,frames,px) {
     const keep=[];
-    for(const row of tracks) if(keep.every(q=>differs(row,q,px*px)))keep.push(row);
-    counts[px]=keep.length;
+    for(const row of tracks) if(keep.every(q=>differs(row,q,px*px,joints,frames)))keep.push(row);
+    return keep.length;
   }
-  console.log('同体型 30Hz 连续三帧',R.W,R.H,c,tracks.length,counts);
-  assert(counts[4]>=2000,'4 像素持续差异不足 2000 组');
+  const all=compare(order,22,4), pre={}, arm={};
+  for(const px of [3,4,5,6]) {
+    pre[px]=compare(order,14,px);
+    arm[px]=compare(order.slice(0,7),14,px);
+  }
+  const handsAndElbows=compare(order.slice(0,4),14,4), hands=compare(order.slice(0,2),14,4);
+  console.log('同体型 30Hz 连续三帧',R.W,R.H,c,tracks.length,{all,pre,upper:arm,handsAndElbows,hands});
+  assert(all>=2000,'4 像素持续差异不足 2000 组');
+  assert(pre[4]>=2000 && arm[4]>=2000,'离手前全身与上身单独计数均应超过 2000 组');
   return;
 }
 
@@ -114,13 +131,15 @@ PH.render.init({getContext:()=>({fillRect(x,y,w,h){ if(this.fillStyle==='#e3d6b9
 function actual(card) {
   const {p,tick,a,G}=prep(PH,card.key), s=personalShot(card), label=card.key+' '+s.id;
   assert.equal(a.personalShot?.id,s.id,label);
-  assert.equal(a.F,SF[card.form],label+' 旧时钟');
+  assert.equal(a.F,SF[card.form],label+' 基础包');
+  assert.equal(gm.standingShotMs(card),Math.round(a.ideal*1000),label+' 详情和场上时钟');
+  if(s.tempo!==1)assert(Math.abs(a.ideal*60-Math.round(a.ideal*60))<1e-8,label+' 不能按帧到达理想点');
   assert.equal(!!a.lefty,!!card.lefty,label+' 惯用手');
   if(a.lefty)stats.left++;
   const main=a.lefty?'L':'R', guide=a.lefty?'R':'L';
   let done=0,frames=0;
   for(let n=1;n<40;n++){
-    tick(false,0,{a1:a.t+1/30<a.ideal});
+    tick(false,0,{a1:a.t+1/30+1e-9<a.ideal});
     if(!a.released){
       if(p.pose.shotGather)continue;
       const k=PH.dishRig(p), b=G.ball, pos=[b.x,b.y,b.z];
@@ -164,12 +183,12 @@ console.log(stats);
 // 与首次提供四套情境投篮的后续稳定版对照，固定相同球员、输入、防守和随机数。
 const prev=loadVersion('1cec278'), planted=loadVersion('944a624');
 const pixels=[];
-for (const P of [PH,prev,planted]) P.render.init({getContext:()=>({fillRect(x,y,w,h){pixels.push([this.fillStyle,y,h]);}})});
+for (const P of [PH,prev,planted,cadence]) P.render.init({getContext:()=>({fillRect(x,y,w,h){pixels.push([this.fillStyle,y,h]);}})});
 function sample(P,key,opts={}) {
   const {a,p,tick,G}=prep(P,key,{hz:120,...opts}),dt=1/120;
   const pose=[],meter=[],upper=[];
   for(let n=0;n<130;n++){
-    tick(false,0,{a1:a.t+dt<a.ideal+(opts.error||0)});
+    tick(false,0,{a1:a.t+dt+1e-9<a.ideal+(opts.error||0)});
     pixels.length=0;
     P.render.drawMeter(p,{x:100,y:120,s:60});
     const tip=pixels.find(f=>f[0]==='#ffffff'), green=pixels.find(f=>f[0]==='#1f8a3c');
@@ -200,10 +219,12 @@ function sample(P,key,opts={}) {
   throw Error(key+' 未离手');
 }
 const delta=(a,b)=>Math.max(...a.pose.slice(0,b.pose.length).map((row,i)=>Math.max(...row.map((v,j)=>distance(v,b.pose[i][j])))));
-const needle=(a,b)=>Math.max(...a.meter.map((v,i)=>Math.abs(v-b.meter[i])));
+const needle=(a,b)=>Math.max(...a.meter.slice(0,b.meter.length).map((v,i)=>Math.abs(v-b.meter[i])));
 function paired(key,opts={}) {
   const a=sample(prev,key,opts), b=sample(PH,key,opts);
-  sameRelease(a.result,b.result,key+' '+JSON.stringify(opts));
+  const prior=sample(cadence,key,opts);
+  sameRelease(a.result,prior.result,key+' '+JSON.stringify(opts));
+  tempoRelease(prior.result,b.result,b.a,personalShot(ARCH[key]),120,opts.error);
   const move=delta(a,b), meter=needle(a,b);
   if(b.a.shotVariant) {
     assert.equal(a.a.shotVariant,b.a.shotVariant);

@@ -5344,7 +5344,15 @@
     if (a.meter?.beats?.stages) {
       // 提前松键也以实际离手帧为随挥起点，不能用送球进度近似伸臂长度。
       const side = a.lefty ? 'L' : 'R', sh = releaseRig['sh'+side];
-      a.releaseReach = Math.hypot(...releaseRig['hand'+side].map((v,i) => v-sh[i]));
+      const wrist=releaseRig['hand'+side], elbow=releaseRig['el'+side];
+      a.releaseReach = Math.hypot(...wrist.map((v,i) => v-sh[i]));
+      const length=Math.hypot(...elbow.map((v,i)=>v-sh[i]))+Math.hypot(...wrist.map((v,i)=>v-elbow[i]));
+      a.releaseExtension = a.releaseReach / length;
+      // 在蹬地前强行松键，胸口还在向上走。辅手从实际离球位置撤出，不能让上升中的肩膀把它再次推过球心。
+      if (a.relT<a.jT && pl.pose.shotLine) {
+        const hand=releaseRig[a.lefty ? 'handR' : 'handL'];
+        a.earlyGuide=[hand[0]-pl.x,hand[1]-pl.y,hand[2]-pl.z];
+      }
     }
     trackShotContact(pl, a, hp);
     a.shootingFoul = shootingFoul(pl, df, a, ci, kind, inCls);
@@ -6475,8 +6483,12 @@
     return 1+.145*Math.tanh((ground+hands)*4.3);
   }
   function jumpIdealTime(pl,form,standard=true) {
-    const tempo=standard ? personalShot(pl.arch).tempo : 1;
-    return CFG.shotIdeal * form.sp * tempo * bk(pl, 'quick', K.bgQuickT);
+    const arch=pl.arch, base=ARCH[arch.baseKey || arch.key] || arch;
+    const tempo=standard ? personalShot(base).tempo : 1;
+    const ideal=CFG.shotIdeal * form.sp * tempo * bk(pl, 'quick', K.bgQuickT);
+    // 正式比赛每秒读 60 次输入。只有新增的个人节奏吸附到可松键的那一拍，
+    // 保证原地起投时即使重防绿窗不足一帧，也能命中最佳点。绿窗和判定不扩大。
+    return tempo===1 ? ideal : Math.round(ideal*60)/60;
   }
   // 段式由原动作的定球偏好决定。连续上举、眉前短顿和额前悬停共用同一条判定时钟。
   const shotParts = f => !f.two ? 1 : f.motion.top >= .59 ? 1.5 : 2;
@@ -6703,12 +6715,14 @@
     // 移重心带动投篮兜横收，蹬地后的球沿投篮肩回正。窄站贴身，宽站从髋外侧兜起。
     const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive], air=SHOT_AIR[s.air];
     const tuck=sm(clamp(t/.095,0,1))*(1-send), turn=4*up*(1-up);
-    const hip=.48*step[9] + .20*(step[3]+step[6]-.36);
-    const arc=lerp(hip,.32*drive[8],up)+turn*.19*(drive[9]-step[9]);
-    const lane=arc*(1-up)+up*(.20*air[8]+.35*(f[1]-.14));
-    line.x = lerp(line.x,side*(pos(1)-.19*b.cross*early),.84)+side*H*lane*tuck;
-    const depth=.35*(step[7]-.22)*(1-up)+.22*(drive[7]-.14)*turn;
-    line.y = lerp(line.y,pos(2)+(a.plant==='brake'?.10:.035*b.cross)*dip,.74)+H*depth*tuck;
+    const hip=.62*step[9] + .28*(step[3]+step[6]-.36);
+    const shift=.17*(drive[3]-drive[6])+.35*(drive[9]-step[9]);
+    const arc=lerp(hip,.44*drive[8],up)+turn*shift;
+    const lane=arc*(1-up)+up*(.37*air[8]+.56*(f[1]-.14)-.23*air[9]);
+    line.x = lerp(line.x,side*(pos(1)-.19*b.cross*early),.84)+side*H*(lane+.24*turn*(u[4]-u[1]))*tuck;
+    const depth=.45*(step[7]-.22)*(1-up)+.34*(drive[7]-.14)*turn;
+    // 身体前倾、出手臂伸得远，球在眉侧就要先向前带。直臂高举则靠近额角。
+    line.y = lerp(line.y,pos(2)+(a.plant==='brake'?.10:.035*b.cross)*dip,.74)+H*(depth+.47*(f[2]-.26)*up+.36*turn*(u[5]-u[2]))*tuck;
     line.z = lerp(line.z,pos(3)+(a.plant==='catch'?.09:-.035)*dip,.59);
     return line;
   }
@@ -6856,6 +6870,10 @@
     line.rise = ready;
     line.peel = .66*send;
     if (a.releaseReach != null) line.reach = a.releaseReach;
+    if (a.earlyGuide) {
+      line.earlyGuide=a.earlyGuide;
+      line.withdraw=clamp((a.t-a.relT)/Math.min(.075,m.snap*.001),0,1);
+    }
     line.finish = f[2] + .44*m.forward;
     // 低接和急停也保留球员的引球侧与跟随手，脚下情境不覆盖个人动作。
     if (!a.personalShot) {
@@ -6866,16 +6884,25 @@
     const step=SHOT_PLANT[s.plant], drive=SHOT_DRIVE[s.drive];
     const t = a.relT ?? a.t;
     // 动程与蹬伸分开。低收深屈先合球，短程提球提前上举；高接球不再向下压。
-    const delay=clamp(.13*(step[2]+step[5]-1.65) + .42*u[11] + .08*(drive[7]-.15),-.055,.072);
+    const delay=clamp(.14*(step[2]+step[5]-1.65) + .48*u[11] + .11*(drive[7]-.15),-.055,.072);
     const blend=a.personalShot ? 1 : .42;
-    const eye=Math.min(.209+delay*blend,b.set-.032);
-    const start=.055+delay*.60*blend;
+    const eye=Math.min(.211+delay*blend,.246,b.set-.032);
+    const start=.048+delay*.45*blend;
     const prep = sm(clamp((t-start)/Math.max(.08,eye-start),0,1));
     const rise = clamp((t-eye)/(b.set-eye),0,1);
-    const z = set + blend*(.14*drive[9]+.15*(f[3]-.46)) - (.082+.12*(set-.42))*(1-rise);
+    // 向上拔起时球先领路，前倾时先收在额前。伸腕后仍落在原有的出手线上。
+    const air=SHOT_AIR[s.air];
+    const shelf=.18*drive[9]+.22*(f[3]-.46)-.27*air[7]*ready*(1-rise);
+    // 辅手肘随接球一侧打开，到定球时提前让出送球线；两侧肘部不再等比摆动。
+    const cradle=(step[1]-step[4])*.86 + (drive[3]-drive[6])*.96;
+    const spread=(f[7]-.28)*.96 + .68*(air[3]-air[6]);
+    line.guideElbow=lerp(cradle,spread,up);
+    // 合球时由惯用侧肩先引球或双肩同时上举。到伸腕时收回额外肩差。
+    line.leadShoulder=clamp(.66*(drive[1]-drive[4])+.42*(air[1]-air[4])+.3*step[9],-.26,.26)*flare;
+    const z = set + blend*shelf - (.082+.12*(set-.42))*(1-rise);
     line.z = lerp(line.z,H*lerp(z,end,send),prep);
     // 低位弱侧接球的横收持续到起跳，进入定球后回到与同侧相同的出手线。
-    if (a.personalShot && b.cross) line.x -= side*.115*b.cross*(1-sm(clamp((t/b.jump-.68)/.34,0,1)));
+    if (a.personalShot && b.cross) line.x -= side*.133*b.cross*(1-sm(clamp((t/b.jump-.68)/.34,0,1)));
     line.y = lerp(line.y,H*lerp(.212+.53*(u[8]-.25),.228+.66*(f[2]-.26),send),.76*ready);
     return line;
   }
@@ -13272,7 +13299,9 @@
         // 低位收肘随站姿，立肘随肩线，最后收回投篮手下方。
         const step=SHOT_PLANT[style.plant], drive=SHOT_DRIVE[style.drive], out=SHOT_FINISH[style.finish];
         const b=a.meter.beats, up=PH.shotP.progress(b,a.ideal,a.relT ?? a.t).up;
-        const open=lerp(.62*step[8]-.4*step[9], .55*drive[8]+.8*out[5]-.08,up);
+        // 侧蹬时先给前臂留出空间，球到眉侧前收肘，伸臂时不再向外摆。
+        const flare=(drive[2]-drive[5])*.52 + (step[3]-step[6])*.47;
+        const open=lerp(.78*step[8]-.52*step[9], .69*drive[8]+out[5]-.10,up)+4*up*(1-up)*flare;
         P.shotElbow = .14*P.shotElbow + .86*SHOT_UPPER[style.upper][10] + open;
       }
     } else if (!release && P.shotElbow != null) delete P.shotElbow;
@@ -13303,6 +13332,7 @@
       const cap=PH.Brain3?.neckLimit ?? 1.36;
       const from=P.shotLook ?? P.neckYaw ?? 0;
       P.shotLook = clamp(from+clamp(aim-from,-13*dt,13*dt),-cap,cap);
+      if (P.neckYaw!=null) P.neckYaw=P.shotLook;
     } else if (P.shotLook!=null) delete P.shotLook;
     if (swing && pl.action === swing) updateAction(pl, inp, dt, shootPress);
     else if (a?.type === 'steal' && a.path) stealPalm(pl,a,dt);
@@ -13531,7 +13561,11 @@
     } else if (p.shotPhase != null) {
       if (!a && pl.blkR?.airShot && pl.anim === 'stun' && p.shotPhase < 1.5) {
         // 封盖只打断出手。沿用上一帧的起跳方式，落地后用约 0.13 秒交还给踉跄步。
-        p.shotPhase = pl.z > 0 ? flightPhase(pl) : Math.max(1,p.shotPhase) + dt/.26;
+        if (pl.z>0) {
+          // 被盖时若双腿仍在收拢，按 0.12 秒收脚的速率接入，随后赶上真实腾空进度。
+          const rate=lerp(.20/.12,4,sm(stridePhase(p.shotPhase,.14,.32)));
+          p.shotPhase=Math.min(flightPhase(pl),p.shotPhase+rate*dt);
+        } else p.shotPhase=Math.max(1,p.shotPhase)+dt/.26;
         p.shotFree = 1;
         p.shotFade = 1-sm(stridePhase(p.shotPhase,1,1.5));
       } else if ((a?.type==='airPass' && a.source==='shot' || a?.type==='fake' && !a.postFake) && a.t < .12) {
@@ -14198,7 +14232,9 @@
     else if (an === 'win') {
       // 进球时可能刚换完支撑脚，先完成摆臂，再把手举过头顶。
       const w=Math.sin(G.time*9), up=pl.pose.shotLand?.follow ? sm(stridePhase(t,0,.22)) : 1;
-      const win={lean:-.05,aLp:2.8+.2*w,aLe:.2,aRp:2.8-.2*w,aRe:.2,aLq:.3,aRq:.3,lB:.3+.2*w,rB:.3-.2*w};
+      // 跟步中保持两膝对称，最后一脚踩稳后再接庆祝的交替屈膝。
+      const sway=pl.pose.shotLand?.follow ? 0 : .2*w;
+      const win={lean:-.05,aLp:2.8+.2*w,aLe:.2,aRp:2.8-.2*w,aRe:.2,aLq:.3,aRq:.3,lB:.3+sway,rB:.3-sway};
       for (const n in win) T[n]=up===1 ? win[n] : lerp(T[n],win[n],up);
     }
     else if (an === 'cel') {
