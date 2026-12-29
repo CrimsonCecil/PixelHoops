@@ -2119,7 +2119,7 @@
       for (const s of ['L', 'R']) k['knee' + s] = bendKnee(k['hip' + s], k['knee' + s], k['foot' + s], th, sh);
     }
     // 改传时脚和髋保留原投篮 / 冲筐方向，肩带、胸和双臂绕髋转向接球人。
-    const torsoTurn = P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist;
+    const torsoTurn = upperTurn(P);
     if (torsoTurn) {
       const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
@@ -2151,8 +2151,9 @@
     return k;
   }
   PH.rig = rig;
-  const torsoYaw = p => p.face + (p.pose.yaw || 0) + (p.pose.dishTwist || p.pose.laneTwist || p.pose.stripTwist || p.pose.stealTwist || 0);
-  PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook || p.pose.stripLook || 0);
+  const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || P.lookTwist || 0;
+  const torsoYaw = PH.torsoYaw = p => p.face + (p.pose.yaw || 0) + upperTurn(p.pose);
+  PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook ?? p.pose.stripLook ?? p.pose.neckYaw ?? 0);
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
@@ -2759,7 +2760,7 @@
   const HAIR_NAPE = { high: .57, twists: .77, curls: .88, buzz: 0.73, receding: 0.68, crop: 0.72, fade: 0.7, curlfade: 0.76, braids: 0.8, longbraids: 0.84,
     afro: 0.84, curly: 0.79, locks: 0.84, long: 0.82, swept: 0.77, wispy: 0.68 };
   const NAPE_TAPER = { buzz: 0.12, receding: 0.055, crop: 0.07, fade: 0.24, curlfade: 0.17, short: 0.1 };
-  function drawHead(c, C, x, y, size, facing, fs = headForm(C)) {
+  function drawHead(c, C, x, y, size, facing, fs = headForm(C), tracking = false) {
     const w = Math.max(5, Math.round(size * fs.w)), h = Math.max(5, Math.round(size * fs.h));
     const left = Math.round(x - w / 2), top = Math.round(y - h / 2);
     const back = Math.sin(facing), away = back > 0.35, side = Math.cos(facing), profile = Math.abs(side) > 0.45;
@@ -2773,9 +2774,10 @@
     const earY = h * 0.49, earW = Math.max(1, Math.round(w * 0.09));
     const oblique = fs.points && w >= 10 ? clampR((Math.abs(side) - .42) / .58, 0, 1) : 0;
     // 最远景头部只剩五六格。耳朵收进脸缘，避免两格耳廓和两格描边盖过肩膀。
+    const glance=tracking && !away && w<=12 && Math.abs(side)>.13;
     if (oblique < .35 && (!fs.points || w>=7)) {
-      if (!profile || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
-      if (!profile || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
+      if (!(profile || glance) || side > 0) px(-earW, earY, earW+1, h * 0.22, dark);
+      if (!(profile || glance) || side < 0) px(w-1, earY, earW+1, h * 0.22, dark);
     }
     if (st === 'twists') {
       // 短发束从发际向外散开。即使远景一束只剩一格也保留不等长的轮廓。
@@ -2979,13 +2981,26 @@
         px(ex, earY+h*.17, earW-1, 1, dark);
       }
     }
+    // 斜后方也应看得出是在看左侧还是右侧。远景保留一格耳廓和迎向该侧的脸缘。
+    if (tracking && away && Math.abs(side)>.5) {
+      const turn=clampR((Math.abs(side)-.5)/.43,0,1);
+      const width=Math.max(1,Math.round(w*(.08+.26*turn)));
+      const edge=side<0 ? 0 : w-width, ear=side<0 ? width : w-width-earW;
+      px(edge,h*.36,width,h*.39,skin);
+      px(ear,h*.51,earW,h*.2,dark);
+      px(ear,h*.54,earW,h*.12,shade(skin,1.18));
+      if (turn>.42) {
+        px(side<0 ? 0 : w-1,h*.46,1,1,'#211620');
+        px(side<0 ? 0 : w-1,h*.56,1,h*.12,shade(skin,1.25));
+      }
+    }
     const headBand=mark?.band||C.band;
     if (headBand) {
       px(0, h * 0.22, w, h * 0.1, headBand);
       if (!bound&&h >= 15) px(0, h * 0.22, w, 1, shade(headBand, 1.16));
     }
     if(bound){
-      PH.boundInk.features(c,C,bound,left,top,w,h,facing);
+      PH.boundInk.features(c,C,bound,left,top,w,h,facing,glance);
       c.restore();
       if(!away && C.beard==='long'){px(w*.16,h*.89,w*.68,h*.19,hr);px(w*.24,h,w*.52,h*.19,hr);}
       return top+h*.49;
@@ -3349,7 +3364,7 @@
       if (g.carry) {
         ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false);
       } else if (g.head) {
-        drawHead(paint, C, J.head.x, J.head.y, headSize, PH.headYaw(pl) + cam.yaw, fs);
+        drawHead(paint, C, J.head.x, J.head.y, headSize, PH.headYaw(pl) + cam.yaw, fs, pl.pose.neckYaw!=null);
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));

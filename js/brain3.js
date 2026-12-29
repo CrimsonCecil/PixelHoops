@@ -35,10 +35,24 @@
   function eyes() {
     return { gaze: undefined, look: null, seen: new Map() };
   }
-  function turnGaze(p, gaze, target, vision, dt) {
+  // 扭头到极限后还可以斜眼看。无球跑位能侧开肩回看，带球时要给运球手留空间。
+  const neckLimit = 1.36, eyeLimit = .5;
+  const peripheralAngle = vision => ((89 + vision * 37) * Math.PI) / 180;
+  const shoulderLimit = p => p.hasBall ? .76 : .98;
+  const canTurn = p => !p.stun && !p.action && !p.post && !p.screen3 && !p.pose.passHands &&
+    !p.pose.laneTwist && !p.pose.stealTwist && p.z<.05;
+  function sight(axis, goal, shoulders=0) {
+    const span = neckLimit + eyeLimit + shoulders;
+    return wrap(axis + limit(wrap(goal - axis), -span, span));
+  }
+  function trackPoint(p, gaze, target, vision, dt) {
+    if (p.fixedLook!=null) return p.fixedLook;
     const aim = target ? Math.atan2(target.y - p.y, target.x - p.x) : p.face;
     const turn = (3.6 + 2.4 * vision) * dt;
     return wrap(gaze + limit(wrap(aim - gaze), -turn, turn));
+  }
+  function turnGaze(p, gaze, target, vision, dt) {
+    return sight(PH.torsoYaw(p),trackPoint(p,gaze,target,vision,dt));
   }
   function makeSnapshot({ G, A, GM, T, jumperDelay }, profiles) {
     return Object.freeze(
@@ -73,6 +87,9 @@
           ...profiles[p.id],
           ...point(p),
           face: p.face,
+          torso: PH.torsoYaw(p),
+          canTurn: canTurn(p),
+          fixedLook: p.pose.dishLook!=null || p.pose.stripLook!=null ? PH.headYaw(p) : null,
           body: A.powOf(p),
           stance: !!p.stance,
           post: !!p.post,
@@ -180,8 +197,11 @@
       t = self.t,
       up = t.vision;
     const half = ((48 + up * 26) * Math.PI) / 180,
-      wide = ((89 + up * 37) * Math.PI) / 180;
-    E.gaze = turnGaze(self, E.gaze ?? self.face, E.look, up, 1 / 60);
+      wide = peripheralAngle(up);
+    // 跑动中切换支撑脚时不要丢掉原本想看的点。只用肩颈实际上能到达的方向更新记忆。
+    E.goal = trackPoint(self, (self.hasBall ? E.gaze : E.goal) ?? E.gaze ?? self.face, E.look, up, 1 / 60);
+    // 上身有专属动作时按实际肩向观察。其余时候只允许本拍已打开的角度再加一帧转肩行程。
+    E.gaze = self.fixedLook ?? sight(self.torso, E.goal, self.canTurn ? .1 : 0);
     const others = [];
     for (const q of world) {
       if (q.id === id) continue;
@@ -2139,6 +2159,7 @@
       mem.screenRhythm = null;
       mem.lastCall = -Infinity;
       mem.showBall = null;
+      mem.glance = null;
       mem.flipAngle = null;
       // 只记得自己真的跑过的路线，接回时仍须重新判断脚下射程和扑防。
       mem.spacingCatch = own && p.receiving && (mem.intent?.route==='pop' || mem.intent?.route==='spread');
@@ -3462,6 +3483,23 @@
           o.value -= .34*clamp((.92-cut)/.36);
         }
       }
+      // 运球发起者可以先看一眼空侧，和其他选项一起比较。只花一次观察时间，
+      // 不预订下一招。队友真跑空了仍可传球，领防移步后也能改从另一边突。
+      let lookOff;
+      if (!p.dead && !p.busy && !p.post && !p.receiving && !view.pick && !link && !view.command &&
+          !view.afterCheck && !options.some(o=>o.link && !o.blocked) && !mem.handles && !mem.feint &&
+          !open && !behind && !pressured && clock>5 && d>4.6 && gap>(mem.glance ? 1 : 1.4) &&
+          gap<2.5 && speed(p)<2 && r.hnd>.76 && t.passIQ>.72 &&
+          mem.passRoll<.32*t.pass+.25*p.play.create && (!mem.glance || f<mem.glance.end)) {
+        const move=options.find(o=>!o.blocked && o.route==='angle');
+        const across=q=>h.x*(q.y-p.y)-h.y*(q.x-p.x);
+        lookOff=move && fresh.find(q=>(!mem.glance || mem.glance.to===q.id) && dist(p,q)>3 &&
+          Math.abs(across(q))>.55*dist(p,q) && room(defs,q,.12)>1.7 && lane(p,q,defs,.16)>.68);
+        if (lookOff) {
+          const follow=mem.glance && options.find(o=>!o.blocked && o.kind==='handle' && !o.route);
+          add('wait',Math.max(move.value,follow?.value||0)+.06*t.pass,'看向空侧，观察领防是否抢线',{route:'lookOff'});
+        }
+      }
       const out = finish(mem.focus, attack.driving && attack.beat && collapse > 0 && attack);
       if (out.kind === 'post') {
         mem.low ??= {start:f, depth:d, fakes:p.postFakes};
@@ -3489,6 +3527,10 @@
         out.look = xy(opening);
       }
       if (out.kind === 'pass') out.look = xy(out.target);
+      if (out.route==='lookOff') {
+        mem.glance ??= { to:lookOff.id, end:f+18 };
+        out.look=xy(lookOff); out.showLook=true;
+      } else if (mem.glance) mem.glance.end=f;
       return out;
     }
     const holder = fresh.find((q) => q.hasBall);
@@ -4456,12 +4498,15 @@
     function clearStep(p, dt) {
       session.coverage = null;
       if (states) reset();
+      session.sight = [];
       if (p.ctrl !== 'cpu' || GM.distHoop(p) < 4.5) { clearing = null; return; }
       if (clearing?.player !== p) clearing = { player: p, gaze: p.face };
       clearing.gaze = turnGaze(p, clearing.gaze, H, clamp(p.tendency.vision), dt);
+      session.sight[p.id] = { angle: clearing.gaze };
     }
     function reset() {
       clearing = null;
+      session.sight = [];
       session.coverage = null;
       session.guardEyes = [];
       check = null;
@@ -4474,6 +4519,7 @@
     let roll, active;
     function step(h) {
       const out = [];
+      session.sight = [];
       // 一旦离开开球点、做动作或交球，退回弧顶也不再是原先的静止站位。
       if (check && (h !== check.owner || T.pass || h.action || dist(h, check) >= .9)) check = null;
       // 每一拍按实际控制权选人。所有人都出现在观察中，真人和正在执行指定配合的人不领自主输入。
@@ -4492,6 +4538,7 @@
             const eye = states[p.id].eye;
             if (p === pass.to) eye.look = H;
             observe(snapshot, p.id, eye, frame);
+            session.sight[p.id] = { angle: eye.gaze };
           }
         }
         for (const p of off) {
@@ -4648,7 +4695,10 @@
           c = choices[i],
           st = states[i],
           a = p.action;
-        st.eye.look = c.look;
+        // 上下步跨出后回看篮筐，不继续追着上一拍假投所晃过的防守人扭头。
+        st.eye.look = c.kind==='upstep' || a?.kind==='uu' ? H : c.look;
+        // 顺下时肩膀要跟进攻路线，只跟当前看得见的方向，避免提前拧向身后的目标。
+        session.sight[i] = { angle: st.eye.gaze, aim:c.route==='roll' ? null : st.eye.goal, show: c.showLook };
         const o = (out[i] = A.zeroInp());
         // 只有实际开始送臂才中断原出手。球在离手前仍可被切掉。
         if (p === h && c.kind === 'pass' && c.route === 'dish' && send(p,G.players[c.to],c.pass,null,c)) continue;
@@ -4730,5 +4780,5 @@
     return session;
   }
 
-  PH.Brain3 = { create };
+  PH.Brain3 = { create, turnGaze, sight, neckLimit, shoulderLimit, canTurn, peripheralAngle };
 })();

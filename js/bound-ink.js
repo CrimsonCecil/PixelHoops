@@ -131,7 +131,7 @@
    mccain:'open', magicjohnson:'open', edwards:'soft', wemby:'hooded',
  };
  const defaultTraits = [null, 0, 'straight', 0, 0];
- function features(c, C, p, x, y, w, h, f) {
+ function features(c, C, p, x, y, w, h, f, glance=false) {
    const back = Math.sin(f);
    if (back > .35) return;
    const mark = details(C), skin = C.skin[1], side = Math.cos(f), front = max(0,-back);
@@ -190,7 +190,8 @@
      const center = mid + s * half - side * w * max(0,.86-front)*.12;
      const ex = cl(round(center-W*.5), 0, w-W);
      const pw = max(1, W<=3 ? 1 : round(W*(sleepy ? .57 : .51)));
-     const px = cl(round((W-pw)*(.5+.32*side) - (W===2 && front>.85 ? s*.25 : 0)),0,W-pw);
+     // 比赛远景只有两格眼宽。侧看时两眼同向，正视时保留原来的聚焦。
+     const px = cl(round((W-pw)*(.5+.32*side) - (W===2 && front>.85 && !glance ? s*.25 : 0)),0,W-pw);
      const outerLeft = s < 0;
      if (!tiny && !C.mask) {
        const extra = high && (brow > .65 || focus || low || weight===1) ? 1 : 0;
