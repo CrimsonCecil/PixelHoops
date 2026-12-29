@@ -15,7 +15,7 @@ if(arg('profile'))PH.TUNE.load(JSON.parse(fs.readFileSync(arg('profile'))));
 // #567 的换队组在设置防守朝向时，进攻人尚未搬到测试位置。保留原始输入复核 157 次机会。
 // 正常换队固定为面向实际持球点，两个更新顺序必须从同一姿态起步。
 const legacyFacing=process.argv.includes('--legacy-facing'),dt=1/60;
-function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,dy=1.15,pace=3.8,chin=false,at=-1,sd=7152,mode='auto',delay=0,detail=false}={}){
+function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,dy=1.15,pace=3.8,chin=false,help=false,at=-1,sd=7152,mode='auto',delay=0,detail=false}={}){
   T3.stop();gm.seed(seed=sd);
   const slots=[off,'klay','markkanen',def,'holiday','jjj'].map((arch,i)=>({arch,role:i===3&&mode==='auto'?'cpu':'human'}));
   if(reverse) slots.push(...slots.splice(0,3));
@@ -34,6 +34,11 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
   Object.assign(G.ball,{x:h.x,y:h.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false,poke:null});A.pickup(h);G.needClear=false;
   Object.assign(T,{marks,acquired:30,defTeam:1-Number(reverse),nextPass:29.7,nextPick:29.5,cover:null,swap:null,lastPass:null,pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null,guardFrames:[],screenMarks:new Map()});
   Object.assign(h,{gotT:30,catchDribbled:true,gaUsed:true,gather:false,dribDead:false});
+  if(help){
+    // 只交换原防守职责，脚下位置、速度和持球输入完全相同。实际是否补到由大脑决定。
+    const wing=M[h.id+1],guard=M[d.id+1];
+    marks.set(d,wing);marks.set(guard,h);d.opp=wing;guard.opp=h;
+  }
   d.ai.stealCd=0; // 已开赛 30 秒，开场抢断冷却已经结束。
   if(chin) h.chinT=G.time+gm.K.rbChinT;
   gm.seed(seed=sd);
@@ -49,6 +54,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
       ins[p.id]={...A.zeroInp(),mx:x/l,my:y/l,sprint:true};
     }
     T3.tick(dt,ins);
+    if(T.cover?.helper===d&&T.cover.took&&d.opp===h)r.took??=f;
     if(!a&&h.action){r.start=f;a=h.action;r.kind=a.type;r.v=a.v;r.hand=a.hand}
     if(a&&d.ai.cutRead===a) r.legal??=f;
     if(a?.inSteps===false)r.plant??=f;
@@ -65,6 +71,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
       r.hz=rd(G.ball.z);
     }
     if(G.ball.poke?.by===d.id)r.poke??=f;
+    if(G.floats.some(x=>x.pid===d.id&&x.prominent&&x.text==='切球破坏'))r.swipeLabel??=f;
     if(G.stats[d.id].blk&&!r.block){r.block=f;r.blockState={wasShot:G.ball.wasShot,poke:!!G.ball.poke,kind:G.ball.state,info:G.lastShot?.blocked,cut:!!G.lastShot?.stripBlock,owner:G.lastShot?.who===h.id,ina:G.stats[h.id].ina,lk:G.ball.lk?.id}}
     if(G.ball.state==='shot') r.release??=f;
     if(detail) console.log(f,JSON.stringify(pre),h.action?.type,d.action?.type,G.ball.state,G.ball.poke?.by);
@@ -75,7 +82,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
   return r;
 }
 if(require.main!==module){module.exports={run,gm,arg};return}
-if(trace) console.log(run({reverse:process.argv.includes('--reverse'),off:arg('off','peterson'),def:arg('def','caruso'),mode:arg('mode','manual'),depth:+arg('depth',3.1),pace:+arg('pace',3.8),chin:process.argv.includes('--chin'),side:+arg('side',1),at:arg('at')==='rise'?'rise':+arg('at',7),delay:+arg('delay',0),dx:+arg('dx',.8),dy:+arg('dy',1.15),sd:+arg('sd',7152),detail:true}));
+if(trace) console.log(run({help:process.argv.includes('--help-side'),reverse:process.argv.includes('--reverse'),off:arg('off','peterson'),def:arg('def','caruso'),mode:arg('mode','manual'),depth:+arg('depth',3.1),pace:+arg('pace',3.8),chin:process.argv.includes('--chin'),side:+arg('side',1),at:arg('at')==='rise'?'rise':+arg('at',7),delay:+arg('delay',0),dx:+arg('dx',.8),dy:+arg('dy',1.15),sd:+arg('sd',7152),detail:true}));
 if(!trace){
   const rows=[], examples={}, group=(label,opts)=>{
     const cases=Array.from({length:n},(_,i)=>run({...opts,sd:7152+i*1289}));
