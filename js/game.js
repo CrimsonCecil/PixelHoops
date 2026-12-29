@@ -7148,6 +7148,16 @@
       const from = scoopLocal(pl,[held.x,held.y,held.z]);
       const travel = Math.hypot(from[0],from[1]-.38,from[2]-pl.h*.7);
       a.shotPickup = { from, span:clamp(travel/9,.06,.155) };
+      if (v==='pullup' && !cs && pl.anim==='run') {
+        // 运球时辅手在护球，不应在按键第一帧就跳到篮球上。保留原有肩肘掌与胸口的相对位置。
+        const k=PH.dishRig(pl), c=Math.cos(pl.face), s=Math.sin(pl.face);
+        const arm={};
+        for (const joint of ['shL','shR','elL','elR','handL','handR']) {
+          const [x,y,z]=k[joint].map((v,i)=>v-k.chest[i]);
+          arm[joint]=[s*x-c*y,c*x+s*y,z];
+        }
+        a.shotPickup.arm=arm;
+      }
       if (pl.pose.passHands?.receive && !a.postOrigin) a.shotPickup.face = pl.face;
     }
     if (!V.hook && !V.post && !a.postOrigin && !softSkill) {
@@ -13461,6 +13471,10 @@
         P.yaw = lerp(clamp(-d,-1.15,1.15),P.yaw || 0,mix);
       }
       P.shotGather = { from, mix };
+      if (pickup.arm && pickupTime<.066) {
+        P.shotGather.arm=pickup.arm;
+        P.shotGather.blend=1-sm(pickupTime/Math.min(.066,pickup.span));
+      }
       // 运球接侧蹬的起点是实际球位。此时篮球可能刚离开地面，不能提前拉到手臂可及的高度。
       if (a.movingForm && !pickup.fromHandle) P.shotGather.recover = true;
     } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .5) {

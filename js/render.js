@@ -2352,6 +2352,19 @@
         const align=side===main && path?.reach!=null ? 1 : path?.peel!=null ? hold*gather : 0;
         turnShotElbow(k,side,f,turn*hold*gather*(1-roll*.65),align,side===guide);
       }
+      const take=pl.pose.shotGather;
+      if (take?.arm && path?.reachBall) {
+        // 沿用最后一拍运球的手位，双掌各自迎向正在回弹的球，球心仍由真实运球位置起步。
+        const c=Math.cos(pl.face), s=Math.sin(pl.face);
+        const local=([x,y,z])=>[s*x+c*y,-c*x+s*y,z];
+        const old=part=>local(take.arm[part+side]);
+        const meet=part=>old(part).map((v,i)=>lerpN(k[part+side][i],k.chest[i]+v,take.blend));
+        const palm=meet('hand'), shoulder=meet('sh'), el=old('el'), h=old('hand'), sh=old('sh');
+        const move=shoulder.map((v,i)=>v-k['sh'+side][i]);
+        for (const part of ['sh','el','hand','fg']) k[part+side]=k[part+side].map((v,i)=>v+move[i]);
+        gripArm(k,side,palm,false,true,true);
+        turnShotElbow(k,side,f,0,take.blend,false,el.map((v,i)=>v-.5*(sh[i]+h[i])));
+      }
       const hand = k['hand'+side], finger = k['fg'+side], len = distance3(hand,finger);
       const curl = Math.max(path?.peel || 0,path?.earlyGuide ? .28+.16*path.withdraw : path?.reach!=null ? .44 : 0), tip=.6-1.55*curl;
       // 送球末段沿球面向同侧展开手指，避免辅手指尖仍指向球心。

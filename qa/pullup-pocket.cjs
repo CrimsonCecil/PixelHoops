@@ -10,8 +10,14 @@ function run(PH,shots) {
     const tracks=[];
     for (const key of keys) {
       const track=[], tag=key+(guard?' guard':' open');
-      let maxPalm=0, maxStep=0, weak=0, previous;
+      let maxPalm=0, maxStep=0, weak=0, previous, running, entry;
       const shot=shots.play(PH,'stride',{key,hz:120,guard},({p,b,k,a,n,when})=>{
+        // 从运球最后一步开始量。只从 shoot 第一步采样，会漏掉护球手突然抢到球上的一拍。
+        if (!a || n===when) {
+          const points=['handL','handR','elL','elR'].map(j=>k[j].map((x,i)=>x-k.chest[i]));
+          if(n===when && running) entry=Math.max(...points.map((pt,i)=>gap(pt,running[i])));
+          running=p.anim==='run'?points:null;
+        }
         if (!a || !p.hasBall || a.released || p.pose.shotGather) return;
         const main=a.lefty?'L':'R', other=a.lefty?'R':'L', ball=[b.x,b.y,b.z];
         const pos=[ball,k['hand'+main],k['hand'+other],k['el'+main],k['el'+other]];
@@ -26,10 +32,11 @@ function run(PH,shots) {
       });
       const a=shot.a;
       check(a?.v==='pullup' && a.shotVariant && a.released && shot.done>shot.when,tag+' 未按急停离手');
+      check(entry<.03,tag+' 运球转急停首步跳手 '+entry);
       check(track.length===15,tag+' 举球窗口不完整 '+track.length);
       check(maxPalm<=.135 && maxStep<=.10,tag+' 合球后离掌或跳帧 '+JSON.stringify({maxPalm,maxStep}));
       check(weak<.28,tag+' 绕到弱侧肩外 '+weak);
-      out.push({key,guard,weak,variant:a.shotVariant,ms:Math.round((shot.done-shot.when)*1000/120),maxPalm,maxStep});
+      out.push({key,guard,entry,weak,variant:a.shotVariant,ms:Math.round((shot.done-shot.when)*1000/120),maxPalm,maxStep});
       tracks.push(track);
     }
     // 同位置四名锋线。只量同一举球时间窗内相对胸口的球、双掌与双肘，排除球场位置和外观，保留每人实际节奏。
