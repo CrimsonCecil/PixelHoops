@@ -91,7 +91,9 @@ assert.equal(start('gafford'),'gafford','均衡发起时低控球终结者也亲
 assert.equal(start('hakeem'),'hakeem','有自主进攻能力的中锋保留自动开球机会');
 assert.equal(start('gafford',0),'gafford','点名核心时遵从教练安排');
 const fields=game.playGroups.flatMap(([,items])=>items.map(([key])=>key));
-assert.equal(new Set(fields).size,16);
+assert.equal(fields.length,20);
+assert.equal(new Set(fields).size,20);
+assert.deepEqual(fields.slice(-4),['crash','protect','outlet','threeShot']);
 for(const card of Object.values(game.ARCH)){
   const play=game.playProfile(card);
   assert(Object.isFrozen(play));
