@@ -1,7 +1,7 @@
 // node qa/brain-post-audit.cjs <输出目录> [场数=36] [代码目录=.] [起始编号=0]
 // 使用相同参数和两个输出目录做对照。每场一个独立进程，输出得分、个人统计及连续持球。
 // post 只计无动作锁定的实际背身帧。pm 是出球徽章，badgeIn 是接球徽章，assist 是正式记账。
-// 每次持球可选用 post>=6 过滤短暂接触。其余字段保留，方便改变阈值复核。
+// post 为累计帧，streak 为最长连续帧。push 只计算同一次连续背身内的最大向筐位移。
 'use strict';
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),cp=require('child_process');
 // 日志依次列出场次编号、战术、比分、有效持球数、有效背打数、带低位策应徽章的传球数。
@@ -48,7 +48,8 @@ T3.start({...config,brain:true,clock:24,target:21,replay:false,slots:keys.map(ar
 assert.deepEqual(G.players.map(p=>p.arch.key),keys);
 const round=x=>Math.round(x*1000)/1000;
 const touches=[],mark=new Map();
-let cur,flight,frame,prevPass,prevAction,passCount=0;
+const postPreference=G.players.map(p=>game.playProfile(p.arch).post);
+let cur,flight,frame,prevPass,prevAction,passCount=0,run=0,runDepth;
 const close=why=>{if(cur){cur.end=why;cur=null}};
 
 function observation(p){
@@ -56,16 +57,22 @@ function observation(p){
    close('change');
    prevAction=null;
    cur={id:p.id,key:keys[p.id],start:frame,d:round(game.distHoop(p)),frames:0,post:0,postStep:false,low:false,paint:false,deep:false,moves:0,end:'hold'};
+   cur.gap=round(Math.min(...G.players.filter(q=>q.tm!==p.tm).map(q=>Math.hypot(q.x-p.x,q.y-p.y))));
+   cur.clock=round(G.shotClock);
+   cur.source=T.lastPass?.to===p && G.time-T.lastPass.at<.2?'catch':'other';
    touches.push(cur);
  }
  const a=p.action,d=game.distHoop(p);
  cur.frames++;
+ cur.minD=Math.min(cur.minD??Infinity,round(d));
  if(d<=5.5 && p.y< A.HOOP.y)cur.low=true;
  if(d<=3.95)cur.paint=true;
  if(p.post && !a){
-   if(!cur.post){cur.d0=round(d);cur.first=frame;cur.fromX=round(p.x);cur.fromY=round(p.y)}
+   if(!cur.post){cur.startGap=round(Math.min(...G.players.filter(q=>q.tm!==p.tm).map(q=>Math.hypot(q.x-p.x,q.y-p.y))));cur.d0=round(d);cur.first=frame;cur.fromX=round(p.x);cur.fromY=round(p.y)}
+   if(cur.last!==frame-1){run=0;runDepth=d}
    cur.post++;
-   cur.last=frame;cur.push=round(Math.max(cur.push||0,cur.d0-d));
+   cur.streak=Math.max(cur.streak||0,++run);
+   cur.last=frame;cur.push=round(Math.max(cur.push||0,runDepth-d));
    if(cur.push>.45)cur.deep=true;
  }
  if(a!==prevAction && a){
@@ -81,6 +88,24 @@ for(frame=0;frame<72000&&G.phase!=='over';frame++){
  const owner=T3.holder(), before=T.lastPass, stats=G.stats.map(s=>[s.ast,s.fga,s.fg,s.tov]);
  if(G.phase==='live'&&!G.needClear&&owner)observation(owner);else close('loose');
  T3.tick(1/60,{});
+ if(cur && T.brain.last){
+   const c=T.brain.last[owner.id];
+   if(c){
+     if(!cur.choice && c.kind!=='wait')cur.choice=c.route||c.kind;
+     if(c.kind!=='wait')cur.lastChoice=c.route||c.kind;
+     if(c.route==='postEntry')cur.entry=(cur.entry||0)+1;
+     if(c.options?.some(o=>o.kind==='post'&&!o.blocked))cur.offered=true;
+     if(c.kind==='post')cur.selected=(cur.selected||0)+1;
+     if(c.kind==='pass')cur.reason=c.why;
+   }
+   for(const q of G.players)if(owner.post && q!==owner && q.tm===owner.tm){
+     const route=T.brain.last[q.id]?.route;
+     if(route==='postCut'||route==='postSpace'){
+       cur[route]=(cur[route]||0)+1;
+       if(T.brain.last[q.id].kind==='move')cur[route+'Move']=(cur[route+'Move']||0)+1;
+     }
+   }
+ }
  if(T.pass && T.pass!==prevPass){
    const pass=T.pass;
    if(cur && pass.from.id===cur.id){
@@ -104,6 +129,6 @@ for(frame=0;frame<72000&&G.phase!=='over';frame++){
 }
 assert.equal(G.phase,'over');
 const stats=G.stats.map((s,i)=>Object.fromEntries(['pts','fg','fga','tp','tpa','ftm','fta','ast','tov','stl','reb','oreb'].map(k=>[k,s[k]||0])));
-const out={i,seed:gameSeed,keys,plan,score:G.score,stats,duration:round(G.time),passCount,touches};
+const out={i,seed:gameSeed,keys,plan,postPreference,score:G.score,stats,duration:round(G.time),passCount,touches};
 fs.writeFileSync(path.join(dest,i+'.json'),JSON.stringify(out));
 console.log(i,plan,G.score.join('-'),touches.length,touches.filter(t=>t.post>=6).length,touches.filter(t=>t.pm).length);
