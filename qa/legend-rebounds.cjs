@@ -40,18 +40,45 @@ for (const mode of ['2p', 't3', 't5']) {
   Object.assign(p, { z: 0.6, vx: 0, vy: 0 }); p.action.t = 0.2;
   Object.assign(o, { off: false, x: -1.2, y: 8 });
   Object.assign(b, { x: p.x + 0.15, y: p.y, z: 2.8, vz: 0 });
-  const at = [b.x, b.y, b.z]; qa.updateBall(0);
+  const at = [b.x, b.y, b.z];
+  if (mode === 't3') {
+    // 使用挺身后的可见手位。先让两掌都够不到，再只让一掌接触球面。
+    p.z = .46;
+    qa.updateBall(0);
+    assert.equal(p.sk.n, 0);
+    assert.equal(b.holder, -1);
+    assert.deepEqual([b.x, b.y, b.z], at);
+    p.z = .54;
+  }
+  qa.updateBall(0);
   assert.equal(p.sk.n, 1); near(p.sk.cd, K.rodCd); assert.equal(G.cutin.skill, '大虫二跳');
   assert.equal(b.state, 'loose'); assert.equal(b.holder, -1); assert(!p.hasBall); assert(b.wasShot);
   assert(b.vx > 0, 'tap goes toward open side away from opponent'); near(Math.hypot(b.vx, b.vy), K.rodTipV);
   assert.deepEqual([b.x, b.y, b.z], at, 'tap does not teleport ball');
   near(b.noPick, K.rodNoPick); assert.equal(b.lastTouch, p.id); assert.equal(G.stats[p.id].reb, 0);
   qa.updateBall(0); assert.equal(b.state, 'loose', 'no immediate recapture by tipper');
+  if (mode === 't3') {
+    const hand = ctx.PH.dishRig(p)[p.action.tipSide > 0 ? 'handR' : 'handL'];
+    assert(Math.hypot(hand[0]-b.x,hand[1]-b.y,hand[2]-b.z) <= ctx.PH.render.BALL_R);
+    assert.equal(b.boardTips, 1);
+    b.noPick = 0; qa.updateBall(0);
+    assert.equal(b.holder, -1, '禁抢结束后也不得同跳收球');
+  }
   p.noGrabT = G.time + 2; Object.assign(o, { x: b.x, y: b.y, z: 0.6 });
   b.noPick = 0; qa.updateBall(0); assert.equal(b.holder, o.id, 'opponent can grab live tip');
   land(p); assert(!qa.rodReady(p)); assert(p.cd > 0, 'second landing has normal recovery');
 }
 console.log('PASS Rodman: failed-jump window, jump-only recovery bypass, stamina/height, normal winner, one-hand live tip, no teleport, opponent recapture in 1V1/3V3/5V5');
+{
+  const {p,o,b}=fixture('rodman','t3');
+  first(p); qa.tryStart(p,zero(),{a1:true});
+  Object.assign(p,{z:.66,vx:0,vy:0}); p.action.t=.2;
+  Object.assign(o,{off:false,x:-1.2,y:8});
+  Object.assign(b,{x:p.x+.15,y:p.y,z:2.8,vz:0});
+  qa.updateBall(0);
+  assert(p.hasBall && b.holder===p.id && p.action.braced,'二跳双手都能够到球，夹稳时应当直接收板');
+  assert.equal(G.stats[p.id].reb,1); assert.equal(p.sk.n,1); assert(!p.action.rodTapped);
+}
 
 for (const failure of ['far', 'high', 'held', 'claimed', 'expired', 'second', 'blocked-cd']) {
   const { p, o, b } = fixture(); qa.startBlock(p, zero());

@@ -2331,6 +2331,17 @@
       gripArm(k, side, end, false, true, true);
       // 接触后指节顺球面弯向前上方，不保留原先直指天空的手指方向。
       const palm = k['hand'+side], gap = distance3(palm, ball);
+      if (board.finger && sign === board.side && gap > BALL_R) {
+        // 伸直指节够球，手掌和手臂的可达范围不变。只有实际指长足够才会接触球面。
+        const len = distance3(palm, k['fg'+side]), axis = ball.map((v,i) => (v - palm[i]) / gap);
+        // 指尖能碰到时沿球面收指，用两球交线同时约束指长和球半径。
+        const along = Math.min(len, (gap * gap + len * len - BALL_R * BALL_R) / (2 * gap));
+        const normal = Math.abs(axis[2]) < .95 ? [0,0,1] : [c,s,0];
+        const dotF = normal.reduce((v,n,i) => v + n * axis[i], 0);
+        const tangent = normal.map((n,i) => n - dotF * axis[i]);
+        const arc = Math.sqrt(Math.max(0, len * len - along * along)) / Math.hypot(...tangent);
+        k['fg'+side] = palm.map((v,i) => v + along * axis[i] + arc * tangent[i]);
+      }
       if (gap > BALL_R || gap < 0.001) continue;
       const len = distance3(palm, k['fg'+side]), normal = palm.map((v,i) => (v-ball[i])/gap);
       const up = lerpN(0.55, -0.78, down);
