@@ -6890,6 +6890,8 @@
     if (!V.hook && !V.post && !a.postOrigin && !softSkill) {
       a.load = motionProfile(pl.arch).load;
       a.plant = cs ? 'catch' : v === 'pullup' || v === 'stepback' ? 'brake' : 'set';
+      // 先记录收球前的来速。侧蹬和后仰起跳会覆盖速度，原地推杆不能当成高速助跑。
+      a.inVX=pl.vx; a.inVY=pl.vy;
       const motion = F.motion;
       if (a.plant === 'brake' && v === 'pullup') startJumpStop(pl, a);
       a.pocketDip = SHOT_LOAD[a.load].dip * motion.depth * (cs ? .4 : a.plant === 'brake' ? 1.18 : 1);
@@ -12611,6 +12613,7 @@
       pl.x += pl.vx * dt; pl.y += pl.vy * dt;
       if (pl.z > 0 || pl.vz > 0) { pl.z += pl.vz * dt; pl.vz -= GP * dt; if (pl.z <= 0) { pl.z = 0; pl.vz = 0; } }
     }
+    if (pl.pose.shotLand?.follow || pl.followOffset) followShotStep(pl,a,inp,dt);
     braceStep(pl, a, dt);
     if (pl.foulRecoil?.fall && pl.z === 0 && pl.vz <= 0) {
       pl.foulRecoil.fall = false;
@@ -12915,6 +12918,9 @@
     for (const n of ['reachL', 'reachR']) if (T[n] == null && P[n] != null && P[n] !== 1) T[n] = 1;
     // 投篮随挥随重心回正再收手，避免脚跟还没放稳，手臂就已甩回跑姿。
     const landing = P.shotLand && !P.shotExit && settlingJumper(pl,a);
+    // 追板可能从撑地或已经起身的任意一拍开始，用上一帧的实际姿势做过渡。
+    if (P.shotLand?.follow==='fall' && a?.type==='block' && a.reb)
+      a.fromBrace ??= { lean:P.lean, tilt:P.tilt||0 };
     const armBlend = a?.pursuit ? Math.min(1, dt * 45) :
       landing ? lerp(1-Math.exp(-7*dt),kq,sm(stridePhase(P.shotPhase,1,1.35))) : kq;
     for (const n in T) {
@@ -13007,7 +13013,10 @@
     const hook = a?.hookStyle && an === 'shoot' && !a.blocked && hookHands(pl,a);
     if (hook) P.hookGrip = hook;
     else if (P.hookGrip) delete P.hookGrip;
+    // 晚放可能刚好在触地帧离手。沿用腕部落点，逐渐把双手交给收势。
+    const release=landing && P.shotLand.follow && P.shotLine && Math.abs(P.shotSupport)>dt/.105;
     if (T.shotSupport) P.shotSupport = T.shotSupport;
+    else if (release) P.shotSupport-=Math.sign(P.shotSupport)*dt/.105;
     else if (P.shotSupport) delete P.shotSupport;
     if (T.footShot==null && P.footShot!=null && !a?.footShot) delete P.footShot;
     // 回放只带姿势，空中松手后也要知道起跳方式。背身、勾手和罚球沿用自己的脚步。
@@ -13025,13 +13034,13 @@
       else if (!pl.z) P.postFadeFeet -= dt/.16;
     }
     if (T.shotLine) P.shotLine = T.shotLine;
-    else if (P.shotLine) delete P.shotLine;
+    else if (!release && P.shotLine) delete P.shotLine;
     if (T.shotSupport && a?.F?.motion && !a.ft) {
       // 贴球后再绕肩腕轴调整肘部。姿势自带角度，回放不依赖当前 action。
       const f = a.F;
       P.shotElbow = clamp(f.motion.flare + (f.q - .1) * 1.1 + (f.setE - 1.25) * .55, -.28, .42);
       if (a.personalShot) P.shotElbow = lerp(P.shotElbow,SHOT_UPPER[a.personalShot.upper][10],.72);
-    } else if (P.shotElbow != null) delete P.shotElbow;
+    } else if (!release && P.shotElbow != null) delete P.shotElbow;
     if (a?.highCatch && !a.released && T.shotSupport) P.shotFloor = a.highCatch;
     else if (P.shotFloor) delete P.shotFloor;
     // 等落地的时间计入按键和投篮条，接球插值从实际接手那一帧开始。
@@ -13078,8 +13087,113 @@
 
   // V3.5 美式卡通弹簧（squash & stretch）：起跳拉长、落地压扁、运球/跑步/滑步每一拍都往下一沉再弹回来
   function massF(pl) { const A = pl.arch || {}; return clamp((A.bw || 1) * Math.pow((A.h || 1.98) / 1.98, 1.5), 0.7, 2.1); }
-  // 踩地时固定脚印和余势。急停已卸掉跑速，只保留制动前的一小部分来向。
-  // 录像浅拷贝 pose，这组触地数据不可原地更新。步幅只作用于骨架，不再推一次球员。
+  // 沿收步方向量到边线、其他球员的安全距离。对贴身防守可以向外撤，不能穿过对方。
+  function followSpace(pl,nx,ny,span) {
+    const line=courtLines(), inset=.29;
+    if (nx) span=Math.min(span,(Math.sign(nx)*(line.x-inset)-pl.x)/nx);
+    if (ny) span=Math.min(span,((ny>0 ? line.high-inset : line.low+inset)-pl.y)/ny);
+    for (const other of G.players) {
+      if (other===pl || other.off) continue;
+      const x=other.x-pl.x,y=other.y-pl.y, along=nx*x+ny*y, cross=nx*y-ny*x, r=K.bdR+.08;
+      if (along>0 && Math.abs(cross)<r) span=Math.min(span,along-Math.sqrt(r*r-cross*cross));
+    }
+    return Math.max(0,span);
+  }
+  // 同一回合的选择随录像保留。用出手序号和动作参数错开节奏，不消耗命中、犯规或弹框的随机数。
+  function followShot(pl,a,q,weight,stride) {
+    const ball=G.ball, m=a.F.motion;
+    if (ball.state!=='shot' || ball.shot?.shooter!==pl.id || a.blocked || pl.knock || pl.blkR) return;
+    const fx=Math.cos(q.face), fy=Math.sin(q.face);
+    const roll=((G.stats[pl.id].fga+G.ftTrips+1)*.618034+pl.id*.317+m.sweep*.47+m.stride*.23)%1;
+    const touch=Object.values(a.shotTouches||{}).filter(h=>h.side).sort((u,v)=>v.c-u.c)[0];
+    const hit=a.landingHit, sell=pl.r.drawFoul||.65;
+    const hard=hit>3.5 || touch?.c>.7 && (a.shootingFoul || roll<.2*sell);
+    const lost=hard || hit>2.15 || touch?.c>.4;
+    const moving=a.v==='drift' || a.v==='fade';
+    // 远距离定点只有明显前摆的动作包偶尔向筐前跟一步。短距原地投仍然留在原处。
+    const sweep=SHOT_LOAD[a.load].sweep*m.sweep;
+    const deep=a.v==='set' && a.plant==='set' && a.d0>7.8 && sweep>.16 &&
+      roll<clamp(sweep*(a.d0-7),.12,.72);
+    const vx=moving ? pl.vx : deep ? fx : a.inVX, vy=moving ? pl.vy : deep ? fy : a.inVY;
+    const speed=Math.hypot(vx,vy), run=speed ? (a.inVX*vx+a.inVY*vy)/speed : 0;
+    if (!lost && !deep && (moving ? run<2.1 : run<5.35 || a.v==='stepback')) return;
+    const nx=lost ? -fx : vx/speed, ny=lost ? -fy : vy/speed;
+    const lateral=Math.abs(fy*nx-fx*ny)>.55, back=fx*nx+fy*ny<-.55;
+    const power=clamp((run-3.4)/3.4,0,1);
+    const twice=roll<clamp(.35+.43*power+.35*(stride-1)-.22*weight,.16,.88);
+    const span=lost ? .48 : (twice ? .72+.22*power : .43+.13*power)*stride*(lateral ? .88 : back ? .94 : 1);
+    const room=followSpace(pl,nx,ny,Math.min(span,1.06));
+    if (!lost && (room<.38 || distHoop(pl)<3.5)) return;
+    // 只有真实手臂接触或碰撞才可能失衡。造犯规倾向只改变收势，不参与哨声和判罚。
+    const fall=hard && room>.32 && roll<clamp(sell+.15-.17*weight,.38,.97);
+    const big=twice && room>.61;
+    q.follow=lost ? (fall ? 'fall' : 'stagger') : big ? 'stride' : 'step';
+    q.duration=lost ? (fall ? .92 : .69) : (big ? .69 : .57)+.085*weight+.045*roll;
+    q.dx=nx*room; q.dy=ny*room;
+    q.lead=lateral ? Math.sign(fy*nx-fx*ny) : (a.lefty ? -1 : 1)*(back ? -1 : 1);
+    q.sideStep=lateral;
+    q.at=G.time;
+  }
+  function followShotPose(p,target,q,u,w) {
+    const ramp=(a,b)=>sm(stridePhase(u,a,b));
+    const fall=q.follow==='fall', stagger=q.follow==='stagger';
+    const catchUp=ramp(.04,.29)*(1-ramp(.43,.84))*w;
+    if (fall || stagger) {
+      const drop=ramp(.045,fall ? .36 : .31)*(1-ramp(fall ? .54 : .34,.84))*w;
+      p.lean=lerp(p.lean,fall ? -.86 : -.36,drop)+.32*ramp(.56,.78)*(1-ramp(.78,1))*w;
+      p.tilt=lerp(p.tilt,q.lead*(fall ? .43 : .31),drop);
+      for (const side of ['L','R']) {
+        const brace=(side==='R' ? 1 : -1)===q.lead;
+        const arm='a'+side;
+        p[arm+'p']=lerp(p[arm+'p'],brace && fall ? -.44 : 1.07,drop);
+        p[arm+'q']=lerp(p[arm+'q'],brace && fall ? .38 : 1.04,drop);
+        p[arm+'e']=lerp(p[arm+'e'],.25,drop);
+      }
+    } else {
+      // 手臂与对侧脚配合。从本帧目标角度混入，不能逐帧叠加摆臂幅度。
+      const forward=q.dx*Math.cos(q.face)+q.dy*Math.sin(q.face);
+      const swing=q.lead*forward*.46*Math.sin((u-.104)*Math.PI*(q.follow==='stride' ? 2.55 : 1.78));
+      p.lean+=forward*.16*catchUp;
+      for (const s of ['L','R']) {
+        const arm='a'+s;
+        p[arm+'p']=lerp(p[arm+'p'],target[arm+'p']+(s==='L' ? swing : -swing),catchUp);
+        p[arm+'q']=lerp(p[arm+'q'],target[arm+'q']+(q.sideStep ? .34 : .16),catchUp);
+      }
+    }
+  }
+  function followShotStep(pl,a,inp,dt) {
+    const p=pl.pose,q=p.shotLand,b=G.ball;
+    const moving=Math.hypot(inp.mx,inp.my)>.1;
+    const shooting=b.state==='shot' && b.shot?.shooter===pl.id;
+    const carry=pl.followOffset;
+    if (carry) {
+      // 原地等球时不把自动收步计入争板半径。短促点杆只抵扣实际自行走出的距离。
+      if (a || pl.hasBall || pl.z || G.phase!=='live' || b.dead || !(shooting || b.wasShot && b.state==='loose'))
+        delete pl.followOffset;
+      else if (moving) {
+        const cost=Math.hypot(pl.vx,pl.vy)*dt;
+        const keep=1-cost/Math.hypot(carry.x,carry.y);
+        if (keep>0) { carry.x*=keep; carry.y*=keep; }
+        else delete pl.followOffset;
+      }
+    }
+    if (!q?.follow || a || p.shotExit || pl.stun || pl.hasBall || pl.box || pl.knock || pl.z ||
+        G.phase!=='live' || moving || !shooting) return;
+    const span=Math.hypot(q.dx,q.dy);
+    if (!span) return;
+    const nx=q.dx/span,ny=q.dy/span,u=p.shotPhase-1;
+    const end=q.follow==='fall' ? .43 : q.follow==='stagger' ? .62 : .95;
+    const progress=x=>span*sm(stridePhase(x,0,end));
+    // 只补这一帧原有惯性尚未走完的部分。受阻不追赶，不再给碰撞和起跳速度加冲量。
+    const depth=(pl.x-q.x)*nx+(pl.y-q.y)*ny, next=progress(u+dt/q.duration);
+    const step=next-Math.max(depth,progress(u));
+    if (step<=0) return;
+    if (followSpace(pl,nx,ny,step)<step) { p.shotExit=.001; return; }
+    pl.x+=nx*step; pl.y+=ny*step;
+    const offset=pl.followOffset ||= {x:0,y:0};
+    offset.x+=nx*step; offset.y+=ny*step;
+  }
+  // 踩地时固定脚印和余势。录像浅拷贝 pose，之后仅推进时钟。
   function jumperLanding(pl, a) {
     const m=a.F.motion, style=SHOT_LOAD[a.load], mass=massF(pl), brake=a.stopFeet;
     const vx=pl.vx+(brake ? .16*brake.vx : 0), vy=pl.vy+(brake ? .16*brake.vy : 0);
@@ -13089,14 +13203,22 @@
     const reverse=vx*Math.cos(pl.face)+vy*Math.sin(pl.face)<0;
     const lead=Math.abs(side)>.45*speed ? Math.sign(side) : (a.lefty ? -1 : 1)*(reverse ? -1 : 1);
     const weight=clamp(.68*(mass-.7)+.28*(m.depth-.75)+.18*(style.dip-.55),0,1);
-    return { x:pl.x, y:pl.y, face:pl.face, lean:pl.pose.lean, tilt:pl.pose.tilt||0,
+    const q={ x:pl.x, y:pl.y, face:pl.face, lean:pl.pose.lean, tilt:pl.pose.tilt||0,
       dx:speed ? reach*vx/speed : 0, dy:speed ? reach*vy/speed : 0, lead,
       duration:.447+.213*weight+.026*reach/.18, bend:1.12+.15*weight+.08*reach/.18 };
+    followShot(pl,a,q,weight,stride);
+    return q;
+  }
+  function ownShotStop(pl,q) {
+    return q?.follow && G.ball.dead && (G.phase==='foul' && G.ft?.id===pl.id ||
+      G.phase==='dead' && G.lastScorer===pl.id && G.lastMakeAt>=q.at);
   }
   function settlingJumper(pl,a) {
     const phase=pl.pose.shotPhase;
+    const q=pl.pose.shotLand;
+    const finish=ownShotStop(pl,q) && (G.phase==='foul' || pl.anim==='win');
     return !a && !pl.hasBall && !pl.stun && !pl.z && phase>=.5 && phase<2 &&
-      G.phase==='live' && ['idle','run','def'].includes(pl.anim);
+      (finish || G.phase==='live' && ['idle','run','def'].includes(pl.anim));
   }
   // 双脚先制动，再从鞋底往上蹬。动作钟已包含接球提前量，不用松手时刻推算落地。
   // phase 的三个区间分别是地面 [-1,0)、腾空 [0,1)、触地回稳 [1,2]。
@@ -13152,24 +13274,35 @@
         if (a.pose0) p.shotTurn = a.pose0.shotTurn - (a.pose0.yaw || 0);
         p.shotFade = 1-sm(stridePhase(a.t,0,.12));
       } else if (a?.type==='block' && a.reb && !pl.stun && !pl.hasBall && p.shotLand && p.shotPhase>1 &&
-          G.phase==='live' && G.ball.state==='shot' && G.ball.shot?.shooter===pl.id && a.t<.09 &&
+          (G.phase==='live' && (G.ball.state==='shot' && G.ball.shot?.shooter===pl.id ||
+            p.shotLand.follow && G.ball.state==='loose' && G.ball.wasShot) ||
+            p.shotExit && ownShotStop(pl,p.shotLand)) &&
+          a.t<(p.shotLand.follow==='fall' ? .156 : p.shotLand.follow ? .109 : .09) &&
           Math.hypot(G.ball.x-pl.x,G.ball.y-pl.y)>1.65) {
         // 远投后立即起跳追板，沿用触地膝角向上蹬。真实起跳照常执行，接近球时由争板接管。
-        p.shotExit=Math.min(1,Math.sqrt((p.shotExit||0)**2+dt/.09));
+        if (p.shotLand.follow==='fall') {
+          // 撑地时躯干也在倾斜，先从撑地侧起身再完全交给空中姿势。
+          p.shotExit=Math.min(1,(p.shotExit||0)+dt/.156);
+          const w=sm(p.shotExit);
+          p.lean=lerp(a.fromBrace.lean,target.lean,w);
+          p.tilt=lerp(a.fromBrace.tilt,target.tilt||0,w);
+        } else p.shotExit=Math.min(1,Math.sqrt((p.shotExit||0)**2+dt/(p.shotLand.follow ? .109 : .09)));
       } else if (settlingJumper(pl,a)) {
         const q=p.shotLand;
         p.shotPhase = Math.max(1,p.shotPhase) + dt/(q?.duration || .26);
         p.shotFree = 1;
         if (q) {
           // 输入接跑时立刻交还控制，不能把鞋留在半秒前的脚印上。无输入的后仰残速不算接跑。
-          if (p.shotExit || Math.hypot(inp.mx,inp.my)>.1 || Math.hypot(pl.x-q.x,pl.y-q.y)>.13)
-            p.shotExit=Math.min(1,(p.shotExit||0)+dt/.11);
+          const distance=Math.hypot(pl.x-q.x,pl.y-q.y);
+          if (p.shotExit || Math.hypot(inp.mx,inp.my)>.1 || distance>.13+(q.follow ? Math.hypot(q.dx,q.dy) : 0))
+            p.shotExit=Math.min(1,(p.shotExit||0)+dt/(q.follow==='fall' ? .18 : .11));
           const u=p.shotPhase-1, w=1-sm(p.shotExit||0);
           const absorb=sm(stridePhase(u,0,.23))*(1-sm(stridePhase(u,.23,.5)));
-          const bank=(q.dx*Math.sin(q.face)-q.dy*Math.cos(q.face))*.48;
+          const bank=(q.dx*Math.sin(q.face)-q.dy*Math.cos(q.face))*(q.follow ? .22 : .48);
           const hold=(1-sm(stridePhase(u,0,.42)))*(1-sm((p.shotExit||0)*.8));
           p.lean=lerp(target.lean??p.lean,q.lean,hold)+.085*absorb*w;
           p.tilt=lerp(target.tilt||0,q.tilt,hold)+bank*absorb*w;
+          if (q.follow) followShotPose(p,target,q,u,w);
           if (p.shotExit===1) p.shotPhase=2;
         }
       } else {
@@ -14303,7 +14436,10 @@
       if (p.off || (p.dummy && G.train.dummy !== 'ai')) continue;
       if (p.stun > 0 || (p.action && p.action.type !== 'block') || grabAfter(p, b) > G.time) continue;
       if (board3 && p.action?.rbS === 'tip') continue; // 这一跳已经点过球，换人触球也须先落地
-      const air = p.z > 0.05, d = Math.hypot(p.x - b.x, p.y - b.y), reach = p.z + (air ? p.h * K.rbReachA + 0.12 : p.h * K.rbReachG);
+      const air = p.z > 0.05, reach = p.z + (air ? p.h * K.rbReachA + 0.12 : p.h * K.rbReachG);
+      const offset=b.wasShot && p.followOffset;
+      let d=Math.hypot(p.x-b.x,p.y-b.y);
+      if (offset) d=Math.max(d,Math.hypot(p.x-offset.x-b.x,p.y-offset.y-b.y));
       // 篮板：身高/弹跳/力量决定抢球范围；防守方有卡位优势，进攻篮板更难
       const rs = clamp(K.rbH * (p.h - 1.85) / 0.35 + K.rbV * p.r.vert + K.rbS * p.r.str + K.rbR * (isO(p) ? p.r.oreb : p.r.dreb) - K.rbOff, 0, K.rbMax);
       // 地板球：手长 / 控球 / 拼抢积极性决定能捞到多远（约 0.8~1.15 米），篮板范围也整体放宽一点
@@ -16151,6 +16287,13 @@
       if (hd && hd.post) { const df = hd === a ? c : a; const wh = clamp(0.5 - 0.45 * (powOf(hd) - powOf(df)) - 0.35 * (hd.r.post - df.r.intD) + (df.stance ? 0.12 : -0.05), 0.12, 0.88); wa = hd === a ? wh : 1 - wh; }
       // 冲撞：相对速度够大才算一次碰撞事件，按吨位比决定谁被撞开 / 撞倒
       const vn = (a.vx - c.vx) * nx + (a.vy - c.vy) * ny;
+      if (vn>2.15 && TM(a)!==TM(c)) {
+        for (const shooter of [a,c]) {
+          const shot=shooter.action;
+          if (shot?.type==='shot' && shot.load && shot.jumped && shooter.z>0)
+            shot.landingHit=Math.max(shot.landingHit||0,vn);
+        }
+      }
       let bumped = false;
       // 被晃开/踉跄中的人：只被推开，不再触发冲撞事件（不会把冲过来的人弹回去）
       if (a.stun > 0 || c.stun > 0) wa = a.stun > 0 && c.stun <= 0 ? 0.88 : c.stun > 0 && a.stun <= 0 ? 0.12 : wa;
