@@ -3840,17 +3840,21 @@
     const trail = weakLow && !set && p.stam>10 &&
       d<7.35 && d>1.32 && Math.abs(driver.x)>.65 &&
       old?.route!=='roll' && !(old?.route==='cut' && committed) && !options.some(o=>o.route==='slip') &&
-      (dist(driver,H)<3.85 || dist(driver,H)<6 && (driving || tracking && old.forPlayer===driver.id));
+      (tracking && old.forPlayer===driver.id || driving && dist(driver,H)<5.8 || driver.z>.05 && dist(driver,H)<3.2);
     if (trail) {
       // 先绕到护筐人的外肩，不穿越队友。补防离开后，由原有的弱侧滑切再往筐边走。
       for (const x of [2.12,3.15]) {
         const target = {x:side*x,y:11.6};
         const length = dist(p,target), time = clamp(length/5,.12,.54);
-        const open = room(defs,target,time), feed = lane(driver,target,defs,dist(driver,target)/14);
-        if (dist(driver,target)<2.35 || room(mates,target,.28)<1.95 || open<1.12 ||
-            lane(p,target,mates,time)<.92 || lane(p,target,defs,time)<.66) continue;
         const stay = tracking && old.forPlayer===driver.id && dist(old.target,target)<.25;
         if (!holder && !stay) continue;
+        // 对手只要收住脚还能守住接球点，就先留在短角。延续跑位可容许传线短暂关闭。
+        const open = Math.min(room(defs,target,time),room(defs,target,.18));
+        const feed = lane(driver,target,defs,dist(driver,target)/14);
+        const leaving = defs.some(g=>g.visible && dist(g,target)<2.6 && scalar(g,axis(g,driver))>1.6 &&
+          dist(project(g,.25),target)>dist(g,target)+.4);
+        if (dist(driver,target)<2.55 || room(mates,target,.28)<2.2 || open<(stay || leaving ? 1.18 : 1.6) ||
+            !stay && !leaving && feed<.65 || lane(p,target,mates,time)<1.05 || lane(p,target,defs,time)<.7) continue;
         const value = .92+.18*p.play.roll+.09*t.move+.1*clamp(feed)+.1*clamp(open-1.2)+
           .11*stay-.08*(x-2.12)-.026*length;
         add(length<.4?'wait':'move',value,'让开突破路线，在弱侧低位等短传',
