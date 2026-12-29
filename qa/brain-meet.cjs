@@ -13,7 +13,7 @@ function meetTrial(PH) {
   // 侧翼向弱侧跑动的扣将传球，与 brain-pass 的 alley 使用同一组距离。
   const lob=[[ -4.9,7.025],[.75,9.775,-.92,3.6],[-6.5,11.7],[-4.9,8.845],[3.55,8.4],[-5.9,10.8]];
   const speed=p=>Math.hypot(p.vx,p.vy), dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-  function run(i,{seed=721,mode='',keys={},clock=14,side=1,trace=false}={}) {
+  function run(i,{seed=721,mode='',keys={},clock=14,side=1,trace=false,pace}={}) {
     T3.stop();m.cancel();game.seed(seed);
     m.plan({core:-1,attack:'auto',defense:'auto',switchRule:'auto'});
     const {config,bench}=m.begin();
@@ -31,6 +31,16 @@ function meetTrial(PH) {
     }
     if(i==='lob')lob.forEach(([x,y,vx=0,vy=0],j)=>Object.assign(P[j],{x:side*x,y,vx:side*vx,vy,speed:Math.hypot(vx,vy),stam:82,z:0,stun:0}));
     else place(i);
+    if(pace!=null){
+      Object.assign(q,{vx:side*pace,vy:0,speed:Math.abs(pace),face:Math.atan2(h.y-q.y,h.x-q.x)});
+      if(mode==='denyWing')Object.assign(P[4],{x:-side*4.32,y:10.96,vx:0,vy:0,speed:0});
+      if(mode==='stayHome')Object.assign(P[5],{x:-side*3.83,y:10.82,vx:0,vy:0,speed:0});
+      if(mode==='corner'||mode==='marked'){
+        const [x,y]=mode==='corner'?[-side*6.91,11.85]:[-side*5.25,7.5];
+        Object.assign(q,{x,y,face:Math.atan2(h.y-y,h.x-x)});
+        if(mode==='marked')Object.assign(P[3],{x:-side*3.95,y,vx:0,vy:0,speed:0});
+      }
+    }
     if(mode==='covered')Object.assign(P[2],{x:side*-1.1,y:12.12,vx:0,vy:0,speed:0});
     if(mode==='stay'||mode==='late')Object.assign(P[1],{x:side*-1.4,y:11.45,vx:0,vy:0,speed:0});
     if(mode==='guard')Object.assign(P[4],{x:side*-.2,y:11.85,vx:0,vy:0,speed:0});
@@ -64,6 +74,8 @@ function meetTrial(PH) {
       const c=T.brain.last?.[id],a=T.brain.last?.[q.id];
       if(trace&&k<34&&h.hasBall)console.log(k,h.x.toFixed(2),h.y.toFixed(2),q.x.toFixed(2),q.y.toFixed(2),h.action?.type,c?.why,a?.why,c?.options.filter(v=>v.to===q.id).map(v=>[v.pass,v.value.toFixed(2),v.blocked]));
       if(!k)r.first=[c?.why,a?.why];
+      if(pace!=null && r.sent==null && a?.route && r.routes?.at(-1)?.[1]!==a.route)(r.routes??=[]).push([k,a.route]);
+      if(a?.route==='spread' && r.show==null){r.show=k;r.startGap=dist(h,q)}
       if(a?.route==='slip'&&r.cut==null)r.cut=k;
       if(h.action&&r.events.at(-1)?.[1]!==h.action.type)r.events.push([k,h.action.type,h.action.v]);
       if(T.pass?.from===h&&r.sent==null){
@@ -71,6 +83,10 @@ function meetTrial(PH) {
         const to=T.pass.to;
         r.moved=dist(to,start[to.id]);r.before=game.isThree(to.x,to.y);r.fromZ=h.z;
         r.lead=dist(to,r.target);
+        if(r.show!=null && to===q){
+          r.run=(r.target.x-to.x)*to.vx+(r.target.y-to.y)*to.vy;
+          r.spread=dist(h,q)-r.startGap;
+        }
       }
       if(old?.from===h&&T.pass!==old&&r.caught==null){
         r.caught=T3.holder()===old.to&&T.lastPass?.from===h&&T.lastPass.to===old.to;
@@ -84,6 +100,35 @@ function meetTrial(PH) {
     return r;
   }
   return run;
+}
+// 广州 C1。沿用录像站位，只改变外撤初速、朝向，或单独移动一名守将，不指定任何人的决策。
+function verifySupport(PH){
+  const run=meetTrial(PH), rows=[];
+  for(const side of [1,-1]){
+    for(const pace of [0,-3,-4.4]){
+      const r=run(5240,{side,pace});
+      const quick=pace===0 || r.air && r.sent<28 && r.spread>1 && !r.routes.some(([,route])=>route==='outlet');
+      if(!(r.show<9 && r.show<r.sent && quick && r.to===2 && r.run>0 && r.lead>1 &&
+          !r.before && r.caught && r.at>r.sent && r.speed>2 && r.arc && r.gap>1.6))
+        throw Error('协防收缩后提前跑出接球角度，球领人在线外接稳 '+JSON.stringify(r));
+      rows.push(r);
+    }
+    for(const variant of [{mode:'stayHome'},{mode:'denyWing'},{keys:{2:'gobert'}}]){
+      const r=run(5240,{side,pace:0,...variant});
+      if(r.show!=null || r.to===2 || variant.mode && r.shot?.[0]!==1)
+        throw Error('未夹击、外线受阻或非射手不强行跑外线 '+JSON.stringify(r));
+      rows.push(r);
+    }
+    const corner=run(5240,{side,pace:0,mode:'corner'});
+    if(corner.show!=null || corner.to!==2 || !corner.caught || !corner.arc)
+      throw Error('空出的底角继续接应 '+JSON.stringify(corner));
+    const marked=run(5240,{side,pace:0,mode:'marked'});
+    if(!(marked.show<10 && marked.to===2 && marked.run>0 && marked.caught && marked.arc))
+      throw Error('外线受阻主动换角度 '+JSON.stringify(marked));
+    rows.push(corner,marked);
+  }
+  PH.T3.stop();PH.manager.cancel();
+  return rows;
 }
 function verifyMeet(PH){
   const run=meetTrial(PH), rows=[];
@@ -117,5 +162,9 @@ function verifyMeet(PH){
 }
 if(typeof module!=='undefined'){
   module.exports=meetTrial;
-  if(require.main===module)for(const r of verifyMeet(PH))console.log(JSON.stringify(r));
+  if(require.main===module){
+    for(const r of verifyMeet(PH))console.log(JSON.stringify(r));
+    if(PH.game.K.shotJump===.15 && PH.game.K.foulJump===.08)
+      for(const r of verifySupport(PH))console.log(JSON.stringify(r));
+  }
 }
