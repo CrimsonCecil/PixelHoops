@@ -7,6 +7,11 @@ function play(scene='open',key='luka',seed=88){
   const {T}=T3,P=G.players,[h,q]=P;
   Object.assign(G,{time:30,phase:'live',off:0,shotClock:scene==='late'?1.7:14,chk:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
   const slots=[[0,5.32],[4.6,7.12],[-4.4,9],[0,7.81],[2.11,7.32],[-4.35,9.63]];
+  const primary=scene.startsWith('mark');
+  if(primary) {
+    slots[4]=[-2.8,10];
+    if(scene==='markCovered')slots[5]=[4.62,7.8];
+  }
   if(scene==='covered') slots[5]=[4.7,7.92];
   if(scene==='solo') slots[3]=[-4,10.42];
   const marks=new Map();
@@ -23,9 +28,14 @@ function play(scene='open',key='luka',seed=88){
   g._dbg.startShot(h,{...A.zeroInp(),a1:true},'a1',scene==='brake'?'pullup':'set');
   const a=h.action,z=A.zeroInp(),row={scene,key,seed,v:a.v};
   for(let f=0;f<100&&G.phase==='live';f++){
-    T3.tick(1/60,{4:{...z,mx:scene==='stay'||f>18?0:-1,my:scene==='stay'||f>18?0:-.38,sprint:true}});
+    const help=!primary && scene!=='stay' && f<=18;
+    T3.tick(1/60,{3:{...z,my:primary && scene!=='markStay' ? -1 : 0,sprint:true},
+      4:{...z,mx:help?-1:0,my:help?-.38:0,sprint:true}});
     if(h.action?.type==='airPass')row.arm??=f;
-    if(T.pass?.from===h&&G.ball.state==='pass'){row.sent??=f;row.to=T.pass.to.id}
+    if(T.pass?.from===h&&G.ball.state==='pass'){
+      if(row.sent==null)assert(G.floats.some(x=>x.pid===h.id && x.text==='假投真传' && x.prominent),'实战必须显示假投真传');
+      row.sent??=f;row.to=T.pass.to.id;
+    }
     if(q.hasBall){row.caught=f;break}
     if(a.released){row.shoot=f;break}
   }
@@ -74,8 +84,8 @@ function play5(seed,scene='open'){
 }
 const caught=r=>r.arm>=6&&r.arm<r.sent&&r.sent<r.caught&&r.to===1&&!r.fga;
 const hold=r=>r.arm==null&&r.shoot>0&&r.fga===1;
-const yes=[play('open'),play('brake')];
-const no=['stay','covered','late','solo'].map(m=>play(m)).concat(play('open','gobert'));
+const yes=[play('open'),play('brake'),play('mark')];
+const no=['stay','covered','late','solo','markCovered','markStay'].map(m=>play(m)).concat(play('open','gobert'));
 const batch=Array.from({length:8},(_,k)=>play5(k+1));
 const counter=['stay','late','covered'].map(m=>play5(5,m));
 console.table([...yes,...no,...batch,...counter]);

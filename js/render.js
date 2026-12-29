@@ -2395,12 +2395,96 @@
     return { turn,step,gap,offset };
   }
   PH.jumpStance = jumpStance;
+  // 步点用触地脚印和本次行程表示。交替过步时后脚可以越过前脚，横移则始终由外侧脚打开空间。
+  function followFoot(q,lead,ramp) {
+    let along=0,lift=0;
+    function step(from,to,distance,height) {
+      const v=ramp(from,to);
+      along+=distance*v;
+      lift+=height*Math.sin(Math.PI*v);
+    }
+    if (q.follow==='fall') {
+      if (lead) { step(.04,.29,.28,.064); step(.58,.77,.72,.073); }
+      else { step(.29,.47,-.25,.048); step(.77,.98,1.25,.088); }
+    } else if (q.follow==='stagger') {
+      if (lead) step(.04,.31,1,.095);
+      else step(.31,.66,1,.081);
+    } else if (q.follow==='stride' && q.sideStep) {
+      if (lead) { step(.055,.29,.53,.077); step(.51,.74,.47,.079); }
+      else { step(.29,.51,.45,.068); step(.74,.97,.55,.057); }
+    } else if (q.follow==='stride') {
+      if (lead) { step(.06,.315,.53,.095); step(.705,.96,.47,.072); }
+      else step(.315,.705,1,.110);
+    } else if (lead) step(.07,.44,1,.091);
+    else step(.44,.91,1,.078);
+    // 触地的头一拍还在屈膝卸力，先贴地送脚，再抬高越步。
+    return {along,lift:lift*(.5+.5*ramp(.18,.32))};
+  }
+  // 下肢贯穿同一次触地、跨步和回稳。按两条腿中较远的一条限制髋高，避免脚印跟着髋漂移。
+  function followFeet(k,pl,H,leg,q,ramp) {
+    const p=pl.pose, u=p.shotPhase-1;
+    const ease=(a,b)=>ramp(u,a,b);
+    const mix=(1-ease(.79,1))*(1-ramp(p.shotExit||0,0,1));
+    const hw=.5*distance3(k.hipL,k.hipR), stance=jumpStance(p,H,hw);
+    const face=q.face+stance.turn, fx=Math.cos(face),fy=Math.sin(face);
+    const fall=q.follow==='fall',stagger=q.follow==='stagger';
+    const low=fall || stagger ? ease(.10,.37)*(1-ease(fall ? .53 : .36,.85)) : 0;
+    const dip=Math.max(.15,.11/q.duration);
+    const bend=.424+(q.bend-.424)*ease(0,dip)-(q.bend-.38)*ease(dip,.375)
+      +.34*ease(.355,.52)-.31*ease(.52,.70)+.22*ease(.70,.84);
+    const back=.09*H*Math.max(0,bend-.38);
+    const roll=.06*(1-ease(0,.08)),floor=pl.z+.06*H;
+    const height=Math.sqrt(Math.max(0,(2*leg*Math.cos(bend*.5))**2-(.083*H)**2-(back+.46*Math.abs(p.shotStep)*H)**2));
+    let z=floor+height+.2*H*Math.sin(roll);
+    z=lerpN(z,floor+(fall ? .075 : .39)*H,low);
+    const dx=-fx*back*mix,dy=-fy*back*mix;
+    const feet=[];
+    for (const s of ['L','R']) {
+      const side=s==='R' ? 1 : -1, lead=side===q.lead;
+      const {along,lift}=followFoot(q,lead,ease);
+      const hip=k['hip'+s], foot=k['foot'+s], tip=k['toe'+s];
+      const gap=hw+.055*H, split=.46*stance.step*side;
+      const x=q.x+q.dx*along+side*fy*gap+fx*split;
+      const y=q.y+q.dy*along-side*fx*gap+fy*split;
+      const heel=.2*H*Math.sin(roll)+lift*H;
+      const angle=roll+lift*(lead ? .9 : 1.45);
+      hip[0]=lerpN(hip[0],pl.x+side*fy*hw,mix)+dx;
+      hip[1]=lerpN(hip[1],pl.y-side*fx*hw,mix)+dy;
+      foot[0]=lerpN(foot[0],x,mix); foot[1]=lerpN(foot[1],y,mix);
+      foot[2]=lerpN(foot[2],floor+heel,mix);
+      tip[0]=lerpN(tip[0],x+fx*.2*H*Math.cos(angle),mix);
+      tip[1]=lerpN(tip[1],y+fy*.2*H*Math.cos(angle),mix);
+      tip[2]=lerpN(tip[2],floor+heel-.2*H*Math.sin(angle),mix);
+      const span=(hip[0]-foot[0])**2+(hip[1]-foot[1])**2;
+      const ceiling=foot[2]+Math.sqrt(Math.max(0,(1.966*leg)**2-span));
+      // 平滑接近最大伸展，长跨步从支撑脚换到摆动脚时膝盖不会瞬间伸直。
+      const margin=.044*H;
+      z=Math.min(z,ceiling)-Math.max(0,margin-Math.abs(z-ceiling))**2/(4*margin);
+      feet.push({s,hip,foot});
+    }
+    const dz=(z-k.pelvis[2])*mix;
+    for (const {s,hip,foot} of feet) {
+      hip[2]+=dz;
+      const knee=k['knee'+s];
+      for(let i=0;i<3;i++) knee[i]=lerpN(knee[i],.5*(hip[i]+foot[i])+(i===0?fx:i===1?fy:0)*leg*.35,mix);
+      fitLimb(k,'hip'+s,'knee'+s,'foot'+s,'toe'+s,leg,leg);
+    }
+    for (const n of ['pelvis','chest','head','shL','shR','elL','elR','handL','handR','fgL','fgR']) {
+      k[n][0]+=dx; k[n][1]+=dy; k[n][2]+=dz;
+    }
+    if (fall && low>0) {
+      const s=q.lead>0 ? 'R' : 'L',hand=k['hand'+s];
+      const brace=[pl.x-.40*H*fx+.44*H*q.lead*fy,pl.y-.40*H*fy-.44*H*q.lead*fx,pl.z+.047*H];
+      gripArm(k,s,hand.map((x,i)=>lerpN(x,brace[i],low*mix)),false,true,true);
+    }
+  }
   // 在最终体型上先定脚和髋，再让 fitLimb 按实际骨长解膝。不能让全身拉伸把膝盖拉到锁死。
   function jumperFeet(k, pl, H, leg) {
     const p = pl.pose, t = p.shotPhase, length = leg*2;
     const ramp = (x,a,b) => { const u = Math.max(0,Math.min(1,(x-a)/(b-a))); return u*u*(3-2*u); };
     // 只接管正常跳投的触地段。旧录像、封盖和改传仍从原脚形淡出。
     const land = t>1 && p.shotFade==null && p.shotLand;
+    if (land?.follow) return followFeet(k,pl,H,leg,land,ramp);
     const u=t-1, standing = 1-ramp(p.shotExit||0,0,1);
     const recover = ramp(u,.67,1);
     const mix = land ? (1-recover)*standing :

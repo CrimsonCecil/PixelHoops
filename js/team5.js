@@ -2118,42 +2118,56 @@
     if (g > 0.5 && (dd > 9 || (Math.sign(m.x) !== Math.sign(p.x) && Math.abs(m.x) > 3)) && three(m.x, m.y)) v += TV.t5_pass_skip * (g - 0.5) * 2 * openOf(m) * Math.min(1.3, shotQ(m));
     return v + (rnd() - 0.5) * TV.t5_pv_noise * (1 - g);
   }
+  // 起手后继续看出手点。转肩和飞行期间，原先空着的队友也可能被追上。
+  function readShotPass(h,a) {
+    const start = a.jpStart ??= defs().filter(d=>!d.off).map(d=>({id:d.id,x:d.x,y:d.y,gap:dist(d,h)}))
+      .sort((u,v)=>u.gap-v.gap);
+    if (!PH.AirPass.readingShot(a)) return false;
+    const left=a.ideal-a.t, front=dHoop(h);
+    let pressure=0,count=0;
+    for (const u of start) {
+      const g=G.players[u.id], gap=dist(g,h);
+      if(g.off || g.stun>.08 || gap>2.65 || dHoop(g)>front+.28)continue;
+      const dx=h.x-g.x,dy=h.y-g.y,closing=(dx*g.vx+dy*g.vy)/Math.max(gap,.01);
+      const miss=Math.abs(dx*g.vy-dy*g.vx)/Math.max(.1,hyp(g.vx,g.vy));
+      const air=g.z>.05 ? A5.airTimeLeft(g) : 0;
+      const at=Math.max(miss, gap-closing*Math.min(.28,left));
+      const danger=PH.AirPass.shotDanger(gap,u.gap,closing,air,at,miss);
+      if(danger>0){count++;pressure=Math.max(pressure,danger);}
+    }
+    if(!pressure)return false;
+    const r=h.r5.raw, t={shot:r.siq/100,vision:r.vis/100,iq:r.iq/100,passIQ:r.piq/100,accuracy:r.pac/100};
+    const touch=(a.jumped ? a.pts===3 : three(h.x,h.y)) ? h.r.three : h.r.mid;
+    let best,score=0,chance=0;
+    for(const m of T.tm[h.tm].on){
+      if(m===h || m.off || m.stun>0 || m.action || m.z>.1 || m.y<1)continue;
+      const length=dist(h,m),depth=dHoop(m),arc=three(m.x,m.y);
+      if(length<1.1 || length>9 || depth>8.4 || !sees(h,m))continue;
+      const ability=depth<2.8 ? Math.max(m.r.dunk,m.r.lay) : arc ? m.r.three : m.r.mid;
+      if(ability<.60)continue;
+      const risk=laneRisk(h,m,'chest');
+      if(risk>=.35)continue;
+      const arrival=PH.AirPass.prep(h,m).windup+Math.max(.22,length/12.5);
+      if(left5()<=arrival+.7)continue;
+      const drift=Math.min(.4,arrival*.65);
+      const space=Math.min(...defs().map(g=>hyp(m.x-g.x+drift*(m.vx-g.vx),m.y-g.y+drift*(m.vy-g.vy))));
+      const open=Math.min(openOf(m),clamp((space-1.15)/1.22,0,1));
+      if(open<.5)continue;
+      const threat=shotQ(m)*(.45+.27*open);
+      const read=PH.AirPass.shotRead(t,pressure,touch,open,threat,risk);
+      const value=read.edge-.12*arrival;
+      if(value>score){best=m;score=value;chance=read.chance;}
+    }
+    if(!best)return false;
+    const rate=(count>1?TV.t5_jp_p2:TV.t5_jp_p1)*(1+.8*U(h,'vis')+.5*U(h,'piq')+.4*U(h,'pac'));
+    return (a.jpRoll ??= rnd())<rate*chance*clamp(score*.8,.18,.62) && doPass(h,best,'chest');
+  }
   function handlerInp0(h, dt) {
     if (h.action && h.action.type !== 'move') {
       // 收球时没有人封路，允许在脚步完成前继续看补防。第一次真实压力只判断一次，不每帧重掷。
       const a = h.action;
-      // 跳投起手记住原来的对位。只有第二人真正离开队友、向投手合围，才考虑改传。
-      if (h.ctrl==='cpu' && a.type==='shot' && (a.v==='set'||a.v==='pullup') && !a.ft &&
-          !a.skill && !a.postOrigin && !a.stride && !a.shootingFoul && !a.jpChk &&
-          left5()>Math.max(2.2,TV.t5_clk_force) && PH.AirPass.timing(h)===1) {
-        const start=a.jpStart ??= defs().filter(d=>!d.off).map(d=>({id:d.id,x:d.x,y:d.y,gap:dist(d,h)}))
-          .sort((u,v)=>u.gap-v.gap);
-        if(a.t>=.1 && a.t<.72*a.ideal) {
-          const help=start.slice(1).filter(u=>{
-            const d=G.players[u.id], gap=dist(d,h);
-            return !d.off && d.stun<=.08 && gap<2.1 && u.gap-gap>.48 && dHoop(d)<dHoop(h)+.2 &&
-              (h.x-d.x)*d.vx+(h.y-d.y)*d.vy>1.65*gap;
-          });
-          if(help.length){
-            let best,score=0;
-            for(const m of T.tm[h.tm].on){
-              if(m===h || m.off || m.stun>0 || m.action || m.z>.1 || dist(h,m)>8.5)continue;
-              const rim=dHoop(m)<2.85;
-              if(!rim && !(three(m.x,m.y) && dHoop(m)<7.8 && m.r.three>.68))continue;
-              const open=openOf(m);
-              if(open<.6 || !help.some(u=>dist(u,m)<2.75 && dist(G.players[u.id],m)>dist(u,m)+.46) ||
-                  !sees(h,m) || laneRisk(h,m,'chest')>=.35)continue;
-              const value=open*shotQ(m);
-              if(value>score){best=m;score=value;}
-            }
-            if(best){
-              a.jpChk=true;
-              const chance=(help.length>1?TV.t5_jp_p2:TV.t5_jp_p1)*(1+.8*U(h,'vis')+.5*U(h,'piq')+.4*U(h,'pac'));
-              if(rnd()<chance && doPass(h,best,'chest'))return A5.zeroInp();
-            }
-          }
-        }
-      }
+      if (h.ctrl==='cpu' && a.type==='shot' && left5()>Math.max(2.2,TV.t5_clk_force) &&
+          PH.AirPass.timing(h)===1 && readShotPass(h,a)) return A5.zeroInp();
       if (!a.jpChk && (a.type === 'layup' || a.type === 'dunk') && !a.alley &&
           left5() > TV.t5_clk_force && PH.AirPass.timing(h) === 1) {
         const hd = defs().filter(d => !d.off && d.stun <= .15 && dist(d, h) < 1.6 && dHoop(d) < dHoop(h) + .6).length;
