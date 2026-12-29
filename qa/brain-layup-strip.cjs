@@ -62,11 +62,18 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
     if(d.action?.type==='steal'){ r.try??=f; r.arm??=d.action.swipe; r.swipeT??=d.action.swipeT; }
     if(d.action?.type==='block'&&!d.action.reb)r.jump??=f;
     if(d.action?.type==='steal'&&act!==d.action) r.attempts=(r.attempts||0)+1;
-    if(act?.type==='steal'&&act.done&&r.hit==null){r.hit=f;r.pre=pre;r.step=!!a?.inSteps;r.lift=act.cutShooter===h.id&&act.cutAt===G.time;r.inAct=a?.type;r.touched=!!act.touched;r.struck=!!act.poked;r.chinAt=G.time<h.chinT}
-    if(act?.type==='steal'&&!act.done&&!d.action&&d.stun>0)r.bump=f;
-    if((act?.poked||act?.touched)&&act.reach&&r.hit===f){
-      if(verify&&a?.type==='layup')assert.equal(act.reach.arm?1:-1,r.arm,'切上篮不能中途换手');
-      const u=act.reach,rig=PH.rig(d,u.pose,false),pt=rig[u.arm?'handR':'handL'];
+    // 预判举球时手掌可能在起手帧就碰到球。保留旧动作完成后当帧被清空的情况。
+    const strike=act?.type==='steal'?act:d.action?.type==='steal'?d.action:null;
+    if(strike?.liveSwipe&&strike.t>=strike.braceAt&&!strike.done&&d.pose.stealHand?.side===strike.ready.side&&h.hasBall){
+      const palm=PH.dishRig(d)['hand'+strike.ready.side],b=G.ball;
+      const gap=Math.hypot(palm[0]-b.x,palm[1]-b.y,palm[2]-b.z);
+      if(gap<=PH.render.BALL_R)r.brush??={f,gap,z:b.z,threshold:strike.liftThreshold};
+    }
+    if(strike?.type==='steal'&&strike.done&&r.hit==null){r.hit=f;r.early=strike.cutDt===0;r.pre=pre;r.step=!!a?.inSteps;r.lift=strike.cutShooter===h.id&&strike.cutAt===G.time;r.inAct=a?.type;r.touched=!!strike.touched;r.struck=!!strike.poked;r.chinAt=G.time<h.chinT}
+    if(strike?.type==='steal'&&!strike.done&&!d.action&&d.stun>0)r.bump=f;
+    if((strike?.poked||strike?.touched)&&strike.reach&&r.hit===f){
+      if(verify&&a?.type==='layup')assert.equal(strike.reach.arm?1:-1,r.arm,'切上篮不能中途换手');
+      const u=strike.reach,rig=PH.rig(d,u.pose,false),pt=rig[u.arm?'handR':'handL'];
       r.handGap=Math.hypot(pt[0]-G.ball.x,pt[1]-G.ball.y,pt[2]-G.ball.z);
       r.hz=rd(G.ball.z);
     }
