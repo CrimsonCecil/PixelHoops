@@ -1633,7 +1633,10 @@
       return;
     const retreat = past || (!jumped && closing < -1.25);
     const depth = dist(p, H);
-    const paths = [[0, -foot.span], [0, foot.span]];
+    // 篮下原地晃投只在确实骗起且能直接起跳时借用绕肩。没有机会仍按原来的补防读法处理。
+    const paths = depth < 2.75 ? [] : [[0, -foot.span], [0, foot.span]];
+    const scoopScore = (lead,space,d) =>
+      1.1 + .85*p.r.lay + .5*foot.quality + .34*clamp(lead) + .22*space - .22*d;
     if (depth >= 2.75 && depth < 6.75) {
       // 向前过肩时允许对准斜前方空隙，沿用向筐步幅，不能凭横向分量多走一步。
       const stride = foot.forward, forward = 0.9 * stride, side = Math.sqrt(stride * stride - forward * forward);
@@ -1674,7 +1677,7 @@
         if (lead < (across ? 0.6 : 0.38) || space < 1.08 || room(defs, target, travel) < 1.34) continue;
         if (scoop) {
           // 近筐可以从落点直接起跳，不要求再留出收两步的纵深或完整的跳投时间。
-          const score = 1.1 + .85*p.r.lay + .5*foot.quality + .34*clamp(lead) + .22*space - .22*distance;
+          const score = scoopScore(lead,space,distance);
           if (!best || score > best.score) best = {target, space, mark:mark.id, score, along, straight:!across, scoop};
           continue;
         }
@@ -1702,7 +1705,7 @@
       if (!best || score > best.score) best = {target, space, mark:mark.id, score, along, straight:along > 0 && !across};
     }
     // 直跨会撞上领防时，一步绕外肩。守在正面没扑、协防堵住或弧线超出步幅时不走。
-    if (!best?.scoop && foot.pivot && depth >= 2.75 && depth <= foot.forward + foot.scoop &&
+    if (!best?.scoop && foot.pivot && depth >= (jumped ? 2.15 : 2.75) && depth <= foot.forward + foot.scoop &&
         (jumped || closing > .45 || Math.abs((mark.x-p.x)*h.y-(mark.y-p.y)*h.x) > .16)) {
       for (const side of [-1, 1]) {
         const at = u => {
@@ -1722,11 +1725,17 @@
               room(defs,spot,t)<foot.radius || room(mates,spot,t)<foot.radius) { free=false; break; }
         }
         if (!free) continue;
-        const score = 1.1 + .85*p.r.lay + .5*foot.quality + .34*clamp(lead) + .22*space - .22*dist(target,H);
+        const score = scoopScore(lead,space,dist(target,H));
         if (!best || score > best.score) best={target,space,mark:mark.id,score,along:foot.forward,arc:true,scoop:true};
       }
     }
     return best;
+  }
+  function probeSpace(p, h, mates, defs) {
+    const foot = p.foot, rear = offset(p,h,-foot.probe-.22);
+    return foot.probe > 0 && p.stam > 26 && Math.abs(rear.x) < 7.5 - foot.edge &&
+      rear.y > foot.edge && rear.y < 14 - foot.edge &&
+      room(mates,rear,.14)>foot.radius && room(defs,rear,.14)>foot.radius;
   }
   function offerFake(view, mem, mates, defs, mark, age, add, clear) {
     const p = view.self,
@@ -1786,13 +1795,16 @@
     // 先有合法出路才考虑往后虚点。只挑举球方式，不预订第二步或等对方一定起跳。
     const skill = .5 * craft + .3 * p.play.pump + .2 * foot.quality;
     const shoulder = Math.abs((mark.x - p.x) * h.y - (mark.y - p.y) * h.x);
-    const reach = foot.probe + 0.22;
-    const rear = { x: p.x - reach * h.x, y: p.y - reach * h.y };
-    const showBack = foot.probe > 0 && d < 6.75 && view.clock > 3.1 && p.stam > 26 && skill > .62 &&
+    // 正在收速的持球人先刹稳再决定是否举球。下一拍仍要重读防守，绝不带着支撑脚滑行。
+    if (foot.forward && !foot.probe && !p.receiving && skill > .68 && d < 4.25 && speed(p) > 1.5 && speed(p) < 4.2 &&
+        gap > 1.1 && gap < 1.9 && !clear && view.clock > 3.6 && p.stam > 26) {
+      add('wait', value, '先收稳脚步，再看防守', {route:'setPump'});
+      return;
+    }
+    const showBack = d < 6.75 && view.clock > 3.1 && skill > .62 &&
       (counter.along > 0 || shoulder > .48 && closing > .5 || closing > 1.6 && gap < 1.85 ||
         d <= foot.forward + foot.scoop && gap <= 1.9) &&
-      Math.abs(rear.x) < 7.5 - foot.edge && rear.y > foot.edge && rear.y < 14 - foot.edge &&
-      room(mates, rear, .14) > foot.radius && room(defs, rear, .14) > foot.radius;
+      probeSpace(p,h,mates,defs);
     add('fake', value, showBack ? '向后虚点，观察领防重心' : '领防封正面，假投试探空侧',
       { mark: mark.id, ...(showBack ? {route:'stepFake'} : {}) });
   }
@@ -2357,7 +2369,7 @@
       if (win.link?.high) mem.lastCall = f;
       if (win.route === 'offer' && win.link?.returnBall) mem.offered = true;
       if (win.kind === 'post') out.post = win.post;
-      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command'])
+      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command', 'stepProbe'])
         if (win[k] !== undefined) out[k] = win[k];
       if (win.early) out.early = true;
       if (look) out.look = xy(look);
@@ -2450,7 +2462,9 @@
       }
     }
     const keep = own && (p.gathering || p.dribble) ? actionRead(view,mem,attack,mates,defs,add) : null;
-    if (p.busy && (!p.foot?.pivot || paintProbe) && !p.chain) {
+    const aroundBlock = paintProbe && d >= 2.15 && d < 2.75 &&
+      defs.some(q => q.id === mem.feint.mark && q.visible && q.z > .08);
+    if (p.busy && (!p.foot?.pivot || paintProbe && !aroundBlock) && !p.chain) {
       if (p.gathering) {
         // 余光里刚刚启动的队友值得转头再看，只有重新看清才允许出球。
         const outlet=mates.find(q=>q.age<10 && (scalar(q,axis(H,q))>2.1 && q.r.three>=.67 ||
@@ -2523,7 +2537,7 @@
       const mark = defs.find((q) => q.id === mem.feint?.mark);
       // 虚点收脚后只读取现在的肩线和补防。原来的方向一旦被封，仍可换侧或收住。
       const step = mark && clock > 1.5 && stepLane(view, mates, defs, mark);
-      if (step) {
+      if (step && (!paintProbe || step.scoop)) {
         const why = step.along > 0 ? (p.foot.stepFake ? '收回虚步，向筐过肩' : '守将让出正面，向筐跨步') : step.along < 0 ? '正面封堵，后撤拉开' : '绕向空侧，避开封盖';
         add('upstep', 0.9, why, {target:step.target, mark:step.mark, route:step.arc?'arcStep':undefined});
       }
@@ -2963,7 +2977,7 @@
         !gather ? '暂不能起步终结' : !gatherRead && d > reach ? '还差一步到终结距离' : ''
       );
       if (!gatherRead && d < 2.65 && !urgency && !view.closedShot)
-        readPaint(view, mem, attack, defs, h, d, pressured, rim, jumper, add);
+        readPaint(view, mem, attack, defs, mates, h, d, pressured, rim, jumper, add);
       if (following && !pressured && !link && !view.pick && !paired) {
         const waiting = phase < 0.17 && dist(using, around) > 1.1;
         const edge = offset(using, h, phase < 0.37 ? -0.76 : 0.92, pick.side * 1.03);
@@ -4264,7 +4278,7 @@
   }
   // 单防封住近筐出手时，抬球也是一个得分手段。只认亲眼看见的离地和落地，
   // 不预判防守人的按钮，不指定他起跳。新协防、队友接应和真正的空篮每拍重新比较。
-  function readPaint(view, mem, attack, defs, h, d, pressured, rim, jumper, add) {
+  function readPaint(view, mem, attack, defs, mates, h, d, pressured, rim, jumper, add) {
     const { self:p, clock } = view, { r, foot } = p;
     const probe = mem.feint?.paint;
     if (d < 0.65 || p.stepped || p.y > view.hoop.y + 0.3 || !foot || (mem.feint && !probe)) return;
@@ -4364,7 +4378,8 @@
       0.23 * (rim.finishPick.v === 'stand' || rim.finishPick.v === 'dunk') -
       0.11 * clamp(contact + (p.h-mark.h)*2);
     add('fake', value, freshHelp ? '换人补到篮下，再试探封盖' : '单防贴身，举球看他跳不跳',
-      { route:'pump', mark:mark.id });
+      { route:'pump', mark:mark.id, stepProbe:d>=2.15 && foot.forward>0 && r.hnd>.76 &&
+        foot.quality>.64 && clock>3.1 && probeSpace(p,h,mates,defs) });
   }
 
   // 只读对手的可见位置、速度和短时记忆。使用共用脚步规划和避碰，不调用另一套持球决策。
@@ -4963,7 +4978,7 @@
           const cmd = (out[i] = pressJumpShot(p));
           if (cmd.a1) {
             cmd.plannedFake = true;
-            if (c.route === 'stepFake') cmd.stepFake = true;
+            if (c.route === 'stepFake' || c.stepProbe) cmd.stepFake = true;
             st.fakeAt = frame;
           }
         } else if (c.kind === 'upstep') {
