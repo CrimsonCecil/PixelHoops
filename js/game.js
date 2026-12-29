@@ -15328,8 +15328,11 @@
     const hustle = a.hus ?? .65, long = a.three ?? .6;
     values.crash ??= .68*unit(((a.oreb ?? .5)-.30)/.5) + .12*hustle + .1*attack + .1*big + .08*role('glass');
     values.protect ??= .7*unit(((a.dreb ?? .55)-.43)/.44) + .16*hustle + .08*big + .07*role('glass','rim') + .06*attack;
-    values.threeShot ??= .42*unit((long-.66)/.26) + .36*unit(values.spot) + .21*role('sniper') + .1*shooter +
+    // 定点射手愿意等球，兼顾无球落位和持球急停的球员还能自己创造三分。单一角色不能把两种打法都填满。
+    const perimeter = .42*unit((long-.66)/.26) + .36*unit(values.spot) + .21*role('sniper') + .1*shooter +
       .1*unit((long-(a.lay ?? .65)+.06)/.17) - .15*attack;
+    const versatility = unit(values.spot)*unit(values.pull)*unit((long-.72)/.26);
+    values.threeShot ??= Math.min(.82,perimeter) + .18*versatility;
     values.outlet ??= .4*unit(values.spot) + .31*unit(values.threeShot) + .12*handle +
       .28*(1 - .5*(unit(values.crash)+unit(values.protect)));
     return Object.freeze(Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5])));
