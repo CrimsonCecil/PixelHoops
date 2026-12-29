@@ -39,22 +39,34 @@ const path = require('node:path');
       const added=PH.COURTS.list.filter(c=>c.category);
       const ids=PH.COURTS.list.map(c=>c.id);
       if (new Set(ids).size!==ids.length || ids.includes('arena') || ids.includes('sunset')) throw Error('duplicate or reserved court');
-      const pilots=['pier','sakura','pearl','home-lal'];
-      if (Object.keys(PH.courtLights.scenes).sort().join()!==pilots.slice().sort().join()) throw Error('unexpected lighting profile');
+      const courts=['arena',...ids,'sunset']; // 首页落日天台不进比赛随机池。
+      const lights=PH.courtLights;
+      if (Object.keys(lights.scenes).sort().join()!==courts.slice().sort().join()) throw Error('missing or duplicate lighting profile');
+      const patterns=new Set();
+      for (const id of courts) {
+        const profile=lights.scenes[id], map=lights.makeMap(), palette=new Set();
+        lights.bake(profile,map,(offset,row)=>{
+          if (row.length!==6 || !row.every(Number.isFinite)) throw Error('invalid ramp '+id);
+          palette.add(offset);
+        });
+        if (map.some(n=>!palette.has(n)) || new Set(map).size<9) throw Error('invalid illumination '+id);
+        patterns.add(map.reduce((h,n)=>Math.imul(h^n,16777619),17));
+      }
+      if (patterns.size!==courts.length) throw Error('identical lighting maps');
       const returned=[];
       for (const h of [270,360]) {
         R.resize(480,h);
         const hashes=[];
-        for (const scene of ['arena',...PH.COURTS.list.map(c=>c.id),'arena']) {
+        for (const scene of [...courts,'arena']) {
           R.setScene(scene);
           hashes.push(frame(.12));
           frame(Math.PI/2,1.7); frame(2.67,6.8); frame(-1.4,2.8);
         }
         returned.push([new Set(hashes).size,hashes[0]===hashes.at(-1)]);
         // 从其他场地切回、再挂上球队配色并移除，树影、反光与场漆都应逐像素复原。
-        for (const id of pilots) {
+        for (const id of courts) {
           R.setScene(id);
-          const base=hashes[ids.indexOf(id)+1];
+          const base=hashes[courts.indexOf(id)];
           if (frame(.12)!==base) throw Error('inconsistent lighting on re-entry '+id);
           R.setTheme({paint:'#2077cc',k1:1,k2:.95,words:['AWAY']});
           if (frame(.12)===base) throw Error('lighting leaked into theme '+id);
@@ -85,20 +97,21 @@ const path = require('node:path');
         floorPatterns.add(digest(ink));
         views++;
       }
-      // 同一回合与镜头，移除试点光照后画面必须变化。重新挂载必须原样复现。
+      // 同一回合与镜头，移除对应场地光照后画面必须变化。重新挂载必须原样复现。
       const teamView=id=>{
         R.setScene(id);
         R.render(game.G,0);
         views++;
         return digest(R.getCtx().getImageData(0,0,R.W,R.H).data);
       };
-      for (const id of pilots) {
-        const profile=PH.courtLights.scenes[id], lit=teamView(id);
-        R.setScene(null);
-        delete PH.courtLights.scenes[id];
+      for (const id of courts) {
+        const profile=lights.scenes[id], lit=teamView(id);
+        const other=id==='arena' ? 'gym' : 'arena';
+        R.setScene(other);
+        delete lights.scenes[id];
         const plain=teamView(id);
-        PH.courtLights.scenes[id]=profile;
-        R.setScene(null);
+        lights.scenes[id]=profile;
+        R.setScene(other);
         if (lit===plain || teamView(id)!==lit) throw Error('inconsistent player lighting '+id);
       }
       PH.T3.stop();
@@ -120,7 +133,7 @@ const path = require('node:path');
         teamFrames:teamFrames.size,floorPatterns:floorPatterns.size};
     });
     assert.deepEqual(errors,[]);
-    assert.deepEqual(result.returned,[[62,true],[62,true]]);
+    assert.deepEqual(result.returned,[[63,true],[63,true]]);
     assert.equal(result.indoor,12);
     assert.equal(result.outdoor,40);
     assert.equal(result.teamFrames,52);

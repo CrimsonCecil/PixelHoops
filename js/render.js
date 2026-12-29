@@ -173,21 +173,8 @@
   let SCN = null, SKY, WALL, OUT, LIGHT = 0.2, FLOOR = 0, POLE = ['#2a3a78', '#3d52a0'];
   const toneKey = () => 'courtTone_' + (SCN ? SCN.id : 'arena');
   // 投影之前在固定的球场坐标内烘焙灯光。每格 6.25 厘米，换场景时更新一次。
-  const lightMap = new Uint8Array(256 * 240);
-  let lightStage = false, lightScene = null, sceneMap;
+  let lightScene = null, sceneMap;
   const apronTints = [];
-  const courtLights = {
-    arena:   ['#5283ce','#ffedc7',.049],
-    rooftop: ['#482d68','#ffb264',.084],
-    park:    ['#63edff','#ec6aff',.058],
-    gym:     ['#486399','#fff3c9',.066],
-    street:  ['#273456','#ffdb98',.071],
-    art:     ['#442b70','#ffe3a7',.057],
-    loft:    ['#281934','#ffb04f',.078],
-    bay:     ['#124571','#ffedb4',.065],
-    alpine:  ['#612f9a','#48eed4',.063],
-    lantern: ['#191734','#ff9c36',.084],
-  };
   // 以球场坐标烘焙场漆。0 为原木/沥青，其余是主题色索引；场线在纹样上层。
   const finishes = {
     rooftop: {
@@ -246,9 +233,9 @@
   const stencil = new Uint8Array(256*272);
   function bakeFinish(id) {
     finish = finishes[id] || (id && SCN?.finish);
-    if (!finish) return;
+    if (!finish) { pigment = []; return; }
     stencilStart = finish.bake ? 0 : 8.1;
-    pigment = finish.colors.map(color => LV.slice(0,4).map(shade => courtHex(color, shade)));
+    pigment = finish.colors.map(color => LV.slice(0,4).map(shade => packHex(color, shade)));
     if (finish.bake) return finish.bake(stencil);
     for (let j=0; j<272; j++) for (let i=0; i<256; i++) {
       const x = (i-127.5)/16;
@@ -270,89 +257,25 @@
       apronTints[offset]=APR.map(tint);
     });
   }
-  function bakeLights(id) {
-    bakeFinish(id);
-    lightScene = PH.courtLights?.scenes[id] || null;
-    if (lightScene) {
-      lightStage = true;
-      bakeCourtLight();
-      return;
-    }
-    const lights = courtLights[id] || (id && SCN?.lights);
-    lightStage = !!lights;
-    if (!lightStage) return;
-    const clamp = a => Math.max(0, Math.min(1, a));
-    const sun = id === 'rooftop', neon = id === 'park';
-    const [cool, warm, strength] = lights;
-    // 两种色温各四档。提前扩展木地板和油漆区色表，场线永远用原来的明度。
-    for (let band = 1; band <= 8; band++) {
-      const rgb = hexToRgb(band <= 4 ? cool : warm), level = (band-1)%4+1;
-      const amount = level * strength;
-      const tint = v => courtColor(pack(
-        Math.round((v&255)*(1-amount)+rgb[0]*amount),
-        Math.round(((v>>>8)&255)*(1-amount)+rgb[1]*amount),
-        Math.round(((v>>>16)&255)*(1-amount)+rgb[2]*amount)));
-      for (let i = 0; i < 4; i++) {
-        const j = band*4+i;
-        WOOD[j] = WOOD[i].map(tint); WOODI[j] = WOODI[i].map(tint);
-        PAINT[j] = tint(PAINT[i]); PAINT2[j] = tint(PAINT2[i]);
-      }
-    }
-    for (let j = 0; j < 240; j++) for (let i = 0; i < 256; i++) {
-      const x = (i-128)/16, y = (j-8)/16;
-      let intensity;
-      if (SCN?.lights && !SCN.indoor) {
-        const u = x + (y-10)*.57;
-        intensity = .78 - .044*(u-1.8)**2 - .012*(y-10)**2;
-      } else if (sun) {
-        const d = x + (y-9)*.62;
-        intensity = clamp(1.4 - Math.abs(d+1.73)*.28) - .87*clamp((d-1.7)*.5) - .57*clamp(-d-4.8);
-        if (Math.abs(d-1.1)<.12 || Math.abs(d+3.7)<.15) intensity -= .24;
-      } else if (neon) {
-        const lit = x + (y-8)*.21;
-        const halo = clamp(1-(y-9)**2*.02);
-        intensity = halo * (clamp(1-Math.abs(lit-3)*.23) - clamp(1-Math.abs(lit+3)*.24));
-      } else if (id === 'gym') {
-        const u = Math.abs(((x + 18 + y*.52) % 5) - 2.5);
-        intensity = .96*clamp((1.68-u)*3)*clamp((y-2)/5) - .5*clamp(u-1) - .18;
-      } else if (id === 'street') {
-        const d = x-y*.58+4;
-        intensity = .6*clamp((6-d)*.6)-.74*clamp((-d-1.5)*1.5)-.56*clamp((4-y)*.7);
-      } else if (id === 'art') {
-        intensity = .62*clamp((6-x*.8-y*.24)*.42) - .65*clamp((x+y*.46-5)*.93) - .3;
-      } else if (id === 'loft') {
-        const dx = Math.abs(x)-3.2;
-        intensity = 1.56*clamp(1-.046*dx*dx-.017*(y-8.5)**2)-.65;
-      } else if (id === 'bay') {
-        intensity = .63*clamp((7-y*.35-x*.53)*.35) - .8*clamp((-x+4-y*.8)*.55);
-      } else if (id === 'alpine') {
-        intensity = .86*Math.cos(x*.57+y*.28-2.1)*clamp(1-(y-8)**2*.014);
-      } else if (id === 'lantern') {
-        const u = Math.abs(x)-4.7;
-        intensity = 1.46*clamp(1-.11*u*u-.012*(y-9)**2)-.59;
-      } else {
-        const u = Math.abs(x);
-        const lights = clamp(1 - Math.abs(u-3.36)*2.6) + .55*clamp(1-Math.abs(u-4.2)*3);
-        intensity = .72 - .037*x*x - .018*(y-8)**2 + lights*clamp(1-Math.abs(y-9)*.14);
-      }
-      const level = Math.min(4,Math.floor(Math.abs(intensity)*4+.37));
-      lightMap[j*256+i] = level ? (level+(intensity>0 ? 4 : 0))*4 : 0;
-    }
-  }
   function setTheme(th) {
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
     const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
     if (key === themeKey && tone === nextTone) return;
     themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null;
+    const id = th ? '' : SCN?.id || 'arena';
+    lightScene = cv && PH.courtLights?.scenes[id] || null;
+    // 光照查表完成后再压灰，防止主场、彩绘场把同一调色重复两次。
+    const material = lightScene ? packHex : courtHex;
     const wood = SCN ? SCN.wood : WOOD_BASE, woodIn = SCN ? SCN.woodIn : WOOD_IN;
     for (let i = 0; i < LV.length; i++) {
-      for (let j = 0; j < 5; j++) { WOOD[i][j] = courtHex(wood[j], LV[i]); WOODI[i][j] = courtHex(woodIn[j], LV[i]); }
+      for (let j = 0; j < 5; j++) { WOOD[i][j] = material(wood[j], LV[i]); WOODI[i][j] = material(woodIn[j], LV[i]); }
       LINE[i] = packHex(SCN ? SCN.line : '#f6efe0', LV[i]);
-      PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : courtHex(SCN ? SCN.paint : '#2c62b0', LV[i]);
-      PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : courtHex(SCN ? SCN.paint2 : '#2857a0', LV[i]);
+      PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : material(SCN ? SCN.paint : '#2c62b0', LV[i]);
+      PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : material(SCN ? SCN.paint2 : '#2857a0', LV[i]);
     }
-    APR[0] = courtHex(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = courtHex(SCN ? SCN.apron[1] : '#1e294c');
-    bakeLights(th ? '' : SCN?.id || 'arena');
+    APR[0] = material(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = material(SCN ? SCN.apron[1] : '#1e294c');
+    bakeFinish(id);
+    if (lightScene) bakeCourtLight();
     OUT = courtHex(SCN ? SCN.out : '#0a0d12'); WALL = courtHex('#0a0d1c');
     const sky = courtHex(SCN ? SCN.sky : '#070a16');
     SKY = 'rgb(' + (sky & 255) + ',' + ((sky >>> 8) & 255) + ',' + ((sky >>> 16) & 255) + ')';
@@ -372,7 +295,6 @@
 
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
-  setTheme(null);
   PH.TUNE?.on((keys) => { if (!keys || keys.includes(toneKey())) setTheme(activeTheme); });
 
   function bufs() {
@@ -392,9 +314,11 @@
   }
   function init(canvas) {
     cv = canvas; bufs();
+    // 渲染器导出后才可读取篮圈与篮板尺寸，首次初始化在这里烘焙。
+    themeKey = null; setTheme(activeTheme);
     spr = document.createElement('canvas'); spr.width = spr.height = SZ; sctx = spr.getContext('2d');
     sil = document.createElement('canvas'); sil.width = sil.height = SZ; silx = sil.getContext('2d');
-    rebuildBackdrop();
+    if (!back) rebuildBackdrop();
   }
   function rebuildBackdrop() {
     back = buildBackdrop(false);
@@ -755,11 +679,6 @@
         }
         const lineLevel = lv;
         if (lightScene) lv += PH.courtLights.sample(sceneMap,wx,wy);
-        else if (lightStage) {
-          const ix = Math.max(0, Math.min(255, (wx*16+128)|0));
-          const iy = Math.max(0, Math.min(239, (wy*16+8)|0));
-          lv += lightMap[(iy<<8)+ix];
-        }
         let line = false;
         if (yEdge || ax > 7.5 - lw) line = true;
         else {
@@ -3815,20 +3734,6 @@
   function shadow(x, y, z, rad) {
     const p = proj(x, y, 0);
     const k = Math.max(0.35, 1 - z * 0.22);
-    if ((SCN?.id === 'rooftop' || SCN?.id === 'street' || SCN?.id === 'bay') && rad >= .45 && p.d > .5) {
-      // 落日的长影沿球场坐标延伸，起跳时随球员离地淡出。
-      const end = SCN.id === 'rooftop' ? proj(x+.87,y-1.4,0) : proj(x-.65,y-.75,0);
-      const dx = (end.x-p.x)*.5, dy = (end.y-p.y)*.5;
-      const radius = rad*p.s*k*.89, ry2 = (.38*radius)**2 + dy*dy;
-      const half = Math.sqrt(radius*radius + dx*dx*(1-dy*dy/ry2));
-      const cy = p.y+dy, ry = Math.sqrt(ry2);
-      ctx.fillStyle = 'rgba(42,22,65,.27)';
-      for (let row=Math.max(0,Math.ceil(cy-ry)); row<=Math.min(H-1,cy+ry); row++) {
-        const offset = row-cy, cx = p.x+dx+dx*dy*offset/ry2;
-        const width = half*Math.sqrt(Math.max(0,1-offset*offset/ry2));
-        ctx.fillRect(Math.round(cx-width),row,Math.round(2*width),1);
-      }
-    }
     ellipse(ctx, p.x, p.y, rad * p.s * k, rad * p.s * 0.34 * k, 'rgba(10,8,30,0.34)');
   }
 

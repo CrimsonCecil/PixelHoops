@@ -1149,7 +1149,7 @@
       seed:[...key].reduce((n,s)=>Math.imul(n,31)+s.charCodeAt(0),1),
       sky, horizon, water, hill, pad, trim, wood:variations(outer), woodIn:variations(inner),
       paint, paint2:mix(paint,pad,.14), line:'#fff9e8', apron:[pad,mix(pad,outer,.09)], out:mix(pad,'#00081c',.47),
-      pole:[pad,paint,trim], light:indoor ? .16 : .11, lights:[pad,indoor?'#fff6d5':horizon,indoor ? .043 : .055],
+      pole:[pad,paint,trim], light:indoor ? .16 : .11,
       words:[city||name,'PIXEL HOOPS'],
       paint3(b,o) { panorama(b,o,c); }
     };
