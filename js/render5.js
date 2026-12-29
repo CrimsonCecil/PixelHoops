@@ -239,15 +239,24 @@
   function G5() { return PH.game.G; }
   function dOf(T) { return RPL.on && RPL.view ? RPL.view.dir : T.dir[G5().off]; }
   // 逻辑坐标 → 世界坐标的代理对象（转播镜头用）
-  function poseInView(p, xy) {
-    if (!p.pose || !p.pose.passHands) return p.pose;
-    const Q = p.pose.passHands, hands = Object.assign({}, Q);
-    for (const side of ['L', 'R']) hands[side] = [...xy(Q[side][0], Q[side][1]), Q[side][2]];
-    return Object.assign({}, p.pose, { passHands: hands });
+  function poseInView(p, xy, rotation) {
+    const hands=p.pose?.passHands, land=p.pose?.shotLand;
+    if (!hands && !land) return p.pose;
+    const pose={...p.pose};
+    if (hands) {
+      pose.passHands={...hands};
+      for (const side of ['L', 'R']) pose.passHands[side]=[...xy(hands[side][0],hands[side][1]),hands[side][2]];
+    }
+    if (land) {
+      // 脚印和迈步方向都属于球场。镜头旋转时只转换代理，不能改写实战与回放共用的落点。
+      const [x,y]=xy(land.x,land.y), [dx,dy]=xy(land.dx,land.dy);
+      pose.shotLand={...land,x,y,dx,dy,face:land.face+rotation};
+    }
+    return pose;
   }
   function wp(p, d) {
     const q = Object.create(p); q.x = d * p.y; q.y = -d * p.x; q.vx = d * (p.vy || 0); q.vy = -d * (p.vx || 0); q.face = p.face - d * PI2;
-    q.pose = poseInView(p, (x, y) => [d * y, -d * x]);
+    q.pose = poseInView(p, (x, y) => [d * y, -d * x], -d * PI2);
     if (p.stealFoot) { const f = p.stealFoot; q.stealFoot = Object.assign({}, f, { pos: [d * f.pos[1], -d * f.pos[0], f.pos[2]] }); }
     if (p.grip && p.grip.rim) { q.gripRimX = d * HX; q.gripRimY = 0; }
     if (p.ghosts) q.ghosts = p.ghosts.map((g) => Object.assign({}, g, { x: d * g.y, y: -d * g.x, face: g.face - d * PI2 }));
@@ -450,7 +459,7 @@
     const fa = PI2 - d * PI2 - ph;   // 朝向角：逻辑 → 镜头
     const wpk = (p) => {
       const q = Object.create(p); q.x = U(p.x, p.y); q.y = V(p.x, p.y); q.vx = U(p.vx || 0, p.vy || 0); q.vy = V(p.vx || 0, p.vy || 0); q.face = p.face + fa;
-      q.pose = poseInView(p, (x, y) => [U(x, y), V(x, y)]);
+      q.pose = poseInView(p, (x, y) => [U(x, y), V(x, y)], fa);
       if (p.stealFoot) { const f = p.stealFoot; q.stealFoot = Object.assign({}, f, { pos: [U(f.pos[0], f.pos[1]), V(f.pos[0], f.pos[1]), f.pos[2]] }); }
       if (p.grip && p.grip.rim) { q.gripRimX = U(0, HX); q.gripRimY = V(0, HX); }
       if (p.ghosts) q.ghosts = p.ghosts.map((g) => Object.assign({}, g, { x: U(g.x, g.y), y: V(g.x, g.y), face: g.face + fa }));
