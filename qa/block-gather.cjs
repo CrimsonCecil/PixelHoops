@@ -99,14 +99,21 @@ function late(dt) {
 }
 
 // 同站位换人、同一投手改变防守站位。固定命中判定的随机种子，真实地检测手与球接触。
-function shot(dt, defender, shooter, away, expected) {
+function shot(dt, defender, shooter, away, expected, seed = 42, wing = null) {
   const ctx = court(1, defender, shooter), { b, step } = ctx, p = G.players[2], sh = G.players[5];
   Object.assign(sh, { x: 5.4, y: 7.15, z: 0.74 });
   Object.assign(p, { x: 4.76, y: 7.82, z: 1.28, vz: -0.05, face: -0.77, hand: -1, anim: 'block',
     action: { type: 'block', t: 0.37, zmax: 1.28, rel: 1 } });
   Object.assign(p.pose, { aRp: 3, aRe: 0.05, aRq: 0.05, reachR: 1, reachL: 1 });
+  if (wing === 'out') { p.y -= 6.7; sh.y -= 6.7; }
   const [x, y, z] = PH.rig(p).handR;
   p.x -= away;
+  gm.seed(seed * 7919);
+  if (typeof wing === 'number') {
+    // 换防守方或进攻方队友占同一个落点。触球起不再干预球或人。
+    Object.assign(G.players[wing], { x: 4.1, y: 5.82 });
+    G.shotClock = 9;
+  }
   const attempt = { type: 'shot', t: 0.5, V: { blk: 1, name: 'test' } }, info = { who: sh.id, made: true };
   G.lastShot = info;
   Object.assign(b, { state: 'shot', holder: -1, dead: false, wasShot: false, x, y, z, vx: 0, vy: 0, vz: 1,
@@ -117,18 +124,57 @@ function shot(dt, defender, shooter, away, expected) {
   if (expected === 'catch') {
     assert.deepEqual(point(b), [x, y, z], '抓帽不能从实际触球点跳到头顶');
     assert(info.blocked && !info.made);
+    assert.equal(G.poss.why, 'block');
     land(ctx, p, dt, true);
     assert.equal(G.stats[p.id].blk, 1);
   } else {
     assert.equal(b.state, expected ? 'loose' : 'shot');
     assert(!p.hasBall && !p.blockGather);
+    if (wing == null) return;
+    assert(b.wasShot && b.holder === -1 && b.lastTouch === p.id && b.lk.id === sh.id && b.lk.id2 === p.id);
+    const start = G.time;
+    for (let f = 0; f * dt < 3 && G.phase === 'live' && b.state === 'loose'; f++) {
+      assert.equal(G.off, 1);
+      assert(G.players.every(q => !q.hasBall));
+      step(dt);
+    }
+    assert(G.time - start > .4 && Math.hypot(b.x - x, b.y - y) > 1.3);
+    if (wing === 'out') {
+      assert.equal(G.phase, 'check');
+      assert.equal(G.off, 1);
+      assert.equal(G.stats.reduce((n, r) => n + r.reb + r.stl + r.tov, 0), 0);
+      return;
+    }
+    assert.equal(b.holder, wing);
+    assert.equal(G.off, G.players[wing].tm);
+    assert.equal(G.stats[wing][wing < 3 ? 'dreb' : 'oreb'], 1);
+    assert.equal(G.stats.reduce((n, r) => n + r.reb, 0), 1);
+    assert.equal(G.stats.reduce((n, r) => n + r.blk, 0), 1);
+    assert.equal(G.stats.reduce((n, r) => n + r.stl + r.tov, 0), 0);
+    assert(!G.needClear && Math.abs(G.shotClock - (wing < 3 ? 24 : 14)) <= dt + 1e-6);
   }
 }
 for (const dt of [1 / 30, 1 / 60, 1 / 120]) {
   pin(dt, false); pin(dt, true); late(dt);
-  shot(dt, 'duren', 'turner', 0, 'catch');
-  shot(dt, 'duren', 'herro', 0, 'catch');
+  // 原来的 42 号种子会直接抓稳，现在先扇飞。172 号种子仍须逐帧验证真抓帽。
+  for (const wing of [1, 4, 'out']) shot(dt, 'duren', 'turner', 0, 'swat', 42, wing);
+  shot(dt, 'duren', 'herro', 0, 'swat');
+  shot(dt, 'duren', 'turner', 0, 'catch', 172);
+  shot(dt, 'duren', 'herro', 0, 'catch', 172);
+  shot(dt, 'herro', 'turner', 0, 'swat', 172);
   shot(dt, 'herro', 'turner', 0, 'swat');
   shot(dt, 'duren', 'turner', 1, undefined);
 }
-console.log('PASS 30/60/120 Hz 钉板回收、直接抓帽、临落地拿球、转身、传球和运球、换防和未触球');
+const chance = gm._qa.catchBlockChance;
+for (const kind of ['shot', 'lay', 'dunk']) {
+  let prior = 0;
+  for (let n = 0; n <= 110; n++) {
+    const blk = n / 100, p = chance(blk, 1, kind);
+    assert.equal(chance(blk, .6, kind), 0);
+    assert(p >= prior && p <= (kind === 'shot' ? .30 : .21));
+    if (n < 78) assert.equal(p, 0);
+    else if (n <= 100) assert(p > prior);
+    prior = p;
+  }
+}
+console.log('PASS 30/60/120 Hz 扇飞后双方争球、回表、钉板回收、直接抓帽、临落地拿球、转身、传球和运球、换防和未触球');

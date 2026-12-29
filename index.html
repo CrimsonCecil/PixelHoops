@@ -549,6 +549,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','team3','brain3','team5'].includes(name) ? '-offball-read-v1' : '') +
     (name === 'game' ? '-alley-finish-1' : '') +
     (name === 'game' ? '-block-rise-1' : '') +
+    (['game','team3'].includes(name) ? '-block-swat-1' : '') +
     (['game','team3','team5'].includes(name) ? '-air-balance-1' : '') +
     (['team3','brain3','team5','main'].includes(name) ? '-early-screen-v1' : '') +
     (name === 'brain3' || name === 'game' ? '-rim-read-1229' : '') +

@@ -4867,7 +4867,7 @@
       }
       if (a.alley?.team3) info.alley = alleyInfo(a);
       // 手中被盖也已有一次出手，落到地板后沿用投丢争板的归属；抓帽仍由 blockBall 直接接稳。
-      if (G.mode === 't3' && PH.T3?.T?.brain) G.ball.wasShot = true;
+      G.ball.wasShot = true;
       if (cut) info.stripBlock = true;
       blockBall(df, sh, hp, blockFx(df, hp, sh, kind));
       if (vertical && G.ball.state === 'loose') G.ball.blockWag = df.id;
@@ -5138,12 +5138,20 @@
     passTakeEffect(pl, localTeam, hand, 'catch');
   }
   // 盖帽四种：单手大帽（默认，球被扇飞）/ 抓帽（直接把球摘下来，球权转换）/ 双手呼脸（正面压制，球砸回对手脸上）/ 追身封盖（从身后追上）
-  function blockStyle(df, sh, kind) {
-    const a = df.action, rel = a && a.rel != null ? a.rel : 1, q = a ? a.q || 0 : 0;
+  // 只在真实封盖后抽一次抓帽。护框技能可能在写入 q 之前返回，仍按触球时的起跳高度判断。
+  function catchBlockChance(blk, q, kind) {
+    if (blk < 0.78 || q <= 0.6) return 0;
+    return Math.min(0.30, blk - 0.70) * (kind === 'shot' ? 1 : 0.7);
+  }
+  function blockStyle(df, sh, kind, contact) {
+    const a = df.action, rel = a?.rel ?? 1;
     if (a?.type === 'steal') return 'strip';
     if (a?.verticalArm) return 'swat';
     if (a?.pursuit ?? (rel < -0.3)) return 'chase';
-    if (df.r.blk >= 0.78 && q > 0.6 && rnd() < (kind === 'shot' ? 0.4 : 0.22) * (0.5 + df.r.blk)) return 'catch';
+    if (contact && a?.type === 'block' && rel >= -0.3 && (!a.chase || a.rimB)) {
+      const chance = catchBlockChance(df.r.blk, a.q ?? jumpQ(df), kind);
+      if (chance > 0 && rnd() < chance) return 'catch';
+    }
     if (kind !== 'shot' && rel > 0.35 && (powOf(df) >= powOf(sh) * 0.95 || df.r.blk >= 0.85) && rnd() < 0.55) return 'facial';
     return 'swat';
   }
@@ -5163,7 +5171,10 @@
     if (!P) return false;
     const sd = P.x >= HOOP.x ? 1 : -1;
     looseBall({ x: hp.x, y: hp.y, z: hp.z }, 0, 0, 0, df.id);
-    b.pin = { t0: G.time, T: K.pinT, hold: hold, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out: { vx: sd * rr(1.3, 2.2), vy: -rr(0.4, 1.0), vz: -rr(0.3, 1.2) } };
+    // 钉板仍贴板停顿，再向触板侧和场内弹开，给侧翼留下争抢的落点。
+    const short = rnd() < K.bkNear;
+    const vx = sd * (short ? rr(1.3, 2.2) : rr(3.3, 5.1)), vy = short ? -rr(0.4, 1) : -rr(1.1, 2.1);
+    b.pin = { t0: G.time, T: K.pinT, hold: hold, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out: { vx, vy, vz: -rr(0.3, 1.2) } };
     b.noPick = K.pinT + hold + 0.2; b.lk = { id: sh.id, t: G.time + 1.0, id2: df.id, t2: G.time + 0.4 };
     if (df.action) df.action.pin = { t: G.time, x: P.x, y: P.y, z: P.z, hold: hold };
     if (df.action?.hitArm) Object.assign(df.action.pin, { from: b.pin.a, T: b.pin.T });
@@ -5201,7 +5212,7 @@
   }
   function blockFx(df, hp, sh, kind) {
     sh = sh || OP(df);
-    const st = blockStyle(df, sh, kind || 'shot'), pin = blockPin(df, hp, st);
+    const st = blockStyle(df, sh, kind || 'shot', true), pin = blockPin(df, hp, st);
     if (df.action && df.action.type === 'block') {
       const a = df.action;
       a.pinQ = pin;
@@ -5217,22 +5228,26 @@
     blockPresentation(df, hp, sh, st, pin);
     return st;
   }
-  // 盖帽后的球路
+  // 抓稳、钉板和扇飞互斥。扇飞以触球点为起点，按重力反推到第一次落地的水平速度。
   function blockBall(df, sh, hp, st) {
-    if (st !== 'catch' && df.action && df.action.pinQ && pinBall(df, sh, hp)) return;
+    const b = G.ball;
     if (st === 'catch') {
-      looseBall(hp, 0, 0, 0, df.id); G.ball.noPick = 0; G.ball.wasShot = false; pickup(df); sfx('ui');
-    } else if (st === 'chase') looseBall(hp, rr(-1.2, 1.2), rr(0.2, 1.2), rr(1.2, 2.4), df.id);
-    else blkFly(df, sh, hp, st === 'facial');
-  }
-  // 被盖后的球：大约 2 成落在进攻人身边（他还能自己捡回来），其余往外场方向飞出 3~5 米，进攻人 0.8 秒、盖帽人 0.35 秒内捡不到，形成争球
-  function blkFly(df, sh, hp, facial) {
-    if (df.action && df.action.pinQ && pinBall(df, sh, hp)) return;
-    const l = Math.hypot(sh.x - df.x, sh.y - df.y) || 1, ux = (sh.x - df.x) / l, uy = (sh.y - df.y) / l;
-    if (rnd() < K.bkNear) { looseBall(hp, ux * rr(0.8, 1.6) + rr(-0.5, 0.5), uy * rr(0.8, 1.6) - rr(0.2, 0.8), facial ? -rr(1, 2) : rr(0.6, 1.4), df.id); return; }
-    const h = hoopDir(sh), an = Math.atan2(-h.y, -h.x) + (rnd() < 0.5 ? -1 : 1) * rr(K.bkFlyA0, K.bkFlyA1), D = facial ? rr(2.4, 3.6) : rr(K.bkFlyD0, K.bkFlyD1), vz = facial ? -rr(1.5, 2.5) : rr(1.2, 2.4);
-    const t = (vz + Math.sqrt(vz * vz + 2 * GB * Math.max(0.3, hp.z))) / GB, sp = D / Math.max(0.25, t) * (facial ? 0.55 : 0.75);
-    looseBall(hp, Math.cos(an) * sp, Math.sin(an) * sp, vz, df.id); G.ball.lk = { id: sh.id, t: G.time + K.bkLkSh, id2: df.id, t2: G.time + K.bkLkDf };
+      looseBall(hp, 0, 0, 0, df.id); b.noPick = 0; b.wasShot = false; pickup(df, 'block'); sfx('ui');
+      return;
+    }
+    if (df.action?.pinQ && pinBall(df, sh, hp)) return;
+    const chase = st === 'chase', facial = st === 'facial', near = !chase && rnd() < K.bkNear;
+    // 追身往侧翼拍，正面压帽向下砸，短球也要脱离两人脚下。其余向背筐方向扇出。
+    const h = hoopDir(sh), side = rnd() < 0.5 ? -1 : 1;
+    const an = chase ? -Math.PI / 2 + side * rr(1.05, 1.52) :
+      Math.atan2(-h.y, -h.x) + side * rr(K.bkFlyA0, K.bkFlyA1);
+    const D = near ? rr(1.8, 2.4) : facial ? rr(2.4, 3.6) : rr(K.bkFlyD0, K.bkFlyD1);
+    const vz = facial ? -rr(1.5, 2.5) : rr(1.2, 2.4);
+    const t = (vz + Math.sqrt(vz * vz + 2 * GB * Math.max(0.3, hp.z - BALL_FLOOR))) / GB;
+    const sp = D / Math.max(0.25, t);
+    looseBall(hp, Math.cos(an) * sp, Math.sin(an) * sp, vz, df.id);
+    b.noPick = 0.32;
+    b.lk = { id: sh.id, t: G.time + K.bkLkSh, id2: df.id, t2: G.time + K.bkLkDf };
   }
 
   function skDunkFx(pl, df, id) {
@@ -6318,7 +6333,7 @@
       }
     }
     if (change && G.mode === 't3' && G.phase === 'live' && !G.replay) {
-      possCue(pl, wasShot ? 'reb' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl', takeover);
+      possCue(pl, wasShot ? 'reb' : reason === 'block' ? 'block' : reason === 'intercept' ? 'int' : passRecovered ? 'recover' : 'stl', takeover);
     }
     if (b.wasShot && !change) { pl.orebT = G.time; pl.ai.pb = null; G.needClear = false; G.illId = -1; } // 前场篮板不用再出三分线
     if (b.wasShot) {
@@ -11393,7 +11408,7 @@
   function canScoop(p, b) {
     // 只有扑向地板的篮板沿用鱼跃捞球，其他篮板仍走正常的卡位和争抢范围。
     const boardDive = b.wasShot && b.z < 0.95 && p.action?.type === 'dive';
-    if (!(needsHand(b) || boardDive) || b.state !== 'loose' || b.dead || G.phase !== 'live' || p.off || p.stun > 0 || p.noGrabT > G.time || (p.dummy && G.train.dummy !== 'ai')) return false;
+    if (!(needsHand(b) || boardDive) || b.state !== 'loose' || b.dead || G.phase !== 'live' || p.off || p.stun > 0 || grabAfter(p, b) > G.time || (p.dummy && G.train.dummy !== 'ai')) return false;
     const a = p.action, dive = a?.type === 'dive' && a.t >= a.pre && diving(p);
     if (a && a.type !== 'block' && !dive) return false;
     return Math.hypot(p.x - b.x, p.y - b.y) < (dive ? p.h : floorRange(p)) && b.z < p.z + p.h * K.rbReachA + PH.render.BALL_R;
@@ -11985,7 +12000,7 @@
             } else if (stopped) {
               swatted = true;
               blkReact(df, pl, 'dunk');
-              const st = behind ? 'chase' : blockStyle(df, pl, 'dunk');
+              const st = behind ? 'chase' : blockStyle(df, pl, 'dunk', false);
               blockPresentation(df, grip, pl, st, blockPin(df, grip, st));
             }
           } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = info.effectiveContest >= 0.3 ? info.cl : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
@@ -14724,7 +14739,9 @@
       if (trainOff) { G.train.ret = 9; return; }
       const wag = b.blockWag === b.lastTouch ? G.players[b.blockWag] : null;
       b.blockWag = null;
-      if (G.mode === 't3') G.h5.oob(b.lastTouch); else turnover(1 - b.lastTouch, '球出界');
+      if (G.mode === 't3') G.h5.oob(b.lastTouch);
+      else if (b.wasShot && b.lastTouch !== G.off) { sfx('whistle'); setupCheck(G.off, '球出界'); }
+      else turnover(1 - b.lastTouch, '球出界');
       if (wag && G.chk && G.mode !== 'train') {
         delete wag.pose.passHands;
         G.chk.wag = { id: wag.id, start: G.time, until: G.time + 0.7 };
@@ -19183,7 +19200,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
+  PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, catchBlockChance, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles, offBallRead });
   PH.game.pokeCue = pokeCue;
