@@ -7415,10 +7415,11 @@
   }
   function layStop(d) { return clamp(.75 + (d - 2.2) * .35, .75, 1.25); }
   // 沿原侧向筐滑行的挑篮。从实际起跳点推到出手时刻，不能把篮筐中心当作放球点。
-  function stepScoopLift(p) {
+  function stepScoopLift(p, side=0) {
     const h = hoopDir(p), speed = Math.max(0,h.l-layStop(h.l))/.46;
-    const vx = h.x*speed, vy = h.y*speed, t = airTravel(K.layTi);
-    return {vx,vy,time:K.layTi, release:{x:p.x+vx*t, y:p.y+vy*t}};
+    const angle = .48 * Math.sign(side), c = Math.cos(angle), s = Math.sin(angle);
+    const vx = (h.x*c+h.y*s)*speed, vy = (h.y*c-h.x*s)*speed, t = airTravel(K.layTi);
+    return {vx,vy,side,time:K.layTi, release:{x:p.x+vx*t, y:p.y+vy*t}};
   }
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
@@ -7427,7 +7428,7 @@
     const sameSide = plainLay(a);
     if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
     if (a.stepScoop) {
-      const {vx,vy} = stepScoopLift(pl);
+      const {vx,vy} = stepScoopLift(pl,a.scoopSide);
       pl.vx=vx; pl.vy=vy; pl.vz=LAY_VZ; pl.z=.01; sfx('jump'); return;
     }
     if (v === 'floater') { const h = hoopDir(pl), speed = a.floatSpeed ?? 2.4; pl.vx = h.x * speed; pl.vy = h.y * speed; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
@@ -7622,7 +7623,7 @@
     if (v === 'back') a.hand = backSide(pl) > 0 ? -1 : 1;
     if (under || scoop) {
       a.lineFinish = true;
-      if (scoop) { a.stepScoop = true; a.hand = handSide(pl, eS); }
+      if (scoop) { a.stepScoop = true; a.scoopSide = plan.lift?.side || 0; a.hand = handSide(pl, a.scoopSide || eS); }
       else { a.hand = -eS; a.postUnder = true; }
       a.V = Object.assign({}, a.V, { name:'上下步挑篮' });
     } else if (!plan || v === 'normal' || v === 'reverse') laySide(pl, a, P, df, baseline);
@@ -9221,8 +9222,9 @@
     return Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, uuQuality(pl)));
   }
   // 迈向外肩时先让开防守人，再转向篮筐。弧长就是原步幅，和直跨共用起收时间。
-  function stepArc(h, span, side, t) {
-    const radius = span / 2, turn = 1 - Math.cos(Math.PI * t);
+  function stepArc(h, span, side, t, wide=false) {
+    const angle = wide ? 1.65 : 2;
+    const radius = span / angle, turn = .5 * angle * (1 - Math.cos(Math.PI * t));
     const f = radius * (1 - Math.cos(turn)), l = radius * side * Math.sin(turn);
     return {x:h.x*f-h.y*l, y:h.y*f+h.x*l};
   }
@@ -10321,7 +10323,7 @@
       if (mvx === 'uuForward' && pl.pose?.stepFake) pl.action.leadFoot = pl.pose.stepFake.ss;
       pl.action.T = upStepTime(pl);
       if (mvx === 'uuForward' && G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedStep && inp.arcStep)
-        pl.action.arc = {h:{x:hx,y:hy}, side:Math.sign(hx*dy-hy*dx)};
+        pl.action.arc = {h:{x:hx,y:hy}, side:Math.sign(hx*dy-hy*dx),wide:!!inp.wideStep};
       pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
       pl.action.cw = 1; pl.action.v0x = pl.action.v0y = 0;
       pl.uuShot = Object.assign({}, pl.uuFake, { mv: mvx, until: G.time + pl.action.T + K.uuWin });
@@ -12008,7 +12010,7 @@
       if (kd === 'jab' || pl.buf?.dropWait) { vx = 0; vy = 0; }
       else if (kd === 'jabgo') { const s = sp * (1 - u * 0.45); vx = a.dx * s; vy = a.dy * s; }
       else if (kd === 'uu' && a.arc && dt > 0) {
-        const at = t => stepArc(a.arc.h, sp*a.T, a.arc.side, t);
+        const at = t => stepArc(a.arc.h, sp*a.T, a.arc.side, t, a.arc.wide);
         const from = at(u0), to = at(u);
         vx = (to.x-from.x)/dt; vy = (to.y-from.y)/dt;
       } else if (kd === 'uu') {
