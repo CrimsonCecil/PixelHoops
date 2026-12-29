@@ -5564,7 +5564,7 @@
       const x = h.x + (hoop.x - h.x) / l * 0.6 + h.vx * lead;
       const y = h.y + (hoop.y - h.y) / l * 0.6 + h.vy * lead;
       if (dist(p, h) <= GM.K.t3hTake || shooting(h)) {
-        if (p.opp === h || (!managerPlan() && !T.brain)) return A.aiInput(p, dt, {track:guardRead(p,h)});
+        if (p.opp === h || (!managerPlan() && !T.brain)) return A.aiInput(p, dt, {track:guardRead(p,h), cutLayup:!!T.brain && !chasing});
         return guardBall(p, h, dt, chasing);
       }
       return go(p, x, y, true);
@@ -5579,7 +5579,7 @@
       const air = fin && ['dunk', 'layup'].includes(fin.type) && !fin.released && (C.h.z > 0.25 || !fin.inSteps && fin.type === 'layup');
       // 起跳时机：没到补防点就先不出手（从侧面老远起跳够不到球），等快到位、或持球人已经飞到面前不得不起跳时再跳
       const dunkJ = fin?.type === 'dunk' && dist(p, C.h) < GM.K.aiJmpD && dist(C.h, hoop) < GM.K.t3hJumpD && (dist(p, C.spot) < 0.9 || dist(C.h, hoop) < 1.6);
-      const jump = !chasing && air && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
+      const jump = !chasing && air && p.ai.cutAttempt !== fin && (fin.type === 'dunk' ? dunkJ : dist(p, C.h) < GM.K.t3hJumpD);
       if (!C.took && !jump) {
         const target = rotationTarget(p, h, C.spot);
         const o = go(p, target.x, target.y, true);
@@ -5588,8 +5588,9 @@
         return o;
       }
       // 协防尚未正式换人就起跳时，本次封盖的对手与跟踪点必须一致。
+      // 到位接管后与领防共用一次切球/跳封选择。尚未接管且只是赶来补跳的人保留封盖任务。
       const o = T.brain && jump && p.opp !== h ? guardBall(p, h, dt) :
-        A.aiInput(p, dt, h ? {track:guardRead(p,h)} : undefined);
+        A.aiInput(p, dt, h ? {track:guardRead(p,h), cutLayup:!!T.brain && C.took && p.opp===h && !chasing} : undefined);
       if (jump && !o.a1 && !o.a2 && !p.action && !p.stun && p.z < 0.05) o.a1 = true;
       return o;
     }
@@ -5950,6 +5951,8 @@
     const paceChecked = !!T.brain || G.fx.slowScale != null;
     if (paceChecked && !A.teamPace(dt,cameraDt)) return;
     if (G.phase === 'live') {
+      // 轮转和无球防守也消耗实战时间。慢放跳帧、暂停、纯回放不推进。
+      if (T.brain) for (const p of G.players) if (!p.off && p.ctrl==='cpu') p.ai.stealCd -= dt;
       sampleGuard(h);
       defense(h);
       const request = T.request;
