@@ -530,7 +530,7 @@
         const remain = oop ? 0.98 : 0.7;
         if ((H.x - foot.x) * towards.x + (H.y - foot.y) * towards.y < remain) {
           // 斜切弱侧的空接只收回越过篮架的纵深，保留横向提前量，避免接球人折返到护筐人手边。
-          const lateral = oop && !requested && !q.human && p.x*q.x<0 && q.x*q.vx>0
+          const lateral = oop && !requested && !q.human && p.x*q.x<0 && dist(p,H)<5.5 && q.x*q.vx>0
             ? clamp((foot.y-H.y)*towards.x-(foot.x-H.x)*towards.y,-1.55,1.55) : 0;
           foot = offset(H,towards,-remain,lateral);
         }
@@ -580,7 +580,8 @@
       })) : null;
       // 传球越过第一人，接球侧的防守人仍可能横切最后一段。按落球高度和他刹车后能碰到的位置验线。
       // 给接球终结型内线送到篮下时，也要给协防人留一次刹车回扑的时间。已起跳分球和空接另按原来的窗口判断。
-      const feedLow = inside && q.rimFinisher && q.visible && !q.human && !requested && view.signal==='auto' &&
+      const feedLow = inside && p.x*q.x<0 && dist(p,H)<5.5 && q.rimFinisher && q.visible && !q.human &&
+        !requested && view.signal==='auto' &&
         !p.gathering && !p.dead && !view.pick && !view.link && !oop && !lob && clock>2.5;
       const tail = (opening || feedLow) && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
       const restart = view.checkWing && !cut && depthAt > 5 && speed(q) < 2.5;
@@ -3859,11 +3860,11 @@
     const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
     const weakLow = finisher && !linked && !reserved && !view.manualWall && !blockedLeader &&
       !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
-      p.x*driver.x<0 && dist(driver,H)<6.2;
+      p.x*driver.x<0 && dist(driver,H)<5.8;
     const trail = weakLow && !set && p.stam>10 &&
-      d<7.35 && d>1.32 && Math.abs(driver.x)>.65 &&
+      d<5.8 && d>1.32 && Math.abs(driver.x)>.65 &&
       old?.route!=='roll' && !(old?.route==='cut' && committed) && !options.some(o=>o.route==='slip') &&
-      (tracking && old.forPlayer===driver.id || driving && dist(driver,H)<5.8 || driver.z>.05 && dist(driver,H)<3.2);
+      (tracking && old.forPlayer===driver.id || driving || driver.z>.05 && dist(driver,H)<3.2);
     if (trail) {
       // 先绕到护筐人的外肩，不穿越队友。补防离开后，由原有的弱侧滑切再往筐边走。
       for (const x of [2.12,3.15]) {
@@ -4031,7 +4032,7 @@
         planBias +
         0.19 +
         0.24 * skill(r, depth) -
-        (weakLow && arcSpot && d<6.4 && free ? .38 : 0) +
+        (trail && arcSpot && free ? .38 : 0) +
         0.17 * clamp(open / 2.7) +
         0.16 * clamp(space / 3.7) +
         0.11 * clamp(passLine / 1.15) -
