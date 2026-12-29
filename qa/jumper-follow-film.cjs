@@ -19,8 +19,8 @@ const cases=[
 
 function film({setup,reference}){
   const {id,key,kind,run=0,mx=0,seed}=setup;
-  const r=PH.render,hz=120,dt=1/hz,first=seed?-52:-32,count=192;
-  const marks=seed?[-45,-24,0,16,36,58,85,112,136]:[-28,0,13,26,44,64,88,120,152];
+  const r=PH.render,hz=120,dt=1/hz,first=seed?-52:-32,count=240;
+  const marks=seed?[-45,0,18,41,67,88,112,140,168]:[-28,0,14,32,53,77,101,128,155];
   // 与 jump-foul-contact 相同的欧文对布克。保留完整队伍与随机种子，让裁判按游戏规则判罚。
   function contest(){
     const {game,T3}=PH,{G}=game;
@@ -68,7 +68,7 @@ function film({setup,reference}){
           land=n;touch=[p.x,p.y];velocity=[p.vx,p.vy];landing=p.pose.shotLand;
         }
       }
-      if(sample) sample(n,p,d,G.ball,!release||n===release);
+      if(sample) sample(n,p,d,G.ball,!release||n===release,G.phase);
       if(land&&(!sample||n>=land+first+count-1)) break;
     }
     if(a?.v!==kind||!(lift<release&&release<land)||seed&&(!impact||!!a?.shootingFoul!==setup.foul)) throw Error(id+' 未复现指定场景');
@@ -81,12 +81,21 @@ function film({setup,reference}){
   atlas.width=16*w;atlas.height=count/16*h*2;
   const out=atlas.getContext('2d',{willReadFrequently:true});
   r.resize(600,600);
-  r.setCam({height:1.3,dist:10,zoom:seed?1.87:kind==='fade'?1.98:2.1,push:0});
+  r.setCam({height:1.3,dist:10,zoom:seed?1.87:kind==='fade'?1.98:1.90,push:0});
   const c=r.getCtx(),cam=r.cam,trace=[];
-  let rangeCm=0,scale;
-  const again=play((n,p,d,b,showBall)=>{
+  let rangeCm=0,scale,lastLand,end;
+  const again=play((n,p,d,b,showBall,phase)=>{
     const i=n-timing.land-first;
     if(i<0 || i>=count) return;
+    // 罚球重新布阵是下一场景，固定收势的最后一帧，避免把切场当作后摇位移。
+    if(phase==='ft') {
+      end??=i;
+      const j=end-1;
+      out.drawImage(atlas,j%16*w,Math.floor(j/16)*2*h,w,h*2,i%16*w,Math.floor(i/16)*2*h,w,h*2);
+      trace.push([n,n-timing.land,...trace[j].slice(2)]);
+      return;
+    }
+    if(p.pose.shotLand) lastLand=n-timing.land;
     for(const [v,yaw] of views.entries()){
       c.clearRect(0,0,r.W,r.H);
       cam.yaw=yaw;cam.ca=Math.cos(yaw);cam.sa=Math.sin(yaw);
@@ -124,12 +133,12 @@ function film({setup,reference}){
     for(let y=0;y<h;y++){ check(0,y);check(w-1,y); }
   }
   const columns=['frame','sinceLand',...['root','pelvis','footL','footR','toeL','toeR','handL','handR'].flatMap(j=>['X','Y','Z'].map(k=>j+k+'_m'))];
-  return {report:{setup,...timing,views,anchor,scale,rangeCm,hz,w,h,floor,first,count,marks,columns,trace},atlas:atlas.toDataURL()};
+  return {report:{setup,...timing,views,anchor,scale,rangeCm,lastLand,end,hz,w,h,floor,first,count,marks,columns,trace},atlas:atlas.toDataURL()};
 }
 
 async function compose({report,images,reel}){
   const {name,setup:{move,seed},hz,w,h,floor,marks,first,count,scale}=report;
-  const style={step:'一步',stride:'两步',stagger:'踉跄',fall:'倒地'}[report.landing?.follow];
+  const style={step:'一步',stride:report.landing?.extra?'连续跨步':'两步',stagger:'踉跄',fall:'倒地'}[report.landing?.follow];
   const title=name+'　'+move+(style?' · '+style:'');
   const rows=await Promise.all(images.map(async src=>{
     const im=new Image();im.src=src;await im.decode();return im;
@@ -154,6 +163,7 @@ async function compose({report,images,reel}){
       if(!(j%4)) text(Math.abs(j/4)+' m',pos,line+25,11,j?'#667f95':'#244861','center');
     }
     ctx.drawImage(im,i%16*w,(2*Math.floor(i/16)+view)*h,w,h,x,y,w,h);
+    if(i>=report.end) text('转罚球前定格',x+10,y+22,13,'#425f79');
   }
   const top=80,left=115,gap=4;
   cv.width=left+(w+gap)*marks.length+12;cv.height=top+(h+gap)*2*rows.length+30;
@@ -249,6 +259,7 @@ async function main(){
         }
         images.unshift('data:image/png;base64,'+fs.readFileSync(prev+'-atlas.png','base64'));
       }
+      if(ref) assert.equal(report.end,ref.end,id+' 罚球切场时间变化');
       const {sheet,tiles}=await page.evaluate(compose,{report,images,reel});
       clips.push(...tiles.map(decode));
       fs.writeFileSync(base+'.json',JSON.stringify(report));

@@ -101,13 +101,17 @@ function trial(kind, lx, ly, sprint=false) {
     if (!flipped && p.pose.shotPhase>1.38) {
       assert(recorded?.pose.shotLand, label+' 缺少换边前录像');
       const saved = JSON.stringify(recorded.pose.shotLand);
+      const carry=p.followOffset && {...p.followOffset};
+      if (sprint) assert(carry && Math.hypot(carry.x,carry.y)>.15,label+' 缺少真实收步距离');
       T5.qaFlip();
+      if (carry) assert.deepEqual({...p.followOffset},{...carry,x:-carry.x,y:-carry.y},label+' 换边争板方向未转换');
       check(rig,p,Math.PI,label+' 换边');
       cameras(p,label+' 换边后');
       assert.equal(JSON.stringify(recorded.pose.shotLand),saved,label+' 换边改写了旧录像');
       const replay = Object.assign(Object.create(p),recorded,{action:null,ghosts:null});
       check(rig,replay,0,label+' 回放');
       T5.qaFlip();
+      if (carry) assert.deepEqual({...p.followOffset},carry,label+' 换回后争板位置不一致');
       check(rig,p,0,label+' 换回');
       flipped = true;
     }
