@@ -3279,7 +3279,7 @@
         const foot = !sign && stepInside && (openDrive ? next : offset(p,h,Math.min(1.4,Math.max(.72,d-6.05))));
         const entry = foot && !view.physics.isThree(foot.x,foot.y) && room(mates,foot,.24)>1.2 &&
           lane(p,foot,defs,.23)>1.12 && room(defs,foot,.24)>1.3 ? stepInside : 0;
-        const why = entry ? (runway ? '接球后篮下畅通，直接冲筐' : '接球后往里运一步，进入擅长的中距离') :
+        const why = entry ? (openDrive ? '接球后篮下畅通，直接冲筐' : '接球后往里运一步，进入擅长的中距离') :
           direct ? '篮下有路，继续攻筐' : sign ? '从防守侧面找突破口' : '向篮筐推进';
         let keepEdge = 0;
         if (advantage) {
@@ -3320,7 +3320,7 @@
           0.24 * stuck * !direct * clamp((1.23 - gap) / 0.44) +
           0.18 * explosive -
           .92 * longCarry * (1-entry) +
-          entry * (.44+.14*(runway ? p.play.drive : p.play.pull)+.16*(1-p.play.spot)) +
+          entry * (.44+.14*(openDrive ? p.play.drive : p.play.pull)+.16*(1-p.play.spot)) +
           driveBias -
           // 低控球球员不该把带球绕过面前防守人当成和后卫一样可靠的选择。
           0.28 * clamp((0.78 - r.hnd) / 0.22) * clamp((2.4 - gap) / 0.9) * (d > 3.4 && !clear) +

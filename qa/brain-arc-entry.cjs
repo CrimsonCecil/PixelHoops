@@ -52,13 +52,17 @@ function play(key=sun,mode='tape',side=1,clock=16,quality=.7,seed=1917) {
     if(T.pass?.from===h)row.pass=T.pass.to.id;
     if(!h.hasBall){
       row.end=dist();row.pts=G.ball.shot?.pts;row.fga=G.stats[5].fga;
+      if(row.pass!=null){
+        for(let k=0;k<85&&T.pass;k++)T3.tick(1/60,{});
+        row.caught=P[row.pass].hasBall;
+      }
       break;
     }
   }
   return row;
 }
 // BEGIN
-function check() {
+function check(stock=false) {
   const rows=[];
   const sample=(...args)=>{const r=play(...args);rows.push(r);return r};
   const step=r=>r.first==='forward' || r.first==='clear';
@@ -66,7 +70,11 @@ function check() {
   const catchThree=r=>r.first==='shot'&&r.frame===0&&r.pts===3&&r.fga===1;
   for(const side of [1,-1]){
     const shot=sample(sun,'tape',side,16,.7,1);
-    assert(two(shot),JSON.stringify(shot));
+    // 默认配置右侧回追能封住离手，进线后应传给空位纳什。广州 C1 在同一位置可以完成两分。
+    if(stock&&side===1)assert(step(shot)&&shot.end<6.4&&!shot.kind&&shot.pass===3&&shot.caught,JSON.stringify(shot));
+    else assert(two(shot),JSON.stringify(shot));
+    const drop=sample(sun,'drop',side,16,.7,1);
+    assert(two(drop),JSON.stringify(drop));
     for (const key of [sun,'y2006PHO_hstoudam01','y2008PHO_hstoudam01']) {
       const r=sample(key,'tape',side,12,.95);
       assert(step(r)&&r.pts!==3&&r.end<r.start-.5&&(r.pass!=null||r.fga),JSON.stringify(r));
@@ -78,7 +86,10 @@ function check() {
     const corner=sample(sun,'corner',side);
     assert(two(corner),JSON.stringify(corner));
     const mid=sample(sun,'mid',side);
-    assert(mid.frame===0&&mid.pts===2,JSON.stringify(mid));
+    if(stock&&side===1)assert(mid.frame===0&&mid.pass===3&&mid.caught&&!mid.fga,JSON.stringify(mid));
+    else assert(mid.frame===0&&mid.pts===2,JSON.stringify(mid));
+    const keep=sample(sun,'mid',side,16,.7,1);
+    assert(keep.frame===0&&keep.pts===2,JSON.stringify(keep));
     const late=sample(sun,'tape',side,.8);
     assert(catchThree(late),JSON.stringify(late));
     for(const key of ['curry','simons','jokic','wemby']){
@@ -91,4 +102,4 @@ function check() {
   T3.stop();PH.manager.cancel();
   return rows;
 }
-console.table(check());
+console.table(check(!process.argv.includes('--profile')));
