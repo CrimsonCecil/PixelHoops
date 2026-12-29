@@ -488,9 +488,9 @@
     if (opening) h = T.control?.tm === team ?
       off.reduce((a, b) => handle(b) > handle(a) ? b : a) : off.find((p) => p.ctrl !== 'cpu') || off[0];
     if (coach) h = off[coach.inbound(off.indexOf(h))];
-    // 轮换按原槽推进。临时让后卫替终结者开球不能占掉下一人的回合。
+    // 经理人由战术板决定接球人，对位的防守人发球。普通场的电脑代接不占下一人的轮次。
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
-    if (T.brain) h = T.brain.startGuard(h, off, off[coach?.plan.core]);
+    if (!T.manager && T.brain) h = T.brain.startGuard(h, off);
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
     G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;

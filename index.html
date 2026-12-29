@@ -553,6 +553,7 @@ if (window.__API_BASE__ === location.origin) {
     (['brain3','team3'].includes(name) ? '-rim-cover-1229' : '') +
     (name === 'brain3' ? '-threat-read-v1' : '') +
     (name === 'team3' ? '-guard-stick-v1' : '') +
+    (['team3','brain3'].includes(name) ? '-manager-check-rotate-v1' : '') +
     (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
