@@ -10,7 +10,7 @@ const path = require('node:path');
     const page = await browser.newPage(), errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.setContent('<canvas id="court"></canvas>');
-    for (const n of ['tune','ptype','courts','court-atlas','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3','brain3','render5'])
+    for (const n of ['tune','ptype','courts','court-atlas','court-lights','bound-defaults','bound-ink','render','roster','measurements','r5','r2k','game','b5','team5','team3','brain3','render5'])
       await page.addScriptTag({path:path.resolve(__dirname, '../js/'+n+'.js')});
     const result = await page.evaluate(() => {
       const R=PH.render, game=PH.game;
@@ -39,6 +39,8 @@ const path = require('node:path');
       const added=PH.COURTS.list.filter(c=>c.category);
       const ids=PH.COURTS.list.map(c=>c.id);
       if (new Set(ids).size!==ids.length || ids.includes('arena') || ids.includes('sunset')) throw Error('duplicate or reserved court');
+      const pilots=['pier','sakura','pearl','home-lal'];
+      if (Object.keys(PH.courtLights.scenes).sort().join()!==pilots.slice().sort().join()) throw Error('unexpected lighting profile');
       const returned=[];
       for (const h of [270,360]) {
         R.resize(480,h);
@@ -49,6 +51,17 @@ const path = require('node:path');
           frame(Math.PI/2,1.7); frame(2.67,6.8); frame(-1.4,2.8);
         }
         returned.push([new Set(hashes).size,hashes[0]===hashes.at(-1)]);
+        // 从其他场地切回、再挂上球队配色并移除，树影、反光与场漆都应逐像素复原。
+        for (const id of pilots) {
+          R.setScene(id);
+          const base=hashes[ids.indexOf(id)+1];
+          if (frame(.12)!==base) throw Error('inconsistent lighting on re-entry '+id);
+          R.setTheme({paint:'#2077cc',k1:1,k2:.95,words:['AWAY']});
+          if (frame(.12)===base) throw Error('lighting leaked into theme '+id);
+          R.setTheme(null);
+          if (frame(.12)!==base) throw Error('lighting not restored '+id);
+        }
+        R.setScene(null);
         R.setTheme({paint:'#bb4422',k1:1,k2:.94,words:['HOME']});
         if (frame(.12)===hashes[0]) throw Error('theme did not change');
         R.setTheme(null);
@@ -71,6 +84,22 @@ const path = require('node:path');
         if (ink.some(i=>i>c.finish.colors.length) || !ink.includes(3)) throw Error('invalid stencil '+c.id);
         floorPatterns.add(digest(ink));
         views++;
+      }
+      // 同一回合与镜头，移除试点光照后画面必须变化。重新挂载必须原样复现。
+      const teamView=id=>{
+        R.setScene(id);
+        R.render(game.G,0);
+        views++;
+        return digest(R.getCtx().getImageData(0,0,R.W,R.H).data);
+      };
+      for (const id of pilots) {
+        const profile=PH.courtLights.scenes[id], lit=teamView(id);
+        R.setScene(null);
+        delete PH.courtLights.scenes[id];
+        const plain=teamView(id);
+        PH.courtLights.scenes[id]=profile;
+        R.setScene(null);
+        if (lit===plain || teamView(id)!==lit) throw Error('inconsistent player lighting '+id);
       }
       PH.T3.stop();
       R.setScene(null);

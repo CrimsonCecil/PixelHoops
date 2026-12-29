@@ -460,12 +460,12 @@ if (window.__API_BASE__ === location.origin) {
   <div id="debug" class="hidden"></div>
 </div>
 <script>
-['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'court-atlas', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'net-sfx', 'audio', 'icons', 'roster',
+['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'court-atlas', 'court-lights', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'net-sfx', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history-looks', 'history', 'game', 'b5', 'team5', 'team3', 'brain3', 'netdiag', 'rooms',
  'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation',
  'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerthoughts', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
-  const version = window.__V__ + (['court-atlas','main','render'].includes(name) ? '-court-atlas-v1' : '') + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
+  const version = window.__V__ + (['court-atlas','main','render'].includes(name) ? '-court-atlas-v1' : '') + (['render','court-lights'].includes(name) ? '-court-lights-v1' : '') + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
     (name === 'game' ? '-and-one-whistle-v1' : '') +
     (['game', 'team3', 'tune'].includes(name) ? '-t3-advantage-read' : '') + (name === 'game' ? '-heavy-contest-window-cap' : '') +
     (['game', 'audio', 'b5', 'team3', 'team5', 'main'].includes(name) ? '-steal-control-v1' : '') +
