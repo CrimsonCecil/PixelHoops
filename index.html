@@ -17,7 +17,7 @@ document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V_
 document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v1">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
-document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1">');
+document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1-era-v1">');
 document.write('<link rel="stylesheet" href="managerdraft.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="managertactics.css?v=' + window.__V__ + '-bench-focus-v1-command-v1-pick-v1">');
 document.write('<link rel="stylesheet" href="managerstats.css?v=' + window.__V__ + '">');
@@ -480,6 +480,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game', 'render'].includes(name) ? '-manager-touch-dc-v1' : '') +
     (['managerbench','managerdrag','main','managerview'].includes(name) ? '-bench-inline-v2' : '') +
     (['circuit','manager','managerview'].includes(name) ? '-manager-draw-v1' : '') +
+    (['manager','managerview'].includes(name) ? '-manager-eras-v1' : '') +
     (['manager','managerview','managerdraft','managerstaff','managerbench','main','frontend'].includes(name) ? '-manager-lives-v1' : '') +
     (['audio', 'team3'].includes(name) ? '-screen-pullup-v1' : '') +
     (['net-sfx', 'audio', 'game'].includes(name) ? '-winner-block-v1' : '') +

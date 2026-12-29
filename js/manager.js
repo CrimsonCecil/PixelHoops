@@ -52,12 +52,96 @@
     matchups:p.matchups?.slice() || null, switchRule:p.switchRule || 'auto' });
   const identity = k => G.ARCH[k].baseKey || k;
   const club = k => G.ARCH[k].edition || G.ARCH[k].team;
+  const franchise = k => PH.history.logo(club(k));
+  const pick = pool => pool[Math.floor(Math.random()*pool.length)];
+  const clubPools = new Map();
+  // 只为抽到的队建轻量索引。赛季档案、徽章与动作包等到入选后再读。
+  function poolsFor(team) {
+    if (clubPools.has(team)) return clubPools.get(team);
+    const H = PH.history, current = [], past = [];
+    for (const key of G.ROSTER) {
+      const a = G.ARCH[key];
+      if (a.team === team) current.push({ key, id:key, ovr:a.ovr, pos:a.pos, year:0 });
+    }
+    for (const season of H.clubIds) {
+      if (H.logo(season) !== team) continue;
+      for (const row of PH.historyData.clubs[season]) {
+        const info = H.editionPreview(G.ARCH,season,row,'ovr');
+        past.push({ ...info, id:row[0], year:H.yearOf(season) });
+      }
+    }
+    const pools = PH.circuit.roles.map(({pos}) => ({
+      current:current.filter(p => pos.test(p.pos)), past:past.filter(p => pos.test(p.pos))
+    }));
+    clubPools.set(team,pools);
+    return pools;
+  }
+  // 同一人打过多个合适的赛季仍然只有一票，抽中本人再抽年份。
+  function drawCard(pool,want,radius,used,lineup) {
+    const byPlayer = new Map();
+    for (const p of pool) {
+      if (Math.abs(p.ovr-want)>radius || used.has(p.id) ||
+          lineup.some(q => q.id===p.id || q.year===p.year)) continue;
+      if (!byPlayer.has(p.id)) byPlayer.set(p.id,[]);
+      byPlayer.get(p.id).push(p);
+    }
+    if (!byPlayer.size) return;
+    const versions = pick([...byPlayer.values()]);
+    return pick(versions);
+  }
+  function drawTrio(team,target,used,mixed,balanced=false) {
+    const pools = poolsFor(team), seats = [0,1,2], lineup = [], keys = [];
+    let left = target*3;
+    while (seats.length) {
+      const seat = pick(seats), pool = pools[seat];
+      // 现役席随机落在三个位置之一。前两人总评允许高低搭配，末席补足差额。
+      const active = mixed && !lineup.length;
+      const spread = !active && seats.length>1 && !balanced ? Math.floor(Math.random()*9)-4 : 0;
+      const want = balanced ? target : Math.round(left/seats.length) + spread;
+      const card = drawCard(active ? pool.current : pool.past,want,balanced ? 1 : active ? 6 : 2,used,lineup);
+      if (!card) return;
+      keys[seat] = card.key;
+      lineup.push(card);
+      seats.splice(seats.indexOf(seat),1);
+      left -= card.ovr;
+    }
+    return keys;
+  }
+  function drawRivals(completed,previous,used) {
+    const teams = new Set(), table = completed.slice();
+    // 先抽后面的强队，给高分位置留出选择。队史按已有沿革归队，五站不重复。
+    let hasCurrent = false;
+    for (let i=original.length-1; i>=completed.length; i--) {
+      const last = previous?.[i] && franchise(previous[i][0]);
+      const choices = PH.history.current.filter(t => !teams.has(t) && t!==last);
+      // 每届至少一队有现役。第一站补足仍未出现的现役席。
+      const needCurrent = i===0 && !hasCurrent;
+      const target = 80+3*i, mixed = needCurrent || Math.random()<.75;
+      while (choices.length) {
+        const team = pick(choices);
+        choices.splice(choices.indexOf(team),1);
+        let keys;
+        for (let n=0; !keys && n<8; n++) keys = drawTrio(team,target,used,mixed);
+        // 部分队的现役阵容无法达到末站强度，改试三个不同年份的同队历史球员。
+        if (!keys) keys = drawTrio(team,target,used,needCurrent,true);
+        if (!keys) continue;
+        table[i] = keys;
+        teams.add(team);
+        keys.forEach(k => used.add(identity(k)));
+        hasCurrent ||= keys.some(k => !G.ARCH[k].edition);
+        break;
+      }
+    }
+    return table;
+  }
   const legacy = (row,i) => original[i].keys.every((k,j) => row[j] === k);
   function stage(r,i) {
     if (i === original.length) return encore;
     const keys = r?.rivals?.[i];
     if (!keys || legacy(keys,i)) return original[i];
-    const team = G.NBA[club(keys[0])];
+    // 上一版的单季球队保留原名。跨年阵容只在球员卡标注各自赛季。
+    const id = club(keys[0]);
+    const team = G.NBA[keys.every(k => club(k)===id) ? id : franchise(keys[0])];
     const name = (team.year ? String(team.year).slice(-2)+'·' : '') + team.name;
     const shooter = keys.map(k => G.ARCH[k]).sort((a,b) => b.three-a.three)[0];
     const tip = shooter.three >= .8 ? shooter.name+'三分最准，别让他空位接球。' :
@@ -74,10 +158,10 @@
       if (!Array.isArray(row) || row.length !== 3 ||
           !row.every(k => typeof k === 'string' && Object.hasOwn(G.ARCH,k))) return false;
       if (!legacy(row,i) || i >= r.wins.length) {
-        const id = club(row[0]), logo = PH.history.logo(id);
-        if (!(i < 3 ? PH.history.current : PH.history.featured).includes(id) ||
-            clubs.has(logo) || row.some(k => club(k) !== id)) return false;
-        clubs.add(logo);
+        const team = franchise(row[0]);
+        if (!PH.history.current.includes(team) || clubs.has(team) ||
+            row.some(k => franchise(k)!==team)) return false;
+        clubs.add(team);
       }
       for (const k of row) {
         if (used.has(identity(k))) return false;
@@ -87,7 +171,7 @@
     };
     if (Array.isArray(r.rivals) && r.rivals.length === original.length && r.rivals.every(validRow)) return false;
     const completed = original.slice(0,r.wins.length).map(o => o.keys);
-    r.rivals = PH.circuit.drawRivals({ excluded, completed, previous });
+    r.rivals = drawRivals(completed,previous,new Set([...excluded, ...completed.flat()].map(identity)));
     if (r.wins.length < original.length) r.plan.matchups = null;
     return true;
   }

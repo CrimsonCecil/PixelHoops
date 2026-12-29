@@ -18,29 +18,51 @@ const a = k => game.ARCH[k], base = k => a(k).baseKey || k;
 const club = k => a(k).edition || a(k).team;
 const ids = row => row.map(base);
 const preview = C.scout(C.get(),0).rivals;
-const seen = Array.from({length:5},()=>new Set());
+const seen = Array.from({length:5},()=>new Set()), trios = new Set(), years = new Set();
+const byClub = new Map(H.current.map(id=>[id,new Set()]));
+let mixed = 0;
 M.sync();
 let previous;
 for (let round=0; round<300; round++) {
   const r=M.get(), clubs=new Set(), used=new Set(['magicjohnson','jordan','shaq']);
   assert.equal(r.rivals.length,5);
-  let last=0;
+  let last=0, withCurrent=false;
   for (const [i,row] of r.rivals.entries()) {
-    const id=club(row[0]), logo=H.logo(id);
-    assert.ok((i<3 ? H.current : H.featured).includes(id));
-    assert.ok(row.every(k=>club(k)===id));
+    const logo=H.logo(club(row[0]));
+    assert.ok(H.current.includes(logo));
+    assert.equal(row.length,3);
+    assert.ok(row.every(k=>H.logo(club(k))===logo));
+    assert.equal(new Set(row.map(k=>a(k).edition || 'current')).size,3,'三人来自不同赛季，现役占一席或零席');
+    for (const [seat,k] of row.entries()) {
+      const p=a(k);
+      assert.match(p.pos,C.roles[seat].pos);
+      if (p.edition) {
+        assert.ok(H.eraRoster(p.edition).includes(k));
+        years.add(p.year);
+      } else {
+        assert.equal(p.team,logo);
+        mixed++;
+        withCurrent=true;
+      }
+    }
+    // 换赛季、换位置均不算新阵容。
+    const trio=ids(row).sort().join(',');
+    trios.add(trio);
+    byClub.get(logo).add(trio);
     assert.equal(clubs.has(logo),false);
     if (previous) assert.notEqual(logo,H.logo(club(previous[i][0])));
     clubs.add(logo);
-    seen[i].add(id);
+    seen[i].add(logo);
+    assert.ok(Math.abs(M.average(row)-(80+3*i))<=1);
     assert.ok(M.average(row)>last);
     last=M.average(row);
-    assert.ok(M.stages[i].name.includes(game.NBA[id].name));
+    assert.equal(M.stages[i].name,game.NBA[logo].name);
     for (const k of ids(row)) {
       assert.ok(!used.has(k));
       used.add(k);
     }
   }
+  assert.ok(withCurrent,'每届至少一队现役与历史合组');
   const checkPack=()=>assert.ok(r.pack.every(k=>!used.has(base(k))));
   for (let i=0;i<3;i++) {
     checkPack();
@@ -71,8 +93,19 @@ for (let round=0; round<300; round++) {
   assert.ok(M.reset());
 }
 assert.deepEqual(C.scout(C.get(),0).rivals,preview);
-assert.ok(seen.every(s=>s.size>=5));
-console.log('PASS 300 届，五站各抽到的球队数',seen.map(s=>s.size));
+assert.ok(seen.every(s=>s.size>=25));
+assert.ok([...byClub.values()].every(s=>s.size>=15),'每支队都应有多组不同球员');
+assert.ok(trios.size>1300 && years.size>=75 && mixed>750 && mixed<1400);
+console.log('PASS 300 届，五站各抽到的球队数',seen.map(s=>s.size),{trios:trios.size,years:years.size,mixed});
+// 旧版按赛季抽出的整届对阵、盯人和队名也要原样保留。
+const saved = {team:['curry','giannis','sengun'],reserves:[],pack:null,coachId:6,wins:[],losses:0,lives:3,exhibitions:0,
+  rivals:[['jerome','coward','edey'],['cade','drobinson','tolusmith'],['amen','durant','jsmith'],
+    ['y1986BOS_hjohnsde01','y1986BOS_bird','y1986BOS_mchale'],['y2005PHO_nash','y2005PHO_hmariosh01','y2005PHO_hstoudam01']],
+  plan:{core:2,attack:'auto',defense:'auto',matchups:[2,0,1],switchRule:'stay'}};
+disk.setItem(M.key,JSON.stringify(saved));
+M.sync();
+assert.deepEqual(JSON.parse(JSON.stringify(M.get())),saved);
+assert.equal(M.stages[3].name,'86·凯尔特人');
 // 已过第一站的旧档，有替补和未领取的补强包。迁移不能清空或重新发包。
 const old={team:['curry','giannis','sengun'],reserves:['naw','yao'],pack:['kyrie','kawhi','ad'],
   wins:[{score:[22,20],team:['curry','giannis','sengun']}],losses:1,lives:2,exhibitions:0,

@@ -103,6 +103,9 @@
 .mg-photo { align-self:stretch; display:grid; place-items:center; width:clamp(56px,6.5vw,112px); background:linear-gradient(125deg,#ffffff03 42%,#ffffff12 42% 66%,transparent 66%),#10182d77; border-right:1px solid #ffffff15 }
 .mg-photo canvas { width:92%; height:auto; image-rendering:pixelated }
 #manager-board .mg-player small { display:block; font-size:var(--mg-small); color:var(--mg-sub) }
+#manager-board .mg-player small span { display:inline-block; white-space:nowrap }
+:is(#manager-board,#gm-break) .mg-era { display:inline-block; margin-right:.5em; padding:0 .3em; color:#ffe5a6; background:#523e36; line-height:1.35; white-space:nowrap }
+:is(#manager-board,#gm-break) .mg-era.mg-current { color:#96f8de; background:#1a423f }
 .mg-player strong { font:normal clamp(18px,1.7vw,30px)/1.4 var(--font); color:#fff7e5 }
 #manager-board .mg-player em { display:inline-block; background:#ffdc75; color:#251d32; padding:.04em .35em; margin-left:.6em; font-size:var(--mg-small) }
 .mg-squad button b { font:normal clamp(24px,2.5vw,46px)/1 var(--font) }

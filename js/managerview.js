@@ -51,12 +51,17 @@
     return `<div class="mg-route" aria-label="五站赛程">${M.stages.map((o,i) => `<div class="${i<r.wins.length?'won':i===r.wins.length?(r.lives?'next':'lost'):''}">
         <span><i>${i<r.wins.length?'✓':pad(i+1)}</i> ${o.name}</span><small>${i<r.wins.length?r.wins[i].score.join(' – '):'总评 '+M.average(o.keys)}</small></div>`).join('')}</div>`;
   }
+  function era(k) {
+    const a = star(k);
+    if (a.edition) return `<span class="mg-era" title="${PH.history.describe(a.edition)}">${a.year}</span>`;
+    return PH.history.active(a) ? '<span class="mg-era mg-current">现役</span>' : '';
+  }
   function squad(team,title,side,core) {
     return `<section class="mg-squad ${side?'mg-opponent':''}">
       <h2>${title}${side?'':'<button data-act="lineup">换人 / 战术</button>'}<em>总评 ${M.average(team)}</em></h2>
       ${team.map((k,i)=>`<button data-detail="${k}" ${side?'':`data-slot="${i}"`}>
         <span class="mg-photo">${face(k,side)}</span>
-        <span class="mg-player"><small>${M.positions[i]}　${type(k).name}</small>
+        <span class="mg-player"><small>${side?era(k):''}<span>${M.positions[i]}</span>　<span>${type(k).name}</span></small>
           <strong>${star(k).name}</strong>${i===core?'<em>发起</em>':''}</span>
         ${grade(k)}
       </button>`).join('')}
@@ -162,7 +167,7 @@
     const diff=a.ovr-star(guard).ovr;
     return `<article class="ms-card" data-scout-key="${k}">
       <div class="ms-star"><span>${face(k,1)}</span>
-        <div><small>${M.positions[slot]} · ${type(k).name}</small><h3>${a.full}</h3></div>
+        <div><small>${era(k)}${M.positions[slot]} · ${type(k).name}</small><h3>${a.full}</h3></div>
         ${grade(k)}</div>
       <div class="ms-points"><span>强项 <b>${best.name} ${best.value}</b></span>
         <span>弱项 <b>${weak.name} ${weak.value}</b></span></div>
