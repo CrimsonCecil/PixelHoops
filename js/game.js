@@ -7250,12 +7250,23 @@
     const delta = .22*clamp((p.y-last.y)*h.x-(p.x-last.x)*h.y,-1,1);
     return {x:h.x*Math.cos(delta)-h.y*Math.sin(delta),y:h.y*Math.cos(delta)+h.x*Math.sin(delta)};
   }
+  function layStop(d) { return clamp(.75 + (d - 2.2) * .35, .75, 1.25); }
+  // 沿原侧向筐滑行的挑篮。从实际起跳点推到出手时刻，不能把篮筐中心当作放球点。
+  function stepScoopLift(p) {
+    const h = hoopDir(p), speed = Math.max(0,h.l-layStop(h.l))/.46;
+    const vx = h.x*speed, vy = h.y*speed, t = airTravel(K.layTi);
+    return {vx,vy,time:K.layTi, release:{x:p.x+vx*t, y:p.y+vy*t}};
+  }
   function layJump(pl, a) {
     const v = a.v; let tx, ty; a.inSteps = false; a.t = 0;
-    if (!a.postUnder && !a.reverseFlight) pickCv(pl, a);   // 上下步和过筐反篮已选定手和脚步，不再抽其他姿势。
+    if (!a.postUnder && !a.stepScoop && !a.reverseFlight) pickCv(pl, a);   // 上下步和过筐反篮已选定手和脚步，不再抽其他姿势。
     chooseAirFinish(pl, a);
     const sameSide = plainLay(a);
     if (sameSide) a.layFace = Math.atan2(HOOP.y - pl.y, HOOP.x - pl.x);
+    if (a.stepScoop) {
+      const {vx,vy} = stepScoopLift(pl);
+      pl.vx=vx; pl.vy=vy; pl.vz=LAY_VZ; pl.z=.01; sfx('jump'); return;
+    }
     if (v === 'floater') { const h = hoopDir(pl), speed = a.floatSpeed ?? 2.4; pl.vx = h.x * speed; pl.vy = h.y * speed; pl.vz = 4.4; pl.z = 0.01; sfx('jump'); return; }
     if (a.strideSpeed && v === 'normal') {
       const h = hoopDir(pl), travel = Math.max(0, distHoop(pl) - .65);
@@ -7280,7 +7291,7 @@
     else if (v === 'back') { tx = HOOP.x + backSide(pl) * 0.55; ty = HOOP.y - 0.1; }
     else {
       const dl = Math.hypot(pl.x - HOOP.x, pl.y - HOOP.y) || 1;
-      const rk = clamp(0.75 + (dl - 2.2) * 0.35, 0.75, 1.25), r = sameSide ? Math.min(dl, rk) : rk;
+      const rk = layStop(dl), r = sameSide ? Math.min(dl, rk) : rk;
       tx = HOOP.x + (pl.x - HOOP.x) / dl * r * (sameSide ? 1 : 0.6);
       ty = HOOP.y + (pl.y - HOOP.y) / dl * r;
     }
@@ -7336,9 +7347,14 @@
     if (v === 'floater') Object.assign(steps, {runnerSpace:room, sty:a.sty, floatSpeed:a.floatSpeed});
     return steps;
   }
+  // 向筐跨步已经用掉收球后的脚步。按起跳点验距离，不借普通上篮预扣的两步。
+  const stepScoopRange = () => Math.min(2.65, K.layMax * K.layK);
   // 电脑主动终结只选一次。决策和执行都用真实的可达距离、动作包与脚步状态。
   function canFinish(p, f, v) {
     if (G.needClear || p.post || p.stam <= ST.act) return false;
+    if (v === 'stepScoop') return G.mode === 't3' && p.ctrl === 'cpu' && p.hasBall && !p.action &&
+      p.gather && p.dribDead && !p.stun && p.z <= .05 && !landLocked(p) && p.lastMove === 'uu' &&
+      p.uuShot?.mv === 'uuForward' && G.time < p.uuShot.until && f.inside && f.d <= stepScoopRange();
     if (v === 'floater') return f.flo && canLay(p, v);
     if (p.dribDead) return false;
     if (v === 'stand') return sdZone(p, f) && sdOk(p);
@@ -7370,9 +7386,11 @@
     if (fromDunk && G.mode === 't3' && !aerial && !P.lay) return false;
     let eS = 0;
     const plan = want === 'planned' && inp.finishPick;
+    const scoop = plan?.v === 'stepScoop';
     if (plan) {
       v = plan.v;
       if (!canFinish(pl, P, v)) return false;
+      if (scoop) v = 'normal';
       if (v === 'stand' || v === 'dunk') { startDunk(pl, P, btn, v === 'stand' ? 'stand' : undefined); return true; }
       // 方向统一指最后的空侧；欧洲步第一步向另一边诱导防守。
       eS = v === 'euro' ? -plan.side : plan.side || 0;
@@ -7408,7 +7426,7 @@
     if (want === 'auto' && pl.ctrl !== 'cpu' && pl.stam <= ST.dunk && pl.r.dunk >= 0.5) noGas(pl, '没体力 改上篮');
     else if (want === 'auto' && pl.ctrl !== 'cpu' && G.fb === 'detail') float(pl.r.dunk < 0.5 ? '扣篮能力不足，改为上篮' : pl.stam <= ST.dunk ? '体力不足，改为上篮' : v === 'floater' ? '起跳点太远，改为抛投' : '起跳点太远，改为上篮', pl, '#ffd24a');
     let sty = v;
-    if (under) sty = 'scoop';
+    if (under || scoop) sty = 'scoop';
     else if (v === 'normal' && fromDunk) sty = 'tip';
     else if (v === 'normal') {
       const dd = Math.hypot(df.x - pl.x, df.y - pl.y), h = P.h, front = df.off ? -1 : ((df.x - pl.x) * h.x + (df.y - pl.y) * h.y) / (dd || 1), ang = Math.atan2(Math.abs(pl.x - HOOP.x), Math.max(0.1, HOOP.y - pl.y));
@@ -7431,8 +7449,10 @@
     a.hand = handSide(pl, v === 'euro' ? eS : 0);
     if (v === 'reverse') a.hand = pl.x >= HOOP.x ? -1 : 1;
     if (v === 'back') a.hand = backSide(pl) > 0 ? -1 : 1;
-    if (under) {
-      a.hand = -eS; a.lineFinish = true; a.postUnder = true;
+    if (under || scoop) {
+      a.lineFinish = true;
+      if (scoop) { a.stepScoop = true; a.hand = handSide(pl, eS); }
+      else { a.hand = -eS; a.postUnder = true; }
       a.V = Object.assign({}, a.V, { name:'上下步挑篮' });
     } else if (!plan || v === 'normal' || v === 'reverse') laySide(pl, a, P, df, baseline);
     if (v === 'euro' && (!plan || eS === -1) && skOf(pl, 'ginobili')) {
@@ -7441,7 +7461,8 @@
       a.V = Object.assign({}, LVR.euro, { name: pl.arch.skill.name }); eS = -1;
       fireSkill(pl);
     }
-    if (plan?.steps) Object.assign(a, plan.steps);
+    if (scoop) { a.wp = []; a.tk = P.d; }
+    else if (plan?.steps) Object.assign(a, plan.steps);
     else {
       if (plan && v === 'normal' && P.fv > 2.6) a.strideSpeed = Math.max(K.runV, P.fv);
       a.wp = buildSteps(pl, a, P, under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
@@ -9028,6 +9049,12 @@
   function upStepTime(pl) {
     return Math.max(0.01, K.uuT * lerp(K.uuTimeLow, K.uuTimeHigh, uuQuality(pl)));
   }
+  // 迈向外肩时先让开防守人，再转向篮筐。弧长就是原步幅，和直跨共用起收时间。
+  function stepArc(h, span, side, t) {
+    const radius = span / 2, turn = 1 - Math.cos(Math.PI * t);
+    const f = radius * (1 - Math.cos(turn)), l = radius * side * Math.sin(turn);
+    return {x:h.x*f-h.y*l, y:h.y*f+h.x*l};
+  }
   function upStepSpan(pl, mv) {
     const base = mv === 'uuForward' ? K.uuForward : mv === 'uuBack' ? K.uuBack : K.uuSide;
     return base * lerp(K.uuDistLow, K.uuDistHigh, uuQuality(pl)) * bk(pl, 'fakes', K.bgFakesStep);
@@ -10122,6 +10149,8 @@
     if (kind === 'uu') {
       if (mvx === 'uuForward' && pl.pose?.stepFake) pl.action.leadFoot = pl.pose.stepFake.ss;
       pl.action.T = upStepTime(pl);
+      if (mvx === 'uuForward' && G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedStep && inp.arcStep)
+        pl.action.arc = {h:{x:hx,y:hy}, side:Math.sign(hx*dy-hy*dx)};
       pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
       pl.action.cw = 1; pl.action.v0x = pl.action.v0y = 0;
       pl.uuShot = Object.assign({}, pl.uuFake, { mv: mvx, until: G.time + pl.action.T + K.uuWin });
@@ -11777,7 +11806,11 @@
       // 急停在按键帧刹住脚步。只有篮球继续走完这一拍，不能让人继续前冲撞进防守人。
       if (kd === 'jab' || pl.buf?.dropWait) { vx = 0; vy = 0; }
       else if (kd === 'jabgo') { const s = sp * (1 - u * 0.45); vx = a.dx * s; vy = a.dy * s; }
-      else if (kd === 'uu') {
+      else if (kd === 'uu' && a.arc && dt > 0) {
+        const at = t => stepArc(a.arc.h, sp*a.T, a.arc.side, t);
+        const from = at(u0), to = at(u);
+        vx = (to.x-from.x)/dt; vy = (to.y-from.y)/dt;
+      } else if (kd === 'uu') {
         vx = a.dx * sp * Math.PI / 2 * Math.sin(Math.PI * u);
         vy = a.dy * sp * Math.PI / 2 * Math.sin(Math.PI * u);
       } else if (a.cb && CB[a.cb].keys) {
@@ -13924,7 +13957,7 @@
     }
     else if (an === 'move' && a.kind === 'uu') {
       const u = clamp(a.t / a.T, 0, 1), w = Math.sin(Math.PI * u), back = a.mv === 'uuBack';
-      const side = a.mv === 'uuLeft' ? 1 : a.mv === 'uuRight' ? -1 : a.h0;
+      const side = a.mv === 'uuLeft' ? 1 : a.mv === 'uuRight' ? -1 : a.arc?.side || a.h0;
       set({ lean: (back ? -0.32 : 0.38) * w, yaw: side * 0.8 * w, tilt: side * 0.16 * w,
         lA: 0.85 * w, lB: 0.65, rA: -0.35 * w, rB: 0.95, lS: 0.25, rS: 0.25,
         aLp: 1.4 - 0.6 * w, aLq: 0.3, aLe: 1.45, aRp: 1.6 - 0.65 * w, aRq: 0.3, aRe: 1.5 });
@@ -17392,7 +17425,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
-    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepFakeReach, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；

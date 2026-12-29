@@ -1,4 +1,4 @@
-// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay|stars|okc|swipe] [--plan auto|pick|iso|paint] [--json]
+// node qa/brain-variety.cjs [--games 10] [--start 0] [--seed 431207] [--profile file] [--lineup mixed|ajay|stars|okc|swipe] [--plan auto|pick|iso|paint|cut] [--json]
 // 经理人 3v3，逐次拿球到真实离手。只观察动作、位置和记账，不用候选或 AI 文案计数。
 'use strict';
 const assert = require('node:assert/strict');
@@ -119,6 +119,40 @@ function run(i,observe){
         for(const e of cur.screens)e.burst=Math.max(e.burst,Math.min(lastSprint,cur.held-e.at));
       }else lastSprint=0;
       const a=h.action;
+      // 动作帧采用 tick 后的 60 Hz 序号（首帧 1）。只关联同一次举球，不能把二次假投算在第一次虚脚上。
+      if(a?.type==='shot' && old!==a) {
+        const mark=M.filter(q=>q.tm!==h.tm && !q.off).sort((a,b)=>dist(h,a)-dist(h,b))[0];
+        track.raise={start:frame+1,mark:mark?.id,initialZ:round(mark?.z||0)};
+      }
+      if(h.pose.stepFake && track.raise) {
+        const j=PH.jabPose(h),k=PH.rig(h),foot=k['foot'+j.ss];
+        const u=track.raise.probe??={start:frame+1,x:foot[0],y:foot[1],ux:j.dx,uy:j.dy,back:0};
+        const back=(foot[0]-u.x)*u.ux+(foot[1]-u.y)*u.uy;
+        if(back>u.back){u.back=round(back);u.peak=frame+1;}
+        if(u.back>.08 && j.e>.35){cur.stepFake=true;cur.probe=u;}
+      }
+      const raise=track.raise;
+      if(a?.type==='fake' && old!==a && !a.postFake && raise) {
+        if(raise.probe!==cur.probe)delete raise.probe;
+        (cur.pivots??=[]).push(Object.assign(raise,{pump:frame+1,d:round(hoop(h))}));
+      }
+      if(raise && !raise.stop && (a?.type==='shot' || a?.type==='fake' || a?.kind==='uu' || old?.kind==='uu')) {
+        const mark=M[raise.mark];
+        if(mark?.z>.08 && mark.action?.type==='block') {
+          raise.air??=frame+1;
+          if(raise.initialZ<=.05)raise.jump??=frame+1;
+        }
+        if(a?.kind==='uu' && a!==old)
+          Object.assign(raise,{step:frame+1,mv:a.mv,x:round(h.x),y:round(h.y),arc:a.arc?.side});
+        if(old?.kind==='uu' && a!==old)
+          Object.assign(raise,{stop:frame+1,advance:round(Math.hypot(h.x-raise.x,h.y-raise.y)),rim:round(hoop(h)),
+            held:!!(h.hasBall&&h.gather&&h.uuShot),left:round(dist(h,M[raise.mark]))});
+      }
+      if(raise?.stop && a?.type==='layup' && a.stepScoop && a.sty==='scoop') {
+        raise.scoop??=frame+1;
+        if(!a.inSteps && h.z>.02)raise.lift??=frame+1;
+        if(a.released)raise.release??=frame+1;
+      }
       if(a&&a!==old){
         if(a.type==='move'){
           if(a.kind==='uu'){cur.uu++;cur.step=a.mv;cur.stepDepth=round(hoop(h));}
@@ -126,7 +160,6 @@ function run(i,observe){
         }
         if(a.type==='fake'){
           cur.fake++;
-          if(a.stepFake && h.pose.stepFake)cur.stepFake=true;
           delete cur.kind;delete cur.start;delete cur.variant;
         }
         if(['shot','layup','dunk'].includes(a.type)){
@@ -212,7 +245,8 @@ function continuation(touches, handoff) {
 function describe(ts){
   const pass=ts.filter(t=>t.end==='pass'), attacks=ts.filter(t=>t.moves.length), beaten=ts.filter(t=>t.beat);
   const shots=a=>fg(a.filter(t=>t.shot).map(t=>t.shot));
-  const probes=ts.filter(t=>t.stepFake), through=probes.filter(t=>t.step==='uuForward');
+  const probes=ts.filter(t=>t.stepFake), through=probes.filter(t=>t.pivots?.some(e=>e.probe&&e.mv==='uuForward'&&e.advance>.1));
+  const finishes=ts.filter(t=>t.pivots?.some(e=>e.lift));
   const moves=ts.flatMap(t=>t.moves), landed=ts.filter(t=>t.land && t.land[2]>.05 && t.land[1]>=1.5 && t.land[3]>=1.95);
   return {touches:ts.length,held:times(ts.map(t=>t.held)),over3:ts.filter(t=>t.held>=180).length,
     over7:ts.filter(t=>t.held>420).length,passes:pass.length,caught:sum(pass,'caught'),
@@ -223,6 +257,9 @@ function describe(ts){
     combo2:ts.filter(t=>t.moves.some(m=>m[2]>=2)).length,combo3:ts.filter(t=>t.moves.some(m=>m[2]>=3)).length,
     stepFake:{touches:probes.length,forward:through.length,shot:shots(through),
       pass:through.filter(t=>t.end==='pass').length,caught:sum(through,'caught')},
+    stepScoop:{attempts:ts.filter(t=>t.pivots?.some(e=>e.scoop)).length,lifts:finishes.length,
+      fromProbe:finishes.filter(t=>t.pivots.some(e=>e.lift&&e.probe)).length,
+      released:finishes.filter(t=>t.pivots.some(e=>e.release)).length,shot:shots(finishes)},
     stepDirections:Object.fromEntries(['uuForward','uuBack','uuLeft','uuRight'].map(v=>[v,ts.filter(t=>t.step===v).length])),
     layups:Object.fromEntries(['normal','power','euro','hop','spin','floater','reverse','back'].map(v=>
       [v,shots(ts.filter(t=>t.kind==='layup' && t.variant===v))])),
