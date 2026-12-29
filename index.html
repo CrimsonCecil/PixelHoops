@@ -14,7 +14,7 @@ document.write('<link rel="stylesheet" href="menu.css?v=' + window.__V__ + '">')
 document.write('<link rel="stylesheet" href="circuit.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="solo-arena.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="matchup-arena.css?v=' + window.__V__ + '-brain-choice-v1">');
-document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v1">');
+document.write('<link rel="stylesheet" href="player-detail.css?v=' + window.__V__ + '-play-profile-v2">');
 document.write('<link rel="stylesheet" href="form.css?v=' + window.__V__ + '">');
 document.write('<link rel="stylesheet" href="arcade.css?v=' + window.__V__ + '-compare-pair-v1">');
 document.write('<link rel="stylesheet" href="manager.css?v=' + window.__V__ + '-lives-v1-street-title-v1-brain3-v1-manager-speed-v1-era-v1">');
@@ -560,6 +560,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'team3' ? '-guard-stick-v1' : '') +
     (['team3','brain3'].includes(name) ? '-manager-check-rotate-v1' : '') +
     (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
+    (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

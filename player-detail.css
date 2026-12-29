@@ -183,6 +183,10 @@
 .pd-tendency-head > span { font-size: var(--pick-sub, 1em); text-wrap: pretty; }
 .pd-tendencies { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(14em, 45%)), 1fr)); gap: .85em; }
 .pd-tendencies section { border: 1px solid var(--pd-line); background: var(--pd-panel); }
+.pd-tendencies section:last-child:nth-child(odd) { grid-column: 1 / -1; container-type: inline-size; }
+@container (min-width: 30em) {
+  .pd-tendencies section:last-child:nth-child(odd) dl { grid-template-columns: repeat(2, auto minmax(0, 1fr)); }
+}
 .pd-tendencies h4 { display: flex; align-items: center; gap: .45em; margin: 0; padding: .45em .7em; background: #1b2a44; font: inherit; }
 .pd-tendencies h4::before { content: ''; width: .4em; height: .4em; background: var(--pd-accent); }
 .pd-tendencies dl { margin: 0; padding: .4em .7em; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: .7em; align-items: center; }

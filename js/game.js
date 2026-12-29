@@ -15174,7 +15174,8 @@
     ['组织与传球', [['initiate','持球发起'],['create','外线自创'],['relay','接球转移'],['kick','突破分球']]],
     ['持球进攻', [['drive','面筐突破'],['pull','急停跳投'],['post','背身单打'],['pump','内线假投']]],
     ['无球配合', [['screen','主动掩护'],['roll','挡拆顺下'],['cut','空切接应'],['spot','外线落位']]],
-    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮']]]
+    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮']]],
+    ['篮板与外线', [['crash','冲抢前板'],['protect','保护后板'],['outlet','外弹接应'],['threeShot','三分出手']]]
   ];
   const playFields = playGroups.flatMap(([,items]) => items.map(([key]) => key));
   function playProfile(a) {
@@ -15205,6 +15206,14 @@
       finishSwipe: a.tend?.finishSwipe ?? (.17 + .59*unit(((a.stl ?? .55)-.43)/.43) + .13*(a.str ?? .6)),
       ...playOverrides(a)
     };
+    // 原有卡按打法、拼抢意愿和相对长处推断。四项均可独立配置，临场读落点、弹跳和命中率另算。
+    const hustle = a.hus ?? .65, long = a.three ?? .6;
+    values.crash ??= .68*unit(((a.oreb ?? .5)-.30)/.5) + .12*hustle + .1*attack + .1*big + .08*role('glass');
+    values.protect ??= .7*unit(((a.dreb ?? .55)-.43)/.44) + .16*hustle + .08*big + .07*role('glass','rim') + .06*attack;
+    values.threeShot ??= .42*unit((long-.66)/.26) + .36*unit(values.spot) + .21*role('sniper') + .1*shooter +
+      .1*unit((long-(a.lay ?? .65)+.06)/.17) - .15*attack;
+    values.outlet ??= .4*unit(values.spot) + .31*unit(values.threeShot) + .12*handle +
+      .28*(1 - .5*(unit(values.crash)+unit(values.protect)));
     return Object.freeze(Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5])));
   }
   // 半场无球观察。只接收调用方看见的人和上次实际执行的路线，既不取全场状态，也不替持球人决定传球。
