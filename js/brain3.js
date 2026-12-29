@@ -1268,6 +1268,8 @@
           if (three && touch>=.75 && cover.pressure<.32 && depth>2.55) continue;
           const protect=three && touch>=.75 && cover.pressure<.61;
           if (!cover.pressure && (!threatUp || attack.d<2.6)) continue;
+          // 中投手起手后没有被扑防时，比较起手时看见的盯防与队友预计接球空间。
+          if (!three && !cover.pressure && touch>=.8 && (!from || from.space>=2 || space<2)) continue;
           if (protect && (space<1.9 || threat<.8)) continue;
           // 两分改传给三分线外的空位射手时，计入多一分的收益。
           const extra=!three && arc && ability>=.7 ? open*read : 0;
