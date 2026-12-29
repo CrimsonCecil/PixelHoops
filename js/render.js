@@ -173,20 +173,8 @@
   let SCN = null, SKY, WALL, OUT, LIGHT = 0.2, FLOOR = 0, POLE = ['#2a3a78', '#3d52a0'];
   const toneKey = () => 'courtTone_' + (SCN ? SCN.id : 'arena');
   // 投影之前在固定的球场坐标内烘焙灯光。每格 6.25 厘米，换场景时更新一次。
-  const lightMap = new Uint8Array(256 * 240);
-  let lightStage = false;
-  const courtLights = {
-    arena:   ['#5283ce','#ffedc7',.049],
-    rooftop: ['#482d68','#ffb264',.084],
-    park:    ['#63edff','#ec6aff',.058],
-    gym:     ['#486399','#fff3c9',.066],
-    street:  ['#273456','#ffdb98',.071],
-    art:     ['#442b70','#ffe3a7',.057],
-    loft:    ['#281934','#ffb04f',.078],
-    bay:     ['#124571','#ffedb4',.065],
-    alpine:  ['#612f9a','#48eed4',.063],
-    lantern: ['#191734','#ff9c36',.084],
-  };
+  let lightScene = null, sceneMap;
+  const apronTints = [];
   // 以球场坐标烘焙场漆。0 为原木/沥青，其余是主题色索引；场线在纹样上层。
   const finishes = {
     rooftop: {
@@ -241,95 +229,58 @@
       }
     }
   };
-  let finish, pigment;
+  let finish, pigment, stencilStart;
   const stencil = new Uint8Array(256*272);
   function bakeFinish(id) {
-    finish = finishes[id];
-    if (!finish) return;
-    pigment = finish.colors.map(color => LV.slice(0,4).map(shade => courtHex(color, shade)));
+    finish = finishes[id] || (id && SCN?.finish);
+    if (!finish) { pigment = []; return; }
+    stencilStart = finish.bake ? 0 : 8.1;
+    pigment = finish.colors.map(color => LV.slice(0,4).map(shade => packHex(color, shade)));
+    if (finish.bake) return finish.bake(stencil);
     for (let j=0; j<272; j++) for (let i=0; i<256; i++) {
       const x = (i-127.5)/16;
       stencil[j*256+i] = finish.mark(x, (j+.5)/16, Math.abs(x));
     }
   }
-  function bakeLights(id) {
-    bakeFinish(id);
-    lightStage = !!courtLights[id];
-    if (!lightStage) return;
-    const clamp = a => Math.max(0, Math.min(1, a));
-    const sun = id === 'rooftop', neon = id === 'park';
-    const [cool, warm, strength] = courtLights[id];
-    // 两种色温各四档。提前扩展木地板和油漆区色表，场线永远用原来的明度。
-    for (let band = 1; band <= 8; band++) {
-      const rgb = hexToRgb(band <= 4 ? cool : warm), level = (band-1)%4+1;
-      const amount = level * strength;
-      const tint = v => courtColor(pack(
-        Math.round((v&255)*(1-amount)+rgb[0]*amount),
-        Math.round(((v>>>8)&255)*(1-amount)+rgb[1]*amount),
-        Math.round(((v>>>16)&255)*(1-amount)+rgb[2]*amount)));
-      for (let i = 0; i < 4; i++) {
-        const j = band*4+i;
-        WOOD[j] = WOOD[i].map(tint); WOODI[j] = WOODI[i].map(tint);
-        PAINT[j] = tint(PAINT[i]); PAINT2[j] = tint(PAINT2[i]);
+  // 场内、场漆与底线共用一张光照表。每种材质只在切场时计算亮暗和反射色。
+  function bakeCourtLight() {
+    if (!sceneMap) sceneMap = PH.courtLights.makeMap();
+    const byte = v => Math.max(0,Math.min(255,Math.round(v)));
+    PH.courtLights.bake(lightScene,sceneMap,(offset,[r,g,b,dr,dg,db]) => {
+      const tint = v => courtColor(pack(byte((v&255)*r+dr),byte(((v>>>8)&255)*g+dg),byte(((v>>>16)&255)*b+db)));
+      for(let i=0;i<4;i++) {
+        const k=offset+i;
+        WOOD[k]=WOOD[i].map(tint); WOODI[k]=WOODI[i].map(tint);
+        PAINT[k]=tint(PAINT[i]); PAINT2[k]=tint(PAINT2[i]);
+        for (const row of pigment) row[k]=tint(row[i]);
       }
-    }
-    for (let j = 0; j < 240; j++) for (let i = 0; i < 256; i++) {
-      const x = (i-128)/16, y = (j-8)/16;
-      let intensity;
-      if (sun) {
-        const d = x + (y-9)*.62;
-        intensity = clamp(1.4 - Math.abs(d+1.73)*.28) - .87*clamp((d-1.7)*.5) - .57*clamp(-d-4.8);
-        if (Math.abs(d-1.1)<.12 || Math.abs(d+3.7)<.15) intensity -= .24;
-      } else if (neon) {
-        const lit = x + (y-8)*.21;
-        const halo = clamp(1-(y-9)**2*.02);
-        intensity = halo * (clamp(1-Math.abs(lit-3)*.23) - clamp(1-Math.abs(lit+3)*.24));
-      } else if (id === 'gym') {
-        const u = Math.abs(((x + 18 + y*.52) % 5) - 2.5);
-        intensity = .96*clamp((1.68-u)*3)*clamp((y-2)/5) - .5*clamp(u-1) - .18;
-      } else if (id === 'street') {
-        const d = x-y*.58+4;
-        intensity = .6*clamp((6-d)*.6)-.74*clamp((-d-1.5)*1.5)-.56*clamp((4-y)*.7);
-      } else if (id === 'art') {
-        intensity = .62*clamp((6-x*.8-y*.24)*.42) - .65*clamp((x+y*.46-5)*.93) - .3;
-      } else if (id === 'loft') {
-        const dx = Math.abs(x)-3.2;
-        intensity = 1.56*clamp(1-.046*dx*dx-.017*(y-8.5)**2)-.65;
-      } else if (id === 'bay') {
-        intensity = .63*clamp((7-y*.35-x*.53)*.35) - .8*clamp((-x+4-y*.8)*.55);
-      } else if (id === 'alpine') {
-        intensity = .86*Math.cos(x*.57+y*.28-2.1)*clamp(1-(y-8)**2*.014);
-      } else if (id === 'lantern') {
-        const u = Math.abs(x)-4.7;
-        intensity = 1.46*clamp(1-.11*u*u-.012*(y-9)**2)-.59;
-      } else {
-        const u = Math.abs(x);
-        const lights = clamp(1 - Math.abs(u-3.36)*2.6) + .55*clamp(1-Math.abs(u-4.2)*3);
-        intensity = .72 - .037*x*x - .018*(y-8)**2 + lights*clamp(1-Math.abs(y-9)*.14);
-      }
-      const level = Math.min(4,Math.floor(Math.abs(intensity)*4+.37));
-      lightMap[j*256+i] = level ? (level+(intensity>0 ? 4 : 0))*4 : 0;
-    }
+      apronTints[offset]=APR.map(tint);
+    });
   }
   function setTheme(th) {
     const key = th ? th.paint + '|' + th.k1 + th.k2 + '|' + th.words.join(',') : '';
     const nextTone = th ? 0 : Math.min(1, Math.max(0, (PH.TUNE?.get(toneKey()) || 0) / 100));
     if (key === themeKey && tone === nextTone) return;
     themeKey = key; activeTheme = th; tone = nextTone; toneCache.clear(); floorView = null;
+    const id = th ? '' : SCN?.id || 'arena';
+    lightScene = cv && PH.courtLights?.scenes[id] || null;
+    // 光照查表完成后再压灰，防止主场、彩绘场把同一调色重复两次。
+    const material = lightScene ? packHex : courtHex;
     const wood = SCN ? SCN.wood : WOOD_BASE, woodIn = SCN ? SCN.woodIn : WOOD_IN;
     for (let i = 0; i < LV.length; i++) {
-      for (let j = 0; j < 5; j++) { WOOD[i][j] = courtHex(wood[j], LV[i]); WOODI[i][j] = courtHex(woodIn[j], LV[i]); }
+      for (let j = 0; j < 5; j++) { WOOD[i][j] = material(wood[j], LV[i]); WOODI[i][j] = material(woodIn[j], LV[i]); }
       LINE[i] = packHex(SCN ? SCN.line : '#f6efe0', LV[i]);
-      PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : courtHex(SCN ? SCN.paint : '#2c62b0', LV[i]);
-      PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : courtHex(SCN ? SCN.paint2 : '#2857a0', LV[i]);
+      PAINT[i] = th ? packHex(th.paint, LV[i] * th.k1) : material(SCN ? SCN.paint : '#2c62b0', LV[i]);
+      PAINT2[i] = th ? packHex(th.paint, LV[i] * th.k2) : material(SCN ? SCN.paint2 : '#2857a0', LV[i]);
     }
-    bakeLights(th ? '' : SCN?.id || 'arena');
-    APR[0] = courtHex(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = courtHex(SCN ? SCN.apron[1] : '#1e294c');
+    APR[0] = material(SCN ? SCN.apron[0] : '#1a2342'); APR[1] = material(SCN ? SCN.apron[1] : '#1e294c');
+    bakeFinish(id);
+    if (lightScene) bakeCourtLight();
     OUT = courtHex(SCN ? SCN.out : '#0a0d12'); WALL = courtHex('#0a0d1c');
     const sky = courtHex(SCN ? SCN.sky : '#070a16');
     SKY = 'rgb(' + (sky & 255) + ',' + ((sky >>> 8) & 255) + ',' + ((sky >>> 16) & 255) + ')';
     WORDS = th ? th.words : SCN ? SCN.words : WORDS_DEF;
-    if (back) { back = buildBackdrop(false); backB = buildBackdrop(true); back3 = null; }
+    if (back) rebuildBackdrop();
   }
   function setScene(id) {
     const sc = (id && PH.COURTS && PH.COURTS.byId(id)) || null;
@@ -344,7 +295,6 @@
 
   let cv, ctx, fcv, fctx, fimg, fbuf, back, backB, back3, spr, sctx, sil, silx, rpcv, rpctx, rpOf;
   let rowY = new Float32Array(H + 1), rowS = new Float32Array(H + 1), floorView = null, floorFirst = 0;
-  setTheme(null);
   PH.TUNE?.on((keys) => { if (!keys || keys.includes(toneKey())) setTheme(activeTheme); });
 
   function bufs() {
@@ -364,9 +314,17 @@
   }
   function init(canvas) {
     cv = canvas; bufs();
+    // 渲染器导出后才可读取篮圈与篮板尺寸，首次初始化在这里烘焙。
+    themeKey = null; setTheme(activeTheme);
     spr = document.createElement('canvas'); spr.width = spr.height = SZ; sctx = spr.getContext('2d');
     sil = document.createElement('canvas'); sil.width = sil.height = SZ; silx = sil.getContext('2d');
-    back = buildBackdrop(false); backB = buildBackdrop(true);
+    if (!back) rebuildBackdrop();
+  }
+  function rebuildBackdrop() {
+    back = buildBackdrop(false);
+    backB = SCN && !SCN.crowd && !activeTheme ? back : buildBackdrop(true);
+    // 图鉴的环屏与风景不随比赛人数改变。
+    back3 = SCN?.finish && !activeTheme ? back : null;
   }
 
   // ---------- 看台背景 ----------
@@ -375,6 +333,7 @@
     const b = back.getContext('2d');
     if (SCN && WORDS === SCN.words) SCN.paint3(b, { BW: BW, BAYER: BAYER, shade: shade, words: SCN.words, startX: startX, up: up });
     else paintArenaBackdrop(b, up, words, startX);
+    if (lightScene) PH.courtLights.backdrop(lightScene,b,BW);
     // 只处理刚生成的静态底图。比赛、回放和观众起身都直接复用，不读回比赛画布。
     if (tone) {
       const img = b.getImageData(0, 0, BW, back.height);
@@ -701,9 +660,11 @@
         const yEdge = wy < lwy || wy > 14 - lwy;
         const ax = wx < 0 ? -wx : wx;
         let col;
-        const motif = finish && ax<=7.5 && wy>=8.1 && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
+        const motif = finish && ax<=7.5 && wy>=stencilStart && wy<16.9 ? stencil[((wy*16|0)<<8)+(wx*16+128|0)] : 0;
         if (!yIn || ax > 7.5 + lw) {
-          col = motif ? pigment[motif-1][1] : wy > 16.6 ? OUT : APR[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
+          const band = lightScene ? PH.courtLights.sample(sceneMap,wx,wy) : 0;
+          const apron = band ? apronTints[band] : APR;
+          col = motif ? pigment[motif-1][band+1] : wy > 16.6 ? OUT : apron[(Math.floor(wx / 1.5) + Math.floor(wy / 1.5)) & 1];
           fbuf[row + sx] = col; continue;
         }
         // 光照层级（抖动）；侧机位的深度随横坐标变化，仍逐像素计算。
@@ -717,11 +678,7 @@
           if (lv < 0) lv = 0; else if (lv > 3) lv = 3;
         }
         const lineLevel = lv;
-        if (lightStage) {
-          const ix = Math.max(0, Math.min(255, (wx*16+128)|0));
-          const iy = Math.max(0, Math.min(239, (wy*16+8)|0));
-          lv += lightMap[(iy<<8)+ix];
-        }
+        if (lightScene) lv += PH.courtLights.sample(sceneMap,wx,wy);
         let line = false;
         if (yEdge || ax > 7.5 - lw) line = true;
         else {
@@ -745,7 +702,7 @@
             }
           }
         }
-        fbuf[row + sx] = line ? LINE[lineLevel] : motif ? pigment[motif-1][lineLevel] : col;
+        fbuf[row + sx] = line ? LINE[lineLevel] : motif ? pigment[motif-1][lightScene ? lv : lineLevel] : col;
       }
     }
     fctx.putImageData(fimg, 0, 0);
@@ -3336,10 +3293,56 @@
     return k;
   }
 
+  // 录像只保留 anim 和姿势，不能依赖 action。投影与人物共用这一帧的显示骨架。
+  const isDiving = pl => pl.anim === 'dive' && pl.pose.lean > .8;
+  function displayRig(pl, loose) {
+    return isDiving(pl) ? diveRig(pl, loose) : visualRig(pl);
+  }
+
+  // 只合成骨架包围框内的像素，冲刺残影和人物光照共用范围。
+  function spriteBounds(J,s) {
+    const pad = Math.ceil(s * 0.4 + 4);
+    let minX = SZ, minY = SZ, maxX = 0, maxY = 0;
+    for (const n in J) { const p = J[n]; minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+    const x = Math.max(0, Math.min(SZ - 1, Math.floor(minX - pad)));
+    const y = Math.max(0, Math.min(SZ - 1, Math.floor(minY - pad)));
+    const w = Math.max(1, Math.min(SZ - x, Math.ceil(maxX + pad) - x));
+    const h = Math.max(1, Math.min(SZ - y, Math.ceil(maxY + pad) - y));
+    return { x,y,w,h };
+  }
+
+  // 从受光侧向内取一像素，环境色只作用于人物本身。外框、技能、球权标识后画。
+  function lightPlayer(scene, { x,y,w,h }, pl) {
+    sctx.save();
+    sctx.globalCompositeOperation = 'source-atop';
+    sctx.globalAlpha = scene.fillAlpha;
+    sctx.fillStyle = scene.fill;
+    sctx.fillRect(x,y,w,h);
+    // 用上身在地板上的投影取样，树荫下减弱亮边，保留暗处轮廓。
+    const { dx,dy } = scene.cast;
+    const level = (PH.courtLights.sample(sceneMap,pl.x+1.4*dx,pl.y+1.4*dy)/4-1)%31;
+    const strength = scene.edge * Math.min(1,.62+level/36);
+    function edge(color, dx, dy) {
+      silx.globalCompositeOperation = 'source-over';
+      silx.fillStyle = color;
+      silx.fillRect(x,y,w,h);
+      silx.globalCompositeOperation = 'destination-out';
+      silx.drawImage(spr,x,y,w,h,x+dx,y+dy,w,h);
+      sctx.globalAlpha = strength;
+      sctx.drawImage(sil,x,y,w,h,x,y,w,h);
+    }
+    const lateral = dx*cam.ca - dy*cam.sa;
+    if (scene.opposite) {
+      const dx = Math.sign(cam.ca);
+      edge(scene.opposite,dx,0);
+      edge(scene.rim,-dx,1);
+    } else edge(scene.rim,Math.abs(lateral)<.15 ? 0 : Math.sign(lateral),1);
+    sctx.restore();
+  }
+
   function drawPlayer(pl, opts) {
-    // 录像只保留 anim 和姿势，不能依赖 action。
-    const diving = pl.anim === 'dive' && pl.pose.lean > .8;
-    const k = diving ? diveRig(pl, opts?.loose ?? (PH.game.G.ball?.state === 'loose')) : visualRig(pl), J = {};
+    const diving = isDiving(pl);
+    const k = opts?.rig || displayRig(pl,opts?.loose ?? (PH.game.G.ball?.state === 'loose')), J = {};
     const base = proj(pl.x, pl.y, 0);
     // 近距离仰拍时地面投影可能远低于屏幕。避免离屏画布的上边裁掉仍在画内的头和手。
     const baseY = Math.round(base.y);
@@ -3528,14 +3531,10 @@
       silx.globalCompositeOperation = 'source-in'; silx.fillStyle = opts.ghost.c; silx.fillRect(0, 0, SZ, SZ);
       ctx.globalAlpha = opts.ghost.a; ctx.drawImage(sil, ox, oy); ctx.globalAlpha = 1; return null;
     }
+    const bounds = opts?.lighting && spriteBounds(J,s);
+    if (bounds) lightPlayer(opts.lighting,bounds,pl);
     const trail = sprintTrail(pl, opts && opts.trail, (snapshot = {}) => {
-      const pad = Math.ceil(s * 0.4 + 4);
-      let minX = SZ, minY = SZ, maxX = 0, maxY = 0;
-      for (const n in J) { const p = J[n]; minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
-      const x = Math.max(0, Math.min(SZ - 1, Math.floor(minX - pad)));
-      const y = Math.max(0, Math.min(SZ - 1, Math.floor(minY - pad)));
-      const w = Math.max(1, Math.min(SZ - x, Math.ceil(maxX + pad) - x));
-      const h = Math.max(1, Math.min(SZ - y, Math.ceil(maxY + pad) - y));
+      const { x,y,w,h } = bounds || spriteBounds(J,s);
       const image = snapshot.image || document.createElement('canvas');
       if (!snapshot.image || image.width < w || image.height < h) {
         image.width = Math.max(snapshot.image ? image.width : 0, Math.ceil(w / 16) * 16);
@@ -3669,10 +3668,63 @@
     ctx.restore();
   }
 
+  // 投影先合成一层，交叠的四肢不会加倍变黑。脚下原有的接触影仍负责标示落点。
+  let shadowLayer;
+  function castShadows(G, scene, first, fade) {
+    if (!shadowLayer || shadowLayer.canvas.height !== H || shadowLayer.canvas.width !== W) {
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      shadowLayer = canvas.getContext('2d');
+    }
+    const c = shadowLayer, rigs = [], { dx,dy,color,alpha } = scene.cast;
+    c.clearRect(0,0,W,H);
+    c.strokeStyle = color;
+    c.lineCap = 'round';
+    function ground(x,y,z) {
+      const h = Math.max(0,z);
+      return proj(x+h*dx,y+h*dy,0);
+    }
+    function stroke(a,b,width) {
+      if (Math.min(a.d,b.d)<=.5) return;
+      c.lineWidth = Math.max(1,Math.round(width*(a.s+b.s)*.5));
+      c.beginPath(); c.moveTo(a.x,a.y); c.lineTo(b.x,b.y); c.stroke();
+    }
+    function blob(q, radius) {
+      if (q.d<=.5) return;
+      ellipse(c,q.x,q.y,radius*q.s,radius*q.s*Math.min(1,.38+Math.abs(dy)*.46),color);
+    }
+    for (const p of G.players) {
+      if (p.off) continue;
+      const k = rigs[p.id] = displayRig(p,G.ball.state==='loose'), q = {};
+      c.globalAlpha = fade?.[p.id] ?? 1;
+      for (const n in k) q[n] = ground(...k[n]);
+      stroke(q.pelvis,q.chest,.36);
+      stroke(q.chest,q.head,.16);
+      stroke(q.shL,q.shR,.16);
+      stroke(q.hipL,q.hipR,.19);
+      blob(q.head,.18);
+      for (const s of ['L','R']) {
+        stroke(q['hip'+s],q['knee'+s],.19);
+        stroke(q['knee'+s],q['foot'+s],.13);
+        stroke(q['foot'+s],q['toe'+s],.12);
+        stroke(q['sh'+s],q['el'+s],.125);
+        stroke(q['el'+s],q['hand'+s],.11);
+      }
+    }
+    c.globalAlpha = 1;
+    const b = G.ball;
+    if (!G.intro) blob(ground(b.x,b.y,b.z),BALL_R);
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.drawImage(c.canvas,0,first,W,H-first,0,first,W,H-first);
+    ctx.restore();
+    return rigs;
+  }
+
   // 宽步超出身体主影时，给真正压在地上的鞋补一小块接触影。
-  function jabShadow(p, rad) {
+  function jabShadow(p, rad, rig) {
     if (p.pose?.laneW > 0.5) {
-      const k = visualRig(p);
+      const k = rig || visualRig(p);
       for (const foot of [k.footL, k.footR]) if (foot[2] < 0.17 && Math.hypot(foot[0] - p.x, foot[1] - p.y) > rad * 0.6)
         shadow(foot[0], foot[1], 0, rad * 0.32 * Math.min(1, (0.17 - foot[2]) / 0.10));
     }
@@ -3682,20 +3734,6 @@
   function shadow(x, y, z, rad) {
     const p = proj(x, y, 0);
     const k = Math.max(0.35, 1 - z * 0.22);
-    if ((SCN?.id === 'rooftop' || SCN?.id === 'street' || SCN?.id === 'bay') && rad >= .45 && p.d > .5) {
-      // 落日的长影沿球场坐标延伸，起跳时随球员离地淡出。
-      const end = SCN.id === 'rooftop' ? proj(x+.87,y-1.4,0) : proj(x-.65,y-.75,0);
-      const dx = (end.x-p.x)*.5, dy = (end.y-p.y)*.5;
-      const radius = rad*p.s*k*.89, ry2 = (.38*radius)**2 + dy*dy;
-      const half = Math.sqrt(radius*radius + dx*dx*(1-dy*dy/ry2));
-      const cy = p.y+dy, ry = Math.sqrt(ry2);
-      ctx.fillStyle = 'rgba(42,22,65,.27)';
-      for (let row=Math.max(0,Math.ceil(cy-ry)); row<=Math.min(H-1,cy+ry); row++) {
-        const offset = row-cy, cx = p.x+dx+dx*dy*offset/ry2;
-        const width = half*Math.sqrt(Math.max(0,1-offset*offset/ry2));
-        ctx.fillRect(Math.round(cx-width),row,Math.round(2*width),1);
-      }
-    }
     ellipse(ctx, p.x, p.y, rad * p.s * k, rad * p.s * 0.34 * k, 'rgba(10,8,30,0.34)');
   }
 
@@ -4988,6 +5026,7 @@
     ctx.drawImage(G.mode === 't3' ? back3 || (back3 = buildBackdrop(false, SCN ? SCN.words : WORDS_3, 58)) : back, bx, first - 170);
     drawCrowdFx(G, bx, first - 170);
     ctx.drawImage(fcv, 0, 0);
+    const lightRigs = lightScene ? castShadows(G,lightScene,first,RP ? RP.rc && replay.lowA : intro3?.A) : null;
     draw3pt(G);
     drawTune(G);   // V4.0 调参台打开时：地板上画触发区域
     // 热区：持球站在热 / 致命 / 冷区时，该区地板淡淡着色
@@ -5000,7 +5039,7 @@
     // 阴影与脚下指示环
     for (const p of G.players) {
       if (p.off) continue;
-      shadow(p.x, p.y, p.z, 0.5); jabShadow(p, 0.5);
+      shadow(p.x, p.y, p.z, lightRigs ? .39 : .5); jabShadow(p, .5, lightRigs?.[p.id]);
       const skR = p.sk && p.sk.hint === 'ready', skH = p.sk && p.sk.hint === 'half';
       if (warmCam) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, .48 * q.s, .16 * q.s, p.col.ringCol); }
       if (p.icy && !(p.tkOn > 0)) { const q = proj(p.x, p.y, 0); ring(ctx, q.x, q.y, 0.8 * q.s, 0.8 * q.s * 0.34, '#3a8cff'); ring(ctx, q.x, q.y, 0.8 * q.s + 1, 0.8 * q.s * 0.34 + 1, '#9fd6ff'); }
@@ -5038,7 +5077,7 @@
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
         const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
+        const r = drawPlayer(p, { rig: lightRigs?.[p.id], lighting: lightScene, loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
           carry: carry && p === hb ? b : null, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (r.carried) ball = r.carried;
         if (dim) ctx.restore();

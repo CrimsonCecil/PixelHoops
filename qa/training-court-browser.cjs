@@ -29,9 +29,14 @@ const assert = require('node:assert/strict'), path = require('node:path');
     };
     await enter();
     const ids=await menu.locator('option').evaluateAll(options=>options.map(o=>o.value));
-    assert.equal(new Set(ids).size,10);
-    await menu.selectOption('bay'); await shot('select');
-    await page.locator('#btn-start').click(); await current('bay'); await panel.waitFor();
+    assert.equal(ids.length,62);
+    assert.equal(new Set(ids).size,62);
+    for (const select of [menu,panel]) {
+      assert.deepEqual(await select.locator('option').evaluateAll(options=>options.map(o=>o.value)),ids);
+      assert.deepEqual(await select.locator('optgroup').evaluateAll(groups=>groups.map(g=>g.children.length)),[8,8,8,8,8,12,9]);
+    }
+    await menu.selectOption('pier'); await shot('select');
+    await page.locator('#btn-start').click(); await current('pier'); await panel.waitFor();
     await page.evaluate(()=>{window.players=PH.game.G.players.slice();window.stats=PH.game.G.train.stats;});
     for(const id of ids) {
       await panel.selectOption(id); await current(id);
@@ -39,6 +44,8 @@ const assert = require('node:assert/strict'), path = require('node:path');
     }
     await page.locator('#tr-court-next').tap(); await current('gym');
     await page.locator('#tr-court-prev').tap(); await current('arena');
+    await panel.selectOption('turbines'); await page.locator('#tr-court-next').tap(); await current('mirror');
+    await panel.selectOption('home-bos'); await page.locator('#tr-court-prev').tap(); await current('crystal');
     await panel.selectOption('alpine'); await current('alpine');
     await page.getByTestId('tr-tab-player').click(); await current('alpine');
     await page.getByTestId('tr-tab-dummy').click(); await shot('panel');
@@ -47,8 +54,9 @@ const assert = require('node:assert/strict'), path = require('node:path');
     await shot('mobile-select');
     await page.locator('#btn-start').tap(); await current('gym');
     if(!await panel.isVisible())await page.locator('#btn-panel').tap();
-    await panel.selectOption('lantern'); await current('lantern'); await shot('mobile-panel');
+    await panel.selectOption('lantern'); await current('lantern');
+    await panel.selectOption('home-lal'); await current('home-lal'); await shot('mobile-panel');
     assert.deepEqual(errors,[]);
-    console.log('PASS free practice, desktop + touch, 10 courts, team and stats retained, gym default');
+    console.log('PASS free practice, desktop + touch, 62 courts, team and stats retained, gym default');
   } finally {await browser?.close();await server.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
