@@ -284,7 +284,7 @@
       <div><p class="pd-input">${hint}</p>${list.map(item => `<p data-route="${esc(item.id)}"><span>${esc(item.name)}</span><b>${esc(item.trigger)}</b></p>`).join('')}</div>
     </details>` : '';
     const pairs = Object.values(GM.CB).filter(c => c.keys);
-    const speed = f.sp <= 0.85 ? '极快' : f.sp <= 0.92 ? '快' : f.sp <= 1.04 ? '中等' : f.sp <= 1.15 ? '偏慢' : '慢';
+    const speed = GM.shotSpeedLabel(a);
     const height = f.blk <= 0.85 ? '高' : f.blk >= 1.1 ? '低' : '中';
     const finishNames = [m.pk.floater, m.pk.hook].filter(Boolean).join(' · ');
     const cards = [

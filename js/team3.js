@@ -6219,7 +6219,7 @@
     // 脚步和动作会在物理步内转身。用同一次观察抵消随体转动，不再向目标多走一拍。
     if (angles) for (const p of G.players) if (angles[p.id]!=null && p.pose.neckYaw!=null) {
       const cap=PH.Brain3.neckLimit;
-      p.pose.neckYaw=clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
+      p.pose.neckYaw=p.pose.shotLook ?? clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
     }
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);

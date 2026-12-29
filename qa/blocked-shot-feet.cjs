@@ -1,5 +1,6 @@
 // node qa/blocked-shot-feet.cjs
-// 复现经理人实战另加 --match --lineup stars --profile <C1 参数 JSON>，使用原脚本第 2 组种子。
+// 复现经理人实战另加 --match --lineup stars --profile <C1 参数 JSON>，同阵容第 22 组种子。
+// 复核历史第 2 组种子，在上述命令后追加 --historical --root <eed318c 解出目录>。
 'use strict';
 const assert = require('node:assert/strict');
 const {stage} = require('./spin-footwork.cjs');
@@ -62,11 +63,15 @@ function matrix(PH) {
 }
 function match() {
   const {run}=require('./brain-variety.cjs'),{G}=PH.game;
+  const sample=process.argv.includes('--historical') ? 2 : 22;
   let impact,land,front=0,ground=0;
-  run(2,f=>{
+  run(sample,f=>{
     const p=G.players.find(x=>x.arch.key==='klay');
     if(!p || p.blkR?.tier!==2) return;
-    if(!impact && p.z>0 && p.anim==='shoot' && G.lastShot?.blocked && G.lastShot.who===p.id) impact=f;
+    if(!impact && p.z>0 && p.anim==='shoot' && G.lastShot?.blocked && G.lastShot.who===p.id) {
+      assert(p.blkR.airShot,'二档封盖未保留空中跳投脚步');
+      impact=f;
+    }
     if(!impact) return;
     const q=feet(PH,p);
     if(!land && p.z>0) front=Math.max(front,q.front);
@@ -74,7 +79,7 @@ function match() {
   });
   assert(impact && land>impact,'没有复现克莱跳投被二档封盖');
   assert(front<.21 && ground>.3,'踉跄必须发生在落地后 '+JSON.stringify({front,ground}));
-  console.log('PASS stars', {impact,land,front,ground});
+  console.log('PASS stars', {sample,impact,land,front,ground});
 }
 if(require.main===module) {
   if(process.argv.includes('--match')) match();
