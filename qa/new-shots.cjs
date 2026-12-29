@@ -39,10 +39,12 @@ function loadVersion(old=false) {
   if (!old) return load(null,()=>.36,true);
   const fs=require('node:fs'), path=require('node:path'), {execFileSync}=require('node:child_process');
   const read=fs.readFileSync;
-  const rev=old==='1cec278'?'1cec278':'699544c';
-  const src=execFileSync('git',['show',rev+':js/game.js'],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
+  const rev=old===true?'699544c':old;
+  const version=name=>execFileSync('git',['show',rev+':js/'+name],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
+  const src=version('game.js'), render=rev==='944a624' && version('render.js');
   try {
     fs.readFileSync=function(file,...args){
+      if(render && path.basename(file)==='render.js') return render;
       return path.basename(file)==='game.js' ? src : read.call(this,file,...args);
     };
     return load(null,()=>.36,true);
@@ -50,14 +52,21 @@ function loadVersion(old=false) {
 }
 
 if (typeof module!=='object') { root.NewShots={play,cases}; return; }
-module.exports={play,cases,loadVersion};
+// 起跳时刻是这轮有意调整的量。逐项核对余下的输入与结算，再独立检查腾空用时。
+function sameRelease(before,after,label) {
+  const assert=require('node:assert/strict');
+  const {jT:prior,...base}=before, {jT,...current}=after;
+  assert.deepEqual(current,base,label+' 松手、干扰与结果');
+  assert(jT>=prior-1e-9 && current.ideal-jT>=.12-1e-9 && current.ideal-jT<=.283,label+' 起跳没有对准上升段');
+}
+module.exports={play,cases,loadVersion,sameRelease};
 if(require.main!==module) return;
 const assert=require('node:assert/strict');
-const prev=loadVersion(true), scene=loadVersion('1cec278'), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
+const prev=loadVersion(true), scene=loadVersion('1cec278'), planted=loadVersion('944a624'), next=loadVersion(), dist=(x,y)=>Math.hypot(...x.map((v,i)=>v-y[i]));
 const stat={runs:0,forms:0,positive:0,negative:0,roster:{crown:0,sweep:0,stride:0,bow:0},
   minFace:1,maxPalm:0,maxStep:0,maxOrigin:0,minSplit:1};
 const frames=[];
-for(const PH of [prev,scene,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
+for(const PH of [prev,scene,planted,next]) PH.render.init({getContext:()=>({fillRect(x,y,w,h){frames.push({y,h,c:this.fillStyle});}})});
 
 function trial(PH,id,options) {
   const label=id+' '+JSON.stringify(options), trace=[], poses=[];
@@ -126,9 +135,13 @@ function compare(id,options={},expected=id) {
   const label=id+' '+JSON.stringify(options);
   assert.equal(left.a.shotVariant,undefined);
   assert.equal(right.a.shotVariant,expected||undefined,label+' 触发');
-  assert.deepEqual(right.result,left.result,label+' 计时、干扰与结果');
-  // 三版同输入。四套情境版的普通投篮仍须与最初版本逐帧一致；个人包版只许更换普通动作。
-  const prior=trial(scene,id,options), same=expected?right:left;
+  const original=trial(planted,id,options);
+  assert.deepEqual(original.result,left.result,label+' 计时、干扰与结果');
+  sameRelease(original.result,right.result,label);
+  assert(right.a.meter.beats.stages===next.game.personalShot(next.game.ARCH[options.key||cases[id].key]).parts,label+' 场景继承段式');
+  assert.notDeepEqual(right.trace,original.trace,label+' 实际举球路径必须变化');
+  // 保留此前三版逐帧不变的检查。新节奏按真实离手点、掌距与球路检查。
+  const prior=trial(scene,id,options), same=expected?original:left;
   assert.equal(prior.a.shotVariant,expected||undefined,label+' 情境版触发');
   assert.deepEqual(prior.result,left.result,label+' 情境版时钟与结果');
   assert.deepEqual(prior.trace,same.trace,label+' 原球路与条');

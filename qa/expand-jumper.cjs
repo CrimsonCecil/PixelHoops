@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const {stage} = require('./spin-footwork.cjs');
-const {loadVersion} = require('./new-shots.cjs');
+const {loadVersion,sameRelease} = require('./new-shots.cjs');
 const PH = loadVersion(), gm = PH.game, {ARCH, SF, personalShot, personalShotCatalog:C} = gm;
 const players = Object.values(ARCH), groups = {};
 for (const field of ['base','plant','drive','air','upper','finish','id','form']) {
@@ -32,15 +32,15 @@ function prep(P,key,opts={}) {
 }
 
 // 固定一个中性右手骨架。只替换待检层，轨迹中不含球员标识、外观、动作编号或时钟。
-function isolate(layer,source) {
+function isolate(layer,source,screen=false) {
   const {p,tick,a}=prep(PH,'white'), s=personalShot(source);
   const body=['base','plant','drive','air'];
   const keys=layer==='base'?body:layer==='id'?[...body,'upper','finish']:layer==='upperPair'?['upper','finish']:[layer];
   a.personalShot={...a.personalShot,...Object.fromEntries(keys.map(k=>[k,s[k]]))};
   const out=[];
-  for(let n=1;n<=20;n++) {
+  for(let n=1;n<=(screen?23:20);n++) {
     tick(false,0,{a1:a.t+1/30<a.ideal});
-    if(![4,6,8,10,12,15,18,20].includes(n)) continue;
+    if(screen ? n<2 : ![4,6,8,10,12,15,18,20].includes(n)) continue;
     const k=PH.dishRig(p);
     const legs=['footL','footR','kneeL','kneeR','head','shR','shL'], arms=['handR','handL','elR','elL'];
     const joints=layer==='base'?legs:layer==='id'?[...legs,...arms]:arms;
@@ -65,6 +65,48 @@ function separate(layer) {
   console.log(layer,{assigned:rows.length,cm:unique,apart5cm:distinct.length});
   assert.equal(unique,rows.length,layer+' 相同骨架');
   assert.equal(distinct.length,rows.length,layer+' 实际差异不足');
+}
+
+// --screen C1.json 另测经理人固定机位。体型、服装、时钟和左右手都不参与区分。
+if (process.argv[2]==='--screen') {
+  const profile=JSON.parse(require('node:fs').readFileSync(process.argv[3],'utf8'));
+  PH.TUNE.load(profile.tune || profile,profile.cur);
+  const R=PH.render, c=Object.fromEntries(PH.MANAGER_CAM.map(d=>[d.f,PH.TUNE.get(d.k)]));
+  const a=c.pitch*Math.PI/180, top=R.HOOP.y-6.75, py=R.HOOP.y-5.6;
+  const poses=[...groups.id.values()].map(card=>Float32Array.from(isolate('id',card,true)));
+  Object.assign(R.cam,{x:0,y:top+(py-top)*c.depth-c.dist,z:c.height,F:400*c.lens,
+    fy:Math.cos(a),fz:-Math.sin(a),uy:Math.sin(a),uz:Math.cos(a)});
+  const tracks=poses.map(row=>{
+    const clip=new Float32Array(22*11*2);
+    for(let i=0,j=0;i<row.length;i+=3){
+      const {x,y}=R.proj(row[i],row[i+1],row[i+2]);
+      assert(x>=0 && x<R.W && y>=0 && y<R.H,'关节超出屏幕');
+      clip[j++]=x; clip[j++]=y;
+    }
+    return clip;
+  });
+  const order=[7,8,9,10,5,6,4,0,1,2,3];
+  function differs(p,q,min2) {
+    for(const j of order) {
+      let frames=0;
+      for(let i=2*j;i<p.length;i+=22){
+        const dx=p[i]-q[i],dy=p[i+1]-q[i+1];
+        frames=dx*dx+dy*dy>=min2 ? frames+1 : 0;
+        if(frames>=3)return true;
+      }
+    }
+    return false;
+  }
+  // 依原名单顺序贪心保留。每个新增样本都要和此前所有保留样本有一处持续差异。
+  const counts={};
+  for(const px of [3,4,5,6]){
+    const keep=[];
+    for(const row of tracks) if(keep.every(q=>differs(row,q,px*px)))keep.push(row);
+    counts[px]=keep.length;
+  }
+  console.log('同体型 30Hz 连续三帧',R.W,R.H,c,tracks.length,counts);
+  assert(counts[4]>=2000,'4 像素持续差异不足 2000 组');
+  return;
 }
 
 const marks=[];
@@ -120,9 +162,9 @@ for(const club of PH.history.clubIds) for(const key of PH.history.eraRoster(club
 console.log(stats);
 
 // 与首次提供四套情境投篮的后续稳定版对照，固定相同球员、输入、防守和随机数。
-const prev=loadVersion('1cec278');
+const prev=loadVersion('1cec278'), planted=loadVersion('944a624');
 const pixels=[];
-for (const P of [PH,prev]) P.render.init({getContext:()=>({fillRect(x,y,w,h){pixels.push([this.fillStyle,y,h]);}})});
+for (const P of [PH,prev,planted]) P.render.init({getContext:()=>({fillRect(x,y,w,h){pixels.push([this.fillStyle,y,h]);}})});
 function sample(P,key,opts={}) {
   const {a,p,tick,G}=prep(P,key,{hz:120,...opts}),dt=1/120;
   const pose=[],meter=[],upper=[];
@@ -140,7 +182,7 @@ function sample(P,key,opts={}) {
     meter.push(tip?.[1]||0);
     const k=P.dishRig(p);
     pose.push([k.footL,k.footR,k.head,k.handR,k.handL]);
-    if(a.shotVariant && P===PH) {
+    if(a.shotVariant && P!==prev) {
       // 同一输入的未校正姿势仍须保留原头和手。最终头部只许随躯干垂直移动。
       const raw=P.dishRig({...p,pose:{...p.pose,shotPhase:undefined}});
       upper.push([raw.head,raw.handR,raw.handL]);
@@ -161,19 +203,24 @@ const delta=(a,b)=>Math.max(...a.pose.slice(0,b.pose.length).map((row,i)=>Math.m
 const needle=(a,b)=>Math.max(...a.meter.map((v,i)=>Math.abs(v-b.meter[i])));
 function paired(key,opts={}) {
   const a=sample(prev,key,opts), b=sample(PH,key,opts);
-  assert.deepEqual(b.result,a.result,key+' '+JSON.stringify(opts));
+  sameRelease(a.result,b.result,key+' '+JSON.stringify(opts));
   const move=delta(a,b), meter=needle(a,b);
   if(b.a.shotVariant) {
     assert.equal(a.a.shotVariant,b.a.shotVariant);
+    // 保留旧版原始肩手/计时回归。新姿势随腿部发力上提，检查球和手同时提高且时钟同步。
+    const old=sample(planted,key,opts);
+    assert.deepEqual(old.result,a.result,key+' 原脚步版计时');
+    const s=b.a.lefty?4:3, wrist=r=>r.pose.at(-1)[s][2]-r.pose.at(-1)[2][2];
+    assert(wrist(b)>wrist(old)+.025 && meter>=1,key+' 提肘和投篮条 '+[wrist(b),wrist(old),meter]);
     let feet=0;
     for(let i=0;i<a.pose.length;i++){
-      for(const j of [2,3,4])assert.equal(distance(b.upper[i][j-2],a.pose[i][j]),0,key+' 原始头和双手');
-      for(const axis of [0,1])assert.equal(b.pose[i][2][axis],a.pose[i][2][axis],key+' 头部水平位置');
-      for(const j of [3,4])assert.equal(distance(b.pose[i][j],a.pose[i][j]),0,key+' 最终双手');
+      for(const j of [2,3,4])assert.equal(distance(old.upper[i][j-2],a.pose[i][j]),0,key+' 原始头和双手');
+      for(const axis of [0,1])assert.equal(old.pose[i][2][axis],a.pose[i][2][axis],key+' 头部水平位置');
+      for(const j of [3,4])assert.equal(distance(old.pose[i][j],a.pose[i][j]),0,key+' 最终双手');
       for(const j of [0,1])feet=Math.max(feet,distance(b.pose[i][j],a.pose[i][j]));
     }
     assert(feet>.05,key+' 急停脚步应与旧版有差异');
-    assert.equal(meter,0);
+    assert.equal(needle(a,old),0);
   } else {
     assert.equal(b.a.personalShot?.id,personalShot(ARCH[key]).id);
     assert(move>.05,key+' 新旧关节差 '+move);
