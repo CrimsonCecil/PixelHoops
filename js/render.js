@@ -4525,6 +4525,74 @@
     }
     return placed;
   }
+  // 以二人之间为轴转到侧前方。偏转和变焦共享进度，回到原机位后才换跳球站位。
+  function heldCamera(duel) {
+    const { x, y, dx, dy, zoom: w } = duel;
+    const sign = dx < 0 ? -1 : 1;
+    const yaw = clampR(-Math.atan2(dy * sign, dx * sign), -1.08, 1.08) * w;
+    const pan = .08 * Math.sin(duel.t * 2 * Math.PI / 1.65) * (duel.call ? 0 : w);
+    const pitch = lerpN(Math.atan2(cam.fz, cam.fy), -.19, w);
+    const range = lerpN(y - cam.y, Math.min(y - cam.y, cam.F / (H * .205)), w);
+    setYaw(yaw);
+    setPitch(Math.cos(pitch), Math.sin(pitch));
+    cam.x = lerpN(cam.x, x, w) - cam.sa * range;
+    cam.y = y - cam.ca * range;
+    cam.z = lerpN(cam.z, 1.02 + range * .19, w);
+    offsetX3 = 0; offsetY3 = 0;
+    const focus = proj(x + dx * pan, y + dy * pan, 1.05);
+    offsetX3 = (W / 2 - focus.x) * w;
+    offsetY3 = (H * .54 - focus.y) * w;
+  }
+
+  function heldOverlay(duel, heads, scoreY) {
+    ctx.save();
+    const ink = '#101422', gold = '#ffdb65', cx = Math.round(W / 2);
+    const font = "px 'Fusion Pixel 12px Proportional SC', 'PingFang SC', sans-serif";
+    const box = (x,y,w,h,color) => {
+      ctx.fillStyle = ink;
+      ctx.fillRect(x-2,y,w+4,h+2); ctx.fillRect(x,y-2,w,h+6);
+      ctx.fillStyle = color; ctx.fillRect(x,y,w,h);
+    };
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    if (duel.cut) {
+      ctx.globalAlpha = duel.cut;
+      ctx.fillStyle = ink; ctx.fillRect(0,0,W,H);
+      ctx.globalAlpha = 1;
+    }
+    if (duel.call || !duel.actors) {
+      const y = Math.round(H * .78);
+      ctx.globalAlpha = duel.call ? Math.min(1, .5 + duel.t * 6) : duel.cut;
+      box(cx-66,y-15,132,37,ink);
+      ctx.fillStyle = gold; ctx.fillRect(cx-66,y-15,132,2);
+      ctx.font = 'bold 16'+font;
+      ctx.fillText('双方争球',cx,y-2);
+      ctx.font = '12'+font; ctx.fillStyle = '#ffffff';
+      ctx.fillText('跳球决定球权',cx,y+14);
+    } else {
+      ctx.font = 'bold 12'+font;
+      for (const [i, actor] of duel.actors.entries()) {
+        const elapsed = duel.t - (i ? .8 : .23);
+        if (elapsed < 0) continue;
+        const head = heads[actor.p.id], other = heads[duel.actors[1-i].p.id];
+        if (!head || !other) continue;
+        const text = duel.lines[i], w = Math.ceil(ctx.measureText(text).width) + 14;
+        const left = head.x < other.x, edge = left ? head.x - 8 : head.x + 8;
+        const x = Math.round(clampR(left ? edge-w+10 : edge-10, 5, W-w-5));
+        const y = Math.round(Math.max(scoreY+6, head.y - 37 - head.s*.12) + 4*Math.max(0,1-elapsed*8));
+        const tail = Math.round(clampR(edge,x+6,x+w-6));
+        ctx.globalAlpha = Math.min(1,elapsed*9);
+        const paper = i ? gold : '#fffdf3';
+        box(x,y,w,20,paper);
+        for (let k=0;k<6;k++) {
+          ctx.fillStyle=ink; ctx.fillRect(tail-7+k,y+21+k,15-k*2,2);
+          ctx.fillStyle=paper; ctx.fillRect(tail-5+k,y+20+k,11-k*2,1);
+        }
+        ctx.fillStyle=ink; ctx.fillText(text,x+Math.round(w/2),y+11);
+      }
+    }
+    ctx.restore();
+  }
+
   // 3V3 比赛镜头（参考 2K 街球 / 公园的跟随机位）：机位在跟随点正后方，朝向篮筐，
   // 高度、距离、俯视角、焦距固定取调参台的值。跟随点：持球人；传球、投篮飞行、抢板时跟球。
   // 跟随点经过临界阻尼平滑，镜头位置和速度都连续，不会跳
@@ -5142,7 +5210,9 @@
       if (rimFrameY < 0.5) rimFrameY = 0;
     }
     cam.oy += Math.round(rimFrameY);
-    if (!courtside && !replay && !oopFocus) actionCamera(G, null, impactHud, impactLead);
+    const duel3 = G.mode === 't3' && !G.intro && !courtside && !replay && !PH.tapeView?.open && PH.T3?.T?.jump?.scene?.();
+    if (duel3?.zoom) heldCamera(duel3);
+    else if (!courtside && !replay && !oopFocus) actionCamera(G, null, impactHud, impactLead);
     passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5208,8 +5278,13 @@
       else if (it.t === 'ball') ball = drawBall(b,lightScene);
       else {
         const p = it.p;
-        if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
-        const la = RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
+        // 推近后前景球员可能正好遮住四只手，随镜头淡出，保留远处的队友作背景。
+        const extra = duel3?.zoom && !duel3.actors.some(a => a.p === p);
+        const near = extra && it.y < dk(duel3.x, duel3.y) + .5;
+        if (near && duel3.zoom === 1) continue;
+        if (p.ghosts && !extra) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
+        const la = extra ? 1 - (near ? 1 : .8) * duel3.zoom :
+          RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
         const r = drawPlayer(p, { rig: lightRigs?.[p.id], lighting: lightScene, loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
           carry: carry && p === hb ? b : null, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
@@ -5231,7 +5306,10 @@
     // V3.9s 光标下方的名字（1V1 双方）：小号像素字、光标同色、深色描边；有体力条时放在体力条下面。
     // 画在球员之后（不被腿挡住）；永远在脚下
     let courtTags;
-    if (teamTags) { if (!intro3 || RP) courtTags = teamNameTags(G.players, H - 13, G, ball); }
+    if (teamTags) {
+      const tagged = duel3?.zoom > .25 ? duel3.actors.map(a => a.p) : G.players;
+      if (!intro3 || RP) courtTags = teamNameTags(tagged, H - 13, G, ball);
+    }
     else { const tags = [];
       for (const p of G.players) {
         if (!(p.ring || curOn(p, G)) || p.off || !p.arch || RP || p.dummy) continue;
@@ -5299,6 +5377,7 @@
       ctx.fillStyle = '#05070f'; ctx.fillRect(0, H - 18, W, 18); ctx.fillRect(0, 0, W, 6);
     }
     if (fade) { const t = replay.returnT; ctx.globalAlpha = 1 - t * t * (3 - 2 * t); ctx.drawImage(rpcv, 0, 0); ctx.globalAlpha = 1; }
+    if (duel3) heldOverlay(duel3, heads, scoreY);
     if (warmCam) Object.assign(cam, warmCam);
     if (!courtside && !replay) return courtTags;
   }
