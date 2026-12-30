@@ -130,7 +130,7 @@ for(const mode of ['away','clock']) assert.equal(batch('rsheppard',mode).feeds.l
 
 // 只在上篮或扣篮离地后才让补防人到达。实测两个窗口的改传、离手与接稳。
 function air(arch,seed,timing){
-  let launch, target;
+  let launch, arm, target, receiver;
   const game={...PH,T3:{...T3,tick(dt,input){
     const [h,q,,,d,b]=G.players, a=h.action;
     if(a && !a.inSteps && (a.type==='layup'||a.type==='dunk') && PH.AirPass.timing(h)===timing){
@@ -144,9 +144,19 @@ function air(arch,seed,timing){
     if(T.dish?.from===h) {
       assert(!T.dish.action.inGather && T.dish.air===timing);
       launch=T.dish.source;
-      target??=T.brain.last[h.id].target;
+      // 接回传后可能再次起跳。每次送臂独立快照，整段都核对同一接应人和原始落点。
+      if (arm!==T.dish) {
+        arm=T.dish;
+        target={...T.brain.last[h.id].target};
+        receiver=arm.to.id;
+      }
+      assert.equal(T.dish.to.id,receiver);
+      assert.deepEqual(T.dish.delivery.target,target);
     }
-    if(T.pass?.from===h && T.pass.air) assert.deepEqual(T.pass.delivery,target,'送臂途中不能另选接球点');
+    if(T.pass?.from===h && T.pass.air) {
+      assert.equal(T.pass.to.id,receiver,'送臂途中不能另选接应人');
+      assert.deepEqual(T.pass.delivery,target,'送臂途中不能另选接球点');
+    }
     // 接球人还可能回传，原持球人的下一次上篮应单独算出手。
     if(sending || T.dish?.from===h) assert.equal(G.stats[0].fga,0,'空中改传不能重复记出手');
   }}};
