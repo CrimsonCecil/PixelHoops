@@ -5539,7 +5539,10 @@
     const ARCF = { low: 0.86, mid: 1, high: 1.12 }[arcOf(pl)] || 1;
     const T = kind === 'lay' ? (V.floater ? 0.72 : Math.max(0.34, Math.hypot(HOOP.x - hp.x, HOOP.y - hp.y) / Math.max(1, K.layVh))) : V.hook ? 0.62 + d * 0.04 : (0.6 + d * 0.065) * ARCF;
     let tx = HOOP.x, ty = HOOP.y, tz = HOOP.z + 0.02;
-    const glass = kind === 'lay' && a.v === 'normal' && a.sty === 'glass' && !a.cv;
+    // 真反篮用离手球心选板点。只对完成过筐的反手走侧板，保留提前松手和受阻时的正手。
+    const reverseGlass = a.v === 'reverse' && a.reverseTurn === 1 && a.clutchT == null &&
+      (HOOP.x - hp.x) * a.reverseSide > PH.render.BALL_R && GLASS_Y - hp.y > PH.render.BALL_R;
+    const glass = kind === 'lay' && !a.cv && (a.v === 'normal' && a.sty === 'glass' || reverseGlass);
     const MK = made ? makeStyle(pl, kind, V, green, d, c, glass, hp) : null, MS = !made && !air ? missStyle(pl, kind, V, d, glass, hp) : null;
     if (MK) { tx = MK.p0[0]; ty = MK.p0[1]; tz = MK.p0[2]; }
     if (air) {
@@ -7437,10 +7440,22 @@
       if (s2 > 0.05) push(x + ux * s2, y + uy * s2, sT(s2), 0.09, ft);
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y);
     };
+    // 自主反篮也用实际横向速度倒推末步，按键时机保留原值。过远、过慢或背扣沿用原脚步。
+    if (kind === 'reverse' && a.type === 'layup' && !a.strideSpeed) {
+      const side = Math.sign(pl.x - HOOP.x), speed = Math.min(7.5, -side * pl.vx);
+      const near = speed * airTravel(a.ideal) - REVERSE_ACROSS;
+      const x0 = HOOP.x + side * near, y0 = clamp(pl.y, HOOP.y - .55, HOOP.y - .25);
+      if (near >= .25 && near < Math.abs(pl.x - HOOP.x) &&
+          Math.hypot(x0 - x, y0 - y) <= P.L * (1 + Math.min(K.step2Max, 1))) {
+        toward(x0, y0);
+        a.reverseFlight = { fx:x, fy:y, x:HOOP.x - side * REVERSE_ACROSS, y, T:a.ideal };
+        return wp;
+      }
+    }
     if (kind === 'reverse' && a.strideSpeed) {
       // 从对侧出手点倒推最后一步，给翻腕留出一点余量。若两步内够不到，放弃这条路线。
       const side = Math.sign(pl.x - HOOP.x), speed = a.strideSpeed;
-      const y0 = clamp(pl.y, HOOP.y - .55, HOOP.y - .25), across = .65;
+      const y0 = clamp(pl.y, HOOP.y - .55, HOOP.y - .25), across = REVERSE_ACROSS;
       const latest = highReleaseTime(LAY_VZ) - .04, reach = speed * airTravel(latest) - across;
       const near = Math.min(reach, Math.abs(pl.x - HOOP.x) - speed * GATHER_T);
       if (near < .25) return [];
@@ -7550,6 +7565,7 @@
     spendStamina(pl, 4 * ST.cost); float(a.V.name, pl, '#f6efe0', 1);
   }
   const plainLay = (a) => (a?.lineFinish || a?.cv === 'dunk2lay') && (a.v === 'normal' || a.v === 'power' || a.v === 'hop') && a.clutchT == null && !a.sigMove;
+  const REVERSE_ACROSS = .65;
   function reverseLayTurn(pl, a) {
     if (!a?.reverseSide || a.inSteps) return 0;
     // 从起跳侧接近筐心才打开肩线，过到另一侧才做完整反手；被挤离篮下也不能触发翻身。
@@ -7638,7 +7654,7 @@
     const blocking = live && df.action && df.action.type === 'block';
     let pS = a.v === 'reverse' ? 1 : K.sP0 + (ang > 0.55 ? K.sPWing : 0) + (baseline ? K.sPBase : 0) + (front > 0.3 && dd < 2.4 ? K.sPFront : 0) + (blocking ? K.sPBlk : 0);
     if (!live) pS *= K.sPIdle;
-    if (rnd() >= Math.min(K.sPMax, pS)) return;
+    if (rnd() >= Math.min(K.sPMax, pS) && a.v !== 'reverse') return;
     const side = a.v === 'reverse' ? a.hand : live && Math.abs(lat) > 0.12 ? (lat > 0 ? -1 : 1) : (pl.x >= HOOP.x ? 1 : -1);
     let lsv;
     if (a.v === 'reverse') lsv = 'rev';
@@ -12052,11 +12068,15 @@
         const error = (t) => clamp((t - a.ideal) / U, -1, 1);
         const landing = pl.z + pl.vz * dt <= 0;
         const rel = (e) => {
-          // 身体先过筐时，等球也过中线再伸手。被补防截在同侧就按普通上篮承受干扰。
-          if (a.reverseFlight && (reverseLayTurn(pl, a) < 1 || (HOOP.x - heldShotPos(pl).x) * a.reverseSide <= 0)) {
-            if (a.t < a.ideal && !landing) return;
-            a.v = 'normal'; a.sty = 'tip'; a.V = changedLayValue(a, LVR.normal); a.lsv = ''; a.layFace = pl.face;
-            a.meter.label = a.V.name;
+          if (a.reverseFlight) {
+            // 手先伸出也要等身体到达计划中的另一侧。沿用实际松键误差，不延长滞空。
+            const across = (HOOP.x - pl.x) * a.reverseSide;
+            const clear = reverseLayTurn(pl, a) === 1 && (HOOP.x - heldShotPos(pl).x) * a.reverseSide > PH.render.BALL_R;
+            if ((!clear || across < REVERSE_ACROSS) && a.t < a.ideal && !landing) return;
+            if (!clear) {
+              a.v = 'normal'; a.sty = 'tip'; a.V = changedLayValue(a, LVR.normal); a.lsv = ''; a.layFace = pl.face;
+              a.meter.label = a.V.name;
+            }
           }
           a.relT = a.t; releaseShot(pl, e, 'lay');
           a.meter.v = a.tap && a.tapV != null ? a.tapV : layDispE(a, e);

@@ -1599,9 +1599,9 @@
       const o = {};
       // 护球：防守人那侧的手臂横在胸前、肘外顶；上身转开；身体往出手侧倾
       if (v === 'rev') {
-        // 反手：背对防守人从篮下穿过去，手过头往后、腕子往回拨
-        Object.assign(o, { yaw: -1.15 * s, tilt: 0.2 * s, lean: lp(0.1, -0.22, u) });
-        const A = { p: lp(2.3, 3.35, u), q: lp(0.3, 0.55, u), e: lp(0.7, 0.2, u) + (rel ? 0.35 * pr : 0) }; setA(T, s, A, w);
+        // 脚步已经转向筐外。出手肩朝过筐侧打开，手随身体穿出，再向板上挑。
+        Object.assign(o, { yaw: .95 * s, tilt: .14 * s, lean: lp(.1, .05, u) });
+        const A = { p: lp(2.1, 2.47, u), q: lp(.3, .38, u), e: lp(.7, .18, u) + (rel ? .35 * pr : 0) }; setA(T, s, A, w);
         setA(T, -s, { p: 1.5, q: 1.1, e: 0.9 }, w);
       }
       for (const k in o) T[k] = lp(T[k] || 0, o[k], w);
