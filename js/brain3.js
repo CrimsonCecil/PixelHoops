@@ -951,7 +951,11 @@
   // 近身正面受压和还没看清防守是两件事，均不能靠球员能力或战术偏好换成空位。
   // 跳投松手已对齐最近的执行帧，防守预估同时扣除旧的半帧取整与一帧执行偏差。
   const shotReadTime = .028 - 1.5/60;
-  const shotLead = p => clamp((p.receiving && p.catchLead ? p.catchLead : p.jumpLead) + shotReadTime, 0.29, 0.78);
+  // 冲筐急停时脚下还有向前的惯性，预估出手时给补防留出收脚时间。
+  const shotLead = p => {
+    const brake = .025*clamp((scalar(p,axis(p,H))-2)/2);
+    return clamp((p.receiving && p.catchLead ? p.catchLead : p.jumpLead) + shotReadTime + brake, .29, .78);
+  };
   function shotWindow(view, defs, forward, gapShot, releaseTime=shotLead(view.self)) {
     const p = view.self,
       h = axis(p, H);
@@ -4215,7 +4219,9 @@
     add('wait', set ? 1.1 : free ? 0.6 : 0.23, set ? '留在空位接球' : free ? '保持接应距离' : '观察持球人和追防');
     const play = view.pick;
     const call = view.link;
-    const finisher = rimFinisher(p);
+    // 与外线持球人挤在同侧时，先让出突破和传球走廊。分开后再去篮侧接应。
+    const strongSide = holder && p.x*holder.x>0 && d>3.5 && dist(holder,H)>3.8 && dist(p,holder)<4.4;
+    const finisher = rimFinisher(p) && !strongSide;
     // 只用自己看到的防线。对手提前护筐时非射手留在短传距离，射手仍可选外弹。
     const rolling = play?.s === p.id && play.roll;
     if (view.approaching === p.id && holder && old?.from && old.forPlayer === holder.id && !urgency &&
