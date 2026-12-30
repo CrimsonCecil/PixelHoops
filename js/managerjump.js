@@ -91,12 +91,27 @@
     // 收球后球仍暴露在身前，贴防者可探双手。起步、传球、转身护住和跳封都会让机会消失。
     // 只补充防守球员空闲的手，不接管持球人的移动和选招。伸手速度受防守能力影响。
     // 上篮仅在地面收步、球还暴露时沿用贴身合球。出手、切球、改传和接触判罚均优先。
-    const triedLayups = new WeakSet();
+    // 同一次接球的收球、假投和上篮连在一起算，换防也不能反复合手。
+    let triedPress;
+    function protectedBall(p, d, b) {
+      // 球心在两人连线上的投影。正值表示已过中点，靠近防守人。
+      const x = d.x - p.x, y = d.y - p.y, span = Math.hypot(x, y);
+      if (!span) return true;
+      const exposed = ((b.x - p.x) * x + (b.y - p.y) * y) / span - span / 2;
+      // 控球沿用切球保护，终结取上篮、突破扣篮的强项，避免弱扣篮拖累上篮手。
+      const handle = 1 - A.finishProtection(p);
+      const finish = smooth((Math.max(p.r.lay, p.r.dunk) - .70) / .20);
+      const guard = .7 * Math.max(handle, finish) + .3 * Math.min(handle, finish);
+      const required = -.20 + .34 * guard + .08 * (.70 - d.r.stl);
+      if (exposed >= required) return false;
+      note('protect', { owner:p.id, defender:d.id, action:p.action?.type || 'gather', exposed, required });
+      return true;
+    }
     function exposedSteps(a) {
       return a?.type === 'layup' && a.inSteps && !a.done && !a.released && !a.alley &&
         !a.skill && !a.sk && !a.blocked && !a.blockEscape && !a.shootingFoul &&
         !a.airBody?.blocking && a.foulContact == null && !a.shotTouches &&
-        a.swipeAt !== G.time && !triedLayups.has(a) && !T.dish;
+        a.swipeAt !== G.time && !T.dish;
     }
     let press;
     const nextReach = new WeakMap();
@@ -115,6 +130,7 @@
         G.phase !== 'live' ||
         b.state !== 'held' ||
         !p?.hasBall ||
+        (triedPress?.p === p && triedPress.at === T.acquired) ||
         G.needClear ||
         p.stun ||
         (p.z > .01 && !closing) ||
@@ -177,7 +193,6 @@
       const own = handsOn(p, b);
       if (!own.length) return;
       if (lay && p.z > .01) return;
-      if (lay) triedLayups.add(p.action);
       if (probe(lay ? 'layup' : 'clasp', b, [own[0], { ...rival[0], clampBoth: true }], p)) press = null;
     }
     function settle(dt) {
@@ -275,6 +290,10 @@
         )
       )
         return false;
+      if (type === 'layup' || type === 'clasp') {
+        triedPress = { p:first, at:T.acquired };
+        if (protectedBall(first, o.p, b)) return false;
+      }
       const pair = [h.p, o.p].sort((a, b) => a.tm - b.tm),
         strong = (p) => 0.38 * p.r.str + 0.27 * (p.r.hus ?? 0.7) + 0.2 * p.r.hnd + (0.15 * p.stam) / 100;
       const diff = Math.abs(strong(first) - strong(o.p) + (o.d - h.d) * 0.9);
@@ -463,7 +482,8 @@
       return { ...j.duel, t, call, zoom: call ? 1 - smooth((t - .46) / .68) : smooth(t / .47),
         cut: call ? smooth((t - CALL + .15) / .15) : 0 };
     }
-    const Y = 7.1;
+    // 半场只有一个篮筐，跳球在弧顶外进行，左右接应点都留出回防距离。
+    const Y = 4.5;
     function neutral(p, x, y, face) {
       Object.assign(p, {
         x,
@@ -628,6 +648,20 @@
         handR: PH.render.BALL_R,
       });
     }
+    // 两位跳球人落地后沿各自一侧回到球和篮筐之间。此时球权未定，双方同样处理。
+    function recoverJumpers(dt) {
+      for (const q of j.plans) {
+        const p = q.p;
+        if (!q.up || p.z > 0 || p.y >= Y + 2.4) continue;
+        const step = Math.min(Y + 2.4 - p.y, dt * (2.5 + 2.4 * p.r.spd));
+        p.y += step;
+        p.face = Math.PI / 2 + q.sign * Math.PI / 2 * (1 - smooth((p.y - Y) / .46));
+        p.sq = 1;
+        delete p.pose.board;
+        const stride = .43 * Math.sin((p.y - Y) * 5);
+        Object.assign(p.pose, { lean:.24, lA:.2 + stride, rA:.2 - stride, lB:.48, rB:.48 });
+      }
+    }
     function resume() {
       const { control: p, clock, off, opening, kind } = j;
       G.jumpRef = null;
@@ -678,6 +712,7 @@
           q.z = Math.max(0, q.z + q.vz * dt - .5 * A.GP * dt * dt);
           q.vz = q.z ? q.vz - A.GP * dt : 0;
         }
+        recoverJumpers(dt);
         const mix = smooth(j.hold / 0.23);
         // 首次触球后向胸前卸力，检测真手位是否持续接触。第二只手合上再定权。
         const target = [p.x + 0.38 * Math.cos(p.face), p.y + 0.38 * Math.sin(p.face), p.z + 0.68 * p.h];
@@ -778,6 +813,7 @@
         }
         return true;
       }
+      recoverJumpers(dt);
       j.air += dt;
       b.x += b.vx * dt;
       b.y += b.vy * dt;
@@ -820,7 +856,10 @@
         }
       }
       if (catches.length) {
-        const { p, dist } = catches.sort((a, b) => a.dist - b.dist)[0];
+        // 同帧两人手掌都贴在球面时，按接球需要伸出的距离破平，不让浮点尾差决定球权。
+        const stretch = (p) => Math.hypot(p.x - b.x, p.y - b.y, p.h * .82 - b.z);
+        const { p, dist } = catches.sort((a, c) =>
+          Math.abs(a.dist - c.dist) > 1e-6 ? a.dist - c.dist : stretch(a.p) - stretch(c.p))[0];
         j.control = p;
         j.hold = 0;
         j.stage = 'control';

@@ -53,6 +53,9 @@ function finish() {
   assert.equal(G.ball.holder, catcher.id);
   assert.equal(T3.holder(), G.players[catcher.id]);
   assert.deepEqual(G.players.map(p => [p.x,p.y,p.stam]), catcher.at);
+  assert(game.distHoop(T3.holder()) > 6.75, '跳球接应点应在弧外');
+  const pair = events.findLast(e => e.type === 'setup').ids.map(i => G.players[i]);
+  assert(pair.every(p => !p.z && p.y > T3.holder().y), '两名跳球人落地后应已往篮下回收');
   assert.equal(T.marks.size, 3);
   assert(G.players.every(p => p.opp && p.opp.tm !== p.tm));
   assert.equal(last.tm, G.off);
@@ -97,8 +100,8 @@ for (const [x, y] of [
   }
 }
 assert.equal(new Set(opening.map((x) => x.off)).size, 2);
-function test(type, a, b, d, trail, clock = 9, poke, variant, seed = 41412) {
-  open(base, seed);
+function test(type, a, b, d, trail, clock = 9, poke, variant, seed = 41412, keys = base) {
+  open(keys, seed);
   events = [];
   sounds.length = 0;
   frame = 0;
@@ -225,7 +228,7 @@ function test(type, a, b, d, trail, clock = 9, poke, variant, seed = 41412) {
     if (type === 'layup') assert(p.hasBall && p.action.type === 'layup');
   }
   if (variant) assert(!held, JSON.stringify(variant));
-  fixed.push({ seed, variant, type, a, b, d, trail, clock, poke, hands: hands.length, held, off: G.off, events });
+  fixed.push({ seed, keys, variant, type, a, b, d, trail, clock, poke, hands: hands.length, held, off: G.off, events });
 }
 for (const [a, b] of [
   [2, 5],
@@ -264,4 +267,45 @@ for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3}
 // 同一篮板争球，原攻方接稳后直接续攻。
 test('board', 2, 5, 0.44, 1, 9, null, null, 41418);
 assert(fixed.at(-1).held && G.off === 0 && G.shotClock === 14);
-if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed }));
+// 相同的球位和双手接触，控球、终结与防守手位各自影响能否形成持续僵持。
+for (const type of ['clasp', 'layup']) {
+  for (const [off, def, outcome] of [
+    ['trae', 'y1995SEA_hkempsh01', 'protect'],
+    ['ginobili', 'y2022OKC_dort', 'protect'],
+    ['giannis', 'holiday', 'protect'],
+    ['nurkic', 'y1995SEA_hkempsh01', 'held'],
+    ['nurkic', 'robwilliams', 'escape'],
+  ]) {
+    test(type, 0, 3, .44, 0, 9, null, null, 41412, [off, 'jgreen', 'chet', def, 'lebron', 'jjj']);
+    assert.equal(events.filter(e => e.type === outcome).length, 1, [type, off, def, outcome].join(' '));
+    if (outcome === 'protect') {
+      const h = G.players[0];
+      assert.equal(G.ball.holder, h.id);
+      assert.equal(G.phase, 'live');
+      assert(!events.some(e => e.type === 'contact'));
+      // 同一持球段，即使先假投再上篮且防守人已过伸手冷却，也不能重复判定。
+      h.action = { type:'layup', t:.1, inSteps:true };
+      G.time += .8;
+      for (let i = 0; i < 16; i++) {
+        G.time += 1 / 60;
+        T.jump.settle(1 / 60);
+      }
+      assert.deepEqual(events.map(e => e.type), ['protect']);
+    }
+  }
+}
+// 复现半场跳球后左翼直冲篮下。持球人可立即推进，防守人有回位距离。
+const breakaway = open(['trae','ginobili','kat','y2022OKC_dort','y1995SEA_hkempsh01','chet'], 6530);
+const receiver = T3.holder();
+assert.equal(receiver.id, 3);
+const startY = receiver.y;
+for (let i = 0; i < 30; i++) {
+  step();
+  assert(!['layup','dunk'].includes(receiver.action?.type));
+}
+assert(receiver.y > startY && G.shotClock < 24 && G.phase === 'live');
+breakaway.advance = receiver.y - startY;
+// 同帧贴球，肩高参考点更近者应接到球。
+const tie = open(['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'], 6295);
+assert.equal(tie.events.find(e => e.type === 'catch').id, 0);
+if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed, breakaway, tie }));
