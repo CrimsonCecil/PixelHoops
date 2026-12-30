@@ -4552,7 +4552,8 @@
     }
     // 底线贴在一起时，先向外侧让出持球人的退运空间，仍在线内等回传。
     if (finisher && holder && !holder.finishing && !reserved && !linked && !view.manualWall && !urgency && d>3.6 &&
-        p.x*holder.x>0 && dist(holder,H)<4.6 && dist(p,holder)<1.65 && holder.y>10.55 && Math.abs(p.x)>Math.abs(holder.x)) {
+        p.x*holder.x>0 && dist(holder,H)<4.6 && dist(p,holder)<1.65 && holder.y>H.y-.45 &&
+        Math.abs(p.x)>Math.abs(holder.x) && room(defs,holder)<1.45) {
       const target={x:side*6,y:11.7};
       if (dist(target,holder)>2 && room(mates,target,.22)>1.65 && room(defs,target,.2)>1.05 && lane(p,target,defs,.26)>.46)
         add('move',1.42,'底线腾出接应角度',{route:'outlet',target,sprint:true});
@@ -4571,7 +4572,8 @@
           const point = across==='lift' ? safe(q.x+side*1.24,q.y-2.25) :
             offset(q, a, across ? Math.min(blockedLeader || meet ? 2.55 : 1.35, range - 2.35) : 0, across);
           // 优先让组织者接外围解围球。内线沿近侧接应，避免刚挡完就回到弧顶。
-          if ((q===p ? finisher : q.rimFinisher) && dist(point,H)>(range<2.45 && dist(holder,H)>3 ? 6.45 : 5.25)) continue;
+          const baseline=range<2.45 && holder.y>10.55 && dist(holder,H)>3 && q.x*holder.x>0;
+          if ((q===p ? finisher : q.rimFinisher) && dist(point,H)>(baseline ? 6.45 : 5.25)) continue;
           const flight = clamp(dist(holder, point) / 14, 0.1, 0.52);
           const line = lane(holder, point, defs, flight, 0.08);
           const space = room(defs, point, 0.26);
