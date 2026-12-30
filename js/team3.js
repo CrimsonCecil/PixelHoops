@@ -2396,8 +2396,9 @@
     const plan = { kind: 'alley', oop: true, t: 0, duration, x: start.x, y: start.y,
       z: airborne ? start.z : Math.min(A.alleyProfile(from).reach - 0.18, start.z + 0.45), tx: spot.x, ty: spot.y,
       tz: alleyEndZ(profile, alleyLead(profile)), ap: alleyArc(ap, duration) };
-    for (let i = 2; i <= 8; i++) {
-      const ahead = duration * i / 16, pt = passPoint(plan, ahead), t = windup + ahead;
+    // 原版经理人的贴身包夹，球飞到 1/8 时可能已越过肩头。只把这之前的低段细分为四段。
+    for (let i = T.manager && !T.brain ? 1 : 4; i <= 16; i += i < 4 ? 1 : 2) {
+      const ahead = duration * i / 32, pt = passPoint(plan, ahead), t = windup + ahead;
       for (const { q, radius } of guards) if (passLowEnough(pt, q) && dist(q, pt) < radius &&
         Math.hypot(q.x + q.vx * t - pt.x, q.y + q.vy * t - pt.y) < radius) return true;
     }
