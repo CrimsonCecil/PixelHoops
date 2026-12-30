@@ -4969,7 +4969,16 @@
       // 手感好的球员可在对侧补防落位前用跑抛抢时间。真正空篮仍一路上到筐前。
       const help=touch>=1.65 && live.some(g=>toward(g)>.28 && dist(g,p)<4.6 &&
         (dist(g,H)<2.55 || scalar(g,axis(g,H))>1.15 && dist(project(g,.28),H)<4.25));
-      if (chase || help) offer('floater',0,1.12+.62*skill+.37*touch,chase?'侧翼回收，抢先抛投':'弱侧护筐，跑动抛投',
+      // 没有正面守将时，侧翼仍可能在常规上篮放球前回到篮下。用离手干扰的
+      // 1.45 米范围判断。已经进入内线的协防继续由原有突破分球和追防处理。
+      const under=offset(p,f.h,Math.max(0,f.d-1.05));
+      const arrival=clamp(dist(under,p)/f.fv+.18,.35,.71);
+      const closing=touch>1.08 && live.some(g=>{
+        const depth=dist(g,H);
+        if (g.age>=8 || toward(g)<=.28 || depth<=4.25 || depth>5.6 || dist(g,p)>5.7) return false;
+        return scalar(g,axis(g,under))>1.4 && dist(project(g,arrival),under)<1.45;
+      });
+      if (chase || help || closing) offer('floater',0,1.12+.62*skill+.37*touch,chase?'侧翼回收，抢先抛投':'弱侧护筐，跑动抛投',
         f.d,touch>1.08 && f.fv>3.85);
     }
     if (touch>.52 && runner && runner.z<.1) {

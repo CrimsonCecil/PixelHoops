@@ -102,6 +102,15 @@ for(const x of [-.45,.45]) {
   const r=run('giannis',4.24,retreat);
   assert(r.acts[0]?.v==='spin' && r.result==='layup' && r.fga===1 && G.players[0].action?.released);
 }
+// 侧翼在 4.25 米外。跑向放球点时抢在补防前抛，留在原位仍然攻击空篮。
+for(const side of [-1,1]) for(const arch of ['trae','curry']) {
+  const wing={pace:7.58,x:side*4.36,y:3.54,vy:0};
+  const open=run(arch,4.58,wing);
+  assert.deepEqual([open.first,open.acts[0]?.v,open.acts[0]?.steps],['finish','normal',2]);
+  assert(open.result==='layup' && open.fga===1 && G.players[0].action?.released);
+  twoStep(run(arch,4.58,{...wing,vx:-side*6.09}));
+  assert(G.lastShot.contest<.7);
+}
 const drop={y:1.88};
 for(const [arch,v] of [['trae','floater'],['curry','floater'],['giannis','hop']]) {
   const r=run(arch,3.42,drop);
