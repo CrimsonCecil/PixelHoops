@@ -129,10 +129,10 @@ assert(batch('rsheppard','closed').feeds.length<open.feeds.length,'接球点收�
 for(const mode of ['away','clock']) assert.equal(batch('rsheppard',mode).feeds.length,0,mode);
 
 // 只在上篮或扣篮离地后才让补防人到达。实测两个窗口的改传、离手与接稳。
-function air(arch,seed,timing){
-  let launch, arm, target, receiver;
+function air(arch,seed,timing,trap=false){
+  let launch, arm, target, receiver, trapped=false;
   let released, returned=false, received=false;
-  const sent=[];
+  const sent=[], caught=[];
   const game={...PH,T3:{...T3,tick(dt,input){
     const [h,q,,,d,b]=G.players, a=h.action;
     if(a && !a.inSteps && (a.type==='layup'||a.type==='dunk') && PH.AirPass.timing(h)===timing){
@@ -143,13 +143,26 @@ function air(arch,seed,timing){
     }
     const sending = T.dish?.from===h || T.pass?.from===h;
     T3.tick(dt,input);
-    if (sent.length && T.pass?.from.id===sent.at(-1) && T.pass.to===h) returned=true;
-    if (returned && h.hasBall && T.lastPass?.from.id===sent.at(-1) && T.lastPass.to===h) received=true;
+    // 第一传到位才重建底角包夹。只摆补防人，回传、第二次起跳和接应目标均由比赛选择。
+    const last=T.lastPass;
+    if (last?.from===h && last.to.hasBall && last.to.id===sent.at(-1) && caught.length<sent.length)
+      caught.push(last.to.id);
+    if (trap && !trapped && sent.length===1 && last?.from===h && last.to===q && q.hasBall) {
+      trapped=true;
+      Object.assign(G.players[3],{x:q.x-.6,y:q.y-.6,vx:0,vy:0,speed:0});
+    }
+    if (sent.length===1 && T.pass?.from===q && T.pass.to===h) returned=true;
+    if (sent.length===1 && returned && h.hasBall && last?.from===q && last.to===h) received=true;
     if(T.dish?.from===h) {
       assert(!T.dish.action.inGather && T.dish.air===timing);
       launch=T.dish.source;
       // 接回传后可能再次起跳。每次送臂独立快照，整段都核对同一接应人和原始落点。
       if (arm!==T.dish) {
+        if (trap) {
+          assert.equal(T.dish.source,sent.length===0?'layup':'shot');
+          assert(T.dish.action.fromAir,'两次起跳都要实际离地后再改传');
+          if (sent.length===1) assert(received,'二次送臂前已接稳库里的回传');
+        }
         arm=T.dish;
         target={...T.brain.last[h.id].target};
         receiver=T.brain.last[h.id].to;
@@ -171,9 +184,17 @@ function air(arch,seed,timing){
     if(sending || T.dish?.from===h) assert.equal(G.stats[0].fga,0,'空中改传不能重复记出手');
   }}};
   const r=driveTrial(game,'open',seed,arch);
-  if(process.argv.includes('--double-return') && arch==='nash' && seed===39596 && timing===1){
+  if(trap){
+    // 通用站位的 160 帧结束时，第二传可能还在飞。继续跑到传球结算。
+    for(let f=0;f<90 && T.pass && G.phase==='live';f++) game.T3.tick(1/60,{});
+    assert(trapped && r.caught,'底角先接稳第一传');
     assert(received,'传出后要接稳队友回传');
     assert.deepEqual(sent,[1,2],'第二次起跳可以传给另一名队友');
+    assert.deepEqual(caught,[1,2],'库里和特纳都要实际接稳');
+  }else if(process.argv.includes('--double-return') && arch==='nash' && seed===39596 && timing===1){
+    assert(r.caught && r.who===1 && r.name==='急停跳投','无新增包夹时底角接稳后自己投');
+    assert.deepEqual(sent,[1]);
+    assert.deepEqual(caught,[1]);
   }
   return !!launch && launch===r.start && r.to===1 && r.caught;
 }
@@ -181,4 +202,8 @@ for(const key of ['nash','lebron'])for(const timing of [1,2]){
   const n=Array.from({length:6},(_,i)=>air(key,1+i*7919,timing)).filter(Boolean).length;
   console.log(key,'空中窗口',timing,'接稳',n);
   assert(n>0,'起跳后仍能改传到底角');
+}
+if(process.argv.includes('--double-return')){
+  air('nash',39596,1,true);
+  console.log('PASS 同一首传，原防守接球急停投，底角包夹时回传并再次起跳传给另一人');
 }
