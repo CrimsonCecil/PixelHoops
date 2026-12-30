@@ -1,7 +1,8 @@
-// node qa/jumper-elevation.cjs [C1.json] [--base=6f288f8]
+// node qa/jumper-elevation.cjs [C1.json] [--base=8bcf2ec]
 // 浏览器中先载入 qa/new-shots.cjs。只布置起手，跑动、急停、接球与松键都走实机输入。
 (function(root) {
 'use strict';
+const heightPairs=[['ryannembhard','bensimmons'],['bridges','chet'],['garland','rasheerfleming']];
 function trial(PH, shots, options, draw) {
   const {key,kind='set',hz=120,guard=false,error=0}=options;
   let jump,launch,apex=0,peak,landing,release,vert,flight;
@@ -29,7 +30,7 @@ function trial(PH, shots, options, draw) {
     });
   if(!(a && when>=0 && done>when && release && flight && jump<=done && peak>=jump && landing>done))
     throw Error('跳投未完整落地 '+JSON.stringify({options,when,done,jump,peak,landing,release,flight}));
-  return {key,kind,hz,guard,error,form:PH.game.ARCH[key].form,vert,variant:a.v,route:a.shotVariant||null,
+  return {key,kind,hz,guard,error,height:PH.game.ARCH[key].h,form:PH.game.ARCH[key].form,vert,variant:a.v,route:a.shotVariant||null,
     jT:a.jT,ideal:a.ideal,beats:{...a.meter.beats},gw:a.meter.gw,when,jump,done,launch,apex,peak,landing,release,flight};
 }
 function scenarios(){
@@ -38,6 +39,8 @@ function scenarios(){
     for(const kind of ['set','stop'])for(const guard of [false,true])rows.push({key,kind,guard});
   rows.push({key:'klay',kind:'lob'},{key:'harden',kind:'bounce'});
   for(const key of ['curry','herb','jordan'])for(const error of [-.075,0,.075])rows.push({key,error,hz:60});
+  for(const key of heightPairs.flat())
+    for(const kind of ['set','stop'])for(const guard of [false,true])rows.push({key,kind,guard});
   return rows;
 }
 if(typeof module!=='object'){root.JumpHeight={trial,scenarios};return;}
@@ -68,6 +71,12 @@ for(const r of rows.filter(x=>x.hz===120&&x.kind==='set'&&!x.guard)){
   const near=rows.find(x=>x.key===r.key&&x.kind==='set'&&x.guard);
   assert(near.flight.contest>r.flight.contest);
   for(const k of ['jump','done','apex','landing'])assert.equal(near[k],r[k],r.key+' 换防守 '+k);
+}
+for(const pair of heightPairs)for(const kind of ['set','stop'])for(const guard of [false,true]){
+  const [short,tall]=pair.map(key=>rows.find(r=>r.key===key&&r.kind===kind&&r.guard===guard));
+  assert.equal(short.form,tall.form);
+  assert.equal(short.vert,tall.vert);
+  assert(short.height<tall.height && short.apex>tall.apex && short.launch>tall.launch,JSON.stringify({short,tall}));
 }
 const [weak,strong]=['kenrich','ausar'].map(key=>rows.find(x=>x.key===key));
 assert.equal(weak.form,strong.form);

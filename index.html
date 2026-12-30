@@ -545,7 +545,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','render','playerdetail','main'].includes(name) ? '-rise-release-1' : '') +
     (['game','render','playerdetail','main','team3','brain3'].includes(name) ? '-shot-prep-1' : '') +
     (['game','render'].includes(name) ? '-pullup-pocket-1' : '') +
-    (name === 'game' ? '-jump-height-1' : '') +
+    (['game','render'].includes(name) ? '-jump-height-2' : '') +
     (['game','render','team5','render5'].includes(name) ? '-landing-3' : '') +
     (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
     (name === 'brain3' ? '-catch-closeout-v2' : '') +

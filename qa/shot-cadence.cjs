@@ -110,8 +110,14 @@ function run(PH,shots) {
     trial(key,'set',false,0);
   }
   // 低位来球提前约 75 毫秒松手时，首个飞行步就应脱离整段辅掌和指尖。
-  for(const key of ['trejones','stirtz']) for(const guard of [false,true])
-    trial(key,'bounce',guard,-.075-1/240);
+  for(const guard of [false,true]) {
+    trial('trejones','bounce',guard,-.075-1/240);
+    // 低接提前放球，覆盖蹬地前和刚蹬地两侧，检查首个飞行步至随挥的完整辅掌。
+    for(const hz of [60,120]) for(const error of [-.095,-.075-1/240]) {
+      const r=trial('stirtz','bounce',guard,error,hz);
+      if(!(r.minFinger>PH.render.BALL_R)) throw Error('低接提前松键时辅手穿球 '+JSON.stringify(r));
+    }
+  }
   // 在假投保护窗的第一个可投拍强行出手。此时可能还没到计划起跳点，
   // 必须从实际掌位撤手，不能等待额前定球或把早放改判为绿窗。
   for(const key of ['isaac','kat','mpj','lillard','tatum','harden']) for(const hz of [60,120]) {
