@@ -649,6 +649,9 @@
       const feedLow = inside && p.x*q.x<0 && dist(p,H)<5.5 && q.rimFinisher && q.visible && !q.human &&
         !requested && view.signal==='auto' &&
         !p.gathering && !p.dead && !view.pick && !view.link && !oop && !lob && clock>2.5;
+      // 突分后再喂低位，近身跟防人能刹车回追。只修正这次接应的空间，不给回传本身扣分。
+      const relay = p.finishFeed && inside && !p.gathering && !p.dead && !requested && !oop && !lob &&
+        q.visible && q.ready && !q.human && clock>2.5 && view.signal==='auto';
       const tail = (opening || feedLow) && !p.gathering && !p.dead && clock>2.5 && length>2.25 && !exposure ? F.passPoint(path,.84*duration) : null;
       const restart = view.checkWing && !cut && depthAt > 5 && speed(q) < 2.5;
       let catchRoom = space;
@@ -656,12 +659,15 @@
       for (const g of defs) {
         // 刚洗完球时，按零速度外推会把侧翼当成空位。先沿当前惯性走，再估计能回扑多远。
         // 只影响接稳后的投、突、传价值，不改传线、弹道或接球判定。
-        if ((restart || feedLow) && g.visible && !g.down && dist(g,H) <= depthAt + .2) {
+        if (g.visible && !g.down && ((restart || feedLow) && dist(g,H) <= depthAt + .2 ||
+            relay && dist(g,q)<1.45 && dist(g,foot)<2.65)) {
           const turn = Math.max(.14, g.stun, g.screened, g.flight);
           if (turn < arrival) {
-            const at = project(g, turn);
+            const retreat = relay && g.stun<=0 && !g.flight && !g.screened && scalar(g,axis(g,foot))<0;
+            // 与接投追防一致，后退的跟防人会刹车，转身后从静止起步。
+            const at = project(g, retreat ? Math.min(turn,-scalar(g,axis(g,foot))/56) : turn);
             const chase = Math.min(.46, arrival - turn);
-            const step = clamp(scalar(g, axis(at, foot)) + 10 * chase, 0, 3.7 + 3.2 * g.r.spd) * chase;
+            const step = clamp((retreat ? 0 : scalar(g, axis(at, foot))) + 10 * chase, 0, 3.7 + 3.2 * g.r.spd) * chase;
             catchRoom = Math.min(catchRoom, Math.max(0, dist(at, foot) - step));
           }
         }
@@ -749,7 +755,16 @@
       const seal = inside && q.r.str > 0.66 && q.r.post > 0.6;
       // 威胁分不等于传球成功率。三分球考虑扑防，空切同时看速度、终结、无球意识与篮下补位。
       const closing = room(defs, foot, horizon + 0.22);
-      const shotRoom = Math.min(catchRoom, closing + 0.18);
+      let shotRoom = Math.min(catchRoom, closing + 0.18);
+      // 突分和接球第一拍都要等队友真正出手。只用传球人看到的防守人和队友的接投节奏。
+      // 投不出来时仍可接球突破、转移。顺下、空接和点名传球不按定点接投估价。
+      if ((p.gathering && !p.gathering.pull || p.finishFeed && p.receiving) && !requested && !cut && !oop &&
+          !inside && q.visible && q.ready && !q.human && F.catchShot && shotRoom>1.3 && depthAt<8.3) {
+        const guards = advanceGuards(view, defs, arrival);
+        const self = { ...q, ...foot, receiving:true, catchLead:F.receiveLead(q.id) };
+        const at = shotWindow({ ...view, self, returnSpot:false }, guards, project(self,.062), shotRoom);
+        shotRoom = Math.min(shotRoom, at.likelyGap, at.frontGap);
+      }
       const threat = Math.max(
         receiveThreat(q.r, depthAt, arc ? shotRoom : catchRoom, arc, cut, run, q.move, read, q.passIQ, catchRoom),
         seal ? 0.46 + 0.4 * q.r.post : 0
@@ -844,7 +859,7 @@
         passLine: Math.max(0, separation),
         passLimit: limit,
         // 低位接应的空位和顺下判断与接球威胁共用同一份回扑后空间。
-        receiveSpace: Math.max(0, feedLow ? catchRoom : space),
+        receiveSpace: Math.max(0, feedLow || relay ? catchRoom : space),
         canRecover: (exposure > 0 || feedLow) && recoveryRoom < 0.95,
         inside
       });
@@ -1794,7 +1809,13 @@
   // 也不能把收球后横跨的距离直接当成离手时的空间。
   function stepWindow(view, defs, target) {
     const p = view.self, dt = p.foot.duration;
-    const guards = defs.map(q => {
+    const guards = advanceGuards(view, defs, dt);
+    const self = { ...p, ...target, stepped: true, receiving: false };
+    const gap = Math.min(room(guards, target), room(guards, target, 0.12 + 0.15 * p.t.iq));
+    return shotWindow({ ...view, self }, guards, target, gap);
+  }
+  function advanceGuards(view, defs, dt) {
+    return defs.map(q => {
       const air = q.visible ? Math.min(dt, q.flight) : 0;
       // 只外推已经发生的移动。地面允许刹车，空中按球场实际惯性飞行。
       const travel = air ? view.physics.airTravel(air) : Math.min(dt, 0.18);
@@ -1802,9 +1823,6 @@
       return { ...q, ...project(q, travel), flight, z: flight ? q.z : 0,
         stun: Math.max(0, q.stun - dt), screened: Math.max(0, q.screened - dt) };
     });
-    const self = { ...p, ...target, stepped: true, receiving: false };
-    const gap = Math.min(room(guards, target), room(guards, target, 0.12 + 0.15 * p.t.iq));
-    return shotWindow({ ...view, self }, guards, target, gap);
   }
   // 只排除身体会直接撞上的路线。能否追帽交给共用的离手压力判断。
   function scoopLane(at, defs, mates, physics, delay=0) {
@@ -5364,6 +5382,7 @@
         isThree: GM.isThree,
         airTravel: A.airTravel,
         catchShot: GM.K.t3oCS,
+        receiveLead: id => A.receiveLead3(G.players[id], 1 / 60),
         contestRange: GM.CFG.contestRange,
         catchGap: GM.K.t3oCSGap,
         retreat: (dx, dy) => {

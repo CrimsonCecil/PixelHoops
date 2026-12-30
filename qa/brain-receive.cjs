@@ -1,5 +1,5 @@
 // node qa/brain-receive.cjs [--profile file]
-// 取 #630 自然局 160、163、167 的站位做固定对照。重置记忆和对抗状态，不保证沿用原局结果。
+// 取 #630 自然局 160、163、167 和 #635 场 163 的站位做固定对照。重置记忆和对抗状态，不保证沿用原局结果。
 // 依次为 x / y / vx / vy / 面向 / 体力 / 硬直 / 高度 / 垂速。
 // 在当前大脑下重新观察，真实对抗、接球、走步、出手和统计均由比赛推进。
 'use strict';
@@ -39,13 +39,23 @@ function runReceive(PH) {
       [0.51,13.0278,0,0,9.2818,43.9316,0,0,0],
       [6.8925,11.7988,0,0,9.3409,92.0056,0,0,0],
     ]},
+    // #635 场 163，吹杨接到上篮改传后第 24 帧。跟防者正背离预估接球点。
+    13813:{keys:['trae','kobe','giannis','lillard','jjj','bam'],id:0,from:2,clock:20.2,players:[
+      [-5.364,7.1487,-2.6856,4.8898,14.7519,76.8323,0,0,0],
+      [7.1035,11.4525,-1.9425,-4.3755,4.2615,81.0623,0,0,0],
+      [1.048,9.7777,-4.3087,2.9635,2.3284,46.9288,0,0,0],
+      [-3.2421,7.3759,-3.0347,0.4287,3.2483,85.6095,0,0,0],
+      [6.039,11.5856,2.8265,0.2416,6.581,83.9402,0,0,0],
+      [0.9352,10.5838,1.7821,-1.8055,-7.0751,87.2087,0,0,0],
+    ]},
   };
   function run(frame,mode='',seed,draw) {
     const fixture=plays[frame],{id,from,clock}=fixture, keys=fixture.keys.slice();
     if(mode==='shooter')keys[2]='booker';
     if(mode==='center')keys[5]='gobert';
+    if(mode==='wing')keys[2]='klay';
     if(mode==='guard')keys[2]='curry';
-    seed ??= ({3529:2821167993,6771:2203017357,12030:2268501344,6513:655248306})[frame];
+    seed ??= ({3529:2821167993,6771:2203017357,12030:2268501344,6513:655248306,13813:2036255240})[frame];
     t.stop();m.cancel();g.seed(seed);
     m.plan({core:-1,attack:'auto',defense:'auto'});
     const {config,bench}=m.begin();
@@ -55,10 +65,12 @@ function runReceive(PH) {
     const P=G.players,h=P[id],team=h.tm,marks=new Map();
     Object.assign(G,{time:30,phase:'live',off:team,score:[9,9],shotClock:clock,chk:null,intro:null,
       banner:null,needClear:false,clearOk:null,lastShot:null});
-    const mark=({3529:[1,0,2],6771:[4,3,5],12030:[0,1,2],6513:[3,5,4]})[frame];
-    const matchup=({3529:[5,3,4,1,2,0],6771:[4,3,5,1,2,2],12030:[5,4,5,2,1,0],6513:[3,5,4,0,1,1]})[frame];
+    const mark=({3529:[1,0,2],6771:[4,3,5],12030:[0,1,2],6513:[3,5,4],13813:[0,1,2]})[frame];
+    const matchup=({3529:[5,3,4,1,2,0],6771:[4,3,5,1,2,2],12030:[5,4,5,2,1,0],6513:[3,5,4,0,1,1],13813:[3,4,5,0,1,2]})[frame];
     fixture.players.forEach(([x,y,vx,vy,face,stam,stun,z,vz],j)=>{
       const p=P[j],opp=P[matchup[j]];
+      if(mode==='lost' && j===5){x=3.8;y=9.4;vx=vy=0}
+      if(mode==='alone' && j===3){x=-1.7;y=10.7;vx=vy=0}
       if(mode==='seal' && j===4){x=-.46;y=9.74;vx=vy=0}
       if(mode==='room' && j===4){x=-7.1;y=.88;vx=vy=0}
       if(mode==='room' && j===3){x=-6.2;y=2.15;vx=vy=0}
@@ -71,12 +83,13 @@ function runReceive(PH) {
     });
     Object.assign(G.ball,{x:h.x,y:h.y,z:1,state:'loose',holder:-1,dead:false,wasShot:false});
     h.z=0;A.pickup(h);
-    const feed=frame!==3529, at=feed?30:28.8;
+    const feed=frame!==3529, at=frame===13813?29.6:feed?30:28.8;
     Object.assign(T,{marks,acquired:at,defTeam:1-team,nextPass:29,nextPick:32,cover:null,swap:null,
       lastPass:{from:P[from],to:h,at,kind:'chest',finishFeed:feed},pass:null,request:null,passQueue:null,
       handoff:null,pick:null,manualRoll:null});
     Object.assign(h,{gotT:at,passCatchT:at,catchT:at,catchHold:feed,catchDribbled:!feed,gaUsed:!feed,
       passQuality:.8,gather:false,dribDead:false,cd:0});
+    if(frame===13813)Object.assign(h,{catchHold:false,catchDribbled:true});
     G.needClear=false;T.brain.reset();g.seed(seed);
     if(frame===6771||frame===12030)h.face=Math.atan2(A.HOOP.y-h.y,A.HOOP.x-h.x);
     if(!feed){
@@ -127,6 +140,8 @@ function checkReceive(PH){
   try {
     PH.game.K.t3JpOpen=3;
     rows.push(run(3529,'strict'));
+    PH.game.K.t3JpOpen=gap;
+    for(const mode of ['','lost','alone','wing'])rows.push(run(13813,mode));
   } finally {
     PH.game.K.t3JpOpen=gap;
     PH.T3.stop();PH.manager.cancel();
@@ -148,6 +163,12 @@ function checkReceive(PH){
   check(help.sent===0 && help.catch>0,help);
   check(guard.shot?.[1]===2 && guard.events[0][1]==='shot',guard);
   check(boundary.events[0][1]==='edgeEscape' && boundary.travel>.95,boundary);
+  const [tracked,free,solo,wing]=rows.slice(-4);
+  // 近身跟防能刹车，继续攻到出现新机会。队友真正跑开时仍能首拍空接，自己无人防则直接投。
+  check(tracked.events[0][1]==='angle' && tracked.travel>2 && (tracked.sent??tracked.shot?.[0])>15,tracked);
+  check(free.sent===0 && free.to===2 && free.catch>0 && free.shot?.[1]===2 && free.shot[2]==='空接' && free.ast===1,free);
+  check(solo.events[0][1]==='shot' && solo.shot?.[1]===0 && solo.shot[3]===0 && solo.sent==null,solo);
+  check(wing.events[0][1]==='angle' && wing.arm?.source==='layup' && wing.arm.to===2 && wing.travel>3,wing);
   return rows;
 }
 if(typeof module!=='undefined'&&require.main===module)console.log(JSON.stringify(checkReceive(PH)));
