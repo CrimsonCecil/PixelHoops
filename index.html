@@ -575,6 +575,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','brain3'].includes(name) ? '-arc-closeout-v1' : '') +
     (['game','brain3','team3'].includes(name) ? '-arc-release-1230-v1' : '') +
     (['game','brain3','team3'].includes(name) ? '-post-read-1230-v1' : '') +
+    (['game','brain3'].includes(name) ? '-catch-brake-1230-v1' : '') +
     (['game','brain3'].includes(name) ? '-finish-relay-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');

@@ -3005,6 +3005,8 @@
         mem.sentFrom && dist(p,mem.sentFrom)<1.1;
       const directWindow = shotWindow(view, defs, forward, gapShot);
       const { releaseTime, releaseGap, frontGap, likelyGap, crowded, checked, displaced, closeRisk, doubled } = directWindow;
+      const arcFit = arcPreference(p);
+      const flareFit = arcFit*p.play.spot*clamp((p.play.spot-p.play.drive)/.63)*clamp((.9-p.play.create)/.42);
       const shotValue = rangeValue(r, d, likelyGap, outsideArc);
       const selfRoom = Math.min(releaseGap,frontGap);
       const selfThreat = shotThreat(r,d,outsideArc,selfRoom,view.physics.contestRange);
@@ -3247,7 +3249,6 @@
         gap>1.85 && likelyGap>1.32 && releaseGap>.94 && speed(p)<4.2 ?
         (.64+.51*outletFit)*clamp((jumpTouch(r,plantArc)-.61)/.14)*clamp((releaseGap-.9)/.48)*clamp((gap-1.8)/.75) : 0;
       // 线外急停和接投都要看刹车后是否还在线外。防守已经贴上、正在扑到或仍未看清就没有这项收益。
-      const arcFit = arcPreference(p);
       // 洗球时的规定间隔不代表跑出了机会。优先执行已叫的战术，防守真正退走再按空位判断。
       const quickRead = (signal==='auto' || signal==='iso') && mem.passRoll < .85 * arcFit * clamp(p.play.pull-.5);
       const setPlay = !created && !p.receiving && (signal==='pick' || signal==='paint' ||
@@ -3282,7 +3283,11 @@
       const catchFinish = view.physics.catchShot && (p.fromPost || mem.spacingCatch) && p.receiving && shootingLane && !view.command && !p.stepped &&
         !outsideArc && !plantArc && d>3.25 && d<6.2 && gap>2.15 && releaseGap>1.1 && r.mid>=.75
         ? (.72+.4*p.play.pull)*clamp((likelyGap-.95)/.65)*(1-closeRisk) : 0;
-      const creation = Math.max((stopThree > 0 ? Math.max(stopThree,offDribble) : offDribble) +
+      const stopArc = arcLook && !leanBack && closeout<.24 && gap>1.96 &&
+        (old?.route==='arcSlide' || paired && screen.hit!=null && f-screen.hit<42) &&
+        releaseGap>.96 && likelyGap>1.09 && frontGap>1.05 && !attacking && !runway
+          ? flareFit*(1.68+.6*clamp((releaseGap-.96)/.58)) : 0;
+      const creation = Math.max(stopArc,(stopThree > 0 ? Math.max(stopThree,offDribble) : offDribble) +
         Math.max(catchValue,setFeet,runningCatch,outletShot,arcCatch,catchFinish), readyThree);
       const openingLook = setPlay && view.afterCheck && gap<2.65 && likelyGap<1.8;
       const baseShot =
@@ -4089,31 +4094,39 @@
         !attack.driving && !behind && !following && !highMeet && signal==='auto';
       // 接球或试探后踩进长两分，普通射手只需用运球退回弧外，不要求会高难度后撤。
       const stepOut = !outsideArc && !behind && !attack.driving && !following && signal==='auto' && scalar(p,h)<2.35;
+      // 沿弧侧移时保留一条更短的切线。射手试探方向取决于防守站位，不预订出手。
+      const lateral = around?.visible && gap<2.14 && flareFit>.32 && signal==='auto' && !behind && !following && !view.manualWall &&
+        !view.pick && !link && !p.afterClear && !open && !view.afterCheck && age<3.5 && !mem.arcSlide;
       const slide = old?.route==='arcSlide' && elapsed<.54;
-      if (!readyArc && (!p.afterClear || age>.65) && arcFit>.46 && (mem.onCatch || created || peel || probeOutside || stepOut || slide) && (slide || !mem.arcSlide) &&
+      if (!readyArc && (!p.afterClear || age>.65) && arcFit>.46 && (mem.onCatch || created || lateral || peel || probeOutside || stepOut || slide) && (slide || !mem.arcSlide) &&
           !p.stepped && !p.dead && !p.post && !pressured && !p.exchange && !view.command &&
-          (peel || !usingScreen && !inTurn && !link) && !rollMan && !planting && !attacking && !runway &&
+          (peel || lateral && !inTurn || !usingScreen && !inTurn && !link) && !rollMan && !planting && !attacking && !runway &&
           (!view.afterCheck || probeOutside && !mem.pick) && !urgency && !retreatShot && !stalled && !attack.beat &&
           d>5.83 && d<8.55 && gap>.96 && p.stam>21 && clock>3 && checked &&
           (p.canStartDribble || p.canHandle) &&
           !options.some(o=>o.kind==='pass' && !o.blocked && (o.extra || o.value>1))) {
         const azimuth = Math.atan2(p.x,H.y-p.y);
         const standing = room(defs,p,.32);
-        for (const turn of (slide ? [0] : [0,-.18,.18,-.32,.32,-.44,.44])) {
+        const bend = Math.atan2(2.25,d);
+        for (const turn of (slide ? [0] : lateral ? [-bend,bend,0,-.18,.18,-.32,.32,-.44,.44] : [0,-.18,.18,-.32,.32,-.44,.44])) {
           const a=azimuth+turn;
           // 朝篮筐有惯性时给收脚留出余地，保留本人射程上限。
-          const radius = Math.min(p.range,7.12+.24*clamp(scalar(p,h)/2));
+          const tangent = lateral && Math.abs(turn)===bend;
+          const radius = Math.min(p.range,tangent ? 7.28 : 7.12+.24*clamp(scalar(p,h)/2));
           const spot=slide ? old.target : { x:radius*Math.sin(a), y:H.y-radius*Math.cos(a) };
           const span=dist(p,spot);
           if (span<.32 || Math.abs(spot.x)>7.03 || spot.y>13.2 || dist(spot,H)>p.range ||
               !view.physics.isThree(spot.x,spot.y) || lane(p,spot,defs,.32)<.73 ||
               room(mates,spot,.28)<1.9 || lane(p,spot,mates,.32)<1.15) continue;
           const space=Math.min(room(defs,spot)+.65,room(defs,spot,.32));
-          if (space<2.05 || !slide && turn && space<standing+.35) continue;
+          if (space<2.05 || !slide && turn && !tangent && space<standing+.35) continue;
+          if (tangent && (space<2.2 || scalar(p,axis(p,spot))<-.92 || room(mates,spot,.32)<2 || lane(p,spot,defs,.3)<.86)) continue;
           // 转身代价不能吞掉接球空位。空位长两分只在往外一步仍能站稳时让位。
           if (stepOut && open && (space<2.85 || span>1.85)) continue;
           const extraPoint = stepOut ? clamp((space-2.14)/.84)*clamp((1.92-span)/.75) : 0;
-          const value=.46+arcFit*(.55+.64*clamp((space-2.05)/1.1)+.4*(1-p.play.drive)+.94*extraPoint)-
+          const value=tangent
+            ? .64+flareFit*(.83+.76*clamp((space-2.2)/1.35))+.1*clamp(scalar(p,axis(p,spot))/3)
+            : .46+arcFit*(.55+.64*clamp((space-2.05)/1.1)+.4*(1-p.play.drive)+.94*extraPoint)-
             .24*clamp(-scalar(p,axis(p,spot))/3)-
             .06*span+(slide?.22:0);
           add('move',value,'避开正面扑防，沿弧横移找三分机会',{route:'arcSlide',target:spot,sprint:span>1.12});
