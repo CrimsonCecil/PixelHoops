@@ -12821,7 +12821,6 @@
       const dz = (p.pose.footLZ || 0) - (p.pose.footRZ || 0);
       w.plant = Math.abs(dz) > .01 ? Math.sign(dz) : Math.cos((p.runPh || 0)-.15) > 0 ? 1 : -1;
     }
-    w.turn = Math.max(0,w.turn - dt*9);
     if (Math.hypot(w.x,w.y) < .001 && !w.turn) p.loadShift = null;
   }
 
@@ -13111,6 +13110,8 @@
       if (pl.post && moving && !stuck) spendStamina(pl, 5.5 * ST.cost * stamK(pl) * dt);
       else if (!(pl.ctT <= G.time && pl.ctT > G.time - K.bdPbCd * 2)) pl.stam = Math.min(100, pl.stam + (pl.post ? K.stRgPost : recoveringMoving ? K.stRgMove : K.stRgIdle) * low * CFG.stamRegen * dt);
     }
+    // 先衰减上一拍的屈膝，再加入本拍换脚。低帧率下也要画出较轻的反向发力。
+    if (pl.loadShift) pl.loadShift.turn = Math.max(0,pl.loadShift.turn - dt*9);
     const steps = floorSteps(pl, inp, sprint, moveAmount);
     if (steps?.speed != null) { ms = steps.speed; acc *= steps.start; }
     if (pl.blkR && pl.blkR.tier === 1) ms *= 0.55;   // V3.9q 轻档被盖：原地晃一下，移动减速
