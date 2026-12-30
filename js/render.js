@@ -5131,6 +5131,7 @@
     // 按离镜头的远近从远到近画（有水平转角时沿镜头朝向算远近）
     const dk = (x, y) => x * cam.sa + y * cam.ca;
     const items = [{ y: dk(HOOP.x, HOOP.y), t: 'rim' }];
+    if (G.mode === 't3' && G.jumpRef && !G.intro) items.push({y:dk(G.jumpRef.x, G.jumpRef.y), t:'ref', p:G.jumpRef});
     if (!G.intro && !carry) items.push({ y: dk(b.x, hbFront ? Math.min(b.y, hb.y - 0.02) : b.y + (b.under ? 0.5 : 0)), t: 'ball' });
     for (const p of G.players) if (!p.off) items.push({ y: dk(p.x, p.y), t: 'pl', p: p });
     items.sort((a, c) => c.y - a.y);
@@ -5138,6 +5139,7 @@
     let ball;
     for (const it of items) {
       if (it.t === 'rim') { ctx.translate(bsx, bsy); drawRim(G.net, F.rim, hoopFx); ctx.translate(-bsx, -bsy); }
+      else if (it.t === 'ref') { shadow(it.p.x,it.p.y,0,.42); drawPlayer(it.p,{}); }
       else if (it.t === 'ball') ball = drawBall(b);
       else {
         const p = it.p;

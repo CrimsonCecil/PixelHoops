@@ -11585,16 +11585,19 @@
     p.pose.scoopHand = { side, local: scoopLocal(p, hand) };
   }
   function pickDrop(b) {
+    const hands = G.mode === 't3' && G.h5?.jump ? [] : null;
     let best = null, gap = PH.render.BALL_R;
     for (const p of G.players) {
       if (!canScoop(p, b) || !seeDrop(p, b)) continue;
       const k = PH.dishRig(p);
       for (const side of ['L', 'R']) {
         const hand = k['hand' + side], d = palmGap(hand, b);
+        if (hands && d <= PH.render.BALL_R) hands.push({p, side, d});
         if (d <= gap) { gap = d; best = { p, side, hand }; }
       }
     }
     if (!best) return;
+    if (hands?.length > 1 && G.h5.jump.probe('drop', b, hands, best.p)) return;
     const { p, side, hand } = best, a = p.action;
     const take = scoopLocal(p, [b.x, b.y, b.z]), palm = scoopLocal(p, hand);
     if (pickup(p) === false) return;
@@ -12383,9 +12386,10 @@
           pokeLoose(pl, df, bx, by, ux, uy, finishing);
         }
       } else {
+        const contacted = touched && !finishing && G.mode === 't3' && G.h5?.jump?.consider(pl, df);
         if (sg && !touched) sg.missed = true;
         a.T = Math.max(a.t, stealMissTime(pl, dd, read));
-        float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight');
+        if (!contacted) float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight');
       }
     } else {
       if (sg) Object.assign(sg, { dd, read, out: true, noBall: !df.hasBall, dead: G.phase !== 'live' });
@@ -14925,6 +14929,7 @@
     }
     let best = null, bd = 9, contact = null, putback = null, tip = null, tapPose = null;
     const board3 = liveBoard3(b);
+    const grabs = board3 && G.h5?.jump ? [] : null;
     const canTip = board3 && (b.boardTips || 0) < K.t3RebChain && b.vz + GB * dt < 0 && K.t3RebTip > 0;
     const contest = b.wasShot && G.mode === 't3' && G.h5?.rebK ? { chase: new Set(), box: new Set() } : null;
     for (const p of G.players) {
@@ -14956,9 +14961,11 @@
         const range = b.z < reach && b.z > p.z - 0.2 ? d / rg : Infinity;
         rg *= G.h5.rebK(p, contest, range);
       }
-      let grab = false;
-      if (d < rg && b.z < reach && b.z > p.z - 0.2 && d / rg < bd) grab = true;
-      else if (!canTip || best || blocked || d >= rg + K.t3RebTip || b.z >= reach) continue;
+      // 距离排名只选收板人。经理人还要保留同时够到的对手，触球和点拨每人只判一次。
+      const inRange = d < rg && b.z < reach && b.z > p.z - 0.2;
+      const grab = inRange && d / rg < bd;
+      const rival = grabs && inRange && !grab && p.action?.reb && !p.action.rbS;
+      if (!grab && !rival && (!canTip || best || blocked || d >= rg + K.t3RebTip || b.z >= reach)) continue;
       let pb = grab && b.wasShot && isO(p) && p.z > .12 && !p.action?.rodSecond && putbackRead(p);
       const high = p.z > .12 && b.z >= p.z + p.h * .9;
       let hand = null;
@@ -14971,6 +14978,16 @@
         if (touch.caught) hand = touch;
         // 补扣握法够不着时仍可能单手摘板，必须有普通争板手势的实际接触。
         if (touch?.caught) pb = null;
+      }
+      if (grabs && inRange && !pb && p.action?.reb && !p.action.rbS && !p.action.rodSecond) {
+        const pose = hand?.board || p.pose.board;
+        if (pose) {
+          const k = PH.dishRig(hand ? {...p, pose:{...p.pose, board:pose}} : p);
+          for (const side of ['L','R']) {
+            const distance = palmGap(k['hand'+side], b);
+            if (distance <= PH.render.BALL_R) grabs.push({p, side, d:distance, pose});
+          }
+        }
       }
       if (grab && !pb?.unreachable) {
         if (b.looseAlley) {
@@ -14988,6 +15005,8 @@
       if (b.boardTip == null && !tapPose?.secure) { rodTip(best, tapPose?.board); return; }
       fireSkill(best);
     }
+    if (best && !putback && !tapPose?.secure && grabs?.length > 1 &&
+        G.h5.jump.probe('board', b, grabs, best)) return;
     if (best && contest) PH.B5.rebound(contest);
     if (best && tapPose) {
       best.pose.board = tapPose.board;
@@ -16703,7 +16722,8 @@
   function recFrame() {
     const F = G.fx, b = G.ball, R = G.rec, last = R[R.length - 1], dense = !last || (R.length & 1);
     const snapshot = G.mode === 't3' && PH.T3?.T?.manager ? snapManagerP : snapP;
-    R.push({ t: G.time, p: G.players.map(snapshot), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
+    R.push({ ...(G.jumpRef && !G.intro ? { jumpRef: snapP(G.jumpRef) } : {}),
+      t: G.time, p: G.players.map(snapshot), b: { x: b.x, y: b.y, z: b.z, vx: b.vx, vy: b.vy, spin: b.spin, under: b.under, state: b.state, holder: b.holder }, net: G.net,
       parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts,
       rings: (F.rings || []).map(q => q.possession ? { ...q, t: G.time - q.at } : { ...q }),
       led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
@@ -16764,7 +16784,7 @@
     const tx = clamp(R.kx * CV.follow, -4.5, 4.5), ty = clamp(Math.min(R.ky, kp.y + 1.5) - CV.dist - 1 - 1.8 * R.pb, 0.5 - CV.dist, 9 - CV.dist);
     R.fc.cx = lerp(R.fc.cx, tx, k); R.fc.cy = lerp(R.fc.cy, ty - wm, k);   // V4.5 顶翻：机位后退 1 米，靠近镜头的进攻人脚也拍得到
     const F = G.fx;
-    R.view = { players: f.p, ball: f.b, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid: R.q.pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
+    R.view = { players: f.p, ball: f.b, jumpRef: f.jumpRef || null, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid: R.q.pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
       fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, contactKick: f.contactKick, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
   }
   function trackReplay() {
@@ -17889,7 +17909,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,

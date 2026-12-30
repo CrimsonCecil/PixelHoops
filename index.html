@@ -462,7 +462,7 @@ if (window.__API_BASE__ === location.origin) {
 <script>
 ['tune', 'cfgstore', 'tape', 'ptype', 'courts', 'court-atlas', 'court-lights', 'bound-defaults', 'bound-ink', 'render', 'input', 'history-voice', 'net-sfx', 'audio', 'icons', 'roster',
  'measurements', 'r5', 'r2k', 'history-data', 'history-skills', 'history-looks', 'history', 'game', 'b5', 'team5', 'team3', 'brain3', 'netdiag', 'rooms',
- 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation',
+ 'render5', 'box5', 'tuneui', 'tapeview', 'directory', 'circuit', 'circuitview', 'managerskills', 'manager', 'managercoach', 'managerrotation', 'managerjump',
  'managerdraft', 'managerdrag', 'managertactics', 'managerstats', 'managerbench', 'managerportrait', 'managerprofile', 'managerlines', 'managerthoughts', 'managerbubble', 'managertalk', 'managerstaff', 'managercutin', 'managerview', 'frontend', 'courtside', 'matchselect',
  'career-data', 'playercareer', 'playercompare', 'playerdetail', 'form', 'form-view', 'arcade', 'main'].forEach(function (name) {
   const version = window.__V__ + (['court-atlas','main','render'].includes(name) ? '-court-atlas-v1' : '') + (['render','court-lights','court-atlas'].includes(name) ? '-court-lights-v3' : '') + (['bound-defaults','bound-ink','render'].includes(name) ? '-portrait-r9' : '') + '-lob-cut-recovery' + (['game', 'b5', 'render', 'team3'].includes(name) ? '-screen-impact' : '') +
@@ -488,6 +488,7 @@ if (window.__API_BASE__ === location.origin) {
     (['main','game','render'].includes(name) ? '-legacy-cutin-v1' : '') +
     (['manager','managerdraft','managerview','main'].includes(name) ? '-street-title-v1' : '') +
     (['render','main'].includes(name) ? '-player-thoughts-v1' : '') +
+    (['game','team3','managerjump','managerthoughts','render','tapeview'].includes(name) ? '-held-ball-v1' : '') +
     (name === 'managerthoughts' ? '-player-thoughts-v2' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
     (name === 'main' ? '-manager-speed-v1' : '') +

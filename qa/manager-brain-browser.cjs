@@ -84,6 +84,10 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         });
         assert.deepEqual(size,[true,true,true],'不能溢出横向视口');
       };
+      const watchTip=()=>page.evaluate(()=>{
+        window.jumpEvents=[];
+        PH.T3.onJump=(type,data)=>jumpEvents.push({type,...data});
+      });
       const live=async on=>{
         await page.evaluate(()=>{if(PH.game.G.intro)PH.game.introEnd()});
         await page.waitForFunction(()=>PH.game.G.phase==='live'&&!!PH.T3.T.manager);
@@ -93,6 +97,15 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
             PH.TAPE.current().meta.brain,hud.dataset.brain||'',getComputedStyle(hud,'::before').content.includes('AI 大脑')];
         });
         assert.deepEqual(state,[on,false,6,on,on?'AI 大脑':'',on]);
+        const actual=await page.evaluate(()=>{
+          const frames=PH.TAPE.current().frames.filter(r=>r.jumpRef);
+          const events=jumpEvents.splice(0), caught=events.find(e=>e.type==='catch');
+          const restart=events.find(e=>e.type==='restart');
+          return {events:events.map(e=>e.type),refs:frames.length,ordered:frames.every((f,i)=>!i||frames[i-1].t<f.t),
+            agreed:caught?.two>=.08&&restart?.opening&&restart.tm===caught.tm&&restart.now===PH.T3.T.clock,clear:!PH.game.G.jumpRef};
+        });
+        assert(actual.agreed&&actual.clear&&actual.ordered&&actual.refs>=45,JSON.stringify(actual));
+        assert.deepEqual(actual.events.filter(e=>['catch','restart'].includes(e)),['catch','restart']);
         await page.waitForSelector('#gm-speed:visible');
       };
       const quit=async()=>{
@@ -100,7 +113,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await page.evaluate(()=>!!(PH.T3.T.manager||PH.T3.T.brain||document.querySelector('#gm-live[data-brain]'))),false);
       };
       await page.goto(origin+(touch?'/?brain=1':'/?mode=manager'),{waitUntil:'domcontentloaded'});
-      await menu(); await choice(true); await layout();
+      await menu(); await watchTip(); await choice(true); await layout();
       await page.waitForSelector('[data-reveal="0"]');
       const before=await saved();
       if(!touch) {
@@ -201,12 +214,13 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       assert.deepEqual(await page.evaluate(()=>[!!PH.T3.T.manager,!!PH.T3.T.brain,PH.TAPE.current().meta.brain,
         !!PH.TAPE.current().meta.camera]),[false,true,true,false],'普通 3V3 默认使用大脑，仍由玩家操作');
       await page.evaluate(()=>{ if(PH.game.G.intro)PH.game.introEnd() });
+      assert.equal(await page.evaluate(()=>!!(PH.T3.T.jump||PH.game.G.jumpRef||jumpEvents.length)),false);
       // 普通三对三的触控摇杆区在设置键前面，用 Esc 打开菜单检查选项隔离。
       await page.keyboard.press('Escape'); await click('#btn-disp');
       await page.waitForSelector('#set-disp:visible');
       assert.equal(await page.isVisible('#btn-thoughts'),false);
       await page.goto(origin+'/?mode=manager&brain=0',{waitUntil:'domcontentloaded'});
-      await menu(); await choice(false); await page.waitForSelector('[data-act=start]');
+      await menu(); await watchTip(); await choice(false); await page.waitForSelector('[data-act=start]');
       assert.equal(await saved(),ready);
       // 只在隔离的内存服存档中验证失利后补强和退回本地菜单的选择边界。
       if(server) {
@@ -226,7 +240,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       const labels=await page.locator('#tape-rows .tn-name span').allTextContents();
       assert.deepEqual(labels.map(s=>s.split(' · ').slice(1,-3).join(' · ')),['经理人 · AI 大脑','经理人 · 原版','经理人','3V3 · AI 大脑','3V3 · 原版','3V3']);
       await context.close();
-      console.log('PASS',device,'manager brain, draft, tactics, restart, original, local 3V3');
+      console.log('PASS',device,'opening tip, tape, manager brain, draft, tactics, restart, original, local 3V3');
     }
     assert.deepEqual(errors,[]);
     console.log('Blocked external or write requests',blocked);

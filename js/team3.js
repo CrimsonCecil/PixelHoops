@@ -472,7 +472,7 @@
     if (closer && G.time >= T.switchAt && dist(closer, h) + 1.1 - closer.tendency.help * 0.55 < dist(d, h) &&
       dist(closer, h) < 3 && (!T.pick || T.pick.phase === 'roll')) swapMarks(d, closer);
   }
-  function check(team, message, opening = false) {
+  function check(team, message, opening = false, jumpClock = null) {
     T.brain?.reset();
     T.guardFrames.length = 0;
     T.guardPads.length = 0;
@@ -493,13 +493,13 @@
     if (!T.manager && T.brain) h = T.brain.startGuard(h, off);
     clearPick(); clearDishes(); T.manualRoll = null;
     T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
-    G.shotClock = T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
+    G.shotClock = jumpClock ?? T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
     const spots = checkSpots;
     for (let i = 0; i < 3; i++) for (const p of [off[i], def[i]]) {
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
-        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
+        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + (jumpClock == null ? 15 : 0)), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, ballRead:null, comboAt: -1, boardOut: false, cb: null, pickEdge: null });
     }
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (coach?.plan.attack === 'pick' ? 1.25 : 2.5);
@@ -672,8 +672,10 @@
     T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
     T.callAt = null; // 新对局从零计时，上一场的要球冷却不能盖住本场的第一次呼应。
     Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[], guardPads:[] });
+    G.jumpRef = null;
+    T.jump = T.manager && PH.managerJump ? PH.managerJump(check) : null;
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
-      pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
+      jump: T.jump, pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
       oob: (id) => {
@@ -690,10 +692,13 @@
     T.manager?.coach?.reset();
     G.fb = o.fb || 'simple'; G.travel = o.travel !== false; G.fouls = o.fouls !== false;
     G.focus = { cx: 0, cy: -10.5 };
-    check(0, '开球', true);
+    if (T.jump && !Array.isArray(o.opening)) {
+      T.marks = new Map(); T.pick = T.screenMarks = T.lastPass = T.missedPass = T.shotBy = null;
+      T.jump.open();
+    } else check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
-  function stop() { T.brain = T.manager = null; if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
+  function stop() { G.jumpRef = null; T.jump = T.brain = T.manager = null; if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
   function go(p, tx, ty, sprint, contactRun) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), o = A.zeroInp();
     if (d > 0.14) {
@@ -6057,6 +6062,14 @@
   function tick(dt, inputs, cameraDt = dt) {
     if (!T.on) return;
     if (G.replay) { A.replayTick(dt); return; }
+    if (T.jump?.active()) {
+      if (!G.intro && A.teamPace(dt,cameraDt)) {
+        G.time += dt;
+        T.jump.tick(dt);
+        A.trackReplay();
+      }
+      return;
+    }
     if (T.manager) {
       refreshManagerOffense();
       if (G.off===1) refreshManagerDefense();
@@ -6110,6 +6123,7 @@
     // 先缓存真人传球按键。抢断慢镜的停顿帧不重算防守、AI 或提前传走刚断下的球。
     const paceChecked = !!T.brain || G.fx.slowScale != null;
     if (paceChecked && !A.teamPace(dt,cameraDt)) return;
+    T.jump?.clearReach();
     if (G.phase === 'live') {
       // 轮转和无球防守也消耗实战时间。慢放跳帧、暂停、纯回放不推进。
       if (T.brain) for (const p of G.players) if (!p.off && p.ctrl==='cpu') p.ai.stealCd -= dt;
@@ -6225,6 +6239,7 @@
     }
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);
+    T.jump?.settle(dt);
     let airReleased = false;
     if (G.phase === 'live') {
       if (T.dish && (T.dish.action !== T.dish.from.action || holder() !== T.dish.from)) {
@@ -6290,7 +6305,9 @@
       }
     }
   }
-  function rearm() { T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
+  function rearm() {
+    if (T.jump?.active()) T.jump.rearm();
+    T.acquired = G.time; T.nextPass = G.time + 1.4; T.passQueue = null; T.request = null; T.prev = {}; T.screenPrev = {}; T.k3 = {}; T.handoff = T.manualRoll = null; }
   // 调试用：本回合各人抽到的模式和概率（正常比赛不显示）
   const modes = () => G.players.filter((p) => p.m3).map((p) => ({ p, name: p.arch.name, m: p.m3.m, label: M_NAME[p.m3.m], on: p.m3.on, P: p.m3.P }));
   PH.T3 = { T, signaturePassReady, badges, start, stop, tick, holder, passMates, switchDefense, matchup, autoMatchups, refreshManagerOffense, refreshManagerDefense, cardOpponent, position, rearm, modes, pickAskFor, teamAskFor, defCallFor, clearCueFor, passPoint, M_NAME, ON_M, OFF_M, _qa: { setMode } };
