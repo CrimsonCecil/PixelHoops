@@ -200,8 +200,11 @@
           canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
           // 只把本人已经选定的脚步、合法出球窗口带入观察，不读取对方的战术或按键。
           gathering: timing && (!pull || timing === 1) ? { pull, three:pull && a.jumped ? a.pts===3 : null,
-            release:a.v==='floater' ? (a.inSteps ? floatPoint(a.wp.at(-1),a.floatSpeed,A.airTravel(GM.K.floTi)) :
-              project(p,A.airTravel(Math.max(0,a.ideal-a.t)))) : null,
+            release:a.stepScoop || a.v==='floater' ? (!a.inSteps ?
+              project(p,A.airTravel(Math.max(0,a.ideal-a.t))) : a.stepScoop ?
+              A.stepScoopLift(p,a.scoopSide).release :
+              floatPoint(a.wp.at(-1),a.floatSpeed,A.airTravel(GM.K.floTi))) : null,
+            scoopTime:a.stepScoop ? Math.max(0,a.ideal-a.t) : null,
             hand:a.hand || p.hand, starting:a.inSteps && a.si===0 && a.st<.11, twoSteps:a.wp?.length===2,
             remaining:pull ? a.ideal-a.t : 0, step:a.v, airborne:!a.inSteps && p.z>0, set:pull && a.v==='set', late:timing === 2, foot:a.inSteps && a.wp?.at(-1) } : null,
           finishPlan: plan,
@@ -1140,7 +1143,7 @@
     const mark = wall.length === 1 && wall[0];
     const mismatch = !trapped && mark && d<2.7 && (!p.gathering || mem.lift?.entry.includes(mark.id))
       ? clamp((p.r.str-mark.r.str-.04)/.23)*clamp((p.h-mark.h-.025)/.14) : 0;
-    const contest = p.gathering && !p.gathering.pull ? releaseContest(p,defs,h,d,target) : null;
+    const contest = p.gathering && !p.gathering.pull ? releaseContest(p,defs,h,d,target,view.physics) : null;
     const danger = collapse*(1-.78*mismatch);
     const path = lane(p,H,defs,.24);
     const free = !front.length && forward > 1.5 && p.stam>18 && lane(p,H,mates,.3)>.88
@@ -1154,10 +1157,11 @@
 
   // 终结已经开始。读举球点附近真正够得到球的人，包含原领防和追到侧肩的封盖者。
   // 不读取防守按钮。只沿眼前的惯性推一小段，不能让身后还没追上来的人阻止空篮。
-  function releaseContest(p,defs,h,d,plant) {
+  function releaseContest(p,defs,h,d,plant,{contact,blockFront}) {
     const {airborne,step,late}=p.gathering;
     const dunk=p.busy==='dunk', evade=step==='reverse' || step==='floater' || step==='euro';
-    const look=late ? .07 : .14;
+    const scoop=p.gathering.scoopTime;
+    const look=scoop!=null && late ? scoop : late ? .07 : .14;
     const spot=p.gathering.release || (airborne ? offset(p,h,Math.min(Math.max(0,d-.65),dunk ? .48 : .24)) : plant);
     let pressure=0;
     const blockers=[];
@@ -1172,6 +1176,12 @@
       // 已在另一肩、够不到举球点的追防不会让持球人放弃空篮。
       const across=((g.x-p.x)*h.y-(g.y-p.y)*h.x)*p.gathering.hand;
       const to=project(g,look);
+      // 前跨挑篮已经举到出手点。侧后追兵在放球前仍到不了球前，不能只凭起跳高度改传。
+      if (scoop!=null && late && lead<blockFront*dist(g,p) && dist(g,H)>d &&
+          dist(to,H)>dist(spot,H) && gap>contact) {
+        const aim=axis(spot,H);
+        if ((to.x-spot.x)*aim.x+(to.y-spot.y)*aim.y < blockFront*dist(to,spot)) continue;
+      }
       const side=((to.x-spot.x)*h.y-(to.y-spot.y)*h.x)*p.gathering.hand;
       if (!dunk && across<-.57 && side<-.48 && gap>.62 && g.h+g.z<p.h+p.z+.42) continue;
       if (dunk && lead<.12 && g.z<p.z-.08 && g.h+g.z<p.h+p.z-.11) continue;
@@ -5343,6 +5353,7 @@
         stepScoopLift: A.stepScoopLift,
         finishSteps: (plan,v) => A.finishSteps3(h,plan,v,0),
         contact: GM.K.bdR,
+        blockFront: GM.K.bFront,
         wrapStart: PH.AirPass.wrapStart,
         airOutlet: id => api.airOutlet(h,id),
         needle: api.bt(h,'needle'),
