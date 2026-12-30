@@ -6875,6 +6875,7 @@
     a.postFollow = follow ? Object.assign({}, follow) : null;
     if (signature) a.postSignature = true;
     // 3V3 电脑可指定假投肩侧，但仍以回中起手，避免提前触发背身跨步的身体对抗。
+    if (G.mode==='t3' && pl.ctrl==='cpu' && inp.postFakeSide && inp.postFakeBeat) a.postFakeBeat=inp.postFakeBeat;
     a.fakeSide = G.mode === 't3' && pl.ctrl === 'cpu' && inp.postFakeSide ? Math.sign(inp.postFakeSide) :
       q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
     a.catchShot = cs;
@@ -9051,7 +9052,9 @@
       pl.postFakeCount = (pl.postFakeCount || 0) + 1;
       const side = shot.fakeSide, n = pl.postFakeN = (pl.postFakeN || 0) + 1;
       pl.postFakeSide = side;
-      pl.action = { type: 'fake', postFake: true, canBite, fakeId: (side > 0 ? 'left' : 'right') + (n % 2 ? 'Shoulder' : 'High'), side, t: 0, T: K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
+      // 只给三对三主动连招分拍。肩部试探、反肩举球、再转髋压低重心。
+      const beat = shot.postFakeBeat, tempo = beat===3 ? 1.58 : beat===2 ? 1.48 : beat ? 1.32 : 1;
+      pl.action = { type: 'fake', postFake: true, beat, canBite, fakeId: (side > 0 ? 'left' : 'right') + ((beat||n) % 2 ? 'Shoulder' : 'High'), side, t: 0, T: tempo * K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
       const df = nearestDefender(pl);
       startPostFeet(pl, pl.action, side, pl.hand, df);
       if (shot.stride) pl.vx = pl.vy = 0;
@@ -9100,7 +9103,7 @@
     // 已选定的转身正对防守人的肩时，先向反侧虚晃。空侧直接转髋，路线、耗时及过人判定都不变。
     const counter = spin && tight > .25 && side * ((d.x - p.x) * a.hy - (d.y - p.y) * a.hx) > .14;
     // 横向转出时，靠出口的脚先承重。原地虚晃只挪试探脚，连续高举时不再多迈一步。
-    const pivot = spin || drop ? -side : side;
+    const pivot = spin || drop || a.postFake && a.beat===2 ? -side : side;
     const feet = [k.footL, k.footR].map(v => [v[0], v[1], 0]);
     a.postStep = { leg, feet, pivot, hand, side, load, tight, counter, hip:(k.pelvis[2] - Math.min(k.footL[2], k.footR[2])) / leg,
       high: a.fakeId?.endsWith('High'),
@@ -9119,7 +9122,7 @@
       : .74 - .06 * q.load + (q.high ? .18 : .075) * sell;
     P.laneHip = lerp(lerp(q.hip, sit, sm(stridePhase(u, 0, .18))), turn ? .88 : .81, sm(stridePhase(u, .74, 1)));
     P.laneTwist = q.side * (turn ? (drive ? .36 : -.34) * Math.sin(2 * Math.PI * u)
-      : (q.high ? .13 : .43 + .16 * q.tight) * sell - (a.postFake ? 0 : .34 * Math.sin(Math.PI * stridePhase(u, .48, .98)) ** 2));
+      : (q.high ? .13 : a.postFake && a.beat===3 ? .69 : .43 + .16 * q.tight) * sell - (a.postFake ? 0 : .34 * Math.sin(Math.PI * stridePhase(u, .48, .98)) ** 2));
     if (q.counter) P.laneTwist -= q.side * .70 * Math.sin(Math.PI * stridePhase(u, 0, .39)) ** 2;
     let phase = 0, step = 0;
     if (turn) {
@@ -9145,7 +9148,7 @@
         toe = sign * .38 * arc - open * .5 * w;
         q.land = { index:i, at:[p.x + x, p.y + y] };
       } else if (!turn && moving && !q.high) {
-        const reach = len * (a.postFake ? .13 : .24) * lift;
+        const reach = len * (a.postFake ? a.beat===3 ? .26 : .13 : .24) * lift;
         x += (sign * s * .32 - c) * reach; y += (-sign * c * .32 - s) * reach;
         z = .09 * len * Math.sin(2 * Math.PI * stridePhase(u, .02, .85)) ** 2;
         toe = sign * .46 * lift;
@@ -9169,7 +9172,7 @@
     const rock = a.kind === 'postshim' ? Math.sin(2 * Math.PI * u) : sell;
     const x = q.side * (spin ? .28 : face ? .15 * sm(u) : q.high ? .045 : (.13 - .05 * q.tight) * rock);
     const y = spin ? .19 : q.high ? .31 : .29 - .05 * q.tight;
-    const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .36 : a.postFake ? .16 : .12 * rock) * sell;
+    const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .36 : a.postFake ? a.beat===3 ? -.065 : .16 : .12 * rock) * sell;
     const pocket = strideWorld({ x:k.chest[0], y:k.chest[1], z:k.chest[2] }, { f0:f }, [x*h, y*h, z*h]);
     const take = strideWorld(p, { f0:p.face }, q.take);
     let center, hand = spin ? q.side : 0;
@@ -18828,7 +18831,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
+  PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, postFakeAllowed, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles, offBallRead });
   PH.game.pokeCue = pokeCue;

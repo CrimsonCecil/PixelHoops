@@ -101,7 +101,8 @@ function play(scene,key,def,i){
     }
     return inputs;
   };
-  let depth,held=0;
+  let depth,held=0,prev;
+  r.fakes=[];
   for(let j=0;j<240;j++){
     tick(j);
     const a=h.action;
@@ -115,14 +116,22 @@ function play(scene,key,def,i){
       if(a.kind.startsWith('post')) r.step=a.kind;
       else if(a.kind!=='uu') r.cross=a.kind;
     }
-    if(a?.postFake)r.fake=true;
+    if(a?.postFake){
+      r.fake=true;
+      if(a!==prev)r.fakes.push({side:a.side,beat:a.beat,pivot:a.postStep?.pivot,valid:a.canBite});
+    }
+    if(a?.postUnder && a!==prev){
+      r.under=a.wp.length;
+      r.jump=M[mark].z;
+    }
+    prev=a;
     if(a?.type==='dunk')r.dunk=true;
     if(a?.type==='layup')r.lay=true;
     if(a?.type==='shot'&&a.released){r.hook=!!a.V?.hook;r.fade=a.v.includes('fade');}
-    if(T.pass?.from===h||T.dish?.from===h){r.pass=true;r.pm=T.pass?.badgeState?.postpm||0;r.to=T.pass?.to?.arch.key;break}
+    if(T.pass?.from===h||T.dish?.from===h){r.pass=true;r.postOut=T.pass?.postOut;r.pm=T.pass?.badgeState?.postpm||0;r.to=T.pass?.to?.arch.key;break}
     if(G.phase!=='live'||(!h.hasBall&&G.ball.state!=='shot'))break;
   }
-  r.made=G.stats[id].fg;
+  r.made=G.stats[id].fg;r.fga=G.stats[id].fga;
   return r;
 }
 function run(scene,key,def='gobert',count=12){
@@ -184,3 +193,30 @@ const outlet=play('entry','jokic','gobert',0);
 assert(outlet.pass && outlet.pm===4 && outlet.push>1,'推进后保留低位策应');
 const split=play('push','embiid','gobert',0);
 assert(split.cut>0 && split.space>0 && split.pass,'夹击后弱侧空切与外侧接应均有执行');
+
+// 每一拍都须真的收成背身假投，等待防守反应后才可换肩。跨步是原动作层的一步上篮。
+for(const [i,n] of [[2,1],[9,2],[17,3]]){
+  const r=play('low','hakeem','gobert',i);
+  assert.equal(r.fakes.length,n,JSON.stringify(r));
+  r.fakes.forEach((a,j)=>{
+    assert(a.valid && a.beat===j+1 && Math.abs(a.side)===1 && a.pivot===r.fakes[0].side,JSON.stringify(r));
+    if(j)assert.equal(a.side,-r.fakes[j-1].side);
+  });
+  assert(r.jump>.12 && r.under===1 && r.lay && r.fga===1,JSON.stringify(r));
+}
+const stay=play('low','hakeem','gobert',24);
+assert(stay.fakes.length && !stay.under && stay.fade && stay.fga===1,JSON.stringify(stay));
+for(const sc of ['clock','open','help'])
+  assert.equal(play(sc,'hakeem','gobert',17).fakes.length,0);
+for(const name of ['kawhi','lebron']){
+  const out=play('push',name,'gobert',0);
+  assert(out.postOut && out.pm && out.push>.3 && out.pass,JSON.stringify(out));
+}
+const wing=play('entry','kawhi','holiday',0);
+assert(wing.entry && wing.push>.5 && wing.streak>=18,JSON.stringify(wing));
+for(const k of ['edwards','harden']){
+  const iso=play('elbow',k,'curry',0);
+  assert(iso.streak>=6 && iso.fade,JSON.stringify(iso));
+  assert(!play('elbow',k,'gobert',0).post,k+' 不主动顶护筐中锋');
+}
+console.log('锋线背推、后卫错位、三种连晃、守住后仰与夹击分球通过');

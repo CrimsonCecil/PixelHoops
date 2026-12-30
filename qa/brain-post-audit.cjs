@@ -59,6 +59,7 @@ function observation(p){
    cur={id:p.id,key:keys[p.id],start:frame,d:round(game.distHoop(p)),frames:0,post:0,postStep:false,low:false,paint:false,deep:false,moves:0,end:'hold'};
    cur.gap=round(Math.min(...G.players.filter(q=>q.tm!==p.tm).map(q=>Math.hypot(q.x-p.x,q.y-p.y))));
    cur.clock=round(G.shotClock);
+   cur.arc=game.isThree(p.x,p.y);
    cur.source=T.lastPass?.to===p && G.time-T.lastPass.at<.2?'catch':'other';
    touches.push(cur);
  }
@@ -80,12 +81,16 @@ function observation(p){
    if(a.type==='shot' || a.type==='layup'||a.type==='dunk'){
      cur.attempt=a.type;cur.shot=a.v;cur.origin=!!a.postOrigin;
    }
-   if(a.type==='fake')delete cur.attempt;
+   if(a.type==='fake'){
+     delete cur.attempt;delete cur.shot;delete cur.origin;
+     if(a.postFake)(cur.fakes??=[]).push({at:frame,side:a.side,beat:a.beat,pivot:a.postStep?.pivot,canBite:a.canBite});
+   }
+   if(a.postUnder)cur.under=true;
  }
  prevAction=a;
 }
 for(frame=0;frame<72000&&G.phase!=='over';frame++){
- const owner=T3.holder(), before=T.lastPass, stats=G.stats.map(s=>[s.ast,s.fga,s.fg,s.tov]);
+ const owner=T3.holder(), before=T.lastPass, stats=G.stats.map(s=>[s.ast,s.fga,s.fg,s.tov,s.tpa]);
  if(G.phase==='live'&&!G.needClear&&owner)observation(owner);else close('loose');
  T3.tick(1/60,{});
  if(cur && T.brain.last){
@@ -109,20 +114,28 @@ for(frame=0;frame<72000&&G.phase!=='over';frame++){
  if(T.pass && T.pass!==prevPass){
    const pass=T.pass;
    if(cur && pass.from.id===cur.id){
-     cur.to=keys[pass.to.id];cur.pm=pass.badgeState?.postpm||0;cur.inPost=!!cur.post && frame-cur.last<=1;
+     cur.to=keys[pass.to.id];cur.postOut=!!pass.postOut;cur.pm=pass.badgeState?.postpm||0;cur.inPost=!!cur.post && frame-cur.last<=1;
      cur.kind=pass.kind;cur.wait=cur.last==null?null:frame-cur.last;cur.passAt=frame;
      flight=cur;close('pass');
    }else flight=null;
    passCount++;
  }
  if(T.lastPass&&T.lastPass!==before&&flight&&T.lastPass.from.id===flight.id&&T.lastPass.to.arch.key===flight.to){
-   flight.caught=true;flight.catchAt=frame;flight.badgeIn=T.lastPass.to.b5in?.postpm||0;mark.set(T.lastPass,flight);flight=null;
+   flight.caught=true;flight.arcCatch=game.isThree(T.lastPass.to.x,T.lastPass.to.y);flight.catchAt=frame;flight.badgeIn=T.lastPass.to.b5in?.postpm||0;mark.set(T.lastPass,flight);flight=null;
  }
  prevPass=T.pass;
  for(let j=0;j<6;j++){
    const s=G.stats[j],was=stats[j];
    if(s.ast>was[0]&&mark.has(before)&&before.from.id===j)mark.get(before).assist=true;
+   if(s.fg>was[2] && mark.has(before) && before.to.id===j){
+     const from=mark.get(before);
+     from.made=true;from.newPost=!!before.post;from.dribbles=before.b;from.rimFeed=!!before.rimFeed;
+   }
    if(s.fga>was[1] && cur?.id===j)cur.fga=true;
+   if(s.fga>was[1] && mark.has(before) && before.to.id===j){
+     const from=mark.get(before);
+     from.toFga=true;from.toThree=s.tpa>was[4];from.shotDelay=frame-from.catchAt;
+   }
    if(s.tov>was[3] && cur?.id===j)cur.lost=true;
  }
  if(cur&&(!owner?.hasBall||G.phase!=='live'||T3.holder()!==owner))close(cur.fga||cur.attempt?'shot':cur.lost?'lost':'other');
