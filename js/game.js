@@ -3398,6 +3398,7 @@
     const o = G.players[offId], d = G.players[1 - offId], b = G.ball;
     G.off = offId; G.needClear = false; G.illId = -1; G.shotClock = CFG.shotClock; G.phase = 'check'; G.phaseT = 1.1;
     for (const p of G.players) { p.vx = p.vy = p.vz = 0; p.z = 0; p.action = null; p.stun = 0; p.hasBall = false; p.stance = false; p.box = false; p.jbuf = 0; p.post = false; p.boost = 0; p.combo = 0; p.stam = Math.min(100, p.stam + 25); p.ai.t = 0.3; p.ai.jumpAt = -1; p.ai.hold = false; p.ai.comboAt = -1; if (p.pose) delete p.pose.passHands; }
+    for (const p of G.players) { p.loadShift = null; if (p.pose) delete p.pose.weightShift; }
     o.x = 0; o.y = 4.65; o.face = Math.PI / 2; o.hasBall = true; o.hand = o.arch.lefty ? -1 : 1; o.handX = 0.33 * o.hand;
     if (!d.off) { d.x = 0; d.y = 6.6; d.face = -Math.PI / 2; } d.ai.hx = o.x; d.ai.hy = o.y;
     b.state = 'held'; b.holder = offId; b.dead = false; b.shot = null; b.lastTouch = offId; b.under = false; b.trail = null; b.wasShot = false; b.slam = null; b.dunkDropFrom = null;
@@ -3661,9 +3662,10 @@
     const F = G.ft, pl = G.players[F.id], b = G.ball;
     G.phase = 'ft'; G.phaseT = K.ftSetup; G.needClear = false; G.illId = -1;
     for (const p of G.players) {
-      Object.assign(p, { vx: 0, vy: 0, vz: 0, z: 0, speed: 0, action: null, stun: 0, knock: null, blkR: null, stance: false, box: false, post: false, jbuf: 0, ib: null, buf: null, finQ: null, rsGesture: null, hasBall: p === pl, anim: 'idle', animT: 0 });
+      Object.assign(p, { vx: 0, vy: 0, vz: 0, z: 0, speed: 0, action: null, stun: 0, knock: null, blkR: null, loadShift:null, stance: false, box: false, post: false, jbuf: 0, ib: null, buf: null, finQ: null, rsGesture: null, hasBall: p === pl, anim: 'idle', animT: 0 });
       delete p.pose.passHands;
       delete p.pose.ftHand;
+      delete p.pose.weightShift;
       // 罚球会直接重新布阵。先撤销旧脚印，再按罚球线的新站位计算掌中球心。
       if (p.pose.shotLand) clearJumper(p.pose);
       delete p.followOffset;
@@ -10600,6 +10602,12 @@
       const distF = Math.pow(clamp((rng - dd) / K.akDistW, 0, 1), K.akDistP);
       // 重心：变向类看防守人是否往反方向走；犹豫步看他是否在扑上来或后撤
       let mis = kind === 'hesi' ? clamp(((probe ? toward : Math.abs(toMe)) - K.akHsTo) / K.akHsToW, 0, 1) : clamp(-dv / K.akDvW, 0, 1);
+      // 已有移动与脚下仍然压错一侧取较大者。晃失平衡后由原硬直独占恢复。
+      if (!PS && df.loadShift?.defending && !df.action && !df.z && !(df.recT > G.time)) {
+        const w = df.loadShift;
+        const wrong = kind === 'hesi' ? Math.abs(w.x*hx+w.y*hy) : -(w.x*dx+w.y*dy);
+        mis = Math.max(mis,.55*wrong);
+      }
       mis = Math.max(mis, CBk ? K.akMisCb : K.akMis) * (df.stance && dsp < K.akStSpd ? K.akStMis : 1);
       // 背打转身不看运球那套：看防守人是不是正往身上顶（顶得越狠越容易被转身甩掉）、灵活度和内线防守
       const pAdv = PS ? Math.log(bodyPow(pl) / bodyPow(df)) : 0;
@@ -12752,14 +12760,14 @@
   const passing3 = () => G.mode === 't3' && G.ball.state === 'pass' && !PH.T3?.T?.pass?.oop?.drop;
   // 半场普通步法。松开防守键后也得转过身才能全速追。
   // 背身、脚本动作、卡位和腾空沿用各自动作路径。全场有独立的 ACC5 指令限速。
+  const groundControl = p => massScale(p.r.bw) * (1 - .35*fat(p)) * (.38 + .68*agil(p));
   function floorSteps(p, inp, sprint, amount) {
     if (G.mode === 't5' || G.phase !== 'live' || (G.ball.state !== 'held' && !passing3()) ||
         p.action || p.post || p.box || p.z > 0 || p.stun || p.knock || landEnd(p) > G.time) return null;
     const defend = !isO(p);
-    const load = massScale(p.r.bw) * (1 - .35*fat(p));
-    const control = load * (.38 + .68*agil(p));
+    const control = groundControl(p);
     const brake = K.footBrake * control;
-    if (!defend) return { brake };
+    if (!defend) return { brake, control };
     const forward = amount > .1 ? clamp((inp.mx*Math.cos(p.face)+inp.my*Math.sin(p.face))/amount,-1,1) : 0;
     const side = slideSpeed(p, sprint);
     const run = runSpeed(p.r.spd) * (sprint ? K.sprintSp : 1);
@@ -12768,16 +12776,86 @@
     const yaw = sprint && !p.stance ? Math.atan2(inp.my,inp.mx) : null;
     // 守在原地先蹬地，转髋后由步行逐渐过渡到追跑。不能因为第一帧朝向正确就跳过启动。
     const stride = !p.stance && forward>0 ? forward*forward * clamp((p.speed-1)/2,0,1) : 0;
-    return { brake, speed:speed*CFG.speedMul, start:lerp(K.footStart,1,stride),
+    return { brake, control, speed:speed*CFG.speedMul, start:lerp(K.footStart,1,stride),
       yaw, turn:K.footTurn * Math.PI/180 * control };
+  }
+  // 半场承重。速度负责惯性，承重只改变反向重新蹬地的推力，不锁摇杆、不改松杆刹车。
+  // x/y 是场地坐标，转身时不能跟着身体瞬间掉头。实际移动带上重量，减速末段仍留在原侧。
+  function shiftLoad(p, steps, dt) {
+    const action = p.action;
+    const dribble = action?.type === 'move' && !isPostMove(action.kind) && action.kind !== 'uu' &&
+      p.hasBall && !p.post && G.mode !== 't5' && G.phase === 'live' && !p.z;
+    if ((!steps && !dribble) || p.stun || p.knock || p.blkR || p.recT > G.time || p.dribDead ||
+        p.gather || p.bodyBrace || p.lndT > G.time || G.intro) {
+      p.loadShift = null;
+      return;
+    }
+    const defending = !isO(p);
+    const prev = p.loadShift;
+    const v = Math.hypot(p.vx,p.vy);
+    // 预判来自已执行的退守/贴防。平衡站位、短促点杆和轻微对抗抖动不蓄力。
+    const read = defending && p.ctrl === 'cpu' && p.ai?.rx?.until > G.time && p.rx === p.ai.rx.m &&
+      OP(p).hasBall && p.ai.dm?.mark === OP(p).id ?
+      (p.rx === 'sag' ? -.46 : p.rx === 'press' ? .34 : 0) : 0;
+    if (!prev && v < .65 && !read) return;
+    const w = prev && prev.defending === defending ? prev :
+      (p.loadShift = {x:0,y:0,plant:0,turn:0,defending});
+    w.at = G.time;
+    const s = Math.sin(p.face), c = Math.cos(p.face);
+    const run = clamp((v-.65)/2.1,0,1);
+    const bias = read * (1 - run);
+    const tx = (v ? p.vx/v*run : 0) + c*bias, ty = (v ? p.vy/v*run : 0) + s*bias;
+    const old = Math.hypot(w.x,w.y);
+    const back = old > .001 ? (w.x*p.vx+w.y*p.vy)/old : 0;
+    // 刹停时保留承重；重新投向另一侧或双脚站稳时回正。恢复速率复用半场脚步能力。
+    const control = steps?.control ?? groundControl(p);
+    const settle = clamp(.10 + .29*(1-control) + .024*(.65-(p.r.str ?? .65)),.09,.22);
+    const dx = tx-w.x, dy = ty-w.y;
+    const rate = old > .05 && back > .12 && tx*w.x+ty*w.y < old*old ? 1.25 :
+      (old > .02 && tx*w.x+ty*w.y <= old*old ? 1/settle : 11);
+    const mix = Math.min(1, dt*rate / (Math.hypot(dx,dy) || 1));
+    w.x += dx*mix; w.y += dy*mix;
+    const side = w.x*s - w.y*c;
+    if (Math.abs(side) > .2) w.plant = Math.sign(side);
+    else if (w.turn < .1 && v > .65) {
+      const dz = (p.pose.footLZ || 0) - (p.pose.footRZ || 0);
+      w.plant = Math.abs(dz) > .01 ? Math.sign(dz) : Math.cos((p.runPh || 0)-.15) > 0 ? 1 : -1;
+    }
+    w.turn = Math.max(0,w.turn - dt*9);
+    if (Math.hypot(w.x,w.y) < .001 && !w.turn) p.loadShift = null;
+  }
+
+  // 一拍跨过零速时，先完整刹去原速度，只对剩余的反向推力计入换脚代价。
+  function pushFromPlant(p, steps, tx, ty, delta, maxChange) {
+    const w = p.loadShift;
+    if (!w || !steps || w.defending !== !isO(p) || p.stun || p.recT > G.time || p.blkR ||
+        p.bodyBrace || p.gather || p.dribDead || p.lndT > G.time) return maxChange;
+    const goal = Math.hypot(tx,ty);
+    if (goal < .1) return maxChange;
+    const opposite = -(tx*w.x+ty*w.y)/goal;
+    if (opposite <= .18) return maxChange;
+    const load = (opposite-.18)/.82;
+    w.turn = Math.max(w.turn,load);
+    // 斜切沿速度增量方向投影，原运动方向未刹到零以前不削减制动力。
+    const v2 = p.vx*p.vx+p.vy*p.vy;
+    const against = v2 - (tx*p.vx+ty*p.vy);
+    const brake = against > 0 ? v2 * delta / against : 0;
+    if (brake >= maxChange) return maxChange;
+    // 灵活球员能更快换脚。侧向切入保留顺势分量，满幅反向也能在首拍发力。
+    const cost = w.defending ? .56 : p.hasBall ? .46 : .32;
+    return maxChange - (maxChange-brake)*load*cost;
   }
   function updatePlayer(pl, inp, dt) {
     pl.idleFacing = false;
+    // 重排站位或断开的回合不能带入上一次的承重。
+    if (pl.loadShift && (G.time < pl.loadShift.at || G.time-pl.loadShift.at > Math.max(.08,dt+.001))) {
+      pl.loadShift = null; delete pl.pose.weightShift;
+    }
     const postExit = pl.postExitUntil;
     if (postExit) pl.postExitUntil = 0;   // 只在持球、空闲且左杆仍在中立位的下一拍续留。
     if (pl.action?.type !== 'airPass' && (pl.pose?.passHands?.dish || pl.pose?.dishLook != null)) clearDishPose(pl);
     if (pl.stunK === 'passBump' && (!liveCarrier(pl) || pl.stun <= 0)) pl.stunK = 'off';
-    if (pl.off) { pl.bodyBrace = null; pl.anim = 'idle'; pl.stance = false; return; }
+    if (pl.off) { pl.loadShift = null; delete pl.pose.weightShift; pl.bodyBrace = null; pl.anim = 'idle'; pl.stance = false; return; }
     if (playerIdentity(pl.arch) === 'carter') {
       const h = hoopDir(pl), run = pl.sk.runwayPos, speed = pl.vx * h.x + pl.vy * h.y;
       if (!pl.hasBall || G.phase !== 'live' || pl.z > 0.05 || speed < K.vcSpeed || pl.stun > 0) pl.sk.runway = 0;
@@ -13090,9 +13168,11 @@
         if (speed > 0) acc = lerp(acc,steps.brake,clamp(-(pl.vx*ax + pl.vy*ay)/(speed*al),0,1));
       }
       const mxa = acc * dt * (pl.stun > 0 ? (pl.stunK === 'fall' ? K.akCtlFall : pl.stunK === 'spin' ? K.akCtlSpin : K.akCtl) * lerp(K.akCtlAgLo, K.akCtlAgHi, agil(pl)) : pl.recT > G.time ? K.akRecAcc : 1);
-      if (al > mxa) { ax *= mxa / al; ay *= mxa / al; }
+      const push = pushFromPlant(pl,steps,tx,ty,al,mxa);
+      if (al > push) { ax *= push / al; ay *= push / al; }
       pl.vx += ax; pl.vy += ay;
     }
+    shiftLoad(pl, steps, dt);
     if (pl.blkR) blkMove(pl);   // V3.9q 被盖帽后退 / 被扇倒
     if (!(a && ((a.type === 'dunk' && !a.done) || a.inSteps))) {
       pl.x += pl.vx * dt; pl.y += pl.vy * dt;
@@ -13418,6 +13498,7 @@
       else if (postBlend) { let delta = T[n] - (P[n] || 0); if ((n === 'aLp' || n === 'aRp') && !shHuman(T[n], P[n] || 0)) delta = Math.atan2(Math.sin(delta), Math.cos(delta)); P[n] = (P[n] || 0) + clamp(delta * kq, -2 * dt / blendT, 2 * dt / blendT); }
       else { if ((n === 'aLp' || n === 'aRp') && Math.abs(T[n] - P[n]) > Math.PI && !shHuman(T[n], P[n])) P[n] += Math.round((T[n] - P[n]) / (2 * Math.PI)) * 2 * Math.PI; P[n] = lerp(P[n] || 0, T[n], n.startsWith('a') ? armBlend : kq); }
     }
+    groundWeightPose(pl, dt);
     dunkIK(pl);
     jumperStep(pl, a, dt, inp, T);
     if (a?.stopFeet && P.shotPhase != null && !P.stepFake && !a.jumped) jumpStopFeet(pl, a, dt);
@@ -14024,6 +14105,31 @@
     const c=a.hookStart, mix=c ? sm(stridePhase(a.t,0,Math.min(.14,a.jT*.84))) : 1;
     const from=mix<1 ? scoopLocal(p,[p.x+c[0],p.y+c[1],p.z+c[2]]) : null;
     return { side:a.hand, up, roll, fade, arc:m.arc, reach:m.reach, from, mix };
+  }
+  // 移动层已经选好承重方向。只记录这一帧身体坐标下的姿势，回放不依赖输入、速度或下一帧的承重脚。
+  function groundWeightPose(pl, dt) {
+    const P = pl.pose, q = pl.loadShift, prev = P.weightShift;
+    if (!q && !prev) return;
+    if (G.phase !== 'live' || G.intro || pl.action || pl.stun || pl.z > .01 || pl.gather || pl.catchIn > G.time ||
+        pl.anim !== 'run' && pl.anim !== 'def' && pl.anim !== 'idle' || pl.stealFoot || pl.grip ||
+        P.shotPhase != null || P.shotSupport || P.passHands || P.board || P.scoopBack || P.scoopHand || P.laneW) {
+      if (prev) delete P.weightShift;
+      return;
+    }
+    const turn = q?.turn || 0, x = q?.x || 0, y = q?.y || 0, amount = Math.hypot(x, y);
+    const face = pl.face + (P.yaw || 0), c = Math.cos(face), s = Math.sin(face);
+    // 换脚信号是离散的。只柔化画面上的换边、沉髋和卸力，不改位移、步频或控球钟。
+    const w = 1 - Math.exp(-44 * dt);
+    const sink = lerp(prev?.sink || 0, .026 * amount + .068 * turn, w);
+    if (amount < .001 && sink < .0005) {
+      if (prev) delete P.weightShift;
+      return;
+    }
+    P.weightShift = {
+      side: q ? x * s - y * c : prev.side * (1-w),
+      front: q ? x * c + y * s : prev.front * (1-w), sink,
+      plant: lerp(prev?.plant || 0, (q?.plant || 0) * Math.max(amount, turn), w)
+    };
   }
   function poseTarget(pl) {
     if (pl.action?.type === 'airPass') return {};   // 保留原投 / 扣的下肢姿态，由改传时间线连续接管
@@ -14845,7 +14951,9 @@
           carryBall(pl,b);
         } else {
           // 原地 / 跑动运球：球的水平位置跟着运球那只手（骨骼手的位置），换手时在两手之间过渡；被身体挡住就挡住
-          const k = PH.rig(pl), w = clamp((pl.handX / 0.33 + 1) / 2, 0, 1), fw = pl.post ? 0.02 : 0.06;
+          // 按键过渡中 carryId 可能暂时清空。承重时仍和常规运球一样取最终画出的掌心。
+          const k = pl.pose.weightShift ? PH.dishRig(pl) : PH.rig(pl);
+          const w = clamp((pl.handX / 0.33 + 1) / 2, 0, 1), fw = pl.post ? 0.02 : 0.06;
           const fw2 = fw + (PH.gait ? PH.gait.ballFwd(pl) : 0); b.x = lerp(k.handL[0], k.handR[0], w) + fx * fw2; b.y = lerp(k.handL[1], k.handR[1], w) + fy * fw2;
           const hz = lerp(k.handL[2], k.handR[2], w) - 0.1; b.z = lerp(pl.z + 0.13, Math.max(pl.z + 0.4, hz), Math.abs(Math.sin(pl.drib)));
         }
