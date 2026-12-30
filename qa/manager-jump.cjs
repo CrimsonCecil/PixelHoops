@@ -9,7 +9,15 @@ const { game, T3 } = PH,
   { T } = T3;
 const base = ['curry', 'jgreen', 'markkanen', 'holiday', 'lebron', 'robwilliams'];
 let frame, events, scene;
-T3.onJump = (type, data) => events.push({ frame, type, ...data });
+const sounds = [], sfx = A.sfx;
+A.sfx = (name, level) => {
+  if (['reboundGood','reboundBad','whistle'].includes(name)) sounds.push({ frame, name, level });
+  sfx(name, level);
+};
+T3.onJump = (type, data) => {
+  const at = type === 'catch' ? G.players.map(p => [p.x, p.y, p.stam]) : undefined;
+  events.push({ frame, type, ...data, at });
+};
 const step = () => {
   frame++;
   T3.tick(1 / 60, {});
@@ -37,7 +45,16 @@ function finish() {
   if (events.at(-1)?.type !== 'restart') return;
   const last = events.at(-1),
     catcher = events.find((e) => e.type === 'catch');
-  assert.equal(G.phase, 'check');
+  const cues = sounds.filter(s => s.name.startsWith('rebound'));
+  assert.deepEqual(cues, [{ frame: catcher.frame, name: catcher.tm ? 'reboundBad' : 'reboundGood', level: 2 }]);
+  assert.equal(G.phase, 'live');
+  assert(!G.chk && !G.needClear && !G.banner);
+  assert.equal(last.frame, catcher.frame);
+  assert.equal(G.ball.holder, catcher.id);
+  assert.equal(T3.holder(), G.players[catcher.id]);
+  assert.deepEqual(G.players.map(p => [p.x,p.y,p.stam]), catcher.at);
+  assert.equal(T.marks.size, 3);
+  assert(G.players.every(p => p.opp && p.opp.tm !== p.tm));
   assert.equal(last.tm, G.off);
   assert.equal(catcher.tm, G.off);
   assert(catcher.two >= 0.08 && catcher.dist <= PH.render.BALL_R);
@@ -50,6 +67,7 @@ function open(keys, seed, intro = false) {
   frame = 0;
   scene = null;
   events = [];
+  sounds.length = 0;
   start(keys, 'auto', seed, 21);
   if (intro) {
     game.introStart();
@@ -79,9 +97,10 @@ for (const [x, y] of [
   }
 }
 assert.equal(new Set(opening.map((x) => x.off)).size, 2);
-function test(type, a, b, d, trail, clock = 9, poke) {
-  open(base, 41412);
+function test(type, a, b, d, trail, clock = 9, poke, variant, seed = 41412) {
+  open(base, seed);
   events = [];
+  sounds.length = 0;
   frame = 0;
   G.phase = 'live';
   G.off = 0;
@@ -118,19 +137,19 @@ function test(type, a, b, d, trail, clock = 9, poke) {
     r.z = board ? 0.12 : 0;
     r.vz = board ? -1.5 : 0;
     if (board) r.action = { type: 'block', reb: true, t: 0.5 };
-    if (type === 'drop') {
-      r.pose.scoopHand = { side: 'R', local: A.scoopLocal(r, [o.x, o.y, o.z]) };
+    if (type === 'drop' || type === 'chase') {
+      r.pose.scoopHand = { side: 'R', local: A.scoopLocal(r, [type === 'chase' ? (r === p ? -.1 : .22) : o.x, o.y, o.z]) };
     } else A.reachBoard(r, o);
     if (r.pose.board && board) r.pose.board.trail = trail;
   }
-  if (['swipe', 'clasp'].includes(type)) {
+  if (['swipe', 'clasp', 'layup'].includes(type)) {
     p.hasBall = p.catchHold = p.gather = true;
     p.passCatchT = G.time - 0.12;
     p.catchDribbled = false;
     if (p.pose.board) p.pose.board.held = true;
     if (type === 'swipe') q.action = { type: 'steal', done: true, t: 0.19 };
     else {
-      p.action = { type: 'fake', t: 0.1 };
+      p.action = type === 'layup' ? { type, t: .1, inSteps: true, ...variant } : { type: 'fake', t: 0.1 };
       delete q.pose.board;
     }
     o.state = 'held';
@@ -150,7 +169,14 @@ function test(type, a, b, d, trail, clock = 9, poke) {
       T.jump.consider(q, p);
       T.jump.settle(1 / 60);
     }
-  } else if (type === 'clasp') {
+  } else if (type === 'chase') {
+    o.passTip = true;
+    q.pose.scoopHand.local = A.scoopLocal(q, [.22, o.y, o.z]);
+    const k = PH.dishRig(q).handR;
+    const rival = { p:q, side:'R', d:Math.hypot(k[0],k[1]-o.y,k[2]-o.z) };
+    const first = hands.find(h => h.p === p);
+    if (first && rival.d > PH.render.BALL_R) T.jump.chaseDrop(o, first, rival, () => A.pickup(p));
+  } else if (type === 'clasp' || type === 'layup') {
     for (let i = 0; i < 16 && !T.jump.active(); i++) {
       G.time += 1 / 60;
       T.jump.settle(1 / 60);
@@ -166,16 +192,22 @@ function test(type, a, b, d, trail, clock = 9, poke) {
   const calls = events.filter((e) => e.type === 'whistle');
   assert.equal(calls.length, Number(held));
   if (held) {
+    const lines = events.filter(e => e.type === 'line');
+    assert.deepEqual(lines.map(e => e.id), [a, b]);
+    assert(lines[1].frame - lines[0].frame >= 46 && calls[0].frame - lines[1].frame >= 46);
+    assert.equal(lines[1].clip, lines[0].clip+1);
+    assert.equal(sounds.filter(s => s.frame === calls[0].frame && s.name === 'whistle').length, 1);
+    assert(G.stats.every(s => !s.fga && !s.pf));
     const lock = events.find((e) => e.type === 'held');
     const setup = events.find((e) => e.type === 'setup');
     assert.deepEqual(setup.ids, lock.ids);
     assert(calls[0].frame - lock.frame >= 96 && setup.frame - calls[0].frame >= 60);
     assert(scene.zoom === 1 && Math.min(...scene.pulls) < -0.12 && Math.max(...scene.pulls) > 0.12);
-    assert.equal(G.banner.text, G.off ? '争球 · 对方发球' : '争球 · 我方发球');
+    assert.equal(G.ball.state, 'held');
     const last = events.at(-1);
     assert(!last.opening && last.clock < clock);
     assert.equal(G.shotClock, G.off === 1 ? 24 : board ? Math.max(last.clock, 14) : last.clock);
-    const loss = G.off === 1 && type !== 'board' && (type !== 'drop' || poke?.self || poke?.t === 5);
+    const loss = G.off === 1 && type !== 'board' && (!['drop','chase'].includes(type) || poke?.self || poke?.t === 5);
     assert.equal(
       G.stats.reduce((n, s) => n + s.tov, 0),
       loss ? 1 : 0,
@@ -187,7 +219,13 @@ function test(type, a, b, d, trail, clock = 9, poke) {
     assert(G.stats.every((s) => !s.blk && !s.reb));
   }
   if (clock < 0.32 || d > 1.2) assert(!held);
-  fixed.push({ type, a, b, d, trail, clock, poke, hands: hands.length, held, off: G.off, events });
+  if (!held) {
+    assert(!sounds.length);
+    assert(!events.some(e => e.type === 'line'));
+    if (type === 'layup') assert(p.hasBall && p.action.type === 'layup');
+  }
+  if (variant) assert(!held, JSON.stringify(variant));
+  fixed.push({ seed, variant, type, a, b, d, trail, clock, poke, hands: hands.length, held, off: G.off, events });
 }
 for (const [a, b] of [
   [2, 5],
@@ -201,9 +239,11 @@ for (const [a, b] of [
     test('swipe', a, b, d, 0);
     test('swipe', a, b, d, 0, 0.16);
     test('clasp', a, b, d, 0);
+    test('layup', a, b, d, 0);
+    test('chase', a, b, d, 0);
     for (const t of [-10, 5]) test('drop', a, b, d, 0, 9, { by: b, from: a, t });
   }
-for (const type of ['board', 'swipe', 'clasp', 'drop']) {
+for (const type of ['board', 'swipe', 'clasp', 'drop', 'layup', 'chase']) {
   const r = fixed.filter((e) => e.type === type);
   console.error(
     type,
@@ -213,10 +253,15 @@ for (const type of ['board', 'swipe', 'clasp', 'drop']) {
     r.filter((e) => e.events.some((x) => x.type === 'escape')).length,
   );
 }
-for (const type of ['board', 'swipe', 'clasp', 'drop']) {
+for (const type of ['board', 'swipe', 'clasp', 'drop', 'layup', 'chase']) {
   const group = fixed.filter((r) => r.type === type);
   assert(group.some((r) => r.held) && group.some((r) => !r.held), type);
 }
 for (const age of [5, -10]) assert(fixed.some((x) => x.type === 'drop' && x.held && x.off === 1 && x.poke.t === age));
 assert(fixed.some((x) => x.events.some((e) => e.type === 'escape')));
+for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3},
+  {shotTouches:{3:{side:'L'}}}, {blocked:true}, {shootingFoul:true}]) test('layup', 2, 3, .44, 0, 9, null, v);
+// 同一篮板争球，原攻方接稳后直接续攻。
+test('board', 2, 5, 0.44, 1, 9, null, null, 41418);
+assert(fixed.at(-1).held && G.off === 0 && G.shotClock === 14);
 if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed }));

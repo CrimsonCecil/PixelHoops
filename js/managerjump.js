@@ -1,6 +1,6 @@
 // 3V3 经理人专用。球权待定期间由本模块接手，落点用同一套可见骨架判断。
 (function (PH) {
-  PH.managerJump = function (check) {
+  PH.managerJump = function (tipLive) {
     const { game, T3 } = PH,
       { G, t5: A } = game,
       T = T3.T;
@@ -90,6 +90,14 @@
     }
     // 收球后球仍暴露在身前，贴防者可探双手。起步、传球、转身护住和跳封都会让机会消失。
     // 只补充防守球员空闲的手，不接管持球人的移动和选招。伸手速度受防守能力影响。
+    // 上篮仅在地面收步、球还暴露时沿用贴身合球。出手、切球、改传和接触判罚均优先。
+    const triedLayups = new WeakSet();
+    function exposedSteps(a) {
+      return a?.type === 'layup' && a.inSteps && !a.done && !a.released && !a.alley &&
+        !a.skill && !a.sk && !a.blocked && !a.blockEscape && !a.shootingFoul &&
+        !a.airBody?.blocking && a.foulContact == null && !a.shotTouches &&
+        a.swipeAt !== G.time && !triedLayups.has(a) && !T.dish;
+    }
     let press;
     const nextReach = new WeakMap();
     function clearReach() {
@@ -98,20 +106,24 @@
     function pressBall(dt) {
       clearReach();
       const b = G.ball,
-        p = G.players[b.holder];
+        p = G.players[b.holder],
+        lay = exposedSteps(p?.action),
+        step = lay && p.action.wp?.[p.action.si];
+      // 连续迈步的落地拍很短，允许提前跟手。停步护球则等脚落稳，离地时始终不能锁球。
+      const closing = step && !step.hold && step.T - p.action.st <= .14;
       if (
         G.phase !== 'live' ||
         b.state !== 'held' ||
         !p?.hasBall ||
         G.needClear ||
         p.stun ||
-        p.z > 0.01 ||
+        (p.z > .01 && !closing) ||
         p.boardGather ||
         p.blockGather ||
         p.alleyGather ||
         p.chinT > G.time ||
         p.post ||
-        (p.action ? p.action.type !== 'fake' : !p.gather) ||
+        (!lay && (p.action ? p.action.type !== 'fake' : !p.gather)) ||
         T.pass ||
         T.dish ||
         (T.clock && G.shotClock < 0.48)
@@ -164,7 +176,9 @@
       if (rival.length < 2) return;
       const own = handsOn(p, b);
       if (!own.length) return;
-      if (probe('clasp', b, [own[0], { ...rival[0], clampBoth: true }], p)) press = null;
+      if (lay && p.z > .01) return;
+      if (lay) triedLayups.add(p.action);
+      if (probe(lay ? 'layup' : 'clasp', b, [own[0], { ...rival[0], clampBoth: true }], p)) press = null;
     }
     function settle(dt) {
       const a = attempt;
@@ -183,7 +197,36 @@
         probe('swipe', G.ball, [own[0], opp[0]], a.q);
       }
     }
+    // 地板球第一只手已经触球、第二个人也在捞，最多给他 3 帧合手。
+    // 首位的手先挡住来球，触球前保留原拾取资格，不预记抢断、篮板或失误。
+    function chaseDrop(b, first, rival, take) {
+      if (j || G.phase !== 'live' || G.replay || G.needClear || b.wasShot || b.dead ||
+          b.looseAlley || b.dishFrom != null || b.dunkDropFrom != null ||
+          (b.handleDrop && !b.poke) || (T.clock && G.shotClock < .4)) return false;
+      if ([first,rival].some(h => h.p.z > .01 || h.p.action || h.p.stun || h.p.off) ||
+          first.p.tm === rival.p.tm || !rival.p.pose.scoopHand || rival.d > PH.render.BALL_R + .20) return false;
+      j = {stage:'reach', b, first, rival, take, t:0};
+      G.phase = 'grip';
+      note('reach', {ids:[first.p.id,rival.p.id], gap:rival.d});
+      return true;
+    }
+    function chaseTick(dt) {
+      const {b, first, rival, take} = j, p = rival.p;
+      if (T.clock) G.shotClock = Math.max(0, G.shotClock - dt);
+      j.t += dt;
+      const k = PH.dishRig(p), hand = k['hand' + rival.side];
+      const speed = 3.6 + 2.8 * (p.r.hus ?? .7);
+      const w = Math.min(1, speed * dt / (gap(hand, b) || 1));
+      const move = pos(b).map((v, i) => hand[i] + w * (v - hand[i]));
+      p.pose.scoopHand = {side:rival.side, local:A.scoopLocal(p, move)};
+      const own = handsOn(first.p, b), opp = handsOn(p, b);
+      if (!opp.length && j.t < .05 && own.length === 1) return;
+      j = null;
+      G.phase = 'live';
+      if (!opp.length || !probe('drop', b, [...own, ...opp], first.p)) take();
+    }
     function open() {
+      PH.audio?.warmHeld?.();
       start([leader(0), leader(1)], true);
     }
     function rearm() {
@@ -227,6 +270,7 @@
                 : t.p.z > 0.01 ||
                   (t.p.action &&
                     !(type === 'clasp' && t.p === first && t.p.action.type === 'fake') &&
+                    !(type === 'layup' && t.p === first && t.p.action.type === 'layup' && t.p.action.inSteps) &&
                     !(type === 'swipe' && t.p === o.p && t.p.action.type === 'steal'))),
         )
       )
@@ -237,6 +281,7 @@
       note('contact', {
         typeOfBall: type,
         owner: first.id,
+        move: first.action?.v,
         action: first.action?.type || (first.catchHold ? 'catch' : 'hold'),
         distances: [h.d, o.d],
         ids: pair.map((p) => p.id),
@@ -307,7 +352,7 @@
         }
         if (dist <= PH.render.BALL_R) valid.push(h);
       }
-      if (j.kind === 'clasp' && valid.length === 2 && handsOn(hands[1].p, b).length < 2) valid.pop();
+      if ((j.kind === 'clasp' || j.kind === 'layup') && valid.length === 2 && handsOn(hands[1].p, b).length < 2) valid.pop();
       if (j.kind === 'swipe' && valid.length === 2) {
         const o = hands[1].p;
         if (j.t >= 0.08) {
@@ -322,7 +367,7 @@
         G.phase = 'live';
         b.state = 'loose';
         for (const h of hands) delete h.p.pose.scoopHand;
-        if (j.kind === 'swipe' || j.kind === 'gather' || j.kind === 'clasp') {
+        if (j.kind === 'swipe' || j.kind === 'gather' || j.kind === 'clasp' || j.kind === 'layup') {
           b.state = 'held';
           b.holder = j.owner.id;
           delete hands[1].p.pose.board;
@@ -341,12 +386,14 @@
 
     // 仅在真实抱球成立后接管。原进攻钟、归属和抛球随机序列都留给原判罚流程。
     const TUG = 1.65, CALL = 1.16;
+    // vo/held-v1.mp3 每 0.9 秒一个短句，按争抢双方顺序播放，口令与字幕共用时点。
     const exchanges = [
-      ['撒手！我的球！', '有本事拿走！'],
-      ['别想抢走！', '你倒是松手啊！'],
-      ['这球归我！', '想得美！'],
-      ['跟我抢？', '就抢你的！'],
+      ['你先松手！', '你拿不走！'],
+      ['拿来吧你！', '我没松手！'],
+      ['球先归我！', '拿来吧！'],
+      ['这球归我！', '球给我！'],
     ];
+    const spokenAt = [.06, .85];
     let turns = 0;
     function beginTug() {
       const [a, b] = j.hands.map((h) => h.p);
@@ -355,16 +402,24 @@
       j.t = 0;
       G.banner = null;
       G.floats = [];
+      PH.audio?.warmHeld?.();
+      const exchange = (a.id + 3 * b.id + turns++) % exchanges.length;
       j.duel = {
+        exchange, spokenAt, next: 0,
         x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
         dx: Math.cos(angle), dy: Math.sin(angle), ball: pos(j.b),
-        lines: exchanges[turns++ % exchanges.length],
+        lines: exchanges[exchange],
         actors: [a, b].map((p, i) => {
           const face = angle + i * Math.PI, k = PH.dishRig(p);
           return { p, x: p.x, y: p.y, pose: p.pose, L: k.handL, R: k.handR,
             face, turn: Math.atan2(Math.sin(p.face - face), Math.cos(p.face - face)) };
         }),
       };
+      // 先保存上篮原握球点，再释放该动作的锁手，避免旧握法继续覆盖拉扯手位。
+      if (j.kind === 'layup') {
+        j.owner.grip = null;
+        j.owner.action = null;
+      }
     }
     function tug() {
       const u = j.duel, b = j.b, t = j.stage === 'tug' ? j.t : TUG + j.t;
@@ -577,19 +632,23 @@
       const { control: p, clock, off, opening, kind } = j;
       G.jumpRef = null;
       const own = p.tm;
-      // 延迟结算捅松和传丢，轮换换人前对原球员记一次。跳球本身不产生抢断。
+      // 延迟结算捅松和传丢，对原球员只记一次。跳球本身不产生抢断。
       if (source && own !== source.tm) {
         G.stats[source.id].tov++;
         if (late?.tm === own) G.stats[late.id].stl++;
       }
       source = late = j = null;
       const remain = opening || own !== off ? T.clock : kind === 'board' ? Math.max(clock, Math.min(T.clock, 14)) : clock;
+      // 接稳这一拍原地接续。保留实际球心与接球人的双手，不把球交给另一个控卫。
+      const hands = PH.dishRig(p);
       for (const q of G.players) neutral(q, q.x, q.y, q.face);
-      check(own, opening ? '跳球 · 首攻' : own ? '争球 · 对方发球' : '争球 · 我方发球', opening, remain);
-      note('restart', { tm: own, off, opening, clock, now: G.shotClock });
+      p.pose.passHands = { secured: true, L: hands.handL, R: hands.handR };
+      tipLive(p, remain);
+      note('restart', { id: p.id, tm: own, off, opening, clock, now: G.shotClock });
     }
     function tick(dt) {
       if (!j) return false;
+      if (j.stage === 'reach') { chaseTick(dt); return true; }
       if (j.stage === 'grip') {
         grip(dt);
         return true;
@@ -597,9 +656,16 @@
       j.t += dt;
       if (j.duel) {
         tug();
+        const u = j.duel;
+        if (j.stage === 'tug' && u.next < 2 && j.t >= spokenAt[u.next]) {
+          const i = u.next++;
+          PH.audio?.heldLine?.(2 * u.exchange + i, () => j?.duel === u && j.stage === 'tug' && j.t < spokenAt[i] + .1);
+          note('line', { id: u.actors[i].p.id, clip: 2 * u.exchange + i, text: u.lines[i] });
+        }
         if (j.stage === 'tug' && j.t >= TUG) {
           j.stage = G.phase = 'whistle';
           j.t = 0;
+          PH.audio?.stopHeld?.();
           A.sfx('whistle');
           note('whistle', { ids: j.pair.map((p) => p.id), time: G.time });
         } else if (j.stage === 'whistle' && j.t >= CALL) start(j.pair, false, true);
@@ -608,6 +674,10 @@
       if (j.stage === 'control') {
         const { control: p, b, source } = j;
         j.hold += dt;
+        for (const q of j.pair) if (q.z > 0) {
+          q.z = Math.max(0, q.z + q.vz * dt - .5 * A.GP * dt * dt);
+          q.vz = q.z ? q.vz - A.GP * dt : 0;
+        }
         const mix = smooth(j.hold / 0.23);
         // 首次触球后向胸前卸力，检测真手位是否持续接触。第二只手合上再定权。
         const target = [p.x + 0.38 * Math.cos(p.face), p.y + 0.38 * Math.sin(p.face), p.z + 0.68 * p.h];
@@ -623,7 +693,7 @@
         const dist = reach(p, b),
           both = handsOn(p, b).length === 2;
         j.tight = both ? j.tight + dt : 0;
-        if (!j.secured && (dist > PH.render.BALL_R || j.hold >= 0.32)) {
+        if (dist > PH.render.BALL_R || j.hold >= 0.32) {
           note('bobble', { id: p.id, dist });
           j.stage = 'flight';
           b.vx = j.velocity[0] * 0.33;
@@ -633,11 +703,12 @@
           j.blockUntil = j.air + 0.12;
           return true;
         }
-        if (!j.secured && j.tight >= 0.08 && mix > 0.8) {
-          j.secured = true;
+        if (j.tight >= 0.08 && mix > 0.8) {
+          // 开局和局中共用双手接稳事件。只借用篮板的队伍音色，不给拨球者记板或抢断。
+          if (!G.intro && !G.replay && !PH.tapeView?.open) A.sfx(A.reboundSound(p.tm, A.interceptionTeam()), 2);
           note('catch', { id: p.id, tm: p.tm, dist, by: j.by.tm, clock: G.shotClock, two: j.tight });
+          resume();
         }
-        if (j.hold > 0.36 && j.secured) resume();
         return true;
       }
       const { ref, b, plans, rise } = j,
@@ -756,7 +827,6 @@
         j.source = pos(b);
         j.velocity = [b.vx, b.vy];
         j.tight = 0;
-        j.secured = false;
         b.vx = b.vy = b.vz = 0;
         note('touch', { id: p.id, tm: p.tm, dist });
       } else if (j.air > 1.8) {
@@ -769,6 +839,7 @@
       open,
       rearm,
       probe,
+      chaseDrop,
       consider,
       settle,
       clearReach,
