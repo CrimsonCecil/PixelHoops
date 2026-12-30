@@ -16082,7 +16082,17 @@
         (a.v === 'set' || a.v === 'pullup' || a.v === 'stepback') && c0 < .12) {
       const touch = clamp((pl.r.three-.73)/.22,0,1);
       const steady = clamp(((pl.r.ocon ?? .65)-.5)/.4,0,1);
-      const balance = clamp((4.5-Math.hypot(pl.vx,pl.vy))/3,0,1);
+      const speed = Math.hypot(pl.vx,pl.vy);
+      let balance = clamp((4.5-speed)/3,0,1);
+      // 跑接急停看收球后是否真的减速。擅长接投的射手能把部分惯性吸收在脚步里，
+      // 全速冲过落点、失衡或还在恢复时不补偿，也不超过同一人的原地接投精度。
+      if (a.v === 'pullup' && a.plant === 'catch' && !pl.stun && !pl.knock && landEnd(pl) <= G.time) {
+        const brake = clamp((Math.hypot(a.inVX,a.inVY)-speed)/.6,0,1);
+        const sprint = runSpeed(pl.r.spd)*K.sprintSp*CFG.speedMul*(1-.24*fat(pl));
+        const pace = clamp((sprint-speed)/3,0,1);
+        const control = touch * (.5*steady + .5*agil(pl));
+        balance += (1-balance)*brake*pace*control;
+      }
       const gather = a.catchShot ? (preparedCatch3(pl) ? clamp(((pl.passQuality ?? .65)-.4)/.3,0,1) : 0) :
         (pl.catchDribbled ? .65 * clamp((pl.r.hnd-.68)/.22,0,1) : 0);
       const clean = clamp((.12-c0)/.12,0,1)*gather;
