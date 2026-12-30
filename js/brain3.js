@@ -4144,6 +4144,7 @@
     add('wait', set ? 1.1 : free ? 0.6 : 0.23, set ? '留在空位接球' : free ? '保持接应距离' : '观察持球人和追防');
     const play = view.pick;
     const call = view.link;
+    const finisher = rimFinisher(p);
     // 只用自己看到的防线。对手提前护筐时非射手留在短传距离，射手仍可选外弹。
     const rolling = play?.s === p.id && play.roll;
     if (view.approaching === p.id && holder && old?.from && old.forPlayer === holder.id && !urgency &&
@@ -4155,7 +4156,7 @@
     const rangeFirst = p.play.spot>p.play.roll && r.three>=.77 || r.mid>=.85 && r.mid>explosive-.05;
     const turningOut = rolling && (play.afterExchange || rangeFirst && !play.early) && elapsed<.16 && speed(p)<2.5;
     const committed = (old?.route === 'roll' && !turningOut) || (d < 5.8 && scalar(p,h) > 3.2);
-    if (holder && !holder.gathered && !shooter && !urgency && !committed &&
+    if ((!finisher || rolling || signal==='cut') && holder && !holder.gathered && !shooter && !urgency && !committed &&
         (rolling || (!call && !play && (signal === 'cut' || signal === 'auto'))) &&
         d > (rolling ? 3.8 : 2.9) && dist(holder,H) > 3.6) {
       const flank = rolling ? -play.side : side;
@@ -4182,7 +4183,10 @@
       }
     }
     if (play?.s === p.id) {
-      if (play.roll) {
+      // 持球人已越过身侧，领防没有撞上掩护，沿用顺下动作而不再等到掩护超时。
+      const passed = finisher && !play.contact && !play.exchange && holder && d>4.5 &&
+        dist(holder,H)<d-.55 && scalar(holder,axis(holder,H))>1.55;
+      if (play.roll || passed) {
         const target = safe(-play.side * 1.22, 11.7);
         const seal = room(defs, target, 0.23) < 2.05 || lane(p, target, defs, 0.48) < 0.91 ||
           room(mates, target, 0.35) < 2.16;
@@ -4292,6 +4296,7 @@
           : running && ((inPath > 0.32 && dist(q, p) > 1.05) || intersects || (continuing && tail));
         const onSide = Math.sign((p.y - defender.y) * u.x - (p.x - defender.x) * u.y) || side;
         const pick = offset(defender, u, running ? 0.64 : 0.22, onSide * 0.69);
+        if (finisher && (dist(pick,H)>5.65 || d>6.1 || !continuing && driving && d<4.1)) continue;
         const distance = dist(p, pick);
         const planted = intersects || (dist(p, defender) < (q.hasBall ? 1.1 : 1.42) && dist(p, q) > 0.85);
         const holdScreen = old?.kind === 'screen' && old.mark === defender.id && elapsed < 0.51;
@@ -4328,9 +4333,12 @@
         (signal==='auto'||signal==='cut') && dist(holder,H)<4.1 && !holder.gathered) {
       const stay = old?.route==='slip' && elapsed<.5;
       const pocket = rimPocket(p);
-      if (p.x*holder.x<0 && d>1.24 && d<3.55 && (stay || driving && weakSide(holder,p,defs)) &&
+      // 过肩后即使持球人减速，已经跟进的内线仍能切到协防人身后。
+      const follow = finisher && old?.route==='low' && d<2.85 && Math.abs(holder.x)>1 &&
+        room(defs,pocket) > 1.52 && lane(holder,pocket,defs,.22)>.8;
+      if (p.x*holder.x<0 && d>1.24 && d<3.55 && (stay || follow || driving && weakSide(holder,p,defs)) &&
           dist(holder,pocket)>1.95 && lane(p,pocket,defs,.26,0)>.85 && room(defs,pocket,.24)>1.32)
-        add('move',1+.21*explosive+.13*t.move,'防守人扑向球，沿弱侧底线接应',{route:'slip',target:pocket,sprint:false});
+        add('move',1+.21*explosive+.13*t.move+.24*(finisher && (follow || stay)),'防守人扑向球，沿弱侧底线接应',{route:'slip',target:pocket,sprint:false});
     }
     // 同伴已经收球，射手留住能接投的空侧。冲筐的内线留在筐边接短传，不抢起跳通道。
     const attackingRim = holder && (holder.finishing ||
@@ -4436,11 +4444,10 @@
     const blockedLeader = holder && (squeezed || tiredLeader || mem.leader && f - mem.leader.at > 87 && room(defs, holder) < 1.48 ||
       old?.route==='outlet' && elapsed<.52 && !free && !urgency && !view.manualWall && !reserved);
     // 没有外线威胁、主要靠接球终结的内线，拉开的是突破通道。弱侧低位和正面顺下分开看。
-    const finisher = signal==='auto' && rimFinisher(p);
     // 余光采样间隙只延续刚才的接应，不用旧位置发起新的跑位。
     const tracking = old?.route==='low' && elapsed<.55;
     const driver = holder || tracking && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
-    const weakLow = finisher && !linked && !reserved && !view.manualWall && !blockedLeader &&
+    const weakLow = finisher && (signal==='auto' || signal==='pick') && !linked && !reserved && !view.manualWall && !blockedLeader &&
       !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
       p.x*driver.x<0 && dist(driver,H)<6.5;
     const trail = weakLow && !set && p.stam>10 &&
@@ -4470,6 +4477,33 @@
           {route:'low',target,forPlayer:driver.id,sprint:length>1.4});
       }
     }
+    // 已站定的掩护、停球接应和指定低位分工优先，普通卡位与主动滑切只选一种。
+    const postUp = finisher && !reserved && !view.manualWall && !set &&
+      !options.some(o=>!o.blocked && (o.route==='low'||o.route==='slip'||o.kind==='screen'));
+    if (postUp) {
+      // 持球人尚在外围时，可沿底线提前换到弱侧。不要等到他进了禁区才横穿篮下。
+      const shift = holder && !holder.gathered && !blockedLeader && (signal==='auto'||signal==='pick') &&
+        holder.x*side>1 && dist(holder,H)>4.5 && d<4.1 && !filling;
+      for (const x of shift ? [-2.12,2.12,2.68,3.65,4.3] : [2.12,2.68,3.65,4.3]) {
+        const target={x:side*x,y:x>4 ? 10.7 : 11.68};
+        const length=dist(p,target), time=clamp(length/5,.12,.55);
+        const stay=old?.route==='seal' && dist(old.target,target)<.4;
+        const open=room(defs,target,.24);
+        const width=lane(ball,H,[{...target,vx:0,vy:0,certainty:1}],0,0);
+        if (x<0 && (open<1.45 || lane(p,target,defs,time)<.86)) continue;
+        if (room(mates,target,.28)<2.25 || dist(ball,target)<2.55 || lane(p,target,mates,time)<Math.min(.94,room(mates,p)-.12) ||
+            driving && width<1.9 || open<.58) continue;
+        const value=1.1+.16*p.play.roll+.09*clamp(open-1)+.1*stay+.29*(x<0)-.19*(x>3)-.1*(x>4)-.02*length;
+        add(length<.4?'wait':'move',holder?.gathered || blockedLeader ? Math.min(value,1.22) : value,'在篮侧卡位，等协防离开再顺下',
+          {route:'seal',target,sprint:length>1.55 && p.stam>10});
+      }
+    }
+    // 掩护结束后若正面被挡，先沿本侧绕回短角，再找传球角度。
+    if (postUp && d>4.85 && !options.some(o=>o.route==='seal')) {
+      const target = {x:side*3.7,y:10.55};
+      if (room(mates,target,.26)>1.9 && dist(ball,target)>2.15 && lane(p,target,mates,.42)>.86)
+        add('move',.94,'从侧面跟进到短角',{route:'seal',target,sprint:p.stam>10});
+    }
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
     const protectCorner = stationed && !pinned && (driving || showLane>.48);
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
@@ -4483,7 +4517,7 @@
       play:p.play, move:t.move, iq, previous:old, driving,
       canCut:canCut || !linked && !driving && old?.motion==='backdoor'
     });
-    if (read && (!linked || dist(read.target,holder)>3.4 && (!wing || dist(read.target,wing)>3.1))) {
+    if (read && (!finisher || dist(read.target,H)<3.2) && (!linked || dist(read.target,holder)>3.4 && (!wing || dist(read.target,wing)>3.1))) {
       const {motion,target,why,value} = read;
       const route = motion==='backdoor' ? 'cut' : motion==='hold' && deep ? 'corner' : motion;
       add(motion==='hold' ? 'wait' : 'move', value, why, {
@@ -4503,6 +4537,8 @@
         for (const across of (lift ? ['lift',0,1.45,-1.45,2.65,-2.65] : [0,1.45,-1.45,2.65,-2.65])) {
           const point = across==='lift' ? safe(q.x+side*1.24,q.y-2.25) :
             offset(q, a, across ? Math.min(blockedLeader || meet ? 2.55 : 1.35, range - 2.35) : 0, across);
+          // 优先让组织者接外围解围球。内线沿近侧接应，避免刚挡完就回到弧顶。
+          if ((q===p ? finisher : q.rimFinisher) && dist(point,H)>5.25) continue;
           const flight = clamp(dist(holder, point) / 14, 0.1, 0.52);
           const line = lane(holder, point, defs, flight, 0.08);
           const space = room(defs, point, 0.26);
@@ -4529,7 +4565,7 @@
       if (keepAngle && !free) add('move', 1.5, '继续移到出球线外侧', { route: 'outlet', target: old.target, sprint: true });
       else if (help && here.across)
         add('move', 1.48, '持球人受困，横移到能接应的位置', { route: 'outlet', target: here.point, sprint: true });
-      else if ((!tiredLeader || gap>1.16 && showLane>.72) &&
+      else if ((!finisher || d<5.25) && (!tiredLeader || gap>1.16 && showLane>.72) &&
           ((here && !here.across) || there) && dist(p, ball) > 2 && !reserved && (showLane > 0.6 || there?.across))
         add('wait', 1.35, '保留原有接球角度，给队友让开出球线');
     }
@@ -4577,6 +4613,7 @@
       else if (view.paint === p.id) planBias = route === 'seal' ? 0.36 : cut ? 0.08 : -0.13;
       else if (signal === 'paint' && cut) planBias = -0.2;
       const arcSpot = ['corner', 'slot', 'wing', 'cross'].includes(route);
+      if (finisher && arcSpot) return;
       const openCorner =
         route === 'corner' &&
         target.x * p.x > 0 &&
@@ -4616,8 +4653,7 @@
           ? .09*(arcSpot ? p.play.spot-.5 : route==='cut' ? p.play.cut-.5 : 0) : 0) +
         planBias +
         0.19 +
-        0.24 * skill(r, depth) -
-        (trail && arcSpot && (free || d>5.8) ? .38 : 0) +
+        0.24 * skill(r, depth) +
         0.17 * clamp(open / 2.7) +
         0.16 * clamp(space / 3.7) +
         0.11 * clamp(passLine / 1.15) -
@@ -4702,7 +4738,7 @@
         if (room(defs, pocket, 0.3) > 2.28 && dist(pocket, holder) > 3.12 && lane(holder, pocket, defs, 0.32) > 0.78)
           run(pocket, 'pocket', '协防沉退，站住空出的中投点', 0.23 + 0.18 * clamp((r.mid - 0.75) / 0.17));
       }
-      if (view.paint === p.id || !shooter || d < 4.6)
+      if (view.paint === p.id || !finisher && (!shooter || d < 4.6))
         run({ x: flank * 2.12, y: 11.52 }, 'seal', '低位卡住接球位置', 0.16 * strength - 0.04, true);
     }
     if (holder && dist(holder, H) > 3.6 && dist(p, holder) > 2.0) {
@@ -5256,6 +5292,11 @@
     let check;
     const session = { reset, step, clearStep,
       receiveCheck(h) { check = h && { owner: h, ...xy(h) }; },
+      rimRunner(p) {
+        if (p.ctrl!=='cpu') return false;
+        const play=GM.playProfile(p.arch);
+        return rimFinisher({r:p.r,play,lead:leadRating(p.r,play)});
+      },
       lead(p) { return leadRating(p.r,api.GM.playProfile(p.arch)); },
       // 仅用于非经理人场次，组织能力足够的电脑队友可以代替终结者接开球。
       startGuard(h, team) {
@@ -5303,13 +5344,15 @@
         roll = active = null;
         if (!wall) clearPick();
         const pass = T.pass;
+        let passerView;
         // 球飞行时仍在观察。接球人先转头看向篮筐；不能把没看到的领防人当成空位。
         if (states && team === G.off) {
           const snapshot = makeSnapshot(api, profiles);
           for (const p of off) {
             const eye = states[p.id].eye;
             if (p === pass.to) eye.look = H;
-            observe(snapshot, p.id, eye, frame);
+            const seen = observe(snapshot, p.id, eye, frame);
+            if (p===pass.from) passerView=seen;
             session.sight[p.id] = { angle: eye.gaze };
           }
         }
@@ -5325,6 +5368,14 @@
             const settle=arriving && pass.finishFeed && left<.27 && dist(spot,p)<1.36 &&
               dist(spot,project(p,Math.min(.14,left)))<.57;
             out[p.id] = settle ? A.zeroInp() : pass.inStride || arriving ? api.meetInput(p,spot,left) : go(p, spot.x, spot.y, true, 'cut');
+          } else if (p===pass.from && pass.t>=0 && !wall && !p.action && passerView && rimFinisher(passerView.self) &&
+                     dist(p,H)>5.35 && !p.stun && !p.z) {
+            // 高位交出球后就沿侧面跟进，不必等队友接稳才起步。
+            const side=Math.sign(p.x) || -Math.sign(spot?.x || 0) || 1;
+            const target={x:side*3.7,y:10.55};
+            const mates=passerView.others.filter(q=>q.tm===p.tm && q.age<10);
+            out[p.id]=lane(p,target,mates,.4)>.9 && (!spot || dist(target,spot)>2)
+              ? go(p,target.x,target.y,p.stam>10) : A.zeroInp();
           } else if (c?.kind === 'move' && p !== pass.from) {
             const aim = c.via || c.target;
             out[p.id] = go(p, aim.x, aim.y, c.sprint);
@@ -5545,8 +5596,9 @@
         roll = { h:h.id, s:early.id, mark, side, roll:true, early:true, until:frame+50 };
       }
       if (!wall && !T.handoff && !early) applyScreen(api, h, choices, out, off, link);
-      // 实挡后掩护人可能因碰撞暂时失去站立资格。只保留已发生接触的接应，不延长掩护或减速。
-      if (!wall && P?.highSide && P.h===h && P.contact && !P.offball && !T.pick && !pick?.roll)
+      // 实挡碰撞或持球人过肩后主动顺下，解除掩护后保留接应窗口，不创建接触或延长减速。
+      const released = P && !P.contact && !pick?.exchange && choices[P.s.id]?.route==='roll' && !early;
+      if (!wall && P?.h===h && !P.offball && !T.pick && !pick?.roll && (P.highSide && P.contact || released))
         roll = { ...pick, roll:true, until:frame+50 };
       // 已经完成交接，但防守绕开、递球人失去挡人站姿时，也要给双方一次读顺下和外弹的机会。
       // 只有实际撞上才记录接触。没有交接或持球人已换的回合不延续。

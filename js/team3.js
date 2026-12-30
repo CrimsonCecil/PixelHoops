@@ -505,7 +505,11 @@
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (coach?.plan.attack === 'pick' ? 1.25 : 2.5);
     // 先按阵容做对位，再把轮到的两人一起移到弧顶；同位置时也不会总让同一个防守人洗球。
     matchups();
-    [h, ...off.filter((p) => p !== h)].forEach((p, i) => { [p.x, p.y] = spots[i]; });
+    [h, ...off.filter((p) => p !== h)].forEach((p, i) => {
+      [p.x, p.y] = spots[i];
+      // 交换球时双方一同布阵。无投射的终结者由短角起步，接开球者和真人保留原位。
+      if (i && T.manager && T.brain?.rimRunner(p)) { p.x = Math.sign(p.x)*3.55; p.y = 10.45; }
+    });
     for (const [d, o] of T.marks) { d.x = o.x * 0.9; d.y = o.y + GM.K.t3hChk; }
     restoreMarks();
     const d = [...T.marks].find(([, o]) => o === h)?.[0] || def[0];
@@ -3605,6 +3609,9 @@
     }
     const lane = T.board.lanes?.[p.id];
     if (lane) return go(p,lane.x,lane.y,p.stam>15);
+    // 已有人争板、卡位或接第一传时，终结者留在侧面等二次进攻。
+    if (p.tm===G.off && T.manager && T.brain?.rimRunner(p))
+      return go(p,(Math.sign(p.x) || (p.id%2 ? -1 : 1))*2.65,11.3,false);
     if (p.tm === G.off) return go(p, (p.x < 0 || !p.x && p.id % 2 ? -1 : 1) * (shooter(p) ? 6.2 : 4.5), shooter(p) ? 8.2 : 6.2, false);
     const m = p.opp;
     // 弱侧兜长篮板，同时保留和外线对位人的距离。
