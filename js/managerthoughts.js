@@ -93,7 +93,7 @@
       if (p === board.seal?.p || p.box) return '卡位';
       return p.tm === G.off ? '拉开' : '盯人';
     }
-    if (G.ball.state === 'loose') return '争球';
+    if (G.ball.state === 'loose') return '抢球';
     if (p.tm !== G.off) return defense(p, T);
     if (G.needClear) return p.hasBall ? '清球' : '接应';
     return offense(p, T, G.time);
@@ -147,7 +147,7 @@
   }
 
   function draw(G, T, busy) {
-    if (!T.manager || G.ball.dead) return;
+    if (!T.manager || G.ball.dead || T.jump?.active()) return;
     const R = PH.render, ctx = R.getCtx(), { W, H } = R;
     function reserve(q, r) {
       busy.push({ x0: q.x - r, x1: q.x + r, y0: q.y - r, y1: q.y + r });

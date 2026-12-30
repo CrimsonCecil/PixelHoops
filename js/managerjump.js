@@ -1,0 +1,710 @@
+// 3V3 经理人专用。球权待定期间由本模块接手，落点用同一套可见骨架判断。
+(function (PH) {
+  PH.managerJump = function (check) {
+    const { game, T3 } = PH,
+      { G, t5: A } = game,
+      T = T3.T;
+    const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)),
+      smooth = (x) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+    const pos = (b) => [b.x, b.y, b.z],
+      gap = (a, b) => Math.hypot(a[0] - b.x, a[1] - b.y, a[2] - b.z);
+    const team = (t) => G.players.filter((p) => p.tm === t && !p.off);
+    const read = (p) => clamp((p.r.oreb + p.r.dreb) * 0.31 + (p.r.rej ?? 0.7) * 0.22 + (p.r.hus ?? 0.7) * 0.16);
+    const leap = (p) => A.boardVelocityZ(p, A.boardPlant(p, read(p)));
+    const upside = (p) => p.h * (1 + 0.2 * (p.col.body?.arm || 1)) + leap(p) ** 2 / (2 * A.GP);
+    const leader = (t) => team(t).sort((a, b) => upside(b) - upside(a))[0];
+    const note = (type, data = {}) => T3.onJump?.(type, data);
+    let j, attempt, source, late;
+    function handsOn(p, b) {
+      const r = PH.dishRig(p);
+      return ['L', 'R'].map((side) => ({ p, side, d: gap(r['hand' + side], b) })).filter((h) => h.d <= PH.render.BALL_R);
+    }
+    // 已经成功的抢断不再申请争球。只在本帧真实触球而持球人仍收球时复核接触。
+    function consider(p, q) {
+      if (
+        j ||
+        q.action ||
+        q.post ||
+        q.catchDribbled ||
+        !q.gather ||
+        !q.catchHold ||
+        q.passCatchT == null ||
+        G.time - q.passCatchT > 0.4
+      )
+        return;
+      if (!attempt || attempt.time !== G.time) attempt = { time: G.time, q, ds: [] };
+      if (attempt.q === q) {
+        attempt.ds.push(p);
+        return true;
+      }
+    }
+    // 抢板者已触球，仍在从头顶向胸前收的阶段。只给原来就在争板的对手继续合手的机会。
+    // 先前的篮板已记录，后续属于持球对抗，不能再判一次篮板。
+    function followGather() {
+      const b = G.ball,
+        p = G.players[b.holder],
+        g = p?.boardGather;
+      if (
+        !g ||
+        g.lockRead ||
+        g.low ||
+        ['chin', 'rip'].includes(g.style) ||
+        G.time - g.at > 0.16 ||
+        G.time <= g.at ||
+        !p.hasBall ||
+        (p.action && !p.action.reb)
+      )
+        return;
+      const own = handsOn(p, b);
+      if (!own.length) return;
+      for (const r of G.players) {
+        if (
+          r.tm === p.tm ||
+          r.stun ||
+          r.off ||
+          !r.action?.reb ||
+          r.action.rbS === 'tip' ||
+          r.action.rodSecond ||
+          Math.hypot(r.x - b.x, r.y - b.y) > 1.02
+        )
+          continue;
+        const f = (b.x - r.x) * Math.cos(r.face) + (b.y - r.y) * Math.sin(r.face);
+        if (f < 0 || b.z < r.z + r.h * 0.76) continue;
+        const q = { ...r, pose: { ...r.pose } };
+        delete q.pose.board;
+        A.reachBoard(q, b);
+        if (!q.pose.board) continue;
+        const touch = handsOn(q, b);
+        if (touch.length < own.length) continue;
+        // 只有双手都够得着才能对抗双手。用臂展和来球方向，不能隔着身体夺球。
+        const gap = Math.hypot(r.x - p.x, r.y - p.y);
+        if (Math.hypot(p.x - b.x, p.y - b.y) + gap < Math.hypot(r.x - b.x, r.y - b.y) + 0.08) continue;
+        g.lockRead = true;
+        return probe(
+          'gather',
+          b,
+          [own[0], { ...touch[0], p: r, pose: q.pose.board, stretch: q.sq, clampBoth: own.length === 2 }],
+          p,
+        );
+      }
+    }
+    // 收球后球仍暴露在身前，贴防者可探双手。起步、传球、转身护住和跳封都会让机会消失。
+    // 只补充防守球员空闲的手，不接管持球人的移动和选招。伸手速度受防守能力影响。
+    let press;
+    const nextReach = new WeakMap();
+    function clearReach() {
+      if (press?.d.pose.passHands?.pressBall) delete press.d.pose.passHands;
+    }
+    function pressBall(dt) {
+      clearReach();
+      const b = G.ball,
+        p = G.players[b.holder];
+      if (
+        G.phase !== 'live' ||
+        b.state !== 'held' ||
+        !p?.hasBall ||
+        G.needClear ||
+        p.stun ||
+        p.z > 0.01 ||
+        p.boardGather ||
+        p.blockGather ||
+        p.alleyGather ||
+        p.chinT > G.time ||
+        p.post ||
+        (p.action ? p.action.type !== 'fake' : !p.gather) ||
+        T.pass ||
+        T.dish ||
+        (T.clock && G.shotClock < 0.48)
+      ) {
+        press = null;
+        return;
+      }
+      const openTo = (d) => {
+        if (
+          d.tm === p.tm ||
+          d.off ||
+          d.action ||
+          d.stun ||
+          d.z > 0.01 ||
+          d.stam < 12 ||
+          d.pose.passHands ||
+          d.pose.stealHand ||
+          d.pose.board
+        )
+          return false;
+        const x = b.x - d.x,
+          y = b.y - d.y,
+          dist = Math.hypot(x, y);
+        if (dist > 1.08 || x * Math.cos(d.face) + y * Math.sin(d.face) < dist * 0.54) return false;
+        return (b.x - p.x) * (d.x - p.x) + (b.y - p.y) * (d.y - p.y) > 0.035;
+      };
+      if (press && (press.p !== p || !openTo(press.d) || G.time - press.at > 0.26)) press = null;
+      if (!press) {
+        const d = G.players
+          .filter((o) => openTo(o) && !(nextReach.get(o) > G.time))
+          .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
+        if (!d) return;
+        const k = PH.dishRig(d);
+        press = { p, d, at: G.time, L: k.handL, R: k.handR };
+        nextReach.set(d, G.time + 0.64);
+      }
+      const { d } = press;
+      const reach = { pressBall: true, loose: true };
+      // 以真实肩宽确定左右手的合球点，骨架再截到两段手臂实际长度。
+      for (const side of ['L', 'R']) {
+        const hand = press[side],
+          s = side === 'L' ? -1 : 1;
+        const r = PH.render.BALL_R * 0.76;
+        const delta = [b.x + s * r * Math.sin(d.face) - hand[0], b.y - s * r * Math.cos(d.face) - hand[1], b.z - hand[2]];
+        const w = Math.min(1, ((4.1 + 3.9 * d.r.stl) * dt) / (Math.hypot(...delta) || 1));
+        reach[side] = press[side] = hand.map((v, i) => v + delta[i] * w);
+      }
+      d.pose.passHands = reach;
+      const rival = handsOn(d, b);
+      if (rival.length < 2) return;
+      const own = handsOn(p, b);
+      if (!own.length) return;
+      if (probe('clasp', b, [own[0], { ...rival[0], clampBoth: true }], p)) press = null;
+    }
+    function settle(dt) {
+      const a = attempt;
+      attempt = null;
+      if (j || G.phase !== 'live' || G.ball.state !== 'held') return;
+      if (followGather()) return;
+      if (!a || a.time !== G.time || G.ball.holder !== a.q.id || !a.q.hasBall || a.q.action || !a.q.gather) return pressBall(dt);
+      const own = handsOn(a.q, G.ball),
+        opp = a.ds.flatMap((d) => handsOn(d, G.ball));
+      if (own.length && opp.length) {
+        const rival = opp.sort((x, y) => x.d - y.d)[0].p;
+        const ghost = { ...rival, pose: { ...rival.pose } };
+        delete ghost.pose.stealHand;
+        A.reachBoard(ghost, G.ball);
+        if (handsOn(ghost, G.ball).length < 2) return;
+        probe('swipe', G.ball, [own[0], opp[0]], a.q);
+      }
+    }
+    function open() {
+      start([leader(0), leader(1)], true);
+    }
+    function rearm() {
+      G.phase = 'tip';
+      G.banner = null;
+      for (const p of G.players) neutral(p, p.x, p.y, p.face);
+    }
+    function probe(type, b, all, first) {
+      if (
+        j ||
+        G.phase !== 'live' ||
+        b.dead ||
+        G.replay ||
+        b.looseAlley ||
+        b.dishFrom != null ||
+        b.dunkDropFrom != null ||
+        (b.handleDrop && !b.poke)
+      )
+        return false;
+      if (
+        (G.needClear && type !== 'gather') ||
+        (type === 'drop' && b.wasShot) ||
+        (T.clock && G.shotClock < 0.32 && type !== 'board')
+      )
+        return false;
+      if (all.some((h) => all.some((o) => o.p === h.p && o.side !== h.side))) return false;
+      const hands = all.filter((h) => h.p === first),
+        opp = all.filter((h) => h.p.tm !== first.tm).sort((a, b) => a.d - b.d);
+      if (hands.length !== 1 || !opp.length || opp[1]?.p === opp[0].p) return false;
+      const h = hands[0],
+        o = opp[0];
+      if (
+        Math.abs(h.d - o.d) > 0.045 ||
+        [h, o].some(
+          (t) =>
+            t.p.stun ||
+            (type === 'gather'
+              ? false
+              : type === 'board'
+                ? !t.p.action?.reb
+                : t.p.z > 0.01 ||
+                  (t.p.action &&
+                    !(type === 'clasp' && t.p === first && t.p.action.type === 'fake') &&
+                    !(type === 'swipe' && t.p === o.p && t.p.action.type === 'steal'))),
+        )
+      )
+        return false;
+      const pair = [h.p, o.p].sort((a, b) => a.tm - b.tm),
+        strong = (p) => 0.38 * p.r.str + 0.27 * (p.r.hus ?? 0.7) + 0.2 * p.r.hnd + (0.15 * p.stam) / 100;
+      const diff = Math.abs(strong(first) - strong(o.p) + (o.d - h.d) * 0.9);
+      note('contact', {
+        typeOfBall: type,
+        owner: first.id,
+        action: first.action?.type || (first.catchHold ? 'catch' : 'hold'),
+        distances: [h.d, o.d],
+        ids: pair.map((p) => p.id),
+        diff,
+        score: G.score.slice(),
+        time: G.time,
+      });
+      if (diff > 0.2) return false;
+      for (const k of [h, o]) {
+        if (k.pose) k.p.pose.board = k.pose;
+        if (k.stretch) k.p.sq = k.stretch;
+        k.mark = PH.dishRig(k.p)['hand' + k.side];
+        k.power = strong(k.p);
+        const d = Math.hypot(k.p.x - b.x, k.p.y - b.y) || 1;
+        k.pull = [(k.p.x - b.x) / d, (k.p.y - b.y) / d, 0.65].map((v) => v * (0.036 + 0.05 * k.power));
+      }
+      late = b.poke?.by != null && G.time - b.poke.t <= game.K.stlPokeCredT ? G.players[b.poke.by] : null;
+      source = type === 'drop' ? (b.poke?.self || late ? G.players[b.poke.from] : T.missedPass) : type === 'board' ? null : first;
+      j = {
+        kind: type,
+        stage: 'grip',
+        t: 0,
+        hands: [h, o],
+        pair,
+        b,
+        owner: first,
+        off: G.off,
+        clock: G.shotClock,
+        origin: pos(b),
+      };
+      G.phase = 'grip';
+      b.state = 'ext';
+      b.vx = b.vy = b.vz = 0;
+      return true;
+    }
+    function grip(dt) {
+      const { b, hands, origin } = j;
+      j.t += dt;
+      // 两人试着向自己收，逐帧复核原手能否留在球上。尚未判争球就不能奖断、篮板或加时。
+      if (T.clock) G.shotClock = Math.max(0, G.shotClock - dt);
+      const a = smooth(j.t / 0.32),
+        valid = [];
+      // 从双方各自碰球的手位往自己方向回收。以两手各自的动作带球，手未贴住则不判。
+      const dirs = hands.map((h) => {
+        const move = h.pull.map((d) => d * a);
+        if (j.kind === 'board' || j.kind === 'gather') {
+          const p = h.p,
+            old = p.z;
+          p.z = Math.max(0, p.z + p.vz * dt - 0.5 * A.GP * dt * dt);
+          p.vz = p.z > 0 ? p.vz - A.GP * dt : 0;
+          h.delta = (h.delta || 0) + p.z - old;
+          move[2] += h.delta;
+        }
+        return move;
+      });
+      const weighted = dirs[0].map(
+        (d, k) => (d * hands[0].power + dirs[1][k] * hands[1].power) / (hands[0].power + hands[1].power),
+      );
+      [b.x, b.y, b.z] = origin.map((v, k) => v + weighted[k]);
+      for (const [i, h] of hands.entries()) {
+        const p = h.p;
+        const move = h.mark.map((v, k) => v + dirs[i][k] + (origin[k] - v) * a * 0.48);
+        p.pose.scoopHand = { side: h.side, local: A.scoopLocal(p, move) };
+        const dist = gap(PH.dishRig(p)['hand' + h.side], b);
+        if (h.clampBoth && p.pose.board) {
+          p.pose.board.center = A.scoopLocal(p, pos(b));
+          if (handsOn(p, b).length !== 2) continue;
+        }
+        if (dist <= PH.render.BALL_R) valid.push(h);
+      }
+      if (j.kind === 'clasp' && valid.length === 2 && handsOn(hands[1].p, b).length < 2) valid.pop();
+      if (j.kind === 'swipe' && valid.length === 2) {
+        const o = hands[1].p;
+        if (j.t >= 0.08) {
+          delete o.pose.stealHand;
+          A.reachBoard(o, b);
+          if (handsOn(o, b).length < 2) valid.pop();
+        }
+      }
+      if (valid.length !== 2) {
+        note('escape', { hands: valid.length });
+        source = late = null;
+        G.phase = 'live';
+        b.state = 'loose';
+        for (const h of hands) delete h.p.pose.scoopHand;
+        if (j.kind === 'swipe' || j.kind === 'gather' || j.kind === 'clasp') {
+          b.state = 'held';
+          b.holder = j.owner.id;
+          delete hands[1].p.pose.board;
+          if (hands[1].p.pose.passHands?.pressBall) delete hands[1].p.pose.passHands;
+        } else if (valid.length) A.pickup(valid[0].p);
+        else b.noPick = 0.035;
+        j = null;
+        return;
+      }
+      if (j.t >= 0.24 && hands.every((h) => h.p.z <= 0.01)) {
+        A.sfx('whistle');
+        A.banner('争球', j.pair.map((p) => p.arch.name).join(' 对 '), '#ffda65', 0.46);
+        note('held', { kind: j.kind, time: G.time, ids: j.pair.map((p) => p.id), sec: j.t });
+        j.clock = G.shotClock;
+        j.stage = 'whistle';
+        j.t = 0;
+        G.phase = 'whistle';
+      }
+    }
+    const Y = 7.1;
+    function neutral(p, x, y, face) {
+      Object.assign(p, {
+        x,
+        y,
+        z: 0,
+        face,
+        hasBall: false,
+        action: null,
+        speed: 0,
+        stun: 0,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        sq: 1,
+        sqv: 0,
+        armS: null,
+        armSv: null,
+        armHold: 0,
+        ghosts: null,
+        knock: null,
+        anim: 'idle',
+        animT: 0,
+        post: false,
+        stance: false,
+        grip: null,
+        gather: false,
+        boardGather: null,
+        blockGather: null,
+        alleyGather: null,
+        box: false,
+        pose: {
+          tilt: 0,
+          lean: 0.08,
+          lA: 0.11,
+          lB: 0.21,
+          lS: 0.05,
+          rA: 0.11,
+          rB: 0.21,
+          rS: 0.05,
+          aLp: 0.17,
+          aLq: 0.12,
+          aLe: 0.32,
+          aRp: 0.17,
+          aRq: 0.12,
+          aRe: 0.32,
+        },
+      });
+    }
+    function start(pair, opening) {
+      const kind = opening ? 'opening' : j.kind,
+        off = G.off,
+        clock = G.shotClock;
+      const ref = {
+        id: 9,
+        ctrl: 'cpu',
+        h: 1.84,
+        col: {
+          ...G.players[0].col,
+          jersey: ['#737b8c', '#e5e8f1'],
+          shorts: ['#111421', '#222932'],
+          shoe: ['#101420', '#383c4a'],
+          jerseyNo: null,
+          trim: '#181c2b',
+          pinstripes: '#242638',
+          kitPipe: null,
+          band: null,
+          sleeve: null,
+          tattoos: null,
+          beard: null,
+          style: 'short',
+          hair: '#201d24',
+          skin: ['#925234', '#c9794a'],
+          body: null,
+        },
+      };
+      neutral(ref, 0, Y + 0.54, -Math.PI / 2);
+      G.jumpRef = ref;
+      const b = (G.ball = {
+        x: 0,
+        y: Y,
+        z: 1.03,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        state: 'ext',
+        holder: -1,
+        spin: 0,
+        shot: null,
+        lastTouch: -1,
+        noPick: 0,
+        dead: false,
+        under: false,
+        trail: null,
+      });
+      G.phase = 'tip';
+      G.banner = null;
+      G.floats = [];
+      G.chk = null;
+      G.teamAsk = null;
+      G.needClear = false;
+      G.defCall = null;
+      const plans = [],
+        wings = [];
+      for (const p of pair) {
+        const sign = p.tm ? 1 : -1;
+        neutral(p, 0.58 * sign, Y, sign > 0 ? Math.PI : 0);
+        const opts = team(p.tm).filter((q) => q !== p);
+        opts.forEach((q, i) => {
+          neutral(
+            q,
+            i ? 2.85 : -2.85,
+            Y + sign * (i ? -1 : 1) * (0.89 + 0.22 * (1 - read(q))),
+            Math.atan2(sign * (i ? 1 : -1), i ? -2.85 : 2.85),
+          );
+          wings.push(q);
+        });
+        const v = leap(p),
+          est = upside(p),
+          timing = (A.rnd() - 0.5) * (0.13 + 0.24 * (1 - read(p)));
+        plans.push({ p, opts, v, delay: timing, est, sign });
+      }
+      const top = Math.max(3.52, ...plans.map((q) => q.est + 0.21)) + (A.rnd() - 0.5) * 0.14;
+      const rise = Math.sqrt((2 * (top - 1.85)) / A.GB);
+      for (const q of plans) q.when = rise + Math.sqrt((2 * Math.max(0, top - q.est)) / A.GB) - q.v / A.GP + q.delay;
+      j = { kind, stage: 'toss', opening, pair, off, clock, plans, wings, ref, b, rise, t: 0, top };
+      note('setup', { opening, ids: pair.map((p) => p.id), top, when: plans.map((q) => q.when) });
+    }
+    function reach(p, b, w = 0) {
+      p.pose.board = { center: A.scoopLocal(p, pos(b)), side: p.hand, trail: w, low: false };
+      const k = PH.dishRig(p);
+      return Math.min(gap(k.handL, b), gap(k.handR, b));
+    }
+    function tap(player, q) {
+      const { b, wings } = j;
+      const mates = q.opts.map((p) => ({
+        p,
+        room: Math.min(...wings.filter((o) => o.tm !== p.tm).map((o) => Math.hypot(o.x - p.x, o.y - p.y))),
+        grade: 0.6 * read(p) + 0.4 * p.r.hnd,
+      }));
+      for (const m of mates) m.rank = 0.21 * m.room + m.grade + (A.rnd() - 0.5) * 0.15;
+      const aim = mates.sort((a, b) => b.rank - a.rank)[0].p;
+      const T = 0.62,
+        err = 0.22 + (1 - read(player)) * 0.82 + 0.58 * (1 - clamp(player.z / 0.94));
+      const graze = Math.min(...j.plans.filter((o) => o !== q).map((o) => o.dist ?? 1));
+      const pressure = clamp((0.34 - graze) / 0.22);
+      const dir = aim.y - Y - Math.sign(aim.y - Y) * pressure * (0.15 + 0.8 * A.rnd());
+      b.vx = (aim.x * 0.93 + (A.rnd() - 0.5) * err * 1.35) / T;
+      b.vy = (dir + (A.rnd() - 0.5) * err * 2) / T;
+      b.vz = (aim.h * 0.74 - b.z) / T + 0.5 * A.GB * T;
+      b.lastTouch = player.id;
+      j.by = player;
+      j.stage = 'flight';
+      j.air = 0;
+      j.take = pos(b);
+      note('tap', {
+        id: player.id,
+        target: aim.id,
+        dist: q.dist,
+        z: b.z,
+        dt: j.t - 0.84 - j.rise,
+        peak: player.z,
+        handR: PH.render.BALL_R,
+      });
+    }
+    function resume() {
+      const { control: p, clock, off, opening, kind } = j;
+      G.jumpRef = null;
+      const own = p.tm;
+      // 延迟结算捅松和传丢，轮换换人前对原球员记一次。跳球本身不产生抢断。
+      if (source && own !== source.tm) {
+        G.stats[source.id].tov++;
+        if (late?.tm === own) G.stats[late.id].stl++;
+      }
+      source = late = j = null;
+      const remain = opening || own !== off ? T.clock : kind === 'board' ? Math.max(clock, Math.min(T.clock, 14)) : clock;
+      for (const q of G.players) neutral(q, q.x, q.y, q.face);
+      check(own, opening ? '跳球 · 首攻' : '争球 · 重新发球', opening, remain);
+      note('restart', { tm: own, off, opening, clock, now: G.shotClock });
+    }
+    function tick(dt) {
+      if (!j) return false;
+      if (j.stage === 'grip') {
+        grip(dt);
+        return true;
+      }
+      j.t += dt;
+      if (j.stage === 'whistle') {
+        if (j.t > 0.47) start(j.pair, false);
+        return true;
+      }
+      if (j.stage === 'control') {
+        const { control: p, b, source } = j;
+        j.hold += dt;
+        const mix = smooth(j.hold / 0.23);
+        // 首次触球后向胸前卸力，检测真手位是否持续接触。第二只手合上再定权。
+        const target = [p.x + 0.38 * Math.cos(p.face), p.y + 0.38 * Math.sin(p.face), p.z + 0.68 * p.h];
+        [b.x, b.y, b.z] = source.map((x, i) => x + (target[i] - x) * mix);
+        p.pose.lean = 0.14 * (1 - mix) + 0.06;
+        p.pose.lA = p.pose.lA * 0.81 + 0.024;
+        p.pose.rA = p.pose.rA * 0.81 + 0.024;
+        for (const q of j.wings)
+          if (q !== p) {
+            delete q.pose.board;
+            q.pose.lean = 0.08;
+          }
+        const dist = reach(p, b),
+          both = handsOn(p, b).length === 2;
+        j.tight = both ? j.tight + dt : 0;
+        if (!j.secured && (dist > PH.render.BALL_R || j.hold >= 0.32)) {
+          note('bobble', { id: p.id, dist });
+          j.stage = 'flight';
+          b.vx = j.velocity[0] * 0.33;
+          b.vy = j.velocity[1] * 0.33;
+          b.vz = -0.6;
+          j.exclude = p;
+          j.blockUntil = j.air + 0.12;
+          return true;
+        }
+        if (!j.secured && j.tight >= 0.08 && mix > 0.8) {
+          j.secured = true;
+          note('catch', { id: p.id, tm: p.tm, dist, by: j.by.tm, clock: G.shotClock, two: j.tight });
+        }
+        if (j.hold > 0.36 && j.secured) resume();
+        return true;
+      }
+      const { ref, b, plans, rise } = j,
+        t = j.t - 0.84;
+      ref.y = Y + 0.52 + 1.56 * smooth(t / 0.65);
+      ref.x = -1.32 * smooth(t / 0.65);
+      ref.pose.lean = 0.1 + 0.2 * Math.sin(Math.PI * clamp(j.t / 0.84));
+      ref.pose.lA = 0.14 + 0.3 * Math.sin(17 * t) * Math.sin(Math.PI * clamp(t / 0.68));
+      ref.pose.rA = 0.3 - ref.pose.lA;
+      if (t < 0) {
+        b.z = 1.21 - 0.2 * smooth((j.t - 0.22) / 0.36) + 0.84 * smooth((j.t - 0.58) / 0.26);
+        reach(ref, b);
+        return true;
+      }
+      if (!j.launched) {
+        j.launched = true;
+        A.sfx('whistle');
+        note('toss', { z: b.z });
+      }
+      if (t < 0.35)
+        reach(ref, { x: ref.x, y: ref.y - 0.48, z: 1.85 + 0.4 * Math.sin((Math.PI * t) / 0.35) - 0.68 * smooth(t / 0.35) });
+      else delete ref.pose.board;
+      if (j.stage === 'toss') {
+        b.z = j.top - 0.5 * A.GB * (t - rise) ** 2;
+        b.vz = A.GB * (rise - t);
+        b.spin += dt * 5;
+      }
+      const got = [];
+      for (const q of plans) {
+        const { p, v, when, sign } = q,
+          s = t - when;
+        const crouch = smooth((s + 0.18) / 0.12) * (1 - smooth((s + 0.055) / 0.1));
+        if (s > 0 && !q.up) {
+          p.stam = Math.max(0, p.stam - game.ST.jump);
+          note('jump', { id: p.id });
+          q.up = true;
+        }
+        p.z = s > 0 ? Math.max(0, v * s - 0.5 * A.GP * s * s) : 0;
+        p.vz = p.z > 0 ? v - A.GP * s : 0;
+        p.sq = 1 - 0.18 * crouch + 0.11 * clamp(p.z / 0.75);
+        p.pose.lean = 0.07 + 0.31 * crouch;
+        p.pose.lA = 0.14 + 0.46 * crouch + 0.29 * p.z;
+        p.pose.lB = 0.25 + 0.6 * crouch + 0.33 * p.z;
+        p.pose.rA = 0.09 + 0.44 * crouch + 0.16 * p.z;
+        p.pose.rB = 0.24 + 0.59 * crouch + 0.34 * p.z;
+        if (s > -0.08 && p.z > 0) {
+          p.x = sign * (0.58 - 0.23 * clamp(s / 0.29));
+          const c =
+            j.stage === 'toss'
+              ? b
+              : {
+                  x: j.take[0] + clamp(j.air / 0.25) * 0.37 * Math.sign(b.vx),
+                  y: Y + 0.22 * Math.sign(b.vy),
+                  z: j.take[2] - 0.9 * clamp(j.air / 0.26),
+                };
+          q.dist = reach(p, c, 1);
+          if (j.stage === 'toss' && t >= rise && q.dist <= PH.render.BALL_R) got.push(q);
+        } else delete p.pose.board;
+      }
+      if (j.stage === 'toss') {
+        if (got.length) {
+          got.sort((a, b) => a.dist - b.dist || b.p.z + b.p.h - (a.p.z + a.p.h));
+          tap(got[0].p, got[0]);
+        } else if (b.z < 1.8) {
+          note('retoss');
+          start(j.pair, j.opening);
+        }
+        return true;
+      }
+      j.air += dt;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      b.z += b.vz * dt - 0.5 * A.GB * dt * dt;
+      b.vz -= A.GB * dt;
+      b.spin += dt * 10;
+      if (b.z < PH.render.BALL_R) {
+        b.z = PH.render.BALL_R;
+        b.vz = Math.abs(b.vz) * 0.55;
+        b.vx *= 0.46;
+        b.vy *= 0.46;
+      }
+      const catches = [];
+      for (const p of j.wings) {
+        const lead = Math.min(0.28, Math.max(0, 0.54 - j.air)) * read(p);
+        const dx = b.x + b.vx * lead - p.x,
+          dy = b.y + b.vy * lead - p.y,
+          d = Math.hypot(dx, dy);
+        p.face = Math.atan2(dy, dx);
+        const step = Math.min(Math.max(0, d - 0.4), dt * (1.5 + 2.35 * (p.r.spd || 0.6)));
+        if (j.air > 0.22 - 0.12 * read(p) && d > 0.01 && dx * p.x > -p.x * p.x - 0.8 && b.vx * p.x > 0) {
+          const nx = p.x + (step * dx) / d,
+            ny = p.y + (step * dy) / d;
+          const obstacle = j.wings.find((w) => w !== p && Math.hypot(nx - w.x, ny - w.y) < 0.57);
+          if (!obstacle) {
+            p.x = nx;
+            p.y = ny;
+          } else {
+            const away = Math.atan2(ny - obstacle.y, nx - obstacle.x);
+            p.x = obstacle.x + 0.57 * Math.cos(away);
+            p.y = obstacle.y + 0.57 * Math.sin(away);
+          }
+          p.pose.lean = 0.12 + 0.12 * clamp(step / 0.06);
+          p.pose.lA = 0.22 + 0.34 * Math.sin(j.air * 19);
+          p.pose.rA = 0.22 - 0.34 * Math.sin(j.air * 19);
+        }
+        if (d < 1.52 && !(p === j.exclude && j.air < j.blockUntil)) {
+          const dist = reach(p, b);
+          if (dist <= PH.render.BALL_R) catches.push({ p, dist });
+        }
+      }
+      if (catches.length) {
+        const { p, dist } = catches.sort((a, b) => a.dist - b.dist)[0];
+        j.control = p;
+        j.hold = 0;
+        j.stage = 'control';
+        j.source = pos(b);
+        j.velocity = [b.vx, b.vy];
+        j.tight = 0;
+        j.secured = false;
+        b.vx = b.vy = b.vz = 0;
+        note('touch', { id: p.id, tm: p.tm, dist });
+      } else if (j.air > 1.8) {
+        note('retoss');
+        start(j.pair, j.opening);
+      }
+      return true;
+    }
+    return {
+      open,
+      rearm,
+      probe,
+      consider,
+      settle,
+      clearReach,
+      tick,
+      active: () => !!j,
+      get stage() {
+        return j?.stage;
+      },
+    };
+  };
+})(window.PH);

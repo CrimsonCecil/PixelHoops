@@ -186,6 +186,11 @@ function reviewGame(PH,start,index,draw) {
 }
 if(typeof module!=='undefined'&&require.main===module){
   const path=require('node:path'),pos=process.argv.indexOf('--root');
-  const {start}=require(path.resolve(pos>0?process.argv[pos+1]:path.join(__dirname,'..'),'qa/brain-teamwork.cjs'));
-  console.log(JSON.stringify(reviewGame(PH,start,Number(process.argv[2]))));
+  const root=path.resolve(pos>0?process.argv[pos+1]:path.join(__dirname,'..'));
+  const {start}=require(path.join(root,'qa/brain-teamwork.cjs'));
+  const jump=path.join(root,'js/managerjump.js');
+  if(require('node:fs').existsSync(jump))require(jump);
+  const jumps=[];
+  PH.T3.onJump=(type,data)=>jumps.push({type,time:PH.game.G.time,...data});
+  console.log(JSON.stringify({...reviewGame(PH,start,Number(process.argv[2])),jumps}));
 }
