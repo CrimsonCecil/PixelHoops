@@ -3471,8 +3471,8 @@
     if ((G.sd || (G.glen > 0 && G.gclock <= 0)) && G.score[0] !== G.score[1]) return G.score[0] > G.score[1] ? 0 : 1;
     return -1;
   }
-  function foulsOn(pl, shooting = false) {
-    return G.fouls && (G.mode === 'cpu' || G.mode === '2p' || shooting && G.mode === 't3') && G.phase === 'live' &&
+  function foulsOn(pl, allowThree = false) {
+    return G.fouls && (G.mode === 'cpu' || G.mode === '2p' || allowThree && G.mode === 't3') && G.phase === 'live' &&
       G.off === TM(pl) && !G.ball.dead && !G.needClear && G.illId !== pl.id && !G.tips;
   }
   // 防守意识：防守稳定性 + 防守 + 横移（提前到位）
@@ -3489,11 +3489,29 @@
     const base = K.foulCharge - K.foulChargeSlope * Math.max(0, edge - K.foulChargeEdge);
     return clamp(base * chargeSet(df, pl) * Math.max(0, 1 + K.foulChargeIQ * (read - 0.65)) * bk(df, 'clamps', K.foulChargeBdg), 0, 1);
   }
-  function charge(pl, df, a, driveRating = pl.r.lay) {
+  // 经理人地面强撞。按进攻人自身的冲入速度归责，防守人随退仍可占位，迎面扑上或刚横切进来的除外。
+  function driveCharge(pl, df, nx, ny) {
+    if (G.mode !== 't3' || !PH.T3?.T?.manager || !pl.hasBall || pl.post || pl.z > .05 ||
+        df.z > .05 || df.action?.type === 'block' || df.stun > 0 || pl.stun > 0 ||
+        bodyProtected(pl) || bodyProtected(df)) return false;
+    const into = pl.vx * nx + pl.vy * ny, retreat = df.vx * nx + df.vy * ny;
+    const speed = Math.hypot(pl.vx, pl.vy), impact = into - retreat;
+    if (into < 3.6 || impact < K.bdFallV || into < .70 * speed || retreat < -Math.min(1.6, .35 * into) ||
+        -(nx * Math.cos(df.face) + ny * Math.sin(df.face)) < .55) return false;
+    // 沿当前速度回推 0.1 秒，确认防守人的躯干已在突破路径内。
+    const cross = (x, y) => (x * pl.vy - y * pl.vx) / speed;
+    const side = cross(df.vx, df.vy);
+    if (Math.abs(side) > 3.6 || Math.abs(cross(df.x - pl.x, df.y - pl.y) - .1 * side) > .7) return false;
+    const a = pl.action;
+    return charge(pl, df, a, a?.type === 'dunk' ? pl.r.dunk : pl.r.lay, into);
+  }
+  function charge(pl, df, a, driveRating = pl.r.lay, driveSpeed = 0) {
     const airDunk = a?.type === 'dunk' && !a.inSteps && !!a.dkLaunch;
-    if (!foulsOn(pl, airDunk) || a?.chargeChecked || airDunk && airDunkDefense(pl, df, a)?.kind !== 'set') return false;
-    if (a) a.chargeChecked = true;
-    const p = chargeOdds(pl, df, driveRating);
+    if (!foulsOn(pl, airDunk || driveSpeed > 0) || a?.chargeChecked || airDunk && airDunkDefense(pl, df, a)?.kind !== 'set') return false;
+    const odds = chargeOdds(pl, df, driveRating);
+    if (a && (!driveSpeed || odds > 0)) a.chargeChecked = true;
+    // 地面强撞按自身冲入速度加权，防守意识、力量差和合理冲撞区继续由 chargeOdds 统一处理。
+    const p = driveSpeed ? Math.min(.88, odds * clamp(1.06 + .06 * (driveSpeed - 3.6), 1.06, 1.26)) : odds;
     if (p <= 0 || rnd() >= p) return false;
     G.stats[pl.id].pf = (G.stats[pl.id].pf || 0) + 1;
     pl.action = null;
@@ -4393,6 +4411,7 @@
     const nx = dx / d, ny = dy / d;
     if ((nx * mx + ny * my) / ml < 0.25) return;
     if (air) a.cAir = true; else a.cHit = true;
+    if (!air && driveCharge(f, o, nx, ny)) return;
     const sp = air ? 5 : ml, dk = a.type === 'dunk';
     // V4.5 反向对抗：对抗值大幅占优 → 被撞倒的是防守人（倒地 / 踉跄），终结照常完成；接近时走下面原来的逻辑
     if (K.ctThruP > 0 || K.ctThruPM > 0) {
@@ -4421,7 +4440,8 @@
       if (!air && (big || adv >= 0.7)) bodyResultVoice(f, o);
       return;
     }
-    a.foulContact = o.id;
+    // 收步已判过的合法冲撞不能在出手时反吹阻挡。后续空中身体接触和打手仍独立记录。
+    if (air || !a.chargeChecked) a.foulContact = o.id;
     // 略去重复的撞退或挤偏，起跳后仍有出手干扰、盖帽和犯规判定。
     if (adv > -0.25 ? bodyProtected(f) || bodyProtected(o) : !guardBodyLoss(f)) return;
     if (air && dk && f.z > 0.15) {
@@ -7941,7 +7961,7 @@
     const na = f.action; na.alley = a.alley; na.cHit = true; na.foulContact = a.foulContact; na.shotTouches = a.shotTouches; na.airBody = a.airBody; na.bump = Math.max(na.bump || 0, bump); na.run0 = a.run0; na.dk0 = a.name; na.fumbleChecked = a.fumbleChecked;
     // 改上篮仍是同一次起跳，已经判过的封盖和出球机会不能重掷。
     if (G.mode === 't3' && !a.alley) {
-      for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN', 'dishRoll']) na[key] = a[key];
+      for (const key of ['blockRolls', 'entryGuard', 'jpRead', 'jpB', 'jpN', 'dishRoll', 'chargeChecked']) na[key] = a[key];
     } else if (G.mode === 't5' && a.jpChk) na.jpChk = true;
     if (now) { na.wp.length = 0; layMeter(na); }
     if (!held && f.ctrl !== 'cpu') na.rearm = true;
@@ -16928,6 +16948,8 @@
         const adv = (Math.log(Pm / Po) * K.bdLog + K.bdFat * (fatOf(mv) - fatOf(ot)) + (mv.box ? K.bdStA : 0) - (ot.box ? K.bdStB : 0) + K.bdSpd * (vn - 3) / 3 + (rnd() + rnd() + rnd() - 1.5) * K.bdRnd) * fz;
         const A = Math.abs(adv), win = adv >= 0 ? mv : ot, los = win === mv ? ot : mv, sgn = los === ot ? s : -s;
         bodyCost(win, I * 0.6, false, win === df ? resistCost(df, hd) : 1); bodyCost(los, I, A >= K.bdT1, los === df ? resistCost(df, hd) : 1);
+        // 收步由 finContact 判定，运球冲撞在胜负反馈前只判一次。
+        if (hd && (!hd.action || hd.action.type === 'move') && driveCharge(hd, df, hd === a ? nx : -nx, hd === a ? ny : -ny)) return;
         if (A < K.bdT1) {
           // 势均力敌：双方各退一小步，保留原恢复时间。
           evenBodyBump(a, c, nx, ny, vn, ai, ci);

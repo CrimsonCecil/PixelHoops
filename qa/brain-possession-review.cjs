@@ -24,7 +24,7 @@ function reviewGame(PH,start,index,draw) {
   const {game,T3}=PH,{G}=game,{T}=T3;
   const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y),range=p=>game.distHoop(p),round=n=>+n.toFixed(4);
   const gap=p=>Math.min(...G.players.filter(q=>q.tm!==p.tm&&!q.off).map(q=>d(p,q)));
-  const P=[],shots=[],screens=[],drives=[],moves=[],losses=[],rounds=[],dish=[],attempts=[],touches=[];
+  const charges=[],P=[],shots=[],screens=[],drives=[],moves=[],losses=[],rounds=[],dish=[],attempts=[],touches=[];
   start(keys,attack,seed,21);
   const M=G.players;
   if(!T.brain||M.some((p,j)=>p.arch.key!==keys[j]))throw Error('阵容或模式错误');
@@ -73,7 +73,17 @@ function reviewGame(PH,start,index,draw) {
         pressure(h,depth);
       }
     }else if(!h||!live)cur=run=ball=guard=shotAt=null;
+    const prevStop=G.foulStop;
     T3.tick(1/60,{});
+    if(G.foulStop?.charge && G.foulStop!==prevStop){
+      const {offender,id}=G.foulStop;
+      charges.push({f,t:round(G.time),n:R?.n,offender,defender:id});
+    }
+    if(prevStop?.charge && !G.foulStop){
+      const c=charges.at(-1);
+      ensure(c && G.phase==='check' && G.off===M[c.defender].tm && box[c.offender].tov===before[c.offender][3]+1);
+      c.restart=f;
+    }
     if(draw)draw(f,G);
     const play=T.pick,now=G.time,lp=T.lastPass;
     if(now===t)continue;
@@ -182,7 +192,7 @@ function reviewGame(PH,start,index,draw) {
   return {index,seed,keys,lineup:keys.join('/'),group,attack,score:G.score.join('-'),time:round(G.time),
     box:M.map((p,i)=>({key:keys[i],name:p.arch.name,...Object.fromEntries(['pts','fga','fg','tpa','tp','ast','tov','stl','blk','oreb','fta','ftm'].map(k=>[k,box[i][k]||0]))})),
     tov:sum('tov'),contact:screens.length,actual:actual.length,hard:actual.filter(l=>(l.effectiveContest??l.contest)>.7).length,
-    screens,passes:P,shots,drives,moves,dish,attempts,touches,losses,rounds};
+    charges,screens,passes:P,shots,drives,moves,dish,attempts,touches,losses,rounds};
 }
 if(typeof module!=='undefined'&&require.main===module){
   const path=require('node:path'),pos=process.argv.indexOf('--root');
