@@ -129,3 +129,13 @@ PH.TUNE.set('l1_t3AlleyRoll',0);
 const low = replay({who:'nash',probe:{seed:101}});
 assert(low.to===2 && low.catch===2 && low.pass==='bounce',JSON.stringify(low));
 PH.TUNE.reset('l1_t3AlleyRoll');
+
+// 可追加 --profile C1.json。防守人的移动时机随配置改变，球刚过肩的低段仍须检查。
+const profile = process.argv.indexOf('--profile');
+if (profile>=0) {
+  PH.TUNE.load(JSON.parse(require('node:fs').readFileSync(process.argv[profile+1],'utf8')));
+  const trap = replay({who:'nash'}), wing = replay({who:'nash',mark:'open'});
+  assert(trap.at>0 && trap.to===2 && trap.catch===2 && trap.finish,JSON.stringify(trap));
+  assert(wing.to===1 && wing.catch===1,JSON.stringify(wing));
+  console.log('PASS 指定配置下的贴身包夹与侧翼空位',{trap,wing});
+}
