@@ -2747,6 +2747,7 @@
     const motion = windup && !alley && !exchange && !flash && PH.PassMotion.styles[kind];
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to,motion && kind);
     const badgeState = dish ? dish.badgeState : PH.B5 ? PH.B5.passState(from, to, kind) : null;
+    const postOut = !!from.post;
     from.hasBall = false; from.post = false;
     if (!windup && !flash && !air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
     // 接球人正跑向自己的无球点位：提前量不超过他离那个点的距离，球不会传到他要停下的位置后面
@@ -2765,7 +2766,7 @@
     }
     const outside = !air && !alley && T.manualRoll?.s === to && popRead(from);
     const manualPop = !!outside && outside.s === to && !outside.blocked;
-    T.pass = { from, to, kind, flash, air, groundFake: !!dish && !dish.jump, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
+    T.pass = { from, to, kind, flash, air, postOut, groundFake: !!dish && !dish.jump, route, manualPop, pointC: A.highPostPass(from, GM.distHoop(from)), fromSpot: { x: from.x, y: from.y },
       x: b.x, y: b.y, z: b.z, x0: b.x, y0: b.y, z0: b.z, t: -windup, windup, duration, error, ap, tz: aim.z,
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (dish?.source==='layup'||dish?.source==='dunk') T.pass.finishFeed=true;
@@ -3374,7 +3375,7 @@
           catchRun ? '接应质量↑' : undefined);
       }
     }
-    T.lastPass = { from, to, at: G.time, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
+    T.lastPass = { from, to, at: G.time, postOut: P.postOut, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
     if (P.finishFeed) T.lastPass.finishFeed=true;
     T.lastPass.catchDist = GM.distHoop(to);
     if (P.pose0) T.lastPass.receive = kind;
@@ -4814,8 +4815,14 @@
     if (set.kind==='dream') {
       const n=(p.postFakeN||0)-set.fakes;
       if (R.bite && f.lay && R.side?.clear>=0.84 && f.d<=3.1 && p.r.lay>=0.73) return lay('under');
-      if (n<2 && p.post && R.near<1.65 && !R.bite && (n===0||!T.clock||G.shotClock>=3.65))
-        return shot('fake',n===0?set.side:-set.side);
+      // 实际收球虚晃才换肩。防守不跳、没有退开、时间和体力都够时再接下一拍。
+      const again = !set.beats || GM.postFakeAllowed(p) && p.stam>16+4*n &&
+        (!T.clock || G.shotClock>=3.1+.55*n) && (n<2 || R.near<1.35 && f.d<=3.1 && R.side?.clear>=.84);
+      if (n<(set.beats||2) && again && p.post && R.near<1.65 && !R.bite && (n===0||!T.clock||G.shotClock>=3.65)) {
+        const step = shot('fake',n%2?-set.side:set.side);
+        if (set.beats && step.fake) step.o.postFakeBeat=n+1;
+        return step;
+      }
       return shot(escape());
     }
     if (set.kind==='turn'||set.kind==='face') {
