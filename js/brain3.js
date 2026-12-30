@@ -2564,6 +2564,8 @@
     const mark = nearest(defs.filter(q=>(q.visible || bias && set && q.age<9) && (q.stun<.1 || p.pushed) && q.screened<.1 &&
       along(q)>.18-.16*bias && Math.abs(across(q))<1.02+.37*bias),p);
     if (!mark || !set && mark.z>.12) return;
+    // 偶尔背打的后卫只顶住正面错位，不背向侧面扑来的对手放弃虚步。
+    if (!set && r.post<.72 && !interior(p) && Math.abs(across(mark))>.85) return;
     // 高位只在迎面贴防时侧身护球，留有空间就继续向内运。
     if (d>6.15 && !set && dist(p,mark)>(d>6.78?1.42:1.72)) return;
     const bodyUp = r.hnd<.58 && Math.abs(across(mark))<.7 && d>3 && speed(p)<3;
@@ -4258,10 +4260,13 @@
       const freeToPost = !urgency && !p.dead && !p.stepped && !mem.feint && !link && !following &&
         !view.manualWall && !view.pick?.exchange && !p.exchange && !pendingRoll;
       // 擅长低位的球员在要位区已接到球时，继续由身体接触决定是否背推。
-      const seek = bias && !firstStepOpen && !(view.afterCheck && view.core===p.id && p.play.post<.75) && !(arcCatch && (r.three>=.8 || likelyGap>1.55)) && freeToPost && !exchangeStart && !easyFeed && !mem.low && !pressured && !view.pick && !action &&
+      // 已有接投或运入中投区的空当，保留第一步和紧接的急停。
+      const enterMid = r.three<.77 && r.mid>=.8 && r.mid>r.three+.08 && p.play.post<.75 &&
+        (mem.arcCatch && (stepInside || age<1.2) || p.receiving && d>5.25 && gap>2);
+      const seek = bias && !enterMid && !firstStepOpen && !(view.afterCheck && view.core===p.id && p.play.post<.75) && !(arcCatch && (r.three>=.8 || likelyGap>1.55)) && freeToPost && !exchangeStart && !easyFeed && !mem.low && !pressured && !view.pick && !action &&
         !(canDunk && (!rim.blocked && cost<.25 || d<2.25)) && !attacking && !runway && !readClear && !reset && !paintProbe && p.stam>20 && clock>3.4 &&
         view.requested==null && age<2.7 && stalled<.72 && !(signal==='pick' && rollMan);
-      if (seek && d>3.6 && d<10.5 && (!clear || d>5.8 && gap<2.4) && !(open && inRange && shotSkill>.74)) {
+      if (seek && r.post>=.72 && d>3.6 && d<10.5 && (!clear || d>5.8 && gap<2.4) && !(open && inRange && shotSkill>.74)) {
         const side = Math.sign(p.x) || (around?.x>0 ? -1 : 1);
         // 盯防贴上三分线时从侧面入位，不在弧顶直接转身。
         const across = around && (around.y-p.y)*h.x-(around.x-p.x)*h.y;
@@ -4271,7 +4276,7 @@
           add('move',.68+.78*bias+.12*(old?.route==='postEntry')-.12*stalled,
             '偏好背打，运向侧面找接触点',{route:'postEntry',target,sprint:d>6.6});
       }
-      const lowMatch = d<=3.95 && interior(p) || d<=5.25 && !usingScreen && !open && !clear && !canDunk;
+      const lowMatch = d<=3.95 && interior(p) || !enterMid && d<=5.25 && !usingScreen && !open && !clear && !canDunk;
       const bodyUp = seek && (!clear || d>2.6 && gap<1.42 && !attack.beat ||
         p.play.post>=.75 && d<5.25 && gap<1.75 && !attack.beat) &&
         (!open || !inRange || shotSkill<.75 || gap<1.85);

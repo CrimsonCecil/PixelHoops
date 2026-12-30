@@ -68,14 +68,6 @@ function observation(p){
  cur.minD=Math.min(cur.minD??Infinity,round(d));
  if(d<=5.5 && p.y< A.HOOP.y)cur.low=true;
  if(d<=3.95)cur.paint=true;
- if(p.post && !a){
-   if(!cur.post){cur.startGap=round(Math.min(...G.players.filter(q=>q.tm!==p.tm).map(q=>Math.hypot(q.x-p.x,q.y-p.y))));cur.d0=round(d);cur.first=frame;cur.fromX=round(p.x);cur.fromY=round(p.y)}
-   if(cur.last!==frame-1){run=0;runDepth=d}
-   cur.post++;
-   cur.streak=Math.max(cur.streak||0,++run);
-   cur.last=frame;cur.push=round(Math.max(cur.push||0,runDepth-d));
-   if(cur.push>.45)cur.deep=true;
- }
  if(a!==prevAction && a){
    if(a.type==='move'){if(a.kind?.startsWith('post'))cur.postStep=true;else cur.moves++}
    if(a.type==='shot' || a.type==='layup'||a.type==='dunk'){
@@ -92,7 +84,20 @@ function observation(p){
 for(frame=0;frame<72000&&G.phase!=='over';frame++){
  const owner=T3.holder(), before=T.lastPass, stats=G.stats.map(s=>[s.ast,s.fga,s.fg,s.tov,s.tpa]);
  if(G.phase==='live'&&!G.needClear&&owner)observation(owner);else close('loose');
+ // 和打法监测一样，在推进前读姿态，只累计比赛时钟确实走过的帧。
+ const time=G.time,back=cur && owner.post && !owner.action;
+ const d=back&&game.distHoop(owner),x=back&&round(owner.x),y=back&&round(owner.y);
+ const gap=back&&!cur.post&&round(Math.min(...G.players.filter(q=>q.tm!==owner.tm).map(q=>Math.hypot(q.x-owner.x,q.y-owner.y))));
  T3.tick(1/60,{});
+ if(G.time===time)continue;
+ if(back){
+   if(!cur.post){cur.startGap=gap;cur.d0=round(d);cur.first=frame;cur.fromX=x;cur.fromY=y}
+   if(cur.last!==frame-1){run=0;runDepth=d}
+   cur.post++;
+   cur.streak=Math.max(cur.streak||0,++run);
+   cur.last=frame;cur.push=round(Math.max(cur.push||0,runDepth-d));
+   if(cur.push>.45)cur.deep=true;
+ }
  if(cur && T.brain.last){
    const c=T.brain.last[owner.id];
    if(c){
@@ -114,15 +119,17 @@ for(frame=0;frame<72000&&G.phase!=='over';frame++){
  if(T.pass && T.pass!==prevPass){
    const pass=T.pass;
    if(cur && pass.from.id===cur.id){
-     cur.to=keys[pass.to.id];cur.postOut=!!pass.postOut;cur.pm=pass.badgeState?.postpm||0;cur.inPost=!!cur.post && frame-cur.last<=1;
+     cur.to=keys[pass.to.id];cur.postOut=!!pass.postOut;cur.pm=pass.badgeState?.postpm||0;cur.inPost=!!back;cur.released=pass.t>=0;
      cur.kind=pass.kind;cur.wait=cur.last==null?null:frame-cur.last;cur.passAt=frame;
      flight=cur;close('pass');
    }else flight=null;
    passCount++;
  }
+ if(prevPass&&flight&&prevPass.t>=0)flight.released=true;
  if(T.lastPass&&T.lastPass!==before&&flight&&T.lastPass.from.id===flight.id&&T.lastPass.to.arch.key===flight.to){
    flight.caught=true;flight.arcCatch=game.isThree(T.lastPass.to.x,T.lastPass.to.y);flight.catchAt=frame;flight.badgeIn=T.lastPass.to.b5in?.postpm||0;mark.set(T.lastPass,flight);flight=null;
  }
+ if(prevPass && prevPass!==T.pass && !T.pass)flight=null;
  prevPass=T.pass;
  for(let j=0;j<6;j++){
    const s=G.stats[j],was=stats[j];

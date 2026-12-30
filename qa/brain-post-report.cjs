@@ -23,7 +23,7 @@ function report(key,pref,items){
   return {key,pref,touches:N,post:n,pct:+(100*n/N).toFixed(2),continuous:count(t=>t.streak>=6),
     sustained:count(t=>t.streak>=18),cumulative18:count(t=>t.post>=18),push:count(t=>t.deep),step:count(t=>t.postStep),
     out:count(t=>t.postOut),outAst:count(t=>t.postOut&&t.assist),laterAst:count(t=>t.assist),
-    high:count(t=>t.d0>6.78),pass:count(t=>t.to),badge:count(t=>t.pm),assist:count(t=>t.pm&&t.assist),
+    high:count(t=>t.d0>6.78),pass:count(t=>t.to),released:valid.every(t=>!t.to||'released' in t)?count(t=>t.released):null,badge:count(t=>t.pm),assist:count(t=>t.pm&&t.assist),
     support:count(t=>t.postSpaceMove||t.postCutMove)};
 }
 const rows=Array.from(groups,([key,g])=>report(key,g.pref,g.items));
