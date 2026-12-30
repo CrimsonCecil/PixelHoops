@@ -458,6 +458,48 @@
   }
   const rimPocket = q => ({x:Math.sign(q.x)*1.02,y:H.y+.12});
 
+  function knownPlayers(view) {
+    const p=view.self;
+    const mates = [],
+      defs = [];
+    for (const q of view.others) {
+      const frames = q.age || 0;
+      const certainty = clamp(1 - frames / 45);
+      if (!certainty) continue;
+      const dt = Math.min(frames / 60, 0.3);
+      const known = {
+        ...q,
+        ...project(q, dt),
+        vx: q.vx * certainty,
+        vy: q.vy * certainty,
+        certainty,
+        visible: q.sight !== 'memory' && frames === 0
+      };
+      (q.tm === p.tm ? mates : defs).push(known);
+    }
+    return {mates,defs};
+  }
+
+  // 清球交回、传出球和高位挡拆后共用的回位路线。直达短角会与队友相撞时，
+  // 沿来球人身侧先绕回线内，再由本人根据下一帧视野判断是否能继续顺下。
+  function returnInside(p, ball, mates, defs) {
+    const side=Math.sign(p.x) || -Math.sign(ball?.x || 0) || 1;
+    const path = Math.min(.86,room(mates,p)-.12);
+    const aim = {x:side*3.7,y:10.55};
+    const safe = target => room(mates,target,.26)>1.85 && (!ball || dist(ball,target)>2.1) &&
+      lane(p,target,mates,.4)>path;
+    if (safe(aim)) return aim;
+    const forward=axis(p,H);
+    let best, score=-Infinity;
+    for (const across of [0,1.9,-1.9,3,-3]) {
+      const target=offset(p,forward,Math.min(3,dist(p,H)-3.5),across);
+      if (!safe(target) || dist(target,H)>dist(p,H)-.5 || Math.abs(target.x)>7.05 || target.y>13.25) continue;
+      const value=Math.min(2,room(defs,target,.3))+.65*clamp(lane(p,target,defs,.38))-.25*Math.abs(across);
+      if (value>score) { score=value; best=target; }
+    }
+    return best;
+  }
+
   // 只看自己眼里的持球人和防守脚步。领防还在追，另一人已向突破线收缩。
   function driveHelp(h, defs) {
     if (dist(h,H)>4.6 || scalar(h,axis(h,H))<2.15) return false;
@@ -2685,23 +2727,7 @@
       paintProbe.count++;
       paintProbe.seen = true;
     }
-    const mates = [],
-      defs = [];
-    for (const q of view.others) {
-      const frames = q.age || 0;
-      const certainty = clamp(1 - frames / 45);
-      if (!certainty) continue;
-      const dt = Math.min(frames / 60, 0.3);
-      const known = {
-        ...q,
-        ...project(q, dt),
-        vx: q.vx * certainty,
-        vy: q.vy * certainty,
-        certainty,
-        visible: q.sight !== 'memory' && frames === 0
-      };
-      (q.tm === p.tm ? mates : defs).push(known);
-    }
+    const {mates,defs}=knownPlayers(view);
     // 领防、补防和接应从同一份观察形成。运招和收步期间继续读场，能否换动作由执行窗口决定。
     const attack = own && readAttack(view, mem, defs, mates, h, d);
     const freeRim = own && d<2.65 && !attack.front.length && attack.crowd.length<2;
@@ -4500,8 +4526,8 @@
     }
     // 掩护结束后若正面被挡，先沿本侧绕回短角，再找传球角度。
     if (postUp && d>4.85 && !options.some(o=>o.route==='seal')) {
-      const target = {x:side*3.7,y:10.55};
-      if (room(mates,target,.26)>1.9 && dist(ball,target)>2.15 && lane(p,target,mates,.42)>.86)
+      const target = returnInside(p,ball,mates,defs);
+      if (target)
         add('move',.94,'从侧面跟进到短角',{route:'seal',target,sprint:p.stam>10});
     }
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
@@ -5371,11 +5397,9 @@
           } else if (p===pass.from && pass.t>=0 && !wall && !p.action && passerView && rimFinisher(passerView.self) &&
                      dist(p,H)>5.35 && !p.stun && !p.z) {
             // 高位交出球后就沿侧面跟进，不必等队友接稳才起步。
-            const side=Math.sign(p.x) || -Math.sign(spot?.x || 0) || 1;
-            const target={x:side*3.7,y:10.55};
-            const mates=passerView.others.filter(q=>q.tm===p.tm && q.age<10);
-            out[p.id]=lane(p,target,mates,.4)>.9 && (!spot || dist(target,spot)>2)
-              ? go(p,target.x,target.y,p.stam>10) : A.zeroInp();
+            const {mates,defs}=knownPlayers(passerView);
+            const target=returnInside(p,spot,mates,defs);
+            out[p.id]=target ? go(p,target.x,target.y,p.stam>10) : A.zeroInp();
           } else if (c?.kind === 'move' && p !== pass.from) {
             const aim = c.via || c.target;
             out[p.id] = go(p, aim.x, aim.y, c.sprint);

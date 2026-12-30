@@ -15,7 +15,7 @@ function insideTrial(PH) {
     m.plan({core:-1,attack,defense:'auto',switchRule:'auto'});
     const {config,bench}=m.begin();
     const slots=['hcoopemi01','mccollum',key,'y2005PHO_nash','y2005PHO_hmariosh01','y2005PHO_hstoudam01'].map(arch=>({arch,role:'cpu'}));
-    T3.start({...config,clock:24,target:21,brain:true,replay:false,slots},bench);
+    T3.start({...config,opening:[0,0],clock:24,target:21,brain:true,replay:false,slots},bench);
     A.checkStep(2);
     const P=G.players,h=P[0],q=P[2],marks=new Map(),now=30;
     Object.assign(G,{phase:'live',time:now,off:0,needClear:false,shotClock:clock,chk:null,intro:null,banner:null,clearOk:null,lastShot:null});
@@ -68,6 +68,25 @@ function verifyInside(PH) {
   const run=insideTrial(PH), rows=[];
   const check=(r,ok,msg)=>{if(!ok)throw Error(msg+' '+JSON.stringify(r));rows.push(r)};
   const low=r=>r.seq.some(([,a])=>a==='low');
+  // 交换球落位同时检查本人和对位人。改用射手、持球中锋或关闭 AI 大脑，保留原侧翼。
+  const {game,T3,manager:m}=PH,{G}=game;
+  for(const key of ['bwallace','gobert','capela','robwilliams','randle','jokic']){
+    for(const [i,brain] of [[1,true],[2,true],[2,false]]){
+      T3.stop();m.cancel();game.seed(721);
+      m.plan({core:0,attack:'auto',defense:'auto'});
+      const {config,bench}=m.begin();
+      const team=['hcoopemi01','mccollum','mccollum'];
+      team[i]=key;
+      const slots=team.concat(['harden','gordon','bwallace']).map(arch=>({arch,role:'cpu'}));
+      T3.start({...config,opening:[0,0],brain,replay:false,slots},bench);
+      const q=G.players[i],opp=[...T3.T.marks].find(([,p])=>p===q)?.[0];
+      const close=brain && !['randle','jokic'].includes(key);
+      const depth=Math.hypot(q.x,q.y-game.t5.HOOP.y);
+      check({key,i,depth,brain},G.phase==='check' && (close ? depth<4.5 && depth>3.2 : game.isThree(q.x,q.y)) &&
+        Math.sign(q.x)===(i===1?-1:1) && opp && Math.abs(opp.x-.9*q.x)<.01 &&
+        Math.abs(opp.y-q.y-game.K.t3hChk)<.01,'交换球两侧按射程落位，对位一起移动');
+    }
+  }
   const c1=PH.game.K.shotJump===.15 && PH.game.K.foulJump===.08;
   for(const side of [-1,1]) {
     for(const key of ['bwallace','gobert','capela','robwilliams']){
