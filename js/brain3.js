@@ -804,12 +804,11 @@
       let shotRoom = Math.min(catchRoom, closing + 0.18);
       // 突分和接球第一拍都要等队友真正出手。只用传球人看到的防守人和队友的接投节奏。
       // 投不出来时仍可接球突破、转移。顺下、空接和点名传球不按定点接投估价。
-      if ((p.gathering && !p.gathering.pull || p.finishFeed && p.receiving) && !requested && !cut && !oop &&
-          !inside && q.visible && q.ready && !q.human && F.catchShot && shotRoom>1.3 && depthAt<8.3) {
-        shotRoom = receiveRoom(view, q, foot, defs, arrival, shotRoom);
-      }
+      const catchLook = (p.gathering && !p.gathering.pull || p.finishFeed && p.receiving) && !requested && !cut && !oop &&
+          !inside && q.visible && q.ready && !q.human && F.catchShot && depthAt<8.3;
+      if (catchLook && shotRoom>1.3) shotRoom = receiveRoom(view, q, foot, defs, arrival, shotRoom);
       const threat = Math.max(
-        receiveThreat(q.r, depthAt, arc ? shotRoom : catchRoom, arc, cut, run, q.move, read, q.passIQ, catchRoom),
+        receiveThreat(q.r, depthAt, arc || catchLook ? shotRoom : catchRoom, arc, cut, run, q.move, read, q.passIQ, catchRoom),
         seal ? 0.46 + 0.4 * q.r.post : 0
       );
       // 绕肩后球从外侧离手，短传夹缝也看这一只手到实际接球点的距离。
@@ -920,11 +919,13 @@
             lead.receiveSpace>Math.max(1.62,F.airOpen) && lead.cost<.4 && lead.value>direct.value) return options.reverse();
         options.length=1; // 顺下不成立时，继续保留中长距离跳传的备选。
       }
-      if (!requested && p.gathering.pull && attack?.contest?.pressure>0 &&
+      // 上篮扑封到位也可越过封堵。高吊只送给近筐接应或切入人，保留回防与传线检查。
+      const bailout = !requested && p.gathering && p.busy==='layup' && p.gathering.step!=='floater' && p.gathering.scoopTime==null && q.visible && q.ready &&
+        (attack?.contest?.pressure>.36 || attack?.collapse>.42 && !p.gathering.starting) && room(defs,q)>1.85;
+      if (!requested && (p.gathering.pull && attack?.contest?.pressure>0 || bailout) &&
           (direct.blocked || direct.canRecover || direct.passLine<direct.passLimit+.08)) {
-        // 投篮手位够高，直传遇到封堵时还可以越过第一道防线。用同一套落点、回追与接球检查。
         if (length>5.4 && length<=8) route('skip');
-        if (length>2 && length<8.5 && room(defs,q)>1.32) route('lob');
+        if (length>2 && length<8.5 && room(defs,q)>1.32 && (!bailout || cut || depth<3.2)) route('lob');
         const score = o => o.blocked || o.canRecover || o.passLine<o.passLimit ? -Infinity : o.value;
         options.sort((a,b)=>score(b)-score(a));
       } else if (!requested && (attack?.contest?.pressure>.36 && p.gathering.airborne ||
@@ -1607,8 +1608,13 @@
         }
       }
       // 收步后，第二人正迎向落脚点时抢在他到位前出球。已经飞到筐下就走原有的封盖判断。
-      if (receiver>.12 && !p.gathering.starting && p.gathering.step!=='floater' &&
-          attack.d>1.18 && !p.gathering.late && (cover.pressure>.25 || attack.wall.length &&
+      const helping = receiver>.25 && p.gathering.foot && p.gathering.step==='normal' &&
+        attack.driving && defs.some(g=>g.id!==mem.primary && g.visible && g.stun<.08 &&
+          dist(g,H)<attack.d && dist(g,p)<2.65 && dist(project(g,.2),p.gathering.foot)<1.45 &&
+          scalar(g,axis(g,p.gathering.foot))>1.35);
+      const challenged = receiver>.2 && attack.driving && cover.count>0;
+      if (receiver>.12 && !p.gathering.starting && (p.gathering.step!=='floater' || challenged) &&
+          attack.d>1.18 && !p.gathering.late && (cover.pressure>.25 || helping || attack.wall.length &&
             (attack.trapped || attack.collapse>.34 || stopped || outside) || p.gathering.foot &&
               attack.front.some(g=>g.visible && g.id!==mem.primary &&
                 dist(project(g,.18),p.gathering.foot)<1.45 && scalar(g,axis(g,p.gathering.foot))>1.2))) {
@@ -3268,12 +3274,12 @@
       // 已经跑到自己擅长的空位时，比较接投和运投两种收益。开球、普通定点和已被追回的球不重复加分。
       const readyThree = arcRoom>0 ? arcRoom*(1.48+.52*(p.receiving ? p.play.spot : created ? p.play.pull : 0)*(1-closeout)) : -Infinity;
       // 接球时观察预计收脚点与回追。脚步要踩线或防守能追回时仍按原有投传突比较。
-      const arcCatch = p.fromPost && p.receiving && arcLook && !view.command && view.physics.catchShot && !p.stepped &&
+      const arcCatch = (p.fromPost || p.finishFeed) && p.receiving && arcLook && !view.command && view.physics.catchShot && !p.stepped &&
         shootingLane && outsideArc && plantArc && inRange && checked && !crowded &&
         closeRisk < (r.three>=.8 ? .75 : .42) && gap>2.08 && likelyGap>1.08 && releaseGap>.86 && speed(p)<6.3 && r.three>=.73
         ? (.94+.39*p.play.spot)*clamp((r.three-.66)/.12)*clamp((likelyGap-.86)/.48)*(1-.52*closeRisk) : 0;
-      // 从背身分出来的球优先兑现已经形成的空位或短切，外扑到位不强投。
-      const catchFinish = view.physics.catchShot && (p.fromPost || mem.spacingCatch && !p.finishFeed) && p.receiving && shootingLane && !view.command && !p.stepped &&
+      // 背身或收步分球后，优先把握已有的接投空间。回防及时仍可传球或突破。
+      const catchFinish = view.physics.catchShot && (p.fromPost || mem.spacingCatch) && p.receiving && shootingLane && !view.command && !p.stepped &&
         !outsideArc && !plantArc && d>3.25 && d<6.2 && gap>2.15 && releaseGap>1.1 && r.mid>=.75
         ? (.72+.4*p.play.pull)*clamp((likelyGap-.95)/.65)*(1-closeRisk) : 0;
       const creation = Math.max((stopThree > 0 ? Math.max(stopThree,offDribble) : offDribble) +
@@ -3941,10 +3947,16 @@
         (p.receiving || old?.route==='forward' || old?.route==='clear')
           ? clamp((.77-r.three)/.04)*clamp((entryTouch-r.three-.035)/.085) : 0;
       // 只在原直线突破候选上比较接分球后外扑留下的路线，不另外发一份移动指令。
-      const firstStepOpen = p.receiving && (catchFinish || p.fromPost && gap>1.8 && toRim>1.05 && attack.beat);
+      const firstStepOpen = p.receiving && (catchFinish || (p.fromPost || p.finishFeed) && gap>1.8 && toRim>1.05 && attack.beat);
       const takeLane = firstStepOpen && !urgency && !catchFinish && !arcCatch && !usingScreen && !view.command &&
         !view.pick && !pendingRoll && !link && !pressured && !action && !attacking && !p.dead && d>3.25 &&
         lane(p,H,mates,.3)>1.24 && !open && r.lay>=.74;
+      // 高倾向持球人可只运到制动点。走掩护时等到撞挡后，不抢队友的路线。
+      const runnerIntent = view.physics.floatFit*clamp((p.play.floater-.32)/.56);
+      const probeRunner = runnerIntent>.65 && !read && d>4.25 && d<7.6 && (!outsideArc || !shootingLane && !open) &&
+        clock>3.5 && !pressured && !p.post && !p.dead && p.stam>22 && !view.command &&
+        (!usingScreen || paired && screen.hit!=null && downhill>3 && !following) &&
+        defs.some(g=>g.visible && (dist(g,H)<4.8 || scalar(g,axis(g,H))>2.5) && g.stun<.12);
       const probing = age < 0.45 && gap > 1.25;
       // 变向过肩后评估真实的下一步。还在横移就先沿纵向收脚，再转入篮筐方向。
       const downhillRun = attack.beat && attack.driving && runway && !p.dead && !pressured &&
@@ -4014,6 +4026,15 @@
           const intent=clamp((p.play.floater-.32)/.36)*view.physics.floatFit;
           keepEdge=Math.max(keepEdge,1.36*intent*clamp((space-1.16)/1.1)*budget-burstEdge);
         }
+        if (probeRunner && !sign) {
+          const step=clamp(d-4.35,.42,1.35);
+          const at=offset(p,h,step), dt=step/Math.max(4.5,downhill);
+          const gapAt=Math.min(room(mates,at,dt),room(defs,at,dt));
+          if (lane(p,at,defs,dt)>.9 && gapAt>1.08) {
+            const keep=runnerIntent*clamp((gapAt-1.08)/.53)*clamp((p.stam-22)/12)*(1-stalled);
+            keepEdge=Math.max(keepEdge,2.18*keep-burstEdge);
+          }
+        }
         const continueDrive = attack.absorb && exitSpeed>3 && advance>.36 && space>.98 && laneSpace>.82;
         const exit = stuck * retreat * (sign === 0 ? 0.18 : -0.22) + (d > outer && advance > 0.35 ? 0.38 * advance : 0);
         // 退运换角度后仍没有可用的接应，已经提速就保持空侧推进，不为低收益转移再次停住。
@@ -4051,7 +4072,7 @@
         add(
           'move',
           direct && takeLane ? Math.max(value,1.19+.23*r.lay) : value,
-          direct && takeLane ? '接到背身分球，顺着扑防身后直攻篮筐' :
+          direct && takeLane ? '接到分球，顺着扑防身后直攻篮筐' :
           keepEdge > 0.062 ? '已过领防，从补防空隙继续攻筐' : why,
           { route, continueDrive, target: entry ? foot : next, sprint: !!burst, curl:!entry && !sign && curling },
           dist(p, next) < 0.24 ? '已经到位' : ''
@@ -5311,7 +5332,16 @@
         if (g.age>=8 || toward(g)<=.28 || depth<=4.25 || depth>5.6 || dist(g,p)>5.7) return false;
         return scalar(g,axis(g,under))>1.4 && dist(project(g,arrival),under)<1.45;
       });
-      if (chase || help || closing) offer('floater',0,1.12+.62*skill+.37*touch,chase?'侧翼回收，抢先抛投':'弱侧护筐，跑动抛投',
+      // 持球人擅长跑抛时，侧后追兵和远侧向篮下回收的人也要参与比较。
+      // 对侧还站在原地，不因此放弃空篮。近处正面补防仍由上面的规则读。
+      const rotate = touch>1.65 && f.fv>4 && live.some(g=>{
+        const front=toward(g), gap=dist(p,g), closing=scalar(g,axis(g,H));
+        if (g.age>7 || closing<=1.5) return false;
+        if (front<0) return gap<2.45 && front> -1.65 && scalar(g,f.h)>1;
+        if (gap<3.5 && dist(g,H)<f.d+.25) return scalar(g,axis(g,under))>1.5;
+        return dist(g,H)>4.25 && dist(g,H)-closing*arrival < 2.8*clamp((touch-1.65)/1.55);
+      });
+      if (chase || help || closing || rotate) offer('floater',0,1.12+.62*skill+.37*touch,chase?'侧翼回收，抢先抛投':'弱侧护筐，跑动抛投',
         f.d,touch>1.08 && f.fv>3.85);
     }
     if (touch>.52 && runner && runner.z<.1) {
