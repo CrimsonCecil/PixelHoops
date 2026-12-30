@@ -4095,8 +4095,11 @@
       // 接球或试探后踩进长两分，普通射手只需用运球退回弧外，不要求会高难度后撤。
       const stepOut = !outsideArc && !behind && !attack.driving && !following && signal==='auto' && scalar(p,h)<2.35;
       // 沿弧侧移时保留一条更短的切线。射手试探方向取决于防守站位，不预订出手。
+      // 叫挡的第一拍还没有 link。领防仍守在正中时，优先让已可执行的掩护发起。
+      const shaded = around && Math.abs((around.x-p.x)*h.y-(around.y-p.y)*h.x)>.4;
       const lateral = around?.visible && gap<2.14 && flareFit>.32 && signal==='auto' && !behind && !following && !view.manualWall &&
-        !view.pick && !link && !p.afterClear && !open && !view.afterCheck && age<3.5 && !mem.arcSlide;
+        !view.pick && !link && !p.afterClear && !open && !view.afterCheck && age<3.5 && !mem.arcSlide &&
+        (shaded || !options.some(o=>!o.blocked && o.route==='showPick'));
       const slide = old?.route==='arcSlide' && elapsed<.54;
       if (!readyArc && (!p.afterClear || age>.65) && arcFit>.46 && (mem.onCatch || created || lateral || peel || probeOutside || stepOut || slide) && (slide || !mem.arcSlide) &&
           !p.stepped && !p.dead && !p.post && !pressured && !p.exchange && !view.command &&
