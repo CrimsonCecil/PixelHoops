@@ -87,7 +87,18 @@ for(const x of [-.45,.45]) {
   const retreat={pace:5.6,x,y:1.94,vy:3.4};
   for(const arch of ['trae','curry','kyrie']) twoStep(run(arch,4.24,retreat));
   const cross=run('trae',4.24,{...retreat,vx:-Math.sign(x)*3.4});
-  assert(cross.acts[0]?.v==='euro' && cross.result==='layup' && cross.fga===1 && G.players[0].action?.released);
+  // #645 的同一横切回合，两档的抛投射程不同。默认档允许继续运近，C1 直接绕开。
+  const limit=K.floMax*K.layK*K.floK, a=cross.acts[0];
+  assert(cross.result==='layup' && cross.fga===1 && G.players[0].action?.released && G.lastShot.who===0);
+  if (Math.abs(limit-3.249)<1e-6) {
+    assert.deepEqual([cross.first,a.f,a.v,a.steps],['move',3,'floater',1]);
+    assert.equal(G.lastShot.name,'抛投');
+    assert(cross.float.tk<=limit && G.lastShot.contest<.5);
+  } else {
+    assert.deepEqual([cross.first,a.f,a.v,a.steps],['finish',0,'euro',2]);
+    assert.equal(G.lastShot.name,'欧洲步上篮');
+    assert(a.sx[0]*x<0 && a.sx[1]*x>0);
+  }
   const r=run('giannis',4.24,retreat);
   assert(r.acts[0]?.v==='spin' && r.result==='layup' && r.fga===1 && G.players[0].action?.released);
 }
