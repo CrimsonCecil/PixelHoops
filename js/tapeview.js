@@ -220,7 +220,7 @@
         if (manager && (p.key || p.name)) player.arch = PH.game.ARCH[keyOf(p.key || p.name)];
         return player;
       });
-      const view = Object.assign(Object.create(G), { players, ball: b, net: f.net || 0, time: f.t, focus: { cx: Math.max(-sx, Math.min(sx, b.x * C.follow)), cy: Math.max(2 - C.dist, Math.min(9 - C.dist, b.y - C.dist)) }, cz: null, fx, replay: null });
+      const view = Object.assign(Object.create(G), { players, ball: b, jumpRef: f.jumpRef || null, net: f.net || 0, time: f.t, focus: { cx: Math.max(-sx, Math.min(sx, b.x * C.follow)), cy: Math.max(2 - C.dist, Math.min(9 - C.dist, b.y - C.dist)) }, cz: null, fx, replay: null });
       PH.render.render(view, dt);
     }
     hud(); return true;
