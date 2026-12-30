@@ -5529,7 +5529,7 @@
     else if (!made) {
       if (green) info.reason = deep > 0 && !SK ? '距离太远，完美出手也只有 ' + Math.round(prob * 100) + '% 命中' : cl === '空位' ? '完美出手，但运气不佳（' + Math.round(prob * 100) + '%）' : '完美出手，但受到干扰（只有 ' + Math.round(prob * 100) + '% 命中）';
       else {
-        const L = [[1 - Math.min(1, timingF) + (ae > 0.5 ? 0.25 : 0.05), '出手' + tl + '，松手时机偏离绿区'], [1 - contestF, cl], [1 - stamF, '体力不足，出手变形'], [(1 - V.p) * 1.5, V.name + '难度高'], [deep * 0.4, '距离太远'], [(1 - base) * 0.45, '该位置能力值偏低']];
+        const L = [[1 - Math.min(1, timingF) + (ae > 0.5 ? 0.25 : 0.05), '出手' + tl + '，松手时机偏离绿区'], [1 - contestF, cl], [1 - stamF, '体力不足，出手变形'], [(1 - V.p) * 1.5, V.name + '难度高'], [deep * 0.4, '距离太远'], [clamp((0.75 - r) / 0.45, 0, 1) * 0.45, '该位置能力值偏低']];
         L.sort((x, y) => y[0] - x[0]);
         info.reason = prob > 0.62 ? '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）' : L[0][1];
       }
@@ -7079,6 +7079,9 @@
     return Math.min(Math.max(ground,ideal-air),ideal-Math.min(.12,air));
   }
   const catchTier3 = pl => PH.B5 ? PH.B5.tier(pl, 'cs') : BADGE_TIER.cs(pl.r);
+  function preparedCatch3(pl, delay = 0) {
+    return pl.passCatchT != null && G.time + Math.max(0,delay) - pl.passCatchT <= .5;
+  }
   function catchPrep3(pl) {
     const q = (pl.passQuality ?? 0.65) - 0.65, ready = pl.passQuality >= 0.55 && contestOf(pl, ctDef(pl, OP(pl), 'shot'), 'shot') < 0.35;
     return { q, ready, t: Math.max(0, (ready ? 0.04 + 0.04 * clamp((pl.r.three - 0.6) / 0.35, 0, 1) : 0) + 0.06 * q) };
@@ -7086,7 +7089,10 @@
   function jumpLead3(pl, dt, onCatch, delay = pl.cd) {
     // 用普通跳投的准备时间。专属动作若能更快，不把那段额外提速算进判定。
     if (postFollow(pl) || backTurn(pl) && distHoop(pl) < 6.5) return K.t3oCSLead;
-    const prepared = onCatch ? catchPrep3(pl).t + CSB.t[catchTier3(pl)] : 0;
+    // 本拍收集输入，动作钟推进后才进入起投。接球准备和接投徽章分别在 .5、.6 秒过期。
+    const startIn = Math.max(0, delay || 0) + dt;
+    const eligible = onCatch && catchShot(pl) && G.time + startIn - pl.passCatchT <= .6;
+    const prepared = eligible ? (preparedCatch3(pl,startIn) ? catchPrep3(pl).t : 0) + CSB.t[catchTier3(pl)] : 0;
     return Math.max(0, jumpIdealTime(pl, formOf(pl)) - prepared) + 2 * dt + Math.max(0, delay || 0);
   }
   // 队友出球前只知道接应人的投篮动作和接投能力，不能沿用上一传质量或预知到球时的干扰。
@@ -7237,7 +7243,7 @@
     }
     // 假投按真实的按键时长收球；别用接球快投的提前量把这下松手算成出手。
     if (G.mode === 't3' && a.catchShot && !V.hook && !catchFeint) {
-      if (G.time - pl.passCatchT <= 0.5) {
+      if (preparedCatch3(pl)) {
         const { q, ready, t } = catchPrep3(pl);
         a.t += t;
         const p = ready ? 1.03 + 0.04 * clamp((pl.r.three - 0.7) / 0.25, 0, 1) : 0.96;
@@ -16070,7 +16076,19 @@
   // 动作已经确定后只抽一次松键误差。不同进攻策略共用同一套时机和干扰计算。
   function cpuRelease(pl, a, D = diffOf(pl), c0 = contestOf(pl, finishGuard(pl, a), shotClass(a))) {
     const lay = a.type === 'layup';
-    return a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
+    // 三对三大脑只在接稳或运球收稳的空位三分减小按键误差，不改绿窗或进球判定。
+    let scatter = 1;
+    if (G.mode === 't3' && PH.T3?.T?.brain && a.type === 'shot' && a.pts === 3 &&
+        (a.v === 'set' || a.v === 'pullup' || a.v === 'stepback') && c0 < .12) {
+      const touch = clamp((pl.r.three-.73)/.22,0,1);
+      const steady = clamp(((pl.r.ocon ?? .65)-.5)/.4,0,1);
+      const balance = clamp((4.5-Math.hypot(pl.vx,pl.vy))/3,0,1);
+      const gather = a.catchShot ? (preparedCatch3(pl) ? clamp(((pl.passQuality ?? .65)-.4)/.3,0,1) : 0) :
+        (pl.catchDribbled ? .65 * clamp((pl.r.hnd-.68)/.22,0,1) : 0);
+      const clean = clamp((.12-c0)/.12,0,1)*gather;
+      scatter -= (.32+.16*steady)*touch*balance*clean;
+    }
+    return a.ideal + (rnd() + rnd() + rnd() - 1.5) * 1.15 * D.timing * scatter * (lay ? K.aiRelLay : 1) * (1 + K.aiRelC * c0) * (c0 < 0.2 ? K.aiRelOpen : 1) * (K.aiRelR0 - K.aiRelRK * ratingOf(pl, a));
   }
   function aiInputCore(pl, dt, opt) {
     const o = zeroInp();

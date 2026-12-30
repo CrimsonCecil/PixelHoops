@@ -6201,7 +6201,7 @@
       if (G.phase === 'live' && T.pick?.command) pickTick(current);
       if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass)) {
         if (current) recoverHandoffScreen(current);
-        plans = T.brain.step(current);
+        plans = T.brain.step(current, dt);
         if (current && current.ctrl !== 'cpu') {
           for (const p of teams(current.tm)) if (plans[p.id] && !p.screen3) {
             if (T.brain.last?.[p.id]?.route === 'cut') callCut(p, current);

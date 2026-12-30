@@ -6,7 +6,7 @@ const {stage}=require('./brain-teamwork.cjs'),{game,T3}=PH,{G,t5:A}=game,{T}=T3;
 const form=process.argv.indexOf('--form');
 if(form>=0)require('../js/form.js').apply(PH,JSON.parse(require('node:fs').readFileSync(process.argv[form+1],'utf8')));
 const records=[];
-function trial(key,side,gap,closing=0,clock=18){
+function trial(key,side,gap,closing=0,clock=18,slow=0){
   const depth=7.12,u=.67,v=Math.sqrt(1-u*u);
   const spot=d=>[u*d,A.HOOP.y-v*d];
   const at=[spot(depth),[-6.36,8.75],[-.8,10.8],[...spot(depth-gap),u*closing,-v*closing],[-5.55,9.48],[-.6,11.8]];
@@ -17,7 +17,8 @@ function trial(key,side,gap,closing=0,clock=18){
     Object.assign(T,{nextPick:G.time+.75,lastPass:{from,to:h,at:G.time,kind:'chest',fromSpot:{x:from.x,y:from.y}}});
     Object.assign(h,{passCatchT:G.time,catchT:G.time,catchHold:true,passQuality:.74,catchDribbled:false,gaUsed:false,gather:true});
     T.brain.reset();
-    const r={key,side,gap,closing,clock,first:null,jump:null,pass:null,three:0};
+    if(slow)Object.assign(G.players[3],{screenSlow3:G.time+.45,screenSpeed3:slow});
+    const r={key,side,gap,closing,clock,slow,first:null,jump:null,pass:null,three:0};
     records.push(r);
     for(let f=0;f<150 && G.phase==='live';f++){
       const before=T.pass;
@@ -61,5 +62,10 @@ const top=Object.values(game.ARCH).map(a=>[a.key,game.playProfile(a).threeShot])
 check(top[0][0]==='curry' && top[0][1]>top[1][1],top);
 check(preference('curry')>preference('lillard') && preference('lillard')>preference('hwestbru01'),top);
 assert.equal(game.playProfile({...game.ARCH.curry,tend:{play:{threeShot:.27}}}).threeShot,.27);
+// 仅有减速计时，防守人仍站在面前，不能算成已过肩。
+for(const key of ['lillard','curry'])for(const side of [-1,1]){
+  const front=trial(key,side,1.65,0,18,.45);
+  assert(front.jump!==0,JSON.stringify(front));
+}
 console.log(JSON.stringify({records,top}));
 T3.stop();
