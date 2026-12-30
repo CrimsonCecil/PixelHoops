@@ -42,7 +42,7 @@ function loadVersion(old=false) {
   const read=fs.readFileSync;
   const rev=old===true?'699544c':old;
   const version=name=>execFileSync('git',['show',rev+':js/'+name],{cwd:__dirname,encoding:'utf8',maxBuffer:8e6});
-  const src=version('game.js'), render=['944a624','306fd33'].includes(rev) && version('render.js');
+  const src=version('game.js'), render=['944a624','306fd33','8bcf2ec'].includes(rev) && version('render.js');
   try {
     fs.readFileSync=function(file,...args){
       if(render && path.basename(file)==='render.js') return render;

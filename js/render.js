@@ -2374,7 +2374,8 @@
         turnShotElbow(k,side,f,0,take.blend,false,el.map((v,i)=>v-.5*(sh[i]+h[i])));
       }
       const hand = k['hand'+side], finger = k['fg'+side], len = distance3(hand,finger);
-      const curl = Math.max(path?.peel || 0,path?.earlyGuide ? .28+.16*path.withdraw : path?.reach!=null ? .44 : 0), tip=.6-1.55*curl;
+      // 较早离手时身体还在快速上升，辅手指尖随离球向外打开，掌心与离手点不动。
+      const curl = Math.max(path?.peel || 0,path?.earlyGuide ? .28+.16*path.withdraw : path?.reach!=null ? .49 : 0), tip=.6-1.55*curl;
       // 送球末段沿球面向同侧展开手指，避免辅手指尖仍指向球心。
       const out = sd*curl;
       const dir = side === guide ? [tip*dx-out*dy,tip*dy+out*dx,Math.sqrt(1-tip*tip-out*out)] : [dx,dy,0];
