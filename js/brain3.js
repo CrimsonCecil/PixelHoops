@@ -2133,6 +2133,8 @@
       add('wait', value, '先收稳脚步，再看防守', {route:'setPump'});
       return;
     }
+    // 低控球内线正高速冲到篮下时，继续沿进攻路线收步，不急停拉成后撤假投。
+    if (p.r.hnd < .65 && d < 4.1 && p.vx*h.x+p.vy*h.y>3.5) return;
     const showBack = d < 6.75 && view.clock > 3.1 && skill > (through ? .38 : .62) &&
       (counter.along > 0 || shoulder > .48 && closing > .5 || closing > 1.6 && gap < 1.85 ||
         d <= foot.forward + foot.scoop && gap <= 1.9) &&
