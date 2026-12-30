@@ -2047,8 +2047,9 @@
         l[1] = bendKnee(l[0], l[1], target, th, sh); l[2] = target; l[3] = [target[0], target[1] + 0.2 * Hh, target[2]];
       }
     }
-    const sl = Math.sin(P.lean), cl = Math.cos(P.lean);
-    const ti = Math.sin(P.tilt || 0), tc = Math.cos(P.tilt || 0);
+    const lean = P.lean + (P.pocketLean || 0), tilt = (P.tilt || 0) + (P.pocketSway || 0);
+    const sl = Math.sin(lean), cl = Math.cos(lean);
+    const ti = Math.sin(tilt), tc = Math.cos(tilt);
     const chest = [ti * to, sl * to, cl * tc * to + bz];
     const hn = to + 0.29 * Hh * ((body && body.neckLen) || 1);
     const head = [ti * hn, sl * hn, cl * tc * hn + bz * 0.8];
@@ -2118,14 +2119,14 @@
     return k;
   }
   PH.rig = rig;
-  const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || P.lookTwist || 0;
+  const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || P.lookTwist || P.pocketTurn || 0;
   const torsoYaw = PH.torsoYaw = p => p.face + (p.pose.yaw || 0) + upperTurn(p.pose);
   PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook ?? p.pose.stripLook ?? p.pose.shotLook ?? p.pose.neckYaw ?? 0);
   PH.jabPose = jabPose;
   PH.footTarget = (pl, side) => visualRig(pl)['foot' + side];
 
   // 双手贴球后只剩绕肩腕轴的自由度。沿这个圆转肘，肩、掌、球心和两段臂长都不变。
-  function turnShotElbow(k, side, f, angle, align=0, guide=false) {
+  function turnShotElbow(k, side, f, angle, align=0, guide=false, from=null) {
     const sh = k['sh'+side], hand = k['hand'+side], el = k['el'+side];
     const d = distance3(sh,hand);
     if (d < .001) return;
@@ -2148,7 +2149,7 @@
       // 从肩膀正前方沿最短弧搬运下垂方向，低位收球时也不会与肩掌方向平行而翻肘。
       const sideBias=guide ? .54 : .16, fx=Math.cos(f), fy=Math.sin(f);
       const projection=(sideBias*(ox*x+oy*y)-z)/Math.max(.001,1+fx*x+fy*y);
-      const pole=[sideBias*ox-projection*(x+fx),sideBias*oy-projection*(y+fy),-1-projection*z];
+      const pole=from || [sideBias*ox-projection*(x+fx),sideBias*oy-projection*(y+fy),-1-projection*z];
       const dot=v=>v[0]*pole[0]+v[1]*pole[1]+v[2]*pole[2];
       const to=Math.atan2(dot(tangent),dot(radius));
       turn=lerpN(turn,to-angle*sign,align);
@@ -2191,11 +2192,17 @@
     return [r*Math.sin(f),-r*Math.cos(f),.128*Math.cos(1.76)];
   }
   // 宽肩或短臂够不到时，把球收近。两肩交替限制同一球心，保持真实臂长。
-  function fitCenter(k,hands,center) {
+  function fitCenter(k,hands,center,soft=0) {
     for (const [side,offset] of hands) {
       const sh = k['sh'+side], el = k['el'+side], h = k['hand'+side];
-      const reach = .99 * (distance3(sh,el) + distance3(el,h));
+      const arm = distance3(sh,el) + distance3(el,h);
+      let reach=.99*arm;
       const axis = center.map((v,i) => v + offset[i] - sh[i]), d = Math.hypot(...axis);
+      // 接球期留一点屈肘余量，避免手臂绷直时几厘米的球位差放大成手肘突跳。
+      if (soft && d>.78*arm) {
+        const rest=.78+.18*Math.tanh((d/arm-.78)/.18);
+        reach=lerpN(Math.min(reach,d),rest*arm,soft);
+      }
       if (d > reach) center = axis.map((x,i) => sh[i] + x*reach/d - offset[i]);
     }
     return center;
@@ -2218,17 +2225,29 @@
     // 伸臂时辅手沿球侧向下滑，手掌始终贴在同一球面，直到真实松手才分开。
     // 接低球即投，辅手先贴近球心再向外展开，给还没直起的身体留出臂长。
     const span = .13 - .015*(1 - (pl.pose.shotGather?.mix ?? 1));
-    const low = .05 + (path?.rise != null ? .045 : .026)*roll;
+    const low = .05 + (path?.rise != null ? .045 : .026)*roll + (path?.gripDrop || 0);
     // 伸腕前辅手从球侧滑向近侧，手指朝上松开，掌根保持接触到松键。
-    const back = Math.sqrt(span**2-low**2)*(path?.peel || 0);
+    const back = Math.sqrt(span**2-low**2)*((path?.peel || 0)+(path?.gripTurn || 0));
     const across = sd*Math.sqrt(span**2-low**2-back**2);
     const g = [-across*dy-back*dx, across*dx-back*dy, -low];
     const m = g.map((x,i) => -(.14*x + (i === 2 ? .12 : 0)) / .86);
-    const hands = [[main,m],[guide,g]];
+    if (path?.cradle) {
+      const radius=lerpN(Math.hypot(...m),.132,path.cradle);
+      const width=.088*path.cradle, back=.057*path.cradle;
+      m[0]+=sd*dy*width-dx*back;
+      m[1]-=sd*dx*width+dy*back;
+      m[2]=-Math.sqrt(Math.max(0,radius**2-m[0]**2-m[1]**2));
+    }
+    const hands = [[main,m],[guide,g]], handoff=pl.pose.shotHandoff;
+    if (handoff && pl.anim==='fake') {
+      for (const [side,offset] of hands) for(let i=0;i<3;i++)
+        offset[i]=lerpN(offset[i],handoff[side].palm[i],handoff.weight);
+    }
     let center = path ? [k.chest[0]+path.x*dy+path.y*dx, k.chest[1]-path.x*dx+path.y*dy, k.chest[2]+path.z]
       : k['hand'+main].map((x,i) => lerpN(x,k['hand'+guide][i],.14) + (i === 2 ? .12 : 0));
     if (path?.rise != null) {
       // 双臂共同举球，辅手肩略向上跟随。伸臂在掌心还托住球时完成，离手后只压腕。
+      // 弱侧前臂提到脸旁时，辅肩需一起向前送，主肩不能把辅臂拉直横在眼前。
       const lead=path.leadShoulder || 0;
       rotateCollar(k,main,w*(.15*path.rise+.14*roll+lead),sd*w*.16*path.rise);
       rotateCollar(k,guide,w*(.32*path.rise+.50*roll-lead),-sd*w*(.27*path.rise+.45*roll));
@@ -2259,7 +2278,7 @@
       center[0] += push*dx;
       center[1] += push*dy;
     }
-    center = fitCenter(k,hands,center);
+    center = fitCenter(k,hands,center,path?.soft);
     if (pl.pose.shotElbow != null) clearFace();
     center = fitCenter(k,hands,center);
     // 宽肩或斜身时，手臂可达范围可能把球拉回脸侧，交替满足掌距和净空。
@@ -2269,6 +2288,7 @@
       if (center[0]===x && center[1]===y) break;
       center = fitCenter(k,hands,center);
     }
+    if (path?.cradle) k.ball=center;
     if (pl.pose.shotGather) {
       const {from:[x,y,z],mix} = pl.pose.shotGather, s = Math.sin(pl.face), c = Math.cos(pl.face);
       const start = [pl.x+s*x+c*y, pl.y-c*x+s*y, pl.z+z];
@@ -2298,9 +2318,9 @@
       const separation=side===guide && path?.reach!=null ? 1+.07*(1-roll) : 1;
       const end = center.map((x,i) => lerpN(k['hand'+side][i],x+offset[i]*separation,hold));
       if (side===guide && path?.earlyGuide && path.withdraw<1) {
-        const off=.024;
-        const from=[pl.x-sd*dy*off-dx*.012, pl.y+sd*dx*off-dy*.012, pl.z-.018];
-        for (let i=0;i<3;i++) end[i]=lerpN(end[i],from[i]+path.earlyGuide[i],(i===2 ? .45 : .82)*(1-path.withdraw));
+        const off=.031;
+        const from=[pl.x-sd*dy*off-dx*.012, pl.y+sd*dx*off-dy*.012, pl.z-.032];
+        for (let i=0;i<3;i++) end[i]=lerpN(end[i],from[i]+path.earlyGuide[i],(i===2 ? .66 : .84)*(1-path.withdraw));
       }
       // 肩到手掌沿圆弧转向篮筐。直线插值会先缩短半径，导致松手时肘部突然回折。
       if (side===main && path?.reach!=null && hold<1) {
@@ -2308,15 +2328,50 @@
         const reach=lerpN(distance3(sh,k['hand'+side]),path.reach,hold);
         if (d>.001) for (let i=0;i<3;i++) end[i]=sh[i]+(end[i]-sh[i])*reach/d;
       }
+      // 起手先由肩带迎球，让肘略弯。保留原本能触到的掌位和真实臂长，合球前收回额外肩差。
+      if (path?.reachBall && pl.pose.shotGather) {
+        const sh=k['sh'+side], el=k['el'+side], d=distance3(sh,end);
+        const arm=distance3(sh,el)+distance3(el,k['hand'+side]);
+        if (d>.76*arm) {
+          const reach=Math.min(d,arm);
+          const bend=reach-arm*(.76+.16*Math.tanh((reach/arm-.76)/.16));
+          const advance=bend*path.reachBall*(1-pl.pose.shotGather.mix**3);
+          const delta=end.map((x,i)=>(x-sh[i])/d);
+          for (let i=0;i<3;i++) end[i]=sh[i]+reach*delta[i];
+          for (const part of ['sh','el','hand','fg']) k[part+side]=k[part+side].map((v,i)=>v+advance*delta[i]);
+        }
+      }
       gripArm(k,side,end,false,true,true);
       if (pl.pose.shotElbow) {
-        const elbow = path?.peel!=null ? clampR(pl.pose.shotElbow,-.48,.65) : clampR(pl.pose.shotElbow,-.28,.42);
-        const turn = side===guide ? clampR(elbow*.6+(path?.guideElbow || 0),-.48,.65) : elbow;
+        const elbow = path?.peel!=null ? clampR(pl.pose.shotElbow+(path.armTurn || 0),-.48,.65) : clampR(pl.pose.shotElbow,-.28,.42);
+        const minGuide=path?.soft ? -.48+.50*path.soft*path.rise : -.48;
+        const turn = side===guide ? clampR(elbow*.6+(path?.guideElbow || 0),minGuide,.65) : elbow;
         const gather=pl.pose.shotGather?.mix ?? 1;
         // 提前松球时肘部还在弯曲。手腕伸向随挥点的过程中保持同一弯肘方向，
         // 避免两套手臂姿势的投影反向时在相邻帧翻转。
         const align=side===main && path?.reach!=null ? 1 : path?.peel!=null ? hold*gather : 0;
         turnShotElbow(k,side,f,turn*hold*gather*(1-roll*.65),align,side===guide);
+      }
+      const take=pl.pose.shotGather;
+      if (take?.arm && path?.reachBall) {
+        // 沿用最后一拍运球的手位，双掌各自迎向正在回弹的球，球心仍由真实运球位置起步。
+        const c=Math.cos(pl.face), s=Math.sin(pl.face);
+        const local=([x,y,z])=>[s*x+c*y,-c*x+s*y,z];
+        const old=part=>local(take.arm[part+side]);
+        const meet=part=>old(part).map((v,i)=>lerpN(k[part+side][i],k.chest[i]+v,take.blend));
+        const palm=meet('hand'), shoulder=meet('sh'), el=old('el'), h=old('hand'), sh=old('sh');
+        // 运球手要从球顶绕外侧托到底，不能从球心抄近路。辅手继续由护球侧迎上来。
+        if (side===main) {
+          const arc=4*take.blend*(1-take.blend);
+          const outside=[sd*s*.8-c*.6,-sd*c*.8-s*.6];
+          const back=(palm[0]-center[0])*outside[0]+(palm[1]-center[1])*outside[1];
+          const swing=arc*Math.max(0,.128-back);
+          for (let i=0;i<2;i++) palm[i]+=outside[i]*swing;
+        }
+        const move=shoulder.map((v,i)=>v-k['sh'+side][i]);
+        for (const part of ['sh','el','hand','fg']) k[part+side]=k[part+side].map((v,i)=>v+move[i]);
+        gripArm(k,side,palm,false,true,true);
+        turnShotElbow(k,side,f,0,take.blend,false,el.map((v,i)=>v-.5*(sh[i]+h[i])));
       }
       const hand = k['hand'+side], finger = k['fg'+side], len = distance3(hand,finger);
       const curl = Math.max(path?.peel || 0,path?.earlyGuide ? .28+.16*path.withdraw : path?.reach!=null ? .44 : 0), tip=.6-1.55*curl;
@@ -2646,7 +2701,7 @@
     }
     for (const s of ['L','R']) fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, leg, leg);
     // 躯干一起升降。持球时以原来的手掌为端点反解两肘，保证真实出手点不变。
-    const free = p.shotLine?.rise != null ? 1 : p.shotFree;
+    const free = p.shotLine?.rise != null || p.shotHandoff ? 1 : p.shotFree;
     let lift = dz - Math.max(0,spring-.035)*.48*H*mix*(1-ramp(t,0,.14));
     if (free<1) for (const s of ['L','R']) {
       const sh=k['sh'+s], el=k['el'+s], hand=k['hand'+s];
@@ -2742,11 +2797,23 @@
       }
     }
     // 新跳投先解出伸膝后的躯干高度，再从肩到球求手肘。老录像沿用锁手后升髋的顺序。
-    const synced = pl.pose.shotLine?.rise != null;
+    const synced = pl.pose.shotLine?.rise != null || !!pl.pose.shotHandoff || !!(pl.pose.shotSupport && pl.pose.shotFade!=null);
     if (jump && synced) jumperFeet(k,pl,Hh,leg);
     if (pl.pose.hookGrip && !pl.grip && !pl.pose.passHands) supportHook(k,pl,pl.pose.hookGrip);
     else if (pl.pose.shotSupport && !pl.grip && !pl.pose.passHands) supportShot(k, pl);
     if (jump && !synced) jumperFeet(k,pl,Hh,leg);
+    // 投篮转假投或改传，手腕由新动作定位。肘沿肩腕轴走最短弧，保持两段臂长。
+    const prior=pl.pose.shotHandoff;
+    if (prior && (pl.anim==='fake' || pl.pose.passHands?.dish)) {
+      for (const s of ['L','R']) {
+        // 屈膝与抬肩交接完再锁掌，防止肩膀升高叠加到腕上。假投沿用收回位置，跳传取传球手位。
+        const target=pl.pose.passHands?.dish ? pl.pose.passHands[s] : k['hand'+s];
+        const delta=k['sh'+s].map((x,i)=>(k.pelvis[i]+prior[s].shoulder[i]-x)*prior.weight);
+        for (const part of ['sh','el','hand','fg']) k[part+s]=k[part+s].map((v,i)=>v+delta[i]);
+        gripArm(k,s,target,false,true,true);
+        turnShotElbow(k,s,pl.face,0,prior.weight,false,prior[s].arm);
+      }
+    }
     const hold = pl.pose.postGrip || pl.pose.gatherGrip;
     if (hold && pl.hasBall && !pl.grip && !pl.pose.passHands && !pl.pose.shotSupport && !pl.pose.hookGrip) postGrip(k, pl, hold);
     if (pl.pose.board && !pl.grip && !!pl.pose.board.held === !!pl.hasBall) boardGrip(k, pl, pl.pose.board);
