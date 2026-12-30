@@ -175,6 +175,7 @@
     }
   };
   const PEARL = {
+    night:true,
     cast:{dx:.18,dy:-.43,color:'#050c2c',alpha:.43},
     rim:'#76faff', opposite:'#ff86da', fill:'#515eca', fillAlpha:.085, edge:.7,
     ramp:[
@@ -195,6 +196,7 @@
     }
   };
   const FORUM = {
+    indoor:true,
     cast:{dx:0,dy:-.24,color:'#32162b',alpha:.27},
     rim:'#fff1ca', fill:'#ffdda0', fillAlpha:.045, edge:.65,
     ramp:[
@@ -510,8 +512,13 @@
     }
   }
 
-  // 统一收弱人物内侧的一像素高光。两侧霓虹共用这个系数，不动球衣底色和外框。
-  for (const scene of Object.values(SCENES)) scene.edge *= .75;
+  // 亮边单独限幅。只在烘焙时压缩地面高光，保留原来的暗部、遮挡图和人物受光档位。
+  for (const scene of Object.values(SCENES)) {
+    scene.edge *= .75 * .46;
+    // 木地板保留灯排反射，夜场保留彩光。粗糙硬地按街头铁网场试色，彩绘面介于两者之间。
+    scene.rolloff = scene.indoor || scene.kind==='window' ? .27 :
+      scene.night ? .23 : scene.kind==='mesh' || scene.kind==='roof' ? .39 : .33;
+  }
 
   // 色表的第 0 行保留原色。两组 31 档各有四个基础明度，索引可放进一个字节。
   function bake(scene, map, register) {
@@ -519,7 +526,7 @@
     const ramps=scene.leftRamp ? [scene.ramp,scene.leftRamp] : [scene.ramp];
     for(let r=0;r<ramps.length;r++) for(let i=0;i<31;i++) {
       // 只压缩亮部的色阶，暗部和遮挡图保持原样，人物受光取样仍用原来的档位。
-      const level=i*4/30, t=level-.09*max(0,level-1);
+      const level=i*4/30, t=level-.09*max(0,level-1)-scene.rolloff*max(0,level-1.65);
       const p=min(3,floor(t)), f=t-p, ramp=ramps[r];
       const rgb=ramp[p].map((v,k)=>v+(ramp[p+1][k]-v)*f);
       register((1+i+r*31)*4,rgb);

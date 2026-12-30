@@ -79,6 +79,35 @@ const path = require('node:path');
         R.setTheme(null);
         if (frame(.12)!==hashes[0]) throw Error('stale court after theme reset');
       }
+      // 单独渲染同姿势球员，以原始衣料的像素位置检测换装后材质。球馆配色和自发光提示不参与取样。
+      R.resize(480,270);
+      const p = game.G.players[0], originalCam = {...R.cam}, ctx = R.getCtx();
+      Object.assign(R.cam,{x:0,y:-2,z:2,F:480,ox:0,oy:0,sa:0,ca:1,yaw:0,fy:1,fz:0,uy:0,uz:1});
+      Object.assign(p,{x:0,y:5,face:Math.PI/2});
+      function sprite(opts) {
+        ctx.clearRect(0,0,R.W,R.H);
+        R.drawPlayer(p,opts);
+        return ctx.getImageData(0,0,R.W,R.H).data;
+      }
+      for (const kit of [game.whiteKit(game.NBA.UTA),game.NBA.UTA]) {
+        game.wearKit(p,kit);
+        const original = JSON.stringify(p.col), base = sprite({}), pixels = [];
+        const rgb = parseInt(kit.jersey.slice(1),16);
+        for (let i=0;i<base.length;i+=4)
+          if ((base[i]<<16 | base[i+1]<<8 | base[i+2])===rgb) pixels.push(i);
+        if (pixels.length<60) throw Error('jersey sample too small '+pixels.length);
+        for (const id of [...courts,'full']) {
+          R.setScene(id==='full'?null:id);
+          const frame = sprite(id==='full'?{indoor:true}:{lighting:lights.scenes[id]});
+          const luma = pixels.map(i=>Math.round(.2126*frame[i]+.7152*frame[i+1]+.0722*frame[i+2])).sort((a,b)=>a-b);
+          const mid = luma[luma.length>>1];
+          if (kit.white ? mid<166 || mid>218 || new Set(luma).size<3 : mid<32 || mid>68)
+            throw Error('jersey exposure '+id+' '+kit.jersey+' '+mid);
+          if (JSON.stringify(p.col)!==original) throw Error('changed source kit '+id);
+        }
+      }
+      Object.assign(R.cam,originalCam);
+
       // 同一组 3V3 球员，逐场确认画面与地面印花均能正确切换。
       game.seed(337);
       PH.T3.start({local:0,brain:true,clock:24,replay:false,target:21,diff:1,

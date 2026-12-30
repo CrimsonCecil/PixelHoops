@@ -2881,7 +2881,7 @@
   const HAIR_NAPE = { high: .57, twists: .77, curls: .88, buzz: 0.73, receding: 0.68, crop: 0.72, fade: 0.7, curlfade: 0.76, braids: 0.8, longbraids: 0.84,
     afro: 0.84, curly: 0.79, locks: 0.84, long: 0.82, swept: 0.77, wispy: 0.68 };
   const NAPE_TAPER = { buzz: 0.12, receding: 0.055, crop: 0.07, fade: 0.24, curlfade: 0.17, short: 0.1 };
-  function drawHead(c, C, x, y, size, facing, fs = headForm(C), tracking = false) {
+  function drawHead(c, C, x, y, size, facing, fs = headForm(C), tracking = false, matteHair = false) {
     const w = Math.max(5, Math.round(size * fs.w)), h = Math.max(5, Math.round(size * fs.h));
     const left = Math.round(x - w / 2), top = Math.round(y - h / 2);
     const back = Math.sin(facing), away = back > 0.35, side = Math.cos(facing), profile = Math.abs(side) > 0.45;
@@ -2889,7 +2889,7 @@
       c.fillStyle = col; c.fillRect(left + Math.round(x), top + Math.round(y), Math.max(1, Math.round(w)), Math.max(1, Math.round(h)));
     };
     const bound = PH.boundInk?.profile(C), selected = PH.boundInk?.of(C), mark = selected && PH.boundInk.details(C);
-    const dark = C.skin[0], skin = C.skin[1], hr = mark?.hair||C.hair, st = C.style, bh = shade(hr, 1.85);
+    const dark = C.skin[0], skin = C.skin[1], hr = mark?.hair||C.hair, st = C.style, bh = shade(hr, matteHair ? 1.52 : 1.85);
     const crown = Math.max(1, Math.round(h * 0.15));
     const kobe = C.inkKey==='kobe', wemby = C.inkKey==='wemby';
     const earY = h * 0.49, earW = Math.max(1, Math.round(w * 0.09));
@@ -3378,16 +3378,43 @@
     return { x,y,w,h };
   }
 
+  // 在绘制各材质之前换色。球衣、号码、肤色偶尔同色，不能靠回读最终帧识别材质。
+  // 缓存跟随原配色数组。换装时会生成新数组，旧的连同色阶一起回收。
+  const materialCache = new WeakMap();
+  function materialRGB(rgb, scale, lift, tint = 0) {
+    return '#' + rgb.map((v,i) => clampR(Math.round(v*scale + lift + (i===0 ? -4 : i===2 ? 6 : 0)*tint),0,255)
+      .toString(16).padStart(2,'0')).join('');
+  }
+  function fabric(pair, band) {
+    let shades = materialCache.get(pair);
+    if (!shades) materialCache.set(pair, shades = []);
+    if (shades[band]) return shades[band];
+    const rgb = hexToRgb(pair[1]);
+    const y = .2126*rgb[0] + .7152*rgb[1] + .0722*rgb[2];
+    // 白衣保留肩部反光，暗衣留出与黑色外框的明度差。受光变化限制在几个色阶内。
+    const light = clampR((y-148)/80,0,1), lift = clampR((74-y)*.23,0,13);
+    const base = 1 + (band-4)*.008;
+    const dye = k => materialRGB(rgb, base*(1-k*light), lift, light);
+    return shades[band] = {
+      body:dye(.103), shoulder:materialRGB(rgb,base*(1.04-.086*light),lift+2,light),
+      fold:materialRGB(rgb,base*(.91-.10*light),lift*.76,light), shorts:dye(.118),
+      shoe:dye(.065), toe:materialRGB(rgb,1.04,16+band*2)
+    };
+  }
+  function playerLight(scene, pl) {
+    if (!scene) return 18; // 五对五两种镜头共用室内顶光。
+    const {dx,dy} = scene.cast;
+    return (PH.courtLights.sample(sceneMap,pl.x+1.4*dx,pl.y+1.4*dy)/4-1)%31;
+  }
+
   // 从受光侧向内取一像素，环境色只作用于人物本身。外框、技能、球权标识后画。
-  function lightPlayer(scene, { x,y,w,h }, pl) {
+  function lightPlayer(scene, { x,y,w,h }, level, J, headSize) {
     sctx.save();
     sctx.globalCompositeOperation = 'source-atop';
     sctx.globalAlpha = scene.fillAlpha;
     sctx.fillStyle = scene.fill;
     sctx.fillRect(x,y,w,h);
-    // 用上身在地板上的投影取样，树荫下减弱亮边，保留暗处轮廓。
     const { dx,dy } = scene.cast;
-    const level = (PH.courtLights.sample(sceneMap,pl.x+1.4*dx,pl.y+1.4*dy)/4-1)%31;
     const strength = scene.edge * Math.min(1,.62+level/36);
     function edge(color, dx, dy) {
       silx.globalCompositeOperation = 'source-over';
@@ -3395,8 +3422,16 @@
       silx.fillRect(x,y,w,h);
       silx.globalCompositeOperation = 'destination-out';
       silx.drawImage(spr,x,y,w,h,x+dx,y+dy,w,h);
+      // 发顶收光，腰以下降低一档。只动人物内侧的边，不覆盖队色外框。
+      silx.globalAlpha = .55;
+      silx.fillRect(Math.round(J.head.x-headSize*.6),Math.round(J.head.y-headSize),
+        Math.ceil(headSize*1.2),Math.ceil(headSize));
+      silx.globalAlpha = 1;
+      const upper = clampR(Math.round(J.pelvis.y)-y,0,h);
       sctx.globalAlpha = strength;
-      sctx.drawImage(sil,x,y,w,h,x,y,w,h);
+      if (upper) sctx.drawImage(sil,x,y,w,upper,x,y,w,upper);
+      sctx.globalAlpha = strength*.52;
+      if (h>upper) sctx.drawImage(sil,x,y+upper,w,h-upper,x,y+upper,w,h-upper);
     }
     const lateral = dx*cam.ca - dy*cam.sa;
     if (scene.opposite) {
@@ -3416,6 +3451,10 @@
     const ox = Math.round(base.x) - OX, oy = Math.min(baseY - OY, -4);
     for (const n in k) { const p = proj(k[n][0], k[n][1], k[n][2]); J[n] = { x: p.x - ox, y: p.y - oy, d: p.d, s: p.s }; }
     const s = base.s, C = pl.col;
+    const scene = opts?.lighting, lit = scene || opts?.indoor;
+    const level = lit ? playerLight(scene,pl) : 0, band = Math.round(level/5);
+    const cloth = lit && fabric(C.jersey,band);
+    const shadeLeft = scene && scene.cast.dx*cam.ca - scene.cast.dy*cam.sa < 0;
     sctx.clearRect(0, 0, SZ, SZ);
     const segs = [];
     const seg = (a, b, w, col, bias = 0, top) => segs.push({ a: J[a], b: J[b], w: w * s, c: col, d: (J[a].d + J[b].d) / 2 + bias, top });
@@ -3529,9 +3568,9 @@
     const paint = ballOcclusionPaint(opts?.ball, J, ox, oy, s);
     for (const g of segs) {
       if (g.carry) {
-        ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false);
+        ballPixels(sctx, carried.x - ox, carried.y - oy, carried.r, carried.spin, false, false, band);
       } else if (g.head) {
-        drawHead(paint, C, J.head.x, J.head.y, headSize, PH.headYaw(pl) + cam.yaw, fs, pl.pose.neckYaw!=null);
+        drawHead(paint, C, J.head.x, J.head.y, headSize, PH.headYaw(pl) + cam.yaw, fs, pl.pose.neckYaw!=null, !!lit);
       } else if (g.torso) {
         const top = Math.max(shoulderTop, Math.round(J.chest.y - 0.06 * s));
         const bottom = Math.max(top + 1, Math.round(J.pelvis.y + 0.07 * s));
@@ -3540,7 +3579,13 @@
           const t = (y - top) / (bottom - top), width = Math.max(1, Math.round(lerpN(0.375 * tw, 0.32 * waist, t) * s));
           const x = Math.round(lerpN(J.chest.x, J.pelvis.x, t) - width / 2);
           paint.fillStyle = C.jersey[0]; paint.fillRect(x, y, width, 1);
-          paint.fillStyle = C.jersey[1]; paint.fillRect(x, y, Math.max(1, width - 1), 1);
+          paint.fillStyle = cloth ? (t < .10 ? cloth.shoulder : t > .82 ? cloth.fold : cloth.body) : C.jersey[1];
+          paint.fillRect(x, y, Math.max(1, width - 1), 1);
+          if (cloth && width >= 7 && t >= .10 && t <= .82) {
+            const band = Math.max(1,Math.floor(width*(t>.43 ? .22 : .15)));
+            paint.fillStyle = cloth.fold;
+            paint.fillRect(shadeLeft ? x+1 : x+width-band-1,y,band,1);
+          }
           if (shadeSide && width>=10){const band=Math.max(1,Math.floor(width/10));paint.fillStyle=shadeSide;paint.fillRect(x+width-band-1,y,band,1);}
           if (C.pinstripes && width >= 5) {
             sctx.fillStyle = C.pinstripes;
@@ -3564,7 +3609,24 @@
       } else if (g.hidden) {
         continue;
       } else {
-        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], g.c[1], g.top, !!B && (g.c === C.jersey || g.c === C.shorts || !!g.endWidth), g.endWidth, g.accent, g.bottom);
+        const shoe = lit && (g.a === J.footL || g.a === J.footR);
+        let color = g.c[1];
+        if (lit) {
+          if (g.c === C.jersey) color = g.a === J.shL ? cloth.shoulder : cloth.body;
+          else if (g.c === C.shorts) color = fabric(g.c,band).shorts;
+          else if (shoe) color = fabric(g.c,band).shoe;
+        }
+        brush(paint, g.a.x, g.a.y, g.b.x, g.b.y, g.w, g.c[0], color, g.top, !!B && (g.c === C.jersey || g.c === C.shorts || !!g.endWidth), g.endWidth, g.accent, g.bottom);
+        // 局部亮点跟着鞋尖和裸露的三角肌走，护臂和纹身按原来的遮挡顺序绘制。
+        const shoulder = g.c === C.skin && (g.a === J.shL || g.a === J.shR);
+        if (lit && (shoe || shoulder) && g.w >= 3 && band >= 2) {
+          const u = shoe ? .78 : .26;
+          const px = Math.round(lerpN(g.a.x,g.b.x,u)), py = Math.round(lerpN(g.a.y,g.b.y,u));
+          sctx.globalAlpha = shoe ? 1 : .055 + band*.012;
+          sctx.fillStyle = shoe ? fabric(g.c,band).toe : '#ffe5c8';
+          sctx.fillRect(px, Math.max(g.top ?? -Infinity,py), g.w>=7 ? 2 : 1, 1);
+          sctx.globalAlpha = 1;
+        }
         if (g.stripe && KIT_FX >= 2 && g.w >= 4) {
           const sign = Math.sign(g.a.x - J.pelvis.x) || (g.stripe === 'L' ? -1 : 1);
           const off = sign * (Math.round(g.w) / 2 - 1);
@@ -3599,7 +3661,7 @@
       ctx.globalAlpha = opts.ghost.a; ctx.drawImage(sil, ox, oy); ctx.globalAlpha = 1; return null;
     }
     const bounds = opts?.lighting && spriteBounds(J,s);
-    if (bounds) lightPlayer(opts.lighting,bounds,pl);
+    if (bounds) lightPlayer(scene,bounds,level,J,headSize);
     const trail = sprintTrail(pl, opts && opts.trail, (snapshot = {}) => {
       const { x,y,w,h } = bounds || spriteBounds(J,s);
       const image = snapshot.image || document.createElement('canvas');
@@ -3678,25 +3740,28 @@
     ctx.restore();
   }
 
-  function ballPixels(c, cx, cy, r, spin, gold, fl) {
+  // 球皮使用独立的窄色阶，暗处保留橙色，亮地面上靠深轮廓区分。金球和闪烁仍用技能色。
+  const BALL_LEATHER = ['#ffa556','#ffa152','#ff9e4c','#ff9b47','#fc9844','#fa9540','#f7923e'];
+  function ballPixels(c, cx, cy, r, spin, gold, fl, band) {
     if (fl || gold) ellipse(c, cx, cy, r + 2, r + 2, '#211626');
-    ellipse(c, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#5c3026');
+    ellipse(c, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#492329');
     ellipse(c, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
-    ellipse(c, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : '#ff9b47');
+    ellipse(c, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : BALL_LEATHER[band]);
     c.fillStyle = gold ? '#916014' : '#7a3212';
     const off = Math.round(Math.sin(spin) * r * 0.6);
     c.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
     c.fillRect(cx - r + 1, cy + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
     c.fillStyle = gold ? '#fff5b5' : '#ffe8c5'; c.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
   }
-  function drawBall(b) {
+  function drawBall(b, scene) {
     const p = proj(b.x, b.y, b.z), r = Math.max(3, Math.round(BALL_R * p.s));
     const cx = Math.round(p.x), cy = Math.round(p.y);
     const cue = PH.game && PH.game.pokeCue && PH.game.pokeCue();
     const gold = cue && cue.gold;
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
     if (!gold && p.d > 1) ballTrace(b, p, r);
-    ballPixels(ctx, cx, cy, r, b.spin, gold, fl);
+    const level = scene ? (PH.courtLights.sample(sceneMap,b.x,b.y)/4-1)%31 : 15;
+    ballPixels(ctx, cx, cy, r, b.spin, gold, fl, Math.round(level/5));
     if (gold) {
       const phase = PH.game.G.time * Math.PI * 2 * PH.game.K.stlPokeHz, hx = cx + Math.sin(phase) * r * 0.45, hy = cy - r * 0.35;
       ctx.save(); ctx.globalAlpha = cue.glow; ctx.fillStyle = '#ffffff';
@@ -5140,7 +5205,7 @@
     for (const it of items) {
       if (it.t === 'rim') { ctx.translate(bsx, bsy); drawRim(G.net, F.rim, hoopFx); ctx.translate(-bsx, -bsy); }
       else if (it.t === 'ref') { shadow(it.p.x,it.p.y,0,.42); drawPlayer(it.p,{}); }
-      else if (it.t === 'ball') ball = drawBall(b);
+      else if (it.t === 'ball') ball = drawBall(b,lightScene);
       else {
         const p = it.p;
         if (p.ghosts) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
