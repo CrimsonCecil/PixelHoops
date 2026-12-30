@@ -154,11 +154,11 @@ for(const [scene,key,def] of [['open',beat],['over',beat,cl],['close',cl,'scoot'
 assert(run('help',beat,undefined,4).some(r=>r.pass&&!r.post),'协防留出的空位可直接传');
 assert(run('clock',beat,undefined,4).every(r=>!r.post),'读秒不拖慢出手');
 
-// 新增低位策应回归。按真实传球帧读取徽章，持球人的背身标志在出球后已经清空。
+// 夹击由 4 号位离开麦科勒姆发起，确认回传到放空侧。按真实传球帧读取徽章，持球人的背身标志在出球后已经清空。
 for (const [key,tier] of [['jokic',4],['lebron',4],['kawhi',3],['sengun',3]]) {
   const late=play('late',key,'gobert',0), push=play('push',key,'gobert',0);
   if (key==='lebron') assert(late.pass && !late.post && !late.pm,'保留向篮筐直接起步后分球，不蹭背身徽章');
-  else assert(late.post>=6 && late.pass && late.pm===tier && late.to==='dmitchell',key+' 夹击到达后保留低位策应');
+  else assert(late.post>=6 && late.pass && late.pm===tier && late.to==='mccollum' && late.postOut,key+' 夹击到达后保留低位策应');
   assert(push.post>=12 && push.drive>.35 && push.pass && push.pm===tier,key+' 背身推进再分球');
   for(const scene of ['open','help','clock']) {
     const easy=play(scene,key,'gobert',0);

@@ -3681,9 +3681,9 @@
           // 已经吸引两人或推到传球区时，给能接稳的外侧出口留出权重。
           const releasePost = posting && timeToPass && q.visible && q.ready && !route.alley &&
             !route.blocked && !route.canRecover && !repeat && !recycle && laneMargin>.18 &&
-            currentSpace>1.25 && space>1.55 && (pressured || mem.low.helpAt!=null ||
+            currentSpace>1.25 && space>1.42 && (pressured || mem.low.helpAt!=null ||
               d<5 && mem.low.depth-d>.75 && f-mem.low.start>42 && space>2.05);
-          const postOutlet = releasePost ? .72+.36*t.passIQ+.19*laneMargin+.13*route.threat-route.cost-.22*route.arrival-skipRisk : -Infinity;
+          const postOutlet = releasePost ? .72+.26*(mem.low.helpAt!=null)+.36*t.passIQ+.19*laneMargin+.13*route.threat-route.cost-.22*route.arrival-skipRisk : -Infinity;
           const postValue = feed ? .45 + .5*(arcFeed && (pressured || d<5.5 || q.r.three>.85 && space>2.65)) + .7*inside + .36*route.threat + .34*p.play.kick + .19*t.vision +
             .17*laneMargin + .26*pressured + .12*route.cut - route.cost - .22*route.arrival - skipRisk : -Infinity;
           // 只给中近距离有空间要位的球员提前喂球。三米内用原有低位绕前、平传与补防判断。
