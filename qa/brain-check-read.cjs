@@ -1,5 +1,5 @@
 // node qa/brain-check-read.cjs [--profile C1.json] [--form player-form.json]
-// 从真实洗球开始，只改第一拍前的防守落位。录像 30 Hz 第 28 帧，弧顶刚拿球就横传给左翼。
+// 从真实洗球开始，固定原录像的侧翼起点，只改第一拍前的防守落位。录像 30 Hz 第 28 帧，弧顶刚拿球就横传给左翼。
 'use strict';
 const assert = require('node:assert/strict');
 require('./brain-teamwork.cjs');
@@ -19,6 +19,11 @@ function play({wing='pritchard',lead='butler',attack='cut',seed=83,defense='matc
   const keys = [wing,lead,'cardwell','drusmith','keshadjohnson','giannis'];
   T3.start({...config,brain:true,replay:false,slots:keys.map(arch=>({arch,role:'cpu'}))},bench);
   assert.equal(G.phase,'check');
+  // 录像中的两翼都在线外。角色布阵另由 brain-weakside 检查，这里保持同一起点比较首传。
+  for (const [p,x] of [[G.players[0],-6.8],[G.players[2],6.8]]) {
+    Object.assign(p,{x,y:9});
+    Object.assign(p.opp,{x:x*.9,y:9+game.K.t3hChk});
+  }
   for (let i=0;i<150 && G.phase==='check';i++) tick();
   const [q,h,big,...defs] = G.players;
   assert(G.phase==='live' && T3.holder()===h && !T.pass);
