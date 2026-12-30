@@ -333,14 +333,80 @@
         return;
       }
       if (j.t >= 0.24 && hands.every((h) => h.p.z <= 0.01)) {
-        A.sfx('whistle');
-        A.banner('争球', j.pair.map((p) => p.arch.name).join(' 对 '), '#ffda65', 0.46);
         note('held', { kind: j.kind, time: G.time, ids: j.pair.map((p) => p.id), sec: j.t });
         j.clock = G.shotClock;
-        j.stage = 'whistle';
-        j.t = 0;
-        G.phase = 'whistle';
+        beginTug();
       }
+    }
+
+    // 仅在真实抱球成立后接管。原进攻钟、归属和抛球随机序列都留给原判罚流程。
+    const TUG = 1.65, CALL = 1.16;
+    const exchanges = [
+      ['撒手！我的球！', '有本事拿走！'],
+      ['别想抢走！', '你倒是松手啊！'],
+      ['这球归我！', '想得美！'],
+      ['跟我抢？', '就抢你的！'],
+    ];
+    let turns = 0;
+    function beginTug() {
+      const [a, b] = j.hands.map((h) => h.p);
+      const angle = Math.atan2(b.y - a.y, b.x - a.x);
+      j.stage = 'tug';
+      j.t = 0;
+      G.banner = null;
+      G.floats = [];
+      j.duel = {
+        x: (a.x + b.x) / 2, y: (a.y + b.y) / 2,
+        dx: Math.cos(angle), dy: Math.sin(angle), ball: pos(j.b),
+        lines: exchanges[turns++ % exchanges.length],
+        actors: [a, b].map((p, i) => {
+          const face = angle + i * Math.PI, k = PH.dishRig(p);
+          return { p, x: p.x, y: p.y, pose: p.pose, L: k.handL, R: k.handR,
+            face, turn: Math.atan2(Math.sin(p.face - face), Math.cos(p.face - face)) };
+        }),
+      };
+    }
+    function tug() {
+      const u = j.duel, b = j.b, t = j.stage === 'tug' ? j.t : TUG + j.t;
+      const set = smooth(t / .32), relax = smooth((t - TUG) / .38);
+      // 先持球侧沉肩回收，再由另一人反拉，最后两人同时蹬地顶住。
+      const pull = -smooth((t - .19) / .28) + 2 * smooth((t - .66) / .31)
+        - 1.52 * smooth((t - 1.18) / .22) + .52 * smooth((t - 1.45) / .2);
+      const mix = (a, b) => a + (b - a) * set;
+      const load = (1 - relax) * (.5 + .5 * Math.sin(t * 10));
+      b.x = mix(u.ball[0], u.x + .14 * u.dx * pull);
+      b.y = mix(u.ball[1], u.y + .14 * u.dy * pull);
+      b.z = mix(u.ball[2], 1.14 + .13 * relax - .09 * load + .045 * pull);
+      for (const [i, a] of u.actors.entries()) {
+        const p = a.p, side = i ? 1 : -1, brace = side * pull;
+        const d = side * (.49 + .06 * relax) + pull * .075;
+        p.x = mix(a.x, u.x + u.dx * d);
+        p.y = mix(a.y, u.y + u.dy * d);
+        p.face = a.face + a.turn * (1 - set);
+        const bend = .38 + .11 * load + .06 * brace - .21 * relax;
+        const pose = { lean: .31 - .18 * brace - .16 * relax, tilt: side * .055 * load,
+          yaw: .16 * brace, neckYaw: -.16 * brace, lA: bend + side * .16, rA: bend - side * .16,
+          lB: bend * 2, rB: bend * 2, lS: .19, rS: .19, aLp: .8, aRp: .8, aLq: .12, aRq: .12, aLe: .7, aRe: .7 };
+        for (const key in pose) pose[key] = mix(a.pose[key] || 0, pose[key]);
+        // 新建手位，避免下一拍改写录像里的球心。手臂仍受实际骨架长度限制。
+        const hands = pose.passHands = { loose: true };
+        for (const key of ['L','R']) {
+          const w = side * (key === 'L' ? 1 : -1) * .074;
+          // 先随球心移动再收掌，避免高位抓板下拉时球先离手。
+          hands[key] = [b.x + mix(a[key][0] - u.ball[0], side * u.dx * .05 + w * u.dy),
+            b.y + mix(a[key][1] - u.ball[1], side * u.dy * .05 - w * u.dx),
+            b.z + mix(a[key][2] - u.ball[2], side * .045)];
+        }
+        p.pose = pose;
+      }
+    }
+    function scene() {
+      if (!j || j.opening) return null;
+      if (j.transition && j.stage === 'toss' && j.t < .24) return { cut: 1 - smooth(j.t / .24) };
+      if (!j.duel) return null;
+      const call = j.stage === 'whistle', t = j.t;
+      return { ...j.duel, t, call, zoom: call ? 1 - smooth((t - .46) / .68) : smooth(t / .47),
+        cut: call ? smooth((t - CALL + .15) / .15) : 0 };
     }
     const Y = 7.1;
     function neutral(p, x, y, face) {
@@ -391,7 +457,7 @@
         },
       });
     }
-    function start(pair, opening) {
+    function start(pair, opening, transition = false) {
       const kind = opening ? 'opening' : j.kind,
         off = G.off,
         clock = G.shotClock;
@@ -467,7 +533,7 @@
       const top = Math.max(3.52, ...plans.map((q) => q.est + 0.21)) + (A.rnd() - 0.5) * 0.14;
       const rise = Math.sqrt((2 * (top - 1.85)) / A.GB);
       for (const q of plans) q.when = rise + Math.sqrt((2 * Math.max(0, top - q.est)) / A.GB) - q.v / A.GP + q.delay;
-      j = { kind, stage: 'toss', opening, pair, off, clock, plans, wings, ref, b, rise, t: 0, top };
+      j = { kind, stage: 'toss', opening, transition, pair, off, clock, plans, wings, ref, b, rise, t: 0, top };
       note('setup', { opening, ids: pair.map((p) => p.id), top, when: plans.map((q) => q.when) });
     }
     function reach(p, b, w = 0) {
@@ -519,7 +585,7 @@
       source = late = j = null;
       const remain = opening || own !== off ? T.clock : kind === 'board' ? Math.max(clock, Math.min(T.clock, 14)) : clock;
       for (const q of G.players) neutral(q, q.x, q.y, q.face);
-      check(own, opening ? '跳球 · 首攻' : '争球 · 重新发球', opening, remain);
+      check(own, opening ? '跳球 · 首攻' : own ? '争球 · 对方发球' : '争球 · 我方发球', opening, remain);
       note('restart', { tm: own, off, opening, clock, now: G.shotClock });
     }
     function tick(dt) {
@@ -529,8 +595,14 @@
         return true;
       }
       j.t += dt;
-      if (j.stage === 'whistle') {
-        if (j.t > 0.47) start(j.pair, false);
+      if (j.duel) {
+        tug();
+        if (j.stage === 'tug' && j.t >= TUG) {
+          j.stage = G.phase = 'whistle';
+          j.t = 0;
+          A.sfx('whistle');
+          note('whistle', { ids: j.pair.map((p) => p.id), time: G.time });
+        } else if (j.stage === 'whistle' && j.t >= CALL) start(j.pair, false, true);
         return true;
       }
       if (j.stage === 'control') {
@@ -702,6 +774,7 @@
       clearReach,
       tick,
       active: () => !!j,
+      scene,
       get stage() {
         return j?.stage;
       },

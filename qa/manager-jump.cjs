@@ -8,11 +8,28 @@ const { game, T3 } = PH,
   { G, t5: A } = game,
   { T } = T3;
 const base = ['curry', 'jgreen', 'markkanen', 'holiday', 'lebron', 'robwilliams'];
-let frame, events;
+let frame, events, scene;
 T3.onJump = (type, data) => events.push({ frame, type, ...data });
 const step = () => {
   frame++;
   T3.tick(1 / 60, {});
+  const duel = T.jump.scene();
+  if (!duel) return;
+  assert(events.some((e) => e.type === 'held'), '开场和争球未成立时不演出');
+  if (!duel.actors) return;
+  const b = G.ball;
+  scene ??= { clock: G.shotClock, score: [...G.score], pulls: [], zoom: 0 };
+  assert.equal(G.shotClock, scene.clock);
+  assert.deepEqual(G.score, scene.score);
+  assert.equal(G.phase, duel.call ? 'whistle' : 'grip');
+  assert.equal(new Set(duel.lines).size, 2);
+  scene.zoom = Math.max(scene.zoom, duel.zoom);
+  scene.pulls.push((b.x - duel.x) * duel.dx + (b.y - duel.y) * duel.dy);
+  for (const { p } of duel.actors) {
+    const k = PH.dishRig(p);
+    assert([k.handL, k.handR].some(([x, y, z]) =>
+      Math.hypot(x - b.x, y - b.y, z - b.z) <= PH.render.BALL_R + 1e-5), '拉扯时双方必须有手触球');
+  }
 };
 function finish() {
   while (T.jump.active() && frame < 700) step();
@@ -31,6 +48,7 @@ function finish() {
 }
 function open(keys, seed, intro = false) {
   frame = 0;
+  scene = null;
   events = [];
   start(keys, 'auto', seed, 21);
   if (intro) {
@@ -144,7 +162,16 @@ function test(type, a, b, d, trail, clock = 9, poke) {
     held,
     events.some((e) => e.type === 'restart'),
   );
+  assert.equal(!!scene, held);
+  const calls = events.filter((e) => e.type === 'whistle');
+  assert.equal(calls.length, Number(held));
   if (held) {
+    const lock = events.find((e) => e.type === 'held');
+    const setup = events.find((e) => e.type === 'setup');
+    assert.deepEqual(setup.ids, lock.ids);
+    assert(calls[0].frame - lock.frame >= 96 && setup.frame - calls[0].frame >= 60);
+    assert(scene.zoom === 1 && Math.min(...scene.pulls) < -0.12 && Math.max(...scene.pulls) > 0.12);
+    assert.equal(G.banner.text, G.off ? '争球 · 对方发球' : '争球 · 我方发球');
     const last = events.at(-1);
     assert(!last.opening && last.clock < clock);
     assert.equal(G.shotClock, G.off === 1 ? 24 : board ? Math.max(last.clock, 14) : last.clock);
