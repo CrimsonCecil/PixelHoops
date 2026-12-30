@@ -542,6 +542,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','render','playerdetail','main'].includes(name) ? '-rise-release-1' : '') +
     (['game','render','playerdetail','main','team3','brain3'].includes(name) ? '-shot-prep-1' : '') +
     (['game','render'].includes(name) ? '-pullup-pocket-1' : '') +
+    (name === 'game' ? '-jump-height-1' : '') +
     (['game','render','team5','render5'].includes(name) ? '-landing-3' : '') +
     (['brain3','team3'].includes(name) ? '-clear-look-v1' : '') +
     (name === 'brain3' ? '-catch-closeout-v2' : '') +
@@ -567,7 +568,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','brain3'].includes(name) ? '-scoop-lane-1230-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-finish-chain-v1' : '') +
-    (name === 'brain3' ? '-runner-kick-1230-v1' : '') +
+    (name === 'brain3' ? '-runner-kick-1230-v2' : '') +
     (['game','brain3'].includes(name) ? '-arc-closeout-v1' : '') +
     (['game','brain3'].includes(name) ? '-finish-relay-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');

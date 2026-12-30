@@ -128,7 +128,7 @@ function checkThree(PH, r, andOne, tipped = false) {
   }
 }
 
-function run(PH, legacy) {
+function run(PH, legacy, raised = false) {
   if (profile) PH.TUNE.load(profile);
   const { game } = PH, radius = PH.render.BALL_R + .12;
   assert.equal(radius, .255, '跳投封盖使用 13.5 cm 球半径和 12 cm 触球余量');
@@ -203,9 +203,11 @@ function run(PH, legacy) {
     for (const pos of oldArm) {
       const r = take(mode, pos);
       assert(r.firstAt.t < r.release.t && r.release.ball <= radius, '先发生接触，松键时防守手也够到球');
-      const ballFirst = c1 && mode === 1 && pos === kyrie;
+      const ballFirst = (raised || c1) && mode === 1 && pos === kyrie;
       assert.equal(framesBeforeRelease(r), ballFirst ? 2 : 3, '旧打手站位首触距松键帧数');
-      madeThree(r, !ballFirst, ballFirst);
+      // 同一站位下，起跳抬高后默认单挑也先碰球，并形成干净封盖。
+      if (raised && !c1 && ballFirst) cleanBlock(r);
+      else madeThree(r, !ballFirst, ballFirst);
       oldTimes.push([r.first.side || 'ball', framesBeforeRelease(r), ...gaps(r.firstAt)]);
     }
     for (const pos of [oldBlock, { ...oldBlock, y: .95 }, { ...oldBlock, y: 1.15 }, { ...oldBlock, x: -.27, y: 1 }]) {
@@ -219,12 +221,25 @@ function run(PH, legacy) {
 
     // 同一对位、同一按键时机，依次测边缘、擦臂、深打手。每次均核实接触、末帧和松键。
     const pair = { shooter: 'durant', guard: 'giannis', x: .22, y: 1.13, lead: .08 };
+    if (raised) {
+      // 旧版站位也逐个保留。默认 3V3 的擦臂发生在持球末帧，出球时双方已经分开。
+      const original = take(mode, pair);
+      assert.equal(original.hand <= .126, !c1 && mode === 1);
+      madeThree(original, !c1 && mode === 1);
+      for (const pos of [{...pair,y:1.08}, {...pair,x:.09,y:1}]) {
+        const r = take(mode, pos);
+        assert(r.firstAt.hand < .126 && r.firstAt.ball > radius && !r.first.ball);
+        madeThree(r, true);
+      }
+      pair.y = 1.127;
+    }
     const edge = take(mode, pair);
     assert(edge.ball > .35 && edge.hand > .11 && edge.hand < .16);
     const graze = edge.hand <= .126;
     assert.equal(graze, !c1 && mode === 1, '只有默认单挑在末帧擦到前臂');
     madeThree(edge, graze);
-    const light = { ...pair, y: 1.08 }, deep = { ...pair, x: .09, y: 1 };
+    const light = { ...pair, y: raised && !c1 && mode === 3 ? 1.05 : 1.08 };
+    const deep = raised && !c1 && mode === 3 ? { ...pair, x: .08, y: .94 } : { ...pair, x: .09, y: 1 };
     const grazeArm = take(mode, light);
     for (const f of [grazeArm.firstAt, grazeArm, grazeArm.release])
       assert(f.hand > .09 && f.hand < .126 && f.ball > radius, '擦臂，手掌未碰球');
@@ -239,6 +254,10 @@ function run(PH, legacy) {
     }
 
     const block = { shooter: 'lebron', x: .15, y: 1.11, lead: .14 };
+    if (raised && !c1) {
+      cleanBlock(take(mode, block));
+      block.y = 1.15;
+    }
     const clean = take(mode, block);
     assert(clean.firstAt.ball <= radius && clean.firstAt.hand > .126, '首次触球时手掌与投篮前臂也分开');
     assert(clean.ball <= radius && clean.hand > .25, '干净封盖先碰球，未碰投篮前臂');
@@ -250,13 +269,24 @@ function run(PH, legacy) {
 
     // 两套参数、两种模式均要跨过碰撞半径，并与同一人后退一厘米的未触球回合对照。
     const pos = { shooter: 'banchero', x: .16, y: c1 ? 1.12 : mode === 1 ? 1.063 : 1.045, lead: .13 };
+    if (raised) {
+      for (const y of [pos.y, pos.y+.01]) {
+        const old = take(mode, {...pos,y});
+        assert(!old.first && old.ball > radius && old.release.ball > radius, '原边界站位已经够不到球');
+        madeThree(old, false);
+      }
+      // 重新从实际手球距离定位松键当拍的边界，同一防守人只后退 1 cm。
+      if (c1) pos.y = mode === 1 ? 1.095 : 1.091;
+      else if (mode === 3) Object.assign(pos, { y:1.055, lead:.15 });
+      else Object.assign(pos, { x:.15, y:1.135, guard:'giannis' });
+    }
     const boundary = take(mode, pos);
     assert(boundary.ball > radius && boundary.firstAt.t === boundary.release.t, '松手这一拍首次碰球');
     cleanBlock(boundary);
     const outside = take(mode, { ...pos, y: pos.y + .01 });
     assert(outside.ball > radius && outside.release.ball > radius, '后退一厘米始终够不到球');
     madeThree(outside, false);
-    console.log('当前版', mode+'v'+mode, '首触部位 / 提前帧 / 掌心距投篮前臂和球心 (m)', oldTimes, {
+    console.log(raised ? '当前版' : '6f288f8', mode+'v'+mode, '首触部位 / 提前帧 / 掌心距投篮前臂和球心 (m)', oldTimes, {
       edge: gaps(edge), graze: gaps(grazeArm), deep: gaps(strike), clean: gaps(clean),
       boundary: [gaps(boundary), gaps(boundary.release)], outside: gaps(outside.release), miss: gaps(miss)
     });
@@ -277,5 +307,6 @@ function run(PH, legacy) {
 }
 
 run(loadVersion('306fd33'), true);
-run(require('./replay-record.cjs').load(), false);
+run(loadVersion('6f288f8'), false);
+run(require('./replay-record.cjs').load(), false, true);
 console.log('PASS 1v1 and 3v3 jump-shot contact, legal block and and-one');

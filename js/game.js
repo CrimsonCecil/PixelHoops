@@ -1864,7 +1864,7 @@
     ['hnd', '控球', '运球动作速度与晃人效果、抗抢断', '控球'], ['spdB', '持球速度', '带球跑动的速度上限', '控球'], ['acc', '加速', '从静止起步和重新提速的快慢', '身体'], ['agi', '敏捷', '急停制动、反向蹬地和转身追赶', '身体'],
     ['def', '外线防守', '外线干扰强度、不易被晃', '防守'], ['lat', '横移速度', '面向对手时侧滑和后退的速度上限', '防守'], ['dcon', '防守稳定性', '电脑防守走神少；体力低时防守掉得少', '防守'], ['intD', '内线防守', '内线干扰强度、对抗上篮与扣篮、背打防守', '防守'], ['stl', '抢断', '抢断成功率', '防守'], ['blk', '盖帽', '盖帽成功率', '防守'],
     ['oreb', '进攻篮板', '抢进攻篮板的范围', '篮板'], ['dreb', '防守篮板', '抢防守篮板的范围', '篮板'],
-    ['spd', '速度', '无球直线跑速上限、终结步幅', '身体'], ['str', '力量', '身体对抗、强起与双手扣、吨位', '身体'], ['vert', '弹跳高度', '盖帽 / 干扰 / 篮板起跳高度、扣篮够筐', '身体'], ['rej', '二次起跳', '落地到下一次起跳的间隔：连续封盖、点拨、补篮 / 补扣', '身体'], ['leap', '起跳距离', '跑动上篮 / 扣篮离筐多远能起跳', '身体'], ['hang', '滞空', '空中调整（拉杆 / 换手）机会、晚到的干扰更难够到', '身体'],
+    ['spd', '速度', '无球直线跑速上限、终结步幅', '身体'], ['str', '力量', '身体对抗、强起与双手扣、吨位', '身体'], ['vert', '弹跳高度', '定点与急停跳投、盖帽、干扰和篮板的起跳高度、扣篮够筐', '身体'], ['rej', '二次起跳', '落地到下一次起跳的间隔：连续封盖、点拨、补篮 / 补扣', '身体'], ['leap', '起跳距离', '跑动上篮 / 扣篮离筐多远能起跳', '身体'], ['hang', '滞空', '空中调整（拉杆 / 换手）机会、晚到的干扰更难够到', '身体'],
     ['sta', '体力', '冲刺/动作的体力消耗', '身体'], ['hus', '拼抢', '地板球范围与争抢、扑球、防守回追', '身体'], ['dur', '耐久', '5V5 长期疲劳累积速度', '身体'],
   ];
   // V3.9o 数值为金档（铜 / 银 / 名人堂按档缩放，见 TIER_F）；five: true 的团队徽章按能力自动分配（js/b5.js）
@@ -2101,30 +2101,31 @@
       snap: 90, guide: 145, hold: 130, ...f.motion, ...options
     };
   }
+  // impulse 是定点、急停的蹬地初速倍率。变体可以只换蹬地力度，和举球、定球、离手时钟各自独立。
   // 基础动作。腿部压低和球的下沉可以分开，高接球时不必把球再拉回腰间。
-  style('quick',   { wait:12, lift:.52, depth:.84, forward:.035, guide:112, snap:76 });
-  style('std',     { wait:38, lift:.84, top:.77, height:-.025, forward:.05, bend:.025, guide:143 });
-  style('high',    { wait:19, lift:.56, top:.36, height:.05, forward:-.055, side:.025, guide:182, hold:190 });
-  style('big',     { wait:74, lift:.9, top:.65, height:-.045, forward:.105, depth:1.16, turn:.4, sweep:.36, snap:110 });
-  style('ray',     { wait:16, lift:.32, depth:1.13, stride:.3, turn:.4, sweep:.3, height:.05, keep:.8, snap:65, hold:215 });
-  style('curry',   { wait:0, lift:.39, depth:.77, stride:.56, sweep:1.48, forward:.065, flare:-.09, snap:60, guide:108, hold:196 });
-  style('kobe',    { wait:25, lift:.78, top:.49, depth:1.06, side:.055, turn:1.24, sweep:1.25, snap:80, hold:175 });
-  style('luka',    { wait:62, lift:.82, top:.59, depth:1.22, bend:.08, stride:1.48, lean:-.07, snap:106, guide:170 });
-  style('lebron',  { wait:46, lift:.66, top:.54, depth:1.2, turn:1.14, stride:1.48, side:.06, forward:.03, hold:94 });
-  style('giannis', { wait:88, lift:.91, top:.79, depth:1.25, forward:.11, bend:.075, height:-.05, snap:118, guide:148 });
-  style('harden',  { wait:40, lift:.62, top:.68, turn:1.21, stride:1.6, bend:.065, forward:.07, lean:-.075, snap:72, guide:127 });
-  style('kd',      { wait:9, lift:.5, height:.072, bend:-.085, side:.048, turn:.55, sweep:.46, snap:82, guide:174, hold:225 });
-  style('jokic',   { wait:78, lift:.64, top:.41, turn:1.25, sweep:.34, height:.045, forward:-.078, lean:-.1, snap:113, hold:186 });
-  style('sga',     { wait:30, lift:.67, stride:1.45, depth:1.08, side:.04, height:.05, lean:-.07, snap:67, guide:126 });
-  style('dame',    { wait:21, lift:.69, depth:1.28, turn:1.42, stride:1.2, sweep:1.65, bend:.04, snap:67, guide:120, hold:96 });
-  style('trae',    { wait:5, lift:.34, depth:.7, turn:1.32, sweep:.75, forward:.1, height:-.06, bend:-.035, snap:57, guide:93 });
-  style('wemby',   { wait:34, lift:.44, top:.45, height:.09, side:.06, sweep:.2, turn:.37, flare:-.15, guide:195, hold:235 });
-  style('booker',  { wait:18, lift:.43, stride:.73, turn:.63, sweep:.4, height:.04, side:-.025, snap:93, guide:157, hold:205 });
-  style('kawhi',   { wait:52, lift:.68, top:.34, depth:1.14, turn:.66, sweep:.46, side:.05, forward:-.045, snap:103 });
-  style('tatum',   { wait:32, lift:.7, top:.61, stride:1.65, sweep:1.57, bend:-.09, side:.04, lean:-.065, hold:178 });
-  style('embiid',  { wait:64, lift:.72, top:.56, stride:1.25, depth:1.15, forward:-.04, height:.06, guide:167, hold:155 });
-  style('brunson', { wait:42, lift:.71, depth:1.3, turn:1.4, stride:1.48, height:-.038, forward:.093, snap:70, guide:115 });
-  style('shaq',    { wait:96, lift:.96, top:.8, depth:1.2, turn:.36, stride:.35, sweep:.2, height:-.072, forward:.055, snap:123, guide:145 });
+  style('quick',   { impulse:.76, wait:12, lift:.52, depth:.84, forward:.035, guide:112, snap:76 });
+  style('std',     { impulse:.88, wait:38, lift:.84, top:.77, height:-.025, forward:.05, bend:.025, guide:143 });
+  style('high',    { impulse:.975, wait:19, lift:.56, top:.36, height:.05, forward:-.055, side:.025, guide:182, hold:190 });
+  style('big',     { impulse:.875, wait:74, lift:.9, top:.65, height:-.045, forward:.105, depth:1.16, turn:.4, sweep:.36, snap:110 });
+  style('ray',     { impulse:.78, wait:16, lift:.32, depth:1.13, stride:.3, turn:.4, sweep:.3, height:.05, keep:.8, snap:65, hold:215 });
+  style('curry',   { impulse:.76, wait:0, lift:.39, depth:.77, stride:.56, sweep:1.48, forward:.065, flare:-.09, snap:60, guide:108, hold:196 });
+  style('kobe',    { impulse:.97, wait:25, lift:.78, top:.49, depth:1.06, side:.055, turn:1.24, sweep:1.25, snap:80, hold:175 });
+  style('luka',    { impulse:.875, wait:62, lift:.82, top:.59, depth:1.22, bend:.08, stride:1.48, lean:-.07, snap:106, guide:170 });
+  style('lebron',  { impulse:.975, wait:46, lift:.66, top:.54, depth:1.2, turn:1.14, stride:1.48, side:.06, forward:.03, hold:94 });
+  style('giannis', { impulse:.88, wait:88, lift:.91, top:.79, depth:1.25, forward:.11, bend:.075, height:-.05, snap:118, guide:148 });
+  style('harden',  { impulse:.88, wait:40, lift:.62, top:.68, turn:1.21, stride:1.6, bend:.065, forward:.07, lean:-.075, snap:72, guide:127 });
+  style('kd',      { impulse:.78, wait:9, lift:.5, height:.072, bend:-.085, side:.048, turn:.55, sweep:.46, snap:82, guide:174, hold:225 });
+  style('jokic',   { impulse:.975, wait:78, lift:.64, top:.41, turn:1.25, sweep:.34, height:.045, forward:-.078, lean:-.1, snap:113, hold:186 });
+  style('sga',     { impulse:.775, wait:30, lift:.67, stride:1.45, depth:1.08, side:.04, height:.05, lean:-.07, snap:67, guide:126 });
+  style('dame',    { impulse:.765, wait:21, lift:.69, depth:1.28, turn:1.42, stride:1.2, sweep:1.65, bend:.04, snap:67, guide:120, hold:96 });
+  style('trae',    { impulse:.755, wait:5, lift:.34, depth:.7, turn:1.32, sweep:.75, forward:.1, height:-.06, bend:-.035, snap:57, guide:93 });
+  style('wemby',   { impulse:.97, wait:34, lift:.44, top:.45, height:.09, side:.06, sweep:.2, turn:.37, flare:-.15, guide:195, hold:235 });
+  style('booker',  { impulse:.775, wait:18, lift:.43, stride:.73, turn:.63, sweep:.4, height:.04, side:-.025, snap:93, guide:157, hold:205 });
+  style('kawhi',   { impulse:.975, wait:52, lift:.68, top:.34, depth:1.14, turn:.66, sweep:.46, side:.05, forward:-.045, snap:103 });
+  style('tatum',   { impulse:.885, wait:32, lift:.7, top:.61, stride:1.65, sweep:1.57, bend:-.09, side:.04, lean:-.065, hold:178 });
+  style('embiid',  { impulse:.975, wait:64, lift:.72, top:.56, stride:1.25, depth:1.15, forward:-.04, height:.06, guide:167, hold:155 });
+  style('brunson', { impulse:.76, wait:42, lift:.71, depth:1.3, turn:1.4, stride:1.48, height:-.038, forward:.093, snap:70, guide:115 });
+  style('shaq',    { impulse:.875, wait:96, lift:.96, top:.8, depth:1.2, turn:.36, stride:.35, sweep:.2, height:-.072, forward:.055, snap:123, guide:145 });
   // 变体继承原包的 sp、jmp、blk、ct 等数值。个人动作只定义姿态，不决定是否选招。
   style('jordan',   { wait:3, lift:.48, top:.34, side:.012, height:.04, sweep:.38, turn:1.03, stride:.56, lean:.05, hold:212 }, 'kobe', '腾空悬停');
   style('dirk',     { sameKnee:true, wait:36, lift:.48, top:.48, turn:.67, sweep:.14, side:.065, height:.069, forward:-.03, flare:-.25, lean:.07, hold:236 }, 'jokic', '侧髋高举');
@@ -2138,13 +2139,13 @@
   style('hop',      { wait:4, lift:.41, depth:1.14, stride:.29, turn:.69, bend:.035, keep:.64, hold:180 }, 'quick', '跳步快提');
   style('runner',   { wait:27, lift:.58, stride:1.62, turn:1.3, sweep:1.49, side:.057, height:-.04, guide:104 }, 'quick', '跨步推投');
   style('zip',      { wait:17, lift:.33, depth:.72, turn:.63, forward:.095, height:-.028, snap:64, guide:96 }, 'quick', '短举快送');
-  style('brake',    { wait:54, lift:.8, top:.5, stride:1.59, turn:1.25, depth:1.18, bend:.078, lean:-.071 }, 'std', '错步急拔');
+  style('brake',    { impulse:.975, wait:54, lift:.8, top:.5, stride:1.59, turn:1.25, depth:1.18, bend:.078, lean:-.071 }, 'std', '错步急拔');
   style('square',   { wait:23, lift:.58, top:.69, stride:.46, sweep:.37, turn:.35, height:.012, keep:.56, hold:192 }, 'std', '正肩接投');
-  style('rocker',   { wait:69, lift:.82, top:.51, depth:1.27, lean:-.1, side:.066, sweep:1.27, snap:107 }, 'std', '沉髋拔起');
+  style('rocker',   { impulse:.98, wait:69, lift:.82, top:.51, depth:1.27, lean:-.1, side:.066, sweep:1.27, snap:107 }, 'std', '沉髋拔起');
   style('glide',    { wait:19, lift:.66, top:.74, stride:1.17, sweep:1.5, forward:.087, bend:-.073, height:-.045 }, 'std', '前摆跳投');
   style('tower',    { wait:63, lift:.75, top:.57, depth:1.2, turn:.44, side:.055, forward:.018, guide:148 }, 'high', '宽架高投');
   style('faceup',   { wait:47, lift:.79, top:.53, depth:1.13, turn:1.41, stride:1.24, lean:-.08, bend:.066 }, 'high', '转肩高投');
-  style('stretch',  { wait:32, lift:.37, top:.63, turn:.38, sweep:.12, forward:.023, keep:.71, snap:79, hold:218 }, 'high', '伸展接投');
+  style('stretch',  { impulse:.89, wait:32, lift:.37, top:.63, turn:.38, sweep:.12, forward:.023, keep:.71, snap:79, hold:218 }, 'high', '伸展接投');
   style('push',     { wait:45, lift:.53, top:.74, depth:.91, stride:.69, turn:1, height:.024, forward:.06, keep:.45 }, 'big', '肩上推射');
   const SIGNATURE_FORM = { jordan:'jordan', dirk:'dirk', klay:'klay', bird:'bird', tmac:'tmac', knueppel:'knueppel' };
   function assignShotForm(a) {
@@ -7052,6 +7053,15 @@
     const push = a.ideal - stroke;
     const set = F.two ? Math.min(jump + air * m.top, push - air * .055) : push;
     return { start, lift, jump, set, push, cross, left:a.lefty };
+  }
+  function shotLaunchSpeed(pl, a) {
+    const {V, F} = a;
+    if (V.hook) return 4.4;
+    const speed = (V.back > 1 ? 4.9 : 5.1) * (F ? .9 + .1 * F.jmp : 1);
+    // 普通收球与高低接球、急停收球共用。移动投、背打和专属招式保留各自的速度。
+    if (a.v !== 'set' && a.v !== 'pullup' || !(a.personalShot || a.shotVariant)) return speed;
+    // 用本场弹跳值，基准 65。只在脚离地时施加一次，之后由重力接管。
+    return speed * (F.motion.impulse + .065 * (pl.r.vert - .65));
   }
   // 由身体上升的有效时间倒推普通跳投的蹬地时刻，保留漂移与背身的位移窗口。
   function shotTakeoff(form, ideal, variant) {
@@ -11970,10 +11980,7 @@
         if (!a.jumped && (a.t >= (a.jT || K.shotJump) || a.meter?.beats?.stages && releaseNow && hT >= a.fkT)) {
           lockShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
-          pl.vz = (V.hook ? 4.4 : V.back > 1 ? 4.9 : 5.1) * (V.hook || !a.F ? 1 : 0.9 + 0.1 * a.F.jmp);
-          // 短跳时同时降低蹬地初速，避免球已飞出人还继续窜高。移动投保留原位移预算。
-          if (a.meter?.beats?.stages && (a.v==='set' || a.v==='pullup'))
-            pl.vz *= a.meter.beats.stages===1 ? .69 : a.meter.beats.stages===1.5 ? .84 : .95;
+          pl.vz = shotLaunchSpeed(pl, a);
           pl.z = 0.01; sfx('jump');
           if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
           else if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
