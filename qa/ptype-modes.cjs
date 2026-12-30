@@ -15,7 +15,7 @@ assert.equal(allTypes.size, 14);
 for (const key of game.ROSTER) {
   const t = PH.PT.of(game.ARCH[key]);
   assert(t && allTypes.has(t.id), key);
-  const type = PH.PT.types[t.id];
+  const type = game.ARCH[key].catchZone === 'mid' ? PH.PT.types.sniper.mid : PH.PT.types[t.id];
   assert(t.name?.trim() && t.desc?.trim() && t.name === type.name && t.desc === type.desc, key);
   assert(!/5\s*v\s*5/i.test(t.desc) || /3\s*v\s*3/i.test(t.desc), `${key} 仍在单写 5V5`);
   seen.add(t.id);

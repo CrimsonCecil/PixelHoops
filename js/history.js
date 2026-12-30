@@ -171,8 +171,8 @@
   // 每位传奇只进一类，按技能实际触发方式划分。早期独立招式没有通用路线。
   const legendGroups = {
     create: ['组织传球','dish feed outlet nash'],
-    shoot: ['外线接投','range catch rallen rip'],
-    pull: ['急停中投','lift elbow kobe tmac'],
+    shoot: ['外线接投','range catch rallen'],
+    pull: ['急停中投','lift elbow kobe tmac rip'],
     drive: ['突破终结','slash finish barkley iverson carter ginobili'],
     post: ['内线进攻','post pivot bank roll shaq yao'],
     perimeter: ['外线防守','wing press'],

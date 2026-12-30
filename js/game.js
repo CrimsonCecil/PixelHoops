@@ -1943,6 +1943,7 @@
       badges: ['tight', 'dimer', 'needle'], skin: '#edc4a3', hair: '#68442e', style: 'long', beard: '',
       skill: { id: 'nash', name: '太阳口袋传', en: 'SUNS POCKET PASS', cond: '吸引两人后击地送下顺，或突破分给外线空位。三人局还可在受压时转移到空位', eff: '击地提前送达，突分略降误差，转移误差降低 15%。仍可被截，单挑不触发' } }),
     rip: A({ key: 'rip', tier: 'star', kitTeam: 'DET', name: '汉密尔顿', full: '理查德·汉密尔顿', pos: '得分后卫', num: 32, desc: '面具射手，永不停歇的肘区中投', h: 2.0066, bw: 0.82, wing: 1,
+      roleType:'sniper', catchZone:'mid', tend:{play:{pull:.88,spot:.85,threeShot:.36,outlet:.43}},
       three: 0.81, mid: 0.95, lay: 0.78, dunk: 0.42, spd: 0.87, acc: 0.85, hnd: 0.64, str: 0.45, def: 0.65, blk: 0.25, stl: 0.55, vert: 0.64, sta: 0.99,
       badges: ['motor', 'quick'], skin: '#8d593a', hair: '#120c08', style: 'buzz', beard: 'goatee',
       skill: { id: 'rip', name: '面具绕掩护', en: 'MASKED CURL', cond: '绕掩护或冲刺空切后接投，三人局可连续跑动 1.4 米接投，或冲刺到肘区急停。贴防取消', eff: '肘区快出手，中距离跑出空位接球质量加 7 点或接投小幅加准，三分不加成' } }),
@@ -4603,8 +4604,8 @@
     if (!inside && contest >= 0.5) g *= 1 - K.gwHvyK * hvyAmt(contest) * hvyRes(pl);   // 严重干扰：跳投绿区再收窄（徽章先折减干扰值，投篮头脑再减轻收窄幅度）
     if (kind === 'three') g *= clamp(1 - deepExcess(pl) * K.smDeepGW, K.smDeepGWLo, 1);
     g *= 1 + clamp(pl.hc || 0, -3, 3) * (0.015 + 0.06 * (1 - (pl.r.ocon || 0.65)));   // V4.6 进攻稳定性：连中 / 连铁的手感波动
+    if (ptIs(pl, 'sniper') && kind === (pl.arch.catchZone || 'three') && (a?.csn ?? sniperWindow(pl, G.time))) g *= 1.08;
     if (kind === 'three') {
-      if (ptIs(pl, 'sniper') && (a?.csn ?? sniperWindow(pl, G.time))) g *= 1.08;
       if (ptIs(pl, 'stretch')) g *= 1.05;
       if (ptIs(pl, 'threeD')) {
         const zone = zoneOf(pl.x, pl.y);
@@ -15579,11 +15580,13 @@
     const block=hd>2 && lane(h,HOOP,[p])<(driving?2.15:1.4);
     const free=!crowd && !block && range<10 && gap>1.95 && line>.8;
     const corner=outside && Math.abs(p.x)>6.55 && p.y>10.6;
-    if (threat && !outside && p.y>10.65 && Math.abs(p.x)>6.12 && !crowd && gap>1.06 && line>.48)
+    const midRunner=(p.catchZone ?? p.arch?.catchZone)==='mid' && p.r.mid>=.75;
+    if (threat && !midRunner && !outside && p.y>10.65 && Math.abs(p.x)>6.12 && !crowd && gap>1.06 && line>.48)
       return {motion:'drift',target:{x:side*6.91,y:11.85},value:1.36,why:'踩线时先退到底角线外接球'};
-    const settle=free && (d<2.8 || threat && outside && d<7.65 || d<5.5 && p.r.mid>.74 && !threat);
+    const readyMid=midRunner && legendMid(p);
+    const settle=free && (d<2.8 || threat && outside && d<7.65 || d<5.5 && p.r.mid>.74 && !threat || readyMid);
     const old=previous?.motion, next=previous?.target;
-    if(settle) return {motion:'hold',target:{x:p.x,y:p.y},value:1.2+.11*play.spot,
+    if(settle) return {motion:'hold',target:{x:p.x,y:p.y},value:1.2+.11*play.spot+(readyMid ? .3*play.spot : 0),
       why:corner?'守住空底角，等突破分球':'跑出可接球的空位，停住等球'};
     const movingIn = q => ((HOOP.y-q.y)*q.vy-q.x*q.vx)/Math.max(.1,distHoop(q));
     // 两人都已起速时只让一个继续。先比距篮，再比终结能力和传球距离，完全对称时按站位序号破平。
@@ -15619,10 +15622,10 @@
     }
     // 从篮下穿出、突破同侧后撤补位、弱侧沉底或沿弧上提。以当前极角为中心找可传空隙。
     const escape=crowd || block || exiting || close || dive || old && old!=='hold';
-    if(!escape && (!threat || outside || d<4.25))return best;
+    if(!escape && (!threat || outside && !midRunner || d<4.25))return best;
     if(!threat && d>5.8 && !crowd && !block && !dive && !old)return best;
     const angle=Math.atan2(p.x,HOOP.y-p.y);
-    function fill(target,repeat=false) {
+    function fill(target,repeat=false,elbow=false) {
       const length=dist(p,target), pass=dist(h,target);
       // 只有持球人已经突破才清空整条走廊。高位持球时可短暂横穿，但不能堵在篮下或停在正中。
       const width=lane(h,HOOP,[target]);
@@ -15633,15 +15636,25 @@
       const space=room(defs,target,Math.min(lead+.12,time)), feed=lane(h,target,defs,Math.min(.54,pass/14));
       const path=lane(p,target,defs,time);
       if(space<(repeat ? 1.24 : 1.86) || feed<(repeat ? .54 : .86) || path<Math.min(.75,gap-.1))return;
-      const motion=repeat ? old : exiting || dive ? 'exit' : target.y>10.85 ? 'drift' : target.y<p.y ? 'lift' : 'flare';
+      // 肘区与外线接应共用跑道、传线和预计接球空间。协防提前到位就改走其他路线。
+      if(elbow && (width<1.6 || space<(repeat ? 1.55 : 1.96) || feed<(repeat ? .7 : .87) || !legendMid(target))) return;
+      const motion=elbow ? 'elbow' : repeat ? old : exiting || dive ? 'exit' : target.y>10.85 ? 'drift' : target.y<p.y ? 'lift' : 'flare';
       const why=motion==='exit'?'切入窗口关闭，穿出禁区补空位':motion==='drift'?'沿底线拉到底角接应':
         motion==='lift'?'移到追防上方补接球角度':'顺着防守外侧绕出接球';
       const value=.86+.11*move+.16*(threat?play.spot:play.cut)+.08*Math.min(space,3.2)+.06*Math.min(feed,1.6)
         +.14*(crowd || block || exiting)+.055*(target.y>10.85 && driving)-.032*length
         -.16*clamp((1.65-width)/1.65,0,1);
-      offer(motion,target,value,why);
+      if(elbow) offer(motion,target,value+.32*play.spot*clamp((p.r.mid-.75)/.17,0,1),'绕到肘区接球投中距离');
+      else offer(motion,target,value,why);
     }
     if(['drift','lift','flare','exit'].includes(old))fill(next,true);
+    if(midRunner && !dive && hd>3.6 && !opt.linked) {
+      // 中路让给顺下和突破。弱侧有传球角度时也能在罚球线延长线接球。
+      const elbow={x:side*K.lgCurlX,y:HOOP.y-K.lgCurlY};
+      const wing={x:side*(K.lgElbow-.4),y:HOOP.y-3.65};
+      if(!driving && !busy)fill(elbow,old==='elbow' && dist(next,elbow)<.65,true);
+      fill(wing,old==='elbow' && dist(next,wing)<.65,true);
+    }
     if(threat){
       for(const delta of [0,.42,-.42,.82,-.82]){
         const a=angle+side*delta;
@@ -17941,7 +17954,7 @@
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
   const T5API = { boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
-    legendScreen, legendCatch, legendPocket, legendPass, legendShot, legacyRoute, legacyRecovery, fireSkill,
+    legendScreen, legendCatch, legendPocket, legendPass, legendShot, legendMid, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
