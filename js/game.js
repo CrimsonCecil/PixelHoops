@@ -12805,6 +12805,16 @@
     const run = clamp((v-.65)/2.1,0,1);
     const bias = read * (1 - run);
     const tx = (v ? p.vx/v*run : 0) + c*bias, ty = (v ? p.vy/v*run : 0) + s*bias;
+    // 只记领防人沿人球连线向后退的速度，传球、换防不能带到下一名对手。
+    if (defending) {
+      const h = OP(p);
+      if (!h.hasBall || h.id !== w.mark) { w.retreat = 0; w.mark = h.id; }
+      if (h.hasBall) {
+        const rx = p.x-h.x, ry = p.y-h.y, gap = Math.max(.5,Math.hypot(rx,ry));
+        const away = (p.vx*rx+p.vy*ry)/gap;
+        w.retreat = Math.max(sm(clamp((away-1.6)/1.3,0,1)),w.retreat - dt*(away > .12 ? .65 : 4));
+      }
+    }
     const old = Math.hypot(w.x,w.y);
     const back = old > .001 ? (w.x*p.vx+w.y*p.vy)/old : 0;
     // 刹停时保留承重；重新投向另一侧或双脚站稳时回正。恢复速率复用半场脚步能力。
@@ -12833,7 +12843,18 @@
     if (goal < .1) return maxChange;
     const opposite = -(tx*w.x+ty*w.y)/goal;
     if (opposite <= .18) return maxChange;
-    const load = (opposite-.18)/.82;
+    let load = (opposite-.18)/.82;
+    // 深退后正面回扑。换脚快的后卫早卸力，重心难收回的球员多压一会儿支撑脚。
+    // 只改变反推曲线，不改变可见偏向和晃人判定，角度偏离原路或负载消失时平滑退出。
+    if (w.retreat > 0 && w.mark === G.ball.holder && OP(p).id === w.mark) {
+      const h = G.players[w.mark];
+      const rx = h.x-p.x, ry = h.y-p.y;
+      const align = (rx*tx+ry*ty)/(goal*Math.max(.5,Math.hypot(rx,ry)));
+      w.closeout = w.retreat * sm(clamp((align-.55)/.4,0,1));
+      const heavy = sm(clamp((.85-steps.control)/.17,0,1));
+      const light = sm(clamp((steps.control-.85)/.12,0,1));
+      load = lerp(load, load*(1-.65*light) + heavy*(1-load)*sm(Math.min(load/.24,1)), w.closeout);
+    }
     w.turn = Math.max(w.turn,load);
     // 斜切沿速度增量方向投影，原运动方向未刹到零以前不削减制动力。
     const v2 = p.vx*p.vx+p.vy*p.vy;
@@ -13111,7 +13132,10 @@
       else if (!(pl.ctT <= G.time && pl.ctT > G.time - K.bdPbCd * 2)) pl.stam = Math.min(100, pl.stam + (pl.post ? K.stRgPost : recoveringMoving ? K.stRgMove : K.stRgIdle) * low * CFG.stamRegen * dt);
     }
     // 先衰减上一拍的屈膝，再加入本拍换脚。低帧率下也要画出较轻的反向发力。
-    if (pl.loadShift) pl.loadShift.turn = Math.max(0,pl.loadShift.turn - dt*9);
+    if (pl.loadShift) {
+      pl.loadShift.turn = Math.max(0,pl.loadShift.turn - dt*9);
+      pl.loadShift.closeout = 0;
+    }
     const steps = floorSteps(pl, inp, sprint, moveAmount);
     if (steps?.speed != null) { ms = steps.speed; acc *= steps.start; }
     if (pl.blkR && pl.blkR.tier === 1) ms *= 0.55;   // V3.9q 轻档被盖：原地晃一下，移动减速
@@ -14121,7 +14145,8 @@
     const face = pl.face + (P.yaw || 0), c = Math.cos(face), s = Math.sin(face);
     // 换脚信号是离散的。只柔化画面上的换边、沉髋和卸力，不改位移、步频或控球钟。
     const w = 1 - Math.exp(-44 * dt);
-    const sink = lerp(prev?.sink || 0, .026 * amount + .068 * turn, w);
+    const dip = .038 * (q?.closeout || 0) * turn;
+    const sink = lerp(prev?.sink || 0, .026 * amount + .068 * turn + dip, w);
     if (amount < .001 && sink < .0005) {
       if (prev) delete P.weightShift;
       return;
