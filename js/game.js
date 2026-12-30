@@ -7389,7 +7389,7 @@
         // 运球中用最后一步减速，留出出手前的滑行距离。停球则保留中枢脚，双脚垂直起跳。
         // 跑动抛投还差半步才到射程时，用同一步减速，起跳距离和最大步幅保持不变。
         const need = d0 - K.floMax*K.layK*K.floK;
-        const room = Math.min(a.runnerSpace - K.bdR - .07, d0 - K.floMin);
+        const room = Math.min(a.runnerSpace - K.bdR - (a.floatMargin ?? .07), d0 - K.floMin);
         // 高速面对沉退时，前脚接近、后脚制动。两段首尾速度连续，末步只保留出手点允许的惯性。
         if (a.twoStep && moving && K.stepN>=2 && need>.83 && need+.02<room && need<1.5*P.L) {
           const travel=need+.015, first=travel*.56;
@@ -7641,7 +7641,7 @@
     if (a.v !== 'reverse') { const M = LSV[lsv]; a.V = Object.assign({}, a.V, { name: M.name, blk: a.V.blk * M.blk, p: a.V.p * (lsv === 'far' ? 1 : M.p), c: a.V.c * M.c }); }
   }
   // 只规划一次。AI 检查落脚点后将同一组脚步交给动作系统，方向指最后的空侧。
-  function finishSteps(pl, P, v, side, room, stride) {
+  function finishSteps(pl, P, v, side, room, stride, floatMargin) {
     const first = v === 'euro' ? -side : side;
     const a = { hand:handSide(pl, v === 'euro' ? first : 0) };
     if (stride && v!=='floater') {
@@ -7651,8 +7651,9 @@
       a.strideSpeed=P.fv;
       a.plantAt=dunk ? Math.min(P.reach,K.dkTgt+run*K.dkTgtRun*.65) :
         Math.min(K.layMax*K.layK, .85+P.fv*airTravel(2*LAY_VZ/GP), 1.48+.48*run+.22*pl.r.lay);
-    } else if (v === 'floater') { a.twoStep=!!stride; a.runnerSpace = room; a.ideal = K.floTi; }
-    else if (v === 'reverse') {
+    } else if (v === 'floater') {
+      a.twoStep = !!stride; a.runnerSpace = room; a.floatMargin = floatMargin; a.ideal = K.floTi;
+    } else if (v === 'reverse') {
       a.hand = -Math.sign(pl.x - HOOP.x);
       a.strideSpeed = Math.min(P.fv, a.hand * pl.vx, 7.5);
       if (a.strideSpeed <= 2.6) return null;

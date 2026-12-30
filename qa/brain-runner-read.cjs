@@ -11,22 +11,26 @@ function run(arch,depth,defense={}) {
   results.push([arch,depth,r.first,a?.f,a?.v,a?.steps,r.float?.tk,r.result,r.fga]);
   return r;
 }
+function twoStep(r) {
+  const a=r.acts[0], shot=G.players[0].action;
+  assert.equal(r.first,'finish');
+  assert.equal(a?.f,0);
+  assert.equal(a.v,'floater');
+  assert.equal(a.steps,2);
+  assert.equal(r.float.style,'runner');
+  assert(r.float.tk>=K.floMin && r.float.tk<=K.floMax*K.layK*K.floK);
+  assert(shot?.released && r.result==='layup' && G.lastShot.who===0 && G.lastShot.name==='抛投');
+  if (!r.fga) {
+    assert(shot.shootingFoul && !G.lastShot.made);
+    for(let f=0;f<120 && !G.ft;f++) T3.tick(1/60,{});
+    assert(G.ft?.id===0 && G.ft.total===2 && !G.ft.and && G.stats[shot.foulDef].pf===1 && G.stats[0].fga===0);
+  } else assert.equal(r.fga,1);
+}
 for (const arch of ['trae','curry']) {
   // 两个起步点仅差 2 厘米，实际制动后落脚都在射程内。
-  for(const depth of [4.24,4.26]) {
-    const r=run(arch,depth), a=r.acts[0], shot=G.players[0].action;
-    assert.equal(a?.f,0);
-    assert.equal(a.v,'floater');
-    assert.equal(a.steps,2);
-    assert.equal(r.float.style,'runner');
-    assert(r.float.tk>=K.floMin && r.float.tk<=K.floMax*K.layK*K.floK);
-    assert(shot?.released && r.result==='layup' && G.lastShot.who===0 && G.lastShot.name==='抛投');
-    if (!r.fga) {
-      assert(shot.shootingFoul && !G.lastShot.made);
-      for(let f=0;f<120 && !G.ft;f++) T3.tick(1/60,{});
-      assert(G.ft?.id===0 && G.ft.total===2 && !G.ft.and && G.stats[shot.foulDef].pf===1 && G.stats[0].fga===0);
-    } else assert.equal(r.fga,1);
-  }
+  for(const depth of [4.24,4.26]) twoStep(run(arch,depth));
+  // 守将在原地或缓慢退防时，制动留下的滑行空间要够出手，不能在同一拍自行否决。
+  for(const vy of [0,.15,.3]) twoStep(run(arch,4.22,{pace:5.6,y:2.35,vy}));
   // 横切的人仍在远处，两步落脚不会被截住。和贴身横切的欧洲步分开验证。
   for(const depth of [4.24,4.26]) {
     const r=run(arch,depth,{x:.9,y:3.2,vx:-2.65});
@@ -47,7 +51,7 @@ for (const arch of ['trae','curry']) {
 // 接球时已收住球、仍有朝筐速度，在第一拍复核实际默认滑行速度，不能用未赋值的速度推算离手点。
 {
   const tick=T3.tick;
-  let init=true;
+  let init;
   try {
     T3.tick=(dt,input)=>{
       if (init) {
@@ -56,11 +60,36 @@ for (const arch of ['trae','curry']) {
       }
       tick(dt,input);
     };
-    const r=run('trae',2.98,{pace:3,y:2.05});
-    assert(r.first==='finish' && r.acts[0]?.f===0 && r.acts[0].v==='floater');
-    assert(r.float.style==='runner' && r.fga===1 && r.result==='layup');
-    assert(Number.isFinite(r.float.tk) && r.float.tk<=K.floMax*K.layK*K.floK);
+    for(const arch of ['trae','curry']) for(const pace of [3,3.24,3.25,4.1]) {
+      init=true;
+      const r=run(arch,2.98,{pace,y:2.05});
+      assert(r.first==='finish' && r.acts[0]?.f===0 && r.acts[0].v==='floater');
+      assert.equal(r.acts[0].steps,1,'接球不能再借两步运球制动');
+      assert(r.float.style==='runner' && r.fga===1 && r.result==='layup');
+      assert(Number.isFinite(r.float.tk) && r.float.tk<=K.floMax*K.layK*K.floK);
+      assert(G.players[0].action?.released && G.lastShot.who===0 && G.lastShot.name==='抛投');
+    }
+    // 横切者高速经过后已让开放球点，短步能抢先抛。贴身慢横切仍在出手线上，不在首拍起抛。
+    for(const side of [-1,1]) {
+      init=true;
+      const open=run('trae',2.98,{pace:4.1,x:side*1.25,y:1.48,vx:-side*5.2,vy:0});
+      assert(open.pick?.f===0 && open.pick.v==='floater' && open.acts[0].steps===1);
+      assert(G.players[0].action?.released && open.fga===1 && G.lastShot.name==='抛投' && G.lastShot.contest<.6);
+      init=true;
+      const closed=run('trae',2.98,{pace:4.1,x:side*.75,y:1.48,vx:-side*2.65,vy:0});
+      assert.equal(closed.first,'move');
+      assert(closed.acts[0]?.f>0 && closed.result==='layup' && G.players[0].action?.released);
+    }
   } finally { T3.tick=tick; }
+}
+// 前方一步的守将快速往篮下收，两侧镜像。相同防线换终结人，保留转身攻筐。
+for(const x of [-.45,.45]) {
+  const retreat={pace:5.6,x,y:1.94,vy:3.4};
+  for(const arch of ['trae','curry','kyrie']) twoStep(run(arch,4.24,retreat));
+  const cross=run('trae',4.24,{...retreat,vx:-Math.sign(x)*3.4});
+  assert(cross.acts[0]?.v==='euro' && cross.result==='layup' && cross.fga===1 && G.players[0].action?.released);
+  const r=run('giannis',4.24,retreat);
+  assert(r.acts[0]?.v==='spin' && r.result==='layup' && r.fga===1 && G.players[0].action?.released);
 }
 const drop={y:1.88};
 for(const [arch,v] of [['trae','floater'],['curry','floater'],['giannis','hop']]) {
