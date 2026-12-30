@@ -4523,7 +4523,7 @@
       placed.push({ x0: ball.x - pad, x1: ball.x + pad, y0: ball.y - pad, y1: ball.y + pad });
     }
     // 弧顶持球时，给底部的临场按钮留出位置。窄屏按钮会移到左边。
-    const controls = holder && ctx.canvas?.getBoundingClientRect && document.getElementById('gm-live')?.getBoundingClientRect();
+    const controls = (holder || (manager && G.phase === 'tip')) && ctx.canvas?.getBoundingClientRect && document.getElementById('gm-live')?.getBoundingClientRect();
     if (controls?.width) {
       const canvas = ctx.canvas.getBoundingClientRect();
       if (canvas.width && canvas.height) placed.push({
@@ -4572,6 +4572,33 @@
     const focus = proj(x + dx * pan, y + dy * pan, 1.05);
     offsetX3 = (W / 2 - focus.x) * w;
     offsetY3 = (H * .54 - focus.y) * w;
+  }
+
+  // 半场跳球：从两人侧面压低推进，随抛球抬头，拨球后升回持续跟球的比赛机位。
+  function tipCamera3(tip, b, scoreY) {
+    const ease = x => { const u = clampR(x, 0, 1); return u*u*(3-2*u); };
+    const out = ease((tip.flight - .05) / .55);
+    if (out >= 1) return false;
+    const push = ease(tip.elapsed / tip.windup);
+    const lift = ease((tip.elapsed - tip.windup + .16) / (tip.rise + .16));
+    const swing = ease(tip.elapsed / (tip.windup + tip.rise + .18));
+    const yaw = (.09 + .27 * swing) * (1 - out);
+    const range = 8.2 - .85 * push + 1.25 * lift;
+    const z = 1.12 - .32 * push + .22 * lift;
+    const aim = lerpN(1.23, tip.top * .5 + .10, lift);
+    // 插值视线向量，避免机位升高时球员先沉到画底。
+    const depth = Math.max(1, tip.y - cam.y);
+    setYaw(yaw);
+    setPitch(lerpN(range, depth, out), lerpN(aim - z, depth * cam.fz / cam.fy, out));
+    const track = .36 * ease(tip.flight / .24);
+    cam.x = lerpN(b.x * track - cam.sa * range, cam.x, out);
+    cam.y = lerpN(tip.y + (b.y - tip.y)*track - cam.ca * range, cam.y, out);
+    cam.z = lerpN(z, cam.z, out);
+    cam.F = lerpN(range * H * lerpN(.235 + .035*push, .73 / tip.top, lift), cam.F, out);
+    cam.oy = lerpN(-H * .016, cam.oy, out);
+    const ball = proj(b.x,b.y,b.z);
+    offsetY3 = Math.max(0, scoreY + BALL_R * ball.s + 5 - ball.y);
+    return out < .72;
   }
 
   function heldOverlay(duel, heads, scoreY) {
@@ -5241,8 +5268,11 @@
     }
     cam.oy += Math.round(rimFrameY);
     const duel3 = G.mode === 't3' && !G.intro && !courtside && !replay && !PH.tapeView?.open && PH.T3?.T?.jump?.scene?.();
+    const tip = G.mode === 't3' && G.phase === 'tip' && G.jumpRef && !G.intro &&
+      !courtside && !replay && !PH.tapeView?.open && G.h5?.jump?.tipView?.();
+    const tightTip = tip && tipCamera3(tip, b, scoreY);
     if (duel3?.zoom) heldCamera(duel3);
-    else if (!courtside && !replay && !oopFocus) actionCamera(G, null, impactHud, impactLead);
+    else if (!tip && !courtside && !replay && !oopFocus) actionCamera(G, null, impactHud, impactLead);
     passCam3 = G.mode === 't3' && !courtside && !replay && !G.intro && G.phase === 'live'
       ? { x: cam.x, y: cam.y, z: cam.z, fy: cam.fy, fz: cam.fz, players: G.players } : null;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -5337,7 +5367,7 @@
     // 画在球员之后（不被腿挡住）；永远在脚下
     let courtTags;
     if (teamTags) {
-      const tagged = duel3?.zoom > .25 ? duel3.actors.map(a => a.p) : G.players;
+      const tagged = tightTip ? tip.pair : duel3?.zoom > .25 ? duel3.actors.map(a => a.p) : G.players;
       if (!intro3 || RP) courtTags = teamNameTags(tagged, H - 13, G, ball);
     }
     else { const tags = [];
