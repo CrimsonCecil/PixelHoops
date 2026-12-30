@@ -7089,6 +7089,10 @@
     const prepared = onCatch ? catchPrep3(pl).t + CSB.t[catchTier3(pl)] : 0;
     return Math.max(0, jumpIdealTime(pl, formOf(pl)) - prepared) + 2 * dt + Math.max(0, delay || 0);
   }
+  // 队友出球前只知道接应人的投篮动作和接投能力，不能沿用上一传质量或预知到球时的干扰。
+  function receiveLead3(pl, dt) {
+    return Math.max(0, jumpIdealTime(pl, formOf(pl)) - CSB.t[catchTier3(pl)]) + 2 * dt;
+  }
   // 电脑漂移出手在起跳之后才横移。起手前按本人投篮节奏估计横移距离。
   function driftSpan3(pl) {
     const form = formOf(pl), ideal = jumpIdealTime(pl, form);
@@ -17890,7 +17894,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
-    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
