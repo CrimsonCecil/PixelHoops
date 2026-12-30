@@ -38,6 +38,13 @@
       t: fix(p.tendency, 'pass passIQ vision accuracy shot iq move')
     });
   }
+  // 只取前一拍已表现的髋肩偏向，不看对手摇杆、下一招或防守计划。
+  function visibleLean(p) {
+    const w = p.pose.weightShift;
+    if (!w || p.action || p.z > 0 || p.stun || p.recT > PH.game.G.time) return null;
+    const yaw = p.face+(p.pose.yaw || 0), c = Math.cos(yaw), s = Math.sin(yaw);
+    return {x:w.front*c+w.side*s, y:w.front*s-w.side*c};
+  }
   function eyes() {
     return { gaze: undefined, look: null, seen: new Map() };
   }
@@ -104,6 +111,7 @@
           fixedLook: p.pose.dishLook!=null || p.pose.stripLook!=null || p.pose.shotLook!=null ? PH.headYaw(p) : null,
           body: A.powOf(p),
           stance: !!p.stance,
+          lean: visibleLean(p),
           post: !!p.post,
           postReady: canAct && !p.postFaceLock,
           postFakes: p.postFakeN || 0,
@@ -259,6 +267,7 @@
             h: q.h,
             body: q.body,
             stance: q.stance,
+            lean: q.lean,
             z: q.z,
             flight: q.flight,
             stun: q.stun,
@@ -991,7 +1000,9 @@
       if (q.down && q.stun - q.age / 60 >= releaseTime) continue;
       // 沉退、横向绕掩护、落地都需要时间重新转向。已在前扑的人仍按实际速度追赶。
       const across = Math.abs(q.vx * line.y - q.vy * line.x);
-      const turn = 0.035 * Math.min(across, 4) + 0.028 * Math.max(0, -closing);
+      // 刚退停但仍后压时估算换脚。转向、刹车与换脚取较长者，记忆中的姿态不外推。
+      const weight = q.visible && q.lean ? .036 * clamp(-(q.lean.x*line.x+q.lean.y*line.y)) : 0;
+      const turn = Math.max(weight, 0.035 * Math.min(across, 4) + 0.028 * Math.max(0, -closing));
       // 假投后看见的横向错位仍要逐人计算。空中按原惯性飘移，着地后才有地面加速度。
       // 正面封盖、冲向新落点的人和弱侧补防照常压缩窗口，不能把骗跳当作全场空位。
       const air = q.visible && q.flight > 0 ? Math.min(q.flight, releaseTime) : 0;
@@ -2440,6 +2451,8 @@
     const limited = r.hnd < 0.58;
     const offset = (mark.x - p.x) * h.y - (mark.y - p.y) * h.x;
     const lateral = mark.vx * h.y - mark.vy * h.x;
+    const loaded = mark.visible && mark.lean ? .16*(mark.lean.x*h.y-mark.lean.y*h.x) : 0;
+    const crossStep = Math.abs(lateral*.22) < Math.abs(loaded) ? loaded : lateral*.22;
     // 内线接到外传后先护球。自己刚完成清球的这次持球不再用变向重启，换手后重新判断。
     // 普通进攻中已经运起来且防守正横移封路，仍可用基础横拨让肩。
     if (limited && interior(p) && (p.afterClear || Math.abs(lateral)<1.6 || d<5.2 || p.lastFrom!=null && mem.frame-mem.since<45)) return;
@@ -2517,7 +2530,7 @@
         const turn = last && !restart && side !== last.side;
         // 以篮筐为轴看领防正滑向哪一肩。比较横移后朝筐第一步，不能只看横向落点空不空。
         const shoulder = (u.x * h.y - u.y * h.x);
-        const lean = -(offset + lateral * 0.22) * shoulder;
+        const lean = -(offset + crossStep) * shoulder;
         const stop = hang && faced && !last && gain > -0.45 && roomAt > gap + 0.1;
         const exit = { x: target.x + h.x * 1.2, y: target.y + h.y * 1.2 };
         const gate = Math.min(lane(target, exit, defs, 0.18, 0.2), lane(target, exit, mates, 0.18, 0.2));

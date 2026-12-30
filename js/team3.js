@@ -519,8 +519,9 @@
     for (let i = 0; i < 3; i++) for (const p of [off[i], def[i]]) {
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
-        hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
+        hasBall: p === h, action: null, stun: 0, knock: null, loadShift:null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
         face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
+      delete p.pose.weightShift;
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, ballRead:null, comboAt: -1, boardOut: false, cb: null, pickEdge: null });
     }
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (coach?.plan.attack === 'pick' ? 1.25 : 2.5);

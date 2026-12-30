@@ -585,6 +585,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','brain3'].includes(name) ? '-finish-relay-v1' : '') +
     (['game','ptype','history','history-skills','managerview','brain3'].includes(name) ? '-scout-zone-v1' : '') +
     (name === 'game' ? '-manager-charge-v1' : '') +
+    (['game','team3','brain3','render'].includes(name) ? '-weight-transfer-1230-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

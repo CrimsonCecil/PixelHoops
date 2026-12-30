@@ -2047,7 +2047,9 @@
         l[1] = bendKnee(l[0], l[1], target, th, sh); l[2] = target; l[3] = [target[0], target[1] + 0.2 * Hh, target[2]];
       }
     }
-    const lean = P.lean + (P.pocketLean || 0), tilt = (P.tilt || 0) + (P.pocketSway || 0);
+    const load = pl.z <= .01 && (pl.anim === 'def' || pl.anim === 'idle' || pl.anim === 'run') && P.weightShift;
+    const lean = P.lean + (P.pocketLean || 0) + (load ? .115 * load.front : 0);
+    const tilt = (P.tilt || 0) + (P.pocketSway || 0) + (load ? .16 * load.side : 0);
     const sl = Math.sin(lean), cl = Math.cos(lean);
     const ti = Math.sin(tilt), tc = Math.cos(tilt);
     const chest = [ti * to, sl * to, cl * tc * to + bz];
@@ -2077,6 +2079,33 @@
       // V4.0 手指段：沿前臂延长；投篮压腕（pose.flR/flL）时朝前下方弯（鹅颈）
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
+    if (load) {
+      // 步态先定脚印。弹伸可能令原脚踝超出腿长，先复原 visualRig 最终会画出的鞋位。
+      const span = th + sh - .0001;
+      for (const s of ['L','R']) {
+        if (distance3(k['hip'+s], k['foot'+s]) > span)
+          fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, th, sh);
+      }
+      // 承重脚还在摆动时不提前压过去，着地后髋偏向该腿。伸直的拖后腿决定最低下沉量。
+      const lift = (k.footR[2] - k.footL[2]) * Math.sign(load.plant);
+      const plant = load.plant * Math.max(0, 1 - Math.max(0, lift) / (.08 * Hh));
+      const side = Hh * (.059 * load.side + .032 * plant), front = Hh * .046 * load.front;
+      const dx = rx * side + fx * front, dy = ry * side + fy * front;
+      let drop = load.sink * Hh * (1 - .35 * (P.crab || 0));
+      for (const s of ['L','R']) {
+        const hip = k['hip'+s], foot = k['foot'+s];
+        const reach = Math.sqrt(Math.max(0, (span * .999) ** 2 - (hip[0]+dx-foot[0])**2 - (hip[1]+dy-foot[1])**2));
+        drop = Math.max(drop, hip[2] - foot[2] - reach);
+      }
+      for (const n of ['hipL','hipR','pelvis','chest','head','shL','shR','elL','elR','handL','handR','fgL','fgR']) {
+        k[n][0] += dx; k[n][1] += dy; k[n][2] -= drop;
+      }
+      for (const s of ['L','R']) {
+        const knee = k['knee'+s];
+        knee[0] += .5*dx; knee[1] += .5*dy; knee[2] -= .5*drop;
+        k['knee'+s] = bendKnee(k['hip'+s], knee, k['foot'+s], th, sh);
+      }
+    }
     // 捞两鞋之间的低球要先屈髋坐后，不把球员根节点或脚底拉去球位。
     if (P.scoopBack > 0.001 || P.stealDrive) {
       // 抢断向跨出的脚转移重心，鞋和碰撞位置不随手移动。
