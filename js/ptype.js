@@ -17,6 +17,8 @@ window.PH = window.PH || {};
     lob: { name: '空接终结者', desc: '补扣范围 +0.3 米，站扣和前场板要求降低。团队赛偏好顺下，空接窗口更宽', pixels: ['..###..', '..###..', '.......', '...#...', '..###..', '.#.#.#.', '...#...'] },
     twoway: { name: '锋线攻防', desc: '防守投篮时，内外线干扰都按内防和外防中较高的一项计算', pixels: ['..#.#..', '.##.##.', '#######', '.##.##.', '..#.#..', '.......', '.......'] }
   };
+  // 接投射手仍共用接球时钟和动作包，卡面与比赛读取同一个主攻区域。
+  types.sniper.mid = { name:'跑动中投', desc:'拿球后 0.6 秒内起手，中投绿区 +8%。团队赛偏好跑到肘区接球' };
   const SIZE = 13;
   function score(a) {
     const r = (k, d) => Number.isFinite(a[k]) ? Math.max(0, Math.min(1, a[k])) : (d == null ? 0 : d);
@@ -48,7 +50,7 @@ window.PH = window.PH || {};
     if (Object.hasOwn(types, a.roleType)) id = a.roleType;
     else if (a.ovr >= 94 && shoot >= 0.76 && inside >= 0.87 && r('hnd') >= 0.84 && r('def') >= 0.62 && (shoot + inside + r('hnd') + r('def')) / 4 >= 0.83) id = 'allstar';
     else { const s = score(a); id = Object.keys(s).reduce((best, k) => s[k] > s[best] ? k : best, 'sniper'); }
-    const t = types[id];
+    const t = id === 'sniper' && a.catchZone === 'mid' ? types.sniper.mid : types[id];
     a.ptype = { id: id, name: t.name, desc: t.desc, col: '#fff9e8' };
     return a.ptype;
   }

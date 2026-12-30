@@ -30,6 +30,7 @@
       pos: p.arch.pos,
       style: GM.styOf(p),
       type: GM.ptOf(p),
+      catchZone: p.arch.catchZone,
       play, lead:leadRating(p.r,play), support:support(play),
       kit: handleKit(p, GM, play),
       h: p.h,
@@ -254,6 +255,7 @@
             finishing:q.hasBall && (q.busy==='layup'||q.busy==='dunk'),
             ...(q.tm === self.tm && {lead:q.lead, support:q.support, rimFinisher:rimFinisher(q), post:q.post, postBias:postBias(q), screen:q.play.screen, fatigued:q.fatigue>0, lastFrom:q.lastFrom, restart:q.restart}),
             r: q.r,
+            catchZone: q.catchZone,
             h: q.h,
             body: q.body,
             stance: q.stance,
@@ -2691,7 +2693,8 @@
       mem.glance = null;
       mem.flipAngle = null;
       // 只记得自己真的跑过的路线，接回时仍须重新判断脚下射程和扑防。
-      mem.spacingCatch = own && p.receiving && (p.finishFeed || mem.intent?.route==='pop' || mem.intent?.route==='spread');
+      mem.spacingCatch = own && p.receiving && (p.finishFeed || mem.intent?.route==='pop' ||
+        mem.intent?.route==='spread' || mem.intent?.route==='elbow');
       mem.arcScan = null;
       mem.arcSlide = null;
       mem.onCatch = p.receiving;
@@ -3592,24 +3595,26 @@
             (q.r.hnd > .72 || skill(q.r,dist(foot,H)) >= .75);
           // 传线和提前量已通过检查，再看目标接球后有无直接出手机会。和普通转移取高。
           let spotUp = 0, roomAtShot = route.shotRoom;
-          if (outsideArc && perimeter && !repeat && !recycle && !attackFirst && !pressured &&
+          const elbow = q.catchZone==='mid' && q.visible && !inside && !arc && shotFit>=.8 &&
+            view.physics.legendMid(foot) && currentSpace>1.75 && space>2.15 && route.passLine>route.passLimit+.19;
+          if (outsideArc && (perimeter || elbow) && !repeat && !recycle && !attackFirst && !pressured &&
               !route.blocked && !route.canRecover && q.ready && !q.human && route.riskLevel<=1 &&
               !view.command && !following && !view.pick && !link && !rollMan && !urgency &&
               !p.dead && !p.stepped && !p.post && !p.gathering && !p.finishFeed && !attack.beat &&
-              signal==='auto' && scalar(q,axis(q,H))<1.1 && route.shotRoom>2.25 && dist(foot,H)<7.48 &&
+              signal==='auto' && (elbow || scalar(q,axis(q,H))<1.1) && route.shotRoom>2.25 && dist(foot,H)<7.48 &&
               !view.afterCheck && !runway && clock>route.arrival+.8 && view.physics.catchShot &&
               (!open || weakSpot || !inRange || jumper.blocked)) {
             roomAtShot = receiveRoom(view,q,foot,defs,route.arrival,route.shotRoom);
-            const gain = shotThreat(q.r,dist(foot,H),true,roomAtShot,view.physics.contestRange)
+            const gain = shotThreat(q.r,dist(foot,H),arc,roomAtShot,view.physics.contestRange)
               - route.cost - .12*route.arrival - (jumper.blocked || weakSpot || !inRange ? 0 : selfThreat);
-            spotUp = (.37+.38*t.passIQ)*clamp((q.r.three-.77)/.1)*clamp((roomAtShot-1.55)/.85)*
+            spotUp = (.37+.38*t.passIQ)*clamp((shotFit-.77)/.1)*clamp((roomAtShot-1.55)/.85)*
               clamp(gain/.28)*laneMargin;
           }
           const outsideRead = redirect ? clamp((space-gap+.52)/1.35)*clamp((2.18-likelyGap)/.95)*
             clamp((route.threat-.31)/.43)*(.22 + .17*t.passIQ + .12*laneMargin) : 0;
           // 只给普通转移计入放弃自创的代价，让试探与传球共用调整后的 bestValue。
           // 洗球另有侧翼判断。单打只取更强的偏好，避免同一次转移重复扣分。
-          const relay = !view.afterCheck && !inside && !route.cut && !cleanLook && !perimeter && !kick && !movedOpen && !relief;
+          const relay = !view.afterCheck && !inside && !route.cut && !cleanLook && !perimeter && !elbow && !kick && !movedOpen && !relief;
           const defer = Math.max(relay ? firstStep : 0, signal === 'iso' && !pressured ? .14 : 0);
           const value =
             route.value - (early ? .85*clamp((7.25-dist(foot,H))/.28) : 0) -
@@ -4411,7 +4416,8 @@
     // 站位以脚下的实际三分线为准。接应点与推进路线分开判断。
     const arc = view.physics.isThree;
     const readyArc = arc(p.x, p.y) && d < 7.75;
-    const set = free && (d < 2.8 || (shooter && readyArc));
+    const readyMid = p.catchZone==='mid' && r.mid>=.75 && view.physics.legendMid(p);
+    const set = free && (d < 2.8 || readyMid || (shooter && readyArc));
     add('wait', set ? 1.1 : free ? 0.6 : 0.23, set ? '留在空位接球' : free ? '保持接应距离' : '观察持球人和追防');
     const play = view.pick;
     const call = view.link;
@@ -4618,8 +4624,9 @@
       driving && scalar(holder,axis(holder,H))>3.3 && !holder.gathered);
     if (attackingRim && !reserved && !linked && !view.manualWall && !urgency && dist(holder,H)<5.35 &&
         signal==='auto' && dist(holder,p)>2.25 && !committed && (showLane>.74 || holder.finishing && shooter)) {
-      if (set && (readyArc && r.three>=.69 && d<7.3 || d<2.4))
-        add('wait',1.43+.18*(readyArc?r.three:explosive),'收住脚等突破分球',{route:readyArc?'spread':'low',target:xy(p)});
+      if (set && (readyArc && r.three>=.69 && d<7.3 || readyMid && lane(holder,H,[p])>2.2 || d<2.4))
+        add('wait',1.43+.18*(readyMid?r.mid:readyArc?r.three:explosive),'收住脚等突破分球',
+          {route:readyMid?'elbow':readyArc?'spread':'low',target:xy(p)});
       else if (r.three>=.7 && d>4.3 && d<8.4 && gap>.98) {
         let wing=offset(H,axis(H,p),7.02);
         // 传线被封时，横移让出角度也有价值。重新核对下一点的传线，不能沿用脚下的空档。
@@ -4787,16 +4794,16 @@
         add('move',.94,'从侧面跟进到短角',{route:'seal',target,sprint:p.stam>10});
     }
     // 自由跑位与原有战术在同一轮比较。只延续上帧胜出的路线，停球救援、硬指令和掩护优先。
-    const protectCorner = stationed && !pinned && (driving || showLane>.48);
+    const protectCorner = stationed && !pinned && (driving || showLane>.48 && (p.catchZone!=='mid' || free));
     const reading = holder && !holder.gathered && !blockedLeader && !reserved && !view.manualWall &&
       !protectCorner && dist(holder,H)>3.6 &&
       (!linked || shooter && d>4.2 && !stationed && !call?.exchange && !play?.exchange && !play?.roll) &&
       // 接球后的第一拍先保留原先的出球点，避免持球人刚决定传球时队友突然折返。
-      (age>.35 || pinned && readyArc || d<3.2 || holder.human || old?.motion) &&
+      (age>.35 || pinned && readyArc || d<3.2 || holder.human || old?.motion || p.catchZone==='mid' && !set) &&
       !urgency && (signal==='auto' || signal==='cut') && old?.route!=='roll' && old?.route!=='short' &&
       old?.route!=='pop' && p.stam>10;
     const read = reading && PH.game.offBallRead(p,holder,mates,defs,{
-      play:p.play, move:t.move, iq, previous:old, driving,
+      play:p.play, move:t.move, iq, previous:old, driving, linked,
       canCut:canCut || !linked && !driving && old?.motion==='backdoor'
     });
     if (read && (!finisher || dist(read.target,H)<3.2) && (!linked || dist(read.target,holder)>3.4 && (!wing || dist(read.target,wing)>3.1))) {
@@ -4968,7 +4975,7 @@
         (arcSpot && target.x * p.x < 0 && route !== 'cross' ? 0.21 : 0) +
         // 只给已经有空间和传球线的路线加偏好，保留明确的单打让位和内线分工。
         (signal === 'auto' && passLine > 0.65 && clear > 0.6 && avoid > 1.8 &&
-          (p.type === 'sniper' && arcSpot || p.type === 'post' && route === 'seal' || p.type === 'lob' && route === 'cut') ? 0.065 : 0) +
+          (p.type === 'sniper' && p.catchZone!=='mid' && arcSpot || p.type === 'post' && route === 'seal' || p.type === 'lob' && route === 'cut') ? 0.065 : 0) +
         (age>.4 && signal==='auto' && dist(ball,H)>5 && !keep && !driving && passLine>.8 && clear>.65 && avoid>2 && !linked
           ? .09*(arcSpot ? p.play.spot-.5 : route==='cut' ? p.play.cut-.5 : 0) : 0) +
         planBias +
@@ -5806,6 +5813,7 @@
         alleyLead,
         alleyEndZ,
         isThree: GM.isThree,
+        legendMid: A.legendMid,
         airTravel: A.airTravel,
         catchShot: GM.K.t3oCS,
         receiveLead: id => A.receiveLead3(G.players[id], 1 / 60),

@@ -72,7 +72,7 @@
   }
 
   // 角色球员中曾入选最佳防守阵容的球员（源表 End of Season Teams.csv，NBA / All-Defense）。
-  // 仅用来区分打法和徽章。抢断量不能完整反映盯防质量，早年更没有完整记录。
+  // 抢断量不能完整反映盯防质量，早年更没有完整记录。
   const defenders = new Set([
     'allento01', 'battish01', 'bellra01', 'beverpa01', 'blaylmo01', 'bledser01', 'bogutan01', 'bolma01',
     'bowenbr01', 'bradlav01', 'bradldu01', 'breweji01', 'bridgbi01', 'brownpj01', 'bucknqu01', 'busedo01',
@@ -86,6 +86,16 @@
     'snower01', 'sprewla01', 'starkjo01', 'taylobr01', 'vanardi01', 'vanlino01', 'varejan01', 'vraneda01',
     'wallage01', 'washike01', 'wattssl01', 'wedmasc01', 'whiteha01', 'willibu01', 'willimi02',
   ]);
+
+  // 历史外线防守角色中多次入选者，按球员编号区分同名球员。次数只定外防下限。
+  // https://www.nba.com/news/history-all-defensive-team
+  const perimeterHonors = {
+    johnsde01:9, bowenbr01:8, coopemi01:8, vanlino01:8,
+    allento01:6, blaylmo01:6, roberal01:6, sloanje01:6,
+    dumarjo01:5, cheekma01:5, moncrsi01:5, chanedo01:5,
+    artesro01:4, princta01:4, chrisdo01:4, jonesed02:3, dunntr01:3,
+    bradlav01:2, iguodan01:2, battish01:2, bellra01:2, robincl02:2, mckeyde01:2, majerda01:2
+  };
 
   // 总计数据无法区分某些打法。这里给经典轮换手配角色和少量常规徽章，不增加专属。
   const specialists = {
@@ -368,7 +378,10 @@
     const type = mark?.[0] || classic?.[0] || role(p, s, guard, big, defense);
     const skill = mark ? signature(p.key, mark[1], mark[2], mark[3]) : null;
     const assigned = (mark?.[4] || classic?.[1])?.split(' ') || badges(p, type, s, defense);
-    return { roleType: type, badges: assigned, skill, r5: teamwork(p, s, guard, big) };
+    const stopper = type === 'threeD' || type === 'lockdown' || skill?.route === 'wing' || skill?.route === 'press';
+    const honors = !big && stopper ? perimeterHonors[id] || (defense ? 1 : 0) : 0;
+    const def = honors ? Math.max(p.def ?? 0, Math.min(96,80+2*honors)/100) : p.def;
+    return { roleType: type, badges: assigned, skill, def, r5: teamwork({...p,def}, s, guard, big) };
   }
 
   function apply(players) {
@@ -376,6 +389,7 @@
       const spec = profile(p);
       if (!spec) continue;
       p.roleType = spec.roleType;
+      p.def = spec.def;
       p.badges = spec.badges;
       if (spec.skill) p.skill = spec.skill;
       else delete p.skill;

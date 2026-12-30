@@ -8,7 +8,7 @@
     lockdown:'贴防对方的外线持球人。', threeD:'底角接投，回防紧盯外线。', stretch:'掩护后外弹，拉开禁区。', glass:'镇守篮下，争抢二次进攻。',
     lob:'掩护后顺下，寻找空接。', twoway:'切入得分，内外换防。'
   };
-  const hint = k => hints[type(k).id] || star(k).pos;
+  const hint = k => star(k).catchZone === 'mid' ? '绕掩护跑到肘区，接球投中距离。' : hints[type(k).id] || star(k).pos;
   const face = (k,side=0) => `<canvas width="32" height="32" data-gm-face="${k}" data-side="${side}" aria-hidden="true"></canvas>`;
   const grade = k => `<b class="${PH.vcl(star(k).ovr)}">${star(k).ovr}</b>`;
   const pad = n => String(n).padStart(2,'0');

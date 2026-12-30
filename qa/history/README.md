@@ -39,3 +39,7 @@ node qa/street-experience.cjs
 ~~~
 
 浏览器测试通过 PH_PLAYWRIGHT 和 CHROME_PATH 指定本地依赖。发布后按 AGENTS.md 逐文件比对，再用 PH_GUANGZHOU=1 运行 history-picker-browser.cjs。同源 GET 与 HEAD 之外的请求会被拦截。
+
+## 历史外线防守
+
+历史卡中承担外线盯防的 3D 侧翼、外线防守者和带有 `wing`、`press` 专属的非内线球员，按生涯[最佳防守阵容](https://www.nba.com/news/history-all-defensive-team)入选次数补足外防。入选过的球员在代表卡分档前下限为 80 加每次 2 点，最高 96。原值更高时保留。横移和防守稳定性沿用团队能力换算，抢断、总评和赛季差值另算。用 `node qa/brain-scout.cjs` 核对同姓球员和经典球队赛季卡。
