@@ -147,6 +147,22 @@ for (const side of [-1, 1]) {
 }
 console.log('PASS: 左右底线正常上篮朝筐、换手不借用反手姿势；真反篮仍可触发。');
 
+// 正常按键、正常松开，核查离手的球心而不只看人物中心。
+for (const side of [-1, 1]) {
+  const p = setup('rip');
+  GM.seed(721);
+  Object.assign(p, { x: side * 1.8, y: H.y - .32, vx: -side * 4, vy: .5, speed: 4.03 });
+  assert(GM._dbg.startFinish(p, v0(), 'lay'));
+  const a = p.action;
+  for (let f = 0; f < 95 && !G.lastShot; f++) {
+    G.time += dt;
+    Q.updatePlayer(p, { ...v0(), a1: a.inSteps || a.t + dt < a.ideal }, dt);
+  }
+  assert.equal(a.v, 'reverse');
+  assert(-p.x * side > .44 && -G.ball.x * side > .55, '正常松开时身体过筐，球从远侧离手');
+  assert.equal(G.ball.shot?.mk?.ty, 'bank');
+}
+
 // 玩家仍可主动走反篮。电脑未拿到可达的过筐路线时，同样的底线位置必须走正手。
 function sameSideReverse(side, stalled, ctrl) {
   const p = setup('herro');
