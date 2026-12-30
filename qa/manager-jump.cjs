@@ -1,0 +1,195 @@
+// node qa/manager-jump.cjs [--profile C1.json] [--json]。固定站位对照，不能用来估算自然争球频率。
+'use strict';
+const assert = require('node:assert/strict');
+const { start } = require('./brain-teamwork.cjs');
+require('../js/managerjump.js');
+require('../js/tape.js');
+const { game, T3 } = PH,
+  { G, t5: A } = game,
+  { T } = T3;
+const base = ['curry', 'jgreen', 'markkanen', 'holiday', 'lebron', 'robwilliams'];
+let frame, events;
+T3.onJump = (type, data) => events.push({ frame, type, ...data });
+const step = () => {
+  frame++;
+  T3.tick(1 / 60, {});
+};
+function finish() {
+  while (T.jump.active() && frame < 700) step();
+  assert(!T.jump.active(), '跳球必须结束');
+  if (events.at(-1)?.type !== 'restart') return;
+  const last = events.at(-1),
+    catcher = events.find((e) => e.type === 'catch');
+  assert.equal(G.phase, 'check');
+  assert.equal(last.tm, G.off);
+  assert.equal(catcher.tm, G.off);
+  assert(catcher.two >= 0.08 && catcher.dist <= PH.render.BALL_R);
+  assert(events.find((e) => e.type === 'tap').dist <= PH.render.BALL_R);
+  assert(!G.jumpRef && G.players.every((p) => !p.pose.board && !p.pose.scoopHand && !p.pose.passHands?.pressBall));
+  const tape = PH.TAPE.current().frames;
+  assert(tape.filter((f) => f.jumpRef).length >= 45 && tape.every((f, i) => !i || f.t > tape[i - 1].t));
+}
+function open(keys, seed, intro = false) {
+  frame = 0;
+  events = [];
+  start(keys, 'auto', seed, 21);
+  if (intro) {
+    game.introStart();
+    game.introEnd();
+  }
+  assert.equal(G.phase, 'tip');
+  finish();
+  assert.equal(events.filter((e) => e.type === 'restart').length, 1);
+  assert.equal(G.shotClock, 24);
+  assert(G.stats.every((s) => !s.stl && !s.blk && !s.reb && !s.tov));
+  return { keys, seed, events, off: G.off };
+}
+const opening = [],
+  fixed = [];
+assert.deepEqual(open(base, 31047), open(base, 31047, true));
+for (const [x, y] of [
+  ['markkanen', 'robwilliams'],
+  ['wemby', 'robwilliams'],
+  ['markkanen', 'wemby'],
+  ['wemby', 'gobert'],
+]) {
+  for (let seed = 31047; seed < 31055; seed++) {
+    const keys = base.slice();
+    keys[2] = x;
+    keys[5] = y;
+    opening.push(open(keys, seed));
+  }
+}
+assert.equal(new Set(opening.map((x) => x.off)).size, 2);
+function test(type, a, b, d, trail, clock = 9, poke) {
+  open(base, 41412);
+  events = [];
+  frame = 0;
+  G.phase = 'live';
+  G.off = 0;
+  G.shotClock = clock;
+  G.time = 5;
+  G.chk = null;
+  const p = G.players[a],
+    q = G.players[b],
+    board = type === 'board';
+  const o = (G.ball = {
+    state: 'loose',
+    holder: -1,
+    x: 0,
+    y: 8,
+    z: board ? 2.03 : 1.24,
+    vx: 0,
+    vy: 0,
+    vz: -2,
+    spin: 0,
+    wasShot: board,
+    dead: false,
+    poke,
+  });
+  for (const r of G.players) {
+    r.hasBall = r.gather = false;
+    r.action = r.grip = null;
+    r.pose = { ...r.pose };
+    for (const key of ['board', 'passHands', 'scoopHand', 'stealHand']) delete r.pose[key];
+  }
+  for (const r of [p, q]) {
+    r.face = r === p ? 0 : Math.PI;
+    r.x = (r === p ? -1 : 1) * d;
+    r.y = 8;
+    r.z = board ? 0.12 : 0;
+    r.vz = board ? -1.5 : 0;
+    if (board) r.action = { type: 'block', reb: true, t: 0.5 };
+    if (type === 'drop') {
+      r.pose.scoopHand = { side: 'R', local: A.scoopLocal(r, [o.x, o.y, o.z]) };
+    } else A.reachBoard(r, o);
+    if (r.pose.board && board) r.pose.board.trail = trail;
+  }
+  if (['swipe', 'clasp'].includes(type)) {
+    p.hasBall = p.catchHold = p.gather = true;
+    p.passCatchT = G.time - 0.12;
+    p.catchDribbled = false;
+    if (p.pose.board) p.pose.board.held = true;
+    if (type === 'swipe') q.action = { type: 'steal', done: true, t: 0.19 };
+    else {
+      p.action = { type: 'fake', t: 0.1 };
+      delete q.pose.board;
+    }
+    o.state = 'held';
+    o.holder = p.id;
+  }
+  const hands = [p, q].flatMap((r) => {
+    const k = PH.dishRig(r);
+    return ['L', 'R']
+      .map((side) => {
+        const [x, y, z] = k['hand' + side];
+        return { p: r, d: Math.hypot(x - o.x, y - o.y, z - o.z), side, pose: r.pose.board };
+      })
+      .filter((h) => h.d <= PH.render.BALL_R);
+  });
+  if (type === 'swipe') {
+    if (hands.some((h) => h.p === q)) {
+      T.jump.consider(q, p);
+      T.jump.settle(1 / 60);
+    }
+  } else if (type === 'clasp') {
+    for (let i = 0; i < 16 && !T.jump.active(); i++) {
+      G.time += 1 / 60;
+      T.jump.settle(1 / 60);
+    }
+  } else T.jump.probe(type, o, hands, p);
+  finish();
+  const held = events.some((e) => e.type === 'held');
+  assert.equal(
+    held,
+    events.some((e) => e.type === 'restart'),
+  );
+  if (held) {
+    const last = events.at(-1);
+    assert(!last.opening && last.clock < clock);
+    assert.equal(G.shotClock, G.off === 1 ? 24 : board ? Math.max(last.clock, 14) : last.clock);
+    const loss = G.off === 1 && type !== 'board' && (type !== 'drop' || poke?.self || poke?.t === 5);
+    assert.equal(
+      G.stats.reduce((n, s) => n + s.tov, 0),
+      loss ? 1 : 0,
+    );
+    assert.equal(
+      G.stats.reduce((n, s) => n + s.stl, 0),
+      loss && poke?.t === 5 ? 1 : 0,
+    );
+    assert(G.stats.every((s) => !s.blk && !s.reb));
+  }
+  if (clock < 0.32 || d > 1.2) assert(!held);
+  fixed.push({ type, a, b, d, trail, clock, poke, hands: hands.length, held, off: G.off, events });
+}
+for (const [a, b] of [
+  [2, 5],
+  [0, 5],
+  [2, 3],
+  [0, 3],
+])
+  for (const d of [0.44, 0.65, 0.82, 1.35]) {
+    test('board', a, b, d, 1);
+    test('board', a, b, d, 0);
+    test('swipe', a, b, d, 0);
+    test('swipe', a, b, d, 0, 0.16);
+    test('clasp', a, b, d, 0);
+    for (const t of [-10, 5]) test('drop', a, b, d, 0, 9, { by: b, from: a, t });
+  }
+for (const type of ['board', 'swipe', 'clasp', 'drop']) {
+  const r = fixed.filter((e) => e.type === type);
+  console.error(
+    type,
+    r.filter((e) => e.held).length,
+    r.length,
+    'escape',
+    r.filter((e) => e.events.some((x) => x.type === 'escape')).length,
+  );
+}
+for (const type of ['board', 'swipe', 'clasp', 'drop']) {
+  const group = fixed.filter((r) => r.type === type);
+  assert(group.some((r) => r.held) && group.some((r) => !r.held), type);
+}
+for (const age of [5, -10]) assert(fixed.some((x) => x.type === 'drop' && x.held && x.off === 1 && x.poke.t === age));
+assert(fixed.some((x) => x.events.some((e) => e.type === 'escape')));
+if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed }));

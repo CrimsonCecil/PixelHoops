@@ -12385,10 +12385,10 @@
           pokeLoose(pl, df, bx, by, ux, uy, finishing);
         }
       } else {
-        if (touched && !finishing && G.mode === 't3') G.h5?.jump?.consider(pl, df);
+        const contacted = touched && !finishing && G.mode === 't3' && G.h5?.jump?.consider(pl, df);
         if (sg && !touched) sg.missed = true;
         a.T = Math.max(a.t, stealMissTime(pl, dd, read));
-        float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight');
+        if (!contacted) float(read.risk > 0.5 ? '伸手失位' : '抢断落空', pl, '#9aa3c0', read.risk > 0.5 ? 1 : 0); bpop(df, 'tight');
       }
     } else {
       if (sg) Object.assign(sg, { dd, read, out: true, noBall: !df.hasBall, dead: G.phase !== 'live' });
