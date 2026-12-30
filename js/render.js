@@ -4571,7 +4571,7 @@
     } else {
       ctx.font = 'bold 12'+font;
       for (const [i, actor] of duel.actors.entries()) {
-        const elapsed = duel.t - (i ? .8 : .23);
+        const elapsed = duel.t - duel.spokenAt[i];
         if (elapsed < 0) continue;
         const head = heads[actor.p.id], other = heads[duel.actors[1-i].p.id];
         if (!head || !other) continue;

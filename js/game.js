@@ -11608,6 +11608,18 @@
     }
     if (!best) return;
     if (hands?.length > 1 && G.h5.jump.probe('drop', b, hands, best.p)) return;
+    if (hands?.length === 1 && !best.p.action && best.p.pose.scoopHand && !b.wasShot) {
+      let rival;
+      for (const p of G.players) {
+        if (p.tm === best.p.tm || p.action || !p.pose.scoopHand || !canScoop(p, b) || !seeDrop(p, b)) continue;
+        const side = p.pose.scoopHand.side, d = palmGap(PH.dishRig(p)['hand' + side], b);
+        if (!rival || d < rival.d) rival = { p, side, d };
+      }
+      if (rival && G.h5.jump.chaseDrop(b, best, rival, () => takeDrop(b, best))) return;
+    }
+    takeDrop(b, best);
+  }
+  function takeDrop(b, best) {
     const { p, side, hand } = best, a = p.action;
     const take = scoopLocal(p, [b.x, b.y, b.z]), palm = scoopLocal(p, hand);
     if (pickup(p) === false) return;

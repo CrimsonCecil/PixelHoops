@@ -472,11 +472,34 @@
     if (closer && G.time >= T.switchAt && dist(closer, h) + 1.1 - closer.tendency.help * 0.55 < dist(d, h) &&
       dist(closer, h) < 3 && (!T.pick || T.pick.phase === 'roll')) swapMarks(d, closer);
   }
-  function check(team, message, opening = false, jumpClock = null) {
+  function resetPossession() {
     T.brain?.reset();
     T.guardFrames.length = 0;
     T.guardPads.length = 0;
     T.lastExchange = null;
+    clearPick(); clearDishes();
+    T.manualRoll = T.pass = T.request = T.passQueue = T.lastPass = T.missedPass = null;
+    T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = T.board = null;
+    G.needClear = false; G.clearOk = G.clearPing = G.teamAsk = null; G.illId = -1;
+  }
+  // 跳球是中立球。接稳即进攻，不走洗球、发球轮次、换人和死球补体力。
+  function tipLive(p, clock) {
+    resetPossession();
+    G.phase = 'live'; G.phaseT = 0; G.chk = G.banner = G.poss = null;
+    G.off = p.tm; G.shotClock = clock;
+    for (const q of G.players) {
+      q.ib = q.buf = q.finQ = q.opp = q.passCatchT = q.catchT = q.b5in = q.m3 = null;
+      q.cutUntil = q.screenSlow3 = q.jbuf = 0; q.screen3 = false;
+      Object.assign(q.ai, { su:null, om:null, dm:null, ballRead:null, comboAt:-1, boardOut:false,
+        cb:null, pickEdge:null, rx:null, stealPlan:null, jumpAt:-1 });
+    }
+    matchups();
+    for (const [d, mark] of T.marks) { d.ai.hx = mark.x; d.ai.hy = mark.y; }
+    A.pickup(p);
+    T.nextPass = G.time; T.nextPick = G.time;
+  }
+  function check(team, message, opening = false) {
+    resetPossession();
     if (T.manager && !opening) {
       const sub = T.manager.rotation?.check();
       const change = T.manager.coach?.counter();
@@ -491,15 +514,13 @@
     // 经理人由战术板决定接球人，对位的防守人发球。普通场的电脑代接不占下一人的轮次。
     T.checkNext[team] = (off.indexOf(h) + 1) % off.length;
     if (!T.manager && T.brain) h = T.brain.startGuard(h, off);
-    clearPick(); clearDishes(); T.manualRoll = null;
-    T.pass = null; T.request = null; T.passQueue = null; T.lastPass = null; T.missedPass = null; T.handoff = T.giveGo = T.shootCall = T.dbl = T.shotBy = null; G.phase = 'check'; G.phaseT = 0.9; G.off = team;
-    G.shotClock = jumpClock ?? T.clock; G.needClear = false; G.clearOk = null; G.clearPing = null; G.teamAsk = null; G.illId = -1;
+    G.phase = 'check'; G.phaseT = 0.9; G.off = team; G.shotClock = T.clock;
     const spots = checkSpots;
     for (let i = 0; i < 3; i++) for (const p of [off[i], def[i]]) {
       const d = p.tm !== team;
       Object.assign(p, { x: spots[i][0] * (d ? 0.9 : 1), y: spots[i][1] + (d ? GM.K.t3hChk : 0), z: 0, vx: 0, vy: 0, vz: 0, speed: 0,
         hasBall: p === h, action: null, stun: 0, knock: null, post: false, stance: false, box: false, ib: null, finQ: null, recT: 0,
-        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + (jumpClock == null ? 15 : 0)), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
+        face: d ? -Math.PI / 2 : Math.PI / 2, stam: Math.min(T.manager?.rotation?.cap(p) ?? 100, p.stam + 15), opp: null, cutUntil: 0, screen3: false, screenSlow3: 0, scrHit:null, scrImp:null, passCatchT: null, catchT: null, b5in: null });
       Object.assign(p.ai, { t: 0, hold: false, su: null, om: null, dm: null, ballRead:null, comboAt: -1, boardOut: false, cb: null, pickEdge: null });
     }
     T.acquired = G.time; T.nextPass = G.time + 1.4; T.nextPick = G.time + (coach?.plan.attack === 'pick' ? 1.25 : 2.5);
@@ -677,7 +698,7 @@
     T.callAt = null; // 新对局从零计时，上一场的要球冷却不能盖住本场的第一次呼应。
     Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[], guardPads:[] });
     G.jumpRef = null;
-    T.jump = T.manager && PH.managerJump ? PH.managerJump(check) : null;
+    T.jump = T.manager && PH.managerJump ? PH.managerJump(tipLive) : null;
     A.begin(players, { half: true, clock: T.clock, target: o.target || 21, diff: o.diff, hooks: {
       jump: T.jump, pickup: gotBall, moveBounce, passRecovery: (p) => T.missedPass && T.missedPass.tm !== p.tm, score, freeThrowStart, freeThrowEnd,
       foulCall:ft=>T.manager?.onFoul?.(G.players[ft.id].tm,!!ft.coachTechnical),
@@ -702,7 +723,7 @@
     } else check(0, '开球', true);
     if (PH.TAPE) PH.TAPE.start(G, o.local);
   }
-  function stop() { G.jumpRef = null; T.jump = T.brain = T.manager = null; if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
+  function stop() { if (T.jump) PH.audio?.stopHeld?.(); G.jumpRef = null; T.jump = T.brain = T.manager = null; if (T.on) { clearPick(); clearDishes(); G.teamAsk = G.defCall = null; T.on = false; T.pass = T.control = null; A.end(); } }
   function go(p, tx, ty, sprint, contactRun) {
     const dx = tx - p.x, dy = ty - p.y, d = Math.hypot(dx, dy), o = A.zeroInp();
     if (d > 0.14) {

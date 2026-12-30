@@ -4218,7 +4218,9 @@
   function step(n) { for (let i = 0; i < n; i++) tickMatch(); flushRoomState(); }
   function advanceMatch(d) {
     // 只改变每秒走多少个固定步。收球、高光和近框慢镜保留原时长，精彩回放不叠加手动慢放。
-    const slow = () => G.fx?.slowScale != null || G.fx?.slow > 0 || GM.rimSlowActive(G);
+    // 两句喊话用真实秒播放，经理人倍速不能让哨声抢在第二句前面。
+    const slow = () => G.fx?.slowScale != null || G.fx?.slow > 0 || GM.rimSlowActive(G) ||
+      (managerMatch && G.h5?.jump?.stage === 'tug');
     const speed = managerMatch?.speed ?? 1;
     const stealSlow = G.fx?.slowScale != null;
     const rate = speed !== 1 && !G.intro && G.winner < 0 && !slow() && !(G.replay && speed < 1) ? speed : 1;

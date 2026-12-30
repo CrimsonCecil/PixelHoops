@@ -44,7 +44,7 @@
   // 暂停时 BGM 平滑降到约 30%，恢复时平滑回来；暂停时停掉正在播的配音
   function setPaused(on) {
     on = !!on; if (on === pauseOn) return; pauseOn = on;
-    if (on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
+    if (on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); stopHeld(); voSeq++; if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voLocked = false; }
     fadeMusicLevel();
   }
   function fadeMusicLevel() {
@@ -445,7 +445,7 @@
   function startMusic() { if (!musicOn || !ensure()) return; if (want == null && curName == null) want = 'menu'; apply(); }
   function stopMusic() { if (!ac) return; for (const I of insts) fadeOut(I, 0.3); curName = null; }
   function setMusic(on) { musicOn = on; if (on) startMusic(); else stopMusic(); }
-  function setSfx(on) { sfxOn = on; if (!on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); } }
+  function setSfx(on) { sfxOn = on; if (!on) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); stopHeld(); } }
 
   // 球员配音：vo/manifest.json 列出每名球员每类事件的若干条语音，随机选、不连播同一条
   let voM = null, voOn = true, voCur = null, voLast = {}, voBusy = 0, voLocked = false, voOutcome = false;
@@ -606,6 +606,48 @@
       voCache[f] = raw.catch(() => null).then(buf => { if (!buf) delete voCache[f]; return buf; });
     }
     return voCache[f];
+  }
+  // 争球用现有球员录音的短句。两个发言人走同一条语音总线，慢网过拍不补播。
+  let heldBuffer = null, heldSrc = null;
+  function warmHeld() {
+    if (!voOn || !sfxOn || !MIX.vo || !MIX.master || !ensure()) return;
+    return heldBuffer ||= voFile('held-v1.mp3').then(data => {
+      if (!data) throw new Error('held voice');
+      return ac.decodeAudioData(data.slice(0));
+    }).catch(() => { heldBuffer = null; return null; });
+  }
+  function stopHeld() {
+    if (!heldSrc) return;
+    const src = heldSrc;
+    heldSrc = null;
+    if (voCur === src) { voCur = null; voLocked = false; voBusy = 0; }
+    try { src.stop(); } catch (_) { /* 已结束 */ }
+  }
+  function heldLine(clip, current) {
+    const ready = () => current() && !pauseOn && voOn && sfxOn && MIX.vo > 0 && MIX.master > 0 &&
+      !PH.game?.G?.intro && !PH.game?.G?.replay && !PH.tapeView?.open;
+    if (!ready()) return;
+    const pending = warmHeld();
+    if (!pending) return;
+    stopCoachVoice();
+    voStop();
+    const seq = ++voSeq, roster = PH.game?.G?.players;
+    pending.then(buf => {
+      if (!buf || seq !== voSeq || roster !== PH.game?.G?.players || !ready() || ac.state !== 'running') return;
+      const src = ac.createBufferSource(), level = ac.createGain();
+      src.buffer = buf;
+      level.gain.value = 1.4;
+      src.connect(level).connect(voGain);
+      src.onended = () => {
+        if (heldSrc === src) heldSrc = null;
+        if (voCur === src) { voCur = null; voBusy = 0; voLocked = false; }
+      };
+      src.start(0, clip * .9, .755);
+      heldSrc = voCur = src;
+      voBusy = performance.now() + 755;
+      voLocked = true;
+      voOutcome = false;
+    }).catch(() => {});
   }
   const CONTACT_TAKES = ['light', 'mid', 'low'];
   const CONTACT_OWN = { herro: 'light', kat: 'mid', zion: 'low', kessler: 'kessler' };
@@ -1034,7 +1076,7 @@
     g.linearRampToValueAtTime(v, t + 0.08);
     if (hold) { g.setValueAtTime(v, t + hold); g.linearRampToValueAtTime(1, t + hold + 0.45); }
   }
-  function voStop() { stopPickVoice(); stopContactVoice(); voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; voLocked = false; if (sfxDuck && sfxDuck.gain.value < 1) sfxDuckTo(1); }
+  function voStop() { stopPickVoice(); stopContactVoice(); stopHeld(); voSeq++; voSayF = ''; if (voQTimer) { clearTimeout(voQTimer); voQTimer = null; } if (voCur) { try { voCur.stop(); } catch (e) { /* 已停 */ } voCur = null; } voBusy = 0; voLocked = false; if (sfxDuck && sfxDuck.gain.value < 1) sfxDuckTo(1); }
   async function voRunning(seq) {
     // Chrome 在等第一次交互时 resume() 可能一直不兑现；仍继续观察状态和这句是否已取消。
     if (seq === voSeq && ac.state && ac.state !== 'running' && ac.state !== 'closed') ac.resume().catch(() => {});
@@ -1084,9 +1126,9 @@
     }
     MIX[k] = v;
     applyMix();
-    if ((k === 'vo' || k === 'master') && v <= 0) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); }
+    if ((k === 'vo' || k === 'master') && v <= 0) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); stopHeld(); }
   }
-  PH.audio = { coachVoice,stopCoachVoice,warmCoachVoice,voiceRemaining:()=>Math.max(0,voBusy-performance.now()),pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
+  PH.audio = { warmHeld, heldLine, stopHeld, coachVoice,stopCoachVoice,warmCoachVoice,voiceRemaining:()=>Math.max(0,voBusy-performance.now()),pickVoice, warmPickVoices, warmOutcomeVoices, voiceNeedsGesture, voHas: voHas, setPaused: setPaused, get paused() { return pauseOn; }, get pauseLevel() { return pauseGain ? pauseGain.gain.value : 1; }, mixRender: mixRender, MIX: MIX, BASE: BASE, setMix: setMix, voPreload: voPreload, voLine: voLine, voSay: voSay, voStop: voStop, voWhenReady: voWhenReady, sfxNames: () => Object.keys(SFX), vo: vo, setVo: (v) => { voOn = v; if (!v) { stopCoachVoice(); stopPickVoice(); stopContactVoice(); stopHeld(); } }, setCall: (v) => { callOn = v; if (!v) stopPickVoice(); }, get callOn() { return callOn; }, get voOn() { return voOn; }, play: play, ensure: ensure, startMusic: startMusic, stopMusic: stopMusic, scene: scene, intensity: intensity, get scene_() { return curName; }, get hot() { return hotWant; }, tracks: () => Object.keys(TRK), setMusic: setMusic, setSfx: setSfx, get musicOn() { return musicOn; }, get sfxOn() { return sfxOn; } };
   PH.audio.masterLevel = masterLevel;
   PH.audio.voPrepareWalk = voPrepareWalk;
 })();
