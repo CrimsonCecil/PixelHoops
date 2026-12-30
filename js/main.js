@@ -4416,7 +4416,7 @@
       if (G.players[localSlot]?.oopCue?.manual) oopLead = Math.min(0.14, ((room.ping || 0) + Math.min(45, Math.max(0, now - (netInterp?.recv ?? now))) + 16) / 1000);
     }
     if (camPv && screen === 'play') { if (!camOpen || camTab !== 'rp') camPvSet(false); else if (!GM.rpPreview.tick(dt)) camPvSet(true); }
-    const score = screen === 'play' && !G.replay?.view && (GM.rimSlowActive(G) || G.fx.actionZoom?.length) ? $('scorebar') : null;
+    const score = screen === 'play' && !G.replay?.view && (GM.rimSlowActive(G) || G.fx.actionZoom?.length || G.phase === 'tip') ? $('scorebar') : null;
     const scoreY = score?.offsetHeight ? (score.offsetTop + score.offsetHeight) / scale : 0;
     const halfScore = scoreY ? score.offsetWidth / (2*scale) : 0;
     const impactHud = halfScore ? {x0:R.W/2-halfScore, x1:R.W/2+halfScore, y1:scoreY} : null;

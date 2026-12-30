@@ -97,6 +97,24 @@ const {chromium} = require(process.env.PH_PLAYWRIGHT || 'playwright');
         });
         await page.locator('[data-act=start]').click();
       } else await click('btn-start');
+      if(manager){
+        // 经理人开局先跳球，接稳后才有入场对话所用的盯防关系。
+        const tip=await page.evaluate(()=>{
+          const {game:{G},render:r}=PH,frames=[];
+          for(let i=0;i<210&&G.phase==='tip';i++){
+            advanceTime(1000/60);
+            const {x,y,z}=G.ball,q=r.proj(x,y,z);
+            frames.push({phase:G.phase,height:r.cam.z,yaw:r.cam.yaw,lens:r.cam.F/400,
+              margin:Math.min(q.x,r.W-q.x,q.y,r.H-q.y)-q.s*r.BALL_R});
+          }
+          return frames;
+        });
+        assert(tip.length>100 && tip.every(f=>f.margin>0),'跳球全程球在画面内');
+        assert(tip[35].height<1 && tip[90].yaw>.3,'低机位推进并侧转');
+        assert(tip.some(f=>f.height>3 && f.height<6),'拨球后连续升起');
+        assert.equal(tip.at(-1).phase,'live');
+        for(const f of tip.slice(-2))assert.deepEqual([f.height,f.yaw,f.lens],[7.6,0,1.23],'接稳前恢复自定义比赛镜头');
+      }
       const view=await page.evaluate(()=>{
         const {game:g,render:r}=PH,G=g.G;
         if(!G.intro)g.introStart();

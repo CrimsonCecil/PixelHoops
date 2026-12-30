@@ -483,7 +483,7 @@
         cut: call ? smooth((t - CALL + .15) / .15) : 0 };
     }
     // 半场只有一个篮筐，跳球在弧顶外进行，左右接应点都留出回防距离。
-    const Y = 4.5;
+    const Y = 4.5, TOSS = 0.84;
     function neutral(p, x, y, face) {
       Object.assign(p, {
         x,
@@ -636,6 +636,7 @@
       b.lastTouch = player.id;
       j.by = player;
       j.stage = 'flight';
+      j.tappedAt = j.t;
       j.air = 0;
       j.take = pos(b);
       note('tap', {
@@ -643,7 +644,7 @@
         target: aim.id,
         dist: q.dist,
         z: b.z,
-        dt: j.t - 0.84 - j.rise,
+        dt: j.t - TOSS - j.rise,
         peak: player.z,
         handR: PH.render.BALL_R,
       });
@@ -747,10 +748,10 @@
         return true;
       }
       const { ref, b, plans, rise } = j,
-        t = j.t - 0.84;
+        t = j.t - TOSS;
       ref.y = Y + 0.52 + 1.56 * smooth(t / 0.65);
       ref.x = -1.32 * smooth(t / 0.65);
-      ref.pose.lean = 0.1 + 0.2 * Math.sin(Math.PI * clamp(j.t / 0.84));
+      ref.pose.lean = 0.1 + 0.2 * Math.sin(Math.PI * clamp(j.t / TOSS));
       ref.pose.lA = 0.14 + 0.3 * Math.sin(17 * t) * Math.sin(Math.PI * clamp(t / 0.68));
       ref.pose.rA = 0.3 - ref.pose.lA;
       if (t < 0) {
@@ -885,6 +886,12 @@
       tick,
       active: () => !!j,
       scene,
+      // 仅供现场取景。拨球后用同一个时钟穿过飞行、接球和脱手。
+      tipView() {
+        if (!j?.ref || G.phase !== 'tip') return null;
+        return { y: Y, elapsed: j.t, windup: TOSS, rise: j.rise, top: j.top, pair: j.pair,
+          flight: j.tappedAt == null ? 0 : j.t - j.tappedAt };
+      },
       get stage() {
         return j?.stage;
       },
