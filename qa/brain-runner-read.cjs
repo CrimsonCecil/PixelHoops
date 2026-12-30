@@ -111,6 +111,19 @@ for(const side of [-1,1]) for(const arch of ['trae','curry']) {
   twoStep(run(arch,4.58,{...wing,vx:-side*6.09}));
   assert(G.lastShot.contest<.7);
 }
+// 弱侧距上篮路线较远。原地不动保留冲筐，提前向内回收时才让擅长跑抛的人制动。
+// 同一防守下只换进攻人，检查真正的起跳点、离手和记账。
+for(const side of [-1,1]) {
+  const wing={pace:7.58,x:side*5.3,y:2.6,vy:0};
+  const help={...wing,vx:-side*6.1,vy:.4};
+  const open=run('trae',4.58,wing);
+  assert(open.acts[0]?.v==='normal' && open.fga===1 && G.players[0].action?.released);
+  const runner=run('trae',4.58,help);
+  twoStep(runner);
+  assert(G.lastShot.contest<.4);
+  const lane=run('curry',4.58,help);
+  assert(lane.acts[0]?.v==='normal' && lane.fga===1 && G.players[0].action?.released);
+}
 const drop={y:1.88};
 for(const [arch,v] of [['trae','floater'],['curry','floater'],['giannis','hop']]) {
   const r=run(arch,3.42,drop);
