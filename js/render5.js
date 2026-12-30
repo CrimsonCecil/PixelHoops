@@ -44,11 +44,13 @@
     if (paintKey === key && PAL) return PAL;
     paintKey = key;
     const N = PH.RX.teams[key], pc = N.jersey;
-    const mk = (cols) => LV.map((k) => cols.map((c) => pk(c, k)));
+    // 两种镜头共用室内地板的高光上限，场线仍用原始色阶。
+    const floorLV = LV.map(k => k - .27 * Math.max(0, k - .92));
+    const mk = (cols) => floorLV.map((k) => cols.map((c) => pk(c, k)));
     PAL = {
       wood: mk(['#e0a45c', '#d89a52', '#dca058', '#d09248', '#e4aa64']),
       woodI: mk(['#e8b06a', '#e0a860', '#e4ac66', '#d89e56', '#ecb672']),
-      paint: LV.map((k) => pk(pc, k * 0.95)), paint2: LV.map((k) => pk(pc, k * 0.82)),
+      paint: floorLV.map((k) => pk(pc, k * 0.95)), paint2: floorLV.map((k) => pk(pc, k * 0.82)),
       line: LV.map((k) => pk('#f6efe0', k)), apr: [pk('#1a2342'), pk('#1e294c')], aprT: pk(N.trim, 0.55), dark: 0xff120d0a,
     };
     return PAL;
@@ -323,7 +325,7 @@
     { const f = foeOf(T), q = f && P[f.id]; if (q && !q.ring) footRing(q); }   // V3.9s 敌方当前球员光标
     let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { indoor: true, loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: 'broadcast' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawBoard(e.s); }
       else if (e.k === 'rimB') drawRim(e.s, 'back');
@@ -560,7 +562,7 @@
     for (const p of P) p.__head = null;
     let ball;
     for (const e of ents) {
-      if (e.k === 'p') { const r = R.drawPlayer(e.o, { loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
+      if (e.k === 'p') { const r = R.drawPlayer(e.o, { indoor: true, loose: b.state === 'loose', flash: e.o.flash > 0, enemy: foeTeam != null && e.o.tm === foeTeam, ball, interceptSnap, trail: RPL.on ? null : { time: Gm.time, scene: Gm.players, view: '2k' } }); e.o.__head = r && r.head; }
       else if (e.k === 'b') ball = R.drawBall(wb);
       else if (e.k === 'stan') { drawStanchion(e.s); drawClock(e.s, T); }
       else if (e.k === 'board') drawBoard(e.s);
