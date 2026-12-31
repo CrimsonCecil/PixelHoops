@@ -510,6 +510,9 @@
         stance: false,
         grip: null,
         gather: false,
+        catchHold: false,
+        catchW: 0,
+        catchIn: 0,
         boardGather: null,
         blockGather: null,
         alleyGather: null,
@@ -677,7 +680,21 @@
       // 接稳这一拍原地接续。保留实际球心与接球人的双手，不把球交给另一个控卫。
       const hands = PH.dishRig(p);
       for (const q of G.players) neutral(q, q.x, q.y, q.face);
-      p.pose.passHands = { secured: true, L: hands.handL, R: hands.handR };
+      // 借用截传接稳后的收手逻辑。只标记手势，球权仍走跳球，不计抢断。
+      p.pose.passHands = { secured: true, intercept: true, tip: true, L: hands.handL, R: hands.handR };
+      // neutral 重置了关节。让起步摆臂从接稳时的肩肘角开始，避免双手先跳回体侧。
+      for (const side of ['L', 'R']) {
+        const sign = side === 'R' ? 1 : -1, arm = 'a' + side;
+        const sh = A.scoopLocal(p, hands['sh' + side]);
+        const el = A.scoopLocal(p, hands['el' + side]);
+        const hd = A.scoopLocal(p, hands['hand' + side]);
+        const pitch = (a, b) => Math.atan2(b[1] - a[1], a[2] - b[2]);
+        const spread = (a, b) => Math.atan2(sign * (b[0] - a[0]), Math.hypot(b[1] - a[1], b[2] - a[2]));
+        p.pose[arm + 'p'] = pitch(sh, el);
+        p.pose[arm + 'q'] = spread(sh, el);
+        p.pose[arm + 'e'] = pitch(el, hd) - p.pose[arm + 'p'];
+        p.pose[arm + 'f'] = spread(el, hd) - 0.4 * p.pose[arm + 'q'];
+      }
       tipLive(p, remain);
       note('restart', { id: p.id, tm: own, off, opening, clock, now: G.shotClock });
     }

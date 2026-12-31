@@ -140,9 +140,39 @@
     }
     return tape;
   }
+  // 早期经理人跳球把接稳时的两只手永久记在场地坐标上。只修正解码副本，
+  // 限定跳球转活球的接应人和那一对固定坐标，保留触球帧以及其他收球、传球手势。
+  function restoreTipHands(tape) {
+    if (tape.meta?.mode !== 't3' || tape.meta.camera !== 'manager') return tape;
+    const frames = tape.frames || [];
+    const bare = h => h?.secured === true && Object.keys(h).length === 3 &&
+      h.L?.length === 3 && h.R?.length === 3;
+    for (let i = 1; i < frames.length; i++) {
+      const f = frames[i];
+      if (frames[i - 1].s?.phase !== 'tip' || f.s?.phase !== 'live' || f.b?.state !== 'held') continue;
+      const slot = f.p?.findIndex(p => p?.id === f.b.holder && p.hasBall);
+      const catcher = f.p?.[slot], h = catcher?.pose?.passHands;
+      if (!bare(h)) continue;
+      const same = q => bare(q) && h.L.every((v, k) => q.L[k] === v && q.R[k] === h.R[k]);
+      const center = h.L.map((v, k) => (v + h.R[k]) / 2);
+      const radius = Math.hypot(...h.L.map((v, k) => v - center[k]));
+      let released = false;
+      for (let j = i + 1; j < frames.length && frames[j].s?.phase !== 'tip'; j++) {
+        const p = frames[j].p?.[slot], b = frames[j].b;
+        if (p?.id !== catcher.id || p.key !== catcher.key) break;
+        for (const g of p.ghosts || []) if (same(g.pose?.passHands)) delete g.pose.passHands;
+        if (!same(p.pose?.passHands)) break;
+        if (!released && p.hasBall && b?.state === 'held' && b.holder === p.id &&
+            Math.hypot(b.x - center[0], b.y - center[1], b.z - center[2]) <= radius) continue;
+        released = true;
+        delete p.pose.passHands;
+      }
+    }
+    return tape;
+  }
   const TAPE = { quantize, encode, decode, at, summary, start, record, input, pass, current, finish, restoreShotLegs,
     async list() { return (await req('GET')).replays; },
-    async get(key) { const row = await req('GET', key); return { ...row, tape: restoreShotLegs(await decode(row.data)) }; },
+    async get(key) { const row = await req('GET', key); return { ...row, tape: restoreTipHands(restoreShotLegs(await decode(row.data))) }; },
     async save(name, tape) {
       name = String(name || '').trim(); if (!name || Array.from(name).length > 40) throw new Error('bad name');
       const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10), data = await encode(tape);

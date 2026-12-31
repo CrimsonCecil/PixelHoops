@@ -11553,13 +11553,19 @@
       p.catchHold = true; p.catchW = 1; p.pose.passHands = { ...hold, t3: true };
     }
   }
-  function passStealHands(p, a) {
+  function passStealHands(p, a, dt) {
     const last = p.pose.passHands;
     if (last?.intercept) delete p.pose.passHands;
     const q = a?.passSteal;
     if (!q) {
       if ((last?.secured || last?.blockHold) && !a && !p.stun && p.gather && !p.post && liveCarrier(p))
         p.pose.passHands = cradleHands(p, gatherWorld(p), last.blockHold);
+      else if (last?.tip && !a && !p.stun && !p.post && !p.gather && liveCarrier(p) && G.ball.cT > dt) {
+        // 跳球拿到就转身时，按球从触点过渡到起运位置的剩余时间放手。
+        const k = PH.dishRig(p), w = 1 - (1 - dt / G.ball.cT) ** 2;
+        p.pose.passHands = { intercept: true, tip: true,
+          L: strideMix(last.L, k.handL, w), R: strideMix(last.R, k.handR, w) };
+      }
       return;
     }
     const rig = PH.rig(p, p.pose, false), r = passStealSettle(a);
@@ -13702,7 +13708,7 @@
           P.stealHand = { side, elbow, local:toward3(local,rest,10.4*dt) };
       }
     }
-    if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a);
+    if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a, dt);
     if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
     if (dropReach) reachDrop(pl, b, dt, priorReach);
     // 残影
