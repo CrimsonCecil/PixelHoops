@@ -267,6 +267,13 @@ for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3}
 // 同一篮板争球，原攻方接稳后直接续攻。
 test('board', 2, 5, 0.44, 1, 9, null, null, 41418);
 assert(fixed.at(-1).held && G.off === 0 && G.shotClock === 14);
+{
+  // 局中争球与开场一样，接稳后第一帧要么继续跟球，要么把手交给下一动作。
+  const receiver = T3.holder(), grip = receiver.pose.passHands;
+  assert(grip?.secured);
+  step();
+  assert.notEqual(receiver.pose.passHands, grip, '争球后不能保留固定手位');
+}
 // 相同的球位和双手接触，控球、终结与防守手位各自影响能否形成持续僵持。
 for (const type of ['clasp', 'layup']) {
   for (const [off, def, outcome] of [

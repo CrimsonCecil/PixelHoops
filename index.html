@@ -494,6 +494,7 @@ if (window.__API_BASE__ === location.origin) {
     (['managerjump','game','team3','audio','render','main'].includes(name) ? '-held-voice-v1' : '') +
     (['managerjump','render'].includes(name) ? '-held-duel-v2' : '') +
     (['game','team3','managerjump','managerthoughts','render','tapeview'].includes(name) ? '-held-ball-v1' : '') +
+    (['game','managerjump','tape'].includes(name) ? '-tip-release-v1' : '') +
     (name === 'managerthoughts' ? '-player-thoughts-v2' : '') +
     (name === 'main' ? '-yahoo-11cat-v2' : '') +
     (name === 'main' ? '-manager-speed-v1' : '') +
