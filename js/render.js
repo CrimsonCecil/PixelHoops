@@ -2968,6 +2968,8 @@
       fitted.r=.44; fitted.rb=.35; fitted.w*=1.05; fitted.h*=.97;
       fitted.chin=.045;
     }
+    // 某些宽脸同时取了最宽颧骨和最短下颌，缩到肩宽以内后会被压成扁圆形。
+    fitted.h = Math.max(fitted.h, fitted.w * 1.04);
     headForms.set(C, fitted);
     return fitted;
   }
@@ -3013,8 +3015,8 @@
       }
     }
     if (st === 'high') {
-      const lift = Math.max(2, Math.round(h * .26));
-      px(0, -lift * .68, w, lift + 1, hr);
+      const lift = h <= 5 ? 1 : Math.max(2, Math.round(h * .26));
+      px(0, h <= 5 ? 0 : -lift * .68, w, lift + 1, hr);
       px(1, -lift, w - 2, lift, hr);
       for (let i = 1; i < w - 1; i += 3) px(i, -lift + 1, 1, 1, bh);
     }
@@ -3398,14 +3400,17 @@
   }
 
   // 全身像按自然站姿的肩宽定头部上限。不能用当前投影宽度，侧身或抬臂会让头忽大忽小。
-  function headUnits(C, fs, upper) {
+  function headUnits(C, fs, cut) {
     const B=C.body, m=fs.model;
     const stature=1+(B.height/1.95-1)*1.55;
-    const span=.42*stature*B.shoulder + .122*upper;
+    const span=.42*stature*B.shoulder*cut.shoulderFit + .122*cut.upper;
     const size=m ? m.height/m.heads/25.4 : clampR(1+.38*(B.height-2),.91,1.11);
-    const widthLimit=span*(C.style==='afro' ? .53 : .57);
+    const widthLimit=span*(C.style==='afro' ? .49 : .515);
     // 仍保留像素头像的辨识度，同时预留耳朵、蓬发和描边的空间。
-    return Math.min(.315*size*B.headScale, widthLimit/fs.w);
+    // 高个与小个都保留像素五官的可读性，避免脸长、头围和身高的缩放叠加。
+    const natural = .29*size*B.headScale*fs.h;
+    const faceH = clampR(natural, .29*stature, (C.style==='afro' ? .29 : .315)*stature);
+    return Math.min(faceH/fs.h, widthLimit/fs.w);
   }
   // 关节、触球判定和训练身高仍使用原来的身体数据。
   const cuts = new WeakMap();
@@ -3439,12 +3444,27 @@
     }
     // 缩窄王治郅的球衣下摆，抵消大体型下限叠加身高后产生的腰宽倒挂。
     if (C.inkKey === 'hzhizhwa01') cut.waist *= 0.96;
-    cut.head=headUnits(C,fs,cut.upper);
+
+    const stature = 1 + (B.height / 1.95 - 1) * 1.55;
+    // 名单体型用于区分球员，不能把体重同时放大到骨架、球衣和手臂三次。
+    const stock = clampR(.65 * mass + .35 * shoulders + muscle, -.35, 1);
+    const scale = 1 + .64 * (stature - 1);
+    const fit = (v, gain) => scale * (1 + gain * Math.tanh((v / scale - 1) / .88));
+    const shoulder = 1 + .235 * Math.tanh((B.shoulder - 1) * 2.4);
+    cut.shoulderFit = shoulder / B.shoulder;
+    cut.hipFit = (1 + .147 * Math.tanh((B.hip-1)*2.5)) / B.hip;
+    cut.chest = fit(cut.chest,.44);
+    cut.waist = Math.min(fit(cut.waist,.38), cut.chest * (1 - .58*muscle));
+    cut.upper = fit(cut.upper,.40);
+    cut.forearm = fit(B.armThickness,.32);
+    cut.thigh = fit(cut.thigh,.31);
+    cut.calf = fit(cut.calf,.28);
+    cut.hem -= .086;
+    cut.shorts = cut.thigh * (1 - .085*Math.max(stock,0));
+    cut.head = headUnits(C, fs, cut);
     // 用站姿脸框而非发型或镜头尺寸作标尺。下颌到衣领留约七分之一脸高，
     // 瘦高体型多留一点，肩颈厚实的体型收紧。存放相对缩放，保留转体和点头。
     const faceH = cut.head * fs.h, faceW = cut.head * fs.w;
-    const stature = 1 + (B.height / 1.95 - 1) * 1.55;
-    const stock = clampR(.65 * mass + .35 * shoulders + muscle, -.35, 1);
     // 厚实球员的肩缝会高过衣领，也要给下颌留出空间。
     const collar = Math.max(.06, .06 * B.chest - .03, .061 * cut.upper - .03);
     const gap = clampR(.146 + (stature - 1) * .095 - stock * .034, .12, .17);
@@ -3553,6 +3573,20 @@
     sctx.restore();
   }
 
+  // 只收放画笔中心。肩髋沿各自的横轴偏移，肘膝跟随一部分，手脚仍在原接触点。
+  function fitOutline(J, cut) {
+    function pair(a,b,c,d,ratio) {
+      const t = (1-ratio)*.5;
+      for (const axis of ['x','y']) {
+        const delta = (b[axis]-a[axis])*t;
+        a[axis]+=delta; b[axis]-=delta;
+        c[axis]+=delta*.58; d[axis]-=delta*.58;
+      }
+    }
+    pair(J.shL,J.shR,J.elL,J.elR,cut.shoulderFit);
+    pair(J.hipL,J.hipR,J.kneeL,J.kneeR,cut.hipFit);
+  }
+
   function drawPlayer(pl, opts) {
     const diving = isDiving(pl);
     const k = opts?.rig || displayRig(pl,opts?.loose ?? (PH.game.G.ball?.state === 'loose')), J = {};
@@ -3576,16 +3610,17 @@
     const lw = B ? B.limb : (0.5 + 0.5 * fb) * 1.12;
     const tw = cut ? cut.chest * lerpN(1, cut.depth, profile) : B ? B.chest : (0.2 + 0.8 * fb) * 1.06;
     const waist = cut ? cut.waist * lerpN(1, cut.belly, profile) : B?.waist;
-    const armWidth = B ? B.armThickness : lw;
+    const armWidth = cut?.forearm ?? (B ? B.armThickness : lw);
     const headSize = s * (cut?.head ?? .38 * (B ? B.headScale : .92+.08*Math.min(1.4,tw)));
     const orlando = C.inkKey === 'tmac' && PH.boundInk?.slot('tmac') === 'B';
+    if (cut) fitOutline(J,cut);
     const shoulderTop = diving ? -Infinity : Math.ceil(J.head.y + 0.25 * Math.max(5, Math.round(headSize * fs.h)));
     for (const side of ['L', 'R']) {
       const hip = J['hip' + side], knee = J['knee' + side], hem = 'hem' + side;
       const length = cut?.hem ?? .82, thigh = cut?.thigh ?? lw;
       if (B) J[hem] = { x: lerpN(hip.x, knee.x, length), y: lerpN(hip.y, knee.y, length), d: lerpN(hip.d, knee.d, length) };
       const shortsEnd = B ? hem : 'knee' + side;
-      seg('hip' + side, shortsEnd, (B ? 0.21 * (B.shortsScale || 1) : 0.17) * thigh, C.shorts);
+      seg('hip' + side, shortsEnd, (B ? 0.21 * (B.shortsScale || 1) : 0.17) * (cut?.shorts ?? thigh), C.shorts);
       if (C.kitPipe) segs[segs.length - 1].stripe = side;
       // 腿向下伸直时，裤边与膝上皮肤共用一条像素边界。屈膝和抬腿仍按关节深度遮挡。
       let edge;
@@ -3639,7 +3674,13 @@
       seg('chest', 'neck', neck, C.skin, .02);
       if (cut) segs[segs.length - 1].endWidth = cut.neck * .86 * s;
     } else seg('pelvis', 'chest', 0.31 * tw, C.jersey, 0, shoulderTop);
-    seg('shL', 'shR', 0.12 * (B ? B.chest : 0.6 + 0.4 * fb), C.jersey, 0, shoulderTop);
+    if (cut) {
+      // 保留肩缝上沿与领口高度，让袖口落在三角肌内侧。
+      const t = clampR(.06 * (B.chest - cut.upper*.86) / (.42 * B.shoulder * cut.shoulderFit), .025, .32);
+      const seam = (a,b) => ({x:lerpN(a.x,b.x,t), y:lerpN(a.y,b.y,t), d:a.d});
+      J.seamL = seam(J.shL,J.shR); J.seamR = seam(J.shR,J.shL);
+      seg('seamL','seamR',.12*B.chest,C.jersey,0,shoulderTop);
+    } else seg('shL', 'shR', 0.12 * (B ? B.chest : 0.6 + 0.4 * fb), C.jersey, 0, shoulderTop);
     for (const side of ['L', 'R']) {
       const shooter = C.sleeve===side && cut && C.inkKey==='kobe' && C.trim;
       const sleeve = C.sleeve === side && !shooter ? [C.shorts[0], C.trim] : C.skin;
@@ -3655,7 +3696,7 @@
       if (shooter) segs[segs.length-1].accent=[0,.8,shade(shooter,.68),shooter];
       if (orlando && side === 'L') segs[segs.length-1].accent = [0, .29, C.shorts[0], C.shorts[1]];
       if (C.wristband) segs[segs.length - 1].wristband = true;
-      if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * lw, C.skin);
+      if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * (cut?.forearm ?? lw), C.skin);
     }
     segs.push({ head: true, d: J.head.d - 0.02 });
     let carried;
@@ -3946,6 +3987,8 @@
       const k = rigs[p.id] = displayRig(p,G.ball.state==='loose'), q = {};
       c.globalAlpha = fade?.[p.id] ?? 1;
       for (const n in k) q[n] = ground(...k[n]);
+      const cut = uniformCut(p.col,headForm(p.col));
+      if (cut) fitOutline(q,cut);
       stroke(q.pelvis,q.chest,.36);
       stroke(q.chest,q.head,.16);
       stroke(q.shL,q.shR,.16);
