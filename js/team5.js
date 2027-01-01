@@ -1302,7 +1302,6 @@
     if (icon) T.cnt.iconP++;
     T.pick = T.pick && T.pick.h === p ? null : T.pick; T.dbl = null; T.help = null; T.hedge = null;
     if (T.hum === p.tm && T.phase !== 'inb') setCtl(m, 'auto');   // 2K：传球后立刻切到接球人
-    if (cmd?.shot) flt('假投真传', p, '#9ef0ff');
     A5.sfx(cmd ? 'dish' : 'squeak');
     return true;
   }

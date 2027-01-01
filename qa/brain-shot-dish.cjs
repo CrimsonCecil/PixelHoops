@@ -33,7 +33,7 @@ function play(scene='open',key='luka',seed=88){
       4:{...z,mx:help?-1:0,my:help?-.38:0,sprint:true}});
     if(h.action?.type==='airPass')row.arm??=f;
     if(T.pass?.from===h&&G.ball.state==='pass'){
-      if(row.sent==null)assert(G.floats.some(x=>x.pid===h.id && x.text==='假投真传' && x.prominent),'实战必须显示假投真传');
+      assert(!G.floats.some(x=>x.text==='假投真传'),'起投改传不在球员头顶显示文字');
       row.sent??=f;row.to=T.pass.to.id;
     }
     if(q.hasBall){row.caught=f;break}

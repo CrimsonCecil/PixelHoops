@@ -6149,7 +6149,8 @@
     if (!K.aiLnOn || df.ctrl !== 'cpu' || df.dummy || !G.learn || !G.learn[opp.id]) return 1;
     // 先跳的队友不能替后处理的防守人识破眼前这一次假投。
     const L = G.learn[opp.id];
-    return 1 / (1 + K.aiLnFakeK * (opp.action?.type === 'fake' ? L.beforePump ?? L.fake : L.fake));
+    const a=opp.action, pump=a?.type==='fake' || a?.pump && !a.pump.dish;
+    return 1 / (1 + K.aiLnFakeK * (pump ? L.beforePump ?? L.fake : L.fake));
   }
   function shotBias(opp) { return opp.r.three > .82 ? -.12 : opp.r.three < .5 ? .3 : 0; }
   // 只改大脑三人场的持球领防。按观察到的位置连续过渡中投和三分，避免跨线那一帧忽近忽远。
@@ -9039,7 +9040,14 @@
       const w = sm(clamp((u - 0.45) / 0.3, 0, 1)); return [lerp(h1 * 0.34, h1 * 0.1, w), lerp(0.25, 0.3, w), lerp(0.74, 1.08, w)];
     }
     switch (a.kind) {
-      case 'uu': return [h0 * 0.12, 0.38 + 0.12 * Math.sin(PI * u), 1.0 - 0.2 * Math.sin(PI * u)];
+      case 'uu': {
+        const pocket = [h0 * .12, .38 + .12 * Math.sin(PI * u), 1 - .2 * Math.sin(PI * u)];
+        // 脚步响应不等收势。先接住假投当拍的球位，再沿同一条双手轨迹护到腰侧。
+        if (!a.fakeTake || u >= .55) return pocket;
+        const high = [h0 * .1, .36, 1.78];
+        const carry = strideMix(a.fakeTake, high, sm(stridePhase(u,0,.22))*a.fakeLift);
+        return strideMix(carry, pocket, sm(stridePhase(u,.21,.55)));
+      }
       case 'jab': return [h0 * 0.16, 0.34 + 0.04 * Math.sin(PI * u), 1.05 - 0.1 * Math.sin(PI * u)];
       case 'jabgo': return [h0 * lerp(0.16, 0.34, s), lerp(0.34, 0.5, s), lerp(1.05, 0.1, Math.sin(PI * Math.min(1, u * 1.6)) * (u < 0.62 ? 1 : 0.6))];
       case 'cross': return [lerp(h0 * 0.36, h1 * 0.36, s), 0.38, 0.1 + 0.68 * ab(cs(PI * u))];
@@ -9523,6 +9531,33 @@
     };
     return from;
   }
+  // 一次举球只读一次。积极性取拼抢意愿，识别能力分别看防守、稳定性与预判。
+  const pumpSource = new WeakMap();
+  function planPumpJump(df, opp, a) {
+    const ai=df.ai, D=diffOf(df), r=df.r;
+    // 同一举球已经决定不扑时，松手转假投不能再给一次封盖机会。
+    const stayed=ai.seenAct?.type==='shot' && pumpSource.get(a)===ai.seenAct && ai.willJump===false;
+    const elapsed=Math.max(a.t,G.time-(a.started ?? G.time));
+    ai.seenAct=a; ai.jumpAt=-1; ai.willJump=false;
+    if (stayed || a.canBite===false || elapsed>=a.T*.66 || df.z>.05 || df.action?.type==='block') return;
+    const effort=clamp(((r.hus ?? .75)-.45)/.5,0,1);
+    const defense=clamp(((a.postFake ? .65*(r.intD ?? r.def)+.35*r.def : r.def)-.45)/.5,0,1);
+    const read=clamp((.55*(r.dcon ?? r.def)+.45*(df.tendency?.read ?? passTend(df).read)-.45)/.5,0,1);
+    const discipline=.55*defense+.45*read;
+    const post=a.postFake && (.5+opp.r.post)*bk(opp,'dream',1.5)*lerp(K.poFakeBiteLow,K.poFakeBiteHigh,postQuality(opp));
+    const skill=a.postFake ? K.poFakeBite*post :
+      lerp(K.uuBiteLow,K.uuBiteHigh,uuQuality(opp))*(a.jf ? .85 : 1);
+    const base=clamp(D.bite*skill*bk(opp,'fakes',K.bgFakesBite)*lnBite(opp,df)*(1-pumpRead(opp,df)),0,1);
+    const bias=df.dummy ? 0 : .76*(effort-.5)+1.18*(.62-discipline);
+    const chance=base+base*(1-base)*clamp(bias,-.95,.95);
+    const roll=rnd();
+    if (roll>=chance) return;
+    // 在确定被骗的样本内，用同一个随机数确定早晚，后续帧不再抽取。
+    const lag=clamp((roll/chance-.25)*.66+.34*discipline-.16*effort,0,.65);
+    ai.willJump=true;
+    // 背身在松手当拍通知主防，其他防守从同一拍起算。输入先后不额外延长反应。
+    ai.jumpAt=G.time-elapsed+Math.max(a.postFake ? 1/120 : 0,Math.min(a.T*.68,D.react*lag));
+  }
   function pumpFake(pl, T, jumped) {
     pl.fakeRun = G.time - (pl.fakeT == null ? -99 : pl.fakeT) <= K.stlFakeRepT ? (pl.fakeRun || 0) + 1 : 1; pl.fakeT = G.time; lnPump(pl);
     const shot = pl.action;
@@ -9533,7 +9568,8 @@
       pl.postFakeSide = side;
       // 只给三对三主动连招分拍。肩部试探、反肩举球、再转髋压低重心。
       const beat = shot.postFakeBeat, tempo = beat===3 ? 1.58 : beat===2 ? 1.48 : beat ? 1.32 : 1;
-      pl.action = { type: 'fake', postFake: true, beat, canBite, fakeId: (side > 0 ? 'left' : 'right') + ((beat||n) % 2 ? 'Shoulder' : 'High'), side, t: 0, T: tempo * K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
+      pl.action = { type: 'fake', started:G.time, postFake: true, beat, canBite, fakeId: (side > 0 ? 'left' : 'right') + ((beat||n) % 2 ? 'Shoulder' : 'High'), side, t: 0, T: (tempo + .30) * K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
+      pumpSource.set(pl.action,shot);
       const df = nearestDefender(pl);
       startPostFeet(pl, pl.action, side, pl.hand, df);
       if (shot.stride) pl.vx = pl.vy = 0;
@@ -9542,13 +9578,11 @@
       pl.uuFake = pl.uuShot = null;
       if (pl.ctrl === 'cpu') pl.ai.postChain = postFakeAllowed(pl) && rnd() < K.aiPoFakeChain * bk(pl, 'dream', 1.4) ? -side : 0;
       spendStamina(pl, K.poFakeCost * ST.cost);
-      if (canBite && df && Math.hypot(df.x - pl.x, df.y - pl.y) < K.aiJmpD && rnd() < K.poFakeBite * (0.5 + pl.r.post) * bk(pl, 'dream', 1.5) * lerp(K.poFakeBiteLow, K.poFakeBiteHigh, postQuality(pl)) * bk(pl, 'fakes', K.bgFakesBite)) {
-        df.ai.seenAct = pl.action; df.ai.willJump = true; df.ai.jumpAt = G.time + diffOf(df).react * 0.3;
-        bpop(pl, 'dream'); bpop(pl, 'fakes');
-      }
+      if (df && Math.hypot(df.x-pl.x,df.y-pl.y)<K.aiJmpD) planPumpJump(df, pl, pl.action);
       float('背身假投', pl, '#f6efe0', 1); return;
     }
-    pl.action = { type: 'fake', t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl), handoff:shotHandoff(pl) };
+    pl.action = { type: 'fake', started:G.time, t: 0, T, jf: !!jumped, F: shot?.F || formOf(pl), handoff:shotHandoff(pl) };
+    pumpSource.set(pl.action,shot);
     if (shot?.stepFake && !jumped && pl.hasBall) {
       // 同一次合球内虚点再收脚。没有第二个运招、晃人抽签或额外移动距离。
       pl.action.stepFake = shot.stepFake;
@@ -9592,7 +9626,7 @@
   function postFeet(p, a) {
     const q = a.postStep, P = p.pose, u = clamp(a.t / a.T, 0, 1), f = p.face + (P.yaw || 0);
     const s = Math.sin(f), c = Math.cos(f), len = q.leg, turn = q.steps;
-    const sell = sm(stridePhase(u, .03, .36)) * (1 - sm(stridePhase(u, .46, a.kind === 'postshim' ? .74 : .92)));
+    const sell = sm(stridePhase(u, .03, .36)) * (1 - sm(stridePhase(u, a.postFake ? .62 : .46, a.kind === 'postshim' ? .74 : .92)));
     const lift = Math.sin(Math.PI * stridePhase(u, .02, .85)) ** 2;
     const drive = a.kind === 'postspin', drop = a.kind === 'postdrop';
     // 胯先沉再蹬，肩先于髋试探，收脚时回正。沿用已有双腿 IK 和录像里的局部落点。
@@ -9647,11 +9681,11 @@
     const q = a.postStep, u = clamp(a.t / a.T, 0, 1), h = p.h / 1.95;
     const spin = a.kind === 'postspin', face = a.kind === 'postface';
     const f = p.face + (p.pose.yaw || 0) + (p.pose.laneTwist || 0);
-    const k = PH.dishRig(p), sell = sm(stridePhase(u, 0, .42)) * (1 - sm(stridePhase(u, .56, 1)));
+    const k = PH.dishRig(p), sell = sm(stridePhase(u, 0, .42)) * (1 - sm(stridePhase(u, a.postFake ? .71 : .56, 1)));
     const rock = a.kind === 'postshim' ? Math.sin(2 * Math.PI * u) : sell;
     const x = q.side * (spin ? .28 : face ? .15 * sm(u) : q.high ? .045 : (.13 - .05 * q.tight) * rock);
     const y = spin ? .19 : q.high ? .31 : .29 - .05 * q.tight;
-    const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .36 : a.postFake ? a.beat===3 ? -.065 : .16 : .12 * rock) * sell;
+    const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .41 : a.postFake ? a.beat===3 ? -.065 : .24 : .12 * rock) * sell;
     const pocket = strideWorld({ x:k.chest[0], y:k.chest[1], z:k.chest[2] }, { f0:f }, [x*h, y*h, z*h]);
     const take = strideWorld(p, { f0:p.face }, q.take);
     let center, hand = spin ? q.side : 0;
@@ -10461,6 +10495,7 @@
     if (!(inp.rs && pl.rsGesture && pl.rsGesture.post)) pl.postFakeCount = 0;
     if (pl.handSwap) blendHeldBall();
     comboTick(pl, inputAt);
+    const fromPump = pl.action?.type==='fake' && !pl.action.jf && pl.action;
     const prev = pl.dribbleCombo, moving = pl.action && pl.action.type === 'move';
     const linked = prev && prev.end == null && (moving || inComboWindow(pl, inputAt));
     pl.catchDribbled = true;
@@ -10595,6 +10630,11 @@
     if (kind === 'uu') {
       if (mvx === 'uuForward' && pl.pose?.stepFake) pl.action.leadFoot = pl.pose.stepFake.ss;
       pl.action.T = upStepTime(pl);
+      if (fromPump) {
+        const b=G.ball;
+        pl.action.fakeTake=scoopLocal(pl,[b.x,b.y,b.z]).map(v=>v*1.95/pl.h);
+        pl.action.fakeLift=1-sm(stridePhase(fromPump.t/fromPump.T,.5,.78));
+      }
       if (mvx === 'uuForward' && G.mode === 't3' && pl.ctrl === 'cpu' && inp.plannedStep && inp.arcStep)
         pl.action.arc = {h:{x:hx,y:hy}, side:Math.sign(hx*dy-hy*dx),wide:!!inp.wideStep};
       pl.action.sp = upStepSpan(pl, mvx) / pl.action.T;
@@ -13742,9 +13782,9 @@
       }
       // 运球接侧蹬的起点是实际球位。此时篮球可能刚离开地面，不能提前拉到手臂可及的高度。
       if (a.movingForm && !pickup.fromHandle) P.shotGather.recover = true;
-    } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .5) {
+    } else if (a?.type === 'fake' && !a.postFake && T.shotSupport && a.t > a.T * .66) {
       // 收回到原控球侧的三威胁位置，下一帧由 gatherWorld 接管。
-      P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:1-sm(stridePhase(a.t/a.T,.5,.94)), hold:true };
+      P.shotGather = { from:scoopLocal(pl,gatherWorld(pl)), mix:1-sm(stridePhase(a.t/a.T,.66,1)), hold:true };
     } else if (P.shotGather) delete P.shotGather;
     // 起投后目光转向当前篮筐。保存相对颈角，换边和录像都不依赖摄像机方向。
     if (a?.type==='shot' && !a.ft && an==='shoot' && !a.blocked && !a.stride) {
@@ -16875,7 +16915,9 @@
     const l = go(ai.hx + hx * depth + hy * slide, ai.hy + hy * depth - hx * slide, 1);
     o.sprint = (l > 1.6 || RX.m === 'press') && pl.stam > 15; o.a3 = ((l < 0.7 && !far) || (opp.post && l < 1.2) || RX.m === 'press') && RX.m !== 'sag';
     pl.rx = RX.m;
-    const dd = Math.hypot(opp.x - pl.x, opp.y - pl.y), oa = opp.action;
+    const dd = Math.hypot(opp.x - pl.x, opp.y - pl.y), act = opp.action;
+    // 地面假投改传的举球段仍是同一次虚晃，转入推球就不再起跳。
+    const oa = act?.pump && !act.released && act.t<act.releaseAt*.60 ? act.pump : act;
     const pRd = oa && (oa.type === 'fake' || oa.type === 'shot' && !oa.postOrigin) ? pumpRead(opp, pl) : 0;   // 读假投：你越常假投，越不跳、越伸手
     if (oa && (oa.type === 'shot' || oa.type === 'layup' || oa.type === 'dunk' || oa.type === 'fake')) {
       const pursuit = opt?.pursuit;
@@ -16904,23 +16946,19 @@
       if (skOf(pl, 'mutombo') && oa.type !== 'fake' && !oa.released && distHoop(pl) < 3.4 && dd < 1.8 && relPos(pl, opp) > 0.35) {
         o.mx = o.my = 0; o.sprint = false;
       }
-      if (oa.postFake && oa.canBite === false) { ai.jumpAt = -1; ai.willJump = false; }
+      if (oa.type==='fake' && ai.seenAct!==oa && dd<K.aiJmpD) planPumpJump(pl,opp,oa);
       // 到了预定时刻仍差半步，保留本次选择继续追。太晚或离手后不再起跳。
       const closing = pursuit && (!pursuit.canReach || pursuit.left < .10 || dd > K.aiJmpD || pursuit.behind && !pursuit.pursue);
-      if (ai.jumpAt > 0 && G.time >= ai.jumpAt && !closing) {
+      if (ai.jumpAt >= 0 && G.time >= ai.jumpAt && !closing && ai.seenAct===oa) {
         ai.jumpAt = -1;
         if (!(opt && opt.noJump) && ai.willJump && dd < K.aiJmpD && !(ai.stealPlan && ai.stealPlan.move === oa) && !oa.released) {
           if (oa.type !== 'fake') o.a1 = true;
           // 上一次封盖还没落地时，不能再吃一次举球，或把这次反应写进下一次跳跃缓冲。
-          else if (oa.postFake || (pl.z <= 0.05 && pl.action?.type !== 'block')) {
-            let chance = D.bite * lnBite(opp, pl) * (1 - pRd) * (oa.jf ? .85 : 1);
-            if (!oa.postFake) {
-              chance *= lerp(K.uuBiteLow, K.uuBiteHigh, uuQuality(opp)) * bk(opp,'fakes',K.bgFakesBite);
-              // 三对三面框假投。积极扑防者更容易先起跳，仍沿用本次封盖的时机、记忆和一次抽样。
-              if (G.mode==='t3' && !pl.dummy && chance<1)
-                chance += chance*(1-chance)*lerp(.04,.30,clamp((pl.r.def-.5)/.45,0,1));
-            }
-            if (rnd()<chance) { o.a1=true; bpop(opp,'fakes'); lnBit(opp,pl); }
+          else if (pl.z<=.05 && pl.action?.type!=='block' && oa.canBite!==false) {
+            o.a1=true;
+            if (oa.postFake) bpop(opp,'dream');
+            bpop(opp,'fakes');
+            if (!oa.dish) lnBit(opp,pl);
           }
         }
       }
@@ -16951,7 +16989,7 @@
     }
     // 读假投伸手：接触帧能落进时机窗口就瞄窗口，落不进（短假投）就趁假投没做完掏
     const fkWin = oa && oa.type === 'fake' && oa.t + contact <= sr.windowEnd, fkEnd = oa && oa.type === 'fake' ? (fkWin ? sr.windowEnd : oa.T) : 0;
-    if (ready && !o.a1 && pRd > 0 && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + contact <= fkEnd) {
+    if (ready && !o.a1 && pRd > 0 && act===oa && oa && oa.type === 'fake' && opp.z <= 0 && ai.stealSeen !== oa && oa.t + contact <= fkEnd) {
       ai.stealSeen = oa;
       if (rnd() < pRd * lerp(K.stlAiPosFloor, 1, sr.pf) * stlTend(pl)) { ai.stealPlan = { move: oa, at: fkWin ? Math.max(oa.t, sr.windowStart - contact) : oa.t, end: fkEnd }; ai.jumpAt = -1; ai.willJump = false; }
     }
@@ -17962,6 +18000,14 @@
       shotLegs: fromAir && shot ? p.pose.shotLegs : null, footShot: shot && p.pose.footShot,
       face0, turn, t: 0, releaseAt, T: releaseAt + K.dishFollow, released: false, pose0,
       start: relative([b.x, b.y, b.z]), L: relative(k.handL), R: relative(k.handR), handoff:shotHandoff(p,k) };
+    // 按下当拍锁定接应人。地面早传借用送臂的前半段继续提球，不推迟离手或重新抽传球意愿。
+    if (shot && !fromAir && (original.type==='shot' || original.t < original.T*.72)) {
+      a.showLift = original.type==='fake' ? 1-sm(stridePhase(original.t/original.T,.54,.72)) : 1;
+      a.pump = original.type==='fake' ? original : {type:'fake',t:0,started:G.time,T:windup*.6,dish:true};
+      if (original.type==='shot') pumpSource.set(a.pump,original);
+    }
+    // 已离地时继续举到额前，余下时间只够出手时保留原来的短送臂。
+    if (shot && fromAir) a.showLift=sm(stridePhase(releaseAt,.07,.16));
     // 领传时抬头看跑动路线，手指向同一落点。直接选择最短的转动方向，避免反向过肩时中途绕一圈。
     if (target) {
       a.aim = { x:target.x, y:target.y };
@@ -18037,7 +18083,8 @@
     const u = hold ? a.holdU : clamp(a.t / a.releaseAt, 0, 1);
     const follow = hold ? 0 : clamp((a.t - a.releaseAt) / Math.max(0.01, a.T - a.releaseAt), 0, 1);
     const form = dishForm[a.inGather ? 'gather' : a.source];
-    const draw = .51+.085*a.quality;
+    const show = a.recovery ? 0 : a.showLift || 0;
+    const draw = .51+.085*a.quality+.075*show;
     const settle = dishEase((follow - 0.27) / 0.73), load = dishEase(u / draw);
     const push = Math.pow(clamp((u - draw + .10) / (1.10-draw),0,1),1.35);
     const shot = a.source === 'shot' || a.source === 'fake', wrap = a.style === 'wrap', sd = a.side === 'R' ? 1 : -1;
@@ -18078,7 +18125,7 @@
     delete P.passHands;
     const k = PH.dishRig(p), world = v => [p.x + v[0], p.y + v[1], p.z + v[2]], h = p.h / 1.95;
     const sh = k['sh' + a.side], facing = p.face + P.dishTwist, cx = Math.cos(facing), cy = Math.sin(facing);
-    const high = form.high + .07*back - (wrap ? .11 : 0);
+    const high = form.high + .28*show + .07*back - (wrap ? .11 : 0);
     const elbow = form.elbow + (wrap ? .18 : 0) + .055*across;
     const pocket = [sh[0] + h * (0.14 * cx + sd * elbow * cy), sh[1] + h * (0.14 * cy - sd * elbow * cx), sh[2] + high * h];
     const reach = (0.45 + 0.055 * dishEase(follow / 0.25)) * h;
@@ -18087,7 +18134,9 @@
       out[0]=sh[0]+fx*reach*.64+fy*a.wrapSide*reach*.78;
       out[1]=sh[1]+fy*reach*.64-fx*a.wrapSide*reach*.78;
     }
-    const center = dishMix(dishMix(world(a.start), pocket, load), out, push);
+    // 在原送臂时间内提前举高，延长高位停留。离手点和掌心仍由同一套骨架计算。
+    const lift = lerp(load, dishEase(u/.42), show);
+    const center = dishMix(dishMix(world(a.start), pocket, lift), out, push);
     const palm = [-0.085 * fx, -0.085 * fy, -0.038], Q = { dish: true, follow: 0 };
     for (const s of ['L', 'R']) {
       const lead = s === a.side, old = a[s].map((v, i) => v - a.start[i]);

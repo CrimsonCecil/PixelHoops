@@ -1,6 +1,6 @@
 // 经理人 12-26 21:53，录像第 4009 帧，爱德华兹右侧接球假投。按录像还原位置、速度和动作。
 // 录像没保存脚步计时和对位，按相邻帧估算。摆好后让模拟器自行跑到传球或出手。
-function feintTrial(PH,{who='edwards',mirror=1,jump=true,seed=31,defense,guard,help=false,mark=5,axis,manager=false}={}) {
+function feintTrial(PH,{who='edwards',mirror=1,jump=true,seed=31,defense,effort=.75,read=.75,guard,help=false,mark=5,axis,manager=false}={}) {
   const {game,T3}=PH, {G,t5:A}=game, {T}=T3, dt=1/60;
   const testing=defense!=null;
   const slots=[who,'kennard','zion','y2008BOS_rallen','y2008BOS_pierce',guard||'y2008BOS_garnett'].map((arch,i)=>({arch,role:testing&&i===0?'human':'cpu'}));
@@ -36,17 +36,17 @@ function feintTrial(PH,{who='edwards',mirror=1,jump=true,seed=31,defense,guard,h
   p.ai.ballRead={at:p.gotT,since:p.gotT,catchAt:p.gotT,catchChecked:true,feint:{at:G.time-.32,seen:G.time-.2,close:M[mark]}};
   if(testing) {
     // 固定面对抬手时已决定尝试封盖且反应时间到，检验假投分支是否真的起跳。
-    d.r.def=defense;
+    d.r.def=defense;d.r.hus=effort;d.r.dcon=read;d.tendency={...d.tendency,read};
     Object.assign(d.ai,{jumpAt:G.time+.01,willJump:true});
   } else if(jump) Object.assign(d,{action:{type:'block',t:.017,zmax:1.3},z:.118,vz:6.2});
   const start={x:p.x,y:p.y},out={};game.seed(seed);
   T.decisionTest=e=>{if(e.player===0 && e.choice!=='wait')out.first??=e.reason;};
-  for(let i=0;i<(testing?5:135);i++){
+  for(let i=0;i<(testing?16:135);i++){
     if(help && p.action?.kind==='uu' && p.action.t>p.action.T*.72 && !out.help){
       Object.assign(b,{x:p.x-.3*mirror,y:p.y+1,vx:0,vy:0});out.help=true;
     }
     T3.tick(dt,{});
-    if(testing){ if(d.action?.type==='block'&&d.z>.05){out.jumped=true;break;}continue; }
+    if(testing){ if(d.action?.type==='block'&&d.z>.05){out.jumped=true;out.at=i;break;}continue; }
     if(p.action?.kind==='uu') {out.at??=i;out.step=p.action.mv;out.shift=Math.hypot(p.x-start.x,p.y-start.y);}
     if(T.pass?.from===p){out.pass=T.pass.to.id;out.passAt=i;break;}
     if(p.action?.type==='shot')out.shotAt??=i;
@@ -79,11 +79,21 @@ if(typeof require==='function' && require.main===module) {
   const help=run({axis:'back',help:true},'uuBack');
   assert(help.help && help.passAt && help.passAt<back.release && !help.shotAt,'补防堵住落点，取消投篮并传球');
   assert(!feintTrial(PH,{jump:false}).step,'防守没跳不触发骗跳脚步');
-  const jumps=[.5,.75,.95].map(defense=>{
-    let n=0;
-    for(let j=0;j<400;j++) if(feintTrial(PH,{defense,seed:1+j*1000002}).jumped)n++;
-    return n;
-  });
-  assert(jumps[0]<jumps[1] && jumps[1]<jumps[2] && jumps[2]<400,'防守值越高，面对假投越积极起跳，仍能站住');
+  // 三项分别单独变化，保留真实起跳检查，观察到假投收势。
+  function rate(change={}) {
+    const frames=[];
+    for(let j=0;j<400;j++) {
+      const r=feintTrial(PH,{defense:.75,...change,seed:1+j*1000002});
+      if(r.jumped) frames.push(r.at);
+    }
+    assert(frames.length>0 && frames.length<400);
+    return {n:frames.length,mean:frames.reduce((a,b)=>a+b,0)/frames.length,early:Math.min(...frames),late:Math.max(...frames)};
+  }
+  const jumps=[.5,.75,.95].map(defense=>rate({defense}));
+  const active=rate({effort:.95}), calm=rate({effort:.50}), smart=rate({read:.95}), raw=rate({read:.5});
+  assert(jumps[0].n>jumps[1].n && jumps[1].n>jumps[2].n,'防守值越高越能识破假投');
+  assert(jumps[0].mean<jumps[2].mean && smart.n<raw.n && smart.mean>raw.mean,'识别能力更强，少跳且晚跳');
+  assert(active.n>calm.n && active.early===0 && active.late>=4,'积极防守增加起跳意愿，保留首帧和中段反应');
+  console.log({active,calm,smart,raw});
   console.log('三对三假投、四向上下步和补防通过', {base,other,help,jumps});
 }

@@ -316,7 +316,11 @@ for (const wait of [0, 36]) {
   const f = fixture(); f.fake();
   f.step(120);
   f.tune.set('l1_fkMin', 0.4); f.tune.set('l1_fkFrac', 0.8); f.tune.set('l1_fkGap', 0);
-  f.key('KeyJ'); f.step(32); f.key('KeyJ', false); f.step();
+  // 每个投篮包的屈膝耗时不同。实际离地的第一拍松手，验证空中假投。
+  f.key('KeyJ'); f.step();
+  for(let n=0;n<60 && !f.p.action?.jumped;n++) f.step();
+  assert(f.p.action?.jumped && !f.p.action.released && f.p.z>0);
+  f.key('KeyJ', false); f.step();
   assert(f.p.action.jf && f.p.z > 0, 'real early airborne release enters fast-landing fake');
   f.direction(0, 1); f.step(); assert.equal(f.p.action?.kind, 'uu');
   f.neutral(); f.step(45); assert.equal(f.p.z, 0); assert(f.p.hasBall);

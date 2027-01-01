@@ -129,9 +129,11 @@ function jumpRate(fakes, Kx = {}) {
     const { p, d } = reset(null, { diff: 2, K: Object.assign({ aiLnFakeK: 0 }, Kx) });
     Object.assign(d.r, smart.r);
     for (let k = 0; k < fakes; k++) { G.time += 1; Q.pumpFake(p, 0.26, false); }
-    p.action = { type: 'fake', t: 0.2, T: 0.26, jf: false };
+    // 从实际举球第一拍观察到反应截止，不能在收势末尾凭空加入一次起跳。
     Object.assign(d.ai, { willJump: true, jumpAt: G.time - 0.001, seenAct: null, stealCd: 9 });
-    if (Q.aiInputCore(d, dt).a1) j++;
+    const first=Q.aiInputCore(d, dt);
+    G.time+=.16;p.action.t=.16;
+    if (first.a1 || Q.aiInputCore(d, dt).a1) j++;
   }
   return j / n;
 }
