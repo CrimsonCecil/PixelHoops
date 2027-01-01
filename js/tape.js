@@ -56,7 +56,7 @@
     if (G.tape && G.mode === 't5') G.tape.meta.teams = PH.T5.T.tm.map(t => t.ab || t.key);
   }
   const padKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'View', 'Menu', 'L3', 'R3', '↑', '↓', '←', '→'];
-  const gameKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'dU', 'dD', 'dL', 'dR'];
+  const gameKeys = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'dU', 'dD', 'dL', 'dR', 'showBall'];
   const actionKeys = ['a1', 'a2', 'a3', 'sprint', 'post', 'dribble', 'hesi', 'rs', 'cut', 'screen', 'padFin', 'selfAlley', 'yFin'];
   const r3 = v => Math.round((Number(v) || 0) * 1000) / 1000;
   const axes = (x, y) => [r3(x), r3(y)];

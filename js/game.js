@@ -9141,6 +9141,40 @@
     }
     return 1 - rimPhase(a.t, 0, .12);
   }
+  // 只接管合法持球帧的肩和手。队友选择、启动时机由三对三决定，不在这里锁输入或延长收步。
+  function showBallPose(p, dt) {
+    const q = p.showBall, P = p.pose, previous = P.showBall, a = p.action;
+    if (previous) delete P.showBall;
+    if (!(q?.w > 0) || G.mode !== 't3' || !liveCarrier(p) || G.ball.cT > 0 ||
+        p.stun || p.post || p.boardGather || p.alleyGather || p.blockGather || p.handSwap ||
+        P.postGrip || P.scoopHand || P.passHands || P.shotSupport || P.hookGrip || P.board || P.ftHand ||
+        !Number.isFinite(q.x) || !Number.isFinite(q.y)) return;
+    const dribble = !a && !p.gather;
+    let w = Math.min(1, q.w, (previous?.w || 0) + dt * (previous ? 9.5 : 4));
+    if (a) {
+      if (!a.inSteps || (a.type !== 'layup' && a.type !== 'dunk') || !p.grip || !a.wp?.[a.si] ||
+          a.done || a.released || a.alley || a.oopCatch || a.airBody?.blocking || a.sigMove || a.v === 'spin') return;
+      // 低拍还没回到掌下时先接球。最后一步随剩余时间卸力，把出手手型交还给原来的终结。
+      let left = -a.st;
+      for (let i = a.si; i < a.wp.length; i++) left += a.wp[i].T;
+      if (p.grip.gather) return;
+      w = Math.min(w, left / .1);
+    } else if (p.z > .05 || p.grip) return;
+    else if (dribble) {
+      // 活球只许同手向侧前方推拍，绝不托球、双手合球或改变原本的触地时刻。
+      if (p.carryHit || p.dribDead) return;
+      w *= dishEase((Math.abs(Math.sin(p.drib)) - .36) / .56);
+    }
+    if (!(w > .001)) return;
+    const face = p.face + (P.yaw || 0), delta = dishAngle(Math.atan2(q.y-p.y,q.x-p.x) - face);
+    const natural = (a?.hand || p.hand) > 0 ? 1 : -1;
+    // 一次送出到收回始终用同一只手。正前方抛投沿用终结手，侧向则选靠近接应人的手。
+    const side = dribble ? natural : previous?.side ?? (Math.abs(delta) < .3 ? natural : delta < 0 ? 1 : -1);
+    const aim = side * clamp(side * delta, -1.38, dribble ? .27 : .48);
+    const twist = lerp(P.lookTwist || P.pocketTurn || 0, clamp(delta, -.58, .58), w);
+    P.showBall = {x:q.x, y:q.y, high:!!q.high, w, dribble, side, angle:face + aim, twist};
+  }
+
   function updateGrip(pl, a, dt) {
     if (!a && pl.grip?.pb && G.ball.state === 'shot') {
       const s = G.ball.shot;
@@ -13809,6 +13843,7 @@
     if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a, dt);
     if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
     if (dropReach) reachDrop(pl, b, dt, priorReach);
+    if (pl.showBall || P.showBall) showBallPose(pl, dt);
     // 残影
     const gs = pl.ghosts || (pl.ghosts = []);
     for (const g of gs) g.t += dt; while (gs.length && gs[0].t > 0.22) gs.shift();
@@ -15082,13 +15117,19 @@
         } else {
           // 原地 / 跑动运球：球的水平位置跟着运球那只手（骨骼手的位置），换手时在两手之间过渡；被身体挡住就挡住
           // 按键过渡中 carryId 可能暂时清空。承重时仍和常规运球一样取最终画出的掌心。
-          const k = pl.pose.weightShift ? PH.dishRig(pl) : PH.rig(pl);
+          const k = pl.pose.weightShift || pl.pose.showBall ? PH.dishRig(pl) : PH.rig(pl);
           const w = clamp((pl.handX / 0.33 + 1) / 2, 0, 1), fw = pl.post ? 0.02 : 0.06;
           const fw2 = fw + (PH.gait ? PH.gait.ballFwd(pl) : 0); b.x = lerp(k.handL[0], k.handR[0], w) + fx * fw2; b.y = lerp(k.handL[1], k.handR[1], w) + fy * fw2;
           const hz = lerp(k.handL[2], k.handR[2], w) - 0.1; b.z = lerp(pl.z + 0.13, Math.max(pl.z + 0.4, hz), Math.abs(Math.sin(pl.drib)));
         }
       }
       if (b.cT > 0) { const w = 1 - b.cT / 0.1; b.x = lerp(b.cx, b.x, w); b.y = lerp(b.cy, b.y, w); b.z = lerp(b.cz, b.z, w); b.cT = Math.max(0, b.cT - dt); }
+      // 推拍时先按原弹跳求球心，再让手掌跟压球顶，不能用已下压的手反复降低弹跳。
+      const show = pl.pose.showBall;
+      if (show?.dribble) {
+        const w = dishEase(show.w / .32);
+        pl.pose.showBall = {...show, tap:[b.x,b.y,b.z+PH.render.BALL_R,w]};
+      }
       // 被动截下的第一拍从真实交点收回，双手跟球一起移动。
       if (!a && pl.pose.passHands?.secured && pl.gather) pl.pose.passHands = cradleHands(pl, [b.x,b.y,b.z]);
       if (pl.pose.postGrip && !a?.postStep) postBallOut(pl, b, dt);
@@ -17976,7 +18017,8 @@
     if (!to || p.action !== original || !timing) return null;
     const prep = dishPrep(p, to), { tier, quality, face0, turn, windup } = prep;
     const shot = original.type === 'shot' || original.type === 'fake', left = shot ? (original.lefty ?? p.arch.lefty) : (original.hand || p.hand) < 0;
-    const side = left ? 'L' : 'R';
+    const shown = p.pose.showBall;
+    const side = shown ? (shown.side > 0 ? 'R' : 'L') : left ? 'L' : 'R';
     const style = shot ? 'high' : quality >= 0.65 && Math.abs(turn) > 0.45 ? 'wrap' : 'push';
     const b = G.ball, k = PH.dishRig(p), relative = q => [q[0] - p.x, q[1] - p.y, q[2] - p.z];
     const pose0 = numericPose(p.pose);
@@ -18012,6 +18054,11 @@
     if (target) {
       a.aim = { x:target.x, y:target.y };
       a.turn = dishAngle(Math.atan2(target.y-p.y,target.x-p.x)-face0);
+    }
+    // 亮球中途真传，从刚才可见的掌心、肩线和球心开始，不闪回原收步帧。
+    if (shown) {
+      a.startTwist = p.pose.dishTwist = shown.twist;
+      delete p.pose.showBall;
     }
     p.action = a; p.face = face0; p.pose.yaw = 0; p.grip = null; p.finQ = null; p.post = false;
     if (shot) p.uuFake = p.uuShot = p.buf = p.ib = null;
@@ -18105,7 +18152,7 @@
     const onset = .18-.09*back;
     const hip = rotate*dishEase((pivot-onset)/(1-onset));
     p.face = a.face0 + hip;
-    P.dishTwist = clamp(turn - hip, -0.95, 0.95) * dishEase((u - 0.07) / 0.73) * (1 - settle);
+    P.dishTwist = lerp(a.startTwist || 0, clamp(turn - hip, -0.95, 0.95), dishEase((u - 0.07) / 0.73)) * (1 - settle);
     P.dishLook = clamp(turn * dishEase(u / 0.60) - hip - P.dishTwist, -1.36, 1.36) * (1 - settle);
     const pose = a.pose0, air = p.z > 0.07;
     P.lean = lerp(lerp(pose.lean || 0, form.lean, load) + (shot ? 0.15 : 0.1) * push, 0.10, settle);

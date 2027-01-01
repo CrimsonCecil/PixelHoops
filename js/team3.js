@@ -333,7 +333,7 @@
       for (const q of teams(G.off)) if (sees(q))
         eye.seen[q.id]={x:q.x,y:q.y,vx:q.vx,vy:q.vy,at:G.time};
       // 领防在同一次扫视里确认支援，不能用稍后转头后的角度补读。
-      eye.support=cpu && mark===h ? teams(p.tm).filter(q=>q!==p && !q.off && sees(q)) : null;
+      eye.support=cpu && (mark===h || h?.pose.showBall) ? teams(p.tm).filter(q=>q!==p && !q.off && sees(q)) : null;
       // 先看到出球，再识别球的去向。手递手、未离手的假动作不触发远端回追。
       const involved=eye.help && G.time-eye.helpAt<.4;
       if (involved && moving && T.pass?.from===eye.help && !T.pass.route?.handoff && eye.pass!==T.pass && !sees(mark)) {
@@ -2777,6 +2777,8 @@
     const lead = (duration + windup) * (0.55 + 0.4 * t.vision) + (pocket?.lead || 0), aim = A.catchPt(to,motion && kind);
     const badgeState = dish ? dish.badgeState : PH.B5 ? PH.B5.passState(from, to, kind) : null;
     const postOut = !!from.post;
+    const shown=motion && from.pose.showBall && PH.dishRig(from);
+    delete from.pose.showBall;
     from.hasBall = false; from.post = false;
     if (!windup && !flash && !air) from.face = Math.atan2(to.y - from.y, to.x - from.x);
     // 接球人正跑向自己的无球点位：提前量不超过他离那个点的距离，球不会传到他要停下的位置后面
@@ -2800,7 +2802,7 @@
       tx: aim.x + dx + Math.cos(angle) * error, ty: aim.y + dy + Math.sin(angle) * error };
     if (dish?.source==='layup'||dish?.source==='dunk') T.pass.finishFeed=true;
     if (motion) {
-      const k = PH.dishRig(from);
+      const k = shown || PH.dishRig(from);
       Object.assign(T.pass,{pose0:{...from.pose},face0:from.face, L:k.handL, R:k.handR});
       from.catchW = 0; from.catchHold = false;
     }
@@ -5551,7 +5553,97 @@
   const yawGap = a => Math.atan2(Math.sin(a),Math.cos(a));
   const bearing = (p,q) => Math.atan2(q.y-p.y,q.x-p.x);
   // 领防只读已经画出来的上一拍。近身感知足以防撞，但看不清脸或没看到接应人时不能猜传线。
+  // 先看上帧手臂和球。只从视野内的接应人推断方向，不能读出球指令或预定的接球人。
+  function readOffer(h) {
+    const brain=T.brain, now=G.time, pose=h?.pose.showBall;
+    if (!brain || !pose || pose.w<.34 || G.needClear || !h.hasBall) return;
+    const cue=brain.offer;
+    if (!cue || cue.owner!==h || cue.got!==T.acquired || cue.read) return;
+    let best;
+    for (const p of T.marks.keys()) {
+      const eye=brain.guardEyes?.[p.id];
+      if (!eye || p.ctrl!=='cpu' || p.off || p.action || p.stun>0 || p.z>.05 || eye.seek ||
+          eye.seen[h.id]?.at!==now || dist(p,h)>3.1 || Math.abs(yawGap(bearing(p,h)-PH.headYaw(p)))>1.48 ||
+          T.swap || p.ai.dm?.lapse>0 || now-(eye.reach?.at??-10)<1.15) continue;
+      for (const q of passMates(h)) {
+        if (eye.seen[q.id]?.at!==now || Math.abs(yawGap(bearing(h,q)-pose.angle))>.87) continue;
+        const a=bearing(h,q), side=yawGap(a-bearing(h,hoop));
+        if (Math.abs(side)<.36 || dist(q,h)<.85 || segDist(p,h,q)>2.65) continue;
+        if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p) continue;
+        if (eye.support?.some(d=>dist(d,q)<1.35 || segDist(d,h,q)<.62)) continue;
+        const score=dist(p,h)+.42*segDist(p,h,q)+.4*(markOf(p)!==h);
+        if (!best || score<best.score) best={p,q,eye,score,a};
+      }
+    }
+    if (!best) return;
+    const {p,q,eye,a}=best;
+    if (cue.guard!==p || cue.outlet!==q || now-cue.seen>.04) {
+      cue.guard=p; cue.outlet=q; cue.start=now;
+    }
+    cue.seen=now;
+    const read=clamp(.58*p.tendency.read+.42*p.r.dcon,0,1);
+    if (now-cue.start<.026+.044*read) return;
+    cue.read=true;
+    const gamble=(p.arch.tend?.stl ?? 1)*(p.ai.dm?.gamble ?? 1);
+    const danger=dist(q,hoop)<3 || q.r.three>.73;
+    const repeated=eye.reach?.owner===h && now-eye.reach.at<7;
+    const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read-(repeated?.21:0);
+    if (bite<.43) return;
+    const weight=bite<.62 ? .36 : clamp(bite+.18,.68,1);
+    const step=clamp(.57*dist(h,q),1.25,2.65);
+    const dx=h.x+Math.cos(a)*step-p.x, dy=h.y+Math.sin(a)*step-p.y;
+    const len=Math.hypot(dx,dy);
+    if (len<.24) return;
+    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight,x:dx/len,y:dy/len,weight};
+  }
+  function shadePass(p,h,o) {
+    const r=T.brain?.guardEyes?.[p.id]?.reach;
+    if (!r || r.got!==T.acquired || G.time>=r.until || G.time<r.at || p.tm===G.off || G.phase!=='live' || p.action ||
+        p.stun>0 || p.z>.05 || o.a2 || T.board || T.swap ||
+        !(h===r.owner || T.pass?.from===r.owner && T.pass.t<=0)) return o;
+    if (o.a1) {
+      // 抢线后脚尖仍朝外。用眼前持球人的速度估算到达起跳点的横距，能追上就保留原封盖。
+      if (!h || !h.gather && h.z<.05) return o;
+      const dx=h.x-p.x, dy=h.y-p.y;
+      const away=(p.vx*dx+p.vy*dy)/Math.max(.1,Math.hypot(dx,dy));
+      const gap=Math.hypot(dx+.13*(h.vx-p.vx),dy+.13*(h.vy-p.vy));
+      if (away>-.35 || gap<.6+.33*p.h+.33*p.r.blk) return o;
+      // 已经扑错，先蹬回有球侧。下一帧仍按原对位重看，不给固定迟滞。
+      const len=Math.max(.1,Math.hypot(dx,dy));
+      return {...o,a1:false,mx:dx/len,my:dy/len};
+    }
+    const w=r.weight;
+    return {...o,mx:(o.mx||0)*(1-w)+w*r.x,my:(o.my||0)*(1-w)+w*r.y};
+  }
+  // 不排队，不占用动作槽，不停止运球或延长收步。真出球、投篮和换权可随时打断。
+  function showStep(h) {
+    const brain=T.brain, now=G.time;
+    for (const p of G.players) if (p.showBall) p.showBall=null;
+    if (!brain) return;
+    const inp=h && T.inputs[h.id], down=!!inp?.k3?.showBall;
+    const press=down && brain.showDown!==h;
+    brain.showDown=down ? h : null;
+    const a=h?.action;
+    if (!h || !h.hasBall || G.phase!=='live' || G.needClear || T.board || T.pass || h.post || h.stun>0 ||
+        a && !(a.inSteps && (a.type==='layup' || a.type==='dunk'))) {
+      brain.offer=null; return;
+    }
+    let r=brain.offer;
+    if (r && (r.owner!==h || r.got!==T.acquired || h.ctrl!==r.ctrl || now>=r.end)) r=brain.offer=null;
+    const plan=h.ctrl==='cpu' ? brain.last?.[h.id]?.offerBall : press && target(h,inp).p;
+    if (!r && plan && now>=(brain.showNext?.[h.id]??-1)) {
+      const span=a ? clamp(a.wp.slice(a.si).reduce((s,w)=>s+w.T,0)-a.st,.14,.34) : .34;
+      r=brain.offer={owner:h,ctrl:h.ctrl,got:T.acquired,x:plan.x,y:plan.y,high:!!plan.high,startAt:now,end:now+span};
+      (brain.showNext??=[])[h.id]=now+.95;
+    }
+    if (r) {
+      const t=(now-r.startAt)/(r.end-r.startAt);
+      const w=clamp(Math.min((t+.05)/.37,(1-t)/.42),0,1);
+      h.showBall={x:r.x,y:r.y,w:w*w*(3-2*w),high:r.high};
+    }
+  }
   function followGlance(p,h,o) {
+    if (h.pose.showBall?.w>.12 || T.brain.guardEyes?.[p.id]?.reach?.until>G.time) return o;
     const eye=T.brain.guardEyes?.[p.id], dm=p.ai.dm;
     if (!eye || eye.player!==p || p.action || p.z>.05 || o.a1 || o.a2 || dm?.lapse>0 ||
         h.gather || T.cover || T.dbl || T.swap || T.pass || T.board || dist(h,p)>2.55) return o;
@@ -6084,6 +6176,9 @@
           !p.hasBall ? holder() || G.ball : free && !icon && p.ctrl!=='cpu' ? handlerLook(p) : hoop;
         aim=turnGaze(p,PH.headYaw(p),focus,p.tendency.vision,dt);
       }
+      if (p.showBall && !view) {
+        show=true; aim=turnGaze(p,PH.headYaw(p),p.showBall,p.tendency.vision,dt);
+      }
       if (free) {
         const angle=yawGap((view?.aim??aim)-p.face-(P.yaw||0));
         const offer=show && p.hasBall && !p.dribDead && !p.gather && !G.needClear && !T.pass;
@@ -6170,6 +6265,7 @@
       if (T.brain) for (const p of G.players) if (!p.off && p.ctrl==='cpu') p.ai.stealCd -= dt;
       sampleGuard(h);
       defense(h);
+      readOffer(h);
       const request = T.request;
       if (request?.manual && request.h === h && !request.p.off && request.p.ctrl !== 'cpu') {
         const held = T.inputs[request.p.id];
@@ -6259,7 +6355,7 @@
       if (T.brain && !human && p.tm !== G.off && p.stun > 0 && o.a1) o = { ...o, a1: false };
       if (!human) {
         if (p.hasBall && G.phase === 'live') o = keepIn(p, o);
-        o = cpuPad(p, current, o);
+        o = shadePass(p,current,cpuPad(p,current,o));
       }
       if (p.ctrl !== 'cpu') {
         o = GM.padHold(T.padX || (T.padX = {}), p, o);   // 和 5V5 一样：RT + X 冲框 = 终结
@@ -6271,6 +6367,7 @@
       if (T.pass?.kind === 'alley' && T.pass.to === p) return { ...o, a1: false, a2: false, a3: false, dx: 0, dy: 0 };
       return p.screenSlow3 > G.time ? { ...o, mx: o.mx * p.screenSpeed3 || 0, my: o.my * p.screenSpeed3 || 0, sprint: false } : o;
     });
+    showStep(holder());
     const angles=T.brain && lookStep(dt);
     if (!A.step(commands, dt, T.pass?.to, null, paceChecked, cameraDt)) return;
     // 脚步和动作会在物理步内转身。用同一次观察抵消随体转动，不再向目标多走一拍。

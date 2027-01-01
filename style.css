@@ -196,6 +196,7 @@ th { color: var(--muted); }
 #tnub { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px; background: rgba(255, 210, 74, 0.85); border: 3px solid var(--ink); }
 #tbtns { position: absolute; right: 12px; bottom: 12px; display: grid; grid-template-columns: 58px 58px; gap: 8px; pointer-events: auto; }
 .tb { width: 58px; height: 52px; font-size: 14px; padding: 0; background: rgba(34, 42, 82, 0.8); }
+#tbshow { position: absolute; right: 132px; bottom: 60px; }
 .tb.big { background: rgba(255, 210, 74, 0.9); color: #2a1c00; }
 .tb.on { filter: brightness(1.4); }
 

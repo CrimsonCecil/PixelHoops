@@ -2148,7 +2148,7 @@
     return k;
   }
   PH.rig = rig;
-  const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || P.lookTwist || P.pocketTurn || 0;
+  const upperTurn = P => P.dishTwist || P.laneTwist || P.stripTwist || P.stealTwist || (P.showBall?.twist ?? (P.lookTwist || P.pocketTurn || 0));
   const torsoYaw = PH.torsoYaw = p => p.face + (p.pose.yaw || 0) + upperTurn(p.pose);
   PH.headYaw = p => torsoYaw(p) + (p.pose.dishLook ?? p.pose.stripLook ?? p.pose.shotLook ?? p.pose.neckYaw ?? 0);
   PH.jabPose = jabPose;
@@ -2767,6 +2767,46 @@
       if (free<1) gripArm(k,s,target,false,false,true);
     }
   }
+  // 先用球员自身臂长收肘、送腕，再由掌心推回球心。收步和三威胁可翻掌托球，
+  // 运球时只改变原控球手的落点，球的弹跳仍由 carryBall 计算。
+  function showBallGrip(k, p, q) {
+    const {w, side, high, dribble, angle} = q;
+    if (!dribble && !k.ball) return;
+    // 收回到胸前时即便腕部经过原上臂延长线，肘尖仍朝下，避免突然翻肘。
+    function reachTo(arm, end) {
+      gripArm(k, arm, end, false, true, true);
+      turnShotElbow(k, arm, f, 0, Math.min(1,w*3), arm!==lead);
+    }
+    const lead = side > 0 ? 'R' : 'L', off = side > 0 ? 'L' : 'R';
+    const fx = Math.cos(angle), fy = Math.sin(angle);
+    const f = p.face + (p.pose.yaw || 0) + q.twist, c = Math.cos(f), s = Math.sin(f);
+    const sh = k['sh'+lead], el = k['el'+lead], hand = k['hand'+lead];
+    const reach = distance3(sh, el) + distance3(el, hand);
+    const lift = dribble ? (high ? -.29 : -.61) : high ? .43 : -.29;
+    const push = Math.sqrt(.90*.90 - lift*lift);
+    const out = [fx*push, fy*push, lift];
+    // 从体侧向前划弧，再把球送向接应人。收回时反向走完同一条弧线。
+    const load = w*(1-w), bend = [c*.14 - s*side*.13, s*.14 + c*side*.13, high ? .15 : -.12];
+    const end = hand.map((x,i) => lerpN(x, sh[i]+reach*out[i], w) + bend[i]*load);
+    reachTo(lead,end);
+    if (dribble) {
+      if (q.tap) reachTo(lead, k['hand'+lead].map((v,i) => lerpN(v,q.tap[i],q.tap[3])));
+      return;
+    }
+    const hd = k['hand'+lead], tip = k['fg'+lead], len = distance3(tip, hd);
+    // 掌根沿球面从外侧转到底部，避免插入球心。指腹继续指向实际送球方向。
+    const start = k.ball.map((v,i) => v-hand[i]), r = Math.hypot(...start);
+    const axis = [.72*fx,.72*fy,.69], curl = [.78*c,.78*s,.62];
+    const n = start.map((x,i) => lerpN(x/(r || 1), axis[i], w) + 2*load*curl[i]);
+    const scale = lerpN(r,.111,w)/(Math.hypot(...n) || 1);
+    k.ball = hd.map((x,i) => x + n[i]*scale);
+    const finger = [fx,fy,high ? .18 : -.12], length = len/Math.hypot(...finger);
+    k['fg'+lead] = tip.map((v,i) => lerpN(v,hd[i]+length*finger[i],w));
+    // 另一掌撤回异侧胸前护球，不随送球手一起平伸。
+    const guard = [.49*c - .13*side*s,.49*s + .13*side*c,-.46];
+    const back = k['hand'+off].map((x,i) => lerpN(x, k['sh'+off][i]+reach*guard[i],w));
+    reachTo(off,back);
+  }
   function visualRig(pl, ftHand = pl.pose.ftHand) {
     const body = pl.col.body, oop = pl.grip?.oop;
     const k = rig(pl, pl.pose, !body && !pl.grip && !pl.pose.ftHand && !pl.pose.shotSupport && !pl.pose.hookGrip, body);
@@ -2854,6 +2894,7 @@
       const [x, y, z] = scoop.local, c = Math.cos(pl.face), s = Math.sin(pl.face);
       gripArm(k, scoop.side, [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z], false, true);
     }
+    if (pl.pose.showBall && pl.hasBall && !pl.pose.passHands) showBallGrip(k, pl, pl.pose.showBall);
     return k;
   }
   // 比赛骨架和球员体型骨架的手臂长度可能不同。改传贴球、出手都采样实际画出的手。
