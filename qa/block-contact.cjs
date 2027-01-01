@@ -32,7 +32,7 @@ function load(baseline = false) {
       source = source.replace('function tryBlock(sh, df, kind, mul, chM, ballPos, attempt, edge) {', '$& window.blockMultipliers.push(mul);');
       source = source.replace('function blockFx(df, hp, sh, kind) {', 'function blockFx(df, hp, sh, kind) { window.credit(df, hp);');
       source = source.replace('function chaseFx(df) {', 'function chaseFx(df) { window.credit(df);');
-      const names = baseline ? 'tryBlock, updateBall' : 'blockContact, tryBlock, contactBlock, heldShotPos, updateBall, updateAction';
+      const names = baseline ? 'tryBlock, updateBall' : 'blockContact, tryBlock, contactBlock, heldShotPos, updateBall, updateAction, updatePlayer';
       source = source.replace('PH.game = {', `PH.contactQA = { ${names} }; PH.game = {`);
     }
     vm.runInContext(source, ctx, { filename: name + '.js' });
@@ -219,10 +219,10 @@ console.log('PASS block multipliers: dunk double tap has no effect; double-cover
   Object.assign(p, { x: 0, y: 10, hasBall: true });
   Object.assign(G.ball, { state: 'held', holder: p.id, dead: false });
   gm._dbg.startDunk(p, gm._dbg.finPlan(p), 'a2', 'two');
-  Object.assign(p.action, { inSteps: false, sx: p.x, sy: p.y, t: p.action.T * 0.8 });
+  // 走完整收步和空中伸手校准。跳到扣篮结算帧会绕过最后几帧抓筐。
   assert(T5.sub(0, out.key, incoming.key));
   gm.seed(9999);
-  PH.contactQA.updateAction(p, gm.t5.zeroInp(), 0);
+  for (let n=0; n<100 && p.hasBall; n++) PH.contactQA.updatePlayer(p, gm.t5.zeroInp(), 1/60);
   assert.equal(G.players[p.id].rk, incoming);
   assert.equal(out.st.fgm, 1);
   assert.equal(out.st.fga, 1, 'the scorer’s attempt is archived with the make');

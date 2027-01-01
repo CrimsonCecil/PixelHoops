@@ -142,8 +142,8 @@ function floorTrial(hz,frame,finish) {
     if (blocked) {
       assert(!p.pose.shotLand?.follow && !p.followOffset,label+' 被盖后残留倒地动作');
       if (!jump) continue;
-      assert(!p.pose.shotLand && G.phase==='live' && G.ball.state==='loose' && p.z>0 && p.action?.type==='block' && !p.action.reb,
-        label+' 封盖散球未立即起跳或误作弹框篮板');
+      assert(!p.pose.shotLand && G.phase==='live' && G.ball.state==='loose' && p.z>0 && p.action?.type==='block' && p.action.reb && G.ball.wasShot,
+        label+' 已计出手的封盖散球未立即按争板起跳');
       return;
     }
     if (reset) {

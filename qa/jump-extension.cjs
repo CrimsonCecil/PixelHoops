@@ -64,7 +64,8 @@ function run(PH,shots,moving) {
   shots.play(PH,'stride',{key:'kyrie',hz:60},s=>{p=s.p});
   const legacy={...p,z:.797,sq:1.003,anim:'shoot',action:null,pose:{...p.pose,
     lA:-.358,lB:.731,lS:.073,rA:1.012,rB:1.368,rS:.102,bob:0,yaw:.025}};
-  delete legacy.pose.shotLegs;delete legacy.pose.footShot;
+  // 旧录像早于分段投篮系统，不能混入当前录赛的落地阶段。
+  for(const k of Object.keys(legacy.pose))if(k.startsWith('shot') || k==='footShot')delete legacy.pose[k];
   const scene=(speed,drift)=>{
     const first={...legacy,vx:0,vy:speed,z:0,hasBall:true,pose:{}};
     const air={...legacy,vx:drift,vy:0,pose:{...legacy.pose,shotLine:{}}};

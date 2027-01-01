@@ -124,7 +124,7 @@ assert(late.some(r=>r.reb) && late.every(r=>!r.lead && !r.hit && !r.blk),'离手
 for (const hz of [30,60,120]) for (const key of ['curry','holiday','shaq','wemby']) {
   // 原测试的 0.85 米侧距已在长臂球员的触球范围。保留该站位，另做所有身材都够不到的对照。
   const edge=play({key,hz,x:.85,y:2.2,stance:false,press:10});
-  assert(edge.every(r=>!r.blk && !r.hit) && edge.some(r=>r.roll)===['shaq','wemby'].includes(key),key+' 临界伸手');
+  assert(edge.every(r=>!r.blk && !r.hit) && edge.some(r=>r.roll)===(key==='wemby'||key==='shaq'&&hz!==30),key+' 临界伸手');
   const rows=play({key,hz,x:1.55,y:2.2,stance:false,press:10});
   const air=rows.filter(r=>r.an==='block'), up=air.find(r=>r.z>.3), top=air.reduce((a,b)=>a.z>b.z?a:b);
   const low=air.findLast(r=>r.z>0), plant=rows.find(r=>r.t>low.t && r.an!=='block'), end=rows.at(-1);

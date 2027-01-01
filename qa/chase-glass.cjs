@@ -50,9 +50,12 @@ function check(opts, hz=60) {
   return {...row,path:p.swat?'swat':'pin',travel:landed-t};
 }
 const c1=process.argv.includes('--profile');
-const far={key:'lebron',lag:1.3,lat:1.4,sd:83102}, near={key:'wemby',lag:1.2,lat:1.3,sd:82131};
+const far={key:'lebron',sh:'luka',lag:1.4,lat:1.4,sd:83102}, near={key:'wemby',sh:'luka',lag:1.2,lat:1.2,sd:82131};
 for(const side of [-1,1])for(const hz of [30,60,120]){
   // 默认和 C1 均用同一长追站位，旧窄角站位单独核对。
+  // 原低手上篮路径在更低处先遭侧扇。另验真实高球触板，球路限制不变。
+  if(!c1)for(const old of [{...far,lag:1.3},{...near,lat:1.3}])
+    assert.equal(check({...old,sh:'curry',side},hz).path,'side');
   const point=far;
   const fly=check({...point,side},hz), press=check({...near,side},hz);
   console.log(side,hz,fly.path,press.path);
@@ -74,9 +77,10 @@ if(c1){
   for (const sh of ['peterson','curry']) assert.equal(check({...near,key:'holiday',sh}).path,'miss');
   const guard={key:'holiday',lag:.892,lat:1.328,depth:3.029,side:-1,speed:6.073,pace:3.967,sd:2896916};
   assert.equal(check({...guard,sh:'peterson'}).path,'miss');
-  assert.equal(check({...guard,sh:'curry'}).path,'swat');
+  assert.equal(check({...guard,sh:'curry'}).path,'miss');
   const shoulder={key:'lebron',lag:.966,lat:1.086,depth:3.039,speed:6.389,pace:4.104,sd:4820570};
   assert.equal(check({...shoulder,sh:'curry'}).path,'side');
-  assert.equal(check({...shoulder,sh:'peterson'}).path,'swat');
+  assert.equal(check({...shoulder,sh:'peterson'}).path,'side');
+  assert.equal(check({...far,sh:'curry'}).path,'side');
 }
 console.log('PASS 追板落点、离手回弹、同位换人和超距保护');

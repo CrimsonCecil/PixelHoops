@@ -1249,6 +1249,13 @@
     const d0 = dist(p, m), Tt = Math.max(0.22, d0 / (K.v * (1 + TV.t5_pass_spd * ua + 0.06 * (U(p, 'vis') + U(p, 'iq'))) * (jp ? TV.t5_pass_jpV : 1) * (kf ? 0.85 : 1))) * (kind === 'lob' || kind === 'alley' ? TV.t5_pass_lobT : 1);   // V3.9q 跳传更慢；球商高的人出球更快
     const lead = lerp(TV.t5_pass_leadLow + rr(-TV.t5_pass_leadRnd, TV.t5_pass_leadRnd), 1, skill);
     let tx = m.x + (m.vx || 0) * (Tt + windup) * lead, ty = m.y + (m.vy || 0) * (Tt + windup) * lead;
+    // 正向顺下的空接朝篮圈前沿给提前量，不把普通高吊的接应点当成腾空终点。
+    const rolling = kind === 'alley' && (HY-m.y)*m.vy-m.x*m.vx > 1.5*dHoop(m);
+    if (rolling) {
+      const dx = -tx, dy = HY - .18 - ty, d = Math.hypot(dx,dy);
+      const k = Math.min(.93, 3.6 * (Tt + windup) / Math.max(.1,d));
+      tx += k*dx; ty += k*dy;
+    }
     // V4.2 落点误差：传球准确越低越偏（失手的高难度传球再偏 0.9~1.8 米）；接球人在跑动时多半偏到身后，偏得多的有时偏到脚下
     // 离手才知道本次受撞的残余偏差。和基础偏差共用一次抽样、飞行修正与徽章；已传失手不重复加罚。
     const spread = Math.sqrt(rnd());
@@ -1262,7 +1269,7 @@
     }
     tx += Math.cos(ea) * er; ty += Math.sin(ea) * er;
     if (pocket?.roll) { tx += (m.vx || 0) * pocket.lead; ty += (m.vy || 0) * pocket.lead; }
-    if (kind === 'alley' || kind === 'lob') { const hl = dHoop(m); if (hl < 5.5) { tx = lerp(tx, 0, 0.35); ty = lerp(ty, HY - 0.6, 0.35); } }
+    if (!rolling && (kind === 'alley' || kind === 'lob')) { const hl = dHoop(m); if (hl < 5.5) { tx = lerp(tx, 0, 0.35); ty = lerp(ty, HY - 0.6, 0.35); } }
     tx = clamp(tx, -7.4, 7.4); ty = clamp(ty, -13.8, 13.8);
     b.state = 'pass'; b.holder = -1; p.hasBall = false; b.lastTouch = p.id; b.wasShot = false; b.shot = null; b.trail = null;
     const leadEr = Math.min(TV.t5_pass_leadCap, hyp(m.vx || 0, m.vy || 0) * (Tt + windup) * Math.abs(1 - lead));
@@ -1478,7 +1485,10 @@
     // 空接沿原传球曲线起跳迎球，触球帧保留真实手位，来球偏出臂展时继续作为散球。
     if (P.kind === 'alley' && r && !r.off && (P.jumped || dHoop(r) < 4.2)) {
       const left = P.T - P.t;
-      if (left < 0.18 && left > 0 && !P.jumped) {
+      // 以接球人上升到传球末端的时间预备起跳，留出抬臂和收球时间。
+      const q = A5.alleyProfile(r), rise = Math.max(0, P.ez - q.reach);
+      const lift = (q.vz - Math.sqrt(Math.max(0, q.vz*q.vz - 2*A5.GP*rise))) / A5.GP;
+      if (left < clamp(lift + .055, .16, .24) && left > 0 && !P.jumped) {
         P.run = r.speed;
         P.jumped = A5.startAlleyReach(r, { x: P.tx, y: P.ty }, left, true);
       }
@@ -2603,7 +2613,7 @@
       if (P.meet === undefined) {
         P.meet = null; const fx = P.from.x - p.x, fy = P.from.y - p.y, fl = hyp(fx, fy) || 1;
         let od = 9; for (const d of defs()) od = Math.min(od, dist(d, p));
-        if (!P.inb && T.phase === 'live' && fl > 4 && P.T > 0.35) {
+        if (P.kind !== 'alley' && !P.inb && T.phase === 'live' && fl > 4 && P.T > 0.35) {
           if (p.f5.cut?.until > T.time) { const hx = -p.x, hy = HY - p.y, hl = hyp(hx, hy) || 1, m = Math.min(1.2, hl - 1); if (m > 0.3) P.meet = { x: p.x + hx / hl * m, y: p.y + hy / hl * m }; }
           else if (rnd() < (od < 2.2 ? 0.75 : 0.35)) { const m = od < 2.2 ? 0.9 : 0.55; P.meet = { x: p.x + fx / fl * m, y: p.y + fy / fl * m }; }
           if (P.meet && three(p.x, p.y) && !three(P.meet.x, P.meet.y)) P.meet = null;   // V3.9k 三分线外的人不迎进线内（不然接球就变成踩线长两分）
