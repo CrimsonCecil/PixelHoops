@@ -1,5 +1,5 @@
 // node qa/brain-swipe-pair.cjs --input swipes.json [--profile C1.json] [--lineup swipe]
-// 输入来自相同版本、参数与阵容的 brain-swipe-live.cjs --json。仅比较这一次上篮。
+// 输入来自相同版本、参数与阵容的 brain-swipe-live.cjs --json。仅比较这一次上篮或扣篮。
 'use strict';
 const assert=require('node:assert/strict'),fs=require('node:fs');
 const {run}=require('./brain-variety.cjs'),{G}=PH.game;
@@ -18,7 +18,7 @@ function replay(g,shot,row,decline){
     run(g.i,f=>{
       if(f===row.try-1){
         h=G.players[shot.shooter];d=G.players[row.id];a=h.action;
-        assert(h.arch.key===shot.player&&a?.type==='layup'&&d.arch.key===row.def,JSON.stringify({i:g.i,f,row}));
+        assert(h.arch.key===shot.player&&a?.type===(shot.kind||'layup')&&d.arch.key===row.def,JSON.stringify({i:g.i,f,row}));
         base=tally();old=d.arch.tend;
         // 只在做选择的这一帧将该人的切球倾向归零，不代按盖帽键。
         if(decline)d.arch.tend={...old,play:{...old?.play,finishSwipe:0}};

@@ -1,5 +1,5 @@
 // node qa/brain-swipe-live.cjs --profile C1.json --games 10 --start 0 [--json] [--root 版本目录]
-// 只观察经理人比赛，不指定动作。分母为实际开始的非空接上篮，包括后来改传的动作。
+// 只观察经理人比赛，不指定动作。分母为实际开始的非空接上篮和扣篮，包括后来改传的动作。
 // 从首次可见到收步/举球全程跟踪同一个动作。防守选择和实际得手用不同字段核对。
 'use strict';
 const assert=require('node:assert/strict');
@@ -22,8 +22,8 @@ function match(i){
     for(const p of ps){
       const a=p.action;
       if(a?.type==='steal'&&!a.cutSpeed&&!a.passSwipe&&!a.passSteal&&a.targetId>=0)ordinary.add(a);
-      if(a?.type==='layup'&&!a.alley&&!actions.has(a)){
-        actions.set(a,{f,player:p.arch.key,shooter:p.id,defenders:[]});
+      if((a?.type==='layup'||a?.type==='dunk')&&!a.alley&&!a.oopCatch&&!actions.has(a)){
+        actions.set(a,{f,kind:a.type,player:p.arch.key,shooter:p.id,defenders:[]});
       }
     }
     for(const p of ps){
@@ -33,7 +33,7 @@ function match(i){
       let row=shot.defenders.find(r=>r.id===p.id);
       if(!row){
         const gap=h.h-p.h,dist=gm.distHoop(h);
-        row={f,id:p.id,def:p.arch.key,gap:Math.round(1000*gap)/10,dist:+dist.toFixed(3),small:gap>.055&&dist<3.95};
+        row={f,kind:a.type,id:p.id,def:p.arch.key,gap:Math.round(1000*gap)/10,dist:+dist.toFixed(3),small:gap>.055&&dist<3.95};
         row.help=PH.T3.T.cover?.helper===p;
         row.finishSwipe=+gm.playProfile(p.arch).finishSwipe.toFixed(3);
         row.tech=+gm.stripSkill(p).toFixed(3);
@@ -96,6 +96,6 @@ const rates=rs=>({reads:rs.length,tries:rs.filter(r=>r.try!=null).length,hitFram
 const total={games:games.length,starts:games.reduce((n,g)=>n+g.starts,0),seen:looks.length,
   noMotion:games.filter(g=>!g.looks.some(s=>s.defenders.some(r=>r.visible!=null))).length,
   noCut:games.filter(g=>!g.looks.some(s=>s.defenders.some(r=>r.poke||r.cutBlock))).length,
-  attempted:looks.filter(s=>s.defenders.some(r=>r.try!=null)).length,all:rates(rows),small:rates(rows.filter(r=>r.small)),other:rates(rows.filter(r=>!r.small))};
+  attempted:looks.filter(s=>s.defenders.some(r=>r.try!=null)).length,all:rates(rows),layup:rates(rows.filter(r=>r.kind==='layup')),dunk:rates(rows.filter(r=>r.kind==='dunk')),small:rates(rows.filter(r=>r.small)),other:rates(rows.filter(r=>!r.small))};
 if(process.argv.includes('--json'))console.log(JSON.stringify({games,total}));
 else console.log(total);

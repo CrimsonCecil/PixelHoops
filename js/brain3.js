@@ -211,6 +211,8 @@
           canPass: (ready || recovering || timing || dribble && A.canPassFromMove(p)) && !!A.passRecoveryReady(p),
           canShoot: canAct && !p.prev.a1 && shotDelay <= 0 && !G.needClear,
           canHandle: canDribble && !p.gather,
+          canProbe: canDribble && p.gather && !p.gaUsed && !p.catchDribbled && !p.post && !p.uuShot &&
+            !p.boardGather && !p.alleyGather && !p.blockGather && (p.passCatchT != null || p===checkOwner),
           canStartDribble: canDribble && p.gather && !p.gaUsed && !p.catchDribbled && p.passCatchT != null,
           // 低位顶着人起跳也得有合法脚步。已运球再合球时不能借试探重获运球权。
           canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
@@ -3216,6 +3218,7 @@
       mem.calledShot = false;
       mem.kickRead = null;
       mem.drawRead = null;
+      mem.probe = null;
       mem.passRoll = own ? view.sample() : null;
       // 用本次持球采样的小数低位，避免改变其他球员的随机序列或每帧重新抽选。
       mem.postRoll = own ? (mem.passRoll*1024)%1 : null;
@@ -5112,7 +5115,47 @@
           add('wait',Math.max(move.value,follow?.value||0,entry?.value||0)+.06*t.pass,'看向空侧，观察领防是否抢线',{route:'lookOff'});
         }
       }
+      // 只在尚未下球、正面有人守且准备自己找角度时试探。沿用本次触球的选择，
+      // 下一拍重新比较所有机会，射程内放空、顺下或真传球都可以直接结束试探。
+      if (p.canProbe && !view.command && !view.manualWall && !link && !clear && !p.dead && !attack.beat &&
+          !attack.trapped && !view.pick?.contact && !freeRim && clock>4 && d>4 && speed(p)<2.35 &&
+          gap>.92 && gap<2.65 && age<.5 && !open && !readyCatch &&
+          !(shootingLane && likelyGap>1.35 && !jumper.blocked && d<=p.range)) {
+        const g=nearest(defs.filter(m=>m.visible && !m.stun && dist(m,H)<d-.35),p);
+        const move=options.filter(o=>!o.blocked && !o.command && !o.link && (o.kind==='move' || o.kind==='wait'))
+          .sort((a,b)=>b.value-a.value)[0];
+        if (move && g && dist(g,p)<2.72 && !mem.probe && age<.29 && !lastShow) {
+          const across=q=>h.x*(q.y-p.y)-h.y*(q.x-p.x);
+          const exits=view.showBusy ? [] : fresh.filter(q=>q.ready && q.id!==view.planted && q.id!==view.requested &&
+            dist(p,q)>2.4 && dist(p,q)<8.6 && dist(q,H)<8.25 && Math.abs(across(q))>.46*dist(p,q) &&
+            room(defs,q,.1)>.9 && lane(p,q,defs,.14)>.44);
+          const rank=q=>room(defs,q,.1)+lane(p,q,defs,.14)+.12*Math.abs(across(q));
+          const q=exits.sort((a,b)=>rank(b)-rank(a))[0];
+          const roll=(mem.passRoll*479)%1;
+          const fake=q ? .09+.24*t.passIQ+.16*p.play.create : 0;
+          const jab=.06+.22*r.hnd+.16*p.play.drive;
+          const side= -Math.sign(across(g)) || Math.sign(p.x) || 1;
+          mem.probe={at:f,mark:g.id,to:roll<fake ? q.id : null,
+            jab:roll>=fake && roll<fake+jab, dir:{x:h.x*.8-h.y*.6*side,y:h.y*.8+h.x*.6*side}};
+        }
+        const test=mem.probe;
+        if (move && test && g?.id===test.mark) {
+          const q=fresh.find(m=>m.id===test.to && m.ready);
+          if (q && f-test.at<14 && p.shown<.96 && (!lastShow || lastShow.at===test.at))
+            add('wait',move.value+.04,'向接应侧亮球，观察领防',{route:'probePass',target:xy(q)});
+          else if (test.jab && test.at===f)
+            add('wait',move.value+.04,'三威胁试探步，读领防重心',{route:'jab',gesture:test.dir});
+        }
+      }
       const out = finish(mem.focus, attack.driving && attack.beat && collapse > 0 && attack);
+      if (out.route==='probePass') {
+        const {to,mark}=mem.probe;
+        const g=defs.find(m=>m.id===mark);
+        mem.presented??={at:f,to,mark,from:xy(g),point:out.target,drive:false,
+          guards:defs.filter(m=>m.visible && dist(m,p)<3.6 && dist(m,H)<d+.35).map(m=>({id:m.id,...point(m)}))};
+        out.look=out.target;
+        out.offerBall={...out.target,high:false};
+      }
       if (out.route==='arcSlide') mem.arcSlide=true;
       if (out.route==='arcLook') {
         mem.arcScan ??= f;
@@ -6806,6 +6849,10 @@
         // 顺下时肩膀要跟进攻路线，只跟当前看得见的方向，避免提前拧向身后的目标。
         session.sight[i] = { angle: st.eye.gaze, aim:c.route==='roll' ? null : st.eye.goal, show: c.showLook || !!p.pose.showBall };
         const o = (out[i] = A.zeroInp());
+        if (p===h && c.route==='jab') {
+          o.a3=true; o.dx=c.gesture.x; o.dy=c.gesture.y; o.rsNoFin=true;
+          continue;
+        }
         // 只有实际开始送臂才中断原出手。球在离手前仍可被切掉。
         if (p === h && c.kind === 'pass' && c.route === 'dish' && send(p,G.players[c.to],c.pass,null,c)) continue;
         // 收脚的最后一拍还带横向速度，此时不能让边线纠偏替接球人启动运球。

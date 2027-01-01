@@ -47,6 +47,13 @@ assert.deepEqual([help,next].map(read), ['补防','轮转']);
 team.pass = { from: h, to: w };
 assert.deepEqual([h,w].map(read), ['传球','接球']);
 team.pass = team.cover = null;
+h.action = {type:'move',kind:'jab'};
+assert.equal(read(h),'试探步');
+h.action=null;h.gather=true;h.pose={showBall:{w:.65}};
+assert.equal(read(h),'假传');
+h.pose={};h.gather=false;
+d.action={type:'steal',cutSpeed:10.4};
+assert.equal(read(d),'切球');
 h.action = { type: 'layup' }; d.action = { type: 'block' };
 assert.deepEqual([h,d].map(read), ['上篮','封盖']);
 

@@ -15,7 +15,7 @@ if(arg('profile'))PH.TUNE.load(JSON.parse(fs.readFileSync(arg('profile'))));
 // #567 的换队组在设置防守朝向时，进攻人尚未搬到测试位置。保留原始输入复核 157 次机会。
 // 正常换队固定为面向实际持球点，两个更新顺序必须从同一姿态起步。
 const legacyFacing=process.argv.includes('--legacy-facing'),dt=1/60;
-function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,dy=1.15,pace=3.8,chin=false,help=false,at=-1,sd=7152,mode='auto',delay=0,detail=false}={}){
+function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,dy=1.15,pace=3.8,chin=false,help=false,at=-1,sd=7152,mode='auto',delay=0,detail=false,dunk=false}={}){
   T3.stop();gm.seed(seed=sd);
   const slots=[off,'klay','markkanen',def,'holiday','jjj'].map((arch,i)=>({arch,role:i===3&&mode==='auto'?'cpu':'human'}));
   if(reverse) slots.push(...slots.splice(0,3));
@@ -46,7 +46,7 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
   for(let f=0;f<170;f++){
     const pre={step:!!a?.inSteps,t:rd(a?.t||0),z:rd(h.z),height:rd(G.ball.z),ballGap:rd(Math.hypot(d.x-G.ball.x,d.y-G.ball.y)),gap:rd(Math.hypot(h.x-d.x,h.y-d.y)),held:h.hasBall};
     const act=d.action, hold=!a||a.inSteps||a.t+1e-8<a.ideal;
-    const ins={[h.id]:{...A.zeroInp(),my:1,a1:f>=delay&&hold}};
+    const ins={[h.id]:{...A.zeroInp(),my:1,[dunk?'a2':'a1']:f>=delay&&(dunk||hold)}};
     if(mode==='manual')ins[d.id]={...A.zeroInp(),a2:at==='rise'?r.plant===f-1:at===f};
     // 球散落后用正常跑动追球，等到场上真正捡起或出界才统计。
     if(G.ball.state==='loose') for(const p of M) if(p.ctrl!=='cpu'){
@@ -72,12 +72,12 @@ function run({off='peterson',def='caruso',reverse=false,side=1,depth=3.1,dx=.8,d
     if(strike?.type==='steal'&&strike.done&&r.hit==null){r.hit=f;r.early=strike.cutDt===0;r.pre=pre;r.step=!!a?.inSteps;r.lift=strike.cutShooter===h.id&&strike.cutAt===G.time;r.inAct=a?.type;r.touched=!!strike.touched;r.struck=!!strike.poked;r.chinAt=G.time<h.chinT}
     if(strike?.type==='steal'&&!strike.done&&!d.action&&d.stun>0)r.bump=f;
     if((strike?.poked||strike?.touched)&&strike.reach&&r.hit===f){
-      if(verify&&a?.type==='layup')assert.equal(strike.reach.arm?1:-1,r.arm,'切上篮不能中途换手');
+      if(verify&&(a?.type==='layup'||a?.type==='dunk'))assert.equal(strike.reach.arm?1:-1,r.arm,'切上篮不能中途换手');
       const u=strike.reach,rig=PH.rig(d,u.pose,false),pt=rig[u.arm?'handR':'handL'];
       r.handGap=Math.hypot(pt[0]-G.ball.x,pt[1]-G.ball.y,pt[2]-G.ball.z);
       r.hz=rd(G.ball.z);
     }
-    if(G.ball.poke?.by===d.id)r.poke??=f;
+    if(G.ball.poke?.by===d.id&&r.poke==null){r.poke=f;r.loose=G.ball.state==='loose'}
     if(G.floats.some(x=>x.pid===d.id&&x.prominent&&x.text==='切球破坏'))r.swipeLabel??=f;
     if(G.stats[d.id].blk&&!r.block){r.block=f;r.blockState={wasShot:G.ball.wasShot,poke:!!G.ball.poke,kind:G.ball.state,info:G.lastShot?.blocked,cut:!!G.lastShot?.stripBlock,owner:G.lastShot?.who===h.id,ina:G.stats[h.id].ina,lk:G.ball.lk?.id}}
     if(G.ball.state==='shot') r.release??=f;
