@@ -66,7 +66,8 @@ function trial(PH,key,kind,hz,error=0) {
     }
   }
   if(['fade','drift','stepback'].includes(kind)) {
-    const {a}=moving.play(PH,key,kind,0,hz,take);
+    // 小跳可能在原来的 170 ms 采样期内落地。离手即回中，接跑或追板按下方的指定时刻输入。
+    const {a}=moving.play(PH,key,kind,0,hz,take,true);
     assert.equal(a.v,kind,label);
     // 移动投原场景在离手后约 170 ms 结束，继续跑到收步，包含 shoot 切回 run 的第一帧。
     for(let i=0;i<hz;i++) {
@@ -83,7 +84,9 @@ function trial(PH,key,kind,hz,error=0) {
   if(error) assert(result.contest>0 && !result.green && (result.relT-result.ideal)*error>0,label+' 未触发贴防下的早放或晚放');
   const plant=rows.slice(Math.floor(t*.32),t), last=plant.at(-1);
   const low=plant.reduce((a,b)=>a.hip<b.hip?a:b);
-  const air=rows.slice(t,l).filter(f=>f.z>250);
+  // 小跳可能全程低于 250 mm。覆盖整个腾空段，剔除起落的过渡帧。
+  const airborne=rows.slice(t,l), threshold=min(250,max(...airborne.map(f=>f.z))*.45);
+  const air=airborne.filter(f=>f.z>threshold);
   const settle=rows.slice(l,l+Math.ceil(.44*hz)), impact=settle.slice(0,Math.ceil(.14*hz));
   const flex=f=>(f.bend[0]+f.bend[1])/2;
   const step=(start,end,diff)=>max(...rows.slice(start,end).map((f,j)=>max(...[0,1].map(i=>diff(f,rows[start+j-1],i)))));

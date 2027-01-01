@@ -1,7 +1,7 @@
 // node qa/expand-moving.cjs。三对三玩家输入，先运球与撤步，再控制持键和松手，验证球路、步法及计时。
 (function(root){
   const keys = ['curry','pgeorge','durant','luka','giannis','iverson'];
-  function play(PH, key, v, alt, hz=120, view) {
+  function play(PH, key, v, alt, hz=120, view, neutralAfterShot=false) {
     const {game:gm}=PH, stage=root.SpinReview?.stage || require('./spin-footwork.cjs').stage;
     const {p,d,tick,G}=stage(PH,key,{gap:5,angle:0,dt:1/hz});
     const b=G.ball, sign=p.arch.lefty?-1:1;
@@ -16,7 +16,7 @@
     let a,done=-1,hand=0,head=10,frames=0;
     const trace=[],gap=(u,w)=>Math.hypot(...u.map((x,i)=>x-w[i]));
     for(let i=0;i<hz*2;i++){
-      tick(false,0,{mx,my,a1:!a||a.t+1/hz<a.ideal});
+      tick(false,0,neutralAfterShot && a?.released ? {} : {mx,my,a1:!a||a.t+1/hz<a.ideal});
       if(!a&&p.action?.type==='shot') a=p.action;
       if(!a)continue;
       const k=PH.dishRig(p), local=[(b.x-p.x)*sign,b.y-p.y,b.z-p.z];
@@ -46,7 +46,7 @@ if(typeof module==='object' && require.main===module){
     const m=gm.movingShots(gm.ARCH[key]).find(f=>f.id===a.movingForm);
     assert(m && m.name===a.meter.label && !a.shotVariant,label+' 动作和条');
     const t=a.meter.beats;
-    assert(t.lift<t.jump&&t.jump<t.set&&t.set<=t.push&&t.push<a.ideal,label+' 出手节奏');
+    assert(t.lift<t.jump&&t.jump===a.jT&&t.jump<a.ideal&&t.lift<t.set&&t.set<=t.push&&t.push<a.ideal,label+' 出手节奏');
     assert(Math.abs(a.meter.t0+a.meter.ideal*a.meter.span-a.ideal)<1e-6,label+' 最佳点');
     assert(hand<.15 && head>.16,label+' 触球 '+hand+' 头部 '+head);
     ids.add(a.movingForm);totals.frames+=frames;totals.plays++;
