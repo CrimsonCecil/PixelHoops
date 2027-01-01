@@ -3366,17 +3366,22 @@
         delete p.pose.passHands; p.catchW = 0; p.catchIn = 0; continue;
       }
       const read = T.pass?.readHand?.d === p && !p.action && !p.hasBall ? T.pass.readHand : null;
-      const pass = T.pass?.to === p && T.pass.pose0 && T.pass;
+      // 空中改传没有地面出球前摇，但接球手同样需要提前打开。仍迎向原合球点，
+      // 不改传球落点、偏球延长、空接、截传或手递手的判定。
+      const pass = T.pass?.to === p && !T.pass.oop && (T.pass.pose0 ||
+        T.pass.air && PH.PassMotion.styles[T.pass.kind] && !T.pass.route?.exchange) && T.pass;
       const kind = pass ? pass.kind : p.catchHold && T.lastPass?.to === p && T.lastPass.receive;
       if (kind && !read && !p.action && !p.stun && !p.post) {
         const S = PH.PassMotion.styles[kind], left = pass && !pass.ext ? pass.duration-pass.t : 0;
-        const w = clamp(1-left/S.show,0,1);
+        const show = pass ? Math.min(pass.duration,S.show+.10) : S.show;
+        const w = clamp(1-left/show,0,1);
         p.catchW = w;
         if (w>0) {
-          const a = pass ? A.catchPt(p,kind) : b;
+          const a = pass ? A.catchPt(p,pass.pose0 && kind) : b;
           const load = pass ? w : clamp(1-(G.time-p.passCatchT)/.12,0,1);
           p.pose.lean = lerp(p.pose.lean,S.lean,load);
-          p.pose.passHands = {...PH.PassMotion.receive(p,kind,[a.x,a.y,a.z],w*w*(3-2*w)),t3:true};
+          const hands = PH.PassMotion.receive(p,kind,[a.x,a.y,a.z],w*w*(3-2*w));
+          p.pose.passHands = {...hands,t3:true};
         } else if (Q) delete p.pose.passHands;
         continue;
       }
@@ -6224,9 +6229,16 @@
   }
   // 进攻用实际观察角，防守用协防观察的同一条视线。真人图标传球只借用瞄准方向，
   // 回中不自动选人，摇杆照常移动。出球前后、掉球、换控都不能沿用旧的送肩。
+  // 转身经过背向来球的分界时，最短角的符号会翻转。收肩和回头都有行程，
+  // 物理步前后都以帧首颈角为准，不能把一帧的转动预算花两遍。
+  function neckAngle(p, aim, start, dt) {
+    const cap=PH.Brain3.neckLimit;
+    const goal=clamp(yawGap(aim-PH.torsoYaw(p)),-cap,cap);
+    return start==null ? goal : start+clamp(goal-start,-10*dt,10*dt);
+  }
   function lookStep(dt) {
     const brain=T.brain, live=G.phase==='live';
-    const {neckLimit,turnGaze}=PH.Brain3;
+    const {turnGaze}=PH.Brain3;
     const angles=[];
     const glance=brain.iconLook;
     brain.iconLook=null;
@@ -6241,6 +6253,16 @@
         delete P.lookTwist;
         continue;
       }
+      // 传球的物理推进排在视线之后。前摇期间也要连续转头，手脚仍按实际离手时机处理。
+      const receiving=T.pass?.to===p && !T.pass.oop ||
+        !p.action && !p.post && (P.passHands?.t3 && !P.passHands.secured ||
+          // 接到即传时，送球手势会替换接球手势，颈部仍须跟着转肩走完这一拍。
+          p.passCatchT!=null && G.time>=p.passCatchT &&
+          (P.passHands?.send ? G.time-p.passCatchT<.6 : p.hasBall && G.time-p.passCatchT<.3));
+      // 接稳后立即背身时只延续颈部转速，背身动作仍独立控制肩髋。
+      const postCatch=p.post && !p.action && p.hasBall && p.passCatchT!=null &&
+        G.time>=p.passCatchT && G.time-p.passCatchT<.3;
+      const start=receiving || postCatch ? P.neckYaw ?? 0 : null;
       const guard=brain.guardEyes?.[p.id];
       // 出手后球还在飞。卡位、起跳、点板只让颈部追球，肩膀留给篮板动作。
       const free=!T.board && PH.Brain3.canTurn(p);
@@ -6276,9 +6298,11 @@
         const turn=P.lookTwist || 0;
         const rate=offer ? 3.6 : p.hasBall ? 6 : 10;
         P.lookTwist=turn+clamp(targetTurn-turn,-rate*dt,rate*dt);
+      } else if (receiving && Math.abs(P.lookTwist)>dt*6) {
+        P.lookTwist-=Math.sign(P.lookTwist)*dt*6;
       } else delete P.lookTwist;
-      P.neckYaw=clamp(yawGap(aim-PH.torsoYaw(p)),-neckLimit,neckLimit);
-      angles[p.id]=aim;
+      P.neckYaw=neckAngle(p,aim,start,dt);
+      angles[p.id]={aim,start};
     }
     return angles;
   }
@@ -6459,8 +6483,8 @@
     if (!A.step(commands, dt, T.pass?.to, null, paceChecked, cameraDt)) return;
     // 脚步和动作会在物理步内转身。用同一次观察抵消随体转动，不再向目标多走一拍。
     if (angles) for (const p of G.players) if (angles[p.id]!=null && p.pose.neckYaw!=null) {
-      const cap=PH.Brain3.neckLimit;
-      p.pose.neckYaw=p.pose.shotLook ?? clamp(yawGap(angles[p.id]-PH.torsoYaw(p)),-cap,cap);
+      const {aim,start}=angles[p.id];
+      p.pose.neckYaw=p.pose.shotLook ?? neckAngle(p,aim,start,dt);
     }
     if (T.lastPass && T.lastPass.to === current) A.playmakerShot(T.lastPass, inputTime);
     T.manager?.rotation?.tick(dt);

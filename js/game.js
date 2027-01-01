@@ -13137,7 +13137,16 @@
     const ballYaw = gap > 0.5 ? Math.atan2(target.y - pl.y, target.x - pl.x) : null;
     if (isO(pl)) {
       // 球临到手时不再追着球转，避免朝向和随手移动的传球落点互相拉扯。
-      if (b.state === 'pass' && gap < 0.9) return pl.face;
+      if (b.state === 'pass' && gap < 0.9) {
+        const feed=G.mode==='t3' && PH.T3.T.pass;
+        // 身后回传还在转身，沿固定来球方向把肩髋打开。不追最后几帧跟手修正的球心。
+        if (feed?.openBack && feed.to===pl && !feed.ext) {
+          const incoming=Math.atan2(feed.y-pl.y,feed.x-pl.x);
+          const off=yawDelta(pl.face,incoming);
+          if (Math.abs(off)>.48) return incoming-Math.sign(off)*.48;
+        }
+        return pl.face;
+      }
       if (distHoop(pl) < 0.5) return ballYaw ?? pl.face;   // 篮筐就在头顶，没有稳定的水平方向。
       const bias = clamp(PH.TUNE.get('teamIdleAttackBallBias'), 0, 1), cap = clamp(PH.TUNE.get('teamIdleAttackBallCap'), 0, 85);
       return idleOpenYaw(pl, hoopYaw, ballYaw, bias, cap);
@@ -13647,6 +13656,7 @@
     // 电脑和真人共用停步开身。传球人尚在送球时，继续由传球动作控制转身。
     const idleRate = teamPlay() && !a && !moveAtStart && !moving &&
       !(b.state === 'pass' && b.lastTouch === pl.id) && PH.TUNE?.get('teamIdleTurn');
+    const receiving = !a && !pl.stun && !pl.post && G.mode==='t3' && PH.T3.T.pass?.to===pl && PH.T3.T.pass.t>=0 && !PH.T3.T.pass.oop;
     const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
     if (takingCharge || charging) snap = true;
@@ -13771,17 +13781,44 @@
     }
     else if (idleYaw != null) {
       pl.idleFacing = true;   // 5V5 普通接球可以保留本帧的开身朝向，手臂仍迎球。
-      const d = yawDelta(pl.face, tf);
+      let d = yawDelta(pl.face, tf);
+      // 空中分球在物理步后才离手。送球这一拍用传球人方向判定短弧，
+      // 避免先向篮筐反摆一帧。球未离手不启动接球手势，也不改落点。
+      if (G.mode==='t3' && !pl.stun && !pl.post && Math.abs(pl.pose.neckYaw)>1) {
+        const {pass,dish}=PH.T3.T;
+        const a=dish?.action;
+        const origin=receiving ? pass : dish?.to===pl && a && !a.recovery &&
+          dish.from.action===a && a.t+dt>=a.releaseAt ? dish.from : null;
+        if (origin && Math.abs(d)>2.72) {
+          const incoming=yawDelta(pl.face,Math.atan2(origin.y-pl.y,origin.x-pl.x));
+          if (d*incoming<0 && pl.pose.neckYaw*incoming>0) {
+            d=incoming;
+            if (receiving) pass.openBack=true;
+          }
+        }
+      }
       const step = idleRate * Math.PI / 180 * dt * lerp(0.58, 1.18, agil(pl)) * lerp(1.01, 0.88, heavy(pl));
       const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
       pl.face += clamp(d, -step * ease, step * ease);
     }
     else {
       let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
+      // 背向来球且已回头找球时，用侧滑跟上落点，跑向不再把上身拉到背球侧。
+      if (receiving) {
+        const feed=PH.T3.T.pass;
+        const incoming=yawDelta(pl.face,Math.atan2(feed.y-pl.y,feed.x-pl.x));
+        if (!feed.ext && Math.abs(incoming)>2.5 && incoming*pl.pose.neckYaw>2.5 &&
+            incoming*df<0) feed.openBack=true;
+        if (feed.openBack) df=incoming+clamp(yawDelta(incoming,df),-.48,.48);
+      }
       const tr = a?.glassRun ? 15 : a?.pursuit ? 40 : pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
       // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
       const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
-      pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+      const turn = df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+      // 移动接球时仍按原速度跑向落点，转髋按时间限速，不能一拍掉头。
+      if (receiving && PH.T3.T.pass.openBack) pl.catchTurnAt=G.time;
+      const missed = !a && !pl.hasBall && b.state==='loose' && G.time>=pl.catchTurnAt && G.time-pl.catchTurnAt<.18;
+      pl.face += receiving || missed ? clamp(turn,-12*dt,12*dt) : turn;
     }
     // 动画
     let an;
@@ -18363,7 +18400,17 @@
     const spread = lateral*w*(1-w);
     p.pose.yaw = lerp(p.pose.yaw || 0,-.20*lateral,4*w*(1-w));
     const k = PH.rig(p,p.pose,false), span = .104 + .064*(1-w);
-    const aim = (hand,side) => strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],w+side*.92*spread);
+    // 先亮出掌心作为接球目标，球临近时合向实际落点。跑动、刹停仍由下肢完成。
+    const ready = G.mode==='t3' ? 4*w*(1-w)*p.h/1.95 : 0;
+    const aim = (hand,side) => {
+      const weight=w+side*.92*spread;
+      const point=strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],weight);
+      const near=clamp(lateral*side,0,1);
+      point[0]+=ready*(.08*f+(.065+.18*near)*side*g);
+      point[1]+=ready*(.08*g-(.065+.18*near)*side*f);
+      point[2]+=ready*.22;
+      return point;
+    };
     return { L:aim(k.handL,-1), R:aim(k.handR,1), receive:kind, follow:0 };
   }
   PH.PassMotion = { styles:PASS_MOTION, prep:passPrep, send:passSend, follow:passFollow, receive:receiveHands };

@@ -6003,7 +6003,15 @@
       if (runner && Math.abs(slide)>=2.35 && dist(p,runner)<2.55 &&
           Math.abs((runner.y-p.y)*f.h.x-(runner.x-p.x)*f.h.y)<1.05) return;
       if (!running || f.fv<=4 || f.fv<=.82*p.speed || p.r.lay<=p.r.dunk ||
-          touch<=1.5 || f.d<=floatLimit+.6 || normalRoom>=1.35) return;
+          touch<=.85 || f.d<=floatLimit+.6) return;
+      // 高速协防者可能在第二步落点收脚。只有切入者会占住常规放球位置，
+      // 才额外比较早一步的空间，不把已经过肩的追兵当作护筐人。
+      if (normalRoom>=1.35) {
+        if (touch<=1.5 || normal?.wp.length!==2 || !runner || toward(runner)<1.8 || f.d<4.7) return;
+        const late=floatPoint(normal.wp[1],normal.floatSpeed,A.airTravel(K.floTi));
+        normalRoom=room(live,late,.24);
+        if (normalRoom>=1.35) return;
+      }
       const guarded=live.some(q=>{
         const front=toward(q), along=scalar(q,f.h);
         if (front>f.d+.2 || q.z>.1 || q.age>=8) return false;
@@ -6015,10 +6023,15 @@
       });
       if (!guarded) return;
       const step=normal?.wp.length===1 ? normal : A.finishSteps3(p,f,'floater',0,space,false,pad);
-      const range=clamp((A.layQ(p.r,'floater')-.6)/.16);
+      // 技术定上限，一般意愿的后卫只在有明显空间时提前小半步。
+      const range=clamp((A.layQ(p.r,'floater')-.6)/.16)*clamp((touch-.7)/.8);
       if (!step || step.wp.length!==1 || step.floatSpeed<=1 || step.tk<=floatLimit ||
           step.tk>Math.min(4.88,floatLimit+1.95*range)) return;
       if (floatRoom(step,slide,true)<Math.max(1.4,K.bdR+.18,normalRoom+.35)) return;
+      // 沉退者可能在篮下停步。非首选的跑抛额外留出回扑时间。
+      const release=floatPoint(step.wp[0],step.floatSpeed,A.airTravel(K.floTi));
+      const jumpEdge=clamp((p.r.mid-A.layQ(p.r,'floater'))/.1);
+      if (touch<=1.5 && room(live,release,.18)<1.38+.65*clamp((1.55-touch)/.35)+.5*jumpEdge) return;
       return step;
     }
     const offer = (v, side, value, why, space=gap, stride=false, twoOnly=false) => {
@@ -6160,7 +6173,9 @@
         along>1.6 && cross<.72 && drop>1.82;
       const early=drift>=2.35 && skill>.48 && front>2.55 && drop>2.3 && dx*slide<0 && cross<1.62;
       const crossing=!early && drift>=2.35 && dx*slide<0 && cross<1.06;
-      const ordinary=crossing || early || drift<2.35 && (along<3.1 || f.d<3.85 || backing);
+      const rotating=touch>1.5 && running && f.fv>4 && f.fv>.85*p.speed &&
+        f.d>4.7 && front>2.6 && drift>=2.35 && Math.abs(dx)<2.35 && dx*slide<0 && cross<1.8 && dist(runner,H)<2.7;
+      const ordinary=rotating || crossing || early || drift<2.35 && (along<3.1 || f.d<3.85 || backing);
       if (aligned && space>=1.16 && (cross<.5 || drop>1.56) && front>.68 && front<=f.d+.4*skill && drop>1.32-.32*skill &&
           cross<1.06+1.46*skill && Math.abs(dx)<2.35 &&
           (ordinary || straight)) {
