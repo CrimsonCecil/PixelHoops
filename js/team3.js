@@ -697,6 +697,7 @@
     // 按开赛席位判定音效视角。换控、托管时 ctrl 会变，纯观战没有主队。
     const seat = o.local == null ? players[o.slots.findIndex(s => s.role === 'p1')] : local;
     T.localTeam = seat && seat.ctrl !== 'cpu' ? seat.tm : null;
+    T.screenVoice = null;
     T.callAt = null; // 新对局从零计时，上一场的要球冷却不能盖住本场的第一次呼应。
     Object.assign(T, { on: true, control, session: {}, steps:{count:0, last:-Infinity}, replay: o.replay !== false, pass: null, board: null, cnt: {}, m3n: {}, clock: o.clock == null ? 24 : o.clock, next: 0, checkNext: [0, 0], prev: {}, screenPrev: {}, k3: {}, inputs: {}, request: null, guardFrames:[], guardPads:[] });
     G.jumpRef = null;
@@ -1530,6 +1531,40 @@
     if (kind !== 'call' && last?.kind === 'call' && G.time - last.at < 0.25) return;
     if (kind !== 'call' && !pickCall(kind) && last?.to === to.id && pickCall(last.kind) && G.time - last.at < CALL_LIFE) return;
     G.teamAsk = { from: from.id, to: to.id, at: G.time, kind };
+  }
+  // 大脑直接执行掩护，不走旧版的 startPick / pickTick。只读已执行的我方跑位，
+  // 不创建掩护、不写举手时间。连续变向只报第一次拆开，避免反复喊顺下和外弹。
+  function managerScreenVoice(h, plans) {
+    const pick = T.pick, prev = T.screenVoice;
+    let s, kind;
+    if (h.hasBall && !h.action && !T.pass && !h.stun) {
+      if (pick && pick.h === h && !pick.offball && pick.s.screen3) {
+        s = pick.s; kind = 'screenReady';
+      } else if (!pick) {
+        for (const p of teams(h.tm)) {
+          const c = T.brain.last?.[p.id];
+          if (p === h || p.off || p.stun || p.action || !plans[p.id] || c?.kind !== 'move') continue;
+          if (c.route === 'roll' || c.route === 'pop') { s = p; kind = c.route; break; }
+          if (c.route === 'ballScreen' && c.forPlayer === h.id && (!s || prev?.s === p)) {
+            s = p; kind = 'pickComing';
+          }
+        }
+      }
+    }
+    const same = prev && prev.h === h && prev.acquired === T.acquired && prev.s === s && G.time - prev.last < CALL_LIFE;
+    if (!same || prev.kind !== kind) {
+      if (pickCall(G.teamAsk?.kind)) G.teamAsk = null;
+      if (!s) { if (prev) prev.kind = null; return; }
+      T.screenVoice = { h, s, acquired:T.acquired, kind, since:G.time, stage:same ? prev.stage : 0 };
+    }
+    const v = T.screenVoice;
+    v.last = G.time;
+    const stage = kind === 'pickComing' ? 1 : kind === 'screenReady' ? 2 : 3;
+    // 短暂改主意、尚未起步、刚踩停就离开的都不报。
+    if (v.stage >= stage || G.time - v.since < (stage === 1 ? .16 : .08) ||
+        (stage !== 2 && Math.hypot(s.vx, s.vy) < .5)) return;
+    v.stage = stage;
+    teamAsk(kind, s, h);
   }
   // 主机和访客都从比赛快照取声；同队无球真人也能听到自己队的战术。
   function teamAskFor(view, seat, sound = false) {
@@ -6444,6 +6479,7 @@
         plans = T.brain.step(current, dt);
         // 经理人全员由电脑控制。我方按已有跑位喊话，不写举手时间，也不给传球加分。
         const managerVoice = !!T.manager && current?.tm === 0;
+        if (managerVoice) managerScreenVoice(current, plans);
         if (current && (current.ctrl !== 'cpu' || managerVoice)) {
           for (const p of teams(current.tm)) if (p !== current && !p.off && plans[p.id] && !p.screen3) {
             const route = T.brain.last?.[p.id]?.route;
