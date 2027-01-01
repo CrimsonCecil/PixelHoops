@@ -2676,7 +2676,7 @@
     const sx=travel ? land.dx*travel : 0, sy=travel ? land.dy*travel : 0;
     // 小跳时按离地空间收住下压，髋和鞋一起升降，保留个人摆腿和脚尖角度。
     const sink = H*(.065*air+drop);
-    const z = base+vertical - Math.min(sink, pl.z*.31);
+    const z = base+vertical - Math.min(sink, pl.z*.27);
     let dz = (z-k.pelvis[2])*mix, lower=0;
     k.pelvis[0] += (sx-fx*back)*mix; k.pelvis[1] += (sy-fy*back)*mix; k.pelvis[2] += dz;
     // 脚向前送和双脚剪开分开算。保留两边的共同前摆，只收住过大的前后差。

@@ -14038,9 +14038,10 @@
     const twice=roll<clamp(.35+.43*power+.35*(stride-1)-.22*weight,.16,.88);
     const span=lost ? .48 : (twice ? .72+.22*power : .43+.13*power)*stride*(lateral ? .88 : back ? .94 : 1);
     const room=followSpace(pl,nx,ny,1.5*Math.min(span,1.06));
-    if (!lost && (room<.38 || distHoop(pl)<3.5)) {
-      // 短滞空后横漂残速更大，边线已放不下收步时，触地即制动。
-      if (moving && room<.38) { pl.vx*=.8; pl.vy*=.8; }
+    // 短滞空后横漂残速更大。留出约半个缓冲步的惯性距离，放不下完整一步时触地即制动。
+    const clearance = .38 + (moving ? .06*speed : 0);
+    if (!lost && (room<clearance || distHoop(pl)<3.5)) {
+      if (moving && room<clearance) { pl.vx*=.8; pl.vy*=.8; }
       return;
     }
     // 只有真实手臂接触或碰撞才可能失衡。造犯规倾向只改变收势，不参与哨声和判罚。
@@ -14235,7 +14236,7 @@
           const w=sm(p.shotExit);
           p.lean=lerp(a.fromBrace.lean,target.lean,w);
           p.tilt=lerp(a.fromBrace.tilt,target.tilt||0,w);
-        } else p.shotExit=Math.min(1,Math.sqrt((p.shotExit||0)**2+dt/(p.shotLand.follow ? .109 : .09)));
+        } else p.shotExit=Math.min(1,Math.sqrt((p.shotExit||0)**2+dt/(p.shotLand.follow ? .119 : .09)));
       } else if (settlingJumper(pl,a)) {
         const q=p.shotLand;
         p.shotPhase = Math.max(1,p.shotPhase) + dt/(q?.duration || .26);

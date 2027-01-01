@@ -1,4 +1,4 @@
-// node qa/jumper-elevation.cjs [C1.json] [--base=e4d01d9]
+// node qa/jumper-elevation.cjs [C1.json] [--base=893a6d9]
 // 浏览器中先载入 qa/new-shots.cjs。只布置起手，跑动、急停、接球与松键都走实机输入。
 (function(root) {
 'use strict';

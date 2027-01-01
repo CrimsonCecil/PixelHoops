@@ -138,6 +138,11 @@ for(const id of Object.keys(SF)) {
 for(const hz of [30,60,120]) for(const key of ['hboguemu01','curry','harden','durant','shaq','hbolma01']) {
   for(const error of [-.075,0,.075]) motion(key,'set',hz,{error});
 }
+// 小跳急停可先送球后离地。两种刻度顺序都要在远、近景真实绘制并检验。
+for (const key of ['jokic','shaq']) {
+  const r=motion(key,'pullup');
+  assert(r.beats.push<r.beats.jump && r.jumpT<=r.relT,key+' 低跳送球与离地');
+}
 const base=motion('sga'), brake=motion('sga','pullup'), tight=motion('sga','set',120,{guard:'front'});
 const late=motion('sga','set',120,{guard:'closeout'});
 assert.equal(brake.plant,'brake');
