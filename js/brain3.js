@@ -3261,7 +3261,8 @@
       const craft=dishSkill(p.t);
       const approach=drive && !downhill && d<4+.95*craft;
       // 活运外送同时需要控球和看人。两项都不够时，先护稳这一拍，再在双手合球时读传线。
-      if (approach && r.hnd+.24*craft<.52) return;
+      // 已决定吸引单补再分球时，保持对原接应人的观察，收步后再统一读防。
+      if (approach && (r.hnd+.24*craft<.52 || mem.drawRead && f<=mem.drawRead.until)) return;
       const rim=downhill || approach;
       const probe=out.route==='angle' && speed(p)>1.35 && d<6.8;
       if (!(drive || give || pick || probe)) return;
