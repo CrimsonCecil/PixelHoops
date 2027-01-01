@@ -632,7 +632,8 @@
         Math.min(eta * (0.51 + 0.43 * leading), 2.85 / Math.max(1, speed(q)));
       const beyond = !cut && !lob && arcMeet(q,arrival,t.vision,F);
       let foot = beyond || offset(project(q, lead), towards, oop ? 0.17 : lob ? 0.43 : 0);
-      if (leadSkill && (oop || bounce)) {
+      // 击地球要留出绕开防守人的横距。偏离攻筐轴超过 20 度的斜切仍按来球时的跑向领球。
+      if (leadSkill && (oop || bounce && run>Math.cos(Math.PI/9)*speed(q))) {
         const travel = Math.min(depth-(oop?1.25:1.8), run*eta);
         const aim = offset(q,towards,travel);
         foot = {x:foot.x+(aim.x-foot.x)*leadSkill, y:foot.y+(aim.y-foot.y)*leadSkill};
@@ -1727,7 +1728,13 @@
         defs.some(g=>g.visible && g.flight>.1 && g.z>.06 && dist(g,p)<2.24));
       // 起跳后改传外线须有实际封筐压力。侧后追兵跳得再高，也不能替代眼前的补防。
       const rimPressure=!p.gathering.airborne || depthAt<3.2 || cover.pressure>0 || attack.collapse>.2;
-      const reread=rimPressure && (drawn || meet && lift.raised);
+      // 收步时还在朝队友亮球，举过肩本身不说明防守已经扑来。
+      // 只排除这条新证据，起跳、夹击、补位、顺下以及原有的紧急分球照旧。
+      // 篮下已站人的收缩也可能很高。接应人仍被贴住且举球点没有压力时，保留本人终结。
+      const selling=p.shown>0 && p.gathering.foot && !attack.pinched && !attack.trapped &&
+        !jumpers.length && !closing && !line.leadCut && cover.pressure<.4 &&
+        (attack.collapse<.2 || !cover.pressure && width<=1.52);
+      const reread=rimPressure && (drawn || meet && lift.raised && !selling);
       let chosen;
       const offer = (value, why, prob, risk=0) => {
         if (!(prob>0)) return;
@@ -1765,7 +1772,20 @@
         }
       };
       // 已举过球且看见护筐人扑向自己，重新比较留给队友的机会。仍走原有合法传线、时钟和失手结算。
-      if (reread && lift.raised && !p.gathering.late && clock>arrival+.64 &&
+      // 收步与腾空共用一次举球读防。补位已扑到举球点时，重新看真正能接投或直接终结的出口。
+      const insideFeed=depthAt<2.95 && length<5.45 && Math.max(q.r.lay,q.r.dunk)>.69;
+      const catchFeed=depthAt>3.3 && depthAt<7.85 && touch>.69 && line.shotRoom>1.75;
+      const cleanFeed=lay && lift.raised && !line.canRecover && (insideFeed || catchFeed) &&
+        width>1.52 && space>1.95 && cost<.46 && line.passLine>line.passLimit+.16;
+      const commit=cleanFeed && !selling && rimPressure && (cover.pressure>.26 || closing || attack.pinched);
+      if (commit && clock>arrival+.66) {
+        const help=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .63 : 0);
+        const fit=insideFeed ? Math.max(q.r.lay,q.r.dunk) : touch;
+        const open=clamp((Math.min(space,width+.55)-1.75)/1.28);
+        const choice=(crowd?F.double:F.single)*F.bail()*(.66+1.7*craft)*(.72+.88*p.play.kick);
+        offer(1+.58*fit+.62*help+.55*open-.29*arrival-.2*p.r.lay,
+          '封盖已扑到举球点，传给能直接出手的队友',choice,help);
+      } else if (reread && lift.raised && !p.gathering.late && clock>arrival+.64 &&
           (depthAt<3.15 || depthAt<8.1 && line.shotRoom>1.52 && touch>.57)) {
         const pressure=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .68 : 0);
         const edge=.36*clamp((space-1.36)/1.3)+.38*pressure+.26*craft;
@@ -2745,6 +2765,52 @@
     });
   }
 
+  // 目标在侧面，当前速度仍可能先撞进胸口。只给这一步找切线，不换战术、传球目标或收球时机。
+  function steerDrive(view,out,defs,mates) {
+    const p=view.self, pace=speed(p), radius=view.physics.contact;
+    if (pace<2.1 || p.post || p.dead || p.stepped || out.command || out.via ||
+        !['angle','clear'].includes(out.route) || dist(p,H)>4.5) return;
+    const aim=axis(p,out.target);
+    // 只处理底线横切或顺底线回绕。正常外线运球、垂直攻筐及空侧有路时沿用原脚步。
+    if (Math.max(out.target.y,p.y+.25*Math.max(0,p.vy))<13.4-radius || p.y<11.8 || Math.abs(p.vx)<Math.abs(p.vy)*.9 && aim.y<.4) return;
+    const pinned=Math.abs(p.vx)>3*Math.abs(p.vy);
+    for (const q of defs) {
+      if (!q.visible || q.stun>0 || q.screened>0 || q.z>.05 || dist(q,H)<view.physics.chargeRadius) continue;
+      if (q.vy<=0 || (q.x-p.x)*p.vx<=0 || q.y>p.y+.3) continue;
+      const gap=dist(p,q);
+      if (gap<radius+.06 || gap>(pinned?3.25:2.6)) continue;
+      const u=axis(p,q);
+      if (u.x*Math.cos(q.face)+u.y*Math.sin(q.face)>-(pinned ? .1:.48) || scalar(p,u)<.06*pace ||
+          aim.x*u.x+aim.y*u.y<.63) continue;
+      // 转向需要时间。按当前速度与本拍意图估计近身交会，给防守人半步收速。
+      const vx=.6*p.vx+.4*pace*aim.x-.6*q.vx,vy=.6*p.vy+.4*pace*aim.y-.6*q.vy;
+      const t=clamp(gap*(vx*u.x+vy*u.y)/(vx*vx+vy*vy+.001),0,pinned ? .335:.25);
+      if (t<.05 || Math.hypot(gap*u.x-vx*t,gap*u.y-vy*t)>.94*radius) continue;
+      const side=Math.sign(u.x*p.vy-u.y*p.vx) || 1;
+      const slip=pinned ? offset(p,{x:Math.sign(p.vx),y:0}, -.9,-1.2*Math.sign(p.vx)) : offset(p,u,-.89,1.05*side);
+      if (dist(p,slip)<.45 || room(mates,slip,.18)<1 || defs.some(g=>g!==q && g.visible && dist(project(g,.16),slip)<1)) continue;
+      out.via=slip;
+      return;
+    }
+  }
+
+  // 内外假晃会先向侧面切一拍。只在正面贴防时试算前八帧，不因远处回防放弃已经能过肩的路线。
+  function inoutChest(view,p,mark,u,offset) {
+    const F=view.physics, gap=dist(p,mark), reach=F.contact+.56, dt=1/60, frames=8;
+    // 迎面补位也可能在起步内闯入贴身范围。仅扩展试算入口，仍须实际弧线与守将相交。
+    if ((gap>reach && dist(p,project(mark,frames*dt))>reach) || mark.z>.05 ||
+        (p.x-mark.x)*Math.cos(mark.face)+(p.y-mark.y)*Math.sin(mark.face)<.85*gap) return false;
+    const a={...F.inoutBase(),dx:u.x,dy:u.y,os:offset<0?-1:1};
+    let x=p.x, y=p.y;
+    for (let i=1;i<=frames;i++) {
+      const {vx,vy}=F.inoutStride(a,(i-1)*dt/a.T,i*dt/a.T,dt);
+      x+=vx*dt; y+=vy*dt;
+      const q=project(mark,.6*i*dt);
+      if (Math.hypot(q.x-x,q.y-y)<.79*F.contact) return true;
+    }
+    return false;
+  }
+
   function changePace(view, mem, mark, defs, mates, run) {
     const p = view.self;
     const { r, kit, hand } = p,
@@ -2838,6 +2904,7 @@
           roomAt = room(defs, target, 0.2);
         if (path < 0.43 || roomAt < 0.75 || lane(p, target, mates, 0.24, 0) < 0.65) continue;
         if (!retreat && meetsChest(p,u,defs)) continue;
+        if (kind==='inout' && inoutChest(view,p,mark,u,offset)) continue;
         // 比较后撤落点与当前防守人扑向的方向。能站稳并进射程才值得放弃前进路线。
         const release =
           retreat && depth > 3.85 && roomAt > gap + 0.38
@@ -4998,6 +5065,7 @@
       } else if (mem.glance) mem.glance.end=Math.min(mem.glance.end,f);
       if (out.kind==='finish' && !out.command) present(out,false);
       else if (out.kind==='move' && (!p.receiving && !open || d<4.6 && scalar(p,h)>.35)) present(out,false);
+      if (out.kind==='move') steerDrive(view,out,defs,mates);
       return out;
     }
     const holder = fresh.find((q) => q.hasBall);
@@ -6522,6 +6590,8 @@
         stepLiftDir: A.stepLiftDir,
         stepArc: A.stepArc,
         stepScoopLift: A.stepScoopLift,
+        inoutBase: () => A.inoutBase(h),
+        inoutStride: A.inoutStride,
         finishSteps: (plan,v) => A.finishSteps3(h,plan,v,0),
         contact: GM.K.bdR,
         chargeRadius: GM.K.foulChargeRA,

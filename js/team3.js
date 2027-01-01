@@ -5722,6 +5722,9 @@
       (brain.showNext??=[])[h.id]=h.ctrl==='cpu' ? r.end : now+.95;
     }
     if (r) {
+      // 合球已经选择高举护球时，朝侧翼的试探也走上盘。固定本次手势，避免伸到一半翻手。
+      if (a?.type==='layup' && a.highCarry && h.ctrl==='cpu' && !h.pose.showBall)
+        r.high=true;
       const t=(now-r.startAt)/(r.end-r.startAt);
       // 高水平传球手在收步时更快把球送到肩外，留出读防的时间。总时长和真人操作不变。
       const quick=a && h.ctrl==='cpu' ? clamp((PH.Brain3.dishSkill(h.tendency)-.52)/.48,0,1) : 0;
