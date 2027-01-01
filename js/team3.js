@@ -5558,6 +5558,8 @@
     const brain=T.brain, now=G.time, pose=h?.pose.showBall;
     if (!brain || !pose || pose.w<.34 || G.needClear || !h.hasBall) return;
     const cue=brain.offer;
+    // 收步时的 z 只表示步幅起伏。原地停球、活运推拍都不能当作已经收步。
+    const downhill=!pose.dribble && h.action?.inSteps && dist(h,hoop)<5.5;
     if (!cue || cue.owner!==h || cue.got!==T.acquired || cue.read) return;
     let best;
     for (const p of T.marks.keys()) {
@@ -5566,40 +5568,55 @@
           eye.seen[h.id]?.at!==now || dist(p,h)>3.1 || Math.abs(yawGap(bearing(p,h)-PH.headYaw(p)))>1.48 ||
           T.swap || p.ai.dm?.lapse>0 || now-(eye.reach?.at??-10)<1.15) continue;
       for (const q of passMates(h)) {
-        if (eye.seen[q.id]?.at!==now || Math.abs(yawGap(bearing(h,q)-pose.angle))>.87) continue;
-        const a=bearing(h,q), side=yawGap(a-bearing(h,hoop));
-        if (Math.abs(side)<.36 || dist(q,h)<.85 || segDist(p,h,q)>2.65) continue;
-        if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p) continue;
-        if (eye.support?.some(d=>dist(d,q)<1.35 || segDist(d,h,q)<.62)) continue;
-        const score=dist(p,h)+.42*segDist(p,h,q)+.4*(markOf(p)!==h);
-        if (!best || score<best.score) best={p,q,eye,score,a};
+        const seen=eye.seen[q.id];
+        if (!seen || now-seen.at>(downhill?.32:0) || Math.abs(yawGap(bearing(h,seen)-pose.angle))>.87) continue;
+        const a=bearing(h,seen), side=yawGap(a-bearing(h,hoop));
+        if (Math.abs(side)<.36 || dist(seen,h)<.85 || segDist(p,h,seen)>2.65) continue;
+        // 篮下优先由能守两路的人决定，补位已经站在篮筐和球之间时也能截球。
+        const front=downhill && dist(p,hoop)<dist(h,hoop)+.35 && segDist(p,h,hoop)<2.15;
+        if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p && !(front && dist(p,h)<1.8)) continue;
+        if (eye.support?.some(d=>dist(d,seen)<1.35 || segDist(d,h,seen)<.62)) continue;
+        const score=dist(p,h)+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-(front?1.4:0);
+        if (!best || score<best.score) best={p,q,eye,score,a,seen,front};
       }
     }
     if (!best) return;
-    const {p,q,eye,a}=best;
+    const {p,q,eye,a,seen,front}=best;
     if (cue.guard!==p || cue.outlet!==q || now-cue.seen>.04) {
       cue.guard=p; cue.outlet=q; cue.start=now;
     }
     cue.seen=now;
     const read=clamp(.58*p.tendency.read+.42*p.r.dcon,0,1);
-    if (now-cue.start<.026+.044*read) return;
+    if (now-cue.start<(front && pose.w>.5?.015+.022*read:.026+.044*read)) return;
     cue.read=true;
     const gamble=(p.arch.tend?.stl ?? 1)*(p.ai.dm?.gamble ?? 1);
-    const danger=dist(q,hoop)<3 || q.r.three>.73;
+    const danger=dist(seen,hoop)<3 || q.r.three>.73;
     const repeated=eye.reach?.owner===h && now-eye.reach.at<7;
-    const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read-(repeated?.21:0);
+    // 收球后球向外送比活球看人更有威胁，越会读球的人越能守住脚下。
+    const sell=front ? (.07+.14*pose.w+.06*danger)*clamp(1.48-read,.45,1) : 0;
+    const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
     if (bite<.43) return;
     const weight=bite<.62 ? .36 : clamp(bite+.18,.68,1);
-    const step=clamp(.57*dist(h,q),1.25,2.65);
-    const dx=h.x+Math.cos(a)*step-p.x, dy=h.y+Math.sin(a)*step-p.y;
+    const step=clamp(.57*dist(h,seen),1.25,2.65);
+    let dx=h.x+Math.cos(a)*step-p.x, dy=h.y+Math.sin(a)*step-p.y;
+    if (front) {
+      // 夹在两路之间时横跨一步去截球。向传球中点回跑会迎头撞上攻筐人。
+      const rim=bearing(h,hoop), ux=Math.cos(rim), uy=Math.sin(rim);
+      const side=Math.sign(ux*(seen.y-h.y)-uy*(seen.x-h.x));
+      if (side*(ux*(seen.y-p.y)-uy*(seen.x-p.x))<.28) return;
+      // 身体已经贴到、正随攻筐人退守时也要保留退速，不能突然迎面站定。
+      const retreat=p.vx*ux+p.vy*uy;
+      const along=dist(p,h)<1.52 && retreat>1.65 ? clamp(.22*retreat,.4,.9) : clamp(dx*ux+dy*uy,-.28,.54);
+      dx=along*ux-side*uy; dy=along*uy+side*ux;
+    }
     const len=Math.hypot(dx,dy);
     if (len<.24) return;
-    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight,x:dx/len,y:dy/len,weight};
+    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight,x:dx/len,y:dy/len,weight,front};
   }
   function shadePass(p,h,o) {
     const r=T.brain?.guardEyes?.[p.id]?.reach;
     if (!r || r.got!==T.acquired || G.time>=r.until || G.time<r.at || p.tm===G.off || G.phase!=='live' || p.action ||
-        p.stun>0 || p.z>.05 || o.a2 || T.board || T.swap ||
+        p.stun>0 || p.z>.05 || o.a2 || o.plantCharge || T.board || T.swap ||
         !(h===r.owner || T.pass?.from===r.owner && T.pass.t<=0)) return o;
     if (o.a1) {
       // 抢线后脚尖仍朝外。用眼前持球人的速度估算到达起跳点的横距，能追上就保留原封盖。
@@ -5613,6 +5630,8 @@
       return {...o,a1:false,mx:dx/len,my:dy/len};
     }
     const w=r.weight;
+    // 明确扑向传线时退出碎步，仍受体力、惯性和现有加速约束。
+    if (r.front && w>.78 && p.stam>15) o={...o,a3:false,sprint:true};
     return {...o,mx:(o.mx||0)*(1-w)+w*r.x,my:(o.my||0)*(1-w)+w*r.y};
   }
   // 不排队，不占用动作槽，不停止运球或延长收步。真出球、投篮和换权可随时打断。
