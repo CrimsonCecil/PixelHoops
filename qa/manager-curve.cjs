@@ -14,7 +14,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
     page.on('pageerror',e=>errors.push(e.message));
     page.on('response',r=>{
       const u=new URL(r.url());
-      if (r.ok() && u.search.includes('curve-v1')) files.add(u.pathname);
+      if (r.ok() && u.search.includes('curve-v2')) files.add(u.pathname);
     });
     page.setDefaultTimeout(live?90000:18000);
     await page.routeWebSocket('**/*',ws=>ws.close());
@@ -51,10 +51,31 @@ const path = require('node:path'), assert = require('node:assert/strict');
     await page.reload({waitUntil:'domcontentloaded'});
     await page.waitForSelector('[data-act=start]');
     assert.deepEqual(await lineups(),first);
-    await click('[data-act=start]');
-    await page.waitForFunction(()=>PH.game.G.mode==='t3' && PH.game.G.players.length===6);
-    assert.deepEqual(await page.evaluate(()=>PH.game.G.players.map(p=>p.arch.key)),first.team.concat(first.vs));
+    const ratings=[];
+    for (let i=0;i<5;i++) {
+      const r=await lineups();
+      ratings.push(r.away);
+      assert.equal(r.route[i],'总评 '+Math.round(sum(r.away)/3));
+      if (i<2) {
+        assert.ok(Math.abs(sum(r.away)-sum(r.home))<=3);
+        assert.ok(r.away.every(v=>v<80));
+      } else {
+        assert.ok(r.away.every(v=>v>=[80,83,86][i-2]));
+        assert.ok(Math.abs(sum(r.away)-[86,89,92][i-2]*3)<=1);
+      }
+      await click('[data-act=start]');
+      await page.waitForFunction(()=>PH.game.G.mode==='t3' && PH.game.G.players.length===6);
+      assert.deepEqual(await page.evaluate(()=>PH.game.G.players.map(p=>p.arch.key)),r.team.concat(r.vs));
+      if (i===4) break;
+      // 仅在新建的浏览器本地档案模拟晋级，故意跳过所有补强，保证末三站不受低分首发拖累。
+      assert.ok(await page.evaluate(()=>{
+        const m=PH.manager;
+        return m.finish(0,[21,18])?.win && m.choose(null);
+      }));
+      await page.reload({waitUntil:'domcontentloaded'});
+      await page.waitForSelector('[data-act=start]');
+    }
     assert.deepEqual(errors,[]);
-    console.log('PASS',origin,JSON.stringify(first),'同源、三轮选秀、锁定首站、刷新、实战六人');
+    console.log('PASS',origin,JSON.stringify({home:first.home,ratings}),'同源、三轮选秀、刷新锁定、五站进场六人');
   } finally { await browser.close(); await server?.close(); }
 })().catch(e=>{console.error(e); process.exitCode=1;});

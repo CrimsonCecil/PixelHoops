@@ -22,7 +22,12 @@ const seen = Array.from({length:5},()=>new Set()), trios = new Set(), years = ne
 const byClub = new Map(H.current.map(id=>[id,new Set()]));
 const points = row => row.reduce((n,k)=>n+a(k).ovr,0);
 const high = row => row.filter(k=>a(k).ovr>=80).length;
-let mixed = 0, equal = 0;
+const targetRatings = [76,78,86,89,92], floors = [0,0,80,83,86];
+function checkLate(row,i) {
+  assert.ok(row.every(k=>a(k).ovr>=floors[i]), JSON.stringify({i,row,ratings:row.map(k=>a(k).ovr)}));
+  assert.ok(Math.abs(points(row)-targetRatings[i]*3)<=1,JSON.stringify({i,row,total:points(row)}));
+}
+let mixed = 0, equal = 0, matched = 0;
 const played = new Set();
 M.sync();
 let previous;
@@ -56,7 +61,8 @@ for (let round=0; round<300; round++) {
     if (previous) assert.notEqual(logo,H.logo(club(previous[i][0])));
     clubs.add(logo);
     seen[i].add(logo);
-    assert.ok(Math.abs(M.average(row)-[76,78,80,83,86][i])<=1);
+    assert.equal(M.average(row),targetRatings[i]);
+    if (i>=2) checkLate(row,i);
     assert.ok(M.average(row)>last);
     last=M.average(row);
     assert.equal(M.stages[i].name,game.NBA[logo].name);
@@ -66,6 +72,7 @@ for (let round=0; round<300; round++) {
     }
   }
   assert.ok(withCurrent,'每届至少一队现役与历史合组');
+  const late = r.rivals.slice(2).map(row=>row.slice());
   const schedule = r.rivals.map(row=>H.logo(club(row[0])));
   // 定站后对照实际名单，不能拿已释放的预选卡或遗漏新对手来校验。
   const checkPack=()=>{
@@ -89,7 +96,11 @@ for (let round=0; round<300; round++) {
     played.add(ids(row).sort().join(','));
     assert.ok(row.every((k,j)=>H.logo(club(k))===schedule[i] && C.roles[j].pos.test(a(k).pos)));
     assert.equal(new Set(row.map(k=>a(k).edition || 'current')).size,3);
-    if (i || round%2===0) {
+    if (i>=2) {
+      checkLate(row,i);
+      assert.deepEqual(row,late[i-2],'晋级不会把达标的强队重新压到首发均分');
+    } else if (i || round%2===0) {
+      matched++;
       const delta = points(row)-points(r.team);
       if (!delta) equal++;
       assert.ok(Math.abs(delta)<=3,JSON.stringify({round,i,row,team:r.team,delta}));
@@ -124,8 +135,9 @@ for (let round=0; round<300; round++) {
 }
 assert.ok(played.size>1300,'匹配后仍须保留对手多样性');
 console.log('PASS 1500 组实际对手去除重复球员组合后',played.size);
-assert.ok(equal>=1323,'1350 组至少 98% 总分完全相等');
-console.log('PASS 首发总分相同',equal,'/1350，含跳过补强、按位置换人和替换最低分');
+assert.equal(matched,450);
+assert.ok(equal>=matched*.98,'前两站至少 98% 总分完全相等');
+console.log('PASS 首发总分相同',equal,'/450，后三站 900 组逐人达标，含跳过补强、按位置换人和替换最低分');
 assert.deepEqual(C.scout(C.get(),0).rivals,preview);
 assert.ok(seen.every(s=>s.size>=25));
 assert.ok([...byClub.values()].every(s=>s.size>=15),'每支队都应有多组不同球员');
@@ -158,3 +170,31 @@ assert.notDeepEqual(JSON.parse(JSON.stringify(next.get().rivals)),rivals);
 assert.ok(next.useProfile('local'));
 assert.deepEqual(JSON.parse(JSON.stringify(next.get())),migrated);
 console.log('PASS 同关再战、旧档迁移、重载、切换档案与街区之王隔离');
+
+// 旧版种子 705991 的弱首发与低分预选队。保持已确定的第二站，跳过补强也要升级后三站。
+const team=['shead','oliviermaxenceprosper','mwagner'];
+const oldRivals=[
+  ['y2026TOR_gdick','y1996TOR_hpincked01','traycejacksondavis'],
+  ['y2002LAC_hmaggeco01','y2010LAC_houtlatr01','y2022LAC_hwinslju01'],
+  ['y2008LAL_hcrittja01','y1997LAL_hkerseje01','laravia'],
+  ['y1978KCK_hmccaran01','y1982KCK_hgrunfer01','y1973KCO_hrileyro01'],
+  ['y1953PHW_hmccloja01','y2014GSW_draymond','y2010GSW_hrandoan01']
+];
+disk.setItem(M.key,JSON.stringify({...saved,team,rivals:oldRivals,wins:[{score:[21,18],team}]}));
+assert.ok(M.sync());
+assert.deepEqual([...M.opponent(M.get()).keys],oldRivals[1]);
+for (let i=2;i<5;i++) {
+  assert.ok(M.begin());
+  assert.ok(M.finish(0,[21,18]).win);
+  assert.ok(M.choose(null));
+  const row=M.opponent(M.get()).keys;
+  checkLate(row,i);
+  assert.equal(H.logo(club(row[0])),H.logo(club(oldRivals[i][0])));
+  if (i===2) {
+    assert.ok(M.begin());
+    assert.ok(M.finish(1,[10,21]));
+    assert.ok(M.choose(M.get().pack[0],0));
+    assert.deepEqual(M.opponent(M.get()).keys,row,'后三站失败补强不改变当前对手');
+  }
+}
+console.log('PASS 旧档保留已锁定对手，后续三站保留球队并提升评分');
