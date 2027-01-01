@@ -1716,7 +1716,22 @@
       const o = {}, w0 = sm(e / 0.05);
       if (k === 'fall') {
         const U = pl.knockUp != null && pl.knockUp > 0.4 ? pl.knockUp : D - 0.45;
-        if (e < 0.12) {
+        const foul = G0().foulStop;
+        if (foul?.charge && foul.id === pl.id) {
+          // 造撞人：双臂护胸，正面后坐，抬手示意换边。动作收在原停表内。
+          const sit = sm((e - .065) / .235), signal = sm((e - .255) / .16);
+          const flair = foul.take ?? .5;
+          Object.assign(o, {
+            lean: -.17 - .85 * sit + .59 * signal, tilt: sd * .08 * signal, yaw: sd * .24 * signal,
+            bob: .035 * (1 - sit), lS: .21, rS: .21,
+            lA: lp(.44, 1.64, sit), lB: lp(.78, .14, sit),
+            rA: lp(.44, 2.08, sit), rB: lp(.78, 1.02, sit)
+          });
+          setA(T, sd, { p:.6 + .72 * sit + (.87 + .55 * flair) * signal,
+            q:.1 + .5 * sit - .27 * signal, e:2.28 - 1.28 * sit - .77 * signal }, w0);
+          setA(T, -sd, { p:.6 + .72 * sit - .58 * signal,
+            q:.1 + .5 * sit + .45 * signal, e:2.28 - 1.28 * sit - .6 * signal }, w0);
+        } else if (e < 0.12) {
           // 撞击：整个人往后被掀，两臂往前上甩（失去平衡），被顶一侧的腿离地
           const u = sm(e / 0.12);
           Object.assign(o, { lean: lp(0.1, -0.78, u), tilt: 0.22 * sd * u, yaw: 0.3 * sd * u, bob: 0.05 * u });
@@ -3752,7 +3767,7 @@
     }
     if (trail.length) ctx.restore();
     const skA = pl.skAu && pl.skAu > PH.game.G.time, grA = !skA && pl.grabT && PH.game.G.time - pl.grabT < 0.36 && ((PH.game.G.time - pl.grabT) * 16 | 0) % 2 === 0;
-    if (pl.tkOn > 0 || skA || grA) {
+    if (!opts?.obscuresCharge && (pl.tkOn > 0 || skA || grA)) {
       // 主宰：身上一圈跳动的橙色火光描边；专属技能触发：金白色
       const Gt = PH.game.G.time, pu = 0.55 + 0.45 * Math.sin(Gt * 10 + pl.id);
       silx.globalCompositeOperation = 'source-over'; silx.clearRect(0, 0, SZ, SZ); silx.drawImage(spr, 0, 0);
@@ -3776,7 +3791,9 @@
     // 两边视角都用红队姓名的字色标记对手。
     silx.fillStyle = opts?.flash ? '#ffffff' : opts?.enemy ? curCol(PH.game.TEAMS[1].css) : '#15101f';
     silx.fillRect(0, 0, SZ, SZ);
-    ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
+    if (!opts?.obscuresCharge) {
+      ctx.drawImage(sil, ox - 1, oy); ctx.drawImage(sil, ox + 1, oy); ctx.drawImage(sil, ox, oy - 1); ctx.drawImage(sil, ox, oy + 1);
+    }
     ctx.drawImage(spr, ox, oy);
     if (pl.stun > 0.05 && !pl.pose.strip && (!pl.stunK || pl.stunK === 'off' || pl.stunK === 'bodyBump' || pl.stunK === 'passBump')) {
       const hp = proj(k.head[0], k.head[1], k.head[2] + 0.3);
@@ -5384,10 +5401,18 @@
         const near = extra && it.y < dk(duel3.x, duel3.y) + .5;
         if (near && duel3.zoom === 1) continue;
         if (p.ghosts && !extra) for (const g of p.ghosts) drawPlayer({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, h: p.h, col: p.col, id: p.id, stun: 0 }, { ghost: { c: p.col.ringCol, a: 0.42 * (1 - g.t / 0.22) } });
-        const la = extra ? 1 - (near ? 1 : .8) * duel3.zoom :
+        // 镜头在突破者正后方时，他会完全挡住坐地的防守人。只在两人投影重合时淡化前景。
+        const victimId = !RP && G.foulStop?.charge && G.foulStop.offender === p.id ? G.foulStop.id : p.chargeVictim;
+        const victim = victimId != null && G.players[victimId];
+        let cover = 0;
+        if (victim && victim.knock === 'fall' && it.y < dk(victim.x, victim.y)) {
+          const a = proj(p.x, p.y, 0), d = proj(victim.x, victim.y, 0);
+          cover = Math.min(1, victim.knockT / .14) * Math.max(0, Math.min(1, (.78 - Math.abs(a.x - d.x) / a.s) / .45));
+        }
+        const la = cover > 0 ? 1 - .80 * cover : extra ? 1 - (near ? 1 : .8) * duel3.zoom :
           RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;
         if (dim) { ctx.save(); ctx.globalAlpha = la; }
-        const r = drawPlayer(p, { rig: lightRigs?.[p.id], lighting: lightScene, loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
+        const r = drawPlayer(p, { obscuresCharge: cover > .1, rig: lightRigs?.[p.id], lighting: lightScene, loose: b.state === 'loose', flash: p.flash > 0, enemy: foeTeam != null && p.tm === foeTeam, ball: dim && la < 0.85 ? null : ball,
           carry: carry && p === hb ? b : null, interceptSnap, trail: RP ? null : { time: G.time, scene: G.players, view: G.mode } }); heads[p.id] = r.head;
         if (r.carried) ball = r.carried;
         if (dim) ctx.restore();

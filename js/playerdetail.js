@@ -231,7 +231,7 @@
       ${recentLine(model.a)}`;
   }
   function tendencies() {
-    const profile = GM.playProfile(model.a);
+    const profile = GM.playProfile(model.a), sample = GM.chargeSample(model.a);
     const skill = Math.round(100 * GM.stripSkill({arch:model.a, r:model.a}));
     return `<div class="pd-section-head pd-tendency-head"><h3>打法倾向 <b>0–100</b></h3><span>权重越高，偏好越强。数值不代表命中率。</span></div>
       <div class="pd-tendencies">${GM.playGroups.map(([name, items]) =>
@@ -240,7 +240,8 @@
           return `<dt>${esc(label)}</dt><dd data-tendency="${esc(key)}"><i aria-hidden="true" style="--value:${value ?? 0}%"></i><span>${value ?? '—'}</span></dd>`;
         }).join('')}</dl></section>`
       ).join('')}</div>
-      <p class="pd-note">切上篮技术 <b data-strip-skill>${skill}</b> / 100　倾向决定是否伸手，技术影响手速和碰球后能否切掉。</p>`;
+      <p class="pd-note">切上篮技术 <b data-strip-skill>${skill}</b> / 100　倾向决定是否伸手，技术影响手速和碰球后能否切掉。</p>
+      <p class="pd-note">造进攻犯规 · 经理人领防时提前站定接撞。NBA 常规赛 2016–17 至 2025–26，${sample ? '累计 ' + sample[2] + ' 次 / ' + sample[1] + ' 分钟，各赛季卡共用。' : '无样本，默认 50。'}</p>`;
   }
   function badges() {
     const all = model.badges;
