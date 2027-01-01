@@ -20,7 +20,10 @@ const ids = row => row.map(base);
 const preview = C.scout(C.get(),0).rivals;
 const seen = Array.from({length:5},()=>new Set()), trios = new Set(), years = new Set();
 const byClub = new Map(H.current.map(id=>[id,new Set()]));
-let mixed = 0;
+const points = row => row.reduce((n,k)=>n+a(k).ovr,0);
+const high = row => row.filter(k=>a(k).ovr>=80).length;
+let mixed = 0, equal = 0;
+const played = new Set();
 M.sync();
 let previous;
 for (let round=0; round<300; round++) {
@@ -53,7 +56,7 @@ for (let round=0; round<300; round++) {
     if (previous) assert.notEqual(logo,H.logo(club(previous[i][0])));
     clubs.add(logo);
     seen[i].add(logo);
-    assert.ok(Math.abs(M.average(row)-(80+3*i))<=1);
+    assert.ok(Math.abs(M.average(row)-[76,78,80,83,86][i])<=1);
     assert.ok(M.average(row)>last);
     last=M.average(row);
     assert.equal(M.stages[i].name,game.NBA[logo].name);
@@ -63,18 +66,36 @@ for (let round=0; round<300; round++) {
     }
   }
   assert.ok(withCurrent,'每届至少一队现役与历史合组');
-  const checkPack=()=>assert.ok(r.pack.every(k=>!used.has(base(k))));
+  const schedule = r.rivals.map(row=>H.logo(club(row[0])));
+  // 定站后对照实际名单，不能拿已释放的预选卡或遗漏新对手来校验。
+  const checkPack=()=>{
+    const all = [...r.rivals.flat(),...r.team,...r.reserves,...r.pack,'magicjohnson','jordan','shaq'];
+    assert.equal(new Set(ids(all)).size,all.length);
+  };
   for (let i=0;i<3;i++) {
     checkPack();
+    assert.ok(r.pack.every(k=>Math.abs(a(k).ovr-76)<=2));
     assert.ok(M.choose(r.pack[i]));
   }
   const first=M.begin().other;
+  assert.equal(high(first.keys),0);
   assert.ok(M.finish(1,[12,21]));
   checkPack();
-  assert.ok(M.choose(r.pack[0],'reserve'));
+  assert.ok(M.choose(r.pack[0],round%2===0?'reserve':0));
   for (let i=0;i<5;i++) {
     const {config,other}=M.begin();
-    if (i===0) assert.deepEqual(other,first);
+    if (i===0) assert.deepEqual(other,first,'再战补强不触发对手重抽');
+    const row=other.keys;
+    played.add(ids(row).sort().join(','));
+    assert.ok(row.every((k,j)=>H.logo(club(k))===schedule[i] && C.roles[j].pos.test(a(k).pos)));
+    assert.equal(new Set(row.map(k=>a(k).edition || 'current')).size,3);
+    if (i || round%2===0) {
+      const delta = points(row)-points(r.team);
+      if (!delta) equal++;
+      assert.ok(Math.abs(delta)<=3,JSON.stringify({round,i,row,team:r.team,delta}));
+      assert.ok(high(row)<=high(r.team));
+      assert.ok(Math.max(...row.map(k=>a(k).ovr))<=Math.max(...r.team.map(k=>a(k).ovr))+2,JSON.stringify({round,i,row,team:r.team}));
+    }
     assert.deepEqual(config.slots.slice(3).map(s=>s.arch),r.rivals[i]);
     if (round===0) {
       T3.start({...config,local:0,replay:false});
@@ -83,7 +104,16 @@ for (let round=0; round<300; round++) {
     }
     assert.ok(M.finish(0,[21,18]).win);
     checkPack();
-    assert.ok(M.choose(null));
+    const target = [80,83,86,89,92][i]+1;
+    assert.ok(r.pack.every(k=>Math.abs(a(k).ovr-target)<=1));
+    const locked=row.slice();
+    if (round%3===0) assert.ok(M.choose(null));
+    else if (round%3===1) assert.ok(M.choose(r.pack[i%3],i%3));
+    else {
+      const lowest = r.team.map(k=>a(k).ovr).indexOf(Math.min(...r.team.map(k=>a(k).ovr)));
+      assert.ok(M.choose([...r.pack].sort((x,y)=>a(y).ovr-a(x).ovr)[0],lowest));
+    }
+    assert.deepEqual(r.rivals[i],locked,'已过关阵容不变');
   }
   assert.equal(M.begin(),null);
   assert.equal(M.begin(true).other.name,'传奇明星队');
@@ -92,6 +122,10 @@ for (let round=0; round<300; round++) {
   previous=r.rivals;
   assert.ok(M.reset());
 }
+assert.ok(played.size>1300,'匹配后仍须保留对手多样性');
+console.log('PASS 1500 组实际对手去除重复球员组合后',played.size);
+assert.ok(equal>=1323,'1350 组至少 98% 总分完全相等');
+console.log('PASS 首发总分相同',equal,'/1350，含跳过补强、按位置换人和替换最低分');
 assert.deepEqual(C.scout(C.get(),0).rivals,preview);
 assert.ok(seen.every(s=>s.size>=25));
 assert.ok([...byClub.values()].every(s=>s.size>=15),'每支队都应有多组不同球员');

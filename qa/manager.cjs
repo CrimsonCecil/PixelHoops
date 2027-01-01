@@ -137,11 +137,11 @@ assert.equal(m.get().draftBoost,1);
 assert.ok(m.reset());assert.equal(m.get().draftBoost,1);
 for (let season=1;season<=3;season++) {
   const check=(target,range)=>assert.ok(m.get().pack.every(k=>Math.abs(game.ARCH[k].ovr-target)<=range));
-  check(78+Math.min(2,season),2);
+  check(76+Math.min(2,season),2);
   draft(m);
   for (let loss=1;loss<=3;loss++) {
     assert.ok(m.begin()); m.finish(1,[14,21]);
-    if (loss<3) { check(82+loss,1); assert.ok(m.choose(null)); }
+    if (loss<3) { check(80+loss,1); assert.ok(m.choose(null)); }
   }
   assert.ok(m.reset());assert.equal(m.get().draftBoost,2);
 }
