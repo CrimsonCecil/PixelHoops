@@ -5407,7 +5407,8 @@
         let cover = 0;
         if (victim && victim.knock === 'fall' && it.y < dk(victim.x, victim.y)) {
           const a = proj(p.x, p.y, 0), d = proj(victim.x, victim.y, 0);
-          cover = Math.min(1, victim.knockT / .14) * Math.max(0, Math.min(1, (.78 - Math.abs(a.x - d.x) / a.s) / .45));
+          // 前半拍先看撞人者收胸和找平衡，防守人坐地举手时再让出视线。
+          cover = Math.max(0, Math.min(1, (victim.knockT - .15) / .18)) * Math.max(0, Math.min(1, (.78 - Math.abs(a.x - d.x) / a.s) / .45));
         }
         const la = cover > 0 ? 1 - .80 * cover : extra ? 1 - (near ? 1 : .8) * duel3.zoom :
           RP ? (RP.rc && replay.lowA ? replay.lowA[p.id] : 1) : intro3 && intro3.A ? intro3.A[p.id] : 1, dim = la != null && la < 0.98;

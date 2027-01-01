@@ -3561,9 +3561,17 @@
     const nx = df.knockDx, ny = df.knockDy;
     const approach = driveSpeed || pl.vx * nx + pl.vy * ny;
     const retreat = df.vx * nx + df.vy * ny;
-    const power = powOf(pl), share = power / (power + powOf(df));
-    const slideSpeed = clamp(retreat + (approach - retreat) * share, 1.5, 4.8);
-    stopForFoul({ id: df.id, charge: true, offender: pl.id, take, slideSpeed });
+    const mass = chargeWeight(pl), target = chargeWeight(df);
+    const share = mass / (mass + target), closing = Math.max(0, approach - retreat);
+    // 双方分担同一次法向冲量。体重越大，防守人滑得越近，突破者损失的速度越多。
+    const transfer = retreat + closing * share, lost = closing * (1 - share);
+    const light = clamp((320 - target) / 160, 0, 1);
+    const distance = .60 + .21 * light + .39 * clamp((transfer - .9) / 3.4, 0, 1);
+    const across = pl.vx * ny - pl.vy * nx;
+    const side = Math.abs(across) > .3 ? Math.sign(across) : pl.pose.rA > pl.pose.lA ? 1 : -1;
+    stopForFoul({ id: df.id, charge: true, offender: pl.id, take, slideSpeed: distance / .24,
+      at: G.time, side, jolt: clamp(lost / 3.8, .25, 1), carry: clamp(approach - lost, 0, 4.5),
+      planted: pl.z <= 0 && pl.vz <= 0 ? G.time : null });
     return true;
   }
   // 手掌和前臂分别与举球手臂相交。沿两段骨骼取最近点，半径按手臂宽度，单位米。
@@ -3634,25 +3642,76 @@
     const dx = pl.x - other.x, dy = pl.y - other.y, d = Math.hypot(dx, dy) || 1;
     Object.assign(pl, { knock: 'fall', knockT: 0, knockD: 1.15, knockUp: 0.7, knockDx: dx / d, knockDy: dy / d });
   }
-  // 受撞倒地的平移动量独立于跑步。按倒地时钟积分，落座时还有余速，举手后滑停。
-  function chargeSlide(pl, foul, dt) {
-    const stop = .48, end = Math.min(stop, pl.knockT), start = Math.max(0, pl.knockT - dt);
-    if (end <= start || !foul.slideSpeed) return;
-    const step = foul.slideSpeed * (end - start) * (1 - (start + end) / (2 * stop));
-    const nx = pl.knockDx, ny = pl.knockDy, b = courtLines();
+  function chargeWeight(pl) {
+    const pounds = PH.measurements?.[playerIdentity(pl.arch)]?.[1];
+    return pounds > 0 ? pounds : 220 * Math.sqrt(pl.r.bw || 1);
+  }
+  function chargeTravel(pl, nx, ny, step, ignore) {
+    const b = courtLines();
     // 停表时常规场线与身体碰撞不再推进。按剩余空间截短同一条路径，不转向、不反弹。
     let room = step;
     if (nx) room = Math.min(room, ((nx > 0 ? b.x : -b.x) - pl.x) / nx);
     if (ny) room = Math.min(room, ((ny > 0 ? b.high : b.low) - pl.y) / ny);
     for (const q of G.players) {
-      if (q === pl || q.off || q.id === foul.offender) continue;
+      if (q === pl || q.off || q.id === ignore) continue;
       const x = q.x - pl.x, y = q.y - pl.y;
       const along = x * nx + y * ny, side = x * ny - y * nx;
       if (along > 0 && Math.abs(side) < K.bdR)
         room = Math.min(room, along - Math.sqrt(K.bdR ** 2 - side ** 2));
     }
-    if (room < step) foul.slideSpeed = 0;
     if (room > 0) { pl.x += nx * room; pl.y += ny * room; }
+    return room >= step;
+  }
+  // 两人动作共用停表时钟，普通制动只更新步态，不重复推进坐标。
+  function chargeSlide(pl, foul, dt) {
+    const stop = .48, end = Math.min(stop, pl.knockT), start = Math.max(0, pl.knockT - dt);
+    if (end <= start || !foul.slideSpeed) return;
+    const step = foul.slideSpeed * (end - start) * (1 - (start + end) / (2 * stop));
+    if (!chargeTravel(pl, pl.knockDx, pl.knockDy, step, foul.offender)) foul.slideSpeed = 0;
+  }
+  // 落地到换边最短仅有 .22 秒。滞空久时压缩落脚和回正，不延长停表。
+  function brakeClock(foul, time) {
+    if (foul.planted == null) return 0;
+    const available = Math.max(.22, .56 - (foul.planted - foul.at));
+    return Math.max(0, time - foul.planted) * (.56 / available);
+  }
+  // 等防守人也完成本帧位移再限制追身距离，避免球员槽位顺序决定能否多走一步。
+  function chargeBrake(foul, dt) {
+    const p = G.players[foul.offender], d = G.players[foul.id];
+    const t = G.time - foul.at, start = Math.max(0, t - dt), end = Math.min(t, .16);
+    const forward = start < end ? foul.carry * (end - start) * (1 - (start + end) / .32) : 0;
+    const plant = time => sm(clamp(brakeClock(foul, time) / .23, 0, 1));
+    const step = plant(G.time) - plant(G.time - dt);
+    const along = forward + step * .085;
+    const side = foul.side * (.12 + foul.jolt * .16) * step;
+    const dist = Math.hypot(along, side);
+    if (dist > 0) chargeTravel(p, (d.knockDx * along + d.knockDy * side) / dist,
+      (d.knockDy * along - d.knockDx * side) / dist, dist);
+  }
+  // 撞人者先收胸后仰，重心前栽，错步撑住。人在空中只收臂，落地后才迈步。
+  function chargeBrakePose(p, T, foul) {
+    const t = G.time - foul.at, s = foul.side, j = foul.jolt;
+    const air = foul.planted == null, e = brakeClock(foul, G.time);
+    const late = !air && foul.planted - foul.at > .25;
+    const pulse = (u, duration) => Math.sin(Math.PI * clamp(u / duration, 0, 1));
+    const recoil = pulse(t, .17), catchStep = air ? 0 : pulse(e - .055, .29);
+    const first = pulse(e - .025, late ? .26 : .19), second = late ? 0 : pulse(e - .20, .20);
+    const w = sm(clamp(t / .05, 0, 1)) * (1 - sm(late ? stridePhase(e, .20, .36) : stridePhase(e, .35, .52)));
+    const blend = (k, v) => { T[k] = lerp(T[k] || 0, v, w); };
+    blend('lean', .12 - (.38 + .36 * j) * recoil + (.38 + .32 * j) * catchStep);
+    blend('tilt', s * (.32 * catchStep - .15 * second));
+    blend('yaw', s * (.27 * recoil - .38 * catchStep + .16 * second));
+    for (const side of [-1,1]) {
+      const lead = side === s, arm = side > 0 ? 'aR' : 'aL', leg = side > 0 ? 'r' : 'l';
+      const lift = lead ? first : second, brace = lead ? second : first;
+      blend(arm+'p', .4 + 1.05 * recoil + (lead ? -.90 : .95) * catchStep + (lead ? .65 : -.5) * second);
+      blend(arm+'q', .34 + .44 * recoil + (.6 + .35 * j) * catchStep + .32 * second);
+      blend(arm+'e', .66 + .56 * recoil - .36 * catchStep);
+      if (air) continue;
+      blend(leg+'A', .31 + .88 * lift - .43 * brace + .25 * catchStep);
+      blend(leg+'B', .57 + .82 * lift + .28 * catchStep - .25 * brace);
+      blend(leg+'S', .15 + .24 * lift + .11 * catchStep);
+    }
   }
   function foulRecoil(pl, df, a, kind, made) {
     const dx = pl.x - df.x, dy = pl.y - df.y, fx = Math.cos(pl.face), fy = Math.sin(pl.face);
@@ -13367,13 +13426,15 @@
     shiftLoad(pl, steps, dt);
     if (pl.blkR) blkMove(pl);   // V3.9q 被盖帽后退 / 被扇倒
     const takingCharge = G.foulStop?.charge && G.foulStop.id === pl.id && pl.knock === 'fall';
+    const charging = G.foulStop?.charge && G.foulStop.offender === pl.id;
     if (!(a && ((a.type === 'dunk' && !a.done) || a.inSteps))) {
       if (takingCharge) {
         // 原步态速度仍按正常制动衰减，保留下一回合的步相，不再叠加到滑移。
         chargeSlide(pl, G.foulStop, dt);
-      } else { pl.x += pl.vx * dt; pl.y += pl.vy * dt; }
+      } else if (!charging) { pl.x += pl.vx * dt; pl.y += pl.vy * dt; }
       if (pl.z > 0 || pl.vz > 0) { pl.z += pl.vz * dt; pl.vz -= GP * dt; if (pl.z <= 0) { pl.z = 0; pl.vz = 0; } }
     }
+    if (charging && pl.z <= 0 && pl.vz <= 0) G.foulStop.planted ??= G.time;
     if (pl.pose.shotLand?.follow || pl.followOffset) followShotStep(pl,a,inp,dt);
     braceStep(pl, a, dt);
     if (pl.foulRecoil?.fall && pl.z === 0 && pl.vz <= 0) {
@@ -13423,7 +13484,7 @@
       !(b.state === 'pass' && b.lastTouch === pl.id) && PH.TUNE?.get('teamIdleTurn');
     const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
-    if (takingCharge) snap = true;
+    if (takingCharge || charging) snap = true;
     else if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) {
       const u = Math.min(1, a.t / a.T);
       tf = a.f0 + spinRot(a) * (a.spin ? spinPhase(SPIN_STYLES[a.spin].turn, u) : sm(u)); snap = true;
@@ -14882,6 +14943,10 @@
       const e = G.time - IG0.t0, o = celPose(IG0.ty, e), k = Math.min(1, e / 0.2, (IG0.T - e) / 0.2) * (IG0.subtle ? 0.55 : 1);
       const D = { aLf: 0, aRf: 0, reachL: 1, reachR: 1 };
       for (const n in o) if (n[0] === 'a' || n in D || (IG0.sync || IG0.subtle) && (n === 'lean' || n === 'tilt')) T[n] = lerp(T[n] ?? D[n] ?? 0, o[n], k);
+    }
+    if (G.foulStop?.charge && G.foulStop.offender === pl.id) {
+      chargeBrakePose(pl, T, G.foulStop);
+      return T;
     }
     const F = pl.foulRecoil || (pl.z > 0 && pl.contactFall?.kind === 'drop' ? pl.contactFall : null), elapsed = F ? G.time - F.at : 1;
     if (elapsed >= 0 && elapsed < 0.36) {
@@ -17434,6 +17499,7 @@
       stepOne(ps[i], inps[i], dt);
       if (pending && i===swipeHolder.id) for (const j of pending) stepOne(ps[j], inps[j], dt);
     }
+    if (G.foulStop?.charge && G.time > G.foulStop.at) chargeBrake(G.foulStop, dt);
   }
   function stepOne(p, input, dt) {
     updatePlayer(p, input || zeroInp(), dt);
