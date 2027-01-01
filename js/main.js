@@ -1275,6 +1275,10 @@
   function managerOver() {
     settleManager();
     const r = managerMatch.result;
+    // 结算面板只打开一次。等绝杀和回放结束，由本场真正投进制胜球（含罚球）的球员发声。
+    const scorer = G.players[G.lastScorer];
+    if (G.phase === 'over' && G.winner >= 0 && scorer?.tm === G.winner && !G.replay && !PH.tapeView.open)
+      PH.audio.vo(scorer.arch.key, 'win');
     $('over').classList.add('circuit-result');
     $('over-title').textContent = r.conflict ? '存档已更新' : r.exhibition ? '冠军表演赛' :
       !r.lives ? '本届结束 · 第 ' + (r.i+1) + ' 站' :

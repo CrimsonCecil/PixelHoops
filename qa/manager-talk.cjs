@@ -5,7 +5,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
  const {startServer}=await import('../tencent/server.mjs');
  const online=process.env.PH_GUANGZHOU==='1';
  const server=online?null:await startServer({port:0,host:'127.0.0.1',staticDir:path.resolve(__dirname,'..'),selfApi:true,dbFile:':memory:',turnSecret:'',turnHost:''});
- const browser=await chromium.launch({executablePath:process.env.CHROME_PATH||undefined});
+ const browser=await chromium.launch({args:['--mute-audio'],executablePath:process.env.CHROME_PATH||undefined});
  try{
   const origin=online?'https://106.52.182.254':'http://127.0.0.1:'+server.port,errors=[];
   const page=await browser.newPage({viewport:{width:1366,height:768},reducedMotion:'reduce',serviceWorkers:'block'});
@@ -39,6 +39,16 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     assert.deepEqual(r.body,[16,23,43]);
     assert.equal(await page.locator('#scorebar > #ml-call.ml-comic[data-side="'+side+'"]').count(),1);
   };
+  // 等开场跳球完成再造犯规和进球，否则跳球仍在接管比赛，判罚不会进入宣判阶段。
+  const startLive=async()=>{
+    await click('[data-act=start]');
+    assert.equal(await page.evaluate(()=>{
+      const g=PH.game.G;
+      if(g.intro)PH.game.introEnd();
+      for(let i=0;i<80 && (g.phase!=='live'||PH.T3.T.jump?.active());i++)window.advanceTime(100);
+      return g.phase;
+    }),'live');
+  };
   const statPops=()=>page.evaluate(()=>{
     const g=PH.game.G;
     g.spops=['pts','reb','ast','stl','blk'].map((k,i)=>({pid:i%2,k,n:i?1:3,t0:g.time}));
@@ -46,8 +56,13 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
     return [g.spops.length,...Array.from(document.querySelectorAll('#spops .spop'),el=>el.textContent)];
   });
   await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'getGamepads',{value:()=>[]});
     localStorage.setItem('ph_autofs','off');
-    localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],pack:null,coachPack:[23,4,10],wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
+    localStorage.setItem('ph_manager_v1',JSON.stringify({team:['curry','giannis','sengun'],reserves:[],pack:null,coachPack:[23,4,10],
+        // 与回放回归使用同一组对阵，避免随机队名和球员卡宽度改变气泡位置。
+        rivals:[['jerome','coward','edey'],['cade','drobinson','tolusmith'],['amen','durant','jsmith'],
+          ['y1986BOS_hjohnsde01','y1986BOS_bird','y1986BOS_mchale'],['y2005PHO_nash','y2005PHO_hmariosh01','y2005PHO_hstoudam01']],
+        wins:[],losses:0,plan:{core:-1,attack:'auto',defense:'auto'},last:null,exhibitions:0}));
   });
   const observe=async()=>{
     await page.waitForSelector('[data-hire]');
@@ -101,11 +116,7 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   });
   assert.equal(count,56);
   await page.evaluate(()=>window.advanceTime(17));
-  await click('[data-act=start]');
-  await page.evaluate(()=>{
-    if(PH.game.G.intro)PH.game.introEnd();
-    window.advanceTime(1500);
-  });
+  await startLive();
   await click('#gm-change');
   await click('#gm-break [data-plan=attack][data-choice=pick]');
   await click('[data-act=resume]');
@@ -170,10 +181,8 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await page.waitForTimeout(350);assert.equal(await page.evaluate(()=>calls.length),0);
   await click('[data-act=cancel-plan]');
   await page.evaluate(()=>{PH.audio.setVo(true);window.advanceTime(17)});
-  await click('[data-act=start]');
+  await startLive();
   await page.evaluate(()=>{
-    if(PH.game.G.intro)PH.game.introEnd();
-    window.advanceTime(1900);
     PH.managerStaff.clear();
     const g=PH.game.G;g.h5.score(g.players[3],2,'lay','上篮',false);
     window.advanceTime(1100);
@@ -233,14 +242,23 @@ const {chromium}=require(process.env.PH_PLAYWRIGHT||'playwright');
   await checkCall(1);
   await shot('duel-away');
   console.log('PASS duel',first,reply);
+  // 同一场结算多帧只能请求一次获胜录音，发言人必须是制胜球员。
+  const wins=await page.evaluate(()=>{
+    const g=PH.game.G,voices=[],vo=PH.audio.vo;
+    PH.audio.vo=(k,e,...a)=>{if(e==='win')voices.push(k);return vo(k,e,...a)};
+    g.score[0]=g.target-1;g.lastScorer=1;
+    g.h5.score(g.players[1],2,'lay','上篮',false);
+    window.advanceTime(3100);window.advanceTime(100);
+    return voices;
+  });
+  assert.deepEqual(wins,['giannis']);
   await page.emulateMedia({reducedMotion:'reduce'});
   await page.reload({waitUntil:'domcontentloaded'});
   await observe();
   await click('[data-hire="10"]');
   await page.evaluate(()=>window.advanceTime(17));
-  await click('[data-act=start]');
+  await startLive();
   await page.evaluate(()=>{
-    if(PH.game.G.intro)PH.game.introEnd();window.advanceTime(1400);
     const g=PH.game.G;g.stats[0].fga=(g.stats[0].fg||0)+1;window.advanceTime(34);
   });
   await page.waitForFunction(()=>calls.some(c=>c.includes('织件球衣')));

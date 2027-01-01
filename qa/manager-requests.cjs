@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const {start}=require('./brain-teamwork.cjs');
 require('../js/managerjump.js');
 const {T3,game:{G}}=PH,{T}=T3;
-const seen=new Set();
+const seen=new Set(), pick=['pickComing','screenReady','roll','pop'];
 for(const [seed,keys] of [
   [6060,['curry','jgreen','markkanen','holiday','lebron','robwilliams']],
   [6107,['nash','portis','porzingis','kgeorge','klay','jjj']],
@@ -16,7 +16,7 @@ for(const [seed,keys] of [
     const prior=G.teamAsk;
     T3.tick(1/60,{});
     const c=G.teamAsk;
-    if(!c || c===prior || !['open','cut','seal','corner'].includes(c.kind))continue;
+    if(!c || c===prior || !['open','cut','seal','corner',...pick].includes(c.kind))continue;
     const p=G.players[c.from], h=G.players[c.to];
     assert.equal(p.tm,0);
     assert.notEqual(p,h);
@@ -30,8 +30,18 @@ for(const [seed,keys] of [
     if(c.kind==='cut')assert(['cut','postCut'].includes(T.brain.last[p.id].route));
     if(c.kind==='corner'||c.kind==='open')assert(PH.game.isThree(p.x,p.y));
     if(c.kind==='seal')assert(PH.game.distHoop(p)<3.2);
+    if(pick.includes(c.kind)){
+      const route=T.brain.last[p.id];
+      if(c.kind==='screenReady'){
+        assert(p.screen3 && T.pick?.s===p && T.pick.h===h && !T.pick.offball);
+      }else{
+        assert.equal(route.kind,'move');
+        assert.equal(route.route,c.kind==='pickComing'?'ballScreen':c.kind);
+        if(c.kind==='pickComing')assert.equal(route.forPlayer,h.id);
+      }
+    }
     seen.add(c.kind);
   }
 }
-assert.deepEqual([...seen].sort(),['corner','cut','open','seal']);
+assert.deepEqual([...seen].sort(),['corner','cut','open','seal',...pick].sort());
 console.log('PASS: manager AI generated home-team voice requests',...seen);
