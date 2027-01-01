@@ -3396,6 +3396,10 @@
         continue;
       }
       if (!p.pose || Q && !Q.t3) continue;
+      // 已接稳后，亮球由双手持球骨骼接管。来球和真正送出的手势不能被试探覆盖。
+      if (p.hasBall && p.gather && !p.action && p.showBall && p.catchHold && !(b.cT>0)) {
+        delete p.pose.passHands; continue;
+      }
       // 背身单打时球本来就由骨骼双手夹住（updateBall 按手的位置摆球），这里不再扣手，否则手和球互相跟随会让球漂走
       if (p.catchHold && (p.post || !(p.hasBall && p.gather && !p.action && b.holder === p.id && b.state === 'held'))) p.catchHold = false;
       if (Q?.receive && (p.action || p.post || p.stun || p.off)) {
@@ -5787,6 +5791,9 @@
       // 最后一拍的推球随手上升，实际振幅仍受运球相位、腕速和回手约束。
       const rise=r.approach ? .22 : .37-.105*quick;
       const w=clamp(Math.min((t+.05)/rise,(1-t)/.42),0,1);
+      const hands=h.pose.passHands;
+      if (h.gather && !a && h.catchHold && hands?.t3 && !hands.send && !(G.ball.cT>0))
+        delete h.pose.passHands;
       h.showBall={x:r.x,y:r.y,w:w*w*(3-2*w),high:r.high};
     }
   }

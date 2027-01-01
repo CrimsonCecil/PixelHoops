@@ -702,8 +702,8 @@
     ['stlFinLo', 'def', '终结 控球保护起点', 0.55, 0, 1, 0.01, '控球不高于此值时不降低掏球率'],
     ['stlFinHi', 'def', '终结 控球保护终点', 0.85, 0, 1, 0.01, '控球达到此值时降至保护下限'],
     ['stlFinFloor', 'def', '终结 掏球保护下限', 0.08, 0, 1, 0.01, '精英控球的掏球概率倍率'],
-    ['stlFinMax', 'def', '终结 掏球上限', 0.55, 0, 1, 0.01, '终结掏球的基础上限，三对三切上篮另受专项技术影响'],
-    ['stlFinCpu', 'def', '终结 电脑掏球频率', 2, 0, 10, 0.1, '终结掏球频率，三对三切上篮只在读球时抽样一次'],
+    ['stlFinMax', 'def', '终结 掏球上限', 0.55, 0, 1, 0.01, '终结掏球的基础上限，三对三切上篮或扣篮另受专项技术影响'],
+    ['stlFinCpu', 'def', '终结 电脑掏球频率', 2, 0, 10, 0.1, '终结掏球频率，三对三切上篮或扣篮只在读球时抽样一次'],
     ['stlFumH', 'def', '终结 掉球控球门槛', 0.6, 0, 1, 0.01, '控球达到此值时不自行掉球'],
     ['stlFumP', 'def', '终结 掉球概率斜率', 0.167, 0, 1, 0.001, '每次终结概率为门槛减控球再乘此值'],
     ['stlFumT', 'def', '终结 掉球检查时刻', 0.08, 0, 0.3, 0.01, '收球起跳后多少秒检查一次'],
@@ -4990,8 +4990,8 @@
     return false;
   }
   // 判断手能不能到达这次持球点。投篮已经开始向上才走盖帽，最后一步以前只可能捅球。
-  function canSwipeLayup(d, p, a, b) {
-    if (a.alley || a.airBody?.blocking || a.shootingFoul || a.blocked || a.skill || a.sk ||
+  function canSwipeFinish(d, p, a, b) {
+    if (a.alley || a.oopCatch || a.airBody?.blocking || a.shootingFoul || a.blocked || a.skill || a.sk ||
         d.z > .05 || d.stun > 0 || p.chinT > G.time || d.off || b.z > d.h + .28) return false;
     if (Math.hypot(p.x-d.x,p.y-d.y) >= K.stlR) return false;
     const x = b.x - d.x, y = b.y - d.y;
@@ -5007,18 +5007,18 @@
     // AI 已预判收步且主动下手。抬腕途中若同侧手掌已经截到露出的球，沿用这次挥臂的判定。
     if (swipe?.type==='steal' && swipe.liveSwipe && swipe.t>=swipe.braceAt && !swipe.done && swipe.cutAt==null &&
         swipeSource.get(swipe)===a && d.anim==='steal' && d.pose.stealHand?.side===swipe.ready.side &&
-        p.hasBall && !a.released && !a.done && G.phase==='live' && canSwipeLayup(d,p,a,hp)) {
+        p.hasBall && !a.released && !a.done && G.phase==='live' && canSwipeFinish(d,p,a,hp)) {
       const palm=PH.dishRig(d)['hand'+swipe.ready.side];
       // 手掌深入到正常切球的目标点，或球确实在快速抬升时撞上掌面。前摇轻擦球面仍等主动下切。
       const gap=palmGap(palm,hp);
-      if ((gap<=SWIPE_DEPTH || gap<=PH.render.BALL_R && hp.z>swipe.liftThreshold) &&
+      if ((gap<=SWIPE_DEPTH || gap<=PH.render.BALL_R && (hp.z>swipe.liftThreshold || swipe.intercept && a.inSteps)) &&
           Math.hypot(...scoopLocal(d,palm).map((v,i)=>v-swipe.ready.local[i]))>.04) {
         // 这一拍手已经走完，不能再补一截距离。收步和举起的记账仍由调用处区分。
         resolveSteal(d,swipe,p,0);
       }
     }
     if (swipe?.type !== 'steal' || swipe.touched || swipe.cutShooter !== p.id || swipe.cutAt !== G.time ||
-        !p.hasBall || a.released || a.done || !canSwipeLayup(d,p,a,hp)) return false;
+        !p.hasBall || a.released || a.done || !canSwipeFinish(d,p,a,hp)) return false;
     // 最后一步和举球都以本帧实际球心为准，按同一只手的可见臂长解算。
     const side = swipe.swipe < 0 ? 'L' : 'R', rig = PH.dishRig(d);
     const target = toward3([hp.x,hp.y,hp.z],rig['sh'+side],SWIPE_DEPTH);
@@ -5038,6 +5038,11 @@
     if (left > 0) return false;
     swipe.touched = true;
     // 本帧只在真实触球后比较一次专项技术和护球，触及球不等于能把球切掉。
+    // 只是指尖擦过和正迎着球心切入不能等价。接触越正、球越低，对抗越有利。
+    if (a.inSteps && swipe.liveSwipe && swipe.cutChance>0) {
+      const solid=clamp((PH.render.BALL_R-gap)/.065,0,1)*clamp((p.h*.92-hp.z)/.51,0,1);
+      swipe.cutChance = Math.min(1,swipe.cutChance*(1+.5*solid));
+    } else if (!a.inSteps && swipe.liftChance!=null) swipe.cutChance=swipe.liftChance;
     if (rnd() >= swipe.cutChance) return false;
     swipe.poked = true; swipe.T = K.stlRecT;
     return true;
@@ -5051,7 +5056,7 @@
       const c = contestInfo(sh, df, inside ? 'in' : 'shot').c;
       const bm = inside ? K.ctBlkS * clamp(1 - K.ctBlkE * edge, K.ctBlkLo, K.ctBlkHi) * (kind === 'lay' && c >= 0.5 ? K.ctBlkH : 1) * (kind === 'lay' && a.dbl ? K.ctBlkD : 1) : 1;
       const mul = bm * (a.V ? a.V.blk : 1) * (kind === 'shot' && a.F && !a.V.hook ? (ptIs(sh, 'stretch') ? Math.min(1, a.F.blk) : a.F.blk) : 1) * (a.skill === 'tmac' && a.rise ? tmacRise(sh, df) : 1);
-      const cut = kind === 'lay' && !a.inSteps && touchSwipe(df, sh, a, hp);
+      const cut = inside && !a.inSteps && a.swipeAt===G.time && touchSwipe(df, sh, a, hp);
       if (!cut && !tryBlock(sh, df, kind, mul, inside ? Math.min(1, bm * K.ctChase) : null, hp, a, edge)) continue;
       a.blocked = true;
       df.action.contactPose = Object.assign({}, df.pose);
@@ -11404,7 +11409,7 @@
     const across = path === 'rake' ? -.24 : path === 'dig' ? -.11 : 0;
     let goal = rest;
     if (!a.done || impact) {
-      const w = sm(stridePhase(t, a.cutSpeed ? -.95*hit : 0, hit * .94));
+      const w = sm(stridePhase(t, a.intercept ? -2*hit : a.cutSpeed ? -.95*hit : 0, hit * .94));
       // 远侧球被躯干挡住时收在近侧髋前，起手脚不跟着球绕到人后。
       const close = path === 'jab' ? 0 : sm(clamp((.42-palmGap(sh,b))/.22,0,1));
       const target = stealShield(p,holder,b) ? toward3([holder.x,holder.y,b.z],sh,.20)
@@ -11413,6 +11418,15 @@
       local[0] -= a.swipe * across * arc;
       local[1] -= (path === 'jab' ? .16 : .06) * arc;
       local[2] += a.rising ? .24 * w : a.cutSpeed ? -.035 * arc : -up * arc;
+      if (a.readBall && (!a.rising || a.intercept) && !stealShield(p,holder,b)) {
+        // 收步球仍在移动。只用上两拍可见球位估下一拍，不读终结路线和举球终点。
+        const prev=a.readBall;
+        const n=Math.min(a.intercept ? 1.5 : 1,(a.intercept ? .26 : .19)/(Math.hypot(b.x-prev.x,b.y-prev.y,b.z-prev.z)||1));
+        const lift=a.intercept ? clamp((b.z-prev.z)*.75,0,.12)*clamp((p.h*.84-b.z)/.42,0,1) : 0;
+        const next=scoopLocal(p,[b.x+n*(b.x-prev.x),b.y+n*(b.y-prev.y),b.z+n*(b.z-prev.z)+lift]);
+        for (let i=0;i<3;i++) local[i]=lerp(local[i],next[i],.84*w);
+        a.readBall={x:b.x,y:b.y,z:b.z};
+      }
       if (impact || b.state === 'held' && (a.targetId == null || a.targetId === b.holder))
         goal = strideMix(rest, strideWorld(p, {f0:p.face}, local), w);
     } else if (a.release) {
@@ -11473,6 +11487,7 @@
   // 用同一个抢断动作和体力消耗。飞行中的传球引用不放进球员动作，避免联机快照循环。
   const stealPassSource = new WeakMap(), swipeSource = new WeakMap();
   // 同帧攻防按键只读帧初已有的上篮。防守人先后更新都不能提前预知本帧的新动作。
+  const swipeGap=[];
   let swipeReadAt, swipeHolder, swipeLift, swipeLeft;
   // 起手时认准实际持球人。协防换防只改变盯人分工，不把已挥出去的手改判给另一人。
   function stealTarget(pl, a) {
@@ -11501,6 +11516,7 @@
         if (pl.ctrl === 'cpu') pl.ai.cutAttempt = swipeLift;
         a.swipeT = stripTime(pl,target,b,gap,swipeLeft);
         // 最后一步快落地时先向上拦，不能等举球已完成才把手瞬移到球上。
+        a.exposed = swipeLift.inSteps ? clamp((target.h*.85-b.z)/.42,0,1)*clamp((swipeGap[pl.id]-gap+.04)/.28,0,1) : 0;
         a.liftLoad = clamp((b.z/pl.h-.52)/.22,0,1);
         a.closeLoad = clamp((1.08-gap)/.45,0,1);
         const craft = stripSkill(pl);
@@ -11509,9 +11525,18 @@
         const travel = (b.z-rig['hand'+side][2])/a.cutSpeed;
         a.swipeT = Math.max(a.swipeT,Math.min(travel,K.stlHitT));
         a.rising = !swipeLift.inSteps || swipeLeft <= a.swipeT + .04;
-        a.liveSwipe = pl.ctrl==='cpu' && pl.ai.cutPlan===swipeLift && a.rising;
+        a.liveSwipe = pl.ctrl==='cpu' && pl.ai.cutPlan===swipeLift;
         // 挥臂前段仍在调整手型。技术决定能提前多久稳住手掌，尚未发力时擦到球不能替代下切。
-        if (a.liveSwipe) a.braceAt = Math.max(0,a.swipeT-K.stlHitT*craft*craft);
+        if (a.liveSwipe) {
+          a.readBall={x:b.x,y:b.y,z:b.z};
+          // 从运球切入收球的阶段，趁球尚未箍紧先送肩，直接拦举球侧。
+          a.intercept = swipeLift.inSteps && (swipeLift.type==='dunk' || gap>1.05 && b.z>pl.h*.59);
+          if (a.intercept) a.cutSpeed += 1.65+1.4*craft;
+          a.braceAt = Math.max(0,a.swipeT-K.stlHitT*craft*craft);
+          // 两步间低球正迎面过来，伸手在前、等球入掌。只移动起手侧，仍只在真接触时结算。
+          if (a.intercept) a.braceAt=Math.min(a.braceAt,.035-.02*craft);
+          else if (!a.rising && b.z<pl.h*.9) a.braceAt=Math.min(a.braceAt,.035);
+        }
       }
       return;
     }
@@ -12339,6 +12364,8 @@
   }
 
   const holdingFinish = (p) => p.hasBall && p.action && (p.action.type === 'layup' || p.action.type === 'dunk') && !p.action.released && !p.action.done;
+  // 所有上篮和扣篮都走同一触球入口。读球和触球各自排除空接，防止回落到普通掏球。
+  const swipeFinish = a => a?.type==='layup' || a?.type==='dunk';
   // 喜不喜欢切球只进入 AI 选招。技术同时影响真人和电脑的手速及破坏持球的把握。
   function stripSkill(d) {
     const a=d.arch;
@@ -12357,43 +12384,48 @@
     return Math.min(base,Math.max(.032,Math.min(base*(1-.48*quick),short)));
   }
   // 看最后一步的落脚和球侧预判举球。只看一次，不知道对方会不会改传或拉杆。
-  function readLayupSwipe(d, p, a, difficulty, roll) {
-    if (d.ai.cutRead === a || (d.jbuf && G.time-d.jbuf < .3) || a.alley || a.airBody?.blocking ||
+  function readFinishSwipe(d, p, a, difficulty, roll, lead) {
+    if (d.ai.cutRead === a || (d.jbuf && G.time-d.jbuf < .3) || a.alley || a.oopCatch || a.airBody?.blocking ||
         a.shootingFoul || a.skill || a.sk || p.chinT > G.time || K.stlFinCpu <= 0 || d.stam < 12 || d.prev.a2) return false;
     const b = G.ball, gap = Math.hypot(d.x-b.x,d.y-b.y), shown = Math.hypot(d.x-p.x,d.y-p.y) - gap;
-    if (gap > 1.23 || shown < -.06 || (b.x-d.x)*Math.cos(d.face)+(b.y-d.y)*Math.sin(d.face) < .08) return false;
+    if (gap > 1.23+lead || shown < -.095 || (b.x-d.x)*Math.cos(d.face)+(b.y-d.y)*Math.sin(d.face) < .08) return false;
     const wall = clamp((d.r.blk-.55)/.33,0,1);
     // 近筐错位时，小个子等对手举高再起跳往往已经来不及。随身高差逐渐提前到收球步。
     // 这个读法只改变出手时机和意愿。仍须面对球侧且实际够球，不能穿身、追身或与跳封同时按下。
     const mismatch = clamp((p.h-d.h-.055)/.155,0,1) * clamp((3.95-distHoop(p))/1.1,0,1) * (1-.8*wall);
     let left = 0;
     if (a.inSteps) {
-      // 原地强起可没有跨步，等切到真实的举球动作再判断。
-      if (!a.wp?.[a.si]) return false;
-      left = a.wp[a.si].T-a.st + (a.si===a.wp.length-2 ? a.wp[a.si+1].T : 0);
+      // 原地扣篮没有迈步时间，按举球前的短窗口判断。
+      if (!a.wp?.[a.si] && !a.stand) return false;
+      left = !a.wp?.[a.si] ? 0 : a.wp[a.si].T-a.st + (a.si===a.wp.length-2 ? a.wp[a.si+1].T : 0);
       // 能压住举球点且对手擅长护球，等最后半拍。面对高个或外露的收步球，要给伸臂留时间。
       const highHand = clamp((d.h-p.h+.06)/.12,0,1);
       const ahead = clamp((shown-.27)/.18,0,1);
       const wait = clamp(highHand + (1-finishProtection(p))*.68,0,1) * (1-mismatch) * (1-ahead);
-      const gather = lerp(1.82,.58,wait);
-      if (a.si<a.wp.length-2 || left>K.stlHitT*gather) return false;
+      // 低球已送到身前时先迎着收步伸手，等举球再下手会错过触球点。
+      const lowBall = clamp((d.h*.95-b.z)/.37,0,1) * clamp((1.25-gap)/.33,0,1);
+      const gather = lerp(1.82,.58,wait) + lowBall*(.52+wait)*clamp((shown+.02)/.26,0,1) + lead*2;
+      if (a.si<(a.wp?.length||0)-2 || left>K.stlHitT*gather) return false;
     } else if (a.t > .065 || p.z > .32) return false;
     d.ai.cutRead = a;
     const preference = playProfile(d.arch).finishSwipe;
     // 球在近手侧、尚未越过胸口，先用手截住。能站在篮筐前护筐的人更愿意留在空中封盖。
-    const exposed = clamp((1.30-gap)/.42,0,1) * clamp((d.h*.97-b.z)/.26,0,1);
+    const exposed = clamp((1.30-gap+lead)/.42,0,1) * clamp((d.h*.97-b.z)/.26,0,1);
     const size = clamp((d.h-p.h+.10)/.10,0,1);
     const jumpValue = size * clamp((d.r.blk-.42)/.42,0,1) * clamp((d.r.blk-d.r.stl+.30)/.32,0,1);
     // 优先保留护筐手的起跳。错位、抢断强于封盖，或已经失去篮筐侧的位置，才更愿意伸手。
     const rimSide = clamp((distHoop(p)-distHoop(d)+.08)/.55,0,1);
-    const guard = (1-.78*wall) * (1-.45*jumpValue) * (1-.94*wall*jumpValue*rimSide);
-    const gamble = preference * (1 + exposed*(1-preference)) * guard;
+    const lowSide = clamp((d.h+.08-b.z)/.4,0,1) * clamp((shown+.23)/.3,0,1);
+    const block = (.45*jumpValue + .55*wall) * (.64+.36*rimSide) * (1-.42*lowSide*(1-wall));
+    const guard = (1-block) * (1-.78*wall*rimSide);
+    const intent = 1 - Math.pow(1-preference,1+exposed+lowSide*2.2+lead*4);
+    const gamble = intent * guard;
     const read = (1.05 + .82*exposed + .34*mismatch) * K.stlFinCpu * difficulty;
     // 对方已蹬地、球又快过肩时，矮个子失去原本的手位优势。来得及碰到低球才值得冒险。
     const low = clamp(left/.055,0,1);
     const rim = clamp((d.h-p.h+.02)/.15,0,1);
     const window = lerp(.28+.40*rim,.94,low);
-    const near = clamp((1.41-gap)/.29,.55,1);
+    const near = clamp((1.41-gap+lead)/.29,.55,1);
     return roll < gamble * clamp(read,0,window) * near;
   }
   function finishProtection(p) { return lerp(1, K.stlFinFloor, clamp((p.r.hnd - K.stlFinLo) / Math.max(0.001, K.stlFinHi - K.stlFinLo), 0, 1)); }
@@ -12818,15 +12850,15 @@
     }
   }
 
-  // 正常击球帧和预判举球途中的真实碰球共用同一笔对抗。这里只准备切上篮的概率，不提前抽取结果。
+  // 正常击球帧和预判举球途中的真实碰球共用同一笔对抗。这里只准备切上篮或扣篮的概率，不提前抽取结果。
   function resolveSteal(pl, a, df, dt) {
     a.done = true;
     const dd = Math.hypot(df.x - pl.x, df.y - pl.y);
     const source = swipeSource.get(a);
     if (source && (source !== df.action || !holdingFinish(df))) return;
     const read = df.hasBall ? stealRead(pl, df) : null, sg = stlDg(pl);
-    // 切上篮的终点人距必须等两人都移动完再量。此处只登记本帧的一次挥臂。
-    const strip = G.mode==='t3' && PH.T3?.T?.brain && holdingFinish(df) && df.action.type==='layup';
+    // 切上篮或扣篮的终点人距必须等两人都移动完再量。此处只登记本帧的一次挥臂。
+    const strip = G.mode==='t3' && PH.T3?.T?.brain && holdingFinish(df) && swipeFinish(df.action);
     if (df.hasBall && (strip || dd < K.stlR) && G.phase === 'live') {
       let ch = (K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd) * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
       const da = df.action;
@@ -12838,10 +12870,10 @@
       if (df.stam < ST.low) ch += K.stlLowSt;
       const finishing = holdingFinish(df);
       if (finishing) {
-        // 切上篮已经在选择时考虑护球，还必须实际触球。触球后仍保留控球和紧握徽章的保护。
+        // 切上篮或扣篮已经在选择时考虑护球，还必须实际触球。触球后仍保留控球和紧握徽章的保护。
         const protection = finishProtection(df);
         const base = K.stlFinB + K.stlFinS * (pl.r.stl - df.r.hnd);
-        // 主动切上篮有预备动作。临时从普通掏球撞上收步，仍沿用原来的保护系数。
+        // 主动切上篮或扣篮有预备动作。临时从普通掏球撞上收步，仍沿用原来的保护系数。
         const grip = source ? base + K.stlFinB*.65 : base*(strip ? Math.sqrt(protection) : protection);
         ch = grip * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
       } else ch *= read.pf;
@@ -12863,12 +12895,17 @@
       if (touched && !finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }
       const craft = strip ? stripSkill(pl) : 0;
       const hold = source ? .78+.22*finishProtection(df) : 1;
-      const ceiling = finishing ? Math.min(1,K.stlFinMax*(1+.54*craft*craft)) : K.stlMax;
-      const chance = ch * (1+1.85*craft) * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1);
+      // 同一只手已在球侧且球还没收到胸前时，借迎面动量破坏收球。离地后仍沿用切帽上限。
+      const exposed = source ? a.exposed : 0;
+      const ceiling = finishing ? Math.min(1,K.stlFinMax*(1+.54*craft*craft+.38*exposed)) : K.stlMax;
+      const chance = ch * (1+1.85*craft+.8*exposed) * CFG.stealMul * (tkIs(pl, 'def') ? K.stlTk : 1);
       const cap = ch === 99 ? chance : clamp(chance, 0, ceiling)*hold, roll = touched ? rnd() : null;
       if (sg) Object.assign(sg, { dd, read, da, ch, chance, cap, roll, finishing, sk: ch === 99, base: K.stlB0 + K.stlBS * pl.r.stl - K.stlBH * df.r.hnd, pick: bk(pl, 'pick', K.stlBdPick), tight: bk(df, 'tight', K.stlBdTight), chin: stealChinMul(df), low: df.stam < ST.low, tk: tkIs(pl, 'def'), fakeB, u: da && da.T ? da.t / da.T : 0 });
       if (strip) {
         a.cutChance = cap; a.cutDt = dt;
+        // 最后一脚离地与触球可能同帧，等双方移动完成再区分切帽和低位捅球。
+        if (exposed) a.liftChance = clamp(chance*(1+1.85*craft)/(1+1.85*craft+.8*exposed),
+          0,Math.min(1,K.stlFinMax*(1+.54*craft*craft)))*hold;
         // 动作更新先于球位。留到本帧举球位置确定后，和起跳封盖共用一个结算入口。
         a.cutShooter = df.id; a.cutAt = da.swipeAt = G.time;
         a.T = Math.max(a.t, stealMissTime(pl, dd, read));
@@ -15032,7 +15069,7 @@
         // 切收步球时蹬地送肩，手臂跟上即将抬起的球，避免掏到膝下。
         const rise = lunge*a.liftLoad;
         const tight = lunge*a.closeLoad;
-        T.stealDrive = .18*lunge + .10*rise - .08*tight;
+        T.stealDrive = .18*lunge + .10*rise - .08*tight + (a.intercept ? .12*(lunge-tight) : 0);
         T.bob += .12*lunge;
         T.lean = lerp(T.lean,.64-.34*a.liftLoad-.16*a.closeLoad,lunge);
         T.tilt = lerp(T.tilt,-.14*side,rise);
@@ -15522,7 +15559,7 @@
         if (fit) [b.x,b.y,b.z] = PH.dishRig(pl).ball;
       }
       if (a && !a.done && !a.released && (a.type === 'shot' || a.type === 'dunk' || a.type === 'layup')) trackShotContact(pl, a, b);
-      if (a?.inSteps && a.type === 'layup' && a.swipeAt === G.time && gatherSwipe(pl,a,b)) return;
+      if (a?.inSteps && swipeFinish(a) && a.swipeAt === G.time && gatherSwipe(pl,a,b)) return;
       if (a && !a.inSteps && !a.done && !a.released && (a.type === 'dunk' || a.type === 'layup')) {
         if (contactBlock(pl, a, { x: b.x, y: b.y, z: b.z }, a.type === 'dunk' ? 'dunk' : 'lay')) return;
         if (a.type === 'dunk') startDunkRimSlow(b, pl, a, dt);
@@ -16256,7 +16293,7 @@
     ['组织与传球', [['initiate','持球发起'],['create','外线自创'],['relay','接球转移'],['kick','突破分球']]],
     ['持球进攻', [['drive','面筐突破'],['pull','急停跳投'],['post','背身单打'],['pump','内线假投']]],
     ['无球配合', [['screen','主动掩护'],['roll','挡拆顺下'],['cut','空切接应'],['spot','外线落位']]],
-    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮'],['takeCharge','造进攻犯规']]],
+    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮或扣篮'],['takeCharge','造进攻犯规']]],
     ['篮板与外线', [['crash','冲抢前板'],['protect','保护后板'],['outlet','外弹接应'],['threeShot','三分出手']]]
   ];
   const playFields = playGroups.flatMap(([,items]) => items.map(([key]) => key));
@@ -17358,7 +17395,7 @@
     if (G.time > RX.until) RX.m = '';
     const kl = Math.min(1, D.lag * clamp(dq, 0.45, 1.35) * (DM.lapse > 0 ? 0.35 : 1) * (RX.m === 'press' ? 0.55 : 1) * dt);
     // 领防只跟上帧已显露的重心。沿用原有跟防反应与封盖时机，不读尚未选择的跨步。
-    const jab = leading && opt?.track && opp.pose?.stepFake && PH.jabPose?.(opp);
+    const jab = leading && opt?.track && (opp.pose?.stepFake || opp.jabFoot) && PH.jabPose?.(opp);
     ai.hx = lerp(ai.hx, track.x + (jab?.mx || 0) + track.vx * (track.lead ?? 0.12), kl);
     ai.hy = lerp(ai.hy, track.y + (jab?.my || 0) + track.vy * (track.lead ?? 0.12), kl);
     let hx = HOOP.x - ai.hx, hy = HOOP.y - ai.hy; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
@@ -17456,14 +17493,16 @@
     const sr = stealRead(pl, opp, contact, reading), awareness = clamp(G.diff / 2, 0, 1);
     const seek = 1 + awareness * (sr.timed ? K.stlAiWindow : -K.stlAiBad * (sr.moving ? 1 : sr.across));
     const angle = (1 + awareness * (sr.ballSide - sr.across * K.stlAiBad)) * lerp(K.stlAiPosFloor, 1, sr.pf);
-    const readLift = G.mode === 't3' && PH.T3?.T?.brain && oa?.type === 'layup';
+    const readLift = G.mode === 't3' && PH.T3?.T?.brain && swipeFinish(oa);
     // 持球人尚在身体距离之外，合球已经送到眼前也可以读。触球时仍受原人距和手臂限制。
-    const close = dd < K.aiStlD || (readLift && opt?.cutLayup && Math.hypot(b.x-pl.x,b.y-pl.y) < Math.min(K.aiStlD,1.1));
+    const lead = readLift && opt?.cutLayup && oa.inSteps && b.z<pl.h*.90 && dd>K.aiStlD ?
+      clamp(((opp.vx-pl.vx)*(pl.x-opp.x)+(opp.vy-pl.vy)*(pl.y-opp.y))/dd*.075,0,.4) : 0;
+    const close = dd < K.aiStlD+lead || (readLift && opt?.cutLayup && Math.hypot(b.x-pl.x,b.y-pl.y) < Math.min(K.aiStlD,1.23));
     const ready = opp.hasBall && (pl.dummy || !(DM.lapse > 0)) && D.steal > 0 && close && ai.stealCd <= 0 && !pl.action && pl.stun <= 0 && pl.cd <= 0 && pl.z <= 0;
     // 沿用终结防守的抽样节奏，是否选择切球只在举球那一拍判断一次。
     const finishRoll = ready && dd < K.stlR && holdingFinish(opp) ? rnd() : null;
     if (finishRoll != null && (readLift
-      ? opt?.cutLayup && !o.a1 && !opt.pursuit && readLayupSwipe(pl,opp,oa,D.steal,finishRoll)
+      ? opt?.cutLayup && !o.a1 && !opt.pursuit && readFinishSwipe(pl,opp,oa,D.steal,finishRoll,lead)
       : finishRoll < K.stlFinCpu * dt * clamp(K.stlFumH - opp.r.hnd, 0, 1) * D.steal * stealChinMul(opp))) {
       if (readLift) { ai.cutPlan = oa; ai.jumpAt = -1; ai.seenAct = oa; ai.willJump = false; }
       o.a1 = false; o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); return o;
@@ -17619,7 +17658,16 @@
   }
   const replayFlow = { noteSetup, madePlay, captureSounds, replayFrame, makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
   // 每个推进的逻辑帧录一份画面快照（只录渲染需要的字段，保留 12 秒）；回合死球时播放本回合最精彩的一次
-  function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: Object.assign({}, p.pose), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
+  // 回放不保存活动中的 action。把试探脚的支点、相对朝向和当帧进度冻结到已有脚步姿态。
+  function replayPose(p) {
+    const pose={...p.pose}, foot=p.jabFoot;
+    if (foot && foot.a===p.action) {
+      const {a,...anchor}=foot;
+      pose.stepFake={...anchor,f:anchor.f-p.face,u:clamp(a.t/a.T,0,1)};
+    }
+    return pose;
+  }
+  function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: replayPose(p), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
     sq: p.sq, armS: p.armS && p.armS.slice(), brPh: p.brPh, stam: p.stam, exr: p.exr, grip: p.grip, hasBall: p.hasBall, anim: p.anim,
     ghosts: p.ghosts && p.ghosts.length ? p.ghosts.map((g) => ({ x: g.x, y: g.y, z: g.z, face: g.face, pose: g.pose, t: g.t })) : null }; }
   function snapManagerP(p) {
@@ -17888,7 +17936,9 @@
     // 两队先后更新，起手时统一按帧初的步点判断能否在举高前下切。触球阶段仍看全员更新后的实际位置。
     swipeReadAt = G.time;
     swipeHolder = G.mode==='t3' && PH.T3?.T?.brain && G.ball.state==='held' ? G.players[G.ball.holder] : null;
-    swipeLift = swipeHolder && holdingFinish(swipeHolder) && swipeHolder.action.type==='layup' ? swipeHolder.action : null;
+    swipeLift = swipeHolder && holdingFinish(swipeHolder) && swipeFinish(swipeHolder.action) ? swipeHolder.action : null;
+    if (swipeLift) for (const d of ps) if (d.tm!==swipeHolder.tm)
+      swipeGap[d.id]=Math.hypot(d.x-swipeHolder.x,d.y-swipeHolder.y);
     swipeLeft = swipeLift?.inSteps && swipeLift.si===swipeLift.wp.length-1 &&
         distHoop(swipeHolder)<3.95 && !(swipeHolder.chinT>G.time) ? swipeLift.wp[swipeLift.si].T-swipeLift.st : 1;
     // 在任何人移动或被推挤前记下起点：只拦从场内往外的一步，已在界外的人要自己跑回来。
@@ -17899,7 +17949,7 @@
       l.x = p.x; l.y = p.y;
     }
     // 运球转上篮的同帧边界。若已有挥臂在这拍到达，先让持球人的起手实际生效，
-    // 再决定普通抢断还是需要验手球距离的切上篮。只推迟这次挥臂，不再推进第二次。
+    // 再决定普通抢断还是需要验手球距离的切上篮或扣篮。只推迟这次挥臂，不再推进第二次。
     const press = swipeHolder && !swipeLift && inps[swipeHolder.id];
     const starting = press && (press.a1 || press.a2 || swipeHolder.buf?.a1 || swipeHolder.buf?.a2);
     let pending;
@@ -19420,8 +19470,8 @@
     stlFinLo: ['终结护球 控球起点', '越小较低控球也开始获得终结护球保护；能力值，0–1'],
     stlFinHi: ['终结护球 满额控球门槛', '越小越容易获得最大终结护球保护；能力值，0–1'],
     stlFinFloor: ['终结护球 被掏倍数下限', '越大高控球终结者仍保留的被掏概率越多；1 = 无保护'],
-    stlFinMax: ['终结掏球 概率上限', '终结掏球的基础概率上限，三对三切上篮随专项技术最高增加 54%，总概率不超过 100%'],
-    stlFinCpu: ['终结掏球 电脑尝试频率', '越大电脑越常切低控球终结者，三对三切上篮每次动作只判断一次'],
+    stlFinMax: ['终结掏球 概率上限', '终结掏球的基础概率上限，三对三切上篮或扣篮随专项技术最多增加 54%，收步露球最多另增 38%，电脑正面切中低球最多再乘 1.5，总概率不超过 100%'],
+    stlFinCpu: ['终结掏球 电脑尝试频率', '越大电脑越常切低控球终结者，三对三切上篮或扣篮每次动作只判断一次'],
     stlFumH: ['终结掉球 控球门槛', '越大越多低控球终结者会自行掉球；能力值，0–1'],
     stlFumP: ['终结掉球 概率系数', '越大控球低于门槛的终结者越容易自行掉球；概率系数'],
     stlFumT: ['终结掉球 检查延迟', '越大收球后越晚检查自行掉球；秒'],

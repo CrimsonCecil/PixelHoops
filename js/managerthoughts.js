@@ -72,12 +72,14 @@
     const a = p.action, pass = T.pass, board = T.board;
     if (p.stun > 0) return '受阻';
     if (a?.type === 'dive') return '扑球';
-    if (a?.type === 'steal') return '抢断';
+    if (a?.type === 'steal') return a.cutSpeed ? '切球' : '抢断';
     if (a?.type === 'block' && !p.hasBall) return a.reb ? '抢板' : '封盖';
     if (pass?.from === p) return pass.route?.handoff ? '手递手' : pass.oop ? '传空接' : '传球';
     if (pass?.to === p) return pass.oop ? '空接' : '接球';
+    if (T.brain && !a && p.hasBall && p.gather && p.pose?.showBall?.w>.25 && !p.pose.passHands) return '假传';
+    if (T.brain && a?.kind==='jab' && a.type==='move') return '试探步';
     if (a?.type === 'airPass') return '传球';
-    if (a?.stepScoop) return '上下步挑篮';
+    if (a?.stepScoop) return '挑篮';
     if (a?.type === 'layup') return (T.brain && FINISHES[a.v]) || '上篮';
     if (a?.type === 'dunk') return '扣篮';
     if (a?.type === 'fake') return a.stepFake ? '虚步' : '假投';
