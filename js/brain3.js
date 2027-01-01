@@ -1727,7 +1727,11 @@
         defs.some(g=>g.visible && g.flight>.1 && g.z>.06 && dist(g,p)<2.24));
       // 起跳后改传外线须有实际封筐压力。侧后追兵跳得再高，也不能替代眼前的补防。
       const rimPressure=!p.gathering.airborne || depthAt<3.2 || cover.pressure>0 || attack.collapse>.2;
-      const reread=rimPressure && (drawn || meet && lift.raised);
+      // 收步时还在朝队友亮球，举过肩本身不说明防守已经扑来。
+      // 只排除这条新证据，起跳、夹击、补位、顺下以及原有的紧急分球照旧。
+      const selling=p.shown>0 && p.gathering.foot && !attack.pinched && !attack.trapped &&
+        !jumpers.length && !closing && !line.leadCut && attack.collapse<.2 && cover.pressure<.4;
+      const reread=rimPressure && (drawn || meet && lift.raised && !selling);
       let chosen;
       const offer = (value, why, prob, risk=0) => {
         if (!(prob>0)) return;
@@ -1770,7 +1774,7 @@
       const catchFeed=depthAt>3.3 && depthAt<7.85 && touch>.69 && line.shotRoom>1.75;
       const cleanFeed=lay && lift.raised && !line.canRecover && (insideFeed || catchFeed) &&
         width>1.52 && space>1.95 && cost<.46 && line.passLine>line.passLimit+.16;
-      const commit=cleanFeed && rimPressure && (cover.pressure>.26 || closing || attack.pinched);
+      const commit=cleanFeed && !selling && rimPressure && (cover.pressure>.26 || closing || attack.pinched);
       if (commit && clock>arrival+.66) {
         const help=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .63 : 0);
         const fit=insideFeed ? Math.max(q.r.lay,q.r.dunk) : touch;
