@@ -4417,10 +4417,11 @@
     return p.stunK === 'passBump' && p.z <= 0.05 && canBracePass(p) &&
       p.stun <= base + (p.stunT0 - base) * K.bdFlowPass * passFlow(p);
   }
+  const faceDribble = (kind, mv) => FACE_DRIBBLES.has(strideKind(kind, mv)) || kind === 'hesi';
   // 变向中可以随时读场。出球要等球弹回手边，后撤腾空、背身和上下步不能伪装成地面传球。
   function canPassFromMove(p) {
     const a = p.action;
-    return a?.type === 'move' && (FACE_DRIBBLES.has(strideKind(a.kind, a.mv)) || a.kind === 'hesi') &&
+    return a?.type === 'move' && faceDribble(a.kind, a.mv) &&
       liveCarrier(p) && !p.gather && !p.dribDead && !p.post && !p.uuShot && !a.postOrigin &&
       p.stun <= 0 && p.z <= .05 && !landLocked(p) && G.ball.z >= .27 * p.h;
   }
@@ -18570,7 +18571,7 @@
   }
   const T5API = { finishProtection, boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legendMid, legacyRoute, legacyRecovery, fireSkill,
-    rimRun, cbStart, passRecoveryReady, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
+    rimRun, cbStart, passRecoveryReady, faceDribble, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
