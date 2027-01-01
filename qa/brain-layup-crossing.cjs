@@ -3,6 +3,24 @@
 // 体力、时钟、动作历史与随机序列重置。此处只看进入的真实动作和碰撞，不复写原局判罚。
 'use strict';
 const assert=require('node:assert/strict');
+// 单独在子进程屏蔽 #692 新增的扣篮压迫估价，保留原有脚步时限和所有物理、裁判规则。
+// 主进程不改代码，复测完整的强弱护筐人与原有站位。两种运行有一项失败即退出。
+const isolated=process.argv.includes('--isolate-dunk-pressure');
+if(isolated){
+ const fs=require('node:fs'),Module=require('node:module'),target=require.resolve('../js/brain3.js');
+ const load=Module._extensions['.js'];
+ Module._extensions['.js']=(m,f)=>{
+   if(f!==target)return load(m,f);
+   const src=fs.readFileSync(f,'utf8'),gate='return dunkPressure(view,defs,pick);';
+   assert.equal(src.split(gate).length,2,'须仅隔离一个扣篮压迫估价入口');
+   Module._extensions['.js']=load;
+   m._compile(src.replace(gate,'return 0;'),f);
+ };
+ console.log('隔离扣篮压迫估价，核验原始收球与第一步');
+}else{
+ require('node:child_process').execFileSync(process.execPath,[...process.argv.slice(1),'--isolate-dunk-pressure'],{stdio:'inherit'});
+ console.log('全量实机规则，核验守筐、侧移与实际起扣');
+}
 const {begin}=require('./brain-handles.cjs');
 const {game,T3}=PH,{G,t5:A}=game,{T}=T3;
 const spots=[
@@ -34,7 +52,7 @@ const spots=[
     [5.4391, 10.59442, -1.70342, -4.6237, -1.92378]
   ]},
 ];
-function run(site,side,mode='',actor=site.keys[0]){
+function run(site,side,mode='',actor=site.keys[0],full=false){
  const keys=[actor,...site.keys.slice(1)];
  begin(keys,site.seed,'auto');A.checkStep(2);
  Object.assign(G,{time:30,phase:'live',off:0,score:[2,2],shotClock:16,chk:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
@@ -52,10 +70,21 @@ function run(site,side,mode='',actor=site.keys[0]){
  Object.assign(T,{marks,acquired:29,defTeam:1,nextPass:29.7,nextPick:29.5,cover:null,swap:null,lastPass:null,pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null});
  Object.assign(h,{gotT:29,catchDribbled:true,gaUsed:true,gather:false,dribDead:false,cd:0});
 
- let first,action,at,step,advance;
- for(let f=0;f<42 && G.phase==='live' && h.hasBall;f++){
+ let first,action,at,step,advance,reset=false,waited=false,travel=0,maxCost=0,startCost,nearest=Infinity,release;
+ for(let f=0;f<(full?115:42) && G.phase==='live' && h.hasBall;f++){
+   const {x,y}=h;
    T3.tick(1/60,{});
    const c=T.brain.last?.[0];
+   if(full && !action){
+     const cost=c?.options?.find(a=>a.kind==='finish')?.pressureCost ?? 0;
+     maxCost=Math.max(maxCost,cost);
+     if(h.action)startCost=cost;
+     travel+=Math.hypot(h.x-x,h.y-y);
+     if(c?.route==='reset')reset=true;
+     if(c?.kind==='wait')waited=true;
+     nearest=Math.min(nearest,Math.hypot(h.x-d.x,h.y-d.y));
+   }
+   if(h.action?.released)release=f;
    if(f===0){
      first=c?.route || c?.kind;
      advance=Math.hypot(h.x-site.pos[0][0]*side,h.y-site.pos[0][1]);
@@ -64,7 +93,7 @@ function run(site,side,mode='',actor=site.keys[0]){
      action=h.action?.type || 'pass';step=h.action?.v;at=f;
    }
  }
- return {actor,side,mode,first,action,at,step,advance,charge:!!G.foulStop?.charge};
+ return {actor,side,mode,first,action,at,step,advance,...(full?{reset,waited,travel,maxCost,startCost,nearest,release}:{}),charge:!!G.foulStop?.charge};
 }
 for(const side of [1,-1]){
  const [straight,base,soft]=spots;
@@ -72,7 +101,31 @@ for(const side of [1,-1]){
  console.table([closed,open]);
  assert(closed.first==='angle' && closed.advance>.02 && !closed.charge,'底线有人横切，先从侧面推进，不能停球硬撞');
  assert(open.first==='clear' && open.action==='dunk' && open.at<12 && !open.charge,'守将已经离开，保留直攻与反扣');
- assert(closed.action==='dunk' && closed.at>open.at && closed.at<32,'错开封堵后仍须及时起扣');
+ if(isolated){
+   assert(closed.action==='dunk' && closed.at>open.at && closed.at<32,'错开封堵后仍须及时起扣');
+ }else{
+   // 同一轨迹开局，只交换同队两名防守人的位置和对位。
+   const swap={...base,keys:[...base.keys]};
+   [swap.keys[3],swap.keys[5]]=[swap.keys[5],swap.keys[3]];
+   const wall=run(base,side,'',base.keys[0],true),guard=run(swap,side,'',base.keys[0],true);
+   console.table([wall,guard]);
+   for(const x of [wall,guard]){
+     assert(x.first==='angle' && x.advance>.02 && !x.waited && x.travel>1,
+       '保持运球移动，不能原地等防守走开');
+     assert(!x.charge && x.nearest>=game.K.bdR-.001,'持球切入时不得穿过守将或撞人');
+   }
+   assert(guard.action==='dunk' && guard.at>open.at && guard.at<32 && guard.startCost===0,
+     '后卫来不及回到起扣点，错开后应及时起扣');
+   assert(wall.reset && wall.maxCost>guard.maxCost && wall.at>guard.at && wall.travel>guard.travel,
+     '罗威能回到篮下，须保留运球、主动换角度');
+   if(!process.argv.includes('--profile') && side===-1){
+     assert(wall.action==='pass','默认镜像局罗威仍然卡在篮下，运开后实际传出');
+   }else{
+     assert(wall.action==='dunk' && wall.startCost===0 && wall.release>wall.at,
+       '守筐威胁解除后实际起扣并完成出手');
+   }
+ }
+
  if(!process.argv.includes('--profile'))continue;
  const hard=run(straight,side), free=run(straight,side,'drop');
  const wall=run(soft,side), still=run(soft,side,'still');

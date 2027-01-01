@@ -5596,10 +5596,11 @@
         const lead=front ? {x:seen.x+.17*seen.vx,y:seen.y+.17*seen.vy} : seen;
         if (eye.support?.some(d=>{
           const at=front ? {x:d.x+.16*d.vx,y:d.y+.16*d.vy} : d;
-          return dist(d,seen)<(pose.dribble?1.35:.92) || dist(at,lead)<(front?.95-.18*craft:1.35) || segDist(at,h,lead)<(front?.33:.62);
+          return dist(d,seen)<(pose.dribble?1.35-(front?.38*craft:0):.92) || dist(at,lead)<(front?.95-.18*craft:1.35) || segDist(at,h,lead)<(front?.33:.62);
         })) continue;
         // 还隔着两三步、持球人正快速靠近时先守篮下。能摸到传线后再抢，不在外圈提早扑空。
         const gap=dist(p,h), close=((h.x-p.x)*(p.vx-h.vx)+(h.y-p.y)*(p.vy-h.vy))/Math.max(.1,gap);
+        if (front && gap>1.65+.26*p.h && close>.6) continue;
         if (front && close>(pose.dribble?2.4:1.8) && gap>1.47+.36*p.h && segDist(p,h,seen)>1.12) continue;
         const score=gap+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-
           (front?1.4:0)+.6*Math.abs(yawGap(a-pose.angle));

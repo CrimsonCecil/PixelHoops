@@ -436,6 +436,9 @@
       const pace = scalar(g, path);
       if (oop && ahead > 0 && ahead < length && len(x, y) < 1.6 && pace > 2.3 && dist(g, H) < dist(q, H)) {
         const meet = clamp(((foot.x - g.x) * g.vx + (foot.y - g.y) * g.vy) / speed(g) ** 2, 0, time + 0.1);
+        // 贴着内肩并跑的人若先到半步，可以在接球点正前方收脚。只认此刻看得见的对位。
+        if (g.visible && !g.flight && !g.stun && !g.screened && pace>=scalar(q,path) &&
+            ahead>.3 && meet+.04<time && dist(project(g,meet),foot)<1.1) return true;
         const span = clamp((g.h - 1.9) / 0.28) * g.r.blk;
         // 看见吊球后还能收一步。反应和蹬地各留出时间，补位估计只取最初一小步。
         const adjust = clamp(meet - 0.16, 0, 0.2);
@@ -3916,7 +3919,8 @@
         mates.some((q) => q.id === screen.s && !q.visible && q.age <= 2 &&
           dist(q, H) < d + 1 && scalar(q, axis(q, H)) > 2);
       // 转头找人时若仍有防守人位置不明，先运近看清再收直线两步。保留原有侧移、传球和近筐终结。
-      const blindStride = scan && defs.length<3 && read?.v==='normal' && read.steps?.wp.length===2;
+      const blindStride = scan && read?.v==='normal' && read.steps?.wp.length===2 &&
+        (defs.length<3 || defs.some(q=>q.age>14 && dist(q,H)<3.8));
       const gatherRead = read?.approach || pendingRoll || blindStride ? null : read;
       const gather = gatherRead || p.finishPick;
       const cost = gatherRead ? gatherRead.cost : gather ? assess(gather) : 0;
