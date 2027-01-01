@@ -1722,7 +1722,7 @@
     if (!tr) PH.audio.play('crowdIn');
     stage.classList.toggle('intro', !!G.intro);
     screen = 'play'; paused = false; PH.input.clearSys(); PH.input.flush(); clearPf();
-    show('tbpass', false); show('tbscreen', false); show('tbbounce', false); show('tblob', false); show('tballey', false);
+    show('tbpass', false); show('tbscreen', false); show('tbbounce', false); show('tblob', false); show('tballey', false); show('tbshow', false);
     show('btn-restart', true); show('btn-again', true);
     show('menu', false); show('king', false); show('picker', false); show('pause', false); show('over', false); show('help', false); show('hud', true); show('touch', isTouch); show('shotcard', false);
     show('scorebar', !tr); show('trainbar', tr); show('btn-panel', tr);
@@ -1867,6 +1867,7 @@
         row('右摇杆', '快拨做动作，长推投篮，防守向上举手', ['右 Shift + 方向键']) +
         head('3V3 团队配合') +
         row('传球 / 要球 / 防守切人', '同方向点按选近、长按选远。传出后按住做传切。全队模式接球自动切人，防守可手动切人', ['O']) +
+        row('假传真上', '持球时朝队友点按假传，随后继续突破或按 K 终结。收步时也能做，想真传随时按 O。手柄按下左摇杆', ['G', 'L3']) +
         row('假投真传', '按住 J 起投，球离手前按传球。轻点 J 做假动作时也能传，方向回中自动选队友', ['O', 'N', 'I']) +
         row('击地 / 手递手', '贴近队友时手递手。无球按住掩护，防守按住站定', ['N']) +
         row('高吊 / 空接', '单击高吊，双击抛空接。无球切入时单击要空接', ['I']) +
@@ -3057,6 +3058,7 @@
         show('tbalt', off && !offBall); show('tbscreen', offBall);
         for (const id of ['tbbounce', 'tblob']) show(id, t3 && off && !offBall);
         $('tballey').textContent = offBall ? '要空接' : '空接';
+        show('tbshow', t3 && off && !offBall && !ft);
         show('tballey', t3 && off && !oop && !ft);
       }
     }
@@ -3470,7 +3472,7 @@
     screen = 'play5'; paused = false; over5Shown = false; h5 = {}; fdReset(); PH.input.clearSys(); clearPf();
     show('menu', false); show('picker', false); show('pause', false); show('over', false); show('over5', false); show('help', false);
     show('hud', false); show('hud5', true); show('touch', isTouch && opts.side >= 0); show('shotcard', false); show('train', false); show('banner', false); show('campanel', false); stage.classList.remove('panel');
-    show('tbscreen', false); show('tbbounce', false); show('tblob', false); show('tballey', false);
+    show('tbscreen', false); show('tbbounce', false); show('tblob', false); show('tballey', false); show('tbshow', false);
     show('btn-cam', true); show('btn-disp', true); show('btn-box5', true); show('box5', false); PH.box5.reset(); b5Pause = false;
     $('btn-restart').textContent = '重新开始'; $('btn-resume').textContent = '继续比赛';
     for (let i = 0; i < 2; i++) { const tm = T5.T.tm[i]; $('h5n' + i).textContent = tm.name; $('h5t' + i).style.setProperty('--tc', tm.col.ui); $('h5t' + i).classList.toggle('me', opts.side === i); }

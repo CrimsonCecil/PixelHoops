@@ -121,7 +121,7 @@
     const gp = !lock.on && pads()[0];
     return gp && !blockedPad[gp.index]?.[5] && gpBtn(gp, 5) ? 'AB' : null;
   }
-  const ACTION3 = [...P1.a1, ...P1.a2, ...P1.a3, ...P1.post, ...K3.A, ...K3.B, ...K3.Y, ...K3.RB, ...K3.LB, 'KeyH'];
+  const ACTION3 = [...P1.a1, ...P1.a2, ...P1.a3, ...P1.post, ...K3.A, ...K3.B, ...K3.Y, ...K3.RB, ...K3.LB, 'KeyH', 'KeyG'];
   // 接管新球员时，移动和加速保持连续；共用的动作键与右摇杆必须先松开，才会触发新动作。
   function rearm3() {
     touchCatchTap = false; catchId = null;
@@ -133,11 +133,11 @@
     const gp = lock.on ? null : pads()[0];
     if (gp) {
       const b = blockedPad[gp.index] || (blockedPad[gp.index] = {});
-      for (const i of [0, 1, 2, 3, 4, 5, 6, 11]) if (gpBtn(gp, i)) b[i] = true;
+      for (const i of [0, 1, 2, 3, 4, 5, 6, 10, 11]) if (gpBtn(gp, i)) b[i] = true;
       if (Math.hypot(gp.axes[2] || 0, gp.axes[3] || 0) >= 0.3) rsBlocked3 = true;
     }
     rsOn[0] = false;
-    for (const k of ['a1', 'a2', 'a3', 'alt', 'pass', 'screen', 'bounce', 'lob', 'alley']) if (touch[k]) blockedTouch[k] = true;
+    for (const k of ['a1', 'a2', 'a3', 'alt', 'pass', 'screen', 'bounce', 'lob', 'alley', 'showBall']) if (touch[k]) blockedTouch[k] = true;
   }
   function read5(noTouch, layout = K5) {
     const o = { lx: 0, ly: 0, rx: 0, ry: 0, A: false, B: false, X: false, Y: false, LB: false, RB: false, LT: false, RT: false, hesi: held(['KeyH']), menu: false, view: false, dU: false, dD: false, dL: false, dR: false, pad: false };
@@ -178,6 +178,8 @@
     R.LT ||= held(P1.post) || (!onBall && dribble);
     const o = { mx: R.lx, my: R.ly, sprint: R.RT, a1: false, a2: false, a3: false, dribble: false, hesi: false, post: false, dx: 0, dy: 0, rsPad: !!R.rsPad };
     o.k3 = { A: R.A, B: R.B, X: R.X, Y: R.Y, LB: R.LB, RB: R.RB, LT: R.LT };
+    const showPad=samplePads.get(R);
+    if (onBall && (held(['KeyG']) || showPad && padBtn(showPad,10) || touch.on && touchBtn('showBall'))) o.k3.showBall=true;
     const gp = samplePads.get(R), ga = gp ? [gp.axes[2] || 0, -(gp.axes[3] || 0)] : [0, 0];
     if (gp) samplePads.set(o, gp);
     const [rx, ry] = Math.hypot(ga[0], ga[1]) >= 0.05 ? ga : [R.rx, R.ry], rm = Math.hypot(rx, ry), rk = rm < 0.5 ? 0.5 / rm : 1;
