@@ -5336,26 +5336,41 @@
     const z = clamp(Math.max(hd[2], hp.z) + .05, HOOP.z + K.pinZLo, Math.min(3.88, HOOP.z + K.pinZHi));
     // 普通护筐保留原来的近手判定线，避免板面校准让已有的正侧面钉板变成侧扇。落点统一用实际板面。
     const pressLine = a.pursuit ? GLASS_Y : 12.57;
-    if (hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && pressLine - hd[1] <= K.pinReach &&
-        Math.abs(nearX * side + HOOP.x - hd[0]) <= .45 && z - hd[2] <= K.pinHand)
-      return { x: HOOP.x + nearX * side, y: GLASS_Y, z };
+    // 追防人仍向板前进，只预估离手前 25 毫秒的肩部位移。
+    const push = a.pursuit ? Math.max(0, df.vy) * Math.min(K.pinT, .025) : 0;
+    const close = hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && pressLine - hd[1] <= K.pinReach + push &&
+      Math.abs(nearX * side + HOOP.x - hd[0]) <= .45 && z - hd[2] <= K.pinHand;
+    if (!a.pursuit) return close ? { x: HOOP.x + nearX * side, y: GLASS_Y, z } : null;
 
-    // 只有真正从后肩追上、挥向玻璃的这次上篮或扣篮才有第二条球路。低手、横扫或逆向仍扇向侧翼。
-    if (hd[1] > hp.y + PH.render.BALL_R * .65 || st !== 'chase' || !a.pursuit || a.targetId !== sh.id || a.reb || a.rbS || kind === 'shot' ||
-        distHoop(sh) >= K.pinChD || hp.z + PH.render.BALL_R < HOOP.z + K.pinChZ || df.vy <= 0) return null;
+    // 真追帽沿板面法线发力。低球只为越过篮圈略向外让，高球不再强行绕到板角。
+    if (st !== 'chase' || a.targetId !== sh.id || a.reb || a.rbS || kind === 'shot' || df.vy <= 0 ||
+        df.y > hp.y + .28 || Math.sin(df.face) < .30 ||
+        (!close && (hd[1] > hp.y + PH.render.BALL_R * .65 || distHoop(sh) >= K.pinChD ||
+          hp.z + PH.render.BALL_R < HOOP.z + K.pinChZ))) return null;
     const power = .50 * df.r.blk + .25 * df.r.vert + .25 * clamp(df.vy / 6, 0, 1);
-    const x = HOOP.x + (Math.sign(hp.x - HOOP.x) || side) * clamp(Math.abs(hp.x - HOOP.x) + .14, Math.max(K.pinRimX, .53), GLASS_HALF - .08);
-    const top = clamp(hp.z + .24 + .18 * power, Math.max(HOOP.z + K.pinZLo, 3.43), Math.min(3.88, HOOP.z + K.pinZHi));
-    const length = Math.hypot(depth, x - hp.x, top - hp.z);
-    const T = Math.max(K.pinT, length / (7 + 5 * power));
-    if (T > .20 || Math.abs(x - hp.x) > depth * .68 || top - hp.z > depth * (.43 + .39 * power)) return null;
-    // 检查整段上抬弧线。球若会穿过前沿或篮网，保留普通追帽。
-    for (let i = 0; i <= 16; i++) {
-      const w = i / 16, r = Math.hypot(lerp(hp.x, x, w) - HOOP.x, hp.y + depth * w - HOOP.y);
-      const height = lerp(hp.z, top, w) + .5 * GB * T * T * w * (1 - w);
-      if (r < .39 && height < HOOP.z + .16) return null;
+    const limit = Math.min(3.88, HOOP.z + K.pinZHi);
+    const off = hp.x - HOOP.x, path = Math.sign(off) || side;
+    const room = HOOP.z + .16, high = hp.z >= room;
+    const drift = high ? clamp(df.vx / Math.max(df.vy, 1), -.8, .8) * .06 * depth :
+      path * clamp(K.pinRimX - Math.abs(off), 0, .205 * depth);
+    const x = HOOP.x + clamp(off + drift, -GLASS_HALF + .03, GLASS_HALF - .03);
+    if (Math.abs(x - hp.x) > depth * .21) return null;
+    let top = Math.max(HOOP.z + K.pinZLo, hp.z + depth * .075);
+    // 在球经过篮圈和篮网的区域计算最低过筐高度。近掌随手抬起，离手球按重力飞行。
+    const T = close ? K.pinT : Math.max(K.pinT, Math.hypot(depth, x - hp.x, top - hp.z) / (6 + 4 * power));
+    const dx = x - hp.x, fy = hp.y - HOOP.y;
+    const len2 = dx * dx + depth * depth, dot = off * dx + fy * depth;
+    const reach = dot * dot - len2 * (off * off + fy * fy - .39 * .39);
+    if (reach > 0 && !high) {
+      const w = (-dot - Math.sqrt(reach)) / len2;
+      if (w <= 0) return null;
+      if (w < 1) {
+        const lift = close ? 0 : .5 * GB * T * T * w * (1 - w);
+        top = Math.max(top, hp.z + (room - hp.z - lift) / (close ? Math.sqrt(w) : w));
+      }
     }
-    return { x, y: GLASS_Y, z: top, flight: T };
+    if (top > limit || T > .20 || Math.hypot(top - hp.z, dx) > depth * .62) return null;
+    return close ? { x, y: GLASS_Y, z: top } : { x, y: GLASS_Y, z: top, flight: T };
   }
   function pinBall(df, sh, hp, P) {
     const b = G.ball, swat = !!P.flight, T = P.flight || K.pinT, hold = swat ? .035 : K.pinHold;
@@ -5363,12 +5378,19 @@
     looseBall({ x: hp.x, y: hp.y, z: hp.z }, 0, 0, 0, df.id);
     let out;
     if (swat) {
-      // 手已离球，沿板面法向反弹，保留一部分切向速度。
-      out = { vx: sd * (Math.abs(P.x - hp.x) / T * .6 + .65), vy: -.55 * (P.y - hp.y) / T,
+      out = { vx: 0, vy: -.55 * (P.y - hp.y) / T,
         vz: ((P.z - hp.z) / T - .5 * GB * T) * .28 };
     } else {
       const short = rnd() < K.bkNear;
       out = { vx: sd * (short ? rr(1.3, 2.2) : rr(3.3, 5.1)), vy: short ? -rr(.4, 1) : -rr(1.1, 2.1), vz: -rr(.3, 1.2) };
+    }
+    if (df.action.pursuit) {
+      // 反弹保留入板切向，只把法向速度反向。正对筐的球需要足够速度越过前沿。
+      const lateral = (P.x - hp.x) / T;
+      const center = Math.abs(P.x - HOOP.x) < .55;
+      out.vy = -Math.max(center ? 4 : 2.4, swat ? -out.vy : Math.hypot(out.vx, out.vy));
+      out.vx = clamp(.55 * lateral, .22 * out.vy, -.22 * out.vy);
+      if (center) out.vz = Math.max(out.vz, 1.06);
     }
     b.pin = { t0: G.time, T, hold, swat, presser: !swat && df.action.pursuit ? df.id : null, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out };
     b.noPick = T + hold + .2; b.lk = { id: sh.id, t: G.time + 1.0, id2: df.id, t2: G.time + .4 };
@@ -11202,9 +11224,25 @@
       const guide = .90 + .10 * rear.read;
       pl.vx = lerp(pl.vx, dx / len * v, guide);
       pl.vy = lerp(pl.vy, dy / len * v, guide);
-      // 追上篮时给伸手留出板前空间。只在末步收住将越过板面的前冲分量，不改变横移和弹跳。
-      if (oa.type === 'layup' && pl.vy > 0 && pl.y < GLASS_Y)
+      // 末步按举球位置留出前探距离，同时限制斜切过头。离地后不再修正速度。
+      // 上篮跟到出手后约一拍，扣篮按抓筐点预留手臂空间。
+      if (oa.type === 'layup' && pl.vy > 0 && pl.y < GLASS_Y) {
         pl.vy = Math.min(pl.vy, (GLASS_Y - pl.y) / airTravel(Math.max(.12, rear.left)));
+        const drift = airTravel(rear.left + .10), lane = o.x + o.vx * drift;
+        if (Math.abs(lane - HOOP.x) < 1.20 && pl.vy > .65 * Math.abs(pl.vx)) {
+          const targetY = o.y + o.vy * drift + .12;
+          pl.vy = Math.min(pl.vy, Math.max(0, targetY - pl.y) / drift);
+          const across = lane - pl.x;
+          const room = Math.abs(across) - K.bdR - .12;
+          if (across * pl.vx > 0 && room > 0)
+            pl.vx = Math.sign(across) * Math.min(Math.abs(pl.vx), Math.max(.05, room) / drift);
+          pl.action.glassRun = true;
+        }
+      } else if (oa.type === 'dunk' && pl.vy > 0 && pl.y < GLASS_Y) {
+        const travel = airTravel(Math.max(.12, rear.left));
+        pl.vy = Math.min(pl.vy, Math.max(.02, GLASS_Y - .55 - pl.y) / travel);
+        pl.action.glassRun = true;
+      }
     } else if (!chase || rimB) {
       const { vx, vy } = blockVelocity(pl, reb, G.mode === 't3' ? o : OP(pl), inp);
       pl.vx = vx; pl.vy = vy;
@@ -13580,7 +13618,11 @@
       const lay = a.type === 'block' && !a.bst && !a.verticalArm ? heldFinishTarget(pl, true) : null;
       const mark = a.type === 'steal' ? stealTarget(pl, a) : opp;
       const target = lay || (mark.hasBall ? mark : b);
-      if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || mark.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
+      // 肩向板面打开，手去找球。近身时不能因球已到身侧而突然背向篮板。
+      if (a.glassRun && (!a.bst || a.pinPoint && a.t - a.hitT < .23)) {
+        const aim = a.pinPoint || b;
+        tf = Math.PI / 2 - clamp(Math.atan2((aim.x - pl.x) * .60, Math.max(.78, aim.y - pl.y)), -.78, .78);
+      } else if (!pl.hasBall && Math.hypot(target.x - pl.x, target.y - pl.y) > (lay || mark.hasBall ? 0.45 : 1.0)) tf = Math.atan2(target.y - pl.y, target.x - pl.x);
     }
     else if (!a && (dropReach || b.wasShot && b.state === 'loose' && !b.dead && !pl.box && Math.hypot(b.x-pl.x, b.y-pl.y) < 1.5) &&
         Math.hypot(b.x - pl.x, b.y - pl.y) > PH.render.BALL_R) tf = Math.atan2(b.y - pl.y, b.x - pl.x);
@@ -13638,7 +13680,7 @@
     }
     else {
       let df = tf - pl.face; while (df > Math.PI) df -= Math.PI * 2; while (df < -Math.PI) df += Math.PI * 2;
-      const tr = a?.pursuit ? 40 : pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
+      const tr = a?.glassRun ? 15 : a?.pursuit ? 40 : pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
       // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
       const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
       pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
@@ -15369,30 +15411,31 @@
     }
     if (b.pin && (b.state !== 'loose' || G.time - b.pin.t0 > b.pin.T + b.pin.hold + 0.3 || G.time < b.pin.t0)) b.pin = null;
     if (b.pin) { const P = b.pin, e = G.time - P.t0;
-      if (e < P.T) {
+      if (!P.hit) {
         const w = clamp(e / P.T, 0, 1);
         b.x = lerp(P.a.x, P.p.x, w); b.y = lerp(P.a.y, P.p.y, w);
-        b.z = P.swat ? lerp(P.a.z, P.p.z, w) + .5 * GB * e * (P.T - e) : lerp(P.a.z, P.p.z, Math.sqrt(w));
-        b.vx = b.vy = b.vz = 0; return;
+        b.z = P.swat ? lerp(P.a.z, P.p.z, w) + .5 * GB * e * Math.max(0, P.T - e) : lerp(P.a.z, P.p.z, Math.sqrt(w));
+        b.vx = b.vy = b.vz = 0;
       }
+      // 从触球到抵板逐帧核对。跟不到的手只做随挥，不能隔空按住或二次黏回去。
+      if (P.presser != null) {
+        const df = G.players[P.presser], a = df?.action;
+        const k = a?.pin?.t === P.t0 ? PH.dishRig(df) : null;
+        if (!k || palmGap(a.hitArm === 1 ? k.handR : k.handL, b) > PH.render.BALL_R + .12) {
+          P.presser = null;
+          P.hold = 0;
+          if (k) a.pin.hold = 0;
+          b.noPick = Math.min(b.noPick, Math.max(0, P.T - e) + .2);
+        }
+      }
+      if (e < P.T) return;
       if (!P.hit) {
         P.hit = true;
-        b.x = P.p.x; b.y = P.p.y; b.z = P.p.z;
         sfx('board'); G.fx.board = Math.max(G.fx.board, .6); shake(4);
         G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: .22, col: '#fff3ac', R: .85 });
         return;
       }
-      if (e < P.T + P.hold) {
-        // 追身的人还在往前飞。掌心已经离球，板面不能继续把球吸住。
-        if (P.presser == null) return;
-        const df = G.players[P.presser], a = df?.action;
-        if (a?.pin?.t === P.t0) {
-          const k = PH.dishRig(df);
-          if (palmGap(a.hitArm === 1 ? k.handR : k.handL, b) <= PH.render.BALL_R + .12) return;
-          a.pin.hold = e - P.T;
-        }
-        b.noPick = Math.min(b.noPick, .2);
-      }
+      if (e < P.T + P.hold) return;
       b.vx = P.out.vx; b.vy = P.out.vy; b.vz = P.out.vz; b.pin = null; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GB * dt;
     if (b.z < BALL_FLOOR) {
