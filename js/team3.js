@@ -1573,19 +1573,20 @@
     return age >= 0 && age < CLEAR_ACK ? 1 - age / CLEAR_ACK : null;
   }
   // 电脑要球：站在好位置、身边没人、传球路线干净，就举手；持球人看得到才会加分（见 passRead）。
-  function callBall(p, h) {
+  function callBall(p, h, voiceOnly = false) {
     const K = GM.K;
     if (!(K.t3oCall > 0) || !h || h === p || h.tm !== p.tm || G.needClear || T.pass || p.action || p.stun || h.action) return;
     if (T.pick?.s === p) return;   // 挡拆接应用自己的要球窗口
     if (G.time - T.acquired < 0.4 || G.time - (p.callT ?? -9) < K.t3oCallCd || G.time - (T.callAt ?? -9) < 0.8) return;
     const good = arc(p.x, p.y) ? p.r.three > 0.7 && Math.hypot(p.vx, p.vy) < 2 : GM.distHoop(p) < 3.2 && Math.max(p.r.lay, p.r.dunk) > 0.7;
-    if (!good || gapSoon(p) < 1.8 || passRead(h, p).risk) return;
-    p.callT = T.callAt = G.time;
+    if (voiceOnly && (G.time - (G.teamAsk?.at ?? -9) < K.t3oCallCd || GM.distHoop(p) >= 9.5)) return;
+    if (!good || gapSoon(p) < 1.8 || passRisk(h, p)) return;
+    if (!voiceOnly) p.callT = T.callAt = G.time;
     teamAsk(!arc(p.x, p.y) ? 'seal' : p.y >= 11.01 ? 'corner' : 'open', p, h);
   }
   function callCut(p, h) {
     if (!G.needClear && !T.pass && !h.action && !p.action && !p.stun && h.hasBall &&
-        G.time - (G.teamAsk?.at ?? -9) > GM.K.t3oCallCd && gapSoon(p) > 1.3 && !passRead(h, p).risk) teamAsk('cut', p, h);
+        G.time - (G.teamAsk?.at ?? -9) > GM.K.t3oCallCd && gapSoon(p) > 1.3 && !passRisk(h, p)) teamAsk('cut', p, h);
   }
   // 低位有人抢先站住时，在防守外侧给持球人一条短传线。背后追防不妨碍继续切入。
   function insideSupport(p, h, side, mates) {
@@ -6441,10 +6442,13 @@
       if (G.phase === 'live' && !G.needClear && !T.board && (current || T.pass)) {
         if (current) recoverHandoffScreen(current);
         plans = T.brain.step(current, dt);
-        if (current && current.ctrl !== 'cpu') {
-          for (const p of teams(current.tm)) if (plans[p.id] && !p.screen3) {
-            if (T.brain.last?.[p.id]?.route === 'cut') callCut(p, current);
-            else callBall(p, current);
+        // 经理人全员由电脑控制。我方按已有跑位喊话，不写举手时间，也不给传球加分。
+        const managerVoice = !!T.manager && current?.tm === 0;
+        if (current && (current.ctrl !== 'cpu' || managerVoice)) {
+          for (const p of teams(current.tm)) if (p !== current && !p.off && plans[p.id] && !p.screen3) {
+            const route = T.brain.last?.[p.id]?.route;
+            if (route === 'cut' || managerVoice && route === 'postCut') callCut(p, current);
+            else callBall(p, current, managerVoice);
           }
         }
       } else {
