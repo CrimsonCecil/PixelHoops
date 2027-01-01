@@ -5325,34 +5325,56 @@
     if (kind !== 'shot' && rel > 0.35 && (powOf(df) >= powOf(sh) * 0.95 || df.r.blk >= 0.85) && rnd() < 0.55) return 'facial';
     return 'swat';
   }
-  // V3.9r 钉板：手在出手点拍到球 → 0.07 秒砸到篮板侧面（避开篮筐）→ 贴板 0.12 秒 → 往侧下方掉；不碰篮网、不走投篮轨迹
-  const BOARD_Y = 12.7;
-  // 钉板点：盖帽人拍到球的那只手（手臂可伸展，同 reachTo）往篮板推 ≤ 0.7 米；避开篮筐（离筐中心横向 ≥ 0.42）；够不到就不判钉板
-  function pinPt(df, hp) {
-    const k = PH.dishRig(df), hd = Math.hypot(k.handL[0] - hp.x, k.handL[1] - hp.y, k.handL[2] - hp.z) < Math.hypot(k.handR[0] - hp.x, k.handR[1] - hp.y, k.handR[2] - hp.z) ? k.handL : k.handR, y = BOARD_Y - 0.13;
-    if (hd[1] < y - K.pinReach || Math.hypot(hd[0] - hp.x, hd[1] - hp.y, hd[2] - hp.z) > K.pinHand) return null;
-    let x = hd[0]; if (Math.abs(x - HOOP.x) < K.pinRimX) x = HOOP.x + (Math.abs(x - HOOP.x) > 0.02 ? Math.sign(x - HOOP.x) : df.x >= HOOP.x ? 1 : -1) * K.pinRimX;
-    if (Math.abs(x - hd[0]) > 0.45) return null;
-    const z = clamp(Math.max(hd[2], hp.z) + 0.05, HOOP.z + K.pinZLo, HOOP.z + K.pinZHi);
-    return z - hd[2] > K.pinHand ? null : { x: x, y: y, z: z };
+  // 封盖已经成立。近手随球按板，远手只负责拍出球，两者共用真实板面和一次触板结算。
+  function pinPt(df, hp, sh, st, kind) {
+    const a = df.action, depth = GLASS_Y - hp.y;
+    if (st === 'catch' || st === 'strip' || depth <= 0 || !a) return null;
+    const k = PH.dishRig(df), hd = palmGap(k.handL, hp) < palmGap(k.handR, hp) ? k.handL : k.handR;
+    if (palmGap(hd, hp) > K.pinHand) return null;
+    const side = Math.sign(Math.abs(hd[0] - HOOP.x) > .02 ? hd[0] - HOOP.x : df.x - HOOP.x) || 1;
+    const nearX = clamp((hd[0] - HOOP.x) * side, K.pinRimX, GLASS_HALF);
+    const z = clamp(Math.max(hd[2], hp.z) + .05, HOOP.z + K.pinZLo, Math.min(3.88, HOOP.z + K.pinZHi));
+    if (hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && GLASS_Y - hd[1] <= K.pinReach &&
+        Math.abs(nearX * side + HOOP.x - hd[0]) <= .45 && z - hd[2] <= K.pinHand)
+      return { x: HOOP.x + nearX * side, y: GLASS_Y, z };
+
+    // 只有真正从后肩追上、挥向玻璃的这次上篮或扣篮才有第二条球路。低手、横扫或逆向仍扇向侧翼。
+    if (hd[1] > hp.y + PH.render.BALL_R * .65 || st !== 'chase' || !a.pursuit || a.targetId !== sh.id || a.reb || a.rbS || kind === 'shot' ||
+        distHoop(sh) >= K.pinChD || hp.z + PH.render.BALL_R < HOOP.z + K.pinChZ || df.vy <= 0) return null;
+    const power = .50 * df.r.blk + .25 * df.r.vert + .25 * clamp(df.vy / 6, 0, 1);
+    const x = HOOP.x + (Math.sign(hp.x - HOOP.x) || side) * clamp(Math.abs(hp.x - HOOP.x) + .14, Math.max(K.pinRimX, .53), GLASS_HALF - .08);
+    const top = clamp(hp.z + .24 + .18 * power, Math.max(HOOP.z + K.pinZLo, 3.43), Math.min(3.88, HOOP.z + K.pinZHi));
+    const length = Math.hypot(depth, x - hp.x, top - hp.z);
+    const T = Math.max(K.pinT, length / (7 + 5 * power));
+    if (T > .20 || Math.abs(x - hp.x) > depth * .68 || top - hp.z > depth * (.43 + .39 * power)) return null;
+    // 检查整段上抬弧线。球若会穿过前沿或篮网，保留普通追帽。
+    for (let i = 0; i <= 16; i++) {
+      const w = i / 16, r = Math.hypot(lerp(hp.x, x, w) - HOOP.x, hp.y + depth * w - HOOP.y);
+      const height = lerp(hp.z, top, w) + .5 * GB * T * T * w * (1 - w);
+      if (r < .39 && height < HOOP.z + .16) return null;
+    }
+    return { x, y: GLASS_Y, z: top, flight: T };
   }
-  function pinBall(df, sh, hp) {
-    const b = G.ball, hold = K.pinHold, P = pinPt(df, hp);
-    if (!P) return false;
+  function pinBall(df, sh, hp, P) {
+    const b = G.ball, swat = !!P.flight, T = P.flight || K.pinT, hold = swat ? .035 : K.pinHold;
     const sd = P.x >= HOOP.x ? 1 : -1;
     looseBall({ x: hp.x, y: hp.y, z: hp.z }, 0, 0, 0, df.id);
-    // 钉板仍贴板停顿，再向触板侧和场内弹开，给侧翼留下争抢的落点。
-    const short = rnd() < K.bkNear;
-    const vx = sd * (short ? rr(1.3, 2.2) : rr(3.3, 5.1)), vy = short ? -rr(0.4, 1) : -rr(1.1, 2.1);
-    b.pin = { t0: G.time, T: K.pinT, hold: hold, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out: { vx, vy, vz: -rr(0.3, 1.2) } };
-    b.noPick = K.pinT + hold + 0.2; b.lk = { id: sh.id, t: G.time + 1.0, id2: df.id, t2: G.time + 0.4 };
-    if (df.action) df.action.pin = { t: G.time, x: P.x, y: P.y, z: P.z, hold: hold };
-    if (df.action?.hitArm) Object.assign(df.action.pin, { from: b.pin.a, T: b.pin.T });
-    sfx('board'); G.fx.board = Math.max(G.fx.board, 0.6); shake(4);
-    return true;
-  }
-  function blockPin(df, hp, st) {
-    return st !== 'catch' && hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && !!pinPt(df, hp);
+    let out;
+    if (swat) {
+      // 手已离球，沿板面法向反弹，保留一部分切向速度。
+      out = { vx: sd * (Math.abs(P.x - hp.x) / T * .6 + .65), vy: -.55 * (P.y - hp.y) / T,
+        vz: ((P.z - hp.z) / T - .5 * GB * T) * .28 };
+    } else {
+      const short = rnd() < K.bkNear;
+      out = { vx: sd * (short ? rr(1.3, 2.2) : rr(3.3, 5.1)), vy: short ? -rr(.4, 1) : -rr(1.1, 2.1), vz: -rr(.3, 1.2) };
+    }
+    b.pin = { t0: G.time, T, hold, swat, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out };
+    b.noPick = T + hold + .2; b.lk = { id: sh.id, t: G.time + 1.0, id2: df.id, t2: G.time + .4 };
+    if (swat) df.action.glassSwat = true;
+    else {
+      df.action.pin = { t: G.time, x: P.x, y: P.y, z: P.z, hold };
+      if (df.action.hitArm) Object.assign(df.action.pin, { from: b.pin.a, T });
+    }
   }
   function blockPresentation(df, hp, sh, st, pin) {
     if (df.action && df.action.type === 'block') { df.action.bst = st; df.action.hitT = df.action.t; }
@@ -5382,10 +5404,10 @@
   }
   function blockFx(df, hp, sh, kind) {
     sh = sh || OP(df);
-    const st = blockStyle(df, sh, kind || 'shot', true), pin = blockPin(df, hp, st);
+    const st = blockStyle(df, sh, kind || 'shot', true), point = pinPt(df, hp, sh, st, kind), pin = !!point;
     if (df.action && df.action.type === 'block') {
       const a = df.action;
-      a.pinQ = pin;
+      a.pinQ = pin; a.pinPoint = point;
       // 只对已经记账的帽记录触球手。不能把压迫扣失、切球或争板跳当作挥臂命中。
       if (!a.reb && !a.rbS) {
         const k = PH.dishRig(df);
@@ -5405,7 +5427,10 @@
       looseBall(hp, 0, 0, 0, df.id); b.noPick = 0; b.wasShot = false; pickup(df, 'block'); sfx('ui');
       return;
     }
-    if (df.action?.pinQ && pinBall(df, sh, hp)) return;
+    if (df.action?.pinQ) {
+      const point = df.action.pinPoint || pinPt(df, hp, sh, st);
+      if (point) return pinBall(df, sh, hp, point);
+    }
     const chase = st === 'chase', facial = st === 'facial', near = !chase && rnd() < K.bkNear;
     // 追身往侧翼拍，正面压帽向下砸，短球也要脱离两人脚下。其余向背筐方向扇出。
     const h = hoopDir(sh), side = rnd() < 0.5 ? -1 : 1;
@@ -12450,7 +12475,7 @@
               swatted = true;
               blkReact(df, pl, 'dunk');
               const st = behind ? 'chase' : blockStyle(df, pl, 'dunk', false);
-              blockPresentation(df, grip, pl, st, blockPin(df, grip, st));
+              blockPresentation(df, grip, pl, st, false);
             }
           } else { G.ball.wasShot = true; looseBall(grip, rr(-1.4, 1.4), -rr(0.8, 2.2), rr(2, 3.2), pl.id); float('扣篮不进', pl, '#ff6b5e'); sfx('rim'); shake(3); G.fx.board = 0.3; cold(pl.id); info.reason = info.effectiveContest >= 0.3 ? info.cl : pl.stam < ST.layLow ? '体力不足' : '运气不佳（本次命中率 ' + Math.round(prob * 100) + '%）'; }
           if (!made && !info.dropped && !a.shootingFoul) { st.fga++; st.ina++; if (a.alley) alleyStat(pl.id, 'alleyFga'); }
@@ -14300,10 +14325,13 @@
     const u = sm(stridePhase(ht, .06, chase ? .20 : .17)), from = a.contactPose;
     for (const side of [-1, 1]) {
       const arm = side > 0 ? 'aR' : 'aL', hit = both || side === a.hitArm;
-      const p = hit ? (chase ? 1.8 : 1.34) : (chase ? -.42 : .86);
-      T[arm+'p'] = lerp(from[arm+'p'], hit ? Math.min(p, from[arm+'p']) : p, u);
+      // 低位侧帽从接触姿态继续下压，拍向板面时保持伸展，空手向身侧收回。
+      const angle = from[arm+'p'];
+      const follow = a.glassSwat ? clamp(angle, 1.95, 2.42) :
+        chase ? Math.min(1.8, angle) : Math.min(angle, clamp(angle - .78, .76, 1.34));
+      T[arm+'p'] = lerp(angle, hit ? follow : chase ? -.42 : .30, u);
       T[arm+'q'] = lerp(from[arm+'q'], hit ? .18 : .96, u);
-      T[arm+'e'] = lerp(from[arm+'e'], hit ? .27 : .61, u);
+      T[arm+'e'] = lerp(from[arm+'e'], hit ? (a.glassSwat ? .06 : .27) : .61, u);
     }
     T.lean = lerp(from.lean, chase ? .50 : .26, u);
     T.tilt = lerp(from.tilt || 0, both ? 0 : .12 * a.hitArm, u);
@@ -15334,8 +15362,20 @@
     }
     if (b.pin && (b.state !== 'loose' || G.time - b.pin.t0 > b.pin.T + b.pin.hold + 0.3 || G.time < b.pin.t0)) b.pin = null;
     if (b.pin) { const P = b.pin, e = G.time - P.t0;
-      if (e < P.T) { const w = clamp(e / P.T, 0, 1); b.x = lerp(P.a.x, P.p.x, w); b.y = lerp(P.a.y, P.p.y, w); b.z = lerp(P.a.z, P.p.z, Math.sqrt(w)); b.vx = b.vy = b.vz = 0; return; }
-      if (e < P.T + P.hold) { b.x = P.p.x; b.y = P.p.y; b.z = P.p.z; return; }
+      if (e < P.T) {
+        const w = clamp(e / P.T, 0, 1);
+        b.x = lerp(P.a.x, P.p.x, w); b.y = lerp(P.a.y, P.p.y, w);
+        b.z = P.swat ? lerp(P.a.z, P.p.z, w) + .5 * GB * e * (P.T - e) : lerp(P.a.z, P.p.z, Math.sqrt(w));
+        b.vx = b.vy = b.vz = 0; return;
+      }
+      if (!P.hit) {
+        P.hit = true;
+        b.x = P.p.x; b.y = P.p.y; b.z = P.p.z;
+        sfx('board'); G.fx.board = Math.max(G.fx.board, .6); shake(4);
+        G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: .22, col: '#fff3ac', R: .85 });
+        return;
+      }
+      if (e < P.T + P.hold) return;
       b.vx = P.out.vx; b.vy = P.out.vy; b.vz = P.out.vz; b.pin = null; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GB * dt;
     if (b.z < BALL_FLOOR) {
@@ -18913,8 +18953,8 @@
     pinZHi: ['钉板 砸板高度上限', '越大钉板砸板点最高能越高；相对筐高的米数'],
     pinT: ['钉板 飞板用时', '越大球被盖后越慢飞到篮板；秒'],
     pinHold: ['钉板 贴板时间', '越大球贴在篮板上的时间越长；秒'],
-    pinChZ: ['', '当前版本未使用，改了无效果'],
-    pinChD: ['', '当前版本未使用，改了无效果'],
+    pinChZ: ['追身拍板 球顶最低高度', '相对篮筐高度，米。仍需能从触球点避开篮圈拍向板面'],
+    pinChD: ['追身拍板 出手人距离', '出手人到筐的距离上限，米'],
     brT3: ['被盖反应 重档门槛', '越小被盖后越容易出现重档倒地反应；强度分数'],
     brT2: ['被盖反应 中档门槛', '越小被盖后越容易出现中档后退反应；强度分数'],
     brKDunk: ['被盖反应 扣篮强度加分', '越大扣篮被盖后的反应越容易升档；分'],
