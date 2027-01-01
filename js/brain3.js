@@ -1042,8 +1042,12 @@
       // 已面向接球点的正面守将不用先转身。按他能加速到的位置评估接投收益。
       const returning = view.returnSpot;
       // 余光间隔采样。刚刚看见的正面回扑在两次观察之间按短期记忆延续，不能转头一帧就当成空位。
+      // 中投急停时，正对出手点而尚未横滑的守将仍能迈出第一步。沿用短时记忆，
+      // 角度、朝向、加速与剩余反应时间仍按此人的上次可见状态估算。
+      const square = !p.receiving && front>.84*gap && releaseTime>.4 && closing>-.85 &&
+        dist(p,H)>4.15 && !view.physics.isThree(p.x,p.y);
       const remembered = q.age>0 && q.age<=4 && gap<3.55 &&
-        (p.receiving ? closing>1 : closing>-.85 && across>1.4 && releaseTime>.4) &&
+        (p.receiving ? closing>1 : square || closing>-.85 && across>1.4 && releaseTime>.4) &&
         !q.down && !q.flight && q.z<=.02;
       if (front > (returning ? 0 : .5*gap) && (q.visible || remembered) && !air && active) {
         const facing = Math.cos(q.face)*line.x + Math.sin(q.face)*line.y;
@@ -1381,6 +1385,15 @@
     return selected;
   }
 
+  // 回到原传球人手里仍难以出手时，比较持球人自己的机会。换位、顺下和解围另算。
+  function relayCost(p,q,line,attack,clock) {
+    if (p.lastFrom!==q.id || !p.fromSpot || dist(p.fromSpot,q)>=1.48 || p.dead || p.post || p.exchange ||
+        attack.trapped || attack.wall.length>1 || clock<3 || line.inside || line.cut) return 0;
+    const stationary = clamp((2.35-line.shotRoom)/.98);
+    const read = .4+.38*p.t.passIQ+.22*p.t.vision;
+    return read*(1-.65*attack.collapse)*.52*stationary;
+  }
+
   // 体力只改变同一条传线的用途。接球、运招和收脚共用当前可见的接应人和真实回手窗口。
   function reliefValue(view, q, line, defs, repeat) {
     const {self:p, clock, relief} = view;
@@ -1646,6 +1659,13 @@
           // 中投手起手后没有被扑防时，比较起手时看见的盯防与队友预计接球空间。
           if (!three && !cover.pressure && touch>=.8 && (!from || from.space>=2 || space<2)) continue;
           if (protect && (space<1.9 || threat<.8)) continue;
+          // 压力刚出现时，普通接应人现在还被贴着，不能只看他按当前速度跑出的空位。
+          if (!three && lift.onCatch && cover.pressure>0 && cover.pressure<.35 &&
+              depth>2.65 && !line.cut && width<1.45 && !line.alley) {
+            const own = shotThreat(p.r,attack.d,false,(1-cover.pressure)*F.contestRange,F.contestRange);
+            const other = shotThreat(q.r,depth,arc,Math.min(line.shotRoom,width),F.contestRange);
+            if (other-cost-.12*arrival <= own+readMargin(view)) continue;
+          }
           // 两分改传给三分线外的空位射手时，计入多一分的收益。
           const extra=!three && arc && ability>=.7 ? open*read : 0;
           const {edge,chance}=PH.AirPass.shotRead(t,cover.pressure,touch,open,threat+.16*extra,cost);
@@ -2699,11 +2719,15 @@
       ? clamp((r.post-.68)/.14)*(.22+.29*touch) : 0;
     if (!set) return add('post',score + shoulder + bias*(.46+.12*mismatch+.16*clamp((r.fade-.79)/.13)),'正面被守住，背身护球靠近',{post:back});
     const elapsed = f-set.start;
+    const contest = mark.visible && !p.pushed && clock>3.4 && along(mark)>.3 && mark.flight<=0 ?
+      clamp((1.48-dist(p,mark))/.58)*clamp((.16-edge)/.24)*
+      clamp((mark.jump.reach-p.jump.reach+.28*mark.r.blk+.16*mark.r.intD-.14)/.38) : 0;
     const offer = (post,why) => {
       // 转身、被顶远后，原定的勾手可能已经变成跳投。让传球和继续攻筐重新竞争。
       if (post.a1 && !post.postFakeSide && !canJumpShoot(r.mid) &&
           (!post.post || post.mx || post.my || !physics.postHookReady())) return;
-      return add('post',1.23 + .18*bias*(elapsed<12),why,{post});
+      const cost = post.a1 && !post.postFakeSide ? contest*(.9-.29*touch) : 0;
+      return add('post',1.23 + .18*bias*(elapsed<12)-cost,why,{post});
     };
     if (!plan) return offer({post:p.post},'低位收脚站稳');
     // 从中近距离先要位，向内压一步再决定。没有推进也没有空位时及时退出。
@@ -2743,6 +2767,19 @@
         weights.turn=weights.face=0;
       else if (side.clear>=.73 && d>1.6 && r.post>=.6) weights.turn ||= .85*r.post*r.lay;
       if (power && r.hook<.66) weights.hook *= .45;
+      // 正面护筐人能盖到举球点时，按身材、对位和空侧重新分配技术动作的偏好。
+      // 只调整已合法的脚步。没地方转、错位、已顶开或骗跳时保留原选择。
+      // 身体还在往站稳的防守人身上压时，即使肩侧有空地，转身第一步也会撞上胸口。
+      // 保留原有选择，不额外鼓励加速转身。已刹住或对手已让开再奖励空侧。
+      const leaningIn = read.near<1 && read.front>.7*read.near && scalar(p,axis(p,mark))>1.4;
+      if (contest && !leaningIn && (weights.turn || weights.face || weights.dream)) {
+        const space = clamp((side.clear-.65)/.25);
+        weights.hook *= 1-contest*(1-.36*clamp((r.hook-.76)/.2));
+        weights.fade *= 1-contest*(.7-.42*clamp((r.fade-.72)/.22));
+        weights.turn *= 1+contest*space*(.65+.65*p.play.drive);
+        weights.face *= 1+contest*space*p.play.create;
+        weights.dream *= 1+contest*p.play.pump;
+      }
       weights.power *= 1.2 + 1.6*clamp(edge/.25);
       if (edge>.17 && power) weights.power += 1.5*r.str;
       const total = Object.values(weights).reduce((a,b)=>a+b,0);
@@ -3049,7 +3086,8 @@
           for (const line of deliveries(view,q,defs)) {
             if (line.blocked || line.alley || line.canRecover || line.riskLevel>2 || line.receiveSpace<1.45 ||
                 line.passLine<=line.passLimit+.09 || clock<=line.arrival+.68) continue;
-            const value=line.value-.12*line.arrival;
+            // 受撞允许出球不等于立即回传。快恢复而未被合围时，比较原接应人的实际下一拍。
+            const value=line.value-.12*line.arrival-relayCost(p,q,line,attack,clock)*clamp((.4-p.stun)/.22);
             add('pass',value,'受撞时趁传线安全分球',{...line,value,why:'受撞时趁传线安全分球',route:'brace'});
           }
         }
@@ -3303,7 +3341,11 @@
       // 跨到篮下仍被贴住时也允许收脚找人，避免挑篮被堵后直接改为强投。
       // 合法的挑篮照常参与选择，找人仍受收球等待上限、剩余时间约束。
       const stepCovered = p.stepped && !urgency && d<2 && closed && gap<1.35 && likelyGap<.9;
-      const needsOutlet = view.closedShot || stepCovered || p.dead && d >= 2.65 && (closed || !checked || d > p.range || weakSpot);
+      // 近筐收死后同样要找接应，已有合法篮下终结、读秒则直接进入原比较。
+      const jammedCatch = p.dead && !urgency && d>1.2 && d<2.65 &&
+        gap<1.25 && frontGap<.65 && crowded && !p.canPower && likelyGap<.9 &&
+        (p.stepped || releaseTime>.55 || !canJumpShoot(r.mid));
+      const needsOutlet = jammedCatch || view.closedShot || stepCovered || p.dead && d >= 2.65 && (closed || !checked || d > p.range || weakSpot);
       const held = p.dead ? (f - mem.gather.start) / 60 : 0;
       const waitValue = .36 - .2*clamp(held);
       // 底线受困时给接应人一次换角度的时间，不能按每次重新看见队友重置。
@@ -3469,9 +3511,17 @@
       // 接球快投、横移后的急停和持球后仰都按本次实际出手方向判断，不能用刚才的空位抵掉回扑。
       const readCloseout = !p.dead && !p.stepped && clock>2.5 && !view.command;
       const pressureAt = window => readCloseout
-        ? Math.max((outsideArc || d>3.5 && !p.receiving) ? window.closeout : 0,
+        ? Math.max((outsideArc || d>3.5 && (!p.receiving || d>4.15)) ? window.closeout : 0,
           d>3.5 && !retreatShot ? window.brakeRisk : 0) : 0;
-      const closeout = pressureAt(shotRead);
+      // 中距离急停时防守人可以面向持球人刹停回扑。沿用同一正面追防预测，
+      // 与普通回扑取较高值，不能先判他能追到、再以当前距离给空位奖。
+      const turnBack = readCloseout && !outsideArc && d>4.15 && !retreatShot &&
+        gap<3.55 && shotRead.releaseTime>.38 ?
+        clamp((3.55-gap)/.5)*clamp((1.46-shotRead.frontGap)/.58)*clamp((shotRead.releaseTime-.36)/.13) : 0;
+      // 篮下贴身且还在运球，给可用的横移、假动作和传球留下竞争机会。
+      const jamRisk = readCloseout && d>1.2 && d<2.65 && crowded && frontGap<.65
+        ? .62*clamp((1.25-gap)/.45)*(1-.36*p.play.pull) : 0;
+      const closeout = Math.max(pressureAt(shotRead),turnBack,jamRisk);
       // 已经跑到自己擅长的空位时，比较接投和运投两种收益。开球、普通定点和已被追回的球不重复加分。
       const readyThree = arcRoom>0 ? arcRoom*(1.48+.52*(p.receiving ? p.play.spot : created ? p.play.pull : 0)*(1-closeout)) : -Infinity;
       // 接球时观察预计收脚点与回追。脚步要踩线或防守能追回时仍按原有投传突比较。
@@ -4499,7 +4549,7 @@
       // 被堵的远端传线即使分值相对较高，也不能一直盯着它。视线跟上主动跑出来的接球人。
       let receiver = (canReset || seekOutlet || looking) && (bestValue>.35 ? bestMate : outletLook());
       // 眼前这一侧没有安全线，沿底线转头看另一侧。扫视点只取决于本人和已经看见的队友。
-      if (view.closedShot && canReset && bestValue < waitValue && mates.length < 2) {
+      if ((view.closedShot || jammedCatch) && canReset && bestValue < waitValue && mates.length < 2) {
         const side = Math.sign(p.x - (mates[0]?.x ?? H.x)) || Math.sign(p.x) || 1;
         receiver = { x: side * 6.6, y: 8.5 };
       }
