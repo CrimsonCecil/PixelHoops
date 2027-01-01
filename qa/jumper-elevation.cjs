@@ -63,6 +63,11 @@ const rows=scenarios().map(opts=>{
     for(const k of ['jT','ideal','beats','gw','when','jump','done','variant','route'])
       assert.deepEqual(r[k],old[k],JSON.stringify(opts)+' '+k);
     assert.equal(r.release.t,old.release.t);
+    if(rev.startsWith('b40d748') || rev.startsWith('3477f99')){
+      assert(Math.abs(r.launch-old.launch-.14)<1e-8,'离地时仅加一次蹬地初速');
+      assert(r.apex-old.apex>.025 && r.apex-old.apex<.055,'峰值应小幅抬高');
+      assert(r.release.z>old.release.z && r.landing>old.landing,'同一放球帧更高，落地稍晚');
+    }
     assert(r.apex>old.apex && r.apex-old.apex<.13,JSON.stringify({opts,r,old}));
   }
   return r;

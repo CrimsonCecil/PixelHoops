@@ -7230,13 +7230,14 @@
   function shotLaunchSpeed(pl, a) {
     const {V, F} = a;
     if (V.hook) return 4.4;
-    const speed = (V.back > 1 ? 4.9 : 5.1) * (F ? .9 + .1 * F.jmp : 1);
-    // 普通收球与高低接球、急停收球共用。移动投、背打和专属招式保留各自的速度。
-    if (a.v !== 'set' && a.v !== 'pullup' || !(a.personalShot || a.shotVariant)) return speed;
-    // 用本场弹跳值，基准 65。只在脚离地时施加一次，之后由重力接管。
-    // 身高只微调蹬地。以 2 米为中心，两端限幅，保留动作包与个人弹跳的差异。
-    const rise = clamp(.023 + (2 - pl.h) * .085, .006, .040);
-    return speed * (F.motion.impulse + .065 * (pl.r.vert - .65) + rise);
+    let speed = (V.back > 1 ? 4.9 : 5.1) * (F ? .9 + .1 * F.jmp : 1);
+    // 个人定点、急停和高低接投按本场弹跳与身高修正。其他跳投沿用各自的发力差。
+    if ((a.v === 'set' || a.v === 'pullup') && (a.personalShot || a.shotVariant)) {
+      const rise = clamp(.023 + (2 - pl.h) * .085, .006, .040);
+      speed *= F.motion.impulse + .065 * (pl.r.vert - .65) + rise;
+    }
+    // 只在离地时增加 0.14 米/秒，峰值约多 4 厘米。空中仍由重力接管。
+    return speed + .14;
   }
   // 由身体上升的有效时间倒推普通跳投的蹬地时刻，保留漂移与背身的位移窗口。
   function shotTakeoff(form, ideal, variant) {
@@ -17526,7 +17527,9 @@
       const p = G.players[i], l = p.lineContact;
       if (!l) continue;
       const a = p.action && p.action.type;
-      if (G.phase !== 'live' || p === inbounder || p.z > 0.1 || a && a !== 'move' && a !== 'steal' && a !== 'fake') {
+      // 跳投落地当帧仍带着 shot 标记，下一帧才清除。此时就接回边线保护，避免惯性多带一步。
+      const landed = a === 'shot' && p.action.jumped && p.action.released && !p.action.blocked && p.z === 0;
+      if (G.phase !== 'live' || p === inbounder || p.z > 0.1 || a && !landed && a !== 'move' && a !== 'steal' && a !== 'fake') {
         l.holdX = l.holdY = 0; continue;
       }
       const catching = p === receiver || p.hasBall && p.passCatchT != null && G.time - p.passCatchT < K.lineCatch;
