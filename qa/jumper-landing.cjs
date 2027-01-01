@@ -69,7 +69,8 @@ function trial(PH,replay,hz,key,kind,alt=0,resume=null) {
       saved:rec?.t===G.time && rec.p[p.id],points:joints.map(n=>[...k[n]])});
   }
   if(['fade','stepback','drift'].includes(kind)) {
-    const {a}=moving.play(PH,key,kind,alt,hz,take);
+    // 小跳可能在原来的 170 ms 采样期内落地。离手即回中，接跑或追板按下方的指定时刻输入。
+    const {a}=moving.play(PH,key,kind,alt,hz,take,true);
     assert.equal(a.v,kind,label);
     for(let i=0;i<hz+ceil(.3*hz);i++) {
       const mx=run && land>=0 && frames.length-land>delay ? 1 : 0;

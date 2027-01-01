@@ -17,7 +17,7 @@ function pixels(a, scale=60) {
   PH.render.drawMeter({action:a},{x:100,y:120,s:scale});
   const track = frames[1], tip = frames.find(f=>f.c==='#ffffff'), green = frames.find(f=>f.c==='#1f8a3c');
   const marks = frames.filter(f=>f.c==='#e3d6b9');
-  assert(track && green && marks.length===2 && marks[0].y>marks[1].y, '起跳 / 送球刻度');
+  assert(track && green && marks.length===2 && marks[0].w===2 && marks[1].w===4 && (a.meter.beats.jump>a.meter.beats.push ? marks[0].y<marks[1].y : marks[0].y>marks[1].y), '起跳 / 送球刻度');
   assert(marks.every(f=>a.lefty ? f.x+f.w===track.x : f.x===track.x+track.w),'惯用手刻度');
   return { height:tip ? track.y+track.h-tip.y : 0, inGreen:!!tip && tip.y<green.y+green.h, marks };
 }
@@ -38,7 +38,7 @@ function motion(key, kind='set', hz=120, opts={}) {
   const a=p.action, m=a.meter, beats=m.beats, main=sign>0?'R':'L', guide=sign>0?'L':'R';
   if(opts.buffer) a.vh=1.2;
   assert(a.type==='shot' && a.lefty===(sign<0) && beats.left===a.lefty,label);
-  assert(beats.lift<beats.jump && beats.jump<beats.set && beats.set<=beats.push && beats.push<a.ideal,label);
+  assert(beats.lift<beats.jump && beats.jump===a.jT && beats.jump<a.ideal && beats.lift<beats.set && beats.set<=beats.push && beats.push<a.ideal,label);
   assert.equal(beats.set<beats.push, a.F.two, label);
   close(m.ideal*m.span+m.t0,a.ideal,label);
   // 结算把 released 置真前取最后一次可见骨架，独立从首帧弹道回推球心。
@@ -137,6 +137,11 @@ for(const id of Object.keys(SF)) {
 }
 for(const hz of [30,60,120]) for(const key of ['hboguemu01','curry','harden','durant','shaq','hbolma01']) {
   for(const error of [-.075,0,.075]) motion(key,'set',hz,{error});
+}
+// 小跳急停可先送球后离地。两种刻度顺序都要在远、近景真实绘制并检验。
+for (const key of ['jokic','shaq']) {
+  const r=motion(key,'pullup');
+  assert(r.beats.push<r.beats.jump && r.jumpT<=r.relT,key+' 低跳送球与离地');
 }
 const base=motion('sga'), brake=motion('sga','pullup'), tight=motion('sga','set',120,{guard:'front'});
 const late=motion('sga','set',120,{guard:'closeout'});
