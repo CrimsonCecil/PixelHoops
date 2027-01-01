@@ -128,7 +128,7 @@ function checkThree(PH, r, andOne, tipped = false) {
   }
 }
 
-function run(PH, legacy, raised = false, stature = false, lift = false, personal = false) {
+function run(PH, legacy, raised = false, stature = false, lift = false, personal = false, air = false) {
   if (profile) PH.TUNE.load(profile);
   const { game } = PH, radius = PH.render.BALL_R + .12;
   assert.equal(radius, .255, '跳投封盖使用 13.5 cm 球半径和 12 cm 触球余量');
@@ -195,6 +195,56 @@ function run(PH, legacy, raised = false, stature = false, lift = false, personal
     });
   }
 
+  function airContact(mode) {
+    const solo = mode === 1, kyrie = { ...oldStrike, shooter: 'kyrie' };
+    const old = [oldStrike, kyrie, {...kyrie,x:-.11}, oldBlock, {...oldBlock,y:.95}, {...oldBlock,y:1.15},
+      {...oldBlock,x:-.27,y:1}, {shooter:'durant',guard:'giannis',x:.22,y:1.127,lead:.08},
+      {shooter:'lebron',x:.15,y:c1?1.11:1.177,lead:.14},
+      {shooter:'banchero',guard:!c1&&solo?'giannis':'mcdaniels',x:!c1&&solo?.15:.16,
+        y:c1?(solo?1.044:1.034):(solo?1.092:1.017),lead:!c1&&!solo?.15:.13}];
+    const contact=[];
+    for(const pos of old){
+      const r=take(mode,pos), first=r.first;
+      contact.push(first ? (first.ball?'球':first.side)+framesBeforeRelease(r) : '无');
+      if(solo && pos===kyrie){
+        assert(r.blocked&&first.ball&&!r.foul&&r.blocks===1&&!r.points);
+        assert.deepEqual(r.attempts,[1,1,0,0]);
+      } else madeThree(r, !!first?.side, !!first?.ball);
+    }
+    assert.deepEqual(contact,solo ? ['R3','球2','R3','球4','球4','球3','球4',c1?'无':'R1',c1?'球4':'球3','R4'] :
+      ['R3','R3','R3','球3','球3','球3','球3','无','球3',c1?'R3':'R5']);
+    const light={shooter:'durant',guard:'giannis',x:.22,y:solo?(c1?1.08:1.10):(c1?1.08:1.06),lead:.08};
+    const deep={...light,x:solo?.09:.22,y:solo?(c1?1.04:1.08):(c1?1.04:1.02)};
+    for(const pos of [light,deep]){
+      const r=take(mode,pos);
+      for(const f of [r.firstAt,r,r.release]){
+        assert(f.ball>radius && f.hand<.126);
+        assert(pos===deep ? f.hand<.09 : f.hand>.09,'同一对位复核擦臂与深打手');
+      }
+      madeThree(r,true);
+    }
+    for(const pos of [...old.slice(0,3),old[7],light,deep]){
+      const off=take(mode,{...pos,fouls:false});
+      assert(!off.first && !off.foul && !off.pf && !off.trip);
+    }
+    const clean=take(mode,solo ?
+      {shooter:'durant',guard:c1?'lebron':'giannis',x:c1?.12:.22,y:c1?.86:.94,lead:.12} :
+      {shooter:'banchero',guard:'mcdaniels',x:.16,y:c1?1.09:1.12,lead:.12});
+    assert(clean.firstAt.ball<=radius && clean.firstAt.hand>.126 && clean.hand>.25 && clean.ball<=radius);
+    cleanBlock(clean);
+    const pos=solo ? {shooter:'banchero',guard:'giannis',x:.15,y:c1?1.178:1.13,lead:.10} :
+      c1 ? {shooter:'lebron',guard:'booker',x:.11,y:1.12,lead:.1} :
+        {shooter:'banchero',guard:'mcdaniels',x:.16,y:1.15,lead:.11};
+    const edge=take(mode,pos),outside=take(mode,{...pos,y:pos.y+.01});
+    assert(edge.ball>radius && edge.firstAt.t===edge.release.t);
+    cleanBlock(edge);
+    assert(outside.ball>radius&&outside.release.ball>radius);
+    madeThree(outside,false);
+    const miss=take(mode,{...pos,y:1.6});
+    for(const f of [miss,miss.release])assert(f.ball>.30 && f.hand>.31);
+    madeThree(miss,false);
+    console.log('跨动作复核',mode,contact,gaps(edge.release),gaps(outside.release));
+  }
   function current(mode) {
     // 原回合仍跑一遍。拉尼尔、欧文先有接触，松键时手臂已离开原位。
     const kyrie = { ...oldStrike, shooter: 'kyrie' };
@@ -403,7 +453,7 @@ function run(PH, legacy, raised = false, stature = false, lift = false, personal
 
     const short = take(mode, { x: .58, y: 1 });
     assert(!short.first && short.ball > PH.render.BALL_R + .12 && !short.blocked && !short.foul, '没够到球或手臂不能判封盖或打手');
-    if (legacy) previous(mode); else current(mode);
+    if (legacy) previous(mode); else if (air) airContact(mode); else current(mode);
   }
   const contest = take(1, { lead: 0, seed: 2494568, y: 1.85 });
   assert(!contest.first && contest.contest > .2 && !contest.foul && !contest.trip, '一对一原地举手不会隔空犯规');
@@ -414,5 +464,6 @@ run(loadVersion('6f288f8'), false);
 run(loadVersion('8bcf2ec'), false, true);
 run(loadVersion('b40d748'), false, true, true);
 run(loadVersion('e4d01d9'), false, true, true, true);
-run(require('./replay-record.cjs').load(), false, true, true, true, true);
+run(loadVersion('51f5501'), false, true, true, true, true);
+run(require('./replay-record.cjs').load(), false, true, true, true, true, true);
 console.log('PASS 1v1 and 3v3 jump-shot contact, legal block and and-one');

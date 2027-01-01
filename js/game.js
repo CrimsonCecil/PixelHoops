@@ -775,7 +775,7 @@
     ['bkSnap', 'def', '盖帽 吸附容差', 0.12, 0, 0.5, 0.01, '米：手离球超过这个才把人往球那边吸'],
     ['bkSnapCap', 'def', '盖帽 吸附最大位移', 1, 0, 3, 0.05, '米：水平吸附封顶'],
     ['bkSnapDn', 'def', '盖帽 向下吸附上限', 0.25, 0, 1, 0.01, '米：最多往下压这么多'],
-    ['bkVz0', 'def', '盖帽 起跳初速度', 4.9, 2, 8, 0.05, '米/秒：起跳速度 = 基础 + 弹跳增益 × 弹跳（追身再加）'],
+    ['bkVz0', 'def', '盖帽 起跳初速度', 4.9, 2, 8, 0.05, '以原默认速度为基准，按（基础 + 增益 × 弹跳）/（4.9 + 弹跳）缩放动作起跳速度'],
     ['bkVzJ', 'def', '盖帽 起跳弹跳增益', 1, 0, 3, 0.05, '米/秒：× 弹跳'],
     ['bkVzCh', 'def', '盖帽 追身起跳加成', 0.4, 0, 2, 0.05, '米/秒'],
     ['bkVzFat', 'def', '盖帽 疲劳起跳折损', 0.15, 0, 1, 0.01, '比例：× 疲劳'],
@@ -5079,8 +5079,8 @@
       const carry = a.si === 0 ? 1 : lerp(1, -1, u), hand = carry > 0 ? k.handR : k.handL;
       hd = mid.map((v, i) => lerp(v, hand[i], Math.abs(carry)));
     } else if ((a.type === 'dunk' && a.v === 'two') || (a.type === 'layup' && a.v === 'power') || a.type === 'dive' || a.inSteps) hd = mid;
-    else if (a.type === 'shot' && a.V.hook && a.t < K.shotJump * 1.2) {
-      const h = a.hand < 0 ? k.handL : k.handR, w = sm(clamp(a.t / (K.shotJump * 1.2), 0, 1));
+    else if (a.type === 'shot' && a.V.hook && a.t < a.jT * 1.2) {
+      const h = a.hand < 0 ? k.handL : k.handR, w = sm(clamp(a.t / (a.jT * 1.2), 0, 1));
       hd = mid.map((v, i) => lerp(v, h[i], w));
     } else hd = a.hand < 0 ? k.handL : k.handR;
     return { x: hd[0], y: hd[1], z: hd[2] + 0.1 };
@@ -7498,6 +7498,10 @@
       const hd = hoopDir(pl), sx = Math.sign(hd.y * pl.x) || 1;
       a.hs = signature ? (follow?.side || sx) : Math.abs(q.lat) > 0.35 && q.l > 0.35 ? (q.lat > 0 ? 1 : -1) : sx;
       a.hand = -a.hs;
+      // 低位勾手保留个人时钟，慢出手也要在空中完成。保留原有点按假投的分界。
+      a.jumpSpeed = finishSpeed(pl, 'hook');
+      a.hookReady = a.jT;
+      a.jT = alignTakeoff(a.jT, a.ideal, a.jumpSpeed);
       a.hookFeet = plantStart(pl);
       a.hookStyle = v==='drophook' ? 'drop' : signature ? 'sky' : hookForm(pl.arch,motionProfile(pl.arch).touch);
       if (held.state==='held' && held.holder===pl.id && Math.hypot(held.x-pl.x,held.y-pl.y)<1.25)
@@ -12383,7 +12387,8 @@
       const TI = a.ideal;
       if (!a.released) {
         const postRelease = a.vh == null || a.vh <= 1 && a.vt >= a.vh;
-        if (a.postOrigin && !a.jumped && postRelease && !btnHeld(pl, a, inp, a.btn || 'a1')) { pumpFake(pl, 0.26, false); return; }
+        const hookReady = a.V.hook && t0 >= a.hookReady;
+        if (a.postOrigin && !a.jumped && !hookReady && postRelease && !btnHeld(pl, a, inp, a.btn || 'a1')) { pumpFake(pl, 0.26, false); return; }
         if (a.stride) {
           const s = a.stride; s.moving = false;
           if (t0 < s.T) {
@@ -12414,11 +12419,12 @@
         const releaseNow = rp ? a.vh <= 1 && a.vt >= a.vh : !held;
         if (releaseNow && a.fkT == null)
           a.fkT = pl.ctrl === 'cpu' ? K.fkCpu : Math.max(K.fkFloor, Math.min(a.ideal - (a.meter ? a.meter.gw * a.meter.span : 0) - K.fkGap, Math.max(K.fkMin, K.fkFrac * a.ideal)));
+        if (!a.jumped && releaseNow && hookReady) a.jT = a.t;
         if (!a.jumped && (a.t >= (a.jT || K.shotJump) || a.meter?.beats?.stages && releaseNow && hT >= a.fkT)) {
           lockShotSpot(pl, a);
           a.jumped = true; const h = hoopDir(pl), V = a.V;
           // 先位移后扣重力，扣回半个物理步的速度误差。勾手独立于跳投动作包。
-          pl.vz = (V.hook ? finishSpeed(pl, 'hook') : a.jumpSpeed) - GP * dt * .5;
+          pl.vz = a.jumpSpeed - GP * dt * .5;
           pl.z = 0.01; sfx('jump');
           if (a.jumpVX != null) { pl.vx = a.jumpVX; pl.vy = a.jumpVY; }
           else if (V.back || V.lat) { pl.vx = -h.x * V.back - h.y * a.latS * V.lat; pl.vy = -h.y * V.back + h.x * a.latS * V.lat; }
@@ -12433,7 +12439,7 @@
           const catchRelease = a.catchShot && hT >= K.fkFloor && a.t >= a.ideal - a.meter.gw * a.meter.span;
           if (!a.postOrigin && hT < a.fkT && pl.ctrl !== 'cpu' && !catchRelease) { pumpFake(pl, 0.15, true); pl.vz = Math.min(pl.vz, -1.5); pl.vx *= 0.3; pl.vy *= 0.3; return; }
           releaseJumpShot(pl, clamp((a.t - TI) / 0.2, -1, 1));
-        } else if (a.t > TI + 0.22 || (!a.V.hook && a.jumped && pl.vz < 0 && pl.z + (2*pl.vz - GP*dt)*dt <= 0)) {
+        } else if (a.t > TI + 0.22 || (a.jumped && pl.vz < 0 && pl.z + (2*pl.vz - GP*dt)*dt <= 0)) {
           // 小跳长按可能先落地，保留一帧可见的空中离手，按真实迟放量判定。
           releaseJumpShot(pl, clamp((a.t - TI) / .2, 0, 1));
         }
@@ -14007,6 +14013,9 @@
         a.movingForm ? 'moving' : 'keep');
     } else if (a?.type === 'airPass' && a.shotLegs && pl.z > 0) P.shotLegs = a.shotLegs;
     else if (P.shotLegs && !(pl.blkR?.airShot && P.shotPhase != null)) delete P.shotLegs;
+    // 转肩急停的支撑脚站距独立于空中摆腿，收腿时仍沿用脚下站距。
+    if (P.shotLegs === 'brake' || P.shotLegs === 'bow') P.shotBrace = true;
+    else if (P.shotBrace) delete P.shotBrace;
     // 两脚背身后仰和转身后仰在跨步结束后才收脚。改传或中档封盖不打断腾空段。
     if (pl.anim==='shoot' && a?.type==='shot' && (a.v==='postfade' || a.v==='spinfade') && a.jumped && !a.load) {
       P.postFadeFeet = 1;
@@ -17154,7 +17163,13 @@
       const B = rebSpot(b, pl), l = go(B.x, B.y); o.sprint = l > 1.5 && pl.stam > 10;
       const d = Math.hypot(b.x - pl.x, b.y - pl.y);
       if (b.wasShot && !opt?.noBox && aiBox(pl, opp, b.x, b.y) && b.z > 1.6) { go(pl.x + (b.x - opp.x) * 0.3, pl.y + (b.y - opp.y) * 0.3, 0.5); o.a3 = true; o.sprint = false; }
-      if (liveBoard3(b)) o.a1 = boardJump3(pl, b, o);
+      if (liveBoard3(b)) {
+        o.a1 = boardJump3(pl, b, o);
+        // 近点高板尚不可跳时延续内侧卡位，能蹬地即松开，长板照常追落点。
+        if (!o.a1 && pl.box && b.vz > 0 && l < 1.55 && G.players.some(q => boxBehind(pl,q,b,1.05))) {
+          o.a3 = true; o.mx = o.my = 0; o.sprint = false;
+        }
+      }
       else if (d < 1.0 && b.z > pl.h * 1.25 && b.z < pl.h * 1.25 + 1.0 && b.vz < 0 && rnd() < K.aiTipP + G.diff * 0.25 &&
           (!b.wasShot || pl.z <= 0.05)) o.a1 = true;
       // 散球落地滚动、对手也在抢：有徽章的人会飞身去扑
@@ -20011,7 +20026,7 @@
     bkSeal: ['盖帽 失位倍数', '越大被背打顶开后越容易盖到；1 = 基准'],
     bkTkFin: ['盖帽 终结接管倍数', '越大对手终结接管时越容易盖到上篮扣篮；1 = 基准'],
     bkTkDef: ['盖帽 防守接管倍数', '越大防守接管时越容易盖到；1 = 基准'],
-    bkVz0: ['盖帽 起跳初速度', '越大起跳越快越高，臂长不变；米/秒'],
+    bkVz0: ['盖帽 起跳初速度', '越大起跳越快越高，以旧默认速度档为基准等比缩放，臂长不变'],
     bkVzJ: ['盖帽 弹跳速度加成', '越大弹跳能力对起跳速度的加成越强；米/秒'],
     bkVzCh: ['追身盖帽 起跳加速', '越大追身盖帽起跳越快越高；米/秒'],
     bkVzFat: ['盖帽 疲劳折损', '越大疲劳时起跳越低；折损比例'],

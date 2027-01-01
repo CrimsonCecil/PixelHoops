@@ -2539,7 +2539,7 @@
     const turn = .11*Math.tanh(p.shotTurn/.135);
     const step = .032*Math.tanh(p.shotStep/.08)*height;
     // 急停时躯干还在侧转，错脚站距也要留出转肩余量。
-    const gap = Math.min((p.shotLegs==='bow' || p.shotLegs==='brake' ? .275 : .32)-hip,p.shotWidth*height);
+    const gap = Math.min((p.shotBrace || p.shotLegs==='bow' || p.shotLegs==='brake' ? .275 : .32)-hip,p.shotWidth*height);
     // 前脚适当收回，后脚跟进。把一部分迈步幅度转为双脚相对身体的共同前移。
     const offset = .5*(p.shotStep*height-step + (hip+gap)*Math.sin(p.shotTurn-turn))*Math.sign(p.shotStep);
     return { turn,step,gap,offset };
@@ -2716,7 +2716,7 @@
       const dy = lerpN(back+transfer+side*plantStep,center+side*stride,air);
       const span2 = lerpN(vertical**2+plantGap**2+(back+transfer+side*plantStep)**2,(length*Math.cos(flex*.5))**2,extend);
       // 腾空时保留少量屈膝，鞋尖不再因双腿过早伸直而吃掉大半个小跳。
-      const tuck = Math.min(.018*H, pl.z*.07)*air*(pull ? .25 : 1);
+      const tuck = moving ? 0 : Math.min(.018*H, pl.z*.07)*air*(pull ? .25 : 1);
       const down = Math.sqrt(Math.max(0,span2-dx*dx-dy*dy)) - tuck;
       const target = [pl.x+side*fy*(hw+dx)+fx*(dy-back), pl.y-side*fx*(hw+dx)+fy*(dy-back), z-down];
       let pickup = Math.max(0,side*p.shotLift)*H*(p.shotFade ?? 1), shoeMix=mix;
