@@ -2969,9 +2969,10 @@
       if (!g || dist(g,p)>(drive?3.1:2.72) || !drive && (dist(g,p)<1 || clock<3.2)) return;
       // 余光里刚刚确认的侧翼可以引导亮球，真传继续查本拍视野。护筐人本身压在线上时，
       // 只要能从外肩绕过，仍能构成两难。第二人已覆盖就换一个接应点。
-      const downhill=drive && (steps || lift || d<4.85 && scalar(p,h)>2.65);
+      // 侧翼的长距离威胁只在确实合球攻筐时展示。活运阶段给顺下的近筐点留一次机会。
+      const downhill=drive && (steps || lift);
       // 即将正面撞上，或球会从守将胸前经过时先护球。只放弃试探，不推迟终结或真传。
-      if (downhill && defs.some(m=>m.visible && dist(p,m)>1.55 && dist(p,m)<3.2 &&
+      if (drive && !steps && defs.some(m=>m.visible && dist(p,m)>1.55 && dist(p,m)<3.2 &&
           dist(project(p,.24),project(m,.24))<.77)) return;
       const exits=mates.filter(q=>(q.visible || downhill && q.age<=10) && q.ready &&
         q.id!==view.planted && q.id!==view.requested &&
@@ -2987,7 +2988,7 @@
         return dist(q,H)+(downhill && side*guard<-.45 ? 2.1 : 0);
       };
       const q=exits.sort((a,b)=>rank(a)-rank(b))[0];
-      if (!q || downhill && dist(p,g)<1.46 && lane(p,q,[g],.13)<.46) return;
+      if (!q || drive && dist(p,g)<1.46 && lane(p,q,[g],.13)<.46) return;
       const inside=drive && dist(q,H)<4.5;
       if (!inside && !downhill && !(give || pick || probe)) return;
       const chance=inside || downhill ? .14+.34*t.passIQ+.25*r.hnd+.19*p.play.create+.14*inside+.12*p.play.drive :
