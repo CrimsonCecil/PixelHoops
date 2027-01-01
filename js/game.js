@@ -12349,8 +12349,6 @@
   }
   function finishProtection(p) { return lerp(1, K.stlFinFloor, clamp((p.r.hnd - K.stlFinLo) / Math.max(0.001, K.stlFinHi - K.stlFinLo), 0, 1)); }
   const stealChinMul = (p) => p.chinT > G.time ? K.stlChin : 1;
-  // 脚下的小弧线只借位：起手和收步的横向偏移都为零。按相邻进度之差走，不校正世界坐标，
-  // 这样被截招就停在当下，撞人、撞边线也不会在收招时被传送到预设终点。
   // 运球意图预判与真实执行共用同一帧的脚步。试算只用本人的基础运球包，不预支连招加速。
   function inoutStride(a,u0,u,dt) {
     const sp=a.sp;
@@ -12358,10 +12356,12 @@
     return { vx: a.dx * v - a.dy * side, vy: a.dy * v + a.dx * side };
   }
   function inoutBase(pl) {
-    const M=mvEff('inout',null,dpkOf(pl)), mob=mobOf(pl), tired=fat(pl);
+    const M=mvEff('inout',null,dpkOf(pl.arch)), mob=mobOf(pl), tired=fat(pl);
     const tK=lerp(1.35,.84,mob), dK=lerp(.55,1.15,mob);
     return {T:M.T*tK*(1+.25*tired),sp:M.sp*dK/tK*(1-K.mvFat*tired)*dmOf('inout',null)};
   }
+  // 脚下的小弧线只借位：起手和收步的横向偏移都为零。按相邻进度之差走，不校正世界坐标，
+  // 这样被截招就停在当下，撞人、撞边线也不会在收招时被传送到预设终点。
   function dribbleSway(u, peak) {
     return u < peak ? sm(u / peak) : 1 - sm(clamp((u - peak) / (0.88 - peak), 0, 1));
   }
