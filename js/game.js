@@ -8202,10 +8202,13 @@
 
   // 有人上篮 / 扣篮还没出手：撞人顿帧、慢动作不冻结（投篮条不停）
   function finLive() { if (!(K.layNoStop > 0)) return false; for (const p of G.players) { const a = p.action; if (a && ((a.type === 'layup' && !a.released) || (a.type === 'dunk' && !a.done))) return true; } return false; }
+  function baselineDunk(pl) {
+    return pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.7;
+  }
   function startDunk(pl, P, btn, stick, sd, steps) {
     P = P || finPlan(pl);
     const df = OP(pl), c = contestOf(pl, df);
-    const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.7;
+    const baseline = baselineDunk(pl);
     let v;
     if (baseline) v = 'reverse';
     else if (P.fv < 2 || P.d < 1.7 || (pl.r.str > 0.8 && c > 0.35)) v = 'two';
@@ -8233,7 +8236,7 @@
     const spot = { x: HOOP.x + clamp(pl.x - HOOP.x, -0.4, 0.4) * 0.5, y: HOOP.y - 0.5 };
     if (mode === 'auto' && a.vcRunway && skOf(pl, 'carter') && !a.stand && dunkPkg(pl.arch).S.windmill && !G.players.some((d) => !d.off && TM(d) !== TM(pl) && Math.hypot(d.x - spot.x, d.y - spot.y) < K.vcSetRadius && Math.hypot(d.vx, d.vy) < K.vcSetSpeed && d.z <= 0.05)) { a.sigMove = 'carter'; fireSkill(pl); return 'windmill'; }
     const df = OP(pl), c = contestOf(pl, df, 'in'), dR = dunkR(pl, a.run0 || 0), edge = df.off ? 1 : dunkAtk(pl, dR) - rimDef(df);
-    const baseline = pl.y > HOOP.y - 0.9 && Math.abs(pl.x - HOOP.x) > 0.7;
+    const baseline = baselineDunk(pl);
     const PK = dunkPkg(pl.arch), S = PK.S, pw = PK.cls === 'power', tk0 = distHoop(pl);
     // 按权重从这个人会的扣法里抽一个
     const pick = (W) => { if (playerIdentity(pl.arch) === 'carter') W.windmill = 0; let sum = 0; for (const k in W) if (S[k] && W[k] > 0) sum += W[k]; if (!sum) return S.two ? 'two' : 'one'; let x = rnd() * sum; for (const k in W) if (S[k] && W[k] > 0 && (x -= W[k]) < 0) return k; return 'two'; };
@@ -9372,7 +9375,14 @@
       const u = clamp((G.time - gather.t) / gather.T, 0, 1);
       gather = u >= 1 ? null : Object.assign({}, gather, { mix: sm(u) });
     }
+    const carry=pl.grip?.carry || 0;
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
+    if (!dunk && a.highCarry && G.mode==='t3') {
+      // 不改步时、放球点和合球时钟。双手先向外肩提球，腾空后顺势交还原手型。
+      const lift=a.inSteps && !a.airBody?.blocking;
+      const mix=clamp(carry+(lift?7:-9)*dt,0,1);
+      if (mix>0) { pl.grip.carry=mix; pl.grip.side=a.hand; }
+    }
     if (a.oopCatch) {
       pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
       if (!dunk) pl.grip.oop.roll = clamp(a.t / a.ideal, 0, 1);
@@ -18576,7 +18586,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）

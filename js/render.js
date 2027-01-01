@@ -1880,6 +1880,13 @@
     const natural = L.map((x, i) => lerpN(x, R[i], w) + 0.105 * (1 - both) * palm[i] / n);
     const rim = [pl.gripRimX ?? HOOP.x, pl.gripRimY ?? HOOP.y, HOOP.z + BALL_R + 0.045];
     let center = natural.map((x, i) => lerpN(x, rim[i], g.rim));
+    // 收步高举先移动球心，再由同一套臂长限制反解双掌，低拍回手仍经过下面的合球曲线。
+    if (g.carry && both>.01) {
+      const sh=k[g.side<0?'shL':'shR'], fx=Math.cos(fwd), fy=Math.sin(fwd);
+      const high=[sh[0]+fx*.38,sh[1]+fy*.38,sh[2]+.18];
+      const mix=g.carry*g.carry*(3-2*g.carry)*both;
+      center=center.map((x,i)=>lerpN(x,high[i],mix));
+    }
     const a = g.gather;
     if (a) {
       const fx = Math.cos(pl.face), fy = Math.sin(pl.face);

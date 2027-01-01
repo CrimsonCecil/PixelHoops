@@ -5586,13 +5586,17 @@
         // 篮下优先由能守两路的人决定，补位已经站在篮筐和球之间时也能截球。
         const front=downhill && dist(p,hoop)<dist(h,hoop)+.35 && segDist(p,h,hoop)<2.15;
         if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p && !(front && dist(p,h)<1.8)) continue;
-        if (eye.support?.some(d=>dist(d,seen)<1.35 || segDist(d,h,seen)<.62)) continue;
+        // 收步面对强传手时兼顾接球人下一步能接到的位置，已经有人站稳覆盖就不离开。
+        const craft=PH.Brain3.dishSkill(h.tendency);
+        const lead=front ? {x:seen.x+.17*seen.vx,y:seen.y+.17*seen.vy} : seen;
+        if (eye.support?.some(d=>dist(d,lead)<(front?1.03-.14*craft:1.35) ||
+            segDist(d,h,lead)<(front?.44:.62))) continue;
         const score=dist(p,h)+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-(front?1.4:0);
-        if (!best || score<best.score) best={p,q,eye,score,a,seen,front};
+        if (!best || score<best.score) best={p,q,eye,score,a,seen,front,craft};
       }
     }
     if (!best) return;
-    const {p,q,eye,a,seen,front}=best;
+    const {p,q,eye,a,seen,front,craft}=best;
     if (cue.guard!==p || cue.outlet!==q || now-cue.seen>.04) {
       cue.guard=p; cue.outlet=q; cue.start=now;
     }
@@ -5604,7 +5608,10 @@
     const danger=dist(seen,hoop)<3 || q.r.three>.73;
     const repeated=eye.reach?.owner===h && now-eye.reach.at<7;
     // 收球后球向外送比活球看人更有威胁，越会读球的人越能守住脚下。
-    const sell=front ? (.07+.14*pose.w+.06*danger)*clamp(1.48-read,.45,1) : 0;
+    // 看人和出球方向一致才多信一分。阅读出色的护筐人仍以自己的站位为先。
+    const glance=clamp(1-Math.abs(yawGap(PH.headYaw(h)-a))/1.45,0,1);
+    const lure=.53*craft*pose.w*(.45+.55*glance)*clamp((.84-read)/.24,0,1);
+    const sell=front ? (.07+.14*pose.w+.06*danger+lure)*clamp(1.48-read,.45,1) : 0;
     const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
     if (bite<.43) return;
     const weight=bite<.62 ? .36 : clamp(bite+.18,.68,1);
@@ -5622,7 +5629,9 @@
     }
     const len=Math.hypot(dx,dy);
     if (len<.24) return;
-    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight,x:dx/len,y:dy/len,weight,front};
+    // 只有收步时确实读到眼神、已经全力横扑的防守人才会多追半步，跳封和造撞仍能随时接管。
+    const chase=front && weight>.78 && !repeated ? .09*lure : 0;
+    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight+chase,x:dx/len,y:dy/len,weight,front};
   }
   function shadePass(p,h,o) {
     const r=T.brain?.guardEyes?.[p.id]?.reach;
@@ -5660,6 +5669,9 @@
     }
     let r=brain.offer;
     if (r && (r.owner!==h || r.got!==T.acquired || h.ctrl!==r.ctrl || now>=r.end)) r=brain.offer=null;
+    if (a?.type==='layup' && h.ctrl==='cpu' && brain.last?.[h.id]?.pocket &&
+        !a.sigMove && !a.stepScoop && !a.alley && !a.oopCatch && !a.finishMove &&
+        a.v!=='spin') a.highCarry=true;
     const plan=h.ctrl==='cpu' ? brain.last?.[h.id]?.offerBall : press && target(h,inp).p;
     if (!r && plan && now>=(brain.showNext?.[h.id]??-1)) {
       const span=a ? clamp(a.wp.slice(a.si).reduce((s,w)=>s+w.T,0)-a.st,.14,.34) : .34;
@@ -5668,7 +5680,9 @@
     }
     if (r) {
       const t=(now-r.startAt)/(r.end-r.startAt);
-      const w=clamp(Math.min((t+.05)/.37,(1-t)/.42),0,1);
+      // 高水平传球手在收步时更快把球送到肩外，留出读防的时间。总时长和真人操作不变。
+      const quick=a && h.ctrl==='cpu' ? clamp((PH.Brain3.dishSkill(h.tendency)-.52)/.48,0,1) : 0;
+      const w=clamp(Math.min((t+.05)/(.37-.105*quick),(1-t)/.42),0,1);
       h.showBall={x:r.x,y:r.y,w:w*w*(3-2*w),high:r.high};
     }
   }
