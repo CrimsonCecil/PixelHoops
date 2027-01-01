@@ -1729,8 +1729,10 @@
       const rimPressure=!p.gathering.airborne || depthAt<3.2 || cover.pressure>0 || attack.collapse>.2;
       // 收步时还在朝队友亮球，举过肩本身不说明防守已经扑来。
       // 只排除这条新证据，起跳、夹击、补位、顺下以及原有的紧急分球照旧。
+      // 篮下已站人的收缩也可能很高。接应人仍被贴住且举球点没有压力时，保留本人终结。
       const selling=p.shown>0 && p.gathering.foot && !attack.pinched && !attack.trapped &&
-        !jumpers.length && !closing && !line.leadCut && attack.collapse<.2 && cover.pressure<.4;
+        !jumpers.length && !closing && !line.leadCut && cover.pressure<.4 &&
+        (attack.collapse<.2 || !cover.pressure && width<=1.52);
       const reread=rimPressure && (drawn || meet && lift.raised && !selling);
       let chosen;
       const offer = (value, why, prob, risk=0) => {
