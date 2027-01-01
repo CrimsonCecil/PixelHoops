@@ -83,15 +83,23 @@ async function main() {
   // 原回合继续用自然站位检查双手。另取三档同一人接稳且录像采到接稳帧的回合。
   for (const hz of [30,60,120]) open(20,hz);
   open(22,60);
-  // 原第 84 组现在优先回拨。先验证自然路线，再让防守人卡住后侧，保留前拨急转。
+  // 原第 84 组现在优先回拨。先验证自然路线，再重放 1fadd75 被卡位后的离手输入，单独复测原接应人急转。
   const previous = T3.onJump;
   assert.equal(open(84,60,receivers).arch.key,'y1982NYK_hrichami01');
+  let hz;
   const deny = (type,data) => {
     previous?.(type,data);
     if (type === 'setup') Object.assign(G.players[1], {x:2.32, y:3.95, face:Math.atan2(.55,-2.32)});
+    if (type === 'tap') {
+      const [vx, vy, vz] = fastJump
+        ? hz === 120 ? [-3.71076272,1.86489346,1.44861339] : [-3.71210824,1.86621751,1.49872869]
+        : hz === 120 ? [-3.80233674,2.09205511,.88054042] : [-3.80384928,2.09199449,.91704310];
+      Object.assign(G.ball, {vx, vy, vz});
+    }
   };
   T3.onJump = deny;
-  const fast = play(84,120), normal = play(84,60), slow = play(84,30);
+  const replay = rate => { hz = rate; return play(84,rate); };
+  const fast = replay(120), normal = replay(60), slow = replay(30);
   for (const sample of [fast,normal,slow]) assert.equal(sample.key,'mohameddiawara');
   assert(normal.off && fast.off && normal.jump<.12 && fast.jump<.1 && slow.jump<.35,'直接运走后自然过渡到无球');
   T3.onJump = previous;
@@ -113,6 +121,7 @@ async function main() {
   assert(other.off && other.key !== normal.key && other.jump < .2,'急转身不能把手从球边瞬移到体侧');
   // 先停住一段，再起步。持续合球时不能为了清理残留而提前松手。
   T3.onJump = deny;
+  hz = 60;
   const p = open(84,60,receivers);
   T3.onJump = previous;
   const hold = G.players.map(() => A.zeroInp());

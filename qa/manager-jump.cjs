@@ -333,9 +333,10 @@ breakaway.advance = receiver.y - startY;
 const contested = ['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'];
 const natural = open(contested, 6295);
 assert.equal(natural.events.find(e => e.type === 'catch').id, 4);
-// 默认档原来是前拨。自然站位改成回拨被抢，另加后侧压迫保留前拨输入。
+// 默认档原来是前拨。自然站位改成回拨被抢，用 1fadd75 受压站位和离手初速保留原接球对照。
 if (!fastJump) T3.onJump = (type, data) => {
   record(type,data);
+  if (type === 'tap') Object.assign(G.ball, {vx:4.40207212, vy:1.85288313, vz:1.65346932});
   if (type === 'setup') Object.assign(G.players[4], {x:-2.32, y:3.95, face:Math.atan2(.55,2.32)});
 };
 let sameFrame = false;

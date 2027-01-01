@@ -1,4 +1,5 @@
 // node qa/manager-tip-route.cjs [--profile C1.json]。只改站位或名单，不指定拨球选择和接球人。
+const {observeHook} = require('./manager-retoss.cjs');
 function checkTip(PH, start) {
   const {game, T3, dishRig} = PH, {G} = game;
   const check = (yes, msg) => { if (!yes) throw Error(msg); };
@@ -6,7 +7,7 @@ function checkTip(PH, start) {
   const other = ['trae','ginobili','kat','y2022OKC_dort','y1995SEA_hkempsh01','chet'];
   const log = [], prior = T3.onJump;
   function run(seed, roster = keys, pressure = false) {
-    let pair, wings, tap, startPos, secure, last, turn = 0, step = 0, follow = false;
+    let observe, pair, wings, tap, startPos, secure, last, turn = 0, step = 0, follow = false;
     T3.onJump = (type, e) => {
       const P = G.players;
       if (type === 'setup') {
@@ -23,6 +24,7 @@ function checkTip(PH, start) {
         check(e.dist <= PH.render.BALL_R && by.tm === target.tm, '拨球手与接应方');
         check(e.back === (G.ball.vx * by.x > 0) && G.ball.vx * target.x > 0, '实际球路');
         tap = {by:roster[e.id], aim:roster[e.target], back:e.back, side:Math.sign(G.ball.vx)};
+        observe = observeHook(PH, by, tap);
         startPos = wings.map(p => p.y);
         last = null;
       }
@@ -49,15 +51,11 @@ function checkTip(PH, start) {
           step = Math.max(step,Math.hypot(...v.map((x,k) => x-last.hands[n][k])));
         });
       }
-      if (tap.back && pair.every(p => p.z > 0 && p.pose.board?.tipWeight < .95)) {
-        const xs = pair.map(p => {
-          const [x,y] = p.pose.board.center;
-          return p.x + Math.sin(p.face)*x + Math.cos(p.face)*y;
-        });
-        if (xs[0] < -.03 && xs[1] > .03) follow = true;
-      }
+      observe();
+      follow = tap.reachBack > .20 && tap.curl > .02;
       last = frame;
     }
+    check(tap.back && tap.forward < 0 && follow, '开场须向后勾腕 '+JSON.stringify(tap));
     check(secure && G.phase === 'live' && T3.holder().arch.key === secure, '原地接稳');
     check(turn <= 10/60+1e-6 && step < .5, '单帧翻身或收手跳变 '+JSON.stringify({seed,turn,step}));
     const row = {seed, pressure, ...tap, secure, turn, step, follow};
@@ -67,7 +65,7 @@ function checkTip(PH, start) {
   try {
     const free = run(7141), denied = run(7141, keys, true);
     check(free.back && free.secure === 'magicjohnson' && free.follow, '回拨及收手分开');
-    check(free.by === denied.by && !denied.back && denied.secure === denied.aim, '后侧被封改拨空侧');
+    check(free.by === denied.by && denied.back && denied.aim === free.aim && denied.secure === denied.aim && denied.forward < free.forward, '后侧被封往接应人外侧勾');
     const swap = keys.slice();
     [swap[3],swap[5]] = [swap[5],swap[3]];
     check(run(7141,swap).secure === free.secure, '接应职责不能绑定报名顺序');

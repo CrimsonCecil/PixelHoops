@@ -694,41 +694,42 @@
       const flight = .62;
       const rival = j.plans.find(o => o !== q);
       const pressure = clamp((.34 - (rival.dist ?? 1)) / .22);
-      // 预测球下降到各人站立摸高时，他还要多跑多远。高个能在落点前拦住球。
-      const choices = q.opts.map(p => {
-        const back = p.x * q.sign > 0;
-        const x = .93 * p.x, dy = p.y - Y - (back ? .43 : -.32);
-        const vz = (p.h * .74 - b.z) / flight + .5 * A.GB * flight;
+      // 两队沿横轴相向，始终向自己起跳的一侧勾。被卡住时改找接应人身后外侧的空间。
+      const aim = q.opts[0];
+      const vz = (aim.h * .74 - b.z) / flight + .5 * A.GB * flight;
+      const route = wide => {
+        const x = .93 * aim.x + q.sign * wide * .65, dy = aim.y - Y - .43 - wide * .53;
         const late = u => {
           const reachZ = u.h * (1 + .2 * (u.col.body?.arm || 1));
           const t = (vz + Math.sqrt(Math.max(0, vz*vz + 2*A.GB*(b.z-reachZ)))) / A.GB;
           const gap = Math.hypot(x*t/flight-u.x, Y+dy*t/flight-u.y);
           return reaction(u) + Math.max(0, gap - .25*u.h) / pursue(u) - t;
         };
-        const arrival = late(p);
-        const margin = Math.min(...wings.filter(u => u.tm !== p.tm).map(late)) - arrival;
-        const control = .6 * read(p) + .4 * p.r.hnd;
-        // 条件相近先向身后勾。前推要越过对手，贴手争球时风险更高。
-        const risk = back ? 0 : .055 + .12 * pressure;
-        return {p, back, x, dy, vz, safe:back && arrival <= 0 && margin >= SECURE && smooth(margin / GATHER) > .8, rank: margin + .32*control - risk};
-      });
-      // 身后接应人赶得及且有双手合稳的时间，就朝本方勾。只有窗口不足才比较两路。
-      const pick = choices.find(o => o.safe) ?? choices.sort((a,b) => b.rank-a.rank)[0], aim = pick.p;
+        const arrival = late(aim);
+        const margin = Math.min(...wings.filter(u => u.tm !== aim.tm).map(late)) - arrival;
+        return {x, dy, margin, arrival};
+      };
+      let pick = route(0);
+      if (pick.margin < SECURE || smooth(pick.margin / GATHER) <= .8) {
+        const wide = route(1);
+        if (wide.arrival <= 0 && wide.margin > pick.margin) pick = wide;
+      }
       // 对手的手越近，越容易擦向两人之间。只给球初速，仍由实际伸手和双手接稳决定球权。
       const err = .22 + (1-read(player))*.82 + .58*(1-clamp(player.z/.94));
       const dir = pick.dy - Math.sign(pick.dy)*pressure*(.17+1.16*A.rnd());
       b.vx = (pick.x + (A.rnd()-.5)*err*1.35) / flight;
       b.vy = (dir + (A.rnd()-.5)*err*2) / flight;
-      b.vz = pick.vz;
+      b.vz = vz;
       b.lastTouch = player.id;
       j.by = player;
       j.stage = 'flight';
       j.tappedAt = j.t;
       j.air = 0;
-      j.take = pos(b);
+      // 保留触球时相对身体的手位。后续勾腕跟随起跳者，不追飞远的球心。
+      j.hook = player.pose.board;
       note('tap', {
         id: player.id,
-        target: aim.id, back: pick.back, pressure,
+        target: aim.id, back: b.vx * q.sign > 0, pressure,
         dist: q.dist,
         z: b.z,
         dt: j.t - TOSS - j.rise,
@@ -742,7 +743,8 @@
         const p = q.p;
         // 挥腕后逐步让出双臂给跑姿，脚落地不截断尚未完成的收手。
         if (p.pose.board) {
-          const weight = 1 - smooth((j.t - j.tappedAt - .055) / .21);
+          const age = j.t - j.tappedAt;
+          const weight = p === j.by ? 1 - smooth((age - .14) / .20) : 1 - smooth(age / .18);
           if (weight > 0) p.pose.board = {...p.pose.board, tipWeight:Math.min(weight, p.pose.board.tipWeight ?? 1)};
           else delete p.pose.board;
         }
@@ -922,16 +924,7 @@
         p.pose.rB = 0.24 + 0.59 * crouch + 0.34 * p.z;
         if (s > -0.08 && p.z > 0) {
           p.x = sign * (0.58 - 0.23 * clamp(s / 0.29));
-          const c =
-            j.stage === 'toss'
-              ? b
-              : {
-                  // 只有触球者送腕。另一人从最高点向自己胸前收手，不追着胜方挥拍。
-                  x: j.take[0] + (p === j.by ? .48 * Math.sign(b.vx) : p.x * .65) * smooth(j.air/.2),
-                  y: Y + (p === j.by ? .32 * b.vy / Math.hypot(b.vx,b.vy) : 0) * smooth(j.air/.2),
-                  z: j.take[2] - (p === j.by ? 1.13 : 1.46) * smooth(j.air/.28),
-                };
-          q.dist = reach(p, c, 1, j.stage === 'toss' ? q : null);
+          if (j.stage === 'toss') q.dist = reach(p, b, 1, q);
           if (j.stage === 'toss' && t >= rise && q.dist <= PH.render.BALL_R) got.push(q);
         } else if (j.stage === 'toss') relaxHand(p, dt);
       }
@@ -946,8 +939,10 @@
         }
         return true;
       }
-      recoverJumpers(dt);
       j.air += dt;
+      // 仅触球者做越肩回勾，未碰球者从实际手位直接卸力，不能再补一次迎球。
+      if (j.by.pose.board) j.by.pose.board = {...j.hook, hook:smooth(j.air / .15)};
+      recoverJumpers(dt);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.z += b.vz * dt - 0.5 * A.GB * dt * dt;
