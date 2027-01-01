@@ -3128,7 +3128,7 @@
         // 侧脸只在后脑留长发，避免前侧的发束盖住鼻尖和嘴角。
         if (st === 'long' && profile && !away && (side > 0 ? i >= w : i === 0)) continue;
         const lx = Math.max(w===5 && fs.points ? 0 : -1, Math.min(w,i)-1);
-        if (away || i === 0 || i >= w) px(lx, h * 0.16, Math.max(1, stride - 1), h * (st === 'locks' ? 0.9 : 0.66) - i % 3, hr);
+        if (away || i === 0 || i >= w) px(lx, h * 0.16, Math.max(1, stride - 1), h * (C.inkKey === 'sadams' ? 1.02 : st === 'locks' ? 0.9 : 0.66) - i % 3, hr);
       }
     }
     c.save(); c.beginPath();
@@ -3254,6 +3254,11 @@
     if(bound){
       PH.boundInk.features(c,C,bound,left,top,w,h,facing,glance);
       c.restore();
+      if (!away && C.inkKey === 'sadams' && !profile && w >= 9) {
+        // 留住嘴角和下颌下的颈部间隙。
+        px(w*.16,h*.87,w*.68,h*.11,hr);
+        px(w*.26,h*.96,w*.48,h*.09,hr);
+      }
       if(!away && C.beard==='long'){px(w*.16,h*.89,w*.68,h*.19,hr);px(w*.24,h,w*.52,h*.19,hr);}
       return top+h*.49;
     }
@@ -3503,9 +3508,56 @@
     return cut;
   }
 
+  // 只在渲染层按本人选版型。肩、胯是相对基础骨架的宽度，其余是球衣和四肢的绘制系数。
+  const signatureCuts = new Map();
+  function signature(keys, shape, weight = .80) {
+    for (const key of keys.split(' ')) signatureCuts.set(key, {...shape, weight});
+  }
+  // 宽肩组。海王加宽肩背，庄神保留厚腰和粗腿，让两人遮住号码后也能分开。
+  signature('sadams', {follow:1.12, shoulder:1.74, chest:2.19, waist:1.40, upper:2.32, forearm:1.70, hip:1.24, thigh:1.62, calf:1.46, shorts:1.40}, 1);
+  signature('drummond', {follow:.74, shoulder:1.67, chest:2.32, waist:2.40, upper:2.33, forearm:2.05, hip:1.57, thigh:2.11, calf:1.94, shorts:2.03}, 1);
+  signature('hhowardw01', {follow:1.17, shoulder:1.77, chest:2.12, waist:1.19, upper:2.53, forearm:1.66, hip:1.10, thigh:1.55, calf:1.32, shorts:1.32}, 1);
+  signature('karlmalone', {follow:1.16, shoulder:1.68, chest:2.14, waist:1.48, upper:2.42, forearm:1.89, hip:1.26, thigh:1.73, calf:1.55, shorts:1.51}, 1);
+  signature('bwallace', {shoulder:1.74, chest:2.10, waist:1.36, upper:2.52, forearm:1.95, hip:1.24, thigh:1.70, calf:1.52, shorts:1.47}, 1);
+  signature('embiid', {shoulder:1.62, chest:2.13, waist:1.79, upper:2.18, forearm:1.85, hip:1.40, thigh:1.85, calf:1.63, shorts:1.69}, 1);
+  signature('admiral wilt hmournal01', {follow:1.08, shoulder:1.51, chest:1.94, waist:1.33, upper:2.03, forearm:1.63, hip:1.15, thigh:1.48, calf:1.35, shorts:1.33});
+  signature('giannis hkempsh01 hstoudam01', {follow:1.02, shoulder:1.49, chest:1.84, waist:1.16, upper:1.91, forearm:1.48, hip:1.11, thigh:1.41, calf:1.25, shorts:1.23});
+  signature('hgriffbl01 hoaklech01 hboozeca01 hjohnsla02 hmasonan01 hharremo01', {follow:1.04, shoulder:1.47, chest:1.83, waist:1.48, upper:2.00, forearm:1.64, hip:1.25, thigh:1.62, calf:1.45, shorts:1.46});
+  // 厚重组。矮壮球员增大下半身的分量，超高内线保留长腿。
+  signature('jokic hgasolma01 hvalanjo01 hbynuman01', {shoulder:1.39, chest:1.91, waist:2.13, upper:1.78, forearm:1.62, hip:1.41, thigh:1.79, calf:1.59, shorts:1.70});
+  signature('luka harden draymond', {shoulder:1.33, chest:1.66, waist:1.72, upper:1.61, forearm:1.41, hip:1.30, thigh:1.57, calf:1.38, shorts:1.54});
+  signature('barkley hunselwe01 hrandoza01 hloftoke01 hblairde01 hdavisgl01 htraylro01', {shoulder:1.45, chest:1.92, waist:2.17, upper:1.92, forearm:1.68, hip:1.49, thigh:1.95, calf:1.68, shorts:1.88});
+  signature('nurkic hcouside01 hpekovni01 hjeffeal01 hmilleol01 hwhiteja01 hpittmde01 hsilerga01 hcurryed01', {shoulder:1.48, chest:2.05, waist:2.19, upper:1.92, forearm:1.77, hip:1.43, thigh:1.85, calf:1.62, shorts:1.81});
+  signature('yao', {shoulder:1.31, chest:1.81, waist:1.53, upper:1.54, forearm:1.39, hip:1.40, thigh:2.11, calf:1.81, shorts:1.82}, 1);
+  signature('hbhullsi01 hhamilth01', {shoulder:1.65, chest:2.35, waist:2.63, upper:2.22, forearm:2.02, hip:1.65, thigh:2.17, calf:1.91, shorts:2.12});
+  signature('hmarjabo01 heatonma01', {shoulder:1.53, chest:2.04, waist:1.85, upper:1.91, forearm:1.68, hip:1.36, thigh:1.76, calf:1.55, shorts:1.68});
+  signature('edey hmuresgh01 hlaudepr01 tackofall', {shoulder:1.36, chest:1.92, waist:1.88, upper:1.74, forearm:1.59, hip:1.37, thigh:1.94, calf:1.67, shorts:1.76});
+  signature('kawhi rodman higuodan01', {follow:1.05, shoulder:1.30, chest:1.45, waist:1.06, upper:1.56, forearm:1.34, hip:1.04, thigh:1.22, calf:1.09, shorts:1.11});
+  signature('bane mitchell hwestbru01 hrobinna01 hlowryky01 hboguemu01', {shoulder:1.26, chest:1.37, waist:1.10, upper:1.54, forearm:1.19, hip:1.09, thigh:1.31, calf:1.18, shorts:1.20});
+  // 细长组。保留各自的肩线和原始手长，用袖口、裤脚与腿间留白表达长肢。
+  signature('hbolma01', {shoulder:.76, chest:.68, waist:.62, upper:.64, forearm:.60, hip:.72, thigh:.70, calf:.61, shorts:.71}, 1);
+  signature('wemby', {shoulder:.87, chest:.83, waist:.70, upper:.81, forearm:.72, hip:.79, thigh:.79, calf:.69, shorts:.82}, 1);
+  signature('chet hbolbo01 hbradlsh01 hnevitch01 hclosske01', {shoulder:.83, chest:.79, waist:.71, upper:.72, forearm:.68, hip:.78, thigh:.76, calf:.67, shorts:.79});
+  signature('porzingis ingram garnett mchale reggiemiller hbutlejo01 hsampsra01 hcoopemi01 bamba', {shoulder:.94, chest:.91, waist:.80, upper:.88, forearm:.79, hip:.90, thigh:.88, calf:.81, shorts:.88});
+
+  function fitSignature(B, cut, shape) {
+    // 同组保留一部分球员原有的宽度、腿型和臂围。肩宽相对身高，四肢按身高适当缩放。
+    const scale = 1 + .55 * (B.height / 2.06 - 1);
+    const weight = shape.weight;
+    cut.shoulderFit = lerpN(cut.shoulderFit, shape.shoulder / B.shoulder, weight);
+    cut.hipFit = lerpN(cut.hipFit, shape.hip / B.hip, weight);
+    for (const part of ['chest','waist','upper','forearm','thigh','calf','shorts']) {
+      cut[part] = lerpN(cut[part], shape[part] * scale, weight);
+    }
+    // 肩幅超过原骨架时肘部跟随，避免加宽的上臂和腰侧连成一块。
+    cut.elbow = shape.follow;
+  }
+
   // 先锁定头、颈和领口，再做剪影。只改投影宽度，保留名单骨架和手脚落点。
   function styleSilhouette(C, cut) {
     const B = C.body;
+    const shape = signatureCuts.get(C.inkKey);
+    if (shape) return fitSignature(B, cut, shape);
     if (C.inkKey === 'durant') {
       // 细长直线，提裤脚，留出手臂和球衣之间的空隙。
       cut.shoulderFit *= .86; cut.hipFit *= .84;
@@ -3723,15 +3775,15 @@
 
   // 只收放画笔中心。肩髋沿各自的横轴偏移，肘膝跟随一部分，手脚仍在原接触点。
   function fitOutline(J, cut) {
-    function pair(a,b,c,d,ratio) {
+    function pair(a,b,c,d,ratio,follow=.58) {
       const t = (1-ratio)*.5;
       for (const axis of ['x','y']) {
         const delta = (b[axis]-a[axis])*t;
         a[axis]+=delta; b[axis]-=delta;
-        c[axis]+=delta*.58; d[axis]-=delta*.58;
+        c[axis]+=delta*follow; d[axis]-=delta*follow;
       }
     }
-    pair(J.shL,J.shR,J.elL,J.elR,cut.shoulderFit);
+    pair(J.shL,J.shR,J.elL,J.elR,cut.shoulderFit,cut.elbow);
     pair(J.hipL,J.hipR,J.kneeL,J.kneeR,cut.hipFit);
   }
 
