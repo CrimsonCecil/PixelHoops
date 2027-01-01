@@ -6439,9 +6439,11 @@
             // 接回外弹球时留出减速距离，不能把瞄准点当成还要冲过的顺下点。
             const arriving = spot && (c?.route==='pop' || pass.finishFeed && p.r.three>=.69 ||
               pass.postOut && p.r.three>=.73 && GM.isThree(spot.x,spot.y)) && dist(spot,H)>4 && dist(p,spot)<2.35;
-            // 末段已经能靠惯性进入接球范围时先松开加速，仍走实际的减速和接球判定。
+            // 突分瞄准线外时，够得着球不代表脚已过线。线内继续按原落点配步，
+            // 跨线后再按惯性松杆。球到即结束接应，不补步或改写出手分值。
             const left=pass.duration-pass.t;
             const settle=arriving && pass.finishFeed && left<.27 && dist(spot,p)<1.36 &&
+              (!GM.isThree(spot.x,spot.y) || GM.isThree(p.x,p.y)) &&
               dist(spot,project(p,Math.min(.14,left)))<.57;
             out[p.id] = settle ? A.zeroInp() : pass.inStride || arriving ? api.meetInput(p,spot,left) : go(p, spot.x, spot.y, true, 'cut');
           } else if (p===pass.from && pass.t>=0 && !wall && !p.action && passerView && rimFinisher(passerView.self) &&
