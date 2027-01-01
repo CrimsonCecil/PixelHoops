@@ -5600,7 +5600,8 @@
         })) continue;
         // 还隔着两三步、持球人正快速靠近时先守篮下。能摸到传线后再抢，不在外圈提早扑空。
         const gap=dist(p,h), close=((h.x-p.x)*(p.vx-h.vx)+(h.y-p.y)*(p.vy-h.vy))/Math.max(.1,gap);
-        if (front && gap>1.65+.26*p.h && close>.6) continue;
+        // 电脑可连续送肩到合球。真人短按的运球假传仍保留当拍截线机会。
+        if (front && h.ctrl==='cpu' && gap>1.65+.26*p.h && close>.6) continue;
         if (front && close>(pose.dribble?2.4:1.8) && gap>1.47+.36*p.h && segDist(p,h,seen)>1.12) continue;
         const score=gap+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-
           (front?1.4:0)+.6*Math.abs(yawGap(a-pose.angle));
