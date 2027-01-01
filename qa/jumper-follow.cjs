@@ -84,7 +84,7 @@ function play(PH,hz,key,dir,opt={}) {
     }
   }
   const entry=p.speed,delay=round(.13*hz);
-  let a,release,air=false,pre;
+  let a,release,air=false,pre,slide;
   for(let n=0;n<3.6*hz;n++) {
     const a1=opt.jump && frames.length===delay || !a || !a.released && (opt.hold || a.t+(hit?1.5:1)*dt<a.ideal+(hit?0:opt.error??.14));
     const mx=opt.run && frames.length>=delay?-1:!a?dx:0, my=!a&&!hit&&dy<0?dy:0;
@@ -113,7 +113,9 @@ function play(PH,hz,key,dir,opt={}) {
     });
     if(hit && a.blocked && p.blkR?.tier===3) {
       // 三档扇倒沿受击方向减速滑退，不走跳投收步。逐帧验滑退距离和终点。
-      const B=p.blkR,e=G.time-B.t,v=2*B.d/B.mT*max(0,1-e/B.mT);
+      const B=p.blkR;
+      slide ??= [B.dx,B.dy];
+      const e=G.time-B.t,v=2*B.d/B.mT*max(0,1-e/B.mT);
       const prev=frames.at(-1)?.root || prior.at(-1);
       assert(hypot(p.x-prev[0]-B.dx*v*dt,p.y-prev[1]-B.dy*v*dt)<1e-8,label+' 扇倒位移不符');
       assert(!p.pose.shotLand?.follow && !p.followOffset,label+' 扇倒时重复收步');
@@ -133,10 +135,11 @@ function play(PH,hz,key,dir,opt={}) {
     }
   }
   const {follow,extra}=frames[0].saved.pose.shotLand||{};
-  const m=measure(frames,hz,dx,dir==='set'?1:dy,bend(pre));
+  // 斜向扇倒沿防守人到投手的真实碰撞方向测量，逐帧的绝对坐标另在上方校验。
+  const m=measure(frames,hz,slide?.[0]??dx,slide?.[1]??(dir==='set'?1:dy),bend(pre));
   const blocked=hit && !!a.blocked;
-  // 当前默认档的正对位先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
-  const swat=hit && hz===120 && opt.guardX===0 && !opt.foul && !profile;
+  // 当前默认档偏移五厘米先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
+  const swat=hit && hz===120 && opt.guardX==null && !opt.foul && !profile;
   if(blocked) {
     assert(hz===120 && (swat || opt.guardX==null) && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
     if(swat) assert(frames[0].tier===3 && frames[0].anim==='stun' && frames.at(-1).anim==='idle' && G.stats[4].blk===1 && G.ball.holder===-1 && frames[0].physics[12]==='loose',label+' 扇飞应记盖帽并保持活球');
@@ -280,8 +283,8 @@ function check(rows) {
       if(opt.edge) assert(Math.abs(m.endX)<=7.36,'侧漂越界 '+detail);
       continue;
     }
-    if(dir==='contact' && hz===120 && !opt.foul && !profile && opt.guardX!=null)
-      assert.equal(r.blocked,opt.guardX===0,label+' 正对位扇飞，横移后碰臂');
+    if(dir==='contact' && hz===120 && !opt.foul && !profile)
+      assert.equal(r.blocked,opt.guardX==null,label+' 偏移五厘米扇飞，正对位碰臂');
     if(!r.blocked) assert(follow,label+' 缺少惯性动作');
     if(opt.run||opt.jump) {
       assert(m.ms<=1000*r.delay/hz+160,'动作未及时交还控制 '+detail);
