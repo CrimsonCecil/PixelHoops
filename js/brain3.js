@@ -2796,13 +2796,13 @@
 
   // 内外假晃会先向侧面切一拍。只在正面贴防时试算前八帧，不因远处回防放弃已经能过肩的路线。
   function inoutChest(view,p,mark,u,offset) {
-    const F=view.physics, gap=dist(p,mark);
-    if (gap>F.contact+.56 || mark.z>.05 ||
+    const F=view.physics, gap=dist(p,mark), reach=F.contact+.56, dt=1/60, frames=8;
+    // 迎面补位也可能在起步内闯入贴身范围。仅扩展试算入口，仍须实际弧线与守将相交。
+    if ((gap>reach && dist(p,project(mark,frames*dt))>reach) || mark.z>.05 ||
         (p.x-mark.x)*Math.cos(mark.face)+(p.y-mark.y)*Math.sin(mark.face)<.85*gap) return false;
     const a={...F.inoutBase(),dx:u.x,dy:u.y,os:offset<0?-1:1};
-    const dt=1/60;
     let x=p.x, y=p.y;
-    for (let i=1;i<=8;i++) {
+    for (let i=1;i<=frames;i++) {
       const {vx,vy}=F.inoutStride(a,(i-1)*dt/a.T,i*dt/a.T,dt);
       x+=vx*dt; y+=vy*dt;
       const q=project(mark,.6*i*dt);
