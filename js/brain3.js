@@ -1390,6 +1390,8 @@
         if ((to.x-spot.x)*aim.x+(to.y-spot.y)*aim.y < blockFront*dist(to,spot)) continue;
       }
       const side=((to.x-spot.x)*h.y-(to.y-spot.y)*h.x)*p.gathering.hand;
+      // 近筐最后一拍，侧后方的手仍隔在另一肩，不能只凭腾空高度判成已经封住举球点。
+      if (late && airborne && step==='normal' && d>=.85 && d<1.25 && lead<.1 && across<-.65 && side<-.58 && gap>contact) continue;
       if (!dunk && across<-.57 && side<-.48 && gap>.62 && g.h+g.z<p.h+p.z+.42) continue;
       if (dunk && lead<.12 && g.z<p.z-.08 && g.h+g.z<p.h+p.z-.11) continue;
       const angle=lead<-.48 ? clamp((1.4-gap)/.57)*clamp((1.53-dist(g,p))/.62) : 1;
@@ -1402,7 +1404,10 @@
       // 欧洲步正在绕肩。扑向上一脚的人只有仍能守住举球侧才算有效封盖。
       if (step==='euro' && lead<.85 && (g.r.blk<.55 || g.flight<.45)) continue;
       if (dunk && (dist(g,p)>1.48 && lead<.24 || p.z>.75 && (dist(g,H)>d+.43 || d<.85) && g.h+g.z<p.h+p.z+.15)) continue;
-      const danger=reach*angle*level*rimThreat(g,p)*(evade ? .74 : 1);
+      // 高举球侧能越过小个封盖时，按双方伸手差和力量差估算对抗余量。真能碰到球的高点仍按原压力。
+      const over=dunk && airborne ? clamp((p.jump.reach-g.jump.reach-.3)/.2)*
+        clamp((p.r.str-g.r.str)/.45)*clamp((p.z+p.jump.reach-g.z-g.jump.reach)/.45) : 0;
+      const danger=reach*angle*level*rimThreat(g,p)*(evade ? .74 : 1)*(1-.48*over);
       pressure=Math.max(pressure,danger);
       if (danger>.28) blockers.push({id:g.id,danger});
     }
@@ -1897,6 +1902,10 @@
         const {foot:plant,release}=p.gathering;
         const close=attack.wall.some(g=>dist(g,p)<1.38 ||
           plant && (g.flight>.1 || dist(project(g,.18),release)<1.12));
+        // 向外改传时，接稳之后马上会被贴住的队友不能只凭接球距离当成投篮升级。
+        // 篮下、实际封盖和正面两人堵截保留原判断。
+        if (!cover.pressure && attack.wall.length<2 && line.shotRoom<F.airOpen &&
+            !line.cut && line.slip==null && !line.leadCut) continue;
         if (!close && !cover.pressure && !attack.trapped && !jumpers.length) continue;
         // 抛投在减速后仍能越过沉退，不能把传线畅通等同于下一拍有更好的投篮。
         // 真的夹停、多人封盖或补位人已经扑起时保留解围。内线短传单独判断。
@@ -1953,8 +1962,12 @@
         const inside=depth<2.45 && length<5 && space>2.05 && width>1.85;
         const margin=line.passLine-line.passLimit;
         if (!inside && cover.count===1 && space<1.83 && threat<.68) continue;
+        // 受封时，传线足够宽且接应人能够持球处理，按接稳间距连续评估风险。
+        // 接稳空间不足两米的部分仍然扣回成本，不把下一拍可突破当成空位接投。
+        const escape=dunk && !inside && cover.pressure>.45 && margin>.3 && creator(q.r)>.7 && threat>.75;
+        const riskLimit=escape ? .42+.26*clamp((space-1.8)/.2) : .42;
         if (space<Math.max(F.airOpen,1.46) || (!inside && (depth<attack.d+.86 || depth>8.2)) ||
-            margin<.07 || line.canRecover || cost>.68 || width<1.25 || space<2 && cost>.42 ||
+            margin<.07 || line.canRecover || cost>.68 || width<1.25 || space<2 && cost>riskLimit ||
             threat<.6 && (inside || space<2.1 || creator(q.r)<.64)) continue;
         // 起跳时的受阻程度和队友能否接着进攻分别比较。整次动作只用原来的一个意愿样本。
         const skillAtSpot=inside ? Math.max(q.r.dunk,q.r.lay) : arc ? q.r.three : q.r.mid;
@@ -5863,6 +5876,21 @@
           value-=.18*steps.runnerRange;
           why='护筐或协防收缩，迎筐一步跑抛';
         } else if (gapAtRelease<K.bdR+.18) return;
+        // 接球只剩短步，正面高速横切者即将穿过原离手线，尝试在他让出的肩侧制动起抛。
+        // 不把尚未让开的贴防当作空位。仍保留原先的一步，检查改向后的落脚、射程和滑行净空。
+        if (moving && p.gather && steps.wp.length===1 && steps.floatSpeed==null && inRange &&
+            Math.abs(slide)>2.35 && gapAtRelease<K.bdR+.55) {
+          const w=steps.wp[0], offsetNow=(runner.y-p.y)*f.h.x-(runner.x-p.x)*f.h.y;
+          const cross=offsetNow+slide*(w.T+K.floTi);
+          if (offsetNow*cross<0 && Math.abs(cross)>K.bdR*.5) {
+            const shift=Math.sign(slide)*Math.min(f.L*.55,.58,p.speed*.13);
+            const foot={...w,x:w.x+f.h.y*shift,y:w.y-f.h.x*shift};
+            foot.T=Math.max(w.T,dist(p,foot)/p.speed);
+            const brake={...steps,wp:[foot],tk:dist(foot,H),floatSpeed:0};
+            if (brake.tk<=floatLimit && dist(p,foot)<=f.L && floatRoom(brake,slide,true)>gapAtRelease+.35)
+              steps=brake;
+          }
+        }
         const extra = steps.tk - floatLimit;
         if (!early && extra > 0) {
           // 还差一小步时只给这一拍的运球，不提前合球或锁定下一帧的出手。

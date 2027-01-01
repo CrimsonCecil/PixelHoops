@@ -75,6 +75,12 @@ for (const arch of ['trae','curry']) {
       const open=run('trae',2.98,{pace:4.1,x:side*1.25,y:1.48,vx:-side*5.2,vy:0});
       assert(open.pick?.f===0 && open.pick.v==='floater' && open.acts[0].steps===1);
       assert(G.players[0].action?.released && open.fga===1 && G.lastShot.name==='抛投' && G.lastShot.contest<.6);
+      const shot=G.players[0].action, foot=shot.wp[0];
+      assert(foot.x*side>0 && shot.floatSpeed===0 && foot.T*4.1+1e-6>=Math.hypot(foot.x-foot.fx,foot.y-foot.fy),
+        '高速横切的身后有空间，单步向空侧制动，不瞬移也不再朝筐滑行');
+      assert(open.float.tk>=K.floMin && open.float.tk<=K.floMax*K.layK*K.floK);
+      assert(G.lastShot.effectiveContest<.6 && G.players[0].x*side>G.players[3].x*side,
+        '离手时仍错开横切者，按实际干扰复核');
       init=true;
       const closed=run('trae',2.98,{pace:4.1,x:side*.75,y:1.48,vx:-side*2.65,vy:0});
       assert.equal(closed.first,'move');
