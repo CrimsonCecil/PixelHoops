@@ -589,6 +589,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'game' ? '-manager-charge-v3' : '') +
     (name === 'game' ? '-closeout-1231-v1' : '') +
     (['game','team3','brain3','render'].includes(name) ? '-weight-transfer-1230-v1' : '') +
+    (['game','team3','brain3'].includes(name) ? '-live-dish-0101-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });

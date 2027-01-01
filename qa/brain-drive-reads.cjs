@@ -85,7 +85,9 @@ function driveReads(PH) {
           place(P,107);
           // 起跳后的首个采样点，按相邻两帧的高度恢复向上速度。
           P[3].vz=(.31-.115)*30;
-          if(mode==='closed')still(P[5],-.95,10.8);
+          // 5 号补到篮下会漏掉 1 号。双封线对照还要让 4 号守住外线的 1 号。
+          if(mode==='closed' || mode==='bothClosed')still(P[5],-.95,10.8);
+          if(mode==='bothClosed')still(P[4],-6.1,10.9);
         }
         // 仅对照组改变第二防守人的位置，使其在跳步后封篮下，放掉左侧接应人。
         if(i===657 && tick===4 && mode==='collapse')still(P[2],0,11.5);
@@ -109,7 +111,7 @@ function driveReads(PH) {
         if(T.pass?.from===h&&r.pass==null){
           r.pass=T.pass.to.id;r.sent=tick;
           if(change)r.change.released=!!(change===h.action && change.released && T.pass.air &&
-            T.pass.finishFeed && change.targetId===r.pass && G.ball.state==='pass');
+            (change.source==='shot' || T.pass.finishFeed) && change.targetId===r.pass && G.ball.state==='pass');
         }
         if(pass?.from===h&&T.pass!==pass&&r.caught==null)r.caught=T3.holder()===pass.to&&
           T.lastPass?.from===h&&T.lastPass.to===pass.to&&T.lastPass.at===pass.to.passCatchT;
@@ -139,9 +141,12 @@ function verifyDriveReads(PH) {
   verify(take,take.helper===1&&take.took&&take.mark===5&&take.input[0]>0,'补到身前再接手');
   const dish=run(102,0);
   verify(dish,dish.events[0]?.[2]==='pullup'&&dish.events[1]?.[1]==='airPass'&&
-    dish.events[1][0]>=10&&dish.sent>dish.events[1][0]&&dish.pass===2&&dish.caught&&dish.result?.[0]===2,
+    dish.change?.released&&dish.events[1][0]>=10&&dish.sent>dish.events[1][0]&&dish.pass===2&&dish.caught&&dish.result?.[0]===2,
     '急停后看见补防起跳，内传接稳终结');
-  for (const opts of [{mode:'stay'},{mode:'closed'},{clock:2.1}]){
+  const wing=run(102,0,{mode:'closed'});
+  verify(wing,wing.change?.source==='shot' && wing.change.released && wing.change.to===1 &&
+    wing.sent>wing.change.f && wing.pass===1 && wing.caught,'只封篮下，改传到无人防守的外线并接稳');
+  for (const opts of [{mode:'stay'},{mode:'bothClosed'},{clock:2.1}]){
     const r=run(102,0,opts);
     verify(r,r.pass==null&&r.events[0]?.[2]==='pullup'&&r.result?.[0]===0,'没扑、封线或读秒保留投篮');
   }
