@@ -1564,7 +1564,9 @@
       // 贴板时同侧肩随手前送，手臂保持原长。
       // 从板下冲过去且已转身时，肩膀向场内探回，避免掌心随身体穿到板后。
       const reachBack = a.pursuit ? .46 * sm((pl.y - P.y) / .4) * sm(-Math.sin(pl.face) / .8) : 0;
-      T.lean = lp(T.lean, 0.21 + sh + reachBack, w); T.tilt = lp(T.tilt || 0, -0.16 * sd, w); T.yaw = lp(T.yaw || 0, 0.18 * sd, w);
+      // 追到球时维持前倾，让肩膀跟上手掌。接近板下再逐步收回上身。
+      const drive = a.glassRun ? .59 * sm((P.y - pl.y - .35) / .55) : 0;
+      T.lean = lp(T.lean, 0.21 + sh + reachBack + drive, w); T.tilt = lp(T.tilt || 0, -0.16 * sd, w); T.yaw = lp(T.yaw || 0, 0.18 * sd, w);
       T.lA = lp(T.lA, 0.55, w); T.lB = lp(T.lB, 1.05, w); T.rA = lp(T.rA, 0.2, w); T.rB = lp(T.rB, 0.7, w);
     }
     function layReach(T, a, s, far) {
