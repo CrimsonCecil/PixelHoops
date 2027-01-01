@@ -135,8 +135,8 @@ function play(PH,hz,key,dir,opt={}) {
   const {follow,extra}=frames[0].saved.pose.shotLand||{};
   const m=measure(frames,hz,dx,dir==='set'?1:dy,bend(pre));
   const blocked=hit && !!a.blocked;
-  // 当前默认档的正对位先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
-  const swat=hit && hz===120 && opt.guardX===0 && !opt.foul && !profile;
+  // 当前默认档偏移五厘米先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
+  const swat=hit && hz===120 && opt.guardX==null && !opt.foul && !profile;
   if(blocked) {
     assert(hz===120 && (swat || opt.guardX==null) && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
     if(swat) assert(frames[0].tier===3 && frames[0].anim==='stun' && frames.at(-1).anim==='idle' && G.stats[4].blk===1 && G.ball.holder===-1 && frames[0].physics[12]==='loose',label+' 扇飞应记盖帽并保持活球');
@@ -280,8 +280,8 @@ function check(rows) {
       if(opt.edge) assert(Math.abs(m.endX)<=7.36,'侧漂越界 '+detail);
       continue;
     }
-    if(dir==='contact' && hz===120 && !opt.foul && !profile && opt.guardX!=null)
-      assert.equal(r.blocked,opt.guardX===0,label+' 正对位扇飞，横移后碰臂');
+    if(dir==='contact' && hz===120 && !opt.foul && !profile)
+      assert.equal(r.blocked,opt.guardX==null,label+' 偏移五厘米扇飞，正对位碰臂');
     if(!r.blocked) assert(follow,label+' 缺少惯性动作');
     if(opt.run||opt.jump) {
       assert(m.ms<=1000*r.delay/hz+160,'动作未及时交还控制 '+detail);

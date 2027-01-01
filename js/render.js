@@ -2529,7 +2529,8 @@
   function jumpStance(p, height, hip) {
     const turn = .11*Math.tanh(p.shotTurn/.135);
     const step = .032*Math.tanh(p.shotStep/.08)*height;
-    const gap = Math.min(.32-hip,p.shotWidth*height);
+    // 急停时躯干还在侧转，错脚站距也要留出转肩余量。
+    const gap = Math.min((p.shotLegs==='bow' || p.shotLegs==='brake' ? .275 : .32)-hip,p.shotWidth*height);
     // 前脚适当收回，后脚跟进。把一部分迈步幅度转为双脚相对身体的共同前移。
     const offset = .5*(p.shotStep*height-step + (hip+gap)*Math.sin(p.shotTurn-turn))*Math.sign(p.shotStep);
     return { turn,step,gap,offset };
@@ -2643,7 +2644,7 @@
     const recover = ramp(u,.67,1);
     const mix = land ? (1-recover)*standing :
       ramp(t,-1,-.70)*(1-ramp(t,1.33,2))*(p.shotFade ?? 1);
-    const air = ramp(t,0,.20)*(1-ramp(t,.72,1));
+    const air = ramp(t,0,.20)*(1-ramp(t,.65,1));
     const reach = ramp(t,.64,1), settle = ramp(t,1,1.34);
     const pull = p.shotLegs==='stride' || p.shotLegs==='bow' || p.shotLegs==='brake';
     const moving = p.shotLegs==='moving';
@@ -2673,7 +2674,9 @@
     const advance=land ? ramp(u,.11,.45) : 0, follow=land ? ramp(u,.45,.67) : 0;
     const travel=land ? .44*ramp(u,.03,.43) : 0;
     const sx=travel ? land.dx*travel : 0, sy=travel ? land.dy*travel : 0;
-    const z = base+vertical - H*(.065*air+drop);
+    // 小跳时按离地空间收住下压，髋和鞋一起升降，保留个人摆腿和脚尖角度。
+    const sink = H*(.065*air+drop);
+    const z = base+vertical - Math.min(sink, pl.z*.31);
     let dz = (z-k.pelvis[2])*mix, lower=0;
     k.pelvis[0] += (sx-fx*back)*mix; k.pelvis[1] += (sy-fy*back)*mix; k.pelvis[2] += dz;
     // 脚向前送和双脚剪开分开算。保留两边的共同前摆，只收住过大的前后差。
@@ -4363,8 +4366,11 @@
       fh = Math.abs(v-pk) <= m.gw ? Math.max(fh,h-gH+1) : Math.min(fh,h-gH);
       // 一段式起跳到送球有时只有一两个像素。刻度分别占据绿区下方最近的两行，指针仍按实时时钟显示。
       const row = t => h - Math.round(h*shotFill(m, (t-m.t0)/m.span));
-      const push = clampR(row(m.beats.push),gH+1,h-2);
-      const jump = clampR(row(m.beats.jump),push+1,h-1);
+      // 低跳可能先送球后离地。越晚发生的动作越靠近绿区。
+      const lateJump = m.beats.jump > m.beats.push;
+      const upper = clampR(row(Math.max(m.beats.push,m.beats.jump)),gH+1,h-2);
+      const lower = clampR(row(Math.min(m.beats.push,m.beats.jump)),upper+1,h-1);
+      const jump = lateJump ? upper : lower, push = lateJump ? lower : upper;
       ctx.fillStyle = '#e3d6b9';
       ctx.fillRect(m.beats.left ? x-2 : x+wd, y+jump, 2, 1);
       ctx.fillRect(m.beats.left ? x-4 : x+wd, y+push, 4, 1);
