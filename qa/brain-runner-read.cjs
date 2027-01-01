@@ -157,4 +157,32 @@ for(const [arch,v] of [['trae','floater'],['curry','floater'],['giannis','hop']]
 }
 const shoulder=run('trae',3.42,{x:.65,y:1.4,vy:0});
 assert(shoulder.acts[0]?.v==='spin' && shoulder.fga===1,'封住一肩时转身');
+// 经理人单打，模拟过挡后防守落在油漆区。检查同一条线上真实落脚、离手和落定。
+for (const side of [-1,1]) {
+  const deep={pace:6.3,x:side*.2,y:3.55,vy:.3};
+  for(const arch of ['jerome','trae']) {
+    const r=run(arch,5.4,deep),h=G.players[0],a=h.action;
+    assert(r.pick.f<=2 && r.acts[0]?.v==='floater' && r.acts[0].steps===1);
+    assert.equal(r.float.style,'runner');
+    assert(a.floatSpeed>1 && a.tk>K.floMax*K.layK*K.floK && a.tk<=4.88);
+    assert(a.released && G.ball.state==='shot' && game.distHoop(h)>3.65 && game.distHoop(h)<a.tk);
+    const shot=G.lastShot;
+    for(let n=0;n<100 && G.ball.state==='shot';n++)T3.tick(1/60,{});
+    assert.notEqual(G.ball.state,'shot');
+    assert.equal(G.stats[0].fga,1);
+    assert.equal(G.score[0],2+2*G.stats[0].fg);
+    assert.equal(G.stats[0].fg,Number(!!shot.made && !shot.blocked));
+  }
+  const shooter=run('curry',5.4,deep);
+  assert.equal(shooter.acts[0]?.v,'stepback');
+  assert.equal(shooter.result,'shot');
+  const lane=run('jerome',5.4,{...deep,x:side*4.8});
+  assert(lane.acts[0]?.v==='normal' && lane.result==='layup' && lane.fga===1);
+  for(const change of [{vy:-4},{vx:4*side},{pace:0}]) {
+    const r=run('jerome',5.4,{...deep,...change});
+    assert(!r.float || r.float.tk<=K.floMax*K.layK*K.floK);
+  }
+  // 已有安全两步，不因跑抛倾向高就改成更远的一步。
+  twoStep(run('jerome',4.62,{pace:6.66,x:side*.15,y:3.32,vy:.8}));
+}
 console.log('抛投落脚、回追、横切与沉退对照通过',results);
