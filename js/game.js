@@ -16849,15 +16849,23 @@
       let balance = clamp((4.5-speed)/3,0,1);
       // 跑接急停看收球后是否真的减速。擅长接投的射手能把部分惯性吸收在脚步里，
       // 全速冲过落点、失衡或还在恢复时不补偿，也不超过同一人的原地接投精度。
-      if (a.v === 'pullup' && a.plant === 'catch' && !pl.stun && !pl.knock && landEnd(pl) <= G.time) {
+      // 运后急停与跑接共用真实减速；只有进入双脚急停且已下球，才按控球能力抵消部分惯性。
+      const offBounce = a.plant === 'brake' && a.stopFeet && pl.catchDribbled;
+      if (a.v === 'pullup' && (a.plant === 'catch' || offBounce) && !pl.stun && !pl.knock && landEnd(pl) <= G.time) {
         const brake = clamp((Math.hypot(a.inVX,a.inVY)-speed)/.6,0,1);
         const sprint = runSpeed(pl.r.spd)*K.sprintSp*CFG.speedMul*(1-.24*fat(pl));
         const pace = clamp((sprint-speed)/3,0,1);
         const control = touch * (.5*steady + .5*agil(pl));
-        balance += (1-balance)*brake*pace*control;
+        // 已完成的运招给了预备收球的节奏。只认本次持球、已经结束的真实动作，
+        // 收招后拖得越久收益越小。普通跑动中突然急停仍要吸收更多惯性。
+        const rhythm = offBounce && pl.mvEndT>=pl.gotT && pl.lastMove!=='uu' ?
+          clamp((.48-(G.time-pl.mvEndT))/.32,0,1) : 0;
+        balance += (1-balance)*brake*pace*control*(offBounce ? .48+.5*rhythm : 1);
       }
+      // 已经完成一次控球、没有前冲的射手能更稳定地收球，急停仍保留惯性损失。
+      const settle = .65 + .27*steady*clamp((pl.r.three-.8)/.16,0,1);
       const gather = a.catchShot ? (preparedCatch3(pl) ? clamp(((pl.passQuality ?? .65)-.4)/.3,0,1) : 0) :
-        (pl.catchDribbled ? .65 * clamp((pl.r.hnd-.68)/.22,0,1) : 0);
+        (pl.catchDribbled ? settle * clamp((pl.r.hnd-.68)/.22,0,1) : 0);
       const clean = clamp((.12-c0)/.12,0,1)*gather;
       scatter -= (.32+.16*steady)*touch*balance*clean;
     }

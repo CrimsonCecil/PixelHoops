@@ -6,7 +6,7 @@ const {stage}=require('./brain-teamwork.cjs'),{game,T3}=PH,{G,t5:A}=game,{T}=T3;
 const form=process.argv.indexOf('--form');
 if(form>=0)require('../js/form.js').apply(PH,JSON.parse(require('node:fs').readFileSync(process.argv[form+1],'utf8')));
 const dt=1/60, records=[];
-function trial(key,{seed=21,gap=4.15,side=1,speed=0,age=0,manual=0,legacy=false,dribble=false}={}){
+function trial(key,{seed=21,gap=4.15,side=1,speed=0,age=0,manual=0,legacy=false,dribble=false,moveAge=null}={}){
   const u=.67,v=Math.sqrt(1-u*u),spot=d=>[u*d,A.HOOP.y-v*d];
   const at=[[...spot(7.12),v*speed,u*speed],[-6.36,8.75],[-.8,10.8],spot(7.12-gap),[-5.55,9.48],[-.6,11.8]];
   return stage({keys:[key,'lavine','duren','jmurray','booker','jokic'],at,side,seed0:1091,run(){
@@ -15,16 +15,18 @@ function trial(key,{seed=21,gap=4.15,side=1,speed=0,age=0,manual=0,legacy=false,
     for(const p of G.players)Object.assign(p.ai,{hx:p.opp.x,hy:p.opp.y,rx:null,stealPlan:null});
     Object.assign(T,{nextPick:G.time+.75,lastPass:{from,to:h,at:G.time-age,kind:'chest',fromSpot:{x:from.x,y:from.y}}});
     Object.assign(h,{passCatchT:G.time-age,catchT:G.time-age,catchHold:!dribble,passQuality:.74,catchDribbled:dribble,gaUsed:dribble,gather:!dribble});
+    if(moveAge!=null)Object.assign(h,{gotT:G.time-age,lastMove:'cross',mvEndT:G.time-moveAge,lastMoveT:G.time-moveAge});
     if(manual)h.ctrl='p1';
     T.brain.reset();
     if(legacy)T.brain=null;
-    const r={key,seed,gap,side,speed,age,manual,legacy,dribble,calls:0};
+    const r={key,seed,gap,side,speed,age,manual,legacy,dribble,moveAge,calls:0};
     const release=A.cpuRelease;
     A.cpuRelease=function(p,a){
       if(p!==h)return release.apply(this,arguments);
       game.seed(seed);
       r.calls++;
       r.pace=Math.hypot(p.vx,p.vy);
+      r.braking=!!a.stopFeet && Math.hypot(a.inVX,a.inVY)>r.pace;
       r.plan=release.apply(this,arguments);
       return r.plan;
     };
@@ -82,6 +84,14 @@ assert(Math.abs(miss(expired)-miss(last))<1e-8,'接投到期不等于已经运�
 assert(miss(set)<miss(settled) && miss(settled)<miss(expired) && miss(settled)<miss(moving),
   '同样空位的定点接稳、运球收稳、跑动出手须区分');
 assert(Math.abs(settled.e)<Math.abs(moving.e),'控球收稳应体现在真实离手时机');
+// 收球首帧还能看见减速的急停，不应和没有下球、没有任何准备的裸投同一档。
+assert(moving.braking && moving.motion==='pullup' && miss(moving)<miss(expired),
+  '三分运后急停须真的收脚，计划误差仍大于站稳投篮');
+const inRhythm=trial('curry',{age:.60,dribble:true,speed:5.3,moveAge:.08});
+const prior=trial('curry',{age:.60,dribble:true,speed:5.3,moveAge:.68});
+assert(inRhythm.braking && Math.abs(inRhythm.pace-moving.pace)<1e-9 &&
+  miss(settled)<miss(inRhythm) && miss(inRhythm)<miss(moving) && Math.abs(miss(prior)-miss(moving))<1e-8,
+  '同速时衔接变向能部分吸收惯性，上一次球权的动作不能沿用');
 const quick=trial('curry',{seed:29,side:-1}), other=trial('lillard',{seed:29,side:-1});
 assert(set.e<0 && quick.e>0 && other.e>0,'至少覆盖提前和稍后两个方向');
 assert(quick.ideal<other.ideal && quick.frame<other.frame,'同位换射手须保留个人节奏');
