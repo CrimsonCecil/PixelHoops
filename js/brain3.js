@@ -2726,7 +2726,7 @@
       // 转身、被顶远后，原定的勾手可能已经变成跳投。让传球和继续攻筐重新竞争。
       if (post.a1 && !post.postFakeSide && !canJumpShoot(r.mid) &&
           (!post.post || post.mx || post.my || !physics.postHookReady())) return;
-      const cost = post.a1 && !post.postFakeSide ? contest*(.9-.29*touch) : 0;
+      const cost = post.a1 && !post.postFakeSide ? contest*(.77-.33*touch) : 0;
       return add('post',1.23 + .18*bias*(elapsed<12)-cost,why,{post});
     };
     if (!plan) return offer({post:p.post},'低位收脚站稳');
@@ -2774,7 +2774,8 @@
       const leaningIn = read.near<1 && read.front>.7*read.near && scalar(p,axis(p,mark))>1.4;
       if (contest && !leaningIn && (weights.turn || weights.face || weights.dream)) {
         const space = clamp((side.clear-.65)/.25);
-        weights.hook *= 1-contest*(1-.36*clamp((r.hook-.76)/.2));
+        // 贴身会降低勾手收益，但不能把原有合法技术从选择中抹掉。保留按技术加权的基础份额。
+        weights.hook *= 1-contest*(.68-.24*clamp((r.hook-.76)/.2));
         weights.fade *= 1-contest*(.7-.42*clamp((r.fade-.72)/.22));
         weights.turn *= 1+contest*space*(.65+.65*p.play.drive);
         weights.face *= 1+contest*space*p.play.create;
