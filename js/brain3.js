@@ -4528,7 +4528,13 @@
         !view.pick && !pendingRoll && !link && !pressured && !action && !attacking && !p.dead && d>3.25 &&
         lane(p,H,mates,.3)>1.24 && !open && r.lay>=.74;
       // 高倾向持球人可只运到制动点。走掩护时等到撞挡后，不抢队友的路线。
-      const runnerIntent = view.physics.floatFit*clamp((p.play.floater-.32)/.56);
+      // 守将沉退时可以先运到制动点。一般倾向按手感渐进，
+      // 保留极高倾向的主动启动，不能让所有后卫抢走空位接投。
+      const runnerFit=view.physics.floatFit;
+      const dropRunner = d>4.77 && !open && r.lay>r.dunk && !pressured &&
+        defs.some(q=>q.visible && q.stun<.12 && dist(q,H)<3.6 && scalar(q,h)>-.85 && scalar(q,h)<3.1);
+      const runnerIntent = runnerFit*Math.max(clamp((p.play.floater-.32)/.56),
+        dropRunner ? clamp((p.play.floater-.28)/.21) : 0);
       const probeRunner = runnerIntent>.65 && !read && d>4.25 && d<7.6 && (!outsideArc || !shootingLane && !open) &&
         clock>3.5 && !pressured && !p.post && !p.dead && p.stam>22 && !view.command &&
         (!usingScreen || paired && screen.hit!=null && downhill>3 && !following) &&
@@ -4599,7 +4605,7 @@
             laneSpace>.94 && space>1.22 && advance>.5 && !view.command && !read &&
             (!sign || !open && p.play.floater>.47 && advance>.68) &&
             defs.some(g=>g.visible && dist(g,H)<3.7 && Math.abs(scalar(g,h))<3.1)) {
-          const intent=clamp((p.play.floater-.32)/.36)*view.physics.floatFit;
+          const intent=runnerFit*clamp((p.play.floater-.32)/.36);
           keepEdge=Math.max(keepEdge,1.36*intent*clamp((space-1.16)/1.1)*budget-burstEdge);
         }
         if (probeRunner && !sign) {
@@ -5935,7 +5941,7 @@
       if (runner && Math.abs(slide)>=2.35 && dist(p,runner)<2.55 &&
           Math.abs((runner.y-p.y)*f.h.x-(runner.x-p.x)*f.h.y)<1.05) return;
       if (!running || f.fv<=4 || f.fv<=.82*p.speed || p.r.lay<=p.r.dunk ||
-          touch<=1.5 || f.d<=floatLimit+.6 || normalRoom>=1.35) return;
+          touch<=.85 || f.d<=floatLimit+.6 || normalRoom>=1.35) return;
       const guarded=live.some(q=>{
         const front=toward(q), along=scalar(q,f.h);
         if (front>f.d+.2 || q.z>.1 || q.age>=8) return false;
@@ -5947,10 +5953,15 @@
       });
       if (!guarded) return;
       const step=normal?.wp.length===1 ? normal : A.finishSteps3(p,f,'floater',0,space,false,pad);
-      const range=clamp((A.layQ(p.r,'floater')-.6)/.16);
+      // 技术定上限，一般意愿的后卫只在有明显空间时提前小半步。
+      const range=clamp((A.layQ(p.r,'floater')-.6)/.16)*clamp((touch-.7)/.8);
       if (!step || step.wp.length!==1 || step.floatSpeed<=1 || step.tk<=floatLimit ||
           step.tk>Math.min(4.88,floatLimit+1.95*range)) return;
       if (floatRoom(step,slide,true)<Math.max(1.4,K.bdR+.18,normalRoom+.35)) return;
+      // 沉退者可能在篮下停步。非首选的跑抛额外留出回扑时间。
+      const release=floatPoint(step.wp[0],step.floatSpeed,A.airTravel(K.floTi));
+      const jumpEdge=clamp((p.r.mid-A.layQ(p.r,'floater'))/.1);
+      if (touch<=1.5 && room(live,release,.18)<1.38+.65*clamp((1.55-touch)/.35)+.5*jumpEdge) return;
       return step;
     }
     const offer = (v, side, value, why, space=gap, stride=false, twoOnly=false) => {

@@ -13124,7 +13124,16 @@
     const ballYaw = gap > 0.5 ? Math.atan2(target.y - pl.y, target.x - pl.x) : null;
     if (isO(pl)) {
       // 球临到手时不再追着球转，避免朝向和随手移动的传球落点互相拉扯。
-      if (b.state === 'pass' && gap < 0.9) return pl.face;
+      if (b.state === 'pass' && gap < 0.9) {
+        const feed=G.mode==='t3' && PH.T3.T.pass;
+        // 身后回传还在转身，沿固定来球方向把肩髋打开。不追最后几帧跟手修正的球心。
+        if (feed?.openBack && feed.to===pl && !feed.ext) {
+          const incoming=Math.atan2(feed.y-pl.y,feed.x-pl.x);
+          const off=yawDelta(pl.face,incoming);
+          if (Math.abs(off)>.48) return incoming-Math.sign(off)*.48;
+        }
+        return pl.face;
+      }
       if (distHoop(pl) < 0.5) return ballYaw ?? pl.face;   // 篮筐就在头顶，没有稳定的水平方向。
       const bias = clamp(PH.TUNE.get('teamIdleAttackBallBias'), 0, 1), cap = clamp(PH.TUNE.get('teamIdleAttackBallCap'), 0, 85);
       return idleOpenYaw(pl, hoopYaw, ballYaw, bias, cap);
@@ -13762,7 +13771,10 @@
       let d = yawDelta(pl.face, tf);
       // 接球人已回头看向身后，左右转距接近时沿已打开的肩转髋，避免反向绕一圈。
       if (receiving && Math.abs(d)>2.72 &&
-          Math.abs(pl.pose.neckYaw)>1 && d*pl.pose.neckYaw<0) d-=Math.sign(d)*2*Math.PI;
+          Math.abs(pl.pose.neckYaw)>1 && d*pl.pose.neckYaw<0) {
+        d-=Math.sign(d)*2*Math.PI;
+        PH.T3.T.pass.openBack=true;
+      }
       const step = idleRate * Math.PI / 180 * dt * lerp(0.58, 1.18, agil(pl)) * lerp(1.01, 0.88, heavy(pl));
       const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
       pl.face += clamp(d, -step * ease, step * ease);
@@ -18281,8 +18293,9 @@
     const aim = (hand,side) => {
       const weight=w+side*.92*spread;
       const point=strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],weight);
-      point[0]+=ready*(.10*f+.065*side*g);
-      point[1]+=ready*(.10*g-.065*side*f);
+      const near=clamp(lateral*side,0,1);
+      point[0]+=ready*(.08*f+(.065+.18*near)*side*g);
+      point[1]+=ready*(.08*g-(.065+.18*near)*side*f);
       point[2]+=ready*.22;
       return point;
     };

@@ -179,6 +179,21 @@ for (const side of [-1,1]) {
     assert.equal(G.score[0],2+2*G.stats[0].fg);
     assert.equal(G.stats[0].fg,Number(!!shot.made && !shot.blocked));
   }
+  // 同位置换人，沉退不等于人人都应多运一步或放弃急停。
+  const brake={...deep,x:side*.15};
+  const g=run('giddey',4.95,brake);
+  assert(g.acts[0]?.v==='floater' && G.ball.state==='shot' && G.lastShot.contest<.3);
+  if (Math.abs(K.floMax*K.layK*K.floK-3.249)<1e-6) {
+    assert.equal(g.acts[0].steps,2);
+  } else {
+    assert(g.acts[0].steps===1 && game.distHoop(G.players[0])>3.4);
+    const h=run('haliburton',4.95,brake);
+    assert(h.acts[0]?.v==='pullup' && G.ball.state==='shot' && G.lastShot.contest<.6);
+  }
+  for (const arch of ['jerome','trae','curry','nash','haliburton']) {
+    const fast=run(arch,4.4,{...brake,y:2.7,vy:5});
+    assert(fast.acts[0]?.v==='pullup' && G.ball.state==='shot',arch+' 快速退防留急停');
+  }
   const shooter=run('curry',5.4,deep);
   assert.equal(shooter.acts[0]?.v,'stepback');
   assert.equal(shooter.result,'shot');
