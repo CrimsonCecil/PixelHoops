@@ -22,12 +22,18 @@ function checkReady(PH,stage,trace) {
         T.pass={from,to:p,kind:'chest',air:true,finishFeed:true,x:b.x,y:b.y,z:b.z,t:0,windup:0,
           tx:aim.x,ty:aim.y,tz:aim.z,duration:.26,ap:.08,error:0,fromSpot:{x:from.x,y:from.y}};
         let prev=PH.headYaw(p),last=prev;
-        const row={side,key,move,guard,turn:0,replay:0,peak:0,travel:0};
+        const row={side,key,move,guard,turn:0,replay:0,peak:0,travel:0,away:0};
         for(let i=0; i<50 && (T.pass || i<row.end+6); i++){
           T3.tick(1/60,{1:{...A.zeroInp(),mx:move ? .65*side : 0}});
           const snap=G.rec.at(-1).p[1],head=PH.headYaw(p),rec=PH.headYaw(snap),k=PH.rig(p);
           row.turn=Math.max(row.turn,angle(prev,head));
           row.replay=Math.max(row.replay,angle(last,rec));
+          // 只看最大角速度会漏掉匀速转错方向。移动时也须沿短弧朝向来球侧。
+          const origin=Math.atan2(9.38-p.y,-3*side-p.x);
+          if(i<6 && T.pass) {
+            row.away=Math.max(row.away,angle(head,origin),angle(rec,origin));
+            if(i===4) row.aligned=angle(head,origin);
+          }
           prev=head;last=rec;
           if(T.pass && p.pose.passHands?.receive){
             row.first??=i;
@@ -52,6 +58,7 @@ if(typeof module!=='undefined'&&require.main===module){
   const assert=require('node:assert/strict');
   for(const r of rows){
     const msg=JSON.stringify(r);
+    assert(r.away<.72 && r.aligned<.25,msg);
     assert(r.turn<.42 && r.replay<.42,msg);
     assert(r.first<r.end-3 && r.peak>1.2,msg);
     if(r.guard) assert(!r.caught && r.state==='loose',msg);

@@ -6249,8 +6249,10 @@
         delete P.lookTwist;
         continue;
       }
-      const receiving=T.pass?.to===p && !T.pass.oop ||
-        !p.action && !p.post && P.passHands?.t3 && !P.passHands.secured;
+      const receiving=T.pass?.to===p && T.pass.t>=0 && !T.pass.oop ||
+        !p.action && !p.post && (P.passHands?.t3 && !P.passHands.secured ||
+          // 接到即传时，送球手势会替换接球手势，颈部仍须跟着转肩走完这一拍。
+          P.passHands?.send && p.passCatchT!=null && G.time-p.passCatchT<.6);
       const start=receiving ? P.neckYaw ?? 0 : null;
       const guard=brain.guardEyes?.[p.id];
       // 出手后球还在飞。卡位、起跳、点板只让颈部追球，肩膀留给篮板动作。
