@@ -266,6 +266,9 @@ for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3}
   {shotTouches:{3:{side:'L'}}}, {blocked:true}, {shootingFoul:true}]) test('layup', 2, 3, .44, 0, 9, null, v);
 // 同一篮板争球，原攻方接稳后直接续攻。
 test('board', 2, 5, 0.44, 1, 9, null, null, 41418);
+// 腾空变短，此球由防守方先点到。保留原种子，另查原攻方赢球的 14 秒回表。
+assert(fixed.at(-1).held && G.off === (game.K.bkVz0>5 ? 0 : 1) && G.shotClock === (game.K.bkVz0>5 ? 14 : 24));
+if (game.K.bkVz0<=5) test('board', 2, 5, 0.44, 1, 9, null, null, 41420);
 assert(fixed.at(-1).held && G.off === 0 && G.shotClock === 14);
 {
   // 局中争球与开场一样，接稳后第一帧要么继续跟球，要么把手交给下一动作。
@@ -314,5 +317,5 @@ assert(receiver.y > startY && G.shotClock < 24 && G.phase === 'live');
 breakaway.advance = receiver.y - startY;
 // 同帧贴球，肩高参考点更近者应接到球。
 const tie = open(['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'], 6295);
-assert.equal(tie.events.find(e => e.type === 'catch').id, 0);
+assert.equal(tie.events.find(e => e.type === 'catch').id, game.K.bkVz0>5 ? 0 : 1);
 if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed, breakaway, tie }));

@@ -2952,7 +2952,7 @@
     for (const t of [0.10, 0.15, 0.20]) {
       const x = b.x + b.vx*t, y = b.y + b.vy*t, z = b.z + b.vz*t - 0.5*PASS_G*t*t;
       const miss = Math.hypot(x - p.x - p.vx*t, y - p.y - p.vy*t);
-      if (z > r.reach && z <= r.reach + r.vz*t - 0.5*PASS_G*t*t && miss < 0.68 + t*1.65)
+      if (z > r.reach && z <= r.reach + r.vz*t - 0.5*A.GP*t*t && miss < 0.68 + t*1.65)
         return A.startAlleyReach(p, { x,y }, t);
     }
     return false;

@@ -138,11 +138,12 @@ function play(PH,hz,key,dir,opt={}) {
   // 斜向扇倒沿防守人到投手的真实碰撞方向测量，逐帧的绝对坐标另在上方校验。
   const m=measure(frames,hz,slide?.[0]??dx,slide?.[1]??(dir==='set'?1:dy),bend(pre));
   const blocked=hit && !!a.blocked;
-  // 当前默认档偏移五厘米先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
-  const swat=hit && hz===120 && opt.guardX==null && !opt.foul && !profile;
+  // 横移和档位共同影响起跳后的第一接触。原收势基线和 C1 的触球时刻不同。
+  const swat=hit && hz===120 && opt.guardX==null && !opt.foul && !!profile;
   if(blocked) {
-    assert(hz===120 && (swat || opt.guardX==null) && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
+    assert(hz===120 && (swat || opt.guardX===0) && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
     if(swat) assert(frames[0].tier===3 && frames[0].anim==='stun' && frames.at(-1).anim==='idle' && G.stats[4].blk===1 && G.ball.holder===-1 && frames[0].physics[12]==='loose',label+' 扇飞应记盖帽并保持活球');
+    else if(opt.guardX===0) assert(G.stats[4].blk===1 && frames[0].tier===1 && frames[0].physics[12]==='loose',label+' 正面侧扇必须活球且记一次封盖');
     else assert(G.stats[4].blk===1 && G.ball.holder===4 && frames[0].physics[12]==='held',label+' 封盖未记账或未完成球权交接');
   }
   if(opt.jump) assert(frames[delay].pos>0 && frames[delay].reb,label+' 按下争板时未立即起跳');
@@ -283,8 +284,8 @@ function check(rows) {
       if(opt.edge) assert(Math.abs(m.endX)<=7.36,'侧漂越界 '+detail);
       continue;
     }
-    if(dir==='contact' && hz===120 && !opt.foul && !profile)
-      assert.equal(r.blocked,opt.guardX==null,label+' 偏移五厘米扇飞，正对位碰臂');
+    if(dir==='contact' && hz===120 && !opt.foul)
+      assert.equal(r.blocked,opt.guardX===0 || !!profile && opt.guardX==null,label+' 正对位封盖及两侧临界接触');
     if(!r.blocked) assert(follow,label+' 缺少惯性动作');
     if(opt.run||opt.jump) {
       assert(m.ms<=1000*r.delay/hz+160,'动作未及时交还控制 '+detail);
