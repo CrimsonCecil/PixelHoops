@@ -481,6 +481,21 @@
   }
   const rimPocket = q => ({x:Math.sign(q.x)*1.02,y:H.y+.12});
 
+  // 终结者冲过禁区时，朝筐的瞬时分速度会接近零。看刹车后所在的一侧，
+  // 让跑位、传球各自从看见的脚步估算同一个可接可攻的点，不读取队友按键。
+  function rollPocket(q) {
+    const side = Math.sign(q.x + .23*q.vx) || Math.sign(q.x) || 1;
+    const cross = clamp((Math.abs(q.vx)-2)/2)*clamp(q.vy/2)*clamp((H.y-q.y)/1.1);
+    const start = clamp((3-speed(q))/1.8);
+    return {x:side*(1.28+.35*cross),y:H.y-clamp(H.y-q.y+.36,.42,1.05)+.62*cross-.25*start};
+  }
+  function rollLead(q, eta) {
+    const point = rollPocket(q), dir = axis(q,point), step = Math.max(0,scalar(q,dir));
+    // 从横切中收步需要距离，起速时则多领半步，不能把接应人叫到身后。
+    const reach = Math.min(6.4*eta, (step+Math.min(1.9,4*eta))*eta);
+    return offset(q,dir,Math.min(dist(q,point),reach));
+  }
+
   function knownPlayers(view) {
     const p=view.self;
     const mates = [],
@@ -568,7 +583,12 @@
       towards = axis(q, H),
       run = scalar(q, towards);
     const read = 0.5 * t.vision + 0.35 * t.passIQ + 0.15 * t.iq;
-    const cut = run > 1.25 && depth < 5.7;
+    // 远处仍按原有跑速领传。护筐人还在筐下时，不把他身旁的点当成新空位。
+    const roller = q.rimFinisher && !q.human && !requested && !p.gathering && q.visible &&
+      q.ready && depth>1.65 && depth<3.55 && q.y<H.y+.12 &&
+      (depth<2.45 || !defs.some(g=>!g.down && dist(g,H)<1.05));
+    const crossing = roller && depth<2.5 && speed(q)>3 && run>-.35 && q.vy>1;
+    const cut = (run > 1.25 && depth < 5.7) || crossing;
     const ability = Math.max(q.r.lay, q.r.dunk, 0.96 * q.r.sdunk);
     const finish = 0.48 * ability + 0.27 * q.lift + 0.25 * q.hands;
     const leading = clamp((read - 0.4) / 0.5);
@@ -680,6 +700,10 @@
         foot=offset(q,towards,step,clamp(across,-.58,.58));
         if (dist(foot,H)>2.5 || dist(foot,p)<1.04 || dist(foot,q)>6.6*eta ||
             lane(q,foot,defs,eta,0)<.68) return;
+      }
+      // 在所有拦截、落点和威胁判断之前修正。普通传球只拦住把人领离篮下的提前量。
+      if (roller && cut && !leadCut && (oop || depth<3 && dist(foot,H)>Math.max(2,depth))) {
+        foot=rollLead(q,eta);
       }
       if (lob) foot.y = Math.min(12.8, foot.y);
       const depthAt = dist(foot, H),
@@ -849,7 +873,9 @@
       const alley = oop
         ? { ...foot, quality, vision: read, finish, duration, pressure, lane: laneRisk, heat, run, into: run, planted: guarded }
         : null;
-      const cutLane = cut ? lane(q, foot, defs, eta, 0) : 8;
+      // 空接只在起跳前有脚步碰撞。之后的防守由传球轨迹、接球空间和空中对抗共同判断。
+      const strideTime = oop && roller ? Math.max(.08, arrival-F.alleyLead(q.jump)) : eta;
+      const cutLane = cut ? lane(q, foot, defs, strideTime, 0) : 8;
       const seal = inside && q.r.str > 0.66 && q.r.post > 0.6;
       // 威胁分不等于传球成功率。三分球考虑扑防，空切同时看速度、终结、无球意识与篮下补位。
       const closing = room(defs, foot, horizon + 0.22);
@@ -5048,16 +5074,22 @@
     const filling = other && (dist(other, H) < 3.1 || (dist(other, H) < 6 && scalar(other, axis(other, H)) > 1.65));
     const linked = !!(call || play);
     const reserved = call?.mate === p.id || play?.s === p.id || view.paint === p.id;
-    if (holder && !reserved && !filling && !linked && !view.manualWall && !urgency &&
-        (signal==='auto'||signal==='cut') && dist(holder,H)<4.1 && !holder.gathered) {
+    if (holder && !reserved && !filling && !linked && !view.manualWall && !urgency && !holder.gathered &&
+        (signal==='auto'||signal==='cut'||signal==='pick' && finisher) && d>1.24 && d<3.55) {
       const stay = old?.route==='slip' && elapsed<.5;
-      const pocket = rimPocket(p);
+      const pocket = finisher ? rollPocket(p) : rimPocket(p);
       // 过肩后即使持球人减速，已经跟进的内线仍能切到协防人身后。
       const follow = finisher && old?.route==='low' && d<2.85 && Math.abs(holder.x)>1 &&
         room(defs,pocket) > 1.52 && lane(holder,pocket,defs,.22)>.8;
-      if (p.x*holder.x<0 && d>1.24 && d<3.55 && (stay || follow || driving && weakSide(holder,p,defs)) &&
-          dist(holder,pocket)>1.95 && lane(p,pocket,defs,.26,0)>.85 && room(defs,pocket,.24)>1.32)
-        add('move',1+.21*explosive+.13*t.move+.24*(finisher && (follow || stay)),'防守人扑向球，沿弱侧底线接应',{route:'slip',target:pocket,sprint:false});
+      const slip = p.x*holder.x<0 && dist(holder,H)<4.1 &&
+        (stay || follow || driving && weakSide(holder,p,defs));
+      const roll = finisher && p.stam>10 && p.y<H.y+.1 && (stay || scalar(p,h)>1.2 ||
+        p.x*holder.x<0 && scalar(p,h)>-.35 && dist(holder,H)<4.3 && speed(holder)>2) && room(defs,pocket)>1.3 &&
+        lane(p,pocket,mates,.28,0)>1.15;
+      if ((roll || slip) && dist(holder,pocket)>1.95 && lane(p,pocket,defs,.26,0)>.85 && room(defs,pocket,.24)>1.32)
+        add('move',1+.21*explosive+.13*t.move+.24*(finisher && (roll || follow || stay)),
+          roll?'篮侧已空，顺势切到篮圈前接应':'防守人扑向球，沿弱侧底线接应',
+          {route:'slip',target:pocket,sprint:roll && dist(p,pocket)>1.45});
     }
     // 同伴已经收球，射手留住能接投的空侧。冲筐的内线留在筐边接短传，不抢起跳通道。
     const attackingRim = holder && (holder.finishing ||
