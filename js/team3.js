@@ -560,7 +560,7 @@
     T.board = null;
     if (winner >= 0) G.winner = winner;
   }
-  function score(p, pts, kind, name, andOne) {
+  function score(p, pts, kind, name, andOne, shot) {
     const tm = p.tm;
     G.score[tm] += pts;
     G.stats[p.id].pts = (G.stats[p.id].pts || 0) + pts; A.spop(p, 'pts', pts);
@@ -572,8 +572,9 @@
       G.stats[pass.from.id].ast++; A.spop(pass.from, 'ast');
       learn(p, p.m3off, gain); learn(pass.from, pass.from.m3on, gain * 0.5);
     }
-    T.lastPass = null;
     const beat = T.replay && GM.replayFlow.enabled() && G.hlQ ? GM.replayFlow.makeBeat + 0.05 : 1;
+    if (T.replay && !andOne) GM.replayFlow.madePlay(p, assisted ? pass : null, shot);
+    T.lastPass = null;
     if (!andOne) {
       G.phase = 'dead'; G.phaseT = beat; T.next = 1 - tm;
       if (G.score[tm] >= G.target && G.score[tm] - G.score[1 - tm] >= 2) G.winner = tm;
@@ -6500,7 +6501,10 @@
       }
     } else clearDishes();
     A.trackReplay();
-    if (G.replay) return;
+    if (G.replay) {
+      if (G.replay.q.shortBeat) G.phaseT -= dt;
+      return;
+    }
     if (G.phase === 'check' || G.phase === 'dead') {
       G.phaseT -= dt;
       if (G.phase === 'check' ? A.checkStep(dt) : G.phaseT <= 0) {

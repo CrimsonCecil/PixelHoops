@@ -1834,12 +1834,14 @@
   }
   // V3.9p 助攻判定按 NBA 记录习惯：接球后运球不超过 2 次、没有转入单打（f5.isoT），后场发球后自己推进的不算
   function aOk(L) { const r = L.to; return Math.floor((r.drib || 0) / Math.PI) <= 2 && !(r.f5 && r.f5.isoT > L.t) && !(L.rec && L.rec.inb && T.time - L.t > 2); }
-  function hScore(pl, pts, kind) {
+  function hScore(pl, pts, kind, name, andOne, shot) {
     const tm = T.tm[pl.tm]; tm.score += pts; if (T.q <= 4) tm.qs[T.q - 1] += pts; pl.rk.st.pts += pts;
     if (T.endPend && T.bzOn) { flt('压哨', pl, '#ffd24a'); A5.sfx('combo'); A5.sfx('cheer2'); T.cnt.bzb = (T.cnt.bzb || 0) + 1; }   // V3.9q 压哨进球（复用 1V1 的欢呼音效）
     const L = G.ball.shot?.pb ? null : T.lastPass;
     if (L && L.to === pl && L.pa && L.rec) L.rec.mk = 1;
-    if (L && L.to === pl && T.time - L.t < 4 && L.from.rk && aOk(L)) { L.from.rk.st.ast++; const L2 = L.prev; if (L2 && L2.to === L.from && L.t - L2.t < 3 && L2.from.rk && L2.from !== pl) L2.from.rk.st.sAst++; }
+    const assisted = L && L.to === pl && T.time - L.t < 4 && L.from.rk && aOk(L);
+    PH.game.replayFlow.madePlay(pl, assisted ? L : null, shot);
+    if (assisted) { L.from.rk.st.ast++; const L2 = L.prev; if (L2 && L2.to === L.from && L.t - L2.t < 3 && L2.from.rk && L2.from !== pl) L2.from.rk.st.sAst++; }
     for (const t of T.tm) for (const q of t.on) q.rk.st.pm += q.tm === pl.tm ? pts : -pts;
     T.lastPass = null;
     deadBall(1 - pl.tm, 'made');

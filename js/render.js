@@ -4981,15 +4981,23 @@
       // 后面的画面是已知的，前后各看约 0.6 秒做平均：镜头匀速地移，不跟着人抖
       const blur = (v, r) => v.map((_, i) => { let s = 0, c = 0; for (let j = Math.max(0, i - r); j <= Math.min(n - 1, i + r); j++) { s += v[j]; c++; } return s / c; });
       // 0° 身后，90° 同侧，180° 反打，270° 另一侧。距离基准独立于角度，不在侧面切机位。
-      const p0 = all[0].p[rc.pid], sd = p0 && p0.x < 0 ? 1 : -1;
+      const play = replay.q?.play;
+      // 成功配合先拍送球人，再接住投手。最后一段跟球到篮筐，长距离跳投也能看见落网。
+      const subject = f => {
+        if (!play) return f.p[rc.pid];
+        if (f.t >= replay.q.t) return { x:HOOP.x, y:HOOP.y, z:HOOP.z, h:0 };
+        if (f.t >= play.caught && f.b.state === 'shot') return { x:f.b.x, y:f.b.y, z:f.b.z, h:0 };
+        return f.p[play.from != null && f.t < (play.sent + play.caught) / 2 ? play.from : replay.q.pid];
+      };
+      const p0 = subject(all[0]), sd = p0 && p0.x < 0 ? 1 : -1;
       const angle = K.rpAngle, anchor = K.rpAnchor, ya = angle * Math.PI / 180 * sd;
       setYaw(ya);
       const ca = cam.ca, sa = cam.sa, lat = (x, y) => x * ca - y * sa, lng = (x, y) => x * sa + y * ca;
       const z = K.rpHeight, F = 400 * K.rpLens, near = K.rpDistance;
-      const fp = all.map((f) => focus(f.p[rc.pid]));
+      const fp = all.map((f) => focus(subject(f)));
       const xs = blur(blur(fp.map((v) => lat(v[0], v[1]) * fw + lat(HOOP.x, HOOP.y) * (1 - fw)), 36), 36);
       const ys = anchor ? fp.map(() => lng(HOOP.x, HOOP.y) - near)
-        : blur(blur(all.map((f) => { const s = f.p[rc.pid]; return (s ? lng(s.x, s.y) : lng(HOOP.x, HOOP.y)) - near; }), 36), 36);
+        : blur(blur(all.map((f) => { const s = subject(f); return (s ? lng(s.x, s.y) : lng(HOOP.x, HOOP.y)) - near; }), 36), 36);
       const ps = blur(blur(fp.map((v, i) => Math.atan2(v[2] - z, Math.max(0.3, lng(v[0], v[1]) - ys[i]))), 24), 24);
       C = replay.lowCam = { xs, ys, ps, a: ya, angle, anchor, z, F, near, fw, fm, ts: all.map((f) => f.t), i0 };
     }

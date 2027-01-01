@@ -6405,7 +6405,7 @@
     triggerScoreFx(pl, pts, kind, tier);
     if (tier === 0) sfx('cheerSoft');
     if (G.mode !== 'demo' && G.mode !== 'train' && kind === 'lay' && (attempt ?? pa)?.clutchT != null) queueScoreReplay(id, 60);
-    if (!andOne) contestHL(id, kind, name, attempt ?? pa);
+    if (!andOne) { contestHL(id, kind, name, attempt ?? pa); madePlay(pl, null, a); }
     lnScore(id, pts, kind, attempt ?? pa);
     if (tier === 0) led(ledT, t.css, 1.6);
     if (hot) { led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a'); }
@@ -6457,7 +6457,7 @@
     }
     if (!andOne && (G.mode === 't3' || G.mode === 't5')) contestHL(id, kind, name, attempt ?? pa);
     lnScore(id, pts, kind, attempt ?? pa);
-    if (G.h5) G.h5.score(pl, pts, kind, name, andOne);
+    if (G.h5) G.h5.score(pl, pts, kind, name, andOne, a);
   }
   function reboundSound(team, localTeam) {
     return localTeam == null ? 'catch' : team === localTeam ? 'reboundGood' : 'reboundBad';
@@ -10977,6 +10977,7 @@
         const big = tier === 'fall';
         float({ off: kind === 'hesi' ? '骗到重心' : '晃开', daze: '晃晕', spin: '晃飞', fall: '晃倒' }[tier], pl, '#5ee0ff', tier === 'off' ? 0 : 1);
         if (tier === 'daze' || tier === 'spin') hype(1, pl, { x: df.x, y: df.y, z: 1.2, col: '#5ee0ff', cols: ['#5ee0ff', '#ffffff'], led: tier === 'spin' ? 'SHAKE  晃飞' : 'SHAKE  晃晕' });
+        if (tier === 'spin' || tier === 'fall') replayBeats.set(pl, { t:G.time, kind:tier });
         if (tier !== 'off') { tkAdd(pl, big ? 18 : 7); tkAdd(df, big ? -12 : -4); }
         if (big) { G.stats[pl.id].ankle++; pl.ankleT = G.time; vo(pl, 'fall', 'pri'); vic(df, 'dropped', 1.6); hype(2, pl, { x: df.x, y: df.y, z: 0.4, col: '#5ee0ff', cols: ['#f6efe0', '#5ee0ff', '#ffffff'], led: 'ANKLE BREAKER  晃倒了', hs: 15 }); }
       }
@@ -11275,6 +11276,8 @@
     const vz = highPass ? loosePassLift(pl) : reb && !second && liveBoard3(G.ball) ? boardVelocityZ(pl, boardPlant(pl, boardRead(pl))) :
       defensiveLift(pl, Math.max(riseK, chase ? K.bkVzCh : 0)) * (second ? Math.sqrt(K.rodJump) : 1);
     pl.action = { type: 'block', t: 0, chase: chase, rimB: rimB, reb: reb, targetId: o.id, zmax: vz * vz / (2 * GP), rel: relPos(pl, o) }; pl.vz = vz; pl.z = 0.01; spendStamina(pl, K.bkCost * ST.cost); pl.animT = 0; sfx('jump');
+    if (o.hasBall && (oa?.type === 'fake' || oa?.type === 'airPass' && oa.pump && !oa.released) &&
+        Math.hypot(pl.x-o.x, pl.y-o.y) < K.aiJmpD) replayBeats.set(o, { t:G.time, kind:'jump' });
     if (oa?.chaseM?.rear) pl.action.pursuit = false;
     if (!reb && !vertical && o.hasBall && oa?.type === 'shot' && !oa.ft && !oa.released && pl.action.rel >= -.3) {
       // 最后一步定主手。扑得越远，非封盖臂越要拉开平衡；贴身时保留第二只高举手。
@@ -17453,7 +17456,82 @@
     }
     return R.fr[R.i];
   }
-  const replayFlow = { captureSounds, replayFrame, makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
+  // 只给回放快照留线索。防守决定起跳时可能被动作锁打断，等真的封盖起跳才记被骗。
+  const replayBeats = new WeakMap();
+  function noteSetup(frame) {
+    const b = frame.b, p = b.state === 'held' && G.players[b.holder];
+    if (!p) return;
+    const beat = replayBeats.get(p), a = p.action;
+    if (beat?.t === frame.t) frame.beat = beat.kind;
+    if (!a) return;
+    if (G.mode === 't5' && (a.type === 'shot' || a.type === 'layup' || a.type === 'dunk'))
+      frame.finish = !p.catchDribbled;
+    if (a.type === 'fake') frame.fake = a.postFake ? 'post' : 'pump';
+    if (a.type === 'airPass' && !a.released) frame.dish = a.source;
+  }
+  // 只沿这次出手、最后一次接稳和最后一传倒查。散球、换手、二传、前板都是边界。
+  function madePlay(p, pass, shot) {
+    if (!replayEnabled() || G.mode === 'train' || G.mode === 'demo' || G.ball.shot?.pb) return;
+    const five = G.mode === 't5', frames = five ? PH.render5?.rpl?.buf : G.rec;
+    if (!frames?.length) return;
+    let i = frames.length - 1;
+    const recent = () => i >= 0 && frames[i].t >= G.time - 4.8;
+    const skip = state => { while (recent() && frames[i].b.state === state) i--; };
+    skip('shot');
+    let start = G.time, beat, fake, dish, from, sent, finishAt;
+    function touch(id, passer) {
+      const end = frames[i]?.t;
+      let at, finishing = five && !passer;
+      while (recent()) {
+        const f = frames[i];
+        if (f.b.state !== 'held' || f.b.holder !== id) break;
+        at = f.t;
+        if (finishing && f.finish) finishAt = at;
+        else finishing = false;
+        if (passer && f.dish && end-at < .5) dish = f.dish;
+        if (end-at < 1.65 && (f.beat || f.fake || passer && f.dish)) {
+          if (f.beat && !beat) beat = f.beat;
+          if (f.fake) fake = f.fake;
+          start = at;
+        }
+        i--;
+      }
+      return at;
+    }
+    const caught = touch(p.id, false);
+    if (caught == null) return;
+    const direct = !!(pass && shot?.catchShot && !pass.postBreak && !fake && !beat);
+    const quick = five ? finishAt - caught <= 1.2 :
+      pass && pass.shotAt - pass.at <= 1.2 && pass.b <= 1;
+    if (pass && (direct || quick)) {
+      skip('pass');
+      if (recent() && frames[i].b.state === 'held' && frames[i].b.holder === pass.from.id) {
+        sent = frames[i].t;
+        from = pass.from.id;
+        const received = touch(from, true);
+        start = Math.min(start, Math.max(received, sent - (dish ? .75 : .2)));
+      }
+    }
+    if (!beat && !fake && !dish && !direct) return;
+    // 保留更高档的绝杀和重扣，普通接投也能胜过回合里较早的低档事件。
+    const weight = dish && beat ? 105 : dish && direct ? 98 : beat ? 92 : dish ? 82 : fake ? 74 : 68;
+    const play = { start, from, sent, caught, beat, fake, dish, direct };
+    if (five) {
+      if (G.thruMk && G.time-G.thruMk.t < 2 && G.thruMk.k !== 'ct') return;
+      G.thruMk = { t:G.time, off:G.off, pid:p.id, x:HOOP.x, y:HOOP.y, k:'play', play };
+    } else {
+      const q = G.hlQ;
+      if (q?.t === G.time && q.pid === p.id && !q.andOne) {
+        q.s = Math.max(q.s,weight);
+        q.play = play;
+      } else if (!q || weight > q.s) {
+        queueScoreReplay(p.id, weight);
+        G.hlQ.play = play;
+        if (!q && G.mode === 't3') G.hlQ.shortBeat = true;
+      }
+    }
+  }
+  const replayFlow = { noteSetup, madePlay, captureSounds, replayFrame, makeBeat: REPLAY_MAKE_BEAT, enabled: replayEnabled, ready: replayReady, advance: advanceReplay, cover: replayCover, wipeCover, foulProgress: foulWipeProgress };
   // 每个推进的逻辑帧录一份画面快照（只录渲染需要的字段，保留 12 秒）；回合死球时播放本回合最精彩的一次
   function snapP(p) { return { x: p.x, y: p.y, z: p.z, face: p.face, pose: Object.assign({}, p.pose), h: p.h, col: p.col, id: p.id, stun: p.stun, stunK: p.stunK, knock: p.knock || null, knockT: p.knockT || 0, knockD: p.knockD || 0, knockUp: p.knockUp || 0, knockDx: p.knockDx || 0, knockDy: p.knockDy || 0, flash: p.flash, off: p.off, action: null,
     sq: p.sq, armS: p.armS && p.armS.slice(), brPh: p.brPh, stam: p.stam, exr: p.exr, grip: p.grip, hasBall: p.hasBall, anim: p.anim,
@@ -17475,19 +17553,20 @@
       led: F.led ? Object.assign({}, F.led) : null, cheer: F.cheer,
       rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
       contactKick: F.contactKick ? { ...F.contactKick } : undefined });
+    noteSetup(R[R.length - 1]);
     if (PH.TAPE) PH.TAPE.record(G, R[R.length - 1], { score: G.score.slice(), phase: G.phase, gclock: G.gclock, off: G.off });
     captureSounds(R[R.length - 1]);
     while (R.length && R[0].t < G.time - K.rpKeep) R.shift();
   }
   function startReplay() {
     const q = G.hlQ; G.hlQ = null;
-    const RK = rpK(G.mode), pre = q.t - RK.rpPre;
+    const RK = rpK(G.mode), pre = Math.min(q.t - RK.rpPre, (q.play?.start ?? Infinity) - .32);
     const t0r = q.andOne ? Math.min(pre, q.contactAt - 0.55) : q.mk ? Math.min(pre, q.mk.t - 1.4) : pre;
     const t1r = q.andOne ? G.time : q.t + RK.rpPost;
     const fr = G.rec.filter((f) => f.t >= t0r && f.t <= t1r);
     if (fr.length < (q.andOne ? 2 : 30)) return;
     G.fx.actionZoom = null;   // 回放接管后，不在回到比赛时补播半截推镜。
-    const kp = fr[0].p[q.pid];
+    const kp = fr[0].p[q.play?.from ?? q.pid];
     G.replay = { fr: fr, i: 0, rt: fr[0].t, t1: fr[fr.length - 1].t, q: q, fc: { cx: G.focus.cx, cy: G.focus.cy }, skip: false, view: null, age: 0, wipeIn: 0, kx: kp.x, ky: kp.y, kz: kp.z + kp.h * 0.6,
       apex: fr.reduce((m, f) => (f.b.z > m.z ? { x: f.b.x, y: f.b.y, z: f.b.z } : m), { x: kp.x, y: kp.y, z: 0 }) };
     if (!G.rpPv) G.lastHL = { fr: G.rec.slice(Math.max(0, G.rec.indexOf(fr[0]) - 60), G.rec.indexOf(fr[fr.length - 1]) + 1), q: q, mode: G.mode, camera: cameraMode(G.mode) };
@@ -17510,7 +17589,9 @@
     const dq = R.rt - R.q.t, near = dq > -1.0 && dq < 0.5, MK = R.q.mk, dm = R.rt - (MK?.t ?? R.q.contactAt ?? -Infinity), nearM = Math.abs(dm) < 0.35;
     const RK = rpK(G.mode);
     R.rt += dt * (nearM ? RK.rpSpM : near ? RK.rpSpH : RK.rpSpN);   // V4.5 顶翻：接触那一刻前后 0.35 秒 ×0.25 慢放
-    const f = replayFrame(R), kp = f.p[R.q.pid];
+    const f = replayFrame(R), play = R.q.play;
+    const pid = play?.from != null && f.t < (play.sent + play.caught) / 2 ? play.from : R.q.pid;
+    const kp = f.p[pid];
     const prefix = cameraPrefix(cameraMode(G.mode));
     const CV = G.mode === 't3' ? { follow: TU?.get(prefix + 'cvSide') ?? 0.6, dist: TU?.get(prefix + 'cvDist') ?? 12 } : PH.render.CAMV;
     // 镜头：跟着主角走，越接近高光那一刻越近；最后落到高光发生点
@@ -17530,14 +17611,16 @@
     const tx = clamp(R.kx * CV.follow, -4.5, 4.5), ty = clamp(Math.min(R.ky, kp.y + 1.5) - CV.dist - 1 - 1.8 * R.pb, 0.5 - CV.dist, 9 - CV.dist);
     R.fc.cx = lerp(R.fc.cx, tx, k); R.fc.cy = lerp(R.fc.cy, ty - wm, k);   // V4.5 顶翻：机位后退 1 米，靠近镜头的进攻人脚也拍得到
     const F = G.fx;
-    R.view = { players: f.p, ball: f.b, jumpRef: f.jumpRef || null, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid: R.q.pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
+    R.view = { players: f.p, ball: f.b, jumpRef: f.jumpRef || null, net: f.net, time: f.t, focus: R.fc, cz: { x: R.kx, y: R.ky, z: R.kz, k: 1, u: R.ku }, rc: { pid, did: wm > 0 && dp ? MK.did : null, apex: R.apex },
       fx: Object.assign({}, F, { shake: 0, flash: 0, slow: 1, hit: 0, board: 0, rim: 0, shatter: 0, rimImpact: f.rimImpact, contactKick: f.contactKick, parts: f.parts, rings: f.rings, led: f.led, cheer: f.cheer }) };
   }
   function trackReplay() {
     recFrame();
     if (G.mode === 'train' || (G.mode === 't3' && PH.T3 && !PH.T3.T.replay)) return;
     if (G.hlQ && (!replayEnabled() || G.time - G.hlQ.t > 10)) G.hlQ = null;
-    if (G.hlQ && !G.tips && foulWipeProgress(G.banner) >= 1 && replayReady() && G.time - G.hlQ.t > 0.8 && ((G.phase === 'dead' && G.phaseT < 1.0) || G.phase === 'check' || G.phase === 'over')) startReplay();
+    // 普通两分的死球只有 1 秒。新增回放借转场的前半段留足进球画面，不能多跑 0.3 秒的比赛逻辑。
+    const ready = G.hlQ?.shortBeat ? G.time - G.lastMakeAt >= REPLAY_MAKE_BEAT - REPLAY_WIPE_TIME / 2 : replayReady();
+    if (G.hlQ && !G.tips && foulWipeProgress(G.banner) >= 1 && ready && G.time - G.hlQ.t > 0.8 && ((G.phase === 'dead' && G.phaseT < 1.0) || G.phase === 'check' || G.phase === 'over')) startReplay();
   }
   // 两人身体碰撞（1V1 / 3V3 / 5V5 共用）
   const contestMove = (p, inp) => p.post || p.box || p.z > 0.05 || canScoop(p,G.ball) || inp?.contactRun === 'roll' ||

@@ -771,6 +771,7 @@
         parts: dense ? F.parts.map((q) => Object.assign({}, q)) : last.parts, rings: F.rings ? F.rings.map((q) => Object.assign({}, q)) : [],
         rimImpact: F.rimImpact ? { ...F.rimImpact } : undefined,
         contactKick: F.contactKick ? { ...F.contactKick } : undefined });
+      PH.game.replayFlow.noteSetup(R0[R0.length - 1]);
       if (PH.TAPE) PH.TAPE.record(Gm, R0[R0.length - 1], { score: T5.tm.map(t => t.score), phase: T5.phase, gclock: T5.gclock, off: T5.off, q: T5.q });
       PH.game.replayFlow.captureSounds(R0[R0.length - 1]);
       while (R0.length && R0[0].t < Gm.time - 6) R0.shift();
@@ -783,7 +784,8 @@
       if (S.mk && PH.game.replayFlow.ready() && Gm.time - S.mk.t > 1.0 && S.rT != null && Math.abs(Gm.time - S.rT) < 0.5 && (T5.phase === 'dead' || T5.phase === 'inb') && PH.game.replayFlow.enabled()) start();
     }
     function start() {
-      const mk = S.mk; S.mk = null; const fr = S.buf.filter((f) => f.t >= mk.t - 1.4 && f.t <= mk.t + 1.3); if (fr.length < 40) return;
+      const mk = S.mk; S.mk = null; const startAt = mk.play ? Math.min(mk.t - 2.6, mk.play.start - .32) : mk.t - 1.4;
+      const fr = S.buf.filter((f) => f.t >= startAt && f.t <= mk.t + 1.3); if (fr.length < 40) return;
       G5().fx.actionZoom = null;
       Object.assign(S, { on: true, fr, q: mk, rt: fr[0].t, t1: fr[fr.length - 1].t, i: 0, age: 0, wipeIn: 0, returnT: null, cameraFrom: null, view: null, cam: { x: mk.x, y: mk.y, w: 0 }, prev: null });
       S.log = (S.log || []).concat([{ t: G5().time, k: mk.k }]);
@@ -803,7 +805,8 @@
       S.rt += dt * PH.T5.TV.t5_rpSpeed * (ae < 0.35 ? 0.25 : ae < 0.8 ? 0.5 : 0.8);
       const f = PH.game.replayFlow.replayFrame(S), a = f.p[S.q.pid], d = f.p[S.q.did], w = Math.max(0, 1 - Math.max(0, ae - 0.2) / 1.0), k = Math.min(1, dt * 4);
       // 取景：进攻人和防守人的中点，接触前后往接触点收
-      const gx = a && d ? f.dir * (a.y + d.y) / 2 : S.q.x, gy = a && d ? -f.dir * (a.x + d.x) / 2 : S.q.y;
+      const gx = S.q.play ? f.dir * f.b.y : a && d ? f.dir * (a.y + d.y) / 2 : S.q.x;
+      const gy = S.q.play ? -f.dir * f.b.x : a && d ? -f.dir * (a.x + d.x) / 2 : S.q.y;
       S.cam.x += (gx + (S.q.x - gx) * 0.4 * w - S.cam.x) * k; S.cam.y += (gy + (S.q.y - gy) * 0.4 * w - S.cam.y) * k; S.cam.w += (w - S.cam.w) * k;
       S.view = f;
     }
