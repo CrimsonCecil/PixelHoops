@@ -45,3 +45,21 @@ for(const [seed,keys] of [
 }
 assert.deepEqual([...seen].sort(),['corner','cut','open','seal',...pick].sort());
 console.log('PASS: manager AI generated home-team voice requests',...seen);
+
+// 在同一结算入口区分普通扣篮、已判定隔扣和绝杀。清球违例不能播得分台词。
+function finish(name,points=0,clear=false){
+  start(['giannis','curry','nash','lebron','jokic','holiday'],'auto',6060);
+  PH.game.t5.checkStep(2);
+  Object.assign(G,{phase:'live',off:0,score:[points,0],chk:null,needClear:clear});
+  const requests=[];
+  PH.audio={play(){},vo:(k,e)=>requests.push([k,e])};
+  try{PH.game.t5.scoreBy(0,2,'dunk',name);}
+  finally{delete PH.audio;}
+  assert.equal(G.score[0],points+(clear?0:2));
+  return requests;
+}
+assert.deepEqual(finish('双手暴扣'),[['giannis','dunk']]);
+assert.deepEqual(finish('隔人暴扣'),[['giannis','poster']]);
+assert.deepEqual(finish('隔人暴扣',20),[['giannis','clutch']]);
+assert.deepEqual(finish('隔人暴扣',0,true),[]);
+console.log('PASS: dunk, poster, winning dunk and uncleared shot');

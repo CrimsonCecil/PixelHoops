@@ -6477,6 +6477,8 @@
     }
     if (hot) { if (!win) led('ON FIRE  手感火热  连中 ' + G.streak[id] + ' 球', '#ff6b5e', 2.6); if (G.streak[id] === 3) float('手感火热', pl, '#ff8a2a', 1); }
     if (win) vo(pl, 'clutch', 'pri');
+    // 以终结结算给出的隔扣结果为准，扣篮包、起跳意图和镜头强度都不能单独判为隔扣。
+    else if (managerCourt() && kind === 'dunk' && name === '隔人暴扣') vo(pl, 'poster');
     else vo(pl, kind === 'dunk' ? 'dunk' : pts === 3 ? 'three' : hot && G.streak[id] === 3 ? 'hot' : 'make');
     if (G.mode === 't3' && !andOne && (win || tier >= 1 || kind === 'lay' && (attempt ?? pa)?.clutchT != null)) {
       queueScoreReplay(id, slam === 3 ? 110 : win || tier >= 2 ? 85 : 60);
