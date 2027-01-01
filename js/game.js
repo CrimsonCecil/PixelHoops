@@ -5255,7 +5255,7 @@
     if (o.sfx) sfx(o.sfx);
     // 绝杀进球声已混入看台声，避免重复叠加。
     if (tier >= 1 && !o.winCue) sfx(tier >= 2 ? 'cheer2' : 'cheer');
-    if (tier >= 3 && !G.cutin && (!o.dunk || G.hero?.t0 !== G.time)) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; if (!o.dunk) F.board = Math.max(F.board, 1); }
+    if (tier >= 3 && !G.cutin && (!o.dunk || G.hero?.t0 !== G.time)) { G.hero = { text: o.hero ? o.hero[0] : o.led, sub: o.hero ? o.hero[1] : '', col: col, t0: G.time, T: 2.4 }; if (!o.dunk && !o.delayBoard) F.board = Math.max(F.board, 1); }
     // 精彩度打分：档位基础分 + 加分项（o.hs）。≥48 镜头轻推近，≥75 强特写，≥60 进入即时回放候选（取本回合最高的一次）
     const sc = HS[tier] + (o.hs || 0);
     if (G.mode !== 'demo' && closeEnabled() && !o.noCz && sc >= 48) G.cz = { x: o.x, y: o.y, z: o.z, t: 0, T: sc >= 75 ? 1.5 : 0.9, u: sc >= 75 ? 0.42 : 0.24 };
@@ -5368,7 +5368,7 @@
       const short = rnd() < K.bkNear;
       out = { vx: sd * (short ? rr(1.3, 2.2) : rr(3.3, 5.1)), vy: short ? -rr(.4, 1) : -rr(1.1, 2.1), vz: -rr(.3, 1.2) };
     }
-    b.pin = { t0: G.time, T, hold, swat, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out };
+    b.pin = { t0: G.time, T, hold, swat, presser: !swat && df.action.pursuit ? df.id : null, a: { x: hp.x, y: hp.y, z: hp.z }, p: P, out };
     b.noPick = T + hold + .2; b.lk = { id: sh.id, t: G.time + 1.0, id2: df.id, t2: G.time + .4 };
     if (swat) df.action.glassSwat = true;
     else {
@@ -5381,16 +5381,18 @@
     if (st === 'chase') {
       const S = df.arch.skill, gen = S && S.type === 'block', pursuit = df.action?.pursuit;
       // 追到球才亮提示。技能名保留在灯牌，普通追帽和真正砸向篮板的球分开显示。
+      // 只提高实记追帽在现有回放候选中的优先级，不打断活球和争板。
+      const bonus = pursuit ? (pin ? 18 : 8) : 0;
       const nm = pursuit ? (pin ? '追身钉板' : '追身大帽') : gen ? S.name : '追身大帽';
       float(nm, df, '#ffd24a', 2); sfx('block');
       const led = pursuit ? (gen ? S.name : 'CHASE DOWN BLOCK') + '  ' + nm :
         gen ? S.en + '  ' + S.name : 'CHASE DOWN BLOCK  追身大帽  钉板';
       // 专属技能追帽（勒布朗等）保留全屏大标题；普通追身大帽只比普通盖帽最高档再突出一点：金环、火花、金色 LED，不弹大标题、不推特写
       if (df.action && df.action.chase && !df.action.rimB) {
-        hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
+        hype(3, df, { x: df.x, y: df.y, z: df.z + df.h, hs: bonus, delayBoard: pin, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hero: [nm, df.arch.name + ' · ' + (gen ? S.en : 'CHASE DOWN')] });
         return;
       }
-      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hs: 22, noCz: true });
+      hype(2, df, { x: hp.x, y: hp.y, z: hp.z, col: '#ffd24a', cols: ['#ffffff', '#ffd24a', '#ff6b5e'], led: led, sfx: 'bigblock', hs: 22 + bonus, noCz: true });
       G.fx.rings.push({ x: hp.x, y: hp.y, z: hp.z, t: -0.18, T: 0.6, col: '#ffd24a', R: 3.0 });
       burst(hp.x, hp.y, hp.z, 12, ['#ffd24a', '#ffffff'], 4.2, 0.55, 6, 1.2);
       return;
@@ -15375,7 +15377,17 @@
         G.fx.rings.push({ x: b.x, y: b.y, z: b.z, t: 0, T: .22, col: '#fff3ac', R: .85 });
         return;
       }
-      if (e < P.T + P.hold) return;
+      if (e < P.T + P.hold) {
+        // 追身的人还在往前飞。掌心已经离球，板面不能继续把球吸住。
+        if (P.presser == null) return;
+        const df = G.players[P.presser], a = df?.action;
+        if (a?.pin?.t === P.t0) {
+          const k = PH.dishRig(df);
+          if (palmGap(a.hitArm === 1 ? k.handR : k.handL, b) <= PH.render.BALL_R + .12) return;
+          a.pin.hold = e - P.T;
+        }
+        b.noPick = Math.min(b.noPick, .2);
+      }
       b.vx = P.out.vx; b.vy = P.out.vy; b.vz = P.out.vz; b.pin = null; }
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GB * dt;
     if (b.z < BALL_FLOOR) {
