@@ -26,6 +26,7 @@ function check(opts, hz=60) {
       if (p.swat) assert(Math.hypot(b.x-R.HOOP.x,b.y-R.HOOP.y)>=.39 || b.z>=R.HOOP.z+.16);
     } else {
       assert.equal(b.y,plane);
+      if (!p.swat && opts.checkPalm) assert(PH.dishRig(d)[hand][1]<=R.BOARD_Y,'掌心穿板');
       if(!landed){
         landed=G.time;
         assert(G.fx.board>0 && G.fx.rings.some(q=>q.y===plane && q.x===p.p.x));
@@ -51,7 +52,10 @@ for(const side of [-1,1])for(const hz of [30,60,120]){
   assert.equal(press.path,'pin');
 }
 assert.equal(check({...far,lag:3.7}).path,'miss');
-if(!c1) assert.equal(check(far).path,'side');
+if(!c1){
+  assert.equal(check(far).path,'side');
+  for(const lag of [1.2,1.3]) assert.equal(check({...near,lag,checkPalm:true}).path,'pin');
+}
 if(c1){
   assert.equal(check({...far,key:'kgeorge'}).path,'miss');
   assert.equal(check({...near,key:'holiday',sh:'peterson'}).path,'side');
