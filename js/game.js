@@ -2788,7 +2788,14 @@
       guard.contactFall = { kind: 'dropGuard', at: G.time, duration, dx:-dx, dy:-dy };
       if (!air) contactFallStep(guard);
     }
-    pl.contactFall = { kind: 'drop', at: G.time, dx, dy, hard, side: (Math.sign(side) || 1) * (hard ? 1 : 0.55), fwd: dx * fx + dy * fy > 0 ? 1 : -1 };
+    const level = hard ? 3 : a.stall.adv > .08 ? 1 : 2;
+    const hands = q => {
+      const k = PH.dishRig(q);
+      return { L: scoopLocal(q,k.handL), R: scoopLocal(q,k.handR) };
+    };
+    pl.contactFall = { kind: 'drop', at: G.time, dx, dy, hard, level,
+      lead: a.hand < 0 ? 'L' : 'R', ox:pl.x, oy:pl.y, start: hands(pl), guard: guard?.contactFall?.kind === 'dropGuard' && guard.contactFall.at === G.time ? guard.id : null, side: (Math.sign(side) || 1) * (hard ? 1 : 0.55), fwd: dx * fx + dy * fy > 0 ? 1 : -1 };
+    if (pl.contactFall.guard != null) guard.contactFall.start = hands(guard);
     pl.action = null;
     pl.vx = dx * (hard ? 1.35 : 0.65); pl.vy = dy * (hard ? 1.35 : 0.65);
     pl.stun = Math.max(pl.stun, Math.sqrt(2 * pl.z / GP) + 0.08);
@@ -4633,7 +4640,7 @@
       } else {
         a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0), dx: -nx, dy: -ny, defender: o.id, adv };
         a.bodyPen = soft ? 0.3 : 0.5;
-        if (!a.airBody?.blocking) float(soft ? '被挡' : '被挡下', f, '#ff6b5e', 1);
+        if (!a.airBody?.blocking) float('身体对抗', f, '#ffd28a', 1);
       }
       return;
     }
@@ -12614,7 +12621,7 @@
             G.ball.wasShot = !info.dropped; looseBall(grip, h.x * 0.8, h.y * 0.8, -0.6, pl.id, info.dropped ? 'dunkDrop' : undefined);
             const blocking = a.shootingFoul && a.airBody?.blocking;
             info.reason = blocking ? '防守阻挡' : info.dropped ? '空中对抗脱手' : '没够到篮筐';
-            if (!blocking) { float(info.dropped ? '脱手' : '没够到篮筐', pl, '#ff6b5e', 1); sfx('dunkDrop'); }
+            if (!blocking) { float(info.dropped ? '对抗脱手' : '没够到篮筐', pl, info.dropped ? '#ffd28a' : '#ff6b5e', 1); sfx('dunkDrop'); }
             if (!info.dropped) cold(pl.id);
             if (info.dropped && G.phase === 'live' && G.mode !== 'demo' && !pl.dummy) dunkDropReact(pl, a);
             if (!a.shootingFoul && liveOutcomeVoice()) {
@@ -14180,6 +14187,13 @@
     }
     if (a?.passSteal || P.passHands?.intercept) passStealHands(pl, a, dt);
     if (b.looseAlley || P.passHands?.loose) alleyReachPose(pl, dt);
+    // 队友先拿到球时，让补抓在最后看到的位置自然收尾，不跟随新的持球人。
+    if (P.dropMiss) {
+      const f = pl.contactFall;
+      if (pl.z > 0 && !pl.hasBall && G.phase === 'live' && (f?.kind === 'drop' || f?.kind === 'dropGuard') && G.time-f.at < .38)
+        P.dropMiss = { ...P.dropMiss, t:G.time-f.at };
+      else delete P.dropMiss;
+    }
     if (dropReach) reachDrop(pl, b, dt, priorReach);
     if (pl.showBall || P.showBall) showBallPose(pl, dt);
     // 残影
@@ -15640,6 +15654,19 @@
     // 弹出后双方先迎球，即使仍在禁止拾取的几帧也有前摇。以同一帧球心和可见手位判胜负。
     if (b.wasShot && !b.looseAlley) for (const p of G.players) {
       if (!p.off && !p.hasBall && !p.stun && (!p.action || p.action.type === 'block')) reachBoard(p, b);
+    }
+    // 以这一帧的真实球位驱动补抓。录像只存相对身体的坐标，换边和回放都不追读现场球。
+    if (b.dunkDropFrom != null) {
+      const p = G.players[b.dunkDropFrom], f = p.contactFall;
+      if (f?.kind === 'drop' && f.start && p.z > 0 && G.time-f.at < .38) {
+        const t = G.time-f.at, ball = scoopLocal(p,[b.x,b.y,b.z]);
+        // 撤去扣篮对筐的位移补偿时，画面从离手位置平滑过渡到真实退让位置。
+        const origin = scoopLocal(p,[f.ox,f.oy,p.z]);
+        p.pose.dropMiss = { ...f.start, t, ball, origin, lead:f.lead, level:f.level };
+        const d = G.players[f.guard];
+        if (d?.contactFall?.kind === 'dropGuard' && d.z > 0)
+          d.pose.dropMiss = { ...d.contactFall.start, guard:true, t, ball:scoopLocal(d,[b.x,b.y,b.z]) };
+      }
     }
     if (b.noPick > 0) return;
     if (needsHand(b)) { pickDrop(b); return; }
