@@ -1,9 +1,9 @@
 // 真实轻点投篮后，球在手上时按传球或迈步。位置固定，只记录游戏生成的动作、手球位置和接稳。
-function fakeFlow(PH, {arch='luka',step=false,wait=2,side=1,seed=73,draw}={}) {
+function fakeFlow(PH, {arch='luka',step=false,wait=2,side=1,seed=73,draw,input,replay=false}={}) {
   const {game,T3}=PH,{G,t5:A}=game,{T}=T3;
   T3.stop();game.seed(seed);
   T3.start({slots:[arch,'klay','gobert','white','herb','bam'].map(arch=>({arch,role:'human'})),local:0,
-    opening:[0,0],target:21,clock:24,replay:false,fouls:true,travel:true});
+    opening:[0,0],target:21,clock:24,replay,fouls:true,travel:true});
   A.checkStep(2);
   Object.assign(G,{off:0,time:30,phase:'live',needClear:false,shotClock:16,chk:null,intro:null,freeze:0,banner:null,lastShot:null});
   const [p,q]=G.players;
@@ -23,7 +23,9 @@ function fakeFlow(PH, {arch='luka',step=false,wait=2,side=1,seed=73,draw}={}) {
     const o=A.zeroInp();
     if(f>=12 && f<16)o.a1=true;
     if(f===16+wait)Object.assign(o,step?{a3:true,dx:side,dy:0}:{pass:true,passKind:'chest',to:q});
-    T3.tick(1/60,{0:o});
+    const inputs={0:o};
+    input?.(f,inputs);
+    T3.tick(1/60,inputs);
     const a=p.action,k=PH.dishRig(p),dist=v=>Math.hypot(v[0]-b.x,v[1]-b.y,v[2]-b.z);
     if(a?.type==='fake')out.fake??=f;
     if(a?.kind==='uu'||a?.type==='airPass')out.change??=f;
