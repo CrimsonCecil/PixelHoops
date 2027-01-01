@@ -49,7 +49,7 @@
   }
   function route(r) {
     return `<div class="mg-route" aria-label="五站赛程">${M.stages.map((o,i) => `<div class="${i<r.wins.length?'won':i===r.wins.length?(r.lives?'next':'lost'):''}">
-        <span><i>${i<r.wins.length?'✓':pad(i+1)}</i> ${o.name}</span><small>${i<r.wins.length?r.wins[i].score.join(' – '):'总评 '+M.average(o.keys)}</small></div>`).join('')}</div>`;
+        <span><i>${i<r.wins.length?'✓':pad(i+1)}</i> ${o.name}</span><small>${i<r.wins.length?r.wins[i].score.join(' – '):i>r.wins.length?'待定':'总评 '+M.average(o.keys)}</small></div>`).join('')}</div>`;
   }
   function era(k) {
     const a = star(k);
