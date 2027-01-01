@@ -9,7 +9,7 @@ ctx.PH = {input:{endTick(){},read:()=>ctx.PH.game.t5.zeroInp()}};
 for (const name of ['tape','tune','ptype','render','roster','measurements','r5','r2k','game','team3','b5']) {
   let src = fs.readFileSync(path.join(__dirname,'..','js',name+'.js'),'utf8');
   if (name==='game') src = src.replace('PH.game = {','PH.airDkQA = { dunkTakeoff, finContact, updateAction, startBlock }; PH.game = {');
-  if (name==='render') src = src.replace('PH.dishRig = visualRig;', 'PH.drawQA=displayRig; PH.dishRig = visualRig;');
+  if (name==='render') src = src.replace('PH.dishRig = visualRig;', 'PH.viewQA=camera3; PH.drawQA=displayRig; PH.dishRig = visualRig;');
   vm.runInContext(src,ctx,{filename:name});
 }
 const P = ctx.PH, profile = process.argv.indexOf('--profile');
@@ -49,7 +49,18 @@ function trial(seed,jump,shooter='gobert',guard='cmb',capture) {
         assert(gap(palm,P.drawQA(replay.p[p.id],true)['hand'+side])<.001,'录像手位');
       }
     }
-    samples.push({f,t:first<0?-1:f-first,level:pose?.level,left:gap(k.handL,ball),right:gap(k.handR,ball),
+    // 用比赛机位检查原速下的轮廓。以球直径归一，区分主动探手和球自己掉到手边。
+    let motion;
+    if (pose?.level===1) {
+      P.viewQA(G,1/60);
+      const lead=pose.lead, other=lead==='L'?'R':'L', project=P.render.proj;
+      const center=project(...ball), hand=project(...k['hand'+lead]), head=project(...k.head);
+      const sh=project(...k['sh'+lead]), diameter=2*P.render.BALL_R*center.s;
+      motion={lead, gap:gap(k['hand'+lead],ball), far:gap(k['hand'+other],ball),
+        lift:(sh.y-hand.y)/diameter, visible:Math.hypot(head.x-hand.x,head.y-hand.y)/diameter,
+        separation:Math.hypot(center.x-hand.x,center.y-hand.y)/diameter};
+    }
+    samples.push({motion,f,t:first<0?-1:f-first,level:pose?.level,left:gap(k.handL,ball),right:gap(k.handR,ball),
       guard:Math.min(gap(h.handL,ball),gap(h.handR,ball)),height:b.z,state:b.state,holder:b.holder,knock:p.knock});
   }
   P.game.setAudioSink(null);
@@ -76,6 +87,22 @@ if (require.main===module) {
     assert(level===1 ? best('left')>1 : best('left')<retreat.left-.2,'单手回捞或双手补抓');
     assert(mid.every(x=>Math.min(x.left,x.right,x.guard)>P.render.BALL_R),'追球没有接住或打到球');
     console.log(level,seed,r.adv,best('left'),best('right'));
+  }
+  // 同时检查 60Hz 及每隔一帧采样的两种起点，不依赖单个闪过的关键帧。
+  for (const [seed,key,side] of [[31849,'gobert','R'],[8092,'lebron','L']]) {
+    const frames=trial(seed,0,key).samples.filter(x=>x.motion);
+    assert(frames.every(x=>x.motion.lead===side));
+    const back=frames.find(x=>x.t===5), near=frames.find(x=>x.t===11);
+    assert(back.motion.gap>.69 && near.motion.gap<.26);
+    assert(near.motion.lift-back.motion.lift>1,'手腕相对同侧肩膀要上提至少一个球径');
+    for (const parity of [0,1]) {
+      const seq=frames.filter(x=>x.t%2===parity);
+      const load=seq.filter(x=>x.t<=8 && x.motion.gap>.5 && x.motion.visible>.8);
+      const reach=seq.filter(x=>x.t>=9 && x.t<=15 && x.motion.gap<=.32 &&
+        x.motion.separation>.55 && x.motion.visible>.75 && x.motion.far>x.motion.gap+.35);
+      const miss=seq.filter(x=>x.t>15 && x.motion.gap>.45);
+      assert(load.length>=2 && reach.length>=3 && miss.length>=2, key+' 原速轮廓需能分开收手、回捞和抓空');
+    }
   }
   // 换扣将、换对位，验证动画仍由真实结果决定。
   const light=trial(8092,0,'lebron'), made=trial(8092,0,'edwards'), wall=trial(8092,0,'gobert','shaq');

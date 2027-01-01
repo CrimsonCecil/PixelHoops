@@ -15665,7 +15665,7 @@
         p.pose.dropMiss = { ...f.start, t, ball, origin, lead:f.lead, level:f.level };
         const d = G.players[f.guard];
         if (d?.contactFall?.kind === 'dropGuard' && d.z > 0)
-          d.pose.dropMiss = { ...d.contactFall.start, guard:true, t, ball:scoopLocal(d,[b.x,b.y,b.z]) };
+          d.pose.dropMiss = { ...d.contactFall.start, guard:true, level:f.level, t, ball:scoopLocal(d,[b.x,b.y,b.z]) };
       }
     }
     if (b.noPick > 0) return;
