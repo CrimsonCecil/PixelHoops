@@ -1450,11 +1450,14 @@
   const cleanThreeSpace = p => gapSoon(p) >= Math.max(GM.K.t3oCSQuickGap, GM.CFG.contestRange, GM.K.t3oCSGap);
   // 在线外接球当拍就完成清球，只有接稳后自己运出线才失去接投窗口（与出手结算一致）。
   const catchCanJump = (p, L, e) => e >= 0 && e <= 0.5 && !p.catchDribbled && (G.clearOk == null || G.clearOk <= L.at);
-  // tryStart 允许合球收步后直接起投。此时剩余运招冷却管的是下一招，
-  // 不清除 cd、不预按投篮，也不跳过动作、落地、持球和按键边沿限制。
+  // tryStart 允许面框运招收尾或上下步收稳后直接起投。剩余 cd 只限制下一招。
+  // 观察、预计离手和实际按键共用此入口，不清除 cd，落地锁与按键边沿仍由原规则检查。
   function jumperDelay(p) {
-    if (T.brain && p.hasBall && !p.action && p.lastMove === 'uu' && p.uuShot && G.time <= p.uuShot.until)
-      return 0;
+    if (T.brain && p.hasBall && !p.action) {
+      if (p.lastMove === 'uu' && p.uuShot && G.time <= p.uuShot.until) return 0;
+      if (p.cd > 0 && p.catchDribbled && !p.gather && !p.post && !p.dribDead &&
+          p.mvEndT > p.gotT && p.mvEndT === p.lastMoveT && A.faceDribble(p.lastMove, p.lastMv)) return 0;
+    }
     return Math.max(0, p.cd);
   }
   function pressJumpShot(p) {
