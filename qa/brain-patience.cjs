@@ -16,10 +16,10 @@ if(opt('--profile')) PH.TUNE.load(JSON.parse(fs.readFileSync(opt('--profile'),'u
 for(let i=0;i<3;i++)m.choose(m.get().pack[0]);
 // 浏览器中可取从此处到 module.exports 前的纯函数段，外层需传入 assert，并按上面的方法初始化 seed 与三人阵容。
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
-function trial({arch='robwilliams',depth=4.45,pace=4,x=0,y=1.45,spread=true,attack='auto',sd=721,clock=14}={}){
+function trial({arch='robwilliams',def='kgeorge',depth=4.45,pace=4,x=0,y=1.45,spread=true,attack='auto',sd=721,clock=14}={}){
   const {manager:m,game,T3}=PH,{G,t5:A}=game,{T}=T3,H=A.HOOP;
   T3.stop();m.cancel();game.seed(seed=sd);
-  const keys=[arch,'portis','strus','kgeorge','jjj','nurkic'];
+  const keys=[arch,'portis','strus',def,'jjj','nurkic'];
   assert(m.plan({core:-1,attack,defense:'auto',switchRule:'auto'}));
   const {config,bench}=m.begin();
   T3.start({...config,clock:24,target:21,brain:true,replay:false,slots:keys.map(arch=>({arch,role:'cpu'}))},bench);

@@ -3546,7 +3546,10 @@
     const odds = chargeOdds(pl, df, driveRating);
     if (a && (!driveSpeed || odds > 0)) a.chargeChecked = true;
     const manager = G.mode === 't3' && PH.T3?.T?.manager;
-    const p = manager ? managerChargeOdds(pl, df, a, odds, driveSpeed, runner) : odds;
+    // 造撞意愿只在原有合法接触上生效。保留零概率和唯一一次抽签。
+    const take = manager ? playProfile(df.arch).takeCharge : .5;
+    const base = manager ? managerChargeOdds(pl, df, a, odds, driveSpeed, runner) : odds;
+    const p = base + (take - .5) * (take > .5 ? .92 * base * (1 - base) : .32 * base);
     if (p <= 0 || rnd() >= p) return false;
     G.stats[pl.id].pf = (G.stats[pl.id].pf || 0) + 1;
     pl.action = null;
@@ -3554,7 +3557,7 @@
     if (runner) carrier.action = null;
     looseBall(G.ball, carrier.vx * .25, carrier.vy * .25, 0, carrier.id);
     foulFall(df, pl);
-    stopForFoul({ id: df.id, charge: true, offender: pl.id });
+    stopForFoul({ id: df.id, charge: true, offender: pl.id, take });
     return true;
   }
   // 手掌和前臂分别与举球手臂相交。沿两段骨骼取最近点，半径按手臂宽度，单位米。
@@ -15797,10 +15800,20 @@
     ['组织与传球', [['initiate','持球发起'],['create','外线自创'],['relay','接球转移'],['kick','突破分球']]],
     ['持球进攻', [['drive','面筐突破'],['pull','急停跳投'],['post','背身单打'],['pump','内线假投']]],
     ['无球配合', [['screen','主动掩护'],['roll','挡拆顺下'],['cut','空切接应'],['spot','外线落位']]],
-    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮']]],
+    ['终结与防守', [['dunk','扣篮终结'],['floater','抛投'],['euro','欧洲步'],['finishSwipe','切上篮'],['takeCharge','造进攻犯规']]],
     ['篮板与外线', [['crash','冲抢前板'],['protect','保护后板'],['outlet','外弹接应'],['threeShot','三分出手']]]
   ];
   const playFields = playGroups.flatMap(([,items]) => items.map(([key]) => key));
+  // 同一球员各赛季共享实绩。联盟约每 500 分钟一次，补入 1000 分钟的中性样本。
+  function chargeSample(a) {
+    return RX?.chargeSamples?.[playerIdentity(a)] ?? null;
+  }
+  function chargePreference(a) {
+    const sample = chargeSample(a);
+    if (!sample) return .5;
+    const relative = (sample[2] + 2) * 500 / (sample[1] + 1000);
+    return relative ** 2 / (1 + relative ** 2);
+  }
   function playProfile(a) {
     const card = {arch:a, r:a}, type = ptOf(card), style = styOf(card);
     const big = /中锋|大前/.test(a.pos), guard = /后卫/.test(a.pos);
@@ -15826,6 +15839,7 @@
       spot: .12 + .58*range + .2*shooter - .14*roller,
       // 复用动作池的相对权重。仅在这里将其映射到与其他偏好相同的量纲。
       dunk: tendency.dunk / finishScale.dunk, floater: tendency.floater / finishScale.floater, euro: tendency.euro / finishScale.euro,
+      takeCharge: chargePreference(a),
       finishSwipe: a.tend?.finishSwipe ?? (.17 + .59*unit(((a.stl ?? .55)-.43)/.43) + .13*(a.str ?? .6)),
       ...playOverrides(a)
     };
@@ -16996,6 +17010,20 @@
     if (ready && !o.a1 && ai.stealPlan && oa.t >= ai.stealPlan.at) {
       o.a2 = true; ai.stealPlan = null; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1);
     } else if (!ai.stealPlan && ready && (!oa || oa.type === 'move') && rnd() < D.steal * dt * 1.6 * K.stlAiRate * seek * angle * (pl.dummy ? 1 : DM.gamble) * (0.6 + 0.8 * pl.r.stl) * (pl.dummy ? 1 : stlTend(pl))) { o.a2 = true; ai.stealCd = rr(K.aiStlCd0, K.aiStlCd1); }
+    // 领防已封住直线时停脚接撞。只看上一拍读到的路线，不抢断、不跳封时才会选择。
+    if (opt?.plant && !o.a1 && !o.a2 && !ai.stealPlan && !pl.action && pl.z <= .05 &&
+        DM.lapse <= 0 && RX.m !== 'press' && foulsOn(opp, true) && distHoop(pl) >= K.foulChargeRA) {
+      const dx = pl.x - track.x, dy = pl.y - track.y, range = Math.hypot(dx, dy);
+      const speed = Math.hypot(track.vx, track.vy);
+      if (range < 1.75 && speed >= 3.6 && dx * track.vx + dy * track.vy > .9 * range * speed &&
+          dx * Math.cos(pl.face) + dy * Math.sin(pl.face) < -.72 * range) {
+        const want = playProfile(pl.arch).takeCharge;
+        if (want > .5 && range < K.bdR + speed * .32 * (want - .5) &&
+            Math.abs(dx * track.vy - dy * track.vx) < .42 * speed) {
+          o.mx = o.my = 0; o.sprint = false; o.a3 = true;
+        }
+      }
+    }
     return o;
   }
 
@@ -17051,6 +17079,7 @@
     // 轮换会复用槽位。记录当时的身份，球衣由轮换模块在重新配色前隔离。
     const frame = snapP(p);
     frame.key = p.arch.key; frame.name = p.arch.name;
+    if (G.foulStop?.charge && G.foulStop.offender === p.id) frame.chargeVictim = G.foulStop.id;
     return frame;
   }
   function recFrame() {
@@ -19743,7 +19772,7 @@
     TU.on((ks) => { if (!ks || ks.indexOf('l1_shotClock') >= 0) CFG.shotClock = TU.get('l1_shotClock'); syncK(); });
     syncK();
   }
-  PH.game = { stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, catchBlockChance, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, postFakeAllowed, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
+  PH.game = { chargeSample, stripSkill, playProfile, playGroups, padHold: padHold, ptIs: ptIs, ptOf: ptOf, ibuf: ibuf, t5: T5API, G: G, HZ: HZ, HZN: HZN, zoneOf: zoneOf, hzBase: hzBase, hzLvl: hzLvl, MVX: MVX, DPKG: DPKG, DPK_OF: DPK_OF, ST: ST, GW_OUT: K.gwOut, zones: zones, K: K, TDEF: TDEF, blkTier: blkTier, blkReact: blkReact, blkMove: blkMove, _qa: { finEdge: finEdge, blockBall: blockBall, catchBlockChance, greenWidth: greenWidth, ratingOf: ratingOf, SV: SV, LVR: LVR, startDunk: startDunk, startFinish: startFinish, finPlan: finPlan, contactAdv: contactAdv, bodyPow: bodyPow }, mobOf: mobOf, winnerNow: winnerNow, moveSet: moveSet, dribbleSlot, SF: SF, dunkPkg: dunkPkg, TKD: TKD, CB: CB, TIPS: TIPS, tipsStart: tipsStart, tipsStop: tipsStop, tkType: tkType, hcMod: hcMod, lookOf: lookOf, applyTeamKits: applyTeamKits, wearKit: wearKit, clashKit: clashKit, altKit: altKit, dress: (p, a) => wearKit(p, kitFor(a || p.arch, false, TEAMS[p.id] || TEAMS[0])), kitFor: kitFor, whiteKit: whiteKit, setKit3: (m) => { KIT3 = m; }, newGame: newGame, tick: tick, introStart: introStart, introTick: introTick, introPress: introPress, introEnd: introEnd, TALK: TALK, ISIG: ISIG, ISIG_CN: ISIG_CN, IWALK: IWALK, CELS: CELS, showPose: showPose, celStart: celStart, celPick: celPick, CEL_TIERS: CEL_TIERS, INTRO_TIERS: INTRO_TIERS, SIG_CEL: SIG_CEL, introLv: introLv, awardFreeThrows: awardFreeThrows, settleFreeThrow: settleFreeThrow, toText: toText, ARCH: ARCH, ATTRS: ATTRS, BADGES: BADGES, BADGE_TIER: BADGE_TIER, TIER_CN: TIER_CN, TIER_F: TIER_F, btier: btier, postFakeAllowed, bk: bk, ba: ba, ROSTER: ROSTER, featuredRoster, NBA: TEAMS_NBA, hasB: hasB, TEAMS: TEAMS, DIFF: DIFF, CFG: CFG, CFG_DEF: CFG_DEF, isThree: isThree, distHoop: distHoop, setupCheck: setupCheck, contestInfo: contestInfo, contestFeedback,
     _dbg: { tkStart: tkStart, tkAdd: tkAdd, startShot: startShot, releaseShot: releaseShot, greenWidth: greenWidth, startMove: startMove, startBlock: startBlock, startFinish: startFinish, startDunk: startDunk, contestOf: contestOf, contestInfo: contestInfo, finPlan: finPlan }, TIERS: TIERS, grade: grade, DIMS: DIMS, applyTrain: applyTrain, applyMatchKits: applyMatchKits, placeDummy: placeDummy, trainReset: trainReset, giveBall: giveBall, DRILLS: DRILLS, drillOf: drillOf, drillCfg: drillCfg, drillRep: drillRep, drillReset: drillReset, newTrainStats: newTrainStats, styOf: styOf, styK: styK, STY_NAME: STY_NAME, seed: (s) => { seed = s | 1; } };
   Object.assign(PH.game, { handleCatalog, handleId, pairWindow, movingShots, personalHandles, offBallRead });
   PH.game.pokeCue = pokeCue;

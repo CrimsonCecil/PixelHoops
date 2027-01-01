@@ -5818,7 +5818,7 @@
       const known = GM.K.aiLnOn && h.attackTrend && containDrive(p, h, true);
       const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
         (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
-      const o=A.aiInput(p, dt, { track:guardRead(p,h), contain:lead && GM.distHoop(h)>4.7,
+      const o=A.aiInput(p, dt, { track:guardRead(p,h), plant:lead && !!T.manager && !T.cover && !T.dbl, contain:lead && GM.distHoop(h)>4.7,
         cutLayup:!!T.brain, attackTrend:square ? h.attackTrend || 0 : null });
       return lead ? followGlance(p,h,o) : o;
     }

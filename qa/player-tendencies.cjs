@@ -52,6 +52,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
           [s.querySelector('h4').textContent, [...s.querySelectorAll('dd')].map(d => [d.dataset.tendency,d.previousElementSibling.textContent,Number(d.textContent)])]));
         assert.ok(shown.length && shown.every(([,rows]) => rows.length && rows.every(([,,v]) => v>=0 && v<=100)));
         assert.deepEqual(shown, groups);
+        assert.match(await panel.innerText(), /造进攻犯规/);
+        if (key==='y1996CHI_jordan') assert.match(await panel.innerText(), /无样本，默认 50/);
         assert.equal(Number(await panel.locator('[data-strip-skill]').textContent()),skill);
         if(key==='harden'||key==='peterson')assert.equal(skill,key==='harden'?96:88);
         assert.notDeepEqual(shown, previous, '换人后倾向应更新');
@@ -77,6 +79,18 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
         assert.equal(await panel.getAttribute('aria-labelledby'), 'pd-tab-badges');
         assert.equal(await panel.evaluate(n => n.scrollTop), 0);
         await click('.pd-back');
+      }
+      if (!hasTouch) {
+        await page.setViewportSize({width:1440,height:900});
+        await page.evaluate(()=>{
+          PH.history.season('2019TOR');
+          PH.playerDetail.show(PH.game.ARCH.y2019TOR_hlowryky01,0,'球员详情',null);
+        });
+        await click('#pd-tab-tendencies');
+        assert.equal(await panel.locator('[data-tendency=takeCharge]').innerText(),'97');
+        assert.match(await panel.innerText(),/累计 193 次 .*16923 分钟/);
+        await panel.locator('.pd-note').last().scrollIntoViewIfNeeded();
+        if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,'lowry.png')});
       }
       await page.close();
     }
