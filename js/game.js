@@ -3557,7 +3557,13 @@
     if (runner) carrier.action = null;
     looseBall(G.ball, carrier.vx * .25, carrier.vy * .25, 0, carrier.id);
     foulFall(df, pl);
-    stopForFoul({ id: df.id, charge: true, offender: pl.id, take });
+    // 撞人判定已经结束，只传递接触法线上的动量。用碰撞当拍速度，不用收步后刹停的速度。
+    const nx = df.knockDx, ny = df.knockDy;
+    const approach = driveSpeed || pl.vx * nx + pl.vy * ny;
+    const retreat = df.vx * nx + df.vy * ny;
+    const power = powOf(pl), share = power / (power + powOf(df));
+    const slideSpeed = clamp(retreat + (approach - retreat) * share, 1.5, 4.8);
+    stopForFoul({ id: df.id, charge: true, offender: pl.id, take, slideSpeed });
     return true;
   }
   // 手掌和前臂分别与举球手臂相交。沿两段骨骼取最近点，半径按手臂宽度，单位米。
@@ -3627,6 +3633,26 @@
   function foulFall(pl, other) {
     const dx = pl.x - other.x, dy = pl.y - other.y, d = Math.hypot(dx, dy) || 1;
     Object.assign(pl, { knock: 'fall', knockT: 0, knockD: 1.15, knockUp: 0.7, knockDx: dx / d, knockDy: dy / d });
+  }
+  // 受撞倒地的平移动量独立于跑步。按倒地时钟积分，落座时还有余速，举手后滑停。
+  function chargeSlide(pl, foul, dt) {
+    const stop = .48, end = Math.min(stop, pl.knockT), start = Math.max(0, pl.knockT - dt);
+    if (end <= start || !foul.slideSpeed) return;
+    const step = foul.slideSpeed * (end - start) * (1 - (start + end) / (2 * stop));
+    const nx = pl.knockDx, ny = pl.knockDy, b = courtLines();
+    // 停表时常规场线与身体碰撞不再推进。按剩余空间截短同一条路径，不转向、不反弹。
+    let room = step;
+    if (nx) room = Math.min(room, ((nx > 0 ? b.x : -b.x) - pl.x) / nx);
+    if (ny) room = Math.min(room, ((ny > 0 ? b.high : b.low) - pl.y) / ny);
+    for (const q of G.players) {
+      if (q === pl || q.off || q.id === foul.offender) continue;
+      const x = q.x - pl.x, y = q.y - pl.y;
+      const along = x * nx + y * ny, side = x * ny - y * nx;
+      if (along > 0 && Math.abs(side) < K.bdR)
+        room = Math.min(room, along - Math.sqrt(K.bdR ** 2 - side ** 2));
+    }
+    if (room < step) foul.slideSpeed = 0;
+    if (room > 0) { pl.x += nx * room; pl.y += ny * room; }
   }
   function foulRecoil(pl, df, a, kind, made) {
     const dx = pl.x - df.x, dy = pl.y - df.y, fx = Math.cos(pl.face), fy = Math.sin(pl.face);
@@ -13340,8 +13366,12 @@
     }
     shiftLoad(pl, steps, dt);
     if (pl.blkR) blkMove(pl);   // V3.9q 被盖帽后退 / 被扇倒
+    const takingCharge = G.foulStop?.charge && G.foulStop.id === pl.id && pl.knock === 'fall';
     if (!(a && ((a.type === 'dunk' && !a.done) || a.inSteps))) {
-      pl.x += pl.vx * dt; pl.y += pl.vy * dt;
+      if (takingCharge) {
+        // 原步态速度仍按正常制动衰减，保留下一回合的步相，不再叠加到滑移。
+        chargeSlide(pl, G.foulStop, dt);
+      } else { pl.x += pl.vx * dt; pl.y += pl.vy * dt; }
       if (pl.z > 0 || pl.vz > 0) { pl.z += pl.vz * dt; pl.vz -= GP * dt; if (pl.z <= 0) { pl.z = 0; pl.vz = 0; } }
     }
     if (pl.pose.shotLand?.follow || pl.followOffset) followShotStep(pl,a,inp,dt);
@@ -13393,7 +13423,8 @@
       !(b.state === 'pass' && b.lastTouch === pl.id) && PH.TUNE?.get('teamIdleTurn');
     const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
-    if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) {
+    if (takingCharge) snap = true;
+    else if (a && a.type === 'move' && (a.kind === 'spin' || a.kind === 'postspin')) {
       const u = Math.min(1, a.t / a.T);
       tf = a.f0 + spinRot(a) * (a.spin ? spinPhase(SPIN_STYLES[a.spin].turn, u) : sm(u)); snap = true;
     }

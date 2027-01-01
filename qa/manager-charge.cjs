@@ -32,6 +32,15 @@ function chargeTrial(PH, cfg={}, draw) {
   game.seed(seed);
   const pad=G.players.map(()=>A.zeroInp());
   Object.assign(pad[0],{my:1,sprint:true,post:mode==='post'});
+  if (cfg.angle != null) {
+    // 旋转同一正面撞击，保留原有输入、相对间距和碰撞求解。
+    const nx=Math.sin(cfg.angle), ny=Math.cos(cfg.angle), face=Math.atan2(ny,nx);
+    d.x=cfg.x ?? 0; d.face=face-Math.PI;
+    Object.assign(p,{x:d.x-r*nx,y:d.y-r*ny,vx:speed*nx,vy:speed*ny,face});
+    Object.assign(G.ball,{x:p.x,y:p.y});
+    Object.assign(pad[0],{mx:nx,my:ny});
+    if(cfg.behind) Object.assign(G.players[4],{x:d.x+nx*cfg.behind,y:d.y+ny*cfg.behind});
+  }
   // 从不同距离起步，分别在收步与离地后接触站定防守人。
   if(cfg.finish==='dunk') game._dbg.startDunk(p,game._dbg.finPlan(p),'a2','side',1);
   else if(cfg.finish) game._dbg.startFinish(p,{mx:0,my:1,finishPick:{v:'normal'}},'planned','a1');
