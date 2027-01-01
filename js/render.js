@@ -2470,9 +2470,22 @@
       // 随真实距离而不是起跳时间合手，早跳等球时也能维持准备姿势。
       const spread = Math.min(0.14, 0.48 * Math.max(0, d - length - radius));
       end[0] += outside[0]*spread; end[1] += outside[1]*spread;
+      // 跳球触球后绕肩画弧，主手从球下翻向脑后，辅手退到胸侧保持平衡。
+      // 仍按球员自己的上臂、前臂长度解肘，不用虚拟球心驱动抓板手型。
+      const hook = board.hook || 0;
+      if (hook && !guide) {
+        const dx = end[0]-sh[0], dy = end[1]-sh[1];
+        const angle = lerpN(Math.atan2(dx*c + dy*s, end[2]-sh[2]), -1.04, hook);
+        const lateral = lerpN(dx*s - dy*c, sign * length * .16, hook);
+        const r = Math.sqrt(Math.max(0, length*length-lateral*lateral)) * (1-.055*hook);
+        end[0] = sh[0] + c*r*Math.sin(angle) + s*lateral;
+        end[1] = sh[1] + s*r*Math.sin(angle) - c*lateral;
+        end[2] = sh[2] + r*Math.cos(angle);
+      }
       if (guide > 0) {
         // 远侧手留在肩前平衡，摘下后才从下方迎上来护住球。
-        const low = [sh[0] + c*0.34 + s*sign*0.12, sh[1] + s*0.34 - c*sign*0.12, sh[2] + 0.08];
+        const fwd = .34 - .24*hook;
+        const low = [sh[0] + c*fwd + s*sign*.12, sh[1] + s*fwd - c*sign*.12, sh[2] + .08 - .34*hook];
         for (let i=0; i<3; i++) end[i] = lerpN(end[i], low[i], guide);
       }
       if (ready < 1) {
@@ -2482,6 +2495,13 @@
       gripArm(k, side, end, false, true, true);
       // 接触后指节顺球面弯向前上方，不保留原先直指天空的手指方向。
       const palm = k['hand'+side], gap = distance3(palm, ball);
+      if (hook && !guide) {
+        const finger = k['fg'+side], len = distance3(palm,finger);
+        const curl = Math.PI * (.30 - .98*Math.sqrt(hook));
+        const dir = [c*Math.sin(curl),s*Math.sin(curl),Math.cos(curl)];
+        k['fg'+side] = finger.map((v,i) => lerpN(v,palm[i]+len*dir[i],weight));
+        continue;
+      }
       if (board.finger && sign === board.side && gap > BALL_R) {
         // 伸直指节够球，手掌和手臂的可达范围不变。只有实际指长足够才会接触球面。
         const len = distance3(palm, k['fg'+side]), axis = ball.map((v,i) => (v - palm[i]) / gap);
@@ -4838,7 +4858,7 @@
   // 半场跳球：从两人侧面压低推进，随抛球抬头，拨球后升回持续跟球的比赛机位。
   function tipCamera3(tip, b, scoreY) {
     const ease = x => { const u = clampR(x, 0, 1); return u*u*(3-2*u); };
-    const out = ease((tip.flight - .05) / .55);
+    const out = ease((tip.flight - .15) / .45);
     if (out >= 1) return false;
     const push = ease(tip.elapsed / tip.windup);
     const lift = ease((tip.elapsed - tip.windup + .16) / (tip.rise + .16));
@@ -4851,7 +4871,7 @@
     const depth = Math.max(1, tip.y - cam.y);
     setYaw(yaw);
     setPitch(lerpN(range, depth, out), lerpN(aim - z, depth * cam.fz / cam.fy, out));
-    const track = .36 * ease(tip.flight / .24);
+    const track = .36 * ease((tip.flight - .14) / .24);
     cam.x = lerpN(b.x * track - cam.sa * range, cam.x, out);
     cam.y = lerpN(tip.y + (b.y - tip.y)*track - cam.ca * range, cam.y, out);
     cam.z = lerpN(z, cam.z, out);

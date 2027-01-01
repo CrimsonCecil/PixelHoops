@@ -1,4 +1,22 @@
 // node qa/manager-retoss.cjs [--profile C1.json]。从双方各一手碰到地板球开始。
+// 以触球时的脸朝向为正，检查画面中的主手和球是否同时越过肩后。
+function observeHook(PH, p, row) {
+  const c = Math.cos(p.face), s = Math.sin(p.face), side = p.hand === 1 ? 'R' : 'L';
+  const along = (a,b) => (a[0]-b[0])*c + (a[1]-b[1])*s;
+  const b = PH.game.G.ball;
+  row.forward = b.vx*c + b.vy*s;
+  row.reachBack = 0;
+  row.curl = 0;
+  return () => {
+    const k = PH.dishRig(p), hand = k['hand'+side], sh = k['sh'+side];
+    if (hand[2] <= sh[2] || along([b.x,b.y],sh) >= 0) return;
+    const back = -along(hand,sh), curl = -along(k['fg'+side],hand);
+    if (back > row.reachBack && curl > 0) {
+      row.reachBack = back;
+      row.curl = curl;
+    }
+  };
+}
 function checkRetoss(PH, start) {
   const {T3, game, dishRig} = PH, {G, t5:A} = game;
   const check = (ok, msg) => { if (!ok) throw Error(msg); };
@@ -29,7 +47,7 @@ function checkRetoss(PH, start) {
       return {p,side:'R',d};
     });
     const row = {seed,hz,guard,close,held:0,whistle:0,miss:0,taps:0,restarts:0,step:0,refStep:0,drift:0};
-    let old, spots, clock, at, down, bounce = false;
+    let observe, old, spots, clock, at, down, bounce = false;
     T3.onJump = (e,x) => {
       if(e==='held'){row.held++; clock=G.shotClock;}
       if(e==='whistle') row.whistle++;
@@ -48,6 +66,7 @@ function checkRetoss(PH, start) {
         check(x.dist<=PH.render.BALL_R,'实际手位拨球');
         const by = G.players[x.id], to = G.players[x.target];
         check(by.tm===to.tm && G.ball.vx*to.x>0 && x.back===(G.ball.vx*by.x>0),'实际拨球方向');
+        observe = observeHook(PH,by,row);
         row.taps++; row.by=lineup[x.id]; row.target=lineup[x.target]; row.back=x.back;
       }
       if(e==='catch'){check(x.two>=.08,'双手接稳');row.secure=lineup[x.id];}
@@ -56,6 +75,7 @@ function checkRetoss(PH, start) {
     T3.T.jump.probe('drop',b,hands,pair[0]);
     for(let i=0; i<14*hz && T3.T.jump.active(); i++){
       T3.tick(1/hz,{});
+      if (row.taps) observe();
       if (G.phase !== 'tip' || row.taps) continue;
       check(G.shotClock === clock && !T3.T.pass,'等待期间停钟、无在途传球');
       if(G.ball.vz<0 && G.ball.z<2.5) down=true;
@@ -73,6 +93,7 @@ function checkRetoss(PH, start) {
     }
     check(row.held===1 && row.whistle===1 && row.taps===1 && row.restarts===1 && row.secure===T3.holder()?.arch.key,'单次争球只定权一次');
     check(row.drift===0 && row.step*hz<20 && row.refStep*hz<6,'扑空时跳变 '+JSON.stringify(row));
+    check(row.forward < 0 && row.reachBack > .20 && row.curl > .02, '局中手腕与球须越过肩后 '+JSON.stringify(row));
     rows.push(row);
     return row;
   }
@@ -83,7 +104,7 @@ function checkRetoss(PH, start) {
     }
     const alt=trial(60,'nash',false), covered=trial(60,'magicjohnson',true);
     check(alt.back && alt.target==='nash' && alt.secure===alt.target,'同站换接应人');
-    check(alt.by===covered.by && !covered.back && covered.target==='shaq' && covered.secure===covered.target,'封堵后拨向另一翼');
+    check(alt.by===covered.by && covered.back && covered.target==='magicjohnson' && covered.secure===covered.target && covered.forward < rows[1].forward,'后方被堵仍向后勾到接应人外侧 '+JSON.stringify(covered));
     if (game.K.bkVz0>5) {
       const clear=trial(60,'magicjohnson',false,11127,1);
       check(!clear.miss && clear.by==='jordan' && clear.back && clear.target==='magicjohnson' &&
@@ -92,6 +113,7 @@ function checkRetoss(PH, start) {
     return rows;
   } finally { T3.onJump = prev; }
 }
+if(typeof module !== 'undefined') module.exports = {observeHook};
 if(typeof module !== 'undefined' && require.main === module) {
   const {start}=require('./brain-teamwork.cjs');
   require('../js/managerjump.js');
