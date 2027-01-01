@@ -332,7 +332,12 @@ breakaway.advance = receiver.y - startY;
 // 新站位下保留自然开局，再还原 a4a73d3 C1 的同帧贴球输入，检查真实掌距和肩高破平。
 const contested = ['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'];
 const natural = open(contested, 6295);
-assert.equal(natural.events.find(e => e.type === 'catch').id, fastJump ? 4 : 1);
+assert.equal(natural.events.find(e => e.type === 'catch').id, 4);
+// 默认档原来是前拨。自然站位改成回拨被抢，另加后侧压迫保留前拨输入。
+if (!fastJump) T3.onJump = (type, data) => {
+  record(type,data);
+  if (type === 'setup') Object.assign(G.players[4], {x:-2.32, y:3.95, face:Math.atan2(.55,2.32)});
+};
 let sameFrame = false;
 if (fastJump) T3.onJump = (type, data) => {
   record(type, data);
@@ -350,7 +355,7 @@ if (fastJump) T3.onJump = (type, data) => {
     sameFrame = true;
   }
 };
-const tie = fastJump ? open(contested, 6295) : natural;
+const tie = open(contested, 6295);
 T3.onJump = record;
 if (fastJump) assert(sameFrame);
 assert.equal(tie.events.find(e => e.type === 'catch').id, fastJump ? 0 : 1);

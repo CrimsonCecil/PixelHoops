@@ -83,13 +83,38 @@ async function main() {
   // 原回合继续用自然站位检查双手。另取三档同一人接稳且录像采到接稳帧的回合。
   for (const hz of [30,60,120]) open(20,hz);
   open(22,60);
+  // 原第 84 组现在优先回拨。先验证自然路线，再让防守人卡住后侧，保留前拨急转。
+  const previous = T3.onJump;
+  assert.equal(open(84,60,receivers).arch.key,'y1982NYK_hrichami01');
+  const deny = (type,data) => {
+    previous?.(type,data);
+    if (type === 'setup') Object.assign(G.players[1], {x:2.32, y:3.95, face:Math.atan2(.55,-2.32)});
+  };
+  T3.onJump = deny;
   const fast = play(84,120), normal = play(84,60), slow = play(84,30);
   for (const sample of [fast,normal,slow]) assert.equal(sample.key,'mohameddiawara');
   assert(normal.off && fast.off && normal.jump<.12 && fast.jump<.1 && slow.jump<.35,'直接运走后自然过渡到无球');
+  T3.onJump = previous;
+  // C1 第 20 组重抛后改由另一边接稳，保留自然回合的持球和过渡检查。
+  // 再还原 14891d2 同组离手瞬间的站位和球速，独立测原接球人急转后传出。
+  if (fastJump) {
+    const kept = play(20,60);
+    assert(kept.key === 'naw' && !kept.off && kept.jump < .2);
+  }
+  if (fastJump) T3.onJump = (type, data) => {
+    previous?.(type,data);
+    if (type !== 'tap') return;
+    Object.assign(G.players[4], {x:-2.609055, y:4.929895});
+    Object.assign(G.ball, {vx:3.76857749, vy:-2.16187809, vz:1.50364380});
+  };
   const other = play(fastJump ? 20 : 22,60);
+  T3.onJump = previous;
+  assert.equal(other.key, 'y1982NYK_hrichami01');
   assert(other.off && other.key !== normal.key && other.jump < .2,'急转身不能把手从球边瞬移到体侧');
   // 先停住一段，再起步。持续合球时不能为了清理残留而提前松手。
+  T3.onJump = deny;
   const p = open(84,60,receivers);
+  T3.onJump = previous;
   const hold = G.players.map(() => A.zeroInp());
   for (let i=0; i<12; i++) {
     A.step(hold,1/60,null,null,true);
