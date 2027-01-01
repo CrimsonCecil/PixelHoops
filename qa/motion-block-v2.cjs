@@ -78,10 +78,11 @@ for (const [i,s] of sides.entries()) {
     assert(dist(g[2][foot],r[foot])<.001,'站定举手不拖脚');
   assert(g.slice(0,20).every(r=>r.z===0 && !r.blk && r.an==='def'),'站防不冒领盖帽');
   assert(run[12].an==='run' && run[12][hand]-run[12][other]>.65 && run[12].y<run[0].y-1,'快扑举手');
-  // 库里的个人举球使右侧提前一帧接触。保留原回合查触球与计数，另用两侧都能盖成的同一种子查挥臂。
+  // 当前两侧都在 F23 触球。逐侧核对首触和实记帧，另用不同种子查随挥与未盖成。
   const original=play({x:s*.5,y:.84,press:12,seed:21});
   assert(original.some(r=>r.roll) && original.every(r=>r.blk<=1));
-  assert.equal(original.some(r=>r.blk),s===-1,'原站位左侧盖成、右侧提前触球未盖成');
+  assert.equal(original.find(r=>r.roll).f,23,'原站位首次触球时机');
+  assert.equal(original.find(r=>r.blk)?.f,23,'原站位两侧同帧实记');
   const hit=play({x:s*.5,y:.84,press:12,seed:12}), first=hit.find(r=>r.blk);
   assert(first && first.style==='swat' && first.hit===s && first.lead===s && first.roll && first.state==='loose');
   assert(first['gap'+hand]<=limit && first['gap'+other]>limit,'实记触球手');
@@ -121,7 +122,10 @@ assert(late.some(r=>r.reb) && late.every(r=>!r.lead && !r.hit && !r.blk),'离手
   }
 }
 for (const hz of [30,60,120]) for (const key of ['curry','holiday','shaq','wemby']) {
-  const rows=play({key,hz,x:.85,y:2.2,stance:false,press:10});
+  // 原测试的 0.85 米侧距已在长臂球员的触球范围。保留该站位，另做所有身材都够不到的对照。
+  const edge=play({key,hz,x:.85,y:2.2,stance:false,press:10});
+  assert(edge.every(r=>!r.blk && !r.hit) && edge.some(r=>r.roll)===['shaq','wemby'].includes(key),key+' 临界伸手');
+  const rows=play({key,hz,x:1.55,y:2.2,stance:false,press:10});
   const air=rows.filter(r=>r.an==='block'), up=air.find(r=>r.z>.3), top=air.reduce((a,b)=>a.z>b.z?a:b);
   const low=air.findLast(r=>r.z>0), plant=rows.find(r=>r.t>low.t && r.an!=='block'), end=rows.at(-1);
   assert(up && up.vz>0 && up.z<top.z && low.vz<0 && low.z<.2 && plant.cd>0 && !end.cd,key+' 起落时序');
@@ -132,8 +136,8 @@ console.log('PASS 30/60/120 Hz 扑空与落地，近筐、快扑、超距、身�
 
 // 用已知的上升球单独对照钉板。球心从当前可见手位构造，此后完全走比赛步进。
 let pinGap=0, pins=0;
-for (const hz of [30,60,120]) for (const side of sides) {
-  const {p,d,b}=court('gobert',21), hand=name(side);
+for (const hz of [30,60,120]) for (const side of sides) for (const seed of [21,12]) {
+  const {p,d,b}=court('gobert',seed), hand=name(side);
   Object.assign(p,{hasBall:false,x:.4*side,y:11,z:.2});
   Object.assign(d,{x:.4*side,y:12.12,z:1.12,vy:.1,vz:1.4,face:Math.PI/2,anim:'block',
     action:{type:'block',t:.25,rel:1,zmax:1.24}});
@@ -148,19 +152,26 @@ for (const hz of [30,60,120]) for (const side of sides) {
     const t=G.time;
     gm.tick(1/hz,()=>input);
     if (G.time===t) continue;
+    if (seed===21) {
+      assert(info.blocked && d.action.bst==='catch' && !b.pin && b.holder===d.id && G.stats[d.id].blk===1);
+      break;
+    }
     if (!b.pin) { away=true; break; }
     assert(d.action.hitArm===side && d.action.pin.T===b.pin.T && b.state==='loose' && info.blocked);
     const gap=dist(PH.dishRig(d)['hand'+hand],point(b));
     assert(gap<=limit,'钉板过程脱离手掌 '+hz+' '+gap);
     pinGap=Math.max(pinGap,gap);
     if (G.time-b.pin.t0>=b.pin.T) {
+      assert(Math.abs(b.y+PH.render.BALL_R-PH.render.BOARD_Y)<1e-8);
       board=true;
       assert.deepEqual(point(b),point(b.pin.p));
     }
   }
+  if (seed===21) continue;
   assert(away && board && b.vy<0 && G.stats[d.id].blk===1);
   pins++;
 }
+assert.equal(pins,6);
 console.log('PASS 钉板',pins,'手球最大间距',round(pinGap),'m');
 
 // 全卡只测姿态、有效手和物理接触边界。上面的完整回合另查输入、记账和时序。
