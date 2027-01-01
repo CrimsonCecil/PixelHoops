@@ -2860,7 +2860,7 @@
       const manual = !T.control && to.ctrl !== 'cpu';
       const plan = { ...alley, p: undefined, manual, lead: alleyLead(q),
         down: !!(T.inputs[to.id]?.oopDown || !T.inputs[to.id]?.k3 && T.inputs[to.id]?.a1) };
-      P.duration = Math.max(0.44, P.duration, 0.88 * alley.duration);
+      P.duration = Math.max(0.44, P.duration, alley.sprint ? alley.duration : 0.88 * alley.duration);
       const touch = clamp((alley.quality - 0.45) / 0.53, 0, 1), hazard = clamp(alley.pressure + alley.lane + 0.45 * alley.heat, 0, 1);
       const err = P.error + (0.055 + 0.09 * hazard + (1 - touch) ** 1.7 * (0.28 + 0.85 * hazard + 0.10 * d)) * A.rnd();
       P.error = err;
