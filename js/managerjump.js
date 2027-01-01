@@ -483,7 +483,7 @@
         cut: call ? smooth((t - CALL + .15) / .15) : 0 };
     }
     // 半场只有一个篮筐，跳球在弧顶外进行，左右接应点都留出回防距离。
-    const Y = 4.5, TOSS = 0.84;
+    const Y = 4.5, TOSS = 0.84, SECURE = .08, GATHER = .23;
     function neutral(p, x, y, face) {
       Object.assign(p, {
         x,
@@ -539,7 +539,8 @@
     const lead = p => T.brain?.lead(p) ?? p.r.hnd;
     const pursue = p => 1.5 + 2.35 * p.r.spd;
     const reaction = p => .22 - .12 * read(p);
-    function start(pair, opening, transition = false) {
+    // 原地重抛属于同一次争球。保留两翼的接应人、卡位和原进攻钟。
+    function start(pair, opening, transition = false, retry = null) {
       const kind = opening ? 'opening' : j.kind,
         off = G.off,
         clock = G.shotClock;
@@ -571,7 +572,7 @@
       const b = (G.ball = {
         x: 0,
         y: Y,
-        z: 1.03,
+        z: retry ? 1.21 : 1.03,
         vx: 0,
         vy: 0,
         vz: 0,
@@ -597,36 +598,95 @@
       for (const p of pair) {
         const sign = p.tm ? 1 : -1;
         neutral(p, 0.58 * sign, Y, sign > 0 ? Math.PI : 0);
-        const opts = team(p.tm).filter(q => q !== p).sort((a,b) => lead(b) - lead(a));
+        const prior = retry?.plans.find(q => q.p === p);
+        const opts = prior?.opts ?? team(p.tm).filter(q => q !== p).sort((a,b) => lead(b) - lead(a));
         // 发起人在身后接应，另一翼靠近篮筐，既能争侧拨也能先退防。
         opts.forEach((q, i) => {
-          const side = i ? -sign : sign;
-          const y = (i ? 1 : -1) * (.89 + .22 * (1 - read(q)));
-          neutral(q, 2.85 * side, Y + y, Math.atan2(-y, -2.85 * side));
+          const old = retry?.spots.get(q);
+          if (old) neutral(q, old.x, old.y, old.face);
+          else {
+            const side = i ? -sign : sign;
+            const y = (i ? 1 : -1) * (.89 + .22 * (1 - read(q)));
+            neutral(q, 2.85 * side, Y + y, Math.atan2(-y, -2.85 * side));
+          }
           wings.push(q);
         });
         const v = leap(p),
           est = upside(p),
           timing = (A.rnd() - 0.5) * (0.13 + 0.24 * (1 - read(p)));
-        plans.push({ p, opts, v, delay: timing, est, sign });
+        // 扑空后按刚才实际摸高修正起跳时机。弹速和判断误差仍取本人的当下状态。
+        const height = prior?.high && retry.missedAt != null
+          ? Math.min(est, prior.high + PH.render.BALL_R + (v*v - prior.v*prior.v) / (2*A.GP))
+          : est;
+        plans.push({ p, opts, v, delay: timing, est, height, sign });
       }
       const top = Math.max(3.52, ...plans.map((q) => q.est + 0.21)) + (A.rnd() - 0.5) * 0.14;
       const rise = Math.sqrt((2 * (top - 1.85)) / A.GB);
-      for (const q of plans) q.when = rise + Math.sqrt((2 * Math.max(0, top - q.est)) / A.GB) - q.v / A.GP + q.delay;
+      for (const q of plans) {
+        const descend = h => Math.sqrt(2 * Math.max(0, top - h) / A.GB);
+        // 只修正抢跳过早的误判，不把已经偏晚的起跳再往后推。
+        const downtick = Math.max(descend(q.est) + q.delay, descend(q.height) + Math.min(0, q.delay));
+        q.when = rise + downtick - q.v / A.GP;
+      }
       // 靠篮筐的翼侧可上提卡位。越贴对方接应人，自身前拨的空间也越小。
       for (const {opts} of plans) {
         const wing = opts[1];
         const shade = smooth((A.rnd() + .4 * (read(wing) - .7) - .5) * 2);
+        // 每次抛球仍占用同一段比赛随机序列，避免改动下一回合。重抛沿用原卡位。
+        if (retry) continue;
         wing.y -= .95 * shade;
         wing.x *= 1 - .15 * shade;
         wing.face = Math.atan2(Y - wing.y, -wing.x);
       }
-      j = { kind, stage: 'toss', opening, transition, pair, off, clock, plans, wings, ref, b, rise, t: 0, top };
+      const spots = retry?.spots ?? new Map(wings.map(p => [p, {x:p.x, y:p.y, face:p.face}]));
+      j = { kind, stage: 'toss', opening, transition, pair, off, clock, plans, wings, spots, ref, b, rise, t: 0, top };
       note('setup', { opening, ids: pair.map((p) => p.id), top, when: plans.map((q) => q.when) });
     }
-    function reach(p, b, w = 0) {
+    // 无人够到：裁判跟回落球，球员退回起跳处。以落地反弹轨迹衔接下一抛。
+    const RESET = .68;
+    function resetToss(dt) {
+      const {ref, b, plans} = j, t = j.t - j.missedAt;
+      const walk = smooth(t / .57);
+      ref.x = -1.32 * (1 - walk);
+      ref.y = Y + .54 + 1.54 * (1 - walk);
+      ref.pose.lean = .1 + .27 * Math.sin(Math.PI * walk);
+      for (const {p,sign} of plans) {
+        if (p.z > 0) {
+          p.z = Math.max(0, p.z + p.vz * dt - .5 * A.GP * dt * dt);
+          p.vz = p.z ? p.vz - A.GP * dt : 0;
+        }
+        p.x = sign * (.35 + .23 * smooth((t - .12) / .37));
+        relaxHand(p, dt);
+      }
+      if (b.vz !== 0) {
+        b.z += b.vz * dt - .5 * A.GB * dt * dt;
+        b.vz -= A.GB * dt;
+        if (b.z < PH.render.BALL_R) {
+          b.z = PH.render.BALL_R;
+          b.vz = Math.sqrt(2 * A.GB * (j.top - PH.render.BALL_R)) * .60;
+        }
+        if (b.vz > 0 && b.z >= 1.21) { b.z = 1.21; b.vz = 0; }
+      }
+      if (t > .29) {
+        reach(ref, b);
+        ref.pose.board.tipWeight = smooth((t - .29) / .19);
+      }
+      if (t >= RESET) {
+        start(j.pair, j.opening, false, j);
+        reach(j.ref, j.b);
+      }
+    }
+    function relaxHand(p, dt) {
+      const board = p.pose.board;
+      if (!board) return;
+      const tipWeight = (board.tipWeight ?? 1) - dt / .16;
+      if (tipWeight > 0) p.pose.board = {...board, tipWeight};
+      else delete p.pose.board;
+    }
+    function reach(p, b, w = 0, plan) {
       p.pose.board = { center: A.scoopLocal(p, pos(b)), side: p.hand, trail: w, low: false };
       const k = PH.dishRig(p);
+      if (plan) plan.high = Math.max(plan.high ?? 0, p.hand === 1 ? k.handR[2] : k.handL[2]);
       return Math.min(gap(k.handL, b), gap(k.handR, b));
     }
     function tap(player, q) {
@@ -645,13 +705,15 @@
           const gap = Math.hypot(x*t/flight-u.x, Y+dy*t/flight-u.y);
           return reaction(u) + Math.max(0, gap - .25*u.h) / pursue(u) - t;
         };
-        const margin = Math.min(...wings.filter(u => u.tm !== p.tm).map(late)) - late(p);
+        const arrival = late(p);
+        const margin = Math.min(...wings.filter(u => u.tm !== p.tm).map(late)) - arrival;
         const control = .6 * read(p) + .4 * p.r.hnd;
         // 条件相近先向身后勾。前推要越过对手，贴手争球时风险更高。
         const risk = back ? 0 : .055 + .12 * pressure;
-        return {p, back, x, dy, vz, rank: margin + .32*control - risk};
+        return {p, back, x, dy, vz, safe:back && arrival <= 0 && margin >= SECURE && smooth(margin / GATHER) > .8, rank: margin + .32*control - risk};
       });
-      const pick = choices.sort((a,b) => b.rank-a.rank)[0], aim = pick.p;
+      // 身后接应人赶得及且有双手合稳的时间，就朝本方勾。只有窗口不足才比较两路。
+      const pick = choices.find(o => o.safe) ?? choices.sort((a,b) => b.rank-a.rank)[0], aim = pick.p;
       // 对手的手越近，越容易擦向两人之间。只给球初速，仍由实际伸手和双手接稳决定球权。
       const err = .22 + (1-read(player))*.82 + .58*(1-clamp(player.z/.94));
       const dir = pick.dy - Math.sign(pick.dy)*pressure*(.17+1.16*A.rnd());
@@ -681,7 +743,7 @@
         // 挥腕后逐步让出双臂给跑姿，脚落地不截断尚未完成的收手。
         if (p.pose.board) {
           const weight = 1 - smooth((j.t - j.tappedAt - .055) / .21);
-          if (weight > 0) p.pose.board.tipWeight = weight;
+          if (weight > 0) p.pose.board = {...p.pose.board, tipWeight:Math.min(weight, p.pose.board.tipWeight ?? 1)};
           else delete p.pose.board;
         }
         if (!q.up || p.z > 0 || p.y >= Y + 2.4) continue;
@@ -755,6 +817,7 @@
         return true;
       }
       j.t += dt;
+      if (j.stage === 'reset') { resetToss(dt); return true; }
       if (j.duel) {
         tug();
         const u = j.duel;
@@ -780,7 +843,7 @@
           q.vz = q.z ? q.vz - A.GP * dt : 0;
         }
         recoverJumpers(dt);
-        const mix = smooth(j.hold / 0.23);
+        const mix = smooth(j.hold / GATHER);
         // 首次触球后向胸前卸力，检测真手位是否持续接触。第二只手合上再定权。
         const target = [p.x + 0.38 * Math.cos(p.face), p.y + 0.38 * Math.sin(p.face), p.z + 0.68 * p.h];
         [b.x, b.y, b.z] = source.map((x, i) => x + (target[i] - x) * mix);
@@ -806,7 +869,7 @@
           j.blockUntil = j.air + 0.12;
           return true;
         }
-        if (j.tight >= 0.08 && mix > 0.8) {
+        if (j.tight >= SECURE && mix > 0.8) {
           // 开局和局中共用双手接稳事件。只借用篮板的队伍音色，不给拨球者记板或抢断。
           if (!G.intro && !G.replay && !PH.tapeView?.open) A.sfx(A.reboundSound(p.tm, A.interceptionTeam()), 2);
           note('catch', { id: p.id, tm: p.tm, dist, by: j.by.tm, clock: G.shotClock, two: j.tight });
@@ -868,9 +931,9 @@
                   y: Y + (p === j.by ? .32 * b.vy / Math.hypot(b.vx,b.vy) : 0) * smooth(j.air/.2),
                   z: j.take[2] - (p === j.by ? 1.13 : 1.46) * smooth(j.air/.28),
                 };
-          q.dist = reach(p, c, 1);
+          q.dist = reach(p, c, 1, j.stage === 'toss' ? q : null);
           if (j.stage === 'toss' && t >= rise && q.dist <= PH.render.BALL_R) got.push(q);
-        } else if (j.stage === 'toss') delete p.pose.board;
+        } else if (j.stage === 'toss') relaxHand(p, dt);
       }
       if (j.stage === 'toss') {
         if (got.length) {
@@ -878,7 +941,8 @@
           tap(got[0].p, got[0]);
         } else if (b.z < 1.8) {
           note('retoss');
-          start(j.pair, j.opening);
+          j.stage = 'reset';
+          j.missedAt = j.t;
         }
         return true;
       }
@@ -940,7 +1004,7 @@
         note('touch', { id: p.id, tm: p.tm, dist });
       } else if (j.air > 1.8) {
         note('retoss');
-        start(j.pair, j.opening);
+        start(j.pair, j.opening, false, j);
       }
       return true;
     }
@@ -958,7 +1022,8 @@
       // 仅供现场取景。拨球后用同一个时钟穿过飞行、接球和脱手。
       tipView() {
         if (!j?.ref || G.phase !== 'tip') return null;
-        return { y: Y, elapsed: j.t, windup: TOSS, rise: j.rise, top: j.top, pair: j.pair,
+        const elapsed = j.stage === 'reset' ? (TOSS + j.rise + .18) * (1 - smooth((j.t - j.missedAt) / RESET)) : j.t;
+        return { y: Y, elapsed, windup: TOSS, rise: j.rise, top: j.top, pair: j.pair,
           flight: j.tappedAt == null ? 0 : j.t - j.tappedAt };
       },
       get stage() {
