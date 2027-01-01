@@ -1598,12 +1598,15 @@
       const meet=canLift && (cover.pressure>.24 || attack.front.some(g=>g.visible &&
         dist(g,p)<2.08 && dist(g,H)<attack.d+.2 && (g.flight>.1 || scalar(g,axis(g,p))>.82)) ||
         defs.some(g=>g.visible && g.flight>.1 && g.z>.06 && dist(g,p)<2.24));
+      // 起跳后改传外线须有实际封筐压力。侧后追兵跳得再高，也不能替代眼前的补防。
+      const rimPressure=!p.gathering.airborne || depthAt<3.2 || cover.pressure>0 || attack.collapse>.2;
+      const reread=rimPressure && (drawn || meet && lift.raised);
       let chosen;
       const offer = (value, why, prob, risk=0) => {
         if (!(prob>0)) return;
         const roll = lift.roll ??= view.sample();
         if (canLift && lift.pocket && p.gathering.foot && !lift.raised && !attack.trapped &&
-            !attack.pinched && !jumpers.length && !closing && !line.leadCut && cover.pressure<.4 &&
+            !attack.pinched && !jumpers.length && !closing && !line.leadCut && attack.collapse<.2 && cover.pressure<.4 &&
             room(defs,p,.1)>1.24 && line.passLine>line.passLimit+.3 && space>2.2) return;
         // 已经读过的单补仍在侧肩，收第二步还能看见同一个接应人。起跳封盖、夹停、
         // 篮下短传或读秒不能等。沿用本次意愿，到下一步重新看人和传线。
@@ -1623,7 +1626,7 @@
         const advantage = p.play.kick>0 && !line.canRecover && space>Math.max(2.1,F.airOpen) &&
           line.passLine>line.passLimit+.09 && line.shotRoom>1.85 && threat>.71 && value-cost>1+F.kickGap &&
           (line.leadCut || line.slip!=null || cover.pressure>.36 || stopped || attack.sealed || attack.trapped);
-        const changed=newHelp || advantage || drawn || meet && lift.raised;
+        const changed=newHelp || advantage || reread;
         const chance=Math.min(prob+(1-clamp(prob))*.38*urgency,limit+(1-limit)*risk,
           mem.kickRead && !changed ? p.play.kick : 1);
         const take=chance*(1-.78*power);
@@ -1635,7 +1638,7 @@
         }
       };
       // 已举过球且看见护筐人扑向自己，重新比较留给队友的机会。仍走原有合法传线、时钟和失手结算。
-      if ((drawn || meet) && lift.raised && !p.gathering.late && clock>arrival+.64 &&
+      if (reread && lift.raised && !p.gathering.late && clock>arrival+.64 &&
           (depthAt<3.15 || depthAt<8.1 && line.shotRoom>1.52 && touch>.57)) {
         const pressure=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .68 : 0);
         const edge=.36*clamp((space-1.36)/1.3)+.38*pressure+.26*craft;
@@ -2884,7 +2887,7 @@
       if (d<1.95 || d<=2.55 && edge>.18 && elapsed>22) {
         if (speed(p)>1.35) return offer({post:true},'顶到篮下，收脚');
         // 终结键在站扣距离外会迈步。身前已有正对的防守，保留原地勾手，不把强起变成迎面冲撞。
-        if (p.post && !p.pushed && plan?.dunk && dist(p,mark)<p.foot.radius+.22 &&
+        if (p.post && !p.pushed && plan?.dunk && physics.baselineDunk() && dist(p,mark)<p.foot.radius+.22 &&
             meetsChest(p,h,[mark]) && !physics.postDunkWindow(plan) && physics.postHookReady())
           return offer({post:true,a1:true},'站扣距离外正面被封，原地勾手');
         return offer({post:true,a2:true},'顶到篮下双脚强起');
@@ -6197,6 +6200,7 @@
         bail: () => 1 + .25*api.bt(h,'bailout') + .15*api.bt(h,'dimer'),
         dream: h && api.bt(h,'dream'),
         canPostFake: () => GM.postFakeAllowed(h),
+        baselineDunk: () => A.baselineDunk(h),
         postDunkWindow: plan => A.postDunkWindow(h, plan),
         postHookReady: () => A.postHookReady(h, G.time + 1 / 60),
         postWeights: (plan, read, power) => api.postMixWeights(h, plan, read, power),

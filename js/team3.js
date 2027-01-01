@@ -5669,7 +5669,9 @@
     }
     if (r) {
       const t=(now-r.startAt)/(r.end-r.startAt);
-      const w=clamp(Math.min((t+.05)/.37,(1-t)/.42),0,1);
+      // 高水平传球手在收步时更快把球送到肩外，留出读防的时间。总时长和真人操作不变。
+      const quick=a && h.ctrl==='cpu' ? clamp((PH.Brain3.dishSkill(h.tendency)-.52)/.48,0,1) : 0;
+      const w=clamp(Math.min((t+.05)/(.37-.105*quick),(1-t)/.42),0,1);
       h.showBall={x:r.x,y:r.y,w:w*w*(3-2*w),high:r.high};
     }
   }
