@@ -4528,13 +4528,7 @@
         !view.pick && !pendingRoll && !link && !pressured && !action && !attacking && !p.dead && d>3.25 &&
         lane(p,H,mates,.3)>1.24 && !open && r.lay>=.74;
       // 高倾向持球人可只运到制动点。走掩护时等到撞挡后，不抢队友的路线。
-      // 守将沉退时可以先运到制动点。一般倾向按手感渐进，
-      // 保留极高倾向的主动启动，不能让所有后卫抢走空位接投。
-      const runnerFit=view.physics.floatFit;
-      const dropRunner = d>4.77 && !open && r.lay>r.dunk && !pressured &&
-        defs.some(q=>q.visible && q.stun<.12 && dist(q,H)<3.6 && scalar(q,h)>-.85 && scalar(q,h)<3.1);
-      const runnerIntent = runnerFit*Math.max(clamp((p.play.floater-.32)/.56),
-        dropRunner ? clamp((p.play.floater-.28)/.21) : 0);
+      const runnerIntent = view.physics.floatFit*clamp((p.play.floater-.32)/.56);
       const probeRunner = runnerIntent>.65 && !read && d>4.25 && d<7.6 && (!outsideArc || !shootingLane && !open) &&
         clock>3.5 && !pressured && !p.post && !p.dead && p.stam>22 && !view.command &&
         (!usingScreen || paired && screen.hit!=null && downhill>3 && !following) &&
@@ -4605,7 +4599,7 @@
             laneSpace>.94 && space>1.22 && advance>.5 && !view.command && !read &&
             (!sign || !open && p.play.floater>.47 && advance>.68) &&
             defs.some(g=>g.visible && dist(g,H)<3.7 && Math.abs(scalar(g,h))<3.1)) {
-          const intent=runnerFit*clamp((p.play.floater-.32)/.36);
+          const intent=clamp((p.play.floater-.32)/.36)*view.physics.floatFit;
           keepEdge=Math.max(keepEdge,1.36*intent*clamp((space-1.16)/1.1)*budget-burstEdge);
         }
         if (probeRunner && !sign) {

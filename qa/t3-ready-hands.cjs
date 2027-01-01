@@ -53,6 +53,24 @@ function checkReady(PH,stage,trace) {
   }
   return rows;
 }
+// 接球手势消失后立即转背身。保留背身控制，检查接球后的头部和回放。
+function checkPost(PH,stage) {
+  const {game,T3}=PH,{G,t5:A}=game,rows=[];
+  const gap=(a,b)=>Math.abs(Math.atan2(Math.sin(b-a),Math.cos(b-a)));
+  for(const side of [-1,1]) stage({
+    keys:['jokic','curry','lebron','edey','jerome','jwells'],side,
+    at:[[3.2,12.2],[0,5],[5,6],[2.3,12.3],[0,7],[6,9]],
+    run(){
+      const p=G.players[0];
+      p.post=true;p.passCatchT=G.time-.016;
+      p.face=side===1?0:Math.PI;
+      Object.assign(p.pose,{neckYaw:-1.2*side,lookTwist:0,yaw:0});
+      const from=PH.headYaw(p);
+      T3.tick(1/60,{0:{...A.zeroInp(),post:true}});
+      rows.push({side,post:p.post,gap:gap(from,PH.headYaw(p)),replay:gap(from,PH.headYaw(G.rec.at(-1).p[0]))});
+    }});
+  return rows;
+}
 if(typeof module!=='undefined'&&require.main===module){
   const rows=checkReady(PH,require('./brain-teamwork.cjs').stage);
   const assert=require('node:assert/strict');
@@ -67,5 +85,7 @@ if(typeof module!=='undefined'&&require.main===module){
       if(r.move)assert(r.travel>.5,msg);
     }
   }
+  for (const r of checkPost(PH,require('./brain-teamwork.cjs').stage))
+    assert(r.post && r.gap<.25 && r.replay<.25,JSON.stringify(r));
   console.log(JSON.stringify(rows));
 }

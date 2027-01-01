@@ -6256,7 +6256,10 @@
           // 接到即传时，送球手势会替换接球手势，颈部仍须跟着转肩走完这一拍。
           p.passCatchT!=null && G.time>=p.passCatchT &&
           (P.passHands?.send ? G.time-p.passCatchT<.6 : p.hasBall && G.time-p.passCatchT<.3));
-      const start=receiving ? P.neckYaw ?? 0 : null;
+      // 接稳后立即背身时只延续颈部转速，背身动作仍独立控制肩髋。
+      const postCatch=p.post && !p.action && p.hasBall && p.passCatchT!=null &&
+        G.time>=p.passCatchT && G.time-p.passCatchT<.3;
+      const start=receiving || postCatch ? P.neckYaw ?? 0 : null;
       const guard=brain.guardEyes?.[p.id];
       // 出手后球还在飞。卡位、起跳、点板只让颈部追球，肩膀留给篮板动作。
       const free=!T.board && PH.Brain3.canTurn(p);
