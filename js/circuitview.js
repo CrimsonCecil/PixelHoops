@@ -14,6 +14,8 @@
     ['#293b60', '#b78567', '#ffe397', '#6b626e', '#434357', '#2d3345', '#72675e', '#555562', '#b5a078']
   ];
   let root, actions, index = 0, pack = -1, choice = null, confirmReset = false, archive = false, starting = false;
+  const OFFER = 3;
+  let outgoing = -1;
   let revealTimer = 0, signedTimer = 0;
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const data = () => PH.circuit;
@@ -126,7 +128,7 @@
   }
   function route(s) {
     return '<nav class="cc-route" aria-label="五站赛程">' + data().stages.map((stage, i) => {
-      const state = i < s.stage ? 'clear' : i === s.stage ? 'now' : 'wait', label = state === 'clear' ? '已拿下' : state === 'now' ? '当前站' : '待挑战';
+      const state = i < s.stage ? 'clear' : i === s.stage ? 'now' : 'wait', label = state === 'clear' ? '已拿下' : state === 'now' ? s.lives ? '当前站' : '止步' : '待挑战';
       return '<button type="button" class="cc-stop" data-stop="' + i + '" data-state="' + state + '" data-picked="' + (!archive && index === i) + '" data-testid="circuit-stop-' + (i + 1) + '" aria-label="第' + (i + 1) + '站 ' + esc(stage.name) + '，' + label + '" aria-pressed="' + (!archive && index === i) + '"' + (state === 'now' ? ' aria-current="step"' : '') + ' style="--stop:' + colors[i] + '"><span class="cc-node">' + (state === 'clear' ? icon('check') : i === 4 ? icon('crown') : num(i)) + '</span><span class="cc-stop-name">' + esc(stage.name) + '</span><small>' + label + '</small></button>';
     }).join('') + '</nav>';
   }
@@ -156,15 +158,15 @@
   function lastLine(s) {
     if (!s.last) return '';
     const r = s.last, st = data().stages[r.stage];
-    return '<div class="cc-last" role="status"><b>' + (r.win ? '上站告捷' : '上场失利') + '</b><span>' + esc(st.team) + '</span><strong>' + score(r) + '</strong><span>' + (r.win ? '胜场已记入' : '进度保留，可再挑战') + '</span></div>';
+    return '<div class="cc-last" role="status"><b>' + (r.win ? '上站告捷' : '上场失利') + '</b><span>' + esc(st.team) + '</span><strong>' + score(r) + '</strong><span>' + (r.win ? '胜场已记入' : !s.lives ? '三条命已用完，本届结束' : s.offer ? '可补强一人，再战本站' : '阵容已确认，可再战本站') + '</span></div>';
   }
   function header(s) {
     const drafting = !data().complete(s);
     const pips = drafting ? s.picks.map((k, i) => '<i style="--stop:' + colors[0] + '" class="' + (k ? 'won' : i === data().nextSeat(s) ? 'at' : '') + '"></i>') :
       colors.map((c, i) => '<i style="--stop:' + c + '" class="' + (i < s.stage ? 'won' : i === s.stage ? 'at' : '') + '"></i>');
     return '<header class="cc-mast"><div class="cc-toolbar"><button type="button" data-cc-back aria-label="返回本地开打">← 本地开打</button><span>PIXEL HOOPS <i>/</i> STREET CIRCUIT</span></div><div class="cc-head"><div class="cc-identity"><small>3V3 <i>/</i> HALFCOURT TOUR</small><h1>街区之王</h1></div><p class="cc-promise">' +
-      (drafting ? '选出你的三人组，挑战五座球场。<span>每个位置一包，三张卡选一人。</span>' : '带上两名队友，拿下五座球场。<span>赢球晋级，失利可在原站再战。</span>') +
-      '</p><div class="cc-count"><span>' + (drafting ? '组阵进度 <b>' + s.picks.filter(Boolean).length + ' / 3' : '巡回进度 <b>' + s.stage + ' / 5') +
+      (drafting ? '三条命闯五站，输球扣一条命。<span>还有命就能三选一换人，原站再战。</span>' : !s.lives ? '本届结束 · 止步第 ' + (s.stage + 1) + ' 站<span>重新组队，带着三条命再出发。</span>' : s.stage === 5 ? '拿下五站，成为街区之王！' : '赢球晋级，输球扣一条命。<span>还有命就能三选一换人，原站再战。</span>') +
+      '</p><div class="cc-lives">剩余 ' + s.lives + ' 条命 ' + PH.managerView.lives(s.lives) + '</div><div class="cc-count"><span>' + (drafting ? '组阵进度 <b>' + s.picks.filter(Boolean).length + ' / 3' : '巡回进度 <b>' + s.stage + ' / 5') +
       '</b></span><span class="cc-pips" aria-hidden="true" style="--cc-steps:' + pips.length + '">' + pips.join('') + '</span></div></div></header>';
   }
   function matchRules() {
@@ -173,18 +175,18 @@
   }
   function station(s) {
     const st = data().scout(s, index), now = s.stage === index, done = index < s.stage, r = result(s, index);
-    const state = now ? '当前挑战' : done ? '已征服' : '赛前探路';
-    const go = now ? (s.losses[index] ? '再战第 ' : '挑战第 ') + (index + 1) + ' 站' : s.stage === 5 ? '回到冠军档案' : '回到当前站';
+    const state = now ? s.lives ? '当前挑战' : '本届结束' : done ? '已征服' : '赛前探路';
+    const go = now ? !s.lives ? '开启新一届' : s.offer ? '三选一补强' : (s.losses[index] ? '再战第 ' : '挑战第 ') + (index + 1) + ' 站' : s.stage === 5 ? '回到冠军档案' : '回到当前站';
     return '<div class="cc-grid"><section class="cc-map-col" aria-label="球场与赛程">' + warmup(s, index) +
       '<div class="cc-field-caption"><div class="cc-court-text"><small>' + state + ' <i>/</i> 第 ' + (index + 1) + ' 站</small><h2>' + esc(st.name) + '</h2></div>' +
       matchRules() + '</div>' + route(s) + '</section>' +
       '<section class="cc-report" aria-label="对手情报"><small class="cc-kicker"><i></i> SCOUT REPORT <span>/</span> 对手情报</small><div class="cc-opp-head"><h2>' + esc(st.team) + '</h2><span class="cc-seal" aria-hidden="true">' + mark(index) + '</span></div><div class="cc-rivals">' + players(st.rivals, true) + '</div>' +
       '<dl class="cc-notes"><div><dt>威胁</dt><dd>' + esc(st.style) + '</dd></div><div><dt>破解</dt><dd>' + esc(st.tip) + '</dd></div></dl>' + chalkboard(index) +
-      '<button class="' + (now ? 'primary ' : '') + 'cc-go" data-cc-main data-testid="circuit-go" data-action="' + (now ? 'play' : 'current') + '"><span>' + go + '</span><span aria-hidden="true">→</span></button>' +
+      '<button class="' + (now ? 'primary ' : '') + 'cc-go" data-cc-main data-testid="circuit-go" data-action="' + (now ? !s.lives ? 'restart' : s.offer ? 'offer' : 'play' : 'current') + '"><span>' + go + '</span><span aria-hidden="true">→</span></button>' +
       (!now ? '<small class="cc-availability">' + (done ? '本站战绩 ' + score(r) : '拿下前一站后开放') + '</small>' : '') + '</section></div>';
   }
   function crewPanel(s) {
-    const t = data().team(s), mode = s.stage < data().stages.length ? actions.control3() : null;
+    const t = data().team(s), mode = s.lives && s.stage < data().stages.length ? actions.control3() : null;
     const control = mode === 'role' ? actions.circuitSlot() : null;
     const toggle = mode ? '<div class="t3-control-switch" role="group" aria-label="操作模式">' +
       '<button type="button" data-control3="role" aria-pressed="' + (mode === 'role') + '" title="固定控制一名球员">单人</button>' +
@@ -224,6 +226,35 @@
       '<i style="--px:-115px;--py:-65px"></i><i style="--px:-63px;--py:78px"></i><i style="--px:-24px;--py:-94px"></i>' +
       '<i style="--px:45px;--py:-81px"></i><i style="--px:90px;--py:62px"></i><i style="--px:129px;--py:-38px"></i>' +
       '</div></div>';
+  }
+  function offerDialog(s) {
+    if (pack !== OFFER || !s.offer) return '';
+    const seats = s.picks.map((k,i) => {
+      const a = rid(k);
+      return `<button type="button" data-cc-out="${i}" aria-pressed="false" title="${esc(a.full)} · ${esc(a.pos)}">${esc(a.name)} <b>${a.ovr}</b></button>`;
+    }).join('');
+    return `<dialog id="cc-draft-dialog" class="cc-draft-dialog cc-recruit" style="--cc-pack-ink:#ffcf70" aria-labelledby="cc-pick-title">
+      <div class="cc-pack-head">
+        <div><small>第 ${s.stage+1} 站　/　${esc(data().stages[s.stage].name)} · ${score(s.last)}</small><h2 id="cc-pick-title">失利补强 · 三选一</h2></div>
+        <div class="cc-lives">剩余 ${s.lives} 条命 ${PH.managerView.lives(s.lives)}</div>
+        <button type="button" data-cc-keep>保留原阵容</button><button type="button" data-draft-close>稍后继续</button>
+      </div>
+      <div class="cc-pack-stage"><div class="cc-card-row">${s.offer.map((k,i)=>draftCard(k,i,data().roles[i],false)).join('')}</div></div>
+      <div class="cc-pack-foot">
+        <div class="cc-sub-out" role="group" aria-label="换下谁"><strong>换下</strong>${seats}</div>
+        <button type="button" data-draft-compare aria-haspopup="dialog">球星对比</button>
+        <button type="button" class="primary" data-draft-sign data-testid="circuit-sign" disabled>先选一张卡</button>
+      </div></dialog>`;
+  }
+  function updateOffer(dialog, pad) {
+    const sign = dialog.querySelector('[data-draft-sign]');
+    dialog.querySelectorAll('[data-cc-out]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.ccOut === outgoing)));
+    sign.disabled = !choice || outgoing < 0;
+    sign.textContent = !choice ? '先选一张卡' : outgoing < 0 ? '请选择换下谁' : '确认换人';
+    const next = dialog.querySelector(!choice ? '[data-draft-card]' : outgoing < 0 ? '[data-cc-out]' : '[data-draft-sign]');
+    dialog.querySelector('[data-cc-main]')?.removeAttribute('data-cc-main');
+    next.setAttribute('data-cc-main','');
+    if (pad) { dialog.querySelector('.pf')?.classList.remove('pf'); next.classList.add('pf'); next.focus(); }
   }
   function pickDialog(s, reveal) {
     if (pack < 0 || !s.packs[pack] || s.picks[pack]) return '';
@@ -276,7 +307,7 @@
     const saved = s.persistent === false ? '仅在本次打开保留' : '已在本机保存';
     if (!data().complete(s)) return best || s.persistent === false ? '<div class="cc-reset">' + best + (s.persistent === false ? '<span>选秀进度' + saved + '</span>' : '') + '</div>' : '';
     return confirmReset ? '<div class="cc-reset-confirm" role="group" aria-label="确认重开巡回赛"><span>重新出发会清除本届阵容和战绩，并发放 3 枚新代币。</span><button data-reset-cancel>保留本届</button><button data-reset-yes data-testid="circuit-reset-yes">确认重开</button></div>' :
-      '<div class="cc-reset">' + best + '<span>' + (s.stage === 5 ? '本届冠军档案' : '赛程进度') + saved + '</span><button data-reset' + (archive ? ' data-cc-main' : '') + ' data-testid="circuit-reset">' + (s.stage === 5 ? '开启新一届' : '重新组队开赛') + ' ↗</button></div>';
+      '<div class="cc-reset">' + best + '<span>' + (s.stage === 5 ? '本届冠军档案' : '赛程进度') + saved + '</span><button data-reset' + (archive ? ' data-cc-main' : '') + ' data-testid="circuit-reset">' + (s.stage === 5 || !s.lives ? '开启新一届' : '重新组队开赛') + ' ↗</button></div>';
   }
   function finishReveal(dialog) {
     if (!dialog?.open || !dialog.hasAttribute('data-draft-reveal')) return false;
@@ -303,7 +334,7 @@
     root.querySelector('dialog[open]')?.close();
     root.style.setProperty('--cc-accent', colors[n]);
     root.dataset.phase = drafting ? 'draft' : 'tour';
-    root.innerHTML = header(s) + (drafting ? draft(s, reveal) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s);
+    root.innerHTML = header(s) + (drafting ? draft(s, reveal) : (archive ? trophy(s) : station(s)) + crewPanel(s) + (archive ? '' : lastLine(s))) + resetLine(s) + offerDialog(s);
     postcard(root.querySelector('.cc-art'), n, data().stages[n].court);
     root.querySelectorAll('[data-face]').forEach((cv) => window.__portrait(cv, cv.dataset.face, Number(cv.dataset.side)));
     const totals = root.querySelector('.cc-totals');
@@ -322,7 +353,7 @@
     }
     const b = focus && (dialog || root).querySelector(focus);
     if (b) {
-      b.focus({ preventScroll: true });
+      b.focus({ preventScroll: !confirmReset });
       if (fromPad) { b.classList.add('pf'); b.scrollIntoView({ block: 'nearest' }); }
     }
   }
@@ -346,9 +377,9 @@
     dialog.insertAdjacentHTML('beforeend', `<section class="cc-signed ${PH.vcl(a.ovr)}">
       <div class="cc-burst" aria-hidden="true">${sparks}</div>
       <div class="cc-sign-art"><canvas width="270" height="312" aria-hidden="true"></canvas></div>
-      <div class="cc-sign-name" role="status"><small>${data().roles[pack].name}　/　${a.ovr} OVR</small>
+      <div class="cc-sign-name" role="status"><small>${pack === OFFER ? '补强签约' : data().roles[pack].name}　/　${a.ovr} OVR</small>
         <h2>${esc(a.full)}</h2><strong>${icon('check')} 正式入队</strong>
-        <p>${next < 0 ? '三人集结完毕，准备迎战首站' : '下一席　/　' + data().roles[next].name}</p></div>
+        <p>${pack === OFFER ? '换下' + esc(rid(s.swaps.at(-1).from).name) + '，再战第 ' + (s.stage+1) + ' 站' : next < 0 ? '三人集结完毕，准备迎战首站' : '下一席　/　' + data().roles[next].name}</p></div>
       <button type="button" data-signed-next data-cc-main>${next < 0 ? '查看阵容' : '下一席'} →</button>
     </section>`);
     PH.render.playerPreview(dialog.querySelector('.cc-signed canvas'), a, 0);
@@ -406,6 +437,7 @@
     el.addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b || b.disabled) return;
       const C = data(), pad = b.classList.contains('pf'), s = C.get(); let focus;
+      const cards = pack === OFFER ? s.offer : s.picks[pack] ? null : s.packs[pack];
       if (b.hasAttribute('data-cc-back')) return actions.back();
       if (b.hasAttribute('data-stop')) { index = Number(b.dataset.stop); archive = false; confirmReset = false; focus = '[data-stop="' + index + '"]'; }
       else if (b.hasAttribute('data-brain3')) {
@@ -418,36 +450,47 @@
       else if (b.hasAttribute('data-cc-player') && s.picks[Number(b.dataset.ccPlayer)] && actions.setCircuitSlot(Number(b.dataset.ccPlayer))) {
         PH.audio.play('ui'); focus = '[data-cc-player="' + b.dataset.ccPlayer + '"]';
       }
+      else if (b.dataset.action === 'offer' && s.offer) { pack = OFFER; outgoing = -1; choice = null; confirmReset = false; }
+      else if (b.hasAttribute('data-cc-keep')) {
+        if (!C.replace(null)) return open();
+        pack = -1; choice = null; focus = '[data-cc-main]';
+      }
+      else if (b.hasAttribute('data-cc-out') && pack === OFFER) {
+        outgoing = +b.dataset.ccOut;
+        return updateOffer(b.closest('dialog'), pad);
+      }
       else if (b.dataset.action === 'play') { if (s.stage !== index || archive || starting) return; starting = true; try { actions.start(); } finally { starting = false; } return; }
       else if (b.dataset.action === 'current') { archive = s.stage === 5; index = Math.min(s.stage, 4); focus = '[data-cc-main]'; }
       else if (b.hasAttribute('data-draft-open')) return advanceDraft(pad);
       else if (b.hasAttribute('data-signed-next')) return finishSigning(b.closest('dialog'));
       else if (b.hasAttribute('data-draft-compare')) {
-        PH.playerCompare.show([choice, ...s.packs[pack]], b, true);
+        const candidates = pack === OFFER ? [choice, s.picks[outgoing], ...cards, ...s.picks] : [choice, ...cards];
+        PH.playerCompare.show(candidates, b, true);
         return;
       }
       else if (b.hasAttribute('data-draft-skip')) return finishReveal(b.closest('dialog'));
-      else if (b.hasAttribute('data-draft-close')) { pack = -1; choice = null; focus = '[data-draft-open]'; }
-      else if (b.hasAttribute('data-draft-detail') && s.packs[pack]?.includes(b.dataset.draftDetail) && !s.picks[pack]) {
-        PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + C.roles[pack].name, b, '返回选人', { keys:s.packs[pack], draft:true });
+      else if (b.hasAttribute('data-draft-close')) { focus = pack === OFFER ? '[data-cc-main]' : '[data-draft-open]'; pack = -1; choice = null; }
+      else if (b.hasAttribute('data-draft-detail') && cards?.includes(b.dataset.draftDetail)) {
+        PH.playerDetail.show(rid(b.dataset.draftDetail), 0, '街区之王 / ' + (pack === OFFER ? '失利补强' : C.roles[pack].name), b, '返回选人', { keys:cards, draft:true });
         return;
       }
-      else if (b.hasAttribute('data-draft-card') && s.packs[pack]?.includes(b.dataset.draftCard) && !s.picks[pack]) {
+      else if (b.hasAttribute('data-draft-card') && cards?.includes(b.dataset.draftCard)) {
         if (choice !== b.dataset.draftCard) PH.audio.play('draftTurn');
         choice = b.dataset.draftCard;
         const dialog = b.closest('.cc-draft-dialog'), sign = dialog.querySelector('[data-draft-sign]');
         dialog.querySelectorAll('[data-draft-card]').forEach((card) => {
           card.setAttribute('aria-pressed', String(card === b)); card.removeAttribute('data-cc-main');
         });
+        if (pack === OFFER) return updateOffer(dialog, pad);
         sign.disabled = false; sign.setAttribute('data-cc-main', ''); sign.textContent = signLabel(s);
         if (pad || document.activeElement === b) sign.focus();
         if (pad) { b.classList.remove('pf'); sign.classList.add('pf'); }
         return;
       } else if (b.hasAttribute('data-draft-sign')) {
-        if (!C.pick(pack, choice)) return open();
+        if (!(pack === OFFER ? C.replace(choice, outgoing) : C.pick(pack, choice))) return open();
         return announcePick(b.closest('dialog'), pad);
       }
-      else if (b.hasAttribute('data-reset')) { confirmReset = true; focus = '[data-reset-cancel]'; }
+      else if (b.hasAttribute('data-reset') || b.dataset.action === 'restart') { confirmReset = true; focus = '[data-reset-cancel]'; }
       else if (b.hasAttribute('data-reset-cancel')) { confirmReset = false; focus = '[data-reset]'; }
       else if (b.hasAttribute('data-reset-yes') && confirmReset) { C.reset(); confirmReset = false; pack = -1; choice = null; index = 0; archive = false; focus = '[data-cc-main]'; }
       else return;
@@ -456,13 +499,13 @@
   }
   function open() {
     const s = data().get(); index = Math.min(s.stage, 4); archive = s.stage === 5;
-    pack = -1; choice = null; confirmReset = false; render();
+    pack = s.offer ? OFFER : -1; outgoing = -1; choice = null; confirmReset = false; render();
   }
   function back() {
     const active = root.querySelector('dialog[open]');
     if (finishSigning(active) || finishReveal(active)) return true;
     if (confirmReset || pack >= 0) {
-      const focus = confirmReset ? '[data-reset]' : '[data-draft-open]';
+      const focus = confirmReset ? '[data-reset]' : pack === OFFER ? '[data-cc-main]' : '[data-draft-open]';
       const pad = !!root.querySelector('.pf'); confirmReset = false; pack = -1; choice = null; render(focus, pad); return true;
     }
     const s = data().get();

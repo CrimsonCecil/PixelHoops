@@ -1417,12 +1417,13 @@
       $('over-king').innerHTML = '<div class="circuit-recap" data-testid="circuit-recap"><span class="cr-match">另一窗口已更新赛程</span><span class="cr-next">本场成绩未计入，返回路线可看最新进度。</span></div>';
       show('over-king', true); $('btn-again').textContent = '查看当前赛程'; return;
     }
-    const i = m.stage, champ = r.win && i === C.stages.length - 1;
+    const i = m.stage, champ = r.win && i === C.stages.length - 1, lives = C.get().lives;
     $('over').classList.add('circuit-result');
-    $('over-title').textContent = champ ? '街区之王' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
+    $('over-title').textContent = champ ? '街区之王' : !lives ? '本届结束 · 止步第 ' + (i + 1) + ' 站' : '第 ' + (i + 1) + ' 站' + (r.win ? '拿下' : '失利');
+    $('over-title').insertAdjacentHTML('beforeend', PH.managerView.lives(lives, !r.win));
     if (champ) $('over-title').style.color = 'var(--gold)';
     show('over-king', false);
-    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往' + C.stages[i + 1].name : '返回路线再战';
+    $('btn-again').textContent = champ ? '查看冠军档案' : r.win ? '前往' + C.stages[i + 1].name : lives ? '三选一补强' : '查看本届战绩';
   }
   // ---------- 斗牛之王：按能力梯度连挑五人，电脑难度逐关递增（界面只显示对手特色称号，不显示 AI 等级） ----------
   const KING_BANDS = [[70, 77], [78, 83], [84, 88], [89, 93], [94, 99]];

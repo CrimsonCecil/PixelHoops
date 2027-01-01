@@ -17,7 +17,7 @@
       stats: [['dunk', '跑扣'], ['sdunk', '站扣'], ['oreb', '前板'], ['dreb', '后板'], ['intD', '内防'], ['blk', '盖帽'], ['str', '力量'], ['three', '三分']] },
   ];
   const PACK = [-4, 0, 4]; // 三张卡有总评落差，也各有位置强项。
-  const SLOTS = ROLES.length;
+  const SLOTS = ROLES.length, MAX_LIVES = 3;
   const stages = [
     { name: '铁网街口', team: '街坊联队', court: 'street', rivals: ['trejones', 'dosunmu', 'capela'],
       style: '多孙姆喜欢往里冲，卡佩拉守在篮下。', tip: '先带走卡佩拉，再把球分给空位队友。', diff: 1 },
@@ -144,6 +144,20 @@
       return k;
     }).sort((a, b) => arch(b).ovr - arch(a).ovr);
   }
+  // 补强沿用本届水平，三个位置各给一人。换下谁由玩家决定，不改变本站或后续的对手。
+  function drawOffer(r) {
+    const excluded = new Set([...r.rivals.flat(), ...r.packs.flat(), ...r.picks, ...r.swaps.map(x => x.from)].filter(Boolean).map(identity));
+    const target = Math.min(99, r.level + MAX_LIVES - r.lives + r.stage);
+    return ROLES.map((_, i) => {
+      const choices = pool(i).filter(k => !excluded.has(identity(k)));
+      const gap = k => Math.abs(arch(k).ovr - target);
+      const min = Math.min(...choices.map(gap));
+      const near = choices.filter(k => gap(k) <= min + 1);
+      const k = near[Math.floor(Math.random() * near.length)];
+      excluded.add(identity(k));
+      return k;
+    });
+  }
   const team = (r) => ({
     name: r.legacy == null ? '街区选秀队' : LEGACY[r.legacy].name,
     players: r.picks.slice(),
@@ -170,6 +184,7 @@
   const validStatLine = (p) => !!p && typeof p === 'object' && TOTAL_FIELDS.every(k => p[k] == null || count(p[k]));
   const sumStats = (rows) => Object.fromEntries(TOTAL_FIELDS.map(k => [k, rows.reduce((n, p) => n + (p[k] ?? 0), 0)]));
   const fresh = (best = null, titles = 0, revision = 0) => ({ version: 2, revision, stage: 0, started: false,
+    lives: MAX_LIVES, offer: null, swaps: [],
     level: null, picks: ROLES.map(() => null), packs: ROLES.map(() => null), rivals: null, legacy: null,
     records: [], losses: stages.map(() => 0), last: null, best, titles, teamTotals: emptyTotals() });
   function validProgress(r) {
@@ -203,15 +218,32 @@
     }
     if (r.version !== 2 || !Array.isArray(r.picks) || r.picks.length !== SLOTS || !Array.isArray(r.packs) || r.packs.length !== SLOTS ||
         !r.picks.every((k) => k === null || typeof k === 'string' && arch(k)) || r.started && !complete(r)) return null;
+    // 无限续关时期的负场仍计战绩，不追扣生命。旧档下次正常保存时一并升级。
+    if (r.lives === undefined) Object.assign(r, { lives:MAX_LIVES, offer:null, swaps:[] });
+    if (!count(r.lives) || r.lives > MAX_LIVES || !Array.isArray(r.swaps) ||
+        r.swaps.length > Math.min(MAX_LIVES - 1, MAX_LIVES - r.lives) || (!r.started && r.lives !== MAX_LIVES) ||
+        (!r.lives && r.stage === stages.length)) return null;
+    if (r.offer !== null && (!r.started || !r.lives || r.lives === MAX_LIVES || r.last?.win !== false ||
+        r.last.stage !== r.stage || !Array.isArray(r.offer) || r.offer.length !== SLOTS ||
+        !r.offer.every((k,i) => pool(i).includes(k)))) return null;
     if (r.level === null) return !r.rivals && r.legacy === null && !r.started && !r.picks.some(Boolean) && r.packs.every((p) => p === null) ? r : null;
     if (!count(r.level) || r.level < LEVEL.min || r.level > LEVEL.max || !Array.isArray(r.rivals) || r.rivals.length !== stages.length ||
         !r.rivals.every((row) => Array.isArray(row) && row.length === SLOTS && row.every((k) => typeof k === 'string' && arch(k)))) return null;
     const away = r.rivals.flat();
+    if (r.offer && !unique([...r.offer, ...r.picks, ...away].map(identity))) return null;
+    // 回溯换人记录校验原卡包，补强球员无需出现在开局选秀里。
+    const original = r.picks.slice();
+    for (const swap of r.swaps.slice().reverse()) {
+      if (!validSlot(swap?.out) || !arch(swap.from) || original[swap.out] !== swap.to ||
+          !pools.some(row => row.includes(swap.to))) return null;
+      original[swap.out] = swap.from;
+    }
+    if (r.swaps.length && !unique([...r.picks, ...away].map(identity))) return null;
     if (r.legacy !== null) return validCrew(r.legacy) && r.started && r.packs.every((p) => p === null) &&
-      r.picks.every((k, i) => k === LEGACY[r.legacy].players[i]) && unique(away.concat(r.picks)) ? r : null;
+      original.every((k, i) => k === LEGACY[r.legacy].players[i]) && unique(away.concat(original)) ? r : null;
     const validPacks = r.packs.every((p, i) => p === null ? r.picks[i] === null :
       Array.isArray(p) && (p.length === PACK.length || p.length === 5) && p.every((k) => typeof k === 'string' && arch(k)) &&
-      (r.picks[i] === null || p.includes(r.picks[i])));
+      (original[i] === null || p.includes(original[i])));
     if (!validPacks || !unique(away.concat(r.packs.flat().filter(Boolean)))) return null;
     // 早期试玩的五张卡收为三张，保留已签球员和原卡包，不重抽、不重复扣费。
     r.packs = r.packs.map((p, i) => {
@@ -260,6 +292,16 @@
     if (sync() || !validSlot(i) || run.started || i !== nextSeat(run) || !run.packs[i]?.includes(k)) return false;
     run.picks[i] = k; return save();
   }
+  function replace(k, out) {
+    if (sync() || !run.offer || !run.lives) return false;
+    if (k !== null) {
+      if (!validSlot(out) || !run.offer.includes(k)) return false;
+      run.swaps.push({ out, from:run.picks[out], to:k });
+      run.picks[out] = k;
+    }
+    run.offer = null;
+    return save();
+  }
   function reset() {
     if (sync()) return false;
     setupLevel = null; pending = null; rivalCache.clear(); run = fresh(run.best, run.titles, run.revision || 0); return save();
@@ -267,7 +309,7 @@
   function begin(slot = 0) {
     if (sync()) return null;
     const s = stages[run.stage];
-    if (!s || !complete(run)) return null;
+    if (!s || !complete(run) || !run.lives || run.offer) return null;
     if (!run.started) { run.started = true; if (!save()) return null; }
     pending = { stage: run.stage, snapshot, revision: run.revision || 0 };
     const local = validSlot(slot) ? slot : 0;
@@ -295,9 +337,13 @@
         run.titles++;
         if (!run.best || losses < run.best.losses) run.best = { ...team(run), losses };
       }
-    } else run.losses[i]++;
+    } else {
+      run.losses[i]++;
+      run.lives--;
+      if (run.lives) run.offer = drawOffer(run);
+    }
     addTotals(stats);
     return save() ? { ...result, score: result.score.slice() } : { conflict: true };
   }
-  PH.circuit = { drawRivals, roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, reset, begin, finish, gamesPlayed };
+  PH.circuit = { drawRivals, roles: ROLES, strength: LEVEL, rules: RULES, stages, storageKey: KEY, sync, get, level, setLevel, scout, warmup, team, coins, nextSeat, complete, openPack, pick, replace, reset, begin, finish, gamesPlayed };
 })();
