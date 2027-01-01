@@ -29,6 +29,19 @@ const sites=[
   {seed:6201,keys:['nash', 'durant', 'wemby', 'lebron', 'klay', 'shaq'],id:1,f:6084,
    p:[-6.0650347, 8.5910351, -1.7808048, 5.520791, -10.7900635],q:[-4.6581414, 8.8665348, -1.9657512, -0.5419593, 3.334967],
    input:[0.7396053, 0.6730408],real:[1, 0.285764, 7.050689],first:[4.1961253, 5.6203497],hazard:false},
+  // 492d2c8 中当前未贴身的迎面补防，以及启动时仍在远离的反例。
+  // #181 F7722，韦斯特法尔 起步。
+  {seed:1748404864,keys:['hwestppa01', 'wiggins', 'pacomedadiet', 'hseymopa01', 'camjohnson', 'hwaltobi01'],id:0,f:7722,
+   p:[-6.60158, 10.6931877, -0.2973509, -0.8947998, -1.5122052],q:[-4.9652968, 11.126066, -2.5030982, -0.6733307, 3.4002176],
+   input:[0.7071068, 0.7071068],real:[-1, 0.2705358, 7.8846291],first:[6.5446146, 4.3311579],hazard:true,closing:true},
+  // #181 F10291，维金斯 起步。
+  {seed:1748404864,keys:['hwestppa01', 'wiggins', 'pacomedadiet', 'hseymopa01', 'camjohnson', 'hwaltobi01'],id:1,f:10291,
+   p:[-6.4922688, 12.2878946, 1.8305944, -6.2527481, -1.4006834],q:[-5.2128796, 12.8718727, 0.4995827, -3.4560779, -8.9965726],
+   input:[0.7396053, 0.6730408],real:[-1, 0.293141, 6.6778543],first:[5.6569174, 3.4798767],hazard:true,closing:true},
+  // #193 F3937，克拉克森 起步。
+  {seed:787354674,keys:['clarkson', 'tmac', 'wcj', 'ginobili', 'alphadiallo', 'kornet'],id:0,f:3937,
+   p:[-5.5717474, 10.1244608, 4.4946711, -3.9271989, 0.2303451],q:[-4.2644541, 10.7735521, 0.3686779, 3.4973278, -2.6807366],
+   input:[0.9745552, 0.2241477],real:[-1, 0.280057, 8.1613783],first:[8.1164635, 0.2550001],hazard:false,closing:false},
 ];
 for(const site of sites)for(const side of [1,-1]){
   const point=([x,y,vx,vy,face])=>({x:x*side,y,vx:vx*side,vy,face:side===1?face:Math.PI-face});
@@ -44,10 +57,16 @@ for(const site of sites)for(const side of [1,-1]){
     const keys=site.keys.slice();keys[site.id]=actor;
     begin(keys,site.seed,'auto');
     const h=G.players[site.id];
-    const view={physics:{contact:g.K.bdR,inoutBase:()=>A.inoutBase(h),inoutStride:A.inoutStride}};
+    // #181 两次预计贴近 1.347m / 1.352m，介于默认 1.34m 与 C1 1.36m 之间。
+    // 锁定这三组新增原局的 C1 半径，避免换配置后还要求相同的碰撞预测。
+    const view={physics:{contact:site.closing==null?g.K.bdR:.8,inoutBase:()=>A.inoutBase(h),inoutStride:A.inoutStride}};
     const test=d=>B.inoutChest(view,p,d,u,(d.x-p.x)*(A.HOOP.y-p.y)+(d.y-p.y)*p.x);
     console.log(site.f,side,actor,test(q));
     assert.equal(test(q),site.hazard,'前八帧贴胸才需要避开，#164 后续回追不追溯成起手封路');
+    if(site.closing){
+      assert(!test({...q,vx:0,vy:0}),'同站位停下时前八帧内不再扑进来');
+      assert(!B.inoutChest({physics:{...view.physics,contact:.78}},p,q,u,(q.x-p.x)*(A.HOOP.y-p.y)+(q.y-p.y)*p.x),'默认半径下尚未进入试算范围');
+    }
     assert(!test({...q,face:q.face+Math.PI}),'守将背身时保留原招');
     assert(!test({...q,y:q.y+1.6}),'拉开距离时不误挡');
     assert(!test({...q,z:.25}),'对手已起跳，不能算作站定');
