@@ -4,8 +4,9 @@
   let key = baseKey;
   const maxLives = 3;
   const draftRating = 76, rewardRatings = [80,83,86,89,92];
-  // 先锁定五支球队和候选人，签下首发或领完晋级补强后再按本队实际总分定当站名单。
-  const previewRatings = [draftRating,78,80,83,86];
+  // 前两站按我方首发匹配，第三站起恢复原联赛强度，并给三个位置都设下限。
+  const stageRatings = [draftRating,78,86,89,92];
+  const ratingFloors = [0,0,80,83,86];
   const original = [
     { name:'巷口新秀', court:'street', keys:['dmitchell','hauser','missi'], tip:'豪瑟守在外线。贴住射手，小心米西顺下。' },
     { name:'天桥快车', court:'art', keys:['schroder','rui','claxton'], tip:'施罗德切入后会找队友。留一人护筐，别放空底角。' },
@@ -81,11 +82,11 @@
     return pools;
   }
   // 同一人打过多个合适的赛季仍然只有一票，抽中本人再抽年份。
-  function drawCard(pool,want,radius,used,lineup,limit) {
+  function drawCard(pool,want,radius,used,lineup,limit,floor) {
     const byPlayer = new Map();
     for (const p of pool) {
       const gap = Math.abs(p.ovr-want);
-      if (gap>radius || used.has(p.id) || p.ovr>limit ||
+      if (gap>radius || used.has(p.id) || p.ovr>limit || p.ovr<floor ||
           lineup.some(q => q.id===p.id || q.year===p.year)) continue;
       // 定当站名单时，末席只在能把总分补得最近的球员里抽。
       if (lineup.length===2 && gap<radius) {
@@ -99,17 +100,17 @@
     const versions = pick([...byPlayer.values()]);
     return pick(versions);
   }
-  function drawTrio(team,points,used,mixed,limits=null) {
+  function drawTrio(team,points,used,mixed,{floor=0,stars=3,peak=Infinity,match=false}={}) {
     const pools = poolsFor(team), seats = [0,1,2], lineup = [], keys = [];
-    let left = points, stars = limits?.stars ?? 3;
+    let left = points;
     while (seats.length) {
       const seat = pick(seats), pool = pools[seat];
       const active = mixed && !lineup.length;
       const want = Math.round(left/seats.length);
-      const radius = seats.length===1 ? (limits ? Infinity : 1) :
-        active ? (limits ? Infinity : 6) : 4;
-      const limit = Math.min(limits?.peak ?? Infinity,stars>0 ? Infinity : 79);
-      const card = drawCard(active ? pool.current : pool.past,want,radius,used,lineup,limit);
+      const radius = seats.length===1 ? (match ? Infinity : 1) :
+        active ? (match ? Infinity : 6) : match && floor ? 6 : 4;
+      const limit = Math.min(peak,stars>0 ? Infinity : 79);
+      const card = drawCard(active ? pool.current : pool.past,want,radius,used,lineup,limit,floor);
       if (!card) return;
       keys[seat] = card.key;
       lineup.push(card);
@@ -128,14 +129,15 @@
       const choices = PH.history.current.filter(t => !teams.has(t) && t!==last);
       // 每届至少一队有现役。第一站补足仍未出现的现役席。
       const needCurrent = i===0 && !hasCurrent;
-      const points = previewRatings[i]*3, mixed = needCurrent || Math.random()<.75;
+      const points = stageRatings[i]*3, floor = ratingFloors[i];
+      const mixed = needCurrent || Math.random()<.75;
       while (choices.length) {
         const team = pick(choices);
         choices.splice(choices.indexOf(team),1);
         let keys;
-        for (let n=0; !keys && n<8; n++) keys = drawTrio(team,points,used,mixed);
-        // 部分队的现役阵容无法达到末站强度，改试三个不同年份的同队历史球员。
-        if (!keys) keys = drawTrio(team,points,used,needCurrent);
+        for (let n=0; !keys && n<8; n++) keys = drawTrio(team,points,used,mixed,{floor});
+        // 现役阵容达不到目标时改试三代历史球员，所有位置仍须满足当站下限。
+        if (!keys) keys = drawTrio(team,points,used,needCurrent,{floor});
         if (!keys) continue;
         table[i] = keys;
         teams.add(team);
@@ -146,19 +148,22 @@
     }
     return table;
   }
-  // 同队、同样的现役席数。先比较三人总分，不靠四舍五入掩盖差距。
+  // 只在选秀或晋级签约完成时确定本轮阵容。
   function matchStarters(r) {
     const i = r.wins.length, row = r.rivals?.[i];
     if (!row || !PH.circuit) return;
-    const points = total(r.team), ratings = r.team.map(k => G.ARCH[k].ovr);
-    const limits = { stars:ratings.filter(v => v>=80).length, peak:Math.max(...ratings)+2 };
+    const floor = ratingFloors[i], points = floor ? stageRatings[i]*3 : total(r.team);
+    // 后三站在抽赛程时已达标。旧档未过的关卡若仍是低分预选队，晋级时再补齐。
+    if (floor && row.every(k => G.ARCH[k].ovr>=floor) && Math.abs(total(row)-points)<=1) return;
     const used = new Set([...r.team,...r.reserves,...encore.keys,
       ...r.rivals.filter((_,j) => j!==i).flat()].map(identity));
     const team = franchise(row[0]), mixed = row.some(k => !G.ARCH[k].edition);
-    // 球队与席位不变。在合法组合中优先总分相等，再取差距最小的一组。
+    const ratings = r.team.map(k => G.ARCH[k].ovr);
+    const limits = floor ? { match:true, floor } : { match:true, stars:ratings.filter(v => v>=80).length, peak:Math.max(...ratings)+2 };
+    // 前两站保持现役席数。旧档后三站若现役不够强，后半轮改用同队历史名单。
     let gap = Infinity;
     for (let n=0; n<32 && gap>0; n++) {
-      const keys = drawTrio(team,points,used,mixed,limits);
+      const keys = drawTrio(team,points,used,mixed && (!floor || n<16),limits);
       if (!keys) continue;
       const diff = Math.abs(points-total(keys));
       if (diff<gap) {
