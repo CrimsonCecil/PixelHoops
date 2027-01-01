@@ -14,7 +14,7 @@ const scenes=[
   ['curry','back',{still:true,control:true}],['harden','left',{still:true,control:true}],
   ['curry','front'],['sga','front'],['luka','front'],['shaq','front'],
   ['durant','back'],['iverson','back'],['curry','right'],['curry','left'],
-  ['harden','right'],['harden','left'],['curry','right',{edge:true,control:true}],
+  ['harden','right'],['harden','left'],['curry','right',{edge:true,control:true}],['curry','left',{edge:true,control:true}],
   ['curry','front',{run:true}],['durant','back',{jump:true}],['harden','left',{jump:true}],
   ['kyrie','contact'],['kyrie','contact',{foul:true}],
   ['curry','front',{wall:true,control:true}],['curry','right',{reverse:true,control:true}],
@@ -22,7 +22,9 @@ const scenes=[
   ['curry','set',{range:8.8}],['curry','set',{range:7.7,control:true}],
   ['sga','front',{fga:3}],['kyrie','contact',{fga:6}],
   // 原站位在高采样率下还会碰到已离手的球。正对位另验碰臂后的踉跄、撑地和吹罚。
-  ['kyrie','contact',{guardX:0}],['kyrie','contact',{guardX:0,fga:6}],['kyrie','contact',{guardX:0,foul:true}]
+  ['kyrie','contact',{guardX:0}],['kyrie','contact',{guardX:0,fga:6}],['kyrie','contact',{guardX:0,foul:true}],
+  // 正对位被扇飞后，横移 4 厘米另验原来的三种落地反应。
+  ['kyrie','contact',{guardX:.04}],['kyrie','contact',{guardX:.04,fga:6}],['kyrie','contact',{guardX:.04,foul:true}]
 ];
 
 function load(old) {
@@ -109,7 +111,14 @@ function play(PH,hz,key,dir,opt={}) {
       const shoe=k['foot'+s],toe=k['toe'+s];
       return {sole:(min(shoe[2],toe[2])-floor)*1000,pos:toe.slice(0,2)};
     });
-    frames.push({root:[p.x,p.y],feet,physics,points:joints.map(n=>[...k[n]]),bend:bend(k),anim:p.anim,phase:G.phase,
+    if(hit && a.blocked && p.blkR?.tier===3) {
+      // 三档扇倒沿受击方向减速滑退，不走跳投收步。逐帧验滑退距离和终点。
+      const B=p.blkR,e=G.time-B.t,v=2*B.d/B.mT*max(0,1-e/B.mT);
+      const prev=frames.at(-1)?.root || prior.at(-1);
+      assert(hypot(p.x-prev[0]-B.dx*v*dt,p.y-prev[1]-B.dy*v*dt)<1e-8,label+' 扇倒位移不符');
+      assert(!p.pose.shotLand?.follow && !p.followOffset,label+' 扇倒时重复收步');
+    }
+    frames.push({tier:p.blkR?.tier,root:[p.x,p.y],feet,physics,points:joints.map(n=>[...k[n]]),bend:bend(k),anim:p.anim,phase:G.phase,
       pos:p.z,reb:!!p.action?.reb,saved:saved?.t===G.time && saved.p[p.id]});
     if(frames.length>ceil((opt.run||opt.jump ? .58 : 1.5)*hz)) break;
   }
@@ -126,10 +135,12 @@ function play(PH,hz,key,dir,opt={}) {
   const {follow,extra}=frames[0].saved.pose.shotLand||{};
   const m=measure(frames,hz,dx,dir==='set'?1:dy,bend(pre));
   const blocked=hit && !!a.blocked;
+  // 当前默认档的正对位先碰臂，随后扇飞。原收势基线和 C1 的触球时刻不同。
+  const swat=hit && hz===120 && opt.guardX===0 && !opt.foul && !profile;
   if(blocked) {
-    // 仍跑原来的防守位置和种子。封盖后已经换球权，落地不得继续本次投篮的无人收步。
-    assert(hz===120 && opt.guardX==null && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
-    assert(G.stats[4].blk===1 && G.ball.holder===4 && frames[0].physics[12]==='held',label+' 封盖未记账或未完成球权交接');
+    assert(hz===120 && (swat || opt.guardX==null) && !opt.foul && G.lastShot?.who===p.id && G.lastShot.blocked && !G.lastShot.made,label+' 非预期封盖');
+    if(swat) assert(frames[0].tier===3 && frames[0].anim==='stun' && frames.at(-1).anim==='idle' && G.stats[4].blk===1 && G.ball.holder===-1 && frames[0].physics[12]==='loose',label+' 扇飞应记盖帽并保持活球');
+    else assert(G.stats[4].blk===1 && G.ball.holder===4 && frames[0].physics[12]==='held',label+' 封盖未记账或未完成球权交接');
   }
   if(opt.jump) assert(frames[delay].pos>0 && frames[delay].reb,label+' 按下争板时未立即起跳');
   if(opt.run) assert(frames[delay+ceil(.2*hz)].anim==='run',label+' 接跑未接管');
@@ -143,7 +154,7 @@ function play(PH,hz,key,dir,opt={}) {
   };
   const state={commands,prior,release,events};
   if(opt.control) state.after=frames.map(f=>f.physics);
-  return {label,group,key,dir,opt,hz,delay,entry,follow,extra,blocked,m,state};
+  return {label,group,key,dir,opt,hz,delay,entry,follow,extra,blocked,swat:swat&&blocked,m,state};
 }
 
 // 由实绘大腿和小腿夹角得屈膝角，完全伸直为 0 度。
@@ -266,14 +277,20 @@ function check(rows) {
     assert(m.impact<({30:24,60:15,120:10})[hz],'触地前后膝角突变 '+detail);
     if(opt.control) {
       assert(!follow && m.peak<125,'低速、反推或受阻时误触发 '+detail);
-      if(opt.edge) assert(m.endX<=7.36,'侧漂越界 '+detail);
+      if(opt.edge) assert(Math.abs(m.endX)<=7.36,'侧漂越界 '+detail);
       continue;
     }
+    if(dir==='contact' && hz===120 && !opt.foul && !profile && opt.guardX!=null)
+      assert.equal(r.blocked,opt.guardX===0,label+' 正对位扇飞，横移后碰臂');
     if(!r.blocked) assert(follow,label+' 缺少惯性动作');
     if(opt.run||opt.jump) {
       assert(m.ms<=1000*r.delay/hz+160,'动作未及时交还控制 '+detail);
       if(opt.run) assert(m.endX<-1 && m.peak<200,'推杆接跑受阻 '+detail);
       else assert(m.head<340 && m.knee<310 && m.foot<270 && m.hand<850,'追板接管关节跳变 '+detail);
+      continue;
+    }
+    if(r.swat) {
+      assert(!follow && m.low<300 && m.advance>0 && m.turn<1 && m.end==='idle','三档受击后未正常倒地起身 '+detail);
       continue;
     }
     assert(m.air<10 && m.skid<45 && m.snap<50,'支撑脚离地或贴地滑移 '+detail);

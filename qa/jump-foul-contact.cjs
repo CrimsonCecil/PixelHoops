@@ -128,7 +128,7 @@ function checkThree(PH, r, andOne, tipped = false) {
   }
 }
 
-function run(PH, legacy, raised = false, stature = false) {
+function run(PH, legacy, raised = false, stature = false, lift = false) {
   if (profile) PH.TUNE.load(profile);
   const { game } = PH, radius = PH.render.BALL_R + .12;
   assert.equal(radius, .255, '跳投封盖使用 13.5 cm 球半径和 12 cm 触球余量');
@@ -230,6 +230,11 @@ function run(PH, legacy, raised = false, stature = false) {
         const r = take(mode, pos);
         // 默认三对三老站位的防守前臂先擦到，掌心还在 12.6 厘米外。gaps 对实际接触逐点核验。
         if (stature && !c1 && mode === 3 && pos.y === 1.08) {
+          if (lift) {
+            assert(!r.firstAt && r.hand > .126 && r.release.hand > .126);
+            madeThree(r, false);
+            continue;
+          }
           assert(r.firstAt.hand > .126 && r.firstAt.ball > radius && r.first.side === 'R');
         } else assert(r.firstAt.hand < .126 && r.firstAt.ball > radius && !r.first.ball);
         madeThree(r, true);
@@ -251,10 +256,18 @@ function run(PH, legacy, raised = false, stature = false) {
     const deep = raised && !c1 && mode === 3 ? { ...pair, x: .08, y: .94 } : { ...pair, x: .09, y: 1 };
     if (stature && !c1 && mode === 3) {
       const original = take(mode, deep);
-      assert(original.firstAt.hand < .09 && original.release.hand > .09 && original.release.hand < .126);
+      if (lift) assert(original.firstAt.hand > .09 && original.firstAt.hand < original.release.hand && original.release.hand < .126);
+      else assert(original.firstAt.hand < .09 && original.release.hand > .09 && original.release.hand < .126);
       madeThree(original, true);
       // 字母哥在松键时已退至擦臂区。另测詹姆斯提前起跳，三拍都深触前臂。
       Object.assign(deep, { guard:'lebron', x:.12, y:.94, lead:.10 });
+    }
+    if (lift && mode === 3) {
+      // 原位仍打手，但松键时手掌已离开。另取三拍均擦臂的对照点。
+      const prior = take(mode, light);
+      assert(prior.firstAt.hand < .126 && prior.release.hand > .126);
+      madeThree(prior, true);
+      light.y = c1 ? 1.06 : 1.02;
     }
     const grazeArm = take(mode, light);
     for (const f of [grazeArm.firstAt, grazeArm, grazeArm.release])
@@ -278,6 +291,12 @@ function run(PH, legacy, raised = false, stature = false) {
         assert(prior.ball <= radius && prior.hand > .126 && prior.hand < .25);
         cleanBlock(prior);
         block.y = 1.17;
+        if (lift) {
+          const same = take(mode, block);
+          assert(same.hand > .24 && same.hand < .25 && same.ball <= radius);
+          cleanBlock(same);
+          block.y = 1.177;
+        }
       }
     }
     const clean = take(mode, block);
@@ -311,13 +330,22 @@ function run(PH, legacy, raised = false, stature = false) {
       }
       pos.y = c1 ? (mode === 1 ? 1.081 : 1.074) : (mode === 1 ? 1.122 : 1.043);
     }
+    if (lift) {
+      // 原来恰能盖到的两处也逐帧核实。只移动防守人重测新的触球边界。
+      for (const y of [pos.y, pos.y+.01]) {
+        const prior = take(mode, {...pos,y});
+        assert(!prior.first && prior.ball > radius && prior.release.ball > radius);
+        madeThree(prior, false);
+      }
+      pos.y = c1 ? (mode === 1 ? 1.044 : 1.034) : (mode === 1 ? 1.092 : 1.017);
+    }
     const boundary = take(mode, pos);
     assert(boundary.ball > radius && boundary.firstAt.t === boundary.release.t, '松手这一拍首次碰球');
     cleanBlock(boundary);
     const outside = take(mode, { ...pos, y: pos.y + .01 });
     assert(outside.ball > radius && outside.release.ball > radius, '后退一厘米始终够不到球');
     madeThree(outside, false);
-    console.log(stature ? '当前版' : raised ? '8bcf2ec' : '6f288f8', mode+'v'+mode, '首触部位 / 提前帧 / 掌心距投篮前臂和球心 (m)', oldTimes, {
+    console.log(lift ? '当前版' : stature ? 'b40d748' : raised ? '8bcf2ec' : '6f288f8', mode+'v'+mode, '首触部位 / 提前帧 / 掌心距投篮前臂和球心 (m)', oldTimes, {
       edge: gaps(edge), graze: gaps(grazeArm), deep: gaps(strike), clean: gaps(clean),
       boundary: [gaps(boundary), gaps(boundary.release)], outside: gaps(outside.release), miss: gaps(miss)
     });
@@ -340,5 +368,6 @@ function run(PH, legacy, raised = false, stature = false) {
 run(loadVersion('306fd33'), true);
 run(loadVersion('6f288f8'), false);
 run(loadVersion('8bcf2ec'), false, true);
-run(require('./replay-record.cjs').load(), false, true, true);
+run(loadVersion('b40d748'), false, true, true);
+run(require('./replay-record.cjs').load(), false, true, true, true);
 console.log('PASS 1v1 and 3v3 jump-shot contact, legal block and and-one');
