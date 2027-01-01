@@ -577,6 +577,7 @@ if (window.__API_BASE__ === location.origin) {
     (['bound-ink','render','brain3','team3','main'].includes(name) ? '-head-vision-v2' : '') +
     (['game','render'].includes(name) ? '-neck-fit-v1' : '') +
     (['bound-ink','render'].includes(name) ? '-figure-fit-v1' : '') +
+    (name === 'render' ? '-star-silhouette-v1' : '') +
     (['game','brain3'].includes(name) ? '-scoop-lane-1230-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-board-roles-v1' : '') +
     (['game','team3','brain3'].includes(name) ? '-finish-chain-v1' : '') +
