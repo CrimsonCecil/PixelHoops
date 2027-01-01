@@ -13634,6 +13634,7 @@
     // 电脑和真人共用停步开身。传球人尚在送球时，继续由传球动作控制转身。
     const idleRate = teamPlay() && !a && !moveAtStart && !moving &&
       !(b.state === 'pass' && b.lastTouch === pl.id) && PH.TUNE?.get('teamIdleTurn');
+    const receiving = !a && !pl.stun && !pl.post && G.mode==='t3' && PH.T3.T.pass?.to===pl && !PH.T3.T.pass.oop;
     const idleYaw = idleRate ? teamIdleFacing(pl, rsRaw, opp, hA) : null;
     let tf = pl.face, snap = false;
     if (takingCharge || charging) snap = true;
@@ -13758,7 +13759,10 @@
     }
     else if (idleYaw != null) {
       pl.idleFacing = true;   // 5V5 普通接球可以保留本帧的开身朝向，手臂仍迎球。
-      const d = yawDelta(pl.face, tf);
+      let d = yawDelta(pl.face, tf);
+      // 接球人已回头看向身后，左右转距接近时沿已打开的肩转髋，避免反向绕一圈。
+      if (receiving && Math.abs(d)>2.72 &&
+          Math.abs(pl.pose.neckYaw)>1 && d*pl.pose.neckYaw<0) d-=Math.sign(d)*2*Math.PI;
       const step = idleRate * Math.PI / 180 * dt * lerp(0.58, 1.18, agil(pl)) * lerp(1.01, 0.88, heavy(pl));
       const ease = Math.min(1, 0.25 + Math.abs(d) / 0.26);
       pl.face += clamp(d, -step * ease, step * ease);
@@ -13768,7 +13772,9 @@
       const tr = a?.glassRun ? 15 : a?.pursuit ? 40 : pl.hasBall || a ? 14 : 14 * lerp(0.55, 1.35, agil(pl)) * lerp(1.05, 0.75, heavy(pl));
       // 反篮落地时渐接无球朝向，不锁移动或下一个动作。
       const land = !a && !pl.hasBall && pl.reverseLandAt != null ? G.time - pl.reverseLandAt : Infinity;
-      pl.face += df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+      const turn = df * Math.min(1, dt * (land < 0.16 ? lerp(5, tr, sm(clamp(land / 0.16, 0, 1))) : tr));
+      // 移动接球时仍按原速度跑向落点，转髋按时间限速，不能一拍掉头。
+      pl.face += receiving ? clamp(turn,-12*dt,12*dt) : turn;
     }
     // 动画
     let an;
@@ -18270,7 +18276,16 @@
     const spread = lateral*w*(1-w);
     p.pose.yaw = lerp(p.pose.yaw || 0,-.20*lateral,4*w*(1-w));
     const k = PH.rig(p,p.pose,false), span = .104 + .064*(1-w);
-    const aim = (hand,side) => strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],w+side*.92*spread);
+    // 先亮出掌心作为接球目标，球临近时合向实际落点。跑动、刹停仍由下肢完成。
+    const ready = G.mode==='t3' ? 4*w*(1-w)*p.h/1.95 : 0;
+    const aim = (hand,side) => {
+      const weight=w+side*.92*spread;
+      const point=strideMix(hand,[c[0]+side*span*g,c[1]-side*span*f,c[2]],weight);
+      point[0]+=ready*(.10*f+.065*side*g);
+      point[1]+=ready*(.10*g-.065*side*f);
+      point[2]+=ready*.22;
+      return point;
+    };
     return { L:aim(k.handL,-1), R:aim(k.handR,1), receive:kind, follow:0 };
   }
   PH.PassMotion = { styles:PASS_MOTION, prep:passPrep, send:passSend, follow:passFollow, receive:receiveHands };
