@@ -9,6 +9,30 @@ function audit(PH,keys) {
   // 正面外轮廓。特型单独验收，普通型仍受原比例约束。
   const spans = {lebron:[.57,.60], shaq:[.55,.58], durant:[.23,.25], curry:[.29,.31],
     zion:[.48,.51], muscular:[.32,.45], heavy:[.36,.45]};
+  // 定制球员在实绘像素中独立验收，普通版型的范围不变。
+  function expectSpan(keys, lo, hi) {
+    for (const key of keys.split(' ')) spans[key]=[lo,hi];
+  }
+  expectSpan('sadams', 0.55, 0.58);
+  expectSpan('drummond', 0.54, 0.56);
+  expectSpan('hhowardw01', 0.56, 0.59);
+  expectSpan('karlmalone bwallace', 0.54, 0.57);
+  expectSpan('embiid', 0.5, 0.53);
+  expectSpan('admiral wilt hmournal01', 0.45, 0.48);
+  expectSpan('giannis hkempsh01 hstoudam01 hgriffbl01 hoaklech01 hboozeca01 hjohnsla02 hmasonan01 hharremo01', 0.43, 0.47);
+  expectSpan('jokic hgasolma01 hvalanjo01 hbynuman01', 0.4, 0.45);
+  expectSpan('luka harden draymond', 0.39, 0.43);
+  expectSpan('barkley hunselwe01 hrandoza01 hloftoke01 hblairde01 hdavisgl01 htraylro01', 0.42, 0.47);
+  expectSpan('nurkic hcouside01 hpekovni01 hjeffeal01 hmilleol01 hwhiteja01 hpittmde01 hsilerga01 hcurryed01', 0.44, 0.47);
+  expectSpan('yao', 0.4, 0.43);
+  expectSpan('hbhullsi01 hhamilth01', 0.48, 0.51);
+  expectSpan('hmarjabo01 heatonma01', 0.44, 0.46);
+  expectSpan('edey hmuresgh01 hlaudepr01 tackofall', 0.4, 0.44);
+  expectSpan('kawhi rodman higuodan01', 0.39, 0.42);
+  expectSpan('bane mitchell hwestbru01 hrobinna01 hlowryky01 hboguemu01', 0.38, 0.43);
+  expectSpan('hbolma01', 0.22, 0.25);
+  expectSpan('wemby chet hbolbo01 hbradlsh01 hnevitch01 hclosske01', 0.25, 0.28);
+  expectSpan('porzingis ingram garnett mchale reggiemiller hbutlejo01 hsampsra01 hcoopemi01 bamba', 0.28, 0.31);
   try {
     Object.assign(R.cam,{x:0,y:-16,z:1,F:16*scale,sa:0,ca:1,fy:1,fz:0,uy:0,uz:1,oy:16,ox:0,yaw:0});
     ink.surface=(...args)=>{face=args[6];return original(...args)};
@@ -95,6 +119,13 @@ if(require.main===module)(async()=>{
       assert(james.span>get('bam').span+.15 && shaq.span>get('jokic').span+.12);
       assert(james.waist/james.shoulder+.12 < shaq.waist/shaq.shoulder);
       assert(shaq.calf>james.calf && kd.calf<curry.calf && kd.height>curry.height);
+      // 两位篮板中锋肩宽接近，但腰部留白和小腿体积不同。
+      const adams=get('sadams'), drum=get('drummond');
+      assert(Math.abs(adams.span-drum.span)<.04 && adams.span>get('bam').span+.12);
+      assert(drum.waist/drum.shoulder > adams.waist/adams.shoulder+.22);
+      assert(drum.calf>=adams.calf+4 && drum.calf<shaq.calf);
+      assert(get('yao').calf>get('hmarjabo01').calf && get('hbhullsi01').span>get('yao').span+.05);
+      assert(get('hbolma01').calf<get('wemby').calf && get('wemby').span<get('garnett').span);
       assert(kd.span+.04<curry.span && curry.exposed>get('lillard').exposed);
     }
   } finally{await b.close()}
