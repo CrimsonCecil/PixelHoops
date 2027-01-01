@@ -4391,7 +4391,7 @@
         const reaction = mem.dribble?.mark;
         const shifted = reaction?.id === around.id && (dist(around, reaction) > .46 || Math.abs(around.vx-reaction.vx) > 1.35);
         // 刹停后防守人迎面扑出，只有活球且外肩能通过时才提高续突意愿。
-        const chase = p.handleEnd<.38 && !p.dead && !p.gathered && !setting && !link &&
+        const chase = mem.dribble?.mv==='stepback' && p.handleEnd<.38 && !p.dead && !p.gathered && !setting && !link &&
           closeout && around.visible && scalar(around,axis(around,p))>2.4 && dribble.opening>.5;
         const repeat = clamp(1 - (f - mem.lastHandle) / 38) * (shifted || counter ? 0 : 1);
         const release = mem.handles && !clear && !open && !paired && !following ? clamp((bestValue-.62)/.37) * .15*t.passIQ : 0;
