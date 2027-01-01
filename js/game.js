@@ -3494,6 +3494,12 @@
   function chargePower(pl) {
     return clamp(1.4 * (powOf(pl) - .8) + .6 * (pl.r.str - .5), 0, 1);
   }
+  // 防守造撞人看站位阅读和锁死等级。drawFoul 只描述进攻人博罚球。
+  function powerChargeRead(pl, df) {
+    const force = clamp((chargePower(pl) - .35) / .55, 0, 1);
+    const read = dfRead(df) + .5 * (bk(df, 'clamps', K.foulChargeBdg) - 1);
+    return force * clamp((read - .57) / .32, 0, 1);
+  }
   function managerChargeOdds(pl, df, a, odds, speed, runner) {
     const power = chargePower(pl), pace = clamp(1.06 + .06 * (speed - 3.6), 1.06, 1.26);
     if (a?.type === 'layup' || a?.type === 'dunk') {
@@ -3502,8 +3508,10 @@
     if (runner) return Math.min(.9, odds * pace * (.85 + .55 * power));
     const control = clamp((pl.r.hnd - .6) * 4, 0, 1);
     const lightPair = clamp((1 - Math.max(powOf(pl), powOf(df))) * 5, 0, 1);
-    const risk = lerp(.74 - .46 * control - .22 * lightPair, 1.42, power);
-    return Math.min(.92, odds * pace * risk);
+    // 轻型控卫之间仍有少量风险，中等对抗不按重型突破计。
+    const force = clamp((power - .22) / .56, 0, 1);
+    const risk = lerp(.55 - .26 * control - .12 * lightPair, 1.50, force * force * (3 - 2 * force));
+    return Math.min(.92 + .05 * powerChargeRead(pl, df), odds * pace * risk);
   }
   // 正面强撞共用占位检查。上扣动作计入进攻方动量，空中上篮只认站稳的防守人。
   function driveCharge(pl, df, nx, ny, runner = false) {
@@ -3512,7 +3520,8 @@
         bodyProtected(pl) || bodyProtected(df)) return false;
     const a = pl.action, finish = a?.type === 'layup' || a?.type === 'dunk';
     const airLay = a?.type === 'layup' && !a.inSteps;
-    if (!airLay && pl.z > .05 || airLay && Math.hypot(df.vx, df.vy) >= 1) return false;
+    // 收步时 z 是步幅动画，是否起跳由 inSteps 决定。空扣另走起跳站位检查。
+    if (airLay ? Math.hypot(df.vx, df.vy) >= 1 : !(finish && a.inSteps) && pl.z > .05) return false;
     if (runner) {
       const holder = G.ball.state === 'held' && G.players[G.ball.holder];
       if (!holder?.hasBall || TM(holder) !== TM(pl) || holder === pl || holder.action && holder.action.type !== 'move' ||
@@ -3520,8 +3529,10 @@
     } else if (!pl.hasBall) return false;
     const into = pl.vx * nx + pl.vy * ny, retreat = df.vx * nx + df.vy * ny;
     const speed = Math.hypot(pl.vx, pl.vy), impact = into - retreat;
-    const mass = finish ? 1 + .4 * chargePower(pl) : 1;
-    if (into * mass < 3.6 || impact * mass < K.bdFallV || into < .70 * speed || retreat < -Math.min(1.6, .35 * into) ||
+    // 冲筐比普通运球更难收住。防守人提前封住路线时，力量型进攻人需要更早减速。
+    const pressure = runner ? 0 : powerChargeRead(pl, df);
+    const mass = 1 + (finish ? .55 * chargePower(pl) + .15 * pressure : .30 * pressure);
+    if (into * mass < 3.6 || impact * mass < K.bdFallV || into < (.70 - .06 * pressure) * speed || retreat < -Math.min(1.6, .35 * into) ||
         -(nx * Math.cos(df.face) + ny * Math.sin(df.face)) < .55) return false;
     // 沿当前速度回推 0.1 秒，确认防守人的躯干已在突破路径内。
     const cross = (x, y) => (x * pl.vy - y * pl.vx) / speed;
@@ -4431,6 +4442,12 @@
     const dx = o.x - f.x, dy = o.y - f.y, d = Math.hypot(dx, dy);
     // 三人场空中上篮与实体分离共用接触半径，否则刚触肩时会绕过空中冲量，先被地面冲撞弹回。
     const airLay = G.mode === 't3' && air && a.type === 'layup';
+    // 经理人收步刚碰到实体边界时，先判正面强撞，避免被普通碰撞推走后漏判。
+    // 保持原来的终结冲量半径。若未吹，chargeChecked 阻止后续再抽一次。
+    if (!air && d > .74 && d < K.bdR && G.mode === 't3' && PH.T3?.T?.manager) {
+      driveCharge(f, o, dx / d, dy / d);
+      return;
+    }
     if (d < .001 || (airLay ? d >= K.bdR : d > .74)) return;
     if (f.z > o.z + o.h * 0.6) return;
     let mx = f.vx, my = f.vy, ml = Math.hypot(mx, my);

@@ -11,7 +11,7 @@ function chargeTrial(PH, cfg={}, draw) {
   Object.assign(G,{time:10,phase:'live',off:0,chk:null,needClear:mode==='clear',banner:null,shotClock:15,bumpT:-10});
   const [p,,,d]=G.players;
   const y=cfg.finish==='dunk'?9.4:cfg.finish?10.3:mode==='arc'?11.6:7.4;
-  const r=cfg.airLay ? 2.1 : cfg.finish==='dunk' ? .79 : cfg.finish ? .82 : K.bdR-.01;
+  const r=cfg.gap ?? (cfg.airLay ? 2.1 : cfg.finish==='dunk' ? .79 : cfg.finish ? .82 : K.bdR-.01);
   const spots=[[0,y-r],[-5,7],[5,7],[0,y],[-5,8],[5,8]];
   G.players.forEach((q,i)=>Object.assign(q,{x:spots[i][0],y:spots[i][1],vx:0,vy:0,vz:0,z:0,action:null,hasBall:q===p,stun:0,cd:0,
     face:q.tm?-Math.PI/2:Math.PI/2,stance:false,knock:null,speed:0}));
@@ -49,11 +49,16 @@ function chargeTrial(PH, cfg={}, draw) {
     A.step(pad,1/60);
   }
   step();
+  // 从设定距离推进到首次接触，避免把后续离地判罚算进收步。
+  if(cfg.gap)for(let i=1;i<15&&G.bumpT<10&&!a.cHit&&!a.chargeChecked&&a.inSteps&&G.phase==='live';i++)step();
   if(cfg.airLay)for(let i=1;i<60&&!a.cHit&&!a.cAir&&G.phase==='live';i++)step();
   const result={key,def,mode,seed,speed,action:a?.type,runner:!!cfg.runner,called:!!G.foulStop?.charge,offender:G.foulStop?.offender,victim:G.foulStop?.id,fall:d.knock==='fall'};
   draw?.(0,G);
   if(cfg.finish){
     result.checked=a.chargeChecked;
+    result.gather=!!a.inSteps;
+    result.height=p.z;
+    result.startGap=r;
     result.airFirst=!!a.cAir&&!a.cHit&&p.z>.05;
     result.body=a.foulContact;
     Object.assign(pad[3],{mx:-1,sprint:true});
@@ -95,6 +100,8 @@ if(typeof module!=='undefined'){
         assert.deepEqual(r.stats,[1,1,0,0,0]);
         if(cfg.runner)assert.deepEqual(r.carrierStats,[0,0]);
       }
+      if(cfg.gap)assert(rows.every(r=>r.gather && (cfg.gap<.9 || r.height>.05) && r.body==null),
+        '收步边界与抬脚时只判一次，同一接触不能再记阻挡');
       if(cfg.airLay)assert(rows.every(r=>r.airFirst&&r.body==null),'离地接触只登记一次，未吹不得反记阻挡');
       if(cfg.finish)assert(rows.every(r=>r.action===cfg.finish && r.checked));
       return calls.length;
@@ -102,6 +109,26 @@ if(typeof module!=='undefined'){
     const guard=callsFor({key:'curry',def:'trae'}),power=callsFor({key:'lebron',def:'trae'});
     assert(guard<power/2&&power>0,'后卫间运球冲撞应少于强行突破');
     assert(callsFor({key:'curry'})<callsFor({key:'lebron'}));
+    // 同一入场速度，再由实际冲刺输入加速。高防守提前站定时重型突破要更早收脚。
+    const drive={key:'lebron',speed:2.8};
+    const set=callsFor(drive), weak=callsFor({...drive,def:'trae'});
+    assert(set>weak+20&&set<48);
+    assert(callsFor({...drive,key:'giannis'})>weak+20);
+    assert(callsFor({...drive,brain:false})>weak+20);
+    assert.equal(callsFor({...drive,key:'curry'}),0);
+    assert.equal(callsFor({...drive,speed:1.8}),0);
+    for(const mode of ['late','rush','arc','protected','turn','side','clear','ordinary','off']){
+      assert.equal(callsFor({...drive,mode}),0,mode);
+    }
+    for(const [finish,gap] of [['layup',.85],['layup',.90],['dunk',.95]]){
+      assert(callsFor({key:'lebron',finish,gap})>24);
+    }
+    // 同一接触抽到未吹，后续要正常出手，不能再吹阻挡或撞人。
+    for(const gap of [.85,.90]){
+      const play=chargeTrial(PH,{key:'lebron',finish:'layup',gap,seed:777895});
+      assert(play.gather&&play.checked&&!play.called&&play.body==null);
+      assert.deepEqual(play.stats,[0,0,1,0,0]);
+    }
     const setup={key:'lebron',def:'jgreen'};
     for(const finish of ['layup','dunk'])assert(callsFor({...setup,finish})>24);
     assert(callsFor({...setup,finish:'layup',airLay:true})>24);
