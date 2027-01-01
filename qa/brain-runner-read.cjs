@@ -102,6 +102,32 @@ for(const x of [-.45,.45]) {
   const r=run('giannis',4.24,retreat);
   assert(r.acts[0]?.v==='spin' && r.result==='layup' && r.fga===1 && G.players[0].action?.released);
 }
+// 领防起初不足 1.82 米，向筐直退才让出两步制动所需的空间。核对左右和真实放球。
+for(const side of [-1,1]) {
+  const close={pace:5.52,x:side*.2,y:1.72,vy:3.35};
+  for(const arch of ['hroberal01','harper']) {
+    twoStep(run(arch,4.15,close));
+    assert.equal(G.ball.state,'shot');
+    // 离手时的预判仍可能被飞行中封盖改写，等球落定后核对出手、封盖、命中和比分。
+    for(let k=0;k<100 && G.ball.state==='shot';k++) T3.tick(1/60,{});
+    assert.notEqual(G.ball.state,'shot');
+    const blocks=G.players.slice(3).reduce((n,q)=>n+G.stats[q.id].blk,0);
+    const {fg,fga}=G.stats[0];
+    assert.equal(fga,1);
+    assert.equal(fg,Number(!!G.lastShot.made && !blocks));
+    assert.equal(G.score[0],2+2*fg);
+    results.at(-1).push(fg,blocks);
+  }
+  for(const [arch,def,v] of [
+    ['giannis',close,'hop'],
+    ['hroberal01',{...close,vy:0},'hop'],
+    ['hroberal01',{...close,vx:side*3.1},'euro']
+  ]) {
+    const r=run(arch,4.15,def);
+    assert.equal(r.acts[0]?.v,v);
+    assert(r.result==='layup' && G.players[0].action?.released && G.ball.state==='shot');
+  }
+}
 // 侧翼在 4.25 米外。跑向放球点时抢在补防前抛，留在原位仍然攻击空篮。
 for(const side of [-1,1]) for(const arch of ['trae','curry']) {
   const wing={pace:7.58,x:side*4.36,y:3.54,vy:0};

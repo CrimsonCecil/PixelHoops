@@ -2829,7 +2829,11 @@
         }
       }
       const last=T.lastPass;
-      // 只带上一手的往返次数，不保存整条传球链。
+      // 只记本次进攻最近三次接稳的地点与间距。球离手后 lastPass 会清空，接稳才交给下一人。
+      if (T.brain && last?.to===from && !G.needClear && !exchange?.side && !last.exchange && G.time-last.at<3) {
+        const touch={id:from.id, at:last.at, gap:last.catchGap, depth:last.catchDist, arc:last.catchArc};
+        T.pass.recentCatches=[touch,...(last.recentCatches || []).slice(0,2)];
+      }
       if (last?.to===from && last.from===to && G.time-last.at<3) T.pass.returns=(last.returns||0)+1;
     }
     const request = T.request;
@@ -3409,6 +3413,10 @@
     T.lastPass = { from, to, at: G.time, postOut: P.postOut, pop: !!(P.route?.pop || P.manualPop), catchGap: gap(to), fromSpot: P.fromSpot };
     if (P.finishFeed) T.lastPass.finishFeed=true;
     T.lastPass.catchDist = GM.distHoop(to);
+    if (T.brain) {
+      T.lastPass.catchArc=GM.isThree(to.x,to.y);
+      if (P.recentCatches) T.lastPass.recentCatches=P.recentCatches;
+    }
     if (P.pose0) T.lastPass.receive = kind;
     if (P.scan && !P.ext) T.lastPass.scan = P.scan;
     if (P.returns) T.lastPass.returns=P.returns;
