@@ -1562,7 +1562,9 @@
       const hs = e >= SL && e < SL + hold ? 1 : 0, sh = hs ? 0.03 * Math.sin((e - SL) * 60) : 0;   // 贴板时身体轻震一下
       T[O + 'p'] = lp(T[O + 'p'], 1.35, w); T[O + 'q'] = lp(T[O + 'q'], 1.0, w); T[O + 'e'] = lp(T[O + 'e'], 0.35, w);
       // 贴板时同侧肩随手前送，手臂保持原长。
-      T.lean = lp(T.lean, 0.21 + sh, w); T.tilt = lp(T.tilt || 0, -0.16 * sd, w); T.yaw = lp(T.yaw || 0, 0.18 * sd, w);
+      // 从板下冲过去且已转身时，肩膀向场内探回，避免掌心随身体穿到板后。
+      const reachBack = a.pursuit ? .46 * sm((pl.y - P.y) / .4) * sm(-Math.sin(pl.face) / .8) : 0;
+      T.lean = lp(T.lean, 0.21 + sh + reachBack, w); T.tilt = lp(T.tilt || 0, -0.16 * sd, w); T.yaw = lp(T.yaw || 0, 0.18 * sd, w);
       T.lA = lp(T.lA, 0.55, w); T.lB = lp(T.lB, 1.05, w); T.rA = lp(T.rA, 0.2, w); T.rB = lp(T.rB, 0.7, w);
     }
     function layReach(T, a, s, far) {

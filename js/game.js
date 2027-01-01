@@ -5334,7 +5334,9 @@
     const side = Math.sign(Math.abs(hd[0] - HOOP.x) > .02 ? hd[0] - HOOP.x : df.x - HOOP.x) || 1;
     const nearX = clamp((hd[0] - HOOP.x) * side, K.pinRimX, GLASS_HALF);
     const z = clamp(Math.max(hd[2], hp.z) + .05, HOOP.z + K.pinZLo, Math.min(3.88, HOOP.z + K.pinZHi));
-    if (hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && GLASS_Y - hd[1] <= K.pinReach &&
+    // 普通护筐保留原来的近手判定线，避免板面校准让已有的正侧面钉板变成侧扇。落点统一用实际板面。
+    const pressLine = a.pursuit ? GLASS_Y : 12.57;
+    if (hp.z > HOOP.z + K.pinZ && distHoop(df) < K.pinD && pressLine - hd[1] <= K.pinReach &&
         Math.abs(nearX * side + HOOP.x - hd[0]) <= .45 && z - hd[2] <= K.pinHand)
       return { x: HOOP.x + nearX * side, y: GLASS_Y, z };
 
@@ -11200,6 +11202,9 @@
       const guide = .90 + .10 * rear.read;
       pl.vx = lerp(pl.vx, dx / len * v, guide);
       pl.vy = lerp(pl.vy, dy / len * v, guide);
+      // 追上篮时给伸手留出板前空间。只在末步收住将越过板面的前冲分量，不改变横移和弹跳。
+      if (oa.type === 'layup' && pl.vy > 0 && pl.y < GLASS_Y)
+        pl.vy = Math.min(pl.vy, (GLASS_Y - pl.y) / airTravel(Math.max(.12, rear.left)));
     } else if (!chase || rimB) {
       const { vx, vy } = blockVelocity(pl, reb, G.mode === 't3' ? o : OP(pl), inp);
       pl.vx = vx; pl.vy = vy;
