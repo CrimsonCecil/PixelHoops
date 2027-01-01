@@ -5575,8 +5575,8 @@
   }
   // 弱射手站远时守住他到篮筐的路线。只读本次看到的人球位置，靠近持球人时缩小让距，留出延误和交接的脚步。
   function offBallDrop(p, m, depth, toBall, policy) {
-    const slack = A.outsideSlack(m.r, depth);
-    if (!slack) return 0;
+    const {slack,paint} = A.outsideSlack(m.r, depth);
+    if (!slack) return null;
     const read = .42*p.tendency.read + .33*p.r.dcon + .25*p.tendency.help;
     const away = clamp((toBall-1.8)/3,0,1);
     const deep = Math.max(0,depth-7);
@@ -5586,7 +5586,12 @@
     const age = G.time - (T.brain.guardEyes[p.id]?.since ?? -Infinity);
     const ready = clamp((age-guardDelay(p))/.23,0,1);
     const room = 1.22 + .72*read + away*(.94+deep) + (1-away)*Math.min(.58,deep);
-    return slack * cover * time * Math.min(depth-3.95,lerp(1.16,room,ready));
+    const base = slack * cover * time * Math.min(depth-3.95,lerp(1.16,room,ready));
+    // 离球远才放到护筐位。贴近持球人时留下延误距离，不能预知掩护或传球目标。
+    const anchor = .4*p.r.intD + .2*p.r.blk + .25*p.tendency.help + .15*read;
+    const release = paint * ready * time * clamp((toBall-2.6)/1.9,0,1) * (policy==='arc' ? .25 : 1);
+    const rimGap = depth - (3.55-2.05*anchor) + (policy==='rim' ? .35 : 0);
+    return { gap:lerp(base, Math.max(base,rimGap), release), help:release*anchor };
   }
   // 盯无球切入先抢到篮筐与人之间的下一步。两套经理人共用可见运动信息，
   // 不看对手的战术指令、传球目标或下一帧。横移拉开时交回原来的外线跟防。
@@ -6060,7 +6065,7 @@
       const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
         (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
       const o=A.aiInput(p, dt, { track:guardRead(p,h), plant:lead && !!T.manager && !T.cover && !T.dbl, contain:lead && GM.distHoop(h)>4.7,
-        cutLayup:!!T.brain, attackTrend:square ? h.attackTrend || 0 : null });
+        cutLayup:!!T.brain, policy:benchFor(p.tm)?.plan.defense, attackTrend:square ? h.attackTrend || 0 : null });
       return lead ? followGlance(p,h,o) : o;
     }
     const m = p.opp;
@@ -6088,7 +6093,7 @@
     // 同伴延误或补位时，无关的第三人仍按原对位的射程防守。接手和轮转不改道。
     if (T.brain && !G.needClear && !chase && C?.next !== p && (T.show || C)) {
       const drop = offBallDrop(p,m,left,dist(track,guardRead(p,h)),coach?.plan.defense);
-      if (drop > dist(home,track)) return go(p,track.x+dx*drop/left,track.y+dy*drop/left,false);
+      if (drop && drop.gap > dist(home,track)) return go(p,track.x+dx*drop.gap/left,track.y+dy*drop.gap/left,false);
     }
     const target = C?.next === p ? rotationTarget(p, h, home) : home;
     return go(p, target.x, target.y, chase || C?.next === p && t.help > 0.66);

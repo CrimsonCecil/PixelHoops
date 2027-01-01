@@ -6322,13 +6322,21 @@
   function shotBias(opp) { return opp.r.three > .82 ? -.12 : opp.r.three < .5 ? .3 : 0; }
   // 三人场领防和无球盯人共用射程判断。进入长两分即开始回收距离，中投点不沿用三分评价。
   function outsideSlack(r, depth) {
-    return clamp((.68-r.three)/.23,0,1) * clamp((depth-5.75)/.95,0,1);
+    const arc = clamp((depth-5.75)/.95,0,1);
+    // 能投一点的保留常规让距。三分越弱越能向篮下靠，中投好则要能跟上一步进线的急停。
+    const slack = arc * clamp((.68-r.three)/.23,0,1);
+    const paint = arc * clamp((.50-r.three)/.38,0,1) * (1-.35*clamp((r.mid-.55)/.3,0,1));
+    return { slack, paint };
   }
   // 只改大脑三人场的持球领防。按观察到的位置连续过渡中投和三分，避免跨线那一帧忽近忽远。
-  function onBallGap(df, opp, gap, trend, depth) {
+  function onBallGap(df, opp, gap, trend, depth, policy) {
     const outer = clamp((depth - 5.65) / 1.1, 0, 1);
     const shot = lerp(opp.r.mid, opp.r.three, outer);
-    const ability = clamp(1.45 * (.76 - shot), -.24, .32 + .36 * outsideSlack(opp.r, depth));
+    const {slack,paint} = outsideSlack(opp.r, depth);
+    // 面对持球人要能挡第一步，不能照搬弱侧沉退。沿用个人投突学习与读秒收紧。
+    const cushion = policy==='arc' ? .25 : policy==='rim' ? .9 : .74;
+    const press = policy==='arc' ? .1*outer*clamp((shot-.69)/.13,0,1) : 0;
+    const ability = clamp(1.45 * (.76 - shot), -.24, .32 + .36*slack) + cushion*paint - press;
     const iq = clamp(.55 * df.r.def + .45 * (df.r.dcon ?? df.r.def), 0, 1);
     const read = (.62 + .46 * iq) * (1 - .35 * fat(df));
     const prior = K.aiGap * (ability - shotBias(opp)) * read;
@@ -17355,10 +17363,12 @@
     ai.hy = lerp(ai.hy, track.y + (jab?.my || 0) + track.vy * (track.lead ?? 0.12), kl);
     let hx = HOOP.x - ai.hx, hy = HOOP.y - ai.hy; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
     const far = hl > 8.2;
-    let gap = G.needClear ? 1.5 : far ? 2.0 : hl < 3 ? 0.8 : K.aiGap;
+    const adjust = opt?.attackTrend != null && !G.needClear && !pl.dummy && leading && DM.lapse <= 0 && RX.m !== 'press' && hl > 3;
+    // 超远持球也保留射程和教练判断，基础距离随离筐距离渐增，避免跨过 8.2 米突然换档。
+    const baseGap = adjust ? lerp(K.aiGap, 2, .65*clamp((hl-8.2)/2,0,1)) : far ? 2 : K.aiGap;
+    let gap = G.needClear ? 1.5 : hl < 3 ? .8 : baseGap;
     if (!pl.dummy) gap *= DM.gap;
-    const adjust = opt?.attackTrend != null && !pl.dummy && leading && DM.lapse <= 0 && RX.m !== 'press' && hl > 3 && !far;
-    if (adjust) gap = onBallGap(pl, opp, gap, opt.attackTrend, hl);
+    if (adjust) gap = onBallGap(pl, opp, gap, opt.attackTrend, hl, opt.policy);
     else if (!pl.dummy && DM.plan && !opp.post) { if (DM.plan === 'drive' && hl > 3) gap += 0.55; else if ((DM.plan === 'three' || DM.plan === 'stepback') && hl > 6) gap = Math.min(gap, 0.7); else if (DM.plan === 'mid' && hl > 3.5 && hl < 6.8) gap = Math.min(gap, 0.85); }
     if (!adjust && !pl.dummy && !opp.post && hl > 3) gap += lnGap(opp, pl);
     if (pl.dummy) gap = G.train.gap; else if (opp.post) gap = DM.plan === 'postspin' ? 1.05 : DM.plan === 'post' ? 0.55 : 0.75;
