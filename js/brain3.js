@@ -2883,6 +2883,10 @@
     if (set.kind === 'power' || set.kind!=='dream' && d<1.65 && !bite && r.sdunk>.76) {
       if (d<1.95 || d<=2.55 && edge>.18 && elapsed>22) {
         if (speed(p)>1.35) return offer({post:true},'顶到篮下，收脚');
+        // 终结键在站扣距离外会迈步。身前已有正对的防守，保留原地勾手，不把强起变成迎面冲撞。
+        if (p.post && !p.pushed && plan?.dunk && dist(p,mark)<p.foot.radius+.22 &&
+            meetsChest(p,h,[mark]) && !physics.postDunkWindow(plan) && physics.postHookReady())
+          return offer({post:true,a1:true},'站扣距离外正面被封，原地勾手');
         return offer({post:true,a2:true},'顶到篮下双脚强起');
       }
       if (!set.moved && !bite && elapsed<43 && (elapsed<28 || d<set.depth-.36)) return offer(back,'背身继续向内顶');
@@ -6193,6 +6197,7 @@
         bail: () => 1 + .25*api.bt(h,'bailout') + .15*api.bt(h,'dimer'),
         dream: h && api.bt(h,'dream'),
         canPostFake: () => GM.postFakeAllowed(h),
+        postDunkWindow: plan => A.postDunkWindow(h, plan),
         postHookReady: () => A.postHookReady(h, G.time + 1 / 60),
         postWeights: (plan, read, power) => api.postMixWeights(h, plan, read, power),
         postStep: (plan, read, set) => api.postMixStep(h, plan, read, set),
