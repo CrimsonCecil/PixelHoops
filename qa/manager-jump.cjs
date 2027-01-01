@@ -264,13 +264,14 @@ for (const age of [5, -10]) assert(fixed.some((x) => x.type === 'drop' && x.held
 assert(fixed.some((x) => x.events.some((e) => e.type === 'escape')));
 for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3},
   {shotTouches:{3:{side:'L'}}}, {blocked:true}, {shootingFoul:true}]) test('layup', 2, 3, .44, 0, 9, null, v);
-// 固定种子的落点随起跳调参变化。默认档和 C1 各自锁定具体接球人和回表。
+// 两档各跑原来的两次争球。核对实际接稳者、换权全钟和原攻方回表。
 const fastJump = game.K.bkVz0 > 5;
-test('board', 2, 5, 0.44, 1, 9, null, null, 41418);
-// 腾空变短，此球由防守方先点到。保留原种子，另查原攻方赢球的 14 秒回表。
-assert(fixed.at(-1).held && G.off === (fastJump ? 0 : 1) && G.shotClock === (fastJump ? 14 : 24));
-if (!fastJump) test('board', 2, 5, 0.44, 1, 9, null, null, 41420);
-assert(fixed.at(-1).held && G.off === 0 && G.shotClock === 14);
+for (const [seed, id, clock] of [[41420,4,24],[41418,0,14]]) {
+  test('board', 2, 5, .44, 1, 9, null, null, seed);
+  assert(fixed.at(-1).held && T3.holder().id === id);
+  assert.equal(G.off, G.players[id].tm);
+  assert.equal(G.shotClock, clock);
+}
 {
   // 局中争球与开场一样，接稳后第一帧要么继续跟球，要么把手交给下一动作。
   const receiver = T3.holder(), grip = receiver.pose.passHands;
@@ -305,8 +306,20 @@ for (const type of ['clasp', 'layup']) {
     }
   }
 }
-// 复现半场跳球后左翼直冲篮下。持球人可立即推进，防守人有回位距离。
+// C1 用 a4a73d3 的左翼站位和离手速度重放两条球路。只固定输入，不指定接球人。
+const record = T3.onJump;
+function leftWing(vx, vy, vz) {
+  Object.assign(G.players[3], {x:-2.85, y:5.46502});
+  Object.assign(G.players[4], {x:2.85, y:3.567518});
+  Object.assign(G.ball, {vx, vy, vz});
+}
+// 原站位下侧翼可立即推进，防守人有回位距离。
+if (fastJump) T3.onJump = (type, data) => {
+  record(type, data);
+  if (type === 'tap') leftWing(-4.32599512, -.05190426, .87926923);
+};
 const breakaway = open(['trae','ginobili','kat','y2022OKC_dort','y1995SEA_hkempsh01','chet'], 6530);
+T3.onJump = record;
 const receiver = T3.holder();
 assert.equal(receiver.id, 3);
 const startY = receiver.y;
@@ -316,7 +329,29 @@ for (let i = 0; i < 30; i++) {
 }
 assert(receiver.y > startY && G.shotClock < 24 && G.phase === 'live');
 breakaway.advance = receiver.y - startY;
-// 同帧贴球，肩高参考点更近者应接到球。
-const tie = open(['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'], 6295);
+// 新站位下保留自然开局，再还原 a4a73d3 C1 的同帧贴球输入，检查真实掌距和肩高破平。
+const contested = ['trae','ginobili','istewart','y2022OKC_dort','y1995SEA_hkempsh01','chet'];
+const natural = open(contested, 6295);
+assert.equal(natural.events.find(e => e.type === 'catch').id, fastJump ? 4 : 1);
+let sameFrame = false;
+if (fastJump) T3.onJump = (type, data) => {
+  record(type, data);
+  const b = G.ball;
+  if (type === 'tap') leftWing(-4.02887688, -.63768436, 1.33518789);
+  if (type === 'touch') {
+    const distances = [0,3].map(id => {
+      const p = G.players[id], k = PH.dishRig(p);
+      const hand = Math.min(...[k.handL,k.handR].map(([x,y,z]) => Math.hypot(x-b.x,y-b.y,z-b.z)));
+      assert(hand <= PH.render.BALL_R);
+      return {hand, stretch:Math.hypot(p.x-b.x, p.y-b.y, .82*p.h-b.z)};
+    });
+    const [a,c] = distances;
+    assert(Math.abs(a.hand-c.hand) <= 1e-6 && a.stretch < c.stretch);
+    sameFrame = true;
+  }
+};
+const tie = fastJump ? open(contested, 6295) : natural;
+T3.onJump = record;
+if (fastJump) assert(sameFrame);
 assert.equal(tie.events.find(e => e.type === 'catch').id, fastJump ? 0 : 1);
 if (process.argv.includes('--json')) console.log(JSON.stringify({ opening, fixed, breakaway, tie }));

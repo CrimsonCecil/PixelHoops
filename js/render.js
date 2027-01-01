@@ -2448,13 +2448,14 @@
     const down = Math.max(0, Math.min(1, (0.56 - z / pl.h) / 0.24));
     // 地板球先屈髋再探掌；球还很远时双臂留在准备位置，不隔人追着球心跑。
     const bend = pl.z <= 0.05 ? Math.max(0, Math.min(1, (0.32 - z / pl.h) / 0.19)) : 0;
-    const ready = board.held ? 1 : Math.max(0, Math.min(1, (1.65-Math.hypot(x,y))/0.5,
+    const weight = board.tipWeight ?? 1;
+    const ready = board.held ? 1 : weight * Math.max(0, Math.min(1, (1.65-Math.hypot(x,y))/0.5,
       (1.65-z/pl.h)/0.28, 1-bend*Math.max(0, 1-pl.pose.lean/0.9)));
     for (const side of ['L','R']) {
       const sign = side === 'R' ? 1 : -1, guide = sign !== board.side ? board.trail : 0;
       const sh = k['sh'+side], el = k['el'+side], hd = k['hand'+side];
       if (lift > 0) {
-        rotateCollar(k, side, lift * (1-guide) * .48);
+        rotateCollar(k, side, lift * (1-guide) * .48 * weight);
       }
       const length = distance3(sh, el) + distance3(el, hd), d = distance3(sh, ball);
       if (d < 0.001) continue;
