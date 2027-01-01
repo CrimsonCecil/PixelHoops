@@ -9338,7 +9338,14 @@
       const u = clamp((G.time - gather.t) / gather.T, 0, 1);
       gather = u >= 1 ? null : Object.assign({}, gather, { mix: sm(u) });
     }
+    const carry=pl.grip?.carry || 0;
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
+    if (!dunk && a.highCarry && G.mode==='t3') {
+      // 不改步时、放球点和合球时钟。双手先向外肩提球，腾空后顺势交还原手型。
+      const lift=a.inSteps && !a.airBody?.blocking;
+      const mix=clamp(carry+(lift?7:-9)*dt,0,1);
+      if (mix>0) { pl.grip.carry=mix; pl.grip.side=a.hand; }
+    }
     if (a.oopCatch) {
       pl.grip.oop = { ...a.oopCatch, mix: sm(clamp(a.t / a.oopCatch.span, 0, 1)) };
       if (!dunk) pl.grip.oop.roll = clamp(a.t / a.ideal, 0, 1);
