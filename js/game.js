@@ -17092,7 +17092,7 @@
         const want = playProfile(pl.arch).takeCharge;
         if (want > .5 && range < K.bdR + speed * .32 * (want - .5) &&
             Math.abs(dx * track.vy - dy * track.vx) < .42 * speed) {
-          o.mx = o.my = 0; o.sprint = false; o.a3 = true;
+          o.mx = o.my = 0; o.sprint = false; o.a3 = true; o.plantCharge = true;
         }
       }
     }

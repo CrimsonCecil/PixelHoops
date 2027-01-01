@@ -589,6 +589,7 @@ if (window.__API_BASE__ === location.origin) {
     (['game','ptype','history','history-skills','managerview','brain3'].includes(name) ? '-scout-zone-v1' : '') +
     (name === 'game' ? '-manager-charge-v3' : '') +
     (name === 'game' ? '-charge-slide-v1' : '') +
+    (['game','team3','brain3'].includes(name) ? '-sell-step-v2' : '') +
     (['input','team3','brain3','render','game','main','rooms','tape'].includes(name) ? '-pass-read-v1' : '') +
     (['game','roster','render','team3','playerdetail'].includes(name) ? '-take-charge-v1' : '') +
     (name === 'game' ? '-closeout-1231-v1' : '') +

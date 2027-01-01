@@ -123,6 +123,7 @@
           screened: Math.max(0, (p.screenSlow3 || 0) - G.time),
           hasBall: p.hasBall,
           gaze:PH.headYaw(p),
+          shown:p.pose.showBall?.w || 0,
           boardWait: ready && !G.needClear && p.rebLandEnd > G.time ? p.rebLandEnd - G.time : 0,
           human: p.ctrl !== 'cpu',
           // 已经运过球，底线假投时队友就能看到他收球，接应不必等举球动作结束。
@@ -1448,6 +1449,23 @@
       pressure=Math.max(pressure,PH.AirPass.shotDanger(gap,first?.gap ?? gap,scalar(g,axis(g,p)),g.flight,releaseGap,miss));
     }
     return pressure;
+  }
+  // 只认自己见过的位移和朝向。掠过身后的追兵不等于身前的通道被打开。
+  function soldLane(p,shown,defs,attack) {
+    if (!p.gathering || attack.trapped || attack.contest.pressure>.48) return 0;
+    const end=p.gathering.release || p.gathering.foot || H;
+    const eta=clamp(p.gathering.left+.09,.1,.26);
+    const space=room(defs,end,eta);
+    if (space<1.12 || lane(p,end,defs,eta)<.72) return 0;
+    for (const before of shown.guards) {
+      const g=defs.find(m=>m.id===before.id && m.visible);
+      if (!g || dist(g,shown.point)>dist(before,shown.point)-.17 || dist(g,before)<.2) continue;
+      const dir=axis(before,shown.point);
+      if (scalar(g,dir)<.9 || scalar(g,dir)-scalar(before,dir)<.35 ||
+          dist(project(g,.1),end)<dist(before,end)+.19) continue;
+      return clamp((space-1.05)/.64)*(.58+.35*p.r.lay+.15*p.play.drive);
+    }
+    return 0;
   }
   function readGather(view,mem,attack,mates,defs,add) {
     const {self:p,clock,physics:F} = view, {t} = p;
@@ -2838,7 +2856,7 @@
       if (carryDir && !options.some(o => !o.blocked)) add('wait', .1, '收住重心，观察防守');
       // 看到对手真向接球侧迈出才提高反侧路线的价值。只选合法候选，封住的出口不能用。
       const shown=mem.presented;
-      if (own && shown && f-shown.at>=5 && f-shown.at<30 && !view.command && !p.busy) {
+      if (own && shown?.visible && f-shown.at<34 && !view.command && !p.busy) {
         const guard=defs.find(g=>g.id===shown.mark && g.visible);
         const cross=axis(shown.from,shown.point);
         if (guard && dist(guard,shown.from)>.2 && scalar(guard,cross)>1.15 &&
@@ -2934,34 +2952,52 @@
     const freeRim = own && d<2.65 && !attack.front.length && attack.crowd.length<2;
     view.relief = own && clock>2.2 && !freeRim && !view.command && !view.manualWall ? p.fatigue : 0;
     const looking = view.relief>.6;
-    // 护球间回了一点体力，仍先走位找角度，避免刚跨过门槛就把体力花在下一招上。
-    // 先看近筐接应，允许从最后一次下球开始展示，避免合球后只剩两三帧。
-    // 一次持球只试探一次，不替下一拍预订传球或突破。
+    // 低拍、转身或受撞可能让计划中的送球动作根本没有做出来。只把实际展示交给后续判断。
+    const lastShow=mem.presented;
+    if (own && lastShow && p.shown>.25 && f-lastShow.at<24) lastShow.visible=true;
+    // 此前高位递手已经过去，进入收步时可根据新站位再试探一次。
     function present(out,steps) {
-      if (mem.presented || mem.glance || p.post || p.dead || freeRim || view.command || view.manualWall ||
+      if (p.post || p.dead || freeRim || view.command || view.manualWall ||
           clock<=2.2 || view.plannedFake || out.command) return;
       const give=out.route==='offer', pick=out.route==='showPick', lift=out.kind==='finish';
       const drive=d<5.45 && (lift || steps || speed(p)>1.5 && scalar(p,h)>1.05);
       const probe=out.route==='angle' && speed(p)>1.35 && d<6.8;
       if (!(drive || give || pick || probe)) return;
+      if ((lastShow || mem.glance) && !(drive && (steps || lift) &&
+          (!lastShow || f-lastShow.at>58 && (!lastShow.drive || !lastShow.visible)))) return;
       const g=nearest(defs.filter(g=>g.visible && g.stun<.08 && dist(g,H)<d+.22),p);
       if (!g || dist(g,p)>(drive?3.1:2.72) || !drive && (dist(g,p)<1 || clock<3.2)) return;
-      const exits=mates.filter(q=>q.visible && q.ready && q.id!==view.planted && q.id!==view.requested &&
-        (give ? q.id===out.link?.mate && dist(q,p)<3.25 : room(defs,q,.14)>(drive?1.18:1.55)) &&
+      // 余光里刚刚确认的侧翼可以引导亮球，真传继续查本拍视野。护筐人本身压在线上时，
+      // 只要能从外肩绕过，仍能构成两难。第二人已覆盖就换一个接应点。
+      const downhill=drive && (steps || lift || d<4.85 && scalar(p,h)>2.65);
+      // 即将正面撞上，或球会从守将胸前经过时先护球。只放弃试探，不推迟终结或真传。
+      if (downhill && defs.some(m=>m.visible && dist(p,m)>1.55 && dist(p,m)<3.2 &&
+          dist(project(p,.24),project(m,.24))<.77)) return;
+      const exits=mates.filter(q=>(q.visible || downhill && q.age<=10) && q.ready &&
+        q.id!==view.planted && q.id!==view.requested &&
+        (give ? q.id===out.link?.mate && dist(q,p)<3.25 : room(defs,q,.14)>(downhill?1.05:drive?1.18:1.55)) &&
         dist(p,q)>(drive?1.05:give?1.4:2.1) && dist(p,q)<8.6 && dist(q,H)<8.25 &&
-        lane(p,q,defs,.16)>(drive?.47:.58) &&
+        (lane(p,q,defs,.16)>(drive?.47:.58) || downhill && lane(p,q,defs.filter(m=>m!==g),.16)>.66 &&
+          room(defs,q,.14)>1.4) &&
         Math.abs(h.x*(q.y-p.y)-h.y*(q.x-p.x))>.39*dist(p,q));
-      const q=exits.sort((a,b)=>dist(a,H)-dist(b,H))[0];
-      if (!q) return;
+      // 同时看到两个出口时，优先朝防守人的外肩送球，避免让他横穿自己的上篮路线。
+      const rank=q=>{
+        const side=h.x*(q.y-p.y)-h.y*(q.x-p.x);
+        const guard=h.x*(g.y-p.y)-h.y*(g.x-p.x);
+        return dist(q,H)+(downhill && side*guard<-.45 ? 2.1 : 0);
+      };
+      const q=exits.sort((a,b)=>rank(a)-rank(b))[0];
+      if (!q || downhill && dist(p,g)<1.46 && lane(p,q,[g],.13)<.46) return;
       const inside=drive && dist(q,H)<4.5;
-      if (!inside && !steps && !(give || pick || probe)) return;
-      const chance=inside || steps ? .10+.34*t.passIQ+.25*r.hnd+.19*p.play.create+.16*inside :
+      if (!inside && !downhill && !(give || pick || probe)) return;
+      const chance=inside || downhill ? .14+.34*t.passIQ+.25*r.hnd+.19*p.play.create+.14*inside+.12*p.play.drive :
         (give?.42:pick?.12:.015)+.2*p.play.create+.14*t.passIQ;
       if ((mem.passRoll*137)%1>=chance) return;
-      mem.presented={at:f,to:q.id,mark:g.id,from:xy(g),point:xy(q)};
+      mem.presented={at:f,to:q.id,mark:g.id,from:xy(g),point:xy(q),drive:downhill,
+        guards:defs.filter(m=>m.visible && dist(m,p)<3.6 && dist(m,H)<d+.35).map(m=>({id:m.id,...point(m)}))};
       out.offerBall={...xy(q),high:dist(q,H)<3 && q.r.dunk>.72};
-      out.look=xy(q); out.showLook=true;
     }
+    // 护球间回了一点体力，仍先走位找角度，避免刚跨过门槛就把体力花在下一招上。
     const saveHandle = looking || view.relief>0 && f<mem.outletUntil;
     // 运球未回手、硬直和站稳后都能转头。记忆只能引导视线，不能据此出球。
     function outletLook() {
@@ -3042,7 +3078,10 @@
           }
         }
       }
-      add('wait', keep ?? 1, '当前动作尚未结束');
+      // 把已经腾出的上篮空间与原来的改传候选同拍比较。护筐人扑回或轮转到位，立即复读。
+      const opening=own && p.busy==='layup' && !p.gathering?.pull && lastShow?.visible &&
+        f-lastShow.at<43 && !view.command ? soldLane(p,lastShow,defs,attack) : 0;
+      add('wait',(keep ?? 1)+opening,opening ? '防守抢向接应侧，沿让出的路线完成上篮' : '当前动作尚未结束');
       const out=finish(mem.focus || H);
       if (own && out.kind==='wait' && p.gathering?.left>.155 && !p.gathering.pull)
         present(out,true);
@@ -6095,9 +6134,9 @@
           st = states[i],
           a = p.action;
         // 上下步跨出后回看篮筐，不继续追着上一拍假投所晃过的防守人扭头。
-        st.eye.look = p.showBall || (c.kind==='upstep' || a?.kind==='uu' ? H : c.look);
+        st.eye.look = p.pose.showBall && p.showBall || (c.kind==='upstep' || a?.kind==='uu' ? H : c.look);
         // 顺下时肩膀要跟进攻路线，只跟当前看得见的方向，避免提前拧向身后的目标。
-        session.sight[i] = { angle: st.eye.gaze, aim:c.route==='roll' ? null : st.eye.goal, show: c.showLook };
+        session.sight[i] = { angle: st.eye.gaze, aim:c.route==='roll' ? null : st.eye.goal, show: c.showLook || !!p.pose.showBall };
         const o = (out[i] = A.zeroInp());
         // 只有实际开始送臂才中断原出手。球在离手前仍可被切掉。
         if (p === h && c.kind === 'pass' && c.route === 'dish' && send(p,G.players[c.to],c.pass,null,c)) continue;
