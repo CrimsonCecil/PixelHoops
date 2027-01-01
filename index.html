@@ -607,6 +607,7 @@ if (window.__API_BASE__ === location.origin) {
     (name === 'brain3' ? '-catch-pressure-0101-v2-lift-read-1' : '') +
     (['team3','brain3'].includes(name) ? '-rotation-0101-v1-rim-read-v1' : '') +
     (name === 'brain3' ? '-roll-window-0101-v1' : '') +
+    (['game','team3','team5','render','render5','main'].includes(name) ? '-highlight-0101-v1' : '') +
     (['main', 'audio', 'game'].includes(name) ? '-opening-sound-v5-classic1' : '');
   document.write('<script src="js/' + name + '.js?v=' + version + '"><\/script>');
 });
