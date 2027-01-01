@@ -6414,7 +6414,9 @@
       const stay = clamp((m.r.three - 0.62) / 0.3);
       const base = 0.7 + 0.52 * (1 - feet) + 0.58 * rim + GM.K.t3hSag * depth * p.tendency.help;
       const sag = arc ? base * (1 - 0.58 * stay) * (perimeter ? 0.48 : 1) : base;
-      const buffer = Math.min(Math.max(0.12, depth - 0.65), cut ? 1.18 + 0.24 * p.tendency.read : sag);
+      // 无球弱射手的射程与教练指定的收缩取较大值。已读到的反切仍交给抢内侧路线。
+      const drop = cut ? 0 : api.offBallDrop(p, m, depth, dist(mark, ball), plan);
+      const buffer = Math.min(Math.max(0.12, depth - 0.65), cut ? 1.18 + 0.24 * p.tendency.read : Math.max(sag, drop));
       // 预判好的外线防守人向传球线靠半步，脚步跟不上或对手已反切时先保内侧。
       const deny =
         arc && !cut && stay > 0.36 && depth > 6 && dist(mark, ball) > 2.4

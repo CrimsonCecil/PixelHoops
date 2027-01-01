@@ -6320,11 +6320,15 @@
     return 1 / (1 + K.aiLnFakeK * (pump ? L.beforePump ?? L.fake : L.fake));
   }
   function shotBias(opp) { return opp.r.three > .82 ? -.12 : opp.r.three < .5 ? .3 : 0; }
+  // 三人场领防和无球盯人共用射程判断。进入长两分即开始回收距离，中投点不沿用三分评价。
+  function outsideSlack(r, depth) {
+    return clamp((.68-r.three)/.23,0,1) * clamp((depth-5.75)/.95,0,1);
+  }
   // 只改大脑三人场的持球领防。按观察到的位置连续过渡中投和三分，避免跨线那一帧忽近忽远。
   function onBallGap(df, opp, gap, trend, depth) {
     const outer = clamp((depth - 5.65) / 1.1, 0, 1);
     const shot = lerp(opp.r.mid, opp.r.three, outer);
-    const ability = clamp(1.45 * (.76 - shot), -.24, .32);
+    const ability = clamp(1.45 * (.76 - shot), -.24, .32 + .36 * outsideSlack(opp.r, depth));
     const iq = clamp(.55 * df.r.def + .45 * (df.r.dcon ?? df.r.def), 0, 1);
     const read = (.62 + .46 * iq) * (1 - .35 * fat(df));
     const prior = K.aiGap * (ability - shotBias(opp)) * read;
@@ -18860,7 +18864,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, inoutStride, inoutBase, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, outsideSlack, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）
