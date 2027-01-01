@@ -10,7 +10,7 @@ const vm = require('node:vm');
   const G = { mode: 't3', time: 1, players, bpops: [{ pid: 2, key: 'pick', t0: 1 }, { pid: 5, key: 'pick', t0: 1 }] };
   const ctx = vm.createContext({
     G, $: (id) => columns[{ bcol0: 0, bcol1: 1 }[id]],
-    document: { createElement: () => ({ classList: { toggle() {} }, remove() {} }) },
+    document: { createElement: () => ({ style: {}, classList: { toggle() {} }, remove() {} }) },
     bTier: () => ({ t: 1, n: 'Badge' }), bHex: () => ''
   });
   vm.runInContext(main.slice(main.indexOf('  const bEls ='), main.indexOf('  const bEls5 =')) + '\nbpops();', ctx);

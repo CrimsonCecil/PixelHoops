@@ -81,7 +81,8 @@
     document.documentElement.style.setProperty('--bpx', Math.max(3, Math.round(s * 1.25)) + 'px');
     document.documentElement.style.setProperty('--bps', Math.max(2, Math.round(s * 0.75)) + 'px');
     document.documentElement.style.setProperty('--bpk', Math.max(2, Math.round(s)) + 'px');
-    if (screen === 'play' && managerMatch) fitBadgePops('pc', 'bcol', 'scol');
+    if (screen === 'play') fitBadgePops('pc', 'bcol', 'scol');
+    if (screen === 'play5') fitBadgePops('pc5', 'bcol5');
     camShift();
   }
   window.addEventListener('resize', layout);
@@ -2245,7 +2246,7 @@
     const tkl = TD ? '<div class="pctki"><div class="tkh"><b>主宰 · ' + TD.n + '</b><span>' + Math.ceil(pl.tkOn) + '秒</span></div><div class="tkg">' + ['全属性 +5', TD.n + '类 +20'].concat(TD.ab, ['体力消耗 -30%']).map((x) => '<i>' + x + '</i>').join('') + '</div></div>' : '';
     const sl = st && (is5 || G.mode === 't3') ? '<div class="pcs pcs5">' + [[st.pts, '分'], [st.fg + '/' + st.fga, '投'], [st.reb, '板'], [st.ast, '助'], [st.stl, '断'], [st.blk, '帽'], [st.tov, '误']].map((x) => '<b' + (x[0] === 0 ? ' class="z"' : '') + '>' + x[0] + '</b>' + x[1]).join('') + '</div>' : st ? '<div class="pcs"><b>' + st.pts + '</b>分<b>' + st.fg + '/' + st.fga + '</b>投<b>' + st.reb + '</b>板<b>' + st.blk + '</b>帽<b>' + st.stl + '</b>断</div>' : '';
     // V4.5 信息卡徽章行：档位配色的六边形图标，正在触发的徽章高亮；3V3/5V5 信息卡只显示属性（徽章触发时照常弹出）
-    const bl = is5 || G.mode === 't3' ? [] : bList(pl, false), hot = new Set((G.bpops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0 && G.players[x.pid] === pl).map((x) => x.key));
+    const bl = is5 || G.mode === 't3' ? [] : bList(pl, false), hot = new Set((G.bpops || []).filter((x) => badgeActive(x) && G.players[x.pid] === pl).map((x) => x.key));
     const sk = skRow(pl, is5);
     const brow = bl.length ? '<div class="pcb" data-testid="pc-badges">' + bl.map((x) => '<span class="tr' + x[1] + (hot.has(x[0]) ? ' hot' : '') + '" title="' + GM.BADGES[x[0]].name + '">' + bHex(x[0], x[1]) + '</span>').join('') + '</div>' : '';
     const name = '<canvas class="pc-face" width="48" height="48" aria-hidden="true"></canvas><b>' + a.name + '</b>', ovr = '<em class="' + vcl(a.ovr) + '">' + a.ovr + '</em>';
@@ -2307,6 +2308,43 @@
         if (col._bottom !== bottom) { col._bottom = bottom; col.style.setProperty('--pcard-bottom', bottom); }
       }
     });
+    const five = cardPrefix === 'pc5';
+    for (let i = 0; i < 2; i++) {
+      const col = $(colPrefixes[0] + i);
+      if (!col.childElementCount) { col._fit = col._first = col._last = null; continue; }
+      const stats = !five && $('scol' + i);
+      // 数据提示退场会下移自身高度的 30%，预留完整轨迹。
+      const statsEnd = stats?.childElementCount ? stats.offsetTop + stats.offsetHeight + Math.ceil(stats.lastElementChild.offsetHeight * .3) + 2 : 0;
+      const board = $(five ? 'sb5' : 'scorebar');
+      const start = Math.max(statsEnd, board.offsetTop + board.offsetHeight + 2, (parseFloat(bottoms[i]) || 0) + 2 * scale);
+      const buttons = $(five ? 'topbtns5' : 'topbtns');
+      const end = Math.min(stage.clientHeight, buttons.offsetTop > stage.clientHeight / 2 ? buttons.offsetTop : Infinity,
+        manager && $('gm-live').offsetHeight ? $('gm-live').offsetTop : Infinity) - 4;
+      const key = [start, end, stage.clientWidth, stage.clientHeight, scale, col.childElementCount].join('/');
+      if (key === col._fit && col._first === col.firstElementChild && col._last === col.lastElementChild) continue;
+      col._fit = key; col._first = col.firstElementChild; col._last = col.lastElementChild;
+      layoutBadgeColumn(col, start, end);
+    }
+  }
+  // 球员卡下方空间不足时，先将球员名移到图标旁，再分列。
+  function layoutBadgeColumn(col, start, end) {
+    const room = end - start, width = stage.clientWidth * .45;
+    col.classList.remove('dense', 'icons-only');
+    col.style.transform = '';
+    col.style.top = '';
+    const top = col.offsetTop;
+    if (col.offsetHeight > room || col.offsetWidth > width) {
+      col.classList.add('dense');
+      col.style.setProperty('--rows', col.childElementCount);
+      const gap = parseFloat(getComputedStyle(col).rowGap);
+      const row = (col.offsetHeight + gap) / col.childElementCount;
+      const rows = Math.max(1, Math.floor((room + gap) / row));
+      col.style.setProperty('--rows', Math.min(rows, col.childElementCount));
+      if (col.offsetWidth > width) col.classList.add('icons-only');
+    }
+    const ratio = Math.min(1, width / col.offsetWidth, Math.max(1, room) / col.offsetHeight);
+    if (ratio < 1) col.style.transform = 'scale(' + ratio + ')';
+    col.style.top = Math.max(start, Math.min(top, end - col.offsetHeight * ratio)) + 'px';
   }
   function pcards() {
     const t3 = G.mode === 't3', me = t3 && G.players[localSlot];
@@ -2905,10 +2943,18 @@
     return out;
   }
   const bHex = (k, t) => '<i class="bhex tr' + (t || 3) + '">' + (IC.has(k) ? IC.svg(k) : String((GM.BADGES[k] || {}).name || k)[0]) + '</i>';
-  // 徽章触发：每条约 1.8 秒，P1 左下 / P2 右下
+  // 徽章提示只读比赛时钟。保留同一徽章 2.5 秒的触发间隔。
   const bEls = new Map();
+  const BADGE_LIFE = 2.4, BADGE_FADE = .3;
+  const badgeActive = x => G.time >= x.t0 && G.time - x.t0 < BADGE_LIFE;
+  function badgeFade(el, x) {
+    const left = BADGE_LIFE - (G.time - x.t0);
+    if (left < BADGE_FADE) el.style.opacity = String(left / BADGE_FADE);
+    else if (el.style.opacity) el.style.opacity = '';
+  }
   function bpops() {
-    const L = (G.bpops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
+    const L = (G.bpops || []).filter(badgeActive), live = new Set();
+    let changed = false;
     for (const x of L) {
       const pl = G.players[x.pid], t3 = G.mode === 't3';
       const col = $('bcol' + (t3 ? pl?.tm : x.pid));
@@ -2916,6 +2962,7 @@
       const id = x.pid + x.key + x.t0.toFixed(3); live.add(id);
       let el = bEls.get(id);
       if (!el) {
+        changed = true;
         el = document.createElement('div');
         const special = x.key === 'signature';
         const badge = special ? { t: 3, n: x.name } : bTier(x);
@@ -2926,9 +2973,10 @@
         el.innerHTML = player + icon + '<span>' + (special ? escH(badge.n) : badge.n) + '</span>';
         col.appendChild(el); bEls.set(id, el);
       }
-      el.classList.toggle('out', G.time - x.t0 > 1.5);
+      badgeFade(el, x);
     }
-    for (const [id, el] of bEls) if (!live.has(id)) { el.remove(); bEls.delete(id); }
+    for (const [id, el] of bEls) if (!live.has(id)) { changed = true; el.remove(); bEls.delete(id); }
+    return changed;
   }
   // 数据大字反馈：信息卡下方弹「图标 +N」，约 1.8 秒
   const SPK = { pts: '分', reb: '板', ast: '助', stl: '断', blk: '帽' }, sEls = new Map();
@@ -2936,27 +2984,37 @@
     // 经理人模式只停画弹标，保留事件、统计以及旧节点清理。
     const events = G.mode === 't3' && PH.T3.T.manager ? [] : G.spops || [];
     const L = events.filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0), live = new Set();
+    let changed = false;
     for (const x of L) {
       const pl = G.players[x.pid], me = G.players[localSlot], col = pl && $('scol' + (G.mode === 't3' ? +(!!me && pl.tm !== me.tm) : x.pid));
       if (!col || !SPK[x.k]) continue;
       const id = x.pid + x.k + x.t0.toFixed(3); live.add(id);
       let el = sEls.get(id);
-      if (!el) { el = document.createElement('div'); el.className = 'spop k-' + x.k; el.innerHTML = '<i>' + SPK[x.k] + '</i><b>+' + x.n + '</b>'; col.appendChild(el); sEls.set(id, el); }
+      if (!el) {
+        changed = true;
+        el = document.createElement('div'); el.className = 'spop k-' + x.k; el.innerHTML = '<i>' + SPK[x.k] + '</i><b>+' + x.n + '</b>'; col.appendChild(el); sEls.set(id, el);
+      }
       el.classList.toggle('out', G.time - x.t0 > 1.5);
     }
-    for (const [id, el] of sEls) if (!live.has(id)) { el.remove(); sEls.delete(id); }
+    for (const [id, el] of sEls) if (!live.has(id)) { changed = true; el.remove(); sEls.delete(id); }
+    return changed;
   }
   // V3.9h 5V5 徽章弹出：按球员所属队放左右两列，芯片前带名字
   const bEls5 = new Map();
   function bpops5() {
-    const T = PH.T5.T, L = (G.bpops || []).filter((x) => G.time - x.t0 < 1.8 && G.time >= x.t0 && G.players[x.pid]), live = new Set();
+    const T = PH.T5.T, L = (G.bpops || []).filter((x) => badgeActive(x) && G.players[x.pid]), live = new Set();
+    let changed = false;
     for (const x of L) {
       const id = x.pid + x.key + x.t0.toFixed(3), pl = G.players[x.pid], t = pl.tm === 1 ? 1 : 0; live.add(id);
       let el = bEls5.get(id);
-      if (!el) { el = document.createElement('div'); el.className = 'bchip'; el.style.setProperty(t ? 'border-right-color' : 'border-left-color', T.tm && T.tm[t] ? T.tm[t].col.ui : ''); const b = bTier(x); el.className = 'bchip tr' + b.t; el.innerHTML = bHex(x.key, b.t) + '<span><small>' + ((pl.a || pl.arch).name) + '</small>' + b.n + '</span>'; $('bcol5' + t).appendChild(el); bEls5.set(id, el); }
-      el.classList.toggle('out', G.time - x.t0 > 1.5);
+      if (!el) {
+        changed = true;
+        el = document.createElement('div'); el.className = 'bchip'; el.style.setProperty(t ? 'border-right-color' : 'border-left-color', T.tm && T.tm[t] ? T.tm[t].col.ui : ''); const b = bTier(x); el.className = 'bchip tr' + b.t; el.innerHTML = bHex(x.key, b.t) + '<span><small>' + ((pl.a || pl.arch).name) + '</small>' + b.n + '</span>'; $('bcol5' + t).appendChild(el); bEls5.set(id, el);
+      }
+      badgeFade(el, x);
     }
-    for (const [id, el] of bEls5) if (!live.has(id)) { el.remove(); bEls5.delete(id); }
+    for (const [id, el] of bEls5) if (!live.has(id)) { changed = true; el.remove(); bEls5.delete(id); }
+    return changed;
   }
   function drawFloats() {
     // 浮字（互相避让，避开 LED 横幅）
@@ -3022,7 +3080,8 @@
     if (screen !== 'play') { for (const d of fpool) d.style.display = 'none'; return; }
     const train = G.mode === 'train', t3 = G.mode === 't3', local = G.players[matchConfig ? localSlot : 0];
     if (frameN % 10 === 0 || t3 && opts.info === 'show' && (pcards.local !== local || pcards.opponent !== PH.T3.cardOpponent(local))) pcards();
-    bpops(); spops();
+    const badgesChanged = bpops();
+    if (spops() || badgesChanged) fitBadgePops('pc', 'bcol', 'scol');
     if (G.score[0] !== lastS0) { lastS0 = G.score[0]; $('s0').textContent = lastS0; }
     if (G.score[1] !== lastS1) { lastS1 = G.score[1]; $('s1').textContent = lastS1; }
     const ft = G.phase === 'ft' ? G.ft : null;
@@ -3522,7 +3581,9 @@
     set5('h5sc', T.phase === 'live' && T.sclock <= T.gclock ? String(Math.max(0, Math.ceil(T.sclock))) : T.phase === 'inb' ? '24' : '--');
     $('h5sc').classList.toggle('low', T.phase === 'live' && T.sclock < 5 && T.sclock <= T.gclock);
     for (let i = 0; i < 2; i++) $('h5t' + i).classList.toggle('ball', T.off === i && T.phase !== 'over');
-    PH.box5.toast(T.time); bpops5(); fdRender();
+    PH.box5.toast(T.time);
+    if (bpops5()) fitBadgePops('pc5', 'bcol5');
+    fdRender();
     if (isTouch && T.hum >= 0) { const off = T.off === T.hum; set5('tb1', off ? '投篮' : '抢断'); set5('tb2', off ? '传球' : '切人'); set5('tb3', off ? '背打' : '防守'); set5('tbalt', '犹豫步'); show('tbalt', !!(off && T.ctl && T.ctl.hasBall)); }
     if (T.phase === 'over' && !over5Shown && T.phaseT > 2) { over5Shown = true; showOver5(); }
   }
