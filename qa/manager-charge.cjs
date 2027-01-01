@@ -9,7 +9,9 @@ function chargeTrial(PH, cfg={}, draw) {
   T3.start({...config,slots,opening:[0,0],brain:cfg.brain!==false,replay:false,fouls:mode!=='off'},mode==='ordinary'?null:bench);
   if(G.intro)game.introEnd();
   Object.assign(G,{time:10,phase:'live',off:0,chk:null,needClear:mode==='clear',banner:null,shotClock:15,bumpT:-10});
-  const [p,,,d]=G.players,y=cfg.finish?10.3:mode==='arc'?11.6:7.4,r=cfg.finish ? .82 : K.bdR-.01;
+  const [p,,,d]=G.players;
+  const y=cfg.finish==='dunk'?9.4:cfg.finish?10.3:mode==='arc'?11.6:7.4;
+  const r=cfg.airLay ? 2.1 : cfg.finish==='dunk' ? .79 : cfg.finish ? .82 : K.bdR-.01;
   const spots=[[0,y-r],[-5,7],[5,7],[0,y],[-5,8],[5,8]];
   G.players.forEach((q,i)=>Object.assign(q,{x:spots[i][0],y:spots[i][1],vx:0,vy:0,vz:0,z:0,action:null,hasBall:q===p,stun:0,cd:0,
     face:q.tm?-Math.PI/2:Math.PI/2,stance:false,knock:null,speed:0}));
@@ -22,29 +24,43 @@ function chargeTrial(PH, cfg={}, draw) {
   if(mode==='protected') d.bodyGuardUntil=11;
   if(mode==='air'){d.z=.3;d.vz=1;}
   if(mode==='post')p.post=true;
-  Object.assign(G.ball,{state:'held',holder:p.id,x:p.x,y:p.y,z:1,lastTouch:p.id,dead:false});
+  const carrier=cfg.runner?G.players[1]:p;
+  p.hasBall=!cfg.runner;carrier.hasBall=true;
+  if(mode==='screen')p.screen3=true;
+  Object.assign(G.ball,{state:'held',holder:carrier.id,x:carrier.x,y:carrier.y,z:1,lastTouch:carrier.id,dead:false});
   const stats=()=>[G.stats[0].pf||0,G.stats[0].tov,G.stats[0].fga,G.stats[0].fta||0,G.stats[3].pf||0];
   game.seed(seed);
   const pad=G.players.map(()=>A.zeroInp());
   Object.assign(pad[0],{my:1,sprint:true,post:mode==='post'});
-  // 收步第一拍撞上已占位的防守人，随后防守人向左离开。
-  if(cfg.finish) game._dbg.startFinish(p,{mx:0,my:1,finishPick:{v:'normal'}},'planned','a1');
+  // 从不同距离起步，分别在收步与离地后接触站定防守人。
+  if(cfg.finish==='dunk') game._dbg.startDunk(p,game._dbg.finPlan(p),'a2','side',1);
+  else if(cfg.finish) game._dbg.startFinish(p,{mx:0,my:1,finishPick:{v:'normal'}},'planned','a1');
+  if(mode==='loose'){
+    carrier.hasBall=false;
+    Object.assign(G.ball,{state:'loose',holder:-1,noPick:.4});
+  }
+  if(mode==='shoot'){
+    game._dbg.startShot(carrier,{},'a1');
+    pad[carrier.id].a1=true;
+  }
   const a=p.action;
   function step(){
     if(cfg.finish) pad[0][a.btn]=a.inSteps||(a.type==='layup'&&a.t+1/120<a.ideal);
     A.step(pad,1/60);
   }
   step();
-  const result={key,def,mode,seed,speed,called:!!G.foulStop?.charge,offender:G.foulStop?.offender,victim:G.foulStop?.id,fall:d.knock==='fall'};
+  if(cfg.airLay)for(let i=1;i<60&&!a.cHit&&!a.cAir&&G.phase==='live';i++)step();
+  const result={key,def,mode,seed,speed,action:a?.type,runner:!!cfg.runner,called:!!G.foulStop?.charge,offender:G.foulStop?.offender,victim:G.foulStop?.id,fall:d.knock==='fall'};
+  draw?.(0,G);
   if(cfg.finish){
     result.checked=a.chargeChecked;
+    result.airFirst=!!a.cAir&&!a.cHit&&p.z>.05;
     result.body=a.foulContact;
     Object.assign(pad[3],{mx:-1,sprint:true});
-    for(let f=1;f<100&&G.phase==='live';f++)step();
+    for(let f=1;!draw&&f<100&&G.phase==='live';f++)step();
     result.defenderX=d.x;
     result.arm=!!a.shotTouches?.[d.id]?.side;
   }
-  draw?.(0,G);
   for(let f=1;f<=125&&(draw||result.called&&!result.caught);f++){
     T3.tick(1/60,{});
     if(G.phase==='check'&&!result.restart){
@@ -54,6 +70,7 @@ function chargeTrial(PH, cfg={}, draw) {
     draw?.(f,G);
   }
   result.stats=stats();
+  result.carrierStats=[G.stats[carrier.id].pf||0,G.stats[carrier.id].tov];
   return result;
 }
 if(typeof module!=='undefined'){
@@ -68,16 +85,35 @@ if(typeof module!=='undefined'){
     assert.deepEqual(clear.stats,[0,0,1,0,0],'未吹的合法收步接触不能在出手时反吹防守犯规');
     assert(called.checked&&called.called&&called.caught>called.restart);
     assert.deepEqual(called.stats,[1,1,0,0,0]);
-    for(const cfg of [{},{key:'giannis'},{def:'curry'},{brain:false},{speed:2.8},...['side','late','rush','turn','retreat','protected','off','ordinary','clear','air','arc','post'].map(mode=>({mode}))]){
+    // 同速度同站位换人，控球化解与强行冲筐应当拉开。所有被吹的无球队员自行记账。
+    function callsFor(cfg){
       const rows=Array.from({length:48},(_,i)=>chargeTrial(PH,{...cfg,seed:713+i*9037}));
       const calls=rows.filter(r=>r.called);
       console.log(cfg,calls.length,rows.length,calls[0]?.seed,rows.find(q=>!q.called)?.seed);
-      if(cfg.mode||cfg.speed)assert.equal(calls.length,0,JSON.stringify(cfg));
-      else assert(calls.length>0&&calls.length<rows.length,'强撞仍应有吹罚与未吹两种结果');
       for(const r of calls){
         assert(r.fall&&r.offender===0&&r.victim===3&&r.side===1&&r.reason==='进攻犯规'&&r.caught>r.restart, JSON.stringify(r));
         assert.deepEqual(r.stats,[1,1,0,0,0]);
+        if(cfg.runner)assert.deepEqual(r.carrierStats,[0,0]);
       }
+      if(cfg.airLay)assert(rows.every(r=>r.airFirst&&r.body==null),'离地接触只登记一次，未吹不得反记阻挡');
+      if(cfg.finish)assert(rows.every(r=>r.action===cfg.finish && r.checked));
+      return calls.length;
+    }
+    const guard=callsFor({key:'curry',def:'trae'}),power=callsFor({key:'lebron',def:'trae'});
+    assert(guard<power/2&&power>0,'后卫间运球冲撞应少于强行突破');
+    assert(callsFor({key:'curry'})<callsFor({key:'lebron'}));
+    const setup={key:'lebron',def:'jgreen'};
+    for(const finish of ['layup','dunk'])assert(callsFor({...setup,finish})>24);
+    assert(callsFor({...setup,finish:'layup',airLay:true})>24);
+    assert(callsFor({key:'lebron',runner:true})>0);
+    assert.equal(callsFor({key:'lebron',runner:true,speed:2.8}),0);
+    for(const mode of ['screen','loose','late','shoot','clear','ordinary','off']){
+      assert.equal(callsFor({key:'lebron',runner:true,mode}),0,mode);
+    }
+    for(const cfg of [{},{key:'giannis'},{def:'curry'},{brain:false},{speed:2.8},...['side','late','rush','turn','retreat','protected','off','ordinary','clear','air','arc','post'].map(mode=>({mode}))]){
+      const calls=callsFor(cfg);
+      if(cfg.mode||cfg.speed)assert.equal(calls,0,JSON.stringify(cfg));
+      else assert(calls>0&&calls<48,'强撞仍应有吹罚与未吹两种结果');
     }
   }
 }
