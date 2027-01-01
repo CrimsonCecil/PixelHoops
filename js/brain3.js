@@ -595,6 +595,10 @@
     const ability = Math.max(q.r.lay, q.r.dunk, 0.96 * q.r.sdunk);
     const finish = 0.48 * ability + 0.27 * q.lift + 0.25 * q.hands;
     const leading = clamp((read - 0.4) / 0.5);
+    // 远端高速直切时，能看清线路的传球人可多领一步。不给横切、背筐或手控接球人改线。
+    const sprintCut = !p.gathering && !requested && !q.human && q.visible && q.ready &&
+      depth >= 3.55 && depth < 5.7 && run > 4 && run > .91 * speed(q) && q.y < H.y;
+    const leadSkill = sprintCut ? clamp((Math.min(read,t.accuracy)-.67)/.22) : 0;
     const pocket = depth < 3.65 && length > 3.1;
     const front =
       pocket &&
@@ -618,6 +622,8 @@
       let { duration, ap } = F.passFlight(t, length, kind);
       if (oop) {
         duration = Math.max(duration, 0.44);
+        // 预留接球手提前碰到球的时间，仍要按实际速度能跑到，球飞行全程重新验线。
+        if (leadSkill) duration += leadSkill*clamp((depth-1.35)/run+.06-wind-duration,0,.14);
         ap = F.alleyArc(ap, duration);
       }
       let arrival = wind + duration, eta = Math.min(arrival, 0.78), turnLead = 0;
@@ -626,6 +632,11 @@
         Math.min(eta * (0.51 + 0.43 * leading), 2.85 / Math.max(1, speed(q)));
       const beyond = !cut && !lob && arcMeet(q,arrival,t.vision,F);
       let foot = beyond || offset(project(q, lead), towards, oop ? 0.17 : lob ? 0.43 : 0);
+      if (leadSkill && (oop || bounce)) {
+        const travel = Math.min(depth-(oop?1.25:1.8), run*eta);
+        const aim = offset(q,towards,travel);
+        foot = {x:foot.x+(aim.x-foot.x)*leadSkill, y:foot.y+(aim.y-foot.y)*leadSkill};
+      }
       // 向底角横跑时，常规提前量可能刚好落在线内。沿实际跑向多领半步，
       // 只在可达且传线、接应空间足够时才送到弧外，继续由接球队员自己配步。
       if (!beyond && !cut && !lob && !oop && !requested && q.visible && q.ready && !q.human &&
@@ -874,7 +885,7 @@
         laneRisk = 0.3 * clamp((1.06 - separation) / 0.65);
       const guarded = rimGuarded(defs, foot);
       const alley = oop
-        ? { ...foot, quality, vision: read, finish, duration, pressure, lane: laneRisk, heat, run, into: run, planted: guarded }
+        ? { ...foot, quality, vision: read, finish, duration, sprint: !!leadSkill, pressure, lane: laneRisk, heat, run, into: run, planted: guarded }
         : null;
       // 空接只在起跳前有脚步碰撞。之后的防守由传球轨迹、接球空间和空中对抗共同判断。
       const strideTime = oop && roller ? Math.max(.08, arrival-F.alleyLead(q.jump)) : eta;

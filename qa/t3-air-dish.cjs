@@ -83,6 +83,21 @@ for (const [source, tap] of [['shot'], ['layup'], ['dunk'], ['layup', true]]) {
   }
   console.log(`PASS: 3V3 ${tap ? '点按 ' : ''}${source} 第 ${frame} 帧自然离手；该帧按 A/B/Y/RB+B 改传成功，离手后无法撤回。`);
 }
+// 同一人从正常时段持到最后一个可传帧。决策看见的前摇必须等于真实送臂时长。
+for(const delay of [.15,.30,.40,.45,28/60]){
+  const {PH,T3,A,P,h}=stage(5,true), held={...A.zeroInp(),a1:true}, a=h.action;
+  for(let n=0;n<120&&h.hasBall&&(a.inSteps||a.t+1e-6<delay);n++)T3.tick(1/60,{0:held});
+  assert(h.hasBall&&h.z>0&&!a.released);
+  const preview=PH.AirPass.prep(h,P[1]).windup;
+  T3.tick(1/60,{0:{...held,mx:1,pass:true}});
+  assert.equal(h.action?.targetId,1);
+  assert.equal(h.action.releaseAt,preview);
+  if(delay>.45)assert(preview<.075);
+  for(let n=0;n<25&&!T3.T.pass;n++)T3.tick(1/60,{0:A.zeroInp()});
+  assert(h.z>0&&T3.T.pass?.to===P[1]);
+  for(let n=0;n<60&&!P[1].hasBall;n++)T3.tick(1/60,{0:A.zeroInp()});
+  assert(P[1].hasBall);
+}
 function commit(source, lvl, withTape = false) {
   const f = stage(5, true, lvl, source, withTape), { G, T3, A, h } = f;
   const hold = { ...A.zeroInp(), [source === 'dunk' ? 'a2' : 'a1']: true };

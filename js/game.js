@@ -18327,11 +18327,14 @@
     return target && a.t <= saved.until + 1e-8 ? saved : null;
   }
   // 选线和送臂共用转肩时间。预估只读场上姿态，不启动动作也不抽取传球误差。
+  // 空中送臂必须赶在落地前。读传线与执行改传共用这一拍，收步仍走完整收球时间。
+  const dishReleaseTime = (p, windup) => Math.min(windup, Math.max(1 / 60, airTimeLeft(p) - 1 / 60));
   function dishPrep(p, to) {
     const skill = dishSkill(p), { quality } = skill;
     const face0 = p.face + (p.pose.yaw || 0), angle = Math.atan2(to.y - p.y, to.x - p.x), turn = dishAngle(angle - face0);
     const windup = K.dishQuick + K.dishGather * (1 - quality) + Math.abs(turn) / Math.PI * 0.035;
-    return { ...skill, face0, turn, windup };
+    const flyingLay = p.action?.type === 'layup' && !p.action.inSteps && p.z > 0;
+    return { ...skill, face0, turn, windup: flyingLay ? dishReleaseTime(p, windup) : windup };
   }
   // 弱侧短传沿底线一侧伸臂。观察时只估计惯性和伸臂范围，实际出球始终以手掌为准。
   function wrapStart(p, to, wind) {
@@ -18371,8 +18374,8 @@
     }
     let releaseAt = windup;
     const fromAir = !original.inSteps && (p.z > 0 || !!original.jumped);
-    if (fromAir) {   // 按剩余腾空时间缩短收球，离手后的送腕仍然完整
-      releaseAt = Math.min(releaseAt, Math.max(1 / 60, airTimeLeft(p) - 1 / 60));
+    if (fromAir && original.type !== 'layup') {   // 扣篮要先由关键帧得到当前速度
+      releaseAt = dishReleaseTime(p, windup);
     }
     const a = { type: 'airPass', source: original.type, targetId: to.id, inGather: !!original.inSteps, fromAir, side, style, quality, tier,
       late: original.type === 'shot' ? dishLate(original, prep) : Number(timing === 2),
