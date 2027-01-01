@@ -3490,33 +3490,58 @@
     const base = K.foulCharge - K.foulChargeSlope * Math.max(0, edge - K.foulChargeEdge);
     return clamp(base * chargeSet(df, pl) * Math.max(0, 1 + K.foulChargeIQ * (read - 0.65)) * bk(df, 'clamps', K.foulChargeBdg), 0, 1);
   }
-  // 经理人地面强撞。按进攻人自身的冲入速度归责，防守人随退仍可占位，迎面扑上或刚横切进来的除外。
-  function driveCharge(pl, df, nx, ny) {
-    if (G.mode !== 't3' || !PH.T3?.T?.manager || !pl.hasBall || pl.post || pl.z > .05 ||
-        df.z > .05 || df.action?.type === 'block' || df.stun > 0 || pl.stun > 0 ||
+  // 经理人按冲撞方式分配风险。吨位含力量与推土机，持球时才考虑控球化解。
+  function chargePower(pl) {
+    return clamp(1.4 * (powOf(pl) - .8) + .6 * (pl.r.str - .5), 0, 1);
+  }
+  function managerChargeOdds(pl, df, a, odds, speed, runner) {
+    const power = chargePower(pl), pace = clamp(1.06 + .06 * (speed - 3.6), 1.06, 1.26);
+    if (a?.type === 'layup' || a?.type === 'dunk') {
+      return Math.min(.96, odds * pace * (1 + .8 * power));
+    }
+    if (runner) return Math.min(.9, odds * pace * (.85 + .55 * power));
+    const control = clamp((pl.r.hnd - .6) * 4, 0, 1);
+    const lightPair = clamp((1 - Math.max(powOf(pl), powOf(df))) * 5, 0, 1);
+    const risk = lerp(.74 - .46 * control - .22 * lightPair, 1.42, power);
+    return Math.min(.92, odds * pace * risk);
+  }
+  // 正面强撞共用占位检查。上扣动作计入进攻方动量，空中上篮只认站稳的防守人。
+  function driveCharge(pl, df, nx, ny, runner = false) {
+    if (G.mode !== 't3' || !PH.T3?.T?.manager || pl.post || df.z > .05 ||
+        df.action?.type === 'block' || df.stun > 0 || pl.stun > 0 ||
         bodyProtected(pl) || bodyProtected(df)) return false;
+    const a = pl.action, finish = a?.type === 'layup' || a?.type === 'dunk';
+    const airLay = a?.type === 'layup' && !a.inSteps;
+    if (!airLay && pl.z > .05 || airLay && Math.hypot(df.vx, df.vy) >= 1) return false;
+    if (runner) {
+      const holder = G.ball.state === 'held' && G.players[G.ball.holder];
+      if (!holder?.hasBall || TM(holder) !== TM(pl) || holder === pl || holder.action && holder.action.type !== 'move' ||
+          a || pl.screen3 || df.screen3 || pl.box || df.box) return false;
+    } else if (!pl.hasBall) return false;
     const into = pl.vx * nx + pl.vy * ny, retreat = df.vx * nx + df.vy * ny;
     const speed = Math.hypot(pl.vx, pl.vy), impact = into - retreat;
-    if (into < 3.6 || impact < K.bdFallV || into < .70 * speed || retreat < -Math.min(1.6, .35 * into) ||
+    const mass = finish ? 1 + .4 * chargePower(pl) : 1;
+    if (into * mass < 3.6 || impact * mass < K.bdFallV || into < .70 * speed || retreat < -Math.min(1.6, .35 * into) ||
         -(nx * Math.cos(df.face) + ny * Math.sin(df.face)) < .55) return false;
     // 沿当前速度回推 0.1 秒，确认防守人的躯干已在突破路径内。
     const cross = (x, y) => (x * pl.vy - y * pl.vx) / speed;
     const side = cross(df.vx, df.vy);
     if (Math.abs(side) > 3.6 || Math.abs(cross(df.x - pl.x, df.y - pl.y) - .1 * side) > .7) return false;
-    const a = pl.action;
-    return charge(pl, df, a, a?.type === 'dunk' ? pl.r.dunk : pl.r.lay, into);
+    return charge(pl, df, a, a?.type === 'dunk' ? pl.r.dunk : pl.r.lay, into, runner);
   }
-  function charge(pl, df, a, driveRating = pl.r.lay, driveSpeed = 0) {
+  function charge(pl, df, a, driveRating = pl.r.lay, driveSpeed = 0, runner = false) {
     const airDunk = a?.type === 'dunk' && !a.inSteps && !!a.dkLaunch;
     if (!foulsOn(pl, airDunk || driveSpeed > 0) || a?.chargeChecked || airDunk && airDunkDefense(pl, df, a)?.kind !== 'set') return false;
     const odds = chargeOdds(pl, df, driveRating);
     if (a && (!driveSpeed || odds > 0)) a.chargeChecked = true;
-    // 地面强撞按自身冲入速度加权，防守意识、力量差和合理冲撞区继续由 chargeOdds 统一处理。
-    const p = driveSpeed ? Math.min(.88, odds * clamp(1.06 + .06 * (driveSpeed - 3.6), 1.06, 1.26)) : odds;
+    const manager = G.mode === 't3' && PH.T3?.T?.manager;
+    const p = manager ? managerChargeOdds(pl, df, a, odds, driveSpeed, runner) : odds;
     if (p <= 0 || rnd() >= p) return false;
     G.stats[pl.id].pf = (G.stats[pl.id].pf || 0) + 1;
     pl.action = null;
-    looseBall(G.ball, pl.vx * 0.25, pl.vy * 0.25, 0, pl.id);
+    const carrier = runner ? G.players[G.ball.holder] : pl;
+    if (runner) carrier.action = null;
+    looseBall(G.ball, carrier.vx * .25, carrier.vy * .25, 0, carrier.id);
     foulFall(df, pl);
     stopForFoul({ id: df.id, charge: true, offender: pl.id });
     return true;
@@ -4413,7 +4438,9 @@
     const nx = dx / d, ny = dy / d;
     if ((nx * mx + ny * my) / ml < 0.25) return;
     if (air) a.cAir = true; else a.cHit = true;
-    if (!air && driveCharge(f, o, nx, ny)) return;
+    const checkedBefore = a.chargeChecked;
+    if ((!air || airLay) && driveCharge(f, o, nx, ny)) return;
+    const checkedHere = !checkedBefore && a.chargeChecked;
     const sp = air ? 5 : ml, dk = a.type === 'dunk';
     // V4.5 反向对抗：对抗值大幅占优 → 被撞倒的是防守人（倒地 / 踉跄），终结照常完成；接近时走下面原来的逻辑
     if (K.ctThruP > 0 || K.ctThruPM > 0) {
@@ -4443,7 +4470,7 @@
       return;
     }
     // 收步已判过的合法冲撞不能在出手时反吹阻挡。后续空中身体接触和打手仍独立记录。
-    if (air || !a.chargeChecked) a.foulContact = o.id;
+    if (air ? !checkedHere : !a.chargeChecked) a.foulContact = o.id;
     // 略去重复的撞退或挤偏，起跳后仍有出手干扰、盖帽和犯规判定。
     if (adv > -0.25 ? bodyProtected(f) || bodyProtected(o) : !guardBodyLoss(f)) return;
     if (air && dk && f.z > 0.15) {
@@ -17088,6 +17115,8 @@
         const adv = (Math.log(Pm / Po) * K.bdLog + K.bdFat * (fatOf(mv) - fatOf(ot)) + (mv.box ? K.bdStA : 0) - (ot.box ? K.bdStB : 0) + K.bdSpd * (vn - 3) / 3 + (rnd() + rnd() + rnd() - 1.5) * K.bdRnd) * fz;
         const A = Math.abs(adv), win = adv >= 0 ? mv : ot, los = win === mv ? ot : mv, sgn = los === ot ? s : -s;
         bodyCost(win, I * 0.6, false, win === df ? resistCost(df, hd) : 1); bodyCost(los, I, A >= K.bdT1, los === df ? resistCost(df, hd) : 1);
+        // 无球仅处理进攻跑动方主动撞赢的对抗。掩护、卡位和非持球回合不归这里。
+        if (!hd && mv === win && A >= K.bdT1 && TM(mv) === G.off && driveCharge(mv, ot, s * nx, s * ny, true)) return;
         // 收步由 finContact 判定，运球冲撞在胜负反馈前只判一次。
         if (hd && (!hd.action || hd.action.type === 'move') && driveCharge(hd, df, hd === a ? nx : -nx, hd === a ? ny : -ny)) return;
         if (A < K.bdT1) {
