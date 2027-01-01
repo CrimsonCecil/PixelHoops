@@ -311,7 +311,7 @@
       const skill=clamp(.45*p.tendency.read+.35*p.r.dcon+.2*p.tendency.vision,0,1);
       let eye=eyes[p.id];
       if (!eye || eye.player!==p || eye.ctrl!==p.ctrl || eye.at>G.time || G.time-eye.at>.2)
-        eye=eyes[p.id]={player:p,ctrl:p.ctrl,angle:PH.headYaw(p),at:G.time,seen:[]};
+        eye=eyes[p.id]={player:p,ctrl:p.ctrl,angle:PH.headYaw(p),at:G.time,since:G.time,seen:[]};
       const dt=clamp(G.time-eye.at,0,.05);
       eye.at=G.time;
       const focus=T.cover?.helper===p || T.show?.d===p || T.dbl?.p===p;
@@ -681,7 +681,7 @@
     const brain = o.brain === undefined ? !!PH.Brain3 : o.brain === true;
     T.brain = brain ? PH.Brain3.create({
       G, T, A, GM, go, meetInput, send, airOutlet, bt, plant, canScreen, screenHit, clearPick, pressJumpShot, jumperDelay,
-      benchFor, guardRead, readCut, canTakeBall, canReadHelp, shortSpots, passFlight, groundWindup, handoffAim, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
+      benchFor, guardRead, readCut, offBallDrop, canTakeBall, canReadHelp, shortSpots, passFlight, groundWindup, handoffAim, passPoint, alleyArc, alleyLead, alleyEndZ, playerCall, pickHandler,
       postMixWeights, postMixStep
     }) : null;
     const teamControl = o.teamControl === true && !!o.slots[o.local];
@@ -5573,6 +5573,21 @@
     const via = readCut(p, prior, track, guardRead(p, h), benchFor(p.tm)?.plan.defense);
     return via && dist(via, target) < dist(p, target) - .3 ? via : target;
   }
+  // 弱射手站远时守住他到篮筐的路线。只读本次看到的人球位置，靠近持球人时缩小让距，留出延误和交接的脚步。
+  function offBallDrop(p, m, depth, toBall, policy) {
+    const slack = A.outsideSlack(m.r, depth);
+    if (!slack) return 0;
+    const read = .42*p.tendency.read + .33*p.r.dcon + .25*p.tendency.help;
+    const away = clamp((toBall-1.8)/3,0,1);
+    const deep = Math.max(0,depth-7);
+    const cover = policy==='arc' ? .45 : policy==='rim' ? 1.15 : 1;
+    const time = T.clock ? clamp((G.shotClock-1.5)/2,0,1) : 1;
+    // 开球先读第一步，不能所有人看见弱射手就同时全速回退。队内倒球不重置观察。
+    const age = G.time - (T.brain.guardEyes[p.id]?.since ?? -Infinity);
+    const ready = clamp((age-guardDelay(p))/.23,0,1);
+    const room = 1.22 + .72*read + away*(.94+deep) + (1-away)*Math.min(.58,deep);
+    return slack * cover * time * Math.min(depth-3.95,lerp(1.16,room,ready));
+  }
   // 盯无球切入先抢到篮筐与人之间的下一步。两套经理人共用可见运动信息，
   // 不看对手的战术指令、传球目标或下一帧。横移拉开时交回原来的外线跟防。
   function readCut(p, m, track, ball, policy) {
@@ -6070,6 +6085,11 @@
     const lead = chase ? Math.min(.15, (left-1)/inward) :
       left>4.6 && inward<.8 && m.r.three>=.69 && Math.hypot(track.vx,track.vy)>2.4 ? .12*t.read : 0;
     const home = { x:track.x + dx*sag + track.vx*lead, y:track.y + dy*sag + .5 + track.vy*lead };
+    // 同伴延误或补位时，无关的第三人仍按原对位的射程防守。接手和轮转不改道。
+    if (T.brain && !G.needClear && !chase && C?.next !== p && (T.show || C)) {
+      const drop = offBallDrop(p,m,left,dist(track,guardRead(p,h)),coach?.plan.defense);
+      if (drop > dist(home,track)) return go(p,track.x+dx*drop/left,track.y+dy*drop/left,false);
+    }
     const target = C?.next === p ? rotationTarget(p, h, home) : home;
     return go(p, target.x, target.y, chase || C?.next === p && t.help > 0.66);
   }
