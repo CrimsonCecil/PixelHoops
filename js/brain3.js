@@ -6415,8 +6415,8 @@
       const base = 0.7 + 0.52 * (1 - feet) + 0.58 * rim + GM.K.t3hSag * depth * p.tendency.help;
       const sag = arc ? base * (1 - 0.58 * stay) * (perimeter ? 0.48 : 1) : base;
       // 无球弱射手的射程与教练指定的收缩取较大值。已读到的反切仍交给抢内侧路线。
-      const drop = cut ? 0 : api.offBallDrop(p, m, depth, dist(mark, ball), plan);
-      const buffer = Math.min(Math.max(0.12, depth - 0.65), cut ? 1.18 + 0.24 * p.tendency.read : Math.max(sag, drop));
+      const drop = cut ? null : api.offBallDrop(p, m, depth, dist(mark, ball), plan);
+      const buffer = Math.min(Math.max(0.12, depth - 0.65), cut ? 1.18 + 0.24 * p.tendency.read : Math.max(sag, drop?.gap ?? 0));
       // 预判好的外线防守人向传球线靠半步，脚步跟不上或对手已反切时先保内侧。
       const deny =
         arc && !cut && stay > 0.36 && depth > 6 && dist(mark, ball) > 2.4
@@ -6426,7 +6426,8 @@
       const cost = dist(p, spot) / (3.6 + 3 * feet) + 0.28 * (1 - sense) + 0.21 * (1 - reach);
       const leave = danger * (0.58 + 0.3 * sense) + (perimeter && arc ? 0.31 : 0) - 0.18 * rim;
       const hold = previous?.h === h && previous.helper === p;
-      const help = cost + leave - (hold ? 0.19 + 0.17 * p.r.dcon : 0);
+      // 只在原有协防候选内排序。让出无投射点的代价较低，赶不到、看不见仍不能接管。
+      const help = cost + leave - .23*(drop?.help ?? 0) - (hold ? 0.19 + 0.17 * p.r.dcon : 0);
       const guarding = hold && !previous.trail && dist(p,h) <= take;
       const available = p.ctrl === 'cpu' && !p.stun && api.canReadHelp(p,h) &&
         (free(p) || hold && blocking(p) || atRim && guarding && swiping(p));
