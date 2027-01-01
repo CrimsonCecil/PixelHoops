@@ -3546,19 +3546,22 @@
     const world = ([x,y,z]) => [pl.x+s*x+c*y, pl.y-c*x+s*y, pl.z+z];
     const ball = world(m.ball), light = level===1, hard = level===3;
     const load = ease(0,.085), reach = ease(.075,hard ? .16 : .19), slip = ease(hard ? .16 : .205,.32);
+    // 轻碰：手先落至胸前，再由下往上捞，留出手腕合空的时间。
+    const scoop = light ? ease(.071,.195) : 0, curl = light ? ease(.191,.258) : 0;
     const fade = (1-ease(.275,.38))*clampR(pl.z/.18,0,1);
     const pose = {...pl.pose};
     if (!guard) {
       // 肩先缩回，胸口追向下坠的球，失手后腿向前摆、手臂张开平衡。
-      const drive = reach*(1-slip);
-      pose.lean = lerpN(pose.lean, (hard ? -.48 : light ? -.16 : -.32)+drive*(hard ? .79 : .87),load*fade);
+      const drive = light ? ease(.071,.187)*(1-ease(.236,.34)) : reach*(1-slip);
+      pose.lean = lerpN(pose.lean, (hard ? -.48 : light ? -.29 : -.32)+drive*(light ? .57 : hard ? .79 : .87),load*fade);
       pose.tilt *= 1-.83*drive;
       pose.yaw = (pose.yaw||0)+clampR(Math.atan2(-m.ball[0],m.ball[1]),-.65,.65)*drive*.68;
+      if (light) pose.yaw += (lead==='R' ? 1 : -1)*.67*drive*fade;
       pose.lA += load*fade*(hard ? .65 : .27);
       pose.rA += load*fade*(hard ? .32 : .14);
     }
     // 撞停时原扣篮的前探位移被解除，短暂保留离手点到身体的偏移并在落地前消退。
-    const shift = guard ? 0 : (1-ease(.077,.34))*Math.min(1,.56/(Math.hypot(...m.origin)||1));
+    const shift = guard ? 0 : (1-ease(light ? .138 : .077,.34))*Math.min(1,.56/(Math.hypot(...m.origin)||1));
     const origin = guard ? [pl.x,pl.y] : world(m.origin);
     const k = visualRig(Object.assign(Object.create(pl),{pose,x:lerpN(pl.x,origin[0],shift),y:lerpN(pl.y,origin[1],shift)}));
     for (const side of ['L','R']) {
@@ -3568,17 +3571,30 @@
       let target;
       if (guard) {
         // 受力后将前臂撤出落球路线，保持高举，不随球向下拍。
-        target = mix(world(m[side]),offset(.08,-.16,.65),load);
+        const high = light ? offset(-.07,-.24,.51) : offset(.08,-.16,.65);
+        target = mix(world(m[side]),high,load);
       } else {
-        const tucked = offset(.13,.32,.06), spread = offset(hard ? .67 : .44, hard ? -.03 : .19, hard ? .08 : -.23);
         const from = world(m[side]);
         from[0]+=shift*(origin[0]-pl.x); from[1]+=shift*(origin[1]-pl.y);
-        const ready = mix(from,light&&!main?spread:tucked,load);
-        // 轻碰只用原持球手，中等碰撞用双手兜球，重碰匆忙探手后向两侧摊开。
-        const close = main ? reach : light ? 0 : ease(.095,hard ? .177 : .202);
-        const sideGap = (hard ? .16 : .105)*sign;
-        const chase = [ball[0]+sideGap*s-.125*c,ball[1]-sideGap*c-.125*s,ball[2]+.11];
-        target = mix(mix(ready,chase,close),spread,slip);
+        if (light && main) {
+          // 持球手先收至胸前，掌心向上去兜，错过后卷腕。按持球侧镜像，不依赖机位。
+          const ready = mix(from,offset(.01,.39,-.165),load);
+          const near = mix(ball,shoulder,.22);
+          near[2] = ball[2] - .15 + curl*.375;
+          target = mix(ready,near,scoop);
+          target[2] -= .095*4*scoop*(1-scoop);
+          target = mix(target,offset(.04,.32,.36),ease(.248,.31));
+        } else if (light) {
+          target = mix(from,offset(.51,-.32,-.2),load);
+        } else {
+          // 中等碰撞用双手兜球，重碰匆忙探手后向两侧摊开。
+          const ready = mix(from,offset(.13,.32,.06),load);
+          const spread = offset(hard ? .67 : .44, hard ? -.03 : .19, hard ? .08 : -.23);
+          const close = main ? reach : ease(.095,hard ? .177 : .202);
+          const sideGap = (hard ? .16 : .105)*sign;
+          const chase = [ball[0]+sideGap*s-.125*c,ball[1]-sideGap*c-.125*s,ball[2]+.11];
+          target = mix(mix(ready,chase,close),spread,slip);
+        }
       }
       target = mix(rest,target,fade);
       const dist = distance3(target,ball);
@@ -3588,7 +3604,8 @@
       const guide = mix(elbow,[sign*s*.38-c*.14,-sign*c*.38-s*.14,-.6],fade);
       gripArm(k,side,target,false,true,true,guide);
       const hand = k['hand'+side], tip = k['fg'+side], len = distance3(hand,tip);
-      const aim = guard ? [0,0,1] : [c-.35*sign*s,s+.35*sign*c,-.55];
+      const aim = guard ? [0,0,1] : light && main ?
+        [c*(1-1.85*curl),s*(1-1.85*curl),.75] : [c-.35*sign*s,s+.35*sign*c,-.55];
       const dir = mix(tip.map((v,i)=>(v-hand[i])/(len||1)),aim,fade);
       // 限臂长后再用实际掌位验指尖。贴近球面时沿切向张开，避免半只手穿进球。
       const d = distance3(ball,hand);
