@@ -535,6 +535,10 @@
         },
       });
     }
+    // 跳球人沿横轴相对，身后由本队起跳侧定义，两个队共用同一篮筐。
+    const lead = p => T.brain?.lead(p) ?? p.r.hnd;
+    const pursue = p => 1.5 + 2.35 * p.r.spd;
+    const reaction = p => .22 - .12 * read(p);
     function start(pair, opening, transition = false) {
       const kind = opening ? 'opening' : j.kind,
         off = G.off,
@@ -593,14 +597,12 @@
       for (const p of pair) {
         const sign = p.tm ? 1 : -1;
         neutral(p, 0.58 * sign, Y, sign > 0 ? Math.PI : 0);
-        const opts = team(p.tm).filter((q) => q !== p);
+        const opts = team(p.tm).filter(q => q !== p).sort((a,b) => lead(b) - lead(a));
+        // 发起人在身后接应，另一翼靠近篮筐，既能争侧拨也能先退防。
         opts.forEach((q, i) => {
-          neutral(
-            q,
-            i ? 2.85 : -2.85,
-            Y + sign * (i ? -1 : 1) * (0.89 + 0.22 * (1 - read(q))),
-            Math.atan2(sign * (i ? 1 : -1), i ? -2.85 : 2.85),
-          );
+          const side = i ? -sign : sign;
+          const y = (i ? 1 : -1) * (.89 + .22 * (1 - read(q)));
+          neutral(q, 2.85 * side, Y + y, Math.atan2(-y, -2.85 * side));
           wings.push(q);
         });
         const v = leap(p),
@@ -611,6 +613,14 @@
       const top = Math.max(3.52, ...plans.map((q) => q.est + 0.21)) + (A.rnd() - 0.5) * 0.14;
       const rise = Math.sqrt((2 * (top - 1.85)) / A.GB);
       for (const q of plans) q.when = rise + Math.sqrt((2 * Math.max(0, top - q.est)) / A.GB) - q.v / A.GP + q.delay;
+      // 靠篮筐的翼侧可上提卡位。越贴对方接应人，自身前拨的空间也越小。
+      for (const {opts} of plans) {
+        const wing = opts[1];
+        const shade = smooth((A.rnd() + .4 * (read(wing) - .7) - .5) * 2);
+        wing.y -= .95 * shade;
+        wing.x *= 1 - .15 * shade;
+        wing.face = Math.atan2(Y - wing.y, -wing.x);
+      }
       j = { kind, stage: 'toss', opening, transition, pair, off, clock, plans, wings, ref, b, rise, t: 0, top };
       note('setup', { opening, ids: pair.map((p) => p.id), top, when: plans.map((q) => q.when) });
     }
@@ -621,21 +631,33 @@
     }
     function tap(player, q) {
       const { b, wings } = j;
-      const mates = q.opts.map((p) => ({
-        p,
-        room: Math.min(...wings.filter((o) => o.tm !== p.tm).map((o) => Math.hypot(o.x - p.x, o.y - p.y))),
-        grade: 0.6 * read(p) + 0.4 * p.r.hnd,
-      }));
-      for (const m of mates) m.rank = 0.21 * m.room + m.grade + (A.rnd() - 0.5) * 0.15;
-      const aim = mates.sort((a, b) => b.rank - a.rank)[0].p;
-      const T = 0.62,
-        err = 0.22 + (1 - read(player)) * 0.82 + 0.58 * (1 - clamp(player.z / 0.94));
-      const graze = Math.min(...j.plans.filter((o) => o !== q).map((o) => o.dist ?? 1));
-      const pressure = clamp((0.34 - graze) / 0.22);
-      const dir = aim.y - Y - Math.sign(aim.y - Y) * pressure * (0.15 + 0.8 * A.rnd());
-      b.vx = (aim.x * 0.93 + (A.rnd() - 0.5) * err * 1.35) / T;
-      b.vy = (dir + (A.rnd() - 0.5) * err * 2) / T;
-      b.vz = (aim.h * 0.74 - b.z) / T + 0.5 * A.GB * T;
+      const flight = .62;
+      const rival = j.plans.find(o => o !== q);
+      const pressure = clamp((.34 - (rival.dist ?? 1)) / .22);
+      // 预测球下降到各人站立摸高时，他还要多跑多远。高个能在落点前拦住球。
+      const choices = q.opts.map(p => {
+        const back = p.x * q.sign > 0;
+        const x = .93 * p.x, dy = p.y - Y - (back ? .43 : -.32);
+        const vz = (p.h * .74 - b.z) / flight + .5 * A.GB * flight;
+        const late = u => {
+          const reachZ = u.h * (1 + .2 * (u.col.body?.arm || 1));
+          const t = (vz + Math.sqrt(Math.max(0, vz*vz + 2*A.GB*(b.z-reachZ)))) / A.GB;
+          const gap = Math.hypot(x*t/flight-u.x, Y+dy*t/flight-u.y);
+          return reaction(u) + Math.max(0, gap - .25*u.h) / pursue(u) - t;
+        };
+        const margin = Math.min(...wings.filter(u => u.tm !== p.tm).map(late)) - late(p);
+        const control = .6 * read(p) + .4 * p.r.hnd;
+        // 条件相近先向身后勾。前推要越过对手，贴手争球时风险更高。
+        const risk = back ? 0 : .055 + .12 * pressure;
+        return {p, back, x, dy, vz, rank: margin + .32*control - risk};
+      });
+      const pick = choices.sort((a,b) => b.rank-a.rank)[0], aim = pick.p;
+      // 对手的手越近，越容易擦向两人之间。只给球初速，仍由实际伸手和双手接稳决定球权。
+      const err = .22 + (1-read(player))*.82 + .58*(1-clamp(player.z/.94));
+      const dir = pick.dy - Math.sign(pick.dy)*pressure*(.17+1.16*A.rnd());
+      b.vx = (pick.x + (A.rnd()-.5)*err*1.35) / flight;
+      b.vy = (dir + (A.rnd()-.5)*err*2) / flight;
+      b.vz = pick.vz;
       b.lastTouch = player.id;
       j.by = player;
       j.stage = 'flight';
@@ -644,7 +666,7 @@
       j.take = pos(b);
       note('tap', {
         id: player.id,
-        target: aim.id,
+        target: aim.id, back: pick.back, pressure,
         dist: q.dist,
         z: b.z,
         dt: j.t - TOSS - j.rise,
@@ -656,15 +678,42 @@
     function recoverJumpers(dt) {
       for (const q of j.plans) {
         const p = q.p;
+        // 挥腕后逐步让出双臂给跑姿，脚落地不截断尚未完成的收手。
+        if (p.pose.board) {
+          const weight = 1 - smooth((j.t - j.tappedAt - .055) / .21);
+          if (weight > 0) p.pose.board.tipWeight = weight;
+          else delete p.pose.board;
+        }
         if (!q.up || p.z > 0 || p.y >= Y + 2.4) continue;
         const step = Math.min(Y + 2.4 - p.y, dt * (2.5 + 2.4 * p.r.spd));
         p.y += step;
         p.face = Math.PI / 2 + q.sign * Math.PI / 2 * (1 - smooth((p.y - Y) / .46));
         p.sq = 1;
-        delete p.pose.board;
         const stride = .43 * Math.sin((p.y - Y) * 5);
         Object.assign(p.pose, { lean:.24, lA:.2 + stride, rA:.2 - stride, lB:.48, rB:.48 });
       }
+    }
+    // 预判点穿过脚下时维持当前朝向，其余时候走最短弧。
+    function turnWing(p, dx, dy, dt) {
+      if (Math.hypot(dx, dy) < PH.render.BALL_R) return;
+      const turn = Math.atan2(dy, dx) - p.face;
+      p.face += clamp(Math.atan2(Math.sin(turn), Math.cos(turn)), -10 * dt, 10 * dt);
+    }
+    // 球往对侧飞时，靠篮筐的人先收中路，外侧接应人从另一条路线跟进。
+    function coverWing(p, vx, dt) {
+      const elapsed = j.t - j.tappedAt - reaction(p);
+      if (vx * p.x >= 0 || elapsed <= 0) return false;
+      delete p.pose.board;
+      const inside = j.plans.find(q => q.p.tm === p.tm).opts[1] === p;
+      const dx = Math.sign(p.x) * (inside ? 1.38 : 2.45) - p.x;
+      const dy = Y + (inside ? 3.35 : 1.95) - p.y;
+      const step = Math.min(1, dt * pursue(p) / Math.max(.01, Math.hypot(dx,dy)));
+      p.x += step * dx;
+      p.y += step * dy;
+      turnWing(p, dx, dy, dt);
+      const stride = .38 * Math.sin(elapsed*17);
+      Object.assign(p.pose, {lean:.2,lA:.13+stride,rA:.13-stride,lB:.54,rB:.54});
+      return true;
     }
     function resume() {
       const { control: p, clock, off, opening, kind } = j;
@@ -742,6 +791,7 @@
           if (q !== p) {
             delete q.pose.board;
             q.pose.lean = 0.08;
+            coverWing(q, j.velocity[0], dt);
           }
         const dist = reach(p, b),
           both = handsOn(p, b).length === 2;
@@ -813,13 +863,14 @@
             j.stage === 'toss'
               ? b
               : {
-                  x: j.take[0] + clamp(j.air / 0.25) * 0.37 * Math.sign(b.vx),
-                  y: Y + 0.22 * Math.sign(b.vy),
-                  z: j.take[2] - 0.9 * clamp(j.air / 0.26),
+                  // 只有触球者送腕。另一人从最高点向自己胸前收手，不追着胜方挥拍。
+                  x: j.take[0] + (p === j.by ? .48 * Math.sign(b.vx) : p.x * .65) * smooth(j.air/.2),
+                  y: Y + (p === j.by ? .32 * b.vy / Math.hypot(b.vx,b.vy) : 0) * smooth(j.air/.2),
+                  z: j.take[2] - (p === j.by ? 1.13 : 1.46) * smooth(j.air/.28),
                 };
           q.dist = reach(p, c, 1);
           if (j.stage === 'toss' && t >= rise && q.dist <= PH.render.BALL_R) got.push(q);
-        } else delete p.pose.board;
+        } else if (j.stage === 'toss') delete p.pose.board;
       }
       if (j.stage === 'toss') {
         if (got.length) {
@@ -846,13 +897,14 @@
       }
       const catches = [];
       for (const p of j.wings) {
+        if (coverWing(p, b.vx, dt)) continue;
         const lead = Math.min(0.28, Math.max(0, 0.54 - j.air)) * read(p);
         const dx = b.x + b.vx * lead - p.x,
           dy = b.y + b.vy * lead - p.y,
           d = Math.hypot(dx, dy);
-        p.face = Math.atan2(dy, dx);
-        const step = Math.min(Math.max(0, d - 0.4), dt * (1.5 + 2.35 * (p.r.spd || 0.6)));
-        if (j.air > 0.22 - 0.12 * read(p) && d > 0.01 && dx * p.x > -p.x * p.x - 0.8 && b.vx * p.x > 0) {
+        turnWing(p, dx, dy, dt);
+        const step = Math.min(Math.max(0, d - 0.4), dt * pursue(p));
+        if (j.air > reaction(p) && d > 0.01 && dx * p.x > -p.x * p.x - 0.8 && b.vx * p.x > 0) {
           const nx = p.x + (step * dx) / d,
             ny = p.y + (step * dy) / d;
           const obstacle = j.wings.find((w) => w !== p && Math.hypot(nx - w.x, ny - w.y) < 0.57);

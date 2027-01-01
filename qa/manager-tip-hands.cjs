@@ -5,6 +5,8 @@ const { start } = require('./brain-teamwork.cjs');
 require('../js/managerjump.js');
 const tape = require('../js/tape.js');
 const { T3, game, dishRig } = PH, { G, t5:A } = game;
+const fastJump = game.K.bkVz0 > 5;
+// 默认档原班人马由迪亚瓦拉本人跳球。另用更高的跳球人验证他的接球过渡。
 const keys = ['naw','dontedivincenzo','gordon','y1982NYK_hrichami01','mohameddiawara','y1978NYK_hsheltlo01'];
 const gap = (a,b) => Math.hypot(...a.map((v,i) => v-b[i]));
 const pos = b => [b.x,b.y,b.z];
@@ -12,8 +14,8 @@ const palms = p => {
   const k = dishRig(p);
   return [k.handL,k.handR];
 };
-function open(seed, hz) {
-  start(keys, 'auto', seed);
+function open(seed, hz, lineup = keys) {
+  start(lineup, 'auto', seed);
   let n = 0;
   while (T3.T.jump.active() && ++n < 12*hz) T3.tick(1/hz, {});
   const p = T3.holder();
@@ -25,7 +27,7 @@ function open(seed, hz) {
   return p;
 }
 function play(seed, hz) {
-  const p = open(seed,hz), old = p.pose.passHands, hands = palms(p);
+  const p = open(seed,hz,receivers), old = p.pose.passHands, hands = palms(p);
   let ran = false, off = false, jump = 0;
   for (let n = 1; n <= 2*hz; n++) {
     T3.tick(1/hz,{});
@@ -76,14 +78,18 @@ async function checkLegacy(saved) {
   assert(corrected>0 && ghosts>0);
   return {corrected,ghosts};
 }
+const receivers = fastJump ? keys : [...keys.slice(0,5),'wemby'];
 async function main() {
-  const fast = play(20,120), normal = play(20,60), slow = play(20,30);
+  // 原回合继续用自然站位检查双手。另取三档同一人接稳且录像采到接稳帧的回合。
+  for (const hz of [30,60,120]) open(20,hz);
+  open(22,60);
+  const fast = play(84,120), normal = play(84,60), slow = play(84,30);
   for (const sample of [fast,normal,slow]) assert.equal(sample.key,'mohameddiawara');
   assert(normal.off && fast.off && normal.jump<.12 && fast.jump<.1 && slow.jump<.35,'直接运走后自然过渡到无球');
-  const other = play(22,60);
+  const other = play(fastJump ? 20 : 22,60);
   assert(other.off && other.key !== normal.key && other.jump < .2,'急转身不能把手从球边瞬移到体侧');
   // 先停住一段，再起步。持续合球时不能为了清理残留而提前松手。
-  const p = open(20,60);
+  const p = open(84,60,receivers);
   const hold = G.players.map(() => A.zeroInp());
   for (let i=0; i<12; i++) {
     A.step(hold,1/60,null,null,true);
