@@ -2611,7 +2611,7 @@
     iverson: { style: 'braids', face: 'long', band: '#f4f0e0', sleeve: 'R', build: -0.42, shoulder: 0.86, headScale: 0.94, neckScale: 0.86 },
     carter: { style: 'bald', face: 'oval', build: 0.12, muscle: 0.48, shoulder: 1.12, waistScale: 0.6, hipScale: 0.7, shortsScale: 0.7, taper: true },
     kyrie: { style: 'curlfade', face: 'tapered', beard: 'trimmed', band: '', brow: 'soft', build: -0.27 },
-    lillard: { face: 'long', beardFit: 'close', neckLen: 1.4, neckScale: 0.8 },
+    lillard: { face: 'long', beardFit: 'close' },
     dosunmu: { style: 'longbraids', hair: '#191311', headScale: 0.97, neckScale: 0.94 },
     jwells: { style: 'afro', hair: '#211b1b', skin: '#9c6446', face: 'tapered', headScale: 1.05, neckScale: 1.05 },
     harden: { style: 'braids', beard: 'long', face: 'oval' },
@@ -2681,7 +2681,7 @@
         legs: sig.legs || clamp(1 + (inches - 78) * 0.002 - frame * 0.06, 0.96, 1.04),
         limb: limb * widthScale, armThickness: (limb + 0.82 * muscle) * widthScale, hand: hand ? clamp(hand / (0.11 * inches), 0.84, 1.18) : 1,
         headScale: (0.92 + 0.08 * Math.min(1.4, 1 + 0.7 * legacyBuild + 0.9 * muscle)) * (sig.headScale || 1),
-        neckScale: sig.neckScale || 1, neckLen: sig.neckLen || 1, shortsScale: sig.shortsScale || 1 };
+        neckScale: sig.neckScale || 1, shortsScale: sig.shortsScale || 1 };
     }
     return look;
   }

@@ -2071,7 +2071,7 @@
     const sl = Math.sin(lean), cl = Math.cos(lean);
     const ti = Math.sin(tilt), tc = Math.cos(tilt);
     const chest = [ti * to, sl * to, cl * tc * to + bz];
-    const hn = to + 0.29 * Hh * ((body && body.neckLen) || 1);
+    const hn = to + 0.29 * Hh;
     const head = [ti * hn, sl * hn, cl * tc * hn + bz * 0.8];
     function arm(side, p, q, e) {
       // 美卡式拉伸：盖帽 / 抢断瞬间手臂可以拉长去够球
@@ -2913,6 +2913,11 @@
       gripArm(k, scoop.side, [pl.x + s*x + c*y, pl.y - c*x + s*y, pl.z + z], false, true);
     }
     if (pl.pose.showBall && pl.hasBall && !pl.pose.passHands) showBallGrip(k, pl, pl.pose.showBall);
+    // 在手脚约束解算后统一校准头位，扑球、投影和重放都沿用这一副体型骨架。
+    if (body) {
+      const cut = uniformCut(pl.col, headForm(pl.col));
+      if (cut) for (let i = 0; i < 3; i++) k.head[i] = lerpN(k.chest[i], k.head[i], cut.rise);
+    }
     return k;
   }
   // 比赛骨架和球员体型骨架的手臂长度可能不同。改传贴球、出手都采样实际画出的手。
@@ -3415,7 +3420,7 @@
       waist: B.waist * (m ? clampR(m.waist / m.chest / .933, .91, 1.07) : 1-.17*muscle),
       depth: m ? m.chestDepth / m.chest : .74 + mass*.075 - muscle*.11,
       belly: m ? m.waistDepth / m.waist : .736 + mass*.1 - muscle*.1,
-      neck: 1 + shoulders*.91 + muscle*.22,
+
       upper: B.armThickness * (1+.74*arm),
       thigh: B.limb * (1+.59*thigh), calf: B.limb * (1+.57*calf),
       hem: clampR(.776 - (m ? (m.knee/m.height-.30)*3.8 : (B.legs-1)*.53), .70, .83)
@@ -3428,6 +3433,16 @@
     // 缩窄王治郅的球衣下摆，抵消大体型下限叠加身高后产生的腰宽倒挂。
     if (C.inkKey === 'hzhizhwa01') cut.waist *= 0.96;
     cut.head=headUnits(C,fs,cut.upper);
+    // 用站姿脸框而非发型或镜头尺寸作标尺。下颌到衣领留约七分之一脸高，
+    // 瘦高体型多留一点，肩颈厚实的体型收紧。存放相对缩放，保留转体和点头。
+    const faceH = cut.head * fs.h, faceW = cut.head * fs.w;
+    const stature = 1 + (B.height / 1.95 - 1) * 1.55;
+    const stock = clampR(.65 * mass + .35 * shoulders + muscle, -.35, 1);
+    // 厚实球员的肩缝会高过衣领，也要给下颌留出空间。
+    const collar = Math.max(.06, .06 * B.chest - .03, .061 * cut.upper - .03);
+    const gap = clampR(.146 + (stature - 1) * .095 - stock * .034, .12, .17);
+    cut.rise = (collar + faceH * (.5 + gap)) / (.29 * stature);
+    cut.neck = faceW * clampR((.49 + stock * .13) * (B.neckScale || 1), .42, .62);
     cuts.set(B, cut);
     return cut;
   }
@@ -3612,7 +3627,10 @@
           segs[segs.length - 1].torso = true;
         }
       }
-      seg('chest', 'neck', 0.13 * (0.72 * lw + 0.28 * B.shoulder) * (B.neckScale || 1) * (cut?.neck ?? 1), C.skin, 0.02);
+      // 从领口向下颌收窄，侧面也沿着胸到头的方向连接。
+      const neck = cut ? cut.neck * 1.24 : .13 * (.72 * lw + .28 * B.shoulder) * (B.neckScale || 1);
+      seg('chest', 'neck', neck, C.skin, .02);
+      if (cut) segs[segs.length - 1].endWidth = cut.neck * .86 * s;
     } else seg('pelvis', 'chest', 0.31 * tw, C.jersey, 0, shoulderTop);
     seg('shL', 'shR', 0.12 * (B ? B.chest : 0.6 + 0.4 * fb), C.jersey, 0, shoulderTop);
     for (const side of ['L', 'R']) {
