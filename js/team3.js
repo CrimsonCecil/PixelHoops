@@ -5779,6 +5779,12 @@
       p.ai.offRead=null;
     }
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
+    // 对抗脱手仍是活球。先让两队最近的可动队员追球，避免刚碰撞的人占住拼抢名额。
+    if (G.ball.state === 'loose' && G.ball.dunkDropFrom != null && !G.ball.dead) {
+      if (!A.chaseDunkDrop(p, G.ball)) return A.zeroInp();
+      const free = teams(p.tm).filter(q => A.chaseDunkDrop(q, G.ball));
+      if (nearest(free, G.ball) === p) return A.aiInput(p, dt);
+    }
     const seek=T.brain?.guardEyes?.[p.id]?.seek;
     const closeLob=T.pass?.oop && T.brain?.guardEyes?.[p.id]?.flight && dist(p,G.ball)<1.4;
     if (p.tm!==G.off && seek && !closeLob && !p.action && !p.stun && !T.board)

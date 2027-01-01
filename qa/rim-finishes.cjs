@@ -71,6 +71,11 @@ for (const outcome of ['defense', 'offense', 'out']) {
     Object.assign(q, { off: false, x: G.ball.x, y: G.ball.y });
     Object.assign(G.ball, { z: 0.22, vx: 0, vy: 0, vz: 0, noPick: 0 });
     Q.updateBall(dt);
+    assert.equal(G.ball.state, 'loose', '身体重叠时球还在脚下，必须弯腰伸手');
+    for (let i = 0; i < 60 && G.ball.state === 'loose'; i++) {
+      G.time += dt; Q.updatePlayer(q, v0(), dt); Q.updateBall(dt);
+    }
+    assert.equal(G.ball.scoop?.id, q.id, '真实手掌触球才收球');
     assert.equal(G.ball.holder, q.id, '实际触球捡回');
     assert.equal(G.stats[q.id].reb, 0);
     assert.equal(G.stats[q.id].stl, 0);
