@@ -2779,6 +2779,15 @@
   function dunkDropReact(pl, a) {
     const dx = a.stall.dx ?? -Math.cos(pl.face), dy = a.stall.dy ?? -Math.sin(pl.face);
     const fx = Math.cos(pl.face), fy = Math.sin(pl.face), side = dx * fy - dy * fx, hard = a.bodyPen >= 0.5;
+    // 只认挡停这次起扣的人，不能在球脱手时另挑一名近筐队员。
+    const guard = G.players[a.stall.defender];
+    if (guard && !guard.off && !guard.dummy && !guard.contactFall && TM(guard) !== TM(pl)) {
+      // 沿用相撞时的对抗优势，不再抽一次胜负。站稳防守的恢复短于腾空封堵。
+      const air = guard.z > 0 || guard.vz > 0;
+      const duration = clamp(.27 + .36 * a.stall.adv, .14, .40) * (air ? 1 : .65);
+      guard.contactFall = { kind: 'dropGuard', at: G.time, duration, dx:-dx, dy:-dy };
+      if (!air) contactFallStep(guard);
+    }
     pl.contactFall = { kind: 'drop', at: G.time, dx, dy, hard, side: (Math.sign(side) || 1) * (hard ? 1 : 0.55), fwd: dx * fx + dy * fy > 0 ? 1 : -1 };
     pl.action = null;
     pl.vx = dx * (hard ? 1.35 : 0.65); pl.vy = dy * (hard ? 1.35 : 0.65);
@@ -2790,6 +2799,16 @@
     if (!f) return;
     if (pl.off || G.time - f.at > 1.65 || G.phase !== 'live' && G.phase !== 'foul') { pl.contactFall = null; return; }
     if (pl.z > 0 || pl.vz > 0) return;
+    if (f.kind === 'dropGuard') {
+      pl.contactFall = null;
+      if (G.phase === 'live' && !pl.hasBall && pl.stun < f.duration) {
+        pl.stun = pl.stunT0 = f.duration;
+        if (pl.knock) return; // 保留已有的倒地或踉跄姿势，硬直只延长。
+        pl.stunK = 'off';
+        Object.assign(pl, { knock: 'stagger', knockT: 0, knockD: f.duration, knockUp: 0, knockDx: f.dx, knockDy: f.dy });
+      }
+      return;
+    }
     if (f.kind === 'drop' && !f.landed) {
       if (G.phase !== 'live') { pl.contactFall = null; return; }
       const D = f.hard ? K.dkDropFall : K.dkDropStg;
@@ -4612,7 +4631,7 @@
       if (!a.airBody?.blocking && (!a.dkLaunch || outlet) && d2lAir(f, a, bump, outlet)) {
         if (!a.alley) float('空中改上篮', f, '#f6efe0', 1);
       } else {
-        a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0), dx: -nx, dy: -ny };
+        a.stall = { x: f.x - (a.ikx || 0), y: f.y - (a.iky || 0), dx: -nx, dy: -ny, defender: o.id, adv };
         a.bodyPen = soft ? 0.3 : 0.5;
         if (!a.airBody?.blocking) float(soft ? '被挡' : '被挡下', f, '#ff6b5e', 1);
       }
@@ -11985,8 +12004,14 @@
     return K.rbL0 + K.rbLH * hustle(p) + K.rbLB * p.r.hnd + K.rbLR * (reachOf(p) - 1.95) / 1.95 + K.rbLW * ((p.r.wing || 1) - 1) * 4;
   }
   // 身体范围只用来开始伸手。双方都按画出来的手掌与球面接触的那一帧争球。
-  const needsHand = b => b.handleDrop || b.passTip;
+  const needsHand = b => b.handleDrop || b.passTip || b.dunkDropFrom != null;
+  function chaseDunkDrop(p, b) {
+    return !p.off && !p.stun && !p.contactFall && grabAfter(p, b) <= G.time &&
+      (!p.action || p.action.type === 'block' || diving(p));
+  }
   function canScoop(p, b) {
+    // 脱手双方在落地前不能接走球。其他人仍可抢在球落地前伸手。
+    if (b.dunkDropFrom != null && !chaseDunkDrop(p, b)) return false;
     // 只有扑向地板的篮板沿用鱼跃捞球，其他篮板仍走正常的卡位和争抢范围。
     const boardDive = b.wasShot && b.z < 0.95 && p.action?.type === 'dive';
     if (!(needsHand(b) || boardDive) || b.state !== 'loose' || b.dead || G.phase !== 'live' || p.off || p.stun > 0 || grabAfter(p, b) > G.time || (p.dummy && G.train.dummy !== 'ai')) return false;
@@ -12000,7 +12025,7 @@
   const scoopTime = (p, b) => Math.max(0.08, 1.5 * palmGap(gatherWorld(p), b) / K.rbScoopV);
   // 撞掉的传球仍要转身找球。允许低头捡脚下的球，但不能把手绕到背后。
   function seeDrop(p, b) {
-    if (!b.passTip) return true;
+    if (!b.passTip && b.dunkDropFrom == null) return true;
     const dx = b.x - p.x, dy = b.y - p.y, f = PH.headYaw(p);
     return b.z <= p.z + 0.4 && Math.hypot(dx, dy) <= PH.render.BALL_R ||
       dx * Math.cos(f) + dy * Math.sin(f) > 0;
@@ -12591,8 +12616,8 @@
             info.reason = blocking ? '防守阻挡' : info.dropped ? '空中对抗脱手' : '没够到篮筐';
             if (!blocking) { float(info.dropped ? '脱手' : '没够到篮筐', pl, '#ff6b5e', 1); sfx('dunkDrop'); }
             if (!info.dropped) cold(pl.id);
+            if (info.dropped && G.phase === 'live' && G.mode !== 'demo' && !pl.dummy) dunkDropReact(pl, a);
             if (!a.shootingFoul && liveOutcomeVoice()) {
-              if (info.dropped && !pl.dummy) dunkDropReact(pl, a);
               if (!info.dropped) G.ball.missVoice = 'miss';
               vo(pl, 'contactEffort', a.stall && a.bodyPen >= 0.5 ? undefined : 'soft');
             }
@@ -13922,7 +13947,7 @@
     }
     const lift = pl.boardGather?.low && pl.boardGather;
     const scoop = pl.alleyGather?.low || lift && { z: lift.take[2], d: Math.hypot(lift.take[0],lift.take[1]) };
-    if (!a && !pl.stun && pl.z <= 0.05 && (scoop || board || b.passTip && dropReach ||
+    if (!a && !pl.stun && pl.z <= 0.05 && (scoop || board || (b.passTip || b.dunkDropFrom != null) && dropReach ||
         b.looseAlley && b.state === 'loose' && !b.dead && Math.hypot(pl.x - b.x, pl.y - b.y) < 1.15)) {
       const low = clamp((pl.h * 0.64 - (scoop ? scoop.z : b.z)) / (pl.h * 0.48), 0, 1) *
         (scoop ? 1 - sm(clamp((G.time - (lift || pl.alleyGather).at) / (lift || pl.alleyGather).T, 0, 1)) : 1);
@@ -17228,7 +17253,7 @@
       // 散球落地滚动、对手也在抢：有徽章的人会飞身去扑
       const tier = btier(pl, 'hustle');
       // 撞落的传球看实际争球对手，原先对位的人可能还在远端。
-      const od = tier && b.passTip ? G.players.reduce((d, q) => !q.off && !q.stun && q.tm !== pl.tm ?
+      const od = tier && (b.passTip || b.dunkDropFrom != null) ? G.players.reduce((d, q) => !q.off && !q.stun && q.tm !== pl.tm ?
         Math.min(d, Math.hypot(b.x - q.x, b.y - q.y)) : d, Infinity) : Math.hypot(b.x - opp.x, b.y - opp.y);
       if (tier && !o.a1 && !pl.action && b.z < 0.8 && d > 1.2 && d < diveR(pl, tier) + 0.2 && od < d + 1.2 && pl.stam > 25 && rnd() < dt * (K.aiDvP + 2.5 * hustle(pl)) * (0.6 + 0.3 * G.diff)) o.a2 = true;
       return o;
@@ -18791,7 +18816,7 @@
     const lane = Math.hypot(d.x - P.x - lx * along, d.y - P.y - ly * along);
     return { d, lane, ch: clamp((reach - lane) / reach * ((V?.t5_int_c0 ?? 0.45) + (V?.t5_int_cS ?? 0.5) * d.r.stl) * (1 + (V?.t5_int_cP ?? 0.6) * (d.tendency.read - 0.67)), 0, 0.6) };
   }
-  const T5API = { finishProtection, boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
+  const T5API = { chaseDunkDrop, finishProtection, boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legendMid, legacyRoute, legacyRecovery, fireSkill,
     rimRun, cbStart, passRecoveryReady, faceDribble, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,

@@ -7,10 +7,10 @@
     late: { name: '起跳后横移补防', key: 'jjj' },
     arc: { name: '合理冲撞区内提前站定', key: 'jjj' },
   };
-  function stage(P, name, seed, fouls = true) {
+  function stage(P, name, seed, fouls = true, shooter) {
     const { game, T3, TUNE, airDkQA: Q } = P, { G, t5: A } = game, H = P.render.HOOP, C = cases[name];
     T3.stop();
-    T3.start({ slots: ['trae','reggiemiller',C.key,'lebron','curry','shaq'].map(arch=>({arch,role:'human'})),
+    T3.start({ slots: ['trae','reggiemiller',shooter || C.key,'lebron','curry','shaq'].map(arch=>({arch,role:'human'})),
       local:2, replay:false, fouls, target:21 });
     game.introEnd(); TUNE.set('l1_cvD2L', 0); // 从起跳开始比较，排除起跳前就改上篮。
     Object.assign(G,{off:0,phase:'live',time:15,chk:null,needClear:false,shotClock:15,lastShot:null});
@@ -70,12 +70,60 @@ if (typeof require==='function' && require.main===module) {
   for(const name of ['tape','tune','ptype','render','roster','measurements','r5','r2k','game','team3','b5']){
     const file='js/'+name+'.js';
     let src=before?execFileSync('git',['show',ref+':'+file],{encoding:'utf8',maxBuffer:8e6}):fs.readFileSync(file,'utf8');
-    if(name==='game')src=src.replace('PH.game = {','PH.airDkQA = { dunkTakeoff, finContact, updateAction }; PH.game = {');
+    if(name==='game')src=src.replace('PH.game = {','PH.airDkQA = { dunkTakeoff, finContact, updateAction, startBlock }; PH.game = {');
     vm.runInContext(src,ctx,{filename:file});
   }
   const {cases,run}=module.exports, P=ctx.PH, runs=160, result={};
   const profile=process.argv.indexOf('--profile');
   if(profile>=0) P.TUNE.load(JSON.parse(fs.readFileSync(process.argv[profile+1],'utf8').replace(/^﻿/,'')));
+  if (!before) {
+    // 同一站位换扣将，同一扣将换站定/起跳防守。先由真实身体接触判定挡停。
+    for (const key of ['edwards','gobert']) {
+      for (const jump of [false,true]) {
+        const s=module.exports.stage(P,'closed',8092,false,key), {G,p,d,a,step}=s;
+        s.contact();
+        assert.equal(a.stall?.defender,d.id);
+        const helper=jump && key==='gobert' && G.players[0];
+        let dropped=false, landed=false, attacker=false, looseFrames=0, caught=false;
+        for (let j=0;j<90;j++) {
+          if (jump && j===18) P.airDkQA.startBlock(d,s.A.zeroInp());
+          step();
+          if (!G.lastShot) continue;
+          assert(G.lastShot.dropped && !G.lastShot.blocked);
+          if (!dropped) {
+            assert.equal(G.ball.dunkDropFrom,p.id);
+            assert.equal(d.z>0,jump);
+            // 固定接应站位，不修改散球轨迹或触球时间。
+            if (helper) Object.assign(helper,{x:G.ball.x,y:G.ball.y+.60,face:-Math.PI/2});
+            dropped=true;
+          }
+          if (d.z>0) {
+            assert.equal(d.contactFall?.kind,'dropGuard');
+            assert(!s.A.chaseDunkDrop(d,G.ball));
+          } else if (!landed) {
+            assert(d.stun>0 && d.knock==='stagger');
+            assert(!s.A.chaseDunkDrop(d,G.ball));
+            landed=true;
+          }
+          if (!p.z && p.stun>0 && p.knock==='fall') attacker=true;
+          if (G.ball.state==='loose') looseFrames++;
+          if (helper && !caught && G.ball.state==='held') {
+            assert.equal(G.ball.scoop?.id,helper.id);
+            assert(d.z>0 || d.stun>0);
+            assert.equal(G.stats[p.id].tov,0);
+            caught=true;
+          }
+          if (jump && (!landed || d.stun>0)) assert(!d.hasBall,'起跳者恢复前不得捡球');
+          if (landed && attacker && !d.stun) break;
+        }
+        assert(dropped && landed && attacker && looseFrames>13);
+        if (helper) assert(caught,'两人还未恢复时，第三人可以捡回球');
+        assert.equal(G.stats[d.id].blk,0);
+        assert.equal(G.stats[p.id].fga,0);
+        P.game.setAudioSink(null);
+      }
+    }
+  }
   for(const name in cases){
     const r={layup:0,charge:0,defense:0,drop:0,other:0};
     let observed={};
