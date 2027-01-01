@@ -34,7 +34,7 @@ function run(i) {
     }
     if(p&&p!==old&&p.from.action?.source==='shot'&&G.ball.state==='pass'){
       passes.add(p);v.sent++;
-      if(G.floats.some(f=>f.pid===p.from.id && f.text==='假投真传' && f.prominent && f.t<.1))v.shown++;
+      if(G.floats.some(f=>f.pid===p.from.id && f.text==='假投真传'))v.shown++;
       v.by.push([p.from.arch.key,p.to.arch.key]);
     }
   }
@@ -46,7 +46,7 @@ function run(i) {
   }
   if(!Number.isFinite(v.tp+v.fg) || v.tp>v.three || v.fg>v.shots)throw Error('invalid shot count '+JSON.stringify(v));
   v.time=Math.round(five?T.time:G.time);
-  if(v.shown!==v.sent || v.caught>v.sent)throw Error('invalid pass count '+JSON.stringify(v));
+  if(v.shown!==0 || v.caught>v.sent)throw Error('invalid pass count '+JSON.stringify(v));
   console.log(JSON.stringify(v));
 }
 for(let i=offset;i<offset+size;i++)run(i);

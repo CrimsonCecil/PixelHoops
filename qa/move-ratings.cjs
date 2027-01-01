@@ -139,6 +139,11 @@ for (const end of ['flick', 'direction', 'exit']) {
   step(p, { post: true, rs: true, rsPad: true, dx: 1 });
   assert.equal(p.postFakeCount, 1);
   step(p, { post: end !== 'exit', rs: end !== 'flick', rsPad: true, dx: -1 });
+  if (end==='direction' && K.rsSettle>0) {
+    // 右杆持续反推通过定向窗口才算换招，扫过反向的第一拍仍属原动作。
+    assert.equal(p.postFakeCount, 1);
+    step(p, { post:true, rs:true, rsPad:true, dx:-1 }, Math.ceil(K.rsSettle/dt));
+  }
   assert.equal(p.postFakeCount, 0, `${end} commits a real move or leaves post`);
 }
 
@@ -195,25 +200,27 @@ for (const move of ['post', 'uu']) {
   console.log(`PASS seeded ${move} AI quality tendency: low=${rates[0]}/1000 high=${rates[1]}/1000; weak players retain UU access`);
 }
 
-function biteRate(post, rating, fakes) {
+function biteRate(post, rating, fakes, prior) {
   const { p, d } = fixture(); G.mode = 'cpu'; p.ctrl = 'human'; d.ctrl = 'cpu'; d.off = false;
   d.D = { ...gm.DIFF[1], bite: 0.35, steal: 0 }; badge(p, 'fakes', fakes ? 3 : 0);
   p.r.post = p.r.close = p.r.lay = rating;
   let count = 0;
   for (let i = 1; i <= 2000; i++) {
     p.action = { type: 'shot', postOrigin: post, fakeSide: 1 }; p.postFakeCount = 0;
-    Object.assign(d.ai, { willJump: false, jumpAt: -1, seenAct: null }); gm.seed(i * 137);
-    qa.pumpFake(p, 0.26, false);
-    if (post) { if (d.ai.willJump) count++; }
-    else {
-      Object.assign(d.ai, { seenAct: p.action, willJump: true, jumpAt: G.time - 0.01 });
-      if (qa.aiInputCore(d, dt).a1) count++;
-    }
+    // 同次投篮的反应计时已经到期，也保留不扑的决定。上次投篮的决定不影响本次。
+    Object.assign(d.ai, { willJump: false, jumpAt: -1,
+      seenAct: prior==='same' ? p.action : prior==='old' ? {type:'shot'} : null }); gm.seed(i * 137);
+    G.learn=null;qa.pumpFake(p, 0.26, false);
+    // 背身在松手时、面框在防守人第一次看到举球时安排起跳。每次独立比较，不累积学习。
+    if (!post) qa.aiInputCore(d, dt);
+    if (d.ai.seenAct===p.action && d.ai.willJump) count++;
   }
   return count;
 }
 for (const post of [false, true]) {
   const low = biteRate(post, 0.4, false), high = biteRate(post, 0.98, false), badgeHigh = biteRate(post, 0.98, true);
+  assert.equal(biteRate(post, .98, true, 'same'), 0);
+  assert.equal(biteRate(post, .98, true, 'old'), badgeHigh);
   assert(low > 0 && high > low * 1.8 && badgeHigh > high * 1.15 && badgeHigh < 2000);
   console.log(`PASS seeded ${post ? 'post' : 'normal'} fake bite: low=${low}/2000 high=${high}/2000 gold-fakes=${badgeHigh}/2000`);
 }

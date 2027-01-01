@@ -97,6 +97,7 @@ for (const type of ['shot', 'layup', 'dunk']) for (const binding of ['X', 'RS'])
       assert(!original.released && !original.done, tag + ': cancelled original never releases');
       assert.equal(G.stats[p.id].fga, 0, tag); assert.equal(T.cnt.passes, 1, tag); assert.equal(T.cnt.jp, 1, tag);
       assert.equal(T.passLog.length, 1, tag);
+      assert(!G.floats.some(x=>x.text==='假投真传'),tag+' 改传不显示机制提示');
       assert.deepEqual(sounds, ['pass'], tag + ': 送臂离手只响一次');
     } catch (e) { failures.push(e.message); }
   }

@@ -2834,10 +2834,7 @@
     else if (relocate) A.fireSkill(from, '纳什 · 转移', true);
     else if (playmaker) A.fireSkill(from);
     if (flash) A.float(flash === 'btb' ? '背后传球' : '不看人传球', from, '#9ef0ff', 1.2);
-    if (air) {
-      const shot = dish.source === 'shot' || dish.source === 'fake';
-      A.float(shot ? '假投真传' : '突破分球', from, '#9ef0ff', shot ? 2 : 1.2);
-    }
+    if (air && dish.source !== 'shot' && dish.source !== 'fake') A.float('突破分球', from, '#9ef0ff', 1.2);
     if (PH.B5) {
       Object.assign(T.pass, { badgeState, T: duration, er: error });
       PH.B5.pass(from, to, kind, T.pass, duration, null);
