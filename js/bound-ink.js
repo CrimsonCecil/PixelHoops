@@ -331,7 +331,9 @@
    const lip = lipInk(skin,p);
    const stache = mark?.stache || (C.beardFit==='light' || kobe || wemby ? 'light' : strong ? 'boxed' :
      high && fitted && (C.inkKey==='durant' || C.beard==='full') ? 'light' : '');
-   if (stache && width>=4 && my-ny>=(C.beardFit==='light' && mouth==='level' ? 2 : 3)) {
+   // 小头像平唇可能只剩三格。鼻底和嘴之间有独立一行时仍保留浅须。
+   const fine = C.beardFit==='light' && mouth==='level';
+   if (stache && width>=(fine && front>.6 ? 3 : 4) && my-ny>=(fine ? 2 : 3)) {
      const moustache = C.beardFit === 'light' ? PH.shade(skin,.57) :
        stache === 'gold' ? '#aa7436' : color(skin,'#21141a',kobe ? .32 : stache==='light' ? .48 : .72);
      const trim = mouth==='level' ? 0 : 1;
