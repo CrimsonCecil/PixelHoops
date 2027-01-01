@@ -31,7 +31,7 @@ function trial(side,actor='curry',guard='shaq',receiver='jokic'){
   Object.assign(T,{marks,acquired:29,defTeam:0,nextPass:29.7,nextPick:29.5,cover:null,swap:null,
     lastPass:null,pass:null,request:null,passQueue:null,handoff:null,pick:null,manualRoll:null});
   Object.assign(h,{gotT:29,catchDribbled:true,gaUsed:true,gather:false,dribDead:false,cd:0});
-  const s={side,actor,guard,receiver,above:0};
+  const s={side,actor,guard,receiver,above:0,present:0,high:0,heldHigh:0,lowest:null,gap:0};
   let prev;
   for(let f=0;f<190 && G.off===1 && G.phase==='live';f++){
     T3.tick(1/60,{});
@@ -39,10 +39,21 @@ function trial(side,actor='curry',guard='shaq',receiver='jokic'){
     const options=T.brain.last?.[4]?.options?.filter(o=>o.route==='dish')||[];
     assert.equal(new Set(options.map(o=>o.to)).size,options.length,'同一队友只能有一个改传候选');
     assert(new Set(options.map(o=>o.roll)).size<=1,'同一帧不能为不同接应人重抽意愿');
+    const showing=f<42 && f%2===0 && h.hasBall && h.pose.showBall?.w>=.5;
+    if(showing){
+      s.present++;
+      if(h.pose.showBall.high)s.high++;
+    }
     if(a?.type==='layup' && h.hasBall){
       s.start??=f;
       const rig=PH.dishRig(h),above=b.z>=(rig.shL[2]+rig.shR[2])*.5;
       const gap=Math.min(...[rig.handL,rig.handR].map(([x,y,z])=>Math.hypot(b.x-x,b.y-y,b.z-z)));
+      if(showing && a.highCarry){
+        const height=b.z-(rig.shL[2]+rig.shR[2])*.5;
+        if(above && gap<=.2)s.heldHigh++;
+        s.lowest=Math.min(s.lowest??Infinity,height);
+        s.gap=Math.max(s.gap,gap);
+      }
       if(f%2===0 && above && gap<=.2 && s.dish==null)s.above++;
     }
     if(a?.type==='airPass' && prev==='layup' && h.hasBall)s.dish??=f;
@@ -60,7 +71,12 @@ function trial(side,actor='curry',guard='shaq',receiver='jokic'){
 for(const side of [1,-1]){
   const primary=trial(side),other=trial(side,'kgeorge'),tall=trial(side,'curry','wemby'),
         inside=trial(side,'curry','shaq','gobert');
-  console.table([primary,other,tall,inside]);
+  const low=trial(side,'giannis');
+  console.table([primary,other,tall,inside,low]);
+  for(const s of [primary,other,tall])
+    assert(s.present>=3 && s.heldHigh===s.present && s.lowest>0 && s.gap<=.2,
+      '已选高举护球，朝外侧送球时仍应高于肩线且贴手');
+  assert(low.present>=2 && !low.high && !low.heldHigh,'常规试探保留低位手势');
   for(const r of [primary,tall]){
     assert(r.above>=2 && r.start<r.dish && r.dish<r.sent && r.sent<r.got,'到肩、贴掌的上篮举球必须真实转传并接稳');
     assert(r.got<r.catchShot && r.catchShot-r.got<=6 && r.catchShot<r.shot &&
