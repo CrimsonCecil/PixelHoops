@@ -1765,7 +1765,20 @@
         }
       };
       // 已举过球且看见护筐人扑向自己，重新比较留给队友的机会。仍走原有合法传线、时钟和失手结算。
-      if (reread && lift.raised && !p.gathering.late && clock>arrival+.64 &&
+      // 收步与腾空共用一次举球读防。补位已扑到举球点时，重新看真正能接投或直接终结的出口。
+      const insideFeed=depthAt<2.95 && length<5.45 && Math.max(q.r.lay,q.r.dunk)>.69;
+      const catchFeed=depthAt>3.3 && depthAt<7.85 && touch>.69 && line.shotRoom>1.75;
+      const cleanFeed=lay && lift.raised && !line.canRecover && (insideFeed || catchFeed) &&
+        width>1.52 && space>1.95 && cost<.46 && line.passLine>line.passLimit+.16;
+      const commit=cleanFeed && rimPressure && (cover.pressure>.26 || closing || attack.pinched);
+      if (commit && clock>arrival+.66) {
+        const help=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .63 : 0);
+        const fit=insideFeed ? Math.max(q.r.lay,q.r.dunk) : touch;
+        const open=clamp((Math.min(space,width+.55)-1.75)/1.28);
+        const choice=(crowd?F.double:F.single)*F.bail()*(.66+1.7*craft)*(.72+.88*p.play.kick);
+        offer(1+.58*fit+.62*help+.55*open-.29*arrival-.2*p.r.lay,
+          '封盖已扑到举球点，传给能直接出手的队友',choice,help);
+      } else if (reread && lift.raised && !p.gathering.late && clock>arrival+.64 &&
           (depthAt<3.15 || depthAt<8.1 && line.shotRoom>1.52 && touch>.57)) {
         const pressure=Math.max(cover.pressure,attack.collapse,closing?.flight>.14 ? .68 : 0);
         const edge=.36*clamp((space-1.36)/1.3)+.38*pressure+.26*craft;
@@ -2743,6 +2756,35 @@
       const t=clamp((dx*vx+dy*vy)/(vx*vx+vy*vy+.001),0,.18);
       return Math.hypot(dx-t*vx,dy-t*vy)<clearance*radius;
     });
+  }
+
+  // 目标在侧面，当前速度仍可能先撞进胸口。只给这一步找切线，不换战术、传球目标或收球时机。
+  function steerDrive(view,out,defs,mates) {
+    const p=view.self, pace=speed(p), radius=view.physics.contact;
+    if (pace<2.1 || p.post || p.dead || p.stepped || out.command || out.via ||
+        !['angle','clear'].includes(out.route) || dist(p,H)>4.5) return;
+    const aim=axis(p,out.target);
+    // 只处理底线横切或顺底线回绕。正常外线运球、垂直攻筐及空侧有路时沿用原脚步。
+    if (Math.max(out.target.y,p.y+.25*Math.max(0,p.vy))<13.4-radius || p.y<11.8 || Math.abs(p.vx)<Math.abs(p.vy)*.9 && aim.y<.4) return;
+    const pinned=Math.abs(p.vx)>3*Math.abs(p.vy);
+    for (const q of defs) {
+      if (!q.visible || q.stun>0 || q.screened>0 || q.z>.05 || dist(q,H)<view.physics.chargeRadius) continue;
+      if (q.vy<=0 || (q.x-p.x)*p.vx<=0 || q.y>p.y+.3) continue;
+      const gap=dist(p,q);
+      if (gap<radius+.06 || gap>(pinned?3.25:2.6)) continue;
+      const u=axis(p,q);
+      if (u.x*Math.cos(q.face)+u.y*Math.sin(q.face)>-(pinned ? .1:.48) || scalar(p,u)<.06*pace ||
+          aim.x*u.x+aim.y*u.y<.63) continue;
+      // 转向需要时间。按当前速度与本拍意图估计近身交会，给防守人半步收速。
+      const vx=.6*p.vx+.4*pace*aim.x-.6*q.vx,vy=.6*p.vy+.4*pace*aim.y-.6*q.vy;
+      const t=clamp(gap*(vx*u.x+vy*u.y)/(vx*vx+vy*vy+.001),0,pinned ? .335:.25);
+      if (t<.05 || Math.hypot(gap*u.x-vx*t,gap*u.y-vy*t)>.94*radius) continue;
+      const side=Math.sign(u.x*p.vy-u.y*p.vx) || 1;
+      const slip=pinned ? offset(p,{x:Math.sign(p.vx),y:0}, -.9,-1.2*Math.sign(p.vx)) : offset(p,u,-.89,1.05*side);
+      if (dist(p,slip)<.45 || room(mates,slip,.18)<1 || defs.some(g=>g!==q && g.visible && dist(project(g,.16),slip)<1)) continue;
+      out.via=slip;
+      return;
+    }
   }
 
   function changePace(view, mem, mark, defs, mates, run) {
@@ -4998,6 +5040,7 @@
       } else if (mem.glance) mem.glance.end=Math.min(mem.glance.end,f);
       if (out.kind==='finish' && !out.command) present(out,false);
       else if (out.kind==='move' && (!p.receiving && !open || d<4.6 && scalar(p,h)>.35)) present(out,false);
+      if (out.kind==='move') steerDrive(view,out,defs,mates);
       return out;
     }
     const holder = fresh.find((q) => q.hasBall);
