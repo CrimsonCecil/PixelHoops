@@ -647,3 +647,35 @@
 #circuit-board .cc-slot-info b { font-size:var(--pick-body); }
 #circuit-board :is(.cc-slot-info b,.cc-player b) { overflow:visible; text-overflow:clip; text-wrap:balance; }
 #circuit-board .cc-slot-info { min-width:0; }
+
+/* 街区之王共用经理人的生命球。补强卡与换下的首发分开选择。 */
+.cc-lives,.cc-sub-out { display:flex; align-items:center; gap:.65em; white-space:nowrap; }
+.cc-lives { font-size:var(--pick-sub); color:var(--cc-paper); }
+.cc-sub-out { margin-right:auto; }
+.cc-sub-out strong { color:var(--cc-accent); }
+#circuit-board .cc-sub-out button { padding:.52em .7em; border:2px solid #415770; background:#14253a; color:white; }
+.cc-sub-out b { color:var(--cc-accent); }
+#circuit-board .cc-sub-out button[aria-pressed=true] { border-color:var(--cc-accent); background:#483826; }
+#circuit-board .cc-recruit [data-cc-keep] { margin-left:auto; }
+@media(max-width:1100px) {
+  .cc-recruit .cc-pack-foot,.cc-recruit .cc-pack-head { flex-wrap:wrap; }
+  .cc-sub-out { flex-wrap:wrap; gap:.4em; }
+  .cc-head .cc-lives { flex-direction:column; gap:.25em; }
+}
+@media(max-width:720px) {
+  .cc-recruit .cc-pack-head h2 { font-size:21px; }
+  .cc-sub-out { justify-content:center; width:100%; }
+  #circuit-board .cc-sub-out button { padding:.25em; font-size:14px; }
+}
+@media(min-width:721px) and (max-height:475px) {
+  .cc-recruit[open] { padding:6px 10px; gap:6px; }
+  .cc-recruit .cc-pack-head h2 { margin:0; font-size:21px; }
+  .cc-recruit .cc-card-art { min-height:72px; height:20dvh; }
+  .cc-recruit .cc-card-info { padding:3px 6px; gap:3px; }
+  .cc-recruit .cc-card-stats { font-size:14px; }
+  .cc-recruit .cc-pack-foot { padding-top:4px; }
+  #circuit-board .cc-recruit .cc-pack-foot button { font-size:15px; padding:.32em .55em; }
+}
+@media(max-width:720px) {
+  #circuit-board .cc-recruit .cc-card-select[aria-pressed=true]::after { top:auto; bottom:0; right:0; font-size:12px; }
+}

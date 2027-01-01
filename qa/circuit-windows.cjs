@@ -65,3 +65,54 @@ for (const store of [
   assert.equal(offline.get().titles, 1); assert.equal(offline.get().persistent, false);
 }
 console.log('PASS: 双窗口不抢占、过期写入与同队重开保护；禁止存储时仍可打完五站。');
+
+// 一届五站共用三条命。输球发一包、只换一人，刷新不能重抽，两窗不能各签一人。
+{
+  const store = disk(), first = tab(store);
+  fill(first);
+  const original = first.get(), match = first.begin();
+  assert.equal(original.lives, 3);
+  assert.equal(first.finish(1, [20,21]), null);
+  assert.equal(first.get().lives, 3);
+  assert.equal(first.finish(1, [15,21]).win, false);
+  assert.equal(first.finish(1, [15,21]), null);
+  const cards = first.get().offer;
+  assert.equal(cards.length, 3);
+  assert.equal(new Set([...cards, ...original.packs.flat(), ...original.rivals.flat()]).size, 27);
+  const other = tab(store);
+  assert.equal(other.get().lives, 2);
+  assert.deepEqual([...other.get().offer], [...cards]);
+  assert.equal(other.begin(), null);
+  assert.equal(first.replace(cards[0], 3), false);
+  assert.equal(first.replace(original.picks[2], 1), false);
+  assert.ok(first.replace(cards[0], 1));
+  assert.equal(first.replace(cards[2], 0), false);
+  assert.equal(other.replace(cards[1], 2), false);
+  const retry = other.begin(1);
+  assert.equal(retry.slots[1].role, 'human');
+  assert.equal(retry.slots[1].arch, cards[0]);
+  assert.deepEqual(retry.slots.map(x=>x.arch).join(),match.slots.map((x,i)=>i===1?cards[0]:x.arch).join());
+  assert.ok(other.finish(0,[21,19]).win);
+  assert.equal(other.get().offer, null);
+  assert.equal(other.get().lives, 2);
+  assert.ok(other.begin());
+  assert.equal(other.finish(1,[19,21]).win, false);
+  const last = tab(store);
+  assert.equal(last.get().stage, 1);
+  assert.equal(last.get().lives, 1);
+  assert.ok(last.replace(last.get().offer[2], 1));
+  const resumed = tab(store);
+  assert.equal(resumed.get().picks[1], last.get().picks[1]);
+  assert.ok(resumed.begin());
+  assert.equal(resumed.finish(1,[13,21]).win, false);
+  const out = tab(store);
+  assert.equal(out.get().lives, 0);
+  assert.equal(out.get().offer, null);
+  assert.equal(out.begin(), null);
+  assert.equal(out.get().stage, 1);
+  assert.ok(out.reset());
+  assert.equal(out.get().lives,3);
+  assert.equal(out.coins(out.get()),3);
+  assert.equal(out.get().stage,0);
+  console.log('PASS: 三命跨站，重载同包，双窗只换一人，原站再战，零命止步，新届重置。');
+}

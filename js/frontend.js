@@ -115,7 +115,7 @@
     $('menu').querySelectorAll('.pf,.pf2').forEach((el) => el.classList.remove('pf', 'pf2'));
     PH.circuitView.open();
     go('circuit');
-    if (pad) $('circuit-board').querySelector('[data-cc-main]')?.classList.add('pf');
+    if (pad) ($('circuit-board').querySelector('dialog[open]') || $('circuit-board')).querySelector('[data-cc-main]')?.classList.add('pf');
     $('menu').scrollTop = 0;
     $('circuit-board').querySelector('.cc-crew-controls .t3-brain')?.scrollIntoView({ block: 'nearest' });
   }
@@ -402,7 +402,7 @@
                 <path class="sa-shield" d="M3 3h30v22h-3v5h-4v3h-4v3h-4v2h-2v-2h-4v-3H8v-3H5v-5H3z"/>
                 <path fill="currentColor" d="M8 10h4v11h2v4h-2v-2h-2v-2H8zm8-3h4v22h-1v2h-2v-2h-1zm8 3h4v11h-2v2h-2v2h-2v-4h2z"/>
               </svg>
-              <span class="sa-ticket-foot">五站夺冠 <i aria-hidden="true">→</i></span>
+              <span class="sa-ticket-foot">三条命闯五站 <i aria-hidden="true">→</i></span>
             </button>
             <button class="sa-ticket sa-manager" id="front-manager" data-testid="solo-manager">
               <small>3V3 <i>/</i> 自动比赛</small><strong>街区经理人</strong>
