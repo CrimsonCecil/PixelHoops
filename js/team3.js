@@ -5569,8 +5569,10 @@
     const brain=T.brain, now=G.time, pose=h?.pose.showBall;
     if (!brain || !pose || pose.w<.34 || G.needClear || !h.hasBall) return;
     const cue=brain.offer;
-    // 收步时的 z 只表示步幅起伏。原地停球、活运推拍都不能当作已经收步。
-    const downhill=!pose.dribble && h.action?.inSteps && dist(h,hoop)<5.5;
+    // 最后一拍真实推向侧翼，人在向筐加速时也能给出分球信号。原地运球沿用较短的观察。
+    const depth=dist(h,hoop);
+    const driving=depth<5.05 && h.vx*(hoop.x-h.x)+h.vy*(hoop.y-h.y)>(depth<3.6?.45:1.75)*depth;
+    const downhill=!pose.dribble && h.action?.inSteps && dist(h,hoop)<5.5 || driving;
     if (!cue || cue.owner!==h || cue.got!==T.acquired || cue.read) return;
     let best;
     for (const p of T.marks.keys()) {
@@ -5580,18 +5582,29 @@
           T.swap || p.ai.dm?.lapse>0 || now-(eye.reach?.at??-10)<1.15) continue;
       for (const q of passMates(h)) {
         const seen=eye.seen[q.id];
-        if (!seen || now-seen.at>(downhill?.32:0) || Math.abs(yawGap(bearing(h,seen)-pose.angle))>.87) continue;
-        const a=bearing(h,seen), side=yawGap(a-bearing(h,hoop));
-        if (Math.abs(side)<.36 || dist(seen,h)<.85 || segDist(p,h,seen)>2.65) continue;
+        if (!seen || now-seen.at>(downhill?.5:0)) continue;
+        const aimed=bearing(h,seen);
+        const follows=downhill && Math.abs(yawGap(aimed-PH.headYaw(h)))<1;
+        if (Math.abs(yawGap(aimed-pose.angle))>(follows?1.29:downhill?1.08:.87)) continue;
+        const a=aimed, side=yawGap(a-bearing(h,hoop));
+        if (Math.abs(side)<(downhill?.32:.36) || dist(seen,h)<.85 || segDist(p,h,seen)>2.65) continue;
         // 篮下优先由能守两路的人决定，补位已经站在篮筐和球之间时也能截球。
-        const front=downhill && dist(p,hoop)<dist(h,hoop)+.35 && segDist(p,h,hoop)<2.15;
-        if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p && !(front && dist(p,h)<1.8)) continue;
+        const front=downhill && dist(p,hoop)<depth+.85 && segDist(p,h,hoop)<2.22;
+        if (markOf(p)!==h && markOf(p)!==q && T.cover?.helper!==p && !(front && dist(p,h)<2.24)) continue;
         // 收步面对强传手时兼顾接球人下一步能接到的位置，已经有人站稳覆盖就不离开。
         const craft=PH.Brain3.dishSkill(h.tendency);
         const lead=front ? {x:seen.x+.17*seen.vx,y:seen.y+.17*seen.vy} : seen;
-        if (eye.support?.some(d=>dist(d,lead)<(front?1.03-.14*craft:1.35) ||
-            segDist(d,h,lead)<(front?.44:.62))) continue;
-        const score=dist(p,h)+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-(front?1.4:0);
+        if (eye.support?.some(d=>{
+          const at=front ? {x:d.x+.16*d.vx,y:d.y+.16*d.vy} : d;
+          return dist(d,seen)<(pose.dribble?1.35-(front?.38*craft:0):.92) || dist(at,lead)<(front?.95-.18*craft:1.35) || segDist(at,h,lead)<(front?.33:.62);
+        })) continue;
+        // 还隔着两三步、持球人正快速靠近时先守篮下。能摸到传线后再抢，不在外圈提早扑空。
+        const gap=dist(p,h), close=((h.x-p.x)*(p.vx-h.vx)+(h.y-p.y)*(p.vy-h.vy))/Math.max(.1,gap);
+        // 电脑可连续送肩到合球。真人短按的运球假传仍保留当拍截线机会。
+        if (front && h.ctrl==='cpu' && gap>1.65+.26*p.h && close>.6) continue;
+        if (front && close>(pose.dribble?2.4:1.8) && gap>1.47+.36*p.h && segDist(p,h,seen)>1.12) continue;
+        const score=gap+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-
+          (front?1.4:0)+.6*Math.abs(yawGap(a-pose.angle));
         if (!best || score<best.score) best={p,q,eye,score,a,seen,front,craft};
       }
     }
@@ -5602,7 +5615,8 @@
     }
     cue.seen=now;
     const read=clamp(.58*p.tendency.read+.42*p.r.dcon,0,1);
-    if (now-cue.start<(front && pose.w>.5?.015+.022*read:.026+.044*read)) return;
+    const reaction=front && pose.w>.5 ? .015+.022*read : .026+.044*read;
+    if (now-cue.start<reaction) return;
     cue.read=true;
     const gamble=(p.arch.tend?.stl ?? 1)*(p.ai.dm?.gamble ?? 1);
     const danger=dist(seen,hoop)<3 || q.r.three>.73;
@@ -5611,10 +5625,13 @@
     // 看人和出球方向一致才多信一分。阅读出色的护筐人仍以自己的站位为先。
     const glance=clamp(1-Math.abs(yawGap(PH.headYaw(h)-a))/1.45,0,1);
     const lure=.53*craft*pose.w*(.45+.55*glance)*clamp((.84-read)/.24,0,1);
-    const sell=front ? (.07+.14*pose.w+.06*danger+lure)*clamp(1.48-read,.45,1) : 0;
+    const commit=clamp((.84-read)/.14,0,1);
+    const sell=front ? (.07+.14*pose.w+.06*danger+lure+.12*commit)*clamp(1.48-read,.45,1)*(pose.dribble?.85:1) : 0;
     const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
     if (bite<.43) return;
-    const weight=bite<.62 ? .36 : clamp(bite+.18,.68,1);
+    // 已经合球时，朝空位射手送肩的强传手能让防线多压半步。只有余光的试探仍只偏身。
+    const range=front && !pose.dribble && !repeated ? craft*(.06+.13*glance) : 0;
+    const weight=bite+range<.62 ? .36 : clamp(bite+.18,.68,1);
     const step=clamp(.57*dist(h,seen),1.25,2.65);
     let dx=h.x+Math.cos(a)*step-p.x, dy=h.y+Math.sin(a)*step-p.y;
     if (front) {
@@ -5624,18 +5641,24 @@
       if (side*(ux*(seen.y-p.y)-uy*(seen.x-p.x))<.28) return;
       // 身体已经贴到、正随攻筐人退守时也要保留退速，不能突然迎面站定。
       const retreat=p.vx*ux+p.vy*uy;
-      const along=dist(p,h)<1.52 && retreat>1.65 ? clamp(.22*retreat,.4,.9) : clamp(dx*ux+dy*uy,-.28,.54);
-      dx=along*ux-side*uy; dy=along*uy+side*ux;
+      const close=dist(h,p)<1.55 && driving;
+      // 转髋回追时沿退防方向斜切传线；上抢时截刚离开手的近端，避免在两路间原地转身。
+      const cross=side*(ux*p.vy-uy*p.vx);
+      const along=close ? clamp(.52+.23*retreat,.4,1.22) :
+        retreat>1.65 ? clamp(.26*retreat,.45,1.18) : clamp(dx*ux+dy*uy,-.28,.54);
+      const carry=cross< -1.6 && Math.abs(retreat)>1.4 && !close ? clamp(.28*retreat,-.7,1.35) : along;
+      dx=carry*ux-side*uy; dy=carry*uy+side*ux;
     }
     const len=Math.hypot(dx,dy);
     if (len<.24) return;
     // 只有收步时确实读到眼神、已经全力横扑的防守人才会多追半步，跳封和造撞仍能随时接管。
-    const chase=front && weight>.78 && !repeated ? .09*lure : 0;
-    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight+chase,x:dx/len,y:dy/len,weight,front};
+    const chase=front && weight>.78 && !repeated ? .055*commit+.13*lure : 0;
+    const turn=front && weight>.78 && p.vx*dx+p.vy*dy< -1.5*len ? .075 : 0;
+    eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight+chase+turn,x:dx/len,y:dy/len,weight,front};
   }
   function shadePass(p,h,o) {
     const r=T.brain?.guardEyes?.[p.id]?.reach;
-    if (!r || r.got!==T.acquired || G.time>=r.until || G.time<r.at || p.tm===G.off || G.phase!=='live' || p.action ||
+    if (!r || r.got!==T.acquired || G.time>=r.until+.12 || G.time<r.at || p.tm===G.off || G.phase!=='live' || p.action ||
         p.stun>0 || p.z>.05 || o.a2 || o.plantCharge || T.board || T.swap ||
         !(h===r.owner || T.pass?.from===r.owner && T.pass.t<=0)) return o;
     if (o.a1) {
@@ -5644,11 +5667,14 @@
       const dx=h.x-p.x, dy=h.y-p.y;
       const away=(p.vx*dx+p.vy*dy)/Math.max(.1,Math.hypot(dx,dy));
       const gap=Math.hypot(dx+.13*(h.vx-p.vx),dy+.13*(h.vy-p.vy));
-      if (away>-.35 || gap<.6+.33*p.h+.33*p.r.blk) return o;
+      const sideways=p.vx*r.x+p.vy*r.y;
+      const wrong=r.front && sideways>3 && away< -1.45 && gap>1;
+      if (!wrong && (G.time>=r.until || away>-.35 || gap<.6+.33*p.h+.33*p.r.blk)) return o;
       // 已经扑错，先蹬回有球侧。下一帧仍按原对位重看，不给固定迟滞。
       const len=Math.max(.1,Math.hypot(dx,dy));
       return {...o,a1:false,mx:dx/len,my:dy/len};
     }
+    if (G.time>=r.until) return o;
     const w=r.weight;
     // 明确扑向传线时退出碎步，仍受体力、惯性和现有加速约束。
     if (r.front && w>.78 && p.stam>15) o={...o,a3:false,sprint:true};
@@ -5673,16 +5699,29 @@
         !a.sigMove && !a.stepScoop && !a.alley && !a.oopCatch && !a.finishMove &&
         a.v!=='spin') a.highCarry=true;
     const plan=h.ctrl==='cpu' ? brain.last?.[h.id]?.offerBall : press && target(h,inp).p;
+    if (r && h.pose.showBall?.w>.25 && !r.visible) {
+      r.visible=true;
+      (brain.showNext??=[])[h.id]=r.startAt+.95;
+    }
+    if (r?.approach && a?.inSteps) {
+      // 上一拍运球的外送和合球是同一次动作，收球后仍只允许一次读防。
+      r.approach=false;
+      r.end=Math.min(now+.33,r.startAt+.53);
+      if (!r.visible) brain.showNext[h.id]=r.end;
+    }
     if (!r && plan && now>=(brain.showNext?.[h.id]??-1)) {
       const span=a ? clamp(a.wp.slice(a.si).reduce((s,w)=>s+w.T,0)-a.st,.14,.34) : .34;
-      r=brain.offer={owner:h,ctrl:h.ctrl,got:T.acquired,x:plan.x,y:plan.y,high:!!plan.high,startAt:now,end:now+span};
-      (brain.showNext??=[])[h.id]=now+.95;
+      r=brain.offer={owner:h,ctrl:h.ctrl,got:T.acquired,approach:plan.approach,x:plan.x,y:plan.y,high:!!plan.high,startAt:now,end:now+span};
+      // 未送到掌下的电脑试探只占用当前动作。真人按键和已露球的尝试仍冷却 .95 秒。
+      (brain.showNext??=[])[h.id]=h.ctrl==='cpu' ? r.end : now+.95;
     }
     if (r) {
       const t=(now-r.startAt)/(r.end-r.startAt);
       // 高水平传球手在收步时更快把球送到肩外，留出读防的时间。总时长和真人操作不变。
       const quick=a && h.ctrl==='cpu' ? clamp((PH.Brain3.dishSkill(h.tendency)-.52)/.48,0,1) : 0;
-      const w=clamp(Math.min((t+.05)/(.37-.105*quick),(1-t)/.42),0,1);
+      // 最后一拍的推球随手上升，实际振幅仍受运球相位、腕速和回手约束。
+      const rise=r.approach ? .22 : .37-.105*quick;
+      const w=clamp(Math.min((t+.05)/rise,(1-t)/.42),0,1);
       h.showBall={x:r.x,y:r.y,w:w*w*(3-2*w),high:r.high};
     }
   }

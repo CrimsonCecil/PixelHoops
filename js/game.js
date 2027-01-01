@@ -9345,14 +9345,17 @@
     else if (dribble) {
       // 活球只许同手向侧前方推拍，绝不托球、双手合球或改变原本的触地时刻。
       if (p.carryHit || p.dribDead) return;
-      w *= dishEase((Math.abs(Math.sin(p.drib)) - .36) / .56);
+      // 手回到球顶后，外送幅度随球升高。避免把上一帧已经限制过的幅度再次相乘。
+      const top=dishEase((Math.abs(Math.sin(p.drib)) - .36) / .56);
+      w = p.ctrl==='cpu' ? Math.min(w,top) : w*top;
     }
     if (!(w > .001)) return;
     const face = p.face + (P.yaw || 0), delta = dishAngle(Math.atan2(q.y-p.y,q.x-p.x) - face);
     const natural = (a?.hand || p.hand) > 0 ? 1 : -1;
     // 一次送出到收回始终用同一只手。正前方抛投沿用终结手，侧向则选靠近接应人的手。
     const side = dribble ? natural : previous?.side ?? (Math.abs(delta) < .3 ? natural : delta < 0 ? 1 : -1);
-    const aim = side * clamp(side * delta, -1.38, dribble ? .27 : .48);
+    // 最后一拍可以从身前推向另一侧，仍由原来的手压球，不换手或托球。
+    const aim = side * clamp(side * delta, -1.38, dribble && p.ctrl!=='cpu' ? .27 : .48);
     const twist = lerp(P.lookTwist || P.pocketTurn || 0, clamp(delta, -.58, .58), w);
     P.showBall = {x:q.x, y:q.y, high:!!q.high, w, dribble, side, angle:face + aim, twist};
   }

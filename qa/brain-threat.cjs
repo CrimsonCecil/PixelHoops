@@ -119,6 +119,11 @@ function replay(PH) {
         // 离手后仍可能被封盖，等到得分或球权变化后按同一次出手结算。
         const s=G.lastShot;
         r.release=f;
+        // 战斧、抛投、上下步的显示名不能判断究竟是谁以哪类动作出手。
+        const finisher=P[s.who];
+        r.releaseAction=finisher?.action?.type;
+        r.selfLayup=s.who===id && finisher===h && h.action?.type==='layup' &&
+          h.action.released===true && r.gather?.f<f && r.sent==null && !r.passes?.length;
         for(let j=1;j<=120 && G.phase==='live' && G.off===1 && G.score[1]===before && !s.blocked && !t.holder();j++){
           t.tick(1/60,{});
           if(draw)draw(f+j,G,r);
@@ -184,8 +189,8 @@ function checkThreat(PH){
     const retry=strong.changes?.find(x=>x.cancelled<strong.sent);
     check(strong,strong.gather && (strong.caught && (strong.airPass ? strong.dish?.source==='layup' :
       retry && !strong.dish && strong.leave>=strong.sent) ||
-      strong.sent==null && strong.shot?.[4]===3 && strong.shot[0].includes('上篮')));
-    check(free,free.first==='clear' && free.sent==null && free.shot?.[4]===3 && free.shot[0].includes('上篮'));
+      strong.sent==null && strong.shot?.[4]===3 && strong.selfLayup && strong.shot[3]===2));
+    check(free,free.first==='clear' && free.sent==null && free.shot?.[4]===3 && free.selfLayup && free.shot[3]===2);
     check(help,help.to===4 && help.first==='angle' && help.sent===2 && help.passes[0].join(',')==='2,3,4' && help.caught && help.catch[0]===38);
   }
   PH.T3.stop();PH.manager.cancel();
