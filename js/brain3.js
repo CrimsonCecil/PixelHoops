@@ -78,6 +78,7 @@
         const afterClear = p.hasBall && G.clearOk != null && G.clearOk >= p.gotT;
         const ready = !!(!T.pass && p.hasBall && !p.action && !p.off && p.stun <= 0 && p.z <= 0.05);
         // 摘板后脚已落地也可能还在恢复。与 tryStart 共用落地限制，此时仍能按传球规则出球。
+        const recovering = !T.pass && p.hasBall && !p.action && !p.off && p.stun>0;
         const canAct = ready && !A.landLocked(p);
         const canDribble = canAct && p.cd <= 0 && !p.dribDead && !p.prev.a3 && p.stam > GM.ST.act;
         const shotDelay = jumperDelay(p);
@@ -85,7 +86,7 @@
         const finishPick = plan && !p.uuShot && legalFinish(A, p, profiles[p.id], plan);
         const step = p.hasBall && GM.K.uuCpu > 0 && A.hasUpStep(p);
         const a = p.action,
-          pull = PH.AirPass.readingShot(a),
+          pull = PH.AirPass.readingShot(a,true),
           postStep = a?.type === 'move' && a.kind?.startsWith('post'),
           dribble = p.hasBall && a?.type === 'move' && !postStep && !p.post && !p.gather && !p.dribDead,
           timing = p.hasBall && !G.needClear && !p.stun && !a?.alley && !a?.postUnder &&
@@ -202,21 +203,22 @@
           stepped: !!p.uuShot && G.time < p.uuShot.until,
           cooldown: shotDelay,
           busy: p.action?.type || (p.stun > 0 ? 'stun' : p.z > 0.05 ? 'air' : null),
-          canPass: (ready || timing || dribble && A.canPassFromMove(p)) && !!A.passRecoveryReady(p),
+          canPass: (ready || recovering || timing || dribble && A.canPassFromMove(p)) && !!A.passRecoveryReady(p),
           canShoot: canAct && !p.prev.a1 && shotDelay <= 0 && !G.needClear,
           canHandle: canDribble && !p.gather,
           canStartDribble: canDribble && p.gather && !p.gaUsed && !p.catchDribbled && p.passCatchT != null,
           // 低位顶着人起跳也得有合法脚步。已运球再合球时不能借试探重获运球权。
           canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
           // 只把本人已经选定的脚步、合法出球窗口带入观察，不读取对方的战术或按键。
-          gathering: timing && (!pull || timing === 1) ? { pull, three:pull && a.jumped ? a.pts===3 : null,
+          gathering: timing ? { pull, postShot:pull && (a.v==='hook' || a.stride?.kind==='Back'),
+            stepping:pull && a.stride && a.t<a.stride.T, three:pull && a.jumped ? a.pts===3 : null,
             release:a.stepScoop || a.v==='floater' ? (!a.inSteps ?
               project(p,A.airTravel(Math.max(0,a.ideal-a.t))) : a.stepScoop ?
               A.stepScoopLift(p,a.scoopSide).release :
               floatPoint(a.wp.at(-1),a.floatSpeed,A.airTravel(GM.K.floTi))) : null,
             scoopTime:a.stepScoop ? Math.max(0,a.ideal-a.t) : null,
             hand:a.hand || p.hand, starting:a.inSteps && a.si===0 && a.st<.11, twoSteps:a.wp?.length===2,
-            remaining:pull ? a.ideal-a.t : 0, step:a.v, airborne:!a.inSteps && p.z>0, set:pull && a.v==='set', late:timing === 2, foot:a.inSteps && a.wp?.at(-1) } : null,
+            remaining:pull ? Math.max(0,a.ideal-a.t) : 0, step:a.v, airborne:!a.inSteps && p.z>0, set:pull && a.v==='set', late:timing === 2, foot:a.inSteps && a.wp?.at(-1) } : null,
           finishPlan: plan,
           finishPick
         });
@@ -695,8 +697,8 @@
       // 近处有人伸手时，比较躯干正前方和外肩实际能送到的位置，再交给完整轨迹验线。
       const around = wideKick && lane(F.wrapStart(p,foot,wind),foot,defs,duration,wind)>ground+.14;
       const wrap = !!(slip || around || beyond && attack?.trapped && p.x*foot.x>0 && Math.abs(foot.x-p.x)>2 && length<7.5);
-      // 空中改传要经过转髋、送臂。和实际出球一样从肩前约一前臂处估计首段风险。
-      const reach = attack?.contest?.pressure>.15 && (p.gathering.airborne || p.gathering.pull);
+      // 空中改传从肩前估计首段风险。双脚还在地面、近身短传从身侧送出，别把举球点推到封盖手上。
+      const reach = attack?.contest?.pressure>.15 && (p.gathering.airborne || p.gathering.pull && length>=2.5);
       const start = wrap ? F.wrapStart(p,foot,wind) :
         reach ? offset(project(p,.52*wind),axis(p,foot),.45*p.h/1.95) : p;
       const path = {
@@ -1138,7 +1140,7 @@
       // 欧洲步第二脚已绕进防守人内侧，且离手点确实拉开，仍有抢在追防前起跳的优势。
       const cross = v==='euro' ? clamp((dist(q,H)-dist(plant,H))/.77)*clamp((dist(q,release)-1)/.56) : 0;
       const plantRisk = evade ? clamp((1.35-dist(project(q,.26),plant))/.27) : 1-.68*cross;
-      // 已在突分选择中看过这一拨补防，保持刚选择的强突。新的防守人照常计入。
+      // 地面起步不重复惩罚同一拨补防。进入收步后 releaseContest 按实际举球点重读。
       const known = commitment?.wall.includes(q.id);
       // 已在全速上篮，弱侧来人横移只能追到身后。让出正面这一步时保留抢起的机会。
       const lead = front+.24*(scalar(q,path)-scalar(p,path));
@@ -1364,9 +1366,11 @@
       }
     }
     if (!self || !pass || win!==self && win!==pass || Math.min(pass.value,self.value)<.45) return win;
-    // 同一拨补防不因队友跑动、传法切换而立刻推翻刚做的选择。新防守到场仍按新局面判。
+    // 延续原来的突破方向，夹停或被封住时重新比较顺下机会。收球后每帧按举球点重新评估。
     const changed = !mem.kickRead || attack.wall.some(q=>!mem.kickRead.wall.includes(q.id));
-    if (changed && (!F.kickGap || Math.abs(pass.value-self.value)>F.kickGap)) return win;
+    const urgent = attack.trapped || pass.cut && dist(pass.target,H)<2.45 && pass.receiveSpace>2 &&
+      !attack.mismatch && (attack.pinched || attack.sealed);
+    if ((changed || urgent) && (!F.kickGap || Math.abs(pass.value-self.value)>F.kickGap)) return win;
     if (changed) mem.kickRead = {roll:mem.kickRead?.roll ?? view.sample(),wall:attack.wall.map(q=>q.id),f:view.f};
     const {roll}=mem.kickRead;
     const selected = roll < p.play.kick ? pass : self;
@@ -1391,10 +1395,10 @@
   // 遇到协防时降低。运招、续招与收步共用同一批可见接应人、传线和球员意愿。
   function actionRead(view, mem, attack, mates, defs, add) {
     const {self:p,clock} = view;
-    if (clock<=2.2 || view.command || view.manualWall) return;
+    if (view.command || view.manualWall) return;
     const outlets = mates.filter(q=>q.visible && q.ready && q.id!==view.requested && q.id!==view.planted);
     if (p.gathering) return readGather(view,mem,attack,outlets,defs,add);
-    if (!p.dribble) return;
+    if (!p.dribble || clock<=2.2) return;
     const help = attack.crowd.length>1 || attack.wall.length>1 || attack.collapse>.3;
     const gap = room(defs,p,.15);
     const pull = p.dribble.mv==='stepback';
@@ -1447,7 +1451,6 @@
     const {self:p,clock,physics:F} = view, {t} = p;
     const lift = mem.lift ??= {entry:attack.wall.map(q=>q.id)};
     lift.roll ??= mem.kickRead?.roll;
-    if (clock<=2.2) return;
     // 领防已被甩到侧后方，另一人从收球前就挡在筐前，也算实际的协防。
     // 传球人只用看见的落点判断，不能把空篮身后的两名追兵算成包夹。
     const stopped = mem.primary!=null && !p.gathering.pull && attack.collapse>.32 && (attack.driving || attack.trapped) &&
@@ -1460,22 +1463,18 @@
     // 已决定过的普通分球不重抽。守将转向球或射手跑出接投空间，仍用同一份意愿比较。
     const reviewed = mem.kickRead && !attack.wall.some(q=>!mem.kickRead.wall.includes(q.id)) && !jumpers.length;
     // 只认亲眼看到的补防。原地盯人、单人追防、刚被晃倒的防守人不能凭空制造传球口。
-    // 油漆区附近的急停仍须守将起跳才会向篮下送球。
-    const helpers = p.gathering.pull && (p.gathering.set || attack.d>=5) && !mem.calledShot ? defs.filter(g=>{
+    const helpers = p.gathering.pull && !mem.calledShot ? defs.filter(g=>{
       const from=lift.before?.find(d=>d.id===g.id);
       return from && g.id!==lift.mark && g.visible && g.stun<=.08 && dist(g,p)<2.1 &&
         dist(from,p)-dist(g,p)>.48 && scalar(g,axis(g,p))>1.65 && dist(g,H)<=attack.d+.2;
     }) : [];
     if (p.gathering.pull) {
       if (mem.calledShot) return;
-      // 近筐急停已经有专门的起跳封堵和顺下判断，保留原内传路线。
-      const insidePull=!p.gathering.set && attack.d<5;
-      if (attack.d<4.15 && !jumpers.length && !helpers.length && (insidePull || attack.wall.length<2)) return;
-      attack.contest={pressure:jumpers.length ? 0 : jumperPressure(view,defs,lift)};
-      // 对手没扑到面前也可能放掉了空切或射手。只有新的接应优势才改变原定出手。
-      if (!mates.length) return;
+      attack.contest={pressure:jumperPressure(view,defs,lift)};
     }
     const cover=attack.contest;
+    // 每个合法出球帧保留当时看得见的传线与自身压力。起手参照 lift.routes 单独保留。
+    const live=lift.live={frame:view.f,pressure:cover.pressure,collapse:attack.collapse,lines:[]};
     const crowd = attack.wall.length>1 || attack.trapped;
     // 领防回追、同一个人从地面起跳都不算新协防。收步看路线，腾空只看能封到球的人。
     const fresh=id=>id!==mem.primary && !lift.entry.includes(id) && !mem.kickRead?.wall.includes(id);
@@ -1492,6 +1491,8 @@
     for (const q of mates) {
       if (!F.airOutlet(q.id)) continue;
       const [line] = deliveries(view,q,defs,null,attack);
+      live.lines.push({to:q.id,net:line.threat-line.cost-.12*line.arrival,space:line.receiveSpace,
+        margin:line.passLine-line.passLimit,recover:line.canRecover,blocked:line.blocked});
       // 举球期间用同一时刻的预计接球收益比较。已有的篮下空位不因匀速外推又变成一次新机会。
       let prior;
       if (p.gathering.pull) {
@@ -1500,9 +1501,13 @@
         if (!prior) reads[q.id]={blocked:!!line.blocked,net:line.threat-line.cost-.12*line.arrival,
           margin:line.passLine-line.passLimit,closed:line.canRecover};
       }
-      if (line.blocked) continue;
+      // 假投指令和读秒仍读场，但不要抢走指令或为无权发起的改传消耗抽样。
+      if (line.blocked || view.plannedFake || p.gathering.stepping || clock<=2.2) continue;
       const {target:foot,arrival,receiveSpace:space,threat,cost} = line;
       const length=dist(p,q), width=room(defs,q);
+      // 背身出手本就带对抗。只有封到举球点且出现能接稳的明显空位，才值得中断勾手或后仰。
+      if (p.gathering.postShot && (cover.pressure<.5 || line.canRecover || space<2.1 ||
+          width<1.65 || line.passLine<line.passLimit+.12 || threat<.72 || cost>.35)) continue;
       const depthAt=dist(foot,H), touch=jumpTouch(q.r,line.arc);
       // 看接稳及举球的余量。防守能及时追回的线路，不把队友脚下的空地当成接投机会。
       const receiver=p.busy==='layup' && depthAt>3.3 && depthAt<7.8 && !line.canRecover &&
@@ -1521,12 +1526,15 @@
           const sealed = dist(attack.wall[0],p)<1.32 && lane(p,H,attack.wall,.15)<.65;
           if (line.canRecover || !sealed && line.passLine>line.passLimit+.15) return;
         }
-        // 突破阶段已权衡过传攻时，不能靠下一阶段更换概率推翻本人的分球意愿。
+        // 人没换也可能从侧肩追到正面，或放掉顺下队友。明显新优势解除旧平局上限，仍看读场能力和原抽样。
         const urgency = !p.gathering.pull && (stopped || attack.trapped) && !line.canRecover &&
           space>2.1 && line.passLine>line.passLimit+.17 ? attack.collapse*clamp((t.passIQ-.48)/.42) : 0;
         // 沿用本次进攻的意愿，在可传的人中优先找能接投的队友。
         value+=.6*receiver;
-        const chance = Math.min(prob+(1-clamp(prob))*.38*urgency,limit+(1-limit)*risk,mem.kickRead && !newHelp ? p.play.kick : 1);
+        const advantage = p.play.kick>0 && !line.canRecover && space>Math.max(2.1,F.airOpen) &&
+          line.passLine>line.passLimit+.09 && line.shotRoom>1.85 && threat>.71 && value-cost>1+F.kickGap &&
+          (line.leadCut || line.slip!=null || cover.pressure>.36 || stopped || attack.sealed || attack.trapped);
+        const chance = Math.min(prob+(1-clamp(prob))*.38*urgency,limit+(1-limit)*risk,mem.kickRead && !newHelp && !advantage ? p.play.kick : 1);
         const take=chance*(1-.78*power);
         if (roll<take) add('pass',value-cost,why,{...line,value:value-cost,why,route:'dish',chance:take,roll});
       };
@@ -1562,10 +1570,11 @@
           continue;
         }
       }
-      // 接应人仍被贴住，传线末段又能被追回时，不能只靠匀速外推的空档放弃跳投。
-      if (p.gathering.pull && !jumpers.length && line.canRecover && width<1.2 &&
+      // 近筐起跳送远端需经过转肩和飞行。接应人仍被贴住时，不能只靠匀速外推预支空位。
+      if (p.gathering.pull && jumpers.length && depthAt>3.3 && length>5.4 && width<2.1) continue;
+      if (p.gathering.pull && line.canRecover && width<1.2 &&
           depthAt>3.3 && space<F.catchGap) continue;
-      if (p.gathering.pull && !jumpers.length &&
+      if (p.gathering.pull &&
           length<10 && !(p.lastFrom===q.id && p.returns) &&
           clock>arrival+.68 && space>Math.max(1.25,F.airOpen) && line.passLine>line.passLimit &&
           (!line.canRecover || line.passLine>line.passLimit+.14 && space>1.8 && cost<.3)) {
@@ -1706,7 +1715,7 @@
       if (!p.gathering.foot && attack.d<.85 && !attack.wall.some(g=>g.flight>.08 && g.z+g.h>p.z+p.h-.13)) continue;
       // 第一脚后原领防回到面前也可能逼停持球人。必须有人守住下一脚，侧后方追防不算。
       if (!(outside || attack.sealed || stopped || line.beyond || attack.trapped && attack.wall.length)) continue;
-      if (reviewed && !line.beyond && !stopped && !attack.trapped && !attack.sealed) continue;
+      if (reviewed && cover.pressure<=.36 && !line.beyond && !stopped && !attack.trapped && !attack.sealed) continue;
       if (space < F.airOpen || dist(foot,H)<attack.d+1.35) continue;
       const arc=F.isThree(foot.x,foot.y);
       const quality=threat>=.72 && (arc ? q.r.three : q.r.mid)>=.69;
@@ -2835,6 +2844,7 @@
       } else mem.intent = null;
       if (win.kind==='pass') mem.sentFrom=xy(p);
       const out = { kind: win.kind, why: win.why, options };
+      if (own && mem.lift?.live?.frame===f) out.liveRead={...mem.lift.live,roll:mem.lift.roll};
       if (win.via) out.via = win.via;
       if (own && !p.busy) mem.calledShot=win.kind==='shot' && !!win.command;
       if (win.motion) out.motion = win.motion;
@@ -2906,7 +2916,7 @@
       lift.mark=nearest(lift.before,p)?.id;
       lift.spaces=mates.filter(q=>q.visible).map(q=>({id:q.id,space:room(defs,q),depth:dist(q,H)}));
     }
-    if (own && p.busy==='shot' && d>=4.15 && !mem.calledShot && clock>2.2 && room(defs,p,.18)<2.65)
+    if (own && p.busy==='shot' && (d>=4.15 || !mates.some(q=>q.visible && q.ready && dist(q,H)<3.2)) && !mem.calledShot && !view.plannedFake && room(defs,p,.18)<2.65)
       mem.focus=outletLook() || H;
     if (own && !p.busy) {
       if (d>=5) mem.kickRead=mem.drawRead=null;
@@ -2925,7 +2935,22 @@
     const aroundBlock = paintProbe && d>=2.15 && d<2.75 &&
       defs.some(q=>q.id===mem.feint.mark && q.visible && (q.z>.08 || p.foot.stepFake && Math.abs((q.x-p.x)*h.y-(q.y-p.y)*h.x)>.55));
     if (p.busy && (!p.foot?.pivot || paintProbe && !aroundBlock) && !p.chain) {
-      if (p.gathering) {
+      if (own && p.busy==='stun' && p.canPass && !view.command && !view.manualWall) {
+        // 身体接触后的传球专用窗口。只比较护球与当前可安全送达的接应，不能解锁投篮或运球。
+        mem.focus=outletLook() || H;
+        for (const q of mates) {
+          if (!q.visible || !q.ready || q.id===view.requested || q.id===view.planted) continue;
+          for (const line of deliveries(view,q,defs)) {
+            if (line.blocked || line.alley || line.canRecover || line.riskLevel>2 || line.receiveSpace<1.45 ||
+                line.passLine<=line.passLimit+.09 || clock<=line.arrival+.68) continue;
+            const value=line.value-.12*line.arrival;
+            add('pass',value,'受撞时趁传线安全分球',{...line,value,why:'受撞时趁传线安全分球',route:'brace'});
+          }
+        }
+        add('wait',.68-.25*clamp(p.stun/.4)-.13*attack.collapse,'护球等恢复');
+        return finish(mem.focus);
+      }
+      if (p.gathering && !view.plannedFake) {
         // 余光里刚刚启动的队友值得转头再看，只有重新看清才允许出球。
         const outlet=mates.find(q=>q.age<10 && (scalar(q,axis(H,q))>2.1 && q.r.three>=.67 ||
           q.ready && q.r.three>=.69 && scalar(q,axis(p,q))>1.35 && dist(q,p)<3.6 &&
@@ -5262,7 +5287,10 @@
       if (!attempt.blocked) {
         if (attempt === rim && power && rim.finishPick.v === 'normal') rim.finishPick = { v:'power' };
         const covered = clamp((clock-2)/1.6)*clamp((mark.body-p.body+.45*(mark.h-p.h))/.35)*clamp((1.6-gap)/.62);
-        attempt.value += (attempt === jumper ? 0.58 : 0.12)*(1-covered);
+        // 没骗起正面防守人，收球本身不创造出手空间。离手前仍被守住时收回近投奖励，
+        // 保留时间不足时的强起，以及晃出空间、脚步尚能攻筐的正常偏好。
+        const sealed = attempt === jumper ? clamp((1.1-jumper.releaseGap)/.7)*clamp((clock-2)/1.6) : 0;
+        attempt.value += (attempt === jumper ? 0.58 : 0.12)*(1-Math.max(covered,sealed));
         attempt.why = attempt === jumper ? '已经收球，迎着单防近投' :
           rim.finishPick?.v === 'power' ? '对手站住，顶住身体双脚强起' : '对手没跳，寻找上篮角度';
       }
@@ -5958,6 +5986,7 @@
             random,
             sample: A.choiceSample,
             command: p === h ? api.playerCall(p) : null,
+            plannedFake: p.action?.type==='shot' && (st.action===p.action ? st.pump : st.fakeAt===frame),
             requested: T.request?.h === p ? T.request.p.id : undefined,
             afterCheck: !!check && p === h,
             manualWall: !!wall,

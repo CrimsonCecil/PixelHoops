@@ -2707,10 +2707,17 @@
     if (!spot) return gapSoon(to) >= GM.K.t3JpOpen && !passRisk(from, to);
     // 领传已经选定跑动终点。检查能否跑到和接住，不能拿脚下位置的接投空位要求否决这条线。
     const flight = passFlight(from.tendency, dist(from, to), dish.kind);
-    const eta = Math.max(0, action.releaseAt - action.t) + flight.duration;
-    if (dist(to, spot) > .75 + clearSpeed(to) * eta || passRisk(from, spot)) return false;
+    const wind = Math.max(0, action.releaseAt - action.t), eta = wind + flight.duration;
+    const gather = action.inGather && action.bump;
+    if (dist(to, spot) > .75 + clearSpeed(to) * eta || !gather && passRisk(from, spot)) return false;
     return !teams(1 - to.tm).some(d => {
       if (d.off || d.stun > eta) return false;
+      if (gather) {
+        // 收球跨步被撞，按剩余送臂和球飞行的时间验线。扑过头的身体不再静止堵住刚才的位置。
+        const start = { x:from.x - d.vx*wind, y:from.y - d.vy*wind };
+        const end = { x:spot.x - d.vx*eta, y:spot.y - d.vy*eta };
+        if (segDist(d, start, end) < GM.K.bdR/2 + PH.render.BALL_R) return true;
+      }
       const reach = A.passReach(d, from, dish.kind) * PASS_ROLE[dish.kind].reach + PH.render.BALL_R;
       return dist(d, spot) <= reach || Math.hypot(d.x + d.vx * eta - spot.x, d.y + d.vy * eta - spot.y) <= reach;
     });

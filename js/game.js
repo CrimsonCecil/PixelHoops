@@ -4283,18 +4283,22 @@
           if (liveCarrier(p) && G.time <= B.until)
             ibuf.push(p, 'a1', B.t, { shotDir:B.shotDir, hd:B.dropTap, moveBump:true });
         }
-        if (a?.type === 'airPass' && a.fromAir && !a.released && liveCarrier(p)) {
-          if (!a.bump || t > a.bump.t) a.bump = { nx, ny, t };   // 打断出手，但保留离地持球状态，直到球离手或落地判罚
+        if (a?.type === 'airPass' && !a.released && liveCarrier(p) &&
+            (a.fromAir || a.inGather && k === 'passBump' && canKeepGather(p, a, t))) {
+          if (!a.bump || t > a.bump.t) a.bump = { nx, ny, t };   // 保留原送臂，是否还能出球交给 stepDish
         } else p.action = p.hasBall ? null : a?.type === 'block' ? a : null;
         p.stun = t; p.stunK = k; p.stunT0 = t; p.spinD = rnd() < 0.5 ? 1 : -1; p.spinF0 = p.face; p.spinA = Math.PI * 0.6; p.spinW = 0.45;
       }
     }
   }
-  // 与普通踉跄共用姿态。地面持球轻撞单独记档，抢断、被晃等覆盖硬直后不会继承出球许可。
+  // 与普通踉跄共用姿态。持球身体碰撞单独记档，抢断、被晃等覆盖硬直后不会继承出球许可。
   const offStun = (p) => p.stunK === 'off' || p.stunK === 'passBump' || p.stunK === 'bodyBump';
   // 普通轻撞、封盖途中被撞退仍有位移和恢复时间。防守效果看撞后位置与手球接触，不再额外判一次失位。
   const defenseStunned = (p) => p.stun > 0 && p.stunK !== 'bodyBump';
   function bodyStun(p, light) {
+    // 持球人撞退仍控球，只有身体对抗可开传球窗口。收球跨步的脚步曲线会暂时高于地面。
+    if (G.mode === 't3' && (p.z <= .05 || p.action?.type === 'airPass' && p.action.inGather) &&
+        canBracePass(p)) return 'passBump';
     return !isO(p) && !p.hasBall && (light || (p.action?.type === 'block' && p.z > 0)) ? 'bodyBump' : 'off';
   }
   function liveCarrier(p) {
@@ -4309,9 +4313,19 @@
     const t = p.tendency || passTend(p);
     return flowSkill(passAbility(t), 0.95);
   }
+  function canBracePass(p) {
+    return K.bdFlowPass > 0 && liveCarrier(p) && !G.foulStop && !p.knock && !p.contactFall && !p.foulRecoil &&
+      !(p.lndT > G.time) && !landLocked(p) && passFlow(p) > 0;
+  }
+  function canKeepGather(p, a, stun) {
+    // 同一次碰撞只在撞上时判一次。撞击越重、送臂越早，越需要传球专长；不能每帧重抽。
+    const remaining = 1 - clamp(a.t / a.releaseAt, 0, 1);
+    const load = stun / (stun + K.bdK1T) * lerp(.5, 1, remaining);
+    return G.mode === 't3' && passFlow(p) >= load;
+  }
   function passRecoveryReady(p, base = 0) {
     if (p.stun <= base) return true;
-    return p.stunK === 'passBump' && K.bdFlowPass > 0 && liveCarrier(p) && p.z <= 0.05 && !(p.lndT > G.time) && !landLocked(p) &&
+    return p.stunK === 'passBump' && p.z <= 0.05 && canBracePass(p) &&
       p.stun <= base + (p.stunT0 - base) * K.bdFlowPass * passFlow(p);
   }
   // 变向中可以随时读场。出球要等球弹回手边，后撤腾空、背身和上下步不能伪装成地面传球。
@@ -4330,7 +4344,7 @@
     let k = bodyStun(p, true);
     if (t > 0 && teamPlay() && isO(p) && p.z <= 0.05) {
       if (p.hasBall) {
-        if (K.bdFlowPass > 0 && liveCarrier(p) && passFlow(p) > 0) k = 'passBump';
+        if (G.mode === 't5' && canBracePass(p)) k = 'passBump';
       } else if (inp?.contactRun && !p.action && !p.stance && !p.box && !G.needClear && !G.ball.dead &&
           (G.ball.state === 'held' || G.ball.state === 'pass')) {
         const roll = inp.contactRun === 'roll', max = roll ? K.bdFlowRoll : K.bdFlowCut;
@@ -17154,7 +17168,7 @@
           // 先判合法造进攻犯规。普通地面跑动最多撞退；动作对抗仍可撞倒。
           if (win === hd && los === df && mv === hd && charge(hd, df, hd.action)) return;
           const hard = contestMove(a,ai) || contestMove(c,ci);
-          if (hard) knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, 'fall');
+          if (hard) knock(los, nx * sgn, ny * sgn, vn * K.bdK3, K.bdK3T, los.hasBall ? bodyStun(los, false) : 'fall');
           else knock(los, nx * sgn, ny * sgn, vn * K.bdK2, K.bdK2T, bodyStun(los, false));
           braceBody(win, los, -nx * sgn, -ny * sgn, vn, A, 'crush');
           impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, !!hard, hard ? I * 1.2 : Math.min(1,I), a, c);
@@ -17189,7 +17203,7 @@
               const away = hoopDir(hd), bx = -hx - away.x * 0.5, by = -hy - away.y * 0.5, bl = Math.hypot(bx, by) || 1;
               const speed = K.bdPbBase + K.bdPbScale * adv, I = clamp(speed / 6, 0.2, 1);
               hd.vx -= hx * into; hd.vy -= hy * into;
-              if (adv >= K.bdT2) knock(hd, bx / bl, by / bl, speed, K.bdK2T, 'off');
+              if (adv >= K.bdT2) knock(hd, bx / bl, by / bl, speed, K.bdK2T, bodyStun(hd, false));
               else lightBodyKnock(hd, bx / bl, by / bl, speed, adv >= K.bdT1 ? K.bdK1T : 0);
               braceBody(df, hd, hx, hy, into, adv);
               impactFx((a.x + c.x) / 2, (a.y + c.y) / 2, false, I * 0.3, hd, df);
@@ -18005,8 +18019,11 @@
       const stronger = a.recovery === 'pass' && a.bump?.t > a.recoveredStun;
       const lostLine = a.recovery === 'pass' && !stronger && !(valid && canSave?.(p, to, a));
       if ((!a.recovery && (a.bump || p.stun > 0 || !valid)) || stronger || lostLine) {
-        if (!a.fromAir) { cancelDish(p); return; }   // 脚还在地上，正常硬直，不追加走步
-        recoverDish(p, a, to, dt, valid && !lostLine ? canSave : null);
+        if (!a.fromAir) {
+          // 已收球改传，被撞退后仍按原时刻向原目标送臂。逐帧复核线路，不重开空中判罚。
+          if (!a.inGather || !a.bump || p.stun > 0 && p.stunK !== 'passBump' || !canBracePass(p) ||
+              !valid || !canSave?.(p, to, a)) { cancelDish(p); return; }
+        } else recoverDish(p, a, to, dt, valid && !lostLine ? canSave : null);
       }
       if (a.recovery && landed) {
         if (violation(p, '走步', true)) return;
@@ -18109,11 +18126,14 @@
     }
     for (const q of [a.start, a.L, a.R]) { q[0] = -q[0]; q[1] = -q[1]; }
   }
-  // 只给电脑在举球时重新读防守。最后送腕、罚球和强制动作不再改主意。
-  function readingShot(a) {
-    return a?.type === 'shot' && !a.ft && !a.uu && !a.postOrigin && !a.skill && !a.stride && !a.shootingFoul &&
-      (a.v === 'set' || a.v === 'pullup' || a.v === 'stepback' || a.v === 'drift') &&
-      a.t >= .095 && a.t < a.ideal - .06;
+  // 经理人逐帧读到球离手，其他模式保留原来的举球窗口。罚球和强制动作不改传。
+  function readingShot(a, live = false) {
+    if (a?.type !== 'shot' || a.ft || a.uu || a.skill || a.shootingFoul) return false;
+    // 背身后仰的跨步对象保留到出手结束。跨步时照常读场，脚步完成后才能送臂。
+    const back = live && (a.v==='postfade' || a.v==='postfade1') && a.stride?.kind==='Back';
+    return (back || !a.stride && (live && a.v==='hook' ||
+        !a.postOrigin && (a.v === 'set' || a.v === 'pullup' || a.v === 'stepback' || a.v === 'drift'))) &&
+      (live ? !a.released && !a.done : a.t >= .095 && a.t < a.ideal - .06);
   }
   // 只用这一拍所见的逼近、腾空和预计离手距离。相同的空间里，原地站着与起跳封盖不同。
   function shotDanger(gap, initial, closing, flight, releaseGap, miss) {
