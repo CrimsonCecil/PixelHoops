@@ -12351,6 +12351,17 @@
   const stealChinMul = (p) => p.chinT > G.time ? K.stlChin : 1;
   // 脚下的小弧线只借位：起手和收步的横向偏移都为零。按相邻进度之差走，不校正世界坐标，
   // 这样被截招就停在当下，撞人、撞边线也不会在收招时被传送到预设终点。
+  // 运球意图预判与真实执行共用同一帧的脚步。试算只用本人的基础运球包，不预支连招加速。
+  function inoutStride(a,u0,u,dt) {
+    const sp=a.sp;
+    const v = sp * (1 - u * 0.4), side = dt ? a.os * 0.21 * sp * a.T * (dribbleSway(u, 0.42) - dribbleSway(u0, 0.42)) / dt : 0;
+    return { vx: a.dx * v - a.dy * side, vy: a.dy * v + a.dx * side };
+  }
+  function inoutBase(pl) {
+    const M=mvEff('inout',null,dpkOf(pl)), mob=mobOf(pl), tired=fat(pl);
+    const tK=lerp(1.35,.84,mob), dK=lerp(.55,1.15,mob);
+    return {T:M.T*tK*(1+.25*tired),sp:M.sp*dK/tK*(1-K.mvFat*tired)*dmOf('inout',null)};
+  }
   function dribbleSway(u, peak) {
     return u < peak ? sm(u / peak) : 1 - sm(clamp((u - peak) / (0.88 - peak), 0, 1));
   }
@@ -12675,8 +12686,7 @@
           else { const s = sp * (1 - (u - p0) * 0.5 + K.aiBurst * (1 - 2 * (u - p0) / (1 - p0))); vx = a.dx * s; vy = a.dy * s; }
         } else { const s = sp * (1 - u * 0.4); vx = a.dx * s; vy = a.dy * s; }
       } else if (kd === 'inout') {
-        const v = sp * (1 - u * 0.4), side = dt ? a.os * 0.21 * sp * a.T * (dribbleSway(u, 0.42) - dribbleSway(u0, 0.42)) / dt : 0;
-        vx = a.dx * v - a.dy * side; vy = a.dy * v + a.dx * side;
+        ({vx,vy}=inoutStride(a,u0,u,dt));
       } else if (kd === 'stepback') {
         plant = 0.22;
         if (u < 0.22) { const s = (1 - u / 0.22) * 0.6; vx = a.v0x * s; vy = a.v0y * s; pl.z = 0; }
@@ -18657,7 +18667,7 @@
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
-    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
+    CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, inoutStride, inoutBase, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
     chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；

@@ -632,7 +632,8 @@
         Math.min(eta * (0.51 + 0.43 * leading), 2.85 / Math.max(1, speed(q)));
       const beyond = !cut && !lob && arcMeet(q,arrival,t.vision,F);
       let foot = beyond || offset(project(q, lead), towards, oop ? 0.17 : lob ? 0.43 : 0);
-      if (leadSkill && (oop || bounce)) {
+      // 击地球要留出绕开防守人的横距。偏离攻筐轴超过 20 度的斜切仍按来球时的跑向领球。
+      if (leadSkill && (oop || bounce && run>Math.cos(Math.PI/9)*speed(q))) {
         const travel = Math.min(depth-(oop?1.25:1.8), run*eta);
         const aim = offset(q,towards,travel);
         foot = {x:foot.x+(aim.x-foot.x)*leadSkill, y:foot.y+(aim.y-foot.y)*leadSkill};
@@ -2793,6 +2794,23 @@
     }
   }
 
+  // 内外假晃会先向侧面切一拍。只在正面贴防时试算前八帧，不因远处回防放弃已经能过肩的路线。
+  function inoutChest(view,p,mark,u,offset) {
+    const F=view.physics, gap=dist(p,mark);
+    if (gap>F.contact+.56 || mark.z>.05 ||
+        (p.x-mark.x)*Math.cos(mark.face)+(p.y-mark.y)*Math.sin(mark.face)<.85*gap) return false;
+    const a={...F.inoutBase(),dx:u.x,dy:u.y,os:offset<0?-1:1};
+    const dt=1/60;
+    let x=p.x, y=p.y;
+    for (let i=1;i<=8;i++) {
+      const {vx,vy}=F.inoutStride(a,(i-1)*dt/a.T,i*dt/a.T,dt);
+      x+=vx*dt; y+=vy*dt;
+      const q=project(mark,.6*i*dt);
+      if (Math.hypot(q.x-x,q.y-y)<.79*F.contact) return true;
+    }
+    return false;
+  }
+
   function changePace(view, mem, mark, defs, mates, run) {
     const p = view.self;
     const { r, kit, hand } = p,
@@ -2886,6 +2904,7 @@
           roomAt = room(defs, target, 0.2);
         if (path < 0.43 || roomAt < 0.75 || lane(p, target, mates, 0.24, 0) < 0.65) continue;
         if (!retreat && meetsChest(p,u,defs)) continue;
+        if (kind==='inout' && inoutChest(view,p,mark,u,offset)) continue;
         // 比较后撤落点与当前防守人扑向的方向。能站稳并进射程才值得放弃前进路线。
         const release =
           retreat && depth > 3.85 && roomAt > gap + 0.38
@@ -6556,6 +6575,8 @@
         stepLiftDir: A.stepLiftDir,
         stepArc: A.stepArc,
         stepScoopLift: A.stepScoopLift,
+        inoutBase: () => A.inoutBase(h),
+        inoutStride: A.inoutStride,
         finishSteps: (plan,v) => A.finishSteps3(h,plan,v,0),
         contact: GM.K.bdR,
         chargeRadius: GM.K.foulChargeRA,

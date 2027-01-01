@@ -11,6 +11,12 @@ function trial(PH,key='giddey',def='open',side=1,draw){
  const P=G.players,from=P[3],to=P[4],marks=new Map();
  Object.assign(G,{phase:'live',time:4.533,off:1,score:[0,0],shotClock:23.8,chk:null,intro:null,banner:null,needClear:false,clearOk:null,lastShot:null});
  const rows=[[-1.937,5.1594,3.394,4.9112],[2.6218,5.6027,.0129,-.0949],[-.2758,6.5572,.4913,1.7499],[-2.0466,6.2111,2.0319,6.1693],[.6229,7.0668,1.4085,6.6374],[3.2449,4.1855,3.3851,5.4566]];
+ // 保留原切入速度，只把朝向设为偏离攻筐轴 22 度。击地送球和空接不能共用角度上限。
+ if(def==='diagonal'){
+  const [x,y,vx,vy]=rows[4], H=game.t5.HOOP, speed=Math.hypot(vx,vy);
+  const a=Math.atan2(H.y-y,H.x-x)-22*Math.PI/180;
+  rows[4]=[x,y,speed*Math.cos(a),speed*Math.sin(a)];
+ }
  if(def==='rim')rows[2]=[0,11.7,0,0];
  if(def==='deny')rows[1]=[.5,9.3,0,-.5];
  if(def==='side')rows[4]=[.62,7.06,5.9,1.25];
@@ -44,7 +50,7 @@ if(require.main===module){
  require('./brain-teamwork.cjs');
  const assert=require('node:assert/strict'),results=[];
  for(const side of [1,-1]){
-  for(const [passer,def] of [['giddey','open'],['jokic','open'],['capela','open'],['giddey','rim'],['giddey','pocket'],['giddey','front']]){
+  for(const [passer,def] of [['giddey','open'],['giddey','diagonal'],['jokic','open'],['capela','open'],['giddey','rim'],['giddey','pocket'],['giddey','front']]){
    const v=trial(PH,passer,def,side);
    const id=JSON.stringify(v);
    if(def==='pocket')assert(v.n===0&&v.kind==='bounce'&&v.to===4&&v.z===0&&v.distance<2.6,id);

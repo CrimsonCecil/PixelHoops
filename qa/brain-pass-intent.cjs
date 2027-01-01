@@ -73,6 +73,11 @@ function trial(arch,seed,mode='gap') {
         }
       }
       if(!f){
+        if(mode==='early' && arch==='nash'){
+          // 兰德尔从筐右侧斜穿向左。球到达时他已越过中轴。
+          const bounce=lines.find(o=>o.pass==='bounce');
+          assert(bounce && bounce.target.x<A.HOOP.x,'斜切击地保留接球人的横向提前量');
+        }
         r.level=lines.sort((a,b)=>b.value-a.value)[0]?.riskLevel;
         if(moving) assert(!T.pass && h.action===first,'球触地时不能直接从胸前传走');
       }
