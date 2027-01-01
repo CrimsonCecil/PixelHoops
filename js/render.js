@@ -3537,7 +3537,73 @@
 
   // 录像只保留 anim 和姿势，不能依赖 action。投影与人物共用这一帧的显示骨架。
   const isDiving = pl => pl.anim === 'dive' && pl.pose.lean > .8;
+  // 已判脱手后才执行。只驱动画面，不把补抓手位送回盖帽、拾球或球的物理判定。
+  function missedGripRig(pl, m) {
+    const { t, level, lead, guard } = m;
+    const ease = (a,b) => { const u = clampR((t-a)/(b-a),0,1); return u*u*(3-2*u); };
+    const mix = (a,b,w) => a.map((x,i)=>lerpN(x,b[i],w));
+    const c = Math.cos(pl.face), s = Math.sin(pl.face);
+    const world = ([x,y,z]) => [pl.x+s*x+c*y, pl.y-c*x+s*y, pl.z+z];
+    const ball = world(m.ball), light = level===1, hard = level===3;
+    const load = ease(0,.085), reach = ease(.075,hard ? .16 : .19), slip = ease(hard ? .16 : .205,.32);
+    const fade = (1-ease(.275,.38))*clampR(pl.z/.18,0,1);
+    const pose = {...pl.pose};
+    if (!guard) {
+      // 肩先缩回，胸口追向下坠的球，失手后腿向前摆、手臂张开平衡。
+      const drive = reach*(1-slip);
+      pose.lean = lerpN(pose.lean, (hard ? -.48 : light ? -.16 : -.32)+drive*(hard ? .79 : .87),load*fade);
+      pose.tilt *= 1-.83*drive;
+      pose.yaw = (pose.yaw||0)+clampR(Math.atan2(-m.ball[0],m.ball[1]),-.65,.65)*drive*.68;
+      pose.lA += load*fade*(hard ? .65 : .27);
+      pose.rA += load*fade*(hard ? .32 : .14);
+    }
+    // 撞停时原扣篮的前探位移被解除，短暂保留离手点到身体的偏移并在落地前消退。
+    const shift = guard ? 0 : (1-ease(.077,.34))*Math.min(1,.56/(Math.hypot(...m.origin)||1));
+    const origin = guard ? [pl.x,pl.y] : world(m.origin);
+    const k = visualRig(Object.assign(Object.create(pl),{pose,x:lerpN(pl.x,origin[0],shift),y:lerpN(pl.y,origin[1],shift)}));
+    for (const side of ['L','R']) {
+      const sign = side==='R'?1:-1, main = side===lead;
+      const shoulder = k['sh'+side], rest = k['hand'+side];
+      const offset = (out,front,up) => [shoulder[0]+s*sign*out+c*front,shoulder[1]-c*sign*out+s*front,shoulder[2]+up];
+      let target;
+      if (guard) {
+        // 受力后将前臂撤出落球路线，保持高举，不随球向下拍。
+        target = mix(world(m[side]),offset(.08,-.16,.65),load);
+      } else {
+        const tucked = offset(.13,.32,.06), spread = offset(hard ? .67 : .44, hard ? -.03 : .19, hard ? .08 : -.23);
+        const from = world(m[side]);
+        from[0]+=shift*(origin[0]-pl.x); from[1]+=shift*(origin[1]-pl.y);
+        const ready = mix(from,light&&!main?spread:tucked,load);
+        // 轻碰只用原持球手，中等碰撞用双手兜球，重碰匆忙探手后向两侧摊开。
+        const close = main ? reach : light ? 0 : ease(.095,hard ? .177 : .202);
+        const sideGap = (hard ? .16 : .105)*sign;
+        const chase = [ball[0]+sideGap*s-.125*c,ball[1]-sideGap*c-.125*s,ball[2]+.11];
+        target = mix(mix(ready,chase,close),spread,slip);
+      }
+      target = mix(rest,target,fade);
+      const dist = distance3(target,ball);
+      const clearance = guard ? .34 : BALL_R+.062;
+      if (dist<clearance && dist>.001 && t>.025) target = mix(ball,target,clearance/dist);
+      const elbow = k['el'+side].map((v,i)=>v-shoulder[i]);
+      const guide = mix(elbow,[sign*s*.38-c*.14,-sign*c*.38-s*.14,-.6],fade);
+      gripArm(k,side,target,false,true,true,guide);
+      const hand = k['hand'+side], tip = k['fg'+side], len = distance3(hand,tip);
+      const aim = guard ? [0,0,1] : [c-.35*sign*s,s+.35*sign*c,-.55];
+      const dir = mix(tip.map((v,i)=>(v-hand[i])/(len||1)),aim,fade);
+      // 限臂长后再用实际掌位验指尖。贴近球面时沿切向张开，避免半只手穿进球。
+      const d = distance3(ball,hand);
+      if (t>.025 && d<BALL_R+len+.02 && d>.001) {
+        const normal = hand.map((v,i)=>(v-ball[i])/d);
+        const inward = Math.min(0,dir.reduce((sum,v,i)=>sum+v*normal[i],0));
+        for (let i=0;i<3;i++) dir[i] -= normal[i]*inward;
+      }
+      const scale = len/(Math.hypot(...dir)||1);
+      k['fg'+side] = hand.map((v,i)=>v+dir[i]*scale);
+    }
+    return k;
+  }
   function displayRig(pl, loose) {
+    if (pl.pose.dropMiss && !pl.hasBall && pl.z>0) return missedGripRig(pl,pl.pose.dropMiss);
     return isDiving(pl) ? diveRig(pl, loose) : visualRig(pl);
   }
 

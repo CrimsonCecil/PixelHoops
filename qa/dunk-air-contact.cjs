@@ -7,24 +7,25 @@
     late: { name: '起跳后横移补防', key: 'jjj' },
     arc: { name: '合理冲撞区内提前站定', key: 'jjj' },
   };
-  function stage(P, name, seed, fouls = true, shooter) {
+  function stage(P, name, seed, fouls = true, shooter, {guard='shaq',angle=0,allowSwitch=false}={}) {
     const { game, T3, TUNE, airDkQA: Q } = P, { G, t5: A } = game, H = P.render.HOOP, C = cases[name];
     T3.stop();
-    T3.start({ slots: ['trae','reggiemiller',shooter || C.key,'lebron','curry','shaq'].map(arch=>({arch,role:'human'})),
+    T3.start({ slots: ['trae','reggiemiller',shooter || C.key,'lebron','curry',guard].map(arch=>({arch,role:'human'})),
       local:2, replay:false, fouls, target:21 });
-    game.introEnd(); TUNE.set('l1_cvD2L', 0); // 从起跳开始比较，排除起跳前就改上篮。
+    game.introEnd(); if (!allowSwitch) TUNE.set('l1_cvD2L', 0); // 从起跳开始比较，排除起跳前就改上篮。
     Object.assign(G,{off:0,phase:'live',time:15,chk:null,needClear:false,shotClock:15,lastShot:null});
     const [g,w,p,c,l,d]=G.players, y0=name==='arc'?10.56:8.75, u=0.43, E=u*u*(3-2*u);
     const yp=y0+(H.y-0.5-y0)*E, yd=yp+0.52;
     const positions=[[-4.65,8.75],[5,8.6],[0,y0],[-4,10],[4,10],[0,yd]];
     G.players.forEach((q,i)=>{
-      const [x,y]=positions[i]; Object.assign(q,{x,y,z:0,vx:0,vy:0,vz:0,face:i<3?Math.PI/2:-Math.PI/2,stam:100,off:false,action:null,
+      const [u,v]=positions[i], x=u*Math.cos(angle)-(v-H.y)*Math.sin(angle), y=H.y+u*Math.sin(angle)+(v-H.y)*Math.cos(angle);
+      Object.assign(q,{x,y,z:0,vx:0,vy:0,vz:0,face:(i<3?Math.PI/2:-Math.PI/2)+angle,stam:100,off:false,action:null,
         hasBall:i===2,cd:0,stun:0,knock:null,bodyGuardUntil:-1});
     });
     if(name==='late')d.x=1.14;
     if(name==='open'||name==='closed') { d.x=0.44; d.y=yp+0.39; d.face=0; }
     if(name==='closed') { c.x=-0.73;c.y=yp+0.78;l.x=0.73;l.y=yp+0.78; }
-    Object.assign(p,{vx:0,vy:5.2,speed:5.2,opp:d});
+    Object.assign(p,{vx:-5.2*Math.sin(angle),vy:5.2*Math.cos(angle),speed:5.2,opp:d});
     d.opp=p;c.opp=g;l.opp=w;g.opp=c;w.opp=l;
     const marks=new Map([[d,p],[c,g],[l,w]]);Object.assign(T3.T,{marks,defTeam:1,cover:null});
     Object.assign(G.ball,{state:'held',holder:p.id,x:p.x,y:p.y,z:1.04,dead:false,noPick:0,wasShot:false});
