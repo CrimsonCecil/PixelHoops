@@ -3468,8 +3468,45 @@
     const gap = clampR(.146 + (stature - 1) * .095 - stock * .034, .12, .17);
     cut.rise = (collar + faceH * (.5 + gap)) / (.29 * stature);
     cut.neck = faceW * clampR((.49 + stock * .13) * (B.neckScale || 1), .42, .62);
+    styleSilhouette(C, cut);
     cuts.set(B, cut);
     return cut;
+  }
+
+  // 先锁定头、颈和领口，再做剪影。只改投影宽度，保留名单骨架和手脚落点。
+  function styleSilhouette(C, cut) {
+    const B = C.body;
+    if (C.inkKey === 'durant') {
+      // 细长直线，提裤脚，留出手臂和球衣之间的空隙。
+      cut.shoulderFit *= .86; cut.hipFit *= .84;
+      cut.chest *= .80; cut.waist *= .75;
+      cut.upper *= .66; cut.forearm *= .67;
+      cut.thigh *= .70; cut.shorts *= .76; cut.calf *= .65;
+      cut.hem -= .04;
+    } else if (C.inkKey === 'curry') {
+      // 后卫保持匀称，短而外扩的裤脚衬出轻快的小腿。
+      cut.waist *= .90; cut.upper *= .94; cut.forearm *= .93;
+      cut.shorts *= 1.10; cut.calf *= .9; cut.hem -= .045;
+    } else if (C.buildTag === 'muscular' || C.buildTag === 'heavy') {
+      // 普通力量型只取一部分原版块面。宽肩型强调倒三角，重型强调腰胯和腿。
+      const heavy = C.buildTag === 'heavy';
+      const power = C.inkKey === 'lebron', center = C.inkKey === 'shaq';
+      const mix = power || center ? 1 : heavy ? .40 : .32;
+      cut.shoulderFit = lerpN(cut.shoulderFit, 1, mix);
+      cut.hipFit = lerpN(cut.hipFit, 1, mix * (heavy ? 1 : .50));
+      cut.chest = lerpN(cut.chest, B.chest, mix);
+      cut.waist = lerpN(cut.waist, B.waist * (heavy ? 1 : .84), mix);
+      cut.upper = lerpN(cut.upper, B.armThickness * (heavy ? 1.08 : 1.22), mix);
+      cut.forearm = lerpN(cut.forearm, B.armThickness, mix);
+      cut.thigh = lerpN(cut.thigh, B.limb, mix);
+      cut.shorts = lerpN(cut.shorts, B.limb, mix);
+      cut.calf = lerpN(cut.calf, B.limb, mix * .8);
+      if (power) {
+        // 缩窄腋下与裤腰，留出负形，和重型中锋的整块轮廓拉开距离。
+        cut.chest *= .94; cut.waist *= .84;
+        cut.forearm *= .85; cut.shorts *= .86;
+      }
+    }
   }
 
   // 扑空滑行时腿随躯干放平，鞋尖朝后。只修显示用的站姿和落地弹簧，
@@ -3639,6 +3676,7 @@
       if (B) seg(hem, 'knee' + side, 0.135 * thigh, C.skin, 0, edge);
       seg('knee' + side, 'foot' + side, (B ? 0.12 : 0.11) * (cut?.calf ?? lw), C.skin, 0, edge);
       if (cut) segs[segs.length - 1].endWidth = Math.min(.125, .091 * cut.calf) * s;
+      if (C.inkKey === 'curry') segs[segs.length-1].accent = [.54, .95, '#c3cedb', '#fffaf1'];
       if (orlando) segs[segs.length-1].accent = [.40, .72, C.shorts[0], C.shorts[1]];
     }
     seg('footL', 'toeL', 0.12, C.shoe, -0.01); seg('footR', 'toeR', 0.12, C.shoe, -0.01);
