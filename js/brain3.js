@@ -575,6 +575,29 @@
     return {risk, riskLevel, cost};
   }
 
+  // 等反应、刹车、再起步。沿用投篮追防对加速度和最高速度的估计。
+  function stopGap(g, target, delay, run) {
+    const top = 3.7 + 3.2 * g.r.spd;
+    const ramp = Math.min(run,top/28);
+    return dist(project(g,delay+speed(g)/56),target) - 14*ramp*ramp - top*(run-ramp);
+  }
+
+  // 传线能通过，未必已把守将甩到身后。看跟防人刹住后能否守在接球点与筐之间。
+  // 跑在内肩的守将既可跟到底，也可收步；从另一侧赶来的补防仍由原有回扑判断。
+  function insideMark(q, foot, defs, arrival) {
+    const front = offset(foot,axis(foot,H),Math.min(.84,dist(foot,H)*.7));
+    let cover=0;
+    for (const g of defs) {
+      if (g.age>4 || g.down || g.flight || g.stun>.08 || g.screened>.08 ||
+          dist(g,q)>1.85 || dist(g,H)>=dist(q,H)) continue;
+      const run=arrival-.13-speed(g)/28;
+      const coast=dist(project(g,arrival),front);
+      const separation=run<0 ? coast : Math.min(coast,stopGap(g,front,.13,run));
+      cover=Math.max(cover,clamp((1.52-separation)/.76)*clamp((1.85-dist(g,q))/.57));
+    }
+    return cover;
+  }
+
   // 按到球时刻比较接球价值和线路。读取的坐标都来自传球人当前的观察与短期记忆。
   // 飞行时间、球高来自比赛的无误差弹道，预判不会抽走真实传球或防守用的随机数。
   const rimGuarded = (defs, foot) => defs.some((g) => dist(g, H) < 1.45 && dist(g, foot) < 2.5 && g.r.blk > 0.73);
@@ -891,6 +914,13 @@
       // 空接只在起跳前有脚步碰撞。之后的防守由传球轨迹、接球空间和空中对抗共同判断。
       const strideTime = oop && roller ? Math.max(.08, arrival-F.alleyLead(q.jump)) : eta;
       const cutLane = cut ? lane(q, foot, defs, strideTime, 0) : 8;
+      // 外线创造后，运招、停球和跳投改传都检查同一处筐侧防守。保留指定接球、挑传和冲筐分球。
+      const creating = p.gathering ? p.gathering.pull && !p.gathering.postShot && !p.receiving :
+        (p.dribble || p.handleEnd<.5) && room(defs,p)>1.6;
+      const cover = creating && inside && !requested && !oop && !lob && !p.dead && !p.post &&
+        !q.human && q.visible && q.ready && clock>2.5 && dist(p,H)>4.55 && !view.manualWall && !view.command
+          ? insideMark(q,foot,defs,arrival) : 0;
+      catchRoom-=cover*Math.max(0,catchRoom-.84);
       const seal = inside && q.r.str > 0.66 && q.r.post > 0.6;
       // 威胁分不等于传球成功率。三分球考虑扑防，空切同时看速度、终结、无球意识与篮下补位。
       const closing = room(defs, foot, horizon + 0.22);
@@ -901,9 +931,9 @@
           !inside && q.visible && q.ready && !q.human && F.catchShot && depthAt<8.3;
       if (catchLook && shotRoom>1.3) shotRoom = receiveRoom(view, q, foot, defs, arrival, shotRoom);
       const threat = Math.max(
-        receiveThreat(q.r, depthAt, arc || catchLook ? shotRoom : catchRoom, arc, cut, run, q.move, read, q.passIQ, catchRoom),
+        receiveThreat(q.r, depthAt, arc || catchLook ? shotRoom : catchRoom, arc, cut, run*(1-cover), q.move, read, q.passIQ, catchRoom),
         seal ? 0.46 + 0.4 * q.r.post : 0
-      );
+      ) * (1-cover*(.56-.23*q.r.post)*read);
       // 绕肩后球从外侧离手，短传夹缝也看这一只手到实际接球点的距离。
       const nearCut = cut && defs.some((g) => {
         const at = wrap ? project(g,Math.min(wind,.2)) : g;
@@ -991,13 +1021,13 @@
         inStride: stride || !!beyond || !!slip && !waiting ||
           (!lob && !oop && !q.human && speed(q)>2.1 && (cut || !p.gathering && arc) && dist(q,foot)>.8),
         alley,
-        threat, shotRoom, arc,
+        threat, shotRoom, arc, cover,
         risk, riskLevel, cost, cut, leadCut,
         arrival,
         passLine: Math.max(0, separation),
         passLimit: limit,
         // 低位接应的空位和顺下判断与接球威胁共用同一份回扑后空间。
-        receiveSpace: Math.max(0, feedLow || relay ? catchRoom : space),
+        receiveSpace: Math.max(0, feedLow || relay || cover ? catchRoom : space),
         canRecover: (exposure > 0 || feedLow) && recoveryRoom < 0.95,
         inside
       });
@@ -1140,10 +1170,7 @@
           const stopTime = speed(q)/28;
           const delay = Math.max(.07,recovery);
           const run = Math.max(0,releaseTime-delay-stopTime);
-          const ramp = Math.min(run,top/28);
-          const stopPoint = project(q,delay+stopTime*.5);
-          const stopGap = dist(stopPoint,forward) - 14*ramp*ramp - top*(run-ramp);
-          const braking = clamp((1.55-stopGap)/.66);
+          const braking = clamp((1.55-stopGap(q,forward,delay,run))/.66);
           // 正面跟人且已经横滑，先刹住横向速度。转向耗时已算入 reachGap，不能按原速再滑完整个反应期。
           const slide = across * (delay + Math.min(across/56,run*.5));
           const readyReach = ready*balanced*clamp((1.27-reachGap)/.64)*clamp((1.18-slide)/.54);
@@ -1549,8 +1576,11 @@
     const help = attack.crowd.length>1 || attack.wall.length>1 || attack.collapse>.3;
     const gap = room(defs,p,.15);
     const pull = p.dribble.mv==='stepback';
+    // 未收招不能提前按投篮，但横拨、胯下也可能已经为下一拍拉开空位。
+    const shot = attack.d>3.4 && attack.d<7.9 && !help ?
+      clamp((gap-1.45)/.95)*jumpTouch(p.r,view.physics.isThree(p.x,p.y))*p.play.pull : 0;
     const open = pull ? clamp((gap-1.45)/.95)*skill(p.r,attack.d) :
-      Math.max(attack.beat && !attack.front.length ? .85 : 0,clamp(attack.finish/.24));
+      Math.max(shot,attack.beat && !attack.front.length ? .85 : 0,clamp(attack.finish/.24));
     const keep = .78 + .54*open - .14*help;
     const read = .4*p.t.passIQ + .32*p.t.vision + .18*p.r.hnd + .1*p.play.kick;
     const chance = clamp(.12 + .94*read + .12*help);
@@ -4268,7 +4298,7 @@
             (p.dead ? (jumper.afterBite ? 0 : .22) * (1 - stepShot) + (needsOutlet ? 0.26 * laneMargin : 0) : 0) +
             (pinned ? 0.13 * clamp((space - 1.1) / 0.8) : 0) -
             0.38 * rush +
-            (lowPost ? 0.18 : signal === 'cut' ? 0.06 : -defer) +
+            (lowPost ? 0.18*(1-route.cover) : signal === 'cut' ? 0.06 : -defer) +
             0.065 * (to === view.core && signal !== 'paint' && space > 1.38) -
             0.21 * (setting && !inside) -
             0.08 * margin -
