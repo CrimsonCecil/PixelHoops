@@ -33,6 +33,17 @@ const exact=[0,0], margins=[0,0];
 function checkOpening(r,i) {
   const row=r.rivals[i], margin=points(r.team)-points(row), target=[6,3][i];
   if (margin===target) exact[i]++;
+  else {
+    // 低分首发可能无法再降足目标分。独立核实对手已选到该队现役与两张历史卡的最低总分。
+    const clubId=H.logo(club(row[0]));
+    const excluded=new Set(ids([...r.team,...r.reserves,...r.rivals.filter((_,j)=>j!==i).flat(),
+      'magicjohnson','jordan','shaq']));
+    const current=game.ROSTER.filter(k=>a(k).team===clubId && !excluded.has(base(k)));
+    const past=H.clubIds.filter(id=>H.logo(id)===clubId).flatMap(id=>ph.historyData.clubs[id]
+      .filter(card=>!excluded.has(card[0])).map(card=>H.editionPreview(game.ARCH,id,card,'ovr').ovr));
+    assert.equal(row.filter(k=>H.active(a(k))).length,1);
+    assert.equal(points(row),Math.min(...current.map(k=>a(k).ovr))+2*Math.min(...past));
+  }
   margins[i]+=margin;
   assert.ok(margin>0 && Math.abs(margin-target)<=3,JSON.stringify({i,row,team:r.team,margin}));
   assert.ok(high(row)<=high(r.team));
@@ -41,7 +52,7 @@ function checkOpening(r,i) {
 const played = new Set();
 M.sync();
 let previous, currentCards=0, historicalCards=0, nonLegend=0;
-// 三张独立抽取应有八种等概率组合，分开检查选秀、补强，防止按位置固定年代。
+// 按三位二进制记录每席是否现役，分别核对选秀和补强的保底与位置分布。
 const patterns = {draft:Array(8).fill(0), reward:Array(8).fill(0)};
 const mask = (ph,pack) => pack.reduce((bits,k)=>bits*2+Number(ph.history.active(ph.game.ARCH[k])),0);
 const positions=[/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
@@ -90,7 +101,9 @@ for (let round=0; round<300; round++) {
   const schedule = r.rivals.map(row=>H.logo(club(row[0])));
   // 定站后对照实际名单，不能拿已释放的预选卡或遗漏新对手来校验。
   const checkPack=()=>{
-    patterns[r.team.length<3?'draft':'reward'][mask(ph,r.pack)]++;
+    const pattern=mask(ph,r.pack);
+    assert.notEqual(pattern,0,'选秀、再战和晋级补强均须有现役');
+    patterns[r.team.length<3?'draft':'reward'][pattern]++;
     r.pack.forEach((k,i)=>{
       const p=a(k);
       assert(positions[r.team.length<3?r.team.length:i].test(p.pos));
@@ -166,7 +179,12 @@ assert.equal(currentCards+historicalCards,8100);
 for (const [kind,counts] of Object.entries(patterns)) {
   const packs=kind==='draft'?900:1800;
   assert.equal(counts.reduce((a,b)=>a+b),packs);
-  for(const n of counts) assert.ok(Math.abs(n-packs/8)<4*Math.sqrt(packs*7/64),kind+' '+counts);
+  // 每种单现役排列占 3/16，双现役占 2/16，三现役占 1/16。
+  assert.equal(counts[0],0);
+  for(let i=1;i<8;i++){
+    const p=[0,3,3,2,3,2,2,1][i]/16;
+    assert.ok(Math.abs(counts[i]-packs*p)<4*Math.sqrt(packs*p*(1-p)),kind+' '+counts);
+  }
 }
 assert(nonLegend>0);
 console.log({currentCards,historicalCards,nonLegend,patterns});
@@ -242,13 +260,14 @@ console.log('PASS 旧档保留已锁定对手，后续三站保留球队并提�
   ph.managerSkills={get:()=>({redraw:true}),valid:()=>true,create:()=>null};
   const redrawn=new Set();
   let repeatedCount=false;
-  for(let n=0;n<30;n++) {
+  for(let n=0;n<300;n++) {
     const run=m.get();
     while(run.team.length<3) assert(m.choose(run.pack[0]));
     assert(m.begin());
     assert(m.finish(0,[21,17]).win);
     const old=run.pack.slice();
     assert(m.redraw());
+    assert.notEqual(mask(ph,run.pack),0,'重抽也须有现役');
     redrawn.add(mask(ph,run.pack));
     const activeCount=pack=>pack.filter(k=>ph.history.active(ph.game.ARCH[k])).length;
     if(activeCount(old)===activeCount(run.pack)) repeatedCount=true;
@@ -262,6 +281,6 @@ console.log('PASS 旧档保留已锁定对手，后续三站保留球队并提�
     assert(m.reset());
   }
   assert.ok(repeatedCount);
-  assert.ok(redrawn.has(0) && redrawn.has(7));
-  console.log('PASS 30 次重抽含全现役和全历史、原包去重、重载续档');
+  assert.equal(redrawn.size,7);
+  console.log('PASS 300 次重抽覆盖七种含现役的排列、原包去重、重载续档');
 }
