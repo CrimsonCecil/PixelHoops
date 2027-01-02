@@ -7531,7 +7531,7 @@
       const from = scoopLocal(pl,[held.x,held.y,held.z]);
       const travel = Math.hypot(from[0],from[1]-.38,from[2]-pl.h*.7);
       a.shotPickup = { from, span:clamp(travel/9,.06,.155) };
-      if (v==='pullup' && !cs && pl.anim==='run') {
+      if (v==='pullup' && !cs && (pl.anim==='run' || inp.floatExit?.pick==='pull')) {
         // 运球时辅手在护球，不应在按键第一帧就跳到篮球上。保留原有肩肘掌与胸口的相对位置。
         const k=PH.dishRig(pl), c=Math.cos(pl.face), s=Math.sin(pl.face);
         const arm={};
@@ -9268,6 +9268,15 @@
       a.handleFrom = [b.x - pl.x, b.y - pl.y, b.z]; b.cT = 0;
     }
   }
+  // 三对三托管只在扬手的后半拍读一次。新输入不能取消失球、离手或已经缓存的动作。
+  // 对准上引的腕峰，最迟在下压前留一个 30 Hz 的输入间隔。
+  function floatWindow(p) {
+    const a=p.action, f=a?.floatCross;
+    if (!f || f.lock || p.ctrl!=='cpu' || !liveCarrier(p) || p.buf || p.ib || p.stun>0 || p.z>.05 ||
+        G.phase!=='live' || G.needClear || p.gather || p.dribDead || a.dropping || a.handleHits ||
+        !f.from || a.pace.real < Math.min(f.release*.86,f.release-1/30) || a.pace.real>=f.release) return null;
+    return {hand:a.h0, pull:!p.prev.a1 && !landLocked(p) && canPullupCancel(p,a)};
+  }
   function floatBeat(a,u) {
     const f=a.floatCross,p=a.pace;
     const time=u*a.T+p.extra*clamp((u*a.T-p.lo)/(p.hi-p.lo),0,1);
@@ -9285,7 +9294,13 @@
     const t = clamp((u-l[0])/(r[0]-l[0]),0,1), w = !l[3] || !r[3] ? t : sm(t);
     // 脱手后横向匀速，竖直抛物线。触地换向而非在地板上减速停顿。
     const h = !l[3] ? 1-(1-t)**2 : !r[3] ? t*t : w;
-    return [a.h0 * lerp(l[1],r[1],w), lerp(l[2],r[2],w), lerp(l[3] || BALL_FLOOR,r[3] || BALL_FLOOR,h)];
+    const x=lerp(l[1],r[1],w), y=lerp(l[2],r[2],w), z=lerp(l[3] || BALL_FLOOR,r[3] || BALL_FLOOR,h);
+    if (a.floatCross?.lock==='drive') {
+      // 同手下球，沿原触地时间回到外侧手。抢断、手臂和球共用落点。
+      const push=1-sm(clamp(Math.abs(u-a.floatCross.hit)/.34,0,1));
+      return [a.h0*lerp(Math.abs(x),.46,push),lerp(y,.54,push),z];
+    }
+    return [a.h0*x,y,z];
   }
   function handleArms(T, a, u, Hh) {
     const line = HANDLE_BOOK[a.handle], bp = handlePoint(a,u);
@@ -9296,7 +9311,7 @@
     const waiting = !r[3] ? line.ball[i+2] : !l[3] ? line.ball[i-1] : null;
     const off = h === 1 ? 'aL' : 'aR';
     T[off+'p'] = .74; T[off+'q'] = .36; T[off+'e'] = 1.14;
-    if (waiting && waiting[1]*h*a.h0 < 0) {
+    if (waiting && a.floatCross?.lock!=='drive' && waiting[1]*h*a.h0 < 0) {
       const w = sm(airborne);
       T[off+'p'] -= w*.53; T[off+'q'] -= w*.26; T[off+'e'] -= w*.77;
     }
@@ -13702,6 +13717,15 @@
       }
     }
     if (planned3 && inp.plannedStep) pr.a3 = false;
+    if (!frozen && inp.floatExit && floatWindow(pl)) {
+      const a=pl.action, {pick,x,y}=inp.floatExit;
+      a.floatCross.lock=pick;
+      if (pick==='drive') {
+        a.h1=a.h0;
+        a.dx=a.ix=x; a.dy=a.iy=y;
+      }
+      // 干拔仍由下方原有的按键缓存、急停收球和出手链处理。
+    }
     const rs = pl.rsGesture;
     if (rs && inp.rsHold && inp.shootPress && rs.move && (!pl.action || pl.action === rs.move) &&
         pl.hasBall && !frozen && !G.ball.dead && pl.stun <= 0) {
@@ -15453,6 +15477,11 @@
     else if (an === 'move' && a?.handle) {
       const o = kf(HANDLE_BOOK[a.handle].pose,clamp(a.t/a.T,0,1));
       set(a.h0 > 0 ? o : mir(o));
+      if (a.floatCross?.lock==='drive') {
+        const w=sm(clamp((a.pace.real-a.floatCross.release+.02)/.12,0,1));
+        const run=a.h0>0?HANDLE_STANCE.run:mir(HANDLE_STANCE.run);
+        for (const j in run) T[j]=lerp(T[j]||0,run[j],w);
+      }
       if (a.floatCross && a.t<a.T*a.floatCross.hit) {
         const {rise,time}=floatBeat(a,a.t/a.T);
         const w=rise*(1-sm(clamp((time-a.floatCross.release+.052)/.093,0,1)));
@@ -19255,7 +19284,7 @@
   }
   const T5API = { chaseDunkDrop, finishProtection, boardVelocityZ, boardPlant, reachBoard, scoopLocal, pickup, GP, GB, finishGuard, shotClass, highPostPass, passRisk, playmakerShot, cpuRelease, landLocked, begin: t5begin, end: t5end, step: t5step, teamPace, outsideCourt, trackReplay, replayTick, makePlayer: makePlayer, aiInput: aiInput, aiBox, rebSpot, boardRead, zeroInp: zeroInp, newStats: newStats, contestOf: contestOf, contestInfo: contestInfo,
     legendScreen, legendCatch, legendPocket, legendPass, legendShot, legendMid, legacyRoute, legacyRecovery, fireSkill,
-    rimRun, cbStart, passRecoveryReady, faceDribble, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
+    rimRun, cbStart, floatWindow, passRecoveryReady, faceDribble, canPassFromMove, courtTalk, courtTalkFor, hearsTeam, invitedPass,
     passStealHit, passStealBlocked, flipPassSteal,
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
