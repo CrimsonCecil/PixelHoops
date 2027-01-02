@@ -2,7 +2,7 @@
 // 按当帧实际手位采样，先记两个人，等碰球后再按触球人回看迎球手型。
 function palmFrame(PH,p) {
   const k = PH.dishRig(p), side = p.hand === 1 ? 'R' : 'L';
-  return {hand:k['hand'+side], cup:k['cup'+side], tip:k['fg'+side]};
+  return {el:k['el'+side], hand:k['wrist'+side], contact:k['hand'+side], cup:k['cup'+side], tip:k['fg'+side]};
 }
 // 以触球时的脸朝向为正，检查画面中的主手和球是否同时越过肩后。
 function observeHook(PH, p, row, prior) {
@@ -10,18 +10,42 @@ function observeHook(PH, p, row, prior) {
   const along = (a,b) => (a[0]-b[0])*c + (a[1]-b[1])*s;
   const b = PH.game.G.ball;
   const contact = palmFrame(PH,p);
+  // 直腕时应顺着肘腕轴上伸，向自己的微屈也相对此轴测，不能强迫指尖越过腕的垂线。
+  const unit = (a,b) => {
+    const d = b.map((x,i) => x-a[i]);
+    return d.map(x => x/Math.hypot(...d));
+  };
+  const degrees = (u,v) => Math.acos(Math.max(-1,Math.min(1,u.reduce((t,x,i)=>t+x*v[i],0))))*180/Math.PI;
   for (const f of [prior,contact]) {
-    if (!f?.cup || !(along(f.tip,f.hand)<0 && f.cup[2]>=f.hand[2] && f.tip[2]>f.cup[2])) {
-      throw Error('迎球、触球时掌面应朝上，指尖朝自己 '+JSON.stringify({row,prior,contact}));
+    if (!f?.cup || !f.hand) throw Error('缺少跳球腕和指根');
+    const arm = unit(f.el,f.hand), palm = unit(f.hand,f.cup), finger = unit(f.cup,f.tip);
+    const bend = degrees(arm,unit(f.hand,f.tip));
+    if (!(bend < 20 && degrees(arm,palm) < 16 && degrees(palm,finger) < 12 &&
+          f.tip[2] > f.cup[2] && f.cup[2] > f.hand[2] && along(finger,arm) < 0)) {
+      throw Error('迎球须向上顺臂微屈 '+JSON.stringify({row,bend,f}));
     }
+    if (f === prior) row.beforeBend = bend;
+    else row.contactBend = bend;
   }
-  row.beforeUp = prior.tip[2]-prior.hand[2];
-  row.beforeBack = -along(prior.tip,prior.hand);
+  const gap = Math.hypot(...contact.tip.map((v,i)=>v-contact.contact[i]));
+  if (!(gap < 1e-6)) throw Error('触球点须与画面指端重合');
+  let last = unit(contact.hand,contact.tip);
+  let prevTip = contact.tip;
+  row.maxStep = 0;
   row.forward = b.vx*c + b.vy*s;
   row.reachBack = 0;
   row.curl = 0;
   return () => {
-    const k = PH.dishRig(p), hand = k['hand'+side], sh = k['sh'+side];
+    const k = PH.dishRig(p), hand = k['wrist'+side] || k['hand'+side], sh = k['sh'+side];
+    const dir = unit(hand,k['fg'+side]);
+    row.maxStep = Math.max(row.maxStep,degrees(last,dir));
+    if (row.maxStep > 55 && (row.hz || 60) === 60) throw Error('回勾收腕单帧突变 '+JSON.stringify(row));
+    const step = Math.hypot(...k['fg'+side].map((v,i) => v-prevTip[i]));
+    if (k['cup'+side] && (row.hz || 60) === 60 && step > .50) {
+      throw Error('收手指尖单帧跳变 '+JSON.stringify({row,step}));
+    }
+    prevTip = k['fg'+side];
+    last = dir;
     // 最初离手阶段，掌面和末节都不能穿球。触球本身沿用引擎的掌距判定。
     const cup = k['cup'+side];
     if (cup && p.pose.board.hook > 0 && p.pose.board.hook < 1) {
