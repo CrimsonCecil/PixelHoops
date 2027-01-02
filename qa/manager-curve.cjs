@@ -12,9 +12,10 @@ const path = require('node:path'), assert = require('node:assert/strict');
     const page = await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
     const errors=[], files=new Set();
     page.on('pageerror',e=>errors.push(e.message));
+    const versions={'/js/manager.js':'opening-rivals-v1','/js/managerview.js':'curve-v2','/js/managerdraft.js':'manager-odds-v1'};
     page.on('response',r=>{
       const u=new URL(r.url());
-      if (r.ok() && u.search.includes(u.pathname==='/js/managerview.js'?'curve-v2':'manager-odds-v1')) files.add(u.pathname);
+      if (r.ok() && versions[u.pathname] && u.search.includes(versions[u.pathname])) files.add(u.pathname);
     });
     page.setDefaultTimeout(live?90000:18000);
     await page.routeWebSocket('**/*',ws=>ws.close());
@@ -55,8 +56,6 @@ const path = require('node:path'), assert = require('node:assert/strict');
     await click('[data-hire]');
     await page.waitForSelector('[data-act=start]');
     const first=await lineups(), sum=r=>r.reduce((a,b)=>a+b,0);
-    assert.ok(first.away.every(v=>v<80));
-    assert.ok(Math.abs(sum(first.away)-sum(first.home))<=3);
     assert.deepEqual(first.route,['总评 '+Math.round(sum(first.away)/3),'待定','待定','待定','待定']);
     if (process.env.PH_SHOTS) await page.screenshot({path:path.join(process.env.PH_SHOTS,'首站.png')});
     await page.reload({waitUntil:'domcontentloaded'});
@@ -68,7 +67,8 @@ const path = require('node:path'), assert = require('node:assert/strict');
       ratings.push(r.away);
       assert.equal(r.route[i],'总评 '+Math.round(sum(r.away)/3));
       if (i<2) {
-        assert.ok(Math.abs(sum(r.away)-sum(r.home))<=3);
+        const margin=sum(r.home)-sum(r.away);
+        assert.ok(margin>0 && Math.abs(margin-[6,3][i])<=3,JSON.stringify({i,margin,r}));
         assert.ok(r.away.every(v=>v<80));
       } else {
         assert.ok(r.away.every(v=>v>=[80,83,86][i-2]));
