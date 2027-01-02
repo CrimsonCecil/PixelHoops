@@ -215,6 +215,7 @@
             !p.boardGather && !p.alleyGather && !p.blockGather && (p.passCatchT != null || p===checkOwner),
           canStartDribble: canDribble && p.gather && !p.gaUsed && !p.catchDribbled && p.passCatchT != null,
           // 低位顶着人起跳也得有合法脚步。已运球再合球时不能借试探重获运球权。
+          canLay: !!finishPick && A.canFinish3(p, plan, 'normal'),
           canPower: !!finishPick && A.canFinish3(p, plan, 'power'),
           // 只把本人已经选定的脚步、合法出球窗口带入观察，不读取对方的战术或按键。
           gathering: timing ? { pull, postShot:pull && (a.v==='hook' || a.stride?.kind==='Back'),
@@ -919,9 +920,16 @@
       // 外线创造后，运招、停球和跳投改传都检查同一处筐侧防守。保留指定接球、挑传和冲筐分球。
       const creating = p.gathering ? p.gathering.pull && !p.gathering.postShot && !p.receiving :
         (p.dribble || p.handleEnd<.5) && room(defs,p)>1.6;
-      const cover = creating && inside && !requested && !oop && !lob && !p.dead && !p.post &&
+      const trailer = creating && inside && !requested && !oop && !lob && !p.dead && !p.post &&
         !q.human && q.visible && q.ready && clock>2.5 && dist(p,H)>4.55 && !view.manualWall && !view.command
           ? insideMark(q,foot,defs,arrival) : 0;
+      // 接得住不等于能扣。只折减直接终结收益，不重复惩罚同一守将，也保留低位接球策应。
+      let cover=trailer;
+      if (inside && !requested && !lob && clock>2.5 && !q.human && q.visible && !view.command) {
+        const strength=depthAt<1.3 ? q.r.sdunk : q.r.dunk;
+        for (const g of defs)
+          cover=Math.max(cover,rimStop(q,foot,g,arrival,strength));
+      }
       catchRoom-=cover*Math.max(0,catchRoom-.84);
       const seal = inside && q.r.str > 0.66 && q.r.post > 0.6;
       // 威胁分不等于传球成功率。三分球考虑扑防，空切同时看速度、终结、无球意识与篮下补位。
@@ -993,7 +1001,7 @@
       else if (cut && cutLane < 0.56) blocked = '切入线路有身体阻挡';
       else if (
         oop &&
-        (guarded ||
+        (guarded || cover>.68 ||
           read < 0.63 ||
           quality < 0.64 ||
           finish < 0.73 ||
@@ -1219,6 +1227,24 @@
   }
 
   // 起扣前只估算能碰到举球线路的防守人。沿用实际的两步落脚，普通起扣不猜随机扣法。
+  // 直起前比较同一个举球点。守将在筐前能刹住，不把横移的速度一直外推到篮板后。
+  // 传球端多给球飞行的时间；接球端只看这一拍，已被甩开的追兵仍交给原追防判断。
+  function rimStop(p, at, g, arrival, power) {
+    if (!g.visible || g.down || g.flight || g.stun>.08 || g.screened>.08) return 0;
+    const d=dist(at,H);
+    if (d<.55 || d>2.55) return 0;
+    const h=axis(at,H), point=offset(at,h,Math.max(0,d-.48));
+    const front=(g.x-at.x)*h.x+(g.y-at.y)*h.y;
+    if (front<.16 || dist(g,H)>1.42+arrival*4 || dist(g,point)>1.32+arrival*4) return 0;
+    const edge=.52*g.r.blk+.28*g.r.intD+.20*g.r.str+.78*(g.jump.reach-p.jump.reach)-
+      .65*power-.35*p.r.str;
+    if (edge<=-.04) return 0;
+    const delay=.08, run=arrival+.22-delay-speed(g)/28;
+    const gap=run>0 ? stopGap(g,point,delay,run) : dist(project(g,delay+speed(g)/56),point);
+    return clamp((edge+.04)/.15)*clamp((1.15-gap)/.56)*clamp((g.r.blk-.68)/.18)*
+      clamp((front+.08)/.52)*g.certainty;
+  }
+
   function dunkPressure(view, defs, pick) {
     const p=view.self, h=axis(p,H), d=dist(p,H), stand=pick.v==='stand';
     const feet=pick.steps?.wp;
@@ -1229,6 +1255,7 @@
     let risk=0;
     for(const q of defs) {
       if(q.down || q.age>6 || Math.max(q.stun,q.screened)-q.age/60>=time) continue;
+      if (!feet && !p.stepped) risk=Math.max(risk,rimStop(p,p,q,0,power));
       const front=(q.x-p.x)*h.x+(q.y-p.y)*h.y;
       const toward=scalar(q,axis(q,point));
       const side=(q.x-p.x)*h.y-(q.y-p.y)*h.x, across=Math.abs(side);
@@ -3103,7 +3130,10 @@
     // 肩部已经贴住时，背身技术和翻身手感可以与面框虚步竞争。
     const shoulder = !bias && d<3.5 && dist(p,mark)<1.28
       ? clamp((r.post-.68)/.14)*(.22+.29*touch) : 0;
-    if (!set) return add('post',score + shoulder + bias*(.46+.12*mismatch+.16*clamp((r.fade-.79)/.13)),'正面被守住，背身护球靠近',{post:back});
+    // 贴筐接球时，低位强打与直接起扣面对同一个护筐人。低位技术好、已顶开或错位时保留优势。
+    const entryCost = !set && !bias && p.receiving && !p.pushed && d<2.55 ?
+      .80*rimStop(p,p,mark,0,r.sdunk)*clamp((.76-r.post)/.2) : 0;
+    if (!set) return add('post',score + shoulder - entryCost + bias*(.46+.12*mismatch+.16*clamp((r.fade-.79)/.13)),'正面被守住，背身护球靠近',{post:back});
     const elapsed = f-set.start;
     const contest = mark.visible && !p.pushed && clock>3.4 && along(mark)>.3 && mark.flight<=0 ?
       clamp((1.48-dist(p,mark))/.58)*clamp((.16-edge)/.24)*
@@ -3184,6 +3214,9 @@
         if (p.post && !p.pushed && plan?.dunk && physics.baselineDunk() && dist(p,mark)<p.foot.radius+.22 &&
             meetsChest(p,h,[mark]) && !physics.postDunkWindow(plan) && physics.postHookReady())
           return offer({post:true,a1:true},'站扣距离外正面被封，原地勾手');
+        if (p.post && !p.pushed && !bite && clock>3.4 && physics.postHookReady() &&
+            rimStop(p,p,mark,0,r.sdunk)>.56)
+          return offer({post:true,a1:true},'护筐人守住正面，侧身勾手');
         return offer({post:true,a2:true},'顶到篮下双脚强起');
       }
       if (!set.moved && !bite && elapsed<43 && (elapsed<28 || d<set.depth-.36)) return offer(back,'背身继续向内顶');
@@ -4339,7 +4372,11 @@
           const forecast = p.receiving && route.arc && !view.physics.isThree(q.x,q.y) ? clamp((dist(q,foot)-1.5)/1.5) : 0;
           const net = targetThreat - route.cost - .12*route.arrival - forecast*threshold;
           const rotation = last ? rotationCost(view,q,last,net,roomAtShot) : 0;
-          const previousCost = .22*repeat + (recycle ? .31*(1-.6*stalled) : 0);
+          // 刚传出去又喂回原人，旧回传代价与预计封筐只收较高者。换位、解围仍可转出。
+          const guardedReturn = p.lastFrom===to && inside && !p.dead && !pressured && !view.command &&
+            !p.exchange && !movedOpen && !urgency && !attack.trapped && !view.pick && clock>3.5 &&
+            (p.receiving || p.finishFeed) ? route.cover*(.43+.18*t.passIQ) : 0;
+          const previousCost = Math.max(guardedReturn,.22*repeat + (recycle ? .31*(1-.6*stalled) : 0));
           const value =
             route.value - (early ? .85*clamp((7.25-dist(foot,H))/.28) : 0) -
             (p.stepped && !urgency && currentSpace<1.25 ? .32*clamp((1.25-currentSpace)/.52) : 0) -
@@ -5968,13 +6005,21 @@
     if (flight && !mark) {
       // 防守人下落时即可起手，让球在他够不到时离手。补防仍在地面时不把跳起算成空篮。
       const attempt = !rim.blocked ? rim : jumper;
-      const lead = attempt === rim ? view.physics.layTime : p.jumpLead;
+      // 已骗起贴身护筐人。把合法脚步的收球时间计入上篮前摇，避开封盖高点。
+      // 手别与姿势由执行层按实际站位选择，动作中仍能按实况改传。
+      const slip = attempt===rim && probe?.seen && d<2.1 && p.canLay &&
+        (rim.finishPick?.v==='stand' || rim.finishPick?.v==='dunk') &&
+        guards.some(q=>q.flight>0 && q.r.blk>.72 && dist(p,q)<1.38 && q.id===mem.feint.mark);
+      const steps = slip && view.physics.finishSteps(p.finishPlan,'normal');
+      const gather = steps ? steps.wp.reduce((t,w)=>t+w.T,0) : 0;
+      const lead = attempt === rim ? view.physics.layTime+gather : p.jumpLead;
       if (flight > lead + 0.08 && clock > flight + lead) {
         add('wait', 1.38, '封盖还在高点，护球看下落', { route:'pumpRead' });
       } else if (!attempt.blocked) {
         attempt.value += 0.32;
         attempt.afterBite = true;
-        attempt.why = '预判封盖下落，错开起跳';
+        if (steps) attempt.finishPick={v:'normal',steps};
+        attempt.why = steps ? '骗起护筐人，趁下落护球上篮' : '预判封盖下落，错开起跳';
       }
       return;
     }
@@ -6049,7 +6094,7 @@
     const direct = 0.12 * (p.style === 'slash' || p.type === 'slasher') + 0.08 * clamp((r.str-0.75)/0.2);
     const craft = 0.54*touch + 0.23*p.t.iq + 0.11*foot.badge;
     const value = 0.22 + craft + 0.26*danger + 0.085*closeout + .16*(p.play.pump-.5) + foot.pumpBias - direct - cost -
-      0.23 * (rim.finishPick.v === 'stand' || rim.finishPick.v === 'dunk') -
+      0.23 * (rim.finishPick.v === 'stand' || rim.finishPick.v === 'dunk') * (1-clamp(rim.pressureCost/.65)) -
       0.11 * clamp(contact + (p.h-mark.h)*2);
     add('fake', value, freshHelp ? '换人补到篮下，再试探封盖' : '单防贴身，举球看他跳不跳',
       { route:'pump', mark:mark.id, stepProbe:d>=2.15 && foot.forward>0 && r.hnd>.76 &&
