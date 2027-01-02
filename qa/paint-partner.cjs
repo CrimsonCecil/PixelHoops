@@ -29,8 +29,9 @@ function play(ball,x,y,key='gobert',cover='free',side=1) {
   T3.tick(1/60,{});
   const r=T.brain.last?.[2],dist=p=>Math.hypot(p.x-H.x,p.y-H.y);
   if(n===0)Object.assign(row,{route:r?.route,why:r?.why});
-  for (const o of r?.options || []) if(o.divePocket)
-   assert(Number.isFinite(o.value),'接应点每帧都必须有可比较的收益');
+  const candidates=(T.brain.last||[]).flatMap(o=>(o?.options||[]).filter(v=>v.divePocket));
+  assert(candidates.length<=1,'无球跑位不能把两名队友同时分到同一低位接应职责');
+  for (const o of candidates) assert(Number.isFinite(o.value),'接应点每帧都必须有可比较的收益');
   if(n===38)row.at=+dist(c).toFixed(3);
   if(h.hasBall&&dist(h)<3.8&&dist(c)<4.5&&P.slice(3).filter(p=>Math.min(Math.hypot(p.x-h.x,p.y-h.y),Math.hypot(p.x-c.x,p.y-c.y))<=2.25).length===1)row.two=(row.two||0)+1;
   if(h.hasBall) row.min=Math.min(row.min,+dist(c).toFixed(3));
@@ -40,7 +41,6 @@ function play(ball,x,y,key='gobert',cover='free',side=1) {
  }
  return row;
 }
-
 
 for(const side of [1,-1]){
  const inside=play('luka',.2,10.85,'gobert','free',side);
