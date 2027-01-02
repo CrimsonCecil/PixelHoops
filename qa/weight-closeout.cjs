@@ -4,7 +4,7 @@
 function run(PH,baseline=false) {
   const {game,T3,render}=PH,{G,t5:A}=game;
   const check=(ok,msg)=>{if(!ok) throw Error(msg)};
-  function scene(key,mode) {
+  function scene(key,mode,pace=false) {
     const tag=key+'/'+mode, y=render.HOOP.y-7.8;
     let seed=727;
     Math.random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
@@ -23,13 +23,20 @@ function run(PH,baseline=false) {
     for(let i=-72;i<=76;i++){
       const p=A.zeroInp(),u=A.zeroInp();
       if(i>=-39&&i<0)p.my=1;
-      if(i>=0&&i<4){p.dy=-1;p.a3=true}
+      // 普通后撤贴防有停顿，原第 32 拍截招会缩短后撤。固定回扑距离用可直转投篮的右杆。
+      // 另用原输入核对提前收球后的真实碰撞，原五组的制动、间距与出手断言保持不变。
+      if(i>=0&&i<4){p.dy=-1;p.a3=true;if(!pace)p.rs=true}
       p.a1=i>=32&&i<76;
       u.a3=i<12;
       if(i>=-33&&i<(mode==='early'?4:12))u.my=1;
       if(i>=12&&i<70){u.sprint=true;if(mode==='side')u.mx=1;else u.my=-1}
       if(i===12&&mode==='switch')T3.T.marks=new Map([[d,a],[e,h],[f,c]]);
       T3.tick(1/120,{1:p,3:u});
+      if(pace && i===1)check(h.action?.pace?.label==='stepback' && h.action.pace.extra>0,tag+' 普通后撤丢失节奏');
+      if(pace && i===75){
+        check(d.stun>0 && d.ctT===G.time && !d.action && h.hasBall && Math.abs(Math.hypot(d.x-h.x,d.y-h.y)-.8)<.001,tag+' 提早截招应在离手前接触');
+        return;
+      }
       check(!d.stun && !d.action,tag+' 意外硬直或动作 '+i);
       if(i>=-33&&i<12)check(d.opp===h && d.stance && d.anim==='def' && Math.sin(d.face)<-.98,tag+' 退防朝向 '+i);
       if(i===11) r.retreat=d.vy;
@@ -51,6 +58,7 @@ function run(PH,baseline=false) {
   }
   const random=Math.random;
   try {
+    if(!baseline)scene('kyrie','back',true);
     const k=scene('kyrie','back'),j=scene('jokic','back'),early=scene('jokic','early');
     check(early.gap<j.gap && early.contest>j.contest,'提前收脚应当能更早封住投篮');
     if(!baseline){
