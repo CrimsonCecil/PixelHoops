@@ -140,6 +140,11 @@ function run(scene,key,def='gobert',count=12){
   console.log(scene,key,def,...['post','hook','step','fake','fade','dunk','lay','pass','made'].map(k=>k+'='+n(r=>r[k])));
   return list;
 }
+// 复用同一套实机低位站位，单独运行本脚本时仍检查全部旧断言。
+if (require.main!==module) {
+  module.exports={setup,game,T};
+  return;
+}
 const clear=run('clear',cl,beat),hit=run('hit',cl,beat);
 assert(clear.every(r=>!r.handle&&!r.cross),'清球后的低控球中锋不强行变向');
 assert(hit.filter(r=>r.post>=6 && r.drive>.18).length>=6 && hit.some(r=>r.step),'撞停后有真实背身推进和沉底');

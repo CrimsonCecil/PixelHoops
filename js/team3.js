@@ -4933,7 +4933,7 @@
   // 只把本人的低位脚步翻译成按键。由各自的观察层提供对位和空侧，动作层仍校验脚步与冷却。
   function postMixStep(p,f,R,set) {
     const h=f.h;
-    const s=R.side?.s||set.side;
+    const s=R.counter?.s||R.side?.s||set.side;
     const move=(mx,my,reason)=>({kind:'postMix',value:1.20,set,moved:true,o:{...A.zeroInp(),post:true,a3:true,dx:mx,dy:my},reason});
     const wait=()=>({kind:'postMix',value:1.06,set,o:{...A.zeroInp(),post:p.post},reason:'低位收脚等下一拍'});
     const shot=(kind,fakeSide)=>{
@@ -4945,18 +4945,30 @@
     const lay=kind=>{
       if (p.cd>0 || p.prev.a2) return wait();
       const o={...A.zeroInp(),a2:true,post:p.post,postFinish:kind,mx:h.x*0.71-h.y*s*0.71,my:h.y*0.71+h.x*s*0.71};
-      return {kind:'postMix',value:1.46,set,done:true,o,reason:kind==='under'?'守将起跳，空侧上下步':'转开后走空侧上篮'};
+      if (kind==='under' && set.rhythm) {
+        o.postPivot=set.side;
+        if (set.plant?.feet) o.postFeet=set.plant.feet;
+        o.postSlip=R.wide || R.counter?.kind==='postSlip';
+      }
+      return {kind:'postMix',value:1.46,set,done:true,o,reason:R.wide?'绕开起跳守将的落点，横跨上下步':R.counter?'守将压向一侧，反向上下步':kind==='under'?'守将起跳，空侧上下步':'转开后走空侧上篮'};
     };
     const escape=()=>p.r.fade>=0.70&&R.near<1.58?'fade':p.post||p.postMove?'hook':'face';
     if (set.kind==='dream') {
       const n=(p.postFakeN||0)-set.fakes;
-      if (R.bite && f.lay && R.side?.clear>=0.84 && f.d<=3.1 && p.r.lay>=0.73) return lay('under');
+      if ((R.counter || R.bite && !R.covered && R.side?.clear>=0.84) && f.lay && f.d<=3.1 && p.r.lay>=0.73) return lay('under');
       // 实际收球虚晃才换肩。防守不跳、没有退开、时间和体力都够时再接下一拍。
       const again = !set.beats || GM.postFakeAllowed(p) && p.stam>16+4*n &&
         (!T.clock || G.shotClock>=3.1+.55*n) && (n<2 || R.near<1.35 && f.d<=3.1 && R.side?.clear>=.84);
       if (n<(set.beats||2) && again && p.post && R.near<1.65 && !R.bite && (n===0||!T.clock||G.shotClock>=3.65)) {
         const step = shot('fake',n%2?-set.side:set.side);
-        if (set.beats && step.fake) step.o.postFakeBeat=n+1;
+        if (set.beats && step.fake) {
+          step.o.postFakeBeat=n+1;
+          step.o.postRhythm=set.rhythm;
+          if (set.shake) {
+            // 整串动作只建一次脚印，退出这次背身随 set 释放。
+            step.o.postRock=set.plant ??= {amount:set.shake};
+          }
+        }
         return step;
       }
       return shot(escape());
@@ -6135,7 +6147,8 @@
       const known = GM.K.aiLnOn && h.attackTrend && containDrive(p, h, true);
       const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
         (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
-      const o=A.aiInput(p, dt, { track:guardRead(p,h), plant:lead && !!T.manager && !T.cover && !T.dbl, contain:lead && GM.distHoop(h)>4.7,
+      const o=A.aiInput(p, dt, { track:guardRead(p,h), postRead:!!T.brain && !T.cover && !T.dbl && !chasing,
+        plant:lead && !!T.manager && !T.cover && !T.dbl, contain:lead && GM.distHoop(h)>4.7,
         cutLayup:!!T.brain, policy:benchFor(p.tm)?.plan.defense, attackTrend:square ? h.attackTrend || 0 : null });
       return lead ? followGlance(p,h,o) : o;
     }
