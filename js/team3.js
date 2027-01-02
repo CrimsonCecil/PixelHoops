@@ -717,9 +717,8 @@
       turnover: (to, msg, offender, sound) => lost(offender || G.players[G.ball.lastTouch], msg, G.players[to]?.tm, sound),
       oob: (id) => {
         const last = G.players[id];
-        // 防守人碰出传球或把投篮扇出界，原攻方发球。防守人从未控制球，不记失误。
-        const deflected = G.ball.passTip || G.ball.wasShot && last?.tm !== G.off;
-        lost(deflected ? null : last, '球出界', 1 - (last?.tm ?? G.off));
+        // 投失或盖出界都按末次触球决定发球方。抢板前无人重新控制球，不追加失误。
+        lost(G.ball.passTip || G.ball.wasShot ? null : last, '球出界', 1 - (last?.tm ?? G.off));
       }
     } });
     // 残局从给定比分开球；这两队此前的得分不属于本场六人的技术统计。
@@ -5918,12 +5917,6 @@
       p.ai.offRead=null;
     }
     if (G.phase !== 'live' || p.action?.type === 'airPass') return A.zeroInp();
-    // 对抗脱手仍是活球。先让两队最近的可动队员追球，避免刚碰撞的人占住拼抢名额。
-    if (G.ball.state === 'loose' && G.ball.dunkDropFrom != null && !G.ball.dead) {
-      if (!A.chaseDunkDrop(p, G.ball)) return A.zeroInp();
-      const free = teams(p.tm).filter(q => A.chaseDunkDrop(q, G.ball));
-      if (nearest(free, G.ball) === p) return A.aiInput(p, dt);
-    }
     const seek=T.brain?.guardEyes?.[p.id]?.seek;
     const closeLob=T.pass?.oop && T.brain?.guardEyes?.[p.id]?.flight && dist(p,G.ball)<1.4;
     if (p.tm!==G.off && seek && !closeLob && !p.action && !p.stun && !T.board)

@@ -216,7 +216,7 @@
     // 首位的手先挡住来球，触球前保留原拾取资格，不预记抢断、篮板或失误。
     function chaseDrop(b, first, rival, take) {
       if (j || G.phase !== 'live' || G.replay || G.needClear || b.wasShot || b.dead ||
-          b.looseAlley || b.dishFrom != null || b.dunkDropFrom != null ||
+          b.looseAlley || b.dishFrom != null ||
           (b.handleDrop && !b.poke) || (T.clock && G.shotClock < .4)) return false;
       if ([first,rival].some(h => h.p.z > .01 || h.p.action || h.p.stun || h.p.off) ||
           first.p.tm === rival.p.tm || !rival.p.pose.scoopHand || rival.d > PH.render.BALL_R + .20) return false;
@@ -257,7 +257,6 @@
         G.replay ||
         b.looseAlley ||
         b.dishFrom != null ||
-        b.dunkDropFrom != null ||
         (b.handleDrop && !b.poke)
       )
         return false;

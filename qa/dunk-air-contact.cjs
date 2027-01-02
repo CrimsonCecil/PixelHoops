@@ -50,7 +50,7 @@
       if(G.foulStop && G.ft){kind='defense';break;}
       if(G.lastShot){
         atRelease={z:p.z,t:G.time};
-        kind=G.lastShot.dropped?'drop':G.lastShot.blocked?'block':G.lastShot.made?'made':'miss';
+        kind=G.lastShot.dropped?'drop':G.lastShot.blocked?'block':G.lastShot.made?'made':G.lastShot.forcedRim?'forced':'miss';
         break;
       }
       S.step();
@@ -84,54 +84,38 @@ if (typeof require==='function' && require.main===module) {
         const s=module.exports.stage(P,'closed',8092,false,key), {G,p,d,a,step}=s;
         s.contact();
         assert.equal(a.stall?.defender,d.id);
-        const helper=jump && key==='gobert' && G.players[0];
-        let dropped=false, landed=false, attacker=false, looseFrames=0, caught=false;
+        let shot, reached=false;
         for (let j=0;j<90;j++) {
           if (jump && j===18) P.airDkQA.startBlock(d,s.A.zeroInp());
           step();
           if (!G.lastShot) continue;
-          assert(G.lastShot.dropped && !G.lastShot.blocked);
-          if (!dropped) {
-            assert.equal(G.ball.dunkDropFrom,p.id);
-            assert.equal(d.z>0,jump);
-            // 固定接应站位，不修改散球轨迹或触球时间。
-            if (helper) Object.assign(helper,{x:G.ball.x,y:G.ball.y+.60,face:-Math.PI/2});
-            dropped=true;
+          if (!shot) {
+            shot=G.lastShot;
+            assert(shot.forcedRim && !shot.dropped && !shot.made && shot.prob===0);
+            assert(G.ball.state==='shot' && G.ball.vz>0 && !p.hasBall);
+            assert.equal(G.ball.shot.attempt,a);
           }
-          if (d.z>0) {
-            assert.equal(d.contactFall?.kind,'dropGuard');
-            assert(!s.A.chaseDunkDrop(d,G.ball));
-          } else if (!landed) {
-            assert(d.stun>0 && d.knock==='stagger');
-            assert(!s.A.chaseDunkDrop(d,G.ball));
-            landed=true;
+          if (G.ball.state!=='shot') {
+            reached=true;
+            assert(shot.blocked || G.ball.wasShot,'投失进入篮板状态');
+            break;
           }
-          if (!p.z && p.stun>0 && p.knock==='fall') attacker=true;
-          if (G.ball.state==='loose') looseFrames++;
-          if (helper && !caught && G.ball.state==='held') {
-            assert.equal(G.ball.scoop?.id,helper.id);
-            assert(d.z>0 || d.stun>0);
-            assert.equal(G.stats[p.id].tov,0);
-            caught=true;
-          }
-          if (jump && (!landed || d.stun>0)) assert(!d.hasBall,'起跳者恢复前不得捡球');
-          if (landed && attacker && !d.stun) break;
         }
-        assert(dropped && landed && attacker && looseFrames>13);
-        if (helper) assert(caught,'两人还未恢复时，第三人可以捡回球');
-        assert.equal(G.stats[d.id].blk,0);
-        assert.equal(G.stats[p.id].fga,0);
+        assert(reached);
+        assert.equal(G.stats[d.id].blk,+shot.blocked);
+        assert.equal(G.stats[p.id].fga,1);
+        assert.equal(G.stats[p.id].tov,0);
         P.game.setAudioSink(null);
       }
     }
   }
   for(const name in cases){
-    const r={layup:0,charge:0,defense:0,drop:0,other:0};
+    const r={layup:0,charge:0,defense:0,drop:0,forced:0,other:0};
     let observed={};
     for(let i=0;i<runs;i++){
       const s=run(P,name,7919*(i+1)+173);
       assert(s.kind,name+' resolves the attempt');
-      const k=s.kind==='charge'||s.kind==='defense'?s.kind:s.switched?'layup':s.kind==='drop'?'drop':'other';
+      const k=s.kind==='charge'||s.kind==='defense'?s.kind:s.switched?'layup':s.kind==='drop'||s.kind==='forced'?s.kind:'other';
       r[k]++;observed[k]=7919*(i+1)+173;
       if(!before && s.kind==='charge') assert.equal(s.G.foulStop.offender,s.p.id);
     }
@@ -139,10 +123,11 @@ if (typeof require==='function' && require.main===module) {
   }
   if(!before){
     const {open,closed,set,late,arc}=result;
-    assert(open.layup>runs*0.5&&open.drop>0&&open.charge===0,'开放侧有机会改上篮，仍留脱手概率');
-    assert(closed.layup===0&&closed.drop===runs,'两侧都堵住，无犯规时仍落为脱手');
-    assert(set.charge>0&&set.drop>0&&set.defense===0,'提前占位只可吹进攻犯规或不吹');
-    assert(late.defense>0&&late.drop>0&&late.charge===0,'晚到撞实只可吹阻挡或不吹');
+    for (const r of Object.values(result)) assert.equal(r.drop,0);
+    assert(open.layup>runs*0.5&&open.forced>0&&open.charge===0,'开放侧有机会改上篮，未换手则受阻出手');
+    assert(closed.layup===0&&closed.forced===runs,'两侧都堵住，无犯规时必须向筐出手');
+    assert(set.charge>0&&set.forced>0&&set.defense===0,'提前占位只可吹进攻犯规或不吹');
+    assert(late.defense>0&&late.forced>0&&late.charge===0,'晚到撞实只可吹阻挡或不吹');
     assert(arc.charge===0&&arc.defense===0,'合理冲撞区不吹进攻犯规，站定也不会自动变成阻挡');
     const lay=run(P,'open',open.seeds.layup);
     assert(lay.switched&&lay.hand===-1&&lay.atRelease.z>0,'沿远离防守的那一侧换手并在落地前出球');

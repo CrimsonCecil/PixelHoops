@@ -114,10 +114,10 @@ const at=(frame,mode,key='drummond')=>runs.find(r=>r.frame===frame && r.mode===m
 for(const mode of ['first','expired','other','away','fall']){
   const r=at(5756,mode);
   assert(r.moves[0]==='dunk@0',JSON.stringify(r));
-  // 默认档近侧对抗是脱手失误，不能把这球记成投篮或盖帽。C1 的同一站位是手中盖帽。
+  // 默认档近侧对抗是受阻强投，未碰球不记帽。C1 的同一站位是手中盖帽。
   if(mode==='away'||mode==='fall') assert(r.fga===1 && !r.blk && !r.dropped,JSON.stringify(r));
   else if(process.argv.includes('--profile')) assert(r.fga===1 && r.blk===1 && !r.dropped,JSON.stringify(r));
-  else assert(r.fga===0 && r.tov===1 && r.dropped && !r.blk,JSON.stringify(r));
+  else assert(r.shot==='受阻强投' && r.fga===1 && r.fg===0 && r.tov===0 && !r.dropped && !r.blk,JSON.stringify(r));
 }
 for(const key of ['giannis','shaq']){
   const r=at(5756,'recent',key);
