@@ -3754,6 +3754,10 @@
       const size=Math.hypot(...start)||1;
       const dot=offset.reduce((a,x,i)=>a+x*start[i]/size,0);
       const push=start.map((x,i)=>x/size*(1-dot)+offset[i]);
+      if (heavy) {
+        const turn = ramp((t-.012)/.082)*.66;
+        for (let i=0;i<3;i++) push[i]=lerpN(push[i],i===2?-.64:v[i],turn);
+      }
       const scale=len/(Math.hypot(...push)||1);
       const cos=clampR(push.reduce((a,x,i)=>a+x*scale*bone[i],0)/(len*len||1),-1,1);
       const theta=Math.acos(cos), w=Math.sin(theta);
