@@ -3730,7 +3730,66 @@
     }
     return k;
   }
+  // 只改变画面骨架。按触球时的世界方向挥出，再接回原动作。肩、臂长和所有比赛采样保持原值。
+  function turnBlockSweep(shot, xy) {
+    const copy={...shot};
+    for (const key of ['dir','upper','lower','fingers']) {
+      const [x,y,z]=shot[key];
+      copy[key]=[...xy(x,y),z];
+    }
+    return copy;
+  }
+  function sweepRig(k, shot, t) {
+    if (t<=0 || t>=.23) return k;
+    const s=shot.side, v=shot.dir, power=shot.power;
+    const ramp = x => { const u=clampR(x,0,1); return u*u*(3-2*u); };
+    const heavy = shot.kind==='spike', soft = shot.kind==='tip';
+    const swing = ramp(t/(heavy ? .078 : .098));
+    const fall = ramp(t/(heavy ? .11 : .18)) * (heavy ? 1.55 : soft ? .42 : 1);
+    const blend = ramp((t-.095)/.135);
+    const out = {...k};
+    function joint(to, from, start, drive, down) {
+      const bone=k[to+s].map((x,i)=>x-k[from+s][i]), len=Math.hypot(...bone);
+      const offset = v.map((x,i)=>power*(x*drive*swing-(i===2?down*fall:0)));
+      const size=Math.hypot(...start)||1;
+      const dot=offset.reduce((a,x,i)=>a+x*start[i]/size,0);
+      const push=start.map((x,i)=>x/size*(1-dot)+offset[i]);
+      const scale=len/(Math.hypot(...push)||1);
+      const cos=clampR(push.reduce((a,x,i)=>a+x*scale*bone[i],0)/(len*len||1),-1,1);
+      const theta=Math.acos(cos), w=Math.sin(theta);
+      const dir=bone.map((x,i)=>w<.001 ? lerpN(push[i]*scale,x,blend) :
+        (Math.sin((1-blend)*theta)*push[i]*scale+Math.sin(blend*theta)*x)/w);
+      // 正面压帽的初始前臂有时折在脸前。分开插值俯角，避免横跨半圆时腕部弹回高点。
+      if (heavy && blend>0 && blend<1) {
+        const horizontal = Math.hypot(dir[0],dir[1]);
+        const z = lerpN(push[2]*scale,bone[2],blend) - .12*len*Math.sin(Math.PI*blend);
+        if (horizontal>1e-5) {
+          const xy = Math.sqrt(Math.max(0,len*len-z*z))/horizontal;
+          dir[0]*=xy; dir[1]*=xy; dir[2]=z;
+        }
+      }
+      const n=Math.hypot(...dir);
+      out[to+s]=out[from+s].map((x,i)=>x+(n>1e-6?dir[i]*len/n:bone[i]));
+    }
+    joint('el','sh',shot.upper,.40,.32);
+    joint('hand','el',shot.lower,.78,.62);
+    joint('fg','hand',shot.fingers,.79,1.12);
+    return out;
+  }
   function displayRig(pl, loose) {
+    const P=pl.pose;
+    if (P.blockSweep && !pl.hasBall) return sweepRig(visualRig(pl), P.blockSweep, P.blockSweep.t);
+    if (P.blockLoad>0 && !pl.hasBall) {
+      // 肘先弯，肩随后送出。两侧保持原有追帽和举手的高低差。
+      const pose={...P};
+      for (const arm of ['aL','aR']) {
+        const w=P.blockLoad*clampR((P[arm+'p']-1.2)/1.3,0,1);
+        pose[arm+'p'] -= .93*w;
+        pose[arm+'e'] += Math.min(1.28,Math.max(0,2.12-P[arm+'e']))*w;
+        pose[arm+'q'] += .17*w;
+      }
+      return visualRig(Object.assign(Object.create(pl),{pose}));
+    }
     if (pl.pose.dropMiss && !pl.hasBall && pl.z>0) return missedGripRig(pl,pl.pose.dropMiss);
     return isDiving(pl) ? diveRig(pl, loose) : visualRig(pl);
   }
@@ -5866,7 +5925,7 @@
     if (!courtside && !replay) return courtTags;
   }
 
-  PH.render = { init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, courtShake, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
+  PH.render = { displayRig, turnBlockSweep, init: init, setKitFx: (v) => { KIT_FX = v; }, resize: resize, get W() { return W; }, get H() { return H; }, render: render, camera1Intro: camera1Intro, replayCamera: replayCamera, particleSize: particleSize, drawInterceptSnap, latestInterceptSnap, courtShake, setTheme: setTheme, setScene: setScene, get scene() { return SCN ? SCN.id : 'arena'; }, proj: proj, passView3, cam: cam, CAMV: CAMV, CAM_DEF: CAM_DEF, setCam: setCam, camTuned: camTuned, setCamTuned: setCamTuned, resetCamTuned: resetCamTuned, HOOP: HOOP, BOARD_Y: BOARD_Y, BALL_R: BALL_R, curCol: curCol,
     // 5V5 全场模式复用的绘制图元（不影响 1V1）
     NAME: NAME, jabShadow: jabShadow, drawCombos: drawCombos, drawScreenFx: drawScreenFx, drawMeter: (pl, hp) => drawMeter(pl, hp), drawPlayer: drawPlayer, sprintTrail: sprintTrail, drawHead: drawHead, drawBall: drawBall, drawOccludedBall, drawPokeSlash, shadow: shadow, ellipse: ellipse, ring: ring, brush: brush, getCtx: () => ctx, drawNameTag: curName, BAYER: BAYER };
   const previewCache = new Map();

@@ -122,3 +122,36 @@ function trial(kind, lx, ly, sprint=false) {
 for (const args of [['set',0,0],['drift',1,0],['drift',-1,0],['fade',0,-1]]) trial(...args);
 for (const args of [['pullup',0,0],['drift',1,0],['drift',-1,0],['fade',0,-1]]) trial(...args,true);
 console.log('PASS 5V5 定点、双向横漂、后仰及冲刺四向 | '+frames+' 帧，'+views+' 次机位、换边与录像检查，最大偏差 '+(worst*1000).toFixed(4)+' mm');
+
+// 机位球员通过原型链借用真实球员。屈肘和挥臂都必须在这个代理上保持原骨长和世界方向。
+{
+  const p=G.players[3], draw=P.render.displayRig;
+  Object.assign(p,{anim:'block',action:{type:'block'},hasBall:false,z:1,face:.4,stun:0});
+  Object.assign(p.pose,{aRp:2.8,aRe:.18,aRq:.16,blockLoad:.85});
+  function verify(q,angle){
+    const k=draw(p),r=draw(q),c=Math.cos(angle),s=Math.sin(angle);
+    for(const j of ['elR','handR','fgR']){
+      const [x,y,z]=k[j],[u,v,h]=r[j];
+      assert(Math.hypot(u-x*c+y*s,v-x*s-y*c,h-z)<1e-6,j+' 盖帽换机位');
+    }
+  }
+  for(const stage of ['load','hit']){
+    if(stage==='hit'){
+      delete p.pose.blockLoad;
+      p.pose.blockSweep={side:'R',kind:'spike',dir:[.8,-.6,0],power:.95,t:.12,upper:[0,.2,.3],lower:[0,.2,.3],fingers:[0,.08,.1]};
+    }
+    for (const d of [-1,1]) {
+      verify(render5.qaBroadcast(p,d),-d*Math.PI/2);
+      for(const phi of [0,.7,Math.PI]){
+        const project=render5.qa2k({...T5.T,phase:'live',tipAt:null,dir:[d,d],c2:{phi}},dt);
+        verify(project(p),(d<0?Math.PI:0)-phi);
+      }
+    }
+  }
+  const prev=p.pose.blockSweep,frame=JSON.stringify(prev),hand=draw(p).handR;
+  T5.qaFlip();
+  assert.equal(JSON.stringify(prev),frame);
+  const next=draw(p).handR;
+  assert(Math.hypot(hand[0]+next[0],hand[1]+next[1],hand[2]-next[2])<1e-6);
+  console.log('PASS 5V5 封盖蓄势、重扣、机位旋转和换边');
+}

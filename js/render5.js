@@ -243,8 +243,9 @@
   // 逻辑坐标 → 世界坐标的代理对象（转播镜头用）
   function poseInView(p, xy, rotation) {
     const hands=p.pose?.passHands, land=p.pose?.shotLand;
-    if (!hands && !land) return p.pose;
+    if (!hands && !land && !p.pose?.blockSweep) return p.pose;
     const pose={...p.pose};
+    if (pose.blockSweep) pose.blockSweep=PH.render.turnBlockSweep(pose.blockSweep,xy);
     if (hands) {
       pose.passHands={...hands};
       for (const side of ['L', 'R']) pose.passHands[side]=[...xy(hands[side][0],hands[side][1]),hands[side][2]];

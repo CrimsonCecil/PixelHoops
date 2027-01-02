@@ -146,7 +146,7 @@ for (const generic of [false, true]) {
 const found = new Set(['chase']);
 let closeFixture;
 for (const route of ['dunk', 'standing', 'sprint']) {
-  for (let seed = 1; seed <= 80; seed++) for (const delay of [0.05, 0.2, 0.35]) for (const side of ['front', 'chase', 'rear']) {
+  for (let seed = 1; seed <= 80; seed++) for (const delay of [0.05, 0.10, 0.2, 0.35]) for (const side of ['front', 'chase', 'rear']) {
     const r = attempt(route, seed, delay, side, 0.55);
     if (side === 'front' && r.info.blocked && r.p.blkR?.tier >= 2 && !found.has(side)) {
       feedback(r);

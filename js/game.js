@@ -5496,7 +5496,8 @@
   }
   // 抓稳、钉板和扇飞互斥。扇飞以触球点为起点，按重力反推到第一次落地的水平速度。
   function blockBall(df, sh, hp, st) {
-    const b = G.ball;
+    const b = G.ball, a = df.action;
+    delete df.pose.blockLoad;
     if (st === 'catch') {
       looseBall(hp, 0, 0, 0, df.id); b.noPick = 0; b.wasShot = false; pickup(df, 'block'); sfx('ui');
       return;
@@ -5506,17 +5507,54 @@
       if (point) return pinBall(df, sh, hp, point);
     }
     const chase = st === 'chase', facial = st === 'facial', near = !chase && rnd() < K.bkNear;
-    // 追身往侧翼拍，正面压帽向下砸，短球也要脱离两人脚下。其余向背筐方向扇出。
-    const h = hoopDir(sh), side = rnd() < 0.5 ? -1 : 1;
-    const an = chase ? -Math.PI / 2 + side * rr(1.05, 1.52) :
-      Math.atan2(-h.y, -h.x) + side * rr(K.bkFlyA0, K.bkFlyA1);
-    const D = near ? rr(1.8, 2.4) : facial ? rr(2.4, 3.6) : rr(K.bkFlyD0, K.bkFlyD1);
-    const vz = facial ? -rr(1.5, 2.5) : rr(1.2, 2.4);
-    const t = (vz + Math.sqrt(vz * vz + 2 * GB * Math.max(0.3, hp.z - BALL_FLOOR))) / GB;
-    const sp = D / Math.max(0.25, t);
-    looseBall(hp, Math.cos(an) * sp, Math.sin(an) * sp, vz, df.id);
+    // 保留原有抽样顺序、抓帽与贴板优先级。出球只在记帽后计算一次。
+    const h = hoopDir(sh), side = rnd() < .5 ? -1 : 1;
+    const angle = chase ? rr(1.05,1.52) : rr(K.bkFlyA0,K.bkFlyA1);
+    let D = near ? rr(1.8,2.4) : facial ? rr(2.4,3.6) : rr(K.bkFlyD0,K.bkFlyD1);
+    let vz = facial ? -rr(1.5,2.5) : rr(1.2,2.4);
+    let an = chase ? -Math.PI/2 + side*angle : Math.atan2(-h.y,-h.x) + side*angle;
+    if (a?.hitArm && a.contactPose && !a.pinQ && !a.rbS && !a.reb && !a.verticalArm &&
+        (chase || facial || st === 'swat')) {
+      const s = a.hitArm > 0 ? 'R' : 'L', k = PH.dishRig(df);
+      const palm = k['hand'+s], over = palm[2]-hp.z;
+      const power = clamp(.42*df.r.blk + .24*df.r.str + .34*jumpQ(df),0,1);
+      // 正面手掌压住球上半部才重扣；球在指尖上方则只能拨走。近身、侧身和追防不强套同一弧线。
+      const high = hp.z >= 2.58 && over >= .045 && power >= .69;
+      const spike = high && !chase && (facial || a.rel > .28);
+      const kind = spike ? 'spike' : chase ? 'chase' : facial ? 'press' :
+        near || over < -.045 || power < .57 ? 'tip' : 'sweep';
+      // 扇向伸手的一边，接近轴线才用原来的左右抽样。所有方向基于当前半场坐标。
+      const dx = hp.x-df.x, dy = hp.y-df.y;
+      const lateral = h.y*dx-h.x*dy;
+      const wing = Math.abs(lateral) > .15 ? Math.sign(lateral) : side;
+      const rise = b.state === 'shot' ? clamp(b.vz/7,0,1) : 0;
+      if (spike) {
+        vz = -(5.6 + 2.25*power + .55*rise);
+        D = Math.min(D,1.66+.48*power);
+        an = Math.atan2(-h.y,-h.x) + wing*angle*.52;
+      } else if (chase) {
+        // 从身后来，横拍出底线危险区，手越高越向下。
+        an = -Math.PI/2 + (Math.abs(dx)>.18 ? Math.sign(dx) : side)*angle;
+        vz = clamp(.38*vz-6*over-.35*power,-1.7,1.05);
+      } else if (kind === 'sweep' && (Math.abs(lateral)>.25 || high)) {
+        an = Math.atan2(-h.y,-h.x) + wing*angle;
+        vz = .38*vz - 4.5*over - .55*power;
+      }
+      const segment = (to,from) => k[to+s].map((v,i)=>v-k[from+s][i]);
+      a.swatPath = kind;
+      // 不把画面跟挥喂回接触判定。把击球时的世界朝向存进姿态，录像和客机不用追读活球。
+      df.pose.blockSweep = { kind, side:s, t:0, dir:[Math.cos(an),Math.sin(an),0],
+        power:kind==='tip' ? .54 : .55+.45*power,
+        upper:segment('el','sh'), lower:segment('hand','el'), fingers:segment('fg','hand') };
+    }
+    const t = (vz + Math.sqrt(vz*vz + 2*GB*Math.max(.3,hp.z-BALL_FLOOR))) / GB;
+    // 重扣先往地板走，限制水平分量，避免高速球弹地后径直飞出半场。
+    const spike = a?.swatPath === 'spike';
+    const sp = D / Math.max(spike ? .32 : .25,t);
+    looseBall(hp, Math.cos(an)*sp, Math.sin(an)*sp, vz, df.id);
     b.noPick = 0.32;
     b.lk = { id: sh.id, t: G.time + K.bkLkSh, id2: df.id, t2: G.time + K.bkLkDf };
+    if (spike) b.lk.spike = true;
   }
 
   function skDunkFx(pl, df, id) {
@@ -14240,6 +14278,20 @@
     }
     updateGrip(pl, a, dt);
     if (P.gatherGrip) delete P.gatherGrip;
+    if (P.blockSweep) {
+      const elapsed = a?.t - a?.hitT;
+      if (a?.swatPath && elapsed < .23 && !a.rbS && !pl.hasBall)
+        P.blockSweep = { ...P.blockSweep, t:elapsed };
+      else delete P.blockSweep;
+    }
+    // 出掌前短暂屈肘。按真实手球间隙释放蓄势，贴近球时恢复原手位，不给判定增加臂展。
+    if (a?.type==='block' && !a.bst && !a.reb && !a.verticalArm && !a.rbS &&
+        pl.z>0 && !pl.hasBall && (b.state==='shot' || b.state==='held') && a.t<.49) {
+      const k=PH.dishRig(pl);
+      const gap=Math.min(palmGap(k.handL,b),palmGap(k.handR,b));
+      const load=sm(stridePhase(a.t,.025,.135))*(1-sm(stridePhase(a.t,.33,.49)));
+      P.blockLoad = load*sm(stridePhase(gap,.4,1.07));
+    } else if (P.blockLoad!=null) delete P.blockLoad;
     if (P.board) delete P.board;
     if (a?.reb && !pl.hasBall && !a.rbS && b.state === 'shot' && !b.shot?.pb && !b.dead) reachBoard(pl, b);
     // 有些录像帧没有 action。正负记投篮手，离手后短暂保留扶球姿态，再卸力分开。
@@ -15791,8 +15843,11 @@
     b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.vz -= GB * dt;
     if (b.z < BALL_FLOOR) {
       b.z = BALL_FLOOR;
-      if (b.vz < -1.2) { b.vz = -b.vz * 0.62; sfx('bounce'); } else b.vz = 0;
-      b.vx *= 0.86; b.vy *= 0.86; b.under = false;
+      // 急落重扣仅首跳耗散更多速度，二次弹跳与普通活球共用，拾取时钟不变。
+      const spike = b.lk?.spike && b.lk.id2===b.lastTouch, skid = spike ? .58 : .86;
+      if (b.lk?.spike) delete b.lk.spike;
+      if (b.vz < -1.2) { b.vz = -b.vz * (spike ? .48 : .62); sfx('bounce'); } else b.vz = 0;
+      b.vx *= skid; b.vy *= skid; b.under = false;
     }
     hitBackboard(b, dt);
     if (b.dead || G.phase !== 'live') return;
