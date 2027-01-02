@@ -224,24 +224,17 @@
     const stage = r.last?.i ?? Math.max(0,r.wins.length-1);
     const excluded = new Set([...previous, ...r.team, ...r.reserves, ...(r.rivals || original.map(o => o.keys)).flat(), ...encore.keys].map(identity));
     const base = draft ? draftRating + (r.draftBoost || 0) : rewardRatings[stage] + (maxLives-r.lives);
-    // 三选一每包 2+1，下一包反转，多数方随存档保留。先试所有位置组合，
-    // 在目标档内随机，不让固定位置总是现役。人选稀少的席位先选，防止跨位置抢卡。
-    const majority = r.nextMajority === 0 || r.nextMajority === 1 ? r.nextMajority : +(Math.random()<.5);
-    r.nextMajority = 1-majority;
+    // 每张独立抽年代，先定年代再按位置和总评选人，不按本包或上包人数调节概率。
     const radius = draft ? 2 : 1;
     const diff = k => Math.abs(G.ARCH[k].ovr - base);
     const options = [0,1,2].map(i => candidates[draft ? r.team.length : i].map(pool =>
       pool.filter(k => !excluded.has(identity(k)))));
-    const layouts = [0,1,2].map(minor => {
-      const seats = options.map((groups,i) => {
-        const pool = PH.history ? groups[i===minor ? 1-majority : majority] : groups.flat();
-        return {i, pool, near:pool.filter(k => diff(k)<=radius)};
-      }).sort((a,b)=>a.near.length-b.near.length);
-      return {seats, cost:seats.reduce((v,s)=>v+(s.near.length ? 0 : Math.min(...s.pool.map(diff))-radius),0)};
-    });
-    const cost = Math.min(...layouts.map(l=>l.cost));
+    const seats = options.map((groups,i) => {
+      const pool = PH.history ? groups[Math.random()<.5 ? 0 : 1] : groups.flat();
+      return {i, pool, near:pool.filter(k => diff(k)<=radius)};
+    }).sort((a,b)=>a.near.length-b.near.length); // 先选人少的位置，避免跨位置抢卡。
     const pack = [];
-    for (const {i,pool,near} of pick(layouts.filter(l=>l.cost===cost)).seats) {
+    for (const {i,pool,near} of seats) {
       const available = k => !excluded.has(identity(k));
       let choices = near.filter(available);
       if (!choices.length) {
@@ -256,8 +249,8 @@
     }
     return pack;
   }
-  function fresh(previous, draftBoost=0, nextMajority) {
-    const r = { nextMajority, team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, draftBoost, plan:initial(), last:null, exhibitions:0 };
+  function fresh(previous, draftBoost=0) {
+    const r = { team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, draftBoost, plan:initial(), last:null, exhibitions:0 };
     ensureRivals(r,previous);
     r.pack = draw(r);
     return r;
@@ -368,7 +361,7 @@
     if (sync() || pending) return false;
     // 只有真正出局才增加下届选秀加成，手动重选不累积，夺冠归零。
     const boost = run.wins.length===original.length ? 0 : Math.min(2,(run.draftBoost || 0) + (run.lives ? 0 : 1));
-    run = fresh(run.rivals,boost,run.nextMajority); save(); return true;
+    run = fresh(run.rivals,boost); save(); return true;
   }
   // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
   function arrange(team, next, reserves=run?.reserves) {
