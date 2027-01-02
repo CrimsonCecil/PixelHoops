@@ -6140,7 +6140,13 @@
       const known = GM.K.aiLnOn && h.attackTrend && containDrive(p, h, true);
       const square = !T.cover && (known || lead && G.time-(T.brain.guardTouch?.since ?? T.acquired) > GM.K.t3dTurnRead + .16) &&
         (h.passCatchT == null || G.time - h.passCatchT > .4) && GM.distHoop(p) < GM.distHoop(h) + .12;
-      const o=A.aiInput(p, dt, { track:guardRead(p,h), postRead:!!T.brain && !T.cover && !T.dbl && !chasing,
+      // 只有看得见持球人、仍负责外线单防的电脑才可试探。掩护交接、追身与收球都由原任务接管。
+      const eye=T.brain?.guardEyes?.[p.id];
+      const readBody=h.action?.type==='move' && !h.gather && !h.jabFoot && !h.pose?.stepFake &&
+        !p.action && !p.z && !p.stun && !T.cover && !T.dbl && !T.pass && !chasing &&
+        containDrive(p,h,true) && eye?.seen[h.id]?.at===G.time && GM.distHoop(h)>3.7 && dist(p,h)<2.65 &&
+        GM.distHoop(p)<GM.distHoop(h) && !approachingScreen(h);
+      const o=A.aiInput(p, dt, { track:guardRead(p,h), readBody, postRead:!!T.brain && !T.cover && !T.dbl && !chasing,
         plant:lead && !!T.manager && !T.cover && !T.dbl, contain:lead && GM.distHoop(h)>4.7,
         cutLayup:!!T.brain, policy:benchFor(p.tm)?.plan.defense, attackTrend:square ? h.attackTrend || 0 : null });
       return lead ? followGlance(p,h,o) : o;
