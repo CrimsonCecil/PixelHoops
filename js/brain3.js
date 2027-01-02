@@ -3271,7 +3271,24 @@
     if (step) offer(step.o,step.reason);
   }
 
-  // 突破还在弧顶时就选一名弱侧接应人。只看本人视野里的站位与跑速，不读取队友计划。
+  // 类似掩护席位，只用己方阵型、分工和上帧实际跑位约定一名接应人。这里不读防守、不选路线。
+  function pocketRole(off,driver,snapshot,states,frame) {
+    let best=-Infinity,role;
+    const x=driver.x+.19*driver.vx;
+    for(const player of off){
+      if(player===driver) continue;
+      const q=snapshot[player.id], mem=states[q.id].mem;
+      const old=mem.frame===frame-1 && mem.intent;
+      if(old?.route==='roll' || old?.kind==='screen' || old?.route==='pop') continue;
+      const follow=old?.divePocket && old.forPlayer===driver.id;
+      const value=.63*skill(q.r,1)+.36*q.r.spd+.69*(q.x*x<0)+.18*clamp(scalar(q,axis(q,H))/3)
+        -.18*dist(q,H)-.4*spotArc(q)+(follow ? .55 : 0);
+      if(value>best){best=value;role=q.id}
+    }
+    return role;
+  }
+
+  // 突破还在弧顶时开始跟进。路线只用本人看到的防守和队友，不读取队友的候选动作。
   function divePocket(p,driver,other,mates,defs,old,elapsed) {
     const depth=dist(driver,H), d=dist(p,H);
     const stay=!!old?.divePocket && old.forPlayer===driver.id && elapsed<1.15;
@@ -3280,19 +3297,22 @@
     if (depth>7.85 || driver.shooting || driver.gathered || d>8.25 || d<1.15 ||
         !stay && (driver.age || depth>4.65 && !driver.finishing && attack<1.58)) return;
     const x=driver.x+.19*driver.vx;
-    const rank=q=>.63*skill(q.r,1)+.36*q.r.spd+.69*(q.x*x<0)+.18*clamp(scalar(q,axis(q,H))/3)
-      -.18*dist(q,H)-.4*(q===p?spotArc(p):q.spotArc);
-    // 只有一个人绕到弱侧，另一人牵制外侧。优先保留已经启动的顺下和高速直切。
-    if(other && (dist(other,H)<2.85 || !stay && (rank(other)>rank(p) ||
-        rank(other)===rank(p) && other.id<p.id))) return;
+    // 已有同伴在低位时保留外侧空间。已有空接线路的直切者和定点空位都不能被晚到的跟进抢走。
+    if (other && dist(other,H)<2.85) return;
     if (!stay && (scalar(p,axis(p,H))>3.2 && Math.abs(p.x)<2.45 ||
         p.x*x>2.25 && Math.abs(x)>1.2 || d>5.8 && (spotArc(p)>.64 && room(defs,p)>1.85 ||
           depth<3.65 && p.r.three>=.69) ||
         d>4.5 && scalar(p,axis(p,H))< -3.2)) return;
-    const side=stay?Math.sign(old.target.x):Math.sign(p.x)||-Math.sign(x)||1;
+    const side=stay ? Math.sign(old.target.x) : Math.sign(p.x)||-Math.sign(x)||1;
     const ball=project(driver,Math.min(.3,depth/12));
     let pick;
-    for(const [w,y] of [[2.42,13.06],[3.25,12.26],[3.58,10.36],[2.15,9.58]]){
+    // 被贴回短角时，若底线在篮圈和追兵身后留有通道，沿底线绕向另一侧。
+    // 每次只改自己的移动。没有空道或同伴已落在另一侧时，仍可留在本侧短传。
+    const turn=d<4.7 && p.y>H.y-2.1 && ball.x*side>-.9 && room(defs,p,.13)<1.87 &&
+      room(defs,{x:0,y:13.33},.26)>.95 && room(mates,{x:0,y:13.33},.26)>1.29;
+    const spots=[[2.42,13.06],[3.25,12.26],[3.58,10.36],[2.15,9.58]];
+    if(turn) spots.push([-2.36,13.32]);
+    for(const [w,y] of spots){
       const target={x:w*side,y}, length=dist(p,target), dt=clamp(length/5.9,.09,.6);
       const stick=stay && dist(target,old.target)<.25;
       if(length>6.4 || dist(ball,target)<2.32 || room(mates,target,dt)<2 ||
@@ -3315,7 +3335,8 @@
       const pass=lane(ball,target,defs,dist(ball,target)/14,.14);
       // 传球可行性仍由持球人临传时再读。跟防一旦回到接球点，就向另一个角度露出传球线。
       const value=1.44+.21*p.play.roll+.15*p.t.move+.14*driver.passIQ+.31*clamp(open-1.68)
-        +.14*clamp(pass-.48)+.19*stick-.034*length-.07*(w-2.42)-.21*spotArc(p)-.14*!!via;
+        +.14*clamp(pass-.48)+.19*stick-.034*length-.07*(Math.abs(w)-2.42)-.21*spotArc(p)-.14*!!via
+        +.36*(w<0)*clamp(open-1.45);
       if(!pick || value>pick.value) pick={target,length,value,via};
     }
     return pick;
@@ -5705,7 +5726,7 @@
       !urgency && !filling && driver && !driver.gathered && view.approaching!==p.id && old?.kind!=='screen' &&
       p.x*driver.x<0 && dist(driver,H)<6.5;
     const driveMate=holder || old?.divePocket && mates.find(q=>q.id===old.forPlayer && q.age<9 && q.hasBall);
-    const pocket=driveMate && !reserved && (!linked || !call && !play.roll && !play.exchange && dist(driveMate,H)<4.2) && !view.manualWall && !blockedLeader && !urgency &&
+    const pocket=view.pocketRole===p.id && driveMate && !reserved && (!linked || !call && !play.roll && !play.exchange && dist(driveMate,H)<4.2) && !view.manualWall && !blockedLeader && !urgency &&
       (signal==='auto'||signal==='cut') && p.stam>10 && old?.kind!=='screen' && old?.route!=='roll' &&
       old?.route!=='pop' && !options.some(o=>o.route==='slip') &&
       divePocket(p,driveMate,other,mates,defs,old,elapsed);
@@ -6995,6 +7016,8 @@
         if (left < remaining) { remaining = left; approaching = p; }
       }
       const snapshot = makeSnapshot(api, profiles, T.manager && check?.owner);
+      const support=(signal==='auto' || signal==='cut') && !wall && !link && h && dist(h,H)<7.85
+        ? pocketRole(off,h,snapshot,states,frame) : null;
       const choices = [];
       for (const p of off) {
         const st = states[p.id];
@@ -7012,6 +7035,7 @@
             afterCheck: !!check && p === h,
             manualWall: !!wall,
             approaching: approaching?.id,
+            pocketRole: support,
             planted: wall?.s.screen3 ? wall.s.id : undefined,
             released: T.manualRoll?.h === p && T.manualRoll.until > G.time ? T.manualRoll.s.id : undefined,
             shortSpots: api.shortSpots,
