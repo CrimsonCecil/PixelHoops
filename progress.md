@@ -4,6 +4,7 @@
 - CLI：`~/.nvm/versions/node/v24.22.2/bin/node qa/replay.cjs list`、`show <名字或id> [秒]`、`dump <名字或id> <开始秒> <结束秒>`；本地测试加 `--api http://localhost:8000`。CLI 只读。
 - 深链接：`index.html?replay=<URL编码的名字或id>&t=20` 暂停在第20秒，与 CLI 使用相同的录像起点。`tapeSeek(sec)` / `tapeInfo()` 可用于自动检查。
 - 播放：空格/A 暂停，左右/LB/RB 跳5秒，暂停时逗号/句号逐帧，S/Y 切速，Esc/B 返回列表。
+- 飞行球纹由实况与回放共用。投篮和传球根据帧内的水平球速、机位和累计自旋角画后旋，传球较轻。遮挡提示沿用该帧的球纹。持球、无水平速度的旧帧沿用原画法。只影响绘制，录像格式、球路和命中判定不变。用 `node qa/ball-backspin.cjs` 复查方向和逐帧一致性。
 
 Original prompt: 从零开始重新做一个像素风的篮球对抗游戏（半场 1V1、2K 视角、操作接近 2K、16 位街机像素风、独立新站点）。
 

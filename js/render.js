@@ -4138,15 +4138,40 @@
 
   // 球皮使用独立的窄色阶，暗处保留橙色，亮地面上靠深轮廓区分。金球和闪烁仍用技能色。
   const BALL_LEATHER = ['#ffa556','#ffa152','#ff9e4c','#ff9b47','#fc9844','#fa9540','#f7923e'];
-  function ballPixels(c, cx, cy, r, spin, gold, fl, band) {
+  // 大圆的朝镜头半圈。法线转到屏幕坐标后，沿长轴和压扁的短轴采样，保留整像素球缝。
+  function ballArc(c, cx, cy, r, x, y, z) {
+    const down = -y * cam.uy - z * cam.uz, near = -y * cam.fy - z * cam.fz;
+    const len = Math.hypot(x, down);
+    if (len < 1e-5) return; // 正好与球的轮廓重合
+    const u = x / len, v = down / len, steps = 4 * r, radius = r - 0.6;
+    for (let i = 0; i <= steps; i++) {
+      const angle = Math.PI * i / steps;
+      const a = radius * Math.cos(angle), b = -radius * near * Math.sin(angle);
+      c.fillRect(cx + Math.floor(b * u - a * v), cy + Math.round(b * v + a * u), 1, 1);
+    }
+  }
+
+  function ballSeams(c, cx, cy, r, spin, flight) {
+    if (flight) {
+      // 后旋：球顶往来球方向转。只取水平球路，过弧顶不反转。录像逐帧、倒放均直接用当帧角度。
+      const { dx, dy, angle } = flight, co = Math.cos(angle), si = Math.sin(angle);
+      ballArc(c, cx, cy, r, dx * co, dy * co, si);
+      // 第二道缝相对转轴倾斜，侧拍时仍能看到它从球心卷到球边。
+      ballArc(c, cx, cy, r, 0.6 * dy - 0.8 * dx * si, -0.6 * dx - 0.8 * dy * si, 0.8 * co);
+      return;
+    }
+    const off = Math.round(Math.sin(spin) * r * 0.6);
+    c.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
+    c.fillRect(cx - r + 1, cy + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+  }
+
+  function ballPixels(c, cx, cy, r, spin, gold, fl, band, flight) {
     if (fl || gold) ellipse(c, cx, cy, r + 2, r + 2, '#211626');
     ellipse(c, cx, cy, r + 1, r + 1, fl ? '#fff6c8' : gold ? '#ffe58a' : '#492329');
     ellipse(c, cx, cy, r, r, gold ? '#b67b12' : '#b4501e');
     ellipse(c, cx - 0.5, cy - 0.5, r - 0.6, r - 0.6, gold ? '#ffd34e' : BALL_LEATHER[band]);
     c.fillStyle = gold ? '#916014' : '#7a3212';
-    const off = Math.round(Math.sin(spin) * r * 0.6);
-    c.fillRect(cx + off, cy - r + 1, 1, r * 2 - 1);
-    c.fillRect(cx - r + 1, cy + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+    ballSeams(c, cx, cy, r, spin, flight);
     c.fillStyle = gold ? '#fff5b5' : '#ffe8c5'; c.fillRect(cx - Math.max(1, r >> 1), cy - Math.max(1, r >> 1), 1, 1);
   }
   function drawBall(b, scene) {
@@ -4157,7 +4182,14 @@
     const fl = b.fl > 0 && ((b.fl * 18) | 0) % 2 === 0;
     if (!gold && p.d > 1) ballTrace(b, p, r);
     const level = scene ? (PH.courtLights.sample(sceneMap,b.x,b.y)/4-1)%31 : 15;
-    ballPixels(ctx, cx, cy, r, b.spin, gold, fl, Math.round(level/5));
+    const speed = Math.hypot(b.vx, b.vy);
+    // 现有投篮/传球角速度为 9/10 rad/s。球皮分别约 2.1/1.2 转每秒，不改变物理、拖尾和存档。
+    const flight = (b.state === 'shot' || b.state === 'pass') && speed > 0.1 ? {
+      dx: (b.vx * cam.ca - b.vy * cam.sa) / speed,
+      dy: (b.vx * cam.sa + b.vy * cam.ca) / speed,
+      angle: (b.spin || 0) * (b.state === 'shot' ? 1.5 : 0.75)
+    } : null;
+    ballPixels(ctx, cx, cy, r, b.spin, gold, fl, Math.round(level/5), flight);
     if (gold) {
       const phase = PH.game.G.time * Math.PI * 2 * PH.game.K.stlPokeHz, hx = cx + Math.sin(phase) * r * 0.45, hy = cy - r * 0.35;
       ctx.save(); ctx.globalAlpha = cue.glow; ctx.fillStyle = '#ffffff';
@@ -4165,7 +4197,7 @@
       ctx.restore();
     }
     if (!b.under && !b.slam && b.state !== 'dead' && p.d > 1 && cx >= 0 && cx < W && cy >= 0 && cy < H)
-      return { x: cx, y: cy, r, spin: b.spin || 0, gold, mask: 0 };
+      return { x: cx, y: cy, r, spin: b.spin || 0, flight, gold, mask: 0 };
   }
 
   let ballGhostCv, ballGhostCtx;
@@ -4186,8 +4218,7 @@
     ellipse(g, c, c, r, r, gold ? '#b57e32' : '#b87350');
     ellipse(g, c - 0.5, c - 0.5, r - 0.6, r - 0.6, gold ? '#ffdb78' : '#ffb371');
     g.fillStyle = gold ? '#91612b' : '#7f4635';
-    g.fillRect(c + Math.round(Math.sin(spin) * r * 0.6), c - r + 1, 1, r * 2 - 1);
-    g.fillRect(c - r + 1, c + Math.round(Math.cos(spin * 0.7) * r * 0.4), r * 2 - 1, 1);
+    ballSeams(g, c, c, r, spin, ball.flight);
     const h = c - Math.max(1, r >> 1);
     g.fillStyle = '#ffe3b7'; g.fillRect(h, h, 1, 1);
     // 先画好球，再整张混合一次，避免高光和球面叠加成实心。
