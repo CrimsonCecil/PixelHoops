@@ -1880,6 +1880,13 @@
     const natural = L.map((x, i) => lerpN(x, R[i], w) + 0.105 * (1 - both) * palm[i] / n);
     const rim = [pl.gripRimX ?? HOOP.x, pl.gripRimY ?? HOOP.y, HOOP.z + BALL_R + 0.045];
     let center = natural.map((x, i) => lerpN(x, rim[i], g.rim));
+    // 以出手肩和两段臂长为准向上送球，不改变起跳。后面仍由同一套握球约束限制手腕和球心。
+    if (g.high && fitted) {
+      const sh = k['sh' + side];
+      const span = distance3(sh, el) + distance3(el, hand);
+      const lift = Math.max(0, sh[2] + span * .90 + .105 - center[2]);
+      center[2] += Math.min(.36, lift) * g.high * (1 - both);
+    }
     // 收步高举先移动球心，再由同一套臂长限制反解双掌，低拍回手仍经过下面的合球曲线。
     if (g.carry && both>.01) {
       const sh=k[g.side<0?'shL':'shR'], fx=Math.cos(fwd), fy=Math.sin(fwd);
@@ -1896,21 +1903,37 @@
     const hands = [['L', L, -1, 1 - w], ['R', R, 1, w]];
     const offset = sign => g.pb ? [sign * 0.084 * Math.sin(fwd), -sign * 0.084 * Math.cos(fwd), -0.072] :
       palm.map((x, i) => 0.108 * (sign * both * axis[i] - (1 - both) * x / n));
+    const reachOf = (s, hd) => .99 * (distance3(k['sh'+s], k['el'+s]) + distance3(k['el'+s], hd));
     // 先按球员的真实肩位和臂长限制球心，再反解肘腕。双手持球要同时够到球的两侧。
     // 低拍尚未弹起时手可以先迎球，不把地上的球一帧吸到腰间。
     const bounce = fitted && a && a.z < pl.h * 0.38 && a.mix < 0.65;
     if (fitted && !bounce || g.dunk && g.rim > 0 && !a) {
       for (let pass = 0; pass < (fitted ? 4 : 2); pass++) for (const [s, hd, sign, weight] of hands) {
         if (weight < 0.4) continue;
-        const sh = k['sh' + s], elbow = k['el' + s], off = offset(sign);
-        const reach = 0.99 * (Math.hypot(...elbow.map((x, i) => x - sh[i])) + Math.hypot(...hd.map((x, i) => x - elbow[i])));
+        const sh = k['sh' + s], off = offset(sign), reach = reachOf(s, hd);
         const dir = center.map((x, i) => x + off[i] - sh[i]), dist = Math.hypot(...dir);
         if (dist > reach) center = dir.map((x, i) => sh[i] - off[i] + x * reach / dist);
+      }
+      // 只在双手向筐心送球损失高度时沿近沿收回。先留出筐内余量，再按两肩各自的臂长取较低的可达高度。
+      if (g.near && center[2] < HOOP.z + .04) {
+        const dx = pl.x - center[0], dy = pl.y - center[1], dist = Math.hypot(dx, dy);
+        const room = g.near - Math.hypot(center[0] - rim[0], center[1] - rim[1]);
+        const need = Math.min(1, (HOOP.z + .04 - center[2]) / .04);
+        const shift = g.rim * need * need * (3 - 2*need) * Math.min(Math.max(0, room), dist) / (dist || 1);
+        const x = center[0] + dx * shift, y = center[1] + dy * shift;
+        let height = rim[2];
+        for (const [s, hd, sign] of hands) {
+          const sh = k['sh' + s], off = offset(sign), arm = reachOf(s, hd);
+          const span = (x + off[0] - sh[0])**2 + (y + off[1] - sh[1])**2;
+          if (span >= arm * arm) { height = -Infinity; break; }
+          height = Math.min(height, sh[2] - off[2] + Math.sqrt(arm * arm - span));
+        }
+        if (height > center[2] && shift > 0) center = [x, y, lerpN(center[2], height, g.rim)];
       }
     }
     for (const [s, hd, sign, weight] of hands) {
       const f = Math.min(1, weight * 2) * g.fade;
-      if (f === 0 || (!g.rim && !both && !a)) continue;
+      if (f === 0 || (!g.rim && !both && !a && !g.high)) continue;
       const wArm = a && !fitted ? f * (0.4 + 0.6 * a.mix) : f;
       const off = offset(sign), end = center.map((x, i) => lerpN(hd[i], x + off[i], wArm));
       gripArm(k, s, end, !!a, fitted || !!g.oop || g.dunk && g.rim > 0 && !a, fitted);
