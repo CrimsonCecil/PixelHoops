@@ -86,6 +86,7 @@ if(!observe){
     // 相同 60 Hz 输入命中后，分别用 30 / 60 / 120 Hz 走弹地与跟挥。
     const group=[30,60,120].map(hz=>run(scene,hz));
     assert(group.every(r=>r.kind==='spike'&&r.load>.12));
+    assert(group.every(r=>r.origin[2]>=2.90 && r.block-r.release>=5),'两侧正面重扣须截到已离手的高球');
     const distances=group.map(r=>r.bounce.distance);
     assert(Math.max(...distances)-Math.min(...distances)<.25);
   }

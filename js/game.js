@@ -9719,13 +9719,30 @@
       }
       const high = (s.kind === 'lay' || s.kind === 'shot') ?
         (1 - sm(stridePhase(s.t + advance * .018, .05, .115))) * sm(stridePhase(left, 0, .10)) * (1 - extend) : 0;
-      return { x: b.x + t * b.vx, y: b.y + t * b.vy, z: b.z + t * (b.vz - .5 * GB * t), high };
+      // 只用预判引导肩肘。追身沿用前面的横向修正，正面和侧面多看 80 ms 内的出手线。
+      // 跟不上球、即将碰板或防守人明显下落时，按原手位就近截。触球检测仍每帧进行。
+      const goal = { x: b.x + t * b.vx, y: b.y + t * b.vy, z: b.z + t * (b.vz - .5 * GB * t), high };
+      if (!a.pursuit && (s.kind === 'lay' || s.kind === 'shot') && b.z < HOOP.z && pl.vz > -1.25) {
+        const dt = Math.min(.08,left), drift = airTravel(dt);
+        const gap = Math.hypot(b.x-pl.x+dt*b.vx-drift*pl.vx,b.y-pl.y+dt*b.vy-drift*pl.vy);
+        const reach = 1-sm(stridePhase(gap/reachOf(pl),.35,.50));
+        const lift = reach * sm(stridePhase(left,.035,.12)) * (1-sm(stridePhase(s.t,.162,.218)));
+        goal.z += lift * Math.min(.20,Math.max(0,HOOP.z+.14-goal.z));
+        goal.high = Math.max(high,lift*(1-sm(stridePhase(b.z,2.705,2.93))));
+      }
+      return goal;
     }
     if (b.state !== 'held' || b.holder !== a.targetId) return b;
     const sh = G.players[b.holder], shot = sh?.action;
     if (!shot || shot.inSteps || shot.released || shot.alley) return b;
     // 扣篮并不提前脱手。封举球的一侧，球举过筐口后再对球。
-    if (shot.type === 'dunk') return b.z >= HOOP.z ? b : { x: b.x, y: b.y, z: HOOP.z };
+    if (shot.type === 'dunk') {
+      if (b.z >= HOOP.z) return b;
+      const reach = 1-sm(stridePhase(Math.hypot(pl.x-b.x,pl.y-b.y)/reachOf(pl),.36,.53));
+      // 扣篮在 0.8 T 抵达筐口，最后压球前撤掉预判，给原有抓筐与对抗留出空间。
+      const lead = reach * (1-sm(stridePhase(shot.t/shot.T,.59,.78))) * (1-sm(stridePhase(b.z,2.79,3.04)));
+      return { x:b.x, y:b.y, z:HOOP.z+.27*lead, high:lead };
+    }
     if (shot.type !== 'layup' || shot.V.floater) return b;
     const h = hoopDir(sh), forward = Math.min(.26, distHoop(sh) * .18);
     // 后肩追防先看自己的惯性是否能把手带到高点。只来得及碰托球点时就近截球。
