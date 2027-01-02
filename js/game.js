@@ -4634,6 +4634,13 @@
       const soft = adv > -0.25, bump = soft ? 0.3 : 0.55;
       if (soft) { knock(o, px / pl2, py / pl2, 1.2, 0, 'off'); braceBody(f, o, -nx, -ny, sp, Math.max(0, adv), 'pose'); }
       braceBody(o, f, nx, ny, sp, Math.max(0, -adv), 'pose');
+      // 迎切落空时身体仍有干扰，不能在未站定、对抗也没占优时再把腾空者定在原处。
+      // 起跳前占线、硬碰、阻挡和直接封盖仍走原判定。
+      if (soft && a.airBody?.kind==='traffic' && !a.dkLaunch.def[o.id].set &&
+          o.action?.liveSwipe && swipeSource.get(o.action)===a) {
+        a.bodyPen = Math.max(a.bodyPen || 0, bump);
+        return;
+      }
       const outlet = a.dkLaunch && !a.airBody?.blocking ? airDunkOutlet(f) : null;
       if (!a.airBody?.blocking && (!a.dkLaunch || outlet) && d2lAir(f, a, bump, outlet)) {
         if (!a.alley) float('空中改上篮', f, '#f6efe0', 1);
@@ -5038,10 +5045,12 @@
     if (left > 0) return false;
     swipe.touched = true;
     // 本帧只在真实触球后比较一次专项技术和护球，触及球不等于能把球切掉。
-    // 只是指尖擦过和正迎着球心切入不能等价。接触越正、球越低，对抗越有利。
-    if (a.inSteps && swipe.liveSwipe && swipe.cutChance>0) {
-      const solid=clamp((PH.render.BALL_R-gap)/.065,0,1)*clamp((p.h*.92-hp.z)/.51,0,1);
-      swipe.cutChance = Math.min(1,swipe.cutChance*(1+.5*solid));
+    // 迎切的低球预判只决定要不要伸手。真碰到时再看同侧球还露出多少、手掌是否切实。
+    if (a.inSteps && swipe.gatherChance!=null) {
+      const shown=Math.hypot(p.x-d.x,p.y-d.y)-Math.hypot(hp.x-d.x,hp.y-d.y);
+      const open=clamp((shown+.04)/.32,0,1)*clamp((p.h*.92-hp.z)/.51,0,1);
+      const solid=clamp((PH.render.BALL_R-gap)/.065,0,1);
+      swipe.cutChance = Math.min(K.stlFinMax,swipe.gatherChance*(.35+.65*open)*(.35+.65*solid));
     } else if (!a.inSteps && swipe.liftChance!=null) swipe.cutChance=swipe.liftChance;
     if (rnd() >= swipe.cutChance) return false;
     swipe.poked = true; swipe.T = K.stlRecT;
@@ -12389,6 +12398,11 @@
     if (d.ai.cutRead === a || (d.jbuf && G.time-d.jbuf < .3) || a.alley || a.oopCatch || a.airBody?.blocking ||
         a.shootingFoul || a.skill || a.sk || p.chinT > G.time || K.stlFinCpu <= 0 || d.stam < 12 || d.prev.a2) return false;
     const b = G.ball, gap = Math.hypot(d.x-b.x,d.y-b.y), shown = Math.hypot(d.x-p.x,d.y-p.y) - gap;
+    // CPU 已经沿传线扑出，近手仍能碰球就照常迎切；不能借原来的正面预判反向探身。
+    const team=PH.T3.T, reach=team.brain.guardEyes?.[d.id]?.reach;
+    if (reach?.owner===p && reach.got===team.acquired && G.time>=reach.at && G.time<reach.until && reach.front &&
+        d.vx*reach.x+d.vy*reach.y>.9 && (d.vx*(b.x-d.x)+d.vy*(b.y-d.y))<0 &&
+        gap>d.h*(d.col.body?.arm||1)*.43+PH.render.BALL_R) return false;
     if (gap > 1.23+lead || shown < -.095 || (b.x-d.x)*Math.cos(d.face)+(b.y-d.y)*Math.sin(d.face) < .08) return false;
     const wall = clamp((d.r.blk-.55)/.33,0,1);
     // 近筐错位时，小个子等对手举高再起跳往往已经来不及。随身高差逐渐提前到收球步。
@@ -12419,7 +12433,8 @@
     const lowSide = clamp((d.h+.08-b.z)/.4,0,1) * clamp((shown+.23)/.3,0,1);
     const block = (.45*jumpValue + .55*wall) * (.64+.36*rimSide) * (1-.42*lowSide*(1-wall));
     const guard = (1-block) * (1-.78*wall*rimSide);
-    const intent = 1 - Math.pow(1-preference,1+exposed+lowSide*2.2+lead*4);
+    // 低球和近手球是同一条线索，避免重复强化把不同球员都推到必切。
+    const intent = preference * (1 + Math.max(exposed,lowSide)*(1-preference));
     const gamble = intent * guard;
     const read = (1.05 + .82*exposed + .34*mismatch) * K.stlFinCpu * difficulty;
     // 对方已蹬地、球又快过肩时，矮个子失去原本的手位优势。来得及碰到低球才值得冒险。
@@ -12870,6 +12885,7 @@
       if (da && da.type === 'shot' && df.z <= 0) ch += K.stlShot;
       if (df.stam < ST.low) ch += K.stlLowSt;
       const finishing = holdingFinish(df);
+      let gatherRatio;
       if (finishing) {
         // 切上篮或扣篮已经在选择时考虑护球，还必须实际触球。触球后仍保留控球和紧握徽章的保护。
         const protection = finishProtection(df);
@@ -12877,6 +12893,11 @@
         // 主动切上篮或扣篮有预备动作。临时从普通掏球撞上收步，仍沿用原来的保护系数。
         const grip = source ? base + K.stlFinB*.65 : base*(strip ? Math.sqrt(protection) : protection);
         ch = grip * bk(pl, 'pick', K.stlBdPick) * bk(df, 'tight', K.stlBdTight);
+        // 自动迎切已经提前预判、伸手。收球阶段只按专项与控球对抗，不叠加预判、击球和上限三份奖励。
+        // 保留举球切帽、手动下切原有的时机与判定。
+        if (source && a.liveSwipe && da.inSteps) {
+          gatherRatio = base>0 ? base/grip * (.48+.52*protection) : 0;
+        }
       } else ch *= read.pf;
       if (df.post) ch *= K.stlPost;
       if (df.post && !finishing) ch += K.stlTimed * read.away * read.pf;
@@ -12895,6 +12916,7 @@
       const touched = !strip && touchDribble(pl, a, df, dt);
       if (touched && !finishing && gsk(pl, 'steal') && !(df.chinT > G.time)) { ch = 99; fireSkill(pl); }
       const craft = strip ? stripSkill(pl) : 0;
+      if (gatherRatio!=null) a.gatherChance = ch * gatherRatio * (.80+1.05*craft) * CFG.stealMul * (tkIs(pl,'def') ? K.stlTk : 1);
       const hold = source ? .78+.22*finishProtection(df) : 1;
       // 同一只手已在球侧且球还没收到胸前时，借迎面动量破坏收球。离地后仍沿用切帽上限。
       const exposed = source ? a.exposed : 0;

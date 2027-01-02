@@ -107,6 +107,11 @@ for(const key of ['giannis','shaq']){
   const r=at(5756,'recent',key);
   assert(r.moves[0]==='dunk@0',JSON.stringify(r));
 }
+// 已经开扣时，弱侧不能临时撤掉底角再引发空中回传。背打时守将退开，原接应点应能接稳。
+const straight=at(5756,'first'),outlet=at(6017,'fall');
+assert(!straight.moves.some(a=>a.startsWith('airPass@')),JSON.stringify(straight));
+assert(outlet.moves[0]==='post@0' && outlet.to===0 && outlet.sent>0 &&
+  outlet.caught>outlet.sent && !outlet.tov,JSON.stringify(outlet));
 const post=at(6017,'recent'), plain=at(6017,'first'), gone=at(6017,'expired');
 assert(post.moves[1].startsWith('move@') && post.fga===1 && !post.blk,JSON.stringify(post));
 assert(plain.moves[1].startsWith('dunk@') && gone.moves[1]===plain.moves[1],JSON.stringify([plain,gone]));
