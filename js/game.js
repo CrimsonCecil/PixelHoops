@@ -5475,6 +5475,7 @@
     }
     if (distHoop(df) < 3) bpop(df, 'rim');
     G.stats[df.id].blk++; spop(df, 'blk'); legacyRecovery(df); tkAdd(df, 16); tkAdd(sh, -8); vo(df, pin || st === 'facial' ? 'pin' : 'block', 'pri'); vic(sh, 'rejected');
+    if (G.mode==='t3' && (kind==='dunk' || kind==='lay')) PH.T3?.T?.brain?.rimBlock?.(sh,df);
     actionZoom('Block', hp.x, hp.y, hp.z, df.id);
     blockPresentation(df, hp, sh, st, pin);
     return st;
