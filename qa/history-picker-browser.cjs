@@ -10,7 +10,7 @@ const assert = require('node:assert/strict'), path = require('node:path');
   const errors = [];
   let browser;
   try {
-    browser = await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH || undefined});
+    browser = await chromium.launch({headless:true,args:['--mute-audio'],executablePath:process.env.CHROME_PATH || undefined});
     const page = await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:'block'});
     page.on('pageerror', e=>{errors.push(e.message);console.error(e.stack?.slice(0,500));});
     page.on('response', r=>{if (/\/assets\/teams\/|\/js\//.test(r.url()) && r.status() >= 400) errors.push(r.url());});

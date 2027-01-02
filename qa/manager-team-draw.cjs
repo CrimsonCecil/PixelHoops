@@ -30,7 +30,8 @@ function checkLate(row,i) {
 let mixed = 0, equal = 0, matched = 0;
 const played = new Set();
 M.sync();
-let previous;
+let previous, previousCount, currentCards=0, historicalCards=0, nonLegend=0;
+const positions=[/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
 for (let round=0; round<300; round++) {
   const r=M.get(), clubs=new Set(), used=new Set(['magicjohnson','jordan','shaq']);
   assert.equal(r.rivals.length,5);
@@ -76,6 +77,21 @@ for (let round=0; round<300; round++) {
   const schedule = r.rivals.map(row=>H.logo(club(row[0])));
   // 定站后对照实际名单，不能拿已释放的预选卡或遗漏新对手来校验。
   const checkPack=()=>{
+    const current=r.pack.filter(k=>H.active(a(k))).length;
+    assert([1,2].includes(current));
+    if (previousCount!=null) assert.equal(previousCount+current,3);
+    previousCount=current;
+    r.pack.forEach((k,i)=>{
+      const p=a(k);
+      assert(positions[r.team.length<3?r.team.length:i].test(p.pos));
+      assert.notEqual(p.team,'FA');
+      if(H.active(p)) currentCards++;
+      else {
+        assert.equal(p.team,'LEG');
+        historicalCards++;
+        if (!H.legend(p)) nonLegend++;
+      }
+    });
     const all = [...r.rivals.flat(),...r.team,...r.reserves,...r.pack,'magicjohnson','jordan','shaq'];
     assert.equal(new Set(ids(all)).size,all.length);
   };
@@ -133,6 +149,10 @@ for (let round=0; round<300; round++) {
   previous=r.rivals;
   assert.ok(M.reset());
 }
+assert.equal(currentCards,4050);
+assert.equal(historicalCards,4050);
+assert(nonLegend>0);
+console.log({currentCards,historicalCards,nonLegend});
 assert.ok(played.size>1300,'匹配后仍须保留对手多样性');
 console.log('PASS 1500 组实际对手去除重复球员组合后',played.size);
 assert.equal(matched,450);

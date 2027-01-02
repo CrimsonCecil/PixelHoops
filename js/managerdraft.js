@@ -48,7 +48,7 @@
         <div class="mg-art">
           <i class="md-number" aria-hidden="true">${String(a.num ?? '').replace(/[?？]/g,'')}</i>
           <div class="md-grade"><b>${a.ovr}</b><small>OVR</small>${mark}</div>
-          <span class="md-position">${a.pos}</span>
+          <span class="md-position">${a.team==='LEG'?'历史':a.team==='FA'?'离队':'现役'} · ${a.pos}</span>
           <canvas width="180" height="208" data-gm-figure="${k}" aria-hidden="true"></canvas>
           ${special?'<div class="md-prism" aria-hidden="true"></div>':''}
           ${grade==='rating-purple'?'<i class="purple-foil" aria-hidden="true"></i>':''}
@@ -113,7 +113,7 @@
     return `<section class="mg-deal">
       <div class="md-top">
         <div><small>${source}${boost?'　·　卡池总评 +'+boost:''}</small><h2>${title}</h2></div>
-        <p>${draft?'每个位置签下一人，选满三人后抽经理人。':r.reserves?.length===2?'翻牌后可选一人替换队员，也可放弃本次补强。':'翻牌后选一名新援。换下的首发会转入替补席。'}</p>
+        <p>${draft?'现役、历史各一人，第三席轮换。每个位置签一人。':r.reserves?.length===2?'翻牌后可选一人替换队员，也可放弃本次补强。':'翻牌后选一名新援。换下的首发会转入替补席。'}</p>
         <div class="md-draw-actions">${M.canRedraw(r)?'<button data-act="redraw" title="保留当前球队，重新抽取三位候选人">再捞一网 · 重抽</button>':''}<button data-reveal="all">全部翻开</button></div>
       </div>
       <div class="mg-cards">${r.pack.map((k,i)=>card(k,i,draft?r.team.length:i,draft,state)).join('')}</div>

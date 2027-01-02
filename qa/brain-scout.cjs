@@ -14,7 +14,8 @@ assert.equal(Math.round(bruce.def*99),94);
 assert.equal(Math.round(bruce.stl*99),61);
 assert(bruce.lat>ray.lat && bruce.contest>ray.contest && bruce.stl===ray.stl);
 assert.equal(defense('y2006SAS_hbowenbr01').def,bruce.def);
-assert.equal(defense('hbowenbr02').def,.58); // Ryan Bowen
+assert.equal(defense('hbowenbr02').def,.61); // Brian Bowen II
+assert.equal(defense('hbowenry01').def, .69); // Ryan Bowen
 assert(defense('hbattish01').def>=.8 && defense('hprincta01').def>=.8);
 console.log({bruce,ray});
 

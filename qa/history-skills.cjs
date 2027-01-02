@@ -208,7 +208,11 @@ if(live) {
     const base=game.ARCH[a.baseKey];
     assert.equal(PT.of(a).id,base.roleType,key);
     assert.equal(a.skill?.id,base.skill?.id,key);
-    assert.deepEqual(R5.P[key],R5.P[a.baseKey],key);
+    const row=env.PH.historyData.clubs[club].findIndex(r=>r[0]===a.baseKey);
+    const {fields,profiles}=env.PH.historyData;
+    const start=row*(fields.length+8)+fields.length;
+    assert.deepEqual(R5.P[key],[...profiles[club].slice(start,start+8)].map(ch=>ch.charCodeAt(0)-35),key);
+    if(club===base.peakTeam) assert.deepEqual(R5.P[key],R5.P[a.baseKey],key);
     editions++;
   }
   assert(editions>0);

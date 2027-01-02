@@ -5,7 +5,7 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
   const { startServer } = await import('../tencent/server.mjs');
   const server = await startServer({port:0, host:'127.0.0.1', staticDir:path.resolve(__dirname,'..'),
     selfApi:true, dbFile:':memory:', turnSecret:'', turnHost:''});
-  const browser = await chromium.launch({executablePath:process.env.CHROME_PATH || undefined});
+  const browser = await chromium.launch({args:['--mute-audio'],executablePath:process.env.CHROME_PATH || undefined});
   try {
     const origin = 'http://127.0.0.1:'+server.port, errors = [];
     const page = await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
@@ -79,7 +79,8 @@ const { chromium } = require(process.env.PH_PLAYWRIGHT || 'playwright');
       }));
       await shot(name+'-hover');
       await page.mouse.move(0,0);
-      await page.waitForTimeout(250);
+      await page.waitForFunction(()=>[...document.querySelectorAll('.mg-card[data-state=sealed] .md-back')]
+        .every(b=>Number(getComputedStyle(b,'::after').opacity)===0));
       assert.deepEqual(await glow(),[false,false,false]);
       assert.equal(await page.locator(sealed).count(),3);
     }
