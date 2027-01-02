@@ -91,6 +91,7 @@
           dribble = p.hasBall && a?.type === 'move' && !postStep && !p.post && !p.gather && !p.dribDead,
           timing = p.hasBall && !G.needClear && !p.stun && !a?.alley && !a?.postUnder &&
             (pull || a?.type === 'layup' || a?.type === 'dunk') && PH.AirPass.timing(p);
+        const float = dribble && !T.pass && A.floatWindow(p);
         const chain =
           dribble &&
           a.T > 0 &&
@@ -131,7 +132,7 @@
           gathered: p.hasBall && (!!p.dribDead || !!p.uuShot) && (!a || a.type === 'fake' && deepSide(p)),
           // 按本人投篮动作和接球准备估算起手时间，不能把所有运球和接球都算成同一拍。
           driftSpan: canAct && p.speed > 3 ? A.driftSpan3(p) : 0,
-          jumpLead: ready || a?.type === 'fake' ? A.jumpLead3(p, 1 / 60, false, ready ? shotDelay : 0) : 0,
+          jumpLead: ready || float?.pull || a?.type === 'fake' ? A.jumpLead3(p, 1 / 60, false, ready ? shotDelay : 0) : 0,
           catchLead: ready && !p.catchDribbled && p.passCatchT != null ? A.jumpLead3(p, 1 / 60, true) : 0,
           range: ready || dribble || a?.type === 'fake' ? A.deepStart(p) : 0,
           stam: p.stam,
@@ -200,7 +201,7 @@
               : Infinity,
           dribble: dribble
             ? {
-                mv: a.kind, variant: a.mv,
+                mv: a.kind, variant: a.mv, float,
                 side: Math.sign(a.ix || a.dx), dx: a.ix ?? a.dx, dy: a.iy ?? a.dy
               }
             : null,
@@ -3478,6 +3479,44 @@
     }
     return pick;
   }
+  // 起手方向只是意图。只用当前视野中领防的脚步和短期记忆里的协防，不读取对手按键。
+  function readFloat(view,mem,defs,mates,h,d,keep,add) {
+    const p=view.self, m=p.dribble, {hand,pull}=m.float;
+    const q=nearest(defs.filter(g=>g.visible),p);
+    const stay=keep??.91;
+    const offer=(pick,value,why,dir={})=>add('wait',value,why,{floatExit:{pick,...dir}});
+    if (!q || dist(q,p)>3.8) {
+      offer('cross',stay,'没有看清近防，完成原变向');
+      return;
+    }
+    const lateral={x:h.y*hand,y:-h.x*hand};
+    const shift=((q.x-p.x)*lateral.x+(q.y-p.y)*lateral.y)+.14*scalar(q,lateral);
+    const forward=scalar(q,h);
+    const drive=axis(p,offset(p,h,1.27,-hand*1.08));
+    const road=u=>{
+      const out=offset(p,u,1.62);
+      return Math.min(room(defs,out,.16),room(mates,out,.16),dist(p,out));
+    };
+    const space=road(drive), other=road({x:m.dx,y:m.dy});
+    const bias=clamp(-shift,-1,1);
+    const opening=.21*bias+.095*(space-other);
+    const clear=lane(p,offset(p,drive,1.62),[...defs,...mates],.15);
+    const info={mark:q.id,shift,forward,space,other,clear};
+    offer('cross',stay,'沿原路线换手切入',info);
+    if (shift<-.24 && space>.89 && clear>.67 && drive.x*lateral.x+drive.y*lateral.y>.38 &&
+        !(view.f<=mem.exchangeRun?.until && turnsBack(mem.exchangeRun,drive)) &&
+        !(view.f<=mem.through?.until && turnsBack(mem.through,drive)))
+      offer('drive',stay+opening-.06,'领防去堵换手侧，沿持球侧下球',{...info,...drive});
+    const arc=view.physics.isThree(p.x,p.y);
+    if (!pull || d<3.4 || d>Math.min(7.86,p.range) || !canJumpShoot(jumpTouch(p.r,arc)) || forward<.8) return;
+    const w=shotWindow(view,defs,p,room(defs,p));
+    const gap=Math.min(w.releaseGap,w.frontGap,w.likelyGap);
+    if (!w.checked || w.crowded || gap<1.45 || view.clock<=w.releaseTime) return;
+    const touch=rangeValue(p.r,d,gap,arc);
+    const fit=.19*p.play.pull+.09*p.kit.pull-.12*p.play.drive;
+    offer('pull',stay+touch+fit-.81,'领防沉退，趁回扑前急停拔起',{...info,gap,touch,fit});
+  }
+
   function decide(view, mem) {
     const { self: p, f, hoop: H, signal, clock } = view,
       { r, t } = p;
@@ -3639,7 +3678,7 @@
       if (win.link?.high) mem.lastCall = f;
       if (win.route === 'offer' && win.link?.returnBall) mem.offered = true;
       if (win.kind === 'post') out.post = win.post;
-      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'turnLead', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command', 'stepProbe'])
+      for (const k of ['target', 'to', 'mark', 'sprint', 'forPlayer', 'pass', 'alley', 'inStride', 'turnLead', 'wrap', 'route', 'link', 'exchange', 'gesture', 'dragStep', 'finishPick', 'command', 'stepProbe','floatExit'])
         if (win[k] !== undefined) out[k] = win[k];
       if (win.early) out.early = true;
       if (look) out.look = xy(look);
@@ -3803,6 +3842,16 @@
       }
     }
     const keep = own && (p.gathering || p.dribble) ? actionRead(view,mem,attack,mates,defs,add) : null;
+    if (own && p.dribble?.float && !view.command && !view.manualWall) {
+      readFloat(view,mem,defs,mates,h,d,keep,add);
+      const out=finish(H);
+      if (out.floatExit?.pick==='drive') {
+        const {x,y}=out.floatExit;
+        if (mem.dribble) Object.assign(mem.dribble,{dx:x,dy:y,side:Math.sign(x)});
+        mem.run={x,y,until:f+9};
+      }
+      return out;
+    }
     const aroundBlock = paintProbe && d>=2.15 && d<2.75 &&
       defs.some(q=>q.id===mem.feint.mark && q.visible && (q.z>.08 || p.foot.stepFake && Math.abs((q.x-p.x)*h.y-(q.y-p.y)*h.x)>.55));
     if (p.busy && (!p.foot?.pivot || paintProbe && !aroundBlock) && !p.chain) {
@@ -7278,6 +7327,11 @@
         // 顺下时肩膀要跟进攻路线，只跟当前看得见的方向，避免提前拧向身后的目标。
         session.sight[i] = { angle: st.eye.gaze, aim:c.route==='roll' ? null : st.eye.goal, show: c.showLook || !!p.pose.showBall };
         const o = (out[i] = A.zeroInp());
+        if (p===h && c.floatExit) {
+          o.floatExit=c.floatExit;
+          if (c.floatExit.pick==='pull') o.a1=o.plannedJumper=true;
+          continue;
+        }
         if (p===h && c.route==='jab') {
           o.a3=true; o.dx=c.gesture.x; o.dy=c.gesture.y; o.rsNoFin=true;
           continue;
