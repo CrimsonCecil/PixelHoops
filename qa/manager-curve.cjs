@@ -12,7 +12,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
     const page = await browser.newPage({viewport:{width:1366,height:768},serviceWorkers:'block'});
     const errors=[], files=new Set();
     page.on('pageerror',e=>errors.push(e.message));
-    const versions={'/js/manager.js':'opening-rivals-v1','/js/managerview.js':'curve-v2','/js/managerdraft.js':'manager-odds-v1'};
+    const versions={'/js/manager.js':'manager-odds-v2','/js/managerview.js':'curve-v2','/js/managerdraft.js':'manager-odds-v2'};
     page.on('response',r=>{
       const u=new URL(r.url());
       if (r.ok() && versions[u.pathname] && u.search.includes(versions[u.pathname])) files.add(u.pathname);
@@ -36,7 +36,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
     assert.deepEqual(await page.evaluate(async()=>[window.__API_BASE__,(await (await fetch('/api/health')).json()).ok]),[origin,true]);
     assert.ok(files.has('/js/manager.js') && files.has('/js/managerdraft.js') && files.has('/js/managerview.js'));
     if (await page.locator('#gm-profile[open]').count()) await click('#gm-profile [data-cancel]');
-    assert.match(await page.locator('.md-top p').innerText(),/每张有 50% 概率抽到现役球员/);
+    assert.match(await page.locator('.md-top p').innerText(),/每组三人至少一名现役/);
     const counts=[];
     const griffin=await page.evaluate(()=>{
       const p=PH.game.ARCH.hgriffbl01, pack=PH.game.dunkPkg(p);
@@ -45,6 +45,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
     assert.deepEqual(griffin,[92,97,96,'ath',true,true]);
     for (let i=0;i<3;i++) {
       counts.push(await page.evaluate(()=>PH.manager.get().pack.filter(k=>PH.history.active(PH.game.ARCH[k])).length));
+      assert.ok(counts[i]>=1,'选秀三人中至少一名现役');
       assert.equal(await page.locator('.mg-card .md-position').filter({hasText:'现役'}).count(),counts[i]);
       assert.equal(await page.locator('.mg-card .md-position').filter({hasText:'历史'}).count(),3-counts[i]);
       await click('[data-reveal="0"]');
@@ -81,7 +82,7 @@ const path = require('node:path'), assert = require('node:assert/strict');
       // 仅在新建的浏览器本地档案模拟晋级，故意跳过所有补强，保证末三站不受低分首发拖累。
       assert.ok(await page.evaluate(()=>{
         const m=PH.manager;
-        return m.finish(0,[21,18])?.win && m.choose(null);
+        return m.finish(0,[21,18])?.win && m.get().pack.some(k=>PH.history.active(PH.game.ARCH[k])) && m.choose(null);
       }));
       await page.reload({waitUntil:'domcontentloaded'});
       await page.waitForSelector('[data-act=start]');

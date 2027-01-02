@@ -162,12 +162,23 @@
   function matchStarters(r) {
     const i = r.wins.length, row = r.rivals?.[i];
     if (!row || !PH.circuit) return;
-    const floor = ratingFloors[i], points = floor ? stageRatings[i]*3 : total(r.team)-openingDiscount[i]*3;
+    const floor = ratingFloors[i];
+    let points = floor ? stageRatings[i]*3 : total(r.team)-openingDiscount[i]*3;
     // 后三站在抽赛程时已达标。旧档未过的关卡若仍是低分预选队，晋级时再补齐。
     if (floor && row.every(k => G.ARCH[k].ovr>=floor) && Math.abs(total(row)-points)<=1) return;
     const used = new Set([...r.team,...r.reserves,...encore.keys,
       ...r.rivals.filter((_,j) => j!==i).flat()].map(identity));
     const team = franchise(row[0]), mixed = row.some(k => !G.ARCH[k].edition);
+    // 现役保留一席时，若目标低于该队能给出的最低总分，按可选下限预留预算。
+    if (!floor && mixed) {
+      const pools = poolsFor(team);
+      const minimum = pools.map(({current},i) => {
+        const low = Math.min(...current.filter(p=>!used.has(p.id)).map(p=>p.ovr));
+        return pools.reduce((sum,p,j)=>sum+(i===j ? low : p.minPast),0);
+      });
+      const low = Math.min(...minimum);
+      if (Number.isFinite(low)) points = Math.max(points,low);
+    }
     const ratings = r.team.map(k => G.ARCH[k].ovr);
     const limits = floor ? { match:true, floor } : { match:true, stars:ratings.filter(v => v>=80).length, peak:Math.max(...ratings)+2 };
     // 前两站保持现役席数。旧档后三站若现役不够强，后半轮改用同队历史名单。
@@ -231,13 +242,14 @@
     const stage = r.last?.i ?? Math.max(0,r.wins.length-1);
     const excluded = new Set([...previous, ...r.team, ...r.reserves, ...(r.rivals || original.map(o => o.keys)).flat(), ...encore.keys].map(identity));
     const base = draft ? draftRating + (r.draftBoost || 0) : rewardRatings[stage] + (maxLives-r.lives);
-    // 每张独立抽年代，先定年代再按位置和总评选人，不按本包或上包人数调节概率。
     const radius = draft ? 2 : 1;
     const diff = k => Math.abs(G.ARCH[k].ovr - base);
     const options = [0,1,2].map(i => candidates[draft ? r.team.length : i].map(pool =>
       pool.filter(k => !excluded.has(identity(k)))));
+    // 每包随机一席保底现役，另两席各有 25% 概率抽现役，期望为 1 + 2 × 0.25 = 1.5 人。
+    const guaranteed = PH.history ? pick([0,1,2].filter(i=>options[i][0].length)) : -1;
     const seats = options.map((groups,i) => {
-      const pool = PH.history ? groups[Math.random()<.5 ? 0 : 1] : groups.flat();
+      const pool = PH.history ? groups[i===guaranteed || Math.random()<.25 ? 0 : 1] : groups.flat();
       return {i, pool, near:pool.filter(k => diff(k)<=radius)};
     }).sort((a,b)=>a.near.length-b.near.length); // 先选人少的位置，避免跨位置抢卡。
     const pack = [];
