@@ -6707,7 +6707,7 @@
       const s0 = G.shotClock; G.shotClock = Math.max(0, s0 - dt);
       const b = G.ball, rebounding = b.state === 'loose' && b.wasShot;
       if (b.state !== 'shot' && !rebounding) {
-        if (!G.shotClock) lost(ballCarrier || T.missedPass || G.players[b.lastTouch], T.clock + ' 秒违例', null, 'buzzer');
+        if (!G.shotClock) lost(ballCarrier || T.missedPass || G.players[b.lastTouch], T.manager ? '进攻超时' : T.clock + ' 秒违例', null, 'buzzer');
         else A.clockCue(s0, G.shotClock);
       }
     }

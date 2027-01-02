@@ -3937,7 +3937,7 @@
       G.phase = 'live';
       looseBall({ x: b.x, y: b.y, z: b.z }, rr(-1.2, 1.2), -rr(0.7, 2.1), rr(1.2, 2), s.shooter);
       b.wasShot = true;
-      G.shotClock = Math.min(14, CFG.shotClock);
+      G.shotClock = secondChanceClock();
     }
     banner(text, nextDead && s.made ? pl.team.name + ' +1' : '', pl.team.css, 1.2);
   }
@@ -6582,6 +6582,8 @@
     const local = G.players.find((p) => p.ring);
     if (local && TM(local) !== tm && PH.audio) PH.audio.play('possLost');
   }
+  // 经理人前板、空中直接补篮和篮板争球共用二次进攻时限。
+  const secondChanceClock = () => Math.min(14, CFG.shotClock);
   function pickup(pl, reason) {
     const b = G.ball, dishFrom = b.state === 'loose' ? G.players[b.dishFrom] : null;
     const dropFrom = b.state === 'loose' && !b.dead ? G.players[b.dunkDropFrom] : null;
@@ -6635,7 +6637,7 @@
     b.state = 'held'; b.holder = pl.id; pl.hasBall = true; b.shot = null; b.under = false; b.trail = null;
     b.blockWag = null;
     pl.drib = 0; pl.handLead = 0; pl.handSwap = null; pl.gotT = G.time; pl.rebLandEnd = 0; pl.passCatchT = null; pl.catchDribbled = false; pl.spinExit = null; gatherOn(pl, false);
-    const keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, clk0 = G.shotClock, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
+    const keepClk = (teamPlay() || poke || dropFrom) && !change && !b.wasShot, wasShot = b.wasShot, train = G.mode === 'train' && G.train.role === 'off';
     if (wasShot && !b.dead && G.phase === 'live' && (!pl.action || pl.action.type === 'block') &&
         (pl.pose.board || pl.action?.reb || b.z > pl.z + pl.h * 0.45)) beginBoardGather(pl, b);
     if (takeover) {
@@ -6690,8 +6692,9 @@
       }
     }
     b.wasShot = false; clearBoardTips(b);
-    G.shotClock = change ? CFG.shotClock : Math.max(G.shotClock, Math.min(14, CFG.shotClock)); b.lastTouch = pl.id;
-    if (keepClk) G.shotClock = clk0;
+    b.lastTouch = pl.id;
+    if (change) G.shotClock = CFG.shotClock;
+    else if (!keepClk) G.shotClock = managerCourt() ? secondChanceClock() : Math.max(G.shotClock, secondChanceClock());
     for (const p of G.players) { p.ai.t = 0.25; p.ai.hold = false; }
     if (teamPlay() && G.h5) G.h5.pickup(pl, change, wasShot, !!dishFrom || dropTurn, passRecovered);
   }
@@ -16226,8 +16229,10 @@
     if (!flying && rnd() > (ob >= K.pbHiR ? K.pbPHi : K.pbPLo)) return false;
     const guard = ctDef(p, OP(p)), c = contestOf(p, guard, 'in'), prob = clamp((span ? K.pbDkP : K.pbLay0 + K.pbLayR * ob) - c * (span ? K.pbCDk : K.pbCLay), K.pbLo, K.pbHi), made = rnd() < prob;
     const st = G.stats[p.id]; st.reb++; st.oreb++; st.fga++; st.ina++; spop(p, 'reb'); tkAdd(p, 5);
-    if (managerCourt()) managerPossession(p, 'oreb');
-    else reboundCue(p);
+    if (managerCourt()) {
+      G.shotClock = secondChanceClock();
+      managerPossession(p, 'oreb');
+    } else reboundCue(p);
     for (const q of G.players) q.hasBall = false;
     b.wasShot = false; clearBoardTips(b); b.lastTouch = p.id; b.under = false; b.holder = -1; b.state = 'shot'; b.missVoice = null;
     if (!dunk) recordSound('release');
@@ -19102,7 +19107,7 @@
     passProfiles: PASS, catchPt, passHeight, passTend, passAbility, passTime, passErr, passReach, passCatchCh, startFinish, alleyFinish, alleyWindow, alleyProfile, startAlleyReach, alleyHands, finishTeamAlley, alleyStat, looseBall, rnd, routeRandom, choiceSample, defenseSpeed, defenseAccel,
     postHookReady, hasUpStep: pl=>canMv(pl,'uu'),
     CSB: CSB, csBadge: csBadge, canUpStep, upStepSpan, upStepTime, stepArc, stepFakeReach, stepScoopRange, stepScoopLift, inoutStride, inoutBase, uuQuality, airTravel, airTimeLeft, foulsOn, jumpLead3, receiveLead3, driftSpan3, catchLead3: (pl, dt) => jumpLead3(pl, dt, true), deepStart, retreatSpot,
-    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, outsideSlack, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
+    chaseRead3, distHoop: distHoop, isThree: isThree, finPlan: finPlan, layQ, finishAI, firstStepEdge, outsideSlack, canFinish3:canFinish, finishSteps3:finishSteps, stepLiftDir, finishTend, postDunkWindow, baselineDunk, OP: OP, TM: TM, pickup: pickup, float: float, led: led, sfx: sfx, clockCue, secondChanceClock, ftLane, vo: vo, vic: vic, burst: burst, part: part, hasB: hasB, powOf: powOf,
     knock: knock, bpop: bpop, tkAdd: tkAdd, fxReset: fxReset, rebBall: rebBall, hustle: hustle, HOOP: HOOP, cold: cold, scoreBy: scoreBy, banner: banner, spop: spop, passIntercept: passIntercept, interceptionTeam, interceptionStyle: interceptionStyle, localizeInterception: localizeInterception, reboundSound, checkBall: checkStart, checkStep: checkStep };
   // V4.0 区域可视化（调参台打开时 render.js 画）：单位米。lay / float / dunk / euro 以篮筐地面投影为圆心，表示“从这个圈内开始收球能做出该终结”（= 起跳上限 + 两步步幅）；
   // r0 = 最远起跳点圈（起跳距离本身）。contest / block 以防守人（pl 的对手）脚下为圆心；contest 的 ang/arc = 正面干扰扇区（出手人站在这个方向上受正面干扰）

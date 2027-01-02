@@ -791,7 +791,7 @@
         if (late?.tm === own) G.stats[late.id].stl++;
       }
       source = late = j = null;
-      const remain = opening || own !== off ? T.clock : kind === 'board' ? Math.max(clock, Math.min(T.clock, 14)) : clock;
+      const remain = opening || own !== off ? T.clock : kind === 'board' ? A.secondChanceClock() : clock;
       // 接稳这一拍原地接续。保留实际球心与接球人的双手，不把球交给另一个控卫。
       const hands = PH.dishRig(p);
       for (const q of G.players) neutral(q, q.x, q.y, q.face);

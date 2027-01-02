@@ -374,7 +374,7 @@
     if (exhibition !== (run.wins.length===original.length) || (exhibition && run.exhibitions)) return null;
     const other = opponent(run);
     const config = { mode:'t3', slots:run.team.concat(other.keys).map(arch => ({ arch, role:'cpu' })),
-      target:21, clock:24, diff:1, court:other.court };
+      target:21, clock:18, diff:1, court:other.court };
     pending = { raw, bench:coach(run.plan) };
     const b=pending.bench;
     b.signature=PH.managerSkills?.create(run.coachId);
