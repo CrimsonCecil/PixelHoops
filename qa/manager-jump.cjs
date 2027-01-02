@@ -209,7 +209,7 @@ function test(type, a, b, d, trail, clock = 9, poke, variant, seed = 41412, keys
     assert.equal(G.ball.state, 'held');
     const last = events.at(-1);
     assert(!last.opening && last.clock < clock);
-    assert.equal(G.shotClock, G.off === 1 ? 24 : board ? Math.max(last.clock, 14) : last.clock);
+    assert.equal(G.shotClock, G.off === 1 ? 24 : board ? 14 : last.clock);
     const loss = G.off === 1 && type !== 'board' && (!['drop','chase'].includes(type) || poke?.self || poke?.t === 5);
     assert.equal(
       G.stats.reduce((n, s) => n + s.tov, 0),
@@ -264,6 +264,10 @@ for (const age of [5, -10]) assert(fixed.some((x) => x.type === 'drop' && x.held
 assert(fixed.some((x) => x.events.some((e) => e.type === 'escape')));
 for (const v of [{released:true}, {inSteps:false}, {alley:true}, {foulContact:3},
   {shotTouches:{3:{side:'L'}}}, {blocked:true}, {shootingFoul:true}]) test('layup', 2, 3, .44, 0, 9, null, v);
+// 快投后进攻方赢得篮板争球，即使停表时还超过 14 秒也要回到 14。
+test('board', 2, 5, .44, 1, 17, null, null, 41418);
+assert(fixed.at(-1).held && G.off === 0 && events.at(-1).clock > 14);
+assert.equal(G.shotClock, 14);
 // 两档各跑原来的两次争球。核对实际接稳者、换权全钟和原攻方回表。
 const fastJump = game.K.bkVz0 > 5;
 for (const [seed, id, clock] of [[41420,4,24],[41418,0,14]]) {
