@@ -483,6 +483,11 @@
     ['poCarryMax', 'shot', '背打转投 接续进度上限', 0.7, 0, 0.95, 0.05, '越大转投时最多能接续的跨步比例越高、出手越早；比例'],
     ['poMeterEarly', 'shot', '背打跨步 投篮条立即出现', 1, 0, 1, 1, '开：按下 / 转投那一刻就出投篮条，跨步时间算进条里；0 = 旧版跨步完才出条'],
     ['poStrideCost', 'stam', '背打跨步 体力消耗', 2, 0, 10, 0.1, '体力：每次跨步收球'],
+    ['poRock', 'shot', '三对三 背身移重幅度', 1, 0, 1.15, .05, '越大探步、压髋和送肩越明显，按腿长缩放'],
+    ['poMix', 'shot', '三对三 低位脚步偏好', 1.65, 0, 3, .05, '越大擅长连晃的球员在贴防时越愿意选择脚步'],
+    ['poShow', 'shot', '三对三 梦幻脚步节奏差', .2, 0, .35, .01, '越大探肩和回摆越快，换肩举球停留越久'],
+    ['poShade', 'shot', '三对三 低位跟肩距离', .9, 0, 1, .01, '越大领防越跟随已露出的肩部虚晃，单位米'],
+    ['poLean', 'shot', '三对三 反向跨步承重门槛', .22, .1, 1, .01, '越大越需要明确看到横向承重才从反侧跨步'],
     ['poFakeT', 'shot', '背身假投 收势时长', 0.18, 0.05, 0.5, 0.01, '秒：梦幻舞步加快收势'],
     ['poBlendT', 'shot', '背打动作 衔接混合', 0.1, 0.05, 0.2, 0.01, '秒：转身 / 跨步 / 假投的朝向和姿态衔接'],
     ['poReturnT', 'shot', '背打动作 回身缓动', 0.3, 0.2, 0.6, 0.01, '秒：动作结束后朝向和姿态的回身平滑时间'],
@@ -7463,7 +7468,14 @@
     a.postFollow = follow ? Object.assign({}, follow) : null;
     if (signature) a.postSignature = true;
     // 3V3 电脑可指定假投肩侧，但仍以回中起手，避免提前触发背身跨步的身体对抗。
-    if (G.mode==='t3' && pl.ctrl==='cpu' && inp.postFakeSide && inp.postFakeBeat) a.postFakeBeat=inp.postFakeBeat;
+    if (G.mode==='t3' && pl.ctrl==='cpu' && inp.postFakeSide && inp.postFakeBeat) {
+      a.postFakeBeat=inp.postFakeBeat;
+      a.postRhythm=inp.postRhythm;
+      if (inp.postRock && K.poRock) {
+        const rock = a.postRock = inp.postRock;
+        rock.feet ??= plantStart(pl).feet;
+      }
+    }
     a.fakeSide = G.mode === 't3' && pl.ctrl === 'cpu' && inp.postFakeSide ? Math.sign(inp.postFakeSide) :
       q.l > 0.35 ? (q.lat >= 0 ? 1 : -1) : -(pl.postFakeSide || -1);
     a.catchShot = cs;
@@ -7676,10 +7688,12 @@
     const d0 = Math.hypot(HOOP.x - x, HOOP.y - y), GATHER_T = K.gathT, STEP_T = K.stepT;
     // 第一步已经包含收球时间，限速时不再把同一段时间加两遍。
     const sT = st => Math.max(K.stepT + .025 * st, a.strideSpeed ? st / a.strideSpeed - (wp.length ? 0 : GATHER_T) : 0);
-    if (kind === 'postUnder') {
-      // 背身骗跳后只跨一步：保留支撑脚，向空肩侧拨开，不起第二次运球。
-      const f = clamp(d0 - 1.35, 0.20, P.L * 0.65), s = Math.min(P.L * 0.55, 0.58) * eS;
-      push(x + h.x * f + lx * s, y + h.y * f + ly * s, GATHER_T + 0.18, 0.07, ft);
+    if (kind === 'postUnder' || kind === 'postSlip') {
+      // 背身收晃后只跨一步。贴身横跨将同一步幅转向空侧，不增加距离或重启运球。
+      const forward = clamp(d0 - 1.35, .20, P.L * .65), across = Math.min(P.L * .55, .58);
+      const f = kind === 'postSlip' ? 0 : forward;
+      const s = (kind === 'postSlip' ? Math.hypot(forward,across) : across) * eS;
+      push(x + h.x * f + lx * s, y + h.y * f + ly * s, GATHER_T + 0.18, 0.07, a.postPivot ? (a.postPivot>0 ? 'L' : 'R') : ft);
       a.tk = Math.hypot(HOOP.x - x, HOOP.y - y); return wp;
     }
     if (kind === 'floater') {
@@ -8117,7 +8131,20 @@
     if (under || scoop) {
       a.lineFinish = true;
       if (scoop) { a.stepScoop = true; a.scoopSide = plan.lift?.side || 0; a.hand = handSide(pl, a.scoopSide || eS); }
-      else { a.hand = -eS; a.postUnder = true; }
+      else {
+        a.hand = -eS; a.postUnder = true;
+        // 连晃时轴脚不随换肩改变，空侧决定出手侧，非轴脚负责跨步。
+        if (inp.postPivot) {
+          a.postPivot = inp.postPivot;
+          if (inp.postFeet) {
+            const f = pl.face;
+            let turn = yawDelta(f, Math.atan2(P.h.y,P.h.x));
+            if (Math.abs(turn)>2.4 && turn*eS>0) turn -= eS*2*Math.PI;
+            a.postExit = {feet:inp.postFeet, f, turn};
+          }
+          a.postSlip = !!inp.postSlip;
+        }
+      }
       a.V = Object.assign({}, a.V, { name:'上下步挑篮' });
     } else if (!plan || v === 'normal' || v === 'reverse') laySide(pl, a, P, df, baseline);
     if (v === 'euro' && (!plan || eS === -1) && skOf(pl, 'ginobili')) {
@@ -8130,7 +8157,7 @@
     else if (plan?.steps) Object.assign(a, plan.steps);
     else {
       if (plan && v === 'normal' && P.fv > 2.6) a.strideSpeed = Math.max(K.runV, P.fv);
-      a.wp = buildSteps(pl, a, P, under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
+      a.wp = buildSteps(pl, a, P, a.postSlip ? 'postSlip' : under ? 'postUnder' : v, eS, fromDunk && baseline && v === 'normal');
     }
     // 复用已决定的线路与持球手，不在这里重新抽选招式、脚步或加成。
     if (v === 'normal' && !a.side && !under && !fromDunk && !aerial && !G.forceSty && (sty === 'tip' || sty === 'roll')) {
@@ -9849,10 +9876,18 @@
       pl.postFakeSide = side;
       // 只给三对三主动连招分拍。肩部试探、反肩举球、再转髋压低重心。
       const beat = shot.postFakeBeat, tempo = beat===3 ? 1.58 : beat===2 ? 1.48 : beat ? 1.32 : 1;
-      pl.action = { type: 'fake', started:G.time, postFake: true, beat, canBite, fakeId: (side > 0 ? 'left' : 'right') + ((beat||n) % 2 ? 'Shoulder' : 'High'), side, t: 0, T: (tempo + .30) * K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
+      // 快探肩、慢举球、快回摆。用同一拍时长驱动脚、肩、持球和原有扑防反应。
+      const rhythm = shot.postRhythm || 0;
+      const pace = tempo + .30 + rhythm*K.poShow*(beat===2 ? 1 : beat===3 ? -1.6 : -1);
+      pl.action = { type: 'fake', started:G.time, postFake: true, beat, rhythm, canBite, fakeId: (side > 0 ? 'left' : 'right') + ((beat||n) % 2 ? 'Shoulder' : 'High'), side, t: 0, T: pace * K.poFakeT / bk(pl, 'dream', 1.2), jf: false, pf0: pl.face };
       pumpSource.set(pl.action,shot);
       const df = nearestDefender(pl);
       startPostFeet(pl, pl.action, side, pl.hand, df);
+      if (shot.postRock) {
+        const q = pl.action.postStep;
+        q.rock = shot.postRock.amount*K.poRock;
+        q.feet = shot.postRock.feet;
+      }
       if (shot.stride) pl.vx = pl.vy = 0;
       pl.animT = 0; pl.post = true; pl.postFaceLock = false;
       pl.postMove = shot.postFollow && G.time - shot.postFollow.t < K.poFollow ? shot.postFollow : null;
@@ -9904,6 +9939,32 @@
       take: scoopLocal(p, [b.x, b.y, b.z]), bounce: (spin || drop) && !p.dribDead,
       steps: spin ? [.19, .49, .79, 1] : drop ? [.34, .66, 1] : face ? [.45, 1] : null };
   }
+  // 收晃后以原轴脚转身，非轴脚沿弧跨出。后半段把支撑交给前脚，衔接原上篮起跳。
+  function postExitFeet(p,a) {
+    const P=p.pose, w=a.wp[0], u=clamp(a.st/w.T,0,1);
+    const f=p.face+(P.yaw||0), s=Math.sin(f), c=Math.cos(f);
+    const land=sm(stridePhase(u,0,.46)), lift=sm(stridePhase(u,.46,.90));
+    const face=a.postExit.f+a.postExit.turn;
+    P.laneW=1-sm(stridePhase(u,.82,1));
+    P.laneHip=.81+.06*sm(u);
+    P.laneTwist=0;
+    for (const sign of [-1,1]) {
+      const sd=sign>0?'R':'L', foot=a.postExit.feet[sign>0?1:0];
+      const free=sign!==a.postPivot;
+      // 前脚先踩到跨步路线上，后脚再离地。抵消通用上篮的垫步高度，避免空中换脚。
+      const tx=lerp(w.fx,w.x,.82)+sign*.14*Math.sin(face);
+      const ty=lerp(w.fy,w.y,.82)-sign*.14*Math.cos(face);
+      const dx=(free ? lerp(foot[0],tx,land) : foot[0])-p.x;
+      const dy=(free ? lerp(foot[1],ty,land) : foot[1])-p.y;
+      const x=lerp(dx*s-dy*c,sign*.18,free ? 0 : lift);
+      const y=lerp(dx*c+dy*s,-.16,free ? 0 : lift);
+      const reach=Math.min(1,.65/(Math.hypot(x-sign*.15,y)||1));
+      P['foot'+sd+'X']=lerp(sign*.15,x,reach);
+      P['foot'+sd+'Y']=y*reach;
+      P['foot'+sd+'Z']=(free ? .14*Math.sin(Math.PI*land) : .09*lift)-p.z;
+      P['laneToe'+sd]=sign*.12;
+    }
+  }
   function postFeet(p, a) {
     const q = a.postStep, P = p.pose, u = clamp(a.t / a.T, 0, 1), f = p.face + (P.yaw || 0);
     const s = Math.sin(f), c = Math.cos(f), len = q.leg, turn = q.steps;
@@ -9917,6 +9978,15 @@
     P.laneHip = lerp(lerp(q.hip, sit, sm(stridePhase(u, 0, .18))), turn ? .88 : .81, sm(stridePhase(u, .74, 1)));
     P.laneTwist = q.side * (turn ? (drive ? .36 : -.34) * Math.sin(2 * Math.PI * u)
       : (q.high ? .13 : a.postFake && a.beat===3 ? .69 : .43 + .16 * q.tight) * sell - (a.postFake ? 0 : .34 * Math.sin(Math.PI * stridePhase(u, .48, .98)) ** 2));
+    // 在球场的篮筐轴上换边，不沿转过身的局部右向计算。先落脚，随后承重送肩。
+    const h = q.rock && hoopDir(p);
+    if (h) {
+      const shift = sm(stridePhase(u,.10,.43))*(1-sm(stridePhase(u,.64,.99)));
+      const side = q.side*shift*q.rock;
+      P.postSway = side*len*(q.high ? .16 : .19);
+      P.tilt = -.23*side;
+      P.laneTwist = (q.high ? .43 : a.beat===3 ? .72 : .58)*q.side*sell*q.rock;
+    }
     if (q.counter) P.laneTwist -= q.side * .70 * Math.sin(Math.PI * stridePhase(u, 0, .39)) ** 2;
     let phase = 0, step = 0;
     if (turn) {
@@ -9941,6 +10011,16 @@
         z = len * (drop && !step ? .21 : drive ? .16 : .12) * arc;
         toe = sign * .38 * arc - open * .5 * w;
         q.land = { index:i, at:[p.x + x, p.y + y] };
+      } else if (h && moving) {
+        // 外探时打开站距，压回轴脚时从身前划弧收窄。高举一拍也要换重心。
+        const open = sm(stridePhase(u,.01,.36))*(1-sm(stridePhase(u,.63,.99)));
+        const arc = Math.sin(Math.PI*open);
+        const lateral = q.side*len*(q.high ? .14 : .33)*open*q.rock;
+        const ahead = len*((q.high ? .24 : .10)*open+.055*arc)*q.rock;
+        x += h.y*lateral+h.x*ahead;
+        y += -h.x*lateral+h.y*ahead;
+        z = len*.115*arc;
+        toe = sign*(q.high ? -.28 : .48)*open;
       } else if (!turn && moving && !q.high) {
         const reach = len * (a.postFake ? a.beat===3 ? .26 : .13 : .24) * lift;
         x += (sign * s * .32 - c) * reach; y += (-sign * c * .32 - s) * reach;
@@ -9964,7 +10044,7 @@
     const f = p.face + (p.pose.yaw || 0) + (p.pose.laneTwist || 0);
     const k = PH.dishRig(p), sell = sm(stridePhase(u, 0, .42)) * (1 - sm(stridePhase(u, a.postFake ? .71 : .56, 1)));
     const rock = a.kind === 'postshim' ? Math.sin(2 * Math.PI * u) : sell;
-    const x = q.side * (spin ? .28 : face ? .15 * sm(u) : q.high ? .045 : (.13 - .05 * q.tight) * rock);
+    const x = q.rock ? -.075*q.side*sell : q.side * (spin ? .28 : face ? .15 * sm(u) : q.high ? .045 : (.13 - .05 * q.tight) * rock);
     const y = spin ? .19 : q.high ? .31 : .29 - .05 * q.tight;
     const z = spin ? -.24 : face ? -.04 - .19 * sell : -.07 + (q.high ? .41 : a.postFake ? a.beat===3 ? -.065 : .24 : .12 * rock) * sell;
     const pocket = strideWorld({ x:k.chest[0], y:k.chest[1], z:k.chest[2] }, { f0:f }, [x*h, y*h, z*h]);
@@ -11754,12 +11834,12 @@
     P.laneW=1-sm(stridePhase(a.t-a.jT,0,.11));
     for (let i=0;i<2;i++) {
       const sign=i?1:-1, sd=i?'R':'L', swing=sign===a.hand;
-      const foot=q.feet[i], dx=foot[0]-p.x, dy=foot[1]-p.y;
-      const advance=swing ? sm(u) : 0;
+      const foot=(a.postRock?.feet || q.feet)[i], dx=foot[0]-p.x, dy=foot[1]-p.y;
+      const advance=swing && !a.postRock ? sm(u) : 0;
       const x=lerp(dx,-h.x*.24*q.leg+h.y*sign*.19*q.leg,advance);
       const y=lerp(dy,-h.y*.24*q.leg-h.x*sign*.19*q.leg,advance);
       P['foot'+sd+'X']=x*s-y*c; P['foot'+sd+'Y']=x*c+y*s;
-      P['foot'+sd+'Z']=foot[2]*(1-sm(stridePhase(u,0,.3)))+(swing ? .14*q.leg*Math.sin(Math.PI*u*.64) : 0);
+      P['foot'+sd+'Z']=a.postRock ? 0 : foot[2]*(1-sm(stridePhase(u,0,.3)))+(swing ? .14*q.leg*Math.sin(Math.PI*u*.64) : 0);
       P['laneToe'+sd]=sign*.14;
     }
   }
@@ -13802,6 +13882,10 @@
         tf = hA + (a.reverseSide || 1) * Math.PI * a.reverseTurn;
       }
     }
+    else if (a?.postExit && a.inSteps) {
+      tf = a.postExit.f + a.postExit.turn*sm(stridePhase(a.st/a.wp[0].T,0,.80));
+      snap = true;
+    }
     else if (a && a.inSteps && a.v === 'spin' && a.si >= 1 && a.wp[a.si]) { tf = hA + a.spD * Math.PI * 2 * sm(clamp(a.st / a.wp[a.si].T, 0, 1)); snap = true; }
     else if (a && a.inSteps && a.v === 'euro' && pl.speed > 1) tf = Math.atan2(pl.vy, pl.vx) * 0.5 + hA * 0.5;
     else if (plainLay(a) && !a.inSteps) {
@@ -14105,7 +14189,9 @@
       const carry = a?.postOrigin && !a.postButton && a.stride && a.t < a.stride.T && !a.jumped && !T.shotSupport;
       if (a && !carry || !pl.hasBall || pl.stun || b.dead || G.phase !== 'live') delete P.postGrip;
     }
+    if (P.postSway != null) delete P.postSway;
     if (a?.postStep && pl.hasBall && !pl.stun && pl.z <= .01 && !b.dead && G.phase === 'live') postFeet(pl, a);
+    else if (a?.postExit && a.inSteps && pl.hasBall && !pl.stun) postExitFeet(pl,a);
     else if (!a && P.postGrip && P.laneW != null) {
       // 活球恢复原步态，接新动作则直接让出双腿。
       P.laneW = 1 - sm(stridePhase((P.postGrip.t || 0) + dt, 0, .09));
@@ -16370,7 +16456,10 @@
     values.threeShot ??= Math.min(.82,perimeter) + .18*versatility;
     values.outlet ??= .4*unit(values.spot) + .31*unit(values.threeShot) + .12*handle +
       .28*(1 - .5*(unit(values.crash)+unit(values.protect)));
-    return Object.freeze(Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5])));
+    const play = Object.fromEntries(playFields.map(k => [k, Number.isFinite(values[k]) ? unit(values[k]) : .5]));
+    // 低位脚步是背打下的细项，不改变球员卡的普通假投、接球或组织意愿。
+    if (Number.isFinite(values.postShake)) play.postShake = unit(values.postShake);
+    return Object.freeze(play);
   }
   // 半场无球观察。只接收调用方看见的人和上次实际执行的路线，既不取全场状态，也不替持球人决定传球。
   function offBallRead(p, h, mates, defs, opt) {
@@ -17419,8 +17508,19 @@
     const kl = Math.min(1, D.lag * clamp(dq, 0.45, 1.35) * (DM.lapse > 0 ? 0.35 : 1) * (RX.m === 'press' ? 0.55 : 1) * dt);
     // 领防只跟上帧已显露的重心。沿用原有跟防反应与封盖时机，不读尚未选择的跨步。
     const jab = leading && opt?.track && (opp.pose?.stepFake || opp.jabFoot) && PH.jabPose?.(opp);
-    ai.hx = lerp(ai.hx, track.x + (jab?.mx || 0) + track.vx * (track.lead ?? 0.12), kl);
-    ai.hy = lerp(ai.hy, track.y + (jab?.my || 0) + track.vy * (track.lead ?? 0.12), kl);
+    // 用上一帧肩线和侧倾预判转身出口。只改跟防目标，位移和换脚由地面移动产生。
+    let shadeX = 0, shadeY = 0;
+    if (leading && opt?.postRead && oa0?.postFake && oa0.rhythm && oa0.canBite &&
+        !pl.action && !pl.stun && !pl.z && opp.post && Math.hypot(pl.x-opp.x,pl.y-opp.y)<1.65 &&
+        (opp.x-pl.x)*Math.cos(pl.face)+(opp.y-pl.y)*Math.sin(pl.face)>0) {
+      const show = clamp(opp.pose.postSway != null ? (opp.pose.laneTwist || 0)+opp.pose.postSway/.24 :
+        (opp.pose.laneTwist || 0)+3*(opp.pose.tilt || 0),-1,1);
+      const stay = clamp(((pl.r.intD ?? pl.r.def)-.55)/.4,0,1);
+      const shade = K.poShade*show*(1-.65*stay), line = hoopDir(opp);
+      shadeX = line.y*shade; shadeY = -line.x*shade;
+    }
+    ai.hx = lerp(ai.hx, track.x + (jab?.mx || 0) + shadeX + track.vx * (track.lead ?? 0.12), kl);
+    ai.hy = lerp(ai.hy, track.y + (jab?.my || 0) + shadeY + track.vy * (track.lead ?? 0.12), kl);
     let hx = HOOP.x - ai.hx, hy = HOOP.y - ai.hy; const hl = Math.hypot(hx, hy) || 1; hx /= hl; hy /= hl;
     const far = hl > 8.2;
     const adjust = opt?.attackTrend != null && !G.needClear && !pl.dummy && leading && DM.lapse <= 0 && RX.m !== 'press' && hl > 3;

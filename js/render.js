@@ -2106,7 +2106,12 @@
       // V4.0 手指段：沿前臂延长；投篮压腕（pose.flR/flL）时朝前下方弯（鹅颈）
       fgL: tw(fing(AL, P.flL || 0)), fgR: tw(fing(AR, P.flR || 0)),
     };
-    if (load) {
+    // 脚印留在球场上，按躯干真正偏移后两条腿的可达长度重新解膝。
+    const sway = stride && P.postSway;
+    const radial = sway ? Math.hypot(pl.x-HOOP.x,pl.y-HOOP.y)||1 : 1;
+    const hipX = sway ? sway*(HOOP.y-pl.y)/radial : 0;
+    const hipY = sway ? sway*(pl.x-HOOP.x)/radial : 0;
+    if (load || sway) {
       // 步态先定脚印。弹伸可能令原脚踝超出腿长，先复原 visualRig 最终会画出的鞋位。
       const span = th + sh - .0001;
       for (const s of ['L','R']) {
@@ -2114,11 +2119,11 @@
           fitLimb(k, 'hip'+s, 'knee'+s, 'foot'+s, 'toe'+s, th, sh);
       }
       // 承重脚还在摆动时不提前压过去，着地后髋偏向该腿。伸直的拖后腿决定最低下沉量。
-      const lift = (k.footR[2] - k.footL[2]) * Math.sign(load.plant);
-      const plant = load.plant * Math.max(0, 1 - Math.max(0, lift) / (.08 * Hh));
-      const side = Hh * (.059 * load.side + .032 * plant), front = Hh * .046 * load.front;
-      const dx = rx * side + fx * front, dy = ry * side + fy * front;
-      let drop = load.sink * Hh * (1 - .35 * (P.crab || 0));
+      const lift = (k.footR[2] - k.footL[2]) * Math.sign(load?.plant || 0);
+      const plant = (load?.plant || 0) * Math.max(0, 1 - Math.max(0, lift) / (.08 * Hh));
+      const side = load ? Hh * (.059 * load.side + .032 * plant) : 0, front = load ? Hh * .046 * load.front : 0;
+      const dx = sway ? hipX : rx * side + fx * front, dy = sway ? hipY : ry * side + fy * front;
+      let drop = load ? load.sink * Hh * (1 - .35 * (P.crab || 0)) : 0;
       for (const s of ['L','R']) {
         const hip = k['hip'+s], foot = k['foot'+s];
         const reach = Math.sqrt(Math.max(0, (span * .999) ** 2 - (hip[0]+dx-foot[0])**2 - (hip[1]+dy-foot[1])**2));
@@ -2147,8 +2152,8 @@
     if (torsoTurn) {
       const c = Math.cos(torsoTurn), s = Math.sin(torsoTurn);
       for (const n of ['chest', 'head', 'shL', 'shR', 'elL', 'elR', 'handL', 'handR', 'fgL', 'fgR']) {
-        const q = k[n], x = q[0] - pl.x, y = q[1] - pl.y;
-        q[0] = pl.x + c * x - s * y; q[1] = pl.y + s * x + c * y;
+        const q = k[n], x = q[0] - (pl.x+hipX), y = q[1] - (pl.y+hipY);
+        q[0] = pl.x+hipX + c * x - s * y; q[1] = pl.y+hipY + s * x + c * y;
       }
     }
     if (pl.stealFoot && !pl.stealFoot.sampling) {

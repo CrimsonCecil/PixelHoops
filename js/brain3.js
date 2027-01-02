@@ -3136,6 +3136,14 @@
   const postCraft = p => p.play.post >= .2 && p.r.post >= .56 && p.r.str >= .56;
   // 队友根据平时打法预留位置。偶尔打错位的后卫不会因此常驻低位。
   const postBias = p => postCraft(p) ? clamp((p.play.post-.35)/.4) : 0;
+  // 起晃意愿与专属移重分开。银档也能试探，组织轴心保留更多勾手、翻身和分球机会。
+  function centerFootwork(p) {
+    if (p.pos!=='中锋') return 0;
+    const {post,pump,initiate,kick}=p.play;
+    const craft=clamp((pump-.60)/.22)*clamp((post-.55)/.25);
+    const hub=clamp((Math.min(initiate,kick)-.60)/.28);
+    return .8*craft*(1-.55*hub);
+  }
   const postEdge = (p,q) => .55*Math.log(p.body/q.body) + .17*(p.r.str-q.r.str) + .22*(p.r.post-q.r.intD);
   // 每次持球只取一次意愿，随后根据本人观察到的对位决定是否找接触。
   function seekPost(p,mark,roll,start) {
@@ -3240,8 +3248,13 @@
       if ((elapsed < 12 || read.near>1.42 && elapsed<26) && d>1.85 && !bite) return offer(back,'背身试探防守重心');
       const power = (d<4 || r.fade<.74) && r.sdunk>=.78 && r.str>=.75 && (edge>-.09 || r.sdunk-r.mid>.25);
       const weights = physics.postWeights(plan,read,power?{kind:'backDown'}:null);
+      // 同样会背打，爱内线虚晃的技术型内线更愿意停推换肩，偏力量的仍优先强起。
+      const skilled = physics.dream>=1 && r.post>=.9;
+      const rhythm = skilled ? clamp((p.play.pump-.76)/.19)*clamp((p.play.post-.7)/.2) : 0;
       if (clock<3.1 || !physics.canPostFake()) weights.dream=0;
-      else if (footwork) weights.dream*=1.65;
+      else if (footwork) weights.dream*=skilled ? .45+1.55*rhythm : 1.65;
+      // 只在原有合法集合内调整相对意愿。明朗的错位、协防和空篮没有额外加分。
+      const shake = rhythm && p.play.postShake || 0;
       if (!canJumpShoot(r.mid)) weights.fade = 0;
       // 肘区单防已经顶停，擅长翻身的球员在射程内用后仰，不从四米外沉底。
       if (d>=4 && read.near<1.3 && r.fade>=.74 && weights.fade>0 && !bite)
@@ -3253,6 +3266,8 @@
       // 身体还在往站稳的防守人身上压时，即使肩侧有空地，转身第一步也会撞上胸口。
       // 保留原有选择，不额外鼓励加速转身。已刹住或对手已让开再奖励空侧。
       const leaningIn = read.near<1 && read.front>.7*read.near && scalar(p,axis(p,mark))>1.4;
+      // 迎胸推进时保留顺势勾手，篮下直接强起区也不额外抢占。
+      if (footwork && !leaningIn && shake && d>1.75) weights.dream *= 1+physics.postMix*shake;
       if (contest && !leaningIn && (weights.turn || weights.face || weights.dream)) {
         const space = clamp((side.clear-.65)/.25);
         // 贴身会降低勾手收益，但不能把原有合法技术从选择中抹掉。保留按技术加权的基础份额。
@@ -3266,11 +3281,25 @@
       if (edge>.17 && power) weights.power += 1.5*r.str;
       const total = Object.values(weights).reduce((a,b)=>a+b,0);
       if (!total) return;
+      // 可选连晃已由 postMixWeights 和动作冷却校验。轻微对抗优势逐渐减权，顶开后不再换招。
+      // 特殊移重已经加权，普通技术中锋只从其他技术选项中腾出份额，保留强起与原抽签顺序。
+      const tech = !shake && weights.dream>0 && !leaningIn && !p.pushed && d>1.75 && d<=3.1 && clock>3.1
+        ? centerFootwork(p)*clamp((.25-edge)/.11) : 0;
+      const bonus = tech*physics.postMix*weights.dream;
+      const share = bonus>0 ? bonus/(total-weights.power+bonus) : 0;
       let u = view.sample()*total;
-      for (const [kind,w] of Object.entries(weights)) if (w>0 && (u-=w)<0) { set.kind=kind; break; }
+      for (const [kind,w] of Object.entries(weights)) if (w>0 && (u-=w)<0) {
+        // 在同一随机区间内划出起晃段。未命中的仍是原勾手、翻身等，不额外抽签。
+        set.kind = share && kind!=='power' && w+u<w*share ? 'dream' : kind;
+        break;
+      }
       set.side = -side.s;
       // 晃动上限来自徽章和技术，实际执行几次由每拍后的防守反应决定。
-      if (set.kind==='dream') set.beats = physics.dream>=1 && r.post>=.9 ? 3 : 2;
+      if (set.kind==='dream') {
+        set.beats = rhythm ? 3 : 2;
+        set.rhythm = rhythm;
+        set.shake = shake;
+      }
     }
     if (set.kind === 'power' || set.kind!=='dream' && d<1.65 && !bite && r.sdunk>.76) {
       if (d<1.95 || d<=2.55 && edge>.18 && elapsed>22) {
@@ -3298,6 +3327,44 @@
       }
       if (d<2.95 && plan.lay) return offer({post:true,a2:true},'收脚后起跳终结');
       return offer({post:true,a1:true},'低位受阻，就地起手');
+    }
+    // 起跳不等于让出篮下。高个护筐人仍在跨步路线上时，用同一步长绕开其落点。
+    // 不预测新的动作，只外推当前可见的空中惯性。地面反打仍需读横向承重。
+    if (set.shake && p.postFakes>set.fakes && bite && mark.visible && mark.jump.reach>p.jump.reach &&
+        plan.lay && d<=3.1 && side.clear>=.84) {
+      const step=physics.finishSteps(plan,'postUnder',side.s), foot=step?.wp[0];
+      if (foot) {
+        const guard=advanceGuards(view,[mark],foot.T)[0];
+        const path={...mark,vx:(guard.x-mark.x)/foot.T,vy:(guard.y-mark.y)/foot.T};
+        // 贴身起步允许向外脱离，途中不能比起点挤得更紧。
+        const blocked = at => dist(guard,at)<physics.contact ||
+          lane(p,at,[path],at.T,0)<Math.min(read.near,physics.contact)-.01;
+        if (blocked(foot)) {
+          const wide=physics.finishSteps(plan,'postSlip',side.s), out=wide?.wp[0];
+          if (out && wide.tk<=physics.layLimit) {
+            if (Math.abs(out.x)<=7.16 && out.y<=13.3 && !blocked(out) &&
+                room(traffic,out,out.T)>=physics.contact && lane(p,out,traffic,out.T,0)>=physics.contact)
+              read.wide=true;
+            else read.covered=true;
+          }
+        }
+      }
+    }
+    // 只在收晃后读当前可见的髋肩。横移已反向或人仍堵在跨步侧时，不赌旧重心。
+    if (set.rhythm && p.postFakes>set.fakes && p.post && plan.lay && d<=3.1 &&
+        mark.visible && mark.lean && !bite && read.near<1.5 && !p.pushed) {
+      const lean = h.x*mark.lean.y-h.y*mark.lean.x, s = -Math.sign(lean);
+      if (Math.abs(lean)>=physics.postLean && s*across(mark)<0 && s*(h.x*mark.vy-h.y*mark.vx)<=0) {
+        // 用动作层的同一步试走。主防仍在地面，不能从路径上删掉。
+        // 斜前仍会撞胸时，改看沿肩横跨。两条路都堵住就继续比较举球、投篮与出球。
+        for (const kind of ['postUnder','postSlip']) {
+          const step = physics.finishSteps(plan,kind,s), foot = step?.wp[0];
+          if (!foot || step.tk>physics.layLimit || Math.abs(foot.x)>7.16 || foot.y>13.3 ||
+              lane(p,foot,traffic,foot.T,0)<physics.contact || room(traffic,foot,foot.T)<physics.contact) continue;
+          read.counter = {s,kind};
+          break;
+        }
+      }
     }
     const step = physics.postStep(plan,read,set);
     // 转面框的空侧键在近处会变成直线强起。按真实落脚点复核，守将已对正就重选。
@@ -7014,7 +7081,8 @@
         inoutBase: () => A.inoutBase(h),
         inoutStride: A.inoutStride,
         openSteps: (steps,defs,mates) => A.finishAI.clearSteps(h,steps.wp,null,null,[...defs,...mates]),
-        finishSteps: (plan,v) => A.finishSteps3(h,plan,v,0),
+        finishSteps: (plan,v,side=0) => A.finishSteps3(h,plan,v,side),
+        postMix: GM.K.poMix, postLean: GM.K.poLean, layLimit: GM.K.layMax*GM.K.layK,
         contact: GM.K.bdR,
         chargeRadius: GM.K.foulChargeRA,
         blockFront: GM.K.bFront,
