@@ -218,3 +218,30 @@ for (let i=2;i<5;i++) {
   }
 }
 console.log('PASS 旧档保留已锁定对手，后续三站保留球队并提升评分');
+
+// 同一份完整球员库另开内存档，覆盖重抽与重载。旧包留在档内，重抽才轮换第三席。
+{
+  const state=new Map(), storage={getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v)};
+  const ph=load(storage), m=ph.manager;
+  ph.managerSkills={get:()=>({redraw:true}),valid:()=>true,create:()=>null};
+  const current=keys=>keys.filter(k=>ph.history.active(ph.game.ARCH[k])).length;
+  for(let n=0;n<30;n++) {
+    const run=m.get();
+    while(run.team.length<3) assert(m.choose(run.pack[0]));
+    assert(m.begin());
+    assert(m.finish(0,[21,17]).win);
+    const old=run.pack.slice(), other=run.nextMajority;
+    assert(m.redraw());
+    assert.equal(current(old)+current(run.pack),3);
+    assert.equal(current(run.pack),other===0?2:1);
+    assert(!run.pack.some(k=>old.includes(k)));
+    assert(!m.redraw());
+    if(!n) {
+      const reloaded=load(storage).manager.get();
+      assert.deepEqual([...reloaded.pack],[...run.pack]);
+      assert.equal(reloaded.nextMajority,run.nextMajority);
+    }
+    assert(m.reset());
+  }
+  console.log('PASS 30 次重抽、原包去重、轮换续档');
+}

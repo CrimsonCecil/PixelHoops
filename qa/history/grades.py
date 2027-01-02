@@ -42,7 +42,9 @@ def season_grades(rows,advanced,read):
             games=num(r['g'])
             pct=i/(len(group)-1)
             weight=min(1,sqrt(games/32),sqrt(num(r['mp'],games*22)/750))
-            value=71+weight*(-3+9*pct+8*pct**4+9*pct**18)
+            # Keep the established 72–94 conversion so comparisons to current players
+            # and manager targets reflect changes in production, not a league-wide level shift.
+            value=72+weight*(5*pct+8*pct**3+9*pct**12)
             if games>=15:
                 allnba=teams.get((k,y,'All-NBA'),teams.get((k,y,'All-BAA')))
                 defense=teams.get((k,y,'All-Defense'))
