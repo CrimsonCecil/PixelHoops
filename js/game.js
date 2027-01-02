@@ -761,12 +761,12 @@
     ['bkPosBK', 'def', '盖帽 背后追帽能力系数', 0.1, 0, 1, 0.01, '倍率：× 盖帽能力'],
     ['bkRelF', 'def', '盖帽 正面判定阈值', 0.35, -1, 1, 0.01, '相对位置：大于这个算正面'],
     ['bkRelS', 'def', '盖帽 侧面判定阈值', -0.3, -1, 1, 0.01, '相对位置：大于这个算侧面，否则算背后'],
-    ['bkR0', 'def', '盖帽 能力基础', 0.5, 0, 2, 0.01, '倍率：能力系数 = 基础 + 增益 × 盖帽能力'],
+    ['bkR0', 'def', '盖帽 能力基础', 0.5, 0, 2, 0.01, '普通护框按盖帽能力平滑增加基础项，达到 0.9 时取满'],
     ['bkR1', 'def', '盖帽 能力增益', 0.65, 0, 2, 0.01, '倍率'],
     ['bkRimD', 'def', '盖帽 护框徽章生效距离', 3, 0, 6, 0.1, '米：防守人离筐小于这个距离时“护框者”徽章生效'],
     ['bkBdRim', 'def', '盖帽 护框者徽章倍率', 1.35, 1, 3, 0.05, '倍率'],
     ['bkBdQuick', 'def', '盖帽 快速出手徽章倍率', 0.75, 0, 1, 0.05, '倍率：跳投时投手有“快速出手”徽章'],
-    ['bkDist', 'def', '盖帽 距离衰减基数', 1.45, 0.5, 3, 0.05, '倍率：× (基数 − 两人距离)'],
+    ['bkDist', 'def', '盖帽 距离衰减基数', 1.45, 0.5, 3, 0.05, '普通护框最多按相距 0.45 米的贴身程度计算'],
     ['bkReachE', 'def', '盖帽 臂展比指数', 2, 0, 4, 0.1, '指数：× (防守人够高 ÷ 进攻人够高)^指数'],
     ['bkPowK', 'def', '盖帽 吨位压制系数', 1.1, 0, 3, 0.05, '倍率：内线终结时 1 − 系数 × (进攻吨位 ÷ 防守吨位 − 起点)'],
     ['bkPow0', 'def', '盖帽 吨位压制起点', 1.05, 0.5, 2, 0.01, '比值'],
@@ -4953,8 +4953,12 @@
     const rearK = K.bkPosB0 + K.bkPosBK * df.r.blk;
     const posK = kind === 'shot' ? 1 : pursue ? lerp(rearK, K.bkPosF, 0.12 + 0.47 * df.r.blk + 0.22 * df.r.vert) :
       rel > K.bkRelF ? K.bkPosF : rel > K.bkRelS ? K.bkPosS : rearK;
-    const distanceK = K.bkDist - (pursue ? dd * .50 : dd);
-    const ch = tq * (kind === 'shot' ? K.bShot : kind === 'lay' ? K.bLay : K.bDunk) * (K.bkR0 + K.bkR1 * df.r.blk) * (distHoop(df) < K.bkRimD ? bk(df, 'rim', K.bkBdRim) : 1) * (kind === 'shot' ? bk(sh, 'quick', K.bkBdQuick) : 1) * distanceK * Math.pow(reachOf(df) / reachOf(sh), K.bkReachE) * (mul == null ? 1 : mul) * CFG.blockMul * posK * (G.mode === 't3' ? K.t3BlkK : 1);
+    // 双方脚下已经重叠时，贴近不能继续抬高盖率。正面站位和真实手球接触仍分别检查。
+    const distanceK = K.bkDist - (pursue ? dd * .50 : kind === 'shot' ? dd : Math.max(.45, dd));
+    // 普通护框按盖帽能力逐步获得基础项。追身已有独立的追赶和补偿曲线。
+    const baseShare = kind === 'shot' || pursue ? 1 : sm(clamp(df.r.blk / .9, 0, 1));
+    const ability = K.bkR0 * baseShare + K.bkR1 * df.r.blk;
+    const ch = tq * (kind === 'shot' ? K.bShot : kind === 'lay' ? K.bLay : K.bDunk) * ability * (distHoop(df) < K.bkRimD ? bk(df, 'rim', K.bkBdRim) : 1) * (kind === 'shot' ? bk(sh, 'quick', K.bkBdQuick) : 1) * distanceK * Math.pow(reachOf(df) / reachOf(sh), K.bkReachE) * (mul == null ? 1 : mul) * CFG.blockMul * posK * (G.mode === 't3' ? K.t3BlkK : 1);
     // 吨位压制：内线终结时进攻人比防守人壮得多，防守人很难把球扇下来；被背打顶开（失位）的防守人更难起跳封盖
     let pk = 1;
     if (kind !== 'shot' || (sh.action && sh.action.V && sh.action.V.hook)) pk = clamp(1 - K.bkPowK * (powOf(sh) / powOf(df) - K.bkPow0), K.bkPowLo, K.bkPowHi);
@@ -9567,6 +9571,16 @@
     P.showBall = {x:q.x, y:q.y, high:!!q.high, w, dribble, side, angle:face + aim, twist};
   }
 
+  // 正面举球才利用站立摸高。扣改上先收回胸前，按剩余时间送出，保留拉杆、低手和反篮各自的手路。
+  function highRelease(pl, a) {
+    if (a.inSteps || a.clutchT != null || a.alley || a.oopCatch || a.finishMove || a.sigMove ||
+        a.postUnder || a.uu || a.airBody?.blocking || !a.ideal) return 0;
+    const change = a.cv === 'dunk2lay';
+    if (!change && (a.cv || a.side || !(jumpStopLay(a) || a.v === 'normal' && !SCOOP_STYLES.has(a.sty)))) return 0;
+    const reach = rimPhase(raisedPalm(pl), 1.89, 2.20);
+    const u = (a.t - (a.cvT || 0)) / a.ideal;
+    return reach * rimPhase(u, change ? .48 : .45, .88) * (1 - rimPhase(distHoop(pl), 1.45, 2.35));
+  }
   function updateGrip(pl, a, dt) {
     if (!a && pl.grip?.pb && G.ball.state === 'shot') {
       const s = G.ball.shot;
@@ -9614,6 +9628,12 @@
     }
     const carry=pl.grip?.carry || 0;
     pl.grip = { right: lerp(w, 0.5, two), dunk, rim, fade: 1, gather };
+    if (dunk && rim && !a.stall && !a.alley && !a.oopAir && TWOH[a.v]) {
+      pl.grip.near = RIM_AIM;
+    } else if (!dunk && !gather) {
+      const high = highRelease(pl, a);
+      if (high > 0) pl.grip.high = high;
+    }
     if (!dunk && a.highCarry && G.mode==='t3') {
       // 不改步时、放球点和合球时钟。双手先向外肩提球，腾空后顺势交还原手型。
       const lift=a.inSteps && !a.airBody?.blocking;
@@ -9625,7 +9645,8 @@
       if (!dunk) pl.grip.oop.roll = clamp(a.t / a.ideal, 0, 1);
     }
   }
-  function rimTgt(pl, a) { const dx = pl.x - HOOP.x, dy = pl.y - HOOP.y, d = Math.hypot(dx, dy) || 1; return { x: HOOP.x + dx / d * 0.2, y: HOOP.y + dy / d * 0.2, z: HOOP.z + (a.done ? 0.03 : 0.12) }; }
+  const RIM_AIM = .2;
+  function rimTgt(pl, a) { const dx = pl.x - HOOP.x, dy = pl.y - HOOP.y, d = Math.hypot(dx, dy) || 1; return { x: HOOP.x + dx / d * RIM_AIM, y: HOOP.y + dy / d * RIM_AIM, z: HOOP.z + (a.done ? 0.03 : 0.12) }; }
   function dunkGrip(pl, a) {
     const k = PH.dishRig(pl), [x, y, z] = k.ball;
     const hands = TWOH[a.v] ? [k.handL, k.handR] : [a.hand < 0 ? k.handL : k.handR];
@@ -20616,12 +20637,12 @@
     bkPosBK: ['盖帽 背后能力加成', '越大盖帽能力越能提高背后封盖成功率；倍数加成'],
     bkRelF: ['盖帽 正面门槛', '越小上篮扣篮越容易按正面站位算；−1 到 1'],
     bkRelS: ['盖帽 侧面门槛', '越小上篮扣篮越少按背后站位算；−1 到 1'],
-    bkR0: ['盖帽 能力基础倍数', '越大所有球员越容易盖到；基础倍数'],
+    bkR0: ['盖帽 能力基础倍数', '普通护框按盖帽能力平滑递增至 0.9，最高取满。跳投和追身取满。'],
     bkR1: ['盖帽 能力加成', '越大盖帽能力对成功率的加成越强；倍数加成'],
     bkRimD: ['盖帽 护框徽章距离', '越大护框者徽章越能在远离篮筐处生效；米'],
     bkBdRim: ['盖帽 护框徽章倍数', '越大护框者徽章越能提高盖帽成功率；1 = 基准'],
     bkBdQuick: ['跳投被盖 快速出手倍数', '越大快速出手徽章持有者越容易被盖；1 = 基准'],
-    bkDist: ['盖帽 距离补偿', '越大同样距离下越容易盖到；仍受水平距离限制'],
+    bkDist: ['盖帽 距离补偿', '普通护框在 0.45 米内不再叠加贴身收益，仍受水平距离限制'],
     bkReachE: ['盖帽 臂展影响', '越大臂展优势越有利、劣势越不利；指数'],
     bkPowK: ['盖帽 吨位影响', '越大吨位比偏离起点时的影响越强；内线与勾手生效'],
     bkPow0: ['盖帽 吨位比起点', '越大进攻人越难靠吨位优势抗盖；攻守吨位比'],
