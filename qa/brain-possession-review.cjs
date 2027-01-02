@@ -204,3 +204,4 @@ if(typeof module!=='undefined'&&require.main===module){
   PH.T3.onJump=(type,data)=>jumps.push({type,time:PH.game.G.time,...data});
   console.log(JSON.stringify({...reviewGame(PH,start,Number(process.argv[2])),jumps}));
 }
+if(typeof module!=='undefined')module.exports={reviewGame};
