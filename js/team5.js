@@ -750,6 +750,7 @@
     for (const p of ps()) {
       neg(p, ['x', 'y', 'vx', 'vy']); p.face += Math.PI;
       if (p.followOffset) neg(p.followOffset,['x','y']);
+      if (p.pose?.blockSweep) p.pose.blockSweep=PH.render.turnBlockSweep(p.pose.blockSweep,(x,y)=>[-x,-y]);
       if (p.pose?.shotLand) {
         const q=p.pose.shotLand;
         p.pose.shotLand={...q,x:-q.x,y:-q.y,dx:-q.dx,dy:-q.dy,face:q.face+Math.PI};

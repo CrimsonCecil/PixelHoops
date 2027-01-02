@@ -147,3 +147,27 @@ for (const mode of ['duel', 't3']) {
   assert.deepEqual(plain(meter), state.players[4].action.meter);
   console.log('PASS: both 3V3 clients see the same CPU green free-throw meter.');
 }
+
+// 盖帽的判定和出球在一包内成立。客机在相邻的两个包之间不能提前播出跟挥。
+{
+  const host=client('t3','host'), guest=client('t3','guest');
+  const p=host.G.players[3],b=host.G.ball;
+  Object.assign(host.G,{phase:'live',time:10});
+  Object.assign(b,{state:'shot',holder:-1,x:0,y:10,z:2.9});
+  Object.assign(p,{anim:'block',hasBall:false});
+  const before=host.snapshot();
+  host.G.time=10.05;
+  Object.assign(b,{state:'loose',x:.1});
+  p.pose.blockSweep={side:'R',kind:'spike',dir:[1,0,0],power:1,t:0,upper:[0,.2,.3],lower:[0,.2,.3],fingers:[0,.08,.1]};
+  const hit=host.snapshot();
+  guest.receive(before);guest.receive(hit,30);guest.draw(45);
+  const d=guest.G.players[3];
+  assert.equal(guest.G.ball.x,0);
+  assert(!d.pose.blockSweep);
+  host.G.time=10.1;p.pose.blockSweep.t=.05;b.x=.4;
+  guest.receive(host.snapshot(),60);guest.draw(85);
+  const s=d.pose.blockSweep;
+  assert(s&&s.t>0&&s.t<.05);
+  assert(Math.abs(guest.G.ball.x-(.1+6*s.t))<1e-6);
+  console.log('PASS guest swat on same packet as ball release, shared interpolation');
+}

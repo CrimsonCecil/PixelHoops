@@ -920,6 +920,11 @@
       pose.passHands = { ...h1 };
       for (const side of ['L', 'R']) pose.passHands[side] = h0[side].map((v, i) => lerpNum(v, h1[side][i], t));
     }
+    // 封盖与球从 shot/held 切到 loose 的同一包开始。不可提前半包播出跟挥。
+    const u=a.blockSweep, v=b.blockSweep;
+    if (u && v && u.side===v.side && v.t>=u.t) pose.blockSweep={...u,t:lerpNum(u.t,v.t,t)};
+    else if (u) pose.blockSweep=u;
+    else if (v) delete pose.blockSweep;
     const s0 = a.scoopHand, s1 = b.scoopHand;
     if (s0 && s1 && s0.side === s1.side) pose.scoopHand = { side: s1.side, local: s0.local.map((v, i) => lerpNum(v, s1.local[i], t)) };
     return pose;
