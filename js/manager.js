@@ -5,6 +5,7 @@
   const maxLives = 3;
   const draftRating = 76, rewardRatings = [80,83,86,89,92];
   // 前两站按我方首发匹配，第三站起恢复原联赛强度，并给三个位置都设下限。
+  const openingDiscount = [2,1]; // 匹配时电脑首发人均比我方低的总评分。
   const stageRatings = [draftRating,78,86,89,92];
   const ratingFloors = [0,0,80,83,86];
   const original = [
@@ -80,9 +81,10 @@
         past.push({ ...info, id:row[0], year:H.yearOf(season) });
       }
     }
-    const pools = PH.circuit.roles.map(({pos}) => ({
-      current:current.filter(p => pos.test(p.pos)), past:past.filter(p => pos.test(p.pos))
-    }));
+    const pools = PH.circuit.roles.map(({pos}) => {
+      const history = past.filter(p => pos.test(p.pos));
+      return { current:current.filter(p => pos.test(p.pos)), past:history, minPast:Math.min(...history.map(p=>p.ovr)) };
+    });
     clubPools.set(team,pools);
     return pools;
   }
@@ -105,7 +107,7 @@
     const versions = pick([...byPlayer.values()]);
     return pick(versions);
   }
-  function drawTrio(team,points,used,mixed,{floor=0,stars=3,peak=Infinity,match=false}={}) {
+  function drawTrio(team,points,used,mixed,{floor=0,stars=3,peak=Infinity,match=false,reserve=false}={}) {
     const pools = poolsFor(team), seats = [0,1,2], lineup = [], keys = [];
     let left = points;
     while (seats.length) {
@@ -114,7 +116,10 @@
       const want = Math.round(left/seats.length);
       const radius = seats.length===1 ? (match ? Infinity : 1) :
         active ? (match ? Infinity : 6) : match && floor ? 6 : 4;
-      const limit = Math.min(peak,stars>0 ? Infinity : 79);
+      // 首席之后只抽历史卡。为剩余位置预留各自最低分，避免低分首发的预算被前两张用完。
+      const budget = reserve && seats.length>1 ?
+        left-seats.reduce((n,j)=>n+(j===seat ? 0 : pools[j].minPast),0) : Infinity;
+      const limit = Math.min(peak,stars>0 ? Infinity : 79,budget);
       const card = drawCard(active ? pool.current : pool.past,want,radius,used,lineup,limit,floor);
       if (!card) return;
       keys[seat] = card.key;
@@ -157,7 +162,7 @@
   function matchStarters(r) {
     const i = r.wins.length, row = r.rivals?.[i];
     if (!row || !PH.circuit) return;
-    const floor = ratingFloors[i], points = floor ? stageRatings[i]*3 : total(r.team);
+    const floor = ratingFloors[i], points = floor ? stageRatings[i]*3 : total(r.team)-openingDiscount[i]*3;
     // 后三站在抽赛程时已达标。旧档未过的关卡若仍是低分预选队，晋级时再补齐。
     if (floor && row.every(k => G.ARCH[k].ovr>=floor) && Math.abs(total(row)-points)<=1) return;
     const used = new Set([...r.team,...r.reserves,...encore.keys,
@@ -168,6 +173,8 @@
     // 前两站保持现役席数。旧档后三站若现役不够强，后半轮改用同队历史名单。
     let gap = Infinity;
     for (let n=0; n<32 && gap>0; n++) {
+      // 前半轮按预算抽，目标过低时后半轮允许取最接近的可用组合。
+      limits.reserve = !floor && n<16;
       const keys = drawTrio(team,points,used,mixed && (!floor || n<16),limits);
       if (!keys) continue;
       const diff = Math.abs(points-total(keys));

@@ -28,7 +28,16 @@ function checkLate(row,i) {
   assert.ok(row.every(k=>a(k).ovr>=floors[i]), JSON.stringify({i,row,ratings:row.map(k=>a(k).ovr)}));
   assert.ok(Math.abs(points(row)-targetRatings[i]*3)<=1,JSON.stringify({i,row,total:points(row)}));
 }
-let mixed = 0, equal = 0, matched = 0;
+let mixed = 0;
+const exact=[0,0], margins=[0,0];
+function checkOpening(r,i) {
+  const row=r.rivals[i], margin=points(r.team)-points(row), target=[6,3][i];
+  if (margin===target) exact[i]++;
+  margins[i]+=margin;
+  assert.ok(margin>0 && Math.abs(margin-target)<=3,JSON.stringify({i,row,team:r.team,margin}));
+  assert.ok(high(row)<=high(r.team));
+  assert.ok(Math.max(...row.map(k=>a(k).ovr))<=Math.max(...r.team.map(k=>a(k).ovr))+2,JSON.stringify({i,row,team:r.team}));
+}
 const played = new Set();
 M.sync();
 let previous, currentCards=0, historicalCards=0, nonLegend=0;
@@ -101,6 +110,7 @@ for (let round=0; round<300; round++) {
     assert.ok(r.pack.every(k=>Math.abs(a(k).ovr-76)<=2));
     assert.ok(M.choose(r.pack[i]));
   }
+  checkOpening(r,0);
   const first=M.begin().other;
   assert.equal(high(first.keys),0);
   assert.ok(M.finish(1,[12,21]));
@@ -116,14 +126,7 @@ for (let round=0; round<300; round++) {
     if (i>=2) {
       checkLate(row,i);
       assert.deepEqual(row,late[i-2],'晋级不会把达标的强队重新压到首发均分');
-    } else if (i || round%2===0) {
-      matched++;
-      const delta = points(row)-points(r.team);
-      if (!delta) equal++;
-      assert.ok(Math.abs(delta)<=3,JSON.stringify({round,i,row,team:r.team,delta}));
-      assert.ok(high(row)<=high(r.team));
-      assert.ok(Math.max(...row.map(k=>a(k).ovr))<=Math.max(...r.team.map(k=>a(k).ovr))+2,JSON.stringify({round,i,row,team:r.team}));
-    }
+    } else if (i===1) checkOpening(r,1);
     assert.deepEqual(config.slots.slice(3).map(s=>s.arch),r.rivals[i]);
     if (round===0) {
       T3.start({...config,local:0,replay:false});
@@ -169,9 +172,8 @@ assert(nonLegend>0);
 console.log({currentCards,historicalCards,nonLegend,patterns});
 assert.ok(played.size>1300,'匹配后仍须保留对手多样性');
 console.log('PASS 1500 组实际对手去除重复球员组合后',played.size);
-assert.equal(matched,450);
-assert.ok(equal>=matched*.98,'前两站至少 98% 总分完全相等');
-console.log('PASS 首发总分相同',equal,'/450，后三站 900 组逐人达标，含跳过补强、按位置换人和替换最低分');
+assert.ok(exact.every(n=>n>=300*.98),'前两站各至少 98% 的对手命中降档目标 '+exact);
+console.log('PASS 前两站各 300 组，精确命中',exact,'人均低于我方',margins.map(n=>n/900),'后三站 900 组逐人达标');
 assert.deepEqual(C.scout(C.get(),0).rivals,preview);
 assert.ok(seen.every(s=>s.size>=25));
 assert.ok([...byClub.values()].every(s=>s.size>=15),'每支队都应有多组不同球员');
