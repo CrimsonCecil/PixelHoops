@@ -1759,7 +1759,7 @@
         .map(g=>({id:g.id,...point(g)}));
       if (p.highPickup) lift.raised=true;
       // 收球时先让对手看到真实终结。强传手面对尚未表态的护筐人，更愿意举球读第二拍。
-      if (view.lowPair && !view.command && clock>2.2 && p.gathering.left>.09)
+      if (view.lowPair && !view.command && clock>2.2 && p.gathering.left>.09 && (mem.passRoll*83)%1<.64+.36*craft)
         lift.pocket=true;
       // 先护上盘再读协防。不等到出球路线完全打开才抬手，否则已经被逼到篮板背面。
       if (p.gathering.left>.10 && (attack.front.length || attack.crowd.length || cover.pressure>.15) &&
@@ -3294,14 +3294,16 @@
     const stay=!!old?.divePocket && old.forPlayer===driver.id && elapsed<1.15;
     const attack=scalar(driver,axis(driver,H));
     // 不等低位同伴已起跳才往里切。背身强打、顺下接稳以及面筐突破都给弱侧提前量。
-    if (depth>7.85 || driver.shooting || driver.gathered || d>8.25 || d<1.15 ||
+    // 队友已跃起改传或收势时，不能再把他当作刚启动的持球人，临时改掉已选的接球点。
+    if (depth>7.85 || driver.shooting || driver.gathered || driver.z>.05 && !driver.finishing || d>8.25 || d<1.15 ||
         !stay && (driver.age || depth>4.65 && !driver.finishing && attack<1.58)) return;
     const x=driver.x+.19*driver.vx;
     // 已有同伴在低位时保留外侧空间。已有空接线路的直切者和定点空位都不能被晚到的跟进抢走。
     if (other && dist(other,H)<2.85) return;
-    if (!stay && (scalar(p,axis(p,H))>3.2 && Math.abs(p.x)<2.45 ||
+    // 已在篮侧接应或刚切到筐前时，保持现有终结跑道，不再领一个更远的短角目标。
+    if (!stay && (d<2.9 || old?.route==='slip' || scalar(p,axis(p,H))>3.2 && Math.abs(p.x)<2.45 ||
         p.x*x>2.25 && Math.abs(x)>1.2 || d>5.8 && (spotArc(p)>.64 && room(defs,p)>1.85 ||
-          depth<3.65 && p.r.three>=.69) ||
+          depth<4.5 && p.r.three>=.69) ||
         d>4.5 && scalar(p,axis(p,H))< -3.2)) return;
     const side=stay ? Math.sign(old.target.x) : Math.sign(p.x)||-Math.sign(x)||1;
     const ball=project(driver,Math.min(.3,depth/12));
@@ -3456,7 +3458,7 @@
       }
       // 持球人已经有一步终结的角度，弱侧也有跑者时，优先在收步中让护筐人选边。
       // 不覆盖已经打穿的传线、原地背打、完全空篮或明确指令。
-      if (view.lowPair && drive && !p.dead && !p.busy && !attack.trapped && !attack.pinched &&
+      if (view.lowPair && drive && !shown?.visible && !p.dead && !p.busy && !attack.trapped && !attack.pinched &&
           scalar(p,h)>1.5 && d>1.55 && view.lowPair.q.visible && !view.pick?.contact) {
         const self=options.find(o=>o.kind==='finish' && !o.blocked && o.pressureCost<.52);
         if (self && !options.some(o=>o.command || !o.blocked && o.kind==='pass' &&
@@ -3612,8 +3614,9 @@
         out.look=xy(q);
         return;
       }
-      if (sell && (pair.wall.flight>.12 || (mem.passRoll*137)%1>.52+.26*p.play.drive+.18*craft)) return;
-      if ((mem.passRoll*137)%1>=chance) return;
+      if (sell && pair.wall.flight>.12) return;
+      const intent=sell ? Math.min(chance,.56+.24*p.play.drive+.19*craft) : chance;
+      if ((mem.passRoll*137)%1>=intent) return;
       mem.presented={at:f,to:q.id,mark:g.id,from:xy(g),point:xy(q),drive:downhill,
         guards:defs.filter(m=>m.visible && dist(m,p)<3.6 && dist(m,H)<d+.35).map(m=>({id:m.id,...point(m)}))};
       out.offerBall={...(flash ? project(q,.13) : xy(q)),high:dist(q,H)<3 && q.r.dunk>.72,approach,

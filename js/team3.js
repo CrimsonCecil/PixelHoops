@@ -325,7 +325,10 @@
       const scan=cpu && mark!==h && h && dist(p,hoop)>3.4 && dist(p,h)>2.7 && !T.swap && !T.board && !T.pass && !T.show &&
         dist(h,hoop)<6.5 && (h.gather || h.vx*(hoop.x-h.x)+h.vy*(hoop.y-h.y)>7) &&
         Math.abs(diff(angle(h)-eye.angle))<1.35;
-      if (scan) eye.trackingBall=G.time;
+      if (scan) {
+        eye.trackingBall=G.time;
+        eye.watchedMark=mark;
+      }
       const sees=q=>dist(p,q)<1.3 || Math.abs(diff(angle(q)-eye.angle))<
         (scan && q===mark ? 1.02+.72*skill : wide);
       const ball=h || G.ball;
@@ -5557,7 +5560,7 @@
   function guardRead(p, mark, horizon=.19) {
     // 扑球后只沿最后见到的方向短暂预判，转头之前不能跟随背后的变向。
     const eye=T.brain?.guardEyes?.[p.id], prior=eye?.seen[mark.id];
-    const missed=p.ctrl==='cpu' && G.time-eye?.trackingBall<.4 && !mark.hasBall && mark===p.opp && prior &&
+    const missed=p.ctrl==='cpu' && eye?.watchedMark===mark && G.time-eye.trackingBall<.4 && !mark.hasBall && mark===p.opp && prior &&
       G.time-prior.at<.27+.36*(1-p.tendency.read) && !T.pass && !T.swap && !T.board;
     if ((missed || eye?.help && G.time-eye.helpAt<.55) && prior && G.time>prior.at && G.time-prior.at<.85) {
       const age=Math.min(horizon,G.time-prior.at);
@@ -5754,7 +5757,11 @@
     const sell=front ? (.07+.14*pose.w+.06*danger+lure+.12*commit)*clamp(1.48-read,.45,1)*(pose.dribble?.85:1) : 0;
     const cutting=front && dist(seen,hoop)<4.6 &&
       (seen.vx*(hoop.x-seen.x)+seen.vy*(hoop.y-seen.y))>1.65*dist(seen,hoop);
-    const bite=(cutting?.16*glance*pose.w*(1.12-read):0)+.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
+    const dive=cutting && !repeated && now-seen.at<.22 &&
+      !eye.support?.some(m=>dist(m,seen)<1.9);
+    // 弱侧正顺下且没人接手，仍在退守的最后一人会朝传球落点多迈一步。
+    const urgency=dive ? (.17+.26*craft)*(.42+.58*glance)*pose.w*(1.14-read) : 0;
+    const bite=urgency+.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
     if (bite<.43) return;
     // 已经合球时，朝空位射手送肩的强传手能让防线多压半步。只有余光的试探仍只偏身。
     const range=front && !pose.dribble && !repeated ? craft*(.06+.13*glance) : 0;
@@ -5779,7 +5786,7 @@
     const len=Math.hypot(dx,dy);
     if (len<.24) return;
     // 只有收步时确实读到眼神、已经全力横扑的防守人才会多追半步，跳封和造撞仍能随时接管。
-    const chase=front && weight>.78 && !repeated ? .055*commit+.13*lure : 0;
+    const chase=front && weight>.78 && !repeated ? .055*commit+.13*lure+.24*urgency : 0;
     const turn=front && weight>.78 && p.vx*dx+p.vy*dy< -1.5*len ? .075 : 0;
     eye.reach={owner:h,to:q,got:T.acquired,at:now,until:now+.08+.16*weight+chase+turn,x:dx/len,y:dy/len,weight,front};
   }
