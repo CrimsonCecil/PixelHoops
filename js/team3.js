@@ -1150,11 +1150,45 @@
     return {spot:liftSpot(q,p),clear:true};
   }
   const clearSpeed = q => 4.2 + 1.7*q.r.spd;
+  // 防板后外线站稳却被近身人挡住。只挪一步创造角度，出球仍须下一拍通过完整传线检查。
+  function outletStep(p,q,d) {
+    const plan=p.ai.ballRead.boardStep;
+    if (plan && (plan.to!==q || plan.until<G.time || dist(p,plan.step)<.27)) return null;
+    const ux=(q.x-p.x)/d, uy=(q.y-p.y)/d;
+    if (!plan && (q.speed>3.5 || ux*Math.cos(p.face)+uy*Math.sin(p.face)<.1)) return null;
+    const foes=teams(1-p.tm).filter(g=>!g.off && !g.stun);
+    let line=Infinity;
+    for (const g of foes) {
+      const along=(g.x-p.x)*ux+(g.y-p.y)*uy;
+      if (along>.3 && along<2.1) line=Math.min(line,segDist(g,p,q));
+    }
+    if (line>1.35) return null;
+    const clearStep = foot => laneRoom(p,p,foot,.18)>.82 && passMates(p).every(m=>segDist(m,p,foot)>=1.05);
+    if (plan) return clearStep(plan.step) ? plan : null;
+    let best,top=-Infinity;
+    for (const side of [-1,1]) {
+      const foot={x:p.x-uy*side*1.75+ux*.28,y:Math.min(13.65,p.y+ux*side*1.75+uy*.28)};
+      if (Math.abs(foot.x)>7.1 || !clearStep(foot)) continue;
+      const space=Math.min(...foes.map(g=>segDist({x:g.x+.18*g.vx,y:g.y+.18*g.vy},foot,q)));
+      if (space<1 || space<line+.25) continue;
+      const score=space+.08*((foot.x-p.x)*p.vx+(foot.y-p.y)*p.vy);
+      if (score>top) {best=foot;top=score;}
+    }
+    if (!best) return null;
+    // 让射手沿同侧弧线打开传线。侧翼被占或要穿过队友时保留原跑位。
+    const angle=Math.atan2(q.x,hoop.y-q.y);
+    const sign=Math.sign((best.x-p.x)*Math.cos(angle)+(best.y-p.y)*Math.sin(angle));
+    const a=clamp(angle+sign*.31,-1.56,1.56);
+    const spot={x:clamp(7.25*Math.sin(a),-7,7),y:hoop.y-7.25*Math.cos(a)};
+    const wing=dist(q,spot)<2.7 && dist(q,spot)>1 && gap({...spot,tm:q.tm})>3 &&
+      laneRoom(q,q,spot,.25)>1.5 && passMates(q).every(m=>dist(m,spot)>2.6 && segDist(m,q,spot)>1) ? spot : null;
+    return {kind:'clear',value:.8+.1*q.r.three,step:best,wing,to:q,until:G.time+.38,reason:'横移让出防板第一传的角度'};
+  }
   function clearReceiver(p) {
     const board = p.ai.boardOut;
     if (!A.passRecoveryReady(p) || (board ? G.time-T.acquired<.45*orgReact(p) :
         G.time <= T.nextPass || G.time-T.acquired<=.35)) return null;
-    let best, top=-Infinity;
+    let best, top=-Infinity, angle;
     const escape = p.dribDead || lastLook() || gap(p)<1.2;
     for (const q of passMates(p)) {
       const d = dist(p,q), outside=arc(q.x,q.y), kind=board && d>8?'skip':'chest';
@@ -1163,7 +1197,15 @@
       const room = gapSoon(q);
       if (outside && room<=1.35) continue;
       const read = outletRead(p,q,kind,null,true);
-      if (read===BLOCKED) continue;
+      if (read===BLOCKED) {
+        if (board && T.brain && outside && !p.dribDead && !p.stun && !p.post && !lastLook() && !p.action &&
+            q.ctrl==='cpu' && q.r.three>=.72 && !q.screen3 && room>=GM.K.t3oCSGap+.65 &&
+            d>3.5 && G.time-T.acquired<1.65 && GM.distHoop(p)<4.6) {
+          const step=outletStep(p,q,d);
+          if (step && (!angle || step.value>angle.value)) angle=step;
+        }
+        continue;
+      }
       // 落地后优先传出直接得分机会。长传和高速横传给普通接应点要多留一步空间。
       if (board && read===SWING && !p.dribDead &&
           (p.rebLandEnd>G.time || room<1.65 && (d>6 || p.speed>4.2 && d>3.2))) continue;
@@ -1181,7 +1223,7 @@
         best={kind:'pass',value:1,to:q,pass:kind,reason:outside?'交给已在线外的队友':'提前给到正在出线的队友'};
       }
     }
-    return best;
+    return best || angle;
   }
   function spotScore(p, s, a, mate) {
     const K = GM.K, own = defOf(p), foes = teams(1 - p.tm).filter((q) => !q.off && q !== own);   // 自己的防守人会跟过来，空不空看其他防守人
@@ -4961,7 +5003,14 @@
         S.exchanged = true; clearPick(); T.handoff = win.route;
         if (win.route.side) T.lastExchange={from:p,to:win.route.to,until:G.time+5};
         return { ...A.zeroInp(), post:true };
-      case 'clear': return liftInput(p);
+      case 'clear':
+        if (!win.step) return liftInput(p);
+        if (!S.boardStep) {
+          S.boardStep=win;
+          // 同一条沿弧路线用于跑位、预判接球和实际送球，不能在发球时另选接应点。
+          if (win.wing) win.to.ai.boardLook={since:T.acquired,spot:win.wing,until:G.time+.55};
+        }
+        return go(p,win.step.x,win.step.y,true);
       case 'pick': return win.o || pickHandler(p, true) || A.zeroInp();
       case 'screen':
         startPick(win.s, p, win.d);
