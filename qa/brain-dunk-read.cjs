@@ -68,3 +68,12 @@ if (process.argv.includes('--profile')) {
   assert(wall.cost===0 && wall.act==='dunk' && wall.start===0 && wall.gap<.15 && wall.fg===1,
     '横切已冲过举球侧时保留第一拍低干扰扣篮');
 }
+
+// 第 158 场第二次突破的持球人与横切补防站位。外侧队友静止，重置体力、观察历史与随机序列。
+data[7068]={"id": 2, "keys": ["hvanlino01", "haliburton", "drummond", "y2021WAS_hwestbru01", "y1996WSB_hhowarju01", "ad"], "shotClock": 15.8, "mark": 4, "positions": [[3.18725, 11.91202, 0, 0, 2.07611, 82, 0], [-4.74685, 7.77964, 0, 0, 2.27504, 82, 0], [0.64162, 10.41423, 3.02687, 5.06167, 19.75155, 82, 0], [2.48119, 11.30929, -0.36072, 5.12902, 1.64377, 82, 0], [-0.17309, 11.59602, 1.94616, 2.72534, 11.57381, 82, 0], [-2.6833, 6.83665, -4.44777, 2.08495, -9.86251, 82, 0]]};
+const cross=court(7068,'guard'), empty=court(7068,'away'), drive=court(7068,'guard','giannis');
+console.log(JSON.stringify({cross,empty,drive}));
+assert(cross.cost>0 && cross.first==='move' && cross.route==='angle' && cross.start>0 &&
+  cross.act==='dunk' && cross.caught>cross.sent && cross.sent>cross.start,JSON.stringify(cross));
+assert(empty.cost===0 && empty.start===0 && empty.act==='dunk' && empty.fg===1,JSON.stringify(empty));
+assert(drive.cost<cross.cost && drive.start<cross.start && drive.act==='dunk' && drive.fg===1,JSON.stringify(drive));

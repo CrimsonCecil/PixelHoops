@@ -7,6 +7,13 @@ const {game,T3}=PH, {G,t5:A}=game, {T}=T3;
 const rosters={"78":["jgreen","markkanen","portis","kgeorge","jjj","nurkic"],"158":["hvanlino01","haliburton","drummond","y2021WAS_hwestbru01","y1996WSB_hhowarju01","ad"]};
 // 位置、速度、朝向、体力、硬直、硬直类型、掩护减速截止、背身。
 const frames={
+  3036:{"t":50.11667,"score":[5,6],"clock":21.13333,"id":2,"from":1,"fromSpot":{"x":6.31378,"y":9.94649},"catchDist":0.69468,"catchGap":1.65835,"catchArc":false,"positions":[[1.98391,10.50456,0.08715,1.18678,1.49932,90.87727,0.16667,"off",0,false],
+    [6.34338,9.91585,0,0,3.02634,96.38764,0,"off",0,false],
+    [-0.36596,11.83453,2.21152,1.41581,-5.69203,96.31209,0,"off",0,false],
+    [5.62114,10.25991,0,0,-0.44457,96.21718,0,"off",0,false],
+    [0.9806,10.8666,0.8806,4.18774,1.03355,96.4651,0,"spin",49.05946,false],
+    [0.516,9.98008,-2.17121,5.6599,1.8216,92.24689,0,"off",0,false]]},
+
   3970:{"t":64.5833,"score":[7,8],"clock":20.8667,"id":2,"from":1,"fromSpot":{"x":-6.0869,"y":8.6335},"catchDist":1.5996,"catchGap":2.4298,"catchArc":false,"recent":[{"id":1,"at":64.2167,"gap":1.7064,"depth":7.1712,"arc":true}],positions:[
     [-3.0237,6.1203,-2.2517,-0.6997,-2.8396,86.0213,0,"off",0,false],
     [-5.8759,7.8916,0,0,-1.2172,95.3847,0,"off",0,false],
@@ -51,6 +58,13 @@ function play(frame,mode='recent',key) {
       z:0,vz:0,cd:0,action:null,hasBall:false,prev:A.zeroInp(),dribDead:false,gather:false,cutUntil:0,screen3:false,off:false});
     if(p.tm===1)marks.set(p,opp);
   });
+  // 接稳时面向追兵，固定站位只读本拍。原局遮挡期间的记忆另外从跳球回放。
+  if(frame===3036){
+    h.face=-1;
+    if(mode==='stop')Object.assign(P[5],{vx:0,vy:0,speed:0});
+    if(mode==='exit')Object.assign(P[5],{vx:2.17,vy:-5.66});
+    if(mode==='late')G.shotClock=1.5;
+  }
   if(mode==='away')Object.assign(P[5],{x:5.8,y:6,vx:0,vy:0,speed:0});
   if(mode==='free')Object.assign(P[4],{x:-5.8,y:7,vx:0,vy:0,speed:0});
   if(mode==='fall')Object.assign(P[5],{stun:1,stunK:'fall'});
@@ -61,7 +75,7 @@ function play(frame,mode='recent',key) {
   Object.assign(h,{gotT:s.t,passCatchT:s.t,catchT:s.t,catchHold:true,catchDribbled:false,gaUsed:false,dribDead:false,gather:true,cd:0});
   T.lastPass={from:P[s.from],to:h,at:s.t,fromSpot:s.fromSpot,returns:s.returns,catchDist:s.catchDist,
     catchGap:s.catchGap,catchArc:s.catchArc,recentCatches:s.recent};
-  if(n===158 && mode!=='first'){
+  if(n===158 && frame!==3036 && mode!=='first'){
     G.time=s.t-(mode==='expired'?46:5);
     if (frame===5756 || frame===6017) { G.time-=15; T.brain.rimBlock(h,mode==='other'?P[3]:P[5]); G.time+=15; }
     T.brain.rimBlock(h,mode==='other'?P[3]:P[5]);
@@ -78,7 +92,7 @@ function play(frame,mode='recent',key) {
   for(let i=0;i<165 && G.phase==='live' && G.off===0;i++){
     T3.tick(1/60,{});
     const w=T.brain.last?.[s.id],a=h.action?.type || w?.kind;
-    if(!i)r.why=w?.why;
+    if(!i){r.why=w?.why;if(a==='layup') r.foot=h.action.wp?.[0];}
     if(a && a!==last){r.moves.push(a+'@'+i);last=a}
     if(T.pass?.from===h && r.to==null){r.to=T.pass.to.id;r.sent=i}
     if(r.to!=null && P[r.to].hasBall){r.caught=i;break}
@@ -87,6 +101,8 @@ function play(frame,mode='recent',key) {
   return {...r,tov:G.stats[h.id].tov,fg:G.stats[h.id].fg,fga:G.stats[h.id].fga,blk:P.slice(3).reduce((s,p)=>s+G.stats[p.id].blk,0)};
 }
 const runs=[];
+for(const mode of ['first','away','stop','exit','fall','late'])runs.push(play(3036,mode));
+for(const key of ['shaq','giannis','gobert'])runs.push(play(3036,'first',key));
 for(const frame of [5756,6017,3970]){
   for(const mode of ['first','recent','expired','away','fall','other']) runs.push(play(frame,mode));
   for(const key of ['giannis','shaq']) runs.push(play(frame,'recent',key));
@@ -130,4 +146,19 @@ assert(tight.sent===0 && tight.to===2 && tight.caught>tight.sent,JSON.stringify(
 for(const mode of ['recent','away']){
   const r=at(3970,mode);
   assert(r.moves[0]==='dunk@0' && r.fga===1,JSON.stringify(r));
+}
+
+// 相同举球点，换防守方向、运动状态和进攻人。只有 C1 的收步落点满足这次避让条件。
+for(const mode of ['away','stop','exit','fall','late']){
+  const r=at(3036,mode);
+  assert(r.moves[0]==='dunk@0',JSON.stringify(r));
+}
+for(const key of ['shaq','giannis'])assert(at(3036,'first',key).moves[0]==='dunk@0');
+for(const key of ['drummond','gobert']){
+  const r=at(3036,'first',key);
+  if(process.argv.includes('--profile')){
+    assert(r.moves[0]==='layup@0' && r.fga===1 && !r.blk && !r.tov,JSON.stringify(r));
+    const {x,y,fx,fy}=r.foot;
+    assert(Math.hypot(x-fx,y-fy)>.1 && Math.hypot(x-fx,y-fy)<=.460001,JSON.stringify(r));
+  }else assert(r.moves[0]==='dunk@0',JSON.stringify(r));
 }
