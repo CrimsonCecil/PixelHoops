@@ -1815,7 +1815,9 @@
         return g.flight>.14 && g.z>.08 || was && dist(was,q)+.32<dist(g,q) &&
           scalar(g,axis(g,p))>1.25 && dist(g,p)<1.72;
       });
-      const low=lay && view.lowPair?.q.id===q.id && q.visible && depthAt<4.35 &&
+      // 外撤接应要沿用原来读跳封的时机。短传只给能在篮侧接稳、接着终结的队友。
+      const low=lay && view.lowPair?.q.id===q.id && q.visible && depthAt<3.35 &&
+        dist(q,H)<3.95 && !line.canRecover &&
         width>1.45 && space>1.44 && cost<.54 && line.passLine>line.passLimit+.06 &&
         clock>arrival+.75 && !view.command && !view.manualWall;
       const helpAtBall=low && dist(view.lowPair.wall,p)<2.15 &&
@@ -1882,7 +1884,7 @@
       };
       // 已举过球且看见护筐人扑向自己，重新比较留给队友的机会。仍走原有合法传线、时钟和失手结算。
       // 收步与腾空共用一次举球读防。补位已扑到举球点时，重新看真正能接投或直接终结的出口。
-      if (helpAtBall && lift.raised && !p.gathering.late && (!line.canRecover || space>2)) {
+      if (helpAtBall && lift.raised && !p.gathering.late) {
         const finish=Math.max(q.r.lay,q.r.dunk);
         offer(1.26+.65*finish+.38*craft+.54*cover.pressure-.3*arrival,
           '护筐人扑到身前，短传给低位接应人',(.26+.62*craft+.22*p.play.kick)*F.bail(),.68);
