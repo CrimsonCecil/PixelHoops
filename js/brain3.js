@@ -173,6 +173,7 @@
           restart: afterClear || p===checkOwner && profiles[p.id].support>.35,
           finishFeed: T.lastPass?.to===p && !!T.lastPass.finishFeed,
           lastFrom: T.lastPass?.to === p ? T.lastPass.from.id : null,
+          tightCatch: T.lastPass?.to===p && T.lastPass.catchGap<1.2,
           fromPost: T.lastPass?.to === p && !!T.lastPass.postOut,
           recentCatches: T.lastPass?.to===p && G.time-T.lastPass.at<3
             ? T.lastPass.recentCatches?.filter(t=>G.time-t.at<6) : null,
@@ -1243,6 +1244,27 @@
     const gap=run>0 ? stopGap(g,point,delay,run) : dist(project(g,delay+speed(g)/56),point);
     return clamp((edge+.04)/.15)*clamp((1.15-gap)/.56)*clamp((g.r.blk-.68)/.18)*
       clamp((front+.08)/.52)*g.certainty;
+  }
+
+  // 接球前最后一次看到的追兵可影响护球选择，不能借记忆得知其当前位置。
+  // 交手记忆只加大同一守将仍能扑到举球点时的警惕，空道、错位和抢时间不受影响。
+  function rimRead(view,defs) {
+    const p=view.self,d=dist(p,H);
+    if (!view.denial || !p.receiving || p.stepped || p.dead || p.post || d>2.55 || view.clock<3.5 || view.command) return 0;
+    const point=offset(p,axis(p,H),Math.max(0,d-.52));
+    let risk=0;
+    for (const q of defs) {
+      if (q.id!==view.denial.id || q.age>13 || q.down || q.flight || q.stun>.08 || q.screened>.08 || q.r.blk<.72) continue;
+      const recent=view.denial.weight;
+      const speedIn=scalar(q,axis(q,point));
+      if (speedIn<-.4) continue;
+      const reach=clamp((q.r.blk+.6*(q.jump.reach-p.jump.reach)-.55*p.r.dunk-.25*p.r.str-.03)/.18);
+      // 给已知向内加速的追兵留出一步追赶量。原本停在弱侧的人只估启动半步。
+      const room=dist(q,point)-Math.max(0,speedIn)*.36-recent*(.40+.82*clamp(speedIn/2));
+      const danger=clamp((1.95-room)/.8)*reach*q.certainty;
+      risk=Math.max(risk,danger*recent);
+    }
+    return risk;
   }
 
   function dunkPressure(view, defs, pick) {
@@ -3217,6 +3239,14 @@
         if (p.post && !p.pushed && !bite && clock>3.4 && physics.postHookReady() &&
             rimStop(p,p,mark,0,r.sdunk)>.56)
           return offer({post:true,a1:true},'护筐人守住正面，侧身勾手');
+        // 已被补防封过，仍要看当前对位。身前没有顶开、对方仍能碰到球时比较侧身勾手。
+        if (view.denial?.repeat && view.denial.weight>.45 && !p.pushed && !bite && clock>3.4 && mark.visible && mark.flight===0 &&
+            dist(p,mark)<1.14 && along(mark)>.65 && edge<.17 && mark.r.blk>.48 &&
+            mark.jump.reach>p.jump.reach-.18) {
+          if (physics.postHookReady()) return offer({post:true,a1:true},'身前仍有封盖角度，侧身勾手');
+          if (!set.moved && side.clear>.88 && d>1.6)
+            return offer({post:true,a3:true,dx:.73*h.x-.68*side.s*h.y,dy:.73*h.y+.68*side.s*h.x},'守将没被顶开，先沉底换边');
+        }
         return offer({post:true,a2:true},'顶到篮下双脚强起');
       }
       if (!set.moved && !bite && elapsed<43 && (elapsed<28 || d<set.depth-.36)) return offer(back,'背身继续向内顶');
@@ -4124,8 +4154,25 @@
       const blindStride = scan && read?.v==='normal' && read.steps?.wp.length===2 &&
         (defs.length<3 || defs.some(q=>q.age>14 && dist(q,H)<3.8));
       const gatherRead = read?.approach || pendingRoll || blindStride ? null : read;
-      const gather = gatherRead || p.finishPick;
-      const cost = gatherRead ? gatherRead.cost : gather ? assess(gather) : 0;
+      let gather = gatherRead || p.finishPick;
+      let cost = gatherRead ? gatherRead.cost : gather ? assess(gather) : 0;
+      const chaseRead = !gatherRead && gather?.v==='dunk' && p.canLay && rimRead(view,defs);
+      if (chaseRead>.25) {
+        // 底线的接球惯性仍在向外，追兵已从身后赶来。还有运球时先沿空侧走一步。
+        const cross=safe(H.x,H.y+.70);
+        if ((p.canStartDribble || p.canHandle) && p.vy>1 && d>1.25 && d<2.15 && p.y>H.y-.4 &&
+            Math.abs(p.x-H.x)>.9 && lane(p,cross,defs,.22,0)>.9 && lane(p,cross,mates,.22,0)>view.physics.contact && room(mates,cross)>1)
+          add('move',1.24+.64*chaseRead,'追防压到近侧，沿底线过筐',{target:cross,sprint:true,route:'clear'});
+        // 单次吃帽先调整跑线。连续遭同一人封盖后，才重选收步上篮。
+        const steps=view.denial.repeat && view.physics.finishSteps(p.finishPlan,'normal');
+        if (steps && !steps.approach && view.physics.openSteps(steps,defs,mates)) {
+          const protect={v:'normal',steps}, layCost=assess(protect);
+          if (layCost+.08+.3*clamp(r.dunk-r.lay)<Math.max(cost,chaseRead)) {
+            gather=protect;
+            cost=layCost;
+          }
+        }
+      }
       const usingScreen = following || view.manualWall || link || view.pick || fromAction;
       const budget = !p.dead && d > 1.88 && d < 6.65 && !(usingScreen && d > 4.25)
         ? clamp((clock - 2) / 1.8) * (1 - stalled) * clamp((p.stam - 12) / 15) : 0;
@@ -4208,7 +4255,7 @@
           0.4 * urgency -
           helpCost -
           lowTrap * (0.39 + 0.18 * t.pass - 0.13 * r.str)) - Math.max(finishCost,cost),
-        gatherRead ? gatherRead.why : clear ? '前面无人封筐，直接终结' : '近筐尝试对抗终结',
+        gatherRead ? gatherRead.why : chaseRead && gather.v==='normal' ? '追防能碰到举球点，换手护球上篮' : clear ? '前面无人封筐，直接终结' : '近筐尝试对抗终结',
         { target: xy(H), sprint: true, finishPick: gather, pressureCost: cost },
         !gather ? '暂不能起步终结' : !gatherRead && d > reach ? '还差一步到终结距离' :
           intoChest ? '第一步会撞到正面守将' : ''
@@ -4353,7 +4400,10 @@
               !view.afterCheck && !runway && clock>route.arrival+.8 && view.physics.catchShot &&
               (!open || weakSpot || !inRange || jumper.blocked);
           // 换位可能只空在接球瞬间。普通接投与重复接应共用同一次离手前回扑预测。
-          if (catchLook || last && q.visible && q.ready)
+          const backPass = !p.tightCatch && (relocate || p.returns>0) && p.lastFrom===to && p.receiving && q.visible && q.ready && !inside && !route.cut &&
+            !route.alley && !route.blocked && !p.dead && !p.post && !p.exchange && !view.command &&
+            !view.pick && !attack.trapped && !urgency && clock>3.5;
+          if (catchLook || backPass || last && q.visible && q.ready)
             roomAtShot = receiveRoom(view,q,foot,defs,route.arrival,route.shotRoom);
           if (catchLook) {
             const gain = shotThreat(q.r,dist(foot,H),arc,roomAtShot,view.physics.contestRange)
@@ -4371,7 +4421,11 @@
           const threshold = readMargin(view);
           const forecast = p.receiving && route.arc && !view.physics.isThree(q.x,q.y) ? clamp((dist(q,foot)-1.5)/1.5) : 0;
           const net = targetThreat - route.cost - .12*route.arrival - forecast*threshold;
-          const rotation = last ? rotationCost(view,q,last,net,roomAtShot) : 0;
+          // 跑出原传球点也可能只是带着防守人绕一圈。接稳后到离手前仍会被贴住才扣分。
+          const uncertain = p.returns && defs.length<3 && roomAtShot<2.4;
+          const returnRisk = backPass ? Math.max(uncertain ? .45 : 0,clamp((1.85-roomAtShot)/.95))*
+            (.34+.23*t.passIQ+.12*Math.min(2,p.returns))*(pressured ? .4 : 1) : 0;
+          const rotation = Math.max(returnRisk,last ? rotationCost(view,q,last,net,roomAtShot) : 0);
           // 刚传出去又喂回原人，旧回传代价与预计封筐只收较高者。换位、解围仍可转出。
           const guardedReturn = p.lastFrom===to && inside && !p.dead && !pressured && !view.command &&
             !p.exchange && !movedOpen && !urgency && !attack.trapped && !view.pick && clock>3.5 &&
@@ -6641,7 +6695,14 @@
       team;
     const random = A.routeRandom();
     let check;
+    // 只记本场实际吃到的近筐盖帽。换进攻权会清空临场意图，不能抹掉交手经历。
+    const denials = new Map();
     const session = { reset, step, clearStep,
+      rimBlock(sh,df) {
+        const old=denials.get(sh);
+        const repeat=old && old.mark===df && G.time-old.at<40;
+        denials.set(sh,{mark:df,at:G.time,count:repeat ? Math.min(2,old.count+1) : 1});
+      },
       receiveCheck(h) { check = h && { owner: h, ...xy(h) }; },
       rimRunner(p) {
         if (p.ctrl!=='cpu') return false;
@@ -6774,6 +6835,7 @@
         stepScoopLift: A.stepScoopLift,
         inoutBase: () => A.inoutBase(h),
         inoutStride: A.inoutStride,
+        openSteps: (steps,defs,mates) => A.finishAI.clearSteps(h,steps.wp,null,null,[...defs,...mates]),
         finishSteps: (plan,v) => A.finishSteps3(h,plan,v,0),
         contact: GM.K.bdR,
         chargeRadius: GM.K.foulChargeRA,
@@ -6856,6 +6918,9 @@
       for (const p of off) {
         const st = states[p.id];
         const view = observe(snapshot, p.id, st.eye, frame, T.clock ? G.shotClock : Infinity, signal);
+        const block = p===h && denials.get(p);
+        if (block && G.time>=block.at && G.time-block.at<45 && G.players[block.mark.id]===block.mark)
+          view.denial={id:block.mark.id,repeat:block.count>1,weight:(.74+.26*(block.count-1))*clamp((45-G.time+block.at)/20)};
         choices[p.id] = decide(
           {
             ...view,
