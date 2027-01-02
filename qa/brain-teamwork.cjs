@@ -22,11 +22,11 @@ PH.gait.tick=function(p,dt,sprint){
   return gait.apply(this,arguments);
 };
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y), H=A.HOOP;
-function start(keys,attack,seed0,target=21,keepCoach=false){
+function start(keys,attack,seed0,target=21,keepCoach=false,clock=24){
   T3.stop();m.cancel();game.seed(seed=seed0);
   assert(m.plan({core:-1,attack,defense:'auto'}));
   const {config,bench}=m.begin();
-  T3.start({...config,clock:24,replay:false,target,brain:true,slots:keys.map(arch=>({arch,role:'cpu'}))},bench);
+  T3.start({...config,clock,replay:false,target,brain:true,slots:keys.map(arch=>({arch,role:'cpu'}))},bench);
   if(!keepCoach)bench.foe.plan={...bench.foe.plan,attack:'auto',core:-1};
   assert(T.brain);
 }
