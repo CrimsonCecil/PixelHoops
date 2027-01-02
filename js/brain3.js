@@ -3330,7 +3330,8 @@
     const depth=dist(driver,H), d=dist(p,H);
     const stay=!!old?.divePocket && old.forPlayer===driver.id && elapsed<1.15;
     const attack=scalar(driver,axis(driver,H));
-    // 不等低位同伴已起跳才往里切。背身强打、顺下接稳以及面筐突破都给弱侧提前量。
+    // 已经跟进的队友可以跑完。到近筐背打或终结时才横切，会撤掉持球人已经看过的接应点。
+    if (!stay && (driver.finishing && (driver.z>0 || depth<2.85) || driver.post && depth<2.85)) return;
     // 队友已跃起改传或收势时，不能再把他当作刚启动的持球人，临时改掉已选的接球点。
     if (depth>7.85 || driver.shooting || driver.gathered || driver.z>.05 && !driver.finishing || d>8.25 || d<1.15 ||
         !stay && (driver.age || depth>4.65 && !driver.finishing && attack<1.58)) return;
