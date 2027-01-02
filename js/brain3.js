@@ -987,6 +987,10 @@
       else if ((requested || oop || lob || trapped) && (body < 0.39 || separation < limit)) blocked = '飞行途中可能被截';
       // 停球被夹时，短传要从两人之间穿过，击地也不能穿过身体。
       else if (trapped && length<2.2 && clock>2 && separation<.72) blocked = '夹击下短传缺少出手余量';
+      // 同时看第一道防守和接球点。近侧守将还堵着出球路线时，不依靠横传速度穿过身体。
+      else if (!requested && !view.command && !p.gathering && !trapped && clock>2.5 &&
+          (skip || bounce) && firstGap<.69 && (separation<1.08 || body<.61 || recoveryRoom<1.05))
+        blocked='防守人封住横传路线';
       else if (space < 0.61) blocked = '预计接球点被封';
       // 前伸修正适用于起点，不能借此略过中段本就堵在线上的防守人。
       else if (reach && defs.some(g=>dist(g,p)>2 && dist(g,foot)>1.4 && lane(p,foot,[g],arrival,0)<.4))
@@ -1906,7 +1910,8 @@
       };
       // 已举过球且看见护筐人扑向自己，重新比较留给队友的机会。仍走原有合法传线、时钟和失手结算。
       // 收步与腾空共用一次举球读防。补位已扑到举球点时，重新看真正能接投或直接终结的出口。
-      if (helpAtBall && lift.raised && !p.gathering.late) {
+      if (helpAtBall && lift.raised && !p.gathering.late &&
+          (cover.pressure>.4 || view.lowPair.wall.flight>.1 || width>1.86 && space>1.95)) {
         const finish=Math.max(q.r.lay,q.r.dunk);
         offer(1.26+.65*finish+.38*craft+.54*cover.pressure-.3*arrival,
           '护筐人扑到身前，短传给低位接应人',(.26+.62*craft+.22*p.play.kick)*F.bail(),.68);
@@ -3368,7 +3373,9 @@
       }
       const pass=lane(ball,target,defs,dist(ball,target)/14,.14);
       // 传球可行性仍由持球人临传时再读。跟防一旦回到接球点，就向另一个角度露出传球线。
-      const value=1.44+.21*p.play.roll+.15*p.t.move+.14*driver.passIQ+.31*clamp(open-1.68)
+      // 接应人能沿底线绕过护筐人时，善传队友可利用他的外肩。正面有堵截时保留短角。
+      const cutThrough=turn && w<0 && !via && pass>.6 ? .24*driver.passIQ*clamp(open-1.52) : 0;
+      const value=1.44+cutThrough+.21*p.play.roll+.15*p.t.move+.14*driver.passIQ+.31*clamp(open-1.68)
         +.14*clamp(pass-.48)+.19*stick-.034*length-.07*(Math.abs(w)-2.42)-.21*spotArc(p)-.14*!!via
         +.36*(w<0)*clamp(open-1.45);
       if(!pick || value>pick.value) pick={target,length,value,via};
@@ -4365,7 +4372,8 @@
           Math.max(landingRisk,.17*clamp((d-3.45)/.55))) : 0.5 - 0.09 * r.str);
       // 同一份篮下机会只计在一个候选上。没到起步距离时用于继续推进，封路时也要重估已选的脚步。
       const dropCatch = p.finishFeed && p.receiving && !p.stepped && d<3.45 && gap>1.8 &&
-        toRim>1.12 && !attack.wall.length && cost<.34 && gather;
+        (toRim>1.12 || d<2.85 && toRim>-.32 && gap>1.95 && room(defs,p,.16)>1.58) &&
+        !attack.wall.length && cost<.34 && gather;
       const rimEdge = !action && !urgency && !p.dead && !p.post
         ? Math.max(dropCatch ? (.41+.35*explosive)*clamp((gap-1.68)/.72) : 0,
             attack.finish * (read?.v === 'floater' || read?.v === 'reverse' ? 0 : 1)) : 0;
