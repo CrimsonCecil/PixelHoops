@@ -321,7 +321,13 @@
       const angle=q=>Math.atan2(q.y-p.y,q.x-p.x);
       const diff=a=>Math.atan2(Math.sin(a),Math.cos(a));
       const wide=1.73+.64*skill;
-      const sees=q=>dist(p,q)<1.3 || Math.abs(diff(angle(q)-eye.angle))<wide;
+      // 弱侧转头盯突破时，对身后的反切只保留上次看到的位置；贴到身边仍有触觉。
+      const scan=cpu && mark!==h && h && dist(p,hoop)>3.4 && dist(p,h)>2.7 && !T.swap && !T.board && !T.pass && !T.show &&
+        dist(h,hoop)<6.5 && (h.gather || h.vx*(hoop.x-h.x)+h.vy*(hoop.y-h.y)>7) &&
+        Math.abs(diff(angle(h)-eye.angle))<1.35;
+      if (scan) eye.trackingBall=G.time;
+      const sees=q=>dist(p,q)<1.3 || Math.abs(diff(angle(q)-eye.angle))<
+        (scan && q===mark ? 1.02+.72*skill : wide);
       const ball=h || G.ball;
       const moving=T.pass && T.pass.t>0;
       const ballSeen=sees(ball);
@@ -364,7 +370,7 @@
       }
       const aim=eye.seek?.search ? eye.seek : eye.lastBall;
       const assigned=T.swap && (T.swap.a===p || T.swap.b===p) ? p.opp : mark;
-      const both=!focus && !eye.seek && h && assigned && assigned!==h
+      const both=!focus && !scan && !eye.seek && h && assigned && assigned!==h
         ? wingLook(eye,p,h,assigned,skill,wide) : null;
       if (both==null) eye.watch=null;
       // 丢失球路后沿上次看到的方向扫视，转动速度只受本人观察能力影响。
@@ -5551,7 +5557,9 @@
   function guardRead(p, mark, horizon=.19) {
     // 扑球后只沿最后见到的方向短暂预判，转头之前不能跟随背后的变向。
     const eye=T.brain?.guardEyes?.[p.id], prior=eye?.seen[mark.id];
-    if (eye?.help && G.time-eye.helpAt<.55 && prior && G.time>prior.at && G.time-prior.at<.85) {
+    const missed=p.ctrl==='cpu' && G.time-eye?.trackingBall<.4 && !mark.hasBall && mark===p.opp && prior &&
+      G.time-prior.at<.27+.36*(1-p.tendency.read) && !T.pass && !T.swap && !T.board;
+    if ((missed || eye?.help && G.time-eye.helpAt<.55) && prior && G.time>prior.at && G.time-prior.at<.85) {
       const age=Math.min(horizon,G.time-prior.at);
       return {...prior,x:prior.x+prior.vx*age,y:prior.y+prior.vy*age};
     }
@@ -5718,6 +5726,8 @@
         // 电脑可连续送肩到合球。真人短按的运球假传仍保留当拍截线机会。
         if (front && h.ctrl==='cpu' && gap>1.65+.26*p.h && close>.6) continue;
         if (front && close>(pose.dribble?2.4:1.8) && gap>1.47+.36*p.h && segDist(p,h,seen)>1.12) continue;
+        // 追在球后的防守人只能回追，不能先于看清传线的最后一名护筐者耗掉信号。
+        if (!front && downhill && depth<4.75 && dist(seen,hoop)<4.7 && dist(p,hoop)>depth+.6) continue;
         const score=gap+.42*segDist(p,h,seen)+.4*(markOf(p)!==h)-
           (front?1.4:0)+.6*Math.abs(yawGap(a-pose.angle));
         if (!best || score<best.score) best={p,q,eye,score,a,seen,front,craft};
@@ -5742,7 +5752,9 @@
     const lure=.53*craft*pose.w*(.45+.55*glance)*clamp((.84-read)/.24,0,1);
     const commit=clamp((.84-read)/.14,0,1);
     const sell=front ? (.07+.14*pose.w+.06*danger+lure+.12*commit)*clamp(1.48-read,.45,1)*(pose.dribble?.85:1) : 0;
-    const bite=.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
+    const cutting=front && dist(seen,hoop)<4.6 &&
+      (seen.vx*(hoop.x-seen.x)+seen.vy*(hoop.y-seen.y))>1.65*dist(seen,hoop);
+    const bite=(cutting?.16*glance*pose.w*(1.12-read):0)+.44+.32*gamble+.16*pose.w+.15*danger-.55*read+sell-(repeated?.21:0);
     if (bite<.43) return;
     // 已经合球时，朝空位射手送肩的强传手能让防线多压半步。只有余光的试探仍只偏身。
     const range=front && !pose.dribble && !repeated ? craft*(.06+.13*glance) : 0;
@@ -5826,7 +5838,7 @@
     }
     if (!r && plan && now>=(brain.showNext?.[h.id]??-1)) {
       const span=a ? clamp(a.wp.slice(a.si).reduce((s,w)=>s+w.T,0)-a.st,.14,.34) : .34;
-      r=brain.offer={owner:h,ctrl:h.ctrl,got:T.acquired,approach:plan.approach,x:plan.x,y:plan.y,high:!!plan.high,startAt:now,end:now+span};
+      r=brain.offer={owner:h,ctrl:h.ctrl,got:T.acquired,approach:plan.approach,runner:plan.runner,x:plan.x,y:plan.y,high:!!plan.high,startAt:now,end:now+span};
       // 未送到掌下的电脑试探只占用当前动作。真人按键和已露球的尝试仍冷却 .95 秒。
       (brain.showNext??=[])[h.id]=h.ctrl==='cpu' ? r.end : now+.95;
     }
@@ -5838,7 +5850,7 @@
       // 高水平传球手在收步时更快把球送到肩外，留出读防的时间。总时长和真人操作不变。
       const quick=a && h.ctrl==='cpu' ? clamp((PH.Brain3.dishSkill(h.tendency)-.52)/.48,0,1) : 0;
       // 最后一拍的推球随手上升，实际振幅仍受运球相位、腕速和回手约束。
-      const rise=r.approach ? .22 : .37-.105*quick;
+      const rise=r.approach ? .22 : r.runner!=null ? .24-.07*quick : .37-.105*quick;
       const w=clamp(Math.min((t+.05)/rise,(1-t)/.42),0,1);
       const hands=h.pose.passHands;
       if (h.gather && !a && h.catchHold && hands?.t3 && !hands.send && !(G.ball.cT>0))
