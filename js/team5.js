@@ -816,7 +816,7 @@
     const R0 = 2.35, A0 = [225, 315, 180, 90].map((a) => [Math.cos(a * Math.PI / 180) * R0, Math.sin(a * Math.PI / 180) * R0]);
     const sp = [A0[0], A0[1], A0[2], A0[3], [0, -0.55]];
     for (const tm of T.tm) tm.on.forEach((p, i) => { const s = tm.t === 0 ? 1 : -1; place(p, sp[i][0] * s, sp[i][1] * s, tm.t === 0 ? Math.PI / 2 : -Math.PI / 2); });
-    const b = G.ball; b.state = 'ext'; b.holder = -1; b.x = 0; b.y = 0; b.z = 1.9; b.vx = b.vy = b.vz = 0; b.dead = true; b.wasShot = false; b.dunkDropFrom = null;
+    const b = G.ball; b.state = 'ext'; b.holder = -1; b.x = 0; b.y = 0; b.z = 1.9; b.vx = b.vy = b.vz = 0; b.dead = true; b.wasShot = false;
     assignMarks(); T.banner = { t: T.q === 1 ? '比赛开始' : '加时赛', d: 1.6, age: 0 };
     if (T.hum >= 0) setCtl(T.tm[T.hum].on[4], 'auto');
   }
@@ -1857,7 +1857,7 @@
   }
   function hOob(lt) {
     const p = G.players[lt]; const next = p ? 1 - p.tm : 1 - G.off;
-    if (p && p.tm === G.off) { G.stats[p.id].tov++; T.cnt.tov++; }
+    if (p && p.tm === G.off && !G.ball.wasShot) { G.stats[p.id].tov++; T.cnt.tov++; }
     if (T.lostPass && T.time - T.lostPass.t < 3 && T.lostPass.rec) T.lostPass.rec.rec = 'oob'; T.lostPass = null;
     T.cnt.oob++; flt('出界', { x: G.ball.x, y: G.ball.y, z: 0, h: 2 }, '#ff6b6b'); A5.sfx('whistle');
     deadBall(next, 'side', G.ball.x, G.ball.y);

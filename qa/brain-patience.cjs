@@ -84,26 +84,26 @@ function trial({arch='robwilliams',def='kgeorge',depth=4.45,pace=4,x=0,y=1.45,sp
   const s=G.lastShot!==baseline&&G.lastShot;
   if(s)Object.assign(r,{ft:G.ft?.id===s.who?G.ft.total:0,who:s.who,name:s.name,made:G.score[0]>2,blocked:s.blocked,contest:s.effectiveContest??s.contest,
     fga:G.stats[s.who].fga,completed:G.ball.state!=='shot'});
-  if (s?.dropped) {
-    assert.equal(s.reason,'空中对抗脱手');
-    assert(G.ball.state==='loose' && !G.ball.wasShot && !s.blocked && !r.ft && !r.made);
-    assert.equal(G.stats[s.who].tov,0,'未决定球权的脱手不能先记失误');
-    assert.equal(r.fga,0,'脱手不能增加出手次数');
-    r.dropped=true;
+  if (s) assert(!s.dropped);
+  if (s?.forcedRim) {
+    assert(!r.ft && !r.made && r.completed && r.release===r.resolved);
+    assert.equal(G.stats[s.who].tov,0);
+    assert.equal(r.fga,1);
+    r.forced=true;
   }
   return r;
 }
 module.exports={trial};
 if(require.main!==module)return;
 
-// 固定站位、阵容和起步，另跑相邻种子。脱手与正常离手两支都须真实出现并核对记账。
-const attacks=[721,722].map(sd=>trial({arch:'jgreen',sd}));
-const lost=attacks.find(r=>r.dropped);
+// 固定站位、阵容和起步，另跑相邻种子。受阻强投与正常终结两支都须真实出现并核对记账。
+const attacks=[721,722,728,752].map(sd=>trial({arch:'jgreen',sd}));
+const lost=attacks.find(r=>r.forced);
 assert(lost && lost.resolved<300 && lost.idle<24 && lost.actions[0].k==='move' &&
   lost.actions.some(a=>a.k==='dunk') && lost.retreat<.5 && lost.width>1.5 && lost.who===0 && lost.contest<.4);
 const rows={
   open:trial({x:-2.4,y:-1.8}),
-  big:trial(),guard:attacks.find(r=>!r.dropped),
+  big:trial(),guard:attacks.find(r=>!r.forced),
   give:trial({spread:false}),urgent:trial({clock:1.65}),
   free:trial({arch:'curry',depth:7.4,pace:0,y:4,attack:'iso',spread:false}),
   close:trial({arch:'curry',depth:7.4,pace:0,y:1.4,attack:'iso',spread:false}),
