@@ -2474,9 +2474,7 @@
       // 仍按球员自己的上臂、前臂长度解肘，不用虚拟球心驱动抓板手型。
       const hook = board.hook || 0;
       const cupped = board.hook != null && !guide;
-      const curl = cupped ? lerpN(.42, -.58, hook) : 0;
-      // 张开手指时用 fing 的伸展范围，掌根、臂长和触球判定都不随之延长。
-      const spanOpen = cupped ? distance3(hd,k['fg'+side]) * (1 + .32*ready*(1-hook)) : 0;
+      const handSpan = cupped && distance3(hd,k['fg'+side]);
       if (hook && !guide) {
         const dx = end[0]-sh[0], dy = end[1]-sh[1];
         const angle = lerpN(Math.atan2(dx*c + dy*s, end[2]-sh[2]), -1.04, hook);
@@ -2492,37 +2490,48 @@
         const low = [sh[0] + c*fwd + s*sign*.12, sh[1] + s*fwd - c*sign*.12, sh[2] + .08 - .34*hook];
         for (let i=0; i<3; i++) end[i] = lerpN(end[i], low[i], guide);
       }
-      if (ready < 1) {
+      if (ready < 1 && !cupped) {
         const factor = Math.min(1, length / (distance3(sh,end) || 1));
         for (let i=0; i<3; i++) end[i] = lerpN(hd[i], sh[i]+factor*(end[i]-sh[i]), ready);
       }
       if (cupped && board.hookBall) {
-        // 取手所在的竖直截面。用掌根到指尖的切线限制掌高，切点须落在手长之内。
-        const [bx, by, bz] = board.hookBall, dx = end[0]-bx, dy = end[1]-by;
-        const cross = s*dx - c*dy;
-        if (Math.abs(cross) < BALL_R) {
-          const r = Math.sqrt(BALL_R*BALL_R - cross*cross), along = c*dx+s*dy;
-          const u = clampR(along + r*Math.sin(curl), 0, spanOpen*Math.cos(curl));
-          const d = along-u;
-          if (Math.abs(d) < r) end[2] = Math.min(end[2], bz - Math.sqrt(r*r-d*d) - u*Math.tan(curl));
-        }
+        // 指尖离球时沿球的下沿收回，限制手位，不改球路。
+        const [bx, by, bz] = board.hookBall;
+        const h2 = BALL_R*BALL_R - (end[0]-bx)**2 - (end[1]-by)**2;
+        if (h2 > 0) end[2] = Math.min(end[2], bz - Math.sqrt(h2));
       }
       gripArm(k, side, end, false, true, true);
+      // 跳球人退回跑姿时，分段转动肩和肘。直接把手拉过肩旁会使肘部瞬间反折。
+      if (cupped && ready < 1) {
+        // 回落权重已经缓入缓出。补偿圆弧中段的加速，避免手臂一帧扫过胸口。
+        const t = ready + .72*ready*(1-ready)*(1-2*ready);
+        const swing = (origin,a,b,u,v) => {
+          const len = distance3(a,b);
+          const dir = a.map((x,i) => (b[i]-x)*(1-t)**2 + (v[i]-u[i])*t*t + 2*t*(1-t)*len*outside[i]);
+          const scale = len/(Math.hypot(...dir) || 1);
+          return origin.map((x,i) => x+dir[i]*scale);
+        };
+        const up = k['el'+side], reach = k['hand'+side];
+        k['el'+side] = swing(sh,sh,el,sh,up);
+        k['hand'+side] = swing(k['el'+side],el,hd,up,reach);
+      }
       const palm = k['hand'+side], gap = distance3(palm, ball);
       if (cupped) {
-        // 翻掌迎球：掌根保持实测触球点，指根朝自己，指尖上翘。送腕后顺势扣回。
-        // 前臂还没抬高时沿用原姿态，扑空和落地也按同一权重松腕。
-        const tip = k['fg'+side], dx = tip[0]-palm[0], dy = tip[1]-palm[1];
-        const rest = Math.atan2(tip[2]-palm[2], -c*dx - s*dy);
-        const angle = lerpN(rest, curl, ready);
-        const lateral = (s*dx - c*dy)*(1-ready);
-        const span = Math.sqrt(Math.max(0, spanOpen*spanOpen - lateral*lateral));
-        const back = span*Math.cos(angle);
-        const finger = [palm[0]-c*back+s*lateral, palm[1]-s*back-c*lateral, palm[2]+span*Math.sin(angle)];
-        k['fg'+side] = finger;
-        // 把掌面和末节分开画，留出朝上的掌窝。
-        const bend = ready * (1-hook) * spanOpen * .23;
-        k['cup'+side] = palm.map((v,i) => lerpN(v,finger[i],.62) - (i === 2 ? bend : 0));
+        // 跳球将原摸高终点用作指端。腕和指根从末段向内分出，避免直腕时额外增加摸高。
+        // 顺前臂上伸，临近球面才向自己微屈。回拨靠肩肘带动，手不提前折平。
+        const elbow = k['el'+side], arm = distance3(elbow,palm);
+        const close = clampR((BALL_R+.18-gap)/.18, 0, 1);
+        const flex = ready * (.025 + .13*close + .12*hook);
+        const toward = [c,s,0];
+        const segment = bend => {
+          const dir = palm.map((v,i) => (v-elbow[i])/arm - toward[i]*bend);
+          const n = Math.hypot(...dir);
+          return dir.map(v => v*handSpan/n);
+        };
+        const base = segment(flex*.65), last = segment(flex*1.45);
+        const wrist = k['wrist'+side] = palm.map((v,i) => v - ready*(.62*base[i]+.38*last[i]));
+        const cup = k['cup'+side] = wrist.map((v,i) => v+.62*base[i]);
+        k['fg'+side] = cup.map((v,i) => v+.38*last[i]);
         continue;
       }
       // 争板接触后指节顺球面弯向前上方。
@@ -3916,14 +3925,15 @@
       if (C.tattoos && C.sleeve !== side) {
         segs[segs.length - 1].tattoos = true;
       }
-      seg('el' + side, 'hand' + side, (B ? 0.106 : 0.095) * armWidth, sleeve);
+      const wrist = J['wrist'+side] ? 'wrist'+side : 'hand'+side;
+      seg('el' + side, wrist, (B ? 0.106 : 0.095) * armWidth, sleeve);
       if (cut) segs[segs.length - 1].endWidth = .079 * armWidth * s;
       if (shooter) segs[segs.length-1].accent=[0,.8,shade(shooter,.68),shooter];
       if (orlando && side === 'L') segs[segs.length-1].accent = [0, .29, C.shorts[0], C.shorts[1]];
       if (C.wristband) segs[segs.length - 1].wristband = true;
       if (J['cup'+side]) {
         const width = cut?.forearm ?? lw;
-        seg('hand'+side, 'cup'+side, .069*width, C.skin);
+        seg(wrist, 'cup'+side, .069*width, C.skin);
         seg('cup'+side, 'fg'+side, .052*width, C.skin);
       } else if (B || (pl.pose['fl' + side] || 0) > 0.15) seg('hand' + side, 'fg' + side, 0.075 * (cut?.forearm ?? lw), C.skin);
     }
