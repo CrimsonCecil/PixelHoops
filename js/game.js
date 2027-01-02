@@ -2393,8 +2393,14 @@
   // V4.6 2K 细分能力（js/r2k.js）：持球速度 / 进攻稳定性 / 防守稳定性 / 拼抢 / 耐久取 2K 原值；横移速度 / 二次起跳 / 起跳距离 / 滞空按 2K 原值 + 现有能力推算（2K 不单列）。
   // 没有 2K 数据的球员（传奇、名单外）全部按现有能力推算。体重大的人二次起跳 / 起跳距离 / 滞空偏低
   const R2K = (typeof window !== 'undefined' && window.PH && window.PH.R2K) || null;
-  for (const k in ARCH) {
-    const a = ARCH[k], row = R2K && R2K.P[k], q = {}; if (row) R2K.F.forEach((f, i) => { q[f] = row[i] / 100; });
+  // 历史卡的校准结果已是最终尺度。派生项只从本赛季能力计算。
+  if (PH.history) {
+    for (const k of ROSTER) if (ARCH[k].team==='LEG') PH.history.applyPeak(ARCH[k]);
+    for (const keys of [ROSTER,featuredRoster]) keys.sort((a,b)=>ARCH[b].ovr-ARCH[a].ovr);
+  }
+  function deriveRatings(a) {
+    const k=a.key, row=!a.edition && R2K && R2K.P[k], q={};
+    if (row) R2K.F.forEach((f,i)=>q[f]=row[i]/100);
     const ft = R2K?.FT?.[k] || [78, 65];
     a.ft ??= ft[0] / 99; a.drawFoul ??= ft[1] / 99;
     const hv = clamp(((a.bw || 1) - 0.85) / 0.95, 0, 1), d = (v) => Math.round(clamp(v, 0.25, 0.99) * 100) / 100;
@@ -2409,7 +2415,7 @@
     }
     // 先算原有横移和敏捷，再应用绕桩修正一次。赛季版从基础卡继承，训练和局内加成在此之后。
     const baseAgility = d(Number.isFinite(q.agi) ? q.agi : .5*a.acc + .2*a.spd + .3*a.lat);
-    a.agi = d(baseAgility + (PH.combineAgility?.[k] ?? 0) / 100);
+    a.agi = d(baseAgility + (PH.combineAgility?.[a.baseKey||k] ?? 0) / 100);
     const legend = R2K?.HUS?.[k];
     a.hus2k = row ? row[R2K.F.indexOf('hus')] : legend?.[0];
     a.dcon2k = row ? row[R2K.F.indexOf('dcon')] : legend?.[1];
@@ -2420,7 +2426,9 @@
     a.leap = d(0.45 * vt + 0.3 * a.dunk + 0.25 * a.spd - 0.2 * hv);
     a.hang = d(0.7 * vt + 0.3 * agi - 0.15 * hv);
     if (BADGE_TIER.pogo(a) && !a.badges.includes('pogo')) a.badges.push('pogo');
+    if (a.edition && BADGE_TIER.fakes(a)) a.badges.push('fakes');
   }
+  for (const k in ARCH) deriveRatings(ARCH[k]);
   for (const key of ['curry', 'harden', 'luka', 'durant', 'lillard', 'kyrie', 'sga', 'kobe', 'booker', 'mitchell', 'brunson', 'trae', 'jmurray', 'maxey']) {
     if (ARCH[key]) ARCH[key].badges.push('pullup');
   }
@@ -20825,6 +20833,6 @@
   }
   Object.freeze(personalShotCatalog.base);
   Object.assign(PH.game,{standingShotMs,shotSpeedLabel,personalShot,personalShotCatalog:Object.freeze(personalShotCatalog)});
-  PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft);
+  PH.history?.install(ARCH, [SIG_MV, DPK_OF, HZ_SIG, SIG_CEL, CELS, ISIG], shootsLeft, deriveRatings);
   Object.defineProperty(PH.game, 'GW_OUT', { enumerable: true, configurable: true, get: () => K.gwOut });
 })();

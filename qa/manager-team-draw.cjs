@@ -30,7 +30,8 @@ function checkLate(row,i) {
 let mixed = 0, equal = 0, matched = 0;
 const played = new Set();
 M.sync();
-let previous;
+let previous, previousCount, currentCards=0, historicalCards=0, nonLegend=0;
+const positions=[/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
 for (let round=0; round<300; round++) {
   const r=M.get(), clubs=new Set(), used=new Set(['magicjohnson','jordan','shaq']);
   assert.equal(r.rivals.length,5);
@@ -76,6 +77,21 @@ for (let round=0; round<300; round++) {
   const schedule = r.rivals.map(row=>H.logo(club(row[0])));
   // 定站后对照实际名单，不能拿已释放的预选卡或遗漏新对手来校验。
   const checkPack=()=>{
+    const current=r.pack.filter(k=>H.active(a(k))).length;
+    assert([1,2].includes(current));
+    if (previousCount!=null) assert.equal(previousCount+current,3);
+    previousCount=current;
+    r.pack.forEach((k,i)=>{
+      const p=a(k);
+      assert(positions[r.team.length<3?r.team.length:i].test(p.pos));
+      assert.notEqual(p.team,'FA');
+      if(H.active(p)) currentCards++;
+      else {
+        assert.equal(p.team,'LEG');
+        historicalCards++;
+        if (!H.legend(p)) nonLegend++;
+      }
+    });
     const all = [...r.rivals.flat(),...r.team,...r.reserves,...r.pack,'magicjohnson','jordan','shaq'];
     assert.equal(new Set(ids(all)).size,all.length);
   };
@@ -133,6 +149,10 @@ for (let round=0; round<300; round++) {
   previous=r.rivals;
   assert.ok(M.reset());
 }
+assert.equal(currentCards,4050);
+assert.equal(historicalCards,4050);
+assert(nonLegend>0);
+console.log({currentCards,historicalCards,nonLegend});
 assert.ok(played.size>1300,'匹配后仍须保留对手多样性');
 console.log('PASS 1500 组实际对手去除重复球员组合后',played.size);
 assert.equal(matched,450);
@@ -198,3 +218,30 @@ for (let i=2;i<5;i++) {
   }
 }
 console.log('PASS 旧档保留已锁定对手，后续三站保留球队并提升评分');
+
+// 同一份完整球员库另开内存档，覆盖重抽与重载。旧包留在档内，重抽才轮换第三席。
+{
+  const state=new Map(), storage={getItem:k=>state.get(k)??null,setItem:(k,v)=>state.set(k,v)};
+  const ph=load(storage), m=ph.manager;
+  ph.managerSkills={get:()=>({redraw:true}),valid:()=>true,create:()=>null};
+  const current=keys=>keys.filter(k=>ph.history.active(ph.game.ARCH[k])).length;
+  for(let n=0;n<30;n++) {
+    const run=m.get();
+    while(run.team.length<3) assert(m.choose(run.pack[0]));
+    assert(m.begin());
+    assert(m.finish(0,[21,17]).win);
+    const old=run.pack.slice(), other=run.nextMajority;
+    assert(m.redraw());
+    assert.equal(current(old)+current(run.pack),3);
+    assert.equal(current(run.pack),other===0?2:1);
+    assert(!run.pack.some(k=>old.includes(k)));
+    assert(!m.redraw());
+    if(!n) {
+      const reloaded=load(storage).manager.get();
+      assert.deepEqual([...reloaded.pack],[...run.pack]);
+      assert.equal(reloaded.nextMajority,run.nextMajority);
+    }
+    assert(m.reset());
+  }
+  console.log('PASS 30 次重抽、原包去重、轮换续档');
+}

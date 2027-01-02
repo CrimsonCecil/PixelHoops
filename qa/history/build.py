@@ -74,38 +74,25 @@ def position(row):
   info=infos[row['player_id']]
   pos={'C':'C','F':'PF' if int(info['ht_in_in'])>=80 else 'SF','G':'PG'}.get(info['pos'][0],'SF')
  return ['PG','SG','SF','PF','C'].index(pos)
-def rating(row):
- """Relative to the season. All short samples shrink toward the bench."""
- k=row['player_id'];year=int(row['season']);games=num(row['g'])
- pct=percentiles[year][k,row['team']]
- exposure=min(1,(games/28)**.5)
- tier=72+exposure*(5*pct+8*pct**3+9*pct**12)
- if games>=15 and row['team']!='TOT':
-  if (year,k) in asYear: tier=max(tier,86 if pct>.72 else 80)
-  if (year,k) in allYear: tier=max(tier,92 if allYear[year,k]=='1st' else 88)
-  if (year,k) in mvps: tier=max(tier,96)
- return min(97,round(tier))
-asYear={(int(r['season']),r['player_id']) for r in read('All-Star Selections') if r['lg']=='NBA'}
-allYear={(int(r['season']),r['player_id']):r['number_tm'] for r in read('End of Season Teams') if r['type'] in ('All-NBA','All-BAA')}
-mvps={(int(r['season']),r['player_id']) for r in read('Player Award Shares') if r['award'] in ('nba mvp','baa mvp') and r['winner']=='TRUE'}
-defense={(int(r['season']),r['player_id']):r['number_tm'] for r in read('End of Season Teams') if r['type']=='All-Defense'}
-dpoy={(int(r['season']),r['player_id']) for r in read('Player Award Shares') if r['award']=='nba dpoy' and r['winner']=='TRUE'}
-def grade(row):
- # Add defensive honors after choosing a representative year. Never infer defense from missing box scores.
- key=(int(row['season']),row['player_id'])
- floor=88 if key in dpoy else {'1st':84,'2nd':82}.get(defense.get(key),0)
- return max(rating(row),floor if num(row['g'])>=15 else 0)
-years=collections.defaultdict(list)
-for r in totals:years[int(r['season'])].append(r)
-percentiles={y:{(r['player_id'],r['team']):i/(len(rs)-1) for i,r in enumerate(sorted(rs,key=rank))} for y,rs in years.items()}
+from ratings import Ratings, fields, team_fields, encode as pack
+# Load only the original roster. Never feed generated historical cards back into the model.
+legacy=json.loads(subprocess.check_output(['node','-e', '''
+const P=require('./qa/replay-record.cjs').load(),G=P.game;
+console.log(JSON.stringify(Object.fromEntries(G.ROSTER.filter(k=>G.ARCH[k].team==='LEG').map(k=>{
+ const p=G.ARCH[k], v={season:p.peakSeason,ovr:p.ovr};
+ for(const f of %s) v[f]=Math.round(p[f]*(['ft','drawFoul'].includes(f)?99:100));
+ P.R5.F.forEach((f,i)=>v[f]=P.R5.P[k][i]);
+ return [k,v];
+}))))'''%encode(fields)],cwd=repo))
+assert len(legacy)==50
+model=Ratings(read,[r for r in totals if int(r['season'])<=2026],identity,infos,position,legacy)
+def grade(row): return model.grade[row['player_id'],int(row['season']),row['team']]
 shirts=lambda id,k:numbers.get(id,{}).get(k)
 allcards=[];people=[]
 for k,rs in players.items():
  if k in existing:continue
- info=infos[k];p=proto(k);best=max(rs,key=lambda x:(rating(x),rank(x)))
+ info=infos[k];p=proto(k);best=model.peak[k]
  y=int(best['season']);ab=best['team'];pts=grade(best)
- if k in hall:pts=max(pts,92)
- elif core_legend(k) and (stars[k] or elite[k] or awards[k]&{'nba dpoy','nba mvp'}):pts=max(pts,87)
  p.update(peakYear=y,peakTeam=ab,ovr=pts,pos=posNames[position(best)])
  p['stats']=[int(best[f]) if best[f]!='NA' else None for f in 'g mp pts trb ast stl blk x3pa x3p fg fga ft fta'.split()]
  aliases=names.get(p['key'],[p['en'],p['en'].split(' ')[-1]])
@@ -145,9 +132,34 @@ for id,roster in teams.items():
 assert set(names).issubset(p['key'] for p in people)
 assert all(not any(c in n for c in '<>&"') for p in people for n in (p['full'],p['name']))
 assert all(s is None or (isinstance(s,str) and s.isdigit()) for rows in teams.values() for _,_,_,s,*_ in rows)
-assert len(hall)==76 and len(teams)==1724 and len(players)==5163
+assert len(hall)==76 and len(teams)==1724 and len(model.rates)==5105
 assert len({identity(k) for k in players})==len(players)
-data=dict(season=2026,cards=allcards,clubs=teams,top=sorted(identity(k) for k in hall))
+# One fixed-width record per season, in the same order as the club roster.
+# A playoff-only appearance has no regular-season data. Borrow the nearest real
+# season with low confidence, never the player's unadjusted career peak.
+reverse={identity(k):k for k in players}
+profiles={}
+for club,rows in teams.items():
+ y,t=int(club[:4]),club[4:]
+ packed=[]
+ for row in rows:
+  k=reverse.get(row[0])
+  if row[-1]!='po':
+   v=model.values[k,y,t]
+  elif k:
+   closest=min(model.rates[k],key=lambda r:(abs(int(r['season'])-y),-num(r['mp'])))
+   source=model.values[k,int(closest['season']),closest['team']]
+   v={f:.67*n+.33*(50 if f in ('dunk','sdunk','three','blk') else 65) for f,n in source.items()}
+  else:
+   # Vildoza: only 7 brief playoff appearances. Use the low-minute PG median.
+   from statistics import median
+   peers=[model.values[key] for key,r in model.rows.items() if position(r)==0 and key[1]>=2017 and num(r['mp'])<300]
+   v={f:median(p[f] for p in peers) for f in fields+team_fields}
+  packed.append(pack(v))
+ profiles[club]=''.join(packed)
+baseline={identity(k):[grade(r),str(r['season'])+r['team']] for k,r in model.peak.items() if identity(k) in legacy}
+assert len(baseline)==50
+data=dict(fields=fields,profiles=profiles,legacy=baseline,season=2026,cards=allcards,clubs=teams,top=sorted(identity(k) for k in hall))
 path=repo/'js/history-data.js'
 path.write_text('// Pixel Hoops · 历史赛季与球员索引，由 qa/history/build.py 生成。\nwindow.PH.historyData='+encode(data)+';\n')
 if opt.export:opt.export.write_text(encode(people))

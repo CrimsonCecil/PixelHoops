@@ -51,41 +51,47 @@
       stops.get(key).push(id);
     }
   }
-  const cap = (n,a=1,b=97) => Math.min(b,Math.max(a,Math.round(n)));
-  const ability = (n,a=25,b=96) => cap(n,a,b)/100;
+  // 离线按球员编号、赛季和球队匹配。固定长度字段与球队行一一对应，
+  // 排序直接读取单项，不用生成全库的赛季卡或复制代表年的团队能力。
+  const width=raw.fields.length+PH.R5.F.length;
+  const offsets=new WeakMap(), peaks=new Map();
+  for (const id of clubIds) raw.clubs[id].forEach((row,i)=>offsets.set(row,i*width));
+  function value(id,row,i) {
+    return raw.profiles[id].charCodeAt(offsets.get(row)+i)-35;
+  }
+  const scale=(name,v)=>v/(name==='ft'||name==='drawFoul'?99:100);
+  function readRatings(a,id,row) {
+    raw.fields.forEach((f,i)=>a[f]=scale(f,value(id,row,i)));
+    PH.R5.P[a.key]=PH.R5.F.map((f,i)=>value(id,row,raw.fields.length+i));
+    PH.R2K.FT[a.key]=[Math.round(a.ft*99),Math.round(a.drawFoul*99)];
+    a.sig={hook:a.hook,flo:a.flo,fade:a.fade};
+  }
+  function applyPeak(a) {
+    const id=raw.legacy[a.key]?.[1] || peaks.get(a.key);
+    if (!id) return;
+    const row=raw.clubs[id].find(r=>r[0]===a.key);
+    readRatings(a,id,row);
+    a.ovr=row[1];
+    a.tier=a.ovr>=90?'star':a.ovr>=79?'mid':'avg';
+    a.star=a.ovr>=90;
+  }
   function build(row) {
     const [key,en,full,name,extra,inches,pounds,y,ab,num,i,s,ovr,flags,phase] = row;
-    const [g,mp,pts,trb,ast,stl,blk,tpa,tpm,fg,fga,ft,fta]=s;
-    const guard=i<2, big=i>2, height=inches*.0254, mass=pounds||Math.round(24.5*height*height/.45359237);
-    const minutes=mp??g*22, prior=160, per=(value,mean)=>value==null?mean:(36*value+prior*mean)/(Math.max(0,minutes)+prior);
-    const score=per(pts,12), boards=per(trb,big?8:4), assists=per(ast,i===0?5:2);
-    const steals=per(stl,guard?1.25:.94), blocks=per(blk,big?1.15:.35);
-    const touch=((ft||0)+24*(big?.68:.77))/((fta||0)+24);
-    const extraSkill=ovr-75, muscle=mass-2.55*inches;
-    const outside=tpa>=12 ? 42+75*((tpm+12)/(tpa+36))+Math.min(14,per(tpa,1)*1.7)
-      : (y<1980 ? (guard?63:big?38:56)+(touch-.70)*72 : (big?34:60)+(touch-.70)*55);
-    const reach=inches-77;
-    const rim=cap(45+12*blocks+1.25*reach+(big?7:0)+extraSkill*.45,41,96);
-    const offensive=cap(28+boards*3.4+(big?9:0),28,95), defensive=cap(37+boards*3.65+(big?6:0),42,96);
-    const close=cap(61+score*.66+(big?5:1)+extraSkill*.38,63,97);
+    const [g,,pts]=s, big=i>2, height=inches*.0254, mass=pounds||Math.round(24.5*height*height/.45359237);
+    const muscle=mass-2.55*inches;
     const id=y+ab, label=teams[id]?.name || teams[ab]?.name || ab;
     const player={key,en,full,name,team:'LEG',historical:true,playoffs:phase==='po',legend:!!(flags&1),hall:!!(flags&4),peakYear:y,
       peakTeam:id,pos:positions[i],num,ovr,stats:s,h:height,bw:Math.max(.78,Math.min(1.4,mass/222)),wing:1,
-      matchKit:teams[id]||teams[ab]||club(id),badges:[],form:big?'high':outside>=78?'quick':'std',dpk:big?'big':guard?'std':'wing',
+      matchKit:teams[id]||teams[ab]||club(id),badges:[],dpk:big?'big':i<2?'std':'wing',
       desc:season(y)+' '+label+' · '+(phase==='po'?'季后赛 ':'')+g+' 场 · 场均 '+(pts/Math.max(g,1)).toFixed(1)+' 分',
-      three:ability(outside+.14*extraSkill,29),mid:ability(55+(touch-.55)*55+score*.42+extraSkill*.45),
-      lay:ability(62+score*.62+extraSkill*.48+(guard?4:0)),dunk:ability(48+reach*2.4+extraSkill*.8+(big?8:2),27),
-      spd:ability(78-reach*1.65+extraSkill*.46,50),acc:ability(77-reach*1.75+extraSkill*.56,48),
-      hnd:ability((guard?69:big?46:61)+assists*1.8+extraSkill*.42),str:ability(59+reach*1.6+muscle*.24+extraSkill*.45),
-      def:ability(55+steals*7+extraSkill*.59-(big?4:0),54,94),blk:ability(28+reach*2+blocks*14+extraSkill*.58),
-      stl:ability(44+steals*12+extraSkill*.50),vert:ability(66+blocks*3+extraSkill*.48,48,94),
-      sta:ability(72+Math.min(37,minutes/Math.max(1,g))*.4+extraSkill*.36,71,96),
-      sig:[ability((big?48:19)+score*.7+extraSkill),ability((guard?55:38)+assists+extraSkill),ability(32+score+extraSkill)],
-      ext:[close,cap(36+reach*3+(big?13:0)+extraSkill),cap(40+reach*2.5+score*.45+extraSkill),rim,offensive,defensive],
       skin:'#aa7350',hair:'#271d18',style:'short',beard:''};
+    peaks.set(key,id);
+    applyPeak(player);
+    player.form=big?'high':player.three>=.78?'quick':'std';
+    player.sig=[player.hook,player.flo,player.fade];
+    player.ext=['close','sdunk','post','intD','oreb','dreb'].map(f=>Math.round(player[f]*100));
     PH.measurements[key]=[inches,mass];
     PH.buildTags[key]=muscle<-15?'lean':muscle<13?'balanced':muscle<36?'muscular':'heavy';
-    PH.R2K.FT[key]=[cap(touch*99,36,98),cap(54+per(fta,3)*3+extraSkill*.48,44,93)];
     RX.directory[key]=[en,0]; aliases.set(key,extra);
     return player;
   }
@@ -120,23 +126,22 @@
   RX.players.push(...added);
   const eraRoster = id => raw.clubs[id]?.map(r=>'y'+id+'_'+r[0]);
   // 跨队搜索只读赛季行。分页前不创建几万份档案、徽章和动作包。
-  const rating = (base,year,grade) => base.peakSeason===season(year).replace('–','-') ? base.ovr : grade;
-  const adjusted = (base,item,delta) => delta ? ability(base[item]*100+delta*(item==='str'||item==='spd'?.25:.68),12,99) : base[item];
-  function editionPreview(ARCH,id,[key,grade,pos],sort) {
-    const base=ARCH[key], ovr=rating(base,yearOf(id),grade);
+  function editionPreview(ARCH,id,row,sort) {
+    const [key,ovr,pos]=row;
     const info={key:'y'+id+'_'+key, pos:positions[pos], ovr};
-    if (sort!=='ovr') info[sort]=adjusted(base,sort,ovr-base.ovr);
+    const i=raw.fields.indexOf(sort);
+    if (sort!=='ovr') info[sort]=i>=0 ? scale(sort,value(id,row,i)) : ARCH[info.key][sort];
     return info;
   }
   // 同名球员不合并。队内评分由该年出场、贡献及奖项决定，保留原来的动作、专属和体型。
-  function install(ARCH, packages=[], shootsLeft) {
+  function install(ARCH, packages=[], shootsLeft, derived) {
     for (const id of clubIds) for (const row of raw.clubs[id]) {
       const [baseKey,grade,pos,num,g,mp,pts,trb,ast,gs,phase] = row;
       const key='y'+id+'_'+baseKey;
       Object.defineProperty(ARCH,key,{configurable:true,get(){
         const base=ARCH[baseKey], year=yearOf(id);
-        const ovr=rating(base,year,grade);
-        const delta=ovr-base.ovr, label=season(year)+' '+teams[id].name;
+        const ovr=grade;
+        const label=season(year)+' '+teams[id].name;
         const a={...base,key,baseKey,year,team:'LEG',edition:id,ovr,num,pos:positions[pos],matchKit:teams[id],star:ovr>=90,
           tier:ovr>=90?'star':ovr>=79?'mid':'avg',recent:undefined,peakSeason:undefined,peakYear:year,peakTeam:id,
           playoffs:phase==='po',desc:label+' · '+(phase==='po'?'季后赛 ':'')+g+' 场 · 场均 '+(pts/Math.max(1,g)).toFixed(1)+' 分',seasonLine:{g,mp,pts,trb,ast,gs}};
@@ -148,14 +153,12 @@
         // 扣篮资格取本赛季的能力。先打开基础卡也不能沿用它的单手、双手和花式扣篮包。
         delete a._dpk;
         delete a._dpkG;
-        for (const item of ['three','mid','lay','dunk','spd','acc','hnd','str','def','blk','stl','vert','sta','close','sdunk','post','intD','oreb','dreb','lat']) {
-          if (delta) a[item]=adjusted(base,item,delta);
-        }
+        readRatings(a,id,row);
+        a.badges=base.badges.filter(b=>!['pogo','hustle','fakes'].includes(b));
+        derived(a);
         for (const pkg of packages) if (pkg[baseKey] != null) pkg[key]=pkg[baseKey];
         PH.measurements[key]=PH.measurements[baseKey];
         PH.buildTags[key]=PH.buildTags[baseKey];
-        PH.R5.P[key]=PH.R5.P[baseKey];
-        PH.R2K.FT[key]=PH.R2K.FT[baseKey];
         Object.defineProperty(ARCH,key,{value:a});
         return a;
       }});
@@ -184,7 +187,7 @@
   function legendGroup(a) {
     return groupsByRoute.get(a.skill?.type==='legacy' ? a.skill.route : a.key);
   }
-  PH.history={featured,legendGroups,legendGroup,emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
+  PH.history={applyPeak,featured,legendGroups,legendGroup,emblem,install,editionPreview,top,stops,aliases,periods,clubIds,current,season,yearOf,logo,historic,eraRoster,
     active:a=>a.team!=='LEG'&&a.team!=='FA',
     legend:a=>!a.edition&&a.team==='LEG'&&(!a.historical||a.legend),
     describe:id=>season(yearOf(id))+' '+teams[id].city+teams[id].name,

@@ -18,10 +18,15 @@
   const positions = ['持球手','侧翼','内线'], tests = [/后卫/,/前锋|得分后卫/,/中锋|大前锋/];
   // 只在发包时限制范围。保存过的阵容仍按完整球员库校验。
   const roster = new Set(G.ROSTER);
-  const candidates = tests.map(test => G.ROSTER.filter(k => {
-    const a = G.ARCH[k];
-    return (!a.historical || a.legend) && test.test(a.pos);
-  }));
+  // 每人一票。离队池不冒充现役，历史组包括原有传奇和普通历史代表卡。
+  const candidates = tests.map(test => {
+    const groups = [[], []];
+    for (const k of roster) {
+      const a = G.ARCH[k];
+      if (test.test(a.pos) && a.team !== 'FA') groups[+(a.team === 'LEG')].push(k);
+    }
+    return groups;
+  });
   const total = team => team.reduce((v,k) => v + G.ARCH[k].ovr, 0);
   const average = team => team.length ? Math.round(total(team) / team.length) : 0;
   // 预演与比赛共用阵容下标。优先发起人负责送球；均衡发起时三人都可成为低位目标。
@@ -219,19 +224,40 @@
     const stage = r.last?.i ?? Math.max(0,r.wins.length-1);
     const excluded = new Set([...previous, ...r.team, ...r.reserves, ...(r.rivals || original.map(o => o.keys)).flat(), ...encore.keys].map(identity));
     const base = draft ? draftRating + (r.draftBoost || 0) : rewardRatings[stage] + (maxLives-r.lives);
-    return [0,1,2].map(i => {
-      const seat = draft ? r.team.length : i;
-      const pool = candidates[seat].filter(k => !excluded.has(identity(k)));
-      const diff = k => Math.abs(G.ARCH[k].ovr - base);
-      const min = Math.min(...pool.map(diff));
-      const near = pool.filter(k => diff(k) <= min + (draft ? 2 : 1));
-      const k = near[Math.floor(Math.random() * near.length)];
-      excluded.add(identity(k));
-      return k;
+    // 三选一每包 2+1，下一包反转，多数方随存档保留。先试所有位置组合，
+    // 在目标档内随机，不让固定位置总是现役。人选稀少的席位先选，防止跨位置抢卡。
+    const majority = r.nextMajority === 0 || r.nextMajority === 1 ? r.nextMajority : +(Math.random()<.5);
+    r.nextMajority = 1-majority;
+    const radius = draft ? 2 : 1;
+    const diff = k => Math.abs(G.ARCH[k].ovr - base);
+    const options = [0,1,2].map(i => candidates[draft ? r.team.length : i].map(pool =>
+      pool.filter(k => !excluded.has(identity(k)))));
+    const layouts = [0,1,2].map(minor => {
+      const seats = options.map((groups,i) => {
+        const pool = PH.history ? groups[i===minor ? 1-majority : majority] : groups.flat();
+        return {i, pool, near:pool.filter(k => diff(k)<=radius)};
+      }).sort((a,b)=>a.near.length-b.near.length);
+      return {seats, cost:seats.reduce((v,s)=>v+(s.near.length ? 0 : Math.min(...s.pool.map(diff))-radius),0)};
     });
+    const cost = Math.min(...layouts.map(l=>l.cost));
+    const pack = [];
+    for (const {i,pool,near} of pick(layouts.filter(l=>l.cost===cost)).seats) {
+      const available = k => !excluded.has(identity(k));
+      let choices = near.filter(available);
+      if (!choices.length) {
+        // 极端档位或不含历史库的独立训练环境，取最近可用档。
+        let rest = pool.filter(available);
+        if (!rest.length) rest = options[i].flat().filter(available);
+        const min = Math.min(...rest.map(diff));
+        choices = rest.filter(k=>diff(k)===min);
+      }
+      pack[i] = pick(choices);
+      excluded.add(identity(pack[i]));
+    }
+    return pack;
   }
-  function fresh(previous, draftBoost=0) {
-    const r = { team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, draftBoost, plan:initial(), last:null, exhibitions:0 };
+  function fresh(previous, draftBoost=0, nextMajority) {
+    const r = { nextMajority, team:[], reserves:[], pack:null, wins:[], losses:0, lives:maxLives, draftBoost, plan:initial(), last:null, exhibitions:0 };
     ensureRivals(r,previous);
     r.pack = draw(r);
     return r;
@@ -342,7 +368,7 @@
     if (sync() || pending) return false;
     // 只有真正出局才增加下届选秀加成，手动重选不累积，夺冠归零。
     const boost = run.wins.length===original.length ? 0 : Math.min(2,(run.draftBoost || 0) + (run.lives ? 0 : 1));
-    run = fresh(run.rivals,boost); save(); return true;
+    run = fresh(run.rivals,boost,run.nextMajority); save(); return true;
   }
   // 排阵只接受本队已签球员的排列，换位、替补和战术一次保存。
   function arrange(team, next, reserves=run?.reserves) {

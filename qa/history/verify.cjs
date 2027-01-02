@@ -17,11 +17,11 @@ assert.deepEqual(Object.keys(classes).sort(),Object.keys(H.legendGroups).sort())
 for (const [k,group] of Object.entries({hrondora01:'create',hbowenbr01:'perimeter',hroybr01:'pull',hcouside01:'post',hwillibu01:'rebound',hroundda01:'paint',hchambto01:'drive',hstojape01:'shoot'})) {
   assert(H.legend(A[k]) && H.legendGroup(A[k])===group,k);
 }
-// 三枚原始徽章与系统追加的 fakes 保持不变，避免因入选传奇再补上 motor。
+// 三枚原始徽章保持不变，fakes 按校准后的近投与上篮产生，避免因入选传奇再补上 motor。
 for (const [k,original] of Object.entries({
   hsprewla01:'clamps tight pick', hblaylmo01:'clamps tight pick',
   hjonesed02:'clamps quick pick', hcheniph01:'tight pick pullup'
-})) assert.equal(A[k].badges.join(' '),original+' fakes',k);
+})) assert.equal(A[k].badges.join(' '),original+(['hjonesed02','hcheniph01'].includes(k)?' fakes':''),k);
 assert.equal(all.length,5184);
 assert.equal(H.top.size,76);
 assert([...H.top].every(k=>A[k]));
