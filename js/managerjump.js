@@ -685,6 +685,8 @@
     }
     function reach(p, b, w = 0, plan) {
       p.pose.board = { center: A.scoopLocal(p, pos(b)), side: p.hand, trail: w, low: false };
+      // 跳球的两人伸手时就翻掌。0 是迎球，触球者随后渐进到 1，另一人卸力。
+      if (plan) p.pose.board.hook = 0;
       const k = PH.dishRig(p);
       if (plan) plan.high = Math.max(plan.high ?? 0, p.hand === 1 ? k.handR[2] : k.handL[2]);
       return Math.min(gap(k.handL, b), gap(k.handR, b));
@@ -940,9 +942,6 @@
         return true;
       }
       j.air += dt;
-      // 仅触球者做越肩回勾，未碰球者从实际手位直接卸力，不能再补一次迎球。
-      if (j.by.pose.board) j.by.pose.board = {...j.hook, hook:smooth(j.air / .15)};
-      recoverJumpers(dt);
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       b.z += b.vz * dt - 0.5 * A.GB * dt * dt;
@@ -954,6 +953,11 @@
         b.vx *= 0.46;
         b.vy *= 0.46;
       }
+      // 只有触球人送腕。随球离手的前几帧，用当帧实球约束手臂，不能从球中穿过。
+      if (j.by.pose.board) j.by.pose.board = {
+        ...j.hook, hook:smooth(j.air / .15), hookBall:j.air <= .15 ? pos(b) : null,
+      };
+      recoverJumpers(dt);
       const catches = [];
       for (const p of j.wings) {
         if (coverWing(p, b.vx, dt)) continue;

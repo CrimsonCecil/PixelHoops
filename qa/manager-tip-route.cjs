@@ -1,5 +1,5 @@
 // node qa/manager-tip-route.cjs [--profile C1.json]。只改站位或名单，不指定拨球选择和接球人。
-const {observeHook} = require('./manager-retoss.cjs');
+const {observeHook,palmFrame} = require('./manager-retoss.cjs');
 function checkTip(PH, start) {
   const {game, T3, dishRig} = PH, {G} = game;
   const check = (yes, msg) => { if (!yes) throw Error(msg); };
@@ -7,6 +7,7 @@ function checkTip(PH, start) {
   const other = ['trae','ginobili','kat','y2022OKC_dort','y1995SEA_hkempsh01','chet'];
   const log = [], prior = T3.onJump;
   function run(seed, roster = keys, pressure = false) {
+    const priorHands = [];
     let observe, pair, wings, tap, startPos, secure, last, turn = 0, step = 0, follow = false;
     T3.onJump = (type, e) => {
       const P = G.players;
@@ -24,7 +25,7 @@ function checkTip(PH, start) {
         check(e.dist <= PH.render.BALL_R && by.tm === target.tm, '拨球手与接应方');
         check(e.back === (G.ball.vx * by.x > 0) && G.ball.vx * target.x > 0, '实际球路');
         tap = {by:roster[e.id], aim:roster[e.target], back:e.back, side:Math.sign(G.ball.vx)};
-        observe = observeHook(PH, by, tap);
+        observe = observeHook(PH, by, tap, priorHands[e.id]);
         startPos = wings.map(p => p.y);
         last = null;
       }
@@ -37,7 +38,10 @@ function checkTip(PH, start) {
     start(roster,'auto',seed,21);
     for (let i=0; i<500 && T3.T.jump.active(); i++) {
       T3.tick(1/60,{});
-      if (!tap) continue;
+      if (!tap) {
+        for (const p of pair) priorHands[p.id] = palmFrame(PH,p);
+        continue;
+      }
       const frame = {hands:pair.flatMap(p => {
         const k = dishRig(p);
         return [k.handL, k.handR];
